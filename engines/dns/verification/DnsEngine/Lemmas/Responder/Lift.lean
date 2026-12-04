@@ -57,11 +57,17 @@ def AnswerServes (p : Dns.Run.Responder) (on : Dns.Transport) (q : Dns.Bytes)
     (o : responder.Outcome) (out' : Slice U8) : Prop :=
   match o with
   | .Missing _ => True
-  | .Dropped => ∀ src dst, Dns.Run.ServedOk p ⟨on, src, dst, q, none, false⟩
+  | .Dropped => ∀ src dst, Dns.Run.ServedOk p { on := on, src := src, dst := dst, query := q, reply := none, sessionUnavailable := false }
   | .Reply len => len.val ≤ out'.length ∧
       ∀ src dst rs rd, (on = .udp → Dns.UdpReplyAddressing p.permitted p.addresses src dst rs rd) →
         (∀ c, on = .tcp c → rs = dst ∧ rd = src) →
-        Dns.Run.ServedOk p ⟨on, src, dst, q, some (rs, rd, wireOf (out'.val.take len.val)), false⟩
+        Dns.Run.ServedOk p {
+          on := on,
+          src := src,
+          dst := dst,
+          query := q,
+          reply := some (rs, rd, wireOf (out'.val.take len.val)),
+          sessionUnavailable := false }
 
 /-- The contracts with the UDP and TCP calls replaced by one answer. -/
 structure AnswerContracts (MI : responder.Memory M Z R B O S X) where
@@ -88,17 +94,27 @@ structure AnswerContracts (MI : responder.Memory M Z R B O S X) where
 /-- A successfully constructed responder owns the supplied arenas, with
 zero live rows and no served data. It keeps the arena views checked by
 the constructor for subsequent writes. -/
+structure NewEmpty (MI : responder.Memory M Z R B O S X)
+    (config : responder.Config) (arenas : responder.Arenas M Z R B O S X)
+    (s : responder.Server M Z R B O S X) : Prop where
+  config_eq : s.config = config
+  arenas_eq : s.arenas = arenas
+  zones_len : s.zones_len = 0#usize
+  records_len : s.records_len = 0#usize
+  blocked_len : s.blocked_len = 0#usize
+  octets_len : s.octets_len = 0#usize
+  data_empty : dataOf MI s = ⟨[], []⟩
+  udp_payload_ge : 512 ≤ config.udp_payload.val
+  octets_ref : ∃ octets, MI.coreconvertAsRefSelf_OctetsSliceU8Inst.as_ref arenas.octets = ok octets
+  sections_ref : ∃ sections, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref arenas.sections = ok sections ∧
+    2 ≤ sections.length ∧ sections.length ≤ 65536
+  stage_ref : ∃ stage, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref arenas.stage = ok stage
+
 theorem new_empty (MI : responder.Memory M Z R B O S X)
     (config : responder.Config) (arenas : responder.Arenas M Z R B O S X)
     (s : responder.Server M Z R B O S X)
     (run : responder.Server.new MI config arenas = ok (some s)) :
-    s.config = config ∧ s.arenas = arenas ∧ s.zones_len = 0#usize ∧ s.records_len = 0#usize ∧
-      s.blocked_len = 0#usize ∧ s.octets_len = 0#usize ∧ dataOf MI s = ⟨[], []⟩ ∧
-      512 ≤ config.udp_payload.val ∧
-      (∃ octets, MI.coreconvertAsRefSelf_OctetsSliceU8Inst.as_ref arenas.octets = ok octets) ∧
-      (∃ sections, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref arenas.sections = ok sections ∧
-        2 ≤ sections.length ∧ sections.length ≤ 65536) ∧
-      (∃ stage, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref arenas.stage = ok stage) := by
+    NewEmpty MI config arenas s := by
   unfold responder.Server.new at run
   by_cases hudp : config.udp_payload < 512#u16
   · simp [hudp] at run
@@ -123,9 +139,13 @@ theorem new_empty (MI : responder.Memory M Z R B O S X)
   obtain ⟨_, _, run⟩ := bind_eq_ok run
   simp only [Result.ok.injEq, Option.some.injEq] at run
   subst s
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, by simp [dataOf, zoneRows, recordRows],
-    by scalar_tac, ⟨octets, readOctets⟩, ⟨sections, readSections, by scalar_tac, by scalar_tac⟩,
-    ⟨stage, readStage⟩⟩
+  exact {
+    config_eq := rfl, arenas_eq := rfl, zones_len := rfl, records_len := rfl,
+    blocked_len := rfl, octets_len := rfl, data_empty := by simp [dataOf, zoneRows, recordRows],
+    udp_payload_ge := by scalar_tac,
+    octets_ref := ⟨octets, readOctets⟩,
+    sections_ref := ⟨sections, readSections, by scalar_tac, by scalar_tac⟩,
+    stage_ref := ⟨stage, readStage⟩ }
 
 private theorem copy_loop_prefix (x out : Slice U8) (source len offset i : Usize) (after : Slice U8)
     (run : responder.names.copy_loop x source len out offset i = ok after) :
@@ -213,12 +233,12 @@ theorem append_frame (MI : responder.Memory M Z R B O S X)
   · change ok (.Err .NoRoom, { before with arenas.octets := write out }) = ok (outcome, after) at run
     rw [Result.ok.injEq, Prod.mk.injEq] at run
     obtain ⟨rfl, rfl⟩ := run
-    exact ⟨_, _, rfl, rfl, rfl⟩
+    exact ⟨_, _, rfl, ⟨rfl, rfl⟩⟩
   · simp only [↓reduceIte] at run
     obtain ⟨end_, advance, run⟩ := bind_eq_ok run
     simp only [Result.ok.injEq, Prod.mk.injEq] at run
     obtain ⟨rfl, rfl⟩ := run
-    exact ⟨_, _, rfl, rfl, advance⟩
+    exact ⟨_, _, rfl, ⟨rfl, advance⟩⟩
 
 /-! ## UDP -/
 
@@ -232,7 +252,7 @@ theorem udp_of_answer {MI : responder.Memory M Z R B O S X}
     A.Good config s' ∧ dataOf MI s' = dataOf MI s ∧
     ∃ ss, CallServes conns (.udp l r addresses q out ask) a ss ∧
       ∀ x ∈ ss, Dns.Run.ServedOk ((respOf config addresses).withData (dataOf MI s)) x := by
-  obtain ⟨-, ⟨w, hw, hww⟩, hout, hout', hq⟩ := hf
+  obtain ⟨_, ⟨w, hw, hww⟩, hout, _hr4⟩ := hf; obtain ⟨hout', hq⟩ := _hr4
   cases a with
   | udp o out' rep =>
     obtain ⟨hans, hrep⟩ := hc
@@ -305,27 +325,48 @@ theorem deframe_take_frame (s : Dns.Bytes) (m rest : Dns.Bytes)
     rw [hsl, hdr]
   · cases h
 
+/-- Projections out of `serve_loop`'s result tuple. -/
+@[simp] abbrev loopSrv (r : Usize × Usize × Option Usize × responder.Server M Z R B O S X × Slice U8 × Slice U8) :
+    responder.Server M Z R B O S X := match r with | (_, _, _, srv, _, _) => srv
+@[simp] abbrev loopOut (r : Usize × Usize × Option Usize × responder.Server M Z R B O S X × Slice U8 × Slice U8) :
+    Slice U8 := match r with | (_, _, _, _, out, _) => out
+@[simp] abbrev loopBuf (r : Usize × Usize × Option Usize × responder.Server M Z R B O S X × Slice U8 × Slice U8) :
+    Slice U8 := match r with | (_, _, _, _, _, buf) => buf
+
+/-- What the list of served queries produced by `serve_loop` satisfies. -/
+structure LoopServed (MI : responder.Memory M Z R B O S X)
+    (config : responder.Config) (addresses : Slice Address) (conn : Nat)
+    (conns : Nat → Endpoint × Endpoint) (s : responder.Server M Z R B O S X)
+    (stream : Slice U8) (i i1 : Nat)
+    (r : Usize × Usize × Option Usize × responder.Server M Z R B O S X × Slice U8 × Slice U8)
+    (ss : List Dns.Run.Served) : Prop where
+  queries : ss.map Dns.Run.Served.query =
+    (Dns.deframe (wireOf ((stream.val.drop i).take (r.1.val - i)))).1
+  rest_empty : (Dns.deframe (wireOf ((stream.val.drop i).take (r.1.val - i)))).2 = []
+  meta_eq : ∀ x ∈ ss, x.on = .tcp conn ∧ x.src = epOf (conns conn).2 ∧ x.dst = epOf (conns conn).1 ∧
+    x.sessionUnavailable = false
+  replies : (ss.filterMap (fun x => x.reply.map (fun r => Dns.tcpFrame r.2.2))).flatten =
+    wireOf (((loopOut r).val.drop i1).take (r.2.1.val - i1))
+  served_ok : ∀ x ∈ ss, Dns.Run.ServedOk ((respOf config addresses).withData (dataOf MI s)) x
+
 /-- What a run of `serve`'s loop from `i`, `i1` shows. -/
-def LoopOk (MI : responder.Memory M Z R B O S X)
+structure LoopOk (MI : responder.Memory M Z R B O S X)
     (Good : responder.Config → responder.Server M Z R B O S X → Prop)
     (config : responder.Config) (addresses : Slice Address) (conn : Nat)
     (conns : Nat → Endpoint × Endpoint) (s : responder.Server M Z R B O S X)
     (stream out buffer : Slice U8) (i i1 : Nat)
     (r : Usize × Usize × Option Usize × responder.Server M Z R B O S X × Slice U8 × Slice U8) :
-    Prop :=
-  Good config r.2.2.2.1 ∧ dataOf MI r.2.2.2.1 = dataOf MI s ∧
-  i ≤ r.1.val ∧ r.1.val ≤ stream.length ∧ i1 ≤ r.2.1.val ∧ r.2.1.val ≤ out.length ∧
-  r.2.2.2.2.1.length = out.length ∧ r.2.2.2.2.1.val.take i1 = out.val.take i1 ∧
-  r.2.2.2.2.2.length = buffer.length ∧
-  ∃ ss : List Dns.Run.Served,
-    ss.map Dns.Run.Served.query =
-      (Dns.deframe (wireOf ((stream.val.drop i).take (r.1.val - i)))).1 ∧
-    (Dns.deframe (wireOf ((stream.val.drop i).take (r.1.val - i)))).2 = [] ∧
-    (∀ x ∈ ss, x.on = .tcp conn ∧ x.src = epOf (conns conn).2 ∧ x.dst = epOf (conns conn).1 ∧
-      x.sessionUnavailable = false) ∧
-    (ss.filterMap (fun x => x.reply.map (fun r => Dns.tcpFrame r.2.2))).flatten =
-      wireOf ((r.2.2.2.2.1.val.drop i1).take (r.2.1.val - i1)) ∧
-    ∀ x ∈ ss, Dns.Run.ServedOk ((respOf config addresses).withData (dataOf MI s)) x
+    Prop where
+  good : Good config (loopSrv r)
+  data_eq : dataOf MI (loopSrv r) = dataOf MI s
+  read_ge : i ≤ r.1.val
+  read_le : r.1.val ≤ stream.length
+  written_ge : i1 ≤ r.2.1.val
+  written_le : r.2.1.val ≤ out.length
+  out_len : (loopOut r).length = out.length
+  out_prefix : (loopOut r).val.take i1 = out.val.take i1
+  buf_len : (loopBuf r).length = buffer.length
+  served : ∃ ss : List Dns.Run.Served, LoopServed MI config addresses conn conns s stream i i1 r ss
 
 theorem wireOf_append (a b : List U8) : wireOf (a ++ b) = wireOf a ++ wireOf b := by
   simp [wireOf]
@@ -361,8 +402,16 @@ theorem serve_loop_ok {MI : responder.Memory M Z R B O S X}
     rw [responder.stream.serve_loop.eq_1] at h
     simp only [hgt, ↓reduceIte, ok.injEq] at h
     subst h
-    refine ⟨hg, rfl, le_refl _, hi, le_refl _, hi1, rfl, rfl, rfl, [], ?_, ?_, by simp, ?_,
-      by simp⟩ <;> simp [Dns.Liveness.deframe_neg, wireOf]
+    refine {
+      good := hg, data_eq := rfl, read_ge := le_refl _, read_le := hi,
+      written_ge := le_refl _, written_le := hi1, out_len := rfl, out_prefix := rfl,
+      buf_len := rfl, served := ⟨[], {
+        queries := by simp [Dns.Liveness.deframe_neg, wireOf]
+        rest_empty := by simp [Dns.Liveness.deframe_neg, wireOf]
+        meta_eq := by simp
+        replies := by simp [wireOf]
+        served_ok := by simp
+      }⟩ }
   | succ fuel ih =>
     intro s out buffer i i1 turn r hfuel hg hb hb' ho' hi hi1 ht h
     have empty : ∀ (s1 : responder.Server M Z R B O S X) (buf1 : Slice U8) (mo : Option Usize),
@@ -370,8 +419,16 @@ theorem serve_loop_ok {MI : responder.Memory M Z R B O S X}
         LoopOk MI A.Good config addresses conn conns s stream out buffer i.val i1.val
           (i, i1, mo, s1, out, buf1) := by
       intro s1 buf1 mo hg1 hd1 hl1
-      refine ⟨hg1, hd1, le_refl _, hi, le_refl _, hi1, rfl, rfl, hl1, [], ?_, ?_, by simp, ?_,
-        by simp⟩ <;> simp [Dns.Liveness.deframe_neg, wireOf]
+      refine {
+        good := hg1, data_eq := hd1, read_ge := le_refl _, read_le := hi,
+        written_ge := le_refl _, written_le := hi1, out_len := rfl, out_prefix := rfl,
+        buf_len := hl1, served := ⟨[], {
+          queries := by simp [Dns.Liveness.deframe_neg, wireOf]
+          rest_empty := by simp [Dns.Liveness.deframe_neg, wireOf]
+          meta_eq := by simp
+          replies := by simp [wireOf]
+          served_ok := by simp
+        }⟩ }
     rw [responder.stream.serve_loop.eq_1] at h
     by_cases hle : turn ≤ Slice.len stream
     swap
@@ -462,31 +519,47 @@ theorem serve_loop_ok {MI : responder.Memory M Z R B O S X}
         subst hy1
         have hrec := ih s1 out buf1 i4 i1 t1 r (by simp only [ht1v]; omega) hg1 (by omega)
           (by omega) ho' (by omega) hi1 (by simp only [ht1v, hi4v]; omega) h
-        obtain ⟨hgr, hdr, hir, hir', hi1r, hi1r', hol, hot, hbl, ss, hq, hrest2, hall, hrep, hok⟩ :=
-          hrec
-        refine ⟨hgr, hdr.trans hd1, by omega, hir', hi1r, hi1r', hol, hot, by rw [hbl, hbl1],
-          Dns.Run.Served.mk (.tcp conn) (epOf (conns conn).2) (epOf (conns conn).1)
-            (wireOf sm.message.val) none false :: ss, ?_, ?_, ?_, ?_, ?_⟩
-        · have := hdef' (r.1.val - i4.val)
-          rw [show taken.val + (r.1.val - i4.val) = r.1.val - i.val by omega,
-            show i.val + taken.val = i4.val by omega] at this
-          rw [this, List.map_cons, hq]
-        · have := hdef' (r.1.val - i4.val)
-          rw [show taken.val + (r.1.val - i4.val) = r.1.val - i.val by omega,
-            show i.val + taken.val = i4.val by omega] at this
-          rw [this]; exact hrest2
-        · intro x hx
-          simp only [List.mem_cons] at hx
-          rcases hx with rfl | hx
-          · exact ⟨rfl, rfl, rfl, rfl⟩
-          · exact hall x hx
-        · simp only [List.filterMap_cons, Option.map_none]
-          exact hrep
-        · intro x hx
-          simp only [List.mem_cons] at hx
-          rcases hx with rfl | hx
-          · exact hs _ _
-          · rw [← hd1]; exact hok x hx
+        obtain ⟨ss, hss⟩ := hrec.served
+        refine {
+          good := hrec.good
+          data_eq := hrec.data_eq.trans hd1
+          read_ge := by have := hrec.read_ge; omega
+          read_le := hrec.read_le
+          written_ge := hrec.written_ge
+          written_le := hrec.written_le
+          out_len := hrec.out_len
+          out_prefix := hrec.out_prefix
+          buf_len := by rw [hrec.buf_len, hbl1]
+          served := ⟨Dns.Run.Served.mk (.tcp conn) (epOf (conns conn).2) (epOf (conns conn).1)
+            (wireOf sm.message.val) none false :: ss, {
+            queries := by
+              have := hdef' (r.1.val - i4.val)
+              have hir := hrec.read_ge
+              rw [show taken.val + (r.1.val - i4.val) = r.1.val - i.val by omega,
+                show i.val + taken.val = i4.val by omega] at this
+              rw [this, List.map_cons, hss.queries]
+            rest_empty := by
+              have := hdef' (r.1.val - i4.val)
+              have hir := hrec.read_ge
+              rw [show taken.val + (r.1.val - i4.val) = r.1.val - i.val by omega,
+                show i.val + taken.val = i4.val by omega] at this
+              rw [this]; exact hss.rest_empty
+            meta_eq := by
+              intro x hx
+              simp only [List.mem_cons] at hx
+              rcases hx with rfl | hx
+              · exact ⟨rfl, rfl, rfl, rfl⟩
+              · exact hss.meta_eq x hx
+            replies := by
+              simp only [List.filterMap_cons, Option.map_none]
+              exact hss.replies
+            served_ok := by
+              intro x hx
+              simp only [List.mem_cons] at hx
+              rcases hx with rfl | hx
+              · exact hs _ _
+              · rw [← hd1]; exact hss.served_ok x hx
+          }⟩ }
       | Reply len =>
         obtain ⟨hlen, hrok⟩ := hs
         obtain ⟨sl, hsl, hslv⟩ := Library.ok_of_spec
@@ -506,7 +579,8 @@ theorem serve_loop_ok {MI : responder.Memory M Z R B O S X}
         rw [hmut, ok.injEq] at hx1
         subst hx1
         try simp only at h
-        obtain ⟨wr, s2, hw, hwok, hwsz, hwcut⟩ := DnsFraming.write_tcpFrame { message := sl } s1o
+        obtain ⟨wr, s2, hw, _hr3⟩ := DnsFraming.write_tcpFrame { message := sl } s1o
+        obtain ⟨hwok, hwsz, hwcut⟩ := _hr3
         obtain ⟨x2, hx2, h⟩ := bind_eq_ok h
         rw [hw, ok.injEq] at hx2
         subst hx2
@@ -538,7 +612,7 @@ theorem serve_loop_ok {MI : responder.Memory M Z R B O S X}
             · by_cases hcut : s1o.length < sl.length + 2
               · cases (hwcut (Nat.lt_of_not_le hbig) hcut).1
               · exact ⟨Nat.lt_of_not_le hbig, Nat.le_of_not_lt hcut⟩
-          obtain ⟨n', hn', hnv, hntake, hndrop⟩ := hwok hsml.1 hsml.2
+          obtain ⟨n', hn', hnv, _hr2⟩ := hwok hsml.1 hsml.2; obtain ⟨hntake, hndrop⟩ := _hr2
           cases hn'
           have hfl : (Dns.tcpFrame (wireOf sl.val)).length = sl.val.length + 2 := by
             simp [Dns.tcpFrame, wireOf]; omega
@@ -593,63 +667,78 @@ theorem serve_loop_ok {MI : responder.Memory M Z R B O S X}
             (by omega) (by rw [hol1]; exact ho') (by omega)
             (by rw [hol1]; simp only [Slice.length] at hs1ol hsml ⊢; omega)
             (by have := ht1v; have := hi5v; omega) h
-          obtain ⟨hgr, hdr, hir, hir', hi1r, hi1r', hol, hot, hbl, ss, hq, hrest2, hall, hrep, hok⟩ :=
-            hrec
+          obtain ⟨ss, hss⟩ := hrec.served
           have hsl' : sl.val = buf1.val.take len.val := hslv.1
-          refine ⟨hgr, hdr.trans hd1, by omega, hir', by omega, by rw [hol1] at hi1r'; exact hi1r',
-            by rw [hol, hol1], ?_, by rw [hbl, hbl1],
-            Dns.Run.Served.mk (.tcp conn) (epOf (conns conn).2) (epOf (conns conn).1)
-              (wireOf sm.message.val)
-              (some (epOf (conns conn).1, epOf (conns conn).2, wireOf sl.val)) false :: ss,
-            ?_, ?_, ?_, ?_, ?_⟩
-          · have h1 : r.2.2.2.2.1.val.take i1.val = ((r.2.2.2.2.1.val.take i4.val).take i1.val) := by
-              rw [List.take_take, Nat.min_eq_left hi14]
-            have hlen1 : i1.val ≤ (out.val.take i1.val).length := by
-              rw [List.length_take]; exact Nat.le_min.mpr ⟨le_refl _, hi1⟩
-            rw [h1, hot, List.take_take, Nat.min_eq_left hi14, hout1,
-              List.take_append_of_le_length hlen1, List.take_take, Nat.min_self]
-          · have := hdef' (r.1.val - i5.val)
-            rw [show taken.val + (r.1.val - i5.val) = r.1.val - i.val by omega,
-              show i.val + taken.val = i5.val by omega] at this
-            rw [this, List.map_cons, hq]
-          · have := hdef' (r.1.val - i5.val)
-            rw [show taken.val + (r.1.val - i5.val) = r.1.val - i.val by omega,
-              show i.val + taken.val = i5.val by omega] at this
-            rw [this]; exact hrest2
-          · intro x hx
-            simp only [List.mem_cons] at hx
-            rcases hx with rfl | hx
-            · exact ⟨rfl, rfl, rfl, rfl⟩
-            · exact hall x hx
-          · simp only [List.filterMap_cons, Option.map_some, List.flatten_cons]
-            rw [hrep]
-            -- the frame at `i1`, then what the rest of the loop wrote
-            have hpre : r.2.2.2.2.1.val.take i4.val = (back s2).val.take i4.val := hot
-            have hsplit : (r.2.2.2.2.1.val.drop i1.val).take (r.2.1.val - i1.val) =
-                (r.2.2.2.2.1.val.drop i1.val).take n.val ++
-                  (r.2.2.2.2.1.val.drop i4.val).take (r.2.1.val - i4.val) := by
-              have e1 : r.2.1.val - i1.val = n.val + (r.2.1.val - i4.val) := by
-                rw [hi4v] at hi1r ⊢; omega
-              rw [e1, List.take_add, List.drop_drop]
-              rw [show i1.val + n.val = i4.val from hi4v.symm]
-            have hfront : (r.2.2.2.2.1.val.drop i1.val).take n.val = s2.val.take n.val := by
-              have : (r.2.2.2.2.1.val.drop i1.val).take n.val =
-                  ((r.2.2.2.2.1.val.take i4.val).drop i1.val) := by
-                rw [List.drop_take]; congr 1; clear * - hi4v; omega
+          refine {
+            good := hrec.good
+            data_eq := hrec.data_eq.trans hd1
+            read_ge := by have := hrec.read_ge; omega
+            read_le := hrec.read_le
+            written_ge := by have := hrec.written_ge; omega
+            written_le := by have hi1r' := hrec.written_le; rw [hol1] at hi1r'; exact hi1r'
+            out_len := by rw [hrec.out_len, hol1]
+            out_prefix := by
+              have h1 : (loopOut r).val.take i1.val = (((loopOut r).val.take i4.val).take i1.val) := by
+                rw [List.take_take, Nat.min_eq_left hi14]
               have hlen1 : i1.val ≤ (out.val.take i1.val).length := by
                 rw [List.length_take]; exact Nat.le_min.mpr ⟨le_refl _, hi1⟩
-              have hi1' : i1.val ≤ out.val.length := hi1
-              rw [this, hpre, hout1, List.take_append, List.take_take, Nat.min_eq_right hi14,
-                List.drop_append_of_le_length hlen1, List.drop_eq_nil_of_le (by simp),
-                List.nil_append, List.length_take, Nat.min_eq_left hi1',
-                show i4.val - i1.val = n.val by rw [hi4v]; exact Nat.add_sub_cancel_left _ _]
-            rw [hsplit, wireOf_append, hfront, hntake']
-          · intro x hx
-            simp only [List.mem_cons] at hx
-            rcases hx with rfl | hx
-            · rw [hsl']
-              exact hrok _ _ _ _ (fun hu => by cases hu) (fun c hc => by cases hc; exact ⟨rfl, rfl⟩)
-            · rw [← hd1]; exact hok x hx
+              rw [h1, hrec.out_prefix, List.take_take, Nat.min_eq_left hi14, hout1,
+                List.take_append_of_le_length hlen1, List.take_take, Nat.min_self]
+            buf_len := by rw [hrec.buf_len, hbl1]
+            served := ⟨Dns.Run.Served.mk (.tcp conn) (epOf (conns conn).2) (epOf (conns conn).1)
+              (wireOf sm.message.val)
+              (some (epOf (conns conn).1, epOf (conns conn).2, wireOf sl.val)) false :: ss, {
+              queries := by
+                have := hdef' (r.1.val - i5.val)
+                have hir := hrec.read_ge
+                rw [show taken.val + (r.1.val - i5.val) = r.1.val - i.val by omega,
+                  show i.val + taken.val = i5.val by omega] at this
+                rw [this, List.map_cons, hss.queries]
+              rest_empty := by
+                have := hdef' (r.1.val - i5.val)
+                have hir := hrec.read_ge
+                rw [show taken.val + (r.1.val - i5.val) = r.1.val - i.val by omega,
+                  show i.val + taken.val = i5.val by omega] at this
+                rw [this]; exact hss.rest_empty
+              meta_eq := by
+                intro x hx
+                simp only [List.mem_cons] at hx
+                rcases hx with rfl | hx
+                · exact ⟨rfl, rfl, rfl, rfl⟩
+                · exact hss.meta_eq x hx
+              replies := by
+                simp only [List.filterMap_cons, Option.map_some, List.flatten_cons]
+                rw [hss.replies]
+                -- the frame at `i1`, then what the rest of the loop wrote
+                have hpre : (loopOut r).val.take i4.val = (back s2).val.take i4.val := hrec.out_prefix
+                have hi1r := hrec.written_ge
+                have hsplit : ((loopOut r).val.drop i1.val).take (r.2.1.val - i1.val) =
+                    ((loopOut r).val.drop i1.val).take n.val ++
+                      ((loopOut r).val.drop i4.val).take (r.2.1.val - i4.val) := by
+                  have e1 : r.2.1.val - i1.val = n.val + (r.2.1.val - i4.val) := by
+                    rw [hi4v] at hi1r ⊢; omega
+                  rw [e1, List.take_add, List.drop_drop]
+                  rw [show i1.val + n.val = i4.val from hi4v.symm]
+                have hfront : ((loopOut r).val.drop i1.val).take n.val = s2.val.take n.val := by
+                  have : ((loopOut r).val.drop i1.val).take n.val =
+                      (((loopOut r).val.take i4.val).drop i1.val) := by
+                    rw [List.drop_take]; congr 1; clear * - hi4v; omega
+                  have hlen1 : i1.val ≤ (out.val.take i1.val).length := by
+                    rw [List.length_take]; exact Nat.le_min.mpr ⟨le_refl _, hi1⟩
+                  have hi1' : i1.val ≤ out.val.length := hi1
+                  rw [this, hpre, hout1, List.take_append, List.take_take, Nat.min_eq_right hi14,
+                    List.drop_append_of_le_length hlen1, List.drop_eq_nil_of_le (by simp),
+                    List.nil_append, List.length_take, Nat.min_eq_left hi1',
+                    show i4.val - i1.val = n.val by rw [hi4v]; exact Nat.add_sub_cancel_left _ _]
+                rw [hsplit, wireOf_append, hfront, hntake']
+              served_ok := by
+                intro x hx
+                simp only [List.mem_cons] at hx
+                rcases hx with rfl | hx
+                · rw [hsl']
+                  exact hrok _ _ _ _ (fun hu => by cases hu) (fun c hc => by cases hc; exact ⟨rfl, rfl⟩)
+                · rw [← hd1]; exact hss.served_ok x hx
+            }⟩ }
 
 /-- `serve` on a whole call. -/
 theorem tcp_of_answer {MI : responder.Memory M Z R B O S X}
@@ -662,19 +751,28 @@ theorem tcp_of_answer {MI : responder.Memory M Z R B O S X}
     A.Good config s' ∧ dataOf MI s' = dataOf MI s ∧
     ∃ ss, CallServes conns (.tcp k stm out buf ask) a ss ∧
       ∀ x ∈ ss, Dns.Run.ServedOk ((respOf config addresses).withData (dataOf MI s)) x := by
-  obtain ⟨hout, hout', hb, hb', hst⟩ := hf
+  obtain ⟨hout, hout', hb, _hr1⟩ := hf; obtain ⟨hb', hst⟩ := _hr1
   cases a with
   | tcp sv out' buf' =>
     simp only [Called] at hc
     unfold responder.stream.serve at hc
     obtain ⟨r, hr, hc⟩ := bind_eq_ok hc
-    obtain ⟨hg', hd, -, hcon, -, hwr, -, -, -, ss, hq, hrest, hall, hrep, hok⟩ :=
+    have hlo :=
       serve_loop_ok A hlaw config addresses k conns stm ask hst (stm.length + 1) s out buf
         0#usize 0#usize 0#usize r (by simp) hg hb hb' hout' (by simp) (by simp) (le_refl _) hr
-    obtain ⟨i, i1, o, s1, out1, buf1⟩ := r
+    obtain ⟨ss, hss⟩ := hlo.served
+    have hg' := hlo.good
+    have hd := hlo.data_eq
+    have hq := hss.queries
+    have hrest := hss.rest_empty
+    have hall := hss.meta_eq
+    have hrep := hss.replies
+    have hok := hss.served_ok
+    rcases r with ⟨i, i1, o, ⟨s1, out1, buf1⟩⟩
+    simp only [loopSrv, loopOut] at hg' hd hq hrest hrep
     simp at hc
     obtain ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩ := hc
-    refine ⟨hg', hd, ss, ⟨?_, ?_, hall, ?_⟩, hok⟩
+    refine ⟨hg', hd, ss, ⟨⟨?_, ?_, hall, ?_⟩, hok⟩⟩
     · simpa using hq
     · simpa using hrest
     · simpa using hrep

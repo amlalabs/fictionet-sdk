@@ -94,7 +94,15 @@ theorem dname_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
     split at h
     · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl, rfl⟩ := h
-      exact ⟨⟨hm1.keeps, hm1.staged, hm1.qname_len, hm1.echo, hm1.qtype, hm1.qclass, hm1.opt, hm1.room⟩, stepIn_done L⟩
+      exact ⟨{
+        keeps := hm1.keeps,
+        staged := hm1.staged,
+        qname_len := hm1.qname_len,
+        echo := hm1.echo,
+        qtype := hm1.qtype,
+        qclass := hm1.qclass,
+        opt := hm1.opt,
+        room := hm1.room }, stepIn_done L⟩
     · rename_i hg3
       have hi3le : i3.val ≤ 255 := by
         simp only [responder.names.NAME_MAX, gt_iff_lt, not_lt] at hg3; scalar_tac
@@ -513,7 +521,15 @@ theorem nxdomain_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
   · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
     have hm1 := negative_moves MI hlaw s { rp with blocked := true } z _ k hk L hL h1
     simp only [uncurry_apply_pair] at h
-    exact done_or_res ⟨hm1.keeps, hm1.staged, hm1.qname_len, hm1.echo, hm1.qtype, hm1.qclass, hm1.opt, hm1.room⟩ h
+    exact done_or_res {
+      keeps := hm1.keeps,
+      staged := hm1.staged,
+      qname_len := hm1.qname_len,
+      echo := hm1.echo,
+      qtype := hm1.qtype,
+      qclass := hm1.qclass,
+      opt := hm1.opt,
+      room := hm1.room } h
   · obtain ⟨b1, -, h⟩ := bind_eq_ok h
     split at h
     · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
@@ -567,8 +583,15 @@ theorem closest_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponder
           0#usize r s' rp' le_rfl hm2.staged hL2 ((hm1.trans hm2).keeps.rowsShort hrd) (fun _ _ h => by cases h) h
         exact ⟨(hm1.trans hm2).trans hm3, hs3⟩
       · have hm2' : Moves MI k s rp s2 { rp2 with staged := rp.staged } :=
-          ⟨(hm1.trans hm2).keeps, hk, (hm1.trans hm2).qname_len, (hm1.trans hm2).echo, (hm1.trans hm2).qtype,
-            (hm1.trans hm2).qclass, (hm1.trans hm2).opt, (hm1.trans hm2).room⟩
+          {
+            keeps := (hm1.trans hm2).keeps,
+            staged := hk,
+            qname_len := (hm1.trans hm2).qname_len,
+            echo := (hm1.trans hm2).echo,
+            qtype := (hm1.trans hm2).qtype,
+            qclass := (hm1.trans hm2).qclass,
+            opt := (hm1.trans hm2).opt,
+            room := (hm1.trans hm2).room }
         obtain ⟨hm3, hs3⟩ := nxdomain_moves MI hlaw k L s2 { rp2 with staged := rp.staged } z at_ len ask hk
           hL2 hin h
         exact ⟨hm2'.trans hm3, hs3⟩
@@ -691,7 +714,15 @@ theorem node_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
 theorem moves_aa {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
     {rp rp' : responder.write.Reply} {b : Bool} (h : Moves MI k s { rp with aa := b } s' rp') :
     Moves MI k s rp s' rp' :=
-  ⟨h.keeps, h.staged, h.qname_len, h.echo, h.qtype, h.qclass, h.opt, h.room⟩
+  {
+    keeps := h.keeps,
+    staged := h.staged,
+    qname_len := h.qname_len,
+    echo := h.echo,
+    qtype := h.qtype,
+    qclass := h.qclass,
+    opt := h.opt,
+    room := h.room }
 
 /-- One name of the answer: what `one_name` keeps, and the name it goes on
 to follow or hands back lies inside the stage. -/
@@ -706,7 +737,15 @@ theorem one_name_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
   split at h
   · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
-    exact ⟨⟨Keeps.refl MI k s, hk, rfl, rfl, rfl, rfl, rfl, id⟩, stepIn_done L⟩
+    exact ⟨{
+      keeps := Keeps.refl MI k s,
+      staged := hk,
+      qname_len := rfl,
+      echo := rfl,
+      qtype := rfl,
+      qclass := rfl,
+      opt := rfl,
+      room := id }, stepIn_done L⟩
   · obtain ⟨st, -, h⟩ := bind_eq_ok h
     obtain ⟨zone, -, h⟩ := bind_eq_ok h
     split at h
@@ -721,7 +760,15 @@ theorem one_name_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
         split at h1 <;>
         · rw [ok.injEq, Prod.mk.injEq] at h1
           obtain ⟨rfl, rfl⟩ := h1
-          exact ⟨⟨Keeps.refl MI k s, hk, rfl, rfl, rfl, rfl, rfl, id⟩, stepIn_done L⟩
+          exact ⟨{
+            keeps := Keeps.refl MI k s,
+            staged := hk,
+            qname_len := rfl,
+            echo := rfl,
+            qtype := rfl,
+            qclass := rfl,
+            opt := rfl,
+            room := id }, stepIn_done L⟩
       · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl, rfl⟩ := h
         exact ⟨Moves.refl MI s rp hk, stepIn_done L⟩

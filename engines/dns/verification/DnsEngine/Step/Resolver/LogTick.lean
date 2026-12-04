@@ -32,16 +32,18 @@ theorem send_qholds (s : Dns L S A C Q P X) (slot srv : Usize)
   unfold tick.Dns.send at h'
   split at h'
   · ok_simp h'
-    obtain ⟨p, -, opt, -, p1, back, -, p2, -, i, -, s1, htouch, i1, -, question, -,
-      p3, -, h'⟩ := h'
-    obtain ⟨-, e2, -, -, -⟩ := touch_frame _ route s1 htouch
+    obtain ⟨p, _, opt, _hr46⟩ := h'; obtain ⟨_, p1, back, _hr47⟩ := _hr46
+    obtain ⟨_, p2, _, _hr48⟩ := _hr47; obtain ⟨i, _, s1, _hr49⟩ := _hr48
+    obtain ⟨htouch, i1, _, _hr50⟩ := _hr49; obtain ⟨question, _, p3, _hr51⟩ := _hr50
+    obtain ⟨-, h'⟩ := _hr51
+    have e2 := (touch_frame _ route s1 htouch).output
     refine enqueue_qholds _ _ ?_ s' h'
     show ∃ xs, QueueProofs.Holds s1.output xs
     rw [e2]; exact h
   · rw [ok_eq_ok] at h'; subst h'; exact h
 
 theorem QNext.of_noq {s : Dns L S A C Q P X} (hn : NoQ s) : QNext s := by
-  intro xs hxs p _ ⟨r, id, q, o, hm⟩
+  intro xs hxs p _ ⟨r, id, q, ⟨o, hm⟩⟩
   have := hn xs hxs _ hm
   simp [isQuery] at this
 
@@ -51,7 +53,8 @@ theorem record_next (p p' : Pending S A) (server : Usize) (attempt : Attempt)
     p'.next.val = attempt.sent.val + delay.val := by
   unfold lookup.record at h
   ok_simp h
-  obtain ⟨p1, h1, a, i, -, a1, i1, -, p2, h2, b, -, i2, hi2, i3, -, hfin⟩ := h
+  obtain ⟨p1, h1, a, _hr40⟩ := h; obtain ⟨i, _, a1, _hr41⟩ := _hr40; obtain ⟨i1, _, p2, _hr42⟩ := _hr41
+  obtain ⟨h2, b, _, _hr43⟩ := _hr42; obtain ⟨i2, hi2, i3, _hr44⟩ := _hr43; obtain ⟨-, hfin⟩ := _hr44
   obtain ⟨sn, hp', -, -⟩ := arm_server_spec _ _ server hfin
   have hi2v : i2.val = attempt.sent.val + delay.val := by
     have := UScalar.add_equiv attempt.sent delay
@@ -90,18 +93,22 @@ theorem send_qnext {m : Nat} {tr : List (LEv S)}
   unfold tick.Dns.send at h'
   split at h'
   · ok_simp h'
-    obtain ⟨p, hp0, opt, -, p1, back, hmut, p2, hrec, i, -, s1, htouch, i1, -, question, -,
-      p3, hp3, h'⟩ := h'
+    obtain ⟨p, hp0, opt, _hr34⟩ := h'; obtain ⟨_, p1, back, _hr35⟩ := _hr34
+    obtain ⟨hmut, p2, hrec, _hr36⟩ := _hr35; obtain ⟨i, _, s1, _hr37⟩ := _hr36
+    obtain ⟨htouch, i1, _, _hr38⟩ := _hr37; obtain ⟨question, _, p3, _hr39⟩ := _hr38
+    obtain ⟨hp3, h'⟩ := _hr39
     obtain ⟨hsL, rfl⟩ := rows_index _ _ _ hp0
     obtain ⟨_, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
     set p := s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)
-    obtain ⟨o, ho, hso, -, hrowAt⟩ := rowAt_slot _ _ hi2.slots at_ slot hp.1 hp.2
+    obtain ⟨o, ho, hso, _hr33⟩ := rowAt_slot _ _ hi2.slots at_ slot hp.1 hp.2
+    obtain ⟨-, hrowAt⟩ := _hr33
     have hpl : (live s.lookups)[at_.val]? = some p := by
       rw [live_getElem? _ hi2.slots, ite_eq_left_of_eq_true _ _ (eq_true hp.1), hrowAt,
         List.getElem?_eq_getElem]
-    obtain ⟨hreq, -, -, -, -⟩ := record_log p p2 srv _ delay _ _ hrec
+    have hreq := (record_log p p2 srv _ delay _ _ hrec).request
     have hnx := record_next p p2 srv _ delay _ _ hrec
-    obtain ⟨e1, e2, e3, -, -, -, -⟩ := touch_frame _ route s1 htouch
+    have _hs32 := touch_frame _ route s1 htouch; have e1 := _hs32.lookups; have e2 := _hs32.output
+    have e3 := _hs32.now
     simp only at e1 e2 e3
     have hrows1 : s1.lookups.rows = s.lookups.rows.set slot p2 := by rw [e1]
     have hp3' : p3 = p2 := by
@@ -130,16 +137,16 @@ theorem send_qnext {m : Nat} {tr : List (LEv S)}
     rcases mem_set_other _ hi2.handles at_.val p p3 hpl y hy with rfl | ⟨hy, hne⟩
     · rw [hnx]; simp only; omega
     · have hys' : ∃ r id q o, Queued.Query y.request.handle r id q o ∈ xs := by
-        obtain ⟨r', id', q', o', hm'⟩ := hm
+        obtain ⟨r', id', q', _hr31⟩ := hm; obtain ⟨o', hm'⟩ := _hr31
         rcases hcase with ⟨-, -, h3⟩ | ⟨-, -, h3⟩
         · rw [QueueProofs.holds_unique _ _ _ hys h3] at hm'
           rcases List.mem_append.mp hm' with hm' | hm'
-          · exact ⟨r', id', q', o', hm'⟩
+          · exact ⟨r', id', q', ⟨o', hm'⟩⟩
           · simp only [List.mem_singleton, Queued.Query.injEq] at hm'
             exact absurd (hm'.1.trans (by rw [hreq])) hne
         · subst h3
           rw [QueueProofs.holds_unique _ _ _ hys hxs1] at hm'
-          exact ⟨r', id', q', o', hm'⟩
+          exact ⟨r', id', q', ⟨o', hm'⟩⟩
       exact hq xs hxs y hy hys'
   · rw [ok_eq_ok] at h'; subst h'; exact hq
 
@@ -150,11 +157,12 @@ theorem start_open_K {m : Nat} {tr : List (LEv S)}
   intro s' h'
   unfold tick.Dns.start_open at h'
   ok_simp h'
-  obtain ⟨i, c, a, hica, p, hp0, i1, hi1, p1, back, hmut, i2, -, h'⟩ := h'
+  obtain ⟨i, c, a, _hr27⟩ := h'; obtain ⟨hica, p, hp0, _hr28⟩ := _hr27
+  obtain ⟨i1, hi1, p1, _hr29⟩ := _hr28; obtain ⟨back, hmut, i2, _hr30⟩ := _hr29; obtain ⟨-, h'⟩ := _hr30
   have hc : c = s.config := by
     split at hica
     · ok_simp hica
-      obtain ⟨_, -, _, -, _, -, hh⟩ := hica
+      obtain ⟨_, _, _, _hr26⟩ := hica; obtain ⟨-, _, -, hh⟩ := _hr26
       simp only [Prod.mk.injEq] at hh
       exact hh.2.1.symm
     · simp only [ok_eq_ok, Prod.mk.injEq] at hica
@@ -164,7 +172,12 @@ theorem start_open_K {m : Nat} {tr : List (LEv S)}
   obtain ⟨hsL0, rfl⟩ := rows_index _ _ _ hp0
   refine ⟨K.enqueue_nf _ _ rfl rfl ?_ s' h', QNext.enqueue _ _ rfl ?_ ?_ s' h'⟩
   · refine h.write at_ slot hp hsL _ ?_ rfl rfl rfl
-    exact ⟨rfl, rfl, rfl, rfl, by have := DnsResolverInv.u32_pred hi1; simp only; omega⟩
+    exact {
+      request := rfl,
+      current := rfl,
+      server_next := rfl,
+      udp_sends := rfl,
+      remaining_le := (by have := DnsResolverInv.u32_pred hi1; simp only; omega) }
   · exact QNext.write hq h.1.slots at_ slot hp hsL _ rfl rfl rfl rfl id
   · exact h.2
 
@@ -173,7 +186,7 @@ theorem room_lt (s : Dns L S A C Q P X) (h : Dns.room s = ok true) :
     s.output.len.val < Q.val := by
   unfold Dns.room fictionet_core.queue.Queue.impl.len at h
   ok_simp h
-  obtain ⟨i1, hi1, a, ha, h⟩ := h
+  obtain ⟨i1, hi1, a, _hr25⟩ := h; obtain ⟨ha, h⟩ := _hr25
   have := UScalar.sub_equiv Q i1
   rw [ha] at this
   simp at this
@@ -221,10 +234,10 @@ theorem udp_wait_some {life : List (LEv S)} (cfg : Config P X) (p : Pending S A)
   unfold tick.udp_wait at hw
   rw [hc, bind_ok] at hw
   refine udp_wait_loop_some p cfg all_in c hcS c.val 0#usize none (by simp)
-    (Or.inr ⟨first, by simp, by omega, hnext, hfS, fun v hv => ?_⟩) w hw
+    (Or.inr ⟨first, by simp, by omega, ⟨hnext, hfS, fun v hv => ?_⟩⟩) w hw
   unfold tick.Config.source_for at hv
   exact source_for_loop_some cfg _ cfg.source_count.val 0#usize (by simp)
-    ⟨k, hk, by simp, hkc, fits_wide _ _ _ hfit⟩ v hv
+    ⟨k, hk, by simp, ⟨hkc, fits_wide _ _ _ hfit⟩⟩ v hv
 
 /-- RFC 7766 6.2.1: a due TCP lookup with a next server has an open to wait
 for or a source to open one from. -/
@@ -244,7 +257,7 @@ theorem open_choice_some {life : List (LEv S)} (cfg : Config P X)
   unfold tick.open_choice at hr
   rw [hc, bind_ok] at hr
   refine open_choice_loop_some p cfg opening oc all_in c hcS c.val 0#usize (by simp)
-    ⟨first, by simp, by omega, hnext, hfS, fun v hv => ?_⟩ r hr
+    ⟨first, by simp, by omega, ⟨hnext, hfS, fun v hv => ?_⟩⟩ r hr
   obtain ⟨h1, h2⟩ := source_to_spec cfg p.request first.val hfS v hv
   have hlt' : v.val < cfg.source_count.val := by
     by_contra hge
@@ -263,7 +276,7 @@ theorem service_udp_K {m : Nat} {tr : List (LEv S)}
   intro r h'
   unfold tick.Dns.service_udp at h'
   ok_simp h'
-  obtain ⟨p, hp0, o, ho, h'⟩ := h'
+  obtain ⟨p, hp0, o, _hr24⟩ := h'; obtain ⟨ho, h'⟩ := _hr24
   have hos := hwait p hp0 o ho
   obtain ⟨hsL, rfl⟩ := rows_index _ _ _ hp0
   split at h'
@@ -275,7 +288,12 @@ theorem service_udp_K {m : Nat} {tr : List (LEv S)}
     obtain ⟨_, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
     refine ⟨h.write at_ slot hp hsL _ ?_ rfl rfl rfl, QNext.write hq h.1.slots at_ slot hp hsL _ rfl rfl
       rfl rfl (fun _ => by simp only; scalar_tac)⟩
-    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
+    exact {
+      request := rfl,
+      current := rfl,
+      server_next := rfl,
+      udp_sends := rfl,
+      remaining_le := Nat.le_refl _ }
   · split at h'
     · rw [ok_eq_ok] at h'; subst h'; exact ⟨h, hq⟩
     · rename_i pr hdraw
@@ -288,7 +306,7 @@ theorem service_udp_K {m : Nat} {tr : List (LEv S)}
       · rename_i pr2
         obtain ⟨srv, route⟩ := pr2
         ok_simp h'
-        obtain ⟨delay, hdelay, s1, hs1, rfl⟩ := h'
+        obtain ⟨delay, hdelay, s1, _hr23⟩ := h'; obtain ⟨hs1, rfl⟩ := _hr23
         obtain ⟨hsS, hnx⟩ := udp_route_next s slot all_in id port _ ho1 srv route rfl
         have helig := DnsResolverInv.is_next_elig _ srv _ all_in (hnx _ hp0).1 hsS
         simp only [htcp _ hp0, Bool.false_eq_true, ↓reduceIte] at helig
@@ -319,7 +337,7 @@ theorem service_udp_K {m : Nat} {tr : List (LEv S)}
               rw [s.lookups.rows.property]; exact hsL)).request.servers.property]; exact hsS
           simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hl] at hrem
           exact hrem.symm
-        exact ⟨hcnt, htcp _ hp0, by rw [hrem']; rfl, hle, hm', helig⟩
+        exact ⟨hcnt, htcp _ hp0, by rw [hrem']; rfl, ⟨hle, hm', helig⟩⟩
 
 theorem service_tcp_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ slot : Usize) (all_in : Bool) (h : K m tr s) (hq : QNext s)
@@ -358,11 +376,11 @@ theorem service_tcp_K {m : Nat} {tr : List (LEv S)}
           send_qnext s at_ slot srv _ id _ all_in h.1 h.2 hq hp htw s1 hs1⟩
         simp only [Route.Tcp.injEq] at he
         subst he
-        obtain ⟨hs', c, hc, hck, hcr⟩ := hconn p' hp'
+        obtain ⟨hs', c, hc, _hr22⟩ := hconn p' hp'; obtain ⟨hck, hcr⟩ := _hr22
         rw [← hck, srcOf_conn s h.1.keysOk c hc, hcr]
         rfl
   · ok_simp h'
-    obtain ⟨p, hp0, choice, hch, h'⟩ := h'
+    obtain ⟨p, hp0, choice, _hr21⟩ := h'; obtain ⟨hch, h'⟩ := _hr21
     split at h'
     · rw [ok_eq_ok] at h'; subst h'; exact ⟨h, hq⟩
     · ok_simp h'
@@ -391,7 +409,7 @@ theorem no_servers_reason {m : Nat} {tr : List (LEv S)}
       | Udp l rm =>
         simp only [qsendOf]
         split
-        · rename_i hc; obtain ⟨rfl, -⟩ := hc; exact absurd ⟨_, _, _, _, hx⟩ hnq
+        · rename_i hc; obtain ⟨rfl, -⟩ := hc; exact absurd ⟨_, _, _, ⟨_, hx⟩⟩ hnq
         · rfl
       | Tcp k => rfl
     | _ => rfl
@@ -405,7 +423,7 @@ theorem no_servers_reason {m : Nat} {tr : List (LEv S)}
       | Udp l rm => simp [qTcpTo]
       | Tcp k =>
         simp only [qTcpTo, decide_eq_true_eq, not_and]
-        rintro rfl; exact absurd ⟨_, _, _, _, hx⟩ hnq
+        rintro rfl; exact absurd ⟨_, _, _, ⟨_, hx⟩⟩ hnq
     | _ => simp [qTcpTo]
   refine ⟨hg.cntPos, fun j hj hjc => ?_⟩
   rcases hall j hjc with hr | hs
@@ -464,7 +482,7 @@ theorem service_one_K {m : Nat} {tr : List (LEv S)}
         subst hbt
         have hroom := room_lt s hb
         ok_simp h'
-        obtain ⟨all_in, hall, first, hfirst, i, hi', h'⟩ := h'
+        obtain ⟨all_in, hall, first, _hr20⟩ := h'; obtain ⟨hfirst, i, hi', h'⟩ := _hr20
         have hiv : i.val = cntOf (s.lookups.rows.val[slot.val]'(by
             rw [s.lookups.rows.property]; exact hsL)).request := server_count_cnt _ _ hi'
         split at h'
@@ -477,7 +495,7 @@ theorem service_one_K {m : Nat} {tr : List (LEv S)}
               FailReason s.config tr p'.request.handle .NoServers s.now.val := by
             intro p' hp'
             rw [hpl] at hp'; cases hp'
-            refine Or.inr ⟨tr, List.prefix_refl tr, _, (h.1.begun _ hpm).1, ?_⟩
+            refine Or.inr ⟨tr, List.prefix_refl tr, _, ⟨(h.1.begun _ hpm).1, ?_⟩⟩
             refine no_servers_reason s h _ hpm (fun xs hxs hex => hdue ?_) hall'
             have := hq xs hxs _ hpm hex
             scalar_tac
@@ -536,10 +554,13 @@ theorem service_K {m : Nat} {tr : List (LEv S)}
   intro s' h'
   unfold tick.Dns.service at h'
   ok_simp h'
-  obtain ⟨i, i1, i2, i3, o, o1, q, c, a, a1, i4, s0, a2, a3, hl, rfl⟩ := h'
+  obtain ⟨i, i1, i2, _hr16⟩ := h'; obtain ⟨i3, o, o1, _hr17⟩ := _hr16; obtain ⟨q, c, a, _hr18⟩ := _hr17
+  obtain ⟨a1, i4, s0, _hr19⟩ := _hr18; obtain ⟨a2, a3, hl, rfl⟩ := _hr19
   obtain ⟨s2, -, hs2, he⟩ := service_loop_K hm hm0 htw hL s 0#usize _ hl hi h hq
   simp only [loopFields, Prod.mk.injEq] at he
-  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := he
+  obtain ⟨rfl, rfl, rfl, _hr12⟩ := he; obtain ⟨rfl, rfl, rfl, _hr13⟩ := _hr12
+  obtain ⟨rfl, rfl, rfl, _hr14⟩ := _hr13; obtain ⟨rfl, rfl, rfl, _hr15⟩ := _hr14
+  obtain ⟨rfl, rfl⟩ := _hr15
   exact hs2
 
 /-- `outstanding` puts the queue back as it was, and when it says no, no
@@ -555,7 +576,7 @@ theorem outstanding_K {m : Nat} {tr : List (LEv S)}
   ok_simp h'
   obtain ⟨b, -, h'⟩ := h'
   split at h'
-  · rw [ok_eq_ok] at h'; subst h'; exact ⟨h, rfl, rfl, rfl, rfl, rfl, fun hf => by cases hf⟩
+  · rw [ok_eq_ok] at h'; subst h'; exact ⟨h, rfl, rfl, ⟨rfl, rfl, rfl, fun hf => by cases hf⟩⟩
   · ok_simp h'
     obtain ⟨b1, q, hq, rfl⟩ := h'
     obtain ⟨xs, hxs⟩ := h.2
@@ -565,8 +586,7 @@ theorem outstanding_K {m : Nat} {tr : List (LEv S)}
     obtain ⟨rfl, rfl⟩ := hq'
     refine ⟨⟨Inv2.frame h.1 h.1.slots rfl rfl (fun ys hys => ⟨xs, hxs, by
       rw [QueueProofs.holds_unique _ _ _ hys hh'], fun hh why hm => Or.inl (by
-        rwa [QueueProofs.holds_unique _ _ _ hys hh'] at hm)⟩), _, hh'⟩, rfl, rfl, rfl, rfl, rfl,
-      fun hf ys hys x hx => ?_⟩
+        rwa [QueueProofs.holds_unique _ _ _ hys hh'] at hm)⟩), _, hh'⟩, rfl, rfl, ⟨rfl, rfl, rfl, fun hf ys hys x hx => ?_⟩⟩
     simp only at hf hys
     rw [QueueProofs.holds_unique _ _ _ hys hh'] at hx
     rw [List.any_eq_false] at hf
@@ -580,7 +600,7 @@ theorem close_if_idle_K {m : Nat} {tr : List (LEv S)}
   split at h'
   · rw [ok_eq_ok] at h'; subst h'; exact ⟨h, rfl⟩
   · ok_simp h'
-    obtain ⟨c, -, idle, -, h'⟩ := h'
+    obtain ⟨c, _, idle, _hr11⟩ := h'; obtain ⟨-, h'⟩ := _hr11
     split at h'
     · rw [ok_eq_ok] at h'; subst h'; exact ⟨h, rfl⟩
     · ok_simp h'
@@ -589,7 +609,8 @@ theorem close_if_idle_K {m : Nat} {tr : List (LEv S)}
       · rw [ok_eq_ok] at h'; subst h'; exact ⟨h, rfl⟩
       · ok_simp h'
         obtain ⟨b, s1, hs1, h'⟩ := h'
-        obtain ⟨h1, hl1, hn1, hc1, hcs1, hcc1, hnone⟩ := outstanding_K s _ h _ hs1
+        obtain ⟨h1, hl1, hn1, _hr10⟩ := outstanding_K s _ h _ hs1
+        obtain ⟨hc1, hcs1, hcc1, hnone⟩ := _hr10
         split at h'
         · rw [ok_eq_ok] at h'; subst h'; exact ⟨h1, hn1⟩
         · rename_i hbf
@@ -598,7 +619,7 @@ theorem close_if_idle_K {m : Nat} {tr : List (LEv S)}
           obtain ⟨b1, -, h'⟩ := h'
           split at h'
           · ok_simp h'
-            obtain ⟨i1, a, hrem, s2, hs2, rfl⟩ := h'
+            obtain ⟨i1, a, hrem, _hr9⟩ := h'; obtain ⟨s2, hs2, rfl⟩ := _hr9
             have hcon := remove_conns s1 c.key i1 a hrem
             have hkeys : (connsOf { s1 with connection_count := i1, connections := a }).Pairwise
                 (fun a b => a.key ≠ b.key) := by
@@ -657,10 +678,12 @@ theorem close_idle_K {m : Nat} {tr : List (LEv S)}
   intro s' h'
   unfold tick.Dns.close_idle at h'
   ok_simp h'
-  obtain ⟨i, i1, i2, i3, o, o1, q, c, sl, s1, a, a1, hl, rfl⟩ := h'
+  obtain ⟨i, i1, i2, _hr5⟩ := h'; obtain ⟨i3, o, o1, _hr6⟩ := _hr5; obtain ⟨q, c, sl, _hr7⟩ := _hr6
+  obtain ⟨s1, a, a1, _hr8⟩ := _hr7; obtain ⟨hl, rfl⟩ := _hr8
   obtain ⟨s2, hs2, he⟩ := close_idle_loop_K s 0#usize _ hl h
   simp only [loopFields', Prod.mk.injEq] at he
-  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := he
+  obtain ⟨rfl, rfl, rfl, _hr2⟩ := he; obtain ⟨rfl, rfl, rfl, _hr3⟩ := _hr2
+  obtain ⟨rfl, rfl, rfl, _hr4⟩ := _hr3; obtain ⟨rfl, rfl, rfl⟩ := _hr4
   exact hs2
 
 /-- A tick from a state with no query queued, whose lookups' work is all
@@ -673,7 +696,7 @@ theorem tick_K {m : Nat} {tr : List (LEv S)}
   intro s' h'
   unfold tick.Dns.tick at h'
   ok_simp h'
-  obtain ⟨s1, hs1, s2, hs2, h'⟩ := h'
+  obtain ⟨s1, hs1, s2, _hr1⟩ := h'; obtain ⟨hs2, h'⟩ := _hr1
   obtain ⟨hj1, -⟩ := advance_J s elapsed h hw s1 hs1
   have hi1 := advance_inv s elapsed hi s1 hs1
   have hk2 := service_K s1 hi1 (K.of_J hj1) (QNext.of_noq hj1.2.1) hm hm0 htw hL s2 hs2

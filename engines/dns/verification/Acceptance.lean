@@ -604,14 +604,21 @@ private theorem tcDnsMsg_rows :
   (witness := ⟨Unit, Slice responder.ZoneRow, Slice responder.RecordRow, Slice responder.BlockedRow,
     Slice U8, Slice U8, Slice fictionet_proto_dns.dns_message.Record,
     DnsResponderArena.sliceMemory, sliceServer, .Udp, multiQdSl, zeros600, .Never, multiQdMsg,
-    DnsResponderArena.sliceMemory_lawful, sliceServer_stage, sliceServer_sections,
+    ⟨DnsResponderArena.sliceMemory_lawful.zones, DnsResponderArena.sliceMemory_lawful.records,
+      DnsResponderArena.sliceMemory_lawful.blocked,
+      ⟨DnsResponderArena.sliceMemory_lawful.octets, DnsResponderArena.sliceMemory_lawful.stage,
+        DnsResponderArena.sliceMemory_lawful.sections⟩⟩, sliceServer_stage, sliceServer_sections,
     by rw [zeros600_len]; omega, zeros600_max, multiQdSl_max, multiQd_decode, multiQdMsg_qr,
     multiQdMsg_overflow, trivial⟩)
   (mutant responder.resolve.Server.answer := fun _ self _ _ out _ => ok (.Dropped, self, out))
   (refutes := by
     intro h
     obtain ⟨length, self', out', hans, -⟩ := h DnsResponderArena.sliceMemory sliceServer .Udp
-      multiQdSl zeros600 .Never multiQdMsg DnsResponderArena.sliceMemory_lawful sliceServer_stage
+      multiQdSl zeros600 .Never multiQdMsg
+      ⟨DnsResponderArena.sliceMemory_lawful.zones, DnsResponderArena.sliceMemory_lawful.records,
+        DnsResponderArena.sliceMemory_lawful.blocked,
+        ⟨DnsResponderArena.sliceMemory_lawful.octets, DnsResponderArena.sliceMemory_lawful.stage,
+          DnsResponderArena.sliceMemory_lawful.sections⟩⟩ sliceServer_stage
       sliceServer_sections (by rw [zeros600_len]; omega) zeros600_max multiQdSl_max multiQd_decode
       multiQdMsg_qr multiQdMsg_overflow
     simp only [ok.injEq, Prod.mk.injEq] at hans

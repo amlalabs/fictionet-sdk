@@ -37,7 +37,7 @@ def SameOwnerClassType (x y : Dns.RR) : Prop :=
   Dns.Name.Equiv x.name y.name ∧ x.rclass = y.rclass ∧ x.type = y.type
 
 theorem not_sameRRSet {x y : Dns.RR} (h : ¬ SameOwnerClassType x y) : ¬ Dns.SameRRSet x y :=
-  fun ⟨hn, hc, ht, _, _⟩ => h ⟨hn, hc, ht⟩
+  fun ⟨hn, hc, ht, ⟨_, _⟩⟩ => h ⟨hn, hc, ht⟩
 
 theorem fin_eq_of_val {n : Nat} {a b : Fin n} (h : a.val = b.val) : a = b := Fin.ext h
 
@@ -54,7 +54,9 @@ theorem rrset_in_reply_loop_false (MI : responder.Memory M Z R B O S X)
         s.config s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets s.arenas.stage
         s.arenas.sections s.scratch rp row st n = ok false →
       ∀ j (hj : n.val ≤ j) (hja : j < L.an.length), ¬ SameOwnerClassType (L.an[j]'hja) y := by
-  obtain ⟨st', rows, hst', hrows, hstg, hA, -, -, -, hcnt, fA, -, -, -⟩ := hb
+  obtain ⟨st', rows, _hba⟩ := hb
+  have hst' := _hba.stage_ref; have hrows := _hba.sections_ref; have hstg := _hba.staged_le; have hA := _hba.answers_len
+  have hcnt := _hba.sections_fit; have fA := _hba.answers_flat
   rw [hst, ok.injEq] at hst'; subst hst'
   intro k
   induction k with
@@ -126,7 +128,7 @@ theorem rrset_in_reply_loop_false (MI : responder.Memory M Z R B O S X)
           by_cases hjn : j = n.val
           · subst hjn
             refine here hja hkc.1 hkc.2 (fun hne => hbf ?_)
-            obtain ⟨-, -, -, -, -, hat, -, -, -, hv, -⟩ := hflat hja
+            have _hs2 := hflat hja; have hat := _hs2.name_at; have hv := _hs2.name_valid
             obtain ⟨rest, hrest⟩ := drop_of_at hat
             obtain ⟨c, hc, hcv⟩ := DnsEngineNames.zones_same_name_rfc st oc _ _ _ y.name _ _ hv hrow.owner.1
               hrest (DnsResponderStore.drop_of_nameAt oc hov hrow.owner)
@@ -217,8 +219,10 @@ theorem addresses_of_loop_sep (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
             have hb1' : responder.resolve.Server.rrset_in_reply MI s rp row = ok false := by
               rw [← hb1f]; exact hb1
             obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-            obtain ⟨hm1, e1, e2, e3, hadd⟩ := add_inv MI hlaw hI part hph i .Own [] hi (fun a l h => by cases h)
+            have _hadd := add_inv MI hlaw hI part hph i .Own [] hi (fun a l h => by cases h)
               (addrRow_of_test MI hlaw hI.good part i hi hrow hcond) h1
+            have hm1 := _hadd.moves; have e1 := _hadd.rcode; have e2 := _hadd.aa; have e3 := _hadd.blocked
+            have hadd := _hadd.on_ok
             simp only [uncurry_apply_pair] at h
             obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
             split at h
@@ -231,7 +235,7 @@ theorem addresses_of_loop_sep (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
                 intro L' hb'
                 obtain ⟨-, -, -, hadd'⟩ := add_built MI hlaw hI.good rp L part i .Own [] hi hb (open_mono ho hph)
                   (fun a l h => by cases h) h1
-                obtain ⟨hil, y, hy, hbL, -, -⟩ := hadd' _ (branch_cont hcf)
+                obtain ⟨hil, y, hy, _hr1⟩ := hadd' _ (branch_cont hcf); obtain ⟨hbL, -, -⟩ := _hr1
                 rw [← DnsResponderLookupNegative.built_unique hbL hb']
                 obtain ⟨hil', hrec⟩ := DnsResponderStore.record_ok_row MI hlaw s hI.good.sizes.records i hi
                 rw [hrec, ok.injEq] at hrow

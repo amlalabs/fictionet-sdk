@@ -49,14 +49,13 @@ theorem absentRules_of_rows {P : Dns.Zone × Fin (2 ^ 16) × List Dns.RR} {qtype
     (ha : full.header.aa = aa) (han : full.answer = an) :
     AbsentRules P.1 P.2.1 P.2.2 qn full v := by
   intro hnx hdm
-  obtain ⟨h1, h2, hb3, h3, h4⟩ := h hnx hdm
+  obtain ⟨h1, h2, hb3, _hr11⟩ := h hnx hdm; obtain ⟨h3, h4⟩ := _hr11
   rw [hq] at h1 h2 hb3 h3
   have hnx3 : full.rcode = Dns.Rcode.nxDomain → rcode = responder.write.NXDOMAIN := fun e =>
     UScalar.eq_of_val_eq (by rw [DnsResponderLookupMisc.NXDOMAIN_val, ← hr]; exact e)
   have hno0 : full.rcode = Dns.Rcode.noError → rcode = responder.write.NOERROR := fun e =>
     UScalar.eq_of_val_eq (by rw [DnsResponderLookupMisc.NOERROR_val, ← hr]; exact e)
-  refine ⟨fun hw e => h1 hw (hnx3 e), fun src hws e a ha' hac han' hsel hnb => ?_,
-    fun src hws e hB x hx => ?_, fun src hws e hq5 hq255 c hc hcc hcn hct => ?_, fun hno => ?_⟩
+  refine ⟨fun hw e => h1 hw (hnx3 e), fun src hws e a ha' hac han' hsel hnb => ?_, fun src hws e hB x hx => ?_, ⟨fun src hws e hq5 hq255 c hc hcc hcn hct => ?_, fun hno => ?_⟩⟩
   · rw [han]; exact h2 src hws (hno0 e) a ha' hac han' hsel hnb
   · rw [han] at hx; exact hb3 src hws (hno0 e) hB x hx
   · rw [han]; exact h3 src hws (hnx3 e) hq5 hq255 c hc hcc hcn hct
@@ -91,8 +90,10 @@ theorem zones_absent (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
   intro addresses z hz qn hqn hcl n han hcn
   have hrc6 := DnsResponderLookupMisc.done_rcode MI hlaw hc
   obtain ⟨I0, hrc0, hn0, -⟩ := DnsResponderLookupMisc.done_start MI hc
-  obtain ⟨hg, hd, hqr, hop, hq1, hver0, hxfr, hcls, hread, hid, hfl, hkind, hclass, hn, hs, ht, hlen1, hl1, hat1,
-    hfol, hb, hf⟩ := hc
+  have hg := hc.good; have hd := hc.decode; have hq1 := hc.question_eq; have hcls := hc.class_ok
+  have hid := hc.id_eq; have hfl := hc.flags_eq; have hkind := hc.kind_eq; have hclass := hc.class_eq
+  have ht := hc.stage_ref; have hlen1 := hc.qname_len; have hl1 := hc.stage_len_eq; have hat1 := hc.qname_at
+  have hfol := hc.follow_ok; have hb := hc.built; have hf := hc.all_from
   rw [hq1, List.mem_singleton] at hqn
   subst hqn
   have hz' : z ∈ (dataOf MI s).zones := hz
@@ -108,8 +109,8 @@ theorem zones_absent (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     rw [hclass, e]; rfl
   have hrows := visit_rows MI hlaw ask hv [] (AG.of_ainv I0) hn0.nameIn hrc0 (fun h => by cases h)
     (fun _ A hA x hx => by
-      obtain ⟨-, -, L0, hb0, -, -, ha0⟩ := I0
-      obtain ⟨-, -, L1, hb1, -, -, ha1⟩ := hA
+      have _hs9 := I0; obtain ⟨L0, hb0, _, _hr10⟩ := _hs9.rows; obtain ⟨-, ha0⟩ := _hr10
+      have _hs7 := hA; obtain ⟨L1, hb1, _, _hr8⟩ := _hs7.rows; obtain ⟨-, ha1⟩ := _hr8
       have e := built_unique hb1 hb0
       subst e
       rw [← ha1, ha0] at hx
@@ -121,8 +122,7 @@ theorem zones_absent (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
   have h12 : 12 ≤ query.val.length := by simpa [wireOf] using h12w
   have hid16 : Q.id.val < 2 ^ 16 := by scalar_tac
   have hfr := full_rcode config.udp_payload Q rp1 qn L hid16 hrc6
-  obtain ⟨-, -, -, -, -, -, haa, -⟩ :=
-    hdr_facts query.val h12 Q.id.val Q.flags.val rp1.rcode.val rp1.aa hid hfl _ rfl
+  have haa := (hdr_facts query.val h12 Q.id.val Q.flags.val rp1.rcode.val rp1.aa hid hfl _ rfl).aa_eq
   have hfa : (fullOf config.udp_payload Q rp1 qn L).header.aa = rp1.aa := haa
   have hqt : (echoReply Q.opt.isSome responder.write.NOERROR len1 asked).qtype.val = qn.qtype.val := by
     simp only [echoReply]; exact hkind
@@ -173,10 +173,12 @@ theorem zones_negative (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
       Dns.NegativeSoaTtl z.1 z.2.2 m (fullOf config.udp_payload Q rp1 q L)
         (Dns.Run.ParentDsAt ((respOf config addresses).withData (dataOf MI s)).zones m z) := by
   intro addresses z hz source hsrc hst hsn hrc hpre
-  obtain ⟨qn, hqn, hqc, n, han, ⟨hcn, hpd⟩, hnoc⟩ := hpre
+  obtain ⟨qn, hqn, hqc, _hr6⟩ := hpre; obtain ⟨n, han, ⟨hcn, hpd⟩, hnoc⟩ := _hr6
   have hrc6 := DnsResponderLookupMisc.done_rcode MI hlaw hc
-  obtain ⟨hg, hd, hqr, hop, hq1, hver0, hxfr, hcls, hread, hid, hfl, hkind, hclass, hn, hs, ht, hlen1, hl1, hat1,
-    hfol, hb, hf⟩ := hc
+  have hg := hc.good; have hd := hc.decode; have hq1 := hc.question_eq; have hcls := hc.class_ok
+  have hid := hc.id_eq; have hfl := hc.flags_eq; have hkind := hc.kind_eq; have hclass := hc.class_eq
+  have ht := hc.stage_ref; have hlen1 := hc.qname_len; have hl1 := hc.stage_len_eq; have hat1 := hc.qname_at
+  have hfol := hc.follow_ok; have hb := hc.built; have hf := hc.all_from
   rw [hq1, List.mem_singleton] at hqn
   subst hqn
   have hz' : z ∈ (dataOf MI s).zones := hz
@@ -206,24 +208,23 @@ theorem zones_negative (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
     · right; apply UScalar.eq_of_val_eq; rw [DnsResponderLookupMisc.NOERROR_val, ← hfr]; exact e
   rcases hend v hv p hp hcls' (contains_congr (DnsResponderStore.eqv_symm hvn) hcn)
     (fun ⟨h1, h2⟩ => hpd ⟨h1, DnsResponderStore.eqv_trans (DnsResponderStore.eqv_symm hvn) h2⟩) hrc' with
-    ⟨x, hx, hx5, hxc, hxn⟩ | ⟨hno, r, hr, hrcl, hrn, hsel⟩ | ⟨y, hy, hyt, hyn, mn, rn, ser, rf, rt, ex, mi, hyr, sent,
-      hsm, hsy, httl⟩
-  · exact absurd ⟨x, hx, hx5, hxc.trans hfq, DnsResponderStore.eqv_trans hxn hvn⟩ hnoc
+    ⟨x, hx, hx5, ⟨hxc, hxn⟩⟩ | ⟨hno, r, hr, ⟨hrcl, hrn, hsel⟩⟩ | ⟨y, hy, hyt, ⟨hyn, mn, rn, ⟨ser, rf, rt, ⟨ex, mi, hyr, ⟨sent, hsm, hsy, httl⟩⟩⟩⟩⟩
+  · exact absurd ⟨x, hx, hx5, ⟨hxc.trans hfq, DnsResponderStore.eqv_trans hxn hvn⟩⟩ hnoc
   · exfalso
     rcases hrc with e | ⟨-, hnt⟩
     · rw [hfr, hno, DnsResponderLookupMisc.NOERROR_val] at e; cases e
     · refine hnt fun qn' hqn' _ => ?_
       rw [hq1, List.mem_singleton] at hqn'
       subst hqn'
-      refine ⟨r, hr, hrcl.trans hfq, ?_, ?_, Or.inr ?_⟩
+      refine ⟨r, hr, hrcl.trans hfq, ⟨?_, ?_, Or.inr ?_⟩⟩
       · exact Dns.AnswerName.equiv n r.name han
           (DnsResponderStore.eqv_trans (DnsResponderStore.eqv_symm hvn) (DnsResponderStore.eqv_symm hrn))
       · rw [← hkind]; exact hsel
-      · rintro ⟨c, hc, hcc, hct, hcn⟩
-        exact hnoc ⟨c, hc, hct, hcc, DnsResponderStore.eqv_trans hcn (DnsResponderStore.eqv_trans hrn hvn)⟩
-  · obtain ⟨mn', rn', ser', rf', rt', ex', mi', hsr, hsame, httl'⟩ :=
-      soa_sent MI hg p hp hy hyt hyn hyr hsy httl source hsrc hst hsn
-    exact ⟨mn', rn', ser', rf', rt', ex', mi', hsr, sent, hsm, hsame, httl'⟩
+      · rintro ⟨c, hc, hcc, ⟨hct, hcn⟩⟩
+        exact hnoc ⟨c, hc, hct, ⟨hcc, DnsResponderStore.eqv_trans hcn (DnsResponderStore.eqv_trans hrn hvn)⟩⟩
+  · obtain ⟨mn', rn', ser', _hr4⟩ := soa_sent MI hg p hp hy hyt hyn hyr hsy httl source hsrc hst hsn
+    obtain ⟨rf', rt', ex', _hr5⟩ := _hr4; obtain ⟨mi', hsr, hsame, httl'⟩ := _hr5
+    exact ⟨mn', rn', ser', ⟨rf', rt', ex', ⟨mi', hsr, sent, ⟨hsm, hsame, httl'⟩⟩⟩⟩
 
 /-- `node`'s second scan (node_loop1, QTYPE CNAME or `*`) where no row of zone `z` the QTYPE selects is
 owned by the name `m` from row `i` on, with nothing added: NODATA, the
@@ -433,7 +434,7 @@ theorem wildcard_skip (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponder
           rcases hsel with hs | ⟨hs, hcn⟩
           · left; rw [htyv]; exact hsbv.mp hs
           · right; exact ⟨by rw [htyv, hs]; exact DnsResponderStore.CNAME_val, hcn⟩
-        exact (hno i.val le_rfl y ⟨hil, hrow.rr, hzr, hcv.mp hb1, hsel'⟩).elim
+        exact (hno i.val le_rfl y ⟨hil, hrow.rr, hzr, ⟨hcv.mp hb1, hsel'⟩⟩).elim
       · obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
         exact hskip i1 (add_one_val hi1) h
     · obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
@@ -531,7 +532,8 @@ theorem closest_soa (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
   obtain ⟨hsv, hsfl⟩ := valid_star hm.1 hk0 hkl
   -- lengths
   have hstg : rp.staged.val ≤ st.length := by
-    obtain ⟨-, -, L, ⟨st0, rows, hst', -, hstg, -⟩, -⟩ := hI
+    obtain ⟨L, ⟨st0, rows, _hba⟩, -⟩ := hI.rows
+    have hst' := _hba.stage_ref; have hstg := _hba.staged_le
     rw [hst, ok.injEq] at hst'; subst hst'; exact hstg
   have hmat := at_len (hm.2.2 st hst) (flat_pos m)
   have hwl : (wireOf (st.val.take rp.staged.val)).length ≤ rp.staged.val := by
@@ -563,8 +565,9 @@ theorem closest_soa (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
   obtain ⟨Ls, hLs⟩ := stageLen_of MI hlaw s
   obtain ⟨hm1, -, -⟩ := stage_len_moves MI hlaw s rp x _ _ rp.staged.val le_rfl Ls hLs h1
   have hsh1 := stage_shape MI hlaw s rp x _ _ h1
-  obtain ⟨t1, st1, hs1, hst1, hl1', hc1⟩ := stage_prefix MI hlaw s rp x _ _ st hst hstg h1
-  rcases hc1 with ⟨rfl, -, -⟩ | ⟨rfl, -, hroom1, i1, hi1v, hrp1, hP1⟩
+  obtain ⟨t1, st1, hs1, _hr3⟩ := stage_prefix MI hlaw s rp x _ _ st hst hstg h1
+  obtain ⟨hst1, hl1', hc1⟩ := _hr3
+  rcases hc1 with ⟨rfl, -, -⟩ | ⟨rfl, -, hroom1, ⟨i1, hi1v, hrp1, hP1⟩⟩
   · simp [core.option.Option.is_none] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
     cases hr
@@ -584,8 +587,11 @@ theorem closest_soa (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
   try simp only [core.option.Option.is_none, Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨hm2, -, -⟩ := stage_again_moves MI hlaw _ _ _ _ _ le_rfl Ls hL1 h2
   have hsh2 := stage_again_shape MI hlaw _ _ _ _ h2
-  obtain ⟨t2, st2, i2, hs2, hst2, hl2', ha2, hrp2, hi2v, hfit2, hi2le, hP2⟩ :=
+  obtain ⟨t2, st2, i2, _hsap⟩ :=
     stage_again_prefix MI hlaw _ _ ancestor rst st1 hst1 h2
+  have hs2 := _hsap.server_eq; have hst2 := _hsap.stage_ref; have hl2' := _hsap.len_eq; have ha2 := _hsap.at_eq
+  have hrp2 := _hsap.reply_eq; have hi2v := _hsap.staged_val; have hfit2 := _hsap.src_le; have hi2le := _hsap.dst_le
+  have hP2 := _hsap.prefix_eq
   have I2 := ainv_staged I1 hsh2 hm2 (fun st' h' => by
     rw [hst1, ok.injEq] at h'; subst h'; rw [hrp2]; exact hi2le)
   have hm12 := hm1.trans (moves_mono hm2 hm1.staged)
@@ -634,24 +640,33 @@ theorem closest_soa (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
       cases hc : bb'
       · exact hno
       · exfalso
-        obtain ⟨-, r, hr, y, hy, hrz, hrk, hyn⟩ := hbiff.mp hc
+        obtain ⟨_, r, hr, _hr1⟩ := hbiff.mp hc; obtain ⟨y, hy, hrz, _hr2⟩ := _hr1
+        obtain ⟨hrk, hyn⟩ := _hr2
         obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hr
-        refine hno j y ⟨hj, hy, hrz, hyn, Or.inl ?_⟩
+        refine hno j y ⟨hj, hy, hrz, ⟨hyn, Or.inl ?_⟩⟩
         obtain ⟨hty, -, -⟩ := DnsResponderStore.rrOf_fields hy
         rw [hty, DnsResponderStore.fin16_val, hrk]; exact Or.inl rfl
     subst hr
-    exact ⟨_, A, _, _, hm12.keeps, I2, wildcard_skip MI hlaw z at_ len rp.staged rp.qtype (!bb') src hsv _ _ _
+    exact ⟨_, A, _, ⟨_, hm12.keeps, I2, wildcard_skip MI hlaw z at_ len rp.staged rp.qtype (!bb') src hsv _ _ _
       none 0#i32 0#usize _ s' rp' le_rfl I2.good (fun st' h' => by rw [hst2, ok.injEq] at h'; subst h'; exact hstar)
-      (fun j _ y hy => hno' j y (AtSrc.keeps' hm12.keeps hy)) rfl rfl h _ rfl⟩
+      (fun j _ y hy => hno' j y (AtSrc.keeps' hm12.keeps hy)) rfl rfl h _ rfl⟩⟩
   · rename_i hbf
     have hno : ¬ Occupied MI s z src := fun ho => hbf (hocc.mpr ho)
     refine ⟨fun ho => absurd ho hno, fun _ => ?_⟩
     have I3 : AInv MI config held .Answer A { s with arenas := { s.arenas with stage := t2 } } rp :=
-      ainv_staged hI ⟨t2, rfl, Or.inl ⟨rfl, rfl⟩⟩ ⟨hm12.keeps, le_rfl, rfl, rfl, rfl, rfl, rfl, hm12.keeps.room (le_refl _)⟩
+      ainv_staged hI ⟨t2, rfl, Or.inl ⟨rfl, rfl⟩⟩ {
+        keeps := hm12.keeps,
+        staged := le_rfl,
+        qname_len := rfl,
+        echo := rfl,
+        qtype := rfl,
+        qclass := rfl,
+        opt := rfl,
+        room := hm12.keeps.room (le_refl _) }
         (fun st' h' => by rw [hst, ok.injEq] at h'; subst h'; exact hstg)
     subst hr
     obtain ⟨b, hb⟩ := nxdomain_soa MI z at_ len ask h
-    exact ⟨_, A, _, _, hm12.keeps, I3.head rp.rcode rp.aa b, hb⟩
+    exact ⟨_, A, _, ⟨_, hm12.keeps, I3.head rp.rcode rp.aa b, hb⟩⟩
 
 
 /-- `absent`'s loop completing the answer (as `absent_loop_spec`). -/
@@ -678,7 +693,7 @@ theorem absent_loop_soa (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
     subst hr
     obtain ⟨b, hb⟩ := nxdomain_soa MI z at_ len ask h
     exact Or.inr ⟨fun k hk0 hkl => hprev k hk0 (by omega),
-      ⟨0, A, s, _, Keeps.refl MI 0 s, hI.head rp.rcode rp.aa b, hb⟩⟩
+      ⟨0, A, s, ⟨_, Keeps.refl MI 0 s, hI.head rp.rcode rp.aa b, hb⟩⟩⟩
   | succ n ih =>
     intro rp j r s' rp' hn hj1 hI hrc hm hprev hr h
     rw [responder.resolve.Server.absent_loop] at h
@@ -693,9 +708,8 @@ theorem absent_loop_soa (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
         (valid_drop hm.1 _) hposd hb
       split at h
       · rename_i hbt
-        exact Or.inl ⟨j.val, by omega, by omega, hocc.mp hbt, hprev,
-          closest_soa MI hlaw hI hrc z hz at_ len m hm j.val (by omega) (by omega) st hst rest hrest pos
-            hposd ask hr h⟩
+        exact Or.inl ⟨j.val, by omega, by omega, ⟨hocc.mp hbt, hprev, closest_soa MI hlaw hI hrc z hz at_ len m hm j.val (by omega) (by omega) st hst rest hrest pos
+            hposd ask hr h⟩⟩
       · rename_i hbf
         obtain ⟨j1, hj1, h⟩ := bind_eq_ok h
         have := add_one_val hj1
@@ -710,7 +724,7 @@ theorem absent_loop_soa (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
       subst hr
       obtain ⟨b, hb⟩ := nxdomain_soa MI z at_ len ask h
       exact Or.inr ⟨fun k hk0 hkl => hprev k hk0 (by omega),
-        ⟨0, A, s, _, Keeps.refl MI 0 s, hI.head rp.rcode rp.aa b, hb⟩⟩
+        ⟨0, A, s, ⟨_, Keeps.refl MI 0 s, hI.head rp.rcode rp.aa b, hb⟩⟩⟩
 
 /-- `absent` completing the answer for the name `m` staged at `at_`. -/
 theorem absent_soa (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)

@@ -63,7 +63,7 @@ theorem servers_valid_loop_distinct (servers : Array Endpoint S) (count : Usize)
           have : b1 = r := by
             unfold table.any at hb1; rw [hb1] at hr; exact (ok_eq_ok.mp hr).symm ▸ rfl
           subst this
-          have := hiff.mpr ⟨i, hi, by simp, hij, heq⟩
+          have := hiff.mpr ⟨i, hi, by simp, ⟨hij, heq⟩⟩
           rw [this] at hnb; exact hnb rfl
         · exact ih at1 (by omega) hv i j hi hj hij (by omega) h2
     · rw [ok_eq_ok] at hv; cases hv
@@ -136,7 +136,7 @@ theorem unreachable_loop_spec (cfg : Config P X) (r : Lookup S) (count : Usize)
     unfold tick.Config.unreachable_loop at h
     simp only [hlt, ↓reduceIte] at h
     ok_simp h
-    obtain ⟨cfg1, r1, mask1, htr, s1', hs1', h⟩ := h
+    obtain ⟨cfg1, r1, mask1, _hr7⟩ := h; obtain ⟨htr, s1', hs1', h⟩ := _hr7
     rw [hs1, ok_eq_ok] at hs1'
     subst hs1'
     -- what this step does to the mask
@@ -281,9 +281,9 @@ theorem handle_free (s : Dns L S A C Q P X) (handle : U64)
 theorem FailReason.extend {cfg : Config P X} {tr : List (LEv S)} {hh : U64}
     {why : Failure} {n : Nat} (h : FailReason cfg tr hh why n) (ev : List (LEv S)) :
     FailReason cfg (tr ++ ev) hh why n := by
-  rcases h with hb | ⟨pre, hpre, req, hl, hok⟩
+  rcases h with hb | ⟨pre, hpre, req, ⟨hl, hok⟩⟩
   · exact Or.inl hb
-  · exact Or.inr ⟨pre, hpre.trans (List.prefix_append tr ev), req, hl, hok⟩
+  · exact Or.inr ⟨pre, hpre.trans (List.prefix_append tr ev), req, ⟨hl, hok⟩⟩
 
 /-- A begun lookup's row holds its request. -/
 theorem begin_row (row : Pending S A) (req : Lookup S) (now : U64) (w : U32)
@@ -299,15 +299,23 @@ theorem begin_row (row : Pending S A) (req : Lookup S) (now : U64) (w : U32)
     (obtain ⟨rfl, -⟩ := hem; cases req; simp_all)
 
 /-- A begun row: what `RowGood` reads of it. -/
+structure BeginRow2 (req : Lookup S) (un : U64) (p1 : Pending S A) : Prop where
+  removed : p1.removed = un
+  preferred : p1.preferred = none
+  attempt_count : p1.attempt_count = 0#usize
+  tcp_sends : p1.tcp_sends = Array.repeat S 0#u32
+  edns_required : req.edns = .Required → p1.edns = true
+  edns_enabled : p1.edns = true → req.edns ≠ .Off
+
 theorem begin_row2 (row : Pending S A) (req : Lookup S) (now : U64) (w : U32)
     (u : U16) (un : U64) (p1 : Pending S A) (h : lookup.begin row req now w u un = ok p1) :
-    p1.removed = un ∧ p1.preferred = none ∧ p1.attempt_count = 0#usize ∧
-      p1.tcp_sends = Array.repeat S 0#u32 ∧ (req.edns = .Required → p1.edns = true) ∧
-      (p1.edns = true → req.edns ≠ .Off) := by
+    BeginRow2 req un p1 := by
   unfold lookup.begin at h
   ok_simp h
   obtain ⟨em, edns, hem, rfl⟩ := h
-  refine ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩ <;>
+  refine {
+    removed := rfl, preferred := rfl, attempt_count := rfl, tcp_sends := rfl,
+    edns_required := ?_, edns_enabled := ?_ } <;>
   cases hr : req.edns <;> rw [hr] at hem <;> simp only [ok_eq_ok, Prod.mk.injEq] at hem <;>
     (obtain ⟨-, rfl⟩ := hem; simp)
 
@@ -316,11 +324,20 @@ theorem begin_rowGood (cfg : Config P X) (life : List (LEv S)) (row : Pending S 
     (h : lookup.begin row req now w u un = ok p1) (hun : tick.Config.unreachable cfg req = ok un)
     (hS : S.val ≤ 64) (hv : lookup.valid req = ok true) : RowGood cfg life p1 := by
   obtain ⟨hreq, -, -, -⟩ := begin_row _ req _ _ _ _ p1 h
-  obtain ⟨hrm, hpf, hac, -, hreqd, hask⟩ := begin_row2 _ req _ _ _ _ p1 h
+  have _hbr := begin_row2 _ req _ _ _ _ p1 h
+  have hrm := _hbr.removed; have hpf := _hbr.preferred; have hac := _hbr.attempt_count
+  have hreqd := _hbr.edns_required; have hask := _hbr.edns_enabled
   have hsp := unreachable_spec cfg req un hun hS
   have hatt : attList p1 = [] := by unfold attList; rw [hac]; simp
-  refine ⟨fun j hj hjc hr => ?_, fun j hj hjc hu => ?_, fun k hk => ?_, fun _ a ha => ?_,
-    fun a ha => ?_, fun hr => ?_, fun he => ?_, ?_⟩
+  refine {
+    removedOk := (fun j hj hjc hr => ?_),
+    unreach := (fun j hj hjc hu => ?_),
+    pref := (fun k hk => ?_),
+    udpOnly := (fun _ a ha => ?_),
+    attServers := (fun a ha => ?_),
+    required := (fun hr => ?_),
+    asked := (fun he => ?_),
+    cntPos := ?_ }
   · left; rw [hreq] at hjc ⊢
     unfold RemovedBit at hr; rw [hrm] at hr
     exact (hsp j hj hjc).mp hr
@@ -349,10 +366,12 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
   split at h'
   · rename_i hsL'
     ok_simp h'
-    obtain ⟨unr, hunr, p, back, hmut, p1, hp1, sl, hsl, i, -, i1, -, i2, -, i3, -, rfl⟩ := h'
+    obtain ⟨unr, hunr, p, _hr2⟩ := h'; obtain ⟨back, hmut, p1, _hr3⟩ := _hr2
+    obtain ⟨hp1, sl, hsl, _hr4⟩ := _hr3; obtain ⟨i, _, i1, _hr5⟩ := _hr4; obtain ⟨_, i2, _, _hr6⟩ := _hr5
+    obtain ⟨i3, -, rfl⟩ := _hr6
     obtain ⟨hsL, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
     obtain ⟨hreq, -, hus, hrm⟩ := begin_row _ req _ _ _ _ p1 hp1
-    have htcpz := (begin_row2 _ req _ _ _ _ p1 hp1).2.2.2.1
+    have htcpz := (begin_row2 _ req _ _ _ _ p1 hp1).tcp_sends
     -- the free slot: the order's entry at the count
     have hcL : s.lookups.count.val < L.val := by
       unfold slots.Slots.free at hfr
@@ -374,8 +393,9 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
         (List.getElem?_eq_getElem hol) hfr'
       simp only [lt_irrefl, ↓reduceIte] at this
       exact this
-    obtain ⟨hok, -, -, -, hlive⟩ := take_free_live _
+    have _htfl := take_free_live _
       { s.lookups with rows := s.lookups.rows.set slot p1 } sl h.1.slots hcL hsl
+    have hok := _htfl.slots_ok; have hlive := _htfl.live_eq
     have hrow : rowAt { s.lookups with rows := s.lookups.rows.set slot p1 } s.lookups.count.val =
         some p1 := by
       unfold rowAt
@@ -509,9 +529,27 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
         omega
       · simp at hx; subst hx
         simp [htcpz, Array.repeat]
-    refine ⟨⟨⟨hok, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hRG, hCG, hOpt,
-      fun xs hxs hh why hm => (h.1.fails xs hxs hh why hm).extend _, h.1.keysOk, hTcp⟩, ?_⟩,
-      p1, hmem, hreq, hlive, by rw [hrm]⟩
+    refine ⟨⟨{
+      slots := hok,
+      handles := ?_,
+      begun := ?_,
+      servers := ?_,
+      queries := ?_,
+      clock := ?_,
+      backoff := ?_,
+      armed := ?_,
+      counted := ?_,
+      strays := ?_,
+      sendsCap := ?_,
+      capped := ?_,
+      worked := ?_,
+      workCap := ?_,
+      rowsGood := hRG,
+      countedGe := hCG,
+      optOk := hOpt,
+      fails := (fun xs hxs hh why hm => (h.1.fails xs hxs hh why hm).extend _),
+      keysOk := h.1.keysOk,
+      tcpGe := hTcp }, ?_⟩, p1, hmem, ⟨hreq, hlive, by rw [hrm]⟩⟩
     rotate_left 11
     · intro xs hxs x hx
       simp only at hx ⊢; rw [hlive] at hx
@@ -574,8 +612,8 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
       · exact h.1.servers x hx
       · simp at hx; subst hx; rw [hreq]; exact valid_servers req hv
     · intro xs hxs hh route id q opt hm
-      obtain ⟨x, hx, hxh, hxq, hxr⟩ := h.1.queries xs hxs hh route id q opt hm
-      exact ⟨x, by simp only; rw [hlive]; exact List.mem_append_left _ hx, hxh, hxq, hxr⟩
+      obtain ⟨x, hx, hxh, _hr1⟩ := h.1.queries xs hxs hh route id q opt hm; obtain ⟨hxq, hxr⟩ := _hr1
+      exact ⟨x, by simp only; rw [hlive]; exact List.mem_append_left _ hx, hxh, ⟨hxq, hxr⟩⟩
     · intro e he t ht
       rcases List.mem_append.mp he with he | he
       · exact h.1.clock e he t ht

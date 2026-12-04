@@ -142,7 +142,7 @@ theorem table_any_loop_spec {T K : Type _} {N : Std.Usize}
     · unfold table.any_loop; simp [hge]
     · constructor
       · intro hf; cases hf
-      · rintro ⟨i, _, h1, h2, -⟩; omega
+      · rintro ⟨i, _, h1, ⟨h2, -⟩⟩; omega
   | succ k ih =>
     intro at_ hk
     have hlt : at_ < count := by scalar_tac
@@ -156,7 +156,7 @@ theorem table_any_loop_spec {T K : Type _} {N : Std.Usize}
       refine ⟨true, ?_, ?_⟩
       · unfold table.any_loop; simp [hlt, hltN, hrow, hb]
       · constructor
-        · intro _; exact ⟨at_.val, by scalar_tac, le_refl _, by omega, hbiff.mp rfl⟩
+        · intro _; exact ⟨at_.val, by scalar_tac, le_refl _, ⟨by omega, hbiff.mp rfl⟩⟩
         · intro _; rfl
     | false =>
       obtain ⟨at1, hat1, hat1v⟩ := usize_add_ok at_ 1#usize (by scalar_tac)
@@ -165,12 +165,12 @@ theorem table_any_loop_spec {T K : Type _} {N : Std.Usize}
       · unfold table.any_loop; simp [hlt, hltN, hrow, hb, hat1, hr]
       · constructor
         · intro hr1
-          obtain ⟨i, hi, h1, h2, hp⟩ := hiff.mp hr1
-          exact ⟨i, hi, by simp at hat1v; omega, h2, hp⟩
-        · rintro ⟨i, hi, h1, h2, hp⟩
+          obtain ⟨i, hi, h1, _hr1⟩ := hiff.mp hr1; obtain ⟨h2, hp⟩ := _hr1
+          exact ⟨i, hi, by simp at hat1v; omega, ⟨h2, hp⟩⟩
+        · rintro ⟨i, hi, h1, ⟨h2, hp⟩⟩
           by_cases hia : i = at_.val
           · subst hia; exact absurd (hbiff.mpr hp) (by decide)
-          · exact hiff.mpr ⟨i, hi, by simp at hat1v; omega, h2, hp⟩
+          · exact hiff.mpr ⟨i, hi, by simp at hat1v; omega, ⟨h2, hp⟩⟩
 
 /-! ## Top theorems against `rfc/dns` -/
 
@@ -282,7 +282,7 @@ theorem usable_port_rfc (cfg : Config P X) (port : Std.U16)
         (fun p : Std.U16 => Fin.mk p.bv.toNat p.bv.isLt) := by
     intro q
     constructor
-    · rintro ⟨i, hiX, _, hi, hget⟩
+    · rintro ⟨i, hiX, _, ⟨hi, hget⟩⟩
       rw [List.mem_map]
       refine ⟨cfg.excluded.val[i]'(by rw [cfg.excluded.property]; exact hiX), ?_, by simp [hget]⟩
       rw [List.mem_iff_getElem]
@@ -297,7 +297,7 @@ theorem usable_port_rfc (cfg : Config P X) (port : Std.U16)
       have hiX : i < X.val := by omega
       simp only [List.getElem_take] at hpi
       have hpq' : p = q := UScalar.eq_of_val_eq (congrArg Fin.val hpq)
-      exact ⟨i, hiX, Nat.zero_le _, hic, by rw [hpi, hpq']⟩
+      exact ⟨i, hiX, Nat.zero_le _, ⟨hic, by rw [hpi, hpq']⟩⟩
   have hrun : ∀ (q : Std.U16),
       portOf(q) ∈ (cfg.excluded.val.take cfg.excluded_count.val).map
         (fun p : Std.U16 => Fin.mk p.bv.toNat p.bv.isLt) →
@@ -486,11 +486,11 @@ theorem new_config_rfc
       cases bf with
       | true => exact absurd htv hfalse
       | false =>
-        refine ⟨hmin_ok, hnh_ok, hudp_ge, hwl_pos, hret_pos, ?_⟩
+        refine ⟨hmin_ok, hnh_ok, hudp_ge, ⟨hwl_pos, hret_pos, ?_⟩⟩
         intro i hiP hi
         set e := cfg.sources.val[i]'(by rw [cfg.sources.property]; exact hiP)
         have hne : e.port ≠ 0#u16 := fun hz =>
-          absurd (hbsiff.mpr ⟨i, hiP, Nat.zero_le _, hi, hz⟩) (by decide)
+          absurd (hbsiff.mpr ⟨i, hiP, Nat.zero_le _, ⟨hi, hz⟩⟩) (by decide)
         have hpos : 0 < e.port.val := by
           have : e.port.val ≠ 0 := fun h => hne (UScalar.eq_of_val_eq h)
           omega

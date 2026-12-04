@@ -34,7 +34,9 @@ theorem finish_live_sub (s : Dns L S A C Q P X) (at_ : Usize) (why : Failure)
   obtain ⟨slot, hslot, h'⟩ := h'
   split at h'
   · ok_simp h'
-    obtain ⟨p, hp, i, -, i1, -, credits, -, sl, hsl', i2, -, q, hq, h'⟩ := h'
+    obtain ⟨p, hp, i, _hr28⟩ := h'; obtain ⟨_, i1, _, _hr29⟩ := _hr28
+    obtain ⟨credits, _, sl, _hr30⟩ := _hr29; obtain ⟨hsl', i2, _, _hr31⟩ := _hr30
+    obtain ⟨q, hq, h'⟩ := _hr31
     obtain ⟨hok, hlive⟩ := remove_at_live _ _ _ hsl at_ hat hsl'
     unfold Dns.enqueue at h'
     ok_simp h'
@@ -47,9 +49,9 @@ theorem finish_live_sub (s : Dns L S A C Q P X) (at_ : Usize) (why : Failure)
 theorem FailReason.mono {cfg : Config P X} {tr : List (LEv S)} {h : U64}
     {why : Failure} {n n' : Nat} (hr : FailReason cfg tr h why n) (hn : n ≤ n') :
     FailReason cfg tr h why n' := by
-  rcases hr with hb | ⟨pre, hpre, req, hl, hok⟩
+  rcases hr with hb | ⟨pre, hpre, req, ⟨hl, hok⟩⟩
   · exact Or.inl hb
-  · refine Or.inr ⟨pre, hpre, req, hl, ?_⟩
+  · refine Or.inr ⟨pre, hpre, req, ⟨hl, ?_⟩⟩
     cases why <;> simp only [FailOk] at hok ⊢ <;> first | exact hok | omega
 
 /-- What every lookup alive at a tick's start shows of its work: its queries
@@ -67,11 +69,27 @@ theorem Inv2.later {m : Nat} {tr : List (LEv S)}
     intro xs hxs hh d
     unfold recordOfServer
     rw [qsends_noq _ _ _ xs (hn xs hxs), qsends_noq _ _ _ xs (hn xs hxs)]
-  refine ⟨h.slots, h.handles, h.begun, h.servers, h.queries, fun e he t' ht' => ?_,
-    fun xs hxs hh d => ?_, fun xs hxs p hp j hj hjc t0 ht0 => ?_,
-    fun xs hxs p hp j hj hjc => ?_, fun xs hxs p hp d' hd => ?_, h.sendsCap,
-    fun xs hxs hh d hnl => ?_, fun xs hxs p hp => ?_, fun xs hxs hh hnl => ?_, h.rowsGood,
-    fun xs hxs p hp j hj hjc => ?_, h.optOk, fun xs hxs hh why hm => ?_, h.keysOk, h.tcpGe⟩
+  refine {
+    slots := h.slots,
+    handles := h.handles,
+    begun := h.begun,
+    servers := h.servers,
+    queries := h.queries,
+    clock := (fun e he t' ht' => ?_),
+    backoff := (fun xs hxs hh d => ?_),
+    armed := (fun xs hxs p hp j hj hjc t0 ht0 => ?_),
+    counted := (fun xs hxs p hp j hj hjc => ?_),
+    strays := (fun xs hxs p hp d' hd => ?_),
+    sendsCap := h.sendsCap,
+    capped := (fun xs hxs hh d hnl => ?_),
+    worked := (fun xs hxs p hp => ?_),
+    workCap := (fun xs hxs hh hnl => ?_),
+    rowsGood := h.rowsGood,
+    countedGe := (fun xs hxs p hp j hj hjc => ?_),
+    optOk := h.optOk,
+    fails := (fun xs hxs hh why hm => ?_),
+    keysOk := h.keysOk,
+    tcpGe := h.tcpGe }
   · have := h.clock e he t' ht'; simp only; omega
   · simp only; rw [hrec xs hxs]; exact h.backoff xs hxs hh d
   · simp only at ht0; rw [hrec xs hxs] at ht0; exact h.armed xs hxs p hp j hj hjc t0 ht0
@@ -111,7 +129,7 @@ theorem expire_J {m : Nat} {tr : List (LEv S)}
       refine ⟨finish_J s at_ _ h hat (fun p' hp' => ?_) s1 h1, (finish_queue s at_ _ h.2.2 s1 h1).1,
         hWf _ _ h1⟩
       rw [hpl] at hp'; cases hp'
-      exact Or.inr ⟨tr, List.prefix_refl tr, _, hbeg, by simp only [FailOk]; scalar_tac⟩
+      exact Or.inr ⟨tr, List.prefix_refl tr, _, ⟨hbeg, by simp only [FailOk]; scalar_tac⟩⟩
     · split at h'
       · -- RFC 1035 7.1: the work counter reached zero
         rename_i hdl hex
@@ -120,7 +138,7 @@ theorem expire_J {m : Nat} {tr : List (LEv S)}
         refine ⟨finish_J s at_ _ h hat (fun p' hp' => ?_) s1 h1, (finish_queue s at_ _ h.2.2 s1 h1).1,
           hWf _ _ h1⟩
         rw [hpl] at hp'; cases hp'
-        refine Or.inr ⟨tr, List.prefix_refl tr, _, hbeg, ?_⟩
+        refine Or.inr ⟨tr, List.prefix_refl tr, _, ⟨hbeg, ?_⟩⟩
         simp only [FailOk]
         have hr0 : (s.lookups.rows.val[slot.val]'(by
             rw [s.lookups.rows.property]; exact hsL)).remaining.val = 0 := by
@@ -151,13 +169,13 @@ theorem advance_loop_J {m : Nat} {tr : List (LEv S)} :
       obtain ⟨b, s1, h1, h⟩ := h
       obtain ⟨hs1, hn1, hw1⟩ := expire_J s at_ hs (by scalar_tac) hw _ h1
       split at h
-      · obtain ⟨s2, hs2, hn2, hw2, rfl⟩ := ih s1 at_ r h hs1 hw1
-        exact ⟨s2, hs2, hn2.trans hn1, hw2, rfl⟩
+      · obtain ⟨s2, hs2, hn2, _hr27⟩ := ih s1 at_ r h hs1 hw1; obtain ⟨hw2, rfl⟩ := _hr27
+        exact ⟨s2, hs2, hn2.trans hn1, ⟨hw2, rfl⟩⟩
       · ok_simp h
         obtain ⟨at1, -, h⟩ := h
-        obtain ⟨s2, hs2, hn2, hw2, rfl⟩ := ih s1 at1 r h hs1 hw1
-        exact ⟨s2, hs2, hn2.trans hn1, hw2, rfl⟩
-    · rw [ok_eq_ok] at h; subst h; exact ⟨s, hs, rfl, hw, rfl⟩
+        obtain ⟨s2, hs2, hn2, _hr26⟩ := ih s1 at1 r h hs1 hw1; obtain ⟨hw2, rfl⟩ := _hr26
+        exact ⟨s2, hs2, hn2.trans hn1, ⟨hw2, rfl⟩⟩
+    · rw [ok_eq_ok] at h; subst h; exact ⟨s, hs, rfl, ⟨hw, rfl⟩⟩
 
 /-- `advance` from a state with no query queued. -/
 theorem advance_J {m : Nat} {tr : List (LEv S)}
@@ -166,15 +184,18 @@ theorem advance_J {m : Nat} {tr : List (LEv S)}
   intro s' h'
   unfold tick.Dns.advance at h'
   ok_simp h'
-  obtain ⟨i, hi, i1, i2, i3, i4, o, o1, q, c, a, a1, i5, s0, a2, a3, hl, i6, a4, -, rfl⟩ := h'
+  obtain ⟨i, hi, i1, _hr20⟩ := h'; obtain ⟨i2, i3, i4, _hr21⟩ := _hr20; obtain ⟨o, o1, q, _hr22⟩ := _hr21
+  obtain ⟨c, a, a1, _hr23⟩ := _hr22; obtain ⟨i5, s0, a2, _hr24⟩ := _hr23
+  obtain ⟨a3, hl, i6, _hr25⟩ := _hr24; obtain ⟨a4, -, rfl⟩ := _hr25
   have hiv : s.now.val ≤ i.val := by
     have := UScalar.add_equiv s.now elapsed
     rw [hi] at this; simp at this; omega
   have hJ0 : J m tr { s with now := i } :=
     ⟨Inv2.later h.1 h.2.1 i hiv, h.2.1, h.2.2⟩
-  obtain ⟨s2, hs2, hn2, -, he⟩ := advance_loop_J _ 0#usize _ hl hJ0 hw
+  obtain ⟨s2, hs2, hn2, _hr19⟩ := advance_loop_J _ 0#usize _ hl hJ0 hw; obtain ⟨-, he⟩ := _hr19
   simp only [loopFields, Prod.mk.injEq] at he
-  obtain ⟨rfl, rfl, -, -, -, -, rfl, rfl, rfl, rfl, rfl, -, rfl, -⟩ := he
+  obtain ⟨rfl, rfl, _, _hr15⟩ := he; obtain ⟨_, _, _, _hr16⟩ := _hr15
+  obtain ⟨rfl, rfl, rfl, _hr17⟩ := _hr16; obtain ⟨rfl, rfl, _, _hr18⟩ := _hr17; obtain ⟨rfl, -⟩ := _hr18
   refine ⟨?_, by simp only at hn2 ⊢; rw [hn2]; exact hiv⟩
   obtain ⟨hi2, hn, hq⟩ := hs2
   exact ⟨Inv2.frame hi2 hi2.slots rfl rfl (QKeep.same rfl), hn, hq⟩
@@ -246,17 +267,17 @@ theorem all_in_round_loop_false (p : Pending S A) (retry : U32) (count : Usize) 
     cases be with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte, hsrv1, bind_ok] at h
-      obtain ⟨j, h1, h2, h3, h4⟩ := ih srv1 (by omega) h
-      exact ⟨j, by omega, h2, h3, h4⟩
+      obtain ⟨j, h1, h2, _hr14⟩ := ih srv1 (by omega) h; obtain ⟨h3, h4⟩ := _hr14
+      exact ⟨j, by omega, h2, ⟨h3, h4⟩⟩
     | true =>
       simp only [↓reduceIte] at h
       obtain ⟨bi, hi, h⟩ := bind_eq_ok.mp h
       cases bi with
-      | false => exact ⟨srv, le_refl _, by scalar_tac, he, hi⟩
+      | false => exact ⟨srv, le_refl _, by scalar_tac, ⟨he, hi⟩⟩
       | true =>
         simp only [↓reduceIte, hsrv1, bind_ok] at h
-        obtain ⟨j, h1, h2, h3, h4⟩ := ih srv1 (by omega) h
-        exact ⟨j, by omega, h2, h3, h4⟩
+        obtain ⟨j, h1, h2, _hr13⟩ := ih srv1 (by omega) h; obtain ⟨h3, h4⟩ := _hr13
+        exact ⟨j, by omega, h2, ⟨h3, h4⟩⟩
 
 theorem sentOn_eq (p : Pending S A) (j : Usize) (t : Bool) :
     DnsEngineRetry.sentOn p j t = sentAt p j.val t := rfl
@@ -306,7 +327,8 @@ theorem no_next_servers {cfg : Config P X} {life : List (LEv S)}
         rw [hai] at hall
         unfold lookup.all_in_round at hall
         rw [hc, bind_ok] at hall
-        obtain ⟨j', -, hj'c, he', hin⟩ := all_in_round_loop_false p _ c c.val 0#usize (by simp) hall
+        obtain ⟨j', _, hj'c, _hr12⟩ := all_in_round_loop_false p _ c c.val 0#usize (by simp) hall
+        obtain ⟨he', hin⟩ := _hr12
         have hn2 := hnone' j' (by simp) hj'c
         unfold lookup.is_next at hn2
         rw [he', bind_ok] at hn2
@@ -343,7 +365,7 @@ theorem source_for_loop_some (cfg : Config P X) (remote : Endpoint) :
   induction k with
   | zero =>
     intro source hk hex
-    obtain ⟨k', -, h1, h2, -⟩ := hex
+    obtain ⟨k', _, h1, _hr11⟩ := hex; obtain ⟨h2, -⟩ := _hr11
     omega
   | succ k ih =>
     intro source hk hex r h
@@ -351,7 +373,7 @@ theorem source_for_loop_some (cfg : Config P X) (remote : Endpoint) :
     unfold tick.Config.source_for_loop at h
     simp only [hlt, ↓reduceIte] at h
     obtain ⟨s1, hs1, hv⟩ := usize_add1 source (by scalar_tac)
-    obtain ⟨k', hk', h1, h2, h3⟩ := hex
+    obtain ⟨k', hk', h1, _hr10⟩ := hex; obtain ⟨h2, h3⟩ := _hr10
     split at h
     · rename_i hP
       have hPv : source.val < P.val := by scalar_tac
@@ -364,14 +386,14 @@ theorem source_for_loop_some (cfg : Config P X) (remote : Endpoint) :
       · rw [ok_eq_ok] at h; subst h; scalar_tac
       · rename_i hne
         rw [hs1, bind_ok] at h
-        refine ih s1 (by omega) ⟨k', hk', ?_, h2, h3⟩ r h
+        refine ih s1 (by omega) ⟨k', hk', ?_, ⟨h2, h3⟩⟩ r h
         by_contra hc
         have : k' = source.val := by omega
         subst this
         exact hne h3
     · rename_i hP
       rw [hs1, bind_ok] at h
-      refine ih s1 (by omega) ⟨k', hk', ?_, h2, h3⟩ r h
+      refine ih s1 (by omega) ⟨k', hk', ?_, ⟨h2, h3⟩⟩ r h
       by_contra hc
       have : k' = source.val := by omega
       subst this
@@ -412,7 +434,7 @@ theorem udp_wait_loop_some (p : Pending S A) (cfg : Config P X) (all_in : Bool)
     simp only [hlt, ↓reduceIte] at h
     obtain ⟨srv1, hs1, hv⟩ := usize_add1 srv (by scalar_tac)
     ok_simp h
-    obtain ⟨l1, best1, hpr, s1', hs1', h⟩ := h
+    obtain ⟨l1, best1, hpr, _hr9⟩ := h; obtain ⟨s1', hs1', h⟩ := _hr9
     rw [hs1, ok_eq_ok] at hs1'
     subst hs1'
     have hSv : srv.val < S.val := by scalar_tac
@@ -436,30 +458,30 @@ theorem udp_wait_loop_some (p : Pending S A) (cfg : Config P X) (all_in : Bool)
       refine ih srv1 _ (by omega) ?_ r h
       split at ho1
       · ok_simp ho1
-        obtain ⟨t, -, i19, -, rfl⟩ := ho1
+        obtain ⟨t, _, i19, _hr8⟩ := ho1; obtain ⟨-, rfl⟩ := _hr8
         left; rfl
       · rename_i hge
         rw [ok_eq_ok] at ho1; subst ho1
-        rcases hex with hbest | ⟨j, h1, h2, h3, hj, h4⟩
+        rcases hex with hbest | ⟨j, h1, h2, ⟨h3, hj, h4⟩⟩
         · exact Or.inl hbest
         · by_cases hje : j.val = srv.val
           · exfalso
             have hjs : j = srv := UScalar.eq_of_val_eq hje
             subst hjs
             exact hge (by have := h4 v hvv'; scalar_tac)
-          · exact Or.inr ⟨j, by omega, h2, h3, hj, h4⟩
+          · exact Or.inr ⟨j, by omega, h2, ⟨h3, hj, h4⟩⟩
     · rename_i hb
       rw [ok_eq_ok, Prod.mk.injEq] at hpr
       obtain ⟨rfl, rfl⟩ := hpr
       refine ih srv1 _ (by omega) ?_ r h
-      rcases hex with hbest | ⟨j, h1, h2, h3, hj, h4⟩
+      rcases hex with hbest | ⟨j, h1, h2, ⟨h3, hj, h4⟩⟩
       · exact Or.inl hbest
       · by_cases hje : j.val = srv.val
         · exfalso
           have hjs : j = srv := UScalar.eq_of_val_eq hje
           subst hjs
           rw [hb3', ok_eq_ok] at h3; exact hb h3
-        · exact Or.inr ⟨j, by omega, h2, h3, hj, h4⟩
+        · exact Or.inr ⟨j, by omega, h2, ⟨h3, hj, h4⟩⟩
 
 /-- `open_choice_loop` gives `Wait` or `Open` when a next server from `srv` on
 can be reached from this host. -/
@@ -493,7 +515,7 @@ theorem open_choice_loop_some (p : Pending S A) (cfg : Config P X)
     have hSv : srv.val < S.val := by scalar_tac
     have hsS : srv < S := by scalar_tac
     obtain ⟨srv1, hs1, hv⟩ := usize_add1 srv (by scalar_tac)
-    obtain ⟨j, h1, h2, h3, hj, h4⟩ := hex
+    obtain ⟨j, h1, h2, _hr7⟩ := hex; obtain ⟨h3, hj, h4⟩ := _hr7
     unfold tick.open_choice_loop at h
     simp only [hlt, hsS, ↓reduceIte] at h
     obtain ⟨b3, hb3, h⟩ := bind_eq_ok.mp h
@@ -529,14 +551,14 @@ theorem open_choice_loop_some (p : Pending S A) (cfg : Config P X)
           ∀ v, tick.Config.source_to cfg (p.request.servers.val[j.val]'(by
             rw [p.request.servers.property]; exact hj)) (p.request.sources.val[j.val]'(by
             rw [p.request.sources.property]; exact hj)) = ok v →
-              v.val < cfg.source_count.val ∧ v.val < P.val := ⟨j, by omega, h2, h3, hj, h4⟩
+              v.val < cfg.source_count.val ∧ v.val < P.val := ⟨j, by omega, h2, ⟨h3, hj, h4⟩⟩
       split at h
       · ok_simp h
-        obtain ⟨remote, -, b4, -, h⟩ := h
+        obtain ⟨remote, _, b4, _hr6⟩ := h; obtain ⟨-, h⟩ := _hr6
         split at h
         · rw [ok_eq_ok] at h; subst h; intro he; cases he
         · ok_simp h
-          obtain ⟨wanted, -, v, -, h⟩ := h
+          obtain ⟨wanted, _, v, _hr5⟩ := h; obtain ⟨-, h⟩ := _hr5
           split at h
           · split at h
             · ok_simp h
@@ -641,12 +663,12 @@ theorem tcp_route_loop_conn (i : U64) (i1 i2 : Usize) (i3 : U64)
     · split at h
       · rename_i hlt
         ok_simp h
-        obtain ⟨p, hp, b, hb, h⟩ := h
+        obtain ⟨p, hp, b, _hr4⟩ := h; obtain ⟨hb, h⟩ := _hr4
         cases b with
         | true =>
           simp only [↓reduceIte] at h
           ok_simp h
-          obtain ⟨e, he, o2, ho2, h⟩ := h
+          obtain ⟨e, he, o2, _hr3⟩ := h; obtain ⟨ho2, h⟩ := _hr3
           cases o2 with
           | none =>
             simp only at h
@@ -687,7 +709,7 @@ theorem tcp_route_conn (self : Dns L S A C Q P X) (slot : Usize)
   intro r h
   unfold tick.Dns.tcp_route at h
   ok_simp h
-  obtain ⟨p, -, count, -, h⟩ := h
+  obtain ⟨p, _, count, _hr2⟩ := h; obtain ⟨-, h⟩ := _hr2
   exact tcp_route_loop_conn _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
     0#usize r h
 
@@ -708,7 +730,7 @@ theorem udp_route_cnt (self : Dns L S A C Q P X) (slot : Usize)
     split at h
     · rw [ok_eq_ok] at h; subst h; intro srv route hr; cases hr
     · ok_simp h
-      obtain ⟨p, hp, count, hcount, h⟩ := h
+      obtain ⟨p, hp, count, _hr1⟩ := h; obtain ⟨hcount, h⟩ := _hr1
       intro srv route hr p' hp'
       rw [hp, ok_eq_ok] at hp'
       subst hp'

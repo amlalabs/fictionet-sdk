@@ -82,10 +82,9 @@ theorem covered_ns {r : Dns.RR} (h : r.type.val = Dns.RRType.ns) : r.covered = n
 /-- Two NS RRs of one owner and CLASS are of one RRSet. -/
 theorem sameSet_ns {a b : Dns.RR} (ha : a.type.val = Dns.RRType.ns) (hb : b.type.val = Dns.RRType.ns)
     (hn : Dns.Name.Equiv a.name b.name) (hc : a.rclass = b.rclass) : Dns.SameRRSet a b :=
-  ⟨hn, hc, Fin.ext (by rw [ha, hb]), by rw [covered_ns ha, covered_ns hb],
-    fun h => absurd h (by rw [ha, ns_eq]; omega)⟩
+  ⟨hn, hc, Fin.ext (by rw [ha, hb]), ⟨by rw [covered_ns ha, covered_ns hb], fun h => absurd h (by rw [ha, ns_eq]; omega)⟩⟩
 
-theorem sameRR_refl (a : Dns.RR) : Dns.SameRR a a := ⟨⟨rfl, rfl, rfl, rfl, fun _ => rfl⟩, rfl⟩
+theorem sameRR_refl (a : Dns.RR) : Dns.SameRR a a := ⟨⟨rfl, rfl, rfl, ⟨rfl, fun _ => rfl⟩⟩, rfl⟩
 
 theorem mem_ite {c : Prop} [Decidable c] {x y : Dns.RR} :
     y ∈ (if c then [x] else []) ↔ c ∧ y = x := by
@@ -201,7 +200,7 @@ theorem no_third (hB : Base n org cl rrs) (hO : OwnedV n org cl rrs) {i j k : Na
 theorem sameSet_type (hB : Base n org cl rrs) (hO : OwnedV n org cl rrs) {i j : Nat} (hi : i < n)
     (hj : j < n) (hij : i ≠ j) {a b : Dns.RR} (ha : a ∈ rrs i) (hb : b ∈ rrs j)
     (hab : Dns.SameRRSet a b) : a.type.val = Dns.RRType.ns := by
-  obtain ⟨hn, hc, ht, -, -⟩ := hab
+  obtain ⟨hn, hc, ht, _hr4⟩ := hab; obtain ⟨-, -⟩ := _hr4
   rcases holders hB hO hi hj hij ha hb hn hc with ⟨he, hk⟩ | ⟨he, hk⟩
   · rcases hk with hk | hk
     · exact hk
@@ -466,7 +465,7 @@ theorem Share.add_zone (hB : Base n org cl rrs) (hS : Share n org cl rrs)
           have := (hpl i hin' a ha hac (below_cg (eqv_sy hab.1) (eqv_rf _) (below_eqv hsoa.1))).1
           rw [hab.2.2.1, hsoa.2.1] at this
           simp [Dns.RRType.soa, Dns.RRType.ns] at this
-        · obtain ⟨k, hk, hbk, hbt, -, -⟩ := hcopy b hb
+        · obtain ⟨k, hk, hbk, _hr3⟩ := hcopy b hb; obtain ⟨hbt, -, -⟩ := _hr3
           have hat : a.type.val = Dns.RRType.ns := by rw [hab.2.2.1]; exact hbt
           refine ⟨hat, ?_⟩
           by_cases hki : k = i
@@ -483,7 +482,7 @@ theorem Share.add_zone (hB : Base n org cl rrs) (hS : Share n org cl rrs)
         have := (hpl j hjn b hb hbc (below_cg hab.1 (eqv_rf _) (below_eqv hsoa.1))).1
         rw [← hab.2.2.1, hsoa.2.1] at this
         simp [Dns.RRType.soa, Dns.RRType.ns] at this
-      · obtain ⟨k, hk, -, hat, hac, hae⟩ := hcopy a ha
+      · obtain ⟨k, hk, _, _hr2⟩ := hcopy a ha; obtain ⟨hat, hac, hae⟩ := _hr2
         have hbt : b.type.val = Dns.RRType.ns := by rw [← hab.2.2.1]; exact hat
         refine ⟨hat, b, ?_, sameRR_refl b⟩
         rw [hin, hrrs']
@@ -517,7 +516,7 @@ theorem Share.add_zone (hB : Base n org cl rrs) (hS : Share n org cl rrs)
         rcases List.mem_cons.mp hb with hbs | hb
         · rw [hbs] at hbt
           exact absurd hbt hsoa_ns
-        · obtain ⟨k, hk, hbk, -, -, -⟩ := hcopy b hb
+        · obtain ⟨k, hk, hbk, _hr1⟩ := hcopy b hb; obtain ⟨-, -, -⟩ := _hr1
           by_cases hkp : k = p
           · rw [hkp] at hbk
             exact ⟨b, by rw [hrrs p hpn']; exact hbk, sameRR_refl b⟩

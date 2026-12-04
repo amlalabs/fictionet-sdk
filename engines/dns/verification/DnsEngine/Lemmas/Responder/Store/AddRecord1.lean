@@ -74,7 +74,19 @@ structure Kept (s s' : responder.Server M Z R B O S X) : Prop where
 
 theorem Kept.refl {s : responder.Server M Z R B O S X} (h : s.octets_len.val ≤ (octetsOf MI s).length) :
     Kept MI s s :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨h, h, rfl⟩, rfl, fun st hst => ⟨st, hst, rfl⟩⟩
+  {
+    records := rfl,
+    zones := rfl,
+    blocked := rfl,
+    sections := rfl,
+    records_len := rfl,
+    zones_len := rfl,
+    blocked_len := rfl,
+    octets_len := rfl,
+    config := rfl,
+    octets := ⟨h, h, rfl⟩,
+    octets_length := rfl,
+    stage := (fun st hst => ⟨st, hst, rfl⟩) }
 
 /-- What every `add_record` keeps: the zone rows, and the octets below the
 mark, which does not go back. -/
@@ -97,29 +109,43 @@ theorem frame_trans {o o1 o2 : Dns.Bytes} {m m1 : Nat} (h1 : Frame o o1 m) (h2 :
 
 /-- After the two appends of `add_record`: the invariant, the octets kept below
 the old mark, and the owner and RDATA in place. -/
+structure TwoAppends (w : Option Nat) (config : responder.Config)
+    (s s2 : responder.Server M Z R B O S X) (x y : Slice U8) (at1 at2 : Usize) : Prop where
+  good : StoreGoodW MI w config s2
+  at1_eq : at1 = s.octets_len
+  at2_val : at2.val = s.octets_len.val + x.length
+  octets_len_val : s2.octets_len.val = s.octets_len.val + x.length + y.length
+  frame : Frame (octetsOf MI s) (octetsOf MI s2) s.octets_len.val
+  slice_x : Dns.slice (octetsOf MI s2) s.octets_len.val x.length = wireOf x.val
+  slice_y : Dns.slice (octetsOf MI s2) at2.val y.length = wireOf y.val
+  octets_len_le : s2.octets_len.val ≤ (octetsOf MI s2).length
+  zones_len : s2.zones_len = s.zones_len
+  records_len : s2.records_len = s.records_len
+  config_eq : s2.config = s.config
+  arena_zones : s2.arenas.zones = s.arenas.zones
+  arena_records : s2.arenas.records = s.arenas.records
+  arena_blocked : s2.arenas.blocked = s.arenas.blocked
+  blocked_len : s2.blocked_len = s.blocked_len
+  arena_stage : s2.arenas.stage = s.arenas.stage
+  arena_sections : s2.arenas.sections = s.arenas.sections
+  zone_rrs : ∀ z, zoneRRs MI s2 z = zoneRRs MI s z
+  data_eq : dataOf MI s2 = dataOf MI s
+  zone_rows : DnsResponderRun.zoneRows MI s2 = DnsResponderRun.zoneRows MI s
+  record_rows : recordRows MI s2 = recordRows MI s
+  blocked_rows : blockedRows MI s2 = blockedRows MI s
+  zone_of : ∀ z zr, zr ∈ DnsResponderRun.zoneRows MI s → zoneOf MI s2 z zr = zoneOf MI s z zr
+  server_eq : s2 = { s with octets_len := s2.octets_len, arenas := { s.arenas with octets := s2.arenas.octets } }
+  octets_cap : (octetsOf MI s2).length = (octetsOf MI s).length
+
 theorem two_appends (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {s s1 s2 : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (x y : Slice U8)
     (at1 at2 : Usize)
     (h1 : responder.store.Server.append MI s x = ok (.Ok at1, s1))
     (h2 : responder.store.Server.append MI s1 y = ok (.Ok at2, s2)) :
-    StoreGoodW MI w config s2 ∧ at1 = s.octets_len ∧ at2.val = s.octets_len.val + x.length ∧
-    s2.octets_len.val = s.octets_len.val + x.length + y.length ∧
-    Frame (octetsOf MI s) (octetsOf MI s2) s.octets_len.val ∧
-    Dns.slice (octetsOf MI s2) s.octets_len.val x.length = wireOf x.val ∧
-    Dns.slice (octetsOf MI s2) at2.val y.length = wireOf y.val ∧
-    s2.octets_len.val ≤ (octetsOf MI s2).length ∧
-    s2.zones_len = s.zones_len ∧ s2.records_len = s.records_len ∧ s2.config = s.config ∧
-    s2.arenas.zones = s.arenas.zones ∧ s2.arenas.records = s.arenas.records ∧
-    s2.arenas.blocked = s.arenas.blocked ∧ s2.blocked_len = s.blocked_len ∧
-    s2.arenas.stage = s.arenas.stage ∧ s2.arenas.sections = s.arenas.sections ∧
-    (∀ z, zoneRRs MI s2 z = zoneRRs MI s z) ∧ (dataOf MI s2) = dataOf MI s ∧
-    DnsResponderRun.zoneRows MI s2 = DnsResponderRun.zoneRows MI s ∧
-    recordRows MI s2 = recordRows MI s ∧ blockedRows MI s2 = blockedRows MI s ∧
-    (∀ z zr, zr ∈ DnsResponderRun.zoneRows MI s → zoneOf MI s2 z zr = zoneOf MI s z zr) ∧
-    s2 = { s with octets_len := s2.octets_len, arenas := { s.arenas with octets := s2.arenas.octets } } ∧
-    (octetsOf MI s2).length = (octetsOf MI s).length := by
+    TwoAppends MI w config s s2 x y at1 at2 := by
   have hmark := hg.sizes.octets
-  obtain ⟨t1, n1, rfl, hl1, rfl, hn1, ho1⟩ := append_spec MI hlaw.2.2.2.1 s _ x _ h1
+  obtain ⟨t1, n1, rfl, _hr9⟩ := append_spec MI hlaw.octets s _ x _ h1
+  obtain ⟨hl1, rfl, hn1, ho1⟩ := _hr9
   have hroom1 : s.octets_len.val + x.length ≤ (octetsOf MI s).length := by
     have := hl1; rw [ho1] at this
     simp only [List.length_append, List.length_take, List.length_drop, wireOf, List.length_map] at this
@@ -132,7 +158,8 @@ theorem two_appends (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
   have hg1 := good_of_octets MI hg t1 n1 hf1 (by omega) hl1 (by omega)
   set s1 := ({ s with octets_len := n1, arenas := { s.arenas with octets := t1 } } :
     responder.Server M Z R B O S X) with hs1
-  obtain ⟨t2, n2, rfl, hl2, hat2, hn2, ho2⟩ := append_spec MI hlaw.2.2.2.1 s1 _ y _ h2
+  obtain ⟨t2, n2, rfl, _hr8⟩ := append_spec MI hlaw.octets s1 _ y _ h2
+  obtain ⟨hl2, hat2, hn2, ho2⟩ := _hr8
   have hm1 : s1.octets_len.val ≤ (octetsOf MI s1).length := by
     rw [hl1]; have e : s1.octets_len = n1 := by rw [hs1]
     rw [e]; omega
@@ -152,9 +179,15 @@ theorem two_appends (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
   obtain ⟨-, hzr2, hzo2, hd2⟩ := dataOf_frame MI (s := s1)
     (s' := { s1 with octets_len := n2, arenas := { s1.arenas with octets := t2 } }) hg1 rfl rfl hf2
   have hat2v : at2.val = s.octets_len.val + x.length := by rw [hat2]; exact hn1v
-  refine ⟨hg2, rfl, hat2v, by rw [hn2, hn1v], hf12, ?_, ?_, by rw [hl2, hl1, hn2, hn1v]; omega,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun z => (hzr2 z).trans (hzr1 z), hd2.trans hd1,
-    rfl, rfl, rfl, fun z zr => ?_, rfl, by rw [hl2, hl1]⟩
+  refine {
+    good := hg2, at1_eq := rfl, at2_val := hat2v, octets_len_val := by rw [hn2, hn1v],
+    frame := hf12, slice_x := ?_, slice_y := ?_, octets_len_le := by rw [hl2, hl1, hn2, hn1v]; omega,
+    zones_len := rfl, records_len := rfl, config_eq := rfl,
+    arena_zones := rfl, arena_records := rfl, arena_blocked := rfl, blocked_len := rfl,
+    arena_stage := rfl, arena_sections := rfl,
+    zone_rrs := fun z => (hzr2 z).trans (hzr1 z), data_eq := hd2.trans hd1,
+    zone_rows := rfl, record_rows := rfl, blocked_rows := rfl,
+    zone_of := fun z zr => ?_, server_eq := rfl, octets_cap := by rw [hl2, hl1] }
   · rw [← slice_frame hf2 (by omega)]
     simp only [wireOf, List.length_map] at hsl1
     exact hsl1
@@ -173,8 +206,8 @@ theorem append_then_err (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
     (h2 : responder.store.Server.append MI s1 y = ok (.Err why, s2)) :
     StoreGoodW MI w config { s2 with octets_len := s.octets_len } := by
   have hmark := hg.sizes.octets
-  obtain ⟨t1, n1, hs1, hl1, -, hn1, ho1⟩ := append_spec MI hlaw.2.2.2.1 s _ x _ h1
-  obtain ⟨t2, n2, hs2, hl2, -, -, ho2⟩ := append_spec MI hlaw.2.2.2.1 s1 _ y _ h2
+  obtain ⟨t1, n1, hs1, _hr7⟩ := append_spec MI hlaw.octets s _ x _ h1; obtain ⟨hl1, -, hn1, ho1⟩ := _hr7
+  obtain ⟨t2, n2, hs2, _hr6⟩ := append_spec MI hlaw.octets s1 _ y _ h2; obtain ⟨hl2, -, -, ho2⟩ := _hr6
   have hroom1 : s.octets_len.val + x.length ≤ (octetsOf MI s).length := by
     have := hl1; rw [ho1] at this
     simp only [List.length_append, List.length_take, List.length_drop, wireOf, List.length_map] at this
@@ -202,8 +235,8 @@ theorem append_then_err_kept (hlaw : DnsResponderArena.MemoryLawful MI) {config 
     (h2 : responder.store.Server.append MI s1 y = ok (.Err why, s2)) :
     Kept MI s { s2 with octets_len := s.octets_len } := by
   have hmark := hg.sizes.octets
-  obtain ⟨t1, n1, hs1, hl1, -, hn1, ho1⟩ := append_spec MI hlaw.2.2.2.1 s _ x _ h1
-  obtain ⟨t2, n2, hs2, hl2, -, -, ho2⟩ := append_spec MI hlaw.2.2.2.1 s1 _ y _ h2
+  obtain ⟨t1, n1, hs1, _hr5⟩ := append_spec MI hlaw.octets s _ x _ h1; obtain ⟨hl1, -, hn1, ho1⟩ := _hr5
+  obtain ⟨t2, n2, hs2, _hr4⟩ := append_spec MI hlaw.octets s1 _ y _ h2; obtain ⟨hl2, -, -, ho2⟩ := _hr4
   have hroom1 : s.octets_len.val + x.length ≤ (octetsOf MI s).length := by
     have := hl1; rw [ho1] at this
     simp only [List.length_append, List.length_take, List.length_drop, wireOf, List.length_map] at this
@@ -219,7 +252,19 @@ theorem append_then_err_kept (hlaw : DnsResponderArena.MemoryLawful MI) {config 
   have hlen : (octetsOf MI { s2 with octets_len := s.octets_len }).length = (octetsOf MI s).length := by
     rw [ho, hl1]
   subst hs2; subst hs1
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hframe, hlen, fun st hst => ⟨st, hst, rfl⟩⟩
+  exact {
+    records := rfl,
+    zones := rfl,
+    blocked := rfl,
+    sections := rfl,
+    records_len := rfl,
+    zones_len := rfl,
+    blocked_len := rfl,
+    octets_len := rfl,
+    config := rfl,
+    octets := hframe,
+    octets_length := hlen,
+    stage := (fun st hst => ⟨st, hst, rfl⟩) }
 
 /-- The new row's RR facts on a state whose octets hold the owner and RDATA
 in place. -/
@@ -233,9 +278,22 @@ theorem new_rowOk {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
     (hdlim : row.data.val + row.data_len.val ≤ lim)
     (hz : (zs[row.zone.val]?).map responder.ZoneRow.class = some row.class)
     (httl : row.ttl.val < 2 ^ 31) (hk : ZoneType row.kind.val) (hrl : row.data_len.val < 2 ^ 16) :
-    RowOk o lim zs row ⟨n, fin16 row.kind, fin16 row.class, fin32 row.ttl, rd⟩ := by
+    RowOk o lim zs row {
+      «name» := n,
+      type := fin16 row.kind,
+      rclass := fin16 row.class,
+      ttlRaw := fin32 row.ttl,
+      rdata := rd } := by
   have hna : NameAt o lim row.owner.val row.owner_len.val n := ⟨hv, hol, holim, hown⟩
-  refine ⟨?_, hna, hdlim, hfl, hz, httl, hk, hrl⟩
+  refine {
+    rr := ?_,
+    owner := hna,
+    data := hdlim,
+    flat := hfl,
+    zone := hz,
+    ttl := httl,
+    kind := hk,
+    rdlen := hrl }
   unfold rrOf
   rw [nameAt_of hna, hdec]
 
@@ -266,7 +324,8 @@ theorem held_true (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
     swap
     · simp [hlt] at h
     have hi : i.val < s.records_len.val := by simpa using hlt
-    obtain ⟨hil, y, b, hrec, hy, hown, hbv⟩ := owned_by_spec MI hlaw hg i hi owner 0#usize n [] hv hy0
+    obtain ⟨hil, y, b, _hr3⟩ := owned_by_spec MI hlaw hg i hi owner 0#usize n [] hv hy0
+    obtain ⟨hrec, hy, hown, hbv⟩ := _hr3
     obtain ⟨i1, hi1, hnext⟩ := next_ok (responder.store.Server.held_loop MI s zone owner kind data) i
       (records_room hi)
     simp only [hlt, ↓reduceIte, hrec, bind_ok] at h
@@ -278,7 +337,7 @@ theorem held_true (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
       obtain ⟨b1, -, h⟩ := bind_eq_ok h
       by_cases hb : (b && b1) = true
       · simp only [Bool.and_eq_true] at hb
-        exact ⟨i.val, hil, y, hy.rr, hc.1, hc.2, hbv.mp hb.1⟩
+        exact ⟨i.val, hil, y, ⟨hy.rr, hc.1, hc.2, hbv.mp hb.1⟩⟩
       · rw [ite_f hb] at h
         exact ih i1 (by omega) (by rw [← hnext]; exact h)
     · exact ih i1 (by omega) (by rw [← hnext]; exact h)
@@ -334,7 +393,8 @@ theorem held_false (hlaw : DnsResponderArena.MemoryLawful MI) {config : responde
       (records_room hi)
     rcases Nat.lt_or_eq_of_le hij with hij' | hije
     · -- a later row: the loop goes on past row `i` (or says yes, which it did not)
-      obtain ⟨hil, y', b, hrec, hy', hown, hbv⟩ := owned_by_spec MI hlaw hg i hi owner 0#usize n [] hv hy0
+      obtain ⟨hil, y', b, _hr2⟩ := owned_by_spec MI hlaw hg i hi owner 0#usize n [] hv hy0
+      obtain ⟨hrec, hy', hown, hbv⟩ := _hr2
       simp only [hlt, ↓reduceIte, hrec, bind_ok] at h
       split at h
       · obtain ⟨oc, hoc, -⟩ := octets_ok MI hlaw s
@@ -347,7 +407,8 @@ theorem held_false (hlaw : DnsResponderArena.MemoryLawful MI) {config : responde
       · exact ih i1 (by omega) (by rw [← hnext]; exact h) j hj (by omega) y hy hjz hs
     · -- row `i` itself: `same_data` said no, but the RDATA compare the same
       subst hije
-      obtain ⟨hil, y', b, hrec, hy', hown, hbv⟩ := owned_by_spec MI hlaw hg i hi owner 0#usize n [] hv hy0
+      obtain ⟨hil, y', b, _hr1⟩ := owned_by_spec MI hlaw hg i hi owner 0#usize n [] hv hy0
+      obtain ⟨hrec, hy', hown, hbv⟩ := _hr1
       have hyy : y' = y := Option.some.inj (hy'.rr.symm.trans hy)
       subst y'
       obtain ⟨hyt, hyc, -⟩ := rrOf_fields hy

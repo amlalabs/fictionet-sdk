@@ -62,10 +62,13 @@ theorem advance_inv {cfg : Config P X} {d : List (U16 × U16)}
   intro s' h'
   unfold tick.Dns.advance at h'
   ok_simp h'
-  obtain ⟨i, -, i1, i2, i3, i4, o, o1, q, c, a, a1, i5, s0, a2, a3, hl, i6, a4, -, rfl⟩ := h'
+  obtain ⟨i, _, i1, _hr48⟩ := h'; obtain ⟨i2, i3, i4, _hr49⟩ := _hr48; obtain ⟨o, o1, q, _hr50⟩ := _hr49
+  obtain ⟨c, a, a1, _hr51⟩ := _hr50; obtain ⟨i5, s0, a2, _hr52⟩ := _hr51
+  obtain ⟨a3, hl, i6, _hr53⟩ := _hr52; obtain ⟨a4, -, rfl⟩ := _hr53
   obtain ⟨s2, hs2, he⟩ := advance_loop_inv _ 0#usize _ hl (h.same rfl rfl rfl rfl)
   simp only [loopFields, Prod.mk.injEq] at he
-  obtain ⟨-, -, -, -, rfl, -, rfl, rfl, rfl, -, -, -, -, -⟩ := he
+  obtain ⟨_, _, _, _hr44⟩ := he; obtain ⟨_, rfl, _, _hr45⟩ := _hr44
+  obtain ⟨rfl, rfl, rfl, _hr46⟩ := _hr45; obtain ⟨_, _, _, _hr47⟩ := _hr46; obtain ⟨-, -⟩ := _hr47
   exact hs2.same rfl rfl rfl rfl
 
 /-! ## Sending a query -/
@@ -93,7 +96,7 @@ theorem touch_loop_inv {cfg : Config P X} {d : List (U16 × U16)}
         obtain ⟨c, -, h⟩ := h
         split at h
         · ok_simp h
-          obtain ⟨c1, back, -, at1, -, h⟩ := h
+          obtain ⟨c1, back, _, _hr43⟩ := h; obtain ⟨at1, -, h⟩ := _hr43
           exact ih _ at1 r h (hs.same rfl rfl rfl rfl)
         · ok_simp h
           obtain ⟨at1, -, h⟩ := h
@@ -111,10 +114,12 @@ theorem touch_inv {cfg : Config P X} {d : List (U16 × U16)}
   split at h'
   · rw [ok_eq_ok] at h'; subst h'; exact h
   · ok_simp h'
-    obtain ⟨i, i1, i2, i3, o, o1, q, c, sl, s1, a, a1, hl, rfl⟩ := h'
+    obtain ⟨i, i1, i2, _hr39⟩ := h'; obtain ⟨i3, o, o1, _hr40⟩ := _hr39
+    obtain ⟨q, c, sl, _hr41⟩ := _hr40; obtain ⟨s1, a, a1, _hr42⟩ := _hr41; obtain ⟨hl, rfl⟩ := _hr42
     obtain ⟨s2, hs2, he⟩ := touch_loop_inv _ s 0#usize _ hl h
     simp only [loopFields', Prod.mk.injEq] at he
-    obtain ⟨-, -, -, -, rfl, -, rfl, rfl, rfl, -, -, -⟩ := he
+    obtain ⟨_, _, _, _hr36⟩ := he; obtain ⟨_, rfl, _, _hr37⟩ := _hr36
+    obtain ⟨rfl, rfl, rfl, _hr38⟩ := _hr37; obtain ⟨-, -, -⟩ := _hr38
     exact hs2.same rfl rfl rfl rfl
 
 /-- The root name's octets are a valid domain name's. -/
@@ -152,8 +157,10 @@ theorem send_inv {cfg : Config P X} {d : List (U16 × U16)}
   unfold tick.Dns.send at h'
   split at h'
   · ok_simp h'
-    obtain ⟨p, hp, opt, hopt, p1, back, hmut, p2, hrec, i, -, s1, htouch, i1, -, question, hq,
-      p3, -, h'⟩ := h'
+    obtain ⟨p, hp, opt, _hr30⟩ := h'; obtain ⟨hopt, p1, back, _hr31⟩ := _hr30
+    obtain ⟨hmut, p2, hrec, _hr32⟩ := _hr31; obtain ⟨i, _, s1, _hr33⟩ := _hr32
+    obtain ⟨htouch, i1, _, _hr34⟩ := _hr33; obtain ⟨question, hq, p3, _hr35⟩ := _hr34
+    obtain ⟨-, h'⟩ := _hr35
     obtain ⟨hs, rfl⟩ := rows_index _ _ _ hp
     obtain ⟨_, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
     have hrow := rowsOk_get h.rows slot hs
@@ -166,15 +173,21 @@ theorem send_inv {cfg : Config P X} {d : List (U16 × U16)}
       h.row slot p2 hrow2 rfl rfl rfl rfl
     have hs1 := touch_inv _ route hinv0 s1 htouch
     have hs1' : Inv cfg d { s1 with draw := none } :=
-      ⟨hs1.config, hs1.cfgOk, hs1.queue, hs1.rows, (fun _ _ h => by cases h), hs1.dims⟩
+      {
+        config := hs1.config,
+        cfgOk := hs1.cfgOk,
+        queue := hs1.queue,
+        rows := hs1.rows,
+        draw := (fun _ _ h => by cases h),
+        dims := hs1.dims }
     obtain ⟨hqn, hqt⟩ := question_ok _ i1 hs1' question hq
     refine enqueue_inv _ _ hs1' ?_ s' h'
-    refine ⟨hqn, hqt, ?_, hdraw, hudp⟩
+    refine { name_ok := hqn, not_axfr := hqt, opt_le := ?_, drawn := hdraw, udp_route := hudp }
     intro sz hsz
     split at hopt
     · rw [ok_eq_ok] at hopt; subst hopt
       simp only [Option.some.injEq] at hsz; subst hsz
-      exact hrow.2.2.2.1
+      exact hrow.udp_size_le
     · rw [ok_eq_ok] at hopt; subst hopt; cases hsz
   · rw [ok_eq_ok] at h'; subst h'; exact h
 
@@ -207,7 +220,7 @@ theorem udp_source_loop_src (i : U64) (i1 i2 : Usize) (i3 : U64)
     split at h
     · split at h
       · ok_simp h
-        obtain ⟨frm, hfrm, b, -, h⟩ := h
+        obtain ⟨frm, hfrm, b, _hr29⟩ := h; obtain ⟨-, h⟩ := _hr29
         obtain ⟨hs, rfl⟩ : ∃ hs : source.val < P.val,
             frm = c.sources.val[source.val]'(by rw [c.sources.property]; exact hs) := by
           by_cases hs : source.val < P.val
@@ -230,7 +243,7 @@ theorem udp_source_loop_src (i : U64) (i1 i2 : Usize) (i3 : U64)
             intro route hr
             simp only [Option.some.injEq] at hr
             subst hr
-            exact ⟨source.val, hs, by scalar_tac, remote, rfl⟩
+            exact ⟨source.val, hs, by scalar_tac, ⟨remote, rfl⟩⟩
           · ok_simp h
             obtain ⟨s1, -, h⟩ := h
             exact ih s1 r h
@@ -251,7 +264,7 @@ theorem udp_source_src (self : Dns L S A C Q P X) (slot server : Usize)
   split at h
   · rw [ok_eq_ok] at h; subst h; intro route hr; cases hr
   · ok_simp h
-    obtain ⟨p, -, remote, -, wanted, -, h⟩ := h
+    obtain ⟨p, _, remote, _hr28⟩ := h; obtain ⟨-, wanted, -, h⟩ := _hr28
     exact udp_source_loop_src _ _ _ _ _ _ _ _ _ _ _ _ _ _ id port remote wanted _ r h
 
 theorem udp_route_loop_src (i : U64) (i1 i2 : Usize) (i3 : U64)
@@ -276,7 +289,7 @@ theorem udp_route_loop_src (i : U64) (i1 i2 : Usize) (i3 : U64)
     dsimp only at h
     split at h
     · ok_simp h
-      obtain ⟨p, -, b, -, b1, -, h⟩ := h
+      obtain ⟨p, _, b, _hr27⟩ := h; obtain ⟨-, b1, -, h⟩ := _hr27
       split at h
       · ok_simp h
         obtain ⟨o2, ho2, h⟩ := h
@@ -309,7 +322,7 @@ theorem udp_route_src (self : Dns L S A C Q P X) (slot : Usize)
     split at h
     · rw [ok_eq_ok] at h; subst h; intro srv route hr; cases hr
     · ok_simp h
-      obtain ⟨p, -, count, -, h⟩ := h
+      obtain ⟨p, _, count, _hr26⟩ := h; obtain ⟨-, h⟩ := _hr26
       exact udp_route_loop_src _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
         0#usize r h
   · rw [ok_eq_ok] at h; subst h; intro srv route hr; cases hr
@@ -340,7 +353,7 @@ theorem udp_route_loop_next (i : U64) (i1 i2 : Usize) (i3 : U64)
     split at h
     · rename_i hlt
       ok_simp h
-      obtain ⟨p, hp, b, hb, b1, hb1, h⟩ := h
+      obtain ⟨p, hp, b, _hr25⟩ := h; obtain ⟨hb, b1, hb1, h⟩ := _hr25
       cases hbb : (b && b1) with
       | true =>
         simp only [hbb, ↓reduceIte] at h
@@ -390,7 +403,7 @@ theorem udp_route_next (self : Dns L S A C Q P X) (slot : Usize)
     split at h
     · rw [ok_eq_ok] at h; subst h; intro srv route hr; cases hr
     · ok_simp h
-      obtain ⟨p, -, count, hcount, h⟩ := h
+      obtain ⟨p, _, count, _hr24⟩ := h; obtain ⟨hcount, h⟩ := _hr24
       have hc := server_count_le _ _ hcount
       intro srv route hr
       obtain ⟨h1, h2⟩ := udp_route_loop_next _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
@@ -422,12 +435,12 @@ theorem tcp_route_loop_next (i : U64) (i1 i2 : Usize) (i3 : U64)
     · split at h
       · rename_i hlt
         ok_simp h
-        obtain ⟨p, hp, b, hb, h⟩ := h
+        obtain ⟨p, hp, b, _hr23⟩ := h; obtain ⟨hb, h⟩ := _hr23
         cases b with
         | true =>
           simp only [↓reduceIte] at h
           ok_simp h
-          obtain ⟨e, -, o2, -, h⟩ := h
+          obtain ⟨e, _, o2, _hr22⟩ := h; obtain ⟨-, h⟩ := _hr22
           split at h
           · ok_simp h
             obtain ⟨s1, -, h⟩ := h
@@ -460,7 +473,7 @@ theorem tcp_route_next (self : Dns L S A C Q P X) (slot : Usize)
   intro r h
   unfold tick.Dns.tcp_route at h
   ok_simp h
-  obtain ⟨p, -, count, -, h⟩ := h
+  obtain ⟨p, _, count, _hr21⟩ := h; obtain ⟨-, h⟩ := _hr21
   exact tcp_route_loop_next _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
     0#usize r h
 
@@ -474,9 +487,10 @@ theorem udp_route_ok {cfg : Config P X} {d : List (U16 × U16)}
       Dns.QueryPortRange (portFin loc.port) ∧ portFin loc.port ∉ excludedOf cfg ∧
         Dns.Endpoint.SameFamily (epOf loc) (epOf rem) ∧ (epOf loc).addr ∈ unicastOf cfg) := by
   have hx : s.config.excluded_count.val ≤ X.val := h.config ▸ h.cfgOk.excluded
-  obtain ⟨hrange, hnex, loc0, rem0, hroute, hport, hfam, -⟩ :=
-    DnsEngineRetry.udp_route_rfc s slot all_in id port srv route hslot hx hr
-  obtain ⟨j, hj, hjc, remote, hsrc⟩ := udp_route_src s slot all_in id port _ hr srv route rfl
+  obtain ⟨hrange, hnex, loc0, _hr19⟩ := DnsEngineRetry.udp_route_rfc s slot all_in id port srv route hslot hx hr
+  obtain ⟨rem0, hroute, hport, _hr20⟩ := _hr19; obtain ⟨hfam, -⟩ := _hr20
+  obtain ⟨j, hj, hjc, _hr18⟩ := udp_route_src s slot all_in id port _ hr srv route rfl
+  obtain ⟨remote, hsrc⟩ := _hr18
   subst hroute
   refine ⟨⟨port, hd, fun loc rem he => ?_⟩, fun loc rem he => ?_⟩
   · simp only [Route.Udp.injEq] at he
@@ -498,7 +512,7 @@ theorem service_udp_inv {cfg : Config P X} {d : List (U16 × U16)}
   intro r h'
   unfold tick.Dns.service_udp at h'
   ok_simp h'
-  obtain ⟨p, hp, o, -, h'⟩ := h'
+  obtain ⟨p, hp, o, _hr17⟩ := h'; obtain ⟨-, h'⟩ := _hr17
   obtain ⟨hs, rfl⟩ := rows_index _ _ _ hp
   split at h'
   · ok_simp h'
@@ -520,11 +534,17 @@ theorem service_udp_inv {cfg : Config P X} {d : List (U16 × U16)}
       obtain ⟨o, ho, h'⟩ := h'
       split at h'
       · rw [ok_eq_ok] at h'; subst h'
-        exact ⟨h.config, h.cfgOk, h.queue, h.rows, (fun _ _ h => by cases h), h.dims⟩
+        exact {
+          config := h.config,
+          cfgOk := h.cfgOk,
+          queue := h.queue,
+          rows := h.rows,
+          draw := (fun _ _ h => by cases h),
+          dims := h.dims }
       · rename_i pr2
         obtain ⟨srv, route⟩ := pr2
         ok_simp h'
-        obtain ⟨delay, -, s1, hs1, rfl⟩ := h'
+        obtain ⟨delay, _, s1, _hr16⟩ := h'; obtain ⟨hs1, rfl⟩ := _hr16
         obtain ⟨hdr, hudp⟩ := udp_route_ok s slot hs all_in id port h (h.draw id port hdraw) srv
           route ho
         obtain ⟨hsrv, hnx⟩ := udp_route_next s slot all_in id port _ ho srv route rfl
@@ -538,11 +558,12 @@ theorem start_open_inv {cfg : Config P X} {d : List (U16 × U16)}
   intro s' h'
   unfold tick.Dns.start_open at h'
   ok_simp h'
-  obtain ⟨i, c, a, hica, p, hp, i1, hi1, p1, back, hmut, i2, -, h'⟩ := h'
+  obtain ⟨i, c, a, _hr12⟩ := h'; obtain ⟨hica, p, hp, _hr13⟩ := _hr12
+  obtain ⟨i1, hi1, p1, _hr14⟩ := _hr13; obtain ⟨back, hmut, i2, _hr15⟩ := _hr14; obtain ⟨-, h'⟩ := _hr15
   have hc : c = s.config := by
     split at hica
     · ok_simp hica
-      obtain ⟨_, -, _, -, _, -, hh⟩ := hica
+      obtain ⟨_, _, _, _hr11⟩ := hica; obtain ⟨-, _, -, hh⟩ := _hr11
       simp only [Prod.mk.injEq] at hh
       exact hh.2.1.symm
     · simp only [ok_eq_ok, Prod.mk.injEq] at hica
@@ -554,7 +575,12 @@ theorem start_open_inv {cfg : Config P X} {d : List (U16 × U16)}
   refine enqueue_inv _ (Queued.Connect loc remote) ?_ trivial s' h'
   refine h.row slot _ ?_ rfl rfl rfl rfl
   have hv := u32_pred hi1
-  exact rowOk_of_same hrow ⟨rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl, rfl, by simp only; omega⟩
+  exact rowOk_of_same hrow ⟨rfl, rfl, rfl⟩ {
+    sent := rfl,
+    sent_count := rfl,
+    udp_sends := rfl,
+    tcp_sends := rfl,
+    remaining_le := (by simp only; omega) }
 
 theorem service_tcp_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (at_ slot : Usize) (all_in : Bool) (h : Inv cfg d s) :
@@ -572,7 +598,13 @@ theorem service_tcp_inv {cfg : Config P X} {d : List (U16 × U16)}
       obtain ⟨o, ho, h'⟩ := h'
       split at h'
       · rw [ok_eq_ok] at h'; subst h'
-        exact ⟨h.config, h.cfgOk, h.queue, h.rows, (fun _ _ h => by cases h), h.dims⟩
+        exact {
+          config := h.config,
+          cfgOk := h.cfgOk,
+          queue := h.queue,
+          rows := h.rows,
+          draw := (fun _ _ h => by cases h),
+          dims := h.dims }
       · rename_i pr2
         obtain ⟨srv, key⟩ := pr2
         ok_simp h'
@@ -582,7 +614,7 @@ theorem service_tcp_inv {cfg : Config P X} {d : List (U16 × U16)}
           (fun p hp => ⟨all_in, hnx p hp⟩)
           ⟨port, h.draw id port hdraw, fun _ _ he => by cases he⟩ (fun _ _ he => by cases he) s1 hs1
   · ok_simp h'
-    obtain ⟨p, -, choice, -, h'⟩ := h'
+    obtain ⟨p, _, choice, _hr10⟩ := h'; obtain ⟨-, h'⟩ := _hr10
     split at h'
     · rw [ok_eq_ok] at h'; subst h'; exact h
     · ok_simp h'
@@ -609,7 +641,7 @@ theorem service_one_inv {cfg : Config P X} {d : List (U16 × U16)}
       obtain ⟨b, -, h'⟩ := h'
       split at h'
       · ok_simp h'
-        obtain ⟨all_in, -, first, -, i, -, h'⟩ := h'
+        obtain ⟨all_in, _, first, _hr9⟩ := h'; obtain ⟨-, i, -, h'⟩ := _hr9
         split at h'
         · ok_simp h'
           obtain ⟨s1, hs1, rfl⟩ := h'
@@ -646,10 +678,12 @@ theorem service_inv {cfg : Config P X} {d : List (U16 × U16)}
   intro s' h'
   unfold tick.Dns.service at h'
   ok_simp h'
-  obtain ⟨i, i1, i2, i3, o, o1, q, c, a, a1, i4, s0, a2, a3, hl, rfl⟩ := h'
+  obtain ⟨i, i1, i2, _hr5⟩ := h'; obtain ⟨i3, o, o1, _hr6⟩ := _hr5; obtain ⟨q, c, a, _hr7⟩ := _hr6
+  obtain ⟨a1, i4, s0, _hr8⟩ := _hr7; obtain ⟨a2, a3, hl, rfl⟩ := _hr8
   obtain ⟨s2, hs2, he⟩ := service_loop_inv s 0#usize _ hl h
   simp only [loopFields, Prod.mk.injEq] at he
-  obtain ⟨-, -, -, -, rfl, -, rfl, rfl, rfl, -, -, -, -, -⟩ := he
+  obtain ⟨_, _, _, _hr1⟩ := he; obtain ⟨_, rfl, _, _hr2⟩ := _hr1; obtain ⟨rfl, rfl, rfl, _hr3⟩ := _hr2
+  obtain ⟨_, _, _, _hr4⟩ := _hr3; obtain ⟨-, -⟩ := _hr4
   exact hs2.same rfl rfl rfl rfl
 
 

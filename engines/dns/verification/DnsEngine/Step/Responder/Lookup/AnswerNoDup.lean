@@ -34,7 +34,8 @@ theorem closest_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   obtain ⟨hsv, hsfl⟩ := valid_star hm.1 hk0 hkl
   -- lengths
   have hstg : rp.staged.val ≤ st.length := by
-    obtain ⟨-, -, L, ⟨st0, rows, hst', -, hstg, -⟩, -⟩ := hI
+    obtain ⟨L, ⟨st0, rows, _hba⟩, -⟩ := hI.rows
+    have hst' := _hba.stage_ref; have hstg := _hba.staged_le
     rw [hst, ok.injEq] at hst'; subst hst'; exact hstg
   have hmat := at_len (hm.2.2 st hst) (flat_pos m)
   have hwl : (wireOf (st.val.take rp.staged.val)).length ≤ rp.staged.val := by
@@ -66,8 +67,9 @@ theorem closest_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   obtain ⟨Ls, hLs⟩ := stageLen_of MI hlaw s
   obtain ⟨hm1, -, -⟩ := stage_len_moves MI hlaw s rp x _ _ rp.staged.val le_rfl Ls hLs h1
   have hsh1 := stage_shape MI hlaw s rp x _ _ h1
-  obtain ⟨t1, st1, hs1, hst1, hl1', hc1⟩ := stage_prefix MI hlaw s rp x _ _ st hst hstg h1
-  rcases hc1 with ⟨rfl, -, -⟩ | ⟨rfl, -, hroom1, i1, hi1v, hrp1, hP1⟩
+  obtain ⟨t1, st1, hs1, _hr10⟩ := stage_prefix MI hlaw s rp x _ _ st hst hstg h1
+  obtain ⟨hst1, hl1', hc1⟩ := _hr10
+  rcases hc1 with ⟨rfl, -, -⟩ | ⟨rfl, -, hroom1, ⟨i1, hi1v, hrp1, hP1⟩⟩
   · simp [core.option.Option.is_none] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
     cases hstp
@@ -87,8 +89,11 @@ theorem closest_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   try simp only [core.option.Option.is_none, Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨hm2, -, -⟩ := stage_again_moves MI hlaw _ _ _ _ _ le_rfl Ls hL1 h2
   have hsh2 := stage_again_shape MI hlaw _ _ _ _ h2
-  obtain ⟨t2, st2, i2, hs2, hst2, hl2', ha2, hrp2, hi2v, hfit2, hi2le, hP2⟩ :=
+  obtain ⟨t2, st2, i2, _hsap⟩ :=
     stage_again_prefix MI hlaw _ _ ancestor rst st1 hst1 h2
+  have hs2 := _hsap.server_eq; have hst2 := _hsap.stage_ref; have hl2' := _hsap.len_eq; have ha2 := _hsap.at_eq
+  have hrp2 := _hsap.reply_eq; have hi2v := _hsap.staged_val; have hfit2 := _hsap.src_le; have hi2le := _hsap.dst_le
+  have hP2 := _hsap.prefix_eq
   have I2 := ainv_staged I1 hsh2 hm2 (fun st' h' => by
     rw [hst1, ok.injEq] at h'; subst h'; rw [hrp2]; exact hi2le)
   have hm12 := hm1.trans (moves_mono hm2 hm1.staged)
@@ -122,7 +127,7 @@ theorem closest_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   rw [hst2, ok.injEq] at hst2'; subst hst2'
   obtain ⟨b2, hb2, h⟩ := bind_eq_ok h
   split at h
-  · obtain ⟨L, hbL, -, -, haL⟩ := I2.rows
+  · obtain ⟨L, hbL, _, _hr9⟩ := I2.rows; obtain ⟨-, haL⟩ := _hr9
     unfold responder.resolve.Server.wildcard at h
     obtain ⟨bb, -, h⟩ := bind_eq_ok h
     exact wildcard_loop_nd MI hlaw z at_ len rp.staged rp.qtype _ m src A _
@@ -130,7 +135,15 @@ theorem closest_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
       r s' rp' le_rfl hz hm2n (fun st' h' => by rw [hst2, ok.injEq] at h'; subst h'; exact hstar) hsv
       (apart_keeps hm12.keeps hap) ⟨[], by simpa using I2, by simpa using hnd, fun x hx => by cases hx⟩ h stp hstp
   · have I3 : AInv MI config held .Answer A { s with arenas := { s.arenas with stage := t2 } } rp :=
-      ainv_staged hI ⟨t2, rfl, Or.inl ⟨rfl, rfl⟩⟩ ⟨hm12.keeps, le_rfl, rfl, rfl, rfl, rfl, rfl, hm12.keeps.room (le_refl _)⟩
+      ainv_staged hI ⟨t2, rfl, Or.inl ⟨rfl, rfl⟩⟩ {
+        keeps := hm12.keeps,
+        staged := le_rfl,
+        qname_len := rfl,
+        echo := rfl,
+        qtype := rfl,
+        qclass := rfl,
+        opt := rfl,
+        room := hm12.keeps.room (le_refl _) }
         (fun st' h' => by rw [hst, ok.injEq] at h'; subst h'; exact hstg)
     have hnx := nxdomain_spec MI hlaw I3 z at_ len hz ask h
     cases stp with
@@ -234,7 +247,9 @@ theorem one_name_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
       ∃ ph A', AInv MI config held ph A' s' rp' ∧ ND A' := by
   intro stp hstp hnm
   subst hstp
-  obtain ⟨hAI, hzs, hrc, ⟨m, hmv, hml, hmat⟩, hfst, hone, hkind⟩ := hT
+  have _hs8 := hT; have hAI := _hs8.ainv; have hzs := _hs8.zones; have hrc := _hs8.rcode
+  obtain ⟨m, hmv, hml, hmat⟩ := _hs8.named; have hfst := _hs8.fst; have hone := _hs8.one
+  have hkind := _hs8.kind
   have hg := hAI.good
   have hAh : ∀ b1 : Bool, AInv MI config held .Answer A s { rp with aa := b1 } := fun b1 =>
     hAI.head rp.rcode b1 rp.blocked
@@ -249,7 +264,8 @@ theorem one_name_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
   cases hon with
   | loop hf hfo => exact ⟨_, A, hAI.head responder.write.SERVFAIL rp.aa rp.blocked, hnd⟩
   | outsideFirst hf hst hbz hout =>
-    obtain ⟨hs1, st', bl, hst', -, hrp⟩ := DnsResponderLookupReferral.outside_eq MI s rp at_ hout
+    obtain ⟨hs1, st', bl, _hr7⟩ := DnsResponderLookupReferral.outside_eq MI s rp at_ hout
+    obtain ⟨hst', -, hrp⟩ := _hr7
     rw [hs1]
     have hI1 : AInv MI config held .Answer A s rp' := by
       rw [hrp]
@@ -261,7 +277,8 @@ theorem one_name_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
     exact ⟨_, A, hI1, hnd⟩
   | outsideLater hf hfo hst hbz => exact ⟨_, A, hAI, hnd⟩
   | referral hfr hst hbz hz hcut hat hnds href =>
-    exact ⟨_, A, (referral_ainv MI hlaw hAI (by simp [rank]) _ _ href).2.2.2 rfl, hnd⟩
+    obtain ⟨-, -, -, hI'⟩ := referral_ainv MI hlaw hAI (by simp [rank]) _ _ href
+    exact ⟨_, A, hI' rfl, hnd⟩
   | dsNode hfr hst hbz hz hcut hat hds hnd' =>
     rename_i st best z cut
     exact node_nd MI hlaw (hAh (first || rp.aa)) hnd z at_ len
@@ -278,10 +295,14 @@ theorem one_name_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
     rename_i st best z d
     have hnc := noc hfr
     obtain ⟨rest, hrest⟩ := drop_of_at (hmat st hst)
-    obtain ⟨hj0, y0, hdl, hrr0, hzz, hkk, hmy0, -⟩ := dname_above_some MI hlaw hg z st at_ m rest hmv hrest d hdab
-    obtain ⟨hil, y, t, hyr, hyt, htv, hy39, hdone, hnext⟩ :=
+    obtain ⟨hj0, y0, _hdas⟩ := dname_above_some MI hlaw hg z st at_ m rest hmv hrest d hdab
+    have hdl := _hdas.in_records; have hrr0 := _hdas.rr_eq; have hzz := _hdas.zone_eq; have hkk := _hdas.kind_dname
+    have hmy0 := _hdas.at_or_below
+    obtain ⟨hil, y, t, _hda⟩ :=
       DnsResponderLookupExact.dname_ainv MI hlaw (hAh (first || rp.aa)) d at_ len hdl (fun hj => hkk) m hmv hml
         hmat hdn
+    have hyr := _hda.rr_eq; have hyt := _hda.rdata_eq; have htv := _hda.target_valid; have hy39 := _hda.type_dname
+    have hdone := _hda.on_done; have hnext := _hda.on_next
     have hrcx : ({ rp with aa := first || rp.aa } : responder.write.Reply).rcode ≠ responder.write.YXDOMAIN := by
       show rp.rcode ≠ _; rw [hrc]; exact noerror_ne_yx
     have hc5 : (DnsResponderLookupExact.synthCname m y t).type.val = 5 := by
@@ -299,13 +320,14 @@ theorem one_name_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
     cases stp with
     | Done =>
       obtain ⟨A1, hA1, hout⟩ := hdone rfl
-      rcases hout with ⟨hI1, hyx, -⟩ | ⟨-, hsh, -, -, hI1⟩
+      rcases hout with ⟨hI1, hyx, -⟩ | ⟨-, hsh, -, ⟨-, hI1⟩⟩
       · exact ⟨_, A1, hI1, dname_A1 MI hlaw (hAh (first || rp.aa)) hnd hrcx d at_ len hdl hdn hyr hA1
           (x := DnsResponderLookupExact.synthCname m y t) (Or.inl ⟨hI1, hyx⟩)⟩
       · exact ⟨_, _, hI1, hsyn A1 hA1 (dname_A1 MI hlaw (hAh (first || rp.aa)) hnd hrcx d at_ len hdl hdn hyr hA1
           (Or.inr ⟨hI1, hsh.1⟩))⟩
     | Next a l =>
-      obtain ⟨A1, hA1, hsh, -, -, -, -, hI1, -⟩ := hnext a l rfl
+      obtain ⟨A1, hA1, hsh, _hr5⟩ := hnext a l rfl; obtain ⟨_, _, _, _hr6⟩ := _hr5
+      obtain ⟨-, hI1, -⟩ := _hr6
       exact ⟨_, _, hI1, hsyn A1 hA1 (dname_A1 MI hlaw (hAh (first || rp.aa)) hnd hrcx d at_ len hdl hdn hyr hA1
         (Or.inr ⟨hI1, hsh.1⟩))⟩
     | Missing a l => exact absurd rfl (hnm a l)
@@ -325,12 +347,13 @@ theorem one_name_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
       have hab := hsr.1
       have hyM : y ∈ (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.2 :=
         (DnsResponderStore.mem_zoneRRs MI s z.val y).mpr ⟨j, hj, by rw [hyz], hy⟩
-      obtain ⟨-, -, zd, hzd, hzdc, hzdn, haz⟩ := old_at hnc ha (hkind a ha) hab.1
+      obtain ⟨_, _, zd, _hr4⟩ := old_at hnc ha (hkind a ha) hab.1; obtain ⟨hzd, hzdc, hzdn, haz⟩ := _hr4
       exact clash MI hg (by rw [hzs]; exact hzd) hZm (hzdc.trans (hab.2.1.trans (hf y hyM).1)) hzdn
         (contains_congr (DnsResponderStore.eqv_symm hab.1) hcont)
-        ⟨a, haz, hzdc.symm, hzdn.1, DnsResponderStore.below_refl _⟩
-        (fun hx => hnex ⟨hx.choose, hx.choose_spec.1, hx.choose_spec.2.1, hx.choose_spec.2.2.1,
-          DnsResponderStore.below_congr (DnsResponderStore.eqv_refl _) hab.1 hx.choose_spec.2.2.2⟩)
+        ⟨a, haz, hzdc.symm, ⟨hzdn.1, DnsResponderStore.below_refl _⟩⟩
+        (fun hx => by
+          obtain ⟨x0, hx1, hx2, _hr3⟩ := hx; obtain ⟨hx3, hx4⟩ := _hr3
+          exact hnex ⟨x0, hx1, hx2, ⟨hx3, DnsResponderStore.below_congr (DnsResponderStore.eqv_refl _) hab.1 hx4⟩⟩)
     exact absent_nd MI hlaw (hAh (first || rp.aa)) hnd z hzlen at_ len m ⟨hmv, hml, hmat⟩ ask hap habs stp rfl hnm
 
 /-- A completed walk from `TInv` with no two copies of one RR in the answer
@@ -345,7 +368,7 @@ theorem follows_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   | done h =>
     intro A hT hnd L hb
     obtain ⟨ph, A', hI', hnd'⟩ := one_name_nd MI hlaw hT hnd _ h _ rfl (fun _ _ h => by cases h)
-    obtain ⟨-, -, L', hb', -, -, ha'⟩ := hI'
+    have _hs1 := hI'; obtain ⟨L', hb', _, _hr2⟩ := _hs1.rows; obtain ⟨-, ha'⟩ := _hr2
     rw [built_unique hb hb', ha']; exact hnd'
   | next h1 _ ih =>
     intro A hT hnd
@@ -364,10 +387,18 @@ theorem done_answerNoDup (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
     DnsResponderLookupMeets.AnswerNoDup MI := by
   intro config s query ask m q Q asked t len1 s1 self1 rp1 L hc
   obtain ⟨I0, hrc0, hn0, hF⟩ := DnsResponderLookupMisc.done_start MI hc
-  obtain ⟨hg, hd, hqr, hop, hq1, hver0, hxfr, hcls, hread, hid, hfl, hkind, hclass, hn, hs, ht, hlen1, hl1, hat1,
-    hfol, hb, hf⟩ := hc
-  exact follows_nd MI hlaw hF ⟨I0, rfl, hrc0, ⟨_, hn0⟩, fun _ => rfl, (fun a ha => by cases ha),
-    fun a ha => by cases ha⟩ List.Pairwise.nil L hb
+  have hg := hc.good; have hd := hc.decode; have hq1 := hc.question_eq; have hcls := hc.class_ok
+  have hid := hc.id_eq; have hfl := hc.flags_eq; have hkind := hc.kind_eq; have hclass := hc.class_eq
+  have ht := hc.stage_ref; have hlen1 := hc.qname_len; have hl1 := hc.stage_len_eq; have hat1 := hc.qname_at
+  have hfol := hc.follow_ok; have hb := hc.built; have hf := hc.all_from
+  exact follows_nd MI hlaw hF {
+    ainv := I0,
+    zones := rfl,
+    rcode := hrc0,
+    named := ⟨_, hn0⟩,
+    fst := (fun _ => rfl),
+    one := (fun a ha => by cases ha),
+    kind := (fun a ha => by cases ha) } List.Pairwise.nil L hb
 
 end DnsResponderLookupAnswerNoDup
 

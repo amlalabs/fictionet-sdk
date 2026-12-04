@@ -163,7 +163,7 @@ private theorem table_any_onTcp_spec (p : Pending S A) (key : Std.U64)
       intro at_ hk
       have hge : ¬ (at_ < p.attempt_count) := by scalar_tac
       refine ⟨false, by unfold table.any_loop; simp [hge],
-        ⟨fun h => (by cases h), fun ⟨i, _, h1, h2, _⟩ => by omega⟩⟩
+        ⟨fun h => (by cases h), fun ⟨i, _, h1, ⟨h2, _⟩⟩ => by omega⟩⟩
     | succ k ih =>
       intro at_ hk
       have hlt : at_ < p.attempt_count := by scalar_tac
@@ -181,23 +181,23 @@ private theorem table_any_onTcp_spec (p : Pending S A) (key : Std.U64)
       cases hrt : routeIsTcp (p.attempts.val[at_.val]'(by rw [p.attempts.property]; exact hltAv)).route key with
       | true =>
         refine ⟨true, by unfold table.any_loop; simp [hlt, hltA, hidx, htest, hrt],
-          ⟨fun _ => ⟨at_.val, hltAv, le_refl _, by omega, hrt⟩, fun _ => rfl⟩⟩
+          ⟨fun _ => ⟨at_.val, hltAv, le_refl _, ⟨by omega, hrt⟩⟩, fun _ => rfl⟩⟩
       | false =>
         obtain ⟨at1, hat1, hat1v⟩ := usize_add_ok at_ 1#usize (by scalar_tac)
         obtain ⟨b, hb, hiff⟩ := ih at1 (by simp at hat1v; omega)
         refine ⟨b, by unfold table.any_loop; simp [hlt, hltA, hidx, htest, hrt, hat1, hb], ?_⟩
         rw [hiff]
         constructor
-        · rintro ⟨i, hi, h1, h2, hr⟩; exact ⟨i, hi, by simp at hat1v; omega, h2, hr⟩
-        · rintro ⟨i, hi, h1, h2, hr⟩
+        · rintro ⟨i, hi, h1, ⟨h2, hr⟩⟩; exact ⟨i, hi, by simp at hat1v; omega, ⟨h2, hr⟩⟩
+        · rintro ⟨i, hi, h1, ⟨h2, hr⟩⟩
           by_cases hia : i = at_.val
           · subst hia; rw [hrt] at hr; cases hr
-          · exact ⟨i, hi, by simp at hat1v; omega, h2, hr⟩
+          · exact ⟨i, hi, by simp at hat1v; omega, ⟨h2, hr⟩⟩
   obtain ⟨b, hb, hiff⟩ := hloop p.attempt_count.val 0#usize (by simp)
   refine ⟨b, by unfold table.any; exact hb, ?_⟩
   rw [hiff, List.any_eq_true]
   constructor
-  · rintro ⟨i, hiA, _, hic, hr⟩
+  · rintro ⟨i, hiA, _, ⟨hic, hr⟩⟩
     refine ⟨p.attempts.val[i]'(by rw [p.attempts.property]; exact hiA), ?_, hr⟩
     rw [List.mem_iff_getElem]
     exact ⟨i, by simp [List.length_take, p.attempts.property]; omega, by simp [List.getElem_take]⟩
@@ -207,7 +207,7 @@ private theorem table_any_onTcp_spec (p : Pending S A) (key : Std.U64)
     simp only [List.length_take, p.attempts.property] at hi
     have hiA : i < A.val := by omega
     simp only [List.getElem_take] at hget
-    exact ⟨i, hiA, Nat.zero_le _, by omega, by rwa [hget]⟩
+    exact ⟨i, hiA, Nat.zero_le _, ⟨by omega, by rwa [hget]⟩⟩
 
 private theorem slots_any_onTcp_false
     (lookups : slots.Slots (Pending S A) L) (key : Std.U64)
@@ -473,7 +473,7 @@ theorem close_if_idle_rfc
             (p.attempts.val.take p.attempt_count.val).filter fun a =>
               match a.route with | .Tcp k => decide (k = key) | .Udp _ _ => false) = [] := by
         simpa [heqR, attemptsOnKey, activeLookups] using hAttNil
-      refine ⟨hltC, self1, hout, hOutNil', hAttNil', ?_⟩
+      refine ⟨hltC, self1, hout, ⟨hOutNil', hAttNil', ?_⟩⟩
       intro msgOfQ msgOfT
       exact ⟨by rw [hOutNil']; rfl, by rw [hAttNil']; rfl⟩
 

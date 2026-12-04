@@ -117,7 +117,7 @@ theorem encodable_spec (hlaw : DnsResponderArena.MemoryLawful MI)
   obtain ⟨⟨out, back⟩, hout, h⟩ := DnsNameRun.bind_ok_inv h
   obtain ⟨⟨r, sc⟩, hem, h⟩ := DnsNameRun.bind_ok_inv h
   simp only at h
-  obtain ⟨st0, back0, hm0, hr0, hback⟩ := hlaw.2.2.2.2.1 s.arenas.stage
+  obtain ⟨st0, back0, hm0, _hr2⟩ := hlaw.stage s.arenas.stage; obtain ⟨hr0, hback⟩ := _hr2
   rw [hm0, ok.injEq, Prod.mk.injEq] at hout
   obtain ⟨rfl, rfl⟩ := hout
   have hframe : ∀ out1 : Slice U8, out1.length = st0.length →
@@ -187,7 +187,7 @@ theorem encodable_spec (hlaw : DnsResponderArena.MemoryLawful MI)
     ⟨(spec bytes).drop (owner.val + owner_len.val), by
       rw [← hsl, Dns.slice, ← List.drop_drop, List.take_append_drop]⟩ (by omega)
   rw [← hnl, ← hiv] at hown
-  obtain ⟨hse, hel, rd, t, hdec, hfl, hsz⟩ := DnsEncBack.one_record_rdata _
+  obtain ⟨hse, hel, rd, _hr1⟩ := DnsEncBack.one_record_rdata _
     { «name» := { wire := { start := owner, «end» := i } }, kind := kind, «class» := cls, ttl := 0#u32,
       data := { start := data, «end» := i1 } } bytes s.scratch sc wm wm' st0 out1 len
     (by simp [Array.to_slice, Std.Array.empty]) (by simp [Array.to_slice, Array.make]) hem hemit hown
@@ -198,9 +198,10 @@ theorem encodable_spec (hlaw : DnsResponderArena.MemoryLawful MI)
         (by simp only at hj; omega)
       rw [← this]; simp only; congr 1; omega)
     (by rw [← hbl]; exact hmax)
+  obtain ⟨t, hdec, hfl, hsz⟩ := _hr1
   simp only at hdec hfl hsz
   rw [hi1v] at hdec hfl hsz
-  refine ⟨rd, t, hdec, ?_, by omega⟩
+  refine ⟨rd, t, hdec, ⟨?_, by omega⟩⟩
   rw [show data.val + data_len.val - data.val = data_len.val by omega] at hfl
   exact hfl
 

@@ -131,24 +131,23 @@ theorem answer_overflow_finish (MI : responder.Memory M Z R B O S X)
   subst ho0
   have hq0 : Q.qdcount.val ≠ 0 := by omega
   have hq1 : Q.qdcount.val ≠ 1 := by omega
-  obtain ⟨whole, id, flags, qdcount, questions, first, opts, opt, opt_present⟩ := Q
-  have ho' : ∀ w f os op, responder.read.Query.opcode
-      ⟨w, id, flags, qdcount, questions, f, os, op, opt_present⟩ = ok 0#u16 := by
-    intro w f os op; rw [← ho]; rfl
-  cases whole with
+  cases hQ : Q.whole with
   | true =>
-    refine ⟨opt.isSome, _, rfl, ?_⟩
+    refine ⟨Q.opt.isSome, _, rfl, ?_⟩
     unfold responder.resolve.Server.answer
-    cases opt with
+    cases hopt : Q.opt with
     | none =>
-      simp [hoct, hc, hread, ho', hq0, hq1, responder.write.Reply.empty]
+      simp [hoct, hc, hread, ho, hq0, hq1, hQ, hopt, responder.write.Reply.empty]
+      congr 1; cases Q; simp_all
     | some op =>
       obtain ⟨v, hv⟩ := version_ok op
-      simp [hoct, hc, hread, ho', hq0, hq1, hv, responder.write.Reply.empty]
+      simp [hoct, hc, hread, ho, hq0, hq1, hQ, hopt, hv, responder.write.Reply.empty]
+      congr 1; cases Q; simp_all
   | false =>
-    refine ⟨opt_present, _, rfl, ?_⟩
+    refine ⟨Q.opt_present, _, rfl, ?_⟩
     unfold responder.resolve.Server.answer responder.resolve.Server.malformed
-    simp [hoct, hc, hread, ho', hq1, lift, bind_ok, responder.write.Reply.empty]
+    simp [hoct, hc, hread, ho, hq1, hQ, lift, bind_ok, responder.write.Reply.empty]
+    congr 1; cases Q; simp_all
 
 theorem be16_octets (x : List U8) (i : Nat) (h : i + 2 ≤ x.length) :
     Dns.be16 (x.map (fun b : U8 => UInt8.ofBitVec b.bv)) i =
@@ -181,7 +180,8 @@ theorem overflow_query_reads (query : Slice U8) (hmax : query.val.length + 65600
         1 < Q.qdcount.val ∧ Q.id.val = qm.header.id.val := by
   obtain ⟨h12, hhdr, hqlen⟩ := decode_header _ qm hdec
   rw [List.length_map] at h12
-  obtain ⟨Q, hread, hid, hflags, hqd, -, -⟩ := DnsResponderRead.read_rfc query hmax h12
+  obtain ⟨Q, _hrr⟩ := DnsResponderRead.read_rfc query hmax h12
+  have hread := _hrr.ok_eq; have hid := _hrr.id_val; have hflags := _hrr.flags_val; have hqd := _hrr.qdcount_val
   have hb2 : (query.val[2]'(by omega)).val < 256 := by scalar_tac
   have hb3 : (query.val[2 + 1]'(by omega)).val < 256 := by scalar_tac
   have ho2 := octet_of query.val 2 (by omega)
@@ -192,7 +192,7 @@ theorem overflow_query_reads (query : Slice U8) (hmax : query.val.length + 65600
     have : ¬ ((query.val[2]'(by omega)).val / 128 % 2 = 1) := by
       intro h1; simp [h1] at h
     omega
-  refine ⟨h12, hqr', Q, hread, ?_, ?_, ?_⟩
+  refine ⟨h12, hqr', Q, ⟨hread, ?_, ?_, ?_⟩⟩
   · have h : qm.header.opcode.val = (query.val[2]'(by omega)).val / 8 % 16 := by
       rw [hhdr]; simp [Dns.decodeHeader, Dns.bits, ho2]
     have hop : qm.header.opcode.val = 0 := hov.1
@@ -247,13 +247,20 @@ theorem answer_overflow_rfc (MI : responder.Memory M Z R B O S X)
       ∃ r, Dns.decode (wire(out'.val).take length.val) = .ok r ∧
         Dns.StandardQuestionError qm r ∧ r.header.qr = true ∧ r.header.id = qm.header.id ∧
         r.question = [] ∧ Dns.SenderRules r := by
-  obtain ⟨h12, hb2, Q, hread, hop, hqd, hid⟩ := overflow_query_reads query hmax qm hdec hqr hov
+  obtain ⟨h12, hb2, Q, _hr7⟩ := overflow_query_reads query hmax qm hdec hqr hov
+  obtain ⟨hread, hop, hqd, hid⟩ := _hr7
   obtain ⟨b, r0, hr0, hans⟩ := answer_overflow_finish MI self on query out ask Q h12 hb2 hread hop hqd
   have hform : responder.write.FORMERR.val = 1 := by unfold responder.write.FORMERR; rfl
-  obtain ⟨length, self', out', hfin, r, hr, hrc, hqr', hid', -, -, -, -, -, hq, -, -, -, hsr, -, -, -⟩ :=
-    DnsResponderError.finish_header_only_rfc MI self Q b r0 responder.write.FORMERR on out hr0
-      hlaw hstage hsect (Or.inl (by rw [hform]; unfold Dns.Rcode.yxDomain; omega)) hout hout'
-  refine ⟨length, self', out', by rw [hans]; exact hfin, r, hr, ?_, hqr', ?_, hq, hsr⟩
+  obtain ⟨hz, hr', hb, hrest⟩ := hlaw
+  obtain ⟨ho, hs, hx⟩ := hrest
+  have hml : DnsResponderArena.MemoryLawful MI :=
+    { zones := hz, records := hr', blocked := hb, octets := ho, stage := hs, sections := hx }
+  obtain ⟨length, self', out', _hr1⟩ := DnsResponderError.finish_header_only_rfc MI self Q b r0 responder.write.FORMERR on out hr0
+      hml hstage hsect (Or.inl (by rw [hform]; unfold Dns.Rcode.yxDomain; omega)) hout hout'
+  obtain ⟨hfin, r, hr, _hr2⟩ := _hr1; obtain ⟨hrc, hqr', hid', _hr3⟩ := _hr2
+  obtain ⟨_, _, _, _hr4⟩ := _hr3; obtain ⟨_, _, hq, _hr5⟩ := _hr4; obtain ⟨_, _, _, _hr6⟩ := _hr5
+  obtain ⟨hsr, -, -, -⟩ := _hr6
+  refine ⟨length, self', out', ⟨by rw [hans]; exact hfin, r, hr, ⟨?_, hqr', ?_, ⟨hq, hsr⟩⟩⟩⟩
   · intro _
     rw [hrc, hform]; rfl
   · apply Fin.ext

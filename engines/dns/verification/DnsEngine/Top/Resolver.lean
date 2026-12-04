@@ -59,7 +59,7 @@ theorem tables_valid_own (cfg : Config P X) (hv : Config.tables_valid cfg = ok t
               { addr := a.addr, wide := a.wide, port := 0#u16 } x
             exact ⟨r, hr, hiff⟩) hu cfg.unicast_count.val 0#usize (by simp)
         refine ⟨r, hr, hiff.trans ⟨?_, ?_⟩⟩
-        · rintro ⟨j, hj, -, hjc, he⟩
+        · rintro ⟨j, hj, -, ⟨hjc, he⟩⟩
           unfold unicastOf
           rw [List.mem_map]
           refine ⟨cfg.unicast.val[j]'(by rw [cfg.unicast.property]; exact hj), ?_, he⟩
@@ -71,7 +71,7 @@ theorem tables_valid_own (cfg : Config P X) (hv : Config.tables_valid cfg = ok t
           obtain ⟨a, ha, he⟩ := hm
           obtain ⟨j, hj, hget⟩ := List.mem_iff_getElem.mp ha
           simp only [List.length_take, cfg.unicast.property] at hj
-          refine ⟨j, by omega, Nat.zero_le _, by omega, ?_⟩
+          refine ⟨j, by omega, Nat.zero_le _, ⟨by omega, ?_⟩⟩
           simp only [List.getElem_take] at hget
           rw [hget]; exact he
       obtain ⟨r, hr, hiff⟩ := DnsEngineConfig.table_any_loop_spec
@@ -90,14 +90,19 @@ theorem tables_valid_own (cfg : Config P X) (hv : Config.tables_valid cfg = ok t
       subst hb
       have hfalse : b1 = false := by simpa using hb1f
       by_contra hn
-      exact absurd (hiff.mpr ⟨i, hi, Nat.zero_le _, hic, hn⟩) (by rw [hfalse]; decide)
+      exact absurd (hiff.mpr ⟨i, hi, Nat.zero_le _, ⟨hic, hn⟩⟩) (by rw [hfalse]; decide)
 
 theorem empty_row (cfg : Config P X) (p : Pending S A)
     (h : lookup.empty S A = ok p) : RowOk cfg p := by
   unfold lookup.empty at h
   rw [ok_eq_ok] at h
   subst h
-  refine ⟨rfl, nameOk_root, by simp, by simp, by simp, fun j => ⟨⟨?_, ?_⟩, fun hj => ⟨?_, ?_⟩⟩⟩
+  refine {
+    current := rfl,
+    name_ok := nameOk_root,
+    not_axfr := (by simp),
+    udp_size_le := (by simp),
+    count_ok := ⟨by simp, fun j => ⟨⟨?_, ?_⟩, fun hj => ⟨?_, ?_⟩⟩⟩ }
   all_goals simp [recordOf, sendsIn]
 
 /-- `Dns::new` establishes the invariant, with no draws yet. -/
@@ -165,7 +170,7 @@ theorem new_inv (cfg : Config P X) (s0 : Dns L S A C Q P X)
   | true =>
     simp only [↓reduceIte] at hnew
     ok_simp hnew
-    obtain ⟨q, hq, p, hp, sl, hsl, sl1, -, hnew⟩ := hnew
+    obtain ⟨q, hq, p, _hr1⟩ := hnew; obtain ⟨hp, sl, hsl, _hr2⟩ := _hr1; obtain ⟨sl1, -, hnew⟩ := _hr2
     simp only [Option.some.injEq] at hnew
     subst hnew
     obtain ⟨q0, hq0, hh⟩ := QueueProofs.new_spec Queued Q
@@ -174,8 +179,18 @@ theorem new_inv (cfg : Config P X) (s0 : Dns L S A C Q P X)
     unfold slots.Slots.new at hsl
     ok_simp hsl
     obtain ⟨a1, -, rfl⟩ := hsl
-    refine ⟨rfl, ⟨h512, hxc, hsc_le, huc, tables_valid_own cfg htv hsc_le huc⟩, ⟨[], hh, by simp⟩,
-      fun i hi => ?_, fun _ _ h => (by cases h), hdims⟩
+    refine {
+      config := rfl,
+      cfgOk := {
+      receive := h512,
+      excluded := hxc,
+      sources := hsc_le,
+      unicast := huc,
+      own := tables_valid_own cfg htv hsc_le huc },
+      queue := ⟨[], hh, by simp⟩,
+      rows := (fun i hi => ?_),
+      draw := (fun _ _ h => (by cases h)),
+      dims := hdims }
     simp only [Array.repeat_val, List.getElem_replicate]
     exact empty_row cfg p hp
 
@@ -219,10 +234,15 @@ def resultOf : Failure → Dns.Resolver.Result
 /-- A query as the run shows it. -/
 def sentOf (route : Route) (id : U16) (question : Question) (opt : Option U16) :
     DnsResolverRun.Sent :=
-  ⟨match route with
+  {
+    udp := (match route with
     | .Udp loc rem => some (epOf loc, epOf rem)
-    | .Tcp _ => none,
-   id, DnsQueryWire.nameOf question, question.qtype, question.qclass, opt⟩
+    | .Tcp _ => none),
+    id := id,
+    qname := DnsQueryWire.nameOf question,
+    qtype := question.qtype,
+    qclass := question.qclass,
+    payload := opt }
 
 /-- An output as the run shows it. -/
 def eventOf : Output → DnsResolverRun.Event
@@ -259,7 +279,11 @@ theorem sent_ok {cfg : Config P X} (hc : CfgOk cfg) {d : List (U16 × U16)}
     (route : Route) (id : U16) (question : Question) (opt : Option U16)
     (hq : QueryOk cfg d route id question opt) :
     DnsResolverRun.SentOk (hostOf cfg) before (sentOf route id question opt) := by
-  obtain ⟨hname, hqt, hopt, ⟨port, hp, hport⟩, hudp⟩ := hq
+  obtain ⟨port, hp, hport⟩ := hq.drawn
+  have hname := hq.name_ok
+  have hqt := hq.not_axfr
+  have hopt := hq.opt_le
+  have hudp := hq.udp_route
   refine ⟨⟨port, hd _ _ hp, fun src dst he => ?_⟩, fun src dst he => ?_, ?_⟩
   · cases route with
     | Udp loc rem =>
@@ -273,8 +297,9 @@ theorem sent_ok {cfg : Config P X} (hc : CfgOk cfg) {d : List (U16 × U16)}
       obtain ⟨rfl, rfl⟩ := he
       exact hudp loc rem rfl
     | Tcp _ => simp [sentOf] at he
-  · exact DnsResolverRun.query_message_ok id question hname opt hqt cfg.udp_receive.val
+  · obtain ⟨n, hqm⟩ := DnsResolverRun.query_message_ok id question hname opt hqt cfg.udp_receive.val
       (fun sz h => ⟨hc.receive, hopt sz h⟩) _
+    exact ⟨n, hqm.valid, hqm.flat, ⟨hqm.sender_rules, hqm.encodes, ⟨hqm.udp_fits, hqm.axfr_ok, hqm.payload_ok⟩⟩⟩
 
 theorem failed_ok (why : Failure) (h : why ≠ .NoData ∧ why ≠ .NameError) :
     Dns.Resolver.TemporaryFailureNotAbsence none (resultOf why) := by

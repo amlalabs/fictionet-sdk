@@ -17,7 +17,7 @@ theorem retry_tcp_J {m : Nat} {tr : List (LEv S)}
   intro s' h'
   unfold retry.Dns.retry_tcp at h'
   ok_simp h'
-  obtain ⟨s1, hs1, row, back, hmut, i, hi, h'⟩ := h'
+  obtain ⟨s1, hs1, row, _hr20⟩ := h'; obtain ⟨back, hmut, i, _hr21⟩ := _hr20; obtain ⟨hi, h'⟩ := _hr21
   obtain ⟨o, ho, h'⟩ := h'
   obtain ⟨h1, ho1, hc1, hn1⟩ := restart_J s at_ slot h hp.1 hp.2 s1 hs1
   have hp1 := hp.congr ho1 hc1
@@ -33,9 +33,21 @@ theorem retry_tcp_J {m : Nat} {tr : List (LEv S)}
   rw [← hreq1] at hsc1
   refine (spend_J' _ at_ slot ?_ ?_ s' h').1
   · refine h1.write at_ slot hp1.1 hp1.2 hsL _ ?_ rfl rfl rfl (hg := fun g => ?_)
-    · exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
-    · refine ⟨g.removedOk, g.unreach, fun k hk => ?_, (fun ht => by cases ht), g.attServers,
-        g.required, g.asked, g.cntPos⟩
+    · exact {
+      request := rfl,
+      current := rfl,
+      server_next := rfl,
+      udp_sends := rfl,
+      remaining_le := Nat.le_refl _ }
+    · refine {
+      removedOk := g.removedOk,
+      unreach := g.unreach,
+      pref := (fun k hk => ?_),
+      udpOnly := (fun ht => by cases ht),
+      attServers := g.attServers,
+      required := g.required,
+      asked := g.asked,
+      cntPos := g.cntPos }
       rw [DnsEngineRetry.eligible_spec, ok_eq_ok] at hi
       subst hi
       split at ho
@@ -65,9 +77,19 @@ theorem leave_round_keeps (p : Pending S A) (server : Usize) :
   obtain ⟨place, -, h⟩ := h
   split at h
   · ok_simp h
-    obtain ⟨a, -, i, -, rfl⟩ := h
-    exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩, Keep.of, rfl⟩
-  · rw [ok_eq_ok] at h; subst h; exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩, Keep.of, rfl⟩
+    obtain ⟨a, _, i, _hr19⟩ := h; obtain ⟨-, rfl⟩ := _hr19
+    exact ⟨{
+      request := rfl,
+      current := rfl,
+      server_next := rfl,
+      udp_sends := rfl,
+      remaining_le := Nat.le_refl _ }, Keep.of, rfl⟩
+  · rw [ok_eq_ok] at h; subst h; exact ⟨{
+    request := rfl,
+    current := rfl,
+    server_next := rfl,
+    udp_sends := rfl,
+    remaining_le := Nat.le_refl _ }, Keep.of, rfl⟩
 
 theorem remove_server_J {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ slot server : Usize) (h : J m tr s) (hp : LivePos s at_ slot)
@@ -80,7 +102,7 @@ theorem remove_server_J {m : Nat} {tr : List (LEv S)}
   obtain ⟨hsL0, hpl0⟩ := livePos_row h.1.slots hp
   unfold retry.Dns.remove_server at h'
   ok_simp h'
-  obtain ⟨p, hp0, b, hb, h'⟩ := h'
+  obtain ⟨p, hp0, b, _hr18⟩ := h'; obtain ⟨hb, h'⟩ := _hr18
   obtain ⟨hsL', rfl⟩ := rows_index _ _ _ hp0
   set p := s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL0)
   have hg := h.1.rowsGood p (List.mem_of_getElem? hpl0)
@@ -91,23 +113,37 @@ theorem remove_server_J {m : Nat} {tr : List (LEv S)}
     unfold cntOf; split <;> scalar_tac
   split at h'
   · ok_simp h'
-    obtain ⟨tried, -, row, back, hmut, i, hi, i1, hi1, row1, hrow1, row2, hrow2, h'⟩ := h'
+    obtain ⟨tried, _, row, _hr14⟩ := h'; obtain ⟨back, hmut, i, _hr15⟩ := _hr14
+    obtain ⟨hi, i1, hi1, _hr16⟩ := _hr15; obtain ⟨row1, hrow1, row2, _hr17⟩ := _hr16
+    obtain ⟨hrow2, h'⟩ := _hr17
     obtain ⟨hsL, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
     obtain ⟨hk64, hiv⟩ := shl_one server i hi
     simp only [lift, ok_eq_ok] at hi1
     subst hi1
     obtain ⟨hk1, hkk1, hn1⟩ := leave_round_keeps _ server row1 hrow1
     have hk2 : SameRow row1 row2 ∧ Keep row1 row2 := by
-      split at hrow2 <;> (rw [ok_eq_ok] at hrow2; subst hrow2; exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩, Keep.of⟩)
+      split at hrow2 <;> (rw [ok_eq_ok] at hrow2; subst hrow2; exact ⟨{
+        request := rfl,
+        current := rfl,
+        server_next := rfl,
+        udp_sends := rfl,
+        remaining_le := Nat.le_refl _ }, Keep.of⟩)
     obtain ⟨hk2, hkk2⟩ := hk2
-    obtain ⟨r1, m1, -, t1, ts1, us1, e1, a1⟩ := hkk1
-    obtain ⟨r2, m2, -, t2, ts2, us2, e2, a2⟩ := hkk2
+    have _hs13 := hkk1; have r1 := _hs13.request; have m1 := _hs13.removed; have t1 := _hs13.tcp
+    have ts1 := _hs13.tcp_sends; have us1 := _hs13.udp_sends; have e1 := _hs13.edns
+    have a1 := _hs13.attempts_sub
+    have _hs12 := hkk2; have r2 := _hs12.request; have m2 := _hs12.removed; have t2 := _hs12.tcp
+    have ts2 := _hs12.tcp_sends; have us2 := _hs12.udp_sends; have e2 := _hs12.edns
+    have a2 := _hs12.attempts_sub
     simp only at r1 m1 t1 ts1 us1 e1 a1
     refine (fun hh => ⟨hh.1, fun _ => hh.2.1⟩) (spend_J' _ at_ slot ?_ ?_ s' h')
     · refine h.write at_ slot hp.1 hp.2 hsL _ ?_ rfl rfl rfl (hg := fun _ => ?_)
         (htcps := by simp only; rw [ts2, ts1])
-      · exact ⟨hk2.1.trans hk1.1, hk2.2.1.trans hk1.2.1, hk2.2.2.1.trans hk1.2.2.1,
-          hk2.2.2.2.1.trans hk1.2.2.2.1, Nat.le_trans hk2.2.2.2.2 hk1.2.2.2.2⟩
+      · exact { request := hk2.request.trans hk1.request
+                current := hk2.current.trans hk1.current
+                server_next := hk2.server_next.trans hk1.server_next
+                udp_sends := hk2.udp_sends.trans hk1.udp_sends
+                remaining_le := Nat.le_trans hk2.remaining_le hk1.remaining_le }
       · -- the row with server `server` removed
         have hmask : ∀ j, RemovedBit { row2 with next := s.now, preferred := none } j ↔
             RemovedBit p j ∨ (j < 64 ∧ j = server.val) := by
@@ -124,8 +160,15 @@ theorem remove_server_J {m : Nat} {tr : List (LEv S)}
             · exact ⟨hj, (bit_or_pow _ _ _).mpr (Or.inr hb)⟩
         have hreq : ({ row2 with next := s.now, preferred := none } : Pending S A).request = p.request := by
           simp only; rw [r2, r1]
-        refine ⟨fun j hj hjc hr => ?_, fun j hj hjc hu => ?_, (fun k hk => by cases hk),
-          fun ht a ha => ?_, fun a ha loc rem hr => ?_, fun hr => ?_, fun he => ?_, ?_⟩
+        refine {
+          removedOk := (fun j hj hjc hr => ?_),
+          unreach := (fun j hj hjc hu => ?_),
+          pref := (fun k hk => by cases hk),
+          udpOnly := (fun ht a ha => ?_),
+          attServers := (fun a ha loc rem hr => ?_),
+          required := (fun hr => ?_),
+          asked := (fun he => ?_),
+          cntPos := ?_ }
         · rw [hreq] at hjc ⊢
           rcases (hmask j).mp hr with hr | ⟨-, rfl⟩
           · exact hg.removedOk j hj hjc hr
@@ -143,8 +186,7 @@ theorem remove_server_J {m : Nat} {tr : List (LEv S)}
   · rename_i hbf
     refine ⟨finish_J s at_ _ h hp.1 (fun p' hp' => ?_) s' h', fun hc => ?_⟩
     · rw [hpl0] at hp'; cases hp'
-      refine Or.inr ⟨tr, List.prefix_refl tr, p.request, (h.1.begun p (List.mem_of_getElem? hpl0)).1,
-        hg.cntPos, fun j hj hjc => ?_⟩
+      refine Or.inr ⟨tr, List.prefix_refl tr, p.request, ⟨(h.1.begun p (List.mem_of_getElem? hpl0)).1, hg.cntPos, fun j hj hjc => ?_⟩⟩
       by_cases hjs : j = server.val
       · subst hjs
         exact Or.inr (Or.inl (hErr p hpl0 hj hjc))
@@ -167,7 +209,7 @@ theorem consume_attempt_J {m : Nat} {tr : List (LEv S)}
   intro s' h'
   unfold retry.Dns.consume_attempt at h'
   ok_simp h'
-  obtain ⟨row, back, hmut, i, a, hrl, rfl⟩ := h'
+  obtain ⟨row, back, hmut, _hr11⟩ := h'; obtain ⟨i, a, hrl, rfl⟩ := _hr11
   obtain ⟨hsL, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
   unfold table.remove at hrl
   have hsub := remove_loop_sub _ _ (s.lookups.rows.val[slot.val]'(by
@@ -177,7 +219,12 @@ theorem consume_attempt_J {m : Nat} {tr : List (LEv S)}
     _ 0#usize 0#usize (by simp) (le_refl _) (fun _ _ _ => rfl) (fun x hx => by simp at hx) _ hrl
   refine h.write at_ slot hp.1 hp.2 hsL _ ?_ rfl rfl rfl
     (hg := fun g => RowGood.keep (Keep.of (h7 := fun x hx => hsub x hx)) g)
-  exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
+  exact {
+    request := rfl,
+    current := rfl,
+    server_next := rfl,
+    udp_sends := rfl,
+    remaining_le := Nat.le_refl _ }
 
 theorem server_fault_J {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ slot server : Usize) (route : Route) (id : U16) (h : J m tr s)
@@ -208,7 +255,7 @@ theorem record_rtt_J {m : Nat} {tr : List (LEv S)}
     · rw [ok_eq_ok] at h'; subst h'; exact h
     · unfold rtt.Dns.remember at h'
       ok_simp h'
-      obtain ⟨sl, -, sl1, -, sl2, -, rfl⟩ := h'
+      obtain ⟨sl, _, sl1, _hr10⟩ := h'; obtain ⟨-, sl2, -, rfl⟩ := _hr10
       exact ⟨Inv2.frame h.1 h.1.slots rfl rfl (QKeep.same rfl), h.2.1, h.2.2⟩
   · rw [ok_eq_ok] at h'; subst h'; exact h
 
@@ -221,7 +268,7 @@ theorem retry_classic_J {m : Nat} {tr : List (LEv S)}
   intro s' h'
   unfold retry.Dns.retry_classic at h'
   ok_simp h'
-  obtain ⟨s1, hs1, row, back, hmut, h'⟩ := h'
+  obtain ⟨s1, hs1, row, _hr9⟩ := h'; obtain ⟨back, hmut, h'⟩ := _hr9
   obtain ⟨h1, ho1, hc1, hn1⟩ := restart_J s at_ slot h hp.1 hp.2 s1 hs1
   have hr1 := restart_req s at_ slot h.1.slots hp r hr s1 hs1
   have hp1 := hp.congr ho1 hc1
@@ -239,13 +286,30 @@ theorem retry_classic_J {m : Nat} {tr : List (LEv S)}
       obtain ⟨q, hq, hqr⟩ := hr1
       rw [hpl1] at hq; cases hq; exact hqr
     refine h1.write at_ slot hp1.1 hp1.2 hsL _ ?_ rfl rfl rfl (hg := fun g => ?_)
-    · exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
-    · refine ⟨g.removedOk, g.unreach, (fun k hk => by cases hk), g.udpOnly, g.attServers,
-        (fun hrq => absurd (hreq1 ▸ hrq) hopt), (fun he => by cases he), g.cntPos⟩
+    · exact {
+      request := rfl,
+      current := rfl,
+      server_next := rfl,
+      udp_sends := rfl,
+      remaining_le := Nat.le_refl _ }
+    · refine {
+      removedOk := g.removedOk,
+      unreach := g.unreach,
+      pref := (fun k hk => by cases hk),
+      udpOnly := g.udpOnly,
+      attServers := g.attServers,
+      required := (fun hrq => absurd (hreq1 ▸ hrq) hopt),
+      asked := (fun he => by cases he),
+      cntPos := g.cntPos }
   have hrw : ReqAt w at_ r := by
     obtain ⟨-, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
     refine write_req h1.1.slots at_ slot hp1 hsL _ ?_ rfl r hr1
-    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
+    exact {
+      request := rfl,
+      current := rfl,
+      server_next := rfl,
+      udp_sends := rfl,
+      remaining_le := Nat.le_refl _ }
   obtain ⟨h3, ho3, hc3⟩ := spend_J' w at_ slot hw hpw s' h'
   obtain ⟨hr3, hn3⟩ := spend_req w at_ slot hw.1.slots hpw r hrw s' h'
   exact ⟨h3, hpw.congr ho3 hc3, by rw [hn3]; exact hn1, hr3⟩
@@ -422,8 +486,8 @@ theorem take_reply_J {m : Nat} {tr : List (LEv S)}
     split at h'
     · rw [ok_eq_ok] at h'; subst h'; exact h
     · ok_simp h'
-      obtain ⟨server, hserver, p, hp0, ha, hact, h'⟩ := h'
-      obtain ⟨o, -, -, hsL, hrowAt⟩ := rowAt_slot _ _ h.1.slots at_ slot hat hslot
+      obtain ⟨server, hserver, p, _hr8⟩ := h'; obtain ⟨hp0, ha, hact, h'⟩ := _hr8
+      obtain ⟨o, _, _, _hr7⟩ := rowAt_slot _ _ h.1.slots at_ slot hat hslot; obtain ⟨hsL, hrowAt⟩ := _hr7
       obtain ⟨hsL', rfl⟩ := rows_index _ _ _ hp0
       have hpl : (live s.lookups)[at_.val]? = some
           (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) := by
@@ -444,11 +508,11 @@ theorem take_reply_J {m : Nat} {tr : List (LEv S)}
         refine finish_J s at_ _ h hat (fun p' hp' => ?_) s1 hs1
         rw [hpl] at hp'; cases hp'
         obtain ⟨htc, htcp⟩ := hfT rfl
-        exact Or.inr ⟨tr, List.prefix_refl tr, p.request, hbeg, _, _, _, hev p hpl, htc, htcp⟩
+        exact Or.inr ⟨tr, List.prefix_refl tr, p.request, ⟨hbeg, _, _, ⟨_, hev p hpl, htc, htcp⟩⟩⟩
       · rename_i hT
         unfold reply.Dns.again_over_tcp at h'
         ok_simp h'
-        obtain ⟨p1, hp1, i, hi, h'⟩ := h'
+        obtain ⟨p1, hp1, i, _hr6⟩ := h'; obtain ⟨hi, h'⟩ := _hr6
         obtain ⟨hsL'', rfl⟩ := rows_index _ _ _ hp1
         have hiv : i = (if p.request.server_count < S then p.request.server_count else S) := by
           have := DnsEngineTakeReplyServer.server_count_spec p.request
@@ -475,12 +539,13 @@ theorem take_reply_J {m : Nat} {tr : List (LEv S)}
                 · split at hact <;> (rw [ok_eq_ok] at hact; cases hact)
           | Udp loc rem =>
             subst hroute
-            obtain ⟨a, ha', loc', rem', har, hre⟩ := hans loc rem rfl p hpl
+            obtain ⟨a, ha', loc', _hr5⟩ := hans loc rem rfl p hpl; obtain ⟨rem', har, hre⟩ := _hr5
             obtain ⟨j, hj, hjc, hje⟩ := hg.attServers a ha' loc' rem' har
             unfold reply.Dns.route_server at hserver
             rw [(DnsEngineTakeReplyRetry.row_index _ slot p (List.getElem?_eq_getElem _)).2] at hserver
             simp only [bind_ok, bind_tc_ok] at hserver
-            obtain ⟨k, hk, hkr, hbefore, -⟩ := DnsEngineTakeReplyServer.server_at_spec p rem
+            obtain ⟨k, hk, hkr, _hr4⟩ := DnsEngineTakeReplyServer.server_at_spec p rem
+            obtain ⟨hbefore, -⟩ := _hr4
             rw [hserver, ok_eq_ok] at hk
             subst hk
             rw [hiv] at hge2
@@ -500,12 +565,12 @@ theorem take_reply_J {m : Nat} {tr : List (LEv S)}
       · rename_i hE
         unfold reply.Dns.again_classic at h'
         ok_simp h'
-        obtain ⟨p1, hp1, b, hb, h'⟩ := h'
+        obtain ⟨p1, hp1, b, _hr3⟩ := h'; obtain ⟨hb, h'⟩ := _hr3
         obtain ⟨hsL'', rfl⟩ := rows_index _ _ _ hp1
         split at h'
         · rename_i hcond
           ok_simp h'
-          obtain ⟨s1, hs1, s2, hs2, rfl⟩ := h'
+          obtain ⟨s1, hs1, s2, _hr2⟩ := h'; obtain ⟨hs2, rfl⟩ := _hr2
           have hr0 : ReqAt s at_ p.request := ⟨_, hpl, rfl⟩
           have hopt : p.request.edns ≠ .Required := by
             intro hrq
@@ -541,22 +606,21 @@ theorem take_reply_J {m : Nat} {tr : List (LEv S)}
               simp at hcond
               exact absurd (hon.symm.trans hcond) (by decide)
           obtain ⟨xs, hxs⟩ := h.2.2
-          refine Or.inr ⟨tr, List.prefix_refl tr, p.request, hbeg, hreq,
-            (h.1.optOk xs hxs p hpm hreq).1, _, _, _, hev p hpl, ?_⟩
+          refine Or.inr ⟨tr, List.prefix_refl tr, p.request, ⟨hbeg, hreq, (h.1.optOk xs hxs p hpm hreq).1, ⟨_, _, _, ⟨hev p hpl, ?_⟩⟩⟩⟩
           rcases hrc with h16 | ⟨hno, -⟩
           · exact Or.inl h16
           · exact Or.inr hno
       · -- RFC 1035 7.2: a server fault
         rename_i hF
         ok_simp h'
-        obtain ⟨i, -, s1, hs1, h'⟩ := h'
+        obtain ⟨i, _, s1, _hr1⟩ := h'; obtain ⟨hs1, h'⟩ := _hr1
         have h1 := server_fault_J s at_ slot server route i h hp (fun p' hp' hk hkc => by
           rw [hpl] at hp'; cases hp'
           obtain ⟨h0, h3⟩ := hfS rfl
           have hs := hsrc p hpl slot server hslot hserver hk hkc
           have he := hev p hpl
           rw [hs] at he
-          exact ⟨s.now, _, he, h0, h3⟩) s1 hs1
+          exact ⟨s.now, _, he, ⟨h0, h3⟩⟩) s1 hs1
         split at h' <;> (rw [ok_eq_ok] at h'; subst h'; exact h1)
       · ok_simp h'
         obtain ⟨s1, hs1, rfl⟩ := h'

@@ -47,7 +47,7 @@ def AnIs (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S
 
 theorem AnIs.head {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
     {rp : responder.write.Reply} {A : List Dns.RR} (h : AnIs MI s rp A) (c : U16) (a b : Bool) :
-    AnIs MI s { rp with rcode := c, aa := a, blocked := b } A := fun L hb => h L hb
+    AnIs MI s { rp with rcode := c, aa := a, blocked := b } A := fun L hb => h L (hb.withHead rfl rfl rfl rfl rfl rfl)
 
 /-- The glue and other addresses are RRs of `H`, and so are the authority
 RRs unless there is at most one. -/
@@ -76,7 +76,7 @@ theorem fin_res {Q : Prop} {r : core.result.Result Never responder.resolve.Full}
 theorem fin_answer {MI : responder.Memory M Z R B O S X} {config : responder.Config} {held : List Dns.RR}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
     {A : List Dns.RR} (hI : Inv MI config held .Answer s rp) : Fin MI s rp A held := by
-  obtain ⟨-, -, L, hb, -, ho⟩ := hI
+  have _hs11 := hI; obtain ⟨L, hb, -, ho⟩ := _hs11.rows
   intro L' hb'
   rw [← DnsResponderLookupNegative.built_unique hb hb']
   obtain ⟨hn, hg, he⟩ := ho
@@ -97,11 +97,12 @@ theorem negative_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     (h : responder.resolve.Server.negative MI s rp z rcode = ok (r, s', rp')) :
     True ∧ (r = .Ok () → Fin MI s' rp' A held ∧ True) := by
   refine ⟨trivial, fun hr => ⟨?_, trivial⟩⟩
-  obtain ⟨hg, hd, L, hb, hf, ho⟩ := hI
+  have _hs10 := hI; have hg := _hs10.good; have hd := _hs10.data; obtain ⟨L, hb, hf, ho⟩ := _hs10.rows
   have hAL := hA L hb
   obtain ⟨hn0, hg0, he0⟩ := ho
   obtain ⟨hzl, hzr⟩ := DnsResponderStore.zone_view MI hlaw (hg.toW MI none) z hz
-  obtain ⟨rs, hrs, hrz, hrk, -, -⟩ := (hg.zoneRowsOk z.val hzl).soa
+  obtain ⟨rs, _hs⟩ := (hg.zoneRowsOk z.val hzl).soa
+  have hrs := _hs.row_eq; have hrz := _hs.zone_eq; have hrk := _hs.kind_soa
   have hsoa : ((DnsResponderRun.zoneRows MI s)[z.val]'hzl).soa.val < s.records_len.val := by
     have := (List.getElem?_eq_some_iff.mp hrs).1
     rw [DnsResponderStore.recordRows_length MI (hg.toW MI none)] at this; exact this
@@ -117,13 +118,13 @@ theorem negative_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
   obtain ⟨ttl, httl, h⟩ := bind_eq_ok h
   obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
   simp only [uncurry_apply_pair] at h
-  have hb' : Built MI s { rp with rcode := rcode } L := hb
+  have hb' : Built MI s { rp with rcode := rcode } L := hb.withHead rfl rfl rfl rfl rfl rfl
   obtain ⟨e1, e2, e3, hadd⟩ := add_built MI hlaw hg { rp with rcode := rcode } L .Authority _ .Own [] hsoa hb'
     ⟨hg0, he0⟩ (fun a l h => by cases h) h1
   obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
   split at h
   · have hr1 := branch_cont hcf
-    obtain ⟨hil, y, hy, hb1, -, -⟩ := hadd _ hr1
+    obtain ⟨hil, y, hy, _hr9⟩ := hadd _ hr1; obtain ⟨hb1, -, -⟩ := _hr9
     obtain ⟨i2, hi2, h⟩ := bind_eq_ok h
     obtain ⟨n, hn, h⟩ := bind_eq_ok h
     obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
@@ -159,18 +160,25 @@ theorem negative_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
 /-- The rows of `rp` stand only for RRs with answer section `A`, authority
 section `N`, no address of an answer RR's RRSet (`AnSep`), and, for a pass
 adding to the other addresses, glue `G`. -/
+structure QKAt (part : responder.resolve.Part) (A N G H : List Dns.RR) (L : Secs) : Prop where
+  an_sep : AnSep L
+  an_eq : L.an = A
+  ns_eq : L.ns = N
+  gl_eq : part = .Extra → L.gl = G
+  extra_mem : ∀ x ∈ L.gl ++ L.ex, x ∈ H
+
 def QK (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
     (rp : responder.write.Reply) (part : responder.resolve.Part) (A N G H : List Dns.RR) : Prop :=
-  ∀ L, Built MI s rp L → AnSep L ∧ L.an = A ∧ L.ns = N ∧ (part = .Extra → L.gl = G) ∧ ∀ x ∈ L.gl ++ L.ex, x ∈ H
+  ∀ L, Built MI s rp L → QKAt part A N G H L
 
 theorem qk_add {L : Secs} {part : responder.resolve.Part} (hpart : 2 ≤ rank part) {y : Dns.RR}
     {A N G H : List Dns.RR}
-    (hq : AnSep L ∧ L.an = A ∧ L.ns = N ∧ (part = .Extra → L.gl = G) ∧ ∀ x ∈ L.gl ++ L.ex, x ∈ H)
+    (hq : QKAt part A N G H L)
     (hy : ∀ x ∈ L.an, ¬ Dns.SameRRSet x y) (hyH : y ∈ H) :
-    AnSep (L.add part y) ∧ (L.add part y).an = A ∧ (L.add part y).ns = N ∧
-      (part = .Extra → (L.add part y).gl = G) ∧ ∀ x ∈ (L.add part y).gl ++ (L.add part y).ex, x ∈ H := by
-  obtain ⟨h1, h2, h3, h4, h5⟩ := hq
-  refine ⟨anSep_add (by omega) h1 hy, ?_, ?_, ?_, ?_⟩
+    QKAt part A N G H (L.add part y) := by
+  have h1 := hq.an_sep; have h2 := hq.an_eq; have h3 := hq.ns_eq; have h4 := hq.gl_eq; have h5 := hq.extra_mem
+  refine {
+    an_sep := anSep_add (by omega) h1 hy, an_eq := ?_, ns_eq := ?_, gl_eq := ?_, extra_mem := ?_ }
   · rw [DnsResponderLookupNegative.add_an L part (by omega) y]; exact h2
   · cases part
     all_goals first | exact h3 | (simp [rank] at hpart)
@@ -219,8 +227,10 @@ theorem addresses_of_loop_q (MI : responder.Memory M Z R B O S X) (hlaw : DnsRes
             have hb1' : responder.resolve.Server.rrset_in_reply MI s rp row = ok false := by
               rw [← hb1f]; exact hb1
             obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-            obtain ⟨hm1, e1, e2, e3, hadd⟩ := add_inv MI hlaw hI part hph i .Own [] hi (fun a l h => by cases h)
+            have _hadd := add_inv MI hlaw hI part hph i .Own [] hi (fun a l h => by cases h)
               (addrRow_of_test MI hlaw hI.good part i hi hrow hcond) h1
+            have hm1 := _hadd.moves; have e1 := _hadd.rcode; have e2 := _hadd.aa; have e3 := _hadd.blocked
+            have hadd := _hadd.on_ok
             simp only [uncurry_apply_pair] at h
             obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
             split at h
@@ -233,7 +243,7 @@ theorem addresses_of_loop_q (MI : responder.Memory M Z R B O S X) (hlaw : DnsRes
                 intro L' hb'
                 obtain ⟨-, -, -, hadd'⟩ := add_built MI hlaw hI.good rp L part i .Own [] hi hb (open_mono ho hph)
                   (fun a l h => by cases h) h1
-                obtain ⟨hil, y, hy, hbL, -, -⟩ := hadd' _ (branch_cont hcf)
+                obtain ⟨hil, y, hy, _hr8⟩ := hadd' _ (branch_cont hcf); obtain ⟨hbL, -, -⟩ := _hr8
                 rw [← DnsResponderLookupNegative.built_unique hbL hb']
                 obtain ⟨hil', hrec⟩ := DnsResponderStore.record_ok_row MI hlaw s hI.good.sizes.records i hi
                 rw [hrec, ok.injEq] at hrow
@@ -346,9 +356,10 @@ theorem additional_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
     True ∧ (r = .Ok () → Fin MI s' rp' A held) := by
   refine ⟨trivial, fun hr => ?_⟩
   have hI0 := hI
-  obtain ⟨hg, hd, L, hb, hf, ho⟩ := hI
+  have _hs7 := hI; have hg := _hs7.good; have hd := _hs7.data; obtain ⟨L, hb, hf, ho⟩ := _hs7.rows
   obtain ⟨hn0, hg0, he0⟩ := ho
-  have hlen : L.an.length = rp.answers.val := by obtain ⟨-, -, -, -, -, hA, -⟩ := hb; exact hA
+  have hlen : L.an.length = rp.answers.val := by
+    obtain ⟨_, _, _hba⟩ := hb; exact _hba.answers_len
   unfold responder.resolve.Server.additional at h
   by_cases h0 : rp.answers.val = 0
   · rw [responder.resolve.Server.addresses, responder.resolve.Server.addresses_loop.eq_def] at h
@@ -359,11 +370,15 @@ theorem additional_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
   · have hq0 : QK MI s rp (pickPart .All) L.an [] [] held := by
       intro L' hb'
       rw [← DnsResponderLookupNegative.built_unique hb hb']
-      exact ⟨fun x hx => by simp [hg0, he0] at hx, rfl, hn0, fun _ => hg0, fun x hx => by simp [hg0, he0] at hx⟩
+      exact {
+        an_sep := fun x hx => by simp [hg0, he0] at hx,
+        an_eq := rfl, ns_eq := hn0, gl_eq := fun _ => hg0,
+        extra_mem := fun x hx => by simp [hg0, he0] at hx }
     have hq := addresses_loop_q MI hlaw _ .All L.an [] [] _ .Answer s rp _ r s' rp' le_rfl hI0
       (by simp [rank, pickPart]) hq0 h hr
     intro L' hb'
-    obtain ⟨h1, h2, h3, h4, h5⟩ := hq L' hb'
+    have _hqk := hq L' hb'
+    have h1 := _hqk.an_sep; have h2 := _hqk.an_eq; have h3 := _hqk.ns_eq; have h4 := _hqk.gl_eq; have h5 := _hqk.extra_mem
     exact ⟨Or.inl ⟨h3, h4 rfl, h1, fun _ hne => h0 (by rw [← hlen, ← h2, hne]; rfl)⟩, fun hne => absurd h3 hne,
       h5, Or.inl (by simp [h3])⟩
 
@@ -393,7 +408,10 @@ theorem referral_tail_q (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
   have ho1 : L0.gl = [] ∧ L0.ex = [] := open_mono ho0 hph
   have hq0 : QK MI s rp (pickPart .Glue) L0.an L0.ns [] held := fun L' hb' => by
     rw [← DnsResponderLookupNegative.built_unique hb0 hb']
-    exact ⟨fun x hx => by simp [ho1.1, ho1.2] at hx, rfl, rfl, (fun h => by cases h), fun x hx => by simp [ho1.1, ho1.2] at hx⟩
+    exact {
+      an_sep := fun x hx => by simp [ho1.1, ho1.2] at hx,
+      an_eq := rfl, ns_eq := rfl, gl_eq := (fun h => by cases h),
+      extra_mem := fun x hx => by simp [ho1.1, ho1.2] at hx }
   have hph' : rank ph ≤ rank (pickPart .Glue) := by cases ph <;> simp_all [rank, pickPart]
   obtain ⟨hs1, hI1⟩ := addresses_inv MI hlaw hI fr upto .Glue hph' h1
   have hq1 := addresses_loop_q MI hlaw upto .Glue L0.an L0.ns [] _ ph s rp fr r1 s1 rp1 le_rfl hI hph' hq0 h1
@@ -404,12 +422,14 @@ theorem referral_tail_q (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
     obtain ⟨L1, hb1, -, -⟩ := I1.rows
     have hq1' : QK MI s1 rp1 (pickPart .NotGlue) L0.an L0.ns L1.gl held := fun L' hb' => by
       rw [← DnsResponderLookupNegative.built_unique hb1 hb']
-      obtain ⟨a, b, c, -, e⟩ := Q1 L1 hb1
-      exact ⟨a, b, c, fun _ => rfl, e⟩
+      have _hqk := Q1 L1 hb1
+      exact {
+        an_sep := _hqk.an_sep, an_eq := _hqk.an_eq, ns_eq := _hqk.ns_eq,
+        gl_eq := fun _ => rfl, extra_mem := _hqk.extra_mem }
     intro hr L' hb'
     have hq2 := addresses_loop_q MI hlaw upto .NotGlue L0.an L0.ns L1.gl _ .Glue s1 rp1 fr rr ss pp le_rfl I1
       (by simp [rank, pickPart]) hq1' h hr L' hb'
-    exact ⟨hq2.1, hq2.2.2.2.2⟩
+    exact ⟨hq2.an_sep, hq2.extra_mem⟩
   · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
     obtain ⟨e, rfl⟩ := from_residual_err hr2
     rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, rfl, rfl⟩ := h
@@ -443,8 +463,10 @@ theorem referral_loop_q (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
         obtain ⟨b, -, h⟩ := bind_eq_ok h
         split at h
         · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-          obtain ⟨hm1, e1, e2, e3, hadd⟩ := add_inv MI hlaw hI .Authority hph i .Own [] hi
+          have _hadd := add_inv MI hlaw hI .Authority hph i .Own [] hi
             (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) h1
+          have hm1 := _hadd.moves; have e1 := _hadd.rcode; have e2 := _hadd.aa; have e3 := _hadd.blocked
+          have hadd := _hadd.on_ok
           simp only [uncurry_apply_pair] at h
           obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
           split at h
@@ -485,7 +507,7 @@ theorem referral_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     obtain ⟨rr, -, h'⟩ := bind_eq_ok h'
     exact referral_loop_q MI hlaw z rr.owner _ .Answer s _ 0#usize r s' rp' le_rfl
       (hI.head responder.write.NOERROR rp.aa rp.blocked) (by simp [rank]) h' hr
-  obtain ⟨hg, hd, L, hb, hf, ho⟩ := hI
+  have _hs5 := hI; have hg := _hs5.good; have hd := _hs5.data; obtain ⟨L, hb, hf, ho⟩ := _hs5.rows
   have hAL := hA L hb
   obtain ⟨hn0, hg0, he0⟩ := ho
   have hL : L = ⟨L.an, [], [], []⟩ := by
@@ -495,16 +517,15 @@ theorem referral_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     rfl
   rw [hL] at hb hf
   have hS : DnsResponderLookupReferral.RState MI config held (recordRows MI s) (octetsOf MI s) s rp
-      ⟨L.an, [], [], []⟩ := ⟨hg, hd, rfl, rfl, hb, hf⟩
+      ⟨L.an, [], [], []⟩ := { good := hg, data := hd, rows := rfl, oct := rfl, built := hb, allFrom := hf }
   obtain ⟨-, -, -, hres⟩ := DnsResponderLookupReferral.referral_ref MI hlaw hS z cut hcut h
-  obtain ⟨hc, yc, hyc, N, G, E, hS', hN, hG, hE⟩ := hres hr
+  obtain ⟨hc, yc, hyc, _hr3⟩ := hres hr; obtain ⟨N, G, E, _hr4⟩ := _hr3; obtain ⟨hS', hN, hG, hE⟩ := _hr4
   intro L' hb'
   rw [← DnsResponderLookupNegative.built_unique hS'.built hb']
-  refine ⟨Or.inr (Or.inr ⟨yc.name, fun x hx => ⟨DnsResponderLookupReferral.nsRow_type (hN x hx), ?_⟩, hG, hE,
-    (hsep _ hS'.built).1⟩), fun _ => hAL, (hsep _ hS'.built).2, Or.inr fun x hx => ?_⟩
-  · obtain ⟨j, hj, -, -, -, he⟩ := hN x hx
+  refine ⟨Or.inr (Or.inr ⟨yc.name, fun x hx => ⟨DnsResponderLookupReferral.nsRow_type (hN x hx), ?_⟩, hG, ⟨hE, (hsep _ hS'.built).1⟩⟩), fun _ => hAL, (hsep _ hS'.built).2, Or.inr fun x hx => ?_⟩
+  · obtain ⟨j, hj, _, _hr2⟩ := hN x hx; obtain ⟨-, -, he⟩ := _hr2
     exact he
-  · obtain ⟨j, hj, -, -, hr, -⟩ := hN x hx
+  · obtain ⟨j, hj, _, _hr1⟩ := hN x hx; obtain ⟨-, hr, -⟩ := _hr1
     rw [← hd]; exact held_of_row MI s j hj hr
 
 /-- `cut_of` returns a record row. -/

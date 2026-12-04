@@ -251,13 +251,18 @@ private theorem shift_up_loop_spec {N : Std.Usize} (order : Array Std.U16 N) (co
 
 /-- `remove_at` of a live position keeps the rows, has one entry less, and
 leaves the live slots without the one at `at_`. -/
+structure RemoveAtSpec {T : Type} {N : Std.Usize} (inst : core.marker.Copy T)
+    (s : slots.Slots T N) (at_ : Std.Usize) (s' : slots.Slots T N) : Prop where
+  ok_eq : slots.Slots.remove_at inst s at_ = ok s'
+  rows_eq : s'.rows = s.rows
+  count_pred : s'.count.val = s.count.val - 1
+  order_erase : s'.order.val.take s'.count.val = (s.order.val.take s.count.val).eraseIdx at_.val
+  order_sub : ∀ v ∈ s'.order.val, v ∈ s.order.val
+
 theorem remove_at_spec {T : Type} {N : Std.Usize} (inst : core.marker.Copy T)
     (s : slots.Slots T N) (at_ : Std.Usize) (hat : at_.val < s.count.val)
     (hcnt : s.count.val ≤ N.val) :
-    ∃ s', slots.Slots.remove_at inst s at_ = ok s' ∧ s'.rows = s.rows ∧
-      s'.count.val = s.count.val - 1 ∧
-      s'.order.val.take s'.count.val = (s.order.val.take s.count.val).eraseIdx at_.val ∧
-      ∀ v ∈ s'.order.val, v ∈ s.order.val := by
+    ∃ s', RemoveAtSpec inst s at_ s' := by
   have hge : ¬ (at_ >= s.count) := by scalar_tac
   have hgt : ¬ (s.count > N) := by scalar_tac
   have hol : at_.val < s.order.val.length := by rw [s.order.property]; omega
@@ -272,7 +277,8 @@ theorem remove_at_spec {T : Type} {N : Std.Usize} (inst : core.marker.Copy T)
   have hc1v' : c1.val = s.count.val - 1 := by simpa using hc1v
   have hshl : c1.val < sh.val.length := by rw [sh.property]; omega
   obtain ⟨fin, hfin, hfinv⟩ := update_ok sh c1 (s.order.val[at_.val]'hol) hshl
-  refine ⟨{ s with order := fin, count := c1 }, ?_, rfl, hc1v', ?_, ?_⟩
+  refine ⟨{ s with order := fin, count := c1 }, {
+    ok_eq := ?_, rows_eq := rfl, count_pred := hc1v', order_erase := ?_, order_sub := ?_ }⟩
   · unfold slots.Slots.remove_at
     simp only [hge, hgt, ↓reduceIte, index_ok s.order at_ hol, bind_ok, hfr, slots.shift_up,
       hsh, hc1, hfin]
@@ -371,9 +377,10 @@ private theorem remove_handle_loop_spec (handle : Std.U64) :
       (∀ i, i < at_.val → ∀ p, rowAt s i = some p → p.request.handle ≠ handle) →
       (at_.val < s.count.val → ∃ p, rowAt s at_.val = some p ∧ p.request.handle = handle) →
       ∀ res, lookup.remove_handle_loop s handle credits at_ = ok res →
-        live ({ rows := res.1, order := res.2.1, count := res.2.2.1 } :
+        let (rows', order', count', credits') := res
+        live ({ rows := rows', order := order', count := count' } :
           slots.Slots (Pending S A) L) = (live s).filter (keeps handle) ∧
-        credits.val ≤ res.2.2.2.val ∧ (at_.val < s.count.val → credits.val < res.2.2.2.val) := by
+        credits.val ≤ credits'.val ∧ (at_.val < s.count.val → credits.val < credits'.val) := by
   intro n
   induction n with
   | zero =>
@@ -420,8 +427,8 @@ private theorem remove_handle_loop_spec (handle : Std.U64) :
         rw [hcred] at this; simp at this; omega
       obtain ⟨s1, hrem, hres⟩ := bind_eq_ok hres
       obtain ⟨at1, hfind, hres⟩ := bind_eq_ok hres
-      obtain ⟨s1', hrem', hrows, hcount, htake, -⟩ :=
-        remove_at_spec (Pending.Insts.CoreMarkerCopy S A) s at_ hltv hcnt
+      obtain ⟨s1', _hrm⟩ := remove_at_spec (Pending.Insts.CoreMarkerCopy S A) s at_ hltv hcnt
+      have hrem' := _hrm.ok_eq; have hrows := _hrm.rows_eq; have hcount := _hrm.count_pred; have htake := _hrm.order_erase
       rw [hrem', ok.injEq] at hrem
       subst hrem
       have hc1 : s1'.count.val ≤ L.val := by omega

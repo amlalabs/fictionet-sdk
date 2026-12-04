@@ -65,7 +65,7 @@ def COut (qn : Dns.Question) (s' : responder.Server M Z R B O S X) (rp' : respon
 theorem cOut_of {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply} {A : List Dns.RR}
     {ph : responder.resolve.Part} (hI : DnsResponderLookupNegative.AInv MI config held ph A s' rp')
     (hA : OfClass qn A) : COut MI qn s' rp' := by
-  obtain ⟨-, -, L, hB, -, -, hLA⟩ := hI
+  have _hs1 := hI; obtain ⟨L, hB, _, _hr2⟩ := _hs1.rows; obtain ⟨-, hLA⟩ := _hr2
   exact ⟨L, hB, by rw [hLA]; exact hA⟩
 
 variable {MI} in

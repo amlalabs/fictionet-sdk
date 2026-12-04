@@ -60,8 +60,12 @@ def NameAt (o : Dns.Bytes) (lim at_ len : Nat) (n : Dns.Name) : Prop :=
 
 /-- A TYPE a zone may hold: not reserved (0), not a Meta-TYPE (OPT 41, TKEY
 249, TSIG 250; RFC 6895 3.1), not a QTYPE (251 to 255; RFC 1035 3.2.3). -/
-def ZoneType (k : Nat) : Prop :=
-  k ≠ 0 ∧ k ≠ 41 ∧ k ≠ 249 ∧ k ≠ 250 ∧ (k < 251 ∨ 255 < k)
+structure ZoneType (k : Nat) : Prop where
+  ne_zero : k ≠ 0
+  ne_opt : k ≠ 41
+  ne_tkey : k ≠ 249
+  ne_tsig : k ≠ 250
+  not_qtype : k < 251 ∨ 255 < k
 
 /-- Record row `r` of the octets `o` in use up to `lim`, with zone rows `zs`,
 is the RR `x`. -/
@@ -77,12 +81,19 @@ structure RowOk (o : Dns.Bytes) (lim : Nat) (zs : List responder.ZoneRow)
   rdlen : r.data_len.val < 2 ^ 16
 
 /-- Zone row `row`, at index `z` of the zone rows, with record rows `rs`. -/
+structure ZoneSoaAt (rs : List responder.RecordRow) (z : Nat) (row : responder.ZoneRow)
+    (r : responder.RecordRow) : Prop where
+  row_eq : rs[row.soa.val]? = some r
+  zone_eq : r.zone.val = z
+  kind_soa : r.kind.val = Dns.RRType.soa
+  owner_eq : r.owner = row.origin
+  owner_len_eq : r.owner_len = row.origin_len
+
 structure ZoneRowOk (o : Dns.Bytes) (lim : Nat) (rs : List responder.RecordRow) (z : Nat)
     (row : responder.ZoneRow) : Prop where
   origin : ∃ n, NameAt o lim row.origin.val row.origin_len.val n
   cls : 1 ≤ row.class.val ∧ row.class.val < 254
-  soa : ∃ r, rs[row.soa.val]? = some r ∧ r.zone.val = z ∧ r.kind.val = Dns.RRType.soa ∧
-    r.owner = row.origin ∧ r.owner_len = row.origin_len
+  soa : ∃ r, ZoneSoaAt rs z row r
 
 /-- RFC 6672 2.4: "Resource records MUST NOT exist at any subdomain of the
 owner of a DNAME RR"; an owner has one DNAME RR. -/
@@ -92,9 +103,12 @@ def DnameRules (rs : List Dns.RR) : Prop :=
     ∀ d' ∈ rs, d'.type.val = 39 → Dns.Name.Equiv d'.name d.name → d' = d
 
 /-- The rules of one zone's configured data. -/
-def ZoneRules (z : Dns.Zone) (cls : Fin (2 ^ 16)) (rs : List Dns.RR) : Prop :=
-  Dns.ZoneStructure z cls rs ∧ Dns.CnameExclusive rs ∧ DnameRules rs ∧ Dns.ZoneTtlsUniform rs ∧
-    ∀ r ∈ rs, r.rclass = cls ∧ Dns.Name.AtOrBelow r.name z.origin
+structure ZoneRules (z : Dns.Zone) (cls : Fin (2 ^ 16)) (rs : List Dns.RR) : Prop where
+  zone_structure : Dns.ZoneStructure z cls rs
+  cname_exclusive : Dns.CnameExclusive rs
+  dname_rules : DnameRules rs
+  ttls_uniform : Dns.ZoneTtlsUniform rs
+  in_zone : ∀ r ∈ rs, r.rclass = cls ∧ Dns.Name.AtOrBelow r.name z.origin
 
 /-- RFC 2181 5.2 over every RR held: one TTL per RRSet. -/
 def HeldTtls (held : List Dns.RR) : Prop :=
@@ -107,40 +121,62 @@ def ApexNs (z : Dns.Zone) (cls : Fin (2 ^ 16)) (rs : List Dns.RR) : Prop :=
 
 /-- `Dns.ZoneStructure` but its apex NS RRs: a zone `add_zone` is still
 adding, before its NS record. -/
-def StructureSans (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns.RR) : Prop :=
-  Dns.Name.Valid z.origin ∧
-  (∃ s ∈ configured, Dns.Name.Equiv s.name z.origin ∧ s.rclass = cls ∧
+structure StructureSans (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns.RR) : Prop where
+  origin_valid : Dns.Name.Valid z.origin
+  soa : ∃ s ∈ configured, Dns.Name.Equiv s.name z.origin ∧ s.rclass = cls ∧
     s.type.val = Dns.RRType.soa ∧
     ∀ r ∈ configured, z.Contains r.name → r.rclass = cls →
-      r.type.val = Dns.RRType.soa → Dns.SameRR s r) ∧
-  (∀ c ∈ z.cuts, Dns.Name.Valid c ∧ Dns.Name.AtOrBelow c z.origin ∧ ¬ Dns.Name.Equiv c z.origin ∧
-    ∃ r ∈ configured, Dns.Name.Equiv r.name c ∧ r.rclass = cls ∧ r.type.val = Dns.RRType.ns) ∧
-  z.cuts.Pairwise (fun a b => ¬ Dns.Name.AtOrBelow a b ∧ ¬ Dns.Name.AtOrBelow b a) ∧
-  (∀ r ∈ configured, r.rclass = cls → r.type.val = Dns.RRType.ns →
+      r.type.val = Dns.RRType.soa → Dns.SameRR s r
+  cuts_ok : ∀ c ∈ z.cuts, Dns.Name.Valid c ∧ Dns.Name.AtOrBelow c z.origin ∧ ¬ Dns.Name.Equiv c z.origin ∧
+    ∃ r ∈ configured, Dns.Name.Equiv r.name c ∧ r.rclass = cls ∧ r.type.val = Dns.RRType.ns
+  cuts_disjoint : z.cuts.Pairwise (fun a b => ¬ Dns.Name.AtOrBelow a b ∧ ¬ Dns.Name.AtOrBelow b a)
+  ns_under_cut : ∀ r ∈ configured, r.rclass = cls → r.type.val = Dns.RRType.ns →
     Dns.Name.AtOrBelow r.name z.origin → ¬ Dns.Name.Equiv r.name z.origin →
-    ∃ c ∈ z.cuts, Dns.Name.AtOrBelow r.name c) ∧
-  Dns.ZoneNxtUnique configured ∧
-  (∀ r ∈ configured, r.rclass = cls → r.type.val = 43 → ∃ c ∈ z.cuts, Dns.Name.Equiv r.name c)
+    ∃ c ∈ z.cuts, Dns.Name.AtOrBelow r.name c
+  nxt_unique : Dns.ZoneNxtUnique configured
+  ds_at_cut : ∀ r ∈ configured, r.rclass = cls → r.type.val = 43 → ∃ c ∈ z.cuts, Dns.Name.Equiv r.name c
 
 theorem zoneStructure_iff (z : Dns.Zone) (cls : Fin (2 ^ 16)) (rs : List Dns.RR) :
     Dns.ZoneStructure z cls rs ↔ ApexNs z cls rs ∧ StructureSans z cls rs := by
-  unfold Dns.ZoneStructure ApexNs StructureSans
+  unfold Dns.ZoneStructure ApexNs
   constructor
-  · rintro ⟨a, b, c, d, e, f, g, h⟩; exact ⟨b, a, c, d, e, f, g, h⟩
-  · rintro ⟨b, a, c, d, e, f, g, h⟩; exact ⟨a, b, c, d, e, f, g, h⟩
+  · intro h
+    obtain ⟨a, b, c, hrest⟩ := h
+    obtain ⟨d, e, f, hrest2⟩ := hrest
+    obtain ⟨g, h⟩ := hrest2
+    exact ⟨b, {
+      origin_valid := a, soa := c, cuts_ok := d, cuts_disjoint := e,
+      ns_under_cut := f, nxt_unique := g, ds_at_cut := h }⟩
+  · intro ⟨b, s⟩
+    exact ⟨s.origin_valid, b, s.soa, ⟨s.cuts_ok, s.cuts_disjoint, s.ns_under_cut, ⟨s.nxt_unique, s.ds_at_cut⟩⟩⟩
+
+theorem ZoneRules.cuts_ok {z : Dns.Zone} {cls : Fin (2 ^ 16)} {rs : List Dns.RR}
+    (h : ZoneRules z cls rs) :
+    ∀ c ∈ z.cuts, Dns.Name.Valid c ∧ Dns.Name.AtOrBelow c z.origin ∧ ¬ Dns.Name.Equiv c z.origin ∧
+      ∃ r ∈ rs, Dns.Name.Equiv r.name c ∧ r.rclass = cls ∧ r.type.val = Dns.RRType.ns :=
+  ((zoneStructure_iff z cls rs).mp h.zone_structure).2.cuts_ok
 
 /-- `ZoneRules` but the apex NS RRs. -/
-def RulesSans (z : Dns.Zone) (cls : Fin (2 ^ 16)) (rs : List Dns.RR) : Prop :=
-  StructureSans z cls rs ∧ Dns.CnameExclusive rs ∧ DnameRules rs ∧ Dns.ZoneTtlsUniform rs ∧
-    ∀ r ∈ rs, r.rclass = cls ∧ Dns.Name.AtOrBelow r.name z.origin
+structure RulesSans (z : Dns.Zone) (cls : Fin (2 ^ 16)) (rs : List Dns.RR) : Prop where
+  structure_sans : StructureSans z cls rs
+  cname_exclusive : Dns.CnameExclusive rs
+  dname_rules : DnameRules rs
+  ttls_uniform : Dns.ZoneTtlsUniform rs
+  in_zone : ∀ r ∈ rs, r.rclass = cls ∧ Dns.Name.AtOrBelow r.name z.origin
 
 theorem zoneRules_iff (z : Dns.Zone) (cls : Fin (2 ^ 16)) (rs : List Dns.RR) :
     ZoneRules z cls rs ↔ ApexNs z cls rs ∧ RulesSans z cls rs := by
-  unfold ZoneRules RulesSans
-  rw [zoneStructure_iff]
   constructor
-  · rintro ⟨⟨a, b⟩, c⟩; exact ⟨a, b, c⟩
-  · rintro ⟨a, b, c⟩; exact ⟨⟨a, b⟩, c⟩
+  · intro h
+    obtain ⟨a, s⟩ := (zoneStructure_iff z cls rs).mp h.zone_structure
+    exact ⟨a, {
+      structure_sans := s, cname_exclusive := h.cname_exclusive, dname_rules := h.dname_rules,
+      ttls_uniform := h.ttls_uniform, in_zone := h.in_zone }⟩
+  · intro ⟨a, r⟩
+    exact {
+      zone_structure := (zoneStructure_iff z cls rs).mpr ⟨a, r.structure_sans⟩,
+      cname_exclusive := r.cname_exclusive, dname_rules := r.dname_rules,
+      ttls_uniform := r.ttls_uniform, in_zone := r.in_zone }
 
 section Inv
 
@@ -153,6 +189,15 @@ noncomputable def blockedRows (s : responder.Server M Z R B O S X) : List respon
 
 /-- The configuration, the arena sizes `Server::new` checked, and every count
 within its arena. -/
+structure ArenasReadyAt (s : responder.Server M Z R B O S X)
+    (sec : Slice fictionet_proto_dns.dns_message.Record) (st : Slice U8) : Prop where
+  sections_ref : MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok sec
+  stage_ref : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st
+  sections_ge : 2 ≤ sec.length
+  sections_le : sec.length ≤ 65536
+  stage_room : (octetsOf MI s).length + (sec.length - 1) * 2 * 255 + 271 ≤ st.length
+  stage_max : st.length + 65600 ≤ Usize.max
+
 structure Sizes (config : responder.Config) (s : responder.Server M Z R B O S X) : Prop where
   sameConfig : s.config = config
   payload : 512 ≤ config.udp_payload.val
@@ -163,11 +208,7 @@ structure Sizes (config : responder.Config) (s : responder.Server M Z R B O S X)
   blocked : s.blocked_len.val ≤
     (listOf MI.coreconvertAsRefSelf_BlockedSliceBlockedRowInst s.arenas.blocked).length
   octets : s.octets_len.val ≤ (octetsOf MI s).length
-  arenas : ∃ sec st, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections =
-      ok sec ∧ MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st ∧
-    2 ≤ sec.length ∧ sec.length ≤ 65536 ∧
-    (octetsOf MI s).length + (sec.length - 1) * 2 * 255 + 271 ≤ st.length ∧
-    st.length + 65600 ≤ Usize.max
+  arenas : ∃ sec st, ArenasReadyAt MI s sec st
 
 /-- Zone `k`'s origin (the empty name past the zones in use), as
 `DnsResponderStoreShare` views the store. -/
@@ -243,9 +284,15 @@ theorem zoneOf_mem (s : responder.Server M Z R B O S X) (p : Nat) (hp : p < (zon
 
 theorem StoreGood.toW {config : responder.Config} {s : responder.Server M Z R B O S X}
     (hg : StoreGood MI config s) (w : Option Nat) : StoreGoodW MI w config s :=
-  ⟨hg.sizes, hg.rows, hg.zoneRowsOk, fun zd hzd => ((zoneRules_iff _ _ _).mp (hg.zones zd hzd)).2,
-    hg.ttls, hg.origins, hg.blocked,
-    fun p hp _ => ((zoneRules_iff _ _ _).mp (hg.zones _ (zoneOf_mem MI s p hp))).1⟩
+  {
+    sizes := hg.sizes,
+    rows := hg.rows,
+    zoneRowsOk := hg.zoneRowsOk,
+    zones := (fun zd hzd => ((zoneRules_iff _ _ _).mp (hg.zones zd hzd)).2),
+    ttls := hg.ttls,
+    origins := hg.origins,
+    blocked := hg.blocked,
+    apex := (fun p hp _ => ((zoneRules_iff _ _ _).mp (hg.zones _ (zoneOf_mem MI s p hp))).1) }
 
 set_option linter.unusedVariables false in
 theorem StoreGood.ofW {config : responder.Config} {s : responder.Server M Z R B O S X}
@@ -263,7 +310,18 @@ theorem StoreGood.ofW {config : responder.Config} {s : responder.Server M Z R B 
     (ho : DnsResponderStoreShare.OwnedV (zoneRows MI s).length (orgOf MI s) (clOf MI s) (zoneRRs MI s))
     (hnd : ∀ z, z < (zoneRows MI s).length → (zoneRRs MI s z).Pairwise (fun a b => ¬ Dns.SameRR a b)) :
     StoreGood MI config s := by
-  refine ⟨hg.sizes, hg.rows, hg.zoneRowsOk, fun zd hzd => ?_, hg.ttls, hg.origins, hg.blocked, hr, hn, ho, hnd⟩
+  refine {
+    sizes := hg.sizes,
+    rows := hg.rows,
+    zoneRowsOk := hg.zoneRowsOk,
+    zones := (fun zd hzd => ?_),
+    ttls := hg.ttls,
+    origins := hg.origins,
+    blocked := hg.blocked,
+    rrsets := hr,
+    nested := hn,
+    owned := ho,
+    nodup := hnd }
   have hzd' := hzd
   simp only [dataOf, List.mem_map] at hzd'
   obtain ⟨⟨zr, p⟩, hpm, rfl⟩ := hzd'
@@ -285,11 +343,22 @@ theorem StoreGoodW.frame {config : responder.Config} {s : responder.Server M Z R
       ∃ rs', MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref t2 = ok rs' ∧
         rs'.length = rs.length) :
     StoreGoodW MI w config { s with arenas := { s.arenas with stage := t, sections := t2 }, scratch := sc } := by
-  obtain ⟨⟨h1, h2, h3, h4, h5, h6, sec, st, hsec0, hst0, h7, h8, h9, hhead⟩, h10, h11, h12, h13, h14, h15, h16⟩ := hg
-  obtain ⟨st', hst', hstl⟩ := hst st hst0
-  obtain ⟨sec', hsec', hsecl⟩ := hsec sec hsec0
-  exact ⟨⟨h1, h2, h3, h4, h5, h6, sec', st', hsec', hst', by omega, by omega,
-    by rw [hsecl, hstl]; exact h9, by rw [hstl]; exact hhead⟩, h10, h11, h12, h13, h14, h15, h16⟩
+  obtain ⟨sec, st, har⟩ := hg.sizes.arenas
+  obtain ⟨st', hst', hstl⟩ := hst st har.stage_ref
+  obtain ⟨sec', hsec', hsecl⟩ := hsec sec har.sections_ref
+  exact {
+    sizes := {
+      sameConfig := hg.sizes.sameConfig, payload := hg.sizes.payload,
+      zones := hg.sizes.zones, records := hg.sizes.records,
+      blocked := hg.sizes.blocked, octets := hg.sizes.octets,
+      arenas := ⟨sec', st', {
+        sections_ref := hsec', stage_ref := hst',
+        sections_ge := by have := har.sections_ge; omega,
+        sections_le := by have := har.sections_le; omega,
+        stage_room := by rw [hsecl, hstl]; exact har.stage_room,
+        stage_max := by rw [hstl]; exact har.stage_max }⟩ },
+    rows := hg.rows, zoneRowsOk := hg.zoneRowsOk, zones := hg.zones,
+    ttls := hg.ttls, origins := hg.origins, blocked := hg.blocked, apex := hg.apex }
 
 theorem StoreGood.frame {config : responder.Config} {s : responder.Server M Z R B O S X}
     (hg : StoreGood MI config s) (t : S) (t2 : X) (sc : fictionet_proto_dns.dns_message.Scratch)
@@ -443,7 +512,15 @@ theorem rowOk_frame {o o' : Dns.Bytes} {lim lim' : Nat} {zs : List responder.Zon
     rw [hdx] at hfits
     have hat := at_of_slice hfl'
     obtain ⟨t', ht'⟩ := Dns.Wire.decodeRData_enc o' false [] _ x.rdata hfits hat
-    refine ⟨?_, hown', by omega, hfl', h.zone, h.ttl, h.kind, h.rdlen⟩
+    refine {
+      rr := ?_,
+      owner := hown',
+      data := (by omega),
+      flat := hfl',
+      zone := h.zone,
+      ttl := h.ttl,
+      kind := h.kind,
+      rdlen := h.rdlen }
     unfold rrOf
     rw [hn', hlen, ht']
     rw [← hrr, hdx]
@@ -670,7 +747,7 @@ theorem rowOk_rrFits {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
     simp only [Dns.slice, List.length_take, List.length_drop] at this
     omega
   refine ⟨⟨h.owner.1, ?_, hfits, by rw [hlen]; exact h.rdlen⟩, ?_⟩
-  · show (fin16 r.kind).val ≠ 41; rw [fin16_val]; exact h.kind.2.1
+  · show (fin16 r.kind).val ≠ 41; rw [fin16_val]; exact h.kind.ne_opt
   · intro ht hc
     have ht' : r.kind.val = 33 := ht
     have hc' : r.class.val = 1 := hc
@@ -682,7 +759,7 @@ theorem rowOk_rrFits {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
     obtain ⟨hv, ⟨hf6, hk⟩, htl⟩ := hfits
     simp only [Dns.Wire.ExtTail] at htl
     match ns, hk, hv with
-    | [n], _, hv => exact ⟨f, n, by rw [htl], hf6, hv n (List.mem_singleton_self _)⟩
+    | [n], _, hv => exact ⟨f, n, by rw [htl], ⟨hf6, hv n (List.mem_singleton_self _)⟩⟩
 
 
 

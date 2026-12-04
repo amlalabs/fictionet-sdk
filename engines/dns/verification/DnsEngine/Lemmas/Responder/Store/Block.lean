@@ -37,7 +37,7 @@ theorem block_goodW (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
       recordRows MI s' = recordRows MI s ∧ Frame (octetsOf MI s) (octetsOf MI s') s.octets_len.val := by
   have hsame : StoreGoodW MI w config s ∧ DnsResponderRun.zoneRows MI s = DnsResponderRun.zoneRows MI s ∧
       recordRows MI s = recordRows MI s ∧ Frame (octetsOf MI s) (octetsOf MI s) s.octets_len.val :=
-    ⟨hg, rfl, rfl, hg.sizes.octets, hg.sizes.octets, rfl⟩
+    ⟨hg, rfl, rfl, ⟨hg.sizes.octets, hg.sizes.octets, rfl⟩⟩
   unfold responder.store.Server.block at h
   obtain ⟨b, hb, h⟩ := bind_eq_ok h
   cases b
@@ -62,7 +62,7 @@ theorem block_goodW (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
     rw [← h.2]; exact hsame
   simp only [hfull, ↓reduceIte] at h
   obtain ⟨⟨r, s1⟩, happ, h⟩ := bind_eq_ok h
-  obtain ⟨t, mk, rfl, hlen1, hr⟩ := append_spec MI hlaw.2.2.2.1 s s1 nm r happ
+  obtain ⟨t, mk, rfl, _hr2⟩ := append_spec MI hlaw.octets s s1 nm r happ; obtain ⟨hlen1, hr⟩ := _hr2
   obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
   have hmark := hg.sizes.octets
   cases r with
@@ -93,7 +93,7 @@ theorem block_goodW (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
     simp only [wireOf, List.length_map] at hslice
     have hg1 := good_of_octets MI hg t mk hfr (by omega) hlen1 (by omega)
     obtain ⟨⟨sb, back⟩, hmb, h⟩ := bind_eq_ok h
-    obtain ⟨hsb, hback⟩ := mut_ok hlaw.2.2.1 hmb
+    obtain ⟨hsb, hback⟩ := mut_ok hlaw.blocked hmb
     rw [hsl, ok.injEq] at hsb
     subst hsb
     obtain ⟨s2, hs2, h⟩ := bind_eq_ok h
@@ -113,8 +113,33 @@ theorem block_goodW (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
     have hlist0 : listOf MI.coreconvertAsRefSelf_BlockedSliceBlockedRowInst s.arenas.blocked =
         sl.val := listOf_ok _ _ _ hsl
     refine ⟨?_, rfl, rfl, hfr⟩
-    obtain ⟨⟨h1, h2, h3, h4, h5, h6, h7⟩, hrows, hzrows, hzones, httl, horig, hblk, hapex⟩ := hg1
-    refine ⟨⟨h1, h2, h3, h4, ?_, h6, h7⟩, hrows, hzrows, hzones, httl, horig, ?_, hapex⟩
+    have _hs1 := hg1; have _hsz := _hs1.sizes; have h1 := _hsz.sameConfig; have h2 := _hsz.payload
+    have h3 := _hsz.zones; have h4 := _hsz.records; have h5 := _hsz.blocked; have h6 := _hsz.octets
+    have h7 := _hsz.arenas; have hrows := _hs1.rows
+    have hzrows := _hs1.zoneRowsOk; have hzones := _hs1.zones; have httl := _hs1.ttls
+    have horig := _hs1.origins; have hblk := _hs1.blocked; have hapex := _hs1.apex
+    have h7' : ∃ sec st, ArenasReadyAt MI { s with octets_len := mk, blocked_len := i2, arenas := { s.arenas with octets := t, blocked := back s2' } } sec st := by
+      obtain ⟨sec, st, har⟩ := h7
+      exact ⟨sec, st, {
+        sections_ref := har.sections_ref, stage_ref := har.stage_ref,
+        sections_ge := har.sections_ge, sections_le := har.sections_le,
+        stage_room := har.stage_room, stage_max := har.stage_max }⟩
+    refine {
+      sizes := {
+      sameConfig := h1,
+      payload := h2,
+      zones := h3,
+      records := h4,
+      blocked := ?_,
+      octets := h6,
+      arenas := h7' },
+      rows := hrows,
+      zoneRowsOk := hzrows,
+      zones := hzones,
+      ttls := httl,
+      origins := horig,
+      blocked := ?_,
+      apex := hapex }
     · show i2.val ≤ (listOf MI.coreconvertAsRefSelf_BlockedSliceBlockedRowInst (back s2')).length
       rw [hlist]; have e1 := hl2; have e2 := hbl; simp only [Slice.length] at e1 e2
       simp at hi2v; omega

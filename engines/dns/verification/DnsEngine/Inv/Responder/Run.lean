@@ -80,7 +80,12 @@ def rrOf (o : Dns.Bytes) (r : responder.RecordRow) : Option Dns.RR :=
   match nameAt o r.owner.val r.owner_len.val,
     Dns.decodeRData o false [] (Dns.rdataFormat r.kind.val r.class.val) r.data.val
       (r.data.val + r.data_len.val) with
-  | some n, .ok (d, _) => some ⟨n, fin16 r.kind, fin16 r.class, fin32 r.ttl, d⟩
+  | some n, .ok (d, _) => some {
+    «name» := n,
+    type := fin16 r.kind,
+    rclass := fin16 r.class,
+    ttlRaw := fin32 r.ttl,
+    rdata := d }
   | _, _ => none
 
 section View
@@ -214,9 +219,20 @@ def CallServes (conns : Nat → Endpoint × Endpoint) : Call → Returned → Li
   | .udp l r _ query _ _, .udp o out' rep, ss =>
       match o with
       | .Missing _ => ss = []
-      | .Dropped => ss = [⟨.udp, epOf r, epOf l, wireOf query.val, none, false⟩]
-      | .Reply len => ss = [⟨.udp, epOf r, epOf l, wireOf query.val,
-          rep.map (fun u => (epOf u.local, epOf u.remote, wireOf (out'.val.take len.val))), false⟩]
+      | .Dropped => ss = [{
+        on := .udp,
+        src := epOf r,
+        dst := epOf l,
+        query := wireOf query.val,
+        reply := none,
+        sessionUnavailable := false }]
+      | .Reply len => ss = [{
+        on := .udp,
+        src := epOf r,
+        dst := epOf l,
+        query := wireOf query.val,
+        reply := rep.map (fun u => (epOf u.local, epOf u.remote, wireOf (out'.val.take len.val))),
+        sessionUnavailable := false }]
   | .tcp conn stream _ _ _, .tcp sv out' _, ss =>
       ss.map Dns.Run.Served.query = (Dns.deframe (wireOf (stream.val.take sv.consumed.val))).1 ∧
       (Dns.deframe (wireOf (stream.val.take sv.consumed.val))).2 = [] ∧
@@ -481,12 +497,14 @@ theorem meets_rfc_of {MI : responder.Memory M Z R B O S X}
       | udp l r addrs q out ask =>
         obtain ⟨heq, hrest⟩ := hft
         subst heq
-        obtain ⟨-, -, l', h1, h2⟩ := C.udp hlaw config addrs _ l r q out ask _ _ conns hg
+        obtain ⟨_, _, l', _hr2⟩ := C.udp hlaw config addrs _ l r q out ask _ _ conns hg
           ⟨rfl, hrest⟩ hc
+        obtain ⟨h1, h2⟩ := _hr2
         exact ⟨l', fun _ => ⟨h1, h2⟩⟩
       | tcp k stm out buf ask =>
-        obtain ⟨-, -, l', h1, h2⟩ := C.tcp hlaw config addresses _ k stm out buf ask _ _ conns hg
+        obtain ⟨_, _, l', _hr1⟩ := C.tcp hlaw config addresses _ k stm out buf ask _ _ conns hg
           hft hc
+        obtain ⟨h1, h2⟩ := _hr1
         exact ⟨l', fun _ => ⟨h1, h2⟩⟩
       | addZone o c t sa ns =>
         generalize ans i = a at hc ⊢

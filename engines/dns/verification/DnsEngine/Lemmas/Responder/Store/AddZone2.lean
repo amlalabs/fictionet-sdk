@@ -33,29 +33,38 @@ def CutMatch (s : responder.Server M Z R B O S X) (cls : U16) (on : Dns.Name) (j
 
 /-- Row `j` of `s` is an NS row of CLASS `cls` of a zone other than `z`
 owned by `on` (what `mirror_cut` copies into zone `z`). -/
+structure MirrorMatchAt (s : responder.Server M Z R B O S X) (z : Usize) (cls : U16) (on : Dns.Name)
+    (j : Nat) (hj : j < (recordRows MI s).length) (y : Dns.RR) : Prop where
+  rr : rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y
+  zone_ne : ((recordRows MI s)[j]'hj).zone ≠ z
+  kind_ns : ((recordRows MI s)[j]'hj).kind = responder.store.NS
+  class_eq : ((recordRows MI s)[j]'hj).class = cls
+  name_equiv : Dns.Name.Equiv y.name on
+
 def MirrorMatch (s : responder.Server M Z R B O S X) (z : Usize) (cls : U16) (on : Dns.Name) (j : Nat) :
     Prop :=
-  ∃ (hj : j < (recordRows MI s).length) (y : Dns.RR),
-    rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y ∧ ((recordRows MI s)[j]'hj).zone ≠ z ∧
-    ((recordRows MI s)[j]'hj).kind = responder.store.NS ∧ ((recordRows MI s)[j]'hj).class = cls ∧
-    Dns.Name.Equiv y.name on
+  ∃ (hj : j < (recordRows MI s).length) (y : Dns.RR), MirrorMatchAt MI s z cls on j hj y
 
 /-- The rows of `t` are those of `s` and copies into zone `z` of rows of `s`
 `MirrorMatch` picks, one for each such row below `i3`, `bef` rows in all. -/
+structure MirrorRowsAt (s : responder.Server M Z R B O S X) (z : Usize) (cls : U16) (on : Dns.Name)
+    (t : responder.Server M Z R B O S X) (bef i3 : Nat) (L : List responder.RecordRow) : Prop where
+  rows_eq : recordRows MI t = recordRows MI s ++ L
+  bef_eq : bef = s.records_len.val + L.length
+  copies_match : ∀ q ∈ L, ∃ j, ∃ hj : j < (recordRows MI s).length, MirrorMatch MI s z cls on j ∧
+    q = { (recordRows MI s)[j] with zone := z }
+  covered : ∀ j (hj : j < (recordRows MI s).length), j < i3 → MirrorMatch MI s z cls on j →
+    { (recordRows MI s)[j] with zone := z } ∈ L
+  length_eq : L.length = matchCount (MirrorMatch MI s z cls on) i3
+  pairwise_lt : L.Pairwise (fun a b => ∃ ja jb, ∃ (hja : ja < (recordRows MI s).length) (hjb : jb < (recordRows MI s).length),
+    ja < jb ∧ a = { (recordRows MI s)[ja] with zone := z } ∧ b = { (recordRows MI s)[jb] with zone := z } ∧
+    MirrorMatch MI s z cls on ja ∧ MirrorMatch MI s z cls on jb)
+  copies_below : ∀ q ∈ L, ∃ j, ∃ hj : j < (recordRows MI s).length, j < i3 ∧ MirrorMatch MI s z cls on j ∧
+    q = { (recordRows MI s)[j] with zone := z }
+
 def MirrorRows (s : responder.Server M Z R B O S X) (z : Usize) (cls : U16) (on : Dns.Name)
     (t : responder.Server M Z R B O S X) (bef i3 : Nat) : Prop :=
-  ∃ L : List responder.RecordRow, recordRows MI t = recordRows MI s ++ L ∧
-    bef = s.records_len.val + L.length ∧
-    (∀ q ∈ L, ∃ j, ∃ hj : j < (recordRows MI s).length, MirrorMatch MI s z cls on j ∧
-      q = { (recordRows MI s)[j] with zone := z }) ∧
-    (∀ j (hj : j < (recordRows MI s).length), j < i3 → MirrorMatch MI s z cls on j →
-      { (recordRows MI s)[j] with zone := z } ∈ L) ∧
-    L.length = matchCount (MirrorMatch MI s z cls on) i3 ∧
-    L.Pairwise (fun a b => ∃ ja jb, ∃ (hja : ja < (recordRows MI s).length) (hjb : jb < (recordRows MI s).length),
-      ja < jb ∧ a = { (recordRows MI s)[ja] with zone := z } ∧ b = { (recordRows MI s)[jb] with zone := z } ∧
-      MirrorMatch MI s z cls on ja ∧ MirrorMatch MI s z cls on jb) ∧
-    (∀ q ∈ L, ∃ j, ∃ hj : j < (recordRows MI s).length, j < i3 ∧ MirrorMatch MI s z cls on j ∧
-      q = { (recordRows MI s)[j] with zone := z })
+  ∃ L : List responder.RecordRow, MirrorRowsAt MI s z cls on t bef i3 L
 
 /-- Two NS rows at `on` of CLASS `cls`, where every RR of the CLASS at or
 below `on` is NS at `on`, hold no two copies of one RR: in one zone by
@@ -89,7 +98,7 @@ theorem cutMatch_apart {config : responder.Config} {s : responder.Server M Z R B
     simp only [zoneRRs] at hnd
     rw [List.pairwise_filterMap, List.pairwise_filter, List.pairwise_iff_getElem] at hnd
     exact hnd ja jb hja hjb hlt (by simp) (by simp [hk]) x hx y hy hxy
-  · obtain ⟨hja', x', hx', -, hxc, hxo⟩ := hca
+  · obtain ⟨hja', x', hx', _hr6⟩ := hca; obtain ⟨-, hxc, hxo⟩ := _hr6
     have hxx : x' = x := Option.some.inj (hx'.symm.trans hx)
     subst hxx
     have hxcl : x'.rclass = fin16 cls := by rw [(rrOf_fields hx').2.1, hxc]
@@ -137,7 +146,8 @@ theorem cut_rows_count (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
       have e : i.val = s.records_len.val := by simp only [UScalar.lt_equiv, not_lt] at hlt; omega
       rw [e]
     have hi : i.val < s.records_len.val := by simpa using hlt
-    obtain ⟨hil, y, b, hrec, hy, hown, hbv⟩ := owned_by_spec MI hlaw hg i hi x 0#usize on [] hv hx
+    obtain ⟨hil, y, b, _hr5⟩ := owned_by_spec MI hlaw hg i hi x 0#usize on [] hv hx
+    obtain ⟨hrec, hy, hown, hbv⟩ := _hr5
     simp only [hlt, ↓reduceIte, hrec, bind_ok] at h
     obtain ⟨n1, hn1, h⟩ := bind_eq_ok h
     obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
@@ -152,7 +162,7 @@ theorem cut_rows_count (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
       subst hb'
       split at hn1
       · rename_i hbt
-        have hm : CutMatch MI s cls on i.val := ⟨hil, y, hy.rr, hc.1, hc.2, hbv.mp hbt⟩
+        have hm : CutMatch MI s cls on i.val := ⟨hil, y, hy.rr, ⟨hc.1, hc.2, hbv.mp hbt⟩⟩
         have e := add_val hn1
         simp at e
         rw [matchCount_succ_pos _ _ hm] at hrec'
@@ -160,7 +170,7 @@ theorem cut_rows_count (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
       · rename_i hbf
         rw [ok.injEq] at hn1
         have hm : ¬ CutMatch MI s cls on i.val := by
-          rintro ⟨hj', y', hy', -, -, he⟩
+          rintro ⟨hj', y', hy', ⟨-, -, he⟩⟩
           rw [hy.rr, Option.some.injEq] at hy'
           rw [← hy'] at he
           exact hbf (hbv.mpr he)
@@ -169,7 +179,7 @@ theorem cut_rows_count (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
     · rename_i hc
       rw [ok.injEq] at hn1
       have hm : ¬ CutMatch MI s cls on i.val := by
-        rintro ⟨hj', y', -, hk', hc', -⟩
+        rintro ⟨hj', y', -, ⟨hk', hc', -⟩⟩
         apply hc
         simp only [Bool.and_eq_true, decide_eq_true_eq]
         exact ⟨hk', hc'⟩
@@ -223,9 +233,11 @@ theorem zone_place_ok_place (hlaw : DnsResponderArena.MemoryLawful MI) {config :
           obtain ⟨onp, honp⟩ := (hg.zoneRowsOk p.val hpl).origin
           unfold responder.store.Server.cut_of at ho2
           rw [hzp, bind_ok] at ho2
-          obtain ⟨⟨hj, y, hy, hyz, hyk, hyb, hyn, hny⟩, -⟩ := cut_of_loop_spec MI hlaw hg p origin 0#usize on []
+          obtain ⟨⟨hj, y, _hcc⟩, -⟩ := cut_of_loop_spec MI hlaw hg p origin 0#usize on []
             hv hy0 _ _ onp honp (s.records_len.val + 1) none 0#usize 0#usize _ (by omega) (by simp)
             (fun _ j hj => by simp at hj) ho2 q rfl
+          have hy := _hcc.rr; have hyz := _hcc.zone_eq; have hyk := _hcc.kind_ns
+          have hyb := _hcc.below_origin; have hyn := _hcc.ne_origin; have hny := _hcc.above_name
           have hyp : y ∈ zoneRRs MI s p.val := (mem_zoneRRs MI s _ y).mpr ⟨q.val, hj, by rw [hyz], hy⟩
           have hyt : y.type.val = Dns.RRType.ns := by
             rw [(rrOf_fields hy).1, fin16_val, hyk, NS_val]; rfl
@@ -313,7 +325,10 @@ theorem mirror_loop_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
     have hσo : octetsOf MI σ = octetsOf MI s := by
       show wireOf (listOf _ a.octets) = wireOf (listOf _ s.arenas.octets)
       rw [show a.octets = s.arenas.octets from hkm.octets]
-    obtain ⟨L, hL, hbefL, hLc, hLcov, hLn, hLp, hLb⟩ := hmr
+    obtain ⟨L, hmra⟩ := hmr
+    have hL := hmra.rows_eq; have hbefL := hmra.bef_eq; have hLc := hmra.copies_match
+    have hLcov := hmra.covered; have hLn := hmra.length_eq; have hLp := hmra.pairwise_lt
+    have hLb := hmra.copies_below
     have hrowσ : (recordRows MI σ)[i3.val]'hil = (recordRows MI s)[i3.val]'hjs := by
       rw [List.getElem_of_eq hL hil]
       exact List.getElem_append_left hjs
@@ -335,14 +350,16 @@ theorem mirror_loop_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
           MirrorRows MI s z zr.class on { s with records_len := r.1, arenas := r.2 } r.1.val
             s.records_len.val := by
       intro e1 e2 hnm; subst e1; subst e2
-      refine ih i4 a1 i5 r (by omega) hg hkm ⟨L, hL, hbefL, hLc, fun j hj hj5 hmj => ?_, ?_, hLp,
-        fun q hq => ?_⟩ (by omega) hnx
+      refine ih i4 a1 i5 r (by omega) hg hkm ⟨L, {
+        rows_eq := hL, bef_eq := hbefL, copies_match := hLc,
+        covered := fun j hj hj5 hmj => ?_, length_eq := ?_, pairwise_lt := hLp,
+        copies_below := fun q hq => ?_ }⟩ (by omega) hnx
       · by_cases hji : j = i3.val
         · rw [hji] at hmj; exact absurd hmj hnm
         · exact hLcov j hj (by omega) hmj
       · rw [hi5e, matchCount_succ_neg _ _ hnm]; exact hLn
-      · obtain ⟨j, hj, hji, hmj, he⟩ := hLb q hq
-        exact ⟨j, hj, by omega, hmj, he⟩
+      · obtain ⟨j, hj, hji, _hr4⟩ := hLb q hq; obtain ⟨hmj, he⟩ := _hr4
+        exact ⟨j, hj, by omega, ⟨hmj, he⟩⟩
     -- zone `z` as the state reads it
     have hzσ : responder.store.Server.zone MI σ z = ok zr := by
       have e : responder.store.Server.zone MI σ z = responder.store.Server.zone MI s z := by
@@ -377,7 +394,7 @@ theorem mirror_loop_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hp
         refine hstay hp.1.symm hp.2.symm ?_
-        rintro ⟨hj', y', hy', -, -, -, he'⟩
+        rintro ⟨hj', y', _hs3⟩; have hy' := _hs3.rr; have he' := _hs3.name_equiv
         rw [hrrs, Option.some.injEq] at hy'
         rw [← hy', ← hon2e] at he'
         exact absurd (hsnv.mpr he') (by simp)
@@ -395,8 +412,10 @@ theorem mirror_loop_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
         rename_i hnroom
         apply hnroom
         have hm3 : MirrorMatch MI s z zr.class on i3.val :=
-          ⟨hjs, y, hrrs, by rw [← hrowσ]; exact hcz, by rw [← hrowσ]; exact hck,
-            by rw [← hrowσ]; exact hcc, by rw [← hon2e]; exact hsnv.mp rfl⟩
+          ⟨hjs, y, {
+            rr := hrrs, zone_ne := by rw [← hrowσ]; exact hcz,
+            kind_ns := by rw [← hrowσ]; exact hck, class_eq := by rw [← hrowσ]; exact hcc,
+            name_equiv := by rw [← hon2e]; exact hsnv.mp rfl }⟩
         have hc1 := matchCount_succ_pos (MirrorMatch MI s z zr.class on) i3.val hm3
         have hc2 := matchCount_mono (MirrorMatch MI s z zr.class on) (i3.val + 1) s.records_len.val
           (by omega)
@@ -407,7 +426,7 @@ theorem mirror_loop_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
         simpa [Slice.length] using this
       rename_i hroomc
       obtain ⟨⟨s2, back⟩, hm, hpt⟩ := bind_eq_ok hpt
-      obtain ⟨hm1, hm2⟩ := mut_ok hlaw.2.1 hm
+      obtain ⟨hm1, hm2⟩ := mut_ok hlaw.records hm
       have hs12 : s2 = s1 := by rw [hs1, ok.injEq] at hm1; exact hm1.symm
       subst hs12
       obtain ⟨s3, hs3, hpt⟩ := bind_eq_ok hpt
@@ -439,7 +458,15 @@ theorem mirror_loop_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
         simp only [nameAt_of hon2] at this
         exact this
       have hrowok : RowOk (octetsOf MI σ) σ.octets_len.val (DnsResponderRun.zoneRows MI σ) row' y := by
-        refine ⟨hrr', hy.owner, hy.data, hy.flat, ?_, hy.ttl, hy.kind, hy.rdlen⟩
+        refine {
+          rr := hrr',
+          owner := hy.owner,
+          data := hy.data,
+          flat := hy.flat,
+          zone := ?_,
+          ttl := hy.ttl,
+          kind := hy.kind,
+          rdlen := hy.rdlen }
         show ((DnsResponderRun.zoneRows MI σ)[z.val]?).map responder.ZoneRow.class =
           some ((recordRows MI σ)[i3.val]'hil).class
         rw [List.getElem?_eq_getElem hzl', Option.map_some, ← hzv, hcc]
@@ -480,8 +507,10 @@ theorem mirror_loop_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
           show s2.val.take bef.val = (listOf _ a.records).take bef.val
           rw [hs1l])
       have hm3 : MirrorMatch MI s z zr.class on i3.val :=
-        ⟨hjs, y, hrrs, by rw [← hrowσ]; exact hcz, by rw [← hrowσ]; exact hck,
-          by rw [← hrowσ]; exact hcc, by rw [← hon2e]; exact eqv_symm heq⟩
+        ⟨hjs, y, {
+          rr := hrrs, zone_ne := by rw [← hrowσ]; exact hcz,
+          kind_ns := by rw [← hrowσ]; exact hck, class_eq := by rw [← hrowσ]; exact hcc,
+          name_equiv := by rw [← hon2e]; exact eqv_symm heq }⟩
       have hrows' : recordRows MI { s with records_len := i7, arenas := { a with records := back s3' } } =
           recordRows MI σ ++ [row'] := by
         show (listOf _ (back s3')).take i7.val = _
@@ -493,8 +522,10 @@ theorem mirror_loop_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
           i7.val i5.val := by
         have hlenL : (L ++ [row']).length = L.length + 1 := by simp
         have hc1 := matchCount_succ_pos (MirrorMatch MI s z zr.class on) i3.val hm3
-        refine ⟨L ++ [row'], by rw [hrows', hL, List.append_assoc], by omega,
-          fun q hq => ?_, fun j hj hj5 hmj => ?_, by rw [hi5e]; omega, ?_, fun q hq => ?_⟩
+        refine ⟨L ++ [row'], {
+          rows_eq := by rw [hrows', hL, List.append_assoc], bef_eq := by omega,
+          copies_match := fun q hq => ?_, covered := fun j hj hj5 hmj => ?_,
+          length_eq := by rw [hi5e]; omega, pairwise_lt := ?_, copies_below := fun q hq => ?_ }⟩
         · rw [List.mem_append, List.mem_singleton] at hq
           rcases hq with hq | hq
           · exact hLc q hq
@@ -510,15 +541,23 @@ theorem mirror_loop_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
         · rw [List.pairwise_append]
           refine ⟨hLp, List.pairwise_singleton _ _, fun a ha b hb => ?_⟩
           rw [List.mem_singleton] at hb
-          obtain ⟨j, hj, hji, hmj, he⟩ := hLb a ha
-          exact ⟨j, i3.val, hj, hjs, hji, he, by rw [hb, hrow', hrowσ], hmj, hm3⟩
+          obtain ⟨j, hj, hji, _hr2⟩ := hLb a ha; obtain ⟨hmj, he⟩ := _hr2
+          exact ⟨j, i3.val, hj, ⟨hjs, hji, he, ⟨by rw [hb, hrow', hrowσ], hmj, hm3⟩⟩⟩
         · rw [List.mem_append, List.mem_singleton] at hq
           rcases hq with hq | hq
-          · obtain ⟨j, hj, hji, hmj, he⟩ := hLb q hq
-            exact ⟨j, hj, by omega, hmj, he⟩
-          · exact ⟨i3.val, hjs, by omega, hm3, by rw [hq, hrow', hrowσ]⟩
+          · obtain ⟨j, hj, hji, _hr1⟩ := hLb q hq; obtain ⟨hmj, he⟩ := _hr1
+            exact ⟨j, hj, by omega, ⟨hmj, he⟩⟩
+          · exact ⟨i3.val, hjs, by omega, ⟨hm3, by rw [hq, hrow', hrowσ]⟩⟩
       refine ih i7 { a with records := back s3' } i5 r (by omega) hg' ?_ hmr' (by omega) hnx
-      refine ⟨hkm.zones, hkm.blocked, hkm.octets, hkm.stage, hkm.sections, ?_, ?_, ?_⟩
+      refine {
+        zones := hkm.zones,
+        blocked := hkm.blocked,
+        octets := hkm.octets,
+        stage := hkm.stage,
+        sections := hkm.sections,
+        length := ?_,
+        pre := ?_,
+        count := ?_ }
       · show (listOf _ (back s3')).length = _
         rw [hlist3, ← hkm.length]; show s3'.val.length = (listOf _ a.records).length
         rw [hs1l]; simpa [Slice.length] using hl3
@@ -533,7 +572,8 @@ theorem mirror_loop_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
     · rename_i hc
       rw [ok.injEq, Prod.mk.injEq] at hp
       refine hstay hp.1.symm hp.2.symm ?_
-      rintro ⟨hj', y', -, h1, h2, h3, -⟩
+      rintro ⟨hj', y', hmm⟩
+      have h1 := hmm.zone_ne; have h2 := hmm.kind_ns; have h3 := hmm.class_eq
       rw [← hrowσ] at h1 h2 h3
       apply hc
       simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq]

@@ -22,15 +22,18 @@ def Lawful {A T : Type} (r : core.convert.AsRef A (Slice T)) (m : core.convert.A
     ∀ s' : Slice T, s'.length = s.length → r.as_ref (back s') = ok s'
 
 /-- Every arena of `MI` is lawful. -/
-def MemoryLawful (MI : responder.Memory M Z R B O S X) : Prop :=
-  Lawful MI.coreconvertAsRefSelf_ZonesSliceZoneRowInst MI.coreconvertAsMutSelf_ZonesSliceZoneRowInst ∧
-  Lawful MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst
-    MI.coreconvertAsMutSelf_RecordsSliceRecordRowInst ∧
-  Lawful MI.coreconvertAsRefSelf_BlockedSliceBlockedRowInst
-    MI.coreconvertAsMutSelf_BlockedSliceBlockedRowInst ∧
-  Lawful MI.coreconvertAsRefSelf_OctetsSliceU8Inst MI.coreconvertAsMutSelf_OctetsSliceU8Inst ∧
-  Lawful MI.coreconvertAsRefSelf_StageSliceU8Inst MI.coreconvertAsMutSelf_StageSliceU8Inst ∧
-  Lawful MI.coreconvertAsRefSelf_SectionsSliceRecordInst
+structure MemoryLawful (MI : responder.Memory M Z R B O S X) : Prop where
+  zones : Lawful MI.coreconvertAsRefSelf_ZonesSliceZoneRowInst
+    MI.coreconvertAsMutSelf_ZonesSliceZoneRowInst
+  records : Lawful MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst
+    MI.coreconvertAsMutSelf_RecordsSliceRecordRowInst
+  blocked : Lawful MI.coreconvertAsRefSelf_BlockedSliceBlockedRowInst
+    MI.coreconvertAsMutSelf_BlockedSliceBlockedRowInst
+  octets : Lawful MI.coreconvertAsRefSelf_OctetsSliceU8Inst
+    MI.coreconvertAsMutSelf_OctetsSliceU8Inst
+  stage : Lawful MI.coreconvertAsRefSelf_StageSliceU8Inst
+    MI.coreconvertAsMutSelf_StageSliceU8Inst
+  sections : Lawful MI.coreconvertAsRefSelf_SectionsSliceRecordInst
     MI.coreconvertAsMutSelf_SectionsSliceRecordInst
 
 /-- Slices as their own arena: `as_ref` and `as_mut` are the identity. -/
@@ -41,16 +44,33 @@ def sliceMut {T : Type} : core.convert.AsMut (Slice T) (Slice T) := ⟨fun x => 
 
 theorem slice_lawful {T : Type} : Lawful (sliceRef (T := T)) sliceMut := by
   intro x
-  exact ⟨x, fun y => y, rfl, rfl, fun _ _ => rfl⟩
+  exact ⟨x, fun y => y, rfl, ⟨rfl, fun _ _ => rfl⟩⟩
 
 /-- Every arena a slice: the memory the witnesses use. -/
 def sliceMemory : responder.Memory Unit (Slice responder.ZoneRow) (Slice responder.RecordRow)
     (Slice responder.BlockedRow) (Slice Std.U8) (Slice Std.U8)
     (Slice fictionet_proto_dns.dns_message.Record) :=
-  ⟨sliceRef, sliceMut, sliceRef, sliceMut, sliceRef, sliceMut, sliceRef, sliceMut, sliceRef, sliceMut,
-    sliceRef, sliceMut⟩
+  {
+    coreconvertAsRefSelf_ZonesSliceZoneRowInst := sliceRef,
+    coreconvertAsMutSelf_ZonesSliceZoneRowInst := sliceMut,
+    coreconvertAsRefSelf_RecordsSliceRecordRowInst := sliceRef,
+    coreconvertAsMutSelf_RecordsSliceRecordRowInst := sliceMut,
+    coreconvertAsRefSelf_BlockedSliceBlockedRowInst := sliceRef,
+    coreconvertAsMutSelf_BlockedSliceBlockedRowInst := sliceMut,
+    coreconvertAsRefSelf_OctetsSliceU8Inst := sliceRef,
+    coreconvertAsMutSelf_OctetsSliceU8Inst := sliceMut,
+    coreconvertAsRefSelf_StageSliceU8Inst := sliceRef,
+    coreconvertAsMutSelf_StageSliceU8Inst := sliceMut,
+    coreconvertAsRefSelf_SectionsSliceRecordInst := sliceRef,
+    coreconvertAsMutSelf_SectionsSliceRecordInst := sliceMut }
 
 theorem sliceMemory_lawful : MemoryLawful sliceMemory :=
-  ⟨slice_lawful, slice_lawful, slice_lawful, slice_lawful, slice_lawful, slice_lawful⟩
+  {
+    zones := slice_lawful,
+    records := slice_lawful,
+    blocked := slice_lawful,
+    octets := slice_lawful,
+    stage := slice_lawful,
+    sections := slice_lawful }
 
 end DnsResponderArena

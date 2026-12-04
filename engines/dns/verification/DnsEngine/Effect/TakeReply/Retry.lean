@@ -168,8 +168,7 @@ theorem spend_spec (self : Dns L S A C Q P X)
     obtain ⟨cred, hc, hcv⟩ := ok_of_spec
       (UScalar.sub_spec (x := self.client_credits) (y := 2#u64)
         (by have := hcred hpv; scalar_tac))
-    refine ⟨rem, cred, ?_, fun _ => ⟨by simpa using hremv.1, by simpa using hcv.1⟩,
-      fun h0 => absurd h0 (by omega)⟩
+    refine ⟨rem, cred, ?_, ⟨fun _ => ⟨by simpa using hremv.1, by simpa using hcv.1⟩, fun h0 => absurd h0 (by omega)⟩⟩
     show (if p.remaining > 0#u32 then do
         let i ← p.remaining - 1#u32
         let i1 ← self.client_credits - 2#u64
@@ -182,8 +181,7 @@ theorem spend_spec (self : Dns L S A C Q P X)
                   rows := Aeneas.Std.Array.set self.lookups.rows slot p } }) = _
     simp only [hpos, ↓reduceIte, hrem, hc, bind_tc_ok, bind_ok]
   · have hz : p.remaining.val = 0 := by scalar_tac
-    refine ⟨p.remaining, self.client_credits, ?_, fun h => absurd h (by omega),
-      fun _ => ⟨rfl, rfl⟩⟩
+    refine ⟨p.remaining, self.client_credits, ?_, ⟨fun h => absurd h (by omega), fun _ => ⟨rfl, rfl⟩⟩⟩
     show (if p.remaining > 0#u32 then do
         let i ← p.remaining - 1#u32
         let i1 ← self.client_credits - 2#u64
@@ -227,8 +225,8 @@ theorem retry_tcp_spec (self : Dns L S A C Q P X)
       output := q,
       lookups := { self.lookups with
         rows := Aeneas.Std.Array.set (Aeneas.Std.Array.set self.lookups.rows slot p1) slot p2 } }
-  obtain ⟨rem, cred, hsp, h1, h2⟩ := spend_spec self2 slot p2 hrow2 hcred
-  refine ⟨q, ys, rem, cred, ?_, hq, h1, h2⟩
+  obtain ⟨rem, cred, hsp, _hr2⟩ := spend_spec self2 slot p2 hrow2 hcred; obtain ⟨h1, h2⟩ := _hr2
+  refine ⟨q, ys, rem, ⟨cred, ?_, hq, ⟨h1, h2⟩⟩⟩
   have hsl : slot.val < L.val := (row_index self.lookups.rows slot p hrow).1
   rw [DnsEngineRetry.retry_tcp_eq self slot server hsl, hrs, bind_ok]
   have hget : (Aeneas.Std.Array.set self.lookups.rows slot p1).val[slot.val]'(by
@@ -269,8 +267,8 @@ theorem retry_classic_spec (self : Dns L S A C Q P X)
       output := q,
       lookups := { self.lookups with
         rows := Aeneas.Std.Array.set (Aeneas.Std.Array.set self.lookups.rows slot p1) slot p2 } }
-  obtain ⟨rem, cred, hsp, h1, h2⟩ := spend_spec self2 slot p2 hrow2 hcred
-  refine ⟨q, ys, rem, cred, ?_, hq, h1, h2⟩
+  obtain ⟨rem, cred, hsp, _hr1⟩ := spend_spec self2 slot p2 hrow2 hcred; obtain ⟨h1, h2⟩ := _hr1
+  refine ⟨q, ys, rem, ⟨cred, ?_, hq, ⟨h1, h2⟩⟩⟩
   unfold retry.Dns.retry_classic
   have hsl : slot.val < L.val := (row_index self.lookups.rows slot p hrow).1
   simp only [hrs, bind_ok, bind_tc_ok, Array.index_mut_usize, index_set _ slot _ hsl]
@@ -282,6 +280,21 @@ theorem retry_classic_spec (self : Dns L S A C Q P X)
 /-- `finish` of the lookup at list position `at_` in slot `slot`: it leaves
 the lookup list (the other positions keep their order), its credits go back,
 and the rows and the rest of the engine stay. -/
+structure FinishSpec (s0 : Dns L S A C Q P X) (at_ : Std.Usize) (why : Failure)
+    (p : Pending S A) (s' : Dns L S A C Q P X) : Prop where
+  ok_eq : tick.Dns.finish s0 at_ why = ok s'
+  now : s'.now = s0.now
+  config : s'.config = s0.config
+  rtts : s'.rtts = s0.rtts
+  connections : s'.connections = s0.connections
+  connection_count : s'.connection_count = s0.connection_count
+  rows_eq : s'.lookups.rows = s0.lookups.rows
+  count_pred : s'.lookups.count.val = s0.lookups.count.val - 1
+  order_erase : s'.lookups.order.val.take s'.lookups.count.val =
+    (s0.lookups.order.val.take s0.lookups.count.val).eraseIdx at_.val
+  credits_sub : s'.client_credits.val = s0.client_credits.val - (2 * p.remaining.val + 1)
+  output_holds : ∃ ys, QueueProofs.Holds s'.output ys
+
 theorem finish_spec (self : Dns L S A C Q P X)
     (at_ slot : Std.Usize) (why : Failure) (p : Pending S A) (xs : List Queued)
     (hslot : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) self.lookups at_ = ok slot)
@@ -289,15 +302,7 @@ theorem finish_spec (self : Dns L S A C Q P X)
     (hat : at_.val < self.lookups.count.val) (hcnt : self.lookups.count.val ≤ L.val)
     (hout : QueueProofs.Holds self.output xs)
     (hcred : 2 * p.remaining.val + 1 ≤ self.client_credits.val) :
-    ∃ self', tick.Dns.finish self at_ why = ok self' ∧
-      self'.now = self.now ∧ self'.config = self.config ∧ self'.rtts = self.rtts ∧
-      self'.connections = self.connections ∧ self'.connection_count = self.connection_count ∧
-      self'.lookups.rows = self.lookups.rows ∧
-      self'.lookups.count.val = self.lookups.count.val - 1 ∧
-      self'.lookups.order.val.take self'.lookups.count.val =
-        (self.lookups.order.val.take self.lookups.count.val).eraseIdx at_.val ∧
-      self'.client_credits.val = self.client_credits.val - (2 * p.remaining.val + 1) ∧
-      ∃ ys, QueueProofs.Holds self'.output ys := by
+    ∃ self', FinishSpec self at_ why p self' := by
   obtain ⟨hsl, hidx⟩ := row_index self.lookups.rows slot p hrow
   obtain ⟨q, hdrop, hq⟩ := DnsEngineCancel.drop_where_spec
     table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued p.request.handle
@@ -312,14 +317,17 @@ theorem finish_spec (self : Dns L S A C Q P X)
     (UScalar.add_spec (x := i1) (y := 1#u64) (by scalar_tac))
   have hcrval : cr.val = 2 * p.remaining.val + 1 := by
     simp at hi1v hcrv; omega
-  obtain ⟨s, hs, hsrows, hscnt, hsord⟩ := DnsEngineCancel.remove_at_spec
+  obtain ⟨s, _hrm⟩ := DnsEngineCancel.remove_at_spec
     (Pending.Insts.CoreMarkerCopy S A) self.lookups at_ hat hcnt
+  have hs := _hrm.ok_eq; have hsrows := _hrm.rows_eq; have hscnt := _hrm.count_pred; have hsord := _hrm.order_erase
   obtain ⟨c2, hc2, hc2v⟩ := ok_of_spec
     (UScalar.sub_spec (x := self.client_credits) (y := cr) (by scalar_tac))
   obtain ⟨r, q2, hpush, hcase⟩ := QueueProofs.push_spec q ys hq
     (Queued.Failed p.request.handle why)
-  refine ⟨{ self with output := q2, client_credits := c2, lookups := s }, ?_, rfl, rfl, rfl, rfl,
-    rfl, hsrows, hscnt, hsord.1, ?_, ?_⟩
+  refine ⟨{ self with output := q2, client_credits := c2, lookups := s }, {
+    ok_eq := ?_, now := rfl, config := rfl, rtts := rfl, connections := rfl,
+    connection_count := rfl, rows_eq := hsrows, count_pred := hscnt, order_erase := hsord,
+    credits_sub := ?_, output_holds := ?_ }⟩
   · unfold tick.Dns.finish Dns.enqueue
     simp only [hslot, bind_ok, bind_tc_ok, hslL, ↓reduceIte, hidx, lift, hi1, hcr, hs, hc2,
       hdrop, hpush]

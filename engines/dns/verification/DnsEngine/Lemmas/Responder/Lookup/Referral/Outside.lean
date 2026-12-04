@@ -68,7 +68,8 @@ theorem not_terminal {q M : Dns.Message} {qn : Dns.Question} (hq : q.question = 
     (hsel : ¬ Dns.QuestionSelectsType qn.qtype.val Dns.RRType.cname) (cls : Fin (2 ^ 16))
     (hcls : qn.qclass = cls ∨ qn.qclass.val = Dns.RRClass.any) : ¬ Dns.TerminalAnswer q M cls := by
   intro ht
-  obtain ⟨r, hr, -, -, hs, -⟩ := ht qn (by rw [hq]; exact List.mem_singleton_self _) hcls
+  obtain ⟨r, hr, _, _hr4⟩ := ht qn (by rw [hq]; exact List.mem_singleton_self _) hcls
+  obtain ⟨-, hs, -⟩ := _hr4
   rw [hcn r hr] at hs
   exact hsel hs
 
@@ -96,8 +97,8 @@ theorem referral_glue {q M : Dns.Message} {r : Dns.RR}
     (hns : ∃ ns ∈ M.authority, ns.type.val = Dns.RRType.ns ∧ ns.rclass = r.rclass ∧
       ∃ t, ns.rdata = .ns t ∧ Dns.Name.Equiv r.name t ∧ Dns.Name.AtOrBelow t ns.name) :
     Dns.InDomainGlue q M r := by
-  obtain ⟨ns, hm, ht, hc, t, hd, he, hb⟩ := hns
-  exact ⟨hty, ns, hm, hauth ns hm, ht, hc, t, hd, he, hb⟩
+  obtain ⟨ns, hm, ht, _hr2⟩ := hns; obtain ⟨hc, t, hd, _hr3⟩ := _hr2; obtain ⟨he, hb⟩ := _hr3
+  exact ⟨hty, ns, hm, ⟨hauth ns hm, ht, hc, ⟨t, hd, he, hb⟩⟩⟩
 
 /-! ## Outside every zone -/
 
@@ -127,7 +128,7 @@ theorem outside_zone_rules {zones : List (Dns.Zone × Fin (2 ^ 16) × List Dns.R
     intro qn' hqn' h
     rw [hmem qn' hqn'] at h ⊢
     exact h.resolve_right hany
-  refine ⟨⟨hzs, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
+  refine ⟨⟨hzs, ?_, ?_, ⟨?_, ?_, ?_⟩⟩, ?_, ?_, ?_⟩
   · rintro - ⟨qn', hqn', hc, hcl'⟩
     rw [hmem qn' hqn'] at hc hcl'
     exact absurd hc.1 (hout hcl')
@@ -141,13 +142,13 @@ theorem outside_zone_rules {zones : List (Dns.Zone × Fin (2 ^ 16) × List Dns.R
     exact absurd hcon.1 (hreach qn' hqn' _ n han (hcls qn' hqn' hc))
   · intro qn' hqn' hc n han hcon
     exact absurd hcon.1 (hreach qn' hqn' _ n han hc)
-  · rintro source hs - - - ⟨qn', hqn', hc, n, han, hcon, -⟩
+  · rintro source hs - - - ⟨qn', hqn', hc, ⟨n, han, hcon, -⟩⟩
     rw [hcl source hs] at han hc
     exact absurd hcon.1 (hreach qn' hqn' _ n han (hcls qn' hqn' hc))
   · intro qn' hqn' _ hc n han c hcut he
     have heq := reached_eqv hno han
     rw [hmem qn' hqn'] at hc heq
-    obtain ⟨-, -, -, hcuts, -⟩ := hzs
+    obtain ⟨_, _, _, _hr1⟩ := hzs; obtain ⟨hcuts, -⟩ := _hr1
     exact (hout hc (DnsResponderStore.below_trans
       (DnsResponderStore.below_of_eqv (DnsResponderStore.eqv_trans (DnsResponderStore.eqv_symm heq) he))
       (hcuts c hcut).2.1)).elim
@@ -173,7 +174,7 @@ theorem outside_zones (MI : responder.Memory M Z R B O S X) {config : responder.
   intro z hz
   have hr := hg.zones z hz
   obtain ⟨p, hp, rfl⟩ := DnsResponderLookupExact.mem_zones MI s hz
-  refine outside_zone_rules _ hr.1 (fun r h => (hr.2.2.2.2 r h).1) hq hany (fun hc => ?_) hans
+  refine outside_zone_rules _ hr.zone_structure (fun r h => (hr.in_zone r h).1) hq hany (fun hc => ?_) hans
   have hv : ((zoneRows MI s)[p]).class.val = qn.qclass.val := (congrArg Fin.val hc).symm
   exact hnone p hp hp (UScalar.eq_of_val_eq (by rw [hv, hcls]))
 
@@ -225,7 +226,7 @@ theorem follow_outside (MI : responder.Memory M Z R B O S X) (s : responder.Serv
   subst hcf
   simp only [ok.injEq, Prod.mk.injEq] at h
   obtain ⟨rfl, rfl, rfl⟩ := h
-  refine ⟨rfl, ?_, st, bl, hst, hbl, ?_⟩ <;> cases bl <;> simp at h2 <;> simp [← h2]
+  refine ⟨rfl, ?_, st, ⟨bl, hst, hbl, ?_⟩⟩ <;> cases bl <;> simp at h2 <;> simp [← h2]
 
 /-! ## The reply for a name outside every zone held -/
 
@@ -246,7 +247,7 @@ theorem echo_rules_ede (H : Dns.Header) (q : Dns.Question) (hv : q.qname.Valid) 
   have hadd : (DnsResponderTrunc.reply H [q] [] [] oo []).additionalRRs = [] := by
     rw [DnsResponderTrunc.reply_additionalRRs]
   have hopt := DnsResponderTrunc.reply_opt H [q] [] [] oo []
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨⟨?_, ?_, ?_, ⟨?_, ?_, ?_⟩⟩, ⟨?_, ?_, ?_, ⟨?_, ?_, ?_, ⟨?_, ?_, ?_, ⟨?_, ?_, ?_⟩⟩⟩⟩, ?_, ⟨?_, ?_, ?_, ?_⟩⟩
   · intro x hx; simp [DnsResponderTrunc.reply] at hx; subst hx; exact hv
   · intro r hr; simp [DnsResponderTrunc.reply] at hr
   · intro r hr; simp [DnsResponderTrunc.reply] at hr
@@ -337,8 +338,9 @@ theorem outside_content (MI : responder.Memory M Z R B O S X) {config : responde
   have hraa : rp.aa = false := by subst hrp; cases bl <;> rfl
   have hqcl : rp.qclass = asked.class := by subst hrp; cases bl <;> rfl
   have hid : Q.id.val < 2 ^ 16 := by scalar_tac
-  obtain ⟨-, a2, -, a4, -, -, -, a8, -⟩ := header_of Q.id.val (flagsAT Q.flags.val rp.rcode.val rp.aa false)
+  have _hhdr := header_of Q.id.val (flagsAT Q.flags.val rp.rcode.val rp.aa false)
     hid (flagsAT_lt _ _ _ _)
+  have a2 := _hhdr.qr; have a4 := _hhdr.aa; have a8 := _hhdr.z_val
   have hz : (hdrOf Q rp).z.val < 4 := by simp only [hdrOf]; rw [a8, fa_z]; omega
   have hqr : (hdrOf Q rp).qr = true := by simp only [hdrOf]; rw [a2, fa_qr]; rfl
   have haa : (hdrOf Q rp).aa = false := by simp only [hdrOf]; rw [a4, fa_aa, hraa]; rfl
@@ -363,8 +365,19 @@ theorem outside_content (MI : responder.Memory M Z R B O S X) {config : responde
   have hany : q.qclass.val ≠ Dns.RRClass.any := by
     have : Dns.RRClass.any = 255 := rfl
     omega
-  refine ⟨by rw [hfull]; exact hfits, by rw [hfull]; exact hsend, by rw [hfull]; exact hrules, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, Dns.Run.cnameLoopSignalled_of_no_cname fun x hx => by rw [hans] at hx; cases hx⟩
+  refine {
+    fits := (by rw [hfull]; exact hfits),
+    send := (by rw [hfull]; exact hsend),
+    rules := (by rw [hfull]; exact hrules),
+    aa := ?_,
+    rrsets := ?_,
+    addrs := ?_,
+    zones := ?_,
+    extraNotGlue := ?_,
+    extraSep := ?_,
+    auth := ?_,
+    glue := ?_,
+    loop := (Dns.Run.cnameLoopSignalled_of_no_cname fun x hx => by rw [hans] at hx; cases hx) }
   · intro h
     rw [full_header, haa] at h
     cases h
@@ -405,7 +418,7 @@ theorem outside_eq (MI : responder.Memory M Z R B O S X) (s : responder.Server M
   unfold responder.resolve.Server.outside at h
   obtain ⟨st, hst, h⟩ := DnsResponderLookupFrame.bind_eq_ok h
   obtain ⟨bl, hbl, h⟩ := DnsResponderLookupFrame.bind_eq_ok h
-  refine ⟨?_, st, bl, hst, hbl, ?_⟩ <;> cases bl <;> simp at h <;> simp [← h]
+  refine ⟨?_, st, bl, ⟨hst, hbl, ?_⟩⟩ <;> cases bl <;> simp at h <;> simp [← h]
 
 
 end DnsResponderLookupReferral

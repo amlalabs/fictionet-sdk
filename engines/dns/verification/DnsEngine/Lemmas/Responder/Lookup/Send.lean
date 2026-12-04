@@ -77,7 +77,7 @@ held SOA with another TTL (a negative answer's) or a CNAME made from a held
 DNAME. -/
 theorem fromZones_send {held : List Dns.RR} (hheld : ∀ a ∈ held, HeldSend a) {x : Dns.RR}
     (hx : FromZones held x) (httl : x.ttlRaw.val < 2 ^ 31) : HeldSend x := by
-  rcases hx with ⟨a, ha, hxa⟩ | ⟨a, ha, hsoa, -, hxa⟩ | ⟨d, hd, hdt, hct, hcl, htl, n, hn, hv⟩
+  rcases hx with ⟨a, ha, hxa⟩ | ⟨a, ha, hsoa, ⟨-, hxa⟩⟩ | ⟨d, hd, hdt, ⟨hct, hcl, htl, ⟨n, hn, hv⟩⟩⟩
   · obtain ⟨h1, h2, h3, h4⟩ := hheld a ha
     rw [hxa]
     exact ⟨h1, h2, h3, h4⟩
@@ -89,7 +89,10 @@ theorem fromZones_send {held : List Dns.RR} (hheld : ∀ a ∈ held, HeldSend a)
     exact absurd h (by decide)
   · obtain ⟨-, -, h3, -⟩ := hheld d hd
     refine ⟨httl, ?_, by rw [hcl]; exact h3, fun h => ?_⟩
-    · rw [hct]; simp only [DnsResponderStore.ZoneType, Dns.RRType.cname]; omega
+    · rw [hct]; simp only [Dns.RRType.cname]
+      exact {
+        ne_zero := by omega, ne_opt := by omega, ne_tkey := by omega, ne_tsig := by omega,
+        not_qtype := by omega }
     · rw [hct] at h; exact absurd h (by decide)
 
 /-- An RR the lookup takes from the zones has its TTL in the low 31 bits:
@@ -97,7 +100,7 @@ a held RR's, at most a held SOA's (the negative answer's TTL, RFC 2308 5), or
 a held DNAME's (RFC 6672 3.1). -/
 theorem fromZones_ttl {held : List Dns.RR} (hheld : ∀ a ∈ held, HeldSend a) {x : Dns.RR}
     (hx : FromZones held x) : x.ttlRaw.val < 2 ^ 31 := by
-  rcases hx with ⟨a, ha, hxa⟩ | ⟨a, ha, -, hle, -⟩ | ⟨d, hd, -, -, -, htl, -⟩
+  rcases hx with ⟨a, ha, hxa⟩ | ⟨a, ha, -, ⟨hle, -⟩⟩ | ⟨d, hd, -, ⟨-, -, htl, -⟩⟩
   · rw [hxa]; exact (hheld a ha).ttl
   · exact Nat.lt_of_le_of_lt hle (hheld a ha).ttl
   · rw [htl]; exact (hheld d hd).ttl
@@ -140,8 +143,8 @@ theorem senderRules_full (query : Slice U8) (h12 : 12 ≤ query.val.length) (Q :
     (L : Secs) (hsend : ∀ x ∈ L.all, HeldSend x)
     (hadd : ∀ x ∈ L.gl ++ L.ex, x.type.val = Dns.RRType.a ∨ x.type.val = Dns.RRType.aaaa) :
     Dns.SenderRules (fullOf payload Q rp q L) := by
-  obtain ⟨eqr, -, -, -, -, -, -, -, -, ez, -⟩ :=
-    hdr_facts query.val h12 Q.id.val Q.flags.val rp.rcode.val rp.aa hid hfl _ rfl
+  have _hhf := hdr_facts query.val h12 Q.id.val Q.flags.val rp.rcode.val rp.aa hid hfl _ rfl
+  have eqr := _hhf.qr; have ez := _hhf.z_lt
   have hid16 : Q.id.val < 2 ^ 16 := by scalar_tac
   have hrcv := full_rcode payload Q rp q L hid16 hrc
   have hrec := full_records payload Q rp q L
@@ -157,7 +160,7 @@ theorem senderRules_full (query : Slice U8) (h12 : 12 ≤ query.val.length) (Q :
     cases r with
     | opt o => exact Or.inl ⟨o, rfl⟩
     | rr x => exact Or.inr ⟨x, rfl, (full_additional_rr payload Q rp q L x).mp hr⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ⟨?_, ?_, ?_, ⟨?_, ?_, ?_, ⟨?_, ?_, ?_⟩⟩⟩⟩
   · rw [full_header]; exact ez
   · left
     rw [hrcv, full_header]
@@ -168,8 +171,8 @@ theorem senderRules_full (query : Slice U8) (h12 : 12 ≤ query.val.length) (Q :
   · intro r hr
     rw [hrec] at hr
     have hk := (hsend r hr).kind
-    simp only [Dns.RRType.isQueryOnly, DnsResponderStore.ZoneType] at hk ⊢
-    simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
+    have hq := hk.not_qtype
+    simp only [Dns.RRType.isQueryOnly, Bool.and_eq_false_iff, decide_eq_false_iff_not]
     omega
   · intro r hr; rw [hrec] at hr; exact (hsend r hr).srv
   · intro r hr x hrx hcl
@@ -183,13 +186,13 @@ theorem senderRules_full (query : Slice U8) (h12 : 12 ≤ query.val.length) (Q :
     simp only [Dns.RRClass.any]
     omega
   · intro r hr
-    have := (hsend r (hall r (by simpa [fullOf, DnsResponderTrunc.reply] using hr))).kind
-    simp only [DnsResponderStore.ZoneType] at this
-    omega
+    have hk := (hsend r (hall r (by simpa [fullOf, DnsResponderTrunc.reply] using hr))).kind
+    exact hk.ne_tsig
   · intro r hr ht
     rw [hadr] at hr
-    have := (hsend r (haddAll r hr)).kind
-    simp only [DnsResponderStore.ZoneType] at this
+    have hk := (hsend r (haddAll r hr)).kind
+    have h1 := hk.ne_zero; have h2 := hk.ne_opt; have h3 := hk.ne_tkey
+    have h4 := hk.ne_tsig; have h5 := hk.not_qtype
     omega
   · intro o ho
     rw [full_opt] at ho

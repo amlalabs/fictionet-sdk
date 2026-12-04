@@ -65,17 +65,17 @@ theorem base_of {config : responder.Config} {s : responder.Server M Z R B O S X}
     fun k hk => hg.zones _ (zoneOf_mem MI s k hk)
   refine ⟨fun k hk a ha => ?_, fun i j hi hj hij hc => ?_, fun k hk a ha hat => ?_, fun k hk => ?_⟩
   · rw [clOf_eq MI s hk, orgOf_eq MI s hk]
-    exact (hz k hk).2.2.2.2 a ha
+    exact (hz k hk).in_zone a ha
   · rw [orgOf_eq MI s hi, orgOf_eq MI s hj]
     rw [clOf_eq MI s hi, clOf_eq MI s hj] at hc
     exact hg.origins i j hi hj hij (fin16_inj hc)
   · rw [orgOf_eq MI s hk]
-    have hs := (hz k hk).1
-    obtain ⟨c, hc, he⟩ := hs.2.2.2.2.2.2 a ha ((hz k hk).2.2.2.2 a ha).1 hat
+    have hs := (hz k hk).structure_sans
+    obtain ⟨c, hc, he⟩ := hs.ds_at_cut a ha ((hz k hk).in_zone a ha).1 hat
     intro hae
-    exact (hs.2.2.1 c hc).2.2.1 (eqv_trans (eqv_symm he) hae)
+    exact (hs.cuts_ok c hc).2.2.1 (eqv_trans (eqv_symm he) hae)
   · rw [orgOf_eq MI s hk]
-    obtain ⟨a, ha, hae, -, hat, -⟩ := (hz k hk).1.2.1
+    obtain ⟨a, ha, hae, _hr5⟩ := (hz k hk).structure_sans.soa; obtain ⟨-, hat, -⟩ := _hr5
     exact ⟨a, ha, hae, hat⟩
 
 /-- The policy every store call keeps. -/
@@ -90,7 +90,8 @@ theorem Cuts.of_good {config : responder.Config} {s : responder.Server M Z R B O
     (hg : StoreGood MI config s) : Cuts MI s := by
   refine ⟨⟨hg.rrsets, hg.owned, fun p j hp hj hjp b hb hbt hbc hbe => ?_⟩,
     fun i j hi hj hij hc hji => ?_, hg.nodup⟩
-  · obtain ⟨r, hr, hre, hrc, hrt⟩ := ((zoneRules_iff _ _ _).mp (hg.zones _ (zoneOf_mem MI s p hp))).1
+  · obtain ⟨r, hr, hre, _hr4⟩ := ((zoneRules_iff _ _ _).mp (hg.zones _ (zoneOf_mem MI s p hp))).1
+    obtain ⟨hrc, hrt⟩ := _hr4
     rw [orgOf_eq MI s hp] at hbe
     rw [clOf_eq MI s hp] at hbc
     have hrb : Dns.SameRRSet r b :=
@@ -183,7 +184,7 @@ theorem Cuts.of_view {s s' : responder.Server M Z R B O S X} (hv : SameView MI s
 theorem cutsOf_grow (origin : Dns.Name) (rs rs' : List Dns.RR) (h : ∀ r ∈ rs, r ∈ rs') :
     ∀ c ∈ cutsOf origin rs, ∃ c' ∈ cutsOf origin rs', Dns.Name.AtOrBelow c c' := by
   intro c hc
-  obtain ⟨r, hr, hk, hb, hne, rfl⟩ := (cutsOf_props origin rs).1 c hc
+  obtain ⟨r, hr, hk, _hr3⟩ := (cutsOf_props origin rs).1 c hc; obtain ⟨hb, hne, rfl⟩ := _hr3
   exact (cutsOf_props origin rs').2.2 r (h r hr) hk hb hne
 
 /-- `best_zone_loop`: the zone it returns is of the CLASS with the name at or
@@ -223,7 +224,7 @@ theorem best_zone_max (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
         ¬ Dns.Name.AtOrBelow n (orgOf MI s j)) := by
     intro best bl i hi hs hn
     refine ⟨fun b hb => ?_, fun hb j hj hc hbl => hn hb j (by omega) hj hc hbl⟩
-    obtain ⟨h1, h2, h3, h4, h5⟩ := hs b hb
+    obtain ⟨h1, h2, h3, _hr2⟩ := hs b hb; obtain ⟨h4, h5⟩ := _hr2
     refine ⟨h1, h2, h3, fun j hj hc hbl => ?_⟩
     rw [← h4]
     exact h5 j (by omega) hj hc hbl
@@ -266,8 +267,8 @@ theorem best_zone_max (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
       intro hnc e1 e2
       refine ih b1 l1 i1 r (by omega) (fun b hb => ?_) (fun hb j hj hjl hc hbl => ?_) h
       · rw [e1] at hb
-        obtain ⟨h1, h2, h3, h4, h5⟩ := hs b hb
-        refine ⟨h1, h2, h3, by rw [e2]; exact h4, fun j hj hjl hc hbl => ?_⟩
+        obtain ⟨h1, h2, h3, _hr1⟩ := hs b hb; obtain ⟨h4, h5⟩ := _hr1
+        refine ⟨h1, h2, h3, ⟨by rw [e2]; exact h4, fun j hj hjl hc hbl => ?_⟩⟩
         rw [e2]
         by_cases hji : j = i.val
         · rw [hji] at hc hbl
@@ -296,8 +297,7 @@ theorem best_zone_max (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
       refine ih b1 l1 i1 r (by omega) (fun b hb' => ?_) (fun hb' => by rw [e1] at hb'; cases hb') h
       rw [e1, Option.some.injEq] at hb'
       rw [← hb']
-      refine ⟨by rw [hlen]; exact hi, hc, by rw [hoi]; exact hb, by rw [hoi]; exact e2,
-        fun j hj hjl hcj hbj => ?_⟩
+      refine ⟨by rw [hlen]; exact hi, hc, by rw [hoi]; exact hb, ⟨by rw [hoi]; exact e2, fun j hj hjl hcj hbj => ?_⟩⟩
       rw [e2]
       by_cases hji : j = i.val
       · have : (orgOf MI s j).length = on.length := by rw [hji, hoi]
@@ -305,7 +305,8 @@ theorem best_zone_max (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
       · have hj' : j < i.val := by omega
         rcases hbt with hbn | ⟨b0, hb0, hlt0⟩
         · exact absurd hbj (hn hbn j hj' hjl hcj)
-        · have := (hs b0 hb0).2.2.2.2 j hj' hjl hcj hbj
+        · obtain ⟨-, -, -, hrest⟩ := hs b0 hb0
+          have := hrest.2 j hj' hjl hcj hbj
           omega
     split at hp
     · rename_i hcz
@@ -440,8 +441,10 @@ theorem cut_partner_ok (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
         simp only at h
         split at h
         · rename_i hout
-          obtain ⟨hzl2, j, hj, y, on', hy, hjz, hne2, hk, hc2, hon', he⟩ :=
-            delegating_spec MI hlaw hg best hbv _ ho2 outer rfl
+          obtain ⟨_hd⟩ := delegating_spec MI hlaw hg best hbv _ ho2 outer rfl
+          have hzl2 := _hd.hzl; let j := _hd.j; have hj := _hd.hj; let y := _hd.rr; let on' := _hd.origin
+          have hy := _hd.rr_eq; have hjz := _hd.zone_eq; have hne2 := _hd.ne_zone
+          have hk := _hd.kind_ns; have hc2 := _hd.class_eq; have hon' := _hd.origin_at; have he := _hd.name_equiv
           have hyZ : y ∈ zoneRRs MI s zone.val :=
             (mem_zoneRRs MI s _ y).mpr ⟨j, hj, by rw [hjz, hout], hy⟩
           have hyt : y.type.val = Dns.RRType.ns := by
@@ -456,13 +459,13 @@ theorem cut_partner_ok (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
             simp only [ok.injEq, core.result.Result.Ok.injEq] at h
             subst h
             simp only [PartnerOut]
-            exact ⟨hk2, hbl, hbz', hcb, Or.inr ⟨hnb, y, hyZ, hyt, hye⟩⟩
+            exact ⟨hk2, hbl, hbz', ⟨hcb, Or.inr ⟨hnb, y, hyZ, ⟨hyt, hye⟩⟩⟩⟩
           · split at h
             · rename_i hk2
               simp only [ok.injEq, core.result.Result.Ok.injEq] at h
               subst h
               simp only [PartnerOut]
-              exact Or.inr ⟨hk2, best.val, hbl, hbz', hcb, hnb, y, hyZ, hyt, hye⟩
+              exact Or.inr ⟨hk2, best.val, hbl, ⟨hbz', hcb, hnb, ⟨y, hyZ, hyt, hye⟩⟩⟩
             · simp at h
         · simp at h
     · rename_i heq
@@ -492,13 +495,14 @@ theorem cut_partner_ok (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
           exact Or.inl ⟨hmax, fun _ _ j hj hjz b hb hbt hbc hbe =>
             delegating_none_rrs MI hlaw hg zone hz ho2 j hj hjz b hb hbt hbc hbe⟩
         | some other =>
-          obtain ⟨hzl2, j, hj, y, on', hy, hjz, hne, hk, hc2, hon', he⟩ :=
-            delegating_spec MI hlaw hg zone hz _ ho2 other rfl
+          obtain ⟨_hd⟩ := delegating_spec MI hlaw hg zone hz _ ho2 other rfl
+          have hzl2 := _hd.hzl; let j := _hd.j; have hj := _hd.hj; let y := _hd.rr; let on' := _hd.origin
+          have hy := _hd.rr_eq; have hjz := _hd.zone_eq; have hne := _hd.ne_zone
+          have hk := _hd.kind_ns; have hc2 := _hd.class_eq; have hon' := _hd.origin_at; have he := _hd.name_equiv
           obtain ⟨hzo, hzoc⟩ := zone_of_row MI hg hj
           rw [hjz] at hzo
           simp only [PartnerOut]
-          refine ⟨hc.1, hzo, fun he' => hne (UScalar.eq_of_val_eq he'), ?_,
-            Or.inl ⟨hnz, y, (mem_zoneRRs MI s _ y).mpr ⟨j, hj, by rw [hjz], hy⟩, ?_, ?_⟩⟩
+          refine ⟨hc.1, hzo, fun he' => hne (UScalar.eq_of_val_eq he'), ⟨?_, Or.inl ⟨hnz, y, (mem_zoneRRs MI s _ y).mpr ⟨j, hj, by rw [hjz], hy⟩, ⟨?_, ?_⟩⟩⟩⟩
           · rw [clOf_eq MI s hzo, hcz]
             congr 1
             have := hzoc

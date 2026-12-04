@@ -212,15 +212,15 @@ theorem name_exists_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
         cases c
         · right
           refine ⟨?_, i1, hi1, by simpa using hnext⟩
-          rintro ⟨h, y', hy', -, hb'⟩
+          rintro ⟨h, y', hy', ⟨-, hb'⟩⟩
           rw [hy.rr, Option.some.injEq] at hy'; subst hy'
           exact absurd (hcv.mpr hb') (by simp)
         · left
-          exact ⟨⟨hil, y, hy.rr, hz, hcv.mp rfl⟩, rfl⟩
+          exact ⟨⟨hil, y, hy.rr, ⟨hz, hcv.mp rfl⟩⟩, rfl⟩
       · rw [ite_f hz]
         right
         refine ⟨?_, i1, hi1, hnext⟩
-        rintro ⟨h, y', -, hz', -⟩
+        rintro ⟨h, y', -, ⟨hz', -⟩⟩
         exact hz hz')
     (by
       intro i hi
@@ -282,8 +282,8 @@ theorem best_zone_loop_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config :
     simp only [this, ↓reduceIte, ok.injEq] at h
     subst h
     refine ⟨bl, fun b hb => ?_, fun hb j hj _ => hbest.2 hb j hj (by omega)⟩
-    obtain ⟨h1, h2, h3, h4, h5⟩ := hbest.1 b hb
-    exact ⟨h1, h2, h3, h4, fun j hj _ => h5 j hj (by omega)⟩
+    obtain ⟨h1, h2, h3, _hr9⟩ := hbest.1 b hb; obtain ⟨h4, h5⟩ := _hr9
+    exact ⟨h1, h2, h3, ⟨h4, fun j hj _ => h5 j hj (by omega)⟩⟩
   | succ k ih =>
     intro best bl i r hk hbest h
     rw [responder.store.Server.best_zone_loop] at h
@@ -292,8 +292,8 @@ theorem best_zone_loop_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config :
     · simp only [hlt, ↓reduceIte, ok.injEq] at h
       subst h
       refine ⟨bl, fun b hb => ?_, fun hb j hj _ => hbest.2 hb j hj (by simp only [UScalar.lt_equiv] at hlt; omega)⟩
-      obtain ⟨h1, h2, h3, h4, h5⟩ := hbest.1 b hb
-      exact ⟨h1, h2, h3, h4, fun j hj _ => h5 j hj (by simp only [UScalar.lt_equiv] at hlt; omega)⟩
+      obtain ⟨h1, h2, h3, _hr8⟩ := hbest.1 b hb; obtain ⟨h4, h5⟩ := _hr8
+      exact ⟨h1, h2, h3, ⟨h4, fun j hj _ => h5 j hj (by simp only [UScalar.lt_equiv] at hlt; omega)⟩⟩
     have hi : i.val < s.zones_len.val := by simpa using hlt
     obtain ⟨hil, hzr⟩ := zone_view MI hlaw hg i hi
     simp only [hlt, ↓reduceIte, hzr, bind_ok] at h
@@ -310,8 +310,8 @@ theorem best_zone_loop_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config :
       intro hnot
       have e : i1.val = i.val + 1 := by simpa using hi1v
       refine ⟨fun b hb => ?_, fun hb j hj hji hc hbl => ?_⟩
-      · obtain ⟨h1, h2, h3, h4, h5⟩ := hbest.1 b hb
-        refine ⟨h1, h2, h3, h4, fun j hj hji hc hbl => ?_⟩
+      · obtain ⟨h1, h2, h3, _hr7⟩ := hbest.1 b hb; obtain ⟨h4, h5⟩ := _hr7
+        refine ⟨h1, h2, h3, ⟨h4, fun j hj hji hc hbl => ?_⟩⟩
         by_cases hje : j = i.val
         · subst hje; exact (hnot hc hbl).2 b hb
         · exact h5 j hj (by omega) hc hbl
@@ -342,13 +342,13 @@ theorem best_zone_loop_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config :
           have e : i1.val = i.val + 1 := by simpa using hi1v
           refine ⟨fun b hb => ?_, fun hb => by cases hb⟩
           simp only [Option.some.injEq] at hb; subst hb
-          refine ⟨hil, hc', hbl1, hl3v, fun j hj hji hcj hblj => ?_⟩
+          refine ⟨hil, hc', hbl1, ⟨hl3v, fun j hj hji hcj hblj => ?_⟩⟩
           by_cases hje : j = i.val
           · subst hje; omega
           · cases best with
             | none => exact absurd hblj (hbest.2 rfl j hj (by omega) hcj)
             | some b0 =>
-              obtain ⟨-, -, -, -, h5⟩ := hbest.1 b0 rfl
+              obtain ⟨_, _, _, _hr6⟩ := hbest.1 b0 rfl; obtain ⟨-, h5⟩ := _hr6
               have := h5 j hj (by omega) hcj hblj
               simp only [ok.injEq] at hbt; subst hbt
               simp only [decide_eq_true_eq, gt_iff_lt] at hbt1
@@ -405,7 +405,7 @@ theorem StagedName.moves (hlaw : DnsResponderArena.MemoryLawful MI) {s s' : resp
     {rp rp' : responder.write.Reply} {at_ : Usize} {m : Dns.Name} (h : StagedName MI s rp at_ m)
     (hm : Moves MI rp.staged.val s rp s' rp') : StagedName MI s' rp' at_ m := by
   intro st' h'
-  obtain ⟨st, -, -, hst, -⟩ := hlaw.2.2.2.2.1 s.arenas.stage
+  obtain ⟨st, _, _, _hr5⟩ := hlaw.stage s.arenas.stage; obtain ⟨hst, -⟩ := _hr5
   obtain ⟨st'', h'', -, htk⟩ := hm.keeps.stage hst
   rw [h', ok.injEq] at h''; subst h''
   have h1 := h st hst
@@ -419,13 +419,20 @@ theorem StagedName.head {s : responder.Server M Z R B O S X} {rp : responder.wri
 theorem keeps_rows {k : Nat} {s s' : responder.Server M Z R B O S X} (h : Keeps MI k s s') :
     recordRows MI s' = recordRows MI s ∧ octetsOf MI s' = octetsOf MI s ∧ s'.records_len = s.records_len ∧
       s'.zones_len = s.zones_len := by
-  obtain ⟨t, t2, rfl, -, -⟩ := h; exact ⟨rfl, rfl, rfl, rfl⟩
+  obtain ⟨t, t2, rfl, _hr4⟩ := h; obtain ⟨-, -⟩ := _hr4; exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- An RR of a row of zone `z` owned by `m` that QTYPE `qtype` selects. -/
+structure SelRRAt (rows : List responder.RecordRow) (o : Dns.Bytes) (z : Usize) (qtype : U16) (m : Dns.Name)
+    (x : Dns.RR) (r : responder.RecordRow) : Prop where
+  mem : r ∈ rows
+  rr : rrOf o r = some x
+  zone_eq : r.zone = z
+  selects : Dns.QuestionSelectsType qtype.val r.kind.val
+  name_equiv : Dns.Name.Equiv x.name m
+
 def SelRR (rows : List responder.RecordRow) (o : Dns.Bytes) (z : Usize) (qtype : U16) (m : Dns.Name)
     (x : Dns.RR) : Prop :=
-  ∃ r ∈ rows, rrOf o r = some x ∧ r.zone = z ∧ Dns.QuestionSelectsType qtype.val r.kind.val ∧
-    Dns.Name.Equiv x.name m
+  ∃ r, SelRRAt rows o z qtype m x r
 
 /-- Every RR of a row of `rows` of zone `z` owned by `m` that QTYPE `qtype`
 selects has a copy in `A`. -/
@@ -455,18 +462,21 @@ theorem add_answer_ainv (hlaw : DnsResponderArena.MemoryLawful MI)
       d.val + ((recordRows MI s)[i.val]'hil).data_len.val = rp'.staged.val ∧
       ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s'.arenas.stage = ok st →
         Dns.Wire.At (wireOf (st.val.take rp'.staged.val)) d.val (Dns.flatRData y.rdata) := by
-  obtain ⟨hg, hd, L, hb, hf, ho, ha⟩ := hI
+  have _hs2 := hI; have hg := _hs2.good; have hd := _hs2.data; obtain ⟨L, hb, hf, _hr3⟩ := _hs2.rows
+  obtain ⟨ho, ha⟩ := _hr3
   obtain ⟨Ls, hLs⟩ := stageLen_of MI hlaw s
   obtain ⟨hmv, -⟩ := add_moves MI hlaw s rp .Answer i .Own rp.staged.val le_rfl Ls hLs h
   obtain ⟨hg', hd'⟩ := keeps_good MI hmv.keeps hg
   obtain ⟨e1, e2, e3, hadd⟩ := add_built MI hlaw hg rp L .Answer i .Own [] hi hb ho
     (fun a l h => by cases h) h
   refine ⟨hmv, ⟨e1, e2, e3⟩, fun d hdd => ?_⟩
-  obtain ⟨hil, y, hy, hb', hdl, hat⟩ := hadd d hdd
+  obtain ⟨hil, y, hy, _hr1⟩ := hadd d hdd; obtain ⟨hb', hdl, hat⟩ := _hr1
   have hyh := held_of_row MI s i.val hil hy
   rw [hd] at hyh
-  refine ⟨hil, y, hy, ⟨hg', by rw [hd', hd], _, hb', allFrom_add hf (Or.inl ⟨y, hyh, rfl⟩) (by simp [rank]),
-    open_add _ ho, ?_⟩, hdl, hat⟩
+  refine ⟨hil, y, hy, ⟨{
+    good := hg',
+    data := (by rw [hd', hd]),
+    rows := ⟨_, hb', allFrom_add hf (Or.inl ⟨y, hyh, rfl⟩) (by simp [rank]), ⟨open_add _ ho, ?_⟩⟩ }, hdl, hat⟩⟩
   show L.an ++ [{ y with «name» := y.name }] = A ++ [y]
   rw [ha]
 
@@ -494,7 +504,7 @@ theorem node_loop0_end (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
       obtain ⟨rfl, rfl, rfl⟩ := h
       cases hst
       obtain ⟨I1, hrc, haa, hbl⟩ := hn1 (branch_cont hcf)
-      exact ⟨rfl, _, I1, haa, hbl, fun _ => hrc, fun h' => absurd h0 h'⟩
+      exact ⟨rfl, _, I1, ⟨haa, hbl, fun _ => hrc, fun h' => absurd h0 h'⟩⟩
     · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
       rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl, rfl⟩ := h
@@ -509,7 +519,7 @@ theorem node_loop0_end (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
     · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl, rfl⟩ := h
       cases hst
-      exact ⟨rfl, _, hn1 (branch_cont hcf), e2, e3, fun h' => absurd h' h0, fun _ => e1⟩
+      exact ⟨rfl, _, hn1 (branch_cont hcf), ⟨e2, e3, fun h' => absurd h' h0, fun _ => e1⟩⟩
     · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
       rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl, rfl⟩ := h
@@ -540,7 +550,7 @@ theorem node_loop1_end (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
       obtain ⟨rfl, rfl, rfl⟩ := h
       cases hst
       obtain ⟨I1, hrc, haa, hbl⟩ := hn1 (branch_cont hcf)
-      exact ⟨rfl, _, I1, haa, hbl, fun _ => hrc, fun h' => absurd h0 h'⟩
+      exact ⟨rfl, _, I1, ⟨haa, hbl, fun _ => hrc, fun h' => absurd h0 h'⟩⟩
     · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
       rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl, rfl⟩ := h
@@ -555,7 +565,7 @@ theorem node_loop1_end (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
     · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl, rfl⟩ := h
       cases hst
-      exact ⟨rfl, _, hn1 (branch_cont hcf), e2, e3, fun h' => absurd h' h0, fun _ => e1⟩
+      exact ⟨rfl, _, hn1 (branch_cont hcf), ⟨e2, e3, fun h' => absurd h' h0, fun _ => e1⟩⟩
     · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
       rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl, rfl⟩ := h
@@ -563,7 +573,7 @@ theorem node_loop1_end (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
       cases hst
 
 
-theorem sameRR_refl' (a : Dns.RR) : Dns.SameRR a a := ⟨⟨rfl, rfl, rfl, rfl, fun _ => rfl⟩, rfl⟩
+theorem sameRR_refl' (a : Dns.RR) : Dns.SameRR a a := ⟨⟨rfl, rfl, rfl, ⟨rfl, fun _ => rfl⟩⟩, rfl⟩
 
 /-- `node`'s scan (node_loop0) never goes on to another name. -/
 theorem node_loop0_no_next (hlaw : DnsResponderArena.MemoryLawful MI) (z at_ : Usize) (qtype : U16) (fresh : Bool) :
@@ -757,19 +767,19 @@ theorem besideAt_iff {config : responder.Config} {s : responder.Server M Z R B O
         (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.2 qtype.val m := by
   have hf := DnsResponderLookupNegative.zone_rr_facts MI hg z.val hzl
   constructor
-  · rintro ⟨hb, r, hr, y, hy, hrz, hrk, he⟩
+  · rintro ⟨hb, r, hr, ⟨y, hy, hrz, ⟨hrk, he⟩⟩⟩
     have hyM : y ∈ (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.2 := by
       show y ∈ zoneRRs MI s z.val
       simp only [zoneRRs, List.mem_filterMap, List.mem_filter, decide_eq_true_eq]
       exact ⟨r, ⟨hr, by rw [hrz]⟩, hy⟩
-    refine ⟨hb, y, hyM, (hf y hyM).1, he, ?_⟩
+    refine ⟨hb, y, hyM, ⟨(hf y hyM).1, he, ?_⟩⟩
     obtain ⟨hty, -, -⟩ := rrOf_fields hy
     rw [hty, fin16_val, hrk]
-  · rintro ⟨hb, y, hyM, -, he, hyt⟩
+  · rintro ⟨hb, y, hyM, ⟨-, he, hyt⟩⟩
     have hyM' : y ∈ zoneRRs MI s z.val := hyM
     simp only [zoneRRs, List.mem_filterMap, List.mem_filter, decide_eq_true_eq] at hyM'
     obtain ⟨r, ⟨hr, hrz⟩, hy⟩ := hyM'
-    refine ⟨hb, r, hr, y, hy, UScalar.eq_of_val_eq hrz, ?_, he⟩
+    refine ⟨hb, r, hr, ⟨y, hy, UScalar.eq_of_val_eq hrz, ⟨?_, he⟩⟩⟩
     obtain ⟨hty, -, -⟩ := rrOf_fields hy
     rw [kind_eq_iff, ← hyt, hty, fin16_val]
 

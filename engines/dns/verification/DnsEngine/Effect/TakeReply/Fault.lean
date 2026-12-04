@@ -70,9 +70,9 @@ theorem others_live_loop_spec (p : Pending S A) (k count : Std.Usize) :
         simp only [hlt, ↓reduceIte, hne, Bool.false_eq_true, ho1, bind_ok, bind_tc_ok, hb]
       · rw [hbiff]
         constructor
-        · rintro ⟨j, h1, h2, h3, h4⟩; exact ⟨j, by simp at ho1v; omega, h2, h3, h4⟩
-        · rintro ⟨j, h1, h2, h3, h4⟩
-          refine ⟨j, ?_, h2, h3, h4⟩
+        · rintro ⟨j, h1, h2, ⟨h3, h4⟩⟩; exact ⟨j, by simp at ho1v; omega, h2, ⟨h3, h4⟩⟩
+        · rintro ⟨j, h1, h2, ⟨h3, h4⟩⟩
+          refine ⟨j, ?_, h2, ⟨h3, h4⟩⟩
           have : j ≠ other.val := by rw [hk]; exact h3
           simp at ho1v; omega
     · have hne : (other != k) = true := by simp [bne_iff_ne, hk]
@@ -82,15 +82,15 @@ theorem others_live_loop_spec (p : Pending S A) (k count : Std.Usize) :
           simp only [hlt, ↓reduceIte, hne, hrm, decide_eq_true hr, ho1, bind_ok, bind_tc_ok, hb]
         · rw [hbiff]
           constructor
-          · rintro ⟨j, h1, h2, h3, h4⟩; exact ⟨j, by simp at ho1v; omega, h2, h3, h4⟩
-          · rintro ⟨j, h1, h2, h3, h4⟩
-            refine ⟨j, ?_, h2, h3, h4⟩
+          · rintro ⟨j, h1, h2, ⟨h3, h4⟩⟩; exact ⟨j, by simp at ho1v; omega, h2, ⟨h3, h4⟩⟩
+          · rintro ⟨j, h1, h2, ⟨h3, h4⟩⟩
+            refine ⟨j, ?_, h2, ⟨h3, h4⟩⟩
             have : j ≠ other.val := fun he => by rw [he] at h4; exact h4 hr
             simp at ho1v; omega
       · refine ⟨true, ?_, ?_⟩
         · unfold lookup.others_live_loop
           simp only [hlt, ↓reduceIte, hne, hrm, decide_eq_false hr, Bool.false_eq_true, bind_ok, bind_tc_ok]
-        · refine ⟨fun _ => ⟨other.val, le_refl _, by scalar_tac, fun h => hk ?_, hr⟩, fun _ => rfl⟩
+        · refine ⟨fun _ => ⟨other.val, le_refl _, by scalar_tac, ⟨fun h => hk ?_, hr⟩⟩, fun _ => rfl⟩
           exact UScalar.eq_of_val_eq h
 
 /-- `others_live`: whether a server of the lookup other than `k` is not removed. -/
@@ -109,8 +109,8 @@ theorem others_live_spec (p : Pending S A) (k : Std.Usize) :
     exact hb
   · rw [hbiff]
     constructor
-    · rintro ⟨j, -, h2, h3, h4⟩; exact ⟨j, h2, h3, h4⟩
-    · rintro ⟨j, h2, h3, h4⟩; exact ⟨j, by simp, h2, h3, h4⟩
+    · rintro ⟨j, -, h2, ⟨h3, h4⟩⟩; exact ⟨j, h2, h3, h4⟩
+    · rintro ⟨j, h2, h3, h4⟩; exact ⟨j, by simp, h2, ⟨h3, h4⟩⟩
 
 /-- `round_place` always ends. -/
 theorem round_place_loop_total (p : Pending S A) (k : Std.Usize) :
@@ -270,12 +270,12 @@ theorem remove_server_spec (self : Dns L S A C Q P X)
           rows := Aeneas.Std.Array.set self.lookups.rows slot row3 } }
     have hcred3 : 0 < row3.remaining.val → 2 ≤ self3.client_credits.val := by
       simp only [row3, row2, self3]; split <;> exact hcred
-    obtain ⟨rem, cred, hsp, h1, h2⟩ := DnsEngineTakeReplyRetry.spend_spec self3 slot row3
+    obtain ⟨rem, cred, hsp, _hr1⟩ := DnsEngineTakeReplyRetry.spend_spec self3 slot row3
       hrow3 hcred3
+    obtain ⟨h1, h2⟩ := _hr1
     have hrem3 : row3.remaining = p.remaining := by
       simp only [row3, row2]; split <;> rfl
-    refine ⟨p.removed ||| sh, round, (if tried then 0#usize else rc), rem, cred, ?_,
-      by rw [UScalar.val_or, hshval], by rw [← hrem3]; exact h1, by rw [← hrem3]; exact h2⟩
+    refine ⟨p.removed ||| sh, round, (if tried then 0#usize else rc), ⟨rem, cred, ?_, ⟨by rw [UScalar.val_or, hshval], by rw [← hrem3]; exact h1, by rw [← hrem3]; exact h2⟩⟩⟩
     have hL : retry.Dns.remove_server self at_ slot k =
         (do
           let row1 ← lookup.leave_round { p with removed := p.removed ||| sh } k

@@ -175,7 +175,7 @@ private theorem round_place_loop_spec (p : Pending S A) (srv : Std.Usize)
     refine ⟨p.round_count, by unfold lookup.round_place_loop; simp [hge], ?_⟩
     constructor
     · intro h; omega
-    · rintro ⟨j, _, h1, h2, -⟩; omega
+    · rintro ⟨j, _, h1, ⟨h2, -⟩⟩; omega
   | succ k ih =>
     intro at_ hk
     have hlt : at_ < p.round_count := by scalar_tac
@@ -191,7 +191,7 @@ private theorem round_place_loop_spec (p : Pending S A) (srv : Std.Usize)
       · unfold lookup.round_place_loop; simp [hlt, hltS, hidx, lift, bind_ok, heq]
       · constructor
         · intro _
-          exact ⟨at_.val, hltSv, le_refl _, by omega, by rw [← hcast, heq]⟩
+          exact ⟨at_.val, hltSv, le_refl _, ⟨by omega, by rw [← hcast, heq]⟩⟩
         · intro _; omega
     · obtain ⟨at1, hat1, hat1v⟩ := usize_add_ok at_ 1#usize (by scalar_tac)
       obtain ⟨pos, hpos, hiff⟩ := ih at1 (by simp at hat1v; omega)
@@ -199,13 +199,13 @@ private theorem round_place_loop_spec (p : Pending S A) (srv : Std.Usize)
       · unfold lookup.round_place_loop; simp [hlt, hltS, hidx, lift, bind_ok, heq, hat1, hpos]
       · rw [hiff]
         constructor
-        · rintro ⟨j, hj, h1, h2, hv⟩
-          exact ⟨j, hj, by simp at hat1v; omega, h2, hv⟩
-        · rintro ⟨j, hj, h1, h2, hv⟩
+        · rintro ⟨j, hj, h1, ⟨h2, hv⟩⟩
+          exact ⟨j, hj, by simp at hat1v; omega, ⟨h2, hv⟩⟩
+        · rintro ⟨j, hj, h1, ⟨h2, hv⟩⟩
           by_cases hja : j = at_.val
           · subst hja
             exact absurd (UScalar.eq_of_val_eq (by rw [hcast, hv])) heq
-          · exact ⟨j, hj, by simp at hat1v; omega, h2, hv⟩
+          · exact ⟨j, hj, by simp at hat1v; omega, ⟨h2, hv⟩⟩
 
 private theorem first_next_loop_sound (p : Pending S A) (retry : Std.U32)
     (all_in : Bool) (count : Std.Usize) (_hc : count.val ≤ S.val) :
@@ -357,8 +357,8 @@ theorem first_next_rfc (p : Pending S A) (retry : Std.U32)
         rw [List.getElem?_eq_getElem (by rw [p.request.servers.property]; exact hidxS),
           List.getElem?_eq_getElem (by rw [p.request.servers.property]; exact hiS)] at hidx_eq
         have heq_i := hdistinct idx.val i hidxS hiS hidx_lt hi hidx_eq
-        exact ⟨j, hjS, Nat.zero_le _, hjrc, by rw [hj_eq, heq_i]; rfl⟩
-      · rintro ⟨j, hjS, _, hjrc, hjeq⟩
+        exact ⟨j, hjS, Nat.zero_le _, ⟨hjrc, by rw [hj_eq, heq_i]; rfl⟩⟩
+      · rintro ⟨j, hjS, _, ⟨hjrc, hjeq⟩⟩
         rw [List.mem_map]
         refine ⟨p.round.val[j]'(by rw [p.round.property]; exact hjS), ?_, ?_⟩
         · rw [List.mem_iff_getElem]
@@ -449,7 +449,7 @@ private theorem sole_send_loop_spec (p : Pending S A) (route : Route)
     have hge : ¬ (at_ < p.attempt_count) := by scalar_tac
     refine ⟨(found, sent), by unfold rtt.sole_send_loop; simp [hge], ?_⟩
     intro hf1
-    obtain ⟨j, hjA, hj, hsame, hjsent, huniq⟩ := h1 hf1
+    obtain ⟨j, hjA, hj, _hr2⟩ := h1 hf1; obtain ⟨hsame, hjsent, huniq⟩ := _hr2
     have hfilt : ∀ (l : List Attempt) (off : Nat),
         (∀ m (hm : m < l.length) (hmo : off + m < A.val),
           l[m]'hm = p.attempts.val[off + m]'(by rw [p.attempts.property]; exact hmo)) →
@@ -511,8 +511,8 @@ private theorem sole_send_loop_spec (p : Pending S A) (route : Route)
       obtain ⟨res, hres, hspec⟩ := ih at1 found sent (by simp at hat1v; omega)
         (by simp at hat1v; omega)
         (fun hf1 => by
-          obtain ⟨j, hjA, hj, hs, hjs, hu⟩ := h1 hf1
-          refine ⟨j, hjA, by simp at hat1v; omega, hs, hjs, fun j' hj'A hj' hs' => ?_⟩
+          obtain ⟨j, hjA, hj, _hr1⟩ := h1 hf1; obtain ⟨hs, hjs, hu⟩ := _hr1
+          refine ⟨j, hjA, by simp at hat1v; omega, ⟨hs, hjs, fun j' hj'A hj' hs' => ?_⟩⟩
           by_cases hje : j' = at_.val
           · subst hje; rw [hbs, ok.injEq] at hs'; cases hs'
           · exact hu j' hj'A (by simp at hat1v; omega) hs')
@@ -531,7 +531,7 @@ private theorem sole_send_loop_spec (p : Pending S A) (route : Route)
         (by simp at hat1v hfound1v; omega)
         (fun hf1 => by
           have hf0 : found.val = 0 := by simp at hfound1v; omega
-          refine ⟨at_.val, hltAv, by simp at hat1v; omega, hbs, rfl, fun j' hj'A hj' hs' => ?_⟩
+          refine ⟨at_.val, hltAv, by simp at hat1v; omega, ⟨hbs, rfl, fun j' hj'A hj' hs' => ?_⟩⟩
           by_cases hje : j' = at_.val
           · exact hje
           · have := h0 hf0 j' hj'A (by simp at hat1v; omega)

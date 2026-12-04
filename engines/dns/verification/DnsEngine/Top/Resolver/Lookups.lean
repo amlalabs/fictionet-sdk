@@ -44,11 +44,18 @@ set_option linter.unusedTactic false
 
 variable {B : Type} {L S A C Q P X R : Usize}
 
+structure NewParts (cfg : Config P X) (s0 : Dns L S A C Q P X) : Prop where
+  max_lookups_lt : L.val < 2 ^ 16
+  output_empty : QueueProofs.Holds s0.output []
+  count_zero : s0.lookups.count.val = 0
+  slots_new : ∃ e, slots.Slots.new L (Pending.Insts.CoreMarkerCopy S A) e = ok s0.lookups
+  udp_min_pos : 0 < cfg.udp_minimum.val
+  tcp_wait_pos : 0 < cfg.tcp_wait.val
+  conns_empty : connsOf s0 = []
+
 theorem new_parts (cfg : Config P X) (s0 : Dns L S A C Q P X)
     (hnew : Dns.new L S A C Q cfg = ok (some s0)) :
-    L.val < 2 ^ 16 ∧ QueueProofs.Holds s0.output [] ∧ s0.lookups.count.val = 0 ∧
-      (∃ e, slots.Slots.new L (Pending.Insts.CoreMarkerCopy S A) e = ok s0.lookups) ∧
-      0 < cfg.udp_minimum.val ∧ 0 < cfg.tcp_wait.val ∧ connsOf s0 = [] := by
+    NewParts cfg s0 := by
   have h512 := (DnsEngineConfig.new_config_rfc cfg s0 hnew).2.2.1
   have hnone : ∀ {α : Type} {x : α}, (ok (none : Option α) : Result _) ≠ ok (some x) :=
     fun h => by rw [ok_eq_ok] at h; cases h
@@ -119,7 +126,7 @@ theorem new_parts (cfg : Config P X) (s0 : Dns L S A C Q P X)
   | true =>
     simp only [↓reduceIte] at hnew
     ok_simp hnew
-    obtain ⟨q, hq, p, hp, sl, hsl, sl1, -, hnew⟩ := hnew
+    obtain ⟨q, hq, p, _hr2⟩ := hnew; obtain ⟨hp, sl, hsl, _hr3⟩ := _hr2; obtain ⟨sl1, -, hnew⟩ := _hr3
     simp only [Option.some.injEq] at hnew
     subst hnew
     obtain ⟨q0, hq0, hh⟩ := QueueProofs.new_spec Queued Q
@@ -130,7 +137,10 @@ theorem new_parts (cfg : Config P X) (s0 : Dns L S A C Q P X)
       have := hhp.1
       simp [HIGH_PORTS] at this
       scalar_tac
-    refine ⟨hL, hh, ?_, ⟨p, hsl⟩, hm0, htw, by simp [connsOf]⟩
+    refine {
+      max_lookups_lt := hL, output_empty := hh, count_zero := ?_,
+      slots_new := ⟨p, hsl⟩, udp_min_pos := hm0, tcp_wait_pos := htw,
+      conns_empty := by simp [connsOf] }
     unfold slots.Slots.new at hsl
     ok_simp hsl
     obtain ⟨a1, -, rfl⟩ := hsl
@@ -170,7 +180,9 @@ theorem slots_new_ok {T : Type} {N : Usize} (inst : core.marker.Copy T) (e : T)
 /-- `Dns::new` establishes `K`, with no events yet. -/
 theorem new_K (cfg : Config P X) (s0 : Dns L S A C Q P X) (m : Nat)
     (hnew : Dns.new L S A C Q cfg = ok (some s0)) : K m [] s0 := by
-  obtain ⟨hL, hq, hc, ⟨e, hsl⟩, -, -, hcn⟩ := new_parts cfg s0 hnew
+  have _hnp := new_parts cfg s0 hnew
+  have hL := _hnp.max_lookups_lt; have hq := _hnp.output_empty; have hc := _hnp.count_zero; have hcn := _hnp.conns_empty
+  obtain ⟨e, hsl⟩ := _hnp.slots_new
   obtain ⟨hok, -⟩ := slots_new_ok _ e _ (by
     have : L.val < 2 ^ 16 := hL
     exact this) hsl
@@ -184,9 +196,27 @@ theorem new_K (cfg : Config P X) (s0 : Dns L S A C Q P X) (m : Nat)
   have hfl : ∀ xs, QueueProofs.Holds s0.output xs → ∀ hh why, Queued.Failed hh why ∈ xs →
       FailReason s0.config ([] : List (LEv S)) hh why s0.now.val := by
     intro xs hxs hh why hm; rw [hnil xs hxs] at hm; cases hm
-  refine ⟨⟨hok, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    fun p hp => absurd hp (hno p), fun xs hxs p hp => absurd hp (hno p),
-    fun xs hxs p hp => absurd hp (hno p), hfl, hkeys, fun xs hxs p hp => absurd hp (hno p)⟩, _, hq⟩
+  refine ⟨{
+    slots := hok,
+    handles := ?_,
+    begun := ?_,
+    servers := ?_,
+    queries := ?_,
+    clock := ?_,
+    backoff := ?_,
+    armed := ?_,
+    counted := ?_,
+    strays := ?_,
+    sendsCap := ?_,
+    capped := ?_,
+    worked := ?_,
+    workCap := ?_,
+    rowsGood := (fun p hp => absurd hp (hno p)),
+    countedGe := (fun xs hxs p hp => absurd hp (hno p)),
+    optOk := (fun xs hxs p hp => absurd hp (hno p)),
+    fails := hfl,
+    keysOk := hkeys,
+    tcpGe := (fun xs hxs p hp => absurd hp (hno p)) }, _, hq⟩
   · rw [hlive]; exact List.Pairwise.nil
   · intro p hp; rw [hlive] at hp; cases hp
   · intro p hp; rw [hlive] at hp; cases hp
@@ -493,7 +523,8 @@ theorem prefix_K (inst : message.Octets B)
       Drained (st i)) :
     K cfg.udp_minimum.val (logOf inst st call ans n) (st n) ∧
       WFq (logOf inst st call ans n) (st n) ∧ Fresh (logOf inst st call ans n) (st n) := by
-  obtain ⟨hL, -, hc0, -, hm0, htw, -⟩ := new_parts cfg s0 hnew
+  have _hnp := new_parts cfg s0 hnew
+  have hL := _hnp.max_lookups_lt; have hc0 := _hnp.count_zero; have hm0 := _hnp.udp_min_pos; have htw := _hnp.tcp_wait_pos
   induction n with
   | zero =>
     refine ⟨by simpa [logOf, hst] using new_K cfg s0 cfg.udp_minimum.val hnew, ?_, ?_⟩
@@ -621,8 +652,7 @@ theorem resolver_lookups_meet_rfc (inst : message.Octets B)
   have hK : ∀ k ≤ n, K cfg.udp_minimum.val (logOf inst st call ans k) (st k) := fun k hk =>
     (prefix_K inst cfg s0 hnew st call ans hst k (fun i hi => hcalls i (by omega))
       (fun i hi => hnt i (by omega)) (fun i hi => hdr i (by omega))).1
-  refine ⟨fun k hk h d => ?_, ?_, fun k hk h route id q opt hc ha => ?_, fun k hk h d => ?_,
-    fun k hk h => ?_, fun k hk h why hc ha => ?_⟩
+  refine ⟨fun k hk h d => ?_, ?_, fun k hk h route id q opt hc ha => ?_, ⟨fun k hk h d => ?_, fun k hk h => ?_, fun k hk h why hc ha => ?_⟩⟩
   rotate_left 5
   · -- RFC 1035 7.1, RFC 1123 6.1.3.3, RFC 6891 6.2.2, RFC 2181 9: a failure the
     -- driver takes rests on an allowed reason
@@ -726,7 +756,8 @@ theorem resolver_lookups_meet_rfc (inst : message.Octets B)
       have hx : x = .Query h route id q opt := by
         cases x <;> (unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; cases ho1; try rfl)
       subst hx
-      obtain ⟨p, hp, hph, hpq, -⟩ := hi2.queries _ hxs h route id q opt List.mem_cons_self
+      obtain ⟨p, hp, hph, _hr1⟩ := hi2.queries _ hxs h route id q opt List.mem_cons_self
+      obtain ⟨hpq, -⟩ := _hr1
       refine ⟨p.request, by rw [← hph]; exact (hi2.begun p hp).1, ?_⟩
       have hrow := live_rowOk hinv hi2.slots p hp
       rw [hpq]

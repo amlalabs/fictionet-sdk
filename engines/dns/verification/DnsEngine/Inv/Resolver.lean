@@ -193,19 +193,23 @@ def CountOk (cfg : Config P X) (p : Pending S A) : Prop :=
 /-- A row of the lookup table: its current question is its request's, with
 a valid name and no zone-transfer QTYPE, its UDP offer is at most
 `udp_receive`, and its record of transmissions keeps `CountOk`. -/
-def RowOk (cfg : Config P X) (p : Pending S A) : Prop :=
-  p.current = p.request.question.name ∧ NameOk p.request.question.name ∧
-    p.request.question.qtype.val ≠ 252 ∧ p.udp_size.val ≤ cfg.udp_receive.val ∧ CountOk cfg p
+structure RowOk (cfg : Config P X) (p : Pending S A) : Prop where
+  current : p.current = p.request.question.name
+  name_ok : NameOk p.request.question.name
+  not_axfr : p.request.question.qtype.val ≠ 252
+  udp_size_le : p.udp_size.val ≤ cfg.udp_receive.val
+  count_ok : CountOk cfg p
 
 /-- A query `RunOk` allows, given the entropy draws so far. -/
-def QueryOk (cfg : Config P X) (draws : List (U16 × U16)) (route : Route)
-    (id : U16) (question : Question) (opt : Option U16) : Prop :=
-  NameOk question.name ∧ question.qtype.val ≠ 252 ∧
-  (∀ sz, opt = some sz → sz.val ≤ cfg.udp_receive.val) ∧
-  (∃ port, (id, port) ∈ draws ∧ ∀ loc rem, route = .Udp loc rem → loc.port = port) ∧
-  (∀ loc rem, route = .Udp loc rem →
+structure QueryOk (cfg : Config P X) (draws : List (U16 × U16)) (route : Route)
+    (id : U16) (question : Question) (opt : Option U16) : Prop where
+  name_ok : NameOk question.name
+  not_axfr : question.qtype.val ≠ 252
+  opt_le : ∀ sz, opt = some sz → sz.val ≤ cfg.udp_receive.val
+  drawn : ∃ port, (id, port) ∈ draws ∧ ∀ loc rem, route = .Udp loc rem → loc.port = port
+  udp_route : ∀ loc rem, route = .Udp loc rem →
     Dns.QueryPortRange (portFin loc.port) ∧ portFin loc.port ∉ excludedOf cfg ∧
-      Dns.Endpoint.SameFamily (epOf loc) (epOf rem) ∧ (epOf loc).addr ∈ unicastOf cfg)
+      Dns.Endpoint.SameFamily (epOf loc) (epOf rem) ∧ (epOf loc).addr ∈ unicastOf cfg
 
 /-- A queued output `RunOk` allows. -/
 def QueuedOk (cfg : Config P X) (draws : List (U16 × U16)) : Queued → Prop
@@ -242,17 +246,24 @@ theorem queuedOk_mono {cfg : Config P X} {d d' : List (U16 × U16)}
   intro q hq
   cases q with
   | Query _ route id question opt =>
-    obtain ⟨h1, h2, h3, ⟨port, hp, hl⟩, h5⟩ := hq
-    exact ⟨h1, h2, h3, ⟨port, h _ hp, hl⟩, h5⟩
+    have _hs7 := hq; have h1 := _hs7.name_ok; have h2 := _hs7.not_axfr; have h3 := _hs7.opt_le
+    obtain ⟨port, hp, hl⟩ := _hs7.drawn; have h5 := _hs7.udp_route
+    exact { name_ok := h1, not_axfr := h2, opt_le := h3, drawn := ⟨port, h _ hp, hl⟩, udp_route := h5 }
   | Failed _ _ => exact hq
   | Connect _ _ => trivial
   | Close _ => trivial
 
 theorem inv_mono {cfg : Config P X} {d d' : List (U16 × U16)}
     {s : Dns L S A C Q P X} (h : ∀ x ∈ d, x ∈ d') (hi : Inv cfg d s) : Inv cfg d' s := by
-  obtain ⟨hc, hok, ⟨xs, hxs, hall⟩, hrows, hdraw, hdims⟩ := hi
-  exact ⟨hc, hok, ⟨xs, hxs, fun x hx => queuedOk_mono h x (hall x hx)⟩, hrows,
-    fun id port hd => h _ (hdraw id port hd), hdims⟩
+  have _hs6 := hi; have hc := _hs6.config; have hok := _hs6.cfgOk; obtain ⟨xs, hxs, hall⟩ := _hs6.queue
+  have hrows := _hs6.rows; have hdraw := _hs6.draw; have hdims := _hs6.dims
+  exact {
+    config := hc,
+    cfgOk := hok,
+    queue := ⟨xs, hxs, fun x hx => queuedOk_mono h x (hall x hx)⟩,
+    rows := hrows,
+    draw := (fun id port hd => h _ (hdraw id port hd)),
+    dims := hdims }
 
 /-! ## The queue -/
 
@@ -296,7 +307,7 @@ theorem drop_where_loop_good {K : Type} {cfg : Config P X}
     dsimp only at h
     split at h
     · ok_simp h
-      obtain ⟨o, q1, hpop, q2, h1, left1, -, h⟩ := h
+      obtain ⟨o, q1, hpop, _hr4⟩ := h; obtain ⟨q2, h1, left1, _hr5⟩ := _hr4; obtain ⟨-, h⟩ := _hr5
       obtain ⟨hq1, ho⟩ := qgood_pop hq _ hpop
       refine ih _ _ r h ?_
       split at h1
@@ -334,13 +345,14 @@ theorem queue_any_loop_good {K : Type} {cfg : Config P X}
     dsimp only at h
     split at h
     · ok_simp h
-      obtain ⟨o, q1, hpop, q2, found1, h1, left1, -, h⟩ := h
+      obtain ⟨o, q1, hpop, _hr2⟩ := h; obtain ⟨q2, found1, h1, _hr3⟩ := _hr2
+      obtain ⟨left1, -, h⟩ := _hr3
       obtain ⟨hq1, ho⟩ := qgood_pop hq _ hpop
       refine ih _ _ _ r h ?_
       split at h1
       · rw [ok_eq_ok, Prod.mk.injEq] at h1; obtain ⟨rfl, -⟩ := h1; exact hq1
       · ok_simp h1
-        obtain ⟨b, -, res, q3, hpush, rfl, -⟩ := h1
+        obtain ⟨b, _, res, _hr1⟩ := h1; obtain ⟨q3, hpush, rfl, -⟩ := _hr1
         exact qgood_push hq1 (ho _ rfl) _ hpush
     · rw [ok_eq_ok] at h; subst h; exact hq
 
@@ -361,21 +373,39 @@ theorem Inv.same {cfg : Config P X} {d : List (U16 × U16)}
     {s s' : Dns L S A C Q P X} (h : Inv cfg d s) (hc : s'.config = s.config)
     (ho : s'.output = s.output) (hr : s'.lookups.rows = s.lookups.rows)
     (hd : s'.draw = s.draw) : Inv cfg d s' :=
-  ⟨hc.trans h.config, h.cfgOk, ho ▸ h.queue, hr ▸ h.rows, hd ▸ h.draw, h.dims⟩
+  {
+    config := hc.trans h.config,
+    cfgOk := h.cfgOk,
+    queue := ho ▸ h.queue,
+    rows := hr ▸ h.rows,
+    draw := hd ▸ h.draw,
+    dims := h.dims }
 
 /-- A new queue that keeps `QGood`. -/
 theorem Inv.output {cfg : Config P X} {d : List (U16 × U16)}
     {s s' : Dns L S A C Q P X} (h : Inv cfg d s) (hc : s'.config = s.config)
     (ho : QGood cfg d s'.output) (hr : s'.lookups.rows = s.lookups.rows)
     (hd : s'.draw = s.draw) : Inv cfg d s' :=
-  ⟨hc.trans h.config, h.cfgOk, ho, hr ▸ h.rows, hd ▸ h.draw, h.dims⟩
+  {
+    config := hc.trans h.config,
+    cfgOk := h.cfgOk,
+    queue := ho,
+    rows := hr ▸ h.rows,
+    draw := hd ▸ h.draw,
+    dims := h.dims }
 
 /-- Rows that keep `RowsOk`. -/
 theorem Inv.rows' {cfg : Config P X} {d : List (U16 × U16)}
     {s s' : Dns L S A C Q P X} (h : Inv cfg d s) (hc : s'.config = s.config)
     (ho : s'.output = s.output) (hr : RowsOk cfg s'.lookups.rows)
     (hd : s'.draw = s.draw) : Inv cfg d s' :=
-  ⟨hc.trans h.config, h.cfgOk, ho ▸ h.queue, hr, hd ▸ h.draw, h.dims⟩
+  {
+    config := hc.trans h.config,
+    cfgOk := h.cfgOk,
+    queue := ho ▸ h.queue,
+    rows := hr,
+    draw := hd ▸ h.draw,
+    dims := h.dims }
 
 /-- `enqueue` of an output `RunOk` allows keeps the invariant. -/
 theorem enqueue_inv {cfg : Config P X} {d : List (U16 × U16)}
@@ -406,37 +436,46 @@ def SameKey (p p' : Pending S A) : Prop :=
 
 /-- A row's record of transmissions and its counters, unchanged, with no more
 work left than before: what `CountOk` reads. -/
-def SameCount (p p' : Pending S A) : Prop :=
-  p'.sent = p.sent ∧ p'.sent_count = p.sent_count ∧ p'.udp_sends = p.udp_sends ∧
-    p'.tcp_sends = p.tcp_sends ∧ p'.remaining.val ≤ p.remaining.val
+structure SameCount (p p' : Pending S A) : Prop where
+  sent : p'.sent = p.sent
+  sent_count : p'.sent_count = p.sent_count
+  udp_sends : p'.udp_sends = p.udp_sends
+  tcp_sends : p'.tcp_sends = p.tcp_sends
+  remaining_le : p'.remaining.val ≤ p.remaining.val
 
 theorem SameCount.refl' {p p' : Pending S A} (h1 : p'.sent = p.sent)
     (h2 : p'.sent_count = p.sent_count) (h3 : p'.udp_sends = p.udp_sends)
     (h4 : p'.tcp_sends = p.tcp_sends) (h5 : p'.remaining = p.remaining) : SameCount p p' :=
-  ⟨h1, h2, h3, h4, by rw [h5]⟩
+  { sent := h1, sent_count := h2, udp_sends := h3, tcp_sends := h4, remaining_le := by rw [h5] }
 
 theorem SameCount.trans {p q r : Pending S A} (h1 : SameCount p q)
     (h2 : SameCount q r) : SameCount p r :=
-  ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.1.trans h1.2.2.1, h2.2.2.2.1.trans h1.2.2.2.1,
-    Nat.le_trans h2.2.2.2.2 h1.2.2.2.2⟩
+  { sent := h2.sent.trans h1.sent
+    sent_count := h2.sent_count.trans h1.sent_count
+    udp_sends := h2.udp_sends.trans h1.udp_sends
+    tcp_sends := h2.tcp_sends.trans h1.tcp_sends
+    remaining_le := Nat.le_trans h2.remaining_le h1.remaining_le }
 
 theorem countOk_of_same {cfg : Config P X} {p p' : Pending S A}
     (h : CountOk cfg p) (hc : SameCount p p') : CountOk cfg p' := by
-  obtain ⟨h1, h2, h3, h4, h5⟩ := hc
-  have hr : recordOf p' = recordOf p := by unfold recordOf; rw [h1, h2]
+  have hr : recordOf p' = recordOf p := by unfold recordOf; rw [hc.sent, hc.sent_count]
   obtain ⟨hw, hj⟩ := h
-  refine ⟨by rw [h2]; omega, fun j => ?_⟩
+  refine ⟨by rw [hc.sent_count]; have := hc.remaining_le; omega, fun j => ?_⟩
   rw [hr]
   refine ⟨(hj j).1, fun hjS => ?_⟩
-  simp only [h3, h4]
+  simp only [hc.udp_sends, hc.tcp_sends]
   exact (hj j).2 hjS
 
 theorem rowOk_of_same {cfg : Config P X} {p p' : Pending S A}
     (h : RowOk cfg p) (hs : SameKey p p') (hc : SameCount p p') : RowOk cfg p' := by
   obtain ⟨hq, hcur, hu⟩ := hs
-  obtain ⟨h1, h2, h3, h4, h5⟩ := h
-  exact ⟨by rw [hcur, hq, h1], by rw [hq]; exact h2, by rw [hq]; exact h3, by rw [hu]; exact h4,
-    countOk_of_same h5 hc⟩
+  exact {
+    current := by rw [hcur, hq, h.current]
+    name_ok := by rw [hq]; exact h.name_ok
+    not_axfr := by rw [hq]; exact h.not_axfr
+    udp_size_le := by rw [hu]; exact h.udp_size_le
+    count_ok := countOk_of_same h.count_ok hc
+  }
 
 /-- The row in slot `slot` of the table (or any row, past the table). -/
 theorem rowsOk_get {cfg : Config P X} {rows : Array (Pending S A) L}

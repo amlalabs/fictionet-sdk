@@ -125,8 +125,9 @@ theorem remove_all_loop_spec {T K : Type} {N : Std.Usize} (cp : core.marker.Copy
   | succ n ih =>
     intro s at_ hn hc
     by_cases hlt : at_ < s.count
-    · obtain ⟨s1, hs1, -, hcnt1, -, hmem1⟩ := DnsEngineCancel.remove_at_spec cp s at_
+    · obtain ⟨s1, _hrm⟩ := DnsEngineCancel.remove_at_spec cp s at_
         (by scalar_tac) hc
+      have hs1 := _hrm.ok_eq; have hcnt1 := _hrm.count_pred; have hmem1 := _hrm.order_sub
       obtain ⟨at1, hat1⟩ := find_from_loop_total inst s1 test htot _ at_ rfl
       obtain ⟨res, hres, hres1, hres2⟩ := ih s1 at1 (by omega) (by omega)
       refine ⟨res, ?_, hres1, fun v hv => hmem1 v (hres2 v hv)⟩
@@ -215,8 +216,9 @@ theorem remember_spec (self : Dns L S A C Q P X)
       omega
     obtain ⟨m1, hm1, hm1v⟩ := usize_sub_ok RTT_ROWS 1#usize (by rw [hR]; decide)
     have hm1val : m1.val = 1023 := by rw [hR] at hm1v; simpa using hm1v
-    obtain ⟨s2, hs2, -, -, -, hmem2⟩ := DnsEngineCancel.remove_at_spec Rtt.Insts.CoreMarkerCopy
+    obtain ⟨s2, _hrm⟩ := DnsEngineCancel.remove_at_spec Rtt.Insts.CoreMarkerCopy
       s1 m1 (by omega) (by rw [hN]; omega)
+    have hs2 := _hrm.ok_eq; have hmem2 := _hrm.order_sub
     obtain ⟨s3, hs3⟩ := push_front_total Rtt.Insts.CoreMarkerCopy s2
       { «local» := loc, remote := rem, value := value }
       (fun v hv => by rw [hN]; exact hent1 v (hmem2 v hv))
@@ -266,6 +268,17 @@ theorem saturating_sub_val (a b : Std.U64) :
 /-- `recordRtt` always ends and changes nothing but the RTT cache; without a
 sample (a TCP reply, or not exactly one transmission on the route) it changes
 nothing. -/
+structure RecordRttSpec (s0 : Dns L S A C Q P X) (slot : Std.Usize) (route : Route)
+    (p : Pending S A) (s' : Dns L S A C Q P X) : Prop where
+  ok_eq : rtt.Dns.record_rtt s0 slot route = ok s'
+  lookups : s'.lookups = s0.lookups
+  output : s'.output = s0.output
+  client_credits : s'.client_credits = s0.client_credits
+  now : s'.now = s0.now
+  connections : s'.connections = s0.connections
+  connection_count : s'.connection_count = s0.connection_count
+  on_none : rtt.sole_send p route = ok none → s' = s0
+
 theorem record_rtt_spec (self : Dns L S A C Q P X)
     (slot : Std.Usize) (route : Route) (p : Pending S A)
     (hrow : self.lookups.rows.val[slot.val]? = some p) (hac : p.attempt_count.val ≤ A.val)
@@ -273,21 +286,22 @@ theorem record_rtt_spec (self : Dns L S A C Q P X)
     (hval : ∀ x ∈ self.rtts.rows.val, x.value.val < 2 ^ 63)
     (hcnt : self.rtts.count.val ≤ 1024)
     (hent : ∀ v ∈ self.rtts.order.val, v.val < 1024) :
-    ∃ self', rtt.Dns.record_rtt self slot route = ok self' ∧
-      self'.lookups = self.lookups ∧ self'.output = self.output ∧
-      self'.client_credits = self.client_credits ∧ self'.now = self.now ∧
-      self'.connections = self.connections ∧ self'.connection_count = self.connection_count ∧
-      (rtt.sole_send p route = ok none → self' = self) := by
+    ∃ self', RecordRttSpec self slot route p self' := by
   obtain ⟨hsl, hidx⟩ := DnsEngineTakeReplyRetry.row_index self.lookups.rows slot p hrow
   have hslL : ¬ (slot >= L) := by scalar_tac
   obtain ⟨ss, hss, -⟩ := DnsEngineRetry.sole_send_rtt_rfc p route self.now hac
   cases route with
   | Tcp key =>
-    exact ⟨self, by unfold rtt.Dns.record_rtt; rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩
+    exact ⟨self, {
+      ok_eq := by unfold rtt.Dns.record_rtt; rfl,
+      lookups := rfl, output := rfl, client_credits := rfl, now := rfl,
+      connections := rfl, connection_count := rfl, on_none := fun _ => rfl }⟩
   | Udp loc rem =>
     cases ss with
     | none =>
-      refine ⟨self, ?_, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩
+      refine ⟨self, {
+        ok_eq := ?_, lookups := rfl, output := rfl, client_credits := rfl, now := rfl,
+        connections := rfl, connection_count := rfl, on_none := fun _ => rfl }⟩
       unfold rtt.Dns.record_rtt rtt.Dns.rtt_mean
       simp only [hslL, ↓reduceIte, hidx, bind_ok, bind_tc_ok, hss]
     | some sent =>
@@ -310,7 +324,9 @@ theorem record_rtt_spec (self : Dns L S A C Q P X)
           unfold rtt.Dns.rtt_mean
           simp only [hslL, ↓reduceIte, hidx, bind_ok, bind_tc_ok, hss, lift, ho, hsum, hhalf]
       obtain ⟨s', hrem⟩ := remember_spec self loc rem mean hcnt hent
-      refine ⟨{ self with rtts := s' }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, fun h => ?_⟩
+      refine ⟨{ self with rtts := s' }, {
+        ok_eq := ?_, lookups := rfl, output := rfl, client_credits := rfl, now := rfl,
+        connections := rfl, connection_count := rfl, on_none := fun h => ?_ }⟩
       · unfold rtt.Dns.record_rtt
         simp only [hmean, bind_ok, bind_tc_ok, hrem]
       · rw [hss] at h; simp at h

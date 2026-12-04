@@ -30,7 +30,7 @@ theorem record_ok_row (hlaw : DnsResponderArena.MemoryLawful MI) (s : responder.
     (i : Usize) (hi : i.val < s.records_len.val) :
     ∃ h : i.val < (recordRows MI s).length,
       responder.store.Server.record MI s i = ok ((recordRows MI s)[i.val]'h) := by
-  obtain ⟨rows, hrows⟩ := ref_ok hlaw.2.1 s.arenas.records
+  obtain ⟨rows, hrows⟩ := ref_ok hlaw.records s.arenas.records
   have hl := listOf_ok _ _ _ hrows
   have hlen : i.val < rows.length := by rw [hl] at hsz; simp only [Slice.length]; omega
   refine ⟨by simp [recordRows]; omega, ?_⟩
@@ -42,7 +42,7 @@ theorem record_ok_row (hlaw : DnsResponderArena.MemoryLawful MI) (s : responder.
 
 theorem octets_ok (hlaw : DnsResponderArena.MemoryLawful MI) (s : responder.Server M Z R B O S X) :
     ∃ oc, responder.store.Server.octets MI s = ok oc ∧ octetsOf MI s = wireOf oc.val := by
-  obtain ⟨oc, hoc⟩ := ref_ok hlaw.2.2.2.1 s.arenas.octets
+  obtain ⟨oc, hoc⟩ := ref_ok hlaw.octets s.arenas.octets
   refine ⟨oc, hoc, ?_⟩
   simp only [octetsOf]; rw [listOf_ok _ _ _ hoc]
 
@@ -73,8 +73,8 @@ theorem held_iff (s : responder.Server M Z R B O S X) (Q : Dns.RR → Prop) :
   constructor
   · rintro ⟨y, ⟨r, hr, hry⟩, hq⟩
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hr
-    exact ⟨j, hj, y, hry, hq⟩
-  · rintro ⟨j, hj, y, hry, hq⟩
+    exact ⟨j, hj, y, ⟨hry, hq⟩⟩
+  · rintro ⟨j, hj, y, ⟨hry, hq⟩⟩
     exact ⟨y, ⟨_, List.getElem_mem hj, hry⟩, hq⟩
 
 /-- `any_data_below`: whether any record held is at or below the name. -/
@@ -123,10 +123,10 @@ theorem any_data_below_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config :
   refine ⟨b, hb, ?_⟩
   rw [hiff, held_iff MI s]
   constructor
-  · rintro ⟨j, -, hj, h, y, hy', hab⟩
-    exact ⟨j, h, y, hy', hab⟩
-  · rintro ⟨j, h, y, hy', hab⟩
-    exact ⟨j, by simp, by omega, h, y, hy', hab⟩
+  · rintro ⟨j, -, hj, ⟨h, y, hy', hab⟩⟩
+    exact ⟨j, h, y, ⟨hy', hab⟩⟩
+  · rintro ⟨j, h, y, ⟨hy', hab⟩⟩
+    exact ⟨j, by simp, by omega, ⟨h, y, hy', hab⟩⟩
 
 /-- Row `i` in use, and the RR it reads as. -/
 theorem row_view (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
@@ -155,7 +155,7 @@ theorem owned_by_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
   obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
   obtain ⟨b, hb, hbv⟩ := DnsEngineNames.zones_same_name_rfc oc x _ a y.name n _ _ hy.owner.1 hv
     (drop_of_nameAt oc hov hy.owner) hx
-  refine ⟨hil, y, b, hrec, hy, ?_, hbv⟩
+  refine ⟨hil, y, b, ⟨hrec, hy, ?_, hbv⟩⟩
   unfold responder.store.Server.owned_by
   simp only [hrec, hoc, bind_ok, hb]
 
@@ -183,7 +183,8 @@ theorem first_at_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
       Dns.Name.Equiv y.name n)
     (by
       intro i hi
-      obtain ⟨hil, y, b, hrec, hy, hown, hb⟩ := owned_by_spec MI hlaw hg i hi x a n rest hv hx
+      obtain ⟨hil, y, b, _hr6⟩ := owned_by_spec MI hlaw hg i hi x a n rest hv hx
+      obtain ⟨hrec, hy, hown, hb⟩ := _hr6
       have hf := responder.store.Server.first_at_loop.eq_1 MI s z x a k i
       have hlt : i < s.records_len := by simpa using hi
       simp only [hlt, ↓reduceIte, hrec, bind_ok] at hf
@@ -202,11 +203,11 @@ theorem first_at_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
           cases b
           · right
             refine ⟨?_, hnext⟩
-            rintro ⟨h, y', hy', -, -, he⟩
+            rintro ⟨h, y', hy', ⟨-, -, he⟩⟩
             rw [hy.rr, Option.some.injEq] at hy'; subst hy'
             exact absurd (hb.mpr he) (by simp)
           · left
-            exact ⟨⟨hil, y, hy.rr, hz, by simp, hb.mp rfl⟩, some i, by simp, by simp⟩
+            exact ⟨⟨hil, y, hy.rr, ⟨hz, by simp, hb.mp rfl⟩⟩, some i, by simp, by simp⟩
         | some kk =>
           simp only [bind_ok, hown]
           by_cases hk : ((recordRows MI s)[i.val]'hil).kind = kk
@@ -215,21 +216,21 @@ theorem first_at_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
             cases b
             · right
               refine ⟨?_, hnext⟩
-              rintro ⟨h, y', hy', -, -, he⟩
+              rintro ⟨h, y', hy', ⟨-, -, he⟩⟩
               rw [hy.rr, Option.some.injEq] at hy'; subst hy'
               exact absurd (hb.mpr he) (by simp)
             · left
-              exact ⟨⟨hil, y, hy.rr, hz, by simp [hk], hb.mp rfl⟩, some i, by simp, by simp⟩
+              exact ⟨⟨hil, y, hy.rr, ⟨hz, by simp [hk], hb.mp rfl⟩⟩, some i, by simp, by simp⟩
           · simp only [show (((recordRows MI s)[i.val]'hil).kind = kk) = False from eq_false hk,
               decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
             right
             refine ⟨?_, hnext⟩
-            rintro ⟨h, y', -, -, hkk, -⟩
+            rintro ⟨h, y', -, ⟨-, hkk, -⟩⟩
             exact hk (hkk kk rfl)
       · rw [ite_f hz]
         right
         refine ⟨?_, hnext⟩
-        rintro ⟨h, y', -, hz', -⟩
+        rintro ⟨h, y', -, ⟨hz', -⟩⟩
         exact hz hz')
     (by
       intro i hi
@@ -241,8 +242,8 @@ theorem first_at_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : respo
   rw [hiff]
   constructor
   · intro hall j hj y hy hz hk he
-    exact hall j (by simp) (lt_records MI hg hj) ⟨hj, y, hy, hz, hk, he⟩
-  · rintro hall j - hj ⟨h, y, hy, hz, hk, he⟩
+    exact hall j (by simp) (lt_records MI hg hj) ⟨hj, y, hy, ⟨hz, hk, he⟩⟩
+  · rintro hall j - hj ⟨h, y, hy, ⟨hz, hk, he⟩⟩
     exact hall j h y hy hz hk he
 
 theorem next_ok {α : Type} (f : Usize → Result α) (i : Usize) (hi : i.val + 1 ≤ Usize.max) :
@@ -260,7 +261,7 @@ theorem zone_view (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
     (hi : i.val < s.zones_len.val) :
     ∃ hil : i.val < (DnsResponderRun.zoneRows MI s).length,
       responder.store.Server.zone MI s i = ok ((DnsResponderRun.zoneRows MI s)[i.val]'hil) := by
-  obtain ⟨rows, hrows⟩ := ref_ok hlaw.1 s.arenas.zones
+  obtain ⟨rows, hrows⟩ := ref_ok hlaw.zones s.arenas.zones
   have hl := listOf_ok _ _ _ hrows
   have hsz := hg.sizes.zones
   have hlen : i.val < rows.length := by rw [hl] at hsz; simp only [Slice.length]; omega
@@ -307,17 +308,17 @@ theorem dname_above_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
         · simp only [Bool.false_eq_true, ↓reduceIte] at hf
           right
           refine ⟨?_, i1, hi1, hf.trans hnext⟩
-          rintro ⟨h, y', hy', -, -, he⟩
+          rintro ⟨h, y', hy', ⟨-, -, he⟩⟩
           rw [hy.rr, Option.some.injEq] at hy'; subst hy'
           exact absurd (hbv.mpr he) (by simp)
         · simp only [↓reduceIte] at hf
           left
-          exact ⟨⟨hil, y, hy.rr, hc.1, hc.2, hbv.mp rfl⟩, some i, hf, by simp, trivial⟩
+          exact ⟨⟨hil, y, hy.rr, ⟨hc.1, hc.2, hbv.mp rfl⟩⟩, some i, hf, ⟨by simp, trivial⟩⟩
       · rename_i hc
         simp only [Bool.and_eq_true, decide_eq_true_eq, not_and] at hc
         right
         refine ⟨?_, i1, hi1, hf.trans hnext⟩
-        rintro ⟨h, y', -, hz, hk, -⟩
+        rintro ⟨h, y', -, ⟨hz, hk, -⟩⟩
         exact hc hz hk)
     (by
       intro i hi
@@ -327,7 +328,7 @@ theorem dname_above_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
       exact hf)
     (s.records_len.val + 1) 0#usize (by omega)
   refine ⟨o, ho, fun hn j hj y hy hz hk he => ?_⟩
-  exact (hiff.mp hn) j (by simp) (lt_records MI hg hj) ⟨hj, y, hy, hz, hk, he⟩
+  exact (hiff.mp hn) j (by simp) (lt_records MI hg hj) ⟨hj, y, hy, ⟨hz, hk, he⟩⟩
 
 /-- `below_owner`: false exactly when no row of zone `z` is strictly below the
 name. -/
@@ -365,16 +366,16 @@ theorem below_owner_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
         · simp only [Bool.false_eq_true, ↓reduceIte] at hf
           right
           refine ⟨?_, i1, hi1, hf.trans hnext⟩
-          rintro ⟨h, y', hy', -, he⟩
+          rintro ⟨h, y', hy', ⟨-, he⟩⟩
           rw [hy.rr, Option.some.injEq] at hy'; subst hy'
           exact absurd (hbv.mpr he) (by simp)
         · simp only [↓reduceIte] at hf
           left
-          exact ⟨⟨hil, y, hy.rr, hc, hbv.mp rfl⟩, true, hf, by simp, trivial⟩
+          exact ⟨⟨hil, y, hy.rr, ⟨hc, hbv.mp rfl⟩⟩, true, hf, ⟨by simp, trivial⟩⟩
       · rename_i hc
         right
         refine ⟨?_, i1, hi1, hf.trans hnext⟩
-        rintro ⟨h, y', -, hz, -⟩
+        rintro ⟨h, y', -, ⟨hz, -⟩⟩
         exact hc hz)
     (by
       intro i hi
@@ -384,7 +385,7 @@ theorem below_owner_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
       exact hf)
     (s.records_len.val + 1) 0#usize (by omega)
   refine ⟨o, ho, fun hn j hj y hy hz he => ?_⟩
-  exact (hiff.mp hn) j (by simp) (lt_records MI hg hj) ⟨hj, y, hy, hz, he⟩
+  exact (hiff.mp hn) j (by simp) (lt_records MI hg hj) ⟨hj, y, hy, ⟨hz, he⟩⟩
 
 
 theorem beside_cname_eq (k : U16) :
@@ -417,7 +418,8 @@ theorem other_than_cname_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config
     (fun _ _ => True)
     (by
       intro i hi
-      obtain ⟨hil, y, b, hrec, hy, hown, hb⟩ := owned_by_spec MI hlaw hg i hi x 0#usize n [] hv hy0
+      obtain ⟨hil, y, b, _hr5⟩ := owned_by_spec MI hlaw hg i hi x 0#usize n [] hv hy0
+      obtain ⟨hrec, hy, hown, hb⟩ := _hr5
       have hf := responder.store.Server.other_than_cname_loop.eq_1 MI s z x i
       have hlt : i < s.records_len := by simpa using hi
       simp only [hlt, ↓reduceIte, hrec, bind_ok, beside_cname_eq] at hf
@@ -432,18 +434,18 @@ theorem other_than_cname_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config
         · simp only [Bool.false_eq_true, ↓reduceIte] at hf
           right
           refine ⟨?_, i1, hi1, hf.trans hnext⟩
-          rintro ⟨h, y', hy', -, -, -, he⟩
+          rintro ⟨h, y', hy', ⟨-, -, -, he⟩⟩
           rw [hy.rr, Option.some.injEq] at hy'; subst hy'
           exact absurd (hb.mpr he) (by simp)
         · simp only [↓reduceIte] at hf
           left
-          exact ⟨⟨hil, y, hy.rr, hc.1.1, hc.1.2, hc.2, hb.mp rfl⟩, true, hf, by simp, trivial⟩
+          exact ⟨⟨hil, y, hy.rr, ⟨hc.1.1, hc.1.2, hc.2, hb.mp rfl⟩⟩, true, hf, ⟨by simp, trivial⟩⟩
       · rename_i hc
         simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not,
           bne_iff_ne, ne_eq, not_and, not_not] at hc
         right
         refine ⟨?_, i1, hi1, hf.trans hnext⟩
-        rintro ⟨h, y', -, hz, hk, hc5, -⟩
+        rintro ⟨h, y', -, ⟨hz, hk, hc5, -⟩⟩
         exact hc5 (hc ⟨hz, hk⟩))
     (by
       intro i hi
@@ -453,7 +455,7 @@ theorem other_than_cname_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config
       exact hf)
     (s.records_len.val + 1) 0#usize (by omega)
   refine ⟨o, ho, fun hn j hj y hy hz hk hc he => ?_⟩
-  exact (hiff.mp hn) j (by simp) (lt_records MI hg hj) ⟨hj, y, hy, hz, hk, hc, he⟩
+  exact (hiff.mp hn) j (by simp) (lt_records MI hg hj) ⟨hj, y, hy, ⟨hz, hk, hc, he⟩⟩
 
 theorem nameAt_unique {o : Dns.Bytes} {lim lim' a l : Nat} {m m' : Dns.Name}
     (h : NameAt o lim a l m) (h' : NameAt o lim' a l m') : m = m' := by
@@ -472,7 +474,7 @@ theorem is_blocked_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
         ¬ Dns.Name.AtOrBelow n m) := by
   have hy0 : (x.val.drop (0#usize).val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ [] := by
     simpa [wireOf] using hx
-  obtain ⟨rows, hrows⟩ := ref_ok hlaw.2.2.1 s.arenas.blocked
+  obtain ⟨rows, hrows⟩ := ref_ok hlaw.blocked s.arenas.blocked
   have hl := listOf_ok _ _ _ hrows
   obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
   have hbr : ∀ j (hj : j < s.blocked_len.val) (hjr : j < rows.length),
@@ -515,7 +517,7 @@ theorem is_blocked_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
           exact absurd (hbv.mpr he) (by simp)
         · simp only [↓reduceIte] at hf
           left
-          exact ⟨⟨hil, m, hm, hbv.mp rfl⟩, true, hf, by simp, trivial⟩
+          exact ⟨⟨hil, m, hm, hbv.mp rfl⟩, true, hf, ⟨by simp, trivial⟩⟩
       · rename_i hc
         right
         refine ⟨?_, i1, hi1, hf.trans hnext⟩
@@ -611,7 +613,8 @@ theorem ttl_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
       ((recordRows MI s)[j]'hj).ttl ≠ ttl)
     (by
       intro i hi hfi
-      obtain ⟨hil, y, b, hrec, hy, hown, hb⟩ := owned_by_spec MI hlaw hg i hi x 0#usize n [] hv hy0
+      obtain ⟨hil, y, b, _hr4⟩ := owned_by_spec MI hlaw hg i hi x 0#usize n [] hv hy0
+      obtain ⟨hrec, hy, hown, hb⟩ := _hr4
       obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
       have hf := responder.store.Server.ttl_ok_loop.eq_1 MI s cls x kind ttl cover i
       have hlt : i < s.records_len := by simpa using hi
@@ -628,7 +631,7 @@ theorem ttl_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
         · simp at hfi
         · rename_i hc2
           refine ⟨?_, i1, hi1, hnext ▸ hfi⟩
-          rintro ⟨h, y', hy', -, -, he, hcv', -⟩
+          rintro ⟨h, y', hy', ⟨-, -, he, ⟨hcv', -⟩⟩⟩
           rw [hy.rr, Option.some.injEq] at hy'; subst hy'
           have := hcv' oc hoc
           rw [hc.1.2] at hcv
@@ -637,29 +640,36 @@ theorem ttl_ok_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
       · rename_i hc
         simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq, not_and, not_not] at hc
         refine ⟨?_, i1, hi1, hnext ▸ hfi⟩
-        rintro ⟨h, y', -, h1, h2, -, -, h3⟩
+        rintro ⟨h, y', -, ⟨h1, h2, -, ⟨-, h3⟩⟩⟩
         exact h3 (hc ⟨h1, h2⟩))
     (s.records_len.val + 1) 0#usize (by omega) h
   intro j hj y hy hc hk he hcv
   by_contra hne
-  exact hall j (by simp) (lt_records MI hg hj) ⟨hj, y, hy, hc, hk, he, hcv, hne⟩
+  exact hall j (by simp) (lt_records MI hg hj) ⟨hj, y, hy, ⟨hc, hk, he, ⟨hcv, hne⟩⟩⟩
 
 /-- `delegating`: a zone it names holds an NS record of the zone's class
 owned by the zone's origin; none, no other zone holds one. -/
+structure DelegatingOut (s : responder.Server M Z R B O S X) (zone w : Usize) : Type where
+  hzl : zone.val < (DnsResponderRun.zoneRows MI s).length
+  j : Nat
+  hj : j < (recordRows MI s).length
+  rr : Dns.RR
+  origin : Dns.Name
+  rr_eq : rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some rr
+  zone_eq : ((recordRows MI s)[j]'hj).zone = w
+  ne_zone : w ≠ zone
+  kind_ns : ((recordRows MI s)[j]'hj).kind = responder.store.NS
+  class_eq : ((recordRows MI s)[j]'hj).class = ((DnsResponderRun.zoneRows MI s)[zone.val]'hzl).class
+  origin_at : NameAt (octetsOf MI s) s.octets_len.val
+    ((DnsResponderRun.zoneRows MI s)[zone.val]'hzl).origin.val
+    ((DnsResponderRun.zoneRows MI s)[zone.val]'hzl).origin_len.val origin
+  name_equiv : Dns.Name.Equiv rr.name origin
+
 theorem delegating_cases (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (zone : Usize)
     (hz : zone.val < s.zones_len.val) (o : Option Usize)
     (h : responder.store.Server.delegating MI s zone = ok o) :
-    (∀ w, o = some w → ∃ (hzl : zone.val < (DnsResponderRun.zoneRows MI s).length)
-      (j : Nat) (hj : j < (recordRows MI s).length) (y : Dns.RR) (on : Dns.Name),
-      rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y ∧
-      ((recordRows MI s)[j]'hj).zone = w ∧ w ≠ zone ∧
-      ((recordRows MI s)[j]'hj).kind = responder.store.NS ∧
-      ((recordRows MI s)[j]'hj).class = ((DnsResponderRun.zoneRows MI s)[zone.val]'hzl).class ∧
-      NameAt (octetsOf MI s) s.octets_len.val
-        ((DnsResponderRun.zoneRows MI s)[zone.val]'hzl).origin.val
-        ((DnsResponderRun.zoneRows MI s)[zone.val]'hzl).origin_len.val on ∧
-      Dns.Name.Equiv y.name on) ∧
+    (∀ w, o = some w → Nonempty (DelegatingOut MI s zone w)) ∧
     (o = none → ∀ (hzl : zone.val < (DnsResponderRun.zoneRows MI s).length)
       (j : Nat) (hj : j < (recordRows MI s).length) (y : Dns.RR) (on : Dns.Name),
       rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y →
@@ -706,16 +716,15 @@ theorem delegating_cases (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
         cases b
         · try simp only [Bool.false_eq_true, ↓reduceIte] at hf
           refine Or.inr ⟨?_, i1, hi1, hf.trans hnext⟩
-          rintro ⟨h, y', hy', -, -, -, he⟩
+          rintro ⟨h, y', hy', ⟨-, -, -, he⟩⟩
           rw [hy.rr, Option.some.injEq] at hy'; subst hy'
           exact absurd (hbv.mpr he) (by simp)
         · try simp only [↓reduceIte] at hf
-          exact Or.inl ⟨⟨hil, y, hy.rr, hc.1.1, hc.1.2, hc.2, hbv.mp rfl⟩, _, hf, by simp,
-            hil, y, hy.rr, rfl, hc.1.1, hc.1.2, hc.2, hbv.mp rfl⟩
+          exact Or.inl ⟨⟨hil, y, hy.rr, ⟨hc.1.1, hc.1.2, hc.2, hbv.mp rfl⟩⟩, _, hf, ⟨by simp, hil, y, ⟨hy.rr, rfl, hc.1.1, ⟨hc.1.2, hc.2, hbv.mp rfl⟩⟩⟩⟩
       · rename_i hc
         simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq, not_and] at hc
         refine Or.inr ⟨?_, i1, hi1, hf.trans hnext⟩
-        rintro ⟨h, y', -, h1, h2, h3, -⟩
+        rintro ⟨h, y', -, ⟨h1, h2, h3, -⟩⟩
         exact hc ⟨h1, h2⟩ h3)
     (by
       intro i hi
@@ -727,11 +736,15 @@ theorem delegating_cases (hlaw : DnsResponderArena.MemoryLawful MI) {config : re
   rw [hv, ok.injEq] at h
   subst h
   refine ⟨fun w hw => ?_, fun hn _hzl2 j hj y on' hy hne hk hc hon' he => ?_⟩
-  · obtain ⟨j, -, -, hj, y, hy, hvw, hne, hk, hc, he⟩ := hhit (by rw [hw]; simp)
+  · obtain ⟨j, _, _, _hr1⟩ := hhit (by rw [hw]; simp); obtain ⟨hj, y, hy, _hr2⟩ := _hr1
+    obtain ⟨hvw, hne, hk, _hr3⟩ := _hr2; obtain ⟨hc, he⟩ := _hr3
     rw [hw, Option.some.injEq] at hvw
-    exact ⟨hzl, j, hj, y, on, hy, hvw.symm, hvw ▸ hne, hk, hc, hon, he⟩
+    exact ⟨{
+      hzl := hzl, j := j, hj := hj, rr := y, origin := on,
+      rr_eq := hy, zone_eq := hvw.symm, ne_zone := hvw ▸ hne,
+      kind_ns := hk, class_eq := hc, origin_at := hon, name_equiv := he }⟩
   · rw [nameAt_unique hon' hon] at he
-    exact hmiss.mp hn j (by simp) (lt_records MI hg hj) ⟨hj, y, hy, hne, hk, hc, he⟩
+    exact hmiss.mp hn j (by simp) (lt_records MI hg hj) ⟨hj, y, hy, ⟨hne, hk, hc, he⟩⟩
 
 /-- `delegating`: a zone it names holds an NS record of the zone's class
 owned by the zone's origin. -/
@@ -739,16 +752,7 @@ theorem delegating_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : res
     {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (zone : Usize)
     (hz : zone.val < s.zones_len.val) (o : Option Usize)
     (h : responder.store.Server.delegating MI s zone = ok o) :
-    ∀ w, o = some w → ∃ (hzl : zone.val < (DnsResponderRun.zoneRows MI s).length)
-      (j : Nat) (hj : j < (recordRows MI s).length) (y : Dns.RR) (on : Dns.Name),
-      rrOf (octetsOf MI s) ((recordRows MI s)[j]'hj) = some y ∧
-      ((recordRows MI s)[j]'hj).zone = w ∧ w ≠ zone ∧
-      ((recordRows MI s)[j]'hj).kind = responder.store.NS ∧
-      ((recordRows MI s)[j]'hj).class = ((DnsResponderRun.zoneRows MI s)[zone.val]'hzl).class ∧
-      NameAt (octetsOf MI s) s.octets_len.val
-        ((DnsResponderRun.zoneRows MI s)[zone.val]'hzl).origin.val
-        ((DnsResponderRun.zoneRows MI s)[zone.val]'hzl).origin_len.val on ∧
-      Dns.Name.Equiv y.name on :=
+    ∀ w, o = some w → Nonempty (DelegatingOut MI s zone w) :=
   (delegating_cases MI hlaw hg zone hz o h).1
 
 /-- `best_zone` names a zone in use of the class. -/

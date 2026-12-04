@@ -146,25 +146,58 @@ def emptyQdMsg : message.Message (Slice U8) 1#usize where
 def sampleDnsQ1 : Dns.Question := ⟨[], ⟨1, by decide⟩, ⟨1, by decide⟩⟩
 
 def sampleDnsQ : Dns.Message where
-  header := ⟨⟨1, by decide⟩, false, ⟨0, by decide⟩, false, false, false, false, ⟨0, by decide⟩, ⟨0, by decide⟩⟩
+  header := {
+    id := ⟨1, by decide⟩,
+    qr := false,
+    opcode := ⟨0, by decide⟩,
+    aa := false,
+    tc := false,
+    rd := false,
+    ra := false,
+    z := ⟨0, by decide⟩,
+    rcode := ⟨0, by decide⟩ }
   question := [sampleDnsQ1]
   answer := []
   authority := []
   additional := []
 
 def emptyQdDnsR : Dns.Message where
-  header := ⟨⟨1, by decide⟩, true, ⟨0, by decide⟩, false, false, false, false, ⟨0, by decide⟩, ⟨0, by decide⟩⟩
+  header := {
+    id := ⟨1, by decide⟩,
+    qr := true,
+    opcode := ⟨0, by decide⟩,
+    aa := false,
+    tc := false,
+    rd := false,
+    ra := false,
+    z := ⟨0, by decide⟩,
+    rcode := ⟨0, by decide⟩ }
   question := []
   answer := []
   authority := []
   additional := []
 
 def badVersDnsR : Dns.Message where
-  header := ⟨⟨1, by decide⟩, true, ⟨0, by decide⟩, false, false, false, false, ⟨0, by decide⟩, ⟨0, by decide⟩⟩
+  header := {
+    id := ⟨1, by decide⟩,
+    qr := true,
+    opcode := ⟨0, by decide⟩,
+    aa := false,
+    tc := false,
+    rd := false,
+    ra := false,
+    z := ⟨0, by decide⟩,
+    rcode := ⟨0, by decide⟩ }
   question := []
   answer := []
   authority := []
-  additional := [.opt ⟨512, ⟨1, by decide⟩, ⟨0, by decide⟩, false, ⟨0, by decide⟩, []⟩]
+  additional := [.opt {
+    udpPayloadSize := 512,
+    extendedRcode := ⟨1, by decide⟩,
+    version := ⟨0, by decide⟩,
+    dnssecOk := false,
+    z := ⟨0, by decide⟩,
+    options := [] }]
 
 def sampleLookup : Lookup 1#usize where
   handle := 1#u64
@@ -285,7 +318,7 @@ def sampleEngExhausted : Dns 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize 1#u
     (Array.repeat 1#usize Connection.ZERO) 0#usize
     (emptyQueue Queued 1#usize) 0#u64 5#u64
 
-def sampleConn : Connection := ⟨7#u64, ep53, epSrv, false, 0#u64⟩
+def sampleConn : Connection := { key := 7#u64, «local» := ep53, remote := epSrv, client := false, activity := 0#u64 }
 
 def sampleEngIdleConn : Dns 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize :=
   mkDns sampleCfg

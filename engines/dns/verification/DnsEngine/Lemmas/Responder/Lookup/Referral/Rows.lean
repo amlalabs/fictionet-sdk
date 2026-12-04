@@ -29,7 +29,13 @@ theorem RState.head {MI : responder.Memory M Z R B O S X} {config : responder.Co
     {rows : List responder.RecordRow} {o : Dns.Bytes} {s : responder.Server M Z R B O S X}
     {rp : responder.write.Reply} {L : Secs} (h : RState MI config held rows o s rp L) (c : U16) (a b : Bool) :
     RState MI config held rows o s { rp with rcode := c, aa := a, blocked := b } L :=
-  ⟨h.good, h.data, h.rows, h.oct, h.built, h.allFrom⟩
+  {
+    good := h.good,
+    data := h.data,
+    rows := h.rows,
+    oct := h.oct,
+    built := h.built.withHead rfl rfl rfl rfl rfl rfl,
+    allFrom := h.allFrom }
 
 /-- `add` of zone row `i` with its own owner: the row's RR at the end of
 `part`. -/
@@ -44,7 +50,8 @@ theorem add_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.
     Moves MI rp.staged.val s rp s' rp' ∧ SameHead rp rp' ∧ ∀ d, r = .Ok d →
       ∃ (hil : i.val < rows.length) (y : Dns.RR), rrOf o (rows[i.val]'hil) = some y ∧
         RState MI config held rows o s' rp' (L.add part y) := by
-  obtain ⟨hg, hd, hr, ho, hb, hf⟩ := hS
+  have _hs13 := hS; have hg := _hs13.good; have hd := _hs13.data; have hr := _hs13.rows
+  have ho := _hs13.oct; have hb := _hs13.built; have hf := _hs13.allFrom
   subst hr ho
   obtain ⟨Ls, hLs⟩ := stageLen_of MI hlaw s
   obtain ⟨hmv, -⟩ := add_moves MI hlaw s rp part i .Own rp.staged.val le_rfl Ls hLs h
@@ -52,11 +59,16 @@ theorem add_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.
   obtain ⟨erows, eoct, -, -⟩ := DnsResponderLookupExact.keeps_rows MI hmv.keeps
   obtain ⟨e1, e2, e3, hadd⟩ := add_built MI hlaw hg rp L part i .Own [] hi hb hopen (fun a l h => by cases h) h
   refine ⟨hmv, ⟨e1, e2, e3⟩, fun d hdd => ?_⟩
-  obtain ⟨hil, y, hy, hb', -, -⟩ := hadd d hdd
+  obtain ⟨hil, y, hy, _hr12⟩ := hadd d hdd; obtain ⟨hb', -, -⟩ := _hr12
   have hyh := held_of_row MI s i.val hil hy
   rw [hd] at hyh
-  exact ⟨hil, y, hy, hg', by rw [hd', hd], erows, eoct, hb',
-    allFrom_add hf (Or.inl ⟨y, hyh, rfl⟩) (addrRow_type addr hil hy y.name)⟩
+  exact ⟨hil, y, hy, {
+      good := hg',
+      data := (by rw [hd', hd]),
+      rows := erows,
+      oct := eoct,
+      built := hb',
+      allFrom := allFrom_add hf (Or.inl ⟨y, hyh, rfl⟩) (addrRow_type addr hil hy y.name) }⟩
 
 /-- `L'` is `L` with RRs meeting `P` added to the glue (`part` Glue) or to
 the other addresses (`part` Extra), nothing else changed. -/
@@ -302,7 +314,9 @@ theorem addresses_loop_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
       obtain ⟨st, hst, h⟩ := bind_eq_ok h
       obtain ⟨ot, hot, h⟩ := bind_eq_ok h
       -- the row is the authority RR `x` at `n`
-      obtain ⟨st', rws, hst', hrws, hstg, hA, hN, -, -, hcnt, -, fN, -, -⟩ := hS.built
+      obtain ⟨st', rws, _hba⟩ := hS.built
+      have hst' := _hba.stage_ref; have hrws := _hba.sections_ref; have hstg := _hba.staged_le; have hA := _hba.answers_len
+      have hN := _hba.authorities_len; have hcnt := _hba.sections_fit; have fN := _hba.authorities_flat
       rw [hst, ok.injEq] at hst'; subst hst'
       simp only at hA hN fN
       have hnl : n.val < rws.length := by have := optN_le rp; omega
@@ -322,7 +336,9 @@ theorem addresses_loop_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
         getElem_idx _ _ _ hix
       rw [hrow] at hfx
       generalize hrw : rws.val[n.val]'(by simpa [Slice.length] using hnl) = r0 at hfx h hot
-      obtain ⟨-, hty, hcl, -, -, hatn, -, hatd, -, hxv, hfit⟩ := hfx
+      have _hs11 := hfx; have hty := _hs11.type_eq; have hcl := _hs11.class_eq
+      have hatn := _hs11.name_at; have hatd := _hs11.data_at; have hxv := _hs11.name_valid
+      have hfit := _hs11.rdata_fits
       have hx2 := hNS x hxN
       have hkind : r0.kind = responder.store.NS := by
         apply UScalar.eq_of_val_eq; rw [← hty, hx2, NS_val]; rfl
@@ -358,7 +374,7 @@ theorem addresses_loop_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
           obtain ⟨L1, S1, ho1, hg1⟩ := hI1 (branch_cont hcf)
           rw [hgp] at ho1 hg1
           have hg1' : Grows (pickPart pick) (RefAddr pick N) ⟨A, N, gl, ex⟩ L1 := by
-            refine hg1.mono fun y ⟨hyt, hyc, hye⟩ => ⟨?_, x, hxN, hx2, ?_, tn, hxr, hye, ?_, ?_⟩
+            refine hg1.mono fun y ⟨hyt, hyc, hye⟩ => ⟨?_, x, hxN, ⟨hx2, ?_, tn, ⟨hxr, hye, ?_, ?_⟩⟩⟩
             · rcases hyt with hyt | ⟨-, hyt⟩
               · exact Or.inl hyt
               · exact Or.inr hyt
@@ -402,7 +418,8 @@ theorem referral_tail_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
     SameHead rp res.2.2 ∧ (res.1 = .Ok () → ∃ G E, RState MI config held rows o res.2.1 res.2.2 ⟨A, N, G, E⟩ ∧
       (∀ y ∈ G, RefAddr .Glue N y) ∧ (∀ y ∈ E, RefAddr .NotGlue N y)) := by
   obtain ⟨rr, ss, pp⟩ := res
-  obtain ⟨-, -, -, -, -, hA, hN, -⟩ := hS.built
+  obtain ⟨_, _, _hba⟩ := hS.built
+  have hA := _hba.answers_len; have hN := _hba.authorities_len
   simp only at hA hN
   have hupv : upto.val = A.length + N.length := by
     have := DnsResponderStore.add_val hup; omega
@@ -423,7 +440,7 @@ theorem referral_tail_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
       simp only at a2 n2 a1 n1 ⊢
       rw [a2, n2, a1, n1]
     rw [hL2] at S2
-    refine ⟨L2.gl, L2.ex, S2, fun y hy => ?_, fun y hy => ?_⟩
+    refine ⟨L2.gl, L2.ex, S2, ⟨fun y hy => ?_, fun y hy => ?_⟩⟩
     · rcases gl2 y hy with hy | ⟨hp, -⟩
       · rcases gl1 y hy with hy | ⟨-, hy⟩
         · cases hy
@@ -447,7 +464,7 @@ def NsRow (rows : List responder.RecordRow) (o : Dns.Bytes) (z : Usize) (on : Dn
 
 theorem nsRow_type {rows : List responder.RecordRow} {o : Dns.Bytes} {z : Usize} {on : Dns.Name} {x : Dns.RR}
     (h : NsRow rows o z on x) : x.type.val = Dns.RRType.ns := by
-  obtain ⟨j, hj, -, hk, hr, -⟩ := h
+  obtain ⟨j, hj, _, _hr8⟩ := h; obtain ⟨hk, hr, -⟩ := _hr8
   obtain ⟨hty, -, -⟩ := rrOf_fields hr
   rw [hty, fin16_val, hk, NS_val]; rfl
 
@@ -486,7 +503,7 @@ theorem referral_loop_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
     obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
     simp only [uncurry_apply_pair] at h
     obtain ⟨hs, hr⟩ := referral_tail_ref MI hlaw hS (fun x hx => nsRow_type (hN x hx)) upto hupto h1 h
-    exact ⟨hs, fun hok => by obtain ⟨G, E, S, hG, hE⟩ := hr hok; exact ⟨N, G, E, S, hN, hG, hE⟩⟩
+    exact ⟨hs, fun hok => by obtain ⟨G, E, S, _hr7⟩ := hr hok; obtain ⟨hG, hE⟩ := _hr7; exact ⟨N, G, E, ⟨S, hN, hG, hE⟩⟩⟩
   intro k
   induction k with
   | zero =>
@@ -535,7 +552,7 @@ theorem referral_loop_ref (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
                 rcases List.mem_append.mp hx with hx | hx
                 · exact hN x hx
                 · rw [List.mem_singleton] at hx; subst hx
-                  exact ⟨i.val, hil, hc.1, hc.2, hy, heqv⟩) h
+                  exact ⟨i.val, hil, hc.1, ⟨hc.2, hy, heqv⟩⟩) h
             exact ⟨e1.trans hs, hr⟩
           · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
             obtain ⟨e, rfl⟩ := from_residual_err hr2
@@ -597,10 +614,11 @@ theorem referral_parts {m M : Dns.Message} {N G E : List Dns.RR} {on : Dns.Name}
     rw [hNS s hs] at hst
     exact absurd hst (by decide)
   refine ⟨hreq, fun y hy => ?_, fun y hy hgl => ?_⟩
-  · obtain ⟨hty, ns, hns, hnt, hcl, t, hd, he, hb, -⟩ := hG y hy
-    exact ⟨hty, ns, by rw [hauth]; exact hns, hreq ns hns, hnt, hcl, t, hd, he, hb rfl⟩
-  · obtain ⟨-, ns, hns, -, -, t, -, he, -, hnb⟩ := hE y hy
-    obtain ⟨-, ns', hns', -, -, -, t', -, he', hb'⟩ := hgl
+  · obtain ⟨hty, ns, hns, _hr5⟩ := hG y hy; obtain ⟨hnt, hcl, t, _hr6⟩ := _hr5
+    obtain ⟨hd, he, hb, -⟩ := _hr6
+    exact ⟨hty, ns, by rw [hauth]; exact hns, ⟨hreq ns hns, hnt, hcl, ⟨t, hd, he, hb rfl⟩⟩⟩
+  · obtain ⟨_, ns, hns, _hr3⟩ := hE y hy; obtain ⟨_, _, t, _hr4⟩ := _hr3; obtain ⟨-, he, -, hnb⟩ := _hr4
+    obtain ⟨_, ns', hns', _hr1⟩ := hgl; obtain ⟨_, _, _, _hr2⟩ := _hr1; obtain ⟨t', -, he', hb'⟩ := _hr2
     rw [hauth] at hns'
     have hnn : Dns.Name.Equiv ns'.name ns.name :=
       DnsResponderStore.eqv_trans (hown ns' hns') (DnsResponderStore.eqv_symm (hown ns hns))
@@ -686,7 +704,7 @@ theorem ds_zone_cases (MI : responder.Memory M Z R B O S X) (s : responder.Serve
     · rcases ds_zone_loop_cases MI s best a stage zone.class 0#usize z s.zones_len.val (by omega) h with
         e | ⟨c, hc, hac⟩
       · exact Or.inl e
-      · exact Or.inr ⟨UScalar.eq_of_val_eq (by simpa using hq), stage, c, hst, hc, hac⟩
+      · exact Or.inr ⟨UScalar.eq_of_val_eq (by simpa using hq), stage, c, ⟨hst, hc, hac⟩⟩
     · rw [ok.injEq] at h; exact Or.inl h.symm
 
 /-- A referral (`OneName.referral`: a cut found, not a DS query at it) comes
@@ -699,7 +717,7 @@ theorem referral_best (MI : responder.Memory M Z R B O S X) (s : responder.Serve
     (hcut : responder.store.Server.cut_of MI s z st a = ok (some cut))
     (hat : responder.resolve.Server.at_cut MI s cut a = ok b)
     (hnot : ¬ (qtype = responder.store.DS ∧ b = true)) : z = best := by
-  rcases ds_zone_cases MI s best qtype a z hds with e | ⟨hq, st', c, hst', hc, hac⟩
+  rcases ds_zone_cases MI s best qtype a z hds with e | ⟨hq, st', c, ⟨hst', hc, hac⟩⟩
   · exact e
   · rw [hst, ok.injEq] at hst'; subst hst'
     rw [hcut, ok.injEq, Option.some.injEq] at hc; subst hc

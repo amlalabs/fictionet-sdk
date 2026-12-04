@@ -87,7 +87,13 @@ theorem answer_short_or_response (MI : responder.Memory M Z R B O S X)
     (h : query.val.length < 12 ∨ 128 ≤ Dns.octet (wireOf query.val) 2) :
     responder.resolve.Server.answer MI self on query out ask = ok (.Dropped, self, out) ∧
       ∀ (p : Dns.Run.Responder) t src dst,
-        Dns.Run.ServedOk p ⟨t, src, dst, wireOf query.val, none, false⟩ := by
+        Dns.Run.ServedOk p {
+          on := t,
+          src := src,
+          dst := dst,
+          query := wireOf query.val,
+          reply := none,
+          sessionUnavailable := false } := by
   have hlenw : (wireOf query.val).length = query.val.length := by simp [wireOf]
   constructor
   · unfold responder.resolve.Server.answer
@@ -176,6 +182,28 @@ theorem answer_unsupported_finish
 /-- An unsupported opcode uses a header-only reply when the output arena has
 room. Its decoded ID and opcode come from the query header. The response
 always carries NOTIMP or the requested EDNS version error. -/
+structure AnswerUnsupportedOut (MI : responder.Memory M Z R B O S X) (s0 : responder.Server M Z R B O S X)
+    (on : responder.Transport) (query out : Slice U8) (ask : responder.Ask)
+    (Q : responder.read.Query) : Type where
+  length : Usize
+  server' : responder.Server M Z R B O S X
+  out' : Slice U8
+  reply : Dns.Message
+  ok_eq : responder.resolve.Server.answer MI s0 on query out ask = ok (.Reply length, server', out')
+  decoded : Dns.decode ((wireOf out'.val).take length.val) = .ok reply
+  badvers_iff : reply.rcode = Dns.Rcode.badVers ↔ Q.whole = true ∧
+    ∃ opt version, Q.opt = some opt ∧ responder.read.Opt.version opt = ok version ∧
+      version ≠ 0#u32
+  rcode_choice : reply.rcode = Dns.Rcode.notImp ∨ reply.rcode = Dns.Rcode.badVers
+  qr : reply.header.qr = true
+  id_val : reply.header.id.val = Q.id.val
+  opcode_val : reply.header.opcode.val = Q.flags.val / 2048 % 16
+  question_empty : reply.question = []
+  answer_empty : reply.answer = []
+  authority_empty : reply.authority = []
+  opt_present : reply.opt?.isSome = Q.opt_present
+  sender_rules : Dns.SenderRules reply
+
 theorem answer_unsupported_rfc
     (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
     (on : responder.Transport) (query out : Slice U8) (ask : responder.Ask)
@@ -189,30 +217,22 @@ theorem answer_unsupported_rfc
     (sections : ∃ s, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref self.arenas.sections = ok s ∧
       1 ≤ s.length)
     (room : 512 ≤ out.length) (limit : out.length + 65600 ≤ Usize.max) :
-    ∃ length self' out' r,
-      responder.resolve.Server.answer MI self on query out ask = ok (.Reply length, self', out') ∧
-      Dns.decode ((wireOf out'.val).take length.val) = .ok r ∧
-      (r.rcode = Dns.Rcode.badVers ↔ Q.whole = true ∧
-        ∃ opt version, Q.opt = some opt ∧ responder.read.Opt.version opt = ok version ∧
-          version ≠ 0#u32) ∧
-      (r.rcode = Dns.Rcode.notImp ∨ r.rcode = Dns.Rcode.badVers) ∧
-      r.header.qr = true ∧ r.header.id.val = Q.id.val ∧ r.header.opcode.val = Q.flags.val / 2048 % 16 ∧
-      r.question = [] ∧ r.answer = [] ∧ r.authority = [] ∧
-      r.opt?.isSome = Q.opt_present ∧ Dns.SenderRules r := by
-  obtain ⟨r0, empty, rcode, route, version, allowed⟩ :=
-    answer_unsupported_finish MI self on query out ask Q hlen hqr hread hop
+    Nonempty (AnswerUnsupportedOut MI self on query out ask Q) := by
+  obtain ⟨r0, empty, rcode, _hr8⟩ := answer_unsupported_finish MI self on query out ask Q hlen hqr hread hop
+  obtain ⟨route, version, allowed⟩ := _hr8
   have hrc : rcode.val ≤ Dns.Rcode.yxDomain ∨ rcode.val = 9 ∨
       (rcode.val = Dns.Rcode.badVers ∧ Q.opt_present = true) := by
     rcases allowed with rfl | bad
     · left
       simp [responder.write.NOTIMP, Dns.Rcode.yxDomain]
-    · obtain ⟨_, opt, _, has, _, _⟩ := version.mp bad
+    · obtain ⟨_, opt, _, _hr7⟩ := version.mp bad; obtain ⟨has, _, _⟩ := _hr7
       exact Or.inr (Or.inr ⟨by rw [bad, responder.write.BADVERS]; rfl,
         optSeen (by simp [has])⟩)
-  obtain ⟨length, self', out', run, r, decoded, value, qr, id, opcode,
-      _, _, _, _, question, answer, authority, opt, sender, -, -, -⟩ :=
-    DnsResponderError.finish_header_only_rfc MI self Q Q.opt_present r0 rcode on out
+  obtain ⟨length, self', out', _hr1⟩ := DnsResponderError.finish_header_only_rfc MI self Q Q.opt_present r0 rcode on out
       empty lawful stage sections hrc room limit
+  obtain ⟨run, r, decoded, _hr2⟩ := _hr1; obtain ⟨value, qr, id, _hr3⟩ := _hr2
+  obtain ⟨opcode, _, _, _hr4⟩ := _hr3; obtain ⟨_, _, question, _hr5⟩ := _hr4
+  obtain ⟨answer, authority, opt, _hr6⟩ := _hr5; obtain ⟨sender, -, -, -⟩ := _hr6
   have notImpVal : responder.write.NOTIMP.val = Dns.Rcode.notImp := by
     unfold responder.write.NOTIMP Dns.Rcode.notImp; rfl
   have badVersVal : responder.write.BADVERS.val = Dns.Rcode.badVers := by
@@ -224,7 +244,11 @@ theorem answer_unsupported_rfc
   have badVers_iff : r.rcode = Dns.Rcode.badVers ↔ rcode = responder.write.BADVERS := by
     rw [value, ← badVersVal]
     exact ⟨UScalar.eq_of_val_eq, congrArg UScalar.val⟩
-  exact ⟨length, self', out', r, route.trans run, decoded, badVers_iff.trans version, choice,
-    qr, id, opcode, question, answer, authority, opt, sender⟩
+  exact ⟨{
+    length := length, server' := self', out' := out', reply := r,
+    ok_eq := route.trans run, decoded := decoded, badvers_iff := badVers_iff.trans version,
+    rcode_choice := choice, qr := qr, id_val := id, opcode_val := opcode,
+    question_empty := question, answer_empty := answer, authority_empty := authority,
+    opt_present := opt, sender_rules := sender }⟩
 
 end DnsResponderAnswer

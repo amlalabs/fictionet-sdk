@@ -166,8 +166,10 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
   obtain ⟨slot, hslot, h'⟩ := h'
   split at h'
   · ok_simp h'
-    obtain ⟨p, hp, i, -, i1, -, credits, -, sl, hsl, i2, -, q, hq, h'⟩ := h'
-    obtain ⟨o, -, -, -, hrow⟩ := rowAt_slot _ _ h.slots at_ slot hat hslot
+    obtain ⟨p, hp, i, _hr37⟩ := h'; obtain ⟨_, i1, _, _hr38⟩ := _hr37
+    obtain ⟨credits, _, sl, _hr39⟩ := _hr38; obtain ⟨hsl, i2, _, _hr40⟩ := _hr39
+    obtain ⟨q, hq, h'⟩ := _hr40
+    obtain ⟨o, _, _, _hr36⟩ := rowAt_slot _ _ h.slots at_ slot hat hslot; obtain ⟨-, hrow⟩ := _hr36
     obtain ⟨hsL, rfl⟩ := rows_index _ _ _ hp
     have hpl : (live s.lookups)[at_.val]? = some
         (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) := by
@@ -206,7 +208,7 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
         ∀ hh d, recordOfServer tr ys s.now.val hh d = if hh = p.request.handle then
           (lifeOf tr hh).filterMap (bevOf hh d) else recordOfServer tr xs s.now.val hh d := by
       intro ys hys
-      obtain ⟨xs, hxs, zs, rfl, hzs, -⟩ := hq2 ys hys
+      obtain ⟨xs, hxs, zs, _hr35⟩ := hq2 ys hys; obtain ⟨rfl, hzs, -⟩ := _hr35
       refine ⟨xs, hxs, fun hh d => ?_⟩
       unfold recordOfServer
       have : zs.filterMap (qsendOf hh d s.now.val) = [] := by
@@ -225,7 +227,7 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
         ∀ hh, workOf tr ys hh = if hh = p.request.handle then
           (lifeOf tr hh).countP (LEv.worksFor hh) else workOf tr xs hh := by
       intro ys hys
-      obtain ⟨xs, hxs, zs, rfl, hzs, -⟩ := hq2 ys hys
+      obtain ⟨xs, hxs, zs, _hr34⟩ := hq2 ys hys; obtain ⟨rfl, hzs, -⟩ := _hr34
       refine ⟨xs, hxs, fun hh => ?_⟩
       unfold workOf
       rw [List.countP_append, countP_nonquery hh zs hzs, countP_drop_query]
@@ -244,7 +246,7 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
         OptAll (lifeOf tr x.request.handle) x.request.handle ∧
           ∀ r id q opt, Queued.Query x.request.handle r id q opt ∈ ys → opt.isSome := by
       intro ys hys x hx hreq
-      obtain ⟨xs, hxs, zs, rfl, hzs, -⟩ := hq2 ys hys
+      obtain ⟨xs, hxs, zs, _hr33⟩ := hq2 ys hys; obtain ⟨rfl, hzs, -⟩ := _hr33
       obtain ⟨h1, h2⟩ := h.optOk xs hxs x (List.mem_of_mem_eraseIdx (hlive ▸ hx)) hreq
       refine ⟨h1, fun r id qq opt hm => ?_⟩
       rcases List.mem_append.mp hm with hm | hm
@@ -253,7 +255,7 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
     have hFL : ∀ ys, QueueProofs.Holds q2 ys → ∀ hh w, Queued.Failed hh w ∈ ys →
         FailReason s.config tr hh w s.now.val := by
       intro ys hys hh w hm
-      obtain ⟨xs, hxs, zs, rfl, -, hzf⟩ := hq2 ys hys
+      obtain ⟨xs, hxs, zs, _hr32⟩ := hq2 ys hys; obtain ⟨rfl, -, hzf⟩ := _hr32
       rcases List.mem_append.mp hm with hm | hm
       · exact h.fails xs hxs hh w (List.mem_filter.mp hm).1
       · have := hzf _ hm
@@ -265,13 +267,32 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
           tcpSends (lifeOf tr x.request.handle) x.request.handle (serverOf x.request j hj) +
             ys.countP (qTcpTo s x.request.handle (serverOf x.request j hj)) := by
       intro ys hys x hx j hj hjc
-      obtain ⟨xs, hxs, zs, rfl, hzs, -⟩ := hq2 ys hys
+      obtain ⟨xs, hxs, zs, _hr31⟩ := hq2 ys hys; obtain ⟨rfl, hzs, -⟩ := _hr31
       rw [hlive] at hx
       rw [List.countP_append, countP_qTcp_nonquery s _ _ zs hzs, Nat.add_zero,
         countP_qTcp_drop s _ _ _ xs (hnot x hx)]
       exact h.tcpGe xs hxs x (List.mem_of_mem_eraseIdx hx) j hj hjc
-    refine ⟨hok, ?_, ?_, ?_, ?_, h.clock, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hRG, hCG, hOK, hFL,
-      h.keysOk, hTG⟩
+    refine {
+      slots := hok,
+      handles := ?_,
+      begun := ?_,
+      servers := ?_,
+      queries := ?_,
+      clock := h.clock,
+      backoff := ?_,
+      armed := ?_,
+      counted := ?_,
+      strays := ?_,
+      sendsCap := ?_,
+      capped := ?_,
+      worked := ?_,
+      workCap := ?_,
+      rowsGood := hRG,
+      countedGe := hCG,
+      optOk := hOK,
+      fails := hFL,
+      keysOk := h.keysOk,
+      tcpGe := hTG }
     rotate_left 10
     · intro ys hys x hx
       obtain ⟨xs, hxs, hr⟩ := hwork' ys hys
@@ -330,11 +351,11 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
     · intro x hx; simp only at hx; rw [hlive] at hx
       exact h.servers x (List.mem_of_mem_eraseIdx hx)
     · intro ys hys hh route id qq opt hm
-      obtain ⟨xs, hxs, zs, rfl, hzs, -⟩ := hq2 ys hys
+      obtain ⟨xs, hxs, zs, _hr30⟩ := hq2 ys hys; obtain ⟨rfl, hzs, -⟩ := _hr30
       rcases List.mem_append.mp hm with hm | hm
       · obtain ⟨hm, hnq⟩ := List.mem_filter.mp hm
-        obtain ⟨x, hx, hxh, hxq, hxr⟩ := h.queries xs hxs hh route id qq opt hm
-        refine ⟨x, ?_, hxh, hxq, hxr⟩
+        obtain ⟨x, hx, hxh, _hr29⟩ := h.queries xs hxs hh route id qq opt hm; obtain ⟨hxq, hxr⟩ := _hr29
+        refine ⟨x, ?_, hxh, ⟨hxq, hxr⟩⟩
         simp only; rw [hlive]
         apply mem_eraseIdx_of_key (f := fun a : Pending S A => a.request.handle) hx hpl
         intro he
@@ -342,7 +363,7 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
         unfold queryOf at hnq; simp at hnq
       · exact absurd (hzs _ hm) (by simp [isQuery])
     · intro ys hys hh d
-      obtain ⟨xs, hxs, zs, rfl, hzs, -⟩ := hq2 ys hys
+      obtain ⟨xs, hxs, zs, _hr28⟩ := hq2 ys hys; obtain ⟨rfl, hzs, -⟩ := _hr28
       have hb := h.backoff xs hxs hh d
       unfold recordOfServer at hb ⊢
       have hz : ((xs.filter fun x => !queryOf x p.request.handle) ++ zs).filterMap
@@ -361,7 +382,7 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
       · rw [List.append_nil]; exact BOk.prefix hb
       · exact hb
     · intro ys hys x hx j hj hjc t0 ht0
-      obtain ⟨xs, hxs, zs, rfl, hzs, -⟩ := hq2 ys hys
+      obtain ⟨xs, hxs, zs, _hr27⟩ := hq2 ys hys; obtain ⟨rfl, hzs, -⟩ := _hr27
       simp only at hx; rw [hlive] at hx
       have hne := key_ne_of_mem_eraseIdx (f := fun a : Pending S A => a.request.handle)
         h.handles hpl hx
@@ -388,10 +409,14 @@ def connIds (cs : Array Connection C) : List (U64 × Endpoint) :=
   cs.val.map fun c => (c.key, c.remote)
 
 /-- What `touch` leaves as it was. -/
-def TouchSame (s s' : Dns L S A C Q P X) : Prop :=
-  s'.lookups = s.lookups ∧ s'.output = s.output ∧ s'.now = s.now ∧ s'.draw = s.draw ∧
-    s'.config = s.config ∧ s'.connection_count = s.connection_count ∧
-    connIds s'.connections = connIds s.connections
+structure TouchSame (s s' : Dns L S A C Q P X) : Prop where
+  lookups : s'.lookups = s.lookups
+  output : s'.output = s.output
+  now : s'.now = s.now
+  draw : s'.draw = s.draw
+  config : s'.config = s.config
+  connection_count : s'.connection_count = s.connection_count
+  conn_ids : connIds s'.connections = connIds s.connections
 
 theorem usize_succ_ok (a : Usize) (h : a.val + 1 ≤ Usize.max) :
     ∃ z : Usize, a + 1#usize = ok z ∧ z.val = a.val + 1 := by
@@ -487,9 +512,16 @@ theorem touch_loop_frame (key : U64) :
         obtain ⟨c, -, h⟩ := h
         split at h
         · ok_simp h
-          obtain ⟨c1, back, hmut, at1, -, h⟩ := h
-          obtain ⟨s', ⟨e1, e2, e3, e4, e5, e6, e7⟩, rfl⟩ := ih _ at1 r h
-          refine ⟨s', ⟨e1, e2, e3, e4, e5, e6, e7.trans ?_⟩, rfl⟩
+          obtain ⟨c1, back, hmut, _hr26⟩ := h; obtain ⟨at1, -, h⟩ := _hr26
+          obtain ⟨s', _hts, rfl⟩ := ih _ at1 r h
+          refine ⟨s', {
+            lookups := _hts.lookups,
+            output := _hts.output,
+            now := _hts.now,
+            draw := _hts.draw,
+            config := _hts.config,
+            connection_count := _hts.connection_count,
+            conn_ids := _hts.conn_ids.trans ?_ }, rfl⟩
           unfold Array.index_mut_usize at hmut
           ok_simp hmut
           obtain ⟨x, hx, hxe⟩ := hmut
@@ -515,20 +547,43 @@ theorem touch_loop_frame (key : U64) :
       · ok_simp h
         obtain ⟨at1, -, h⟩ := h
         exact ih _ at1 r h
-    · rw [ok_eq_ok] at h; subst h; exact ⟨s, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    · rw [ok_eq_ok] at h; subst h; exact ⟨s, {
+      lookups := rfl,
+      output := rfl,
+      now := rfl,
+      draw := rfl,
+      config := rfl,
+      connection_count := rfl,
+      conn_ids := rfl }, rfl⟩
 
 theorem touch_frame (s : Dns L S A C Q P X) (route : Route) :
     Ok (tick.Dns.touch s route) (TouchSame s) := by
   intro s' h'
   unfold tick.Dns.touch at h'
   split at h'
-  · rw [ok_eq_ok] at h'; subst h'; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · rw [ok_eq_ok] at h'; subst h'; exact {
+    lookups := rfl,
+    output := rfl,
+    now := rfl,
+    draw := rfl,
+    config := rfl,
+    connection_count := rfl,
+    conn_ids := rfl }
   · ok_simp h'
-    obtain ⟨i, i1, i2, i3, o, o1, q, c, sl, s1, a, a1, hl, rfl⟩ := h'
-    obtain ⟨s2, ⟨e1, e2, e3, e4, e5, e6, e7⟩, he⟩ := touch_loop_frame _ s 0#usize _ hl
+    obtain ⟨i, i1, i2, _hr22⟩ := h'; obtain ⟨i3, o, o1, _hr23⟩ := _hr22
+    obtain ⟨q, c, sl, _hr24⟩ := _hr23; obtain ⟨s1, a, a1, _hr25⟩ := _hr24; obtain ⟨hl, rfl⟩ := _hr25
+    obtain ⟨s2, _hts, he⟩ := touch_loop_frame _ s 0#usize _ hl
     simp only [loopFields', Prod.mk.injEq] at he
-    obtain ⟨rfl, hcc, -, -, rfl, -, rfl, rfl, rfl, -, rfl, -⟩ := he
-    exact ⟨e1, e2, e3, e4, e5, by simp only; rw [hcc]; exact e6, e7⟩
+    obtain ⟨rfl, hcc, _, _hr19⟩ := he; obtain ⟨_, rfl, _, _hr20⟩ := _hr19
+    obtain ⟨rfl, rfl, rfl, _hr21⟩ := _hr20; obtain ⟨-, rfl, -⟩ := _hr21
+    exact {
+      lookups := _hts.lookups,
+      output := _hts.output,
+      now := _hts.now,
+      draw := _hts.draw,
+      config := _hts.config,
+      connection_count := (by simp only; rw [hcc]; exact _hts.connection_count),
+      conn_ids := _hts.conn_ids }
 
 /-- `record` counts one more send to `server` over the lookup's transport. -/
 theorem record_udp (p p' : Pending S A) (server : Usize) (attempt : Attempt)
@@ -540,11 +595,14 @@ theorem record_udp (p p' : Pending S A) (server : Usize) (attempt : Attempt)
   intro j hj
   unfold lookup.record at h
   ok_simp h
-  obtain ⟨p1, h1, a, i, -, a1, i1, hsent, p2, h2, b, -, i2, -, i3, hi3, hfin⟩ := h
+  obtain ⟨p1, h1, a, _hr14⟩ := h; obtain ⟨i, _, a1, _hr15⟩ := _hr14
+  obtain ⟨i1, hsent, p2, _hr16⟩ := _hr15; obtain ⟨h2, b, _, _hr17⟩ := _hr16
+  obtain ⟨i2, _, i3, _hr18⟩ := _hr17; obtain ⟨hi3, hfin⟩ := _hr18
   obtain ⟨sn, hfin⟩ := DnsResolverInv.arm_server_frame _ _ _ hfin
   have e3 : p'.udp_sends = p2.udp_sends := by rw [hfin]
-  obtain ⟨-, -, hu1, -, -, htcp1⟩ := DnsResolverInv.rotate_frame p server retry all_in p1 h1
-  obtain ⟨-, -, -, -, hcnt2⟩ := DnsResolverInv.count_send_spec _ server hs p2 h2
+  obtain ⟨_, _, hu1, _hr13⟩ := DnsResolverInv.rotate_frame p server retry all_in p1 h1
+  obtain ⟨-, -, htcp1⟩ := _hr13
+  have hcnt2 := (DnsResolverInv.count_send_spec _ server hs p2 h2).counts
   simp only at hcnt2
   obtain ⟨d1, -⟩ := hcnt2 j hj
   simp only [e3, d1, hu1, htcp1]
@@ -559,11 +617,13 @@ theorem record_tcp (p p' : Pending S A) (server : Usize) (attempt : Attempt)
   intro j hj
   unfold lookup.record at h
   ok_simp h
-  obtain ⟨p1, h1, a, i, -, a1, i1, hsent, p2, h2, b, -, i2, -, i3, hi3, hfin⟩ := h
+  obtain ⟨p1, h1, a, _hr8⟩ := h; obtain ⟨i, _, a1, _hr9⟩ := _hr8; obtain ⟨i1, hsent, p2, _hr10⟩ := _hr9
+  obtain ⟨h2, b, _, _hr11⟩ := _hr10; obtain ⟨i2, _, i3, _hr12⟩ := _hr11; obtain ⟨hi3, hfin⟩ := _hr12
   obtain ⟨sn, hfin⟩ := DnsResolverInv.arm_server_frame _ _ _ hfin
   have e3 : p'.tcp_sends = p2.tcp_sends := by rw [hfin]
-  obtain ⟨-, -, -, ht1, -, htcp1⟩ := DnsResolverInv.rotate_frame p server retry all_in p1 h1
-  obtain ⟨-, -, -, -, hcnt2⟩ := DnsResolverInv.count_send_spec _ server hs p2 h2
+  obtain ⟨_, _, _, _hr7⟩ := DnsResolverInv.rotate_frame p server retry all_in p1 h1
+  obtain ⟨ht1, -, htcp1⟩ := _hr7
+  have hcnt2 := (DnsResolverInv.count_send_spec _ server hs p2 h2).counts
   simp only at hcnt2
   obtain ⟨-, d2⟩ := hcnt2 j hj
   simp only [e3, d2, ht1, htcp1]
@@ -575,11 +635,13 @@ theorem record_remaining (p p' : Pending S A) (server : Usize) (attempt : Attemp
     p'.remaining.val + 1 = p.remaining.val := by
   unfold lookup.record at h
   ok_simp h
-  obtain ⟨p1, h1, a, i, -, a1, i1, hsent, p2, h2, b, -, i2, -, i3, hi3, hfin⟩ := h
+  obtain ⟨p1, h1, a, _hr2⟩ := h; obtain ⟨i, _, a1, _hr3⟩ := _hr2; obtain ⟨i1, hsent, p2, _hr4⟩ := _hr3
+  obtain ⟨h2, b, _, _hr5⟩ := _hr4; obtain ⟨i2, _, i3, _hr6⟩ := _hr5; obtain ⟨hi3, hfin⟩ := _hr6
   obtain ⟨sn, hfin⟩ := DnsResolverInv.arm_server_frame _ _ _ hfin
   have e5 : p'.remaining = i3 := by rw [hfin]
-  obtain ⟨-, -, -, -, hr1, -⟩ := DnsResolverInv.rotate_frame p server retry all_in p1 h1
-  obtain ⟨-, -, hr2, -, -⟩ := DnsResolverInv.count_send_spec _ server hs p2 h2
+  obtain ⟨_, _, _, _hr1⟩ := DnsResolverInv.rotate_frame p server retry all_in p1 h1
+  obtain ⟨-, hr1, -⟩ := _hr1
+  have hr2 := (DnsResolverInv.count_send_spec _ server hs p2 h2).remaining
   simp only at hr2
   rw [e5, DnsResolverInv.u32_pred hi3, hr2, hr1]
 

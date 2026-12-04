@@ -81,8 +81,9 @@ theorem node_loop0_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
         split at h
         · split at h
           · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-            obtain ⟨hm1, -, -, -, hadd⟩ := add_inv MI hlaw hI .Answer le_rfl i .Own [] hi
+            have _hadd := add_inv MI hlaw hI .Answer le_rfl i .Own [] hi
               (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) h1
+            have hm1 := _hadd.moves; have hadd := _hadd.on_ok
             obtain ⟨hg1, hd1⟩ := keeps_good MI hm1.keeps hI.good
             simp only [uncurry_apply_pair] at h
             obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
@@ -91,7 +92,8 @@ theorem node_loop0_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
               obtain ⟨ha1z, ha1p⟩ := added_succ hpos ha1
               obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
               have := add_one_val hi1
-              have hzl : s1.zones_len = s.zones_len := by obtain ⟨t, t2, rfl, -, -⟩ := hm1.keeps; rfl
+              have hzl : s1.zones_len = s.zones_len := by obtain ⟨t, t2, rfl, _hr9⟩ := hm1.keeps
+                                                          obtain ⟨-, -⟩ := _hr9; rfl
               exact ih s1 rp1 a1 i1 r s' rp' (by rw [hm1.keeps.records_len]; omega)
                 (hadd _ (branch_cont hcf)).1 (fun h0 => (ha1z h0).elim) ha1p (by rw [hzl]; exact hz) h
             · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
@@ -108,7 +110,8 @@ theorem node_loop0_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
               obtain ⟨ha1z, ha1p⟩ := added_succ hpos ha1
               obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
               have := add_one_val hi1
-              have hzl : s1.zones_len = s.zones_len := by obtain ⟨t, t2, rfl, -, -⟩ := hmv.keeps; rfl
+              have hzl : s1.zones_len = s.zones_len := by obtain ⟨t, t2, rfl, _hr8⟩ := hmv.keeps
+                                                          obtain ⟨-, -⟩ := _hr8; rfl
               exact ih s1 rp1 a1 i1 r s' rp' (by rw [hmv.keeps.records_len]; omega)
                 (hadd (branch_cont hcf)) (fun h0 => (ha1z h0).elim) ha1p (by rw [hzl]; exact hz) h
             · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
@@ -202,8 +205,9 @@ theorem node_loop1_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
         split at h
         · split at h
           · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-            obtain ⟨hm1, -, -, -, hadd⟩ := add_inv MI hlaw hI .Answer le_rfl i .Own [] hi
+            have _hadd := add_inv MI hlaw hI .Answer le_rfl i .Own [] hi
               (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) h1
+            have hm1 := _hadd.moves; have hadd := _hadd.on_ok
             obtain ⟨hg1, hd1⟩ := keeps_good MI hm1.keeps hI.good
             simp only [uncurry_apply_pair] at h
             obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
@@ -212,7 +216,8 @@ theorem node_loop1_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
               obtain ⟨ha1z, ha1p⟩ := added_succ hpos ha1
               obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
               have := add_one_val hi1
-              have hzl : s1.zones_len = s.zones_len := by obtain ⟨t, t2, rfl, -, -⟩ := hm1.keeps; rfl
+              have hzl : s1.zones_len = s.zones_len := by obtain ⟨t, t2, rfl, _hr7⟩ := hm1.keeps
+                                                          obtain ⟨-, -⟩ := _hr7; rfl
               exact ih s1 rp1 a1 i1 r s' rp' (by rw [hm1.keeps.records_len]; omega)
                 (hadd _ (branch_cont hcf)).1 (fun h0 => (ha1z h0).elim) ha1p (by rw [hzl]; exact hz) h
             · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
@@ -229,7 +234,8 @@ theorem node_loop1_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
               obtain ⟨ha1z, ha1p⟩ := added_succ hpos ha1
               obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
               have := add_one_val hi1
-              have hzl : s1.zones_len = s.zones_len := by obtain ⟨t, t2, rfl, -, -⟩ := hmv.keeps; rfl
+              have hzl : s1.zones_len = s.zones_len := by obtain ⟨t, t2, rfl, _hr6⟩ := hmv.keeps
+                                                          obtain ⟨-, -⟩ := _hr6; rfl
               exact ih s1 rp1 a1 i1 r s' rp' (by rw [hmv.keeps.records_len]; omega)
                 (hadd (branch_cont hcf)) (fun h0 => (ha1z h0).elim) ha1p (by rw [hzl]; exact hz) h
             · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
@@ -288,15 +294,17 @@ theorem node_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
     · rename_i c
       obtain ⟨m, hmv, -, hmat⟩ := hn
       obtain ⟨rest, hrest⟩ := drop_of_at (hmat st hst)
-      obtain ⟨hil, y, hc, hy, -, hk, -⟩ := first_at_some MI hlaw hI.good z st at_ _ m rest hmv hrest c ho
+      obtain ⟨hil, y, _hfas⟩ := first_at_some MI hlaw hI.good z st at_ _ m rest hmv hrest c ho
+      have hc := _hfas.in_records; have hy := _hfas.rr_eq; have hk := _hfas.kind_eq
       obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-      obtain ⟨hm1, -, -, -, hadd⟩ := add_inv MI hlaw hI .Answer le_rfl c .Own [] hc (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) h1
+      have _hadd := add_inv MI hlaw hI .Answer le_rfl c .Own [] hc (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) h1
+      have hm1 := _hadd.moves; have hadd := _hadd.on_ok
       simp only [uncurry_apply_pair] at h
       obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
       split at h
       · rename_i val
         have hr1 := branch_cont hcf
-        obtain ⟨I1, hil', y', hy', hdl, hat⟩ := hadd val hr1
+        obtain ⟨I1, hil', y', _hr5⟩ := hadd val hr1; obtain ⟨hy', hdl, hat⟩ := _hr5
         obtain ⟨row, hrow, h⟩ := bind_eq_ok h
         rw [hm1.keeps.record] at hrow
         obtain ⟨hil2, -, hrec, -⟩ := DnsResponderStore.row_view MI hlaw (hI.good.toW MI none) c hc
@@ -379,13 +387,15 @@ theorem wildcard_loop_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
         split at h
         · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
           obtain ⟨m, hown⟩ := nameIn_owner hat
-          obtain ⟨hm1, -, -, -, hadd⟩ := add_inv MI hlaw hI .Answer le_rfl i _ m hi hown (addrRow_low _ (by simp [rank])) h1
-          have hzl : s1.zones_len = s.zones_len := by obtain ⟨t, t2, rfl, -, -⟩ := hm1.keeps; rfl
+          have _hadd := add_inv MI hlaw hI .Answer le_rfl i _ m hi hown (addrRow_low _ (by simp [rank])) h1
+          have hm1 := _hadd.moves; have hadd := _hadd.on_ok
+          have hzl : s1.zones_len = s.zones_len := by obtain ⟨t, t2, rfl, _hr4⟩ := hm1.keeps
+                                                      obtain ⟨-, -⟩ := _hr4; rfl
           simp only [uncurry_apply_pair] at h
           obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
           split at h
           · rename_i val
-            obtain ⟨I1, hil, y, hy, hdl, hat1⟩ := hadd val (branch_cont hcf)
+            obtain ⟨I1, hil, y, _hr3⟩ := hadd val (branch_cont hcf); obtain ⟨hy, hdl, hat1⟩ := _hr3
             obtain ⟨a1, ha1, h⟩ := bind_eq_ok h
             obtain ⟨ha1z, ha1p⟩ := added_succ hpos ha1
             obtain ⟨nx, hnx, h⟩ := bind_eq_ok h
@@ -504,14 +514,15 @@ theorem anIs_staged {MI : responder.Memory M Z R B O S X} {config : responder.Co
     (hle : ∀ a, o = some a → ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
       rp'.staged.val ≤ st.length) :
     AnIs MI s' rp' A := by
-  obtain ⟨-, -, L, hb, -, -⟩ := hI
+  have _hs2 := hI; obtain ⟨L, hb, -, -⟩ := _hs2.rows
   have hle' : ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
       rp'.staged.val ≤ st.length := by
     intro st hst
     obtain ⟨t, -, hc⟩ := hshape
     rcases hc with ⟨-, hrp⟩ | ⟨i, ho, -⟩
     · rw [hrp]
-      obtain ⟨st0, rows, hst', -, hstg, -⟩ := hb
+      obtain ⟨st0, rows, _hba⟩ := hb
+      have hst' := _hba.stage_ref; have hstg := _hba.staged_le
       rw [hst, ok.injEq] at hst'; subst hst'; exact hstg
     · exact hle _ ho st hst
   have hb' := DnsResponderLookupAbsent.built_staged hb hshape hm hle'
@@ -560,7 +571,7 @@ theorem closest_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
     · obtain ⟨st2, -, h⟩ := bind_eq_ok h
       obtain ⟨b2, -, h⟩ := bind_eq_ok h
       have hz2 : z.val < s2.zones_len.val := by
-        obtain ⟨t, t2, rfl, -, -⟩ := (hm1.trans (moves_mono hm2 hm1.staged)).keeps; exact hz
+        obtain ⟨t, t2, rfl, _hr1⟩ := (hm1.trans (moves_mono hm2 hm1.staged)).keeps; obtain ⟨-, -⟩ := _hr1; exact hz
       split at h
       · unfold responder.resolve.Server.wildcard at h
         obtain ⟨bb, -, h⟩ := bind_eq_ok h
@@ -576,9 +587,18 @@ theorem closest_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
         rw [e] at h
         have hm2' : Moves MI rp.staged.val s rp { s with arenas := { s.arenas with stage := t2 } }
             { rp with staged := rp.staged } := by
-          rw [← es]; exact ⟨hm12.keeps, le_rfl, rfl, rfl, rfl, rfl, rfl, hm12.keeps.room (le_refl _)⟩
+          rw [← es]; exact {
+            keeps := hm12.keeps,
+            staged := le_rfl,
+            qname_len := rfl,
+            echo := rfl,
+            qtype := rfl,
+            qclass := rfl,
+            opt := rfl,
+            room := hm12.keeps.room (le_refl _) }
         have I3 := inv_restage hlaw hI t2 rp.staged hm2' (fun st hst => by
-          obtain ⟨-, -, L, ⟨st0, rows, hst', -, hstg, -⟩, -⟩ := hI
+          obtain ⟨L, ⟨st0, rows, _hba⟩, -⟩ := hI.rows
+          have hst' := _hba.stage_ref; have hstg := _hba.staged_le
           rw [hst, ok.injEq] at hst'; subst hst'; exact hstg)
         have hA3 : AnIs MI { s with arenas := { s.arenas with stage := t2 } } rp A :=
           anIs_staged hI hA ⟨t2, rfl, Or.inl ⟨rfl, rfl⟩⟩ hm2' (fun a ha => by cases ha)
@@ -680,7 +700,8 @@ theorem one_name_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     rename_i st best z d
     obtain ⟨m, hmv, hml, hmat⟩ := hn
     obtain ⟨rest, hrest⟩ := drop_of_at (hmat st hst)
-    obtain ⟨hj, y, hdl, -, -, hk, -⟩ := dname_above_some MI hlaw hI.good z st at_ m rest hmv hrest d hdab
+    obtain ⟨hj, y, _hdas⟩ := dname_above_some MI hlaw hI.good z st at_ m rest hmv hrest d hdab
+    have hdl := _hdas.in_records; have hk := _hdas.kind_dname
     exact fin_answer ((dname_answer_inv MI hlaw (hb1 _) d at_ len hdl
       (fun _ => hk) (hn1 _) hdn).1 rfl)
   | absent hfr hst hbz hz hcut hex hne hdab hab =>

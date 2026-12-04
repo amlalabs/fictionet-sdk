@@ -98,14 +98,14 @@ theorem lenient_optCount (b : Dns.Bytes) (m : Dns.Message) (h : Dns.decodeLenien
 
 /-- A message has OPT exactly when its additional section holds an OPT record. -/
 theorem opt?_isSome_iff (m : Dns.Message) : m.opt?.isSome ↔ 0 < Dns.optCount m.additional := by
-  obtain ⟨h, qs, an, ns, adds⟩ := m
-  induction adds with
-  | nil => simp [Dns.Message.opt?, Dns.optCount]
+  unfold Dns.Message.opt?
+  induction m.additional with
+  | nil => simp [Dns.optCount]
   | cons a rest ih =>
     cases a with
-    | opt o => simp [Dns.Message.opt?, Dns.optCount]
+    | opt o => simp [Dns.optCount]
     | rr r =>
-      simp only [Dns.Message.opt?, List.findSome?_cons] at ih ⊢
+      simp only [List.findSome?_cons] at ih ⊢
       simpa [Dns.optCount] using ih
 
 /-! ## The first OPT event -/
@@ -125,7 +125,8 @@ theorem firstOpt_questions (msg : Slice U8) :
     intro qs h
     cases e <;> cases qs <;> simp [DnsMessage.QuestionsMatch] at h
     simp only [firstOpt, List.findSome?_cons]
-    exact ih _ h.2.2.2.2.2
+    obtain ⟨-, -, -, hrest⟩ := h
+    exact ih _ hrest.2.2
 
 /-- Record events of the answer or authority section hold no OPT record of
 the additional section. -/
@@ -147,7 +148,7 @@ theorem firstOpt_plain (msg : Slice U8) (sec : fictionet_proto_dns.dns_message.S
         cases r with
         | rr x =>
           simp only [DnsMessage.RecordsMatch] at h
-          obtain ⟨rfl, -, -, -, -, hrest⟩ := h
+          obtain ⟨rfl, _, _, _hr9⟩ := h; obtain ⟨-, -, hrest⟩ := _hr9
           have h1 := ih _ hrest
           cases s with
           | Answer => simpa [firstOpt, List.findSome?_cons] using h1
@@ -170,38 +171,37 @@ theorem firstOpt_additional (msg : Slice U8) :
   induction evs with
   | nil =>
     intro m h
-    obtain ⟨hd, qs, an, ns, adds⟩ := m
-    cases adds <;> simp [DnsMessage.RecordsMatch] at h
-    simp [Dns.Message.opt?, firstOpt]
+    cases hadds : m.additional with
+    | nil => simp [Dns.Message.opt?, hadds, firstOpt]
+    | cons a rest => rw [hadds] at h; simp [DnsMessage.RecordsMatch] at h
   | cons e es ih =>
     intro m h
-    obtain ⟨hd, qs, an, ns, adds⟩ := m
     cases e with
-    | Header _ => cases adds <;> simp [DnsMessage.RecordsMatch] at h
-    | Question _ => cases adds <;> simp [DnsMessage.RecordsMatch] at h
+    | Header _ => cases hadds : m.additional <;> (rw [hadds] at h; simp [DnsMessage.RecordsMatch] at h)
+    | Question _ => cases hadds : m.additional <;> (rw [hadds] at h; simp [DnsMessage.RecordsMatch] at h)
     | Record s rec =>
-      cases adds with
-      | nil => simp [DnsMessage.RecordsMatch] at h
+      cases hadds : m.additional with
+      | nil => rw [hadds] at h; simp [DnsMessage.RecordsMatch] at h
       | cons a rest =>
+        rw [hadds] at h
         cases a with
         | rr x =>
           simp only [DnsMessage.RecordsMatch] at h
-          obtain ⟨rfl, hk, -, -, -, hrest⟩ := h
-          have h1 := ih ⟨hd, qs, an, ns, rest⟩ hrest
-          have he : Dns.Message.opt? ⟨hd, qs, an, ns, .rr x :: rest⟩ =
-              Dns.Message.opt? ⟨hd, qs, an, ns, rest⟩ := by
-            simp [Dns.Message.opt?, List.findSome?_cons]
+          obtain ⟨rfl, hk, _, _hr6⟩ := h; obtain ⟨-, -, hrest⟩ := _hr6
+          have h1 := ih { m with additional := rest } hrest
+          have he : m.opt? = ({ m with additional := rest } : Dns.Message).opt? := by
+            simp [Dns.Message.opt?, hadds, List.findSome?_cons]
           have hf : firstOpt (.Record .Additional rec :: es) = firstOpt es := by
             simp [firstOpt, List.findSome?_cons, hk]
           rw [he, hf]
           exact h1
         | opt o =>
           simp only [DnsMessage.RecordsMatch] at h
-          obtain ⟨rfl, -, hk, hcl, -, hv, hdo, -⟩ := h
-          have he : Dns.Message.opt? ⟨hd, qs, an, ns, .opt o :: rest⟩ = some o := by
-            simp [Dns.Message.opt?, List.findSome?_cons]
+          obtain ⟨rfl, _, hk, _hr4⟩ := h; obtain ⟨hcl, _, hv, _hr5⟩ := _hr4; obtain ⟨hdo, -⟩ := _hr5
+          have he : m.opt? = some o := by
+            simp [Dns.Message.opt?, hadds, List.findSome?_cons]
           rw [he]
-          refine ⟨⟨rec.class, rec.ttl⟩, ?_, hcl, hv, hdo⟩
+          refine ⟨⟨rec.class, rec.ttl⟩, ?_, hcl, ⟨hv, hdo⟩⟩
           simp [firstOpt, List.findSome?_cons, hk]
 
 /-! ## A query that decodes -/
@@ -224,7 +224,8 @@ theorem whole_opt (q : Slice U8) (Q : responder.read.Query) (evs : List fictione
     (∀ o, m.opt? = some o → Q.opt_present = true ∧ ∃ op, Q.opt = some op ∧
       op.payload.val = o.udpPayloadSize.val ∧
       op.ttl.val / 2 ^ 16 % 256 = o.version.val ∧ (op.ttl.val / 2 ^ 15 % 2 == 1) = o.dnssecOk) := by
-  obtain ⟨h, evsQ, evsAn, evsNs, evsAr, hevs, hq, -, han, hns, har⟩ := hev
+  obtain ⟨h, evsQ, evsAn, _hr1⟩ := hev; obtain ⟨evsNs, evsAr, hevs, _hr2⟩ := _hr1
+  obtain ⟨hq, _, han, _hr3⟩ := _hr2; obtain ⟨hns, har⟩ := _hr3
   have hcount := lenient_optCount _ m hd
   have hfirst : firstOpt evs = firstOpt evsAr := by
     have h1 : firstOpt evs = firstOpt (evsQ ++ evsAn ++ evsNs ++ evsAr) := by

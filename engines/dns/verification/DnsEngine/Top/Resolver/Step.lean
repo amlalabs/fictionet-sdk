@@ -22,7 +22,13 @@ theorem entropy_inv {cfg : Config P X} {d : List (U16 × U16)}
   split at h'
   · rw [ok_eq_ok] at h'; subst h'
     have h2 := inv_mono hm h
-    refine ⟨h2.config, h2.cfgOk, h2.queue, h2.rows, fun i p hd => ?_, h2.dims⟩
+    refine {
+      config := h2.config,
+      cfgOk := h2.cfgOk,
+      queue := h2.queue,
+      rows := h2.rows,
+      draw := (fun i p hd => ?_),
+      dims := h2.dims }
     simp only [Option.some.injEq] at hd
     rw [hd]; exact List.mem_append_right _ (List.mem_singleton_self _)
   · rw [ok_eq_ok] at h'; subst h'; exact inv_mono hm h

@@ -33,13 +33,12 @@ full response. -/
 theorem truncation_whole {limit : Nat} {q r : Dns.Message} {rb : Dns.Bytes}
     (hresp : Dns.ResponseTo q r) (htc : r.header.tc = false) (henc : Dns.Encodes r rb)
     (hlen : rb.length ≤ limit) : Dns.Truncation limit q r (some rb) r rb := by
-  refine ⟨hresp, htc, henc, hresp, henc, hlen, fun _ _ _ => rfl, ?_, ?_, ?_, ?_⟩
+  refine ⟨hresp, htc, henc, ⟨hresp, henc, hlen, ⟨fun _ _ _ => rfl, ?_, ?_, ⟨?_, ?_⟩⟩⟩⟩
   · intro h; rw [htc] at h; cases h
-  · refine ⟨?_, List.Sublist.refl _, List.Sublist.refl _, List.Sublist.refl _,
-      List.Sublist.refl _, ?_⟩
+  · refine ⟨?_, List.Sublist.refl _, List.Sublist.refl _, ⟨List.Sublist.refl _, List.Sublist.refl _, ?_⟩⟩
     · rfl
     · intro o ho
-      exact ⟨o, ho, rfl, rfl, rfl, rfl, rfl, List.Sublist.refl _⟩
+      exact ⟨o, ho, rfl, ⟨rfl, rfl, rfl, ⟨rfl, List.Sublist.refl _⟩⟩⟩
   · rw [htc]
     simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
     intro x hx _ hn
@@ -59,12 +58,18 @@ theorem servedOk_decoded (p : Dns.Run.Responder) (on : Dns.Transport)
     (htcp : ∀ c, on = .tcp c → rs = dst ∧ rd = src)
     (hok : ∃ full fb r, Dns.Truncation (Dns.Run.responderLimit p on q) q full fb r rb ∧
       Dns.AdResponseRule p.authentic r ∧ Dns.Run.ResponderFullOk p q full) :
-    Dns.Run.ServedOk p ⟨on, src, dst, b, some (rs, rd, rb), false⟩ := by
+    Dns.Run.ServedOk p {
+      on := on,
+      src := src,
+      dst := dst,
+      query := b,
+      reply := some (rs, rd, rb),
+      sessionUnavailable := false } := by
   refine ⟨fun _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, ?_⟩
   intro rs' rd' rb' hr
   simp only [Option.some.injEq, Prod.mk.injEq] at hr
   obtain ⟨rfl, rfl, rfl⟩ := hr
-  refine ⟨⟨rfl, fun _ _ => rfl⟩, haddr, htcp, ?_, ?_⟩
+  refine ⟨⟨rfl, fun _ _ => rfl⟩, haddr, htcp, ⟨?_, ?_⟩⟩
   · intro err he
     rw [hq] at he
     cases he
@@ -121,24 +126,29 @@ theorem servedOk_bare (p : Dns.Run.Responder) (on : Dns.Transport)
       (∀ o, q.opt? = some o → o.version.val = 0) →
       ¬ Dns.Run.TransferRefusal q r → ¬ Dns.Run.ServerFailure r →
       ∀ z ∈ p.zones, Dns.Run.ServedZoneRules p.zones q r z) :
-    Dns.Run.ServedOk p ⟨on, src, dst, b, some (rs, rd, rb), false⟩ := by
+    Dns.Run.ServedOk p {
+      on := on,
+      src := src,
+      dst := dst,
+      query := b,
+      reply := some (rs, rd, rb),
+      sessionUnavailable := false } := by
   have hrecs : r.records = [] := by
     simp [Dns.Message.records, han, hns, har]
   have hrules : Dns.ResponseRRSetRules r := by
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ⟨?_, ?_⟩⟩
     · intro a ha; rw [hrecs] at ha; cases ha
     · rw [hrecs]; exact List.Pairwise.nil
     · intro a ha; rw [han] at ha; cases ha
     · intro a ha; rw [hns] at ha; cases ha
     · intro a ha; rw [har] at ha; cases ha
   have hresp : Dns.ResponseTo q r :=
-    ⟨hqr, hqr', hid, hop, hrd, hques, hover, hnone, hsome, hrules, hsend⟩
+    ⟨hqr, hqr', hid, ⟨hop, hrd, hques, ⟨hover, hnone, hsome, ⟨hrules, hsend⟩⟩⟩⟩
   refine servedOk_decoded p on src dst rs rd b rb q hq haddr htcp
-    ⟨r, some rb, r, truncation_whole hresp htc henc
-      (le_trans hlen (responderLimit_ge p on q)), ?_, ?_⟩
+    ⟨r, some rb, r, ⟨truncation_whole hresp htc henc
+      (le_trans hlen (responderLimit_ge p on q)), ?_, ?_⟩⟩
   · intro _ h; rw [had] at h; cases h
-  · refine ⟨hcd, ⟨false, hra.trans hra_p.symm, ?_⟩, ?_, ⟨?_, ?_⟩, ?_, ?_, hzone,
-      Dns.Run.cnameLoopSignalled_of_no_cname fun x hx => by rw [han] at hx; cases hx⟩
+  · refine ⟨hcd, ⟨false, hra.trans hra_p.symm, ?_⟩, ?_, ⟨⟨?_, ?_⟩, ?_, ?_, ⟨hzone, Dns.Run.cnameLoopSignalled_of_no_cname fun x hx => by rw [han] at hx; cases hx⟩⟩⟩
     · intro _ _ h; rw [hra_p] at h; cases h
     · intro h; rw [haa] at h; cases h
     · refine ⟨?_, ?_⟩

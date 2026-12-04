@@ -24,12 +24,19 @@ theorem fmt_kind_one (T C n : Nat) (f : Dns.RDataFormat)
       Dns.RRType.soa, Dns.RRType.mb, Dns.RRType.mg, Dns.RRType.mr, Dns.RRType.null, Dns.RRType.wks,
       Dns.RRType.ptr, Dns.RRType.hinfo, Dns.RRType.minfo, Dns.RRType.mx] at h <;> omega
 
-theorem fmt_kind (T C : Nat) :
-    (Dns.rdataFormat T C = .ns → T = 2) ∧ (Dns.rdataFormat T C = .md → T = 3) ∧
-    (Dns.rdataFormat T C = .mf → T = 4) ∧ (Dns.rdataFormat T C = .mb → T = 7) ∧
-    (Dns.rdataFormat T C = .mx → T = 15) :=
-  ⟨fmt_kind_one T C 2 .ns (by simp), fmt_kind_one T C 3 .md (by simp), fmt_kind_one T C 4 .mf (by simp),
-    fmt_kind_one T C 7 .mb (by simp), fmt_kind_one T C 15 .mx (by simp)⟩
+structure FmtKind (T C : Nat) : Prop where
+  ns : Dns.rdataFormat T C = .ns → T = 2
+  md : Dns.rdataFormat T C = .md → T = 3
+  mf : Dns.rdataFormat T C = .mf → T = 4
+  mb : Dns.rdataFormat T C = .mb → T = 7
+  mx : Dns.rdataFormat T C = .mx → T = 15
+
+theorem fmt_kind (T C : Nat) : FmtKind T C := {
+  ns := fmt_kind_one T C 2 .ns (by simp),
+  md := fmt_kind_one T C 3 .md (by simp),
+  mf := fmt_kind_one T C 4 .mf (by simp),
+  mb := fmt_kind_one T C 7 .mb (by simp),
+  mx := fmt_kind_one T C 15 .mx (by simp) }
 
 theorem rdataFormat_srv (C : Nat) : Dns.rdataFormat 33 C = (if C = Dns.RRClass.inet then .srv else .unknown) := by
   unfold Dns.rdataFormat
@@ -56,7 +63,8 @@ theorem target_spec (st : Slice U8) {k : Nat} {r : fictionet_proto_dns.dns_messa
     (ht : Dns.additionalTarget x = some (nm, six)) :
     ∃ t : Usize, responder.resolve.target r.kind st r.data.start = ok (some (t, six)) ∧ nm.Valid ∧
       Dns.Wire.At (wireOf (st.val.take k)) t.val nm.flat := by
-  obtain ⟨-, htype, -, -, -, -, hdend, hdat, hdle, -, hfits⟩ := hr
+  have htype := hr.type_eq; have hdend := hr.data_end; have hdat := hr.data_at
+  have hdle := hr.data_le; have hfits := hr.rdata_fits
   have hlk : (st.val.take k).length ≤ Usize.max := by
     have : (st.val.take k).length ≤ st.val.length := by simp
     have : st.length = st.val.length := rfl
@@ -69,7 +77,7 @@ theorem target_spec (st : Slice U8) {k : Nat} {r : fictionet_proto_dns.dns_messa
     rw [hrd] at hfits hdat hdend
     generalize hfm : Dns.rdataFormat x.type.val x.rclass.val = fmt at hfits
     cases fmt <;> simp only [Dns.Wire.RData.Fits] at hfits
-    have hT := (fmt_kind _ _).1 hfm
+    have hT := (fmt_kind _ _).ns hfm
     have hK : r.kind = responder.store.NS := kind_eq (by rw [← htype, hT]) responder.store.NS hNS
     unfold responder.resolve.target
     exact ⟨r.data.start, by simp [hK], hfits, hdat⟩
@@ -78,7 +86,7 @@ theorem target_spec (st : Slice U8) {k : Nat} {r : fictionet_proto_dns.dns_messa
     rw [hrd] at hfits hdat hdend
     generalize hfm : Dns.rdataFormat x.type.val x.rclass.val = fmt at hfits
     cases fmt <;> simp only [Dns.Wire.RData.Fits] at hfits
-    have hT := (fmt_kind _ _).2.2.2.2 hfm
+    have hT := (fmt_kind _ _).mx hfm
     have hK : r.kind = responder.store.MX := kind_eq (by rw [← htype, hT]) responder.store.MX MX_val
     have h1 := kind_ne (by rw [← htype, hT]) responder.store.NS 2 hNS (by omega)
     have h3 := kind_ne (by rw [← htype, hT]) 3#u16 3 (by simp) (by omega)
@@ -102,7 +110,7 @@ theorem target_spec (st : Slice U8) {k : Nat} {r : fictionet_proto_dns.dns_messa
     rw [hrd] at hfits hdat hdend
     generalize hfm : Dns.rdataFormat x.type.val x.rclass.val = fmt at hfits
     cases fmt <;> simp only [Dns.Wire.RData.Fits] at hfits
-    have hT := (fmt_kind _ _).2.2.2.1 hfm
+    have hT := (fmt_kind _ _).mb hfm
     have hK : r.kind = 7#u16 := kind_eq (by rw [← htype, hT]) 7#u16 (by simp)
     have h1 := kind_ne (by rw [← htype, hT]) responder.store.NS 2 hNS (by omega)
     unfold responder.resolve.target
@@ -112,7 +120,7 @@ theorem target_spec (st : Slice U8) {k : Nat} {r : fictionet_proto_dns.dns_messa
     rw [hrd] at hfits hdat hdend
     generalize hfm : Dns.rdataFormat x.type.val x.rclass.val = fmt at hfits
     cases fmt <;> simp only [Dns.Wire.RData.Fits] at hfits
-    have hT := (fmt_kind _ _).2.1 hfm
+    have hT := (fmt_kind _ _).md hfm
     have hK : r.kind = 3#u16 := kind_eq (by rw [← htype, hT]) 3#u16 (by simp)
     have h1 := kind_ne (by rw [← htype, hT]) responder.store.NS 2 hNS (by omega)
     unfold responder.resolve.target
@@ -122,7 +130,7 @@ theorem target_spec (st : Slice U8) {k : Nat} {r : fictionet_proto_dns.dns_messa
     rw [hrd] at hfits hdat hdend
     generalize hfm : Dns.rdataFormat x.type.val x.rclass.val = fmt at hfits
     cases fmt <;> simp only [Dns.Wire.RData.Fits] at hfits
-    have hT := (fmt_kind _ _).2.2.1 hfm
+    have hT := (fmt_kind _ _).mf hfm
     have hK : r.kind = 4#u16 := kind_eq (by rw [← htype, hT]) 4#u16 (by simp)
     have h1 := kind_ne (by rw [← htype, hT]) responder.store.NS 2 hNS (by omega)
     unfold responder.resolve.target
@@ -223,9 +231,10 @@ theorem addresses_of_loop_keep (MI : responder.Memory M Z R B O S X) (hlaw : Dns
           obtain ⟨b2, -, h⟩ := bind_eq_ok h
           split at h
           · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-            obtain ⟨L0, hb0, -, ho0, -⟩ := hI.rows
-            obtain ⟨hm1, -, -, -, hadd⟩ := DnsResponderLookupNegative.add_ainv MI hlaw hI part hph hp1 i .Own []
+            obtain ⟨L0, hb0, _, _hr10⟩ := hI.rows; obtain ⟨ho0, -⟩ := _hr10
+            have _hadd := DnsResponderLookupNegative.add_ainv MI hlaw hI part hph hp1 i .Own []
               hi (fun a l h => by cases h) (addrRow_of_test MI hlaw hI.good part i hi hrow hcond) h1
+            have hm1 := _hadd.moves; have hadd := _hadd.on_ok
             obtain ⟨-, -, -, hadd'⟩ := add_built MI hlaw hI.good rp L0 part i .Own [] hi hb0 (open_mono ho0 hph)
               (fun a l h => by cases h) h1
             simp only [uncurry_apply_pair] at h
@@ -234,7 +243,7 @@ theorem addresses_of_loop_keep (MI : responder.Memory M Z R B O S X) (hlaw : Dns
             · obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
               have := add_one_val hi1
               obtain ⟨I1, -⟩ := hadd _ (branch_cont hcf)
-              obtain ⟨-, y, -, hbL, -, -⟩ := hadd' _ (branch_cont hcf)
+              obtain ⟨_, y, _, _hr9⟩ := hadd' _ (branch_cont hcf); obtain ⟨hbL, -, -⟩ := _hr9
               have hbL' : Built MI s1 rp1 (L0.add part y) := hbL
               have hS1 : ∀ L, Built MI s1 rp1 L → P L := fun L hb => by
                 rw [← DnsResponderLookupNegative.built_unique hbL' hb]; exact hP L0 y (hS L0 hb0)
@@ -362,7 +371,10 @@ theorem row_of_secs {MI : responder.Memory M Z R B O S X} {s : responder.Server 
     (hb : Built MI s rp L) (n : Nat) (hn : n < L.an.length + L.ns.length) :
     ∃ (hnr : n < rows.val.length) (hx : n < (L.an ++ L.ns).length),
       RowFlat (st.val.take rp.staged.val) (rows.val[n]'hnr) ((L.an ++ L.ns)[n]'hx) := by
-  obtain ⟨st', rows', hst', hrows', hstg, hA, hN, hG, hE, hcnt, fA, fN, fG, fE⟩ := hb
+  obtain ⟨st', rows', _hba⟩ := hb
+  have hst' := _hba.stage_ref; have hrows' := _hba.sections_ref; have hstg := _hba.staged_le; have hA := _hba.answers_len
+  have hN := _hba.authorities_len; have hG := _hba.glue_len; have hE := _hba.extra_len; have hcnt := _hba.sections_fit
+  have fA := _hba.answers_flat; have fN := _hba.authorities_flat; have fG := _hba.glue_flat; have fE := _hba.extra_flat
   rw [hst, ok.injEq] at hst'; subst hst'
   rw [hrows, ok.injEq] at hrows'; subst hrows'
   have hnr : n < rows.val.length := by
@@ -410,9 +422,9 @@ theorem addresses_loop_addrs (MI : responder.Memory M Z R B O S X) (hlaw : DnsRe
     · rename_i hlt
       have hnu : n.val < upto.val := by simpa using hlt
       have hg := hI.good
-      obtain ⟨L0, hb0, -, -, hLA⟩ := hI.rows
+      obtain ⟨L0, hb0, _, _hr8⟩ := hI.rows; obtain ⟨-, hLA⟩ := _hr8
       obtain ⟨⟨-, hLN, -⟩, -⟩ := hP L0 hb0
-      obtain ⟨st, rows, hst, hrows, -⟩ := id hb0
+      obtain ⟨st, rows, _hba⟩ := id hb0; have hst := _hba.stage_ref; have hrows := _hba.sections_ref
       have hnA : n.val < L0.an.length + L0.ns.length := by rw [hLA, hLN]; omega
       obtain ⟨hnr, hx0, hflat0⟩ := row_of_secs hst hrows hb0 n.val hnA
       have hX : L0.an ++ L0.ns = A ++ NS := by rw [hLA, hLN]
@@ -461,7 +473,8 @@ theorem addresses_loop_addrs (MI : responder.Memory M Z R B O S X) (hlaw : DnsRe
           subst ho
           dsimp only at hb htk ⊢
           refine ⟨?_, rfl, hnv, hatn⟩
-          obtain ⟨-, htype, -, -, -, hnat, -, -, -, hxv, -⟩ := hflat
+          have _hs6 := hflat; have htype := _hs6.type_eq; have hnat := _hs6.name_at
+          have hxv := _hs6.name_valid
           obtain ⟨r1, hr1⟩ := drop_of_at hatn
           obtain ⟨r2, hr2⟩ := drop_of_at hnat
           obtain ⟨c, hc, hcv⟩ := DnsEngineNames.zones_below_rfc st st _ _ nm x.name r1 r2 hnv hxv hr1 hr2
@@ -542,8 +555,9 @@ theorem additional_addrs (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
     (h : responder.resolve.Server.additional MI s rp = ok (r, s', rp')) :
     r = .Ok () → ∀ L, Built MI s' rp' L → ∀ x ∈ A, ∀ nm six, Dns.additionalTarget x = some (nm, six) →
       AddrAt held L x nm six := by
-  obtain ⟨L0, hb0, -, -, hLA⟩ := hI.rows
-  have hA0 : L0.an.length = rp.answers.val := by obtain ⟨-, -, -, -, -, hA, -⟩ := hb0; exact hA
+  obtain ⟨L0, hb0, _, _hr5⟩ := hI.rows; obtain ⟨-, hLA⟩ := _hr5
+  have hA0 : L0.an.length = rp.answers.val := by
+    obtain ⟨_, _, _hba⟩ := hb0; exact _hba.answers_len
   unfold responder.resolve.Server.additional responder.resolve.Server.addresses at h
   have H := addresses_loop_addrs MI hlaw (NS := L0.ns) hRC 0#usize rp.answers .All
     (by rw [← hLA, hA0]; omega) (fun _ => True) (fun _ _ _ _ _ => trivial) _ ph s rp 0#usize r s' rp' le_rfl hI
@@ -587,8 +601,8 @@ theorem referral_tail_addrs (MI : responder.Memory M Z R B O S X) (hlaw : DnsRes
         ok (r2, s1, rp1)) = ok (r', s', rp')) :
     r' = .Ok () → ∀ L, Built MI s' rp' L → ∀ x ∈ L.ns, ∀ nm six, Dns.additionalTarget x = some (nm, six) →
       AddrAt held L x nm six := by
-  obtain ⟨L0, hb0, -, -, hLA⟩ := hI.rows
-  obtain ⟨-, -, -, -, -, hA, hN, -⟩ := id hb0
+  obtain ⟨L0, hb0, _, _hr3⟩ := hI.rows; obtain ⟨-, hLA⟩ := _hr3
+  obtain ⟨_, _, _hba⟩ := id hb0; have hA := _hba.answers_len; have hN := _hba.authorities_len
   have hph' : rank ph ≤ rank (pickPart .Glue) := by simpa [pickPart] using hph
   unfold responder.resolve.Server.addresses at h1
   have H1 := addresses_loop_addrs MI hlaw (NS := L0.ns) hRC fr upto .Glue (by rw [← hLA]; omega)
@@ -646,9 +660,12 @@ theorem same_as_row_false (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
     (hy : RowOk (octetsOf MI s) s.octets_len.val (zoneRows MI s) row y)
     (h : responder.resolve.Server.same_as_row MI s r row = ok false) : ¬ Dns.SameRR x y := by
   intro hsr
-  obtain ⟨hk41, htype, hcls, httl, hnend, hnat, hdend, hdat, hdle, hxv, hfits⟩ := hr
+  have htype := hr.type_eq; have hcls := hr.class_eq
+  have hnend := hr.name_end; have hnat := hr.name_at; have hdend := hr.data_end
+  have hdat := hr.data_at; have hdle := hr.data_le; have hxv := hr.name_valid; have hfits := hr.rdata_fits
   obtain ⟨oc, hoc, hov⟩ := octets_ok MI hlaw s
-  obtain ⟨sec, st0, hsec, hst0, -, -, hroom, hmax⟩ := hg.sizes.arenas
+  obtain ⟨sec, st0, _har⟩ := hg.sizes.arenas
+  have hsec := _har.sections_ref; have hst0 := _har.stage_ref; have hroom := _har.stage_room; have hmax := _har.stage_max
   rw [hst, ok.injEq] at hst0; subst hst0
   have hlim := hg.sizes.octets
   have hoclen : (octetsOf MI s).length = oc.val.length := by rw [hov, wireOf_length]
@@ -716,7 +733,10 @@ theorem record_in_reply_false (MI : responder.Memory M Z R B O S X)
     (hrow : RowOk (octetsOf MI s) s.octets_len.val (zoneRows MI s) row y)
     (h : responder.resolve.Server.record_in_reply MI s rp row = ok false) :
     ∀ x ∈ L.gl ++ L.ex, ¬ Dns.SameRR x y := by
-  obtain ⟨st, rows, hst, hrows, hstg, hA, hN, hG, hE, hcnt, fA, fN, fG, fE⟩ := hb
+  obtain ⟨st, rows, _hba⟩ := hb
+  have hst := _hba.stage_ref; have hrows := _hba.sections_ref; have hstg := _hba.staged_le; have hA := _hba.answers_len
+  have hN := _hba.authorities_len; have hG := _hba.glue_len; have hE := _hba.extra_len; have hcnt := _hba.sections_fit
+  have fA := _hba.answers_flat; have fN := _hba.authorities_flat; have fG := _hba.glue_flat; have fE := _hba.extra_flat
   unfold responder.resolve.Server.record_in_reply at h
   obtain ⟨opt, hopt, h⟩ := bind_eq_ok h
   have hoptv : opt.val = optN rp := by

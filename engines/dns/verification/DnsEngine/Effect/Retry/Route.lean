@@ -84,7 +84,7 @@ private theorem udp_source_loop_sound
         | true =>
           simp only [↓reduceIte, ok.injEq, Option.some.injEq] at hok
           subst hok
-          refine ⟨{ from_ with port }, by simp [hw], rfl, ?_, hfr⟩
+          refine ⟨{ from_ with port }, by simp [hw], rfl, ⟨?_, hfr⟩⟩
           simp [Dns.Endpoint.SameFamily, hw, List.length_map, List.length_take,
             from_.addr.property, remote.addr.property]
         | false =>
@@ -284,11 +284,11 @@ theorem expire_exhausted_rfc
   simp only [hslot_eq, bind_ok, hnslot, ↓reduceIte, hidx]
   by_cases hdl : (self.lookups.rows.val[slot.val]'(by rw [self.lookups.rows.property]; exact hslot_lt)).request.deadline <= self.now
   · obtain ⟨s', hs'⟩ := hfin .Timeout
-    refine ⟨true, .Timeout, s', by simp [hdl, hs'], hs', ?_, fun _ => ⟨by decide, by decide⟩⟩
+    refine ⟨true, .Timeout, s', ⟨by simp [hdl, hs'], hs', ?_, fun _ => ⟨by decide, by decide⟩⟩⟩
     simp only [hrem, show (0#u32).val = 0 from rfl, Nat.sub_zero, decide_true]
     exact ⟨Nat.le_refl _, hret, fun _ _ => ⟨rfl, rfl⟩⟩
   · obtain ⟨s', hs'⟩ := hfin .Exhausted
-    refine ⟨true, .Exhausted, s', by simp [hdl, hrem, hnxt, hs'], hs', ?_, fun _ => ⟨by decide, by decide⟩⟩
+    refine ⟨true, .Exhausted, s', ⟨by simp [hdl, hrem, hnxt, hs'], hs', ?_, fun _ => ⟨by decide, by decide⟩⟩⟩
     simp only [hrem, show (0#u32).val = 0 from rfl, Nat.sub_zero, decide_true]
     exact ⟨Nat.le_refl _, hret, fun _ _ => ⟨rfl, rfl⟩⟩
 
@@ -468,7 +468,7 @@ theorem retry_tcp_rfc
       else _) = _
     simp only [harr2_get, hgt0, ↓reduceIte, hrem1, hcred1, bind_ok, bind_tc_ok]
     rfl
-  refine ⟨{ self1 with client_credits := cred1, lookups := { self1.lookups with rows := arr3 } }, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨{ self1 with client_credits := cred1, lookups := { self1.lookups with rows := arr3 } }, ?_, ?_, ⟨?_, ?_, ?_⟩⟩
   · rw [retry_tcp_eq self slot server hslot_lt, hrestart, bind_ok]
     simp only [harr1_get]
     exact hspend

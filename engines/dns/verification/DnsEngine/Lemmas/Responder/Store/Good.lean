@@ -136,8 +136,15 @@ theorem new_good (MI : responder.Memory M Z R B O S X)
     intro s' hs'
     simp only [octetsOf, wireOf, List.length_map, hs']
     rw [listOf_ok _ _ _ hoct]
-  refine ⟨⟨rfl, by scalar_tac, by simp, by simp, by simp, by simp, sections, stage, hsec, hst,
-      ?_, ?_, ?_, hhead⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine {
+    sizes := {
+      sameConfig := rfl, payload := by scalar_tac,
+      zones := by simp, records := by simp, blocked := by simp, octets := by simp,
+      arenas := ⟨sections, stage, {
+        sections_ref := hsec, stage_ref := hst,
+        sections_ge := ?_, sections_le := ?_, stage_room := ?_, stage_max := hhead }⟩ },
+    rows := ?_, zoneRowsOk := ?_, zones := ?_, ttls := ?_, origins := ?_,
+    blocked := ?_, rrsets := ?_, nested := ?_, owned := ?_, nodup := ?_ }
   · simp only [UScalar.lt_equiv, Slice.len_val, not_lt] at hlo; exact hlo
   · simp only [gt_iff_lt, UScalar.lt_equiv, Slice.len_val, not_lt] at hhi; exact hhi
   · rw [hlen _ rfl]

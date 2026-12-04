@@ -116,15 +116,33 @@ theorem K.tail {m : Nat} {tr ev : List (LEv S)} {s : Dns L S A C Q P X}
       List.countP_eq_zero.mpr (fun e he => by rw [((hev e he).2.1 hh).2.1]; decide)
     unfold workOf
     rw [hlife, List.countP_append, h0, Nat.add_zero]
-  obtain ⟨e1, e2, e3, e4, e5, e6⟩ := hi.ext6 ev (fun e he p _ => ((hev e he).2.1 _).1)
+  have _hext6 := hi.ext6 ev (fun e he p _ => ((hev e he).2.1 _).1)
     (fun e he => by
       have := (hev e he).1
       cases e <;> simp_all [LEv.isOut, LEv.time?])
-  refine ⟨⟨hi.slots, hi.handles, fun p hp => ?_, hi.servers, hi.queries, fun e he t ht => ?_,
-    fun ys hys hh d => ?_, fun ys hys p hp j hj hjc t0 ht0 => ?_,
-    fun ys hys p hp j hj hjc => ?_, fun ys hys p hp d hd => ?_, hi.sendsCap,
-    fun ys hys hh d hnl => ?_, fun ys hys p hp => ?_, fun ys hys hh hnl => ?_, e1, e2, e3, e4, e5,
-    e6⟩, xs, hxs⟩
+  have e1 := _hext6.rows_good; have e2 := _hext6.udp_sends_le; have e3 := _hext6.edns_required; have e4 := _hext6.fail_reason
+  have e5 := _hext6.conns_distinct; have e6 := _hext6.tcp_sends_le
+  refine ⟨{
+    slots := hi.slots,
+    handles := hi.handles,
+    begun := (fun p hp => ?_),
+    servers := hi.servers,
+    queries := hi.queries,
+    clock := (fun e he t ht => ?_),
+    backoff := (fun ys hys hh d => ?_),
+    armed := (fun ys hys p hp j hj hjc t0 ht0 => ?_),
+    counted := (fun ys hys p hp j hj hjc => ?_),
+    strays := (fun ys hys p hp d hd => ?_),
+    sendsCap := hi.sendsCap,
+    capped := (fun ys hys hh d hnl => ?_),
+    worked := (fun ys hys p hp => ?_),
+    workCap := (fun ys hys hh hnl => ?_),
+    rowsGood := e1,
+    countedGe := e2,
+    optOk := e3,
+    fails := e4,
+    keysOk := e5,
+    tcpGe := e6 }, xs, hxs⟩
   · rw [lastBegin_append_nb _ _ _ (fun e he => ((hev e he).2.1 _).1)]
     refine ⟨(hi.begun p hp).1, ?_⟩
     have h0 : ev.any (LEv.endsFor p.request.handle) = false :=
@@ -184,21 +202,40 @@ theorem K.spends {m : Nat} {tr ev : List (LEv S)}
       if (∃ p' ∈ live s.lookups, p'.request.handle = hh) ∧
         (∃ p ∈ live s0.lookups, p.request.handle = hh) then wst s0 hh - wst s hh else 0 :=
     fun hh => spends_works s0 s hh _ hi.handles
-  obtain ⟨e1, e2, e3, e4, e5, e6⟩ := hi.ext6 (spendsOf s0 s)
+  have _hext6 := hi.ext6 (spendsOf s0 s)
     (fun e he p _ => (spends_nb (d := ⟨[], 0⟩) s0 s _ e he).1)
     (fun e he => by
       have := (spends_nb (d := ⟨[], 0⟩) s0 s 0#u64 e he).2.2.1
       cases e <;> simp_all [LEv.isOut, LEv.time?])
-  refine ⟨⟨hi.slots, hi.handles, fun p hp => ?_, hi.servers, hi.queries, fun e he t ht => ?_,
-    fun ys hys hh d => ?_, fun ys hys p hp j hj hjc t0 ht0 => ?_,
-    fun ys hys p hp j hj hjc => ?_, fun ys hys p hp d hd => ?_, hi.sendsCap,
-    fun ys hys hh d hnl => ?_, fun ys hys p hp => ?_, fun ys hys hh hnl => ?_, e1, e2, e3, e4, e5,
-    e6⟩, xs, hxs⟩
+  have e1 := _hext6.rows_good; have e2 := _hext6.udp_sends_le; have e3 := _hext6.edns_required; have e4 := _hext6.fail_reason
+  have e5 := _hext6.conns_distinct; have e6 := _hext6.tcp_sends_le
+  refine ⟨{
+    slots := hi.slots,
+    handles := hi.handles,
+    begun := (fun p hp => ?_),
+    servers := hi.servers,
+    queries := hi.queries,
+    clock := (fun e he t ht => ?_),
+    backoff := (fun ys hys hh d => ?_),
+    armed := (fun ys hys p hp j hj hjc t0 ht0 => ?_),
+    counted := (fun ys hys p hp j hj hjc => ?_),
+    strays := (fun ys hys p hp d hd => ?_),
+    sendsCap := hi.sendsCap,
+    capped := (fun ys hys hh d hnl => ?_),
+    worked := (fun ys hys p hp => ?_),
+    workCap := (fun ys hys hh hnl => ?_),
+    rowsGood := e1,
+    countedGe := e2,
+    optOk := e3,
+    fails := e4,
+    keysOk := e5,
+    tcpGe := e6 }, xs, hxs⟩
   · rw [lastBegin_append_nb _ _ _ (fun e he => (spends_nb (d := ⟨[], 0⟩) s0 s _ e he).1)]
     refine ⟨(hi.begun p hp).1, ?_⟩
     have h0 : (spendsOf s0 s).any (LEv.endsFor p.request.handle) = false :=
       List.any_eq_false.mpr (fun e he => by
-        rw [(spends_nb (d := ⟨[], 0⟩) s0 s p.request.handle e he).2.2.2]; decide)
+        obtain ⟨-, -, -, hend⟩ := spends_nb (d := ⟨[], 0⟩) s0 s p.request.handle e he
+        rw [hend]; decide)
     unfold endedIn
     rw [hlife, List.any_append, h0, Bool.or_false]
     exact (hi.begun p hp).2
@@ -294,14 +331,32 @@ theorem K.begin_dead {m : Nat} {tr : List (LEv S)}
       exact List.countP_eq_zero.mpr (fun x hx => by rw [hnoq xs hxs x hx]; decide)
     · rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [LEv.begins, Ne.symm hhe]))]
       simp [hhe, List.countP_append, LEv.worksFor, LEv.queryOf, LEv.isSpend]
-  obtain ⟨e1, e2, e3, e4, e5, e6⟩ := hi.ext6 [.begin req]
+  have _hext6 := hi.ext6 [.begin req]
     (fun e he p hp => by simp at he; subst he; simp [LEv.begins, Ne.symm (hfree p hp)])
     (by simp [LEv.isOut])
-  refine ⟨⟨hi.slots, hi.handles, fun p hp => ?_, hi.servers, hi.queries, fun e he t ht => ?_,
-    fun xs hxs hh d => ?_, fun xs hxs p hp j hj hjc t0 ht0 => ?_,
-    fun xs hxs p hp j hj hjc => ?_, fun xs hxs p hp d hd => ?_, hi.sendsCap,
-    fun xs hxs hh d hnl => ?_, fun xs hxs p hp => ?_, fun xs hxs hh hnl => ?_, e1, e2, e3, e4, e5,
-    e6⟩, xs0, hxs0⟩
+  have e1 := _hext6.rows_good; have e2 := _hext6.udp_sends_le; have e3 := _hext6.edns_required; have e4 := _hext6.fail_reason
+  have e5 := _hext6.conns_distinct; have e6 := _hext6.tcp_sends_le
+  refine ⟨{
+    slots := hi.slots,
+    handles := hi.handles,
+    begun := (fun p hp => ?_),
+    servers := hi.servers,
+    queries := hi.queries,
+    clock := (fun e he t ht => ?_),
+    backoff := (fun xs hxs hh d => ?_),
+    armed := (fun xs hxs p hp j hj hjc t0 ht0 => ?_),
+    counted := (fun xs hxs p hp j hj hjc => ?_),
+    strays := (fun xs hxs p hp d hd => ?_),
+    sendsCap := hi.sendsCap,
+    capped := (fun xs hxs hh d hnl => ?_),
+    worked := (fun xs hxs p hp => ?_),
+    workCap := (fun xs hxs hh hnl => ?_),
+    rowsGood := e1,
+    countedGe := e2,
+    optOk := e3,
+    fails := e4,
+    keysOk := e5,
+    tcpGe := e6 }, xs0, hxs0⟩
   · rw [lastBegin_snoc, endedIn_snoc]
     simp only [ite_eq_right_of_eq_false _ _ (eq_false (Ne.symm (hfree p hp)))]
     simp [LEv.begins, LEv.endsFor, Ne.symm (hfree p hp), (hi.begun p hp).1, (hi.begun p hp).2]
@@ -397,11 +452,11 @@ theorem lookup_K {m : Nat} {tr : List (LEv S)}
             (fun p hp => hfree p (hl1 ▸ hp))
           simp only [Queued.Failed.injEq] at he
           obtain ⟨rfl, rfl⟩ := he
-          refine Or.inr ⟨tr ++ [.begin req], List.prefix_refl _, req, by
-            rw [lastBegin_snoc]; simp, ?_⟩
+          refine Or.inr ⟨tr ++ [.begin req], List.prefix_refl _, req, ⟨by
+            rw [lastBegin_snoc]; simp, ?_⟩⟩
           simp only [FailOk]
           scalar_tac
-        · rcases begin_inv2 s req h hbv hfree hS s1 hs1 with ⟨hK, p1, hp1, hp1r, -⟩ | rfl
+        · rcases begin_inv2 s req h hbv hfree hS s1 hs1 with ⟨hK, p1, hp1, ⟨hp1r, -⟩⟩ | rfl
           · rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨p1, hp1, by rw [hp1r]⟩)]
             simpa using hK
           · rw [ite_eq_right_of_eq_false _ _ (eq_false (fun ⟨p, hp, he⟩ => hfree p hp he))]
@@ -430,7 +485,7 @@ theorem route_server_src (s : Dns L S A C Q P X) (hsl : SlotsOk s.lookups)
     (hslot : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) s.lookups at_ = ok slot)
     (hk : reply.Dns.route_server s slot route = ok k) (hkS : k.val < S.val) (hkc : k.val < cntOf p.request) :
     srcOf s route = some (serverOf p.request k.val hkS) := by
-  obtain ⟨o, -, -, hsL, hrowAt⟩ := rowAt_slot _ _ hsl at_ slot hat hslot
+  obtain ⟨o, _, _, _hr7⟩ := rowAt_slot _ _ hsl at_ slot hat hslot; obtain ⟨hsL, hrowAt⟩ := _hr7
   have hpe : p = s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL) := by
     rw [live_getElem? _ hsl, ite_eq_left_of_eq_true _ _ (eq_true hat), hrowAt,
       List.getElem?_eq_getElem] at hp
@@ -448,7 +503,8 @@ theorem route_server_src (s : Dns L S A C Q P X) (hsl : SlotsOk s.lookups)
         rw [(s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)).request.servers.property];
         exact hkS))) = epOf remote := by
     intro remote hr
-    obtain ⟨k', hk', -, -, hat'⟩ := DnsEngineTakeReplyServer.server_at_spec _ remote
+    obtain ⟨k', hk', _, _hr6⟩ := DnsEngineTakeReplyServer.server_at_spec _ remote
+    obtain ⟨-, hat'⟩ := _hr6
     rw [hr, ok_eq_ok] at hk'
     subst hk'
     apply hat' hkS
@@ -515,14 +571,16 @@ theorem lookup_live {m : Nat} {tr : List (LEv S)}
         subst hvt
         split at hs1
         · obtain ⟨h1, h2⟩ := henq _ _ hs1; exact hsame s1 h1 h2
-        · rcases begin_inv2 s req h hbv hfree hS s1 hs1 with ⟨-, p1, -, -, hlv, hrm⟩ | hss
+        · rcases begin_inv2 s req h hbv hfree hS s1 hs1 with ⟨-, p1, -, ⟨-, hlv, hrm⟩⟩ | hss
           · have hc : s1.config = s.config := by
               unfold Dns.begin at hs1
               ok_simp hs1
               obtain ⟨slot, -, hs1⟩ := hs1
               split at hs1
               · ok_simp hs1
-                obtain ⟨_, -, _, _, -, _, -, _, -, _, -, _, -, _, -, _, -, rfl⟩ := hs1
+                obtain ⟨_, _, _, _hr1⟩ := hs1; obtain ⟨_, _, _, _hr2⟩ := _hr1
+                obtain ⟨_, _, _, _hr3⟩ := _hr2; obtain ⟨_, _, _, _hr4⟩ := _hr3
+                obtain ⟨_, _, _, _hr5⟩ := _hr4; obtain ⟨_, -, rfl⟩ := _hr5
                 rfl
               · rw [ok_eq_ok] at hs1; subst hs1; rfl
             refine ⟨hc, fun p' hp' => ?_⟩

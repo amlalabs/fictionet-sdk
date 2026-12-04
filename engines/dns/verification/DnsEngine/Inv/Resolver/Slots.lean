@@ -89,7 +89,7 @@ theorem rowAt_slot {T : Type} {N : Usize} (inst : core.marker.Copy T) (sl : slot
   unfold slots.Slots.slot at hs
   simp only [show at_ < N by scalar_tac, ↓reduceIte, hidx, bind_tc_ok, bind_ok, ok.injEq] at hs
   have hsv : slot.val = (sl.order.val[at_.val]'hol).val := by subst hs; scalar_tac
-  refine ⟨_, List.getElem?_eq_getElem hol, hsv, by omega, ?_⟩
+  refine ⟨_, List.getElem?_eq_getElem hol, hsv, ⟨by omega, ?_⟩⟩
   unfold rowAt
   rw [List.getElem?_eq_getElem hol, hsv]
 
@@ -184,11 +184,17 @@ theorem remove_at_live {T : Type} {N : Usize} (inst : core.marker.Copy T)
     · rw [live_getElem? s h, ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
 
 /-- `take_free` appends the first free slot's row to the live rows. -/
+structure TakeFreeLive {T : Type} {N : Usize} (s s' : slots.Slots T N) : Prop where
+  slots_ok : SlotsOk s'
+  rows_eq : s'.rows = s.rows
+  order_eq : s'.order = s.order
+  count_succ : s'.count.val = s.count.val + 1
+  live_eq : live s' = live s ++ (rowAt s s.count.val).toList
+
 theorem take_free_live {T : Type} {N : Usize} (inst : core.marker.Copy T)
     (s s' : slots.Slots T N) (h : SlotsOk s) (hc : s.count.val < N.val)
     (hr : slots.Slots.take_free inst s = ok s') :
-    SlotsOk s' ∧ s'.rows = s.rows ∧ s'.order = s.order ∧ s'.count.val = s.count.val + 1 ∧
-      live s' = live s ++ (rowAt s s.count.val).toList := by
+    TakeFreeLive s s' := by
   unfold slots.Slots.take_free at hr
   simp only [show s.count < N by scalar_tac, ↓reduceIte] at hr
   obtain ⟨c1, hc1, hr⟩ := DnsResolverInv.bind_eq_ok.mp hr
@@ -198,7 +204,9 @@ theorem take_free_live {T : Type} {N : Usize} (inst : core.marker.Copy T)
     have := UScalar.add_equiv s.count 1#usize
     rw [hc1] at this; simp at this; omega
   have hok : SlotsOk { s with count := c1 } := ⟨by simp only; omega, h.2.1, h.2.2⟩
-  refine ⟨hok, rfl, rfl, hc1v, List.ext_getElem? fun i => ?_⟩
+  refine {
+    slots_ok := hok, rows_eq := rfl, order_eq := rfl, count_succ := hc1v,
+    live_eq := List.ext_getElem? fun i => ?_ }
   rw [live_getElem? _ hok]
   simp only [hc1v]
   have hol : s.count.val < s.order.val.length := by rw [s.order.property]; exact hc

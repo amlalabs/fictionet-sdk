@@ -70,24 +70,29 @@ theorem server_count_spec (l : Lookup S) :
 
 /-- `server_at_loop` from `server` on: the first index from there whose
 server equals `remote`, once none was found before. -/
+structure ServerAtLoopSpec (l : Lookup S) (remote : Endpoint) (count server k : Std.Usize) : Prop where
+  ok_eq : reply.server_at_loop l remote count count server = ok k
+  bound : k = count ∨ (server.val ≤ k.val ∧ k.val < count.val)
+  ne_before : ∀ j (hj : j < S.val), server.val ≤ j → j < k.val →
+    epOf(l.servers.val[j]'(by rw [l.servers.property]; exact hj)) ≠ epOf(remote)
+  eq_found : ∀ (hk : k.val < S.val), k.val < count.val →
+    epOf(l.servers.val[k.val]'(by rw [l.servers.property]; exact hk)) = epOf(remote)
+  ne_all : k = count → ∀ j (hj : j < S.val), server.val ≤ j → j < count.val →
+    epOf(l.servers.val[j]'(by rw [l.servers.property]; exact hj)) ≠ epOf(remote)
+
 theorem server_at_loop_spec (l : Lookup S) (remote : Endpoint)
     (count : Std.Usize) (hc : count.val ≤ S.val) :
     ∀ (n : Nat) (server : Std.Usize), count.val - server.val = n →
-      ∃ k, reply.server_at_loop l remote count count server = ok k ∧
-        (k = count ∨ (server.val ≤ k.val ∧ k.val < count.val)) ∧
-        (∀ j (hj : j < S.val), server.val ≤ j → j < k.val →
-          epOf(l.servers.val[j]'(by rw [l.servers.property]; exact hj)) ≠ epOf(remote)) ∧
-        (∀ (hk : k.val < S.val), k.val < count.val →
-          epOf(l.servers.val[k.val]'(by rw [l.servers.property]; exact hk)) = epOf(remote)) ∧
-        (k = count → ∀ j (hj : j < S.val), server.val ≤ j → j < count.val →
-          epOf(l.servers.val[j]'(by rw [l.servers.property]; exact hj)) ≠ epOf(remote)) := by
+      ∃ k, ServerAtLoopSpec l remote count server k := by
   intro n
   induction n with
   | zero =>
     intro server hn
     have hge : ¬ (server < count) := by scalar_tac
-    refine ⟨count, by unfold reply.server_at_loop; simp [hge], Or.inl rfl,
-      fun j _ h1 h2 => by omega, fun _ h => by omega, fun _ j _ h1 h2 => by omega⟩
+    refine ⟨count, {
+      ok_eq := by unfold reply.server_at_loop; simp [hge],
+      bound := Or.inl rfl, ne_before := fun j _ h1 h2 => by omega,
+      eq_found := fun _ h => by omega, ne_all := fun _ j _ h1 h2 => by omega }⟩
   | succ n ih =>
     intro server hn
     have hlt : server < count := by scalar_tac
@@ -115,14 +120,19 @@ theorem server_at_loop_spec (l : Lookup S) (remote : Endpoint)
           obtain ⟨s2, hs2, hs2v⟩ := usize_add_ok sv 1#usize (by scalar_tac)
           unfold reply.server_at_loop
           simp [hlt', hne, hs2, ihm s2 (by simp at hs2v; omega)]
-      refine ⟨server, ?_, Or.inr ⟨le_refl _, by scalar_tac⟩, fun j _ h1 h2 => by omega,
-        fun hk _ => hbiff.mp rfl, fun h => absurd h (by intro he; rw [he] at hlt; scalar_tac)⟩
+      refine ⟨server, {
+        ok_eq := ?_, bound := Or.inr ⟨le_refl _, by scalar_tac⟩,
+        ne_before := fun j _ h1 h2 => by omega, eq_found := fun hk _ => hbiff.mp rfl,
+        ne_all := fun h => absurd h (by intro he; rw [he] at hlt; scalar_tac) }⟩
       unfold reply.server_at_loop
       simp [hlt, hS, hidx, hb, hs1, hrest _ s1 rfl]
     | false =>
-      obtain ⟨k, hk, hkr, hbefore, hat, hnone⟩ := ih s1 (by simp at hs1v; omega)
+      obtain ⟨k, _hsat⟩ := ih s1 (by simp at hs1v; omega)
+      have hk := _hsat.ok_eq; have hkr := _hsat.bound; have hbefore := _hsat.ne_before
+      have hat := _hsat.eq_found; have hnone := _hsat.ne_all
       have hsv : s1.val = server.val + 1 := by simpa using hs1v
-      refine ⟨k, ?_, ?_, ?_, hat, ?_⟩
+      refine ⟨k, {
+        ok_eq := ?_, bound := ?_, ne_before := ?_, eq_found := hat, ne_all := ?_ }⟩
       · unfold reply.server_at_loop
         simp [hlt, hS, hidx, hb, hs1, hk]
       · rcases hkr with h | h
@@ -154,9 +164,10 @@ theorem server_at_spec (p : Pending S A) (remote : Endpoint) :
           epOf(remote)) := by
   have hc : (if p.request.server_count < S then p.request.server_count else S).val ≤ S.val := by
     split <;> scalar_tac
-  obtain ⟨k, hk, hkr, hbefore, hat, -⟩ := server_at_loop_spec p.request remote
+  obtain ⟨k, _hsat⟩ := server_at_loop_spec p.request remote
     (if p.request.server_count < S then p.request.server_count else S) hc _ 0#usize rfl
-  refine ⟨k, ?_, ?_, fun j hj h2 => hbefore j hj (by simp) h2, hat⟩
+  have hk := _hsat.ok_eq; have hkr := _hsat.bound; have hbefore := _hsat.ne_before; have hat := _hsat.eq_found
+  refine ⟨k, ?_, ?_, ⟨fun j hj h2 => hbefore j hj (by simp) h2, hat⟩⟩
   · unfold reply.server_at
     simp only [server_count_spec, bind_ok, bind_tc_ok, hk]
   · rcases hkr with h | h
@@ -195,26 +206,26 @@ theorem connection_remote_loop_spec (conns : Array Connection C)
         · unfold reply.connection_remote_loop
           simp only [hlt, hC, ↓reduceIte, hidx, hkey, bind_ok, bind_tc_ok, ha1, ho]
         · intro e he
-          rcases h1 e he with h | ⟨i, hi, hi1, hi2, hi3, hi4⟩
+          rcases h1 e he with h | ⟨i, hi, hi1, ⟨hi2, hi3, hi4⟩⟩
           · cases h
-            exact Or.inr ⟨at_.val, by scalar_tac, le_refl _, by scalar_tac, hkey, rfl⟩
-          · exact Or.inr ⟨i, hi, by omega, hi2, hi3, hi4⟩
+            exact Or.inr ⟨at_.val, by scalar_tac, le_refl _, ⟨by scalar_tac, hkey, rfl⟩⟩
+          · exact Or.inr ⟨i, hi, by omega, ⟨hi2, hi3, hi4⟩⟩
       · obtain ⟨o, ho, h1, h2⟩ := ih found a1 (by omega)
         refine ⟨o, ?_, ?_, h2⟩
         · unfold reply.connection_remote_loop
           simp only [hlt, hC, ↓reduceIte, hidx, hkey, bind_ok, bind_tc_ok, ha1, ho]
         · intro e he
-          rcases h1 e he with h | ⟨i, hi, hi1, hi2, hi3, hi4⟩
+          rcases h1 e he with h | ⟨i, hi, hi1, ⟨hi2, hi3, hi4⟩⟩
           · exact Or.inl h
-          · exact Or.inr ⟨i, hi, by omega, hi2, hi3, hi4⟩
+          · exact Or.inr ⟨i, hi, by omega, ⟨hi2, hi3, hi4⟩⟩
     · obtain ⟨o, ho, h1, h2⟩ := ih found a1 (by omega)
       refine ⟨o, ?_, ?_, h2⟩
       · unfold reply.connection_remote_loop
         simp only [hlt, hC, ↓reduceIte, bind_ok, bind_tc_ok, ha1, ho]
       · intro e he
-        rcases h1 e he with h | ⟨i, hi, hi1, hi2, hi3, hi4⟩
+        rcases h1 e he with h | ⟨i, hi, hi1, ⟨hi2, hi3, hi4⟩⟩
         · exact Or.inl h
-        · exact Or.inr ⟨i, hi, by omega, hi2, hi3, hi4⟩
+        · exact Or.inr ⟨i, hi, by omega, ⟨hi2, hi3, hi4⟩⟩
 
 /-- The server of the lookup in slot `slot` a reply on `route` came from:
 over UDP the first server equal to the remote end; over TCP the first server
@@ -294,7 +305,7 @@ theorem route_server_spec (self : Dns L S A C Q P X)
       exact this _ none 0#usize rfl (by simp) none ho rfl
     | some e =>
       have he : e = peer := by
-        rcases h1 e rfl with h | ⟨j, hj, -, hj2, hj3, hj4⟩
+        rcases h1 e rfl with h | ⟨j, hj, -, ⟨hj2, hj3, hj4⟩⟩
         · cases h
         · rw [← hj4]; exact hall j hj hj2 hj3
       subst he
@@ -433,7 +444,8 @@ theorem server_fault_spec (self : Dns L S A C Q P X)
   obtain ⟨hlive, hnone⟩ := DnsEngineTakeReplyFault.remove_server_spec self at_ slot k p hrow hk hrc
     (fun h => by omega)
   refine ⟨fun hex => ?_, fun hnot => ?_⟩
-  · obtain ⟨mask, round, rc, rem, cred, hrm, hmask, -, -⟩ := hlive hex
+  · obtain ⟨mask, round, rc, _hr1⟩ := hlive hex; obtain ⟨rem, cred, hrm, _hr2⟩ := _hr1
+    obtain ⟨hmask, -, -⟩ := _hr2
     let p1 : Pending S A := { p with
       removed := mask, round := round, round_count := rc, next := self.now,
       preferred := none, remaining := rem }
@@ -442,14 +454,15 @@ theorem server_fault_spec (self : Dns L S A C Q P X)
       client_credits := cred,
       lookups := { self.lookups with rows := Aeneas.Std.Array.set self.lookups.rows slot p1 } }
     obtain ⟨cnt, arr, hca⟩ := DnsEngineTakeReplyFault.consume_attempt_spec s1 slot route id p1 hrow1
-    refine ⟨mask, round, rc, rem, cred, arr, cnt, ?_, hmask⟩
+    refine ⟨mask, round, rc, ⟨rem, cred, arr, ⟨cnt, ?_, hmask⟩⟩⟩
     unfold retry.Dns.server_fault
     have hrm' : retry.Dns.remove_server self at_ slot k = ok s1 := hrm
     have hc : s1.lookups.count = self.lookups.count := rfl
     simp only [hrm', bind_ok, bind_tc_ok, hc, ↓reduceIte, hca, s1, p1,
       DnsEngineTakeReplyRetry.set_set]
-  · obtain ⟨self', hfin, -, -, -, -, -, -, hc', -⟩ := DnsEngineTakeReplyRetry.finish_spec self at_
+  · obtain ⟨self', _hfin⟩ := DnsEngineTakeReplyRetry.finish_spec self at_
       slot Failure.NoServers p xs hslot hrow hat hcnt hout hcred
+    have hfin := _hfin.ok_eq; have hc' := _hfin.count_pred
     refine ⟨self', ?_, hc'⟩
     have hne : ¬ (self'.lookups.count = self.lookups.count) := by
       intro h; have := congrArg UScalar.val h; omega

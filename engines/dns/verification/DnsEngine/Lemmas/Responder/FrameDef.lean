@@ -20,7 +20,7 @@ def Frame (MI : responder.Memory M Z R B O S X) (s s' : responder.Server M Z R B
 /-- An answer that changes only the frame serves the same data. -/
 theorem Frame.data {MI : responder.Memory M Z R B O S X} {s s' : responder.Server M Z R B O S X}
     (h : Frame MI s s') : dataOf MI s' = dataOf MI s := by
-  obtain ⟨t, t2, sc, rfl, -, -⟩ := h
+  obtain ⟨t, t2, sc, _hr1⟩ := h; obtain ⟨rfl, -, -⟩ := _hr1
   rfl
 
 

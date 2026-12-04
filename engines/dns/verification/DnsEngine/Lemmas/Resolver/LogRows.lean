@@ -50,10 +50,15 @@ theorem arm_server_spec (p p' : Pending S A) (server : Usize)
       exact ⟨p.server_next, rfl, by intro _ h2; exact absurd (by scalar_tac) hs, fun _ => rfl⟩
 
 /-- What `rotate` and `count_send` leave as it was. -/
-def Keeps (p p' : Pending S A) : Prop :=
-  p'.request = p.request ∧ p'.current = p.current ∧ p'.server_next = p.server_next ∧
-    p'.tcp = p.tcp ∧ p'.removed = p.removed ∧ p'.edns = p.edns ∧ p'.attempts = p.attempts ∧
-    p'.attempt_count = p.attempt_count
+structure Keeps (p p' : Pending S A) : Prop where
+  request : p'.request = p.request
+  current : p'.current = p.current
+  server_next : p'.server_next = p.server_next
+  tcp : p'.tcp = p.tcp
+  removed : p'.removed = p.removed
+  edns : p'.edns = p.edns
+  attempts : p'.attempts = p.attempts
+  attempt_count : p'.attempt_count = p.attempt_count
 
 theorem rotate_keeps (p : Pending S A) (server : Usize) (retry : U32) (all_in : Bool) :
     Ok (lookup.rotate p server retry all_in) (Keeps p) := by
@@ -62,15 +67,24 @@ theorem rotate_keeps (p : Pending S A) (server : Usize) (retry : U32) (all_in : 
   ok_simp h1
   obtain ⟨q1, hq1, h1⟩ := h1
   have : Keeps p q1 := by
-    split at hq1 <;> (rw [ok_eq_ok] at hq1; subst hq1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+    split at hq1 <;> (rw [ok_eq_ok] at hq1; subst hq1; exact {
+      request := rfl, current := rfl, server_next := rfl, tcp := rfl,
+      removed := rfl, edns := rfl, attempts := rfl, attempt_count := rfl })
   obtain ⟨place, -, h1⟩ := h1
   split at h1
   · ok_simp h1
-    obtain ⟨a, -, i, -, a1, -, i1, -, b, -, h1⟩ := h1
-    split at h1 <;> (rw [ok_eq_ok] at h1; subst h1; exact this)
+    obtain ⟨a, _, i, _hr24⟩ := h1; obtain ⟨_, a1, _, _hr25⟩ := _hr24; obtain ⟨i1, _, b, _hr26⟩ := _hr25
+    obtain ⟨-, h1⟩ := _hr26
+    split at h1 <;> (rw [ok_eq_ok] at h1; subst h1; exact {
+      request := this.request, current := this.current, server_next := this.server_next,
+      tcp := this.tcp, removed := this.removed, edns := this.edns,
+      attempts := this.attempts, attempt_count := this.attempt_count })
   · ok_simp h1
     obtain ⟨b, -, h1⟩ := h1
-    split at h1 <;> (rw [ok_eq_ok] at h1; subst h1; exact this)
+    split at h1 <;> (rw [ok_eq_ok] at h1; subst h1; exact {
+      request := this.request, current := this.current, server_next := this.server_next,
+      tcp := this.tcp, removed := this.removed, edns := this.edns,
+      attempts := this.attempts, attempt_count := this.attempt_count })
 
 theorem count_send_keeps (p : Pending S A) (server : Usize) :
     Ok (lookup.count_send p server) (Keeps p) := by
@@ -78,33 +92,69 @@ theorem count_send_keeps (p : Pending S A) (server : Usize) :
   unfold lookup.count_send at h2
   split at h2
   · split at h2
-    · ok_simp h2; obtain ⟨_, -, _, -, _, -, rfl⟩ := h2; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · ok_simp h2; obtain ⟨_, -, _, -, _, -, rfl⟩ := h2; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · rw [ok_eq_ok] at h2; subst h2; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · ok_simp h2; obtain ⟨_, _, _, _hr23⟩ := h2; obtain ⟨-, _, -, rfl⟩ := _hr23; exact {
+      request := rfl,
+      current := rfl,
+      server_next := rfl,
+      tcp := rfl,
+      removed := rfl,
+      edns := rfl,
+      attempts := rfl,
+      attempt_count := rfl }
+    · ok_simp h2; obtain ⟨_, _, _, _hr22⟩ := h2; obtain ⟨-, _, -, rfl⟩ := _hr22; exact {
+      request := rfl,
+      current := rfl,
+      server_next := rfl,
+      tcp := rfl,
+      removed := rfl,
+      edns := rfl,
+      attempts := rfl,
+      attempt_count := rfl }
+  · rw [ok_eq_ok] at h2; subst h2; exact {
+    request := rfl,
+    current := rfl,
+    server_next := rfl,
+    tcp := rfl,
+    removed := rfl,
+    edns := rfl,
+    attempts := rfl,
+    attempt_count := rfl }
 
 /-- `record` keeps the row's request, current name and transport; over UDP
 the chosen server's next-send time becomes the send time plus `delay`. -/
+structure RecordLog (p p' : Pending S A) (server : Usize) (attempt : Attempt) (delay : U64) : Prop where
+  request : p'.request = p.request
+  current : p'.current = p.current
+  tcp : p'.tcp = p.tcp
+  udp_arm : p.tcp = false → server.val < S.val →
+    p'.server_next.val = p.server_next.val.set server.val p'.next ∧
+    p'.next.val = attempt.sent.val + delay.val
+  tcp_unchanged : p.tcp = true → p'.server_next = p.server_next
+
 theorem record_log (p p' : Pending S A) (server : Usize) (attempt : Attempt)
     (delay : U64) (retry : U32) (all_in : Bool)
     (h : lookup.record p server attempt delay retry all_in = ok p') :
-    p'.request = p.request ∧ p'.current = p.current ∧ p'.tcp = p.tcp ∧
-      (p.tcp = false → server.val < S.val →
-        p'.server_next.val = p.server_next.val.set server.val p'.next ∧
-        p'.next.val = attempt.sent.val + delay.val) ∧
-      (p.tcp = true → p'.server_next = p.server_next) := by
+    RecordLog p p' server attempt delay := by
   unfold lookup.record at h
   ok_simp h
-  obtain ⟨p1, h1, a, i, -, a1, i1, -, p2, h2, b, -, i2, hi2, i3, -, hfin⟩ := h
+  obtain ⟨p1, h1, a, _hr17⟩ := h; obtain ⟨i, _, a1, _hr18⟩ := _hr17; obtain ⟨i1, _, p2, _hr19⟩ := _hr18
+  obtain ⟨h2, b, _, _hr20⟩ := _hr19; obtain ⟨i2, hi2, i3, _hr21⟩ := _hr20; obtain ⟨-, hfin⟩ := _hr21
   obtain ⟨sn, hp', hsn, hsn'⟩ := arm_server_spec _ _ server hfin
-  obtain ⟨r1, c1, n1, t1, -⟩ := rotate_keeps p server retry all_in p1 h1
-  obtain ⟨r2, c2, n2, t2, -⟩ := count_send_keeps _ server p2 h2
+  have hk1 := rotate_keeps p server retry all_in p1 h1
+  have hk2 := count_send_keeps _ server p2 h2
+  have r1 := hk1.request; have c1 := hk1.current; have n1 := hk1.server_next; have t1 := hk1.tcp
+  have r2 := hk2.request; have c2 := hk2.current; have n2 := hk2.server_next; have t2 := hk2.tcp
   simp only at r2 c2 n2 t2
   have hi2v : i2.val = attempt.sent.val + delay.val := by
     have := UScalar.add_equiv attempt.sent delay
     rw [hi2] at this; simp at this; omega
   subst hp'
-  refine ⟨by simp only; rw [r2, r1], by simp only; rw [c2, c1], by simp only; rw [t2, t1],
-    fun hf hs => ⟨?_, hi2v⟩, fun ht => ?_⟩
+  refine {
+    request := by simp only; rw [r2, r1],
+    current := by simp only; rw [c2, c1],
+    tcp := by simp only; rw [t2, t1],
+    udp_arm := fun hf hs => ⟨?_, hi2v⟩,
+    tcp_unchanged := fun ht => ?_ }
   · simp only
     rw [hsn (by simp only; rw [t2, t1]; exact hf) hs]
     simp only; rw [n2, n1]
@@ -120,10 +170,13 @@ theorem record_more (p p' : Pending S A) (server : Usize) (attempt : Attempt)
       ∀ a ∈ attList p', a ∈ attList p ∨ a = attempt := by
   unfold lookup.record at h
   ok_simp h
-  obtain ⟨p1, h1, a, i, ha, a1, i1, -, p2, h2, b, -, i2, -, i3, -, hfin⟩ := h
+  obtain ⟨p1, h1, a, _hr12⟩ := h; obtain ⟨i, ha, a1, _hr13⟩ := _hr12; obtain ⟨i1, _, p2, _hr14⟩ := _hr13
+  obtain ⟨h2, b, _, _hr15⟩ := _hr14; obtain ⟨i2, _, i3, _hr16⟩ := _hr15; obtain ⟨-, hfin⟩ := _hr16
   obtain ⟨sn, hp', -, -⟩ := arm_server_spec _ _ server hfin
-  obtain ⟨-, -, -, -, m1, e1, at1, ac1⟩ := rotate_keeps p server retry all_in p1 h1
-  obtain ⟨-, -, -, -, m2, e2, at2, ac2⟩ := count_send_keeps _ server p2 h2
+  have _hs11 := rotate_keeps p server retry all_in p1 h1; have m1 := _hs11.removed; have e1 := _hs11.edns
+  have at1 := _hs11.attempts; have ac1 := _hs11.attempt_count
+  have _hs10 := count_send_keeps _ server p2 h2; have m2 := _hs10.removed; have e2 := _hs10.edns
+  have at2 := _hs10.attempts; have ac2 := _hs10.attempt_count
   simp only at m2 e2 at2 ac2
   subst hp'
   refine ⟨by simp only; rw [m2, m1], by simp only; rw [e2, e1], rfl, fun x hx => ?_⟩
@@ -132,7 +185,7 @@ theorem record_more (p p' : Pending S A) (server : Usize) (attempt : Attempt)
   rw [at2, ac2] at hx
   split at ha
   · ok_simp ha
-    obtain ⟨a', ha', i', hi', heq⟩ := ha
+    obtain ⟨a', ha', i', _hr9⟩ := ha; obtain ⟨hi', heq⟩ := _hr9
     simp only [Prod.mk.injEq] at heq
     obtain ⟨hae, hie⟩ := heq
     obtain ⟨a'', ha'', hav⟩ := spec_ok (Array.update_spec p1.attempts p1.attempt_count attempt
@@ -180,7 +233,7 @@ theorem remove_loop_sub {T K : Type} {N : Usize} (inst : table.Test K T) (test :
     · rename_i hN
       have hN' : at_.val < N.val := by scalar_tac
       ok_simp hr
-      obtain ⟨row, hrow, b, -, hr⟩ := hr
+      obtain ⟨row, hrow, b, _hr8⟩ := hr; obtain ⟨-, hr⟩ := _hr8
       have hl : at_.val < rows.val.length := by rw [rows.property]; exact hN'
       have hrowv : row = rows.val[at_.val]'hl := by
         simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hl] at hrow
@@ -192,7 +245,7 @@ theorem remove_loop_sub {T K : Type} {N : Usize} (inst : table.Test K T) (test :
         exact ih rows kept a1 (by omega) (by omega)
           (fun i hi hai => hsame i hi (by omega)) hsub r hr
       · ok_simp hr
-        obtain ⟨rows1, hu, k1, hk1, a1, ha1, hr⟩ := hr
+        obtain ⟨rows1, hu, k1, _hr7⟩ := hr; obtain ⟨hk1, a1, ha1, hr⟩ := _hr7
         have ha1v := DnsResolverInv.usize_succ ha1
         have hk1v := DnsResolverInv.usize_succ hk1
         obtain ⟨rows1', hu', hrv⟩ := spec_ok (Array.update_spec rows kept row (by scalar_tac))
@@ -241,7 +294,7 @@ theorem udp_delay_ge (cfg : Config P X) (predicted d : U64)
     (h : Config.udp_delay cfg predicted = ok d) : cfg.udp_minimum.val ≤ d.val := by
   unfold Config.udp_delay at h
   ok_simp h
-  obtain ⟨i, -, i1, -, w, -, i2, hi2, h⟩ := h
+  obtain ⟨i, _, i1, _hr5⟩ := h; obtain ⟨_, w, _, _hr6⟩ := _hr5; obtain ⟨i2, hi2, h⟩ := _hr6
   have hi2v : i2.val = cfg.udp_minimum.val := by
     simp only [lift, ok_eq_ok] at hi2; subst hi2; scalar_tac
   split at h
@@ -275,7 +328,7 @@ theorem udp_source_loop_rem (i : U64) (i1 i2 : Usize) (i3 : U64)
     split at h
     · split at h
       · ok_simp h
-        obtain ⟨frm, -, b, -, h⟩ := h
+        obtain ⟨frm, _, b, _hr4⟩ := h; obtain ⟨-, h⟩ := _hr4
         split at h
         · ok_simp h
           obtain ⟨b1, -, h⟩ := h
@@ -306,7 +359,7 @@ theorem udp_source_rem (self : Dns L S A C Q P X) (slot server : Usize)
   split at h
   · rw [ok_eq_ok] at h; subst h; intro route hr; cases hr
   · ok_simp h
-    obtain ⟨p, hp, remote, hrem, wanted, -, h⟩ := h
+    obtain ⟨p, hp, remote, _hr3⟩ := h; obtain ⟨hrem, wanted, -, h⟩ := _hr3
     intro route hr p' hp'
     rw [hp, ok_eq_ok] at hp'
     subst hp'
@@ -337,7 +390,7 @@ theorem udp_route_loop_rem (i : U64) (i1 i2 : Usize) (i3 : U64)
     dsimp only at h
     split at h
     · ok_simp h
-      obtain ⟨p, -, b, -, b1, -, h⟩ := h
+      obtain ⟨p, _, b, _hr2⟩ := h; obtain ⟨-, b1, -, h⟩ := _hr2
       split at h
       · ok_simp h
         obtain ⟨o2, ho2, h⟩ := h
@@ -373,7 +426,7 @@ theorem udp_route_rem (self : Dns L S A C Q P X) (slot : Usize)
     split at h
     · rw [ok_eq_ok] at h; subst h; intro srv route hr; cases hr
     · ok_simp h
-      obtain ⟨p, -, count, -, h⟩ := h
+      obtain ⟨p, _, count, _hr1⟩ := h; obtain ⟨-, h⟩ := _hr1
       exact udp_route_loop_rem _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
         0#usize r h
   · rw [ok_eq_ok] at h; subst h; intro srv route hr; cases hr

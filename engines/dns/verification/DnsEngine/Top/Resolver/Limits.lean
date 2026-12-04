@@ -34,7 +34,7 @@ def RecordOk (work retry : Nat) (es : List Sent) : Prop :=
 
 theorem recordOk_of_rowOk {cfg : Config P X} {p : Pending S A}
     (h : RowOk cfg p) : RecordOk cfg.work_limit.val cfg.retry_limit.val (recordOf p) := by
-  obtain ⟨-, -, -, -, hw, hj⟩ := h
+  have _hs1 := h; obtain ⟨hw, hj⟩ := _hs1.count_ok
   refine ⟨?_, fun j tcp => ?_⟩
   · unfold recordOf
     rw [List.length_take]

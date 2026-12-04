@@ -34,7 +34,7 @@ theorem below_congr {a b o : Dns.Name} (h : Dns.Name.Equiv a b) (hb : Dns.Name.A
     Dns.Name.AtOrBelow b o := by
   unfold Dns.Name.AtOrBelow at *; unfold Dns.Name.Equiv at h; rw [← h]; exact hb
 
-theorem sameRR_refl (a : Dns.RR) : Dns.SameRR a a := ⟨⟨rfl, rfl, rfl, rfl, fun _ => rfl⟩, rfl⟩
+theorem sameRR_refl (a : Dns.RR) : Dns.SameRR a a := ⟨⟨rfl, rfl, rfl, ⟨rfl, fun _ => rfl⟩⟩, rfl⟩
 
 /-! ## The zones of a name -/
 
@@ -66,7 +66,7 @@ theorem held_row (MI : responder.Memory M Z R B O S X) {config : responder.Confi
     by_contra hn
     rw [List.getElem?_eq_none (by omega)] at hz
     simp at hz
-  exact ⟨j, hj, hrb, hzl, (mem_zoneRRs MI s _ y).mpr ⟨j, hj, rfl, hrb⟩⟩
+  exact ⟨j, hj, hrb, ⟨hzl, (mem_zoneRRs MI s _ y).mpr ⟨j, hj, rfl, hrb⟩⟩⟩
 
 /-- A held RR of zone `j`, at a name zone `z` of its CLASS contains, is NS
 or DS at `z`'s origin: an inner zone would sit below a cut of `z`
@@ -79,7 +79,7 @@ theorem other_zone_at (MI : responder.Memory M Z R B O S X) {config : responder.
     (hcl : b.rclass = fin16 ((zoneRows MI s)[z]'hz).class) (hbm : Dns.Name.Equiv b.name m) :
     Dns.Name.Equiv b.name (zoneOf MI s z ((zoneRows MI s)[z]'hz)).1.origin ∧
       (b.type.val = Dns.RRType.ns ∨ b.type.val = 43) := by
-  obtain ⟨-, -, -, -, hall⟩ := hg.zones _ (zoneOf_mem MI s j hj)
+  have hall := (hg.zones _ (zoneOf_mem MI s j hj)).in_zone
   obtain ⟨hbc, hbo⟩ := hall b hb
   have hcls : ((zoneRows MI s)[j]'hj).class = ((zoneRows MI s)[z]'hz).class := by
     apply UScalar.eq_of_val_eq
@@ -162,14 +162,16 @@ theorem rc_node (MI : responder.Memory M Z R B O S X) {config : responder.Config
   have hBz : ∀ a ∈ Bs, a ∈ zoneRRs MI s z.val ∧ Dns.QuestionSelectsType qtype.val a.type.val ∧
       Dns.Name.Equiv a.name m := by
     intro a ha
-    obtain ⟨r, hr, hra, hrz, hsel, ham⟩ := hB a ha
+    obtain ⟨r, hsr⟩ := hB a ha
+    have hr := hsr.mem; have hra := hsr.rr; have hrz := hsr.zone_eq
+    have hsel := hsr.selects; have ham := hsr.name_equiv
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hr
     obtain ⟨hty, -, -⟩ := rrOf_fields hra
     exact ⟨(mem_zoneRRs MI s z.val a).mpr ⟨j, hj, by rw [hrz], hra⟩,
       selects_same hsel (by rw [hty, fin16_val]), ham⟩
   refine rc_append hA (fun a ha b hb hs => ?_) (fun hs1 a ha ht b hb hs => ?_)
   · obtain ⟨haz, hsel, ham⟩ := hBz a ha
-    obtain ⟨j, hj, -, hjl, hbj⟩ := held_row MI hg hb
+    obtain ⟨j, hj, _, _hr10⟩ := held_row MI hg hb; obtain ⟨hjl, hbj⟩ := _hr10
     by_cases hjz : ((recordRows MI s)[j]'hj).zone.val = z.val
     · rw [hjz] at hbj
       exact selIn_row MI s hS hbj (selects_same hsel (congrArg Fin.val hs.2.2.1))
@@ -180,13 +182,13 @@ theorem rc_node (MI : responder.Memory M Z R B O S X) {config : responder.Config
         (eqv_trans (eqv_symm hac.1) ham)
       exact ⟨x, hx, sameRR_trans hxc hcb⟩
   · obtain ⟨haz, hsel, ham⟩ := hBz a ha
-    obtain ⟨j, hj, -, hjl, hbj⟩ := held_row MI hg hb
+    obtain ⟨j, hj, _, _hr9⟩ := held_row MI hg hb; obtain ⟨hjl, hbj⟩ := _hr9
     have hbt : b.type.val = 24 := by rw [← hs.2.2]; exact ht
     by_cases hjz : ((recordRows MI s)[j]'hj).zone.val = z.val
     · rw [hjz] at hbj
       exact selIn_row MI s hS hbj (selects_same hsel (congrArg Fin.val hs.2.2))
         (eqv_trans (eqv_symm hs.1) ham)
-    · obtain ⟨-, -, -, -, hall⟩ := hg.zones _ (zoneOf_mem MI s z.val hz)
+    · have hall := (hg.zones _ (zoneOf_mem MI s z.val hz)).in_zone
       obtain ⟨hac, -⟩ := hall a haz
       obtain ⟨-, hnd⟩ := other_zone_at MI hg z.val _ hz hjl hjz (hc hs1) hbj (hs.2.1.symm.trans hac)
         (eqv_trans (eqv_symm hs.1) ham)
@@ -202,10 +204,10 @@ theorem rc_cname (MI : responder.Memory M Z R B O S X) {config : responder.Confi
     RC (dataOf MI s).held sig (A ++ [y]) := by
   refine rc_append hA (fun a ha b hb hs => ?_) (fun _ a ha ht => ?_)
   · rw [List.mem_singleton] at ha; subst ha
-    obtain ⟨j, hj, -, hjl, hbj⟩ := held_row MI hg hb
+    obtain ⟨j, hj, _, _hr8⟩ := held_row MI hg hb; obtain ⟨hjl, hbj⟩ := _hr8
     by_cases hjz : ((recordRows MI s)[j]'hj).zone.val = z
     · rw [hjz] at hbj
-      obtain ⟨-, hcx, -⟩ := hg.zones _ (zoneOf_mem MI s z hz)
+      have hcx := (hg.zones _ (zoneOf_mem MI s z hz)).cname_exclusive
       rcases hcx a hy hyc b hbj (eqv_symm hs.1) hs.2.1.symm with h | h | h | h | h | ⟨-, hcan⟩ <;>
         try (exfalso; rw [← hs.2.2.1, hyc] at h; simp [Dns.RRType.cname] at h)
       exact ⟨a, List.mem_append_right _ (List.mem_singleton_self a), hs, hcan.symm⟩
@@ -225,10 +227,10 @@ theorem rc_dname_row (MI : responder.Memory M Z R B O S X) {config : responder.C
   -- every held RR of `y`'s RRSet is `y`
   have hone : ∀ b ∈ (dataOf MI s).held, Dns.SameRRSet y b → b = y := by
     intro b hb hs
-    obtain ⟨j, hj, -, hjl, hbj⟩ := held_row MI hg hb
+    obtain ⟨j, hj, _, _hr7⟩ := held_row MI hg hb; obtain ⟨hjl, hbj⟩ := _hr7
     by_cases hjz : ((recordRows MI s)[j]'hj).zone.val = z
     · rw [hjz] at hbj
-      obtain ⟨-, -, hdn, -⟩ := hg.zones _ (zoneOf_mem MI s z hz)
+      have hdn := (hg.zones _ (zoneOf_mem MI s z hz)).dname_rules
       exact (hdn y hy hyd).2 b hbj (by rw [← hs.2.2.1]; exact hyd) (eqv_symm hs.1)
     · obtain ⟨hns, -⟩ := hg.rrsets z _ hz hjl (Ne.symm hjz) y hy b hbj hs
       rw [hyd] at hns; simp [Dns.RRType.ns] at hns
@@ -253,12 +255,13 @@ theorem none_at (MI : responder.Memory M Z R B O S X) {config : responder.Config
     ∀ b ∈ (dataOf MI s).held, b.rclass = fin16 ((zoneRows MI s)[z]'hz).class →
       ¬ Dns.Name.Equiv b.name m := by
   intro b hb hcl hbm
-  obtain ⟨j, hj, -, hjl, hbj⟩ := held_row MI hg hb
+  obtain ⟨j, hj, _, _hr6⟩ := held_row MI hg hb; obtain ⟨hjl, hbj⟩ := _hr6
   by_cases hjz : ((recordRows MI s)[j]'hj).zone.val = z
   · rw [hjz] at hbj
     exact hnone b hbj (below_of_eqv hbm)
   · obtain ⟨hbo, -⟩ := other_zone_at MI hg z _ hz hjl hjz hc hbj hcl hbm
-    obtain ⟨r, hr, hro, -, -⟩ := ((zoneRules_iff _ _ _).mp (hg.zones _ (zoneOf_mem MI s z hz))).1
+    obtain ⟨r, hr, hro, _hr5⟩ := ((zoneRules_iff _ _ _).mp (hg.zones _ (zoneOf_mem MI s z hz))).1
+    obtain ⟨-, -⟩ := _hr5
     exact hnone r hr (below_of_eqv (eqv_trans hro (eqv_trans (eqv_symm hbo) hbm)))
 
 /-- RRs owned by such a name, in the zone's CLASS, keep `RC`: the wildcard
@@ -306,7 +309,9 @@ theorem rrset_in_reply_loop_true (MI : responder.Memory M Z R B O S X)
         s.config s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets s.arenas.stage
         s.arenas.sections s.scratch rp row st n = ok true →
       ∃ x ∈ L.an, DnsResponderLookupRRSets.SameOwnerClassType x y := by
-  obtain ⟨st', rows, hst', hrows, hstg, hA, -, -, -, hcnt, fA, -, -, -⟩ := hb
+  obtain ⟨st', rows, _hba⟩ := hb
+  have hst' := _hba.stage_ref; have hrows := _hba.sections_ref; have hstg := _hba.staged_le; have hA := _hba.answers_len
+  have hcnt := _hba.sections_fit; have fA := _hba.answers_flat
   rw [hst, ok.injEq] at hst'; subst hst'
   intro k
   induction k with
@@ -345,7 +350,8 @@ theorem rrset_in_reply_loop_true (MI : responder.Memory M Z R B O S X)
         have ho1' : responder.store.Server.octets MI s = ok o1 := ho1
         rw [hoc, ok.injEq] at ho1'; subst ho1'
         obtain ⟨b, hb', h⟩ := bind_eq_ok h
-        obtain ⟨-, hty, hcl, -, -, hat, -, -, -, hv, -⟩ := hflat
+        have _hs4 := hflat; have hty := _hs4.type_eq; have hcl := _hs4.class_eq; have hat := _hs4.name_at
+        have hv := _hs4.name_valid
         obtain ⟨rest, hrest⟩ := drop_of_at hat
         obtain ⟨c, hc, hcv⟩ := DnsEngineNames.zones_same_name_rfc st oc _ _ _ y.name _ _ hv hrow.owner.1
           hrest (DnsResponderStore.drop_of_nameAt oc hov hrow.owner)
@@ -353,7 +359,7 @@ theorem rrset_in_reply_loop_true (MI : responder.Memory M Z R B O S X)
         split at h
         · rename_i hbt
           obtain ⟨hyt, hyc, -⟩ := DnsResponderStore.rrOf_fields hrow.rr
-          refine ⟨_, List.getElem_mem hna, hcv.mp hbt, ?_, ?_⟩
+          refine ⟨_, List.getElem_mem hna, hcv.mp hbt, ⟨?_, ?_⟩⟩
           · apply Fin.ext; rw [hcl, hkc.2, hyc, DnsResponderStore.fin16_val]
           · apply Fin.ext; rw [hty, hkc.1, hyt, DnsResponderStore.fin16_val]
         · obtain ⟨n1, hn1, h⟩ := bind_eq_ok h
@@ -384,7 +390,10 @@ theorem record_in_reply_true (MI : responder.Memory M Z R B O S X)
     (hrow : RowOk (octetsOf MI s) s.octets_len.val (zoneRows MI s) row y)
     (h : responder.resolve.Server.record_in_reply MI s rp row = ok true) :
     ∃ x ∈ L.gl ++ L.ex, Dns.SameRR x y := by
-  obtain ⟨st, rows, hst, hrows, hstg, hA, hN, hG, hE, hcnt, fA, fN, fG, fE⟩ := hb
+  obtain ⟨st, rows, _hba⟩ := hb
+  have hst := _hba.stage_ref; have hrows := _hba.sections_ref; have hstg := _hba.staged_le; have hA := _hba.answers_len
+  have hN := _hba.authorities_len; have hG := _hba.glue_len; have hE := _hba.extra_len; have hcnt := _hba.sections_fit
+  have fA := _hba.answers_flat; have fN := _hba.authorities_flat; have fG := _hba.glue_flat; have fE := _hba.extra_flat
   unfold responder.resolve.Server.record_in_reply at h
   obtain ⟨opt, hopt, h⟩ := bind_eq_ok h
   have hoptv : opt.val = optN rp := by
@@ -546,9 +555,11 @@ theorem addresses_of_loop_addrs (MI : responder.Memory M Z R B O S X) (hlaw : Dn
           split at h
           · rename_i hnb
             obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-            obtain ⟨L0, hb0, -, ho0, -⟩ := hI.rows
-            obtain ⟨hm1, e1, e2, e3, hadd⟩ := DnsResponderLookupNegative.add_ainv MI hlaw hI part hph hp1 i .Own []
+            obtain ⟨L0, hb0, _, _hr3⟩ := hI.rows; obtain ⟨ho0, -⟩ := _hr3
+            have _hadd := DnsResponderLookupNegative.add_ainv MI hlaw hI part hph hp1 i .Own []
               hi (fun a l h => by cases h) (addrRow_of_test MI hlaw hg part i hi hrec hcond) h1
+            have hm1 := _hadd.moves; have e1 := _hadd.rcode; have e2 := _hadd.aa; have e3 := _hadd.blocked
+            have hadd := _hadd.on_ok
             obtain ⟨-, -, -, hadd'⟩ := add_built MI hlaw hg rp L0 part i .Own [] hi hb0 (open_mono ho0 hph)
               (fun a l h => by cases h) h1
             simp only [uncurry_apply_pair] at h
@@ -557,7 +568,7 @@ theorem addresses_of_loop_addrs (MI : responder.Memory M Z R B O S X) (hlaw : Dn
             · obtain ⟨i1, hi1, h⟩ := bind_eq_ok h
               have hi1v := add_one_val hi1
               obtain ⟨I1, -⟩ := hadd _ (branch_cont hcf)
-              obtain ⟨hil', y', hy', hbL, -, -⟩ := hadd' _ (branch_cont hcf)
+              obtain ⟨hil', y', hy', _hr2⟩ := hadd' _ (branch_cont hcf); obtain ⟨hbL, -, -⟩ := _hr2
               have hyy : y' = y := Option.some.inj (hy'.symm.trans hrow.rr)
               subst hyy
               have hbL' : Built MI s1 rp1 (L0.add part y') := hbL
@@ -595,9 +606,8 @@ theorem addresses_of_loop_addrs (MI : responder.Memory M Z R B O S X) (hlaw : Dn
                 rw [hxs.2.2]; rcases ht with h1 | ⟨-, h1⟩ <;> omega
               have hyt' : y.type.val = 1 ∨ y.type.val = 28 := by rcases ht with h1 | ⟨-, h1⟩ <;> omega
               have hss : Dns.SameRRSet x y :=
-                ⟨hxs.1, hxs.2.1, hxs.2.2, by rw [covered_addr hxt, covered_addr hyt'],
-                  fun h30 => absurd h30 (by omega)⟩
-              obtain ⟨L1, hb1', -, -, hLA⟩ := hI.rows
+                ⟨hxs.1, hxs.2.1, hxs.2.2, ⟨by rw [covered_addr hxt, covered_addr hyt'], fun h30 => absurd h30 (by omega)⟩⟩
+              obtain ⟨L1, hb1', _, _hr1⟩ := hI.rows; obtain ⟨-, hLA⟩ := _hr1
               have hLL := DnsResponderLookupNegative.built_unique hb1' hb
               subst hLL
               have hyh : y ∈ held := by

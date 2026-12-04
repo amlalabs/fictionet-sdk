@@ -34,7 +34,7 @@ theorem K.write {m : Nat} {tr : List (LEv S)}
     (hconn : s'.connections = s.connections ∧ s'.connection_count = s.connection_count :=
       by exact ⟨rfl, rfl⟩) : K m tr s' := by
   obtain ⟨hi, hh⟩ := h
-  obtain ⟨o, ho, hso, -, hrowAt⟩ := rowAt_slot _ _ hi.slots at_ slot hp.1 hp.2
+  obtain ⟨o, ho, hso, _hr4⟩ := rowAt_slot _ _ hi.slots at_ slot hp.1 hp.2; obtain ⟨-, hrowAt⟩ := _hr4
   have hpl : (live s.lookups)[at_.val]? = some
       (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) := by
     rw [live_getElem? _ hi.slots, ite_eq_left_of_eq_true _ _ (eq_true hp.1), hrowAt,
@@ -224,7 +224,7 @@ theorem connection_remote_loop_some (conns : Array Connection C) (count : Usize)
     unfold reply.connection_remote_loop at h
     simp only [hge, ↓reduceIte, ok_eq_ok] at h
     subst h
-    rcases hex with hf | ⟨i, -, h1, h2, -⟩
+    rcases hex with hf | ⟨i, -, h1, ⟨h2, -⟩⟩
     · exact hf
     · omega
   | succ n ih =>
@@ -248,18 +248,18 @@ theorem connection_remote_loop_some (conns : Array Connection C) (count : Usize)
       · rw [ok_eq_ok] at hf1; subst hf1; left; rfl
       · rename_i hne
         rw [ok_eq_ok] at hf1; subst hf1
-        rcases hex with hf | ⟨i, hi, h1, h2, h3⟩
+        rcases hex with hf | ⟨i, hi, h1, ⟨h2, h3⟩⟩
         · exact Or.inl hf
         · by_cases he : i = at_.val
           · subst he; exact absurd h3 hne
-          · exact Or.inr ⟨i, hi, by omega, h2, h3⟩
+          · exact Or.inr ⟨i, hi, by omega, ⟨h2, h3⟩⟩
     · rename_i hC
       rw [ok_eq_ok] at hf1; subst hf1
-      rcases hex with hf | ⟨i, hi, h1, h2, h3⟩
+      rcases hex with hf | ⟨i, hi, h1, ⟨h2, h3⟩⟩
       · exact Or.inl hf
       · by_cases he : i = at_.val
         · subst he; exact absurd (by scalar_tac) hC
-        · exact Or.inr ⟨i, hi, by omega, h2, h3⟩
+        · exact Or.inr ⟨i, hi, by omega, ⟨h2, h3⟩⟩
 
 /-- With one connection per key, a live connection's key names its remote end. -/
 theorem srcOf_conn (s : Dns L S A C Q P X)
@@ -277,9 +277,9 @@ theorem srcOf_conn (s : Dns L S A C Q P X)
   obtain ⟨o, ho, hsome, -⟩ := DnsEngineTakeReplyServer.connection_remote_loop_spec s.connections
     s.connection_count c.key _ none 0#usize rfl
   have hos := connection_remote_loop_some s.connections s.connection_count c.key _ none
-    0#usize rfl (Or.inr ⟨i, hil.2, by simp, hil.1, by rw [← hce]⟩) o ho
+    0#usize rfl (Or.inr ⟨i, hil.2, by simp, ⟨hil.1, by rw [← hce]⟩⟩) o ho
   obtain ⟨e, rfl⟩ := Option.isSome_iff_exists.mp hos
-  rcases hsome e rfl with hn | ⟨i', hi', -, hi'c, hk', hr'⟩
+  rcases hsome e rfl with hn | ⟨i', hi', -, ⟨hi'c, hk', hr'⟩⟩
   · cases hn
   · -- one connection per key: the one `connection_remote` found is `c`
     have hl : i' < (connsOf s).length := by
@@ -310,10 +310,10 @@ def QNext (s : Dns L S A C Q P X) : Prop :=
 theorem QNext.of_sub {s s' : Dns L S A C Q P X} (h : QNext s)
     (hsub : ∀ p ∈ live s'.lookups, p ∈ live s.lookups) (hnow : s'.now = s.now)
     (hq : QueriesFrom s s') : QNext s' := by
-  intro ys hys p hp ⟨r, id, q, o, hm⟩
+  intro ys hys p hp ⟨r, id, q, ⟨o, hm⟩⟩
   obtain ⟨xs, hxs, hin⟩ := hq ys hys
   rw [hnow]
-  exact h xs hxs p (hsub p hp) ⟨r, id, q, o, hin _ hm rfl⟩
+  exact h xs hxs p (hsub p hp) ⟨r, id, q, ⟨o, hin _ hm rfl⟩⟩
 
 theorem QNext.same {s s' : Dns L S A C Q P X} (h : QNext s)
     (hl : s'.lookups = s.lookups) (hnow : s'.now = s.now) (ho : s'.output = s.output) : QNext s' :=
@@ -331,7 +331,7 @@ theorem QNext.write {s s' : Dns L S A C Q P X} (h : QNext s)
       rw [s.lookups.rows.property]; exact hsL)).request)
     (hnext : s.now.val < (s.lookups.rows.val[slot.val]'(by
       rw [s.lookups.rows.property]; exact hsL)).next.val → s.now.val < p'.next.val) : QNext s' := by
-  obtain ⟨o, ho, hso, -, hrowAt⟩ := rowAt_slot _ _ hsl at_ slot hp.1 hp.2
+  obtain ⟨o, ho, hso, _hr3⟩ := rowAt_slot _ _ hsl at_ slot hp.1 hp.2; obtain ⟨-, hrowAt⟩ := _hr3
   have hpl : (live s.lookups)[at_.val]? = some
       (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) := by
     rw [live_getElem? _ hsl, ite_eq_left_of_eq_true _ _ (eq_true hp.1), hrowAt,
@@ -418,7 +418,7 @@ theorem remove_loop_filter {T K : Type} {N : Usize} (inst : table.Test K T) (tes
     · rename_i hN
       have hN' : at_.val < N.val := by scalar_tac
       ok_simp hr
-      obtain ⟨row, hrow, b, hb, hr⟩ := hr
+      obtain ⟨row, hrow, b, _hr2⟩ := hr; obtain ⟨hb, hr⟩ := _hr2
       have hl : at_.val < rows.val.length := by rw [rows.property]; exact hN'
       have hrowv : row = orig.val[at_.val]'(by rw [orig.property]; exact hN') := by
         simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hl] at hrow
@@ -438,7 +438,7 @@ theorem remove_loop_filter {T K : Type} {N : Usize} (inst : table.Test K T) (tes
         simp [hf]
       · rename_i hf
         ok_simp hr
-        obtain ⟨rows1, hu, k1, hk1, a1, ha1, hr⟩ := hr
+        obtain ⟨rows1, hu, k1, _hr1⟩ := hr; obtain ⟨hk1, a1, ha1, hr⟩ := _hr1
         have ha1v := DnsResolverInv.usize_succ ha1
         have hk1v := DnsResolverInv.usize_succ hk1
         obtain ⟨rows1', hu', hrv⟩ := spec_ok (Array.update_spec rows kept row (by scalar_tac))
@@ -475,7 +475,7 @@ theorem srcOf_none (s : Dns L S A C Q P X) (k : U64)
     unfold srcOf
     simp only [reply.connection_remote, ho, ofResult_ok]
   | some e =>
-    rcases hsome e rfl with hn | ⟨i, hi, -, hic, hk, -⟩
+    rcases hsome e rfl with hn | ⟨i, hi, -, ⟨hic, hk, -⟩⟩
     · cases hn
     · exfalso
       apply hno _ _ hk
@@ -505,10 +505,28 @@ theorem Inv2.conns {m : Nat} {tr : List (LEv S)}
         simp only [qTcpTo, decide_eq_true_eq] at hq ⊢
         exact ⟨hq.1, hsrc xs hxs _ hx h' (.Tcp k) id q o rfl d hq.2⟩
     | _ => simp [qTcpTo] at hq
-  exact ⟨h.slots, h.handles, h.begun, h.servers, h.queries, h.clock, h.backoff, h.armed, h.counted,
-    h.strays, h.sendsCap, h.capped, h.worked, h.workCap, h.rowsGood, h.countedGe, h.optOk, h.fails,
-    hkeys, fun xs hxs p hp j hj hjc => Nat.le_trans (h.tcpGe xs hxs p hp j hj hjc)
-      (Nat.add_le_add_left (hqt xs hxs _ _) _)⟩
+  exact {
+    slots := h.slots,
+    handles := h.handles,
+    begun := h.begun,
+    servers := h.servers,
+    queries := h.queries,
+    clock := h.clock,
+    backoff := h.backoff,
+    armed := h.armed,
+    counted := h.counted,
+    strays := h.strays,
+    sendsCap := h.sendsCap,
+    capped := h.capped,
+    worked := h.worked,
+    workCap := h.workCap,
+    rowsGood := h.rowsGood,
+    countedGe := h.countedGe,
+    optOk := h.optOk,
+    fails := h.fails,
+    keysOk := hkeys,
+    tcpGe := (fun xs hxs p hp j hj hjc => Nat.le_trans (h.tcpGe xs hxs p hp j hj hjc)
+      (Nat.add_le_add_left (hqt xs hxs _ _) _)) }
 
 theorem keyIs_test (key : U64) (c : Connection) :
     table.Test.test table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection key c =

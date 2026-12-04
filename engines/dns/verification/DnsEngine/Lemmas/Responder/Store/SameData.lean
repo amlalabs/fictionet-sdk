@@ -125,7 +125,7 @@ theorem soa_shape {c : Nat} {r : Dns.RData} (h : Dns.Wire.RData.Fits (Dns.rdataF
   rw [rdataFormat_soa] at h
   cases r <;> simp only [Dns.Wire.RData.Fits] at h
   all_goals first
-    | exact ⟨_, _, _, _, _, _, _, rfl, h⟩
+    | exact ⟨_, _, _, ⟨_, _, _, ⟨_, rfl, h⟩⟩⟩
     | (obtain ⟨-, hl, -⟩ := h; simp [Dns.Wire.ExtLayout] at hl)
 
 theorem minfo_shape {c : Nat} {r : Dns.RData} (h : Dns.Wire.RData.Fits (Dns.rdataFormat 14 c) r) :
@@ -159,10 +159,9 @@ set_option linter.unusedVariables false
 
 theorem sameRRSet_trans {a b c : Dns.RR} (h1 : Dns.SameRRSet a b) (h2 : Dns.SameRRSet b c) :
     Dns.SameRRSet a c := by
-  obtain ⟨n1, c1, t1, v1, d1⟩ := h1
-  obtain ⟨n2, c2, t2, v2, d2⟩ := h2
-  exact ⟨eqv_trans n1 n2, c1.trans c2, t1.trans t2, v1.trans v2,
-    fun ht => (d1 ht).trans (d2 (t1 ▸ ht))⟩
+  obtain ⟨n1, c1, t1, _hr9⟩ := h1; obtain ⟨v1, d1⟩ := _hr9
+  obtain ⟨n2, c2, t2, _hr8⟩ := h2; obtain ⟨v2, d2⟩ := _hr8
+  exact ⟨eqv_trans n1 n2, c1.trans c2, t1.trans t2, ⟨v1.trans v2, fun ht => (d1 ht).trans (d2 (t1 ▸ ht))⟩⟩
 
 theorem sameRR_trans {a b c : Dns.RR} (h1 : Dns.SameRR a b) (h2 : Dns.SameRR b c) : Dns.SameRR a c :=
   ⟨sameRRSet_trans h1.1 h2.1, h1.2.trans h2.2⟩
@@ -351,10 +350,12 @@ theorem same_data_false (kind : U16) (c : Nat) (x y : Slice U8) (a alen b blen :
       rcases hk6 with hk6 | hk6
       · -- SOA: two names and five numbers
         rw [hk6] at hfx hfy
-        obtain ⟨mn, rn, s1, s2, s3, s4, s5, rfl, hmn, hrn⟩ := soa_shape hfx
-        obtain ⟨mn', rn', t1, t2, t3, t4, t5, rfl, hmn', hrn'⟩ := soa_shape hfy
+        obtain ⟨mn, rn, s1, _hr6⟩ := soa_shape hfx; obtain ⟨s2, s3, s4, _hr7⟩ := _hr6
+        obtain ⟨s5, rfl, hmn, hrn⟩ := _hr7
+        obtain ⟨mn', rn', t1, _hr4⟩ := soa_shape hfy; obtain ⟨t2, t3, t4, _hr5⟩ := _hr4
+        obtain ⟨t5, rfl, hmn', hrn'⟩ := _hr5
         simp only [Dns.RData.canon, Dns.RData.soa.injEq] at hcan
-        obtain ⟨hcm, hrm, rfl, rfl, rfl, rfl, rfl⟩ := hcan
+        obtain ⟨hcm, hrm, rfl, _hr3⟩ := hcan; obtain ⟨rfl, rfl, rfl, rfl⟩ := _hr3
         simp only [Dns.flatRData, List.append_assoc] at hax hay hlx hly
         obtain ⟨hax1, hax2⟩ := Dns.Wire.at_append.mp hax
         obtain ⟨hax2, hax3⟩ := Dns.Wire.at_append.mp hax2
@@ -409,8 +410,8 @@ theorem same_data_false (kind : U16) (c : Nat) (x y : Slice U8) (a alen b blen :
         exact same_octets_eq_false x y a3 i1 b3 i3 hax3 hay3 (by omega) (by omega) h
       · -- MINFO: two names
         rw [hk6] at hfx hfy
-        obtain ⟨m1, m2, rfl, hm1, hm2⟩ := minfo_shape hfx
-        obtain ⟨m1', m2', rfl, hm1', hm2'⟩ := minfo_shape hfy
+        obtain ⟨m1, m2, rfl, _hr2⟩ := minfo_shape hfx; obtain ⟨hm1, hm2⟩ := _hr2
+        obtain ⟨m1', m2', rfl, _hr1⟩ := minfo_shape hfy; obtain ⟨hm1', hm2'⟩ := _hr1
         simp only [Dns.RData.canon, Dns.RData.minfo.injEq] at hcan
         obtain ⟨hcm, hrm⟩ := hcan
         simp only [Dns.flatRData] at hax hay hlx hly

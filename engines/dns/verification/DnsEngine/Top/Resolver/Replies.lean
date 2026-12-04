@@ -89,8 +89,8 @@ theorem replies_match_udp (inst : message.Octets B)
   refine ⟨fun hqr => ?_, fun hat => ?_⟩
   · rw [hq0 hqr] at hlk
     exact (ok_eq_ok.mp hlk).symm
-  · obtain ⟨slot, p, hslot, hrow, k, a, qLocal, qRemote, hk, hka, hroute, hm⟩ :=
-      hmatch at_ hlk hat
+  · obtain ⟨slot, p, hslot, _hr1⟩ := hmatch at_ hlk hat; obtain ⟨hrow, k, a, _hr2⟩ := _hr1
+    obtain ⟨qLocal, qRemote, hk, _hr3⟩ := _hr2; obtain ⟨hka, hroute, hm⟩ := _hr3
     have hsl : slot.val < L.val := by
       have := (List.getElem?_eq_some_iff.mp hrow).1
       rw [(st i).lookups.rows.property] at this
@@ -101,9 +101,9 @@ theorem replies_match_udp (inst : message.Octets B)
       Option.some.inj ((List.getElem?_eq_getElem _).symm.trans hrow)
     rw [hp] at hcur hflat
     have hname : DnsQueryWire.nameOf p.request.question = Dns.Name.flat nm := hflat
-    refine ⟨slot, p, hslot, hrow, k, a, qLocal, qRemote, nm, hk, hka, hroute, hv, hname, ?_⟩
-    obtain ⟨hqr, -, -, -, -⟩ := DnsQueryWire.queryMessage_header a.id nm
-      p.request.question.qtype p.request.question.qclass a.opt
+    refine ⟨slot, p, hslot, ⟨hrow, k, a, ⟨qLocal, qRemote, nm, ⟨hk, hka, hroute, ⟨hv, hname, ?_⟩⟩⟩⟩⟩
+    have hqr := (DnsQueryWire.queryMessage_header a.id nm
+      p.request.question.qtype p.request.question.qclass a.opt).qr
     exact hm _ ⟨nm, DnsQueryWire.u16Fin p.request.question.qtype,
         DnsQueryWire.u16Fin p.request.question.qclass⟩ hqr
       (queryMessage_id _ _ _ _ _) rfl hv (by scalar_tac)

@@ -165,14 +165,14 @@ theorem any_loop_true {T K : Type} {N : Std.Usize} (inst : table.Test K T)
         simp only [hlt, hltN, ↓reduceIte, hrow, bind_ok, bind_tc_ok] at h
         obtain ⟨b, hb, h⟩ := bind_eq_ok h
         cases b with
-        | true => exact ⟨at_.val, by scalar_tac, le_refl _, by scalar_tac, hb⟩
+        | true => exact ⟨at_.val, by scalar_tac, le_refl _, ⟨by scalar_tac, hb⟩⟩
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte, hat1, bind_ok, bind_tc_ok] at h
-          obtain ⟨i, hi, h1, h2, h3⟩ := ih at1 (by simp at hat1v; omega) h
-          exact ⟨i, hi, by simp at hat1v; omega, h2, h3⟩
+          obtain ⟨i, hi, h1, _hr7⟩ := ih at1 (by simp at hat1v; omega) h; obtain ⟨h2, h3⟩ := _hr7
+          exact ⟨i, hi, by simp at hat1v; omega, ⟨h2, h3⟩⟩
       · simp only [hlt, hltN, ↓reduceIte, hat1, bind_ok, bind_tc_ok] at h
-        obtain ⟨i, hi, h1, h2, h3⟩ := ih at1 (by simp at hat1v; omega) h
-        exact ⟨i, hi, by simp at hat1v; omega, h2, h3⟩
+        obtain ⟨i, hi, h1, _hr6⟩ := ih at1 (by simp at hat1v; omega) h; obtain ⟨h2, h3⟩ := _hr6
+        exact ⟨i, hi, by simp at hat1v; omega, ⟨h2, h3⟩⟩
     · simp [hlt] at h
 
 /-- `reply::answered` holds only for a lookup within its deadline, with a
@@ -196,8 +196,9 @@ theorem answered_true (octInst : message.Octets B)
     | true =>
       simp only [↓reduceIte] at h
       unfold table.any at hb
-      obtain ⟨i, hi, -, h2, h3⟩ := any_loop_true _ p.attempts p.attempt_count test
+      obtain ⟨i, hi, _, _hr5⟩ := any_loop_true _ p.attempts p.attempt_count test
         p.attempt_count.val 0#usize (by simp) hb
+      obtain ⟨h2, h3⟩ := _hr5
       exact ⟨by scalar_tac, ⟨i, hi, h2, h3⟩, h⟩
 
 /-- `reply::first_answered` returns a position below the count only where
@@ -340,8 +341,7 @@ theorem reply_lookup_rfc
             by_contra hne
             have hb : (a.id != v) = true := by simp [bne_iff_ne, hne]
             simp [hb] at htest
-          refine ⟨slot, p, hslot, List.getElem?_eq_getElem _, hdl, hfits, i, a, hic,
-            List.getElem?_eq_getElem _, by rw [hidEq, hidv], ?_⟩
+          refine ⟨slot, p, hslot, ⟨List.getElem?_eq_getElem _, hdl, hfits, ⟨i, a, hic, ⟨List.getElem?_eq_getElem _, by rw [hidEq, hidv], ?_⟩⟩⟩⟩
           rw [hidEq]; exact htest
       · have hone : (o != 0#u8) = true := by simp [bne_iff_ne, ho]
         simp only [hone, ↓reduceIte, ok.injEq] at h
@@ -391,8 +391,9 @@ theorem reply_lookup_udp_rfc
     hoct hlen hdec
   refine ⟨hq0, ?_⟩
   intro at_ h hat
-  obtain ⟨hqr, -, slot, p, hslot, hrow, -, hfits, i, a, hic, ha, hid, htest⟩ := hmatch at_ h hat
-  refine ⟨slot, p, hslot, hrow, ?_⟩
+  obtain ⟨hqr, _, slot, _hr1⟩ := hmatch at_ h hat; obtain ⟨p, hslot, hrow, _hr2⟩ := _hr1
+  obtain ⟨_, hfits, i, _hr3⟩ := _hr2; obtain ⟨a, hic, ha, _hr4⟩ := _hr3; obtain ⟨hid, htest⟩ := _hr4
+  refine ⟨slot, p, hslot, ⟨hrow, ?_⟩⟩
   obtain ⟨route, aid, opt, sent⟩ := a
   cases route with
   | Tcp key =>
@@ -400,7 +401,7 @@ theorem reply_lookup_udp_rfc
     unfold reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test at htest
     simp [Route.same, Route.is_tcp] at htest
   | Udp qLocal qRemote =>
-    refine ⟨i, ⟨.Udp qLocal qRemote, aid, opt, sent⟩, qLocal, qRemote, hic, ha, rfl, ?_⟩
+    refine ⟨i, ⟨.Udp qLocal qRemote, aid, opt, sent⟩, qLocal, ⟨qRemote, hic, ha, ⟨rfl, ?_⟩⟩⟩
     intro q qq hqqr hqid hqQ hValidQ hNmLen hQName hQType hQClass
     obtain ⟨b1, hb1, hb1_iff⟩ := DnsEngineReply.answers_udp_rfc qLocal qRemote rLocal rRemote
       aid aid opt sent (Slice.len bytes)
@@ -419,7 +420,7 @@ theorem reply_lookup_udp_rfc
     have hrAddr : (epOf(rRemote)).addr = (epOf(qRemote)).addr := congrArg Dns.Endpoint.addr hr.symm
     have hlAddr : (epOf(rLocal)).addr = (epOf(qLocal)).addr := congrArg Dns.Endpoint.addr hl.symm
     have hlPort : (epOf(rLocal)).port = (epOf(qLocal)).port := congrArg Dns.Endpoint.port hl.symm
-    exact ⟨⟨hqqr, hqr, hrAddr, hlAddr, hlPort, hIdEq, by rw [hqQ, hrQ]; exact hpw⟩,
+    exact ⟨⟨hqqr, hqr, hrAddr, ⟨hlAddr, hlPort, hIdEq, by rw [hqQ, hrQ]; exact hpw⟩⟩,
       ⟨hqr, hIdEq, fun _ => by rw [hqQ, hrQ]; exact hpw⟩⟩
 
 end DnsEngineReplyLookup

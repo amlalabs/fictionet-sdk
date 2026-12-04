@@ -39,8 +39,12 @@ theorem valid_row (req : Lookup S) (hv : lookup.valid req = ok true) :
     NameOk req.question.name ∧ req.question.qtype.val ≠ 252 := by
   obtain ⟨hn, hax, -, -⟩ := DnsEngineRetry.lookup_valid_rfc req hv
   refine ⟨hn, fun h252 => ?_⟩
-  have := hax ⟨Dns.decodeHeader [], [⟨[], ⟨req.question.qtype.val, by scalar_tac⟩, ⟨0, by decide⟩⟩],
-      [], [], []⟩ ⟨[], ⟨req.question.qtype.val, by scalar_tac⟩, ⟨0, by decide⟩⟩ rfl rfl
+  have := hax {
+    header := Dns.decodeHeader [],
+    question := [⟨[], ⟨req.question.qtype.val, by scalar_tac⟩, ⟨0, by decide⟩⟩],
+    answer := [],
+    authority := [],
+    additional := [] } ⟨[], ⟨req.question.qtype.val, by scalar_tac⟩, ⟨0, by decide⟩⟩ rfl rfl
   exact this ⟨_, List.mem_singleton_self _, by simpa [Dns.RRType.axfr] using h252⟩ rfl
 
 theorem take_free_rows {T : Type} {N : Usize} (inst : core.marker.Copy T) (s : slots.Slots T N) :
@@ -62,14 +66,21 @@ theorem begin_inv {cfg : Config P X} {d : List (U16 × U16)}
   obtain ⟨slot, -, h'⟩ := h'
   split at h'
   · ok_simp h'
-    obtain ⟨unr, -, p, back, hmut, p1, hp1, sl, hsl, i, -, i1, -, i2, -, i3, -, rfl⟩ := h'
+    obtain ⟨unr, _, p, _hr18⟩ := h'; obtain ⟨back, hmut, p1, _hr19⟩ := _hr18
+    obtain ⟨hp1, sl, hsl, _hr20⟩ := _hr19; obtain ⟨i, _, i1, _hr21⟩ := _hr20
+    obtain ⟨_, i2, _, _hr22⟩ := _hr21; obtain ⟨i3, -, rfl⟩ := _hr22
     obtain ⟨_, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
     obtain ⟨hn, hq⟩ := valid_row req hv
     have hrow : RowOk cfg p1 := by
       unfold lookup.begin at hp1
       ok_simp hp1
       obtain ⟨em, edns, -, rfl⟩ := hp1
-      refine ⟨rfl, hn, hq, ?_, ?_, fun j => ⟨⟨?_, ?_⟩, fun hj => ⟨?_, ?_⟩⟩⟩
+      refine {
+        current := rfl,
+        name_ok := hn,
+        not_axfr := hq,
+        udp_size_le := ?_,
+        count_ok := ⟨?_, fun j => ⟨⟨?_, ?_⟩, fun hj => ⟨?_, ?_⟩⟩⟩ }
       · simp only
         rw [h.config]
       · simp only; rw [h.config]; simp
@@ -158,8 +169,18 @@ theorem lose_count (p : Pending S A) (key now : U64) :
   split at h
   · ok_simp h
     obtain ⟨i, a, -, rfl⟩ := h
-    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
-  · rw [ok_eq_ok] at h; subst h; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
+    exact {
+      sent := rfl,
+      sent_count := rfl,
+      udp_sends := rfl,
+      tcp_sends := rfl,
+      remaining_le := Nat.le_refl _ }
+  · rw [ok_eq_ok] at h; subst h; exact {
+    sent := rfl,
+    sent_count := rfl,
+    udp_sends := rfl,
+    tcp_sends := rfl,
+    remaining_le := Nat.le_refl _ }
 
 theorem lose_all_loop_rows {cfg : Config P X} (key now : U64) :
     ∀ (sl : slots.Slots (Pending S A) L) (at_ : Usize),
@@ -173,15 +194,15 @@ theorem lose_all_loop_rows {cfg : Config P X} (key now : U64) :
     dsimp only at h
     split at h
     · ok_simp h
-      obtain ⟨a, ha, at1, -, h⟩ := h
+      obtain ⟨a, ha, at1, _hr17⟩ := h; obtain ⟨-, h⟩ := _hr17
       refine ih _ at1 r h ?_
       show RowsOk cfg a
       split at ha
       · ok_simp ha
-        obtain ⟨i, -, slot, -, ha⟩ := ha
+        obtain ⟨i, _, slot, _hr16⟩ := ha; obtain ⟨-, ha⟩ := _hr16
         split at ha
         · ok_simp ha
-          obtain ⟨p, back, hmut, p1, hp1, rfl⟩ := ha
+          obtain ⟨p, back, hmut, _hr15⟩ := ha; obtain ⟨p1, hp1, rfl⟩ := _hr15
           obtain ⟨hsl, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
           exact rowsOk_set hs slot (rowOk_of_same (rowsOk_get hs slot hsl) (lose_same _ _ _ p1 hp1)
             (lose_count _ _ _ p1 hp1))
@@ -198,7 +219,7 @@ theorem unsend1_rows {cfg : Config P X} (key : U64) (remote : Endpoint) (hA : cf
   unfold Unsend1 at h
   split at h
   · subst h; exact ⟨hr, rfl, rfl⟩
-  · obtain ⟨t0, t, rfl, ht, rfl⟩ := h
+  · obtain ⟨t0, t, rfl, _hr14⟩ := h; obtain ⟨ht, rfl⟩ := _hr14
     unfold Dns.unsend at ht
     ok_simp ht
     obtain ⟨at_, -, ht⟩ := ht
@@ -207,7 +228,8 @@ theorem unsend1_rows {cfg : Config P X} (key : U64) (remote : Endpoint) (hA : cf
       obtain ⟨slot, -, ht⟩ := ht
       split at ht
       · ok_simp ht
-        obtain ⟨p, -, sv, -, p1, back, hmut, p2, hp2, rfl⟩ := ht
+        obtain ⟨p, _, sv, _hr12⟩ := ht; obtain ⟨_, p1, back, _hr13⟩ := _hr12
+        obtain ⟨hmut, p2, hp2, rfl⟩ := _hr13
         obtain ⟨hsL, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
         exact ⟨rowsOk_set hr slot (unsend_row _ sv (rowsOk_get hr slot hsL) hA p2 hp2).1, rfl, rfl⟩
       · rw [ok_eq_ok] at ht; subst ht; exact ⟨hr, rfl, rfl⟩
@@ -231,10 +253,15 @@ theorem release_unsent_inv {cfg : Config P X} {d : List (U16 × U16)}
     Ok (Dns.release_unsent s key) (Inv cfg d) := by
   intro s' h'
   obtain ⟨xs, hxs, hall⟩ := h.queue
-  rcases release_unsent_spec s key xs hxs s' h' with ⟨-, rfl⟩ | ⟨remote, sl, q, -, rfl, hq, hus⟩
+  rcases release_unsent_spec s key xs hxs s' h' with ⟨-, rfl⟩ | ⟨remote, sl, q, ⟨-, rfl, hq, hus⟩⟩
   · exact h
-  · exact ⟨h.config, h.cfgOk, ⟨xs, hq, hall⟩,
-      (unsends_rows key remote h.dims.2 xs _ _ hus h.rows).1, h.draw, h.dims⟩
+  · exact {
+    config := h.config,
+    cfgOk := h.cfgOk,
+    queue := ⟨xs, hq, hall⟩,
+    rows := (unsends_rows key remote h.dims.2 xs _ _ hus h.rows).1,
+    draw := h.draw,
+    dims := h.dims }
 
 
 theorem lose_connection_inv {cfg : Config P X} {d : List (U16 × U16)}
@@ -243,13 +270,18 @@ theorem lose_connection_inv {cfg : Config P X} {d : List (U16 × U16)}
   intro s' h'
   unfold Dns.lose_connection at h'
   ok_simp h'
-  obtain ⟨s1, hs1, i, a, -, q, hq, sl, hsl, rfl⟩ := h'
+  obtain ⟨s1, hs1, i, _hr10⟩ := h'; obtain ⟨a, _, q, _hr11⟩ := _hr10; obtain ⟨hq, sl, hsl, rfl⟩ := _hr11
   have h1 := release_unsent_inv s key h s1 hs1
   unfold lookup.lose_all at hsl
   ok_simp hsl
-  obtain ⟨a1, a2, i1, hl, rfl⟩ := hsl
-  exact ⟨h1.config, h1.cfgOk, drop_where_good _ _ _ h1.queue q hq,
-    lose_all_loop_rows key s1.now _ 0#usize _ hl h1.rows, h1.draw, h1.dims⟩
+  obtain ⟨a1, a2, i1, _hr9⟩ := hsl; obtain ⟨hl, rfl⟩ := _hr9
+  exact {
+    config := h1.config,
+    cfgOk := h1.cfgOk,
+    queue := drop_where_good _ _ _ h1.queue q hq,
+    rows := lose_all_loop_rows key s1.now _ 0#usize _ hl h1.rows,
+    draw := h1.draw,
+    dims := h1.dims }
 
 theorem abort_connection_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (key : U64) (h : Inv cfg d s) :
@@ -257,7 +289,7 @@ theorem abort_connection_inv {cfg : Config P X} {d : List (U16 × U16)}
   intro s' h'
   unfold Dns.abort_connection at h'
   ok_simp h'
-  obtain ⟨b, -, b1, -, h'⟩ := h'
+  obtain ⟨b, _, b1, _hr8⟩ := h'; obtain ⟨-, h'⟩ := _hr8
   split at h'
   · ok_simp h'
     obtain ⟨s1, hs1, h'⟩ := h'
@@ -278,7 +310,7 @@ theorem reduce_udp_inv {cfg : Config P X} {d : List (U16 × U16)}
     obtain ⟨slot, -, h'⟩ := h'
     split at h'
     · ok_simp h'
-      obtain ⟨p, hp, allowed, hal, h'⟩ := h'
+      obtain ⟨p, hp, allowed, _hr7⟩ := h'; obtain ⟨hal, h'⟩ := _hr7
       split at h'
       · rename_i hallowed
         subst hallowed
@@ -296,8 +328,14 @@ theorem reduce_udp_inv {cfg : Config P X} {d : List (U16 × U16)}
         obtain ⟨_, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
         refine spend_inv _ slot ?_ s' h'
         refine h.row slot _ ?_ rfl rfl rfl rfl
-        obtain ⟨h1, h2, h3, h4, h5⟩ := hrow
-        exact ⟨h1, h2, h3, by simp only; omega, h5⟩
+        have _hs6 := hrow; have h1 := _hs6.current; have h2 := _hs6.name_ok; have h3 := _hs6.not_axfr
+        have h4 := _hs6.udp_size_le; have h5 := _hs6.count_ok
+        exact {
+          current := h1,
+          name_ok := h2,
+          not_axfr := h3,
+          udp_size_le := (by simp only; omega),
+          count_ok := h5 }
       · rw [ok_eq_ok] at h'; subst h'; exact h
     · rw [ok_eq_ok] at h'; subst h'; exact h
   · rw [ok_eq_ok] at h'; subst h'; exact h
@@ -313,7 +351,7 @@ theorem remove_handle_loop_rows (handle : U64) :
     dsimp only at h
     split at h
     · ok_simp h
-      obtain ⟨slot, -, c1, -, sl1, hsl1, at1, -, h⟩ := h
+      obtain ⟨slot, _, c1, _hr4⟩ := h; obtain ⟨_, sl1, hsl1, _hr5⟩ := _hr4; obtain ⟨at1, -, h⟩ := _hr5
       rw [ih _ _ _ r h]
       exact remove_at_rows _ sl at_ sl1 hsl1
     · rw [ok_eq_ok] at h; subst h; rfl
@@ -327,19 +365,29 @@ theorem cancel_inv {cfg : Config P X} {d : List (U16 × U16)}
   obtain ⟨credits, sl, hrh, h'⟩ := h'
   unfold lookup.remove_handle at hrh
   ok_simp hrh
-  obtain ⟨at_, -, a, a1, i1, c, hl, hmk⟩ := hrh
+  obtain ⟨at_, _, a, _hr2⟩ := hrh; obtain ⟨a1, i1, c, _hr3⟩ := _hr2; obtain ⟨hl, hmk⟩ := _hr3
   simp only [Prod.mk.injEq] at hmk
   obtain ⟨-, rfl⟩ := hmk
   have hrows : a = s.lookups.rows := remove_handle_loop_rows handle s.lookups 0#u64 at_ _ hl
   split at h'
   · ok_simp h'
-    obtain ⟨i, -, q, hq, rfl⟩ := h'
-    exact ⟨h.config, h.cfgOk, drop_where_good _ _ _ h.queue q hq,
-      by simp only; rw [hrows]; exact h.rows, h.draw, h.dims⟩
+    obtain ⟨i, _, q, _hr1⟩ := h'; obtain ⟨hq, rfl⟩ := _hr1
+    exact {
+      config := h.config,
+      cfgOk := h.cfgOk,
+      queue := drop_where_good _ _ _ h.queue q hq,
+      rows := (by simp only; rw [hrows]; exact h.rows),
+      draw := h.draw,
+      dims := h.dims }
   · ok_simp h'
     obtain ⟨q, hq, rfl⟩ := h'
-    exact ⟨h.config, h.cfgOk, drop_where_good _ _ _ h.queue q hq,
-      by simp only; rw [hrows]; exact h.rows, h.draw, h.dims⟩
+    exact {
+      config := h.config,
+      cfgOk := h.cfgOk,
+      queue := drop_where_good _ _ _ h.queue q hq,
+      rows := (by simp only; rw [hrows]; exact h.rows),
+      draw := h.draw,
+      dims := h.dims }
 
 
 end DnsResolverInv

@@ -68,23 +68,49 @@ def optN (rp : responder.write.Reply) : Nat := if rp.opt then 1 else 0
 written in full in the stage's first `staged` octets: answers at the front,
 then authority, then (after the OPT row's place) glue and other
 addresses. -/
+structure BuiltAt (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (rp : responder.write.Reply) (L : Secs)
+    (st : Slice U8) (rows : Slice fictionet_proto_dns.dns_message.Record) : Prop where
+  stage_ref : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st
+  sections_ref : MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rows
+  staged_le : rp.staged.val ≤ st.length
+  answers_len : L.an.length = rp.answers.val
+  authorities_len : L.ns.length = rp.authorities.val
+  glue_len : L.gl.length = rp.glue.val
+  extra_len : L.ex.length = rp.extra.val
+  sections_fit : rp.answers.val + rp.authorities.val + optN rp + rp.glue.val + rp.extra.val ≤ rows.length
+  answers_flat : List.Forall₂ (RowFlat (st.val.take rp.staged.val)) (rows.val.slice 0 rp.answers.val) L.an
+  authorities_flat : List.Forall₂ (RowFlat (st.val.take rp.staged.val))
+    (rows.val.slice rp.answers.val (rp.answers.val + rp.authorities.val)) L.ns
+  glue_flat : List.Forall₂ (RowFlat (st.val.take rp.staged.val))
+    (rows.val.slice (rp.answers.val + rp.authorities.val + optN rp)
+      (rp.answers.val + rp.authorities.val + optN rp + rp.glue.val)) L.gl
+  extra_flat : List.Forall₂ (RowFlat (st.val.take rp.staged.val))
+    (rows.val.slice (rp.answers.val + rp.authorities.val + optN rp + rp.glue.val)
+      (rp.answers.val + rp.authorities.val + optN rp + rp.glue.val + rp.extra.val)) L.ex
+
 def Built (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
     (rp : responder.write.Reply) (L : Secs) : Prop :=
-  ∃ st rows, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st ∧
-    MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rows ∧
-    rp.staged.val ≤ st.length ∧
-    L.an.length = rp.answers.val ∧ L.ns.length = rp.authorities.val ∧
-    L.gl.length = rp.glue.val ∧ L.ex.length = rp.extra.val ∧
-    rp.answers.val + rp.authorities.val + optN rp + rp.glue.val + rp.extra.val ≤ rows.length ∧
-    List.Forall₂ (RowFlat (st.val.take rp.staged.val)) (rows.val.slice 0 rp.answers.val) L.an ∧
-    List.Forall₂ (RowFlat (st.val.take rp.staged.val))
-      (rows.val.slice rp.answers.val (rp.answers.val + rp.authorities.val)) L.ns ∧
-    List.Forall₂ (RowFlat (st.val.take rp.staged.val))
-      (rows.val.slice (rp.answers.val + rp.authorities.val + optN rp)
-        (rp.answers.val + rp.authorities.val + optN rp + rp.glue.val)) L.gl ∧
-    List.Forall₂ (RowFlat (st.val.take rp.staged.val))
-      (rows.val.slice (rp.answers.val + rp.authorities.val + optN rp + rp.glue.val)
-        (rp.answers.val + rp.authorities.val + optN rp + rp.glue.val + rp.extra.val)) L.ex
+  ∃ st rows, BuiltAt MI s rp L st rows
+
+theorem Built.withHead {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
+    {rp rp' : responder.write.Reply} {L : Secs} (hb : Built MI s rp L)
+    (hs : rp'.staged = rp.staged) (ha : rp'.answers = rp.answers)
+    (hn : rp'.authorities = rp.authorities) (ho : rp'.opt = rp.opt)
+    (hg : rp'.glue = rp.glue) (he : rp'.extra = rp.extra) :
+    Built MI s rp' L := by
+  obtain ⟨st, rows, hba⟩ := hb
+  have hop : optN rp' = optN rp := by simp [optN, ho]
+  exact ⟨st, rows, {
+    stage_ref := hba.stage_ref, sections_ref := hba.sections_ref,
+    staged_le := hs ▸ hba.staged_le, answers_len := ha ▸ hba.answers_len,
+    authorities_len := hn ▸ hba.authorities_len, glue_len := hg ▸ hba.glue_len,
+    extra_len := he ▸ hba.extra_len,
+    sections_fit := by rw [ha, hn, hop, hg, he]; exact hba.sections_fit,
+    answers_flat := by rw [hs, ha]; exact hba.answers_flat,
+    authorities_flat := by rw [hs, ha, hn]; exact hba.authorities_flat,
+    glue_flat := by rw [hs, ha, hn, hop, hg]; exact hba.glue_flat,
+    extra_flat := by rw [hs, ha, hn, hop, hg, he]; exact hba.extra_flat }⟩
 
 /-- An RR the lookup takes from the RRs `held`: a held RR whose owner may be
 another name (the query name a wildcard answers, RFC 4592 3.3.1, "set the
@@ -147,10 +173,11 @@ theorem stage_prefix (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
        (o = some rp.staged ∧ fr.val + len.val ≤ x.length ∧ rp.staged.val + len.val ≤ st.length ∧
         ∃ i : Usize, i.val = rp.staged.val + len.val ∧ rp' = { rp with staged := i } ∧
         st'.val.take i.val = st.val.take rp.staged.val ++ (x.val.drop fr.val).take len.val)) := by
-  obtain ⟨out, back, hm, hr, hback⟩ := hlaw.2.2.2.2.1 s.arenas.stage
+  obtain ⟨out, back, hm, _hr7⟩ := hlaw.stage s.arenas.stage; obtain ⟨hr, hback⟩ := _hr7
   rw [hst, ok.injEq] at hr; subst hr
-  obtain ⟨b, out1, hc, hiff, hb1, hb0⟩ := DnsResponderEcho.copy_spec x st fr len rp.staged
+  obtain ⟨b, out1, hc, _hr6⟩ := DnsResponderEcho.copy_spec x st fr len rp.staged
     (slice_len_le st) (slice_len_le x)
+  obtain ⟨hiff, hb1, hb0⟩ := _hr6
   unfold responder.write.Server.stage at h
   obtain ⟨⟨a1, a2⟩, hm1, h⟩ := bind_eq_ok h
   rw [hm, ok.injEq, Prod.mk.injEq] at hm1
@@ -162,7 +189,7 @@ theorem stage_prefix (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
   · simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
     rw [hb0 rfl]
-    exact ⟨back st, st, rfl, hback st rfl, rfl, Or.inl ⟨rfl, rfl, rfl⟩⟩
+    exact ⟨back st, st, rfl, ⟨hback st rfl, rfl, Or.inl ⟨rfl, rfl, rfl⟩⟩⟩
   · have hfit := hiff.mp rfl
     simp only [uncurry_apply_pair, ↓reduceIte] at h
     obtain ⟨i, hi, h⟩ := bind_eq_ok h
@@ -173,7 +200,7 @@ theorem stage_prefix (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
       simp only [Slice.length]; rw [hb1 rfl]
       exact DnsResponderEcho.copied_length _ _ _ _ _ (by simpa [Slice.length] using hfit.1)
         (by simpa [Slice.length] using hfit.2)
-    refine ⟨back out1, out1, rfl, hback out1 hl1, hl1, Or.inr ⟨rfl, hfit.1, hfit.2, i, hiv, rfl, ?_⟩⟩
+    refine ⟨back out1, out1, rfl, ⟨hback out1 hl1, hl1, Or.inr ⟨rfl, hfit.1, hfit.2, ⟨i, hiv, rfl, ?_⟩⟩⟩⟩
     rw [hb1 rfl, hiv]
     unfold DnsResponderEcho.copied
     have h1 : (st.val.take rp.staged.val).length = rp.staged.val := by
@@ -215,7 +242,7 @@ theorem put_rows (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
     ∃ t2, s' = { s with arenas := { s.arenas with sections := t2 } } ∧
       (b = true → n.val < rows.length ∧
         MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref t2 = ok (rows.set n rec)) := by
-  obtain ⟨rows', back, hm, hr, hback⟩ := hlaw.2.2.2.2.2 s.arenas.sections
+  obtain ⟨rows', back, hm, _hr5⟩ := hlaw.sections s.arenas.sections; obtain ⟨hr, hback⟩ := _hr5
   rw [hrows, ok.injEq] at hr; subst hr
   unfold responder.write.Server.put at h
   obtain ⟨⟨a1, a2⟩, hm1, h⟩ := bind_eq_ok h
@@ -359,7 +386,7 @@ theorem push_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
     · obtain ⟨i4, hi4, h⟩ := bind_eq_ok h
       rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl, rfl⟩ := h
-      exact ⟨t2, rfl, Or.inr ⟨rfl, i4, DnsResponderStore.add_val hi4, rfl, hpos, hcnt, n, hnv, hrows'⟩⟩
+      exact ⟨t2, rfl, Or.inr ⟨rfl, i4, DnsResponderStore.add_val hi4, ⟨rfl, hpos, hcnt, ⟨n, hnv, hrows'⟩⟩⟩⟩
   · simp only [hbt, Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
     exact ⟨t2, rfl, Or.inl ⟨⟨(), rfl⟩, rfl⟩⟩
@@ -372,6 +399,23 @@ theorem staged_bump (part : responder.resolve.Part) (rp : responder.write.Reply)
 
 /-- The rows of a reply after the record `rec`, standing for `x`, is put in
 row `posOf part`. -/
+structure BuiltSet (P : List Std.U8) (rows : Slice fictionet_proto_dns.dns_message.Record)
+    (rp' : responder.write.Reply) (L' : Secs) (rows' : List fictionet_proto_dns.dns_message.Record) : Prop where
+  answers_len : L'.an.length = rp'.answers.val
+  authorities_len : L'.ns.length = rp'.authorities.val
+  glue_len : L'.gl.length = rp'.glue.val
+  extra_len : L'.ex.length = rp'.extra.val
+  sections_fit : rp'.answers.val + rp'.authorities.val + optN rp' + rp'.glue.val + rp'.extra.val ≤ rows.length
+  answers_flat : List.Forall₂ (RowFlat P) (rows'.slice 0 rp'.answers.val) L'.an
+  authorities_flat : List.Forall₂ (RowFlat P)
+    (rows'.slice rp'.answers.val (rp'.answers.val + rp'.authorities.val)) L'.ns
+  glue_flat : List.Forall₂ (RowFlat P)
+    (rows'.slice (rp'.answers.val + rp'.authorities.val + optN rp')
+      (rp'.answers.val + rp'.authorities.val + optN rp' + rp'.glue.val)) L'.gl
+  extra_flat : List.Forall₂ (RowFlat P)
+    (rows'.slice (rp'.answers.val + rp'.authorities.val + optN rp' + rp'.glue.val)
+      (rp'.answers.val + rp'.authorities.val + optN rp' + rp'.glue.val + rp'.extra.val)) L'.ex
+
 theorem built_set (P : List Std.U8) (rows : Slice fictionet_proto_dns.dns_message.Record)
     (rp : responder.write.Reply) (L : Secs) (part : responder.resolve.Part)
     (rec : fictionet_proto_dns.dns_message.Record) (x : Dns.RR) (n i : Usize)
@@ -386,22 +430,13 @@ theorem built_set (P : List Std.U8) (rows : Slice fictionet_proto_dns.dns_messag
     (hopen : L.Open part) (hx : RowFlat P rec x)
     (hn : n.val = posOf part rp) (hi : i.val = countOf part rp + 1)
     (hcnt : rp.answers.val + rp.authorities.val + optN rp + rp.glue.val + rp.extra.val + 1 ≤ rows.length) :
-    let rp' := bump part rp i
-    let L' := L.add part x
-    let rows' := rows.val.set n.val rec
-    L'.an.length = rp'.answers.val ∧ L'.ns.length = rp'.authorities.val ∧
-    L'.gl.length = rp'.glue.val ∧ L'.ex.length = rp'.extra.val ∧
-    rp'.answers.val + rp'.authorities.val + optN rp' + rp'.glue.val + rp'.extra.val ≤ rows.length ∧
-    List.Forall₂ (RowFlat P) (rows'.slice 0 rp'.answers.val) L'.an ∧
-    List.Forall₂ (RowFlat P) (rows'.slice rp'.answers.val (rp'.answers.val + rp'.authorities.val)) L'.ns ∧
-    List.Forall₂ (RowFlat P) (rows'.slice (rp'.answers.val + rp'.authorities.val + optN rp')
-        (rp'.answers.val + rp'.authorities.val + optN rp' + rp'.glue.val)) L'.gl ∧
-    List.Forall₂ (RowFlat P) (rows'.slice (rp'.answers.val + rp'.authorities.val + optN rp' + rp'.glue.val)
-        (rp'.answers.val + rp'.authorities.val + optN rp' + rp'.glue.val + rp'.extra.val)) L'.ex := by
+    BuiltSet P rows (bump part rp i) (L.add part x) (rows.val.set n.val rec) := by
   have hrl : rows.length = rows.val.length := rfl
-  intro rp' L' rows'
+  let rp' := bump part rp i
+  let L' := L.add part x
+  let rows' := rows.val.set n.val rec
+  change BuiltSet P rows rp' L' rows'
   have ho : optN rp' = optN rp := optN_bump part rp i
-  rw [ho]
   cases part with
   | Answer =>
     obtain ⟨hn0, hg0, he0⟩ := hopen
@@ -414,16 +449,21 @@ theorem built_set (P : List Std.U8) (rows : Slice fictionet_proto_dns.dns_messag
     have e6 : L'.ns = L.ns := rfl
     have e7 : L'.gl = L.gl := rfl
     have e8 : L'.ex = L.ex := rfl
-    rw [e1, e2, e3, e4, e5, e6, e7, e8, hn0, hg0, he0]
     rw [hn0] at hN; rw [hg0] at hG; rw [he0] at hE
-    simp only [List.length_nil, List.length_append, List.length_singleton] at hN hG hE ⊢
-    refine ⟨by omega, ?_, ?_, ?_, by omega, ?_, ?_, ?_, ?_⟩
-    any_goals omega
-    · show List.Forall₂ _ (rows'.slice 0 i.val) _
-      simp only [rows']
-      rw [hi, hn, slice_set_end _ 0 _ _ (by omega) (by omega)]
-      exact forall₂_snoc fA hx
-    all_goals simp [List.slice, ← hN, ← hG, ← hE]
+    simp only [List.length_nil] at hN hG hE
+    refine {
+      answers_len := by rw [e5, e1]; simp; omega
+      authorities_len := by rw [e6, e2, hn0]; simp; omega
+      glue_len := by rw [e7, e3, hg0]; simp; omega
+      extra_len := by rw [e8, e4, he0]; simp; omega
+      sections_fit := by rw [ho, e1, e2, e3, e4]; omega
+      answers_flat := by
+        rw [e5, e1]; simp only [rows']
+        rw [hi, hn, slice_set_end _ 0 _ _ (by omega) (by omega)]
+        exact forall₂_snoc fA hx
+      authorities_flat := by rw [e6, e1, e2, hn0]; simp [List.slice, ← hN]
+      glue_flat := by rw [e7, ho, e1, e2, e3, hg0]; simp [List.slice, ← hG]
+      extra_flat := by rw [e8, ho, e1, e2, e3, e4, he0]; simp [List.slice, ← hE] }
   | Authority =>
     obtain ⟨hg0, he0⟩ := hopen
     simp only [posOf] at hn; simp only [countOf] at hi
@@ -435,17 +475,24 @@ theorem built_set (P : List Std.U8) (rows : Slice fictionet_proto_dns.dns_messag
     have e6 : L'.ns = L.ns ++ [x] := rfl
     have e7 : L'.gl = L.gl := rfl
     have e8 : L'.ex = L.ex := rfl
-    rw [e1, e2, e3, e4, e5, e6, e7, e8, hg0, he0]
     rw [hg0] at hG; rw [he0] at hE
-    simp only [List.length_nil, List.length_append, List.length_singleton] at hG hE ⊢
-    refine ⟨by omega, by omega, by omega, by omega, by omega, ?_, ?_, ?_, ?_⟩
-    · simp only [rows']; rw [slice_set_before _ _ _ _ (by omega)]; exact fA
-    · simp only [rows']
-      have e : rp.answers.val + i.val = n.val + 1 := by omega
-      rw [e, slice_set_end _ _ _ _ (by omega : rp.answers.val ≤ n.val) (by omega)]
-      rw [show n.val = rp.answers.val + rp.authorities.val by omega]
-      exact forall₂_snoc fN hx
-    all_goals simp [List.slice, ← hG, ← hE]
+    simp only [List.length_nil] at hG hE
+    refine {
+      answers_len := by rw [e5, e1]; omega
+      authorities_len := by rw [e6, e2]; simp; omega
+      glue_len := by rw [e7, e3, hg0]; simp; omega
+      extra_len := by rw [e8, e4, he0]; simp; omega
+      sections_fit := by rw [ho, e1, e2, e3, e4]; omega
+      answers_flat := by
+        rw [e5, e1]; simp only [rows']; rw [slice_set_before _ _ _ _ (by omega)]; exact fA
+      authorities_flat := by
+        rw [e6, e1, e2]; simp only [rows']
+        have e : rp.answers.val + i.val = n.val + 1 := by omega
+        rw [e, slice_set_end _ _ _ _ (by omega : rp.answers.val ≤ n.val) (by omega)]
+        rw [show n.val = rp.answers.val + rp.authorities.val by omega]
+        exact forall₂_snoc fN hx
+      glue_flat := by rw [e7, ho, e1, e2, e3, hg0]; simp [List.slice, ← hG]
+      extra_flat := by rw [e8, ho, e1, e2, e3, e4, he0]; simp [List.slice, ← hE] }
   | Glue =>
     have he0 : L.ex = [] := hopen
     simp only [posOf] at hn; simp only [countOf] at hi
@@ -457,19 +504,26 @@ theorem built_set (P : List Std.U8) (rows : Slice fictionet_proto_dns.dns_messag
     have e6 : L'.ns = L.ns := rfl
     have e7 : L'.gl = L.gl ++ [x] := rfl
     have e8 : L'.ex = L.ex := rfl
-    rw [e1, e2, e3, e4, e5, e6, e7, e8, he0]
     rw [he0] at hE
-    simp only [List.length_nil, List.length_append, List.length_singleton] at hE ⊢
-    refine ⟨by omega, by omega, by omega, by omega, by omega, ?_, ?_, ?_, ?_⟩
-    · simp only [rows']; rw [slice_set_before _ _ _ _ (by omega)]; exact fA
-    · simp only [rows']; rw [slice_set_mid _ _ _ _ _ (by omega)]; exact fN
-    · simp only [rows']
-      have e : rp.answers.val + rp.authorities.val + optN rp + i.val = n.val + 1 := by omega
-      rw [e, slice_set_end _ _ _ _ (by omega : rp.answers.val + rp.authorities.val + optN rp ≤ n.val)
-        (by omega)]
-      rw [show n.val = rp.answers.val + rp.authorities.val + optN rp + rp.glue.val by omega]
-      exact forall₂_snoc fG hx
-    · simp [List.slice, ← hE]
+    simp only [List.length_nil] at hE
+    refine {
+      answers_len := by rw [e5, e1]; omega
+      authorities_len := by rw [e6, e2]; omega
+      glue_len := by rw [e7, e3]; simp; omega
+      extra_len := by rw [e8, e4, he0]; simp; omega
+      sections_fit := by rw [ho, e1, e2, e3, e4]; omega
+      answers_flat := by
+        rw [e5, e1]; simp only [rows']; rw [slice_set_before _ _ _ _ (by omega)]; exact fA
+      authorities_flat := by
+        rw [e6, e1, e2]; simp only [rows']; rw [slice_set_mid _ _ _ _ _ (by omega)]; exact fN
+      glue_flat := by
+        rw [e7, ho, e1, e2, e3]; simp only [rows']
+        have e : rp.answers.val + rp.authorities.val + optN rp + i.val = n.val + 1 := by omega
+        rw [e, slice_set_end _ _ _ _ (by omega : rp.answers.val + rp.authorities.val + optN rp ≤ n.val)
+          (by omega)]
+        rw [show n.val = rp.answers.val + rp.authorities.val + optN rp + rp.glue.val by omega]
+        exact forall₂_snoc fG hx
+      extra_flat := by rw [e8, ho, e1, e2, e3, e4, he0]; simp [List.slice, ← hE] }
   | Extra =>
     simp only [posOf] at hn; simp only [countOf] at hi
     have e1 : rp'.answers = rp.answers := rfl
@@ -480,22 +534,39 @@ theorem built_set (P : List Std.U8) (rows : Slice fictionet_proto_dns.dns_messag
     have e6 : L'.ns = L.ns := rfl
     have e7 : L'.gl = L.gl := rfl
     have e8 : L'.ex = L.ex ++ [x] := rfl
-    rw [e1, e2, e3, e4, e5, e6, e7, e8]
-    simp only [List.length_nil, List.length_append, List.length_singleton]
-    refine ⟨by omega, by omega, by omega, by omega, by omega, ?_, ?_, ?_, ?_⟩
-    · simp only [rows']; rw [slice_set_before _ _ _ _ (by omega)]; exact fA
-    · simp only [rows']; rw [slice_set_mid _ _ _ _ _ (by omega)]; exact fN
-    · simp only [rows']; rw [slice_set_mid _ _ _ _ _ (by omega)]; exact fG
-    · simp only [rows']
-      have e : rp.answers.val + rp.authorities.val + optN rp + rp.glue.val + i.val = n.val + 1 := by omega
-      rw [e, slice_set_end _ _ _ _
-        (by omega : rp.answers.val + rp.authorities.val + optN rp + rp.glue.val ≤ n.val) (by omega)]
-      rw [show n.val = rp.answers.val + rp.authorities.val + optN rp + rp.glue.val + rp.extra.val by omega]
-      exact forall₂_snoc fE hx
+    refine {
+      answers_len := by rw [e5, e1]; omega
+      authorities_len := by rw [e6, e2]; omega
+      glue_len := by rw [e7, e3]; omega
+      extra_len := by rw [e8, e4]; simp; omega
+      sections_fit := by rw [ho, e1, e2, e3, e4]; omega
+      answers_flat := by
+        rw [e5, e1]; simp only [rows']; rw [slice_set_before _ _ _ _ (by omega)]; exact fA
+      authorities_flat := by
+        rw [e6, e1, e2]; simp only [rows']; rw [slice_set_mid _ _ _ _ _ (by omega)]; exact fN
+      glue_flat := by
+        rw [e7, ho, e1, e2, e3]; simp only [rows']; rw [slice_set_mid _ _ _ _ _ (by omega)]; exact fG
+      extra_flat := by
+        rw [e8, ho, e1, e2, e3, e4]; simp only [rows']
+        have e : rp.answers.val + rp.authorities.val + optN rp + rp.glue.val + i.val = n.val + 1 := by omega
+        rw [e, slice_set_end _ _ _ _
+          (by omega : rp.answers.val + rp.authorities.val + optN rp + rp.glue.val ≤ n.val) (by omega)]
+        rw [show n.val = rp.answers.val + rp.authorities.val + optN rp + rp.glue.val + rp.extra.val by omega]
+        exact forall₂_snoc fE hx }
 
 /-- `push` puts the record `rec`, which stands for `x`, at the end of the
 section `part`, when the sections after it are empty; or it ends with
 `Full`. -/
+structure PushBuilt (MI : responder.Memory M Z R B O S X)
+    (s' : responder.Server M Z R B O S X) (rp rp' : responder.write.Reply) (L : Secs)
+    (part : responder.resolve.Part) (x : Dns.RR)
+    (r : core.result.Result Unit responder.resolve.Full) : Prop where
+  staged : rp'.staged = rp.staged
+  rcode : rp'.rcode = rp.rcode
+  aa : rp'.aa = rp.aa
+  blocked : rp'.blocked = rp.blocked
+  built_ok : r = .Ok () → Built MI s' rp' (L.add part x)
+
 theorem push_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (L : Secs)
     (part : responder.resolve.Part) (rec : fictionet_proto_dns.dns_message.Record) (x : Dns.RR)
@@ -505,22 +576,33 @@ theorem push_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
     {r : core.result.Result Unit responder.resolve.Full} {s' : responder.Server M Z R B O S X}
     {rp' : responder.write.Reply}
     (h : responder.resolve.Server.push MI s rp part rec = ok (r, s', rp')) :
-    rp'.staged = rp.staged ∧ rp'.rcode = rp.rcode ∧ rp'.aa = rp.aa ∧ rp'.blocked = rp.blocked ∧
-    (r = .Ok () → Built MI s' rp' (L.add part x)) := by
-  obtain ⟨st, rows, hst, hrows, hstg, hA, hN, hG, hE, hcnt, fA, fN, fG, fE⟩ := hb
+    PushBuilt MI s' rp rp' L part x r := by
+  obtain ⟨st, rows, _hba⟩ := hb
+  have hst := _hba.stage_ref; have hrows := _hba.sections_ref; have hstg := _hba.staged_le; have hA := _hba.answers_len
+  have hN := _hba.authorities_len; have hG := _hba.glue_len; have hE := _hba.extra_len; have hcnt := _hba.sections_fit
+  have fA := _hba.answers_flat; have fN := _hba.authorities_flat; have fG := _hba.glue_flat; have fE := _hba.extra_flat
   obtain ⟨t2, rfl, hcase⟩ := push_spec MI hlaw s rp part rec rows hrows h
-  rcases hcase with ⟨⟨e, rfl⟩, rfl⟩ | ⟨rfl, i, hi, rfl, hpos, hcnt', n, hn, hrows'⟩
-  · exact ⟨rfl, rfl, rfl, rfl, fun hr => by cases hr⟩
+  rcases hcase with ⟨⟨e, rfl⟩, rfl⟩ | ⟨rfl, i, hi, ⟨rfl, hpos, hcnt', ⟨n, hn, hrows'⟩⟩⟩
+  · exact {
+      staged := rfl, rcode := rfl, aa := rfl, blocked := rfl, built_ok := fun hr => by cases hr }
   have hfl : ∀ q : responder.write.Reply, (bump part rp i).rcode = rp.rcode ∧ (bump part rp i).aa = rp.aa ∧
       (bump part rp i).blocked = rp.blocked := fun _ => by cases part <;> exact ⟨rfl, rfl, rfl⟩
   obtain ⟨h1, h2, h3⟩ := hfl rp
-  refine ⟨staged_bump part rp i, h1, h2, h3, fun _ => ?_⟩
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ := built_set (st.val.take rp.staged.val) rows rp L part rec x n i
+  refine {
+    staged := staged_bump part rp i, rcode := h1, aa := h2, blocked := h3, built_ok := fun _ => ?_ }
+  have _hbs := built_set (st.val.take rp.staged.val) rows rp L part rec x n i
     hA hN hG hE fA fN fG fE hopen (hx st hst) hn hi hcnt'
   have hv' : (rows.set n rec).val = rows.val.set n.val rec := by simp [Slice.set, Slice.setAtNat]
   have hl' : (rows.set n rec).length = rows.length := by simp [Slice.set, Slice.setAtNat, Slice.length]
-  refine ⟨st, rows.set n rec, hst, hrows', by rw [staged_bump]; exact hstg, a1, a2, a3, a4, by rw [hl']; exact a5,
-    ?_, ?_, ?_, ?_⟩ <;> (simp only [hv', staged_bump]; assumption)
+  refine ⟨st, rows.set n rec, {
+    stage_ref := hst, sections_ref := hrows', staged_le := by rw [staged_bump]; exact hstg,
+    answers_len := _hbs.answers_len, authorities_len := _hbs.authorities_len,
+    glue_len := _hbs.glue_len, extra_len := _hbs.extra_len,
+    sections_fit := by rw [hl']; exact _hbs.sections_fit,
+    answers_flat := by simp only [hv', staged_bump]; exact _hbs.answers_flat,
+    authorities_flat := by simp only [hv', staged_bump]; exact _hbs.authorities_flat,
+    glue_flat := by simp only [hv', staged_bump]; exact _hbs.glue_flat,
+    extra_flat := by simp only [hv', staged_bump]; exact _hbs.extra_flat }⟩
 
 /-! ## Adding a zone row -/
 
@@ -563,21 +645,26 @@ theorem rowFlat_staged {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
     have hd := hrow.data
     simp only [Dns.slice, List.length_take, List.length_drop]
     omega
-  refine ⟨by rw [hk]; exact hrow.kind.2.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hm, ?_⟩
-  · show y.type.val = rec.kind.val; rw [hty, hk]; rfl
-  · show y.rclass.val = rec.class.val; rw [hcl, hc]; rfl
-  · show y.ttlRaw.val = rec.ttl.val; rw [htt, ht]; rfl
-  · show rec.name.wire.end.val = rec.name.wire.start.val + m.flat.length; omega
-  · show Dns.Wire.At _ rec.name.wire.start.val m.flat
-    rw [hns]; exact at_prefix (List.prefix_append P D) hat
-  · show rec.data.end.val = rec.data.start.val + (Dns.flatRData y.rdata).length; omega
-  · show Dns.Wire.At _ rec.data.start.val (Dns.flatRData y.rdata)
-    rw [hds]
-    have := at_mid P D []
-    rw [List.append_nil, hD, hrow.flat] at this
-    exact this
-  · show rec.data.end.val ≤ (P ++ D).length; simp only [List.length_append]; omega
-  · exact hfits.2.2.1
+  exact {
+    not_opt := by rw [hk]; exact hrow.kind.ne_opt
+    type_eq := by show y.type.val = rec.kind.val; rw [hty, hk]; rfl
+    class_eq := by show y.rclass.val = rec.class.val; rw [hcl, hc]; rfl
+    ttl_eq := by show y.ttlRaw.val = rec.ttl.val; rw [htt, ht]; rfl
+    name_end := by show rec.name.wire.end.val = rec.name.wire.start.val + m.flat.length; omega
+    name_at := by
+      show Dns.Wire.At _ rec.name.wire.start.val m.flat
+      rw [hns]; exact at_prefix (List.prefix_append P D) hat
+    data_end := by show rec.data.end.val = rec.data.start.val + (Dns.flatRData y.rdata).length; omega
+    data_at := by
+      show Dns.Wire.At _ rec.data.start.val (Dns.flatRData y.rdata)
+      rw [hds]
+      have := at_mid P D []
+      rw [List.append_nil, hD, hrow.flat] at this
+      exact this
+    data_le := by show rec.data.end.val ≤ (P ++ D).length; simp only [List.length_append]; omega
+    name_valid := hm
+    rdata_fits := hfits.2.2.1
+  }
 
 /-- More octets staged keep every row written in full. -/
 theorem built_grow (MI : responder.Memory M Z R B O S X) {s : responder.Server M Z R B O S X}
@@ -587,11 +674,17 @@ theorem built_grow (MI : responder.Memory M Z R B O S X) {s : responder.Server M
     (i : Usize) (Q : List Std.U8) (hQ : st'.val.take i.val = st.val.take rp.staged.val ++ Q)
     (hi : i.val ≤ st.length) :
     Built MI { s with arenas := { s.arenas with stage := t } } { rp with staged := i } L := by
-  obtain ⟨st0, rows, hst0, hrows, hstg, hA, hN, hG, hE, hcnt, fA, fN, fG, fE⟩ := hb
+  obtain ⟨st0, rows, _hba⟩ := hb
+  have hst0 := _hba.stage_ref; have hrows := _hba.sections_ref; have hstg := _hba.staged_le; have hA := _hba.answers_len
+  have hN := _hba.authorities_len; have hG := _hba.glue_len; have hE := _hba.extra_len; have hcnt := _hba.sections_fit
+  have fA := _hba.answers_flat; have fN := _hba.authorities_flat; have fG := _hba.glue_flat; have fE := _hba.extra_flat
   rw [hst, ok.injEq] at hst0; subst hst0
   have hp : st.val.take rp.staged.val <+: st'.val.take i.val := by rw [hQ]; exact List.prefix_append _ _
-  exact ⟨st', rows, ht, hrows, by rw [hl]; exact hi, hA, hN, hG, hE, hcnt, forall₂_prefix hp fA,
-    forall₂_prefix hp fN, forall₂_prefix hp fG, forall₂_prefix hp fE⟩
+  exact ⟨st', rows, {
+    stage_ref := ht, sections_ref := hrows, staged_le := by rw [hl]; exact hi,
+    answers_len := hA, authorities_len := hN, glue_len := hG, extra_len := hE,
+    sections_fit := hcnt, answers_flat := forall₂_prefix hp fA, authorities_flat := forall₂_prefix hp fN,
+    glue_flat := forall₂_prefix hp fG, extra_flat := forall₂_prefix hp fE }⟩
 
 /-- The owner a staged zone row gets: its own, or the staged name `m`. -/
 def ownerName (owner : responder.resolve.Owner) (own m : Dns.Name) : Dns.Name :=
@@ -633,7 +726,8 @@ theorem add_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
   have hlim : s.octets_len.val ≤ (octetsOf MI s).length := hg.sizes.octets
   have hheld := held_of_row MI s i.val hil hrow.rr
   have hb0 := hb
-  obtain ⟨st, rows, hst, hrows, hstg, -⟩ := hb
+  obtain ⟨st, rows, _hba⟩ := hb
+  have hst := _hba.stage_ref; have hrows := _hba.sections_ref; have hstg := _hba.staged_le
   unfold responder.resolve.Server.add at h
   obtain ⟨row', hrow', h⟩ := bind_eq_ok h
   rw [hrec, ok.injEq] at hrow'; subst hrow'
@@ -671,16 +765,18 @@ theorem add_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
     have hx2 : ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s2.arenas.stage = ok st →
         RowFlat (st.val.take rp2.staged.val) rec x := by
       intro st' h'; rw [hst2, ok.injEq] at h'; subst h'; rw [hP]; exact hx
-    obtain ⟨e1, e2, e3, e4, hpush⟩ := push_built MI hlaw s2 rp2 L part rec x hb2 hopen hx2 h3
+    have _hpb := push_built MI hlaw s2 rp2 L part rec x hb2 hopen hx2 h3
+    have e1 := _hpb.staged; have e2 := _hpb.rcode; have e3 := _hpb.aa; have e4 := _hpb.blocked; have hpush := _hpb.built_ok
     obtain ⟨cf, hcf, hres⟩ := bind_eq_ok hres
     split at hres
     · rw [ok.injEq] at hres; subst hres
       have hr3 := branch_cont hcf
       refine ⟨e2, e3, e4, fun d hd => ?_⟩
       simp only [core.result.Result.Ok.injEq] at hd; subst hd
-      refine ⟨hil, y, hrow.rr, hxe ▸ hpush hr3, by rw [e1]; exact hdl, fun st' h' => ?_⟩
+      refine ⟨hil, y, hrow.rr, ⟨hxe ▸ hpush hr3, by rw [e1]; exact hdl, fun st' h' => ?_⟩⟩
       have hs3 : s3.arenas.stage = s2.arenas.stage := by
-        obtain ⟨-, rows0, -, hrows0, -⟩ := hb2
+        obtain ⟨_, rows0, _hba2⟩ := hb2
+        have hrows0 := _hba2.sections_ref
         obtain ⟨t2, rfl, -⟩ := push_spec MI hlaw s2 rp2 part rec _ hrows0 h3
         rfl
       rw [hs3, hst2, ok.injEq] at h'; subst h'
@@ -702,9 +798,10 @@ theorem add_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
   | Own =>
     obtain ⟨⟨o1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
     simp only [uncurry_apply_pair] at h
-    obtain ⟨t1, st1, hs1, ht1, hl1, hc1⟩ := stage_octets_prefix MI hlaw s rp _ _ st hst hstg oc hoc' h1
+    obtain ⟨t1, st1, hs1, _hr3⟩ := stage_octets_prefix MI hlaw s rp _ _ st hst hstg oc hoc' h1
+    obtain ⟨ht1, hl1, hc1⟩ := _hr3
     subst hs1
-    rcases hc1 with ⟨ho1, hrp1, -⟩ | ⟨ho1, hfit1, hroom1, i1, hi1, hrp1, hP1⟩
+    rcases hc1 with ⟨ho1, hrp1, -⟩ | ⟨ho1, hfit1, hroom1, ⟨i1, hi1, hrp1, hP1⟩⟩
     · subst ho1; rw [hrp1] at h
       simp only [ok.injEq, Prod.mk.injEq] at h
       obtain ⟨hr, -, hrp⟩ := h
@@ -715,11 +812,12 @@ theorem add_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
     obtain ⟨e1, he1, h⟩ := bind_eq_ok h
     obtain ⟨⟨o2, s2, rp2⟩, h2, h⟩ := bind_eq_ok h
     simp only [uncurry_apply_pair] at h
-    obtain ⟨t2, st2, hs2, ht2, hl2, hc2⟩ := stage_octets_prefix MI hlaw
+    obtain ⟨t2, st2, hs2, _hr2⟩ := stage_octets_prefix MI hlaw
       { s with arenas := { s.arenas with stage := t1 } } { rp with staged := i1 } _ _ st1 ht1
       (by rw [hl1, hi1]; exact hroom1) oc hoc' h2
+    obtain ⟨ht2, hl2, hc2⟩ := _hr2
     subst hs2
-    rcases hc2 with ⟨ho2, hrp2, -⟩ | ⟨ho2, hfit2, hroom2, i2, hi2, hrp2, hP2⟩
+    rcases hc2 with ⟨ho2, hrp2, -⟩ | ⟨ho2, hfit2, hroom2, ⟨i2, hi2, hrp2, hP2⟩⟩
     · subst ho2; rw [hrp2] at h
       simp only [ok.injEq, Prod.mk.injEq] at h
       obtain ⟨hr, -, hrp⟩ := h
@@ -744,7 +842,8 @@ theorem add_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
           ((recordRows MI s)[i.val]'hil).owner_len.val)) rp.staged.val y.name.flat := by
       have := at_mid (st.val.take rp.staged.val) ((oc.val.drop ((recordRows MI s)[i.val]'hil).owner.val).take
           ((recordRows MI s)[i.val]'hil).owner_len.val) []
-      rw [List.append_nil, hseg, hrow.owner.2.2.2, hstl] at this
+      obtain ⟨-, -, -, hown_slice⟩ := hrow.owner
+      rw [List.append_nil, hseg, hown_slice, hstl] at this
       exact this
     have he1v := DnsResponderStore.add_val he1
     have he2v := DnsResponderStore.add_val he2
@@ -767,9 +866,10 @@ theorem add_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
     obtain ⟨e1, he1, h⟩ := bind_eq_ok h
     obtain ⟨⟨o2, s2, rp2⟩, h2, h⟩ := bind_eq_ok h
     simp only [uncurry_apply_pair] at h
-    obtain ⟨t2, st2, hs2, ht2, hl2, hc2⟩ := stage_octets_prefix MI hlaw s rp _ _ st hst hstg oc hoc' h2
+    obtain ⟨t2, st2, hs2, _hr1⟩ := stage_octets_prefix MI hlaw s rp _ _ st hst hstg oc hoc' h2
+    obtain ⟨ht2, hl2, hc2⟩ := _hr1
     subst hs2
-    rcases hc2 with ⟨ho2, hrp2, -⟩ | ⟨ho2, hfit2, hroom2, i2, hi2, hrp2, hP2⟩
+    rcases hc2 with ⟨ho2, hrp2, -⟩ | ⟨ho2, hfit2, hroom2, ⟨i2, hi2, hrp2, hP2⟩⟩
     · subst ho2; rw [hrp2] at h
       simp only [ok.injEq, Prod.mk.injEq] at h
       obtain ⟨hr, -, hrp⟩ := h

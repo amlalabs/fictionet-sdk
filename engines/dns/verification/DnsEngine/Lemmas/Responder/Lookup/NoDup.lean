@@ -85,8 +85,10 @@ theorem addresses_of_loop_x (MI : responder.Memory M Z R B O S X) (hlaw : DnsRes
             have hb2' : responder.resolve.Server.record_in_reply MI s rp row = ok false := by
               rw [← hb2f]; exact hb2
             obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-            obtain ⟨hm1, e1, e2, e3, hadd⟩ := add_inv MI hlaw hI part hph i .Own [] hi (fun a l h => by cases h)
+            have _hadd := add_inv MI hlaw hI part hph i .Own [] hi (fun a l h => by cases h)
               (addrRow_of_test MI hlaw hI.good part i hi hrow hcond) h1
+            have hm1 := _hadd.moves; have e1 := _hadd.rcode; have e2 := _hadd.aa; have e3 := _hadd.blocked
+            have hadd := _hadd.on_ok
             simp only [uncurry_apply_pair] at h
             obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
             split at h
@@ -98,7 +100,7 @@ theorem addresses_of_loop_x (MI : responder.Memory M Z R B O S X) (hlaw : DnsRes
                 intro L' hb'
                 obtain ⟨-, -, -, hadd'⟩ := add_built MI hlaw hI.good rp L part i .Own [] hi hb (open_mono ho hph)
                   (fun a l h => by cases h) h1
-                obtain ⟨hil, y, hy, hbL, -, -⟩ := hadd' _ (branch_cont hcf)
+                obtain ⟨hil, y, hy, _hr13⟩ := hadd' _ (branch_cont hcf); obtain ⟨hbL, -, -⟩ := _hr13
                 rw [← DnsResponderLookupNegative.built_unique hbL hb']
                 obtain ⟨hil', hrec⟩ := DnsResponderStore.record_ok_row MI hlaw s hI.good.sizes.records i hi
                 rw [hrec, ok.injEq] at hrow
@@ -206,7 +208,7 @@ theorem additional_x (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     {r s' rp'} (h : responder.resolve.Server.additional MI s rp = ok (r, s', rp')) (hr : r = .Ok ()) :
     XK MI s' rp' [] := by
   have hI0 := hI
-  obtain ⟨hg, hd, L, hb, hf, ho⟩ := hI
+  have _hs12 := hI; have hg := _hs12.good; have hd := _hs12.data; obtain ⟨L, hb, hf, ho⟩ := _hs12.rows
   obtain ⟨hn0, hg0, he0⟩ := ho
   have hq0 : XK MI s rp [] := by
     intro L' hb'
@@ -308,8 +310,10 @@ theorem referral_loop_x (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
         obtain ⟨b, -, h⟩ := bind_eq_ok h
         split at h
         · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-          obtain ⟨hm1, e1, e2, e3, hadd⟩ := add_inv MI hlaw hI .Authority hph i .Own [] hi
+          have _hadd := add_inv MI hlaw hI .Authority hph i .Own [] hi
             (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) h1
+          have hm1 := _hadd.moves; have e1 := _hadd.rcode; have e2 := _hadd.aa; have e3 := _hadd.blocked
+          have hadd := _hadd.on_ok
           simp only [uncurry_apply_pair] at h
           obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
           split at h
@@ -321,7 +325,7 @@ theorem referral_loop_x (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
               obtain ⟨L, hb, -, ho⟩ := hI.rows
               obtain ⟨-, -, -, hadd'⟩ := add_built MI hlaw hI.good rp L .Authority i .Own [] hi hb
                 (open_mono ho hph) (fun a l h => by cases h) h1
-              obtain ⟨hil, y, hy, hbL, -, -⟩ := hadd' _ (branch_cont hcf)
+              obtain ⟨hil, y, hy, _hr11⟩ := hadd' _ (branch_cont hcf); obtain ⟨hbL, -, -⟩ := _hr11
               obtain ⟨hil', hrec⟩ := DnsResponderStore.record_ok_row MI hlaw s hI.good.sizes.records i hi
               rw [hrec, ok.injEq] at hrow
               subst hrow
@@ -332,13 +336,13 @@ theorem referral_loop_x (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
               obtain ⟨hnd, hfrom⟩ := hK L hb
               rw [erows, eoct]
               refine ⟨nd_snoc hnd fun x hx => ?_, fun x hx => ?_⟩
-              · obtain ⟨j, hj, hjl, hjz, hjx⟩ := hfrom x hx
+              · obtain ⟨j, hj, hjl, _hr10⟩ := hfrom x hx; obtain ⟨hjz, hjx⟩ := _hr10
                 exact nodup_rows MI hI.good hj hil (by rw [hjz, hzi]) hjx hy
               · rcases List.mem_append.mp hx with hx | hx
-                · obtain ⟨j, hj, hjl, hjz, hjx⟩ := hfrom x hx
-                  exact ⟨j, by omega, hjl, hjz, hjx⟩
+                · obtain ⟨j, hj, hjl, _hr9⟩ := hfrom x hx; obtain ⟨hjz, hjx⟩ := _hr9
+                  exact ⟨j, by omega, hjl, ⟨hjz, hjx⟩⟩
                 · rw [List.mem_singleton] at hx; subst hx
-                  exact ⟨i.val, by omega, hil, hzi, hy⟩
+                  exact ⟨i.val, by omega, hil, ⟨hzi, hy⟩⟩
             exact ih .Authority s1 rp1 i1 r s' rp' (by rw [hm1.keeps.records_len]; omega) I1 le_rfl hK1 h
           · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
             obtain ⟨e, rfl⟩ := from_residual_err hr2
@@ -374,7 +378,7 @@ theorem referral_x (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   have hI' := hI.head responder.write.NOERROR rp.aa rp.blocked
   refine referral_loop_x MI hlaw z rr.owner _ .Answer s _ 0#usize r s' rp' le_rfl hI' (by simp [rank])
     (fun L hb => ?_) h
-  obtain ⟨-, -, L0, hb0, -, ho0⟩ := hI'
+  have _hs8 := hI'; obtain ⟨L0, hb0, -, ho0⟩ := _hs8.rows
   rw [← DnsResponderLookupNegative.built_unique hb0 hb, ho0.1]
   exact ⟨List.Pairwise.nil, fun x hx => by cases hx⟩
 
@@ -383,7 +387,7 @@ theorem referral_x (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
 theorem tout_inv {MI : responder.Memory M Z R B O S X} {config : responder.Config} {held : List Dns.RR}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hI : Inv MI config held .Answer s rp) :
     TOut MI s rp := by
-  obtain ⟨-, -, L0, hb0, -, ho0⟩ := hI
+  have _hs7 := hI; obtain ⟨L0, hb0, -, ho0⟩ := _hs7.rows
   intro L hb
   rw [← DnsResponderLookupNegative.built_unique hb0 hb, ho0.1, ho0.2.1, ho0.2.2]
   exact ⟨List.Pairwise.nil, List.Pairwise.nil⟩
@@ -395,7 +399,7 @@ theorem tout_of_adone (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponder
   rcases hD with ⟨s1, rp1, hI1, hadd⟩ | hneg
   · exact tout_of_xk List.Pairwise.nil (additional_x MI hlaw hI1 hadd rfl)
   · intro L hb
-    obtain ⟨-, -, h1, hg, he⟩ := hneg L hb
+    obtain ⟨_, _, h1, _hr6⟩ := hneg L hb; obtain ⟨hg, he⟩ := _hr6
     refine ⟨?_, by rw [hg, he]; exact List.Pairwise.nil⟩
     match hl : L.ns, h1 with
     | [y], _ => exact nd_single y
@@ -418,7 +422,8 @@ theorem twalk_done (hlaw : DnsResponderArena.MemoryLawful MI) (q : Dns.Message) 
   cases hon with
   | loop hf hfol => exact tout_inv (hR.ainv.head responder.write.SERVFAIL rp.aa rp.blocked).toInv
   | outsideFirst hf hst hzone hout =>
-    obtain ⟨hs1, st', bl, -, -, hrp⟩ := DnsResponderLookupReferral.outside_eq MI s rp at_ hout
+    obtain ⟨hs1, st', bl, _hr5⟩ := DnsResponderLookupReferral.outside_eq MI s rp at_ hout
+    obtain ⟨-, -, hrp⟩ := _hr5
     rw [hs1, hrp]
     cases bl
     · simp only [Bool.false_eq_true, ↓reduceIte]
@@ -436,24 +441,26 @@ theorem twalk_done (hlaw : DnsResponderArena.MemoryLawful MI) (q : Dns.Message) 
       rw [← DnsResponderStore.zoneRows_length MI (hg.toW MI none)]; exact hzl
     exact tout_of_adone MI hlaw (node_adone MI hlaw (hR.head first) _ at_ len hzlen hnI hn rfl)
   | node _ hst hzone hz ho hb2 hn =>
-    obtain ⟨-, -, hzl, hzlen, -⟩ := rzone MI hlaw hR hst hzone hz ho
+    obtain ⟨_, _, hzl, _hr4⟩ := rzone MI hlaw hR hst hzone hz ho; obtain ⟨hzlen, -⟩ := _hr4
     exact tout_of_adone MI hlaw (node_adone MI hlaw (hR.head first) _ at_ len hzlen hnI hn rfl)
   | ent _ hst hzone hz ho hb2 hb3 hneg =>
-    obtain ⟨-, -, hzl, hzlen, -⟩ := rzone MI hlaw hR hst hzone hz ho
+    obtain ⟨_, _, hzl, _hr3⟩ := rzone MI hlaw hR hst hzone hz ho; obtain ⟨hzlen, -⟩ := _hr3
     exact tout_of_adone MI hlaw (config := config) (held := held)
       (Or.inr (neg_end MI hlaw (hR.head first) _ hzlen _ hneg))
   | dname _ hst hzone hz ho _ hb3 hda hdn =>
-    obtain ⟨rest, hx, hzl, hzlen, hcont⟩ := rzone MI hlaw hR hst hzone hz ho
-    obtain ⟨hj0, y0, hd_lt, hrr0, hzz, hkk, -, -⟩ := DnsResponderLookupBuilt.dname_above_some MI hlaw hg _ _
+    obtain ⟨rest, hx, hzl, _hr2⟩ := rzone MI hlaw hR hst hzone hz ho; obtain ⟨hzlen, hcont⟩ := _hr2
+    obtain ⟨hj0, y0, _hdas⟩ := DnsResponderLookupBuilt.dname_above_some MI hlaw hg _ _
       at_ m rest hR.named.1 hx _ hda
-    obtain ⟨hil, y, t, hyr, -, -, hy39, hdone, hnext⟩ := DnsResponderLookupExact.dname_ainv MI hlaw (hR.head first)
+    have hd_lt := _hdas.in_records; have hrr0 := _hdas.rr_eq; have hzz := _hdas.zone_eq; have hkk := _hdas.kind_dname
+    obtain ⟨hil, y, t, _hda⟩ := DnsResponderLookupExact.dname_ainv MI hlaw (hR.head first)
       _ at_ len hd_lt (fun hj => hkk) m hR.named.1 hR.named.2.1 hR.named.2.2 hdn
+    have hyr := _hda.rr_eq; have hy39 := _hda.type_dname; have hdone := _hda.on_done; have hnext := _hda.on_next
     obtain ⟨A1, hA1, hc⟩ := hdone rfl
-    rcases hc with ⟨hI1, -⟩ | ⟨-, -, -, -, hI1⟩
+    rcases hc with ⟨hI1, -⟩ | ⟨-, -, -, ⟨-, hI1⟩⟩
     · exact tout_inv hI1.toInv
     · exact tout_inv hI1.toInv
   | absent _ hst hzone hz ho _ hb3 hda hn =>
-    obtain ⟨-, -, hzl, hzlen, -⟩ := rzone MI hlaw hR hst hzone hz ho
+    obtain ⟨_, _, hzl, _hr1⟩ := rzone MI hlaw hR hst hzone hz ho; obtain ⟨hzlen, -⟩ := _hr1
     exact tout_of_adone MI hlaw (absent_adone MI hlaw (hR.head first) _ at_ len hzlen hnI ask hn rfl)
 
 /-- The walk of `Server::follow`, name by name (`Follows`), ends with no two
@@ -483,12 +490,12 @@ theorem done_tail (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
     L.ns.Pairwise (fun a b => ¬ Dns.SameRR a b) ∧ L.gl.Pairwise (fun a b => ¬ Dns.SameRR a b) ∧
       L.ex.Pairwise (fun a b => ¬ Dns.SameRR a b) := by
   obtain ⟨I0, hrc0, hn0, hF⟩ := DnsResponderLookupMisc.done_start MI hc
-  obtain ⟨-, -, -, -, hq1, -, -, -, -, -, -, hkind, hclass, -, -, -, -, -, -, -, hB, -⟩ := hc
+  have hq1 := hc.question_eq; have hkind := hc.kind_eq; have hclass := hc.class_eq; have hB := hc.built
   have hR : RInv MI config (dataOf MI (DnsResponderLookup.staged0 s t)).held q [] q.qname
       (DnsResponderLookup.staged0 s t)
       (DnsResponderEchoed.echoReply Q.opt.isSome responder.write.NOERROR len1 asked) 0#usize
       (DnsResponderEchoed.echoReply Q.opt.isSome responder.write.NOERROR len1 asked).qname_len :=
-    ⟨I0, hn0, hrc0, hkind, hclass, rc_nil _ _⟩
+    { ainv := I0, named := hn0, rcode := hrc0, qtype := hkind, qclass := hclass, rc := rc_nil _ _ }
   obtain ⟨hns, hx⟩ := twalk MI hlaw m hq1 ask hF [] q.qname hR L hB
   exact ⟨hns, (List.pairwise_append.mp hx).1, (List.pairwise_append.mp hx).2.1⟩
 

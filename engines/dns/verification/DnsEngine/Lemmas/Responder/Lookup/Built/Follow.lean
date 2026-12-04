@@ -177,17 +177,27 @@ theorem stage_again_loop_content (fr len at_ : Usize) (out0 : Slice U8) (hfr : f
 
 /-- `stage_again` copies `len` staged octets from `fr` to the end of the
 staged octets, when they fit. -/
+structure StageAgainPrefixAt (MI : responder.Memory M Z R B O S X)
+    (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (fr len : Usize)
+    (st : Slice U8) (a : Usize) (s' : responder.Server M Z R B O S X) (rp' : responder.write.Reply)
+    (t : S) (st' : Slice U8) (i : Usize) : Prop where
+  server_eq : s' = { s with arenas := { s.arenas with stage := t } }
+  stage_ref : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t = ok st'
+  len_eq : st'.length = st.length
+  at_eq : a = rp.staged
+  reply_eq : rp' = { rp with staged := i }
+  staged_val : i.val = rp.staged.val + len.val
+  src_le : fr.val + len.val ≤ rp.staged.val
+  dst_le : i.val ≤ st.length
+  prefix_eq : st'.val.take i.val = st.val.take rp.staged.val ++ (st.val.drop fr.val).take len.val
+
 theorem stage_again_prefix (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (fr len : Usize)
     (st : Slice U8) (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st)
     {a : Usize} {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
     (h : responder.write.Server.stage_again MI s rp fr len = ok (some a, s', rp')) :
-    ∃ (t : S) (st' : Slice U8) (i : Usize), s' = { s with arenas := { s.arenas with stage := t } } ∧
-      MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t = ok st' ∧ st'.length = st.length ∧
-      a = rp.staged ∧ rp' = { rp with staged := i } ∧ i.val = rp.staged.val + len.val ∧
-      fr.val + len.val ≤ rp.staged.val ∧ i.val ≤ st.length ∧
-      st'.val.take i.val = st.val.take rp.staged.val ++ (st.val.drop fr.val).take len.val := by
-  obtain ⟨out, back, hm, hr, hback⟩ := hlaw.2.2.2.2.1 s.arenas.stage
+    ∃ (t : S) (st' : Slice U8) (i : Usize), StageAgainPrefixAt MI s rp fr len st a s' rp' t st' i := by
+  obtain ⟨out, back, hm, _hr6⟩ := hlaw.stage s.arenas.stage; obtain ⟨hr, hback⟩ := _hr6
   rw [hst, ok.injEq] at hr; subst hr
   unfold responder.write.Server.stage_again at h
   obtain ⟨⟨a1, a2⟩, hm1, h⟩ := bind_eq_ok h
@@ -221,7 +231,9 @@ theorem stage_again_prefix (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
       simp only [Slice.length]; rw [hv']
       exact DnsResponderEcho.copied_length _ _ _ _ _ (by simp [Slice.length] at *; omega)
         (by simp [Slice.length] at *; omega)
-    refine ⟨back out1, out1, i4, rfl, hback out1 hl1, hl1, ha.symm, rfl, hi4v, by omega, by omega, ?_⟩
+    refine ⟨back out1, out1, i4, {
+      server_eq := rfl, stage_ref := hback out1 hl1, len_eq := hl1, at_eq := ha.symm,
+      reply_eq := rfl, staged_val := hi4v, src_le := by omega, dst_le := by omega, prefix_eq := ?_ }⟩
     rw [hv', hi4v]
     unfold DnsResponderEcho.copied
     have hst1 : (st.val.take rp.staged.val).length = rp.staged.val := by
@@ -331,7 +343,7 @@ theorem dname_answer_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
   have hov : octetsOf MI s = wireOf oc.val := by
     obtain ⟨oc', hoc', hov⟩ := DnsResponderStore.octets_ok MI hlaw s
     have hoc1 : responder.store.Server.octets MI s1 = responder.store.Server.octets MI s := by
-      obtain ⟨t1, t2, he, -, -⟩ := hm1.keeps; rw [he]; rfl
+      obtain ⟨t1, t2, he, _hr5⟩ := hm1.keeps; obtain ⟨-, -⟩ := _hr5; rw [he]; rfl
     rw [hoc1, hoc', ok.injEq] at hoc; rw [hov, hoc]
   have hB : wireOf ((oc.val.drop ((recordRows MI s)[d.val]'hil).data.val).take
       ((recordRows MI s)[d.val]'hil).data_len.val) = t.flat := by
@@ -361,8 +373,11 @@ theorem dname_answer_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
     · intro _ _ impossible
       cases impossible
   rename_i nm
-  obtain ⟨t2, st2, i', hs2, hst2, hl2, hnm, hrp2, hi'v, hfit2, hi'le, hP2⟩ :=
+  obtain ⟨t2, st2, i', _hsap⟩ :=
     stage_again_prefix MI hlaw s1 rp1 at_ pre st1 hst1 h2
+  have hs2 := _hsap.server_eq; have hst2 := _hsap.stage_ref; have hl2 := _hsap.len_eq; have hnm := _hsap.at_eq
+  have hrp2 := _hsap.reply_eq; have hi'v := _hsap.staged_val; have hfit2 := _hsap.src_le; have hi'le := _hsap.dst_le
+  have hP2 := _hsap.prefix_eq
   obtain ⟨hm2, -, -⟩ := stage_again_moves MI hlaw s1 rp1 at_ pre rp1.staged.val le_rfl Ls1 hLs1 h2
   have I2 := inv_staged hlaw I1 (stage_again_shape MI hlaw s1 rp1 at_ pre h2) hm2
     (fun a ha st h' => by rw [hst1, ok.injEq] at h'; subst h'; rw [hrp2]; exact hi'le)
@@ -372,11 +387,12 @@ theorem dname_answer_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
   have hoc2 : MI.coreconvertAsRefSelf_OctetsSliceU8Inst.as_ref
       ({ s1 with arenas := { s1.arenas with stage := t2 } } : responder.Server M Z R B O S X).arenas.octets =
       ok oc := hoc
-  obtain ⟨t3, st3, hs3, hst3, hl3, hc3⟩ := stage_octets_prefix MI hlaw _ _ _ _ st2 hst2
+  obtain ⟨t3, st3, hs3, _hr4⟩ := stage_octets_prefix MI hlaw _ _ _ _ st2 hst2
     (by rw [hl2]; exact hi'le) oc hoc2 h3
+  obtain ⟨hst3, hl3, hc3⟩ := _hr4
   have hm3 := (stage_octets_moves MI hlaw _ { rp1 with staged := i' } _ _ i'.val le_rfl _
     (hm2.keeps.stageLen hLs1 hlaw) h3).1
-  rcases hc3 with ⟨ho3, hrp3, -⟩ | ⟨ho3, hfit3, hroom3, i'', hi''v, hrp3, hP3⟩
+  rcases hc3 with ⟨ho3, hrp3, -⟩ | ⟨ho3, hfit3, hroom3, ⟨i'', hi''v, hrp3, hP3⟩⟩
   · subst ho3
     simp [core.option.Option.is_none] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
@@ -399,7 +415,8 @@ theorem dname_answer_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
   have he5v := DnsResponderStore.add_val he5
   have he6v := DnsResponderStore.add_val he6
   -- the staged octets
-  obtain ⟨-, -, L1, ⟨st1', rows1, hst1', -, hstg1, -⟩, -⟩ := I1
+  obtain ⟨L1, ⟨st1', rows1, _hba⟩, -⟩ := I1.rows
+  have hst1' := _hba.stage_ref; have hstg1 := _hba.staged_le
   rw [hst1, ok.injEq] at hst1'; subst hst1'
   have hP1l : (st1.val.take rp1.staged.val).length = rp1.staged.val := by
     simp only [List.length_take, Slice.length] at hstg1 ⊢; omega
@@ -422,8 +439,12 @@ theorem dname_answer_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
     rwa [List.append_nil, hP1l] at this
   have hp13 : st1.val.take rp1.staged.val <+: st3.val.take i''.val := by rw [hP]; exact List.prefix_append _ _
   have hi''v' : i''.val = rp1.staged.val + i3.val := by simp only at hi''v; rw [hi''v, hi'v, hi3v]; omega
-  let x : Dns.RR := ⟨n0, fin16 responder.store.CNAME, fin16 ((recordRows MI s)[d.val]'hil).«class»,
-    fin32 ((recordRows MI s)[d.val]'hil).ttl, .cname m'⟩
+  let x : Dns.RR := {
+    «name» := n0,
+    type := fin16 responder.store.CNAME,
+    rclass := fin16 ((recordRows MI s)[d.val]'hil).«class»,
+    ttlRaw := fin32 ((recordRows MI s)[d.val]'hil).ttl,
+    rdata := .cname m' }
   have hx : ∀ st : Slice U8, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t3 = ok st →
       RowFlat (st.val.take i''.val)
         { «name» := { wire := { start := at_, «end» := e4 } }, kind := responder.store.CNAME,
@@ -431,21 +452,31 @@ theorem dname_answer_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
           data := { start := rp1.staged, «end» := e6 } } x := by
     intro st h'
     rw [hst3, ok.injEq] at h'; subst h'
-    refine ⟨by rw [DnsResponderStore.CNAME_val]; decide, rfl, rfl, rfl, ?_, ?_, ?_, ?_, ?_, hn0v, ?_⟩
-    · show e4.val = at_.val + n0.flat.length; rw [he4v, hn0l]
-    · show Dns.Wire.At _ at_.val n0.flat; exact at_prefix hp13 (hn0at st1 hst1)
-    · show e6.val = rp1.staged.val + (Dns.flatRData (.cname m')).length
-      show e6.val = rp1.staged.val + m'.flat.length
-      rw [he6v, he5v, hm'len, hi3v]; omega
-    · show Dns.Wire.At _ rp1.staged.val (Dns.flatRData (.cname m')); exact hatm
-    · show e6.val ≤ (st3.val.take i''.val).length
-      rw [hP, List.length_append, hP1l, ← wireOf_length (SA ++ SB), ← hm'flat, hm'len, he6v, he5v, hi3v]; omega
-    · show Dns.Wire.RData.Fits (Dns.rdataFormat (fin16 responder.store.CNAME).val _) (.cname m')
-      rw [DnsResponderStore.fin16_val, DnsResponderStore.CNAME_val, rdataFormat_cname]; exact hm'v
+    exact {
+      not_opt := by rw [DnsResponderStore.CNAME_val]; decide
+      type_eq := rfl
+      class_eq := rfl
+      ttl_eq := rfl
+      name_end := by show e4.val = at_.val + n0.flat.length; rw [he4v, hn0l]
+      name_at := by show Dns.Wire.At _ at_.val n0.flat; exact at_prefix hp13 (hn0at st1 hst1)
+      data_end := by
+        show e6.val = rp1.staged.val + (Dns.flatRData (.cname m')).length
+        show e6.val = rp1.staged.val + m'.flat.length
+        rw [he6v, he5v, hm'len, hi3v]; omega
+      data_at := by show Dns.Wire.At _ rp1.staged.val (Dns.flatRData (.cname m')); exact hatm
+      data_le := by
+        show e6.val ≤ (st3.val.take i''.val).length
+        rw [hP, List.length_append, hP1l, ← wireOf_length (SA ++ SB), ← hm'flat, hm'len, he6v, he5v, hi3v]; omega
+      name_valid := hn0v
+      rdata_fits := by
+        show Dns.Wire.RData.Fits (Dns.rdataFormat (fin16 responder.store.CNAME).val _) (.cname m')
+        rw [DnsResponderStore.fin16_val, DnsResponderStore.CNAME_val, rdataFormat_cname]; exact hm'v
+    }
   have g3 := I3.good
   have d3 := I3.data
-  obtain ⟨-, -, L3, hb3, hf3, ho3⟩ := I3
-  obtain ⟨e1, -, -, -, hpush⟩ := push_built MI hlaw _ _ L3 .Answer _ x hb3 ho3 hx h4
+  have _hs3 := I3; obtain ⟨L3, hb3, hf3, ho3⟩ := _hs3.rows
+  have _hpb := push_built MI hlaw _ _ L3 .Answer _ x hb3 ho3 hx h4
+  have e1 := _hpb.staged; have hpush := _hpb.built_ok
   have hm4 := push_moves MI hlaw _ _ .Answer _ 0 (Nat.zero_le _) h4
   obtain ⟨cf1, hcf1, h⟩ := bind_eq_ok h
   split at h
@@ -462,18 +493,21 @@ theorem dname_answer_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
   obtain ⟨g4, d4⟩ := keeps_good MI hm4.keeps g3
   have hfx : FromZones held x := by
     obtain ⟨-, hcl, htt⟩ := DnsResponderStore.rrOf_fields hrow.rr
-    refine Or.inr (Or.inr ⟨y, hyh, hy39, ?_, ?_, ?_, m', rfl, hm'v⟩)
+    refine Or.inr (Or.inr ⟨y, hyh, hy39, ⟨?_, ?_, ?_, ⟨m', rfl, hm'v⟩⟩⟩)
     · show (fin16 responder.store.CNAME).val = 5
       rw [DnsResponderStore.fin16_val, DnsResponderStore.CNAME_val]
     · show fin16 _ = y.rclass; rw [hcl]
     · show fin32 _ = y.ttlRaw; rw [htt]
   have hs4 : s4.arenas.stage = t3 := by
-    obtain ⟨-, rows3, -, hrows3, -⟩ := hb3
+    obtain ⟨_, rows3, _hba3⟩ := hb3
+    have hrows3 := _hba3.sections_ref
     obtain ⟨t4, rfl, -⟩ := push_spec MI hlaw _ _ .Answer _ rows3 hrows3 h4
     rfl
   have answerInv : Inv MI config held .Answer s4 rp4 :=
-    ⟨g4, by rw [d4, d3], _, hpush (branch_cont hcf1),
-      allFrom_add hf3 hfx (by simp [rank]), open_add _ ho3⟩
+    {
+      good := g4,
+      data := (by rw [d4, d3]),
+      rows := ⟨_, hpush (branch_cont hcf1), allFrom_add hf3 hfx (by simp [rank]), open_add _ ho3⟩ }
   split at h
   · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
@@ -483,8 +517,7 @@ theorem dname_answer_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
     refine ⟨fun h => (by cases h), fun a l hal => ?_⟩
     simp only [core.result.Result.Ok.injEq, responder.resolve.Step.Next.injEq] at hal
     obtain ⟨rfl, rfl⟩ := hal
-    refine ⟨answerInv,
-      m', hm'v, hm'len.symm, fun st h' => ?_⟩
+    refine ⟨answerInv, m', hm'v, ⟨hm'len.symm, fun st h' => ?_⟩⟩
     rw [hs4, hst3, ok.injEq] at h'; subst h'
     rw [e1]; exact hatm
 
@@ -642,7 +675,8 @@ theorem one_name_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
         split at h
         · exact absent_inv MI hlaw (hb1 b1) z at_ len hzl (hn.head rp.rcode b1 rp.blocked) ask h
         · rename_i d
-          obtain ⟨hj, y, hdl, -, -, hk, -⟩ := dname_above_some MI hlaw hI.good z st at_ m rest hmv hrest d ho1
+          obtain ⟨hj, y, _hdas⟩ := dname_above_some MI hlaw hI.good z st at_ m rest hmv hrest d ho1
+          have hdl := _hdas.in_records; have hk := _hdas.kind_dname
           exact dname_inv MI hlaw (hb1 b1) d at_ len hdl (fun hj' => hk) (hn.head rp.rcode b1 rp.blocked) h
   · obtain ⟨b1, -, h⟩ := bind_eq_ok h
     split at h
@@ -721,9 +755,15 @@ theorem built_empty (MI : responder.Memory M Z R B O S X) (s : responder.Server 
     (hA : rp.answers.val = 0) (hN : rp.authorities.val = 0) (hG : rp.glue.val = 0) (hE : rp.extra.val = 0) :
     Built MI s rp Secs.empty := by
   have := optN_le rp
-  refine ⟨st, rows, hst, hrows, hstg, by simp [Secs.empty, hA], by simp [Secs.empty, hN],
-    by simp [Secs.empty, hG], by simp [Secs.empty, hE], by omega, ?_, ?_, ?_, ?_⟩ <;>
-    simp [Secs.empty, hA, hN, hG, hE, List.slice]
+  exact ⟨st, rows, {
+    stage_ref := hst, sections_ref := hrows, staged_le := hstg,
+    answers_len := by simp [Secs.empty, hA], authorities_len := by simp [Secs.empty, hN],
+    glue_len := by simp [Secs.empty, hG], extra_len := by simp [Secs.empty, hE],
+    sections_fit := by omega,
+    answers_flat := by simp [Secs.empty, hA, List.slice],
+    authorities_flat := by simp [Secs.empty, hA, hN, List.slice],
+    glue_flat := by simp [Secs.empty, hA, hN, hG, List.slice],
+    extra_flat := by simp [Secs.empty, hA, hN, hG, hE, List.slice] }⟩
 
 /-- The shared invariant of the zone lookup: when `Server::follow` completes
 an answer from a reply with no record yet whose question's name is staged at
@@ -743,10 +783,14 @@ theorem follow_from_zones (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
   obtain ⟨sec, -, h⟩ := bind_eq_ok h
   obtain ⟨turns, -, h⟩ := bind_eq_ok h
   have I0 : Inv MI config (dataOf MI s).held .Answer s rp :=
-    ⟨hg, rfl, Secs.empty, hb, ⟨fun x hx => by simp [Secs.all, Secs.empty] at hx, fun x hx => by simp [Secs.empty] at hx⟩, ⟨rfl, rfl, rfl⟩⟩
-  obtain ⟨g, d, L, hb', hf, -⟩ := follow_loop_inv MI hlaw ask turns _ s rp 0#usize rp.qname_len true 0#usize _ s' rp'
+    {
+      good := hg,
+      data := rfl,
+      rows := ⟨Secs.empty, hb, ⟨fun x hx => by simp [Secs.all, Secs.empty] at hx, fun x hx => by simp [Secs.empty] at hx⟩, ⟨rfl, rfl, rfl⟩⟩ }
+  have _hs1 := follow_loop_inv MI hlaw ask turns _ s rp 0#usize rp.qname_len true 0#usize _ s' rp'
     le_rfl I0 hq h rfl
-  exact ⟨g, d, L, hb', hf⟩
+  have g := _hs1.good; have d := _hs1.data; obtain ⟨L, hb', hf, -⟩ := _hs1.rows
+  exact ⟨g, d, L, ⟨hb', hf⟩⟩
 
 end DnsResponderLookupBuilt
 

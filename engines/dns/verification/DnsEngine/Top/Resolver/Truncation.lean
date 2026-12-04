@@ -45,7 +45,7 @@ theorem restart_rows (s : Dns L S A C Q P X) (slot : Usize) :
   intro s' h
   unfold retry.Dns.restart at h
   ok_simp h
-  obtain ⟨s1, hs1, row, back, hmut, rfl⟩ := h
+  obtain ⟨s1, hs1, row, _hr7⟩ := h; obtain ⟨back, hmut, rfl⟩ := _hr7
   obtain ⟨hl, hn⟩ := clear_queries_rows s slot s1 hs1
   obtain ⟨hsl, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
   refine ⟨hn, by simp only; rw [hl], fun p hp => ?_⟩
@@ -69,7 +69,7 @@ theorem spend_rows (s : Dns L S A C Q P X) (slot : Usize) :
     fun p hp => Option.some.inj ((List.getElem?_eq_getElem _).symm.trans hp)
   split at h
   · ok_simp h
-    obtain ⟨i, -, i1, -, rfl⟩ := h
+    obtain ⟨i, _, i1, _hr6⟩ := h; obtain ⟨-, rfl⟩ := _hr6
     refine ⟨rfl, rfl, fun p hp => ⟨i, ?_⟩⟩
     simp only [hrowp p hp]
     exact DnsEngineTakeReplyRetry.set_get _ slot p _ hp
@@ -88,7 +88,7 @@ theorem retry_tcp_rows (s : Dns L S A C Q P X) (slot server : Usize) :
   intro s' h
   unfold retry.Dns.retry_tcp at h
   ok_simp h
-  obtain ⟨s1, hs1, row, back, hmut, i, -, h⟩ := h
+  obtain ⟨s1, hs1, row, _hr4⟩ := h; obtain ⟨back, hmut, i, _hr5⟩ := _hr4; obtain ⟨-, h⟩ := _hr5
   obtain ⟨o, -, h⟩ := h
   obtain ⟨hn1, hc1, hr1⟩ := restart_rows s slot s1 hs1
   obtain ⟨hsl, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
@@ -102,7 +102,7 @@ theorem retry_tcp_rows (s : Dns L S A C Q P X) (slot server : Usize) :
     { p with attempt_count := 0#usize, next := s.now, tcp := true, preferred := o } (by
       simp only [hrow]
       exact DnsEngineTakeReplyRetry.set_get _ slot _ _ hp1)
-  exact ⟨_, hrem, rfl, rfl, rfl, rfl⟩
+  exact ⟨_, hrem, rfl, ⟨rfl, rfl, rfl⟩⟩
 
 /-- RFC 2181 9 over every run: see the module comment. `bytes` are the
 reply's octets as the engine's message view reads them and `r` its decoding,
@@ -148,12 +148,13 @@ theorem truncated_replies_handled
     obtain ⟨rfl, -⟩ := htr
     exact ⟨by simp, fun _ _ => rfl, fun _ _ _ => Or.inl rfl⟩
   · ok_simp htr
-    obtain ⟨k, -, p, hp, act, hact, htr⟩ := htr
+    obtain ⟨k, _, p, _hr3⟩ := htr; obtain ⟨hp, act, hact, htr⟩ := _hr3
     obtain ⟨hsl, hpe⟩ := arr_index _ _ _ hp
     have hrowp : (st i).lookups.rows.val[slot.val]? = some p := by
       rw [hpe]; exact List.getElem?_eq_getElem _
-    obtain ⟨act0, hact0, hA1, -⟩ := DnsEngineTakeReplyHeader.classify_header_spec inst p route msg
+    obtain ⟨act0, _hch⟩ := DnsEngineTakeReplyHeader.classify_header_spec inst p route msg
       bytes r hoct hlen hdec hfit hadds hrows
+    have hact0 := _hch.ok_eq; have hA1 := _hch.on_tc
     rw [hact0, ok_eq_ok] at hact
     subst hact
     have hact1 := hA1 htc
@@ -169,7 +170,7 @@ theorem truncated_replies_handled
       rw [hact1] at htr
       unfold reply.Dns.again_over_tcp at htr
       ok_simp htr
-      obtain ⟨p1, -, cnt, -, htr⟩ := htr
+      obtain ⟨p1, _, cnt, _hr2⟩ := htr; obtain ⟨-, htr⟩ := _hr2
       split at htr
       · ok_simp htr
         obtain ⟨s1, -, htr⟩ := htr
@@ -182,9 +183,9 @@ theorem truncated_replies_handled
         obtain ⟨rfl, hs1e⟩ := htr
         rw [hs1e] at hs1
         obtain ⟨-, hrt⟩ := retry_tcp_rows (st i) slot k _ hs1
-        obtain ⟨p', hp', hreq, htcp, hac, hnext⟩ := hrt p hrowp
+        obtain ⟨p', hp', hreq, _hr1⟩ := hrt p hrowp; obtain ⟨htcp, hac, hnext⟩ := _hr1
         exact ⟨by simp, (fun _ h => by cases h),
-          fun _ _ _ => Or.inr ⟨rfl, slot, p, hslot, hrowp, p', hp', hreq, htcp, hac, hnext⟩⟩
+          fun _ _ _ => Or.inr ⟨rfl, slot, p, ⟨hslot, hrowp, p', ⟨hp', hreq, htcp, ⟨hac, hnext⟩⟩⟩⟩⟩
 
 #print axioms truncated_replies_handled
 

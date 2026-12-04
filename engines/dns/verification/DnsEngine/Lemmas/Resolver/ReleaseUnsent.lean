@@ -54,7 +54,7 @@ theorem unsend_loop0_spec (a : Array Sent A) (server count : Usize) :
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
         obtain ⟨hA, hfc⟩ := hc
         ok_simp h
-        obtain ⟨sent, hsent, i, hi, h⟩ := h
+        obtain ⟨sent, hsent, i, _hr25⟩ := h; obtain ⟨hi, h⟩ := _hr25
         obtain ⟨hsA, rfl⟩ := arr_index _ _ _ hsent
         split at h
         · rename_i hm
@@ -185,7 +185,7 @@ theorem unsend_row {cfg : Config P X} (p : Pending S A) (server : Usize)
     (hrow : RowOk cfg p) (hA : cfg.work_limit.val ≤ A.val) :
     Ok (lookup.unsend p server) (fun p' => RowOk cfg p' ∧ Unsent p p' server.val) := by
   intro p' h
-  have hc := hrow.2.2.2.2
+  have hc := hrow.count_ok
   have hscA : p.sent_count.val ≤ A.val := by have := hc.1; omega
   unfold lookup.unsend at h
   split at h
@@ -196,7 +196,7 @@ theorem unsend_row {cfg : Config P X} (p : Pending S A) (server : Usize)
   · rename_i hlt
     have hsS : server.val < S.val := by scalar_tac
     ok_simp h
-    obtain ⟨found, hfound, i, hi, h⟩ := h
+    obtain ⟨found, hfound, i, _hr24⟩ := h; obtain ⟨hi, h⟩ := _hr24
     obtain ⟨hiS, rfl⟩ := arr_index _ _ _ hi
     obtain ⟨-, hf2, hf3⟩ := unsend_loop0_spec p.sent server p.sent_count p.sent_count
       p.sent_count found hfound (le_refl _)
@@ -206,7 +206,8 @@ theorem unsend_row {cfg : Config P X} (p : Pending S A) (server : Usize)
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
       obtain ⟨hfc, hpos⟩ := hcond
       ok_simp h
-      obtain ⟨i1, hi1, a, ha, a1, ha1, i2, hi2, rfl⟩ := h
+      obtain ⟨i1, hi1, a, _hr22⟩ := h; obtain ⟨ha, a1, ha1, _hr23⟩ := _hr22
+      obtain ⟨i2, hi2, rfl⟩ := _hr23
       have hi1v := u32_pred hi1
       have hi2v := usize_pred hi2
       have hav := arr_update _ _ _ _ hsS ha
@@ -250,8 +251,14 @@ theorem unsend_row {cfg : Config P X} (p : Pending S A) (server : Usize)
       have hT : ∀ j, sendsIn (recordOf { p with sent := a1, sent_count := i2, tcp_sends := a }) j true +
           (if server.val = j then 1 else 0) = sendsIn (recordOf p) j true :=
         fun j => by have := hsd j true; simpa using this
-      obtain ⟨r1, r2, r3, r4, ⟨hw, hj⟩⟩ := hrow
-      refine ⟨⟨r1, r2, r3, r4, ⟨by simp only; omega, fun j => ⟨⟨?_, ?_⟩, fun hjS => ⟨?_, ?_⟩⟩⟩⟩,
+      have _hs21 := hrow; have r1 := _hs21.current; have r2 := _hs21.name_ok; have r3 := _hs21.not_axfr
+      have r4 := _hs21.udp_size_le; obtain ⟨hw, hj⟩ := _hs21.count_ok
+      refine ⟨{
+        current := r1,
+        name_ok := r2,
+        not_axfr := r3,
+        udp_size_le := r4,
+        count_ok := ⟨by simp only; omega, fun j => ⟨⟨?_, ?_⟩, fun hjS => ⟨?_, ?_⟩⟩⟩ },
         ⟨a1, i2, a, rfl⟩, fun j hjS => hts j hjS⟩
       · rw [hF j]; exact (hj j).1.1
       · have := hT j; have := (hj j).1.2; omega
@@ -312,7 +319,8 @@ theorem unsend_lookups (t t' : Dns L S A C Q P X) (h : U64) (remote : Endpoint)
     obtain ⟨slot, -, ht⟩ := ht
     split at ht
     · ok_simp ht
-      obtain ⟨p, -, sv, -, p1, back, -, p2, -, rfl⟩ := ht
+      obtain ⟨p, _, sv, _hr19⟩ := ht; obtain ⟨_, p1, back, _hr20⟩ := _hr19
+      obtain ⟨-, p2, -, rfl⟩ := _hr20
       rfl
     · rw [ok_eq_ok] at ht; subst ht; rfl
   · rw [ok_eq_ok] at ht; subst ht; rfl
@@ -357,7 +365,7 @@ theorem release_unsent_loop_spec (key : U64) (remote : Endpoint) :
     have : ¬ (left > 0#usize) := by scalar_tac
     simp only [this, ↓reduceIte, ok_eq_ok] at h
     subst h
-    exact ⟨q, sl, rfl, by simpa using hxs, rfl⟩
+    exact ⟨q, sl, rfl, ⟨by simpa using hxs, rfl⟩⟩
   | succ n ih =>
     intro i i1 i2 i3 o o1 q c sl s1 a a1 left hl xs hxs hn r h
     unfold Dns.release_unsent_loop at h
@@ -372,10 +380,13 @@ theorem release_unsent_loop_spec (key : U64) (remote : Endpoint) :
     | nil => simp at hn
     | cons x rest =>
       simp only [List.head?_cons, List.tail_cons] at h hq1
-      obtain ⟨i4, i5, i6, i7, o3, o4, q2, c1, s2, s3, a2, a3, hstep, h⟩ := h
+      obtain ⟨i4, i5, i6, _hr15⟩ := h; obtain ⟨i7, o3, o4, _hr16⟩ := _hr15
+      obtain ⟨q2, c1, s2, _hr17⟩ := _hr16; obtain ⟨s3, a2, a3, _hr18⟩ := _hr17
+      obtain ⟨hstep, h⟩ := _hr18
       rw [tcp_query_on_eq] at hstep
       ok_simp hstep
-      obtain ⟨o5, ho5, self, hself, r3, q3, hpush, hstep⟩ := hstep
+      obtain ⟨o5, ho5, self, _hr13⟩ := hstep; obtain ⟨hself, r3, q3, _hr14⟩ := _hr13
+      obtain ⟨hpush, hstep⟩ := _hr14
       subst ho5
       have hlen : rest.length < Q.val := by have := hxs.2.1; simp at this; omega
       obtain ⟨res, q3', hpush', hcase⟩ := QueueProofs.push_spec q1 rest hq1 x
@@ -390,7 +401,7 @@ theorem release_unsent_loop_spec (key : U64) (remote : Endpoint) :
         | some hh =>
           rw [hk] at hself
           have he := unsend_lookups _ _ hh remote hself
-          exact ⟨self.lookups, ⟨_, _, rfl, hself, rfl⟩, by rw [he]⟩
+          exact ⟨self.lookups, ⟨_, _, rfl, ⟨hself, rfl⟩⟩, by rw [he]⟩
       simp only at hpush hstep
       rw [hpush', ok_eq_ok, Prod.mk.injEq] at hpush
       obtain ⟨-, rfl⟩ := hpush
@@ -399,12 +410,14 @@ theorem release_unsent_loop_spec (key : U64) (remote : Endpoint) :
         · exact h3
         · omega
       simp only [Prod.mk.injEq] at hstep
-      obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hstep
+      obtain ⟨rfl, rfl, rfl, _hr10⟩ := hstep; obtain ⟨rfl, rfl, rfl, _hr11⟩ := _hr10
+      obtain ⟨rfl, rfl, rfl, _hr12⟩ := _hr11; obtain ⟨rfl, rfl, rfl⟩ := _hr12
       obtain ⟨left1, hleft1, h⟩ := h
       have hl1 : left1.val = n := by have := usize_pred hleft1; omega
-      obtain ⟨q', sl', hr, hq', hus⟩ := ih _ _ _ _ _ _ _ _ _ _ _ _ left1 hl1 (rest ++ [x]) hq3
+      obtain ⟨q', sl', hr, _hr9⟩ := ih _ _ _ _ _ _ _ _ _ _ _ _ left1 hl1 (rest ++ [x]) hq3
         (by simp at hn ⊢; omega) r h
-      refine ⟨q', sl', hr, ?_, ⟨sl1, hsl1, ?_⟩⟩
+      obtain ⟨hq', hus⟩ := _hr9
+      refine ⟨q', sl', hr, ⟨?_, ⟨sl1, hsl1, ?_⟩⟩⟩
       · rw [← drop_take_succ x rest n (by simp at hn; omega)]; exact hq'
       · rw [List.take_append_of_le_length (by simp at hn; omega)] at hus
         exact hus
@@ -427,15 +440,19 @@ theorem release_unsent_spec (s : Dns L S A C Q P X) (key : U64)
   | some remote =>
     right
     ok_simp h
-    obtain ⟨left, hleft, r0, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, hr, rfl⟩ := h
+    obtain ⟨left, hleft, r0, _hr5⟩ := h; obtain ⟨r1, r2, r3, _hr6⟩ := _hr5
+    obtain ⟨r4, r5, r6, _hr7⟩ := _hr6; obtain ⟨r7, r8, r9, _hr8⟩ := _hr7
+    obtain ⟨r10, r11, hr, rfl⟩ := _hr8
     have hlv : left.val = xs.length := by
       unfold fictionet_core.queue.Queue.impl.len at hleft
       rw [ok_eq_ok] at hleft; subst hleft; exact hxs.1
-    obtain ⟨q', sl', he, hq', hus⟩ := release_unsent_loop_spec (C := C) key remote xs.length _ _ _ _ _
+    obtain ⟨q', sl', he, _hr4⟩ := release_unsent_loop_spec (C := C) key remote xs.length _ _ _ _ _
       _ _ _ _ _ _ _ left hlv xs hxs (le_refl _) _ hr
+    obtain ⟨hq', hus⟩ := _hr4
     simp only [Prod.mk.injEq] at he
-    obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := he
-    exact ⟨remote, _, _, ho, rfl, by simpa using hq', by simpa using hus⟩
+    obtain ⟨rfl, rfl, rfl, _hr1⟩ := he; obtain ⟨rfl, rfl, rfl, _hr2⟩ := _hr1
+    obtain ⟨rfl, rfl, rfl, _hr3⟩ := _hr2; obtain ⟨rfl, rfl, rfl⟩ := _hr3
+    exact ⟨remote, _, _, ⟨ho, rfl, by simpa using hq', by simpa using hus⟩⟩
 
 
 end DnsResolverInv

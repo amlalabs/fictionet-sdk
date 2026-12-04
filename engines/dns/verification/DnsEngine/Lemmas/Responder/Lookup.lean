@@ -34,6 +34,27 @@ variable {M Z R B O S X : Type}
 /-- To a standard query of one question with EDNS VERSION 0 or no OPT and a
 QTYPE other than AXFR and IXFR, `answer` stages the question's name at the
 stage's front and goes on to `standard` with the reply echoing it. -/
+structure LookupRouteAt (MI : responder.Memory M Z R B O S X) (s0 : responder.Server M Z R B O S X)
+    (on : responder.Transport) (query out : Slice U8) (ask : responder.Ask) (st0 : Slice U8)
+    (m : Dns.Message) (q : Dns.Question) (Q : responder.read.Query) (asked : responder.read.Asked) : Prop where
+  read_ok : responder.read.read query = ok Q
+  id_val : Q.id.val = Dns.be16 (wireOf query.val) 0
+  flags_val : Q.flags.val = Dns.be16 (wireOf query.val) 2
+  kind_eq : asked.kind.val = q.qtype.val
+  class_eq : asked.class.val = q.qclass.val
+  name_valid : q.qname.Valid
+  opt_none : m.opt? = none → Q.opt_present = false ∧ Q.opt = none
+  opt_some : ∀ o, m.opt? = some o → Q.opt_present = true ∧ ∃ op, Q.opt = some op ∧
+    op.payload.val = o.udpPayloadSize.val ∧
+    op.ttl.val / 2 ^ 16 % 256 = o.version.val ∧ (op.ttl.val / 2 ^ 15 % 2 == 1) = o.dnssecOk
+  staged : ∃ back len1 s1, MI.coreconvertAsMutSelf_StageSliceU8Inst.as_mut s0.arenas.stage = ok (st0, back) ∧
+    MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref (back s1) = ok s1 ∧
+    len1.val = q.qname.flat.length ∧ s1.length = st0.length ∧
+    Dns.Wire.At (wireOf (s1.val.take len1.val)) 0 q.qname.flat ∧
+    responder.resolve.Server.answer MI s0 on query out ask =
+      responder.resolve.Server.standard MI { s0 with arenas := { s0.arenas with stage := back s1 } } Q
+        (echoReply Q.opt.isSome responder.write.NOERROR len1 asked) on out ask
+
 theorem lookup_route (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)
     (on : responder.Transport) (query out : Slice U8) (ask : responder.Ask)
     (hlaw : DnsResponderArena.MemoryLawful MI)
@@ -44,25 +65,14 @@ theorem lookup_route (MI : responder.Memory M Z R B O S X) (self : responder.Ser
     (hqr : m.header.qr = false) (hop : m.header.opcode.val = 0) (q : Dns.Question) (hq : m.question = [q])
     (hver0 : ∀ o, m.opt? = some o → o.version.val = 0)
     (hxfr : ¬ (q.qtype.val = 251 ∨ q.qtype.val = 252)) :
-    ∃ Q asked, responder.read.read query = ok Q ∧
-      Q.id.val = Dns.be16 (wireOf query.val) 0 ∧ Q.flags.val = Dns.be16 (wireOf query.val) 2 ∧
-      asked.kind.val = q.qtype.val ∧ asked.class.val = q.qclass.val ∧ q.qname.Valid ∧
-      (m.opt? = none → Q.opt_present = false ∧ Q.opt = none) ∧
-      (∀ o, m.opt? = some o → Q.opt_present = true ∧ ∃ op, Q.opt = some op ∧
-        op.payload.val = o.udpPayloadSize.val ∧
-        op.ttl.val / 2 ^ 16 % 256 = o.version.val ∧ (op.ttl.val / 2 ^ 15 % 2 == 1) = o.dnssecOk) ∧
-      ∃ back len1 s1, MI.coreconvertAsMutSelf_StageSliceU8Inst.as_mut self.arenas.stage = ok (st0, back) ∧
-        MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref (back s1) = ok s1 ∧
-        len1.val = q.qname.flat.length ∧ s1.length = st0.length ∧
-        Dns.Wire.At (wireOf (s1.val.take len1.val)) 0 q.qname.flat ∧
-        responder.resolve.Server.answer MI self on query out ask =
-          responder.resolve.Server.standard MI { self with arenas := { self.arenas with stage := back s1 } } Q
-            (echoReply Q.opt.isSome responder.write.NOERROR len1 asked) on out ask := by
-  obtain ⟨h12, hqr8, Q, evs, hread, hid, hfl, hqdQ, hW, hopQ, hk, hn, hs, hev⟩ :=
-    DnsResponderBare.decoded_reads query hmax m hd hqr
-  obtain ⟨asked, hfirst, hstart, hkind, hclass, hat, hle, hv⟩ :=
-    DnsResponderEcho.first_asked query m hd Q evs hk hev q [] hq
-  obtain ⟨s, back, hm, hr, hb⟩ := hlaw.2.2.2.2.1 self.arenas.stage
+    ∃ Q asked, LookupRouteAt MI self on query out ask st0 m q Q asked := by
+  obtain ⟨h12, hqr8, Q, _hr12⟩ := DnsResponderBare.decoded_reads query hmax m hd hqr
+  obtain ⟨evs, hread, hid, _hr13⟩ := _hr12; obtain ⟨hfl, hqdQ, hW, _hr14⟩ := _hr13
+  obtain ⟨hopQ, hk, hn, _hr15⟩ := _hr14; obtain ⟨hs, hev⟩ := _hr15
+  obtain ⟨asked, _hfa⟩ := DnsResponderEcho.first_asked query m hd Q evs hk hev q [] hq
+  have hfirst := _hfa.first_eq; have hstart := _hfa.start_12; have hkind := _hfa.kind_eq; have hclass := _hfa.class_eq
+  have hat := _hfa.name_at; have hle := _hfa.name_fits; have hv := _hfa.name_valid
+  obtain ⟨s, back, hm, _hr11⟩ := hlaw.stage self.arenas.stage; obtain ⟨hr, hb⟩ := _hr11
   rw [hst0, ok.injEq] at hr
   subst hr
   have hfl' : q.qname.flat.length ≤ 255 := by rw [Dns.Wire.length_flat]; exact hv.2
@@ -70,10 +80,11 @@ theorem lookup_route (MI : responder.Memory M Z R B O S X) (self : responder.Ser
     rw [Dns.Wire.length_flat]; unfold Dns.Name.wireLength
     clear hat hle hfl' hv
     induction q.qname <;> simp_all; omega
-  obtain ⟨r, cur', hexp, hrr, hcur⟩ := DnsResponderEcho.expand_flat query 0#usize (by omega) q.qname hv.1
+  obtain ⟨r, cur', hexp, _hr10⟩ := DnsResponderEcho.expand_flat query 0#usize (by omega) q.qname hv.1
     asked.name.start 0#usize 0#usize st0 (by rw [hstart]; exact hat) (by rw [hstart]; exact hle)
     (by simp; omega) (by simp only [Slice.length] at hstl ⊢; simp; omega) (by omega)
     (by simp; simp [Slice.length] at hle; omega)
+  obtain ⟨hrr, hcur⟩ := _hr10
   have hrv : r.val = q.qname.flat.length := by rw [hrr]; simp
   have hcl : cur'.length = st0.length := by
     have := DnsResponderEcho.copied_length query.val st0.val asked.name.start.val
@@ -102,7 +113,7 @@ theorem lookup_route (MI : responder.Memory M Z R B O S X) (self : responder.Ser
       cases ho : m.opt? with
       | none => rw [(hn ho).2] at hQo; cases hQo
       | some o =>
-        obtain ⟨-, op', hQo', -, hver, -⟩ := hs o ho
+        obtain ⟨_, op', hQo', _hr9⟩ := hs o ho; obtain ⟨-, hver, -⟩ := _hr9
         rw [hQo] at hQo'; cases hQo'
         have h0 := hver0 o ho
         simp only [versionOk, hQo, beq_iff_eq]
@@ -110,8 +121,10 @@ theorem lookup_route (MI : responder.Memory M Z R B O S X) (self : responder.Ser
   have hk' : ¬ (asked.kind.val = 251 ∨ asked.kind.val = 252) := by rw [hkind]; exact hxfr
   rw [hvok] at hroute
   simp only [↓reduceIte, hk'] at hroute
-  exact ⟨Q, asked, hread, hid, hfl, hkind, hclass, hv, hn, hs, back, r, cur', hm, hb cur' hcl, hrv, hcl, hatq,
-    hroute⟩
+  exact ⟨Q, asked, {
+    read_ok := hread, id_val := hid, flags_val := hfl, kind_eq := hkind, class_eq := hclass,
+    name_valid := hv, opt_none := hn, opt_some := hs,
+    staged := ⟨back, r, cur', ⟨hm, hb cur' hcl, hrv, ⟨hcl, hatq, hroute⟩⟩⟩ }⟩
 
 /-- The reply `standard` sends when the lookup runs out of room: SERVFAIL,
 AA clear, the question and nothing else (RFC 1035 4.1.1). -/
@@ -153,7 +166,7 @@ theorem standard_cases (MI : responder.Memory M Z R B O S X) (s : responder.Serv
     · exact hcls (Or.inr (by scalar_tac))
   simp only [hc, Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨⟨r, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-  refine ⟨r, s1, rp1, h1, ?_⟩
+  refine ⟨r, s1, rp1, ⟨h1, ?_⟩⟩
   simp only [uncurry_apply_pair] at h
   have hroom : ∀ (st : Slice U8), MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s1.arenas.stage = ok st →
       (do
@@ -196,7 +209,7 @@ theorem standard_cases (MI : responder.Memory M Z R B O S X) (s : responder.Serv
       obtain ⟨stg, hstg, h⟩ := bind_eq_ok h
       obtain ⟨⟨b, out1⟩, hcp, h⟩ := bind_eq_ok h
       simp only [uncurry_apply_pair] at h
-      refine Or.inr (Or.inl ⟨a, l, rfl, stg, b, hstg, ?_⟩)
+      refine Or.inr (Or.inl ⟨a, l, rfl, ⟨stg, b, hstg, ?_⟩⟩)
       cases b
       · simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl, rfl⟩ := h
@@ -213,6 +226,20 @@ theorem standard_cases (MI : responder.Memory M Z R B O S X) (s : responder.Serv
 /-- `finish` on the reply that echoes the question and holds nothing else,
 for a state whose stage holds the question's name in full at its front: the
 reply with the question (and OPT when the query had one) goes out whole. -/
+structure EchoFinishAt (MI : responder.Memory M Z R B O S X) (s1 : responder.Server M Z R B O S X)
+    (Q : responder.read.Query) (on : responder.Transport) (out : Slice U8)
+    (asked : responder.read.Asked) (q : Dns.Question) (rcode : Std.U16) (r : Std.Usize)
+    (len : Std.Usize) (s' : responder.Server M Z R B O S X) (out' : Slice U8) : Prop where
+  finish_ok : responder.write.Server.finish MI s1 Q
+    (echoReply Q.opt.isSome rcode r asked) on out = ok (.Reply len, s', out')
+  frame : DnsResponderBare.Frame MI s1 s'
+  out_len : out'.length = out.length
+  wrote : Wrote len out' (echoMsg s1.config.udp_payload Q rcode q)
+  fits : Dns.Wire.MessageFits (echoMsg s1.config.udp_payload Q rcode q)
+  sender_rules : Dns.SenderRules (echoMsg s1.config.udp_payload Q rcode q)
+  rcode_val : (echoMsg s1.config.udp_payload Q rcode q).rcode = rcode.val
+  len_le : (Dns.Encode.message (echoMsg s1.config.udp_payload Q rcode q)).length ≤ 288
+
 theorem echo_finish_at (MI : responder.Memory M Z R B O S X) (s1 : responder.Server M Z R B O S X)
     (Q : responder.read.Query) (on : responder.Transport) (out : Slice U8)
     (asked : responder.read.Asked) (q : Dns.Question) (rcode : Std.U16) (r : Std.Usize)
@@ -226,32 +253,31 @@ theorem echo_finish_at (MI : responder.Memory M Z R B O S X) (s1 : responder.Ser
     (hv : q.qname.Valid) (ht : q.qtype.val = asked.kind.val) (hc : q.qclass.val = asked.class.val)
     (hrc : rcode.val ≤ Dns.Rcode.yxDomain ∨ (rcode.val = Dns.Rcode.badVers ∧ Q.opt.isSome = true))
     (hout : 65535 ≤ out.length) (hout' : out.length + 65600 ≤ Usize.max) :
-    ∃ len self' out', responder.write.Server.finish MI s1 Q
-        (echoReply Q.opt.isSome rcode r asked) on out = ok (.Reply len, self', out') ∧
-      DnsResponderBare.Frame MI s1 self' ∧ out'.length = out.length ∧
-      Wrote len out' (echoMsg s1.config.udp_payload Q rcode q) ∧
-      Dns.Wire.MessageFits (echoMsg s1.config.udp_payload Q rcode q) ∧
-      Dns.SenderRules (echoMsg s1.config.udp_payload Q rcode q) ∧
-      (echoMsg s1.config.udp_payload Q rcode q).rcode = rcode.val ∧
-      (Dns.Encode.message (echoMsg s1.config.udp_payload Q rcode q)).length ≤ 288 := by
+    ∃ len s' out', EchoFinishAt MI s1 Q on out asked q rcode r len s' out' := by
   have hfl : q.qname.flat.length ≤ 255 := by rw [Dns.Wire.length_flat]; exact hv.2
   have hpre : DnsResponderFinish.PreStaged MI s1 (echoReply Q.opt.isSome rcode r asked) [q] [] [] ([] ++ []) := by
-    refine ⟨cur, rows, hst, hrows, ?_, hmax0, h1, rfl, rfl, by simp [echoReply], ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨cur, rows, {
+      stage_ref := hst, sections_ref := hrows, staged_room := ?_, stage_max := hmax0,
+      sections_pos := h1, answers_len := rfl, authorities_len := rfl, additional_len := by simp [echoReply],
+      sections_fit := ?_, echo_true := ?_, echo_false := ?_, answers_flat := ?_, authorities_flat := ?_,
+      additional_flat := ?_ }⟩
     · simp only [echoReply]; rw [hrv]; omega
     · simp only [echoReply]; simp only [Slice.length] at h1 ⊢
       cases Q.opt.isSome
       · simp
       · simp; omega
     · intro _
-      exact ⟨q.qname, q.qtype, q.qclass, rfl, by simpa [echoReply] using hatq, by simp [echoReply, hrv],
-        hv, by simp [echoReply, ht], by simp [echoReply, hc]⟩
+      exact ⟨q.qname, q.qtype, q.qclass, ⟨rfl, by simpa [echoReply] using hatq, by simp [echoReply, hrv], ⟨hv, by simp [echoReply, ht], by simp [echoReply, hc]⟩⟩⟩
     · intro h; simp [echoReply] at h
     · simp [echoReply, List.slice]
     · simp [echoReply, List.slice]
     · simp [echoReply, List.slice]
   have hid : Q.id.val < 2 ^ 16 := by scalar_tac
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ := header_of Q.id.val (flagsAT Q.flags.val rcode.val false false)
+  have _hhdr := header_of Q.id.val (flagsAT Q.flags.val rcode.val false false)
     hid (flagsAT_lt _ _ _ _)
+  have a1 := _hhdr.id_val; have a2 := _hhdr.qr; have a3 := _hhdr.opcode_val; have a4 := _hhdr.aa
+  have a5 := _hhdr.tc; have a6 := _hhdr.rd; have a7 := _hhdr.ra; have a8 := _hhdr.z_val
+  have a9 := _hhdr.rcode_val
   have hz : (hdrOf Q rcode).z.val < 4 := by
     simp only [hdrOf]; rw [a8, fa_z]; omega
   have hqr : (hdrOf Q rcode).qr = true := by
@@ -305,17 +331,17 @@ theorem echo_finish_at (MI : responder.Memory M Z R B O S X) (s1 : responder.Ser
         List.append_nil, Dns.Encode.additional, Dns.Encode.opt, optOf, List.length_append,
         Dns.Wire.length_beBytes, List.length_singleton, Bool.false_eq_true]
       omega
-  obtain ⟨room, hroom, len, self'', out', hfin, hfr, hol, hsent⟩ := DnsResponderFinish.finish_gen MI
+  obtain ⟨room, hroom, len, _hr7⟩ := DnsResponderFinish.finish_gen MI
     s1 Q (echoReply Q.opt.isSome rcode r asked)
     on [q] [] [] [] [] hlaw hpre rfl rfl (by simp [echoReply]; exact hrc16)
     (by rw [hoptfor]; simpa [echoReply, hdrOf] using hfits)
     (by rw [hoptfor]; simpa [echoReply, hdrOf] using hsend)
     (by rw [hoptfor]; simpa [echoReply, hdrOf] using hrules)
     out hout hout'
+  obtain ⟨self'', out', hfin, _hr8⟩ := _hr7; obtain ⟨hfr, hol, hsent⟩ := _hr8
   obtain ⟨-, hroom512⟩ : ∃ l, 512 ≤ room.val := by
     obtain ⟨l, hl, hlv⟩ := DnsResponderError.limit_ge on Q s1.config.udp_payload
     rw [hroom, ok.injEq] at hl; subst hl; exact ⟨room, hlv⟩
-  refine ⟨len, self'', out', hfin, hfr, hol, ?_⟩
   rw [hoptfor] at hsent
   have hE : DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
       Dns.beBytes 2 (flagsAT Q.flags.val (echoReply Q.opt.isSome rcode r asked).rcode.val
@@ -325,7 +351,11 @@ theorem echo_finish_at (MI : responder.Memory M Z R B O S X) (s1 : responder.Ser
     simp [echoMsg, echoReply, hdrOf]
   rw [hE] at hsent
   rcases hsent with ⟨-, hw⟩ | ⟨hbig, -⟩ | ⟨hbig, -⟩
-  · exact ⟨hw, by simpa [echoMsg] using hfits, by simpa [echoMsg] using hsend, hrcv, hlenE⟩
+  · exact ⟨len, self'', out', {
+      finish_ok := hfin, frame := hfr, out_len := hol, wrote := hw,
+      fits := by simpa [echoMsg] using hfits,
+      sender_rules := by simpa [echoMsg] using hsend,
+      rcode_val := hrcv, len_le := hlenE }⟩
   · omega
   · omega
 
@@ -338,8 +368,7 @@ theorem frame_staged (MI : responder.Memory M Z R B O S X) (self : responder.Ser
     (hst0 : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref self.arenas.stage = ok st0)
     (ht : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t = ok s1) (hl : s1.length = st0.length) :
     DnsResponderBare.Frame MI self (staged0 self t) :=
-  ⟨t, self.arenas.sections, self.scratch, rfl,
-    fun x hx => by rw [hst0, ok.injEq] at hx; subst hx; exact ⟨s1, ht, hl⟩, fun x hx => ⟨x, hx, rfl⟩⟩
+  ⟨t, self.arenas.sections, self.scratch, ⟨rfl, fun x hx => by rw [hst0, ok.injEq] at hx; subst hx; exact ⟨s1, ht, hl⟩, fun x hx => ⟨x, hx, rfl⟩⟩⟩
 
 theorem rowsShort_staged (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X) (t : S)
     (h : RowsShort MI self) : RowsShort MI (staged0 self t) := fun i row hr => h i row hr
@@ -399,13 +428,20 @@ theorem lookupServes_of_done (MI : responder.Memory M Z R B O S X)
   intro config s on query out ask o s' out' m q hg hout hout' hq hd hqr hop hq1 hver0 hxfr hcls hrun
   obtain ⟨⟨st0, hst0, hstl, hmax0⟩, ⟨rows, hrows⟩, hrows1, hzones⟩ := hready config s hg
   have hmax : query.val.length + 65600 ≤ Usize.max := by simpa [Slice.length] using hq
-  obtain ⟨Q, asked, hread, hid, hfl, hkind, hclass, hv, hn, hs, back, len1, s1, hm, hb, hlen1, hl1, hat1, hroute⟩ :=
+  obtain ⟨Q, asked, _hlr⟩ :=
     lookup_route MI s on query out ask hlaw st0 hst0 hstl hmax0 hmax m hd hqr hop q hq1 hver0 hxfr
+  have hread := _hlr.read_ok; have hid := _hlr.id_val; have hfl := _hlr.flags_val
+  have hkind := _hlr.kind_eq; have hclass := _hlr.class_eq; have hv := _hlr.name_valid
+  have hn := _hlr.opt_none; have hs := _hlr.opt_some
+  obtain ⟨back, len1, s1, _hst⟩ := _hlr.staged
+  obtain ⟨hm, hb, hlen1, _hst2⟩ := _hst
+  obtain ⟨hl1, hat1, hroute⟩ := _hst2
   rw [hroute] at hrun
   have hcls' : ¬ ((echoReply Q.opt.isSome responder.write.NOERROR len1 asked).qclass.val = 0 ∨
       254 ≤ (echoReply Q.opt.isSome responder.write.NOERROR len1 asked).qclass.val) := by
     simp only [echoReply]; rw [hclass]; exact hcls
-  obtain ⟨r, self1, rp1, hfol, hcase⟩ := standard_cases MI _ Q _ on out ask hcls' hrun
+  obtain ⟨r, self1, rp1, _hr6⟩ := standard_cases MI _ Q _ on out ask hcls' hrun
+  obtain ⟨hfol, hcase⟩ := _hr6
   have hfr0 := frame_staged MI s st0 s1 (back s1) hst0 hb hl1
   have hL0 : StageLen MI (staged0 s (back s1)) st0.length := by
     intro x hx; rw [hb, ok.injEq] at hx; subst hx; exact hl1
@@ -415,27 +451,31 @@ theorem lookupServes_of_done (MI : responder.Memory M Z R B O S X)
     (rowsShort_staged MI s _ (hshort config s hg)) (by simp only [echoReply]; omega) hfol
   have hfr1 := DnsResponderFinish.Frame.trans hfr0 hmv.keeps.frame
   have hgood : ∀ s2, DnsResponderBare.Frame MI s s2 → Good config s2 := fun s2 h => hframe config s s2 hg h
-  rcases hcase with ⟨-, hfin⟩ | ⟨a, l, rfl, st, b, hst, hcp, rfl, rfl⟩ | ⟨hdn, hroom, hfin⟩
+  rcases hcase with ⟨-, hfin⟩ | ⟨a, l, rfl, ⟨st, b, hst, ⟨hcp, rfl, rfl⟩⟩⟩ | ⟨hdn, hroom, hfin⟩
   · -- SERVFAIL
     have hrp : failedOf rp1 = echoReply Q.opt.isSome responder.write.SERVFAIL len1 asked := by
-      obtain ⟨-, -, hq', he', ht', hc', ho', -⟩ := hmv
+      have _hs5 := hmv; have hq' := _hs5.qname_len; have he' := _hs5.echo; have ht' := _hs5.qtype
+      have hc' := _hs5.qclass; have ho' := _hs5.opt
       cases rp1; simp only [echoReply] at hq' he' ht' hc' ho'
       simp [failedOf, echoReply, hq', he', ht', hc', ho']
     rw [hrp] at hfin
     obtain ⟨cur, hcur, hcl, hctk⟩ := hmv.keeps.stage hb
     obtain ⟨rows1, hrows1', hrl⟩ : ∃ rows1, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref
         self1.arenas.sections = ok rows1 ∧ rows1.length = rows.length := by
-      obtain ⟨t, t2, he, -, hsec⟩ := hmv.keeps
+      obtain ⟨t, t2, he, _hr4⟩ := hmv.keeps; obtain ⟨-, hsec⟩ := _hr4
       obtain ⟨rs', h', hl'⟩ := hsec rows hrows
       exact ⟨rs', by rw [he]; exact h', hl'⟩
-    have hcfg : self1.config = s.config := by obtain ⟨t, t2, he, -, -⟩ := hmv.keeps; rw [he]
-    obtain ⟨len, self', out1, hfin', hfr2, hol, hw, hfits, hsend, hrcv, hlenE⟩ := echo_finish_at MI self1 Q on out
+    have hcfg : self1.config = s.config := by obtain ⟨t, t2, he, _hr3⟩ := hmv.keeps
+                                              obtain ⟨-, -⟩ := _hr3; rw [he]
+    obtain ⟨len, self', out1, _hef⟩ := echo_finish_at MI self1 Q on out
       asked q responder.write.SERVFAIL len1 hlaw cur hcur (by omega) (by omega) rows1 hrows1'
       (by rw [hrl]; exact hrows1 rows hrows) (by rw [hctk]; exact hat1) hlen1 hv hkind.symm hclass.symm
       (Or.inl (by
         have h2 : responder.write.SERVFAIL.val = 2 := by unfold responder.write.SERVFAIL; rfl
         have hyx : Dns.Rcode.yxDomain = 6 := rfl
         omega)) hout hout'
+    have hfin' := _hef.finish_ok; have hfr2 := _hef.frame; have hol := _hef.out_len; have hw := _hef.wrote
+    have hfits := _hef.fits; have hsend := _hef.sender_rules; have hrcv := _hef.rcode_val; have hlenE := _hef.len_le
     rw [hfin', ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at hfin
     obtain ⟨rfl, rfl, rfl⟩ := hfin
     have hfr3 := DnsResponderFinish.Frame.trans hfr1 hfr2
@@ -445,8 +485,9 @@ theorem lookupServes_of_done (MI : responder.Memory M Z R B O S X)
     rw [hcfg] at hw hfits hsend hrcv hlenE
     have haa : (echoMsg s.config.udp_payload Q responder.write.SERVFAIL q).header.aa = false := by
       have hid' : Q.id.val < 2 ^ 16 := by scalar_tac
-      obtain ⟨-, -, -, a4, -⟩ := header_of Q.id.val
+      have _hhdr := header_of Q.id.val
         (flagsAT Q.flags.val responder.write.SERVFAIL.val false false) hid' (flagsAT_lt _ _ _ _)
+      have a4 := _hhdr.aa
       simp only [echoMsg, hdrOf, DnsResponderTrunc.reply]
       rw [a4, fa_aa]; rfl
     obtain ⟨hopq, hra, hsup⟩ := DnsResponderAnswerAll.resp_facts config addresses (dataOf MI s)
@@ -454,7 +495,7 @@ theorem lookupServes_of_done (MI : responder.Memory M Z R B O S X)
       responder.write.SERVFAIL hfits hsend len out1 hw (by omega) (by rw [hrcv, hsf]; decide) ?_ ?_ ?_ ?_
     · intro h; rw [(hn h).2]; rfl
     · intro o ho
-      obtain ⟨hpres, op, hQo, -, hver, hdo⟩ := hs o ho
+      obtain ⟨hpres, op, hQo, _hr2⟩ := hs o ho; obtain ⟨-, hver, hdo⟩ := _hr2
       refine ⟨by simp [hQo], by rw [doOf_eq Q op hQo]; exact hdo,
         ⟨fun h => absurd (hver0 o ho) h, fun h => ?_⟩⟩
       rw [hrcv, hsf] at h; exact absurd h (by decide)
@@ -467,8 +508,9 @@ theorem lookupServes_of_done (MI : responder.Memory M Z R B O S X)
     have hstl1 : st.length = st0.length := by
       obtain ⟨cur, hcur, hcl, -⟩ := hmv.keeps.stage hb
       rw [hst, ok.injEq] at hcur; subst hcur; rw [hcl, hl1]
-    obtain ⟨b', out1, hc', hiff, hb1, -⟩ := DnsResponderEcho.copy_spec st out a l 0#usize
+    obtain ⟨b', out1, hc', _hr1⟩ := DnsResponderEcho.copy_spec st out a l 0#usize
       (slice_len_le out) (slice_len_le st)
+    obtain ⟨hiff, hb1, -⟩ := _hr1
     rw [hcp, ok.injEq, Prod.mk.injEq] at hc'
     obtain ⟨rfl, rfl⟩ := hc'
     have hfit1 : a.val + l.val ≤ st.length := by rw [hstl1]; exact hal

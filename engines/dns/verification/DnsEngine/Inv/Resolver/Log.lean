@@ -537,8 +537,27 @@ theorem Inv2.frame {m : Nat} {tr : List (LEv S)}
     intro hh d; funext x; cases x with
     | Query h' r id q o => cases r <;> simp [qTcpTo, hsrc]
     | _ => rfl
-  refine ⟨hsl, hlive ▸ h.handles, hlive ▸ h.begun, hlive ▸ h.servers, ?_, hnow ▸ h.clock, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine {
+    slots := hsl,
+    handles := hlive ▸ h.handles,
+    begun := hlive ▸ h.begun,
+    servers := hlive ▸ h.servers,
+    queries := ?_,
+    clock := hnow ▸ h.clock,
+    backoff := ?_,
+    armed := ?_,
+    counted := ?_,
+    strays := ?_,
+    sendsCap := ?_,
+    capped := ?_,
+    worked := ?_,
+    workCap := ?_,
+    rowsGood := ?_,
+    countedGe := ?_,
+    optOk := ?_,
+    fails := ?_,
+    keysOk := ?_,
+    tcpGe := ?_ }
   · intro ys hys hh route id q opt hm
     obtain ⟨xs, hxs, hf, -⟩ := hq ys hys
     rw [hlive]
@@ -620,9 +639,12 @@ theorem Inv2.live_capped {m : Nat} {tr : List (LEv S)}
     exact Nat.zero_le _
 
 /-- Rows that differ only in what `Inv2` does not read. -/
-def SameRow (p p' : Pending S A) : Prop :=
-  p'.request = p.request ∧ p'.current = p.current ∧ p'.server_next = p.server_next ∧
-    p'.udp_sends = p.udp_sends ∧ p'.remaining.val ≤ p.remaining.val
+structure SameRow (p p' : Pending S A) : Prop where
+  request : p'.request = p.request
+  current : p'.current = p.current
+  server_next : p'.server_next = p.server_next
+  udp_sends : p'.udp_sends = p.udp_sends
+  remaining_le : p'.remaining.val ≤ p.remaining.val
 
 theorem set_mem_same {α : Type} {R : α → α → Prop} (hrefl : ∀ x, R x x) (l : List α) (j : Nat)
     (v : α) (hv : ∀ x, l[j]? = some x → R x v) :
@@ -659,46 +681,54 @@ def RowKeeps (tr : List (LEv S)) (s : Dns L S A C Q P X)
 
 /-- A rewritten row with the same request, servers' marks, preference,
 transport, send counts and extension, and no new transmission. -/
-def Keep (p p' : Pending S A) : Prop :=
-  p'.request = p.request ∧ p'.removed = p.removed ∧ p'.preferred = p.preferred ∧ p'.tcp = p.tcp ∧
-    p'.tcp_sends = p.tcp_sends ∧ p'.udp_sends = p.udp_sends ∧ p'.edns = p.edns ∧
-    ∀ a ∈ attList p', a ∈ attList p
+structure Keep (p p' : Pending S A) : Prop where
+  request : p'.request = p.request
+  removed : p'.removed = p.removed
+  preferred : p'.preferred = p.preferred
+  tcp : p'.tcp = p.tcp
+  tcp_sends : p'.tcp_sends = p.tcp_sends
+  udp_sends : p'.udp_sends = p.udp_sends
+  edns : p'.edns = p.edns
+  attempts_sub : ∀ a ∈ attList p', a ∈ attList p
 
 theorem Keep.of {p p' : Pending S A} (h0 : p'.request = p.request := by rfl)
     (h1 : p'.removed = p.removed := by rfl) (h2 : p'.preferred = p.preferred := by rfl)
     (h3 : p'.tcp = p.tcp := by rfl) (h4 : p'.tcp_sends = p.tcp_sends := by rfl)
     (h5 : p'.udp_sends = p.udp_sends := by rfl) (h6 : p'.edns = p.edns := by rfl)
     (h7 : ∀ a ∈ attList p', a ∈ attList p := by intro a ha; exact ha) : Keep p p' :=
-  ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩
+  { request := h0, removed := h1, preferred := h2, tcp := h3,
+    tcp_sends := h4, udp_sends := h5, edns := h6, attempts_sub := h7 }
 
 theorem RowGood.keep {c : Config P X} {life : List (LEv S)} {p p' : Pending S A}
     (hk : Keep p p') (hg : RowGood c life p) : RowGood c life p' := by
-  obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩ := hk
-  have hrb : ∀ j, RemovedBit p' j ↔ RemovedBit p j := fun j => by simp [RemovedBit, h1]
-  have hsa : ∀ j t, sentAt p' j t = sentAt p j t := fun j t => by simp [sentAt, h4, h5]
-  refine ⟨fun j hj hjc hr => ?_, fun j hj hjc hu => ?_, fun k hk => ?_, fun ht a ha => ?_,
-    fun a ha loc rem hr => ?_, fun hr => ?_, fun he => ?_, by rw [h0]; exact hg.cntPos⟩
-  · rw [h0] at hjc ⊢; exact hg.removedOk j hj hjc ((hrb j).mp hr)
-  · rw [h0] at hjc hu; exact (hrb j).mpr (hg.unreach j hj hjc hu)
-  · rw [h2] at hk
-    obtain ⟨a1, a2, a3⟩ := hg.pref k hk
-    exact ⟨by rw [h0]; exact a1, fun hb => a2 ((hrb _).mp hb), by rw [hsa, h3]; exact a3⟩
-  · exact hg.udpOnly (h3 ▸ ht) a (h7 a ha)
-  · rw [h0]; exact hg.attServers a (h7 a ha) loc rem hr
-  · rw [h6]; exact hg.required (h0 ▸ hr)
-  · rw [h0]; exact hg.asked (h6 ▸ he)
+  have hrb : ∀ j, RemovedBit p' j ↔ RemovedBit p j := fun j => by simp [RemovedBit, hk.removed]
+  have hsa : ∀ j t, sentAt p' j t = sentAt p j t := fun j t => by simp [sentAt, hk.tcp_sends, hk.udp_sends]
+  refine {
+    removedOk := fun j hj hjc hr => ?_
+    unreach := fun j hj hjc hu => ?_
+    pref := fun k hk' => ?_
+    udpOnly := fun ht a ha => hg.udpOnly (hk.tcp ▸ ht) a (hk.attempts_sub a ha)
+    attServers := fun a ha loc rem hr => by rw [hk.request]; exact hg.attServers a (hk.attempts_sub a ha) loc rem hr
+    required := fun hr => by rw [hk.edns]; exact hg.required (hk.request ▸ hr)
+    asked := fun he => by rw [hk.request]; exact hg.asked (hk.edns ▸ he)
+    cntPos := by rw [hk.request]; exact hg.cntPos
+  }
+  · rw [hk.request] at hjc ⊢; exact hg.removedOk j hj hjc ((hrb j).mp hr)
+  · rw [hk.request] at hjc hu; exact (hrb j).mpr (hg.unreach j hj hjc hu)
+  · rw [hk.preferred] at hk'
+    obtain ⟨a1, a2, a3⟩ := hg.pref k hk'
+    exact ⟨by rw [hk.request]; exact a1, fun hb => a2 ((hrb _).mp hb), by rw [hsa, hk.tcp]; exact a3⟩
 
 theorem RowGood.life {c : Config P X} {life life' : List (LEv S)} {p : Pending S A}
     (hl : ∀ e ∈ life, e ∈ life') (hg : RowGood c life p) : RowGood c life' p := by
-  refine ⟨fun j hj hjc hr => ?_, hg.unreach, hg.pref, hg.udpOnly, hg.attServers, hg.required,
-    hg.asked, hg.cntPos⟩
-  rcases hg.removedOk j hj hjc hr with hu | ⟨t, fs, hm, h1, h2⟩
+  refine { hg with removedOk := fun j hj hjc hr => ?_ }
+  rcases hg.removedOk j hj hjc hr with hu | ⟨t, fs, hm, ⟨h1, h2⟩⟩
   · exact Or.inl hu
-  · exact Or.inr ⟨t, fs, hl _ hm, h1, h2⟩
+  · exact Or.inr ⟨t, fs, hl _ hm, ⟨h1, h2⟩⟩
 
 theorem RowKeeps.of_keep {tr : List (LEv S)} {s : Dns L S A C Q P X}
     {p p' : Pending S A} (hk : Keep p p') : RowKeeps tr s p p' :=
-  ⟨RowGood.keep hk, hk.2.2.2.2.1⟩
+  ⟨RowGood.keep hk, hk.tcp_sends⟩
 
 /-- One live row replaced by one that keeps what `Inv2` reads keeps `Inv2`. -/
 theorem Inv2.setRow {m : Nat} {tr : List (LEv S)}
@@ -714,7 +744,12 @@ theorem Inv2.setRow {m : Nat} {tr : List (LEv S)}
     intro hh d; funext x; cases x with
     | Query h' r id q o => cases r <;> simp [qTcpTo, hsrc]
     | _ => rfl
-  have hrefl : ∀ x : Pending S A, SameRow x x := fun x => ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
+  have hrefl : ∀ x : Pending S A, SameRow x x := fun x => {
+    request := rfl,
+    current := rfl,
+    server_next := rfl,
+    udp_sends := rfl,
+    remaining_le := Nat.le_refl _ }
   obtain ⟨hto, hfrom⟩ := set_mem_same hrefl (live s.lookups) j p' (fun p hp' => (hp p hp').1)
   -- the rows of `s'`: the replaced one, or an old one unchanged
   have hto2 : ∀ y ∈ live s'.lookups, (∃ x, (live s.lookups)[j]? = some x ∧ y = p') ∨ y ∈ live s.lookups := by
@@ -727,7 +762,27 @@ theorem Inv2.setRow {m : Nat} {tr : List (LEv S)}
       · right
         rw [List.set_eq_of_length_le (by omega)] at hy
         exact hy
-  refine ⟨hsl, ?_, ?_, ?_, ?_, hnow ▸ h.clock, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine {
+    slots := hsl,
+    handles := ?_,
+    begun := ?_,
+    servers := ?_,
+    queries := ?_,
+    clock := hnow ▸ h.clock,
+    backoff := ?_,
+    armed := ?_,
+    counted := ?_,
+    strays := ?_,
+    sendsCap := ?_,
+    capped := ?_,
+    worked := ?_,
+    workCap := ?_,
+    rowsGood := ?_,
+    countedGe := ?_,
+    optOk := ?_,
+    fails := ?_,
+    keysOk := ?_,
+    tcpGe := ?_ }
   · have hmap : (live s'.lookups).map (fun a => a.request.handle) =
         (live s.lookups).map (fun a => a.request.handle) := by
       rw [hlive]
@@ -750,60 +805,60 @@ theorem Inv2.setRow {m : Nat} {tr : List (LEv S)}
     rwa [hmap]
   · intro y hy
     obtain ⟨x, hx, hr⟩ := hto y (hlive ▸ hy)
-    rw [hr.1]; exact h.begun x hx
+    rw [hr.request]; exact h.begun x hx
   · intro y hy
     obtain ⟨x, hx, hr⟩ := hto y (hlive ▸ hy)
-    rw [hr.1]; exact h.servers x hx
+    rw [hr.request]; exact h.servers x hx
   · intro xs hxs hh route id q opt hm
-    obtain ⟨x, hx, hxh, hxq, hxr⟩ := h.queries xs (hq ▸ hxs) hh route id q opt hm
+    obtain ⟨x, hx, hxh, _hr1⟩ := h.queries xs (hq ▸ hxs) hh route id q opt hm; obtain ⟨hxq, hxr⟩ := _hr1
     obtain ⟨y, hy, hr⟩ := hfrom x hx
-    refine ⟨y, hlive ▸ hy, by rw [hr.1]; exact hxh, ?_, ?_⟩
-    · rw [hxq]; unfold questionOf; rw [hr.1, hr.2.1]
+    refine ⟨y, hlive ▸ hy, by rw [hr.request]; exact hxh, ⟨?_, ?_⟩⟩
+    · rw [hxq]; unfold questionOf; rw [hr.request, hr.current]
     · intro loc rem he
       obtain ⟨j, hj, hjc, hje⟩ := hxr loc rem he
-      exact ⟨j, hj, by rw [hr.1]; exact hjc, by rw [hr.1]; exact hje⟩
+      exact ⟨j, hj, by rw [hr.request]; exact hjc, by rw [hr.request]; exact hje⟩
   · intro xs hxs hh d
     rw [hnow]; exact h.backoff xs (hq ▸ hxs) hh d
   · intro xs hxs y hy j hj hjc t0 ht0
     obtain ⟨x, hx, hr⟩ := hto y (hlive ▸ hy)
-    have hc : j < cntOf x.request := by rw [← hr.1]; exact hjc
-    rw [hnow, hr.1] at ht0
+    have hc : j < cntOf x.request := by rw [← hr.request]; exact hjc
+    rw [hnow, hr.request] at ht0
     have := h.armed xs (hq ▸ hxs) x hx j hj hc t0 ht0
-    simp only [hr.2.2.1]; exact this
+    simp only [hr.server_next]; exact this
   · intro xs hxs y hy j hj hjc
     obtain ⟨x, hx, hr⟩ := hto y (hlive ▸ hy)
-    have hc : j < cntOf x.request := by rw [← hr.1]; exact hjc
-    rw [hnow, hr.1]
+    have hc : j < cntOf x.request := by rw [← hr.request]; exact hjc
+    rw [hnow, hr.request]
     have := h.counted xs (hq ▸ hxs) x hx j hj hc
-    simp only [hr.2.2.2.1]; exact this
+    simp only [hr.udp_sends]; exact this
   · intro xs hxs y hy d hd
     obtain ⟨x, hx, hr⟩ := hto y (hlive ▸ hy)
-    rw [hnow, hr.1]
-    exact h.strays xs (hq ▸ hxs) x hx d (by rw [← hr.1]; exact hd)
+    rw [hnow, hr.request]
+    exact h.strays xs (hq ▸ hxs) x hx d (by rw [← hr.request]; exact hd)
   · intro y hy j hj hjc
     obtain ⟨x, hx, hr⟩ := hto y (hlive ▸ hy)
-    have hc : j < cntOf x.request := by rw [← hr.1]; exact hjc
+    have hc : j < cntOf x.request := by rw [← hr.request]; exact hjc
     rw [hcfg]
     have := h.sendsCap x hx j hj hc
-    simp only [hr.2.2.2.1]; exact this
+    simp only [hr.udp_sends]; exact this
   · intro xs hxs hh d hnl
     rw [hnow, hcfg]
     refine h.capped xs (hq ▸ hxs) hh d (fun x hx => ?_)
     obtain ⟨y, hy, hr⟩ := hfrom x hx
     have := hnl y (hlive ▸ hy)
-    rwa [hr.1] at this
+    rwa [hr.request] at this
   · intro xs hxs y hy
     obtain ⟨x, hx, hr⟩ := hto y (hlive ▸ hy)
-    rw [hcfg, hr.1]
+    rw [hcfg, hr.request]
     have := h.worked xs (hq ▸ hxs) x hx
-    have := hr.2.2.2.2
+    have := hr.remaining_le
     omega
   · intro xs hxs hh hnl
     rw [hcfg]
     refine h.workCap xs (hq ▸ hxs) hh (fun x hx => ?_)
     obtain ⟨y, hy, hr⟩ := hfrom x hx
     have := hnl y (hlive ▸ hy)
-    rwa [hr.1] at this
+    rwa [hr.request] at this
   · intro y hy
     rw [hcfg]
     rcases hto2 y hy with ⟨x, hx, rfl⟩ | hy'
@@ -813,13 +868,13 @@ theorem Inv2.setRow {m : Nat} {tr : List (LEv S)}
     · exact h.rowsGood y hy'
   · intro xs hxs y hy j hj hjc
     obtain ⟨x, hx, hr⟩ := hto y (hlive ▸ hy)
-    have hc : j < cntOf x.request := by rw [← hr.1]; exact hjc
-    rw [hnow, hr.1]
+    have hc : j < cntOf x.request := by rw [← hr.request]; exact hjc
+    rw [hnow, hr.request]
     have := h.countedGe xs (hq ▸ hxs) x hx j hj hc
-    simp only [hr.2.2.2.1]; exact this
+    simp only [hr.udp_sends]; exact this
   · intro xs hxs y hy hreq
     obtain ⟨x, hx, hr⟩ := hto y (hlive ▸ hy)
-    rw [hr.1] at hreq ⊢
+    rw [hr.request] at hreq ⊢
     exact h.optOk xs (hq ▸ hxs) x hx hreq
   · intro xs hxs hh why hm
     rw [hcfg, hnow]; exact h.fails xs (hq ▸ hxs) hh why hm

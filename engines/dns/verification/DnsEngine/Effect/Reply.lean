@@ -315,11 +315,12 @@ theorem question_fits_empty_rfc
   simp only [hqc, bind_ok, ↓reduceIte]
   cases route with
   | Tcp key =>
-    refine ⟨true, rfl, rfl, hrqr, hrid, fun hne => absurd hr0 hne⟩
+    refine ⟨true, rfl, rfl, ⟨hrqr, hrid, fun hne => absurd hr0 hne⟩⟩
   | Udp local_ remote_ =>
     refine ⟨false, rfl, rfl, ?_⟩
     intro hmatch
-    have hp := hmatch.2.2.2.2.2.2
+    obtain ⟨-, -, -, hrest⟩ := hmatch
+    obtain ⟨-, -, -, hp⟩ := hrest
     rw [hr0] at hp
     cases hqq : q.question with
     | nil => simp [hqq] at hq1

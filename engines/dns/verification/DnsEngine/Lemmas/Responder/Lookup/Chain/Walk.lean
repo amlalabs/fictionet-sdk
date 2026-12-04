@@ -24,7 +24,7 @@ theorem inz_congr {Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)} {q : Dns
     {zd : Dns.Zone × Fin (2 ^ 16) × List Dns.RR} {v w : Dns.Name} (h : InZ Zs q qn zd v)
     (he : Dns.Name.Equiv v w) : InZ Zs q qn zd w :=
   ⟨h.1, h.2.1, DnsResponderLookupNegative.contains_congr he h.2.2.1,
-    fun ⟨hp, ho⟩ => h.2.2.2 ⟨hp, eqv_trans' he ho⟩⟩
+    by obtain ⟨-, -, -, h4⟩ := h; exact fun ⟨hp, ho⟩ => h4 ⟨hp, eqv_trans' he ho⟩⟩
 
 /-- QTYPE neither CNAME nor ANY selects no CNAME. -/
 theorem not_selects_cname {qt t : Nat} (h5 : qt ≠ Dns.RRType.cname) (h255 : qt ≠ Dns.RRType.any)
@@ -57,12 +57,12 @@ def DsAt (Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)) (qn : Dns.Questio
 
 theorem dsAt_of_not {Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)} {qn : Dns.Question}
     {full : Dns.Message} {v : Dns.Name} (h : ¬ AtCut Zs qn v) : DsAt Zs qn full v :=
-  fun h43 zd hzd hzc c hc he => absurd ⟨h43, zd, hzd, hzc, c, hc, he⟩ h
+  fun h43 zd hzd hzc c hc he => absurd ⟨h43, zd, hzd, ⟨hzc, c, hc, he⟩⟩ h
 
 theorem atCut_congr {Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)} {qn : Dns.Question} {v w : Dns.Name}
     (h : AtCut Zs qn w) (he : Dns.Name.Equiv v w) : AtCut Zs qn v := by
-  obtain ⟨h43, zd, hzd, hzc, c, hc, hwc⟩ := h
-  exact ⟨h43, zd, hzd, hzc, c, hc, eqv_trans' he hwc⟩
+  obtain ⟨h43, zd, hzd, _hr8⟩ := h; obtain ⟨hzc, c, hc, hwc⟩ := _hr8
+  exact ⟨h43, zd, hzd, ⟨hzc, c, hc, eqv_trans' he hwc⟩⟩
 
 theorem nocut_snoc {Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)} {qn : Dns.Question} {V : List Dns.Name}
     {m : Dns.Name} (h : ∀ v ∈ V, ¬ AtCut Zs qn v) (hm : ¬ AtCut Zs qn m) : ∀ v ∈ V ++ [m], ¬ AtCut Zs qn v := by
@@ -79,26 +79,34 @@ def SameEdge (x g : Dns.RR) : Prop :=
 /-- The CNAMEs already followed, in traversal order: in the answer, owning
 the visited names, a chain from QNAME to the current name, owned by names
 DNS tells apart, and standing for every CNAME of the answer (`SameEdge`). -/
+structure FollowedChainAt (qn : Dns.Question) (visited : List Dns.Name)
+    (answer : List Dns.RR) (current : Dns.Name) (chain : List Dns.RR) : Prop where
+  in_answer : ∀ r ∈ chain, r ∈ answer
+  covers_visited : ∀ v ∈ visited, ∃ r ∈ chain, Dns.Name.Equiv r.name v
+  extends_chain : ∀ tail, Dns.CnameChainFrom qn.qclass current tail →
+    Dns.CnameChainFrom qn.qclass qn.qname (chain ++ tail)
+  ends_at : chain = [] ∨ ∃ before last target, chain = before ++ [last] ∧
+    last.rdata = .cname target ∧ Dns.Name.Equiv target current
+  owners_apart : chain.Pairwise (fun a b => ¬ Dns.Name.Equiv a.name b.name)
+  covers_answer : ∀ x ∈ answer, x.type.val = Dns.RRType.cname → ∃ r ∈ chain, SameEdge x r
+
 def FollowedChain (qn : Dns.Question) (visited : List Dns.Name)
     (answer : List Dns.RR) (current : Dns.Name) : Prop :=
-  ∃ chain : List Dns.RR,
-    (∀ r ∈ chain, r ∈ answer) ∧
-    (∀ v ∈ visited, ∃ r ∈ chain, Dns.Name.Equiv r.name v) ∧
-    (∀ tail, Dns.CnameChainFrom qn.qclass current tail →
-      Dns.CnameChainFrom qn.qclass qn.qname (chain ++ tail)) ∧
-    (chain = [] ∨ ∃ before last target, chain = before ++ [last] ∧
-      last.rdata = .cname target ∧ Dns.Name.Equiv target current) ∧
-    chain.Pairwise (fun a b => ¬ Dns.Name.Equiv a.name b.name) ∧
-    (∀ x ∈ answer, x.type.val = Dns.RRType.cname → ∃ r ∈ chain, SameEdge x r)
+  ∃ chain : List Dns.RR, FollowedChainAt qn visited answer current chain
 
 theorem sameEdge_refl (x : Dns.RR) : SameEdge x x :=
   ⟨eqv_refl _, fun t u h1 h2 => by rw [h1] at h2; cases h2; exact eqv_refl _⟩
 
 theorem followedChain_nil (qn : Dns.Question) :
-    FollowedChain qn [] [] qn.qname := by
-  refine ⟨[], fun _ h => h, ?_, fun _ h => h, Or.inl rfl, List.Pairwise.nil, fun _ h => by cases h⟩
-  intro _ seen
-  cases seen
+    FollowedChain qn [] [] qn.qname :=
+  ⟨[], {
+    in_answer := fun _ h => h
+    covers_visited := fun _ seen => by cases seen
+    extends_chain := fun _ h => h
+    ends_at := Or.inl rfl
+    owners_apart := List.Pairwise.nil
+    covers_answer := fun _ h => by cases h
+  }⟩
 
 /-- One more CNAME `edge` followed from the current name, which owns no
 CNAME of the answer (the walk's loop check), every new CNAME of the answer
@@ -112,11 +120,16 @@ theorem followedChain_next {qn : Dns.Question} {visited : List Dns.Name}
     (fresh : ∀ x ∈ answer, x.type.val = Dns.RRType.cname → ¬ Dns.Name.Equiv x.name current)
     (covered : ∀ x ∈ nextAnswer, x.type.val = Dns.RRType.cname → x ∈ answer ∨ SameEdge x edge) :
     FollowedChain qn (visited ++ [current]) nextAnswer nextName := by
-  obtain ⟨chain, members, owners, extend, -, apart, cover⟩ := path
+  obtain ⟨chain, hfc⟩ := path
+  have members := hfc.in_answer; have owners := hfc.covers_visited
+  have extend := hfc.extends_chain; have apart := hfc.owners_apart; have cover := hfc.covers_answer
   have hch0 : Dns.CnameChainFrom qn.qclass qn.qname chain := by
     simpa only [List.append_nil] using extend [] trivial
   have chainCname : ∀ r ∈ chain, r.type.val = Dns.RRType.cname := Dns.Run.cnameChainFrom_cname hch0
-  refine ⟨chain ++ [edge], ?_, ?_, ?_, Or.inr ⟨chain, edge, target, rfl, data, targetName⟩, ?_, ?_⟩
+  refine ⟨chain ++ [edge], {
+    in_answer := ?_, covers_visited := ?_, extends_chain := ?_,
+    ends_at := Or.inr ⟨chain, edge, target, ⟨rfl, data, targetName⟩⟩,
+    owners_apart := ?_, covers_answer := ?_ }⟩
   · intro r member
     rcases List.mem_append.mp member with h | h
     · exact kept r (members r h)
@@ -136,7 +149,7 @@ theorem followedChain_next {qn : Dns.Question} {visited : List Dns.Name}
         obtain ⟨htype, hclass, howner, hrest⟩ := rest
         exact ⟨htype, hclass, Eq.trans howner (Eq.symm targetName), hrest⟩
     rw [List.append_assoc]
-    exact extend (edge :: tail) ⟨kind, cls, owner, target, data, atTarget⟩
+    exact extend (edge :: tail) ⟨kind, cls, owner, ⟨target, data, atTarget⟩⟩
   · refine List.pairwise_append.mpr ⟨apart, List.pairwise_singleton _ _, ?_⟩
     intro a ha b hb same
     obtain rfl := List.mem_singleton.mp hb
@@ -152,14 +165,15 @@ theorem followedChain_loop {qn : Dns.Question} {visited : List Dns.Name}
     (path : FollowedChain qn visited answer current) (seen : v ∈ visited)
     (same : Dns.Name.Equiv v current) :
     Dns.CnameLoopIn qn answer := by
-  obtain ⟨chain, members, owners, extend, last, -, -⟩ := path
+  obtain ⟨chain, hfc⟩ := path
+  have members := hfc.in_answer; have owners := hfc.covers_visited
+  have extend := hfc.extends_chain; have last := hfc.ends_at
   obtain ⟨r, hr, owner⟩ := owners v seen
-  rcases last with empty | ⟨before, last, target, shape, data, targetName⟩
+  rcases last with empty | ⟨before, last, target, ⟨shape, data, targetName⟩⟩
   · rw [empty] at hr
     cases hr
   · subst chain
-    refine ⟨before, last, target, members, ?_, data,
-      r, hr, Eq.trans owner (Eq.trans same (Eq.symm targetName))⟩
+    refine ⟨before, last, target, ⟨members, ?_, data, ⟨r, hr, Eq.trans owner (Eq.trans same (Eq.symm targetName))⟩⟩⟩
     simpa only [List.append_nil] using extend [] trivial
 
 /-- CNAMEs `G` leading from `s` to `m`: each owned by the name the previous
@@ -177,15 +191,15 @@ theorem trail_of_chain {cls : Fin (2 ^ 16)} {m : Dns.Name} (before : List Dns.RR
   | nil =>
     intro s last target h hd he
     simp only [List.nil_append] at h ⊢
-    obtain ⟨h1, h2, h3, t, ht, -⟩ := h
+    obtain ⟨h1, h2, h3, _hr7⟩ := h; obtain ⟨t, ht, -⟩ := _hr7
     rw [hd] at ht
     cases ht
-    exact ⟨h1, h2, h3, _, hd, he⟩
+    exact ⟨h1, h2, h3, ⟨_, hd, he⟩⟩
   | cons b before ih =>
     intro s last target h hd he
     simp only [List.cons_append] at h ⊢
-    obtain ⟨h1, h2, h3, t, ht, hrest⟩ := h
-    exact ⟨h1, h2, h3, t, ht, ih hrest hd he⟩
+    obtain ⟨h1, h2, h3, _hr6⟩ := h; obtain ⟨t, ht, hrest⟩ := _hr6
+    exact ⟨h1, h2, h3, ⟨t, ht, ih hrest hd he⟩⟩
 
 theorem trail_data {cls : Fin (2 ^ 16)} {m : Dns.Name} :
     ∀ {s : Dns.Name} {G : List Dns.RR}, Trail cls s G m → ∀ g ∈ G, ∃ u, g.rdata = .cname u := by
@@ -194,7 +208,7 @@ theorem trail_data {cls : Fin (2 ^ 16)} {m : Dns.Name} :
   | nil => intro _ g hg; cases hg
   | cons g0 rest ih =>
     intro h g hg
-    obtain ⟨-, -, -, t, ht, hrest⟩ := h
+    obtain ⟨_, _, _, _hr5⟩ := h; obtain ⟨t, ht, hrest⟩ := _hr5
     rcases List.mem_cons.mp hg with rfl | hg
     · exact ⟨t, ht⟩
     · exact ih hrest g hg
@@ -208,7 +222,7 @@ theorem trail_targets {cls : Fin (2 ^ 16)} {m : Dns.Name} :
   | nil => intro _ g hg; cases hg
   | cons g0 rest ih =>
     intro h g hg u hu
-    obtain ⟨-, -, -, t, ht, hrest⟩ := h
+    obtain ⟨_, _, _, _hr4⟩ := h; obtain ⟨t, ht, hrest⟩ := _hr4
     rcases List.mem_cons.mp hg with rfl | hg
     · rw [ht] at hu
       cases hu
@@ -255,12 +269,12 @@ theorem chain_names {cls : Fin (2 ^ 16)} : ∀ {s : Dns.Name} {l : List Dns.RR},
   | nil => intro _ r hr; cases hr
   | cons r0 l ih =>
     intro h r hr
-    obtain ⟨-, -, h3, t, ht, hrest⟩ := h
+    obtain ⟨_, _, h3, _hr3⟩ := h; obtain ⟨t, ht, hrest⟩ := _hr3
     rcases List.mem_cons.mp hr with rfl | hr
     · exact Or.inl h3
-    · rcases ih hrest r hr with h | ⟨r', hr', u, hu, h⟩
-      · exact Or.inr ⟨r0, by simp, t, ht, h⟩
-      · exact Or.inr ⟨r', List.mem_cons_of_mem _ hr', u, hu, h⟩
+    · rcases ih hrest r hr with h | ⟨r', hr', u, ⟨hu, h⟩⟩
+      · exact Or.inr ⟨r0, by simp, t, ⟨ht, h⟩⟩
+      · exact Or.inr ⟨r', List.mem_cons_of_mem _ hr', u, ⟨hu, h⟩⟩
 
 /-- A CNAME chain from the start of a trail whose owners DNS tells apart,
 none of them its end, made of CNAMEs standing for ones of the trail, has no
@@ -284,7 +298,7 @@ theorem trail_free {cls : Fin (2 ^ 16)} {m : Dns.Name} (chain : List Dns.RR) :
     intro s s' G last t ht hpw hm hs hch hcorr hlt
     simp only [List.cons_append] at hch hcorr ⊢
     have hK := edge_avoid ht hpw hm hcorr
-    obtain ⟨-, -, hc3, t0, hct0, hrest⟩ := hch
+    obtain ⟨_, _, hc3, _hr2⟩ := hch; obtain ⟨t0, hct0, hrest⟩ := _hr2
     obtain ⟨g, hg, hcg⟩ := hcorr c (by simp)
     cases G with
     | nil => cases hg
@@ -296,7 +310,7 @@ theorem trail_free {cls : Fin (2 ^ 16)} {m : Dns.Name} (chain : List Dns.RR) :
         · exact h
         · exact absurd (eqv_trans' h0 (eqv_trans' (eqv_symm hcs) hcg.1)) (List.rel_of_pairwise_cons hpw h)
       subst hg0
-      obtain ⟨-, -, -, t1, ht1, htr⟩ := ht
+      obtain ⟨_, _, _, _hr1⟩ := ht; obtain ⟨t1, ht1, htr⟩ := _hr1
       have ht01 : Dns.Name.Equiv t0 t1 := hcg.2 t0 t1 hct0 ht1
       intro r hr
       rcases List.mem_cons.mp hr with rfl | hr
@@ -308,7 +322,7 @@ theorem trail_free {cls : Fin (2 ^ 16)} {m : Dns.Name} (chain : List Dns.RR) :
         rcases List.mem_cons.mp hg' with rfl | hg'
         · exfalso
           have hrs : Dns.Name.Equiv r'.name s := eqv_trans' hs'.1 h0
-          rcases chain_names hrest r' hr' with h | ⟨r'', hr'', u, hu, h⟩
+          rcases chain_names hrest r' hr' with h | ⟨r'', hr'', u, ⟨hu, h⟩⟩
           · exact hK c (by simp) t0 hct0 (eqv_trans' (eqv_symm h) hrs)
           · exact hK r'' (List.mem_cons_of_mem _ hr'') u hu (eqv_trans' (eqv_symm h) hrs)
         · exact ⟨g', hg', hs'⟩
@@ -320,12 +334,14 @@ theorem followedChain_free {qn : Dns.Question} {visited : List Dns.Name} {answer
     (fresh : ∀ x ∈ answer, x.type.val = Dns.RRType.cname → ¬ Dns.Name.Equiv x.name current)
     {final : List Dns.RR} (kept : ∀ x ∈ final, x.type.val = Dns.RRType.cname → x ∈ answer) :
     ¬ Dns.CnameLoopIn qn final := by
-  rintro ⟨cl, last, t, hmem, hch, hlt, r, hr, hrt⟩
-  obtain ⟨chain, members, -, extend, hend, apart, cover⟩ := path
+  rintro ⟨cl, last, t, ⟨hmem, hch, hlt, ⟨r, hr, hrt⟩⟩⟩
+  obtain ⟨chain, hfc⟩ := path
+  have members := hfc.in_answer; have extend := hfc.extends_chain
+  have hend := hfc.ends_at; have apart := hfc.owners_apart; have cover := hfc.covers_answer
   have hcn := Dns.Run.cnameChainFrom_cname hch
   have hcorr : ∀ x ∈ cl ++ [last], ∃ g ∈ chain, SameEdge x g := fun x hx =>
     cover x (kept x (hmem x hx) (hcn x hx)) (hcn x hx)
-  rcases hend with rfl | ⟨before, lst, target, rfl, hd, he⟩
+  rcases hend with rfl | ⟨before, lst, target, ⟨rfl, hd, he⟩⟩
   · obtain ⟨g, hg, -⟩ := hcorr last (by simp)
     cases hg
   · have hch0 : Dns.CnameChainFrom qn.qclass qn.qname (before ++ [lst]) := by
@@ -412,25 +428,21 @@ theorem walk_close {config : responder.Config} {held : List Dns.RR} {Zs : List (
   have hZ : ∀ zd ∈ Zs, ∀ r ∈ zd.2.2, r.rclass = zd.2.1 ∧ Dns.Name.AtOrBelow r.name zd.1.origin := by
     intro zd hzd
     rw [← hW.zones] at hzd
-    exact (hg.zones zd hzd).2.2.2.2
-  refine ⟨L, hB, fun full hfa hfr hfaa => ⟨?_, by rw [hfa]; exact hprov, by rw [hfa]; exact htar, ?_,
-    haa, fun hf ⟨zd, hzd, hzc, hc⟩ => haa1 hf ⟨zd, hzd, hzc,
-      DnsResponderLookupNegative.contains_congr (eqv_symm (hW.fst hf).2) hc⟩⟩,
-    fun full hfa hfn hfr hfaa v hv => ?_, hloop⟩
+    exact (hg.zones zd hzd).in_zone
+  refine ⟨L, hB, fun full hfa hfr hfaa => ⟨?_, by rw [hfa]; exact hprov, by rw [hfa]; exact htar, ⟨?_, haa, fun hf ⟨zd, hzd, hzc, hc⟩ => haa1 hf ⟨zd, hzd, hzc,
+      DnsResponderLookupNegative.contains_congr (eqv_symm (hW.fst hf).2) hc⟩⟩⟩, ⟨fun full hfa hfn hfr hfaa v hv => ?_, hloop⟩⟩
   · intro v hv zd hin
     rcases List.mem_append.mp hv with hv | hv
     · cases hf : first with
       | true => rw [(hW.fst hf).1] at hv; cases hv
       | false =>
         have hrc' : RCok qn full := by
-          rcases hrc with h | h | h | ⟨h, d2, hd2, h39, hcl, hb, hne, t2, ht2, hsub⟩ | ⟨h, cycle⟩
+          rcases hrc with h | h | h | ⟨h, d2, hd2, ⟨h39, hcl, hb, ⟨hne, t2, ht2, hsub⟩⟩⟩ | ⟨h, cycle⟩
           · rw [hf] at h; cases h
           · left; rw [hfr, h, noerror_val]; rfl
           · right; left; rw [hfr, h, nxdomain_val]; rfl
           · obtain ⟨notCname, notAny⟩ := hW.later_qtype hf
-            exact Or.inr (Or.inr (Or.inl ⟨by rw [hfr, h, yxdomain_val]; rfl, d2, by rw [hfa]; exact hd2, h39, hcl, m,
-              answerName_mono (hW.reach notCname notAny) (fun x hx => by rw [hfa]; exact hA x hx),
-              hb, hne, t2, ht2, hsub⟩))
+            exact Or.inr (Or.inr (Or.inl ⟨by rw [hfr, h, yxdomain_val]; rfl, d2, by rw [hfa]; exact hd2, ⟨h39, hcl, m, ⟨answerName_mono (hW.reach notCname notAny) (fun x hx => by rw [hfa]; exact hA x hx), hb, hne, ⟨t2, ht2, hsub⟩⟩⟩⟩))
           · exact Or.inr (Or.inr (Or.inr ⟨by rw [hfr, h]; unfold responder.write.SERVFAIL Dns.Rcode.servFail; rfl,
               by rw [hfa]; exact cycle⟩))
         exact settled_rules hZ (hW.settled v hv) zd hin (fun x hx => by rw [hfa]; exact hA x hx) hrc'
@@ -494,7 +506,7 @@ theorem exists_of_row {config : responder.Config} {s : responder.Server M Z R B 
     (hb : Dns.Name.AtOrBelow y.name n) :
     (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.NameExists (zoneOf MI s p ((zoneRows MI s)[p]'hp)).2.1
       (zoneOf MI s p ((zoneRows MI s)[p]'hp)).2.2 n :=
-  (DnsResponderLookupNegative.nameExists_iff MI hg p hp n).mpr ⟨j, hj, y, hy, hz, hb⟩
+  (DnsResponderLookupNegative.nameExists_iff MI hg p hp n).mpr ⟨j, hj, y, ⟨hy, hz, hb⟩⟩
 
 end Walk
 

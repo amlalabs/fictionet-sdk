@@ -38,7 +38,13 @@ def u16Fin (x : Std.U16) : Fin (2 ^ 16) := ⟨x.val, by scalar_tac⟩
 6.2.3): VERSION 0, DO clear, no extended RCODE, no options. -/
 def queryOpt (opt : Option Std.U16) : List Dns.AdditionalRecord :=
   match opt with
-  | some size => [.opt ⟨u16Fin size, 0, 0, false, 0, []⟩]
+  | some size => [.opt {
+    udpPayloadSize := u16Fin size,
+    extendedRcode := 0,
+    version := 0,
+    dnssecOk := false,
+    z := 0,
+    options := [] }]
   | none => []
 
 /-- The standard query `id` for the question (`n`, `qtype`, `qclass`): the
@@ -58,14 +64,23 @@ def nameOf (q : Question) : Dns.Bytes :=
 
 /-- RFC 1035 4.1.1: the query's header is a query (QR clear), OPCODE 0,
 RD set, RCODE 0, with the ID given. -/
+structure QueryHeaderOk (id : Std.U16) (n : Dns.Name) (qtype qclass : Std.U16)
+    (opt : Option Std.U16) : Prop where
+  qr : (queryMessage id n qtype qclass opt).header.qr = false
+  opcode : (queryMessage id n qtype qclass opt).header.opcode.val = 0
+  rd : (queryMessage id n qtype qclass opt).header.rd = true
+  rcode : (queryMessage id n qtype qclass opt).header.rcode.val = 0
+  z : (queryMessage id n qtype qclass opt).header.z.val = 0
+
 theorem queryMessage_header (id : Std.U16) (n : Dns.Name) (qtype qclass : Std.U16)
     (opt : Option Std.U16) :
-    (queryMessage id n qtype qclass opt).header.qr = false ∧
-    (queryMessage id n qtype qclass opt).header.opcode.val = 0 ∧
-    (queryMessage id n qtype qclass opt).header.rd = true ∧
-    (queryMessage id n qtype qclass opt).header.rcode.val = 0 ∧
-    (queryMessage id n qtype qclass opt).header.z.val = 0 := by
-  simp [queryMessage, Dns.decodeHeader, Dns.beBytes, Dns.octet, Dns.bits]
+    QueryHeaderOk id n qtype qclass opt := by
+  refine {
+    qr := by simp [queryMessage, Dns.decodeHeader, Dns.beBytes, Dns.octet, Dns.bits],
+    opcode := by simp [queryMessage, Dns.decodeHeader, Dns.beBytes, Dns.octet, Dns.bits],
+    rd := by simp [queryMessage, Dns.decodeHeader, Dns.beBytes, Dns.octet, Dns.bits],
+    rcode := by simp [queryMessage, Dns.decodeHeader, Dns.beBytes, Dns.octet, Dns.bits],
+    z := by simp [queryMessage, Dns.decodeHeader, Dns.beBytes, Dns.octet, Dns.bits] }
 
 theorem flat_ne_nil (n : Dns.Name) : 1 ≤ (Dns.Name.flat n).length := by
   simp [Dns.Name.flat]
@@ -81,9 +96,10 @@ theorem queryMessage_fits (id : Std.U16) (n : Dns.Name) (hv : Dns.Name.Valid n)
     (qtype qclass : Std.U16) (opt : Option Std.U16) :
     Dns.Wire.MessageFits (queryMessage id n qtype qclass opt) ∧
       Dns.SenderRules (queryMessage id n qtype qclass opt) := by
-  obtain ⟨-, -, -, hrc, hz⟩ := queryMessage_header id n qtype qclass opt
+  have _hqh := queryMessage_header id n qtype qclass opt
+  have hrc := _hqh.rcode; have hz := _hqh.z
   constructor
-  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · refine ⟨?_, ?_, ?_, ⟨?_, ?_, ?_⟩⟩
     · intro q hq; simp [queryMessage] at hq; subst hq; exact hv
     · intro r hr; simp [queryMessage] at hr
     · intro r hr; simp [queryMessage] at hr
@@ -96,7 +112,7 @@ theorem queryMessage_fits (id : Std.U16) (n : Dns.Name) (hv : Dns.Name.Valid n)
     · cases opt <;> simp [queryMessage, queryOpt, Dns.optCount]
     · cases opt <;> simp [Dns.CountsFit, queryMessage, queryOpt]
   · cases opt
-    all_goals refine ⟨by omega, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    all_goals refine ⟨by omega, ?_, ?_, ⟨?_, ?_, ?_, ⟨?_, ?_, ?_, ⟨?_, ?_, ?_⟩⟩⟩⟩
     all_goals simp_all [queryMessage, queryOpt, Dns.Message.rcode, Dns.Message.opt?,
       Dns.Message.records, Dns.Message.additionalRRs, Dns.Rcode.baseLimit, Dns.isTsigOrSig0]
     intro pre x post h hx
@@ -173,7 +189,7 @@ theorem query_wire_rfc (id : Std.U16) (question : Question) (opt : Option Std.U1
   obtain ⟨b, hb, hbiff⟩ := DnsEngineNames.name_valid_rfc question.name
   cases b with
   | false =>
-    refine ⟨none, scratch, out, by simp [query.query_wire, hb], ?_⟩
+    refine ⟨none, scratch, out, ⟨by simp [query.query_wire, hb], ?_⟩⟩
     intro h; exact absurd (hbiff.mpr h) (by decide)
   | true =>
     obtain ⟨n, hv, hflat⟩ := hbiff.mp rfl
@@ -243,7 +259,7 @@ theorem query_wire_rfc (id : Std.U16) (question : Question) (opt : Option Std.U1
         | some sz =>
           refine List.forall₂_cons.mpr ⟨?_, List.Forall₂.nil⟩
           subst horec
-          refine ⟨opt_val, by simp, hodec, by simp [ho1, u16Fin], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+          refine ⟨opt_val, by simp, hodec, ⟨by simp [ho1, u16Fin], ?_, ?_, ⟨?_, ?_, ?_, ⟨?_, ?_⟩⟩⟩⟩ <;>
             simp [empty_start, empty_end, decodeOptions_empty])
     have hfs := queryMessage_fits id n hv question.qtype question.qclass opt
     cases res with
@@ -252,8 +268,9 @@ theorem query_wire_rfc (id : Std.U16) (question : Question) (opt : Option Std.U1
       obtain ⟨-, -, hwrite⟩ := hres
       have hlenm : (Dns.Encode.message m).length ≤ 282 := by
         simp only [m]; rw [encode_length]; cases opt <;> simp <;> omega
-      obtain ⟨k, w', out', hemit, hk, htake, henc, -⟩ := hwrite out (by omega) hmax
-      refine ⟨some k, sc', out', ?_, n, hv, hflat, htake, henc, ?_⟩
+      obtain ⟨k, w', out', _hr3⟩ := hwrite out (by omega) hmax; obtain ⟨hemit, hk, htake, _hr4⟩ := _hr3
+      obtain ⟨henc, -⟩ := _hr4
+      refine ⟨some k, sc', out', ⟨?_, n, hv, ⟨hflat, htake, henc, ?_⟩⟩⟩
       · unfold query.query_wire
         simp only [hb, ↓reduceIte, hqb, bind_ok, hi, hoff, hcnt, lift]
         rw [← horec, ← hqrec, hs1, hs2]
@@ -281,14 +298,15 @@ theorem query_wire_fits_rfc (id : Std.U16) (question : Question) (opt : Option S
           m.question.length = 1 ∧ m.answer = [] ∧ m.authority = [] ∧ m.additional.length ≤ 1) ∧
       (res = none → ¬ ∃ n, Dns.Name.Valid n ∧
         wire(question.name.wire.val.take question.name.len.val) = Dns.Name.flat n) := by
-  obtain ⟨res, scratch', out', hq, hres⟩ := query_wire_rfc id question opt scratch out hout hmax
-  refine ⟨res, scratch', out', hq, ?_, ?_⟩
+  obtain ⟨res, scratch', out', _hr2⟩ := query_wire_rfc id question opt scratch out hout hmax
+  obtain ⟨hq, hres⟩ := _hr2
+  refine ⟨res, scratch', out', ⟨hq, ?_, ?_⟩⟩
   · intro len hlen
     subst hlen
-    obtain ⟨n, -, -, -, henc, hfits⟩ := hres
-    obtain ⟨hqr, hop, hrd, -, -⟩ := queryMessage_header id n question.qtype question.qclass opt
-    refine ⟨hfits, queryMessage id n question.qtype question.qclass opt, henc, hqr, hop, hrd,
-      by simp [queryMessage], by simp [queryMessage], by simp [queryMessage], ?_⟩
+    obtain ⟨n, _, _, _hr1⟩ := hres; obtain ⟨-, henc, hfits⟩ := _hr1
+    have _hqh := queryMessage_header id n question.qtype question.qclass opt
+    have hqr := _hqh.qr; have hop := _hqh.opcode; have hrd := _hqh.rd
+    refine ⟨hfits, queryMessage id n question.qtype question.qclass opt, henc, ⟨hqr, hop, hrd, ⟨by simp [queryMessage], by simp [queryMessage], by simp [queryMessage], ?_⟩⟩⟩
     cases opt <;> simp [queryMessage, queryOpt]
   · intro hnone
     subst hnone

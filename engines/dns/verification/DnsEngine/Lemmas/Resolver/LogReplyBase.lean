@@ -50,7 +50,7 @@ theorem J.write {m : Nat} {tr : List (LEv S)}
     (hconn : s'.connections = s.connections ∧ s'.connection_count = s.connection_count :=
       by exact ⟨rfl, rfl⟩) : J m tr s' := by
   obtain ⟨hi, hn, hh⟩ := h
-  obtain ⟨o, ho, hso, -, hrowAt⟩ := rowAt_slot _ _ hi.slots at_ slot hat hslot
+  obtain ⟨o, ho, hso, _hr19⟩ := rowAt_slot _ _ hi.slots at_ slot hat hslot; obtain ⟨-, hrowAt⟩ := _hr19
   have hpl : (live s.lookups)[at_.val]? = some
       (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) := by
     rw [live_getElem? _ hi.slots, ite_eq_left_of_eq_true _ _ (eq_true hat), hrowAt,
@@ -90,11 +90,21 @@ theorem spend_J {m : Nat} {tr : List (LEv S)}
   obtain ⟨hsL, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
   split at h'
   · ok_simp h'
-    obtain ⟨i, hi, i1, -, rfl⟩ := h'
+    obtain ⟨i, hi, i1, _hr18⟩ := h'; obtain ⟨-, rfl⟩ := _hr18
     refine h.write at_ slot hat hslot hsL _ ?_ rfl rfl rfl
-    exact ⟨rfl, rfl, rfl, rfl, by have := DnsResolverInv.u32_pred hi; simp only; omega⟩
+    exact {
+      request := rfl,
+      current := rfl,
+      server_next := rfl,
+      udp_sends := rfl,
+      remaining_le := (by have := DnsResolverInv.u32_pred hi; simp only; omega) }
   · rw [ok_eq_ok] at h'; subst h'
-    exact h.write at_ slot hat hslot hsL _ ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
+    exact h.write at_ slot hat hslot hsL _ {
+      request := rfl,
+      current := rfl,
+      server_next := rfl,
+      udp_sends := rfl,
+      remaining_le := Nat.le_refl _ }
       (by rw [DnsEngineTakeReplyServer.set_same _ slot _ (List.getElem?_eq_getElem _)]) rfl rfl
 
 /-- Every query in the new queue was in the old one. -/
@@ -122,7 +132,9 @@ theorem finish_queue (s : Dns L S A C Q P X) (at_ : Usize) (why : Failure)
   obtain ⟨slot, -, h'⟩ := h'
   split at h'
   · ok_simp h'
-    obtain ⟨p, -, i, -, i1, -, credits, -, sl, -, i2, -, q, hq, h'⟩ := h'
+    obtain ⟨p, _, i, _hr14⟩ := h'; obtain ⟨_, i1, _, _hr15⟩ := _hr14
+    obtain ⟨credits, _, sl, _hr16⟩ := _hr15; obtain ⟨_, i2, _, _hr17⟩ := _hr16
+    obtain ⟨q, hq, h'⟩ := _hr17
     obtain ⟨q', hq', hh'⟩ := DnsEngineCancel.drop_where_spec
       table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued p.request.handle
       (fun x => queryOf x p.request.handle) (DnsEngineCancel.queryOf_test p.request.handle)
@@ -201,7 +213,7 @@ theorem drop_where_loop_P {K : Type} (P : Queued → Prop) (inst : table.Test K 
     dsimp only at h
     split at h
     · ok_simp h
-      obtain ⟨o, q1, hpop, q2, h1, left1, -, h⟩ := h
+      obtain ⟨o, q1, hpop, _hr12⟩ := h; obtain ⟨q2, h1, left1, _hr13⟩ := _hr12; obtain ⟨-, h⟩ := _hr13
       obtain ⟨hq1, ho⟩ := holdsP_pop hq _ hpop
       refine ih _ _ r h ?_
       split at h1
@@ -292,14 +304,19 @@ theorem restart_J {m : Nat} {tr : List (LEv S)}
   intro s' h'
   unfold retry.Dns.restart at h'
   ok_simp h'
-  obtain ⟨s1, hs1, row, back, hmut, rfl⟩ := h'
+  obtain ⟨s1, hs1, row, _hr11⟩ := h'; obtain ⟨back, hmut, rfl⟩ := _hr11
   obtain ⟨h1, hl1, hn1⟩ := clear_queries_J s slot h s1 hs1
   rw [← hl1] at hat hslot
   obtain ⟨hsL, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
   refine ⟨?_, by simp only; rw [hl1], by simp only; rw [hl1], hn1⟩
   refine h1.write at_ slot hat hslot hsL _ ?_ rfl rfl rfl
     (hg := fun g => RowGood.keep (Keep.of (h7 := fun a ha => by simp [attList] at ha)) g)
-  exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
+  exact {
+    request := rfl,
+    current := rfl,
+    server_next := rfl,
+    udp_sends := rfl,
+    remaining_le := Nat.le_refl _ }
 
 /-- `Slots::slot` reads only the order. -/
 theorem slot_congr {T : Type} {N : Usize} (inst : core.marker.Copy T) (sl sl' : slots.Slots T N)
@@ -327,7 +344,7 @@ theorem spend_J' {m : Nat} {tr : List (LEv S)}
   ok_simp h'
   obtain ⟨row, back, hmut, h'⟩ := h'
   split at h'
-  · ok_simp h'; obtain ⟨i, -, i1, -, rfl⟩ := h'; exact ⟨rfl, rfl⟩
+  · ok_simp h'; obtain ⟨i, _, i1, _hr10⟩ := h'; obtain ⟨-, rfl⟩ := _hr10; exact ⟨rfl, rfl⟩
   · rw [ok_eq_ok] at h'; subst h'; exact ⟨rfl, rfl⟩
 
 /-- `finish` of a live position: one lookup fewer. -/
@@ -338,10 +355,11 @@ theorem finish_count (s : Dns L S A C Q P X) (at_ : Usize) (why : Failure)
   unfold tick.Dns.finish at h'
   ok_simp h'
   obtain ⟨slot, hslot, h'⟩ := h'
-  obtain ⟨o, -, -, hsL, -⟩ := rowAt_slot _ _ hsl at_ slot hat hslot
+  obtain ⟨o, _, _, _hr9⟩ := rowAt_slot _ _ hsl at_ slot hat hslot; obtain ⟨hsL, -⟩ := _hr9
   split at h'
   · ok_simp h'
-    obtain ⟨p, -, i, -, i1, -, credits, -, sl, hrem, i2, -, q, -, h'⟩ := h'
+    obtain ⟨p, _, i, _hr5⟩ := h'; obtain ⟨_, i1, _, _hr6⟩ := _hr5; obtain ⟨credits, _, sl, _hr7⟩ := _hr6
+    obtain ⟨hrem, i2, _, _hr8⟩ := _hr7; obtain ⟨q, -, h'⟩ := _hr8
     obtain ⟨-, hc, -⟩ := remove_at_order _ _ _ at_ hat hsl.1 hrem
     unfold Dns.enqueue at h'
     ok_simp h'
@@ -359,7 +377,7 @@ theorem write_req {s s' : Dns L S A C Q P X} (hsl : SlotsOk s.lookups)
     (hsame : SameRow (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) p')
     (hl : s'.lookups = { s.lookups with rows := Aeneas.Std.Array.set s.lookups.rows slot p' })
     (r : Lookup S) (hr : ReqAt s at_ r) : ReqAt s' at_ r := by
-  obtain ⟨o, ho, hso, -, hrowAt⟩ := rowAt_slot _ _ hsl at_ slot hp.1 hp.2
+  obtain ⟨o, ho, hso, _hr4⟩ := rowAt_slot _ _ hsl at_ slot hp.1 hp.2; obtain ⟨-, hrowAt⟩ := _hr4
   have hpl : (live s.lookups)[at_.val]? = some
       (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) := by
     rw [live_getElem? _ hsl, ite_eq_left_of_eq_true _ _ (eq_true hp.1), hrowAt,
@@ -382,11 +400,21 @@ theorem spend_req (s : Dns L S A C Q P X) (at_ slot : Usize)
   obtain ⟨hsL, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
   split at h'
   · ok_simp h'
-    obtain ⟨i, hi, i1, -, rfl⟩ := h'
+    obtain ⟨i, hi, i1, _hr3⟩ := h'; obtain ⟨-, rfl⟩ := _hr3
     refine ⟨write_req hsl at_ slot hp hsL _ ?_ rfl r hr, rfl⟩
-    exact ⟨rfl, rfl, rfl, rfl, by have := DnsResolverInv.u32_pred hi; simp only; omega⟩
+    exact {
+      request := rfl,
+      current := rfl,
+      server_next := rfl,
+      udp_sends := rfl,
+      remaining_le := (by have := DnsResolverInv.u32_pred hi; simp only; omega) }
   · rw [ok_eq_ok] at h'; subst h'
-    exact ⟨write_req hsl at_ slot hp hsL _ ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩ rfl r hr, rfl⟩
+    exact ⟨write_req hsl at_ slot hp hsL _ {
+      request := rfl,
+      current := rfl,
+      server_next := rfl,
+      udp_sends := rfl,
+      remaining_le := Nat.le_refl _ } rfl r hr, rfl⟩
 
 theorem restart_req (s : Dns L S A C Q P X) (at_ slot : Usize)
     (hsl : SlotsOk s.lookups) (hp : LivePos s at_ slot) (r : Lookup S) (hr : ReqAt s at_ r) :
@@ -394,7 +422,7 @@ theorem restart_req (s : Dns L S A C Q P X) (at_ slot : Usize)
   intro s' h'
   unfold retry.Dns.restart at h'
   ok_simp h'
-  obtain ⟨s1, hs1, row, back, hmut, rfl⟩ := h'
+  obtain ⟨s1, hs1, row, _hr2⟩ := h'; obtain ⟨back, hmut, rfl⟩ := _hr2
   have hl1 : s1.lookups = s.lookups := by
     unfold tick.Dns.clear_queries at hs1
     ok_simp hs1
@@ -406,14 +434,19 @@ theorem restart_req (s : Dns L S A C Q P X) (at_ slot : Usize)
   have hp1 : LivePos s1 at_ slot := hp.congr (by rw [hl1]) (by rw [hl1])
   obtain ⟨hsL, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
   refine write_req (by rw [hl1]; exact hsl) at_ slot hp1 hsL _ ?_ rfl r hr1
-  exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
+  exact {
+    request := rfl,
+    current := rfl,
+    server_next := rfl,
+    udp_sends := rfl,
+    remaining_le := Nat.le_refl _ }
 
 /-- The live row at a live position. -/
 theorem livePos_row {s : Dns L S A C Q P X} (hsl : SlotsOk s.lookups)
     {at_ slot : Usize} (hp : LivePos s at_ slot) :
     ∃ hsL : slot.val < L.val, (live s.lookups)[at_.val]? =
       some (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) := by
-  obtain ⟨o, -, -, hsL, hrowAt⟩ := rowAt_slot _ _ hsl at_ slot hp.1 hp.2
+  obtain ⟨o, _, _, _hr1⟩ := rowAt_slot _ _ hsl at_ slot hp.1 hp.2; obtain ⟨hsL, hrowAt⟩ := _hr1
   refine ⟨hsL, ?_⟩
   rw [live_getElem? _ hsl, ite_eq_left_of_eq_true _ _ (eq_true hp.1), hrowAt,
     List.getElem?_eq_getElem]

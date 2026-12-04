@@ -136,26 +136,26 @@ theorem copy_spec (x out : Slice U8) (fr len dst : Usize) (hmax : out.length ≤
       (b = false → out' = out) := by
   unfold responder.names.copy
   by_cases h1 : fr > Slice.len x
-  · refine ⟨false, out, by simp [h1], ?_, (fun h => by cases h), fun _ => rfl⟩
+  · refine ⟨false, out, by simp [h1], ⟨?_, (fun h => by cases h), fun _ => rfl⟩⟩
     simp only [Bool.false_eq_true, false_iff, not_and]
     intro h; exfalso; scalar_tac
   simp only [h1, ↓reduceIte]
   obtain ⟨i2, hi2, hi2v⟩ := usize_sub (Slice.len x) fr (by scalar_tac)
   simp only [hi2, bind_ok]
   by_cases h2 : len > i2
-  · refine ⟨false, out, by simp [h2], ?_, (fun h => by cases h), fun _ => rfl⟩
+  · refine ⟨false, out, by simp [h2], ⟨?_, (fun h => by cases h), fun _ => rfl⟩⟩
     simp only [Bool.false_eq_true, false_iff, not_and]
     intro h; exfalso; scalar_tac
   simp only [h2, ↓reduceIte]
   by_cases h3 : dst > Slice.len out
-  · refine ⟨false, out, by simp [h3], ?_, (fun h => by cases h), fun _ => rfl⟩
+  · refine ⟨false, out, by simp [h3], ⟨?_, (fun h => by cases h), fun _ => rfl⟩⟩
     simp only [Bool.false_eq_true, false_iff, not_and]
     intro _ h; exfalso; scalar_tac
   simp only [h3, ↓reduceIte]
   obtain ⟨i5, hi5, hi5v⟩ := usize_sub (Slice.len out) dst (by scalar_tac)
   simp only [hi5, bind_ok]
   by_cases h4 : len > i5
-  · refine ⟨false, out, by simp [h4], ?_, (fun h => by cases h), fun _ => rfl⟩
+  · refine ⟨false, out, by simp [h4], ⟨?_, (fun h => by cases h), fun _ => rfl⟩⟩
     simp only [Bool.false_eq_true, false_iff, not_and]
     intro _ h; exfalso; scalar_tac
   simp only [h4, ↓reduceIte]
@@ -163,7 +163,7 @@ theorem copy_spec (x out : Slice U8) (fr len dst : Usize) (hmax : out.length ≤
   have ho : dst.val + len.val ≤ out.length := by scalar_tac
   obtain ⟨out', hl, hv⟩ := copy_loop_spec x fr len dst out hx ho hmax hxm (len.val - 0) 0#usize out
     (by simp) (by simp) (by simp [copied])
-  refine ⟨true, out', by simp [hl], by simp [hx, ho], fun _ => hv, (fun h => by cases h)⟩
+  refine ⟨true, out', by simp [hl], ⟨by simp [hx, ho], fun _ => hv, (fun h => by cases h)⟩⟩
 
 theorem copied_copied (x out : List U8) (a b k1 k2 : Nat) (hx : a + k1 + k2 ≤ x.length)
     (ho : b + k1 + k2 ≤ out.length) :
@@ -239,10 +239,11 @@ theorem expand_flat (m : Slice U8) (dst : Usize) (hm : m.length + 65600 ≤ Usiz
     have hnm : ¬ i3 > responder.names.NAME_MAX := by
       unfold responder.names.NAME_MAX; scalar_tac
     obtain ⟨i4, hi4, hi4v⟩ := usize_add dst len (by scalar_tac)
-    obtain ⟨b, cur1, hcp, hb, hbt, -⟩ := copy_spec m cur here size i4 (by omega) (by omega)
+    obtain ⟨b, cur1, hcp, _hr7⟩ := copy_spec m cur here size i4 (by omega) (by omega)
+    obtain ⟨hb, hbt, -⟩ := _hr7
     have hbtrue : b = true := hb.mpr ⟨by omega, by omega⟩
     subst hbtrue
-    refine ⟨i3, cur1, ?_, by rw [hi3v, hsz], by rw [hbt rfl, hi4v, hsz]⟩
+    refine ⟨i3, cur1, ?_, ⟨by rw [hi3v, hsz], by rw [hbt rfl, hi4v, hsz]⟩⟩
     rw [responder.read.expand_loop]
     simp only [hi1, bind_ok, hlt, ↓reduceIte, htag, show ¬ (0#u8 : U8) ≥ 192#u8 by decide,
       show ¬ (0#u8 : U8) > 63#u8 by decide, lift, hsize, hi3, hnm, hi4, hcp]
@@ -281,7 +282,8 @@ theorem expand_flat (m : Slice U8) (dst : Usize) (hm : m.length + 65600 ≤ Usiz
     have hnm : ¬ i3 > responder.names.NAME_MAX := by
       unfold responder.names.NAME_MAX; scalar_tac
     obtain ⟨i4, hi4, hi4v⟩ := usize_add dst len (by scalar_tac)
-    obtain ⟨b, cur1, hcp, hbb, hbt, -⟩ := copy_spec m cur here size i4 (by omega) (by omega)
+    obtain ⟨b, cur1, hcp, _hr6⟩ := copy_spec m cur here size i4 (by omega) (by omega)
+    obtain ⟨hbb, hbt, -⟩ := _hr6
     have hbtrue : b = true := hbb.mpr ⟨by omega, by omega⟩
     subst hbtrue
     have hcur1 := hbt rfl
@@ -295,12 +297,13 @@ theorem expand_flat (m : Slice U8) (dst : Usize) (hm : m.length + 65600 ≤ Usiz
       have := copied_length m.val cur.val here.val i4.val size.val (by simp [Slice.length] at hle' ⊢; omega)
         (by simp [Slice.length] at hroom' ⊢; omega)
       simp [Slice.length, hcur1, this]
-    obtain ⟨r, cur', hrec, hr, hcur'⟩ := ih (fun x hx => hv x (List.mem_cons_of_mem _ hx)) here1 i3
+    obtain ⟨r, cur', hrec, _hr5⟩ := ih (fun x hx => hv x (List.mem_cons_of_mem _ hx)) here1 i3
       hops1 cur1 (by rw [hhere1v, hsz]; simpa [Nat.add_assoc, Nat.add_comm 1] using hrest)
       (by rw [hhere1v, hsz]; omega) (by rw [hi3v, hsz]; omega) (by rw [hi3v, hsz, hcur1l]; omega)
       (by rw [hcur1l]; exact hcur) (by have hh1 : hops1.val = hops.val + 1 := by simpa using hhops1v
                                        omega)
-    refine ⟨r, cur', ?_, by rw [hr, hi3v, hsz, hfl]; omega, ?_⟩
+    obtain ⟨hr, hcur'⟩ := _hr5
+    refine ⟨r, cur', ?_, ⟨by rw [hr, hi3v, hsz, hfl]; omega, ?_⟩⟩
     · rw [responder.read.expand_loop]
       simp only [hi1, bind_ok, hlt, ↓reduceIte, htag, hn192, hn63, lift, hsize, hi3, hnm, hi4, hcp,
         htag0, hhere1, hhops1]
@@ -380,6 +383,16 @@ theorem first_name_flat (b : Dns.Bytes) (q0 : Dns.Question) (e : Nat) (t : Dns.T
 /-- The first question the reader kept, for a query that decodes with at
 least one question: its name starts right after the header, its QTYPE and
 QCLASS are the decoded question's, and the name is written there in full. -/
+structure FirstAskedAt (query : Slice U8) (Q : responder.read.Query)
+    (q0 : Dns.Question) (asked : responder.read.Asked) : Prop where
+  first_eq : Q.first = some asked
+  start_12 : asked.name.start.val = 12
+  kind_eq : asked.kind.val = q0.qtype.val
+  class_eq : asked.class.val = q0.qclass.val
+  name_at : Dns.Wire.At (wireOf query.val) 12 q0.qname.flat
+  name_fits : 12 + q0.qname.flat.length ≤ query.length
+  name_valid : q0.qname.Valid
+
 theorem first_asked (query : Slice U8) (m : Dns.Message)
     (hd : Dns.decodeLenient (wireOf query.val) = .ok m) (Q : responder.read.Query)
     (evs : List fictionet_proto_dns.dns_message.Event) (hk : DnsResponderRead.Kept Q evs)
@@ -391,11 +404,9 @@ theorem first_asked (query : Slice U8) (m : Dns.Message)
       DnsMessage.RecordsMatch query .Authority evsNs (m.authority.map .rr) ∧
       DnsMessage.RecordsMatch query .Additional evsAr m.additional)
     (q0 : Dns.Question) (qs : List Dns.Question) (hq : m.question = q0 :: qs) :
-    ∃ asked, Q.first = some asked ∧ asked.name.start.val = 12 ∧
-      asked.kind.val = q0.qtype.val ∧ asked.class.val = q0.qclass.val ∧
-      Dns.Wire.At (wireOf query.val) 12 q0.qname.flat ∧
-      12 + q0.qname.flat.length ≤ query.length ∧ q0.qname.Valid := by
-  obtain ⟨h, evsQ, evsAn, evsNs, evsAr, hevs, hqm, hhead, -, -, -⟩ := hev
+    ∃ asked, FirstAskedAt query Q q0 asked := by
+  obtain ⟨h, evsQ, evsAn, _hr2⟩ := hev; obtain ⟨evsNs, evsAr, hevs, _hr3⟩ := _hr2
+  obtain ⟨hqm, hhead, _, _hr4⟩ := _hr3; obtain ⟨-, -⟩ := _hr4
   rw [hq] at hqm
   cases evsQ with
   | nil => simp [DnsMessage.QuestionsMatch] at hqm
@@ -405,7 +416,7 @@ theorem first_asked (query : Slice U8) (m : Dns.Message)
     | Record _ _ => simp [DnsMessage.QuestionsMatch] at hqm
     | Question qev =>
       simp only [DnsMessage.QuestionsMatch] at hqm
-      obtain ⟨hk1, hc1, -, -, -, -⟩ := hqm
+      obtain ⟨hk1, hc1, _, _hr1⟩ := hqm; obtain ⟨-, -, -⟩ := _hr1
       have hs12 := hhead qev rest rfl
       have hfirst : DnsResponderRead.firstAsked evs = some ⟨qev.name.wire, qev.kind, qev.class⟩ := by
         rw [hevs]
@@ -434,7 +445,9 @@ theorem first_asked (query : Slice U8) (m : Dns.Message)
               exact ⟨e', t', by rw [hqs.1.1]⟩
       obtain ⟨e, t', hdq⟩ := hfirstq
       obtain ⟨hat, hle, hv⟩ := first_name_flat _ q0 e t' hdq
-      refine ⟨⟨qev.name.wire, qev.kind, qev.class⟩, by rw [hk.1, hfirst], hs12, hk1, hc1, hat, ?_, hv⟩
+      refine ⟨⟨qev.name.wire, qev.kind, qev.class⟩, {
+        first_eq := by rw [hk.1, hfirst], start_12 := hs12, kind_eq := hk1, class_eq := hc1,
+        name_at := hat, name_fits := ?_, name_valid := hv }⟩
       simpa [wireOf, Slice.length] using hle
 
 end DnsResponderEcho

@@ -26,29 +26,36 @@ set_option linter.unusedVariables false
 variable {M Z R B O S X : Type}
 
 /-- A complete answer of the zone lookup: the premises of `DoneContent`. -/
-def DoneGiven (MI : responder.Memory M Z R B O S X) (config : responder.Config)
+structure DoneGiven (MI : responder.Memory M Z R B O S X) (config : responder.Config)
     (s : responder.Server M Z R B O S X) (query : Slice U8) (ask : responder.Ask) (m : Dns.Message)
     (q : Dns.Question) (Q : responder.read.Query) (asked : responder.read.Asked) (t : S) (len1 : Usize)
     (s1 : Slice U8) (self1 : responder.Server M Z R B O S X) (rp1 : responder.write.Reply) (L : Secs) :
-    Prop :=
-  DnsResponderStore.StoreGood MI config s ∧
-  Dns.decodeLenient (wireOf query.val) = .ok m ∧ m.header.qr = false ∧ m.header.opcode.val = 0 ∧
-  m.question = [q] ∧ (∀ o, m.opt? = some o → o.version.val = 0) ∧
-  ¬ (q.qtype.val = 251 ∨ q.qtype.val = 252) ∧ ¬ (q.qclass.val = 0 ∨ 254 ≤ q.qclass.val) ∧
-  responder.read.read query = ok Q ∧
-  Q.id.val = Dns.be16 (wireOf query.val) 0 ∧ Q.flags.val = Dns.be16 (wireOf query.val) 2 ∧
-  asked.kind.val = q.qtype.val ∧ asked.class.val = q.qclass.val ∧
-  (m.opt? = none → Q.opt_present = false ∧ Q.opt = none) ∧
-  (∀ o, m.opt? = some o → Q.opt_present = true ∧ ∃ op, Q.opt = some op ∧
+    Prop where
+  good : DnsResponderStore.StoreGood MI config s
+  decode : Dns.decodeLenient (wireOf query.val) = .ok m
+  qr_false : m.header.qr = false
+  opcode_zero : m.header.opcode.val = 0
+  question_eq : m.question = [q]
+  opt_version_zero : ∀ o, m.opt? = some o → o.version.val = 0
+  not_xfr : ¬ (q.qtype.val = 251 ∨ q.qtype.val = 252)
+  class_ok : ¬ (q.qclass.val = 0 ∨ 254 ≤ q.qclass.val)
+  read_ok : responder.read.read query = ok Q
+  id_eq : Q.id.val = Dns.be16 (wireOf query.val) 0
+  flags_eq : Q.flags.val = Dns.be16 (wireOf query.val) 2
+  kind_eq : asked.kind.val = q.qtype.val
+  class_eq : asked.class.val = q.qclass.val
+  opt_none : m.opt? = none → Q.opt_present = false ∧ Q.opt = none
+  opt_some : ∀ o, m.opt? = some o → Q.opt_present = true ∧ ∃ op, Q.opt = some op ∧
     op.payload.val = o.udpPayloadSize.val ∧
-    op.ttl.val / 2 ^ 16 % 256 = o.version.val ∧ (op.ttl.val / 2 ^ 15 % 2 == 1) = o.dnssecOk) ∧
-  MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t = ok s1 ∧
-  len1.val = q.qname.flat.length ∧
-  (∀ st0, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st0 → s1.length = st0.length) ∧
-  Dns.Wire.At (wireOf (s1.val.take len1.val)) 0 q.qname.flat ∧
-  responder.resolve.Server.follow MI (staged0 s t) (echoReply Q.opt.isSome responder.write.NOERROR len1 asked)
-    ask = ok (.Ok .Done, self1, rp1) ∧
-  Built MI self1 rp1 L ∧ AllFrom (dataOf MI s).held L
+    op.ttl.val / 2 ^ 16 % 256 = o.version.val ∧ (op.ttl.val / 2 ^ 15 % 2 == 1) = o.dnssecOk
+  stage_ref : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t = ok s1
+  qname_len : len1.val = q.qname.flat.length
+  stage_len_eq : ∀ st0, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st0 → s1.length = st0.length
+  qname_at : Dns.Wire.At (wireOf (s1.val.take len1.val)) 0 q.qname.flat
+  follow_ok : responder.resolve.Server.follow MI (staged0 s t) (echoReply Q.opt.isSome responder.write.NOERROR len1 asked)
+    ask = ok (.Ok .Done, self1, rp1)
+  built : Built MI self1 rp1 L
+  all_from : AllFrom (dataOf MI s).held L
 
 /-- The groups of `ContentOk` other than the sender rules and RFC 2181 7.1,
 each for every complete answer (`DoneGiven`), and the RCODE bound. Each
@@ -123,16 +130,30 @@ theorem doneContent_of_groups (MI : responder.Memory M Z R B O S X) (G : DoneGro
     DoneContent MI := by
   intro config s query ask m q Q asked t len1 s1 self1 rp1 L hg hd hqr hop hq1 hver0 hxfr hcls hread hid hfl
     hkind hclass hn hs ht hlen1 hl1 hat1 hfol hb hf
-  have hc : DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L :=
-    ⟨hg, hd, hqr, hop, hq1, hver0, hxfr, hcls, hread, hid, hfl, hkind, hclass, hn, hs, ht, hlen1, hl1, hat1, hfol,
-      hb, hf⟩
+  have hc : DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L := {
+    good := hg, decode := hd, qr_false := hqr, opcode_zero := hop, question_eq := hq1,
+    opt_version_zero := hver0, not_xfr := hxfr, class_ok := hcls, read_ok := hread,
+    id_eq := hid, flags_eq := hfl, kind_eq := hkind, class_eq := hclass,
+    opt_none := hn, opt_some := hs, stage_ref := ht, qname_len := hlen1,
+    stage_len_eq := hl1, qname_at := hat1, follow_ok := hfol, built := hb, all_from := hf
+  }
   have hdw : Dns.decodeWith true (wireOf query.val) = .ok m := hd
   obtain ⟨h12w, -⟩ := DnsResponderQuery.decoded_header _ _ _ hdw
   have h12 : 12 ≤ query.val.length := by simpa [wireOf] using h12w
   have hrc := G.rcode hc
-  refine ⟨hrc, fun addresses => ⟨G.fits hc, ?_, ⟨G.ttls hc, G.noDup hc, G.answerSep hc, G.authoritySep hc, ?_⟩,
-    G.aa hc addresses, G.rrsets hc addresses, G.addrs hc addresses, G.zones hc addresses, G.extraNotGlue hc,
-    G.extraSep hc, G.auth hc, G.glue hc, G.loop hc⟩⟩
+  refine ⟨hrc, fun addresses => {
+    fits := G.fits hc,
+    send := ?_,
+    rules := ⟨G.ttls hc, G.noDup hc, G.answerSep hc, ⟨G.authoritySep hc, ?_⟩⟩,
+    aa := G.aa hc addresses,
+    rrsets := G.rrsets hc addresses,
+    addrs := G.addrs hc addresses,
+    zones := G.zones hc addresses,
+    extraNotGlue := G.extraNotGlue hc,
+    extraSep := G.extraSep hc,
+    auth := G.auth hc,
+    glue := G.glue hc,
+    loop := G.loop hc }⟩
   · exact DnsResponderLookupSend.senderRules_built MI hg query h12 Q hid hfl config.udp_payload rp1 hrc q L hf
   · exact DnsResponderLookupSend.noSoaAdditional_built config.udp_payload Q rp1 q L hf
 

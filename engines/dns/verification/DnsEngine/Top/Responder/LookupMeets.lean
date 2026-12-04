@@ -42,15 +42,16 @@ theorem done_zones (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
   have hN := DnsResponderLookupAbsentDone.negative_group MI hlaw hc addresses z hz
   have hrc6 := DnsResponderLookupMisc.done_rcode MI hlaw hc
   obtain ⟨I0, hrc0, hn0, hF⟩ := DnsResponderLookupMisc.done_start MI hc
-  obtain ⟨hg, hd, hqr, hop, hq1, hver0, hxfr, hcls, hread, hid, hfl, hkind, hclass, hn, hs, ht, hlen1, hl1, hat1,
-    hfol, hb, hf⟩ := hc
+  have hg := hc.good; have hd := hc.decode; have hq1 := hc.question_eq; have hcls := hc.class_ok
+  have hid := hc.id_eq; have hfl := hc.flags_eq; have hkind := hc.kind_eq; have hclass := hc.class_eq
+  have ht := hc.stage_ref; have hlen1 := hc.qname_len; have hl1 := hc.stage_len_eq; have hat1 := hc.qname_at
+  have hfol := hc.follow_ok; have hb := hc.built; have hf := hc.all_from
   have hdw : Dns.decodeWith true (wireOf query.val) = .ok m := hd
   obtain ⟨h12w, -⟩ := DnsResponderQuery.decoded_header _ _ _ hdw
   have h12 : 12 ≤ query.val.length := by simpa [wireOf] using h12w
   have hid16 : Q.id.val < 2 ^ 16 := by scalar_tac
   have hfr := full_rcode config.udp_payload Q rp1 q L hid16 hrc6
-  obtain ⟨-, -, -, -, -, -, haa, -⟩ :=
-    hdr_facts query.val h12 Q.id.val Q.flags.val rp1.rcode.val rp1.aa hid hfl _ rfl
+  have haa := (hdr_facts query.val h12 Q.id.val Q.flags.val rp1.rcode.val rp1.aa hid hfl _ rfl).aa_eq
   have hfa : (fullOf config.udp_payload Q rp1 q L).header.aa = rp1.aa := haa
   have hfn : (fullOf config.udp_payload Q rp1 q L).authority = L.ns :=
     DnsResponderLookupMisc.full_authority config.udp_payload Q rp1 q L
@@ -93,11 +94,12 @@ theorem done_glue_of_auth (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
     (hauth : ∀ r ∈ L.ns, Dns.AuthorityRequired m (fullOf config.udp_payload Q rp1 q L) r) :
     ∀ r ∈ L.gl, Dns.InDomainGlue m (fullOf config.udp_payload Q rp1 q L) r := by
   intro y hy
-  rcases (DnsResponderLookupMisc.done_shape MI hlaw hc).1 with ⟨-, hg, -⟩ | ⟨hg, -, -⟩ | ⟨on, hN, hG, -, -⟩
+  rcases (DnsResponderLookupMisc.done_shape MI hlaw hc).1 with ⟨-, hg, -⟩ | ⟨hg, -, -⟩ | ⟨on, hN, hG, ⟨-, -⟩⟩
   · rw [hg] at hy; cases hy
   · rw [hg] at hy; cases hy
-  · obtain ⟨hty, ns, hns, hnt, hcl, t, hd, he, hb, -⟩ := hG y hy
-    exact ⟨hty, ns, hns, hauth ns hns, hnt, hcl, t, hd, he, hb rfl⟩
+  · obtain ⟨hty, ns, hns, _hr1⟩ := hG y hy; obtain ⟨hnt, hcl, t, _hr2⟩ := _hr1
+    obtain ⟨hd, he, hb, -⟩ := _hr2
+    exact ⟨hty, ns, hns, ⟨hauth ns hns, hnt, hcl, ⟨t, hd, he, hb rfl⟩⟩⟩
 
 /-- `DoneGroups.loop` (RFC 1034 3.6.2, `Dns.CnameLoopSignalledRecommended`):
 a complete answer whose answer section holds a CNAME loop from a question
@@ -110,8 +112,10 @@ theorem done_loopSignalled (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
   intro config s query ask m q Q asked t len1 s1 self1 rp1 L hc
   have hrc6 := DnsResponderLookupMisc.done_rcode MI hlaw hc
   obtain ⟨I0, hrc0, hn0, hF⟩ := DnsResponderLookupMisc.done_start MI hc
-  obtain ⟨hg, hd, hqr, hop, hq1, hver0, hxfr, hcls, hread, hid, hfl, hkind, hclass, hn, hs, ht, hlen1, hl1, hat1,
-    hfol, hb, hf⟩ := hc
+  have hg := hc.good; have hd := hc.decode; have hq1 := hc.question_eq; have hcls := hc.class_ok
+  have hid := hc.id_eq; have hfl := hc.flags_eq; have hkind := hc.kind_eq; have hclass := hc.class_eq
+  have ht := hc.stage_ref; have hlen1 := hc.qname_len; have hl1 := hc.stage_len_eq; have hat1 := hc.qname_at
+  have hfol := hc.follow_ok; have hb := hc.built; have hf := hc.all_from
   have hid16 : Q.id.val < 2 ^ 16 := by scalar_tac
   have hfr := full_rcode config.udp_payload Q rp1 q L hid16 hrc6
   intro qn hqn h5 h255 hloop

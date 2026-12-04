@@ -290,7 +290,7 @@ theorem NameIs.moves {MI : responder.Memory M Z R B O S X} {s s' : responder.Ser
     NameIs MI s' rp' a l n := by
   obtain ⟨hv, hl, hat⟩ := h
   refine ⟨hv, hl, fun st' h' => ?_⟩
-  obtain ⟨st, -, -, hst, -⟩ := hlaw.2.2.2.2.1 s.arenas.stage
+  obtain ⟨st, _, _, _hr28⟩ := hlaw.stage s.arenas.stage; obtain ⟨hst, -⟩ := _hr28
   obtain ⟨st'', h'', -, htk⟩ := hm.keeps.stage hst
   rw [h', ok.injEq] at h''; subst h''
   have h1 := hat st hst
@@ -317,12 +317,12 @@ def AtSrc (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O 
 theorem AtSrc.keeps {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
     (hk : Keeps MI k s s') {z : Usize} {qtype : U16} {cname : Bool} {src : Dns.Name} {j : Nat} {y : Dns.RR}
     (h : AtSrc MI s z qtype cname src j y) : AtSrc MI s' z qtype cname src j y := by
-  obtain ⟨t, t2, rfl, -, -⟩ := hk; exact h
+  obtain ⟨t, t2, rfl, _hr27⟩ := hk; obtain ⟨-, -⟩ := _hr27; exact h
 
 theorem AtSrc.keeps' {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
     (hk : Keeps MI k s s') {z : Usize} {qtype : U16} {cname : Bool} {src : Dns.Name} {j : Nat} {y : Dns.RR}
     (h : AtSrc MI s' z qtype cname src j y) : AtSrc MI s z qtype cname src j y := by
-  obtain ⟨t, t2, rfl, -, -⟩ := hk; exact h
+  obtain ⟨t, t2, rfl, _hr26⟩ := hk; obtain ⟨-, -⟩ := _hr26; exact h
 
 theorem atSrc_eq {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X} {z : Usize}
     {qtype : U16} {cname : Bool} {src : Dns.Name} {j : Nat} {y y' : Dns.RR} (h : AtSrc MI s z qtype cname src j y)
@@ -346,9 +346,9 @@ def WildAn (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O
 theorem WildAn.keeps {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
     (hk : Keeps MI k s s') {z : Usize} {qtype : U16} {cname : Bool} {src m : Dns.Name} {A0 an : List Dns.RR}
     (h : WildAn MI s z qtype cname src m A0 an) : WildAn MI s' z qtype cname src m A0 an := by
-  obtain ⟨t, t2, rfl, -, -⟩ := hk; exact h
+  obtain ⟨t, t2, rfl, _hr25⟩ := hk; obtain ⟨-, -⟩ := _hr25; exact h
 
-theorem sameRR_refl' (a : Dns.RR) : Dns.SameRR a a := ⟨⟨rfl, rfl, rfl, rfl, fun _ => rfl⟩, rfl⟩
+theorem sameRR_refl' (a : Dns.RR) : Dns.SameRR a a := ⟨⟨rfl, rfl, rfl, ⟨rfl, fun _ => rfl⟩⟩, rfl⟩
 
 /-- `wildcard_loop`: every row of zone `z` at the wildcard's name `src`
 whose TYPE the QTYPE selects, and its CNAME, with the name `m` as owner
@@ -396,9 +396,13 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
       · rename_i had
         obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
         have hA : AInv MI config held .Answer L.an s rp := by
-          obtain ⟨g, d, L', hb', hf, ho⟩ := hI
+          have _hs24 := hI; have g := _hs24.good; have d := _hs24.data
+          obtain ⟨L', hb', hf, ho⟩ := _hs24.rows
           rw [built_unique hb hb'] at *
-          exact ⟨g, d, L', hb', hf, ho, rfl⟩
+          exact {
+            good := g,
+            data := d,
+            rows := ⟨L', hb', hf, ⟨ho, rfl⟩⟩ }
         obtain ⟨hm1, hn1⟩ := negative_ainv MI hlaw hA (by simp [rank]) z hz _ h1
         simp only [uncurry_apply_pair] at h
         obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
@@ -407,9 +411,12 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
           obtain ⟨rfl, rfl, rfl⟩ := h
           obtain ⟨I1, e1, e2, -⟩ := hn1 (branch_cont hcf)
           refine ⟨fun _ => ?_, fun a l hal => (by cases hal)⟩
-          obtain ⟨g1, d1, L1, hb1, hf1, ho1, ha1⟩ := I1
-          refine ⟨L1, hb1, AInv.toInv (AInv.mono ⟨g1, d1, L1, hb1, hf1, ho1, ha1⟩ (by simp [rank])), e1,
-            by rw [e2, haa], by rw [ha1]; exact hwa.keeps hm1.keeps, fun j y hy => ?_, fun _ _ j y hy => ?_⟩
+          have _hs22 := I1; have g1 := _hs22.good; have d1 := _hs22.data
+          obtain ⟨L1, hb1, hf1, _hr23⟩ := _hs22.rows; obtain ⟨ho1, ha1⟩ := _hr23
+          refine ⟨L1, hb1, AInv.toInv (AInv.mono {
+            good := g1,
+            data := d1,
+            rows := ⟨L1, hb1, hf1, ⟨ho1, ha1⟩⟩ } (by simp [rank])), ⟨e1, by rw [e2, haa], by rw [ha1]; exact hwa.keeps hm1.keeps, ⟨fun j y hy => ?_, fun _ _ j y hy => ?_⟩⟩⟩
           · exact absurd (hy.keeps' hm1.keeps) (hadd had j (hend j y (hy.keeps' hm1.keeps)) y)
           · exact absurd (hy.keeps' hm1.keeps) (hadd had j (hend j y (hy.keeps' hm1.keeps)) y)
         · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
@@ -419,9 +426,13 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
           exact ⟨fun h => (by cases h), fun a l h => (by cases h)⟩
       · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
         have hA : AInv MI config held .Answer L.an s rp := by
-          obtain ⟨g, d, L', hb', hf, ho⟩ := hI
+          have _hs21 := hI; have g := _hs21.good; have d := _hs21.data
+          obtain ⟨L', hb', hf, ho⟩ := _hs21.rows
           rw [built_unique hb hb'] at *
-          exact ⟨g, d, L', hb', hf, ho, rfl⟩
+          exact {
+            good := g,
+            data := d,
+            rows := ⟨L', hb', hf, ⟨ho, rfl⟩⟩ }
         obtain ⟨hs1, hn1⟩ := additional_ainv MI hlaw hA h1
         obtain ⟨Ls, hLs⟩ := stageLen_of MI hlaw s
         have hm1 := additional_moves MI hlaw rp.staged.val Ls s rp le_rfl hLs h1
@@ -431,10 +442,13 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
         · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, rfl, rfl⟩ := h
           refine ⟨fun _ => ?_, fun a l hal => (by cases hal)⟩
-          obtain ⟨g1, d1, L1, hb1, hf1, ho1, ha1⟩ := hn1 (branch_cont hcf)
+          have _hs19 := hn1 (branch_cont hcf); have g1 := _hs19.good; have d1 := _hs19.data
+          obtain ⟨L1, hb1, hf1, _hr20⟩ := _hs19.rows; obtain ⟨ho1, ha1⟩ := _hr20
           obtain ⟨e1, e2, -⟩ := hs1
-          refine ⟨L1, hb1, ⟨g1, d1, L1, hb1, hf1, ho1⟩, by rw [e1, hrc], by rw [e2, haa],
-            by rw [ha1]; exact hwa.keeps hm1.keeps, fun j y hy => ?_, fun h5 h255 j y hy => ?_⟩
+          refine ⟨L1, hb1, {
+            good := g1,
+            data := d1,
+            rows := ⟨L1, hb1, hf1, ho1⟩ }, ⟨by rw [e1, hrc], by rw [e2, haa], by rw [ha1]; exact hwa.keeps hm1.keeps, ⟨fun j y hy => ?_, fun h5 h255 j y hy => ?_⟩⟩⟩
           · rw [ha1]; exact hdone j (hend j y (hy.keeps' hm1.keeps)) y (hy.keeps' hm1.keeps)
           · exact hnone rfl h5 h255 j (hend j y (hy.keeps' hm1.keeps)) y (hy.keeps' hm1.keeps)
         · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
@@ -450,9 +464,9 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
       refine ⟨fun h => (by cases h), fun a l hal => ?_⟩
       simp only [core.result.Result.Ok.injEq, responder.resolve.Step.Next.injEq] at hal
       obtain ⟨rfl, rfl⟩ := hal
-      obtain ⟨h5, h255, j, y, t, hy, hy5, hyt, hn⟩ := hnext _ _ rfl
-      exact ⟨t, L, hn, hI, hb, hrc, haa, hwa, fun j' y' hy' => hdone j' (hend j' y' hy') y' hy', h5, h255,
-        j, y, hy, hy5, hyt⟩
+      obtain ⟨h5, h255, j, _hr17⟩ := hnext _ _ rfl; obtain ⟨y, t, hy, _hr18⟩ := _hr17
+      obtain ⟨hy5, hyt, hn⟩ := _hr18
+      exact ⟨t, L, hn, ⟨hI, hb, hrc, ⟨haa, hwa, fun j' y' hy' => hdone j' (hend j' y' hy') y' hy', ⟨h5, h255, j, ⟨y, hy, hy5, hyt⟩⟩⟩⟩⟩
   | succ n ih =>
     intro s rp next added i r s' rp' L hn hI hb hz hrc haa hat hstar hsv hwa hdone hadd hpos hnext hnone h
     rw [responder.resolve.Server.wildcard_loop.eq_def] at h
@@ -511,7 +525,7 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
         · -- the row is the wildcard's: added with the name as owner
           rename_i hown
           have hyeq : Dns.Name.Equiv y.name src := hb1v.mp hown
-          have hat_y : AtSrc MI s z qtype cname src i.val y := ⟨hil2, hy.rr, hzr, hyeq, hsel'⟩
+          have hat_y : AtSrc MI s z qtype cname src i.val y := ⟨hil2, hy.rr, hzr, ⟨hyeq, hsel'⟩⟩
           obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
           have hown' := (nameIn_owner hat.nameIn)
           obtain ⟨mm, hmm⟩ := hown'
@@ -522,18 +536,20 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
             simp only [responder.resolve.Owner.Staged.injEq] at he
             obtain ⟨rfl, rfl⟩ := he
             exact hat
-          obtain ⟨hm1, -, -, -, hadd1⟩ := add_inv MI hlaw hI .Answer le_rfl i _ m hi hmm' (addrRow_low _ (by simp [rank])) h1
+          have _hadd := add_inv MI hlaw hI .Answer le_rfl i _ m hi hmm' (addrRow_low _ (by simp [rank])) h1
+          have hm1 := _hadd.moves; have hadd1 := _hadd.on_ok
           have hopen : L.Open .Answer := by
-            obtain ⟨-, -, L', hb', -, ho⟩ := hI
+            have _hs16 := hI; obtain ⟨L', hb', -, ho⟩ := _hs16.rows
             rw [built_unique hb hb']; exact ho
           obtain ⟨e1, e2, -, hbadd⟩ := add_built MI hlaw hI.good rp L .Answer i _ m hi hb hopen hmm' h1
-          have hzl : s1.zones_len = s.zones_len := by obtain ⟨t, t2, rfl, -, -⟩ := hm1.keeps; rfl
+          have hzl : s1.zones_len = s.zones_len := by obtain ⟨t, t2, rfl, _hr15⟩ := hm1.keeps
+                                                      obtain ⟨-, -⟩ := _hr15; rfl
           simp only [uncurry_apply_pair] at h
           obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
           split at h
           · rename_i val
-            obtain ⟨I1, hil, y', hy', hdl, hat1⟩ := hadd1 val (branch_cont hcf)
-            obtain ⟨hil3, y'', hy'', hb1', -, -⟩ := hbadd val (branch_cont hcf)
+            obtain ⟨I1, hil, y', _hr14⟩ := hadd1 val (branch_cont hcf); obtain ⟨hy', hdl, hat1⟩ := _hr14
+            obtain ⟨hil3, y'', hy'', _hr13⟩ := hbadd val (branch_cont hcf); obtain ⟨hb1', -, -⟩ := _hr13
             rw [hy.rr, Option.some.injEq] at hy'; subst hy'
             rw [hy.rr, Option.some.injEq] at hy''; subst hy''
             obtain ⟨a1, ha1, h⟩ := bind_eq_ok h
@@ -546,7 +562,7 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
             refine ih s1 rp1 nx a1 i1 r s' rp' _ (by rw [hk1.records_len]; omega) I1 hb1'
               (by rw [hzl]; exact hz) (by rw [e1, hrc]) (by rw [e2, haa]) (hat.moves hm1 hlaw)
               (fun st' hst' => ?_) hsv ?_ ?_ ?_ ?_ ?_ ?_ h
-            · obtain ⟨st0, -, -, hst0, -⟩ := hlaw.2.2.2.2.1 s.arenas.stage
+            · obtain ⟨st0, _, _, _hr12⟩ := hlaw.stage s.arenas.stage; obtain ⟨hst0, -⟩ := _hr12
               obtain ⟨st'', h'', -, htk⟩ := hm1.keeps.stage hst0
               rw [hst', ok.injEq] at h''; subst h''
               have h1' := hstar st0 hst0
@@ -594,7 +610,7 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
                 obtain ⟨tn, htn, htv, ht5⟩ := cname_target hy hI.good.sizes.octets hk5
                 have hni := cname_next MI hlaw hI.good i val hil hi y hy.rr hk5 hdl hat1
                 obtain ⟨tn', htv', hl', hat'⟩ := hni
-                refine ⟨?_, ?_, i.val, y, tn, hat_y.keeps hk1, ht5, htn, ?_⟩
+                refine ⟨?_, ?_, i.val, ⟨y, tn, hat_y.keeps hk1, ⟨ht5, htn, ?_⟩⟩⟩
                 · intro he; apply hq5; apply UScalar.eq_of_val_eq; rw [he]; exact DnsResponderStore.CNAME_val.symm
                 · intro he; apply hq255; apply UScalar.eq_of_val_eq; rw [he]; exact ANY_val.symm
                 · -- the name the CNAME row's RDATA holds is its target
@@ -608,8 +624,9 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
                     rw [← hdlen, htn]; rfl
                   · have := hat1 st h; rw [htn] at this; exact this
               · simp only [ok.injEq] at hnx; subst hnx
-                obtain ⟨h5, h255, j, y0, t, hy0, hy05, hy0t, hn0⟩ := hnext a l hal
-                exact ⟨h5, h255, j, y0, t, hy0.keeps hk1, hy05, hy0t, hn0.moves hm1 hlaw⟩
+                obtain ⟨h5, h255, j, _hr10⟩ := hnext a l hal; obtain ⟨y0, t, hy0, _hr11⟩ := _hr10
+                obtain ⟨hy05, hy0t, hn0⟩ := _hr11
+                exact ⟨h5, h255, j, ⟨y0, t, hy0.keeps hk1, ⟨hy05, hy0t, hn0.moves hm1 hlaw⟩⟩⟩
             · intro hnxn h5 h255 j hj y0 hy0
               split at hnx
               · simp only [ok.injEq] at hnx; subst hnx; cases hnxn
@@ -637,7 +654,7 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
           obtain ⟨i2, hi2, h⟩ := bind_eq_ok h
           rw [hi1, ok.injEq] at hi2; subst hi2
           have hna : ¬ AtSrc MI s z qtype cname src i.val y := by
-            rintro ⟨-, -, -, he, -⟩
+            rintro ⟨-, -, -, ⟨he, -⟩⟩
             exact hown (hb1v.mpr he)
           obtain ⟨s1', s2', s3'⟩ := skip hna
           exact ih s rp next added i1 r s' rp' L (by omega) hI hb hz hrc haa hat hstar hsv hwa s1' s2'
@@ -647,7 +664,7 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
         rw [hi1, ok.injEq] at hi2; subst hi2
         have hna : ¬ AtSrc MI s z qtype cname src i.val y := by
           intro hy0
-          obtain ⟨hj0, -, hzr, -, hsel⟩ := hy0
+          obtain ⟨hj0, _, hzr, _hr9⟩ := hy0; obtain ⟨-, hsel⟩ := _hr9
           apply hc
           simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true]
           refine ⟨hzr, ?_⟩
@@ -669,9 +686,13 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
         · rename_i had
           obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
           have hA : AInv MI config held .Answer L.an s rp := by
-            obtain ⟨g, d, L', hb', hf, ho⟩ := hI
+            have _hs8 := hI; have g := _hs8.good; have d := _hs8.data
+            obtain ⟨L', hb', hf, ho⟩ := _hs8.rows
             rw [built_unique hb hb'] at *
-            exact ⟨g, d, L', hb', hf, ho, rfl⟩
+            exact {
+              good := g,
+              data := d,
+              rows := ⟨L', hb', hf, ⟨ho, rfl⟩⟩ }
           obtain ⟨hm1, hn1⟩ := negative_ainv MI hlaw hA (by simp [rank]) z hz _ h1
           simp only [uncurry_apply_pair] at h
           obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
@@ -680,9 +701,12 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
             obtain ⟨rfl, rfl, rfl⟩ := h
             obtain ⟨I1, e1, e2, -⟩ := hn1 (branch_cont hcf)
             refine ⟨fun _ => ?_, fun a l hal => (by cases hal)⟩
-            obtain ⟨g1, d1, L1, hb1, hf1, ho1, ha1⟩ := I1
-            refine ⟨L1, hb1, AInv.toInv (AInv.mono ⟨g1, d1, L1, hb1, hf1, ho1, ha1⟩ (by simp [rank])), e1,
-              by rw [e2, haa], by rw [ha1]; exact hwa.keeps hm1.keeps, fun j y hy => ?_, fun _ _ j y hy => ?_⟩
+            have _hs6 := I1; have g1 := _hs6.good; have d1 := _hs6.data
+            obtain ⟨L1, hb1, hf1, _hr7⟩ := _hs6.rows; obtain ⟨ho1, ha1⟩ := _hr7
+            refine ⟨L1, hb1, AInv.toInv (AInv.mono {
+              good := g1,
+              data := d1,
+              rows := ⟨L1, hb1, hf1, ⟨ho1, ha1⟩⟩ } (by simp [rank])), ⟨e1, by rw [e2, haa], by rw [ha1]; exact hwa.keeps hm1.keeps, ⟨fun j y hy => ?_, fun _ _ j y hy => ?_⟩⟩⟩
             · exact absurd (hy.keeps' hm1.keeps) (hadd had j (hend j y (hy.keeps' hm1.keeps)) y)
             · exact absurd (hy.keeps' hm1.keeps) (hadd had j (hend j y (hy.keeps' hm1.keeps)) y)
           · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
@@ -692,9 +716,13 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
             exact ⟨fun h => (by cases h), fun a l h => (by cases h)⟩
         · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
           have hA : AInv MI config held .Answer L.an s rp := by
-            obtain ⟨g, d, L', hb', hf, ho⟩ := hI
+            have _hs5 := hI; have g := _hs5.good; have d := _hs5.data
+            obtain ⟨L', hb', hf, ho⟩ := _hs5.rows
             rw [built_unique hb hb'] at *
-            exact ⟨g, d, L', hb', hf, ho, rfl⟩
+            exact {
+              good := g,
+              data := d,
+              rows := ⟨L', hb', hf, ⟨ho, rfl⟩⟩ }
           obtain ⟨hs1, hn1⟩ := additional_ainv MI hlaw hA h1
           obtain ⟨Ls, hLs⟩ := stageLen_of MI hlaw s
           have hm1 := additional_moves MI hlaw rp.staged.val Ls s rp le_rfl hLs h1
@@ -704,10 +732,13 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
           · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
             obtain ⟨rfl, rfl, rfl⟩ := h
             refine ⟨fun _ => ?_, fun a l hal => (by cases hal)⟩
-            obtain ⟨g1, d1, L1, hb1, hf1, ho1, ha1⟩ := hn1 (branch_cont hcf)
+            have _hs3 := hn1 (branch_cont hcf); have g1 := _hs3.good; have d1 := _hs3.data
+            obtain ⟨L1, hb1, hf1, _hr4⟩ := _hs3.rows; obtain ⟨ho1, ha1⟩ := _hr4
             obtain ⟨e1, e2, -⟩ := hs1
-            refine ⟨L1, hb1, ⟨g1, d1, L1, hb1, hf1, ho1⟩, by rw [e1, hrc], by rw [e2, haa],
-              by rw [ha1]; exact hwa.keeps hm1.keeps, fun j y hy => ?_, fun h5 h255 j y hy => ?_⟩
+            refine ⟨L1, hb1, {
+              good := g1,
+              data := d1,
+              rows := ⟨L1, hb1, hf1, ho1⟩ }, ⟨by rw [e1, hrc], by rw [e2, haa], by rw [ha1]; exact hwa.keeps hm1.keeps, ⟨fun j y hy => ?_, fun h5 h255 j y hy => ?_⟩⟩⟩
             · rw [ha1]; exact hdone j (hend j y (hy.keeps' hm1.keeps)) y (hy.keeps' hm1.keeps)
             · exact hnone rfl h5 h255 j (hend j y (hy.keeps' hm1.keeps)) y (hy.keeps' hm1.keeps)
           · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
@@ -723,9 +754,9 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
         refine ⟨fun h => (by cases h), fun a l hal => ?_⟩
         simp only [core.result.Result.Ok.injEq, responder.resolve.Step.Next.injEq] at hal
         obtain ⟨rfl, rfl⟩ := hal
-        obtain ⟨h5, h255, j, y, t, hy, hy5, hyt, hn⟩ := hnext _ _ rfl
-        exact ⟨t, L, hn, hI, hb, hrc, haa, hwa, fun j' y' hy' => hdone j' (hend j' y' hy') y' hy', h5, h255,
-          j, y, hy, hy5, hyt⟩
+        obtain ⟨h5, h255, j, _hr1⟩ := hnext _ _ rfl; obtain ⟨y, t, hy, _hr2⟩ := _hr1
+        obtain ⟨hy5, hyt, hn⟩ := _hr2
+        exact ⟨t, L, hn, ⟨hI, hb, hrc, ⟨haa, hwa, fun j' y' hy' => hdone j' (hend j' y' hy') y' hy', ⟨h5, h255, j, ⟨y, hy, hy5, hyt⟩⟩⟩⟩⟩
 
 /-! ## NXDOMAIN -/
 

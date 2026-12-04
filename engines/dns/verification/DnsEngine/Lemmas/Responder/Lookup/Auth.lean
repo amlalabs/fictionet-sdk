@@ -38,10 +38,10 @@ theorem selFrom_next {s : responder.Server M Z R B O S X} {z : Usize} {qtype : U
     (hno : ¬ (((recordRows MI s)[i]'hil).zone = z ∧
       Dns.QuestionSelectsType qtype.val ((recordRows MI s)[i]'hil).kind.val ∧ Dns.Name.Equiv y.name m))
     {added : I32} (h : added ≠ 0#i32 ∨ SelFrom MI s z qtype m i) : added ≠ 0#i32 ∨ SelFrom MI s z qtype m (i + 1) := by
-  rcases h with h0 | ⟨j, hj, hij, y', hy', hjz, hjs, hjm⟩
+  rcases h with h0 | ⟨j, hj, hij, ⟨y', hy', hjz, ⟨hjs, hjm⟩⟩⟩
   · exact Or.inl h0
   · right
-    refine ⟨j, hj, ?_, y', hy', hjz, hjs, hjm⟩
+    refine ⟨j, hj, ?_, ⟨y', hy', hjz, ⟨hjs, hjm⟩⟩⟩
     rcases Nat.lt_or_ge i j with hlt | hge
     · omega
     · exfalso
@@ -120,8 +120,9 @@ theorem node_loop0_sel (hlaw : DnsResponderArena.MemoryLawful MI) (z at_ : Usize
       split at h
       · split at h
         · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-          obtain ⟨hm1, -, -, -, hadd⟩ := add_inv MI hlaw hI .Answer le_rfl i .Own [] hi
+          have _hadd := add_inv MI hlaw hI .Answer le_rfl i .Own [] hi
             (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) h1
+          have hm1 := _hadd.moves; have hadd := _hadd.on_ok
           simp only [uncurry_apply_pair] at h
           obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
           split at h
@@ -236,8 +237,9 @@ theorem node_loop1_sel (hlaw : DnsResponderArena.MemoryLawful MI) (z at_ : Usize
       split at h
       · split at h
         · obtain ⟨⟨r1, s1, rp1⟩, h1, h⟩ := bind_eq_ok h
-          obtain ⟨hm1, -, -, -, hadd⟩ := add_inv MI hlaw hI .Answer le_rfl i .Own [] hi
+          have _hadd := add_inv MI hlaw hI .Answer le_rfl i .Own [] hi
             (fun a l h => by cases h) (addrRow_low _ (by simp [rank])) h1
+          have hm1 := _hadd.moves; have hadd := _hadd.on_ok
           simp only [uncurry_apply_pair] at h
           obtain ⟨cf, hcf, h⟩ := bind_eq_ok h
           split at h

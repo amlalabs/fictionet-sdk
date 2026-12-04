@@ -126,26 +126,29 @@ def LEv.isOut : LEv S → Bool
 
 /-- Events with no output the driver took and no begin of a live lookup keep
 the facts `Inv2` holds for failure reasons. -/
+structure Inv2Ext6 (tr ev : List (LEv S)) (s : Dns L S A C Q P X) : Prop where
+  rows_good : ∀ p ∈ live s.lookups, RowGood s.config (lifeOf (tr ++ ev) p.request.handle) p
+  udp_sends_le : ∀ xs, QueueProofs.Holds s.output xs → ∀ p ∈ live s.lookups, ∀ j (hj : j < S.val),
+    j < cntOf p.request →
+      (p.udp_sends.val[j]'(by rw [p.udp_sends.property]; exact hj)).val ≤
+        sendCount (recordOfServer (tr ++ ev) xs s.now.val p.request.handle (serverOf p.request j hj))
+  edns_required : ∀ xs, QueueProofs.Holds s.output xs → ∀ p ∈ live s.lookups, p.request.edns = .Required →
+    OptAll (lifeOf (tr ++ ev) p.request.handle) p.request.handle ∧
+      ∀ r id q opt, Queued.Query p.request.handle r id q opt ∈ xs → opt.isSome
+  fail_reason : ∀ xs, QueueProofs.Holds s.output xs → ∀ hh why, Queued.Failed hh why ∈ xs →
+    FailReason s.config (tr ++ ev) hh why s.now.val
+  conns_distinct : (connsOf s).Pairwise (fun a b => a.key ≠ b.key)
+  tcp_sends_le : ∀ xs, QueueProofs.Holds s.output xs → ∀ p ∈ live s.lookups, ∀ j (hj : j < S.val),
+    j < cntOf p.request →
+      (p.tcp_sends.val[j]'(by rw [p.tcp_sends.property]; exact hj)).val ≤
+        tcpSends (lifeOf (tr ++ ev) p.request.handle) p.request.handle (serverOf p.request j hj) +
+          xs.countP (qTcpTo s p.request.handle (serverOf p.request j hj))
+
 theorem Inv2.ext6 {m : Nat} {tr : List (LEv S)}
     {s : Dns L S A C Q P X} (h : Inv2 m tr s) (ev : List (LEv S))
     (hnb : ∀ e ∈ ev, ∀ p ∈ live s.lookups, e.begins p.request.handle = false)
     (hno : ∀ e ∈ ev, e.isOut = false) :
-    (∀ p ∈ live s.lookups, RowGood s.config (lifeOf (tr ++ ev) p.request.handle) p) ∧
-    (∀ xs, QueueProofs.Holds s.output xs → ∀ p ∈ live s.lookups, ∀ j (hj : j < S.val),
-      j < cntOf p.request →
-        (p.udp_sends.val[j]'(by rw [p.udp_sends.property]; exact hj)).val ≤
-          sendCount (recordOfServer (tr ++ ev) xs s.now.val p.request.handle (serverOf p.request j hj))) ∧
-    (∀ xs, QueueProofs.Holds s.output xs → ∀ p ∈ live s.lookups, p.request.edns = .Required →
-      OptAll (lifeOf (tr ++ ev) p.request.handle) p.request.handle ∧
-        ∀ r id q opt, Queued.Query p.request.handle r id q opt ∈ xs → opt.isSome) ∧
-    (∀ xs, QueueProofs.Holds s.output xs → ∀ hh why, Queued.Failed hh why ∈ xs →
-      FailReason s.config (tr ++ ev) hh why s.now.val) ∧
-    (connsOf s).Pairwise (fun a b => a.key ≠ b.key) ∧
-    (∀ xs, QueueProofs.Holds s.output xs → ∀ p ∈ live s.lookups, ∀ j (hj : j < S.val),
-      j < cntOf p.request →
-        (p.tcp_sends.val[j]'(by rw [p.tcp_sends.property]; exact hj)).val ≤
-          tcpSends (lifeOf (tr ++ ev) p.request.handle) p.request.handle (serverOf p.request j hj) +
-            xs.countP (qTcpTo s p.request.handle (serverOf p.request j hj))) := by
+    Inv2Ext6 tr ev s := by
   have hlife : ∀ p ∈ live s.lookups, lifeOf (tr ++ ev) p.request.handle = lifeOf tr p.request.handle ++ ev :=
     fun p hp => lifeOf_append_nb _ _ _ (fun e he => hnb e he p hp)
   have hbev : ∀ hh d, sendCount (ev.filterMap (bevOf hh d)) = 0 := by
@@ -170,9 +173,13 @@ theorem Inv2.ext6 {m : Nat} {tr : List (LEv S)}
     cases e with
     | out t o pe => exact absurd (hno _ he) (by simp [LEv.isOut])
     | _ => simp
-  refine ⟨fun p hp => ?_, fun xs hxs p hp j hj hjc => ?_, fun xs hxs p hp hr => ?_,
-    fun xs hxs hh why hm => (h.fails xs hxs hh why hm).extend ev, h.keysOk,
-    fun xs hxs p hp j hj hjc => ?_⟩
+  refine {
+    rows_good := fun p hp => ?_,
+    udp_sends_le := fun xs hxs p hp j hj hjc => ?_,
+    edns_required := fun xs hxs p hp hr => ?_,
+    fail_reason := fun xs hxs hh why hm => (h.fails xs hxs hh why hm).extend ev,
+    conns_distinct := h.keysOk,
+    tcp_sends_le := fun xs hxs p hp j hj hjc => ?_ }
   · rw [hlife p hp]
     exact RowGood.life (fun e he => List.mem_append_left _ he) (h.rowsGood p hp)
   · have := h.countedGe xs hxs p hp j hj hjc
@@ -223,15 +230,31 @@ theorem Inv2.snoc_reply {m : Nat} {tr : List (LEv S)}
     unfold workOf
     rw [lifeOf_snoc]
     simp [LEv.begins, List.countP_append, LEv.worksFor, LEv.queryOf, LEv.isSpend]
-  obtain ⟨e1, e2, e3, e4, e5, e6⟩ := h.ext6 [.reply hh s.now src fs] (by simp [LEv.begins])
+  have _hext6 := h.ext6 [.reply hh s.now src fs] (by simp [LEv.begins])
     (by simp [LEv.isOut])
-  refine ⟨h.slots, h.handles, fun p hp => ?_, h.servers, h.queries, fun e he t ht => ?_,
-    fun xs hxs h' d => ?_, fun xs hxs p hp j hj hjc t0 ht0 => ?_,
-    fun xs hxs p hp j hj hjc => by rw [hcnt xs hxs]; exact h.counted xs hxs p hp j hj hjc,
-    fun xs hxs p hp d hd => by rw [hcnt xs hxs]; exact h.strays xs hxs p hp d hd, h.sendsCap,
-    fun xs hxs h' d hnl => by rw [hcnt xs hxs]; exact h.capped xs hxs h' d hnl,
-    fun xs hxs p hp => by rw [hwk xs hxs]; exact h.worked xs hxs p hp,
-    fun xs hxs h' hnl => by rw [hwk xs hxs]; exact h.workCap xs hxs h' hnl, e1, e2, e3, e4, e5, e6⟩
+  have e1 := _hext6.rows_good; have e2 := _hext6.udp_sends_le; have e3 := _hext6.edns_required; have e4 := _hext6.fail_reason
+  have e5 := _hext6.conns_distinct; have e6 := _hext6.tcp_sends_le
+  refine {
+    slots := h.slots,
+    handles := h.handles,
+    begun := (fun p hp => ?_),
+    servers := h.servers,
+    queries := h.queries,
+    clock := (fun e he t ht => ?_),
+    backoff := (fun xs hxs h' d => ?_),
+    armed := (fun xs hxs p hp j hj hjc t0 ht0 => ?_),
+    counted := (fun xs hxs p hp j hj hjc => by rw [hcnt xs hxs]; exact h.counted xs hxs p hp j hj hjc),
+    strays := (fun xs hxs p hp d hd => by rw [hcnt xs hxs]; exact h.strays xs hxs p hp d hd),
+    sendsCap := h.sendsCap,
+    capped := (fun xs hxs h' d hnl => by rw [hcnt xs hxs]; exact h.capped xs hxs h' d hnl),
+    worked := (fun xs hxs p hp => by rw [hwk xs hxs]; exact h.worked xs hxs p hp),
+    workCap := (fun xs hxs h' hnl => by rw [hwk xs hxs]; exact h.workCap xs hxs h' hnl),
+    rowsGood := e1,
+    countedGe := e2,
+    optOk := e3,
+    fails := e4,
+    keysOk := e5,
+    tcpGe := e6 }
   · rw [lastBegin_snoc, endedIn_snoc]
     simp [LEv.begins, LEv.endsFor, (h.begun p hp).1, (h.begun p hp).2]
   · rcases List.mem_append.mp he with he | he
@@ -357,7 +380,7 @@ theorem drain_K {m : Nat} {tr : List (LEv S)}
           | Query h' r' id' q'' opt' =>
             unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1
             simp only [Output.Query.injEq] at ho
-            obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := ho
+            obtain ⟨rfl, rfl, rfl, _hr4⟩ := ho; obtain ⟨rfl, rfl⟩ := _hr4
             exact h2 _ _ _ _ List.mem_cons_self
           | Connect l r' => unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1; cases ho
           | Close k => unfold Queued.emit at ho1; rw [ok_eq_ok] at ho1; subst ho1; cases ho
@@ -399,12 +422,28 @@ theorem drain_K {m : Nat} {tr : List (LEv S)}
         List.countP_append
       rw [happ]
       omega
-    refine ⟨⟨h.1.slots, h.1.handles, fun p hp => ?_, h.1.servers, fun ys hys hh route id qq opt hm => ?_,
-      fun e he t ht => ?_, fun ys hys hh d => ?_, fun ys hys p hp j hj hjc t0 ht0 => ?_,
-      fun ys hys p hp j hj hjc => ?_, fun ys hys p hp d hd => ?_, h.1.sendsCap,
-      fun ys hys hh d hnl => ?_, fun ys hys p hp => ?_, fun ys hys hh hnl => ?_, hRG, hCG, hOpt,
-      fun ys hys hh why hm => (h.1.fails _ hxs hh why (by
-        rw [hrest ys hys] at hm; exact List.mem_cons_of_mem _ hm)).extend _, h.1.keysOk, hTcp⟩, _, hh'⟩
+    refine ⟨{
+      slots := h.1.slots,
+      handles := h.1.handles,
+      begun := (fun p hp => ?_),
+      servers := h.1.servers,
+      queries := (fun ys hys hh route id qq opt hm => ?_),
+      clock := (fun e he t ht => ?_),
+      backoff := (fun ys hys hh d => ?_),
+      armed := (fun ys hys p hp j hj hjc t0 ht0 => ?_),
+      counted := (fun ys hys p hp j hj hjc => ?_),
+      strays := (fun ys hys p hp d hd => ?_),
+      sendsCap := h.1.sendsCap,
+      capped := (fun ys hys hh d hnl => ?_),
+      worked := (fun ys hys p hp => ?_),
+      workCap := (fun ys hys hh hnl => ?_),
+      rowsGood := hRG,
+      countedGe := hCG,
+      optOk := hOpt,
+      fails := (fun ys hys hh why hm => (h.1.fails _ hxs hh why (by
+        rw [hrest ys hys] at hm; exact List.mem_cons_of_mem _ hm)).extend _),
+      keysOk := h.1.keysOk,
+      tcpGe := hTcp }, _, hh'⟩
     rotate_left 5
     · simp only; rw [hrec ys hys]; exact h.1.counted _ hxs p hp j hj hjc
     · simp only; rw [hrec ys hys]; exact h.1.strays _ hxs p hp d hd
@@ -430,7 +469,7 @@ theorem replyLast_of_event (tr : List (LEv S)) (s : Dns L S A C Q P X)
   rw [hp0] at hp; cases hp
   have hat : at_.val < s.lookups.count.val := by
     have := (List.getElem?_eq_some_iff.mp hp0).1; rw [live_length _ hsl] at this; exact this
-  obtain ⟨o, -, -, hsL, hrowAt⟩ := rowAt_slot _ _ hsl at_ slot hat hslot
+  obtain ⟨o, _, _, _hr3⟩ := rowAt_slot _ _ hsl at_ slot hat hslot; obtain ⟨hsL, hrowAt⟩ := _hr3
   have hrow : s.lookups.rows.val[slot.val]? = some p0 := by
     have : (live s.lookups)[at_.val]? = s.lookups.rows.val[slot.val]? := by
       rw [live_getElem? _ hsl, ite_eq_left_of_eq_true _ _ (eq_true hat), hrowAt]
@@ -441,7 +480,8 @@ theorem replyLast_of_event (tr : List (LEv S)) (s : Dns L S A C Q P X)
     rw [hidx, bind_ok] at hrs
     cases route with
     | Udp loc rem =>
-      obtain ⟨k', hk', -, -, hat'⟩ := DnsEngineTakeReplyServer.server_at_spec p0 rem
+      obtain ⟨k', hk', _, _hr2⟩ := DnsEngineTakeReplyServer.server_at_spec p0 rem
+      obtain ⟨-, hat'⟩ := _hr2
       simp only at hrs
       rw [hrs, ok_eq_ok] at hk'; subst hk'
       have hc : k.val < (if p0.request.server_count < S then p0.request.server_count else S).val := by
@@ -456,7 +496,8 @@ theorem replyLast_of_event (tr : List (LEv S)) (s : Dns L S A C Q P X)
         have := server_count_cnt _ _ hrs
         omega
       | some remote =>
-        obtain ⟨k', hk', -, -, hat'⟩ := DnsEngineTakeReplyServer.server_at_spec p0 remote
+        obtain ⟨k', hk', _, _hr1⟩ := DnsEngineTakeReplyServer.server_at_spec p0 remote
+        obtain ⟨-, hat'⟩ := _hr1
         simp only at hrs
         rw [hrs, ok_eq_ok] at hk'; subst hk'
         have hc : k.val < (if p0.request.server_count < S then p0.request.server_count else S).val := by

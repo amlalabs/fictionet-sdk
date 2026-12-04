@@ -112,9 +112,8 @@ theorem sub_rules (q : Message) (H H' : Header) (qs : List Question) (an ns an' 
     exact (hf H).mp h
   -- MessageFits
   have hF : Wire.MessageFits (reply H' qs an' ns' oo ar') := by
-    obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hfits
-    refine ⟨h1, fun r hr => h2 r (han.subset hr), fun r hr => h3 r (hns.subset hr),
-      fun a ha => h4 a (hmemA a ha), ?_, ?_⟩
+    obtain ⟨h1, h2, h3, _hr5⟩ := hfits; obtain ⟨h4, h5, h6⟩ := _hr5
+    refine ⟨h1, fun r hr => h2 r (han.subset hr), fun r hr => h3 r (hns.subset hr), ⟨fun a ha => h4 a (hmemA a ha), ?_, ?_⟩⟩
     · simp only [reply] at h5 ⊢
       rw [optCount_reply] at h5 ⊢
       exact h5
@@ -123,11 +122,9 @@ theorem sub_rules (q : Message) (H H' : Header) (qs : List Question) (an ns an' 
         lt_of_le_of_lt hpre.length_le c4⟩
   -- SenderRules
   have hS : SenderRules (reply H' qs an' ns' oo ar') := by
-    obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12⟩ := hsend
-    refine ⟨?_, ?_, fun r hr => s3 r (hmemR r hr), fun r hr => s4 r (hmemR r hr),
-      fun r hr => s5 r (hmemR r hr), fun r hr => s6 r (hmemA r hr),
-      fun r hr => s7 r (hmemAN r hr), fun r hr => s8 r (hmemAN r hr),
-      fun r hr => s9 r (hmemAR r hr), fun o ho => s10 o (by rw [← hopt]; exact ho), ?_, ?_⟩
+    obtain ⟨s1, s2, s3, _hr2⟩ := hsend; obtain ⟨s4, s5, s6, _hr3⟩ := _hr2
+    obtain ⟨s7, s8, s9, _hr4⟩ := _hr3; obtain ⟨s10, s11, s12⟩ := _hr4
+    refine ⟨?_, ?_, fun r hr => s3 r (hmemR r hr), ⟨fun r hr => s4 r (hmemR r hr), fun r hr => s5 r (hmemR r hr), fun r hr => s6 r (hmemA r hr), ⟨fun r hr => s7 r (hmemAN r hr), fun r hr => s8 r (hmemAN r hr), fun r hr => s9 r (hmemAR r hr), ⟨fun o ho => s10 o (by rw [← hopt]; exact ho), ?_, ?_⟩⟩⟩⟩
     · simp only [reply] at s1 ⊢; rw [hH]; exact s1
     · rw [hrc]
       have hqr : (reply H' qs an' ns' oo ar').header.qr = (reply H qs an ns oo ar).header.qr := by
@@ -145,8 +142,8 @@ theorem sub_rules (q : Message) (H H' : Header) (qs : List Question) (an ns an' 
       exact s12 h0
   -- ResponseRRSetRules
   have hR : ResponseRRSetRules (reply H' qs an' ns' oo ar') := by
-    obtain ⟨r1, r2, r3, r4, r5⟩ := hrules
-    refine ⟨fun a ha b hb => r1 a (hmemR a ha) b (hmemR b hb), ?_, ?_, ?_, ?_⟩
+    obtain ⟨r1, r2, r3, _hr1⟩ := hrules; obtain ⟨r4, r5⟩ := _hr1
+    refine ⟨fun a ha b hb => r1 a (hmemR a ha) b (hmemR b hb), ?_, ?_, ⟨?_, ?_⟩⟩
     · rw [reply_records] at r2 ⊢; exact r2.sublist hsubR
     · intro a ha b hb
       simp only [reply] at ha
@@ -162,11 +159,11 @@ theorem sub_rules (q : Message) (H H' : Header) (qs : List Question) (an ns an' 
       exact r4 a (hns.subset ha) b (by rw [reply_additionalRRs]; exact har.subset hb)
     · intro r hr; exact r5 r (hmemAR r hr)
   refine ⟨hF, hS, hR, ?_⟩
-  rintro ⟨t1, t2, t3, t4, t5, t6, t7, t8, t9, -, -⟩
+  rintro ⟨t1, t2, t3, ⟨t4, t5, t6, ⟨t7, t8, t9, ⟨-, -⟩⟩⟩⟩
   have hfield : ∀ (g : Header → Bool), (∀ h : Header, g { h with tc := H'.tc } = g h) →
       g (reply H' qs an' ns' oo ar').header = g (reply H qs an ns oo ar).header := by
     intro g hg; simp only [reply]; rw [hH, hg]
-  refine ⟨t1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hR, hS⟩
+  refine ⟨t1, ?_, ?_, ⟨?_, ?_, ?_, ⟨?_, ?_, ?_, ⟨hR, hS⟩⟩⟩⟩
   · rw [← t2]; exact hfield Header.qr (fun _ => rfl)
   · simp only [reply] at t3 ⊢; rw [hH]; exact t3
   · simp only [reply] at t4 ⊢; rw [hH]; exact t4
@@ -195,7 +192,11 @@ theorem truncation_whole_reply (limit : Nat) (q : Message) (M : Message)
     (hresp : ResponseTo q M) (htc : M.header.tc = false) (hfits : Wire.MessageFits M)
     (hlen : (Encode.message M).length ≤ limit) :
     Truncation limit q M (some (Encode.message M)) M (Encode.message M) :=
-  DnsResponderServed.truncation_whole hresp htc (Spelling.encodes_message hfits hresp.2.2.2.2.2.2.2.2.2.2)
+  by
+  have hsend : Dns.SenderRules M := by
+    have h0 := hresp
+    obtain ⟨-, -, -, h1⟩ := h0; obtain ⟨-, -, -, h2⟩ := h1; obtain ⟨-, -, -, h3⟩ := h2; exact h3.2
+  exact DnsResponderServed.truncation_whole hresp htc (Spelling.encodes_message hfits hsend)
     hlen
 
 /-- RFC 2181 9: the full reply without additional RRs that are not in-domain
@@ -213,12 +214,11 @@ theorem truncation_partial (limit : Nat) (q : Message) (H : Header) (qs : List Q
     Truncation limit q (reply H qs an ns oo (glue ++ extra))
       (some (Encode.message (reply H qs an ns oo (glue ++ extra))))
       (reply H qs an ns oo glue) (Encode.message (reply H qs an ns oo glue)) := by
-  have hsend := hresp.2.2.2.2.2.2.2.2.2.2
-  have hrules := hresp.2.2.2.2.2.2.2.2.2.1
+  have _hr0 := hresp; obtain ⟨-, -, -, _hr1⟩ := _hr0; obtain ⟨-, -, -, _hr2⟩ := _hr1; obtain ⟨-, -, -, _hr3⟩ := _hr2
+  have hrules := _hr3.1; have hsend := _hr3.2
   obtain ⟨hF, hS, -, hT⟩ := sub_rules q H H qs an ns an ns oo (glue ++ extra) glue
     (by cases H; rfl) (List.Sublist.refl _) (List.Sublist.refl _) (List.prefix_append _ _) hfits hsend hrules
-  refine ⟨hresp, htc, Spelling.encodes_message hfits hsend, hT hresp, Spelling.encodes_message hF hS,
-    hpart, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hresp, htc, Spelling.encodes_message hfits hsend, ⟨hT hresp, Spelling.encodes_message hF hS, hpart, ⟨?_, ?_, ?_, ⟨?_, ?_⟩⟩⟩⟩
   · intro b hb hl
     simp only [Option.some.injEq] at hb
     subst hb
@@ -226,11 +226,11 @@ theorem truncation_partial (limit : Nat) (q : Message) (H : Header) (qs : List Q
   · intro h
     have h' : (reply H qs an ns oo glue).header.tc = false := htc
     rw [h'] at h; cases h
-  · refine ⟨by cases H; rfl, List.Sublist.refl _, List.Sublist.refl _, List.Sublist.refl _, ?_, ?_⟩
+  · refine ⟨by cases H; rfl, List.Sublist.refl _, List.Sublist.refl _, ⟨List.Sublist.refl _, ?_, ?_⟩⟩
     · rw [reply_additionalRRs, reply_additionalRRs]; exact List.sublist_append_left _ _
     · intro o ho
       rw [reply_opt] at ho
-      refine ⟨o, by rw [reply_opt]; exact ho, rfl, rfl, rfl, rfl, rfl, List.Sublist.refl _⟩
+      refine ⟨o, by rw [reply_opt]; exact ho, rfl, ⟨rfl, rfl, rfl, ⟨rfl, List.Sublist.refl _⟩⟩⟩
   · have h' : (reply H qs an ns oo glue).header.tc = false := htc
     rw [h']
     simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
@@ -281,8 +281,8 @@ theorem truncation_minimal (limit : Nat) (q : Message) (H : Header) (qs : List Q
       (some (Encode.message (reply H qs an ns oo (glue ++ extra))))
       (reply { H with tc := true } qs [] [] oo [])
       (Encode.message (reply { H with tc := true } qs [] [] oo [])) := by
-  have hsend := hresp.2.2.2.2.2.2.2.2.2.2
-  have hrules := hresp.2.2.2.2.2.2.2.2.2.1
+  have _hr0 := hresp; obtain ⟨-, -, -, _hr1⟩ := _hr0; obtain ⟨-, -, -, _hr2⟩ := _hr1; obtain ⟨-, -, -, _hr3⟩ := _hr2
+  have hrules := _hr3.1; have hsend := _hr3.2
   obtain ⟨hF, hS, -, hT⟩ := sub_rules q H { H with tc := true } qs an ns [] [] oo (glue ++ extra) []
     rfl (List.nil_sublist _) (List.nil_sublist _) (List.nil_prefix) hfits hsend hrules
   obtain ⟨hFp, hSp, -, -⟩ := sub_rules q H H qs an ns an ns oo (glue ++ extra) glue
@@ -327,8 +327,7 @@ theorem truncation_minimal (limit : Nat) (q : Message) (H : Header) (qs : List Q
     subst han hns hgl
     rw [← message_length_header H { H with tc := true }] at hpart
     omega
-  refine ⟨hresp, htc, Spelling.encodes_message hfits hsend, hT hresp, Spelling.encodes_message hF hS,
-    hmin, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hresp, htc, Spelling.encodes_message hfits hsend, ⟨hT hresp, Spelling.encodes_message hF hS, hmin, ⟨?_, ?_, ?_, ⟨?_, ?_⟩⟩⟩⟩
   · intro b hb hl
     simp only [Option.some.injEq] at hb
     subst hb
@@ -336,11 +335,11 @@ theorem truncation_minimal (limit : Nat) (q : Message) (H : Header) (qs : List Q
   · intro _
     rw [hreq]
     exact Or.inr ⟨_, Spelling.encodes_message hFp hSp, hpart⟩
-  · refine ⟨rfl, List.Sublist.refl _, List.nil_sublist _, List.nil_sublist _, ?_, ?_⟩
+  · refine ⟨rfl, List.Sublist.refl _, List.nil_sublist _, ⟨List.nil_sublist _, ?_, ?_⟩⟩
     · rw [reply_additionalRRs]; exact List.nil_sublist _
     · intro o ho
       rw [reply_opt] at ho
-      refine ⟨o, by rw [reply_opt]; exact ho, rfl, rfl, rfl, rfl, rfl, List.Sublist.refl _⟩
+      refine ⟨o, by rw [reply_opt]; exact ho, rfl, ⟨rfl, rfl, rfl, ⟨rfl, List.Sublist.refl _⟩⟩⟩
   · have h' : (reply { H with tc := true } qs [] [] oo []).header.tc = true := rfl
     rw [h']
     simp only [true_iff]

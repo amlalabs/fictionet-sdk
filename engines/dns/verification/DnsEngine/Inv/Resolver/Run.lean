@@ -165,31 +165,39 @@ theorem buffer_512 : ∃ out : Slice U8, out.length = 512 := by
 /-- RFC 1035 4.1, 4.1.1, 4.2.1, RFC 6891 6.1.2, 6.2.3: for a question whose
 name is a valid domain name, with no zone-transfer QTYPE and an OPT offer the
 host can receive, the standard query keeps every message rule of `SentOk`. -/
+structure QueryMessageOk (id : U16) (question : fictionet_engine_dns.Question)
+    (opt : Option U16) (receivable : Nat) (on : Transport) (n : Name) : Prop where
+  valid : Name.Valid n
+  flat : DnsQueryWire.nameOf question = Name.flat n
+  sender_rules : QuerySenderRules (DnsQueryWire.queryMessage id n question.qtype question.qclass opt)
+  encodes : Encodes (DnsQueryWire.queryMessage id n question.qtype question.qclass opt)
+    (Encode.message (DnsQueryWire.queryMessage id n question.qtype question.qclass opt))
+  udp_fits : UdpRequestFits none
+    (Encode.message (DnsQueryWire.queryMessage id n question.qtype question.qclass opt))
+  axfr_ok : AxfrQueryTransportOk (DnsQueryWire.queryMessage id n question.qtype question.qclass opt) on
+  payload_ok : ∀ o, (DnsQueryWire.queryMessage id n question.qtype question.qclass opt).opt? = some o →
+    PayloadAdvertisementRecommended receivable o
+
 theorem query_message_ok (id : U16) (question : fictionet_engine_dns.Question)
     (hname : ∃ n, Name.Valid n ∧ DnsQueryWire.nameOf question = Name.flat n)
     (opt : Option U16) (hq : question.qtype.val ≠ 252) (receivable : Nat)
     (hopt : ∀ sz, opt = some sz → 512 ≤ receivable ∧ sz.val ≤ receivable) (on : Transport) :
-    ∃ n, Name.Valid n ∧ DnsQueryWire.nameOf question = Name.flat n ∧
-    QuerySenderRules (DnsQueryWire.queryMessage id n question.qtype question.qclass opt) ∧
-    Encodes (DnsQueryWire.queryMessage id n question.qtype question.qclass opt)
-      (Encode.message (DnsQueryWire.queryMessage id n question.qtype question.qclass opt)) ∧
-    UdpRequestFits none
-      (Encode.message (DnsQueryWire.queryMessage id n question.qtype question.qclass opt)) ∧
-    AxfrQueryTransportOk (DnsQueryWire.queryMessage id n question.qtype question.qclass opt) on ∧
-    ∀ o, (DnsQueryWire.queryMessage id n question.qtype question.qclass opt).opt? = some o →
-      PayloadAdvertisementRecommended receivable o := by
+    ∃ n, QueryMessageOk id question opt receivable on n := by
   obtain ⟨buf, hbuf⟩ := buffer_512
-  obtain ⟨res, sc', out', -, hres⟩ := DnsQueryWire.query_wire_rfc id question opt scratch0 buf
+  obtain ⟨res, sc', out', _hr2⟩ := DnsQueryWire.query_wire_rfc id question opt scratch0 buf
     (by rw [hbuf]) (by rw [hbuf]; scalar_tac)
+  obtain ⟨-, hres⟩ := _hr2
   cases res with
   | none => exact absurd hname hres
   | some len =>
-    obtain ⟨n, hv, hflat, htake, henc, hfits⟩ := hres
+    obtain ⟨n, hv, hflat, _hr1⟩ := hres; obtain ⟨htake, henc, hfits⟩ := _hr1
     rw [htake] at henc hfits
     obtain ⟨-, hsr⟩ := DnsQueryWire.queryMessage_fits id n hv question.qtype question.qclass opt
-    obtain ⟨hqr, hop, -, -, -⟩ :=
-      DnsQueryWire.queryMessage_header id n question.qtype question.qclass opt
-    refine ⟨n, hv, hflat, ⟨hsr, hqr, ?_, ?_, ?_⟩, henc, hfits, ?_, ?_⟩
+    have _hqh := DnsQueryWire.queryMessage_header id n question.qtype question.qclass opt
+    have hqr := _hqh.qr; have hop := _hqh.opcode
+    refine ⟨n, {
+      valid := hv, flat := hflat, sender_rules := ⟨hsr, hqr, ⟨?_, ?_, ?_⟩⟩,
+      encodes := henc, udp_fits := hfits, axfr_ok := ?_, payload_ok := ?_ }⟩
     · rw [hop]; decide
     · intro o ho
       cases opt with
@@ -232,21 +240,34 @@ def dst0 : Endpoint := ⟨[198, 51, 100, 2], ⟨53, by decide⟩⟩
 
 /-- A query for the root's A records, ID 7, from port 4096, offering 1232. -/
 def sent0 : Sent :=
-  ⟨some (src0, dst0), 7#u16, Name.flat ([] : Name), 1#u16, 1#u16, some 1232#u16⟩
+  {
+    udp := some (src0, dst0),
+    id := 7#u16,
+    qname := Name.flat ([] : Name),
+    qtype := 1#u16,
+    qclass := 1#u16,
+    payload := some 1232#u16 }
 
 /-- The same query from port 80, below the query port range. -/
 def sentLow : Sent :=
-  ⟨some (⟨[192, 0, 2, 1], ⟨80, by decide⟩⟩, dst0), 7#u16, Name.flat ([] : Name), 1#u16, 1#u16,
-    some 1232#u16⟩
+  {
+    udp := some (⟨[192, 0, 2, 1], ⟨80, by decide⟩⟩, dst0),
+    id := 7#u16,
+    qname := Name.flat ([] : Name),
+    qtype := 1#u16,
+    qclass := 1#u16,
+    payload := some 1232#u16 }
 
 /-- The predicate can hold: a draw, the query it gives, and a lookup that
 times out. -/
 theorem runOk_witness :
     RunOk host0 [.draw 7#u16 4096#u16, .sent sent0, .failed .temporaryFailure] := by
-  obtain ⟨n, hv, hflat, hsr, henc, hfits, hax, hpay⟩ :=
+  obtain ⟨n, _hqm⟩ :=
     query_message_ok 7#u16 ⟨fictionet_engine_dns.names.Name.ROOT, 1#u16, 1#u16⟩
       ⟨[], DnsQueryWire.root_valid, root_nameOf _ _⟩ (some 1232#u16) (by decide) 1232
       (fun sz h => by cases h; exact ⟨by decide, by decide⟩) .udp
+  have hv := _hqm.valid; have hflat := _hqm.flat; have hsr := _hqm.sender_rules
+  have henc := _hqm.encodes; have hfits := _hqm.udp_fits; have hax := _hqm.axfr_ok; have hpay := _hqm.payload_ok
   rw [root_nameOf] at hflat
   refine ⟨fun i s h => ?_, fun i r h => ?_⟩
   · match i, h with
@@ -254,8 +275,7 @@ theorem runOk_witness :
       simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq,
         Event.sent.injEq] at h
       subst h
-      refine ⟨⟨4096#u16, by simp [sent0], fun src dst h => ?_⟩, fun src dst h => ?_, n, hv, hflat,
-        hsr, henc, hfits, hax, hpay⟩
+      refine ⟨⟨4096#u16, by simp [sent0], fun src dst h => ?_⟩, fun src dst h => ?_, n, ⟨hv, hflat, hsr, ⟨henc, hfits, hax, hpay⟩⟩⟩
       · simp only [sent0, Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, -⟩ := h; rfl
       · simp only [sent0, Option.some.injEq, Prod.mk.injEq] at h
