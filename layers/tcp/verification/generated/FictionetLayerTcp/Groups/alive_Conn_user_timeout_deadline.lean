@@ -205,40 +205,4 @@ def alive.Conn.start_idle
           }
     }
 
-/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::heard]:
-    Source: 'layers/tcp/src/alive.rs'
-    Visibility: public -/
-def alive.Conn.heard
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
-  Result (conn.Conn B E)
-  := do
-  let b ←
-    alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self
-  if b
-  then
-    alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst
-      {
-        self
-          with
-          incarnation :=
-            {
-              self.incarnation
-                with
-                keep_alive_owed := conn.KeepAlive.No,
-                probes_unanswered := 0#u8,
-                last_heard := now,
-                keep_alive_from := now,
-                last_keep_alive := seq.FAR
-            }
-      }
-  else ok self
-
 end fictionet_layer_tcp

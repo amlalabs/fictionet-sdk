@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Permitted
+public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Sack
 public import FictionetLayerTcp.Groups.conn_Stamps
@@ -139,9 +140,10 @@ def arrive.Conn.arrive_open
                 send := { self.incarnation.send with fin := f }
             }
       } seg.flags seg.stamps
-  if ((((((((b && (i6 = arrive.ACK)) && (seg.seq = i7)) && (self.early.len =
-    0#usize)) && b1) && b2) && (self.incarnation.send.window > 0#u64)) &&
-    (seg.window > 0#u16)) && (b3 || (¬ b4))) && (¬ b5)
+  if (((((((((b && (i6 = arrive.ACK)) && (seg.seq = i7)) && (self.early.len =
+    0#usize)) && b1) && b2) && (self.incarnation.last_keep_alive = seq.FAR)) &&
+    (self.incarnation.send.window > 0#u64)) && (seg.window > 0#u16)) && (b3 ||
+    (¬ b4))) && (¬ b5)
   then
     if seg.text > 0#usize
     then

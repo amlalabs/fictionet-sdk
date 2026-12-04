@@ -872,8 +872,9 @@ def Tcp.take
             | conn.Idle.Off => ok (conn.Idle.Off, true)
             | conn.Idle.On => ok (conn.Idle.On, false)
           let b3 ← seq.reached row.incarnation.timers.wake now1
-          if ((((((((i15 <= row.incarnation.tx_max_len) && b) && (seq_wire =
+          if (((((((((i15 <= row.incarnation.tx_max_len) && b) && (seq_wire =
             i16)) && (row.early.len = 0#usize)) && b1) && b2) &&
+            (row.incarnation.last_keep_alive = seq.FAR)) &&
             (row.incarnation.send.window > 0#u64)) && (window > 0#u16)) && (¬
             b3)
           then
