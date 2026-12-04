@@ -22,5 +22,5 @@ Each layer has:
 ```bash
 cargo test -p fictionet-layer-<name>
 CARGO_TARGET_DIR=<dir> cargo xtask aeneas layer-<name>
-CARGO_TARGET_DIR=<dir> cargo xtask verify layer-<name>
+CARGO_TARGET_DIR=<dir> cargo xtask verify
 ```

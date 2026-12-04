@@ -15,7 +15,11 @@ pinned in `lean-toolchain`.
 - Lean build: `lake build` from the root (every library of `lakefile.lean`),
   `lake build <library>` for one library, `lake build +<Module>` for one module
 - Translations: `CARGO_TARGET_DIR=<dir> cargo xtask aeneas --check`
-- Verification gate: `CARGO_TARGET_DIR=<dir> cargo xtask verify [<target>...]`
+- The one check, run before every landing: `CARGO_TARGET_DIR=<dir> cargo xtask verify`.
+  All at once: fmt, clippy and tests of every crate, one ripgrep of the
+  hand-written Lean for raised limits, `axiom`, `native_decide` and `bv_decide`,
+  `lake build --wfail` (every proof, acceptance file and release theorem), and
+  the Lean source checks; `$CARGO_TARGET_DIR/verify/summary.json` records the run
 - RFC quotes: `cargo xtask rfc-quotes`
 
 ## Lints

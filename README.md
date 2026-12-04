@@ -36,9 +36,9 @@ cargo doc -p <package> --no-deps
 # Lean workspace build
 lake build
 
-# Rust-to-Lean translation and full verification gate (requires CARGO_TARGET_DIR)
+# Rust-to-Lean translation, and the one check of everything (requires CARGO_TARGET_DIR)
 CARGO_TARGET_DIR=<dir> cargo xtask aeneas [--check] [<crate>...]
-CARGO_TARGET_DIR=<dir> cargo xtask verify [<target>...]
+CARGO_TARGET_DIR=<dir> cargo xtask verify
 
 # Check RFC quotes in Lean specs against rfc/texts/
 cargo xtask rfc-quotes

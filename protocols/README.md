@@ -40,5 +40,5 @@ matching specification under `rfc/`.
 ```bash
 cargo test -p fictionet-proto-<name>
 CARGO_TARGET_DIR=<dir> cargo xtask aeneas proto-<name>
-CARGO_TARGET_DIR=<dir> cargo xtask verify proto-<name>
+CARGO_TARGET_DIR=<dir> cargo xtask verify
 ```

@@ -15,5 +15,5 @@ caller-supplied memory and no allocation.
 ```bash
 cargo test -p fictionet-network
 CARGO_TARGET_DIR=<dir> cargo xtask aeneas network
-CARGO_TARGET_DIR=<dir> cargo xtask verify network
+CARGO_TARGET_DIR=<dir> cargo xtask verify
 ```

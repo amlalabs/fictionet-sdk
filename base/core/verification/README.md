@@ -9,9 +9,9 @@ reject differences. `cargo xtask aeneas --help` documents the tool paths and
 environment variables. Every translator takes the shared translation lock.
 
 This library uses `base/core/verification/generated/FictionetCore.lean`.
-Run `lake build` in this directory after regeneration. Before a merge, run
-`cargo xtask verify core`: it checks the translation, then builds this package
-and every Lean package that requires it.
+Run `lake build core` at the root after regeneration. Before a merge, run
+`CARGO_TARGET_DIR=<dir> cargo xtask verify` at the root: every check of the
+workspace, this library's included.
 
 - `Machine.lean`: what a two-way machine's spec is (`Spec`, its `Laws`, and
   its room, wake and `Progress` laws; the room question carries the item,
@@ -280,10 +280,9 @@ cache. To check one by hand: `lake build <lib>Acceptance`.
    must use it at one instantiation, and `m` has its type there.
 5. **It is proved honestly.** `t`, `w` and `r` rest only on `propext`,
    `Classical.choice` and `Quot.sound` (no `sorry`, `admit`, `axiom`,
-   `native_decide` or `bv_decide`), and no hand-written module they depend
-   on, nor the acceptance file, raises `maxHeartbeats` or
-   `synthInstance.maxHeartbeats`. Generated translation modules are not
-   scanned for the setting, since Aeneas writes it into every group.
+   `native_decide` or `bv_decide`). That no hand-written file raises
+   `maxHeartbeats` or `synthInstance.maxHeartbeats` is checked once for the
+   whole tree by `cargo xtask verify`, every run, not here.
 
 `#rfc_coverage (spec := M₁, M₂) rule => t ...` lists, for each rule of the
 package's RFC spec that the codec is responsible for (decode, encode, the

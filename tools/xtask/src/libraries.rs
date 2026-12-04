@@ -1,7 +1,8 @@
-//! The libraries of the SDK's Lake package, as Lake reads them from the root
-//! `lakefile.lean`: its `libraries` target (built by `lake build`) writes each
-//! library's name, source folder, roots and globs to
-//! `.lake/build/libraries.json`.
+//! The libraries and programs of the SDK's Lake package, as Lake reads them
+//! from the root `lakefile.lean`: its `libraries` target (built by `lake
+//! build`) writes each library's name, source folder, roots and globs to
+//! `.lake/build/libraries.json`, and its `executables` target each program's
+//! name, source folder and root module to `.lake/build/executables.json`.
 
 use std::fs;
 use std::io::{self, Error};
@@ -11,6 +12,9 @@ use serde::Deserialize;
 
 /// Where the `libraries` target writes the metadata, below the root.
 const METADATA: &str = ".lake/build/libraries.json";
+
+/// Where the `executables` target writes the programs, below the root.
+const EXECUTABLES: &str = ".lake/build/executables.json";
 
 /// One `lean_lib` of the package.
 #[derive(Debug, Deserialize)]
@@ -25,6 +29,16 @@ pub struct Library {
     pub globs: Vec<String>,
     /// Whether `lake build` builds it.
     pub default: bool,
+}
+
+/// One `lean_exe` of the package: a program, such as a table generator.
+#[derive(Debug, Deserialize)]
+pub struct Executable {
+    /// Its source folder, relative to the root.
+    #[serde(rename = "srcDir")]
+    pub src_dir: PathBuf,
+    /// Its root module, which holds `main`.
+    pub root: String,
 }
 
 /// Whether `module` is `prefix` or below it, by name components.
@@ -55,19 +69,53 @@ impl Library {
                 under(root, module) && self.globs.iter().any(|glob| matches(glob, root))
             })
     }
+
+    /// Whether one of its globs names `module`: the modules Lake builds for
+    /// the library itself (`Lake.LeanLib.getModuleArray`), before their
+    /// imports.
+    pub fn globbed(&self, module: &str) -> bool {
+        self.globs.iter().any(|glob| matches(glob, module))
+    }
 }
 
-/// The package's libraries, in the lakefile's order.
-pub fn read(root: &Path) -> io::Result<Vec<Library>> {
-    let path = root.join(METADATA);
+/// The JSON file `file` below the root, which a target of the lakefile writes.
+fn read_json<T: serde::de::DeserializeOwned>(
+    root: &Path,
+    file: &str,
+    target: &str,
+) -> io::Result<T> {
+    let path = root.join(file);
     let text = fs::read_to_string(&path).map_err(|error| {
         Error::other(format!(
-            "{}: {error}; `lake build` (or `lake build libraries`) writes it",
+            "{}: {error}; `lake build {target}` writes it",
             path.display()
         ))
     })?;
     serde_json::from_str(&text)
         .map_err(|error| Error::other(format!("{}: {error}", path.display())))
+}
+
+/// The package's libraries, in the lakefile's order.
+pub fn read(root: &Path) -> io::Result<Vec<Library>> {
+    let mut libraries: Vec<Library> = read_json(root, METADATA, "libraries")?;
+    // Lake writes a library in the package's own folder as `.`.
+    for library in &mut libraries {
+        if library.src_dir == Path::new(".") {
+            library.src_dir = PathBuf::new();
+        }
+    }
+    Ok(libraries)
+}
+
+/// The package's programs, in the lakefile's order.
+pub fn executables(root: &Path) -> io::Result<Vec<Executable>> {
+    let mut executables: Vec<Executable> = read_json(root, EXECUTABLES, "executables")?;
+    for executable in &mut executables {
+        if executable.src_dir == Path::new(".") {
+            executable.src_dir = PathBuf::new();
+        }
+    }
+    Ok(executables)
 }
 
 /// The library Lake builds `module` in: the last one that builds it

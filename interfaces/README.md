@@ -17,8 +17,8 @@ needs to pass, the field goes in the record here.
 | `interfaces/sockets` | `fictionet-interface-sockets` | Commands and events between a socket layer and user code |
 
 Each crate has its Aeneas translation under `verification/`. Regenerate or
-verify with `CARGO_TARGET_DIR=<dir> cargo xtask aeneas interface-<name>` and
-`CARGO_TARGET_DIR=<dir> cargo xtask verify interface-<name>`.
+check with `CARGO_TARGET_DIR=<dir> cargo xtask aeneas interface-<name>` and
+`CARGO_TARGET_DIR=<dir> cargo xtask verify`.
 
 ## Records in an engine's types
 

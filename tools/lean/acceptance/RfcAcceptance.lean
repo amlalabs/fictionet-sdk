@@ -43,11 +43,9 @@ write one.
    uses); `r` proves that the statement, with `m` in place of `f`, is false.
 5. **Proved honestly.** `t`, `w` and `r` rest only on `propext`,
    `Classical.choice` and `Quot.sound` (so no `sorry`, `admit`, `axiom`,
-   `native_decide` or `bv_decide`), and no hand-written module they depend
-   on (every module the theorem's module imports, transitively, the modules
-   of the constants `w` and `r` use, and the acceptance file) raises `maxHeartbeats` or `synthInstance.maxHeartbeats`.
-   Modules of the generated translation are not scanned: Aeneas writes
-   `set_option maxHeartbeats 1000000` into its own output.
+   `native_decide` or `bv_decide`). That no hand-written file raises
+   `maxHeartbeats` or `synthInstance.maxHeartbeats` is checked once for the
+   whole tree, by `cargo xtask verify`, every run.
 
 Then **the pin** (`(pin := n)`, after the four arguments above): `n` must be
 the hash of the statement and of the meaning of everything it depends on
@@ -418,85 +416,6 @@ def elabAgainst (stx : Syntax) (type : Expr) (what : String) : TermElabM Expr :=
 /-- The foundations every proof may rest on. -/
 def foundations : Array Name := #[``propext, ``Classical.choice, ``Quot.sound]
 
-/-- The `maxHeartbeats` settings a source raises, comments left out. -/
-def raisedHeartbeats (text : String) : List String := Id.run do
-  -- Drop comments: `--` to the end of the line, and nested `/- … -/`.
-  let mut kept := ""
-  let mut depth := 0
-  let chars := text.toList.toArray
-  let mut i := 0
-  while i < chars.size do
-    let c := chars[i]!
-    let d := chars[i + 1]?.getD ' '
-    if depth == 0 && c == '-' && d == '-' then
-      while i < chars.size && chars[i]! != '\n' do i := i + 1
-    else if c == '/' && d == '-' then
-      depth := depth + 1
-      i := i + 2
-    else if depth > 0 && c == '-' && d == '/' then
-      depth := depth - 1
-      i := i + 2
-    else
-      if depth == 0 then kept := kept.push c
-      i := i + 1
-  let mut found := []
-  for piece in (kept.splitOn "maxHeartbeats").drop 1 |>.zip (kept.splitOn "maxHeartbeats") do
-    let (after, before) := piece
-    let digits := (after.trimAsciiStart.toString.takeWhile Char.isDigit).toString
-    let some n := digits.toNat? | continue
-    let synth := before.endsWith "synthInstance."
-    let default := if synth then 20000 else 200000
-    if n == 0 || n > default then
-      found := s!"{if synth then "synthInstance." else ""}maxHeartbeats {n}" :: found
-  return found.reverse
-
-/-- The modules `roots` import, transitively, roots included. -/
-def importClosure (env : Environment) (roots : Array Name) : NameSet := Id.run do
-  let mut pending := roots
-  let mut seen : NameSet := {}
-  repeat
-    let some m := pending.back? | break
-    pending := pending.pop
-    if seen.contains m then continue
-    seen := seen.insert m
-    if let some idx := env.getModuleIdx? m then
-      if let some data := env.header.moduleData[idx.toNat]? then
-        pending := pending ++ data.imports.map (·.module)
-  return seen
-
-/-- Check 5's source scan: the hand-written modules the declarations depend
-on, and this file, raise no `maxHeartbeats`. -/
-def scanSources (ctx : Context) (decls : Array Name) : CoreM (Array String) := do
-  let env ← getEnv
-  let mut roots := #[]
-  for d in decls do
-    match moduleOf env d with
-    | some m => roots := roots.push m
-    | none =>
-      if let some info := env.find? d then
-        let value := match info with
-          | .thmInfo t => t.value
-          | .defnInfo v => v.value
-          | _ => mkConst ``True
-        for c in info.type.getUsedConstants ++ value.getUsedConstants do
-          if let some m := moduleOf env c then roots := roots.push m
-  let mut problems := #[]
-  let file ← getFileName
-  for raised in raisedHeartbeats (← IO.FS.readFile file) do
-    problems := problems.push s!"{ctx.show (← real file)} sets {raised}"
-  for m in (importClosure env roots).toList do
-    match ← moduleSource ctx m with
-    | .leanCore | .library | .translation .. => pure ()
-    | _ =>
-      let some p ← place ctx m
-        | problems := problems.push s!"cannot find module {m} to check its source"
-      unless ← p.source.pathExists do
-        problems := problems.push s!"cannot read the source of {m} ({ctx.show p.source.toString}) to check it"
-        continue
-      for raised in raisedHeartbeats (← IO.FS.readFile p.source) do
-        problems := problems.push s!"{ctx.show p.source.toString} sets {raised}"
-  return problems
-
 /-- The universe levels each occurrence of the constant `f` in `e` is used at. -/
 partial def levelsAt (f : Name) (e : Expr) (acc : Array (List Level)) : Array (List Level) :=
   match e with
@@ -641,7 +560,6 @@ syntax (name := rfcAcceptance) "#rfc_acceptance " ident
       let hints := (if extra.contains ``sorryAx then [" (sorryAx is sorry or admit)"] else []) ++
         (if extra.contains `Lean.ofReduceBool then [" (Lean.ofReduceBool is native_decide or bv_decide)"] else [])
       dishonest := dishonest.push s!"{d} rests on {extra.toList}{String.join hints}"
-  dishonest := dishonest ++ (← liftCoreM <| scanSources ctx #[thm, witnessName, refutedName])
   unless dishonest.isEmpty do
     fail "5 (proved honestly)" ("\n".intercalate dishonest.toList)
   -- The pin: the statement and what it depends on mean what they meant when

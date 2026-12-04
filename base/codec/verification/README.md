@@ -15,9 +15,9 @@ Only bounded log tails remain under `CARGO_TARGET_DIR`.
 This library uses `base/codec/verification/generated/FictionetCodec.lean`. That file holds
 only codec items; it imports `FictionetCore` from `base/core/verification` for the core
 items it names, so core is defined once.
-Run `lake build` in this directory after regeneration. Before a merge, run
-`cargo xtask verify codec`: it checks the translation, then builds this package
-and every Lean package that requires it.
+Run `lake build codec` at the root after regeneration. Before a merge, run
+`CARGO_TARGET_DIR=<dir> cargo xtask verify` at the root: every check of the
+workspace, this library's included.
 
 `CodecMeaning/` states what each parser and emitter reads and writes in the
 wire prelude's terms. `CodecRfc/` holds codec's top theorems, each a

@@ -19,5 +19,5 @@ engines, and stack.
 ```bash
 cargo test -p fictionet-core
 CARGO_TARGET_DIR=<dir> cargo xtask aeneas core codec simd pz pz-check kdf core-examples
-CARGO_TARGET_DIR=<dir> cargo xtask verify core
+CARGO_TARGET_DIR=<dir> cargo xtask verify
 ```

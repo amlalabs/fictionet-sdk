@@ -17,5 +17,5 @@ and `layers/tcp`.
 cargo test -p fictionet-stack
 cargo bench -p fictionet-stack
 CARGO_TARGET_DIR=<dir> cargo xtask aeneas stack
-CARGO_TARGET_DIR=<dir> cargo xtask verify stack
+CARGO_TARGET_DIR=<dir> cargo xtask verify
 ```

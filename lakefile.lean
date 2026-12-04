@@ -12,8 +12,10 @@ spec under `rfc/` and each tool under `tools/lean`. A tree with an RFC
 acceptance file also has `<lib>Acceptance`, its proof library's source folder
 with that one module (`<Lib>Acceptance.lean`), so `lake build` checks the
 acceptance file with the proofs. A new folder is one `lean_lib` here. Modules are found by their library's `srcDir`, `roots` and
-`globs`; the RFC acceptance checker and `cargo xtask lint` and `lemmas` read
-the same from `.lake/build/libraries.json` (the `libraries` target). -/
+`globs`; the RFC acceptance checker and `cargo xtask lint`, `lemmas` and
+`verify` read the same from `.lake/build/libraries.json` (the `libraries`
+target), and `cargo xtask verify` the programs from
+`.lake/build/executables.json` (the `executables` target). -/
 
 require aeneas from git "https://github.com/amlalabs/aeneas" @ "d44b42b62958acbca03fe25351d18129926e8f63" / "backends/lean"
 
@@ -43,6 +45,23 @@ target libraries : FilePath := do
     ("roots", Lean.toJson (lib.config.roots.map (·.toString))),
     ("globs", Lean.toJson (lib.config.globs.map (·.toString))),
     ("default", Lean.toJson (pkg.defaultTargets.contains lib.name))]
+  let text := json.pretty ++ "\n"
+  let kept ← if ← file.pathExists then IO.FS.readFile file else pure ""
+  unless kept == text do
+    IO.FS.createDirAll pkg.buildDir
+    IO.FS.writeFile file text
+  return Job.pure file
+
+/-- The package's programs, for `cargo xtask verify`, which counts their
+modules as built: `.lake/build/executables.json`, one object per `lean_exe`
+with its `name`, its `srcDir` and its `root` module. -/
+target executables : FilePath := do
+  let pkg ← getRootPackage
+  let file := pkg.buildDir / "executables.json"
+  let json := Lean.Json.arr <| pkg.leanExes.map fun exe => Lean.Json.mkObj [
+    ("name", Lean.toJson exe.name.toString),
+    ("srcDir", Lean.toJson exe.config.srcDir.normalize.toString),
+    ("root", Lean.toJson exe.config.root.toString)]
   let text := json.pretty ++ "\n"
   let kept ← if ← file.pathExists then IO.FS.readFile file else pure ""
   unless kept == text do
@@ -986,7 +1005,7 @@ target libraries : FilePath := do
 
 @[default_target] lean_lib toolsAcceptance where
   srcDir := "tools/lean/acceptance"
-  roots := #[`RfcTags, `RfcAcceptance]
+  roots := #[`RfcTags, `RfcAcceptance, `RestsOnFoundations]
 
 @[default_target] lean_lib FragileLint where
   srcDir := "tools/lean/lint"
@@ -1005,6 +1024,12 @@ lean_lib toolsLintTest where
     `Step.Base, `Step.Import]
   leanOptions := #[⟨`autoImplicit, false⟩]
   plugins := #[`@fictionet/FragileLint:shared]
+
+/-- Each library's release theorems, checked to rest on Lean's foundations
+alone (`#rests_on_foundations`): one module per library. -/
+@[default_target] lean_lib toolsRequired where
+  srcDir := "tools/lean/required"
+  globs := #[.submodules `Required]
 
 @[default_target] lean_lib toolsRequirements where
   srcDir := "tools/lean/requirements"

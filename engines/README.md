@@ -24,7 +24,7 @@ Each crate translates to
 cargo test -p fictionet-engine-<name>
 CARGO_TARGET_DIR=<dir> cargo xtask aeneas engine-<name>
 CARGO_TARGET_DIR=<dir> cargo xtask aeneas --check engine-<name>
-CARGO_TARGET_DIR=<dir> cargo xtask verify engine-<name>
+CARGO_TARGET_DIR=<dir> cargo xtask verify
 ```
 
 Use `cargo xtask aeneas --check` to regenerate in a temporary directory and

@@ -49,7 +49,7 @@ const RULES: [&str; 9] = [
 ];
 
 /// The lint's tests, from the root: the source folder of their library.
-const TESTS: &str = "tools/lean/lint/test";
+pub const TESTS: &str = "tools/lean/lint/test";
 
 /// `cargo xtask lint`, with the arguments after the subcommand.
 pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Result<()> {
@@ -58,7 +58,7 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
             .map_err(|_| Error::other("arguments must be UTF-8"))
     });
     match arguments.next().transpose()?.as_deref() {
-        Some("test") => test(root),
+        Some("test") => test(root, &mut io::stdout().lock()),
         Some("sites") => {
             let mut out = None;
             let mut against = None;
@@ -246,8 +246,9 @@ fn test_one(root: &Path, dir: &Path, path: &Path) -> io::Result<(bool, String)> 
     })
 }
 
-/// `cargo xtask lint test`.
-fn test(root: &Path) -> io::Result<()> {
+/// `cargo xtask lint test`: builds each test file and checks it, a line each to `out`;
+/// fails if any test fails.
+pub fn test(root: &Path, out: &mut impl Write) -> io::Result<()> {
     // Both test libraries load the plugin, and Lake (4.36) fetches it once
     // for each: two sets of jobs then build or restore the same files at
     // once and one fails. Built first, it is up to date for every test.
@@ -255,13 +256,12 @@ fn test(root: &Path) -> io::Result<()> {
     let dir = root.join(TESTS);
     let files = test_files(&dir)?;
     let mut failed = 0;
-    let mut stdout = io::stdout().lock();
     for path in &files {
         let (ok, line) = test_one(root, &dir, path)?;
         if !ok {
             failed += 1;
         }
-        writeln!(stdout, "{line}")?;
+        writeln!(out, "{line}")?;
     }
     if failed > 0 {
         return Err(Error::other(format!(
@@ -269,7 +269,7 @@ fn test(root: &Path) -> io::Result<()> {
             files.len()
         )));
     }
-    writeln!(stdout, "{} lint tests passed", files.len())
+    writeln!(out, "{} lint tests passed", files.len())
 }
 
 /// Where `lean` and the tree's modules are, from the root workspace.
