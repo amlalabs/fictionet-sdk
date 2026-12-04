@@ -450,6 +450,129 @@ private theorem writeRoutedEchoHdr_spec (out3 : Slice U8) (hl_u i_c4 totU : Usiz
 private theorem echo_nibble4 (hl c : Nat) (h : hl = 20 + (4 + c * 4)) (hc : c ≤ 9) :
     (64 + hl / 4) / 16 = 4 := by omega
 
+/-- `v4.send_echo_with_route` up to the reply slot: with the slot taken and the ring full, it
+gives the slot back and returns the host with the ring as `back none` leaves it. -/
+private theorem send_echo_with_route_full_run {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (from_ : U32) (route : v4.ReturnRoute) (request : fictionet_proto_ip.icmp.Echo) (data : Slice U8)
+    {i_c4 opt_len hl_u mtu_cap capU hl8 i4 roomU totU : Usize}
+    {hop : fictionet_core.addresses.Address} {pay : Slice U8}
+    {slot_back : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb}
+    (hi_c4 : route.count * 4#usize = ok i_c4) (hopt_len : 4#usize + i_c4 = ok opt_len)
+    (hhl_u : v4.HEADER + opt_len = ok hl_u)
+    (hohop : Host.next_hop4_for mem h from_ route.dst 0#u8 = ok (some hop))
+    (hmtu_cap : UScalar.cast .Usize h.payload_max.1 + v4.HEADER = ok mtu_cap)
+    (hcap_op : (if mtu_cap < h.icmp.size then ok mtu_cap else ok h.icmp.size) = ok capU)
+    (hhl8 : hl_u + 8#usize = ok hl8) (hnot_lt_hl8 : ¬ (capU < hl8))
+    (hi4 : capU - hl_u = ok i4) (hroomU : i4 - 8#usize = ok roomU)
+    (hpay_op : (if Slice.len data > roomU then
+        core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) data { «end» := roomU }
+       else ok data) = ok pay)
+    (htotU : hl8 + Slice.len pay = ok totU)
+    (hslot_op : icmp.Icmp.slot mem h.icmp = ok (none, slot_back)) :
+    v4.send_echo_with_route mem h from_ route request data =
+      ok { h with icmp := slot_back none } := by
+  unfold v4.send_echo_with_route
+  refine step_bind hi_c4 ?_
+  refine step_bind hopt_len ?_
+  refine step_bind hhl_u ?_
+  refine step_bind hohop ?_
+  have hmtu_cap' : UScalar.cast .Usize h.payload_max.1 + v4.HEADER = ok mtu_cap := hmtu_cap
+  cases hpm : h.payload_max with
+  | mk p4 p6 =>
+    rw [hpm] at hmtu_cap'
+    dsimp only at hmtu_cap'
+    refine step_bind (a := UScalar.cast .Usize p4) rfl ?_
+    refine step_bind hmtu_cap' ?_
+    refine step_bind hcap_op ?_
+    refine step_bind hhl8 ?_
+    refine Eq.trans (ite_eq_right_iff.mpr (fun h => absurd h hnot_lt_hl8)) ?_
+    refine step_bind hi4 ?_
+    refine step_bind hroomU ?_
+    refine step_bind hpay_op ?_
+    refine step_bind htotU ?_
+    refine step_bind hslot_op ?_
+    rfl
+
+/-- `v4.send_echo_with_route` with a reply slot: it writes the reply into the slot and pushes it
+onto the ring, given each step's result. -/
+private theorem send_echo_with_route_push_run {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (from_ : U32) (route : v4.ReturnRoute) (request : fictionet_proto_ip.icmp.Echo) (data : Slice U8)
+    {i_c4 opt_len hl_u mtu_cap capU hl8 i4 roomU totU nw : Usize}
+    {hop : fictionet_core.addresses.Address}
+    {pay place out0 s_pay s_pay1 s2 s3 s5 s6 out18 : Slice U8} {ok_s : Bool}
+    {slot_back : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb}
+    {back0 back1 back2 back3 : Slice U8 → Slice U8} {icmp' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb}
+    (hi_c4 : route.count * 4#usize = ok i_c4) (hopt_len : 4#usize + i_c4 = ok opt_len)
+    (hhl_u : v4.HEADER + opt_len = ok hl_u)
+    (hohop : Host.next_hop4_for mem h from_ route.dst 0#u8 = ok (some hop))
+    (hmtu_cap : UScalar.cast .Usize h.payload_max.1 + v4.HEADER = ok mtu_cap)
+    (hcap_op : (if mtu_cap < h.icmp.size then ok mtu_cap else ok h.icmp.size) = ok capU)
+    (hhl8 : hl_u + 8#usize = ok hl8) (hnot_lt_hl8 : ¬ (capU < hl8))
+    (hi4 : capU - hl_u = ok i4) (hroomU : i4 - 8#usize = ok roomU)
+    (hpay_op : (if Slice.len data > roomU then
+        core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) data { «end» := roomU }
+       else ok data) = ok pay)
+    (htotU : hl8 + Slice.len pay = ok totU)
+    (hslot_op : icmp.Icmp.slot mem h.icmp = ok (some place, slot_back))
+    (hnot_gt_pl : ¬ (totU > Slice.len place))
+    (hmut0 : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8) place
+        { «end» := totU } = ok (out0, back0))
+    (hmut1 : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeFromUsizeSlice U8) out0
+        { start := hl8 } = ok (s_pay, back1))
+    (hcopy1 : core.slice.Slice.copy_from_slice core.marker.CopyU8 s_pay pay = ok s_pay1)
+    (hmut2 : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeFromUsizeSlice U8)
+        (back1 s_pay1) { start := hl_u } = ok (s2, back2))
+    (hiw : fictionet_proto_ip.icmp.write { checksum := 0#u16, message := .V4EchoReply request } s2 =
+        ok (core.result.Result.Ok nw, s3))
+    (hnw8 : nw.val = 8)
+    (hmut3 : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeFromUsizeSlice U8)
+        (back2 s3) { start := hl_u } = ok (s5, back3))
+    (hseal_s5 : fictionet_proto_ip.icmp.seal4 s5 = ok (ok_s, s6))
+    (hhdr_run : ∀ {α : Type} (cont : Slice U8 → Result α),
+        writeRoutedEchoHdrK (back3 s6) hl_u i_c4 totU h.config.hop_limit from_ route cont = cont out18)
+    (hpush : icmp.Icmp.push mem (slot_back (some (back0 out18))) totU hop = ok icmp') :
+    v4.send_echo_with_route mem h from_ route request data = ok { h with icmp := icmp' } := by
+  unfold v4.send_echo_with_route
+  refine step_bind hi_c4 ?_
+  refine step_bind hopt_len ?_
+  refine step_bind hhl_u ?_
+  refine step_bind hohop ?_
+  have hmtu_cap' : UScalar.cast .Usize h.payload_max.1 + v4.HEADER = ok mtu_cap := hmtu_cap
+  cases hpm : h.payload_max with
+  | mk p4 p6 =>
+    rw [hpm] at hmtu_cap'
+    dsimp only at hmtu_cap'
+    refine step_bind (a := UScalar.cast .Usize p4) rfl ?_
+    refine step_bind hmtu_cap' ?_
+    refine step_bind hcap_op ?_
+    refine step_bind hhl8 ?_
+    refine Eq.trans (ite_eq_right_iff.mpr (fun h => absurd h hnot_lt_hl8)) ?_
+    refine step_bind hi4 ?_
+    refine step_bind hroomU ?_
+    refine step_bind hpay_op ?_
+    refine step_bind htotU ?_
+    refine step_bind hslot_op ?_
+    refine Eq.trans (ite_eq_right_iff.mpr (fun h => absurd h hnot_gt_pl)) ?_
+    refine step_bind hmut0 ?_
+    refine step_bind hmut1 ?_
+    refine step_bind hcopy1 ?_
+    refine step_bind hmut2 ?_
+    refine step_bind hiw ?_
+    refine step_bind (a := (true, s3)) (by
+      change (do let b1 ← (match nw.val with | 8 => ok true | _ => ok false); ok (b1, s3)) = ok (true, s3)
+      rw [hnw8]; exact bind_ok true _) ?_
+    refine Eq.trans (ite_eq_left_iff.mpr (fun h => absurd rfl h)) ?_
+    refine step_bind hmut3 ?_
+    refine step_bind hseal_s5 ?_
+    have hstep := hhdr_run (fun out18' => do
+      let i16 ← icmp.Icmp.push mem (slot_back (some (back0 out18'))) totU hop
+      ok { h with icmp := i16, payload_max := (p4, p6) })
+    refine Eq.trans hstep ?_
+    refine step_bind hpush ?_
+    rw [← hpm]
+
 theorem send_echo_with_route_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
@@ -567,28 +690,8 @@ theorem send_echo_with_route_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     · obtain ⟨slot_back, hslot_op, hback_eq⟩ :=
         IpLayerQueue.slot_full mem s.host.icmp q.owed hinv.owed hinv.icmpCountHalf hfull
       refine ⟨s.host, ?_, rfl, rfl, Or.inr (Or.inl ⟨hfull, rfl⟩)⟩
-      unfold v4.send_echo_with_route
-      refine step_bind hi_c4 ?_
-      refine step_bind hopt_len ?_
-      refine step_bind hhl_u ?_
-      refine step_bind hohop ?_
-      have hmtu_cap' : UScalar.cast .Usize s.host.payload_max.1 + v4.HEADER = ok mtu_cap := hmtu_cap
-      cases hpm : s.host.payload_max with
-      | mk p4 p6 =>
-        rw [hpm] at hmtu_cap'
-        dsimp only at hmtu_cap'
-        refine step_bind (a := UScalar.cast .Usize p4) rfl ?_
-        refine step_bind hmtu_cap' ?_
-        refine step_bind hcap_op ?_
-        refine step_bind hhl8 ?_
-        refine Eq.trans (ite_eq_right_iff.mpr (fun h => absurd h hnot_lt_hl8)) ?_
-        refine step_bind hi4 ?_
-        refine step_bind hroomU ?_
-        refine step_bind hpay_op ?_
-        refine step_bind htotU ?_
-        refine step_bind hslot_op ?_
-        change ok { s.host with icmp := slot_back none, payload_max := (p4, p6) } = ok s.host
-        rw [hback_eq, ← hpm]
+      rw [send_echo_with_route_full_run mem s.host from_ route request data hi_c4 hopt_len hhl_u hohop
+        hmtu_cap hcap_op hhl8 hnot_lt_hl8 hi4 hroomU hpay_op htotU hslot_op, hback_eq]
     · have hlt_cnt : s.host.icmp.len.val < s.host.icmp.count.val := by
         have := hinv.owed.2.2.1; omega
       obtain ⟨place, slot_back, hslot_op, hplen, hback_all⟩ :=
@@ -703,46 +806,10 @@ theorem send_echo_with_route_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       obtain ⟨icmp', hpush, howes', hcnt_eq', hsz_eq'⟩ := hpush_fn totU
         (.V4 (core.num.U32.to_be_bytes nh)) (by omega)
       have hrun_eq : v4.send_echo_with_route mem s.host from_ route request data =
-          ok { s.host with icmp := icmp' } := by
-        unfold v4.send_echo_with_route
-        refine step_bind hi_c4 ?_
-        refine step_bind hopt_len ?_
-        refine step_bind hhl_u ?_
-        refine step_bind hohop ?_
-        have hmtu_cap' : UScalar.cast .Usize s.host.payload_max.1 + v4.HEADER = ok mtu_cap := hmtu_cap
-        cases hpm : s.host.payload_max with
-        | mk p4 p6 =>
-          rw [hpm] at hmtu_cap'
-          dsimp only at hmtu_cap'
-          refine step_bind (a := UScalar.cast .Usize p4) rfl ?_
-          refine step_bind hmtu_cap' ?_
-          refine step_bind hcap_op ?_
-          refine step_bind hhl8 ?_
-          refine Eq.trans (ite_eq_right_iff.mpr (fun h => absurd h hnot_lt_hl8)) ?_
-          refine step_bind hi4 ?_
-          refine step_bind hroomU ?_
-          refine step_bind hpay_op ?_
-          refine step_bind htotU ?_
-          refine step_bind hslot_op ?_
-          refine Eq.trans (ite_eq_right_iff.mpr (fun h => absurd h hnot_gt_pl)) ?_
-          refine step_bind hmut0 ?_
-          refine step_bind hmut1 ?_
-          refine step_bind hcopy1 ?_
-          refine step_bind hmut2 ?_
-          refine step_bind hiw ?_
-          refine step_bind (a := (true, s3)) (by
-            change (do let b1 ← (match nw.val with | 8 => ok true | _ => ok false); ok (b1, s3)) = ok (true, s3)
-            rw [hnw8]; exact bind_ok true _) ?_
-          refine Eq.trans (ite_eq_left_iff.mpr (fun h => absurd rfl h)) ?_
-          refine step_bind hmut3 ?_
-          refine step_bind hseal_s5 ?_
-          have hstep := hhdr_run (fun out18' => do
-            let i16 ← icmp.Icmp.push mem (slot_back (some (back0 out18'))) totU
-              (.V4 (core.num.U32.to_be_bytes nh))
-            ok { s.host with icmp := i16, payload_max := (p4, p6) })
-          refine Eq.trans hstep ?_
-          refine step_bind hpush ?_
-          rw [← hpm]
+          ok { s.host with icmp := icmp' } :=
+        send_echo_with_route_push_run mem s.host from_ route request data hi_c4 hopt_len hhl_u hohop
+          hmtu_cap hcap_op hhl8 hnot_lt_hl8 hi4 hroomU hpay_op htotU hslot_op hnot_gt_pl hmut0 hmut1
+          hcopy1 hmut2 hiw hnw8 hmut3 hseal_s5 hhdr_run hpush
       have hf_eq : (⟨addrOf (.V4 (core.num.U32.to_be_bytes nh)), wire (place1.val.take totU.val), 0⟩ : StackBoundary.Frame) =
           ⟨natBytes 4 nh.val, wire out18.val, 0⟩ := by
         simp [addrOf, u32_to_be_bytes_wire, hplace1_take]
