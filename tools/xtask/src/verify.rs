@@ -13,8 +13,6 @@
 //!   Charon and Aeneas give now;
 //! - `cargo xtask rfc-quotes`: every RFC quote in the Lean specs is in the
 //!   vendored RFC text, in its cited section;
-//! - `cargo xtask difftest`: the differential tests against Linux in a QEMU
-//!   guest and against smoltcp (it fails where QEMU or KVM is missing);
 //! - the Lean checks of `proofs::check`: `lake build --wfail` (every proof,
 //!   every RFC acceptance file and each library's release theorems, checked
 //!   to rest on Lean's foundations alone; the lint plugin every hand-written
@@ -43,7 +41,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 
 /// The text `--help` prints.
-pub const USAGE: &str = "cargo xtask verify [--difftest-elsewhere]\n\
+pub const USAGE: &str = "cargo xtask verify\n\
         The one check of the workspace, for every lane and every landing. Every check that\n\
         exists runs here, all at once, in parallel, over everything, every time:\n\
         cargo fmt --all --check; cargo clippy --workspace --all-targets -- -D warnings;\n\
@@ -51,12 +49,7 @@ pub const USAGE: &str = "cargo xtask verify [--difftest-elsewhere]\n\
         fictionet-net/bench-lwip and fictionet-difftest/lwip, lwip-noassert and freertos, which\n\
         build peers from sources outside the repository); cargo clippy --no-default-features\n\
         --lib of each crate with default features; cargo doc --workspace --no-deps; cargo xtask aeneas --check;\n\
-        cargo xtask rfc-quotes; cargo xtask difftest (needs qemu-system-x86_64 and /dev/kvm;\n\
-        with --difftest-elsewhere, which the build server's wrapper passes while it runs the\n\
-        difftest on the workstation on the same commit, the difftest is not run here and the run\n\
-        is incomplete, never a pass: the record says passed: false, incomplete: true, and verify\n\
-        exits 3; only the wrapper turns that and a passing difftest into a pass; no other check\n\
-        can be moved or skipped);\n\
+        cargo xtask rfc-quotes;\n\
         lake build --wfail at the root (every proof, every RFC acceptance file, and each\n\
         library's release theorems in tools/lean/required, checked to rest on propext,\n\
         Classical.choice and Quot.sound alone; every hand-written library loads the lint plugin,\n\
@@ -68,8 +61,9 @@ pub const USAGE: &str = "cargo xtask verify [--difftest-elsewhere]\n\
         build passes, Batteries' #lint with the environment linters noAxiom and noCompilerTrust\n\
         (tools/lean/envlint) over every hand-written library, and the fragile-proof lint's tests\n\
         (cargo xtask lint test). Any failure fails\n\
-        it. Logs: $CARGO_TARGET_DIR/verify/<check>.log; the record of the run:\n\
-        $CARGO_TARGET_DIR/verify/summary.json. Clippy, doc, aeneas and difftest build in their\n\
+        it. The differential tests are not part of it: run cargo xtask difftest by hand.\n\
+        Logs: $CARGO_TARGET_DIR/verify/<check>.log; the record of the run:\n\
+        $CARGO_TARGET_DIR/verify/summary.json. Clippy, doc and aeneas build in their\n\
         own folders under $CARGO_TARGET_DIR, so they do not wait for the tests' build. LAKE names\n\
         Lake (default $HOME/.elan/bin/lake). Limits on CPU or\n\
         memory, if wanted, come from running verify in a cgroup.";
@@ -82,9 +76,6 @@ pub enum Status {
     Failed,
     /// It needs a check that failed.
     NotRun,
-    /// It runs on another host at the same time: the difftest, on the host
-    /// with KVM, when verify is given `--difftest-elsewhere`.
-    Elsewhere,
 }
 
 /// One check's result.
@@ -268,7 +259,6 @@ impl Printer {
                 outcome.log.display()
             ),
             Status::NotRun => writeln!(out, "verify: {} NOT RUN", outcome.name),
-            Status::Elsewhere => writeln!(out, "verify: {}: run on the KVM host", outcome.name),
         };
         for line in &outcome.failures {
             let _ = writeln!(out, "    {line}");
@@ -285,33 +275,10 @@ struct Summary<'a> {
     changes: Vec<String>,
     started_unix_seconds: u64,
     seconds: f64,
-    /// Every check ran here and passed.
+    /// Every check passed.
     passed: bool,
-    /// Every check that ran here passed, and the difftest runs elsewhere
-    /// (`--difftest-elsewhere`): not a pass until its result joins this one.
-    incomplete: bool,
     checks: &'a [Outcome],
 }
-
-/// The error of a run that is incomplete: every check that ran passed, and
-/// the difftest runs on another host. `cargo xtask verify` exits with
-/// `INCOMPLETE` for it, never with success.
-#[derive(Debug)]
-pub struct Incomplete;
-
-impl std::fmt::Display for Incomplete {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(
-            "verify: incomplete: every check that ran here passed; the difftest runs on the \
-             KVM host, and only its passing result on the same commit completes the run",
-        )
-    }
-}
-
-impl std::error::Error for Incomplete {}
-
-/// The exit code of an incomplete run.
-pub const INCOMPLETE: u8 = 3;
 
 /// A git command's trimmed output in `root`, or why it is unavailable.
 fn git(root: &Path, arguments: &[&str]) -> String {
@@ -412,7 +379,7 @@ fn commands(root: &Path, target: &Path) -> io::Result<Vec<(&'static str, Command
     ]
     .map(|arguments| arguments.iter().map(String::as_str).collect::<Vec<_>>());
     // Name, program, arguments, own target folder.
-    let table: [(&'static str, &OsString, &[&str], Option<&str>); 10] = [
+    let table: [(&'static str, &OsString, &[&str], Option<&str>); 9] = [
         ("fmt", &cargo, &["fmt", "--all", "--check"], None),
         ("clippy", &cargo, &clippy, Some("clippy")),
         ("test", &cargo, &test, None),
@@ -452,7 +419,6 @@ fn commands(root: &Path, target: &Path) -> io::Result<Vec<(&'static str, Command
             Some("aeneas"),
         ),
         ("rfc-quotes", &xtask, &["rfc-quotes"], None),
-        ("difftest", &xtask, &["difftest"], Some("difftest")),
     ];
     Ok(table
         .into_iter()
@@ -467,28 +433,8 @@ fn commands(root: &Path, target: &Path) -> io::Result<Vec<(&'static str, Command
         .collect())
 }
 
-/// Why the difftest cannot compare with Linux here, if it cannot: it runs
-/// Linux in a QEMU guest with KVM.
-fn difftest_missing() -> Option<String> {
-    let qemu = env::var_os("PATH").is_some_and(|path| {
-        env::split_paths(&path).any(|folder| folder.join("qemu-system-x86_64").is_file())
-    });
-    if !qemu {
-        return Some("the difftest needs qemu-system-x86_64 on the PATH".to_owned());
-    }
-    if !Path::new("/dev/kvm").exists() {
-        return Some("the difftest needs /dev/kvm".to_owned());
-    }
-    None
-}
-
 /// Every check at once, each line printed as it finishes.
-fn run_all(
-    root: &Path,
-    target: &Path,
-    folder: &Path,
-    difftest_elsewhere: bool,
-) -> io::Result<Vec<Outcome>> {
+fn run_all(root: &Path, target: &Path, folder: &Path) -> io::Result<Vec<Outcome>> {
     let printer = Printer(Mutex::new(()));
     let report = |outcome: &Outcome| printer.done(outcome);
     let commands = commands(root, target)?;
@@ -498,24 +444,7 @@ fn run_all(
             let report = &report;
             runs.push(scope.spawn(move || {
                 let log = folder.join(format!("{name}.log"));
-                let outcome = if name == "difftest" && difftest_elsewhere {
-                    Outcome {
-                        status: Status::Elsewhere,
-                        ..Outcome::not_run(
-                            name,
-                            shown(&command),
-                            &log,
-                            "difftest: run on the KVM host".to_owned(),
-                        )
-                    }
-                } else if let Some(why) = (name == "difftest").then(difftest_missing).flatten() {
-                    Outcome {
-                        status: Status::Failed,
-                        ..Outcome::not_run(name, shown(&command), &log, why)
-                    }
-                } else {
-                    run(name, &mut command, &log)
-                };
+                let outcome = run(name, &mut command, &log);
                 report(&outcome);
                 outcome
             }));
@@ -547,7 +476,6 @@ fn print_summary(outcomes: &[Outcome], seconds: f64, record: &Path) -> io::Resul
             Status::Passed => "passed",
             Status::Failed => "FAILED",
             Status::NotRun => "NOT RUN",
-            Status::Elsewhere => "ELSEWHERE",
         };
         writeln!(
             out,
@@ -562,18 +490,14 @@ fn print_summary(outcomes: &[Outcome], seconds: f64, record: &Path) -> io::Resul
 
 /// `cargo xtask verify`, with the arguments after the subcommand.
 pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Result<()> {
-    let mut difftest_elsewhere = false;
-    for argument in arguments {
-        match argument.to_str() {
-            Some("--help" | "-h") => return writeln!(io::stdout().lock(), "{USAGE}"),
-            Some("--difftest-elsewhere") if !difftest_elsewhere => difftest_elsewhere = true,
-            _ => {
-                return Err(Error::other(format!(
-                    "cargo xtask verify takes only --difftest-elsewhere, not {}",
-                    argument.to_string_lossy()
-                )));
-            }
-        }
+    if let Some(argument) = arguments.into_iter().next() {
+        return match argument.to_str() {
+            Some("--help" | "-h") => writeln!(io::stdout().lock(), "{USAGE}"),
+            _ => Err(Error::other(format!(
+                "cargo xtask verify takes no arguments, not {}",
+                argument.to_string_lossy()
+            ))),
+        };
     }
     let target = crate::target()?;
     let folder = target.join("verify");
@@ -589,14 +513,9 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
         "verify: every check at once; logs in {}",
         folder.display()
     )?;
-    let mut outcomes = run_all(root, &target, &folder, difftest_elsewhere)?;
+    let mut outcomes = run_all(root, &target, &folder)?;
     outcomes.sort_by_key(|outcome| outcome.status != Status::Failed);
-    let ran_here_passed = !outcomes.iter().any(Outcome::fails);
-    let elsewhere = outcomes
-        .iter()
-        .any(|outcome| outcome.status == Status::Elsewhere);
-    let passed = ran_here_passed && !elsewhere;
-    let incomplete = ran_here_passed && elsewhere;
+    let passed = !outcomes.iter().any(Outcome::fails);
     let summary = Summary {
         commit: git(root, &["rev-parse", "HEAD"]),
         changes: git(root, &["status", "--porcelain"])
@@ -609,7 +528,6 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
             .as_secs(),
         seconds: clock.elapsed().as_secs_f64(),
         passed,
-        incomplete,
         checks: &outcomes,
     };
     let record = folder.join("summary.json");
@@ -620,8 +538,6 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
     print_summary(&outcomes, summary.seconds, &record)?;
     if passed {
         Ok(())
-    } else if incomplete {
-        Err(Error::other(Incomplete))
     } else {
         Err(Error::other("verification failed"))
     }

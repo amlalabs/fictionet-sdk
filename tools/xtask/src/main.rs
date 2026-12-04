@@ -40,14 +40,7 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             let _ = writeln!(io::stderr().lock(), "{error}");
-            if error
-                .get_ref()
-                .is_some_and(|inner| inner.is::<verify::Incomplete>())
-            {
-                ExitCode::from(verify::INCOMPLETE)
-            } else {
-                ExitCode::FAILURE
-            }
+            ExitCode::FAILURE
         }
     }
 }

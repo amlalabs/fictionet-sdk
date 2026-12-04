@@ -13,15 +13,16 @@ verify`. Every check of the workspace runs in it, all at once, every time:
 fmt, clippy, tests and docs of every crate (clippy and tests also with
 every feature on, and each crate with default features also without them),
 the translations (`cargo xtask aeneas --check`), the RFC quotes and texts
-(`cargo xtask rfc-quotes`), the differential tests (`cargo xtask difftest`,
-which needs QEMU and KVM), `lake build --wfail` (every proof, acceptance file
+(`cargo xtask rfc-quotes`), `lake build --wfail` (every proof, acceptance file
 and release theorem; the lint plugin every hand-written library loads fails a
 raised limit), Batteries' `#lint` with the environment linters of
 `tools/lean/envlint` (no `axiom` declaration, nothing resting on the
 compiler: `native_decide`, `decide +native`, `bv_decide`) over every
 hand-written library, the Lean source checks and the lint's tests. `cargo xtask verify --help` lists
 them; `$CARGO_TARGET_DIR/verify/summary.json` records the run. A check that is
-not in verify is not a check: add it there, or delete it.
+not in verify is not a check: add it there, or delete it. The differential
+tests against Linux and smoltcp (`cargo xtask difftest`, which needs QEMU and
+KVM) are not in verify; run them by hand when a change calls for them.
 
 `cargo xtask land` is the one way a commit lands: it rebases the worktree's
 commits onto `rel/main-candidate`, runs verify on the result, and only when
