@@ -37,6 +37,8 @@ fn status(command: &mut Command) -> io::Result<bool> {
 ///
 /// When a build fails or the tests find a failure.
 pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Result<()> {
+    let arguments: Vec<OsString> = arguments.collect();
+    let sim_only = arguments.iter().any(|argument| argument == "--sim-only");
     let guest_built = status(Command::new(cargo()).current_dir(root).args([
         "build",
         "--release",
@@ -61,10 +63,11 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
             .join("release")
             .join("difftest-guest");
         run.arg("--guest").arg(guest);
-    } else {
-        eprintln!(
-            "xtask difftest: the guest did not build (rustup target add {GUEST_TARGET}?): in-process pairings only"
-        );
+    } else if !sim_only {
+        // Without the guest there is no Linux to compare with.
+        return Err(Error::other(format!(
+            "difftest: the guest did not build (rustup target add {GUEST_TARGET}?)"
+        )));
     }
     run.arg("--out").arg(target_dir(root).join("difftest"));
     run.args(arguments);

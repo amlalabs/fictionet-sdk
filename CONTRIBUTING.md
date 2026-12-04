@@ -8,19 +8,19 @@ Report security problems privately as described in [SECURITY.md](SECURITY.md).
 Use the Rust toolchain pinned in `rust-toolchain.toml` and the Lean toolchain
 pinned in `lean-toolchain`.
 
-- Tests: `cargo test -p <package> --all-features`
-- Lints: `cargo clippy -p <package> --all-features --all-targets -- -D warnings`
-- Formatting: `cargo fmt -p <package>`
-- Documentation: `cargo doc -p <package> --no-deps`
-- Lean build: `lake build` from the root (every library of `lakefile.lean`),
-  `lake build <library>` for one library, `lake build +<Module>` for one module
-- Translations: `CARGO_TARGET_DIR=<dir> cargo xtask aeneas --check`
-- The one check, run before every landing: `CARGO_TARGET_DIR=<dir> cargo xtask verify`.
-  All at once: fmt, clippy and tests of every crate, one ripgrep of the
-  hand-written Lean for raised limits, `axiom`, `native_decide` and `bv_decide`,
-  `lake build --wfail` (every proof, acceptance file and release theorem), and
-  the Lean source checks; `$CARGO_TARGET_DIR/verify/summary.json` records the run
-- RFC quotes: `cargo xtask rfc-quotes`
+The one check, run before every landing: `CARGO_TARGET_DIR=<dir> cargo xtask
+verify`. Every check of the workspace runs in it, all at once, every time:
+fmt, clippy, tests and docs of every crate, the translations (`cargo xtask
+aeneas --check`), the RFC quotes (`cargo xtask rfc-quotes`), the differential
+tests (`cargo xtask difftest`, which needs QEMU and KVM), one ripgrep of the
+hand-written Lean for raised limits, `axiom`, `native_decide` and `bv_decide`,
+`lake build --wfail` (every proof, acceptance file and release theorem), the
+Lean source checks and the lint's tests. `cargo xtask verify --help` lists
+them; `$CARGO_TARGET_DIR/verify/summary.json` records the run. A check that is
+not in verify is not a check: add it there, or delete it.
+
+While working, `lake build <library>`, `lake build +<Module>` and `cargo test
+-p <package>` check one part.
 
 ## Lints
 

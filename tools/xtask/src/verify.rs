@@ -5,6 +5,13 @@
 //! - `cargo fmt --all --check`;
 //! - `cargo clippy --workspace --all-targets -- -D warnings`;
 //! - `cargo test --workspace --no-fail-fast`;
+//! - `cargo doc --workspace --no-deps`;
+//! - `cargo xtask aeneas --check`: every checked-in translation is what
+//!   Charon and Aeneas give now;
+//! - `cargo xtask rfc-quotes`: every RFC quote in the Lean specs is in the
+//!   vendored RFC text, in its cited section;
+//! - `cargo xtask difftest`: the differential tests against Linux in a QEMU
+//!   guest and against smoltcp (it fails where QEMU or KVM is missing);
 //! - one ripgrep of the hand-written Lean files for what they may not hold:
 //!   a raised limit (`set_option maxHeartbeats`, `maxRecDepth` or
 //!   `synthInstance.*`), an `axiom` declaration, `native_decide` or
@@ -23,7 +30,7 @@
 //! if any, come from the cgroup verify runs in.
 
 use std::env;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::{self, BufRead, BufReader, Error, ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -36,23 +43,25 @@ use serde::Serialize;
 
 /// The text `--help` prints.
 pub const USAGE: &str = "cargo xtask verify\n\
-        The one check of the workspace, for every lane and every landing. All at once, in\n\
-        parallel, over everything, every time: cargo fmt --all --check; cargo clippy --workspace\n\
-        --all-targets -- -D warnings; cargo test --workspace; one ripgrep of the hand-written Lean\n\
-        files (all but <crate>/verification/generated, the generated Fictionet*Pz.lean files, the\n\
-        lint's test files and the acceptance checker's own test of an axiom) for a set_option of\n\
-        maxHeartbeats, maxRecDepth or synthInstance.*, an axiom declaration, native_decide or\n\
-        bv_decide, any hit failing; lake build --wfail at the root (every proof, every RFC\n\
-        acceptance file, and each library's release theorems in tools/lean/required, checked to\n\
-        rest on propext, Classical.choice and Quot.sound alone; a sorry is a warning, which\n\
-        fails it); the Lean sources (every Lean file built by a default library or a program,\n\
-        generated headers only on translations); then, once the build passes, the fragile-proof\n\
-        lint's tests (cargo xtask lint test). Any failure fails it.\n\
-        Logs: $CARGO_TARGET_DIR/verify/<check>.log; the record of the run:\n\
-        $CARGO_TARGET_DIR/verify/summary.json. Clippy builds in $CARGO_TARGET_DIR/clippy, so it\n\
-        does not wait for the tests' build. LAKE names Lake (default $HOME/.elan/bin/lake); rg\n\
-        (ripgrep) must be on the PATH. Limits on CPU or memory, if wanted, come from running\n\
-        verify in a cgroup.";
+        The one check of the workspace, for every lane and every landing. Every check that\n\
+        exists runs here, all at once, in parallel, over everything, every time:\n\
+        cargo fmt --all --check; cargo clippy --workspace --all-targets -- -D warnings;\n\
+        cargo test --workspace; cargo doc --workspace --no-deps; cargo xtask aeneas --check;\n\
+        cargo xtask rfc-quotes; cargo xtask difftest (needs qemu-system-x86_64 and /dev/kvm);\n\
+        one ripgrep of the hand-written Lean files (all but <crate>/verification/generated, the\n\
+        generated Fictionet*Pz.lean files, the lint's test files and the acceptance checker's own\n\
+        test of an axiom) for a set_option of maxHeartbeats, maxRecDepth or synthInstance.*, an\n\
+        axiom declaration, native_decide or bv_decide; lake build --wfail at the root (every\n\
+        proof, every RFC acceptance file, and each library's release theorems in\n\
+        tools/lean/required, checked to rest on propext, Classical.choice and Quot.sound alone;\n\
+        a sorry is a warning, which fails it); the Lean sources (every Lean file built by a\n\
+        default library or a program, generated headers only on translations); then, once the\n\
+        build passes, the fragile-proof lint's tests (cargo xtask lint test). Any failure fails\n\
+        it. Logs: $CARGO_TARGET_DIR/verify/<check>.log; the record of the run:\n\
+        $CARGO_TARGET_DIR/verify/summary.json. Clippy, doc, aeneas and difftest build in their\n\
+        own folders under $CARGO_TARGET_DIR, so they do not wait for the tests' build. LAKE names\n\
+        Lake (default $HOME/.elan/bin/lake); rg (ripgrep) must be on the PATH. Limits on CPU or\n\
+        memory, if wanted, come from running verify in a cgroup.";
 
 /// How a check ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -340,44 +349,96 @@ fn git(root: &Path, arguments: &[&str]) -> String {
     }
 }
 
-/// The Cargo checks: name, arguments, and the target folder if not the
-/// shared one.
-fn cargo_checks(target: &Path) -> [(&'static str, Vec<&'static str>, Option<PathBuf>); 3] {
-    [
-        ("fmt", vec!["fmt", "--all", "--check"], None),
+/// The checks that are one command each, by name. Each Cargo build that
+/// runs beside another gets its own target folder: Cargo locks a target
+/// folder for one build at a time.
+fn commands(root: &Path, target: &Path) -> io::Result<Vec<(&'static str, Command)>> {
+    let cargo = env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo"));
+    let xtask = env::current_exe()?;
+    let with = |program: &OsStr, arguments: &[&str], own_target: Option<&str>| {
+        let mut command = Command::new(program);
+        command.current_dir(root).args(arguments);
+        if let Some(own_target) = own_target {
+            command.env("CARGO_TARGET_DIR", target.join(own_target));
+        }
+        command
+    };
+    Ok(vec![
+        ("fmt", with(&cargo, &["fmt", "--all", "--check"], None)),
         (
             "clippy",
-            vec![
-                "clippy",
-                "--workspace",
-                "--all-targets",
-                "--",
-                "-D",
-                "warnings",
-            ],
-            // Cargo locks its target folder for one build at a time.
-            Some(target.join("clippy")),
+            with(
+                &cargo,
+                &[
+                    "clippy",
+                    "--workspace",
+                    "--all-targets",
+                    "--",
+                    "-D",
+                    "warnings",
+                ],
+                Some("clippy"),
+            ),
         ),
-        ("test", vec!["test", "--workspace", "--no-fail-fast"], None),
-    ]
+        (
+            "test",
+            with(&cargo, &["test", "--workspace", "--no-fail-fast"], None),
+        ),
+        (
+            "doc",
+            with(&cargo, &["doc", "--workspace", "--no-deps"], Some("doc")),
+        ),
+        // The checked-in translations are what Charon and Aeneas give now.
+        (
+            "aeneas-check",
+            with(xtask.as_os_str(), &["aeneas", "--check"], Some("aeneas")),
+        ),
+        ("rfc-quotes", with(xtask.as_os_str(), &["rfc-quotes"], None)),
+        (
+            "difftest",
+            with(xtask.as_os_str(), &["difftest"], Some("difftest")),
+        ),
+    ])
+}
+
+/// Why the difftest cannot compare with Linux here, if it cannot: it runs
+/// Linux in a QEMU guest with KVM.
+fn difftest_missing() -> Option<String> {
+    let qemu = env::var_os("PATH").is_some_and(|path| {
+        env::split_paths(&path).any(|folder| folder.join("qemu-system-x86_64").is_file())
+    });
+    if !qemu {
+        return Some("the difftest needs qemu-system-x86_64 on the PATH".to_owned());
+    }
+    if !Path::new("/dev/kvm").exists() {
+        return Some("the difftest needs /dev/kvm".to_owned());
+    }
+    None
 }
 
 /// Every check at once, each line printed as it finishes.
-fn run_all(root: &Path, target: &Path, folder: &Path) -> Vec<Outcome> {
+fn run_all(root: &Path, target: &Path, folder: &Path) -> io::Result<Vec<Outcome>> {
     let printer = Printer(Mutex::new(()));
     let report = |outcome: &Outcome| printer.done(outcome);
-    let cargo = env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo"));
-    thread::scope(|scope| {
-        let mut cargo_runs = Vec::new();
-        for (name, arguments, own_target) in cargo_checks(target) {
-            let (cargo, report) = (&cargo, &report);
-            cargo_runs.push(scope.spawn(move || {
-                let mut command = Command::new(cargo);
-                command.current_dir(root).args(arguments);
-                if let Some(own_target) = own_target {
-                    command.env("CARGO_TARGET_DIR", own_target);
-                }
-                let outcome = run(name, &mut command, &folder.join(format!("{name}.log")));
+    let commands = commands(root, target)?;
+    Ok(thread::scope(|scope| {
+        let mut runs = Vec::new();
+        for (name, mut command) in commands {
+            let report = &report;
+            runs.push(scope.spawn(move || {
+                let log = folder.join(format!("{name}.log"));
+                let missing = if name == "difftest" {
+                    difftest_missing()
+                } else {
+                    None
+                };
+                let outcome = match missing {
+                    None => run(name, &mut command, &log),
+                    Some(why) => Outcome {
+                        status: Status::Failed,
+                        ..Outcome::not_run(name, shown(&command), &log, why)
+                    },
+                };
                 report(&outcome);
                 outcome
             }));
@@ -395,14 +456,14 @@ fn run_all(root: &Path, target: &Path, folder: &Path) -> Vec<Outcome> {
         let lean = scope.spawn(|| {
             crate::proofs::check(root, &crate::lake(), folder, &[target.to_owned()], &report)
         });
-        let mut outcomes: Vec<Outcome> = cargo_runs
+        let mut outcomes: Vec<Outcome> = runs
             .into_iter()
-            .map(|cargo_run| cargo_run.join().expect("a cargo check panicked"))
+            .map(|command_run| command_run.join().expect("a check panicked"))
             .collect();
         outcomes.push(forbidden_run.join().expect("the forbidden check panicked"));
         outcomes.extend(lean.join().expect("the Lean checks panicked"));
         outcomes
-    })
+    }))
 }
 
 /// Prints the table of every check, and where the record is.
@@ -459,7 +520,7 @@ pub fn command(root: &Path, mut arguments: impl Iterator<Item = OsString>) -> io
         "verify: every check at once; logs in {}",
         folder.display()
     )?;
-    let mut outcomes = run_all(root, &target, &folder);
+    let mut outcomes = run_all(root, &target, &folder)?;
     outcomes.sort_by_key(|outcome| outcome.status != Status::Failed);
     let passed = outcomes.iter().all(Outcome::passed);
     let summary = Summary {

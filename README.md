@@ -26,25 +26,16 @@ The Rust toolchain is pinned in `rust-toolchain.toml` (workspace manifest in
 one Lean package, with one library per tree of Lean files.
 
 ```bash
-# Rust tests, lints, formatting, and docs
-cargo test --workspace
-cargo test -p <package> --all-features
-cargo clippy -p <package> --all-features --all-targets -- -D warnings
-cargo fmt --check
-cargo doc -p <package> --no-deps
-
-# Lean workspace build
-lake build
-
-# Rust-to-Lean translation, and the one check of everything (requires CARGO_TARGET_DIR)
-CARGO_TARGET_DIR=<dir> cargo xtask aeneas [--check] [<crate>...]
+# The one check: every check of the workspace, all at once (see CONTRIBUTING.md)
 CARGO_TARGET_DIR=<dir> cargo xtask verify
 
-# Check RFC quotes in Lean specs against rfc/texts/
-cargo xtask rfc-quotes
+# While working: one Lean library or module, one crate's tests
+lake build <library>
+lake build +<Module>
+cargo test -p <package>
 
-# Differential tests of the TCP/IP stack (in-process; drop --sim-only to include Linux in QEMU)
-cargo xtask difftest --sim-only
+# Regenerate the Rust-to-Lean translations after a Rust change
+CARGO_TARGET_DIR=<dir> cargo xtask aeneas [<crate>...]
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for lint, style, and verification rules,
