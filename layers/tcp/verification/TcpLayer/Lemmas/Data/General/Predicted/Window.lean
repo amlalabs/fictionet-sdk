@@ -172,6 +172,25 @@ theorem take_window_frame (x y : conn.Conn B E) (p u a w : U64)
     · rw [← ok_inj h]; exact h1
   · rw [← ok_inj h]; exact h1
 
+/-- `take_window` keeps the last keep-alive sent. -/
+theorem take_window_keep_alive (x y : conn.Conn B E) (p u a w : U64)
+    (h : arrive.Conn.take_window iR iM eR eM x p u a w = ok y) :
+    y.incarnation.last_keep_alive = x.incarnation.last_keep_alive := by
+  unfold arrive.Conn.take_window at h
+  obtain ⟨y1, hy1, h⟩ := bind_ok_inv h
+  have h1 : y1.incarnation.last_keep_alive = x.incarnation.last_keep_alive := by
+    rcases update_window_scaled_cases iR iM eR eM x y1 p a w hy1 with e | e <;> subst e <;> rfl
+  split at h
+  · obtain ⟨i, -, h⟩ := bind_ok_inv h
+    obtain ⟨i1, -, h⟩ := bind_ok_inv h
+    split at h
+    · obtain ⟨_, run, fields, -⟩ := TcpLayerTopCloseArriveSyncSpec.zwp_acked_frame_spec iR iM eR eM _
+      rw [run] at h
+      rw [← ok_inj h, fields]
+      exact h1
+    · rw [← ok_inj h]; exact h1
+  · rw [← ok_inj h]; exact h1
+
 /-- When `take_window` leaves a zero send window, `zwp_acked` on its row
 changes nothing; the window it leaves is otherwise the scaled field or
 SND.WND shrunk by the octets acknowledged. -/

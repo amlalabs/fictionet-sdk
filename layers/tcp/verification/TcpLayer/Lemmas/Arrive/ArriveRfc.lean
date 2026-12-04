@@ -1412,7 +1412,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   split at h
   · rename_i hpred
     simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hpred
-    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hb0_t, hfl_pred⟩, hseq_pred⟩, hearly0⟩, -⟩, -⟩, -⟩, -⟩, hts_ok⟩, hpaws_f⟩ := hpred
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hb0_t, hfl_pred⟩, hseq_pred⟩, hearly0⟩, -⟩, -⟩, -⟩, -⟩, -⟩, hts_ok⟩, hpaws_f⟩ := hpred
     have hst_est : c.incarnation.state = .Established := hb0_est hb0_t
     obtain ⟨hseq, hack, hfl, hdl, -, -, hts⟩ := decode_facts net bytes s d hdec hd
     obtain ⟨gseq, gack, gfl, -, gat, gtext, -, gst⟩ := seg_of_facts d _ sg hsg

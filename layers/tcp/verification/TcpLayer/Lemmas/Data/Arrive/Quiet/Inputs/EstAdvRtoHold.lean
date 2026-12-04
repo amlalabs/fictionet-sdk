@@ -61,6 +61,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Alive.HeardOff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -628,11 +629,12 @@ theorem est_tail_alive_fields {B E : Type}
         rfl, rfl, rfl⟩
   refine ⟨h6st, v.idle.trans h3base.1, v.send.trans h3base.2.1,
     v.probe_answered.trans h3base.2.2, fun hoff => ?_, fun hon => ?_⟩
-  · have hc32 : c3 = c2 := by
+  · have hc32 : c3 = { c2 with incarnation.last_keep_alive := seq.FAR } := by
       have h := hc3
       unfold alive.Conn.heard at h
       rw [TcpLayerTopDataArriveAck.alive_idle_on_spec, bind_ok] at h
       simp only [hoff, Bool.false_eq_true, ↓reduceIte] at h
+      rw [TcpLayerAliveHeardOff.off_branch] at h
       exact (TcpLayerArrive.ok_inj h).symm
     rw [v.probes_unanswered, hc32]
   · let heardRow : conn.Conn B E :=

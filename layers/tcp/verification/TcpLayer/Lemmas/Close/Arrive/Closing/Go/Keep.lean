@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Data.General.Rx.Action
 import TcpLayer.Lemmas.Row.Recovery.Received
 import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Alive.HeardOff
 
 /-! # Phase 3 (close): the processed row of a CLOSING or LAST-ACK arrival past the ACK check
 
@@ -138,7 +139,7 @@ theorem heard_keep (x d : conn.Conn B E) (now : U64)
   rw [h] at h'
   obtain rfl := ok_inj h'
   cases hid : x.idle with
-  | Off => rw [hoff hid]; exact GoKeep.refl _
+  | Off => rw [hoff hid]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, Or.inl rfl⟩
   | On =>
     obtain ⟨tm, heq, hret, -⟩ := hon hid
     rw [heq]

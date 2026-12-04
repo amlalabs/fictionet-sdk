@@ -105,6 +105,7 @@ import TcpLayer.Lemmas.Stream.Closed.ClosuresKeptOne
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Rfc.EcnHoldReleasedOk
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Lemmas.Alive.HeardOff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -2645,11 +2646,12 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
   · -- `heard` with idle off leaves the row as the ACK stage left it
     intro hoff
     have hoff2 : c2.idle = .Off := idle2.trans hoff
-    have hc32 : c3 = c2 := by
+    have hc32 : c3 = { c2 with incarnation.last_keep_alive := seq.FAR } := by
       have h := hc3
       unfold alive.Conn.heard at h
       rw [TcpLayerTopDataArriveAck.alive_idle_on_spec, bind_ok] at h
       simp only [hoff2, Bool.false_eq_true, ↓reduceIte] at h
+      rw [TcpLayerAliveHeardOff.off_branch] at h
       exact (TcpLayerArrive.ok_inj h).symm
     exact k_c'.1.trans (k56.1.trans (k45.1.trans (k34.1.trans (by rw [hc32]; exact pu2))))
   · -- `heard` with idle on clears the probes and hears the segment now

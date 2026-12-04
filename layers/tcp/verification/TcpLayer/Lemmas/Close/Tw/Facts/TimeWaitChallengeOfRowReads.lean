@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Frame
+import TcpLayer.Lemmas.Alive.HeardOff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -349,8 +350,10 @@ theorem RowTwFacts.of_heard {B E : Type}
   cases hidle : c.incarnation.idle with
   | Off =>
     simp only [hidle, bind_ok, Bool.false_eq_true, ↓reduceIte] at h
+    rw [TcpLayerAliveHeardOff.off_branch] at h
     obtain rfl := ok_inj h
-    exact ⟨facts, facts.idle_off_probes_of_iff four idle_iff hidle⟩
+    exact ⟨⟨facts.keep_alive_off_probes, facts.tw_probes, facts.ecn_off_quiet, facts.reopen_from_tw_state,
+      facts.saved_tw⟩, facts.idle_off_probes_of_iff four idle_iff hidle⟩
   | On =>
     simp only [hidle, bind_ok, ↓reduceIte] at h
     obtain ⟨_, _, _, _, harm, _⟩ := arm_idle_spec bR bM eR eM _

@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Data.Rfc.Rx.ChallengeArrivalOkOfWindow
 import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Alive.HeardOff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -335,7 +336,7 @@ theorem native_challenge_window_count_after {M : Type} {lcfg : LocalConfig} {a :
 /-- Total spec for `alive.Conn.heard`. -/
 theorem heard_spec (c : conn.Conn B E) (now : U64) :
     ∃ c', alive.Conn.heard iR iM eR eM c now = ok c' ∧
-      (c.incarnation.idle = conn.Idle.Off → c' = c) ∧
+      (c.incarnation.idle = conn.Idle.Off → c' = { c with incarnation := { c.incarnation with last_keep_alive := seq.FAR } }) ∧
       (c.incarnation.idle = conn.Idle.On →
         let c1 : conn.Conn B E := { c with
           incarnation.keep_alive_owed := conn.KeepAlive.No,
@@ -357,7 +358,9 @@ theorem heard_spec (c : conn.Conn B E) (now : U64) :
   unfold alive.Conn.heard alive.Conn.idle_on
   cases hi : c.incarnation.idle with
   | Off =>
-    refine ⟨c, by simp [hi], fun _ => rfl, fun h => by cases h⟩
+    refine ⟨{ c with incarnation := { c.incarnation with last_keep_alive := seq.FAR } },
+      by simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]; exact TcpLayerAliveHeardOff.off_branch iR iM eR eM c,
+      fun _ => rfl, fun h => by cases h⟩
   | On =>
     let c1 : conn.Conn B E := { c with
       incarnation.keep_alive_owed := conn.KeepAlive.No,

@@ -52,6 +52,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.OfferRow.Inputs
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Alive.HeardOff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -714,7 +715,8 @@ theorem heard_isn {B E : Type}
   have hex : ∃ d, alive.Conn.heard bR bM eR eM c now = ok d ∧ d.isn = c.isn := by
     unfold alive.Conn.heard alive.Conn.idle_on
     cases hidle : c.incarnation.idle with
-    | Off => exact ⟨c, by simp, rfl⟩
+    | Off =>
+      exact ⟨{ c with incarnation := { c.incarnation with last_keep_alive := seq.FAR } }, by simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]; exact TcpLayerAliveHeardOff.off_branch bR bM eR eM c, rfl⟩
     | On =>
       simp only [bind_ok, ↓reduceIte]
       obtain ⟨_, _, _, _, harm, -⟩ := TcpLayerTopHandshakeConnSpecs.arm_idle_spec bR bM eR eM

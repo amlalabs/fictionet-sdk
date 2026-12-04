@@ -63,14 +63,14 @@ theorem arrive_open_predicted_go
   · obtain ⟨hr, hgo, -⟩ := arrive_open_predicted_data_eq_general iR iM eR eM c x r seg bytes w rm
       henv.next_lo henv.next_lim henv.wnd_le henv.iss_lo henv.iss_le_una henv.una_le_max
       henv.max_lim henv.send_shift hd.head.state hd.head.flags hd.head.seq hd.head.early
-      hd.head.fin hd.head.idle hd.head.snd_wnd hd.head.seg_wnd hd.head.stamps hd.head.paws
+      hd.head.fin hd.head.idle hd.head.keep_alive hd.head.snd_wnd hd.head.seg_wnd hd.head.stamps hd.head.paws
       hd.text hd.ack hd.window hd.text_le_window hd.room hd.text_le_room htxt h
     exact ⟨hr, hgo⟩
   · obtain ⟨hr, hgo, -⟩ := arrive_open_predicted_ack_eq_general iR iM eR eM c x r seg bytes ack
       henv.next_lo henv.next_lim henv.wnd_le henv.iss_lo henv.iss_le_una henv.una_le_max
       henv.max_lim henv.send_shift ha.head.state (hsyn ha.head.state) ha.head.flags
         ha.head.seq ha.head.early
-      ha.head.fin ha.head.idle ha.head.snd_wnd ha.head.seg_wnd ha.head.stamps ha.head.paws
+      ha.head.fin ha.head.idle ha.head.keep_alive ha.head.snd_wnd ha.head.seg_wnd ha.head.stamps ha.head.paws
       ha.no_text ha.lift ha.advances ha.within h
     exact ⟨hr, hgo⟩
 

@@ -1612,10 +1612,10 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         · rw [hrm_back, hsClk_eta] at htake; exact from_general htake
         have hst_est : row.incarnation.state = .Established := by
           simp only [Bool.and_eq_true] at hfast_cond
-          exact hs1_eq.2 hfast_cond.1.1.1.1.1.1.1.2
+          exact hs1_eq.2 hfast_cond.1.1.1.1.1.1.1.1.2
         have hlen_le_max : bytes.length ≤ row.tx_max_len.val := by
           simp only [Bool.and_eq_true, decide_eq_true_eq] at hfast_cond
-          simpa [Slice.len_val, TcpLayerArrive.uscalar_le_iff] using hfast_cond.1.1.1.1.1.1.1.1
+          simpa [Slice.len_val, TcpLayerArrive.uscalar_le_iff] using hfast_cond.1.1.1.1.1.1.1.1.1
         obtain ⟨⟨ag, opt_ok, opt_sum, stamps⟩, hopt, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
         simp only [uncurry_apply_pair] at htake
         obtain ⟨hag, hopt3_fn⟩ := take_fast_opt_4tuple bytes (UScalar.cast UScalarTy.Usize i4)

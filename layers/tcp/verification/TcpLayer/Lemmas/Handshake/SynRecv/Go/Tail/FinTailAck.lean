@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Row.Recovery.Received
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Alive.HeardOff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -618,6 +619,7 @@ theorem alive_heard_probes_unanswered {c c' : conn.Conn Bf Rn} {now : U64}
   cases hi : c.incarnation.idle with
   | Off =>
     simp only [hi, Bool.false_eq_true, ↓reduceIte] at h
+    rw [TcpLayerAliveHeardOff.off_branch] at h
     obtain rfl := TcpLayerArrive.ok_inj h
     exact ⟨(fun h0 => by change c.incarnation.idle = .On at h0; rw [hi] at h0; cases h0), fun _ => rfl⟩
   | On =>

@@ -47,6 +47,7 @@ theorem arrive_open_pred_ack_spec {B E : Type}
     (c x : conn.Conn B E) (r : arrive.Reply) (seg : arrive.Seg) (bytes : Slice U8)
     (wnxt : U32) (ack : U64)
     (hst : c.state = .Established) (hf : c.send.fin = .None) (hid : c.idle = .Off)
+    (hka : c.incarnation.last_keep_alive = seq.FAR)
     (hwnxt : seq.wire c.recv.next = ok wnxt) (hseq : seg.seq = wnxt)
     (hflg : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
         arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK)
@@ -82,8 +83,8 @@ theorem arrive_open_pred_ack_spec {B E : Type}
     · simp [h1, stampsOn]
   cases c
   cases ‹conn.Incarnation›
-  simp only at hst hf hid hwnxt hearly hsw hg hpaws hlift hlt hle hshift hadv ⊢
-  subst hst hid
+  simp only at hst hf hid hka hwnxt hearly hsw hg hpaws hlift hlt hle hshift hadv ⊢
+  subst hst hid hka
   cases ‹conn.Sending›
   simp only at hf hsw hpaws hlift hlt hle hadv ⊢
   subst hf
@@ -94,7 +95,7 @@ theorem arrive_open_pred_ack_spec {B E : Type}
   cases ‹conn.Stamps›
   all_goals
     simp only [stampsOn, Bool.not_true, Bool.not_false, Bool.or_false, Bool.or_true] at hg
-    simp only [bind_ok, uncurry_apply_pair, hpaws, hflg, hearly, hsw, hwin, decide_true,
+    simp only [bind_ok, uncurry_apply_pair, hpaws, hflg, hearly, hsw, hwin, decide_true, eq_self_iff_true,
       Bool.true_and, Bool.and_true, Bool.false_or, Bool.or_true, Bool.or_false, Bool.not_true,
       Bool.not_false, Bool.false_eq_true, not_false_eq_true, ↓reduceIte] at h
     try simp only [hg, Bool.true_and, Bool.and_true, Bool.not_false, ↓reduceIte] at h

@@ -58,6 +58,7 @@ structure PredHead (c : conn.Conn B E) (seg : arrive.Seg) : Prop where
   early : c.early.len = 0#usize
   fin : c.send.fin = .None
   idle : c.idle = .Off
+  keep_alive : c.incarnation.last_keep_alive = fictionet_layer_tcp.seq.FAR
   snd_wnd : c.send.window > 0#u64
   seg_wnd : seg.window > 0#u16
   stamps : seg.stamps.isSome = true ∨ c.agreed.stamps = .Off
@@ -133,10 +134,10 @@ theorem arrive_open_fall (c x : conn.Conn B E) (r : arrive.Reply) (seg : arrive.
   split at h
   · rename_i hcond
     simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true, Bool.not_eq_true'] at hcond
-    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hb0, hflg⟩, hseq⟩, hearly⟩, hb10⟩, hb20⟩, hsw⟩, hwin⟩, hts⟩, hb50⟩ := hcond
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hb0, hflg⟩, hseq⟩, hearly⟩, hb10⟩, hb20⟩, hka⟩, hsw⟩, hwin⟩, hts⟩, hb50⟩ := hcond
     have hb5f : b5 = false := by simpa using hb50
     have hhead : PredHead iR iM eR eM c seg := by
-      refine ⟨hb hb0, hflg, by rw [hseq]; exact hi7, hearly, hb1 hb10, hb2 hb20, hsw, hwin, ?_,
+      refine ⟨hb hb0, hflg, by rw [hseq]; exact hi7, hearly, hb1 hb10, hb2 hb20, hka, hsw, hwin, ?_,
         by rw [← hb5f]; exact hb5⟩
       rcases hts with h1 | h1
       · left; simpa [core.option.Option.is_some] using h1

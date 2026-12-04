@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Alive.HeardOff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -214,7 +215,7 @@ theorem heard_preserves {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   cases b
   · simp only [Bool.false_eq_true, ↓reduceIte] at h
-    rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
+    rw [TcpLayerAliveHeardOff.off_branch] at h; rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
   · simp only [↓reduceIte] at h
     simpa using arm_idle_preserves iR iM eR eM _ c' h
 

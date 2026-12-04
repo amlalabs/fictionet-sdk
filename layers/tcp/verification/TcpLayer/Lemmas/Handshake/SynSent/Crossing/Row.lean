@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Process.Step
 import TcpLayer.Lemmas.Handshake.SynSent.Take
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
+import TcpLayer.Lemmas.Alive.HeardOff
 
 /-! # SYN-SENT: a crossing `<SYN>` (simultaneous open), the native row
 
@@ -226,7 +227,7 @@ theorem crossing_keeps_isn_chosen_at {B E : Type}
       simp only [uncurry_apply_pair] at heardRun
       iterate 6 (obtain ⟨_, _, heardRun⟩ := TcpLayerArrive.bind_ok_inv heardRun)
       rw [← TcpLayerArrive.ok_inj heardRun]
-    · rw [← TcpLayerArrive.ok_inj heardRun]
+    · rw [TcpLayerAliveHeardOff.off_branch] at heardRun; rw [← TcpLayerArrive.ok_inj heardRun]
   let beforeAgree : conn.Conn B E :=
     { heard with
       incarnation.last_ack_sent := next,

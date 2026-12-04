@@ -62,6 +62,7 @@ import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Alive.HeardOff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -264,12 +265,13 @@ theorem close_tail_heard (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     rw [harm] at h
     obtain rfl := (TcpLayerArrive.ok_inj h).symm
     exact ⟨rfl, rfl, rfl⟩
-  have h3off : c2.idle = .Off → c3 = c2 := by
+  have h3off : c2.idle = .Off → c3 = { c2 with incarnation.last_keep_alive := seq.FAR } := by
     intro hoff
     have h := hc3
     unfold alive.Conn.heard at h
     rw [TcpLayerTopDataArriveAck.alive_idle_on_spec, bind_ok] at h
     simp only [hoff, Bool.false_eq_true, ↓reduceIte] at h
+    rw [TcpLayerAliveHeardOff.off_branch] at h
     exact (TcpLayerArrive.ok_inj h).symm
   -- The Timestamps step (an acceptable segment only) and the ECN steps keep them.
   have v34 : IdleView c3 c4 := by

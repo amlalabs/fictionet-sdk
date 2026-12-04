@@ -10,6 +10,7 @@ import TcpProtoSpec.Lookup
 import TcpSerialEquivalence
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
+import TcpLayer.Lemmas.Alive.HeardOff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -593,7 +594,7 @@ theorem heard_ecn_eq
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   split at h
   · have h1 := arm_idle_ecn_eq iR iM eR eM _ c' h; exact h1
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
+  · rw [TcpLayerAliveHeardOff.off_branch] at h; rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
 
 theorem note_timestamp_ecn_eq
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

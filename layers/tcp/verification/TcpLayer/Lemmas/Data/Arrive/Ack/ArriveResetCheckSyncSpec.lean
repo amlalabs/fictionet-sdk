@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Data.Arrive.Text.ArriveResetSyncRttSpec
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Alive.HeardOff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -393,7 +394,7 @@ theorem alive_heard_spec {B E : Type}
   rw [alive_idle_on_spec, bind_ok]
   cases hi : c.incarnation.idle
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    exact ⟨c, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨_, TcpLayerAliveHeardOff.off_branch bR bM eR eM c, rfl, rfl, rfl, rfl, rfl⟩
   · simp only [↓reduceIte]
     obtain ⟨t, ka, ut, harm, hret, hack, htw, hper, -, -, -, -⟩ :=
       alive_arm_idle_spec bR bM eR eM
@@ -426,7 +427,7 @@ theorem alive_heard_wake_spec {B E : Type}
   rw [alive_idle_on_spec, bind_ok]
   cases hi : c.incarnation.idle
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    exact ⟨c, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl⟩
+    exact ⟨_, TcpLayerAliveHeardOff.off_branch bR bM eR eM c, rfl, rfl, rfl, rfl, rfl, Or.inr rfl⟩
   · simp only [↓reduceIte]
     obtain ⟨t, ka, ut, harm, hret, hack, htw, hper, -, hwake, -, -⟩ :=
       alive_arm_idle_spec bR bM eR eM

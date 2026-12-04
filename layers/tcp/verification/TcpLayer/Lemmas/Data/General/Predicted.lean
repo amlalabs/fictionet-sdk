@@ -116,6 +116,7 @@ theorem arrive_open_predicted_data_eq_general {B E : Type}
         arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK)
     (hseq : seq.wire c.recv.next = ok seg.seq)
     (hearly : c.early.len = 0#usize) (hf : c.send.fin = .None) (hid : c.idle = .Off)
+    (hka : c.incarnation.last_keep_alive = seq.FAR)
     (hsw : c.send.window > 0#u64) (hwin : seg.window > 0#u16)
     (hts : seg.stamps.isSome = true ∨ c.agreed.stamps = .Off)
     (hpaws : arrive.Conn.paws_rejects_fields iR iM eR eM c seg.flags seg.stamps = ok false)
@@ -135,12 +136,13 @@ theorem arrive_open_predicted_data_eq_general {B E : Type}
   have huna : c.send.una ≤ c.send.max := (uscalar_le_iff _ _).mpr huna_max
   obtain ⟨hr, mw, y, i15, sl, taken, buf, nxt, c2, ⟨off, hoff, hmw⟩, hy, hi15, hsl, hwr, hnxt, htt,
     hL1, hL2⟩ :=
-    arrive_open_pred_data_spec iR iM eR eM c x r seg bytes seg.seq seg.ack w rm hst hf hid hseq rfl
+    arrive_open_pred_data_spec iR iM eR eM c x r seg bytes seg.seq seg.ack w rm hst hf hid hka hseq rfl
       hflg hearly hsw hwin hts hpaws htpos hack rfl huna hw htw hrm htrm hshift h
   -- the row `update_window` answered
   obtain ⟨hyeq, -⟩ := update_window_out iR iM eR eM (by exact hshift) hy
   have hyst : y.state = .Established := by rw [hyeq]; exact hst
   have hyid : y.idle = .Off := by rw [hyeq]; exact hid
+  have hyka : y.incarnation.last_keep_alive = seq.FAR := by rw [hyeq]; exact hka
   have hyfin : y.send.fin = .None := by rw [hyeq]; exact hf
   have hyag : y.agreed = c.agreed := by rw [hyeq]
   have hyrecv : y.recv = c.recv := by rw [hyeq]
@@ -224,7 +226,7 @@ theorem arrive_open_predicted_data_eq_general {B E : Type}
       rw [ht] at htext'
       exact general_go_closed_off iR iM eR eM c y x seg bytes _ L w c.recv.next
         (by rw [hst]; exact conn.State.noConfusion) hflg hag hlen hpaws hw
-        hacc hpos hack2 hyid hyag htext' hxcl
+        hacc hpos hack2 hyid hyka hyag htext' hxcl
     · have hsome : seg.stamps.isSome = true := by
         rcases hts with h1 | h1
         · exact h1
@@ -232,7 +234,7 @@ theorem arrive_open_predicted_data_eq_general {B E : Type}
       have hnote := note_timestamp_eq iR iM eR eM y seg (by rw [hyag, hag]) (by rw [hyrecv]; exact hpos)
       exact general_go_closed_on iR iM eR eM c y x seg bytes _ L w c.recv.next
         (by rw [hst]; exact conn.State.noConfusion) hflg hag hsome hlen
-        hpaws hw hacc hpos hack2 hyid hyag hnote htext' hxcl
+        hpaws hw hacc hpos hack2 hyid hyka hyag hnote htext' hxcl
   · obtain ⟨u, hu, hxe⟩ := hL2 hlim2
     have htext' : arrive.Conn.arrive_text iR iM eR eM (tsAfter y seg.stamps) seg bytes = ok c2 := by
       rw [htext]; simp only [hlim2, ↓reduceIte]
@@ -242,7 +244,7 @@ theorem arrive_open_predicted_data_eq_general {B E : Type}
       rw [ht] at htext'
       exact general_go_open_off iR iM eR eM c y c2 seg bytes _ L w c.recv.next u
         (by rw [hst]; exact conn.State.noConfusion) hflg hag hlen hpaws hw
-        hacc hpos hack2 hyid hyag htext' hc2st hc2fin hu
+        hacc hpos hack2 hyid hyka hyag htext' hc2st hc2fin hu
     · have hsome : seg.stamps.isSome = true := by
         rcases hts with h1 | h1
         · exact h1
@@ -250,7 +252,7 @@ theorem arrive_open_predicted_data_eq_general {B E : Type}
       have hnote := note_timestamp_eq iR iM eR eM y seg (by rw [hyag, hag]) (by rw [hyrecv]; exact hpos)
       exact general_go_open_on iR iM eR eM c y c2 seg bytes _ L w c.recv.next u
         (by rw [hst]; exact conn.State.noConfusion) hflg hag hsome hlen
-        hpaws hw hacc hpos hack2 hyid hyag hnote htext' hc2st hc2fin hu
+        hpaws hw hacc hpos hack2 hyid hyka hyag hnote htext' hc2st hc2fin hu
 
 /-- The header-predicted pure-ACK branch: `arrive_open` answers what
 `arrive_open_general` answers on the same row and segment. -/
@@ -270,6 +272,7 @@ theorem arrive_open_predicted_ack_eq_general {B E : Type}
         arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK)
     (hseq : seq.wire c.recv.next = ok seg.seq)
     (hearly : c.early.len = 0#usize) (hf : c.send.fin = .None) (hid : c.idle = .Off)
+    (hka : c.incarnation.last_keep_alive = seq.FAR)
     (hsw : c.send.window > 0#u64) (hwin : seg.window > 0#u16)
     (hts : seg.stamps.isSome = true ∨ c.agreed.stamps = .Off)
     (hpaws : arrive.Conn.paws_rejects_fields iR iM eR eM c seg.flags seg.stamps = ok false)
@@ -290,7 +293,7 @@ theorem arrive_open_predicted_ack_eq_general {B E : Type}
       z.agreed = c.agreed :=
     fun mw z hz => (advance_una_keeps iR iM eR eM _ z ack seg.stamps hz).2.2.2.2.2.1
   obtain ⟨hr, off, mw, z, y, hoff, hmw, hz, hy, hL1, hL2⟩ :=
-    arrive_open_pred_ack_spec iR iM eR eM c x r seg bytes seg.seq ack hst hf hid hseq rfl hflg hearly
+    arrive_open_pred_ack_spec iR iM eR eM c x r seg bytes seg.seq ack hst hf hid hka hseq rfl hflg hearly
       hsw hwin hts hpaws htz hlu hlt hle hshift hadv h
   -- what `advance_una` kept
   obtain ⟨hzw, hzfin, hzid, hzst, hzrecv, hzag, hzmax⟩ :=
@@ -307,6 +310,9 @@ theorem arrive_open_predicted_ack_eq_general {B E : Type}
     TcpLayerTopDataGeneralPredictedWindow.take_window_frame iR iM eR eM _ _ _ _ _ _ hy
   have hyst : y.state = .Established := hyst0.trans (hzst'.trans hst)
   have hyid : y.idle = .Off := hyid0.trans (hzid'.trans hid)
+  have hyka : y.incarnation.last_keep_alive = seq.FAR :=
+    (TcpLayerTopDataGeneralPredictedWindow.take_window_keep_alive iR iM eR eM _ _ _ _ _ _ hy).trans
+      ((advance_una_keeps_keep_alive iR iM eR eM _ z ack seg.stamps hz).trans hka)
   have hyfin : y.send.fin = .None := hyfin0.trans (hzfin'.trans hf)
   have hyag : y.agreed = c.agreed := hyag0.trans hzag'
   have hyrecv : y.recv = c.recv := hyrecv0.trans hzrecv'
@@ -418,7 +424,7 @@ theorem arrive_open_predicted_ack_eq_general {B E : Type}
       rw [ht] at htext'
       exact general_go_closed_off iR iM eR eM c y x seg bytes _ L w c.recv.next
         (by rw [hst]; exact conn.State.noConfusion) hflg hag hlen hpaws hw
-        hacc hpos hack2 hyid hyag htext' hxcl
+        hacc hpos hack2 hyid hyka hyag htext' hxcl
     · have hsome : seg.stamps.isSome = true := by
         rcases hts with h1 | h1
         · exact h1
@@ -426,7 +432,7 @@ theorem arrive_open_predicted_ack_eq_general {B E : Type}
       have hnote := note_timestamp_eq iR iM eR eM y seg (by rw [hyag, hag]) (by rw [hyrecv]; exact hpos)
       exact general_go_closed_on iR iM eR eM c y x seg bytes _ L w c.recv.next
         (by rw [hst]; exact conn.State.noConfusion) hflg hag hsome hlen
-        hpaws hw hacc hpos hack2 hyid hyag hnote htext' hxcl
+        hpaws hw hacc hpos hack2 hyid hyka hyag hnote htext' hxcl
   · obtain ⟨u, hu, hxe⟩ := hL2 hlim2
     have htext' : arrive.Conn.arrive_text iR iM eR eM (tsAfter y seg.stamps) seg bytes =
         ok (tsAfter y seg.stamps) := by
@@ -437,7 +443,7 @@ theorem arrive_open_predicted_ack_eq_general {B E : Type}
       rw [ht] at htext' hu ⊢
       exact general_go_open_off iR iM eR eM c y y seg bytes _ L w c.recv.next u
         (by rw [hst]; exact conn.State.noConfusion) hflg hag hlen hpaws hw
-        hacc hpos hack2 hyid hyag htext' hyst hyfin hu
+        hacc hpos hack2 hyid hyka hyag htext' hyst hyfin hu
     · have hsome : seg.stamps.isSome = true := by
         rcases hts with h1 | h1
         · exact h1
@@ -445,6 +451,6 @@ theorem arrive_open_predicted_ack_eq_general {B E : Type}
       have hnote := note_timestamp_eq iR iM eR eM y seg (by rw [hyag, hag]) (by rw [hyrecv]; exact hpos)
       exact general_go_open_on iR iM eR eM c y (tsAfter y seg.stamps) seg bytes _ L w c.recv.next u
         (by rw [hst]; exact conn.State.noConfusion) hflg
-        hag hsome hlen hpaws hw hacc hpos hack2 hyid hyag hnote htext' hx4st hx4fin hu
+        hag hsome hlen hpaws hw hacc hpos hack2 hyid hyka hyag hnote htext' hx4st hx4fin hu
 
 end TcpLayerTopDataGeneralPredicted

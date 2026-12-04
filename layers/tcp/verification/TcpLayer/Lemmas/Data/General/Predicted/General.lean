@@ -107,7 +107,7 @@ theorem general_go_closed_on {B E : Type}
     (hacc : arrive.acceptable c.recv.next w seg.seq L = ok true)
     (hpos : seq.lift_seq c.recv.next seg.seq = ok p)
     (hack : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack 0#u8 = ok (.Go, x2))
-    (hidle : x2.idle = .Off) (hag2 : x2.agreed = c.agreed)
+    (hidle : x2.idle = .Off) (hk2 : x2.incarnation.last_keep_alive = seq.FAR) (hag2 : x2.agreed = c.agreed)
     (hnote : arrive.Conn.note_timestamp iR iM eR eM x2 seg = ok (tsAfter x2 seg.stamps))
     (htext : arrive.Conn.arrive_text iR iM eR eM (tsAfter x2 seg.stamps) seg bytes = ok x6)
     (hcl : x6.state = .Closed) :
@@ -125,7 +125,7 @@ theorem general_go_closed_on {B E : Type}
   simp only [hrst, hunsent, bind_ok, Bool.and_true, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, lift, hnone,
     Bool.true_and, Bool.false_and, Bool.and_false, hlen, paws_rejects_eq, hpaws, hw, hacc, hpos,
     hsyn, hackb, hurg, Bool.false_or, Bool.not_true, Bool.or_false, hack,
-    heard_off iR iM eR eM x2 _ hidle, hs2, agreed_stamps_eta x2 _ hs2, hnote, hcwr,
+    heard_off iR iM eR eM x2 _ hidle hk2, hs2, agreed_stamps_eta x2 _ hs2, hnote, hcwr,
     eq_self_iff_true, not_true_eq_false, decide_false, decide_true, Bool.not_false]
   cases ‹conn.Ecn› <;>
     simp only [he4, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
@@ -147,7 +147,7 @@ theorem general_go_closed_off {B E : Type}
     (hacc : arrive.acceptable c.recv.next w seg.seq L = ok true)
     (hpos : seq.lift_seq c.recv.next seg.seq = ok p)
     (hack : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack 0#u8 = ok (.Go, x2))
-    (hidle : x2.idle = .Off) (hag2 : x2.agreed = c.agreed)
+    (hidle : x2.idle = .Off) (hk2 : x2.incarnation.last_keep_alive = seq.FAR) (hag2 : x2.agreed = c.agreed)
     (htext : arrive.Conn.arrive_text iR iM eR eM x2 seg bytes = ok x6)
     (hcl : x6.state = .Closed) :
     arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes sack 0#u8 false = ok (.None, x6) := by
@@ -162,7 +162,7 @@ theorem general_go_closed_off {B E : Type}
   simp only [hrst, hunsent, bind_ok, Bool.and_true, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, lift,
     Bool.true_and, Bool.false_and, Bool.and_false, hlen, paws_rejects_eq, hpaws, hw, hacc, hpos,
     hsyn, hackb, hurg, Bool.false_or, Bool.not_true, Bool.or_false, hack,
-    heard_off iR iM eR eM x2 _ hidle, hs2, agreed_stamps_eta x2 _ hs2, hcwr,
+    heard_off iR iM eR eM x2 _ hidle hk2, hs2, agreed_stamps_eta x2 _ hs2, hcwr,
     eq_self_iff_true, not_true_eq_false, decide_false, decide_true, Bool.not_false]
   cases ‹conn.Ecn› <;>
     simp only [he2, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
@@ -186,7 +186,7 @@ theorem general_go_open_on {B E : Type}
     (hacc : arrive.acceptable c.recv.next w seg.seq L = ok true)
     (hpos : seq.lift_seq c.recv.next seg.seq = ok p)
     (hack : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack 0#u8 = ok (.Go, x2))
-    (hidle : x2.idle = .Off) (hag2 : x2.agreed = c.agreed)
+    (hidle : x2.idle = .Off) (hk2 : x2.incarnation.last_keep_alive = seq.FAR) (hag2 : x2.agreed = c.agreed)
     (hnote : arrive.Conn.note_timestamp iR iM eR eM x2 seg = ok (tsAfter x2 seg.stamps))
     (htext : arrive.Conn.arrive_text iR iM eR eM (tsAfter x2 seg.stamps) seg bytes = ok x6)
     (hst6 : x6.state = .Established) (hfin6 : x6.send.fin = .None)
@@ -208,7 +208,7 @@ theorem general_go_open_on {B E : Type}
   simp only [hrst, hunsent, bind_ok, Bool.and_true, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, lift, hnone,
     Bool.true_and, Bool.false_and, Bool.and_false, hlen, paws_rejects_eq, hpaws, hw, hacc, hpos,
     hsyn, hackb, hurg, Bool.false_or, Bool.not_true, Bool.or_false, hack,
-    heard_off iR iM eR eM x2 _ hidle, hs2, agreed_stamps_eta x2 _ hs2, hnote, hcwr,
+    heard_off iR iM eR eM x2 _ hidle hk2, hs2, agreed_stamps_eta x2 _ hs2, hnote, hcwr,
     eq_self_iff_true, not_true_eq_false, decide_false, decide_true, Bool.not_false]
   cases ‹conn.Ecn› <;>
     simp only [he4, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
@@ -238,7 +238,7 @@ theorem general_go_open_off {B E : Type}
     (hacc : arrive.acceptable c.recv.next w seg.seq L = ok true)
     (hpos : seq.lift_seq c.recv.next seg.seq = ok p)
     (hack : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack 0#u8 = ok (.Go, x2))
-    (hidle : x2.idle = .Off) (hag2 : x2.agreed = c.agreed)
+    (hidle : x2.idle = .Off) (hk2 : x2.incarnation.last_keep_alive = seq.FAR) (hag2 : x2.agreed = c.agreed)
     (htext : arrive.Conn.arrive_text iR iM eR eM x2 seg bytes = ok x6)
     (hst6 : x6.state = .Established) (hfin6 : x6.send.fin = .None)
     (hu : conn.Conn.unsent iR iM eR eM x6 = ok u) :
@@ -257,7 +257,7 @@ theorem general_go_open_off {B E : Type}
   simp only [hrst, hunsent, bind_ok, Bool.and_true, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, lift,
     Bool.true_and, Bool.false_and, Bool.and_false, hlen, paws_rejects_eq, hpaws, hw, hacc, hpos,
     hsyn, hackb, hurg, Bool.false_or, Bool.not_true, Bool.or_false, hack,
-    heard_off iR iM eR eM x2 _ hidle, hs2, agreed_stamps_eta x2 _ hs2, hcwr,
+    heard_off iR iM eR eM x2 _ hidle hk2, hs2, agreed_stamps_eta x2 _ hs2, hcwr,
     eq_self_iff_true, not_true_eq_false, decide_false, decide_true, Bool.not_false]
   cases ‹conn.Ecn› <;>
     simp only [he2, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte,

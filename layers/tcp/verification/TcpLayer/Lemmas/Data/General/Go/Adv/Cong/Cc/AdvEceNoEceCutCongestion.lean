@@ -222,7 +222,7 @@ theorem accept_ack_congestion_cases_cc (lwE : PoolProofs.Lawful eR eM)
     exact s1Cong ▸ hmss
   have self3Settings : self3.settings = c.settings :=
     (TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_full_keeps _ _ _ _ _ _ _ _ false
-      h3).2.2.2.2.2.2.2.trans s1Settings
+      h3).2.2.2.2.2.2.2.1.trans s1Settings
   obtain ⟨entered, entryRun, hgo⟩ := bind_ok_inv hgo
   rw [((Bool.and_eq_true _ _).mp hadv3).1] at entryRun
   have entry : entered.state = self3.state ∧ entered.send = self3.send ∧ entered.sacked = self3.sacked ∧

@@ -14,6 +14,7 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Lemmas.Alive.HeardOff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -154,7 +155,7 @@ theorem heard_kept {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   cases b
   · simp only [Bool.false_eq_true, ↓reduceIte] at h
-    rw [← ok_inj h]; kept_rfl
+    rw [TcpLayerAliveHeardOff.off_branch] at h; rw [← ok_inj h]; kept_rfl
   · simp only [↓reduceIte] at h
     refine Kept.trans ?_ (arm_idle_kept iR iM eR eM _ c' h)
     kept_rfl
@@ -236,7 +237,7 @@ theorem heard_rtt {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   cases b
   · simp only [Bool.false_eq_true, ↓reduceIte] at h
-    rw [← ok_inj h]; exact ⟨rfl, rfl⟩
+    rw [TcpLayerAliveHeardOff.off_branch] at h; rw [← ok_inj h]; exact ⟨rfl, rfl⟩
   · simp only [↓reduceIte] at h
     have k := arm_idle_rtt iR iM eR eM _ c' h
     exact k

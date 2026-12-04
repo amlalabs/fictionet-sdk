@@ -285,12 +285,13 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
               rw [hrow_eta, Bool.and_true, Bool.and_true, Bool.and_true]
               -- Check the fast-path row guard
               by_cases hrow_ok :
-                  ((((((Slice.len bytes <= row.tx_max_len) && (seq_wire = w_rx)) &&
-                    (row.early.len = 0#usize)) && (row.send.window > 0#u64)) &&
+                  (((((((Slice.len bytes <= row.tx_max_len) && (seq_wire = w_rx)) &&
+                    (row.early.len = 0#usize)) && (row.incarnation.last_keep_alive = seq.FAR)) &&
+                    (row.send.window > 0#u64)) &&
                     (win > 0#u16)) && decide (¬ b_rch = true)) = true
               · rw [ite_eq_left_of_eq_true _ _ (eq_true hrow_ok)]
                 simp only [Bool.and_eq_true, decide_eq_true_eq] at hrow_ok
-                obtain ⟨⟨⟨⟨⟨hlen_le_max, hseq_eq⟩, hearly0⟩, -⟩, -⟩, hb_rch_f⟩ := hrow_ok
+                obtain ⟨⟨⟨⟨⟨⟨hlen_le_max, hseq_eq⟩, hearly0⟩, -⟩, -⟩, -⟩, hb_rch_f⟩ := hrow_ok
                 have hft : HasFourTuple row.state := by simp [HasFourTuple, hest]
                 have hwf_row := hrows.slot_wf at_ row hslot
                 have hwf_ft := hwf_row.connected hft
@@ -464,7 +465,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
                 exact ⟨_, rfl, Or.inl heq_row⟩
             case h_2 hidle_on =>
               rw [bind_ok, uncurry_apply_pair, hb_rch, bind_ok,
-                Bool.and_false, Bool.false_and, Bool.false_and, Bool.false_and,
+                Bool.and_false, Bool.false_and, Bool.false_and, Bool.false_and, Bool.false_and,
                 ite_eq_right_of_eq_false _ _ Bool.false_eq_true]
               exact hfalse_close _ _ _ hest hfin_n hidle_on
           all_goals (
@@ -473,7 +474,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
             split <;> (
               rename_i hidl_e
               rw [bind_ok, uncurry_apply_pair, hb_rch, bind_ok,
-                Bool.false_and, Bool.false_and, Bool.false_and, Bool.false_and,
+                Bool.false_and, Bool.false_and, Bool.false_and, Bool.false_and, Bool.false_and,
                 ite_eq_right_of_eq_false _ _ Bool.false_eq_true]
               exact hfalse_close _ _ _ hest (by first | exact hfin_ne | rfl) hidl_e))
         all_goals (

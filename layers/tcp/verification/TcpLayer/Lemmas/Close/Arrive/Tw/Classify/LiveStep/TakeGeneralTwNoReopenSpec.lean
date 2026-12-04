@@ -264,7 +264,7 @@ private theorem tick_timeWait_live_step {B E : Type}
 
 /-- `heard` on the ACK `Go` path of a live `TimeWait` row whose idle deadlines are FAR:
 an `Idle.On` row is heard now (probes cleared, `last_heard` and `keep_alive_from` at `now1`)
-and keeps its timers; an `Idle.Off` row is unchanged. -/
+and keeps its timers; an `Idle.Off` row only forgets the last keep-alive sent. -/
 theorem heard_tw_go {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -275,7 +275,7 @@ theorem heard_tw_go {B E : Type}
       min c.timers.retransmit.val (min c.timers.ack.val
         (min c.timers.time_wait.val (min c.timers.persist.val c.timers.idle.val)))) :
     ∃ c3, alive.Conn.heard iR iM eR eM c now1 = ok c3 ∧
-      ((c.idle = conn.Idle.Off ∧ c3 = c) ∨ (c.idle = conn.Idle.On ∧
+      ((c.idle = conn.Idle.Off ∧ c3 = { c with incarnation.last_keep_alive := seq.FAR }) ∨ (c.idle = conn.Idle.On ∧
         c3 = { c with
           incarnation.keep_alive_owed := conn.KeepAlive.No
           incarnation.probes_unanswered := 0#u8

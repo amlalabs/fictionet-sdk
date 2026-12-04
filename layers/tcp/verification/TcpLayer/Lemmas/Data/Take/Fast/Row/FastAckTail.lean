@@ -115,6 +115,7 @@ theorem fast_data_tail (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
     (hseg_w : seg.window = window) (hseg_st : seg.stamps = stamps) (hseg_t : seg.text = text)
     (htext64 : text64 = UScalar.cast .U64 text)
     (hst : row.state = .Established) (hfin : row.send.fin = .None) (hid : row.idle = .Off)
+    (hka : row.incarnation.last_keep_alive = seq.FAR)
     (hseq : seq.wire row.recv.next = ok seg.seq)
     (hflg : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
         arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK)
@@ -281,7 +282,7 @@ theorem fast_data_tail (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
   obtain ⟨hr, mw, y, i15, sl, taken, buf, nxt, c2, ⟨off, hoff, hmw⟩, hy, hi15, hsl, hwr, hnxt, htt,
       hL1, hL2⟩ :=
     arrive_open_pred_data_spec _ _ _ _ c1 X rep seg bytes seg.seq seg.ack w rm
-      hc1st (by rw [hc1]; exact hfin) (by rw [hc1]; exact hid)
+      hc1st (by rw [hc1]; exact hfin) (by rw [hc1]; exact hid) (by rw [hc1]; exact hka)
       (by rw [hc1recv]; exact hseq) rfl hflg (by rw [hc1]; exact hearly)
       (by rw [hc1]; exact hsw) hwin (by rw [hc1]; exact hts) hpaws (by rw [hseg_t]; exact htpos)
       (by rw [hc1]; exact hack) rfl (by rw [hc1]; exact huna)
@@ -403,6 +404,7 @@ theorem fast_ack_tail (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
     (hc1 : c1 = { row with now := if now1 > row.now then now1 else row.now })
     (hseg_w : seg.window = window) (hseg_st : seg.stamps = stamps)
     (hst : row.state = .Established) (hfin : row.send.fin = .None) (hid : row.idle = .Off)
+    (hka : row.incarnation.last_keep_alive = seq.FAR)
     (hseq : seq.wire row.recv.next = ok seg.seq)
     (hflg : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
         arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK)
@@ -575,7 +577,7 @@ theorem fast_ack_tail (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
     fun mw z hz => (TcpLayerTopDataGeneralPredictedRxw.advance_una_keeps _ _ _ _ _ z ack seg.stamps hz).2.2.2.2.2.1
   obtain ⟨hr, off, mw, z, y, hoff, hmw, hz, hy, hL1, hL2⟩ :=
     TcpLayerTopDataGeneralPredictedOpenAck.arrive_open_pred_ack_spec _ _ _ _ c1 X rep seg bytes
-      seg.seq ack hc1st (by rw [hc1]; exact hfin) (by rw [hc1]; exact hid)
+      seg.seq ack hc1st (by rw [hc1]; exact hfin) (by rw [hc1]; exact hid) (by rw [hc1]; exact hka)
       (by rw [hc1recv]; exact hseq) rfl hflg (by rw [hc1]; exact hearly)
       (by rw [hc1]; exact hsw) hwin (by rw [hc1]; exact hts) hpaws htz
       (by rw [hc1]; exact hlift) (by rw [hc1]; exact hlt) (by rw [hc1]; exact hle)

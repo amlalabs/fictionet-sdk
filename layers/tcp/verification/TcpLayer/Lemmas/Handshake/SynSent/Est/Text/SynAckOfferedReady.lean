@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Row.TakeGeneralSynSentSynAckBare
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Lemmas.Alive.HeardOff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -131,7 +132,7 @@ theorem heard_recv_cold {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   cases b
   · simp only [Bool.false_eq_true, ↓reduceIte] at h
-    rw [← ok_inj h]
+    rw [TcpLayerAliveHeardOff.off_branch] at h; rw [← ok_inj h]
   · simp only [↓reduceIte] at h
     exact (arm_idle_quiet iR iM eR eM _ c' h).recv_cold
 

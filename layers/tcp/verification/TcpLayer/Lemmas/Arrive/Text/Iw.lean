@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Data.General.OpenBranch.AogwGoTailShapeFull
 import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Lemmas.Alive.HeardOff
 
 /-! # The `COLD_IW` bit across the receive side of an arrival (`TcpLayerTopArriveTextIw`)
 
@@ -452,7 +453,7 @@ theorem heard_iw (c c' : conn.Conn B E) (now : U64)
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   split at h
   · exact IwKeep.mid (arm_idle_iw iR iM eR eM _ c' h) rfl id
-  · rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
+  · rw [TcpLayerAliveHeardOff.off_branch] at h; rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
 
 theorem note_timestamp_iw (c c' : conn.Conn B E) (seg : arrive.Seg)
     (h : arrive.Conn.note_timestamp iR iM eR eM c seg = ok c') : IwKeep c c' := by

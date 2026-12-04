@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Row.SynUnacked.MemAppendSynced
 import TcpLayer.Lemmas.RowsInvPlus.TwRecords.SavedEstTwReopen
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Alive.HeardOff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -205,10 +206,11 @@ theorem ack_mss (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
 #print axioms ack_mss
 
 /-- `heard` with the idle machinery on clears the keep-alive count (RFC 1122
-section 4.2.3.6); with it off `heard` keeps the row. -/
+section 4.2.3.6); with it off `heard` only forgets the last keep-alive sent. -/
 theorem heard_probes {c2 c3 : conn.Conn B E}
     (hc3 : alive.Conn.heard iR iM eR eM c2 c2.now = ok c3) :
-    (c2.idle = .On → c3.probes_unanswered = 0#u8) ∧ (c2.idle = .Off → c3 = c2) := by
+    (c2.idle = .On → c3.probes_unanswered = 0#u8) ∧
+      (c2.idle = .Off → c3 = { c2 with incarnation.last_keep_alive := seq.FAR }) := by
   refine ⟨fun hon => ?_, fun hoff => ?_⟩
   · let heardRow : conn.Conn B E :=
       { c2 with incarnation := {
@@ -232,6 +234,7 @@ theorem heard_probes {c2 c3 : conn.Conn B E}
     unfold alive.Conn.heard at h
     rw [TcpLayerTopDataArriveAck.alive_idle_on_spec, bind_ok] at h
     simp only [hoff, Bool.false_eq_true, ↓reduceIte] at h
+    rw [TcpLayerAliveHeardOff.off_branch] at h
     exact (TcpLayerArrive.ok_inj h).symm
 
 /-- **The peer's FIN across the receive tail of an ESTABLISHED / FIN-WAIT row**

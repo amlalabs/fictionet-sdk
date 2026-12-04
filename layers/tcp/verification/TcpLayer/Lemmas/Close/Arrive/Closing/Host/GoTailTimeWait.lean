@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Lemmas.Alive.HeardOff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -183,7 +184,7 @@ theorem heard_tw_kept (x d : conn.Conn B E) (now : U64)
   rw [h] at h'
   obtain rfl := ok_inj h'
   cases hid : x.idle with
-  | Off => rw [hoff hid]; exact TwKept.refl _
+  | Off => rw [hoff hid]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   | On =>
     obtain ⟨tm, heq, -, -, htw, -⟩ := hon hid
     rw [heq]

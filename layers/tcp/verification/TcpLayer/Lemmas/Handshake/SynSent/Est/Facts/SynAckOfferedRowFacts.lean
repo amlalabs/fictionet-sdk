@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Alive.HeardOff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -213,7 +214,7 @@ def HeardShape {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (x : conn.Conn B E) (now : U64) (r : conn.Conn B E) : Prop :=
   match x.incarnation.idle with
-  | .Off => r = x
+  | .Off => r = { x with incarnation.last_keep_alive := seq.FAR }
   | .On => alive.Conn.arm_idle bR bM eR eM
       { x with incarnation := { x.incarnation with
           keep_alive_owed := conn.KeepAlive.No, probes_unanswered := 0#u8,
@@ -228,7 +229,7 @@ theorem heard_shape {B E : Type}
   unfold HeardShape
   cases hi : x.incarnation.idle <;> rw [hi] at h <;>
     simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at h
-  · exact (ok_inj h).symm
+  · rw [TcpLayerAliveHeardOff.off_branch] at h; exact (ok_inj h).symm
   · exact h
 
 /-- `heard` keeps our Timestamps offer (it touches only the idle bookkeeping). -/
@@ -716,10 +717,10 @@ theorem synAck_offered_rowFacts {B E : Type}
       exact (ok_inj hb).symm
   cases hi : c.incarnation.idle with
   | Off =>
-    have hH : heardRow = { c with owes := true } := by
+    have hH : heardRow = { c with owes := true, incarnation.last_keep_alive := seq.FAR } := by
       unfold HeardShape at hheardShape
       simp only [hi] at hheardShape
-      exact hheardShape
+      exact hheardShape.trans (by rw [← hi])
     subst hH
     simp only [hi] at hfinal
     subst hfinal

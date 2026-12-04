@@ -9,6 +9,7 @@ import TcpProtoSpec.Lookup
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Alive.HeardOff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -703,7 +704,7 @@ theorem heard_frame {B E : Type}
     simp only [uncurry_apply_pair] at h
     iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
     rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · rw [TcpLayerAliveHeardOff.off_branch] at h; rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem heard_ef {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -715,7 +716,7 @@ theorem heard_ef {B E : Type}
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   split at h
   · exact (arm_idle_ef iR iM eR eM _ _ h :)
-  · rw [← ok_inj h]
+  · rw [TcpLayerAliveHeardOff.off_branch] at h; rw [← ok_inj h]
 
 section keptfin
 

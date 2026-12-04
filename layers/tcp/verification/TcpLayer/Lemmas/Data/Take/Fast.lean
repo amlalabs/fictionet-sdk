@@ -243,7 +243,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
         exact fall _ (hback _ (by rw [← hst, ← hfin, ← hidl])) htk)
   simp only [Bool.and_true, Bool.true_and] at htk
   by_cases hrg : (decide (bytes.len ≤ row.tx_max_len) && decide (seq_wire = w_rx) && decide (row.early.len = 0#usize) &&
-                decide (row.send.window > 0#u64) &&
+                decide (row.incarnation.last_keep_alive = seq.FAR) && decide (row.send.window > 0#u64) &&
               decide (UScalar.cast UScalarTy.U16 (w3 &&& 65535#u32) > 0#u16) &&
             decide ¬(decide (row.timers.wake ≤ now1) && decide (row.timers.wake < seq.FAR)) = true) = true
   swap
@@ -251,7 +251,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
     exact fall _ (hback _ (by rw [← hst, ← hfin, ← hidl])) htk
   rw [ite_eq_left_of_eq_true _ _ (eq_true hrg)] at htk
   simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hrg hhdr
-  obtain ⟨⟨⟨⟨⟨hlen_max, hseq_eq⟩, hearly⟩, hsw⟩, hwin⟩, hnot_due⟩ := hrg
+  obtain ⟨⟨⟨⟨⟨⟨hlen_max, hseq_eq⟩, hearly⟩, hka⟩, hsw⟩, hwin⟩, hnot_due⟩ := hrg
   obtain ⟨⟨hdo_cases, hhl_le⟩, hflg⟩ := hhdr
   have hhl_le_len : header_len.val ≤ bytes.length := by
     have : header_len.val ≤ (Slice.len bytes).val := hhl_le; rwa [Slice.len_val] at this
@@ -454,7 +454,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨hrep, hXrep, htail⟩ := TcpLayerTopDataTakeFastRow.fast_data_tail mem s1 back at_ row
       { row with now := if now1 > row.now then now1 else row.now } X rep .Established .Off row.agreed .None
       r' now1 (UScalar.cast .U16 (w3 &&& 65535#u32)) text (UScalar.cast .U64 text) stamps seg bytes n rwnd rm
-      hst.symm hidl.symm rfl hfin.symm rfl hsegw hsegs hsegt rfl hst hfin hidl
+      hst.symm hidl.symm rfl hfin.symm rfl hsegw hsegs hsegt rfl hst hfin hidl hka
       (by rw [hsegq, hseq_eq]; exact hwire) hflg' hearly hsw (by rw [hsegw]; exact hwin)
       (by rw [hsegs]; exact hts_r) hpaws1 htp (by rw [hsegk, hack_eq]; exact hw_una) huna_le
       hrwnd htw hrm htrm hrw.send_shift hlen' hn hwrite hnext hX
@@ -525,7 +525,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨hrep, hXrep, htail⟩ := TcpLayerTopDataTakeFastRow.fast_ack_tail mem s1 back at_ row
       { row with now := if now1 > row.now then now1 else row.now } X rep .Established .Off row.agreed .None
       now1 (UScalar.cast .U16 (w3 &&& 65535#u32)) stamps seg bytes ack
-      hst.symm hidl.symm rfl hfin.symm rfl hsegw hsegs hst hfin hidl
+      hst.symm hidl.symm rfl hfin.symm rfl hsegw hsegs hst hfin hidl hka
       (by rw [hsegq, hseq_eq]; exact hwire) hflg' hearly hsw (by rw [hsegw]; exact hwin)
       (by rw [hsegs]; exact hts_r) hpaws1 (by rw [hsegt]; exact htp)
       (by rw [hsegk]; exact hlift_ack) hack_lt hack_le hrw.send_shift hrw.next_lim
