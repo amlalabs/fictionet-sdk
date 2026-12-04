@@ -8,8 +8,8 @@ The reachability walk of `cargo xtask review-doc`.
 every declaration their statements reach (see `ReviewWalk.lean`). The
 packages required here are those whose modules hold the top theorems; the
 command builds the theorems' modules (`lake build +<Module>...`) and then
-runs `lake exe review-walk` in this folder, so `LEAN_PATH` reaches their
-build output.
+runs `lake exe review-walk`, both in the root workspace (which requires this
+package), so `LEAN_PATH` reaches their build output.
 -/
 
 require core from "../../../base/core/verification"

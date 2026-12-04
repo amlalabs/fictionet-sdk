@@ -208,7 +208,7 @@ fn unit(out: &mut String, ctx: &Context<'_>, page: usize, u: &Unit) {
         anchor(&format!("{}-{}", u.file, u.start)),
         escape(&u.names.join(", ")),
         if u.category == "a" {
-            "rfc/"
+            "RFC spec"
         } else {
             "proof form"
         },
@@ -354,11 +354,16 @@ fn counts_table(out: &mut String, c: &Counts, s: &Surface) {
     );
     count_row(
         out,
-        "rfc/ declarations",
+        "RFC spec declarations",
         s.a_decls,
         "trusted-surface measure (a)",
     );
-    count_row(out, "rfc/ lines", s.a_lines, "trusted-surface measure (a)");
+    count_row(
+        out,
+        "RFC spec lines",
+        s.a_lines,
+        "trusted-surface measure (a)",
+    );
     count_row(
         out,
         "Proof-form declarations",
@@ -525,7 +530,7 @@ pub fn index(ctx: &Context<'_>, pages: &[Page], union: &Surface, unassigned: &[u
             format!(" at {}", escape(&ctx.commit))
         }
     );
-    out.push_str("<table><tr><th>Page</th><th>Top theorem</th><th>Rules</th><th>Quoted</th><th>No quote</th><th>Helpers</th><th>Missing rows</th><th>rfc/ lines</th><th>Form lines</th><th>rfc/ decls</th><th>Form decls</th></tr>\n");
+    out.push_str("<table><tr><th>Page</th><th>Top theorem</th><th>Rules</th><th>Quoted</th><th>No quote</th><th>Helpers</th><th>Missing rows</th><th>RFC spec lines</th><th>Form lines</th><th>RFC spec decls</th><th>Form decls</th></tr>\n");
     for p in pages {
         let c = Counts::of(p);
         let s = &p.surface;

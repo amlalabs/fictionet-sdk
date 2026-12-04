@@ -18,8 +18,10 @@ constructor), inductive (its constructors) and abbreviation reached. A
 theorem reached is recorded and not followed. Each constant gets a category
 by the path of its module's `.olean`:
 
-- `a`: a module under `rfc/` (the RFC specs);
-- `b`: any other hand-written module of the tree (the proof form);
+- `a`: a module of an RFC spec, a package under `rfc/` other than the
+  shared specs (`sharedSpecs`);
+- `b`: any other hand-written module of the tree (the proof form, and the
+  shared specs);
 - `c`: a generated translation (a module whose name starts with
   `Fictionet`);
 - `d`: the Aeneas Lean library;
@@ -61,6 +63,24 @@ stated not to (under an odd number of `¬`).
 
 open Lean Meta System
 
+/-- The packages under `rfc/` that are not RFC specs: the shared specs the
+RFC specs import (addresses and routes, the byte stream, crypto, serial
+arithmetic, timers, the wire prelude). They lived under `core/` and `codec/`
+before the layout move put them beside the RFC specs they serve. -/
+def sharedSpecs : List String :=
+  ["addresses", "byte-stream", "crypto", "serial", "timers", "prelude"]
+
+/-- The folder under `rfc/` of the package that built `.olean` path `path`
+(`.../rfc/<name>/.lake/build/lib/lean/...`), if it is under `rfc/`. -/
+def rfcFolder? (path : String) : Option String :=
+  match path.splitOn "/.lake/build/" with
+  | pkg :: _ :: _ =>
+    let parts := pkg.splitOn "/"
+    match (parts.zip (parts.drop 1)).reverse.find? (·.1 == "rfc") with
+    | some (_, name) => some name
+    | none => none
+  | _ => none
+
 /-- Category by module and `.olean` path, as the trusted-surface measure. -/
 def catOf (path : String) (mod : Name) : String :=
   let root := mod.getRoot.toString
@@ -68,9 +88,10 @@ def catOf (path : String) (mod : Name) : String :=
   else if (path.splitOn "/backends/lean/").length > 1 then "d"
   else if (path.splitOn "/.lake/packages/").length > 1 then
     if (path.splitOn "/aeneas/").length > 1 then "d" else "e"
-  else if (path.splitOn "/rfc/").length > 1 then "a"
   else if root.startsWith "Fictionet" then "c"
-  else "b"
+  else match rfcFolder? path with
+    | some name => if sharedSpecs.contains name then "b" else "a"
+    | none => "b"
 
 /-- The `.lean` source of a module from its `.olean` path:
 `<package>/.lake/build/lib/lean/<A/B>.olean` is `<package>/<A/B>.lean`. -/

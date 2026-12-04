@@ -46,8 +46,9 @@ pub struct Node {
     pub k: String,
     /// Its module's `.lean` file.
     pub f: String,
-    /// Its category: `a` (rfc/), `b` (other hand-written), `c` (generated
-    /// translation), `d` (Aeneas library), `e` (Lean, Std, Mathlib).
+    /// Its category: `a` (an RFC spec under `rfc/`), `b` (other hand-written,
+    /// the shared specs under `rfc/` included), `c` (generated translation),
+    /// `d` (Aeneas library), `e` (Lean, Std, Mathlib).
     pub c: String,
     /// The declaration whose range it takes.
     pub o: Option<String>,
@@ -99,9 +100,9 @@ impl Root {
 /// the lines (the union, per file, of their ranges).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Surface {
-    /// Declarations in `rfc/`.
+    /// Declarations of the RFC specs.
     pub a_decls: usize,
-    /// Lines in `rfc/`.
+    /// Lines of the RFC specs.
     pub a_lines: usize,
     /// Declarations of the proof form.
     pub b_decls: usize,

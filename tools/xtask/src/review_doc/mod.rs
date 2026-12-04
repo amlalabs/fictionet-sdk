@@ -61,9 +61,6 @@ const ROOTS: [(&str, &str, &str, &str); 5] = [
     ),
 ];
 
-/// The Lean package of the walk, from the tree's top.
-const PACKAGE: &str = "tools/lean/review-doc";
-
 /// The walk's file in its folder.
 const WALK: &str = "walk.json";
 
@@ -77,8 +74,8 @@ pub const USAGE: &str = "cargo xtask review-doc [--walk <folder>] [--tree <folde
         lists every hand-written definition the theorem's statement reaches, by RFC and section,\n\
         with its RFC quote (checked as rfc-quotes checks it), its Lean source, its witnesses and\n\
         the theorems that reach it, and flags rules with no quote, helpers, and requirement-map\n\
-        rows listed as missing. It builds the theorems' modules and the walker in tools/lean/review-doc\n\
-        with LAKE (default $HOME/.elan/bin/lake) and runs the walker, then builds the packages\n\
+        rows listed as missing. It builds the theorems' modules and the walker (tools/lean/review-doc)\n\
+        in the root workspace with LAKE (default $HOME/.elan/bin/lake) and runs the walker, then builds the packages\n\
         holding what it reached and searches their modules for witnesses. Both write to\n\
         $CARGO_TARGET_DIR/review-doc (walk.json, witnesses.json). --walk reads that folder from an\n\
         earlier run instead; --tree reads the sources, rfc/texts and the requirement map from the\n\
@@ -136,17 +133,18 @@ fn run_walk(tree: &Path) -> io::Result<PathBuf> {
         .map_or_else(|| tree.join("target"), PathBuf::from)
         .join("review-doc");
     fs::create_dir_all(&target)?;
-    let package = tree.join(PACKAGE);
+    // Everything runs in the tree's root workspace, which requires the walker
+    // (`tools/lean/review-doc`) and every package, and resolves Aeneas.
     let lake = |args: &[String], what: &str| {
         run(
-            Command::new(crate::lake()).current_dir(&package).args(args),
+            Command::new(crate::lake()).current_dir(tree).args(args),
             what,
         )
     };
     let mut build = vec![
         "build".to_owned(),
         "--wfail".to_owned(),
-        "review-walk".to_owned(),
+        "toolsReviewDoc/review-walk".to_owned(),
     ];
     build.extend(ROOTS.iter().map(|(_, _, module, _)| format!("+{module}")));
     lake(&build, "lake build")?;

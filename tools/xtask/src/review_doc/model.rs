@@ -50,7 +50,7 @@ pub struct Unit {
     pub names: Vec<String>,
     /// The kind of its first declaration.
     pub kind: String,
-    /// `a` (rfc/) or `b` (proof form).
+    /// `a` (an RFC spec) or `b` (proof form).
     pub category: String,
     /// Whether a declaration of it is proposition-valued.
     pub prop: bool,
