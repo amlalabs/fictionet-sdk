@@ -90,6 +90,15 @@ pub const fn reached(at: u64, now: u64) -> bool {
     (at <= now) & (at < FAR)
 }
 
+/// The time a call made at `now` runs at: `now`, or `FAR - 1` for a `now`
+/// of `FAR`. `FAR` is the deadline that never comes, so no time the host
+/// records (a connection's clock, a timer's start) may equal it.
+#[inline]
+#[must_use]
+pub const fn clock_at(now: u64) -> u64 {
+    if now < FAR { now } else { FAR - 1 }
+}
+
 /// Armed deadline `base + delay` capped below `FAR` (`u64::MAX - 1`) so an
 /// armed timer never silently disarms by aliasing the `FAR` sentinel.
 #[inline]

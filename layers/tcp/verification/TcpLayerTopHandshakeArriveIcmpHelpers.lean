@@ -250,7 +250,7 @@ theorem latest_append_const {receiveBytes : Usize} {key : Std.Array U8 32#usize}
         change max ((r.time x).getD 0) (r.latest (y :: ys)) = r.clock l now
         rw [hx, hr]; simp
   rw [hlat_app, hlat_es es hne ht]
-  exact Nat.max_eq_right (Nat.le_max_right now.val (r.latest l))
+  exact Nat.max_eq_right (Nat.le_max_right (callTime now) (r.latest l))
 
 theorem nonDecreasing_append2 {l : List (CallsEv Msg)} {e1 e2 : CallsEv Msg}
     {receiveBytes : Usize} {key : Std.Array U8 32#usize} {t : Nat}

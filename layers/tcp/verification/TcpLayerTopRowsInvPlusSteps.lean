@@ -292,7 +292,7 @@ theorem clock_step_selected_path {M Bf Rn Rw Ow : Type}
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let lClk := l ++ [CallsEv.clockTick t]
-    let sClk := if now > s.clock then { s with clock := now } else s
+    let sClk := TcpLayerStepClock.stepped s now
     ∃ inc,
       TcpTopRel mem laws config key sClk lClk h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog lClk) cs ∧
@@ -306,8 +306,7 @@ theorem clock_step_selected_path {M Bf Rn Rw Ow : Type}
       (by simp [tookBelow]) (by simp [tookAbove]) rfl rfl
       rel reads oldRows.1 notBefore due
   have sameRows : sClk.rows = s.rows := by
-    dsimp [sClk]
-    split <;> rfl
+    simp only [sClk, TcpLayerStepClock.stepped_eq]
   have selectedClocked : SlotSome mem sClk at_ row := by
     unfold SlotSome
     rw [sameRows]

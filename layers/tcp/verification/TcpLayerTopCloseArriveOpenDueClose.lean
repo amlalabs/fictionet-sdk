@@ -332,9 +332,8 @@ theorem open_after_closing_tick_lookup {M Bf Rn Rw Ow : Type}
     exact Or.inl ⟨j, listener, different, listenerSlot, listening, found⟩
   · refine Or.inr ⟨noMatch, ?_, ?_, ?_⟩
     · have afterClock : after.clock = clock := frame.clock.trans (stepped_clock s now)
-      have stepAfter : Tcp.step_clock mem after clock = ok (clock, after) := by
-        simpa only [effNow, stepped, afterClock, lt_irrefl, ↓reduceIte] using
-          step_clock_eq mem after clock
+      have stepAfter : Tcp.step_clock mem after clock = ok (clock, after) :=
+        TcpLayerStepClock.step_clock_at_clock mem afterClock
       intro ce canContinue
       exact TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
         s steppedHost after net bytes sy ce now clock decoded seg i step stepAfter

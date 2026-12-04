@@ -137,7 +137,7 @@ theorem callObl_refused_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {ans : fictionet_interface_streams.tcp.TcpHostAnswer} {out' : Slice U8}
     {s' : Tcp M Bf Rn Rw Ow}
     (hcall : (tcpHostApi mem).call s now q = ok ((ans, out'), s'))
-    (hstep : Step mem s s') (hclk : s'.clock.val = max s.clock.val now.val)
+    (hstep : Step mem s s') (hclk : s'.clock.val = max s.clock.val (callTime now))
     (nm : Nat) (c : UserAsk) (why : CallError)
     (habove : ∀ done, tcpReading.above done (.call q) = .call nm c)
     (hup : tcpReading.up (.answer (ans, out')) (.user nm (.refused why))) :
@@ -172,11 +172,11 @@ theorem callObl_refused_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     refine frame_with laws config hrel hreads hrows hnb hdue hstep ⟨hh, ho, hp, fun t nm hx => List.mem_append_left _ hx,
       hk.allowed.2.2.2.1,
       fun hrec => recoverable_drop_neutral config.receive_bytes key hne (fun t nm h => nomatch h)
-        hlatle hrec⟩ ?_ hk
+        hlatle hrec⟩ ?_ (by rw [hclk]; exact hrel.clock_inv.max_call_lt_far now) hk
     rw [TcpLayerTopCloseLog.latest_append, latest_single]
     have h1 := hrel.clock_inv.clock_eq
     show s'.clock.val = max ((tcpHostForm config.receive_bytes key).latest l)
-      (max now.val ((tcpHostForm config.receive_bytes key).latest l))
+      (max (callTime now) ((tcpHostForm config.receive_bytes key).latest l))
     rw [hclk, h1]
     omega
   refine ⟨(ans, out'), s',
@@ -229,7 +229,7 @@ theorem call_close_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Close nm, data, out) := by
   obtain ⟨now1, hsc, hnow1, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have hle : s.clock.val ≤ now1.val := by omega
-  have hclk : now.val ≤ now1.val := by omega
+  have hclk : callTime now ≤ now1.val := by omega
   obtain ⟨ans, t, b, hcl, o, hrow, hnone, hmis, hmat⟩ :=
     TcpLayerTopCloseSpec.host_close_spec mem laws.rows { s with clock := now1 } now1 nm
   have hcall := api_close s now nm data out hsc hcl
@@ -296,7 +296,7 @@ theorem call_abort_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Abort nm, data, out) := by
   obtain ⟨now1, hsc, hnow1, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have hle : s.clock.val ≤ now1.val := by omega
-  have hclk : now.val ≤ now1.val := by omega
+  have hclk : callTime now ≤ now1.val := by omega
   obtain ⟨ans, t, b, hab, o, hrow, hnone, hmis, hmat⟩ :=
     TcpLayerTopCloseSpec.host_abort_spec mem laws.rows { s with clock := now1 } now1 nm
   have hcall := api_abort s now nm data out hsc hab
@@ -345,7 +345,7 @@ theorem callObl_refused {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     {ans : fictionet_interface_streams.tcp.TcpHostAnswer} {out' : Slice U8}
     {s' : Tcp M Bf Rn Rw Ow}
     (hcall : (tcpHostApi mem).call s now q = ok ((ans, out'), s'))
-    (hstep : Step mem s s') (hclk : s'.clock.val = max s.clock.val now.val)
+    (hstep : Step mem s s') (hclk : s'.clock.val = max s.clock.val (callTime now))
     (nm : Nat) (c : UserAsk) (why : CallError)
     (habove : ∀ done, tcpReading.above done (.call q) = .call nm c)
     (hup : tcpReading.up (.answer (ans, out')) (.user nm (.refused why))) :

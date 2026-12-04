@@ -534,7 +534,7 @@ theorem arrive_process_step_records_of_out
     (hout : ProcOut mem laws config key s' cs l
       ((tcpHostForm config.receive_bytes key).clock l now) at_ row row' init inc x m rest inc' urg)
     (hrecords : RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) row' inc')
-    (hs'_clk : s'.clock.val = max now.val s.clock.val)
+    (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_owed : s'.owed = s.owed) (hs'_start : s'.owed_start = s.owed_start)
     (hs'_len : s'.owed_len = s.owed_len) (hs'_key : s'.key = s.key) (hs'_turn : s'.turn = s.turn)
     (hs'_rep : s'.reports_owed = (s.reports_owed || row.reports.pending || row'.reports.pending))
@@ -732,16 +732,7 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
           rw [hproto, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx])
   case deferred_origin =>
     exact fun four =>
-        { unheld_deferred := (old.deferred_origin four).unheld_deferred
-          flight_no_handoff := (old.deferred_origin four).flight_no_handoff
-          non_live_no_handoff := (old.deferred_origin four).non_live_no_handoff
-          fin_acked_no_handoff := (old.deferred_origin four).fin_acked_no_handoff
-          syn_prefix_sync := by
-            rw [hag, hlog]
-            exact TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_snoc_received inc.agreed _ x m
-              (old.deferred_origin four).syn_prefix_sync
-          idle_probe_sync := fun four' una held o ho =>
-            (old.deferred_origin four).idle_probe_sync four' una held o (by rw [hag, hlog, hdef_eq] at ho; exact ho) }
+      (old.deferred_origin four).snoc_received rfl rfl rfl rfl rfl rfl hag hlog hdef_eq
   case una_since_far =>
     exact old.una_since_far
   case flight_cover =>
@@ -864,6 +855,14 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
   case synack_head => exact synackHead_of_synced old.synack_head rfl hag [.received x] hproto hpeer
   case synack_ack =>
     exact synAckAck_of_synced old.synack_ack rfl hag [.received x] hproto hpeer rfl rfl hack_mono rfl
+  case first_syn_ack =>
+    -- the arrival is past the peer's SYN: it owes no <SYN,ACK> the log did not, and sends none
+    exact TcpLayerTopRowReads.firstSynAck_of_step old.first_syn_ack rfl rfl rfl rfl rfl
+      (fun h => by
+        rw [hag, hproto] at h
+        exact TcpLayerTopRowSynUnacked.mem_append_synced _ _ hpeer h)
+      (by rw [hproto, show ourSyns (inc.proto ++ [.received x]) = ourSyns inc.proto by
+        simp [ourSyns, txs, List.filterMap_append, Event.tx?]])
   case fw1_syn_cong =>
     exact fw1SynCong_of_same old.fw1_syn_cong rfl rfl rfl rfl rfl rfl rfl rfl rfl
       (by rw [hproto]; exact synLost_snoc_received _ _ (by rw [beq_false_of_ne hne, Bool.false_and]))
@@ -941,7 +940,7 @@ theorem arrive_nonProcess_step_records
       inc.agreed (entries inc.log) x)
     (hrecv : ∀ net, network inc.pair = some net →
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
-    (hs'_clk : s'.clock.val = max now.val s.clock.val)
+    (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_owed : s'.owed = s.owed) (hs'_start : s'.owed_start = s.owed_start)
     (hs'_len : s'.owed_len = s.owed_len) (hs'_key : s'.key = s.key) (hs'_turn : s'.turn = s.turn)
     (hs'_rep : s'.reports_owed = (s.reports_owed || row.reports.pending || row.reports.pending))
@@ -1004,8 +1003,8 @@ theorem arrive_nonProcess_step_records
   have hph_ne : phase inc.agreed inc.proto ≠ .start := by rw [hphase]; nofun
   have hpeer := TcpLayerTopHandshakeSynRecvEndNextResumed.peerSyn_isSome_of_synchronized _ _ hphase
   have hclk := hrel.clock_inv
-  have ht_val : t = max now.val s.clock.val := by
-    change max now.val ((tcpHostForm config.receive_bytes key).latest l) = max now.val s.clock.val
+  have ht_val : t = max (callTime now) s.clock.val := by
+    change max (callTime now) ((tcpHostForm config.receive_bytes key).latest l) = max (callTime now) s.clock.val
     rw [← hclk.clock_eq]
   have hle_l : r.latest l ≤ t := latest_le_clock l now
   have hnow_le_t : s.clock.val ≤ t := by rw [ht_val]; omega
@@ -1134,11 +1133,13 @@ theorem arrive_nonProcess_step_records
     unfold RcvNxtOk at hro; rw [hrs] at hro; exact hro
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
     rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact hnc hq hflt_at
-      hflt_row hft_wf0.window_limit hrn hack_mono
+      hflt_row hft_wf0.window_limit (hrn hne_st.2.2.2.2) hack_mono
       (fun hrep => ⟨hreply_ack hrep, hne_st.2.2.2.2⟩)
-      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      rfl rfl rfl rfl rfl (Nat.le_refl _) rfl rfl rfl hts_sync' hece_sync'
+      (fun p hp => by
+        cases p <;> first
+          | exact absurd (by decide) hp
+          | simp [row', TcpLayerTopFrame.Part.Same, owing, TcpLayerUser.connSynTimestampOffer])
+      ⟨rfl, rfl, rfl⟩ hts_sync' hece_sync'
   -- 3. `ProcRowOk` on `row'` (`s'`, `l ++ [ev]`):
   have hact0 : ActiveRowInc mem laws s cs l at_ row inc :=
     ⟨hslot, hne_st.1, by rw [hcs_nm]; simp, hmatch0⟩
@@ -1395,7 +1396,7 @@ theorem arrive_reset_step_records
       inc.agreed (entries inc.log) x)
     (hrecv : ∀ net, network inc.pair = some net →
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
-    (hs'_clk : s'.clock.val = max now.val s.clock.val)
+    (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_owed : s'.owed = s.owed) (hs'_start : s'.owed_start = s.owed_start)
     (hs'_len : s'.owed_len = s.owed_len) (hs'_key : s'.key = s.key) (hs'_turn : s'.turn = s.turn)
     (hs'_rep : s'.reports_owed = true)
@@ -1623,7 +1624,7 @@ theorem openData_classified_step_records
   have hne0 := open_data_state_ne hopen
   have hL : r.clock l now1 = now1.val := by
     unfold r Machines.Rfc.clock
-    rw [← hrel.clock_inv.clock_eq, hclk_s, Nat.max_self]
+    rw [← hrel.clock_inv.clock_eq, hclk_s]; clock_max
   have hnow0 : row0.now.val = r.clock l now1 := by rw [hL, hnow_row]
   have hwf0 := slotWf_of_rowsInv hRows hslot
   obtain ⟨inc, hlast, hmatch, _⟩ := ((hRows.slot_wf at_ row0 hslot).connected h4t0).matched
@@ -1709,7 +1710,8 @@ theorem openData_classified_step_records
       | false =>
         have := hrel.host_queue.reports_owed_sound hro at_ row0 hslot
         rw [hp] at this; cases this
-  have hclk_s' : s'.clock.val = max now1.val s.clock.val := by rw [hclk_s]; exact (Nat.max_self _).symm
+  have hclk_s' : s'.clock.val = max (Machines.callTime now1) s.clock.val := by
+    rw [hclk_s]; exact (TcpLayerStepClock.max_callTime_self _).symm
   have outcome := classify_general_plus config.receive_bytes key (netSwap (TcpSegmentRfc.netOf net))
     (bufLaw laws) (runsLaw laws) env now1.val (tcpOcts bytes.val) arv hsr
     (congrArg UScalar.val hnow_row).symm hrecv hdisc hrun
@@ -2041,8 +2043,8 @@ theorem finish_open_due_closed_plus
     owe_with_ts_spec laws after prior.clock_inv.owed_cap_pos prior.clock_inv.owed_cap_ok
       prior.clock_inv.owed_start_lt room ends rep 0#u8 none seg_ts_present 0#u32 seg_ts_ecr
   have hs2_clk : s2.clock = clock := (owe_with_ts_clock howe).trans clockAfter
-  have hstepAfter : Tcp.step_clock mem after clock = ok (clock, after) := by
-    simpa only [effNow, stepped, clockAfter, lt_irrefl, ↓reduceIte] using step_clock_eq mem after clock
+  have hstepAfter : Tcp.step_clock mem after clock = ok (clock, after) :=
+    TcpLayerStepClock.step_clock_at_clock mem clockAfter
   have howed_len_ne : after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) := by
     intro heq; have h1 := congrArg UScalar.val heq; rw [Slice.len_val] at h1; omega
   have htake : Tcp.take_general mem after net bytes sy ce clock = ok (.Closed, s2) := by
@@ -2107,7 +2109,7 @@ theorem finish_open_due_closed_plus
       exact (hnone rfl j rj hsj).2 ((matchesPeerListen_iff_takes rj src dst net _ _ network).mpr ⟨hlis, htk⟩)
   let log := l ++ events
   have suffixClock : (tcpHostForm config.receive_bytes key).clock log clock = clock.val := by
-    unfold Rfc.clock; rw [← prior.clock_inv.clock_eq, clockAfter, Nat.max_self]
+    unfold Rfc.clock; rw [← prior.clock_inv.clock_eq, clockAfter]; clock_max
   let t := (tcpHostForm config.receive_bytes key).clock log clock
   let ev : CallsEv Msg := .closedOwe t arr r_seg bs
   let he : HostEv Msg := .closed t arr (some (r_seg, bs))
@@ -2117,7 +2119,8 @@ theorem finish_open_due_closed_plus
     simp only [HostForm.Arriving.arrival, arr, localAddress, wireRst, Bool.or_false,
       Bool.false_eq_true, ↓reduceIte]
     exact ⟨r_seg, rfl, hrst_ok⟩
-  have effective : clock.val = max after.clock.val clock.val := by rw [clockAfter, Nat.max_self]
+  have effective : clock.val = max after.clock.val (Machines.callTime clock) := by
+    rw [clockAfter]; clock_max
   obtain ⟨cs0, reads0, rows0, nb0, due0, rec0⟩ := prior.witness_records
   obtain ⟨rel2, atTime, onTime, reads2, rows2, nb2, due2⟩ := step_host_reply_owe_with
     (s' := s2) (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
@@ -2210,12 +2213,13 @@ theorem finish_open_due_closed_rst_plus
       exact (hnone rfl j rj hsj).2 ((matchesPeerListen_iff_takes rj src dst net _ _ network).mpr ⟨hlis, htk⟩)
   let log := l ++ events
   have suffixClock : (tcpHostForm config.receive_bytes key).clock log clock = clock.val := by
-    unfold Rfc.clock; rw [← prior.clock_inv.clock_eq, clockAfter, Nat.max_self]
+    unfold Rfc.clock; rw [← prior.clock_inv.clock_eq, clockAfter]; clock_max
   let t := (tcpHostForm config.receive_bytes key).clock log clock
   let he : HostEv Msg := .closed t arr none
   have hclosed_ok : ClosedOk arr.arrival none := by
     simp [ClosedOk, HostForm.Arriving.arrival, arr, wireRst]
-  have effective : clock.val = max after.clock.val clock.val := by rw [clockAfter, Nat.max_self]
+  have effective : clock.val = max after.clock.val (Machines.callTime clock) := by
+    rw [clockAfter]; clock_max
   obtain ⟨cs0, reads0, rows0, nb0, due0, rec0⟩ := prior.witness_records
   obtain ⟨rel1, atTime, onTime, reads1, rows1, nb1, due1⟩ := step_host_non_conn_with_rec_with
     (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
@@ -2341,10 +2345,11 @@ theorem finish_open_due_listener_ignored_plus
     · exact Bool.or_true _
   let log := l ++ events
   have suffixClock : (tcpHostForm config.receive_bytes key).clock log clock = clock.val := by
-    unfold Rfc.clock; rw [← prior.clock_inv.clock_eq, clockAfter, Nat.max_self]
+    unfold Rfc.clock; rw [← prior.clock_inv.clock_eq, clockAfter]; clock_max
   let t := (tcpHostForm config.receive_bytes key).clock log clock
   let he : HostEv Msg := .listen t (slotRecordId index row) arriving none
-  have effective : clock.val = max after.clock.val clock.val := by rw [clockAfter, Nat.max_self]
+  have effective : clock.val = max after.clock.val (Machines.callTime clock) := by
+    rw [clockAfter]; clock_max
   obtain ⟨baseRel, atTime, onTime, reads1, rowsBase, nbBase, dueBase⟩ := step_host_non_conn_with_rec_with
     (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
     clock clock he prior.toRel effective (fun _ _ hc => by simp [he] at hc) rfl rfl
@@ -2513,13 +2518,14 @@ theorem finish_open_due_listener_reset_ack_plus
       itemReply.1 itemReply.2.2 sp dp sq replyFlags
   let log := l ++ events
   have suffixClock : (tcpHostForm config.receive_bytes key).clock log clock = clock.val := by
-    unfold Rfc.clock; rw [← prior.clock_inv.clock_eq, clockAfter, Nat.max_self]
+    unfold Rfc.clock; rw [← prior.clock_inv.clock_eq, clockAfter]; clock_max
   let t := (tcpHostForm config.receive_bytes key).clock log clock
   let record := slotRecordId index row
   let ev : CallsEv Msg := .listenOwe t record arriving reply replyBytes
   let he : HostEv Msg := .listen t record arriving (some (reply, replyBytes))
   let base : Tcp M Bf Rn Rw Ow := { final with rows := after.rows }
-  have effective : clock.val = max after.clock.val clock.val := by rw [clockAfter, Nat.max_self]
+  have effective : clock.val = max after.clock.val (Machines.callTime clock) := by
+    rw [clockAfter]; clock_max
   obtain ⟨baseRel, atTime, onTime, reads1, rowsBase, nbBase, dueBase⟩ := step_host_reply_owe_with
     (s' := base) (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
     clock clock ev he arriving reply replyBytes item prior.toRel effective
@@ -2723,13 +2729,14 @@ theorem finish_open_due_listener_zero_mss_plus
     · exact Bool.or_true _
   let log := l ++ events
   have suffixClock : (tcpHostForm config.receive_bytes key).clock log clock = clock.val := by
-    unfold Rfc.clock; rw [← prior.clock_inv.clock_eq, clockAfter, Nat.max_self]
+    unfold Rfc.clock; rw [← prior.clock_inv.clock_eq, clockAfter]; clock_max
   let t := (tcpHostForm config.receive_bytes key).clock log clock
   let record := slotRecordId index row
   let ev : CallsEv Msg := .listenOwe t record arriving reply replyBytes
   let he : HostEv Msg := .listen t record arriving (some (reply, replyBytes))
   let base : Tcp M Bf Rn Rw Ow := { final with rows := after.rows }
-  have effective : clock.val = max after.clock.val clock.val := by rw [clockAfter, Nat.max_self]
+  have effective : clock.val = max after.clock.val (Machines.callTime clock) := by
+    rw [clockAfter]; clock_max
   obtain ⟨baseRel, atTime, onTime, reads1, rowsBase, nbBase, dueBase⟩ := step_host_reply_owe_with
     (s' := base) (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
     clock clock ev he arriving reply replyBytes item prior.toRel effective
@@ -2924,7 +2931,11 @@ theorem finish_open_due_listener_accept_plus
       obtain ⟨base2, obsB, foldB⟩ := TcpLayerTopDataTakeFast.take_route rows0 nb0 prior.host_queue
         net bytes sy clock decoded decode
       rw [clockAfter] at obsB foldB
-      have hng : ¬ (clock > clock) := Nat.lt_irrefl _
+      have hng : ¬ (TcpLayerStepClock.clockAt clock > clock) := fun hc => by
+        have hv : clock.val < (TcpLayerStepClock.clockAt clock).val := hc
+        rw [TcpLayerStepClock.clockAt_val] at hv
+        have := TcpLayerStepClock.callTime_le clock
+        omega
       simp only [hng, ↓reduceIte] at obsB foldB
       refine ⟨base2, obsB, fun arr sg htk => ?_⟩
       obtain ⟨sf2, htk2, obsSf2⟩ := foldB arr sg htk
@@ -2935,7 +2946,7 @@ theorem finish_open_due_listener_accept_plus
   have hsameClkB : ({ base2 with clock := clock } : Tcp M Bf Rn Rw Ow) = base2 := by
     cases base2; subst hclkB; rfl
   have hstepB : Tcp.step_clock mem base2 clock = ok (clock, { base2 with clock := clock }) := by
-    rw [TcpLayerStepClock.step_clock_ite]; simp [hclkB, hsameClkB]
+    rw [hsameClkB]; exact TcpLayerStepClock.step_clock_at_clock mem hclkB
   have hfindB : Tcp.find_for mem { base2 with clock := clock } net
       decoded.fields.source_port decoded.fields.destination_port = ok (some index) := by
     rw [hsameClkB]
@@ -3049,7 +3060,7 @@ theorem finish_open_due_listener_accept_plus
   have obsTotal : TcpObsEq mem sf sf2 :=
     tcpObsEq_trans obs (tcpObsEq_trans (tcpObsEq_symm hobs_sg2_final) (tcpObsEq_symm obsSf2))
   have suffixClock : (tcpHostForm config.receive_bytes key).clock (l ++ events) clock = clock.val := by
-    unfold Rfc.clock; rw [← prior.clock_inv.clock_eq, clockAfter, Nat.max_self]
+    unfold Rfc.clock; rw [← prior.clock_inv.clock_eq, clockAfter]; clock_max
   rw [suffixClock] at atTime onTime
   exact compose_arriveOblPlus_after_events now clock _ clockBefore priorAt priorOnTime
     arrived obsTotal related atTime onTime
@@ -3450,8 +3461,8 @@ theorem openData_quiet_arrive_plus
         (by simp [tookBelow]) (by simp [tookAbove]) (by simp [ups]) (by simp [downs])
         baseRel baseReads baseRows baseNb baseDue
     let s1 : Tcp M Bf Rn Rw Ow := { base with clock := now1 }
-    have hs1_eq : s1 = (if effective > base.clock then { base with clock := effective } else base) := by
-      dsimp only [s1, now1, arrivalClock]; split <;> rfl
+    have hs1_eq : s1 = TcpLayerStepClock.stepped base effective := by
+      rw [TcpLayerStepClock.stepped_eq, ← TcpLayerTopDataArriveQuiet.arrivalClock_eq_effNow base effective]
     let L : List (CallsEv Msg) := L0 ++ [.clockTick t]
     have baseClock' : (tcpHostForm config.receive_bytes key).clock (l ++ prelude) effective = t :=
       baseClock
@@ -3473,7 +3484,7 @@ theorem openData_quiet_arrive_plus
     -- 2. Bump slot `at_` row clock to `now1` (`s1b`, `row0`), keeping `cs` and `RecordsInv`.
     have hle : row.now.val ≤ now1.val := by
       have h0 := baseRel.clock_inv.row_now_le at_ row hslot
-      have h1 : now1.val = max effective.val base.clock.val := by
+      have h1 : now1.val = max (callTime effective) base.clock.val := by
         dsimp only [now1]
         rw [TcpLayerTopDataArriveQuiet.arrivalClock_eq_effNow, effNow_val]
       omega
@@ -3738,12 +3749,12 @@ theorem openData_due_arrive_plus
       have hce_false : ce_of net dg = ok false := by rw [← hce_val]; exact hce
       obtain ⟨base, baseObs, fold⟩ := TcpLayerTopDataTakeFast.take_route hrows0 nb0 hrel0.host_queue
         net bytes sy now decoded hdec
-      let effective : U64 := if now > s.clock then now else s.clock
+      let effective : U64 := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
       obtain ⟨clockRel, clockAt, clockOnTime, clockReads, clockRows, clockNb, clockDue⟩ :=
         TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core_with now [] (by simp [tookBelow])
           (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) hrel0 reads0 hrows0 nb0 due0
       have clockRel' := clockRel; rw [List.append_nil] at clockRel'
-      have sameRows : (if now > s.clock then { s with clock := now } else s).rows = s.rows := by
+      have sameRows : (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s).rows = s.rows := by
         split <;> rfl
       obtain ⟨baseRel, baseRowsPlus, baseNb, baseDue⟩ :=
         TcpLayerTopRowsInvPlusSteps.tcpTopRel_of_obsEq_with_records_plus baseObs clockRel' clockReads
@@ -3762,7 +3773,7 @@ theorem openData_due_arrive_plus
       have baseOwed : base.owed = s.owed ∧ base.owed_len = s.owed_len := by
         have h1 := congrArg (·.owed) baseObs.1
         have h2 := congrArg (·.owed_len) baseObs.1
-        by_cases hgt : now > s.clock <;> simp only [hgt, ↓reduceIte] at h1 h2 <;> exact ⟨h1, h2⟩
+        by_cases hgt : TcpLayerStepClock.clockAt now > s.clock <;> simp only [hgt, ↓reduceIte] at h1 h2 <;> exact ⟨h1, h2⟩
       have baseEff : effNow base effective = effNow s now :=
         effNow_route_eq mem s base now effective false (by simp only [Bool.false_eq_true, ↓reduceIte]; exact ⟨baseObs, rfl⟩)
       refine ⟨base, effective,
@@ -3786,7 +3797,9 @@ theorem openData_due_arrive_plus
       keptPlus, keptReads, keptRowsPlus, keptNb, keptDue, _, _, atTick, onTick⟩ :=
     peerFin_due_tick_plus startNow startRel startReads startRowsPlus startNb startDue startSlot hopen
       hwakeStart deferred
-  let clockEvents1 : List (CallsEv Msg) := if startNow > start.clock then [.clockTick startNow.val] else []
+  let clockEvents1 : List (CallsEv Msg) :=
+    if TcpLayerStepClock.clockAt startNow > start.clock then [.clockTick (TcpLayerStepClock.clockAt startNow).val]
+    else []
   let fullEvents : List (CallsEv Msg) := prelude ++ (clockEvents1 ++ events1)
   have hnow1_t : (effNow start startNow).val = t := by
     rw [effEq]; exact TcpLayerTopTimersReset.effNow_eq_clock now hrel0.clock_inv
@@ -3875,7 +3888,7 @@ theorem openData_due_arrive_plus
     have hwakeA := startNb.timers_wake_eq at_ row startSlot
     have hleA : row.now.val ≤ now1.val := by
       have h1 : row.now.val ≤ start.clock.val := startRel.clock_inv.row_now_le at_ row startSlot
-      have h2 : now1.val = max startNow.val start.clock.val := effNow_val start startNow
+      have h2 : now1.val = max (Machines.callTime startNow) start.clock.val := effNow_val start startNow
       omega
     have hstepA : ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn).now.val
         ≤ now1.val := by

@@ -1,5 +1,6 @@
 import TcpLayerTopCloseLog
 import TcpLayerTopTimersTickSlot
+import TcpLayerTopClockFrame
 
 /-! # Phase 3 (close): the invariant across a step that only moves clocks
 
@@ -94,91 +95,20 @@ variable {Bf Rn : Type}
 theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : RowMatchesInc lwB lwE l nm r inc) (hl : toHostLog l' = toHostLog l) (x : U64)
     (hx : r.now.val ≤ x.val) :
-    RowMatchesInc lwB lwE l' nm { r with now := x } inc where
-  in_names := by rw [hl]; exact h.in_names
-  not_ended := h.not_ended
-  not_awaiting_rst := h.not_awaiting_rst
-  not_pending_abort := h.not_pending_abort
-  no_owed_rst := h.no_owed_rst
-  no_abort_call := h.no_abort_call
-  no_pending_obl := h.no_pending_obl
-  sent_le_now := fun t ht => by
-    rw [h.sent_le_now t (Nat.le_trans hx ht), h.sent_le_now x.val hx]
-  pair_eq := h.pair_eq
-  phase_eq := h.phase_eq
-  listening_eq := h.listening_eq
-  listen_sync := by rw [hl]; exact h.listen_sync
-  syn_sent_syns := h.syn_sent_syns
-  syn_recv_passive := h.syn_recv_passive
-  syn_recv_reopened := h.syn_recv_reopened
-  syn_recv_not_resumed := h.syn_recv_not_resumed
-  syn_recv_listen_carried := by rw [hl]; exact h.syn_recv_listen_carried
-  agreed_scaling_sync := h.agreed_scaling_sync
-  agreed_sack_sync := h.agreed_sack_sync
-  repair_sack_sync := h.repair_sack_sync
-  live_sync := h.live_sync
-  state_sync := h.state_sync
-  fin_called_iff := h.fin_called_iff
-  fin_in_closing := h.fin_in_closing
-  fin_sent_iff := h.fin_sent_iff
-  snd_sync := h.snd_sync
-  unsent_syn_no_syns := h.unsent_syn_no_syns
-  rcv_sync := h.rcv_sync
-  rx_ack_window_sync := h.rx_ack_window_sync
-  rx_urgent_sync := h.rx_urgent_sync
-  early_above_next := h.early_above_next
-  kept_fin_backed := h.kept_fin_backed
-  rx_urgent_floor := h.rx_urgent_floor
-  agreed_sync := h.agreed_sync
-  our_syns_ws := h.our_syns_ws
-  ts_sync := fun hft hst => by
-    obtain ⟨t1, t2, t3, t4, t5, t6, t7⟩ := h.ts_sync hft hst
-    exact ⟨t1, t2, Nat.le_trans t3 hx, t4, t5, t6, fun tc htc => by
-      obtain ⟨c1, c2, c3, c4, c5, c6⟩ := t7 tc htc
-      exact ⟨c1, c2, c3, fun hinv => by
-        change tsIdleLimitMs < x.val - r.recv_cold.ts_recent_at.val
-        exact Nat.lt_of_lt_of_le (c4 hinv) (Nat.sub_le_sub_right hx _), c5, c6⟩⟩
-  settings_sync := h.settings_sync
-  cong_sync := h.cong_sync
-  cubic_sync := h.cubic_sync
-  ecn_sync := h.ecn_sync
-  owed_sync := h.owed_sync
-  receive_mss_ok := h.receive_mss_ok
-  syn_ack_peer_sync := h.syn_ack_peer_sync
-  ecn_setup_syn_ack := h.ecn_setup_syn_ack
-  path_room := h.path_room
-  early_fin_below_edge := h.early_fin_below_edge
-  syn_sent_edge := h.syn_sent_edge
-  syn_ack_ts_stamps := h.syn_ack_ts_stamps
-  syn_unacked_fin_sent := h.syn_unacked_fin_sent
-  syn_unacked_syn_acks := h.syn_unacked_syn_acks
-  syn_ack_ts_offer := h.syn_ack_ts_offer
-  stream_closed := h.stream_closed
-  unacked_rx_le := h.unacked_rx_le
-  syn_unacked_no_text := h.syn_unacked_no_text
-  urgent_sync := h.urgent_sync
-  alive_sync := h.alive_sync
-  ack_owed_read := h.ack_owed_read
-  ack_allowance_sync := h.ack_allowance_sync
-  ack_timer_unacked := h.ack_timer_unacked
-  syn_probe_unanswered := h.syn_probe_unanswered
-  tw_una_max := h.tw_una_max
-  tw_probe_clear := h.tw_probe_clear
-  tw_retransmit_clear := h.tw_retransmit_clear
-  settings_reads := h.settings_reads
-  crossing_offers := h.crossing_offers
-  syn_recv_crossing_offer := h.syn_recv_crossing_offer
-  probe_at_sync := h.probe_at_sync
-  retrans_sync := h.retrans_sync
-  rto_sync := h.rto_sync
-  retrans_timer_ge_lastSend := h.retrans_timer_ge_lastSend
-  last_send_rto := h.last_send_rto
-  karn_sync := h.karn_sync
-  sent_before := h.sent_before
-  written_eq := h.written_eq
-  send_buf_bytes := h.send_buf_bytes
-  recv_buf_bytes := h.recv_buf_bytes
-  recv_early_bytes := h.recv_early_bytes
+    RowMatchesInc lwB lwE l' nm { r with now := x } inc :=
+  { h with
+    in_names := by rw [hl]; exact h.in_names
+    sent_le_now := fun t ht => by
+      rw [h.sent_le_now t (Nat.le_trans hx ht), h.sent_le_now x.val hx]
+    listen_sync := by rw [hl]; exact h.listen_sync
+    syn_recv_listen_carried := by rw [hl]; exact h.syn_recv_listen_carried
+    ts_sync := fun hft hst => by
+      obtain ⟨t1, t2, t3, t4, t5, t6, t7⟩ := h.ts_sync hft hst
+      exact ⟨t1, t2, Nat.le_trans t3 hx, t4, t5, t6, fun tc htc => by
+        obtain ⟨c1, c2, c3, c4, c5, c6⟩ := t7 tc htc
+        exact ⟨c1, c2, c3, fun hinv => by
+          change tsIdleLimitMs < x.val - r.recv_cold.ts_recent_at.val
+          exact Nat.lt_of_lt_of_le (c4 hinv) (Nat.sub_le_sub_right hx _), c5, c6⟩⟩ }
 
 end rmi
 
@@ -245,6 +175,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
     (hs : Step mem s s')
     (hl : LogStep config.receive_bytes key l l')
     (hlat : s'.clock.val = (tcpHostForm config.receive_bytes key).latest l')
+    (hfar : s'.clock.val < seq.FAR.val)
     (hk : Kept (tcpHostForm config.receive_bytes key) tcpReading l' h') :
     TcpTopRel mem laws config key s' l' h' ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs ∧
@@ -258,42 +189,39 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
        no_rtt_cleared := hl.host.symm ▸ hrel.no_rtt_cleared
        open_first := hl.host.symm ▸ hrel.open_first }, ?w1, ?w2, ?w3, ?w4⟩
   · -- ClockInv
-    refine
-      { key_eq := hs.key.trans hc.key_eq
-        non_decreasing := hl.nd
-        clock_eq := hlat
-        host_time_le := ?_
-        owed_cap_pos := by rw [hs.owed]; exact hc.owed_cap_pos
-        owed_cap_ok := by rw [hs.owed]; exact hc.owed_cap_ok
-        owed_len_le := by rw [hs.owed, hs.owed_len]; exact hc.owed_len_le
-        owed_start_lt := by rw [hs.owed, hs.owed_start]; exact hc.owed_start_lt
-        turn_bound := ?_
-        deferred_clock := ?_
-        row_now_le := ?_
-        row_ecn_hold_clock := ?_
-        row_fresh_isn := ?_ }
-    · rw [hl.host]
-      intro e he ta ht
-      exact Nat.le_trans (hc.host_time_le e he ta ht) hs.clock_le
-    · intro n hn
-      rw [hs.count] at hn
-      rw [hs.turn]
-      exact hc.turn_bound n hn
-    · intro hm
-      rw [hs.deferred_mask] at hm
-      rw [hs.deferred_at]
-      exact Nat.le_trans (hc.deferred_clock hm) hs.clock_le
-    · intro i r' hsl
-      obtain ⟨_, _, hb⟩ := slot_back hs hsl
-      exact hb.2.2
-    · intro i r' hsl
-      obtain ⟨row, previous, stepped⟩ := slot_back hs hsl
-      rw [stepped.1]
-      exact (hc.row_ecn_hold_clock i row previous).clock_mono hs.clock_le
-    · intro i r' hsl
-      obtain ⟨row, previous, stepped⟩ := slot_back hs hsl
-      rw [stepped.1]
-      exact (hc.row_fresh_isn i row previous).clock_mono hs.clock_le
+    refine hc.frame [.log, .clock, .rows] ?_ ?_
+    · clock_same
+      case key => exact hs.key
+      case clockLe => exact hs.clock_le
+      case owed => exact hs.owed
+      case owedLen => exact hs.owed_len
+      case owedStart => exact hs.owed_start
+      case turn => exact hs.turn
+      case count => exact hs.count
+      case deferredMask => exact hs.deferred_mask
+      case deferredAt => exact hs.deferred_at
+    · clock_rest
+      case clock_lt_far => exact hfar
+      case non_decreasing => exact hl.nd
+      case clock_eq => exact hlat
+      case host_time_le =>
+        rw [hl.host]
+        intro e he ta ht
+        exact Nat.le_trans (hc.host_time_le e he ta ht) hs.clock_le
+      case row_now_le =>
+        intro i r' hsl
+        obtain ⟨_, _, hb⟩ := slot_back hs hsl
+        exact hb.2.2
+      case row_ecn_hold_clock =>
+        intro i r' hsl
+        obtain ⟨row, previous, stepped⟩ := slot_back hs hsl
+        rw [stepped.1]
+        exact (hc.row_ecn_hold_clock i row previous).clock_mono hs.clock_le
+      case row_fresh_isn =>
+        intro i r' hsl
+        obtain ⟨row, previous, stepped⟩ := slot_back hs hsl
+        rw [stepped.1]
+        exact (hc.row_fresh_isn i row previous).clock_mono hs.clock_le
   · -- HostQueueInv
     obtain ⟨ost, ho, hlen, hk1, hnd, hab1, hab2⟩ := hq.owed_match
     obtain ⟨prs, hp, hpnd, hp1, hp2⟩ := hq.pending_reports_match
@@ -607,10 +535,11 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
     (hrel : TcpTopRel mem laws config key s l h) (hs : Step mem s s')
     (hl : LogStep config.receive_bytes key l l')
     (hlat : s'.clock.val = (tcpHostForm config.receive_bytes key).latest l')
+    (hfar : s'.clock.val < seq.FAR.val)
     (hk : Kept (tcpHostForm config.receive_bytes key) tcpReading l' h') :
     TcpTopRel mem laws config key s' l' h' := by
   obtain ⟨cs0, hreads, hrows, hnb, hdue⟩ := hrel.witness
-  exact (frame_with laws config hrel hreads hrows hnb hdue hs hl hlat hk).1
+  exact (frame_with laws config hrel hreads hrows hnb hdue hs hl hlat hfar hk).1
 
 end frame
 

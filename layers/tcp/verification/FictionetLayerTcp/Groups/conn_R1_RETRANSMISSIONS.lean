@@ -6,7 +6,10 @@ public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.conn_Answered
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.arrive_has
+public import FictionetLayerTcp.Groups.arrive_Conn_first_syn_ack_owed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -98,5 +101,27 @@ def arrive.Conn.check_retrans_r1_r2
                 incarnation := { self.incarnation with probe_answered := a },
                 settings := s
             })
+
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::retransmission_allowed]:
+    Source: 'layers/tcp/src/arrive.rs' -/
+def arrive.Conn.retransmission_allowed
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (flags : Std.U8) (now : Std.U64) :
+  Result (Bool × (conn.Conn B E))
+  := do
+  let b ←
+    arrive.Conn.first_syn_ack_owed coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
+  let b1 ← arrive.has flags arrive.SYN
+  if b && b1
+  then ok (true, self)
+  else
+    arrive.Conn.check_retrans_r1_r2 coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self now
 
 end fictionet_layer_tcp

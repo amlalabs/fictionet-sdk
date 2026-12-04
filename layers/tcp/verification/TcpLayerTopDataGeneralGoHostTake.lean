@@ -130,7 +130,7 @@ theorem take_general_write_open_row {M Bf Rn Rw Ow : Type}
       decoded.fields.destination_port = ok (some at_))
     (hslot : SlotSome mem s at_ c)
     (hest : c.state = .Established)
-    (hnow : c.now.val = max now.val s.clock.val)
+    (hnow : c.now.val = max (callTime now) s.clock.val)
     (hquiet : ((c.timers.wake <= c.now) && (c.timers.wake < seq.FAR)) = false)
     (hfar : ((c.now = seq.FAR) && c.incarnation.tw_at_far) = false)
     (hrw : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -152,14 +152,9 @@ theorem take_general_write_open_row {M Bf Rn Rw Ow : Type}
     obtain ⟨-, -, -, h⟩ := hslot; exact h
   -- the host clock is stepped to the row's
   have hsc : Tcp.step_clock mem s now = ok (c.now, { s with clock := c.now }) := by
-    rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.effNow, TcpLayerStepClock.stepped]
-    by_cases h : now > s.clock
-    · have hv : s.clock.val < now.val := h
-      have he : now = c.now := UScalar.eq_of_val_eq (by rw [hnow]; omega)
-      simp only [h, ↓reduceIte]; rw [he]
-    · have hv : ¬ s.clock.val < now.val := h
-      have he : s.clock = c.now := UScalar.eq_of_val_eq (by rw [hnow]; omega)
-      simp only [h, ↓reduceIte]; rw [← he]
+    have he : TcpLayerStepClock.effNow s now = c.now :=
+      UScalar.eq_of_val_eq (by rw [TcpLayerStepClock.effNow_val, hnow])
+    rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped_eq, he]
   have hfind1 : Tcp.find_for mem { s with clock := c.now } netR decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_) :=
     TcpLayerTopDataTake.find_for_congr mem s { s with clock := c.now } netR _ _ rfl (fun _ => rfl)
@@ -248,7 +243,7 @@ theorem take_general_go_row {M Bf Rn Rw Ow : Type}
       decoded.fields.destination_port = ok (some at_))
     (hslot : SlotSome mem s at_ c)
     (hest : c.state = .Established)
-    (hnow : c.now.val = max now.val s.clock.val)
+    (hnow : c.now.val = max (callTime now) s.clock.val)
     (hquiet : ((c.timers.wake <= c.now) && (c.timers.wake < seq.FAR)) = false)
     (hfar : ((c.now = seq.FAR) && c.incarnation.tw_at_far) = false)
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}

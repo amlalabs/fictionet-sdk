@@ -172,7 +172,7 @@ theorem emit_karn_unsampled (C : EmitRecCtx mem laws config key s' s'' cs l at_ 
   have hissUna : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val := hwf.iss_le_una
   have hunaNext : row.incarnation.send.una.val ≤ row.incarnation.send.next.val := hwf.una_le_next
   have hflight : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 :=
-    (span_of_room hwf.2.2.2.2.2.1)
+    (span_of_room hwf.send_room)
   have hunaMax : row.incarnation.send.una.val ≤ row.incarnation.send.max.val := C.ready.una_max
   have hseqMax : s'.built.plan.seq.val ≤ row.incarnation.send.max.val :=
     C.ready.plan_facts.seq_le_max

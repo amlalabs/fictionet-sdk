@@ -556,6 +556,9 @@ structure ClockInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   row_now_le      : ∀ i row, SlotSome mem s i row → row.now.val ≤ s.clock.val
   row_ecn_hold_clock : ∀ i row, SlotSome mem s i row → EcnHoldClock row s.clock
   row_fresh_isn : ∀ i row, SlotSome mem s i row → FreshIsnClock key row s.clock
+  /-- The host clock stays below `FAR`: `step_clock` reads every call at `callTime now`, which
+  is below `FAR` (`seq::clock_at`), so the clock never takes the value that reads as no clock. -/
+  clock_lt_far : s.clock.val < seq.FAR.val
 
 /-- A TIME-WAIT row deferred at `at_` (`deferred_chosen`, lib.rs) has its 2 MSL
 deadline past `at_`, or a FAR deadline that never fires (`tw_at_far` clear): the
@@ -1538,6 +1541,27 @@ def keptPeerFin {Bf Rn : Type} (row : conn.Conn Bf Rn) : Option UInt32 :=
     some (UInt32.ofNat row.recv_cold.early_fin.val)
   else none
 
+/-- Octet `y` belongs to the segment that triggered the next ACK (`sackTrigger`) and that
+segment did not advance the Acknowledgment Number: `SackState.newest` of RFC 2018 sections 4
+and 8 for the log `tr`. -/
+def newestOctet (a : TcpProtoSpec.Agreed) (tr : List TcpProtoSpec.Event) (y : UInt32) : Bool :=
+  match TcpProtoSpec.sackTrigger a tr with
+  | some t => !t.advancedAck && TcpProtoSpec.inRange32 t.firstSeq t.len y
+  | none => false
+
+/-- The run at `early_last` holds every octet of the newest segment at or past RCV.NXT that did
+not advance the Acknowledgment Number (`newestOctet`): `hold_early` names the run it adds or
+merges the segment into (RFC 2018 section 4, the first SACK block). -/
+def EarlyLastNewest {Bf Rn : Type}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  HasFourTuple row.state → 0 < row.early.len.val →
+    ∀ y, newestOctet inc.agreed inc.proto y = true →
+      TcpProtoSpec.le32 (UInt32.ofNat row.recv.next.val) y = true →
+      row.recv_cold.early_last.val < row.early.len.val ∧
+      ∃ r ∈ (lwE.view row.early.rows).val[row.recv_cold.early_last.val]?,
+        ∃ p, r.start.val ≤ p ∧ p < r.«end».val ∧ y = UInt32.ofNat p
+
 theorem keptPeerFin_none_iff {Bf Rn : Type} (row : conn.Conn Bf Rn) :
     keptPeerFin row = none ↔
       ¬ (row.recv.fin = false ∧ row.recv.next.val ≤ row.recv_cold.early_fin.val ∧
@@ -2475,6 +2499,61 @@ def ProbeAtSync {Bf Rn : Type} (row : conn.Conn Bf Rn) (a : TcpProtoSpec.Agreed)
       (row.retrans.probe_at = row.send.una →
         row.send.una.val < row.send.max.val ∧ probeLatched a p = true))
 
+/-- The peer's Window Scale offer a row follows, read from the peer's SYN segments `ss`
+(`peerSyns`): the offer of its initial SYN when there is one, else of any of them
+(RFC 7323 section 2.2). -/
+def peerWsOffered (ss : List TcpProtoSpec.Segment) : Bool :=
+  match ss.find? (·.isInitialSyn) with
+  | some ps => !ps.wsValues.isEmpty
+  | none => ss.any (fun s => !s.wsValues.isEmpty)
+
+theorem peerWsOffered_of_find_none {ss : List TcpProtoSpec.Segment}
+    (h : ss.find? (·.isInitialSyn) = none) :
+    peerWsOffered ss = ss.any (fun s => !s.wsValues.isEmpty) := by
+  unfold peerWsOffered; rw [h]
+
+theorem peerWsOffered_of_find_some {ss : List TcpProtoSpec.Segment} {ps : TcpProtoSpec.Segment}
+    (h : ss.find? (·.isInitialSyn) = some ps) :
+    peerWsOffered ss = !ps.wsValues.isEmpty := by
+  unfold peerWsOffered; rw [h]
+
+/-- A segment after the initial SYN leaves the offer `peerWsOffered` reads. -/
+theorem peerWsOffered_append_of_initial {ss : List TcpProtoSpec.Segment}
+    {ps : TcpProtoSpec.Segment} (s : TcpProtoSpec.Segment)
+    (hps : ss.find? (·.isInitialSyn) = some ps) :
+    peerWsOffered (ss ++ [s]) = peerWsOffered ss := by
+  unfold peerWsOffered
+  rw [List.find?_append, hps]
+  rfl
+
+/-- An offer `peerWsOffered` reads is an offer on one of the segments. -/
+theorem any_of_peerWsOffered {ss : List TcpProtoSpec.Segment}
+    (h : peerWsOffered ss = true) : ss.any (fun s => !s.wsValues.isEmpty) = true := by
+  unfold peerWsOffered at h
+  cases hf : ss.find? (·.isInitialSyn) with
+  | none => rw [hf] at h; exact h
+  | some ps =>
+    rw [hf] at h
+    exact List.any_eq_true.mpr ⟨ps, List.mem_of_find?_eq_some hf, h⟩
+
+/-- With every segment of `ss` agreeing on the offer, `peerWsOffered` is that offer. -/
+theorem peerWsOffered_of_all_same {ss : List TcpProtoSpec.Segment}
+    (h : ∀ s ∈ ss, ∀ s' ∈ ss, s.wsValues.isEmpty = s'.wsValues.isEmpty) :
+    peerWsOffered ss = ss.any (fun s => !s.wsValues.isEmpty) := by
+  unfold peerWsOffered
+  cases hf : ss.find? (·.isInitialSyn) with
+  | none => rfl
+  | some ps =>
+    have hm := List.mem_of_find?_eq_some hf
+    cases ha : ss.any (fun s => !s.wsValues.isEmpty) with
+    | true =>
+      obtain ⟨s, hs, hsw⟩ := List.any_eq_true.mp ha
+      simp only
+      rw [h ps hm s hs]; exact hsw
+    | false =>
+      have := List.any_eq_false.mp ha ps hm
+      simpa using this
+
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
 ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -/
 structure RowMatchesInc {Bf Rn : Type}
@@ -2551,12 +2630,15 @@ structure RowMatchesInc {Bf Rn : Type}
       (∀ l, boundToAddr row.bound = some l → net.localAddress = l) →
       EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig a (entries lc) false ∧
       NoPendingEndpointObligations tcpEndpointConfig a (entries lc) false)
-  /-- Outside SYN-SENT, Window Scale is on exactly when a SYN of the peer offered it, and
-  then the send shift is that offer clamped to 14 (RFC 7323 section 2.2, 2.3); Timestamps
-  are on only when a SYN of the peer carried them (RFC 7323 section 3.2). -/
+  /-- Outside SYN-SENT, Window Scale is on exactly when the peer's initial SYN offered it, or,
+  with no initial SYN of the peer in the log, when a SYN of the peer offered it
+  (`peerWsOffered`); then the send shift is that offer clamped to 14 (RFC 7323 section 2.2,
+  2.3). A Window Scale option only on a crossed `<SYN,ACK>` is not taken (arrive.rs
+  `crossing_syn_ack`; rfc/tcp/DEVIATIONS.md). Timestamps are on only when a SYN of the peer
+  carried them (RFC 7323 section 3.2). -/
   agreed_scaling_sync : HasFourTuple row.state → row.state ≠ .SynSent →
     (row.agreed.scaling = conn.Scaling.On ↔
-      (TcpProtoSpec.peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty) = true) ∧
+      peerWsOffered (TcpProtoSpec.peerSyns inc.proto) = true) ∧
     (row.agreed.scaling = conn.Scaling.On →
       ∃ ps ∈ TcpProtoSpec.peerSyns inc.proto, ∃ sc ∈ ps.wsValues,
         row.agreed.send_shift.val = TcpProtoSpec.effectiveShift sc) ∧
@@ -2767,7 +2849,9 @@ structure RowMatchesInc {Bf Rn : Type}
       (∃ n, r = .ack n ∧ row.ack_owed = true ∧ le32 n (UInt32.ofNat row.recv.next.val) = true ∧
         (UInt32.ofNat row.recv.next.val - n).toNat + (row.recv.edge.val - row.recv.next.val) <
           2147483648) ∨
-      (r = .ackData ∧ row.ack_owed = true) ∨
+      (r = .ackData ∧ row.ack_owed = true ∧ row.send.next = row.send.max ∧
+        row.send.una = row.send.max ∧ row.incarnation.resend = conn.Resend.No ∧
+        row.send.iss.val < row.send.una.val) ∨
       (r = .synAck ∧ row.send.next = row.send.iss)
   receive_mss_ok    : HasFourTuple row.state → row.agreed.receive_mss.val + 20 ≤ 1480
   path_room         : ∀ e ∈ inc.proto, ∀ t n,
@@ -3025,6 +3109,10 @@ structure RowMatchesInc {Bf Rn : Type}
   /-- Every congestion or CWR response trigger in the log is followed by its record
   (`StreamClosed`). -/
   stream_closed : StreamClosed (network inc.pair) inc.agreed (entries inc.log)
+  /-- The run at `early_last` holds every octet of the newest segment at or past RCV.NXT that
+  did not advance the Acknowledgment Number: `hold_early` names the run it adds or merges the
+  segment into (RFC 2018 section 4, the first SACK block; call 21 of the 2026-12-03 rulings). -/
+  early_last_newest : EarlyLastNewest lwE row inc
 
 /-- `syn_ack_ts_offer` for a row with the old row's state, SND.UNA, ISS and Timestamps
 agreement after a step that appends entries and keeps our SYNs and the first accepted peer SYN. -/
@@ -3966,7 +4054,7 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
   prev.agreed.tsOk = (match sv.agreed.stamps with | .On => true | .Off => false) ∧
   prev.agreed.pawsEnabled = true ∧
   ((sv.agreed.scaling = conn.Scaling.On ↔
-    (TcpProtoSpec.peerSyns pProto).any (fun s => !s.wsValues.isEmpty) = true) ∧
+    TcpLayerTopInv.peerWsOffered (TcpProtoSpec.peerSyns pProto) = true) ∧
     (sv.agreed.scaling = conn.Scaling.On →
       ∃ ps ∈ TcpProtoSpec.peerSyns pProto, ∃ sc ∈ ps.wsValues,
         sv.agreed.send_shift.val = TcpProtoSpec.effectiveShift sc) ∧
@@ -4795,7 +4883,7 @@ def CleanAt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   (∀ i row, SlotSome mem s i row → row.state ≠ .Closed →
     (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
     row.owes = false ∧ row.reset = conn.Reset.None ∧
-    max s.clock.val now.val < row.timers.wake.val)
+    max s.clock.val (callTime now) < row.timers.wake.val)
 
 /-- Exact wake characterization of `Tcp.earliest` (matching `Layer.wake` in
 `layers/tcp/src/lib.rs`, including Form 2 `DEFERRED_OWED` / `COLD_DEFERRED`

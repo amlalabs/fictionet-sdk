@@ -928,6 +928,7 @@ theorem stack_new_parts
       obtain ⟨hip_v4, hip_v6, hip_cfg, hip_icmp⟩ := ip_new_initial_fields mtu ip hipl
       have hadv : fictionet_layer_link.Link.advance LinkMem link 0#u64 = ok link := by
         unfold fictionet_layer_link.Link.advance
+        rw [Machines.call_time_eq, Machines.callNow_of_lt (by simp [U64.max_eq])]
         simp [hl_now]
       rw [hadv] at start
       simp only [Std.bind_ok] at start

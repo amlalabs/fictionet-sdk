@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.conn_SynTimestampOffer
 public import FictionetLayerTcp.Groups.conn_SynTimestampOffer_Insts_CoreCmpPartialEqSynTimestampOffer_eq
 public import FictionetLayerTcp.Groups.conn_Crossing_Insts_CoreCmpPartialEqCrossing_eq
+public import FictionetLayerTcp.Groups.conn_FirstSynAck_Insts_CoreCmpPartialEqFirstSynAck_eq
 public import FictionetLayerTcp.Groups.conn_PartialAck_Insts_CoreCmpPartialEqPartialAck_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -85,9 +86,16 @@ def conn.SendCold.Insts.CoreCmpPartialEqSendCold.eq
                                                     other.active_ts_offer
                                                 if b1
                                                 then
-                                                  conn.Crossing.Insts.CoreCmpPartialEqCrossing.eq
-                                                    self.crossing
-                                                    other.crossing
+                                                  let b2 ←
+                                                    conn.Crossing.Insts.CoreCmpPartialEqCrossing.eq
+                                                      self.crossing
+                                                      other.crossing
+                                                  if b2
+                                                  then
+                                                    conn.FirstSynAck.Insts.CoreCmpPartialEqFirstSynAck.eq
+                                                      self.first_syn_ack
+                                                      other.first_syn_ack
+                                                  else ok false
                                                 else ok false
                                               else ok false
                                             else ok false

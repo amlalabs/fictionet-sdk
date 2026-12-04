@@ -596,11 +596,11 @@ theorem endpointTraceUntimed_and_noPending_est_rx
       obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ := hR1 i j s ms z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid'
       refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_append_lt (by omega)]⟩, r1Report_of_take_eq (take_append_le tr suf (Nat.le_of_lt hjlt)).symm hrep⟩
     -- R2Ok
-    · refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
+    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
       · have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 z n)
         rw [getElem?_append_lt hjlt] at hj
-        rw [take_append_le tr suf (by omega)] at hss hout hr2 ⊢
-        exact hR2.1 j z n hj hss y hocc hout r2 hr2
+        rw [take_append_le tr suf (by omega)] at hss hout hsa hr2 ⊢
+        exact hR2.1 j z n hj hss y hocc hout hsa r2 hr2
       · have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.2.2.2.1 ti)
         rw [getElem?_append_lt hilt] at hi
         rw [take_append_le tr suf (by omega)] at heo hr2 hreach hpa

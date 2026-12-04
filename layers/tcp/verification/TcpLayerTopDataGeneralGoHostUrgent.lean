@@ -62,7 +62,7 @@ theorem take_general_go_slice_urgent {M Bf Rn Rw Ow : Type}
       decoded.fields.destination_port = ok (some at_))
     (hslot : SlotSome mem s at_ c)
     (hest : c.state = .Established)
-    (hnow : c.now.val = max now.val s.clock.val)
+    (hnow : c.now.val = max (callTime now) s.clock.val)
     (hquiet : ((c.timers.wake <= c.now) && (c.timers.wake < seq.FAR)) = false)
     (hfar : ((c.now = seq.FAR) && c.incarnation.tw_at_far) = false)
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}
@@ -166,11 +166,11 @@ theorem take_general_go_slice_urgent {M Bf Rn Rw Ow : Type}
     ⟨hslot, (by rw [hest]; intro hh; cases hh), (by rw [hcs_nm]; simp), hmatch0⟩
   have hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair) :=
     TcpLayerTopDataArrivePrep.targetsRow_dispatch_tcb hR hactive (by rw [hest]; trivial) arv hingress
-  have hclk : (tcpHostForm config.receive_bytes key).clock l now = max now.val s.clock.val := by
+  have hclk : (tcpHostForm config.receive_bytes key).clock l now = max (callTime now) s.clock.val := by
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
     have hlat : (tcpHostForm config.receive_bytes key).latest l = s.clock.val :=
       hrel.clock_inv.clock_eq.symm
-    change max now.val ((tcpHostForm config.receive_bytes key).latest l) = max now.val s.clock.val
+    change max (callTime now) ((tcpHostForm config.receive_bytes key).latest l) = max (callTime now) s.clock.val
     rw [hlat]
   have hnow_t : c.now.val = (tcpHostForm config.receive_bytes key).clock l now := by rw [hclk]; exact hnow
   let s' : Tcp M Bf Rn Rw Ow := { s with

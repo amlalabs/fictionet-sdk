@@ -293,7 +293,8 @@ theorem cw_list {β : Type} (f : List Event → β)
 /-- The groups of log observers that quiet reaction entries keep. -/
 def reactKept : List Obs :=
   [.names, .live, .owed, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd, .streams,
-    .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .pathRoom, .ackAllowance, .settingsRead, .ackSince, .probeLatch]
+    .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .pathRoom, .ackAllowance, .settingsRead, .ackSince, .probeLatch,
+    .newest]
 
 open TcpLayerTopDataGeneralGoAckObs (CwndOnly cwndOnly_proj sndState_cwnd txs_cwnd rxs_cwnd) in
 open TcpLayerTopDataGeneralGoAdvRow in
@@ -406,6 +407,10 @@ theorem react_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
       rcases kind with impossible | impossible <;> cases impossible
   case ackAllowance =>
     exact cw_list (ackAllowance inc.agreed) (fun t p => ackAllowance_cw true t p inc.agreed) _ _ hws
+  case newest =>
+    intro y newest
+    rwa [TcpLayerTopSackNewest.newestOctet_append_nonrx _ _ _
+      (fun e he => by obtain ⟨t, rfl⟩ := hws e he; rfl)] at newest
 
 #print axioms react_kept
 
@@ -1021,7 +1026,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
       decoded.fields.destination_port = ok (some at_))
     (hslot : SlotSome mem s at_ c)
     (hest : c.state = .Established)
-    (hnow : c.now.val = max now.val s.clock.val)
+    (hnow : c.now.val = max (callTime now) s.clock.val)
     (hquiet : ((c.timers.wake <= c.now) && (c.timers.wake < seq.FAR)) = false)
     (hfar : ((c.now = seq.FAR) && c.incarnation.tw_at_far) = false)
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}
@@ -1118,6 +1123,7 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
       f ≠ .settings_sync → f ≠ .urgent_sync → f ≠ .last_send_rto →
       f ≠ .kept_fin_backed → f ≠ .early_fin_below_edge → f ≠ .tw_retransmit_clear → f ≠ .settings_reads → f ≠ .crossing_offers →
       f ≠ .syn_recv_crossing_offer → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
+      f ≠ .early_last_newest →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     (contained : TcpLayerTopRowRecovery.RtoEst c inc)
     (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val)
@@ -1166,11 +1172,11 @@ theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
   have t_est := t_est' hkiss
   rw [TcpLayerTopDataGeneralGoHost.slot_keeps_no_fin hRows hslot hmatch0 env hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hfin0 (Or.inl hverd) hbytes hnoKept,
     Option.toList, List.append_nil] at t_est
-  have hclk_t : (tcpHostForm config.receive_bytes key).clock l now = max now.val s.clock.val := by
+  have hclk_t : (tcpHostForm config.receive_bytes key).clock l now = max (callTime now) s.clock.val := by
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
     have hlat : (tcpHostForm config.receive_bytes key).latest l = s.clock.val :=
       hrel.clock_inv.clock_eq.symm
-    change max now.val ((tcpHostForm config.receive_bytes key).latest l) = max now.val s.clock.val
+    change max (callTime now) ((tcpHostForm config.receive_bytes key).latest l) = max (callTime now) s.clock.val
     rw [hlat]
   have hnow_t : c.now.val = (tcpHostForm config.receive_bytes key).clock l now := by
     rw [hclk_t]; exact hnow

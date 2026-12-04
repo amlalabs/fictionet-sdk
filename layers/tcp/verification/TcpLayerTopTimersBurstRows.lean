@@ -7,6 +7,7 @@ import TcpLayerTopTimersRetransmit
 import TcpLayerSegmentOut
 import TcpLayerSackRecovery
 import TcpLayerTier1
+import TcpLayerRetransAllowed
 import RttProofs
 
 /-!
@@ -188,16 +189,16 @@ theorem refresh_cold_mask_spec {B E : Type}
   obtain rfl := ok_inj h
   exact ⟨rfl, hdef⟩
 
-/-! ## 1. `check_retrans_r1_r2` preserves `rowBurstLe` unconditionally -/
+/-! ## 1. `retransmission_allowed` preserves `rowBurstLe` unconditionally -/
 
-theorem check_retrans_r1_r2_burst_le {B E : Type}
+theorem retransmission_allowed_burst_le {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (clk now : U64) (row row' : conn.Conn B E) (b : Bool)
-    (h : arrive.Conn.check_retrans_r1_r2 iR iM eR eM row now = ok (b, row')) :
+    (clk now : U64) (row row' : conn.Conn B E) (flags : U8) (b : Bool)
+    (h : arrive.Conn.retransmission_allowed iR iM eR eM row flags now = ok (b, row')) :
     rowBurstLe clk row row' := by
   obtain ⟨allow, row1, hspec, hfalse, htrue⟩ :=
-    TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec iR iM eR eM row now
+    TcpLayerRetransAllowed.retransmission_allowed_spec iR iM eR eM row flags now
   rw [hspec] at h
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
   cases allow with
@@ -398,10 +399,11 @@ theorem plan_row_burst_and_mss {B E : Type}
         · simp only [htxt, ↓reduceIte] at h
           obtain ⟨⟨allow, row2⟩, hchk, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
           have h2_le : rowBurstLe clk row row2 :=
-            rowBurstLe_trans h1_le (check_retrans_r1_r2_burst_le iR iM eR eM clk now planned row2 allow hchk)
+            rowBurstLe_trans h1_le
+              (retransmission_allowed_burst_le iR iM eR eM clk now planned row2 p.flags allow hchk)
           have h2_mss : rowMssBudget row2 = rowMssBudget row := by
             obtain ⟨_, _, result, denied, allowed⟩ :=
-              TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec iR iM eR eM planned now
+              TcpLayerRetransAllowed.retransmission_allowed_spec iR iM eR eM planned p.flags now
             obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hchk.symm.trans result))
             cases allow
             · rw [(denied rfl).2]
@@ -1958,7 +1960,7 @@ theorem tick_if_not_deferred_burst_le {B E : Type}
     exact rowBurstLe_refl now _
 
 
-#print axioms check_retrans_r1_r2_burst_le
+#print axioms retransmission_allowed_burst_le
 #print axioms plan_row_burst_le
 #print axioms tick_burst_le
 #print axioms tick_if_not_deferred_burst_le

@@ -1,5 +1,6 @@
 import TcpLayerTopStreamClosedPeerFin
 import TcpLayerTopCloseArrivePeerFinInputs
+import TcpLayerTopCloseArrivePeerFinAckDataKept
 import TcpLayerTopCloseArriveLastSend
 import TcpLayerTopCloseArriveClosingGoRest
 import TcpLayerTopCloseArriveClosingGoReplies
@@ -73,13 +74,20 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- **Unconditional `owed_sync`** on any `CloseWait` duplicate `<FIN>`, accepted or let through by
 the zero-window allowance (which owes one more reply, the ACK of RCV.NXT, RFC 9293 section 3.8.6.1):
 `c'.ack_owed = true`, `c'.recv.next = c.recv.next`, and `c.send.iss < c.send.una ≤ c.send.next`
-rules out `.synAck`. -/
+rules out `.synAck`; an owed `.ackData` keeps its send facts through the ACK check and the tail
+(`peerFin_ackData_kept`). -/
 theorem peerFin_closeWait_dup_owed_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
-    {c c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
+    {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
+    {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hft : HasFourTuple c.state) (hiu : c.send.iss.val < c.send.una.val)
+    (hft : HasFourTuple c.state)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
+    (htk : FinTailKeep c2 c')
+    (hiu : c.send.iss.val < c.send.una.val)
     (hun : c.send.una.val ≤ c.send.next.val)
     (hact : x.d.action = .process)
     (hverd : x.d.verdict = .accept ∨ x.d.verdict = .outsideWindow)
@@ -106,9 +114,11 @@ theorem peerFin_closeWait_dup_owed_sync {l l' : List (CallsEv Msg)} {nm nm' : Na
       rw [howed, List.mem_append, List.mem_singleton, hrn] at hr
       exact hr
   rcases hr0 with hr | rfl
-  · rcases hmatch0.owed_sync hft r hr with ⟨n, rfl, _, hle, hle2⟩ | ⟨rfl, _⟩ | ⟨rfl, hsyn⟩
+  · rcases hmatch0.owed_sync hft r hr with ⟨n, rfl, _, hle, hle2⟩ | ⟨rfl, _, hsendA⟩ | ⟨rfl, hsyn⟩
     · exact Or.inl ⟨n, rfl, hack_owed', by rw [hnext']; exact hle, by rw [hnext', hedge']; exact hle2⟩
-    · exact Or.inr (Or.inl ⟨rfl, hack_owed'⟩)
+    · exact Or.inr (Or.inl ⟨rfl, hack_owed',
+      TcpLayerTopCloseArrivePeerFinAckDataKept.peerFin_ackData_kept (bufLaw laws) (runsLaw laws)
+        env hgo htk hsendA⟩)
     · exfalso; have := congrArg UScalar.val hsyn; omega
   · exact Or.inl ⟨_, rfl, hack_owed', by rw [hnext']; simp [le32],
       by rw [hnext', hedge']; exact TcpLayerTopInv.owedWindow_self _ _ hrwin⟩
@@ -918,7 +928,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
       hidle' hpr0 (fun hon => ⟨(hon_pr hon).2.1, (hon_pr hon).2.2⟩) (fun _ => hzwp)
   have howed' : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) :=
-    peerFin_closeWait_dup_owed_sync hmatch0 env hft hiu
+    peerFin_closeWait_dup_owed_sync hmatch0 env hft hgo htk hiu
       (by obtain ⟨-, -, o_un, -⟩ := (hRows.slot_wf at_ c hslot).connected hft; exact o_un)
       rfl hverd rfl
       ((hRows.slot_wf at_ c hslot).connected hft).window_limit

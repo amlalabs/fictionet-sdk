@@ -1,6 +1,7 @@
 import TcpLayerTopHandshakeSynRecvEndNextHost
 import TcpLayerTopHandshakeSynRecvToListen
 import TcpLayerTopDataKept
+import TcpLayerTopClockFrame
 
 /-! # A passive SYN-RECEIVED row's `toListen` arrival closes it: the step's shape
 
@@ -75,7 +76,7 @@ structure CloseStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       ∀ s2 ∈ TcpProtoSpec.peerSyns (endInc inc x m).proto,
       s1.wsValues.isEmpty = s2.wsValues.isEmpty)
   -- The host state after.
-  clk : s'.clock.val = max now.val s.clock.val
+  clk : s'.clock.val = max (callTime now) s.clock.val
   owed : s'.owed = s.owed
   owed_start : s'.owed_start = s.owed_start
   owed_len : s'.owed_len = s.owed_len
@@ -287,12 +288,9 @@ theorem close_clock (H : CloseStep mem laws config key s s' cs l now at_ row row
       (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) := by
   set r := tcpHostForm config.receive_bytes key
   set t := r.clock l now
-  have ht_val : t = max now.val s.clock.val := by
-    show (tcpHostForm config.receive_bytes key).clock l now = max now.val s.clock.val
-    unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
-    have hlat : (tcpHostForm config.receive_bytes key).latest l = s.clock.val := hclk.clock_eq.symm
-    change max now.val ((tcpHostForm config.receive_bytes key).latest l) = max now.val s.clock.val
-    rw [hlat]
+  have ht_val : t = max (callTime now) s.clock.val := by
+    show (tcpHostForm config.receive_bytes key).clock l now = max (callTime now) s.clock.val
+    rw [Rfc.clock, ← hclk.clock_eq]
   have hle_l : r.latest l ≤ t := TcpLayerTopDataKept.latest_le_clock l now
   have hev_time : (endEv (slotRecordId at_ row) inc.pair x m).time = some t := by
     simp only [endEv, CallsEv.time, HostEv.time, Ev.time, Entry.time, H.xt]; rfl
@@ -303,42 +301,48 @@ theorem close_clock (H : CloseStep mem laws config key s s' cs l now at_ row row
       (fun e0 he0 te hte => TcpLayerTopDataKept.time_le_clock_of_mem now he0 hte) ?_
     intro te hte
     rw [hev_time] at hte; exact (Option.some.inj hte).symm
-  exact
-    { key_eq := by rw [H.key_eq]; exact hclk.key_eq
-      non_decreasing := hnd
-      clock_eq := by rw [H.clk, hlat1, ht_val]
-      host_time_le := fun e0 he0 ta hta => by
-        rw [TcpLayerTopHandshakeSynRecvEndNextHost.endNext_toHostLog, List.mem_append] at he0
-        rcases he0 with he0 | he0
-        · exact Nat.le_trans (hclk.host_time_le e0 he0 ta hta) (by rw [H.clk]; omega)
-        · simp only [List.mem_singleton] at he0; subst he0
-          simp only [HostEv.time, Ev.time, Entry.time, Option.some.injEq] at hta
-          rw [← hta, H.xt]; change t ≤ s'.clock.val; rw [ht_val, H.clk]
-      owed_cap_pos := by rw [H.owed]; exact hclk.owed_cap_pos
-      owed_cap_ok := by rw [H.owed]; exact hclk.owed_cap_ok
-      owed_len_le := by rw [H.owed, H.owed_len]; exact hclk.owed_len_le
-      owed_start_lt := by rw [H.owed, H.owed_start]; exact hclk.owed_start_lt
-      turn_bound := fun n hn hpos => by
-        rw [H.turn]; exact hclk.turn_bound n (by rw [← H.count]; exact hn) hpos
-      deferred_clock := fun hdm => by
-        rw [H.deferred_at, H.clk]
-        exact Nat.le_trans (hclk.deferred_clock (by rw [← H.deferred_mask]; exact hdm)) (by omega)
-      row_now_le := fun i r0 hs' => by
-        rcases close_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-        · exact H.now_le
-        · exact Nat.le_trans (hclk.row_now_le i r0 hs) (by rw [H.clk]; omega)
-      row_ecn_hold_clock := fun i r0 hs' => by
-        rcases close_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, old⟩
-        · intro four
-          rw [H.closed] at four
-          exact four.elim
-        · exact (hclk.row_ecn_hold_clock i r0 old).clock_mono
-            (by rw [H.clk]; exact Nat.le_max_right _ _)
-      row_fresh_isn := fun i r0 hs' => by
-        rcases close_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, old⟩
-        · exact FreshIsnClock.of_closed H.closed
-        · exact (hclk.row_fresh_isn i r0 old).clock_mono
-            (by rw [H.clk]; exact Nat.le_max_right _ _) }
+  refine hclk.frame [.log, .clock, .rows] ?_ ?_
+  · clock_same
+    case key => exact H.key_eq
+    case clockLe => rw [H.clk]; omega
+    case owed => exact H.owed
+    case owedLen => exact H.owed_len
+    case owedStart => exact H.owed_start
+    case turn => exact H.turn
+    case count => exact H.count
+    case deferredMask => exact H.deferred_mask
+    case deferredAt => exact H.deferred_at
+  · clock_rest
+    case clock_lt_far => rw [H.clk]; exact hclk.call_max_lt_far now
+    case non_decreasing => exact hnd
+    case clock_eq => rw [H.clk, hlat1, ht_val]
+    case host_time_le =>
+      intro e0 he0 ta hta
+      rw [TcpLayerTopHandshakeSynRecvEndNextHost.endNext_toHostLog, List.mem_append] at he0
+      rcases he0 with he0 | he0
+      · exact Nat.le_trans (hclk.host_time_le e0 he0 ta hta) (by rw [H.clk]; omega)
+      · simp only [List.mem_singleton] at he0; subst he0
+        simp only [HostEv.time, Ev.time, Entry.time, Option.some.injEq] at hta
+        rw [← hta, H.xt]; change t ≤ s'.clock.val; rw [ht_val, H.clk]
+    case row_now_le =>
+      intro i r0 hs'
+      rcases close_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
+      · exact H.now_le
+      · exact Nat.le_trans (hclk.row_now_le i r0 hs) (by rw [H.clk]; omega)
+    case row_ecn_hold_clock =>
+      intro i r0 hs'
+      rcases close_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, old⟩
+      · intro four
+        rw [H.closed] at four
+        exact four.elim
+      · exact (hclk.row_ecn_hold_clock i r0 old).clock_mono
+          (by rw [H.clk]; exact Nat.le_max_right _ _)
+    case row_fresh_isn =>
+      intro i r0 hs'
+      rcases close_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, old⟩
+      · exact FreshIsnClock.of_closed H.closed
+      · exact (hclk.row_fresh_isn i r0 old).clock_mono
+          (by rw [H.clk]; exact Nat.le_max_right _ _)
 
 /-! ## `HostQueueInv` -/
 

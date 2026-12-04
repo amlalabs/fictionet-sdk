@@ -197,7 +197,7 @@ theorem synRecvProcArmTakenPlus_of_go
     obtain ⟨hR1, hAt, hOT⟩ :=
       TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (b := .Upward (.Transport proto dg))
         hRel hR hRows hNB hDue hslot hft hcs_nm hm hb hout
-        (by show s2.clock.val = max now.val s.clock.val; rw [F.clock2]; exact F.eff_eq)
+        (by show s2.clock.val = max (callTime now) s.clock.val; rw [F.clock2]; exact F.eff_eq)
         F.owed F.owed_start F.owed_len F.key_eq F.turn
         (by
           show (c'.reports.pending || s2.reports_owed) =

@@ -1021,10 +1021,7 @@ theorem take_general_retake (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStora
   have hs1eq : ({ s1 with clock := now1 } : Tcp M Bf Rn Rw Ow) = s1 := by
     rw [← hclk1]
   have hclk1' : Tcp.step_clock mem s1 now1 = ok (now1, { s1 with clock := now1 }) := by
-    rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.effNow, TcpLayerStepClock.stepped, hs1eq]
-    have hng : ¬ (now1 > s1.clock) := by rw [hclk1]; exact Nat.lt_irrefl _
-    simp only [hng, ↓reduceIte]
-    rw [hclk1]
+    rw [hs1eq]; exact TcpLayerStepClock.step_clock_at_clock mem hclk1
   have hfind1' : Tcp.find_for mem { s1 with clock := now1 } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_) := by
     rw [hs1eq]; exact hfind1
@@ -1153,13 +1150,14 @@ theorem prelude_step {s : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List 
       ((tcpHostForm config.receive_bytes key).clock L n) ∧
     (tcpHostForm config.receive_bytes key).clock (L ++ P) n =
       (tcpHostForm config.receive_bytes key).clock L n := by
-  have hng : ¬ (n > s.clock) := by rw [hc]; exact Nat.lt_irrefl _
+  have hst : TcpLayerStepClock.stepped s n = s :=
+    TcpLayerStepClock.stepped_of_le s n (by rw [hc]; exact TcpLayerStepClock.callTime_le n)
   cases ce
   · simp only [Bool.false_eq_true, ↓reduceIte] at hP
     subst hP
     obtain ⟨c1, c2, c3⟩ := TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core n []
       (by simp [tookBelow]) (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) rel
-    refine ⟨by simpa only [hng, ↓reduceIte, List.append_nil] using c1, c2, c3, ?_⟩
+    refine ⟨by simpa only [hst, List.append_nil] using c1, c2, c3, ?_⟩
     have hl : (tcpHostForm config.receive_bytes key).latest
         (L ++ [.clockTick ((tcpHostForm config.receive_bytes key).clock L n)]) =
         (tcpHostForm config.receive_bytes key).clock L n :=
@@ -1181,6 +1179,7 @@ theorem clock_of_rel {s : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List 
     (tcpHostForm config.receive_bytes key).clock L n = n.val := by
   unfold Machines.Rfc.clock
   rw [← rel.clock_inv.clock_eq, hc]
+  have := TcpLayerStepClock.callTime_le n
   omega
 
 /-- The take's answer after the clock, tick and re-entered take, as one
@@ -1239,8 +1238,8 @@ theorem data_kept_arm
         syns_of dg = ok sy → ce_of net dg = ok ce →
         (if ce then base = s ∧ effective = now
          else TcpLayerTopDataGeneralDefs.TcpObsEq mem base
-             (if now > s.clock then { s with clock := now } else s) ∧
-           effective = (if now > s.clock then now else s.clock)) →
+             (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
+           effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
         TcpTopRel mem laws config key base (l ++ prelude) h →
         r.clock (l ++ prelude) effective = t →
         TargetsRow mem base b at_ row false → row.state = .Established →
@@ -1262,8 +1261,8 @@ theorem data_kept_arm
         syns_of dg = ok sy → ce_of net dg = ok ce →
         (if ce then base = s ∧ effective = now
          else TcpLayerTopDataGeneralDefs.TcpObsEq mem base
-             (if now > s.clock then { s with clock := now } else s) ∧
-           effective = (if now > s.clock then now else s.clock)) →
+             (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
+           effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
         TcpTopRel mem laws config key base (l ++ prelude) h →
         r.clock (l ++ prelude) effective = t →
         TargetsRow mem base b at_ row false →
@@ -1286,8 +1285,8 @@ theorem data_kept_arm
         syns_of dg = ok sy → ce_of net dg = ok ce →
         (if ce then base = s ∧ effective = now
          else TcpLayerTopDataGeneralDefs.TcpObsEq mem base
-             (if now > s.clock then { s with clock := now } else s) ∧
-           effective = (if now > s.clock then now else s.clock)) →
+             (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
+           effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
         TcpTopRel mem laws config key base (l ++ prelude) h →
         r.clock (l ++ prelude) effective = t →
         TargetsRow mem base b at_ row false → IsOpenDataState row.state →
@@ -1426,18 +1425,24 @@ theorem data_kept_arm
     exact ⟨p', d', a', z', n', bs', dec', sy'', hb', ha', hn', hd', hdec', hsy', hign',
       hfindAfter n' _ _ hfind', cSlot1, hfin'⟩
   -- the arrival on the ticked host
-  have hng : ¬ (TcpLayerStepClock.effNow base now > after1.clock) := by
-    rw [hclk1]; exact Nat.lt_irrefl _
+  have hng : ¬ (TcpLayerStepClock.clockAt (TcpLayerStepClock.effNow base now) > after1.clock) := by
+    intro hc
+    have hv : after1.clock.val < (TcpLayerStepClock.clockAt (TcpLayerStepClock.effNow base now)).val := hc
+    rw [hclk1, TcpLayerStepClock.clockAt_val] at hv
+    have := TcpLayerStepClock.callTime_le (TcpLayerStepClock.effNow base now)
+    omega
   have hroute1 : (if ce then after1 = after1 ∧
         TcpLayerStepClock.effNow base now = TcpLayerStepClock.effNow base now
-      else TcpObsEq mem after1 (if TcpLayerStepClock.effNow base now > after1.clock
-          then { after1 with clock := TcpLayerStepClock.effNow base now } else after1) ∧
+      else TcpObsEq mem after1 (if TcpLayerStepClock.clockAt (TcpLayerStepClock.effNow base now) > after1.clock
+          then { after1 with clock := TcpLayerStepClock.clockAt (TcpLayerStepClock.effNow base now) }
+          else after1) ∧
         TcpLayerStepClock.effNow base now =
-          (if TcpLayerStepClock.effNow base now > after1.clock
-            then TcpLayerStepClock.effNow base now else after1.clock)) := by
-    split
+          (if TcpLayerStepClock.clockAt (TcpLayerStepClock.effNow base now) > after1.clock
+            then TcpLayerStepClock.clockAt (TcpLayerStepClock.effNow base now) else after1.clock)) := by
+    cases ce
+    · simp only [Bool.false_eq_true, ↓reduceIte, hng]
+      exact ⟨TcpObsEq.refl mem after1, hclk1.symm⟩
     · exact ⟨rfl, rfl⟩
-    · exact ⟨TcpObsEq.refl mem after1, hclk1.symm⟩
   obtain ⟨relP, atP, onP, clockP⟩ := prelude_step rel1 hclk1 ce _ rfl
   have notdue : ¬ (cT.timers.persist.val ≤ (TcpLayerStepClock.effNow base now).val ∧
         cT.timers.persist.val < seq.FAR.val) →

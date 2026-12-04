@@ -1,3 +1,4 @@
+import TcpLayerTopRowSynSentResend
 import TcpLayerTopHandshakeSynSentEstArrive
 import TcpLayerStepClock
 import TcpLayerTopHandshakeSynSentEstArriveRecords
@@ -358,9 +359,9 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
   rw [pair] at remoteAddr localAddr pairNetwork
   obtain ⟨nativeClock, _, nativeTime, _, _⟩ :=
     TcpLayerStepClock.step_clock_spec mem base effective
-  have clockAtMax : nativeClock.val = max effective.val base.clock.val :=
+  have clockAtMax : nativeClock.val = max (callTime effective) base.clock.val :=
     nativeTime.trans (Nat.max_comm _ _)
-  have callTime : nativeClock.val = t := by
+  have nativeAt : nativeClock.val = t := by
     rw [clockAtMax, baseRel.clock_inv.clock_eq]
     exact clock
   let c : conn.Conn Bf Rn := { row with now := nativeClock }
@@ -413,7 +414,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
   have quietAtClock : ¬ (row.timers.wake ≤ nativeClock ∧ row.timers.wake < seq.FAR) := by
     rintro ⟨due, finite⟩
     have dueTime : row.timers.wake.val ≤ nativeClock.val := due
-    rw [callTime] at dueTime
+    rw [nativeAt] at dueTime
     exact quiet ⟨dueTime, finite⟩
   have nativeFind : Tcp.find_for mem { base with clock := nativeClock } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_) :=
@@ -630,7 +631,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
       tcpTsOffset key net' x.seg.header.dstPort x.seg.header.srcPort % 4294967296 := offset0
   have rttm : RttmOk net' (tcpLocalConfigOf config.receive_bytes key) a' inc.proto x :=
     synAck_rttmOk (c := c) (a := a') (p := inc.proto) (x := x) (seg := sg) config.receive_bytes
-      key net' rfl htv offset callTime.symm rfl specAckOn
+      key net' rfl htv offset nativeAt.symm rfl specAckOn
       specRstOff (fun hon => htsOk.trans hon) hadv htsHead htsv
   have receive : RecvOk net' (tcpLocalConfigOf config.receive_bytes key) a' inc.proto x :=
     recvOk_synAck_rttm net' _ a' inc.proto x noProc
@@ -664,7 +665,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
     intro e member te recorded
     have before := baseRel.clock_inv.host_time_le e member te recorded
     show te ≤ t
-    rw [← callTime, clockAtMax]
+    rw [← nativeAt, clockAtMax]
     exact Nat.le_trans before (Nat.le_max_right _ _)
   have entryTimes : ∀ e ∈ entries inc.log, e.time ≤ x.t :=
     TcpLayerTopRecoverable.entries_time_le_of_hostReads reads hostTimes matched.in_names inc
@@ -683,7 +684,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
       (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rowR) matchedC state
       sent maxBound una fxc noProc traceOld pairNetwork
       (TcpLayerTopDataGeneralGoReactInputs.routes_of_rel baseRel reads list matched) ackSet lifted
-      good hf rttValid rttBounded hdata rfl rfl specAckOn specSynOn rfl hackw callTime.symm htsHead
+      good hf rttValid rttBounded hdata rfl rfl specAckOn specSynOn rfl hackw nativeAt.symm htsHead
       htv rfl htsOk entryTimes offset hports
   have hrttK : after.rtt = offered.rtt := hrttA
   have hcongK : after.congestion = offered.congestion := hcongA
@@ -783,7 +784,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
       by show after.incarnation.congestion.ssthresh.val = _; rw [hcongA],
       by show after.incarnation.congestion.mss.val = _; rw [hcongA]⟩
     hobsO noProc fx.bytes_zero hnoLoss hrp hcn fx.contains rfl noPendNew hest
-    hacks rfl specAckOn specSynOn rfl callTime.symm hws optionsRep.sp htsv hlas hackw hwin hflags
+    hacks rfl specAckOn specSynOn rfl nativeAt.symm hws optionsRep.sp htsv hlas hackw hwin hflags
     (fun h hv => by rw [stampsSome] at h; change spec.tsValues = [] at hv; rw [hv] at h; cases h)
   -- The log's reading of the text.
   have hdlen : x.seg.data.length = sg.text.val := textLen.symm
@@ -832,7 +833,11 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
     simp only [show x.seg.isSyn = true from specSynOn, ↓reduceIte,
       core.convert.num.FromU64U16.from_val_eq]
     exact hwin
-  have matchedAfter := TcpLayerTopHandshakeSynSentEstTextRow.synAck_plainOff_rowMatchesInc (hnoCong := hnoCong)
+  have matchedAfter := TcpLayerTopHandshakeSynSentEstTextRow.synAck_plainOff_rowMatchesInc
+      (hres0 := TcpLayerTopRowSynSentResend.resend_no (row := row) (rowR.2.1.syn_sent state)
+        rowR.2.1.timer_resend_cursor rowR.2.2.2.first_owed rowR.1.lost_owed state una sent
+        bound.una_le_next)
+      (hnext0 := bound.next_le_max) (hnoCong := hnoCong)
     (bytes := bytes) (es := es) matchedC state sent maxBound una early0 rfin0 hf good o_recv
     o_early hnxtv hedge hA hrtA hnextA hlenA hbytesA hun1 hackt haoA hkf noProc phaseEq hfin0 hrs hsa0
     rfl specAckOn specUrgOff specSynOn htaken rfl hnofin hpos (by omega)
@@ -885,7 +890,7 @@ theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
       rw [hA]
       show offered.now.val ≤ _
       rw [clock, hf.now]
-      exact callTime.le)
+      exact nativeAt.le)
     (by rw [hA]; exact hf.cold_deferred) (by rw [hA]; exact hf.reports)
     (by
       rw [hA]
@@ -1071,9 +1076,9 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
   rw [pair] at remoteAddr localAddr pairNetwork
   obtain ⟨nativeClock, _, nativeTime, _, _⟩ :=
     TcpLayerStepClock.step_clock_spec mem base effective
-  have clockAtMax : nativeClock.val = max effective.val base.clock.val :=
+  have clockAtMax : nativeClock.val = max (callTime effective) base.clock.val :=
     nativeTime.trans (Nat.max_comm _ _)
-  have callTime : nativeClock.val = t := by
+  have nativeAt : nativeClock.val = t := by
     rw [clockAtMax, baseRel.clock_inv.clock_eq]
     exact clock
   let c : conn.Conn Bf Rn := { row with now := nativeClock }
@@ -1126,7 +1131,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
   have quietAtClock : ¬ (row.timers.wake ≤ nativeClock ∧ row.timers.wake < seq.FAR) := by
     rintro ⟨due, finite⟩
     have dueTime : row.timers.wake.val ≤ nativeClock.val := due
-    rw [callTime] at dueTime
+    rw [nativeAt] at dueTime
     exact quiet ⟨dueTime, finite⟩
   have nativeFind : Tcp.find_for mem { base with clock := nativeClock } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_) :=
@@ -1328,7 +1333,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
       tcpTsOffset key net' x.seg.header.dstPort x.seg.header.srcPort % 4294967296 := offset0
   have rttm : RttmOk net' (tcpLocalConfigOf config.receive_bytes key) a' inc.proto x :=
     synAck_rttmOk (c := c) (a := a') (p := inc.proto) (x := x) (seg := sg) config.receive_bytes
-      key net' rfl htv offset callTime.symm rfl specAckOn
+      key net' rfl htv offset nativeAt.symm rfl specAckOn
       specRstOff (fun hon => htsOk.trans hon) hadv htsHead htsv
   have receive : RecvOk net' (tcpLocalConfigOf config.receive_bytes key) a' inc.proto x :=
     recvOk_synAck_rttm net' _ a' inc.proto x noProc
@@ -1362,7 +1367,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
     intro e member te recorded
     have before := baseRel.clock_inv.host_time_le e member te recorded
     show te ≤ t
-    rw [← callTime, clockAtMax]
+    rw [← nativeAt, clockAtMax]
     exact Nat.le_trans before (Nat.le_max_right _ _)
   have entryTimes : ∀ e ∈ entries inc.log, e.time ≤ x.t :=
     TcpLayerTopRecoverable.entries_time_le_of_hostReads reads hostTimes matched.in_names inc
@@ -1437,7 +1442,11 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
       hedgeO, hcongA,
       hrttA, hgenA, hendsA, hnowA, hrepA, hretA, hdefA, hlimA, hiwA, hbufA, hsmss, hfinO, hsendK, hscK, hagK, hkaK,
       hprK, hecnK, hchK, hpaK, hkarnK, hlsK, hsackK, haoK, hisnK, hrtxK, hresK, hsetK, matchOf⟩ :=
-    TcpLayerTopHandshakeSynSentEstTextRun.synAck_fin_run_rowMatchesInc (hnoCong := hnoCong) (lwB := bufLaw laws)
+    TcpLayerTopHandshakeSynSentEstTextRun.synAck_fin_run_rowMatchesInc
+      (hres0 := TcpLayerTopRowSynSentResend.resend_no (row := row) (rowR.2.1.syn_sent state)
+        rowR.2.1.timer_resend_cursor rowR.2.2.2.first_owed rowR.1.lost_owed state una sent
+        bound.una_le_next)
+      (hnext0 := bound.next_le_max) (hnoCong := hnoCong) (lwB := bufLaw laws)
       (lwE := runsLaw laws) (l := l ++ prelude) (m := m)
       (urg := none) (x := x) (a' := a')
       matchedC state sent maxBound una early0 rbuf0 rfin0 fx.early_far hwf rttValid rttBounded
@@ -1450,7 +1459,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
       (TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump nativeClock oldClock rowR) matchedC state
       sent maxBound una fxc noProc traceOld pairNetwork
       (TcpLayerTopDataGeneralGoReactInputs.routes_of_rel baseRel reads list matched) ackSet lifted
-      good hf rttValid rttBounded hdata rfl rfl specAckOn specSynOn rfl hackw callTime.symm htsHead
+      good hf rttValid rttBounded hdata rfl rfl specAckOn specSynOn rfl hackw nativeAt.symm htsHead
       htv rfl htsOk entryTimes offset hports
   have hrttK : after.rtt = offered.rtt := hrttA
   have hcongK : after.congestion = offered.congestion := hcongA
@@ -1501,7 +1510,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
       by show after.incarnation.congestion.ssthresh.val = _; rw [hcongA],
       by show after.incarnation.congestion.mss.val = _; rw [hcongA]⟩
     hobsO noProc fx.bytes_zero hnoLoss hrp hcn fx.contains rfl noPendNew hest
-    hacks rfl specAckOn specSynOn rfl callTime.symm hws optionsRep.sp htsv hlas hackw hwin hflags
+    hacks rfl specAckOn specSynOn rfl nativeAt.symm hws optionsRep.sp htsv hlas hackw hwin hflags
     (fun h hv => by rw [stampsSome] at h; change spec.tsValues = [] at hv; rw [hv] at h; cases h)
   have matchedAfter := matchOf hnine
   -- The row clauses and the row-level half.
@@ -1550,7 +1559,7 @@ theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
       rw [hnowA]
       show offered.now.val ≤ _
       rw [clock, hf.now]
-      exact callTime.le)
+      exact nativeAt.le)
     (by rw [hdefA]; exact hf.cold_deferred) (by rw [hrepA]; exact hf.reports)
     (by
       rw [hretA]

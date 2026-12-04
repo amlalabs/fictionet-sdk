@@ -1,6 +1,7 @@
 import TcpLayerTopHandshakeSynRecvEndNextDefs
 import TcpLayerTopHandshakeSynRecvHostReads
 import TcpLayerTopDataRfc
+import TcpLayerTopClockFrame
 
 /-! # A record's log ends and the next one starts: host reading, clock, queues
 
@@ -155,8 +156,9 @@ theorem endNext_hostReads (H : EndNextStep mem laws config key s s' cs l now at_
     intro a ha ta hta
     have h1 := hclk.host_time_le a ha ta hta
     rw [H.xt]
-    show ta ≤ max now.val ((tcpHostForm config.receive_bytes key).latest l)
-    rw [← hclk.clock_eq]; omega
+    have h2 : ta ≤ (tcpHostForm config.receive_bytes key).latest l := by
+      rw [← hclk.clock_eq]; exact h1
+    exact Nat.le_trans h2 (Nat.le_max_right _ _)
   refine hostReads_snoc_end_next hR nm ⟨some inc.pair, none, .entry (.received x m)⟩ init inc d
     hnm H.cs_nm H.d_own H.follows H.d_pair H.d_not_ended
     H.reopens ?_ H.inc1_ok H.d_ok ?_ (fun t la h => by cases h) ?_ ?_ (fun t l b r p h => by cases h)
@@ -245,12 +247,9 @@ theorem endNext_clock (H : EndNextStep mem laws config key s s' cs l now at_ row
       (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) := by
   set r := tcpHostForm config.receive_bytes key
   set t := r.clock l now
-  have ht_val : t = max now.val s.clock.val := by
-    show (tcpHostForm config.receive_bytes key).clock l now = max now.val s.clock.val
-    unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
-    have hlat : (tcpHostForm config.receive_bytes key).latest l = s.clock.val := hclk.clock_eq.symm
-    change max now.val ((tcpHostForm config.receive_bytes key).latest l) = max now.val s.clock.val
-    rw [hlat]
+  have ht_val : t = max (callTime now) s.clock.val := by
+    show (tcpHostForm config.receive_bytes key).clock l now = max (callTime now) s.clock.val
+    rw [Rfc.clock, ← hclk.clock_eq]
   have hle_l : r.latest l ≤ t := latest_le_clock (config := config) (key := key) l now
   have hev_time : (endEv (slotRecordId at_ row) inc.pair x m).time = some t := by
     simp only [endEv, CallsEv.time, HostEv.time, Ev.time, Entry.time, H.xt]; rfl
@@ -262,44 +261,50 @@ theorem endNext_clock (H : EndNextStep mem laws config key s s' cs l now at_ row
         (config := config) (key := key) now he0 hte) ?_
     intro te hte
     rw [hev_time] at hte; exact (Option.some.inj hte).symm
-  exact
-    { key_eq := by rw [H.key_eq]; exact hclk.key_eq
-      non_decreasing := hnd
-      clock_eq := by rw [H.clk, hlat1, ht_val]
-      host_time_le := fun e0 he0 ta hta => by
-        rw [endNext_toHostLog, List.mem_append] at he0
-        rcases he0 with he0 | he0
-        · exact Nat.le_trans (hclk.host_time_le e0 he0 ta hta) (by rw [H.clk]; omega)
-        · simp only [List.mem_singleton] at he0; subst he0
-          simp only [HostEv.time, Ev.time, Entry.time, Option.some.injEq] at hta
-          rw [← hta, H.xt]; change t ≤ s'.clock.val; rw [ht_val, H.clk]
-      owed_cap_pos := by rw [H.owed]; exact hclk.owed_cap_pos
-      owed_cap_ok := by rw [H.owed]; exact hclk.owed_cap_ok
-      owed_len_le := by rw [H.owed, H.owed_len]; exact hclk.owed_len_le
-      owed_start_lt := by rw [H.owed, H.owed_start]; exact hclk.owed_start_lt
-      turn_bound := fun n hn hpos => by
-        rw [H.turn]; exact hclk.turn_bound n (by rw [← H.count]; exact hn) hpos
-      deferred_clock := fun hdm => by
-        rw [H.deferred_at, H.clk]
-        exact Nat.le_trans (hclk.deferred_clock (by rw [← H.deferred_mask]; exact hdm)) (by omega)
-      row_now_le := fun i r0 hs' => by
-        rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-        · exact H.now_le
-        · exact Nat.le_trans (hclk.row_now_le i r0 hs) (by rw [H.clk]; omega)
-      row_ecn_hold_clock := fun i r0 hs' => by
-        rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, old⟩
-        · rcases H.next_state with listens | waits
-          · intro four
-            rw [listens] at four
-            exact four.elim
-          · exact EcnHoldClock.of_time_wait waits
-        · exact (hclk.row_ecn_hold_clock i r0 old).clock_mono (by rw [H.clk]; exact Nat.le_max_right _ _)
-      row_fresh_isn := fun i r0 hs' => by
-        rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, old⟩
-        · rcases H.next_state with listens | waits
-          · exact FreshIsnClock.of_state_eq listens ⟨nofun, nofun⟩
-          · exact FreshIsnClock.of_time_wait waits
-        · exact (hclk.row_fresh_isn i r0 old).clock_mono (by rw [H.clk]; exact Nat.le_max_right _ _) }
+  refine hclk.frame [.log, .clock, .rows] ?_ ?_
+  · clock_same
+    case key => exact H.key_eq
+    case clockLe => rw [H.clk]; omega
+    case owed => exact H.owed
+    case owedLen => exact H.owed_len
+    case owedStart => exact H.owed_start
+    case turn => exact H.turn
+    case count => exact H.count
+    case deferredMask => exact H.deferred_mask
+    case deferredAt => exact H.deferred_at
+  · clock_rest
+    case clock_lt_far => rw [H.clk]; exact hclk.call_max_lt_far now
+    case non_decreasing => exact hnd
+    case clock_eq => rw [H.clk, hlat1, ht_val]
+    case host_time_le =>
+      intro e0 he0 ta hta
+      rw [endNext_toHostLog, List.mem_append] at he0
+      rcases he0 with he0 | he0
+      · exact Nat.le_trans (hclk.host_time_le e0 he0 ta hta) (by rw [H.clk]; omega)
+      · simp only [List.mem_singleton] at he0; subst he0
+        simp only [HostEv.time, Ev.time, Entry.time, Option.some.injEq] at hta
+        rw [← hta, H.xt]; change t ≤ s'.clock.val; rw [ht_val, H.clk]
+    case row_now_le =>
+      intro i r0 hs'
+      rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
+      · exact H.now_le
+      · exact Nat.le_trans (hclk.row_now_le i r0 hs) (by rw [H.clk]; omega)
+    case row_ecn_hold_clock =>
+      intro i r0 hs'
+      rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, old⟩
+      · rcases H.next_state with listens | waits
+        · intro four
+          rw [listens] at four
+          exact four.elim
+        · exact EcnHoldClock.of_time_wait waits
+      · exact (hclk.row_ecn_hold_clock i r0 old).clock_mono (by rw [H.clk]; exact Nat.le_max_right _ _)
+    case row_fresh_isn =>
+      intro i r0 hs'
+      rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, old⟩
+      · rcases H.next_state with listens | waits
+        · exact FreshIsnClock.of_state_eq listens ⟨nofun, nofun⟩
+        · exact FreshIsnClock.of_time_wait waits
+      · exact (hclk.row_fresh_isn i r0 old).clock_mono (by rw [H.clk]; exact Nat.le_max_right _ _)
 
 /-! ## `HostQueueInv` -/
 

@@ -127,6 +127,7 @@ theorem link_arrive_ne_held {M A N O N6 R6 Ow : Type}
   unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
     fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
   dsimp only
+  apply bind_ne_ok_of; intro now1
   cases hm_med : t.medium with
   | Ethernet =>
     simp only [Std.bind_tc_ok, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]

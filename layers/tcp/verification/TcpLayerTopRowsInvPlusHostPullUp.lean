@@ -72,7 +72,7 @@ private theorem rowsWitnessAt_of_pull_up
     {now1 : U64} {t' tr : Rw} {i : Usize} {r : conn.Conn Bf Rn}
     {rep : conn.Report} {rs : conn.Reports}
     {tr' : fictionet_interface_streams.tcp.TcpReport}
-    (hnow : s.clock.val ≤ now1.val)
+    (hnow : s.clock.val ≤ now1.val) (hfar : now1.val < seq.FAR.val)
     (hsk : TcpLayerTopClosePull.Skimmed mem s.rows tr 0 i.val)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some r))
     (hpend : r.reports.pending = true)
@@ -104,7 +104,7 @@ private theorem rowsWitnessAt_of_pull_up
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t', reports_owed := s.reports_owed }
   let l' : List (CallsEv Msg) := l ++ [ev]
   obtain ⟨prs, prs', hprs, hnd, hrem, hRel'⟩ :=
-    TcpLayerTopClosePullStep.rel_pull_up rel hnow hsk hrow hpend htake hct hrows' htr hsro tEv htEv hlt
+    TcpLayerTopClosePullStep.rel_pull_up rel hnow hfar hsk hrow hpend htake hct hrows' htr hsro tEv htEv hlt
   obtain ⟨hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := witness
   have hcountEq : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows := hct.trans hsk.1
@@ -450,18 +450,20 @@ private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     · intro e he; cases he
     · simpa using witness
   · obtain ⟨count, hcount, -⟩ := witness.2.1.1.count_ok
-    let now1 : U64 := if s.clock.val < now.val then now else s.clock
-    have hnow1Val : now1.val = max s.clock.val now.val := by
+    let now1 : U64 := if s.clock.val < (TcpLayerStepClock.clockAt now).val then TcpLayerStepClock.clockAt now else s.clock
+    have hnow1Val : now1.val = max s.clock.val (callTime now) := by
+      have := TcpLayerStepClock.clockAt_val now
       dsimp only [now1]; split <;> omega
     have hnow1Clk : now1.val = (tcpHostForm config.receive_bytes key).clock l now := by
       rw [hnow1Val, H.clock_inv.clock_eq]
-      change max ((tcpHostForm config.receive_bytes key).latest l) now.val =
-        max now.val ((tcpHostForm config.receive_bytes key).latest l)
+      change max ((tcpHostForm config.receive_bytes key).latest l) (callTime now) =
+        max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
       omega
     have hnowLe : s.clock.val ≤ now1.val := by omega
+    have hfar : now1.val < seq.FAR.val := by rw [hnow1Clk]; exact H.clock_inv.call_lt_far now
     have hlt : (tcpHostForm config.receive_bytes key).latest l ≤ now1.val := by
       rw [← H.clock_inv.clock_eq]; exact hnowLe
-    have hs1 : (if s.clock.val < now.val then { s with clock := now } else s) =
+    have hs1 : (if s.clock.val < (TcpLayerStepClock.clockAt now).val then { s with clock := TcpLayerStepClock.clockAt now } else s) =
         { s with clock := now1 } := by
       dsimp only [now1]; split <;> rfl
     rw [hs1] at hspec
@@ -475,7 +477,7 @@ private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     rcases hout with ⟨rfl, rfl, hsk⟩ |
       ⟨i, r0, rep, rs, tr, -, -, hsk, hrow, hpend, -, htake, hct, hrows', rfl, tr', htr, rfl⟩
     · let tEv := (tcpHostForm config.receive_bytes key).clock l now
-      have hRel' := TcpLayerTopClosePullStep.rel_pull_nothing H.toRel hnowLe hcount hsk
+      have hRel' := TcpLayerTopClosePullStep.rel_pull_nothing H.toRel hnowLe hfar hcount hsk
         tEv hnow1Clk.symm (Nat.le_max_right _ _)
       have hrowEq : ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t' j =
           mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j :=
@@ -502,7 +504,7 @@ private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     · let rr : fictionet_interface_streams.tcp.TcpRowReport :=
         { «name» := { row := i, generation := r0.generation }, report := tr' }
       obtain ⟨prs, prs', hprs, hndSlot, hrem, rel', witness', frame⟩ :=
-        rowsWitnessAt_of_pull_up H.toRel witness hnowLe hsk hrow hpend htake hct hrows' htr hro
+        rowsWitnessAt_of_pull_up H.toRel witness hnowLe hfar hsk hrow hpend htake hct hrows' htr hro
           ((tcpHostForm config.receive_bytes key).clock l now) hnow1Clk.symm (Nat.le_max_right _ _)
       refine ⟨.Up (.Report rr), { s with clock := now1, rows := t', reports_owed := s.reports_owed },
         [.pullReport ((tcpHostForm config.receive_bytes key).clock l now)
@@ -548,7 +550,7 @@ theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
   have hlt : (tcpHostForm config.receive_bytes key).latest (l ++ es) ≤ t' := Nat.le_max_right _ _
   have hneu : TcpLayerTopCloseLog.Neutral (.upperRefusal t') :=
     ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h0 => nomatch h0⟩
-  have hnow_le : now.val ≤ (tcpHostForm config.receive_bytes key).latest (l ++ es) := by
+  have hnow_le : Machines.callTime now ≤ (tcpHostForm config.receive_bytes key).latest (l ++ es) := by
     have hes_ne : es ≠ [] := by
       intro hnil
       have hku := hPlus'.kept.up
@@ -579,7 +581,7 @@ theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         (List.mem_append_right _ hmem) t0 ht0
       rw [ht0eq] at hle0
       rw [← hes]
-      exact Nat.le_trans (Nat.le_max_left now.val _) hle0
+      exact Nat.le_trans (Nat.le_max_left (Machines.callTime now) _) hle0
   have ht'_eq : t' = (tcpHostForm config.receive_bytes key).latest (l ++ es) := by
     dsimp only [t', Machines.Rfc.clock]; omega
   have hclk_eq : s'.clock.val =
@@ -587,7 +589,7 @@ theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     rw [show l ++ es ++ [.upperRefusal t'] = (l ++ es) ++ [.upperRefusal t'] from rfl,
       TcpLayerTopCloseLog.latest_append, TcpLayerTopCloseLog.latest_single]
     change s'.clock.val = max ((tcpHostForm config.receive_bytes key).latest (l ++ es)) t'
-    rw [hPlus'.clock_inv.clock_eq, ht'_eq, Nat.max_self]
+    rw [hPlus'.clock_inv.clock_eq, ht'_eq]; clock_max
   have hk' : Kept (tcpHostForm config.receive_bytes key) tcpReading
       (l ++ es ++ [.upperRefusal t']) (h ++ [.up (.record x), .above (.refusal why)]) := by
     obtain ⟨hal, hbe, hab, hu, hd⟩ := hPlus'.kept
@@ -645,7 +647,7 @@ theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       ⟨hhh, hho, hhp, fun _ _ hx => List.mem_append_left _ hx, hk'.allowed.2.2.2.1,
         fun hrec => TcpLayerTopCloseLog.recoverable_drop_neutral config.receive_bytes key hneu
           (fun _ _ h0 => nomatch h0) hlatle hrec⟩
-      hclk_eq (by simpa [pulled, List.append_assoc] using hk')
+      hclk_eq hPlus'.clock_inv.clock_lt_far (by simpa [pulled, List.append_assoc] using hk')
     simpa [pulled, List.append_assoc] using hf
   have witness'' := rowsWitnessAt_of_same_rows_same_hostLog witness' rfl (fun _ _ => Iff.rfl)
     hhh (Nat.le_refl _) (fun _ _ hx => List.mem_append_left _ hx)

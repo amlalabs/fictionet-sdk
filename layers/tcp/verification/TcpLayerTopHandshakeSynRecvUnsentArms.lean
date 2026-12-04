@@ -209,7 +209,7 @@ theorem unsent_arm_nonProc_taken {mem : memory.Memory M Bf Rn Rw Ow}
     (fun rs' hrs' => by rw [uenv.rcv] at hrs'; obtain rfl := Option.some.inj hrs'; rfl)
     hxt hb hfits hretR hdisp hchallenge
     (fun net' hnet' => by rw [hnet] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvN)
-    (by show s2.clock.val = max now.val s.clock.val; rw [F.clock2]; exact F.eff_eq)
+    (by show s2.clock.val = max (callTime now) s.clock.val; rw [F.clock2]; exact F.eff_eq)
     F.owed F.owed_start F.owed_len F.key_eq F.turn
     (by
       show (row.reports.pending || s2.reports_owed) = s.reports_owed
@@ -378,7 +378,7 @@ theorem unsent_arm_reset_taken {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [uenv.phase]; intro h0; cases h0) hcs_nm hm rfl
     hxt hb hfits hretR hdisp (by simp [ChallengeArrivalOk, openRx])
     (fun net' hnet' => by rw [hnet] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvN)
-    (by show s2.clock.val = max now.val s.clock.val; rw [F.clock2]; exact F.eff_eq)
+    (by show s2.clock.val = max (callTime now) s.clock.val; rw [F.clock2]; exact F.eff_eq)
     F.owed F.owed_start F.owed_len F.key_eq F.turn rfl
     F.advice_owed F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) (F.back_at _)
     rfl rfl
@@ -513,7 +513,7 @@ theorem unsent_replyRst_step_rel
         openedPassively (entries inc.log ++ [.received x m]) = true →
           returnRoutes (entries inc.log ++ [.received x m]) ≠ [] →
           ∃ r ∈ returnRoutes (entries inc.log ++ [.received x m]), more.sourceRoute = some r)
-    (hs'_clk : s'.clock.val = max now.val s.clock.val)
+    (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_start : s'.owed_start = s.owed_start)
     (hs'_cap : ((owedLaw laws).view s'.owed).length = ((owedLaw laws).view s.owed).length)
     (hs'_len : s'.owed_len.val = s.owed_len.val + 1)
@@ -552,11 +552,11 @@ theorem unsent_replyRst_step_rel
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hph : phase inc.agreed inc.proto ≠ .start := by
     rw [hmatch0.phase_eq]; unfold rowPhase; rw [hst]; simp
-  have ht_val : t = max now.val s.clock.val := by
-    show (tcpHostForm config.receive_bytes key).clock l now = max now.val s.clock.val
+  have ht_val : t = max (callTime now) s.clock.val := by
+    show (tcpHostForm config.receive_bytes key).clock l now = max (callTime now) s.clock.val
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
     have hlat : (tcpHostForm config.receive_bytes key).latest l = s.clock.val := hclk.clock_eq.symm
-    change max now.val ((tcpHostForm config.receive_bytes key).latest l) = max now.val s.clock.val
+    change max (callTime now) ((tcpHostForm config.receive_bytes key).latest l) = max (callTime now) s.clock.val
     rw [hlat]
   have hnow_le_t : s.clock.val ≤ t := by rw [ht_val]; omega
   have hss := hmatch0.state_sync hft
@@ -976,7 +976,7 @@ theorem unsent_arm_replyRst0_full {mem : memory.Memory M Bf Rn Rw Ow}
   -- The log gains a clock tick; the host is `s` at clock `eff` with the row's clock moved.
   let t := (tcpHostForm config.receive_bytes key).clock l now
   let ev : CallsEv Msg := .clockTick t
-  have heff : eff.val = max s.clock.val now.val := by rw [F.eff_eq, Nat.max_comm]
+  have heff : eff.val = max s.clock.val (callTime now) := by rw [F.eff_eq, Nat.max_comm]
   obtain ⟨hRel1, hAt, hOT⟩ := TcpLayerTopHandshakeSpecs.step_noop_event
     (xs := [.offered (.Upward (.Transport proto dg))]) now eff ev hRel heff
     rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ hc => by simp [ev] at hc)

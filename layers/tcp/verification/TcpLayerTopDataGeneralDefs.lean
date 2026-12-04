@@ -1,4 +1,6 @@
 import TcpLayerTopInv
+import TcpLayerTopClockFrame
+import TcpLayerStepClock
 
 /-! # Phase 2 general path: the route and observational host equality (`TcpLayerTopDataGeneralDefs`)
 
@@ -52,9 +54,9 @@ def GeneralTake {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     syns_of dg = ok sy ∧
     (ce_of net dg = ok true ∨
       (ce_of net dg = ok false ∧
-        ∃ s0, TcpObsEq mem s0 (if now > s.clock then { s with clock := now } else s) ∧
+        ∃ s0, TcpObsEq mem s0 (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
           ∀ arr sg, Tcp.take_general mem s0 net bytes sy false
-              (if now > s.clock then now else s.clock) = ok (arr, sg) →
+              (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) = ok (arr, sg) →
             ∃ sf, Tcp.take mem s net bytes sy now = ok (arr, sf) ∧ TcpObsEq mem sf sg))
 
 set_option hygiene false in
@@ -100,22 +102,13 @@ theorem tcpTopRel_of_obsEq_with_records {M Bf Rn Rw Ow : Type}
     unfold ActiveRowOwns
     rw [hS]
   obtain ⟨hkept, hclk, hq, _, noWireClose, noRttCleared, openFirst⟩ := hrel
-  have nextClock : ClockInv mem laws config.receive_bytes key a l :=
-      { key_eq := hclk.key_eq
-        non_decreasing := hclk.non_decreasing
-        clock_eq := hclk.clock_eq
-        host_time_le := hclk.host_time_le
-        owed_cap_pos := hclk.owed_cap_pos
-        owed_cap_ok := hclk.owed_cap_ok
-        owed_len_le := hclk.owed_len_le
-        owed_start_lt := hclk.owed_start_lt
-        turn_bound := fun n hn hpos => hclk.turn_bound n
-          (by show mem.fictionet_corelayerRowsSelf_RowsConnInst.count R = ok n
-              rw [← hcnt]; exact hn) hpos
-        deferred_clock := hclk.deferred_clock
-        row_now_le := by xfer hclk.row_now_le
-        row_ecn_hold_clock := by xfer hclk.row_ecn_hold_clock
-        row_fresh_isn := by xfer hclk.row_fresh_isn }
+  have nextClock : ClockInv mem laws config.receive_bytes key a l := by
+    refine hclk.frame [.rows] ?_ ?_
+    · clock_same
+    · clock_rest
+      case row_now_le => xfer hclk.row_now_le
+      case row_ecn_hold_clock => xfer hclk.row_ecn_hold_clock
+      case row_fresh_isn => xfer hclk.row_fresh_isn
   have nextQueue : HostQueueInv mem laws a l :=
       { owed_match := by xfer hq.owed_match
         deferred_rows_sync := by xfer hq.deferred_rows_sync

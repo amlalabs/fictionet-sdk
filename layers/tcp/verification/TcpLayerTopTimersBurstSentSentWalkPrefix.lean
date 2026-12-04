@@ -35,7 +35,9 @@ theorem sent_walk_prefix_karn {B E : Type}
     (_hs5_eq : self5 = { self4 with
         incarnation.ack_owed := self5.incarnation.ack_owed, incarnation.last_ack_sent := self5.incarnation.last_ack_sent,
         incarnation.timers := { self4.incarnation.timers with ack := self5.incarnation.timers.ack },
-        incarnation.send := { self4.incarnation.send with next := next1, max := max1 }, incarnation.recv := self5.incarnation.recv })
+        incarnation.send := { self4.incarnation.send with next := next1, max := max1 }, incarnation.recv := self5.incarnation.recv,
+        incarnation.send_cold := { self4.incarnation.send_cold with
+          first_syn_ack := self5.incarnation.send_cold.first_syn_ack } })
     (_hs1_keeps :
       (c.incarnation.resend = .No → self1.incarnation.resend = .No) ∧
       (built.plan.text = 0#u64 → output.Conn.resend_waits iR iM eR eM c built.plan = ok true →
@@ -217,7 +219,8 @@ theorem sent_walk_prefix_karn {B E : Type}
         incarnation.ack_owed := self5.incarnation.ack_owed, incarnation.last_ack_sent := self5.incarnation.last_ack_sent,
         incarnation.timers := { self4.incarnation.timers with ack := self5.incarnation.timers.ack },
         incarnation.send := { self4.incarnation.send with next := next1, max := max1 },
-        incarnation.recv := self5.incarnation.recv } ∧
+        incarnation.recv := self5.incarnation.recv, incarnation.send_cold := { self4.incarnation.send_cold with
+          first_syn_ack := self5.incarnation.send_cold.first_syn_ack } } ∧
       ((built.plan.flags &&& arrive.ACK) ≠ 0#u8 → self5.incarnation.ack_owed = false ∧ self5.incarnation.timers.ack = seq.FAR) ∧
       ((built.plan.flags &&& arrive.ACK) = 0#u8 → self5.incarnation.ack_owed = c.incarnation.ack_owed ∧ self5.incarnation.timers.ack = c.incarnation.timers.ack ∧
         self5.incarnation.recv = c.incarnation.recv) := by
@@ -238,7 +241,9 @@ theorem sent_walk_prefix_karn {B E : Type}
           incarnation.ack_owed := false, incarnation.last_ack_sent := self4.incarnation.recv.next,
           incarnation.timers := { self4.incarnation.timers with ack := seq.FAR },
           incarnation.send := { self4.incarnation.send with next := next1, max := max1 },
-          incarnation.recv := c_ack.recv } := by
+          incarnation.recv := c_ack.recv,
+          incarnation.send_cold := { self4.incarnation.send_cold with
+            first_syn_ack := c_ack.send_cold.first_syn_ack } } := by
         split at hc_ack
         · have hf := offered_syn_fields iR iM eR eM _ c_ack _ hc_ack
           rw [hf, hi4_far]
@@ -298,7 +303,9 @@ theorem sent_walk_prefix {B E : Type}
     (_hs5_eq : self5 = { self4 with
         incarnation.ack_owed := self5.incarnation.ack_owed, incarnation.last_ack_sent := self5.incarnation.last_ack_sent,
         incarnation.timers := { self4.incarnation.timers with ack := self5.incarnation.timers.ack },
-        incarnation.send := { self4.incarnation.send with next := next1, max := max1 }, incarnation.recv := self5.incarnation.recv })
+        incarnation.send := { self4.incarnation.send with next := next1, max := max1 }, incarnation.recv := self5.incarnation.recv,
+        incarnation.send_cold := { self4.incarnation.send_cold with
+          first_syn_ack := self5.incarnation.send_cold.first_syn_ack } })
     (_hs1_keeps :
       (c.incarnation.resend = .No → self1.incarnation.resend = .No) ∧
       (built.plan.text = 0#u64 → output.Conn.resend_waits iR iM eR eM c built.plan = ok true →

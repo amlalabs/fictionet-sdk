@@ -1,4 +1,5 @@
 import TcpLayerTopStreamClosed
+import TcpLayerTopSackNewest
 import TcpLayerTopHandshakeSynSentCrossingRowOk
 import TcpLayerTopHandshakeSynSentEstFields
 import TcpLayerTopHandshakeSynSentCrossingOffers
@@ -7,6 +8,7 @@ import TcpLayerTopCloseArriveOpenFinRfc
 import TcpLayerTopHandshakeSynSentDropSpec
 import TcpLayerTopHandshakeSynSentAgreedOk
 import TcpLayerTopDataArriveRfcCoreNonProcess
+import TcpLayerTopPeerWsOffered
 
 /-! # SYN-SENT crossing `<SYN>`: the fields of the SYN-RECEIVED row's match
 
@@ -693,8 +695,7 @@ theorem crossing_agreed_scaling_sync (hnp : NoProc inc.proto) (hact : x.d.action
   intro _ _
   rw [TcpLayerTopHandshakeSynSentAgreedOk.peerSyns_snoc_syn hnp hact hsyn]
   refine ⟨?_, fun hon => ?_, fun hst => ?_⟩
-  · have e : ([x.seg].any fun s => !s.wsValues.isEmpty) = !x.seg.wsValues.isEmpty := by simp
-    rw [e, hscale]
+  · rw [TcpLayerTopPeerWsOffered.peerWsOffered_singleton, hscale]
     cases x.seg.wsValues.isEmpty <;> simp
   · obtain ⟨sc, hsc, h⟩ := hshift hon
     exact ⟨x.seg, List.mem_singleton_self _, sc, hsc, h⟩
@@ -949,7 +950,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact crossing_no_owed_rst hm hnp hact
   · exact crossing_no_pending_obl hno
   · exact crossing_phase_eq hs hnp hact hackf hsyn hinit hfin hst'
@@ -1024,6 +1025,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     exact StreamClosed.noCong_snoc hnoCong
       (fun h => by unfold twLive at h; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and] at h; cases h)
       (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false _ hnp)
+  · exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero (by rw [hearly]; rfl)
 
 end
 

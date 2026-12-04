@@ -215,11 +215,7 @@ theorem closing_public_take_general {M Bf Rn Rw Ow : Type}
   intro r after run
   have rerun : Tcp.take_general mem { s with clock := effNow s now, rows := rows } net bytes sy ce
       (effNow s now) = Tcp.take_general mem start net bytes sy ce now := by
-    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_ite]
-    by_cases later : now > s.clock
-    · have notLater : ¬ now > now := Nat.lt_irrefl _
-      simp only [effNow, later, ↓reduceIte, notLater, start, bind_ok, uncurry_apply_pair]
-    · simp only [effNow, later, ↓reduceIte, lt_irrefl, start, bind_ok, uncurry_apply_pair]
+    exact (TcpLayerStepClock.take_general_step mem start net bytes sy ce now).symm
   rw [input]
   exact takes_arrive_of_take_with_ce mem s after now proto dg addresses network datagram syns readCe
     (raw.trans (rerun.trans run)) (unicast _ _ _ _ _ input addresses network)
@@ -552,9 +548,8 @@ theorem closing_after_closing_tick_lookup {M Bf Rn Rw Ow : Type}
     exact Or.inl ⟨j, listener, different, listenerSlot, listening, found⟩
   · refine Or.inr ⟨noMatch, ?_, ?_, ?_⟩
     · have afterClock : after.clock = clock := frame.clock.trans (stepped_clock s now)
-      have stepAfter : Tcp.step_clock mem after clock = ok (clock, after) := by
-        simpa only [effNow, stepped, afterClock, lt_irrefl, ↓reduceIte] using
-          step_clock_eq mem after clock
+      have stepAfter : Tcp.step_clock mem after clock = ok (clock, after) :=
+        TcpLayerStepClock.step_clock_at_clock mem afterClock
       intro ce canContinue
       exact TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
         s steppedHost after net bytes sy ce now clock decoded seg i step stepAfter
@@ -1357,7 +1352,7 @@ theorem arrive_closing_due_idle_close {M Bf Rn Rw Ow : Type}
   have effEq : effNow start now = effNow s now := rfl
   have ⟨_, _, _, _, _, _, _, _, _, dec0, _, _, startFind, startSlot, _⟩ := observed
   obtain ⟨_, reads, startRows, notBefore, dueBefore⟩ := startRel.witness
-  let clockEvents : List (CallsEv Msg) := if now > start.clock then [.clockTick now.val] else []
+  let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > start.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   obtain ⟨step, sameRows, sameClock, clockTime, steppedRel, steppedReads,
     steppedRows, steppedNotBefore, steppedDue, atClock, onTimeClock⟩ :=
       TcpLayerTopTimersReset.step_clock_rel_with_reads now startRel reads startRows notBefore dueBefore
@@ -1439,7 +1434,7 @@ theorem arrive_closing_due_r2_close {M Bf Rn Rw Ow : Type}
   have effEq : effNow start now = effNow s now := rfl
   have ⟨_, _, _, _, _, _, _, _, _, dec0, _, _, startFind, startSlot, _⟩ := observed
   obtain ⟨_, reads, startRows, notBefore, dueBefore⟩ := startRel.witness
-  let clockEvents : List (CallsEv Msg) := if now > start.clock then [.clockTick now.val] else []
+  let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > start.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   obtain ⟨step, sameRows, sameClock, clockTime, steppedRel, steppedReads,
     steppedRows, steppedNotBefore, steppedDue, atClock, onTimeClock⟩ :=
       TcpLayerTopTimersReset.step_clock_rel_with_reads now startRel reads startRows notBefore dueBefore
@@ -1581,7 +1576,7 @@ theorem arrive_closing_due_closed {M Bf Rn Rw Ow : Type}
     have effEq : effNow start now = effNow s now := rfl
     have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, startSlot, _⟩ := observed
     obtain ⟨cs, reads, startRows, notBefore, dueBefore⟩ := startRel.witness
-    let clockEvents : List (CallsEv Msg) := if now > start.clock then [.clockTick now.val] else []
+    let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > start.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     obtain ⟨step, sameRows, sameClock, clockTime, steppedRel, steppedReads,
       steppedRows, steppedNotBefore, steppedDue, atClock, onTimeClock⟩ :=
         TcpLayerTopTimersReset.step_clock_rel_with_reads now startRel reads startRows notBefore dueBefore

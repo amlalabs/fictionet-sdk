@@ -1401,9 +1401,12 @@ theorem rowMatchesInc_unsent_of_emit {Bf Rn : Type} {occ : Bool}
     cases f <;> first | rfl | cases hit
   subst f
   intro four r member
-  rcases hm.owed_sync four r member with ack | data | ⟨rfl, nextIss⟩
+  rcases hm.owed_sync four r member with ack | ⟨rfl, owed, nextMax, rest⟩ | ⟨rfl, nextIss⟩
   · exact Or.inl ack
-  · exact Or.inr (Or.inl data)
+  · refine Or.inr (Or.inl ⟨rfl, owed, ?_, rest⟩)
+    change (unsentAfterSent occ after).incarnation.send.next = after.incarnation.send.max
+    cases recovery : refusalPhase occ after <;>
+      simp only [unsentAfterSent, recovery] <;> exact nextMax
   · by_cases timeWait : after.state = .TimeWait
     · refine Or.inr (Or.inr ⟨rfl, ?_⟩)
       have unaMax := congrArg UScalar.val (hm.tw_una_max timeWait)

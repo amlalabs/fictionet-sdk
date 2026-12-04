@@ -303,7 +303,7 @@ theorem unsent_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
     (inactive : row.incarnation.send_cold.crossing ≠ .Awaited)
-    (hwake : ¬ (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR))
+    (hwake : ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR))
     (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
     (hsource_eq : segIn.facts.sourceUnspecified = unspecifiedSource (tcpToAddr srcA))
     (hnot_broadcast : segIn.facts.broadcastDestination = false)
@@ -433,7 +433,7 @@ theorem unsent_route {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
     (rel : TcpTopRel mem laws config key s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (due : SynRecvRoute mem laws config key s l h now
-      (fun row => row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR))
+      (fun row => row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR))
     (hfresh : ∀ (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row →
       row.state = .SynReceived → row.send.max = row.send.iss →
       row.recv.edge.val - row.recv.next.val ≤ 65535 ∧ row.incarnation.send_cold.crossing ≠ .Awaited)
@@ -447,7 +447,7 @@ theorem unsent_route {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
     SynRecvRoute mem laws config key s l h now (fun row => row.send.max.val ≤ row.send.iss.val) := by
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state unsent
-  by_cases wake : row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR
+  by_cases wake : row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR
   · exact due proto dg src dst net bytes decoded sy slot row addresses network datagram decode
       unicast syns ignore find selected state wake
   -- SND.MAX = ISS (`slot_wf`: ISS =< SND.MAX).

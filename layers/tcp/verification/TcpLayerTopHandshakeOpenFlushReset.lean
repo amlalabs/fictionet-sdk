@@ -7,6 +7,7 @@ import TcpLayerTopHandshakeOpenListen
 import TcpLayerTopDataRelOnTime
 import Endpoints
 import TcpLayerTopHandshakeOpenEraseAbort
+import TcpLayerTopClockFrame
 
 /-! # TcpLayerTopHandshakeOpen: Tcp.flush_row_reset on a CLOSED row with Reset.Owed -/
 
@@ -72,7 +73,7 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     (ends : conn.Ends) (sq : U32) (tos : U8) (hop : Option U8)
     (ts_p : Bool) (ts_v ts_e : U32)
     (hRel : TcpTopRel mem laws config key s l h)
-    (heff : eff.val = max s.clock.val now.val)
+    (heff : eff.val = max s.clock.val (callTime now))
     (hslot : SlotSome mem s at_ row)
     (hcl : row.state = .Closed)
     (hrst : row.reset = conn.Reset.Owed ends sq tos hop ts_p ts_v ts_e)
@@ -152,7 +153,7 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
   have hlat_eq : r.latest (l ++ [ev_fl]) = t := latest_append_eq_clock l ev_fl now rfl
   have hclk_eq : eff.val = r.latest (l ++ [ev_fl]) := by
     rw [hlat_eq, heff, hRel.clock_inv.clock_eq]
-    show max (r.latest l) now.val = max now.val (r.latest l); exact Nat.max_comm _ _
+    show max (r.latest l) (callTime now) = max (callTime now) (r.latest l); exact Nat.max_comm _ _
   have hclk_le : s.clock.val ≤ eff.val := by rw [heff]; exact Nat.le_max_left _ _
   obtain ⟨ost, host_eq, host_len, host_ring, host_nd, host_ab1, host_ab2⟩ := hRel.host_queue.owed_match
   obtain ⟨entry, hentry_mem, hentry_match⟩ := host_ab2 at_ row ends sq tos hop ts_p ts_v ts_e hslot hrst
@@ -319,36 +320,40 @@ theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
         no_wire_close := hthl.symm ▸ hRel.no_wire_close
         no_rtt_cleared := hthl.symm ▸ hRel.no_rtt_cleared
         open_first := hthl.symm ▸ hRel.open_first
-        clock_inv :=
-          { key_eq := hf_key.trans hRel.clock_inv.key_eq
-            non_decreasing := hnd'
-            clock_eq := by rw [hfl_clk]; exact hclk_eq
-            host_time_le := fun e he ta hta => by
+        clock_inv := by
+          refine hRel.clock_inv.frame [.log, .clock, .owed, .owedLen, .rows] ?_ ?_
+          · clock_same
+            case clockLe => rw [hfl_clk]; exact hclk_le
+          · clock_rest
+            case clock_lt_far => rw [hfl_clk, heff]; exact hRel.clock_inv.max_call_lt_far now
+            case owed_cap_pos => rw [hf_cap]; exact hRel.clock_inv.owed_cap_pos
+            case owed_cap_ok => rw [hf_cap]; exact hRel.clock_inv.owed_cap_ok
+            case owed_start_lt => rw [hf_cap, hf_os]; exact hRel.clock_inv.owed_start_lt
+            case non_decreasing => exact hnd'
+            case clock_eq => rw [hfl_clk]; exact hclk_eq
+            case host_time_le =>
+              intro e he ta hta
               rw [hthl] at he; rw [hfl_clk]
               exact Nat.le_trans (hRel.clock_inv.host_time_le e he ta hta) hclk_le
-            owed_cap_pos := by rw [hf_cap]; exact hRel.clock_inv.owed_cap_pos
-            owed_cap_ok := by rw [hf_cap]; exact hRel.clock_inv.owed_cap_ok
-            owed_len_le := by rw [hf_cap, hf_len]; dsimp only [s_mid, s1]; omega
-            owed_start_lt := by rw [hf_cap, hf_os]; exact hRel.clock_inv.owed_start_lt
-            turn_bound := fun n hn hpos => by
-              rw [hf_turn]; exact hRel.clock_inv.turn_bound n (hcnt_fl.symm.trans hn) hpos
-            deferred_clock := fun hne => by
-              rw [hf_da, hfl_clk]; exact Nat.le_trans (hRel.clock_inv.deferred_clock (by rwa [← hf_dm])) hclk_le
-            row_now_le := fun j rj hsj => by
+            case owed_len_le => rw [hf_cap, hf_len]; dsimp only [s_mid, s1]; omega
+            case row_now_le =>
+              intro j rj hsj
               rw [hfl_clk]
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · exact Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) hclk_le
               · exact Nat.le_trans (hRel.clock_inv.row_now_le j rj hsj) hclk_le
-            row_ecn_hold_clock := fun j rj hsj => by
+            case row_ecn_hold_clock =>
+              intro j rj hsj
               rw [hfl_clk]
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · exact fun four => False.elim four
               · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le
-            row_fresh_isn := fun j rj hsj => by
+            case row_fresh_isn =>
+              intro j rj hsj
               rw [hfl_clk]
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · exact FreshIsnClock.of_no_four fun four => four
-              · exact (hRel.clock_inv.row_fresh_isn j rj hsj).clock_mono hclk_le }
+              · exact (hRel.clock_inv.row_fresh_isn j rj hsj).clock_mono hclk_le
         host_queue :=
           { owed_match := by
               refine ⟨ost', host'_eq, by simp [ost', host_len, hf_len, s_mid, s1], ?_,

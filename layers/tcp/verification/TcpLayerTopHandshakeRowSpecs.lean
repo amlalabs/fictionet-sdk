@@ -4,6 +4,7 @@ import TcpLayerHost
 import TcpLayerTopTimersTickRow
 import TcpLayerUser
 import TcpLayerTopArriveOver
+import TcpLayerTopClockFrame
 
 /-! # Phase 1 (`Handshake`) datagram, segment, and row-level `*_spec` lemmas
 
@@ -476,25 +477,17 @@ theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       no_wire_close := hRel.no_wire_close
       no_rtt_cleared := hRel.no_rtt_cleared
       open_first := hRel.open_first
-      clock_inv :=
-        { key_eq := hk.trans hRel.clock_inv.key_eq
-          non_decreasing := hRel.clock_inv.non_decreasing
-          clock_eq := by rw [hclk]; exact hRel.clock_inv.clock_eq
-          host_time_le := fun e he ta hta => by rw [hclk]; exact hRel.clock_inv.host_time_le e he ta hta
-          owed_cap_pos := by rw [ho]; exact hRel.clock_inv.owed_cap_pos
-          owed_cap_ok := by rw [ho]; exact hRel.clock_inv.owed_cap_ok
-          owed_len_le := by rw [ho, hol]; exact hRel.clock_inv.owed_len_le
-          owed_start_lt := by rw [ho, hos]; exact hRel.clock_inv.owed_start_lt
-          turn_bound := fun n hn hpos => by
-            rw [ht]; exact hRel.clock_inv.turn_bound n (hcnt.symm.trans hn) hpos
-          deferred_clock := fun hne => by
-            rw [hda, hclk]; exact hRel.clock_inv.deferred_clock (by rwa [← hdm])
-          row_now_le := fun i r hs => by
-            rw [hclk]; exact hRel.clock_inv.row_now_le i r ((hslot_iff i r).mp hs)
-          row_ecn_hold_clock := fun i r hs => by
-            rw [hclk]; exact hRel.clock_inv.row_ecn_hold_clock i r ((hslot_iff i r).mp hs)
-          row_fresh_isn := fun i r hs => by
-            rw [hclk]; exact hRel.clock_inv.row_fresh_isn i r ((hslot_iff i r).mp hs) }
+      clock_inv := by
+        refine hRel.clock_inv.frame [.rows] ?_ ?_
+        · clock_same
+          case clockLe => exact Nat.le_of_eq (by rw [hclk])
+        · clock_rest
+          case row_now_le =>
+            intro i r hs; rw [hclk]; exact hRel.clock_inv.row_now_le i r ((hslot_iff i r).mp hs)
+          case row_ecn_hold_clock =>
+            intro i r hs; rw [hclk]; exact hRel.clock_inv.row_ecn_hold_clock i r ((hslot_iff i r).mp hs)
+          case row_fresh_isn =>
+            intro i r hs; rw [hclk]; exact hRel.clock_inv.row_fresh_isn i r ((hslot_iff i r).mp hs)
       host_queue :=
         { owed_match := by
             obtain ⟨ost, h1, h2, h3, h4, h5, h6⟩ := hRel.host_queue.owed_match
@@ -700,7 +693,7 @@ theorem call_refused_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     (now eff : U64) (c : fictionet_interface_streams.tcp.TcpHostCall) (data out : Slice U8)
     (te : fictionet_interface_streams.tcp.TcpError) (err : CallError)
     (hRel : TcpTopRel mem laws config key s l h)
-    (heff : eff.val = max s.clock.val now.val)
+    (heff : eff.val = max s.clock.val (callTime now))
     (hcall : (tcpHostApi mem).call s now (c, data, out) = ok ((.Refused te, out), s'))
     (heq : TcpRowsEquiv mem s' { s with clock := eff })
     (hmatch : tcpErrorMatches te err) :

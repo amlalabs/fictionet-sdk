@@ -386,7 +386,8 @@ theorem sent_until_rr (now : U64) (old sent : conn.Conn B E) (built : output.Bui
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState hend hendNe _next hmax _acked _unacked tupleRun
     remainder _cold1 _karn keep
-  have cold5 : self5.incarnation.send_cold = self1.incarnation.send_cold := by
+  have cold5 : self5.incarnation.send_cold = { self1.incarnation.send_cold with
+      first_syn_ack := self5.incarnation.send_cold.first_syn_ack } := by
     rw [shape5, shape4, shape3, shape2]
   have cong5 : self5.incarnation.congestion = old.incarnation.congestion := by
     rw [shape5, shape4, shape3, shape2]; exact keep.2.2.2.2.2.2.2.1
@@ -424,7 +425,9 @@ theorem sent_until_rr (now : U64) (old sent : conn.Conn B E) (built : output.Bui
     have same := A.1 (fun c => ht0 c.2)
     obtain ⟨rr, hrr, hu⟩ := (T.2 ht) (by rw [mask5]; exact htx) ⟨fast5, occ5⟩
     refine ⟨rr, by rw [← rtt5]; exact hrr, ?_⟩
-    rw [same, hu, cold5, k7b]
+    rw [same, hu, cold5]
+    dsimp only
+    rw [k7b]
   · obtain ⟨tc, tg, tm, tr⟩ := T.1 ht
     have hsf : (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 := by
       rcases hendNe.mp hne with h | h
@@ -435,7 +438,9 @@ theorem sent_until_rr (now : U64) (old sent : conn.Conn B E) (built : output.Bui
     obtain ⟨rr, hrr, hu⟩ := A.2 hsf ht0 (by rw [tm, mask5]; exact htx)
       ⟨by rw [tg]; exact fast5, occ5⟩
     refine ⟨rr, by rw [← rtt5, ← tr]; exact hrr, ?_⟩
-    rw [hu, tc, cold5, k7b]
+    rw [hu, tc, cold5]
+    dsimp only
+    rw [k7b]
 
 end Native
 

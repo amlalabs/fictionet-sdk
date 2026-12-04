@@ -1,0 +1,48 @@
+import TcpLayerTopFrame
+
+/-! # Entries that leave the protocol log keep its observers (`TcpLayerTopFrameProto`)
+
+A step that appends entries with no protocol event (`proj (entries sfx) = []`) keeps every group
+of log observers that reads only the record's Agreed and protocol log (`protoKept`,
+`protoKept_kept`). -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+
+set_option autoImplicit false
+
+namespace TcpLayerTopFrame
+
+/-- The groups of log observers that read only the Agreed and the protocol log. -/
+def protoKept : List Obs :=
+  [.owed, .bytesSent, .phase, .syns, .stateFlags, .snd, .rcv, .sentAcks, .ts, .rxProc, .alive,
+   .ackAllowance, .probeLatch, .newest, .pathRoom]
+
+/-- Entries with no protocol event keep every group of `protoKept`. -/
+theorem protoKept_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg}
+    {sfx : List (Ev Msg)} (h : proj (entries sfx) = []) :
+    ∀ o ∈ protoKept, o.Kept nm l inc l' sfx := by
+  have hp : (Inc.appendOwn inc sfx).proto = inc.proto := by
+    rw [appendOwn_proto, h, List.append_nil]
+  intro o ho
+  cases o
+  all_goals first
+    | exact False.elim ((by decide : _ ∉ protoKept) ho)
+    | simp only [Obs.Kept, keptOf, hp]
+  case probeLatch => exact id
+  case newest => exact fun _ h => h
+  case bytesSent => exact fun _ => trivial
+  case syns => simp
+  case stateFlags => simp
+  case snd => simp
+  case rcv => simp
+  case sentAcks => exact ⟨trivial, fun _ _ _ h => h⟩
+  case ts => exact ⟨id, fun state hstate => ⟨state, hstate, rfl, rfl, rfl, rfl⟩⟩
+  case rxProc => simp
+  case alive => simp
+  case pathRoom => exact id
+
+end TcpLayerTopFrame

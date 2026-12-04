@@ -1720,7 +1720,7 @@ listen observers; the expiry step proves the fields reading them. -/
 private def timerExpiryKept : List TcpLayerTopFrame.Obs :=
   [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd,
    .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .pfx, .pathRoom, .ackAllowance,
-   .settingsRead, .ackSince, .probeLatch]
+   .settingsRead, .ackSince, .probeLatch, .newest]
 
 private theorem timerExpiry_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (t : Nat)
@@ -1756,6 +1756,7 @@ private theorem timerExpiry_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
     | exact False.elim ((by decide : _ ∉ timerExpiryKept) ho)
     | simp only [TcpLayerTopFrame.Obs.Kept, TcpLayerTopFrame.keptOf, htr, hproto]
   case probeLatch => exact id
+  case newest => exact fun _ h => h
   case names =>
     rw [toHostLog_append, TcpLayerTopRecoverable.names_append]
     exact fun _ member => List.mem_append_left _ member

@@ -432,7 +432,7 @@ theorem arrive_process_step_rel_of_out {M Bf Rn Rw Ow : Type}
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (hout : ProcOut mem laws config key s' cs l ((tcpHostForm config.receive_bytes key).clock l now)
       at_ row row' init inc x m rest inc' urg)
-    (hs'_clk : s'.clock.val = max now.val s.clock.val)
+    (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_owed : s'.owed = s.owed)
     (hs'_start : s'.owed_start = s.owed_start)
     (hs'_len : s'.owed_len = s.owed_len)
@@ -453,11 +453,11 @@ theorem arrive_process_step_rel_of_out {M Bf Rn Rw Ow : Type}
     let es := procEv (slotRecordId at_ row) inc.pair x m :: rest
     TcpTopRel mem laws config key s' (l ++ es) (h ++ [.below b]) ∧
       r.At t es ∧ OnTime r l es t t := by
-  have hclk_t : (tcpHostForm config.receive_bytes key).clock l now = max now.val s.clock.val := by
+  have hclk_t : (tcpHostForm config.receive_bytes key).clock l now = max (callTime now) s.clock.val := by
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
     have hlat : (tcpHostForm config.receive_bytes key).latest l = s.clock.val :=
       hrel.clock_inv.clock_eq.symm
-    change max now.val ((tcpHostForm config.receive_bytes key).latest l) = max now.val s.clock.val
+    change max (callTime now) ((tcpHostForm config.receive_bytes key).latest l) = max (callTime now) s.clock.val
     rw [hlat]
   refine TcpLayerTopDataGeneralProcHost.arrive_process_step_rel (cs' :=
       Function.update cs (slotRecordId at_ row) (init ++ [inc'])) (init := init) (urg := urg)

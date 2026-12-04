@@ -74,7 +74,7 @@ theorem offer_tail_plan_row_none_local
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
         ok (0#u8, next, s.built)) :
-    TcpLayerTopTimersProgress.offerTail mem s i now row back =
+    TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back =
       ok (none, { s with rows := back (some next), clock := effNow s now }) := by
   have restore : ({ row with owes := true, reset := .None } : conn.Conn Bf Rn) = row := by
     rw [← owes, ← noReset]
@@ -97,7 +97,7 @@ theorem offer_tail_plan_row_none_local
   unfold TcpLayerTopTimersProgress.offerTail
   simp only [owes, noReset, ↓reduceIte, bind_ok, uncurry_apply_pair, restore]
   unfold effNow at planRun ⊢
-  by_cases advance : now > s.clock
+  by_cases advance : TcpLayerStepClock.clockAt now > s.clock
   all_goals
     simp only [advance, ↓reduceIte, bind_ok, uncurry_apply_pair] at planRun ⊢
     rw [planRun]
@@ -113,7 +113,7 @@ theorem offer_tail_plan_row_some_local
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
         ok (1#u8, next, built'))
     (builtLen : output.Built.length built' = ok len) :
-    TcpLayerTopTimersProgress.offerTail mem s i now row back =
+    TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back =
       ok (some len, { s with rows := back (some next), prepared := .Row i, built := built', clock := effNow s now }) := by
   have restore : ({ row with owes := true, reset := .None } : conn.Conn Bf Rn) = row := by
     rw [← owes, ← noReset]
@@ -136,7 +136,7 @@ theorem offer_tail_plan_row_some_local
   unfold TcpLayerTopTimersProgress.offerTail
   simp only [owes, noReset, ↓reduceIte, bind_ok, uncurry_apply_pair, restore]
   unfold effNow at planRun ⊢
-  by_cases advance : now > s.clock
+  by_cases advance : TcpLayerStepClock.clockAt now > s.clock
   all_goals
     simp only [advance, ↓reduceIte, bind_ok, uncurry_apply_pair] at planRun ⊢
     rw [planRun]
@@ -155,7 +155,7 @@ theorem offer_tail_plan_row_replan_none_local
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst restarted s.key s.built (effNow s now) =
         ok (0#u8, selected, s.built)) :
-    TcpLayerTopTimersProgress.offerTail mem s i now row back =
+    TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back =
       ok (none, { s with rows := back (some selected), clock := effNow s now }) := by
   have restore : ({ row with owes := true, reset := .None } : conn.Conn Bf Rn) = row := by
     rw [← owes, ← noReset]
@@ -181,7 +181,7 @@ theorem offer_tail_plan_row_replan_none_local
   unfold TcpLayerTopTimersProgress.offerTail
   simp only [owes, noReset, ↓reduceIte, bind_ok, uncurry_apply_pair, restore]
   unfold effNow at planRun1 planRun2 ⊢
-  by_cases advance : now > s.clock
+  by_cases advance : TcpLayerStepClock.clockAt now > s.clock
   all_goals
     simp only [advance, ↓reduceIte, bind_ok, uncurry_apply_pair] at planRun1 planRun2 ⊢
     rw [planRun1]
@@ -201,7 +201,7 @@ theorem offer_tail_plan_row_replan_some_local
       mem.coreconvertAsMutSelf_RunsSliceRunInst restarted s.key s.built (effNow s now) =
         ok (1#u8, selected, built'))
     (builtLen : output.Built.length built' = ok len) :
-    TcpLayerTopTimersProgress.offerTail mem s i now row back =
+    TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back =
       ok (some len, { s with rows := back (some selected), prepared := .Row i, built := built', clock := effNow s now }) := by
   have restore : ({ row with owes := true, reset := .None } : conn.Conn Bf Rn) = row := by
     rw [← owes, ← noReset]
@@ -227,7 +227,7 @@ theorem offer_tail_plan_row_replan_some_local
   unfold TcpLayerTopTimersProgress.offerTail
   simp only [owes, noReset, ↓reduceIte, bind_ok, uncurry_apply_pair, restore]
   unfold effNow at planRun1 planRun2 ⊢
-  by_cases advance : now > s.clock
+  by_cases advance : TcpLayerStepClock.clockAt now > s.clock
   all_goals
     simp only [advance, ↓reduceIte, bind_ok, uncurry_apply_pair] at planRun1 planRun2 ⊢
     rw [planRun1]

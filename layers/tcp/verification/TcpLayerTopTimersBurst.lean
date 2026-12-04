@@ -835,11 +835,11 @@ theorem offer_reset_burst_and_retry_le
   dsimp only at h
   split at h
   · rcases Prod.mk.inj (ok_inj h) with ⟨_, hs1⟩; subst hs1; exact ⟨le_refl _, le_refl _⟩
-  · by_cases hgt : s.clock.val < now.val
+  · by_cases hgt : s.clock.val < Machines.callTime now
     · rw [step_clock_eq, bind_ok] at h; simp only [uncurry_apply_pair] at h
-      have hst_clk : (stepped s now).clock.val = now.val := by
+      have hst_clk : (stepped s now).clock.val = Machines.callTime now := by
         rw [stepped_clock, effNow_val]; omega
-      have hs1_clk : s1.clock.val = now.val := by
+      have hs1_clk : s1.clock.val = Machines.callTime now := by
         obtain ⟨⟨o0, back0⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
         cases o0 with
         | none =>
@@ -867,12 +867,16 @@ theorem offer_reset_burst_and_retry_le
                 exact (Prod.mk.inj (ok_inj h)).2.symm
             subst hs1_eq
             obtain ⟨_, hclk2, _, _, _⟩ := owe_with_burst_fields mem _ s2 ends (.Reset sq) tos hop ts_p ts_v ts_e hs2
-            change s2.clock.val = now.val; rw [hclk2]; exact hst_clk
+            change s2.clock.val = Machines.callTime now; rw [hclk2]; exact hst_clk
       have lowers := burst_lt_of_clock_gt mem (s := s) (s' := s1) (by omega)
       exact ⟨Nat.le_of_lt lowers, Nat.le_of_lt (retryBurst_lt_of_burst mem lowers)⟩
     · rw [step_clock_eq, bind_ok] at h; simp only [uncurry_apply_pair] at h
       have hstep_eq : stepped s now = s := by
-        unfold stepped; have hng : ¬ (now > s.clock) := hgt; simp [hng]
+        unfold stepped
+        have hng : ¬ (TcpLayerStepClock.clockAt now > s.clock) := fun hc => hgt (by
+          have hv : s.clock.val < (TcpLayerStepClock.clockAt now).val := hc
+          rwa [TcpLayerStepClock.clockAt_val] at hv)
+        simp [hng]
       rw [hstep_eq] at h
       obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
       rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
@@ -991,7 +995,7 @@ theorem write_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (out
   have htake_lt := take_owed_burst_lt mem (stepped s now) s3 owed htake
   have hprep_eq : burst mem { s3 with prepared := Prepared.Nothing } = burst mem s3 := rfl
   rw [hprep_eq]
-  by_cases hgt : s.clock.val < now.val
+  by_cases hgt : s.clock.val < Machines.callTime now
   · have hclk_s3 : s3.clock = (stepped s now).clock := by
       unfold Tcp.take_owed at htake
       obtain ⟨_, _, htake⟩ := bind_ok_inv htake
@@ -1003,7 +1007,11 @@ theorem write_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (out
     have hclk_gt : s.clock.val < s3.clock.val := by rw [hclk_s3, stepped_clock, effNow_val]; omega
     exact burst_lt_of_clock_gt mem hclk_gt
   · have hstep_eq : stepped s now = s := by
-      unfold stepped; have hng : ¬ (now > s.clock) := hgt; simp [hng]
+      unfold stepped
+      have hng : ¬ (TcpLayerStepClock.clockAt now > s.clock) := fun hc => hgt (by
+        have hv : s.clock.val < (TcpLayerStepClock.clockAt now).val := hc
+        rwa [TcpLayerStepClock.clockAt_val] at hv)
+      simp [hng]
     rw [hstep_eq] at htake_lt
     exact htake_lt
 
@@ -1020,7 +1028,7 @@ theorem unsent_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64)
   have htake_lt := take_owed_burst_lt mem (stepped s now) s2 owed htake
   have hprep_eq : burst mem { s2 with prepared := Prepared.Nothing } = burst mem s2 := rfl
   rw [hprep_eq]
-  by_cases hgt : s.clock.val < now.val
+  by_cases hgt : s.clock.val < Machines.callTime now
   · have hclk_s2 : s2.clock = (stepped s now).clock := by
       unfold Tcp.take_owed at htake
       obtain ⟨_, _, htake⟩ := bind_ok_inv htake
@@ -1032,7 +1040,11 @@ theorem unsent_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64)
     have hclk_gt : s.clock.val < s2.clock.val := by rw [hclk_s2, stepped_clock, effNow_val]; omega
     exact burst_lt_of_clock_gt mem hclk_gt
   · have hstep_eq : stepped s now = s := by
-      unfold stepped; have hng : ¬ (now > s.clock) := hgt; simp [hng]
+      unfold stepped
+      have hng : ¬ (TcpLayerStepClock.clockAt now > s.clock) := fun hc => hgt (by
+        have hv : s.clock.val < (TcpLayerStepClock.clockAt now).val := hc
+        rwa [TcpLayerStepClock.clockAt_val] at hv)
+      simp [hng]
     rw [hstep_eq] at htake_lt
     exact htake_lt
 
@@ -1388,10 +1400,14 @@ theorem unsent_chosen_row_burst_lt
   obtain ⟨back0, c1, hmut0, hc1, hs''_fields⟩ :=
     unsent_chosen_row_spec mem hRows s s'' now at_ c hp hrow h
   let restored := unsentAfterSent (planOccupies s.built.plan) c1
-  by_cases hgt : s.clock.val < now.val
+  by_cases hgt : s.clock.val < Machines.callTime now
   · exact burst_lt_of_clock_gt mem (by rw [hs''_fields.1, effNow_val]; omega)
   · have heff : effNow s now = s.clock := by
-      unfold effNow; have hng : ¬ (now > s.clock) := hgt; simp [hng]
+      unfold effNow
+      have hng : ¬ (TcpLayerStepClock.clockAt now > s.clock) := fun hc => hgt (by
+        have hv : s.clock.val < (TcpLayerStepClock.clockAt now).val := hc
+        rwa [TcpLayerStepClock.clockAt_val] at hv)
+      simp [hng]
     have hclk_eq : s''.clock = s.clock := hs''_fields.1.trans heff
     obtain ⟨hcnt1, hread1⟩ := hRows.2.1 s.rows at_ c back0 hmut0 restored
     have hrow_lt : rowBurstLt (effNow s now) c restored := by
@@ -1482,10 +1498,14 @@ theorem write_chosen_row_burst_lt
     burst mem s'' < burst mem s := by
   obtain ⟨back0, c1, hmut0, _, hc1, hs''_fields⟩ :=
     write_chosen_row_spec mem hRows s s'' now out out' at_ c hp hrow hwrite_ok h
-  by_cases hgt : s.clock.val < now.val
+  by_cases hgt : s.clock.val < Machines.callTime now
   · exact burst_lt_of_clock_gt mem (by rw [hs''_fields.1, effNow_val]; omega)
   · have heff : effNow s now = s.clock := by
-      unfold effNow; have hng : ¬ (now > s.clock) := hgt; simp [hng]
+      unfold effNow
+      have hng : ¬ (TcpLayerStepClock.clockAt now > s.clock) := fun hc => hgt (by
+        have hv : s.clock.val < (TcpLayerStepClock.clockAt now).val := hc
+        rwa [TcpLayerStepClock.clockAt_val] at hv)
+      simp [hng]
     have hclk_eq : s''.clock = s.clock := hs''_fields.1.trans heff
     obtain ⟨hcnt1, hread1⟩ := hRows.2.1 s.rows at_ c back0 hmut0 c1
     have hrow_lt := hsent c1 hc1

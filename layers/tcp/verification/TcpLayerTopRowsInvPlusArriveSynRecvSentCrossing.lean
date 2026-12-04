@@ -180,13 +180,7 @@ theorem rowRecovery_agreed_same {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Ag
         have o := old.dup_idle; unfold DupIdle at o ⊢
         simpa only [hl, hp, e_dup] using o }
   have d := old.deferred_origin four
-  refine
-    { unheld_deferred := d.unheld_deferred
-      flight_no_handoff := d.flight_no_handoff
-      non_live_no_handoff := d.non_live_no_handoff
-      fin_acked_no_handoff := d.fin_acked_no_handoff
-      syn_prefix_sync := fun pre hpre o ho => ?_
-      idle_probe_sync := by simpa only [hl, hp, e_def] using d.idle_probe_sync }
+  refine d.of_origin rfl rfl rfl rfl rfl rfl (fun pre hpre o ho => ?_) e_def
   have hp := TcpLayerTopAgreedSameRttFns.same_proj_prefix hpre hS'
   change deferredRtoOrigin a' pre = some o at ho
   change o.syn = !(sndState a' (proj pre)).synAcked
@@ -226,7 +220,7 @@ theorem rowRecovery_crossing
         TcpLayerTopHandshakeSynSentDropSpec.established_snoc_np hne]
       exact (TcpLayerTopAgreedSameUserCommon.established_same _ _ hS).symm.trans hnest)) (es := []) r2 id rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     (by simp) (by simp) id rfl ?_ id id
-    (fun d => ⟨d.1, d.2, d.3, d.4, d.5, d.6⟩) id id rfl
+    (fun d => d.of_origin rfl rfl rfl rfl rfl rfl d.syn_prefix_sync rfl) id id rfl
     (fun g => g.of_same id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       (fun _ _ he => ⟨he, id⟩))
   intro h hf hoff i s n his hss hso hlen hne

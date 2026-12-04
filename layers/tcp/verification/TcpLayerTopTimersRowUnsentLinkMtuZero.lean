@@ -487,6 +487,7 @@ theorem hostLinkMtuZero_choose_len {M Bf Rn Rw Ow : Type} (mem : memory.Memory M
     (h : Tcp.choose_len mem s now = ok (o, s')) :
     HostLinkMtuZero s' := by
   unfold Tcp.choose_len at h
+  rw [TcpLayerStepClock.clock_at_eq, bind_ok] at h
   split at h
   · obtain ⟨⟨_, s1⟩, hclk, h⟩ := bind_ok_inv h
     have hz1 := hostLinkMtuZero_step_clock mem hz hclk

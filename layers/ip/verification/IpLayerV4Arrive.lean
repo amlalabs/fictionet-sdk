@@ -53,7 +53,7 @@ private theorem v4_fragment_finish_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hcnt_pos : 0 < s.host.icmp.count.val)
-    (eff : U64) (t : Nat) (heff_val : eff.val = t) (heff_ge : s.host.now.val ≤ eff.val)
+    (eff : U64) (t : Nat) (heff_val : eff.val = t) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (h : fictionet_proto_ip.ipv4.Header) (key : reasm.Key)
     (hks_v : key.source.val = h.source.val) (hkd_v : key.destination.val = h.destination.val)
     (hkv4 : key.version = .V4) (hkpr : key.protocol = h.protocol)
@@ -95,7 +95,7 @@ private theorem v4_fragment_finish_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   subst hq1_eq
   obtain ⟨ssc, bsc, hssc, hbsc, hcntc_le, hblenc, hswfsc, _, _⟩ := hrinv_c.wf.memSlices
   obtain ⟨hvlc, hgath_c, hkey_c, hmatch_c⟩ := hslot_c ssc bsc hssc hbsc
-  have hinv_eff := ipInv_with_now hinv eff heff_ge
+  have hinv_eff := ipInv_with_now hinv eff heff_ge heff_lt
   have hinv_q1 : IpInv mem c e4 e6 g4 g6 { host := host_eff, reasm := r_cur }
       { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r_new)] } :=
     { memLaws := hinv_eff.memLaws, cfgEq := hinv_eff.cfgEq, cfgOk := hinv_eff.cfgOk,
@@ -617,7 +617,7 @@ theorem v4_fragment_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (hcnt_pos : 0 < s.host.icmp.count.val)
-    (now : U64) (t : Nat) (ht : t = max now.val s.host.now.val)
+    (now : U64) (t : Nat) (ht : t = max now.val s.host.now.val) (ht_lt : t < U64.max)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header)
     (hot : v4.taken p = ok (some h))
@@ -741,6 +741,7 @@ theorem v4_fragment_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have heff_val : eff.val = t := by
     rw [ht]; dsimp only [eff]; split_ifs with hgt <;> scalar_tac
   have heff_ge : s.host.now.val ≤ eff.val := by rw [heff_val, ht]; exact Nat.le_max_right _ _
+  have heff_lt : eff.val < U64.max := by rw [heff_val]; exact ht_lt
   have hdm_b := hinv.reasm.wf.dataMaxBound
   obtain ⟨endU, hend_op, hend_val⟩ := ok_of_spec
     (UScalar.add_spec (x := startU) (y := Slice.len data) (by rw [UScalar.max_USize_eq]; show startU.val + data.length ≤ _; omega))
@@ -790,7 +791,7 @@ theorem v4_fragment_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   -- the state that remains.
   rename' s => s_o, q => q_o, hinv => hinv_o
   obtain ⟨s, q, pre, hexp_op, hpre, hinv, hcntx, hdmx, hholdx, hcfgx, hnowx, hlimx, hs4x, he6x, hkey_fresh⟩ :=
-    expire_key4_spec mem c e4 e6 g4 g6 s_o q_o hinv_o hunf key hcanon rfl eff heff_ge
+    expire_key4_spec mem c e4 e6 g4 g6 s_o q_o hinv_o hunf key hcanon rfl eff heff_ge heff_lt
   rw [heff_val] at hpre
   have heff_ge : s.host.now.val ≤ eff.val := hnowx
   have hcnt_pos : 0 < s.host.icmp.count.val := hinv.owed.1
@@ -982,7 +983,7 @@ theorem v4_fragment_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         reasm_free_other_spec mem (hostOf c e4 e6 g4 g6) r_x qrRest atIdx hwfx.laws hwfx.dataMaxBound
           hwfx.dataMaxAligned hwfx.holdingBound (by rw [hcntx]; exact hat_lt0) (by rw [hholdx]; exact hhold_ne0)
           hpw_rest hslices
-      have hinv_eff := ipInv_with_now hinv eff heff_ge
+      have hinv_eff := ipInv_with_now hinv eff heff_ge heff_lt
       refine ⟨r_f, hfree,
         { memLaws := hinv_eff.memLaws, cfgEq := hinv_eff.cfgEq, cfgOk := hinv_eff.cfgOk,
           pmax := hinv_eff.pmax, addr4 := hinv_eff.addr4, addr6 := hinv_eff.addr6,
@@ -1470,7 +1471,7 @@ theorem v4_fragment_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             hmk_rinv r5 ss5 bs4 hwf5 hcnt5 hdm5 hearl5 hss5_ref hbs4 hss5_len hbs4_len (hss5_ne hss5_len)
               (fun h => ⟨(hat5 h).1, (hat5 h).2.1, (hat5 h).2.2, hmatch5 h⟩) hbs4_ot
           obtain ⟨a', s', hfin_op, hlim', hres'⟩ :=
-            v4_fragment_finish_spec mem c e4 e6 g4 g6 s q hinv hcnt_pos eff t heff_val heff_ge h key
+            v4_fragment_finish_spec mem c e4 e6 g4 g6 s q hinv hcnt_pos eff t heff_val heff_ge heff_lt h key
               hks_v hkd_v rfl rfl k r_new atIdx r5 (by rw [hcnt5]; exact hat_lt0)
               (hcnt5.trans hcnt0) (hdm5.trans hdm0) (hhold5.trans hhold0)
               q1 rfl hrinv5
@@ -1567,7 +1568,7 @@ theorem v4_fragment_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               (fun h => ⟨by rw [hsl3_eq]; exact hgath0, by rw [hsl3_eq], by rw [hsl3_eq]; exact hkey0, hmatch3⟩)
               hbs3_ot
           obtain ⟨a', s', hfin_op, hlim', hres'⟩ :=
-            v4_fragment_finish_spec mem c e4 e6 g4 g6 s q hinv hcnt_pos eff t heff_val heff_ge h key
+            v4_fragment_finish_spec mem c e4 e6 g4 g6 s q hinv hcnt_pos eff t heff_val heff_ge heff_lt h key
               hks_v hkd_v rfl rfl k r_new atIdx r3 (by rw [hcnt3, hcnt2, hcnt1]; exact hat_lt0)
               (hcnt3.trans (hcnt2.trans (hcnt1.trans hcnt0))) (hdm3.trans (hdm2.trans (hdm1.trans hdm0)))
               (hhold3.trans (hhold2.trans (hhold1.trans hhold0)))
@@ -1620,7 +1621,7 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (hcnt_pos : 0 < s.host.icmp.count.val)
-    (now : U64) (t : Nat) (ht : t = max now.val s.host.now.val)
+    (now : U64) (t : Nat) (ht : t = max now.val s.host.now.val) (ht_lt : t < U64.max)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8) :
     ∃ a s', v4.arrive mem s now link p = ok (a, s') ∧
       (match a with | .Refused _ => False | _ => True) ∧
@@ -1655,6 +1656,7 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             IpInv mem c e4 e6 g4 g6 s' q' ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q.errors6) ∨
           (a = .Held ∧ s'.host.now.val = t ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
             Nonempty (V4HeldData mem c e4 e6 g4 g6 s' q') ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q.errors6))) := by
+  have htc : t = max (min now.val (U64.max - 1)) s.host.now.val := by omega
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   obtain ⟨ot, hot, htaken⟩ := ok_of_spec (taken_spec p)
   cases ot with
@@ -1702,7 +1704,7 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           have hfo_0 : h.fragment_offset = 0#u16 := UScalar.eq_of_val_eq (hfo.trans hfo0)
           simp [hmf_f, hfo_0] at hfrag
         obtain ⟨a, s', hfr_op, hlim', s1, q0, pre, hpre, hinv1, hs4x, he6x, hlim1, hbody⟩ :=
-          v4_fragment_spec mem c e4 e6 g4 g6 s q hinv hunf hcnt_pos now t ht link p h hot hwf hclean haddr hnwh
+          v4_fragment_spec mem c e4 e6 g4 g6 s q hinv hunf hcnt_pos now t ht ht_lt link p h hot hwf hclean haddr hnwh
             hhl htl htos hid hfo hmf hpr hsrc hdst
         have harr_op : v4.arrive mem s now link p = ok (a, s') := by
           unfold v4.arrive; refine step_bind hot ?_; refine step_bind hac ?_; refine step_bind hmatch_f ?_
@@ -1749,14 +1751,14 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         · refine ⟨a, { s with host := h' }, harr_op, by cases a <;> simp at ha_ok ⊢, hlim',
             { s with host := h1 }, q0, ds.map (Whole.Ev.outTooBig t),
             Or.inr ⟨ds, rfl, hruns0, hq0, hinv1, ⟨h1, rfl⟩, hlim1, fun hd => by rw [hnil1 hd],
-              fun hd => (hcons1 hd).trans ht.symm⟩, hinv1, by rw [hq0], by rw [hq0],
+              fun hd => (hcons1 hd).trans htc.symm⟩, hinv1, by rw [hq0], by rw [hq0],
             Or.inr ⟨ev, q', hst, hbel, habv, hdwn, ?_, ?_⟩⟩
           · rcases htm with ⟨htn, hnw⟩ | ⟨hts, hnw⟩
             · refine Or.inl ⟨htn, ?_⟩
               by_cases hd : ds = []
               · rw [hnw]; show s.host.now = h1.now; rw [hnil1 hd]
               · exact UScalar.eq_of_val_eq ((hnow0 hd).trans (hcons1 hd).symm)
-            · exact Or.inr ⟨hts, hnw.trans ht.symm⟩
+            · exact Or.inr ⟨hts, hnw.trans htc.symm⟩
           · cases a with
             | Done => exact Or.inl ⟨rfl, hup, Or.inl ⟨hinv', hs4', he6'⟩⟩
             | Up u =>
@@ -1766,7 +1768,7 @@ theorem v4_arrive_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         · exact ⟨.Done, { s with host := h' }, harr_op, trivial, hlim0, { s with host := h' }, q0,
             ds.map (Whole.Ev.outTooBig t),
             Or.inr ⟨ds, rfl, hruns0, hq0, hinv0, ⟨h', rfl⟩, hlim0, fun hd => by rw [hnil0 hd],
-              fun hd => (hnow0 hd).trans ht.symm⟩, hinv0, by rw [hq0], by rw [hq0],
+              fun hd => (hnow0 hd).trans htc.symm⟩, hinv0, by rw [hq0], by rw [hq0],
             Or.inl ⟨rfl, rfl, hp1v, hrest⟩⟩
 
 end IpLayerV4

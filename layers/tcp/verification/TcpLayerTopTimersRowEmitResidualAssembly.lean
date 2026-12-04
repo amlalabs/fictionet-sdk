@@ -305,7 +305,8 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       inc hd out out' seg end1 :=
     ⟨hR, hRows, hNB, hDue, hslot, hslot'', hclk, ready, hfinOk,
       hspan, hnow, hwr, hsent, hcore, hcur, hpost, hcs_nm, hrm0, hencs, hseq, hack, hdlen, hsyn,
-      hfin, hrelE, hprep, hsel, hreads, hrecRow, hsackRow, htw_live, hpathRow⟩
+      hfin, hrelE, hprep, hsel, hreads, hrecRow, hsackRow, htw_live, hpathRow,
+      hrelE.elim fun _ hrel => hrel.clock_inv.clock_lt_far⟩
   have hsendP : SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       inc.agreed inc.proto tx :=
     TcpLayerTopEmitSendOk.sendOk_of_ctx hctx
@@ -483,7 +484,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         · cases hsc : row.agreed.scaling
           · have h := hscale.not.mp (by rw [hsc]; intro h0; cases h0)
             simp only [TcpLayerTopTimersRowEmitActive.scalingIsOn]
-            cases hv : (peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty)
+            cases hv : TcpLayerTopInv.peerWsOffered (peerSyns inc.proto)
             · rfl
             · exact absurd hv h
           · have h := hscale.mp hsc
@@ -944,7 +945,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
       apply UScalar.eq_of_val_eq
       rw [UScalar.val_and]
       simp [arrive.ACK, arrive.FIN]
-    obtain ⟨hown, hntw⟩ := ready.plan_facts.ka_exact (by omega) htext hfin0
+    obtain ⟨hown, hntw, -⟩ := ready.plan_facts.ka_exact (by omega) htext hfin0
     obtain ⟨_, hms_far, hoff, _, hdue⟩ := hNB.idle_deadlines_exact at_ row hslot
     have hms : row.keep_alive_ms ≠ seq.FAR := fun h => by
       have hno : row.incarnation.keep_alive_owed = conn.KeepAlive.No := hms_far h
@@ -1065,7 +1066,7 @@ theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
         obtain ⟨s0, now0, hp0⟩ := hprep
         exact TcpLayerTopStreamR2.row_r2_new (x := tx) hRows hslot hft hrecRow ready hplanF.2 hcur
           hend_span (TcpLayerTopStreamResendGate.prepare_resend_gate laws now0 hd at_ row hp0 hsel hslot)
-          hrm0 hseq hdlen hsyn hfin rfl)
+          hrm0 hreads hplanF.1 hseq hdlen hsyn hack_bit hfin rfl)
       (TcpLayerTopStreamRetx.row_retxTim_new (x := tx) hRows hslot hft hsackRow hrecRow hreads
         ready hff hplanF.2 hspan hfinOk hcur hend_span hrm0 hseq hdlen hsyn hfin hack_bit htext_acked)
       (fun _ => TcpLayerTopStreamR1.row_r1_ok hRows hslot hft hrecRow hreads hsackRow ready hff

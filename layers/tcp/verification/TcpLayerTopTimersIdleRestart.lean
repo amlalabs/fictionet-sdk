@@ -1,4 +1,5 @@
 import TcpLayerTopStreamClosed
+import TcpLayerTopSackNewest
 import TcpLayerStepClock
 import TcpLayerAckStay
 import TcpLayerTopTimersOfferRow
@@ -1361,11 +1362,11 @@ theorem endpointTraceUntimed_snoc_idleRestart
     -- R1Ok
     · exact r1Ok_snoc_nonSend cfg a tr e hne_sent hR1
     -- R2Ok
-    · refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
+    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
       · have hjlt := lt_of_getElem?_snoc_ne_local hj (hne_sent z n)
         rw [List.getElem?_append_left hjlt] at hj
-        rw [List.take_append_of_le_length (by omega)] at hss hout hr2 ⊢
-        exact hR2.1 j z n hj hss y hocc hout r2 hr2
+        rw [List.take_append_of_le_length (by omega)] at hss hout hsa hr2 ⊢
+        exact hR2.1 j z n hj hss y hocc hout hsa r2 hr2
       · have hilt := lt_of_getElem?_snoc_ne_local hi (hne_tim ti)
         rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (by omega)] at heo hr2 hreach hpa
@@ -2304,7 +2305,8 @@ private theorem idleRestart_xsame {B E : Type} {row restarted : conn.Conn B E}
 private def idleRestartKept : List Obs :=
   [.closures, .names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns,
    .stateFlags, .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall,
-   .pfx, .ecnF, .karnF, .pathRoom, .ackAllowance, .listenCarried, .settingsRead, .probeLatch]
+   .pfx, .ecnF, .karnF, .pathRoom, .ackAllowance, .listenCarried, .settingsRead, .probeLatch,
+   .newest]
 
 private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (t : Nat) (cv : CongestionVars)
@@ -2366,6 +2368,7 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
     | exact False.elim ((by decide : _ ∉ idleRestartKept) ho)
     | simp only [Obs.Kept, keptOf, appendOwn_agreed, appendOwn_start, hentries, hproto]
   case probeLatch => exact id
+  case newest => exact fun _ h => h
   case names =>
     rw [toHostLog_append]
     exact fun _ member => TcpLayerTopTimersTickLogParts.names_subset_append _ _ member

@@ -11,6 +11,7 @@ import TcpLayerTopCloseHelpers
 import TcpLayerTopDataTake
 import TcpLayerTopTimersTickFrame
 import TcpLayerTopHandshakeArriveListenSynHelpers
+import TcpLayerTopClockFrame
 
 /-! # TcpLayerTopHandshakeArriveListenSyn: Kept, ClockInv, HostQueueInv, HostReads, At and OnTime -/
 
@@ -173,7 +174,7 @@ theorem arrive_listen_syn_host_and_ontime {M Bf Rn Rw Ow : Type} {mem : memory.M
     (hclean : ListenClean l (slotRecordId at_ row) row.bound inc)
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_))
     (hnet_of : network_of srcA dstA = ok (some net))
-    (heff : eff.val = max s.clock.val now.val)
+    (heff : eff.val = max s.clock.val (callTime now))
     (hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta →
       ta ≤ (tcpHostForm config.receive_bytes key).clock l now)
     (hrx_t : rx.t = (tcpHostForm config.receive_bytes key).clock l now)
@@ -261,7 +262,7 @@ theorem arrive_listen_syn_host_and_ontime {M Bf Rn Rw Ow : Type} {mem : memory.M
   have hlat_eq : r.latest (l ++ [.host he]) = t := latest_append_eq_clock l (.host he) now htime_ev
   have hclk_eq : eff.val = r.latest (l ++ [.host he]) := by
     rw [hlat_eq, heff, hRel.clock_inv.clock_eq]
-    show max (r.latest l) now.val = max now.val (r.latest l); exact Nat.max_comm _ _
+    show max (r.latest l) (callTime now) = max (callTime now) (r.latest l); exact Nat.max_comm _ _
   have hthl : toHostLog (l ++ [.host he]) = toHostLog l ++ [he] := by
     rw [toHostLog_append]; rfl
   have hrm_old : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc := by
@@ -406,11 +407,15 @@ theorem arrive_listen_syn_host_and_ontime {M Bf Rn Rw Ow : Type} {mem : memory.M
         simp [xs, answer, downs, Calls.Ev.asDown, CallsEv.down, HostEv.down, Tagged.down,
           TcpProtoSpec.Ev.down, he])
   -- `ClockInv`
-  have hclk_inv' : ClockInv mem laws config.receive_bytes key s2 (l ++ [.host he]) :=
-    { key_eq := by rw [hs2_k]; exact hRel.clock_inv.key_eq
-      non_decreasing := hnd'
-      clock_eq := by rw [hs2_clk]; exact hclk_eq
-      host_time_le := by
+  have hclk_inv' : ClockInv mem laws config.receive_bytes key s2 (l ++ [.host he]) := by
+    refine hRel.clock_inv.frame [.log, .clock, .rows] ?_ ?_
+    · clock_same
+      case clockLe => rw [hs2_clk]; exact hclk_le
+    · clock_rest
+      case clock_lt_far => rw [hs2_clk, heff]; exact hRel.clock_inv.max_call_lt_far now
+      case non_decreasing => exact hnd'
+      case clock_eq => rw [hs2_clk]; exact hclk_eq
+      case host_time_le =>
         intro e he_m ta hta
         rw [hthl, List.mem_append, List.mem_singleton] at he_m
         rcases he_m with h1 | rfl
@@ -420,21 +425,14 @@ theorem arrive_listen_syn_host_and_ontime {M Bf Rn Rw Ow : Type} {mem : memory.M
             simp only [HostEv.time, he, Ev.time, Entry.time, Event.time, hrx_t] at hta
             exact (Option.some.inj hta).symm
           rw [hs2_clk, hclk_eq, hlat_eq, hta_eq]
-      owed_cap_pos := by rw [hs2_o]; exact hRel.clock_inv.owed_cap_pos
-      owed_cap_ok := by rw [hs2_o]; exact hRel.clock_inv.owed_cap_ok
-      owed_len_le := by rw [hs2_ol, hs2_o]; exact hRel.clock_inv.owed_len_le
-      owed_start_lt := by rw [hs2_os, hs2_o]; exact hRel.clock_inv.owed_start_lt
-      turn_bound := fun n hn => by rw [hs2_t]; exact hRel.clock_inv.turn_bound n (by rwa [← hs2_cnt])
-      deferred_clock := by
-        rw [hs2_dm, hs2_da, hs2_clk]
-        intro hne
-        exact Nat.le_trans (hRel.clock_inv.deferred_clock hne) hclk_le
-      row_now_le := fun j rj hs => by
+      case row_now_le =>
+        intro j rj hs
         rw [hs2_clk]
         rcases hslot2_cases j rj hs with ⟨hja, hrjeq, -⟩ | ⟨-, hs_old⟩
         · rw [hrjeq, hr'_now]
         · exact Nat.le_trans (hRel.clock_inv.row_now_le j rj hs_old) hclk_le
-      row_ecn_hold_clock := fun j rj hs => by
+      case row_ecn_hold_clock =>
+        intro j rj hs
         rw [hs2_clk]
         rcases hslot2_cases j rj hs with ⟨hja, hrjeq, -⟩ | ⟨-, hs_old⟩
         · rw [hrjeq]
@@ -442,12 +440,13 @@ theorem arrive_listen_syn_host_and_ontime {M Bf Rn Rw Ow : Type} {mem : memory.M
           rw [hr'_hold] at hh
           cases hh
         · exact (hRel.clock_inv.row_ecn_hold_clock j rj hs_old).clock_mono hclk_le
-      row_fresh_isn := fun j rj hs => by
+      case row_fresh_isn =>
+        intro j rj hs
         rw [hs2_clk]
         rcases hslot2_cases j rj hs with ⟨hja, hrjeq, -⟩ | ⟨-, hs_old⟩
         · rw [hrjeq]
           exact FreshIsnClock.of_due hr'_isn
-        · exact (hRel.clock_inv.row_fresh_isn j rj hs_old).clock_mono hclk_le }
+        · exact (hRel.clock_inv.row_fresh_isn j rj hs_old).clock_mono hclk_le
   -- `HostQueueInv`
   have hqueue' : HostQueueInv mem laws s2 (l ++ [.host he]) :=
     { owed_match := by

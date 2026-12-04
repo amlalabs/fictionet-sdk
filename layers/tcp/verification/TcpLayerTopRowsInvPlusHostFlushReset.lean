@@ -42,7 +42,7 @@ theorem step_flush_row_reset_owed_plus
     (ends : conn.Ends) (sq : U32) (tos : U8) (hop : Option U8)
     (ts_p : Bool) (ts_v ts_e : U32)
     (H : TcpTopInvPlus mem laws config key s l h)
-    (heff : eff.val = max s.clock.val now.val)
+    (heff : eff.val = max s.clock.val (callTime now))
     (hslot : SlotSome mem s at_ row)
     (hcl : row.state = .Closed)
     (hrst : row.reset = conn.Reset.Owed ends sq tos hop ts_p ts_v ts_e)

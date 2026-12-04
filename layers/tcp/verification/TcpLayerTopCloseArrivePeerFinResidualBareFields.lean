@@ -1,4 +1,5 @@
 import TcpLayerTopCloseArrivePeerFinInputs
+import TcpLayerTopCloseArrivePeerFinAckDataKept
 import TcpLayerTopCloseArriveLastSend
 import TcpLayerTopCloseArriveClosingGoRest
 import TcpLayerTopCloseArriveClosingGoReplies
@@ -69,13 +70,19 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- **`owed_sync` on any bare in-order `<FIN>`** (`c'.ack_owed = true`, `c'.recv.next.val = c.recv.next.val + 1`,
 and `c.send.iss < c.send.una` or `c'.send.next = c.send.next`): an owed ACK stays at or below the
 new RCV.NXT and keeps its serial window, since RCV.NXT moves up to at most the kept offered edge
-(`owedWindow_after_receive`). -/
+(`owedWindow_after_receive`); an owed `.ackData` keeps its send facts through the ACK check
+and the tail (`peerFin_ackData_kept`). -/
 theorem peerFin_bare_owed_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
-    {c c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
+    {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
+    {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hft : HasFourTuple c.state)
+    (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
+    (htk : FinTailKeep c2 c')
     (hnext_ok : c.send.next = c.send.iss → c'.send.next = c'.send.iss)
     (hact : x.d.action = .process) (hverd : x.d.verdict = .accept)
     (hes : ∀ e ∈ es, ReactEntry e)
@@ -90,11 +97,13 @@ theorem peerFin_bare_owed_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     inc.proto x hact hverd env.phase hmatch0.not_ended
   change r ∈ owedReplies inc.agreed (procInc inc (Entry.received x m :: es)).proto at hr
   rw [proto_procInc, TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws, howed] at hr
-  rcases hmatch0.owed_sync hft r hr with ⟨n, rfl, _, _, hle2⟩ | ⟨rfl, _⟩ | ⟨rfl, hsyn⟩
+  rcases hmatch0.owed_sync hft r hr with ⟨n, rfl, _, _, hle2⟩ | ⟨rfl, _, hsendA⟩ | ⟨rfl, hsyn⟩
   · refine Or.inl ⟨n, rfl, hack_owed', (TcpLayerTopInv.owedWindow_after_receive n hle2 hmono hcap).1, ?_⟩
     rw [hedge']
     exact (TcpLayerTopInv.owedWindow_after_receive n hle2 hmono hcap).2
-  · exact Or.inr (Or.inl ⟨rfl, hack_owed'⟩)
+  · exact Or.inr (Or.inl ⟨rfl, hack_owed',
+      TcpLayerTopCloseArrivePeerFinAckDataKept.peerFin_ackData_kept (bufLaw laws) (runsLaw laws)
+        env hgo htk hsendA⟩)
   · exact Or.inr (Or.inr ⟨rfl, hnext_ok hsyn⟩)
 
 end PerSlice

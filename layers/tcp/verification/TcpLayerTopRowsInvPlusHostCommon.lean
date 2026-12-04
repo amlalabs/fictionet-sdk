@@ -322,7 +322,7 @@ theorem callOblPlus_of_refused_rowsEquiv
     (now eff : U64) (c : fictionet_interface_streams.tcp.TcpHostCall) (data out : Slice U8)
     (te : fictionet_interface_streams.tcp.TcpError) (err : CallError)
     (H : TcpTopInvPlus mem laws config key s l h)
-    (heff : eff.val = max s.clock.val now.val)
+    (heff : eff.val = max s.clock.val (callTime now))
     (hcall : (tcpHostApi mem).call s now (c, data, out) = ok ((.Refused te, out), s'))
     (heq : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s' { s with clock := eff })
     (hmatch : tcpErrorMatches te err) :

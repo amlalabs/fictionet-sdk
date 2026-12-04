@@ -814,7 +814,9 @@ theorem sent_selected_fields {B E : Type}
     (hs5_eq : self5 = { self4 with
         incarnation.ack_owed := self5.incarnation.ack_owed, incarnation.last_ack_sent := self5.incarnation.last_ack_sent,
         incarnation.timers := { self4.incarnation.timers with ack := self5.incarnation.timers.ack },
-        incarnation.send := { self4.incarnation.send with next := next1, max := max1 }, incarnation.recv := self5.incarnation.recv }) :
+        incarnation.send := { self4.incarnation.send with next := next1, max := max1 }, incarnation.recv := self5.incarnation.recv,
+        incarnation.send_cold := { self4.incarnation.send_cold with
+          first_syn_ack := self5.incarnation.send_cold.first_syn_ack } }) :
     self5.incarnation.state = self3.incarnation.state ∧ self5.incarnation.resend = self1.incarnation.resend ∧ self5.incarnation.send_cold.rxt = self1.incarnation.send_cold.rxt ∧
     self5.incarnation.keep_alive_owed = self2.incarnation.keep_alive_owed ∧ self5.incarnation.keep_alive_from = self2.incarnation.keep_alive_from ∧
     self5.incarnation.outstanding_since = self2.incarnation.outstanding_since ∧ self5.incarnation.probes_unanswered = self2.incarnation.probes_unanswered ∧

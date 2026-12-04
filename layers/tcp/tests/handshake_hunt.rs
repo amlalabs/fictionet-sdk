@@ -1336,14 +1336,15 @@ fn crossing_syn_ack_with_timestamps_keeps_smss_positive() {
     }
 }
 
-/// The crossed SYN,ACK can supply Window Scale both outside the receive
-/// window and on the in-window challenge ACK path. Timestamp negotiation
-/// follows the peer's original SYN.
+/// A Window Scale option on the crossed SYN,ACK is not taken, both outside
+/// the receive window and on the in-window challenge ACK path: the peer's
+/// initial SYN decides Window Scale, as it decides Timestamps (Linux
+/// `tcp_parse_options` reads Window Scale only from a SYN taken before the
+/// connection is synchronized; rfc/tcp/DEVIATIONS.md).
 #[test]
-fn crossed_syn_ack_applies_window_scale() {
+fn crossed_syn_ack_does_not_take_window_scale() {
     let bytes = 4 * 65536;
-    let shift = fictionet_layer_tcp::shift_for(bytes);
-    assert!(shift > 0);
+    assert!(fictionet_layer_tcp::shift_for(bytes) > 0);
     for text in [&[][..], &b"hello"[..]] {
         let (mut a, iss, irs) = crossed(bytes);
         let options = Summary {
@@ -1361,12 +1362,12 @@ fn crossed_syn_ack_applies_window_scale() {
         assert_eq!(row.state, State::SynReceived);
         assert_eq!(
             row.agreed.scaling,
-            fictionet_layer_tcp::Scaling::On,
+            fictionet_layer_tcp::Scaling::Off,
             "text {}",
             text.len()
         );
-        assert_eq!(row.agreed.send_shift, 3);
-        assert_eq!(row.agreed.receive_shift, shift);
+        assert_eq!(row.agreed.send_shift, 0);
+        assert_eq!(row.agreed.receive_shift, 0);
         assert_eq!(
             row.agreed.stamps,
             fictionet_layer_tcp::Stamps::Off,
@@ -1379,7 +1380,7 @@ fn crossed_syn_ack_applies_window_scale() {
 
 /// A crossed SYN,ACK in the window after the RFC 5961 section 7 limit is
 /// spent, with an ACK still owed from an earlier arrival: that ACK answers
-/// it, so the crossing SYN,ACK can supply Window Scale.
+/// it, and its Window Scale is not taken.
 #[test]
 fn crossed_syn_ack_with_an_ack_owed_and_the_challenge_limit_spent() {
     let bytes = 4 * 65536;
@@ -1417,8 +1418,9 @@ fn crossed_syn_ack_with_an_ack_owed_and_the_challenge_limit_spent() {
     let row = &a.rows[0].incarnation;
     assert_eq!(row.state, State::SynReceived);
     assert_eq!(row.challenge.count, 1);
-    assert_eq!(row.agreed.scaling, fictionet_layer_tcp::Scaling::On);
-    assert_eq!(row.agreed.send_shift, 3);
+    assert_eq!(row.agreed.scaling, fictionet_layer_tcp::Scaling::Off);
+    assert_eq!(row.agreed.send_shift, 0);
+    assert_eq!(row.agreed.receive_shift, 0);
     assert_eq!(row.agreed.stamps, fictionet_layer_tcp::Stamps::Off);
     assert_eq!(row.ts_recent, 0);
     let replies = drain(&mut a, 3);
@@ -1999,4 +2001,65 @@ fn passive_syn_received_reset_without_queued_send_reports_nothing() {
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
     assert!(!b.rows[0].reports.pending);
     assert_eq!(b.rows[0].take_report(), None);
+}
+
+/// The peer's initial SYN carried no Window Scale; its crossed SYN,ACK did.
+/// The crossed SYN,ACK's Window Scale is not taken: scaling stays off, the
+/// SYN,ACK sent again at ISS carries no Window Scale (RFC 7323 section 2.2:
+/// a <SYN,ACK> carries it only if the initial <SYN> did), and the window of
+/// a later ACK is read unscaled.
+#[test]
+fn crossed_syn_ack_window_scale_is_not_taken() {
+    let (mut a, iss, irs) = crossed(4 * 65536);
+    let first = drain(&mut a, 1);
+    let sa: Vec<_> = first
+        .iter()
+        .filter(|(d, _)| d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK)
+        .collect();
+    assert_eq!(sa.len(), 1);
+    assert!(
+        sa[0].0.options.window_scale.is_none(),
+        "first SYN,ACK: no WS"
+    );
+    let options = Summary {
+        window_scale: Some(3),
+        ..Summary::absent()
+    };
+    let syn_ack = bytes_of(
+        &B_TO_A,
+        &from_b(irs, iss.wrapping_add(1), F_SYN | F_ACK, options),
+        &[],
+    );
+    assert_eq!(a.take(&B_TO_A, &syn_ack, Syns::Taken, 2), Arrived::Row(0));
+    let row = &a.rows[0].incarnation;
+    assert_eq!(row.agreed.scaling, fictionet_layer_tcp::Scaling::Off);
+    assert_eq!(row.agreed.send_shift, 0);
+    assert_eq!(row.agreed.receive_shift, 0);
+    let _ = drain(&mut a, 2);
+    let mut found = None;
+    for t in (3..20_000).step_by(50) {
+        for (d, _) in drain(&mut a, t) {
+            if d.fields.flags & (F_SYN | F_ACK) == F_SYN | F_ACK {
+                found = Some(d);
+            }
+        }
+        if found.is_some() {
+            break;
+        }
+    }
+    let d = found.expect("a SYN,ACK is sent again");
+    assert_eq!(d.fields.sequence, iss, "the SYN,ACK again at ISS");
+    assert!(d.options.window_scale.is_none(), "no Window Scale on it");
+    let mut ack = from_b(
+        irs.wrapping_add(1),
+        iss.wrapping_add(1),
+        F_ACK,
+        Summary::absent(),
+    );
+    ack.window = 1000;
+    let ack = bytes_of(&B_TO_A, &ack, &[]);
+    assert_eq!(a.take(&B_TO_A, &ack, Syns::Taken, 20_001), Arrived::Row(0));
+    let row = &a.rows[0].incarnation;
+    assert_eq!(row.state, State::Established);
+    assert_eq!(row.send.window, 1000, "the window is read unscaled");
 }

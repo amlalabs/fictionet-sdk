@@ -11,6 +11,7 @@ import TcpLayerTopDataArriveQuietInputs
 import TcpLayerTopDataGeneralGoTextZero
 import TcpLayerTopDataGeneralGoTextFin
 import TcpLayerTopCloseArriveTextSpecOpenTotal
+import TcpLayerTopDataGeneralGoEarlyLast
 
 /-! # The match of the processed SYN-RECEIVED row (`TcpLayerTopHandshakeSynRecvGoMatch`)
 
@@ -229,6 +230,9 @@ structure SynRecvGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) (hasFin : Bool)
   probe_at : c'.retrans.probe_at = c.retrans.probe_at
   /-- A peer FIN taken owes its ACK (`arrive_text_open_frame`). -/
   fin_ack : c'.recv.fin = true → c'.ack_owed = true
+  /-- A peer FIN taken in FIN-WAIT-1 empties the held runs on entering CLOSING
+  (`arrive_text_open_frame`). -/
+  closing_early : c'.state = .Closing → c'.early.len = 0#usize
 
 theorem SynRecvGoKeep.open_state {c c' : conn.Conn B E} {sg : arrive.Seg}
     (k : SynRecvGoKeep c c' sg false) :
@@ -395,17 +399,17 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun h2 hrecv2
       (fun _ => cms2)
+  obtain ⟨-, -, -, -, -, -, -, -, h5sound, -⟩ :=
+    TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
+      (by rw [hrecv2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
+  have step := TcpLayerTopCloseArriveTextSpec.arrive_text_open_frame
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    (bufLaw laws) (runsLaw laws)
+    (by rw [h5st]; exact h2) (h5sound cms2) (by rw [h5buf]; exact recvRing)
+    (by rw [h5early, h5recv, h5buf]; exact hruns) (by rw [h5recv]; exact nxtEdge)
+    (by rw [h5recv]; exact edge) hbytes h5text
   have hfinAck : c'.recv.fin = true → c'.ack_owed = true := by
-    obtain ⟨-, -, -, -, -, -, -, -, h5sound, -⟩ :=
-      TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
-        (by rw [hrecv2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
-    have step := TcpLayerTopCloseArriveTextSpec.arrive_text_open_frame
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) (runsLaw laws)
-      (by rw [h5st]; exact h2) (h5sound cms2) (by rw [h5buf]; exact recvRing)
-      (by rw [h5early, h5recv, h5buf]; exact hruns) (by rw [h5recv]; exact nxtEdge)
-      (by rw [h5recv]; exact edge) hbytes h5text
     intro hf
     rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
     · rw [received] at hf ⊢
@@ -422,6 +426,13 @@ theorem synRecv_go_keep {M Rw Ow : Type}
   obtain ⟨hc5s, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [hrecv2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
+  have hclosingEarly : c'.state = .Closing → c'.early.len = 0#usize := by
+    intro closing
+    have e6 : c'.early = c6.early ∧ c'.state = c6.state := by rw [hc']; exact ⟨rfl, rfl⟩
+    rw [e6.1]
+    apply step.cleared
+    rw [← e6.2, closing, h5st]
+    rcases h2 with e | e | e <;> rw [e] <;> nofun
   unfold TcpLayerTopCloseArriveTextSpec.TailFrame at frame
   have k : c'.now = c2.now ∧ c'.ends = c2.ends ∧ c'.agreed = c2.agreed ∧ c'.nagle = c2.nagle ∧
       c'.idle = c2.idle ∧ c'.opened = c2.opened ∧ c'.keep_alive_ms = c2.keep_alive_ms ∧
@@ -517,7 +528,8 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       probe_at := by
         rw [hc', frame, hc5s]
         exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hgo
-      fin_ack := hfinAck }
+      fin_ack := hfinAck
+      closing_early := hclosingEarly }
 
 #print axioms synRecv_go_keep
 
@@ -3962,7 +3974,7 @@ def synRecvGoChanged : List Part :=
     .retransLimits, .retransState, .userTimeoutMs, .keepAliveMs, .reportsEnabled, .tos, .hopLimit,
     .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .idle, .lastHeard,
     .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn, .settingsRead,
-    .crossing]
+    .crossing, .resend, .recvColdLast]
 
 /-- **`RowMatchesInc` of the processed SYN-RECEIVED row** against the record's
 new last log `procInc inc (.received x m :: es)`, for any call log `l ++ r`,
@@ -4216,6 +4228,30 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | syn_recv_crossing_offer =>
     exact Fld.off_holds .syn_recv_crossing_offer
       (by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> rfl)
+  | early_last_newest =>
+    obtain ⟨h2, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, h2cms⟩ :=
+      TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_ack_row state wf hgo
+    have wf0 := wf
+    unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
+    obtain ⟨recvRing, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := hConnected hft
+    have edge : c.recv.edge.val < seq.LIMIT.val := by omega
+    obtain ⟨-, c3, c4, c5, c6, -, -, -, -, -, h5st, h5recv, h5buf, h5early, h5fin, run6, -,
+      hfinal⟩ :=
+      TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_any (bufLaw laws) (runsLaw laws)
+        hlo (nxtEdge.trans_lt edge) hwnd recvRing hruns hroom nxtEdge edge hnot hseg hrst hsyn
+        hack hverd hrfin hbytes hgo hrun h2 h2recv (fun _ => h2cms)
+    have hc'early : c'.early = c6.early ∧ c'.recv_cold.early_last = c6.recv_cold.early_last := by
+      rcases hfinal with ⟨_, _, _, e⟩ | ⟨_, e⟩ <;> rw [e] <;> exact ⟨rfl, rfl⟩
+    have hnss : c.state ≠ .SynSent := by rw [hst]; exact nofun
+    obtain ⟨rs1, hrs1, -, -, hkeptf, -, hsa, -⟩ := hm.rcv_sync hft hnss
+    exact TcpLayerTopDataGeneralGoEarlyLast.earlyLastNewest_of_text (bufLaw laws) (runsLaw laws)
+      run6 h5recv h5buf h5early h5fin (by rw [h5st]; exact h2) hrfin (by rw [hxseg]; exact hseg)
+      hsynx recvRing hruns hroom hlo nxtEdge edge hwnd hnxt hrwnd
+      (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ hph) hrs1 (hkeptf hrfin) hsa
+      (TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m es) rfl
+      (fun e he => by obtain ⟨t, rfl⟩ := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes e he; rfl)
+      hc'early.1 hc'early.2
   | stream_closed =>
     -- before the arrival the log was never established, so it holds no congestion state
     -- (`CongestionRecordsOk`); the reaction logs at most its first congestion record

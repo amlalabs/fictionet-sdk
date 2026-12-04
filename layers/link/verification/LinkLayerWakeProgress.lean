@@ -4300,7 +4300,7 @@ theorem prepare_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s 
     (inv : StateInv c s q) (cap : ResolutionCapacity s)
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s now =
       ok (output, s')) : ResolutionCapacity s' := by
-  let now1 : U64 := if now > s.now then now else s.now
+  let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
   have clock : s.now.val ≤ now1.val := by
     dsimp only [now1]
@@ -4405,7 +4405,7 @@ theorem call_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' 
     {q : _root_.Link.Calls.State} {now : U64} {call : fictionet_interface_packets.LinkCall} {answer}
     (inv : StateInv c s q) (cap : ResolutionCapacity s)
     (run : fictionet_layer_link.Link.call Mem s now call = ok (answer, s')) : ResolutionCapacity s' := by
-  let now1 : U64 := if now > s.now then now else s.now
+  let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
   have clock : s.now.val ≤ now1.val := by
     dsimp only [now1]
@@ -4475,7 +4475,7 @@ theorem pull_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' 
     rw [← run.2]
     exact cap
   rw [ite_eq_right_of_eq_false _ _ (eq_false fast)] at run
-  let now1 : U64 := if now > s.now then now else s.now
+  let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
   have clock : s.now.val ≤ now1.val := by
     dsimp only [now1]
@@ -4901,12 +4901,9 @@ theorem lt_pureNextDue_of_quiet_and_zero_ready {c : _root_.Link.Calls.Config} {s
 theorem prepare_exec_exists {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (now : U64) :
     ∃ o s', Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s now = ok (o, s') := by
-  let now1 : U64 := if now > s.now then now else s.now
+  let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
-  have hle1 : s.now.val ≤ now1.val := by
-    dsimp only [now1]; split_ifs with h
-    · have : s.now.val < now.val := h; omega
-    · exact le_refl _
+  have hle1 : s.now.val ≤ now1.val := le_of_le_of_eq (le_max_left _ _) (advance_now_val s now).symm
   have inv1 : StateInv c s1 (q.at now1.val) := inv.tick now1 hle1
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
   rw [advance_spec, Std.bind_ok]
@@ -5001,7 +4998,7 @@ private theorem pureNextDue_eq_of_nd_fields {s1 s2 : ArrayLink}
 
 /-- Progress across a finite wake step: after `prepare Mem s now = ok (none, s')` and
 `pull Mem s' now = ok (.Nothing, s'')` with `wake Mem s' = ok w`, `w.val ≠ U64.max`, and
-`max s.now.val now.val < U64.max / 2`, we have `max s.now.val now.val < w.val` and stepping
+`max s.now.val (min now.val (U64.max - 1)) < U64.max / 2`, we have `max s.now.val (min now.val (U64.max - 1)) < w.val` and stepping
 `prepare Mem s' w = ok (o'', s3)` either produces a header, queues an up-event, or strictly
 decreases `wakeRank`. -/
 theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -5011,8 +5008,8 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (hpull : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s' now = ok (.Nothing, s''))
     (hwake : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake Mem s' = ok w)
     (hw_ne : w.val ≠ U64.max)
-    (hhalf : max s.now.val now.val < U64.max / 2) :
-    max s.now.val now.val < w.val ∧
+    (hhalf : max s.now.val (min now.val (U64.max - 1)) < U64.max / 2) :
+    max s.now.val (min now.val (U64.max - 1)) < w.val ∧
       ∃ o'' s3, Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s' w = ok (o'', s3) ∧
         (o''.isSome = true ∨
           (∃ x s4, Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s3 w = ok (.Up x, s4)) ∨
@@ -5021,14 +5018,11 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
             Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s3 w = ok (.Nothing, s4)) ∨
           wakeRank s3 < wakeRank s') := by
   -- Phase A: Analyze `prepare Mem s now = ok (none, s')` to get `StateInv c s' q'`, `SolicitAtInv s'`,
-  -- `s'.now.val = max s.now.val now.val`, `s'.now.val < s'.due.val`, `s'.now.val < s'.arp_due.val`,
+  -- `s'.now.val = max s.now.val (min now.val (U64.max - 1))`, `s'.now.val < s'.due.val`, `s'.now.val < s'.arp_due.val`,
   -- `s'.owed_up_len = 0#usize`, and `ready_owed_offset s' = ok s'.owed_len`.
-  let now1 : U64 := if now > s.now then now else s.now
+  let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
-  have hnow1_val : now1.val = max s.now.val now.val := by
-    dsimp only [now1]; split_ifs with h
-    · have : s.now.val < now.val := h; omega
-    · have : ¬ (s.now.val < now.val) := h; omega
+  have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
   have hle1 : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
   have inv1 : StateInv c s1 (q.at now1.val) := inv.tick now1 hle1
   have hsol1 : SolicitAtInv s1 := hsol
@@ -5299,9 +5293,9 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
         fun hle => by exfalso; apply hge3; rw [← hs3_now]; exact hle⟩
   obtain ⟨qPrepared, inv', hs'_eq3, hquietArp, hs'_due_lt, hs'_due_ge⟩ := hfin_a
   have hs'_now : s'.now = s1.now := by rw [hs'_eq3, hs3_now]
-  have hs'_now_val : s'.now.val = max s.now.val now.val := by rw [hs'_now]; exact hnow1_val
+  have hs'_now_val : s'.now.val = max s.now.val (min now.val (U64.max - 1)) := by rw [hs'_now]; exact hnow1_val
   have hsol' : SolicitAtInv s' := by unfold SolicitAtInv; rw [hs'_eq3]; exact hsol3
-  have hnow_le' : now.val ≤ s'.now.val := by rw [hs'_now_val]; exact le_max_right _ _
+  have hnow_le' : min now.val (U64.max - 1) ≤ s'.now.val := by rw [hs'_now_val]; exact le_max_right _ _
   have hup0' : s'.owed_up_len = 0#usize := owed_up_zero_of_pull_nothing inv' hnow_le' hpull
   obtain ⟨hs'_lt_arp, quiet_s3⟩ := hquietArp (by rw [hup0']; rfl)
   have hs'_lt_due : s'.now.val < s'.due.val := by
@@ -5331,7 +5325,7 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have hf1 : ¬ (s'.owed_len < s'.owed_len) := fun h => by have : s'.owed_len.val < s'.owed_len.val := h; omega
     have hf2 : ¬ (0#usize > 0#usize) := fun h => by have : 0 < 0 := h; omega
     simp [hf1, hf2]
-  have hlt_w : max s.now.val now.val < w.val := by
+  have hlt_w : max s.now.val (min now.val (U64.max - 1)) < w.val := by
     rw [← hs'_now_val, hw_min]
     split_ifs <;> assumption
   refine ⟨hlt_w, ?_⟩
@@ -5351,7 +5345,8 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have hrk_t1 : wakeRank t1 ≤ wakeRank s' := wakeRank_advance_le s' w (le_of_lt hlt_s'_w)
     have hprep_w' := hprep_w
     unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare at hprep_w'
-    rw [advance_spec, Std.bind_ok, ite_eq_left hgt_w] at hprep_w'
+    have hw_lt : w.val < U64.max := by clear * - hw_ne; scalar_tac
+    rw [advance_spec, callNow_of_lt hw_lt, Std.bind_ok, ite_eq_left hgt_w] at hprep_w'
     change (do
       let self2 ← if t1.now >= t1.due then discovery.Link.timers Mem t1 t1.now else ok t1
       let self3 ← if self2.owed_len > 0#usize then discovery.Link.prune_owed Mem self2 t1.now else ok self2
@@ -5549,7 +5544,7 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have hfin_now : s_fin.now = w := by rw [hfin_clock, ht3'_eq, ht3_now]
     -- Check if `s_fin.owed_up_len > 0` → `pull` returns `.Up`!
     by_cases hup_pos : 0 < s_fin.owed_up_len.val
-    · exact Or.inr (Or.inl (pull_up_of_owed_up_pos inv_fin (by rw [hfin_now]) hup_pos))
+    · exact Or.inr (Or.inl (pull_up_of_owed_up_pos inv_fin (by rw [hfin_now]; exact Nat.min_le_left _ _) hup_pos))
     · -- Otherwise `s_fin.owed_up_len = 0`, prove `wakeRank s_fin < wakeRank s'`!
       right; right; right
       have hup_fin0 : s_fin.owed_up_len.val = 0 := by omega

@@ -210,6 +210,11 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
     rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
     · rfl
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have hearly : row1.early = row.early := by
+    rw [hrow1, hr2]
+    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    · rfl
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hset : row1.settings = row.settings := by
     rw [hrow1, hr2]
     rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
@@ -287,6 +292,8 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
           rw [hag, hent]
           exact TcpLayerTopRowRecovery.syn_prefix_sync_snoc_timer inc.agreed _ clk.val
             (old.1.deferred_origin hft).syn_prefix_sync)
+        ((old.1.deferred_origin hft).idle_probe_far.of_send (fun _ => hft) hsend
+          (by rw [hretrans]) (by rw [hretrans]))
       una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed (by rw [hrow1, hr2])
       fast_gate := old.1.fast_gate.of_same (fun _ => hft) (by rw [hstate]) (by rw [hsend])
         (by rw [hsend]) (by rw [hcong]) (by rw [hcong]) (by rw [hcong]) (by rw [hagRow]) hres1
@@ -307,7 +314,7 @@ theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
         hag hent (fun _ h => by cases h) }
   have hReads1 : RowReads row1 inc' := by
     refine TcpLayerTopRowReads.RowReads.frame old.2.1 ([.timersAck, .timersRetransmit, .ackOwed, .opened, .sendBuffer, .recvColdUrgent, .recvColdFin, .offerTs] ++ TcpLayerTopRowReads.unreadParts)
-      (by parts_by [hstate, hsend, hretrans, hcong, hrtt, hsendCold, hagRow, hka_ms, hprobes, hpans, hrecv, hreopen, hlas])
+      (by parts_by [hstate, hsend, hretrans, hcong, hrtt, hsendCold, hagRow, hka_ms, hprobes, hpans, hrecv, hreopen, hlas, hearly])
       ([.isn, .ecnHold, .reducedUntil, .persist])
       (by xparts_by [hretrans, hchal, hsendCold, hece, hres1])
       ([.owed, .bytes, .syns, .ts, .ecnMark, .challenge, .probes, .ourSyn, .peerIrs, .crossingAck, .awaitedLog, .ect, .synHead, .lost])

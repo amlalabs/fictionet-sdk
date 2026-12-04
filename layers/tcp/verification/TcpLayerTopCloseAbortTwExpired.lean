@@ -1,6 +1,7 @@
 import TcpLayerTopCloseHelpers
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopCloseAbortHelpers
+import TcpLayerTopClockFrame
 
 /-! # TcpLayerTopCloseAbort: call_abort on a TIME-WAIT row whose timer expired -/
 
@@ -41,7 +42,7 @@ theorem call_abort_tw_expired
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r))
     (hgen : r.generation = nm.generation)
     {now1 : U64}
-    (hnow1 : now1.val = max s.clock.val now.val)
+    (hnow1 : now1.val = max s.clock.val (callTime now))
     {t_rows : Rw}
     (hcall : (tcpHostApi mem).call s now (.Abort nm, data, out) =
       ok ((.Refused .ConnectionDoesNotExist, out),
@@ -84,7 +85,7 @@ theorem call_abort_tw_expired
   set s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t_rows, reports_owed := true }
   set t : Nat := (tcpHostForm config.receive_bytes key).clock l now
   have ht_eq : t = now1.val := by
-    show max now.val ((tcpHostForm config.receive_bytes key).latest l) = now1.val
+    show max (callTime now) ((tcpHostForm config.receive_bytes key).latest l) = now1.val
     rw [← hc.clock_eq, hnow1]; omega
   have hlt : (tcpHostForm config.receive_bytes key).latest l ≤ t := Nat.le_max_right _ _
   have hhost_le : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t := fun e he ta hta =>
@@ -436,25 +437,30 @@ theorem call_abort_tw_expired
       · exact hrows.reopen_no_syn_data nmId hm.in_names c (by rw [hcs_eq]; exact List.mem_append_left _ hpre) y m hcar
       · exact hrows.reopen_no_syn_data nmId hm.in_names inc hinc_mem y m hcar
     · rw [hcs'_ne n hnn] at hc'; exact hrows.reopen_no_syn_data n hn0 c hc' y m hcar
-  have hclk' : ClockInv mem laws config.receive_bytes key s' (l ++ es) := {
-    key_eq := hc.key_eq, non_decreasing := hnd_es, clock_eq := by rw [hlat', ht_eq]
-    host_time_le := fun e he ta hta => by rw [show s'.clock.val = t from ht_eq.symm]; exact hhost_le' e he ta hta,
-    owed_cap_pos := hc.owed_cap_pos, owed_cap_ok := hc.owed_cap_ok,
-    owed_len_le := hc.owed_len_le, owed_start_lt := hc.owed_start_lt,
-    turn_bound := fun n hn => hc.turn_bound n (by rwa [show s'.rows = t_rows from rfl, hset1.1] at hn),
-    deferred_clock := fun hm0 => Nat.le_trans (hc.deferred_clock hm0) hle,
-    row_now_le := fun j r' hsl => by
-      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · rw [hnow1_r]; exact hXle
-      · exact Nat.le_trans (hc.row_now_le j r' hsl0) hle
-    row_ecn_hold_clock := fun j r' hsl => by
-      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, previous⟩
-      · exact EcnHoldClock.of_closed hst1
-      · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hle
-    row_fresh_isn := fun j r' hsl => by
-      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, previous⟩
-      · exact FreshIsnClock.of_closed hst1
-      · exact (hc.row_fresh_isn j r' previous).clock_mono hle }
+  have hclk' : ClockInv mem laws config.receive_bytes key s' (l ++ es) := by
+    refine hc.frame [.log, .clock, .rows] ?_ ?_
+    · clock_same
+      case count => rw [show s'.rows = t_rows from rfl, hset1.1]
+    · clock_rest
+      case clock_lt_far => show now1.val < seq.FAR.val; rw [← ht_eq]; exact hc.call_lt_far now
+      case non_decreasing => exact hnd_es
+      case clock_eq => rw [hlat', ht_eq]
+      case host_time_le => intro e he ta hta; rw [show s'.clock.val = t from ht_eq.symm]; exact hhost_le' e he ta hta
+      case row_now_le =>
+        intro j r' hsl
+        rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+        · rw [hnow1_r]; exact hXle
+        · exact Nat.le_trans (hc.row_now_le j r' hsl0) hle
+      case row_ecn_hold_clock =>
+        intro j r' hsl
+        rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, previous⟩
+        · exact EcnHoldClock.of_closed hst1
+        · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hle
+      case row_fresh_isn =>
+        intro j r' hsl
+        rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, previous⟩
+        · exact FreshIsnClock.of_closed hst1
+        · exact (hc.row_fresh_isn j r' previous).clock_mono hle
   have hq' : HostQueueInv mem laws s' (l ++ es) := {
     owed_match := ⟨ost, host', hlen, hk1, hnd_ab,
       fun n en hm0 => by

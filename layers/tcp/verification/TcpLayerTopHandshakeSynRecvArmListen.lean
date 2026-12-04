@@ -179,7 +179,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     ⟨fun _ => ⟨rfl, rfl⟩, fun h0 => (h0.2 rfl).elim⟩
   have hn : row.now.val ≤ eff.val :=
     Nat.le_trans (hrel.clock_inv.row_now_le at_ row hslot) (by rw [F.eff_eq]; exact Nat.le_max_right _ _)
-  have hclk2 : s2.clock.val = max now.val s.clock.val := by rw [F.clock2]; exact F.eff_eq
+  have hclk2 : s2.clock.val = max (callTime now) s.clock.val := by rw [F.clock2]; exact F.eff_eq
   have hrep : (row.reports.pending || s2.reports_owed) = s.reports_owed :=
     reports_back hrel.host_queue hslot _ F.reports_owed
   let abandoned := core.num.U64.saturating_add row.reports.abandoned

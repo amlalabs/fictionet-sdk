@@ -34,12 +34,9 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (hnm : q'.nd.missedDeadline = false)
     (hno : ¬ q'.nd.Overdue c s'.now.val) :
     ¬ q'.nd.Overdue c (s'.now.val + 1) := by
-  let now1 : U64 := if now > s.now then now else s.now
+  let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
-  have hnow1_val : now1.val = max s.now.val now.val := by
-    dsimp only [now1]; split_ifs with h
-    · have : s.now.val < now.val := h; omega
-    · have : ¬ (s.now.val < now.val) := h; omega
+  have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
   have hle1 : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
   have inv1 : StateInv c s1 (q.at now1.val) := inv.tick now1 hle1
   have capacity1 : ResolutionCapacity s1 := cap.frame rfl rfl (le_refl _)

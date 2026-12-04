@@ -6,6 +6,8 @@ import TcpLayerTopDataRfcLossHost
 import TcpProtoSpec.Progress
 import TcpLayerTopDataArriveRfcCoreTraces
 import TcpLayerTopDataArriveRfcCoreRowMatch
+import TcpLayerTopClockFrame
+import TcpLayerTopCloseReceiveState
 
 /-! # TcpLayerTopDataArriveRfcCore: the TcpTopRel, At and OnTime step for a non-process open-row arrival -/
 
@@ -22,6 +24,14 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopDataArriveRfcCore
 open TcpLayerAcceptable (lifted dist)
 open TcpLayerArrive (ofNat32 ok_inj le32_nat lt32_nat)
+
+/-- Before the peer's SYN is taken the phase is `.start` or `.synSent`. -/
+theorem peerSyn_none_of_phase {a : Agreed} {p : List Event}
+    (hph : phase a p = .synSent ∨ phase a p = .start) : (peerSyn p).isSome = true → False := by
+  intro hps
+  unfold phase at hph
+  simp only [hps, Bool.true_and] at hph
+  split_ifs at hph <;> simp at hph
 
 /-! ## Master `TcpTopRel` + `At` + `OnTime` step for non-process open-row arrivals -/
 
@@ -193,7 +203,7 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
     (hrecv : ∀ net, network inc.pair = some net →
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
     -- Host-state update on `s'`:
-    (hs'_clk : s'.clock.val = max now.val s.clock.val)
+    (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_owed : s'.owed = s.owed)
     (hs'_start : s'.owed_start = s.owed_start)
     (hs'_len : s'.owed_len = s.owed_len)
@@ -281,7 +291,8 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
     (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ row'.ecn.ece_owed = true)
     (hisn : row'.isn = row.isn := by first | rfl | assumption)
     (hchosen : row'.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at := by
-      first | rfl | assumption) :
+      first | rfl | assumption)
+    (hresend : row'.incarnation.resend = row.incarnation.resend := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -295,11 +306,11 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
   have hnot_lis : row.state ≠ .Listen := fun h => by rw [h] at hft; exact False.elim hft
   have hclk := hrel.clock_inv
   have hq_inv := hrel.host_queue
-  have ht_val : t = max now.val s.clock.val := by
-    show (tcpHostForm config.receive_bytes key).clock l now = max now.val s.clock.val
+  have ht_val : t = max (callTime now) s.clock.val := by
+    show (tcpHostForm config.receive_bytes key).clock l now = max (callTime now) s.clock.val
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
     have hlat : (tcpHostForm config.receive_bytes key).latest l = s.clock.val := hclk.clock_eq.symm
-    change max now.val ((tcpHostForm config.receive_bytes key).latest l) = max now.val s.clock.val
+    change max (callTime now) ((tcpHostForm config.receive_bytes key).latest l) = max (callTime now) s.clock.val
     rw [hlat]
   have hle_l : r.latest l ≤ t := latest_le_clock l now
   have hnow_le_t : s.clock.val ≤ t := by rw [ht_val]; omega
@@ -461,11 +472,16 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
     intro te hte
     simp only [ev, CallsEv.time, HostEv.time, Ev.time, Entry.time, Option.some.injEq] at hte
     exact hte.symm.trans hxt
-  have hclk' : ClockInv mem laws config.receive_bytes key s' (l ++ [ev]) :=
-    { key_eq := by rw [hs'_key]; exact hclk.key_eq
-      non_decreasing := hnd'
-      clock_eq := by rw [hs'_clk, hlat', ht_val]
-      host_time_le := fun e0 he0 ta hta => by
+  have hclk' : ClockInv mem laws config.receive_bytes key s' (l ++ [ev]) := by
+    refine hclk.frame [.log, .clock, .rows] ?_ ?_
+    · clock_same
+      case clockLe => rw [hs'_clk]; omega
+    · clock_rest
+      case clock_lt_far => rw [hs'_clk]; exact hclk.call_max_lt_far now
+      case non_decreasing => exact hnd'
+      case clock_eq => rw [hs'_clk, hlat', ht_val]
+      case host_time_le =>
+        intro e0 he0 ta hta
         rw [toHostLog_append, List.mem_append] at he0
         rcases he0 with he0 | he0
         · exact Nat.le_trans (hclk.host_time_le e0 he0 ta hta) (by rw [hs'_clk]; omega)
@@ -474,30 +490,26 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
           rw [← hta, hxt]
           change t ≤ s'.clock.val
           rw [ht_val, hs'_clk]
-      owed_cap_pos := by rw [hs'_owed]; exact hclk.owed_cap_pos
-      owed_cap_ok := by rw [hs'_owed]; exact hclk.owed_cap_ok
-      owed_len_le := by rw [hs'_owed, hs'_len]; exact hclk.owed_len_le
-      owed_start_lt := by rw [hs'_owed, hs'_start]; exact hclk.owed_start_lt
-      turn_bound := fun n hn hpos => by rw [hs'_turn]; exact hclk.turn_bound n (by rw [← hs'_cnt]; exact hn) hpos
-      deferred_clock := fun hdm => by
-        rw [hs'_da, hs'_clk]; exact Nat.le_trans (hclk.deferred_clock (by rw [← hs'_dm]; exact hdm)) (by omega)
-      row_now_le := fun i r0 hs' => by
+      case row_now_le =>
+        intro i r0 hs'
         rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
         · subst hi_eq; subst hr_eq; exact hnow'
         · exact Nat.le_trans (hclk.row_now_le i r0 hs) (by rw [hs'_clk]; omega)
-      row_ecn_hold_clock := fun i r0 hs' => by
+      case row_ecn_hold_clock =>
+        intro i r0 hs'
         rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
         · subst hi_eq; subst hr_eq
           exact (hclk.row_ecn_hold_clock i row hslot).of_frame hstate
             (fun h => hecn_hold.symm.trans h) (congrArg conn.Timers.retransmit htimers)
             (by rw [hs'_clk]; omega)
         · exact (hclk.row_ecn_hold_clock i r0 hs).clock_mono (by rw [hs'_clk]; omega)
-      row_fresh_isn := fun i r0 hs' => by
+      case row_fresh_isn =>
+        intro i r0 hs'
         rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
         · subst hi_eq; subst hr_eq
           exact (hclk.row_fresh_isn i row hslot).of_frame (fun f => by rw [← hreopen]; exact f)
             hisn hstate hsend hends hchosen (by rw [hs'_clk]; omega)
-        · exact (hclk.row_fresh_isn i r0 hs).clock_mono (by rw [hs'_clk]; omega) }
+        · exact (hclk.row_fresh_isn i r0 hs).clock_mono (by rw [hs'_clk]; omega)
   -- 4. `HostQueueInv`:
   have howed_l' : owedState (l ++ [ev]) = owedState l := by
     unfold owedState; rw [owedFrom_append]
@@ -610,12 +622,31 @@ theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
       split_ifs at haok; simp at haok
     · simp only [ite_eq_right sent] at haok
       split_ifs at haok; simp at haok
+  have hrn_all : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.rcvNxt = rs.next := by
+    intro rs hrs
+    by_cases hss : row.state = .SynSent
+    · exfalso
+      obtain ⟨net0, hnet0, _, het⟩ := (hR.1 nm hmatch0.in_names).2.2.2.2.2.2.2.2 inc (by rw [hcs_nm]; simp)
+      have trace := TcpLayerTopCloseArriveTwSpec.receiveState_isSome_iff_peerSyn_of_valid het.events_ok
+      change (receiveState inc.agreed inc.proto).isSome = (peerSyn inc.proto).isSome at trace
+      rw [hrs] at trace
+      have hph : phase inc.agreed inc.proto = .synSent ∨ phase inc.agreed inc.proto = .start := by
+        rw [hmatch0.phase_eq]; unfold rowPhase; rw [hss]; dsimp only; split <;> simp
+      exact peerSyn_none_of_phase hph trace.symm
+    · exact hrn hss rs hrs
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
     rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact hnc hq hflt_at
-      hflt_row hrwin hrn hack_mono (fun hrep => ⟨hreply_ack hrep, hreply_ne_ss hrep⟩)
-      hstate hends hbound hsend hrecv_f hsendBuf hrecvBuf hearly hsettings hrcold hscold hagreed hnagle hretrans hut_ms hka_ms htos hhop
-      hopened hreopen hcong hcc hkarn htimers hrtt hidle hprobes hprobe_ans hlast_heard hka_from hka_owed hlast_ka hout_since
-      hoffer_ts hecn_en hhas_rxw hlast_rxw hnow_ge hecn_cwr hecn_red hecn_hold hts_sync' hece_sync'
+      hflt_row hrwin hrn_all hack_mono (fun hrep => ⟨hreply_ack hrep, hreply_ne_ss hrep⟩)
+      (fun p hp => by
+        cases p <;> first
+          | exact absurd (by decide) hp
+          | exact hnow_ge
+          | simp only [TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer, hstate, hends,
+              hbound, hsend, hrecv_f, hsendBuf, hrecvBuf, hearly, hsettings, hrcold, hscold, hagreed,
+              hnagle, hretrans, hut_ms, hka_ms, htos, hhop, hopened, hreopen, hcong, hcc, hkarn,
+              htimers, hrtt, hidle, hprobes, hprobe_ans, hlast_heard, hka_from, hka_owed, hlast_ka,
+              hout_since, hoffer_ts, hecn_en, hhas_rxw, hlast_rxw, hresend, and_self])
+      ⟨hecn_cwr, hecn_red, hecn_hold⟩ hts_sync' hece_sync'
   have hnames_eq : ∀ n, n ∈ names (toHostLog (l ++ [ev])) ↔ n ∈ names (toHostLog l) := by
     intro n
     rw [toHostLog_append, names_append, List.mem_append]

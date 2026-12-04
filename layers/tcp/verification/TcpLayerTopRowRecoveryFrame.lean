@@ -340,7 +340,8 @@ theorem RFld.row_frame (f : RFld) {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
       by rw [s, d]; exact o.non_live_no_handoff,
       by rw [s, d]; exact o.fin_acked_no_handoff,
       o.syn_prefix_sync,
-      by rw [s, u, m, d, i, w, p, t]; exact o.idle_probe_sync⟩
+      by rw [s, u, m, d, i, w, p, t]; exact o.idle_probe_sync,
+      o.idle_probe_far.of_same (fun f => s ▸ f) u m i w d p⟩
   | una_since_far =>
     have s : row'.state = row.state := e .state (by simp [RFld.reads])
     have u : row'.send.una = row.send.una := e .sendUna (by simp [RFld.reads])

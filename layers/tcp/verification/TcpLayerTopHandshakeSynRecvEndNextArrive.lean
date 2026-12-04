@@ -231,7 +231,7 @@ theorem endNext_inc1 {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   have hph_ne : phase inc.agreed inc.proto ≠ .start := by rw [hph]; intro h; cases h
   have hnow_le_t : s.clock.val ≤ x.t := by
     rw [hxt]
-    show s.clock.val ≤ max now.val ((tcpHostForm config.receive_bytes key).latest l)
+    show s.clock.val ≤ max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
     rw [← hclk.clock_eq]; exact Nat.le_max_right _ _
   have hent1 : entries (endInc inc x m).log = entries inc.log ++ [.received x m] := by
     show entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])) =

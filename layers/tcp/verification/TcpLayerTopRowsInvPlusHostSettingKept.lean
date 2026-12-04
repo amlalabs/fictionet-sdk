@@ -83,7 +83,7 @@ theorem setting_parts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Nat}
     | (simp only [TcpLayerTopFrame.Part.Same, hpres.state, hpres.agreed, hpres.send,
         hpres.timer_ack, hpres.recv, hpres.recv_cold, hpres.retrans_una, hstep.retrans_probe,
         hpres.opened, hpres.congestion, hstep.probe_ans_eq, hpres.reopen, hpres.ack_owed,
-        hpres.last_ack_sent, hpres.send_buffer, hpres.timer_retx, hpres.rtt, hpres.retrans_probe_at, c0, c1, c2, c3, c4, c5, c6, c7, c8, c9,
+        hpres.last_ack_sent, hpres.send_buffer, hpres.timer_retx, hpres.rtt, hpres.retrans_probe_at, hpres.early, c0, c1, c2, c3, c4, c5, c6, c7, c8, c9,
         and_self])
 
 /-- A status or setting call keeps every other row field outside `settingChangedX`. -/
@@ -95,8 +95,10 @@ theorem setting_xparts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Nat
     congrArg (·.timer_resent_end) hstep.preserves.send_cold
   have credit : row'.send_cold.limited_credit = row.send_cold.limited_credit :=
     congrArg (·.limited_credit) hstep.preserves.send_cold
+  have fsa : row'.send_cold.first_syn_ack = row.send_cold.first_syn_ack :=
+    congrArg (·.first_syn_ack) hstep.preserves.send_cold
   xparts_by [hkept.first_handoff, hkept.probe_seen, hstep.preserves.isn, hstep.ecn_ece, hstep.ecn_th,
-    hstep.ecn_red, hstep.preserves.timer_persist, r1, r2, hkept.probe_at, credit]
+    hstep.ecn_red, hstep.preserves.timer_persist, r1, r2, hkept.probe_at, credit, fsa]
 
 theorem settingRecordsKept_refl {B E : Type} (c : conn.Conn B E) :
     SettingRecordsKept c c :=

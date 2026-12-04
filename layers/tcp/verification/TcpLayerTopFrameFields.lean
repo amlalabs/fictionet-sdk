@@ -2,7 +2,7 @@ import TcpLayerTopInv
 
 /-! # The fields of `RowMatchesInc`, one by one (`TcpLayerTopFrameFields`)
 
-`RowMatchesInc lwB lwE l nm row inc` is a structure of 64 fields. A step that
+`RowMatchesInc lwB lwE l nm row inc` is a structure of 77 fields. A step that
 changes a row or appends to its record's log re-proves the structure; most of
 its fields read nothing the step changed. The frame (`TcpLayerTopFrame`) lets a
 step prove only the fields it touches. For that it needs the fields as data:
@@ -110,6 +110,8 @@ inductive Fld where
   | syn_ack_ts_offer
   | unacked_rx_le
   | stream_closed
+  /-- The run at `early_last` holds the newest segment's octets at or past RCV.NXT. -/
+  | early_last_newest
   deriving DecidableEq, Repr
 
 section
@@ -191,7 +193,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       NoPendingEndpointObligations tcpEndpointConfig a (entries lc) false)
   | .agreed_scaling_sync => HasFourTuple row.state → row.state ≠ .SynSent →
     (row.agreed.scaling = conn.Scaling.On ↔
-      (TcpProtoSpec.peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty) = true) ∧
+      peerWsOffered (TcpProtoSpec.peerSyns inc.proto) = true) ∧
     (row.agreed.scaling = conn.Scaling.On →
       ∃ ps ∈ TcpProtoSpec.peerSyns inc.proto, ∃ sc ∈ ps.wsValues,
         row.agreed.send_shift.val = TcpProtoSpec.effectiveShift sc) ∧
@@ -398,7 +400,9 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       (∃ n, r = .ack n ∧ row.ack_owed = true ∧ le32 n (UInt32.ofNat row.recv.next.val) = true ∧
         (UInt32.ofNat row.recv.next.val - n).toNat + (row.recv.edge.val - row.recv.next.val) <
           2147483648) ∨
-      (r = .ackData ∧ row.ack_owed = true) ∨
+      (r = .ackData ∧ row.ack_owed = true ∧ row.send.next = row.send.max ∧
+        row.send.una = row.send.max ∧ row.incarnation.resend = conn.Resend.No ∧
+        row.send.iss.val < row.send.una.val) ∨
       (r = .synAck ∧ row.send.next = row.send.iss)
   | .receive_mss_ok => HasFourTuple row.state → row.agreed.receive_mss.val + 20 ≤ 1480
   | .path_room => ∀ e ∈ inc.proto, ∀ t n,
@@ -589,6 +593,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
           (tsOfferSetting inc.agreed pre inc.start.isReopened && !syn.tsValues.isEmpty)
   | .unacked_rx_le => UnackedRxLe row.state row.recv.next.val row.recv.edge.val inc.agreed inc.proto
   | .stream_closed => StreamClosed (network inc.pair) inc.agreed (entries inc.log)
+  | .early_last_newest => EarlyLastNewest lwE row inc
 
 /-- `RowMatchesInc` holds exactly when each of its fields holds. -/
 theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
@@ -614,7 +619,8 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.send_buf_bytes, h.recv_buf_bytes, h.recv_early_bytes, h.early_above_next,
       h.kept_fin_backed, h.rx_urgent_floor, h.crossing_offers, h.syn_recv_crossing_offer,
       h.syn_unacked_fin_sent, h.early_fin_below_edge, h.syn_unacked_syn_acks, h.syn_ack_ts_stamps,
-      h.syn_sent_edge, h.syn_ack_ts_offer, h.unacked_rx_le, h.stream_closed
+      h.syn_sent_edge, h.syn_ack_ts_offer, h.unacked_rx_le, h.stream_closed,
+      h.early_last_newest
       ]
   · intro h
     exact ⟨
@@ -637,7 +643,8 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.recv_early_bytes, h Fld.early_above_next, h Fld.kept_fin_backed, h Fld.rx_urgent_floor,
       h Fld.crossing_offers, h Fld.syn_recv_crossing_offer,
       h Fld.syn_unacked_fin_sent, h Fld.early_fin_below_edge, h Fld.syn_unacked_syn_acks, h Fld.syn_ack_ts_stamps,
-      h Fld.syn_sent_edge, h Fld.syn_ack_ts_offer, h Fld.unacked_rx_le, h Fld.stream_closed
+      h Fld.syn_sent_edge, h Fld.syn_ack_ts_offer, h Fld.unacked_rx_le, h Fld.stream_closed,
+      h Fld.early_last_newest
       ⟩
 
 /-- Field `f` of a match. -/

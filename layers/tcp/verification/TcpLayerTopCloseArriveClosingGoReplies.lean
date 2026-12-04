@@ -1,6 +1,7 @@
 import TcpLayerTopCloseArriveClosingGoRest
 import TcpLayerTopDataGeneralGoProcAnswer
 import TcpLayerTopDataArriveQuietInputs
+import TcpLayerTopDataGeneralGoAckDataKept
 
 /-! # Replies, keep-alives and probes of the processed CLOSING or LAST-ACK row (`TcpLayerTopCloseArriveClosingGoReplies`)
 
@@ -386,9 +387,16 @@ theorem close_go_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
   have hagrI : (procInc inc (Entry.received x m :: es)).agreed = inc.agreed := rfl
   rw [hagrI, proto_procInc, TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws] at hr
   rcases hown r hr with hr | ⟨rfl, hz⟩
-  · rcases hm.owed_sync hft r hr with ⟨n, rfl, ha, hle32⟩ | ⟨rfl, ha⟩ | ⟨rfl, -⟩
+  · rcases hm.owed_sync hft r hr with ⟨n, rfl, ha, hle32⟩ | ⟨rfl, ha, hsendA⟩ | ⟨rfl, -⟩
     · exact Or.inl ⟨n, rfl, hkeep ha, by rw [k.recv]; exact hle32⟩
-    · exact Or.inr (Or.inl ⟨rfl, hkeep ha⟩)
+    · obtain ⟨-, -, -, -, -, -, -, -, sendTail, -, -, -, -, -, -, -, -, shape, -⟩ :=
+        TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin hseg hrst hsyn
+          hack hverd hgo hrun
+      have resendTail : c'.incarnation.resend = c2.incarnation.resend := by rw [shape]
+      obtain ⟨next, una, none, iss⟩ :=
+        TcpLayerTopDataGeneralGoAckDataKept.ack_ackData_kept lwB lwE env hgo hsendA
+      exact Or.inr (Or.inl ⟨rfl, hkeep ha, by rw [sendTail]; exact next,
+        by rw [sendTail]; exact una, by rw [resendTail]; exact none, by rw [sendTail]; exact iss⟩)
     · exact absurd hr hnoSynAck
   · -- the ACK a segment outside the window demands: owed, at RCV.NXT within the window
     refine Or.inl ⟨x.d.rcvNxt, rfl, hz, ?_⟩

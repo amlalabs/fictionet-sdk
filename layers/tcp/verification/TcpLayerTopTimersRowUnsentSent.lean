@@ -1612,21 +1612,24 @@ private theorem sent_step5_offered_syn_total {M Bf Rn Rw Ow : Type} {mem : memor
           last_ack_sent := self4.incarnation.recv.next,
           timers := { self4.incarnation.timers with ack := i4 },
           send := { self4.incarnation.send with next := i1_s5, max := i2_s5 },
-          recv := { self4.incarnation.recv with unacknowledged := 0#u8 } } } b.window =
+          recv := { self4.incarnation.recv with unacknowledged := 0#u8 },
+          send_cold := { self4.incarnation.send_cold with first_syn_ack := conn.FirstSynAck.Gone } } } b.window =
       ok { self4 with
         incarnation := { self4.incarnation with
           ack_owed := false,
           last_ack_sent := self4.incarnation.recv.next,
           timers := { self4.incarnation.timers with ack := i4 },
           send := { self4.incarnation.send with next := i1_s5, max := i2_s5 },
-          recv := { self4.incarnation.recv with unacknowledged := 0#u8, edge := edge' } } } ∧
+          recv := { self4.incarnation.recv with unacknowledged := 0#u8, edge := edge' },
+          send_cold := { self4.incarnation.send_cold with first_syn_ack := conn.FirstSynAck.Gone } } } ∧
       ColdMaskSound { self4 with
         incarnation := { self4.incarnation with
           ack_owed := false,
           last_ack_sent := self4.incarnation.recv.next,
           timers := { self4.incarnation.timers with ack := i4 },
           send := { self4.incarnation.send with next := i1_s5, max := i2_s5 },
-          recv := { self4.incarnation.recv with unacknowledged := 0#u8, edge := edge' } } } := by
+          recv := { self4.incarnation.recv with unacknowledged := 0#u8, edge := edge' },
+          send_cold := { self4.incarnation.send_cold with first_syn_ack := conn.FirstSynAck.Gone } } } := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -1637,7 +1640,8 @@ private theorem sent_step5_offered_syn_total {M Bf Rn Rw Ow : Type} {mem : memor
       last_ack_sent := self4.incarnation.recv.next,
       timers := { self4.incarnation.timers with ack := i4 },
       send := { self4.incarnation.send with next := i1_s5, max := i2_s5 },
-      recv := { self4.incarnation.recv with unacknowledged := 0#u8 } } }
+      recv := { self4.incarnation.recv with unacknowledged := 0#u8 },
+      send_cold := { self4.incarnation.send_cold with first_syn_ack := conn.FirstSynAck.Gone } } }
   obtain ⟨edge', hoff, -⟩ := TcpLayerTopTimersEmitSent.offered_syn_spec bR bM eR eM
     base5 b.window (by simpa [base5, hs4_rcv] using hnxt_lt)
   dsimp only [bR, bM, eR, eM] at hoff
@@ -1748,7 +1752,8 @@ private theorem sent_step5_total {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
               last_ack_sent := self4.incarnation.recv.next,
               timers := { self4.incarnation.timers with ack := i4 },
               send := { self4.incarnation.send with next := i1_s5, max := i2_s5 },
-              recv := { self4.incarnation.recv with unacknowledged := 0#u8 } } } b.window
+              recv := { self4.incarnation.recv with unacknowledged := 0#u8 },
+              send_cold := { self4.incarnation.send_cold with first_syn_ack := conn.FirstSynAck.Gone } } } b.window
         else
           arrive.Conn.offered
             mem.coreconvertAsRefSelf_BufferSliceU8Inst

@@ -181,7 +181,13 @@ theorem agreedOk_snoc_peerSyn (v : IpVersion) (r : Nat) (a : Agreed)
         · rename_i hw
           rcases hws with ⟨he, -, -⟩ | ⟨h1, sc, hsc, h2⟩
           · rw [he] at hw; cases hw
-          · refine ⟨h1, ?_⟩
+          · have hc : (x.seg.isInitialSyn && !x.seg.wsValues.isEmpty) = true := by
+              rw [hi, Bool.true_and]
+              cases hx : x.seg.wsValues with
+              | nil => simp [hx] at hsc
+              | cons _ _ => rfl
+            simp only [hc, ↓reduceIte]
+            refine ⟨h1, ?_⟩
             exact ⟨x.seg, List.mem_singleton_self _, sc, hsc, h2⟩
         · trivial
       · split

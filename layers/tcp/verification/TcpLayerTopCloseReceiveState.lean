@@ -586,4 +586,20 @@ theorem receiveState_queued_empty_of_finDone {Secret : Type}
 
 #print axioms receiveState_queued_empty_of_finDone
 
+/-- A consumed FIN lies just below RCV.NXT on a valid event trace. -/
+theorem receiveState_fin_of_finDone {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+    {a : Agreed} {p : List Event} {rs : ReceiveState}
+    (hEvs : ∀ pe ∈ withPrefix p, EventOk net (cfgOf secret) a pe)
+    (hrs : receiveState a p = some rs) (hfin : rs.finDone = true) :
+    rs.fin = some (rs.next - 1) := by
+  have inv := receiveState_finInv_of_valid hEvs
+  rw [hrs] at inv
+  exact inv.1 hfin
+
+/-- No position at or past `n` lies before `n - 1`. -/
+theorem not_le32_lt32_pred (n y : UInt32) (after : le32 n y = true)
+    (before : lt32 y (n - 1) = true) : False :=
+  no_position_after_next_before_fin n y after (by simp [le32, before])
+
 end TcpLayerTopCloseArriveTwSpec

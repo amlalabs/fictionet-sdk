@@ -230,7 +230,7 @@ theorem time_wait_arrival_tick_records {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
   dsimp only
   let clock := TcpLayerStepClock.effNow s now
   let steppedHost := TcpLayerStepClock.stepped s now
-  let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+  let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   obtain ⟨state, hdl⟩ := (isTimeWaitDue_eq_true_iff row clock).mp deadline
   have reached : row.state = .TimeWait ∧
       ((row.timers.time_wait.val ≤ clock.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
@@ -480,11 +480,7 @@ theorem arrive_time_wait_due_records
     have rerun : Tcp.take_general mem { s with clock := TcpLayerStepClock.effNow s now, rows := rows }
         net bytes sy ce (TcpLayerStepClock.effNow s now) =
         Tcp.take_general mem start net bytes sy ce now := by
-      unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_ite]
-      by_cases later : now > s.clock
-      · have notLater : ¬ now > now := Nat.lt_irrefl _
-        simp only [TcpLayerStepClock.effNow, later, ↓reduceIte, notLater, start, bind_ok, uncurry_apply_pair]
-      · simp only [TcpLayerStepClock.effNow, later, ↓reduceIte, lt_irrefl, start, bind_ok, uncurry_apply_pair]
+      exact (TcpLayerStepClock.take_general_step mem start net bytes sy ce now).symm
     rw [input]
     exact TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce mem s after now proto dg
       addresses network data syns readCe (raw.trans (rerun.trans run))
@@ -620,9 +616,8 @@ theorem arrive_time_wait_due_records
             rw [Slice.len_val]
             exact same
           omega
-        have stepAfter : Tcp.step_clock mem after (TcpLayerStepClock.effNow start now) = ok (TcpLayerStepClock.effNow start now, after) := by
-          simpa only [TcpLayerStepClock.effNow, TcpLayerStepClock.stepped, afterClock,
-            lt_irrefl, ↓reduceIte] using TcpLayerStepClock.step_clock_eq mem after (TcpLayerStepClock.effNow start now)
+        have stepAfter : Tcp.step_clock mem after (TcpLayerStepClock.effNow start now) = ok (TcpLayerStepClock.effNow start now, after) :=
+          TcpLayerStepClock.step_clock_at_clock mem afterClock
         have restart := TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
           start (TcpLayerStepClock.stepped start now) after net bytes sy ce now (TcpLayerStepClock.effNow start now)
           decoded seg i step stepAfter decode segment keepSegment findBefore tick noMatch
@@ -646,7 +641,7 @@ theorem arrive_time_wait_due_records
         have suffixClock : (tcpHostForm config.receive_bytes key).clock (l ++ events) (TcpLayerStepClock.effNow start now) =
             (TcpLayerStepClock.effNow start now).val := by
           unfold Rfc.clock
-          rw [← kept.clock_inv.clock_eq, afterClock, Nat.max_self]
+          rw [← kept.clock_inv.clock_eq, afterClock]; clock_max
         rw [suffixClock] at later laterOn
         rw [← input] at same
         exact finish_time_wait_due_after_records now b (TcpLayerStepClock.effNow start now) clockBefore arrived recs same
@@ -700,7 +695,7 @@ theorem arrive_time_wait_plus
   have selected := TcpLayerTopCloseArrivalRoute.selectedCloseArrival H.toRel target
     (four_of_timeWait state)
   have userTimeout : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
-      row.user_timeout_at.val ≤ (if now > s.clock then now else s.clock).val) := by
+      row.user_timeout_at.val ≤ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val) := by
     rw [TcpLayerTopCloseArrivalRoute.timeWaitUserTimeout selected state]
     exact fun expired => Nat.lt_irrefl _ expired.1
   obtain ⟨_, _, _, _, _, _, active⟩ := selected.active
@@ -932,7 +927,8 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
     (hiss : c'.send.iss = row.send.iss) (hfin : c'.send.fin = row.send.fin)
     (hsmax : c'.send.max = row.send.max)
     (hfast : FastUnaLe c') (hcwnd : CwndLeLargest c') (hfloor : CwndFloor c') (hmss : MssPos c')
-    (hfrl : FastRecoverLtRu c') (hrecovery : c'.congestion.recovery ≠ .Timeout) :
+    (hfrl : FastRecoverLtRu c') (hrecovery : c'.congestion.recovery ≠ .Timeout)
+    (hearly : c'.early = row.early) :
     RowReads c' inc' := by
   have h4t : HasFourTuple row.state := by rw [hcl]; trivial
   have hnss : row.state ≠ .SynSent := by rw [hcl]; exact conn.State.noConfusion
@@ -943,6 +939,9 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
   -- The row is in TIME-WAIT: only the clauses TIME-WAIT leaves to prove.
   refine RowReads.of_states [.TimeWait] (state_mem_single htw) ?_
   states_rest
+  case closing_tw_early =>
+    -- the ACK of our FIN keeps the runs CLOSING holds: none
+    exact fun _ => by rw [hearly]; exact old.closing_tw_early (Or.inl hcl)
   case fin_past_iss =>
     exact finPastIss_of_same old.fin_past_iss (fun _ => h4t) hfin hiss hsmax
   case fast_una_le =>

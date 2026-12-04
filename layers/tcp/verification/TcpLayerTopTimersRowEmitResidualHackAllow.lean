@@ -131,8 +131,9 @@ theorem rcvShiftNow_eq_row {Bf Rn : Type}
     · simp only [hcs, hw, Bool.false_eq_true, ↓reduceIte] at hws
       cases hset : crossingOptionsSettled inc.proto
       · have hours := (hrm.crossing_offers hft (hopen hcs hset) hcs hset).1
-        have hpeer : ¬ (peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty) = true := by
-          intro hpeer; apply hw; unfold windowScaleSeen; rw [hours, hpeer]; rfl
+        have hpeer : ¬ TcpLayerTopInv.peerWsOffered (peerSyns inc.proto) = true := by
+          intro hpeer; apply hw; unfold windowScaleSeen
+          rw [hours, TcpLayerTopInv.any_of_peerWsOffered hpeer]; rfl
         have hsoff : row.agreed.scaling = .Off := by
           cases hsc : row.agreed.scaling with
           | On => exact absurd ((hrm.agreed_scaling_sync hft hnss).1.mp hsc) hpeer

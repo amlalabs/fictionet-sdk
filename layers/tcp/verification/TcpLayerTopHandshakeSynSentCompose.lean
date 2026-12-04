@@ -333,7 +333,7 @@ theorem synSent_unsent_quiet_ack_arriveObl_with {M Bf Rn Rw Ow : Type}
   have wake : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by
     rintro ⟨due, finite⟩
     have time : eff.val = (tcpHostForm config.receive_bytes key).clock l now := by
-      change eff.val = max now.val ((tcpHostForm config.receive_bytes key).latest l)
+      change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
       rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
     have dueValue : row.timers.wake.val ≤ eff.val := due
     exact quiet ⟨time ▸ dueValue, finite⟩
@@ -361,9 +361,8 @@ theorem synSent_unsent_quiet_ack_arriveObl_with {M Bf Rn Rw Ow : Type}
     rw [TcpLayerTopHandshakeSynRecvTake.tick_row_for_take_quiet_spec mem start slot eff row backward
       rowMut wake (by rw [twFar]; simp) (by change row.state ≠ .Closed; simp [state])]
     simp only [rowNow, reportFlag, adviceFlag, stepped, next]
-  have clockStart : Tcp.step_clock mem start eff = ok (eff, start) := by
-    rw [TcpLayerStepClock.step_clock_ite]
-    simp [startClock]
+  have clockStart : Tcp.step_clock mem start eff = ok (eff, start) :=
+    TcpLayerStepClock.step_clock_at_clock mem startClock
   have headerFits : 4 * decoded.fields.data_offset.val ≤ (Slice.len bytes).val := by
     have fits := wire.2.2.2.1
     rw [← wire.2.2.2.2.2.1, header] at fits
@@ -381,9 +380,12 @@ theorem synSent_unsent_quiet_ack_arriveObl_with {M Bf Rn Rw Ow : Type}
   have := ((rows.slot_wf slot row selected).connected tuple).iss_min
   have := ((rows.slot_wf slot row selected).connected tuple).iss_le_una
   have nextMax := ((rows.slot_wf slot row selected).connected tuple).next_le_max
-  have maxLimit := ((rows.slot_wf slot row selected).connected tuple).max_lt_limit
+  have slotBounds := (rows.slot_wf slot row selected).connected tuple
+  have maxLimit := slotBounds.max_lt_limit
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
-  have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
+  have unaLimit : row.send.una.val < 2 ^ 62 := by
+    have := slotBounds.una_le_next; have := slotBounds.next_le_max
+    rw [limit] at maxLimit; omega
   have fullNext : next.owed_len = Slice.len ((owedLaw laws).view next.owed) := by
     apply UScalar.eq_of_val_eq
     rw [Slice.len_val, update.owed, update.owed_len, equiv.1, equiv.2.2.1]
@@ -547,7 +549,7 @@ theorem arrive_synSent_zeroMss_full_reset_with {M Bf Rn Rw Ow : Type}
   have wake : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by
     rintro ⟨due, finite⟩
     have time : eff.val = (tcpHostForm config.receive_bytes key).clock l now := by
-      change eff.val = max now.val ((tcpHostForm config.receive_bytes key).latest l)
+      change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
       rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
     have dueValue : row.timers.wake.val ≤ eff.val := due
     exact quiet ⟨time ▸ dueValue, finite⟩
@@ -575,9 +577,8 @@ theorem arrive_synSent_zeroMss_full_reset_with {M Bf Rn Rw Ow : Type}
     rw [TcpLayerTopHandshakeSynRecvTake.tick_row_for_take_quiet_spec mem start slot eff row backward
       rowMut wake (by rw [twFar]; simp) (by change row.state ≠ .Closed; simp [state])]
     simp only [rowNow, reportFlag, adviceFlag, stepped, next]
-  have clockStart : Tcp.step_clock mem start eff = ok (eff, start) := by
-    rw [TcpLayerStepClock.step_clock_ite]
-    simp [startClock]
+  have clockStart : Tcp.step_clock mem start eff = ok (eff, start) :=
+    TcpLayerStepClock.step_clock_at_clock mem startClock
   have headerFits : 4 * decoded.fields.data_offset.val ≤ (Slice.len bytes).val := by
     have fits := wire.2.2.2.1
     rw [← wire.2.2.2.2.2.1, header] at fits
@@ -595,9 +596,12 @@ theorem arrive_synSent_zeroMss_full_reset_with {M Bf Rn Rw Ow : Type}
   have := ((rows.slot_wf slot row selected).connected tuple).iss_min
   have := ((rows.slot_wf slot row selected).connected tuple).iss_le_una
   have nextMax := ((rows.slot_wf slot row selected).connected tuple).next_le_max
-  have maxLimit := ((rows.slot_wf slot row selected).connected tuple).max_lt_limit
+  have slotBounds := (rows.slot_wf slot row selected).connected tuple
+  have maxLimit := slotBounds.max_lt_limit
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
-  have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
+  have unaLimit : row.send.una.val < 2 ^ 62 := by
+    have := slotBounds.una_le_next; have := slotBounds.next_le_max
+    rw [limit] at maxLimit; omega
   have legacyFalse : Tcp.row_would_owe_reset mem next slot sg = ok false := by
     obtain ⟨ack, lift, resetEq⟩ :=
       TcpLayerTopHandshakeSynSentTake.row_would_owe_reset_synSent_spec mem next slot stepped sg
@@ -990,13 +994,16 @@ theorem arrive_synSent_zeroMss_bare_taken {M Bf Rn Rw Ow : Type}
   have tuple : HasFourTuple row.state := by rw [state]; trivial
   have unaNext := ((rows.slot_wf slot row ⟨count, countRun, indexBound, rowRun⟩).connected tuple).una_le_next
   have nextMax := ((rows.slot_wf slot row ⟨count, countRun, indexBound, rowRun⟩).connected tuple).next_le_max
-  have maxLimit := ((rows.slot_wf slot row ⟨count, countRun, indexBound, rowRun⟩).connected tuple).max_lt_limit
+  have slotBounds := (rows.slot_wf slot row ⟨count, countRun, indexBound, rowRun⟩).connected tuple
+  have maxLimit := slotBounds.max_lt_limit
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
-  have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
+  have unaLimit : row.send.una.val < 2 ^ 62 := by
+    have := slotBounds.una_le_next; have := slotBounds.next_le_max
+    rw [limit] at maxLimit; omega
   have wake : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by
     rintro ⟨due, finite⟩
     have time : eff.val = (tcpHostForm config.receive_bytes key).clock l now := by
-      change eff.val = max now.val ((tcpHostForm config.receive_bytes key).latest l)
+      change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
       rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
     have dueValue : row.timers.wake.val ≤ eff.val := due
     exact quiet ⟨time ▸ dueValue, finite⟩
@@ -1022,7 +1029,7 @@ theorem arrive_synSent_zeroMss_bare_taken {M Bf Rn Rw Ow : Type}
   obtain ⟨after, rowsFinal, _, _, _, _, _, _, htg, hframe, hcnt, hatRow, hother, hq, _⟩ :=
     TcpLayerTopHandshakeSynSentProcessStep.take_general_synSent_zeroMss_bare
       mem laws start net bytes sy ce eff decode segRead (by rw [flags]; exact admitted)
-      startFind startSelected state sent (by rw [startClock, Nat.max_self]) rowLe wake
+      startFind startSelected state sent (by rw [startClock]; clock_max) rowLe wake
       (by rw [twFar]; simp) unaLimit textBound (by rw [flags]; exact noAck)
       (by rw [flags]; exact noRst) (by rw [flags]; exact synSet) zeroAt
       (by rw [owed]; exact geom.owed_cap_pos) (by rw [owed]; exact geom.owed_cap_ok)
@@ -1121,15 +1128,18 @@ theorem arrive_synSent_zeroMss_synAck_taken {M Bf Rn Rw Ow : Type}
   have tuple : HasFourTuple row.state := by rw [state]; trivial
   have unaNext := ((rows.slot_wf slot row selected').connected tuple).una_le_next
   have nextMax := ((rows.slot_wf slot row selected').connected tuple).next_le_max
-  have maxLimit := ((rows.slot_wf slot row selected').connected tuple).max_lt_limit
+  have slotBounds := (rows.slot_wf slot row selected').connected tuple
+  have maxLimit := slotBounds.max_lt_limit
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
-  have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
+  have unaLimit : row.send.una.val < 2 ^ 62 := by
+    have := slotBounds.una_le_next; have := slotBounds.next_le_max
+    rw [limit] at maxLimit; omega
   have sameUna : row.send.una = row.send.iss :=
     (rows.syn_una_iss_sync slot row selected' tuple).1 (Or.inl state)
   have wake : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by
     rintro ⟨due, finite⟩
     have time : eff.val = (tcpHostForm config.receive_bytes key).clock l now := by
-      change eff.val = max now.val ((tcpHostForm config.receive_bytes key).latest l)
+      change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
       rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
     have dueValue : row.timers.wake.val ≤ eff.val := due
     exact quiet ⟨time ▸ dueValue, finite⟩
@@ -1152,7 +1162,7 @@ theorem arrive_synSent_zeroMss_synAck_taken {M Bf Rn Rw Ow : Type}
   obtain ⟨after, closed, rowsFinal, _, _, _, _, _, _, resetRun, _, htg, hframe, hcnt, hatRow, hother, hq, _⟩ :=
     TcpLayerTopHandshakeSynSentProcessStep.take_general_synSent_zeroMss_synAck
       mem laws start net bytes sy ce eff decode segRead (by rw [flags]; exact admitted)
-      startFind startSelected state sent (by rw [startClock, Nat.max_self]) rowLe wake
+      startFind startSelected state sent (by rw [startClock]; clock_max) rowLe wake
       (by rw [twFar]; simp) unaLimit sameUna (by rw [flags]; exact ackSet)
       (by rw [flags]; exact noRst) (by rw [flags]; exact synSet)
       (by rw [ackBits]; exact acceptable) zeroAt
@@ -1810,7 +1820,7 @@ theorem arrive_synSent_crossing_taken {M Bf Rn Rw Ow : Type}
   have wake : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by
     rintro ⟨due, finite⟩
     have time : eff.val = (tcpHostForm config.receive_bytes key).clock l now := by
-      change eff.val = max now.val ((tcpHostForm config.receive_bytes key).latest l)
+      change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
       rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
     have dueValue : row.timers.wake.val ≤ eff.val := due
     exact quiet ⟨time ▸ dueValue, finite⟩
@@ -1832,7 +1842,7 @@ theorem arrive_synSent_crossing_taken {M Bf Rn Rw Ow : Type}
   obtain ⟨afterRow, rowsFinal, hArrRow, htg, hcnt, hatRow, -⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.take_general_synSent_crossing
       mem laws start net bytes sy ce eff decode segRead (by rw [flags]; exact admitted)
-      startFind startSelected state sent (by rw [startClock, Nat.max_self]) rowLe wake
+      startFind startSelected state sent (by rw [startClock]; clock_max) rowLe wake
       (by rw [twFar]; simp) unaLimit (by rw [flags]; exact noAck)
       (by rw [flags]; exact noRst) (by rw [flags]; exact synSet) roomAt pos hshift
   obtain ⟨afterRow', hArrRow', hst', hgen', _⟩ :=
@@ -1952,7 +1962,7 @@ private theorem synAck_native_after_est {M Bf Rn Rw Ow : Type}
   have wake : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by
     rintro ⟨due, finite⟩
     have time : eff.val = (tcpHostForm config.receive_bytes key).clock l now := by
-      change eff.val = max now.val ((tcpHostForm config.receive_bytes key).latest l)
+      change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
       rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
     have dueValue : row.timers.wake.val ≤ eff.val := due
     exact quiet ⟨time ▸ dueValue, finite⟩
@@ -2016,14 +2026,14 @@ private theorem synAck_native_after_est {M Bf Rn Rw Ow : Type}
     · exact TcpLayerTopHandshakeSynSentEstText.take_general_synSent_synAck_text
         mem laws (bufLaw laws) (runsLaw laws) start net bytes sy ce eff decode segRead
         (by rw [flags]; exact admitted) startFind startSelected state sent
-        (by rw [startClock, Nat.max_self]) rowLe wake (by rw [twFar]; simp) unaLimit
+        (by rw [startClock]; clock_max) rowLe wake (by rw [twFar]; simp) unaLimit
         (by rw [flags]; exact ackSet) lifted good accepts (by rw [flags]; exact noRst)
         (by rw [flags]; exact synSet) roomAt pos hshift rttValid rttBounded rfin0 early0
         far hwfRing textBound hfit htex
     · exact TcpLayerTopHandshakeSynSentEstRow.take_general_synSent_synAck_bare
         mem laws (bufLaw laws) start net bytes sy ce eff decode segRead
         (by rw [flags]; exact admitted) startFind startSelected state sent
-        (by rw [startClock, Nat.max_self]) rowLe wake (by rw [twFar]; simp) unaLimit
+        (by rw [startClock]; clock_max) rowLe wake (by rw [twFar]; simp) unaLimit
         (by rw [flags]; exact ackSet) lifted good accepts (by rw [flags]; exact noRst)
         (by rw [flags]; exact synSet) roomAt pos hshift rttValid rttBounded hwfRing.2.1
         (Bool.eq_false_iff.mpr htex)
@@ -2452,8 +2462,8 @@ theorem takenEmpty_of_process {M Bf Rn Rw Ow : Type}
     TakenArriveObl mem laws config key after l' h (effNow s now) (.Upward (.Transport proto dg)) := by
   have clockEq : (tcpHostForm config.receive_bytes key).clock l' (effNow s now) =
       (effNow s now).val := by
-    change max (effNow s now).val ((tcpHostForm config.receive_bytes key).latest l') = _
-    rw [← H.toRel.clock_inv.clock_eq, clock, Nat.max_self]
+    change max (Machines.callTime (effNow s now)) ((tcpHostForm config.receive_bytes key).latest l') = _
+    rw [← H.toRel.clock_inv.clock_eq, clock]; clock_max
   have room : after.owed_len.val < ((owedLaw laws).view after.owed).length := by
     rw [empty]; exact H.toRel.clock_inv.owed_cap_pos
   exact arrive_synSent_process_taken H room pathRoom crossingOk facts react text

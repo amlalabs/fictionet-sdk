@@ -91,7 +91,7 @@ theorem open_data_due_tick_plus
     :
     let eff := effNow s now
     let clocked := stepped s now
-    let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ closed after current tickEvents,
       Tcp.step_clock mem s now = ok (eff, clocked) ∧
       Tcp.tick_row_for_take mem clocked at_ eff = ok (closed, after) ∧
@@ -106,7 +106,7 @@ theorem open_data_due_tick_plus
   dsimp only
   set eff := effNow s now
   set clocked := stepped s now
-  set clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+  set clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   have rel := H.toRel
   obtain ⟨cs, reads, rowsPlus, nb, dueBefore⟩ := H.witness
   have rows := rowsPlus.1

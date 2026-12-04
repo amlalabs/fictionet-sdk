@@ -1,4 +1,5 @@
 import TcpLayerTopStreamClosedPeerFin
+import TcpLayerTopCloseArrivePeerFinAckDataKept
 import TcpLayerTopDataArriveOtherGoKeptFinWaitIss
 import TcpLayerTopCloseArriveClosingGoClassS
 import TcpLayerTopCloseArrivePeerFinResidualFinWait1
@@ -674,12 +675,14 @@ theorem fw1_iss_kept_adv_procRowOk
       inc.proto x rfl hverd env.phase hmatch0.not_ended
     change r ∈ owedReplies inc.agreed (procInc inc (Entry.received x m :: es)).proto at hr
     rw [proto_procInc, TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws, howed] at hr
-    rcases hmatch0.owed_sync hft r hr with ⟨n, rfl, _, _, hle2⟩ | ⟨rfl, _⟩ | ⟨rfl, -⟩
+    rcases hmatch0.owed_sync hft r hr with ⟨n, rfl, _, _, hle2⟩ | ⟨rfl, _, hsendA⟩ | ⟨rfl, -⟩
     · refine Or.inl ⟨n, rfl, hack_owed',
         (TcpLayerTopInv.owedWindow_after_receive n hle2 hmono hcap).1, ?_⟩
       rw [hedge']
       exact (TcpLayerTopInv.owedWindow_after_receive n hle2 hmono hcap).2
-    · exact Or.inr (Or.inl ⟨rfl, hack_owed'⟩)
+    · exact Or.inr (Or.inl ⟨rfl, hack_owed',
+        TcpLayerTopCloseArrivePeerFinAckDataKept.peerFin_ackData_kept (bufLaw laws) (runsLaw laws)
+          env hgo htk hsendA⟩)
     · exfalso
       have hnone := (hrec.2.1.synack_head hft hntw0 hr).1
       have h0 := env.phase

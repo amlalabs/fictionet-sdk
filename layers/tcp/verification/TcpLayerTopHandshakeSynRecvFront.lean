@@ -80,7 +80,7 @@ structure SynRecvFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     (seg : TcpProtoSpec.Segment) (at_ : Usize) (row : conn.Conn Bf Rn)
     (eff : U64) (s0 s2 : Tcp M Bf Rn Rw Ow) (back2 : Option (conn.Conn Bf Rn) → Rw)
     (sg : arrive.Seg) (ends : conn.Ends) : Prop where
-  eff_eq : eff.val = max now.val s.clock.val
+  eff_eq : eff.val = max (callTime now) s.clock.val
   clock_eq : (tcpHostForm config.receive_bytes key).clock l now = eff.val
   take_eq : (if ce then Tcp.take_with_ce mem s net bytes syns true now
       else Tcp.take mem s net bytes syns now) = Tcp.take_general mem s0 net bytes syns ce eff

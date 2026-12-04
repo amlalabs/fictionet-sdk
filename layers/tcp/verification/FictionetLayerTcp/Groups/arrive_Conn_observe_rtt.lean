@@ -7,6 +7,7 @@ public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_Stamps
+public import FictionetLayerTcp.Groups.conn_FirstSynAck
 public import FictionetLayerTcp.Groups.conn_Crossing
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
@@ -530,10 +531,12 @@ def arrive.Conn.arrive_syn_sent
                 ok (arrive.Reply.None, self7)
               else ok (arrive.Reply.None, self6)
             else
-              let c ←
+              let (c, fsa) ←
                 if self4.incarnation.send.iss < self4.incarnation.send.max
-                then ok conn.Crossing.Awaited
-                else ok conn.Crossing.Settled
+                then ok (conn.Crossing.Awaited, conn.FirstSynAck.Owed)
+                else
+                  ok (conn.Crossing.Settled,
+                    self4.incarnation.send_cold.first_syn_ack)
               let self5 ←
                 conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -555,7 +558,10 @@ def arrive.Conn.arrive_syn_sent
                                   max_window := i4
                               },
                             send_cold :=
-                              { self4.incarnation.send_cold with crossing := c
+                              {
+                                self4.incarnation.send_cold
+                                  with
+                                  crossing := c, first_syn_ack := fsa
                               }
                         }
                   }
@@ -681,10 +687,12 @@ def arrive.Conn.arrive_syn_sent
                     }
               }
           let i4 ← lift (core.convert.num.FromU64U16.from seg.window)
-          let c ←
+          let (c, fsa) ←
             if self4.incarnation.send.iss < self4.incarnation.send.max
-            then ok conn.Crossing.Awaited
-            else ok conn.Crossing.Settled
+            then ok (conn.Crossing.Awaited, conn.FirstSynAck.Owed)
+            else
+              ok (conn.Crossing.Settled,
+                self4.incarnation.send_cold.first_syn_ack)
           let self5 ←
             conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -706,7 +714,11 @@ def arrive.Conn.arrive_syn_sent
                               max_window := i4
                           },
                         send_cold :=
-                          { self4.incarnation.send_cold with crossing := c }
+                          {
+                            self4.incarnation.send_cold
+                              with
+                              crossing := c, first_syn_ack := fsa
+                          }
                     }
               }
           let i5 ← lift (core.convert.num.FromU64U32.from seg.ack)

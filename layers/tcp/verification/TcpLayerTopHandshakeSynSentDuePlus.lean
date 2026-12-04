@@ -286,9 +286,10 @@ private theorem quiet_of_restKind {t : Nat} {e : Entry Msg}
   · exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
   · exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
 
-/-- Extract the three additional preserved fields (`send_cold.path_mss`,
-`retrans.probe_seen`, and `incarnation.last_send`) across a non-closing RTO
-backoff from `IdleKept` and `retransmit_timeout_spec`. -/
+/-- Extract the additional preserved fields (`send_cold.path_mss`, `retrans.probe_seen`,
+`incarnation.last_send`, `retrans.first_handoff`, `retrans.probe_at` and
+`send_cold.first_syn_ack`) across a non-closing RTO backoff from `IdleKept` and
+`retransmit_timeout_spec`. -/
 private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -310,7 +311,8 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
       row1.retrans.probe_seen = row.retrans.probe_seen ∧
       row1.incarnation.last_send = row.incarnation.last_send ∧
       row1.retrans.first_handoff = row.retrans.first_handoff ∧
-      row1.retrans.probe_at = row.retrans.probe_at := by
+      row1.retrans.probe_at = row.retrans.probe_at ∧
+      row1.send_cold.first_syn_ack = row.send_cold.first_syn_ack := by
   have ⟨_, hwk, noIdle, hrt, hlt, noR2⟩ := hbr
   have hcl := hinv.slot_wf.closed
   have hli := hinv.slot_wf.listener
@@ -356,7 +358,8 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
     simp only [advice, ↓reduceIte] at afterRto <;>
     rw [afterRto] <;>
     exact ⟨congrArg (·.path_mss) hI_eqs.1, congrArg (·.probe_seen) f7, hI_eqs.2,
-      congrArg (·.first_handoff) f7, congrArg (·.probe_at) f7⟩
+      congrArg (·.first_handoff) f7, congrArg (·.probe_at) f7,
+      congrArg (·.first_syn_ack) hI_eqs.1⟩
 
 /-- On a `SYN-SENT` row (`row.state = .SynSent`, `row.send.iss < row.send.max`),
 `established inc.agreed inc.proto = false` and `ectEver inc.proto = false`, so
@@ -433,7 +436,7 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       hinv rfl hbr hrun
-  obtain ⟨hpath_mss, hprobe_seen, hlast_send, hfirst_handoff, hprobe_at⟩ :=
+  obtain ⟨hpath_mss, hprobe_seen, hlast_send, hfirst_handoff, hprobe_at, hfsa⟩ :=
     rto_backoff_extra_fields hinv hbr hk hstep hrow1
   obtain ⟨hnest, _, hproto_eq⟩ :=
     synSent_backoff_proto_eq matched old.2.1 hss hsent row1.congestion clk
@@ -568,6 +571,12 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
     refine TcpLayerTopRowReads.RowReads.of_states [.SynSent]
       (TcpLayerTopRowReads.state_mem_single hstSs) ?_
     states_rest
+    case first_syn_ack =>
+      -- the RTO keeps `first_syn_ack`, and a SYN-SENT row does not owe the first <SYN,ACK>
+      intro _
+      refine ⟨fun sus => absurd sus (by rw [hstSs]; rintro (e | e | e) <;> cases e),
+        fun ho => ?_⟩
+      exact absurd hss ((old.2.1.first_syn_ack hft).2 (hfsa.symm.trans ho)).1
     case fin_past_iss =>
       exact TcpLayerTopRowReads.finPastIss_of_same old.2.1.fin_past_iss (fun f => hstate ▸ f)
         (keptParts .sendFin (by decide)) hiss hsmax
@@ -1332,7 +1341,7 @@ theorem arrive_synSent_due_sent_plus {M Bf Rn Rw Ow : Type}
     rw [hstep_s] at hs1
     exact (Prod.mk.inj (ok_inj hs1)).1
   subst heff_eq
-  have heff_val : (effNow s now).val = max now.val s.clock.val :=
+  have heff_val : (effNow s now).val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now
   have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes key).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
@@ -1341,7 +1350,7 @@ theorem arrive_synSent_due_sent_plus {M Bf Rn Rw Ow : Type}
     intro r final htg
     exact TcpLayerHost.arrive_take_unicast mem s now proto dg src dst net bytes sy ce r final
       haddr hnet (by cases net <;> exact hunicast) hbytes hsy ceRead (htk_eq.trans htg)
-  let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+  let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   obtain ⟨cs, reads, rowsPlus, nb, due⟩ := H.witness
   have rows := rowsPlus.1
   have records := rowsPlus.2
@@ -1362,8 +1371,8 @@ theorem arrive_synSent_due_sent_plus {M Bf Rn Rw Ow : Type}
   have s0Due := dueInv_of_rowsEquiv heq0_stepped steppedDue
   have hs0_clk_eq : s0.clock = effNow s now :=
     heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.1.trans (stepped_clock s now)
-  have hs0_clk : Tcp.step_clock mem s0 (effNow s now) = ok (effNow s now, s0) := by
-    rw [TcpLayerStepClock.step_clock_ite]; simp [hs0_clk_eq]
+  have hs0_clk : Tcp.step_clock mem s0 (effNow s now) = ok (effNow s now, s0) :=
+    TcpLayerStepClock.step_clock_at_clock mem hs0_clk_eq
   have hs0_owed : s0.owed = s.owed := heq0_stepped.1.trans (by rw [hsteppedEq])
   have hs0_owed_len : s0.owed_len = s.owed_len := heq0_stepped.2.2.1.trans (by rw [hsteppedEq])
   have hrowsSame0 : SameRows mem s0.rows s.rows :=
@@ -1419,7 +1428,7 @@ theorem arrive_synSent_due_sent_plus {M Bf Rn Rw Ow : Type}
     have hclkAfter : (tcpHostForm config.receive_bytes key).clock (l ++ events) (effNow s now) =
         (effNow s now).val := by
       unfold Rfc.clock
-      rw [← hRel_after.clock_inv.clock_eq, hafter_clk, Nat.max_self]
+      rw [← hRel_after.clock_inv.clock_eq, hafter_clk]; clock_max
     have hwf' := (hRows_after.slot_wf slot current hslot_after).connected hfour_ss1
     have huna' : current.send.una.val < 2 ^ 62 := by
       have hlim : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl

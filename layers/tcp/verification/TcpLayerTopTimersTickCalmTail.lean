@@ -55,9 +55,9 @@ theorem rmi_tick_tail {Bf Rn : Type}
   frame_rest
   case owed_sync =>
     intro hft r hr
-    rcases hrm.owed_sync hft r hr with ⟨n, rfl, hao, hle⟩ | ⟨rfl, hao⟩ | ⟨rfl, hne⟩
+    rcases hrm.owed_sync hft r hr with ⟨n, rfl, hao, hle⟩ | ⟨rfl, hao, hsendA⟩ | ⟨rfl, hne⟩
     · exact Or.inl ⟨n, rfl, hack_mono hao, hle⟩
-    · exact Or.inr (Or.inl ⟨rfl, hack_mono hao⟩)
+    · exact Or.inr (Or.inl ⟨rfl, hack_mono hao, hsendA⟩)
     · exact Or.inr (Or.inr ⟨rfl, hne⟩)
   case ack_allowance_sync =>
     intro hft hns

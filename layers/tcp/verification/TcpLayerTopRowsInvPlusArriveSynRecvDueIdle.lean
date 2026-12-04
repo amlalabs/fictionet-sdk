@@ -131,7 +131,7 @@ theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → row.state = .SynReceived →
     ((row.send.iss.val < row.send.max.val ∧
-        (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)) ∧
+        (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)) ∧
       ((row.user_timeout_at.val ≤ (effNow s now).val ∧
           row.user_timeout_at.val < seq.FAR.val) ∨
         TcpLayerTopTimersTickRow.idleUtAtFar row (effNow s now))) →
@@ -178,7 +178,7 @@ theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     rw [hstep_s] at hs1
     exact (Prod.mk.inj (ok_inj hs1)).1
   subst heff_eq
-  have heff_val : (effNow s now).val = max now.val s.clock.val :=
+  have heff_val : (effNow s now).val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now
   have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes key).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
@@ -187,7 +187,7 @@ theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     intro r final htg
     exact TcpLayerHost.arrive_take_unicast mem s now proto dg src dst net bytes sy ce r final
       haddr hnet (by cases net <;> exact hunicast) hbytes hsy ceRead (htk_eq.trans htg)
-  let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+  let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   obtain ⟨cs, reads, rowsPlus, nb, due⟩ := H.witness
   have rows := rowsPlus.1
   have records := rowsPlus.2
@@ -208,8 +208,8 @@ theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
   have s0Due := dueInv_of_rowsEquiv heq0_stepped steppedDue
   have hs0_clk_eq : s0.clock = effNow s now :=
     heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.1.trans (stepped_clock s now)
-  have hs0_clk : Tcp.step_clock mem s0 (effNow s now) = ok (effNow s now, s0) := by
-    rw [TcpLayerStepClock.step_clock_ite]; simp [hs0_clk_eq]
+  have hs0_clk : Tcp.step_clock mem s0 (effNow s now) = ok (effNow s now, s0) :=
+    TcpLayerStepClock.step_clock_at_clock mem hs0_clk_eq
   have hs0_owed : s0.owed = s.owed := heq0_stepped.1.trans (by rw [hsteppedEq])
   have hs0_owed_len : s0.owed_len = s.owed_len := heq0_stepped.2.2.1.trans (by rw [hsteppedEq])
   have hrowsSame0 : SameRows mem s0.rows s.rows :=
@@ -234,7 +234,7 @@ theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
         rowsPlus hslot)
       (fun hftw sv pre prev inc hsav hcs =>
         TcpLayerTopHandshakeSynRecvDuePlus.savedTwRecords_of_rowsInvPlus cs slot row sv pre prev
-          inc reads rowsPlus hslot hsr hftw hsav hcs)
+          inc rowsPlus hslot hsr hftw hsav hcs)
   have hclosed : closed = true := by
     have htick' : Tcp.tick_row_for_take mem s0 slot s0.clock = ok (closed, after) := by
       rw [hs0_clk_eq]; exact htick
@@ -258,11 +258,10 @@ theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     rw [← clockTimeS] at onTimeClock
     intro hrec
     simpa only [events, List.append_assoc] using onTimeTick (onTimeClock hrec)
-  have hstepped0 : stepped s0 (effNow s now) = s0 := by
-    unfold stepped; simp [hs0_clk_eq]
-  have heff0 : effNow s0 (effNow s now) = effNow s now := by
-    show (if effNow s now > s0.clock then effNow s now else s0.clock) = effNow s now
-    simp [hs0_clk_eq]
+  have hstepped0 : stepped s0 (effNow s now) = s0 :=
+    TcpLayerStepClock.stepped_of_le s0 _ (by rw [hs0_clk_eq]; exact TcpLayerStepClock.callTime_le _)
+  have heff0 : effNow s0 (effNow s now) = effNow s now :=
+    (TcpLayerStepClock.effNow_of_le s0 _ (by rw [hs0_clk_eq]; exact TcpLayerStepClock.callTime_le _)).trans hs0_clk_eq
   have hfour : HasFourTuple row.state := by rw [hsr]; trivial
   have offerRead : OfferTimestampsRead laws := fun _ _ _ _ hm => hm.settings_reads.1
   have hunicast_b : DestinationUnicast (.Upward (.Transport proto dg)) := by

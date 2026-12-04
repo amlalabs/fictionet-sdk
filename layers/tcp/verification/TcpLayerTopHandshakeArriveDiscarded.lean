@@ -59,9 +59,9 @@ theorem take_decode_error_shape {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have htg_drop : ∀ s0 : Tcp M Bf Rn Rw Ow, s0.clock = eff →
       Tcp.take_general mem s0 net bytes syns false eff = ok (.Dropped, s0) := fun s0 hcs0 => by
-    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_ite]
-    have hnl : ¬ (eff > s0.clock) := by rw [hcs0]; intro h; exact Nat.lt_irrefl _ h
-    simp only [hnl, ↓reduceIte, bind_ok, uncurry_apply_pair, hdec]
+    unfold Tcp.take_general
+    rw [TcpLayerStepClock.step_clock_at_clock mem hcs0]
+    simp only [bind_ok, uncurry_apply_pair, hdec]
   have hspec_err : ∃ e, TcpProtoSpec.decode (TcpSegmentRfc.netOf net) (TcpSegmentRfc.tb bytes.val) = .error e := by
     obtain ⟨r, hr, hrf⟩ := TcpLayerCalls.decode_received_total_rfc net bytes
     rw [hdec] at hr; obtain rfl := ok_inj hr

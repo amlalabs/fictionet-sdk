@@ -3,6 +3,7 @@ import TcpLayerTopDataUserHelpers
 import TcpLayerTopHandshakeSynSentAgreedOk
 import TcpLayerTier1
 import TcpLayerTopDataProcBurstObsRto
+import TcpLayerTopPeerWsOffered
 
 /-! # SYN-SENT `<SYN,ACK>`: the fields of the new row's match (`TcpLayerTopHandshakeSynSentEstFields`)
 
@@ -420,6 +421,57 @@ theorem synAck_no_owed_rst {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Law
     · simp only [List.mem_singleton] at ho
       exact demandedReply_process_ne_rst hact hd o ho.symm
 
+/-- The send facts of `owed_sync`'s `.ackData` arm on the row a `<SYN,ACK>` establishes: SEG.ACK is
+ISS + 1 = SND.MAX, SND.UNA moves to it and SND.NXT is raised to it (`arrive_syn_sent`), and the
+resend owed in SYN-SENT, none, is kept. -/
+theorem synAck_send_arm {c row : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
+    {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {shift : U8}
+    {ack irs nxt ours smss : U64} {cgN : congestion.Congestion} {rttN : fictionet_core.rtt.Tcp}
+    {kact : Bool}
+    (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
+      irs nxt ours smss cgN rttN kact row)
+    (good : ((ack <= c.incarnation.send.iss) || (ack > c.incarnation.send.max)) = false)
+    (hsent : c.send.iss.val < c.send.max.val) (hmax1 : c.send.max.val ≤ c.send.iss.val + 1)
+    (hres0 : c.incarnation.resend = conn.Resend.No) (hnext0 : c.send.next.val ≤ c.send.max.val) :
+    row.send.next = row.send.max ∧ row.send.una = row.send.max ∧
+      row.incarnation.resend = conn.Resend.No ∧ row.send.iss.val < row.send.una.val := by
+  have hgood := good
+  simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hgood
+  have h1 : c.send.iss.val < ack.val := Nat.lt_of_not_le hgood.1
+  have h2 : ack.val ≤ c.send.max.val := Nat.le_of_not_lt hgood.2
+  have hackmax : ack = c.send.max := UScalar.eq_of_val_eq (by omega)
+  have hackv := congrArg UScalar.val hackmax
+  have hsend := h.send
+  have huna : row.send.una = ack := by show row.incarnation.send.una = ack; rw [hsend]
+  have hmx : row.send.max = c.send.max := by
+    show row.incarnation.send.max = c.incarnation.send.max; rw [hsend]
+  have hiss : row.send.iss = c.send.iss := by
+    show row.incarnation.send.iss = c.incarnation.send.iss; rw [hsend]
+  have hnx : row.send.next =
+      (if c.incarnation.send.next < ack then ack else c.incarnation.send.next) := by
+    show row.incarnation.send.next = _; rw [hsend]
+  refine ⟨?_, by rw [huna, hmx, hackmax], h.resend.trans hres0, by rw [hiss, huna]; exact h1⟩
+  rw [hnx, hmx]
+  split
+  · exact hackmax
+  · rename_i hge
+    have hge' : ¬ c.incarnation.send.next.val < ack.val := hge
+    have hn' : c.incarnation.send.next.val ≤ c.incarnation.send.max.val := hnext0
+    have hav : ack.val = c.incarnation.send.max.val := hackv
+    show c.incarnation.send.next = c.incarnation.send.max
+    exact UScalar.eq_of_val_eq (by omega)
+
+/-- The send facts of `owed_sync`'s `.ackData` arm carried to a row that keeps them. -/
+theorem sendArm_of_eq {r r' : conn.Conn Bf Rn}
+    (e1 : r'.send.next = r.send.next) (e2 : r'.send.una = r.send.una)
+    (e3 : r'.send.max = r.send.max) (e4 : r'.send.iss = r.send.iss)
+    (e5 : r'.incarnation.resend = r.incarnation.resend)
+    (h : r.send.next = r.send.max ∧ r.send.una = r.send.max ∧
+      r.incarnation.resend = conn.Resend.No ∧ r.send.iss.val < r.send.una.val) :
+    r'.send.next = r'.send.max ∧ r'.send.una = r'.send.max ∧
+      r'.incarnation.resend = conn.Resend.No ∧ r'.send.iss.val < r'.send.una.val := by
+  rw [e1, e2, e3, e4, e5]; exact h
+
 /-- `owed_sync`: the `<SYN,ACK>` owes the ACK of its data (RFC 9293 section
 3.10.7.3: "form an ACK segment <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK> and send
 it"), and the row owes an ACK. -/
@@ -430,7 +482,9 @@ theorem synAck_owed_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
     (hph : phase inc.agreed inc.proto = .synSent)
     (howed0 : owedReplies inc.agreed inc.proto = [])
     (hackf : x.seg.header.flags.ack = true)
-    (hackOwed : row.ack_owed = true) :
+    (hackOwed : row.ack_owed = true)
+    (hsend : row.send.next = row.send.max ∧ row.send.una = row.send.max ∧
+      row.incarnation.resend = conn.Resend.No ∧ row.send.iss.val < row.send.una.val) :
     Fld.owed_sync.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   simp only [Fld.holds]
   intro _ r hr
@@ -448,7 +502,7 @@ theorem synAck_owed_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
     simp only [↓reduceIte] at hd
     split at hd
     · cases hd
-      exact Or.inr (Or.inl ⟨rfl, hackOwed⟩)
+      exact Or.inr (Or.inl ⟨rfl, hackOwed, hsend⟩)
     · cases hd
 
 theorem any_openCall_estBurst {M : Type} (tr : List (Entry M)) (x : Rx) (m : RecvMore)
@@ -1125,7 +1179,8 @@ theorem synAck_agreed_scaling_sync {lwB : PoolProofs.Lawful bR bM}
   | none =>
     rw [hw] at hws
     have hv : x.seg.wsValues = [] := hws
-    simp [TcpLayerTopHandshakeSynSentEstFacts.agreeWs, hv]
+    simp [TcpLayerTopHandshakeSynSentEstFacts.agreeWs, hv,
+      TcpLayerTopPeerWsOffered.peerWsOffered_singleton]
   | some sh =>
     rw [hw] at hws
     have hv : sh.val ∈ x.seg.wsValues := hws
@@ -1133,7 +1188,8 @@ theorem synAck_agreed_scaling_sync {lwB : PoolProofs.Lawful bR bM}
       cases hvs : x.seg.wsValues with
       | nil => rw [hvs] at hv; cases hv
       | cons _ _ => rfl
-    simp [TcpLayerTopHandshakeSynSentEstFacts.agreeWs, hne]
+    simp [TcpLayerTopHandshakeSynSentEstFacts.agreeWs, hne,
+      TcpLayerTopPeerWsOffered.peerWsOffered_singleton]
 
 /-- `agreed_sack_sync`: SACK is on exactly when the `<SYN,ACK>`, the one peer
 SYN, permits it (RFC 2018 section 2); every SYN of ours sent in SYN-SENT

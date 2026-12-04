@@ -664,7 +664,12 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
             exact TcpLayerTopRowRecovery.syn_prefix_sync_append_quiet prev.agreed _ sfx hquiet
               savedRec.syn_prefix
           idle_probe_sync := fun _ _ held => by
-            rw [hhf1, savedRec.no_handoff] at held; cases held }
+            rw [hhf1, savedRec.no_handoff] at held; cases held
+          idle_probe_far := fun _ idle hcase => by
+            rw [show row1.retrans.probe_since = sv.retrans.probe_since by rw [hrow1]; rfl]
+            rw [hsend1] at idle
+            rw [hsend1, hhf1] at hcase
+            exact savedRec.idle_probe_far idle hcase }
       una_since_far := fun _ hcase _ => by
         rcases hcase with hout | held
         · rw [hsend1, hunaMax] at hout; exact (Nat.lt_irrefl _ hout).elim
@@ -700,6 +705,9 @@ theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
     states_rest
     case fin_past_iss =>
       exact fun _ at' h => by rw [hsend1] at h ⊢; exact savedRec.fin_past_iss at' h
+    case closing_tw_early =>
+      -- the restore empties the out-of-order runs (`timeWaitRestoreRow`)
+      exact fun _ => by subst hrow1; rfl
     case timer_resend_cursor =>
       exact TcpLayerTopRowReads.timeoutResendCursor_of_not_timeout (by
         rw [hcong1]; exact savedRec.resent.2.2.2)

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetCore.Groups.layer_call_time
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
@@ -84,6 +85,7 @@ def Link.wrap_resolved
   Result ((Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) × (Slice Std.U8))
   := do
+  let now1 ← fictionet_core.layer.call_time now
   let (m, b) ←
     match self.medium with
     | Medium.Ethernet => ok (Medium.Ethernet, false)
@@ -99,7 +101,7 @@ def Link.wrap_resolved
         do
         let i ← lift (core.num.U128.from_be_bytes a)
         let self2 ←
-          Link.wrapping6 memoryMemoryInst { self with medium := m } now i out
+          Link.wrapping6 memoryMemoryInst { self with medium := m } now1 i out
         ok (self2, request.next_hop)
     let i ← ether_type hop
     let out1 ← write_header out «to» self1.address i

@@ -1,4 +1,5 @@
 import FictionetLayerLink
+import CallTime
 import RfcFormLinkStation
 
 /-! # The link's send path against `rfc/link`
@@ -484,7 +485,7 @@ theorem wrap_eth (s : Link M A N O N6 R6 W) (now : U64) (rq : fictionet_interfac
   simp only at eth
   subst eth
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Link.wrap_resolved
-  simp [hop, Std.bind_tc_ok, Std.bind_ok]
+  simp [hop, Std.bind_tc_ok, Std.bind_ok, Machines.call_time_eq]
   rfl
 
 end Memory

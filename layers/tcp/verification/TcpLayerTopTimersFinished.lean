@@ -527,8 +527,9 @@ private theorem wake_far_facts
   subst hw_eq
   obtain ⟨_, _, hRows, _, _⟩ := hRel.witness
   obtain ⟨count, hcnt, _⟩ := hRows.count_ok
-  have hcl := prepare_none_inv mem laws.rows s s' now count hcnt hprep
-  obtain ⟨_, hcnt', _, hnone⟩ := choose_len_facts mem laws.rows s s' now none count hcnt hcl
+  have hcl := prepare_none_inv mem laws.rows s s' now count hcnt hRel.clock_inv.clock_lt_far hprep
+  obtain ⟨_, hcnt', _, hnone⟩ := choose_len_facts mem laws.rows s s' now none count hcnt
+    hRel.clock_inv.clock_lt_far hcl
   obtain ⟨_, howed0, _, _, _⟩ := hnone rfl
   have hplan_all : ∀ (j : Usize) (row : conn.Conn Bf Rn), j.val < count.val →
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j = ok (some row) →
@@ -1143,7 +1144,7 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
         (effNow s now = seq.FAR ∧ row.incarnation.tw_at_far = true))) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
-    ∃ after events, Tcp.offer mem s i now = ok (none, after) ∧
+    ∃ after events, Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = ok (none, after) ∧
       TcpTopRel mem laws config key after (l ++ events) h ∧ r.At t events ∧ OnTime r l events t t ∧
       after.reports_owed = true ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem { s with clock := effNow s now } after i ∧
@@ -1152,7 +1153,7 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
         closed.owes = false ∧ closed.timers.wake = seq.FAR := by
   dsimp only
   let eff := effNow s now
-  let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+  let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   obtain ⟨cs, reads, rows, before, due⟩ := rel.witness
   obtain ⟨count, counted, inside, read⟩ := present
   obtain ⟨observed, back, observedRead, mutable⟩ := laws.rows.1 s.rows i
@@ -1177,8 +1178,8 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
     TcpLayerTopTimersReset.step_clock_rel_with_reads now writtenRel reads writtenRows writtenBefore writtenDue
   have clockedEq : clocked = { written with clock := eff } := by
     unfold clocked TcpLayerStepClock.stepped eff effNow
-    change (if now > s.clock then { written with clock := now } else written) =
-      { written with clock := if now > s.clock then now else s.clock }
+    change (if TcpLayerStepClock.clockAt now > s.clock then { written with clock := TcpLayerStepClock.clockAt now } else written) =
+      { written with clock := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock }
     split <;> rfl
   have clockedSlot : SlotSome mem clocked i row := by
     unfold SlotSome
@@ -1319,7 +1320,7 @@ theorem prepare_quiet_and_time_wait_due
       simpa only [List.append_nil] using recoverable
   have visit (current : Tcp M Bf Rn Rw Ow) (i : Usize)
       (invariant : Ready none current) (inside : i < count) :
-      ∃ length next, Tcp.offer mem current i now = ok (length, next) ∧ Ready length next := by
+      ∃ length next, Tcp.offer mem current i (TcpLayerStepClock.clockAt now) = ok (length, next) ∧ Ready length next := by
     have keep := invariant
     obtain ⟨_, prior, currentRel, priorAt, priorTime, eff, allowed⟩ := invariant
     obtain ⟨cs, reads, currentRows, notBefore, due⟩ := currentRel.witness

@@ -67,7 +67,7 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
     (action : x.d.action = .toListen)
     (update : SlotUpdate mem { s with clock := s'.clock } s' slot after)
-    (arrivalClock : s'.clock.val = max now.val s.clock.val) (stamp : x.t = s'.clock.val)
+    (arrivalClock : s'.clock.val = max (callTime now) s.clock.val) (stamp : x.t = s'.clock.val)
     (reportFlag : s'.reports_owed = (after.reports.pending || s.reports_owed))
     (adviceFlag : s.advice_owed = true → s'.advice_owed = true)
     (generation : after.generation = row.generation) (ends : after.ends = row.ends)
@@ -167,6 +167,7 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
   have out := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_arrival_clock
     (xs := tags) (es := es) (next := h ++ [.below b]) (cs' := cs') (ie := endedInc) (cn := nextInc)
     (hdtw := fun _ _ hb => (hb deferred).elim) rel reads rows notBefore due oldSlot update clk latest
+    (by rw [arrivalClock]; exact rel.clock_inv.call_max_lt_far now)
     (fun _ => flag) adviceFlag generation ends bound reset (by rw [state]; trivial)
     (settled.imp_right Or.inr) free (fun _ impossible => (impossible deferred).elim) rfl
     (by
@@ -208,7 +209,7 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
         positive reported prs before nodup (TcpLayerTopCloseReports.noDupSlot_of_pending_match nodup membership) own)
     pend histories olderEnded unmatched keep
   have atClock : t = s'.clock.val := by
-    change max now.val (form.latest l) = s'.clock.val
+    change max (callTime now) (form.latest l) = s'.clock.val
     rw [arrivalClock, ← rel.clock_inv.clock_eq]
   obtain ⟨post, postReads, postRows, postNotBefore, postDue, otherRecords⟩ := out
   -- The slot is LISTEN or CLOSED after the step: the other rows keep their records.
@@ -501,7 +502,7 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
     (state : row.state = .SynReceived) (passive : row.opened = .Passive) (noRestore : row.reopen.from_tw = false)
     (action : x.d.action = .toListen) (rst : x.seg.header.flags.rst = true)
     (maxSent : row.send.max.val ≤ row.send.iss.val + 1) (nonempty : 0 < row.send_buffer.len.val)
-    (arrivalClock : s'.clock.val = max now.val s.clock.val)
+    (arrivalClock : s'.clock.val = max (callTime now) s.clock.val)
     (stamp : x.t = (tcpHostForm config.receive_bytes key).clock l now)
     (reportFlag : s'.reports_owed = (after.reports.pending || s.reports_owed))
     (adviceFlag : s'.advice_owed = s.advice_owed)
@@ -541,7 +542,7 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
   have hclock : s.clock.val ≤ s'.clock.val := by rw [arrivalClock]; exact Nat.le_max_right _ _
   have stampActual : x.t = s'.clock.val := by
     rw [stamp, arrivalClock]
-    change max now.val (form.latest l) = max now.val s.clock.val
+    change max (callTime now) (form.latest l) = max (callTime now) s.clock.val
     rw [← rel.clock_inv.clock_eq]
   have beforeTime : ∀ e ∈ toHostLog l, ∀ z, e.time = some z → z ≤ x.t := by
     intro e member z atTime
@@ -827,7 +828,7 @@ theorem toListen_closeStep_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       inc.agreed (entries inc.log) x)
     (hrecv : ∀ net, network inc.pair = some net →
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
-    (hclk' : s'.clock.val = max now.val s.clock.val)
+    (hclk' : s'.clock.val = max (callTime now) s.clock.val)
     (howed : s'.owed = s.owed) (hstart : s'.owed_start = s.owed_start) (hlen : s'.owed_len = s.owed_len)
     (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
     (hadv : s'.advice_owed = s.advice_owed) (hdm : s'.deferred_mask = s.deferred_mask)
@@ -924,7 +925,7 @@ theorem arrive_toListen_close_step_rel_cm {M Bf Rn Rw Ow : Type} {mem : memory.M
       inc.agreed (entries inc.log) x)
     (hrecv : ∀ net, network inc.pair = some net →
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
-    (hclk' : s'.clock.val = max now.val s.clock.val)
+    (hclk' : s'.clock.val = max (callTime now) s.clock.val)
     (howed : s'.owed = s.owed) (hstart : s'.owed_start = s.owed_start) (hlen : s'.owed_len = s.owed_len)
     (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
     (hadv : s'.advice_owed = s.advice_owed) (hdm : s'.deferred_mask = s.deferred_mask)
@@ -989,7 +990,7 @@ theorem arrive_toListen_close_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memo
       inc.agreed (entries inc.log) x)
     (hrecv : ∀ net, network inc.pair = some net →
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
-    (hclk' : s'.clock.val = max now.val s.clock.val)
+    (hclk' : s'.clock.val = max (callTime now) s.clock.val)
     (howed : s'.owed = s.owed) (hstart : s'.owed_start = s.owed_start) (hlen : s'.owed_len = s.owed_len)
     (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
     (hadv : s'.advice_owed = s.advice_owed) (hdm : s'.deferred_mask = s.deferred_mask)
@@ -1108,7 +1109,7 @@ theorem arrive_toListen_listen_step_rel_cm {M Bf Rn Rw Ow : Type} {mem : memory.
       inc.agreed (entries inc.log) x)
     (hrecv : ∀ net, network inc.pair = some net →
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
-    (hclk' : s'.clock.val = max now.val s.clock.val)
+    (hclk' : s'.clock.val = max (callTime now) s.clock.val)
     (howed : s'.owed = s.owed) (hstart : s'.owed_start = s.owed_start) (hlen : s'.owed_len = s.owed_len)
     (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
     (hadv : s'.advice_owed = s.advice_owed) (hdm : s'.deferred_mask = s.deferred_mask)
@@ -1182,7 +1183,7 @@ theorem arrive_toListen_listen_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Mem
       inc.agreed (entries inc.log) x)
     (hrecv : ∀ net, network inc.pair = some net →
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
-    (hclk' : s'.clock.val = max now.val s.clock.val)
+    (hclk' : s'.clock.val = max (callTime now) s.clock.val)
     (howed : s'.owed = s.owed) (hstart : s'.owed_start = s.owed_start) (hlen : s'.owed_len = s.owed_len)
     (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
     (hadv : s'.advice_owed = s.advice_owed) (hdm : s'.deferred_mask = s.deferred_mask)

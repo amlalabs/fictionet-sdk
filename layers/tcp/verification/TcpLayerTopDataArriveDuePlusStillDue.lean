@@ -97,6 +97,7 @@ theorem dataStillDue_plus
     (hce : ce_of net dg = ok ce)
     (unicast : DestinationUnicast b)
     (hclk_le : base.clock.val ≤ effective.val)
+    (hfar : effective.val < seq.FAR.val)
     (Hplus : TcpTopInvPlus mem laws config key base
       (l ++ (if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key).clock l now)])) h)
     (clockP : (tcpHostForm config.receive_bytes key).clock
@@ -179,8 +180,8 @@ theorem dataStillDue_plus
   have heff_t : effective.val = t := by
     change effective.val = r.clock l now
     rw [← clockP]
-    change effective.val = max effective.val (r.latest L1)
-    rw [← relP.clock_inv.clock_eq]
+    change effective.val = max (Machines.callTime effective) (r.latest L1)
+    rw [← relP.clock_inv.clock_eq, TcpLayerStepClock.callTime_of_lt hfar]
     exact (Nat.max_eq_left hclk_le).symm
   have hnow0 : row.now.val = r.clock L1 effective := by rw [clockP, hnow_eq, heff_t]
   obtain ⟨inc, hlast, hmatch, _⟩ := ((hRows.slot_wf at_ row hslot).connected h4t).matched
@@ -308,7 +309,7 @@ theorem dataStillDue_plus
     subst hc'
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ :=
       take_general_open_fixed_closed mem laws base net bytes sy (TcpLayerTopCloseArriveCommon.dgCeBit dg) effective
-        hdec hseg hign_seg hfind hslot openRow hclk_le hfixed harr rfl
+        hdec hseg hign_seg hfind hslot openRow hclk_le hfar hfixed harr rfl
     let xR : Rx := TcpLayerTopDataGeneralRx.openRx row effective.val (tcpOcts bytes.val) arv .reset
       false rs.queued none
     have hb : tcpReading.below (downs h) (.record b) =
@@ -339,7 +340,9 @@ theorem dataStillDue_plus
         ⟨at_, row, hslot, h4t, hpair_eq⟩⟩
       hchallenge
       (fun net' hnet' => by rw [hnet_pair] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvR)
-      (by change effective.val = max effective.val base.clock.val; exact (Nat.max_eq_left hclk_le).symm)
+      (by
+        change effective.val = max (Machines.callTime effective) base.clock.val
+        rw [TcpLayerStepClock.callTime_of_lt hfar]; exact (Nat.max_eq_left hclk_le).symm)
       rfl rfl rfl rfl rfl rfl hadvice rfl rfl hcount hotherF hrowF
       rfl rfl (by show TcpLayerTopCloseSpec.resetOwes row.reset = false; rw [hnr]; rfl) rfl
       (fun hadv => relP.host_queue.advice_owed_sound hadv at_ row hslot)
@@ -361,7 +364,7 @@ theorem dataStillDue_plus
         final = TcpLayerTopDataGeneralClassify.owing row ak ow ch ece cm := ⟨_, _, _, _, _, hrowN.eq⟩
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ :=
       take_general_open_fixed_row mem laws base net bytes sy (TcpLayerTopCloseArriveCommon.dgCeBit dg) effective
-        hdec hseg hign_seg hfind hslot openRow hclk_le hfixed harr
+        hdec hseg hign_seg hfind hslot openRow hclk_le hfar hfixed harr
         ⟨(TcpLayerTopCloseArrivePeerFin.open_data_state_ne openRow).1,
          (TcpLayerTopCloseArrivePeerFin.open_data_state_ne openRow).2.2.1⟩
     let xN : Rx := TcpLayerTopDataGeneralRx.openRxWithThrottle row effective.val
@@ -443,7 +446,9 @@ theorem dataStillDue_plus
         ⟨at_, row, hslot, h4t, hpair_eq⟩⟩
       hchallenge
       (fun net' hnet' => by rw [hnet_pair] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvN)
-      (by change effective.val = max effective.val base.clock.val; exact (Nat.max_eq_left hclk_le).symm)
+      (by
+        change effective.val = max (Machines.callTime effective) base.clock.val
+        rw [TcpLayerStepClock.callTime_of_lt hfar]; exact (Nat.max_eq_left hclk_le).symm)
       rfl rfl rfl rfl rfl hrep_owed hadvice rfl rfl hcount
       hotherF hrowF
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -511,11 +516,13 @@ theorem dataStillDue_plus
       rw [hb_eq]; exact TcpLayerTopCloseArriveClosingGo.below_of_dgArrival h proto dg haddr hnet hbytes rfl rfl hrem_a.symm hloc_a.symm
     obtain ⟨relS', atS', onS'⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (hss := Or.inl (TcpLayerTopCloseArrivePeerFin.open_data_state_ne openRow).2.2.2.2) relP hR
       hRows hNb hDue hslot h4t hcs_eq hmatch hb hout
-      (by change effective.val = max effective.val base.clock.val; exact (Nat.max_eq_left hclk_le).symm)
+      (by
+        change effective.val = max (Machines.callTime effective) base.clock.val
+        rw [TcpLayerStepClock.callTime_of_lt hfar]; exact (Nat.max_eq_left hclk_le).symm)
       rfl rfl rfl rfl rfl hrep' hadvice rfl rfl ecount' hother' hat'
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ :=
       take_general_open_fixed_row mem laws base net bytes sy (TcpLayerTopCloseArriveCommon.dgCeBit dg) effective
-        hdec hseg hign_seg hfind hslot openRow hclk_le hfixed harr
+        hdec hseg hign_seg hfind hslot openRow hclk_le hfar hfixed harr
         ⟨hout.not_closed, hout.not_listen⟩
     let afterP : Tcp M Bf Rn Rw Ow := { base with
       clock := effective
@@ -685,15 +692,14 @@ theorem open_data_kept_arm_plus
       simp only [Bool.false_eq_true, ↓reduceIte]
       have hcsStep := TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core_with (effNow base now) []
         rfl rfl rfl rfl rel1 reads1 rows1 nb1 due1
-      have hsClk : (if effNow base now > after1.clock then { after1 with clock := effNow base now } else after1) = after1 := by
-        have hng : ¬ (effNow base now > after1.clock) := by rw [hclk1]; exact Nat.lt_irrefl _
-        simp [hng]
+      have hsClk : TcpLayerStepClock.stepped after1 (effNow base now) = after1 :=
+        TcpLayerStepClock.stepped_of_le after1 _ (by rw [hclk1]; exact TcpLayerStepClock.callTime_le _)
       rw [hsClk, List.append_nil] at hcsStep
       exact ⟨hcsStep.1.kept, hcsStep.1.clock_inv, hcsStep.1.host_queue,
         ⟨cs1, hcsStep.2.2.2.1, ⟨hcsStep.2.2.2.2.1, rowsPlus1.2⟩,
           hcsStep.2.2.2.2.2.1, hcsStep.2.2.2.2.2.2⟩, hcsStep.1.no_wire_close, hcsStep.1.no_rtt_cleared, hcsStep.1.open_first⟩
   have heffAfter1 : (effNow after1 (effNow base now)).val = (effNow base now).val := by
-    rw [effNow_val, hclk1, Nat.max_self]
+    rw [effNow_val, hclk1]; clock_max
   have notdue : ¬ (cT.timers.persist.val ≤ (effNow base now).val ∧ cT.timers.persist.val < seq.FAR.val) →
       ¬ (cT.timers.wake.val ≤ (effNow after1 (effNow base now)).val ∧
         cT.timers.wake.val < seq.FAR.val) := by
@@ -708,7 +714,8 @@ theorem open_data_kept_arm_plus
     if hper : cT.timers.persist.val ≤ (effNow base now).val ∧ cT.timers.persist.val < seq.FAR.val then
       dataStillDue_plus goPlus (effNow base now) b proto dg src dst net bytes sy ce after1
         (effNow base now) at_ cT hb ha hn hd hsy hce unicast
-        (le_of_eq (congrArg UScalar.val hclk1)) HplusP clockP targets1 open1 hfixed hper
+        (le_of_eq (congrArg UScalar.val hclk1)) (by rw [← hclk1]; exact rel1.clock_inv.clock_lt_far)
+        HplusP clockP targets1 open1 hfixed hper
     else
       dataQuiet_open_step_plus (effNow base now) (effNow base now) b
         proto dg src dst net bytes sy ce at_ cT hb ha hn hd unicast hsy hce

@@ -163,7 +163,6 @@ theorem synRecvCrossing_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ = some (netSwap (netOf net)))
     (env : SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
     (hseg : SegRel sg seg)
-    (hrep : TcpSegmentRfc.Rep decoded.options seg.options)
     (hgen : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sack_len ce' =
@@ -171,7 +170,7 @@ theorem synRecvCrossing_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     (crossing : CrossingTimestampOutcome { row with now := eff } c1 sg (arrOf srcA dstA segIn seg).arrival reply)
     (hfin : arrive.Conn.crossing_syn_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg decoded.options.window_scale = ok c')
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg = ok c')
     (reads : RowReads row inc) :
     ∃ a' : Agreed,
       SynRecvCrossingLog mem config key l now cs (slotRecordId at_ row) init inc
@@ -190,13 +189,10 @@ theorem synRecvCrossing_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         (crossingInc inc a'
           (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
             rs.queued) segIn.ip) := by
-  have hws : decoded.options.window_scale.map (·.val) = seg.wsValues.head? := by
-    rw [TcpSegmentRfc.wsValues_eq]
-    exact hrep.ws
   obtain ⟨aw, hshift⟩ := awaitedLog_of_reads hm reads hsr crossing.awaited env.phase
   obtain ⟨hcross, hsame, hlog⟩ :=
     TcpLayerTopHandshakeSynRecvCrossingAgreed.crossing_step_log F hRel hR hRows hslot hsr hcs_nm hm
-      hunicast hloc_eq hret hbelow_eq hnet_pair env hseg crossing hfin hws aw hshift
+      hunicast hloc_eq hret hbelow_eq hnet_pair env hseg crossing hfin aw hshift
   have hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none := by
     obtain ⟨_, _, _, traceOld⟩ := (hR.1 _ hm.in_names).2.2.2.2.2.2.2.2 inc (by rw [hcs_nm]; simp)
     exact TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
@@ -204,7 +200,7 @@ theorem synRecvCrossing_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       (TcpLayerTopHandshakeSynRecvCrossingRowStep.established_false_of_sr env.phase)
   exact ⟨crossingAgreed inc.agreed c', hlog,
     TcpLayerTopHandshakeSynRecvCrossingRowArm.synRecvCrossing_procRowOk_of_arm (hnoCong := hnoCong) F hRel hRows hNB hDue hslot
-      hsr hcs_nm hm env hseg hrep hgen crossing hfin rfl rfl rfl rfl env.paws hsame hcross aw.active
+      hsr hcs_nm hm env hseg hgen crossing hfin rfl rfl rfl rfl env.paws hsame hcross aw.active
       reads.awaited_quiet⟩
 
 #print axioms synRecvCrossing_step
@@ -216,9 +212,9 @@ theorem synRecvCrossingStepOk : SynRecvCrossingStepOk := by
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
     seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c1 c' sack sack_len ce'
     F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hreads _ _ _ _ _ _ hunicast
-    _ hloc_eq hret hbelow_eq hnet_pair _ _ _ env hseg hrep _ _ hgen crossing hfin _
+    _ hloc_eq hret hbelow_eq hnet_pair _ _ _ env hseg _ _ _ hgen crossing hfin _
   exact synRecvCrossing_step F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hunicast hloc_eq hret hbelow_eq
-    hnet_pair env hseg hrep hgen crossing hfin hreads
+    hnet_pair env hseg hgen crossing hfin hreads
 
 #print axioms synRecvCrossingStepOk
 

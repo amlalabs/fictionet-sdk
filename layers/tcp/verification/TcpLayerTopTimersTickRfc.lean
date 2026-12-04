@@ -128,9 +128,9 @@ theorem rmi_ack_persist_settle {Bf Rn : Type}
   frame_rest
   case owed_sync =>
     intro hft r hr
-    rcases hrm.owed_sync hft r hr with ⟨n, rfl, hao, hle⟩ | ⟨rfl, hao⟩ | ⟨rfl, hne⟩
+    rcases hrm.owed_sync hft r hr with ⟨n, rfl, hao, hle⟩ | ⟨rfl, hao, hsend⟩ | ⟨rfl, hne⟩
     · exact Or.inl ⟨n, rfl, hack_mono hao, hle⟩
-    · exact Or.inr (Or.inl ⟨rfl, hack_mono hao⟩)
+    · exact Or.inr (Or.inl ⟨rfl, hack_mono hao, hsend⟩)
     · exact Or.inr (Or.inr ⟨rfl, hne⟩)
   case ack_allowance_sync =>
     intro hft hns
@@ -184,85 +184,20 @@ theorem rmi_ecn_hold_clear {Bf Rn : Type}
         incarnation.cold_mask := mask,
         incarnation.timers := { row.timers with retransmit := seq.FAR },
         incarnation.ecn := { row.ecn with timer_hold := false } } inc := by
-  refine
-    { in_names := hrm.in_names
-      crossing_offers := hrm.crossing_offers
-      syn_recv_crossing_offer := hrm.syn_recv_crossing_offer
-      not_ended := hrm.not_ended
-      not_awaiting_rst := hrm.not_awaiting_rst
-      not_pending_abort := hrm.not_pending_abort
-      no_abort_call := hrm.no_abort_call
-      no_owed_rst := hrm.no_owed_rst
-      no_pending_obl := hrm.no_pending_obl
-      sent_le_now := hrm.sent_le_now
-      pair_eq := hrm.pair_eq
-      phase_eq := hrm.phase_eq
-      listening_eq := hrm.listening_eq
-      listen_sync := hrm.listen_sync
-      syn_sent_syns := hrm.syn_sent_syns
-      syn_recv_passive := hrm.syn_recv_passive
-      syn_recv_reopened := hrm.syn_recv_reopened
-      syn_recv_not_resumed := hrm.syn_recv_not_resumed
-      syn_recv_listen_carried := hrm.syn_recv_listen_carried
-      agreed_scaling_sync := hrm.agreed_scaling_sync
-      agreed_sack_sync := hrm.agreed_sack_sync
-      repair_sack_sync := hrm.repair_sack_sync
-      live_sync := hrm.live_sync
-      state_sync := hrm.state_sync
-      fin_called_iff := hrm.fin_called_iff
-      fin_in_closing := hrm.fin_in_closing
-      fin_sent_iff := hrm.fin_sent_iff
-      snd_sync := hrm.snd_sync
-      unsent_syn_no_syns := hrm.unsent_syn_no_syns
-      rcv_sync := hrm.rcv_sync
-      rx_ack_window_sync := hrm.rx_ack_window_sync
-      rx_urgent_sync := hrm.rx_urgent_sync
-      early_above_next := hrm.early_above_next
-      kept_fin_backed := hrm.kept_fin_backed
-      rx_urgent_floor := hrm.rx_urgent_floor
-      agreed_sync := hrm.agreed_sync
-      our_syns_ws := hrm.our_syns_ws
-      ts_sync := hrm.ts_sync
-      settings_sync := hrm.settings_sync
-      cong_sync := hrm.cong_sync
-      cubic_sync := hrm.cubic_sync
-      ecn_sync := ?_
-      owed_sync := hrm.owed_sync
-      receive_mss_ok := hrm.receive_mss_ok
-      path_room := hrm.path_room
-      early_fin_below_edge := hrm.early_fin_below_edge
-      syn_sent_edge := hrm.syn_sent_edge
-      syn_ack_ts_stamps := hrm.syn_ack_ts_stamps
-      syn_unacked_fin_sent := hrm.syn_unacked_fin_sent
-      syn_unacked_syn_acks := hrm.syn_unacked_syn_acks
-      syn_ack_ts_offer := hrm.syn_ack_ts_offer
-      stream_closed := hrm.stream_closed
-      unacked_rx_le := hrm.unacked_rx_le
-      syn_unacked_no_text := hrm.syn_unacked_no_text
-      syn_ack_peer_sync := hrm.syn_ack_peer_sync
-      ecn_setup_syn_ack := hrm.ecn_setup_syn_ack
-      urgent_sync := hrm.urgent_sync
-      alive_sync := hrm.alive_sync
-      ack_allowance_sync := hrm.ack_allowance_sync, ack_owed_read := hrm.ack_owed_read, ack_timer_unacked := hrm.ack_timer_unacked,
-      syn_probe_unanswered := hrm.syn_probe_unanswered, tw_una_max := hrm.tw_una_max, tw_probe_clear := hrm.tw_probe_clear, tw_retransmit_clear := fun _ => rfl,
-      settings_reads := hrm.settings_reads
-      probe_at_sync := hrm.probe_at_sync
-      retrans_sync := hrm.retrans_sync
-      rto_sync := hrm.rto_sync
-      retrans_timer_ge_lastSend := fun _ hne => absurd rfl hne
-      last_send_rto := hrm.last_send_rto
-      karn_sync := hrm.karn_sync
-      sent_before := hrm.sent_before
-      written_eq := hrm.written_eq
-      send_buf_bytes := hrm.send_buf_bytes
-      recv_buf_bytes := hrm.recv_buf_bytes
-      recv_early_bytes := hrm.recv_early_bytes }
-  intro hft
-  obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10⟩ := hrm.ecn_sync hft
-  exact ⟨e1, e2, e3, e4, e5, e6, e7,
-    (fun hntw i x m hi ha hece hecn hred c hc hcwnd hno => by
-      have h := (e9 hntw i x m hi ha hece hecn hred c hc hcwnd hno).1
-      rw [hhold_f] at h; cases h), e10⟩
+  refine rowMatchesInc_row_step hrm [.timersRetransmit, .ecnState] (fun p untouched => ?_) ?_
+  · cases p <;> first
+    | exact absurd (by decide) untouched
+    | simp [Part.Same, TcpLayerUser.connSynTimestampOffer]
+  frame_rest
+  case tw_retransmit_clear => exact fun _ => rfl
+  case retrans_timer_ge_lastSend => exact fun _ hne => absurd rfl hne
+  case ecn_sync =>
+    intro hft
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10⟩ := hrm.ecn_sync hft
+    exact ⟨e1, e2, e3, e4, e5, e6, e7,
+      (fun hntw i x m hi ha hece hecn hred c hc hcwnd hno => by
+        have h := (e9 hntw i x m hi ha hece hecn hred c hc hcwnd hno).1
+        rw [hhold_f] at h; cases h), e10⟩
 
 #print axioms rmi_owes_true
 #print axioms rmi_now_bump

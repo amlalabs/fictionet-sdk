@@ -391,7 +391,7 @@ theorem fw1_iss_kept_quiet_procRowOk
       hidle' hpr0 (fun hon => ⟨(hon_pr hon).2.1, (hon_pr hon).2.2⟩) (fun _ => hzwp)
   have howed' : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) :=
-    peerFin_bare_owed_sync hmatch0 env hft
+    peerFin_bare_owed_sync hmatch0 env hft hgo htk
       (fun hn => by
         obtain ⟨ackD, stepD, c2D, hstepD, hliftD, -, hinD, -⟩ :=
           TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _

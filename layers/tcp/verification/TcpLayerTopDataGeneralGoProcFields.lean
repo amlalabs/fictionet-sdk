@@ -3,6 +3,7 @@ import TcpLayerTopDataGeneralGoSameAckReact
 import TcpLayerTopDataGeneralGoSameAckFieldsWalk
 import TcpLayerTopDataGeneralGoSameAckFieldsCut
 import TcpLayerTopDataGeneralGoAdvRow
+import TcpLayerTopDataGeneralGoAckDataKept
 
 /-! # Fields of the advancing ACK's processed row (`TcpLayerTopDataGeneralGoProcFields`)
 
@@ -288,11 +289,14 @@ theorem adv_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     · rw [hxn, hnext]; unfold le32; simp
     · rw [hxn, hnext, hedge']
       simp [hw0]
-  rcases hm.owed_sync hft r hr with ⟨n, rfl, ha, -, hedge32⟩ | ⟨rfl, ha⟩ | ⟨rfl, hn⟩
+  rcases hm.owed_sync hft r hr with ⟨n, rfl, ha, -, hedge32⟩ | ⟨rfl, ha, hsendA⟩ | ⟨rfl, hn⟩
   · refine Or.inl ⟨n, rfl, harm ha, ?_⟩
     rw [hedge']
     exact TcpLayerTopInv.owedWindow_after_receive n hedge32 hmono hcap
-  · exact Or.inr (Or.inl ⟨rfl, harm ha⟩)
+  · exact Or.inr (Or.inl ⟨rfl, harm ha,
+      TcpLayerTopDataGeneralGoAckDataKept.go_slice_ackData_kept lwB lwE env hm hwf hruns hroom hle
+        hedge hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
+        hsendA⟩)
   · -- an owed <SYN,ACK> is before our FIN (`hhead`), so the synchronized log is established and
     -- our SYN acknowledged (`snd_sync`): ISS < SND.UNA <= SND.NXT
     exfalso

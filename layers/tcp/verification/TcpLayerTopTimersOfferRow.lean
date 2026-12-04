@@ -1892,9 +1892,9 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
       cases hoff
   case owed_sync =>
     intro hft r hr
-    rcases hm.owed_sync hft r hr with h1 | h2 | ⟨h3, _⟩
+    rcases hm.owed_sync hft r hr with h1 | ⟨-, -, -, -, -, hlt⟩ | ⟨h3, _⟩
     · exact Or.inl h1
-    · exact Or.inr (Or.inl h2)
+    · exact absurd (congrArg UScalar.val hUnaIss) (by omega)
     · exact Or.inr (Or.inr ⟨h3, rfl⟩)
   case syn_unacked_no_text =>
     intro _ _ hfw
@@ -2634,7 +2634,7 @@ theorem slotInv_denied_no_ack {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
             | nil => exact owed replies
             | cons reply _ =>
               have member : reply ∈ owedReplies inc.agreed inc.proto := by rw [replies]; simp
-              rcases live.2.2.owed_sync four reply member with ⟨_, _, ack, _⟩ | ⟨_, ack⟩ | ⟨isSynAck, init⟩
+              rcases live.2.2.owed_sync four reply member with ⟨_, _, ack, _⟩ | ⟨_, ack, -⟩ | ⟨isSynAck, init⟩
               · rw [hnoAck] at ack; cases ack
               · rw [hnoAck] at ack; cases ack
               · rw [isSynAck] at member
@@ -2768,9 +2768,9 @@ def DueOfferReceipt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
     let eff := effNow s now
     let r := tcpHostForm config.receive_bytes key
-    let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ ticked planned planBack esTick cs',
-      Tcp.offer mem s i now = TcpLayerTopTimersProgress.offerTail mem ticked i now planned planBack ∧
+      Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned planBack ∧
       SlotSome mem ticked i planned ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows i = ok (some planned, planBack) ∧
       ticked.clock = eff ∧
@@ -2811,12 +2811,12 @@ private theorem latest_append_le {E B U W D : Type} (r : Rfc E B U W D) (t : Nat
     exact ⟨by omega, by omega⟩
 
 /-- When every event in `prior` occurred at `r.clock l now`, asking at either
-`now` or `effNow s now` leaves `r.clock (l ++ prior) asked = r.clock l now`. -/
+`clockAt now` or `effNow s now` leaves `r.clock (l ++ prior) asked = r.clock l now`. -/
 theorem r_clock_append_of_at
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l prior : List (CallsEv Msg)} {h : List LayerEv}
     (now asked : U64) (rel : TcpTopRel mem laws config key s l h)
-    (hAsked : asked = now ∨ asked = effNow s now)
+    (hAsked : asked = TcpLayerStepClock.clockAt now ∨ asked = effNow s now)
     (priorAt : (tcpHostForm config.receive_bytes key).At
       ((tcpHostForm config.receive_bytes key).clock l now) prior) :
     (tcpHostForm config.receive_bytes key).clock (l ++ prior) asked =
@@ -2829,9 +2829,11 @@ theorem r_clock_append_of_at
   have hhi' : r.latest (l ++ prior) ≤ r.clock l now := by omega
   rcases hAsked with rfl | rfl
   · unfold Rfc.clock at *
+    rw [TcpLayerStepClock.callTime_clockAt]
     omega
   · unfold Rfc.clock at *
-    rw [hEff]
+    rw [TcpLayerStepClock.callTime_of_lt
+      (TcpLayerStepClock.effNow_lt_far s now rel.clock_inv.clock_lt_far), hEff]
     omega
 
 end OfferDischarge

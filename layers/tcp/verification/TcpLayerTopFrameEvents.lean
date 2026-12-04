@@ -6,6 +6,7 @@ import TcpLayerTopHandshakeSynRecvRstRx
 import TcpLayerTopHandshakeSynRecvRstTrace
 import TcpLayerTopCloseArriveOpenFinRfc
 import TcpLayerTopDataArriveRfcCoreEndpoint
+import TcpLayerTopSackNewest
 
 /-! # Event classes of the frame (`TcpLayerTopFrameEvents`)
 
@@ -158,7 +159,7 @@ structure RxQuiet (a : Agreed) (p : List Event) (x : Rx) : Prop where
 /-- The groups an arrival of `RxQuiet` keeps. -/
 def rxKept : List Obs :=
   [.closures, .live, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd, .streams, .rcv, .sentAcks,
-    .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .karnF, .settingsRead, .probeLatch]
+    .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .karnF, .settingsRead, .probeLatch, .newest]
 
 theorem RxQuiet.ne_process {a : Agreed} {p : List Event} {x : Rx} (hx : RxQuiet a p x) :
     x.d.action ≠ .process := by
@@ -339,6 +340,10 @@ theorem rxQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
         (fun _ => r1 y hy) hk⟩⟩
   case pfx => exact ⟨[.received x m], rfl⟩
   case karnF => exact rxQuiet_karn
+  case newest =>
+    intro y h
+    rw [TcpLayerTopSackNewest.newestOctet_snoc_unprocessed _ _ x hne] at h
+    cases h
   case probeLatch =>
     exact fun h => probeLatched_snoc_received _ _ x h
       (by rw [sndState_snoc_nonProcess _ _ _ hne])
@@ -390,7 +395,8 @@ structure TxQuiet (a : Agreed) (p : List Event) (x : Tx) : Prop where
 /-- The groups a reset of `TxQuiet` keeps. -/
 def txKept : List Obs :=
   [.closures, .live, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd, .streams, .rcv, .sentAcks,
-    .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance, .karnF, .settingsRead, .probeLatch]
+    .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance, .karnF, .settingsRead, .probeLatch,
+    .newest]
 
 /-- A reset of `TxQuiet` keeps every group in `txKept`. -/
 theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x : Tx}
@@ -492,6 +498,9 @@ theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
         (by unfold earliestOutstanding; rw [hsnd]) horigin (fun _ => r1 y hy) hk⟩⟩
   case pfx => exact ⟨[.sent x m], rfl⟩
   case karnF => exact txQuiet_karn hq
+  case newest =>
+    intro y h
+    rwa [TcpLayerTopSackNewest.newestOctet_snoc_nonrx _ _ _ rfl] at h
   case probeLatch => exact probeLatched_snoc_sent _ _ x
   case pathRoom =>
     intro hpr e he t n hpm

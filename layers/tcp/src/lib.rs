@@ -43,9 +43,10 @@ pub use congestion::{
 pub use conn::{
     Agreed, Answered, Bound, COLD_DEFERRED, COLD_RX, COLD_TX, Cc, ChallengeLimit, CloseReport,
     Conn, Crossing, DEFAULT_CHALLENGE_LIMIT, DEFAULT_R2_MS, Ecn, EcnState, Ends, Fin, FirstHandoff,
-    IcmpReport, Idle, Incarnation, Isn, KarnRtt, KeepAlive, MIN_R2_SYN_MS, MSL_MS, Nagle, Opened,
-    PartialAck, R1_RETRANSMISSIONS, RecoveryExit, RecvCold, ReopenState, Report, ReportSwitch,
-    Reports, Reset, RetransLimits, Sack, Scaling, SendCold, Settings, Stamps, State, Timers,
+    FirstSynAck, IcmpReport, Idle, Incarnation, Isn, KarnRtt, KeepAlive, MIN_R2_SYN_MS, MSL_MS,
+    Nagle, Opened, PartialAck, R1_RETRANSMISSIONS, RecoveryExit, RecvCold, ReopenState, Report,
+    ReportSwitch, Reports, Reset, RetransLimits, Sack, Scaling, SendCold, Settings, Stamps, State,
+    Timers,
 };
 pub use icmp::{Effect, MTU_MIN_V4, MTU_MIN_V6};
 pub use memory::{Arenas, Config, Layout, MAX_HALF, Memory, layout, runs_for};
@@ -577,9 +578,11 @@ impl<M: Memory> Tcp<M> {
         })
     }
 
-    /// Advances the host's monotonic clock to at least `now` and returns it.
+    /// Advances the host's monotonic clock to at least `now`, read by
+    /// [`seq::clock_at`], and returns it.
     #[inline]
     pub(crate) const fn step_clock(&mut self, now: u64) -> u64 {
+        let now = seq::clock_at(now);
         let clock = self.clock;
         if now > clock {
             self.clock = now;
@@ -1265,6 +1268,7 @@ impl<M: Memory> Tcp<M> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn choose_len(&mut self, now: u64) -> Option<usize> {
+        let now = seq::clock_at(now);
         if (self.owed_len > 0) | (self.deferred_mask != 0) {
             let eff = self.step_clock(now);
             if self.deferred_mask != 0 {
@@ -2792,7 +2796,7 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     let mut chosen_flags = plan.flags;
     if (plan.seq < row.incarnation.send.max)
         && ((plan.text > 0) | ((plan.flags & (SYN | FIN)) != 0))
-        && !row.check_retrans_r1_r2(now)
+        && !row.retransmission_allowed(plan.flags, now)
     {
         if reached(row.incarnation.timers.persist, now) {
             row.incarnation.timers.persist = FAR;

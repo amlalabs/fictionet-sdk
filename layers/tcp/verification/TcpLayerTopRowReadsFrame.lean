@@ -1,4 +1,4 @@
-import TcpLayerTopRowReads
+import TcpLayerTopRowReadsLog
 import TcpLayerTopFrame
 
 /-! # The frame theorem for `RowReads` (`TcpLayerTopRowReadsFrame`)
@@ -20,8 +20,7 @@ module lets a step prove only the clauses it touches, as `rowMatchesInc_frame`
   time where `Part.ecnState` groups them). `Part` itself is not extended:
   producers of `RowMatchesInc` case on it.
 * What each clause reads of the log: `Clause.logReads`, groups of log
-  observers `RObs`; `RObs.Kept o inc inc'` says a step from log `inc` to
-  `inc'` keeps group `o`.
+  observers `RObs` (`TcpLayerTopRowReadsLog`).
 * `Clause.frame`: a clause holds after a step that keeps every part and group
   it reads. `Clause.offIn` / `Clause.off_holds`: a clause guarded by a state
   holds of a row in another state.
@@ -61,7 +60,8 @@ inductive Clause where
   | syn_recv_fresh | rto_armed | syn_recv_lost | fw1_syn_cong | recv_fin_state | fin_past_iss | fast_una_le
   | cwnd_le_largest | iss_guard | isn_due_passive | syn_sent_timeout | mss_pos
   | fast_recover_lt_ru
-  | syn_recv_unheld | syn_timers_quiet | timer_resend_cursor | cwnd_floor
+  | syn_recv_unheld | syn_timers_quiet | timer_resend_cursor | cwnd_floor | first_syn_ack
+  | closing_tw_early
   deriving DecidableEq, Repr
 
 section
@@ -125,6 +125,8 @@ def Clause.holds (row : conn.Conn Bf Rn) (inc : Inc Msg) : Clause → Prop
   | .syn_timers_quiet => SynTimersQuiet row
   | .timer_resend_cursor => TimeoutResendCursor row
   | .cwnd_floor => CwndFloor row
+  | .first_syn_ack => FirstSynAckOwed row inc
+  | .closing_tw_early => ClosingTwEarly row
 
 /-- `RowReads` holds exactly when every clause holds. -/
 theorem rowReads_iff (row : conn.Conn Bf Rn) (inc : Inc Msg) :
@@ -140,7 +142,8 @@ theorem rowReads_iff (row : conn.Conn Bf Rn) (inc : Inc Msg) :
       h.syn_recv_fresh, h.rto_armed, h.syn_recv_lost, h.fw1_syn_cong, h.recv_fin_state,
       h.fin_past_iss, h.fast_una_le, h.cwnd_le_largest, h.iss_guard, h.isn_due_passive,
       h.syn_sent_timeout, h.mss_pos, h.fast_recover_lt_ru,
-      h.syn_recv_unheld, h.syn_timers_quiet, h.timer_resend_cursor, h.cwnd_floor]
+      h.syn_recv_unheld, h.syn_timers_quiet, h.timer_resend_cursor, h.cwnd_floor,
+      h.first_syn_ack, h.closing_tw_early]
   · intro h
     exact ⟨h .ka_off_probes, h .tw_probes_zero, h .ecn_off_quiet, h .ecn_may_mark,
       h .tw_no_handoff, h .challenge_sync, h .syn_sent, h .probe_sync, h .crossing_taken,
@@ -151,7 +154,7 @@ theorem rowReads_iff (row : conn.Conn Bf Rn) (inc : Inc Msg) :
       h .fw1_syn_cong, h .recv_fin_state, h .fin_past_iss, h .fast_una_le, h .cwnd_le_largest,
       h .iss_guard, h .isn_due_passive, h .syn_sent_timeout, h .mss_pos, h .fast_recover_lt_ru,
       h .syn_recv_unheld, h .syn_timers_quiet,
-      h .timer_resend_cursor, h .cwnd_floor⟩
+      h .timer_resend_cursor, h .cwnd_floor, h .first_syn_ack, h .closing_tw_early⟩
 
 /-- A clause of the row reads. -/
 theorem RowReads.clause {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : RowReads row inc)
@@ -171,7 +174,7 @@ end
 field of `RowMatchesInc`, or (the ECN flags) grouped there in `Part.ecnState`. -/
 inductive XPart where
   | firstHandoff | challenge | probeSeen | isn | activeTsOffer | eceOwed | ecnHold | reducedUntil
-  | persist | resend | timerResentEnd | probeAt | limitedCredit
+  | persist | resend | timerResentEnd | probeAt | limitedCredit | firstSynAck
   deriving DecidableEq, Repr
 
 /-- `row'` keeps part `p` of `row`. -/
@@ -189,6 +192,7 @@ def XPart.Same {Bf Rn : Type} : XPart → conn.Conn Bf Rn → conn.Conn Bf Rn �
   | .timerResentEnd, r, r' => r'.send_cold.timer_resent_end = r.send_cold.timer_resent_end
   | .probeAt, r, r' => r'.retrans.probe_at = r.retrans.probe_at
   | .limitedCredit, r, r' => r'.send_cold.limited_credit = r.send_cold.limited_credit
+  | .firstSynAck, r, r' => r'.send_cold.first_syn_ack = r.send_cold.first_syn_ack
 
 /-- Every part in `ps` is kept from `row` to `row'`. -/
 def XAgree {Bf Rn : Type} (ps : List XPart) (row row' : conn.Conn Bf Rn) : Prop :=
@@ -245,6 +249,8 @@ def Clause.rowReads : Clause → List Part
   | .syn_timers_quiet => [.state, .timersAck, .probesUnanswered]
   | .timer_resend_cursor => [.state, .congestion, .sendUna, .sendNext, .sendMax]
   | .cwnd_floor => [.state, .congestion, .sendUna, .sendIss]
+  | .first_syn_ack => [.state, .sendUna, .sendIss, .sendMax]
+  | .closing_tw_early => [.state, .recvEarly]
 
 /-- The `XPart`s clause `c` reads. -/
 def Clause.xReads : Clause → List XPart
@@ -262,236 +268,8 @@ def Clause.xReads : Clause → List XPart
   | .fast_recover_lt_ru => [.reducedUntil]
   | .timer_resend_cursor => [.resend, .timerResentEnd]
   | .cwnd_floor => [.probeAt]
+  | .first_syn_ack => [.firstSynAck]
   | _ => []
-
-/-! ## What each clause reads of the log -/
-
-/-- A group of log observers read by clauses of `RowReads`. -/
-inductive RObs where
-  | owed | bytes | syns | ts | ecnMark | challenge | probes | ourSyn | peerIrs | crossingAck
-  | awaitedLog | ect | synHead | reduction | lost
-  deriving DecidableEq, Repr
-
-/-- The step from the log `inc` to the log `inc'` keeps group `o`: the
-observers are unchanged, or (for the monotone ones) what the clauses read of
-them stays true. -/
-def RObs.Kept (inc inc' : Inc Msg) : RObs → Prop
-  | .owed => owedReplies inc'.agreed inc'.proto = owedReplies inc.agreed inc.proto
-  | .bytes => ∀ t, bytesSent inc'.proto t = bytesSent inc.proto t
-  | .syns =>
-    ourSyns inc'.proto = ourSyns inc.proto ∧ peerSyns inc'.proto = peerSyns inc.proto ∧
-      passiveOpen inc'.proto = passiveOpen inc.proto
-  | .ts => tsState inc'.agreed inc'.proto = tsState inc.agreed inc.proto
-  | .ecnMark => TcpProtoSpec.ecnMayMark inc.proto = true → TcpProtoSpec.ecnMayMark inc'.proto = true
-  | .challenge =>
-    ∀ (rb : Usize) (key : Std.Array U8 32#usize) (w : Nat),
-      TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc.agreed
-          (entries inc.log) w ≤
-        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc'.agreed
-          (entries inc'.log) w
-  | .probes => effProbeAny inc'.agreed inc'.proto = effProbeAny inc.agreed inc.proto
-  | .ourSyn => ∀ (Bf Rn : Type) (r : conn.Conn Bf Rn), OurSynIss r inc.proto → OurSynIss r inc'.proto
-  | .peerIrs => ∀ (Bf Rn : Type) (r : conn.Conn Bf Rn), PeerSynIrs r inc.proto → PeerSynIrs r inc'.proto
-  | .crossingAck => crossingAckSeen inc'.proto = crossingAckSeen inc.proto
-  | .awaitedLog => AwaitedLogOk inc.proto → AwaitedLogOk inc'.proto
-  | .ect => ectEver inc'.proto = ectEver inc.proto
-  | .synHead => TcpLayerTopRowSynUnacked.SynAckOwedHead inc → TcpLayerTopRowSynUnacked.SynAckOwedHead inc'
-  | .reduction =>
-    lastReductionOffset inc.agreed (entries inc.log) = none →
-      lastReductionOffset inc'.agreed (entries inc'.log) = none
-  | .lost => synLost inc'.proto = synLost inc.proto
-
-/-- Every group is kept by a log and itself. -/
-theorem RObs.kept_refl (o : RObs) (inc : Inc Msg) : o.Kept inc inc := by
-  cases o
-  case owed => exact rfl
-  case bytes => show ∀ t, bytesSent inc.proto t = bytesSent inc.proto t; exact fun _ => rfl
-  case syns => exact ⟨rfl, rfl, rfl⟩
-  case ts => exact rfl
-  case ecnMark => exact id
-  case challenge =>
-    show ∀ (rb : Usize) (key : Std.Array U8 32#usize) (w : Nat), _ ≤ _
-    exact fun _ _ _ => Nat.le_refl _
-  case probes => exact rfl
-  case ourSyn =>
-    show ∀ (Bf Rn : Type) (r : conn.Conn Bf Rn), OurSynIss r inc.proto → OurSynIss r inc.proto
-    exact fun _ _ _ h => h
-  case peerIrs =>
-    show ∀ (Bf Rn : Type) (r : conn.Conn Bf Rn), PeerSynIrs r inc.proto → PeerSynIrs r inc.proto
-    exact fun _ _ _ h => h
-  case crossingAck => exact rfl
-  case awaitedLog => exact id
-  case ect => exact rfl
-  case synHead => exact id
-  case reduction => exact id
-  case lost => exact rfl
-
-/-- A step that leaves the log as it was keeps every group. -/
-theorem RObs.kept_of_eq {inc inc' : Inc Msg} (e : inc' = inc) (os : List RObs) :
-    ∀ o ∈ os, o.Kept inc inc' := by
-  intro o _
-  rw [e]
-  exact o.kept_refl inc
-
-/-- No group is claimed kept (a step that proves every clause reading the log). -/
-theorem RObs.kept_nil {inc inc' : Inc Msg} : ∀ o ∈ ([] : List RObs), o.Kept inc inc' :=
-  fun _ h => absurd h List.not_mem_nil
-
-/-- Every group. -/
-def RObs.all : List RObs :=
-  [.owed, .bytes, .syns, .ts, .ecnMark, .challenge, .probes, .ourSyn, .peerIrs, .crossingAck,
-    .awaitedLog, .ect, .synHead, .reduction, .lost]
-
-/-- The groups that read only the Agreed and the protocol events. -/
-def RObs.protoGroups : List RObs :=
-  [.owed, .bytes, .syns, .ts, .ecnMark, .probes, .ourSyn, .peerIrs, .crossingAck, .awaitedLog,
-    .ect, .synHead, .lost]
-
-/-- A step that keeps the Agreed and the protocol events keeps every group
-reading only those. -/
-theorem RObs.kept_of_proto {inc inc' : Inc Msg} (hag : inc'.agreed = inc.agreed)
-    (hp : inc'.proto = inc.proto) : ∀ o ∈ RObs.protoGroups, o.Kept inc inc' := by
-  intro o ho
-  cases o
-  case owed => show owedReplies inc'.agreed inc'.proto = _; rw [hag, hp]
-  case bytes => show ∀ t, bytesSent inc'.proto t = bytesSent inc.proto t; intro t; rw [hp]
-  case syns =>
-    show ourSyns inc'.proto = _ ∧ peerSyns inc'.proto = _ ∧ passiveOpen inc'.proto = _
-    rw [hp]; exact ⟨rfl, rfl, rfl⟩
-  case ts => show tsState inc'.agreed inc'.proto = _; rw [hag, hp]
-  case ecnMark => show _ → TcpProtoSpec.ecnMayMark inc'.proto = true; rw [hp]; exact id
-  case challenge => exact absurd ho (by decide)
-  case probes => show effProbeAny inc'.agreed inc'.proto = _; rw [hag, hp]
-  case ourSyn =>
-    show ∀ (Bf Rn : Type) (r : conn.Conn Bf Rn), OurSynIss r inc.proto → OurSynIss r inc'.proto
-    rw [hp]; exact fun _ _ _ h => h
-  case peerIrs =>
-    show ∀ (Bf Rn : Type) (r : conn.Conn Bf Rn), PeerSynIrs r inc.proto → PeerSynIrs r inc'.proto
-    rw [hp]; exact fun _ _ _ h => h
-  case crossingAck => show crossingAckSeen inc'.proto = _; rw [hp]
-  case awaitedLog => show _ → AwaitedLogOk inc'.proto; rw [hp]; exact id
-  case ect => show ectEver inc'.proto = _; rw [hp]
-  case synHead =>
-    show TcpLayerTopRowSynUnacked.SynAckHeadLog inc.agreed inc.proto →
-      TcpLayerTopRowSynUnacked.SynAckHeadLog inc'.agreed inc'.proto
-    rw [hag, hp]; exact id
-  case reduction => exact absurd ho (by decide)
-  case lost => show synLost inc'.proto = _; rw [hp]
-
-/-- Appending entries to the log keeps the challenge ACK counts. -/
-theorem RObs.challenge_of_append {inc inc' : Inc Msg} (hag : inc'.agreed = inc.agreed)
-    (es : List (Entry Msg)) (hlog : entries inc'.log = entries inc.log ++ es) :
-    RObs.challenge.Kept inc inc' := by
-  show ∀ (rb : Usize) (key : Std.Array U8 32#usize) (w : Nat), _ ≤ _
-  intro rb key w
-  rw [hag, hlog]
-  exact TcpLayerTopDataRfcRx.challengeCountSince_le_append _ _ _ es _
-
-/-- Appending entries that record no reduction keeps a log with no reduction. -/
-theorem RObs.reduction_of_append {inc inc' : Inc Msg} (hag : inc'.agreed = inc.agreed)
-    (es : List (Entry Msg)) (hlog : entries inc'.log = entries inc.log ++ es)
-    (quiet : ∀ e ∈ es, NoRedEntry e) : RObs.reduction.Kept inc inc' := by
-  show lastReductionOffset inc.agreed (entries inc.log) = none →
-    lastReductionOffset inc'.agreed (entries inc'.log) = none
-  intro h
-  rw [hag, hlog]
-  exact lastReductionOffset_append_noRed _ _ es h quiet
-
-/-- A step that appends entries with no protocol event and no reduction (a
-timer or call entry) keeps every group. -/
-theorem RObs.kept_of_quiet {inc inc' : Inc Msg} (hag : inc'.agreed = inc.agreed)
-    (es : List (Entry Msg)) (hlog : entries inc'.log = entries inc.log ++ es)
-    (hp : inc'.proto = inc.proto) (quiet : ∀ e ∈ es, NoRedEntry e) :
-    ∀ o ∈ RObs.all, o.Kept inc inc' := by
-  intro o _
-  cases o
-  case challenge => exact RObs.challenge_of_append hag es hlog
-  case reduction => exact RObs.reduction_of_append hag es hlog quiet
-  all_goals exact RObs.kept_of_proto hag hp _ (by decide)
-
-/-- A step that appends one protocol event that sends nothing, receives
-nothing and closes nothing (`Quiet`, and not `.closed`, which clears the
-owed replies), keeping the Agreed, keeps every group reading only those. -/
-theorem RObs.kept_of_quietEv {inc inc' : Inc Msg} (hag : inc'.agreed = inc.agreed) {ev : Event}
-    (hp : inc'.proto = inc.proto ++ [ev]) (hq : TcpProtoSpec.Progress.Quiet ev)
-    (hnc : ∀ t r, ev ≠ .closed t r) : ∀ o ∈ RObs.protoGroups, o.Kept inc inc' := by
-  have hrx : rxs inc'.proto = rxs inc.proto := by
-    rw [hp]; exact TcpProtoSpec.Progress.rxs_quiet hq _
-  have htx : txs inc'.proto = txs inc.proto := by
-    rw [hp]; exact TcpProtoSpec.Progress.txs_quiet hq _
-  have hos : ourSyns inc'.proto = ourSyns inc.proto := by
-    rw [hp]; exact TcpProtoSpec.Progress.ourSyns_quiet hq _
-  have hps : peerSyns inc'.proto = peerSyns inc.proto := by
-    rw [hp]; exact TcpProtoSpec.Progress.peerSyns_quiet hq _
-  intro o ho
-  cases o
-  case owed =>
-    show owedReplies inc'.agreed inc'.proto = owedReplies inc.agreed inc.proto
-    rw [hag, hp]
-    unfold owedReplies
-    rw [TcpProtoSpec.Progress.withPrefix_append, List.foldl_append]
-    cases ev
-    all_goals first
-      | rfl
-      | (simp [TcpProtoSpec.Progress.Quiet, TcpProtoSpec.Progress.txOrClose, Event.rx?] at hq; done)
-      | exact absurd rfl (hnc _ _)
-  case bytes =>
-    show ∀ t, bytesSent inc'.proto t = bytesSent inc.proto t
-    intro t
-    rw [hp, TcpProtoSpec.Progress.bytesSent_quiet hq]
-  case syns =>
-    show ourSyns inc'.proto = _ ∧ peerSyns inc'.proto = _ ∧ passiveOpen inc'.proto = _
-    refine ⟨hos, hps, ?_⟩
-    unfold passiveOpen
-    rw [hp, TcpProtoSpec.Progress.peerSyn_quiet hq]
-  case ts =>
-    show tsState inc'.agreed inc'.proto = tsState inc.agreed inc.proto
-    rw [hag, hp]
-    unfold tsState
-    rw [TcpProtoSpec.Progress.withPrefix_append, List.foldl_append]
-    cases ev
-    all_goals first
-      | rfl
-      | (simp [TcpProtoSpec.Progress.Quiet, TcpProtoSpec.Progress.txOrClose, Event.rx?] at hq)
-  case ecnMark =>
-    show TcpProtoSpec.ecnMayMark inc.proto = true → TcpProtoSpec.ecnMayMark inc'.proto = true
-    unfold TcpProtoSpec.ecnMayMark
-    rw [htx, hps]
-    exact id
-  case challenge => exact absurd ho (by decide)
-  case probes =>
-    show effProbeAny inc'.agreed inc'.proto = effProbeAny inc.agreed inc.proto
-    rw [hag, hp]
-    unfold effProbeAny
-    rw [TcpProtoSpec.Progress.withPrefix_append, List.any_append]
-    cases ev
-    all_goals first
-      | (simp; done)
-      | (simp [TcpProtoSpec.Progress.Quiet, TcpProtoSpec.Progress.txOrClose, Event.rx?] at hq)
-  case ourSyn =>
-    show ∀ (Bf Rn : Type) (r : conn.Conn Bf Rn), OurSynIss r inc.proto → OurSynIss r inc'.proto
-    exact fun _ _ _ h => ourSynIss_of_same h rfl rfl htx
-  case peerIrs =>
-    show ∀ (Bf Rn : Type) (r : conn.Conn Bf Rn), PeerSynIrs r inc.proto → PeerSynIrs r inc'.proto
-    exact fun _ _ _ h => peerSynIrs_of_same h rfl hrx
-  case crossingAck =>
-    show crossingAckSeen inc'.proto = _
-    rw [hp]
-    exact TcpProtoSpec.Progress.crossingAckSeen_quiet hq _
-  case awaitedLog => exact awaitedLogOk_of_eq hrx htx
-  case ect =>
-    show ectEver inc'.proto = _
-    unfold ectEver
-    rw [htx]
-  case synHead =>
-    show TcpLayerTopRowSynUnacked.SynAckHeadLog inc.agreed inc.proto →
-      TcpLayerTopRowSynUnacked.SynAckHeadLog inc'.agreed inc'.proto
-    rw [hag, hp]
-    exact TcpLayerTopRowSynUnacked.head_snoc_noRx hq.2
-  case reduction => exact absurd ho (by decide)
-  case lost =>
-    show synLost inc'.proto = _
-    exact synLost_congr hos hrx
 
 /-- The groups clause `c` reads. -/
 def Clause.logReads : Clause → List RObs
@@ -509,6 +287,7 @@ def Clause.logReads : Clause → List RObs
   | .synack_ack => [.owed]
   | .seat_reads => [.reduction]
   | .syn_recv_lost | .fw1_syn_cong => [.syns, .lost]
+  | .first_syn_ack => [.owed, .syns]
   | _ => []
 
 /-! ## Each clause across a step -/
@@ -775,6 +554,38 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
   case cwnd_floor =>
     exact cwndFloor_of_same h (hs .state (by decide)) (hs .congestion (by decide))
       (hs .sendUna (by decide)) (hs .sendIss (by decide)) (hx .probeAt (by decide))
+  case first_syn_ack =>
+    have st : row'.state = row.state := hs .state (by decide)
+    have euna : row'.send.una = row.send.una := hs .sendUna (by decide)
+    have eiss : row'.send.iss = row.send.iss := hs .sendIss (by decide)
+    have emax : row'.send.max = row.send.max := hs .sendMax (by decide)
+    have efsa : row'.send_cold.first_syn_ack = row.send_cold.first_syn_ack :=
+      hx .firstSynAck (by decide)
+    have kowed : owedReplies inc'.agreed inc'.proto = owedReplies inc.agreed inc.proto :=
+      hk .owed (by decide)
+    have ks : ourSyns inc'.proto = ourSyns inc.proto ∧ peerSyns inc'.proto = peerSyns inc.proto ∧
+        passiveOpen inc'.proto = passiveOpen inc.proto := hk .syns (by decide)
+    intro four
+    obtain ⟨hA, hB⟩ := h (by rw [← st]; exact four)
+    refine ⟨fun sus hu hlt hm => ?_, fun ho => ?_⟩
+    · rw [efsa]
+      rw [st] at sus
+      rw [euna, eiss] at hu
+      rw [emax, eiss] at hlt
+      rw [kowed] at hm
+      exact hA sus hu hlt hm
+    · rw [efsa] at ho
+      obtain ⟨h1, h2⟩ := hB ho
+      refine ⟨by rw [st]; exact h1, fun sus hu => ?_⟩
+      rw [ks.1]
+      rw [euna, eiss] at hu
+      exact h2 (by rw [← st]; exact sus) hu
+  case closing_tw_early =>
+    have st : row'.state = row.state := hs .state (by decide)
+    have ee : row'.early = row.early := hs .recvEarly (by decide)
+    dsimp only [Clause.holds, ClosingTwEarly] at h ⊢
+    rw [ee, st]
+    exact h
 
 end
 
@@ -803,7 +614,9 @@ def Clause.offIn : Clause → conn.State → Bool
     match s with | .SynSent | .SynReceived => false | _ => true
   | .fw1_syn_cong, s => match s with | .FinWait1 | .Closing => false | _ => true
   | .recv_fin_state, s => match s with | .CloseWait | .FinWait1 => false | _ => true
-  | .iss_guard, s => match s with | .SynSent | .SynReceived | .FinWait1 | .Closing => false | _ => true
+  | .iss_guard, s | .first_syn_ack, s =>
+    match s with | .SynSent | .SynReceived | .FinWait1 | .Closing => false | _ => true
+  | .closing_tw_early, s => match s with | .Closing | .TimeWait => false | _ => true
 
 /-- A clause that says nothing in the row's state holds. -/
 theorem Clause.off_holds {Bf Rn : Type} (c : Clause) {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -815,7 +628,7 @@ theorem Clause.off_holds {Bf Rn : Type} (c : Clause) {row : conn.Conn Bf Rn} {in
       SynUnackedState, SeatReads, SynRecvFresh, RtoArmed, SynRecvLost, Fw1SynCong, RecvFinState,
       FinPastIss,
       FastUnaLe, CwndLeLargest, IssGuard, IsnDuePassive, SynSentTimeoutCwnd, MssPos, FastRecoverLtRu,
-      SynRecvUnheld, SynTimersQuiet, TimeoutResendCursor, CwndFloor,
+      SynRecvUnheld, SynTimersQuiet, TimeoutResendCursor, CwndFloor, FirstSynAckOwed, ClosingTwEarly,
       HasFourTuple, hs]
 
 /-! ## The frame theorem -/
@@ -858,6 +671,13 @@ theorem RowReads.frame {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : I
     exact c.frame (fun p hp => hrow p (hr p hp)) (fun p hp => hrowX p (hx p hp))
       (fun o ho => hlog o (hl o ho)) (h.clause c)
 
+/-- A row without a four-tuple (CLOSED or LISTEN) has every row read: every clause is guarded
+by a four-tuple state. -/
+theorem RowReads.of_not_four {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : ¬ HasFourTuple row.state) : RowReads row inc :=
+  RowReads.ofClauses fun c => c.off_holds (by
+    cases hs : row.state <;> rw [hs] at h <;> simp [HasFourTuple] at h <;> cases c <;> rfl)
+
 /-- The row reads of a row in one of the states `sts`, from a proof of only the
 clauses not vacuous in every state of `sts`: for a step that makes a new row or
 moves the row to another state, when the old row's reads carry nothing. -/
@@ -898,10 +718,10 @@ theorem mem_syncedStates_of_four {s : conn.State} (four : HasFourTuple s) (h2 : 
 proving anything about them: no clause is touched by them. -/
 def unreadParts : List Part :=
   [.ends, .bound, .ecnEnabled, .ecnState, .sendWindow, .sendWl, .sendMaxWindow,
-    .recvBuffer, .recvEarly, .recvUrgent, .recvColdTs, .sendColdUrgent, .rxAckWindow, .tsRecent,
+    .recvBuffer, .recvUrgent, .recvColdTs, .sendColdUrgent, .rxAckWindow, .tsRecent,
     .nagle, .ccAlgorithm, .retransLimits, .userTimeoutMs, .reportsEnabled, .tos, .hopLimit, .cubic,
     .repair, .idle, .lastHeard, .keepAliveFrom, .keepAliveOwed, .outstandingSince, .karn,
-    .settingsRead]
+    .settingsRead, .resend, .recvColdLast]
 
 end TcpLayerTopRowReads
 
@@ -971,5 +791,4 @@ macro_rules
 #print axioms TcpLayerTopRowReads.Clause.off_holds
 #print axioms TcpLayerTopRowReads.RowReads.frame
 #print axioms TcpLayerTopRowReads.RowReads.of_states
-#print axioms TcpLayerTopRowReads.RObs.kept_refl
-#print axioms TcpLayerTopRowReads.RObs.kept_of_quietEv
+#print axioms TcpLayerTopRowReads.RowReads.of_not_four

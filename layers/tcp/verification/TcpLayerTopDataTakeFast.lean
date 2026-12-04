@@ -102,12 +102,12 @@ theorem take_route {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (now : U64)
     (d : fictionet_proto_tcp.segment.Decoded)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d)) :
-    ∃ s0, TcpObsEq mem s0 (if now > s.clock then { s with clock := now } else s) ∧
+    ∃ s0, TcpObsEq mem s0 (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
       ∀ arr sg, Tcp.take_general mem s0 net bytes sy false
-          (if now > s.clock then now else s.clock) = ok (arr, sg) →
+          (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) = ok (arr, sg) →
         ∃ sf, Tcp.take mem s net bytes sy now = ok (arr, sf) ∧ TcpObsEq mem sf sg := by
-  set now1 : U64 := if now > s.clock then now else s.clock with hnow1
-  set s1 : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s with hs1
+  set now1 : U64 := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock with hnow1
+  set s1 : Tcp M Bf Rn Rw Ow := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s with hs1
   have hsc : Tcp.step_clock mem s now = ok (now1, s1) := TcpLayerStepClock.step_clock_eq mem s now
   have hs1rows : s1.rows = s.rows := by rw [hs1]; split <;> rfl
   have hs1clk : s1.clock = now1 := by rw [hs1, hnow1]; split <;> rfl

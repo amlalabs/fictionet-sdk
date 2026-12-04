@@ -86,6 +86,7 @@ theorem ipInv_of_hostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hq_linkMtu6 : q'.linkMtu6 = q.linkMtu6 := by rfl) :
     IpInv mem c e4 e6 g4 g6 { s with host := h' } q' := by
   have hredir := hostSameCore_redirOf hcore
+  have hnow := hcore.now_eq
   rcases hcore with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, hpm4, h18, h19, h20, h21, h22, _, hpm, ⟨hlinkMtu, hacquiring4⟩, _⟩
   exact
     { memLaws := hinv.memLaws
@@ -110,7 +111,7 @@ theorem ipInv_of_hostSameCore {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       owedOk := howedOk
       limit := hlim
       limit4 := by rw [h22]; exact hinv.limit4
-      limitNow := hlimNow
+      limitNow := ⟨hlimNow, by rw [hnow]; exact hinv.limitNow.2⟩
       paths := by rw [hq_paths, hredir]; exact hinv.paths
       sent4Atomic := by rw [hq_sent4]; exact hinv.sent4Atomic
       heldNone := by rw [hq_held]; exact hinv.heldNone
@@ -1589,7 +1590,7 @@ theorem v6_parameter_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have hany_f : (hostOf c e4 e6 g4 g6).anycast6 (source6 (wire p.val)) = false := rfl
   have hlg_eq : (⟨wire p.val, cast != .Unicast, (hostOf c e4 e6 g4 g6).anycast6 (source6 (wire p.val)), false⟩ : Ipv6Arrival) = a := by
     simp [a, hany_f]
-  have hmono_ms : s.host.limit.last.val ≤ now.val := by rw [hnow_eq]; exact hinv.limitNow
+  have hmono_ms : s.host.limit.last.val ≤ now.val := by rw [hnow_eq]; exact hinv.limitNow.1
   have hmono : s.host.limit.last.val / 100 ≤ now.val / 100 := Nat.div_le_div_right hmono_ms
   obtain ⟨hdst_nl, hdst_nsc0, _⟩ := addressed6_dst_props c e4 e6 g4 g6 hinv.cfgOk (wire p.val) (by simpa [wire_length] using h40) haddr
   obtain ⟨ofix, hfix_ok, hfix_spec⟩ := ok_of_spec (Ipv6Write.ipv6_fixed_read Ipv6Walk.C p)

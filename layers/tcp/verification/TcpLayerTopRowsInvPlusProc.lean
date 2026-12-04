@@ -70,7 +70,7 @@ theorem arrive_process_step_records {M Bf Rn Rw Ow : Type}
           AckDeferredBelow (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest)
             (slotRecordId at_ row) r)
     -- Host-state update on `s'`:
-    (hs'_clk : s'.clock.val = max now.val s.clock.val)
+    (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_owed : s'.owed = s.owed)
     (hs'_start : s'.owed_start = s.owed_start)
     (hs'_len : s'.owed_len = s.owed_len)

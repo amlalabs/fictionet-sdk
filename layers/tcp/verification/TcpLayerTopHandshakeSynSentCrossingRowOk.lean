@@ -60,7 +60,8 @@ theorem agree_crossing_frame {B E : Type}
     c'.incarnation.probe_answered = c.incarnation.probe_answered ∧
     c'.incarnation.outstanding_since = c.incarnation.outstanding_since ∧
     c'.incarnation.rtt = c.incarnation.rtt ∧
-    c'.incarnation.retrans = c.incarnation.retrans ∧ c'.cc.cubic = c.cc.cubic := by
+    c'.incarnation.retrans = c.incarnation.retrans ∧ c'.cc.cubic = c.cc.cubic ∧
+    c'.incarnation.resend = c.incarnation.resend := by
   unfold arrive.Conn.agree at h
   obtain ⟨ours, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨i, i1, s⟩, -, h⟩ := bind_ok_inv h
@@ -104,7 +105,7 @@ theorem agree_crossing_frame {B E : Type}
         obtain ⟨-, -, -, e4, -⟩ := e
         subst e4
         exact ⟨rfl, rfl, rfl⟩
-  exact ⟨rfl, rfl, hrc.1, hrc.2.1, hrc.2.2, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, hrc.1, hrc.2.1, hrc.2.2, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 #print axioms agree_crossing_frame
 
@@ -116,7 +117,7 @@ def crossingChanged : List Part :=
   [.state, .agreed, .crossing, .sendNext, .sendWindow, .sendWl, .sendMaxWindow,
     .recvNext, .recvEdge, .recvIrs, .recvUrgent, .recvColdUrgent, .recvColdTs,
     .tsRecent, .lastAckSent, .ackOwed, .congestion, .repair, .karn, .lastHeard, .probesUnanswered,
-    .keepAliveOwed, .keepAliveFrom]
+    .keepAliveOwed, .keepAliveFrom, .recvColdLast]
 
 /-- The fields whose log reads a received `<SYN>` under the Agreed it fixes keeps. -/
 def crossingKept : List Fld :=
@@ -143,7 +144,7 @@ theorem crossingNeeds_eq :
         .recv_buf_bytes, .recv_early_bytes, .early_above_next, .kept_fin_backed,
         .rx_urgent_floor, .crossing_offers, .syn_recv_crossing_offer, .early_fin_below_edge,
         .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_ack_ts_offer, .unacked_rx_le,
-        .stream_closed] := by
+        .stream_closed, .early_last_newest] := by
   decide
 
 #print axioms crossingNeeds_eq
@@ -234,7 +235,7 @@ theorem crossing_hrow {B E : Type}
   rw [hheard] at hd
   obtain rfl := ok_inj hd
   obtain ⟨fsettings, fsend_cold, furg, -, ffin, fhas, flast, fprobes, fidle, -, -, -, fanswered,
-    foutst, frtt, fretrans, fepoch⟩ := fr
+    foutst, frtt, fretrans, fepoch, fresend⟩ := fr
   intro p hp
   cases hid : row.incarnation.idle with
   | Off =>
@@ -307,7 +308,7 @@ theorem crossing_probe_at {B E : Type}
   rw [hheard] at hd
   obtain rfl := ok_inj hd
   obtain ⟨fsettings, fsend_cold, furg, -, ffin, fhas, flast, fprobes, fidle, -, -, -, fanswered,
-    foutst, frtt, fretrans, fepoch⟩ := fr
+    foutst, frtt, fretrans, fepoch, fresend⟩ := fr
   cases hid : row.incarnation.idle with
   | Off =>
     have e := hoff hid
@@ -573,6 +574,60 @@ theorem crossing_resend {B E : Type}
     simp [*]
 
 #print axioms crossing_resend
+
+/-- The crossing sets `first_syn_ack` Owed when our SYN has gone and keeps it otherwise: `heard`
+and `agree` keep the send sequence and `send_cold`. -/
+theorem crossing_first_syn_ack {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (clock : U64)
+    (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (v : U64)
+    (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for bR bM eR eM { row with now := clock, owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok v)
+    (positive : v ≠ 0#u64) (hshift : shift.val ≤ 14) (after : conn.Conn B E)
+    (harr : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack_perm
+      seg bytes shift = ok (.None, after)) :
+    after.incarnation.send_cold.first_syn_ack =
+      if row.incarnation.send.iss < row.incarnation.send.max then .Owed
+      else row.incarnation.send_cold.first_syn_ack := by
+  obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, -, -, -, -, hheard, hagree, -, harr'⟩ :=
+    TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
+      { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
+      positive hshift
+  rw [harr] at harr'
+  obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj harr')
+  have hsc : c2.incarnation.send_cold = c1.incarnation.send_cold :=
+    (agree_crossing_frame bR bM eR eM _ _ _ _ _ _ _ hagree).2.1
+  obtain ⟨c2', ha, -, -, -, -, -, -, -, -, -, -, -, -, -, hsnd2, -⟩ :=
+    TcpLayerTopHandshakeConnOps.agree_spec bR bM eR eM
+      { c1 with
+        incarnation :=
+          { c1.incarnation with
+            last_ack_sent := nxt
+            recv := { c1.incarnation.recv with next := nxt, edge := nxt, irs := irs, urgent := nxt }
+            recv_cold := { c1.incarnation.recv_cold with consumed := nxt } } }
+      mss ws seg.stamps sack_perm shift hshift
+  have hs : c2'.incarnation.send = c1.incarnation.send := hsnd2
+  rw [hagree] at ha
+  obtain rfl := ok_inj ha
+  dsimp only
+  rw [hs, hsc]
+  obtain ⟨d, hd, hoff, hon⟩ := TcpLayerTopCloseArriveSyncSpec.heard_spec bR bM eR eM
+    { ({ row with now := clock } : conn.Conn B E) with owes := true } clock
+  rw [hheard] at hd
+  obtain rfl := ok_inj hd
+  cases hid : row.incarnation.idle with
+  | Off => rw [hoff hid]
+  | On =>
+    obtain ⟨tm, e, -⟩ := hon hid
+    rw [e]
+
+#print axioms crossing_first_syn_ack
 
 /-! ## The kept log reads -/
 

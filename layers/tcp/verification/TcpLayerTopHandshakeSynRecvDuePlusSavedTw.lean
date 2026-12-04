@@ -163,16 +163,14 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
         rw [hag, hdrop]
         exact old.2.2.2.hist_nil_of_una_eq_max four (by rw [hunaMax]) }
 
-/-- Derive `SavedTwRecords` directly from `HostReads` and `RowsInvPlus`:
-the first 13 clauses come straight from `SavedEst.twRecords`, and `shift_off`
-follows from `RowsInv.reopen_saved_sync` (`SavedTw`) and `AgreedOk` (RFC 7323 §2.2). -/
+/-- Derive `SavedTwRecords` directly from `RowsInvPlus`: every clause comes from
+`SavedEst.twRecords`. -/
 theorem savedTwRecords_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (cs : Nat → List (Inc Msg)) (slot : Usize) (row : conn.Conn Bf Rn)
     (sv : conn.Incarnation) (pre : List (Inc Msg)) (prev inc : Inc Msg)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRowsPlus : RowsInvPlus mem laws config key s cs l)
     (hslot : SlotSome mem s slot row) (hsr : row.state = .SynReceived)
     (hftw : row.reopen.from_tw = true) (hsav : row.reopen.saved = some sv)
@@ -196,68 +194,7 @@ theorem savedTwRecords_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
       last_send_sync := base.last_send_sync
       syn_prefix := base.syn_prefix
       sack_nil := base.sack_nil
-      shift_off := fun hoff => ?_ }
-  have hft : HasFourTuple row.state := by rw [hsr]; trivial
-  have hlast : (cs (slotRecordId slot row)).getLast? = some inc := by rw [hcs]; simp
-  obtain ⟨_, _, _, hm⟩ :=
-    TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last hRowsPlus.1 hslot hft hlast
-  have hact : ActiveRowInc mem laws s cs l slot row inc :=
-    ⟨hslot, by rw [hsr]; exact conn.State.noConfusion, hlast, hm⟩
-  obtain ⟨_, hreop, sv0, pre0, prev0, hsv0, hcs0, hbody, -⟩ :=
-    hRowsPlus.1.reopen_saved_sync slot row inc hact hftw
-  obtain rfl := Option.some.inj (hsav.symm.trans hsv0)
-  obtain ⟨_, hcons⟩ := List.append_inj' (hcs.symm.trans hcs0) rfl
-  obtain rfl := (List.cons.inj hcons).1
-  have hlk : Linked none ((pre ++ [prev, inc]).map Inc.toConn) := by
-    have := (hR.1 (slotRecordId slot row) hm.in_names).2.1
-    rw [hcs] at this
-    exact this
-  have follows := TcpLayerTopHandshakeSynRecvEndNextRestoreSlot.linked_last_follows none pre prev inc hlk
-  have reopenFields := follows.2.2
-  rw [show inc.toConn.start = .reopened from hreop] at reopenFields
-  obtain ⟨y, _, my, hlastp, _, _⟩ := reopenFields
-  have hJ : proj (entries prev.log.dropLast) = prev.proto.dropLast :=
-    TcpLayerTopHandshakeSynRecvResumed.proj_entries_dropLast_rx prev.log y my hlastp
-  unfold TcpLayerTopTimersTickSlot.ReopenBody at hbody
-  dsimp only at hbody
-  obtain ⟨_, _, s3, _, _, _, _, _, _, s10, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, s44, _, _, s47, s48,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, hphase, hsynAcked, _⟩ := hbody
-  obtain ⟨net, -, het⟩ := s10
-  have hvu : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
-      prev.agreed prev.proto.dropLast := by
-    rw [← hJ]
-    exact het.2.2.2.2.1
-  have hsyns :=
-    TcpLayerTopDataGeneralEnvTraceSyn.ourSyns_ne_nil_of_synchronized hvu s3 hphase
-  have hps := TcpLayerTopHandshakeSynRecvEndNextResumed.peerSyn_isSome_of_synchronized _ _ hphase
-  have hhs : handshakeSeen prev.proto.dropLast = true := by
-    unfold handshakeSeen
-    rw [hps]
-    cases h0 : ourSyns prev.proto.dropLast with
-    | nil => exact absurd h0 hsyns
-    | cons _ _ => rfl
-  have hne_nil : prev.proto.dropLast ≠ [] := by
-    intro h0; rw [h0] at hps; simp [peerSyn, rxs] at hps
-  have hAg := TcpLayerTopDataGeneralEnvTraceSyn.agreedOk_of_valid hvu hne_nil
-  have hest : established prev.agreed prev.proto.dropLast = true := by
-    unfold established; rw [hps, hsynAcked]; rfl
-  have hshift := (TcpLayerTopDataGeneralEnvTraceSyn.agreed_shifts_and_tsOk_of_settled
-    hAg hhs (s48 hest)).2.1
-  have hnoWs : (peerSyns prev.proto.dropLast).any (fun s => !s.wsValues.isEmpty) = false := by
-    cases hw : (peerSyns prev.proto.dropLast).any (fun s => !s.wsValues.isEmpty) with
-    | false => rfl
-    | true =>
-      have hon := s47.1.mpr hw
-      rw [hoff] at hon; cases hon
-  have hwsFalse : windowScaleSeen prev.proto.dropLast = false := by
-    unfold windowScaleSeen; rw [hnoWs, Bool.and_false]
-  have hsnd0 : sndShiftNow prev.agreed prev.proto.dropLast = 0 := by
-    unfold sndShiftNow; rw [hwsFalse, Bool.and_false]; rfl
-  rw [← s44, ← hshift, hsnd0]
+      shift_off := base.shift_off }
 
 #print axioms savedTwRecords_of_reopen
 

@@ -2413,7 +2413,8 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
   · intro hf
     have d := h.deferred_origin (four hf)
     refine ⟨fun c l t idle armed hh => ?_, fun fl => ?_, fun nl => ?_, fun fw => ?_,
-      d.syn_prefix_sync, fun hf' idle held o ho => ?_⟩
+      d.syn_prefix_sync, fun hf' idle held o ho => ?_,
+      d.idle_probe_far.of_send four send (by rw [retrans]) (by rw [retrans])⟩
     · obtain ⟨c0, l0, t0⟩ := live c l t
       rw [send] at idle
       rw [hold] at hh

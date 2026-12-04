@@ -321,21 +321,13 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- `crossing_syn_ack` on a row marked `Arrived`: Timestamps go on when the
-row's offer is on and the SYN,ACK carries a TSopt (they stay on when on);
-window scaling with the SYN,ACK's shift (capped at 14) and our receive shift
-when scaling was off and the SYN,ACK carries a Window Scale option; otherwise
-the shifts stay. -/
-theorem crossing_syn_ack_agreed (lw : PoolProofs.Lawful iR iM) (c c' : conn.Conn B E)
-    (sg : arrive.Seg) (ws : Option U8)
+/-- `crossing_syn_ack` on a row marked `Arrived` keeps Timestamps and Window Scale as the
+peer's initial SYN decided them (arrive.rs `crossing_syn_ack`). -/
+theorem crossing_syn_ack_agreed (c c' : conn.Conn B E) (sg : arrive.Seg)
     (arrived : c.incarnation.send_cold.crossing = .Arrived)
-    (h : arrive.Conn.crossing_syn_ack iR iM eR eM c sg ws = ok c') :
-    c'.agreed.stamps = c.agreed.stamps ∧
-    ((c.agreed.scaling = .On ∨ ws = none) →
-      c'.agreed.send_shift = c.agreed.send_shift ∧ c'.agreed.receive_shift = c.agreed.receive_shift) ∧
-    (c.agreed.scaling = .Off → ∀ sh, ws = some sh →
-      c'.agreed.send_shift = (if sh > 14#u8 then 14#u8 else sh) ∧
-      c'.agreed.receive_shift.val = tcpShiftFor (lw.view c.recv_buffer.storage).length) := by
+    (h : arrive.Conn.crossing_syn_ack iR iM eR eM c sg = ok c') :
+    c'.agreed.stamps = c.agreed.stamps ∧ c'.agreed.send_shift = c.agreed.send_shift ∧
+      c'.agreed.receive_shift = c.agreed.receive_shift ∧ c'.agreed.scaling = c.agreed.scaling := by
   unfold arrive.Conn.crossing_syn_ack at h
   rw [arrived] at h
   simp only [bind_ok] at h
@@ -344,73 +336,16 @@ theorem crossing_syn_ack_agreed (lw : PoolProofs.Lawful iR iM) (c c' : conn.Conn
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨a, es⟩, hae, h⟩ := bind_ok_inv h
   obtain ⟨ha, -, -, -⟩ := TcpLayerTopHandshakeSynRecvCrossingArm.crossing_ecn_choice hae
-  have hast : a.stamps = c.incarnation.agreed.stamps := (congrArg (·.stamps) ha).trans rfl
-  have hasc : a.scaling = c.incarnation.agreed.scaling := (congrArg (·.scaling) ha).trans rfl
-  have hass : a.send_shift = c.incarnation.agreed.send_shift := (congrArg (·.send_shift) ha).trans rfl
-  have hars : a.receive_shift = c.incarnation.agreed.receive_shift :=
-    (congrArg (·.receive_shift) ha).trans rfl
-  obtain ⟨⟨sc, b3⟩, hsc, h⟩ := bind_ok_inv h
-  rw [hasc] at hsc
-  obtain ⟨⟨i2, i3, s3⟩, h3, h⟩ := bind_ok_inv h
-  rw [hass, hars] at h3
   obtain ⟨e, -, -⟩ := TcpLayerTopHandshakeSynRecvCrossingArm.refresh_frame iR iM eR eM _ _ h
-  have hS : c'.incarnation.agreed.stamps = c.incarnation.agreed.stamps :=
-    ((congrArg (fun r : conn.Conn B E => r.incarnation.agreed.stamps) e).trans rfl).trans hast
-  have hSS : c'.incarnation.agreed.send_shift = i2 :=
-    (congrArg (fun r : conn.Conn B E => r.incarnation.agreed.send_shift) e).trans rfl
-  have hRS : c'.incarnation.agreed.receive_shift = i3 :=
-    (congrArg (fun r : conn.Conn B E => r.incarnation.agreed.receive_shift) e).trans rfl
-  refine ⟨hS, ?_, ?_⟩
-  · intro hcond
-    show c'.incarnation.agreed.send_shift = c.incarnation.agreed.send_shift ∧
-      c'.incarnation.agreed.receive_shift = c.incarnation.agreed.receive_shift
-    rw [hSS, hRS]
-    cases hsca : c.incarnation.agreed.scaling with
-    | On =>
-      rw [hsca] at hsc
-      simp only [ok.injEq, Prod.mk.injEq] at hsc
-      obtain ⟨rfl, rfl⟩ := hsc
-      simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h3
-      obtain ⟨rfl, rfl, -⟩ := h3
-      exact ⟨rfl, rfl⟩
-    | Off =>
-      have hws : ws = none := by
-        rcases hcond with h0 | h0
-        · have h0' : c.incarnation.agreed.scaling = .On := h0
-          rw [hsca] at h0'; cases h0'
-        · exact h0
-      subst hws
-      rw [hsca] at hsc
-      simp only [ok.injEq, Prod.mk.injEq] at hsc
-      obtain ⟨rfl, rfl⟩ := hsc
-      simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at h3
-      obtain ⟨rfl, rfl, -⟩ := h3
-      exact ⟨rfl, rfl⟩
-  · intro hoff sh hws
-    subst hws
-    show c'.incarnation.agreed.send_shift = _ ∧ c'.incarnation.agreed.receive_shift.val = _
-    rw [hSS, hRS]
-    have hoff' : c.incarnation.agreed.scaling = .Off := hoff
-    rw [hoff'] at hsc
-    simp only [ok.injEq, Prod.mk.injEq] at hsc
-    obtain ⟨rfl, rfl⟩ := hsc
-    simp only [↓reduceIte] at h3
-    obtain ⟨shift1, hsh1, h3⟩ := bind_ok_inv h3
-    obtain ⟨cap, hcap, h3⟩ := bind_ok_inv h3
-    obtain ⟨i5, hi5, h3⟩ := bind_ok_inv h3
-    simp only [ok.injEq, Prod.mk.injEq] at h3
-    obtain ⟨rfl, rfl, -⟩ := h3
-    unfold ring.Ring.capacity at hcap
-    rw [lw.as_ref, bind_ok] at hcap
-    have ecap : cap = Slice.len (lw.view c.recv_buffer.storage) := (ok_inj hcap).symm
-    subst ecap
-    refine ⟨?_, ?_⟩
-    · split at hsh1
-      · rename_i hgt
-        simp only [hgt, ↓reduceIte]; exact (ok_inj hsh1).symm
-      · rename_i hgt
-        simp only [hgt, ↓reduceIte]; exact (ok_inj hsh1).symm
-    · rw [TcpLayerTopStart.output_shift_for_spec _ i5 hi5, Slice.len_val]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · exact ((congrArg (fun r : conn.Conn B E => r.incarnation.agreed.stamps) e).trans rfl).trans
+      ((congrArg (·.stamps) ha).trans rfl)
+  · exact ((congrArg (fun r : conn.Conn B E => r.incarnation.agreed.send_shift) e).trans rfl).trans
+      ((congrArg (·.send_shift) ha).trans rfl)
+  · exact ((congrArg (fun r : conn.Conn B E => r.incarnation.agreed.receive_shift) e).trans rfl).trans
+      ((congrArg (·.receive_shift) ha).trans rfl)
+  · exact ((congrArg (fun r : conn.Conn B E => r.incarnation.agreed.scaling) e).trans rfl).trans
+      ((congrArg (·.scaling) ha).trans rfl)
 
 #print axioms crossing_syn_ack_agreed
 
@@ -444,14 +379,37 @@ theorem agreedOk_crossing_ts {v : IpVersion} {r : Nat} {p : List Event} {a : Agr
   simp only [hc, theirs, ours, Bool.and_self, ↓reduceIte] at ht
   exact ht initial
 
-/-- On crossed SYNs, bilateral window scaling fixes the shifts. -/
+/-- On crossed SYNs, bilateral window scaling with the peer's initial SYN carrying Window
+Scale fixes the shifts. -/
 theorem agreedOk_crossing_ws {v : IpVersion} {r : Nat} {p : List Event} {a : Agreed}
-    (hag : AgreedOk v r p a) (hc : crossingSyns p = true) (hws : windowScaleSeen p = true) :
+    (hag : AgreedOk v r p a) (hc : crossingSyns p = true) (hws : windowScaleSeen p = true)
+    (hinit : (peerSyns p).any (fun o => o.isInitialSyn && !o.wsValues.isEmpty) = true) :
     a.rcvShift = r ∧ ∃ ps ∈ peerSyns p, ∃ sc ∈ ps.wsValues, a.sndShift = effectiveShift sc := by
   obtain ⟨-, h2⟩ := hag
   obtain ⟨hw, -⟩ := h2 (handshakeSeen_of_crossingSyns hc)
-  simp only [hc, hws, ↓reduceIte] at hw
+  simp only [hc, hws, hinit, ↓reduceIte] at hw
   exact hw
+
+/-- A peer SYN segment is its initial SYN or a SYN,ACK. -/
+theorem mem_peerSyns_initial_or_synAck {p : List Event} {s : Segment} (h : s ∈ peerSyns p) :
+    s.isInitialSyn = true ∨ s.isSynAck = true := by
+  unfold peerSyns at h
+  obtain ⟨o, ho, hos⟩ := List.mem_filterMap.mp h
+  simp only [List.mem_cons, List.not_mem_nil, or_false, id] at ho hos
+  rcases ho with rfl | rfl
+  · left
+    obtain ⟨r, hr, rfl⟩ := Option.map_eq_some_iff.mp hos
+    have hp := List.find?_some hr
+    exact ((Bool.and_eq_true _ _).mp hp).1
+  · right
+    obtain ⟨pe, -, hpe⟩ := List.exists_of_findSome?_eq_some hos
+    split at hpe
+    · split at hpe
+      · rename_i hc
+        cases hpe
+        exact ((Bool.and_eq_true _ _).mp hc).1
+      · cases hpe
+    · cases hpe
 
 theorem agreedOk_of_prefixes {v : IpVersion} {r : Nat} {p : List Event} {a : Agreed}
     (hne : p ≠ []) (hag : ∀ pe ∈ withPrefix p, AgreedOk v r (pe.1 ++ [pe.2]) a) : AgreedOk v r p a := by
@@ -515,11 +473,15 @@ theorem agreedOk_snoc_crossing {v : IpVersion} {r : Nat} {p : List Event} {x : R
       (ourSyns p).any (fun s => !s.tsValues.isEmpty) = true)
     (hwsOn : (peerSyns p).any (fun s => !s.wsValues.isEmpty) = true →
       a'.rcvShift = a.rcvShift ∧ a'.sndShift = a.sndShift)
-    (hwsSome : (peerSyns p).any (fun s => !s.wsValues.isEmpty) = false → ∀ sc,
-      x.seg.wsValues.head? = some sc → a'.rcvShift = r ∧ a'.sndShift = effectiveShift sc)
-    (hwsNone : (peerSyns p).any (fun s => !s.wsValues.isEmpty) = false → x.seg.wsValues = [] →
+    (hnosa : (peerSyns p).any (·.isSynAck) = false)
+    (hwsOff : (peerSyns p).any (fun s => !s.wsValues.isEmpty) = false →
       a'.rcvShift = 0 ∧ a'.sndShift = 0) :
     AgreedOk v r (p ++ [.received x]) a' := by
+  have hsaX : x.seg.isInitialSyn = false := by
+    unfold Segment.isSynAck at hsa
+    unfold Segment.isInitialSyn
+    rw [Bool.and_eq_true] at hsa
+    rw [hsa.1, hsa.2]; rfl
   have hps := TcpLayerTopDataArriveRfcCore.peerSyn_snoc_nonProcess p x hne
   have hos := TcpLayerTopDataRfcRx.ourSyns_snoc_received p x
   have hpss := peerSyns_snoc_crossing hcs hne
@@ -538,30 +500,38 @@ theorem agreedOk_snoc_crossing {v : IpVersion} {r : Nat} {p : List Event} {x : R
       | true =>
         obtain ⟨e1, e2⟩ := hwsOn hW
         have hwsp : windowScaleSeen p = true := by unfold windowScaleSeen; rw [hoursWs, hW]; rfl
-        obtain ⟨h1, ps, hps1, sc, hsc, h2⟩ := agreedOk_crossing_ws hag hc hwsp
-        simp only [Bool.true_or, ↓reduceIte]
-        exact ⟨e1.trans h1, ps, List.mem_append_left _ hps1, sc, hsc, e2.trans h2⟩
+        have hpi : (peerSyns p).any (fun o => o.isInitialSyn && !o.wsValues.isEmpty) = true := by
+          obtain ⟨s0, hs0, hsw⟩ := List.any_eq_true.mp hW
+          refine List.any_eq_true.mpr ⟨s0, hs0, ?_⟩
+          rcases mem_peerSyns_initial_or_synAck hs0 with hi | hi
+          · simpa [hi] using hsw
+          · exact absurd hi (by simpa using List.any_eq_false.mp hnosa s0 hs0)
+        obtain ⟨h1, ps, hps1, sc, hsc, h2⟩ := agreedOk_crossing_ws hag hc hwsp hpi
+        split
+        · split
+          · exact ⟨e1.trans h1, ps, List.mem_append_left _ hps1, sc, hsc, e2.trans h2⟩
+          · rename_i hc'
+            exfalso; simp [hpi] at hc'
+        · rename_i hc'
+          exfalso; simp at hc'
       | false =>
-        cases hx : x.seg.wsValues with
-        | nil =>
-          simp only [List.isEmpty_nil, Bool.not_true, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
-          split
-          · exact hwsNone hW hx
+        obtain ⟨e1, e2⟩ := hwsOff hW
+        have hpi : (peerSyns p).any (fun o => o.isInitialSyn && !o.wsValues.isEmpty) = false := by
+          rw [List.any_eq_false]
+          intro s0 hs0 hsw
+          exact List.any_eq_false.mp hW s0 hs0 ((Bool.and_eq_true _ _).mp hsw).2
+        split
+        · split
+          · rename_i hc'
+            exfalso; simp [hpi, hsaX] at hc'
+          · exact ⟨e1, e2⟩
+        · split
+          · exact ⟨e1, e2⟩
           · trivial
-        | cons sc rest =>
-          obtain ⟨e1, e2⟩ := hwsSome hW sc (by rw [hx]; rfl)
-          simp only [List.isEmpty_cons, Bool.not_false, Bool.false_or, ↓reduceIte]
-          exact ⟨e1, x.seg, List.mem_append_right _ (List.mem_singleton_self _), sc,
-            by rw [hx]; exact List.mem_cons_self .., e2⟩
     · split
       · rename_i hb
         intro hinit
         rw [hts]
-        have hsaX : x.seg.isInitialSyn = false := by
-          unfold Segment.isSynAck at hsa
-          unfold Segment.isInitialSyn
-          rw [Bool.and_eq_true] at hsa
-          rw [hsa.1, hsa.2]; rfl
         have hinit0 : (peerSyns p).any (fun s => s.isInitialSyn && !s.tsValues.isEmpty) = true := by
           simpa [hsaX] using hinit
         have hT0 : (peerSyns p).any (fun s => !s.tsValues.isEmpty) = true := by
@@ -855,7 +825,7 @@ theorem crossing_agreed_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {at_ : Usize} {row c1 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {eff : U64} {rs : ReceiveState} {sg : arrive.Seg} {arv : Arrival} {reply : arrive.Reply}
-    {ws : Option U8} {net : Network} {bts : Bytes}
+    {net : Network} {bts : Bytes}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
     (hslot : SlotSome mem s at_ row) (hsr : row.state = .SynReceived)
@@ -867,8 +837,7 @@ theorem crossing_agreed_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     (crossing : CrossingTimestampOutcome { row with now := eff } c1 sg arv reply)
     (hfin : arrive.Conn.crossing_syn_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg ws = ok c')
-    (hws : ws.map (·.val) = arv.segment.wsValues.head?)
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg = ok c')
     (hrecv : Received net bts (.accept arv.segment))
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (aw : AwaitedLog row inc.proto)
@@ -889,7 +858,6 @@ theorem crossing_agreed_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
   obtain ⟨-, hrcv, hsnd, hts0, -, hest⟩ := hm.agreed_sync hft hns
   have hscal := (hm.agreed_scaling_sync hft hns).1
   have hrshift := hRows.receive_shift_sync at_ row hslot hft
-  have hcap := hRows.rx_shift_eq at_ row hslot
   have hunset := unsettled_of_awaited aw
   have hestF : established inc.agreed inc.proto = false := by
     cases he : established inc.agreed inc.proto
@@ -908,14 +876,10 @@ theorem crossing_agreed_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
   have hArr : c1.incarnation.send_cold.crossing = .Arrived :=
     (congrArg (fun r : conn.Conn Bf Rn => r.incarnation.send_cold.crossing) e1).trans rfl
   have hagr1 : c1.agreed = row.agreed := (congrArg (fun r : conn.Conn Bf Rn => r.agreed) e1).trans rfl
-  have hbuf1 : c1.recv_buffer = row.recv_buffer :=
-    (congrArg (fun r : conn.Conn Bf Rn => r.recv_buffer) e1).trans rfl
   have hoff1 : TcpLayerUser.connSynTimestampOffer c1 = TcpLayerUser.connSynTimestampOffer row :=
     (congrArg TcpLayerUser.connSynTimestampOffer e1).trans rfl
-  obtain ⟨hSt, hKeep, hSet⟩ := crossing_syn_ack_agreed _ _ _ _ (bufLaw laws) c1 c' sg ws hArr hfin
-  rw [hagr1] at hSt
-  rw [hagr1] at hKeep hSet
-  rw [hbuf1, hcap] at hSet
+  obtain ⟨hSt, hSS, hRS, -⟩ := crossing_syn_ack_agreed _ _ _ _ c1 c' sg hArr hfin
+  rw [hagr1] at hSt hSS hRS
   -- The SYN,ACK's options.
   obtain ⟨mSyn, mAck⟩ := synAck_of_mask sg.flags crossing.flags
   have hsa : arv.segment.isSynAck = true := by
@@ -946,48 +910,23 @@ theorem crossing_agreed_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     | On => intro _; exact hstampsOn hr
   have hwsOn : (peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty) = true →
       (crossingAgreed inc.agreed c').rcvShift = inc.agreed.rcvShift ∧
-        (crossingAgreed inc.agreed c').sndShift = inc.agreed.sndShift := by
-    intro hW
-    obtain ⟨e2, e3⟩ := hKeep (Or.inl (hscal.mpr hW))
-    exact ⟨(congrArg UScalar.val e3).trans hrcv.symm, (congrArg UScalar.val e2).trans hsnd.symm⟩
+        (crossingAgreed inc.agreed c').sndShift = inc.agreed.sndShift := fun _ =>
+    ⟨(congrArg UScalar.val hRS).trans hrcv.symm, (congrArg UScalar.val hSS).trans hsnd.symm⟩
   have hoff : (peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty) = false →
       row.agreed.scaling = .Off := by
     intro hW
     cases hsc : row.agreed.scaling with
     | Off => rfl
-    | On => rw [hscal.mp hsc] at hW; cases hW
-  have hwsSome : (peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty) = false → ∀ sc,
-      arv.segment.wsValues.head? = some sc →
-      (crossingAgreed inc.agreed c').rcvShift = (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted ∧
-        (crossingAgreed inc.agreed c').sndShift = effectiveShift sc := by
-    intro hW sc hsc
-    rw [← hws] at hsc
-    cases hw : ws with
-    | none => rw [hw] at hsc; cases hsc
-    | some sh =>
-      rw [hw] at hsc
-      have hshv : sh.val = sc := Option.some.inj hsc
-      obtain ⟨e2, e3⟩ := hSet (hoff hW) sh hw
-      refine ⟨e3, ?_⟩
-      show c'.agreed.send_shift.val = min sc maxShift
-      rw [e2, ite14_val, hshv]
-      rfl
-  have hwsNone : (peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty) = false →
-      arv.segment.wsValues = [] →
+    | On => rw [any_of_peerWsOffered (hscal.mp hsc)] at hW; cases hW
+  have hwsOff : (peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty) = false →
       (crossingAgreed inc.agreed c').rcvShift = 0 ∧ (crossingAgreed inc.agreed c').sndShift = 0 := by
-    intro hW hx
-    have hw : ws = none := by
-      rw [hx] at hws
-      cases hw : ws with
-      | none => rfl
-      | some _ => rw [hw] at hws; cases hws
+    intro hW
     have hOff := hoff hW
-    obtain ⟨e2, e3⟩ := hKeep (Or.inr hw)
     refine ⟨?_, ?_⟩
     · show c'.agreed.receive_shift.val = 0
-      rw [e3, hrshift, hsr, hOff]
+      rw [hRS, hrshift, hsr, hOff]
     · show c'.agreed.send_shift.val = 0
-      rw [e2]; exact hsshift hOff
+      rw [hSS]; exact hsshift hOff
   have hsame : Same inc.agreed (crossingAgreed inc.agreed c') inc.proto :=
     same_crossing (p := inc.proto) rfl rfl hTS hwsOn
   -- The marked SYN,ACK is the log's crossing SYN,ACK.
@@ -1015,7 +954,7 @@ theorem crossing_agreed_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
   refine ⟨hcsa, hsame, hTS,
     agreedOk_prefixes_crossing aw.proc_initial aw.ours_first aw.no_synack hsame hag0,
     agreedOk_snoc_crossing hagP hcsa (by show RxAction.replyAck ≠ .process; decide) aw.crossed rfl hoursWs
-      (by exact hsa) hTS hon hwsOn hwsSome hwsNone,
+      (by exact hsa) hTS hon hwsOn aw.no_synack hwsOff,
     TcpLayerTopAgreedSameEventTrace.recvOk_agreed_of_noSample net _ inc.agreed _ hsame rfl hrecvA⟩
 
 #print axioms crossing_agreed_parts
@@ -1033,9 +972,7 @@ theorem challengeArrivalOk_crossing {B E Mg : Type} (lcfg : LocalConfig) (ecfg :
 `a' := crossingAgreed inc.agreed c'`, with the marked SYN,ACK the log's
 crossing SYN,ACK and `Same inc.agreed a' inc.proto`. Named inputs: the
 awaited row's log (`AwaitedLog`), a row without window scaling has send shift
-0, an awaited row was not reopened from TIME-WAIT, and the Window Scale option
-the native run reads is the segment's first one (`hws`, the decoder's option
-reading). -/
+0, and an awaited row was not reopened from TIME-WAIT. -/
 theorem crossing_step_log {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -1072,8 +1009,7 @@ theorem crossing_step_log {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
       (TcpLayerTopHandshakeSynRecvFront.arrOf srcA dstA segIn seg).arrival reply)
     (hfin : arrive.Conn.crossing_syn_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg decoded.options.window_scale = ok c')
-    (hws : decoded.options.window_scale.map (·.val) = seg.wsValues.head?)
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg = ok c')
     (aw : AwaitedLog row inc.proto)
     (hsshift : row.agreed.scaling = .Off → row.agreed.send_shift.val = 0) :
     crossingSynAck inc.proto
@@ -1121,7 +1057,7 @@ theorem crossing_step_log {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     have localUnicast := (Bool.or_eq_false_iff.mp hunicast).2
     rw [localUnicast, Bool.and_false]
   obtain ⟨hcsa, hsame, hTS, hag, hagNew, hrecvA⟩ := crossing_agreed_parts hR hRows hslot hsr hcs_nm hm hnet env
-    hseg crossing hfin hws hrecv hdisc aw hsshift
+    hseg crossing hfin hrecv hdisc aw hsshift
   -- The log facts of the row match.
   have hinc_mem : inc ∈ cs (slotRecordId at_ row) := by rw [hcs_nm]; simp
   obtain ⟨net0, hnet0, -, htr0⟩ := (hR.1 _ hm.in_names).2.2.2.2.2.2.2.2 inc hinc_mem

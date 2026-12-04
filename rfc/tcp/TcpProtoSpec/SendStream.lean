@@ -566,8 +566,10 @@ theorem sndShift_of_agreed {v : IpVersion} {r : Nat} {p : List Event} (h : Agree
     have h2 := (h.2 hs.1).1
     split at h2
     · simp only [hs.2, ↓reduceIte] at h2
-      obtain ⟨_, ps, _, sc, _, he⟩ := h2
-      rw [he]; exact Nat.min_le_right _ _
+      split at h2
+      · obtain ⟨_, ps, _, sc, _, he⟩ := h2
+        rw [he]; exact Nat.min_le_right _ _
+      · rw [h2.2]; decide
     · rcases h2 with ⟨⟨_, h0⟩, _⟩ | ⟨_, ⟨ps, _, sc, _, he⟩, _⟩
       · rw [h0]; decide
       · rw [he]; exact Nat.min_le_right _ _

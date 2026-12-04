@@ -1,4 +1,5 @@
 import TcpLayerTopTimersEmitSent
+import TcpLayerRetransAllowed
 import TcpLayerTopTimersPlan
 import TcpLayerIsn
 import TcpLayerSegmentOut
@@ -771,7 +772,7 @@ theorem plan_row_denied_shape {B E : Type}
             (idle > rto ∧ output.Conn.restart_after_idle bR bM eR eM seated now = ok (false, row)))))
     (earlier : plan.seq < row.incarnation.send.max)
     (occupies : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
-    (denied : arrive.Conn.check_retrans_r1_r2 bR bM eR eM row now = ok (false, checked)) :
+    (denied : arrive.Conn.retransmission_allowed bR bM eR eM row plan.flags now = ok (false, checked)) :
     let reached : Prop := row.incarnation.timers.persist.val ≤ now.val ∧ row.incarnation.timers.persist.val < seq.FAR.val
     ∃ wake : U64,
       (reached → wake.val = min row.incarnation.timers.retransmit.val
@@ -792,7 +793,8 @@ theorem plan_row_denied_shape {B E : Type}
           match out with
           | none => ok (0#u8, { current with now := clock }, built)
           | some out => ok (1#u8, { current with now := clock }, out)) := by
-  obtain ⟨allow, after, run, whenDenied, _⟩ := check_retrans_r1_r2_spec bR bM eR eM row now
+  obtain ⟨allow, after, run, whenDenied, _⟩ :=
+    TcpLayerRetransAllowed.retransmission_allowed_spec bR bM eR eM row plan.flags now
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (run.symm.trans denied))
   have checkedShape := (whenDenied rfl).2
   cases checkedShape
@@ -1028,7 +1030,7 @@ theorem plan_row_result_with_iss {B E : Type}
         · obtain ⟨⟨allow, checked⟩, checkedRun, run⟩ := bind_ok_inv run
           simp only [uncurry_apply_pair] at run
           obtain ⟨actualAllow, actual, actualRun, denied, allowed⟩ :=
-            check_retrans_r1_r2_spec bR bM eR eM restarted now
+            TcpLayerRetransAllowed.retransmission_allowed_spec bR bM eR eM restarted plan.flags now
           obtain ⟨sameAllow, sameRow⟩ := Prod.mk.inj (ok_inj (actualRun.symm.trans checkedRun))
           subst actualAllow
           subst actual

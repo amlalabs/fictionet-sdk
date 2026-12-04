@@ -4,6 +4,7 @@ import TcpLayerTopDataGeneralGoSameAckFieldsTail
 import TcpLayerTopDataGeneralGoSameAckReact
 import TcpLayerTopDataGeneralGoSameAckFieldsCut
 import TcpLayerTopDataGeneralGoSliceArm
+import TcpLayerTopDataGeneralGoAckDataKept
 
 /-! # TcpLayerTopDataGeneralGoSameAckFields: owed_sync on the same-ACK slice -/
 
@@ -152,11 +153,13 @@ theorem same_ack_owed_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     · rw [hxn, hnext]; unfold le32; simp
     · rw [hxn, hnext, hedge']
       simp [hw0]
-  rcases hm.owed_sync hft r hr with ⟨n, rfl, ha, -, hedge32⟩ | ⟨rfl, ha⟩ | ⟨rfl, hn⟩
+  rcases hm.owed_sync hft r hr with ⟨n, rfl, ha, -, hedge32⟩ | ⟨rfl, ha, hsendA⟩ | ⟨rfl, hn⟩
   · refine Or.inl ⟨n, rfl, harm ha, ?_⟩
     rw [hedge']
     exact TcpLayerTopInv.owedWindow_after_receive n hedge32 hmono hcap
-  · exact Or.inr (Or.inl ⟨rfl, harm ha⟩)
+  · exact Or.inr (Or.inl ⟨rfl, harm ha,
+      TcpLayerTopDataGeneralGoAckDataKept.go_slice_ackData_kept lwB lwE env hm hwf hruns hroom hle
+        hedge hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes hsendA⟩)
   · refine Or.inr (Or.inr ⟨rfl, ?_⟩)
     rw [vsend, next2, iss2]; exact hn
 

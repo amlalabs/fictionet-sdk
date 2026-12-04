@@ -7,6 +7,7 @@ import TcpLayerTopHandshakeSynRecvEndNextResumed
 import TcpLayerTopHandshakeSynSentZeroMss
 import TcpLayerTopCloseArrivalRoute
 import TcpLayerTopRowReadsFrame
+import TcpLayerTopClockFrame
 
 /-! # Phase 3 (close): a fresh SYN on a TIME-WAIT row with no send room
 
@@ -77,7 +78,8 @@ section reads
 open TcpLayerTopRecoverable (extendLast csSnoc sentTag hostReads_snoc current_last total
   hostReads_entries_ports_localAddr entries_time_le_of_hostReads)
 open TcpLayerTopHandshakeSynRecvRstRfc (rstTx rstLen rstLen_le rstTx_fields rstTx_flags)
-open TcpLayerTopHandshakeConnRstLog (pathLimit_ge_of lastRxTsVals_snoc_received)
+open TcpLayerTopHandshakeConnRstLog (lastRxTsVals_snoc_received)
+open TcpLayerTopRowPath (pathLimit_ge_of)
 
 /-- The core of `TcpLayerTopHandshakeConnRstLog.connRst_hostReads_rstTx` with the
 arrival's protocol and endpoint logs (`hv1`, `htr1`) and the reset's TIME-WAIT and
@@ -553,6 +555,8 @@ theorem rowMatchesInc_noRoom
     intro _ r hr
     rw [hearlyc] at hr
     simp [TcpLayerSackInv.boardOf] at hr
+  case early_last_newest =>
+    exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero (by rw [hearlyc]; rfl)
   case kept_fin_backed =>
     dsimp only [Fld.holds]
     rw [same .state, hboard, hfin, same .recvColdFin]
@@ -748,6 +752,7 @@ theorem restore_same {B E : Type}
   case probeAt =>
     show live.incarnation.retrans.probe_at = row.incarnation.retrans.probe_at
     exact congrArg conn.RetransLimits.probe_at pres.retrans
+  case resend => exact pres.resend
   case ends => exact pres.ends
   case bound => exact facts.bound.trans pres.bound
   case now => show row.now.val ≤ tentative.now.val; rw [facts.now_eq]; exact now
@@ -777,6 +782,7 @@ theorem restore_same {B E : Type}
   case recvColdUrgent => exact ⟨by rw [eRecvCold], by rw [eRecvCold]⟩
   case recvColdTs => show c.recv_cold.ts_recent_at = row.recv_cold.ts_recent_at; rw [eRecvCold]
   case recvColdFin => show c.recv_cold.early_fin = row.recv_cold.early_fin; rw [eRecvCold]
+  case recvColdLast => show c.recv_cold.early_last = row.recv_cold.early_last; rw [eRecvCold]
   case sendColdTs => exact ⟨by rw [eSendCold], by rw [eSendCold]⟩
   case sendColdLoss =>
     exact ⟨by rw [eSendCold], by rw [eSendCold], by rw [eSendCold], by rw [eSendCold],
@@ -1280,7 +1286,7 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
           returnRoutes (entries inc.log ++ [.received x m]) ≠ [] →
           ∃ r ∈ returnRoutes (entries inc.log ++ [.received x m]), more.sourceRoute = some r)
     -- The host after `owe_with_ts`:
-    (hs'_clk : s'.clock.val = max now.val s.clock.val)
+    (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_start : s'.owed_start = s.owed_start)
     (hs'_cap : ((owedLaw laws).view s'.owed).length = ((owedLaw laws).view s.owed).length)
     (hs'_len : s'.owed_len.val = s.owed_len.val + 1)
@@ -1332,11 +1338,11 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
   have hq_inv := hrel.host_queue
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hne : x.d.action ≠ .process := by rw [hact]; decide
-  have ht_val : t = max now.val s.clock.val := by
-    show (tcpHostForm config.receive_bytes key).clock l now = max now.val s.clock.val
+  have ht_val : t = max (callTime now) s.clock.val := by
+    show (tcpHostForm config.receive_bytes key).clock l now = max (callTime now) s.clock.val
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
     have hlat : (tcpHostForm config.receive_bytes key).latest l = s.clock.val := hclk.clock_eq.symm
-    change max now.val ((tcpHostForm config.receive_bytes key).latest l) = max now.val s.clock.val
+    change max (callTime now) ((tcpHostForm config.receive_bytes key).latest l) = max (callTime now) s.clock.val
     rw [hlat]
   have hxt' : x.t = t := hxt
   have hle_l : r.latest l ≤ t := latest_le_clock l now
@@ -1409,36 +1415,39 @@ theorem noRoom_step_rel {M Bf Rn Rw Ow : Type}
       (fun e0 he0 te hte => time_le_clock_of_mem (receiveBytes := config.receive_bytes) (key := key)
         now he0 hte)
       (fun te hte => by simp only [hev_time, Option.some.injEq] at hte; exact hte.symm)
-  have hclk' : ClockInv mem laws config.receive_bytes key s' (l ++ [ev]) :=
-    { key_eq := by rw [hs'_key]; exact hclk.key_eq
-      non_decreasing := hnd'
-      clock_eq := by rw [hs'_clk_t, hlat']
-      host_time_le := fun e0 he0 ta hta => by
+  have hclk' : ClockInv mem laws config.receive_bytes key s' (l ++ [ev]) := by
+    refine hclk.frame [.log, .clock, .owed, .owedLen, .rows] ?_ ?_
+    · clock_same
+      case clockLe => rw [hs'_clk]; omega
+    · clock_rest
+      case clock_lt_far => rw [hs'_clk_t, ht_val]; exact hclk.call_max_lt_far now
+      case owed_cap_pos => rw [hs'_cap]; exact hclk.owed_cap_pos
+      case owed_cap_ok => rw [hs'_cap]; exact hclk.owed_cap_ok
+      case owed_start_lt => rw [hs'_cap, hs'_start]; exact hclk.owed_start_lt
+      case non_decreasing => exact hnd'
+      case clock_eq => rw [hs'_clk_t, hlat']
+      case host_time_le =>
+        intro e0 he0 ta hta
         rw [toHostLog_append, List.mem_append] at he0
         rcases he0 with he0 | he0
         · exact Nat.le_trans (hclk.host_time_le e0 he0 ta hta) (by rw [hs'_clk]; omega)
         · rw [time_of_quiet H.quiet e0 he0 ta hta, hxt', hs'_clk_t]
-      owed_cap_pos := by rw [hs'_cap]; exact hclk.owed_cap_pos
-      owed_cap_ok := by rw [hs'_cap]; exact hclk.owed_cap_ok
-      owed_len_le := by rw [hs'_cap, hs'_len]; omega
-      owed_start_lt := by rw [hs'_cap, hs'_start]; exact hclk.owed_start_lt
-      turn_bound := fun n hn hpos => by
-        rw [hs'_turn]; exact hclk.turn_bound n (by rw [← hs'_cnt]; exact hn) hpos
-      deferred_clock := fun hdm => by
-        rw [hs'_da, hs'_clk]
-        exact Nat.le_trans (hclk.deferred_clock (by rw [← hs'_dm]; exact hdm)) (by omega)
-      row_now_le := fun i r0 hs0 => by
+      case owed_len_le => rw [hs'_cap, hs'_len]; omega
+      case row_now_le =>
+        intro i r0 hs0
         rcases slot_after H i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
         · subst i; subst r0; exact hcn
         · exact Nat.le_trans (hclk.row_now_le i r0 hs) (by rw [hs'_clk]; omega)
-      row_ecn_hold_clock := fun i r0 hs0 => by
+      case row_ecn_hold_clock =>
+        intro i r0 hs0
         rcases slot_after H i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
         · subst i; subst r0; intro _ hntw; exact absurd R.state hntw
         · exact (hclk.row_ecn_hold_clock i r0 hs).clock_mono (by rw [hs'_clk]; omega)
-      row_fresh_isn := fun i r0 hs0 => by
+      case row_fresh_isn =>
+        intro i r0 hs0
         rcases slot_after H i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
         · subst i; subst r0; exact FreshIsnClock.of_time_wait R.state
-        · exact (hclk.row_fresh_isn i r0 hs).clock_mono (by rw [hs'_clk]; omega) }
+        · exact (hclk.row_fresh_isn i r0 hs).clock_mono (by rw [hs'_clk]; omega)
   -- `HostQueueInv`.
   obtain ⟨ost, host, host_len, host_get, host_nd, host_ab1, host_ab2⟩ := hq_inv.owed_match
   have howed' := owedState_snoc_connRst host t nm inc.pair x m tx more
@@ -1898,6 +1907,8 @@ theorem rowRecovery_tw_noRoom {row c : conn.Conn Bf Rn}
               (TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_snoc_none inc.agreed _ _
                 (old.deferred_origin h4t).syn_prefix_sync hdef1)
               (by rw [deferredRtoOrigin_snoc_sent]; exact hdef1))
+          ((old.deferred_origin h4t).idle_probe_far.of_send (fun _ => h4t) R.send hhandoff
+            R.probe_since)
       una_since_far := fun _ hcase _ => by
         rcases hcase with hflt | hd
         · rw [R.send, huna_max] at hflt
@@ -1953,6 +1964,9 @@ theorem rowReads_tw_noRoom {row c : conn.Conn Bf Rn}
   states_rest
   case fin_past_iss =>
     exact finPastIss_of_send old.fin_past_iss (fun f => hst_eq ▸ f) R.send
+  case closing_tw_early =>
+    -- the restore empties the out-of-order runs
+    exact fun _ => (congrArg (·.len) R.early).trans rfl
   case timer_resend_cursor =>
     exact timeoutResendCursor_of_not_timeout (fun t => hnt (by rw [← R.congestion]; exact t))
   case fast_una_le =>
@@ -2147,9 +2161,9 @@ theorem arrive_phase3_timeWait_noRoom_taken {M Bf Rn Rw Ow : Type}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (htarg : TargetsRow mem s b i row hasFin)
     (htw : row.state = conn.State.TimeWait)
-    (hnot_tw : isTimeWaitDue row (if now > s.clock then now else s.clock) = false)
+    (hnot_tw : isTimeWaitDue row (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) = false)
     (hnot_ut : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
-      row.user_timeout_at.val ≤ (if now > s.clock then now else s.clock).val))
+      row.user_timeout_at.val ≤ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val))
     (unicast : DestinationUnicast b)
     (farRto : row.incarnation.timers.retransmit = seq.FAR)
     (noRoom : ∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem s b i decoded seg →
@@ -2162,14 +2176,11 @@ theorem arrive_phase3_timeWait_noRoom_taken {M Bf Rn Rw Ow : Type}
     (hRows : RowsInv mem laws config key s cs l)
     (hNb : NotBeforeInv mem laws s cs l) (hDue : DueInv mem laws s cs l) :
     TimeWaitTakenRecords mem laws config key s cs l h now b := by
-  let now1 : U64 := if now > s.clock then now else s.clock
+  let now1 : U64 := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
   have hnot_tw1 : isTimeWaitDue row now1 = false := hnot_tw
   have hnot_ut1 : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ now1.val) := hnot_ut
-  have hnow1_eq : now1.val = max now.val s.clock.val := by
-    dsimp only [now1]
-    by_cases hgt : now > s.clock
-    · have : s.clock.val < now.val := hgt; simp only [hgt, ↓reduceIte]; omega
-    · have : ¬ (s.clock.val < now.val) := hgt; simp only [hgt, ↓reduceIte]; omega
+  have hnow1_eq : now1.val = max (callTime now) s.clock.val :=
+    TcpLayerStepClock.effNow_val s now
   have hclk_le : s.clock.val ≤ now1.val := by omega
   have hnow1_clk : now1.val = (tcpHostForm config.receive_bytes key).clock l now := by
     unfold Machines.Rfc.clock; rw [← hrel.clock_inv.clock_eq]; omega
@@ -2700,9 +2711,9 @@ theorem arrive_phase3_timeWait_noRoom {M Bf Rn Rw Ow : Type}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (htarg : TargetsRow mem s b i row hasFin)
     (htw : row.state = conn.State.TimeWait)
-    (hnot_tw : isTimeWaitDue row (if now > s.clock then now else s.clock) = false)
+    (hnot_tw : isTimeWaitDue row (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) = false)
     (hnot_ut : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
-      row.user_timeout_at.val ≤ (if now > s.clock then now else s.clock).val))
+      row.user_timeout_at.val ≤ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val))
     (unicast : DestinationUnicast b)
     (farRto : row.incarnation.timers.retransmit = seq.FAR)
     (noRoom : ∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem s b i decoded seg →
@@ -2725,9 +2736,9 @@ theorem arrive_phase3_timeWait_empty_or_rst_taken {M Bf Rn Rw Ow : Type}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (target : TargetsRow mem s b i row hasFin) (state : row.state = .TimeWait)
-    (notDue : isTimeWaitDue row (if now > s.clock then now else s.clock) = false)
+    (notDue : isTimeWaitDue row (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) = false)
     (notTimeout : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
-      row.user_timeout_at.val ≤ (if now > s.clock then now else s.clock).val))
+      row.user_timeout_at.val ≤ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val))
     (unicast : DestinationUnicast b) (farRto : row.incarnation.timers.retransmit = seq.FAR)
     (offerRead : ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
       row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
@@ -2812,9 +2823,9 @@ theorem arrive_phase3_timeWait_live_records {M Bf Rn Rw Ow : Type}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (htarg : TargetsRow mem s b i row hasFin)
     (htw : row.state = conn.State.TimeWait)
-    (hnot_tw : isTimeWaitDue row (if now > s.clock then now else s.clock) = false)
+    (hnot_tw : isTimeWaitDue row (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) = false)
     (hnot_ut : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
-      row.user_timeout_at.val ≤ (if now > s.clock then now else s.clock).val))
+      row.user_timeout_at.val ≤ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val))
     (unicast : DestinationUnicast b)
     (farRto : row.incarnation.timers.retransmit = seq.FAR)
     (offerRead : ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →

@@ -980,10 +980,10 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
         (ds.map (Whole.Ev.outTooBig t)) q0 ∧
       q0 = { q with owed := q0.owed } ∧
-      (ds ≠ [] → h'.now.val = max now.val s.host.now.val) ∧
+      (ds ≠ [] → h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val) ∧
       (∃ h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb,
         IpInv mem c e4 e6 g4 g6 { s with host := h1 } q0 ∧ h1.limit.last = s.host.limit.last ∧
-        (ds = [] → h1 = s.host) ∧ (ds ≠ [] → h1.now.val = max now.val s.host.now.val)) ∧
+        (ds = [] → h1 = s.host) ∧ (ds ≠ [] → h1.now.val = max (min now.val (U64.max - 1)) s.host.now.val)) ∧
       ((∃ e q',
           Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 e q' ∧
           (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [.input (.ipv4 (wire p.val) (castOf link))] ∧
@@ -996,7 +996,7 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
           (((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = none ∧ h'.now = s.host.now) ∨
            ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some t ∧
-             h'.now.val = max now.val s.host.now.val)) ∧
+             h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val)) ∧
           IpInv mem c e4 e6 g4 g6 { s with host := h' } q' ∧
           h'.limit.last = s.host.limit.last ∧
           q'.sent4 = q.sent4 ∧
@@ -1014,10 +1014,10 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     have hp1v : v4Protocol (wire p.val) = 1 := by rw [← hpr, hp1]; rfl
     obtain ⟨eff, host1, htick, heff_val, hhost1_eq⟩ := host_tick_val mem s.host now
     have heff_ge : s.host.now.val ≤ eff.val := by rw [heff_val]; exact Nat.le_max_left _ _
-    have hnow1_max : host1.now.val = max now.val s.host.now.val := by
+    have hnow1_max : host1.now.val = max (min now.val (U64.max - 1)) s.host.now.val := by
       rw [hhost1_eq, heff_val]; omega
     have hinv1 : IpInv mem c e4 e6 g4 g6 { s with host := host1 } q := by
-      rw [hhost1_eq]; exact ipInv_with_now hinv eff heff_ge
+      rw [hhost1_eq]; exact ipInv_with_now hinv eff heff_ge (by have := hinv.limitNow.2; omega)
     have hr4z : host1.routes4_len = 0#usize := by rw [hhost1_eq]; exact hinv.defaults.2.1
     have hhl_tl : v4HeaderLen (wire p.val) ≤ v4TotalLength (wire p.val) := hwf.2.2.2.1
     have htl_le : v4TotalLength (wire p.val) ≤ p.length := by rw [← hlen]; exact hwf.2.2.2.2.1
@@ -1270,17 +1270,18 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           have hecho_from : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb) (qx : Whole.State),
               IpInv mem c e4 e6 g4 g6 { s with host := hx } qx → hx.icmp.len.val = 0 →
               hx.icmp.count = s.host.icmp.count →
-              s.host.now.val ≤ hx.now.val → hx.now.val ≤ max now.val s.host.now.val →
+              s.host.now.val ≤ hx.now.val → hx.now.val ≤ max (min now.val (U64.max - 1)) s.host.now.val →
               ∃ h' act owe, echoK hx = ok (.Done, h') ∧
                 Answer4 (hostOf c e4 e6 g4 g6) ipChoices t qx.paths (wire p.val) (castOf link) act owe qx.paths ∧
                 IpInv mem c e4 e6 g4 g6 { s with host := h' } { qx with owed := qx.owed ++ owe } ∧
-                h'.now.val = max now.val s.host.now.val ∧ h'.limit.last = hx.limit.last := by
+                h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val ∧ h'.limit.last = hx.limit.last := by
             intro hx qx hinvx hlenx hcntx hge hle
             obtain ⟨effx, hx1, htickx, heffx, hhx1⟩ := host_tick_val mem hx now
             subst hhx1
-            have heffx' : effx.val = max now.val s.host.now.val := by rw [heffx]; omega
+            have heffx' : effx.val = max (min now.val (U64.max - 1)) s.host.now.val := by rw [heffx]; omega
             have hinvx1 : IpInv mem c e4 e6 g4 g6 { s with host := { hx with now := effx } } qx :=
               ipInv_with_now hinvx effx (by rw [heffx]; exact Nat.le_max_left _ _)
+                (by have : hx.now.val < U64.max := hinvx.limitNow.2; omega)
             obtain ⟨h', hecho, hlim', hnow', hres⟩ :=
               v4_echo_spec mem c e4 e6 g4 g6 { s with host := { hx with now := effx } } qx hinvx1
                 (by show 0 < hx.icmp.count.val; rw [hcntx]; exact hcnt_pos) h { identifier := idU, sequence := sqU } p
@@ -1307,7 +1308,7 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               by_cases hd : ds = []
               · rw [hnnil hd]
               · rw [hncons hd]; exact Nat.le_max_right _ _
-            have hn_le : n'.val ≤ max now.val s.host.now.val := by
+            have hn_le : n'.val ≤ max (min now.val (U64.max - 1)) s.host.now.val := by
               by_cases hd : ds = []
               · rw [hnnil hd]; exact Nat.le_max_right _ _
               · rw [hncons hd]
@@ -1410,18 +1411,19 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           -- From a host owing nothing (`s.host` itself, or the settled one).
           have hredir_from : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb) (qx : Whole.State),
               IpInv mem c e4 e6 g4 g6 { s with host := hx } qx →
-              s.host.now.val ≤ hx.now.val → hx.now.val ≤ max now.val s.host.now.val →
+              s.host.now.val ≤ hx.now.val → hx.now.val ≤ max (min now.val (U64.max - 1)) s.host.now.val →
               ∃ h' act st' owed', redirK hx = ok (.Done, h') ∧
                 Answer4 (hostOf c e4 e6 g4 g6) ipChoices t qx.paths (wire p.val) (castOf link) act [] st' ∧
                 Rerouted (hostOf c e4 e6 g4 g6) st' qx.owed owed' ∧
                 IpInv mem c e4 e6 g4 g6 { s with host := h' } { qx with paths := st', owed := owed' } ∧
-                h'.now.val = max now.val s.host.now.val ∧ h'.limit.last = hx.limit.last := by
+                h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val ∧ h'.limit.last = hx.limit.last := by
             intro hx qx hinvx hge hle
             obtain ⟨effx, hx1, htickx, heffx, hhx1⟩ := host_tick_val mem hx now
             subst hhx1
-            have heffx' : effx.val = max now.val s.host.now.val := by rw [heffx]; omega
+            have heffx' : effx.val = max (min now.val (U64.max - 1)) s.host.now.val := by rw [heffx]; omega
             have hinvx1 : IpInv mem c e4 e6 g4 g6 { s with host := { hx with now := effx } } qx :=
               ipInv_with_now hinvx effx (by rw [heffx]; exact Nat.le_max_left _ _)
+                (by have : hx.now.val < U64.max := hinvx.limitNow.2; omega)
             obtain ⟨h', hred_run, hred_res⟩ :=
               handle_redirect_spec mem c e4 e6 g4 g6 { s with host := { hx with now := effx } } qx hinvx1
                 (wire p.val) hwf hwh hclean hp1v (castOf link) haddr d_m hdm hdm_pay
@@ -1444,7 +1446,7 @@ theorem v4_deliver_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               by_cases hd : ds = []
               · rw [hnnil hd]
               · rw [hncons hd]; exact Nat.le_max_right _ _
-            have hn_le : n'.val ≤ max now.val s.host.now.val := by
+            have hn_le : n'.val ≤ max (min now.val (U64.max - 1)) s.host.now.val := by
               by_cases hd : ds = []
               · rw [hnnil hd]; exact Nat.le_max_right _ _
               · rw [hncons hd]

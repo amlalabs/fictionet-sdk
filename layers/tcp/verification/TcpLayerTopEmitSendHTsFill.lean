@@ -9,9 +9,9 @@ import TcpLayerTopHandshakeReclaim
 The `tsSynAck`, `tsOn` and `tsVals` clauses of `TcpProtoSpec.SendRules` for the segment a row
 emits, each from the facts in hand when it goes out (`EmitSendCtx`).
 
-`write_ts_facts` reads the emitted segment's Timestamps option back from `output.Conn.write`
-for every plan: unlike `TcpLayerTopTimersRowEmitActive.write_wire_facts` it needs no facts about
-the plan's URG, ECE and CWR bits, which only the flag readback uses. -/
+`write_opts` reads the emitted segment's options back from `output.Conn.write` for every plan,
+and `write_ts_facts` its Timestamps option: unlike `TcpLayerTopTimersRowEmitActive.write_wire_facts`
+they need no facts about the plan's URG, ECE and CWR bits, which only the flag readback uses. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -274,10 +274,10 @@ private theorem finish_write_segOf_eq {B E : Type}
     rw [hal, hs4len, ← hnet_eq]
     exact Nat.le_trans (by omega) hmax_opt
 
-/-- The Timestamps option `output.Conn.write` puts on the segment, for any plan: present exactly
-when Timestamps are agreed or the segment is an active `<SYN>` offering them, with TSval the row's
-clock and TSecr TS.Recent (0 on an active `<SYN>`). -/
-theorem write_ts_facts {B E : Type}
+/-- The options `output.Conn.write` puts on the segment, for any plan: those of
+`output.Conn.options` on the full header, or on the fast established header (no SYN) only the
+Timestamps option the row's agreement asks for, with TSval the row's clock and TSecr TS.Recent. -/
+theorem write_opts {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (b : output.Built) (len : Usize) (out out' : Slice U8)
@@ -286,13 +286,13 @@ theorem write_ts_facts {B E : Type}
     (hspan : TcpLayerSegmentFin.PlanTextSpan c b.plan)
     (hwr : output.Conn.write iR iM eR eM c b out = ok (true, out'))
     (hencs : Encodes (rowNet c.ends.network) seg (tcpOcts out'.val)) :
-    let syn := b.plan.flags.val.testBit 1
-    let ack := b.plan.flags.val.testBit 4
-    (!seg.tsValues.isEmpty) = (stampsIsOn c.incarnation.agreed.stamps ||
-      (syn && !ack && TcpLayerUser.connSynTimestampOffer c)) ∧
-    (∀ q ∈ seg.tsValues,
-      (∃ tv, conn.Conn.tx_tsval iR iM eR eM c = ok tv ∧ q.1 = UInt32.ofNat tv.val) ∧
-      q.2 = (if syn && !ack then 0 else UInt32.ofNat c.incarnation.ts_recent.val)) := by
+    ∃ s, seg.options = TcpSegmentRfc.optsOf s ∧
+      (output.Conn.options iR iM eR eM c b.plan.flags (b.plan.text > 0#u64) = ok s ∨
+        (b.plan.flags.val.testBit 1 = false ∧
+          ∃ ts, s = TcpLayerSegmentOut.estSummary ts ∧
+            ts.isSome = stampsIsOn c.incarnation.agreed.stamps ∧
+            ∀ p, ts = some p →
+              conn.Conn.tx_tsval iR iM eR eM c = ok p.1 ∧ p.2 = c.incarnation.ts_recent)) := by
   have htxt_le : b.plan.text.val ≤ 65535 := by
     obtain ⟨_, htot_le, _, _, _⟩ :=
       TcpLayerTopTimersBurstHost.build_header_and_len iR iM eR eM c b.plan b
@@ -353,26 +353,10 @@ theorem write_ts_facts {B E : Type}
     have hseg_eq : seg = WireRoundTrip.sent (rowNet c.ends.network) (TcpSegmentRfc.segOf o [] pay) :=
       Except.ok.inj (hencs.1.symm.trans hencs_s.1)
     subst hseg_eq
-    obtain ⟨_, _, _, hts_some, hts_val⟩ :=
-      options_wire_facts iR iM eR eM c b.plan.flags _ o.options
-        (outgoing_options iR iM eR eM c b.plan b.window o ho)
     have hopt_eq : (WireRoundTrip.sent (rowNet c.ends.network) (TcpSegmentRfc.segOf o [] pay)).options =
         TcpSegmentRfc.optsOf o.options := by
       simp [WireRoundTrip.sent, TcpSegmentRfc.segOf]
-    have hfl_eq : (WireRoundTrip.sent (rowNet c.ends.network) (TcpSegmentRfc.segOf o [] pay)).header.flags =
-        Flags.ofNat o.flags.val := rfl
-    refine ⟨?_, ?_⟩
-    · rw [seg_tsValues_of_opts _ _ hopt_eq]
-      cases ht : o.options.timestamps <;> rw [ht] at hts_some <;> simp [← hts_some]
-    · intro q hq
-      rw [seg_tsValues_of_opts _ _ hopt_eq] at hq
-      cases ht : o.options.timestamps with
-      | none => rw [ht] at hq; cases hq
-      | some ts =>
-        rw [ht] at hq; simp only [List.mem_singleton] at hq; subst hq
-        obtain ⟨htv_ok, hec_eq⟩ := hts_val ts ht
-        refine ⟨⟨ts.value, htv_ok, rfl⟩, ?_⟩
-        rw [hec_eq]; cases (b.plan.flags.val.testBit 1 && !b.plan.flags.val.testBit 4) <;> rfl
+    exact ⟨o.options, hopt_eq, Or.inl (outgoing_options iR iM eR eM c b.plan b.window o ho)⟩
   · -- Fast established path (`needs_full_header = false` → `SYN = 0` and `cold_mask &&& COLD_TX = 0`).
     rename_i hfast
     have hnf_f : nf = false := Bool.eq_false_iff.mpr hfast
@@ -448,13 +432,44 @@ theorem write_ts_facts {B E : Type}
             window := b.window, urgent := 0#u16, options := TcpLayerSegmentOut.estSummary timestamps }
           [] pay)).options = TcpSegmentRfc.optsOf (TcpLayerSegmentOut.estSummary timestamps) := by
       simp [WireRoundTrip.sent, TcpSegmentRfc.segOf]
-    have hfl_eq : (WireRoundTrip.sent (rowNet c.ends.network)
-        (TcpSegmentRfc.segOf
-          { source_port := c.ends.local_port, destination_port := c.ends.remote_port,
-            sequence := sq, acknowledgment := ack, flags := b.plan.flags,
-            window := b.window, urgent := 0#u16, options := TcpLayerSegmentOut.estSummary timestamps }
-          [] pay)).header.flags = Flags.ofNat b.plan.flags.val := rfl
+    exact ⟨_, hopt_eq, Or.inr ⟨hsyn_f, timestamps, rfl, hts_facts⟩⟩
+
+
+/-- The Timestamps option `output.Conn.write` puts on the segment, for any plan: present exactly
+when Timestamps are agreed or the segment is an active `<SYN>` offering them, with TSval the row's
+clock and TSecr TS.Recent (0 on an active `<SYN>`). -/
+theorem write_ts_facts {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (b : output.Built) (len : Usize) (out out' : Slice U8)
+    (seg : Segment)
+    (ready : PreparedRowReady iR iM eR eM c b len)
+    (hspan : TcpLayerSegmentFin.PlanTextSpan c b.plan)
+    (hwr : output.Conn.write iR iM eR eM c b out = ok (true, out'))
+    (hencs : Encodes (rowNet c.ends.network) seg (tcpOcts out'.val)) :
+    let syn := b.plan.flags.val.testBit 1
+    let ack := b.plan.flags.val.testBit 4
+    (!seg.tsValues.isEmpty) = (stampsIsOn c.incarnation.agreed.stamps ||
+      (syn && !ack && TcpLayerUser.connSynTimestampOffer c)) ∧
+    (∀ q ∈ seg.tsValues,
+      (∃ tv, conn.Conn.tx_tsval iR iM eR eM c = ok tv ∧ q.1 = UInt32.ofNat tv.val) ∧
+      q.2 = (if syn && !ack then 0 else UInt32.ofNat c.incarnation.ts_recent.val)) := by
+  obtain ⟨s, hopt_eq, hs | ⟨hsyn_f, timestamps, rfl, hts_facts⟩⟩ :=
+    write_opts iR iM eR eM c b len out out' seg ready hspan hwr hencs
+  · obtain ⟨_, _, _, hts_some, hts_val⟩ := options_wire_facts iR iM eR eM c b.plan.flags _ s hs
     refine ⟨?_, ?_⟩
+    · rw [seg_tsValues_of_opts _ _ hopt_eq]
+      cases ht : s.timestamps <;> rw [ht] at hts_some <;> simp [← hts_some]
+    · intro q hq
+      rw [seg_tsValues_of_opts _ _ hopt_eq] at hq
+      cases ht : s.timestamps with
+      | none => rw [ht] at hq; cases hq
+      | some ts =>
+        rw [ht] at hq; simp only [List.mem_singleton] at hq; subst hq
+        obtain ⟨htv_ok, hec_eq⟩ := hts_val ts ht
+        refine ⟨⟨ts.value, htv_ok, rfl⟩, ?_⟩
+        rw [hec_eq]; cases (b.plan.flags.val.testBit 1 && !b.plan.flags.val.testBit 4) <;> rfl
+  · refine ⟨?_, ?_⟩
     · rw [seg_tsValues_of_opts _ _ hopt_eq, hsyn_f]
       cases ht : timestamps with
       | none => rw [ht] at hts_facts; simp [← hts_facts.1, TcpLayerSegmentOut.estSummary]

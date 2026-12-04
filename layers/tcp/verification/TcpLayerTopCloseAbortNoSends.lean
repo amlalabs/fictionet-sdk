@@ -1,6 +1,7 @@
 import TcpLayerTopCloseHelpers
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopCloseAbortHelpers
+import TcpLayerTopClockFrame
 
 /-! # TcpLayerTopCloseAbort: call_abort when the abort sends nothing -/
 
@@ -34,7 +35,7 @@ theorem call_abort_no_sends
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some r))
     (hgen : r.generation = nm.generation)
     (hne_cl : r.state ≠ conn.State.Closed)
-    (hnow1 : now1.val = max s.clock.val now.val)
+    (hnow1 : now1.val = max s.clock.val (callTime now))
     (htw_due : ¬ TcpLayerTopCloseSpec.isTimeWaitDue r now1 = true)
     (hset : mem.fictionet_corelayerRowsSelf_RowsConnInst.count t_rows =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows ∧
@@ -86,7 +87,7 @@ theorem call_abort_no_sends
   set s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t_rows, reports_owed := b }
   set t : Nat := (tcpHostForm config.receive_bytes key).clock l now
   have ht_eq : t = now1.val := by
-    show max now.val ((tcpHostForm config.receive_bytes key).latest l) = now1.val
+    show max (callTime now) ((tcpHostForm config.receive_bytes key).latest l) = now1.val
     rw [← hc.clock_eq, hnow1]; omega
   have hlt : (tcpHostForm config.receive_bytes key).latest l ≤ t := Nat.le_max_right _ _
   have hhost_le : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t := fun e he ta hta =>
@@ -395,24 +396,30 @@ theorem call_abort_no_sends
     · have hnid := hne_nmId j r' hji
       rw [hcs'_ne _ hnid] at hlast'
       exact ⟨hji, hsl0, hst', hlast', rmi_other_slot_back hnid hhost_eq hrmi'⟩
-  have hclk' : ClockInv mem laws config.receive_bytes key s' (l ++ es) := {
-    key_eq := hc.key_eq, non_decreasing := hnd_es, clock_eq := by rw [hlat', ht_eq]
-    host_time_le := hhost_le', owed_cap_pos := hc.owed_cap_pos, owed_cap_ok := hc.owed_cap_ok,
-    owed_len_le := hc.owed_len_le, owed_start_lt := hc.owed_start_lt,
-    turn_bound := fun n hn => hc.turn_bound n (by rwa [show s'.rows = t_rows from rfl, hset.1] at hn),
-    deferred_clock := fun hm0 => Nat.le_trans (hc.deferred_clock hm0) hle,
-    row_now_le := fun j r' hsl => by
-      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · exact hr1_now
-      · exact Nat.le_trans (hc.row_now_le j r' hsl0) hle
-    row_ecn_hold_clock := fun j r' hsl => by
-      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, previous⟩
-      · exact EcnHoldClock.of_closed hst1
-      · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hle
-    row_fresh_isn := fun j r' hsl => by
-      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, previous⟩
-      · exact FreshIsnClock.of_closed hst1
-      · exact (hc.row_fresh_isn j r' previous).clock_mono hle }
+  have hclk' : ClockInv mem laws config.receive_bytes key s' (l ++ es) := by
+    refine hc.frame [.log, .clock, .rows] ?_ ?_
+    · clock_same
+      case count => rw [show s'.rows = t_rows from rfl, hset.1]
+    · clock_rest
+      case clock_lt_far => show now1.val < seq.FAR.val; rw [← ht_eq]; exact hc.call_lt_far now
+      case non_decreasing => exact hnd_es
+      case clock_eq => rw [hlat', ht_eq]
+      case host_time_le => exact hhost_le'
+      case row_now_le =>
+        intro j r' hsl
+        rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
+        · exact hr1_now
+        · exact Nat.le_trans (hc.row_now_le j r' hsl0) hle
+      case row_ecn_hold_clock =>
+        intro j r' hsl
+        rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, previous⟩
+        · exact EcnHoldClock.of_closed hst1
+        · exact (hc.row_ecn_hold_clock j r' previous).clock_mono hle
+      case row_fresh_isn =>
+        intro j r' hsl
+        rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, previous⟩
+        · exact FreshIsnClock.of_closed hst1
+        · exact (hc.row_fresh_isn j r' previous).clock_mono hle
   have hq' : HostQueueInv mem laws s' (l ++ es) := {
     owed_match := ⟨ost, host', hlen, hk1, hnd_ab,
       fun n en hm0 => by

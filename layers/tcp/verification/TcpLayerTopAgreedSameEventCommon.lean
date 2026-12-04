@@ -236,7 +236,8 @@ theorem sackTrigger_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p) :
   | none => rfl
   | some qr =>
     obtain ⟨q, r⟩ := qr
-    simp only [receivePositions_agreed_same a a' (same_of_lastRx h hl)]
+    have hq := same_of_lastRx h hl
+    simp only [receivePositions_agreed_same a a' hq, receiveState_agreed_same a a' q hq]
 
 theorem sackPriorQueued_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p) (y : UInt32) :
     sackPriorQueued a p y = sackPriorQueued a' p y := by

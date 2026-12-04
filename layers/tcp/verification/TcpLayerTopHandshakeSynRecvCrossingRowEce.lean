@@ -177,7 +177,7 @@ theorem synRecvCrossing_procRowOk_of_run {M Bf Rn Rw Ow : Type} {mem : memory.Me
     (crossing : CrossingTimestampOutcome { row with now := eff } c1 sg (arrOf srcA dstA segIn seg).arrival reply)
     (hfin : arrive.Conn.crossing_syn_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg decoded.options.window_scale = ok c')
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg = ok c')
     (ha_mss : a'.sendMss = inc.agreed.sendMss) (ha_r : a'.rcvShift = c'.agreed.receive_shift.val)
     (ha_s : a'.sndShift = c'.agreed.send_shift.val)
     (ha_ts : a'.tsOk = (match c'.agreed.stamps with | .On => true | .Off => false))
@@ -186,7 +186,6 @@ theorem synRecvCrossing_procRowOk_of_run {M Bf Rn Rw Ow : Type} {mem : memory.Me
     (hcross : crossingSynAck inc.proto
       (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         rs.queued) = true)
-    (hws : decoded.options.window_scale.map (·.val) = seg.wsValues.head?)
     (hpass : passiveOpen inc.proto = false)
     (hmay : ecnMayMark (inc.proto ++ [.received
       (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
@@ -235,7 +234,7 @@ theorem synRecvCrossing_procRowOk_of_run {M Bf Rn Rw Ow : Type} {mem : memory.Me
     env.state hsent env.send_max_lim env.recv_nxt_lim F.text_limit hft hop hrst' hsyn' crossing.awaited
     harr hgen
   exact TcpLayerTopHandshakeSynRecvCrossingRowStep.synRecvCrossing_procRowOk (hnoCong := hnoCong) F hRel hRows hNB hDue hslot hsr
-    hcs_nm hm env hseg crossing hfin ha_mss ha_r ha_s ha_ts ha_paws hsame hcross hws hpass
+    hcs_nm hm env hseg crossing hfin ha_mss ha_r ha_s ha_ts ha_paws hsame hcross hpass
     (congrArg (fun e : conn.EcnState => e.ece_owed) hecn) hmay hquiet
 
 #print axioms synRecvCrossing_procRowOk_of_run

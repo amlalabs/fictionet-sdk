@@ -215,7 +215,7 @@ theorem synRecvProcArm_of_go (go : SynRecvGoStep) : SynRecvProcArm := by
     obtain ⟨hR1, hAt, hOT⟩ := arrive_process_step_rel_of_out (b := .Upward (.Transport proto dg))
       (hss := Or.inl (by rw [hsr]; intro h0; cases h0))
       hRel hR hRows hNB hDue hslot hft hcs_nm hm hb hout
-      (by show s2.clock.val = max now.val s.clock.val; rw [F.clock2]; exact F.eff_eq)
+      (by show s2.clock.val = max (callTime now) s.clock.val; rw [F.clock2]; exact F.eff_eq)
       F.owed F.owed_start F.owed_len F.key_eq F.turn
       (by
         show (c'.reports.pending || s2.reports_owed) =

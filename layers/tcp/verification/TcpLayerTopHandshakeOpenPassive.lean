@@ -89,7 +89,7 @@ theorem call_open_passive_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
               step_flush_row_reset_owed now eff row c ends sq tos hop ts_p ts_v ts_e hRel heff hslot hcl hrst hcap
             let row_fl : conn.Conn Bf Rn := { c with incarnation.state := .Closed, owes := false, reset := .None }
             let ev_fl : CallsEv Msg := .flushAbort t (slotRecordId row c)
-            have heff_fl : eff.val = max s_fl.clock.val now.val := by
+            have heff_fl : eff.val = max s_fl.clock.val (callTime now) := by
               rw [hfl_clk, heff]; omega
             have hconf_fl : Tcp.listen_conflicts mem s_fl row lp cb = ok false := by
               obtain ⟨bc, hbc, hbc_iff⟩ := listen_conflicts_spec laws.rows s_fl n_cnt (hcnt_fl.trans hcnt_s) row lp cb
@@ -111,8 +111,8 @@ theorem call_open_passive_impl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
             let s' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row') }
             have hclk_eq_fl : r.clock (l ++ [ev_fl]) now = t := by
               have hlat_fl : r.latest (l ++ [ev_fl]) = t := latest_append_eq_clock l ev_fl now rfl
-              change max now.val (r.latest (l ++ [ev_fl])) = max now.val (r.latest l)
-              rw [hlat_fl]; change max now.val (max now.val (r.latest l)) = max now.val (r.latest l); omega
+              change max (callTime now) (r.latest (l ++ [ev_fl])) = max (callTime now) (r.latest l)
+              rw [hlat_fl]; change max (callTime now) (max (callTime now) (r.latest l)) = max (callTime now) (r.latest l); omega
             rw [hclk_eq_fl] at hev_t hfw
             have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data, out) =
                 ok ((.Named { row := row, generation := row'.generation }, out), s') :=

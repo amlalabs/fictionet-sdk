@@ -5,6 +5,7 @@ import TcpLayerTopHandshakeOnTime
 import TcpLayerTopHandshakeOpenListen
 import TcpLayerTopDataRelOnTime
 import Endpoints
+import TcpLayerTopClockFrame
 
 /-! # TcpLayerTopHandshakeOpen: the Timestamps offset and TcpTopRel after setting it -/
 
@@ -141,33 +142,29 @@ theorem tcpTopRel_set_ts_offset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
       · obtain ⟨n0, hn0, hat, _⟩ := hslot
         exact ⟨n0, hcnt.trans hn0, hat, by rw [hrows_eq at_]; simp [row']⟩
       · exact ⟨n, hcnt.trans hn, hj, by rw [hrows_eq j]; simp [hne, hr]⟩
-  have hclk' : ClockInv mem laws config.receive_bytes key s' l :=
-    { key_eq := hf_key.trans hRel.clock_inv.key_eq
-      non_decreasing := hRel.clock_inv.non_decreasing
-      clock_eq := by rw [hf_clk]; exact hRel.clock_inv.clock_eq
-      host_time_le := by rw [hf_clk]; exact hRel.clock_inv.host_time_le
-      owed_cap_pos := by rw [hf_owed]; exact hRel.clock_inv.owed_cap_pos
-      owed_cap_ok := by rw [hf_owed]; exact hRel.clock_inv.owed_cap_ok
-      owed_len_le := by rw [hf_olen, hf_owed]; exact hRel.clock_inv.owed_len_le
-      owed_start_lt := by rw [hf_ost, hf_owed]; exact hRel.clock_inv.owed_start_lt
-      turn_bound := fun n hn hpos => by
-        rw [hf_turn]; exact hRel.clock_inv.turn_bound n (hcnt.symm.trans hn) hpos
-      deferred_clock := by rw [hf_dm, hf_da, hf_clk]; exact hRel.clock_inv.deferred_clock
-      row_now_le := fun i r0 hs0 => by
+  have hclk' : ClockInv mem laws config.receive_bytes key s' l := by
+    refine hRel.clock_inv.frame [.rows] ?_ ?_
+    · clock_same
+      case clockLe => exact Nat.le_of_eq (by rw [hf_clk])
+    · clock_rest
+      case row_now_le =>
+        intro i r0 hs0
         rw [hf_clk]
         rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
         · exact hRel.clock_inv.row_now_le at_ row hslot
         · exact hRel.clock_inv.row_now_le i r0 hs_old
-      row_ecn_hold_clock := fun i r0 hs0 => by
+      case row_ecn_hold_clock =>
+        intro i r0 hs0
         rw [hf_clk]
         rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
         · exact hRel.clock_inv.row_ecn_hold_clock at_ row hslot
         · exact hRel.clock_inv.row_ecn_hold_clock i r0 hs_old
-      row_fresh_isn := fun i r0 hs0 => by
+      case row_fresh_isn =>
+        intro i r0 hs0
         rw [hf_clk]
         rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
         · exact hRel.clock_inv.row_fresh_isn at_ row hslot
-        · exact hRel.clock_inv.row_fresh_isn i r0 hs_old }
+        · exact hRel.clock_inv.row_fresh_isn i r0 hs_old
   have hhq' : HostQueueInv mem laws s' l :=
     { owed_match := by
         obtain ⟨ost, host, hlen, hring, hnd, hab1, hab2⟩ := hRel.host_queue.owed_match

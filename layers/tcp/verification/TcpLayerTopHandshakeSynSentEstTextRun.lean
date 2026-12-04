@@ -805,7 +805,8 @@ theorem synAck_plain_run_facts {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hackFar : c.timers.ack = seq.FAR)
     (hunack : c.recv.unacknowledged = 0#u8)
     (hsig : c.recv_cold.urgent_signaled = false)
-    (hnoOwed : owedReplies inc.agreed inc.proto = []) :
+    (hnoOwed : owedReplies inc.agreed inc.proto = [])
+    (hres0 : c.incarnation.resend = conn.Resend.No) (hnext0 : c.send.next.val ≤ c.send.max.val) :
     rep = .None ∧
       ∃ (offered : conn.Conn Bf Rn) (irs nxt ours smss : U64) (cgN : congestion.Congestion)
         (rttN : fictionet_core.rtt.Tcp) (kact : Bool),
@@ -976,7 +977,7 @@ theorem synAck_plain_run_facts {Secret : Type} {cfgOf : Secret → LocalConfig}
       exact this)
     hun1 hackt (haoA o_ackow) hkf hnp hph hfin0 hrs hsa0 hact hackf hurg hsyn hfinx htaken hq
     hpos (by omega) (by omega) (by omega)
-    (fun j hj => hdata j (by omega)) hackw hseqw hw hwin hv hest hsig hnoOwed hnine
+    (fun j hj => hdata j (by omega)) hackw hseqw hw hwin hv hest hsig hnoOwed hnine (hres0 := hres0) (hnext0 := hnext0)
 
 
 /-- From a run of `arrive_syn_sent` on the SYN-SENT row `c` (its SYN the only
@@ -1049,7 +1050,8 @@ theorem synAck_plain_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Local
     (hackFar : c.timers.ack = seq.FAR)
     (hunack : c.recv.unacknowledged = 0#u8)
     (hsig : c.recv_cold.urgent_signaled = false)
-    (hnoOwed : owedReplies inc.agreed inc.proto = []) :
+    (hnoOwed : owedReplies inc.agreed inc.proto = [])
+    (hres0 : c.incarnation.resend = conn.Resend.No) (hnext0 : c.send.next.val ≤ c.send.max.val) :
     rep = .None ∧ after.state = .Established ∧
       ∃ (offered : conn.Conn Bf Rn) (irs nxt ours smss : U64) (cgN : congestion.Congestion)
         (rttN : fictionet_core.rtt.Tcp) (kact : Bool),
@@ -1065,7 +1067,7 @@ theorem synAck_plain_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Local
     synAck_plain_run_facts (hnoCong := hnoCong) (es := es) hm hst hsent hmax1 huna0 hearly0 hrbuf0 hrfin0 far hwf hvalid
       hbnd ackSet lifted good accepts noRst synSet room shiftOk hshiftC hfit hrun urgClear finClear
       htext htext65 hnp hph hfin0 hrs hsa0 hsynw hact hackf hurg hsyn hfinx htaken hq hdlen hdata
-      hackw hseq hw hwin hv hest hackFar hunack hsig hnoOwed
+      hackw hseq hw hwin hv hest hackFar hunack hsig hnoOwed (hres0 := hres0) (hnext0 := hnext0)
   exact ⟨hrep, by rw [hA]; exact hf.state, offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hn,
     he, by rw [hA], by rw [hA], hmatch⟩
 
@@ -1139,7 +1141,8 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     (hackFar : c.timers.ack = seq.FAR)
     (hunack : c.recv.unacknowledged = 0#u8)
     (hsig : c.recv_cold.urgent_signaled = false)
-    (hnoOwed : owedReplies inc.agreed inc.proto = []) :
+    (hnoOwed : owedReplies inc.agreed inc.proto = [])
+    (hres0 : c.incarnation.resend = conn.Resend.No) (hnext0 : c.send.next.val ≤ c.send.max.val) :
     rep = .None ∧ after.state = .Established ∧
       ∃ (offered : conn.Conn Bf Rn) (irs nxt ours smss : U64) (cgN : congestion.Congestion)
         (rttN : fictionet_core.rtt.Tcp) (kact : Bool),
@@ -1430,7 +1433,7 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     (by rw [hnextA, hnextO]) hlenA hnewA
     hun1 hackt (haoA o_ackow) hkf hnp hph hfin0 hrs hsa0 hact hackf hsyn hnofin htaken hq
     hpos (by omega) (by omega) (by omega)
-    (fun j hj => hdata j (by omega)) hackw hseqw hw hwin hv hest hnoOwed hnine
+    (fun j hj => hdata j (by omega)) hackw hseqw hw hwin hv hest hnoOwed hnine (hres0 := hres0) (hnext0 := hnext0)
 
 
 /-- As `synAck_plain_run_rowMatchesInc`, for a `<SYN,ACK>` with FIN and no URG
@@ -1499,7 +1502,8 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     -- SYN-SENT row facts (`SynSentFresh`), named
     (hackFar : c.timers.ack = seq.FAR)
     (hunack : c.recv.unacknowledged = 0#u8)
-    (hnoOwed : owedReplies inc.agreed inc.proto = []) :
+    (hnoOwed : owedReplies inc.agreed inc.proto = [])
+    (hres0 : c.incarnation.resend = conn.Resend.No) (hnext0 : c.send.next.val ≤ c.send.max.val) :
     rep = .None ∧ after.state = .CloseWait ∧ after.recv.fin = true ∧
       ∃ (offered : conn.Conn Bf Rn) (irs nxt ours smss : U64) (cgN : congestion.Congestion)
         (rttN : fictionet_core.rtt.Tcp) (kact : Bool),
@@ -1699,7 +1703,7 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
       exact this)
     hun1 hackt hnp hph hfin0 hrs hsa0 hac hact hackf hsyn hfinx htaken hq hdlen hlenx
     hpos (by omega)
-    (fun j hj => hdata j hj) hackw hseqw hw hwin hv hest hnoOwed hnine
+    (fun j hj => hdata j hj) hackw hseqw hw hwin hv hest hnoOwed hnine (hres0 := hres0) (hnext0 := hnext0)
 
 
 /-- `synAck_fin_run_rowMatchesInc` for a `<SYN,ACK>` with URG as well (RFC 9293
@@ -1767,7 +1771,8 @@ theorem synAck_urgFin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Loca
     (hackFar : c.timers.ack = seq.FAR)
     (hunack : c.recv.unacknowledged = 0#u8)
     (hsig : c.recv_cold.urgent_signaled = false)
-    (hnoOwed : owedReplies inc.agreed inc.proto = []) :
+    (hnoOwed : owedReplies inc.agreed inc.proto = [])
+    (hres0 : c.incarnation.resend = conn.Resend.No) (hnext0 : c.send.next.val ≤ c.send.max.val) :
     rep = .None ∧ after.state = .CloseWait ∧ after.recv.fin = true ∧
       ∃ (offered : conn.Conn Bf Rn) (irs nxt ours smss : U64) (cgN : congestion.Congestion)
         (rttN : fictionet_core.rtt.Tcp) (kact : Bool),
@@ -2004,7 +2009,7 @@ theorem synAck_urgFin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Loca
     (fun j hj => hnewA j hj)
     hun1 hackt hnp hph hfin0 hrs hsa0 hac hact hackf hsyn hfinx htaken hq hdlen hlenx
     hpos (by omega)
-    (fun j hj => hdata j hj) hackw hseqw hw hwin hv hest hnoOwed hnine
+    (fun j hj => hdata j hj) hackw hseqw hw hwin hv hest hnoOwed hnine (hres0 := hres0) (hnext0 := hnext0)
 
 end
 

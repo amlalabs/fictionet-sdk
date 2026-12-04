@@ -113,6 +113,10 @@ theorem Fld.log_frame_to (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPr
     have k := hk .closures (by decide)
     simp only [Obs.KeptTo, keptOf] at k
     exact k h
+  case early_last_newest =>
+    have k := hk .newest (by decide)
+    simp only [Obs.KeptTo, keptOf] at k
+    exact fun hft hlen y hy hle => h hft hlen y (k y hy) hle
   case probe_at_sync =>
     have k := hk .probeLatch (by decide)
     simp only [Obs.KeptTo, keptOf] at k
@@ -331,6 +335,7 @@ theorem Obs.KeptTo.trans (o : Obs) {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)}
   case cubicCa => exact h1.trans h2
   case closures => exact fun x => h2 (h1 x)
   case probeLatch => exact fun x => h2 (h1 x)
+  case newest => exact fun y x => h1 y (h2 y x)
   all_goals first
     | exact h2.trans h1
     | simp only [h2, h1, and_self, implies_true]
@@ -575,7 +580,8 @@ def Fld.all : List Fld :=
     .karn_sync, .sent_before, .written_eq, .send_buf_bytes, .recv_buf_bytes, .recv_early_bytes,
     .early_above_next, .kept_fin_backed, .rx_urgent_floor, .crossing_offers,
     .syn_recv_crossing_offer, .syn_unacked_fin_sent, .early_fin_below_edge,
-    .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_sent_edge, .syn_ack_ts_offer, .unacked_rx_le, .stream_closed]
+    .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_sent_edge, .syn_ack_ts_offer, .unacked_rx_le, .stream_closed,
+    .early_last_newest]
 
 theorem Fld.mem_all (f : Fld) : f ∈ Fld.all := by
   cases f <;> simp [Fld.all]
@@ -619,7 +625,7 @@ def Fld.stateBlind : Fld → Bool
   | .receive_mss_ok | .urgent_sync | .alive_sync | .retrans_sync | .probe_at_sync | .rto_sync
   | .retrans_timer_ge_lastSend | .last_send_rto | .karn_sync | .sent_before | .written_eq
   | .send_buf_bytes | .early_above_next | .kept_fin_backed | .ecn_setup_syn_ack
-  | .syn_probe_unanswered => true
+  | .syn_probe_unanswered | .early_last_newest => true
   | _ => false
 
 theorem hasFourTuple_eq_of_neutral {s s' : conn.State} (hn : StateNeutral s = true)
@@ -710,6 +716,19 @@ theorem Fld.offAcked_holds (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   case ecn_setup_syn_ack => intro _ _ he; exact absurd he hne
   case syn_probe_unanswered => intro _ he; exact absurd he hne
 
+/-- The match of a row in one of the states `sts`, from a proof of only the fields not vacuous
+in every state of `sts`: for a step that starts a new incarnation (a SYN taken in LISTEN or in
+TIME-WAIT), where the old match carries nothing over. -/
+theorem rowMatchesInc_of_states {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (sts : List conn.State) (hst : row.state ∈ sts)
+    (h : ∀ f : Fld, sts.all f.offIn = false → f.holds lwB lwE l nm row inc) :
+    RowMatchesInc lwB lwE l nm row inc := by
+  refine rowMatchesInc_ofFields fun f => ?_
+  cases hoff : sts.all f.offIn with
+  | true => exact f.off_holds (List.all_eq_true.mp hoff _ hst)
+  | false => exact h f hoff
+
 section ProbeAt
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -798,7 +817,7 @@ theorem Fld.state_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM}
       forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
       not_false_eq_true, true_implies, true_and, and_true] at hs
     simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory,
-      rowRepairHistory, keptPeerFin, hs, textStart, hft, htw, ne_eq] using h
+      rowRepairHistory, keptPeerFin, EarlyLastNewest, hs, textStart, hft, htw, ne_eq] using h
 
 /-- A state-blind field holds after SYN-SENT -> SYN-RECEIVED (`CrossingStates`)
 that keeps every other part it reads. -/
@@ -849,7 +868,7 @@ theorem Fld.state_frame_crossing (f : Fld) {lwB : PoolProofs.Lawful bR bM}
       forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
       not_false_eq_true, true_implies, true_and, and_true] at hs
     simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory,
-      rowRepairHistory, keptPeerFin, hs, textStart, hft, htw, ne_eq] using h
+      rowRepairHistory, keptPeerFin, EarlyLastNewest, hs, textStart, hft, htw, ne_eq] using h
 
 /-- FIN-WAIT-1 to FIN-WAIT-2: an ACK covering our FIN (RFC 9293 section 3.10.7.4, FIN-WAIT-1
 STATE). -/
@@ -916,7 +935,7 @@ theorem Fld.state_frame_fin (f : Fld) {lwB : PoolProofs.Lawful bR bM}
       forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
       not_false_eq_true, true_implies, true_and, and_true] at hs
     simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory,
-      rowRepairHistory, keptPeerFin, hs, textStart, hft, htw, ne_eq] using h
+      rowRepairHistory, keptPeerFin, EarlyLastNewest, hs, textStart, hft, htw, ne_eq] using h
 
 /-- Field `f` needs its own proof across a FIN-WAIT-1 to FIN-WAIT-2 step that changes the parts
 `changed` and keeps the log observers `kept`: it is touched (`Fld.Touched`), or it reads the state
@@ -1019,7 +1038,7 @@ theorem Fld.state_frame_closing (f : Fld) {lwB : PoolProofs.Lawful bR bM}
       forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
       not_false_eq_true, true_implies, true_and, and_true] at hs
     simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory,
-      rowRepairHistory, keptPeerFin, hs, textStart, hft, htw, ne_eq] using h
+      rowRepairHistory, keptPeerFin, EarlyLastNewest, hs, textStart, hft, htw, ne_eq] using h
 
 /-- A `stateBlind` field other than `state_sync` holds after FIN-WAIT-1 or FIN-WAIT-2 -> TIME-WAIT
 that keeps every other part it reads: in TIME-WAIT its clauses guarded by `≠ TIME-WAIT` say
@@ -1095,7 +1114,7 @@ theorem Fld.state_frame_intoTw (f : Fld) {lwB : PoolProofs.Lawful bR bM}
       forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
       not_false_eq_true, true_implies, true_and, and_true] at hs
     simp only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory,
-      rowRepairHistory, keptPeerFin, hs, textStart, h4, h4', e2, hntw, ne_eq, reduceCtorEq,
+      rowRepairHistory, keptPeerFin, EarlyLastNewest, hs, textStart, h4, h4', e2, hntw, ne_eq, reduceCtorEq,
       not_false_eq_true, not_true_eq_false, true_implies, false_implies, implies_true,
       true_and, and_true] at h ⊢
     with_reducible exact h
@@ -1237,5 +1256,13 @@ end
 must prove, the others closed by evaluation. -/
 macro "step_rest" : tactic =>
   `(tactic| (intro f hf; cases f <;> first | exact absurd hf (by decide) | clear hf))
+
+/-- After `refine rowMatchesInc_of_states ... ?_`: one goal per field not vacuous in every
+listed state, named by the field. -/
+macro "fields_rest" : tactic =>
+  `(tactic| (intro f hoff; cases f <;>
+    first
+    | exact absurd hoff (by decide)
+    | (clear hoff; dsimp only [TcpLayerTopFrame.Fld.holds])))
 
 end TcpLayerTopFrame

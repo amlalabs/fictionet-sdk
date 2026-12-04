@@ -426,14 +426,14 @@ theorem runs_clock_eq_latest {c : _root_.Link.Calls.Config}
       simp only [Machines.Rfc.latest, ht, Option.getD_some, Nat.max_zero]
       omega
 
-/-- Under `Runs` and `StateInv`, `(rfc c).clock l now = max s.now.val now.val`. -/
+/-- Under `Runs` and `StateInv`, `(rfc c).clock l now = max s.now.val (min now.val (U64.max - 1))`. -/
 theorem clock_eq_max {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {l : List _root_.Link.Calls.Ev} {q : _root_.Link.Calls.State}
     (hrun : Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) l q)
     (inv : StateInv c s q) (now : U64) :
-    (_root_.Link.Calls.rfc c).clock l now = max s.now.val now.val := by
-  simp only [Machines.Rfc.clock, ← runs_clock_eq_latest hrun, inv.clock_eq]
+    (_root_.Link.Calls.rfc c).clock l now = max s.now.val (min now.val (U64.max - 1)) := by
+  simp only [Machines.Rfc.clock, Machines.callTime, ← runs_clock_eq_latest hrun, inv.clock_eq]
   omega
 
 /-- Single-step `At` from a per-event time predicate. -/
@@ -2142,7 +2142,7 @@ theorem dad_ready_of_step {c : _root_.Link.Calls.Config} {s : ArrayLink}
 below refused: the reading's refused `dadNs`, which counts nothing. -/
 theorem dad_unsent_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (hsol : SolicitAtInv s)
-    (now : U64) (hnow : now.val ≤ s.now.val)
+    (now : U64) (hnow : min now.val (U64.max - 1) ≤ s.now.val)
     (hready : discovery.Link.ready_owed_offset Mem s = ok s.owed_len)
     (dad : Usize) (hdad : discovery.Link.ready_dad Mem s s.now = ok dad)
     (hlt : dad.val < s.nd.own_len.val) (f : fictionet_interface_datagrams.SendRefusal) :
@@ -2159,7 +2159,7 @@ theorem dad_unsent_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       (CleanAt c s q s.now.val → CleanAt c s_u q_u s.now.val) := by
   have hadv : fictionet_layer_link.Link.advance Mem s now = ok s := by
     rw [advance_spec]
-    have hnot : ¬ (now > s.now) := by intro h; have : s.now.val < now.val := h; omega
+    have hnot : ¬ (callNow now > s.now) := by intro h; have : s.now.val < (callNow now).val := h; rw [callNow_val] at this; omega
     simp only [hnot, ↓reduceIte]
   obtain ⟨dad', hdad', -, hfound, -⟩ := LinkLayerNdWire.ready_dad_spec s s.now inv.own_len_le
   rw [hdad, ok.injEq] at hdad'; subst hdad'
@@ -4509,12 +4509,12 @@ private theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
       exact hread_branch after env solicit hd
   change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Mem s now below = ok (a, s') at h
   unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive at h
-  rw [hmed] at h
+  rw [hmed, call_time_eq, Std.bind_ok] at h
   have hs_eth : ({ s with medium := .Ethernet } : ArrayLink) = s := by
     cases s; simp only at hmed; subst hmed; rfl
   simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hs_eth] at h
   obtain ⟨s1, hadv, h⟩ := bind_ok_elim h
-  rw [advance_spec, ok.injEq] at hadv
+  rw [advance_spec, callNow_callNow, ok.injEq] at hadv
   have hso1 : SolicitAtInv s1 := by rw [← hadv]; exact hsol
   obtain ⟨r, -, h⟩ := bind_ok_elim h
   cases r with
@@ -4681,11 +4681,11 @@ private theorem request_header_now_eq {s s' : ArrayLink}
 
 private theorem prepare_now_eq {s₀ s : ArrayLink} {now : U64}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
-    (h : linkLayer.prepare s₀ now = ok (o, s)) : s.now.val = max s₀.now.val now.val := by
+    (h : linkLayer.prepare s₀ now = ok (o, s)) : s.now.val = max s₀.now.val (min now.val (U64.max - 1)) := by
   change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s₀ now = ok (o, s) at h
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare at h
   obtain ⟨s1, hadv, h⟩ := bind_ok_elim h
-  have hnow1 : s1.now.val = max s₀.now.val now.val := by
+  have hnow1 : s1.now.val = max s₀.now.val (min now.val (U64.max - 1)) := by
     rw [advance_spec, ok.injEq] at hadv; rw [← hadv]
     exact advance_now_val s₀ now
   obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
@@ -4721,13 +4721,13 @@ private theorem prepare_now_eq {s₀ s : ArrayLink} {now : U64}
 
 private theorem prepare_now_ge {s₀ s : ArrayLink} {now : U64}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
-    (h : linkLayer.prepare s₀ now = ok (o, s)) : now.val ≤ s.now.val := by
+    (h : linkLayer.prepare s₀ now = ok (o, s)) : min now.val (U64.max - 1) ≤ s.now.val := by
   rw [prepare_now_eq h]; exact le_max_right _ _
 
 private theorem prepare_at_output_now {s₀ s : ArrayLink} {now : U64}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
     (h : linkLayer.prepare s₀ now = ok (o, s)) : linkLayer.prepare s₀ s.now = ok (o, s) := by
-  have heq_now : s.now.val = max s₀.now.val now.val := prepare_now_eq h
+  have heq_now : s.now.val = max s₀.now.val (min now.val (U64.max - 1)) := prepare_now_eq h
   have hadv_eq : Link.advance Mem s₀ s.now = Link.advance Mem s₀ now := by
     rw [advance_spec, advance_spec]
     congr 1; congr 1
@@ -4795,9 +4795,9 @@ private theorem wrap_v6_extract_eth {c : _root_.Link.Calls.Config}
     (hout_ge : hd.len.val ≤ out.length) (hout_eq : out.length - hd.len.val = rq.bytes.val)
     (hwrap6 : Link.wrapping6 Mem s now (core.num.U128.from_be_bytes a) out = ok s1)
     (hs1_addr : s1.address = s.address)
-    (hq1_clk : q1.arp.clock = max s.now.val now.val) (hq1_en : q1.nd.ipv6Disabled = false)
-    (hq1_pre : LinkLayerState.Sending6Pre q q1 (ip6Of (core.num.U128.from_be_bytes a)) (max s.now.val now.val))
-    (hm_at : _root_.Link.Calls.missedAt c q1.nd (max s.now.val now.val) m) :
+    (hq1_clk : q1.arp.clock = max s.now.val (min now.val (U64.max - 1))) (hq1_en : q1.nd.ipv6Disabled = false)
+    (hq1_pre : LinkLayerState.Sending6Pre q q1 (ip6Of (core.num.U128.from_be_bytes a)) (max s.now.val (min now.val (U64.max - 1))))
+    (hm_at : _root_.Link.Calls.missedAt c q1.nd (max s.now.val (min now.val (U64.max - 1))) m) :
     ∃ out' r,
       Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem s now rq out = ok (s1, out') ∧
       out'.length = out.length ∧
@@ -4813,12 +4813,12 @@ private theorem wrap_v6_extract_eth {c : _root_.Link.Calls.Config}
           en.reach ≠ .incomplete ∧ en.linkAddr = some m' ∧ r.dst = m') := by
   obtain ⟨out', r, hwrap_ok, hout'_len, hdrop14, hstep_dummy⟩ :=
     LinkLayerNdWire.wrap_v6_eth_spec inv rq a hhop hd hhdr now out hout_ge hout_eq
-      s1 q1 (v6DummyState q1 (max s.now.val now.val) (ip6Of (core.num.U128.from_be_bytes a))
+      s1 q1 (v6DummyState q1 (max s.now.val (min now.val (U64.max - 1))) (ip6Of (core.num.U128.from_be_bytes a))
         (_root_.Link.Nd.ip6At ((out.val.drop 14).map _root_.Link.ofWire) 24) m)
       m hwrap6 hs1_addr hq1_clk.le hq1_en hq1_pre hm_at
       (by
         generalize (ip6Of (core.num.U128.from_be_bytes a)) = hop
-        exact v6DummyState_spec q1 (max s.now.val now.val) hop
+        exact v6DummyState_spec q1 (max s.now.val (min now.val (U64.max - 1))) hop
           (_root_.Link.Nd.ip6At ((out.val.drop 14).map _root_.Link.ofWire) 24) m)
   obtain ⟨hhop_list, hr_src, hr_tag, hipv6_enc, hunic⟩ := send6_step_extract hstep_dummy
   exact ⟨out', r, hwrap_ok, hout'_len, hdrop14, hhop_list, hr_src, hr_tag, hipv6_enc, hunic⟩
@@ -4918,10 +4918,10 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
       es.flatMap (_root_.Link.Calls.rfc c).down =
         [.frame ((Machines.Calls.pad 60 out'.val).map _root_.Link.ofWire)] ∧
       (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
-        (_root_.Link.Calls.rfc c).time e = some (max s.now.val now.val)) ∧
-      q1.arp.clock = max s.now.val now.val ∧
+        (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1)))) ∧
+      q1.arp.clock = max s.now.val (min now.val (U64.max - 1)) ∧
       StateInv c s1 q1 ∧
-      (CleanAt c s q (max s.now.val now.val) → CleanAt c s1 q1 (max s.now.val now.val)) := by
+      (CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s1 q1 (max s.now.val (min now.val (U64.max - 1)))) := by
   obtain ⟨o, ho, hnow, -, -⟩ := LinkLayerNdWire.header_v6_spec inv rq a hhop
   change linkLayer.header s rq = ok o at ho
   rw [hhdr, ok.injEq] at ho; subst ho
@@ -5005,7 +5005,7 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
   obtain ⟨out', r, hwrap_ok, hout'_len, hdrop14, hhop_list, hr_src, hr_tag, hipv6_enc, hunic_eth⟩ :=
     wrap_v6_extract_eth inv rq a hhop _ hhdr_raw now out hout_ge hout_eq hwrap6 hs1_addr hq1_clk hq1_en
       hq1_pre hm_at
-  let t := max s.now.val now.val
+  let t := max s.now.val (min now.val (U64.max - 1))
   let hop := ip6Of addr
   have hpad_eq : (Machines.Calls.pad 60 out'.val).map _root_.Link.ofWire =
       (out'.val.map _root_.Link.ofWire) ++ List.replicate (60 - out.length) 0 := by
@@ -5445,8 +5445,8 @@ structure TopDeps (c : _root_.Link.Calls.Config) : Type where
     StateInv c s q → SolicitAtInv s →
     linkLayer.prepare s now = ok (none, s') →
     linkTakes.pull s' now = ok (.Nothing, s'') →
-    linkLayer.wake s' = ok w → w.val ≠ U64.max → max s.now.val now.val < U64.max / 2 →
-    max s.now.val now.val < w.val ∧
+    linkLayer.wake s' = ok w → w.val ≠ U64.max → max s.now.val (min now.val (U64.max - 1)) < U64.max / 2 →
+    max s.now.val (min now.val (U64.max - 1)) < w.val ∧
       ∃ o'' s3, linkLayer.prepare s' w = ok (o'', s3) ∧
         (o''.isSome = true ∨ (∃ x s4, linkTakes.pull s3 w = ok (.Up x, s4)) ∨
           (∃ w'' s4, linkLayer.wake s3 = ok w'' ∧ w''.val = U64.max ∧
@@ -5565,10 +5565,10 @@ structure TopDeps (c : _root_.Link.Calls.Config) : Type where
       es.flatMap (_root_.Link.Calls.rfc c).above = [] ∧
       es.flatMap (_root_.Link.Calls.rfc c).down = [] ∧
       (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
-        (_root_.Link.Calls.rfc c).time e = some (max s.now.val now.val)) ∧
+        (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1)))) ∧
       StateInv c s' q' ∧
-      s'.now.val = max s.now.val now.val ∧
-      (CleanAt c s q (max s.now.val now.val) → CleanAt c s' q' (max s.now.val now.val)) ∧
+      s'.now.val = max s.now.val (min now.val (U64.max - 1)) ∧
+      (CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' q' (max s.now.val (min now.val (U64.max - 1)))) ∧
       ((es.flatMap (_root_.Link.Calls.rfc c).below = [.frame (below.bytes.val.map _root_.Link.ofWire)] ∧
         es.flatMap (_root_.Link.Calls.rfc c).up = (match a with | .Up x => [readToIp x] | _ => [])) ∨
        (a = .Done ∧ Machines.Calls.OwesPrepare linkTakes s now ∧
@@ -5578,7 +5578,7 @@ structure TopDeps (c : _root_.Link.Calls.Config) : Type where
 
 /-! ## Section 4: Proofs of all 8 `MeetsRfc` fields from `TopDeps` -/
 
-/-- Helper: given any timed step `(s, q) → (s', q')` via `es` with `q'.arp.clock = max s.now.val now.val`,
+/-- Helper: given any timed step `(s, q) → (s', q')` via `es` with `q'.arp.clock = max s.now.val (min now.val (U64.max - 1))`,
 append `flush_expired_clean` to produce `TopRel c s' (l ++ es_all) (h ++ xs)`, `At`, and `OnTime`. -/
 theorem finish_topRel {c : _root_.Link.Calls.Config}
     {s s' : ArrayLink} {l es : List _root_.Link.Calls.Ev}
@@ -5604,11 +5604,11 @@ theorem finish_topRel {c : _root_.Link.Calls.Config}
     (hd : List.Forall₂ linkReading.down (Machines.Calls.downs xs)
       (es.flatMap (_root_.Link.Calls.rfc c).down))
     (htime : ∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
-      (_root_.Link.Calls.rfc c).time e = some (max s.now.val now.val))
+      (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1))))
     (inv' : StateInv c s' q') (hsol' : SolicitAtInv s')
     (hcap' : ResolutionCapacity s')
-    (hclk_eq : q'.arp.clock = max s.now.val now.val)
-    (hclean : CleanAt c s q (max s.now.val now.val) → CleanAt c s' q' (max s.now.val now.val)) :
+    (hclk_eq : q'.arp.clock = max s.now.val (min now.val (U64.max - 1)))
+    (hclean : CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' q' (max s.now.val (min now.val (U64.max - 1)))) :
     ∃ es_all q_fin,
       Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_all q_fin ∧
       TopRel c s' (l ++ es_all) (h ++ xs) ∧
@@ -5617,7 +5617,7 @@ theorem finish_topRel {c : _root_.Link.Calls.Config}
         ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) ∧
       StateInv c s' q_fin ∧ SolicitAtInv s' ∧
       (∀ ea ∈ q_fin.arp.table, q_fin.arp.clock < ea.2 + c.station.timeout) ∧
-      (CleanAt c s q (max s.now.val now.val) → CleanAt c s' q_fin (max s.now.val now.val)) := by
+      (CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' q_fin (max s.now.val (min now.val (U64.max - 1)))) := by
   obtain ⟨esf, qf, hrunf, hsilf, hclkf, invf, hfreshf, hcleanf⟩ := flush_expired_clean inv'
   have hrun_all : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) (es ++ esf) qf :=
     runs_append hrun_es hrunf
@@ -5637,8 +5637,8 @@ theorem finish_topRel {c : _root_.Link.Calls.Config}
     rcases List.mem_append.mp he with h1 | h2
     · exact htime e h1
     · exact Or.inr (by rw [(hsilf e h2).2.2.2.2, hclk_eq])
-  have hclean_all : CleanAt c s q (max s.now.val now.val) → CleanAt c s' qf (max s.now.val now.val) :=
-    fun hcl => hcleanf (max s.now.val now.val) (le_of_eq hclk_eq) (hclean hcl)
+  have hclean_all : CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' qf (max s.now.val (min now.val (U64.max - 1))) :=
+    fun hcl => hcleanf (max s.now.val (min now.val (U64.max - 1))) (le_of_eq hclk_eq) (hclean hcl)
   have hon_all : Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l (es ++ esf)
       ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
     rw [hclk]
@@ -5649,18 +5649,14 @@ theorem finish_topRel {c : _root_.Link.Calls.Config}
     hat_all, hon_all, invf, hsol', hfreshf, hclean_all⟩
 
 /-- `prepare s now` equals `prepare s s.now` whenever `now ≤ s.now`. -/
-theorem prepare_eq_at_now (s : ArrayLink) (now : U64) (hle : now.val ≤ s.now.val) :
+theorem prepare_eq_at_now (s : ArrayLink) (now : U64) (hle : min now.val (U64.max - 1) ≤ s.now.val) :
     linkLayer.prepare s now = linkLayer.prepare s s.now := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s now =
     fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s s.now
   unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
   rw [advance_spec, advance_spec]
-  have h1 : ¬ (now > s.now) := fun h => by
-    have : s.now.val < now.val := by scalar_tac
-    omega
-  have h2 : ¬ (s.now > s.now) := fun h => by
-    have : s.now.val < s.now.val := by scalar_tac
-    omega
+  have h1 : ¬ (callNow now > s.now) := not_callNow_gt hle
+  have h2 : ¬ (callNow s.now > s.now) := not_callNow_gt (Nat.min_le_left _ _)
   simp only [h1, h2, ↓reduceIte]
 
 /-- `linkTakes.pull` never returns `Pulled.Taken`. -/
@@ -5741,14 +5737,14 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       es.flatMap (_root_.Link.Calls.rfc c).up = (match p with | .Up x => [readToIp x] | _ => []) ∧
       es.flatMap (_root_.Link.Calls.rfc c).down = [] ∧
       (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
-        (_root_.Link.Calls.rfc c).time e = some (max s.now.val now.val)) ∧
+        (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1)))) ∧
       StateInv c s' q' ∧ SolicitAtInv s' ∧
-      s'.now.val = max s.now.val now.val ∧
-      (CleanAt c s q (max s.now.val now.val) → CleanAt c s' q' (max s.now.val now.val)) ∧
+      s'.now.val = max s.now.val (min now.val (U64.max - 1)) ∧
+      (CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' q' (max s.now.val (min now.val (U64.max - 1)))) ∧
       (p = .Nothing → deps.rank s' ≤ deps.rank s) := by
-  let now1 : U64 := if now > s.now then now else s.now
+  let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
-  have hnow1_val : now1.val = max s.now.val now.val := advance_now_val s now
+  have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
   have hle : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
   -- Step 1: tick to `now1`
   obtain ⟨m_tick, hm_tick⟩ := _root_.Link.Calls.exists_missedAt c q.nd now1.val
@@ -5760,7 +5756,7 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
   have inv1 : StateInv c s1 q1 :=
     (inv.tick now1 hle).with_missedDeadline m_tick (fun hm => hm_tick.mpr (Or.inl hm))
   have hsol1 : SolicitAtInv s1 := solicitAtInv_tick hsol now1
-  have hclean1 : CleanAt c s q (max s.now.val now.val) → CleanAt c s1 q1 now1.val := by
+  have hclean1 : CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s1 q1 now1.val := by
     intro hcl
     rw [← hnow1_val] at hcl
     have hcl_t := cleanAt_tick inv hle hcl
@@ -6034,7 +6030,7 @@ theorem link_pull_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
       rw [ite_eq_right_of_eq_false _ _ (eq_false hfast)]
       exact hpo
-    have hclk_q' : q'.arp.clock = max s.now.val now.val := by
+    have hclk_q' : q'.arp.clock = max s.now.val (min now.val (U64.max - 1)) := by
       rw [inv'.clock_eq, hs'_now]
     obtain ⟨es_all, qf, hrun_all, hrel', hat, hon, invf, hsolf, hfreshf, -⟩ :=
       finish_topRel hrun hkept inv hrun_es
@@ -6102,7 +6098,7 @@ theorem link_arrive_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
   have hsol' : SolicitAtInv s' := arrive_preserves_solicitAtInv harr inv.medium hsol
   have hcap' : ResolutionCapacity s' := LinkLayerResCap.arrive_preserves_resolution_capacity inv hcap harr
   have hhands : Machines.Calls.Hands (fun _ _ => True) below a := by cases a <;> trivial
-  have hclk_q' : q'.arp.clock = max s.now.val now.val := by
+  have hclk_q' : q'.arp.clock = max s.now.val (min now.val (U64.max - 1)) := by
     rw [inv'.clock_eq, hnow_eq]
   refine ⟨a, s', harr, hhands, ?_⟩
   rcases hbranch with ⟨hb, hu⟩ | ⟨rfl, howes, hctrl, hb, hu⟩
@@ -6165,9 +6161,9 @@ theorem link_call_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
   obtain ⟨q, hrun, hkept, inv, hsol, hcap, hfresh⟩ := hrel
   have hclk := clock_eq_max hrun inv now
-  let now1 : U64 := if now > s.now then now else s.now
+  let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
-  have hnow1_val : now1.val = max s.now.val now.val := advance_now_val s now
+  have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
   have hle : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
   -- Step 1: tick to `now1`
   obtain ⟨m_tick, hm_tick⟩ := _root_.Link.Calls.exists_missedAt c q.nd now1.val
@@ -6179,7 +6175,7 @@ theorem link_call_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
   have inv1 : StateInv c s1 q1 :=
     (inv.tick now1 hle).with_missedDeadline m_tick (fun hm => hm_tick.mpr (Or.inl hm))
   have hsol1 : SolicitAtInv s1 := solicitAtInv_tick hsol now1
-  have hclean1 : CleanAt c s q (max s.now.val now.val) → CleanAt c s1 q1 now1.val := by
+  have hclean1 : CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s1 q1 now1.val := by
     intro hcl
     rw [← hnow1_val] at hcl
     have hcl_t := cleanAt_tick inv hle hcl
@@ -6305,18 +6301,18 @@ theorem link_call_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     let es := [.tick now1.val] ++ es2
     have hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q2 := runs_append hrun1 hrun2
     have htime_es : ∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
-        (_root_.Link.Calls.rfc c).time e = some (max s.now.val now.val) := by
+        (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1))) := by
       intro e he
       rcases List.mem_cons.mp he with rfl | he'
       · exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
       · simpa [s1, hnow1_val] using ht2 e he'
-    have hclk_q2 : q2.arp.clock = max s.now.val now.val := by
+    have hclk_q2 : q2.arp.clock = max s.now.val (min now.val (U64.max - 1)) := by
       have h1 := runs_clock_eq_latest (runs_append hrun hrun_es)
       have hlat := Machines.Calls.latest_le_of_at (r := _root_.Link.Calls.rfc c) (at_of_time_eq htime_es)
       rw [Machines.Calls.latest_append, ← runs_clock_eq_latest hrun, inv.clock_eq] at h1
-      have hge : max s.now.val now.val ≤ (_root_.Link.Calls.rfc c).latest es := by
+      have hge : max s.now.val (min now.val (U64.max - 1)) ≤ (_root_.Link.Calls.rfc c).latest es := by
         dsimp only [es]; rw [Machines.Calls.latest_append]
-        have ht : (_root_.Link.Calls.rfc c).latest [.tick now1.val] = max s.now.val now.val := by
+        have ht : (_root_.Link.Calls.rfc c).latest [.tick now1.val] = max s.now.val (min now.val (U64.max - 1)) := by
           simp [Machines.Rfc.latest, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]
         rw [ht]; exact le_max_left _ _
       rcases hlat with h2 | h2
@@ -6346,18 +6342,18 @@ theorem link_call_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     let es := [.tick now1.val] ++ es2
     have hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q2 := runs_append hrun1 hrun2
     have htime_es : ∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
-        (_root_.Link.Calls.rfc c).time e = some (max s.now.val now.val) := by
+        (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1))) := by
       intro e he
       rcases List.mem_cons.mp he with rfl | he'
       · exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
       · simpa [s1, hnow1_val] using ht2 e he'
-    have hclk_q2 : q2.arp.clock = max s.now.val now.val := by
+    have hclk_q2 : q2.arp.clock = max s.now.val (min now.val (U64.max - 1)) := by
       have h1 := runs_clock_eq_latest (runs_append hrun hrun_es)
       have hlat := Machines.Calls.latest_le_of_at (r := _root_.Link.Calls.rfc c) (at_of_time_eq htime_es)
       rw [Machines.Calls.latest_append, ← runs_clock_eq_latest hrun, inv.clock_eq] at h1
-      have hge : max s.now.val now.val ≤ (_root_.Link.Calls.rfc c).latest es := by
+      have hge : max s.now.val (min now.val (U64.max - 1)) ≤ (_root_.Link.Calls.rfc c).latest es := by
         dsimp only [es]; rw [Machines.Calls.latest_append]
-        have ht : (_root_.Link.Calls.rfc c).latest [.tick now1.val] = max s.now.val now.val := by
+        have ht : (_root_.Link.Calls.rfc c).latest [.tick now1.val] = max s.now.val (min now.val (U64.max - 1)) := by
           simp [Machines.Rfc.latest, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val]
         rw [ht]; exact le_max_left _ _
       rcases hlat with h2 | h2
@@ -6382,7 +6378,7 @@ theorem link_call_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     have hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q1 :=
       .snoc hrun1 hstep2
     have htime_es : ∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
-        (_root_.Link.Calls.rfc c).time e = some (max s.now.val now.val) := by
+        (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1))) := by
       intro e he
       rcases List.mem_cons.mp he with rfl | he'
       · exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
@@ -6459,10 +6455,10 @@ theorem link_want_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
         ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
   obtain ⟨q, hrun, hkept, inv, hsol, hcap, hfresh⟩ := hrel
-  let now1 : U64 := if now > s.now then now else s.now
+  let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
   have hcap1 : ResolutionCapacity s1 := hcap.frame rfl rfl (le_refl _)
-  have hnow1_val : now1.val = max s.now.val now.val := advance_now_val s now
+  have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
   have hle : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
   have hs_eth : ({ s with medium := .Ethernet } : ArrayLink) = s := by
     have hm := inv.medium; cases s; simp only at hm; subst hm; rfl
@@ -6475,7 +6471,7 @@ theorem link_want_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
   have inv1 : StateInv c s1 q1 :=
     (inv.tick now1 hle).with_missedDeadline m_tick (fun hm => hm_tick.mpr (Or.inl hm))
   have hsol1 : SolicitAtInv s1 := solicitAtInv_tick hsol now1
-  have hclean1 : CleanAt c s q (max s.now.val now.val) → CleanAt c s1 q1 now1.val := by
+  have hclean1 : CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s1 q1 now1.val := by
     intro hcl
     rw [← hnow1_val] at hcl
     have hcl_t := cleanAt_tick inv hle hcl
@@ -6530,7 +6526,7 @@ theorem link_want_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     let es := [.tick now1.val] ++ es2
     have hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q2 := runs_append hrun1 hrun2
     have htime_es : ∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
-        (_root_.Link.Calls.rfc c).time e = some (max s.now.val now.val) := by
+        (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1))) := by
       intro e he
       rcases List.mem_cons.mp he with rfl | he'
       · exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
@@ -6683,9 +6679,9 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       have nativeLater : linkLayer.header s rq = ok .Later := ho
       obtain ⟨sourceGroup, sourceFailure⟩ := later_v4_guards inv rq a hhop nativeLater
       obtain ⟨hcond, hne_max, hne_14, hnot⟩ := hlater rfl
-      let now1 : U64 := if now > s.now then now else s.now
+      let now1 : U64 := if callNow now > s.now then callNow now else s.now
       let s1 : ArrayLink := { s with now := now1 }
-      have hnow1_val : now1.val = max s.now.val now.val := advance_now_val s now
+      have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
       have hle : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
       have hs_eth : ({ s with medium := .Ethernet } : ArrayLink) = s := by
         have hm := inv.medium; cases s; simp only at hm; subst hm; rfl
@@ -6752,15 +6748,12 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         refine ⟨Or.inl (hwake_of_arp s' inv'.owed_start_lt inv'.owed_len_le wakeNow), ?_⟩
         intro s'' hprep
         have hs'_now : s'.now = now1 := by rw [hs'_f]
-        have hnow_le_s' : now.val ≤ s'.now.val := by rw [hs'_now, hnow1_val]; exact le_max_right _ _
+        have hnow_le_s' : min now.val (U64.max - 1) ≤ s'.now.val := by rw [hs'_now, hnow1_val]; exact le_max_right _ _
         rw [prepare_eq_at_now s' now hnow_le_s'] at hprep
         change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s' s'.now = _ at hprep
         unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare at hprep
         rw [advance_spec, Std.bind_ok] at hprep
-        have hnot_gt : ¬ (s'.now > s'.now) := by
-          intro h
-          have hlt : s'.now.val < s'.now.val := h
-          omega
+        have hnot_gt : ¬ (callNow s'.now > s'.now) := not_callNow_gt (Nat.min_le_left _ _)
         simp only [hnot_gt, ↓reduceIte] at hprep
         obtain ⟨s2, q2, htm, inv2, h2_arp, h2_up⟩ : ∃ s2 q2,
             (if s'.now >= s'.due then discovery.Link.timers Mem s' s'.now else ok s') = ok s2 ∧
@@ -6906,7 +6899,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           exact hwake_of_arp s'' inv3'.owed_start_lt inv3'.owed_len_le hs''_arp
       · exfalso
         rcases hguard with ⟨s₀, hprep₀⟩ | hhd'
-        · have hnow_le : now.val ≤ s.now.val := prepare_now_ge hprep₀
+        · have hnow_le : min now.val (U64.max - 1) ≤ s.now.val := prepare_now_ge hprep₀
           have hnow1_eq : s1.now = s.now :=
             UScalar.eq_of_val_eq (by change now1.val = s.now.val; rw [hnow1_val]; omega)
           apply hcond1
@@ -7073,7 +7066,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         have hw_rs : rsFields s1.nd = rsFields s.nd := by
           change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem s now rq out = ok (s1, out') at hwr
           unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Link.wrap_resolved at hwr
-          rw [inv.medium] at hwr
+          rw [inv.medium, call_time_eq, Std.bind_ok] at hwr
           have hs_eth : ({ s with medium := .Ethernet } : ArrayLink) = s := by
             have hm := inv.medium; cases s; simp only at hm; subst hm; rfl
           simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hs_eth, hhop] at hwr
@@ -7110,9 +7103,9 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     · intro hlat now s' hwant hguard
       subst hlat
       obtain ⟨-, hcond6⟩ := hlater rfl
-      let now1 : U64 := if now > s.now then now else s.now
+      let now1 : U64 := if callNow now > s.now then callNow now else s.now
       let s1 : ArrayLink := { s with now := now1 }
-      have hnow1_val : now1.val = max s.now.val now.val := advance_now_val s now
+      have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
       have hle : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
       have hs_eth : ({ s with medium := .Ethernet } : ArrayLink) = s := by
         have hm := inv.medium; cases s; simp only at hm; subst hm; rfl
@@ -7155,7 +7148,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           Link.destination Mem s' (.V6 a) = ok none := by
         rcases hguard with ⟨s₀, hprep₀⟩ | hlat'
         · left
-          have hnow_le : now.val ≤ s.now.val := prepare_now_ge hprep₀
+          have hnow_le : min now.val (U64.max - 1) ≤ s.now.val := prepare_now_ge hprep₀
           have hnow1_eq : now1 = s.now := UScalar.eq_of_val_eq (by rw [hnow1_val]; omega)
           have hs1_eq : s1 = s := by dsimp only [s1]; rw [hnow1_eq]
           rw [hs1_eq]
@@ -7168,7 +7161,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           · exact Or.inr (Or.inl hsf)
           · exact Or.inr (Or.inr hdst.1)
       obtain ⟨hbusy_s', hprep_s'⟩ := hbusy6 a rfl hcond6_1 hguard6
-      have hnow_le_s' : now.val ≤ s'.now.val := by rw [hs2_now, hnow1_val]; exact le_max_right _ _
+      have hnow_le_s' : min now.val (U64.max - 1) ≤ s'.now.val := by rw [hs2_now, hnow1_val]; exact le_max_right _ _
       have hprep_eq := prepare_eq_at_now s' now hnow_le_s'
       refine ⟨?_, fun s'' hp => hprep_s' s'' (by rwa [← hprep_eq])⟩
       rcases hbusy_s' with hw | ⟨hd, s'', hp⟩
@@ -7194,15 +7187,15 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       exact ⟨[ev], ⟨q, runs_append hrun hrun_es, hkept', inv, hsol, hcap, hfresh⟩,
         at_of_time_eq (by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]), hon⟩
 
-private theorem emit_eq_at_now (s : ArrayLink) (now : U64) (hle : now.val ≤ s.now.val)
+private theorem emit_eq_at_now (s : ArrayLink) (now : U64) (hle : min now.val (U64.max - 1) ≤ s.now.val)
     (out : Slice U8) :
     linkLayer.emit s s.now out = linkLayer.emit s now out := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem s s.now out =
     fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem s now out
   unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
   rw [advance_spec, advance_spec]
-  have h1 : ¬ (now > s.now) := fun h => by have : s.now.val < now.val := h; omega
-  have h2 : ¬ (s.now > s.now) := fun h => by have : s.now.val < s.now.val := h; omega
+  have h1 : ¬ (callNow now > s.now) := not_callNow_gt hle
+  have h2 : ¬ (callNow s.now > s.now) := not_callNow_gt (Nat.min_le_left _ _)
   simp only [h1, h2, ↓reduceIte]
 
 /-- `emit` of the ready Neighbor Discovery frame at `s3` (`prepare`'s branch
@@ -7213,7 +7206,7 @@ theorem a1_emit_core {c : _root_.Link.Calls.Config} {s3 : ArrayLink} {q_r : _roo
     (hadv3 : fictionet_layer_link.Link.advance Mem s3 now = ok s3)
     (hready : discovery.Link.ready_owed_offset Mem s3 = ok ready) (hreq_eq : ready = s3.owed_len)
     (hlen_s3 : discovery.Link.nd_ready_len Mem s3 s3.now = ok len) (hlen_pos : len > 0#usize)
-    (hmax_s3 : max s3.now.val now.val = s3.now.val)
+    (hmax_s3 : max s3.now.val (min now.val (U64.max - 1)) = s3.now.val)
     (out : Slice U8) (hout_len : out.length = len.val) :
     ∃ s'' out' es_w q'',
       linkLayer.emit s3 now out = ok (s'', out') ∧
@@ -7224,10 +7217,10 @@ theorem a1_emit_core {c : _root_.Link.Calls.Config} {s3 : ArrayLink} {q_r : _roo
       es_w.flatMap (_root_.Link.Calls.rfc c).up = [] ∧
       es_w.flatMap (_root_.Link.Calls.rfc c).down = [.frame (out'.val.map _root_.Link.ofWire)] ∧
       (∀ e ∈ es_w, (_root_.Link.Calls.rfc c).time e = none ∨
-        (_root_.Link.Calls.rfc c).time e = some (max s3.now.val now.val)) ∧
+        (_root_.Link.Calls.rfc c).time e = some (max s3.now.val (min now.val (U64.max - 1)))) ∧
       StateInv c s'' q'' ∧ SolicitAtInv s'' ∧
-      q''.arp.clock = max s3.now.val now.val ∧
-      (CleanAt c s3 q_r (max s3.now.val now.val) → CleanAt c s'' q'' (max s3.now.val now.val)) ∧
+      q''.arp.clock = max s3.now.val (min now.val (U64.max - 1)) ∧
+      (CleanAt c s3 q_r (max s3.now.val (min now.val (U64.max - 1))) → CleanAt c s'' q'' (max s3.now.val (min now.val (U64.max - 1)))) ∧
       ((¬ ∃ dad, discovery.Link.ready_dad Mem s3 s3.now = ok dad ∧ dad.val < s3.nd.own_len.val) →
         FramesNotDad c es_w) := by
   have hpos_v : 0 < len.val := hlen_pos
@@ -7274,7 +7267,7 @@ theorem a1_dad_parts {c : _root_.Link.Calls.Config} {s3 : ArrayLink}
     (hadv3 : fictionet_layer_link.Link.advance Mem s3 now = ok s3)
     (hready : discovery.Link.ready_owed_offset Mem s3 = ok ready) (hreq_eq : ready = s3.owed_len)
     (hlen_s3 : discovery.Link.nd_ready_len Mem s3 s3.now = ok len) (hlen_pos : len > 0#usize)
-    (hnow_le : now.val ≤ s3.now.val)
+    (hnow_le : min now.val (U64.max - 1) ≤ s3.now.val)
     (hdad : discovery.Link.ready_dad Mem s3 s3.now = ok dad) (hdlt : dad.val < s3.nd.own_len.val) :
     (∀ out : Slice U8, out.length = len.val →
       ∃ s'' out' es', linkLayer.emit s3 now out = ok (s'', out') ∧ out'.length = len.val ∧
@@ -7291,7 +7284,7 @@ theorem a1_dad_parts {c : _root_.Link.Calls.Config} {s3 : ArrayLink}
         Machines.Calls.OnTime (_root_.Link.Calls.rfc c) (l ++ es_all) es'
           ((_root_.Link.Calls.rfc c).clock (l ++ es_all) now)
           ((_root_.Link.Calls.rfc c).clock (l ++ es_all) now)) := by
-  have hmax_s3 : max s3.now.val now.val = s3.now.val := Nat.max_eq_left hnow_le
+  have hmax_s3 : max s3.now.val (min now.val (U64.max - 1)) = s3.now.val := Nat.max_eq_left hnow_le
   obtain ⟨q_r, hrun_r, hkept_r, inv_r, hsol_r, hcap_r, -⟩ := hrel_h
   constructor
   · intro out hout_len
@@ -7327,7 +7320,7 @@ theorem a1_dad_parts {c : _root_.Link.Calls.Config} {s3 : ArrayLink}
 
 private theorem arp_output_at {c : _root_.Link.Calls.Config}
     {emission : ArrayLink} {state : _root_.Link.Calls.State} (valid : StateInv c emission state)
-    (now : U64) (heldClock : now.val ≤ emission.now.val)
+    (now : U64) (heldClock : min now.val (U64.max - 1) ≤ emission.now.val)
     (ready : discovery.Link.ready_owed_offset Mem emission = ok emission.owed_len)
     (noNd : discovery.Link.nd_ready_len Mem emission emission.now = ok 0#usize)
     (recheck : Link.request_header Mem emission = ok (some ⟨MIN_FRAME, (), 0#usize⟩, emission)) :
@@ -7339,7 +7332,7 @@ private theorem arp_output_at {c : _root_.Link.Calls.Config}
       linkLayer.unsent emission now refusal =
         (do let (next, _) ← linkLayer.emit emission now scratch; ok next)) := by
   have noAdvance : Link.advance Mem emission now = ok emission := by
-    rw [advance_spec, ite_eq_right (by intro h; exact (Nat.not_lt_of_ge heldClock) h)]
+    rw [advance_spec, ite_eq_right (not_callNow_gt heldClock)]
   obtain ⟨length, dad, ns, _, rs, dadRead, nsRead, _, rsRead, lengthRead, -, -, -, -, -, readyIff⟩ :=
     LinkLayerNdWire.nd_ready_len_spec emission emission.now valid.own_len_le
   rw [noNd, ok.injEq] at lengthRead
@@ -7418,10 +7411,10 @@ private theorem build_emit_unsent {c : _root_.Link.Calls.Config}
         es_w.flatMap (_root_.Link.Calls.rfc c).up = [] ∧
         es_w.flatMap (_root_.Link.Calls.rfc c).down = [.frame (out'.val.map _root_.Link.ofWire)] ∧
         (∀ e ∈ es_w, (_root_.Link.Calls.rfc c).time e = none ∨
-          (_root_.Link.Calls.rfc c).time e = some (max s'.now.val now.val)) ∧
+          (_root_.Link.Calls.rfc c).time e = some (max s'.now.val (min now.val (U64.max - 1)))) ∧
         StateInv c s'' q'' ∧ SolicitAtInv s'' ∧
-        q''.arp.clock = max s'.now.val now.val ∧
-        (CleanAt c s' q_r (max s'.now.val now.val) → CleanAt c s'' q'' (max s'.now.val now.val)) ∧
+        q''.arp.clock = max s'.now.val (min now.val (U64.max - 1)) ∧
+        (CleanAt c s' q_r (max s'.now.val (min now.val (U64.max - 1))) → CleanAt c s'' q'' (max s'.now.val (min now.val (U64.max - 1)))) ∧
         FramesNotDad c es_w) :
     (∀ out : Slice U8, out.length = hd.len.val →
       ∃ s'' out' es', linkLayer.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
@@ -7511,11 +7504,11 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             (_root_.Link.Calls.rfc c).Finished (l ++ es))) := by
   obtain ⟨q, hrun, hkept, inv, hsol, hcap, hfresh⟩ := hrel
   have hclk := clock_eq_max hrun inv now
-  let now1 : U64 := if now > s.now then now else s.now
+  let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
-  have hnow1_val : now1.val = max s.now.val now.val := advance_now_val s now
+  have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
   have hle : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
-  have hnow_le_now1 : now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_right _ _
+  have hnow_le_now1 : min now.val (U64.max - 1) ≤ now1.val := by rw [hnow1_val]; exact le_max_right _ _
   -- Step 1: tick to `now1`
   obtain ⟨m_tick, hm_tick⟩ := _root_.Link.Calls.exists_missedAt c q.nd now1.val
   let q1 : _root_.Link.Calls.State := { q.at now1.val with nd := { q.nd with missedDeadline := m_tick } }
@@ -7526,7 +7519,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
   have inv1 : StateInv c s1 q1 :=
     (inv.tick now1 hle).with_missedDeadline m_tick (fun hm => hm_tick.mpr (Or.inl hm))
   have hsol1 : SolicitAtInv s1 := solicitAtInv_tick hsol now1
-  have hclean1 : CleanAt c s q (max s.now.val now.val) → CleanAt c s1 q1 now1.val := by
+  have hclean1 : CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s1 q1 now1.val := by
     intro hcl
     rw [← hnow1_val] at hcl
     have hcl_t := cleanAt_tick inv hle hcl
@@ -7612,16 +7605,16 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
   have hd13 : es13.flatMap (_root_.Link.Calls.rfc c).down = [] := by
     simp only [es13, List.flatMap_cons, List.flatMap_append, hd2, hd3, List.append_nil]; rfl
   have ht13 : ∀ e ∈ es13, (_root_.Link.Calls.rfc c).time e = none ∨
-      (_root_.Link.Calls.rfc c).time e = some (max s.now.val now.val) := by
+      (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1))) := by
     intro e he
     simp only [es13, List.mem_cons, List.mem_append] at he
     rcases he with rfl | h2 | h3
     · exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
     · simpa [hnow1_val] using ht2 e h2
     · simpa [hnow1_val] using ht3 e h3
-  have hclean13 : CleanAt c s q (max s.now.val now.val) → CleanAt c s3 q3 (max s.now.val now.val) :=
+  have hclean13 : CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s3 q3 (max s.now.val (min now.val (U64.max - 1))) :=
     fun hcl => by rw [← hnow1_val]; exact hclean3 (hclean2 (hclean1 hcl))
-  have hclk3 : q3.arp.clock = max s.now.val now.val := by rw [inv3.clock_eq, hs3_now, hnow1_val]
+  have hclk3 : q3.arp.clock = max s.now.val (min now.val (U64.max - 1)) := by rw [inv3.clock_eq, hs3_now, hnow1_val]
   -- Shared `deferred` helper (no-op default)
   have hdef_of : ∀ {s' : ArrayLink} {es_all : List _root_.Link.Calls.Ev},
       TopRel c s' (l ++ es_all) h →
@@ -7641,13 +7634,13 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         (_root_.Link.Calls.rfc c).above e = [] ∧ (_root_.Link.Calls.rfc c).up e = [] ∧
         (_root_.Link.Calls.rfc c).down e = [] ∧
         ((_root_.Link.Calls.rfc c).time e = none ∨
-          (_root_.Link.Calls.rfc c).time e = some (max s.now.val now.val))) →
+          (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1))))) →
       ((es13 ++ arpEvents).flatMap (_root_.Link.Calls.rfc c).below = [] ∧
         (es13 ++ arpEvents).flatMap (_root_.Link.Calls.rfc c).above = [] ∧
         (es13 ++ arpEvents).flatMap (_root_.Link.Calls.rfc c).up = [] ∧
         (es13 ++ arpEvents).flatMap (_root_.Link.Calls.rfc c).down = [] ∧
         ∀ e ∈ es13 ++ arpEvents, (_root_.Link.Calls.rfc c).time e = none ∨
-          (_root_.Link.Calls.rfc c).time e = some (max s.now.val now.val)) := by
+          (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1)))) := by
     intro arpEvents quiet
     refine ⟨?_, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, hb13, List.flatMap_eq_nil_iff.mpr (fun e found => (quiet e found).1), List.nil_append]
@@ -7661,29 +7654,29 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
   have arpClean : ∀ {before after : ArrayLink} {qAfter : _root_.Link.Calls.State},
       before.now = now1 → after.now = now1 → ArpPreservesNdAt c before.now q3 qAfter →
       StateInv c after qAfter →
-      CleanAt c s q (max s.now.val now.val) → CleanAt c after qAfter (max s.now.val now.val) := by
+      CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c after qAfter (max s.now.val (min now.val (U64.max - 1))) := by
     intro before after qAfter beforeClock afterClock stable valid clean
     have input := hclean13 clean
-    have beforeTime : before.now.val = max s.now.val now.val := by rw [beforeClock, hnow1_val]
+    have beforeTime : before.now.val = max s.now.val (min now.val (U64.max - 1)) := by rw [beforeClock, hnow1_val]
     have frame := stable input.1 (by rw [beforeTime]; exact input.2.1)
     exact cleanAt_of_not_overdue valid (by rw [afterClock, hnow1_val])
       (by rw [frame]; exact input.1) (by rw [frame]; exact input.2.1)
   have hfinish_none : ∀ {s' : ArrayLink} {q' : _root_.Link.Calls.State}
       {arpEvents : List _root_.Link.Calls.Ev}
       (inv' : StateInv c s' q') (hsol' : SolicitAtInv s')
-      (hclk' : q'.arp.clock = max s.now.val now.val)
+      (hclk' : q'.arp.clock = max s.now.val (min now.val (U64.max - 1)))
       (hs'_now : s'.now = now1)
       (hs'_owed : s'.owed = s3.owed ∧ s'.owed_start = s3.owed_start ∧ s'.owed_len = s3.owed_len ∧
         s'.nd = s3.nd ∧ s3.owed_up_len.val ≤ s'.owed_up_len.val ∧
         (s'.due = core.num.U64.MAX → s3.owed_len.val = 0 ∨ s3.due = core.num.U64.MAX))
-      (hclean' : CleanAt c s q (max s.now.val now.val) → CleanAt c s' q' (max s.now.val now.val))
+      (hclean' : CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' q' (max s.now.val (min now.val (U64.max - 1))))
       (hprep_eq : linkLayer.prepare s now = ok (none, s'))
       (arpRun : Machines.Rfc.Runs (fun x => x = q3) (_root_.Link.Calls.Step c) arpEvents q')
       (quiet : ∀ e ∈ arpEvents, (_root_.Link.Calls.rfc c).below e = [] ∧
         (_root_.Link.Calls.rfc c).above e = [] ∧ (_root_.Link.Calls.rfc c).up e = [] ∧
         (_root_.Link.Calls.rfc c).down e = [] ∧
         ((_root_.Link.Calls.rfc c).time e = none ∨
-          (_root_.Link.Calls.rfc c).time e = some (max s.now.val now.val))),
+          (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1))))),
       ∃ o s_out es_out, linkLayer.prepare s now = ok (o, s_out) ∧
         TopRel c s_out (l ++ es_out) h ∧
         (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es_out ∧
@@ -7784,7 +7777,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       (recheck : Link.request_header Mem emission = ok (some ⟨MIN_FRAME, (), 0#usize⟩, emission))
       (index : Usize) (wanted : Link.wanted Mem emission emission.now = ok index)
       (within : index.val < 8) := by
-    have heldClock : now.val ≤ emission.now.val := by rw [clock]; exact hnow_le_now1
+    have heldClock : min now.val (U64.max - 1) ≤ emission.now.val := by rw [clock]; exact hnow_le_now1
     have frameLength : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
     have output := arp_output_at valid now heldClock ready noNd recheck
     exact hbuild_emit_unsent ⟨MIN_FRAME, (), 0#usize⟩ rel (by dsimp only; omega)
@@ -7798,8 +7791,8 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         have sol : SolicitAtInv final := solicitAtInv_of_rsFields (congrArg rsFields sameNd) sol_r
         have emitted : linkLayer.emit emission now out = ok (final, data) :=
           (output.1 out).trans write
-        have atNow : max emission.now.val now.val = emission.now.val := Nat.max_eq_left heldClock
-        have clock' : post.arp.clock = max emission.now.val now.val := by
+        have atNow : max emission.now.val (min now.val (U64.max - 1)) = emission.now.val := Nat.max_eq_left heldClock
+        have clock' : post.arp.clock = max emission.now.val (min now.val (U64.max - 1)) := by
           rw [atNow]
           have endTime := runs_clock_eq_latest (runs_append hrun_r run)
           have logTime := Machines.Calls.latest_le_of_at (r := _root_.Link.Calls.rfc c)
@@ -7840,10 +7833,10 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     rw [htm, Std.bind_ok, hpr, Std.bind_ok, hready, Std.bind_ok]
   have hadv3 : fictionet_layer_link.Link.advance Mem s3 now = ok s3 := by
     rw [advance_spec]
-    have hnot : ¬ (now > s3.now) := by
+    have hnot : ¬ (callNow now > s3.now) := by
       intro h
-      have hlt : s3.now.val < now.val := h
-      rw [hs3_now] at hlt; omega
+      have hlt : s3.now.val < (callNow now).val := h
+      rw [hs3_now, callNow_val] at hlt; omega
     simp only [hnot, ↓reduceIte]
   by_cases hreq_eq : ready = s3.owed_len
   · -- Branch A: no owed frame ready; check `nd_ready_len` then `request_header`
@@ -7872,7 +7865,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         intro hd' hhd; cases hhd
         have hlen_s3 : discovery.Link.nd_ready_len Mem s3 s3.now = ok len := by
           rw [hs3_now]; exact hlen_ok
-        have hnow_le3 : now.val ≤ s3.now.val := by rw [hs3_now]; exact hnow_le_now1
+        have hnow_le3 : min now.val (U64.max - 1) ≤ s3.now.val := by rw [hs3_now]; exact hnow_le_now1
         by_cases hdr : ∃ dad, discovery.Link.ready_dad Mem s3 s3.now = ok dad ∧ dad.val < s3.nd.own_len.val
         · obtain ⟨dad, hdad, hdlt⟩ := hdr
           obtain ⟨hemit_part, hunsent_part⟩ :=
@@ -7928,13 +7921,13 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           rw [hreq] at hprep_prefix
           have seedClock : s3d.now = now1 := hs3_now
           have stateClock : s4.now = now1 := by rw [fields, seedClock]
-          have invClock : q4.arp.clock = max s.now.val now.val := by rw [inv4.clock_eq, stateClock, hnow1_val]
+          have invClock : q4.arp.clock = max s.now.val (min now.val (U64.max - 1)) := by rw [inv4.clock_eq, stateClock, hnow1_val]
           have hsol4 : SolicitAtInv s4 := by rw [fields]; exact hsol3d
           have quiet : ∀ e ∈ arpEvents, (_root_.Link.Calls.rfc c).below e = [] ∧
               (_root_.Link.Calls.rfc c).above e = [] ∧ (_root_.Link.Calls.rfc c).up e = [] ∧
               (_root_.Link.Calls.rfc c).down e = [] ∧
               ((_root_.Link.Calls.rfc c).time e = none ∨
-                (_root_.Link.Calls.rfc c).time e = some (max s.now.val now.val)) := by
+                (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1)))) := by
             intro e found
             simpa only [seedClock, hnow1_val] using silent e found
           have clean := arpClean seedClock stateClock stable inv4
@@ -7992,13 +7985,13 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         rw [hreq] at hprep_prefix
         have seedClock : s3.now = now1 := hs3_now
         have stateClock : s4.now = now1 := by rw [fields, seedClock]
-        have invClock : q4.arp.clock = max s.now.val now.val := by rw [inv4.clock_eq, stateClock, hnow1_val]
+        have invClock : q4.arp.clock = max s.now.val (min now.val (U64.max - 1)) := by rw [inv4.clock_eq, stateClock, hnow1_val]
         have hsol4 : SolicitAtInv s4 := by rw [fields]; exact hsol3
         have quiet : ∀ e ∈ arpEvents, (_root_.Link.Calls.rfc c).below e = [] ∧
             (_root_.Link.Calls.rfc c).above e = [] ∧ (_root_.Link.Calls.rfc c).up e = [] ∧
             (_root_.Link.Calls.rfc c).down e = [] ∧
             ((_root_.Link.Calls.rfc c).time e = none ∨
-              (_root_.Link.Calls.rfc c).time e = some (max s.now.val now.val)) := by
+              (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1)))) := by
           intro e found
           simpa only [seedClock, hnow1_val] using silent e found
         have clean := arpClean seedClock stateClock stable inv4
@@ -8124,7 +8117,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         change (do let (self2, _) ← linkLayer.emit s3 s3.now s_scr; ok self2) = ok s''
         rw [hemit_now, Std.bind_ok]; rfl)
       (fun q_r hrun_r inv_r hsol_r hfresh_r out hout_len => by
-        have hmax_s3 : max s3.now.val now.val = s3.now.val :=
+        have hmax_s3 : max s3.now.val (min now.val (U64.max - 1)) = s3.now.val :=
           Nat.max_eq_left (by rw [hs3_now]; exact hnow_le_now1)
         cases hitem_case : item with
         | Arp arp =>
@@ -8322,11 +8315,11 @@ private theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : Top
       LinkLayerWakeProgress.linkBurst s'' < LinkLayerWakeProgress.linkBurst s ∨
       (LinkLayerWakeProgress.linkBurst s'' ≤ LinkLayerWakeProgress.linkBurst s ∧
         LinkLayerWakeProgress.dadRetryRank s'' < LinkLayerWakeProgress.dadRetryRank s)) := by
-  let now1 : U64 := if now > s.now then now else s.now
+  let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
-  have hnow1_val : now1.val = max s.now.val now.val := advance_now_val s now
+  have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
   have hle : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
-  have hnow_le_now1 : now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_right _ _
+  have hnow_le_now1 : min now.val (U64.max - 1) ≤ now1.val := by rw [hnow1_val]; exact le_max_right _ _
   have inv1 : StateInv c s1 (q.at now1.val) := inv.tick now1 hle
   have hsol1 : SolicitAtInv s1 := solicitAtInv_tick hsol now1
   have hb1 : LinkLayerWakeProgress.linkBurst s1 = LinkLayerWakeProgress.linkBurst s :=
@@ -8372,7 +8365,7 @@ private theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : Top
   rw [hready, Std.bind_ok] at hprep
   have hadv3 : fictionet_layer_link.Link.advance Mem s3 now = ok s3 := by
     rw [advance_spec]
-    have hnot : ¬ (now > s3.now) := by intro h; have : s3.now.val < now.val := h; rw [hs3_now] at this; omega
+    have hnot : ¬ (callNow now > s3.now) := by intro h; have : s3.now.val < (callNow now).val := h; rw [hs3_now, callNow_val] at this; omega
     simp only [hnot, ↓reduceIte]
   by_cases hreq_eq : ready = s3.owed_len
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hreq_eq)] at hprep
@@ -8594,7 +8587,7 @@ private theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : Top
             rw [← hlen4_0]; exact hrl4
           have hadv4 : fictionet_layer_link.Link.advance Mem s4 now = ok s4 := by
             rw [advance_spec]
-            have hnot : ¬ (now > s4.now) := by intro h; have : s4.now.val < now.val := h; rw [hs4_now] at this; change s3.now.val < now.val at this; rw [hs3_now] at this; omega
+            have hnot : ¬ (callNow now > s4.now) := by intro h; have : s4.now.val < (callNow now).val := h; rw [hs4_now] at this; change s3.now.val < (callNow now).val at this; rw [hs3_now, callNow_val] at this; omega
             simp only [hnot, ↓reduceIte]
           obtain ⟨ready_d, hready_d, hready_d_le, -, hready_d_at⟩ :=
             LinkLayerProgress.ready_owed_offset_spec s4 inv4.owed_start_lt inv4.owed_len_le
@@ -8663,7 +8656,7 @@ private theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : Top
           obtain ⟨⟨s2', out2'⟩, hem, huns⟩ := bind_ok_elim huns
           simp only [uncurry_apply_pair, ok.injEq] at huns; subst huns
           have hem' : linkLayer.emit s4 now s_scr = ok (s2', out2') := by
-            rw [← emit_eq_at_now s4 now (by rw [hs4_now]; change now.val ≤ s3.now.val; rw [hs3_now]; exact hnow_le_now1)]; exact hem
+            rw [← emit_eq_at_now s4 now (by rw [hs4_now]; change min now.val (U64.max - 1) ≤ s3.now.val; rw [hs3_now]; exact hnow_le_now1)]; exact hem
           exact Or.inl (hemit_lt s_scr s2' out2' hem')
     · -- Branch A3: `s1.now < s3.due`, ARP request
       rw [ite_eq_right_of_eq_false _ _ (eq_false hge_due)] at hprep
@@ -8739,7 +8732,7 @@ private theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : Top
         obtain ⟨hdad_eq, hns_eq, hrs_f⟩ := hiff0'.mp hlen0
         have hadv4 : fictionet_layer_link.Link.advance Mem s4 now = ok s4 := by
           rw [advance_spec]
-          have hnot : ¬ (now > s4.now) := by intro h; have : s4.now.val < now.val := h; rw [hs4_now, hs3_now] at this; omega
+          have hnot : ¬ (callNow now > s4.now) := by intro h; have : s4.now.val < (callNow now).val := h; rw [hs4_now, hs3_now, callNow_val] at this; omega
           simp only [hnot, ↓reduceIte]
         obtain ⟨ready4, hready4, hready4_le, -, hready4_at⟩ :=
           LinkLayerProgress.ready_owed_offset_spec s4 inv4.owed_start_lt inv4.owed_len_le
@@ -8960,9 +8953,9 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
   · -- Clause 3: `prepare = none` never increases `rank`
     intro s l h now s' hrel hprep
     obtain ⟨q, -, -, inv, -, -, -⟩ := hrel
-    let now1 : U64 := if now > s.now then now else s.now
+    let now1 : U64 := if callNow now > s.now then callNow now else s.now
     let s1 : ArrayLink := { s with now := now1 }
-    have hnow1_val : now1.val = max s.now.val now.val := advance_now_val s now
+    have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
     have hle : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
     have inv1 : StateInv c s1 (q.at now1.val) := inv.tick now1 hle
     have hrk1 : deps.rank s1 ≤ deps.rank s := deps.rank_advance_le s now1 hle

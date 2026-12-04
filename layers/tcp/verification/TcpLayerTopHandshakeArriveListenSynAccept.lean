@@ -458,7 +458,7 @@ theorem arrive_transport_listen_syn_with_records {M Bf Rn Rw Ow : Type} {mem : m
     { source := tcpToAddr srcA, destination := tcpToAddr dstA, s := segIn, seg := seg }
   have ht_eff : t = eff.val := by
     rw [heff, hRel.clock_inv.clock_eq]
-    show max now.val (r.latest l) = max (r.latest l) now.val; exact Nat.max_comm _ _
+    show max (callTime now) (r.latest l) = max (r.latest l) (callTime now); exact Nat.max_comm _ _
   have rowFacts :=
     @accept_syn_row_wf M Bf Rn Rw Ow mem laws config key s cs l at_ row row'
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted

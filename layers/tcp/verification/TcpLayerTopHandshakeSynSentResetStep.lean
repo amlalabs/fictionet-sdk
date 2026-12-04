@@ -83,7 +83,7 @@ theorem synSent_reset_step_rel {M Bf Rn Rw Ow : Type}
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key)
       tcpEndpointConfig inc.agreed (entries inc.log) x)
     -- Host-state update on `s'`:
-    (hs'_clk : s'.clock.val = max now.val s.clock.val)
+    (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_owed : s'.owed = s.owed)
     (hs'_start : s'.owed_start = s.owed_start)
     (hs'_len : s'.owed_len = s.owed_len)

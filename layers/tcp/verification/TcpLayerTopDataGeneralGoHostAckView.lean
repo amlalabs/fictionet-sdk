@@ -53,7 +53,7 @@ def ackView {B E : Type} (x : conn.Conn B E) :=
     x.tx_max_len, x.rtt_config, x.timers.persist, x.timers.time_wait, x.incarnation.tw_at_far, x.state, x.ecn.timer_hold)
 
 /-- The established pre-FIN receive tail keeps the ACK view, RTT state,
-clock, retransmission deadline, Karn marker and timestamp agreement. -/
+clock, retransmission deadline, Karn marker, timestamp agreement, ISN and owed resend. -/
 theorem go_slice_ack_view_with_retransmit {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -85,9 +85,10 @@ theorem go_slice_ack_view_with_retransmit {B E : Type}
       c'.timers.retransmit = c2.timers.retransmit ∧
       TcpLayerTopDataGeneralGoTakesText.AckMove c.state c2.state ∧
       c'.karn = c2.karn ∧ c'.agreed.stamps = c2.agreed.stamps ∧
-      c'.incarnation.isn = c2.incarnation.isn := by
+      c'.incarnation.isn = c2.incarnation.isn ∧ c'.incarnation.resend = c2.incarnation.resend := by
   let view := fun x : conn.Conn B E =>
-    (ackView x, x.rtt, x.now, x.timers.retransmit, x.state, x.karn, x.agreed.stamps, x.incarnation.isn)
+    (ackView x, x.rtt, x.now, x.timers.retransmit, x.state, x.karn, x.agreed.stamps, x.incarnation.isn,
+      x.incarnation.resend)
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at this
     exact this
@@ -188,8 +189,9 @@ theorem go_slice_ack_view_with_retransmit {B E : Type}
     have karn : c6.karn = c5.karn := by rw [heq]
     have stamps : c6.agreed.stamps = c5.agreed.stamps := by rw [heq]
     have isn : c6.incarnation.isn = c5.incarnation.isn := by rw [heq]
+    have resend : c6.incarnation.resend = c5.incarnation.resend := by rw [heq]
     dsimp only [view]
-    rw [base, rtt, now, retransmit, state, karn, stamps, isn]
+    rw [base, rtt, now, retransmit, state, karn, stamps, isn, resend]
   obtain ⟨ao, ow, rfl⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } := by
     have hcl6 : c6.state ≠ .Closed := by rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
     cases hin : rxInWin c arv.segment
@@ -205,8 +207,9 @@ theorem go_slice_ack_view_with_retransmit {B E : Type}
   obtain ⟨retransmit, rest⟩ := Prod.mk.inj rest
   obtain ⟨state, rest⟩ := Prod.mk.inj rest
   obtain ⟨karn, rest⟩ := Prod.mk.inj rest
-  obtain ⟨stamps, isn⟩ := Prod.mk.inj rest
-  exact ⟨base, rtt, now, retransmit, h6st.trans_eq state.symm, karn, stamps, isn⟩
+  obtain ⟨stamps, rest⟩ := Prod.mk.inj rest
+  obtain ⟨isn, resend⟩ := Prod.mk.inj rest
+  exact ⟨base, rtt, now, retransmit, h6st.trans_eq state.symm, karn, stamps, isn, resend⟩
 
 #print axioms go_slice_ack_view_with_retransmit
 

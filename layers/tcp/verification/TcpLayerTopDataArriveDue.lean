@@ -60,7 +60,7 @@ theorem data_due_tick
       row.timers.wake.val < seq.FAR.val) :
     let eff := TcpLayerStepClock.effNow s now
     let clocked := TcpLayerStepClock.stepped s now
-    let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ closed after current events cs',
       Tcp.step_clock mem s now = ok (eff, clocked) ∧
       Tcp.tick_row_for_take mem clocked i eff = ok (closed, after) ∧

@@ -8,6 +8,7 @@ import TcpLayerTopHandshakeOpenListen
 import TcpLayerTopDataRelOnTime
 import Endpoints
 import TcpLayerTopHandshakeOpenFlushReset
+import TcpLayerTopClockFrame
 
 /-! # TcpLayerTopHandshakeOpen: OPEN passive refused with the port in use -/
 
@@ -81,7 +82,7 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
   have hlat_eq : r.latest (l ++ [ev]) = t := latest_append_eq_clock l ev now rfl
   have hclk_eq : eff.val = r.latest (l ++ [ev]) := by
     rw [hlat_eq, heff, hRel.clock_inv.clock_eq]
-    show max (r.latest l) now.val = max now.val (r.latest l); exact Nat.max_comm _ _
+    show max (r.latest l) (callTime now) = max (callTime now) (r.latest l); exact Nat.max_comm _ _
   have hclk_le : s.clock.val ≤ eff.val := by rw [heff]; exact Nat.le_max_left _ _
   have hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta → ta ≤ t := fun a ha ta hta =>
     Nat.le_trans (hRel.clock_inv.host_time_le a ha ta hta) (by rw [hRel.clock_inv.clock_eq]; exact ht_ge)
@@ -314,27 +315,20 @@ theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
         open_first := by
           rw [hthl]
           exact hRel.open_first.append (NoActiveOpen.nonConn (by intro _ _ equal; simp [he] at equal))
-        clock_inv :=
-          { key_eq := hRel.clock_inv.key_eq
-            non_decreasing := hnd'
-            clock_eq := hclk_eq
-            host_time_le := fun e he' ta hta => by
+        clock_inv := by
+          refine hRel.clock_inv.frame [.log, .clock] ?_ ?_
+          · clock_same
+          · clock_rest
+            case clock_lt_far => show eff.val < seq.FAR.val; rw [heff]; exact hRel.clock_inv.max_call_lt_far now
+            case non_decreasing => exact hnd'
+            case clock_eq => exact hclk_eq
+            case host_time_le =>
+              intro e he' ta hta
               rw [hthl, List.mem_append, List.mem_singleton] at he'
               rcases he' with hmem | rfl
               · exact Nat.le_trans (hRel.clock_inv.host_time_le e hmem ta hta) hclk_le
               · simp only [he, HostEv.time, Option.some.injEq] at hta; subst hta
                 change t ≤ eff.val; rw [hclk_eq, hlat_eq]
-            owed_cap_pos := hRel.clock_inv.owed_cap_pos
-            owed_cap_ok := hRel.clock_inv.owed_cap_ok
-            owed_len_le := hRel.clock_inv.owed_len_le
-            owed_start_lt := hRel.clock_inv.owed_start_lt
-            turn_bound := hRel.clock_inv.turn_bound
-            deferred_clock := fun hne => Nat.le_trans (hRel.clock_inv.deferred_clock hne) hclk_le
-            row_now_le := fun i r0 hs => Nat.le_trans (hRel.clock_inv.row_now_le i r0 hs) hclk_le
-            row_ecn_hold_clock := fun i r0 hs =>
-              (hRel.clock_inv.row_ecn_hold_clock i r0 hs).clock_mono hclk_le
-            row_fresh_isn := fun i r0 hs =>
-              (hRel.clock_inv.row_fresh_isn i r0 hs).clock_mono hclk_le }
         host_queue :=
           { owed_match := by rw [howed_eq]; exact hRel.host_queue.owed_match
             deferred_rows_sync := hRel.host_queue.deferred_rows_sync

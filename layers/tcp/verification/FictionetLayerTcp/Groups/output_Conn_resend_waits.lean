@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_FirstHandoff
 public import FictionetLayerTcp.Groups.conn_Stamps
+public import FictionetLayerTcp.Groups.conn_FirstSynAck
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.conn_KeepAlive
@@ -344,7 +345,13 @@ def output.Conn.sent
                       send :=
                         { self4.incarnation.send with next := i1, max := i2 },
                       recv :=
-                        { self4.incarnation.recv with unacknowledged := 0#u8 }
+                        { self4.incarnation.recv with unacknowledged := 0#u8 },
+                      send_cold :=
+                        {
+                          self4.incarnation.send_cold
+                            with
+                            first_syn_ack := conn.FirstSynAck.Gone
+                        }
                   }
             } built.window
         else

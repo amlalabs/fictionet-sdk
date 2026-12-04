@@ -103,10 +103,12 @@ structure SynRecvDuePlusInputs {M Bf Rn Rw Ow : Type}
     TargetsRow mem after b slot current hasFin →
     current.state = .TimeWait →
     TcpLayerTopCloseSpec.isTimeWaitDue current
-      (if effNow s now > after.clock then effNow s now else after.clock) = false →
+      (if TcpLayerStepClock.clockAt (effNow s now) > after.clock then TcpLayerStepClock.clockAt (effNow s now)
+          else after.clock) = false →
     ¬ (current.user_timeout_at.val < seq.FAR.val ∧
       current.user_timeout_at.val ≤
-        (if effNow s now > after.clock then effNow s now else after.clock).val) →
+        (if TcpLayerStepClock.clockAt (effNow s now) > after.clock then TcpLayerStepClock.clockAt (effNow s now)
+          else after.clock).val) →
     DestinationUnicast b →
     current.incarnation.timers.retransmit = seq.FAR →
     (∀ cs1 inc1, ActiveRowInc mem laws after cs1 l' slot current inc1 →
@@ -144,10 +146,12 @@ theorem twOrdinary_of_twChallenge {M Bf Rn Rw Ow : Type}
       TargetsRow mem after b slot current hasFin →
       current.state = .TimeWait →
       TcpLayerTopCloseSpec.isTimeWaitDue current
-        (if effNow s now > after.clock then effNow s now else after.clock) = false →
+        (if TcpLayerStepClock.clockAt (effNow s now) > after.clock then TcpLayerStepClock.clockAt (effNow s now)
+          else after.clock) = false →
       ¬ (current.user_timeout_at.val < seq.FAR.val ∧
         current.user_timeout_at.val ≤
-          (if effNow s now > after.clock then effNow s now else after.clock).val) →
+          (if TcpLayerStepClock.clockAt (effNow s now) > after.clock then TcpLayerStepClock.clockAt (effNow s now)
+          else after.clock).val) →
       DestinationUnicast b →
       current.incarnation.timers.retransmit = seq.FAR →
       (∀ cs1 inc1, ActiveRowInc mem laws after cs1 l' slot current inc1 →

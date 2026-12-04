@@ -31,6 +31,7 @@ import TcpLayerTopTimersRowEmitResidualMinimalDefs
 import TcpLayerTopRowsInvPlusPrepareSent
 import TcpLayerTopRowsInvPlusPrepareEmitDefs
 import TcpLayerTopTimersRowTwLive
+import TcpLayerTopClockFrame
 
 /-! # TcpLayerTopRowsInvPlusPrepare: Layer.emit and Layer.unsent on a prepared row -/
 
@@ -262,11 +263,16 @@ theorem timer_row_emit_plus
       (TcpLayerTopTimersReset.calls_time_le_clock hci) hevs_time
   have hlat' : (tcpHostForm config.receive_bytes key).latest ((l ++ es) ++ evs) = t :=
     TcpLayerTopTimersTickShared.latest_append_const _ hci.clock_eq.symm hevs_time
-  have hClk'' : ClockInv mem laws config.receive_bytes key s'' ((l ++ es) ++ evs) :=
-    { key_eq := by rw [hs''_key]; exact hci.key_eq
-      non_decreasing := hnd'
-      clock_eq := by rw [hs''_clk, hlat']
-      host_time_le := fun e he ta hta => by
+  have hClk'' : ClockInv mem laws config.receive_bytes key s'' ((l ++ es) ++ evs) := by
+    refine hci.frame [.log, .clock, .turn, .count, .rows] ?_ ?_
+    · clock_same
+      case clockLe => rw [hs''_clk]
+    · clock_rest
+      case clock_lt_far => rw [hs''_clk]; exact hci.clock_lt_far
+      case non_decreasing => exact hnd'
+      case clock_eq => rw [hs''_clk, hlat']
+      case host_time_le =>
+        intro e he ta hta
         rw [hs''_clk]
         rw [toHostLog_append, htoHost_evs, List.mem_append] at he
         rcases he with he | he
@@ -276,19 +282,15 @@ theorem timer_row_emit_plus
           change (TcpLayerTopTimersRowEmit.emitSentTag inc.pair tx more).ev.time = some ta at hta
           have ht_eq : (TcpLayerTopTimersRowEmit.emitSentTag inc.pair tx more).ev.time = some t := rfl
           rw [ht_eq] at hta; obtain rfl := Option.some.inj hta; exact le_refl _
-      owed_cap_pos := by rw [hs''_owed]; exact hci.owed_cap_pos
-      owed_cap_ok := by rw [hs''_owed]; exact hci.owed_cap_ok
-      owed_len_le := by rw [hs''_owed, hs''_ol]; exact hci.owed_len_le
-      owed_start_lt := by rw [hs''_owed, hs''_os]; exact hci.owed_start_lt
-      turn_bound := hs''_turn
-      deferred_clock := fun hm => by
-        rw [hs''_dm] at hm; rw [hs''_da, hs''_clk]; exact hci.deferred_clock hm
-      row_now_le := fun j r0 hs0 => by
+      case turn_bound => exact hs''_turn
+      case row_now_le =>
+        intro j r0 hs0
         rw [hs''_clk]
         rcases TcpLayerTopFrameHost.slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, hs_old⟩
         · subst j; subst r0; rw [hcore.now_eq]; exact hci.row_now_le at_ row hslot
         · exact hci.row_now_le j r0 hs_old
-      row_ecn_hold_clock := fun j r0 hs0 => by
+      case row_ecn_hold_clock =>
+        intro j r0 hs0
         rw [hs''_clk]
         rcases TcpLayerTopFrameHost.slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, previous⟩
         · subst j; subst r0
@@ -315,7 +317,8 @@ theorem timer_row_emit_plus
             apply rto_clock_near_max cap
             omega
         · exact hci.row_ecn_hold_clock j r0 previous
-      row_fresh_isn := fun j r0 hs0 => by
+      case row_fresh_isn =>
+        intro j r0 hs0
         rw [hs''_clk]
         rcases TcpLayerTopFrameHost.slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, previous⟩
         · subst j; subst r0
@@ -332,7 +335,7 @@ theorem timer_row_emit_plus
           exact TcpLayerTopTimersRowEmit.SentCorePreserved.freshIsnClock hcore
             (by rw [cursor.max_val]; exact Nat.le_max_right _ _) issMax
             (hci.row_fresh_isn at_ row hslot) (Nat.le_refl _)
-        · exact hci.row_fresh_isn j r0 previous }
+        · exact hci.row_fresh_isn j r0 previous
   have hPairs : TcpLayerTopFrameHost.ChangedPairs mem s'' at_ row' :=
     TcpLayerTopTimersRowEmit.changedPairs_of_fourTuple hStep hRows hcore ready0.live
   have hRows'' : RowsInv mem laws config key s'' cs' ((l ++ es) ++ evs) :=

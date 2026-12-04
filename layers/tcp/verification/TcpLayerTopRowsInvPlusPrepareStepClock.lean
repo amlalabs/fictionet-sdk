@@ -400,7 +400,7 @@ theorem step_clock_rel_with_reads_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInvPlus mem laws config key s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
-    let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     Tcp.step_clock mem s now = ok (effNow s now, stepped s now) ∧
     (stepped s now).rows = s.rows ∧
     (stepped s now).clock = effNow s now ∧
@@ -428,7 +428,7 @@ theorem step_clock_rel_with_reads_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
 /-- Unconditional `TcpTopInvPlus` preservation across `Tcp.step_clock`. -/
 theorem step_clock_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h) :
-    let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     TcpTopInvPlus mem laws config key (stepped s now) (l ++ es) h ∧
     (tcpHostForm config.receive_bytes key).At
       ((tcpHostForm config.receive_bytes key).clock l now) es ∧

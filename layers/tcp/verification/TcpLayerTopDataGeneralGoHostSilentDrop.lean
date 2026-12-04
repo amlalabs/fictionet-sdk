@@ -49,7 +49,7 @@ theorem take_general_silent_drop_row {M Bf Rn Rw Ow : Type}
       decoded.fields.destination_port = ok (some at_))
     (hslot : SlotSome mem s at_ c)
     (hest : c.state = .Established)
-    (hnow : c.now.val = max now.val s.clock.val)
+    (hnow : c.now.val = max (callTime now) s.clock.val)
     (hquiet : ((c.timers.wake <= c.now) && (c.timers.wake < seq.FAR)) = false)
     (hfar : ((c.now = seq.FAR) && c.incarnation.tw_at_far) = false)
     (htx : RingWf (bufLaw laws) c.send_buffer)
@@ -140,7 +140,7 @@ theorem take_general_silent_drop_step_rel {M Bf Rn Rw Ow : Type}
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (env : TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws)
       row inc.agreed inc.proto rs)
-    (hnow : row.now.val = max now.val s.clock.val)
+    (hnow : row.now.val = max (callTime now) s.clock.val)
     (source : ∃ sf, Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, sf) ∧
       TcpLayerTopDataGeneralDefs.TcpObsEq mem sf { s with clock := row.now })
     (hdrop : x.d.action = .dropSilent) (hce : x.d.ceHonored = false)

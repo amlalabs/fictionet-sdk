@@ -421,7 +421,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (now : U64) (below : fictionet_interface_frames.Wire (Slice U8))
     (harp_full : ∀ (f : _root_.Link.Eth.Frame) (sub : Slice U8) (q1 : _root_.Link.Calls.State),
-      let s1 : ArrayLink := { s with now := if now > s.now then now else s.now }
+      let s1 : ArrayLink := { s with now := if callNow now > s.now then callNow now else s.now }
       StateInv c s1 q1 →
       s1.owed_len.val = 8 →
       _root_.Link.Eth.Receives (below.bytes.val.map _root_.Link.ofWire) (.ok f) →
@@ -443,7 +443,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         StateInv c s' q')
     (hdisc : ∀ (f : _root_.Link.Eth.Frame) (srcMac : Std.Array U8 6#usize) (sub : Slice U8)
         (q1 : _root_.Link.Calls.State),
-      let s1 : ArrayLink := { s with now := if now > s.now then now else s.now }
+      let s1 : ArrayLink := { s with now := if callNow now > s.now then callNow now else s.now }
       StateInv c s1 q1 →
       _root_.Link.Eth.Receives (below.bytes.val.map _root_.Link.ofWire) (.ok f) →
       c.station.recog.Recognizes f.dst → f.tag = none →
@@ -471,12 +471,12 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         (match a with | .Up x => [readToIp x] | _ => []) ∧
       (es.flatMap (_root_.Link.Calls.rfc c).down) = [] ∧
       (∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
-        (_root_.Link.Calls.rfc c).time e = some (max s.now.val now.val)) ∧
+        (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1)))) ∧
       StateInv c s' q' := by
   let b : _root_.Link.Bytes := below.bytes.val.map _root_.Link.ofWire
-  let now1 : U64 := if now > s.now then now else s.now
+  let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
-  have hnow1_val : now1.val = max s.now.val now.val := advance_now_val s now
+  have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
   have hnow_le : s.now.val ≤ now1.val := by rw [hnow1_val]; exact le_max_left _ _
   have hs_eth : { s with medium := Medium.Ethernet } = s := by
     cases s with
@@ -523,7 +523,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Mem s now below = _
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
     have hmed : s.medium = .Ethernet := inv.medium
-    simp only [hmed, Std.bind_tc_ok, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hs_eth, advance_spec, s1, now1]
+    simp only [hmed, Std.bind_tc_ok, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hs_eth, call_time_eq, callNow_callNow, advance_spec, s1, now1]
     rfl
   rw [harrive_unfold]
   obtain ⟨dec_out, hdec, hreceives⟩ := LinkRfc.eth_receives_rfc below.bytes

@@ -323,7 +323,7 @@ theorem go_slice_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have hle := (hwf.connected hft).next_le_edge
   have hedge := (hwf.connected hft).edge_lt_limit
   have hroom := (hwf.connected hft).window_storage
-  obtain ⟨view, rtt, -, -, -, -, -, isnView⟩ :=
+  obtain ⟨view, rtt, -, -, -, -, -, isnView, -⟩ :=
     go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring hwf.early_runs
       hroom hle (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
   exact (go_ack_slot_rest hRows hslot env hgo hest hkf1 view rtt isnView).1

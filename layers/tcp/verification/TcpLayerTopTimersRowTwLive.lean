@@ -3,6 +3,7 @@ import TcpLayerStepClock
 import TcpLayerTopTimersProgress
 import TcpLayerTopTimersReset
 import TcpLayerTopTimersTickRelCalm
+import TcpLayerRetransAllowed
 
 /-! # The prepared row is live in TIME-WAIT (`TcpLayerTopTimersRowTwLive`)
 
@@ -149,7 +150,7 @@ theorem plan_row_keep {B E : Type}
         · obtain ⟨⟨allow, checked⟩, checkedRun, run⟩ := bind_ok_inv run
           simp only [uncurry_apply_pair] at run
           obtain ⟨actualAllow, actual, actualRun, denied, allowed⟩ :=
-            TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec bR bM eR eM restarted now
+            TcpLayerRetransAllowed.retransmission_allowed_spec bR bM eR eM restarted plan.flags now
           obtain ⟨sameAllow, sameRow⟩ := Prod.mk.inj (ok_inj (actualRun.symm.trans checkedRun))
           subst actualAllow
           subst actual
@@ -263,7 +264,7 @@ private theorem offerTail_keep
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (len : Usize)
     (row : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
-    (h : offerTail mem s at_ now row back = ok (some len, s1)) :
+    (h : offerTail mem s at_ (TcpLayerStepClock.clockAt now) row back = ok (some len, s1)) :
     s1.prepared = Prepared.Reset ∨ (s1.prepared = Prepared.Row at_ ∧ s1.clock = effNow s now ∧
     ∃ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some c) ∧
       TwKeep c row) := by
@@ -330,10 +331,11 @@ theorem offer_tw_live
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some r))
     (hr : RowTw mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst eff r)
-    (h : Tcp.offer mem s at_ asked = ok (some len, s1)) :
+    (h : Tcp.offer mem s at_ (TcpLayerStepClock.clockAt asked) = ok (some len, s1)) :
     s1.prepared = Prepared.Reset ∨ (s1.prepared = Prepared.Row at_ ∧ s1.clock = eff ∧
     ∃ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some c) ∧ TwLive eff c) := by
-  have hasked : asked.val ≤ eff.val := by rw [← heff, effNow_val]; omega
+  have hcall := TcpLayerStepClock.clockAt_val asked
+  have hasked : (TcpLayerStepClock.clockAt asked).val ≤ eff.val := by rw [← heff, effNow_val]; omega
   have hfar : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
   unfold Tcp.offer at h
   simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
@@ -349,8 +351,10 @@ theorem offer_tw_live
       apply UScalar.eq_of_val_eq
       rw [effNow_val]
       split at he2
-      · rename_i hlt; have hv := ok_inj he2; subst hv; have : asked.val < s.clock.val := hlt; omega
-      · rename_i hge; obtain rfl := ok_inj he2; have : ¬ asked.val < s.clock.val := hge; omega
+      · rename_i hlt; have hv := ok_inj he2; subst hv
+        have : (TcpLayerStepClock.clockAt asked).val < s.clock.val := hlt; omega
+      · rename_i hge; obtain rfl := ok_inj he2
+        have : ¬ (TcpLayerStepClock.clockAt asked).val < s.clock.val := hge; omega
     subst he2v
     by_cases hle : r.timers.wake <= e2
     · simp only [hle, ↓reduceIte] at h
@@ -473,7 +477,7 @@ private theorem unvisitedTw_step
   exact huv j row hj (by omega) hrow0
 
 private theorem effNow_between_tw (s s1 : Tcp M Bf Rn Rw Ow) (now : U64)
-    (h1 : s.clock.val ≤ s1.clock.val) (h2 : s1.clock.val ≤ max s.clock.val now.val) :
+    (h1 : s.clock.val ≤ s1.clock.val) (h2 : s1.clock.val ≤ max s.clock.val (callTime now)) :
     effNow s1 now = effNow s now := by
   apply UScalar.eq_of_val_eq
   rw [effNow_val, effNow_val]
@@ -496,7 +500,7 @@ private theorem choose_len_loop0_tw
       (seen.val < count.val → at_.val < count.val) →
       effNow s now = eff →
       UnvisitedTw mem s eff count at_ seen →
-      Tcp.choose_len_loop0 mem s now count at_ seen = ok (o, s1) →
+      Tcp.choose_len_loop0 mem s (TcpLayerStepClock.clockAt now) count at_ seen = ok (o, s1) →
       ∀ ridx, s1.prepared = Prepared.Row ridx → s1.clock = eff ∧
         ∃ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows ridx = ok (some c) ∧
           TwLive eff c := by
@@ -569,7 +573,7 @@ private theorem choose_rows_cold_loop_tw
       (seen.val < count.val → at_.val < count.val) →
       effNow s now = eff →
       UnvisitedTw mem s eff count at_ seen →
-      Tcp.choose_rows_cold_loop mem s now count at_ seen = ok (o, s1) →
+      Tcp.choose_rows_cold_loop mem s (TcpLayerStepClock.clockAt now) count at_ seen = ok (o, s1) →
       ∀ ridx len, o = some (ridx, len) → s1.clock = eff ∧
         ∃ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows ridx = ok (some c) ∧
           TwLive eff c := by
@@ -707,9 +711,10 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       TwLive (effNow s now) c := by
   have hRows := laws.rows
   unfold Tcp.choose_len at hcl
+  rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
   by_cases hcond : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = true
   · simp only [hcond, ↓reduceIte] at hcl
-    rw [step_clock_eq, bind_ok] at hcl; simp only [uncurry_apply_pair] at hcl
+    rw [TcpLayerStepClock.step_clock_clockAt, bind_ok] at hcl; simp only [uncurry_apply_pair] at hcl
     have hst_rows : (stepped s now).rows = s.rows := by unfold stepped; split <;> rfl
     have relSt := (TcpLayerTopTimersReset.step_clock_rel now rel).1
     obtain ⟨s2, hs2, hcl⟩ := bind_ok_inv hcl
@@ -776,9 +781,16 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
           obtain rfl := Prepared.Row.inj hprep
           have heff2 : effNow s2 (effNow s now) = effNow s now := by
+            have := TcpLayerStepClock.callTime_le (effNow s now)
             apply UScalar.eq_of_val_eq; rw [effNow_val, hs2_clk]; omega
+          have hcold' : Tcp.choose_rows_cold_loop mem s2 (TcpLayerStepClock.clockAt (effNow s now)) count at0
+              0#usize = ok (some p, s3) := by
+            have hlt := TcpLayerStepClock.effNow_lt_far s now rel.clock_inv.clock_lt_far
+            have hmax : U64.max = 18446744073709551615 := U64.max_eq
+            have hf : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+            rw [TcpLayerStepClock.clockAt_of_lt _ (by omega)]; exact hcold
           exact choose_rows_cold_loop_tw mem hRows (effNow s now) count.val s2 s3 (effNow s now) count at0
-            0#usize (some p) (by simp) (fun h0 => hat0_lt (by omega)) heff2 (huv0 at0) hcold p.1 p.2 rfl
+            0#usize (some p) (by simp) (fun h0 => hat0_lt (by omega)) heff2 (huv0 at0) hcold' p.1 p.2 rfl
       · have hdo_f : ((s2.deferred_mask &&& DEFERRED_OWED) != 0#u8) = false := Bool.eq_false_iff.mpr hdo
         simp only [hdo_f, Bool.false_eq_true, ↓reduceIte] at hcl
         obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
@@ -837,7 +849,8 @@ theorem prepare_row_tw_live {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} 
     ok (some hd, s') at prep
   unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at prep
   obtain ⟨⟨o, s1⟩, hcl, prep⟩ := bind_ok_inv prep; simp only [uncurry_apply_pair] at prep
-  obtain ⟨hclk_ge, _, _, _⟩ := choose_len_facts mem laws.rows s s1 now o count hcnt hcl
+  obtain ⟨hclk_ge, _, _, _⟩ := choose_len_facts mem laws.rows s s1 now o count hcnt
+    rel.clock_inv.clock_lt_far hcl
   cases o with
   | none => cases (Prod.mk.inj (ok_inj prep)).1
   | some len =>

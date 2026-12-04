@@ -6,6 +6,8 @@ import TcpLayerTopEmitRetransOutstanding
 import TcpLayerTopEmitRetransFresh
 import TcpLayerTopEmitRetransStallIdle
 import TcpLayerTopEmitRetransFreshR1
+import TcpLayerTopEmitRetransProbe
+import TcpLayerTopEmitRetransFreshProbe
 
 /-! # Row emit: `RowMatchesInc.retrans_sync` for the row after the segment goes out
 
@@ -106,12 +108,13 @@ theorem outstanding_since_kept
 
 /-- `Conn::sent` on the zero-window probe clock against the specification's probe count, with a
 zero send window: a non-SYN stream segment covering SND.UNA in the zero-window regime starts the
-clock at `now` when it was off (`sent_zwp`), and nothing else moves it. Donor:
-`TcpLayerTopRowEmitRecords.sent_probe_cases` (the clock is only started from `FAR`);
-`RowMatchesInc.snd_sync` and `probe_at_sync` read the regime off the row. -/
+clock at `now` when it was off (`sent_zwp`), and nothing else moves it. The native clock is
+`TcpLayerTopEmitRetransProbe.probe_since_sent`, its start test is the specification's by
+`probe_cond_iff`, and `now` is not `FAR` because the host clock is below it
+(`EmitSendCtx.hclock_far`). -/
 theorem probe_since_step
     (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
-    (hlt0 : row.send.una.val < row.send.max.val) (hw0 : row.send.window = 0#u64) :
+    (_hlt0 : row.send.una.val < row.send.max.val) (hw0 : row.send.window = 0#u64) :
     ((zeroWindowRegime inc.agreed inc.proto && !(emitTx s' row inc hd out' seg).seg.header.flags.syn &&
         streamSend inc.agreed inc.proto (emitTx s' row inc hd out' seg).seg &&
         occupies (emitTx s' row inc hd out' seg).seg (UInt32.ofNat row.send.una.val)) = true →
@@ -121,7 +124,22 @@ theorem probe_since_step
         streamSend inc.agreed inc.proto (emitTx s' row inc hd out' seg).seg &&
         occupies (emitTx s' row inc hd out' seg).seg (UInt32.ofNat row.send.una.val)) = false →
       row'.retrans.probe_since = row.retrans.probe_since) := by
-  sorry
+  have hs := TcpLayerTopEmitRetransProbe.probe_since_sent C
+  have hiff := TcpLayerTopEmitRetransProbe.probe_cond_iff C hw0
+  have hnow : row.now ≠ seq.FAR := fun e => by
+    have h := C.hclock_far
+    rw [← C.hnow, e] at h
+    exact Nat.lt_irrefl _ h
+  refine ⟨fun hc => ⟨fun hf => ⟨?_, hnow⟩, fun hf => ?_⟩, fun hc => ?_⟩
+  · obtain ⟨h1, h2, h3, h4⟩ := hiff.mp hc
+    rw [hs, ite_eq_left ⟨hw0, h1, h2, h3, h4, hf⟩]
+  · rw [hs]
+    exact ite_eq_right fun h => hf h.2.2.2.2.2
+  · rw [hs]
+    refine ite_eq_right fun h => ?_
+    have e := hiff.mpr ⟨h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1⟩
+    rw [hc] at e
+    exact Bool.false_ne_true e
 
 /-- SND.UNA is still outstanding in the specification's send state after the send. Donor:
 `RowMatchesInc.snd_sync` (SND.UNA, SND.NXT of the log before), `sndState_snoc_sent` and
@@ -287,13 +305,12 @@ theorem fresh_idle
 /-- **Clause 3, fresh stall**: the zero-window probe clock. With nothing outstanding and no
 deferred first segment the probe clock is off before the send (the ACK that emptied the flight
 cleared it) and this send starts it when it is a probe; a first segment the layer below deferred
-carries the clock `arm_deferred_first` started (`deferredRtoOrigin`). Donor: the `probeAfter`
-step inside `TcpLayerTopTimersRowEmitActive.retrans_sync_after_emit`
-(`deferredRtoOrigin_snoc_sent`, `probeTransmissions_snoc_sent`); the row side is
-`RowRecovery`'s deferred-origin clause (`TcpLayerTopRowRecovery.DeferredOriginRowInv`). -/
+carries the clock `arm_deferred_first` started (`deferredRtoOrigin`). The off clock is
+`RowRecovery`'s deferred-origin clause `idle_probe_far`
+(`TcpLayerTopEmitRetransFreshProbe.fresh_probe_of_idle_far`). -/
 theorem fresh_probe
     (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
-    (hmu : row.send.max.val = row.send.una.val) (hlt' : row'.send.una.val < row'.send.max.val) :
+    (hmu : row.send.max.val = row.send.una.val) :
     row'.send.window = 0#u64 →
       rtoProbeSince
           (Inc.appendOwn inc
@@ -301,8 +318,9 @@ theorem fresh_probe
           (entries (Inc.appendOwn inc
             [.entry (.sent (emitTx s' row inc hd out' seg) (rowSendMore row inc.pair))]).log)
           (UInt32.ofNat row'.send.una.val) =
-        (if row'.retrans.probe_since = seq.FAR then none else some row'.retrans.probe_since.val) := by
-  sorry
+        (if row'.retrans.probe_since = seq.FAR then none else some row'.retrans.probe_since.val) :=
+  TcpLayerTopEmitRetransFreshProbe.fresh_probe_of_idle_far C hmu
+    ((C.hrecRow.deferred_origin C.hft).idle_probe_far C.hft)
 
 /-- **Clause 4, fresh stall**: the R1 mark. With no deferred first handoff `Conn::sent` clears
 the mark (`sent_advised_cases`, first half: the timer is stopped or held with nothing
@@ -351,7 +369,7 @@ theorem fresh
       .retrans_sync := by
   dsimp only [Fld.holds]
   intro _ hlt'
-  exact ⟨fresh_stalled C hmu hlt', fresh_idle C hmu hlt', fresh_probe C hmu hlt',
+  exact ⟨fresh_stalled C hmu hlt', fresh_idle C hmu hlt', fresh_probe C hmu,
     fresh_r1 C hmu hlt'⟩
 
 /-! ## The field -/

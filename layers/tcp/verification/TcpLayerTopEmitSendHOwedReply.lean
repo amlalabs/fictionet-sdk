@@ -1,4 +1,5 @@
 import TcpLayerTopEmitSendCtx
+import TcpLayerTopOwedHeadUnsentSyn
 
 /-! # Row emit: the owed-replies clause of `SendRules`
 
@@ -134,6 +135,127 @@ theorem tw_max_ne_iss
     have hv : row.send.max.val = row.send.iss.val := congrArg UScalar.val hmax
     omega
 
+/-- A SYN sent with an `.ack n` at the head of the owed list is the `<SYN,ACK>` at ISS while our
+SYN is unacknowledged (`ReplyOk` `.ack`, call 22 of the 2026-12-03 rulings). The plan's SYN goes
+at SND.NXT = ISS (`syn_at_iss`, `syn_only_at_unacked`), so SND.UNA = ISS. Once our SYN has gone
+(ISS < SND.MAX) the log's ISS is the row's and its SYN is unacknowledged (`snd_sync`). Before it
+has gone the log has no SYN of ours (`unsent_syn_no_syns`), so no ISS, and along the valid log
+the owed list is then the `<SYN,ACK>` the peer's SYN demanded, behind resets only
+(`owedReplies_head_synAck_of_iss_none_le`); no reset is owed (`no_owed_rst`), so its head is not
+an `.ack`. -/
+theorem syn_ack_of_owed_ack
+    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    {n : UInt32} {rest : List Reply} (hO : owedReplies inc.agreed inc.proto = .ack n :: rest)
+    (hns : row.state ≠ .SynSent) (hs : seg.header.flags.syn = true) :
+    (sndState inc.agreed inc.proto).synAcked = false ∧
+      (sndState inc.agreed inc.proto).iss = some seg.header.seq ∧
+      seg.header.flags.fin = false ∧ seg.data = [] := by
+  obtain ⟨hfin0, hdata0⟩ := syn_no_fin_data C hs
+  have hbit : s'.built.plan.flags.val.testBit 1 = true := C.hsyn.symm.trans hs
+  obtain ⟨hseqIss, -, -⟩ := C.hff.syn_at_iss hbit
+  have hnext : row.incarnation.send.next = row.incarnation.send.iss :=
+    (C.hff.syn_only_at_unacked hbit).resolve_left hns
+  have hune := ((C.hRows.slot_wf at_ row C.hslot).connected C.hft).una_le_next
+  have hiu := C.ready.iss_una
+  have hin := C.ready.iss_next
+  have hnm := C.ready.next_max
+  have huna : row.send.una.val = row.send.iss.val := by
+    have hv := congrArg UScalar.val hnext
+    change row.send.next.val = row.send.iss.val at hv
+    omega
+  have hseq' : seg.header.seq = UInt32.ofNat row.send.iss.val := by
+    rw [C.hseq, hseqIss]
+  by_cases hmax : row.send.iss.val < row.send.max.val
+  · obtain ⟨hiss, -, -, hsa, -⟩ := C.hrm0.snd_sync C.hft hmax
+    refine ⟨?_, ?_, hfin0, hdata0⟩
+    · rw [hsa, huna]; simp
+    · rw [hiss, hseq']
+  · exfalso
+    have hmaxv : row.send.max.val = row.send.iss.val := by omega
+    have hnil := (C.hrm0.unsent_syn_no_syns C.hft hmaxv).1
+    have hissN := TcpLayerTopOwedHeadUnsentSyn.sndState_iss_none_of_ourSyns_nil inc.agreed
+      inc.proto hnil
+    obtain ⟨net0, -, -, het0⟩ :=
+      (C.hR.1 (slotRecordId at_ row) C.hrm0.in_names).2.2.2.2.2.2.2.2 inc
+        (by rw [C.hcs_nm]; simp)
+    have htk : inc.proto.take inc.proto.length = inc.proto := List.take_of_length_le (le_refl _)
+    have hd := TcpLayerTopOwedHeadUnsentSyn.owedReplies_head_synAck_of_iss_none_le
+      (p := inc.proto) het0.2.2.2.2.1 C.hrm0.not_ended inc.proto.length (le_refl _)
+      (Or.inr ⟨C.hrm0.not_awaiting_rst, C.hrm0.not_pending_abort⟩) (by rw [htk]; exact hissN)
+    rw [htk] at hd
+    rcases hd with ⟨-, hall⟩ | ⟨-, rsts, rest', how, hrsts⟩
+    · obtain ⟨o, ho⟩ := hall (.ack n) (by rw [hO]; exact List.mem_cons_self)
+      cases ho
+    · cases rsts with
+      | nil => rw [hO] at how; simp at how
+      | cons q qs =>
+        obtain ⟨o, ho⟩ := hrsts q List.mem_cons_self
+        apply C.hrm0.no_owed_rst o
+        rw [how, ho]; simp
+
+/-- The FIN bit masked alone is clear when neither SYN nor FIN is set. -/
+theorem and_fin_of_no_syn_fin {f : U8} (h : (f &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) :
+    (f &&& arrive.FIN) = 0#u8 := by
+  have hb := fin_bit_of_no_syn_fin h
+  apply UScalar.eq_of_val_eq
+  rw [UScalar.val_and]
+  have hf : arrive.FIN.val = 1 := by unfold arrive.FIN; rfl
+  rw [hf, Nat.and_one_is_mod]
+  rw [Nat.testBit_zero] at hb
+  have h0 : (0#u8).val = 0 := rfl
+  rw [h0]
+  simp only [decide_eq_false_iff_not] at hb
+  omega
+
+/-- An `.ackData` owed is answered at SND.NXT of the log without SYN (`ReplyOk` `.ackData`).
+Owed, it means SND.NXT = SND.MAX = SND.UNA past ISS and no resend owed (`owed_sync`, call 24
+of the 2026-12-03 rulings). The plan is no SYN: a SYN goes only at SND.NXT = ISS. A plan with
+text, SYN or FIN starts at SND.NXT (`plan_start`, no resend owed); any other is no keep-alive,
+which goes only with no ACK owed (`ka_exact`), so it starts at or above SND.NXT and at or below
+SND.MAX (`seq_le_max`). Either way at SND.MAX, the log's SND.NXT (`snd_sync`). -/
+theorem ack_data_of_owed
+    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (hmem : Reply.ackData ∈ owedReplies inc.agreed inc.proto) (hns : row.state ≠ .SynSent)
+    (hackF : seg.header.flags.ack = true)
+    (hRcv : RcvNxtOk inc.agreed inc.proto seg.header.ack) :
+    TcpProtoSpec.ReplyOk inc.agreed inc.proto seg .ackData := by
+  rcases C.hrm0.owed_sync C.hft .ackData hmem with ⟨n, hn, -⟩ | ⟨-, hao, hnm, hum, hres, hiu⟩ |
+    ⟨hs', -⟩
+  · cases hn
+  · have hum' := congrArg UScalar.val hum
+    have hnm' := congrArg UScalar.val hnm
+    have hmaxlt : row.send.iss.val < row.send.max.val := by omega
+    obtain ⟨-, -, hnxt, -⟩ := C.hrm0.snd_sync C.hft hmaxlt
+    have hsynF : seg.header.flags.syn = false := by
+      cases hs : seg.header.flags.syn with
+      | false => rfl
+      | true =>
+        exfalso
+        have hbit : s'.built.plan.flags.val.testBit 1 = true := C.hsyn.symm.trans hs
+        have hni := congrArg UScalar.val ((C.hff.syn_only_at_unacked hbit).resolve_left hns)
+        change row.send.next.val = row.send.iss.val at hni
+        omega
+    have hseqmax : s'.built.plan.seq.val = row.send.max.val := by
+      by_cases hocc : 0 < s'.built.plan.text.val ∨
+          (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8
+      · obtain ⟨hst, -⟩ := C.ready.plan_start hres hocc
+        rw [hst]; exact hnm'
+      · have htext : s'.built.plan.text = 0#u64 :=
+          UScalar.eq_of_val_eq (by
+            have := hocc; simp only [not_or, not_lt] at this; show s'.built.plan.text.val = 0; omega)
+        have hsf : (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
+          simp only [not_or, not_not] at hocc; exact hocc.2
+        have hle := C.ready.plan_facts.seq_le_max
+        refine Nat.le_antisymm hle (Nat.le_of_not_lt fun hlt => ?_)
+        have hlt' : s'.built.plan.seq.val < row.incarnation.send.next.val := by
+          change s'.built.plan.seq.val < row.send.next.val; omega
+        have hk := (C.ready.plan_facts.ka_exact hlt' htext (and_fin_of_no_syn_fin hsf)).2.2
+        change row.ack_owed = false at hk
+        rw [hao] at hk; cases hk
+    refine ⟨hackF, hsynF, C.hno_rst, ?_, hRcv⟩
+    rw [hnxt, C.hseq, hseqmax]
+  · cases hs'
+
 /-- **Owed-replies clause of `SendRules`** for the emitted segment. -/
 theorem owed_of_ctx
     (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
@@ -178,10 +300,7 @@ theorem owed_of_ctx
         refine ⟨hackF, ?_, C.hno_rst, ?_, hRcv, ?_⟩
         · cases hs : seg.header.flags.syn with
           | false => exact Or.inl rfl
-          | true =>
-            -- MISSING: the SYN,ACK sent with an `.ack n` at the head of the owed list must be in
-            -- the log's SYN-RECEIVED phase, at the log's ISS, with SEG.ACK = n.
-            sorry
+          | true => exact Or.inr (syn_ack_of_owed_ack C hO hns hs)
         · rw [C.hack hackF]; exact hle
         · intro hnone
           cases hs : seg.header.flags.syn with
@@ -189,9 +308,7 @@ theorem owed_of_ctx
           | false => exact no_iss_no_fin_data C hnone hs
       · cases hd'
       · cases hs'
-    | ackData =>
-      -- MISSING: `.ackData` owed means the segment goes at SND.NXT of the log (SND.MAX).
-      sorry
+    | ackData => exact ack_data_of_owed C hmem hns hackF hRcv
     | synAck =>
       rcases C.hrm0.owed_sync C.hft .synAck hmem with ⟨n, hn, -⟩ | ⟨hd', -⟩ | ⟨-, hni⟩
       · cases hn
@@ -201,10 +318,32 @@ theorem owed_of_ctx
         · by_cases htw : row.incarnation.state = .TimeWait
           · exact absurd hmax (tw_max_ne_iss C htw)
           · exact C.ready.unsent_syn hni hmax htw
-        · -- MISSING: our SYN has gone (ISS < SND.MAX) and SND.NXT = ISS; the plan is the
-          -- SYN,ACK unless the retransmission was denied (`check_retrans_r1_r2`, lib.rs
-          -- `plan_row`), which sends the owed ACK at SND.MAX instead.
-          sorry
+        · -- our SYN has gone (ISS < SND.MAX) with SND.NXT = ISS: the owed <SYN,ACK> is the first
+          -- one after the crossing SYN (`RowReads.first_syn_ack`), which the planner plans at ISS
+          -- and `retransmission_allowed` lets go whatever R2 says (`PreparedRowReady.first_syn_ack`)
+          have hiu := C.ready.iss_una
+          have hune := ((C.hRows.slot_wf at_ row C.hslot).connected C.hft).una_le_next
+          have huna : row.send.una = row.send.iss := by
+            apply UScalar.eq_of_val_eq
+            have hv := congrArg UScalar.val hni
+            change row.send.next.val = row.send.iss.val at hv
+            omega
+          have hlt : row.send.iss.val < row.send.max.val := by
+            have h1 := C.ready.iss_next
+            have h2 := C.ready.next_max
+            have hne : row.send.max.val ≠ row.send.iss.val := fun e => hmax (UScalar.eq_of_val_eq e)
+            omega
+          have hst : TcpLayerTopRowReads.SynUnackedState row.state := by
+            rcases (C.hRows.syn_una_iss_sync at_ row C.hslot C.hft).2 huna with e | e | e | e
+            · exact absurd e hns
+            · exact Or.inl e
+            · exact Or.inr (Or.inl e)
+            · exact Or.inr (Or.inr e)
+          have hfo := (C.hreads.first_syn_ack C.hft).1 hst huna hlt hmem
+          have htw : row.incarnation.state ≠ .TimeWait := by
+            intro e
+            rcases hst with h | h | h <;> (change row.incarnation.state = _ at h; rw [h] at e; cases e)
+          exact C.ready.first_syn_ack hfo hni htw
       have hs : seg.header.flags.syn = true := C.hsyn.trans hbit
       exact ⟨hs, hackF, C.hno_rst, (syn_no_fin_data C hs).1⟩
 

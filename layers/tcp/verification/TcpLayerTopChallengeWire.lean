@@ -894,7 +894,7 @@ theorem synRecv_dispatch_of_rowsInvPlus
       decoded.fields.destination_port = ok (some at_))
     (hslot : SlotSome mem s at_ row) (hsr : row.state = .SynReceived)
     (inactive : row.incarnation.send_cold.crossing ≠ .Awaited)
-    (hwake : ¬ (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR))
+    (hwake : ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR))
     (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
     (hsource_eq : segIn.facts.sourceUnspecified = unspecifiedSource (tcpToAddr srcA))
     (hnot_broadcast : segIn.facts.broadcastDestination = false)
@@ -1053,7 +1053,7 @@ theorem synRecv_dispatch_of_tcpTopInvPlus
       decoded.fields.destination_port = ok (some at_))
     (hslot : SlotSome mem s at_ row) (hsr : row.state = .SynReceived)
     (inactive : row.incarnation.send_cold.crossing ≠ .Awaited)
-    (hwake : ¬ (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR))
+    (hwake : ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR))
     (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
     (hsource_eq : segIn.facts.sourceUnspecified = unspecifiedSource (tcpToAddr srcA))
     (hnot_broadcast : segIn.facts.broadcastDestination = false)
@@ -1101,7 +1101,7 @@ theorem connected_synRecv_of_routes_of_tcpTopInvPlus
     (unsent : SynRecvRoute mem laws config key s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val))
     (due : SynRecvRoute mem laws config key s l h now
-      (fun row => row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR))
+      (fun row => row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR))
     (awaited : SynRecvRoute mem laws config key s l h now
       (fun row => row.incarnation.send_cold.crossing = .Awaited))
     (hco : ∀ (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row → row.state = .SynReceived →
@@ -1133,7 +1133,7 @@ theorem connected_synRecv_of_routes_of_tcpTopInvPlus
   case neg =>
     exact unsent proto dg src dst net bytes decoded sy slot row addresses network datagram decode
       unicast syns ignore find selected state (Nat.le_of_not_gt sent)
-  by_cases wake : row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR
+  by_cases wake : row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR
   · exact due proto dg src dst net bytes decoded sy slot row addresses network datagram decode
       unicast syns ignore find selected state wake
   by_cases pending : row.incarnation.send_cold.crossing = .Awaited

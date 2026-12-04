@@ -178,6 +178,8 @@ structure SentEndpointObl {M : Type} (net : Network) (lcfg : LocalConfig) (cfg :
     streamSend a (proj tr) x.seg = true →
     ∀ y, occupies x.seg y = true →
       outstanding (sndState a (proj tr)) y = true →
+      ¬ (x.seg.isSynAck = true ∧ (sndState a (proj tr)).iss = some y ∧
+        (ourSyns (proj tr)).any (·.isSynAck) = false) →
       ∀ r2, (thresholds cfg a tr y).2 = some r2 →
         (match r2 with
          | .count n => (effectiveTransmissions a tr y).1 < n
@@ -471,7 +473,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
     -- R1Ok
     · exact hobl.r1_ok
     -- R2Ok
-    · refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
+    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
       · have hj_le : j < tr.length + 1 := by
           have := (List.getElem?_eq_some_iff.mp hj).1; simpa [tr'] using this
         by_cases hjeq : j = tr.length
@@ -479,12 +481,12 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
           simp only [tr', e, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
             List.getElem?_cons_zero, Option.some.injEq, Entry.sent.injEq] at hj
           obtain ⟨rfl, rfl⟩ := hj
-          rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length] at hss hout hr2 ⊢
-          exact hobl.r2_new hss y hocc hout r2 hr2
+          rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length] at hss hout hsa hr2 ⊢
+          exact hobl.r2_new hss y hocc hout hsa r2 hr2
         · have hjlt : j < tr.length := by omega
           rw [List.getElem?_append_left hjlt] at hj
-          rw [List.take_append_of_le_length (by omega)] at hss hout hr2 ⊢
-          exact hR2.1 j z n hj hss y hocc hout r2 hr2
+          rw [List.take_append_of_le_length (by omega)] at hss hout hsa hr2 ⊢
+          exact hR2.1 j z n hj hss y hocc hout hsa r2 hr2
       · have hilt := lt_of_getElem?_snoc_ne hi (hne_tim ti)
         rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (by omega)] at heo hr2 hreach hpa

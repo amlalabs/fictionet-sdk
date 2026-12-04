@@ -11,6 +11,7 @@ import TcpLayerTopDataGeneralGoHostRtt
 import TcpLayerTopDataGeneralGoHostRto
 import TcpLayerTopDataGeneralGoHostColdMask
 import TcpLayerTopDataGeneralGoHostSlot
+import TcpLayerTopDataGeneralGoEarlyLast
 
 /-! # The processed row of an advancing ACK (`TcpLayerTopDataGeneralGoAdvRow`)
 
@@ -783,7 +784,7 @@ def advRowChanged : List TcpLayerTopFrame.Part :=
     .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed,
     .retransState, .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard,
     .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn,
-    .settingsRead, .crossing]
+    .settingsRead, .crossing, .resend, .recvColdLast]
 
 /-- **The fields an ACK of our SYN reads off the log it establishes** (`IssAdv`: the FIN-WAIT-1
 row a CLOSE in SYN-RECEIVED left, SND.UNA = ISS < SEG.ACK; RFC 9293 section 3.10.7.4,
@@ -918,6 +919,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       f ≠ .ack_allowance_sync → f ≠ .sent_before → f ≠ .rto_sync →
       f ≠ .retrans_timer_ge_lastSend → f ≠ .retrans_sync → f ≠ .urgent_sync →
       f ≠ .last_send_rto → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
+      f ≠ .early_last_newest →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- the other clauses of `ProcRowOk`
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig
@@ -1639,7 +1641,7 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       case agreed_scaling_sync =>
         change HasFourTuple c'.state → c'.state ≠ .SynSent →
           (c'.agreed.scaling = conn.Scaling.On ↔
-            (TcpProtoSpec.peerSyns inc'.proto).any (fun s => !s.wsValues.isEmpty) = true) ∧
+            TcpLayerTopInv.peerWsOffered (TcpProtoSpec.peerSyns inc'.proto) = true) ∧
           (c'.agreed.scaling = conn.Scaling.On →
             ∃ ps ∈ TcpProtoSpec.peerSyns inc'.proto, ∃ sc ∈ ps.wsValues,
               c'.agreed.send_shift.val = TcpProtoSpec.effectiveShift sc) ∧
@@ -1812,6 +1814,23 @@ theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
             obtain ⟨rs', h1, h2, -⟩ := h
             exact ⟨rs', by rw [o_rs]; exact h1, h2⟩)
           ht'.ne_synSent
+      case early_last_newest =>
+        obtain ⟨c5, c6, h6, stage, -, -, tailIn, tailOut⟩ :=
+          goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg hdisc hce hrst hsyn hack hgo
+            hrun hest.takesText hest.kept hrfin hgeometry history hfin hverd hce_back hbytes hdata
+            samp hsamp
+        have rowEq := tail_any_frame tailIn tailOut
+        obtain ⟨krecv, -, -, kmove, -, -, -, -, -, -, -, -, -, -, -, -, -, kbuf, kearly, kfin, -⟩ :=
+          stage
+        have hnss : c.state ≠ .SynSent := by
+          rcases hest.takesText with e | e | e <;> rw [e] <;> exact nofun
+        obtain ⟨rs1, hrs1, -, -, hkept, -, hsa, -⟩ := hmatch0.rcv_sync hft hnss
+        exact TcpLayerTopDataGeneralGoEarlyLast.earlyLastNewest_of_text (bufLaw laws)
+          (runsLaw laws) h6 krecv kbuf kearly kfin (kmove.takesText hest.takesText) hrfin
+          (by rw [hx]; exact hseg) hno_syn hwf.recv_ring hwf.early_runs
+          (hwf.connected hft).window_storage env.next_lo hle (by omega) env.wnd_le
+          (by rw [hx]; rfl) (by rw [hx]; rfl) env.peer_syn hrs1 (hkept hrfin) hsa hproto hagreed
+          (fun e he => by obtain ⟨t, rfl⟩ := hws e he; rfl) (by rw [rowEq]) (by rw [rowEq])
       all_goals (apply hfields <;> intro hcontra <;> cases hcontra)
     rw [hid, hinc'] at hrest ⊢
     by_cases hmv : TcpLayerTopFrame.FinAckMove c.state c'.state = true

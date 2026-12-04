@@ -304,11 +304,11 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
       cases hzn
       rw [take_snoc_le tr _ (le_refl _), List.take_length, hss_false] at hss2; cases hss2
   -- R2Ok
-  · refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
+  · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
     · by_cases hjlt : j < tr.length
       · rw [getElem?_snoc_lt hjlt] at hj
-        rw [take_snoc_le tr _ (by omega)] at hss hout hr2 ⊢
-        exact hR2.1 j z n hj hss y hocc hout r2 hr2
+        rw [take_snoc_le tr _ (by omega)] at hss hout hsa hr2 ⊢
+        exact hR2.1 j z n hj hss y hocc hout hsa r2 hr2
       · have hjeq : j = tr.length := by
           have := (List.getElem?_eq_some_iff.mp hj).1; simp [tr'] at this; omega
         subst hjeq
@@ -1287,11 +1287,11 @@ private theorem endpoint_snoc_close_early_core
   -- R1Ok
   · exact r1Ok_snoc_nonSend cfg a tr e hne_sent hR1
   -- R2Ok
-  · refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
+  · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
     · have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent z n).symm
       rw [getElem?_snoc_lt hjlt] at hj
-      rw [take_snoc_le tr e (by omega)] at hss hout hr2 ⊢
-      exact hR2.1 j z n hj hss y hocc hout r2 hr2
+      rw [take_snoc_le tr e (by omega)] at hss hout hsa hr2 ⊢
+      exact hR2.1 j z n hj hss y hocc hout hsa r2 hr2
     · have hilt := lt_of_getElem?_snoc_ne hi (hne_tim ti).symm
       rw [getElem?_snoc_lt hilt] at hi
       rw [take_snoc_le tr e (by omega)] at heo hr2 hreach hpa

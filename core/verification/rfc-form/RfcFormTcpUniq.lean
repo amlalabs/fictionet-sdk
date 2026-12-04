@@ -525,7 +525,7 @@ theorem agreedOk_rcvShift_eq {v₁ v₂ : IpVersion} {r : Nat} {p₁ p₂ : List
     (h1 : AgreedOk v₁ r p₁ a₁) (h2 : AgreedOk v₂ r p₂ a₂)
     (hrel : ProtoRel p₁ p₂) (hws : SynsWsConsistent p₁)
     (hhs : handshakeSeen p₁ = true) (hwsSeen : windowScaleSeen p₁ = true) :
-    a₁.rcvShift = r ∧ a₂.rcvShift = r := by
+    a₁.rcvShift = a₂.rcvShift := by
   have hhs2 : handshakeSeen p₂ = true := by rw [← handshakeSeen_protoRel hrel]; exact hhs
   have hws2 : windowScaleSeen p₂ = true := by rw [← windowScaleSeen_protoRel hrel]; exact hwsSeen
   have hcr : crossingSyns p₂ = crossingSyns p₁ := (crossingSyns_protoRel hrel).symm
@@ -536,9 +536,15 @@ theorem agreedOk_rcvShift_eq {v₁ v₂ : IpVersion} {r : Nat} {p₁ p₂ : List
   cases hcs : crossingSyns p₁ with
   | true =>
     rw [hcs, hwsSeen] at ha1
-    rw [hcr, hcs, hws2] at ha2
+    rw [hcr, hcs, hws2, hp] at ha2
     simp only [↓reduceIte] at ha1 ha2
-    exact ⟨ha1.1, ha2.1⟩
+    split at ha1
+    · rename_i hi
+      simp only [hi, ↓reduceIte] at ha2
+      exact ha1.1.trans ha2.1.symm
+    · rename_i hi
+      simp only [hi, Bool.false_eq_true, ↓reduceIte] at ha2
+      exact ha1.1.trans ha2.1.symm
   | false =>
     obtain ⟨hwo, hwp⟩ := hws hcs
     unfold windowScaleSeen at hwsSeen
@@ -561,7 +567,7 @@ theorem agreedOk_rcvShift_eq {v₁ v₂ : IpVersion} {r : Nat} {p₁ p₂ : List
     rw [hcs] at ha1
     rw [hcr, hcs, ho, hp] at ha2
     simp only [Bool.false_eq_true, ↓reduceIte, hno_o, hno_p, or_self, and_false, false_or] at ha1 ha2
-    exact ⟨ha1.1, ha2.1⟩
+    exact ha1.1.trans ha2.1.symm
 
 theorem rcvShiftNow_eq {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {net₁ net₂ : Network} {tolPpm : Nat} {a₁ a₂ : Agreed} {p₁ p₂ ext_p : List Event}
@@ -598,8 +604,8 @@ theorem rcvShiftNow_eq {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     have hag2 : AgreedOk net₂.version (cfgOf secret).rcvShiftWanted p₂ a₂ := by
       have := agreedOk_of_validTraceUntimed_prefix hv2 (k := p₂.length) (by omega) (by simp)
       rwa [List.take_append_of_le_length (Nat.le_refl _), List.take_length] at this
-    obtain ⟨hr1, hr2⟩ := agreedOk_rcvShift_eq hag1 hag2 hrel hws hhs_full hws_full
-    simp [hr1, hr2]
+    have hr := agreedOk_rcvShift_eq hag1 hag2 hrel hws hhs_full hws_full
+    simp [hr]
 
 /-! ## `sentAcks`, `receiveState`, `needsAck`, and `acksRx` agreement -/
 

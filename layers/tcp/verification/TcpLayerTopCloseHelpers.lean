@@ -525,197 +525,51 @@ theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
     {r : conn.Conn Bf Rn} {inc : Inc Msg} {xs : List (Tagged Msg)}
     (hne : n ≠ nm) (hhost : toHostLog l' = toHostLog l ++ xs.map (HostEv.conn nm))
     (h : RowMatchesInc (bufLaw laws) (runsLaw laws) l n r inc) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l' n r inc where
-  in_names := by
-    rw [hhost, TcpLayerTopRecoverable.names_append]
-    exact List.mem_append_left _ h.in_names
-  not_ended := h.not_ended
-  not_awaiting_rst := h.not_awaiting_rst
-  not_pending_abort := h.not_pending_abort
-  no_owed_rst := h.no_owed_rst
-  no_abort_call := h.no_abort_call
-  no_pending_obl := h.no_pending_obl
-  sent_le_now := h.sent_le_now
-  pair_eq := h.pair_eq
-  phase_eq := h.phase_eq
-  listening_eq := h.listening_eq
-  listen_sync := fun hst => by
-    obtain ⟨h1, h2, h3⟩ := h.listen_sync hst
-    refine ⟨h1, h2, ?_⟩
-    rw [hhost, awaitsAt_append_ne n nm (toHostLog l) xs hne,
-      subLog_append_ne n nm (toHostLog l) xs hne]
-    exact h3
-  live_sync := h.live_sync
-  state_sync := h.state_sync
-  fin_called_iff := h.fin_called_iff
-  fin_in_closing := h.fin_in_closing
-  fin_sent_iff := h.fin_sent_iff
-  snd_sync := h.snd_sync
-  unsent_syn_no_syns := h.unsent_syn_no_syns
-  syn_sent_syns := h.syn_sent_syns
-  syn_recv_passive := h.syn_recv_passive
-  syn_recv_reopened := h.syn_recv_reopened
-  syn_recv_not_resumed := h.syn_recv_not_resumed
-  syn_recv_listen_carried := by
-    rw [hhost, awaitsAt_append_ne n nm (toHostLog l) xs hne]; exact h.syn_recv_listen_carried
-  rcv_sync := h.rcv_sync
-  agreed_sync := h.agreed_sync
-  agreed_scaling_sync := h.agreed_scaling_sync
-  agreed_sack_sync := h.agreed_sack_sync
-  repair_sack_sync := h.repair_sack_sync
-  our_syns_ws := h.our_syns_ws
-  rx_ack_window_sync := h.rx_ack_window_sync
-  rx_urgent_sync := h.rx_urgent_sync
-  early_above_next := h.early_above_next
-  kept_fin_backed := h.kept_fin_backed
-  rx_urgent_floor := h.rx_urgent_floor
-  urgent_sync := h.urgent_sync
-  alive_sync := h.alive_sync
-  ack_owed_read := h.ack_owed_read
-  ack_allowance_sync := h.ack_allowance_sync
-  ack_timer_unacked := h.ack_timer_unacked
-  syn_probe_unanswered := h.syn_probe_unanswered
-  tw_una_max := h.tw_una_max
-  tw_probe_clear := h.tw_probe_clear
-  tw_retransmit_clear := h.tw_retransmit_clear
-  settings_reads := h.settings_reads
-  crossing_offers := h.crossing_offers
-  syn_recv_crossing_offer := h.syn_recv_crossing_offer
-  probe_at_sync := h.probe_at_sync
-  retrans_sync := h.retrans_sync
-  rto_sync := h.rto_sync
-  retrans_timer_ge_lastSend := h.retrans_timer_ge_lastSend
-  last_send_rto := h.last_send_rto
-  ts_sync := h.ts_sync
-  settings_sync := h.settings_sync
-  cong_sync := h.cong_sync
-  cubic_sync := h.cubic_sync
-  ecn_sync := h.ecn_sync
-  owed_sync := h.owed_sync
-  receive_mss_ok := h.receive_mss_ok
-  syn_ack_peer_sync := h.syn_ack_peer_sync
-  ecn_setup_syn_ack := h.ecn_setup_syn_ack
-  path_room := h.path_room
-  early_fin_below_edge := h.early_fin_below_edge
-  syn_sent_edge := h.syn_sent_edge
-  syn_ack_ts_stamps := h.syn_ack_ts_stamps
-  syn_unacked_fin_sent := h.syn_unacked_fin_sent
-  syn_unacked_syn_acks := h.syn_unacked_syn_acks
-  syn_ack_ts_offer := h.syn_ack_ts_offer
-  stream_closed := h.stream_closed
-  unacked_rx_le := h.unacked_rx_le
-  syn_unacked_no_text := h.syn_unacked_no_text
-  karn_sync := h.karn_sync
-  sent_before := h.sent_before
-  written_eq := h.written_eq
-  send_buf_bytes := h.send_buf_bytes
-  recv_buf_bytes := h.recv_buf_bytes
-  recv_early_bytes := h.recv_early_bytes
+    RowMatchesInc (bufLaw laws) (runsLaw laws) l' n r inc :=
+  { h with
+    in_names := by
+      rw [hhost, TcpLayerTopRecoverable.names_append]
+      exact List.mem_append_left _ h.in_names
+    listen_sync := fun hst => by
+      obtain ⟨h1, h2, h3⟩ := h.listen_sync hst
+      refine ⟨h1, h2, ?_⟩
+      rw [hhost, awaitsAt_append_ne n nm (toHostLog l) xs hne,
+        subLog_append_ne n nm (toHostLog l) xs hne]
+      exact h3
+    syn_recv_listen_carried := by
+      rw [hhost, awaitsAt_append_ne n nm (toHostLog l) xs hne]; exact h.syn_recv_listen_carried }
 
 theorem rmi_other_slot_back {l l' : List (CallsEv Msg)} {nm n : Nat}
     {r : conn.Conn Bf Rn} {inc : Inc Msg} {xs : List (Tagged Msg)}
     (hne : n ≠ nm) (hhost : toHostLog l' = toHostLog l ++ xs.map (HostEv.conn nm))
     (h : RowMatchesInc (bufLaw laws) (runsLaw laws) l' n r inc) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l n r inc where
-  in_names := by
-    have h0 := h.in_names
-    rw [hhost, TcpLayerTopRecoverable.names_append] at h0
-    rcases List.mem_append.mp h0 with h1 | h1
-    · exact h1
-    · exfalso
-      have hmem : ∀ ys : List (Tagged Msg), n ∈ names (ys.map (HostEv.conn nm)) → n = nm := by
-        intro ys
-        induction ys with
-        | nil => intro hm; simp [names] at hm
-        | cons y rest ih =>
-          intro hm
-          simp only [List.map_cons, names, List.filterMap_cons, List.mem_cons] at hm
-          rcases hm with rfl | hr
-          · rfl
-          · exact ih hr
-      exact hne (hmem xs h1)
-  not_ended := h.not_ended
-  not_awaiting_rst := h.not_awaiting_rst
-  not_pending_abort := h.not_pending_abort
-  no_owed_rst := h.no_owed_rst
-  no_abort_call := h.no_abort_call
-  no_pending_obl := h.no_pending_obl
-  sent_le_now := h.sent_le_now
-  pair_eq := h.pair_eq
-  phase_eq := h.phase_eq
-  listening_eq := h.listening_eq
-  listen_sync := fun hst => by
-    obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h.listen_sync hst
-    rw [hhost, awaitsAt_append_ne n nm (toHostLog l) xs hne] at h4
-    rw [hhost, subLog_append_ne n nm (toHostLog l) xs hne] at h6
-    exact ⟨h1, h2, h3, h4, h5, h6⟩
-  live_sync := h.live_sync
-  state_sync := h.state_sync
-  fin_called_iff := h.fin_called_iff
-  fin_in_closing := h.fin_in_closing
-  fin_sent_iff := h.fin_sent_iff
-  snd_sync := h.snd_sync
-  unsent_syn_no_syns := h.unsent_syn_no_syns
-  syn_sent_syns := h.syn_sent_syns
-  syn_recv_passive := h.syn_recv_passive
-  syn_recv_reopened := h.syn_recv_reopened
-  syn_recv_not_resumed := h.syn_recv_not_resumed
-  syn_recv_listen_carried := by
-    have h0 := h.syn_recv_listen_carried
-    rw [hhost, awaitsAt_append_ne n nm (toHostLog l) xs hne] at h0; exact h0
-  rcv_sync := h.rcv_sync
-  agreed_sync := h.agreed_sync
-  agreed_scaling_sync := h.agreed_scaling_sync
-  agreed_sack_sync := h.agreed_sack_sync
-  repair_sack_sync := h.repair_sack_sync
-  our_syns_ws := h.our_syns_ws
-  rx_ack_window_sync := h.rx_ack_window_sync
-  rx_urgent_sync := h.rx_urgent_sync
-  early_above_next := h.early_above_next
-  kept_fin_backed := h.kept_fin_backed
-  rx_urgent_floor := h.rx_urgent_floor
-  urgent_sync := h.urgent_sync
-  alive_sync := h.alive_sync
-  ack_owed_read := h.ack_owed_read
-  ack_allowance_sync := h.ack_allowance_sync
-  ack_timer_unacked := h.ack_timer_unacked
-  syn_probe_unanswered := h.syn_probe_unanswered
-  tw_una_max := h.tw_una_max
-  tw_probe_clear := h.tw_probe_clear
-  tw_retransmit_clear := h.tw_retransmit_clear
-  settings_reads := h.settings_reads
-  crossing_offers := h.crossing_offers
-  syn_recv_crossing_offer := h.syn_recv_crossing_offer
-  probe_at_sync := h.probe_at_sync
-  retrans_sync := h.retrans_sync
-  rto_sync := h.rto_sync
-  retrans_timer_ge_lastSend := h.retrans_timer_ge_lastSend
-  last_send_rto := h.last_send_rto
-  ts_sync := h.ts_sync
-  settings_sync := h.settings_sync
-  cong_sync := h.cong_sync
-  cubic_sync := h.cubic_sync
-  ecn_sync := h.ecn_sync
-  owed_sync := h.owed_sync
-  receive_mss_ok := h.receive_mss_ok
-  syn_ack_peer_sync := h.syn_ack_peer_sync
-  ecn_setup_syn_ack := h.ecn_setup_syn_ack
-  path_room := h.path_room
-  early_fin_below_edge := h.early_fin_below_edge
-  syn_sent_edge := h.syn_sent_edge
-  syn_ack_ts_stamps := h.syn_ack_ts_stamps
-  syn_unacked_fin_sent := h.syn_unacked_fin_sent
-  syn_unacked_syn_acks := h.syn_unacked_syn_acks
-  syn_ack_ts_offer := h.syn_ack_ts_offer
-  stream_closed := h.stream_closed
-  unacked_rx_le := h.unacked_rx_le
-  syn_unacked_no_text := h.syn_unacked_no_text
-  karn_sync := h.karn_sync
-  sent_before := h.sent_before
-  written_eq := h.written_eq
-  send_buf_bytes := h.send_buf_bytes
-  recv_buf_bytes := h.recv_buf_bytes
-  recv_early_bytes := h.recv_early_bytes
+    RowMatchesInc (bufLaw laws) (runsLaw laws) l n r inc :=
+  { h with
+    in_names := by
+      have h0 := h.in_names
+      rw [hhost, TcpLayerTopRecoverable.names_append] at h0
+      rcases List.mem_append.mp h0 with h1 | h1
+      · exact h1
+      · exfalso
+        have hmem : ∀ ys : List (Tagged Msg), n ∈ names (ys.map (HostEv.conn nm)) → n = nm := by
+          intro ys
+          induction ys with
+          | nil => intro hm; simp [names] at hm
+          | cons y rest ih =>
+            intro hm
+            simp only [List.map_cons, names, List.filterMap_cons, List.mem_cons] at hm
+            rcases hm with rfl | hr
+            · rfl
+            · exact ih hr
+        exact hne (hmem xs h1)
+    listen_sync := fun hst => by
+      obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h.listen_sync hst
+      rw [hhost, awaitsAt_append_ne n nm (toHostLog l) xs hne] at h4
+      rw [hhost, subLog_append_ne n nm (toHostLog l) xs hne] at h6
+      exact ⟨h1, h2, h3, h4, h5, h6⟩
+    syn_recv_listen_carried := by
+      have h0 := h.syn_recv_listen_carried
+      rw [hhost, awaitsAt_append_ne n nm (toHostLog l) xs hne] at h0; exact h0 }
 
 theorem slotWf_other_slot {cs cs' : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {i j : Usize} {r : conn.Conn Bf Rn}

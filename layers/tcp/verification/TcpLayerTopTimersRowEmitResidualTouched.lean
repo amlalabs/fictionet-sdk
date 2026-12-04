@@ -1,4 +1,5 @@
 import TcpLayerTopTimersBurstSentSentWalk
+import TcpLayerTopSackNewest
 import TcpLayerTopStreamClosed
 import TcpLayerTopTimersRowEmitInputs
 import TcpLayerTopDataGeneralGoReadsReopens
@@ -1065,6 +1066,14 @@ theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
   cases f
   -- Irreducible residual fields:
   case syn_sent_syns => exact hsss
+  case early_last_newest =>
+    exact TcpLayerTopSackNewest.EarlyLastNewest.of_same (TcpLayerTopFrame.rowMatchesInc_field hrm0 .early_last_newest)
+      hcore.hasFourTuple_iff.mp hcore.recv_next_eq hcore.early_eq
+      (congrArg conn.RecvCold.early_last hcore.recv_cold_eq) (fun y h => by
+        change newestOctet inc.agreed (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.sent tx more)]).proto y = true at h
+        rw [TcpLayerTopFrame.appendOwn_proto] at h
+        change newestOctet inc.agreed (inc.proto ++ [.sent tx]) y = true at h
+        rwa [TcpLayerTopSackNewest.newestOctet_snoc_nonrx _ _ _ rfl] at h)
   case our_syns_ws =>
     dsimp only [Fld.holds]
     refine TcpLayerTopTimersRowEmitActive.our_syns_ws_after_emit hrm0 ?_

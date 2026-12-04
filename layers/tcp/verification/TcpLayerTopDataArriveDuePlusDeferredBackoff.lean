@@ -244,7 +244,9 @@ private theorem rowRecords_open_deferred_backoff
               deferredRtoOrigin_snoc_timer] at ho
             refine Or.inl ?_
             rw [hwf.send, hprobe_since1]
-            exact (old.1.deferred_origin hft).probe hft huna hdef armed o ho }
+            exact (old.1.deferred_origin hft).probe hft huna hdef armed o ho
+          idle_probe_far := (old.1.deferred_origin hft).idle_probe_far.of_send (fun _ => hft) hwf.send
+            (by rw [hfh1, hdef]) hprobe_since1 }
       una_since_far := old.1.una_since_far.of_armed hft (Or.inr hdef) armed hus1
       fast_gate := by
         -- SND.NXT = SND.MAX at the held expiry (SND.UNA <= SND.NXT <= SND.MAX = SND.UNA)
@@ -288,7 +290,7 @@ private theorem rowRecords_open_deferred_backoff
         parts_by [hwf.state, hwf.send, hwf.reopen, hwf.opened, hwf.probe_answered, hwf.keep_alive_ms,
           hwf.now, hle, hwf.congestion, hwf.agreed, hwf.send_cold, hwf.recv, hwf.recv_cold,
           hwf.send_buffer, hwf.probes_unanswered, hwf.last_ack_sent, hwf.settings, hwf.probe_at,
-          TcpLayerUser.connSynTimestampOffer])
+          TcpLayerUser.connSynTimestampOffer, hwf.early])
       [.ecnHold, .reducedUntil, .persist, .limitedCredit]
       (by xparts_by [hfh1, hdef, hwf.challenge, hprobe_seen1, _hisn1, hwf.send_cold, hece1, hres1, hwf.probe_at])
       (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)

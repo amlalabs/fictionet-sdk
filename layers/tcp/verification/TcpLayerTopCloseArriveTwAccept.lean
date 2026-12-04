@@ -129,7 +129,7 @@ theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (eff : U64) (ts_off : U32) (s2 : Tcp M Bf Rn Rw Ow) (row' : conn.Conn Bf Rn)
     (sg : arrive.Seg) (ends : conn.Ends)
-    (heff : eff.val = max s.clock.val now.val)
+    (heff : eff.val = max s.clock.val (callTime now))
     (hsg_seq : sg.seq = decoded.fields.sequence)
     (hsg_flags : sg.flags = decoded.fields.flags)
     (hsg_stamps : sg.stamps = (decoded.options.timestamps.map fun t => (t.value, t.echo)))
@@ -289,7 +289,7 @@ theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     { source := tcpToAddr srcA, destination := tcpToAddr dstA, s := segIn, seg := seg }
   have ht_eff : t = eff.val := by
     rw [heff, hRel.clock_inv.clock_eq]
-    show max now.val (r.latest l) = max (r.latest l) now.val; exact Nat.max_comm _ _
+    show max (callTime now) (r.latest l) = max (r.latest l) (callTime now); exact Nat.max_comm _ _
   have rowFacts :=
     @accept_syn_row_wf M Bf Rn Rw Ow mem laws config key s cs l at_ row row'
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted

@@ -1,3 +1,4 @@
+import TcpLayerStepClock
 import TcpLayerTopTimersRowEmitInputs
 import TcpLayerTopDataGeneralGoReadsReopens
 import TcpLayerTopDataSend
@@ -15,6 +16,7 @@ import TcpLayerTopTimersRowEmitActive
 import TcpLayerTopRowPeerFinSynAcked
 import TcpProtoSpec.Progress
 import TcpLayerTopTimersRowEmitResidualPlanFlags
+import TcpLayerRetransAllowed
 
 /-! # TcpLayerTopTimersRowEmitResidual: the flag facts of the planned row, the offer, the choose loops and prepare_row -/
 
@@ -172,33 +174,33 @@ theorem plan_row_flag_facts {B E : Type}
         · rename_i hseq_lt _
           obtain ⟨⟨allow, checked⟩, hchk, hrun⟩ := bind_ok_inv hrun; simp only [uncurry_apply_pair] at hrun
           obtain ⟨actualAllow, actual, actualRun, denied, allowed⟩ :=
-            TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec bR bM eR eM restarted now
+            TcpLayerRetransAllowed.retransmission_allowed_spec bR bM eR eM restarted pl.flags now
           obtain ⟨sameAllow, sameRow⟩ := Prod.mk.inj (ok_inj (actualRun.symm.trans hchk))
-          subst actualAllow; subst sameRow
+          subst actualAllow; subst actual
           cases allow with
           | true =>
             simp only [↓reduceIte] at hrun
             obtain ⟨clk, hclkE, hrun⟩ := bind_ok_inv hrun
             have hsh := (allowed rfl).1
-            exact finishBuild actual clk pl
+            exact finishBuild checked clk pl
               ⟨hrest_f.no_rst,
-                fun hb => by rw [show actual.incarnation.send = restarted.incarnation.send from congrArg (·.incarnation.send) hsh]; exact hrest_f.syn_at_iss hb,
+                fun hb => by rw [show checked.incarnation.send = restarted.incarnation.send from congrArg (·.incarnation.send) hsh]; exact hrest_f.syn_at_iss hb,
                 fun htw => hrest_f.tw_ack_only ((congrArg (·.incarnation.state) hsh).symm.trans htw),
                 fun hss => hrest_f.synSent_only ((congrArg (·.incarnation.state) hsh).symm.trans hss),
                 fun h0 hq => by
-                  have hse : actual.incarnation.send = restarted.incarnation.send := congrArg (·.incarnation.send) hsh
+                  have hse : checked.incarnation.send = restarted.incarnation.send := congrArg (·.incarnation.send) hsh
                   rw [hse] at hq ⊢; exact hrest_f.fin_queued_at_next h0 hq,
                 fun h0 at0 hs => by
-                  have hse : actual.incarnation.send = restarted.incarnation.send := congrArg (·.incarnation.send) hsh
+                  have hse : checked.incarnation.send = restarted.incarnation.send := congrArg (·.incarnation.send) hsh
                   rw [hse] at hs ⊢; exact hrest_f.fin_sent_at_ge h0 at0 hs,
                 fun hsr h1 => hrest_f.syn_recv_syn_has_ack ((congrArg (·.incarnation.state) hsh).symm.trans hsr) h1,
                 fun h1 => by
-                  rw [show actual.incarnation.state = restarted.incarnation.state from congrArg (·.incarnation.state) hsh,
-                    show actual.incarnation.send = restarted.incarnation.send from congrArg (·.incarnation.send) hsh]
+                  rw [show checked.incarnation.state = restarted.incarnation.state from congrArg (·.incarnation.state) hsh,
+                    show checked.incarnation.send = restarted.incarnation.send from congrArg (·.incarnation.send) hsh]
                   exact hrest_f.syn_only_at_unacked h1,
                 fun hsr => hrest_f.synRecv_no_text ((congrArg (·.incarnation.state) hsh).symm.trans hsr),
                 fun h1 => by
-                  rw [show actual.incarnation.state = restarted.incarnation.state from congrArg (·.incarnation.state) hsh]
+                  rw [show checked.incarnation.state = restarted.incarnation.state from congrArg (·.incarnation.state) hsh]
                   exact hrest_f.syn_flags h1,
                 hrest_f.ack_unless_syn,
                 fun hsr h0 => by rw [hsh] at hsr ⊢; exact hrest_f.synRecv_fin_empty hsr h0,
@@ -217,7 +219,7 @@ theorem plan_row_flag_facts {B E : Type}
               obtain ⟨clk, hclkE, hrun⟩ := bind_ok_inv hrun
               exact finishBuild _ clk ack (plan_ack_flag_facts bR bM eR eM _ ack hAck)
                 (plan_ack_held_below bR bM eR eM _ ack hAck (fun hsr hmax huna hun hnm => by
-                  have hden : actual = { restarted with incarnation.resend := conn.Resend.No } := (denied rfl).2
+                  have hden : checked = { restarted with incarnation.resend := conn.Resend.No } := (denied rfl).2
                   rw [hden] at hsr hmax huna hun hnm
                   have hb1 := hrest_h.2.2.2.2.2.2.1 hsr hmax huna hun hnm
                   have hseq_iss := (hrest_f.syn_at_iss hb1).1
@@ -288,7 +290,7 @@ private theorem offer_flag_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       cases b with
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at ht
-        have hp := (TcpLayerTopTimersProgress.offer_reset_facts mem hRows _ s1 at0 now (some len) ht).2.2.2.1 len rfl
+        have hp := (TcpLayerTopTimersProgress.offer_reset_facts_at mem hRows _ s1 at0 now (some len) ht).2.2.2.1 len rfl
         rw [hp] at hsel; cases hsel
       | true =>
         simp only [↓reduceIte] at ht
@@ -490,6 +492,7 @@ theorem prepare_row_plan_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
               HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row0
                 s'.built.plan) := by
           unfold Tcp.choose_len at hcl
+          rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
           split at hcl
           · obtain ⟨⟨eff, _⟩, _, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
             obtain ⟨self2, _, hcl⟩ := bind_ok_inv hcl
@@ -527,10 +530,12 @@ theorem prepare_row_plan_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
                 · obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl); rw [← hs_r] at selected; cases selected
             · obtain ⟨cnt, _, hcl⟩ := bind_ok_inv hcl
               obtain ⟨at0, _, hcl⟩ := bind_ok_inv hcl
-              exact choose_len_loop0_flag_facts laws.rows cnt.val self2 s' now cnt at0 0#usize at_ len (by simp) hcl selected
+              exact choose_len_loop0_flag_facts laws.rows cnt.val self2 s' (TcpLayerStepClock.clockAt now) cnt at0 0#usize
+                at_ len (by simp) hcl selected
           · obtain ⟨cnt, _, hcl⟩ := bind_ok_inv hcl
             obtain ⟨at0, _, hcl⟩ := bind_ok_inv hcl
-            exact choose_len_loop1_flag_facts laws.rows cnt.val s s' now cnt at0 0#usize at_ len (by simp) hcl selected
+            exact choose_len_loop1_flag_facts laws.rows cnt.val s s' (TcpLayerStepClock.clockAt now) cnt at0 0#usize
+              at_ len (by simp) hcl selected
         obtain ⟨row0, hrow0, hff⟩ := hres
         obtain ⟨_, _, _, hr_at⟩ := hslot
         have hrow_eq : row0 = row := Option.some.inj (ok_inj (hrow0.symm.trans hr_at))

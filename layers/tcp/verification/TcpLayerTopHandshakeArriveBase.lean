@@ -346,14 +346,8 @@ theorem arrive_transport_setup {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf 
     have arrived := TcpLayerHost.arrive_discard_group mem s now proto dg srcA dstA net
       haddr hnet_of (by cases net <;> exact group)
     rw [arrived]
-    rw [TcpLayerStepClock.step_clock_ite] at clock
-    by_cases advance : now > s.clock
-    · simp only [advance, ↓reduceIte] at clock ⊢
-      obtain ⟨rfl, _⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj clock)
-      rfl
-    · simp only [advance, ↓reduceIte] at clock ⊢
-      obtain ⟨rfl, _⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj clock)
-      rfl
+    obtain ⟨rfl, _⟩ := TcpLayerStepClock.step_clock_ok mem clock
+    rw [← TcpLayerStepClock.stepped_eq]; rfl
   · intro s s' now r group taken
     exact TcpLayerHost.arrive_take_unicast mem s now proto dg srcA dstA net bytes syns ce r s'
       haddr hnet_of (by cases net <;> exact group) hbytes hsyns hce taken
@@ -379,7 +373,7 @@ theorem arrive_transport_discarded_same_with {M Bf Rn Rw Ow : Type} {mem : memor
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (segIn : TcpProtoSpec.SegmentIn) (decErr : fictionet_proto_tcp.segment.DecodeError)
     (hRel : TcpTopRel mem laws config key s l h)
-    (heff : eff.val = max s.clock.val now.val)
+    (heff : eff.val = max s.clock.val (callTime now))
     (hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta →
       ta ≤ (tcpHostForm config.receive_bytes key).clock l now)
     (harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, { s with clock := eff }))
@@ -422,7 +416,7 @@ theorem arrive_transport_discarded_same {M Bf Rn Rw Ow : Type} {mem : memory.Mem
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (segIn : TcpProtoSpec.SegmentIn) (decErr : fictionet_proto_tcp.segment.DecodeError)
     (hRel : TcpTopRel mem laws config key s l h)
-    (heff : eff.val = max s.clock.val now.val)
+    (heff : eff.val = max s.clock.val (callTime now))
     (hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta →
       ta ≤ (tcpHostForm config.receive_bytes key).clock l now)
     (harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, { s with clock := eff }))
@@ -450,7 +444,7 @@ theorem arrive_transport_group_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (input : TcpProtoSpec.SegmentIn) (seg : TcpProtoSpec.Segment)
     (rel : TcpTopRel mem laws config key s l h)
-    (effVal : eff.val = max s.clock.val now.val)
+    (effVal : eff.val = max s.clock.val (callTime now))
     (hostTime : ∀ e ∈ toHostLog l, ∀ t, e.time = some t →
       t ≤ (tcpHostForm config.receive_bytes key).clock l now)
     (arrived : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
@@ -498,7 +492,7 @@ theorem arrive_transport_group {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (input : TcpProtoSpec.SegmentIn) (seg : TcpProtoSpec.Segment)
     (rel : TcpTopRel mem laws config key s l h)
-    (effVal : eff.val = max s.clock.val now.val)
+    (effVal : eff.val = max s.clock.val (callTime now))
     (hostTime : ∀ e ∈ toHostLog l, ∀ t, e.time = some t →
       t ≤ (tcpHostForm config.receive_bytes key).clock l now)
     (arrived : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
@@ -706,8 +700,8 @@ theorem arrive_transport_ignored {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  have hclk_idem : Tcp.step_clock mem s1 eff = ok (eff, s1) := by
-    rw [TcpLayerStepClock.step_clock_ite]; simp [s1]
+  have hclk_idem : Tcp.step_clock mem s1 eff = ok (eff, s1) :=
+    TcpLayerStepClock.step_clock_of_le mem s1 eff (TcpLayerStepClock.callTime_le eff)
   have hrec := received_swap (netOf net) (tcpOcts bytes.val) (.accept seg) hrec_raw
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
     have h1 := hrec_raw.2.2.2.1
@@ -1031,8 +1025,8 @@ theorem take_eq_take_general_of_phase1 {M Bf Rn Rw Ow : Type} {mem : memory.Memo
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   cases ce with
   | true =>
-    have hclk_idem : Tcp.step_clock mem s1 eff = ok (eff, s1) := by
-      rw [TcpLayerStepClock.step_clock_ite]; simp [s1]
+    have hclk_idem : Tcp.step_clock mem s1 eff = ok (eff, s1) :=
+      TcpLayerStepClock.step_clock_of_le mem s1 eff (TcpLayerStepClock.callTime_le eff)
     refine ⟨eff, s1, hclk, tcpRowsEquiv_refl mem s1, ?_⟩
     simp only [↓reduceIte, Tcp.take_with_ce]
     unfold Tcp.take_general

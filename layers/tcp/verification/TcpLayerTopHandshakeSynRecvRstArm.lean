@@ -96,7 +96,7 @@ theorem arrive_replyRst_synRecv_step_rel {M Bf Rn Rw Ow : Type}
           returnRoutes (entries inc.log ++ [.received x m]) ≠ [] →
           ∃ r ∈ returnRoutes (entries inc.log ++ [.received x m]), more.sourceRoute = some r)
     -- The host after `owe_with_ts`:
-    (hs'_clk : s'.clock.val = max now.val s.clock.val)
+    (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_start : s'.owed_start = s.owed_start)
     (hs'_cap : ((owedLaw laws).view s'.owed).length = ((owedLaw laws).view s.owed).length)
     (hs'_len : s'.owed_len.val = s.owed_len.val + 1)
@@ -134,11 +134,11 @@ theorem arrive_replyRst_synRecv_step_rel {M Bf Rn Rw Ow : Type}
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hph : phase inc.agreed inc.proto ≠ .start := by
     rw [hmatch0.phase_eq]; unfold rowPhase; rw [hst]; simp
-  have ht_val : t = max now.val s.clock.val := by
-    show (tcpHostForm config.receive_bytes key).clock l now = max now.val s.clock.val
+  have ht_val : t = max (callTime now) s.clock.val := by
+    show (tcpHostForm config.receive_bytes key).clock l now = max (callTime now) s.clock.val
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
     have hlat : (tcpHostForm config.receive_bytes key).latest l = s.clock.val := hclk.clock_eq.symm
-    change max now.val ((tcpHostForm config.receive_bytes key).latest l) = max now.val s.clock.val
+    change max (callTime now) ((tcpHostForm config.receive_bytes key).latest l) = max (callTime now) s.clock.val
     rw [hlat]
   have hnow_le_t : s.clock.val ≤ t := by rw [ht_val]; omega
   -- The log facts `connRst_hostReads` reads.

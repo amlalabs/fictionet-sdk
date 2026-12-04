@@ -87,7 +87,8 @@ theorem synAck_bare_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
     (hsig : c.recv_cold.urgent_signaled = false)
     (hnoOwed : owedReplies inc.agreed inc.proto = [])
     -- the remaining establishment fields
-    (hten : ∀ f ∈ synAckTen, f.holds lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg)) :
+    (hten : ∀ f ∈ synAckTen, f.holds lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg))
+    (hres0 : c.incarnation.resend = conn.Resend.No) (hnext0 : c.send.next.val ≤ c.send.max.val) :
     rep = .None ∧ after.state = .Established ∧
       RowMatchesInc lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg) := by
   obtain ⟨rfl, heardRow, agreedRow, masked, acked, offered, irs, nxt, hheard, hirsv, hnxtv, hagree,
@@ -129,7 +130,7 @@ theorem synAck_bare_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
     · rfl
   exact ⟨rfl, hf.state, synAck_bare_rowMatchesInc (hnoCong := hnoCong) hm hst hsent hmax1 huna0 hearly0 hrbuf0 hrfin0
     hf good o_recv o_early o_rbuf hnxtv hnp hph hfin0 hrs hact hackf hurg htaken hlen hackw hseqw
-    hw hwin hv hest hackFar hunack hsig hnoOwed hkf hten⟩
+    hw hwin hv hest hackFar hunack hsig hnoOwed hkf hten (hres0 := hres0) (hnext0 := hnext0)⟩
 
 end
 

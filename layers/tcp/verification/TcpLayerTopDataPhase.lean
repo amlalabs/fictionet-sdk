@@ -45,8 +45,8 @@ theorem arrive_selected_of_general_step {M Bf Rn Rw Ow : Type}
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       syns_of dg = ok sy → ce_of net dg = ok ce →
       (if ce then base = s ∧ effective = now
-       else TcpObsEq mem base (if now > s.clock then { s with clock := now } else s) ∧
-         effective = (if now > s.clock then now else s.clock)) →
+       else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
+         effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
       TcpTopRel mem laws config key base (l ++ prelude) h →
       r.clock (l ++ prelude) effective = t →
       TargetsRow mem base b at_ row hasFin →
@@ -76,8 +76,8 @@ theorem arrive_data_of_general_step {M Bf Rn Rw Ow : Type}
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       syns_of dg = ok sy → ce_of net dg = ok ce →
       (if ce then base = s ∧ effective = now
-       else TcpObsEq mem base (if now > s.clock then { s with clock := now } else s) ∧
-         effective = (if now > s.clock then now else s.clock)) →
+       else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
+         effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
       TcpTopRel mem laws config key base (l ++ prelude) h →
       r.clock (l ++ prelude) effective = t →
       TargetsRow mem base b at_ row false → IsOpenDataState row.state →
@@ -136,7 +136,7 @@ theorem arrive_data_quiet_same_ack_marked {M Bf Rn Rw Ow : Type}
       decoded.fields.destination_port = ok (some at_))
     (hslot : SlotSome mem s at_ c)
     (hest : c.state = .Established)
-    (hnow : c.now.val = max now.val s.clock.val)
+    (hnow : c.now.val = max (callTime now) s.clock.val)
     (hquiet : ((c.timers.wake <= c.now) && (c.timers.wake < seq.FAR)) = false)
     (hfar : ((c.now = seq.FAR) && c.incarnation.tw_at_far) = false)
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}

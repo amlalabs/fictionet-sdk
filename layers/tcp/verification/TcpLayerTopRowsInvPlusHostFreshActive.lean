@@ -43,7 +43,7 @@ theorem step_fresh_open_active_plus
     (ra : fictionet_core.addresses.Address) (rp : U16)
     (net : fictionet_proto_tcp.segment.Network) (data out : Slice U8) (row : conn.Conn Bf Rn)
     (H : TcpTopInvPlus mem laws config key s l h)
-    (heff : eff.val = max s.clock.val now.val)
+    (heff : eff.val = max s.clock.val (callTime now))
     (heq_in : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s_in { s with clock := eff })
     (hnet : network_of la ra = ok (some net))
     (hslot : SlotSome mem s at_ row)

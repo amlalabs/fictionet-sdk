@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_Ecn
-public import FictionetLayerTcp.Groups.conn_Scaling
 public import FictionetLayerTcp.Groups.conn_Crossing
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
@@ -12,8 +11,6 @@ public import FictionetLayerTcp.Groups.arrive_ECE
 public import FictionetLayerTcp.Groups.arrive_CWR
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
-public import FictionetLayerTcp.Groups.ring_Ring_capacity
-public import FictionetLayerTcp.Groups.output_shift_for_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,8 +35,7 @@ def arrive.Conn.crossing_syn_ack
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg)
-  (window_scale : Option Std.U8) :
+  assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg) :
   Result (conn.Conn B E)
   := do
   let (c, b) ←
@@ -58,26 +54,6 @@ def arrive.Conn.crossing_syn_ack
         ok ({ self.incarnation.agreed with ecn := conn.Ecn.Off },
           { self.incarnation.ecn with ece_owed := false })
       else ok (self.incarnation.agreed, self.incarnation.ecn)
-    let (s, b4) ←
-      match a.scaling with
-      | conn.Scaling.Off => ok (conn.Scaling.Off, true)
-      | conn.Scaling.On => ok (conn.Scaling.On, false)
-    let (i, i1, s1) ←
-      if b4
-      then
-        match window_scale with
-        | none => ok (a.send_shift, a.receive_shift, s)
-        | some shift =>
-          do
-          let shift1 ← if shift > 14#u8
-                         then ok 14#u8
-                         else ok shift
-          let i2 ←
-            ring.Ring.capacity coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst self.recv_buffer
-          let i3 ← output.shift_for i2
-          ok (shift1, i3, conn.Scaling.On)
-      else ok (a.send_shift, a.receive_shift, s)
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst
@@ -88,9 +64,7 @@ def arrive.Conn.crossing_syn_ack
             {
               self.incarnation
                 with
-                agreed :=
-                  { a with send_shift := i, receive_shift := i1, scaling := s1
-                  },
+                agreed := a,
                 ecn := es,
                 send_cold :=
                   {

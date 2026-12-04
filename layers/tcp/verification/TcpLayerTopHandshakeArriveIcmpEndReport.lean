@@ -69,7 +69,7 @@ theorem arrive_icmp_clocked_report {M B E W O : Type}
     (rows : RowsInv mem laws config key s cs l)
     (timers : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (clock : Tcp.step_clock mem s now = ok (eff, { s with clock := eff }))
-    (effective : eff.val = max s.clock.val now.val)
+    (effective : eff.val = max s.clock.val (callTime now))
     (report : Tcp.report mem { s with clock := eff } e = ok s')
     (reportStep :
       let r := tcpHostForm config.receive_bytes key
@@ -90,15 +90,10 @@ theorem arrive_icmp_clocked_report {M B E W O : Type}
       (.Upward (.Error p e)) := by
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
-  have advance : (if now > s.clock then { s with clock := now } else s) =
-      { s with clock := eff } := by
-    by_cases moves : now > s.clock
-    · have earlier : s.clock.val < now.val := moves
-      have eq : now = eff := UScalar.eq_of_val_eq (by omega)
-      rw [ite_eq_left moves, eq]
-    · have earlier : now.val ≤ s.clock.val := Nat.le_of_not_gt moves
-      have eq : s.clock = eff := UScalar.eq_of_val_eq (by omega)
-      simp only [moves, ↓reduceIte, ← eq]
+  have advance : TcpLayerStepClock.stepped s now = { s with clock := eff } := by
+    have e : TcpLayerStepClock.effNow s now = eff :=
+      UScalar.eq_of_val_eq (by rw [TcpLayerStepClock.effNow_val, effective]; exact Nat.max_comm _ _)
+    rw [← e]; exact TcpLayerStepClock.stepped_eq s now
   obtain ⟨clockRel, atTick, onTick, clockReads, clockRows, clockTimers, clockDue⟩ :=
     TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core_with now []
       (by simp [tookBelow]) (by simp [tookAbove]) rfl rfl rel reads rows timers due

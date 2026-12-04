@@ -22,6 +22,7 @@ SYN-SENT row whose SYN was sent:
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
+open Machines (callTime)
 open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
 
@@ -187,7 +188,7 @@ theorem take_general_synSent_process {M Bf Rn Rw Ow : Type}
       decoded.fields.destination_port = ok (some i))
     (hslot : SlotSome mem s i row) (hst : row.state = .SynSent)
     (sent : row.send.iss.val < row.send.max.val)
-    (hnow : clock.val = max now.val s.clock.val) (oldClock : row.now.val ≤ clock.val)
+    (hnow : clock.val = max (callTime now) s.clock.val) (oldClock : row.now.val ≤ clock.val)
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
     (huna : row.send.una.val < 2 ^ 62)
@@ -269,7 +270,7 @@ theorem take_general_synSent_zeroMss_bare {M Bf Rn Rw Ow : Type}
       decoded.fields.destination_port = ok (some i))
     (hslot : SlotSome mem s i row) (hst : row.state = .SynSent)
     (sent : row.send.iss.val < row.send.max.val)
-    (hnow : clock.val = max now.val s.clock.val) (oldClock : row.now.val ≤ clock.val)
+    (hnow : clock.val = max (callTime now) s.clock.val) (oldClock : row.now.val ≤ clock.val)
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
     (huna : row.send.una.val < 2 ^ 62) (textBound : sg.text.val < 4294967296)
@@ -401,7 +402,7 @@ theorem take_general_synSent_zeroMss_synAck {M Bf Rn Rw Ow : Type}
       decoded.fields.destination_port = ok (some i))
     (hslot : SlotSome mem s i row) (hst : row.state = .SynSent)
     (sent : row.send.iss.val < row.send.max.val)
-    (hnow : clock.val = max now.val s.clock.val) (oldClock : row.now.val ≤ clock.val)
+    (hnow : clock.val = max (callTime now) s.clock.val) (oldClock : row.now.val ≤ clock.val)
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
     (huna : row.send.una.val < 2 ^ 62) (sameUna : row.send.una = row.send.iss)

@@ -76,11 +76,6 @@ def finalRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (eff : U64) (k : Took) : con
       recv_cold := { row.incarnation.recv_cold with ts_recent_at := k.tsat }
       send_cold := { row.incarnation.send_cold with crossing := .Settled } } }
 
-/-- `crossing_syn_ack` turns window scaling on: it is off, the SYN,ACK carries
-a Window Scale option. -/
-def WsOn {Bf Rn : Type} (row : conn.Conn Bf Rn) (x : Rx) : Prop :=
-  row.agreed.scaling = .Off ∧ (!x.seg.wsValues.isEmpty) = true
-
 /-- On a SYN,ACK, `crossing_syn_ack`'s ECN test is the RFC 3168 section 6.1.1
 "non-ECN-setup SYN-ACK" (any ECE and CWR other than ECE set, CWR clear). -/
 theorem ecnTurnsOff_iff {sg : arrive.Seg} {sgm : Segment}
@@ -106,15 +101,12 @@ structure RowFacts {Bf Rn : Type} {bR : core.convert.AsRef Bf (Slice U8)}
   ts_keep : k.st = row.agreed.stamps ∧ k.ts = row.incarnation.ts_recent ∧
     k.tsat = row.recv_cold.ts_recent_at ∧ k.kact = row.karn.active ∧
     k.sm = row.agreed.send_mss ∧ k.cmss = row.congestion.mss
-  ws_on : WsOn row x → k.sc = .On ∧ k.ss.val ≤ 14 ∧ k.rsh.val ≤ 14 ∧
-    k.rsh.val = tcpShiftFor (lwB.view row.recv_buffer.storage).length
-  ws_off : ¬ WsOn row x → k.sc = row.agreed.scaling ∧ k.ss = row.agreed.send_shift ∧
-    k.rsh = row.agreed.receive_shift
+  /-- The crossing SYN,ACK keeps Window Scale as the peer's initial SYN decided it. -/
+  ws_keep : k.sc = row.agreed.scaling ∧ k.ss = row.agreed.send_shift ∧ k.rsh = row.agreed.receive_shift
   ecn_off : x.seg.isNonEcnSetup = true → k.ecn = .Off ∧ k.ece = false
   ecn_keep : x.seg.isNonEcnSetup = false → k.ecn = row.agreed.ecn ∧ k.ece = row.ecn.ece_owed
   /-- The crossing SYN,ACK leaves the congestion window as it was. -/
   cwnd_keep : k.ccwnd = row.congestion.cwnd
-  ws_shift : WsOn row x → ∃ sc ∈ x.seg.wsValues, k.ss.val = effectiveShift sc
   /-- The crossing SYN,ACK keeps the `COLD_LIMITED` bit (the marked row's, `refresh_cold_mask`). -/
   limited : k.mask.val &&& conn.COLD_LIMITED.val = row.cold_mask.val &&& conn.COLD_LIMITED.val
 
@@ -206,6 +198,22 @@ theorem f_agreed_sack_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesIn
     TcpLayerTopInv.ourSyns_snoc_nonSent_keep _ _ (fun _ h => by cases h)]
   exact hm.agreed_sack_sync hft hne htw
 
+/-- The log before a crossing SYN,ACK holds the peer's initial SYN among its SYN segments. -/
+theorem peerSyns_find_initial_of_crossingSynAck {p : List Event} {y : Rx} (h : crossingSynAck p y = true) :
+    ∃ ps, (peerSyns p).find? (·.isInitialSyn) = some ps := by
+  have ht := crossingSynAckTests_of h
+  cases htheirs : (rxs p).find? (fun r => r.seg.isInitialSyn && r.d.action == .process) with
+  | none =>
+    unfold crossingSynAckTests at ht
+    rw [htheirs] at ht
+    cases ho : (txs p).find? (·.seg.isInitialSyn) <;> rw [ho] at ht <;> simp at ht
+  | some theirs =>
+    refine ⟨theirs.seg, ?_⟩
+    have hp := List.find?_some htheirs
+    have hi : theirs.seg.isInitialSyn = true := ((Bool.and_eq_true _ _).mp hp).1
+    unfold peerSyns
+    simp [htheirs, hi]
+
 theorem f_agreed_scaling_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc)
     (F : RowFacts lwB row x eff k) :
     Fld.agreed_scaling_sync.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
@@ -215,39 +223,18 @@ theorem f_agreed_scaling_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatche
   obtain ⟨old, oldShift, oldTs⟩ := hm.agreed_scaling_sync hft hne
   rw [L.peerSyns']
   refine ⟨?_, fun hon => ?_, fun hst => ?_⟩
-  · rw [List.any_append]
-    have hx : ([x.seg].any fun s => !s.wsValues.isEmpty) = !x.seg.wsValues.isEmpty := by simp
-    rw [hx]
+  · obtain ⟨ps, hps⟩ := peerSyns_find_initial_of_crossingSynAck L.cross
+    rw [peerWsOffered_append_of_initial _ hps]
     show k.sc = .On ↔ _
-    by_cases hw : WsOn row x
-    · rw [(F.ws_on hw).1, hw.2]
-      simp
-    · obtain ⟨hsc, -, -⟩ := F.ws_off hw
-      rw [hsc]
-      cases hs : row.agreed.scaling with
-      | On =>
-        rw [hs] at old
-        have := old.mp rfl
-        rw [this]
-        simp
-      | Off =>
-        have hws : (!x.seg.wsValues.isEmpty) = false := by
-          cases h : (!x.seg.wsValues.isEmpty)
-          · rfl
-          · exact absurd ⟨hs, h⟩ hw
-        rw [hs] at old
-        rw [hws, Bool.or_false]
-        exact old
+    rw [F.ws_keep.1]
+    exact old
   · change k.sc = .On at hon
-    by_cases hw : WsOn row x
-    · obtain ⟨sc, hsc, hv⟩ := F.ws_shift hw
-      exact ⟨x.seg, List.mem_append_right _ (List.mem_singleton_self _), sc, hsc, hv⟩
-    · obtain ⟨hsc, hss, -⟩ := F.ws_off hw
-      rw [hsc] at hon
-      obtain ⟨ps, hps, sc, hsc', hv⟩ := oldShift hon
-      refine ⟨ps, List.mem_append_left _ hps, sc, hsc', ?_⟩
-      show k.ss.val = _
-      rw [hss]; exact hv
+    obtain ⟨hsc, hss, -⟩ := F.ws_keep
+    rw [hsc] at hon
+    obtain ⟨ps, hps, sc, hsc', hv⟩ := oldShift hon
+    refine ⟨ps, List.mem_append_left _ hps, sc, hsc', ?_⟩
+    show k.ss.val = _
+    rw [hss]; exact hv
   · change k.st = .On at hst
     rw [F.ts_keep.1] at hst
     rw [List.any_append, oldTs hst, Bool.true_or]
@@ -362,9 +349,9 @@ theorem f_owed_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB l
   rw [owedReplies_snoc_replyAck _ _ _ L.act, List.mem_append, List.mem_singleton,
     ← TcpLayerTopAgreedSameUserCommon.owedReplies_same _ _ L.same] at hr
   rcases hr with hr0 | rfl
-  · rcases hm.owed_sync hft r hr0 with ⟨n, rfl, -, hle⟩ | ⟨rfl, -⟩ | ⟨rfl, hn⟩
+  · rcases hm.owed_sync hft r hr0 with ⟨n, rfl, -, hle⟩ | ⟨rfl, -, hsendA⟩ | ⟨rfl, hn⟩
     · exact Or.inl ⟨n, rfl, rfl, hle⟩
-    · exact Or.inr (Or.inl ⟨rfl, rfl⟩)
+    · exact Or.inr (Or.inl ⟨rfl, rfl, hsendA⟩)
     · exact Or.inr (Or.inr ⟨rfl, hn⟩)
   · refine Or.inl ⟨x.d.rcvNxt, rfl, rfl, ?_, ?_⟩
     · show le32 x.d.rcvNxt (UInt32.ofNat row.recv.next.val) = true

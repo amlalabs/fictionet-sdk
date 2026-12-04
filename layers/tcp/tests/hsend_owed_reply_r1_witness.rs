@@ -9,12 +9,12 @@
 //!   RCV.NXT` owed); the timer pulls SND.NXT back to ISS, so the segment sent
 //!   is the <SYN,ACK> at ISS. `ReplyOk (.ack n)` allows SYN only in phase
 //!   `.synReceived`.
-//! * `crossing_syn_past_r2_answers_an_owed_syn_ack_with_a_bare_ack`: a
-//!   SYN-SENT row whose SYN has timed out past R1 takes a crossing SYN once
-//!   R2 has passed but before its next timeout (`<SYN,ACK>` owed, SND.NXT =
-//!   ISS < SND.MAX). `plan_row` denies the retransmission
-//!   (`check_retrans_r1_r2`) and sends the owed ACK at SND.MAX with SYN
-//!   clear. `ReplyOk .synAck` needs SYN.
+//! * `crossing_syn_past_r2_is_answered_by_its_syn_ack`: a SYN-SENT row
+//!   whose SYN has timed out past R1 takes a crossing SYN once R2 has passed
+//!   but before its next timeout (`<SYN,ACK>` owed, SND.NXT = ISS <
+//!   SND.MAX). The first SYN,ACK after the crossing SYN is not held back by
+//!   R2 (RFC 9293 section 3.10.7.3; Linux `tcp_send_synack`); the R2 close
+//!   comes at the next timer expiry.
 //! * `syn_ack_at_the_syn_timeout_is_answered_at_snd_max`: the `.ackData`
 //!   case, a SYN,ACK taken at the moment our SYN's timer is due.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
@@ -94,7 +94,7 @@ fn fin_wait_1_answers_an_owed_ack_with_a_syn_ack() {
 }
 
 #[test]
-fn crossing_syn_past_r2_answers_an_owed_syn_ack_with_a_bare_ack() {
+fn crossing_syn_past_r2_is_answered_by_its_syn_ack() {
     let mut a = made(65536, 43);
     let mut b = made(65536, 44);
     a.connect(0, A_ENDS, 1).unwrap();
@@ -146,13 +146,35 @@ fn crossing_syn_past_r2_answers_an_owed_syn_ack_with_a_bare_ack() {
     assert!(r.send.iss < r.send.max);
     let out = drain(&mut a, at);
     dump("answer", &out);
-    assert!(!out.is_empty());
+    assert_eq!(out.len(), 1);
     assert_eq!(
-        flags_of(&out[0]) & (F_SYN | F_ACK | F_RST),
-        F_ACK,
-        "the owed <SYN,ACK> is answered by a bare ACK"
+        flags_of(&out[0]) & (F_SYN | F_ACK | F_RST | F_FIN),
+        F_SYN | F_ACK,
+        "the first SYN,ACK after the crossing SYN goes whatever R2 says"
     );
-    assert_eq!(seq_of(&out[0]), iss.wrapping_add(1), "SEG.SEQ = SND.MAX");
+    assert_eq!(seq_of(&out[0]), iss, "SEG.SEQ = ISS");
+    // No second SYN,ACK before the timer; the R2 close at the timer. The
+    // SYN,ACK at SND.UNA restarted the retransmission timer (`sent`).
+    let timeout = a.rows[0].incarnation.timers.retransmit;
+    assert!(at < timeout && timeout < u64::MAX);
+    let quiet = drain(&mut a, timeout - 1);
+    dump("before timer", &quiet);
+    assert!(
+        quiet.iter().all(|s| flags_of(s) & F_SYN == 0),
+        "no second SYN,ACK before the timer"
+    );
+    assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
+    let last = drain(&mut a, timeout);
+    dump("timer", &last);
+    assert!(
+        last.iter().all(|s| flags_of(s) & F_SYN == 0),
+        "nothing sent again past R2"
+    );
+    assert_eq!(
+        a.rows[0].incarnation.state,
+        State::Closed,
+        "R2 closes at the timer"
+    );
 }
 
 #[test]

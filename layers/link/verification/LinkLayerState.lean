@@ -1,4 +1,5 @@
 import FictionetLayerLink
+import CallTime
 import RfcFormLinkCalls
 import RfcFormLinkReading
 import LayerRfc
@@ -32,6 +33,8 @@ set_option linter.unnecessarySeqFocus false
 set_option linter.unusedVariables false
 
 namespace LinkLayerState
+
+export Machines (callNow call_time_eq callNow_val callNow_of_lt callNow_callNow not_callNow_gt)
 
 /-! ## Concrete `Arrays` memory -/
 
@@ -485,9 +488,17 @@ theorem up_capacity_spec : UP_CAPACITY = ok 32#usize := by
 
 theorem advance_spec (s : ArrayLink) (now : U64) :
     fictionet_layer_link.Link.advance Mem s now =
-      ok { s with now := if now > s.now then now else s.now } := by
+      ok { s with now := if callNow now > s.now then callNow now else s.now } := by
   unfold fictionet_layer_link.Link.advance
+  rw [call_time_eq, Std.bind_ok]
   split <;> rfl
+
+/-- `Link::wrapping6` first advances the clock, so a call at the time `call_time` gave is the same call. -/
+theorem wrapping6_callNow (s : ArrayLink) (now : U64) (hop : U128) (out : Slice U8) :
+    fictionet_layer_link.Link.wrapping6 Mem s (callNow now) hop out =
+      fictionet_layer_link.Link.wrapping6 Mem s now hop out := by
+  unfold fictionet_layer_link.Link.wrapping6
+  rw [advance_spec, advance_spec, callNow_callNow]
 
 /-- Native conditions for an exhausted row to be ready for the failure scan. -/
 abbrev ArpFailureDue (row : Neighbour) (now : U64) : Prop :=
@@ -892,11 +903,13 @@ theorem header_refuses_failed4 (s : ArrayLink) (request : fictionet_interface_pa
   simp [core.option.Option.is_some, Std.bind_ok]
 
 theorem advance_now_val (s : ArrayLink) (now : U64) :
-    (if now > s.now then now else s.now).val = max s.now.val now.val := by
+    (if callNow now > s.now then callNow now else s.now).val =
+      max s.now.val (min now.val (U64.max - 1)) := by
+  rw [← callNow_val]
   split <;> rename_i h
-  · have : s.now.val < now.val := by scalar_tac
+  · have : s.now.val < (callNow now).val := h
     omega
-  · have : now.val ≤ s.now.val := by scalar_tac
+  · have : ¬ s.now.val < (callNow now).val := h
     omega
 
 /-! ## Ring buffer helpers -/
@@ -1559,17 +1572,17 @@ theorem pull_queued_notice_before_due (s : ArrayLink) (now : U64) (item : OwedUp
     (head : Std.Array.index_usize s.owed_up s.owed_up_start = ok item)
     (nonempty : 0 < s.owed_up_len.val)
     (start : s.owed_up_start.val < 32)
-    (ndQuiet : max now.val s.now.val < s.due.val)
-    (arpQuiet : max now.val s.now.val < s.arp_due.val) :
+    (ndQuiet : max (min now.val (U64.max - 1)) s.now.val < s.due.val)
+    (arpQuiet : max (min now.val (U64.max - 1)) s.now.val < s.arp_due.val) :
     ∃ nextStart nextLength,
       Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
         Mem s now = ok (.Up (queuedNotice item),
-          { s with now := if now > s.now then now else s.now
+          { s with now := if callNow now > s.now then callNow now else s.now
                    owed_up_start := nextStart, owed_up_len := nextLength }) ∧
       nextStart.val = (s.owed_up_start.val + 1) % 32 ∧ nextLength.val + 1 = s.owed_up_len.val := by
-  let t : U64 := if now > s.now then now else s.now
-  have time : t.val = max now.val s.now.val := by
-    dsimp [t]; split <;> scalar_tac
+  let t : U64 := if callNow now > s.now then callNow now else s.now
+  have time : t.val = max (min now.val (U64.max - 1)) s.now.val := by
+    dsimp only [t]; rw [advance_now_val]; omega
   have ndNotDue : ¬ t ≥ s.due := by
     change ¬ s.due.val ≤ t.val
     rw [time]; omega
@@ -3397,7 +3410,7 @@ theorem emit_owed_up_eq (s next : ArrayLink) (now : U64) (out written : Slice U8
     next.owed_up_len = s.owed_up_len := by
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at run
   rw [advance_spec, Std.bind_ok] at run
-  generalize clocked : (if now > s.now then now else s.now) = clock at run
+  generalize clocked : (if callNow now > s.now then callNow now else s.now) = clock at run
   obtain ⟨_, _, run⟩ := bind_success run
   split at run
   · obtain ⟨⟨ready, after, wire⟩, emitted, run⟩ := bind_success run

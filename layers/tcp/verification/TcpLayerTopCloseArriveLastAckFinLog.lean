@@ -685,10 +685,10 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
     exact ⟨k, hik, by rw [hre_eq]; exact hkre, t, r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
   · exact r1Ok_snoc_nonSend cfg a tr e (nwr_ne_sent he) hR1
   · refine ⟨?_, ?_⟩
-    · intro j z n hj hss y hocc hout r2 hr2
+    · intro j z n hj hss y hocc hout hsa r2 hr2
       obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (nwr_ne_sent he z n)
-      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss hout hr2 ⊢
-      exact hR2.1 j z n hj' hss y hocc hout r2 hr2
+      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss hout hsa hr2 ⊢
+      exact hR2.1 j z n hj' hss y hocc hout hsa r2 hr2
     · intro i t hi _ y hy r2 hr2 hreach hpa
       obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (nwr_ne_timer he t)
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hy hr2 hreach hpa
@@ -2052,11 +2052,8 @@ theorem lastAck_finAckedLog {M Bf Rn Rw Ow : Type}
       x.d.action = .process ∧
       FinAckedLog config.receive_bytes key net dst inc x rsE := by
   let now1 : U64 := arrivalClock s now
-  have hnow1_eq : now1.val = max now.val s.clock.val := by
-    dsimp only [now1, arrivalClock]
-    by_cases hgt : now > s.clock
-    · have : s.clock.val < now.val := hgt; simp only [hgt, ↓reduceIte]; omega
-    · have : ¬ (s.clock.val < now.val) := hgt; simp only [hgt, ↓reduceIte]; omega
+  have hnow1_eq : now1.val = max (callTime now) s.clock.val :=
+    TcpLayerStepClock.effNow_val s now
   have hclk_le : s.clock.val ≤ now1.val := by omega
   obtain ⟨proto0, dg0, src0, dst0, net0, bytes0, decoded0, sy, hb_eq0, haddr0, hnet0, hbytes0,
     hdec0, hsy, hign, hfind, hslot, _⟩ := selected.target
@@ -2286,11 +2283,8 @@ theorem lastAck_fin_acked_closed {M Bf Rn Rw Ow : Type}
     ⟨i, row, hasFin, selected.target, .inl (by rw [state]; trivial)⟩
   refine TcpLayerTopCloseArrivalRoute.arrive_close_transport now b rel hphase3 fun unicast => ?_
   let now1 : U64 := arrivalClock s now
-  have hnow1_eq : now1.val = max now.val s.clock.val := by
-    dsimp only [now1, arrivalClock]
-    by_cases hgt : now > s.clock
-    · have : s.clock.val < now.val := hgt; simp only [hgt, ↓reduceIte]; omega
-    · have : ¬ (s.clock.val < now.val) := hgt; simp only [hgt, ↓reduceIte]; omega
+  have hnow1_eq : now1.val = max (callTime now) s.clock.val :=
+    TcpLayerStepClock.effNow_val s now
   have hclk_le : s.clock.val ≤ now1.val := by omega
   have hnow1_clk : now1.val = (tcpHostForm config.receive_bytes key).clock l now := by
     unfold Machines.Rfc.clock; rw [← rel.clock_inv.clock_eq]; omega

@@ -8,6 +8,7 @@ import TcpLayerTopDataGeneralGoAdvRtt
 import TcpLayerTopDataGeneralGoAdvRow
 import TcpLayerTopDataGeneralGoSameAck
 import TcpLayerTopDataGeneralGoSameAckFieldsRow
+import TcpLayerTopDataGeneralGoEarlyLast
 import TcpLayerTopDataGeneralGoAdvEcn
 import TcpLayerTopDataGeneralGoAdvTailFields
 import TcpLayerTopDataArriveQuietResidual
@@ -265,7 +266,7 @@ def peerFinChanged : List TcpLayerTopFrame.Part :=
     .recvColdFin, .sendColdTs, .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent,
     .lastAckSent, .ackOwed, .retransState, .congestion, .cubic, .repair, .timersAck,
     .timersRetransmit, .probesUnanswered, .idle, .lastHeard, .keepAliveFrom, .keepAliveOwed,
-    .probeAnswered, .outstandingSince, .rtt, .karn, .crossing]
+    .probeAnswered, .outstandingSince, .rtt, .karn, .crossing, .resend, .recvColdLast]
 
 /-- The groups of log observers a peer-`<FIN>` arrival keeps: the record names and
 the bytes sent (an arrival and its reactions send nothing). -/
@@ -592,6 +593,39 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
         (procInc inc (Entry.received x m :: es)) := by
     frame_rest
     case ack_owed_read => exact TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc inc x m es hes
+    case early_last_newest =>
+      have hwf := hRows.slot_wf at_ c hslot
+      obtain ⟨rs1, hrs1, hnext1, hdone1, hkept1, -, hsa1, -, hq1⟩ := hmatch0.rcv_sync hft hnss
+      obtain ⟨rs', hrs', -, hdone', -⟩ := hrecv_fields.1 hft' hnss'
+      have hrs'' : receiveState inc.agreed (inc.proto ++ [.received x] ++ proj es) = some rs' := by
+        rw [← hproto]
+        exact hrs'
+      have hafter : receiveState inc.agreed (inc.proto ++ [.received x]) = some rs' :=
+        (TcpLayerTopDataGeneralGoAdvRow.receive_obs_cwnd inc.agreed (inc.proto ++ [.received x])
+          (proj es) hws).1.symm.trans hrs''
+      cases hcf : c.recv.fin
+      · -- the arrival consumed the peer's FIN
+        have hruns := hwf.early_runs
+        exact TcpLayerTopDataGeneralGoEarlyLast.earlyLastNewest_of_finConsumed (runsLaw laws)
+          env.peer_syn hsyn rfl rfl env.next_lo (hwf.connected hft).next_le_edge env.wnd_le
+          (by have := hseg.text; have := hseg.text_le; show arv.segment.data.length ≤ 1073741824; omega) hsa1 hrs1 hnext1 (hdone1.trans hcf)
+          (hkept1 hcf) hq1 (hmatch0.early_above_next hft) (hmatch0.kept_fin_backed hft)
+          (fun r hr => ⟨TcpLayerTopDataRunsMem.apart_mem_lt hruns.apart hr,
+            by have := (hruns.within r hr).2; omega⟩)
+          hproto rfl (fun e he => by obtain ⟨t, rfl⟩ := hws e he; rfl)
+          ⟨rs', hafter, hdone'.trans hrfin'⟩
+      · -- the peer's FIN was consumed before: no arrival names a newest octet
+        refine TcpLayerTopSackNewest.earlyLastNewest_of_none fun y hy _ => ?_
+        rw [hproto, TcpLayerTopSackNewest.newestOctet_append_nonrx _ _ _
+          (fun e he => by obtain ⟨t, rfl⟩ := hws e he; rfl)] at hy
+        change newestOctet inc.agreed (inc.proto ++ [.received x]) y = true at hy
+        obtain ⟨_, _, _, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
+          (by rw [hcs_nm]; simp)
+        have hfinAt := TcpLayerTopCloseArriveTwSpec.receiveState_fin_of_finDone htr.events_ok hrs1
+          (hdone1.trans hcf)
+        rw [TcpLayerTopSackNewest.newestOctet_snoc_received_finDone _ _ x hrs1 hfinAt env.peer_syn
+          (by rw [hnext1]; rfl)] at hy
+        cases hy
     case stream_closed =>
       show StreamClosed (network inc.pair) inc.agreed
         (entries (procInc inc (Entry.received x m :: es)).log)

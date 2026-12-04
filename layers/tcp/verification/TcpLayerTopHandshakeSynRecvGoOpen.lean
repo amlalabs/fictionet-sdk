@@ -203,10 +203,14 @@ theorem synRecv_go_owed_sync
     · rw [hnxt]; exact h1
     · rw [hnxt, hedge']; exact h2
   obtain ⟨r0, hr0, rfl⟩ := List.mem_map.mp hr
-  rcases hm.owed_sync hft r0 hr0 with ⟨n, rfl, ha, -, hw⟩ | ⟨rfl, ha⟩ | ⟨rfl, -⟩
+  rcases hm.owed_sync hft r0 hr0 with ⟨n, rfl, ha, -, hw⟩ | ⟨rfl, ha, hsendA⟩ | ⟨rfl, -⟩
   · obtain ⟨h1, h2⟩ := TcpLayerTopInv.owedWindow_after_receive n hw hmono hcap'
     exact Or.inl ⟨n, rfl, hkeep ha, h1, by rw [hedge']; exact h2⟩
-  · exact Or.inr (Or.inl ⟨rfl, hkeep ha⟩)
+  · -- `.ackData` is owed only with our SYN acknowledged (ISS < SND.UNA); SYN-RECEIVED has
+    -- SND.UNA = ISS
+    have hiss := hsendA.2.2.2
+    rw [hui] at hiss
+    exact absurd hiss (Nat.lt_irrefl _)
   · have hown : c.ack_owed = true := by
       rcases reads.synack_ack (Or.inl hst) hui hr0 with h | h
       · exact absurd h hmaxne

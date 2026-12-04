@@ -155,6 +155,11 @@ theorem rowRecords_open_ecn_release
     rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
     · rfl
     · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have hearly1 : row1.early = row.early := by
+    rw [hrow1, hr2eq]
+    rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+    · rfl
+    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hnotSr1 : row1.state ≠ .SynReceived := by
     rw [hrow1, hr2eq]
     rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
@@ -240,6 +245,8 @@ theorem rowRecords_open_ecn_release
           (by
             rw [hagreed, hentries]
             exact syn_prefix_sync_snoc_timer inc.agreed _ clk.val (old.1.deferred_origin hft).syn_prefix_sync)
+          ((old.1.deferred_origin hft).idle_probe_far.of_send (fun _ => hft) hsend1
+            (by rw [hret1]) (by rw [hret1]))
         una_since_far := UnaSinceFar.of_disarmed (by rw [hrow1, hr2eq])
         fast_gate := TcpLayerTopRowRecovery.FastGate.of_idle_row old.1.fast_gate (fun _ => hft)
           (by rw [hst1]) (by rw [hsend1]) (by rw [hsend1]) (by rw [hcong1]) (by rw [hcong1])
@@ -267,7 +274,8 @@ theorem rowRecords_open_ecn_release
         ([.timersAck, .ackOwed, .timersRetransmit, .recvUnack, .recvNext, .recvEdge, .recvIrs,
           .recvColdUrgent, .recvColdFin, .opened, .reopenFromTw, .offerTs, .lastAckSent,
           .sendBuffer] ++ TcpLayerTopRowReads.unreadParts)
-        (by parts_by [hnow_le, hst1, hsend1, hcong1, hsc1, hret1, hrtt1, hag1, hka1, hpr1, hpa1, hrfin1])
+        (by parts_by [hnow_le, hst1, hsend1, hcong1, hsc1, hret1, hrtt1, hag1, hka1, hpr1, hpa1, hrfin1,
+          hearly1])
         [.isn, .ecnHold, .reducedUntil, .persist] (by xparts_by [hece1, hret1, hchal1, hsc1, hres1])
         (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
         (fun o ho => by

@@ -1,6 +1,7 @@
 import TcpLayerTopRowReads
 import TcpLayerTopDataGeneralEnvTraceSyn
 import TcpLayerTopDataGeneralEnv
+import TcpLayerTopPeerWsOffered
 
 /-! # Snd.Wind.Shift in force on a synchronized row (`TcpLayerTopSndShift`)
 
@@ -76,14 +77,29 @@ theorem snd_shift_now {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hhs, hours, Bool.true_and, Bool.true_and]
     cases hscal : c.agreed.scaling with
     | Off =>
-      have hp : (peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty) = false := by
-        cases h : (peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty)
+      have hwo : peerWsOffered (peerSyns inc.proto) = false := by
+        cases h : peerWsOffered (peerSyns inc.proto)
         · rfl
         · have := hsc.mpr h; rw [hscal] at this; cases this
-      rw [hp]
-      exact (hoff hft hnss hscal).symm
+      cases hp : (peerSyns inc.proto).any (fun s => !s.wsValues.isEmpty) with
+      | false =>
+        rw [ite_eq_right Bool.false_ne_true]
+        exact (hoff hft hnss hscal).symm
+      | true =>
+        -- a Window Scale option only on the crossed `<SYN,ACK>`: both shifts zero (`AgreedOk`)
+        have hni : (peerSyns inc.proto).any (fun o => o.isInitialSyn && !o.wsValues.isEmpty) =
+            false := by
+          cases h : (peerSyns inc.proto).any (fun o => o.isInitialSyn && !o.wsValues.isEmpty)
+          · rfl
+          · rw [TcpLayerTopPeerWsOffered.peerWsOffered_of_initial h] at hwo; cases hwo
+        have hseen : windowScaleSeen inc.proto = true := by
+          unfold windowScaleSeen; rw [hours, hp]; rfl
+        obtain ⟨hwsA, -⟩ := hAg.2 hhs
+        simp only [hc, hseen, hni, ↓reduceIte, Bool.false_eq_true] at hwsA
+        rw [ite_eq_left rfl, hwsA.2]
+        exact (hoff hft hnss hscal).symm
     | On =>
-      rw [hsc.mp hscal]
+      rw [any_of_peerWsOffered (hsc.mp hscal)]
       exact hag_snd
 
 #print axioms snd_shift_now

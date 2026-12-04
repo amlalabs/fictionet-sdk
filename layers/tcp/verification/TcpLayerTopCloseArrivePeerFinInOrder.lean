@@ -191,10 +191,10 @@ theorem peerFin_in_order_step {M Bf Rn Rw Ow : Type}
   have hrep5 : c5.reports = c.reports := by rw [hc5shape]; exact hrep2
   have hkeep25 : FinTailKeep c2 c5 := by
     rw [hc5shape]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    constructor <;> rfl
   have hkeep5y : FinTailKeep c5 y := by
     rw [hyT]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    constructor <;> rfl
   have hyst2 : y.state = c2.state := hyst.trans h5st
   have hyopen : y.state = .Established ∨ y.state = .FinWait1 ∨ y.state = .FinWait2 := by
     rw [hyst2]; exact h2st'
@@ -215,12 +215,12 @@ theorem peerFin_in_order_step {M Bf Rn Rw Ow : Type}
       | Off =>
         have e := hoff hid
         exact ⟨⟨by rw [e]; exact hnv, by rw [e], by rw [e], by rw [e], by rw [e]⟩,
-          by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+          by rw [e]; constructor <;> rfl,
           (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e]), (by rw [e]), (by rw [e])⟩
       | On =>
         obtain ⟨_, _, e, -⟩ := hon hid
         exact ⟨⟨by rw [e]; exact hnv, by rw [e], by rw [e], by rw [e], by rw [e]⟩,
-          by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+          by rw [e]; constructor <;> rfl,
           (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e]), (by rw [e]), (by rw [e])⟩
     · obtain ⟨huns, hsent⟩ := hfw1F h5
       cases hf : y.incarnation.send.fin with
@@ -230,12 +230,12 @@ theorem peerFin_in_order_step {M Bf Rn Rw Ow : Type}
         | Off =>
           have e := hoff hid
           exact ⟨⟨by rw [e]; exact hnv, by rw [e], by rw [e], by rw [e], by rw [e]⟩,
-            by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+            by rw [e]; constructor <;> rfl,
             (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e]), (by rw [e]), (by rw [e])⟩
         | On =>
           obtain ⟨_, _, e, -⟩ := hon hid
           exact ⟨⟨by rw [e]; exact hnv, by rw [e], by rw [e], by rw [e], by rw [e]⟩,
-            by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+            by rw [e]; constructor <;> rfl,
             (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e]), (by rw [e]), (by rw [e])⟩
       | Queued =>
         obtain ⟨hoff, hon⟩ := huns (Or.inr hf)
@@ -243,56 +243,42 @@ theorem peerFin_in_order_step {M Bf Rn Rw Ow : Type}
         | Off =>
           have e := hoff hid
           exact ⟨⟨by rw [e]; exact hnv, by rw [e], by rw [e], by rw [e], by rw [e]⟩,
-            by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+            by rw [e]; constructor <;> rfl,
             (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e]), (by rw [e]), (by rw [e])⟩
         | On =>
           obtain ⟨_, _, e, -⟩ := hon hid
           exact ⟨⟨by rw [e]; exact hnv, by rw [e], by rw [e], by rw [e], by rw [e]⟩,
-            by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+            by rw [e]; constructor <;> rfl,
             (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e]), (by rw [e]), (by rw [e])⟩
       | Sent at0 =>
         obtain ⟨hacked, hpend⟩ := hsent at0 hf
         by_cases hgt : y.send.una.val > at0.val
         · obtain ⟨_, e, -⟩ := hacked hgt
           exact ⟨⟨by rw [e]; exact hnv, by rw [e], by rw [e], by rw [e], by rw [e]⟩,
-            by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+            by rw [e]; constructor <;> rfl,
             (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e]), (by rw [e]), (by rw [e])⟩
         · obtain ⟨hoff, hon⟩ := hpend hgt
           cases hid : y.idle with
           | Off =>
             have e := hoff hid
             exact ⟨⟨by rw [e]; exact hnv, by rw [e], by rw [e], by rw [e], by rw [e]⟩,
-              by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+              by rw [e]; constructor <;> rfl,
               (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e]), (by rw [e]), (by rw [e])⟩
           | On =>
             obtain ⟨_, _, e, -⟩ := hon hid
             exact ⟨⟨by rw [e]; exact hnv, by rw [e], by rw [e], by rw [e], by rw [e]⟩,
-              by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+              by rw [e]; constructor <;> rfl,
               (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e]), (by rw [e]), (by rw [e])⟩
     · obtain ⟨_, e, -⟩ := hfw2F h5
       exact ⟨⟨by rw [e]; exact hnv, by rw [e], by rw [e], by rw [e], by rw [e]⟩,
-        by rw [e]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+        by rw [e]; constructor <;> rfl,
         (by rw [e]; intro h; cases h), (by rw [e]), (by rw [e]), (by rw [e]), (by rw [e])⟩
   obtain ⟨htk, hkeep6, hncl6, hearly6, hrep6, hbuf6, hedge6⟩ := h6info
   have hkeep2' : FinTailKeep c2 c' := by
     have k := hkeep25
     have k2 := hkeep5y
     rw [hc'eq]
-    exact ⟨hkeep6.send.trans (k2.send.trans k.send),
-      hkeep6.congestion.trans (k2.congestion.trans k.congestion),
-      hkeep6.send_cold.trans (k2.send_cold.trans k.send_cold),
-      hkeep6.agreed.trans (k2.agreed.trans k.agreed),
-      hkeep6.ends.trans (k2.ends.trans k.ends),
-      hkeep6.has_rx_ack_window.trans (k2.has_rx_ack_window.trans k.has_rx_ack_window),
-      hkeep6.last_rx_ack_window.trans (k2.last_rx_ack_window.trans k.last_rx_ack_window),
-      hkeep6.rtt.trans (k2.rtt.trans k.rtt), hkeep6.rtt_config.trans (k2.rtt_config.trans k.rtt_config),
-      hkeep6.cc.trans (k2.cc.trans k.cc), hkeep6.retrans.trans (k2.retrans.trans k.retrans),
-      hkeep6.karn.trans (k2.karn.trans k.karn), hkeep6.reset.trans (k2.reset.trans k.reset),
-      hkeep6.settings.trans (k2.settings.trans k.settings),
-      hkeep6.sacked.trans (k2.sacked.trans k.sacked),
-      hkeep6.send_buffer.trans (k2.send_buffer.trans k.send_buffer),
-      hkeep6.reopen.trans (k2.reopen.trans k.reopen),
-      hkeep6.isn.trans (k2.isn.trans k.isn)⟩
+    exact k.trans (k2.trans (hkeep6.trans (by constructor <;> rfl)))
   have hnext' : c'.recv.next.val =
       TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val + 1 := by
     rw [hc'eq]; change c6.recv.next.val = _; rw [htk.next, hynext]

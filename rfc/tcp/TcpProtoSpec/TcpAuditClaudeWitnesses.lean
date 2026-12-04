@@ -1102,7 +1102,7 @@ theorem claude_m13_pos :
     (effectiveTransmissions agreed (m13PosTr.take 11) 1001).1 = 1 ∧
     R2Ok ecfgR2Count3 agreed m13PosTr := by
   refine ⟨by decide +kernel, ?_, ?_⟩
-  · intro j z n hz _ y hoz hout r2 hr2
+  · intro j z n hz _ y hoz hout _ r2 hr2
     have hltj : j < 12 := (List.getElem?_eq_some_iff.1 hz).1
     rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨
                  j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨ j = 10 ∨ j = 11 by omega) with
@@ -1137,7 +1137,7 @@ sending a 4th unanswered probe violates `R2Ok`. -/
 theorem claude_m13_neg : ¬ R2Ok ecfgR2Count3 agreed m13NegTr := by
   intro h
   rcases h.1 7 r3m7Probe4 sMore rfl (by decide +kernel) 1001 (by decide +kernel)
-    (by decide +kernel) (.count 3) (by decide +kernel) with hlt | hans
+    (by decide +kernel) (by decide +kernel) (.count 3) (by decide +kernel) with hlt | hans
   · exact absurd hlt (by decide +kernel)
   · exact absurd hans (by decide +kernel)
 

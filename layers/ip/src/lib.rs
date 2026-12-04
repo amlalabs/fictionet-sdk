@@ -48,7 +48,9 @@ pub use v4::HEADER as HEADER4;
 pub use v6::{HEADER as HEADER6, Problem};
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Pulled, Sending, Takes};
+use fictionet_core::layer::{
+    Arrival, Header, Holds, Layer, PairRefusal, Pulled, Sending, Takes, call_time,
+};
 use fictionet_interface_datagrams::{
     Datagram, Errored, IpSend, PortUnreachable, SendRefusal, Up, Upward, length,
 };
@@ -638,6 +640,7 @@ impl<M: Memory> Host<M> {
 
     /// Advances the host's monotonic clock to at least `now` and returns it.
     pub const fn tick(&mut self, now: u64) -> u64 {
+        let now = call_time(now);
         if now > self.now {
             self.now = now;
         }
@@ -778,7 +781,7 @@ impl<M: Memory> Host<M> {
     #[cold]
     #[inline(never)]
     pub const fn set_now(&mut self, now: u64) {
-        self.now = now;
+        self.now = call_time(now);
         if now >= self.last4_until {
             self.last4 = (0, None);
             self.last4_until = u64::MAX;
@@ -1578,6 +1581,7 @@ impl<M: Memory> Ip<M> {
     #[cold]
     #[inline(never)]
     pub fn expire(&mut self, now: u64) {
+        let now = call_time(now);
         let mut at = 0;
         while at < self.reasm.count {
             if self.reasm.expired(at, now) {
@@ -1600,6 +1604,7 @@ impl<M: Memory> Ip<M> {
     /// Time Exceeded owed when its first fragment came (the message goes
     /// only if the reply ring has room), and the slot freed.
     fn end_slot(&mut self, at: usize, now: u64) {
+        let now = call_time(now);
         self.host.now = now;
         let slot = self.reasm.slot(at);
         if matches!(slot.phase, Phase::Gathering) & (slot.head > 0) {
@@ -1636,6 +1641,7 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn arrive(&mut self, now: u64, below: ToIp<&'a [u8]>) -> Arrival<Above<'a>, Taken> {
+        let now = call_time(now);
         match below {
             ToIp::Packet(IpInput::Ipv4 { bytes, link }) => v4::arrive(self, now, link, bytes),
             ToIp::Packet(IpInput::Ipv6 { bytes, multicast }) => {
@@ -1720,6 +1726,7 @@ impl<M: Memory> Layer for Ip<M> {
     }
 
     fn want(&mut self, now: u64, request: &Send) {
+        let now = call_time(now);
         if matches!(self.host.header_for(request), Sending::Later) {
             let eff = if now > self.host.now {
                 now
@@ -1732,6 +1739,7 @@ impl<M: Memory> Layer for Ip<M> {
 
     #[inline]
     fn prepare(&mut self, now: u64) -> Option<Header<Frame<u32>>> {
+        let now = call_time(now);
         if self.host.want_wake != u64::MAX {
             let eff = if now > self.host.now {
                 now
@@ -1783,6 +1791,7 @@ impl<M: Memory> Layer for Ip<M> {
 
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn wrap(&mut self, now: u64, request: &Send, out: &mut [u8]) {
+        let now = call_time(now);
         let host = &mut self.host;
         if now > host.now {
             host.now = now;

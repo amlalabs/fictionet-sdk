@@ -322,7 +322,7 @@ theorem synRecv_arm_process_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memo
   obtain ⟨hR1, hAt, hOT, hstepRec⟩ :=
     arrive_process_step_records_of_out (b := .Upward (.Transport proto dg))
       hRel hR hRows hNB hDue hslot hft hcs_nm hm hb hout
-      (by show s2.clock.val = max now.val s.clock.val; rw [F.clock2]; exact F.eff_eq)
+      (by show s2.clock.val = max (callTime now) s.clock.val; rw [F.clock2]; exact F.eff_eq)
       F.owed F.owed_start F.owed_len F.key_eq F.turn
       (by
         show (c'.reports.pending || s2.reports_owed) =
@@ -538,7 +538,7 @@ theorem synRecv_sent_quiet_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_))
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
-    (hwake : ¬ (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR))
+    (hwake : ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR))
     (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
     (hsource_eq : segIn.facts.sourceUnspecified = unspecifiedSource (tcpToAddr srcA))
     (hnot_broadcast : segIn.facts.broadcastDestination = false)
@@ -710,7 +710,7 @@ theorem synRecv_sent_quiet_route {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       ok (some slot))
     (selected : SlotSome mem s slot row) (state : row.state = .SynReceived)
     (cond : row.send.iss.val < row.send.max.val ∧
-      ¬ (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
+      ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
       row.incarnation.send_cold.crossing ≠ .Awaited) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨sent, wake, pending⟩ := cond

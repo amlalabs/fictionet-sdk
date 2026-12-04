@@ -379,6 +379,8 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩ <;> [rfl; (dsimp only [marked, deferRow]; rw [ha])]
     have m_ot : marked.offer_timestamps = row.offer_timestamps := by
       rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩ <;> [rfl; (dsimp only [marked, deferRow]; rw [ha])]
+    have m_early : marked.early = row.early := by
+      rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩ <;> [rfl; (dsimp only [marked, deferRow]; rw [ha])]
     have m_psince_ss : marked.state = .SynSent → marked.retrans.probe_since = row.retrans.probe_since := by
       intro hss
       have huna_iss : row.send.una = row.send.iss :=
@@ -468,7 +470,8 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
               (TcpLayerTopTimersTickDeferredReceipt.synAcked_false_iff_una_eq_iss hm0 four issUna
                 unaMax htrace)
               (fun hsyn => TcpLayerTopTimersTickDeferredReceipt.zeroWindowRegime_iff_window_zero
-                hm0 four notTw issUna unaMax hsyn))
+                hm0 four notTw issUna unaMax hsyn)
+              old.idle_probe_far)
         (fun _ => by
           intro _ _ hs
           have hsv : marked.retrans.retry_since.val = tick.val := by
@@ -512,7 +515,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         (by
           parts_by [hmarked_state, m_ka, m_pu, m_ag, hmarked_send, m_now, m_tack, m_recv, m_rc,
             m_sc, m_open, m_cong, m_pa, hmarked_reopen, m_ack_owed, m_la, m_buf, m_rtt,
-            TcpLayerUser.connSynTimestampOffer, m_ot, hmarked_pa])
+            TcpLayerUser.connSynTimestampOffer, m_ot, hmarked_pa, m_early])
         [.firstHandoff] (by xparts_by [m_chal, m_ps, m_isn, m_sc, m_ecn, m_per, m_res])
         (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
         (fun o ho => by

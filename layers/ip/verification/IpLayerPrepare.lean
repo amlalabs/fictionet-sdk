@@ -11,7 +11,7 @@ the queue was empty and it is a Time Exceeded message of at most 1280 octets.
 
 * `prepare_settle_part`, `prepare_expire_part`: the two parts;
 * `ip_prepare_spec`: the drops `ds` then the expiry events `es`, all at
-  `max now s.host.now`, with `activeSlots` progress, the `want_wake`
+  `max (callNow now) s.host.now`, with `activeSlots` progress, the `want_wake`
   transition, the answer and the fit `emit` needs. -/
 
 open Aeneas Aeneas.Std Result
@@ -118,14 +118,14 @@ private theorem prepare_settle_part {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       (if h0.icmp.len != 0#usize then Host.settle_owed mem h0 now else ok h0) = ok h1 ∧
       IpInv mem c e4 e6 g4 g6 { s with host := h1 } q1 ∧
       Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
-        (ds.map (Whole.Ev.outTooBig (max now.val h0.now.val))) q1 ∧
+        (ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) h0.now.val))) q1 ∧
       q1 = { q with owed := q1.owed } ∧
       q1.owed = q.owed.dropWhile (IpLayerFrontFitting.outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths) ∧
       h1.want_wake = h0.want_wake ∧
       h1.icmp.count = h0.icmp.count ∧
       h1.icmp.len.val + ds.length = h0.icmp.len.val ∧
       (ds = [] → h1.now = h0.now) ∧
-      (ds ≠ [] → h1.now.val = max now.val h0.now.val) ∧
+      (ds ≠ [] → h1.now.val = max (min now.val (U64.max - 1)) h0.now.val) ∧
       (∀ f rest, q1.owed = f :: rest →
         decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true →
           f.bytes.length ≤ min (q1.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
@@ -133,7 +133,7 @@ private theorem prepare_settle_part {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   by_cases hz : (h0.icmp.len != 0#usize) = true
   · obtain ⟨i', n', q1, ds, hsettle, hft, hnnil, hncons, hinv1⟩ :=
       IpLayerFrontFitting.settle_owed_spec mem c e4 e6 g4 g6 { s with host := h0 } q now
-        (max now.val h0.now.val) hinv0
+        (max (min now.val (U64.max - 1)) h0.now.val) hinv0
     exact ⟨{ h0 with icmp := i', now := n' }, q1, ds, by simp only [hz, ↓reduceIte]; exact hsettle,
       hinv1, hft.runs, hft.stateEq, hft.rest, rfl, hft.count, hft.len, hnnil, hncons, hft.fits⟩
   · have hz0 : h0.icmp.len.val = 0 := by
@@ -156,7 +156,8 @@ private theorem prepare_expire_part {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q1 : Whole.State) (now : U64)
     (hinv1 : IpInv mem c e4 e6 g4 g6 s1 q1)
     (hinv6_1 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm)
-    (hunfq : ∀ e ∈ q1.reasm, ¬ ∃ n z, Finished e.2 n z) :
+    (hunfq : ∀ e ∈ q1.reasm, ¬ ∃ n z, Finished e.2 n z)
+    (hlt : max now.val s1.host.now.val < U64.max) :
     ∃ s2 q2, ∃ es : List Whole.Ev,
       (if s1.reasm.earliest != core.num.U64.MAX then do
           let eff ← if now > s1.host.now then ok now else ok s1.host.now
@@ -201,7 +202,7 @@ private theorem prepare_expire_part {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     · simp only [hdue, ↓reduceIte]
       obtain ⟨s2, q2, es, hexp, hinv2, hinv6_2, hww2, hcnt2, hnil2, hcons2, hact2, hlen2,
         hsub2, hearl2, hprog2, hruns2, hio2, hndue2, hgrow2⟩ :=
-        ip_expire_spec mem c e4 e6 g4 g6 s1 q1 eff hinv1 hinv6_1 hunfq (by omega)
+        ip_expire_spec mem c e4 e6 g4 g6 s1 q1 eff hinv1 hinv6_1 hunfq (by omega) (by rw [heff_val]; exact hlt)
       exact ⟨s2, q2, es, hexp, hinv2, hinv6_2, hww2, hcnt2,
         fun h => by rw [hnil2 h], fun h => by rw [hcons2 h, heff_val],
         hact2, hlen2, hsub2,
@@ -239,7 +240,7 @@ private theorem prepare_expire_part {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 /-- `Ip.prepare` from `s` and the records `q` at `now`, leaving `s'` and the
 records `q'`. Its events are the drops `ds` (`outTooBig`, the longest outgrown
 prefix of `q.owed`) and then the reassembly expiry events `es`, all at
-`max now s.host.now` and taking and giving nothing. It keeps the invariants,
+`max (callNow now) s.host.now` and taking and giving nothing. It keeps the invariants,
 moves the clock to that time exactly when it made events, and makes
 `activeSlots` progress when a deadline is due and the queue had room. The
 answer `o` is the header of the message at the head of `q'.owed`, which fits
@@ -258,33 +259,33 @@ theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧
       s'.host.want_wake ≠ 0#u64 ∧
       ((s.host.want_wake = 0#u64 ∨
-        (s.host.want_wake ≠ core.num.U64.MAX ∧ max now.val s.host.now.val < s.host.want_wake.val)) →
+        (s.host.want_wake ≠ core.num.U64.MAX ∧ max (min now.val (U64.max - 1)) s.host.now.val < s.host.want_wake.val)) →
         s'.host.want_wake ≠ core.num.U64.MAX) ∧
       wantWeight s'.host.want_wake ≤ wantWeight s.host.want_wake ∧
-      (max now.val s.host.now.val < U64.max - 1 → max now.val s.host.now.val < s'.host.want_wake.val) ∧
+      (max (min now.val (U64.max - 1)) s.host.now.val < U64.max - 1 → max (min now.val (U64.max - 1)) s.host.now.val < s'.host.want_wake.val) ∧
       (s.host.want_wake ≠ 0#u64 → s.host.want_wake ≠ core.num.U64.MAX →
-        s.host.want_wake.val ≤ max now.val s.host.now.val →
+        s.host.want_wake.val ≤ max (min now.val (U64.max - 1)) s.host.now.val →
         s'.host.want_wake = core.num.U64.MAX) ∧
       s'.host.icmp.count = s.host.icmp.count ∧
       (ds = [] → es = [] → s'.host.now = s.host.now) ∧
-      (ds ≠ [] ∨ es ≠ [] → s'.host.now.val = max now.val s.host.now.val) ∧
+      (ds ≠ [] ∨ es ≠ [] → s'.host.now.val = max (min now.val (U64.max - 1)) s.host.now.val) ∧
       activeSlots mem s' + es.length = activeSlots mem s ∧
       s'.host.icmp.len.val + ds.length ≤ s.host.icmp.len.val + es.length ∧
       (∀ kr ∈ q'.reasm, kr ∈ q.reasm) ∧
-      (max now.val s.host.now.val < U64.max - 1 →
-        max now.val s.host.now.val < s'.reasm.earliest.val) ∧
-      (s.reasm.earliest.val ≤ max now.val s.host.now.val →
-        max now.val s.host.now.val < U64.max →
+      (max (min now.val (U64.max - 1)) s.host.now.val < U64.max - 1 →
+        max (min now.val (U64.max - 1)) s.host.now.val < s'.reasm.earliest.val) ∧
+      (s.reasm.earliest.val ≤ max (min now.val (U64.max - 1)) s.host.now.val →
+        max (min now.val (U64.max - 1)) s.host.now.val < U64.max →
         (∀ kr ∈ q.reasm, kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 < U64.max) →
         activeSlots mem s' < activeSlots mem s) ∧
       Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
-        (ds.map (Whole.Ev.outTooBig (max now.val s.host.now.val)) ++ es) q' ∧
-      (∀ e ∈ ds.map (Whole.Ev.outTooBig (max now.val s.host.now.val)) ++ es,
+        (ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es) q' ∧
+      (∀ e ∈ ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es,
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [] ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e = [] ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [] ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some (max now.val s.host.now.val)) ∧
+        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some (max (min now.val (U64.max - 1)) s.host.now.val)) ∧
       (o = none → q.owed.dropWhile (IpLayerFrontFitting.outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths) = []) ∧
       (q'.owed = [] → o = none) ∧
       (o = none → q'.owed = []) ∧
@@ -296,9 +297,13 @@ theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           (decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true →
             f.bytes.length ≤ min (q'.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
               (q'.paths.sendLimit (q'.cfg6 (hostOf c e4 e6 g4 g6)) (Whole.key6 f.bytes)))) ∧
-      (∀ kr ∈ q'.reasm, max now.val s.host.now.val < kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1) := by
+      (∀ kr ∈ q'.reasm, max (min now.val (U64.max - 1)) s.host.now.val < kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1) := by
+  have hnow_lt := hinv.limitNow.2
+  have hn_le : (callNow now).val ≤ U64.max - 1 := by rw [callNow_val]; omega
+  have hmin : min (callNow now).val (U64.max - 1) = (callNow now).val := Nat.min_eq_left hn_le
+  rw [← callNow_val]
   obtain ⟨ww1, hww_step, hww1_ne0, hww1_arm, hww1_wt, hww1_gt, hww1_clr⟩ :=
-    prepare_want_wake_spec s.host.want_wake now s.host.now
+    prepare_want_wake_spec s.host.want_wake (callNow now) s.host.now
   let h0 : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with want_wake := ww1 }
   have hinv0 : IpInv mem c e4 e6 g4 g6 { s with host := h0 } q :=
     { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk, pmax := hinv.pmax,
@@ -315,10 +320,10 @@ theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have hprep_body :
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now =
       (do
-        let h1 ← if h0.icmp.len != 0#usize then Host.settle_owed mem h0 now else ok h0
+        let h1 ← if h0.icmp.len != 0#usize then Host.settle_owed mem h0 (callNow now) else ok h0
         let self1 ←
           if s.reasm.earliest != core.num.U64.MAX then do
-            let eff ← if now > h1.now then ok now else ok h1.now
+            let eff ← if (callNow now) > h1.now then ok (callNow now) else ok h1.now
             let i2 ← reasm.Reassembly.wake mem s.reasm
             if i2 <= eff then Ip.expire mem { s with host := h1 } eff
             else ok { s with host := h1 }
@@ -326,25 +331,26 @@ theorem ip_prepare_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         let o ← icmp.Icmp.front mem self1.host.icmp
         ok (o, self1)) := by
     unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-    rw [hww_step, bind_ok]
+    rw [call_time_eq, bind_ok, hww_step, bind_ok]
     simp only [lift, hr46z, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok, h0]
   -- The settle part.
   obtain ⟨h1, q1, ds, hset, hinv1, hruns1, hq1eq, hq1rest, hww_h1, hcnt_h1, hlen_h1, hnow_nil1,
-    hnow_cons1, hfits1⟩ := prepare_settle_part mem c e4 e6 g4 g6 s q now h0 hinv0
+    hnow_cons1, hfits1⟩ := prepare_settle_part mem c e4 e6 g4 g6 s q (callNow now) h0 hinv0
+  rw [hmin] at hruns1 hnow_cons1
   have hq1reasm : q1.reasm = q.reasm := by rw [hq1eq]
   have hinv6_1 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm := by rw [hq1reasm]; exact hinv6
-  have ht1 : max now.val h1.now.val = max now.val s.host.now.val := by
+  have ht1 : max (callNow now).val h1.now.val = max (callNow now).val s.host.now.val := by
     by_cases hd : ds = []
     · rw [hnow_nil1 hd]
     · rw [hnow_cons1 hd]; exact Nat.max_eq_right (Nat.le_max_left _ _)
   -- The expiry part.
   obtain ⟨s2, q2, es, hexp, hinv2, hinv6_2, hww2, hcnt2, hnow_nil2, hnow_cons2, hact2, hlen2,
     hsub2, hearl2, hprog2, hruns2, hio2, hndue2, hgrow2⟩ :=
-    prepare_expire_part mem c e4 e6 g4 g6 { s with host := h1 } q1 now hinv1 hinv6_1
-      (by rw [hq1reasm]; exact hunfq)
+    prepare_expire_part mem c e4 e6 g4 g6 { s with host := h1 } q1 (callNow now) hinv1 hinv6_1
+      (by rw [hq1reasm]; exact hunfq) (by rw [ht1]; omega)
   have hexp' :
       (if s.reasm.earliest != core.num.U64.MAX then do
-          let eff ← if now > h1.now then ok now else ok h1.now
+          let eff ← if (callNow now) > h1.now then ok (callNow now) else ok h1.now
           let i2 ← reasm.Reassembly.wake mem s.reasm
           if i2 <= eff then Ip.expire mem { s with host := h1 } eff
           else ok { s with host := h1 }

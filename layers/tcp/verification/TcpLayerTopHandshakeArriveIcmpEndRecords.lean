@@ -384,7 +384,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                           hardReading rfl hkind_eq.symm hcode_eq.symm hproto6 hqpair_row qseq pos hqseq_spec
                           hlift ⟨huna_le, hpos_lt⟩ rfl rs mask rfl sound deferred
                         have atClock : s1.clock.val = (tcpHostForm config.receive_bytes key).clock l now := by
-                          change eff.val = max now.val ((tcpHostForm config.receive_bytes key).latest l)
+                          change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
                           rw [heff, hRel.clock_inv.clock_eq, Nat.max_comm]
                         exact ⟨_, relation, atClock ▸ eventsAt, atClock ▸ timely, records⟩
                       · have passive : row.opened = .Passive := by
@@ -542,7 +542,7 @@ theorem arrive_icmp_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
                                 · exact passive_hard_icmp_closed_slot_inv beforeSlot hft msg v6 rs mask
                                     closeRun sound noReport noAdvice)
                           have atClock : s1.clock.val = (tcpHostForm config.receive_bytes key).clock l now := by
-                            change eff.val = max now.val ((tcpHostForm config.receive_bytes key).latest l)
+                            change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
                             rw [heff, hRel.clock_inv.clock_eq, Nat.max_comm]
                           exact ⟨_, relation, atClock ▸ eventsAt, atClock ▸ timely, records⟩
                         have written := hback_of listener

@@ -2577,6 +2577,10 @@ deriving DecidableEq, Repr
   <SYN> carried none) allows either outcome: RFC 7323 §3.2 lets a host send
   TSopt later only if it received one in the initial <SYN> or <SYN,ACK>, and
   does not require it to take the crossed <SYN,ACK>'s.
+* With crossed SYNs, the peer's initial <SYN> decides Window Scale: a
+  Window Scale option only on the peer's crossed <SYN,ACK> (its initial
+  <SYN> carried none) leaves both shifts zero (rfc/tcp/DEVIATIONS.md,
+  "Window Scale on a crossed SYN,ACK is not taken").
 
 A side may send its SYN more than once, and with crossing SYNs each side sends
 two SYN segments, so the SYN "of" a side is not always one segment. Where the
@@ -2592,7 +2596,9 @@ def AgreedOk (v : IpVersion) (r : Nat) (tr : List Event) (a : Agreed) : Prop :=
     let ours := ourSyns tr
     (if crossingSyns tr then
       if windowScaleSeen tr then
-        a.rcvShift = r ∧ ∃ ps ∈ theirs, ∃ sc ∈ ps.wsValues, a.sndShift = effectiveShift sc
+        if theirs.any (fun o => o.isInitialSyn && !o.wsValues.isEmpty) then
+          a.rcvShift = r ∧ ∃ ps ∈ theirs, ∃ sc ∈ ps.wsValues, a.sndShift = effectiveShift sc
+        else a.rcvShift = 0 ∧ a.sndShift = 0
       else if crossingOptionsSettled tr then a.rcvShift = 0 ∧ a.sndShift = 0
       else True
     else
@@ -4223,7 +4229,8 @@ def RcvNxtOk (a : Agreed) (tr : List Event) (n : UInt32) : Prop :=
 
 /-- The segment that triggered the next ACK, for the SACK and D-SACK rules:
 the newest segment received when the receiver took it (recording both the
-accepted in-window data span and the untrimmed raw span), or an out-of-window
+accepted data span, in the window and before a FIN kept before the arrival,
+and the untrimmed raw span), or an out-of-window
 non-RST non-SYN data segment answered with `.replyAck` or processed on a
 zero window (for RFC 2883 §4 below-cumulative-ACK D-SACK blocks), along with
 pre-arrival `RCV.NXT` and whether an ACK was already sent after that arrival. -/
@@ -4234,8 +4241,12 @@ def sackTrigger (a : Agreed) (tr : List Event) : Option AckTrigger :=
       | .sent t => t.seg.header.flags.ack && !t.seg.header.flags.rst
       | _ => false
     if r.taken then
+      let keptFin := (receiveState a p).bind (·.fin)
       let qs := (receivePositions a p r).filter
-        (fun y => inRange32 r.seg.firstDataSeq r.seg.data.length y)
+        (fun y => inRange32 r.seg.firstDataSeq r.seg.data.length y &&
+          match keptFin with
+          | some f => lt32 y f
+          | none => true)
       some { firstSeq := qs.headD r.seg.firstDataSeq, len := qs.length,
              advancedAck := inRange32 r.seg.firstDataSeq r.seg.data.length r.d.rcvNxt,
              rawFirstSeq := r.seg.firstDataSeq, rawLen := r.seg.data.length, taken := true,
@@ -6117,15 +6128,16 @@ def owedReplies (a : Agreed) (tr : List Event) : List Reply :=
 RFC fixes. For `.ack`, any segment carrying `ACK` with `ack >= rcvNxt`
 (`RcvNxtOk`) and `RST` clear delivers the owed acknowledgment. This
 includes piggybacked acknowledgments, retransmissions, and keep-alive
-probes (RFC 1122 §4.2.3.2, RFC 9293 §3.8.6.3). In SYN-RECEIVED, a
-retransmitted SYN-ACK at ISS also delivers the owed acknowledgment when
-its acknowledgment number equals RCV.NXT (RFC 9293 §3.10.7.4). -/
+probes (RFC 1122 §4.2.3.2, RFC 9293 §3.8.6.3). While our SYN is
+unacknowledged (SYN-RECEIVED, or FIN-WAIT-1 entered by a CLOSE in
+SYN-RECEIVED), a retransmitted SYN-ACK at ISS with no FIN and no text also
+delivers it (RFC 9293 §3.10.4, §3.8.1, §3.10.7.4). -/
 def ReplyOk (a : Agreed) (p : List Event) (s : Segment) : Reply → Prop
   | .ack rcvNxt =>
     s.header.flags.ack = true ∧
     (s.header.flags.syn = false ∨
-      (phase a p = .synReceived ∧ (sndState a p).iss = some s.header.seq ∧
-        s.header.ack = rcvNxt ∧ s.header.flags.fin = false ∧ s.data = [])) ∧
+      ((sndState a p).synAcked = false ∧ (sndState a p).iss = some s.header.seq ∧
+        s.header.flags.fin = false ∧ s.data = [])) ∧
     s.header.flags.rst = false ∧ le32 rcvNxt s.header.ack = true ∧ RcvNxtOk a p s.header.ack ∧
     ((sndState a p).iss = none → s.header.flags.fin = false ∧ s.data = [])
   | .ackData =>
@@ -6957,7 +6969,7 @@ def SendRules (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) 
         (f.rst = true ∧ q.2 ∈ lastRxTsVals p))) ∧
   (s.hasSackPermitted = true → f.syn = true) ∧
   (∀ bs ∈ s.sackValues,
-      established a p = true ∧ f.ack = true ∧ f.syn = false ∧ f.rst = false ∧
+      synced a p = true ∧ f.ack = true ∧ f.syn = false ∧ f.rst = false ∧
       (match peerSyn p with
        | some ps => ps.seg.hasSackPermitted = true
        | none => False) ∧
@@ -7722,8 +7734,8 @@ options (`sendsSack`: "If the data receiver generates SACK options under any
 circumstance, it SHOULD generate them under all permitted circumstances").
 
 * "SACK options SHOULD be included in all ACKs which do not ACK the highest
-  sequence number in the data receiver's queue": an <ACK> sent on an
-  established connection whose peer permitted SACK, while octets are held
+  sequence number in the data receiver's queue": an <ACK> sent once the
+  peer's SYN, which permitted SACK, was processed, while octets are held
   above the Acknowledgment Number, carries a SACK option.
 * "The data receiver SHOULD include as many distinct SACK blocks as
   possible": every block that may be reported is in the option, unless one
@@ -7739,7 +7751,7 @@ def SackFullOk (a : Agreed) (sendsSack : Bool) (p : List Event) (x : Tx) : Prop 
     | some ps => ps.seg.hasSackPermitted
     | none => false
   let recent (b : SackBlock) : Option Nat := (sackFirsts p).findIdx? (·.within b)
-  (sendsSack = true → permitted = true → established a p = true →
+  (sendsSack = true → permitted = true → synced a p = true →
     s.header.flags.ack = true → s.header.flags.syn = false → s.header.flags.rst = false →
     (∃ y, st.reported y = true ∧ lt32 s.header.ack y = true) → s.sackValues ≠ []) ∧
   ∀ bs ∈ s.sackValues,

@@ -265,7 +265,9 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
               non_live_no_handoff := fun _ => hNoHandoff
               fin_acked_no_handoff := fun _ => hNoHandoff
               syn_prefix_sync := old.syn_prefix_sync
-              idle_probe_sync := fun _ _ held => nomatch held.symm.trans hNoHandoff }
+              idle_probe_sync := fun _ _ held => nomatch held.symm.trans hNoHandoff
+              idle_probe_far := TcpLayerTopRowRecovery.IdleProbeFar.of_far
+                (old.idle_probe_far four0 huna_max0 (Or.inr hUnaIss)) }
         una_since_far := fun _ hcase _ => by
           rcases hcase with hlt | hd
           · rw [hSeatNowEq] at hlt; exact (Nat.lt_irrefl _ hlt).elim
@@ -322,6 +324,18 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
       TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
       [.SynSent, .SynReceived] (by rw [hSeatNowEq]; rcases hState with h | h <;> simp [h]) ?_
     reads_rest
+    case first_syn_ack =>
+      -- seating leaves SND.MAX at the new ISS (nothing has gone), and keeps the state,
+      -- `first_syn_ack` and the log
+      intro four
+      have hmax : seatedNow.send.max = seatedNow.send.iss := by rw [hSeatNowEq]
+      have hst : seatedNow.state = row.state := by rw [hSeatNowEq]
+      have hfsa : seatedNow.send_cold.first_syn_ack = row.send_cold.first_syn_ack := by
+        rw [hSeatNowEq]; dsimp only; split <;> rfl
+      refine ⟨fun _ _ hlt _ => absurd hlt (by rw [hmax]; exact Nat.lt_irrefl _), fun ho => ?_⟩
+      obtain ⟨h1, h2⟩ := (hrd0.first_syn_ack (by rw [← hst]; exact four)).2
+        (by rw [← hfsa]; exact ho)
+      exact ⟨by rw [hst]; exact h1, fun sus _ => h2 (by rw [← hst]; exact sus) hUnaIss⟩
     case iss_guard =>
       exact issGuard_of_seat_syn_iss hrd0.seat_reads hDue hState hMaxIss hSeatNowEq
     case ecn_may_mark =>

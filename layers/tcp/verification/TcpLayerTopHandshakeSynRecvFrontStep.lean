@@ -87,7 +87,7 @@ theorem synRecv_front {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_))
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
-    (hwake : ¬ (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR))
+    (hwake : ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR))
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
     (hseg_hdr : seg.header =
       { srcPort := UInt16.ofNat decoded.fields.source_port.val
@@ -135,11 +135,11 @@ theorem synRecv_front {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
   obtain ⟨ho0, hos0, hol0, hk0, ht0, -, -, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq⟩ := heq0
   dsimp only at ho0 hos0 hol0 hk0 ht0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq
-  have heff' : eff.val = max now.val s.clock.val := by rw [heff, Nat.max_comm]
+  have heff' : eff.val = max (callTime now) s.clock.val := by rw [heff, Nat.max_comm]
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, { s0 with clock := eff }) := by
     obtain ⟨e2, h2, he2, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s0 eff
     have : e2 = eff := by
-      apply UScalar.eq_of_val_eq; rw [he2, hclk0_eq]; exact Nat.max_self _
+      apply UScalar.eq_of_val_eq; rw [he2, hclk0_eq]; exact Nat.max_eq_left (TcpLayerStepClock.callTime_le eff)
     subst this; exact h2
   -- The segment.
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
@@ -349,7 +349,7 @@ theorem synRecv_front {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
   have hlat : (tcpHostForm config.receive_bytes key).latest l = s.clock.val :=
     hRel.clock_inv.clock_eq.symm
-  change max now.val ((tcpHostForm config.receive_bytes key).latest l) = eff.val
+  change max (callTime now) ((tcpHostForm config.receive_bytes key).latest l) = eff.val
   rw [hlat, heff']
 
 #print axioms synRecv_front

@@ -224,7 +224,7 @@ theorem close_step_rel (H : CloseStep mem laws config key s s' cs l now at_ row 
     simp only [ev, endEv, CallsEv.time, HostEv.time, Ev.time, Entry.time, H.xt]; rfl
   have hlat' : r.latest (l ++ [ev]) = t := by
     rw [← hclk'.clock_eq, H.clk]
-    show max now.val s.clock.val = max now.val ((tcpHostForm config.receive_bytes key).latest l)
+    show max (callTime now) s.clock.val = max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
     rw [← hclk.clock_eq]
   have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (l ++ [ev]) := by

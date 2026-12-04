@@ -480,7 +480,8 @@ theorem sent_cong (now : U64) (old sent : conn.Conn B E) (built : output.Built)
     _newState _reopen _established _finState hend hendNe _next hmax _acked _unacked tupleRun
     remainder _cold1 _karn keep
   refine ⟨end1, hend, ?_⟩
-  have cold5 : self5.incarnation.send_cold = self1.incarnation.send_cold := by
+  have cold5 : self5.incarnation.send_cold = { self1.incarnation.send_cold with
+      first_syn_ack := self5.incarnation.send_cold.first_syn_ack } := by
     rw [shape5, shape4, shape3, shape2]
   have cong5 : self5.incarnation.congestion = old.incarnation.congestion := by
     rw [shape5, shape4, shape3, shape2]; exact keep.2.2.2.2.2.2.2.1

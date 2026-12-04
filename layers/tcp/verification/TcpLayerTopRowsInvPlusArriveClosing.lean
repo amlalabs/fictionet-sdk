@@ -163,7 +163,7 @@ theorem closing_due_kept_plus
   have hwakeA := hNbA.timers_wake_eq i row hslot
   have hleA : row.now.val ≤ now1.val := by
     have h1 : row.now.val ≤ start.clock.val := relS.clock_inv.row_now_le i row hslot
-    have h2 : now1.val = max now.val start.clock.val := effNow_val start now
+    have h2 : now1.val = max (callTime now) start.clock.val := effNow_val start now
     omega
   have htwA : row.incarnation.tw_at_far = false :=
     (hNbA.time_wait_only i row hslot (IsCloseOrOpenState.of_closing state).ne_timeWait).2
@@ -273,7 +273,7 @@ theorem closing_due_kept_plus
       rel1.clock_inv.clock_eq
     unfold Machines.Rfc.clock
     rw [← hclock, hclk1]
-    exact Nat.max_self _
+    exact TcpLayerStepClock.max_callTime_self _
   have hnow0 : cT0.now.val = (tcpHostForm config.receive_bytes key).clock L1 now1 := by
     rw [hL1, hnow1]
   have hwf1 := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv rows1 curSlot
@@ -456,7 +456,7 @@ theorem closing_due_kept_plus
         ⟨i, cT0, curSlot, h4t1, hpair_eq⟩⟩
       hchallenge
       (fun net' hnet' => by rw [hnet_pair] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvR)
-      (by rw [hclk1]; exact (Nat.max_self _).symm)
+      (by rw [hclk1]; exact (TcpLayerStepClock.max_callTime_self _).symm)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl hcount hotherF hrowF
       rfl rfl (by show TcpLayerTopCloseSpec.resetOwes cT0.reset = false; rw [hnr]; rfl) rfl
       (fun hadv => rel1.host_queue.advice_owed_sound hadv i cT0 curSlot)
@@ -544,7 +544,7 @@ theorem closing_due_kept_plus
         ⟨i, cT0, curSlot, h4t1, hpair_eq⟩⟩
       hchallenge
       (fun net' hnet' => by rw [hnet_pair] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvN)
-      (by rw [hclk1]; exact (Nat.max_self _).symm)
+      (by rw [hclk1]; exact (TcpLayerStepClock.max_callTime_self _).symm)
       rfl rfl rfl rfl rfl hrepN rfl rfl rfl hcount hotherF hrowF
       hece_eq hrowN.challenge_le hchal_sync
       (by change cT0.now.val ≤ after1.clock.val; rw [hnow1, hclk1])
@@ -609,7 +609,7 @@ theorem closing_due_kept_plus
         (hss := Or.inl (by rcases state1 with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1))
         rel1 reads1
         rows1 nb1 due1 curSlot h4t1 hcs_eq hmatch hb hout
-        (by rw [hclk1]; exact (Nat.max_self _).symm) rfl rfl rfl rfl rfl hrep'
+        (by rw [hclk1]; exact (TcpLayerStepClock.max_callTime_self _).symm) rfl rfl rfl rfl rfl hrep'
         rfl rfl rfl ecount' hother' hat'
       obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ :=
         TcpLayerTopCloseArriveClosingDueSurvive.take_general_closing_after_tick mem laws start net
@@ -640,7 +640,7 @@ theorem closing_due_kept_plus
             have h1 := TcpLayerArrive.has_ack sg.flags
             rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
             exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hsr.flags]; exact hflags.2.2))) hout)
-        (by rw [hclk1]; exact (Nat.max_self _).symm) rfl rfl rfl rfl rfl hrep'
+        (by rw [hclk1]; exact (TcpLayerStepClock.max_callTime_self _).symm) rfl rfl rfl rfl rfl hrep'
         rfl rfl rfl ecount' hother' hat'
       exact finish (TcpTopInvPlus mem laws config key) afterP esP htake
         (TcpLayerTopDataArriveQuietInputs.tcpTopInvPlus_of_obsEq hobs'
@@ -711,8 +711,9 @@ theorem closing_due_kept_plus
             ⟨curSlot, (close_state_ne (.inr hla)).1, hlast, hmatch⟩
           have hsel1 : SelectedCloseArrival mem laws config key after1 L1 b i cT0 hasFin :=
             ⟨htarget1, ⟨cs1, inc, reads1, rows1, nb1, due1, hact1⟩⟩
-          have harr_clk1 : arrivalClock after1 now1 = now1 := by
-            unfold arrivalClock; rw [hclk1]; simp
+          have harr_clk1 : arrivalClock after1 now1 = now1 :=
+            (TcpLayerStepClock.effNow_of_le after1 now1 (by
+              rw [hclk1]; exact TcpLayerStepClock.callTime_le _)).trans hclk1
           have hrun_fin : TcpLayerTopCloseArriveClosingLastAck.FinAckedRun mem cT0 decoded sg bytes
               (dgCeBit dg) (arrivalClock after1 now1) := by
             have hrow_eq : ({ cT0 with now := arrivalClock after1 now1 } : conn.Conn Bf Rn) = cT0 := by

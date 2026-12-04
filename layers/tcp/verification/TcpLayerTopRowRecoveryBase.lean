@@ -9,6 +9,7 @@ import TcpLayerTopRowRecoveryFastGateFrames
 import TcpLayerTopRowRecoveryRetx
 import TcpLayerTopRowRecoveryRound
 import TcpLayerTopRowSackMerge
+import TcpLayerTopRowIdleProbeFar
 
 /-! # Loss-recovery facts of a live row (`RowRecovery`)
 
@@ -128,7 +129,10 @@ def LastSendLe {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   is the native `probe_since` in the zero-window regime (`seq.FAR` read as no
   clock) and none outside it, or the origin started at the clock's last value
   (`seq.FAR`): then the native retransmission deadline saturated to `seq.FAR`
-  (`now.saturating_add`), so no timer can read the clock. -/
+  (`now.saturating_add`), so no timer can read the clock.
+* `idle_probe_far`: with nothing outstanding, a zero window and no hand-off
+  pending, or with our SYN unacknowledged, the probe clock is off
+  (`IdleProbeFar`). -/
 structure DeferredOriginRowInv {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   unheld_deferred :
     row.state ≠ .Closed → row.state ≠ .Listen → row.state ≠ .TimeWait →
@@ -153,6 +157,7 @@ structure DeferredOriginRowInv {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc
         else none) ∨
       (o.probe = some seq.FAR.val ∧ row.retrans.probe_since = seq.FAR ∧
         row.timers.retransmit = seq.FAR)
+  idle_probe_far : IdleProbeFar row
 
 /-- The probe clock of a waiting hand-off whose retransmission timer is armed. -/
 theorem DeferredOriginRowInv.probe {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -1866,6 +1871,7 @@ theorem DeferredOriginRowInv.append_quiet {Bf Rn : Type} {row row' : conn.Conn B
       at ho
     rw [state] at h4; rw [send] at huna ⊢; rw [handoff] at hdef; rw [probe, retransmit]
     exact h.idle_probe_sync h4 huna hdef o ho
+  idle_probe_far := h.idle_probe_far.of_send (fun f => state ▸ f) send handoff probe
 
 /-- The deferred first-handoff record of a row with data outstanding and no
 hand-off pending. -/
@@ -1881,6 +1887,7 @@ theorem DeferredOriginRowInv.of_flight {Bf Rn : Type} {row : conn.Conn Bf Rn} {i
   fin_acked_no_handoff := fun _ => handoff
   syn_prefix_sync := sync
   idle_probe_sync := fun _ idle => by rw [idle] at flight; exact absurd flight (Nat.lt_irrefl _)
+  idle_probe_far := IdleProbeFar.of_flight flight
 
 /-- **Arming the retry timer for a first segment held below TCP**
 (`arm_deferred_first`): the log gains `.lowerDeferred t SND.UNA syn` with
@@ -1909,7 +1916,8 @@ theorem DeferredOriginRowInv.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn 
       [.lowerDeferred t.val (UInt32.ofNat row.send.una.val) (decide (row.send.una = row.send.iss))])
     (synIff : (sndState inc.agreed inc.proto).synAcked = false ↔ row.send.una = row.send.iss)
     (zwIff : row.send.una ≠ row.send.iss →
-      (zeroWindowRegime inc.agreed inc.proto = true ↔ row.send.window = 0#u64)) :
+      (zeroWindowRegime inc.agreed inc.proto = true ↔ row.send.window = 0#u64))
+    (probeFar : IdleProbeFar row) :
     DeferredOriginRowInv row' inc' := by
   have hflight : earliestOutstanding inc.agreed (proj (entries inc.log)) = none := flight
   have horigin := deferredRtoOrigin_snoc_lowerDeferred inc.agreed (entries inc.log) t.val
@@ -1927,7 +1935,8 @@ theorem DeferredOriginRowInv.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn 
       fin_acked_no_handoff := fun hfw => by
         rw [state] at hfw; exact absurd hfw finUnacked
       syn_prefix_sync := ?_
-      idle_probe_sync := ?_ }
+      idle_probe_sync := ?_
+      idle_probe_far := ?_ }
   · rw [agreed, log]
     intro pre hpre o ho
     rcases prefix_snoc_cases hpre with hp | rfl
@@ -1971,6 +1980,15 @@ theorem DeferredOriginRowInv.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn 
           · exact absurd ((zwIff hsyn).mp hz) hw
         left
         simp [hnotZw, hw]
+  · -- The clock starts only past our SYN; at our SYN it keeps its old value, off.
+    intro four' _ hcase
+    have hsyn : row.send.una = row.send.iss := by
+      rcases hcase with ⟨-, h⟩ | h
+      · rw [handoff] at h; cases h
+      · rw [send] at h; exact h
+    rw [probe]
+    simp only [hsyn, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    exact probeFar (by rw [state] at four'; exact four') idle (Or.inr hsyn)
 
 /-- The deferred first-handoff record of a row with no hand-off pending and no
 retransmission timer armed. -/
@@ -1978,7 +1996,8 @@ theorem DeferredOriginRowInv.of_none {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc
     (handoff : row.retrans.first_handoff = .None)
     (disarmed : row.timers.retransmit = seq.FAR)
     (sync : ∀ pre, pre <+: entries inc.log → ∀ o, deferredRtoOrigin inc.agreed pre = some o →
-      o.syn = !(sndState inc.agreed (proj pre)).synAcked) :
+      o.syn = !(sndState inc.agreed (proj pre)).synAcked)
+    (probeFar : IdleProbeFar row) :
     DeferredOriginRowInv row inc where
   unheld_deferred := fun _ _ _ _ armed _ => absurd disarmed armed
   flight_no_handoff := fun _ => handoff
@@ -1986,6 +2005,7 @@ theorem DeferredOriginRowInv.of_none {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc
   fin_acked_no_handoff := fun _ => handoff
   syn_prefix_sync := sync
   idle_probe_sync := fun _ _ held => by rw [handoff] at held; cases held
+  idle_probe_far := probeFar
 
 /-- The deferred first-handoff record of a row with no hand-off pending, no
 armed retransmission timer and no deferred origin in any prefix of its log. -/
@@ -1994,7 +2014,8 @@ theorem DeferredOriginRowInv.of_clear {Bf Rn : Type} {row : conn.Conn Bf Rn} {in
     (disarmed : row.timers.retransmit = seq.FAR ∨ row.send.una ≠ row.send.max ∨
       row.ecn.timer_hold = true ∨
       (row.state = .Closed ∨ row.state = .Listen ∨ row.state = .TimeWait))
-    (noOrigin : ∀ pre, pre <+: entries inc.log → deferredRtoOrigin inc.agreed pre = none) :
+    (noOrigin : ∀ pre, pre <+: entries inc.log → deferredRtoOrigin inc.agreed pre = none)
+    (probeFar : IdleProbeFar row) :
     DeferredOriginRowInv row inc where
   unheld_deferred := fun h1 h2 h3 h4 h5 h6 => by
     rcases disarmed with h | h | h | h | h | h
@@ -2009,6 +2030,7 @@ theorem DeferredOriginRowInv.of_clear {Bf Rn : Type} {row : conn.Conn Bf Rn} {in
   fin_acked_no_handoff := fun _ => handoff
   syn_prefix_sync := fun pre hpre o ho => by rw [noOrigin pre hpre] at ho; cases ho
   idle_probe_sync := fun _ _ held => by rw [handoff] at held; cases held
+  idle_probe_far := probeFar
 
 /-! ## Karn clause basics -/
 

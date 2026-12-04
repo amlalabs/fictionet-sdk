@@ -190,6 +190,17 @@ theorem goRowReads : GoRowReads := by
     exact TcpLayerTopOpenGoReads.reads_synackHead hftE hntwE oldE hag
       (es := [.received x] ++ proj es) (by rw [hproto, List.append_assoc]) hps
   case closing_no_text => exact fun _ hu => absurd hu hpast
+  case first_syn_ack =>
+    -- the ACK of our SYN,ACK moves SND.UNA past the ISS and leaves SYN-RECEIVED
+    intro _
+    refine ⟨fun _ hu => absurd hu hpast, fun _ => ⟨fun e => ?_, fun _ hu => absurd hu hpast⟩⟩
+    rw [e] at hstates
+    simp at hstates
+  case closing_tw_early =>
+    rintro (closing | tw)
+    · exact k.closing_early closing
+    · rw [tw] at hstates
+      simp at hstates
   case synack_ack => exact TcpLayerTopRowReads.synAckAck_of_acked hpast
   case fw1_syn_cong => exact TcpLayerTopRowReads.fw1SynCong_of_past hpast
   case recv_fin_state =>

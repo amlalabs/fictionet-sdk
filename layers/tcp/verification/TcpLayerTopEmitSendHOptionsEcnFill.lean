@@ -1,5 +1,9 @@
 import TcpLayerTopEmitSendCtx
 import TcpLayerTopTimersRowEmitResidualTos
+import TcpLayerTopDataGeneralEnvTraceSyn
+import TcpLayerTopRowEmitRecordsUnsent
+import TcpLayerTopTsSynAckPrefix
+import TcpLayerTopPeerWsOffered
 
 /-! # Row emit: the option and ECN clauses of `SendOk` for the emitted segment
 
@@ -932,31 +936,81 @@ theorem ws_of_ctx :
         rw [hfl] at ha
         revert ha; unfold arrive.SYN; decide
       have hon := (synAck hns).2
-      have hsync := (C.hrm0.agreed_scaling_sync C.hft hns).1.mp hon
-      rw [List.any_eq_true] at hsync
-      obtain ⟨s, hmem, hsws⟩ := hsync
+      have hwo := (C.hrm0.agreed_scaling_sync C.hft hns).1.mp hon
       unfold peerInitialSynHas
       cases hpi : peerInitialSyn inc.proto with
       | some s0 =>
         simp only
-        cases hcross : crossingSyns inc.proto with
-        | false =>
-          have hall := (C.hRows.all_syns_ws _ C.hrm0.in_names inc
-            (by rw [C.hcs_nm]; simp) hcross).2
-          have hs0 : s0 ∈ peerSyns inc.proto := by
-            have := peerInitialSyn_eq_find inc.proto
-            rw [hpi] at this
-            exact List.mem_of_find?_eq_some this.symm
-          rw [hall s0 hs0 s hmem]
-          exact hsws
-        | true =>
-          -- crossing SYNs: no fact in the context ties the peer's initial SYN's Window Scale
-          -- option to `scaling = On` (the WS offer may be on the crossed `<SYN,ACK>` only)
-          sorry
+        rwa [TcpLayerTopPeerWsOffered.peerWsOffered_of_peerInitialSyn hpi] at hwo
       | none =>
-        -- no processed initial SYN of the peer while we send a `<SYN,ACK>`: no fact in the
-        -- context excludes this (the scaling offer then is on a peer `<SYN,ACK>`)
-        sorry
+        exfalso
+        -- crossing SYNs have a processed initial SYN of the peer
+        have hcross : crossingSyns inc.proto = false := by
+          cases hc : crossingSyns inc.proto
+          · rfl
+          · obtain ⟨s0, hs0⟩ := TcpLayerTopPeerWsOffered.peerInitialSyn_of_crossing hc
+            rw [hpi] at hs0
+            cases hs0
+        -- our SYN is unacknowledged: a SYN goes at SND.NXT = ISS outside SYN-SENT
+        have hnext : row.incarnation.send.next = row.incarnation.send.iss :=
+          (C.hff.syn_only_at_unacked hs).resolve_left hns
+        have hune := ((C.hRows.slot_wf at_ row C.hslot).connected C.hft).una_le_next
+        have hiu := C.ready.iss_una
+        have huna : row.send.una = row.send.iss := by
+          apply UScalar.eq_of_val_eq
+          have hv := congrArg UScalar.val hnext
+          change row.send.next.val = row.send.iss.val at hv
+          omega
+        obtain ⟨net0, -, -, het0⟩ :=
+          (C.hR.1 (slotRecordId at_ row) C.hrm0.in_names).2.2.2.2.2.2.2.2 inc
+            (by rw [C.hcs_nm]; simp)
+        have hvalid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net0 0
+            inc.agreed inc.proto := het0.2.2.2.2.1
+        have hEvs : ∀ pe ∈ withPrefix inc.proto,
+            EventOk net0 (tcpLocalConfigOf config.receive_bytes key) inc.agreed pe := by
+          obtain ⟨_, _, _, _, _, _, _, _, _, _, hevok⟩ := hvalid
+          exact hevok
+        by_cases hnil : ourSyns inc.proto = []
+        · -- no SYN of ours yet: SYN-RECEIVED, whose only peer SYN is the peer's initial SYN,
+          -- and there is none
+          have hnsync : phase inc.agreed inc.proto ≠ .synchronized := fun h =>
+            TcpLayerTopDataGeneralEnvTraceSyn.ourSyns_ne_nil_of_synchronized hvalid
+              C.hrm0.not_ended h hnil
+          have hphS : phase inc.agreed inc.proto = .synReceived := by
+            have hph := C.hrm0.phase_eq
+            rw [hph] at hnsync ⊢
+            have hft := C.hft
+            unfold rowPhase at hnsync ⊢
+            cases hst : row.state <;> simp only [hst] at hnsync hft hns ⊢ <;>
+              simp_all [HasFourTuple]
+          have hfin := TcpLayerTopRowEmitRecords.ourFinSeq_none_of_phase_synReceived hphS
+          rw [TcpLayerTopRowEmitRecords.peerSyns_unsent hEvs hnil hfin, hpi] at hwo
+          cases hwo
+        · -- every SYN of ours is a SYN,ACK carrying Window Scale, scaling being on
+          -- (`syn_unacked_syn_acks`); the first one met the send rule on its prefix, which then
+          -- held the peer's initial SYN
+          obtain ⟨s1, hs1⟩ := List.exists_mem_of_ne_nil _ hnil
+          obtain ⟨hsa1, hws1⟩ := C.hrm0.syn_unacked_syn_acks C.hft huna hns hcross s1 hs1
+          have hne1 : s1.wsValues ≠ [] := by
+            intro hnil1
+            have hoff := hon.symm.trans (hws1.mp (by rw [hnil1]; rfl))
+            cases hoff
+          obtain ⟨l0, r0, x, hsplit, hxs⟩ := TcpLayerTopTsSynAckPrefix.sent_of_mem_ourSyns hs1
+          have hmem : (l0, Event.sent x) ∈ withPrefix inc.proto := by
+            rw [hsplit]; exact TcpLayerTopTsSynAckPrefix.mem_withPrefix_mid l0 r0 _
+          have hok : SendOk net0 (tcpLocalConfigOf config.receive_bytes key) inc.agreed l0 x :=
+            (hEvs _ hmem).2.2.2.2.2.2
+          obtain ⟨-, hrules, -⟩ := hok
+          obtain ⟨-, -, -, -, -, -, -, -, hwsR, -⟩ := hrules
+          obtain ⟨c1, hc1⟩ := List.exists_mem_of_ne_nil _ hne1
+          have hack1 : x.seg.header.flags.ack = true := by
+            rw [hxs]; unfold Segment.isSynAck at hsa1; exact ((Bool.and_eq_true _ _).mp hsa1).2
+          have hpre := (hwsR c1 (by rw [hxs]; exact hc1)).2.1 hack1
+          have hall := TcpLayerTopTsSynAckPrefix.peerInitialSynHas_append (q := Event.sent x :: r0) hpre
+          rw [← hsplit] at hall
+          unfold peerInitialSynHas at hall
+          rw [hpi] at hall
+          cases hall
     · change tcpShiftFor config.receive_bytes.val ≤ 14
       rw [← hval]
       exact hle

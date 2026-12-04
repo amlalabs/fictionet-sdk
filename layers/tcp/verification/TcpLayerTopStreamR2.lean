@@ -77,22 +77,27 @@ theorem row_r2_new {nm : Nat} {x : Tx}
     (hend_span : end1.val - row.incarnation.send.una.val ≤ 1073741826)
     (gate : ResendGate row now built.plan)
     (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (reads : TcpLayerTopRowReads.RowReads row inc)
+    (hff : TcpLayerTopTimersRowEmitResidual.PlanFlagFacts row built.plan)
     (hseq : x.seg.header.seq = UInt32.ofNat built.plan.seq.val)
     (hdlen : x.seg.data.length = built.plan.text.val)
     (hsyn : x.seg.header.flags.syn = built.plan.flags.val.testBit 1)
+    (hack : x.seg.header.flags.ack = built.plan.flags.val.testBit 4)
     (hfin : x.seg.header.flags.fin = built.plan.flags.val.testBit 0)
     (hxt : x.t = now.val) :
     let a := inc.agreed
     let tr := entries inc.log
     ∀ y, occupies x.seg y = true →
       outstanding (sndState a (proj tr)) y = true →
+      ¬ (x.seg.isSynAck = true ∧ (sndState a (proj tr)).iss = some y ∧
+        (ourSyns (proj tr)).any (·.isSynAck) = false) →
       ∀ r2, (thresholds tcpEndpointConfig a tr y).2 = some r2 →
         (match r2 with
          | .count n => (effectiveTransmissions a tr y).1 < n
          | .elapsed _ | .timeouts _ | .timeoutsAndElapsed _ _ | .both _ _ =>
             reached a tr y x.t r2 = false) ∨
         probesAnswered a (proj tr) = true := by
-  intro a tr y hocc hout r2 hr2
+  intro a tr y hocc hout hsa r2 hr2
   have hproto : proj (entries inc.log) = inc.proto := rfl
   have issUna := ((rows.slot_wf at_ row slot).connected four).iss_le_una
   have una_next := ((rows.slot_wf at_ row slot).connected four).una_le_next
@@ -158,7 +163,43 @@ theorem row_r2_new {nm : Nat} {x : Tx}
     have hseqle : built.plan.seq.val ≤ row.send.max.val := ready.plan_facts.seq_le_max
     dsimp only [conn.Conn.send] at *
     omega
-  have gate := gate seqLt occ'
+  -- the exempt first SYN,ACK is not this send: it would be a SYN,ACK at ISS = SND.UNA while no
+  -- SYN,ACK of ours is in the log (`RowReads.first_syn_ack`), which `hsa` excludes
+  have hnx : ¬ TcpLayerRetransAllowed.FirstSynAckExempt row built.plan.flags := by
+    intro hx
+    have hb1 := TcpLayerRetransAllowed.syn_testBit_of_exempt hx
+    obtain ⟨hseqIss, -, -⟩ := hff.syn_at_iss hb1
+    have hunaIss : row.send.una = row.send.iss := by
+      apply UScalar.eq_of_val_eq
+      have h1 := congrArg UScalar.val hseqIss
+      have h2 := ready.iss_una
+      dsimp only [conn.Conn.send] at *
+      omega
+    obtain ⟨-, hB⟩ := reads.first_syn_ack four
+    obtain ⟨hnss, hC⟩ := hB hx.1
+    have hsu : TcpLayerTopRowReads.SynUnackedState row.state := by
+      rcases ((rows.syn_una_iss_sync at_ row slot four).2 hunaIss) with e | e | e | e
+      · exact absurd e hnss
+      · exact Or.inl e
+      · exact Or.inr (Or.inl e)
+      · exact Or.inr (Or.inr e)
+    have hnosa := hC hsu hunaIss
+    apply hsa
+    refine ⟨?_, ?_, ?_⟩
+    · have hfl := hff.syn_flags hb1
+      have hflags : built.plan.flags = arrive.SYN ||| arrive.ACK := by
+        rw [hfl]; cases h0 : row.incarnation.state <;> simp_all
+      unfold Segment.isSynAck
+      rw [hsyn, hack, hflags, UScalar.val_or]
+      unfold arrive.SYN arrive.ACK
+      decide
+    · have hissMax : row.send.iss.val < row.send.max.val := by rw [← hunaIss]; exact hlt
+      obtain ⟨hi, -⟩ := hrm.snd_sync four hissMax
+      show (sndState inc.agreed inc.proto).iss = some (UInt32.ofNat row.send.una.val)
+      rw [hi, hunaIss]
+    · show (ourSyns inc.proto).any (·.isSynAck) = false
+      exact hnosa
+  have gate := gate seqLt occ' hnx
   -- the row's readings
   have hsynIff := TcpLayerTopTimersTickRtoCond.synAcked_false_iff hrm four issUna hlt
   have hr2s := rows.retrans_limits_wf at_ row slot

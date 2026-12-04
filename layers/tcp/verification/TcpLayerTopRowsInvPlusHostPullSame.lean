@@ -55,9 +55,9 @@ theorem pull_of_same_hostLog
       hsame (Nat.le_refl _) (fun _ _ hx => List.mem_append_left _ hx) hrecBack
   · obtain ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := H.witness
     obtain ⟨count, hcount, -⟩ := hRows.count_ok
-    let now1 : U64 := if s.clock.val < now.val then now else s.clock
+    let now1 : U64 := if s.clock.val < (TcpLayerStepClock.clockAt now).val then TcpLayerStepClock.clockAt now else s.clock
     have hnowLe : s.clock.val ≤ now1.val := by dsimp only [now1]; split <;> omega
-    have hs1 : (if s.clock.val < now.val then { s with reports_owed := true, clock := now } else s) =
+    have hs1 : (if s.clock.val < (TcpLayerStepClock.clockAt now).val then { s with reports_owed := true, clock := TcpLayerStepClock.clockAt now } else s) =
         { s with clock := now1 } := by
       dsimp only [now1]; split
       · cases s; simp at hro; subst hro; rfl

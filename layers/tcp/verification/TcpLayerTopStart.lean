@@ -1,4 +1,5 @@
 import TcpLayerTopInv
+import TcpLayerTopClockFrame
 
 /-! # Base case (`Tcp.new`) and Check B2 witness (`tcp_starts_net_default`)
 
@@ -589,26 +590,29 @@ theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
           -- Assemble `TcpTopInv`!
           refine
             { kept := ⟨HostCalls.form_allowed_nil, rfl, rfl, .nil, .nil⟩
-              clock_inv :=
-                { key_eq := rfl
-                  non_decreasing := .nil
-                  clock_eq := rfl
-                  host_time_le := fun _ hm => by simp [toHostLog] at hm
-                  owed_cap_pos := howed_pos
-                  owed_cap_ok := howed_le
-                  owed_len_le := by simp
-                  owed_start_lt := by simpa using howed_pos
-                  turn_bound := fun n _ hpos => by simpa using hpos
-                  deferred_clock := fun hne => absurd rfl hne
-                  row_now_le := fun i row hslot => by
-                    rw [(hrow_facts i row hslot).now]
-                  row_ecn_hold_clock := fun i row hslot four _ _ _ => by
-                    have closed := (hrow_facts i row hslot).state
-                    rw [closed] at four
-                    exact False.elim four
-                  row_fresh_isn := fun i row hslot => by
-                    have closed := (hrow_facts i row hslot).state
-                    exact FreshIsnClock.of_closed closed }
+              clock_inv := by
+                refine ClockInv.ofFields fun f => ?_
+                cases f
+                case key_eq => rfl
+                case non_decreasing => exact .nil
+                case clock_eq => rfl
+                case host_time_le => exact fun _ hm => by simp [toHostLog] at hm
+                case owed_cap_pos => exact howed_pos
+                case owed_cap_ok => exact howed_le
+                case owed_len_le => dsimp only [ClockFld.holds]; simp
+                case owed_start_lt => dsimp only [ClockFld.holds]; simpa using howed_pos
+                case turn_bound => exact fun n _ hpos => by simpa using hpos
+                case deferred_clock => exact fun hne => absurd rfl hne
+                case row_now_le => exact fun i row hslot => by rw [(hrow_facts i row hslot).now]
+                case row_ecn_hold_clock =>
+                  intro i row hslot four _ _ _
+                  have closed := (hrow_facts i row hslot).state
+                  rw [closed] at four
+                  exact False.elim four
+                case row_fresh_isn =>
+                  intro i row hslot
+                  exact FreshIsnClock.of_closed (hrow_facts i row hslot).state
+                case clock_lt_far => dsimp only [ClockFld.holds]; unfold seq.FAR; decide
               host_queue :=
                 { owed_match := ⟨OwedState.empty, rfl, rfl, fun _ hk => by simp at hk,
                     .nil, fun _ _ hm => by simp [OwedState.empty] at hm,

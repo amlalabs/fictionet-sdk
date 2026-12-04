@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
+public import FictionetCore.Groups.layer_call_time
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.header_to
@@ -41,6 +42,7 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes)
   := do
+  let now1 ← fictionet_core.layer.call_time now
   let s ← Host.header_for memoryMemoryInst self.host request
   let b ←
     match s with
@@ -49,8 +51,8 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
     | fictionet_core.layer.Sending.Never _ => ok false
   if b
   then
-    let eff ← if now > self.host.now
-                then ok now
+    let eff ← if now1 > self.host.now
+                then ok now1
                 else ok self.host.now
     let i ← core.num.U64.MAX - 1000#u64
     if eff < i

@@ -113,6 +113,10 @@ structure Rfc (E B U W D : Type) where
   and open-connection data is never dropped. -/
   controlOnly : List E → B → Prop := fun _ _ => False
 
+/-- The time a call at `now` runs at: `now`, read as `U64.max - 1` when it is
+`U64.max`, the deadline that never comes. No call runs at `U64.max`. -/
+def callTime (now : U64) : Nat := min now.val (U64.max - 1)
+
 namespace Rfc
 
 variable {E B U W D : Type} (r : Rfc E B U W D)
@@ -144,9 +148,9 @@ def latest : List E → Nat
   | [] => 0
   | e :: es => max ((r.time e).getD 0) (latest es)
 
-/-- The time a step at `now` stamps its events with: `now`, or the latest
-time already logged if `now` is earlier. -/
-def clock (log : List E) (now : U64) : Nat := max now.val (r.latest log)
+/-- The time a step at `now` stamps its events with: `now` read by
+`callTime`, or the latest time already logged if that is earlier. -/
+def clock (log : List E) (now : U64) : Nat := max (callTime now) (r.latest log)
 
 /-- Every timed event of `es` happened at `t`. -/
 def At (t : Nat) (es : List E) : Prop := ∀ e ∈ es, ∀ t', r.time e = some t' → t' = t

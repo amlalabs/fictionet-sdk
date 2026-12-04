@@ -13,8 +13,9 @@ import TcpLayerTopStreamCwndBndRow
 SND.UNA = ISS and SND.MAX = ISS + 1; after it SND.UNA = SND.MAX (RFC 9293 section 3.10.7.4).
 
 * `synRecv_go_recovery_native`: the ACK stage and the receive tail keep the hand-off marker,
-  the timer-resent end and `last_send`, and leave the retransmission timer off unless the ECN
-  timer hold keeps it (RFC 6298 section 5.2, `accept_ack_full_idle_far`).
+  the timer-resent end and `last_send`, leave the retransmission timer off unless the ECN
+  timer hold keeps it (RFC 6298 section 5.2), and leave the probe clock off on a zero window
+  (RFC 9293 section 3.8.6.1; `accept_ack_idle_far`).
 * NewReno, Limited Transmit, the RTO origin and RecoveryPoint: an ACK of new data
   (`TcpLayerTopRowRecoveryAck.adv_syncs`; `recover` kept, `SynRecvGoCongNative.recover`).
 * With nothing outstanding Karn's range, the flight cover and the timer-resent range are
@@ -84,7 +85,8 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
     (c'.ecn.timer_hold = false → c'.timers.retransmit = seq.FAR) ∧
     TcpLayerTopAckStageGate.LimitedMask c' ∧
     c'.send_cold.limited_credit = 0#u8 ∧
-    (HasFourTuple c'.state → TcpLayerTopAckStageGate.iwBit c' = conn.COLD_IW.val) := by
+    (HasFourTuple c'.state → TcpLayerTopAckStageGate.iwBit c' = conn.COLD_IW.val) ∧
+    (c'.send.window = 0#u64 → c'.retrans.probe_since = seq.FAR) := by
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
@@ -162,9 +164,10 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
   subst sameNext
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, -, -, -, -, -, -, -, -, -, hls2, -⟩ :=
     core
-  -- a full ACK without the ECN timer hold leaves the retransmission timer off
-  have far2 : c2.ecn.timer_hold = false → c2.timers.retransmit = seq.FAR :=
-    TcpLayerTopCloseArriveAckSyncSpec.accept_ack_full_idle_far
+  -- a full ACK without the ECN timer hold leaves the retransmission timer off, and an ACK
+  -- leaving a zero window clears the probe clock
+  obtain ⟨zero2, far2'⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.accept_ack_idle_far
       (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
       (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
       (eR := mem.coreconvertAsRefSelf_RunsSliceRunInst)
@@ -172,7 +175,8 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
       (bufLaw laws) (runsLaw laws) opened sg sack sack_len ack inRange state6
       mask sendRing board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight hgo'
-      advancing (UScalar.eq_of_val_eq hfull)
+  have far2 : c2.ecn.timer_hold = false → c2.timers.retransmit = seq.FAR :=
+    far2' advancing (UScalar.eq_of_val_eq hfull)
   -- The receive tail, with or without <FIN>.
   obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, st5, -, -, -, -, keep, -, -, h6, -,
       hfinal⟩ :=
@@ -261,7 +265,7 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
       rw [bit6, bit5]
     rw [b]
     exact lm2 (by rw [← e]; exact hc)
-  refine ⟨?_, ?_, ?_, fun hold' => ?_, lmC, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, fun hold' => ?_, lmC, ?_, ?_, fun w0 => ?_⟩
   · rw [hc']
     show c6.retrans.first_handoff = _
     rw [k6.retrans, k5.retrans]
@@ -306,6 +310,15 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
       c5 c6 sg bytes notSr5 h6 liveText
     rw [hc']
     exact afterText.trans (atText.trans fromAck)
+  · have w2 : c2.send.window = 0#u64 := by
+      rw [hc'] at w0
+      change c6.send.window = _ at w0
+      rw [k6.send, k5.send] at w0
+      exact w0
+    rw [hc']
+    show c6.retrans.probe_since = _
+    rw [k6.retrans, k5.retrans]
+    exact zero2 w2
 
 #print axioms synRecv_go_recovery_native
 
@@ -341,7 +354,8 @@ theorem goRowRecovery : GoRowRecovery := by
     freshR.prev_loss_zero env.una_iss (oldReads.synrecv_max hsr)
   have hft' : HasFourTuple row.state := by rw [hsr]; trivial
   obtain ⟨oldGN, oldGS, oldGL, -⟩ := oldRec.fast_gate hft'
-  obtain ⟨handoffN, resentN, lastN, farN, limN, creditZero, firstBit⟩ := synRecv_go_recovery_native
+  obtain ⟨handoffN, resentN, lastN, farN, limN, creditZero, firstBit, zeroN⟩ :=
+    synRecv_go_recovery_native
     (c := ({ row with now := eff } : conn.Conn Bf Rn)) hsr timedSlot hlo hwnd hruns hroomR hnotB
     hseg hflags.1 hsyn hflags.2 (fun _ => env.fin) hgv hrfin hnoKept hbytes hgoA hgen env.una_iss
     (oldReads.synrecv_max hsr) oldGN oldGL freshR.not_fast cg.not_fast k.max
@@ -464,7 +478,12 @@ theorem goRowRecovery : GoRowRecovery := by
           non_live_no_handoff := fun _ => hnone'
           fin_acked_no_handoff := fun _ => hnone'
           syn_prefix_sync := ?_
-          idle_probe_sync := fun _ _ hd => by rw [hnone'] at hd; cases hd },
+          idle_probe_sync := fun _ _ hd => by rw [hnone'] at hd; cases hd
+          idle_probe_far := fun _ _ hcase => by
+            rcases hcase with ⟨w0, -⟩ | atIss
+            · exact zeroN w0
+            · have := congrArg UScalar.val atIss
+              omega },
       una_since_far := fun _ hc _ => ?_,
       resent_sync := ?_, fast_gate := fastGateC, dup_idle := ?_,
       spec_round := fun _ _ _ fast => (cg.not_fast fast).elim }

@@ -6,6 +6,8 @@ import TcpLayerTopRowPathNative
 import TcpLayerTopRowsInvPlusKit
 import TcpLayerTopFrameHostDue
 import TcpLayerTopDataReclaim
+import TcpLayerTopClockFrame
+import TcpLayerTopHandshakeArriveIcmpKept
 
 /-! # Phase 1 (`Handshake`): Selected PMTU no-reduction return for matched ICMP `TooBig` arrivals
 
@@ -556,371 +558,12 @@ theorem pmtu_no_reduce_pmtu_ok {Bf Rn : Type}
 
 /-! ## Single-entry `.icmp` trace observers, `EndpointTraceUntimed`, and `RowRecords` -/
 
-private theorem proj_snoc_icmp {M : Type} (tr : List (Entry M)) (t : Nat) (err : IcmpError M) :
-    proj (tr ++ [Entry.icmp t err]) = proj tr := by
-  unfold proj; simp [List.filterMap_append, Entry.event?]
-
-private theorem reactionEnd_snoc_icmp {M : Type} (tr : List (Entry M)) (t : Nat) (err : IcmpError M)
-    {j : Nat} (hj : j < tr.length) :
-    reactionEnd (tr ++ [Entry.icmp t err]) j = reactionEnd tr j := by
-  unfold reactionEnd
-  dsimp only
-  rw [List.drop_append_of_le_length (by omega : j + 1 ≤ tr.length)]
-  rw [takeWhile_append_false Entry.isReaction (tr.drop (j + 1)) (.icmp t err) rfl]
-
-private theorem rtoAtReaction_snoc_icmp {M : Type} (p : RtoProfile) (a : Agreed)
-    (tr : List (Entry M)) (t : Nat) (err : IcmpError M) {i : Nat} (hi : i < tr.length) :
-    rtoAtReaction p a (tr ++ [Entry.icmp t err]) i = rtoAtReaction p a tr i := by
-  unfold rtoAtReaction
-  rw [reactionEnd_snoc_icmp tr t err hi, take_snoc_le tr _ (reactionEnd_le_length tr hi)]
-
-private theorem icmpRangeFilterSnoc {n : Nat} {p : Nat → Bool} (hlast : p n = false) :
-    (List.range (n + 1)).filter p = (List.range n).filter p := by
-  rw [List.range_succ, List.filter_append]
-  simp [hlast]
-
-private theorem maxSmssInRange_snoc_icmp {M : Type} (tr : List (Entry M)) (t : Nat) (err : IcmpError M)
-    {lo hi : Nat} (hhi : hi < tr.length) :
-    maxSmssInRange (tr ++ [Entry.icmp t err]) lo hi = maxSmssInRange tr lo hi := by
-  unfold maxSmssInRange
-  simp only [List.length_append, List.length_singleton]
-  have hfilt :
-      (List.range (tr.length + 1)).filter (fun k => decide (lo < k ∧ k ≤ hi)) =
-        (List.range tr.length).filter (fun k => decide (lo < k ∧ k ≤ hi)) :=
-    icmpRangeFilterSnoc (by simp; omega)
-  rw [hfilt]
-  congr 1
-  apply List.filterMap_congr
-  intro k hk
-  have hmem := List.mem_filter.mp hk
-  have hklt : k < tr.length := List.mem_range.mp hmem.1
-  rw [getElem?_snoc_lt hklt]
-
-private theorem icmpForallPrefixesSnoc {α : Type} {P : List α × α → Prop} {xs : List α} {e : α}
-    (hxs : ∀ pe ∈ prefixes xs, P pe) (he : P (xs, e)) :
-    ∀ pe ∈ prefixes (xs ++ [e]), P pe := by
-  intro pe hpe
-  rw [prefixes_snoc, List.mem_append, List.mem_singleton] at hpe
-  rcases hpe with h | rfl
-  · exact hxs pe h
-  · exact he
-
-private theorem lastCall_snoc_icmp {M α : Type} (tr : List (Entry M)) (t : Nat)
-    (err : IcmpError M) (f : UserCall → Option α) :
-    lastCall (tr ++ [.icmp t err]) f = lastCall tr f := by
-  unfold lastCall
-  rw [List.reverse_append, List.filterMap_append]
-  simp
-
-private theorem entries_snoc_icmp {M : Type} (l : List (Ev M)) (t : Nat) (err : IcmpError M) :
-    entries (l ++ [.entry (.icmp t err)]) = entries l ++ [.icmp t err] := by
-  induction l with
-  | nil => rfl
-  | cons e rest ih => cases e <;> simp [entries, ih]
-
-private theorem listening_snoc_icmp {M : Type} (tr : List (Entry M)) (t : Nat) (err : IcmpError M) :
-    listening (tr ++ [.icmp t err]) = listening tr := by
-  unfold listening
-  rw [lastCall_snoc_icmp, proj_snoc_icmp]
-
-private theorem listens_snoc_icmp {M : Type} (l : List (Ev M)) (t : Nat) (err : IcmpError M) :
-    HostForm.listens (l ++ [.entry (.icmp t err)]) = HostForm.listens l := by
-  unfold HostForm.listens
-  rw [entries_snoc_icmp, lastCall_snoc_icmp]
-
-private theorem connectionLive_snoc_icmp {M : Type} (a : Agreed) (tr : List (Entry M))
-    (t : Nat) (err : IcmpError M) (reopened : Bool) :
-    connectionLive a (tr ++ [.icmp t err]) reopened = connectionLive a tr reopened := by
-  unfold connectionLive
-  rw [proj_snoc_icmp, List.any_append]
-  simp [Entry.openCall]
-
-private theorem any_closeCall_snoc_icmp {M : Type} (tr : List (Entry M)) (t : Nat) (err : IcmpError M) :
-    (tr ++ [Entry.icmp t err]).any Entry.closeCall = tr.any Entry.closeCall := by
-  rw [List.any_append]; simp [Entry.closeCall]
-
-private theorem any_abortCall_snoc_icmp {M : Type} (tr : List (Entry M)) (t : Nat) (err : IcmpError M) :
-    (tr ++ [Entry.icmp t err]).any Entry.abortCall = tr.any Entry.abortCall := by
-  rw [List.any_append]; simp [Entry.abortCall]
-
-private theorem congestionNow_snoc_icmp {M : Type} (tr : List (Entry M)) (t : Nat) (err : IcmpError M) :
-    congestionNow (tr ++ [.icmp t err]) = congestionNow tr := by
-  unfold congestionNow
-  rw [List.reverse_append, List.filterMap_append]
-  simp
-
-private theorem dupAcks_snoc_icmp {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
-    (err : IcmpError M) :
-    dupAcks a (tr ++ [.icmp t err]) = dupAcks a tr := by
-  unfold dupAcks
-  rw [prefixes_snoc, List.foldl_append]
-  rfl
-
-private theorem inRecovery_snoc_icmp {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
-    (err : IcmpError M) :
-    inRecovery a (tr ++ [.icmp t err]) = inRecovery a tr := by
-  unfold inRecovery
-  rw [prefixes_snoc, List.foldl_append]
-  rfl
-
-private theorem lossEpisode_snoc_icmp {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
-    (err : IcmpError M) :
-    lossEpisode a (tr ++ [.icmp t err]) = lossEpisode a tr := by
-  unfold lossEpisode
-  rw [prefixes_snoc, List.foldl_append]
-  rfl
-
-private theorem sendStream_snoc_icmp {M : Type} (tr : List (Entry M)) (t : Nat) (err : IcmpError M) :
-    sendStream (tr ++ [.icmp t err]) = sendStream tr := by
-  unfold sendStream
-  rw [List.filterMap_append]
-  simp
-
-private theorem receivedStream_snoc_icmp {M : Type} (tr : List (Entry M)) (t : Nat) (err : IcmpError M) :
-    receivedStream (tr ++ [.icmp t err]) = receivedStream tr := by
-  unfold receivedStream
-  rw [List.filterMap_append]
-  simp
-
-private theorem written_snoc_icmp {M : Type} (tr : List (Entry M)) (t : Nat) (err : IcmpError M) :
-    written (tr ++ [.icmp t err]) = written tr := by
-  unfold written
-  rw [sendStream_snoc_icmp]
-
-private theorem sentNew_snoc_icmp {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
-    (err : IcmpError M) :
-    sentNew a (tr ++ [.icmp t err]) = sentNew a tr := by
-  unfold sentNew
-  rw [prefixes_snoc, List.map_append, List.sum_append]
-  simp
-
 private theorem lastReductionOffset_snoc_icmp {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
     (err : IcmpError M) :
     lastReductionOffset a (tr ++ [.icmp t err]) = lastReductionOffset a tr := by
   unfold lastReductionOffset
   rw [prefixes_snoc, List.foldl_append]
   rfl
-
-private theorem reducedThisWindow_snoc_icmp {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
-    (err : IcmpError M) :
-    reducedThisWindow a (tr ++ [.icmp t err]) = reducedThisWindow a tr := by
-  unfold reducedThisWindow
-  rw [lastReductionOffset_snoc_icmp, proj_snoc_icmp, sentNew_snoc_icmp]
-
-private theorem sentOnce_snoc_icmp {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat)
-    (err : IcmpError M) {i : Nat} (hi : i < tr.length) (s : Tx) :
-    sentOnce a (tr ++ [.icmp t err]) i s ↔ sentOnce a tr i s := by
-  unfold sentOnce
-  constructor
-  · intro h j hj hne z m hzj hss y hocc hout
-    exact h j (by simp; omega) hne z m (by rwa [getElem?_snoc_lt hj])
-      (by rwa [take_snoc_le tr _ (by omega)]) y hocc
-      (fun l hl1 hl2 => by
-        rw [take_snoc_le tr _ (by omega)]
-        exact hout l hl1 hl2)
-  · intro h j _ hne z m hzj hss y hocc hout
-    have hjlt : j < tr.length := lt_of_getElem?_snoc_ne hzj (by intro h; cases h)
-    rw [getElem?_snoc_lt hjlt] at hzj
-    rw [take_snoc_le tr _ (by omega)] at hss
-    exact h j hjlt hne z m hzj hss y hocc (fun l hl1 hl2 => by
-      have := hout l hl1 hl2
-      rwa [take_snoc_le tr _ (by omega)] at this)
-
-private theorem rtoRecoveryPoint_snoc_icmp {M : Type} (a : Agreed) (tr : List (Entry M))
-    (t : Nat) (err : IcmpError M) :
-    rtoRecoveryPoint a (tr ++ [.icmp t err]) = rtoRecoveryPoint a tr := by
-  unfold rtoRecoveryPoint; rw [prefixes_snoc, List.foldl_append]; rfl
-
-private theorem stalledSince_snoc_icmp {M : Type} (a : Agreed) (tr : List (Entry M))
-    (t : Nat) (err : IcmpError M) (y : UInt32)
-    (hout : outstanding (sndState a (proj tr)) y = true) :
-    stalledSince a (tr ++ [.icmp t err]) y = stalledSince a tr y := by
-  unfold stalledSince
-  rw [prefixes_snoc, List.foldl_append]
-  dsimp only [List.foldl]
-  rw [proj_snoc_icmp, hout]; rfl
-
-private theorem probeTransmissions_snoc_icmp {M : Type} (a : Agreed) (tr : List (Entry M))
-    (t : Nat) (err : IcmpError M) (y : UInt32)
-    (hout : outstanding (sndState a (proj tr)) y = true) :
-    probeTransmissions a (tr ++ [.icmp t err]) y = probeTransmissions a tr y := by
-  unfold probeTransmissions
-  rw [prefixes_snoc, List.foldl_append]
-  dsimp only [List.foldl]
-  rw [proj_snoc_icmp, hout]; rfl
-
-private theorem lastSend_snoc_icmp {M : Type} (p : RtoProfile) (a : Agreed)
-    (tr : List (Entry M)) (t : Nat) (err : IcmpError M) (y : UInt32) :
-    lastSend p a (tr ++ [.icmp t err]) y = lastSend p a tr y := by
-  unfold lastSend; rw [prefixes_snoc, List.foldl_append]; rfl
-
-private theorem sameStall_snoc_icmp {M : Type} (a : Agreed) (tr : List (Entry M))
-    (t : Nat) (err : IcmpError M) (y : UInt32) (k : Nat)
-    (hs : sameStall a tr y k tr.length) :
-    sameStall a (tr ++ [.icmp t err]) y k (tr ++ [Entry.icmp t err]).length := by
-  have hlen : (tr ++ [Entry.icmp t err]).length = tr.length + 1 := by simp
-  have hp_ge : ∀ l, tr.length ≤ l → proj ((tr ++ [Entry.icmp t err]).take l) = proj tr := by
-    intro l hl
-    by_cases h1 : l = tr.length
-    · subst h1; rw [take_snoc_le _ _ (Nat.le_refl _), List.take_length]
-    · have htk : (tr ++ [Entry.icmp t err]).take l = tr ++ [.icmp t err] :=
-        List.take_of_length_le (by simp; omega)
-      rw [htk, proj_snoc_icmp]
-  have htake_full : proj ((tr ++ [Entry.icmp t err]).take (tr.length + 1)) = proj tr :=
-    hp_ge (tr.length + 1) (by omega)
-  have htake_old : proj (tr.take tr.length) = proj tr := by rw [List.take_length]
-  rcases hs with ⟨hklt, h1, h2⟩
-  rw [hlen]
-  refine ⟨by omega, fun l hkl hlj => ?_, fun l rx m hkl hlj hget hack hact => ?_⟩
-  · rw [htake_full]
-    by_cases hlt : l ≤ tr.length
-    · rw [take_snoc_le _ _ hlt]
-      simpa [htake_old] using h1 l hkl hlt
-    · rw [hp_ge l (by omega)]
-      simpa [htake_old] using h1 tr.length (by omega) (Nat.le_refl _)
-  · have hlt : l < tr.length := lt_of_getElem?_snoc_ne hget (by intro h; cases h)
-    rw [getElem?_snoc_lt hlt] at hget
-    rw [take_snoc_le _ _ (by omega), take_snoc_le _ _ (by omega)]
-    exact h2 l rx m hkl hlt hget hack hact
-
-private theorem rtoAfter_snoc_icmp {M : Type} (p : RtoProfile) (a : Agreed)
-    (tr : List (Entry M)) (t : Nat) (err : IcmpError M) :
-    rtoAfter p a (tr ++ [.icmp t err]) = rtoAfter p a tr := by
-  unfold rtoAfter
-  rw [prefixes_snoc, List.foldl_append]
-  dsimp only [List.foldl, rtoStep]
-  simp [proj_snoc_icmp]
-
-private theorem urgentEndOffset_snoc_icmp {M : Type} (tr : List (Entry M))
-    (t : Nat) (err : IcmpError M) :
-    urgentEndOffset (tr ++ [.icmp t err]) = urgentEndOffset tr := by
-  unfold urgentEndOffset; rw [prefixes_snoc, List.foldl_append]; rfl
-
-private theorem sum_range_snoc {M : Type}
-    (tr : List (Entry M)) (e1 : Entry M) (i : Nat) (hi : i < tr.length)
-    (g1 g2 : Nat → Nat)
-    (h1 : g1 tr.length = 0)
-    (hagree : ∀ k, k < tr.length → g1 k = g2 k) :
-    (((List.range (tr ++ [e1]).length).filter
-        (fun k => i < k ∧ k ≤ (tr ++ [e1]).length - 1)).map g1).sum =
-    (((List.range tr.length).filter (fun k => i < k ∧ k ≤ tr.length - 1)).map g2).sum := by
-  have hlen : (tr ++ [e1]).length = tr.length + 1 := by simp
-  rw [hlen, List.range_succ, List.filter_append, List.map_append, List.sum_append]
-  have hc1 : decide (i < tr.length ∧ tr.length ≤ tr.length + 1 - 1) = true := by simp; omega
-  have htail : (([tr.length].filter (fun k => decide (i < k ∧ k ≤ tr.length + 1 - 1))).map g1).sum = 0 := by
-    simp only [List.filter_cons, hc1, ↓reduceIte, List.filter_nil, List.map_cons, List.map_nil,
-      h1, List.sum_cons, List.sum_nil]
-    rfl
-  rw [htail, Nat.add_zero]
-  have hfeq : (List.range tr.length).filter (fun k => decide (i < k ∧ k ≤ tr.length + 1 - 1)) =
-      (List.range tr.length).filter (fun k => decide (i < k ∧ k ≤ tr.length - 1)) := by
-    apply List.filter_congr; intro k hk
-    have hklt := List.mem_range.mp hk
-    simp only [decide_eq_decide]; omega
-  rw [hfeq]
-  congr 1
-  apply List.map_congr_left; intro k hk
-  exact hagree k (List.mem_range.mp (List.mem_filter.mp hk).1)
-
-private theorem maxSmss_snoc_icmp {M : Type}
-    (tr : List (Entry M)) (t : Nat) (err : IcmpError M)
-    (i : Nat) (hi : i < tr.length) :
-    let tr' := tr ++ [.icmp t err]
-    maxSmssInRange tr' i (tr'.length - 1) = maxSmssInRange tr i (tr.length - 1) := by
-  dsimp only
-  have hlen : (tr ++ [Entry.icmp t err]).length = tr.length + 1 := by simp
-  unfold maxSmssInRange
-  rw [hlen, List.range_succ, List.filter_append, List.filterMap_append]
-  have hc1 : decide (i < tr.length ∧ tr.length ≤ tr.length + 1 - 1) = true := by simp; omega
-  simp only [List.filter_cons, hc1, ↓reduceIte, List.filter_nil, List.filterMap_cons,
-    List.filterMap_nil, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
-    List.getElem?_cons_zero, List.append_nil]
-  have hfeq : (List.range tr.length).filter (fun k => decide (i < k ∧ k ≤ tr.length + 1 - 1)) =
-      (List.range tr.length).filter (fun k => decide (i < k ∧ k ≤ tr.length - 1)) := by
-    apply List.filter_congr; intro k hk
-    have hklt := List.mem_range.mp hk
-    simp only [decide_eq_decide]; omega
-  rw [hfeq]
-  congr 1
-  apply List.filterMap_congr; intro k hk
-  have hklt := List.mem_range.mp (List.mem_filter.mp hk).1
-  rw [getElem?_snoc_lt hklt]
-
-private theorem listenCarried_snoc_icmp_of_ne_start {M : Type} (a : Agreed) (xs : List (Ev M))
-    (t : Nat) (err : IcmpError M)
-    (hne : phase a (proj (entries xs)) ≠ .start) :
-    listenCarried a (xs ++ [Ev.entry (Entry.icmp t err)]) = listenCarried a xs := by
-  have hp1 : proj (entries (xs ++ [Ev.entry (Entry.icmp t err)])) = proj (entries xs) := by
-    rw [entries_snoc_icmp, proj_snoc_icmp]
-  have hsp : startPrefix a (xs ++ [Ev.entry (Entry.icmp t err)]) = startPrefix a xs := by
-    unfold startPrefix
-    have hlen : (xs ++ [Ev.entry (Entry.icmp t err)]).length + 1 = (xs.length + 1) + 1 := by simp
-    rw [hlen, List.range_succ, List.filter_append]
-    have hne_b : (phase a (proj (entries xs)) == .start) = false := beq_eq_false_iff_ne.mpr hne
-    have hf1 : (phase a (proj (entries ((xs ++ [Ev.entry (Entry.icmp t err)]).take (xs.length + 1)))) == .start) = false := by
-      rw [List.take_of_length_le (by simp), hp1, hne_b]
-    have hfc : (List.range (xs.length + 1)).filter
-        (fun n => phase a (proj (entries ((xs ++ [Ev.entry (Entry.icmp t err)]).take n))) == .start) =
-        (List.range (xs.length + 1)).filter
-        (fun n => phase a (proj (entries (xs.take n))) == .start) := by
-      apply List.filter_congr; intro n hn
-      have hle : n ≤ xs.length := Nat.lt_succ_iff.mp (List.mem_range.mp hn)
-      rw [List.take_append_of_le_length hle]
-    rw [hfc]
-    simp only [List.filter_cons, hf1, Bool.false_eq_true, ↓reduceIte, List.filter_nil, List.append_nil]
-    set flt := (List.range (xs.length + 1)).filter (fun n => phase a (proj (entries (xs.take n))) == .start)
-    have hk_le : flt.getLast?.getD 0 ≤ xs.length := by
-      cases hgl : flt.getLast? with
-      | none => simp
-      | some k => exact Nat.lt_succ_iff.mp (List.mem_range.mp (List.mem_filter.mp (List.mem_of_getLast? hgl)).1)
-    rw [List.take_append_of_le_length hk_le]
-  unfold listenCarried; dsimp only; rw [hsp]
-  have hpre_le : (startPrefix a xs).length ≤ xs.length := by unfold startPrefix; simp
-  rw [List.drop_append_of_le_length hpre_le, List.filter_append]
-  simp
-
-private theorem incReopens_snoc_same_proto {Secret M : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
-    (init : List (Inc M)) (inc : Inc M) (e1 : Ev M)
-    (hproto : ({ inc with own := inc.own ++ [e1] } : Inc M).proto = inc.proto)
-    (h : IncReopens cfgOf secret tolPpm (init ++ [inc])) :
-    IncReopens cfgOf secret tolPpm (init ++ [{ inc with own := inc.own ++ [e1] }]) := by
-  let inc' : Inc M := { inc with own := inc.own ++ [e1] }
-  have hres_eq : ∀ rest : List (Conn M),
-      proj (entries (resumedOwn (rest ++ [inc'.toConn]))) =
-      proj (entries (resumedOwn (rest ++ [inc.toConn]))) := by
-    intro rest
-    cases rest with
-    | nil =>
-      cases hs : inc.start with
-      | resumed _ =>
-        simp only [List.nil_append, resumedOwn, inc', Inc.toConn, hs, Start.isResumed, ↓reduceIte]
-        have heq1 : proj (entries (inc.carried ++ (inc.own ++ [e1]))) =
-            proj (entries (inc.carried ++ inc.own)) := hproto
-        have hcar : proj (entries (inc.carried ++ (inc.own ++ [e1]))) =
-            proj (entries inc.carried) ++ proj (entries (inc.own ++ [e1])) := by
-          rw [TcpLayerTopRecoverable.entries_append, proj, List.filterMap_append]; rfl
-        have hcar2 : proj (entries (inc.carried ++ inc.own)) =
-            proj (entries inc.carried) ++ proj (entries inc.own) := by
-          rw [TcpLayerTopRecoverable.entries_append, proj, List.filterMap_append]; rfl
-        rw [hcar, hcar2] at heq1
-        exact List.append_cancel_left heq1
-      | _ => simp [resumedOwn, inc', Inc.toConn, hs, Start.isResumed]
-    | cons a ds => rfl
-  induction init with
-  | nil => trivial
-  | cons a rest ih =>
-    cases rest with
-    | nil =>
-      simp only [List.cons_append, List.nil_append, IncReopens] at h ⊢
-      refine ⟨fun hre net hnet => ?_, trivial⟩
-      simpa [inc', hproto] using h.1 hre net hnet
-    | cons b ds =>
-      simp only [List.cons_append, IncReopens] at h ⊢
-      refine ⟨fun hre net hnet => ?_, ih h.2⟩
-      have h0 := h.1 hre net hnet
-      rw [List.map_append, List.map_singleton] at h0 ⊢
-      simpa [inc', hres_eq (ds.map Inc.toConn)] using h0
 
 /-- Appending only the matched `.icmp t err` entry preserves `EndpointTraceUntimed` and
 `NoPendingEndpointObligations`, given `IcmpPathMtuOk` for the extended log and
@@ -1019,11 +662,11 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_snoc_icmp tr t err hjlt], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
     · exact r1Ok_snoc_nonSend cfg a tr e (by intro x m; simp [e]) hR1
-    · refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
+    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
       · have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
         rw [getElem?_snoc_lt hjlt] at hj
-        rw [take_snoc_le tr e (by omega)] at hss hout hr2 ⊢
-        exact hR2.1 j z n hj hss y hocc hout r2 hr2
+        rw [take_snoc_le tr e (by omega)] at hss hout hsa hr2 ⊢
+        exact hR2.1 j z n hj hss y hocc hout hsa r2 hr2
       · have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
         rw [getElem?_snoc_lt hilt] at hi
         rw [take_snoc_le tr e (by omega)] at heo hr2 hreach hpa
@@ -2350,7 +1993,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
     (hnb : NotBeforeInv mem laws s cs l)
     (hdue : DueInv mem laws s cs l)
     (hpath : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc → RowPathCong row inc)
-    (heff : eff.val = max s.clock.val now.val)
+    (heff : eff.val = max s.clock.val (callTime now))
     (harr : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s'))
     (hslot : SlotSome mem s at_ row)
     (hft : HasFourTuple row.state)
@@ -2400,7 +2043,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records
   let xs : List LayerEv := [.below (.Upward (.Error p e))]
   have hclk_le : s.clock.val ≤ eff.val := by rw [heff]; exact Nat.le_max_left _ _
   have ht_eq_eff : t = eff.val := by rw [heff, hClk.clock_eq]; exact Nat.max_comm _ _
-  have hle_lat : r.latest l ≤ t := Nat.le_max_right now.val (r.latest l)
+  have hle_lat : r.latest l ≤ t := Nat.le_max_right (callTime now) (r.latest l)
   have hrep_owed_imp : s'.reports_owed = false → s.reports_owed = false := fun hf => by
     rcases hf_ro with ht | heq
     · rw [ht] at hf; cases hf
@@ -2630,34 +2273,24 @@ theorem arrive_icmp_path_mtu_no_reduce_records
     by_cases hnn : n = nm
     · subst n; rw [awaitsAt_snoc_non_open _ _ x1 rfl]
     · rw [awaitsAt_snoc_ne (Ne.symm hnn)]
-  have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm row' inc' :=
-    { hrm with
-      crossing_offers := by rw [hinc'_proto]; exact hrm.crossing_offers
-      syn_sent_edge := hrm.syn_sent_edge
-      syn_ack_ts_stamps := by rw [hinc'_proto]; exact hrm.syn_ack_ts_stamps
-      syn_ack_ts_offer := syn_ack_ts_offer_of_append hrm rfl rfl rfl rfl (by rw [hinc'_proto]) (by rw [hinc'_proto]) ⟨_, hinc'_ent⟩
-      stream_closed := hrm.stream_closed.append_eq rfl hinc'_ent
-        (by intro e he; rw [List.mem_singleton] at he; subst he; trivial)
-      unacked_rx_le := unackedRxLe_congr hrm.unacked_rx_le rfl rfl rfl rfl hinc'_proto
-      syn_recv_crossing_offer := by rw [hinc'_proto]; exact hrm.syn_recv_crossing_offer
-      in_names := (hnames_iff nm).mpr hrm.in_names
-      settings_reads := by
-        rw [hinc'_ent]
-        exact settingsReads_of_append (by simp [Entry.setting]) rfl hrm.settings_reads
-      not_ended := by rw [hinc'_proto]; exact hrm.not_ended
-      path_room := by rw [hinc'_proto]; exact hrm.path_room
-      not_awaiting_rst := by rw [hinc'_proto]; exact hrm.not_awaiting_rst
-      not_pending_abort := by rw [hinc'_proto]; exact hrm.not_pending_abort
-      no_abort_call := by rw [hinc'_ent, any_abortCall_snoc_icmp]; exact hrm.no_abort_call
-      no_owed_rst := by rw [hinc'_proto]; exact hrm.no_owed_rst
-      no_pending_obl := by rw [hinc'_ent]; exact hno'
-      sent_le_now := by rw [hinc'_proto]; exact hrm.sent_le_now
-      phase_eq := by rw [hinc'_proto]; exact hrm.phase_eq
-      listening_eq := by rw [hinc'_ent, listening_snoc_icmp]; exact hrm.listening_eq
-      listen_sync := fun hlis => by rw [hlis] at hft; exact False.elim hft
-      syn_sent_syns := fun hss => by rw [hinc'_proto]; exact hrm.syn_sent_syns hss
-      syn_recv_passive := fun hsr => by rw [hinc'_proto]; exact hrm.syn_recv_passive hsr
-      syn_recv_listen_carried := fun hsr hop hftw => by
+  have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm row' inc' := by
+    refine TcpLayerTopFrame.rowMatchesInc_frame_extendLast hrm
+      (TcpLayerTopFrame.rowBounds_of_rowsInv hrows hslot) [.agreed, .congestion]
+      (fun p hp => by
+        cases p <;> first
+          | exact absurd (by decide) hp
+          | repeat' constructor)
+      TcpLayerTopHandshakeArriveIcmp.icmpKept (TcpLayerTopHandshakeArriveIcmp.icmp_log_kept nm l inc t ie hno') ?_
+    frame_rest
+    case listen_sync =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .listen_sync
+      exact fun hlis => by rw [hlis] at hft; exact False.elim hft
+    case syn_sent_syns =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .syn_sent_syns
+      exact fun hss => by rw [hinc'_proto]; exact hrm.syn_sent_syns hss
+    case syn_recv_listen_carried =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .syn_recv_listen_carried
+      exact fun hsr hop hftw => by
         have hph_ne : phase inc.agreed (proj (entries inc.log)) ≠ .start := by
           show phase inc.agreed inc.proto ≠ .start
           have hsr0 : row.state = .SynReceived := hsr
@@ -2668,48 +2301,27 @@ theorem arrive_icmp_path_mtu_no_reduce_records
           exact listenCarried_snoc_icmp_of_ne_start inc.agreed inc.log t ie hph_ne
         dsimp only; rw [hlc_eq, haw_eq]
         exact hrm.syn_recv_listen_carried hsr hop hftw
-      agreed_scaling_sync := fun hft0 hns => by rw [hinc'_proto]; exact hrm.agreed_scaling_sync hft0 hns
-      syn_unacked_syn_acks := fun hft0 hu0 hns0 => by rw [hinc'_proto]; exact hrm.syn_unacked_syn_acks hft0 hu0 hns0
-      agreed_sack_sync := fun hft0 hns htw => by rw [hinc'_proto]; exact hrm.agreed_sack_sync hft0 hns htw
-      repair_sack_sync := hrm.repair_sack_sync
-      live_sync := fun hft0 => by
-        obtain ⟨a1, a2⟩ := hrm.live_sync hft0
-        exact ⟨by rw [hinc'_ent, connectionLive_snoc_icmp]; exact a1,
-               fun hss => by
-                 show HostForm.listens (inc.carried ++ (inc.own ++ [x1.ev])) = false
-                 rw [← List.append_assoc]; exact (listens_snoc_icmp _ t ie).trans (a2 hss)⟩
-      state_sync := fun hft0 => by rw [hinc'_proto]; exact hrm.state_sync hft0
-      fin_called_iff := fun hft0 => by rw [hinc'_ent, any_closeCall_snoc_icmp]; exact hrm.fin_called_iff hft0
-      fin_sent_iff := fun hft0 => by rw [hinc'_proto]; exact hrm.fin_sent_iff hft0
-      snd_sync := fun hft0 hlt => by rw [hinc'_proto]; exact hrm.snd_sync hft0 hlt
-      unsent_syn_no_syns := fun hft0 heq => by rw [hinc'_proto]; exact hrm.unsent_syn_no_syns hft0 heq
-      rcv_sync := fun hft0 hns => by rw [hinc'_proto]; exact hrm.rcv_sync hft0 hns
-      rx_ack_window_sync := fun hft0 => by rw [hinc'_proto]; exact hrm.rx_ack_window_sync hft0
-      early_above_next := fun hft0 => hrm.early_above_next hft0
-      rx_urgent_sync := fun hft0 hns hnf => by
-        rw [hinc'_proto, hinc'_ent, receivedStream_snoc_icmp]; exact hrm.rx_urgent_sync hft0 hns hnf
-      rx_urgent_floor := fun hft0 hns hnf => by
-        rw [hinc'_proto, hinc'_ent, receivedStream_snoc_icmp]; exact hrm.rx_urgent_floor hft0 hns hnf
-      agreed_sync := fun hft0 hns => by
+    case agreed_scaling_sync =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .agreed_scaling_sync
+      exact fun hft0 hns => by rw [hinc'_proto]; exact hrm.agreed_scaling_sync hft0 hns
+    case agreed_sack_sync =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .agreed_sack_sync
+      exact fun hft0 hns htw => by rw [hinc'_proto]; exact hrm.agreed_sack_sync hft0 hns htw
+    case repair_sack_sync =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .repair_sack_sync
+      exact hrm.repair_sack_sync
+    case agreed_sync =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .agreed_sync
+      exact fun hft0 hns => by
         rw [hinc'_proto]
         obtain ⟨a1, a2, a3, a4, a5, a6⟩ := hrm.agreed_sync hft0 hns
         exact ⟨Nat.le_trans hsm a1, a2, a3, a4, a5, a6⟩
-      our_syns_ws := by rw [hinc'_proto]; exact hrm.our_syns_ws
-      ts_sync := fun hft0 hon => by rw [hinc'_proto]; exact hrm.ts_sync hft0 hon
-      settings_sync := by
-        rw [hinc'_ent]
-        have hlc : ∀ {α : Type} (p : UserCall → Option α),
-            lastCall (entries inc.log ++ [.icmp t ie]) p = lastCall (entries inc.log) p :=
-          fun p => lastCall_snoc_icmp (entries inc.log) t ie p
-        simpa [row', nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
-          ttlNow, openedPassively, hlc] using hrm.settings_sync
-      cubic_sync := fun four notTimeWait active => by
-        have prior := hrm.cubic_sync four notTimeWait active
-        have cwnd : row'.congestion.cwnd = row.congestion.cwnd := (hcm_est prior.1).2
-        rw [show inc'.agreed = inc.agreed from rfl, hinc'_proto, hinc'_ent, cwnd, cubicCaBounds_snoc_quiet _ _ (.icmp t ie)
-          (fun _ _ eq => by cases eq) (fun _ _ eq => by cases eq) (fun _ eq => by cases eq)]
-        exact prior
-      cong_sync := fun hft0 hest => by
+    case ts_sync =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .ts_sync
+      exact fun hft0 hon => by rw [hinc'_proto]; exact hrm.ts_sync hft0 hon
+    case cong_sync =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .cong_sync
+      exact fun hft0 hest => by
         rw [hinc'_proto] at hest
         obtain ⟨hcm_eq, hcwnd_eq⟩ := hcm_est hest
         have previous := hrm.cong_sync hft0 hest
@@ -2760,7 +2372,17 @@ theorem arrive_icmp_path_mtu_no_reduce_records
           apply sum_range_snoc (entries inc.log) (.icmp t ie) i0 hi0_lt
           · simp [List.getElem?_append_right (Nat.le_refl _)]
           · intro k hk; rw [getElem?_snoc_lt hk, take_snoc_le _ _ (by omega)]
-      ecn_sync := fun hft0 => by
+    case cubic_sync =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .cubic_sync
+      exact fun four notTimeWait active => by
+        have prior := hrm.cubic_sync four notTimeWait active
+        have cwnd : row'.congestion.cwnd = row.congestion.cwnd := (hcm_est prior.1).2
+        rw [show inc'.agreed = inc.agreed from rfl, hinc'_proto, hinc'_ent, cwnd, cubicCaBounds_snoc_quiet _ _ (.icmp t ie)
+          (fun _ _ eq => by cases eq) (fun _ _ eq => by cases eq) (fun _ eq => by cases eq)]
+        exact prior
+    case ecn_sync =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .ecn_sync
+      exact fun hft0 => by
         obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, window, bound⟩ := hrm.ecn_sync hft0
         refine ⟨by rw [hinc'_proto]; exact e1, by rw [hinc'_proto]; exact e2,
           by rw [hinc'_proto]; exact e3, by rw [hinc'_proto]; exact e4,
@@ -2781,17 +2403,15 @@ theorem arrive_icmp_path_mtu_no_reduce_records
         · rw [hinc'_ent]; exact lastReductionOffset_snoc_icmp _ _ _ _
         · rw [hinc'_ent]; exact sentNew_snoc_icmp _ _ _ _
         · rw [hinc'_proto]
-      owed_sync := fun hft0 => by rw [hinc'_proto]; exact hrm.owed_sync hft0
-      syn_ack_peer_sync := fun hft0 hsr huna => by rw [hinc'_proto]; exact hrm.syn_ack_peer_sync hft0 hsr huna
-      ecn_setup_syn_ack := fun hft0 hecn huna => by rw [hinc'_proto]; exact hrm.ecn_setup_syn_ack hft0 hecn huna
-      urgent_sync := fun hft0 => by
-        rw [hinc'_proto, hinc'_ent, urgentEndOffset_snoc_icmp]; exact hrm.urgent_sync hft0
-      alive_sync := fun hft0 => by rw [hinc'_proto]; exact hrm.alive_sync hft0
-      ack_owed_read := fun hft0 hns hao h0 hno => by
-        rw [hinc'_proto] at h0 hno
-        rw [hinc'_ent]
-        exact readSinceAck_append (by simp [AckSend]) (hrm.ack_owed_read hft0 hns hao h0 hno)
-      ack_allowance_sync := fun hft0 hns => by
+    case receive_mss_ok =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .receive_mss_ok
+      exact hrm.receive_mss_ok
+    case ecn_setup_syn_ack =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .ecn_setup_syn_ack
+      exact fun hft0 hecn huna => by rw [hinc'_proto]; exact hrm.ecn_setup_syn_ack hft0 hecn huna
+    case ack_allowance_sync =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .ack_allowance_sync
+      exact fun hft0 hns => by
         rw [hinc'_proto]
         obtain ⟨h1, h2, h3⟩ := hrm.ack_allowance_sync hft0 hns
         refine ⟨h1, h2, fun ho => ?_⟩
@@ -2801,38 +2421,9 @@ theorem arrive_icmp_path_mtu_no_reduce_records
         · refine Or.inr (Or.inr ?_)
           unfold OfferOpens at hopen ⊢
           exact wndOf_scaled_step_mono (min_le_min (le_refl _) hsm) hopen
-      probe_at_sync := by rw [hinc'_proto]; exact hrm.probe_at_sync
-      retrans_sync := fun hft0 hlt => by
-        obtain ⟨hiss_eq, huna_eq, hnxt_eq, -, -⟩ := hrm.snd_sync hft (by have := hf_i.iss_le_una; have h0 : row.send.una.val < row.send.max.val := hlt; omega)
-        have hout := outstanding_una_of_snd_sync hiss_eq huna_eq hnxt_eq hlt (span_of_room hf_i.send_room)
-        obtain ⟨r1, r2, r3, r4⟩ := hrm.retrans_sync hft0 hlt
-        refine ⟨by rw [hinc'_ent, stalledSince_snoc_icmp _ _ _ _ _ hout]; exact r1,
-          r2,
-          fun hw0 => by
-            rw [hinc'_ent, TcpLayerTopInv.rtoProbeSince_snoc_keep _ _ _ _ (by intro _ _ h; cases h) (by intro _ _ _ h; cases h) (by intro _ _ h; cases h)
-              (probeTransmissions_snoc_icmp _ _ _ _ _ hout)]
-            exact r3 hw0,
-          fun hr1 hron => by
-            rw [hinc'_ent] at hron ⊢
-            have hron0 : reportsOn tcpEndpointConfig (entries inc.log) = true := by
-              unfold reportsOn settingsNow at hron ⊢
-              rwa [Settings.read_append] at hron
-            obtain ⟨k, tk, hss, hreach, hget⟩ := r4 hr1 hron0
-            have hklt : k < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hget).1
-            exact ⟨k, tk, TcpLayerTopRowRecovery.sameR1Stall_append_quiet _ _ [_] _ _
-                (fun _ he => by rw [List.mem_singleton] at he; subst he; exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩) hss,
-              by rw [take_snoc_le _ _ (by omega)]; exact hreach,
-              by rwa [getElem?_snoc_lt hklt]⟩⟩
-      rto_sync := fun hft0 => by
-        rw [hinc'_ent, rtoAfter_snoc_icmp]; exact hrm.rto_sync hft0
-      retrans_timer_ge_lastSend := fun hft0 hne hlt => by
-        rw [hinc'_ent, lastSend_snoc_icmp]; exact hrm.retrans_timer_ge_lastSend hft0 hne hlt
-      last_send_rto := fun hft0 he y t0 r0 hout hls => by
-        rw [hinc'_ent, lastSend_snoc_icmp] at hls
-        rw [hinc'_ent, rtoAfter_snoc_icmp]
-        rw [hinc'_proto] at he hout
-        exact hrm.last_send_rto hft0 he y t0 r0 hout hls
-      karn_sync := fun hft0 => by
+    case karn_sync =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .karn_sync
+      exact fun hft0 => by
         obtain ⟨k1, k2, k3⟩ := hrm.karn_sync hft0
         rw [hinc'_ent]
         refine ⟨fun ha => ?_, fun hoff hnf i0 s0 n0 hi0 hget hss honce y hy1 hy2 hocc => ?_,
@@ -2855,11 +2446,20 @@ theorem arrive_icmp_path_mtu_no_reduce_records
             | sent z m =>
               rw [take_snoc_le _ _ (by omega)]; exact hm
             | _ => exact hm
-      sent_before := fun hft0 => by rw [hinc'_proto]; exact hrm.sent_before hft0
-      written_eq := fun hft0 => by rw [hinc'_ent, written_snoc_icmp, sentNew_snoc_icmp]; exact hrm.written_eq hft0
-      send_buf_bytes := fun hft0 => by rw [hinc'_ent, sendStream_snoc_icmp]; exact hrm.send_buf_bytes hft0
-      recv_buf_bytes := fun hft0 hns => by rw [hinc'_ent, hinc'_proto, receivedStream_snoc_icmp]; exact hrm.recv_buf_bytes hft0 hns
-      recv_early_bytes := fun hft0 hns => by rw [hinc'_proto]; exact hrm.recv_early_bytes hft0 hns }
+    case crossing_offers =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .crossing_offers
+      dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
+      exact by rw [hinc'_proto]; exact hrm.crossing_offers
+    case syn_unacked_syn_acks =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .syn_unacked_syn_acks
+      exact fun hft0 hu0 hns0 => by rw [hinc'_proto]; exact hrm.syn_unacked_syn_acks hft0 hu0 hns0
+    case syn_ack_ts_stamps =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .syn_ack_ts_stamps
+      dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
+      exact by rw [hinc'_proto]; exact hrm.syn_ack_ts_stamps
+    case syn_ack_ts_offer =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .syn_ack_ts_offer
+      exact syn_ack_ts_offer_of_append hrm rfl rfl rfl rfl (by rw [hinc'_proto]) (by rw [hinc'_proto]) ⟨_, hinc'_ent⟩
   have hsub_ne : ∀ n, n ≠ nm → subLog n (toHostLog (l ++ es)) = subLog n (toHostLog l) := fun n hne => by
     rw [hthl, TcpLayerTopHandshakeHostLog.subLog_append]; simp [subLog, Ne.symm hne]
   have hrm_other : ∀ n r0 c0, n ≠ nm → RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 →
@@ -2883,39 +2483,41 @@ theorem arrive_icmp_path_mtu_no_reduce_records
         have carried := hm.syn_recv_listen_carried received passive restored
         rw [haw_eq] at carried
         exact carried }
-  have hClk' : ClockInv mem laws config.receive_bytes key s' (l ++ es) :=
-    { key_eq := hf_k.trans hClk.key_eq, non_decreasing := hnd',
-      clock_eq := by rw [hf_clk, hlat_eq, ht_eq_eff],
-      host_time_le := fun e0 he0 ta hta => by
+  have hClk' : ClockInv mem laws config.receive_bytes key s' (l ++ es) := by
+    refine hClk.frame [.log, .clock, .rows] ?_ ?_
+    · clock_same
+      case clockLe => rw [hf_clk]; exact hclk_le
+    · clock_rest
+      case clock_lt_far => rw [hf_clk, heff]; exact hClk.max_call_lt_far now
+      case non_decreasing => exact hnd'
+      case clock_eq => rw [hf_clk, hlat_eq, ht_eq_eff]
+      case host_time_le =>
+        intro e0 he0 ta hta
         rw [hf_clk]
         rw [hthl, List.mem_append, List.mem_singleton] at he0
         rcases he0 with hm | rfl
         · exact Nat.le_trans (hClk.host_time_le e0 hm ta hta) hclk_le
         · simp only [x1, HostEv.time, Ev.time, Entry.time, Option.some.injEq] at hta; rw [← hta, ht_eq_eff]
-      owed_cap_pos := by rw [hf_o]; exact hClk.owed_cap_pos
-      owed_cap_ok := by rw [hf_o]; exact hClk.owed_cap_ok
-      owed_len_le := by rw [hf_o, hf_ol]; exact hClk.owed_len_le
-      owed_start_lt := by rw [hf_o, hf_os]; exact hClk.owed_start_lt
-      turn_bound := fun n hn hp => by rw [hf_t]; exact hClk.turn_bound n (hcnt_eq.symm.trans hn) hp
-      deferred_clock := fun hne => by
-        rw [hf_da, hf_clk]; exact Nat.le_trans (hClk.deferred_clock (by rwa [← hf_dm])) hclk_le
-      row_now_le := fun j rj hsj => by
+      case row_now_le =>
+        intro j rj hsj
         rw [hf_clk]
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact Nat.le_trans (hClk.row_now_le at_ row hslot) hclk_le
         · exact Nat.le_trans (hClk.row_now_le j rj hsj) hclk_le
-      row_ecn_hold_clock := fun j rj hsj => by
+      case row_ecn_hold_clock =>
+        intro j rj hsj
         rw [hf_clk]
         rcases (hslot_cases j rj).mp hsj with ⟨hindex, hrow⟩ | ⟨_, previous⟩
         · subst j; subst rj
           exact (hClk.row_ecn_hold_clock at_ row hslot).of_frame rfl id rfl hclk_le
         · exact (hClk.row_ecn_hold_clock j rj previous).clock_mono hclk_le
-      row_fresh_isn := fun j rj hsj => by
+      case row_fresh_isn =>
+        intro j rj hsj
         rw [hf_clk]
         rcases (hslot_cases j rj).mp hsj with ⟨hindex, hrow⟩ | ⟨_, previous⟩
         · subst j; subst rj
           exact (hClk.row_fresh_isn at_ row hslot).of_frame id rfl rfl rfl rfl rfl hclk_le
-        · exact (hClk.row_fresh_isn j rj previous).clock_mono hclk_le }
+        · exact (hClk.row_fresh_isn j rj previous).clock_mono hclk_le
   have hQ' : HostQueueInv mem laws s' (l ++ es) :=
     { owed_match := by
         rw [howed_eq]
@@ -3482,7 +3084,7 @@ theorem arrive_icmp_path_mtu_no_reduce
     (hRel : TcpTopRel mem laws config key s l h)
     (hpath : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       RowPathCong row inc)
-    (heff : eff.val = max s.clock.val now.val)
+    (heff : eff.val = max s.clock.val (callTime now))
     (harr : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s'))
     (hslot : SlotSome mem s at_ row)
     (hft : HasFourTuple row.state)
@@ -3544,7 +3146,7 @@ theorem arrive_icmp_path_mtu_no_reduce_plus
     (msg : fictionet_interface_datagrams.IcmpMessage)
     (v6 : Bool) (mtu : U32) (quoted_seq : U32) (pos : U64) (total ihl : U16)
     (H : TcpTopInvPlus mem laws config key s l h)
-    (heff : eff.val = max s.clock.val now.val)
+    (heff : eff.val = max s.clock.val (callTime now))
     (harr : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s'))
     (hslot : SlotSome mem s at_ row)
     (hft : HasFourTuple row.state)

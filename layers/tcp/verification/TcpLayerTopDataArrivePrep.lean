@@ -1,5 +1,6 @@
 import TcpLayerTopDataTake
 import TcpLayerTopDataUserHelpers
+import TcpLayerTopClockFrame
 
 
 /-! # Phase 2 arrival preparation: datagram/reading bridge, dispatch, `take ≠ Dropped`, clock step, and `controlOnly`
@@ -966,7 +967,7 @@ theorem tcpTopRel_clock_step_core_with {M Bf Rn Rw Ow : Type}
     (hNB : NotBeforeInv mem laws s cs l) (hDue : DueInv mem laws s cs l) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
-    let sClk := if now > s.clock then { s with clock := now } else s
+    let sClk := TcpLayerStepClock.stepped s now
     TcpTopRel mem laws config key sClk (l ++ [.clockTick t]) (h ++ hs) ∧
     r.At t [.clockTick t] ∧
     OnTime r l [.clockTick t] t t ∧
@@ -978,22 +979,20 @@ theorem tcpTopRel_clock_step_core_with {M Bf Rn Rw Ow : Type}
   intro r t sClk
   rcases hrel with ⟨hkept, hclk, hq, _, noWireClose, noRttCleared, openFirst⟩
   have hsClk_val : sClk.clock.val = t := by
-    have hcl : t = max now.val s.clock.val := by
+    have hcl : t = max (callTime now) s.clock.val := by
       dsimp only [t, r, Rfc.clock]; rw [hclk.clock_eq]
     rw [hcl]; dsimp only [sClk]
-    by_cases hgt : now > s.clock
-    · have : s.clock.val < now.val := hgt; simp only [hgt, ↓reduceIte]; omega
-    · have : ¬ s.clock.val < now.val := hgt; simp only [hgt, ↓reduceIte]; omega
-  have hsClk_rows : sClk.rows = s.rows := by dsimp only [sClk]; split <;> rfl
-  have hsClk_key : sClk.key = s.key := by dsimp only [sClk]; split <;> rfl
-  have hsClk_owed : sClk.owed = s.owed := by dsimp only [sClk]; split <;> rfl
-  have hsClk_olen : sClk.owed_len = s.owed_len := by dsimp only [sClk]; split <;> rfl
-  have hsClk_ost : sClk.owed_start = s.owed_start := by dsimp only [sClk]; split <;> rfl
-  have hsClk_turn : sClk.turn = s.turn := by dsimp only [sClk]; split <;> rfl
-  have hsClk_dm : sClk.deferred_mask = s.deferred_mask := by dsimp only [sClk]; split <;> rfl
-  have hsClk_da : sClk.deferred_at = s.deferred_at := by dsimp only [sClk]; split <;> rfl
-  have hsClk_rep : sClk.reports_owed = s.reports_owed := by dsimp only [sClk]; split <;> rfl
-  have hsClk_adv : sClk.advice_owed = s.advice_owed := by dsimp only [sClk]; split <;> rfl
+    rw [TcpLayerStepClock.stepped_clock, TcpLayerStepClock.effNow_val]
+  have hsClk_rows : sClk.rows = s.rows := by simp only [sClk, TcpLayerStepClock.stepped_eq]
+  have hsClk_key : sClk.key = s.key := by simp only [sClk, TcpLayerStepClock.stepped_eq]
+  have hsClk_owed : sClk.owed = s.owed := by simp only [sClk, TcpLayerStepClock.stepped_eq]
+  have hsClk_olen : sClk.owed_len = s.owed_len := by simp only [sClk, TcpLayerStepClock.stepped_eq]
+  have hsClk_ost : sClk.owed_start = s.owed_start := by simp only [sClk, TcpLayerStepClock.stepped_eq]
+  have hsClk_turn : sClk.turn = s.turn := by simp only [sClk, TcpLayerStepClock.stepped_eq]
+  have hsClk_dm : sClk.deferred_mask = s.deferred_mask := by simp only [sClk, TcpLayerStepClock.stepped_eq]
+  have hsClk_da : sClk.deferred_at = s.deferred_at := by simp only [sClk, TcpLayerStepClock.stepped_eq]
+  have hsClk_rep : sClk.reports_owed = s.reports_owed := by simp only [sClk, TcpLayerStepClock.stepped_eq]
+  have hsClk_adv : sClk.advice_owed = s.advice_owed := by simp only [sClk, TcpLayerStepClock.stepped_eq]
   have hslot_iff : ∀ i row, SlotSome mem sClk i row ↔ SlotSome mem s i row := by
     intro i row; unfold SlotSome; rw [hsClk_rows]
   have hto : toHostLog (l ++ [.clockTick t]) = toHostLog l := by
@@ -1030,25 +1029,18 @@ theorem tcpTopRel_clock_step_core_with {M Bf Rn Rw Ow : Type}
   have ht_ge : s.clock.val ≤ t := by
     have := latest_le_clock (receiveBytes := config.receive_bytes) (key := key) l now
     rw [← hclk.clock_eq] at this; exact this
-  have hclk' : ClockInv mem laws config.receive_bytes key sClk (l ++ [.clockTick t]) :=
-    { key_eq := hsClk_key.trans hclk.key_eq
-      non_decreasing := hnd'
-      clock_eq := hsClk_val.trans hlat'.symm
-      host_time_le := fun e he ta hta => by
+  have hclk' : ClockInv mem laws config.receive_bytes key sClk (l ++ [.clockTick t]) := by
+    refine hclk.frame [.log, .clock] ?_ ?_
+    · clock_same
+      case clockLe => rw [hsClk_val]; exact ht_ge
+      case count => rw [hsClk_rows]
+    · clock_rest
+      case clock_lt_far => rw [hsClk_val]; exact hclk.call_lt_far now
+      case non_decreasing => exact hnd'
+      case clock_eq => exact hsClk_val.trans hlat'.symm
+      case host_time_le =>
+        intro e he ta hta
         rw [hto] at he; rw [hsClk_val]; exact Nat.le_trans (hclk.host_time_le e he ta hta) ht_ge
-      owed_cap_pos := by rw [hsClk_owed]; exact hclk.owed_cap_pos
-      owed_cap_ok := by rw [hsClk_owed]; exact hclk.owed_cap_ok
-      owed_len_le := by rw [hsClk_owed, hsClk_olen]; exact hclk.owed_len_le
-      owed_start_lt := by rw [hsClk_owed, hsClk_ost]; exact hclk.owed_start_lt
-      turn_bound := fun n hc hp => by rw [hsClk_turn]; exact hclk.turn_bound n (hsClk_rows ▸ hc) hp
-      deferred_clock := fun hne => by
-        rw [hsClk_val, hsClk_da]; exact Nat.le_trans (hclk.deferred_clock (hsClk_dm ▸ hne)) ht_ge
-      row_now_le := fun i row hs => by
-        rw [hsClk_val]; exact Nat.le_trans (hclk.row_now_le i row ((hslot_iff i row).mp hs)) ht_ge
-      row_ecn_hold_clock := fun i row hs =>
-        (hclk.row_ecn_hold_clock i row ((hslot_iff i row).mp hs)).clock_mono (hsClk_val.symm ▸ ht_ge)
-      row_fresh_isn := fun i row hs =>
-        (hclk.row_fresh_isn i row ((hslot_iff i row).mp hs)).clock_mono (hsClk_val.symm ▸ ht_ge) }
   have hq' : HostQueueInv mem laws sClk (l ++ [.clockTick t]) :=
     { owed_match := ⟨ost, host', by rw [hsClk_olen]; exact hlen_o,
         by rw [hsClk_owed, hsClk_olen, hsClk_ost]; exact hrep_o, hnod_o,
@@ -1256,7 +1248,7 @@ theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
     (hrel : TcpTopRel mem laws config key s l h) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
-    let sClk := if now > s.clock then { s with clock := now } else s
+    let sClk := TcpLayerStepClock.stepped s now
     TcpTopRel mem laws config key sClk (l ++ [.clockTick t]) (h ++ hs) ∧
     r.At t [.clockTick t] ∧
     OnTime r l [.clockTick t] t t := by
@@ -1273,7 +1265,7 @@ theorem tcpTopRel_clock_step_offered {M Bf Rn Rw Ow : Type}
     (hrel : TcpTopRel mem laws config key s l h) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
-    let sClk := if now > s.clock then { s with clock := now } else s
+    let sClk := TcpLayerStepClock.stepped s now
     TcpTopRel mem laws config key sClk (l ++ [.clockTick t]) (h ++ [.offered b]) ∧
     r.At t [.clockTick t] ∧
     OnTime r l [.clockTick t] t t :=

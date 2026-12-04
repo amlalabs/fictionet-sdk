@@ -510,6 +510,7 @@ theorem choose_len_loop1_queue (now : U64) (count : Usize) (k : Nat) :
 theorem choose_len_queue (s : Tcp M Bf Rn Rw Ow) (now : U64) o s'
     (hq : HostOk lw s) (h : Tcp.choose_len mem s now = ok (o, s')) : HostOk lw s' := by
   unfold Tcp.choose_len at h
+  rw [TcpLayerStepClock.clock_at_eq, bind_ok] at h
   split at h
   · obtain ⟨⟨eff, s0⟩, hsc, h⟩ := bind_ok_inv h
     simp only [uncurry] at h

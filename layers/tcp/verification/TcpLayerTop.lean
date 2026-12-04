@@ -1360,7 +1360,7 @@ private theorem choose_len_closed_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memo
     (hpos : s.owed_len > 0#usize)
     (ho : Slice.index_usize (lw.view s.owed) s.owed_start = ok o)
     (hdm : s.deferred_mask = 0#u8 ∨ s.deferred_mask = DEFERRED_OWED) :
-    let sClk := if now > s.clock then { s with clock := now } else s
+    let sClk := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s
     ∃ t' dm' da',
       Tcp.choose_len mem s now =
         ok (some (owedLen o),
@@ -1373,9 +1373,11 @@ private theorem choose_len_closed_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memo
   have hmoo : (DEFERRED_OWED &&& DEFERRED_OWED) = DEFERRED_OWED := by
     unfold DEFERRED_OWED; decide
   have hne0 : (DEFERRED_OWED != 0#u8) = true := by unfold DEFERRED_OWED; decide
-  by_cases hgt : now > s.clock
+  by_cases hgt : TcpLayerStepClock.clockAt now > s.clock
   · simp only [hgt, ↓reduceIte]
-    unfold Tcp.choose_len; simp only [TcpLayerStepClock.step_clock_ite]
+    unfold Tcp.choose_len
+    simp only [TcpLayerStepClock.clock_at_eq, bind_ok, TcpLayerStepClock.step_clock_ite,
+      TcpLayerStepClock.clockAt_clockAt]
     rcases hdm with hdm | hdm
     · refine ⟨s.rows, 0#u8, s.deferred_at, ?_, hcl, Or.inl rfl⟩
       simp only [hpos, hdm, hgt, hm0, lift, bind_ok, uncurry_apply_pair,
@@ -1384,7 +1386,7 @@ private theorem choose_len_closed_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memo
     · simp only [hpos, hdm, hgt, hne0, decide_true, Bool.true_or, ↓reduceIte, bind_ok,
         uncurry_apply_pair]
       unfold Tcp.maybe_clear_deferred
-      by_cases hneq : s.deferred_at != now
+      by_cases hneq : s.deferred_at != TcpLayerStepClock.clockAt now
       · simp only [hneq, ↓reduceIte]
         unfold Tcp.clear_deferred
         simp only [hdm, hmor, hm0, lift, bind_ok, bne_self_eq_false,
@@ -1394,13 +1396,16 @@ private theorem choose_len_closed_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memo
       · simp only [hneq, Bool.false_eq_true, ↓reduceIte, hpos, hdm, hmoo,
           hne0, lift, bind_ok]
         obtain ⟨t', hcold, hcl'⟩ := choose_rows_cold_closed hRows
-          { s with deferred_mask := DEFERRED_OWED, clock := now } n now hcl
+          { s with deferred_mask := DEFERRED_OWED, clock := TcpLayerStepClock.clockAt now } n
+          (TcpLayerStepClock.clockAt now) hcl
         rw [hcold, bind_ok]
         simp only [uncurry_apply_pair, lw.as_ref, bind_ok, ho]
         refine ⟨t', DEFERRED_OWED, s.deferred_at, ?_, hcl', Or.inr rfl⟩
         cases hts : o.ts_present <;> simp [owedLen, hts, fixed_len_add_12, ho, bind_ok]
   · simp only [hgt, ↓reduceIte]
-    unfold Tcp.choose_len; simp only [TcpLayerStepClock.step_clock_ite]
+    unfold Tcp.choose_len
+    simp only [TcpLayerStepClock.clock_at_eq, bind_ok, TcpLayerStepClock.step_clock_ite,
+      TcpLayerStepClock.clockAt_clockAt]
     rcases hdm with hdm | hdm
     · refine ⟨s.rows, 0#u8, s.deferred_at, ?_, hcl, Or.inl rfl⟩
       simp only [hpos, hdm, hgt, hm0, lift, bind_ok, uncurry_apply_pair,
@@ -2223,19 +2228,15 @@ private theorem take_falls_to_general {M Bf Rn Rw Ow : Type} {mem : memory.Memor
     (now : U64) :
     Tcp.take mem s net bytes syns now =
       Tcp.take_general mem s net bytes syns false now := by
-  let sClk : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s
-  let now1 : U64 := if now > s.clock then now else s.clock
+  let sClk : Tcp M Bf Rn Rw Ow := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s
+  let now1 : U64 := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
   have hsc : Tcp.step_clock mem s now = ok (now1, sClk) := by
-    rw [TcpLayerStepClock.step_clock_ite]; by_cases hgt : now > s.clock <;> simp [now1, sClk, hgt]
+    rw [TcpLayerStepClock.step_clock_ite]; by_cases hgt : TcpLayerStepClock.clockAt now > s.clock <;> simp [now1, sClk, hgt]
   have hsClk_rows : sClk.rows = s.rows := by dsimp [sClk]; split <;> rfl
   have hcl1 : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n sClk.rows := hsClk_rows ▸ hcl
   have htg_idem : Tcp.take_general mem sClk net bytes syns false now1 =
       Tcp.take_general mem s net bytes syns false now := by
-    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_ite]
-    by_cases hgt : now > s.clock
-    · have hnot : ¬ (now > now) := fun h => Nat.lt_irrefl _ h
-      simp [now1, sClk, hgt, hnot]
-    · simp [now1, sClk, hgt]
+    rw [TcpLayerStepClock.take_general_step mem s, ← TcpLayerStepClock.stepped_eq]; rfl
   unfold Tcp.take
   rw [hsc, bind_ok]
   simp only [uncurry_apply_pair]
@@ -2367,8 +2368,8 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
       ⟨_, hq⟩, ⟨_, hprs⟩, hnd, unmatchedIcmp_of_noConn hnc, hostThrottle_of_noConn hnc⟩
   have hclk_qm : ∀ (s : Tcp M Bf Rn Rw Ow) (q : List TcpProtoSpec.HostCalls.QueuedReply) (now : U64),
       QueueMatch lw cap s q →
-      QueueMatch lw cap (if now > s.clock then { s with clock := now } else s) q := fun s q now hqm => by
-    by_cases hgt : now > s.clock
+      QueueMatch lw cap (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) q := fun s q now hqm => by
+    by_cases hgt : TcpLayerStepClock.clockAt now > s.clock
     · simp only [hgt, ↓reduceIte]
       exact
         { cap_eq := hqm.cap_eq, cap_pos := hqm.cap_pos, cap_add := hqm.cap_add,
@@ -2422,9 +2423,9 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
       intro s l h now b ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hk⟩
       let t : Nat := rfc.clock l now
       have ht_ge : rfc.latest l ≤ t := Nat.le_max_right _ _
-      let sClk : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s
-      have hsc : Tcp.step_clock mem s now = ok (if now > s.clock then now else s.clock, sClk) := by
-        rw [TcpLayerStepClock.step_clock_ite]; by_cases hgt : now > s.clock <;> simp [sClk, hgt]
+      let sClk : Tcp M Bf Rn Rw Ow := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s
+      have hsc : Tcp.step_clock mem s now = ok (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock, sClk) := by
+        rw [TcpLayerStepClock.step_clock_ite]; by_cases hgt : TcpLayerStepClock.clockAt now > s.clock <;> simp [sClk, hgt]
       have hsClk_rows : sClk.rows = s.rows := by dsimp [sClk]; split <;> rfl
       have hsClk_rep : sClk.reports_owed = s.reports_owed := by dsimp [sClk]; split <;> rfl
       have hsClk_dm : sClk.deferred_mask = s.deferred_mask := by dsimp [sClk]; split <;> rfl
@@ -2955,10 +2956,11 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
           split
           · rename_i hlt; exact hlt
           · simp; exact hpos
-        obtain ⟨t', hloop, hcl'⟩ := choose_len_loop1_closed hRows' n now n.val s at0 0#usize
+        obtain ⟨t', hloop, hcl'⟩ := choose_len_loop1_closed hRows' n (TcpLayerStepClock.clockAt now) n.val s at0 0#usize
           (by simp) (by simpa using hat0) hcl
         have hclen : Tcp.choose_len mem s now = ok (none, { s with rows := t', prepared := .Nothing }) := by
           unfold Tcp.choose_len
+          rw [TcpLayerStepClock.clock_at_eq, bind_ok]
           simp only [hnotpos, hdef0, decide_false, bne_self_eq_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte, hcl.1, bind_ok]
           have hcond : (if s.turn < n then ok s.turn else ok 0#usize) = ok at0 := by
             simp only [at0]; split <;> rfl
@@ -2996,7 +2998,7 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
           show (0#usize).val < s.owed_len.val; simp; omega
         have hdm : s.deferred_mask = 0#u8 ∨ s.deferred_mask = DEFERRED_OWED :=
           hdef_s.imp id And.left
-        let sClk : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s
+        let sClk : Tcp M Bf Rn Rw Ow := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s
         have hsClk_rep : sClk.reports_owed = s.reports_owed := by dsimp [sClk]; split <;> rfl
         have hsClk_len : sClk.owed_len = s.owed_len := by dsimp [sClk]; split <;> rfl
         have hsClk_owed : sClk.owed = s.owed := by dsimp [sClk]; split <;> rfl
@@ -3023,10 +3025,10 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
           { len := owedLen o, requested := rq, least := 0#usize }
         let s1 : Tcp M Bf Rn Rw Ow :=
           { sClk with rows := t', deferred_mask := dm', deferred_at := da', prepared := .Reset }
-        have hs1_sc : Tcp.step_clock mem s1 now = ok (if now > s.clock then now else s.clock, s1) := by
+        have hs1_sc : Tcp.step_clock mem s1 now = ok (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock, s1) := by
           rw [TcpLayerStepClock.step_clock_ite]
-          by_cases hgt : now > s.clock
-          · have hnot : ¬ (now > now) := fun h => Nat.lt_irrefl _ h
+          by_cases hgt : TcpLayerStepClock.clockAt now > s.clock
+          · have hnot : ¬ (TcpLayerStepClock.clockAt now > TcpLayerStepClock.clockAt now) := fun h => Nat.lt_irrefl _ h
             simp [s1, sClk, hgt, hnot]
           · simp [s1, sClk, hgt]
         have hprep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
@@ -3186,7 +3188,7 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
               (fun e' he' t'' ht'' => by rw [List.mem_singleton] at he'; subst he'; cases ht''; rfl),
               (fun _ => recov hnc' hoq' hprs' hnd' _)⟩
           · -- deferred: marks DEFERRED_OWED and records deferred_at := eff
-            let eff : U64 := if now > s.clock then now else s.clock
+            let eff : U64 := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
             let s3 : Tcp M Bf Rn Rw Ow :=
               { s1 with prepared := .Nothing, deferred_mask := DEFERRED_OWED, deferred_at := eff }
             have hdef_call : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
@@ -3281,10 +3283,11 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
             intro hpos; simp only [at0]; split
             · rename_i hlt; exact hlt
             · simp; exact hpos
-          obtain ⟨t', hloop, hcl'⟩ := choose_len_loop1_closed hRows' n now n.val s at0 0#usize
+          obtain ⟨t', hloop, hcl'⟩ := choose_len_loop1_closed hRows' n (TcpLayerStepClock.clockAt now) n.val s at0 0#usize
             (by simp) (by simpa using hat0) hcl
           have hclen : Tcp.choose_len mem s now = ok (none, { s with rows := t', prepared := .Nothing }) := by
             unfold Tcp.choose_len
+            rw [TcpLayerStepClock.clock_at_eq, bind_ok]
             simp only [hnotpos, hdef0, decide_false, bne_self_eq_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte, hcl.1, bind_ok]
             have hcond : (if s.turn < n then ok s.turn else ok 0#usize) = ok at0 := by
               simp only [at0]; split <;> rfl
@@ -3311,7 +3314,7 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
           obtain rfl := ok_inj hw0
           exact absurd (by simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]) hne
         | cons head rest =>
-          let sClk : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s
+          let sClk : Tcp M Bf Rn Rw Ow := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s
           have hsClk_owed : sClk.owed = s.owed := by dsimp [sClk]; split <;> rfl
           have hsClk_start : sClk.owed_start = s.owed_start := by dsimp [sClk]; split <;> rfl
           have hqm_clk : QueueMatch lw cap sClk (head :: rest) := hclk_qm s _ now hqm
@@ -3352,12 +3355,12 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
             intro hpos; simp only [at0]; split
             · rename_i hlt; exact hlt
             · simp; exact hpos
-          obtain ⟨t', hloop, -⟩ := choose_len_loop1_closed hRows' n now n.val s at0 0#usize
+          obtain ⟨t', hloop, -⟩ := choose_len_loop1_closed hRows' n (TcpLayerStepClock.clockAt now) n.val s at0 0#usize
             (by simp) (by simpa using hat0) hcl
           have hprep' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
               mem s now = ok (none, { s with rows := t', prepared := .Nothing }) := by
             unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare Tcp.choose_len
-            simp only [hnotpos, hdef0, decide_false, bne_self_eq_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte, hcl.1, bind_ok]
+            simp only [TcpLayerStepClock.clock_at_eq, hnotpos, hdef0, decide_false, bne_self_eq_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte, hcl.1, bind_ok]
             have hcond : (if s.turn < n then ok s.turn else ok 0#usize) = ok at0 := by
               simp only [at0]; split <;> rfl
             rw [hcond, bind_ok, hloop, bind_ok]; simp [hdef0]
@@ -3371,7 +3374,7 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
           obtain ⟨a, r, bs, hhead_eq, -, -, -, -⟩ := h0_raw
           simp only [List.getElem_cons_zero] at hhead_eq
           subst hhead_eq
-          let sClk : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s
+          let sClk : Tcp M Bf Rn Rw Ow := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s
           have hsClk_owed : sClk.owed = s.owed := by dsimp [sClk]; split <;> rfl
           have hsClk_start : sClk.owed_start = s.owed_start := by dsimp [sClk]; split <;> rfl
           have hqm_clk : QueueMatch lw cap sClk (.reply a r bs :: rest) := hclk_qm s _ now hqm
@@ -3387,10 +3390,10 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
           obtain ⟨rq, hrq, -, -, -, -⟩ := send_of_owed_facts o
           let s1 : Tcp M Bf Rn Rw Ow :=
             { sClk with rows := t', deferred_mask := dm', deferred_at := da', prepared := .Reset }
-          have hs1_sc : Tcp.step_clock mem s1 now = ok (if now > s.clock then now else s.clock, s1) := by
+          have hs1_sc : Tcp.step_clock mem s1 now = ok (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock, s1) := by
             rw [TcpLayerStepClock.step_clock_ite]
-            by_cases hgt : now > s.clock
-            · have hnot : ¬ (now > now) := fun h => Nat.lt_irrefl _ h
+            by_cases hgt : TcpLayerStepClock.clockAt now > s.clock
+            · have hnot : ¬ (TcpLayerStepClock.clockAt now > TcpLayerStepClock.clockAt now) := fun h => Nat.lt_irrefl _ h
               simp [s1, sClk, hgt, hnot]
             · simp [s1, sClk, hgt]
           have hprep' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
@@ -3452,12 +3455,12 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
             intro hpos; simp only [at0]; split
             · rename_i hlt; exact hlt
             · simp; exact hpos
-          obtain ⟨t', hloop, -⟩ := choose_len_loop1_closed hRows' n now n.val s at0 0#usize
+          obtain ⟨t', hloop, -⟩ := choose_len_loop1_closed hRows' n (TcpLayerStepClock.clockAt now) n.val s at0 0#usize
             (by simp) (by simpa using hat0) hcl
           have hprep' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
               mem s now = ok (none, { s with rows := t', prepared := .Nothing }) := by
             unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare Tcp.choose_len
-            simp only [hnotpos, hdef0, decide_false, bne_self_eq_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte, hcl.1, bind_ok]
+            simp only [TcpLayerStepClock.clock_at_eq, hnotpos, hdef0, decide_false, bne_self_eq_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte, hcl.1, bind_ok]
             have hcond : (if s.turn < n then ok s.turn else ok 0#usize) = ok at0 := by
               simp only [at0]; split <;> rfl
             rw [hcond, bind_ok, hloop, bind_ok]; simp [hdef0]
@@ -3471,7 +3474,7 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
           obtain ⟨a, r, bs, hhead_eq, -, -, -, -⟩ := h0_raw
           simp only [List.getElem_cons_zero] at hhead_eq
           subst hhead_eq
-          let sClk : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s
+          let sClk : Tcp M Bf Rn Rw Ow := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s
           have hsClk_owed : sClk.owed = s.owed := by dsimp [sClk]; split <;> rfl
           have hsClk_start : sClk.owed_start = s.owed_start := by dsimp [sClk]; split <;> rfl
           have hqm_clk : QueueMatch lw cap sClk (.reply a r bs :: rest) := hclk_qm s _ now hqm
@@ -3502,10 +3505,10 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
               start_lt := hqm_clk.start_lt, len_le := hqm_clk.len_le, q_len := hqm_clk.q_len,
               entry := hqm_clk.entry }
           obtain ⟨o', s2, htake, -, -, -, -, hqm2, -, -, -⟩ := take_owed_pop_spec lw hqm1
-          have hs1_sc : Tcp.step_clock mem s1 now = ok (if now > s.clock then now else s.clock, s1) := by
+          have hs1_sc : Tcp.step_clock mem s1 now = ok (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock, s1) := by
             rw [TcpLayerStepClock.step_clock_ite]
-            by_cases hgt : now > s.clock
-            · have hnot : ¬ (now > now) := fun h => Nat.lt_irrefl _ h
+            by_cases hgt : TcpLayerStepClock.clockAt now > s.clock
+            · have hnot : ¬ (TcpLayerStepClock.clockAt now > TcpLayerStepClock.clockAt now) := fun h => Nat.lt_irrefl _ h
               simp [s1, sClk, hgt, hnot]
             · simp [s1, sClk, hgt]
           have huns' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent

@@ -44,6 +44,12 @@ set_option linter.unusedTactic false
 
 namespace StackDifftest
 
+/-- A bound on `max now clock` bounds the clock a call at `now` runs at: `call_time` reads `now` as at most
+`u64::MAX - 1`. -/
+private theorem callTime_max_lt {now clock bound : Nat} (h : max now clock < bound) :
+    max (min now (U64.max - 1)) clock < bound := by
+  omega
+
 private abbrev StackIp := fictionet_layer_ip.Ip IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
   (Std.Array fictionet_layer_ip.Cidr6 4#usize) (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
   (Std.Array fictionet_layer_ip.routes.Route6 8#usize) (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
@@ -91,7 +97,7 @@ private theorem deliver_link_up_notice_address
     (now : U64) (r : fictionet_interface_packets.AddressReport) :
     deliver_link_up_notice ip now (.Address r) = ok (true, ip) := by
   simp [deliver_link_up_notice,
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive]
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive, IpLayerHost.call_time_eq]
 
 private theorem payload_limits_exists (mtu : Usize) :
     ∃ sizes, fictionet_layer_ip.payload_limits mtu = ok sizes := by
@@ -149,7 +155,7 @@ private theorem deliver_link_up_notice_parameters
   obtain ⟨host, run, queue, wake⟩ := readback
   refine ⟨{ ip with host := host }, ?_, rfl, queue, wake⟩
   simp [deliver_link_up_notice,
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive, IpLayerHost.call_time_eq,
     run, mem]
 
 private theorem deliver_link_up_notice_unreachable
@@ -177,7 +183,7 @@ private theorem deliver_link_up_notice_unreachable
     rw [hloop]
     simp only [Std.bind_tc_ok, Std.bind_ok, Std.uncurry_apply_pair]
   simp [deliver_link_up_notice,
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive, IpLayerHost.call_time_eq,
     hu]
 
 open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerWire in
@@ -208,7 +214,7 @@ theorem deliver_link_up_notice_unreachable_filter
   obtain ⟨ip', hrun, hclock, hinv'⟩ := IpLayerDropTo.unreachable_spec _ c e4 e6 g4 g6 ip q hinv u.next_hop
   refine ⟨ip', ?_, hclock, hinv', ?_⟩
   · simp [deliver_link_up_notice,
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive, IpLayerHost.call_time_eq,
       hrun]
   · intro entry rest hhead hkeep
     rw [hhead]
@@ -276,12 +282,12 @@ theorem pull_owed_up_before_due_with_order (l : LinkLayerState.ArrayLink) (now :
     (Std.Array.index_usize_spec l.owed_up l.owed_up_start hindex)
   have ndQuiet : max now.val l.now.val < l.due.val := by omega
   obtain ⟨nextStart, nextLength, run, next, shorter⟩ :=
-    LinkLayerState.pull_queued_notice_before_due l now item head (by omega) hstart ndQuiet harp
-  let t : U64 := if now > l.now then now else l.now
+    LinkLayerState.pull_queued_notice_before_due l now item head (by omega) hstart
+      (callTime_max_lt ndQuiet) (callTime_max_lt harp)
+  let t : U64 := if LinkLayerState.callNow now > l.now then LinkLayerState.callNow now else l.now
   let l2 := { l with now := t, owed_up_start := nextStart, owed_up_len := nextLength }
-  have clock : t.val = max now.val l.now.val := by
-    dsimp [t]
-    split <;> scalar_tac
+  have clock : t.val = max (min now.val (U64.max - 1)) l.now.val := by
+    dsimp only [t]; rw [LinkLayerState.advance_now_val]; omega
   refine ⟨item, l2, head, run, rfl, ?_, ?_, ?_, ?_, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
   · change nextStart.val < 32
     rw [next]
@@ -290,10 +296,10 @@ theorem pull_owed_up_before_due_with_order (l : LinkLayerState.ArrayLink) (now :
     omega
   · change t.val < l.due.val
     rw [clock]
-    exact ndQuiet
+    exact callTime_max_lt ndQuiet
   · change t.val < l.arp_due.val
     rw [clock]
-    exact harp
+    exact callTime_max_lt harp
   · rw [LinkLayerState.ringElems_pop _ _ n 32 (by decide)]
     congr 1
     · rw [Nat.mod_eq_of_lt hstart]
@@ -415,7 +421,7 @@ private theorem deliver_queued_link_notice_filter
       simpa only [Whole.Step, IpLayerHost.hostOf_mtu6, queuedLinkMtu] using step
     refine ⟨{ ip with host := host }, ?_, clock, ?_⟩
     · simp [LinkLayerState.queuedNotice, deliver_link_up_notice,
-        fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive, run]
+        fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive, IpLayerHost.call_time_eq, run]
     · rw [observed] at inv
       simpa only [keepQueuedNotice, List.filter_true] using inv
   | Unreachable hop =>
@@ -614,10 +620,9 @@ private theorem pull_for_drain_before_nd (l : ArrayLink) (now : U64)
       pendingLinkDrain next < pendingLinkDrain l ∧ next.owed_up_start.val < 32 ∧
       next.now.val < next.due.val ∧ next.due = l.due ∧ next.arp_due = l.arp_due ∧
       next.owed_len = l.owed_len ∧ next.owed = l.owed ∧ next.owed_start = l.owed_start ∧ next.nd = l.nd := by
-  let advanced := { l with now := if now > l.now then now else l.now }
+  let advanced := { l with now := if LinkLayerState.callNow now > l.now then LinkLayerState.callNow now else l.now }
   have ndQuiet : advanced.now.val < advanced.due.val := by
-    dsimp [advanced]
-    split <;> assumption
+    dsimp only [advanced]; rw [LinkLayerState.advance_now_val]; omega
   have notNdDue : ¬ advanced.now ≥ advanced.due := by scalar_tac
   obtain ⟨after, arpRun, frame, length, balance⟩ := read_arp_before_drain advanced hstart
   have afterStart : after.owed_up_start.val < 32 := by rw [frame]; exact hstart
@@ -1290,7 +1295,8 @@ theorem needs_ip_drain_complete_rfc (s : Stack) :
   · intro hpos hle hicmp hr4 hr6 hreasm hmtu
     have hwant_step :
         (if s.ip.host.want_wake != core.num.U64.MAX then do
-            let eff ← if s.last_now > s.ip.host.now then ok s.last_now else ok s.ip.host.now
+            let eff ← if IpLayerHost.callNow s.last_now > s.ip.host.now then ok (IpLayerHost.callNow s.last_now)
+              else ok s.ip.host.now
             if s.ip.host.want_wake = 0#u64 then
               let i1 ← core.num.U64.MAX - 1#u64
               if eff < i1 then eff + 1#u64 else ok i1
@@ -1303,11 +1309,17 @@ theorem needs_ip_drain_complete_rfc (s : Stack) :
         have hne0 : ¬ (s.ip.host.want_wake = 0#u64) := by
           intro h0; rw [h0] at hpos; exact absurd hpos (by decide)
         simp only [hne_max, ↓reduceIte]
-        by_cases hgt : s.last_now > s.ip.host.now
-        · have hle' : s.ip.host.want_wake <= s.last_now := hle
+        have hle_c : s.ip.host.want_wake.val ≤ (IpLayerHost.callNow s.last_now).val := by
+          rw [IpLayerHost.callNow_val]
+          have hne : s.ip.host.want_wake.val ≠ U64.max := fun h =>
+            hmax (UScalar.eq_of_val_eq (by rw [h, LinkLayerState.u64_max_val]))
+          have hb : s.ip.host.want_wake.val ≤ U64.max := by scalar_tac
+          omega
+        by_cases hgt : IpLayerHost.callNow s.last_now > s.ip.host.now
+        · have hle' : s.ip.host.want_wake <= IpLayerHost.callNow s.last_now := hle_c
           simp only [hgt, ↓reduceIte, Std.bind_tc_ok, Std.bind_ok, hne0, hle']
-        · have hnow_ge : s.last_now.val ≤ s.ip.host.now.val := by
-            have : ¬ (s.ip.host.now.val < s.last_now.val) := hgt; omega
+        · have hnow_ge : (IpLayerHost.callNow s.last_now).val ≤ s.ip.host.now.val := by
+            have : ¬ (s.ip.host.now.val < (IpLayerHost.callNow s.last_now).val) := hgt; omega
           have hle' : s.ip.host.want_wake <= s.ip.host.now := by
             show s.ip.host.want_wake.val ≤ s.ip.host.now.val; omega
           simp only [hgt, ↓reduceIte, Std.bind_tc_ok, Std.bind_ok, hne0, hle']
@@ -1317,7 +1329,7 @@ theorem needs_ip_drain_complete_rfc (s : Stack) :
           IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
           s.ip s.last_now = ok (none, ip1) := by
       unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-      rw [hwant_step]
+      rw [IpLayerHost.call_time_eq, Std.bind_ok, hwant_step]
       have hor0 : (0#usize ||| 0#usize) = 0#usize := by
         apply UScalar.eq_of_val_eq; simp [UScalar.val_or]
       have hne0 : ((s.ip.host.routes4_len ||| s.ip.host.routes6_len) != 0#usize) = false := by
@@ -2668,7 +2680,7 @@ theorem prepare_link_before_due_queue_frame {c : _root_.Link.Calls.Config}
   unfold tx.Stack.prepare_link at native
   obtain ⟨⟨header, link⟩, selected, _⟩ := LinkLayerState.bind_success native
   have up := LinkLayerNdCore.prepare_owed_up_eq_before_due inv s.last_now
-    (Nat.lt_min.mp early).1 (Nat.lt_min.mp early).2 header selected
+    (callTime_max_lt (Nat.lt_min.mp early).1) (callTime_max_lt (Nat.lt_min.mp early).2) header selected
   obtain ⟨ip, installed, clock⟩ :=
     prepare_link_empty_up_frame s prepared link header plan selected (up.trans empty) run
   exact ⟨ip, by rw [installed]; exact up.trans empty, clock⟩
@@ -2807,7 +2819,7 @@ theorem native_link_quiet_source {c : _root_.Link.Calls.Config}
   unfold tx.Stack.prepare_link at native
   obtain ⟨⟨header, link⟩, prepared, _⟩ := LinkLayerState.bind_success native
   have up := LinkLayerNdCore.prepare_owed_up_eq_before_due inv s.last_now
-    (Nat.lt_min.mp early).1 (Nat.lt_min.mp early).2 header prepared
+    (callTime_max_lt (Nat.lt_min.mp early).1) (callTime_max_lt (Nat.lt_min.mp early).2) header prepared
   obtain ⟨ip, installed, clock, shape⟩ := prepare_link_empty_up_result_frame
     s next link header none prepared (up.trans empty) quiet
   have headerNone := shape.mp rfl
@@ -2856,7 +2868,7 @@ theorem quiet_link_ip_reentry_guards {c : _root_.Link.Calls.Config}
       tx.Stack.has_link_owed next = ok false ∧ tx.Stack.needs_ip_drain next = ok true := by
   obtain ⟨prepared, ip, clock⟩ := native_link_quiet_source s next q inv early empty quiet
   have readyNext := LinkLayerNdCore.prepare_none_ready_offset_before_due inv s.last_now
-    (Nat.lt_min.mp early).1 (Nat.lt_min.mp early).2 prepared
+    (callTime_max_lt (Nat.lt_min.mp early).1) (callTime_max_lt (Nat.lt_min.mp early).2) prepared
   have positive : next.ip.host.icmp.len > 0#usize := by rw [ip]; exact owed
   refine ⟨ip, clock, ?_, ?_⟩
   · unfold tx.Stack.has_link_owed
@@ -2931,7 +2943,7 @@ theorem native_link_callback_source {c : _root_.Link.Calls.Config}
   unfold tx.Stack.prepare_link at native
   obtain ⟨⟨header, link⟩, rawPrepared, _⟩ := LinkLayerState.bind_success native
   have up := LinkLayerNdCore.prepare_owed_up_eq_before_due inv s.last_now
-    (Nat.lt_min.mp early).1 (Nat.lt_min.mp early).2 header rawPrepared
+    (callTime_max_lt (Nat.lt_min.mp early).1) (callTime_max_lt (Nat.lt_min.mp early).2) header rawPrepared
   obtain ⟨_, installed, clock, planShape⟩ := prepare_link_empty_up_plan_frame
     s selected link header (some plan) rawPrepared (up.trans empty) prepared
   cases header with
@@ -3220,7 +3232,7 @@ theorem emit_ip_ready_source_with_prefix (s : Stack) (plan : tx.IpOnlyPlan)
           IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
           s.ip s.last_now body = ok (ip, packet) ∧
         packet.length = head.bytes.length ∧ IpLayerWire.wire packet.val = head.bytes ∧
-        ip.host.now.val = max s.last_now.val s.ip.host.now.val ∧
+        ip.host.now.val = max (min s.last_now.val (U64.max - 1)) s.ip.host.now.val ∧
         IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
           ip.host.icmp rest)
     (linkReady : ∀ prefixBytes : Slice U8, prefixBytes.length = plan.total.val →
@@ -3232,7 +3244,7 @@ theorem emit_ip_ready_source_with_prefix (s : Stack) (plan : tx.IpOnlyPlan)
     ∃ (next : Stack) (written body packet prefixBytes frame : Slice U8),
       tx.Stack.emit_ip s plan out = ok (next, written) ∧
       next = { s with link := next.link, ip := next.ip, link_due := if next.link.due < next.link.arp_due then next.link.due else next.link.arp_due } ∧
-      next.ip.host.now.val = max s.last_now.val s.ip.host.now.val ∧
+      next.ip.host.now.val = max (min s.last_now.val (U64.max - 1)) s.ip.host.now.val ∧
       IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
         next.ip.host.icmp rest ∧
       written.length = plan.frame_len.val ∧ frame.length = plan.total.val ∧
@@ -3394,7 +3406,7 @@ theorem emit_ip_ready_source (s : Stack) (plan : tx.IpOnlyPlan)
           IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
           s.ip s.last_now body = ok (ip, packet) ∧
         packet.length = head.bytes.length ∧ IpLayerWire.wire packet.val = head.bytes ∧
-        ip.host.now.val = max s.last_now.val s.ip.host.now.val ∧
+        ip.host.now.val = max (min s.last_now.val (U64.max - 1)) s.ip.host.now.val ∧
         IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
           ip.host.icmp rest)
     (linkReady : ∀ prefixBytes : Slice U8, prefixBytes.length = plan.total.val →
@@ -3406,7 +3418,7 @@ theorem emit_ip_ready_source (s : Stack) (plan : tx.IpOnlyPlan)
     ∃ (next : Stack) (written body packet prefixBytes frame : Slice U8),
       tx.Stack.emit_ip s plan out = ok (next, written) ∧
       next = { s with link := next.link, ip := next.ip, link_due := if next.link.due < next.link.arp_due then next.link.due else next.link.arp_due } ∧
-      next.ip.host.now.val = max s.last_now.val s.ip.host.now.val ∧
+      next.ip.host.now.val = max (min s.last_now.val (U64.max - 1)) s.ip.host.now.val ∧
       IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000
         next.ip.host.icmp rest ∧
       written.length = plan.frame_len.val ∧ frame.length = plan.total.val ∧
@@ -3455,11 +3467,11 @@ theorem ip_prepared_emit_leaf_with_inv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
             mem ready emitNow body = ok (ip, packet) ∧
           packet.length = head.bytes.length ∧ IpLayerWire.wire packet.val = head.bytes ∧
-          ip.host.now.val = max emitNow.val ready.host.now.val ∧
+          ip.host.now.val = max (min emitNow.val (U64.max - 1)) ready.host.now.val ∧
           IpLayerQueue.Owes mem ip.host.icmp rest ∧
           ∃ after, IpLayerSend.IpInv mem c e4 e6 g4 g6 ip after ∧ after.owed = rest ∧
             FictionetSpec.Ip.Host.Whole.Step (IpLayerHost.hostOf c e4 e6 g4 g6) IpLayerHost.ipChoices
-              settledQ (.out (max emitNow.val ready.host.now.val) head) after := by
+              settledQ (.out (max (min emitNow.val (U64.max - 1)) ready.host.now.val) head) after := by
   obtain ⟨o, settled, q', ds, es, run, settledInv, _, facts⟩ :=
     IpLayerExpire.ip_prepare_spec mem c e4 e6 g4 g6 before q now inv inv6 unfinished
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, emptyNone, _, front, _⟩ := facts
@@ -3476,7 +3488,7 @@ theorem ip_prepared_emit_leaf_with_inv {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     · simpa only [owed] using settledInv.owed
     · intro body room
       obtain ⟨ip, packet, after, emitted, packetLen, packetBytes, clock, _, _, _, remaining, step, afterInv⟩ :=
-        IpLayerSend.emit_spec mem c e4 e6 g4 g6 ready q' emitNow (max emitNow.val ready.host.now.val)
+        IpLayerSend.emit_spec mem c e4 e6 g4 g6 ready q' emitNow (max (min emitNow.val (U64.max - 1)) ready.host.now.val)
           head rest body settledInv owed room fits
       exact ⟨ip, packet, emitted, packetLen, packetBytes, clock,
         by simpa only [remaining] using afterInv.owed, after, afterInv, remaining, step⟩
@@ -3505,7 +3517,7 @@ theorem ip_prepared_emit_leaf {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
             mem ready emitNow body = ok (ip, packet) ∧
           packet.length = head.bytes.length ∧ IpLayerWire.wire packet.val = head.bytes ∧
-          ip.host.now.val = max emitNow.val ready.host.now.val ∧
+          ip.host.now.val = max (min emitNow.val (U64.max - 1)) ready.host.now.val ∧
           IpLayerQueue.Owes mem ip.host.icmp rest := by
   obtain ⟨head, rest, settledQ, _, _, owed, span, hop, bytes, tos, leaf⟩ :=
     ip_prepared_emit_leaf_with_inv mem c e4 e6 g4 g6 before ready q now emitNow hd inv inv6 unfinished prepared
@@ -3604,12 +3616,12 @@ theorem prepare_ip_emit_owned_rel {linkConfig : _root_.Link.Calls.Config}
           (qAfter : FictionetSpec.Ip.Host.Whole.State) (events : List _root_.Link.Calls.Ev),
           tx.Stack.emit_ip ready plan out = ok (next, written) ∧
           IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 next.ip.host.icmp rest ∧
-          next.ip.host.now.val = max ready.last_now.val ready.ip.host.now.val ∧
+          next.ip.host.now.val = max (min ready.last_now.val (U64.max - 1)) ready.ip.host.now.val ∧
           written.length = plan.frame_len.val ∧
           IpLayerWire.wire ((written.val.drop plan.link_len.val).take head.bytes.length) = head.bytes ∧
           IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 next.ip qAfter ∧ qAfter.owed = rest ∧
           FictionetSpec.Ip.Host.Whole.Step (IpLayerHost.hostOf c e4 e6 g4 g6) IpLayerHost.ipChoices
-            qReady (.out (max ready.last_now.val ready.ip.host.now.val) head) qAfter ∧
+            qReady (.out (max (min ready.last_now.val (U64.max - 1)) ready.ip.host.now.val) head) qAfter ∧
           packet.length = head.bytes.length ∧ IpLayerWire.wire packet.val = head.bytes ∧
           LinkLayerTop.TopRel linkConfig next.link (l ++ events)
             (h ++ [.above (.unit plan.request packet.val), .down (.unit linkHeader.requested written.val)]) ∧
@@ -3656,7 +3668,7 @@ theorem prepare_ip_emit_owned_rel {linkConfig : _root_.Link.Calls.Config}
           fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
             IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 ready.ip ready.last_now body = ok (ip, packet) ∧
           packet.length = head.bytes.length ∧ IpLayerWire.wire packet.val = head.bytes ∧
-          ip.host.now.val = max ready.last_now.val ready.ip.host.now.val ∧
+          ip.host.now.val = max (min ready.last_now.val (U64.max - 1)) ready.ip.host.now.val ∧
           IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 ip.host.icmp rest := by
       intro body bodyRoom
       obtain ⟨ip, packet, called, packetLen, packetBytes, postClock, remaining, _⟩ := ipLeaf body bodyRoom
@@ -3713,7 +3725,7 @@ theorem prepare_ip_emit_owned_source {linkConfig : _root_.Link.Calls.Config}
         ∃ (next : Stack) (written : Slice U8),
           tx.Stack.emit_ip ready plan out = ok (next, written) ∧
           IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 next.ip.host.icmp rest ∧
-          next.ip.host.now.val = max ready.last_now.val ready.ip.host.now.val ∧
+          next.ip.host.now.val = max (min ready.last_now.val (U64.max - 1)) ready.ip.host.now.val ∧
           written.length = plan.frame_len.val ∧
           IpLayerWire.wire ((written.val.drop plan.link_len.val).take head.bytes.length) = head.bytes := by
   obtain ⟨plan, ready, head, rest, qReady, planned, _, _, owed, request, hop, callback⟩ :=
@@ -3773,7 +3785,7 @@ theorem native_link_prefix_ip_emit_unchanged_sync (linkConfig : _root_.Link.Call
               tx.Stack.emit_ip ready plan out = ok (next, written) ∧
               IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000 c e4 e6 g4 g6 next.ip qAfter ∧ qAfter.owed = rest ∧
               FictionetSpec.Ip.Host.Whole.Step (IpLayerHost.hostOf c e4 e6 g4 g6) IpLayerHost.ipChoices
-                qReady (.out (max ready.last_now.val ready.ip.host.now.val) head) qAfter ∧
+                qReady (.out (max (min ready.last_now.val (U64.max - 1)) ready.ip.host.now.val) head) qAfter ∧
               packet.length = head.bytes.length ∧ IpLayerWire.wire packet.val = head.bytes ∧
               written.length = plan.frame_len.val ∧
               IpLayerWire.wire ((written.val.drop plan.link_len.val).take head.bytes.length) = head.bytes ∧

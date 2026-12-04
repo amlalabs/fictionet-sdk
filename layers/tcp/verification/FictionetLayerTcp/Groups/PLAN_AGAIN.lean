@@ -90,9 +90,9 @@ def plan_row
             if (plan.text > 0#u64) || (i3 != 0#u8)
             then
               let (b2, row3) ←
-                arrive.Conn.check_retrans_r1_r2 coreconvertAsRefBSliceU8Inst
+                arrive.Conn.retransmission_allowed coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst row2 now
+                  coreconvertAsMutESliceRunInst row2 plan.flags now
               if b2
               then
                 let i4 ← if now > row3.now
@@ -193,9 +193,9 @@ def plan_row
           if (plan.text > 0#u64) || (i3 != 0#u8)
           then
             let (b1, row2) ←
-              arrive.Conn.check_retrans_r1_r2 coreconvertAsRefBSliceU8Inst
+              arrive.Conn.retransmission_allowed coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst row1 now
+                coreconvertAsMutESliceRunInst row1 plan.flags now
             if b1
             then
               let i4 ← if now > row2.now
@@ -295,9 +295,9 @@ def plan_row
         if (plan.text > 0#u64) || (i1 != 0#u8)
         then
           let (b1, row2) ←
-            arrive.Conn.check_retrans_r1_r2 coreconvertAsRefBSliceU8Inst
+            arrive.Conn.retransmission_allowed coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst row1 now
+              coreconvertAsMutESliceRunInst row1 plan.flags now
           if b1
           then
             let i2 ← if now > row2.now

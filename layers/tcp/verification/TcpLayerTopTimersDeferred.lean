@@ -1,5 +1,6 @@
 import TcpLayerTopTimersTickRow
 import TcpLayerTopInv
+import TcpLayerTopClockFrame
 
 /-! # Phase 4: clearing Form 2 deferrals (`Layer.unblocked`)
 
@@ -510,31 +511,27 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       no_rtt_cleared := hRel.no_rtt_cleared
       open_first := hRel.open_first }
   · -- ClockInv
-    exact
-      { key_eq := hci.key_eq
-        non_decreasing := hci.non_decreasing
-        clock_eq := hci.clock_eq
-        host_time_le := hci.host_time_le
-        owed_cap_pos := hci.owed_cap_pos
-        owed_cap_ok := hci.owed_cap_ok
-        owed_len_le := hci.owed_len_le
-        owed_start_lt := hci.owed_start_lt
-        turn_bound := fun n hn hpos => hci.turn_bound n (hcntEq n hn) hpos
-        deferred_clock := fun hne => (hne rfl).elim
-        row_now_le := fun i row' hs => by
-          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-          rw [walkRow_now]
-          exact hci.row_now_le i row hrow
-        row_ecn_hold_clock := fun i row' hs => by
-          obtain ⟨row, previous, rfl⟩ := slot_back (b := b) hiff hs
-          obtain ⟨_, _, walk⟩ := walkRow_eq b row
-          rw [walk]
-          exact hci.row_ecn_hold_clock i row previous
-        row_fresh_isn := fun i row' hs => by
-          obtain ⟨row, previous, rfl⟩ := slot_back (b := b) hiff hs
-          obtain ⟨_, _, walk⟩ := walkRow_eq b row
-          rw [walk]
-          exact hci.row_fresh_isn i row previous }
+    refine hci.frame [.rows, .deferredMask, .deferredAt] ?_ ?_
+    · clock_same
+    · clock_rest
+      case deferred_clock => exact fun hne => (hne rfl).elim
+      case row_now_le =>
+        intro i row' hs
+        obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+        rw [walkRow_now]
+        exact hci.row_now_le i row hrow
+      case row_ecn_hold_clock =>
+        intro i row' hs
+        obtain ⟨row, previous, rfl⟩ := slot_back (b := b) hiff hs
+        obtain ⟨_, _, walk⟩ := walkRow_eq b row
+        rw [walk]
+        exact hci.row_ecn_hold_clock i row previous
+      case row_fresh_isn =>
+        intro i row' hs
+        obtain ⟨row, previous, rfl⟩ := slot_back (b := b) hiff hs
+        obtain ⟨_, _, walk⟩ := walkRow_eq b row
+        rw [walk]
+        exact hci.row_fresh_isn i row previous
   · -- HostQueueInv
     obtain ⟨ost, ho1, ho2, ho3, ho4, ho5, ho6⟩ := hq.owed_match
     obtain ⟨prs, hp1, hnd, hp2, hp3⟩ := hq.pending_reports_match

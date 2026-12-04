@@ -32,6 +32,7 @@ import TcpLayerTopRowsInvPlusPrepareIdleRestart
 import TcpLayerTopRowsInvPlusPrepareOfferTailPlan
 import TcpLayerTopRowsInvPlusPrepareSlotUpdate
 import TcpLayerTopDataGeneralProcHost
+import TcpLayerRetransAllowed
 
 /-! # TcpLayerTopRowsInvPlusPrepare: offer_tail_single_pass_plus -/
 
@@ -93,7 +94,7 @@ theorem offer_tail_single_pass_plus
         after = { s with rows := back (some selected), clock := effNow s now }) ∧
       (flags = 1#u8 → ∃ len, output.Built.length nextBuilt = ok len ∧ length = some len ∧
         after = { s with rows := back (some selected), prepared := .Row i, built := nextBuilt, clock := effNow s now }) ∧
-      TcpLayerTopTimersProgress.offerTail mem s i now row back = ok (length, after) ∧
+      TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
       TcpTopInvPlus mem laws config key after (l ++ events) h ∧
       r.At (r.clock l now) events ∧
       OnTime r l events (r.clock l now) (r.clock l now)) ∨
@@ -119,17 +120,15 @@ theorem offer_tail_single_pass_plus
   obtain ⟨_, sameRows, nextClock, _, nextRel, nextReads, nextRows0, nextNotBefore, nextDue,
     atClock, timely⟩ :=
     TcpLayerTopTimersReset.step_clock_rel_with_reads now rel reads rows.1 notBefore due
-  let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+  let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   have nextRows : RowsInvPlus mem laws config key (stepped s now) cs (l ++ es) :=
     ⟨nextRows0, recordsInv_of_rows rows.2 (by rw [sameRows]) (fun _ => by rw [sameRows])⟩
   have nextSlot : SlotSome mem (stepped s now) i row := by
     unfold SlotSome; rw [sameRows]; exact slot
   have nextMut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut (stepped s now).rows i =
       ok (some row, back) := by rwa [sameRows]
-  have clockSettled : effNow (stepped s now) now = (stepped s now).clock := by
-    have clockGe : now.val ≤ (stepped s now).clock.val := by
-      rw [nextClock, effNow_val]; exact Nat.le_max_left _ _
-    unfold effNow; exact ite_eq_right (Nat.not_lt_of_ge clockGe)
+  have clockSettled : effNow (stepped s now) now = (stepped s now).clock :=
+    TcpLayerStepClock.effNow_of_le _ now (by rw [nextClock, effNow_val]; exact Nat.le_max_left _ _)
   have rowNowLe : row.now.val ≤ (effNow s now).val := by
     have prior := rel.clock_inv.row_now_le i row slot
     rw [effNow_val]; exact prior.trans (Nat.le_max_right _ _)
@@ -437,7 +436,7 @@ theorem offer_tail_single_pass_plus
         TcpLayerTopTimersProgress.offer_tail_held_timers_spec mem (stepped s now) i now row row back false
           owes noReset hSynFalse rfl hp hPrevFloor hRtFloor hRtoPos (by
             have bounds := inv.slot_wf.connected
-            exact ⟨(bounds four).2.2.1, (bounds four).2.2.2.1⟩)
+            exact ⟨(bounds four).una_le_next, (bounds four).next_le_max⟩)
       rw [clockSettled] at hHold hFloor hArmed hWake
       let nextRow : conn.Conn Bf Rn :=
         { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } }
@@ -452,7 +451,7 @@ theorem offer_tail_single_pass_plus
           show output.Conn.plan _ _ _ _ row = ok .Held from hp, bind_ok]
         rw [nextClock] at hHold
         exact hHold.symm ▸ by simp [nextRow, bind_ok]
-      have hTail : TcpLayerTopTimersProgress.offerTail mem s i now row back = ok (none, after) :=
+      have hTail : TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (none, after) :=
         offer_tail_plan_row_none_local now owes noReset hPlanRun
       obtain ⟨sameCount, readBack⟩ := laws.rows.2.1 (stepped s now).rows i row back nextMut nextRow
       have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i nextRow := by
@@ -599,7 +598,7 @@ theorem offer_tail_single_pass_plus
                 after = { s with rows := back (some selected), clock := effNow s now }) ∧
               (flags = 1#u8 → ∃ len, output.Built.length nextBuilt = ok len ∧ length = some len ∧
                 after = { s with rows := back (some selected), prepared := .Row i, built := nextBuilt, clock := effNow s now }) ∧
-              TcpLayerTopTimersProgress.offerTail mem s i now row back = ok (length, after) ∧
+              TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
               TcpTopInvPlus mem laws config key after (l ++ events) h ∧
               r.At (r.clock l now) events ∧
               OnTime r l events (r.clock l now) (r.clock l now) := by
@@ -686,10 +685,10 @@ theorem offer_tail_single_pass_plus
         by_cases hEarlier : plan.seq < row2.send.max
         · by_cases hOcc : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true
           · obtain ⟨allow, checked, hCheck, hBlocked, hAllowed⟩ :=
-              TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec
+              TcpLayerRetransAllowed.retransmission_allowed_spec
                 mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                 mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-                row2 (effNow s now)
+                row2 plan.flags (effNow s now)
             cases allow with
             | true =>
               have hEqRow : checked = row2 := (hAllowed rfl).1

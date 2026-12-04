@@ -537,8 +537,8 @@ theorem offer_after_tick_records_plus {s : Tcp M Bf Rn Rw Ow} {now : U64}
     (ready : (r.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (deferred : TickDeferredReceiptPlus (mem := mem) laws config key) :
     ∃ ticked planned back,
-      Tcp.offer_after_tick mem s i now s.clock =
-        TcpLayerTopTimersProgress.offerTail mem ticked i now planned back ∧
+      Tcp.offer_after_tick mem s i (TcpLayerStepClock.clockAt now) s.clock =
+        TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned back ∧
       SlotSome mem ticked i planned ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows i = ok (some planned, back) ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem s ticked i ∧
@@ -577,9 +577,9 @@ theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
     (deferred : TickDeferredReceiptPlus (mem := mem) laws config key) :
     let eff := effNow s now
     let t := (tcpHostForm config.receive_bytes key).clock l now
-    let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ ticked planned planBack,
-      Tcp.offer mem s i now = TcpLayerTopTimersProgress.offerTail mem ticked i now planned planBack ∧
+      Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned planBack ∧
       SlotSome mem ticked i planned ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows i = ok (some planned, planBack) ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem { s with clock := eff } ticked i ∧
@@ -606,13 +606,13 @@ theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
     clockedDue, atClock, timely⟩ := TcpLayerTopTimersReset.step_clock_rel_with_reads now
       writtenRel reads writtenRows.1 writtenNotBefore writtenDue
   have clockedRows : RowsInvPlus mem laws config key clocked cs
-      (l ++ (if now > written.clock then [.clockTick now.val] else [])) :=
+      (l ++ (if TcpLayerStepClock.clockAt now > written.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else [])) :=
     ⟨clockedRows0, recordsInv_of_rows writtenRows.2
       (by rw [rowsSame]) (fun j => by rw [rowsSame])⟩
   have clockedEq : clocked = { written with clock := effNow s now } := by
     unfold clocked stepped effNow
-    change (if now > s.clock then { written with clock := now } else written) =
-      { written with clock := if now > s.clock then now else s.clock }
+    change (if TcpLayerStepClock.clockAt now > s.clock then { written with clock := TcpLayerStepClock.clockAt now } else written) =
+      { written with clock := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock }
     split <;> rfl
   have clockedSlot : SlotSome mem clocked i row := by
     unfold SlotSome
@@ -624,8 +624,8 @@ theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
   obtain ⟨_, writtenBack, rowRead, rowWrite⟩ := laws.rows.1 written.rows i
   rw [sameRead i, selected] at rowRead
   cases ok_inj rowRead
-  have callAtClock : Tcp.offer_after_tick mem clocked i now clocked.clock =
-      Tcp.offer_after_tick mem written i now (effNow s now) := by
+  have callAtClock : Tcp.offer_after_tick mem clocked i (TcpLayerStepClock.clockAt now) clocked.clock =
+      Tcp.offer_after_tick mem written i (TcpLayerStepClock.clockAt now) (effNow s now) := by
     rw [clockedEq]
     exact TcpLayerTopTimersProgress.offer_after_tick_clock_update mem now _ rowWrite
   have call := (TcpLayerTopTimersProgress.offer_of_active_wake mem now mutable wake.1 wake.2).trans
@@ -656,9 +656,9 @@ def DueOfferReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)
     (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
     let eff := effNow s now
     let r := tcpHostForm config.receive_bytes key
-    let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ ticked planned planBack esTick cs',
-      Tcp.offer mem s i now = TcpLayerTopTimersProgress.offerTail mem ticked i now planned planBack ∧
+      Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned planBack ∧
       SlotSome mem ticked i planned ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows i = ok (some planned, planBack) ∧
       ticked.clock = eff ∧

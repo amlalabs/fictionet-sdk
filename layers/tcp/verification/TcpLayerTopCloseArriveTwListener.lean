@@ -346,13 +346,15 @@ theorem listener_reset_ack_after_timeout
   let log := l ++ events
   have suffixClock : form.clock log clock = clock.val := by
     unfold form Rfc.clock
-    rw [← prior.clock_inv.clock_eq, clockAfter, Nat.max_self]
+    rw [← prior.clock_inv.clock_eq, clockAfter]
+    exact max_eq_right (TcpLayerStepClock.callTime_le clock)
   let t := form.clock log clock
   let record := slotRecordId index row
   let ev : CallsEv Msg := .listenOwe t record arriving reply replyBytes
   let he : HostEv Msg := .listen t record arriving (some (reply, replyBytes))
   let base : Tcp M Bf Rn Rw Ow := { final with rows := after.rows }
-  have effective : clock.val = max after.clock.val clock.val := by rw [clockAfter, Nat.max_self]
+  have effective : clock.val = max after.clock.val (Machines.callTime clock) := by
+    rw [clockAfter]; exact (max_eq_left (TcpLayerStepClock.callTime_le clock)).symm
   obtain ⟨baseRel, atTime, onTime, nextReads, baseRows, baseNotBefore, baseDue⟩ :=
     TcpLayerTopRowsInvPlusArrive.step_host_reply_owe_with
     (s' := base) (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
@@ -654,13 +656,15 @@ theorem listener_zero_mss_after_timeout
   let log := l ++ events
   have suffixClock : form.clock log clock = clock.val := by
     unfold form Rfc.clock
-    rw [← prior.clock_inv.clock_eq, clockAfter, Nat.max_self]
+    rw [← prior.clock_inv.clock_eq, clockAfter]
+    exact max_eq_right (TcpLayerStepClock.callTime_le clock)
   let t := form.clock log clock
   let record := slotRecordId index row
   let ev : CallsEv Msg := .listenOwe t record arriving reply replyBytes
   let he : HostEv Msg := .listen t record arriving (some (reply, replyBytes))
   let base : Tcp M Bf Rn Rw Ow := { final with rows := after.rows }
-  have effective : clock.val = max after.clock.val clock.val := by rw [clockAfter, Nat.max_self]
+  have effective : clock.val = max after.clock.val (Machines.callTime clock) := by
+    rw [clockAfter]; exact (max_eq_left (TcpLayerStepClock.callTime_le clock)).symm
   obtain ⟨baseRel, atTime, onTime, nextReads, baseRows, baseNotBefore, baseDue⟩ :=
     TcpLayerTopRowsInvPlusArrive.step_host_reply_owe_with
     (s' := base) (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
@@ -972,7 +976,8 @@ theorem listener_accept_after_timeout
   let final : Tcp M Bf Rn Rw Ow := { after with rows := back (some stamped) }
   have arrived := publicRun _ final run
   obtain ⟨sameCount, rowReads⟩ := laws.rows.2.1 after.rows index row back mutate stamped
-  have effective : clock.val = max after.clock.val clock.val := by rw [clockAfter, Nat.max_self]
+  have effective : clock.val = max after.clock.val (Machines.callTime clock) := by
+    rw [clockAfter]; exact (max_eq_left (TcpLayerStepClock.callTime_le clock)).symm
   obtain ⟨suffix, related, atTime, onTime, records⟩ :=
     TcpLayerTopCloseArriveTwAccept.listen_syn_accept_rel clock proto dg src dst net bytes sy input
       decoded wireSegment index row prior network decode admitSyn next slot listens wireRst wireNoAck
@@ -987,7 +992,8 @@ theorem listener_accept_after_timeout
   let form := tcpHostForm config.receive_bytes key
   have suffixClock : form.clock (l ++ events) clock = clock.val := by
     unfold form Rfc.clock
-    rw [← prior.clock_inv.clock_eq, clockAfter, Nat.max_self]
+    rw [← prior.clock_inv.clock_eq, clockAfter]
+    exact max_eq_right (TcpLayerStepClock.callTime_le clock)
   rw [suffixClock] at atTime onTime
   exact ⟨final, suffix, arrived, related, atTime, onTime, records⟩
 

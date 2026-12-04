@@ -282,7 +282,9 @@ theorem deferred_backoff_rowRecords
                 deferredRtoOrigin_snoc_timer] at ho
               refine Or.inl ?_
               rw [hwf.send, probeSince]
-              exact (hrec0.deferred_origin hft).probe hft huna hdef armed o ho }
+              exact (hrec0.deferred_origin hft).probe hft huna hdef armed o ho
+            idle_probe_far := (hrec0.deferred_origin hft).idle_probe_far.of_send (fun _ => hft)
+              hwf.send (by rw [handoff, hdef]) probeSince }
         una_since_far := hrec0.una_since_far.of_armed hft (Or.inr hdef) armed since
         fast_gate := TcpLayerTopRowRecovery.FastGate.of_not_fast
           (fun _ hn => absurd (by rw [hwf.send]; exact hnext) hn)
@@ -326,6 +328,8 @@ theorem deferred_backoff_rowRecords
           | (show row1.send_cold.timer_resent_end = row.send_cold.timer_resent_end
              rw [hwf.send_cold])
           | (show row1.send_cold.active_ts_offer = row.send_cold.active_ts_offer
+             rw [hwf.send_cold])
+          | (show row1.send_cold.first_syn_ack = row.send_cold.first_syn_ack
              rw [hwf.send_cold]))
       (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
       (fun o ho => by

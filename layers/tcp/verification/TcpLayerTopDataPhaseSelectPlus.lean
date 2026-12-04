@@ -38,8 +38,8 @@ theorem tcpTopInvPlus_prelude {s base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     {h : List LayerEv} {now effective : U64} {ce : Bool}
     (H : TcpTopInvPlus mem laws config key s l h)
     (hbase : if ce then base = s ∧ effective = now
-      else TcpObsEq mem base (if now > s.clock then { s with clock := now } else s) ∧
-        effective = (if now > s.clock then now else s.clock)) :
+      else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
+        effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) :
     TcpTopInvPlus mem laws config key base
       (l ++ (if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key).clock l now)]))
       h := by
@@ -57,7 +57,7 @@ theorem tcpTopInvPlus_prelude {s base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
         (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) H.toRel reads rows notBefore due
     have clockRel' := clockRel
     rw [List.append_nil] at clockRel'
-    have sameRows : (if now > s.clock then { s with clock := now } else s).rows = s.rows := by
+    have sameRows : (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s).rows = s.rows := by
       split <;> rfl
     obtain ⟨baseRel, baseRows, baseNb, baseDue⟩ :=
       TcpLayerTopRowsInvPlusSteps.tcpTopRel_of_obsEq_with_records_plus obs clockRel' clockReads
@@ -85,8 +85,8 @@ theorem arrive_selected_of_general_step_unicast_plus
         (TcpLayerTopHandshakeArriveBase.netSwap (TcpSegmentRfc.netOf net)).localGroup) = false →
       syns_of dg = ok sy → ce_of net dg = ok ce →
       (if ce then base = s ∧ effective = now
-       else TcpObsEq mem base (if now > s.clock then { s with clock := now } else s) ∧
-         effective = (if now > s.clock then now else s.clock)) →
+       else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
+         effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
       TcpTopInvPlus mem laws config key base (l ++ prelude) h →
       r.clock (l ++ prelude) effective = t →
       TargetsRow mem base b at_ row hasFin →
@@ -129,8 +129,8 @@ theorem arrive_selected_of_general_step_unicast_records
         (TcpLayerTopHandshakeArriveBase.netSwap (TcpSegmentRfc.netOf net)).localGroup) = false →
       syns_of dg = ok sy → ce_of net dg = ok ce →
       (if ce then base = s ∧ effective = now
-       else TcpObsEq mem base (if now > s.clock then { s with clock := now } else s) ∧
-         effective = (if now > s.clock then now else s.clock)) →
+       else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
+         effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
       TcpTopRel mem laws config key base (l ++ prelude) h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog (l ++ prelude)) cs →
@@ -206,7 +206,7 @@ theorem arrive_selected_of_general_step_unicast_records
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let clockEvents : List (CallsEv Msg) := [.clockTick t]
-    let effective := if now > s.clock then now else s.clock
+    let effective := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
     obtain ⟨clockRel, clockAt, clockOnTime, clockReads, clockRows, clockNb, clockDue⟩ :=
       TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core_with now [] (by simp [tookBelow])
         (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) rel reads rows notBefore due
@@ -215,7 +215,7 @@ theorem arrive_selected_of_general_step_unicast_records
     obtain ⟨baseRel, baseRows, baseNb, baseDue⟩ :=
       TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq_with_records baseObs clockRel' clockReads
         clockRows clockNb clockDue
-    have sameRows : (if now > s.clock then { s with clock := now } else s).rows = s.rows := by
+    have sameRows : (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s).rows = s.rows := by
       split <;> rfl
     have baseRecords : RecordsInv laws s cs → RecordsInv laws base cs := fun records =>
       recordsInv_of_rows (recordsInv_of_rows_eq records sameRows) baseObs.2.1 baseObs.2.2
@@ -233,22 +233,15 @@ theorem arrive_selected_of_general_step_unicast_records
       · exact TcpLayerTopDataTake.find_for_congr mem s base n _ _ sameCount sameRow _ hfind
       · simpa only [SlotSome, sameCount, sameRow] using hslot
     have effectiveTime : effective.val = t := by
-      change effective.val = max now.val (r.latest l)
-      rw [← rel.clock_inv.clock_eq]
-      unfold effective
-      split
-      · rename_i earlier
-        have h : s.clock.val < now.val := earlier
-        omega
-      · rename_i later
-        have h : ¬ s.clock.val < now.val := later
-        omega
+      change (TcpLayerStepClock.effNow s now).val = max (callTime now) (r.latest l)
+      rw [TcpLayerStepClock.effNow_val, rel.clock_inv.clock_eq]
     have baseClock : r.clock (l ++ clockEvents) effective = t := by
       have latestClock : r.latest (l ++ clockEvents) = t :=
         TcpLayerTopDataKept.latest_snoc_at
           (TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes) (key := key) l now) rfl
-      change max effective.val (r.latest (l ++ clockEvents)) = t
-      rw [effectiveTime, latestClock, Nat.max_self]
+      change max (callTime effective) (r.latest (l ++ clockEvents)) = t
+      rw [latestClock]
+      exact Nat.max_eq_right (effectiveTime ▸ TcpLayerStepClock.callTime_le effective)
     obtain ⟨i, after, es, take, post, atTime, onTime, records⟩ :=
       step proto dg src dst net bytes sy false base effective
         rfl addr network datagram unicast syns ce ⟨baseObs, rfl⟩ baseRel clockReads baseRows
@@ -341,8 +334,8 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
         (TcpLayerTopHandshakeArriveBase.netSwap (TcpSegmentRfc.netOf net)).localGroup) = false →
       syns_of dg = ok sy → ce_of net dg = ok ce →
       (if ce then base = s ∧ effective = now
-       else TcpObsEq mem base (if now > s.clock then { s with clock := now } else s) ∧
-         effective = (if now > s.clock then now else s.clock)) →
+       else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
+         effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
       TcpTopRel mem laws config key base (l ++ prelude) h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog (l ++ prelude)) cs →
@@ -434,7 +427,7 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let clockEvents : List (CallsEv Msg) := [.clockTick t]
-    let effective := if now > s.clock then now else s.clock
+    let effective := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
     obtain ⟨clockRel, clockAt, clockOnTime, clockReads, clockRows, clockNb, clockDue⟩ :=
       TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core_with now [] (by simp [tookBelow])
         (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) rel reads rows notBefore due
@@ -443,7 +436,7 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
     obtain ⟨baseRel, baseRows, baseNb, baseDue⟩ :=
       TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq_with_records baseObs clockRel' clockReads
         clockRows clockNb clockDue
-    have sameRows : (if now > s.clock then { s with clock := now } else s).rows = s.rows := by
+    have sameRows : (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s).rows = s.rows := by
       split <;> rfl
     have baseRecords : RecordsInv laws base cs :=
       recordsInv_of_rows (recordsInv_of_rows_eq records sameRows) baseObs.2.1 baseObs.2.2
@@ -461,18 +454,15 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
       · exact TcpLayerTopDataTake.find_for_congr mem s base n _ _ sameCount sameRow _ hfind
       · simpa only [SlotSome, sameCount, sameRow] using hslot
     have effectiveTime : effective.val = t := by
-      change effective.val = max now.val (r.latest l)
-      rw [← rel.clock_inv.clock_eq]
-      unfold effective
-      split
-      · rename_i earlier; have h : s.clock.val < now.val := earlier; omega
-      · rename_i later; have h : ¬ s.clock.val < now.val := later; omega
+      change (TcpLayerStepClock.effNow s now).val = max (callTime now) (r.latest l)
+      rw [TcpLayerStepClock.effNow_val, rel.clock_inv.clock_eq]
     have baseClock : r.clock (l ++ clockEvents) effective = t := by
       have latestClock : r.latest (l ++ clockEvents) = t :=
         TcpLayerTopDataKept.latest_snoc_at
           (TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes) (key := key) l now) rfl
-      change max effective.val (r.latest (l ++ clockEvents)) = t
-      rw [effectiveTime, latestClock, Nat.max_self]
+      change max (callTime effective) (r.latest (l ++ clockEvents)) = t
+      rw [latestClock]
+      exact Nat.max_eq_right (effectiveTime ▸ TcpLayerStepClock.callTime_le effective)
     obtain ⟨i, after, es, take, post, atTime, onTime, recStep⟩ :=
       step proto dg src dst net bytes sy false base effective cs
         rfl addr network datagram unicast syns ce ⟨baseObs, rfl⟩ baseRel clockReads baseRows
@@ -525,16 +515,11 @@ theorem take_general_of_stepped (s : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (ce : Bool)
     (now : U64) :
     Tcp.take_general mem s net bytes sy ce now =
-      Tcp.take_general mem (if now > s.clock then { s with clock := now } else s) net bytes sy ce
-        (if now > s.clock then now else s.clock) := by
-  conv => lhs; unfold Tcp.take_general
-  conv => rhs; unfold Tcp.take_general
-  rw [TcpLayerStepClock.step_clock_eq mem s now,
-    TcpLayerStepClock.step_clock_eq mem (if now > s.clock then { s with clock := now } else s)]
-  unfold TcpLayerStepClock.effNow TcpLayerStepClock.stepped
-  by_cases hgt : now > s.clock
-  · simp only [hgt, ↓reduceIte, gt_iff_lt, lt_self_iff_false]
-  · simp only [hgt, ↓reduceIte, gt_iff_lt, lt_self_iff_false]
+      Tcp.take_general mem (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) net bytes sy ce
+        (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) := by
+  have step := TcpLayerStepClock.take_general_step mem s net bytes sy ce now
+  rw [← TcpLayerStepClock.stepped_eq] at step
+  exact step
 
 /-- A general step that always starts from the host stepped to the arrival's clock
 (a `clockTick` prelude for both `ce` values) gives the general step
@@ -555,8 +540,8 @@ theorem general_step_of_ticked
       (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
         (TcpLayerTopHandshakeArriveBase.netSwap (TcpSegmentRfc.netOf net)).localGroup) = false →
       syns_of dg = ok sy → ce_of net dg = ok ce →
-      (TcpObsEq mem base (if now > s.clock then { s with clock := now } else s) ∧
-         effective = (if now > s.clock then now else s.clock)) →
+      (TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
+         effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
       TcpTopRel mem laws config key base (l ++ prelude) h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog (l ++ prelude)) cs →
@@ -582,8 +567,8 @@ theorem general_step_of_ticked
         (TcpLayerTopHandshakeArriveBase.netSwap (TcpSegmentRfc.netOf net)).localGroup) = false →
       syns_of dg = ok sy → ce_of net dg = ok ce →
       (if ce then base = s ∧ effective = now
-       else TcpObsEq mem base (if now > s.clock then { s with clock := now } else s) ∧
-         effective = (if now > s.clock then now else s.clock)) →
+       else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
+         effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
       TcpTopRel mem laws config key base (l ++ prelude) h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog (l ++ prelude)) cs →
@@ -609,8 +594,8 @@ theorem general_step_of_ticked
     have he1 : now = effective := route.2.symm
     subst hb1 he1
     simp only [prelude, ↓reduceIte, List.append_nil] at rel reads rows notBefore due clock
-    let s1 := if now > s.clock then { s with clock := now } else s
-    let eff1 := if now > s.clock then now else s.clock
+    let s1 := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s
+    let eff1 := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
     obtain ⟨clockRel, clockAt, clockOnTime, clockReads, clockRows, clockNb, clockDue⟩ :=
       TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core_with now [] (by simp [tookBelow])
         (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) rel reads rows notBefore due
@@ -626,18 +611,23 @@ theorem general_step_of_ticked
           (fun j => by rw [sameRows]) _ hfind
       · simpa only [SlotSome, sameRows] using hslot
     have effectiveTime : eff1.val = t := by
-      change eff1.val = max now.val (r.latest l)
+      change eff1.val = max (callTime now) (r.latest l)
       rw [← rel.clock_inv.clock_eq]
       dsimp only [eff1]
       split
-      · rename_i earlier; have h0 : s.clock.val < now.val := earlier; omega
-      · rename_i later; have h0 : ¬ s.clock.val < now.val := later; omega
+      · rename_i earlier
+        have h0 : s.clock.val < (TcpLayerStepClock.clockAt now).val := earlier
+        have := TcpLayerStepClock.clockAt_val now; omega
+      · rename_i later
+        have h0 : ¬ s.clock.val < (TcpLayerStepClock.clockAt now).val := later
+        have := TcpLayerStepClock.clockAt_val now; omega
     have clock1 : r.clock (l ++ [.clockTick t]) eff1 = t := by
       have latestClock : r.latest (l ++ [.clockTick t]) = t :=
         TcpLayerTopDataKept.latest_snoc_at
           (TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes) (key := key) l now) rfl
-      change max eff1.val (r.latest (l ++ [.clockTick t])) = t
-      rw [effectiveTime, latestClock, Nat.max_self]
+      change max (Machines.callTime eff1) (r.latest (l ++ [.clockTick t])) = t
+      have := TcpLayerStepClock.callTime_le eff1
+      rw [latestClock]; omega
     obtain ⟨i, after, es, take, post, atTime, onTime, recStep⟩ :=
       stepT proto dg src dst net bytes sy true s1 eff1 cs hb addr network datagram unicast syns ceRead
         ⟨TcpObsEq.refl mem s1, rfl⟩ clockRel clockReads clockRows clockNb clockDue records1 clock1 target1

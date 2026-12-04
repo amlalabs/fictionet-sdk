@@ -197,6 +197,10 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
     rcases hk with rfl | ⟨_, r_mid, ka, ut, it, wt, hr_mid, rfl, _⟩
     · rfl
     · rcases hr_mid with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have i_early : rowI.early = row.early := by
+    rcases hk with rfl | ⟨_, r_mid, ka, ut, it, wt, hr_mid, rfl, _⟩
+    · rfl
+    · rcases hr_mid with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have i_isn : rowI.isn = row.isn := by
     rcases hk with rfl | ⟨_, r_mid, ka, ut, it, wt, hr_mid, rfl, _⟩
     · rfl
@@ -235,6 +239,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
   have g_open : row1.opened = row.opened := by rw [hrow1, hr2eq]; exact i_open
   have g_la : row1.last_ack_sent = row.last_ack_sent := by rw [hrow1, hr2eq]; exact i_la
   have g_buf : row1.send_buffer = row.send_buffer := by rw [hrow1, hr2eq]; exact i_buf
+  have g_early : row1.early = row.early := by rw [hrow1, hr2eq]; exact i_early
   have g_ackm : row.ack_owed = true → row1.ack_owed = true :=
     TcpLayerTopRowReads.tickAck_mono (by rw [hr2eq]; exact i_ack) hack_s (by rw [hrow1])
   have g_offer : TcpLayerUser.connSynTimestampOffer row1 = TcpLayerUser.connSynTimestampOffer row := by
@@ -367,6 +372,8 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
                 rw [hinc'_ag, hinc'_ent]
                 exact TcpLayerTopRowRecovery.syn_prefix_sync_snoc_timer _ _ _
                   (hrec0.deferred_origin hft).syn_prefix_sync)
+              ((hrec0.deferred_origin hft).idle_probe_far.of_send (fun _ => hft) g_send
+                (by rw [g_ret]) (by rw [g_ret]))
             una_since_far := TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed g_tret
             fast_gate := TcpLayerTopRowRecovery.FastGate.of_idle_row hrec0.fast_gate
               (fun hf => g_st ▸ hf) (by rw [g_st]) (by rw [g_send]) (by rw [g_send])
@@ -396,7 +403,8 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
               (Nat.le_of_eq (by rw [huna_max])) heo' hinc'_ag hinc'_ent (fun _ h => by cases h) }
       · -- `RowReads row1 inc'`
         refine TcpLayerTopRowReads.RowReads.frame hrd0 ([.ackOwed, .timersAck, .timersRetransmit] ++ TcpLayerTopRowReads.unreadParts)
-          (by parts_by [g_st, g_ka, g_pu, g_ag, g_send, g_now, hnow_le, g_recv, g_rc, g_sc, g_ret, g_open, g_cong, g_pa, g_reop, g_offer, g_la, g_buf, g_rtt])
+          (by parts_by [g_st, g_ka, g_pu, g_ag, g_send, g_now, hnow_le, g_recv, g_rc, g_sc, g_ret, g_open, g_cong, g_pa, g_reop, g_offer, g_la, g_buf, g_rtt,
+            g_early])
           ([.ecnHold, .reducedUntil, .persist])
           (by xparts_by [g_ret, g_chal, g_isn, g_sc, g_ecn_ece, g_res])
           (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)

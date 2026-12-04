@@ -10398,11 +10398,11 @@ theorem wrapping6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
     ∃ s' es_pre q1 m es_post q',
       Link.wrapping6 Mem s now hop out = ok s' ∧
       Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_pre q1 ∧
-      (∀ e ∈ es_pre, SilentAt c (max s.now.val now.val) e) ∧
-      q1.arp.clock = max s.now.val now.val ∧
+      (∀ e ∈ es_pre, SilentAt c (max s.now.val (min now.val (U64.max - 1))) e) ∧
+      q1.arp.clock = max s.now.val (min now.val (U64.max - 1)) ∧
       q1.nd.ipv6Disabled = false ∧
-      Sending6Pre q q1 (ip6Of hop) (max s.now.val now.val) ∧
-      _root_.Link.Calls.missedAt c q1.nd (max s.now.val now.val) m ∧
+      Sending6Pre q q1 (ip6Of hop) (max s.now.val (min now.val (U64.max - 1))) ∧
+      _root_.Link.Calls.missedAt c q1.nd (max s.now.val (min now.val (U64.max - 1))) m ∧
       (let dst := _root_.Link.Nd.ip6At ((out.val.drop 14).map _root_.Link.ofWire) 24
        let qt := { q1 with nd := { q1.nd with missedDeadline := m } }
        let q_d := if _root_.Link.Nd.isMulticast (ip6Of hop) ||
@@ -10414,34 +10414,34 @@ theorem wrapping6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
            | some en =>
                if en.reach ≠ .incomplete then
                  let r := _root_.Link.Nd.Host.nudStep (some en) (.send en.isRouter)
-                 { q_d with nd := (q_d.nd.setEntry (max s.now.val now.val) (ip6Of hop) r.1 false).act (ip6Of hop) r.2 }
+                 { q_d with nd := (q_d.nd.setEntry (max s.now.val (min now.val (U64.max - 1))) (ip6Of hop) r.1 false).act (ip6Of hop) r.2 }
                else q_d
            | none => q_d
        Machines.Rfc.Runs (fun x => x = q_send) (_root_.Link.Calls.Step c) es_post q' ∧
-       (∀ e ∈ es_post, SilentAt c (max s.now.val now.val) e) ∧
+       (∀ e ∈ es_post, SilentAt c (max s.now.val (min now.val (U64.max - 1))) e) ∧
        StateInv c s' q') := by
-  let s1 : ArrayLink := { s with now := if now > s.now then now else s.now }
+  let s1 : ArrayLink := { s with now := if callNow now > s.now then callNow now else s.now }
   have hs1_adv : Link.advance Mem s now = ok s1 := advance_spec s now
-  have hs1_now : s1.now.val = max s.now.val now.val := advance_now_val s now
+  have hs1_now : s1.now.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
   have htick : ∃ es_t q_t,
       Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_t q_t ∧
       (∀ e ∈ es_t, SilentAt c s1.now.val e) ∧
       q_t.arp.clock = s1.now.val ∧ q_t.nd.cache = q.nd.cache ∧ q_t.nd.vars = q.nd.vars ∧
       StateInv c s1 q_t := by
-    by_cases hlt : now > s.now
-    · obtain ⟨m0, hm0⟩ := _root_.Link.Calls.exists_missedAt c q.nd now.val
-      have hle : q.arp.clock ≤ now.val := by rw [inv.clock_eq]; have : s.now.val < now.val := hlt; omega
-      let q_t := { q.at now.val with nd := { q.nd with missedDeadline := m0 } }
-      have hstep : _root_.Link.Calls.Step c q (.tick now.val) q_t := ⟨hle, m0, hm0, rfl⟩
+    by_cases hlt : callNow now > s.now
+    · obtain ⟨m0, hm0⟩ := _root_.Link.Calls.exists_missedAt c q.nd (callNow now).val
+      have hle : q.arp.clock ≤ (callNow now).val := by rw [inv.clock_eq]; have : s.now.val < (callNow now).val := hlt; omega
+      let q_t := { q.at (callNow now).val with nd := { q.nd with missedDeadline := m0 } }
+      have hstep : _root_.Link.Calls.Step c q (.tick (callNow now).val) q_t := ⟨hle, m0, hm0, rfl⟩
       have hinv_t : StateInv c s1 q_t := by
-        have hs1_eq : s1 = { s with now := now } := by dsimp only [s1]; rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
+        have hs1_eq : s1 = { s with now := callNow now } := by dsimp only [s1]; rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
         rw [hs1_eq]
-        exact (inv.tick now (by have : s.now.val < now.val := hlt; omega)).with_missedDeadline m0
+        exact (inv.tick (callNow now) (by have : s.now.val < (callNow now).val := hlt; omega)).with_missedDeadline m0
           (fun h => hm0.mpr (Or.inl h))
-      have hs1_now' : s1.now.val = now.val := by
-        have : s1.now = now := by dsimp only [s1]; rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
+      have hs1_now' : s1.now.val = (callNow now).val := by
+        have : s1.now = callNow now := by dsimp only [s1]; rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
         rw [this]
-      refine ⟨[.tick now.val], q_t, runs_single_step hstep, ?_, ?_, rfl, rfl, hinv_t⟩
+      refine ⟨[.tick (callNow now).val], q_t, runs_single_step hstep, ?_, ?_, rfl, rfl, hinv_t⟩
       · intro e he; simp at he; subst he; exact ⟨rfl, rfl, rfl, rfl, Or.inr (congrArg some hs1_now'.symm)⟩
       · simp [q_t, _root_.Link.Calls.State.at, hs1_now']
     · have hs1_eq : s1 = s := by dsimp only [s1]; rw [ite_eq_right_of_eq_false _ _ (eq_false hlt)]
@@ -16448,17 +16448,16 @@ theorem prune_owed_up_eq_before_due {c : _root_.Link.Calls.Config}
 its upward notice count even when it prunes queued frames. -/
 theorem prepare_before_due_frame_spec {c : _root_.Link.Calls.Config}
     {s next : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (now : U64) (early : max now.val s.now.val < s.due.val)
-    (arpEarly : max now.val s.now.val < s.arp_due.val)
+    (now : U64) (early : max (min now.val (U64.max - 1)) s.now.val < s.due.val)
+    (arpEarly : max (min now.val (U64.max - 1)) s.now.val < s.arp_due.val)
     (result : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
       Mem s now = ok (result, next)) : next.owed_up_len = s.owed_up_len ∧
       (result = none → discovery.Link.ready_owed_offset Mem next = ok next.owed_len) := by
-  let clock : U64 := if now > s.now then now else s.now
+  let clock : U64 := if callNow now > s.now then callNow now else s.now
   let advanced : ArrayLink := { s with now := clock }
-  have clockVal : clock.val = max now.val s.now.val := by
-    dsimp only [clock]
-    split_ifs <;> scalar_tac
+  have clockVal : clock.val = max (min now.val (U64.max - 1)) s.now.val := by
+    dsimp only [clock]; rw [advance_now_val]; omega
   have advances : s.now.val ≤ clock.val := by rw [clockVal]; exact Nat.le_max_right _ _
   have advancedInv : StateInv c advanced (q.at clock.val) := inv.tick clock advances
   have notDue : ¬ advanced.now >= advanced.due := by
@@ -16537,8 +16536,8 @@ theorem prepare_before_due_frame_spec {c : _root_.Link.Calls.Config}
 
 theorem prepare_owed_up_eq_before_due {c : _root_.Link.Calls.Config}
     {s next : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (now : U64) (early : max now.val s.now.val < s.due.val)
-    (arpEarly : max now.val s.now.val < s.arp_due.val)
+    (now : U64) (early : max (min now.val (U64.max - 1)) s.now.val < s.due.val)
+    (arpEarly : max (min now.val (U64.max - 1)) s.now.val < s.arp_due.val)
     (result : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
       Mem s now = ok (result, next)) : next.owed_up_len = s.owed_up_len :=
@@ -16547,8 +16546,8 @@ theorem prepare_owed_up_eq_before_due {c : _root_.Link.Calls.Config}
 /-- The actual quiet prepared state contains no selectable outbound frame. -/
 theorem prepare_none_ready_offset_before_due {c : _root_.Link.Calls.Config}
     {s next : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (now : U64) (early : max now.val s.now.val < s.due.val)
-    (arpEarly : max now.val s.now.val < s.arp_due.val)
+    (now : U64) (early : max (min now.val (U64.max - 1)) s.now.val < s.due.val)
+    (arpEarly : max (min now.val (U64.max - 1)) s.now.val < s.arp_due.val)
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
       Mem s now = ok (none, next)) :
     discovery.Link.ready_owed_offset Mem next = ok next.owed_len :=
@@ -16561,8 +16560,8 @@ initially empty upward queue empty. This says nothing about device supply. -/
 theorem prepare_emit_owed_up_empty_before_due {c : _root_.Link.Calls.Config}
     {s prepared next : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (now : U64)
-    (early : max now.val s.now.val < s.due.val)
-    (arpEarly : max now.val s.now.val < s.arp_due.val) (empty : s.owed_up_len = 0#usize)
+    (early : max (min now.val (U64.max - 1)) s.now.val < s.due.val)
+    (arpEarly : max (min now.val (U64.max - 1)) s.now.val < s.arp_due.val) (empty : s.owed_up_len = 0#usize)
     (header : fictionet_core.layer.Header fictionet_interface_frames.Device)
     (out written : Slice U8)
     (ready : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
@@ -16597,14 +16596,14 @@ theorem arp_scan_keeps_upper_queue {now : U64} {index : Nat} {s final : ArrayLin
       omega
 
 private theorem pull_nothing_after_timers {s swept result : ArrayLink} {now : U64}
-    (heldClock : now.val ≤ s.now.val)
+    (heldClock : min now.val (U64.max - 1) ≤ s.now.val)
     (timers : (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok swept)
     (start : swept.owed_up_start.val < 32) (capacity : swept.owed_up_len.val ≤ 32)
     (pull : Link.pull_owed Mem s now = ok (.Nothing, result)) :
     swept.owed_up_len.val = 0 := by
   unfold Link.pull_owed at pull
   rw [advance_spec, Std.bind_ok] at pull
-  have clock : ¬ (now > s.now) := fun later => Nat.not_lt_of_ge heldClock later
+  have clock : ¬ (callNow now > s.now) := not_callNow_gt heldClock
   rw [ite_eq_right clock, timers, Std.bind_ok] at pull
   obtain ⟨scanned, read, queue, offset⟩ :
       ∃ scanned,
@@ -16660,7 +16659,7 @@ private theorem pull_timers_read {c : _root_.Link.Calls.Config} {s : ArrayLink}
 /-- If `pull Mem s now = ok (.Nothing, s')` at `now ≤ s.now`, then `s.owed_up_len = 0#usize`. -/
 theorem owed_up_zero_of_pull_nothing {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} {now : U64} {s' : ArrayLink}
-    (inv : StateInv c s q) (hle : now.val ≤ s.now.val)
+    (inv : StateInv c s q) (hle : min now.val (U64.max - 1) ≤ s.now.val)
     (hpull : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = ok (.Nothing, s')) :
     s.owed_up_len = 0#usize := by
   unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at hpull
@@ -16674,7 +16673,7 @@ theorem owed_up_zero_of_pull_nothing {c : _root_.Link.Calls.Config} {s : ArrayLi
 /-- If `s.owed_up_len > 0` and `now ≤ s.now`, then `pull Mem s now` returns `ok (.Up x, s')`. -/
 theorem pull_up_of_owed_up_pos {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} {now : U64}
-    (inv : StateInv c s q) (hle : now.val ≤ s.now.val) (hpos : 0 < s.owed_up_len.val) :
+    (inv : StateInv c s q) (hle : min now.val (U64.max - 1) ≤ s.now.val) (hpos : 0 < s.owed_up_len.val) :
     ∃ x s', Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = ok (.Up x, s') := by
   unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
   have hne : s.owed_up_len ≠ 0#usize := fun h => by rw [h] at hpos; simp at hpos
@@ -16682,7 +16681,7 @@ theorem pull_up_of_owed_up_pos {c : _root_.Link.Calls.Config} {s : ArrayLink}
   rw [ite_eq_right_of_eq_false _ _ (eq_false (by rw [fast]; decide))]
   unfold Link.pull_owed
   rw [advance_spec, Std.bind_ok]
-  have clock : ¬ (now > s.now) := fun later => Nat.not_lt_of_ge hle later
+  have clock : ¬ (callNow now > s.now) := not_callNow_gt hle
   rw [ite_eq_right clock]
   obtain ⟨swept, read, start, capacity, queue⟩ := pull_timers_read inv
   rw [read, Std.bind_ok]

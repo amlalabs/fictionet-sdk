@@ -390,20 +390,20 @@ theorem arrive_discard_group (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
     (group : (d.directed_broadcast ||
       (match d.link with | .Unicast => false | _ => true) || transportLocalGroup n) = true) :
     (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) =
-      ok (.Done, if now > s.clock then { s with clock := now } else s) := by
+      ok (.Done, if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) := by
   show Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
     mem s now (.Upward (.Transport protocol d)) = _
   simp only [Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive]
   rw [transport_network_readback d source destination n addresses network]
   by_cases addressGroup : transportLocalGroup n = true
   · simp only [addressGroup, ↓reduceIte]
-    by_cases advance : s.clock.val < now.val <;> simp [TcpLayerStepClock.step_clock_ite, UScalar.lt_equiv, advance]
+    by_cases advance : s.clock.val < (TcpLayerStepClock.clockAt now).val <;> simp [TcpLayerStepClock.step_clock_ite, UScalar.lt_equiv, advance]
   · have unicast : transportLocalGroup n = false := Bool.eq_false_of_not_eq_true addressGroup
     rw [unicast] at group
     simp only [unicast, Bool.false_eq_true, ↓reduceIte]
     cases link : d.link <;> cases directed : d.directed_broadcast <;>
       simp [link, directed, TcpLayerStepClock.step_clock_ite] at group ⊢ <;>
-      (by_cases advance : s.clock.val < now.val <;> simp [UScalar.lt_equiv, advance])
+      (by_cases advance : s.clock.val < (TcpLayerStepClock.clockAt now).val <;> simp [UScalar.lt_equiv, advance])
 
 /-- The clock-only native arrival is the host form's silent discard for
 a decoded segment carrying the actual group destination facts. -/
@@ -424,7 +424,7 @@ theorem arrive_discard_group_rfc {Message : Type}
     (group : a.s.facts.broadcastDestination = true)
     (localAddress : a.s.ip.localAddress = a.destination) (accepted : a.Accepted) :
     (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) =
-      ok (.Done, if now > s.clock then { s with clock := now } else s) ∧
+      ok (.Done, if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
     TcpProtoSpec.HostForm.EvOk cs pre (.ignored t a) :=
   ⟨arrive_discard_group mem s now protocol d source destination n addresses network
       (broadcast.symm.trans group),
@@ -498,9 +498,10 @@ theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow) (now : U64)
     show (0#usize).val < s.owed_len.val
     simp; omega
   obtain ⟨o, ho, -⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hq.1)
-  let s1 : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s
-  have hsc : Tcp.step_clock mem s now = ok (if now > s.clock then now else s.clock, s1) := by
-    rw [TcpLayerStepClock.step_clock_ite]; by_cases hgt : now > s.clock <;> simp [s1, hgt]
+  let s1 : Tcp M Bf Rn Rw Ow := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s
+  have hsc : Tcp.step_clock mem s (TcpLayerStepClock.clockAt now) = ok (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock, s1) := by
+    rw [TcpLayerStepClock.step_clock_ite, TcpLayerStepClock.clockAt_clockAt]
+    by_cases hgt : TcpLayerStepClock.clockAt now > s.clock <;> simp [s1, hgt]
   have hs1_owed : s1.owed = s.owed := by dsimp [s1]; split <;> rfl
   have hs1_start : s1.owed_start = s.owed_start := by dsimp [s1]; split <;> rfl
   have hs1_len : s1.owed_len = s.owed_len := by dsimp [s1]; split <;> rfl
@@ -513,6 +514,7 @@ theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow) (now : U64)
         ok (some fictionet_proto_tcp.segment.FIXED_LEN,
           { s1 with prepared := Prepared.Reset }) := by
       unfold Tcp.choose_len
+      rw [TcpLayerStepClock.clock_at_eq, bind_ok]
       simp only [hpos, hdef, hsc, hs1_def, hs1_len, hs1_owed, hs1_start, hmask0, lw.as_ref, ho, hts,
         lift, bind_ok, uncurry_apply_pair, decide_true, Bool.true_or, ↓reduceIte,
         bne_self_eq_false, Bool.false_eq_true]
@@ -530,6 +532,7 @@ theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow) (now : U64)
     have hc : Tcp.choose_len mem s now =
         ok (some len32, { s1 with prepared := Prepared.Reset }) := by
       unfold Tcp.choose_len
+      rw [TcpLayerStepClock.clock_at_eq, bind_ok]
       simp only [hpos, hdef, hsc, hs1_def, hs1_len, hs1_owed, hs1_start, hmask0, lw.as_ref, ho, hts,
         hadd, lift, bind_ok, uncurry_apply_pair, decide_true, Bool.true_or, ↓reduceIte,
         bne_self_eq_false, Bool.false_eq_true]
@@ -556,13 +559,13 @@ theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
     (hign : syn_ignored sg.flags syns n = ok false)
     (hfind : Tcp.find_for mem s n decoded.fields.source_port decoded.fields.destination_port = ok none) :
     Tcp.take_general mem s n bytes syns ce now =
-      ok (.Untaken, if now > s.clock then { s with clock := now } else s) ∧
+      ok (.Untaken, if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
       Machines.Calls.OwesPrepare (tcpTakes mem) s now := by
   have heq : s.owed_len = Slice.len (lw.view s.owed) :=
     UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact hfull)
   refine ⟨by
     unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_ite]
-    by_cases hgt : now > s.clock
+    by_cases hgt : TcpLayerStepClock.clockAt now > s.clock
     · cases hst : sg.stamps with
       | none =>
         simp [hgt, hdec, hsg, hign, hst]

@@ -475,6 +475,19 @@ structure FinTailKeep (c2 c' : conn.Conn B E) : Prop where
   send_buffer : c'.send_buffer = c2.send_buffer
   reopen : c'.reopen = c2.reopen
   isn : c'.incarnation.isn = c2.incarnation.isn
+  resend : c'.incarnation.resend = c2.incarnation.resend
+
+/-- `FinTailKeep` composes along consecutive stages of the receive tail. -/
+theorem FinTailKeep.trans {c1 c2 c3 : conn.Conn B E} (h12 : FinTailKeep c1 c2)
+    (h23 : FinTailKeep c2 c3) : FinTailKeep c1 c3 :=
+  ⟨h23.send.trans h12.send, h23.congestion.trans h12.congestion,
+    h23.send_cold.trans h12.send_cold, h23.agreed.trans h12.agreed, h23.ends.trans h12.ends,
+    h23.has_rx_ack_window.trans h12.has_rx_ack_window,
+    h23.last_rx_ack_window.trans h12.last_rx_ack_window, h23.rtt.trans h12.rtt,
+    h23.rtt_config.trans h12.rtt_config, h23.cc.trans h12.cc, h23.retrans.trans h12.retrans,
+    h23.karn.trans h12.karn, h23.reset.trans h12.reset, h23.settings.trans h12.settings,
+    h23.sacked.trans h12.sacked, h23.send_buffer.trans h12.send_buffer,
+    h23.reopen.trans h12.reopen, h23.isn.trans h12.isn, h23.resend.trans h12.resend⟩
 
 /-- **Duplicate `<FIN>` on a `CloseWait` row (`c.recv.fin = true`) past the ACK check**:
 discharges `c'.state = .CloseWait`, `c'.recv = c.recv`, `c'.reports = c.reports`,
@@ -571,7 +584,7 @@ theorem peerFin_closeWait_dup_step {M Bf Rn Rw Ow : Type}
   have hearly' : c'.early = c.early := by rw [hc'shape]; exact hearly5
   have htk2 : FinTailKeep c2 c' := by
     rw [hc'shape]; rw [hc5shape]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    constructor <;> rfl
   obtain ⟨hgen, hends, hncl', hnl', hnow', hdef', hadv'⟩ :=
     peerFin_go_row_fields (bufLaw laws) (runsLaw laws) env hopen hr' hm hpass hsyn' hack' hgo hrun
       (by rw [hrecv']; exact env.next_lim)
@@ -2113,7 +2126,7 @@ theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
   refine TcpLayerTopCloseArrivalRoute.arrive_close_transport now b rel hphase3 fun unicast => ?_
   let now1 : U64 := arrivalClock s now
   let t : Nat := (tcpHostForm config.receive_bytes key).clock l now
-  have hnow1_eq : now1.val = max now.val s.clock.val := arrivalClock_val s now
+  have hnow1_eq : now1.val = max (callTime now) s.clock.val := arrivalClock_val s now
   have hclk_le : s.clock.val ≤ now1.val := by omega
   have hnow1_t : now1.val = t := by
     show now1.val = (tcpHostForm config.receive_bytes key).clock l now
@@ -2140,12 +2153,12 @@ theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
   let L : List (CallsEv Msg) := l ++ [.clockTick t]
   obtain ⟨relPlusClk, atC, onC⟩ := tcpTopInvPlus_clock_step now relPlus
-  have hobs : TcpObsEq mem s1 (if now > s.clock then { s with clock := now } else s) := by
-    have hrows : (if now > s.clock then { s with clock := now } else s).rows = s.rows := by
-      split <;> rfl
+  have hobs : TcpObsEq mem s1 (TcpLayerStepClock.stepped s now) := by
+    have hrows : (TcpLayerStepClock.stepped s now).rows = s.rows := by
+      unfold TcpLayerStepClock.stepped; split <;> rfl
     refine ⟨?_, ?_, ?_⟩
-    · dsimp only [s1, now1, arrivalClock]
-      by_cases hgt : now > s.clock <;> simp only [hgt, ↓reduceIte]
+    · dsimp only [s1, now1, arrivalClock, TcpLayerStepClock.stepped]
+      by_cases hgt : TcpLayerStepClock.clockAt now > s.clock <;> simp only [hgt, ↓reduceIte]
     · rw [hrows]; exact hsame.1
     · intro j; rw [hrows]; exact hsame.2 j
   have relPlus1 : TcpTopInvPlus mem laws config key s1 L h :=
@@ -2157,6 +2170,7 @@ theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
         (TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes) (key := key) l now) rfl
     unfold Machines.Rfc.clock
     rw [latestClock]
+    have := TcpLayerStepClock.callTime_le now1
     omega
   have hle : row.now.val ≤ now1.val :=
     Nat.le_trans (rel.clock_inv.row_now_le i row hslot) hclk_le
@@ -2273,11 +2287,8 @@ theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
     (Or.inr hfin_u8)
     (open_data_state_ne openRow).2.2.2.1
   dsimp only at hroute
-  have hclk1 : Tcp.step_clock mem s1 now1 = ok (now1, { s1 with clock := now1 }) := by
-    rw [TcpLayerStepClock.step_clock_ite]
-    have hng : ¬ (now1 > s1.clock) := Nat.lt_irrefl _
-    simp only [hng, ↓reduceIte]
-    rfl
+  have hclk1 : Tcp.step_clock mem s1 now1 = ok (now1, { s1 with clock := now1 }) :=
+    TcpLayerStepClock.step_clock_at_clock mem rfl
   have hfind1 : Tcp.find_for mem { s1 with clock := now1 } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some i) :=
     TcpLayerTopDataTake.find_for_congr mem s { s1 with clock := now1 } net _ _ hsame.1 hsame.2 _ hfind
@@ -2368,7 +2379,7 @@ theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
         ⟨i, row0, hslot1b, h4t0, hpair_eq⟩⟩
       hchallenge
       (fun net' hnet' => by rw [hnet_pair] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvR)
-      (by change now1.val = max now1.val now1.val; rw [Nat.max_self])
+      (by change now1.val = max (Machines.callTime now1) now1.val; exact (TcpLayerStepClock.max_callTime_self now1).symm)
       rfl rfl rfl rfl rfl rfl hadvice rfl rfl (hcount.trans ecount.symm)
       (fun j hj => (hotherF j hj).trans (hup.other j hj).symm) hrowF
       rfl rfl (by show TcpLayerTopCloseSpec.resetOwes row0.reset = false; rw [hnr]; rfl) rfl
@@ -2483,7 +2494,7 @@ theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
         ⟨i, row0, hslot1b, h4t0, hpair_eq⟩⟩
       hchallenge
       (fun net' hnet' => by rw [hnet_pair] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvN)
-      (by change now1.val = max now1.val now1.val; rw [Nat.max_self])
+      (by change now1.val = max (Machines.callTime now1) now1.val; exact (TcpLayerStepClock.max_callTime_self now1).symm)
       rfl rfl rfl rfl rfl hrep hadvice rfl rfl (hcount.trans ecount.symm)
       (fun j hj => (hotherF j hj).trans (hup.other j hj).symm) hrowF
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -2554,7 +2565,7 @@ theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
       exact below_of_dgArrival h proto dg haddr hnet hbytes rfl rfl hrem_a.symm hloc_a.symm
     obtain ⟨relS, atS, onS⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (hss := Or.inl (TcpLayerTopCloseArrivePeerFin.open_data_state_ne openRow).2.2.2.2) rel1b hR
       hRows hNb hDue hslot1b h4t0 hcs_eq hmatch hb hout
-      (by change now1.val = max now1.val now1.val; rw [Nat.max_self]) rfl rfl rfl rfl rfl hrep'
+      (by change now1.val = max (Machines.callTime now1) now1.val; exact (TcpLayerStepClock.max_callTime_self now1).symm) rfl rfl rfl rfl rfl hrep'
       hadv' rfl rfl hcnt' hother' hat'
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ := take_general_open_ticked mem laws s1
       net bytes sy (dgCeBit dg) now1 now1 hdec hseg hign_seg hfind1 ⟨n1, hcount1, hi1, hread1⟩

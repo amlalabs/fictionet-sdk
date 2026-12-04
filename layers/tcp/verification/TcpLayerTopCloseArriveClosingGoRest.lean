@@ -10,6 +10,7 @@ import TcpLayerTopDataGeneralEnvTraceSyn
 import TcpLayerTopSndShift
 import TcpLayerTopDataGeneralGoAckBounds
 import TcpLayerTopStreamClosedRx
+import TcpLayerTopSackNewestFin
 
 /-! # The rest of the processed CLOSING or LAST-ACK row (`TcpLayerTopCloseArriveClosingGoRest`)
 
@@ -1024,7 +1025,7 @@ structure CloseGoOpenFields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
 /-- The row parts a CLOSING or LAST-ACK ACK arrival may change (`close_go_rowMatchesInc`):
 every part but those `CloseGoKeep` keeps. -/
 def closeGoChanged : List TcpLayerTopFrame.Part :=
-  [.state, .bound, .reopenFromTw, .offerTs, .ecnEnabled, .ecnState, .sendUna, .sendNext, .sendWindow, .sendWl, .sendMaxWindow, .sendBuffer, .recvColdTs, .sendColdTs, .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed, .retransState, .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard, .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn, .crossing]
+  [.state, .bound, .reopenFromTw, .offerTs, .ecnEnabled, .ecnState, .sendUna, .sendNext, .sendWindow, .sendWl, .sendMaxWindow, .sendBuffer, .recvColdTs, .sendColdTs, .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed, .retransState, .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard, .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn, .crossing, .resend]
 
 /-- The groups of log observers a CLOSING or LAST-ACK ACK arrival keeps: the record
 names and the bytes sent (an arrival and its reactions send nothing). -/
@@ -1138,6 +1139,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   have e_cu : c'.recv_cold.urgent_signaled = c.recv_cold.urgent_signaled ∧
       c'.recv_cold.consumed = c.recv_cold.consumed := by rw [k.recv_cold]; exact ⟨rfl, rfl⟩
   have e_cf : c'.recv_cold.early_fin = c.recv_cold.early_fin := by rw [k.recv_cold]
+  have e_cl : c'.recv_cold.early_last = c.recv_cold.early_last := by rw [k.recv_cold]
   have hProbeAt : c'.retrans.probe_at = c.retrans.probe_at := by
     obtain ⟨-, -, -, -, -, t_retrans, -⟩ :=
       TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin hseg hrst hsyn
@@ -1150,7 +1152,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     all_goals first
       | exact (hp (by decide)).elim
       | simp only [TcpLayerTopFrame.Part.Same, hProbeAt, k.ends, k.now, k.opened, k.agreed, k.iss, k.max,
-          k.fin, k.recv, k.recv_buffer, k.early, e_cu, e_cf, k.nagle, k.settings,
+          k.fin, k.recv, k.recv_buffer, k.early, e_cu, e_cf, e_cl, k.nagle, k.settings,
           k.user_timeout_ms, k.keep_alive_ms, k.tos, k.hop_limit, k.repair, k.idle,
           Nat.le_refl, and_self]
   have hlog : ∀ o ∈ closeGoKept, o.Kept nm l inc (l ++ r)
@@ -1174,6 +1176,22 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
           rfl
   refine TcpLayerTopFrame.rowMatchesInc_frame hm hb closeGoChanged hrow closeGoKept hlog ?_
   frame_rest
+  case early_last_newest =>
+    -- the peer's FIN is consumed: the arrival names no newest octet
+    refine TcpLayerTopSackNewest.earlyLastNewest_of_none fun y hy _ => ?_
+    have hnss : c.state ≠ .SynSent := by rcases hst with h | h | h <;> rw [h] <;> exact nofun
+    obtain ⟨rs1, hrs1, -, hrfd, -⟩ := hm.rcv_sync hft hnss
+    rw [env.rcv] at hrs1
+    obtain rfl := Option.some.inj hrs1
+    have hfinAt := TcpLayerTopCloseArriveTwSpec.receiveState_fin_of_finDone htr.events_ok env.rcv
+      (hrfd.trans hrfin)
+    have hy' : newestOctet inc.agreed (inc.proto ++ [.received x] ++ proj es) y = true := by
+      rw [← hproto]; exact hy
+    rw [TcpLayerTopSackNewest.newestOctet_append_nonrx _ _ _
+        (fun e he => by obtain ⟨t, rfl⟩ := hws e he; rfl),
+      TcpLayerTopSackNewest.newestOctet_snoc_received_finDone _ _ x env.rcv hfinAt env.peer_syn
+        (by rw [hnxt, env.rcv_next]; rfl)] at hy'
+    cases hy'
   case probe_at_sync =>
     have hft' : HasFourTuple c'.state := by
       rcases k.state with h | h | h | h <;> rw [h] <;> trivial

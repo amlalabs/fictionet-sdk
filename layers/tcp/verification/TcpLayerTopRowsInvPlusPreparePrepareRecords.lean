@@ -65,7 +65,7 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus
     (offer : let r := tcpHostForm config.receive_bytes key
       ∀ current prior i, TcpTopInvPlus mem laws config key current (l ++ prior) h →
       r.At (r.clock l now) prior → i < count →
-      ∃ length next events, Tcp.offer mem current i now = ok (length, next) ∧
+      ∃ length next events, Tcp.offer mem current i (TcpLayerStepClock.clockAt now) = ok (length, next) ∧
         TcpTopInvPlus mem laws config key next ((l ++ prior) ++ events) h ∧
         r.At (r.clock l now) events ∧
         OnTime r (l ++ prior) events (r.clock l now) (r.clock l now) ∧
@@ -87,7 +87,7 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus
     refine ⟨[], by simpa only [List.append_nil] using H, ?_, ?_, fun _ impossible => nomatch impossible⟩
     · intro _ member; cases member
     · intro recoverable; simpa only [List.append_nil] using recoverable
-  let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+  let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   obtain ⟨clockPlus, clockAt, clockOnTime⟩ := step_clock_plus now H
   have clocked : Ready none (stepped s now) :=
     ⟨clockEvents, clockPlus, clockAt, clockOnTime, fun _ impossible => nomatch impossible⟩
@@ -100,7 +100,7 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus
     exact ⟨clockEvents, keptPlus, clockAt, clockOnTime, fun _ impossible => nomatch impossible⟩
   have advance (current : Tcp M Bf Rn Rw Ow) (i : Usize)
       (ready : Ready none current) (inside : i < count) :
-      ∃ length next, Tcp.offer mem current i now = ok (length, next) ∧ Ready length next := by
+      ∃ length next, Tcp.offer mem current i (TcpLayerStepClock.clockAt now) = ok (length, next) ∧ Ready length next := by
     obtain ⟨prior, priorPlus, priorAt, priorOnTime, _⟩ := ready
     obtain ⟨length, next, events, run, kept, timed, onTime, selected⟩ :=
       offer current prior i priorPlus priorAt inside
@@ -156,7 +156,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus
     ∃ events, TcpTopInvPlus mem laws config key current (l ++ events) h ∧
       r.At time events ∧ OnTime r l events time time
   let clocked := stepped s now
-  let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+  let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   obtain ⟨clockPlus, clockAt, clockOnTime⟩ := step_clock_plus now H
   have initial : Ready clocked := ⟨clockEvents, clockPlus, clockAt, clockOnTime⟩
   have clockedCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count clocked.rows =
@@ -209,7 +209,7 @@ theorem prepare_records_of_offers_at_prior_plus
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h)
     (count : Usize) (counted : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (offer : let r := tcpHostForm config.receive_bytes key
-      ∀ asked current prior i, (asked = now ∨ asked = effNow s now) →
+      ∀ asked current prior i, (asked = TcpLayerStepClock.clockAt now ∨ asked = effNow s now) →
       TcpTopInvPlus mem laws config key current (l ++ prior) h →
       r.At (r.clock l now) prior → i < count →
       ∃ length next events, Tcp.offer mem current i asked = ok (length, next) ∧
@@ -228,7 +228,7 @@ theorem prepare_records_of_offers_at_prior_plus
           dsimp only
           intro current prior i sound priorAt inside
           obtain ⟨length, next, events, run, kept, timed, onTime⟩ :=
-            offer now current prior i (Or.inl rfl) sound priorAt inside
+            offer (TcpLayerStepClock.clockAt now) current prior i (Or.inl rfl) sound priorAt inside
           exact ⟨length, next, events, run, kept, timed, onTime, fun _ _ => trivial⟩)
     exact ⟨header, after, events, run, kept, timed, onTime⟩
   · have positive : 0 < s.owed_len.val :=

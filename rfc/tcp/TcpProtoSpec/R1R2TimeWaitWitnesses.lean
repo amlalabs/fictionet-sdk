@@ -302,7 +302,7 @@ and the fourth is answered by the close. -/
 theorem r2_500ms_fourth_timeout_r2_ok :
     R2Ok ecfgR agreed r2PosTr := by
   refine ⟨?_, ?_⟩
-  · intro j z n hz _ y hoz _ r2 hth
+  · intro j z n hz _ y hoz _ _ r2 hth
     have hlt : j < 15 := (List.getElem?_eq_some_iff.1 hz).1
     rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨
         j = 10 ∨ j = 11 ∨ j = 12 ∨ j = 13 ∨ j = 14 by omega) with

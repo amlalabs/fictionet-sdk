@@ -168,7 +168,7 @@ private theorem ip_expire_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunfq : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (heff_ge : s.host.now.val ≤ eff.val)
+    (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (hat : atIdx.val < s.reasm.count.val)
     (hscan : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss →
       ∀ j < atIdx.val, ∀ (hj : j < ss.val.length),
@@ -271,7 +271,7 @@ private theorem ip_expire_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     cases hv : (ss.val[atIdx.val]'hvl).key.version with
     | V4 =>
       obtain ⟨h1, r1, owe, hend, hstep, hinv1, hcnt1, _, _, hnow1, _, hww1, hcnt_h1, hlen_h1, hsz_owe, hslots1⟩ :=
-        end_slot4_spec mem c e4 e6 g4 g6 s q hinv atIdx eff heff_ge hat ss bs hss hbs hvl hsl_act hv r_ent hmem
+        end_slot4_spec mem c e4 e6 g4 g6 s q hinv atIdx eff heff_ge heff_lt hat ss bs hss hbs hvl hsl_act hv r_ent hmem
           hmatch hunf hexp_rfc
       refine ⟨⟨h1, r1⟩, _, [.expireReasm4 eff.val (keyOf (ss.val[atIdx.val]'hvl).key) owe], hbind _ hend,
         hinv1, reasmV6Inv_filter hinv6 _, hcnt1, hww1, hcnt_h1, (by simp [hnow1]), (fun h => by cases h),
@@ -282,7 +282,7 @@ private theorem ip_expire_step {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         ⟨⟨owe, rfl, hsz_owe⟩, rfl⟩⟩
     | V6 =>
       obtain ⟨h1, r1, owe, hend, hstep, hinv1, hcnt1, _, _, hcore1, hlen_h1, hsz_owe, hslots1⟩ :=
-        end_slot6_spec mem c e4 e6 g4 g6 s q hinv hinv6 atIdx eff heff_ge hat ss bs hss hbs hvl hsl_act hv r_ent hmem
+        end_slot6_spec mem c e4 e6 g4 g6 s q hinv hinv6 atIdx eff heff_ge heff_lt hat ss bs hss hbs hvl hsl_act hv r_ent hmem
           hmatch hunf hexp_rfc
       rcases hcore1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hnow1, _, hww1, _, _, hcnt_h1⟩
       refine ⟨⟨h1, r1⟩, _, [.expireReasm6 eff.val (keyOf (ss.val[atIdx.val]'hvl).key) owe], hbind _ hend,
@@ -327,6 +327,7 @@ private theorem ip_expire_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm →
       (∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z) →
       s.host.now.val ≤ eff.val →
+      eff.val < U64.max →
       (∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss →
         ∀ j < atIdx.val, ∀ (hj : j < ss.val.length),
           (ss.val[j]'hj).phase.isActive = true →
@@ -354,19 +355,19 @@ private theorem ip_expire_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
           (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some eff.val) ∧
         Grows q q1
-  | 0, s, q, atIdx, hfuel, hat_le, hinv, hinv6, hunfq, heff_ge, hscan => by
+  | 0, s, q, atIdx, hfuel, hat_le, hinv, hinv6, hunfq, heff_ge, heff_lt, hscan => by
     have hat_eq : atIdx.val = s.reasm.count.val := by omega
     have hcond_f : ¬ (atIdx < s.reasm.count) := by scalar_tac
     refine ⟨s, q, [], by rw [Ip.expire_loop]; simp only [hcond_f, ↓reduceIte]; rfl,
       hinv, hinv6, rfl, rfl, fun _ => rfl, fun h => absurd rfl h, by simp, by simp,
       fun _ hm => hm, fun ss1 hss1 j hj hjlen hact => hscan ss1 hss1 j (by omega) hjlen hact, .nil rfl,
       (fun _ h => nomatch h), grows_refl q⟩
-  | fuel + 1, s, q, atIdx, hfuel, hat_le, hinv, hinv6, hunfq, heff_ge, hscan => by
+  | fuel + 1, s, q, atIdx, hfuel, hat_le, hinv, hinv6, hunfq, heff_ge, heff_lt, hscan => by
     by_cases hcond : atIdx < s.reasm.count
     · have hat_lt : atIdx.val < s.reasm.count.val := by scalar_tac
       obtain ⟨s1, q1, es1, hstep_ok, hinv1, hinv6_1, hcnt1, hww1, hcnt_h1, hnow1_le,
         hstep_nil, hnow1_cons, hact1, hlen1, hsub1, hscan1, hruns1, hio1, hgrow1⟩ :=
-        ip_expire_step mem c e4 e6 g4 g6 s q eff atIdx hinv hinv6 hunfq heff_ge hat_lt hscan
+        ip_expire_step mem c e4 e6 g4 g6 s q eff atIdx hinv hinv6 hunfq heff_ge heff_lt hat_lt hscan
       obtain ⟨at1, hat1_ok, hat1_val⟩ := ok_of_spec
         (Usize.add_spec (x := atIdx) (y := 1#usize) (by scalar_tac))
       have hat1_v : at1.val = atIdx.val + 1 := by
@@ -375,7 +376,7 @@ private theorem ip_expire_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       obtain ⟨s2, q2, es2, hloop2, hinv2, hinv6_2, hww2, hcnt2, hnil2, hcons2, hact2, hlen2, hsub2, hscan2, hruns2, hio2, hgrow2⟩ :=
         ip_expire_loop_spec mem c e4 e6 g4 g6 eff fuel s1 q1 at1
           (by rw [hcnt1, hat1_v]; omega) (by rw [hcnt1, hat1_v]; omega)
-          hinv1 hinv6_1 (fun e he => hunfq e (hsub1 e he)) hnow1_le (by rw [hat1_v]; exact hscan1)
+          hinv1 hinv6_1 (fun e he => hunfq e (hsub1 e he)) hnow1_le heff_lt (by rw [hat1_v]; exact hscan1)
       have hrun_full : Ip.expire_loop mem s eff atIdx = ok (ipTuple s2) := by
         obtain ⟨ssx, bsx, hvlx, bx, hssx, hbsx, hexp_okx, _⟩ :=
           reasm_expired_spec mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm atIdx eff hinv.reasm hat_lt
@@ -423,7 +424,7 @@ theorem ip_expire_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunfq : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (heff_ge : s.host.now.val ≤ eff.val) :
+    (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max) :
     ∃ s1 q1, ∃ es : List Whole.Ev,
       Ip.expire mem s eff = ok s1 ∧
       IpInv mem c e4 e6 g4 g6 s1 q1 ∧
@@ -450,10 +451,10 @@ theorem ip_expire_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       Grows q q1 := by
   obtain ⟨s1, q1, es, hloop, hinv1, hinv6_1, hww1, hcnt1, hnil1, hcons1, hact1, hlen1, hsub1, hscan1, hruns1, hio1, hgrow1⟩ :=
     ip_expire_loop_spec mem c e4 e6 g4 g6 eff s.reasm.count.val s q 0#usize
-      (by simp) (by simp) hinv hinv6 hunfq heff_ge (fun _ _ j hj => by simp at hj)
+      (by simp) (by simp) hinv hinv6 hunfq heff_ge heff_lt (fun _ _ j hj => by simp at hj)
   have hexp_ok : Ip.expire mem s eff = ok s1 := by
     unfold Ip.expire
-    rw [hloop, bind_ok]
+    rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, hloop, bind_ok]
     rfl
   -- every reassembly that remains is not yet due
   have hndue : ∀ kr ∈ q1.reasm, eff.val < kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 := by

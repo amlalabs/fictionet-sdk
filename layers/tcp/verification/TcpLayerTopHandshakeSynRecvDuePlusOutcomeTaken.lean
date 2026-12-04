@@ -187,7 +187,7 @@ theorem synRecv_of_outcome_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memor
       (fun rs' hrs' => by rw [env.rcv] at hrs'; obtain rfl := Option.some.inj hrs'; rfl)
       hxt hb hfits hretR hdisp checkedThrottle
       (fun net' hnet' => by rw [hnet] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecv)
-      (by show s2.clock.val = max now.val s.clock.val; rw [F.clock2]; exact F.eff_eq)
+      (by show s2.clock.val = max (callTime now) s.clock.val; rw [F.clock2]; exact F.eff_eq)
       F.owed F.owed_start F.owed_len F.key_eq F.turn
       (by
         show (row.reports.pending || s2.reports_owed) = s.reports_owed
@@ -255,7 +255,7 @@ theorem synRecv_of_outcome_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memor
       (by rw [env.phase]; intro h0; cases h0) hcs_nm hm rfl
       hxt hb hfits hretR hdisp (by simp [ChallengeArrivalOk, openRx])
       (fun net' hnet' => by rw [hnet] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecv)
-      (by show s2.clock.val = max now.val s.clock.val; rw [F.clock2]; exact F.eff_eq)
+      (by show s2.clock.val = max (callTime now) s.clock.val; rw [F.clock2]; exact F.eff_eq)
       F.owed F.owed_start F.owed_len F.key_eq F.turn rfl
       F.advice_owed F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) (F.back_at _)
       rfl rfl (by show (match row.reset with | .None => false | .Owed _ _ _ _ _ _ _ => true) = false; rw [hlive])

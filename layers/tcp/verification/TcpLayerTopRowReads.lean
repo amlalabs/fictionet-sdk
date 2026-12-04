@@ -282,6 +282,13 @@ pending; SEND is refused after CLOSE). -/
 def ClosingNoText {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.state = .Closing → row.send.una = row.send.iss → row.send_buffer.len = 0#usize
 
+/-- A CLOSING or TIME-WAIT row holds no out-of-order runs: `arrive_fin` clears them when it takes
+the peer's FIN (RFC 9293 section 3.10.7.4, eighth check), CLOSING and TIME-WAIT take no text
+(seventh check: the FIN has been received), and the ACK of our FIN moves CLOSING to TIME-WAIT
+without touching them. So no segment of such a row carries SACK blocks (`sack_blocks_cap`). -/
+def ClosingTwEarly {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
+  row.state = .Closing ∨ row.state = .TimeWait → row.early.len = 0#usize
+
 /-- The congestion state of a SYN-RECEIVED row before the ACK of its SYN,ACK:
 the congestion SMSS is the effective send MSS, no fast recovery and no previous
 loss window. `agree` (the peer's SYN) and `accept_syn` open the congestion state
@@ -389,6 +396,24 @@ def SynAckAckOwed {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop 
   SynUnackedState row.state → row.send.una = row.send.iss →
     Reply.synAck ∈ owedReplies inc.agreed inc.proto →
     row.send.max = row.send.iss ∨ row.ack_owed = true
+
+/-- The first <SYN,ACK> after a crossing SYN (`send_cold.first_syn_ack`, which `plan_row` exempts
+from R2: RFC 9293 section 3.10.7.3, R2 counts transmissions of the same segment). In SYN-RECEIVED,
+FIN-WAIT-1 and CLOSING with our SYN gone and unacknowledged (ISS = SND.UNA < SND.MAX), a
+<SYN,ACK> the log owes answers the crossing SYN taken in SYN-SENT (the only arrival that demands
+one after our SYN went), so the row has it `Owed`; and while it is `Owed` the row is past
+SYN-SENT, and in those states with our SYN unacknowledged no <SYN,ACK> of ours has gone. The
+crossing SYN sets it (`arrive_syn_sent`), any segment sent answers the owed <SYN,ACK>
+(`owedStep`), a sent <SYN,ACK> clears it (`Conn::sent`), and every new incarnation starts with it
+`Gone` (`start_sending`). -/
+def FirstSynAckOwed {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
+  HasFourTuple row.state →
+    (SynUnackedState row.state → row.send.una = row.send.iss →
+      row.send.iss.val < row.send.max.val → Reply.synAck ∈ owedReplies inc.agreed inc.proto →
+      row.send_cold.first_syn_ack = conn.FirstSynAck.Owed) ∧
+    (row.send_cold.first_syn_ack = conn.FirstSynAck.Owed → row.state ≠ .SynSent ∧
+      (SynUnackedState row.state → row.send.una = row.send.iss →
+        (ourSyns inc.proto).any (·.isSynAck) = false))
 
 /-- The values read when choosing the ISS for an unsent SYN. The first handoff
 can be armed only after the ISS is seated. A timeout on the deferred SYN can
@@ -613,6 +638,8 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   syn_timers_quiet : SynTimersQuiet row
   timer_resend_cursor : TimeoutResendCursor row
   cwnd_floor : CwndFloor row
+  first_syn_ack : FirstSynAckOwed row inc
+  closing_tw_early : ClosingTwEarly row
 
 section
 variable {Bf Rn : Type}
@@ -620,58 +647,6 @@ variable {Bf Rn : Type}
 theorem four_of_timeWait {row : conn.Conn Bf Rn} (h : row.state = .TimeWait) :
     HasFourTuple row.state := by
   rw [h]; trivial
-
-/-- A row without a four-tuple (CLOSED or LISTEN) has every row read. -/
-theorem RowReads.of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : ¬ HasFourTuple row.state) : RowReads row inc where
-  ka_off_probes four := absurd four h
-  tw_probes_zero tw := absurd (four_of_timeWait tw) h
-  ecn_off_quiet four := absurd four h
-  ecn_may_mark four := absurd four h
-  tw_no_handoff tw := absurd (four_of_timeWait tw) h
-  challenge_sync four := absurd four h
-  syn_sent st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
-  probe_sync four := absurd four h
-  crossing_taken st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
-  crossing_awaited st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
-  unsent_wnd st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
-  unsent_crossing st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
-  awaited_syns st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
-  reopened_settled st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
-  fin_ack_owed four := absurd four h
-  awaited_fresh st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
-  synrecv_max st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
-  awaited_open st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
-  awaited_quiet st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
-  syn_unseen _ := TcpLayerTopRowSynUnacked.unseen_of_not_four h
-  synack_head four := absurd four h
-  shift_off four := absurd four h
-  closing_no_text st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
-  synack_ack st _ := absurd (show HasFourTuple row.state by
-    rcases st with st | st | st <;> rw [st] <;> trivial) h
-  seat_reads st := absurd (show HasFourTuple row.state by
-    rcases st with st | st <;> rw [st] <;> trivial) h
-  isn_due_passive st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
-  syn_recv_unheld st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
-  syn_timers_quiet st := absurd (show HasFourTuple row.state by
-    rcases st with st | st <;> rw [st] <;> trivial) h
-  syn_recv_fresh st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
-  rto_armed four := absurd four h
-  syn_recv_lost st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
-  fw1_syn_cong st := absurd (show HasFourTuple row.state by
-    rcases st with st | st <;> rw [st] <;> trivial) h
-  recv_fin_state := ⟨fun st => absurd (show HasFourTuple row.state by rw [st]; trivial) h,
-    fun st => absurd (show HasFourTuple row.state by rw [st]; trivial) h⟩
-  fin_past_iss four := absurd four h
-  fast_una_le four := absurd four h
-  cwnd_le_largest four := absurd four h
-  fast_recover_lt_ru four := absurd four h
-  timer_resend_cursor four := absurd four h
-  iss_guard st := absurd (show HasFourTuple row.state by
-    rcases st with st | st | st | st <;> rw [st] <;> trivial) h
-  syn_sent_timeout st := absurd (show HasFourTuple row.state by rw [st]; trivial) h
-  mss_pos four := absurd four h
-  cwnd_floor four := absurd four h
 
 /-! ## `syn_unseen` and `synack_head` -/
 

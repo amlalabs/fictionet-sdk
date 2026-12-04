@@ -1,4 +1,5 @@
 import TcpLayerTopFrameReads
+import TcpLayerTopSackNewest
 import TcpLayerStepClock
 import TcpLayerTopStreamClosed
 import TcpLayerTopStreamClosedTim
@@ -192,7 +193,7 @@ entries. The timer, congestion, ECN and Karn fields use their own step facts. -/
 def backoffKept : List Obs :=
   [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns,
     .stateFlags, .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .stall,
-    .pfx, .pathRoom, .ackAllowance, .listenCarried, .settingsRead, .probeLatch]
+    .pfx, .pathRoom, .ackAllowance, .listenCarried, .settingsRead, .probeLatch, .newest]
 
 theorem backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool)
@@ -224,6 +225,12 @@ theorem backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     apply settingsReads_append_noSettings
     intro entry member
     rcases mem_backoff member with rfl | ⟨c, rfl⟩ | rfl | rfl | rfl <;> rfl
+  case newest =>
+    intro y h
+    cases cr
+    · exact h
+    · rwa [show cwOpt true t inc.proto = inc.proto ++ [.cwndReduced t] from rfl,
+        TcpLayerTopSackNewest.newestOctet_snoc_nonrx _ _ _ rfl] at h
   case probeLatch =>
     cases cr
     · exact id
@@ -396,12 +403,14 @@ theorem ack_owed_read_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} 
     have hle := (allow four nonsyn).1
     omega
 
-/-- A timeout keeps an owed ACK and puts an owed SYN,ACK back at ISS. -/
+/-- A timeout keeps an owed ACK and puts an owed SYN,ACK back at ISS. It owes no `.ackData`:
+that is owed only with nothing outstanding. -/
 theorem owed_sync_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} {inc' : Inc Msg}
     (unchanged : ∀ p, p ∉ TcpLayerTopTimersTickRtoShape.backoffChangedParts → p.Same r row)
     (issUna : r.send.iss.val ≤ r.send.una.val) (unaNext : r.send.una.val ≤ r.send.next.val)
     (keepOwed : r.ack_owed = true → row.ack_owed = true)
     (next : row.send.next = (if r.send.una = r.send.iss then r.send.iss else r.send.una))
+    (outstanding : r.send.una.val < r.send.max.val)
     (before : Fld.owed_sync.holds lwB lwE l' nm r inc') :
     Fld.owed_sync.holds lwB lwE l' nm row inc' := by
   have state : row.state = r.state := unchanged .state (by decide)
@@ -410,9 +419,10 @@ theorem owed_sync_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} {inc
   have iss : row.send.iss = r.send.iss := unchanged .sendIss (by decide)
   simp only [Fld.holds, state, recvNext, recvEdge, iss]
   intro four reply member
-  rcases before four reply member with ⟨n, received, ack, seq⟩ | ⟨data, ack⟩ | ⟨syn, oldNext⟩
+  rcases before four reply member with ⟨n, received, ack, seq⟩ | ⟨-, -, sent⟩ | ⟨syn, oldNext⟩
   · exact Or.inl ⟨n, received, keepOwed ack, seq⟩
-  · exact Or.inr (Or.inl ⟨data, keepOwed ack⟩)
+  · have same := congrArg UScalar.val sent.2.1
+    omega
   · have synUna : r.send.una = r.send.iss := by
       apply UScalar.eq_of_val_eq
       rw [oldNext] at unaNext
@@ -1922,7 +1932,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     · intro openWindow on
       simpa only [openWindow, on, Bool.false_eq_true, ↓reduceIte] using cwr
   case owed_sync =>
-    refine owed_sync_backoff unchanged issUna unaNext ackOwed next (oldOnNewLog ?_)
+    refine owed_sync_backoff unchanged issUna unaNext ackOwed next outstanding (oldOnNewLog ?_)
     intro o mem
     simp [Fld.logReads] at mem
     subst o
@@ -3385,7 +3395,7 @@ theorem arrival_due_tick_records {s : Tcp M Bf Rn Rw Ow}
     (deferred : TickDeferredReceipt laws config key) :
     let eff := TcpLayerStepClock.effNow s now
     let clocked := TcpLayerStepClock.stepped s now
-    let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ closed after current events cs',
       Tcp.step_clock mem s now = ok (eff, clocked) ∧
       Tcp.tick_row_for_take mem clocked i eff = ok (closed, after) ∧
@@ -3479,8 +3489,8 @@ theorem offer_after_tick_records_cs {s : Tcp M Bf Rn Rw Ow} {now : U64}
     (inputs : TickRecordInputsCs laws config key cs i r s.clock)
     (deferred : TickDeferredReceipt laws config key) :
     ∃ ticked planned back,
-      Tcp.offer_after_tick mem s i now s.clock =
-        TcpLayerTopTimersProgress.offerTail mem ticked i now planned back ∧
+      Tcp.offer_after_tick mem s i (TcpLayerStepClock.clockAt now) s.clock =
+        TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned back ∧
       SlotSome mem ticked i planned ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows i = ok (some planned, back) ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem s ticked i ∧
@@ -3515,8 +3525,8 @@ theorem offer_after_tick_records {s : Tcp M Bf Rn Rw Ow} {now : U64}
     (inputs : TickRecordInputs laws config key cs i r s.clock)
     (deferred : TickDeferredReceipt laws config key) :
     ∃ ticked planned back,
-      Tcp.offer_after_tick mem s i now s.clock =
-        TcpLayerTopTimersProgress.offerTail mem ticked i now planned back ∧
+      Tcp.offer_after_tick mem s i (TcpLayerStepClock.clockAt now) s.clock =
+        TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned back ∧
       SlotSome mem ticked i planned ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows i = ok (some planned, back) ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem s ticked i ∧
@@ -3543,9 +3553,9 @@ theorem offer_due_records_cs {s : Tcp M Bf Rn Rw Ow}
     (deferred : TickDeferredReceipt laws config key) :
     let eff := TcpLayerStepClock.effNow s now
     let t := (tcpHostForm config.receive_bytes key).clock l now
-    let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ ticked planned planBack,
-      Tcp.offer mem s i now = TcpLayerTopTimersProgress.offerTail mem ticked i now planned planBack ∧
+      Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned planBack ∧
       SlotSome mem ticked i planned ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows i = ok (some planned, planBack) ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem { s with clock := eff } ticked i ∧
@@ -3572,8 +3582,8 @@ theorem offer_due_records_cs {s : Tcp M Bf Rn Rw Ow}
       writtenRel reads writtenRows writtenNotBefore writtenDue
   have clockedEq : clocked = { written with clock := TcpLayerStepClock.effNow s now } := by
     unfold clocked TcpLayerStepClock.stepped TcpLayerStepClock.effNow
-    change (if now > s.clock then { written with clock := now } else written) =
-      { written with clock := if now > s.clock then now else s.clock }
+    change (if TcpLayerStepClock.clockAt now > s.clock then { written with clock := TcpLayerStepClock.clockAt now } else written) =
+      { written with clock := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock }
     split <;> rfl
   have clockedSlot : SlotSome mem clocked i row := by
     unfold SlotSome
@@ -3586,8 +3596,8 @@ theorem offer_due_records_cs {s : Tcp M Bf Rn Rw Ow}
   obtain ⟨selectedRow, writtenBack, rowRead, rowWrite⟩ := laws.rows.1 written.rows i
   rw [sameRead i, selected] at rowRead
   cases TcpLayerScoreboard.ok_inj rowRead
-  have callAtClock : Tcp.offer_after_tick mem clocked i now clocked.clock =
-      Tcp.offer_after_tick mem written i now (TcpLayerStepClock.effNow s now) := by
+  have callAtClock : Tcp.offer_after_tick mem clocked i (TcpLayerStepClock.clockAt now) clocked.clock =
+      Tcp.offer_after_tick mem written i (TcpLayerStepClock.clockAt now) (TcpLayerStepClock.effNow s now) := by
     rw [clockedEq]
     exact TcpLayerTopTimersProgress.offer_after_tick_clock_update mem now _ rowWrite
   have call := (TcpLayerTopTimersProgress.offer_of_due mem now mutable wake).trans
@@ -3621,9 +3631,9 @@ theorem offer_due_records {s : Tcp M Bf Rn Rw Ow}
     (deferred : TickDeferredReceipt laws config key) :
     let eff := TcpLayerStepClock.effNow s now
     let t := (tcpHostForm config.receive_bytes key).clock l now
-    let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ ticked planned planBack,
-      Tcp.offer mem s i now = TcpLayerTopTimersProgress.offerTail mem ticked i now planned planBack ∧
+      Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned planBack ∧
       SlotSome mem ticked i planned ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut ticked.rows i = ok (some planned, planBack) ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem { s with clock := eff } ticked i ∧
@@ -3893,7 +3903,7 @@ theorem tick_records {s : Tcp M Bf Rn Rw Ow}
       TickRecordInputs laws config key cs i row (TcpLayerStepClock.effNow s now))
     (deferred : TickDeferredReceipt laws config key) :
     let t := (tcpHostForm config.receive_bytes key).clock l now
-    let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ after events cs',
       Tcp.tick mem s now = ok after ∧ after.clock.val = t ∧
       TcpTopRel mem laws config key after (l ++ clockEvents ++ events) h ∧

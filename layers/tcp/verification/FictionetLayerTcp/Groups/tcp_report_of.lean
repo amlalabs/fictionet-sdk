@@ -9,7 +9,7 @@ public import FictionetLayerTcp.Groups.conn_Report
 public import FictionetLayerTcp.Groups.conn_Conn_refresh_has_report
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
-public import FictionetLayerTcp.Groups.Tcp_step_clock
+public import FictionetLayerTcp.Groups.seq_clock_at
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

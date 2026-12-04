@@ -44,7 +44,7 @@ theorem end_slot4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val)
+    (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (hat : atIdx.val < s.reasm.count.val)
     (ss : Slice reasm.Slot) (bs : Slice U8)
     (hss : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss)
@@ -80,7 +80,7 @@ theorem end_slot4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have hsl_slot_eq : ss.val[atIdx.val]'hvl_slot = sl := rfl
   rw [hsl_slot_eq] at hslot_ok
   have hinv_eff : IpInv mem c e4 e6 g4 g6 { s with host := { s.host with now := eff } } q :=
-    ipInv_with_now hinv eff heff_ge
+    ipInv_with_now hinv eff heff_ge heff_lt
   obtain ⟨ss0, bs0, hss0, hbs0, hcnt_le, hblen, hswfs, hheld_m, huniq⟩ := hinv.reasm.wf.memSlices
   rw [hss, Result.ok.injEq] at hss0; subst hss0
   rw [hbs, Result.ok.injEq] at hbs0; subst hbs0
@@ -149,6 +149,7 @@ theorem end_slot4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     · have hto_ok' : v4.timed_out mem { s.host with now := eff } s.reasm atIdx eff = ok h1 := hto_ok
       have hv4' : sl.key.version = .V4 := hv4
       unfold Ip.end_slot
+      rw [call_time_eq, bind_ok, callNow_of_lt heff_lt]
       refine end_bind hslot_ok ?_; refine end_bind hb1_ok ?_
       have hcond_t : (b1 && (sl.head > 0#usize)) = true := by simp [hb1_t, hhd_pos]
       simp only [hcond_t, ↓reduceIte, hv4']
@@ -187,6 +188,7 @@ theorem end_slot4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     refine ⟨h1, r1, [], ?_, hstep, hinv1', hcnt1, hdm1, hhold1, rfl, rfl, rfl, rfl,
       (by show s.host.icmp.len.val ≤ s.host.icmp.len.val + 1; omega), (fun _ h => by cases h), hslices⟩
     unfold Ip.end_slot
+    rw [call_time_eq, bind_ok, callNow_of_lt heff_lt]
     refine end_bind hslot_ok ?_; refine end_bind hb1_ok ?_
     simp only [hcond_f, Bool.false_eq_true, ↓reduceIte, bind_ok]
     exact end_bind hfree_ok rfl
@@ -200,7 +202,7 @@ theorem expire_key4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (key : reasm.Key) (hcanon : KeyCanonical key) (hv4 : key.version = .V4)
-    (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) :
+    (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max) :
     ∃ s1 q0 pre, Ip.expire_key mem s key eff = ok s1 ∧
       ArrivalPre mem c e4 e6 g4 g6 eff.val s s1 q q0 pre ∧
       IpInv mem c e4 e6 g4 g6 s1 q0 ∧
@@ -246,7 +248,7 @@ theorem expire_key4_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       subst hq_eq
       have hv4' : (ss.val[idx.val]'hvl').key.version = .V4 := by rw [hkey_eq]; exact hv4
       obtain ⟨h1, r1, owe, hend, hstep, hinv1, hcnt1, hdm1, hhold1, hnow1, hlim1, _, _, _, _, _⟩ :=
-        end_slot4_spec mem c e4 e6 g4 g6 s q hinv idx eff heff_ge hlt ss bs hss hbs hvl' hsl_act hv4'
+        end_slot4_spec mem c e4 e6 g4 g6 s q hinv idx eff heff_ge heff_lt hlt ss bs hss hbs hvl' hsl_act hv4'
           r_e2 hmem2 hmatch2 (hunf _ hmem2) hexp2
       rw [hkey_eq] at hstep hinv1
       refine ⟨{ host := h1, reasm := r1 }, _, [.expireReasm4 eff.val (keyOf key) owe], ?_,

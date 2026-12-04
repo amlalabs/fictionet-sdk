@@ -9,9 +9,8 @@ use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Recovery, Repair, Resend};
 use crate::conn::{
     COLD_IW, COLD_LIMITED, COLD_RX, CloseReport, Conn, Crossing, DEFAULT_MSS_V4, DEFAULT_MSS_V6,
-    Ecn, Fin, MSS_V4, MSS_V6, Opened, PartialAck, Sack, Scaling, Stamps, State,
+    Ecn, Fin, FirstSynAck, MSS_V4, MSS_V6, Opened, PartialAck, Sack, Scaling, Stamps, State,
 };
-use crate::output::shift_for;
 use crate::seq::{CYCLE, FAR, LIMIT, in_window, le32, lift_seq, lt32, max64, min64, sub0, wire};
 
 /// FIN.
@@ -348,12 +347,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             }
             return Reply::None;
         }
-        self.incarnation.send_cold.crossing =
-            if self.incarnation.send.iss < self.incarnation.send.max {
-                Crossing::Awaited
-            } else {
-                Crossing::Settled
-            };
+        if self.incarnation.send.iss < self.incarnation.send.max {
+            self.incarnation.send_cold.crossing = Crossing::Awaited;
+            self.incarnation.send_cold.first_syn_ack = FirstSynAck::Owed;
+        } else {
+            self.incarnation.send_cold.crossing = Crossing::Settled;
+        }
         self.incarnation.state = State::SynReceived;
         self.refresh_cold_mask();
         self.incarnation.send.next = self.incarnation.send.iss;
@@ -677,7 +676,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.arrive_open(seg, bytes)
         };
         if crossing {
-            self.crossing_syn_ack(&seg, decoded.options.window_scale);
+            self.crossing_syn_ack(&seg);
         }
         reply
     }
@@ -1195,13 +1194,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             & matches!(self.incarnation.send_cold.crossing, Crossing::Awaited)
     }
 
-    /// Apply the first crossed SYN,ACK's window scale and ECN options after
-    /// its arrival marks the crossing `Arrived`. The peer's initial SYN
-    /// decides Timestamp negotiation. A SYN,ACK without ECE set and CWR
-    /// clear turns ECN off (RFC 3168 section 6.1.1).
+    /// Apply the first crossed SYN,ACK's ECN options after its arrival
+    /// marks the crossing `Arrived`. The peer's initial SYN decides Window
+    /// Scale and Timestamps: neither is taken from the crossed SYN,ACK
+    /// (Linux `tcp_parse_options` reads Window Scale only from a SYN taken
+    /// before the connection is synchronized; rfc/tcp/DEVIATIONS.md). A
+    /// SYN,ACK without ECE set and CWR clear turns ECN off (RFC 3168
+    /// section 6.1.1).
     #[cold]
     #[inline(never)]
-    fn crossing_syn_ack(&mut self, seg: &Seg, window_scale: Option<u8>) {
+    const fn crossing_syn_ack(&mut self, seg: &Seg) {
         if !matches!(self.incarnation.send_cold.crossing, Crossing::Arrived) {
             return;
         }
@@ -1209,13 +1211,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if has(seg.flags, SYN) & !(has(seg.flags, ECE) & !has(seg.flags, CWR)) {
             self.incarnation.agreed.ecn = Ecn::Off;
             self.incarnation.ecn.ece_owed = false;
-        }
-        if matches!(self.incarnation.agreed.scaling, Scaling::Off)
-            && let Some(shift) = window_scale
-        {
-            self.incarnation.agreed.send_shift = if shift > 14 { 14 } else { shift };
-            self.incarnation.agreed.receive_shift = shift_for(self.recv_buffer.capacity());
-            self.incarnation.agreed.scaling = Scaling::On;
         }
         self.refresh_cold_mask();
     }
@@ -1919,6 +1914,24 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.finish_fast_recovery(ack);
             self.refresh_cold_mask();
         }
+    }
+
+    /// Whether the SYN,ACK answering a crossing SYN is still to go.
+    #[must_use]
+    pub const fn first_syn_ack_owed(&self) -> bool {
+        matches!(self.incarnation.send_cold.first_syn_ack, FirstSynAck::Owed)
+    }
+
+    /// Whether a planned retransmission with `flags` may go at `now`: the
+    /// first SYN,ACK after a crossing SYN goes whatever R2 says (RFC 9293
+    /// section 3.10.7.3; R2 counts transmissions of the same segment,
+    /// section 3.8.3 (c)), and R2 closes the row at the next timer expiry.
+    /// Any other passes [`check_retrans_r1_r2`](Self::check_retrans_r1_r2).
+    pub(crate) const fn retransmission_allowed(&mut self, flags: u8, now: u64) -> bool {
+        if self.first_syn_ack_owed() & has(flags, SYN) {
+            return true;
+        }
+        self.check_retrans_r1_r2(now)
     }
 
     /// Suppresses a planned retransmission once R2 has been reached: its

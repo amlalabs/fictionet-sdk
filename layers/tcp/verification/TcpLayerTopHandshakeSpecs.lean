@@ -1,6 +1,7 @@
 import TcpLayerTopAssembly
 import TcpLayerStepClock
 import TcpLayerDispatch
+import TcpLayerTopClockFrame
 
 /-! # Phase 1 (`Handshake`) per-function `*_spec` lemmas and no-op steppers
 
@@ -1193,13 +1194,13 @@ theorem unmatchedIcmpOk_insert_empty_host {pre post : List (CallsEv Msg)}
 /-- Step `Kept`, `TcpTopRel`, `At`, and `OnTime` across any single event `ev`
 timed at `r.clock l now` that leaves `toHostLog`, `owedState`, and `pendingReports`
 unchanged. The appended ICMP demultiplexing condition is explicit,
-while advancing `s.clock` to `eff` (`eff.val = max s.clock.val now.val`). -/
+while advancing `s.clock` to `eff` (`eff.val = max s.clock.val (callTime now)`). -/
 theorem step_noop_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (ev : CallsEv Msg)
     (hRel : TcpTopRel mem laws config key s l h)
-    (heff : eff.val = max s.clock.val now.val)
+    (heff : eff.val = max s.clock.val (callTime now))
     (htime : ev.time = some ((tcpHostForm config.receive_bytes key).clock l now))
     (hthl : toHostLog [ev] = [])
     (howed : ∀ st, HostCalls.owedStep st ev = some st)
@@ -1259,7 +1260,7 @@ theorem step_noop_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     rw [hsing, Nat.max_eq_right ht_ge]
   have hclk_eq : eff.val = r.latest (l ++ [ev]) := by
     rw [hlat_eq, heff, hRel.clock_inv.clock_eq]
-    show max (r.latest l) now.val = max now.val (r.latest l)
+    show max (r.latest l) (callTime now) = max (callTime now) (r.latest l)
     exact Nat.max_comm _ _
   have hrec_back : r.Recoverable (l ++ [ev]) (r.latest (l ++ [ev])) → r.Recoverable l (r.latest l) := by
     rintro ⟨tail, hown, hfrom, ⟨cs_t, hreads_t, hack_t, hfin_t⟩, hf2, hf3, hf4⟩
@@ -1338,23 +1339,16 @@ theorem step_noop_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       rw [downs_append, List.flatMap_append]
       exact forall₂_append hRel.kept.down (by simpa using hdown)
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  have hclock' : ClockInv mem laws config.receive_bytes key s' (l ++ [ev]) :=
-    { key_eq := hRel.clock_inv.key_eq
-      non_decreasing := hnd'
-      clock_eq := hclk_eq
-      host_time_le := fun e he ta hta =>
-        Nat.le_trans (hRel.clock_inv.host_time_le e (by rwa [htohl_eq] at he) ta hta) hclk_le
-      owed_cap_pos := hRel.clock_inv.owed_cap_pos
-      owed_cap_ok := hRel.clock_inv.owed_cap_ok
-      owed_len_le := hRel.clock_inv.owed_len_le
-      owed_start_lt := hRel.clock_inv.owed_start_lt
-      turn_bound := hRel.clock_inv.turn_bound
-      deferred_clock := fun hne => Nat.le_trans (hRel.clock_inv.deferred_clock hne) hclk_le
-      row_now_le := fun i row hslot => Nat.le_trans (hRel.clock_inv.row_now_le i row hslot) hclk_le
-      row_ecn_hold_clock := fun i row hslot =>
-        (hRel.clock_inv.row_ecn_hold_clock i row hslot).clock_mono hclk_le
-      row_fresh_isn := fun i row hslot =>
-        (hRel.clock_inv.row_fresh_isn i row hslot).clock_mono hclk_le }
+  have hclock' : ClockInv mem laws config.receive_bytes key s' (l ++ [ev]) := by
+    refine hRel.clock_inv.frame [.log, .clock] ?_ ?_
+    · clock_same
+    · clock_rest
+      case clock_lt_far => show eff.val < seq.FAR.val; rw [heff]; exact hRel.clock_inv.max_call_lt_far now
+      case non_decreasing => exact hnd'
+      case clock_eq => exact hclk_eq
+      case host_time_le =>
+        exact fun e he ta hta =>
+          Nat.le_trans (hRel.clock_inv.host_time_le e (by rwa [htohl_eq] at he) ta hta) hclk_le
   have hqueue' : HostQueueInv mem laws s' (l ++ [ev]) :=
     { owed_match := by rw [howed_eq]; exact hRel.host_queue.owed_match
       deferred_rows_sync := hRel.host_queue.deferred_rows_sync
@@ -1540,7 +1534,7 @@ theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (ev : CallsEv Msg)
     (hRel : TcpTopRel mem laws config key s l h)
-    (heff : eff.val = max s.clock.val now.val)
+    (heff : eff.val = max s.clock.val (callTime now))
     (htime : ev.time = some ((tcpHostForm config.receive_bytes key).clock l now))
     (hthl : toHostLog [ev] = [])
     (howed : ∀ st, HostCalls.owedStep st ev = some st)

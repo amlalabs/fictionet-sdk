@@ -12,6 +12,7 @@ import TcpLayerTopTimersAuxRfc
 
 import TcpLayerTopRowReadsFrame
 import TcpLayerTopRowsInvPlusHostCommon
+import TcpLayerTopClockFrame
 
 /-! # TcpLayerTopRowsInvPlusHost: deferred, with the lowerDeferred first-handoff arming -/
 
@@ -147,7 +148,7 @@ theorem deferred_nothing_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {
         ((tcpHostForm config.receive_bytes key).clock l now) := by
   obtain ⟨hRel1, hAt, hOn⟩ := TcpLayerTopTimersReset.step_clock_rel (mem := mem) (laws := laws)
     (config := config) (key := key) now H.toRel
-  let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+  let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   let s1 := TcpLayerStepClock.stepped s now
   have hdef : (tcpTakes mem).LayerInst.deferred s now = ok s1 := by
     show Tcp.deferred_chosen mem s now = ok s1
@@ -167,7 +168,7 @@ theorem deferred_nothing_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {
       (tcpHostForm config.receive_bytes key).Recoverable l
         ((tcpHostForm config.receive_bytes key).latest l) := by
     dsimp only [es]; split
-    · have hneu : TcpLayerTopCloseLog.Neutral (.clockTick now.val) :=
+    · have hneu : TcpLayerTopCloseLog.Neutral (.clockTick (TcpLayerStepClock.clockAt now).val) :=
         ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h0 => nomatch h0⟩
       exact TcpLayerTopCloseLog.recoverable_drop_neutral config.receive_bytes key hneu
         (fun _ _ h0 => nomatch h0) (by rw [TcpLayerTopCloseLog.latest_append]; exact Nat.le_max_left _ _)
@@ -190,7 +191,7 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
         ((tcpHostForm config.receive_bytes key).clock l now) := by
   obtain ⟨hRel1, hAt, hOn⟩ := TcpLayerTopTimersReset.step_clock_rel (mem := mem) (laws := laws)
     (config := config) (key := key) now H.toRel
-  let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+  let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   let s1 := TcpLayerStepClock.stepped s now
   let s'' : Tcp M Bf Rn Rw Ow :=
     { s1 with
@@ -214,7 +215,7 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
       (tcpHostForm config.receive_bytes key).Recoverable l
         ((tcpHostForm config.receive_bytes key).latest l) := by
     dsimp only [es]; split
-    · have hneu : TcpLayerTopCloseLog.Neutral (.clockTick now.val) :=
+    · have hneu : TcpLayerTopCloseLog.Neutral (.clockTick (TcpLayerStepClock.clockAt now).val) :=
         ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h0 => nomatch h0⟩
       exact TcpLayerTopCloseLog.recoverable_drop_neutral config.receive_bytes key hneu
         (fun _ _ h0 => nomatch h0) (by rw [TcpLayerTopCloseLog.latest_append]; exact Nat.le_max_left _ _)
@@ -224,14 +225,11 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
     have hci1 := hRel1.clock_inv
     have hq1 := hRel1.host_queue
     refine ⟨hRel1.kept,
-      { key_eq := hci1.key_eq, non_decreasing := hci1.non_decreasing, clock_eq := hci1.clock_eq,
-        host_time_le := hci1.host_time_le, owed_cap_pos := hci1.owed_cap_pos,
-        owed_cap_ok := hci1.owed_cap_ok, owed_len_le := hci1.owed_len_le,
-        owed_start_lt := hci1.owed_start_lt, turn_bound := hci1.turn_bound,
-        deferred_clock := fun _ => by change (TcpLayerStepClock.effNow s now).val ≤ s1.clock.val; rw [hs1_clk],
-        row_now_le := hci1.row_now_le
-        row_ecn_hold_clock := hci1.row_ecn_hold_clock
-        row_fresh_isn := hci1.row_fresh_isn },
+      (by
+        refine hci1.frame [.deferredMask, .deferredAt] ?_ ?_
+        · clock_same
+        · clock_rest
+          case deferred_clock => intro _; change (TcpLayerStepClock.effNow s now).val ≤ s1.clock.val; rw [hs1_clk]),
       { owed_match := hq1.owed_match,
         deferred_rows_sync := fun hex => by
           have h1 := hq1.deferred_rows_sync hex

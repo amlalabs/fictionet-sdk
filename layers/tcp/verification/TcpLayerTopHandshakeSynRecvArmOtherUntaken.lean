@@ -163,7 +163,7 @@ theorem synRecv_arm_untaken_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   -- The log gains a clock tick; the host is `s` at clock `eff` with the row's clock moved.
   let t := (tcpHostForm config.receive_bytes key).clock l now
   let ev : CallsEv Msg := .clockTick t
-  have heff : eff.val = max s.clock.val now.val := by rw [F.eff_eq, Nat.max_comm]
+  have heff : eff.val = max s.clock.val (callTime now) := by rw [F.eff_eq, Nat.max_comm]
   obtain ⟨hRel1, hAt, hOT, reads1, rows1, nb1, due1⟩ := TcpLayerTopHandshakeSpecs.step_noop_event_with
     (xs := [.offered (.Upward (.Transport proto dg))]) now eff ev hRel heff
     rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ hc => by simp [ev] at hc)

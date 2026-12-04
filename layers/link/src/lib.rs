@@ -22,7 +22,7 @@ pub mod nd;
 pub mod ndwire;
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Header, Holds, Layer, Pulled, Sending, Takes};
+use fictionet_core::layer::{Arrival, Header, Holds, Layer, Pulled, Sending, Takes, call_time};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_frames::{Device, Wire};
 use fictionet_interface_packets::{
@@ -1038,6 +1038,7 @@ impl<M: Memory> Link<M> {
     /// Moves the link's clock to `now`, never back.
     #[inline]
     pub const fn advance(&mut self, now: u64) {
+        let now = call_time(now);
         if now > self.now {
             self.now = now;
         }
@@ -1063,6 +1064,7 @@ impl<M: Memory> Link<M> {
     /// destination MAC `to`, updating IPv6 NUD state when needed.
     #[inline]
     pub fn wrap_resolved(&mut self, now: u64, request: &Frame<u32>, to: [u8; 6], out: &mut [u8]) {
+        let now = call_time(now);
         if matches!(self.medium, Medium::Ip) {
             return;
         }
@@ -1457,6 +1459,7 @@ impl<'a, M: Memory> Takes<'a> for Link<M> {
 
     #[inline]
     fn arrive(&mut self, now: u64, below: Wire<&'a [u8]>) -> Arrival<ToIp<&'a [u8]>, Device> {
+        let now = call_time(now);
         let octets = below.bytes;
         if matches!(self.medium, Medium::Ip) {
             return arrive_ip(octets);

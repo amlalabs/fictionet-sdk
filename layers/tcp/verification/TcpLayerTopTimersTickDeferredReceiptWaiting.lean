@@ -1,4 +1,5 @@
 import TcpLayerTopRowReadsFrame
+import TcpLayerTopSackNewest
 import TcpLayerTopTimersTickRtoOk
 import TcpLayerTopRowDeferredOriginNative
 import TcpLayerTopRowRecovery
@@ -357,7 +358,7 @@ theorem waiting_parts_same {row rowI row1 marked : conn.Conn Bf Rn}
 def waitingBackoffKept : List Obs :=
   [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns,
     .stateFlags, .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .stall,
-    .pfx, .pathRoom, .ackAllowance, .settingsRead, .probeLatch]
+    .pfx, .pathRoom, .ackAllowance, .settingsRead, .probeLatch, .newest]
 
 theorem waiting_backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool)
@@ -384,6 +385,12 @@ theorem waiting_backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc 
     first
     | exact False.elim ((by decide : _ ∉ waitingBackoffKept) kept)
     | simp only [Obs.Kept, keptOf, appendOwn_agreed, appendOwn_start, hentries, hproto]
+  case newest =>
+    intro y h
+    cases cr
+    · exact h
+    · rwa [show cwOpt true t inc.proto = inc.proto ++ [.cwndReduced t] from rfl,
+        TcpLayerTopSackNewest.newestOctet_snoc_nonrx _ _ _ rfl] at h
   case probeLatch =>
     cases cr
     · exact id

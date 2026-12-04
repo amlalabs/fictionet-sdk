@@ -236,6 +236,8 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
       let tr := entries inc.log
       ∀ y, occupies tx.seg y = true →
         outstanding (sndState a (proj tr)) y = true →
+        ¬ (tx.seg.isSynAck = true ∧ (sndState a (proj tr)).iss = some y ∧
+          (ourSyns (proj tr)).any (·.isSynAck) = false) →
         ∀ r2, (thresholds tcpEndpointConfig a tr y).2 = some r2 →
           (match r2 with
            | .count n => (effectiveTransmissions a tr y).1 < n

@@ -136,7 +136,8 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
       row1.incarnation.last_send = row.incarnation.last_send ∧
       row1.reopen = row.reopen ∧
       row1.retrans.first_handoff = row.retrans.first_handoff ∧
-      row1.retrans.probe_at = row.retrans.probe_at := by
+      row1.retrans.probe_at = row.retrans.probe_at ∧
+      row1.send_cold.first_syn_ack = row.send_cold.first_syn_ack := by
   have ⟨_, hwk, _, _, hlt, noR2⟩ := hbr
   have hcl := hinv.slot_wf.closed
   have hli := hinv.slot_wf.listener
@@ -181,7 +182,8 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
     simp only [advice, ↓reduceIte] at afterRto <;>
     rw [afterRto] <;>
     exact ⟨congrArg (·.path_mss) hI_eqs.1, congrArg (·.crossing) hI_eqs.1,
-      congrArg (·.probe_seen) f7, hI_eqs.2.1, hI_eqs.2.2, congrArg (·.first_handoff) f7, congrArg (·.probe_at) f7⟩
+      congrArg (·.probe_seen) f7, hI_eqs.2.1, hI_eqs.2.2, congrArg (·.first_handoff) f7,
+      congrArg (·.probe_at) f7, congrArg (·.first_syn_ack) hI_eqs.1⟩
 
 /-- **`RowRecords` across an RTO backoff on a `SYN-RECEIVED` row** (unconditional:
 supports both `ectEver = false` and `ectEver = true`, with zero `recovery ≠ .Fast`
@@ -224,7 +226,7 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       hinv rfl hbr hrun
-  obtain ⟨hpath_mss, hcrossing, hprobe_seen, hlast_send, hreopen, hfirst_handoff, hprobe_at⟩ :=
+  obtain ⟨hpath_mss, hcrossing, hprobe_seen, hlast_send, hreopen, hfirst_handoff, hprobe_at, hfsa⟩ :=
     rto_backoff_extra_fields hinv hbr hk hstep hrow1
   have hstate : row1.state = row.state := keptParts .state (by decide)
   have hstSr : row1.state = .SynReceived := hstate.trans hsr
@@ -341,6 +343,12 @@ theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
     states_rest
     case timer_resend_cursor =>
       exact fun _ t => TcpLayerTopTimersTickRtoOk.timer_resend_cursor_backoff hinv hbr hrun t
+    case first_syn_ack =>
+      -- the RTO keeps the state, the send sequence and `first_syn_ack`, and logs at most a
+      -- congestion reduction: no arrival and no segment of ours
+      exact TcpLayerTopRowReads.firstSynAck_of_step old.2.1.first_syn_ack hstate huna hiss hsmax
+        hfsa (fun h => by rw [hagreed, hproto_cw] at h; exact synAck_mem_cw h)
+        (by rw [hproto_cw, ourSyns_cw])
     case fin_past_iss =>
       exact TcpLayerTopRowReads.finPastIss_of_same old.2.1.fin_past_iss (fun f => hstate ▸ f)
         (keptParts .sendFin (by decide)) hiss hsmax

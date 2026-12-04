@@ -15,6 +15,7 @@ import TcpLayerTopHandshakeArriveListenSynDecoded
 import TcpLayerTopHandshakeListenBackpressure
 import TcpLayerTopHandshakeSynSentDropSpec
 import TcpLayerTopRowReadsFrame
+import TcpLayerTopRowReadsFirstSynAck
 
 /-! # Carried arrivals
 
@@ -188,7 +189,7 @@ theorem arrive_transport_discarded_same_records {s : Tcp M Bf Rn Rw Ow} {l : Lis
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (segIn : TcpProtoSpec.SegmentIn) (decErr : fictionet_proto_tcp.segment.DecodeError)
     (hRel : TcpTopRel mem laws config key s l h)
-    (heff : eff.val = max s.clock.val now.val)
+    (heff : eff.val = max s.clock.val (callTime now))
     (hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta →
       ta ≤ (tcpHostForm config.receive_bytes key).clock l now)
     (harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, { s with clock := eff }))
@@ -218,7 +219,7 @@ theorem arrive_transport_discarded_same_plus {s : Tcp M Bf Rn Rw Ow} {l : List (
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (segIn : TcpProtoSpec.SegmentIn) (decErr : fictionet_proto_tcp.segment.DecodeError)
     (H : TcpTopInvPlus mem laws config key s l h)
-    (heff : eff.val = max s.clock.val now.val)
+    (heff : eff.val = max s.clock.val (callTime now))
     (hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta →
       ta ≤ (tcpHostForm config.receive_bytes key).clock l now)
     (harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, { s with clock := eff }))
@@ -245,7 +246,7 @@ theorem arrive_transport_group_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (input : TcpProtoSpec.SegmentIn) (seg : TcpProtoSpec.Segment)
     (rel : TcpTopRel mem laws config key s l h)
-    (effVal : eff.val = max s.clock.val now.val)
+    (effVal : eff.val = max s.clock.val (callTime now))
     (hostTime : ∀ e ∈ toHostLog l, ∀ t, e.time = some t →
       t ≤ (tcpHostForm config.receive_bytes key).clock l now)
     (arrived : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
@@ -276,7 +277,7 @@ theorem arrive_transport_group_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (input : TcpProtoSpec.SegmentIn) (seg : TcpProtoSpec.Segment)
     (H : TcpTopInvPlus mem laws config key s l h)
-    (effVal : eff.val = max s.clock.val now.val)
+    (effVal : eff.val = max s.clock.val (callTime now))
     (hostTime : ∀ e ∈ toHostLog l, ∀ t, e.time = some t →
       t ≤ (tcpHostForm config.receive_bytes key).clock l now)
     (arrived : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
@@ -478,7 +479,7 @@ private theorem latest_snoc_eq_clock {receiveBytes : Usize} {key : Std.Array U8 
     have ht_ev : r.time ev = some (r.clock l now) := ht
     simp only [Rfc.latest, ht_ev, Option.getD_some, Nat.max_zero]
   rw [hsing]
-  show max (r.latest l) (max now.val (r.latest l)) = max now.val (r.latest l)
+  show max (r.latest l) (max (callTime now) (r.latest l)) = max (callTime now) (r.latest l)
   omega
 
 /-- Witness preservation (`HostReads`, `RowsInv`, `NotBeforeInv`, `DueInv` at the same `cs`)
@@ -487,7 +488,7 @@ clock to `eff`. -/
 theorem witness_of_non_conn_ev {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} (now eff : U64) (ev : CallsEv Msg) (he : HostEv Msg)
     (hRel : TcpTopRel mem laws config key s l h)
-    (heff : eff.val = max s.clock.val now.val)
+    (heff : eff.val = max s.clock.val (callTime now))
     (hthl_ev : toHostLog [ev] = [he])
     (hnc : ∀ nm x, he ≠ .conn nm x)
     (htime_ev : ev.time = some ((tcpHostForm config.receive_bytes key).clock l now))
@@ -725,7 +726,7 @@ theorem step_host_reply_owe_with {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     (arr : HostForm.Arriving) (r_seg : TcpProtoSpec.Segment) (bs : TcpProtoSpec.Bytes)
     (item : Owed)
     (hRel : TcpTopRel mem laws config key s l h)
-    (heff : eff.val = max s.clock.val now.val)
+    (heff : eff.val = max s.clock.val (callTime now))
     (hthl_ev : toHostLog [ev] = [he])
     (hnc : ∀ nm x, he ≠ .conn nm x)
     (htime_ev : ev.time = some ((tcpHostForm config.receive_bytes key).clock l now))
@@ -783,7 +784,7 @@ theorem step_host_reply_owe_with {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
 theorem step_host_non_conn_with_rec_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h xs : List LayerEv} (now eff : U64) (he : HostEv Msg)
     (hRel : TcpTopRel mem laws config key s l h)
-    (heff : eff.val = max s.clock.val now.val)
+    (heff : eff.val = max s.clock.val (callTime now))
     (hnc : ∀ nm x, he ≠ .conn nm x)
     (hnorep : noDeferredReply he = true)
     (htime : he.time = some ((tcpHostForm config.receive_bytes key).clock l now))
@@ -1140,7 +1141,7 @@ theorem arrive_transport_ignored_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
       (.Upward (.Transport proto dg)) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  have hclk_idem : Tcp.step_clock mem s1 eff = ok (eff, s1) := by rw [TcpLayerStepClock.step_clock_ite]; simp [s1]
+  have hclk_idem : Tcp.step_clock mem s1 eff = ok (eff, s1) := TcpLayerStepClock.step_clock_of_le mem s1 eff (TcpLayerStepClock.callTime_le eff)
   have hrec := received_swap (netOf net) (tcpOcts bytes.val) (.accept seg) hrec_raw
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
     have h1 := hrec_raw.2.2.2.1; rw [← hrec_raw.2.2.2.2.2.1, hseg_hdr] at h1
@@ -1495,7 +1496,7 @@ theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   obtain ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq⟩ := heq0
   dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hp0 hb0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq
-  have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) := by rw [TcpLayerStepClock.step_clock_ite]; simp [hclk0_eq]
+  have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) := TcpLayerStepClock.step_clock_at_clock mem hclk0_eq
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
     have h1 := hrec_raw.2.2.2.1; rw [← hrec_raw.2.2.2.2.2.1, hseg_hdr] at h1
     simpa [Slice.length, tcpOcts] using h1
@@ -1865,7 +1866,8 @@ theorem observe_closed_port_reset_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
       sourcePort destinationPort reset inputBytes inputLocal unicast networkPair below
   let he : HostEv Msg := .closed ((tcpHostForm config.receive_bytes key).clock l clock)
     ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩ none
-  have effective : clock.val = max s.clock.val clock.val := by rw [atClock, Nat.max_self]
+  have effective : clock.val = max s.clock.val (callTime clock) := by
+    rw [atClock]; exact (Nat.max_eq_left (TcpLayerStepClock.callTime_le clock)).symm
   obtain ⟨reads', rows1, nb1, due1⟩ := witness_of_non_conn_ev clock clock (.host he) he related
     effective rfl (fun _ _ bad => by unfold he at bad; cases bad) rfl rfl
     (fun _ _ _ bad => by unfold he at bad; cases bad) hreads hrows hnb hdue (evOk cs hreads hrows)
@@ -2021,7 +2023,8 @@ theorem observe_listener_ignored_segment_with {s : Tcp M Bf Rn Rw Ow} {l : List 
       networkEq find pair localAddress accepted eligible ignored below
   let he : HostEv Msg := .listen ((tcpHostForm config.receive_bytes key).clock l clock)
     (slotRecordId index row) arr none
-  have effective : clock.val = max s.clock.val clock.val := by rw [atClock, Nat.max_self]
+  have effective : clock.val = max s.clock.val (callTime clock) := by
+    rw [atClock]; exact (Nat.max_eq_left (TcpLayerStepClock.callTime_le clock)).symm
   obtain ⟨reads1, rows1, nb1, due1⟩ := witness_of_non_conn_ev clock clock (.host he) he related
     effective rfl (fun _ _ bad => by unfold he at bad; cases bad) rfl rfl
     (fun _ _ _ bad => by unfold he at bad; cases bad) hreads hrows hnb hdue (evOk cs hreads hrows)
@@ -2625,7 +2628,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   obtain ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq⟩ := heq0
   dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hp0 hb0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq
-  have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) := by rw [TcpLayerStepClock.step_clock_ite]; simp [hclk0_eq]
+  have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) := TcpLayerStepClock.step_clock_at_clock mem hclk0_eq
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
     have h1 := hrec_raw.2.2.2.1; rw [← hrec_raw.2.2.2.2.2.1, hseg_hdr] at h1
     simpa [Slice.length, tcpOcts] using h1
@@ -3452,7 +3455,7 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
   obtain ⟨_, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, hkarn, _⟩ := acceptedFacts
+      _, _, _, _, hkarn, _, _, _, _, _, _, _, hps_far, _⟩ := acceptedFacts
   let tr0 := entries inc.log
   have hquiet0 : ∀ e ∈ tr0, TcpLayerTopRowRecovery.Quiet e := by
     intro e he
@@ -3549,7 +3552,8 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
           rw [List.nil_append] at h
           rw [h]
           simp [deferredRtoOrigin, prefixes, prefixesAux]
-        · rw [← hlog']; exact hdef))
+        · rw [← hlog']; exact hdef)
+      (TcpLayerTopRowRecovery.IdleProbeFar.of_far hps_far))
     (TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed
       (by change row'.timers.retransmit = seq.FAR; exact hret))
     (TcpLayerTopRowRecovery.ResentSync.of_fresh
@@ -3718,6 +3722,10 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     exact fun _ _ off => hshiftOff off
   case synack_ack =>
     exact synAckAck_of_max (by change row'.send.max = row'.send.iss; rw [hmax, hiss])
+  case first_syn_ack =>
+    exact firstSynAck_of_gone_unsent
+      (by change row'.send_cold.first_syn_ack = .Gone; rw [hcold]; simp [conn.SendCold.EMPTY])
+      (Or.inr (by change row'.send.max = row'.send.iss; rw [hmax, hiss]))
   case seat_reads =>
     exact seatReads_of_zero (by change row'.ecn.reduced_until = 0#u64; exact hred0)
       (by change row'.retrans.first_handoff = .None; exact hhandoff)
@@ -4236,6 +4244,10 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   case seat_reads =>
     have o := old.seat_reads
     exact TcpLayerTopRowReads.seatReads_of_append o rfl rfl rfl rfl rfl rfl id rfl hag _ hlog (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))
+  case first_syn_ack =>
+    exact TcpLayerTopRowReads.firstSynAck_of_step old.first_syn_ack rfl rfl rfl rfl rfl
+      (fun h => by rw [howed] at h; exact h)
+      (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
 
 /-- `RowRecords` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
 theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}

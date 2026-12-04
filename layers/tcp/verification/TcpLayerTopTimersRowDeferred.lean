@@ -2,6 +2,7 @@ import TcpLayerTopTimersProgress
 import TcpLayerStepClock
 import TcpLayerTopTimersReset
 import TcpLayerTopTimersRowTwLive
+import TcpLayerRetransAllowed
 
 /-! # Phase 4: `timerRowDeferred` discharge (`TcpLayerTopTimersRowDeferred`)
 
@@ -63,7 +64,7 @@ private theorem effNow_of_clock_eq_effNow
 
 private theorem effNow_of_clock_between
     (s s1 : Tcp M Bf Rn Rw Ow) (now : U64)
-    (h1 : s.clock.val ≤ s1.clock.val) (h2 : s1.clock.val ≤ max s.clock.val now.val) :
+    (h1 : s.clock.val ≤ s1.clock.val) (h2 : s1.clock.val ≤ max s.clock.val (callTime now)) :
     effNow s1 now = effNow s now := by
   apply UScalar.eq_of_val_eq
   rw [effNow_val, effNow_val]
@@ -72,6 +73,7 @@ private theorem effNow_of_clock_between
 private theorem effNow_self_of_clock_eq
     (s1 : Tcp M Bf Rn Rw Ow) (eff : U64) (hclk : s1.clock = eff) :
     effNow s1 eff = eff := by
+  have := TcpLayerStepClock.callTime_le eff
   apply UScalar.eq_of_val_eq
   rw [effNow_val, hclk]
   omega
@@ -248,7 +250,7 @@ private theorem plan_row_result_live {B E : Type}
         · obtain ⟨⟨allow, checked⟩, checkedRun, run⟩ := bind_ok_inv run
           simp only [uncurry_apply_pair] at run
           obtain ⟨actualAllow, actual, actualRun, denied, allowed⟩ :=
-            TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec bR bM eR eM restarted now
+            TcpLayerRetransAllowed.retransmission_allowed_spec bR bM eR eM restarted plan.flags now
           obtain ⟨sameAllow, sameRow⟩ := Prod.mk.inj (ok_inj (actualRun.symm.trans checkedRun))
           subst actualAllow
           subst actual
@@ -340,7 +342,7 @@ private theorem offerTail_row_deferred_facts
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (len : Usize)
     (row : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
-    (h : offerTail mem s at_ now row back = ok (some len, s1)) :
+    (h : offerTail mem s at_ (TcpLayerStepClock.clockAt now) row back = ok (some len, s1)) :
     s1.prepared = Prepared.Reset ∨
       (s1.prepared = Prepared.Row at_ ∧
         s1.clock = effNow s now ∧
@@ -360,7 +362,7 @@ private theorem offerTail_row_deferred_facts
     cases b1 with
     | true =>
       simp only [↓reduceIte] at h
-      have time : (if now > s.clock then ok (now, now) else ok (s.clock, s.clock)) =
+      have time : (if TcpLayerStepClock.clockAt now > s.clock then ok (TcpLayerStepClock.clockAt now, TcpLayerStepClock.clockAt now) else ok (s.clock, s.clock)) =
           ok (effNow s now, effNow s now) := by
         unfold effNow; split <;> rfl
       rw [time, bind_ok] at h; simp only [uncurry_apply_pair] at h
@@ -422,7 +424,7 @@ private theorem offer_after_tick_row_deferred_facts
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64) (len : Usize)
     (heff : eff = effNow s now)
     (hpres : ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some r))
-    (h : Tcp.offer_after_tick mem s at_ now eff = ok (some len, s1)) :
+    (h : Tcp.offer_after_tick mem s at_ (TcpLayerStepClock.clockAt now) eff = ok (some len, s1)) :
     s1.prepared = Prepared.Reset ∨
       (s1.prepared = Prepared.Row at_ ∧
         s1.clock = effNow s now ∧
@@ -461,7 +463,7 @@ private theorem offer_after_tick_row_deferred_facts
 private theorem offer_row_deferred_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (len : Usize)
-    (h : Tcp.offer mem s at_ now = ok (some len, s1)) :
+    (h : Tcp.offer mem s at_ (TcpLayerStepClock.clockAt now) = ok (some len, s1)) :
     s1.prepared = Prepared.Reset ∨
       (s1.prepared = Prepared.Row at_ ∧
         s1.clock = effNow s now ∧
@@ -484,8 +486,8 @@ private theorem offer_row_deferred_facts
         apply UScalar.eq_of_val_eq
         rw [effNow_val]
         split at heff
-        · rename_i hlt; obtain rfl := ok_inj heff; have : now.val < s.clock.val := hlt; omega
-        · rename_i hlt; obtain rfl := ok_inj heff; have : ¬ now.val < s.clock.val := hlt; omega
+        · rename_i hlt; obtain rfl := ok_inj heff; have : (TcpLayerStepClock.clockAt now).val < s.clock.val := hlt; have := TcpLayerStepClock.clockAt_val now; omega
+        · rename_i hlt; obtain rfl := ok_inj heff; have : ¬ (TcpLayerStepClock.clockAt now).val < s.clock.val := hlt; have := TcpLayerStepClock.clockAt_val now; omega
       by_cases hle : row.timers.wake <= eff
       · simp only [hle, ↓reduceIte] at h
         obtain ⟨_, hread0⟩ := hRows.2.1 s.rows at_ row back0 hmut0 row
@@ -504,7 +506,7 @@ private theorem choose_rows_cold_loop_row_deferred_facts
       (o : Option (Usize × Usize)),
       count.val - seen.val ≤ fuel →
       (0 < count.val → at_.val < count.val) →
-      Tcp.choose_rows_cold_loop mem s now count at_ seen = ok (o, s1) →
+      Tcp.choose_rows_cold_loop mem s (TcpLayerStepClock.clockAt now) count at_ seen = ok (o, s1) →
       ∀ ridx len, o = some (ridx, len) →
         ridx.val < count.val ∧
         s1.clock = effNow s now ∧
@@ -572,7 +574,7 @@ private theorem choose_len_loop0_row_deferred_facts
       (o : Option Usize),
       count.val - seen.val ≤ fuel →
       (0 < count.val → at_.val < count.val) →
-      Tcp.choose_len_loop0 mem s now count at_ seen = ok (o, s1) →
+      Tcp.choose_len_loop0 mem s (TcpLayerStepClock.clockAt now) count at_ seen = ok (o, s1) →
       ∀ ridx, s1.prepared = Prepared.Row ridx →
         ridx.val < count.val ∧
         s1.clock = effNow s now ∧
@@ -636,6 +638,7 @@ private theorem choose_len_row_deferred_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (o : Option Usize) (count ridx : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
+    (hfar : s.clock.val < seq.FAR.val)
     (hcl : Tcp.choose_len mem s now = ok (o, s1))
     (hprep : s1.prepared = Prepared.Row ridx) :
     ridx.val < count.val ∧
@@ -645,9 +648,10 @@ private theorem choose_len_row_deferred_facts
       c.state ≠ .Closed ∧
       (effNow s now).val ≤ c.now.val ∧ SynSeated c := by
   unfold Tcp.choose_len at hcl
+  rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
   by_cases hcond : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = true
   · simp only [hcond, ↓reduceIte] at hcl
-    rw [step_clock_eq, bind_ok] at hcl; simp only [uncurry_apply_pair] at hcl
+    rw [TcpLayerStepClock.step_clock_clockAt, bind_ok] at hcl; simp only [uncurry_apply_pair] at hcl
     have hst_rows : (stepped s now).rows = s.rows := by unfold stepped; split <;> rfl
     have hst_owed : (stepped s now).owed_len = s.owed_len := by unfold stepped; split <;> rfl
     obtain ⟨s2, hs2, hcl⟩ := bind_ok_inv hcl
@@ -699,7 +703,12 @@ private theorem choose_len_row_deferred_facts
           obtain rfl := Prepared.Row.inj hprep
           obtain ⟨hridx_lt, hclk3, hdm3, hda3, c, hc, hlive, hnow, hseat⟩ :=
             choose_rows_cold_loop_row_deferred_facts mem hRows count.val s2 s3
-              (effNow s now) count at0 0#usize (some p) (by simp) hat0_lt hcold p.1 p.2 rfl
+              (effNow s now) count at0 0#usize (some p) (by simp) hat0_lt
+              (by
+                have hlt := TcpLayerStepClock.effNow_lt_far s now hfar
+                have hmax : U64.max = 18446744073709551615 := U64.max_eq
+                have hf : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+                rw [TcpLayerStepClock.clockAt_of_lt _ (by omega)]; exact hcold) p.1 p.2 rfl
           have heff_s2 : effNow s2 (effNow s now) = effNow s now :=
             effNow_self_of_clock_eq s2 (effNow s now) hs2_clk
           rw [heff_s2] at hclk3 hnow
@@ -778,7 +787,8 @@ theorem prepare_row_deferred_facts
     ok (some hd, s') at prep
   unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at prep
   obtain ⟨⟨o, s1⟩, hcl, prep⟩ := bind_ok_inv prep; simp only [uncurry_apply_pair] at prep
-  obtain ⟨_, hcnt1, _, _⟩ := choose_len_facts mem laws.rows s s1 now o count hcnt hcl
+  obtain ⟨_, hcnt1, _, _⟩ := choose_len_facts mem laws.rows s s1 now o count hcnt
+    rel.clock_inv.clock_lt_far hcl
   cases o with
   | none => cases (Prod.mk.inj (ok_inj prep)).1
   | some len =>
@@ -812,7 +822,8 @@ theorem prepare_row_deferred_facts
         rw [hp] at selected
         obtain rfl := Prepared.Row.inj selected
         obtain ⟨hridx_lt, hclk1, hda1, c, hc, hlive, hnow, hseat⟩ :=
-          choose_len_row_deferred_facts mem laws.rows s s1 now (some len) count ridx hcnt hcl hp
+          choose_len_row_deferred_facts mem laws.rows s s1 now (some len) count ridx hcnt
+            rel.clock_inv.clock_lt_far hcl hp
         have heff1 : effNow s1 now = effNow s now :=
           effNow_of_clock_eq_effNow s s1 now hclk1
         rw [heff1]

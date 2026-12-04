@@ -378,7 +378,7 @@ theorem fw2_kept_join_procRowOk
       hidle' hpr0 (fun hon => ⟨(hon_pr hon).2.1, (hon_pr hon).2.2⟩) (fun hntw => absurd htw_st hntw)
   have howed' : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) :=
-    peerFin_bare_owed_sync hmatch0 env hft
+    peerFin_bare_owed_sync hmatch0 env hft hgo htk
       (fun h => by
         have o_un := ((hRows.slot_wf at_ c hslot).connected hft).una_le_next
         have := congrArg UScalar.val h; omega)

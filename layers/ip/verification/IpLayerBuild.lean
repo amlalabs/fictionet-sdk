@@ -927,7 +927,8 @@ theorem ip_build_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       owedOk := fun _ h => nomatch h
       limit := by show LimitInv ip4.host.limit []; rw [hlim_eq]; exact hlimInv0
       limit4 := by show ip4.host.limit4.tokens.val ≤ 10; rw [hlim4_eq]; decide
-      limitNow := by show ip4.host.limit.last.val ≤ ip4.host.now.val; rw [hlim_eq, hnow_eq]
+      limitNow := ⟨by show ip4.host.limit.last.val ≤ ip4.host.now.val; rw [hlim_eq, hnow_eq],
+        by show ip4.host.now.val < U64.max; rw [hnow_eq]; simp [U64.max, U64.numBits]⟩
       paths := pathsInv_initial config (initialWholeState _ _).paths
         (initialWholeState_initial (slots := ip4.reasm.count.val) (ring := ip4.host.icmp.count.val)
           (by rw [hr4_eq, hr0_cnt, hneed_sl]; exact hslots_pos)

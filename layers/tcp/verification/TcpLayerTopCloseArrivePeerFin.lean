@@ -382,13 +382,10 @@ theorem take_general_open_ticked_closed {M Bf Rn Rw Ow : Type}
 
 /-! ## Section 2: Bumped host, native totality, and in-range ACK = `Go` -/
 
-/-- The arrival clock is `max now.val s.clock.val`. -/
+/-- The arrival clock is `max (callTime now) s.clock.val`. -/
 theorem arrivalClock_val {M Bf Rn Rw Ow : Type} (s : Tcp M Bf Rn Rw Ow) (now : U64) :
-    (arrivalClock s now).val = max now.val s.clock.val := by
-  unfold arrivalClock
-  by_cases hgt : now > s.clock
-  · have : s.clock.val < now.val := hgt; simp only [hgt, ↓reduceIte]; omega
-  · have : ¬ (s.clock.val < now.val) := hgt; simp only [hgt, ↓reduceIte]; omega
+    (arrivalClock s now).val = max (callTime now) s.clock.val :=
+  TcpLayerStepClock.effNow_val s now
 
 /-- Stepping the host clock to `arrivalClock s now` and moving slot `i`'s row clock to
 `arrivalClock s now` preserves `TcpTopRel` and `SlotSome`. -/
@@ -403,13 +400,13 @@ theorem bumped_rel_open {M Bf Rn Rw Ow : Type}
       SlotSome mem s1 i { row with now := arrivalClock s now } := by
   obtain ⟨relC, -, -⟩ := TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core now []
     (by simp [tookBelow]) (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) rel
-  let sC : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s
+  let sC : Tcp M Bf Rn Rw Ow := TcpLayerStepClock.stepped s now
   have relC' : TcpTopRel mem laws config key sC
       (l ++ [.clockTick ((tcpHostForm config.receive_bytes key).clock l now)]) h := by
     simpa only [List.append_nil] using relC
-  have hrows : sC.rows = s.rows := by dsimp only [sC]; split <;> rfl
+  have hrows : sC.rows = s.rows := by dsimp only [sC, TcpLayerStepClock.stepped]; split <;> rfl
   have hclk : sC.clock = arrivalClock s now := by
-    dsimp only [sC, arrivalClock]; split <;> rfl
+    dsimp only [sC, arrivalClock, TcpLayerStepClock.stepped]; split <;> rfl
   have hslotC : SlotSome mem sC i row := by
     obtain ⟨n, hcount, hi, hread⟩ := hslot
     exact ⟨n, by rw [hrows]; exact hcount, hi, by rw [hrows]; exact hread⟩
@@ -953,7 +950,7 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
   refine TcpLayerTopCloseArrivalRoute.arrive_close_transport now b rel hphase3 fun unicast => ?_
   let now1 : U64 := arrivalClock s now
   let t : Nat := (tcpHostForm config.receive_bytes key).clock l now
-  have hnow1_eq : now1.val = max now.val s.clock.val := arrivalClock_val s now
+  have hnow1_eq : now1.val = max (callTime now) s.clock.val := arrivalClock_val s now
   have hclk_le : s.clock.val ≤ now1.val := by omega
   have hnow1_t : now1.val = t := by
     show now1.val = (tcpHostForm config.receive_bytes key).clock l now
@@ -983,12 +980,12 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
   obtain ⟨relC, atC, onC⟩ := TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core now []
     (by simp [tookBelow]) (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) rel
   let L : List (CallsEv Msg) := l ++ [.clockTick t]
-  have hobs : TcpObsEq mem s1 (if now > s.clock then { s with clock := now } else s) := by
-    have hrows : (if now > s.clock then { s with clock := now } else s).rows = s.rows := by
-      split <;> rfl
+  have hobs : TcpObsEq mem s1 (TcpLayerStepClock.stepped s now) := by
+    have hrows : (TcpLayerStepClock.stepped s now).rows = s.rows := by
+      unfold TcpLayerStepClock.stepped; split <;> rfl
     refine ⟨?_, ?_, ?_⟩
-    · dsimp only [s1, now1, arrivalClock]
-      by_cases hgt : now > s.clock <;> simp only [hgt, ↓reduceIte]
+    · dsimp only [s1, now1, arrivalClock, TcpLayerStepClock.stepped]
+      by_cases hgt : TcpLayerStepClock.clockAt now > s.clock <;> simp only [hgt, ↓reduceIte]
     · rw [hrows]; exact hsame.1
     · intro j; rw [hrows]; exact hsame.2 j
   have rel1 : TcpTopRel mem laws config key s1 L h :=
@@ -999,6 +996,7 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
         (TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes) (key := key) l now) rfl
     unfold Machines.Rfc.clock
     rw [latestClock]
+    have := TcpLayerStepClock.callTime_le now1
     omega
   -- The ticked row
   have hle : row.now.val ≤ now1.val :=
@@ -1128,11 +1126,8 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
     (open_data_state_ne openRow).2.2.2.1
   dsimp only at hroute
   -- The take setup
-  have hclk1 : Tcp.step_clock mem s1 now1 = ok (now1, { s1 with clock := now1 }) := by
-    rw [TcpLayerStepClock.step_clock_ite]
-    have hng : ¬ (now1 > s1.clock) := Nat.lt_irrefl _
-    simp only [hng, ↓reduceIte]
-    rfl
+  have hclk1 : Tcp.step_clock mem s1 now1 = ok (now1, { s1 with clock := now1 }) :=
+    TcpLayerStepClock.step_clock_at_clock mem rfl
   have hfind1 : Tcp.find_for mem { s1 with clock := now1 } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some i) :=
     TcpLayerTopDataTake.find_for_congr mem s { s1 with clock := now1 } net _ _ hsame.1 hsame.2 _ hfind
@@ -1226,7 +1221,7 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
         ⟨i, row0, hslot1b, h4t0, hpair_eq⟩⟩
       hchallenge
       (fun net' hnet' => by rw [hnet_pair] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvR)
-      (by change now1.val = max now1.val now1.val; rw [Nat.max_self])
+      (by change now1.val = max (callTime now1) now1.val; exact (max_eq_right (TcpLayerStepClock.callTime_le now1)).symm)
       rfl rfl rfl rfl rfl rfl hadvice rfl rfl (hcount.trans ecount.symm)
       (fun j hj => (hotherF j hj).trans (hup.other j hj).symm) hrowF
       rfl rfl (by show TcpLayerTopCloseSpec.resetOwes row0.reset = false; rw [hnr]; rfl) rfl
@@ -1347,7 +1342,7 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
         ⟨i, row0, hslot1b, h4t0, hpair_eq⟩⟩
       hchallenge
       (fun net' hnet' => by rw [hnet_pair] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvN)
-      (by change now1.val = max now1.val now1.val; rw [Nat.max_self])
+      (by change now1.val = max (callTime now1) now1.val; exact (max_eq_right (TcpLayerStepClock.callTime_le now1)).symm)
       rfl rfl rfl rfl rfl hrep hadvice rfl rfl (hcount.trans ecount.symm)
       (fun j hj => (hotherF j hj).trans (hup.other j hj).symm) hrowF
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -1427,7 +1422,7 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
       exact below_of_dgArrival h proto dg haddr hnet hbytes rfl rfl hrem_a.symm hloc_a.symm
     obtain ⟨relS, atS, onS⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out rel1b hR
       hRows hNb hDue hslot1b h4t0 hcs_eq hmatch hb hout
-      (by change now1.val = max now1.val now1.val; rw [Nat.max_self]) rfl rfl rfl rfl rfl hrep'
+      (by change now1.val = max (callTime now1) now1.val; exact (max_eq_right (TcpLayerStepClock.callTime_le now1)).symm) rfl rfl rfl rfl rfl hrep'
       hadv' rfl rfl hcnt' hother' hat' (Or.inl (open_data_state_ne openRow).2.2.2.2)
     -- The take writes the same row back
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ := take_general_open_ticked mem laws s1

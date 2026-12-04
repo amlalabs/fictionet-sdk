@@ -79,7 +79,7 @@ theorem connected_synRecv_plus {M Bf Rn Rw Ow : Type}
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (unsentDue : SynRecvRoute mem laws config key s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
-        (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)))
+        (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)))
     (dueInputs : SynRecvDuePlusInputs mem laws config key s l h now)
     (awaited : SynRecvRoute mem laws config key s l h now
       (fun row => row.incarnation.send_cold.crossing = .Awaited))

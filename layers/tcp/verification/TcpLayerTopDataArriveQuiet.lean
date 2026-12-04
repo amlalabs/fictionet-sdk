@@ -109,8 +109,8 @@ theorem arrivalClock_eq_effNow {M Bf Rn Rw Ow : Type} (s : Tcp M Bf Rn Rw Ow) (n
 theorem effNow_route_eq {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (s base : Tcp M Bf Rn Rw Ow) (now effective : U64) (ce : Bool)
     (hroute : if ce then base = s ∧ effective = now
-      else TcpObsEq mem base (if now > s.clock then { s with clock := now } else s) ∧
-        effective = (if now > s.clock then now else s.clock)) :
+      else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
+        effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) :
     effNow base effective = effNow s now := by
   cases ce with
   | true =>
@@ -118,16 +118,20 @@ theorem effNow_route_eq {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw O
     rw [hroute.1, hroute.2]
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at hroute
-    have hclk : base.clock = if now > s.clock then now else s.clock := by
+    have hclk : base.clock = if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock := by
       have h0 := congrArg (·.clock) hroute.1.1
-      by_cases hgt : now > s.clock <;> simp [hgt] at h0 ⊢ <;> exact h0
+      by_cases hgt : TcpLayerStepClock.clockAt now > s.clock <;> simp [hgt] at h0 ⊢ <;> exact h0
     apply UScalar.eq_of_val_eq
     rw [effNow_val, effNow_val, hclk, hroute.2]
-    by_cases hgt : now > s.clock
-    · have hlt : s.clock.val < now.val := hgt
+    by_cases hgt : TcpLayerStepClock.clockAt now > s.clock
+    · have hlt : s.clock.val < (TcpLayerStepClock.clockAt now).val := hgt
+      have := TcpLayerStepClock.clockAt_val now
+      have := TcpLayerStepClock.callTime_clockAt now
       simp only [hgt, ↓reduceIte]
       omega
-    · have hnlt : ¬ s.clock.val < now.val := hgt
+    · have hnlt : ¬ s.clock.val < (TcpLayerStepClock.clockAt now).val := hgt
+      have := TcpLayerStepClock.clockAt_val now
+      have := TcpLayerStepClock.callTime_le s.clock
       simp only [hgt, ↓reduceIte]
       omega
 
@@ -827,7 +831,7 @@ theorem dataQuiet_open_step {M Bf Rn Rw Ow : Type}
   have hnow1_eff : now1 = effNow base effective := arrivalClock_eq_effNow base effective
   have quiet : ¬ (row.timers.wake ≤ now1 ∧ row.timers.wake < seq.FAR) := by
     rw [hnow1_eff]; exact notDue
-  have hnow1_eq : now1.val = max effective.val base.clock.val := arrivalClock_val base effective
+  have hnow1_eq : now1.val = max (callTime effective) base.clock.val := arrivalClock_val base effective
   have hnow1_t : now1.val = t := by
     rw [hnow1_eq, rel.clock_inv.clock_eq]
     exact hclk
@@ -863,9 +867,8 @@ theorem dataQuiet_open_step {M Bf Rn Rw Ow : Type}
   obtain ⟨relC0, atC0, onC0⟩ := TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core effective []
     (by simp [tookBelow]) (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) rel
   let s1 : Tcp M Bf Rn Rw Ow := { base with clock := now1 }
-  have hs1_eq : s1 = (if effective > base.clock then { base with clock := effective } else base) := by
-    dsimp only [s1, now1, arrivalClock]
-    split <;> rfl
+  have hs1_eq : s1 = TcpLayerStepClock.stepped base effective := by
+    rw [TcpLayerStepClock.stepped_eq, ← hnow1_eff]
   let L : List (CallsEv Msg) := L0 ++ [.clockTick t]
   have rel1 : TcpTopRel mem laws config key s1 L h := by
     rw [hs1_eq]
@@ -880,8 +883,9 @@ theorem dataQuiet_open_step {M Bf Rn Rw Ow : Type}
       exact Nat.le_max_right _ _
     have latestClock : r.latest L = t :=
       TcpLayerTopDataKept.latest_snoc_at hlat_le rfl
-    change max now1.val (r.latest L) = t
-    rw [hnow1_t, latestClock, Nat.max_self]
+    change max (Machines.callTime now1) (r.latest L) = t
+    have := TcpLayerStepClock.callTime_le now1
+    rw [latestClock]; omega
   -- Bump slot `at_` row clock to `now1` (`s1b`, `row0`)
   have hle : row.now.val ≤ now1.val := by
     have h0 := rel.clock_inv.row_now_le at_ row hslot
@@ -1098,7 +1102,7 @@ theorem dataQuiet_open_step {M Bf Rn Rw Ow : Type}
         ⟨at_, row0, hslot1b, h4t0, hpair_eq⟩⟩
       hchallenge
       (fun net' hnet' => by rw [hnet_pair] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvR)
-      (by change now1.val = max now1.val now1.val; rw [Nat.max_self])
+      (by change now1.val = max (Machines.callTime now1) now1.val; exact (TcpLayerStepClock.max_callTime_self now1).symm)
       rfl rfl rfl rfl rfl rfl hadvice rfl rfl (hcount.trans ecount.symm)
       (fun j hj => (hotherF j hj).trans (hup.other j hj).symm) hrowF
       rfl rfl (by show TcpLayerTopCloseSpec.resetOwes row0.reset = false; rw [hnr]; rfl) rfl
@@ -1216,7 +1220,7 @@ theorem dataQuiet_open_step {M Bf Rn Rw Ow : Type}
         ⟨at_, row0, hslot1b, h4t0, hpair_eq⟩⟩
       hchallenge
       (fun net' hnet' => by rw [hnet_pair] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvN)
-      (by change now1.val = max now1.val now1.val; rw [Nat.max_self])
+      (by change now1.val = max (Machines.callTime now1) now1.val; exact (TcpLayerStepClock.max_callTime_self now1).symm)
       rfl rfl rfl rfl rfl hrep_owed hadvice rfl rfl (hcount.trans ecount.symm)
       (fun j hj => (hotherF j hj).trans (hup.other j hj).symm) hrowF
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -1282,7 +1286,7 @@ theorem dataQuiet_open_step {M Bf Rn Rw Ow : Type}
       exact below_of_dgArrival h proto dg ha hn hd rfl rfl hrem_a.symm hloc_a.symm
     obtain ⟨relS, atS, onS⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (hss := Or.inl (TcpLayerTopCloseArrivePeerFin.open_data_state_ne openRow).2.2.2.2) rel1b hR
       hRows hNb hDue hslot1b h4t0 hcs_eq hmatch hb_read hout
-      (by change now1.val = max now1.val now1.val; rw [Nat.max_self]) rfl rfl rfl rfl rfl hrep'
+      (by change now1.val = max (Machines.callTime now1) now1.val; exact (TcpLayerStepClock.max_callTime_self now1).symm) rfl rfl rfl rfl rfl hrep'
       hadv' rfl rfl hcnt' hother' hat'
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ := take_general_open_ticked mem laws base
       net bytes sy (dgCeBit dg) effective now1 hdec hseg hign_seg hfind1 hslot
@@ -1347,8 +1351,8 @@ theorem dataQuietEst_live
         DestinationUnicast b →
         syns_of dg = ok sy → ce_of net dg = ok ce →
         (if ce then base = s ∧ effective = now
-         else TcpObsEq mem base (if now > s.clock then { s with clock := now } else s) ∧
-           effective = (if now > s.clock then now else s.clock)) →
+         else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
+           effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
         TcpTopRel mem laws config key base (l ++ prelude) h →
         r.clock (l ++ prelude) effective = t →
         TargetsRow mem base b at_ row false → row.state = .Established →
@@ -1403,8 +1407,8 @@ theorem dataQuietOther_live
         DestinationUnicast b →
         syns_of dg = ok sy → ce_of net dg = ok ce →
         (if ce then base = s ∧ effective = now
-         else TcpObsEq mem base (if now > s.clock then { s with clock := now } else s) ∧
-           effective = (if now > s.clock then now else s.clock)) →
+         else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
+           effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
         TcpTopRel mem laws config key base (l ++ prelude) h →
         r.clock (l ++ prelude) effective = t →
         TargetsRow mem base b at_ row false →

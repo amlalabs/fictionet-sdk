@@ -145,10 +145,8 @@ theorem take_general_open_run {M Bf Rn Rw Ow : Type}
   have hopening := TcpLayerTopHandshakeTakeRow.no_opening_reset mem laws s2 at_ c1 back2 seg d.options.mss hmut_r
     (by rw [hc1st]; exact conn.State.noConfusion) (by rw [hc1st]; exact conn.State.noConfusion)
     notSynSent
-  have hsc : Tcp.step_clock mem s1 now1 = ok (now1, s1) := by
-    rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.effNow, TcpLayerStepClock.stepped]
-    have hng : ¬ (now1 > now1) := Nat.lt_irrefl _
-    simp only [hclk, hng, ↓reduceIte]
+  have hsc : Tcp.step_clock mem s1 now1 = ok (now1, s1) :=
+    TcpLayerStepClock.step_clock_at_clock mem hclk
   have hign : syn_ignored seg.flags sy net = ok false := by
     unfold syn_ignored
     rw [hsyn, bind_ok]; rfl

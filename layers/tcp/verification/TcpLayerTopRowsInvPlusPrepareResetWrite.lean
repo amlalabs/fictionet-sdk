@@ -27,6 +27,7 @@ import TcpLayerTopTimersPrepareCompose
 import TcpLayerTopTimersFinished
 import TcpLayerTopPhases
 import TcpLayerTopTimersRowEmitResidualMinimalDefs
+import TcpLayerTopClockFrame
 
 /-! # TcpLayerTopRowsInvPlusPrepare: taking, writing, encoding and popping an owed reset -/
 
@@ -317,42 +318,32 @@ theorem pop_owed_host_queue_and_clock
       ((start + 1) % cap + k) % cap = (start + (k + 1)) % cap := fun start k cap => by
     rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod]; congr 1; omega
   refine ⟨?_, ?_⟩
-  · exact
-      { key_eq := by rw [hs''_key]; exact hci.key_eq
-        non_decreasing := hnd
-        clock_eq := by
-          rw [hs''_clk, TcpLayerTopTimersReset.latest_append,
-            TcpLayerTopTimersReset.latest_singleton _ _ (effNow s now).val hev_time, ← hci.clock_eq]
-          omega
-        host_time_le := fun e he ta hta => by
-          rw [hsame] at he; rw [hs''_clk]
-          exact le_trans (hci.host_time_le e he ta hta) hclk_le
-        owed_cap_pos := by rw [hs''_ow]; exact hci.owed_cap_pos
-        owed_cap_ok := by rw [hs''_ow]; exact hci.owed_cap_ok
-        owed_len_le := by rw [hs''_ow, hdv]; have := hci.owed_len_le; omega
-        owed_start_lt := by rw [hs''_ow]; exact halt
-        turn_bound := fun n hn hpos' => by
-          rw [hs''_rows] at hn; rw [hs''_turn]; exact hci.turn_bound n hn hpos'
-        deferred_clock := fun hne => by
-          rw [hs''_dm] at hne
-          have hdm_ne : s.deferred_mask ≠ 0#u8 := fun h0 => by
-            apply hne; rw [h0]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
-          rw [hs''_da, hs''_clk]
-          have hne_b : ((s.deferred_mask &&& ~~~DEFERRED_OWED) != 0#u8) = true := bne_iff_ne.mpr hne
-          simp only [hne_b, ↓reduceIte]
-          exact le_trans (hci.deferred_clock hdm_ne) hclk_le
-        row_now_le := fun j r' hs' => by
-          have hs0 : SlotSome mem s j r' := by unfold SlotSome at hs' ⊢; rwa [hs''_rows] at hs'
-          rw [hs''_clk]
-          exact le_trans (hci.row_now_le j r' hs0) hclk_le
-        row_ecn_hold_clock := fun j r' hs' => by
-          have hs0 : SlotSome mem s j r' := by unfold SlotSome at hs' ⊢; rwa [hs''_rows] at hs'
-          rw [hs''_clk]
-          exact (hci.row_ecn_hold_clock j r' hs0).clock_mono hclk_le
-        row_fresh_isn := fun j r' hs' => by
-          have hs0 : SlotSome mem s j r' := by unfold SlotSome at hs' ⊢; rwa [hs''_rows] at hs'
-          rw [hs''_clk]
-          exact (hci.row_fresh_isn j r' hs0).clock_mono hclk_le }
+  · refine hci.frame [.log, .clock, .owedLen, .owedStart, .deferredMask, .deferredAt] ?_ ?_
+    · clock_same
+      case clockLe => rw [hs''_clk]; exact hclk_le
+      case count => rw [hs''_rows]
+    · clock_rest
+      case owed_len_le => rw [hs''_ow, hdv]; have := hci.owed_len_le; omega
+      case clock_lt_far => rw [hs''_clk]; exact TcpLayerStepClock.effNow_lt_far s now hci.clock_lt_far
+      case non_decreasing => exact hnd
+      case clock_eq =>
+        rw [hs''_clk, TcpLayerTopTimersReset.latest_append,
+          TcpLayerTopTimersReset.latest_singleton _ _ (effNow s now).val hev_time, ← hci.clock_eq]
+        omega
+      case host_time_le =>
+        intro e he ta hta
+        rw [hsame] at he; rw [hs''_clk]
+        exact le_trans (hci.host_time_le e he ta hta) hclk_le
+      case owed_start_lt => rw [hs''_ow]; exact halt
+      case deferred_clock =>
+        intro hne
+        rw [hs''_dm] at hne
+        have hdm_ne : s.deferred_mask ≠ 0#u8 := fun h0 => by
+          apply hne; rw [h0]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
+        rw [hs''_da, hs''_clk]
+        have hne_b : ((s.deferred_mask &&& ~~~DEFERRED_OWED) != 0#u8) = true := bne_iff_ne.mpr hne
+        simp only [hne_b, ↓reduceIte]
+        exact le_trans (hci.deferred_clock hdm_ne) hclk_le
   · exact
       { owed_match := by
           refine ⟨{ ost with replies := rest }, host', ?_, ?_, host_nd, ?_, ?_⟩

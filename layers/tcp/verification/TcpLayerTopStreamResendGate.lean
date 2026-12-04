@@ -1,10 +1,13 @@
+import TcpLayerStepClock
 import TcpLayerTopTimersRowUnsentPlanSource
+import TcpLayerRetransAllowed
 
 /-! # TcpLayerTopStreamResendGate: the R1/R2 gate of a prepared resend
 
-`plan_row` (lib.rs) asks `check_retrans_r1_r2` before it builds a segment that starts below
+`plan_row` (lib.rs) asks `retransmission_allowed` before it builds a segment that starts below
 SND.MAX with text, SYN or FIN, at the clock it plans with; a denied resend is replaced by the
-bare acknowledgment `plan_ack` builds. The offer plans at `max(now, clock)` and stores that clock,
+bare acknowledgment `plan_ack` builds. The first SYN,ACK after a crossing SYN goes whatever R2
+says (`TcpLayerRetransAllowed.FirstSynAckExempt`; RFC 9293 section 3.10.7.3). The offer plans at `max(now, clock)` and stores that clock,
 so a row that `prepare` selects with an occupying resend passed the gate at the prepared clock
 (`prepare_resend_gate`). -/
 
@@ -32,10 +35,12 @@ def R2Blocked {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
     r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
     conn.R1_RETRANSMISSIONS.val < row.incarnation.retrans.retransmissions.val
 
-/-- An occupying plan that starts below SND.MAX passed the R1/R2 gate at `now`. -/
+/-- An occupying plan that starts below SND.MAX and is not the exempt first SYN,ACK passed the
+R1/R2 gate at `now`. -/
 def ResendGate {B E : Type} (row : conn.Conn B E) (now : U64) (pl : output.Plan) : Prop :=
   pl.seq.val < row.incarnation.send.max.val →
     (0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
+    ¬ TcpLayerRetransAllowed.FirstSynAckExempt row pl.flags →
     ¬ R2Blocked row now
 
 theorem R2Blocked_now {B E : Type} (row : conn.Conn B E) (t now : U64) :
@@ -66,6 +71,7 @@ private theorem plan_row_resend_gate {B E : Type}
     have hfinish : ∀ (r_out : conn.Conn B E),
         (pl.seq.val < r_out.incarnation.send.max.val →
           (0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
+          ¬ TcpLayerRetransAllowed.FirstSynAckExempt r_out pl.flags →
           ¬ R2Blocked r_out now) →
         (do
           let i_now ← if now > r_out.now then ok now else ok r_out.now
@@ -82,15 +88,15 @@ private theorem plan_row_resend_gate {B E : Type}
       | some b5 =>
         obtain ⟨_, rfl, rfl⟩ := Prod.mk.inj (ok_inj hrun)
         have hbf := TcpLayerSegmentOut.build_facts bR bM eR eM { r_out with now := i_now } pl b5 ho
-        intro hlt hocc
-        rw [hbf] at hlt hocc
-        exact hgate hlt hocc
+        intro hlt hocc hx
+        rw [hbf] at hlt hocc hx
+        exact hgate hlt hocc hx
     have hcheck_branch : ∀ (r_in : conn.Conn B E),
         (if pl.seq < r_in.incarnation.send.max then do
           let i2 ← lift (arrive.SYN ||| arrive.FIN)
           let i3 ← lift (pl.flags &&& i2)
           if (pl.text > 0#u64) || (i3 != 0#u8) then do
-            let (b2, row2) ← arrive.Conn.check_retrans_r1_r2 bR bM eR eM r_in now
+            let (b2, row2) ← arrive.Conn.retransmission_allowed bR bM eR eM r_in pl.flags now
             if b2 then do
               let i4 ← if now > row2.now then ok now else ok row2.now
               let o ← output.Conn.build bR bM eR eM { row2 with now := i4 } pl
@@ -128,7 +134,7 @@ private theorem plan_row_resend_gate {B E : Type}
         simp only [lift, bind_ok] at hcb0
         split at hcb0
         · obtain ⟨⟨allow, row2⟩, hcr, hcb1⟩ := bind_ok_inv hcb0; simp only [uncurry_apply_pair] at hcb1
-          obtain ⟨_, row2', hcr', _, hallowed⟩ := TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec bR bM eR eM r_in now
+          obtain ⟨_, row2', hcr', _, hallowed⟩ := TcpLayerRetransAllowed.retransmission_allowed_spec bR bM eR eM r_in pl.flags now
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hcr.symm.trans hcr'))
           cases allow with
           | false =>
@@ -154,15 +160,15 @@ private theorem plan_row_resend_gate {B E : Type}
             simp only [↓reduceIte] at hcb1
             obtain ⟨hr_eq, hnb⟩ := hallowed rfl
             rw [hr_eq] at hcb1
-            exact hfinish r_in (fun _ _ => hnb) hcb1
+            exact hfinish r_in (fun _ _ hx => hnb hx) hcb1
         · rename_i hq0
-          refine hfinish r_in (fun _ hocc => ?_) hcb0
+          refine hfinish r_in (fun _ hocc _ => ?_) hcb0
           exfalso; apply hq0
           rcases hocc with h | h
           · simp only [Bool.or_eq_true, decide_eq_true_eq]; left; exact h
           · simp only [Bool.or_eq_true, bne_iff_ne, ne_eq]; right; exact h
       · rename_i hge
-        refine hfinish r_in (fun hlt _ => ?_) hcb0
+        refine hfinish r_in (fun hlt _ _ => ?_) hcb0
         exact absurd hlt hge
     by_cases htxt : pl.text > 0#u64
     · rw [TcpLayerTopTimersRowUnsent.if_true' htxt] at hplan
@@ -233,7 +239,7 @@ private theorem offer_tail_resend_gate {M Bf Rn Rw Ow : Type}
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨_, _, _, hprep, _⟩ :=
-        TcpLayerTopTimersProgress.offer_reset_facts mem hRows { s with rows := back (some { row with reset := r }) }
+        TcpLayerTopTimersProgress.offer_reset_facts_at mem hRows { s with rows := back (some { row with reset := r }) }
           s1 at_ now (some len) h
       exact Or.inl (hprep len rfl)
     | true =>
@@ -431,6 +437,7 @@ private theorem choose_len_resend_gate {M Bf Rn Rw Ow : Type}
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some c) ∧
       ResendGate c s1.clock s1.built.plan := by
   unfold Tcp.choose_len at hcl
+  rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
   by_cases hcond : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = true
   · simp only [hcond, ↓reduceIte] at hcl
     obtain ⟨⟨eff, s1'⟩, _, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
@@ -470,7 +477,7 @@ private theorem choose_len_resend_gate {M Bf Rn Rw Ow : Type}
     · simp only [howed, ite_false] at hcl
       obtain ⟨count, _, hcl⟩ := bind_ok_inv hcl
       obtain ⟨at0, _, hcl⟩ := bind_ok_inv hcl
-      rcases choose_len_loop0_resend_gate mem hRows count.val s2 s1 now count at0 0#usize len
+      rcases choose_len_loop0_resend_gate mem hRows count.val s2 s1 (TcpLayerStepClock.clockAt now) count at0 0#usize len
           (Nat.sub_le _ _) hcl with hr | ⟨at1, c, hp1, hc1, src⟩
       · rw [hsel] at hr; cases hr
       · rw [hsel] at hp1; obtain rfl := Prepared.Row.inj hp1; exact ⟨c, hc1, src⟩
@@ -479,12 +486,12 @@ private theorem choose_len_resend_gate {M Bf Rn Rw Ow : Type}
     obtain ⟨count, _, hcl⟩ := bind_ok_inv hcl
     obtain ⟨at0, _, hcl⟩ := bind_ok_inv hcl
     rw [TcpLayerTopTimersProgress.choose_len_loop1_eq_loop0] at hcl
-    rcases choose_len_loop0_resend_gate mem hRows count.val s s1 now count at0 0#usize len
+    rcases choose_len_loop0_resend_gate mem hRows count.val s s1 (TcpLayerStepClock.clockAt now) count at0 0#usize len
         (Nat.sub_le _ _) hcl with hr | ⟨at1, c, hp1, hc1, src⟩
     · rw [hsel] at hr; cases hr
     · rw [hsel] at hp1; obtain rfl := Prepared.Row.inj hp1; exact ⟨c, hc1, src⟩
 /-- **The R1/R2 gate of a prepared row**: when `prepare` selects a row, an occupying plan that
-starts below SND.MAX passed `check_retrans_r1_r2` at the prepared clock. -/
+starts below SND.MAX passed `retransmission_allowed` at the prepared clock. -/
 theorem prepare_resend_gate {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpLayerTopInv.TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))

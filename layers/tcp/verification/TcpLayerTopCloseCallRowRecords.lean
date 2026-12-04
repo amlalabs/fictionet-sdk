@@ -128,7 +128,9 @@ private theorem deferredOrigin_snoc_close {row row' : conn.Conn Bf Rn} {inc inc'
       non_live_no_handoff := fun hnl => ?_
       fin_acked_no_handoff := fun hfw => ?_
       syn_prefix_sync := ?_
-      idle_probe_sync := fun _ idle held o ho => ?_ }
+      idle_probe_sync := fun _ idle held o ho => ?_
+      idle_probe_far := h.idle_probe_far.of_same (fun _ => four0) una smax iss window
+        (by rw [retrans]) (by rw [retrans]) }
   · rw [una, smax] at idle
     rw [retransmit] at armed
     rw [hold] at hold0
@@ -313,22 +315,27 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     (persistTimer : row'.timers.persist = row.timers.persist)
     (resend : row'.incarnation.resend = row.incarnation.resend) :
     TcpLayerTopRowReads.RowReads row' inc' := by
-  obtain ⟨four0, ss0, tw0, ss', tw', sr'⟩ := finQueued_facts sync state
+  obtain ⟨four0, ss0, tw0, ss', -, sr'⟩ := finQueued_facts sync state
   have hproto : inc'.proto = inc.proto ++ [.closeRequested t] := by
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]
     rw [log, proj_snoc_close_user]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro _ off
+  have hst : row'.state ∈ [.SynReceived, .FinWait1, .CloseWait] := by
+    rw [state]
+    rcases sync with h | h | h <;> rw [h] <;> simp [TcpLayerTopCloseSpec.finQueuedState]
+  refine TcpLayerTopRowReads.RowReads.of_states [.SynReceived, .FinWait1, .CloseWait] hst ?_
+  states_rest
+  case ka_off_probes =>
+    intro _ off
     rw [ka] at off
     rw [probes]
     exact old.ka_off_probes four0 off
-  · intro tw; exact absurd tw tw'
-  · intro _ off
+  case ecn_off_quiet =>
+    intro _ off
     rw [agreedRow] at off
     rw [ecn]
     exact old.ecn_off_quiet four0 off
-  · intro _ _ ready on
+  case ecn_may_mark =>
+    intro _ _ ready on
     rw [agreedRow] at on
     rw [hproto, ecnMayMark_snoc_closeRequested]
     refine old.ecn_may_mark four0 ss0 (fun syn => ?_) on
@@ -336,15 +343,15 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     have sent := ready after
     rw [iss, smax] at sent
     exact sent
-  · intro tw; exact absurd tw tw'
-  · intro _
+  case challenge_sync =>
+    intro _
     obtain ⟨window, count⟩ := old.challenge_sync four0
     rw [challenge, agreed, log]
     exact ⟨Nat.le_trans window clock, fun rb key =>
       Nat.le_trans (count rb key)
         (TcpLayerTopDataRfcRx.challengeCountSince_le_append _ _ _ [.user t .close] _)⟩
-  · intro st; exact absurd st ss'
-  · intro _
+  case probe_sync =>
+    intro _
     have hp : (row.retrans.probe_seen = true ↔
         TcpLayerTopRowReads.effProbeAny inc.agreed inc.proto = true) ∧
         (row.probe_answered = conn.Answered.Yes → row.retrans.probe_seen = true) :=
@@ -354,34 +361,42 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
       (row'.probe_answered = conn.Answered.Yes → row'.retrans.probe_seen = true)
     rw [retrans, answered, hproto, agreed, effProbeAny_snoc_closeRequested]
     exact hp
-  · intro st sent ne
+  case crossing_taken =>
+    intro st sent ne
     rw [hproto, ourSyns_snoc_closeRequested] at sent
     rw [hproto, peerSyns_snoc_closeRequested]
     exact old.crossing_taken (sr' st) sent (marker ▸ ne)
-  · intro st act aw
+  case crossing_awaited =>
+    intro st act aw
     rw [hproto, passiveOpen_snoc_closeRequested] at act
     rw [hproto, peerSyns_snoc_closeRequested, crossingAckSeen_snoc_closeRequested]
     exact old.crossing_awaited (sr' st) act (marker ▸ aw)
-  · intro st hmax
+  case unsent_wnd =>
+    intro st hmax
     rw [iss, smax] at hmax
     rw [next, edge]
     exact old.unsent_wnd (sr' st) hmax
-  · intro st hmax
+  case unsent_crossing =>
+    intro st hmax
     rw [iss, smax] at hmax
     rw [marker]
     exact old.unsent_crossing (sr' st) hmax
-  · intro st act aw
+  case awaited_syns =>
+    intro st act aw
     rw [hproto, passiveOpen_snoc_closeRequested] at act
     obtain ⟨peer, ours⟩ := old.awaited_syns (sr' st) act (marker ▸ aw)
     rw [hproto]
     exact ⟨TcpLayerTopRowReads.peerSynIrs_of_same peer recvIrs (rxs_snoc_closeRequested _ _),
       TcpLayerTopRowReads.ourSynIss_of_same ours iss smax (txs_snoc_closeRequested _ _)⟩
-  · intro st ftw
+  case reopened_settled =>
+    intro st ftw
     rw [marker]
     exact old.reopened_settled (sr' st) (fromTw ▸ ftw)
-  · exact TcpLayerTopRowReads.finAckOwed_of_mono old.fin_ack_owed four0 tw0 recvFin ackTimer
+  case fin_ack_owed =>
+    exact TcpLayerTopRowReads.finAckOwed_of_mono old.fin_ack_owed four0 tw0 recvFin ackTimer
       (fun h => by rw [ackOwed]; exact h)
-  · intro st act aw off on
+  case awaited_fresh =>
+    intro st act aw off on
     rw [hproto, passiveOpen_snoc_closeRequested] at act
     obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := old.awaited_fresh (sr' st) act (marker ▸ aw)
       (by rw [← agreedRow]; exact off) (by rw [← offer]; exact on)
@@ -391,37 +406,40 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
       by rw [tsBytes]; exact h4, by rw [tsBytesAt]; omega,
       by rw [agreed, tsState_snoc_closeRequested]; exact h6,
       by rw [ourSyns_snoc_closeRequested]; exact h7⟩
-  · intro st
+  case synrecv_max =>
+    intro st
     rw [iss, smax]
     exact old.synrecv_max (sr' st)
-  · intro st aw
+  case awaited_open =>
+    intro st aw
     obtain ⟨hlog, hsh⟩ := old.awaited_open (sr' st) (marker ▸ aw)
     rw [hproto]
     refine ⟨TcpLayerTopRowReads.awaitedLogOk_of_eq (rxs_snoc_closeRequested _ _)
       (txs_snoc_closeRequested _ _) hlog, fun off => ?_⟩
     rw [agreedRow] at off ⊢
     exact hsh off
-  · intro st
+  case awaited_quiet =>
+    intro st
     exact TcpLayerTopRowReads.awaitedQuiet_of_same old.awaited_quiet
       (st.trans (sr' st).symm) marker (by rw [hproto, passiveOpen_snoc_closeRequested])
       (congrArg (·.ece_owed) ecn) (by rw [hproto, ectEver_snoc_closeRequested]) st
-  · intro _ _ huna
+  case syn_unseen =>
+    intro _ _ huna
     rw [una, iss] at huna
     rw [retrans]
     exact old.syn_unseen tw0 four0 huna
-  · intro _ _
+  case synack_head =>
+    intro _ _
     unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
     rw [agreed, hproto]
     exact TcpLayerTopRowSynUnacked.head_append_noRx inc.proto [.closeRequested t]
       (by simp [Event.rx?]) (old.synack_head four0 tw0)
-  · intro _ _ off
+  case shift_off =>
+    intro _ _ off
     rw [agreedRow] at off ⊢
     exact old.shift_off four0 ss0 off
-  · intro st
-    exfalso
-    rw [state] at st
-    rcases sync with h | h | h <;> rw [h] at st <;> simp [TcpLayerTopCloseSpec.finQueuedState] at st
-  · intro st hu hm
+  case synack_ack =>
+    intro st hu hm
     rw [agreed, hproto] at hm
     have hm0 := TcpLayerTopRowSynUnacked.mem_snoc_noRx (e := Event.closeRequested t) rfl hm
     rw [una, iss] at hu
@@ -432,7 +450,8 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     · exfalso
       rw [state, h] at st
       rcases st with e | e | e <;> simp [TcpLayerTopCloseSpec.finQueuedState] at e
-  · intro st hmax due
+  case seat_reads =>
+    intro st hmax due
     rw [ecn, retrans]
     rw [smax, iss] at hmax
     rcases sync with h | h | h
@@ -445,18 +464,22 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     · exfalso
       rw [state, h] at st
       rcases st with e | e <;> simp [TcpLayerTopCloseSpec.finQueuedState] at e
-  · intro st
+  case syn_recv_fresh =>
+    intro st
     exact TcpLayerTopRowReads.synRecvFresh_of_kept old.syn_recv_fresh (st.trans (sr' st).symm)
       congestion agreedRow (by rw [sendCold]) earlyFin iss smax isnEq st
-  · intro _ hold lt
+  case rto_armed =>
+    intro _ hold lt
     rw [ecn] at hold
     rw [una, smax] at lt
     exact TcpLayerTopRowReads.rtoDisj_of_same rtTimer rto clock (old.rto_armed four0 hold lt)
-  · intro st
+  case syn_recv_lost =>
+    intro st
     exact TcpLayerTopRowReads.synRecvLost_of_log old.syn_recv_lost (st.trans (sr' st).symm)
       (by rw [congestion]) (by rw [congestion]) sendNext iss smax
       (by rw [hproto, ourSyns_snoc_closeRequested]) (by rw [hproto, rxs_snoc_closeRequested]) st
-  · -- CLOSE in SYN-RECEIVED keeps the congestion state: the FIN-WAIT-1 row reads
+  case fw1_syn_cong =>
+    -- CLOSE in SYN-RECEIVED keeps the congestion state: the FIN-WAIT-1 row reads
     -- `syn_recv_fresh` and `syn_recv_lost` of the SYN-RECEIVED row
     intro st hu
     rcases sync with h | h | h
@@ -467,7 +490,8 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     · exfalso
       rw [state, h] at st
       simp [TcpLayerTopCloseSpec.finQueuedState] at st
-  · -- CLOSE keeps CLOSE-WAIT with the peer's FIN taken; it moves ESTABLISHED, which has
+  case recv_fin_state =>
+    -- CLOSE keeps CLOSE-WAIT with the peer's FIN taken; it moves ESTABLISHED, which has
     -- not taken it, to FIN-WAIT-1
     constructor
     · intro st
@@ -488,18 +512,22 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
       · exact estFin h
       · rw [h] at st
         simp [TcpLayerTopCloseSpec.finQueuedState] at st
-  · -- CLOSE queues the FIN: none is sent
+  case fin_past_iss =>
+    -- CLOSE queues the FIN: none is sent
     exact TcpLayerTopRowReads.finPastIss_of_not_sent (fun at' h => by rw [finQ] at h; cases h)
-  · -- CLOSE keeps the congestion state and SND.UNA
+  case fast_una_le =>
+    -- CLOSE keeps the congestion state and SND.UNA
     intro _ fast
     rw [congestion] at fast
     rw [una, congestion]
     exact old.fast_una_le four0 fast
-  · -- CLOSE keeps the congestion state
+  case cwnd_le_largest =>
+    -- CLOSE keeps the congestion state
     intro _
     rw [congestion]
     exact old.cwnd_le_largest four0
-  · -- CLOSE keeps SND.UNA, ISS, SND.MAX, the congestion and ECN state; the queued FIN keeps
+  case iss_guard =>
+    -- CLOSE keeps SND.UNA, ISS, SND.MAX, the congestion and ECN state; the queued FIN keeps
     -- the data end at SND.MAX, as the unsent FIN before it
     intro st hu
     rw [una, iss] at hu
@@ -520,41 +548,69 @@ private theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc
     · rw [congestion] at hc
       rw [ecn, iss]
       exact h2w (by rw [← smax, ← iss]; exact hm) hc
-  · -- CLOSE keeps ISS, SND.MAX, the ISS choice and how the row was opened
+  case isn_due_passive =>
+    -- CLOSE keeps ISS, SND.MAX, the ISS choice and how the row was opened
     intro st hmax due
     rw [smax, iss] at hmax
     rw [isnEq] at due
     rw [openedEq, fromTw]
     exact old.isn_due_passive (sr' st) hmax due
-  · -- CLOSE queues the FIN in SYN-RECEIVED, ESTABLISHED or CLOSE-WAIT: never SYN-SENT
-    intro st
-    rw [state] at st
-    rcases sync with h | h | h <;> rw [h] at st <;>
-      simp [TcpLayerTopCloseSpec.finQueuedState] at st
-  · -- CLOSE keeps the state's four-tuple and the congestion state
+  case mss_pos =>
+    -- CLOSE keeps the state's four-tuple and the congestion state
     intro four
     rw [congestion]
     exact old.mss_pos four0
-  · -- CLOSE keeps the agreement, the congestion state and the ECN state
+  case fast_recover_lt_ru =>
+    -- CLOSE keeps the agreement, the congestion state and the ECN state
     intro _ on fast
     rw [agreedRow] at on
     rw [congestion] at fast
     rw [congestion, ecn]
     exact old.fast_recover_lt_ru four0 on fast
-  · -- CLOSE keeps the ECN hold
+  case syn_recv_unheld =>
+    -- CLOSE keeps the ECN hold
     intro st
     rw [ecn]
     exact old.syn_recv_unheld (sr' st)
-  · -- CLOSE keeps the delayed-ACK and persist deadlines and the probes
+  case syn_timers_quiet =>
+    -- CLOSE keeps the delayed-ACK and persist deadlines and the probes
     rintro (st | st)
     · exact absurd st ss'
     · rw [ackTimer, persistTimer, probes]; exact old.syn_timers_quiet (Or.inr (sr' st))
-  · -- CLOSE keeps the congestion state, the send sequence, the resend owed and `send_cold`
+  case timer_resend_cursor =>
+    -- CLOSE keeps the congestion state, the send sequence, the resend owed and `send_cold`
     exact TcpLayerTopRowReads.timeoutResendCursor_of_kept old.timer_resend_cursor (fun _ => four0)
       (by rw [congestion]) una sendNext smax resend (by rw [sendCold])
-  · -- CLOSE keeps the congestion state, SND.UNA and the probe position
+  case cwnd_floor =>
+    -- CLOSE keeps the congestion state, SND.UNA and the probe position
     exact TcpLayerTopRowReads.cwndFloor_of_kept old.cwnd_floor (fun _ => four0) (by rw [congestion])
       (by rw [congestion]) (by rw [congestion]) (by rw [congestion]) una iss (by rw [retrans])
+  case first_syn_ack =>
+    -- CLOSE keeps the send sequence and `send_cold`, and appends a call that owes nothing
+    intro _
+    obtain ⟨hA, hB⟩ := old.first_syn_ack four0
+    refine ⟨fun sus hu hlt hm => ?_, fun ho => ?_⟩
+    · rw [sendCold]
+      rw [una, iss] at hu
+      rw [smax, iss] at hlt
+      rw [agreed, hproto] at hm
+      have hm0 := TcpLayerTopRowSynUnacked.mem_snoc_noRx (e := Event.closeRequested t) rfl hm
+      rcases sync with h | h | h
+      · exact hA (Or.inl h) hu hlt hm0
+      · exact absurd hu (estUna h)
+      · exfalso
+        rw [state, h] at sus
+        rcases sus with e | e | e <;> simp [TcpLayerTopCloseSpec.finQueuedState] at e
+    · rw [sendCold] at ho
+      refine ⟨ss', fun sus hu => ?_⟩
+      rw [una, iss] at hu
+      rw [hproto, ourSyns_snoc_closeRequested]
+      rcases sync with h | h | h
+      · exact (hB ho).2 (Or.inl h) hu
+      · exact absurd hu (estUna h)
+      · exfalso
+        rw [state, h] at sus
+        rcases sus with e | e | e <;> simp [TcpLayerTopCloseSpec.finQueuedState] at e
 
 /-- A Limited Transmit send the log allows is still allowed after a CLOSE call: the call is no
 arrival, no send and no timeout, and our and the peer's SYNs are kept. -/

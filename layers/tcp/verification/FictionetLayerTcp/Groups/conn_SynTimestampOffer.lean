@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.conn_PartialAck
+public import FictionetLayerTcp.Groups.conn_FirstSynAck
 public import FictionetLayerTcp.Groups.conn_Crossing
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -58,5 +59,6 @@ structure conn.SendCold where
   ts_offset : Std.U32
   active_ts_offer : conn.SynTimestampOffer
   crossing : conn.Crossing
+  first_syn_ack : conn.FirstSynAck
 
 end fictionet_layer_tcp

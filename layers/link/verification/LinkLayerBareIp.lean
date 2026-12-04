@@ -384,8 +384,8 @@ private theorem bare_clock_eq_max {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (hrun : Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) l q)
     (inv : BareIpInv c s q) (now : U64) :
-    (_root_.Link.Calls.rfc c).clock l now = max s.now.val now.val := by
-  simp only [Machines.Rfc.clock, ← bare_runs_clock_eq_latest hrun, inv.clock_eq]; omega
+    (_root_.Link.Calls.rfc c).clock l now = max s.now.val (min now.val (U64.max - 1)) := by
+  simp only [Machines.Rfc.clock, Machines.callTime, ← bare_runs_clock_eq_latest hrun, inv.clock_eq]; omega
 
 private theorem bare_kept_extend {c : _root_.Link.Calls.Config}
     {l es : List _root_.Link.Calls.Ev} {q q' : _root_.Link.Calls.State}
@@ -426,18 +426,15 @@ private theorem bare_kept_extend {c : _root_.Link.Calls.Config}
 
 private theorem bare_tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : BareIpInv c s q) (now : U64) :
-    let now1 : U64 := if now > s.now then now else s.now
+    let now1 : U64 := if callNow now > s.now then callNow now else s.now
     let s1 : ArrayLink := { s with now := now1 }
     let q1 : _root_.Link.Calls.State := q.at now1.val
     Link.advance Mem s now = ok s1 ∧
-    now1.val = max s.now.val now.val ∧
+    now1.val = max s.now.val (min now.val (U64.max - 1)) ∧
     _root_.Link.Calls.Step c q (.tick now1.val) q1 ∧
     BareIpInv c s1 q1 := by
   intro now1 s1 q1
-  have hnow1 : now1.val = max s.now.val now.val := by
-    dsimp only [now1]; split_ifs with h
-    · have : s.now.val < now.val := h; omega
-    · have : ¬ (s.now.val < now.val) := h; omega
+  have hnow1 : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
   have hle : s.now.val ≤ now1.val := by rw [hnow1]; exact le_max_left _ _
   have hmiss : _root_.Link.Calls.missedAt c q.nd now1.val false := by
     simp [_root_.Link.Calls.missedAt, inv.nd_not_missed, bare_not_overdue inv now1.val]
@@ -704,7 +701,7 @@ private theorem bare_request_header_none {c : _root_.Link.Calls.Config} {s : Arr
 
 private theorem bare_prepare_none {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) (now : U64) :
-    let s1 : ArrayLink := { s with now := if now > s.now then now else s.now }
+    let s1 : ArrayLink := { s with now := if callNow now > s.now then callNow now else s.now }
     linkLayer.prepare s now = ok (none, s1) := by
   intro s1
   obtain ⟨hadv, -, -, inv1⟩ := bare_tick inv now
@@ -776,7 +773,7 @@ private theorem bare_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
     have hm := inv.medium
     have hs_ip : { s with medium := .Ip } = s := by cases s; simp only at hm; subst hm; rfl
-    simp [hm, hs_ip]
+    simp [hm, hs_ip, LinkLayerState.call_time_eq]
   let raw := below.bytes.val.map _root_.Link.ofWire
   have href_helper : ∀ (a : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8)) fictionet_interface_frames.Device)
       (es : List _root_.Link.Calls.Ev),
@@ -913,10 +910,10 @@ private theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
   · rw [ite_eq_right_of_eq_false _ _ (eq_false hfast)]
     unfold Link.pull_owed
     obtain ⟨hadv, hnow1, hstep_t, inv1⟩ := bare_tick inv now
-    let now1 : U64 := if now > s.now then now else s.now
+    let now1 : U64 := if callNow now > s.now then callNow now else s.now
     let s1 : ArrayLink := { s with now := now1 }
     let q1 : _root_.Link.Calls.State := q.at now1.val
-    change now1.val = max s.now.val now.val at hnow1
+    change now1.val = max s.now.val (min now.val (U64.max - 1)) at hnow1
     change BareIpInv c s1 q1 at inv1
     have htm : (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s1 := by
       split_ifs; exact bare_timers_noop inv1; rfl
@@ -1934,10 +1931,10 @@ private theorem bare_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
   obtain ⟨q, hrun, hkept, inv⟩ := hrel
   obtain ⟨hadv, hnow1, hstep_t, inv1⟩ := bare_tick inv now
-  let now1 : U64 := if now > s.now then now else s.now
+  let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
   let q1 : _root_.Link.Calls.State := q.at now1.val
-  change now1.val = max s.now.val now.val at hnow1
+  change now1.val = max s.now.val (min now.val (U64.max - 1)) at hnow1
   change BareIpInv c s1 q1 at inv1
   have hclk_eq := bare_clock_eq_max hrun inv now
   change ∃ x s' es, Link.call Mem s now call = ok (x, s') ∧ _
@@ -2146,7 +2143,7 @@ private theorem bare_pull_idle {c : _root_.Link.Calls.Config} {s q}
   · rw [ite_eq_right_of_eq_false _ _ (eq_false fast)] at run
     unfold Link.pull_owed at run
     obtain ⟨advance, _, _, ticked⟩ := bare_tick inv now
-    let s1 : ArrayLink := { s with now := if now > s.now then now else s.now }
+    let s1 : ArrayLink := { s with now := if callNow now > s.now then callNow now else s.now }
     have nd : (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s1 := by
       split_ifs
       · exact bare_timers_noop ticked
@@ -2198,10 +2195,10 @@ theorem bare_ip_meets_rfc (c : _root_.Link.Calls.Config) :
       (fun _ hc => by cases hc), bare_onTime (es := []) (by simpa using hrun) inv _ _⟩
   prepare := fun {s l h} now ⟨q, hrun, hkept, inv⟩ => by
     obtain ⟨hadv, hnow1, hstep_t, inv1⟩ := bare_tick inv now
-    let now1 : U64 := if now > s.now then now else s.now
+    let now1 : U64 := if callNow now > s.now then callNow now else s.now
     let s1 : ArrayLink := { s with now := now1 }
     let q1 : _root_.Link.Calls.State := q.at now1.val
-    change now1.val = max s.now.val now.val at hnow1
+    change now1.val = max s.now.val (min now.val (U64.max - 1)) at hnow1
     change BareIpInv c s1 q1 at inv1
     have hclk_eq := bare_clock_eq_max hrun inv now
     have hrun1 := LinkLayerState.runs_append hrun (LinkLayerProgress.runs_single_step hstep_t)

@@ -83,7 +83,7 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       ok (some slot))
     (hslot : SlotSome mem s slot row) (hsr : row.state = .SynReceived)
     (hsent : row.send.iss.val < row.send.max.val)
-    (hwake : row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)
+    (hwake : row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)
     (hnoIdle : ¬ ((row.user_timeout_at.val ≤ (effNow s now).val ∧
         row.user_timeout_at.val < seq.FAR.val) ∨
       TcpLayerTopTimersTickRow.idleUtAtFar row (effNow s now)))
@@ -111,13 +111,13 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       (((sg.flags &&& arrive.RST) != 0#u8) = false →
         (tcpHostForm config.receive_bytes key).controlOnly l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) ∧
-      now.val ≤ (effNow s now).val ∧
+      Machines.callTime now ≤ (effNow s now).val ∧
       (effNow s now).val = (tcpHostForm config.receive_bytes key).clock l now ∧
       s0.clock = effNow s now ∧ s0.owed = s.owed ∧ s0.owed_len = s.owed_len ∧
       RowsInv mem laws config key s0 cs0
-        (l ++ (if now > s.clock then [.clockTick now.val] else [])) ∧
+        (l ++ (if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else [])) ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ (if now > s.clock then [.clockTick now.val] else []))) cs0 ∧
+        (toHostLog (l ++ (if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []))) cs0 ∧
       Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port =
         ok (some slot) ∧
       SlotSome mem s0 slot row ∧
@@ -176,7 +176,7 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     rw [hstep_s] at hs1
     exact (Prod.mk.inj (ok_inj hs1)).1
   subst heff_eq
-  have heff_val : (effNow s now).val = max now.val s.clock.val :=
+  have heff_val : (effNow s now).val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now
   have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes key).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
@@ -185,7 +185,7 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     intro r final htg
     exact TcpLayerHost.arrive_take_unicast mem s now proto dg src dst net bytes sy ce r final
       haddr hnet (by cases net <;> exact hunicast) hbytes hsy ceRead (htk_eq.trans htg)
-  let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+  let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   obtain ⟨cs, reads, rowsPlus, nb, due⟩ := H.witness
   have rows := rowsPlus.1
   have records := rowsPlus.2
@@ -219,7 +219,7 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   have tickInputs := TcpLayerTopTimersTickRecordInputs.timerTickRecordInputsCs_of_rowsInvPlus now
     rel reads rowsPlus hslot
   have saved := fun opened sv pre prev inc stored log =>
-    savedTwRecords_of_rowsInvPlus cs slot row sv pre prev inc reads rowsPlus hslot hsr opened
+    savedTwRecords_of_rowsInvPlus cs slot row sv pre prev inc rowsPlus hslot hsr opened
       stored log
   obtain ⟨closed, after, current, tickEvents, cs', htick, hframe, hslot_after, afterPlus, _, _, _,
     _, atTick, onTimeTick, outcome, branch⟩ :=
@@ -278,12 +278,12 @@ theorem synRecv_due_r2_closed {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hcontrol : ((sg.flags &&& arrive.RST) != 0#u8) = false →
       (tcpHostForm config.receive_bytes key).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
-    (hnow_le : now.val ≤ (effNow s now).val)
+    (hnow_le : Machines.callTime now ≤ (effNow s now).val)
     (heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes key).clock l now)
     (hs0_clk_eq : s0.clock = effNow s now) (hs0_owed : s0.owed = s.owed)
     (hs0_owed_len : s0.owed_len = s.owed_len)
     (s0Rows : RowsInv mem laws config key s0 cs0
-      (l ++ (if now > s.clock then [.clockTick now.val] else [])))
+      (l ++ (if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else [])))
     (hfind_s0 : Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot))
     (hslot_s0 : SlotSome mem s0 slot row)
@@ -340,7 +340,7 @@ theorem synRecv_due_r2_abort_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         ok (some slot) →
       SlotSome mem s slot row → row.state = .SynReceived →
       ((row.send.iss.val < row.send.max.val ∧
-          (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)) ∧
+          (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)) ∧
         ¬ ((row.user_timeout_at.val ≤ (effNow s now).val ∧
             row.user_timeout_at.val < seq.FAR.val) ∨
           TcpLayerTopTimersTickRow.idleUtAtFar row (effNow s now)) ∧
@@ -390,7 +390,7 @@ theorem synRecv_due_r2_time_wait_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
         ok (some slot) →
       SlotSome mem s slot row → row.state = .SynReceived →
       ((row.send.iss.val < row.send.max.val ∧
-          (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)) ∧
+          (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)) ∧
         ¬ ((row.user_timeout_at.val ≤ (effNow s now).val ∧
             row.user_timeout_at.val < seq.FAR.val) ∨
           TcpLayerTopTimersTickRow.idleUtAtFar row (effNow s now)) ∧
@@ -421,8 +421,8 @@ theorem synRecv_due_r2_time_wait_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now := fun pos =>
       TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel pos
         (prepareTotal now H)
-    have hs0_clk : Tcp.step_clock mem s0 (effNow s now) = ok (effNow s now, s0) := by
-      rw [TcpLayerStepClock.step_clock_ite]; simp [hs0_clk_eq]
+    have hs0_clk : Tcp.step_clock mem s0 (effNow s now) = ok (effNow s now, s0) :=
+      TcpLayerStepClock.step_clock_at_clock mem hs0_clk_eq
     have hfour_s : HasFourTuple row.state := by rw [hsr]; trivial
     have hfour_tw : HasFourTuple current.state := by rw [htw]; trivial
     obtain ⟨cs1, hR1, rowsPlus1, hNb1, hDue1⟩ := hPlus_after.witness
@@ -434,15 +434,18 @@ theorem synRecv_due_r2_time_wait_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
         hfind_after, hslot_after, rfl⟩
     have hnotEst : current.state ≠ .Established := by rw [htw]; exact conn.State.noConfusion
     have hneCl : current.state ≠ .Closed := by rw [htw]; exact conn.State.noConfusion
-    have hclk_if : (if effNow s now > after.clock then effNow s now else after.clock) =
-        effNow s now := by
-      rw [hafter_clk]; simp
+    have hclk_if : (if TcpLayerStepClock.clockAt (effNow s now) > after.clock then TcpLayerStepClock.clockAt (effNow s now)
+          else after.clock) = effNow s now :=
+      (TcpLayerStepClock.effNow_of_le after (effNow s now) (by
+        rw [hafter_clk]; exact TcpLayerStepClock.callTime_le _)).trans hafter_clk
     have hnot_tw_if : TcpLayerTopCloseSpec.isTimeWaitDue current
-        (if effNow s now > after.clock then effNow s now else after.clock) = false := by
+        (if TcpLayerStepClock.clockAt (effNow s now) > after.clock then TcpLayerStepClock.clockAt (effNow s now)
+          else after.clock) = false := by
       rw [hclk_if]; exact hnotTwDue
     have hnot_ut_if : ¬ (current.user_timeout_at.val < seq.FAR.val ∧
         current.user_timeout_at.val ≤
-          (if effNow s now > after.clock then effNow s now else after.clock).val) := by
+          (if TcpLayerStepClock.clockAt (effNow s now) > after.clock then TcpLayerStepClock.clockAt (effNow s now)
+          else after.clock).val) := by
       rw [hutFar]; intro h0; exact Nat.lt_irrefl _ h0.1
     have hunicast_b : DestinationUnicast (.Upward (.Transport proto dg)) := by
       intro p' d' s' d2' n' heq ha' hn'

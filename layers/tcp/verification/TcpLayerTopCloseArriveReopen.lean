@@ -1,9 +1,12 @@
 import TcpLayerTopStreamClosed
+import TcpLayerTopSackNewest
 import TcpLayerStepClock
 import TcpLayerTopCloseArriveCommon
 import TcpLayerTopCloseReceiveState
 import TcpLayerTopDataGeneralEnvTraceSyn
 import TcpLayerTopRowsInvPlusTwRecords
+import TcpLayerTopClockFrame
+import TcpLayerTopPeerWsOffered
 
 /-! # Phase 3 (close): RFC 6191 §2 `TIME-WAIT` reopen arrival (`arrive_phase3_reopen`)
 
@@ -59,7 +62,7 @@ private theorem no_owed_replies_of_reopen {B E : Type}
   | nil => rfl
   | cons head tail =>
     have member : head ∈ owedReplies inc.agreed inc.proto := by rw [read]; exact List.mem_cons_self ..
-    rcases matched.owed_sync four head member with ⟨_, _, owed, _⟩ | ⟨_, owed⟩ | ⟨_, equal⟩
+    rcases matched.owed_sync four head member with ⟨_, _, owed, _⟩ | ⟨_, owed, -⟩ | ⟨_, equal⟩
     · rw [quiet] at owed; cases owed
     · rw [quiet] at owed; cases owed
     · rw [equal] at sent; omega
@@ -335,10 +338,8 @@ private theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
       (∀ j, j ≠ i → mem.fictionet_corelayerRowsSelf_RowsConnInst.row rows_final j =
         mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j) := by
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
-  have hsc1 : Tcp.step_clock mem s1 now1 = ok (now1, s1) := by
-    rw [TcpLayerStepClock.step_clock_ite]
-    have hnot : ¬ (now1 > now1) := fun h => Nat.lt_irrefl _ h
-    simp [s1, hnot]
+  have hsc1 : Tcp.step_clock mem s1 now1 = ok (now1, s1) :=
+    TcpLayerStepClock.step_clock_at_clock mem rfl
   have hfind1 : Tcp.find_for mem s1 net decoded.fields.source_port decoded.fields.destination_port = ok (some i) :=
     find_for_congr_ok mem (s2 := s) hsame net _ _ hfind
   have hrow1_get : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows i = ok (some row) := by
@@ -471,10 +472,8 @@ theorem take_general_reopen_reset_queue_full {M Bf Rn Rw Ow : Type}
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row now1 row1 := by
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
-  have hsc1 : Tcp.step_clock mem s1 now1 = ok (now1, s1) := by
-    rw [TcpLayerStepClock.step_clock_ite]
-    have hnot : ¬ (now1 > now1) := fun h => Nat.lt_irrefl _ h
-    simp [s1, hnot]
+  have hsc1 : Tcp.step_clock mem s1 now1 = ok (now1, s1) :=
+    TcpLayerStepClock.step_clock_at_clock mem rfl
   have hfind1 : Tcp.find_for mem s1 net decoded.fields.source_port decoded.fields.destination_port = ok (some i) :=
     find_for_congr_ok mem (s2 := s) hsame net _ _ hfind
   have hrow1_get : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows i = ok (some row) := by
@@ -660,10 +659,8 @@ theorem take_general_reopen_retained {M Bf Rn Rw Ow : Type}
             final.settings.hop_limit seg.stamps.isSome (negotiatedResetTimestampValue final) ((seg.stamps.map (·.1)).getD 0#u32)
           ok (.Row slot, after)) := by
   let started : Tcp M Bf Rn Rw Ow := { s with clock := now, rows := rows }
-  have clock : Tcp.step_clock mem started now = ok (now, started) := by
-    rw [TcpLayerStepClock.step_clock_ite]
-    have sameTime : ¬ (now > now) := fun h => Nat.lt_irrefl _ h
-    simp [started, sameTime]
+  have clock : Tcp.step_clock mem started now = ok (now, started) :=
+    TcpLayerStepClock.step_clock_at_clock mem rfl
   have selected : Tcp.find_for mem started net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot) := find_for_congr_ok mem (s2 := s) same net _ _ found
   have initial : mem.fictionet_corelayerRowsSelf_RowsConnInst.row started.rows slot = ok (some row) := by
@@ -1412,9 +1409,11 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
     rw [hcyc]
     simp only [UInt32.toNat_ofNat']
     omega
-  refine
-    { in_names := by rw [hid_eq]; exact hnm_in'
-      stream_closed := StreamClosed.of_noCongEntries (by
+  refine TcpLayerTopFrame.rowMatchesInc_of_states [.SynReceived] (List.mem_singleton.mpr hrf.state) ?_
+  fields_rest
+  case in_names => rw [hid_eq]; exact hnm_in'
+  case stream_closed =>
+    exact StreamClosed.of_noCongEntries (by
         rw [hent_eq, reopenCarried, TcpLayerTopDataRfc.entries_snoc_entry,
           TcpLayerTopCloseArriveReopenRfc.entries_settingsCarried]
         intro e he
@@ -1429,18 +1428,17 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         · have := (List.mem_filter.1 h).2
           simp [Entry.setting] at this
         · simp at h)
-      unacked_rx_le := by
+  case unacked_rx_le =>
         rw [hproto_eq]
         exact unackedRxLe_first_syn (p := []) (fun _ h => by cases h) rfl hrcv_new
           (by rw [show c'.state = .SynReceived from hrf.state]; intro h; cases h)
-      ack_timer_unacked := fun _ _ active => by
+  case ack_timer_unacked =>
+    exact fun _ _ active => by
         rw [hrf.timers] at active
         exact False.elim (active (by simp [conn.Timers.NONE]))
-      syn_probe_unanswered := fun _ _ => hrf.probe_answered
-      tw_una_max := fun h => by rw [hrf.state] at h; cases h
-      tw_probe_clear := fun h => by rw [hrf.state] at h; cases h
-      tw_retransmit_clear := fun h => by rw [hrf.state] at h; cases h
-      settings_reads := by
+  case syn_probe_unanswered =>
+    exact fun _ _ => hrf.probe_answered
+  case settings_reads =>
         have same : c'.settings = row.settings := hrf.settings.trans htp02.settings
         obtain ⟨offer, limit, interval⟩ := hrmi.settings_reads
         have defaultsRead :
@@ -1455,26 +1453,32 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         exact ⟨offer.trans (congrArg Settings.timestamps defaultsRead).symm,
           limit.trans (congrArg Settings.challengeLimit configuredRead).symm,
           interval.trans (congrArg Settings.challengeIntervalMs configuredRead).symm⟩
-      not_ended := by rw [hproto_eq]; exact hend_new
-      not_awaiting_rst := by rw [hproto_eq]; exact hnrst_new
-      not_pending_abort := by rw [hproto_eq]; exact hpab_new
-      no_abort_call := by rw [hent_eq]; exact hsettings.1
-      no_owed_rst := by rw [hproto_eq, howed_new]; simp
-      no_pending_obl := by rw [hent_eq]; exact hno_new
-      sent_le_now := fun _ _ => by rw [hproto_eq]; simp [bytesSent, hno_sent]
-      pair_eq := fun _ => by rw [hrf.ends_eq]; exact hrmi.pair_eq h4t
-      phase_eq := by rw [hproto_eq, hph_new]; unfold rowPhase; rw [hrf.state]
-      listening_eq := by rw [hent_eq, hrf.state]; exact hsettings.2.2
-      listen_sync := fun h => by rw [hrf.state] at h; cases h
-      syn_sent_syns := fun h => by rw [hrf.state] at h; cases h
-      syn_recv_passive := fun _ => by
+  case not_ended => rw [hproto_eq]; exact hend_new
+  case not_awaiting_rst => rw [hproto_eq]; exact hnrst_new
+  case not_pending_abort => rw [hproto_eq]; exact hpab_new
+  case no_abort_call => rw [hent_eq]; exact hsettings.1
+  case no_owed_rst => rw [hproto_eq, howed_new]; simp
+  case no_pending_obl => rw [hent_eq]; exact hno_new
+  case sent_le_now =>
+    exact fun _ _ => by rw [hproto_eq]; simp [bytesSent, hno_sent]
+  case pair_eq =>
+    exact fun _ => by rw [hrf.ends_eq]; exact hrmi.pair_eq h4t
+  case phase_eq => rw [hproto_eq, hph_new]; unfold rowPhase; rw [hrf.state]
+  case listening_eq => rw [hent_eq, hrf.state]; exact hsettings.2.2
+  case syn_recv_passive =>
+    exact fun _ => by
         simp [hproto_eq, passiveOpen, hps_new, hy_passive, hfrom_tw]
-      syn_recv_reopened := fun _ _ => hfrom_tw
-      syn_recv_not_resumed := fun _ => rfl
-      syn_recv_listen_carried := fun _ passive => by rw [hrf.opened] at passive; cases passive
-      syn_recv_crossing_offer := fun _ hcr => by
+  case syn_recv_reopened =>
+    exact fun _ _ => hfrom_tw
+  case syn_recv_not_resumed =>
+    exact fun _ => rfl
+  case syn_recv_listen_carried =>
+    exact fun _ passive => by rw [hrf.opened] at passive; cases passive
+  case syn_recv_crossing_offer =>
+    exact fun _ hcr => by
         exfalso; apply hcr; simp [hrf.send_cold, conn.SendCold.EMPTY]
-      agreed_scaling_sync := fun _ _ => by
+  case agreed_scaling_sync =>
+    exact fun _ _ => by
         have hpss : peerSyns cNew.proto = [segSpec] := by
           rw [hproto_eq]
           simp [peerSyns, rxs, Event.rx?, hy_initial, hy_proc, Segment.isSynAck, hy_ack,
@@ -1485,7 +1489,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
           exact hrep.ws
         rw [hpss]
         refine ⟨?_, fun hon => ?_, fun hst_on => ?_⟩
-        · rw [hrf.agreed_scaling]
+        · rw [hrf.agreed_scaling, TcpLayerTopPeerWsOffered.peerWsOffered_singleton]
           cases hs : decoded.options.window_scale <;> cases hv : segSpec.wsValues <;>
             simp [hs, hv] at choice ⊢
         · rw [hrf.agreed_scaling] at hon
@@ -1520,7 +1524,8 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
             cases hv : segSpec.tsValues with
             | nil => rw [hv] at tsChoice; cases tsChoice
             | cons _ _ => simp [hv]
-      agreed_sack_sync := fun _ _ _ => by
+  case agreed_sack_sync =>
+    exact fun _ _ _ => by
         rw [hproto_eq, hps_new, hos_new]
         refine ⟨?_, fun _ hne => absurd rfl hne⟩
         rw [hrf.agreed_sack]
@@ -1529,21 +1534,25 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         show _ ↔ y_syn.seg.hasSackPermitted = true
         rw [hy_seg, ← hsp]
         cases decoded.options.sack_permitted <;> simp [TcpSegmentRfc.isYes]
-      repair_sack_sync := fun _ => hrf.repair_sack_sync
-      live_sync := fun _ => by
+  case repair_sack_sync =>
+    exact fun _ => hrf.repair_sack_sync
+  case live_sync =>
+    exact fun _ => by
         refine ⟨?_, ?_⟩
         · unfold connectionLive
           change ((_ || (true && (phase aNew cNew.proto != .start))) && !ended cNew.proto) = true
           simp [hproto_eq, hph_new, hend_new]
         · intro synSent; rw [hrf.state] at synSent; cases synSent
-      state_sync := fun _ => by
+  case state_sync =>
+    exact fun _ => by
         rw [hproto_eq, hrf.state]
         refine ⟨?_, ?_, ?_, ?_⟩
         · unfold timeWait peerFinSeq; rw [hrcv_new]; simp
         · unfold closing peerFinSeq; rw [hrcv_new]; simp
         · unfold lastAck peerFinSeq; rw [hrcv_new]; simp
         · unfold ourFinAcked ourFinSeq txs; simp [Event.tx?]
-      fin_called_iff := fun _ => by
+  case fin_called_iff =>
+    exact fun _ => by
         rw [hrf.send_fin, hent_eq]
         have quiet : ∀ e ∈ entries (reopenCarried inc.log y_syn m), e.closeCall = false := by
           intro e member
@@ -1555,11 +1564,13 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         have none : (entries (reopenCarried inc.log y_syn m)).any Entry.closeCall = false :=
           List.any_eq_false.mpr (fun e he => by rw [quiet e he]; decide)
         simp [none]
-      fin_in_closing := fun h => by rw [hrf.state] at h; rcases h with h | h | h | h | h <;> cases h
-      fin_sent_iff := fun _ => ⟨(fun _ h => by rw [hrf.send_fin] at h; cases h),
+  case fin_sent_iff =>
+    exact fun _ => ⟨(fun _ h => by rw [hrf.send_fin] at h; cases h),
         (fun _ => by rw [hproto_eq]; simp [ourFinSeq, txs, Event.tx?])⟩
-      snd_sync := fun _ hlt => by rw [hrf.send_iss, hrf.send_max] at hlt; omega
-      unsent_syn_no_syns := fun _ _ => by
+  case snd_sync =>
+    exact fun _ hlt => by rw [hrf.send_iss, hrf.send_max] at hlt; omega
+  case unsent_syn_no_syns =>
+    exact fun _ _ => by
         rw [hproto_eq, hps_new]
         refine ⟨hos_new, ?_, ?_⟩
         swap
@@ -1587,7 +1598,8 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         rw [hrf.send_max_window, hy_seg, hwin_eq, UInt16.toNat_ofNat']
         have hwin_lt : seg.window.val < 65536 := seg.window.hBounds
         omega
-      rcv_sync := fun _ _ => by
+  case rcv_sync =>
+    exact fun _ _ => by
         rw [hproto_eq, hrcv_new, hrf.recv_fin]
         refine ⟨{ next := y_syn.seg.header.seq + 1, queued := [], fin := none, finDone := false },
           rfl, ?_, rfl, (fun _ => (keptPeerFin_fresh c' (by
@@ -1597,10 +1609,12 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         · simp [show cNew.agreed = aNew from rfl, hno_acks]
         · simp [show cNew.agreed = aNew from rfl, hno_acks]
         · simp
-      rx_ack_window_sync := fun _ => by
+  case rx_ack_window_sync =>
+    exact fun _ => by
         rw [hproto_eq, hrf.no_rx_ack_window]
         simp [rxs, Event.rx?, hy_ack]
-      rx_urgent_sync := fun _ _ _ => by
+  case rx_urgent_sync =>
+    exact fun _ _ _ => by
         rw [hproto_eq]
         have hru : rcvUpOffset aNew [.received y_syn] = none := by
           simp [rcvUpOffset, withPrefix, withPrefixAux,
@@ -1609,7 +1623,8 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         refine ⟨fun _ => ⟨?_, ?_⟩, fun _ h => by cases h⟩
         · simp [hrf.recv_cold, conn.RecvCold.EMPTY]
         · rw [hrf.recv_urgent, hrf.recv_next, hrf.recv_irs]
-      agreed_sync := fun _ _ => by
+  case agreed_sync =>
+    exact fun _ _ => by
         dsimp only [cNew]
         have notEstablished : established aNew cNew.proto = false := by
           rw [hproto_eq]
@@ -1644,13 +1659,16 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         · intro establishedNow _
           rw [notEstablished] at establishedNow
           cases establishedNow
-      our_syns_ws := fun _ s1 hs1 => by rw [hproto_eq, hos_new] at hs1; cases hs1
-      crossing_offers := fun _ _ hcr => by
+  case our_syns_ws =>
+    exact fun _ s1 hs1 => by rw [hproto_eq, hos_new] at hs1; cases hs1
+  case crossing_offers =>
+    exact fun _ _ hcr => by
         rw [hproto_eq] at hcr
         unfold crossingSyns at hcr
         rw [hos_new] at hcr
         simp at hcr
-      ts_sync := fun _ negotiated => by
+  case ts_sync =>
+    exact fun _ negotiated => by
         rw [hproto_eq]
         have next : UInt32.ofNat c'.recv.next.val = y_syn.seg.header.seq + 1 := by
           rw [hrf.recv_next, hcycle_mod]
@@ -1670,13 +1688,16 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         · intro tc observed
           obtain ⟨recent, ack, recorded, valid, leNext, edge⟩ := exactState tc observed
           exact ⟨recent, ack, recorded, (fun old => by rw [valid] at old; cases old), leNext, edge⟩
-      settings_sync := by
+  case settings_sync =>
         rw [hent_eq]
         exact reopen_row_settings hrmi htp02 hrf y_syn m
-      cong_sync := fun _ hest => by rw [hproto_eq, hest_new] at hest; cases hest
-      cubic_sync := fun _ _ active => by
+  case cong_sync =>
+    exact fun _ hest => by rw [hproto_eq, hest_new] at hest; cases hest
+  case cubic_sync =>
+    exact fun _ _ active => by
         simp [hrf.cc, conn.Cc.DEFAULT, congestion.Cubic.INITIAL] at active
-      ecn_sync := fun _ => by
+  case ecn_sync =>
+    exact fun _ => by
         rw [hproto_eq, hent_eq, hrf.agreed_ecn, hrf.ecn, hrf.timers, hrf.send_una,
           TcpLayerTier1.eceDataEnd_of_fin_none hrf.send_fin, hrf.send_max]
         refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -1687,9 +1708,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         · simp [cwrPending, withPrefix, withPrefixAux]
         · simp [conn.EcnState.OFF]
         · simp [conn.EcnState.OFF, seq.CYCLE]
-        · intro _
-          dsimp only
-          intro j r more read _ _ mark
+        · intro _ j r more read _ _ mark
           rw [reopenCarried_entries] at read
           let pre := (entries inc.log).filter Entry.setting
           have endIndex : j = pre.length := by
@@ -1714,24 +1733,28 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         · intro _ off hoff
           rw [reopenCarried_lastReductionOffset] at hoff
           cases hoff
-      owed_sync := fun _ reply member => by
+  case owed_sync =>
+    exact fun _ reply member => by
         rw [hproto_eq, howed_new] at member
         obtain rfl := List.mem_singleton.mp member
         exact Or.inr (Or.inr ⟨rfl, hrf.send_next.trans hrf.send_iss.symm⟩)
-      receive_mss_ok := fun _ => by
+  case receive_mss_ok =>
+    exact fun _ => by
         rw [hrf.agreed_recv_mss]
         split <;> simp [conn.MSS_V4, conn.MSS_V6]
-      path_room := by
+  case path_room =>
         intro event member time mtu kind
         rw [hproto_eq] at member
         obtain rfl := List.mem_singleton.mp member
         rcases kind with impossible | impossible <;> cases impossible
-      early_fin_below_edge := fun _ _ => Or.inl (by simp [hrf.recv_cold, conn.RecvCold.EMPTY])
-      syn_sent_edge := fun h => by rw [hrf.state] at h; cases h
-      syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_nil (by rw [hproto_eq, hos_new])
-      syn_unacked_fin_sent := fun _ _ h => by rw [hrf.state] at h; rcases h with h | h <;> cases h
-      syn_unacked_syn_acks := fun _ _ _ _ s hs => by rw [hproto_eq, hos_new] at hs; cases hs
-      syn_ack_ts_offer := fun _ _ _ _ syn hpi => by
+  case early_fin_below_edge =>
+    exact fun _ _ => Or.inl (by simp [hrf.recv_cold, conn.RecvCold.EMPTY])
+  case syn_ack_ts_stamps =>
+    exact TcpLayerTopInv.syn_ack_ts_stamps_of_nil (by rw [hproto_eq, hos_new])
+  case syn_unacked_syn_acks =>
+    exact fun _ _ _ _ s hs => by rw [hproto_eq, hos_new] at hs; cases hs
+  case syn_ack_ts_offer =>
+    exact fun _ _ _ _ syn hpi => by
         rw [hproto_eq] at hpi
         have hsyn : syn = segSpec := by
           simp only [peerInitialSyn, rxs, List.filterMap_cons, List.filterMap_nil, Event.rx?,
@@ -1764,11 +1787,12 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
           rw [hoff]
           cases (tsOfferSetting cNew.agreed ((entries inc.log).filter Entry.setting)
               cNew.start.isReopened && !segSpec.tsValues.isEmpty) <;> rfl
-      syn_unacked_no_text := fun _ _ _ => by rw [hrf.send_buffer]
-      syn_ack_peer_sync := fun _ _ _ => by
+  case syn_ack_peer_sync =>
+    exact fun _ _ _ => by
         rw [hproto_eq, hrf.recv_next, hcycle_mod]
         exact ⟨y_syn, hps_new, rfl⟩
-      ecn_setup_syn_ack := fun _ enabled _ => by
+  case ecn_setup_syn_ack =>
+    exact fun _ enabled _ => by
         rw [hrf.agreed_ecn] at enabled
         have observed : ((seg.flags &&& arrive.ECE) != 0#u8) = true ∧
             ((seg.flags &&& arrive.CWR) != 0#u8) = true := by
@@ -1796,10 +1820,12 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
           exact flagSet arrive.CWR 7 (by simp [arrive.CWR]) observed.2
         rw [hproto_eq]
         simp [peerSyns, rxs, Event.rx?, Segment.isEcnSetupSyn, hy_initial, hy_proc, hy_ack, ece, cwr]
-      urgent_sync := fun _ => by
+  case urgent_sync =>
+    exact fun _ => by
         rw [hent_eq, htransport.2.1]
         simp [hrf.send_cold, conn.SendCold.EMPTY]
-      alive_sync := fun _ => by
+  case alive_sync =>
+    exact fun _ => by
         refine ⟨by rw [hrf.probes_unanswered]; exact Nat.zero_le _, ?_, ?_, ?_⟩
         · rw [hproto_eq]
           intro _
@@ -1810,29 +1836,35 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         · rw [hproto_eq]
           intro _ t0 ht0
           simp [lastKeepAliveTime, withPrefix, withPrefixAux] at ht0
-      ack_owed_read := fun _ _ h => by rw [hrf.ack_owed] at h; cases h
-      ack_allowance_sync := fun _ _ =>
+  case ack_owed_read =>
+    exact fun _ _ h => by rw [hrf.ack_owed] at h; cases h
+  case ack_allowance_sync =>
+    exact fun _ _ =>
         ⟨by rw [hrf.recv_unack]; exact Nat.zero_le _, fun _ => hrf.recv_unack,
           fun h => by rw [hrf.ack_owed] at h; cases h⟩
-      probe_at_sync := TcpLayerTopFrame.probeAt_far (by rw [hrf.probe_at])
-      retrans_sync := fun _ less => by rw [hrf.send_una, hrf.send_max] at less; omega
-      rto_sync := fun _ => by
+  case probe_at_sync =>
+    exact TcpLayerTopFrame.probeAt_far (by rw [hrf.probe_at])
+  case retrans_sync =>
+    exact fun _ less => by rw [hrf.send_una, hrf.send_max] at less; omega
+  case rto_sync =>
+    exact fun _ => by
         rw [hent_eq, htransport.2.2.1, hrf.rtt]
         simp [tcpEndpointConfig]
-      last_send_rto := fun _ establishedNow => by
+  case last_send_rto =>
+    exact fun _ establishedNow => by
         rw [hproto_eq, hest_new] at establishedNow
         cases establishedNow
-      retrans_timer_ge_lastSend := fun _ active => by
+  case retrans_timer_ge_lastSend =>
+    exact fun _ active => by
         rw [hrf.timers] at active
         exact False.elim (active (by simp [conn.Timers.NONE]))
-      karn_sync := fun _ => by
+  case karn_sync =>
+    exact fun _ => by
         rw [hrf.karn]
         refine ⟨?_, ?_, ?_⟩
         · intro active
           simp [conn.KarnRtt.OFF] at active
-        · intro _ _
-          dsimp only
-          intro j sent more _ read
+        · intro _ _ j sent more _ read
           have member := List.mem_of_getElem? read
           rw [hent_eq] at member
           rcases reopenCarried_entry inc.log y_syn m member with setting | impossible
@@ -1840,25 +1872,29 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
           · cases impossible
         · intro active
           simp [conn.KarnRtt.OFF] at active
-      sent_before := fun _ y hy1 hy2 => by
+  case sent_before =>
+    exact fun _ y hy1 hy2 => by
         unfold textStart at hy1 hy2
         rw [hrf.send_una, hrf.send_iss] at hy1 hy2
         rw [hrf.send_buffer] at hy2
         have hlen0 : ({ row2.send_buffer with start := 0#usize, len := 0#usize }.len).val = 0 := rfl
         rw [hlen0] at hy2
         omega
-      written_eq := fun _ => by
+  case written_eq =>
+    exact fun _ => by
         unfold textStart
         rw [hent_eq, hrf.send_buffer, hrf.send_una, hrf.send_iss, hrf.send_max]
         simp [written, htransport.1, htransport.2.2.2.2]
         exact htransport.2.2.2.2
-      send_buf_bytes := fun _ => by
+  case send_buf_bytes =>
+    exact fun _ => by
         rw [hent_eq, hrf.send_fin, hrf.send_buffer, hrf.send_una, hrf.send_iss]
         unfold textStart
         rw [hrf.send_una, hrf.send_iss]
         refine ⟨?_, fun k hk => by simp at hk⟩
         simp [htransport.1]
-      recv_buf_bytes := fun _ _ => by
+  case recv_buf_bytes =>
+    exact fun _ _ => by
         rw [hent_eq, htransport.2.2.2.1, hproto_eq, hrf.recv_buffer, hrf.recv_fin, hrf.recv_next, hrf.recv_irs]
         have hrcvd : rcvdData aNew [.received y_syn] = 0 := by
           unfold rcvdData
@@ -1867,22 +1903,28 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
         rw [hrcvd]
         refine ⟨rfl, by simp, fun h _ => by rw [hrf.recv_cold] at h; simp [conn.RecvCold.EMPTY] at h,
           fun k hk => by simp at hk⟩
-      recv_early_bytes := fun _ _ r hr => by
+  case recv_early_bytes =>
+    exact fun _ _ r hr => by
         rw [hrf.recv_early] at hr
         simp [TcpLayerSackInv.boardOf] at hr
-      early_above_next := fun _ r hr => by
+  case early_above_next =>
+    exact fun _ r hr => by
         rw [hrf.recv_early] at hr
         simp [TcpLayerSackInv.boardOf] at hr
-      kept_fin_backed := fun _ active => by
+  case early_last_newest =>
+    exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero (by rw [hrf.recv_early]; rfl)
+  case kept_fin_backed =>
+    exact fun _ active => by
         rw [keptPeerFin_fresh c' (by simp [hrf.recv_cold, conn.RecvCold.EMPTY, seq.FAR])] at active
         cases active
-      rx_urgent_floor := fun _ _ _ => by
+  case rx_urgent_floor =>
+    exact fun _ _ _ => by
         rw [hproto_eq]
         have hru : rcvUpOffset aNew [.received y_syn] = none := by
           simp [rcvUpOffset, withPrefix, withPrefixAux,
             phase_ne_synchronized_of_no_fin hest_new rfl]
         rw [hru]
-        exact ⟨by rw [hrf.recv_urgent, hrf.recv_next, hrf.recv_irs], fun _ _ h => by cases h⟩ }
+        exact ⟨by rw [hrf.recv_urgent, hrf.recv_next, hrf.recv_irs], fun _ _ h => by cases h⟩
 
 private theorem slotWf_reopen_new {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -2205,9 +2247,9 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (htarg : TargetsRow mem s b i row hasFin)
     (htw : row.state = conn.State.TimeWait)
-    (hnot_tw : isTimeWaitDue row (if now > s.clock then now else s.clock) = false)
+    (hnot_tw : isTimeWaitDue row (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) = false)
     (hnot_ut : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
-      row.user_timeout_at.val ≤ (if now > s.clock then now else s.clock).val))
+      row.user_timeout_at.val ≤ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val))
     (retransmitUnarmed : row.incarnation.timers.retransmit = seq.FAR)
     (offerRead : ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
       row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
@@ -2218,14 +2260,10 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
     (hcan_all : ∀ decoded seg, ReopenInput mem s b i decoded seg →
       canReopenTw row seg = true ∧ 0 < reopenSendRoom row decoded seg) :
     TimeWaitTakenRecords mem laws config key s cs l h now b := by
-  let now1 : U64 := if now > s.clock then now else s.clock
+  let now1 : U64 := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
   have hnot_tw1 : isTimeWaitDue row now1 = false := hnot_tw
   have hnot_ut1 : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ now1.val) := hnot_ut
-  have hnow1_eq : now1.val = max now.val s.clock.val := by
-    dsimp only [now1]
-    by_cases hgt : now > s.clock
-    · have : s.clock.val < now.val := hgt; simp only [hgt, ↓reduceIte]; omega
-    · have : ¬ (s.clock.val < now.val) := hgt; simp only [hgt, ↓reduceIte]; omega
+  have hnow1_eq : now1.val = max (callTime now) s.clock.val := TcpLayerStepClock.effNow_val s now
   have hclk_le : s.clock.val ≤ now1.val := by omega
   have hnow1_clk : now1.val = (tcpHostForm config.receive_bytes key).clock l now := by
     unfold Machines.Rfc.clock; rw [← hrel.clock_inv.clock_eq]; omega
@@ -2587,40 +2625,41 @@ theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
       simp [es, Machines.Rfc.latest, tcpHostForm, HostCalls.form, CallsEv.time, HostEv.time,
         xTag, Ev.time, Entry.time, hxt]
     rw [hlat_es, ← hClk.clock_eq]; omega
-  have hClk' : ClockInv mem laws config.receive_bytes key s' l' :=
-    { key_eq := hClk.key_eq
-      non_decreasing := by
+  have hClk' : ClockInv mem laws config.receive_bytes key s' l' := by
+    refine hClk.frame [.log, .clock, .rows] ?_ ?_
+    · clock_same
+    · clock_rest
+      case clock_lt_far => show now1.val < seq.FAR.val; rw [hnow1_clk]; exact hClk.call_lt_far now
+      case non_decreasing =>
         simpa [l', es] using nonDecreasing_insert (l := l) (m := []) (e := .host (.conn nmId xTag)) (t := now1.val)
           (by simpa using hClk.non_decreasing) (by simp [CallsEv.time, HostEv.time, xTag, Ev.time, Entry.time, hxt])
           (fun a ha ta hta => Nat.le_trans (time_le_latest config.receive_bytes key l a ha ta hta)
             (by rw [← hClk.clock_eq]; exact hclk_le))
           (fun _ hb => by cases hb)
-      clock_eq := hlat_l'.symm
-      host_time_le := fun e he ta hta => by
+      case clock_eq => exact hlat_l'.symm
+      case host_time_le =>
+        intro e he ta hta
         rw [hhost_eq, List.mem_append, List.mem_singleton] at he
         rcases he with h0 | rfl
         · exact Nat.le_trans (hClk.host_time_le e h0 ta hta) hclk_le
         · simp [HostEv.time, xTag, Ev.time, Entry.time, hxt] at hta
           show ta ≤ now1.val; omega
-      owed_cap_pos := hClk.owed_cap_pos
-      owed_cap_ok := hClk.owed_cap_ok
-      owed_len_le := hClk.owed_len_le
-      owed_start_lt := hClk.owed_start_lt
-      turn_bound := fun n hn => hClk.turn_bound n (by rw [← hcnt_f]; exact hn)
-      deferred_clock := fun hm => Nat.le_trans (hClk.deferred_clock hm) hclk_le
-      row_now_le := fun j r' hsl' => by
+      case row_now_le =>
+        intro j r' hsl'
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · rw [hrf.now_eq]
         · exact Nat.le_trans (hClk.row_now_le j r' hsl0) hclk_le
-      row_ecn_hold_clock := fun j r' hsl' => by
+      case row_ecn_hold_clock =>
+        intro j r' hsl'
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, previous⟩
         · intro _ _ held
           simp [hrf.ecn, conn.EcnState.OFF] at held
         · exact (hClk.row_ecn_hold_clock j r' previous).clock_mono hclk_le
-      row_fresh_isn := fun j r' hsl' => by
+      case row_fresh_isn =>
+        intro j r' hsl'
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, previous⟩
         · exact FreshIsnClock.of_reopened (by rw [hrf.reopen])
-        · exact (hClk.row_fresh_isn j r' previous).clock_mono hclk_le }
+        · exact (hClk.row_fresh_isn j r' previous).clock_mono hclk_le
   -- Prove `HostQueueInv` on `s'`, `l'`
   have howed_l' : owedState l' = owedState l := by
     unfold owedState
@@ -3492,9 +3531,9 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (htarg : TargetsRow mem s b i row hasFin)
     (htw : row.state = conn.State.TimeWait)
-    (hnot_tw : isTimeWaitDue row (if now > s.clock then now else s.clock) = false)
+    (hnot_tw : isTimeWaitDue row (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) = false)
     (hnot_ut : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
-      row.user_timeout_at.val ≤ (if now > s.clock then now else s.clock).val))
+      row.user_timeout_at.val ≤ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val))
     (retransmitUnarmed : row.incarnation.timers.retransmit = seq.FAR)
     (offerRead : ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
       row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
@@ -3572,9 +3611,9 @@ theorem arrive_phase3_reopen_or_stay {M Bf Rn Rw Ow : Type}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (target : TargetsRow mem s b i row hasFin) (timeWait : row.state = .TimeWait)
-    (notDue : isTimeWaitDue row (if now > s.clock then now else s.clock) = false)
+    (notDue : isTimeWaitDue row (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) = false)
     (notUserTimeout : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
-      row.user_timeout_at.val ≤ (if now > s.clock then now else s.clock).val))
+      row.user_timeout_at.val ≤ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val))
     (retransmitUnarmed : row.incarnation.timers.retransmit = seq.FAR)
     (offerRead : ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
       row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)

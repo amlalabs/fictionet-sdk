@@ -1303,7 +1303,7 @@ theorem v6_timed_out_static_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     rw [hpre] at hv hs hd
     exact ⟨hv.trans hzok.invV6, hs, hd⟩
   obtain ⟨hdst_nl, hdst_nsc0⟩ := hzok.invDestination
-  have hmono_ms : s.host.limit.last.val ≤ now.val := by rw [hnow_eq]; exact hinv.limitNow
+  have hmono_ms : s.host.limit.last.val ≤ now.val := by rw [hnow_eq]; exact hinv.limitNow.1
   have hmono : s.host.limit.last.val / 100 ≤ now.val / 100 := Nat.div_le_div_right hmono_ms
   have htail_drop : wire tail.val = z.invoking.drop (z.header.length + 8) := by
     rw [← hzinv_cat, List.append_assoc, wire_append, wire_append,

@@ -41,10 +41,12 @@ structure PlanFacts {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop w
     (c.incarnation.ack_owed = true ∧ (pl.flags &&& arrive.ACK) ≠ 0#u8 ∧ pl.text = 0#u64)
   /-- A segment below SND.NXT with no text and no FIN is a keep-alive (`plan_new`,
   RFC 9293 section 3.8.4: SEG.SEQ = SND.NXT - 1): every other plan carries text or the
-  FIN, or starts at SND.NXT or SND.MAX. -/
+  FIN, or starts at SND.NXT or SND.MAX. An owed acknowledgment goes ahead of it, so it goes
+  only with none owed (`plan_new_text`). -/
   ka_exact : pl.seq.val < c.incarnation.send.next.val → pl.text = 0#u64 →
     (pl.flags &&& arrive.FIN) = 0#u8 →
-    c.incarnation.keep_alive_owed = conn.KeepAlive.Owed ∧ c.incarnation.state ≠ .TimeWait
+    c.incarnation.keep_alive_owed = conn.KeepAlive.Owed ∧ c.incarnation.state ≠ .TimeWait ∧
+      c.incarnation.ack_owed = false
 
 theorem PlanFacts.at_clock {B E : Type} {row : conn.Conn B E} {plan : output.Plan}
     (facts : PlanFacts row plan) (clock : U64) : PlanFacts (rowAtClock clock row) plan :=

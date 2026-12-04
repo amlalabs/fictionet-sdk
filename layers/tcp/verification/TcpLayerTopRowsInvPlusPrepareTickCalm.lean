@@ -171,6 +171,10 @@ theorem rowRecords_tick_calm
       rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
       · rfl
       · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    have i_early : rowI.early = row.early := by
+      rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+      · rfl
+      · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
     have noRto : ¬ (rowI.timers.retransmit.val ≤ now.val ∧
         rowI.timers.retransmit.val < seq.FAR.val) := by
       rw [i_tret]; exact hret
@@ -178,7 +182,7 @@ theorem rowRecords_tick_calm
     subst row2
     refine ⟨i_st, i_reop, by rw [i_now]; exact hle, fun inc hr0 => ?_⟩
     refine rowRecords_of_same_fields
-      (hiw := congrArg (fun m : U8 => m.val &&& conn.COLD_IW.val) i_mask)
+      (hiw := congrArg (fun m : U8 => m.val &&& conn.COLD_IW.val) i_mask) (hearly := i_early)
       (hhold := fun h => by rw [i_ecn]; exact h)
       (hreports := by
         obtain ⟨_, _, _, _, _, _, hI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk

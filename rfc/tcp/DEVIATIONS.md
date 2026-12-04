@@ -96,6 +96,25 @@ Kinds:
   departure, and should be reviewed with that in mind.
 - **Goes away:** no.
 
+## Window Scale on a crossed SYN,ACK is not taken
+
+- **Does:** in a simultaneous open, a Window Scale option on the peer's
+  crossed SYN,ACK is not taken. The peer's initial SYN decides scaling, as it
+  decides Timestamps. A SYN,ACK this end sends carries Window Scale only if
+  the peer's initial SYN did.
+- **RFC 7323 2.2:** "both sides MUST send Window Scale options in their <SYN>
+  segments to enable window scaling". RFC 7323 counts a <SYN,ACK> as a <SYN>
+  segment, and in a simultaneous open each side sends two.
+- **Kind:** Chooses. Where one side's SYN segments disagree about the option,
+  the RFC leaves open which one the other side acts on. The spec's `AgreedOk`
+  takes the peer's initial SYN: when only the crossed SYN,ACK carried Window
+  Scale, both shifts are zero.
+- **Why:** Linux `tcp_parse_options` reads Window Scale only from a SYN taken
+  before the connection is synchronized (tcp_input.c, `th->syn && !estab`);
+  the crossed SYN,ACK reaches it in SYN_RECV through `tcp_fast_parse_options`.
+  One rule for Timestamps and Window Scale.
+- **Goes away:** no.
+
 ## Recovery deflation counts SACK recovery
 
 - **Does:** the spec's `isRecoveryDeflation` treats a window reduction inside
@@ -124,6 +143,47 @@ Kinds:
   says what to do when nothing fits.
 - **Kind:** Chooses (ruling 2026-11-29; the earlier Linux-style floors were
   reversed).
+- **Goes away:** no.
+
+## Octets past a kept FIN are not held and not reported
+
+- **Does:** after an out-of-order FIN is kept, text at or past the FIN's
+  sequence number is not held, and the first SACK block of the ACK it draws
+  need not report it. `sackTrigger` counts only the octets the receive rule
+  accepts: in the window and before the kept FIN (spec commit in this
+  change; call 21 of the 2026-12-03 rulings).
+- **RFC 2018 4:** "The first SACK block (i.e., the one immediately following
+  the kind and length fields in the option) MUST specify the contiguous block
+  of data containing the segment which triggered this ACK". **RFC 2018 8:**
+  the first block reports the newest segment "even if that data will be
+  discarded". **RFC 9293 3.10.7.4:** after a FIN, subsequent text cannot
+  extend the stream.
+- **Kind:** Reads ("the segment which triggered this ACK" taken as the octets
+  the receive rule accepts). If section 8 is read to cover octets past a kept
+  FIN, this entry is a departure, and should be reviewed with that in mind.
+- **Why:** no conforming peer sends text past its own FIN; Linux holds such
+  text and then drops it when the FIN is taken (`tcp_fin`, tcp_input.c
+  5017-5022).
+- **Goes away:** no.
+
+## SACK blocks are sent once the peer's SYN is processed
+
+- **Does:** a non-SYN ACK carries SACK blocks whenever SACK was permitted and
+  a run is held, including FIN-WAIT-1 entered by a CLOSE in SYN-RECEIVED while
+  our SYN is unacknowledged. `SendRules` and `SackFullOk` read `synced` (the
+  peer's SYN processed) where they read `established` (call 26 of the
+  2026-12-03 rulings; `layers/tcp/tests/sack_blocks_before_established.rs`).
+- **RFC 2018 2:** "The other is the SACK option itself, which may be sent over
+  an established connection once permission has been given by
+  SACK-permitted." **RFC 2018 3:** "The SACK option is to be used to convey
+  extended acknowledgment information from the receiver to the sender over
+  an established TCP connection."
+- **Kind:** Reads ("established connection" taken as: the SYN exchange has
+  given the permission). If the word is read as "our SYN acknowledged", this
+  entry is a departure, and should be reviewed with that in mind.
+- **Why:** Linux `tcp_established_options` (tcp_output.c 973, 1017-1018) adds
+  blocks to every non-SYN segment in every state; the block tells the peer
+  which part of its text arrived, so it resends the hole and not the run.
 - **Goes away:** no.
 
 Sources: `.fictionet-comp-work/plans/deferred-work-20261128.md` section 0 and

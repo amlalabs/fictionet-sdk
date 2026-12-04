@@ -28,6 +28,7 @@ import TcpLayerTopHandshakeArriveIcmpEndPathEffect
 import TcpLayerTopHandshakeArriveIcmpEndPathCong
 import TcpLayerTopHandshakeArriveIcmpEndPathEcn
 import TcpLayerTopHandshakeArriveIcmpEndPathRecords
+import TcpLayerTopClockFrame
 
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: arrive_icmp_too_big_records -/
 
@@ -72,7 +73,7 @@ theorem arrive_icmp_too_big_records
     (hrows : RowsInv mem laws config key s cs l)
     (hnbW : NotBeforeInv mem laws s cs l) (hdueW : DueInv mem laws s cs l)
     (hrec : TcpLayerTopRowsInvPlus.RecordsInv laws s cs)
-    (heff : eff.val = max s.clock.val now.val)
+    (heff : eff.val = max s.clock.val (callTime now))
     (harr_of : ∀ s', Tcp.report mem ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) e = ok s' →
       (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s'))
     (hproto6 : (tcpErroredOf e).protocol = 6)
@@ -165,16 +166,9 @@ theorem arrive_icmp_too_big_records
   have timeRead : t = eff.val := by
     rw [heff, hRel.clock_inv.clock_eq]
     exact Nat.max_comm _ _
-  have clockRead :
-      (if now > s.clock then { s with clock := now } else s).clock.val = eff.val := by
-    rw [heff]
-    split
-    · rename_i advanced
-      change s.clock.val < now.val at advanced
-      exact (Nat.max_eq_right (Nat.le_of_lt advanced)).symm
-    · rename_i held
-      change ¬ s.clock.val < now.val at held
-      exact (Nat.max_eq_left (Nat.le_of_not_gt held)).symm
+  have clockRead : (TcpLayerStepClock.stepped s now).clock.val = eff.val := by
+    rw [TcpLayerStepClock.stepped_clock, TcpLayerStepClock.effNow_val, heff]
+    exact Nat.max_comm _ _
   have started : phase incPath.agreed incPath.proto ≠ .start := by
     rw [matchedPath.phase_eq]
     cases state : row.state <;>
@@ -836,12 +830,11 @@ theorem arrive_icmp_too_big_records
   · obtain ⟨reported, current, init, selected, written, nextReads, atCalls, nextOk,
         nextPath, nextRoom, nextPending, observedNow, establishedTail, nativeRecord⟩ :=
       reducedRecordTail cut
-    let sClock := if now > s.clock then { s with clock := now } else s
+    let sClock := TcpLayerStepClock.stepped s now
     let next := incAfterReductionTail reported current
     let csNext := Function.update cs (slotRecordId at_ row) (init ++ [next])
     have clockRows : sClock.rows = s.rows := by
-      unfold sClock
-      split <;> rfl
+      simp only [sClock, TcpLayerStepClock.stepped_eq]
     have finalRows : final.rows = row_mut_back (some row1) := by
       unfold final
       split <;> rfl
@@ -1017,13 +1010,10 @@ theorem arrive_icmp_too_big_records
           unfold final
           split <;> rfl
         rw [finalClock, heff]
-        unfold sClock
-        split
-        · exact Nat.le_max_right _ _
-        · exact Nat.le_max_left _ _
+        simp only [sClock, TcpLayerStepClock.stepped_clock, TcpLayerStepClock.effNow_val]
+        omega
       · have clockReports : sClock.reports_owed = s.reports_owed := by
-          unfold sClock
-          split <;> rfl
+          simp only [sClock, TcpLayerStepClock.stepped_eq]
         rw [clockReports]
         intro owed
         unfold final
@@ -1065,66 +1055,56 @@ theorem arrive_icmp_too_big_records
         (by simp [reductionTailCalls]) callTimes
     have postClock : ClockInv mem laws config.receive_bytes key final
         (l ++ reductionTailCalls reported current) := by
-      refine
-        { key_eq := keyRead.trans hRel.clock_inv.key_eq
-          non_decreasing := TcpLayerTopDataKept.nonDecreasing_append_at
+      refine hRel.clock_inv.frame [.log, .clock, .rows] ?_ ?_
+      · clock_same
+        case clockLe => rw [clockRead, heff]; exact Nat.le_max_left _ _
+        case count => rw [step.count, clockRows]
+      · clock_rest
+        case clock_lt_far => rw [clockRead, heff]; exact hRel.clock_inv.max_call_lt_far now
+        case non_decreasing =>
+          exact TcpLayerTopDataKept.nonDecreasing_append_at
             hRel.clock_inv.non_decreasing (Nat.le_max_right _ _) atCalls
-          clock_eq := by rw [clockRead, latest, timeRead]
-          host_time_le := ?_
-          owed_cap_pos := by rw [owedRead]; exact hRel.clock_inv.owed_cap_pos
-          owed_cap_ok := by rw [owedRead]; exact hRel.clock_inv.owed_cap_ok
-          owed_len_le := by rw [owedRead, owedLen]; exact hRel.clock_inv.owed_len_le
-          owed_start_lt := by rw [owedRead, owedStart]; exact hRel.clock_inv.owed_start_lt
-          turn_bound := ?_
-          deferred_clock := ?_
-          row_now_le := ?_
-          row_ecn_hold_clock := ?_
-          row_fresh_isn := ?_ }
-      · intro event member time eventTime
-        rw [reductionTailCallsLog, List.mem_append] at member
-        rw [clockRead, ← timeRead]
-        rcases member with old | appended
-        · exact logTime event old time eventTime
-        · obtain ⟨tag, member, rfl⟩ := List.mem_map.mp appended
-          change tag.ev.time = some time at eventTime
-          rw [(quietTag tag member).2] at eventTime
-          exact Nat.le_of_eq (Option.some.inj eventTime).symm
-      · intro count read positive
-        rw [turnRead]
-        apply hRel.clock_inv.turn_bound count _ positive
-        rw [← clockRows, ← step.count]
-        exact read
-      · intro deferred
-        rw [deferredAt, clockRead, heff]
-        apply Nat.le_trans _ (Nat.le_max_left _ _)
-        exact hRel.clock_inv.deferred_clock (by rwa [← deferredMask])
-      · intro j otherRow slot
-        have sameNow : row1.now = row.now := by rw [rowShape]
-        rcases TcpLayerTopFrameHost.slot_after step j otherRow slot with
-          ⟨_, rowRead⟩ | ⟨_, previousSlot⟩
-        · rw [rowRead, sameNow]
-          exact Nat.le_trans
-            (clockedRel.clock_inv.row_now_le at_ row selectedPath) step.clk_le
-        · exact Nat.le_trans
-            (clockedRel.clock_inv.row_now_le j otherRow previousSlot) step.clk_le
-      · intro j otherRow slot
-        rcases TcpLayerTopFrameHost.slot_after step j otherRow slot with
-          ⟨_, rowRead⟩ | ⟨_, previousSlot⟩
-        · rw [rowRead]
-          exact (clockedRel.clock_inv.row_ecn_hold_clock at_ row selectedPath).of_frame
-            (by rw [rowShape]) (fun h => by rw [rowShape] at h; exact h)
-            (by rw [rowShape]) step.clk_le
-        · exact (clockedRel.clock_inv.row_ecn_hold_clock j otherRow previousSlot).clock_mono
-            step.clk_le
-      · intro j otherRow slot
-        rcases TcpLayerTopFrameHost.slot_after step j otherRow slot with
-          ⟨_, rowRead⟩ | ⟨_, previousSlot⟩
-        · rw [rowRead]
-          exact (clockedRel.clock_inv.row_fresh_isn at_ row selectedPath).of_frame
-            (by rw [rowShape]; exact id) (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
-            (by rw [rowShape]) (by rw [rowShape]) step.clk_le
-        · exact (clockedRel.clock_inv.row_fresh_isn j otherRow previousSlot).clock_mono
-            step.clk_le
+        case clock_eq => rw [clockRead, latest, timeRead]
+        case host_time_le =>
+          intro event member time eventTime
+          rw [reductionTailCallsLog, List.mem_append] at member
+          rw [clockRead, ← timeRead]
+          rcases member with old | appended
+          · exact logTime event old time eventTime
+          · obtain ⟨tag, member, rfl⟩ := List.mem_map.mp appended
+            change tag.ev.time = some time at eventTime
+            rw [(quietTag tag member).2] at eventTime
+            exact Nat.le_of_eq (Option.some.inj eventTime).symm
+        case row_now_le =>
+          intro j otherRow slot
+          have sameNow : row1.now = row.now := by rw [rowShape]
+          rcases TcpLayerTopFrameHost.slot_after step j otherRow slot with
+            ⟨_, rowRead⟩ | ⟨_, previousSlot⟩
+          · rw [rowRead, sameNow]
+            exact Nat.le_trans
+              (clockedRel.clock_inv.row_now_le at_ row selectedPath) step.clk_le
+          · exact Nat.le_trans
+              (clockedRel.clock_inv.row_now_le j otherRow previousSlot) step.clk_le
+        case row_ecn_hold_clock =>
+          intro j otherRow slot
+          rcases TcpLayerTopFrameHost.slot_after step j otherRow slot with
+            ⟨_, rowRead⟩ | ⟨_, previousSlot⟩
+          · rw [rowRead]
+            exact (clockedRel.clock_inv.row_ecn_hold_clock at_ row selectedPath).of_frame
+              (by rw [rowShape]) (fun h => by rw [rowShape] at h; exact h)
+              (by rw [rowShape]) step.clk_le
+          · exact (clockedRel.clock_inv.row_ecn_hold_clock j otherRow previousSlot).clock_mono
+              step.clk_le
+        case row_fresh_isn =>
+          intro j otherRow slot
+          rcases TcpLayerTopFrameHost.slot_after step j otherRow slot with
+            ⟨_, rowRead⟩ | ⟨_, previousSlot⟩
+          · rw [rowRead]
+            exact (clockedRel.clock_inv.row_fresh_isn at_ row selectedPath).of_frame
+              (by rw [rowShape]; exact id) (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
+              (by rw [rowShape]) (by rw [rowShape]) step.clk_le
+          · exact (clockedRel.clock_inv.row_fresh_isn j otherRow previousSlot).clock_mono
+              step.clk_le
     have selectedLive : row.state ≠ .Closed := by
       intro closed
       rw [closed] at hft
@@ -1260,7 +1240,7 @@ theorem arrive_icmp_too_big_records
     let observers : List TcpLayerTopFrame.Obs :=
       [.ackSince, .names, .obl, .pathRoom, .bytesSent, .phase, .owed, .syns,
         .stateFlags, .rxProc, .pfx, .settingsRead, .rcv, .sentAcks, .ts, .snd, .ackAllowance,
-        .live, .streams, .rto, .calls, .awaits, .listenCarried, .alive, .stall, .probeLatch]
+        .live, .streams, .rto, .calls, .awaits, .listenCarried, .alive, .stall, .probeLatch, .newest]
     have observerFrame (observer : TcpLayerTopFrame.Obs) (member : observer ∈ observers) :
         observer.KeptTo (slotRecordId at_ row) (l ++ [.clockTick t]) incPath
           ((l ++ [.clockTick t]) ++ reductionTailBatch reported current) next := by
@@ -1268,7 +1248,7 @@ theorem arrive_icmp_too_big_records
       rcases member with
         rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
         rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
       · simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf, entriesRead]
         exact fun old => readSinceAck_append (fun entry member => by
           rcases suffixCases entry member with rfl | rfl | ⟨_, rfl⟩ <;> rfl) old
@@ -1537,6 +1517,10 @@ theorem arrive_icmp_too_big_records
         rw [protocolRead, probeLatched_snoc_of _ _ _ (fun _ h => by simp only [pathEvent] at h; cases h)
           (fun _ h => by simp only [pathEvent] at h; cases h) (fun _ _ h => by simp only [pathEvent] at h; cases h)]
         exact latched
+      · show ∀ y, newestOctet next.agreed next.proto y = true →
+          newestOctet incPath.agreed incPath.proto y = true
+        intro y newest
+        rwa [protocolRead, agreementRead, TcpLayerTopSackNewest.newestOctet_snoc_nonrx _ _ _ rfl] at newest
     have karnKept : TcpLayerTopFrame.Fld.karn_sync.holds
         (bufLaw laws) (runsLaw laws)
         ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)

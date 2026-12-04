@@ -194,7 +194,7 @@ theorem arrive_synSent_zeroMss_full_with {M Bf Rn Rw Ow : Type}
   have wake : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by
     rintro ⟨due, finite⟩
     have time : eff.val = (tcpHostForm config.receive_bytes key).clock l now := by
-      change eff.val = max now.val ((tcpHostForm config.receive_bytes key).latest l)
+      change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
       rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
     have dueValue : row.timers.wake.val ≤ eff.val := due
     exact quiet ⟨time ▸ dueValue, finite⟩
@@ -222,9 +222,8 @@ theorem arrive_synSent_zeroMss_full_with {M Bf Rn Rw Ow : Type}
     rw [TcpLayerTopHandshakeSynRecvTake.tick_row_for_take_quiet_spec mem start slot eff row backward
       rowMut wake (by rw [twFar]; simp) (by change row.state ≠ .Closed; simp [state])]
     simp only [rowNow, reportFlag, adviceFlag, stepped, next]
-  have clockStart : Tcp.step_clock mem start eff = ok (eff, start) := by
-    rw [TcpLayerStepClock.step_clock_ite]
-    simp [startClock]
+  have clockStart : Tcp.step_clock mem start eff = ok (eff, start) :=
+    TcpLayerStepClock.step_clock_at_clock mem startClock
   have headerFits : 4 * decoded.fields.data_offset.val ≤ (Slice.len bytes).val := by
     have fits := wire.2.2.2.1
     rw [← wire.2.2.2.2.2.1, header] at fits
@@ -238,11 +237,14 @@ theorem arrive_synSent_zeroMss_full_with {M Bf Rn Rw Ow : Type}
     TcpLayerTopHandshakeRowSpecs.seg_of_spec decoded (Slice.len bytes) offsetFits headerFits
   have segAdmitted : syn_ignored sg.flags sy net = ok false := by rw [flags]; exact admitted
   have tuple : HasFourTuple row.state := by rw [state]; trivial
-  have maxLimit := ((rows.slot_wf slot row selected).connected tuple).max_lt_limit
+  have slotBounds := (rows.slot_wf slot row selected).connected tuple
+  have maxLimit := slotBounds.max_lt_limit
   have := ((rows.slot_wf slot row selected).connected tuple).una_le_next
   have := ((rows.slot_wf slot row selected).connected tuple).next_le_max
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
-  have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
+  have unaLimit : row.send.una.val < 2 ^ 62 := by
+    have := slotBounds.una_le_next; have := slotBounds.next_le_max
+    rw [limit] at maxLimit; omega
   have legacy : Tcp.row_would_owe_reset mem next slot sg = ok false := by
     obtain ⟨ack, lift, resetEq⟩ :=
       TcpLayerTopHandshakeSynSentTake.row_would_owe_reset_synSent_spec mem next slot stepped sg
@@ -404,7 +406,7 @@ def PathRoomOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row.state = .SynSent → 12 < row.send_cold.path_mss.val
 
 /-- `PathRoomOk` from the row records: the path facts of the selected row's last
-log (`RowPathCong.path_floor`; native accepts no path MTU below the IP minimum,
+log (`RowPathCong.path_floor12`; native accepts no path MTU below the IP minimum,
 so a learned raw MSS is at least 28, and before any it is `FAR`). -/
 theorem pathRoomOk_of_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize} :
@@ -414,7 +416,7 @@ theorem pathRoomOk_of_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨inc, last, _, _⟩ :=
     TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rowsPlus.rows selected four
-  exact (rowsPlus.path selected last).path_floor four (by rw [state]; exact conn.State.noConfusion)
+  exact (rowsPlus.path selected last).path_floor12 four (by rw [state]; exact conn.State.noConfusion)
 
 /-- A quiet SYN-SENT row whose SYN was sent, of a host of the carried relation,
 has no Timestamps in use: its `SynSentFacts` against its record's last log, from
@@ -613,8 +615,8 @@ theorem process_after_tick {M Bf Rn Rw Ow : Type}
     ArriveObl mem laws config key after l' h (effNow s now) (.Upward (.Transport proto dg)) := by
   have clockEq : (tcpHostForm config.receive_bytes key).clock l' (effNow s now) =
       (effNow s now).val := by
-    change max (effNow s now).val ((tcpHostForm config.receive_bytes key).latest l') = _
-    rw [← H.toRel.clock_inv.clock_eq, clock, Nat.max_self]
+    change max (Machines.callTime (effNow s now)) ((tcpHostForm config.receive_bytes key).latest l') = _
+    rw [← H.toRel.clock_inv.clock_eq, clock]; clock_max
   exact arrive_synSent_process H (prepareAfter H) pathRoom crossingOk facts react text
     addresses network datagram decode unicast syns admitted find selected state sent
     (by rw [clockEq]; exact quiet) process

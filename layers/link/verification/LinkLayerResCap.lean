@@ -2312,6 +2312,7 @@ theorem wrap_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
     | some _ =>
       dsimp only at h
       unfold Link.wrap_resolved at h
+      rw [call_time_eq, Std.bind_ok] at h
       obtain ⟨⟨m1, b1⟩, -, h⟩ := result_bind_eq_ok h
       simp only [uncurry_apply_pair] at h
       split_ifs at h
@@ -2330,8 +2331,8 @@ theorem wrap_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
           obtain ⟨s2, hw6, hs1⟩ := result_bind_eq_ok hs1
           rw [ok.injEq, Prod.mk.injEq] at hs1; rw [← hs1.1]
           unfold Link.wrapping6 at hw6
-          rw [advance_spec, Std.bind_ok] at hw6
-          generalize hnow1 : (if now > s.now then now else s.now) = now1 at hw6
+          rw [advance_spec, callNow_callNow, Std.bind_ok] at hw6
+          generalize hnow1 : (if callNow now > s.now then callNow now else s.now) = now1 at hw6
           obtain ⟨dst, -, hw6⟩ := result_bind_eq_ok hw6
           unfold discovery.Link.sending6 at hw6
           obtain ⟨_, -, hw6⟩ := result_bind_eq_ok hw6
@@ -2396,7 +2397,7 @@ theorem emit_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {out o
     ResolutionCapacity s' := by
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at h
   rw [advance_spec, Std.bind_ok] at h
-  generalize hnow1 : (if now > s.now then now else s.now) = now1 at h
+  generalize hnow1 : (if callNow now > s.now then callNow now else s.now) = now1 at h
   let s1 : ArrayLink := { s with now := now1 }
   have cap1 : ResolutionCapacity s1 := cap.frame rfl rfl (le_refl _)
   change (do let ready ← discovery.Link.ready_owed_offset Mem s1; _) = ok (s', out') at h
@@ -2560,7 +2561,7 @@ theorem unsent_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
       · simp only [hle, ↓reduceIte, ok.injEq] at hd; subst hd; exact capx
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent at h
   rw [advance_spec, Std.bind_ok] at h
-  generalize hnow1 : (if now > s.now then now else s.now) = now1 at h
+  generalize hnow1 : (if callNow now > s.now then callNow now else s.now) = now1 at h
   let s1 : ArrayLink := { s with now := now1 }
   have hle : s.now.val ≤ now1.val := by
     rw [← hnow1]; split_ifs with hlt
@@ -2595,6 +2596,7 @@ theorem arrive_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
     ResolutionCapacity s' := by
   have hr : ResCapInv s := ⟨cap, inv.cache_nodup⟩
   unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive at h
+  rw [call_time_eq, Std.bind_ok] at h
   obtain ⟨⟨m, b⟩, -, h⟩ := result_bind_eq_ok h
   simp only [uncurry_apply_pair] at h
   cases b with
@@ -2604,8 +2606,8 @@ theorem arrive_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
     rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact cap.frame rfl rfl (le_refl _)
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at h
-    rw [advance_spec, Std.bind_ok] at h
-    generalize hnow1 : (if now > s.now then now else s.now) = now1 at h
+    rw [advance_spec, callNow_callNow, Std.bind_ok] at h
+    generalize hnow1 : (if callNow now > s.now then callNow now else s.now) = now1 at h
     let s1 : ArrayLink := { s with medium := m, now := now1 }
     have hr1 : ResCapInv s1 := resCapInv_frame hr rfl rfl (le_refl _)
     obtain ⟨r, -, h⟩ := result_bind_eq_ok h

@@ -47,11 +47,8 @@ namespace TcpLayerTopCloseArriveClosingArms
 
 /-- The arrival clock is the host clock stepped to `now`. -/
 theorem arrivalClock_val {M Bf Rn Rw Ow : Type} (s : Tcp M Bf Rn Rw Ow) (now : U64) :
-    (arrivalClock s now).val = max now.val s.clock.val := by
-  unfold arrivalClock
-  by_cases hgt : now > s.clock
-  · have : s.clock.val < now.val := hgt; simp only [hgt, ↓reduceIte]; omega
-  · have : ¬ (s.clock.val < now.val) := hgt; simp only [hgt, ↓reduceIte]; omega
+    (arrivalClock s now).val = max (callTime now) s.clock.val :=
+  TcpLayerStepClock.effNow_val s now
 
 /-- The clock tick at the call's clock, then the selected row's clock moved
 to the arrival clock: `TcpTopRel` holds of the host this leaves, whose slot
@@ -67,13 +64,13 @@ theorem bumped_rel {M Bf Rn Rw Ow : Type}
       SlotSome mem s1 i { row with now := arrivalClock s now } := by
   obtain ⟨relC, -, -⟩ := TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core now []
     (by simp [tookBelow]) (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) rel
-  let sC : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s
+  let sC : Tcp M Bf Rn Rw Ow := TcpLayerStepClock.stepped s now
   have relC' : TcpTopRel mem laws config key sC
       (l ++ [.clockTick ((tcpHostForm config.receive_bytes key).clock l now)]) h := by
     simpa only [List.append_nil] using relC
-  have hrows : sC.rows = s.rows := by dsimp only [sC]; split <;> rfl
+  have hrows : sC.rows = s.rows := by dsimp only [sC, TcpLayerStepClock.stepped]; split <;> rfl
   have hclk : sC.clock = arrivalClock s now := by
-    dsimp only [sC, arrivalClock]; split <;> rfl
+    dsimp only [sC, arrivalClock, TcpLayerStepClock.stepped]; split <;> rfl
   have hslotC : SlotSome mem sC i row := by
     obtain ⟨n, hcount, hi, hread⟩ := hslot
     exact ⟨n, by rw [hrows]; exact hcount, hi, by rw [hrows]; exact hread⟩

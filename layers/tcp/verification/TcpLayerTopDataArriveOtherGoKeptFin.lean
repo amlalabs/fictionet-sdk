@@ -419,12 +419,12 @@ theorem kept_join_step
     cases hid : beforeFin.idle with
     | Off =>
       rw [hoff hid, bfShape, hc5shape]
-      exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+      exact ⟨by constructor <;> rfl,
         rfl, rfl, rfl, rfl⟩
     | On =>
       obtain ⟨_idl, _w, e, -⟩ := hon hid
       rw [e, bfShape, hc5shape]
-      exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+      exact ⟨by constructor <;> rfl,
         rfl, rfl, rfl, rfl⟩
   obtain ⟨keep, reports', now', unack', rows'⟩ := frame
   have reportsU : (TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = true →
@@ -1699,7 +1699,7 @@ theorem peerFin_est_kept_adv_procRowOk
       hidle' hpr0 (fun hon => ⟨(hon_pr hon).2.1, (hon_pr hon).2.2⟩) (fun _ => hzwp)
   have howed' : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) :=
-    peerFin_bare_owed_sync hmatch0 env hft
+    peerFin_bare_owed_sync hmatch0 env hft hgo htk
       (fun h => by
         have o_un := ((hRows.slot_wf at_ c hslot).connected hft).una_le_next
         have := congrArg UScalar.val h; omega)

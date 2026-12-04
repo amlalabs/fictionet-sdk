@@ -8,7 +8,7 @@ import TcpLayerTopDataArriveRfcCoreNonProcess
 /-! # The SYN-RECEIVED crossing SYN,ACK: `ProcRowOk` from the arm's facts
 
 `synRecvCrossing_procRowOk_of_arm`: the ProcRowOk conjunct of
-`SynRecvCrossingStepOk` with two more of the named inputs of
+`SynRecvCrossingStepOk` with one more of the named inputs of
 `TcpLayerTopHandshakeSynRecvCrossingRowEce.synRecvCrossing_procRowOk_of_run`
 gone:
 
@@ -17,9 +17,6 @@ gone:
   SYN-ACK packet, then it SHOULD NOT set ECT on data packets." The crossing
   SYN,ACK follows the peer's initial SYN on the log, so after it marking is
   allowed only if that SYN was ECN-setup, and then it was allowed before.
-* the decoded Window Scale option: read from the decoder's option summary
-  (`TcpSegmentRfc.Rep`, which the dispatcher holds for its segment as
-  `takeSeg_spec`).
 
 The awaited-row reads where Timestamps turn on are the row read
 `TcpLayerTopRowReads.AwaitedFresh` (`RowReads.awaited_fresh`); its producer at
@@ -192,8 +189,7 @@ theorem crossing_ours_of_synSent {Bf Rn : Type} {row after : conn.Conn Bf Rn} {p
 /-! ## `ProcRowOk` of the arm's final row -/
 
 /-- `TcpLayerTopHandshakeSynRecvCrossingRowEce.synRecvCrossing_procRowOk_of_run`
-with the "may mark" test proved (`ecnMayMark_snoc_crossing`), the Window Scale
-option read from the decoder's option summary `hrep`, and the awaited-row
+with the "may mark" test proved (`ecnMayMark_snoc_crossing`) and the awaited-row
 reads taken from `RowReads.awaited_fresh` and `RowReads.awaited_quiet` of the
 row against its last log. -/
 theorem synRecvCrossing_procRowOk_of_arm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -222,7 +218,6 @@ theorem synRecvCrossing_procRowOk_of_arm {M Bf Rn Rw Ow : Type} {mem : memory.Me
     (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     (env : SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
     (hseg : SegRel sg seg)
-    (hrep : TcpSegmentRfc.Rep decoded.options seg.options)
     (hgen : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sack_len ce' =
@@ -230,7 +225,7 @@ theorem synRecvCrossing_procRowOk_of_arm {M Bf Rn Rw Ow : Type} {mem : memory.Me
     (crossing : CrossingTimestampOutcome { row with now := eff } c1 sg (arrOf srcA dstA segIn seg).arrival reply)
     (hfin : arrive.Conn.crossing_syn_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg decoded.options.window_scale = ok c')
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg = ok c')
     (ha_mss : a'.sendMss = inc.agreed.sendMss) (ha_r : a'.rcvShift = c'.agreed.receive_shift.val)
     (ha_s : a'.sndShift = c'.agreed.send_shift.val)
     (ha_ts : a'.tsOk = (match c'.agreed.stamps with | .On => true | .Off => false))
@@ -253,11 +248,10 @@ theorem synRecvCrossing_procRowOk_of_arm {M Bf Rn Rw Ow : Type} {mem : memory.Me
           rs.queued) segIn.ip) := by
   have hsa := (TcpLayerTopHandshakeSynRecvCrossingRowStep.crossing_spec_facts hcross).1
   have haw : row.incarnation.send_cold.crossing = .Awaited := crossing.awaited
-  have hws : decoded.options.window_scale.map (·.val) = seg.wsValues.head? := hrep.ws
   have hact : (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
       rs.queued).d.action = .replyAck := rfl
   exact TcpLayerTopHandshakeSynRecvCrossingRowEce.synRecvCrossing_procRowOk_of_run (hnoCong := hnoCong) F hRel hRows hNB hDue
-    hslot hsr hcs_nm hm env hseg hgen crossing hfin ha_mss ha_r ha_s ha_ts ha_paws hsame hcross hws hpass
+    hslot hsr hcs_nm hm env hseg hgen crossing hfin ha_mss ha_r ha_s ha_ts ha_paws hsame hcross hpass
     (ecnMayMark_snoc_crossing _ _ (by rw [hact]; decide) hcross hsa)
     (hquiet hsr hpass haw)
 

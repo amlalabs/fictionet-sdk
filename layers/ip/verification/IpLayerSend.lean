@@ -88,7 +88,9 @@ structure IpInv0 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   owedOk : ∀ f ∈ q.owed, OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f
   limit : LimitInv s.host.limit q.errors6
   limit4 : s.host.limit4.tokens.val ≤ 10
-  limitNow : s.host.limit.last.val ≤ s.host.now.val
+  /-- The ICMP limiter's last time is no later than the host clock, and the host clock is below `u64::MAX`:
+  every call reads its time through `call_time`. -/
+  limitNow : s.host.limit.last.val ≤ s.host.now.val ∧ s.host.now.val < U64.max
   paths : PathsInv c (redirOf s.host) q.paths
   sent4Atomic : ∀ p ∈ q.sent4, Ipv4Atomic p.2
   heldNone : q.held = none
@@ -463,20 +465,18 @@ theorem emit_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem s now out = ok (s', out') ∧
       out'.length = f.bytes.length ∧
       wire out'.val = f.bytes ∧
-      s'.host.now.val = max now.val s.host.now.val ∧
+      s'.host.now.val = max (min now.val (U64.max - 1)) s.host.now.val ∧
       s'.host.icmp.count = s.host.icmp.count ∧
       s'.reasm = s.reasm ∧ q'.reasm = q.reasm ∧ q'.owed = rest ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.out t f) q' ∧
       IpInv mem c e4 e6 g4 g6 s' q' := by
   have howed_mem : f ∈ q.owed := by rw [howed]; exact List.mem_cons_self
   obtain ⟨hflen, hftos, hfv4, hfhop⟩ := hinv.owedOk f howed_mem
-  let eff : U64 := if now > s.host.now then now else s.host.now
-  have htick : Host.tick mem s.host now = ok (eff, { s.host with now := eff }) := by
-    unfold Host.tick
-    dsimp only [eff]
-    split_ifs <;> rfl
-  have heff_val : eff.val = max now.val s.host.now.val := by
-    dsimp only [eff]; split_ifs <;> scalar_tac
+  let eff : U64 := if callNow now > s.host.now then callNow now else s.host.now
+  have htick : Host.tick mem s.host now = ok (eff, { s.host with now := eff }) :=
+    host_tick_spec mem s.host now
+  have heff_val : eff.val = max (min now.val (U64.max - 1)) s.host.now.val :=
+    ipEff_val now s.host.now
   have heff_ge : s.host.now.val ≤ eff.val := by omega
   obtain ⟨q_icmp, out', hpop, hout_len, hout_wire, howes', hcnt, hsz⟩ :=
     pop_into_spec mem s.host.icmp f rest out (howed ▸ hinv.owed) hlen
@@ -508,7 +508,7 @@ theorem emit_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         icmpCountHalf := by rw [hcnt]; exact hinv.icmpCountHalf,
         icmpSize := by rw [hsz]; exact hinv.icmpSize,
         owedOk := fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx),
-        limit := hinv.limit, limit4 := hinv.limit4, limitNow := Nat.le_trans hinv.limitNow heff_ge,
+        limit := hinv.limit, limit4 := hinv.limit4, limitNow := ⟨Nat.le_trans hinv.limitNow.1 heff_ge, by show eff.val < U64.max; have := hinv.limitNow.2; omega⟩,
         paths := hpaths', sent4Atomic := hinv.sent4Atomic,
         heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
         frozen := hinv.frozen_of rfl rfl rfl hcnt rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := ⟨hcache.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
@@ -538,7 +538,7 @@ theorem emit_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         icmpCountHalf := by rw [hcnt]; exact hinv.icmpCountHalf,
         icmpSize := by rw [hsz]; exact hinv.icmpSize,
         owedOk := fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx),
-        limit := hinv.limit, limit4 := hinv.limit4, limitNow := Nat.le_trans hinv.limitNow heff_ge,
+        limit := hinv.limit, limit4 := hinv.limit4, limitNow := ⟨Nat.le_trans hinv.limitNow.1 heff_ge, by show eff.val < U64.max; have := hinv.limitNow.2; omega⟩,
         paths := hpaths',
         sent4Atomic := fun p hp => by
           simp only [q', List.mem_append, List.mem_singleton] at hp
@@ -1493,7 +1493,7 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       host_new.groups6 = s.host.groups6 ∧ host_new.groups6_len = s.host.groups6_len ∧
       host_new.last6 = s.host.last6 ∧ host_new.icmp = s.host.icmp ∧
       host_new.limit = s.host.limit ∧ host_new.limit4 = s.host.limit4 ∧
-      host_new.now.val = max now.val s.host.now.val ∧
+      host_new.now.val = max (min now.val (U64.max - 1)) s.host.now.val ∧
       (∀ d' nh', host_new.last4 = (d', some nh') →
         host_new.redirect4_set = false ∧
         ∀ src' tos', src'.val / 2 ^ 24 ≠ 0 → e4.any (fun e => decide (e.address = src')) = true →
@@ -1507,11 +1507,11 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have hcfg := hinv.cfgEq
   set src32 := core.num.U32.from_be_bytes sa
   set dst32 := core.num.U32.from_be_bytes da
-  let eff : U64 := if now > s.host.now then now else s.host.now
-  have heff_ok : (if now > s.host.now then ok now else ok s.host.now) = ok eff := by
+  let eff : U64 := if callNow now > s.host.now then callNow now else s.host.now
+  have heff_ok : (if callNow now > s.host.now then ok (callNow now) else ok s.host.now) = ok eff := by
     dsimp only [eff]; split_ifs <;> rfl
-  have heff_ge : eff.val = max now.val s.host.now.val := by
-    dsimp only [eff]; split_ifs <;> scalar_tac
+  have heff_ge : eff.val = max (min now.val (U64.max - 1)) s.host.now.val :=
+    ipEff_val now s.host.now
   let hBase : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with config := s.host.config, now := eff }
   have hstep0 : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
       mem s now rq out = (do
@@ -1526,7 +1526,7 @@ private theorem wrap4_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               protocol := rq.protocol, source := src32, destination := dst32 }
         ok ({ s with host }, out1)) := by
     unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-    rw [heff_ok, bind_ok]
+    rw [call_time_eq, bind_ok, heff_ok, bind_ok]
     cases hhl : rq.hop_limit with
     | none =>
       simp only [bind_ok, hsrc_eq, hdst_eq, lift, Option.getD_none, hBase, src32, dst32]
@@ -1726,7 +1726,7 @@ private theorem wrap6_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     ∃ (eff : U64) (last6_new : U128 × U128 × Option U128),
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem s now rq out =
         ok ({ s with host := { s.host with now := eff, last6 := last6_new } }, out') ∧
-      eff.val = max now.val s.host.now.val ∧
+      eff.val = max (min now.val (U64.max - 1)) s.host.now.val ∧
       (∀ src' dst' nh', last6_new = (src', dst', some nh') →
         e6.any (fun e => decide (e.address = src')) = true ∧
         hop6Of c.gateway6 e6 dst' = some nh') := by
@@ -1735,11 +1735,11 @@ private theorem wrap6_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   have hr6_0 : ¬ (s.host.routes6_len > 0#usize) := by rw [hinv.defaults.2.2]; scalar_tac
   let src128 := core.num.U128.from_be_bytes sa
   let dst128 := core.num.U128.from_be_bytes da
-  let eff : U64 := if now > s.host.now then now else s.host.now
-  have heff_ok : (if now > s.host.now then ok now else ok s.host.now) = ok eff := by
+  let eff : U64 := if callNow now > s.host.now then callNow now else s.host.now
+  have heff_ok : (if callNow now > s.host.now then ok (callNow now) else ok s.host.now) = ok eff := by
     dsimp only [eff]; split_ifs <;> rfl
-  have heff_ge : eff.val = max now.val s.host.now.val := by
-    dsimp only [eff]; split_ifs <;> scalar_tac
+  have heff_ge : eff.val = max (min now.val (U64.max - 1)) s.host.now.val :=
+    ipEff_val now s.host.now
   let hBase : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with config := s.host.config, now := eff }
   obtain ⟨last6_new, hlast6_step, hlast6_inv⟩ :
       ∃ l6 : U128 × U128 × Option U128,
@@ -1810,14 +1810,14 @@ private theorem wrap6_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         fun (_, out1) => ok ({ hBase with last6 := (a, b, c0), last6_until := hBase.last6_until }, out1)) = _
     rw [hw, bind_tc_ok]
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-  rw [heff_ok, bind_ok]
+  rw [call_time_eq, bind_ok, heff_ok, bind_ok]
   cases hhl : rq.hop_limit with
   | none =>
     simp only [bind_ok, hsrc_eq, hdst_eq]
     have hhl_eq : s.host.config.hop_limit = c.hop_limit := by rw [hcfg]
     have hwrap6' : wrap6 mem hBase rq.tos rq.protocol c.hop_limit sa da out =
         ok ({ hBase with last6 := last6_new }, out') := by simpa [hhl] using hwrap6
-    change ((if (s.host.routes6_len != 0#usize) = true then Host.set_now mem hBase now else ok hBase) >>=
+    change ((if (s.host.routes6_len != 0#usize) = true then Host.set_now mem hBase (callNow now) else ok hBase) >>=
       fun host1 => wrap6 mem host1 rq.tos rq.protocol s.host.config.hop_limit sa da out >>=
         fun (host2, out1) => ok ({ s with host := host2 }, out1)) = _
     rw [hne6]; simp only [Bool.false_eq_true, ↓reduceIte, bind_tc_ok]
@@ -1826,7 +1826,7 @@ private theorem wrap6_no_routes {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     simp only [bind_ok, hsrc_eq, hdst_eq]
     have hwrap6' : wrap6 mem hBase rq.tos rq.protocol h sa da out =
         ok ({ hBase with last6 := last6_new }, out') := by simpa [hhl] using hwrap6
-    change ((if (s.host.routes6_len != 0#usize) = true then Host.set_now mem hBase now else ok hBase) >>=
+    change ((if (s.host.routes6_len != 0#usize) = true then Host.set_now mem hBase (callNow now) else ok hBase) >>=
       fun host1 => wrap6 mem host1 rq.tos rq.protocol h sa da out >>=
         fun (host2, out1) => ok ({ s with host := host2 }, out1)) = _
     rw [hne6]; simp only [Bool.false_eq_true, ↓reduceIte, bind_tc_ok]
@@ -1861,7 +1861,7 @@ def HeaderSpecProp {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
           (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e =
             [.frame ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩] ∧
           (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some t ∧
-          s'.host.now.val = max now.val s.host.now.val ∧
+          s'.host.now.val = max (min now.val (U64.max - 1)) s.host.now.val ∧
           s'.host.icmp.count = s.host.icmp.count ∧
           s'.reasm = s.reasm ∧ q'.reasm = q.reasm ∧
           IpInv mem c e4 e6 g4 g6 s' q') ∧
@@ -1877,7 +1877,7 @@ def HeaderSpecProp {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (o = .Later → ∀ (now : U64) s',
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem s now rq = ok s' →
       (s'.host.want_wake = 0#u64 ∨
-        (s'.host.want_wake ≠ core.num.U64.MAX ∧ max now.val s.host.now.val < s'.host.want_wake.val)) ∧
+        (s'.host.want_wake ≠ core.num.U64.MAX ∧ max (min now.val (U64.max - 1)) s.host.now.val < s'.host.want_wake.val)) ∧
       ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s' = ok w ∧
         w.val ≠ U64.max) ∧
     (∀ f, o = .Never f → ∀ t : Nat,
@@ -2296,7 +2296,7 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                   (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [] ∧
                   (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [.frame ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩] ∧
                   (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some t ∧
-                  s'.host.now.val = max now.val s.host.now.val ∧
+                  s'.host.now.val = max (min now.val (U64.max - 1)) s.host.now.val ∧
                   s'.host.icmp.count = s.host.icmp.count ∧
                   s'.reasm = s.reasm ∧ q'.reasm = q.reasm ∧
                   IpInv mem c e4 e6 g4 g6 s' q') ∧
@@ -2311,7 +2311,7 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
             (o = .Later → ∀ (now : U64) s',
               Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem s now rq = ok s' →
               (s'.host.want_wake = 0#u64 ∨
-                (s'.host.want_wake ≠ core.num.U64.MAX ∧ max now.val s.host.now.val < s'.host.want_wake.val)) ∧
+                (s'.host.want_wake ≠ core.num.U64.MAX ∧ max (min now.val (U64.max - 1)) s.host.now.val < s'.host.want_wake.val)) ∧
               ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s' = ok w ∧
                 w.val ≠ U64.max) ∧
             (∀ f, o = .Never f → ∀ t : Nat,
@@ -2586,7 +2586,8 @@ private theorem header_spec_v4 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                     owedOk := howedOk_fin,
                     limit := by simp only [s', hlim']; exact hinv.limit,
                     limit4 := by simp only [s', hlim4']; exact hinv.limit4,
-                    limitNow := by simp only [s', hlim']; have := hinv.limitNow; omega,
+                    limitNow := ⟨by simp only [s', hlim']; have := hinv.limitNow.1; omega,
+                      by simp only [s']; have := hinv.limitNow.2; omega⟩,
                     paths := hpaths_fin,
                     sent4Atomic := fun p hp => by
                       simp only [q', List.mem_append, List.mem_singleton] at hp
@@ -2870,7 +2871,8 @@ private theorem header_spec_v6_now {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := hinv.owed,
         icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize,
         owedOk := hinv.owedOk, limit := hinv.limit, limit4 := hinv.limit4,
-        limitNow := by show s.host.limit.last.val ≤ eff.val; have := hinv.limitNow; omega,
+        limitNow := ⟨by show s.host.limit.last.val ≤ eff.val; have := hinv.limitNow.1; omega,
+          by show eff.val < U64.max; have := hinv.limitNow.2; omega⟩,
         paths := hpaths', sent4Atomic := hinv.sent4Atomic,
         heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
         frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := ⟨hcache'.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
@@ -3228,16 +3230,12 @@ private theorem header_spec_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
               unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want at hwant
               rw [hhf] at hwant
               simp only [bind_ok, ↓reduceIte] at hwant
-              let eff : U64 := if now > s.host.now then now else s.host.now
-              have heff_ok : (if now > s.host.now then ok now else ok s.host.now) = ok eff := by
+              let eff : U64 := if callNow now > s.host.now then callNow now else s.host.now
+              have heff_ok : (if callNow now > s.host.now then ok (callNow now) else ok s.host.now) = ok eff := by
                 dsimp only [eff]; split_ifs <;> rfl
-              have heff_val : eff.val = max now.val s.host.now.val := by
-                by_cases h : now > s.host.now
-                · have hlt : s.host.now.val < now.val := h
-                  simp only [eff, h, ↓reduceIte]; omega
-                · have hle : ¬ (s.host.now.val < now.val) := fun hc => h hc
-                  simp only [eff, h, ↓reduceIte]; omega
-              rw [heff_ok, bind_ok] at hwant
+              have heff_val : eff.val = max (min now.val (U64.max - 1)) s.host.now.val :=
+                ipEff_val now s.host.now
+              rw [call_time_eq, bind_ok, heff_ok, bind_ok] at hwant
               obtain ⟨i, hi, hiv⟩ := ok_of_spec
                 (U64.sub_spec (x := core.num.U64.MAX) (y := 1000#u64) (by decide))
               have hmax64 : core.num.U64.MAX.val = U64.max := by
@@ -3278,7 +3276,7 @@ private theorem header_spec_v6 {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
                 rw [hi1, bind_ok, ok.injEq] at hwant
                 subst hwant
                 refine ⟨Or.inr ⟨fun hm => by dsimp only at hm; rw [hm, hmax64] at hi1_lt; exact Nat.lt_irrefl _ hi1_lt,
-                  by show max now.val s.host.now.val < i1.val; omega⟩, hwake_lt i1 hi1_lt⟩
+                  by show max (min now.val (U64.max - 1)) s.host.now.val < i1.val; omega⟩, hwake_lt i1 hi1_lt⟩
               · simp only [hlt, ↓reduceIte, ok.injEq] at hwant
                 subst hwant
                 exact ⟨Or.inl rfl, hwake_lt 0#u64 (by simp [U64.max, U64.numBits])⟩
@@ -3538,7 +3536,8 @@ theorem wrap_ipv4_atomic {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     exact success.2.symm
   have same : sent = written := by
     unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap at run
-    by_cases clock : now > s.host.now
+    rw [call_time_eq, bind_ok] at run
+    by_cases clock : callNow now > s.host.now
     all_goals
       cases ttl : rq.hop_limit <;> cases cache : s.host.last4
       all_goals
@@ -3627,7 +3626,7 @@ theorem want_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
   obtain ⟨o, ho, _⟩ := header_spec mem c e4 e6 g4 g6 s q rq hinv
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
   have hhf : Host.header_for mem s.host rq = ok o := ho
-  rw [hhf, bind_ok]
+  rw [call_time_eq, bind_ok, hhf, bind_ok]
   cases o with
   | Now _ => exact ⟨s, by simp, rfl, rfl, rfl, hinv⟩
   | Never _ => exact ⟨s, by simp, rfl, rfl, rfl, hinv⟩
@@ -3642,8 +3641,8 @@ theorem want_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
         frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
     simp only [bind_ok, ↓reduceIte]
-    let eff : U64 := if now > s.host.now then now else s.host.now
-    have heff_ok : (if now > s.host.now then ok now else ok s.host.now) = ok eff := by
+    let eff : U64 := if callNow now > s.host.now then callNow now else s.host.now
+    have heff_ok : (if callNow now > s.host.now then ok (callNow now) else ok s.host.now) = ok eff := by
       dsimp only [eff]; split_ifs <;> rfl
     rw [heff_ok, bind_ok]
     obtain ⟨i, hi, hiv⟩ := ok_of_spec

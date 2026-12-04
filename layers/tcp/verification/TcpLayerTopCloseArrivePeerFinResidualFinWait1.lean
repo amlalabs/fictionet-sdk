@@ -1,4 +1,5 @@
 import TcpLayerTopStreamClosedPeerFin
+import TcpLayerTopCloseArrivePeerFinAckDataKept
 import TcpLayerTopCloseArrivePeerFinInOrderTimers
 import TcpLayerTopCloseArrivePeerFinInOrderState
 import TcpLayerTopCloseArrivePeerFinInOrderRecv
@@ -1148,7 +1149,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have howed' : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
     rcases hsa with hiu | hui
-    · exact peerFin_bare_owed_sync hmatch0 env hft
+    · exact peerFin_bare_owed_sync hmatch0 env hft hgo htk
         (fun h => by
           have o_un := ((hRows.slot_wf at_ c hslot).connected hft).una_le_next
           have := congrArg UScalar.val h; omega)
@@ -1174,12 +1175,14 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       change r ∈ owedReplies inc.agreed (procInc inc (Entry.received x m :: es)).proto at hr
       rw [proto_procInc, TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ (cwndOnly_proj hes),
         howed] at hr
-      rcases hmatch0.owed_sync hft r hr with ⟨n, rfl, _, _, hle2⟩ | ⟨rfl, _⟩ | ⟨rfl, -⟩
+      rcases hmatch0.owed_sync hft r hr with ⟨n, rfl, _, _, hle2⟩ | ⟨rfl, _, hsendA⟩ | ⟨rfl, -⟩
       · refine Or.inl ⟨n, rfl, hack_owed',
           (TcpLayerTopInv.owedWindow_after_receive n hle2 hmono_rn hcap_rn).1, ?_⟩
         rw [hedge']
         exact (TcpLayerTopInv.owedWindow_after_receive n hle2 hmono_rn hcap_rn).2
-      · exact Or.inr (Or.inl ⟨rfl, hack_owed'⟩)
+      · exact Or.inr (Or.inl ⟨rfl, hack_owed',
+          TcpLayerTopCloseArrivePeerFinAckDataKept.peerFin_ackData_kept (bufLaw laws) (runsLaw laws)
+            env hgo htk hsendA⟩)
       · exact absurd hr hnoSynAck
   -- At CLOSING (our FIN unacknowledged, so the ACK stage keeps its row): `retrans_sync` and
   -- `retrans_timer_ge_lastSend` as on CLOSE-WAIT (`peerFin_closeWait_dup_procRowOk`): on an ACK

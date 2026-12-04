@@ -986,8 +986,8 @@ private theorem prepare_none_wake_ne_max_of_hasActiveOrTentative {c : _root_.Lin
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s s.now = ok (none, s'') at hprep
   unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare at hprep
   rw [advance_spec, Std.bind_ok] at hprep
-  have hng : ¬ (s.now > s.now) := by scalar_tac
-  have hs_id : ({ s with now := if s.now > s.now then s.now else s.now } : ArrayLink) = s := by
+  have hng : ¬ (callNow s.now > s.now) := not_callNow_gt (Nat.min_le_left _ _)
+  have hs_id : ({ s with now := if callNow s.now > s.now then callNow s.now else s.now } : ArrayLink) = s := by
     simp only [hng, ↓reduceIte]
   rw [hs_id] at hprep
   -- Phase 1: `timers`
@@ -2502,7 +2502,7 @@ private theorem prepare_none_no_all_expired_probes {s₀ s : ArrayLink}
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s₀ s.now = ok (none, s) at hprep
   unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare at hprep
   rw [advance_spec, Std.bind_ok] at hprep
-  set s1 : ArrayLink := { s₀ with now := if s.now > s₀.now then s.now else s₀.now }
+  set s1 : ArrayLink := { s₀ with now := if callNow s.now > s₀.now then callNow s.now else s₀.now }
   obtain ⟨s2, hs2, hprep⟩ := result_bind_eq_ok hprep
   obtain ⟨s3, hs3, hprep⟩ := result_bind_eq_ok hprep
   obtain ⟨ready, -, hprep⟩ := result_bind_eq_ok hprep

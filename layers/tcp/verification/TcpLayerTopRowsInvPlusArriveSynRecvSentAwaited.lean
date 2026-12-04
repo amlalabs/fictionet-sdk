@@ -51,7 +51,7 @@ theorem synRecv_sent_awaited_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memor
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_))
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
-    (hwake : ¬ (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR))
+    (hwake : ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR))
     (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
     (hsource_eq : segIn.facts.sourceUnspecified = unspecifiedSource (tcpToAddr srcA))
     (hnot_broadcast : segIn.facts.broadcastDestination = false)
@@ -261,7 +261,7 @@ theorem synRecv_sent_awaited_route {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
       ok (some slot))
     (selected : SlotSome mem s slot row) (state : row.state = .SynReceived)
     (cond : row.send.iss.val < row.send.max.val ∧
-      ¬ (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
+      ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
       row.incarnation.send_cold.crossing = .Awaited) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨sent, wake, awaited⟩ := cond

@@ -1,4 +1,5 @@
 import TcpLayerTopStreamClosed
+import TcpLayerTopSackNewest
 import TcpLayerTopTimersTickEcnRel
 import TcpLayerTopTimersTickDeferredReceiptKeep
 import TcpLayerTopTimersTickDeferredReceiptWaiting
@@ -55,7 +56,7 @@ theorem no_timeWait_of_rowReads_deferred {Bf Rn : Type} {row : conn.Conn Bf Rn} 
 private def holdReleaseKept : List Obs :=
   [.closures, .names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns,
    .stateFlags, .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall,
-   .pfx, .karnF, .pathRoom, .ackAllowance, .settingsRead]
+   .pfx, .karnF, .pathRoom, .ackAllowance, .settingsRead, .newest]
 
 private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (t : Nat)
@@ -102,6 +103,7 @@ private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
   all_goals first
     | exact False.elim ((by decide : _ ∉ holdReleaseKept) ho)
     | simp only [Obs.Kept, keptOf, hentries, hproto]
+  case newest => exact fun _ h => h
   case names =>
     rw [toHostLog_append]
     exact fun _ member => TcpLayerTopTimersTickLogParts.names_subset_append _ _ member
@@ -545,7 +547,9 @@ theorem rowRecords_of_held_future
       syn_prefix_sync := old.syn_prefix_sync
       idle_probe_sync := fun h4 huna hd o ho => by
         rw [hstate] at h4; rw [hsend] at huna ⊢; rw [hretrans] at hd ⊢
-        exact Or.inl (old.probe h4 huna hd hret o ho) }
+        exact Or.inl (old.probe h4 huna hd hret o ho)
+      idle_probe_far := old.idle_probe_far.of_send (fun h => by rw [hstate] at h; exact h) hsend
+        (by rw [hretrans]) (by rw [hretrans]) }
   have horigin (old : TcpLayerTopRowRecovery.DeferredOriginRowInv row inc) :
       TcpLayerTopRowRecovery.DeferredOriginRowInv row1 inc' :=
     (horigin0 old).append_quiet rfl rfl rfl rfl rfl rfl rfl logEq
@@ -597,6 +601,12 @@ theorem rowRecords_of_held_future
         (by rw [hsendCold]) (by rw [hcong]) (by rw [hcong]) (by rw [hcong])
         (TcpLayerTopRowIwCount.IwLogKept.rfl _) (fun t => by rw [hstate] at t; exact t))
       (es := [release]) (rxtEq := by rw [hsendCold])
+      (earlyEq := by
+        rw [hrow1, hready]
+        change rowI.early = row.early
+        rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+        · rfl
+        · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
       (advisedKept := fun _ a s => by
         obtain ⟨_, _, _, _, _, _, hI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
         rw [hretrans] at a

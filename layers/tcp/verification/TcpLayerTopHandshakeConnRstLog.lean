@@ -6,6 +6,7 @@ import TcpLayerTopHandshakeSynRecvRstObs
 import TcpLayerTopHandshakeSynSentDropSpec
 import TcpLayerTopTimersSendEndpoint
 import TcpLayerTopCloseReopen
+import TcpLayerTopRowPath
 
 /-! # Phase 1 (`Handshake`): the record's logs after a bad ACK and its reset
 
@@ -29,6 +30,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
+open TcpLayerTopRowPath (pathLimit_ge_of)
 open TcpLayerTopRecoverable (extendLast csSnoc sentTag hostReads_snoc current_last total
   hostReads_entries_ports_localAddr entries_time_le_of_hostReads)
 open TcpLayerTopHandshakeSynRecvRstRfc (replyRstTx rstTx rstLen rstLen_le rstTx_fields rstTx_flags)
@@ -37,31 +39,6 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeConnRstLog
-
-/-- `pathLimit` stays at or above any bound `B` that the initial limit and
-every path MTU event meet. -/
-theorem pathLimit_ge_of (cfg : LocalConfig) (p : List Event) (B : Nat)
-    (h0 : B ≤ cfg.initialPathLimit)
-    (h : ∀ e ∈ p, ∀ t n, (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) → B ≤ n) :
-    B ≤ pathLimit cfg p := by
-  unfold pathLimit
-  suffices hs : ∀ (l : List Event) acc, B ≤ acc → (∀ e ∈ l, ∀ t n,
-      (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) → B ≤ n) →
-      B ≤ l.foldl (fun limit e => match e with
-        | .pathMtuReduced _ n => min limit n
-        | .pathMtuConfirmed _ n => min cfg.initialPathLimit n
-        | _ => limit) acc from hs p _ h0 h
-  intro l
-  induction l with
-  | nil => intro acc hacc _; exact hacc
-  | cons e r ih =>
-    intro acc hacc hl
-    simp only [List.foldl_cons]
-    apply ih _ _ (fun e' he' => hl e' (List.mem_cons_of_mem _ he'))
-    cases e with
-    | pathMtuReduced t n => exact Nat.le_min.mpr ⟨hacc, hl _ (List.mem_cons_self ..) t n (.inl rfl)⟩
-    | pathMtuConfirmed t n => exact Nat.le_min.mpr ⟨h0, hl _ (List.mem_cons_self ..) t n (.inr rfl)⟩
-    | _ => exact hacc
 
 /-- The ports every event of a connection log names, and the arrival's. -/
 private theorem ports_of_log {Secret : Type}

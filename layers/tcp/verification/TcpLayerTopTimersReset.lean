@@ -6,6 +6,7 @@ import TcpLayerTopTimersTickReadsEntries
 import TcpLayerTopRecoverableOnTime
 import TcpLayerDispatch
 import TcpLayerHost
+import TcpLayerTopClockFrame
 
 /-! # Phase 4: `step_clock`, `deferred`, `offer_reset`, and `Prepared.Reset` `emit`/`unsent`
 
@@ -25,7 +26,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersDeferred (rmi_with deferred_bit_iff u8_bne_zero_iff)
 open TcpLayerTopTimersChosen (deferRow deferred_chosen_reset deferred_chosen_row)
-open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
+open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock clockAt clockAt_val)
 open TcpLayerTopRecoverable (onTime_of_rel_same_host ackDeferredBelow_append_right)
 open TcpLayerTopTimersTickReads (extendMany extendMany_log)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
@@ -560,7 +561,7 @@ theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
-    let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    let es : List (CallsEv Msg) := if clockAt now > s.clock then [.clockTick (clockAt now).val] else []
     Tcp.step_clock mem s now = ok (effNow s now, stepped s now) ∧
     (stepped s now).rows = s.rows ∧
     (stepped s now).clock = effNow s now ∧
@@ -577,48 +578,42 @@ theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   dsimp only
   refine ⟨step_clock_eq mem s now, (by unfold stepped; split <;> rfl),
     stepped_clock s now, effNow_eq_clock now hRel.clock_inv, ?_⟩
-  by_cases hgt : now > s.clock
-  · have hgtv : s.clock.val < now.val := hgt
-    have hstep : stepped s now = { s with clock := now } := by unfold stepped; simp [hgt]
+  by_cases hgt : clockAt now > s.clock
+  · have hgtv : s.clock.val < (clockAt now).val := hgt
+    have hstep : stepped s now = { s with clock := clockAt now } := by unfold stepped; simp [hgt]
     simp only [hgt, ↓reduceIte]
     rw [hstep]
     have hci := hRel.clock_inv
     have hq := hRel.host_queue
-    have hsame : toHostLog (l ++ [.clockTick now.val]) = toHostLog l := by
+    have hsame : toHostLog (l ++ [.clockTick (clockAt now).val]) = toHostLog l := by
       rw [toHostLog_append]; simp [toHostLog]
-    have hnd : NonDecreasing (l ++ [.clockTick now.val]) :=
+    have hnd : NonDecreasing (l ++ [.clockTick (clockAt now).val]) :=
       nonDecreasing_append_singleton hci.non_decreasing
         (fun e he ta hta => le_trans (calls_time_le_clock hci e he ta hta) (Nat.le_of_lt hgtv)) rfl
     obtain ⟨ost, host, host_rest⟩ := hq.owed_match
-    have host' : owedState (l ++ [.clockTick now.val]) = some ost := by
+    have host' : owedState (l ++ [.clockTick (clockAt now).val]) = some ost := by
       unfold owedState at host ⊢; rw [owedFrom_append, host]; rfl
     obtain ⟨prs, hprs, hprs_rest⟩ := hq.pending_reports_match
-    have hprs' : pendingReports (l ++ [.clockTick now.val]) = some prs := by
+    have hprs' : pendingReports (l ++ [.clockTick (clockAt now).val]) = some prs := by
       unfold pendingReports at hprs ⊢; rw [pendingReportsFrom_append, hprs]; rfl
-    have hKept' : Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ [.clockTick now.val]) h :=
+    have hKept' : Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ [.clockTick (clockAt now).val]) h :=
       kept_append_same_host_silent hRel.kept (by simp [toHostLog]) rfl rfl rfl rfl
         ⟨ost, host'⟩ ⟨prs, hprs'⟩ hnd
-    have hClk' : ClockInv mem laws config.receive_bytes key { s with clock := now } (l ++ [.clockTick now.val]) :=
-      { key_eq := hci.key_eq
-        non_decreasing := hnd
-        clock_eq := by
-          change now.val = (tcpHostForm config.receive_bytes key).latest (l ++ [.clockTick now.val])
-          rw [latest_append, latest_singleton _ _ now.val rfl, ← hci.clock_eq]
+    have hClk' : ClockInv mem laws config.receive_bytes key { s with clock := clockAt now } (l ++ [.clockTick (clockAt now).val]) := by
+      refine hci.frame [.log, .clock] ?_ ?_
+      · clock_same
+        case clockLe => exact Nat.le_of_lt hgtv
+      · clock_rest
+        case clock_lt_far => rw [clockAt_val]; exact TcpLayerStepClock.callTime_lt_far now
+        case non_decreasing => exact hnd
+        case clock_eq =>
+          change (clockAt now).val = (tcpHostForm config.receive_bytes key).latest (l ++ [.clockTick (clockAt now).val])
+          rw [latest_append, latest_singleton _ _ (clockAt now).val rfl, ← hci.clock_eq]
           omega
-        host_time_le := fun e he ta hta => by
+        case host_time_le =>
+          intro e he ta hta
           rw [hsame] at he; exact le_trans (hci.host_time_le e he ta hta) (Nat.le_of_lt hgtv)
-        owed_cap_pos := hci.owed_cap_pos
-        owed_cap_ok := hci.owed_cap_ok
-        owed_len_le := hci.owed_len_le
-        owed_start_lt := hci.owed_start_lt
-        turn_bound := hci.turn_bound
-        deferred_clock := fun hne => le_trans (hci.deferred_clock hne) (Nat.le_of_lt hgtv)
-        row_now_le := fun i row hs => le_trans (hci.row_now_le i row hs) (Nat.le_of_lt hgtv)
-        row_ecn_hold_clock := fun i row hs =>
-          (hci.row_ecn_hold_clock i row hs).clock_mono (Nat.le_of_lt hgtv)
-        row_fresh_isn := fun i row hs =>
-          (hci.row_fresh_isn i row hs).clock_mono (Nat.le_of_lt hgtv) }
-    have hQ' : HostQueueInv mem laws { s with clock := now } (l ++ [.clockTick now.val]) :=
+    have hQ' : HostQueueInv mem laws { s with clock := clockAt now } (l ++ [.clockTick (clockAt now).val]) :=
       { owed_match := ⟨ost, host', host_rest⟩
         deferred_rows_sync := hq.deferred_rows_sync
         deferred_row_logged := fun i row hs hst hbit =>
@@ -632,29 +627,31 @@ theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         advice_owed_sound := hq.advice_owed_sound
         pending_reports_match := ⟨prs, hprs', hprs_rest⟩ }
     have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ [.clockTick now.val])) cs := by rw [hsame]; exact hR
-    have hRows' := rowsInv_same_host_same_rows (s := s) (s' := { s with clock := now })
+        (toHostLog (l ++ [.clockTick (clockAt now).val])) cs := by rw [hsame]; exact hR
+    have hRows' := rowsInv_same_host_same_rows (s := s) (s' := { s with clock := clockAt now })
       rfl hsame
       (recoverable_back_of_own ⟨rfl, rfl⟩ rfl (by rw [← hci.clock_eq]; exact Nat.le_of_lt hgtv))
       hRows
-    have hnb' := notBeforeInv_same_host_same_rows (s := s) (s' := { s with clock := now })
+    have hnb' := notBeforeInv_same_host_same_rows (s := s) (s' := { s with clock := clockAt now })
       rfl (Nat.le_of_lt hgtv) hsame hnb
-    have hdue' := dueInv_same_host_same_rows (s := s) (s' := { s with clock := now }) rfl
+    have hdue' := dueInv_same_host_same_rows (s := s) (s' := { s with clock := clockAt now }) rfl
       (Nat.le_of_lt hgtv) rfl hsame hdue
-    have hclk_eq : (tcpHostForm config.receive_bytes key).clock l now = now.val := by
-      change max now.val ((tcpHostForm config.receive_bytes key).latest l) = now.val
+    have hclk_eq : (tcpHostForm config.receive_bytes key).clock l now = (clockAt now).val := by
+      change max (callTime now) ((tcpHostForm config.receive_bytes key).latest l) = (clockAt now).val
+      have ahead := hgtv
+      rw [clockAt_val] at ahead ⊢
       rw [← hci.clock_eq]; omega
     have hAt : (tcpHostForm config.receive_bytes key).At
-        ((tcpHostForm config.receive_bytes key).clock l now) [.clockTick now.val] := by
+        ((tcpHostForm config.receive_bytes key).clock l now) [.clockTick (clockAt now).val] := by
       intro e he t' ht'
       simp only [List.mem_singleton] at he; subst he
       rw [hclk_eq]; exact (Option.some.inj ht').symm
-    have hOnTime : OnTime (tcpHostForm config.receive_bytes key) l [.clockTick now.val]
+    have hOnTime : OnTime (tcpHostForm config.receive_bytes key) l [.clockTick (clockAt now).val]
         ((tcpHostForm config.receive_bytes key).clock l now)
         ((tcpHostForm config.receive_bytes key).clock l now) := by
       rw [hclk_eq]
       exact onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows' hsame
-        (Nat.le_of_lt hgtv) (le_refl now.val) hKept'.allowed.2.2.2.2.1
+        (Nat.le_of_lt hgtv) (le_refl (clockAt now).val) hKept'.allowed.2.2.2.2.1
     exact ⟨⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
     hsame.symm ▸ hRel.no_wire_close, hsame.symm ▸ hRel.no_rtt_cleared,
     hsame.symm ▸ hRel.open_first⟩, hR', hRows', hnb', hdue', hAt, hOnTime⟩
@@ -665,7 +662,7 @@ theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
 
 theorem step_clock_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hRel : TcpTopRel mem laws config key s l h) :
-    let es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    let es : List (CallsEv Msg) := if clockAt now > s.clock then [.clockTick (clockAt now).val] else []
     TcpTopRel mem laws config key (stepped s now) (l ++ es) h ∧
     (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
     OnTime (tcpHostForm config.receive_bytes key) l es
@@ -829,7 +826,7 @@ theorem deferred_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
         ((tcpHostForm config.receive_bytes key).clock l now)
         ((tcpHostForm config.receive_bytes key).clock l now) := by
   obtain ⟨hRel1, hAt, hOn⟩ := step_clock_rel (mem := mem) (laws := laws) (config := config) (key := key) now hRel
-  set es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+  set es : List (CallsEv Msg) := if clockAt now > s.clock then [.clockTick (clockAt now).val] else []
   let s1 := stepped s now
   let s'' : Tcp M Bf Rn Rw Ow :=
     { s1 with
@@ -849,20 +846,11 @@ theorem deferred_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
   have hs1_clk : s1.clock = effNow s now := stepped_clock s now
   have hRel'' : TcpTopRel mem laws config key s'' (l ++ es) h :=
     { kept := hRel1.kept
-      clock_inv :=
-        { key_eq := hci1.key_eq
-          non_decreasing := hci1.non_decreasing
-          clock_eq := hci1.clock_eq
-          host_time_le := hci1.host_time_le
-          owed_cap_pos := hci1.owed_cap_pos
-          owed_cap_ok := hci1.owed_cap_ok
-          owed_len_le := hci1.owed_len_le
-          owed_start_lt := hci1.owed_start_lt
-          turn_bound := hci1.turn_bound
-          deferred_clock := fun _ => by change (effNow s now).val ≤ s1.clock.val; rw [hs1_clk]
-          row_now_le := hci1.row_now_le
-          row_ecn_hold_clock := hci1.row_ecn_hold_clock
-          row_fresh_isn := hci1.row_fresh_isn }
+      clock_inv := by
+        refine hci1.frame [.deferredMask, .deferredAt] ?_ ?_
+        · clock_same
+        · clock_rest
+          case deferred_clock => intro _; change (effNow s now).val ≤ s1.clock.val; rw [hs1_clk]
       host_queue :=
         { owed_match := hq1.owed_match
           deferred_rows_sync := fun hex => by
@@ -1103,31 +1091,39 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       exact (hslot_iff j marked).2 (Or.inl ⟨rfl, rfl⟩)
     · simp only [hj, ↓reduceIte]
       exact (hslot_iff j r0).2 (Or.inr ⟨hj, hs0⟩)
-  have hClk' : ClockInv mem laws config.receive_bytes key s'' (l ++ [ev]) :=
-    { key_eq := by change s1.key = key; unfold s1 stepped; split <;> exact hci.key_eq
-      non_decreasing := hnd
-      clock_eq := by
+  have hClk' : ClockInv mem laws config.receive_bytes key s'' (l ++ [ev]) := by
+    refine hci.frame [.key, .log, .clock, .clockLe, .owed, .owedLen, .owedStart, .turn, .count, .rows, .deferredMask, .deferredAt] ?_ ?_
+    · clock_same
+    · clock_rest
+      case clock_lt_far => change s1.clock.val < seq.FAR.val; rw [hs1_clk]; exact TcpLayerStepClock.effNow_lt_far s now hci.clock_lt_far
+      case key_eq => change s1.key = key; unfold s1 stepped; split <;> exact hci.key_eq
+      case non_decreasing => exact hnd
+      case clock_eq =>
         change s1.clock.val = (tcpHostForm config.receive_bytes key).latest (l ++ [ev])
         rw [hs1_clk, latest_append, latest_singleton _ _ (effNow s now).val rfl, ← hci.clock_eq]
         omega
-      host_time_le := fun e he ta hta => by
+      case host_time_le =>
+        intro e he ta hta
         rw [hsame] at he
         change ta ≤ s1.clock.val; rw [hs1_clk]
         exact le_trans (hci.host_time_le e he ta hta) hclk_le
-      owed_cap_pos := by change 0 < ((owedLaw laws).view s1.owed).length; unfold s1 stepped; split <;> exact hci.owed_cap_pos
-      owed_cap_ok := by change ((owedLaw laws).view s1.owed).length ≤ _; unfold s1 stepped; split <;> exact hci.owed_cap_ok
-      owed_len_le := by change s1.owed_len.val ≤ ((owedLaw laws).view s1.owed).length; unfold s1 stepped; split <;> exact hci.owed_len_le
-      owed_start_lt := by change s1.owed_start.val < ((owedLaw laws).view s1.owed).length; unfold s1 stepped; split <;> exact hci.owed_start_lt
-      turn_bound := fun n' hn' _ => by
+      case owed_cap_pos => change 0 < ((owedLaw laws).view s1.owed).length; unfold s1 stepped; split <;> exact hci.owed_cap_pos
+      case owed_cap_ok => change ((owedLaw laws).view s1.owed).length ≤ _; unfold s1 stepped; split <;> exact hci.owed_cap_ok
+      case owed_len_le => change s1.owed_len.val ≤ ((owedLaw laws).view s1.owed).length; unfold s1 stepped; split <;> exact hci.owed_len_le
+      case owed_start_lt => change s1.owed_start.val < ((owedLaw laws).view s1.owed).length; unfold s1 stepped; split <;> exact hci.owed_start_lt
+      case turn_bound =>
+        intro n' hn' _
         change mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' = ok n' at hn'
         rw [hcnt'] at hn'; obtain rfl := ok_inj hn'; exact hturn_lt
-      deferred_clock := fun _ => by change (effNow s now).val ≤ s1.clock.val; rw [hs1_clk]
-      row_now_le := fun j r' hs => by
+      case deferred_clock => intro _; change (effNow s now).val ≤ s1.clock.val; rw [hs1_clk]
+      case row_now_le =>
+        intro j r' hs
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs
         change r'.now.val ≤ s1.clock.val; rw [hs1_clk]
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;>
           simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using le_trans (hci.row_now_le j r0 hs0) hclk_le
-      row_ecn_hold_clock := fun j r' hs => by
+      case row_ecn_hold_clock =>
+        intro j r' hs
         obtain ⟨r0, hs0, slot⟩ := hslot_back j r' hs
         have old := hci.row_ecn_hold_clock j r0 hs0
         change EcnHoldClock r' s1.clock
@@ -1141,7 +1137,8 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
             have oldLive : r0.state ≠ .TimeWait := by simpa only [marked, shape, deferRow] using live
             have oldHeld : r0.ecn.timer_hold = true := by simpa only [marked, shape, deferRow] using held
             exact (old oldFour oldLive oldHeld stopped).trans hclk_le
-      row_fresh_isn := fun j r' hs => by
+      case row_fresh_isn =>
+        intro j r' hs
         obtain ⟨r0, hs0, slot⟩ := hslot_back j r' hs
         have old := hci.row_fresh_isn j r0 hs0
         change FreshIsnClock _ r' s1.clock
@@ -1149,7 +1146,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         rcases slot with rfl | ⟨_, rfl, rfl⟩
         · exact old.clock_mono hclk_le
         · rw [frame]
-          exact old.of_frame id rfl rfl rfl rfl rfl hclk_le }
+          exact old.of_frame id rfl rfl rfl rfl rfl hclk_le
   have hs1_ol : s1.owed_len = s.owed_len := by unfold s1 stepped; split <;> rfl
   have hs1_os : s1.owed_start = s.owed_start := by unfold s1 stepped; split <;> rfl
   have hs1_ow : s1.owed = s.owed := by unfold s1 stepped; split <;> rfl
@@ -1966,7 +1963,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     let o_head : Owed :=
       if s.owed_len = 0#usize then abortResetOwed ends sq tos hop ts_p ts_v ts_e
       else ((owedLaw laws).view s.owed).val[s.owed_start.val]'hRel.clock_inv.owed_start_lt
-    ∃ s' es, Tcp.offer_reset mem s at_ now = ok (some (owedHdrLen o_head), s') ∧
+    ∃ s' es, Tcp.offer_reset mem s at_ (TcpLayerStepClock.clockAt now) = ok (some (owedHdrLen o_head), s') ∧
       s'.prepared = Prepared.Reset ∧
       0 < s'.owed_len.val ∧
       s'.clock = effNow s now ∧
@@ -2067,7 +2064,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     have h12 : (12#usize : Usize).val = 12 := rfl
     have h32 : (32#usize : Usize).val = 32 := rfl
     omega
-  have hoffer : Tcp.offer_reset mem s at_ now = ok (some (owedHdrLen
+  have hoffer : Tcp.offer_reset mem s at_ (TcpLayerStepClock.clockAt now) = ok (some (owedHdrLen
       (if s.owed_len = 0#usize then abortResetOwed ends sq tos hop ts_p ts_v ts_e
        else ((owedLaw laws).view s.owed).val[s.owed_start.val]'hci.owed_start_lt)), s') := by
     unfold Tcp.offer_reset
@@ -2077,7 +2074,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
       have hgev : (Slice.len ((owedLaw laws).view s.owed)).val ≤ s.owed_len.val := hge
       rw [Slice.len_val] at hgev; omega
     simp only [hnot_ge, ↓reduceIte]
-    rw [step_clock_eq, bind_ok]
+    rw [TcpLayerStepClock.step_clock_clockAt, bind_ok]
     have hsr : (stepped s now).rows = s.rows := hs1_rows
     simp only [uncurry_apply_pair, hsr, hmut0, bind_ok, hrst, hclosed, ↓reduceIte]
     change (do let self2 ← Tcp.owe_with_ts mem s1r ends (arrive.Reply.Reset sq) tos hop ts_p ts_v ts_e
@@ -2150,48 +2147,60 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
       exact (hslot_iff j r2).2 (Or.inl ⟨rfl, rfl⟩)
     · simp only [hj, ↓reduceIte]
       exact (hslot_iff j r0).2 (Or.inr ⟨hj, hs0⟩)
-  have hClk' : ClockInv mem laws config.receive_bytes key s' (l ++ [ev]) :=
-    { key_eq := by change s2.key = key; rw [h2_key, hs1_key]; exact hci.key_eq
-      non_decreasing := hnd
-      clock_eq := by
+  have hClk' : ClockInv mem laws config.receive_bytes key s' (l ++ [ev]) := by
+    refine hci.frame [.log, .clock, .owed, .owedLen, .owedStart, .turn, .count, .rows] ?_ ?_
+    · clock_same
+      case key => change s2.key = s.key; rw [h2_key, hs1_key]
+      case clockLe => change s.clock.val ≤ s2.clock.val; rw [h2_clk, hs1_clk]; exact hclk_le
+      case deferredMask => change s2.deferred_mask = s.deferred_mask; rw [h2_dm, hs1_dm]
+      case deferredAt => change s2.deferred_at = s.deferred_at; rw [h2_da, hs1_da]
+    · clock_rest
+      case clock_lt_far => change s2.clock.val < seq.FAR.val; rw [h2_clk, hs1_clk]; exact TcpLayerStepClock.effNow_lt_far s now hci.clock_lt_far
+      case owed_cap_pos =>
+        change 0 < ((owedLaw laws).view s2.owed).length; rw [h2_cap]; exact hci.owed_cap_pos
+      case owed_cap_ok =>
+        change ((owedLaw laws).view s2.owed).length ≤ _; rw [h2_cap]; exact hci.owed_cap_ok
+      case owed_start_lt =>
+        change s2.owed_start.val < ((owedLaw laws).view s2.owed).length
+        rw [h2_os, hs1_os, h2_cap]; exact hci.owed_start_lt
+      case non_decreasing => exact hnd
+      case clock_eq =>
         change s2.clock.val = (tcpHostForm config.receive_bytes key).latest (l ++ [ev])
         rw [h2_clk, hs1_clk, latest_append, latest_singleton _ _ (effNow s now).val rfl, ← hci.clock_eq]
         omega
-      host_time_le := fun e he ta hta => by
+      case host_time_le =>
+        intro e he ta hta
         rw [hsame] at he
         change ta ≤ s2.clock.val; rw [h2_clk, hs1_clk]
         exact le_trans (hci.host_time_le e he ta hta) hclk_le
-      owed_cap_pos := by change 0 < ((owedLaw laws).view s2.owed).length; rw [h2_cap]; exact hci.owed_cap_pos
-      owed_cap_ok := by change ((owedLaw laws).view s2.owed).length ≤ _; rw [h2_cap]; exact hci.owed_cap_ok
-      owed_len_le := by change s2.owed_len.val ≤ ((owedLaw laws).view s2.owed).length; rw [h2_ol, h2_cap]; omega
-      owed_start_lt := by change s2.owed_start.val < ((owedLaw laws).view s2.owed).length; rw [h2_os, hs1_os, h2_cap]; exact hci.owed_start_lt
-      turn_bound := fun n' hn' hpos => by
+      case owed_len_le => change s2.owed_len.val ≤ ((owedLaw laws).view s2.owed).length; rw [h2_ol, h2_cap]; omega
+      case turn_bound =>
+        intro n' hn' hpos
         change mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows = ok n' at hn'
         rw [h2_rows, hc1] at hn'; obtain rfl := ok_inj hn'
         change s2.turn.val < n.val; rw [h2_turn, hs1_turn]
         exact hci.turn_bound n hn hpos
-      deferred_clock := fun hne => by
-        change s2.deferred_mask ≠ 0#u8 at hne; rw [h2_dm, hs1_dm] at hne
-        change s2.deferred_at.val ≤ s2.clock.val; rw [h2_da, hs1_da, h2_clk, hs1_clk]
-        exact le_trans (hci.deferred_clock hne) hclk_le
-      row_now_le := fun j r' hs' => by
+      case row_now_le =>
+        intro j r' hs'
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         change r'.now.val ≤ s2.clock.val; rw [h2_clk, hs1_clk]
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact le_trans (hci.row_now_le j r0 hs0) hclk_le
-      row_ecn_hold_clock := fun j r' hs' => by
+      case row_ecn_hold_clock =>
+        intro j r' hs'
         obtain ⟨r0, hs0, slot⟩ := hslot_back j r' hs'
         change EcnHoldClock r' s2.clock
         rw [h2_clk, hs1_clk]
         rcases slot with rfl | ⟨_, rfl, rfl⟩
         · exact (hci.row_ecn_hold_clock j r0 hs0).clock_mono hclk_le
         · exact EcnHoldClock.of_closed rfl
-      row_fresh_isn := fun j r' hs' => by
+      case row_fresh_isn =>
+        intro j r' hs'
         obtain ⟨r0, hs0, slot⟩ := hslot_back j r' hs'
         change FreshIsnClock _ r' s2.clock
         rw [h2_clk, hs1_clk]
         rcases slot with rfl | ⟨_, rfl, rfl⟩
         · exact (hci.row_fresh_isn j r0 hs0).clock_mono hclk_le
-        · exact FreshIsnClock.of_closed rfl }
+        · exact FreshIsnClock.of_closed rfl
   have hQ' : HostQueueInv mem laws s' (l ++ [ev]) :=
     { owed_match := by
         refine ⟨ost', host', ?_, ?_, eraseFirstAbort_nodup nm ost.aborts host_nd, ?_, ?_⟩
@@ -2932,47 +2941,36 @@ private theorem pop_owed_rel_core
     unfold pendingReports at hprs ⊢
     rw [pendingReportsFrom_append, hprs]
     simp only [Option.bind_some, pendingReportsFrom, hev_rep prs]
-  have hClk' : ClockInv mem laws config.receive_bytes key s'' (l ++ [ev]) :=
-    { key_eq := by change s1.key = key; rw [hs1_key]; exact hci.key_eq
-      non_decreasing := hnd
-      clock_eq := by
+  have hClk' : ClockInv mem laws config.receive_bytes key s'' (l ++ [ev]) := by
+    refine hci.frame [.log, .clock, .owedLen, .owedStart, .deferredMask, .deferredAt] ?_ ?_
+    · clock_same
+      case clockLe => change s.clock.val ≤ s1.clock.val; rw [hs1_clk]; exact hclk_le
+      case count =>
+        change mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows = _; rw [hs1_rows]
+    · clock_rest
+      case clock_lt_far => change s1.clock.val < seq.FAR.val; rw [hs1_clk]; exact TcpLayerStepClock.effNow_lt_far s now hci.clock_lt_far
+      case owed_len_le =>
+        change d.val ≤ ((owedLaw laws).view s1.owed).length
+        rw [hs1_ow, hdv]; have := hci.owed_len_le; omega
+      case non_decreasing => exact hnd
+      case clock_eq =>
         change s1.clock.val = (tcpHostForm config.receive_bytes key).latest (l ++ [ev])
         rw [hs1_clk, latest_append, latest_singleton _ _ (effNow s now).val hev_time, ← hci.clock_eq]
         omega
-      host_time_le := fun e he ta hta => by
+      case host_time_le =>
+        intro e he ta hta
         rw [hsame] at he
         change ta ≤ s1.clock.val; rw [hs1_clk]
         exact le_trans (hci.host_time_le e he ta hta) hclk_le
-      owed_cap_pos := by change 0 < ((owedLaw laws).view s1.owed).length; rw [hs1_ow]; exact hci.owed_cap_pos
-      owed_cap_ok := by change ((owedLaw laws).view s1.owed).length ≤ _; rw [hs1_ow]; exact hci.owed_cap_ok
-      owed_len_le := by change d.val ≤ ((owedLaw laws).view s1.owed).length; rw [hs1_ow, hdv]; have := hci.owed_len_le; omega
-      owed_start_lt := by change a.val < ((owedLaw laws).view s1.owed).length; rw [hs1_ow]; exact halt
-      turn_bound := fun n hn hpos' => by
-        change mem.fictionet_corelayerRowsSelf_RowsConnInst.count s1.rows = ok n at hn
-        rw [hs1_rows] at hn
-        change s1.turn.val < n.val; rw [hs1_turn]
-        exact hci.turn_bound n hn hpos'
-      deferred_clock := fun hne => by
+      case owed_start_lt => change a.val < ((owedLaw laws).view s1.owed).length; rw [hs1_ow]; exact halt
+      case deferred_clock =>
+        intro hne
         change (s.deferred_mask &&& ~~~DEFERRED_OWED) ≠ 0#u8 at hne
         have hdm_ne : s.deferred_mask ≠ 0#u8 := fun h0 => by
           apply hne; rw [h0]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; simp
         change (popDeferredAt s).val ≤ s1.clock.val
         unfold popDeferredAt; simp only [hne, ↓reduceIte]; rw [hs1_clk]
         exact le_trans (hci.deferred_clock hdm_ne) hclk_le
-      row_now_le := fun j r' hs' => by
-        have hs0 : SlotSome mem s j r' := by unfold SlotSome at hs' ⊢; change _ at hs'; rwa [hs1_rows] at hs'
-        change r'.now.val ≤ s1.clock.val; rw [hs1_clk]
-        exact le_trans (hci.row_now_le j r' hs0) hclk_le
-      row_ecn_hold_clock := fun j r' hs' => by
-        have hs0 : SlotSome mem s j r' := by unfold SlotSome at hs' ⊢; change _ at hs'; rwa [hs1_rows] at hs'
-        change EcnHoldClock r' s1.clock
-        rw [hs1_clk]
-        exact (hci.row_ecn_hold_clock j r' hs0).clock_mono hclk_le
-      row_fresh_isn := fun j r' hs' => by
-        have hs0 : SlotSome mem s j r' := by unfold SlotSome at hs' ⊢; change _ at hs'; rwa [hs1_rows] at hs'
-        change FreshIsnClock _ r' s1.clock
-        rw [hs1_clk]
-        exact (hci.row_fresh_isn j r' hs0).clock_mono hclk_le }
   have hslot_eq : s''.rows = s.rows := hs1_rows
   have hQ' : HostQueueInv mem laws s'' (l ++ [ev]) :=
     { owed_match := by

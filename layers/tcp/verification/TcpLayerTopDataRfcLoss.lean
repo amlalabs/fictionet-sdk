@@ -242,10 +242,10 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
       t', r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
   · exact r1Ok_snoc_nonSend cfg a tr (.lossDetected t y) (ld_ne_sent t y) hR1
   · refine ⟨?_, ?_⟩
-    · intro j z n hj hss y0 hocc hout r2 hr2
+    · intro j z n hj hss y0 hocc hout hsa r2 hr2
       obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (ld_ne_sent t y z n)
-      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss hout hr2 ⊢
-      exact hR2.1 j z n hj' hss y0 hocc hout r2 hr2
+      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss hout hsa hr2 ⊢
+      exact hR2.1 j z n hj' hss y0 hocc hout hsa r2 hr2
     · intro i t0 hi _ y0 hy r2 hr2 hreach hpa
       obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (ld_ne_timer t y t0)
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hy hr2 hreach hpa

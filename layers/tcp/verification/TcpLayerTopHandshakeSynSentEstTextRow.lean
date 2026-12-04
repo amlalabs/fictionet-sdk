@@ -1,4 +1,5 @@
 import TcpLayerTopStreamClosed
+import TcpLayerTopSackNewest
 import TcpLayerTopHandshakeSynSentEstBare
 import TcpLayerTopHandshakeSynSentEstTextRecv
 
@@ -325,7 +326,8 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
     (hnoOwed : owedReplies inc.agreed inc.proto = [])
     -- the nine fields of `synAckNine`, of the row before the text
     (hnine : ∀ f ∈ synAckNine,
-      f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) :
+      f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg))
+    (hres0 : c.incarnation.resend = conn.Resend.No) (hnext0 : c.send.next.val ≤ c.send.max.val) :
     RowMatchesInc lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg) := by
   have hsame := plain_part_same hA hrt
   have fr : ∀ f : Fld, (∀ p ∈ f.rowReads, p ∉ plainChanged) →
@@ -412,7 +414,7 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -446,6 +448,9 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
     omega
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_owed_sync hnp hact hph hnoOwed hackf hao'
+      (sendArm_of_eq (hsame .sendNext (by decide)) (hsame .sendUna (by decide))
+        (hsame .sendMax (by decide)) (hsame .sendIss (by decide)) (hsame .resend (by decide))
+        (synAck_send_arm h good hsent hmax1 hres0 hnext0))
   · exact fr _ (by decide) (synAck_receive_mss_ok h)
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_text_ack_allowance_sync hunack'
@@ -486,13 +491,15 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
     exact StreamClosed.estBurst hnoCong
       (by unfold twLive; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and])
       (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false _ hnp)
+  · exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero (by simp [hearlyA, hearly, hearly0])
 
 end
 
 /-- The parts of a row `arrive_text` writes for a `<SYN,ACK>` with URG and no
 FIN: `plainChanged` and the urgent pointer with its signal. -/
 def urgChanged : List Part :=
-  [.recvNext, .recvUnack, .recvBuffer, .ackOwed, .timersAck, .recvUrgent, .recvColdUrgent]
+  [.recvNext, .recvUnack, .recvBuffer, .ackOwed, .timersAck, .recvUrgent, .recvColdUrgent,
+    .recvColdLast]
 
 theorem urgChanged_sub : ∀ p ∈ urgChanged,
     p ∈ TcpLayerTopHandshakeSynSentEstStep.synAckTextChanged := by decide
@@ -773,7 +780,8 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
     (hnoOwed : owedReplies inc.agreed inc.proto = [])
     -- the nine fields of `synAckNine`, of the row before the text
     (hnine : ∀ f ∈ synAckNine,
-      f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) :
+      f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg))
+    (hres0 : c.incarnation.resend = conn.Resend.No) (hnext0 : c.send.next.val ≤ c.send.max.val) :
     RowMatchesInc lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg) := by
   have hsame := urg_part_same hA hrt hts hef
   have fr : ∀ f : Fld, (∀ p ∈ f.rowReads, p ∉ urgChanged) →
@@ -849,7 +857,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -882,6 +890,9 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
     omega
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_owed_sync hnp hact hph hnoOwed hackf hao'
+      (sendArm_of_eq (hsame .sendNext (by decide)) (hsame .sendUna (by decide))
+        (hsame .sendMax (by decide)) (hsame .sendIss (by decide)) (hsame .resend (by decide))
+        (synAck_send_arm h good hsent hmax1 hres0 hnext0))
   · exact fr _ (by decide) (synAck_receive_mss_ok h)
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_text_ack_allowance_sync hunack'
@@ -922,6 +933,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
     exact StreamClosed.estBurst hnoCong
       (by unfold twLive; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and])
       (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false _ hnp)
+  · exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero (by simp [hearlyA, hearly, hearly0])
 
 end
 
@@ -1088,7 +1100,7 @@ variable {Bf Rn : Type}
 
 /-- The parts a `<SYN,ACK>` with URG and a FIN in the window writes:
 `finChanged` and the urgent pointer with its signal. -/
-def finUrgChanged : List Part := finChanged ++ [.recvUrgent, .recvColdUrgent]
+def finUrgChanged : List Part := finChanged ++ [.recvUrgent, .recvColdUrgent, .recvColdLast]
 
 theorem finUrgChanged_sub : ∀ p ∈ finUrgChanged,
     p ∈ TcpLayerTopHandshakeSynSentEstStep.synAckTextChanged := by decide
@@ -1168,7 +1180,8 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
     (hnoOwed : owedReplies inc.agreed inc.proto = [])
     -- the nine fields of `synAckNine`, of the row before the text
     (hnine : ∀ f ∈ synAckNine,
-      f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) :
+      f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg))
+    (hres0 : c.incarnation.resend = conn.Resend.No) (hnext0 : c.send.next.val ≤ c.send.max.val) :
     RowMatchesInc lwB lwE (l ++ es) nm { mid with incarnation.state := .CloseWait }
       (synAckInc inc a' x m rtt cg urg) := by
   have hmidSt : mid.state = .Established := by rw [hM]; exact h.state
@@ -1261,7 +1274,7 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -1295,6 +1308,9 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
     omega
   · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_owed_sync hnp hact hph hnoOwed hackf (by show mid.incarnation.ack_owed = true; rw [hM])
+      (sendArm_of_eq (hsame .sendNext (by decide)) (hsame .sendUna (by decide))
+        (hsame .sendMax (by decide)) (hsame .sendIss (by decide)) (hsame .resend (by decide))
+        (synAck_send_arm h good hsent hmax1 hres0 hnext0))
   · exact frs _ (by decide) (by decide) (synAck_receive_mss_ok h)
   · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_text_ack_allowance_sync hunack'
@@ -1337,6 +1353,7 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
     exact StreamClosed.estBurst hnoCong
       (by unfold twLive; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and])
       (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false _ hnp)
+  · exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero (by simp [hearlyM])
 
 
 /-- The match of the CLOSE-WAIT row `after` that `arrive_text` and
@@ -1411,13 +1428,14 @@ theorem synAck_fin_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
     (hnoOwed : owedReplies inc.agreed inc.proto = [])
     -- the nine fields of `synAckNine`, of the row before the text
     (hnine : ∀ f ∈ synAckNine,
-      f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) :
+      f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg))
+    (hres0 : c.incarnation.resend = conn.Resend.No) (hnext0 : c.send.next.val ≤ c.send.max.val) :
     RowMatchesInc lwB lwE (l ++ es) nm { mid with incarnation.state := .CloseWait }
       (synAckInc inc a' x m rtt cg urg) := by
   exact synAck_finUrg_rowMatchesInc (hnoCong := hnoCong) hm hst hsent hmax1 huna0 h good hrecv hnxt hedgeN
     (by rw [hM]) hrt (by rw [hM]) (by rw [hM]) hnext' hlen' hbytes' hunack' hackt' hnp hph hfin0
     hrs hsa0 hac hact hackf hsyn hfinx htaken hq hdd hlenx hpos hd hdata hackw hseqw hw hwin hv
-    hest hnoOwed hnine
+    hest hnoOwed hnine (hres0 := hres0) (hnext0 := hnext0)
 end
 
 
@@ -1543,7 +1561,8 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
     (hnoOwed : owedReplies inc.agreed inc.proto = [])
     -- the nine fields of `synAckNine`, of the row before the text
     (hnine : ∀ f ∈ synAckNine,
-      f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) :
+      f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg))
+    (hres0 : c.incarnation.resend = conn.Resend.No) (hnext0 : c.send.next.val ≤ c.send.max.val) :
     RowMatchesInc lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg) := by
   have hsame := plain_part_same hA hrt
   have fr : ∀ f : Fld, (∀ p ∈ f.rowReads, p ∉ plainChanged) →
@@ -1630,7 +1649,7 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -1664,6 +1683,9 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
     omega
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_owed_sync hnp hact hph hnoOwed hackf hao'
+      (sendArm_of_eq (hsame .sendNext (by decide)) (hsame .sendUna (by decide))
+        (hsame .sendMax (by decide)) (hsame .sendIss (by decide)) (hsame .resend (by decide))
+        (synAck_send_arm h good hsent hmax1 hres0 hnext0))
   · exact fr _ (by decide) (synAck_receive_mss_ok h)
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_text_ack_allowance_sync hunack'
@@ -1704,6 +1726,7 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
     exact StreamClosed.estBurst hnoCong
       (by unfold twLive; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and])
       (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false _ hnp)
+  · exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero (by simp [hearlyA, hearly, hearly0])
 
 end
 

@@ -166,7 +166,7 @@ theorem synSent_crossing_step_rel {M Bf Rn Rw Ow : Type}
       (toHostLog (l ++ [procEv (slotRecordId at_ row) inc.pair x m]))
       (Function.update cs (slotRecordId at_ row) (init ++ [crossingInc inc a' x m])))
     -- Host-state update on `s'` (`take_general_synSent_crossing`):
-    (hs'_clk : s'.clock.val = max now.val s.clock.val)
+    (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_owed : s'.owed = s.owed)
     (hs'_start : s'.owed_start = s.owed_start)
     (hs'_len : s'.owed_len = s.owed_len)

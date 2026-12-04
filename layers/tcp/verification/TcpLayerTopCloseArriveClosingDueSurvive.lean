@@ -766,11 +766,8 @@ theorem lastAck_fin_acked_due {M Bf Rn Rw Ow : Type}
   refine TcpLayerTopCloseArrivalRoute.arrive_close_transport now b rel hphase3 fun unicast => ?_
   let now1 : U64 := arrivalClock s now
   let t : Nat := (tcpHostForm config.receive_bytes key).clock l now
-  have hnow1_eq : now1.val = max now.val s.clock.val := by
-    dsimp only [now1, arrivalClock]
-    by_cases hgt : now > s.clock
-    · have : s.clock.val < now.val := hgt; simp only [hgt, ↓reduceIte]; omega
-    · have : ¬ (s.clock.val < now.val) := hgt; simp only [hgt, ↓reduceIte]; omega
+  have hnow1_eq : now1.val = max (callTime now) s.clock.val :=
+    TcpLayerStepClock.effNow_val s now
   have hclk_le : s.clock.val ≤ now1.val := by omega
   have hnow1_t : now1.val = t := by
     show now1.val = (tcpHostForm config.receive_bytes key).clock l now
@@ -796,12 +793,12 @@ theorem lastAck_fin_acked_due {M Bf Rn Rw Ow : Type}
   obtain ⟨relC, atC, onC⟩ := TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core now []
     (by simp [tookBelow]) (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) rel
   let L : List (CallsEv Msg) := l ++ [.clockTick t]
-  have hobs : TcpObsEq mem s1 (if now > s.clock then { s with clock := now } else s) := by
-    have hrows : (if now > s.clock then { s with clock := now } else s).rows = s.rows := by
-      split <;> rfl
+  have hobs : TcpObsEq mem s1 (TcpLayerStepClock.stepped s now) := by
+    have hrows : (TcpLayerStepClock.stepped s now).rows = s.rows := by
+      unfold TcpLayerStepClock.stepped; split <;> rfl
     refine ⟨?_, ?_, ?_⟩
-    · dsimp only [s1, now1, arrivalClock]
-      by_cases hgt : now > s.clock <;> simp only [hgt, ↓reduceIte]
+    · dsimp only [s1, now1, arrivalClock, TcpLayerStepClock.stepped]
+      by_cases hgt : TcpLayerStepClock.clockAt now > s.clock <;> simp only [hgt, ↓reduceIte]
     · rw [hrows]; exact hsame.1
     · intro j; rw [hrows]; exact hsame.2 j
   have rel1 : TcpTopRel mem laws config key s1 L h :=
@@ -812,6 +809,7 @@ theorem lastAck_fin_acked_due {M Bf Rn Rw Ow : Type}
         (TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes) (key := key) l now) rfl
     unfold Machines.Rfc.clock
     rw [latestClock]
+    have := TcpLayerStepClock.callTime_le now1
     omega
   -- the take's tick of the row, due at the arrival clock
   have hslot1 : SlotSome mem s1 i row := by
@@ -1068,11 +1066,8 @@ theorem lastAck_fin_acked_due {M Bf Rn Rw Ow : Type}
     have hkey : s1b.key = s.key := by rw [hs2]; rfl
     rw [hkey, hrow, hroute]; exact hrun
   -- the take
-  have hclk1 : Tcp.step_clock mem s1 now1 = ok (now1, { s1 with clock := now1 }) := by
-    rw [TcpLayerStepClock.step_clock_ite]
-    have hng : ¬ (now1 > s1.clock) := Nat.lt_irrefl _
-    simp only [hng, ↓reduceIte]
-    rfl
+  have hclk1 : Tcp.step_clock mem s1 now1 = ok (now1, { s1 with clock := now1 }) :=
+    TcpLayerStepClock.step_clock_at_clock mem rfl
   have hfind1 : Tcp.find_for mem { s1 with clock := now1 } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some i) :=
     TcpLayerTopDataTake.find_for_congr mem s { s1 with clock := now1 } net _ _ hsame.1 hsame.2 _ hfind
@@ -1091,8 +1086,8 @@ theorem lastAck_fin_acked_due {M Bf Rn Rw Ow : Type}
     have latestClock : (tcpHostForm config.receive_bytes key).latest L = t :=
       TcpLayerTopDataKept.latest_snoc_at
         (TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes) (key := key) l now) rfl
-    have hle_t : now.val ≤ t := by
-      show now.val ≤ (tcpHostForm config.receive_bytes key).clock l now
+    have hle_t : Machines.callTime now ≤ t := by
+      show Machines.callTime now ≤ (tcpHostForm config.receive_bytes key).clock l now
       unfold Machines.Rfc.clock; omega
     unfold Machines.Rfc.clock
     rw [latestClock]
@@ -1163,14 +1158,12 @@ theorem closingDue_tickOut
       TickTimed mem laws config key L h (arrivalClock s now) s' := by
   intro s1 L closed s' rel1 hslot1 hclk1 htk
   obtain ⟨cs1, reads1, rows1, notBefore1, due1⟩ := rel1.witness
-  have heff1 : TcpLayerStepClock.effNow s1 (arrivalClock s now) = arrivalClock s now := by
-    unfold TcpLayerStepClock.effNow
-    rw [hclk1]
-    simp
-  have hstep1 : TcpLayerStepClock.stepped s1 (arrivalClock s now) = s1 := by
-    unfold TcpLayerStepClock.stepped
-    rw [hclk1]
-    simp
+  have hreached : Machines.callTime (arrivalClock s now) ≤ s1.clock.val := by
+    rw [hclk1]; exact TcpLayerStepClock.callTime_le _
+  have heff1 : TcpLayerStepClock.effNow s1 (arrivalClock s now) = arrivalClock s now :=
+    (TcpLayerStepClock.effNow_of_le s1 _ hreached).trans hclk1
+  have hstep1 : TcpLayerStepClock.stepped s1 (arrivalClock s now) = s1 :=
+    TcpLayerStepClock.stepped_of_le s1 _ hreached
   have hinputs1 : TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs1 i row
       (TcpLayerStepClock.effNow s1 (arrivalClock s now)) :=
     timerTickRecordInputs (arrivalClock s now) rel1 reads1 hslot1
@@ -1192,9 +1185,11 @@ theorem closingDue_tickOut
       notBefore1 due1 hslot1 hdue1 hinputs1 timerTickDeferredReceipt
   rw [heff1, hstep1] at htk2
   rw [heff1] at hat2 hon2
-  have hng1 : ¬ (arrivalClock s now > s1.clock) := by
-    rw [hclk1]
-    exact Nat.lt_irrefl _
+  have hng1 : ¬ (TcpLayerStepClock.clockAt (arrivalClock s now) > s1.clock) := by
+    intro hc
+    have hv : s1.clock.val < (TcpLayerStepClock.clockAt (arrivalClock s now)).val := hc
+    rw [TcpLayerStepClock.clockAt_val] at hv
+    exact absurd hreached (by omega)
   simp only [hng1, ↓reduceIte, List.nil_append] at rel2 hat2 hon2
   obtain ⟨_, rfl⟩ := Prod.mk.inj (Result.ok_injective (htk2.symm.trans htk))
   exact ⟨hout, events2, rel2, hat2, hown2, hon2⟩

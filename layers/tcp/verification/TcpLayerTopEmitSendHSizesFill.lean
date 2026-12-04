@@ -7,8 +7,8 @@ The four size goals of `TcpLayerTopEmitSendOk.sendOk_of_ctx` (after
 `refine ⟨C.hencs, ?rules, ?pathMtu, ?maxLen, ?mmsS, ?segSize⟩`):
 
 * `maxLen_of_ctx`: the octets sent fit `maxSegmentLen` (decoding refuses longer ones).
-* `pathMtu_of_ctx`, `mmsS_of_ctx`, `segSize_of_ctx`: each reduces (proved below) to one bound,
-  `4 * dataOffset + data ≤ pathLimit` (and `≤ sendMss + 20` for `segSize`). -/
+* `pathMtu_of_ctx`, `mmsS_of_ctx`: the octets sent fit the log's path limit (`bytes_le_path`).
+* `segSize_of_ctx`: the data fits the effective send MSS. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -76,16 +76,6 @@ theorem encodes_length {net : Network} {sg : Segment} {bs : Bytes} (h : Encodes 
   simp only [payload, headerLen, parseHeader, List.length_drop] at hbeyond ⊢
   omega
 
-/-- `SegmentSizeOk` from the total bound: the octets sent fit both `sendMss + 20` and MMS_S. -/
-theorem segSize_of_total {net : Network} (sendMss mmsS : Nat) (x : Tx)
-    (henc : Encodes net x.seg x.bytes) (hip : x.loc.ipOptionSize = 0)
-    (hb : x.bytes.length ≤ min (sendMss + 20) mmsS) :
-    SegmentSizeOk sendMss mmsS x.loc.ipOptionSize x.seg := by
-  have hl := (encodes_length henc).1
-  unfold SegmentSizeOk effSndMss
-  rw [hip]
-  omega
-
 /-! ## The four goals -/
 
 theorem maxLen_of_ctx
@@ -94,39 +84,6 @@ theorem maxLen_of_ctx
       maxSegmentLen (rowNet row.ends.network) := by
   rw [emitTx_ipOptionSize, Nat.add_zero]
   exact (encodes_length C.hencs).2
-
-/-- Not proved. The bound it needs is the one `mmsS_of_ctx` needs (`bytes ≤ pathLimit`), under
-PAWS with Timestamps in use after the send; the SYN,ACK case and the TIME-WAIT case of
-`mmsS_of_ctx` stay open here for the same reasons. -/
-theorem pathMtu_of_ctx
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
-    PathMtuSendOk ((tcpLocalConfigOf config.receive_bytes key).pathVersion (rowNet row.ends.network).version)
-      inc.agreed inc.proto (emitTx s' row inc hd out' seg) := by
-  intro _ _
-  refine ⟨emitTx_dontFragment .., ?_⟩
-  rw [emitTx_pathProbeLimit]
-  sorry
-
-/-- Not proved. The octets of a segment with text fit the path limit (the bound inside
-`segSize_of_ctx`). Two kinds of segment have no fact in hand that bounds them:
-
-* a SYN or SYN,ACK (up to 40 octets: MSS, window scale, Timestamps, SACK-permitted) after the
-  row learned a path: `RowPathCong.path_floor` says only `12 < path_mss`, so the log's path
-  limit is known to be above 32 only. Native `path_mtu` never learns a path below 28
-  (`path_mtu_exact_with_floor`: the report is at least the IP header plus 48), so the clause
-  `path_floor` would have to say `28 ≤ path_mss`.
-* a bare ACK carrying SACK blocks (20 + 12 + 8 per block octets) in TIME-WAIT, where
-  `RowPathCong` holds nothing and `path_room` puts the limit only at 32 or above; native
-  `arrive_fin` clears the early runs, so a TIME-WAIT row holds none, but no invariant says so. -/
-theorem mmsS_of_ctx
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
-    List.length (emitTx s' row inc hd out' seg).bytes + (emitTx s' row inc hd out' seg).loc.ipOptionSize ≤
-      mmsSFor ((tcpLocalConfigOf config.receive_bytes key).pathVersion (rowNet row.ends.network).version)
-        inc.proto (emitTx s' row inc hd out' seg) := by
-  rw [emitTx_ipOptionSize, Nat.add_zero]
-  unfold mmsSFor
-  rw [emitTx_pathProbeLimit]
-  sorry
 
 /-- The text of the row's segment fits `data_mss` of the row: the plan was made on a row with
 the same agreement, cold bits and early runs (`PreparedRowReady.plan_source`), and every plan's
@@ -150,6 +107,61 @@ theorem textFits_of_ctx
   intro hp
   obtain ⟨dm, h1, h2⟩ := hf hp
   exact ⟨dm, heq.trans h1, h2⟩
+
+/-- The path limit `mmsSFor` reads for the row's segment is the log's: no probe limit. -/
+theorem mmsS_eq :
+    mmsSFor ((tcpLocalConfigOf config.receive_bytes key).pathVersion (rowNet row.ends.network).version)
+      inc.proto (emitTx s' row inc hd out' seg) =
+      cfgPath config.receive_bytes key (rowIpVersion row) inc.proto := by
+  unfold mmsSFor
+  rw [emitTx_pathProbeLimit]
+  have hv : (rowNet row.ends.network).version = rowIpVersion row := by
+    unfold rowNet rowIpVersion; cases row.ends.network <;> rfl
+  rw [hv]
+  rfl
+
+/-- A row whose SYN is acknowledged (ISS < SND.UNA) is past SYN-SENT and SYN-RECEIVED, has the
+peer's SYN in its log, and is established there. -/
+theorem peer_established
+    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (hiss : row.send.iss.val < row.send.una.val) :
+    row.state ≠ .SynSent ∧ row.state ≠ .SynReceived ∧ (peerSyn inc.proto).isSome = true ∧
+      established inc.agreed inc.proto = true := by
+  have hft := C.hft
+  have hnss : row.state ≠ .SynSent := by
+    intro h
+    have := ((C.hRows.syn_una_iss_sync at_ row C.hslot hft).1 (Or.inl h))
+    rw [this] at hiss
+    exact Nat.lt_irrefl _ hiss
+  have hnsr : row.state ≠ .SynReceived := by
+    intro h
+    have := ((C.hRows.syn_una_iss_sync at_ row C.hslot hft).1 (Or.inr h))
+    rw [this] at hiss
+    exact Nat.lt_irrefl _ hiss
+  -- The peer's SYN is in the log, and the connection is established.
+  have hpeer : (peerSyn inc.proto).isSome = true := by
+    have hph : phase inc.agreed inc.proto = .synchronized ∨
+        phase inc.agreed inc.proto = .synReceived := by
+      rw [C.hrm0.phase_eq]; unfold rowPhase
+      cases hst : row.state with
+      | SynSent => exact absurd hst hnss
+      | Closed => rw [hst] at hft; exact hft.elim
+      | Listen => rw [hst] at hft; exact hft.elim
+      | SynReceived => exact Or.inr rfl
+      | _ => exact Or.inl rfl
+    cases hps : (peerSyn inc.proto).isSome
+    · have he : established inc.agreed inc.proto = false := by
+        unfold established; rw [hps]; rfl
+      unfold phase at hph
+      rw [he, hps] at hph
+      simp only [Bool.false_and, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at hph
+      rcases hph with hph | hph <;> (split at hph <;> cases hph)
+    · rfl
+  obtain ⟨-, -, -, hsa, -⟩ := C.hrm0.snd_sync hft (Nat.lt_of_lt_of_le hiss C.ready.una_max)
+  refine ⟨hnss, hnsr, hpeer, ?_⟩
+  unfold established
+  rw [hpeer, hsa, decide_eq_true hiss]
+  rfl
 
 /-- RFC 9293 section 3.7.1 (MUST-16): the data of the row's segment fits the effective send
 MSS. A segment with data goes only once our SYN is acknowledged, outside SYN-SENT and
@@ -201,40 +213,7 @@ theorem segSize_of_ctx
     · have hne : row.send.una.val ≠ row.send.iss.val := fun h => hu (UScalar.eq_of_val_eq h)
       omega
   have hntw : row.state ≠ .TimeWait := C.ready.occupied_not_time_wait (Or.inl hpos)
-  have hnss : row.state ≠ .SynSent := by
-    intro h
-    have := ((C.hRows.syn_una_iss_sync at_ row C.hslot hft).1 (Or.inl h))
-    rw [this] at hiss
-    exact Nat.lt_irrefl _ hiss
-  have hnsr : row.state ≠ .SynReceived := by
-    intro h
-    have := ((C.hRows.syn_una_iss_sync at_ row C.hslot hft).1 (Or.inr h))
-    rw [this] at hiss
-    exact Nat.lt_irrefl _ hiss
-  -- The peer's SYN is in the log, and the connection is established.
-  have hpeer : (peerSyn inc.proto).isSome = true := by
-    have hph : phase inc.agreed inc.proto = .synchronized ∨
-        phase inc.agreed inc.proto = .synReceived := by
-      rw [C.hrm0.phase_eq]; unfold rowPhase
-      cases hst : row.state with
-      | SynSent => exact absurd hst hnss
-      | Closed => rw [hst] at hft; exact hft.elim
-      | Listen => rw [hst] at hft; exact hft.elim
-      | SynReceived => exact Or.inr rfl
-      | _ => exact Or.inl rfl
-    cases hps : (peerSyn inc.proto).isSome
-    · have he : established inc.agreed inc.proto = false := by
-        unfold established; rw [hps]; rfl
-      unfold phase at hph
-      rw [he, hps] at hph
-      simp only [Bool.false_and, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at hph
-      rcases hph with hph | hph <;> (split at hph <;> cases hph)
-    · rfl
-  obtain ⟨-, -, -, hsa, -⟩ := C.hrm0.snd_sync hft (Nat.lt_of_lt_of_le hiss C.ready.una_max)
-  have hest : established inc.agreed inc.proto = true := by
-    unfold established
-    rw [hpeer, hsa, decide_eq_true hiss]
-    rfl
+  obtain ⟨hnss, -, hpeer, hest⟩ := peer_established C hiss
   -- SendMSS against the peer's MSS, the opening path and SMSS.
   have hag := (C.hrm0.agreed_sync hft hnss).1
   obtain ⟨-, hsm_cm, -⟩ := C.hrm0.cong_sync hft hest
@@ -242,16 +221,7 @@ theorem segSize_of_ctx
     unfold sendMssNow; simp [hpeer]
   rw [hsend]
   -- The path limit: the opening one cut by the learned path.
-  have hmms : mmsSFor ((tcpLocalConfigOf config.receive_bytes key).pathVersion (rowNet row.ends.network).version)
-      inc.proto (emitTx s' row inc hd out' seg) =
-      cfgPath config.receive_bytes key (rowIpVersion row) inc.proto := by
-    unfold mmsSFor
-    rw [emitTx_pathProbeLimit]
-    have hv : (rowNet row.ends.network).version = rowIpVersion row := by
-      unfold rowNet rowIpVersion; cases row.ends.network <;> rfl
-    rw [hv]
-    rfl
-  rw [hmms]
+  rw [mmsS_eq]
   have hsync := C.hpathRow.path_sync hft hntw config.receive_bytes key
   have hmp := C.hpathRow.mss_path hft hntw
   have hdl := C.hdlen
@@ -272,5 +242,134 @@ theorem segSize_of_ctx
     rcases hnet : row.ends.network with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;>
       rcases hst : row.agreed.stamps <;>
       simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hL' hcm <;> omega
+
+/-- SendMSS is at most SMSS once the row is past SYN-SENT: established, the congestion clause
+says so (`cong_sync`); before that, with our SYN unacknowledged in SYN-RECEIVED, FIN-WAIT-1 or
+CLOSING, SMSS is SendMSS (`syn_recv_fresh`, `fw1_syn_cong`). -/
+theorem sendMss_le_smss
+    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (hnss : row.state ≠ .SynSent) :
+    row.agreed.send_mss.val ≤ row.congestion.mss.val := by
+  have hft := C.hft
+  by_cases hu : row.send.una = row.send.iss
+  · rcases (C.hRows.syn_una_iss_sync at_ row C.hslot hft).2 hu with h | h | h | h
+    · exact absurd h hnss
+    · exact Nat.le_of_eq (congrArg UScalar.val (C.hreads.syn_recv_fresh h).mss_eq.symm)
+    · exact Nat.le_of_eq (congrArg UScalar.val (C.hreads.fw1_syn_cong (Or.inl h) hu).1.mss_eq.symm)
+    · exact Nat.le_of_eq (congrArg UScalar.val (C.hreads.fw1_syn_cong (Or.inr h) hu).1.mss_eq.symm)
+  · have hiss_una : row.send.iss.val ≤ row.send.una.val := C.ready.iss_una
+    have hne : row.send.una.val ≠ row.send.iss.val := fun h => hu (UScalar.eq_of_val_eq h)
+    obtain ⟨-, -, -, hest⟩ := peer_established C (by omega)
+    exact (C.hrm0.cong_sync hft hest).2.1
+
+/-- Octets within the fixed header, the row's option octets and SendMSS fit the path limit of a
+live row past SYN-SENT: SendMSS with those octets is within the opening path (`agreed_sync`), and
+within any learned path, since SendMSS is at most SMSS and SMSS with those octets fits the
+learned path (`RowPathCong.mss_path`); the log's path limit is the opening one cut by the
+learned path (`RowPathCong.path_sync`). -/
+theorem send_fits_path
+    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (hntw : row.state ≠ .TimeWait) (hnss : row.state ≠ .SynSent) {n : Nat}
+    (hb : n ≤ 20 + rowOptions row + row.agreed.send_mss.val) :
+    n ≤ cfgPath config.receive_bytes key (rowIpVersion row) inc.proto := by
+  have hft := C.hft
+  have hag := (C.hrm0.agreed_sync hft hnss).1
+  have hsm := sendMss_le_smss C hnss
+  have hsync := C.hpathRow.path_sync hft hntw config.receive_bytes key
+  have hmp := C.hpathRow.mss_path hft hntw
+  have hfl := C.hpathRow.path_floor hft hntw
+  rw [cfgPath_nil] at hsync
+  unfold fixedHeaderLen at hsync
+  generalize cfgPath config.receive_bytes key (rowIpVersion row) inc.proto = PL at hsync ⊢
+  by_cases hfar : row.send_cold.path_mss = seq.FAR
+  · have hfv : row.send_cold.path_mss.val = 18446744073709551615 := by
+      rw [hfar, TcpLayerTopRowPath.far_val]; norm_num
+    rcases hnet : row.ends.network with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;>
+      rcases hst : row.agreed.stamps <;>
+      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hb <;> omega
+  · have hcm := hmp hfar
+    rcases hnet : row.ends.network with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;>
+      rcases hst : row.agreed.stamps <;>
+      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hb hcm <;> omega
+
+/-- **The octets of the row's segment fit the path limit** (RFC 9293 section 3.7.1, MMS_S;
+RFC 7323 section 5.7). A segment with text, or without text and without SYN, of a live row past
+SYN-SENT is within the fixed header, the row's option octets and SendMSS (`emit_len_le`,
+`bare_len_le`), which `send_fits_path` places within the path limit. A SYN or SYN,ACK is at most
+40 octets (`syn_len_le`), and the learned path MSS is at least 28 (`RowPathCong.path_floor`). A
+TIME-WAIT row sends a bare ACK and holds no out-of-order runs (`RowReads.closing_tw_early`), so
+at most the fixed header and the Timestamps octets go, 32, and every path limit the log records
+is at least 32 (`path_room`). -/
+theorem bytes_le_path
+    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (emitTx s' row inc hd out' seg).bytes.length ≤
+      cfgPath config.receive_bytes key (rowIpVersion row) inc.proto := by
+  show (tcpOcts out'.val).length ≤ _
+  have hft := C.hft
+  have hwf := (C.hRows.slot_wf at_ row C.hslot).send_ring
+  have hsynb := TcpLayerTopTimersRowEmitActive.synMask_testBit s'.built.plan.flags
+  by_cases htw : row.state = .TimeWait
+  · obtain ⟨h0, hsf⟩ := C.hff.tw_ack_only htw
+    have hsyn : s'.built.plan.flags.val.testBit 1 = false := by
+      rw [← hsynb, hsf]; unfold arrive.SYN; decide
+    have hb := (TcpLayerTopEmitSendWireLen.bare_len_le _ _ _ _ (bufLaw laws) (runsLaw laws) row
+      s'.built hd.len out out' C.ready hwf C.hspan C.hwr hsyn (by rw [h0]; rfl)).2
+      (C.hreads.closing_tw_early (Or.inr htw))
+    have hopt : rowOptions row ≤ 12 := by unfold rowOptions; split <;> decide
+    have hinit : 32 ≤ ((tcpLocalConfigOf config.receive_bytes key).pathVersion
+        (rowIpVersion row)).initialPathLimit := by
+      have h0 := cfgPath_nil config.receive_bytes key (rowIpVersion row)
+      unfold cfgPath pathLimit at h0
+      rw [List.foldl_nil] at h0
+      rw [h0]
+      split <;> decide
+    have hpl := TcpLayerTopRowPath.pathLimit_ge_of _ inc.proto 32 hinit (fun e he t n hn => by
+      have := C.hrm0.path_room e he t n hn
+      unfold fixedHeaderLen at this
+      omega)
+    unfold cfgPath
+    omega
+  · by_cases hsyn : s'.built.plan.flags.val.testBit 1 = true
+    · have hb := TcpLayerTopEmitSendWireLen.syn_len_le _ _ _ _ (bufLaw laws) (runsLaw laws) row
+        s'.built hd.len out out' C.ready hwf C.hspan C.hwr hsyn
+      have hsync := C.hpathRow.path_sync hft htw config.receive_bytes key
+      have hfl := C.hpathRow.path_floor hft htw
+      rw [cfgPath_nil] at hsync
+      unfold fixedHeaderLen at hsync
+      generalize cfgPath config.receive_bytes key (rowIpVersion row) inc.proto = PL at hsync ⊢
+      cases hv : rowIpVersion row <;> simp only [hv] at hsync <;> omega
+    · have hsyn' : s'.built.plan.flags.val.testBit 1 = false := Bool.eq_false_iff.mpr hsyn
+      have hnss : row.state ≠ .SynSent := fun h => by
+        rw [(C.hff.synSent_only h).2.2] at hsyn'
+        cases hsyn'
+      refine send_fits_path C htw hnss ?_
+      by_cases hpos : 0 < s'.built.plan.text.val
+      · exact TcpLayerTopEmitSendWireLen.emit_len_le _ _ _ _ (bufLaw laws) (runsLaw laws) row
+          s'.built hd.len out out' C.ready hwf C.hspan C.hwr hpos (textFits_of_ctx C hpos)
+      · exact (TcpLayerTopEmitSendWireLen.bare_len_le _ _ _ _ (bufLaw laws) (runsLaw laws) row
+          s'.built hd.len out out' C.ready hwf C.hspan C.hwr hsyn' (by omega)).1
+
+/-- RFC 9293 section 3.7.1: the row's segment fits MMS_S (`bytes_le_path`). -/
+theorem mmsS_of_ctx
+    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    List.length (emitTx s' row inc hd out' seg).bytes + (emitTx s' row inc hd out' seg).loc.ipOptionSize ≤
+      mmsSFor ((tcpLocalConfigOf config.receive_bytes key).pathVersion (rowNet row.ends.network).version)
+        inc.proto (emitTx s' row inc hd out' seg) := by
+  rw [emitTx_ipOptionSize, Nat.add_zero, mmsS_eq]
+  exact bytes_le_path C
+
+/-- RFC 7323 section 5.7: under PAWS the row's segment goes with Don't Fragment set and fits the
+path limit (`mmsS_of_ctx`: no probe limit, so MMS_S is the path limit). -/
+theorem pathMtu_of_ctx
+    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    PathMtuSendOk ((tcpLocalConfigOf config.receive_bytes key).pathVersion (rowNet row.ends.network).version)
+      inc.agreed inc.proto (emitTx s' row inc hd out' seg) := by
+  intro _ _
+  refine ⟨emitTx_dontFragment .., ?_⟩
+  rw [emitTx_pathProbeLimit]
+  have h := mmsS_of_ctx C
+  unfold mmsSFor at h
+  rw [emitTx_pathProbeLimit] at h
+  exact h
 
 end TcpLayerTopEmitSendHSizesFill

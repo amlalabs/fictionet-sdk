@@ -1108,7 +1108,7 @@ theorem v6_echo_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
         apply BitVec.eq_of_toNat_eq
         rw [BitVec.toNat_ofNat, hfs, ← hdst_bv, show h.destination.bv.toNat = h.destination.val from rfl, Nat.mod_eq_of_lt (u128_lt _)]
     have hlimNow' : h'.limit.last.val ≤ h'.now.val := by
-      rw [hlim_eq, hcore'.now_eq]; exact hinv.limitNow
+      rw [hlim_eq, hcore'.now_eq]; exact hinv.limitNow.1
     cases owe with
     | none =>
       have hemp_l : emp.length = 0 := rfl
@@ -2334,7 +2334,7 @@ theorem v6_refused_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       HostSameCore s.host h' ∧
       q'.sent4 = q.sent4 := by
   obtain ⟨pr0, pos0, hacc0⟩ := hacc0
-  have hmono_ms : s.host.limit.last.val ≤ now.val := by rw [hnow_eq]; exact hinv.limitNow
+  have hmono_ms : s.host.limit.last.val ≤ now.val := by rw [hnow_eq]; exact hinv.limitNow.1
   have hmono : s.host.limit.last.val / 100 ≤ now.val / 100 := Nat.div_le_div_right hmono_ms
   have hcast_lg : (IpLayerV4.castOf cast != .unicast) = (cast != .Unicast) := by
     unfold IpLayerV4.castOf; cases cast <;> simp [bne, BEq.beq]

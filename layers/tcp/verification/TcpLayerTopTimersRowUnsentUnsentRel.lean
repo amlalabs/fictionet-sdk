@@ -458,7 +458,7 @@ theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
   have hclk_eq_form : (tcpHostForm config.receive_bytes key).clock (l ++ es) now =
       (TcpLayerStepClock.effNow s' now).val := by
     rw [← TcpLayerTopTimersReset.effNow_eq_clock now hci']
-  have heff_val : (TcpLayerStepClock.effNow s' now).val = max now.val s'.clock.val :=
+  have heff_val : (TcpLayerStepClock.effNow s' now).val = max (callTime now) s'.clock.val :=
     TcpLayerStepClock.effNow_val s' now
   have hnd : NonDecreasing (l ++ es ++ [ev]) :=
     nonDecreasing_append_singleton hci'.non_decreasing
@@ -711,38 +711,44 @@ theorem unsent_row_rel_of_cond {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
           hcond.t_eq, ← hci'.clock_eq]
         exact Nat.max_eq_right hclk_le
       rw [hclk'', hlat]
-    refine ⟨hs_key.trans hci'.key_eq, hnd, hclock_eq2, ?_, ?_, ?_, ?_, ?_, hs_turn, ?_, ?_, ?_, ?_⟩
-    · intro e he ta hta
-      rw [toHostLog_append, hev_log, List.mem_append, List.mem_singleton] at he
-      rcases he with he | rfl
-      · exact le_trans (hci'.host_time_le e he ta hta) (by rw [hclk'']; exact hclk_le)
-      · simp only [x_tag, HostEv.time, Ev.time, Entry.time, Option.some.injEq] at hta
-        rw [← hta, hcond.t_eq, hclk'']
-    · rw [hs_ow]; exact hci'.owed_cap_pos
-    · rw [hs_ow]; exact hci'.owed_cap_ok
-    · rw [hs_ow, hs_ol]; exact hci'.owed_len_le
-    · rw [hs_ow, hs_os]; exact hci'.owed_start_lt
-    · intro hm; rw [hs_dm] at hm; rw [hs_da, hclk'']; exact le_trans (hci'.deferred_clock hm) hclk_le
-    · intro j rj hsj
-      by_cases hje : j = at_
-      · subst j
-        obtain ⟨_, _, _, hsj_row⟩ := hsj
-        obtain ⟨_, _, _, hslot'_row⟩ := hslot'
-        rw [hslot'_row] at hsj_row
-        obtain rfl := Option.some.inj (ok_inj hsj_row)
-        rw [hrow'_now, hclk'']
-        exact le_trans (hci'.row_now_le at_ row hslot) hclk_le
-      · have hsj' : SlotSome mem s' j rj := by
-          obtain ⟨c, hc, hb, hr⟩ := hsj
-          exact ⟨c, hs_cnt ▸ hc, hb, (hs_other j hje).symm.trans hr⟩
+    refine hci'.frame [.log, .clock, .turn, .rows] ?_ ?_
+    · clock_same
+      case clockLe => rw [hclk'']; exact hclk_le
+    · clock_rest
+      case clock_lt_far => rw [hclk'']; exact TcpLayerStepClock.effNow_lt_far s' now hci'.clock_lt_far
+      case non_decreasing => exact hnd
+      case clock_eq => exact hclock_eq2
+      case turn_bound => exact hs_turn
+      case host_time_le =>
+        intro e he ta hta
+        rw [toHostLog_append, hev_log, List.mem_append, List.mem_singleton] at he
+        rcases he with he | rfl
+        · exact le_trans (hci'.host_time_le e he ta hta) (by rw [hclk'']; exact hclk_le)
+        · simp only [x_tag, HostEv.time, Ev.time, Entry.time, Option.some.injEq] at hta
+          rw [← hta, hcond.t_eq, hclk'']
+      case row_now_le =>
+        intro j rj hsj
+        by_cases hje : j = at_
+        · subst j
+          obtain ⟨_, _, _, hsj_row⟩ := hsj
+          obtain ⟨_, _, _, hslot'_row⟩ := hslot'
+          rw [hslot'_row] at hsj_row
+          obtain rfl := Option.some.inj (ok_inj hsj_row)
+          rw [hrow'_now, hclk'']
+          exact le_trans (hci'.row_now_le at_ row hslot) hclk_le
+        · have hsj' : SlotSome mem s' j rj := by
+            obtain ⟨c, hc, hb, hr⟩ := hsj
+            exact ⟨c, hs_cnt ▸ hc, hb, (hs_other j hje).symm.trans hr⟩
+          rw [hclk'']
+          exact le_trans (hci'.row_now_le j rj hsj') hclk_le
+      case row_ecn_hold_clock =>
         rw [hclk'']
-        exact le_trans (hci'.row_now_le j rj hsj') hclk_le
-    · rw [hclk'']
-      exact unsent_row_hold_clocks hslot hslot' hready.live hready.rto_ge hRows' hci'
-        hsent hcore hrow'_eq hs_cnt hs_other hclk_le
-    · rw [hclk'']
-      exact unsent_row_fresh_isn hslot hslot' hready.live hready.rto_ge hRows' hci'
-        hsent hcore hrow'_eq hs_cnt hs_other hclk_le
+        exact unsent_row_hold_clocks hslot hslot' hready.live hready.rto_ge hRows' hci'
+          hsent hcore hrow'_eq hs_cnt hs_other hclk_le
+      case row_fresh_isn =>
+        rw [hclk'']
+        exact unsent_row_fresh_isn hslot hslot' hready.live hready.rto_ge hRows' hci'
+          hsent hcore hrow'_eq hs_cnt hs_other hclk_le
   have hslot_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
   have hslot'_row : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s''.rows at_ = ok (some row') := by

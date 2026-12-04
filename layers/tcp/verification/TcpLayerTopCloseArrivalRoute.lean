@@ -7,6 +7,7 @@ import TcpLayerTopHandshakeArriveBase
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
+open Machines (callTime)
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopCloseSpec TcpLayerTopCloseArriveTwClassify
@@ -52,7 +53,7 @@ theorem selectedCloseArrival {M Bf Rn Rw Ow : Type}
 /-- The translated TIME-WAIT deadline is reached at the arrival clock. -/
 def TimeWaitArrivalDue {M Bf Rn Rw Ow : Type}
     (s : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) (now : U64) : Prop :=
-  isTimeWaitDue row (if now > s.clock then now else s.clock) = true
+  isTimeWaitDue row (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) = true
 
 theorem timeWaitUserTimeout {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -140,7 +141,7 @@ private theorem arrive_phase_three_unicast {M Bf Rn Rw Ow : Type}
       · exact inputs.time_wait_due i row hasFin selected state due
       · have timeWait := Bool.eq_false_of_not_eq_true due
         have userTimeout : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
-            row.user_timeout_at.val ≤ (if now > s.clock then now else s.clock).val) := by
+            row.user_timeout_at.val ≤ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val) := by
           rw [timeWaitUserTimeout selected state]
           exact fun expired => Nat.lt_irrefl _ expired.1
         exact arrive_phase3_timeWait_live mem laws config key now b rel target state timeWait
@@ -171,7 +172,7 @@ theorem arrive_close_transport_cases {M Bf Rn Rw Ow : Type}
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (input : SegmentIn) (seg : TcpProtoSpec.Segment),
       b = .Upward (.Transport proto dg) →
-      eff.val = max s.clock.val now.val →
+      eff.val = max s.clock.val (callTime now) →
       (∀ e ∈ toHostLog l, ∀ t, e.time = some t →
         t ≤ (tcpHostForm config.receive_bytes key).clock l now) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =

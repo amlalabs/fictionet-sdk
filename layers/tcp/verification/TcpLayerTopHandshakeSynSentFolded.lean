@@ -454,9 +454,9 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff {M Bf Rn Rw Ow : Type}
     exact action
   obtain ⟨nativeClock, _, nativeTime, _, _⟩ :=
     TcpLayerStepClock.step_clock_spec mem base effective
-  have clockAtMax : nativeClock.val = max effective.val base.clock.val :=
+  have clockAtMax : nativeClock.val = max (callTime effective) base.clock.val :=
     nativeTime.trans (Nat.max_comm _ _)
-  have callTime : nativeClock.val = t := by
+  have nativeAt : nativeClock.val = t := by
     rw [clockAtMax, baseRel.clock_inv.clock_eq]
     exact clock
   have oldClock : row.now.val ≤ nativeClock.val :=
@@ -464,7 +464,7 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff {M Bf Rn Rw Ow : Type}
   have quietAtClock : ¬ (row.timers.wake ≤ nativeClock ∧ row.timers.wake < seq.FAR) := by
     rintro ⟨due, finite⟩
     have dueTime : row.timers.wake.val ≤ nativeClock.val := due
-    rw [callTime] at dueTime
+    rw [nativeAt] at dueTime
     exact quiet ⟨dueTime, finite⟩
   have nativeFind : Tcp.find_for mem { base with clock := nativeClock } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_) :=
@@ -598,26 +598,8 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff {M Bf Rn Rw Ow : Type}
       · exact Bool.or_true _
     have ip := TcpLayerTopDataReclaim.abortRstMore_ipFields tcpEndpointConfig
       inc.pair.localSocket.address (entries inc.log ++ [.received x m])
-    have pendingAtUna : row.send.una.val < row.send.max.val →
-        outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat row.send.una.val) = true := by
-      intro pending
-      have sent : row.send.iss.val < row.send.max.val := by omega
-      have maxEq : row.send.max.val = row.send.iss.val + 1 := by omega
-      obtain ⟨iss, sndUna, sndNext, _⟩ := matched.snd_sync fourTuple sent
-      have positive : 0 < ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat := by
-        rw [sndNext, sndUna, una, maxEq, UInt32.toNat_sub]
-        simp only [TcpLayerArrive.ofNat32, Nat.reducePow]
-        omega
-      unfold outstanding inRange32
-      rw [iss, sndUna]
-      have dist : SerialArithmetic.distance SerialArithmetic.tcpBits
-          (UInt32.ofNat row.send.una.val).toNat (UInt32.ofNat row.send.una.val).toNat = some 0 := by
-        unfold SerialArithmetic.distance SerialArithmetic.Valid SerialArithmetic.modulus SerialArithmetic.tcpBits
-        have bound := (UInt32.ofNat row.send.una.val).toNat_lt
-        simp; omega
-      have presentIss : (some (UInt32.ofNat row.send.iss.val)).isSome = true := rfl
-      rw [presentIss, Bool.true_and, dist, Option.any_some, decide_eq_true_eq]
-      rwa [← sndUna]
+    have bounds : TcpLayerTopFrame.RowBounds row :=
+      TcpLayerTopFrame.rowBounds_of_rowsInv rows slot fourTuple
     have timeEq : (tcpHostForm config.receive_bytes key).clock (l ++ prelude) effective = t := clock
     have stateFacts := matched.state_sync fourTuple
     have notTw : timeWait inc.agreed inc.proto = false := by rw [stateFacts.1, state]
@@ -639,7 +621,7 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff {M Bf Rn Rw Ow : Type}
     have hostTimes : ∀ e ∈ toHostLog (l ++ prelude), ∀ te, e.time = some te → te ≤ t := by
       intro e member te recorded
       have before := baseRel.clock_inv.host_time_le e member te recorded
-      rw [← callTime, clockAtMax]
+      rw [← nativeAt, clockAtMax]
       exact Nat.le_trans before (Nat.le_max_right _ _)
     obtain ⟨-, -, noPending, -⟩ := TcpLayerTopHandshakeConnRstLog.connRst_hostReads_of_tcb
       (stamp := rstStamp present ecr) (hold := hold) (more := rstMore inc x m)
@@ -654,7 +636,7 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff {M Bf Rn Rw Ow : Type}
       notCrossing ports returnRoute dispatch (rstHeld_ok _ _) rfl ip
     have matchedAfter := TcpLayerTopHandshakeSynSentConnRstRow.rowMatchesInc_snoc_synSent_connRst
       (bufLaw laws) (runsLaw laws) (t := t) (row := { row with now := nativeClock }) state
-      (TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock) rfl ackTrue rfl pendingAtUna noPending
+      (TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock) rfl ackTrue rfl bounds noPending
     have step := TcpLayerTopHandshakeConnRstStep.connRst_step_rel_of_tcb
       (s' := after) (x := x) (m := m) (stamp := rstStamp present ecr) (hold := hold)
       (more := rstMore inc x m) (item := item) (ow := true)
@@ -824,7 +806,7 @@ theorem arrive_synSent_full_reset_with {M Bf Rn Rw Ow : Type}
   have wake : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by
     rintro ⟨due, finite⟩
     have time : eff.val = (tcpHostForm config.receive_bytes key).clock l now := by
-      change eff.val = max now.val ((tcpHostForm config.receive_bytes key).latest l)
+      change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
       rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
     have dueValue : row.timers.wake.val ≤ eff.val := due
     exact quiet ⟨time ▸ dueValue, finite⟩
@@ -852,9 +834,8 @@ theorem arrive_synSent_full_reset_with {M Bf Rn Rw Ow : Type}
     rw [TcpLayerTopHandshakeSynRecvTake.tick_row_for_take_quiet_spec mem start slot eff row backward
       rowMut wake (by rw [twFar]; simp) (by change row.state ≠ .Closed; simp [state])]
     simp only [rowNow, reportFlag, adviceFlag, stepped, next]
-  have clockStart : Tcp.step_clock mem start eff = ok (eff, start) := by
-    rw [TcpLayerStepClock.step_clock_ite]
-    simp [startClock]
+  have clockStart : Tcp.step_clock mem start eff = ok (eff, start) :=
+    TcpLayerStepClock.step_clock_at_clock mem startClock
   have headerFits : 4 * decoded.fields.data_offset.val ≤ (Slice.len bytes).val := by
     have fits := wire.2.2.2.1
     rw [← wire.2.2.2.2.2.1, header] at fits
@@ -870,9 +851,12 @@ theorem arrive_synSent_full_reset_with {M Bf Rn Rw Ow : Type}
   have tuple : HasFourTuple row.state := by rw [state]; trivial
   have unaNext := ((rows.slot_wf slot row selected).connected tuple).una_le_next
   have nextMax := ((rows.slot_wf slot row selected).connected tuple).next_le_max
-  have maxLimit := ((rows.slot_wf slot row selected).connected tuple).max_lt_limit
+  have slotBounds := (rows.slot_wf slot row selected).connected tuple
+  have maxLimit := slotBounds.max_lt_limit
   have limit : seq.LIMIT.val = 2 ^ 62 := by unfold seq.LIMIT; rfl
-  have unaLimit : row.send.una.val < 2 ^ 62 := by rw [limit] at maxLimit; omega
+  have unaLimit : row.send.una.val < 2 ^ 62 := by
+    have := slotBounds.una_le_next; have := slotBounds.next_le_max
+    rw [limit] at maxLimit; omega
   have wouldReset : ∀ (host : Tcp M Bf Rn Rw Ow) (r : conn.Conn Bf Rn),
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row host.rows slot = ok (some r) →
       r.state = .SynSent → r.send = row.send →

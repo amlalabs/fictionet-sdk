@@ -209,12 +209,12 @@ theorem open_tail_keeps (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     c'.challenge = c2.challenge ∧ c'.now = c2.now ∧ c'.probe_answered = c2.probe_answered ∧
     (c'.ecn.ece_owed = true → c2.ecn.ece_owed = true ∨ c2.agreed.ecn = .On) := by
   obtain ⟨-, h2recv, -⟩ := TcpLayerTopOpenGoTail.ack_go_facts lwB lwE env hgo
-  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, a12, -, -, -, -, a15⟩ := out
+  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, step, a15⟩ := out
   have hlim2 : c2.recv.next.val < seq.LIMIT.val := by rw [h2recv]; exact env.next_lim
   obtain ⟨h5, -, -, -, -, -, -, -, -, -, -, -, ece5⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (iR := iR) (iM := iM)
       (eR := eR) (eM := eM) (c2 := c2) (isAcc := rxInWin c s) hlim2 a1 a2 a3 a4 a5
-  have f6 := a12
+  have f6 := step.frame
   unfold TailFrame at f6
   have k6 : c6.probes_unanswered = c5.probes_unanswered ∧ c6.challenge = c5.challenge ∧
       c6.now = c5.now ∧ c6.probe_answered = c5.probe_answered ∧ c6.ecn = c5.ecn := by
@@ -333,7 +333,7 @@ theorem open_tail_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     (c'.recv.fin = true ∧ c'.ack_owed = true ∧
       (c'.state = .CloseWait ∨ c'.state = .Closing ∨ c'.state = .TimeWait)) := by
   obtain ⟨-, h2recv, -⟩ := TcpLayerTopOpenGoTail.ack_go_facts lwB lwE env hgo
-  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, -, a13, -, tf, -, a15⟩ := out
+  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, step, a15⟩ := out
   have hlim2 : c2.recv.next.val < seq.LIMIT.val := by rw [h2recv]; exact env.next_lim
   obtain ⟨h5, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (iR := iR) (iM := iM)
@@ -346,11 +346,11 @@ theorem open_tail_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     · rw [e]; exact ⟨rfl, rfl, fun h => h⟩
     · rw [e]; exact ⟨rfl, rfl, fun _ => rfl⟩
   have f2 : c2.recv.fin = false := by rw [h2recv]; exact hrfin
-  rcases tf with ⟨s6, r6⟩ | ⟨r6, o6, s6⟩
+  rcases step.fin with ⟨s6, r6⟩ | ⟨r6, o6, s6⟩
   · exact Or.inl ⟨k'.1.trans (s6.trans k5.1), k'.2.1.trans (r6.trans (k5.2.trans f2))⟩
   · refine Or.inr ⟨k'.2.1.trans r6, k'.2.2 o6, ?_⟩
     rw [k'.1]
-    rcases TcpLayerTopHandshakeSynRecvGoTail.openTail_new_state a13 with e | e | e | e
+    rcases TcpLayerTopHandshakeSynRecvGoTail.openTail_new_state step.state with e | e | e | e
     · exact absurd e s6
     · exact Or.inl e
     · exact Or.inr (Or.inl e)
@@ -372,14 +372,14 @@ theorem open_tail_ackOwed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     (out : TcpLayerTopOpenGoTail.OpenTailOut iR iM eR eM c c2 c' sg bytes ce s) :
     c2.ack_owed = true → c'.ack_owed = true := by
   obtain ⟨-, h2recv, -⟩ := TcpLayerTopOpenGoTail.ack_go_facts lwB lwE env hgo
-  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, -, -, -, -, own, a15⟩ := out
+  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, step, a15⟩ := out
   have hlim2 : c2.recv.next.val < seq.LIMIT.val := by rw [h2recv]; exact env.next_lim
   obtain ⟨h5, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (iR := iR) (iM := iM)
       (eR := eR) (eM := eM) (c2 := c2) (isAcc := rxInWin c s) hlim2 a1 a2 a3 a4 a5
   have k5 : c5.ack_owed = c2.ack_owed := by rw [h5]
   intro h2
-  have h6 := own (k5.trans h2)
+  have h6 := step.owed (k5.trans h2)
   rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩
   · subst e; exact h6
   · subst e; rfl
@@ -457,7 +457,7 @@ theorem open_tail_synUnacked (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     TcpLayerTopRowReads.SynUnackedState c'.state → c2.state = .FinWait1 := by
   intro hsu
   obtain ⟨-, h2recv, -⟩ := TcpLayerTopOpenGoTail.ack_go_facts lwB lwE env hgo
-  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, -, a13, -, -, -, a15⟩ := out
+  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, step, a15⟩ := out
   have hlim2 : c2.recv.next.val < seq.LIMIT.val := by rw [h2recv]; exact env.next_lim
   obtain ⟨h5, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (iR := iR) (iM := iM)
@@ -466,7 +466,7 @@ theorem open_tail_synUnacked (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
   have s' : c'.state = c6.state := by
     rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> subst e <;> rfl
   rw [s'] at hsu
-  rcases a13 with e | ⟨-, e⟩ | ⟨e, -⟩ | ⟨e, -⟩ | ⟨-, e⟩
+  rcases step.state with e | ⟨-, e⟩ | ⟨e, -⟩ | ⟨e, -⟩ | ⟨-, e⟩
   · rw [e, s5] at hsu
     rcases hsu with g | g | g
     · rcases h2st with f | f | f <;> rw [f] at g <;> cases g
@@ -826,7 +826,7 @@ theorem open_tail_buffer (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     (out : TcpLayerTopOpenGoTail.OpenTailOut iR iM eR eM c c2 c' sg bytes ce s) :
     c'.send_buffer = c2.send_buffer ∧ (c'.state = .Closing → c2.state = .FinWait1) := by
   obtain ⟨-, h2recv, -⟩ := TcpLayerTopOpenGoTail.ack_go_facts lwB lwE env hgo
-  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, a12, a13, -, -, -, a15⟩ := out
+  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, step, a15⟩ := out
   have hlim2 : c2.recv.next.val < seq.LIMIT.val := by rw [h2recv]; exact env.next_lim
   obtain ⟨h5, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (iR := iR) (iM := iM)
@@ -834,14 +834,14 @@ theorem open_tail_buffer (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have b5 : c5.send_buffer = c2.send_buffer := by rw [h5]
   have s5 : c5.state = c2.state := by rw [h5]
   have b6 : c6.send_buffer = c5.send_buffer := by
-    have f := a12
+    have f := step.frame
     unfold TailFrame at f
     rw [f]
   have e' : c'.send_buffer = c6.send_buffer ∧ c'.state = c6.state := by
     rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;> exact ⟨rfl, rfl⟩
   refine ⟨e'.1.trans (b6.trans b5), fun hcl => ?_⟩
   rw [e'.2] at hcl
-  rcases a13 with e | ⟨-, e⟩ | ⟨e, -⟩ | ⟨-, e, -⟩ | ⟨-, e⟩
+  rcases step.state with e | ⟨-, e⟩ | ⟨e, -⟩ | ⟨-, e, -⟩ | ⟨-, e⟩
   · rw [e, s5] at hcl
     rcases h2st with h | h | h <;> rw [h] at hcl <;> cases hcl
   · rw [e] at hcl; cases hcl

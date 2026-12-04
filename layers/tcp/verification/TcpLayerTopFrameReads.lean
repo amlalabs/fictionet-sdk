@@ -45,7 +45,7 @@ inductive Part where
   | congestion | cubic | repair | timersAck | timersRetransmit
   | probesUnanswered | idle | lastHeard | keepAliveFrom | keepAliveOwed | probeAnswered | outstandingSince
   | rtt | karn | settingsRead | crossing
-  | probeAt
+  | probeAt | resend | recvColdLast
   deriving DecidableEq, Repr
 
 /-- `row'` keeps part `p` of `row`. -/
@@ -134,6 +134,8 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
     r'.settings.challenge_interval_ms = r.settings.challenge_interval_ms
   | .crossing, r, r' => r'.send_cold.crossing = r.send_cold.crossing
   | .probeAt, r, r' => r'.retrans.probe_at = r.retrans.probe_at
+  | .resend, r, r' => r'.incarnation.resend = r.incarnation.resend
+  | .recvColdLast, r, r' => r'.recv_cold.early_last = r.recv_cold.early_last
 
 /-- Every part in `ps` is kept from `row` to `row'`. -/
 def RowAgree {Bf Rn : Type} (ps : List Part) (row row' : conn.Conn Bf Rn) : Prop :=
@@ -188,7 +190,8 @@ def Fld.rowReads : Fld → List Part
   | .cubic_sync => [.state, .cubic, .ccAlgorithm, .congestion, .sendIss, .sendUna]
   | .ecn_sync =>
     [.state, .agreed, .ecnState, .sendUna, .sendIss, .sendMax, .sendFin, .timersRetransmit]
-  | .owed_sync => [.state, .ackOwed, .recvNext, .recvEdge, .sendNext, .sendIss]
+  | .owed_sync =>
+    [.state, .ackOwed, .recvNext, .recvEdge, .sendNext, .sendIss, .sendUna, .sendMax, .resend]
   | .syn_unacked_no_text => [.state, .sendUna, .sendIss, .sendBuffer]
   | .syn_unacked_fin_sent => [.state, .sendUna, .sendIss, .sendFin]
   | .early_fin_below_edge => [.state, .recvFin, .recvEdge, .recvColdFin]
@@ -223,6 +226,7 @@ def Fld.rowReads : Fld → List Part
   | .recv_early_bytes => [.state, .recvEarly, .recvBuffer, .recvNext, .recvIrs]
   | .early_above_next => [.state, .recvEarly, .recvNext]
   | .kept_fin_backed => [.state, .recvEarly, .recvNext, .recvFin, .recvEdge, .recvColdFin]
+  | .early_last_newest => [.state, .recvNext, .recvEarly, .recvColdLast]
 
 section
 variable {Bf Rn : Type}
@@ -321,7 +325,7 @@ private theorem ackOwedRead_row_frame {lwB : PoolProofs.Lawful bR bM}
 def Fld.rowFrameExplicit : Fld → Bool
   | .snd_sync | .unsent_syn_no_syns | .repair_sack_sync | .sent_le_now | .syn_ack_ts_offer
   | .unacked_rx_le | .ts_sync | .ecn_sync | .probe_at_sync | .cubic_sync
-  | .ack_allowance_sync | .ack_owed_read => true
+  | .ack_allowance_sync | .ack_owed_read | .owed_sync | .early_last_newest => true
   | _ => false
 
 private theorem Fld.row_frame_generic (f : Fld) {lwB : PoolProofs.Lawful bR bM}
@@ -360,6 +364,19 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     have e8 : row'.recv.irs = row.recv.irs := hs .recvIrs (by decide)
     dsimp only [Fld.holds] at h ⊢
     rw [e1, e2, e3, e4, e5, e6.1, e6.2, e7, e8]
+    exact h
+  case owed_sync =>
+    have e1 : row'.state = row.state := hs .state (by decide)
+    have e2 : row'.ack_owed = row.ack_owed := hs .ackOwed (by decide)
+    have e3 : row'.recv.next = row.recv.next := hs .recvNext (by decide)
+    have e4 : row'.recv.edge = row.recv.edge := hs .recvEdge (by decide)
+    have e5 : row'.send.next = row.send.next := hs .sendNext (by decide)
+    have e6 : row'.send.iss = row.send.iss := hs .sendIss (by decide)
+    have e7 : row'.send.una = row.send.una := hs .sendUna (by decide)
+    have e8 : row'.send.max = row.send.max := hs .sendMax (by decide)
+    have e9 : row'.incarnation.resend = row.incarnation.resend := hs .resend (by decide)
+    dsimp only [Fld.holds] at h ⊢
+    rw [e1, e2, e3, e4, e5, e6, e7, e8, e9]
     exact h
   case unsent_syn_no_syns =>
     have e1 : row'.state = row.state := hs .state (by decide)
@@ -400,6 +417,14 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     rw [e1, e2, e3]
     exact h
   case ts_sync => exact tsSync_row_frame hs h
+  case early_last_newest =>
+    have e1 : row'.state = row.state := hs .state (by decide)
+    have e2 : row'.recv.next = row.recv.next := hs .recvNext (by decide)
+    have e3 : row'.early = row.early := hs .recvEarly (by decide)
+    have e4 : row'.recv_cold.early_last = row.recv_cold.early_last := hs .recvColdLast (by decide)
+    dsimp only [Fld.holds, EarlyLastNewest] at h ⊢
+    rw [e1, e2, e3, e4]
+    exact h
   case ack_allowance_sync => exact ackAllowance_row_frame hs h
   case ack_owed_read => exact ackOwedRead_row_frame hs h
   case ecn_sync => exact ecnSync_row_frame hs h
@@ -561,6 +586,7 @@ inductive Obs where
   | closures
   | ackSince
   | probeLatch
+  | newest
   deriving DecidableEq, Repr
 
 /-- Field `f` holds after the step for every row it holds for before. -/
@@ -671,6 +697,7 @@ def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
   | .closures => StreamClosed (network inc.pair) inc.agreed (entries inc.log) →
     StreamClosed (network inc'.pair) a' (entries inc'.log)
   | .probeLatch => probeLatched inc.agreed inc.proto = true → probeLatched a' inc'.proto = true
+  | .newest => ∀ y, newestOctet a' inc'.proto y = true → newestOctet inc.agreed inc.proto y = true
   | .karnF => FieldKept .karn_sync nm l l' inc inc'
   | .pathRoom =>
     (∀ e ∈ inc.proto, ∀ t n, (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
@@ -746,6 +773,7 @@ def Fld.logReads : Fld → List Obs
   | .karn_sync => [.karnF]
   | .written_eq | .send_buf_bytes => [.streams]
   | .recv_early_bytes => [.rcv]
+  | .early_last_newest => [.newest]
 
 
 /-- One entry, no processed acknowledgment, that keeps the sender's oldest outstanding octet,

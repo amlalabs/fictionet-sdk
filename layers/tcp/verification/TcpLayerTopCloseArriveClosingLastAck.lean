@@ -312,11 +312,8 @@ theorem lastAck_close_take_general_ticked {M Bf Rn Rw Ow : Type}
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro useWith sack sack_len ce' reply run r
   let s0 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
-  have hclk0 : Tcp.step_clock mem s0 now1 = ok (now1, { s0 with clock := now1 }) := by
-    rw [TcpLayerStepClock.step_clock_ite]
-    have hng : ¬ (now1 > s0.clock) := Nat.lt_irrefl _
-    simp only [hng, ↓reduceIte]
-    rfl
+  have hclk0 : Tcp.step_clock mem s0 now1 = ok (now1, { s0 with clock := now1 }) :=
+    TcpLayerStepClock.step_clock_at_clock mem rfl
   have hslot0 : SlotSome mem s0 i row := by
     obtain ⟨n, hcount, hi, hread⟩ := hact.1
     exact ⟨n, hsame.1.trans hcount, hi, (hsame.2 i).trans hread⟩
@@ -369,7 +366,7 @@ theorem lastAck_close_take_general_ticked {M Bf Rn Rw Ow : Type}
 
 /-- The arrival clock: the host clock stepped to `now`. -/
 def arrivalClock {M Bf Rn Rw Ow : Type} (s : Tcp M Bf Rn Rw Ow) (now : U64) : U64 :=
-  if now > s.clock then now else s.clock
+  if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
 
 /-- `b` is the transport datagram `dg` from `src` to `dst` on `net`, whose
 octets `bytes` decode to `decoded` and the native segment `sg`. -/
@@ -487,11 +484,8 @@ theorem lastAck_fin_acked {M Bf Rn Rw Ow : Type}
     ⟨i, row, hasFin, selected.target, .inl (by rw [state]; trivial)⟩
   refine TcpLayerTopCloseArrivalRoute.arrive_close_transport now b rel hphase3 fun unicast => ?_
   let now1 : U64 := arrivalClock s now
-  have hnow1_eq : now1.val = max now.val s.clock.val := by
-    dsimp only [now1, arrivalClock]
-    by_cases hgt : now > s.clock
-    · have : s.clock.val < now.val := hgt; simp only [hgt, ↓reduceIte]; omega
-    · have : ¬ (s.clock.val < now.val) := hgt; simp only [hgt, ↓reduceIte]; omega
+  have hnow1_eq : now1.val = max (callTime now) s.clock.val :=
+    TcpLayerStepClock.effNow_val s now
   have hclk_le : s.clock.val ≤ now1.val := by omega
   have hnow1_clk : now1.val = (tcpHostForm config.receive_bytes key).clock l now := by
     unfold Machines.Rfc.clock; rw [← rel.clock_inv.clock_eq]; omega

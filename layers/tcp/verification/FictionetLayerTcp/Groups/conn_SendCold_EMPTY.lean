@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_PartialAck
+public import FictionetLayerTcp.Groups.conn_FirstSynAck
 public import FictionetLayerTcp.Groups.conn_Crossing
 public import FictionetLayerTcp.Groups.conn_SynTimestampOffer
 public import FictionetLayerTcp.Groups.seq_CYCLE
@@ -53,7 +54,8 @@ def conn.SendCold.EMPTY : conn.SendCold :=
     ts_bytes := 0#u32,
     ts_offset := 0#u32,
     active_ts_offer := conn.SynTimestampOffer.Current,
-    crossing := conn.Crossing.Settled
+    crossing := conn.Crossing.Settled,
+    first_syn_ack := conn.FirstSynAck.Gone
   }
 
 end fictionet_layer_tcp

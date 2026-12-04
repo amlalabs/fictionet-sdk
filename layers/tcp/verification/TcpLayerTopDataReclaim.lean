@@ -332,11 +332,11 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
         rw [List.getElem?_eq_none this] at hj; cases hj
   -- 12. R2Ok
   · refine ⟨?_, ?_⟩
-    · intro j z n hj hss y hocc hout r2 hr2
+    · intro j z n hj hss y hocc hout hsa r2 hr2
       by_cases hltj : j < tr.length
       · rw [getElem?_snoc_lt hltj] at hj
-        rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss hout hr2 ⊢
-        exact hR2.1 j z n hj hss y hocc hout r2 hr2
+        rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss hout hsa hr2 ⊢
+        exact hR2.1 j z n hj hss y hocc hout hsa r2 hr2
       · by_cases heqj : j = tr.length
         · subst heqj; simp at hj
           obtain ⟨rfl, _⟩ := rs_sent_rst he hj

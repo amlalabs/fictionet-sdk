@@ -421,7 +421,8 @@ section frames
 
 private abbrev ackReceiveStorage {B E : Type} (full : Bool) (row : conn.Conn B E) :=
   (row.incarnation.recv_cold.early_fin, row.recv_buffer, row.early,
-    (row.incarnation.retrans.first_handoff, row.incarnation.retrans.probe_at),
+    (row.incarnation.retrans.first_handoff, row.incarnation.retrans.probe_at,
+      row.incarnation.send_cold.first_syn_ack),
     row.incarnation.send_cold.timer_resent_end,
     row.incarnation.send.fin, row.incarnation.send.max,
     bif full then 0#u64 else row.incarnation.send_cold.largest_flight_segment)
@@ -2479,8 +2480,20 @@ theorem arrive_ack_with_go_probe_at (x d : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)
     (h : arrive.Conn.arrive_ack_with iR iM eR eM x seg sack len = ok (.Go, d)) :
     d.incarnation.retrans.probe_at = x.incarnation.retrans.probe_at :=
-  congrArg (fun t => t.2.2.2.1.2) (arrive_ack_with_go_storage iR iM eR eM true x d seg sack len h
+  congrArg (fun t => t.2.2.2.1.2.1) (arrive_ack_with_go_storage iR iM eR eM true x d seg sack len h
     (fun h => Bool.noConfusion h))
+
+/-- **An accepted ACK keeps the first <SYN,ACK> owed after a crossing SYN**
+(`send_cold.first_syn_ack`, a `Go` step). Only `arrive_syn_sent` (the crossing SYN) and
+`Conn::sent` (`output.rs`) write it; every step of the ACK path reads it at most. -/
+theorem arrive_ack_with_go_first_syn_ack (x d : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)
+    (h : arrive.Conn.arrive_ack_with iR iM eR eM x seg sack len = ok (.Go, d)) :
+    d.incarnation.send_cold.first_syn_ack = x.incarnation.send_cold.first_syn_ack :=
+  congrArg (fun t => t.2.2.2.1.2.2) (arrive_ack_with_go_storage iR iM eR eM true x d seg sack len h
+    (fun h => Bool.noConfusion h))
+
+#print axioms arrive_ack_with_go_first_syn_ack
 
 #print axioms arrive_ack_with_go_sender_kept
 
@@ -3775,8 +3788,8 @@ nothing. -/
 theorem crossing_syn_ack_inactive {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (sg : arrive.Seg)
-    (windowScale : Option U8) (unmarked : c.incarnation.send_cold.crossing ≠ .Arrived) :
-    arrive.Conn.crossing_syn_ack iR iM eR eM c sg windowScale = ok c := by
+    (unmarked : c.incarnation.send_cold.crossing ≠ .Arrived) :
+    arrive.Conn.crossing_syn_ack iR iM eR eM c sg = ok c := by
   unfold arrive.Conn.crossing_syn_ack
   cases hc : c.incarnation.send_cold.crossing
   case Arrived => exact absurd hc unmarked

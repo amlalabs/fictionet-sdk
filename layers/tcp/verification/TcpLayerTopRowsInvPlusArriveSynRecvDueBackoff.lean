@@ -221,7 +221,7 @@ def CrossingTakenPlus : Prop :=
     TcpLayerTopHandshakeSynRecvClassify.CrossingTimestampOutcome { row with now := eff } c1 sg (arrOf srcA dstA segIn seg).arrival reply →
     arrive.Conn.crossing_syn_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg decoded.options.window_scale = ok c' →
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg = ok c' →
     (row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
       row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
@@ -313,7 +313,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       ok (some slot))
     (hslot : SlotSome mem s slot row) (hsr : row.state = .SynReceived)
     (hsent : row.send.iss.val < row.send.max.val)
-    (hwake_le : row.timers.wake.val ≤ max now.val s.clock.val)
+    (hwake_le : row.timers.wake.val ≤ max (callTime now) s.clock.val)
     (hwake_lt : row.timers.wake < seq.FAR)
     (hidle : ¬ ((row.user_timeout_at.val ≤ (effNow s now).val ∧
       row.user_timeout_at.val < seq.FAR.val) ∨ TcpLayerTopTimersTickRow.idleUtAtFar row (effNow s now)))
@@ -369,7 +369,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     rw [hstep_s] at hs1
     exact (Prod.mk.inj (ok_inj hs1)).1
   subst heff_eq
-  have heff_val : (effNow s now).val = max now.val s.clock.val :=
+  have heff_val : (effNow s now).val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now
   have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes key).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
@@ -378,7 +378,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     intro r final htg
     exact TcpLayerHost.arrive_take_unicast mem s now proto dg src dst net bytes sy ce r final
       haddr hnet (by cases net <;> exact hunicast) hbytes hsy ceRead (htk_eq.trans htg)
-  let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+  let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   obtain ⟨cs, reads, rowsPlus, nb, due⟩ := H.witness
   have rows := rowsPlus.1
   have records := rowsPlus.2
@@ -399,8 +399,8 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   have s0Due := dueInv_of_rowsEquiv heq0_stepped steppedDue
   have hs0_clk_eq : s0.clock = effNow s now :=
     heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.1.trans (stepped_clock s now)
-  have hs0_clk : Tcp.step_clock mem s0 (effNow s now) = ok (effNow s now, s0) := by
-    rw [TcpLayerStepClock.step_clock_ite]; simp [hs0_clk_eq]
+  have hs0_clk : Tcp.step_clock mem s0 (effNow s now) = ok (effNow s now, s0) :=
+    TcpLayerStepClock.step_clock_at_clock mem hs0_clk_eq
   have hs0_owed : s0.owed = s.owed := heq0_stepped.1.trans (by rw [hsteppedEq])
   have hs0_owed_len : s0.owed_len = s.owed_len := heq0_stepped.2.2.1.trans (by rw [hsteppedEq])
   have hrowsSame0 : SameRows mem s0.rows s.rows :=
@@ -415,7 +415,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   have tickInputs := TcpLayerTopTimersTickRecordInputs.timerTickRecordInputsCs_of_rowsInvPlus now rel
     reads rowsPlus hslot
   have saved := fun opened sv pre prev inc stored log =>
-    savedTwRecords_of_rowsInvPlus cs slot row sv pre prev inc reads rowsPlus hslot hsr opened stored log
+    savedTwRecords_of_rowsInvPlus cs slot row sv pre prev inc rowsPlus hslot hsr opened stored log
   have hwake_eff : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake < seq.FAR :=
     ⟨by rw [heff_val]; exact hwake_le, hwake_lt⟩
   obtain ⟨closed, after, current, tickEvents, cs', htick, hframe, hslot_after,
@@ -468,8 +468,8 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     have hneCl : current.state ≠ .Closed := by rw [hsr1]; exact conn.State.noConfusion
     have hnotWakeVal : ¬ (current.timers.wake.val ≤ (effNow s now).val ∧
         current.timers.wake.val < seq.FAR.val) := fun hw => hnotWake ⟨hw.1, hw.2⟩
-    have hnotWakeMax : ¬ (current.timers.wake.val ≤ max (effNow s now).val after.clock.val ∧
-        current.timers.wake < seq.FAR) := by rw [hafter_clk, Nat.max_self]; exact hnotWake
+    have hnotWakeMax : ¬ (current.timers.wake.val ≤ max (Machines.callTime (effNow s now)) after.clock.val ∧
+        current.timers.wake < seq.FAR) := by rw [hafter_clk]; clock_max; exact hnotWake
     let metadata : CallsBelow Msg → Prop
       | .host (.segment source _ item) =>
           item.facts.returnRoute = none ∧

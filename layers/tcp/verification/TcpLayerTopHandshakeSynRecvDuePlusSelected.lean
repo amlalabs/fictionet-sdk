@@ -80,7 +80,7 @@ theorem arrive_synRecv_due_selected_plus {M Bf Rn Rw Ow : Type}
     (tickSelected : SelectedSynRecvDueTick mem laws config key s l h now condition) :
     SynRecvRoute mem laws config key s l h now
       (fun row => condition row ∧
-        row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) := by
+        row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
     hsy hign hfind hslot hsr ⟨conditionRow, hwake_le, hwake_lt⟩
   have rel : TcpTopRel mem laws config key s l h := H.toRel
@@ -123,7 +123,7 @@ theorem arrive_synRecv_due_selected_plus {M Bf Rn Rw Ow : Type}
     rw [hstep_s] at hs1
     exact (Prod.mk.inj (ok_inj hs1)).1
   subst heff_eq
-  have heff_val : (effNow s now).val = max now.val s.clock.val :=
+  have heff_val : (effNow s now).val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now
   have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes key).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
@@ -132,7 +132,7 @@ theorem arrive_synRecv_due_selected_plus {M Bf Rn Rw Ow : Type}
     intro r final htg
     exact TcpLayerHost.arrive_take_unicast mem s now proto dg src dst net bytes sy ce r final
       haddr hnet (by cases net <;> exact hunicast) hbytes hsy ceRead (htk_eq.trans htg)
-  let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+  let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   obtain ⟨cs, reads, rowsPlus, nb, due⟩ := H.witness
   have rows := rowsPlus.1
   have records := rowsPlus.2
@@ -153,8 +153,8 @@ theorem arrive_synRecv_due_selected_plus {M Bf Rn Rw Ow : Type}
   have s0Due := dueInv_of_rowsEquiv heq0_stepped steppedDue
   have hs0_clk_eq : s0.clock = effNow s now :=
     heq0_stepped.2.2.2.2.2.2.2.2.2.2.2.1.trans (stepped_clock s now)
-  have hs0_clk : Tcp.step_clock mem s0 (effNow s now) = ok (effNow s now, s0) := by
-    rw [TcpLayerStepClock.step_clock_ite]; simp [hs0_clk_eq]
+  have hs0_clk : Tcp.step_clock mem s0 (effNow s now) = ok (effNow s now, s0) :=
+    TcpLayerStepClock.step_clock_at_clock mem hs0_clk_eq
   have hs0_owed : s0.owed = s.owed := heq0_stepped.1.trans (by rw [hsteppedEq])
   have hs0_owed_len : s0.owed_len = s.owed_len := heq0_stepped.2.2.1.trans (by rw [hsteppedEq])
   have hrowsSame0 : SameRows mem s0.rows s.rows :=
@@ -234,15 +234,18 @@ theorem arrive_synRecv_due_selected_plus {M Bf Rn Rw Ow : Type}
         hfind_after, hslot_after, rfl⟩
     have hnotEst : current.state ≠ .Established := by rw [htw]; exact conn.State.noConfusion
     have hneCl : current.state ≠ .Closed := by rw [htw]; exact conn.State.noConfusion
-    have hclk_if : (if effNow s now > after.clock then effNow s now else after.clock) =
-        effNow s now := by
-      rw [hafter_clk]; simp
+    have hclk_if : (if TcpLayerStepClock.clockAt (effNow s now) > after.clock then TcpLayerStepClock.clockAt (effNow s now)
+          else after.clock) = effNow s now :=
+      (TcpLayerStepClock.effNow_of_le after (effNow s now) (by
+        rw [hafter_clk]; exact TcpLayerStepClock.callTime_le _)).trans hafter_clk
     have hnot_tw_if : TcpLayerTopCloseSpec.isTimeWaitDue current
-        (if effNow s now > after.clock then effNow s now else after.clock) = false := by
+        (if TcpLayerStepClock.clockAt (effNow s now) > after.clock then TcpLayerStepClock.clockAt (effNow s now)
+          else after.clock) = false := by
       rw [hclk_if]; exact hnotTwDue
     have hnot_ut_if : ¬ (current.user_timeout_at.val < seq.FAR.val ∧
         current.user_timeout_at.val ≤
-          (if effNow s now > after.clock then effNow s now else after.clock).val) := by
+          (if TcpLayerStepClock.clockAt (effNow s now) > after.clock then TcpLayerStepClock.clockAt (effNow s now)
+          else after.clock).val) := by
       rw [hutFar]; intro h0; exact Nat.lt_irrefl _ h0.1
     have hunicast_b : DestinationUnicast (.Upward (.Transport proto dg)) := by
       intro p' d' s' d2' n' heq ha' hn'
@@ -322,8 +325,8 @@ theorem arrive_synRecv_due_selected_plus {M Bf Rn Rw Ow : Type}
     have hneCl : current.state ≠ .Closed := by rw [hsr1]; exact conn.State.noConfusion
     have hnotWakeVal : ¬ (current.timers.wake.val ≤ (effNow s now).val ∧
         current.timers.wake.val < seq.FAR.val) := fun hw => hnotWake ⟨hw.1, hw.2⟩
-    have hnotWakeMax : ¬ (current.timers.wake.val ≤ max (effNow s now).val after.clock.val ∧
-        current.timers.wake < seq.FAR) := by rw [hafter_clk, Nat.max_self]; exact hnotWake
+    have hnotWakeMax : ¬ (current.timers.wake.val ≤ max (Machines.callTime (effNow s now)) after.clock.val ∧
+        current.timers.wake < seq.FAR) := by rw [hafter_clk]; clock_max; exact hnotWake
     let metadata : CallsBelow Msg → Prop
       | .host (.segment source _ item) =>
           item.facts.returnRoute = none ∧
@@ -545,7 +548,7 @@ theorem arrive_synRecv_due_sent_plus {M Bf Rn Rw Ow : Type}
     (inputs : SynRecvDuePlusInputs mem laws config key s l h now) :
     SynRecvRoute mem laws config key s l h now
       (fun row => row.send.iss.val < row.send.max.val ∧
-        row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) := by
+        row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) := by
   refine arrive_synRecv_due_selected_plus H prepare inputs.prepareAfter
     (fun row => row.send.iss.val < row.send.max.val) ?_
   intro s0 cs l0 slot row reads rowsPlus selected rel steppedReads steppedRows nb due clock
@@ -572,10 +575,10 @@ theorem synRecv_due_arrive_plus {M Bf Rn Rw Ow : Type}
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (unsent : SynRecvRoute mem laws config key s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
-        (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)))
+        (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)))
     (inputs : SynRecvDuePlusInputs mem laws config key s l h now) :
     SynRecvRoute mem laws config key s l h now
-      (fun row => row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) := by
+      (fun row => row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
     hsy hign hfind hslot hsr hwake
   by_cases hsent : row.send.iss.val < row.send.max.val

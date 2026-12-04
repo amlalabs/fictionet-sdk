@@ -80,7 +80,7 @@ theorem arrive_open_with_synReceived_run {B E : Type}
           let (reply, row) ← arrive.Conn.arrive_open_general_with bR bM eR eM c sg bytes sack sackLen ce'
           match c.incarnation.send_cold.crossing with
           | .Awaited =>
-            let next ← arrive.Conn.crossing_syn_ack bR bM eR eM row sg decoded.options.window_scale
+            let next ← arrive.Conn.crossing_syn_ack bR bM eR eM row sg
             ok (reply, next)
           | .Settled => ok (reply, row)
           | .Arrived => ok (reply, row)) ∧
@@ -101,14 +101,14 @@ theorem arrive_open_with_synReceived_run {B E : Type}
         if (match conn.State.SynReceived, c.incarnation.send_cold.crossing with
             | .SynReceived, .Awaited => true
             | _, _ => false) then
-          let next ← arrive.Conn.crossing_syn_ack bR bM eR eM row sg decoded.options.window_scale
+          let next ← arrive.Conn.crossing_syn_ack bR bM eR eM row sg
           ok (reply, next)
         else ok (reply, row)) =
       (do
         let (reply, row) ← run
         match c.incarnation.send_cold.crossing with
         | .Awaited =>
-          let next ← arrive.Conn.crossing_syn_ack bR bM eR eM row sg decoded.options.window_scale
+          let next ← arrive.Conn.crossing_syn_ack bR bM eR eM row sg
           ok (reply, next)
         | .Settled => ok (reply, row)
         | .Arrived => ok (reply, row)) := by
@@ -161,7 +161,7 @@ variable {B E : Type}
 
 private theorem crossing_options_total (lw : PoolProofs.Lawful bR bM)
     (c : conn.Conn B E) (sg : arrive.Seg) (windowScale : Option U8) :
-    ∃ row, arrive.Conn.crossing_syn_ack bR bM eR eM c sg windowScale = ok row := by
+    ∃ row, arrive.Conn.crossing_syn_ack bR bM eR eM c sg = ok row := by
   by_cases marked : c.incarnation.send_cold.crossing = .Arrived
   · have hasRun (bit : U8) : arrive.has sg.flags bit = ok ((sg.flags &&& bit) != 0#u8) := by
       unfold arrive.has; simp only [lift, bind_ok]
@@ -184,7 +184,7 @@ private theorem crossing_options_total (lw : PoolProofs.Lawful bR bM)
       simp only [scale, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
         capacity, shiftRun, clamp] <;>
       exact refreshed _
-  · exact ⟨c, TcpLayerArrive.crossing_syn_ack_inactive bR bM eR eM c sg windowScale marked⟩
+  · exact ⟨c, TcpLayerArrive.crossing_syn_ack_inactive bR bM eR eM c sg marked⟩
 
 private theorem has_saved_readback (state : conn.ReopenState) :
     conn.ReopenState.has_saved state = ok state.saved.isSome := by

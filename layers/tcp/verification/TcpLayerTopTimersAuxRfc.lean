@@ -474,11 +474,11 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
     -- R1Ok
     · exact r1Ok_snoc_nonSend cfg a tr e (hne_sent) hR1
     -- R2Ok
-    · refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
+    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
       · have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent z n)
         rw [List.getElem?_append_left hjlt] at hj
-        rw [List.take_append_of_le_length (by omega)] at hss hout hr2 ⊢
-        exact hR2.1 j z n hj hss y hocc hout r2 hr2
+        rw [List.take_append_of_le_length (by omega)] at hss hout hsa hr2 ⊢
+        exact hR2.1 j z n hj hss y hocc hout hsa r2 hr2
       · by_cases hilt : i < tr.length
         · rw [List.getElem?_append_left hilt] at hi
           rw [List.take_append_of_le_length (by omega)] at heo hr2 hreach hpa

@@ -705,7 +705,7 @@ theorem path_mtu_preserves_floor {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     {row row' : conn.Conn B E} (mtu : U32) (quoted_total_len quoted_ihl_bytes : U16)
     (h : icmp.Conn.path_mtu bR bM eR eM row mtu quoted_total_len quoted_ihl_bytes = ok row')
-    (floor : 12 < row.send_cold.path_mss.val) : 12 < row'.send_cold.path_mss.val := by
+    (floor : 27 < row.send_cold.path_mss.val) : 27 < row'.send_cold.path_mss.val := by
   obtain ⟨after, run, outcome⟩ :=
     path_mtu_exact_with_floor bR bM eR eM row mtu quoted_total_len quoted_ihl_bytes
   rw [h] at run
@@ -714,7 +714,7 @@ theorem path_mtu_preserves_floor {B E : Type}
   · rwa [unchanged.1]
   · obtain ⟨pmss, _, _, _, path, _, _, _, _, _, _, _, _, shape⟩ := write
     rw [shape]
-    change 12 < pmss.val
+    change 27 < pmss.val
     rw [path]
     omega
 

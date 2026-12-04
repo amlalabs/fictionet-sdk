@@ -97,12 +97,12 @@ theorem crossing_ecn_choice {p : Prop} [Decidable p] {ag a : conn.Agreed} {e es 
 
 #print axioms crossing_ecn_choice
 
-/-- `crossing_syn_ack` settles the crossing and updates window scaling,
-ECN and the cold mask. The cold mask keeps its deferred bits and stays
+/-- `crossing_syn_ack` settles the crossing and updates ECN and the cold mask (a Window Scale
+option on the crossed SYN,ACK is not taken: rfc/tcp/DEVIATIONS.md). The cold mask keeps its deferred bits and stays
 sound. -/
 theorem crossing_syn_ack_arrived_frame (c c' : conn.Conn B E) (sg : arrive.Seg)
-    (ws : Option U8) (arrived : c.incarnation.send_cold.crossing = .Arrived)
-    (h : arrive.Conn.crossing_syn_ack iR iM eR eM c sg ws = ok c') :
+    (arrived : c.incarnation.send_cold.crossing = .Arrived)
+    (h : arrive.Conn.crossing_syn_ack iR iM eR eM c sg = ok c') :
     c'.generation = c.generation ∧ c'.ends = c.ends ∧ c'.state = c.state ∧ c'.now = c.now ∧
       c'.reports = c.reports ∧ c'.retrans = c.retrans ∧ c'.owes = c.owes ∧
       c'.ack_owed = c.ack_owed ∧ c'.reopen = c.reopen ∧
@@ -115,8 +115,6 @@ theorem crossing_syn_ack_arrived_frame (c c' : conn.Conn B E) (sg : arrive.Seg)
   obtain ⟨b2, -, h⟩ := bind_ok_inv h
   obtain ⟨b3, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨a, es⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨sc, b6⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨i2, i3, s3⟩, -, h⟩ := bind_ok_inv h
   obtain ⟨e, sound, deferred⟩ := refresh_frame iR iM eR eM _ _ h
   exact ⟨(congrArg (·.generation) e).trans rfl, (congrArg (·.ends) e).trans rfl,
     (congrArg (·.state) e).trans rfl, (congrArg (·.now) e).trans rfl,
@@ -135,9 +133,9 @@ row with only what it owes changed), then `crossing_syn_ack`: against the row
 theorem crossing_final_frame {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {c c1 c' : conn.Conn B E} {sg : arrive.Seg} {ws : Option U8}
+    {c c1 c' : conn.Conn B E} {sg : arrive.Seg}
     (hrow : NonProcRow (crossingMarked c) c1)
-    (hfin : arrive.Conn.crossing_syn_ack iR iM eR eM c1 sg ws = ok c') :
+    (hfin : arrive.Conn.crossing_syn_ack iR iM eR eM c1 sg = ok c') :
     c'.generation = c.generation ∧ c'.ends = c.ends ∧ c'.state = c.state ∧ c'.now = c.now ∧
       c'.reports = c.reports ∧ c'.retrans = c.retrans ∧ c'.reopen = c.reopen ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -146,7 +144,7 @@ theorem crossing_final_frame {B E : Type}
   have arrived : c1.incarnation.send_cold.crossing = .Arrived :=
     (congrArg (·.incarnation.send_cold.crossing) e).trans rfl
   obtain ⟨g, en, st, nw, rp, rt, ow, ak, ro, df, snd, -⟩ :=
-    crossing_syn_ack_arrived_frame iR iM eR eM c1 c' sg ws arrived hfin
+    crossing_syn_ack_arrived_frame iR iM eR eM c1 c' sg arrived hfin
   exact ⟨g.trans ((congrArg (·.generation) e).trans rfl), en.trans ((congrArg (·.ends) e).trans rfl),
     st.trans ((congrArg (·.state) e).trans rfl), nw.trans ((congrArg (·.now) e).trans rfl),
     rp.trans ((congrArg (·.reports) e).trans rfl), rt.trans ((congrArg (·.retrans) e).trans rfl),
@@ -269,7 +267,7 @@ def SynRecvCrossingStepOk : Prop :=
     CrossingTimestampOutcome { row with now := eff } c1 sg (arrOf srcA dstA segIn seg).arrival reply →
     arrive.Conn.crossing_syn_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg decoded.options.window_scale = ok c' →
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg = ok c' →
     (row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
       row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
@@ -343,7 +341,7 @@ theorem synRecv_crossing_arm_taken (stepOk : SynRecvCrossingStepOk) :
       hRel hR hRows hNB hDue hslot hft hcs_nm hm hxt hb
       (fun _ h0 => by cases h0) (fun _ _ h0 => by cases h0) (fun _ h0 => by cases h0)
       (by simp) (fun n hn => by simp [hn]) hlog.reads rfl hlog.syns hlog.acks
-      (by show s2.clock.val = max now.val s.clock.val; rw [F.clock2]; exact F.eff_eq)
+      (by show s2.clock.val = max (callTime now) s.clock.val; rw [F.clock2]; exact F.eff_eq)
       F.owed F.owed_start F.owed_len F.key_eq F.turn
       (by
         show (c'.reports.pending || s2.reports_owed) =

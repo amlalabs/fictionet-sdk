@@ -1,5 +1,6 @@
 import TcpLayerTopStreamClosed
 import TcpLayerTopHandshakeSynRecvToListen
+import TcpLayerTopFrameNoTuple
 
 /-! # A passive SYN-RECEIVED back to LISTEN: the LISTEN row matches the next log
 
@@ -210,115 +211,61 @@ theorem listenRow_match_of {Bf Rn : Type}
   have hst' : (listenRow row rs).state = .Listen := rfl
   have hnft : ¬ HasFourTuple (listenRow row rs).state := by rw [hst']; exact id
   have hss := hm.settings_sync
-  refine
-    { in_names := hnames
-      not_ended := by rw [hproto]; rfl
-      not_awaiting_rst := by rw [hproto]; rfl
-      not_pending_abort := by rw [hproto]; rfl
-      no_abort_call := ?_
-      no_owed_rst := by rw [hproto]; intro o ho; simp [owedReplies, withPrefix, withPrefixAux] at ho
-      no_pending_obl := by rw [hlog, hd_agreed, hd_start]; exact hnp
-      sent_le_now := by intro t _; rw [hproto]; rfl
-      pair_eq := fun h => absurd h hnft
-      phase_eq := by rw [hproto, hd_agreed]; rfl
-      listening_eq := by rw [hlog]; exact hlistening
-      listen_sync := fun _ => ⟨by rw [hlog]; exact hlistens, by rw [hlog]; exact hlistening, hproto,
-        hawait, by rw [hlog]; exact hall, fun y hy => by rw [hd_own] at hy; simp at hy⟩
-      syn_sent_syns := fun h => by cases h
-      syn_recv_passive := fun h => by cases h
-      syn_recv_reopened := fun h => by cases h
-      syn_recv_not_resumed := fun h => by cases h
-      syn_recv_crossing_offer := fun h _ => by cases h
-      syn_recv_listen_carried := fun h => by cases h
-      agreed_scaling_sync := fun h => absurd h hnft
-      agreed_sack_sync := fun h => absurd h hnft
-      repair_sack_sync := fun h => absurd h hnft
-      live_sync := fun h => absurd h hnft
-      state_sync := fun h => absurd h hnft
-      fin_called_iff := fun h => absurd h hnft
-      fin_in_closing := fun h => by rcases h with h | h | h | h | h <;> cases h
-      fin_sent_iff := fun h => absurd h hnft
-      snd_sync := fun h => absurd h hnft
-      unsent_syn_no_syns := fun h => absurd h hnft
-      rcv_sync := fun h => absurd h hnft
-      rx_ack_window_sync := fun h => absurd h hnft
-      rx_urgent_sync := fun h => absurd h hnft
-      early_above_next := fun h => absurd h hnft
-      kept_fin_backed := fun h => absurd h hnft
-      rx_urgent_floor := fun h => absurd h hnft
-      crossing_offers := fun h => absurd h hnft
-      agreed_sync := fun h => absurd h hnft
-      our_syns_ws := by rw [hproto]; intro _ s1 hs1; simp [ourSyns, txs] at hs1
-      ts_sync := fun h => absurd h hnft
-      settings_sync := ?_
-      cong_sync := fun h => absurd h hnft
-      cubic_sync := fun h => absurd h hnft
-      ecn_sync := fun h => absurd h hnft
-      owed_sync := fun h => absurd h hnft
-      receive_mss_ok := fun h => absurd h hnft
-      path_room := fun e he => by rw [hproto] at he; cases he
-      early_fin_below_edge := fun h => absurd h hnft
-      syn_sent_edge := fun h => by cases h
-      syn_ack_ts_stamps := fun h => absurd h hnft
-      syn_unacked_fin_sent := fun h => absurd h hnft
-      syn_unacked_syn_acks := fun h => absurd h hnft
-      syn_ack_ts_offer := fun h => absurd h hnft
-      stream_closed := StreamClosed.of_noCongEntries (by
-        rw [hlog]
-        intro e he
-        have hok := hall e he
-        cases e <;> first
-          | exact (show False from hok).elim
-          | exact ⟨(by intro _ _ h; cases h), (by intro _ _ h; cases h)⟩) (by
-        rw [hlog]
-        intro e he t heq
-        subst heq
-        exact (show False from hall _ he).elim)
-      unacked_rx_le := fun h => absurd h hnft
-      syn_unacked_no_text := fun h => absurd h hnft
-      syn_ack_peer_sync := fun h => absurd h hnft
-      ecn_setup_syn_ack := fun h => absurd h hnft
-      urgent_sync := fun h => absurd h hnft
-      alive_sync := fun h => absurd h hnft
-      ack_allowance_sync := fun h => absurd h hnft
-      ack_owed_read := fun h => absurd h hnft
-      ack_timer_unacked := fun h => absurd h hnft
-      syn_probe_unanswered := fun h => absurd h hnft
-      tw_una_max := fun h => False.elim (hnft (by rw [h]; trivial))
-      tw_probe_clear := fun h => False.elim (hnft (by rw [h]; trivial))
-      tw_retransmit_clear := fun h => False.elim (hnft (by rw [h]; trivial))
-      settings_reads := by
-        have defaultsRead :
-            Settings.read {} (entries (listenCarried inc.agreed inc.log)) =
-              Settings.read {} (entries inc.log) :=
-          listenCarried_read {} inc.agreed inc.log
-        have configuredRead :
-            settingsNow tcpEndpointConfig (entries (listenCarried inc.agreed inc.log)) =
-              settingsNow tcpEndpointConfig (entries inc.log) :=
-          listenCarried_read _ inc.agreed inc.log
-        obtain ⟨offer, limit, interval⟩ := hm.settings_reads
-        rw [hlog]
-        exact ⟨offer.trans (congrArg Settings.timestamps defaultsRead).symm,
-          limit.trans (congrArg Settings.challengeLimit configuredRead).symm,
-          interval.trans (congrArg Settings.challengeIntervalMs configuredRead).symm⟩
-      probe_at_sync := (by
-        have hfar := TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync (Or.inr hst)
-        exact TcpLayerTopFrame.probeAt_far hfar)
-      retrans_sync := fun h => absurd h hnft
-      rto_sync := fun h => absurd h hnft
-      retrans_timer_ge_lastSend := fun h => absurd h hnft
-      last_send_rto := fun h => absurd h hnft
-      karn_sync := fun h => absurd h hnft
-      sent_before := fun h => absurd h hnft
-      written_eq := fun h => absurd h hnft
-      send_buf_bytes := fun h => absurd h hnft
-      recv_buf_bytes := fun h => absurd h hnft
-      recv_early_bytes := fun h => absurd h hnft }
-  · rw [hlog, List.any_eq_false]
+  refine TcpLayerTopFrame.rowMatchesInc_of_noTuple hnft fun f hg hoff => ?_
+  rw [hst'] at hoff
+  cases f <;> try (first | exact absurd hg (by decide) | exact absurd hoff (by decide))
+  all_goals dsimp only [TcpLayerTopFrame.Fld.holds]
+  case in_names => exact hnames
+  case not_ended => rw [hproto]; rfl
+  case not_awaiting_rst => rw [hproto]; rfl
+  case not_pending_abort => rw [hproto]; rfl
+  case no_owed_rst =>
+    rw [hproto]; intro o ho; simp [owedReplies, withPrefix, withPrefixAux] at ho
+  case no_pending_obl => rw [hlog, hd_agreed, hd_start]; exact hnp
+  case sent_le_now => intro t _; rw [hproto]; rfl
+  case phase_eq => rw [hproto, hd_agreed]; rfl
+  case listening_eq => rw [hlog]; exact hlistening
+  case listen_sync =>
+    exact fun _ => ⟨by rw [hlog]; exact hlistens, by rw [hlog]; exact hlistening, hproto,
+      hawait, by rw [hlog]; exact hall, fun y hy => by rw [hd_own] at hy; simp at hy⟩
+  case our_syns_ws => rw [hproto]; intro _ s1 hs1; simp [ourSyns, txs] at hs1
+  case path_room => intro e he; rw [hproto] at he; cases he
+  case stream_closed =>
+    exact StreamClosed.of_noCongEntries (by
+      rw [hlog]
+      intro e he
+      have hok := hall e he
+      cases e <;> first
+        | exact (show False from hok).elim
+        | exact ⟨(by intro _ _ h; cases h), (by intro _ _ h; cases h)⟩) (by
+      rw [hlog]
+      intro e he t heq
+      subst heq
+      exact (show False from hall _ he).elim)
+  case settings_reads =>
+    have defaultsRead :
+        Settings.read {} (entries (listenCarried inc.agreed inc.log)) =
+          Settings.read {} (entries inc.log) :=
+      listenCarried_read {} inc.agreed inc.log
+    have configuredRead :
+        settingsNow tcpEndpointConfig (entries (listenCarried inc.agreed inc.log)) =
+          settingsNow tcpEndpointConfig (entries inc.log) :=
+      listenCarried_read _ inc.agreed inc.log
+    obtain ⟨offer, limit, interval⟩ := hm.settings_reads
+    rw [hlog]
+    exact ⟨offer.trans (congrArg Settings.timestamps defaultsRead).symm,
+      limit.trans (congrArg Settings.challengeLimit configuredRead).symm,
+      interval.trans (congrArg Settings.challengeIntervalMs configuredRead).symm⟩
+  case probe_at_sync =>
+    have hfar := TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync (Or.inr hst)
+    exact TcpLayerTopFrame.probeAt_far hfar
+  case no_abort_call =>
+    rw [hlog, List.any_eq_false]
     intro e he
     simp only [Bool.not_eq_true]
     exact lc_entry (hall e he)
-  · rw [hlog, nagleOn_listenCarried, cubicOn_listenCarried, r2Now_listenCarried,
+  case settings_sync =>
+    rw [hlog, nagleOn_listenCarried, cubicOn_listenCarried, r2Now_listenCarried,
       userTimeoutNow_listenCarried, keepAliveNow_listenCarried, reportsOn_listenCarried,
       diffservNow_listenCarried, ttlNow_listenCarried]
     obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, _⟩ := hss

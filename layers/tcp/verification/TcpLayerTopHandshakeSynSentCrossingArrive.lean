@@ -627,9 +627,9 @@ theorem arrive_synSent_crossing {M Bf Rn Rw Ow : Type}
   rw [pair] at remoteAddr localAddr pairNetwork
   obtain ⟨nativeClock, _, nativeTime, _, _⟩ :=
     TcpLayerStepClock.step_clock_spec mem base effective
-  have clockAtMax : nativeClock.val = max effective.val base.clock.val :=
+  have clockAtMax : nativeClock.val = max (callTime effective) base.clock.val :=
     nativeTime.trans (Nat.max_comm _ _)
-  have callTime : nativeClock.val = t := by
+  have nativeAt : nativeClock.val = t := by
     rw [clockAtMax, baseRel.clock_inv.clock_eq]
     exact clock
   let x : Rx := crossingRx { row with now := nativeClock } t (tcpOcts bytes.val)
@@ -676,7 +676,7 @@ theorem arrive_synSent_crossing {M Bf Rn Rw Ow : Type}
   have quietAtClock : ¬ (row.timers.wake ≤ nativeClock ∧ row.timers.wake < seq.FAR) := by
     rintro ⟨due, finite⟩
     have dueTime : row.timers.wake.val ≤ nativeClock.val := due
-    rw [callTime] at dueTime
+    rw [nativeAt] at dueTime
     exact quiet ⟨dueTime, finite⟩
   have nativeFind : Tcp.find_for mem { base with clock := nativeClock } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_) :=
@@ -835,7 +835,7 @@ theorem arrive_synSent_crossing {M Bf Rn Rw Ow : Type}
     intro e member te recorded
     have before := baseRel.clock_inv.host_time_le e member te recorded
     show te ≤ t
-    rw [← callTime, clockAtMax]
+    rw [← nativeAt, clockAtMax]
     exact Nat.le_trans before (Nat.le_max_right _ _)
   have readsAfter := crossing_hostReads (m := m)
     (hzero := ((records at_ row slot).last inc last).2.1.syn_sent state |>.bytes_zero) a' reads matched.in_names list pairNetwork
@@ -844,7 +844,7 @@ theorem arrive_synSent_crossing {M Bf Rn Rw Ow : Type}
     (by show spec.isInitialSyn = true; simp [Segment.isInitialSyn, specSynOn, specAckOff])
     rfl ports dispatch challenge agreedOk receive
   have rowClauses := rowOk (x := x) (m := m) baseRel reads rows notBefore due records slot state sent list matched
-    (by rw [clockAtMax]; exact Nat.le_max_right _ _) oldClock callTime.symm quietAtClock decode
+    (by rw [clockAtMax]; exact Nat.le_max_right _ _) oldClock nativeAt.symm quietAtClock decode
     segment received header optionsRep rfl rfl ports arrival
     (controls hb addresses netRead datagram decode) reverseNetwork pairNetwork agreedOk receive count atRow other
   let afterHost : Tcp M Bf Rn Rw Ow :=

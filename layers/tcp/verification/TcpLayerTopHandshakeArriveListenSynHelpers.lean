@@ -220,7 +220,7 @@ theorem latest_append_eq_clock {receiveBytes : Usize} {key : Std.Array U8 32#usi
     have ht_ev : r.time ev = some (r.clock l now) := ht
     simp only [Rfc.latest, ht_ev, Option.getD_some, Nat.max_zero]
   rw [hsing]
-  show max (r.latest l) (max now.val (r.latest l)) = max now.val (r.latest l)
+  show max (r.latest l) (max (callTime now) (r.latest l)) = max (callTime now) (r.latest l)
   omega
 
 theorem rtoAfter_listen_syn {M : Type} {bound : conn.Bound} (p : RtoProfile) (a : Agreed)

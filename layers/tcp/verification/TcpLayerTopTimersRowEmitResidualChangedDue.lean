@@ -232,7 +232,7 @@ theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
       | [] => absurd h hne
       | r :: _ => ⟨r, List.mem_cons_self ..⟩
     have how : row'.owes = row.owes := by
-      rcases hrm'.owed_sync hft' r hr with ⟨_, _, hao, _⟩ | ⟨_, hao⟩ | ⟨_, hni⟩
+      rcases hrm'.owed_sync hft' r hr with ⟨_, _, hao, _⟩ | ⟨_, hao, -⟩ | ⟨_, hni⟩
       · exact hpost.owes_kept (Or.inl hao)
       · exact hpost.owes_kept (Or.inl hao)
       · exact hpost.owes_kept (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hni))))))

@@ -512,9 +512,9 @@ theorem waiting_rowMatchesInc
     intro four r0 hr0
     have hprotoEq : inc'.proto = inc.proto := hproto'
     rw [hprotoEq] at hr0
-    rcases hm.owed_sync four r0 hr0 with ⟨n, rfl, ha, hle'⟩ | ⟨rfl, ha⟩ | ⟨rfl, hnx⟩
+    rcases hm.owed_sync four r0 hr0 with ⟨n, rfl, ha, hle'⟩ | ⟨rfl, ha, next, una, none, iss⟩ | ⟨rfl, hnx⟩
     · exact Or.inl ⟨n, rfl, hwf.ack_owed_mono ha, hle'⟩
-    · exact Or.inr (Or.inl ⟨rfl, hwf.ack_owed_mono ha⟩)
+    · exact Or.inr (Or.inl ⟨rfl, hwf.ack_owed_mono ha, next, una, hwf.resend.trans none, iss⟩)
     · exact Or.inr (Or.inr ⟨rfl, hnx⟩)
   case alive_sync =>
     simp only [Fld.holds, hwf.state, hwf.send, hwf.probe_answered, hwf.idle,

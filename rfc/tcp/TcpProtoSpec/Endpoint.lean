@@ -4148,10 +4148,17 @@ expires the connection is closed in the response to that expiry
 (`inResponse`). RFC 9293 §3.8.6.1: "As long as the
 receiving TCP peer continues to send acknowledgments in response to the
 probe segments, the sending TCP peer MUST allow the connection to stay open
-(MUST-37)", so answered probes do not close it. -/
+(MUST-37)", so answered probes do not close it.
+
+The first <SYN,ACK> is not a transmission of the SYN (as in `R1Ok` and
+`RetransmitTimingOk`): the <SYN,ACK> that answers a crossing SYN (§3.10.7.3,
+"form a SYN,ACK segment ... and send it") goes whatever R2 says, and the
+connection closes at the next expiry. -/
 def R2Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   (∀ j z n, tr[j]? = some (.sent z n) → streamSend a (proj (tr.take j)) z.seg = true →
     ∀ y, occupies z.seg y = true → outstanding (sndState a (proj (tr.take j))) y = true →
+    ¬ (z.seg.isSynAck = true ∧ (sndState a (proj (tr.take j))).iss = some y ∧
+      (ourSyns (proj (tr.take j))).any (·.isSynAck) = false) →
     ∀ r2, (thresholds cfg a (tr.take j) y).2 = some r2 →
       (match r2 with
        | .count n => (effectiveTransmissions a (tr.take j) y).1 < n

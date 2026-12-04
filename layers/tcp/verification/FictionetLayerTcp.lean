@@ -14,6 +14,7 @@ public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_RecvCold
 public import FictionetLayerTcp.Groups.conn_Receiving
 public import FictionetLayerTcp.Groups.conn_PartialAck
+public import FictionetLayerTcp.Groups.conn_FirstSynAck
 public import FictionetLayerTcp.Groups.conn_Crossing
 public import FictionetLayerTcp.Groups.conn_SynTimestampOffer
 public import FictionetLayerTcp.Groups.conn_Fin
@@ -177,6 +178,7 @@ public import FictionetLayerTcp.Groups.arrive_Step_Insts_CoreMarkerStructuralPar
 public import FictionetLayerTcp.Groups.arrive_Step_Insts_CoreCmpPartialEqStep_eq
 public import FictionetLayerTcp.Groups.arrive_Step_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_ack
+public import FictionetLayerTcp.Groups.arrive_Conn_first_syn_ack_owed
 public import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
 public import FictionetLayerTcp.Groups.assemble_Run_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.assemble_Run_Insts_CoreMarkerStructuralPartialEq
@@ -231,6 +233,9 @@ public import FictionetLayerTcp.Groups.conn_SynTimestampOffer_Insts_CoreCmpParti
 public import FictionetLayerTcp.Groups.conn_Crossing_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.conn_Crossing_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.conn_Crossing_Insts_CoreCmpPartialEqCrossing_eq
+public import FictionetLayerTcp.Groups.conn_FirstSynAck_Insts_CoreCloneClone_clone
+public import FictionetLayerTcp.Groups.conn_FirstSynAck_Insts_CoreMarkerStructuralPartialEq
+public import FictionetLayerTcp.Groups.conn_FirstSynAck_Insts_CoreCmpPartialEqFirstSynAck_eq
 public import FictionetLayerTcp.Groups.conn_Nagle_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.conn_Nagle_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.conn_Nagle_Insts_CoreCmpPartialEqNagle_eq
@@ -393,7 +398,7 @@ public import FictionetLayerTcp.Groups.memory_Layout
 public import FictionetLayerTcp.Groups.memory_Arenas
 public import FictionetLayerTcp.Groups.memory_sat_mul_usize
 public import FictionetLayerTcp.Groups.memory_Config
-public import FictionetLayerTcp.Groups.Tcp_step_clock
+public import FictionetLayerTcp.Groups.seq_clock_at
 public import FictionetLayerTcp.Groups.bound_to
 public import FictionetLayerTcp.Groups.Match
 public import FictionetLayerTcp.Groups.bound_to_peer

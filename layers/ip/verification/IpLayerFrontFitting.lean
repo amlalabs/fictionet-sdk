@@ -59,7 +59,8 @@ theorem ipInv_with_now {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
-    (hinv : IpInv mem c e4 e6 g4 g6 s q) (now' : U64) (hge : s.host.now.val ≤ now'.val) :
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) (now' : U64) (hge : s.host.now.val ≤ now'.val)
+    (hlt : now'.val < U64.max) :
     IpInv mem c e4 e6 g4 g6 { s with host := { s.host with now := now' } } q :=
   { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
     pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
@@ -68,7 +69,7 @@ theorem ipInv_with_now {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     last6 := hinv.last6, reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok,
     owed := hinv.owed, icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize,
     owedOk := hinv.owedOk, limit := hinv.limit, limit4 := hinv.limit4,
-    limitNow := Nat.le_trans hinv.limitNow hge, paths := hinv.paths,
+    limitNow := ⟨Nat.le_trans hinv.limitNow.1 hge, hlt⟩, paths := hinv.paths,
     sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
     frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
 
@@ -328,7 +329,7 @@ theorem front_fitting_loop_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
 /-- `Host.settle_owed` at `now` from `s` and the records `q`: `Fitted` for the
 drops at `t`, the host left with the ring `i'` and its clock ticked to
-`max now s.host.now` exactly when something was dropped, and the invariant
+`max (callNow now) s.host.now` exactly when something was dropped, and the invariant
 kept. -/
 theorem settle_owed_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -339,7 +340,7 @@ theorem settle_owed_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       Host.settle_owed mem s.host now = ok { s.host with icmp := i', now := n' } ∧
       Fitted mem c e4 e6 g4 g6 s q t i' q' drops ∧
       (drops = [] → n' = s.host.now) ∧
-      (drops ≠ [] → n'.val = max now.val s.host.now.val) ∧
+      (drops ≠ [] → n'.val = max (min now.val (U64.max - 1)) s.host.now.val) ∧
       IpInv mem c e4 e6 g4 g6 { s with host := { s.host with icmp := i', now := n' } } q' := by
   obtain ⟨o, i', q', drops, hloop, hft⟩ := front_fitting_loop_spec mem c e4 e6 g4 g6 t q.owed s q rfl hinv
   have hff : icmp.Icmp.front_fitting mem s.host.icmp s.host.pmtu6 s.host.payload_max.2 = ok (o, i') := by
@@ -370,14 +371,14 @@ theorem settle_owed_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       intro he; rw [he] at this; omega
     obtain ⟨eff, h1, htick, heff, hh1⟩ := host_tick_val mem { s.host with icmp := i' } now
     subst hh1
-    have heff' : eff.val = max now.val s.host.now.val := by rw [heff]; exact Nat.max_comm _ _
+    have heff' : eff.val = max (min now.val (U64.max - 1)) s.host.now.val := by rw [heff]; exact Nat.max_comm _ _
     refine ⟨i', eff, q', drops, ?_, hft, fun h => absurd h hd, fun _ => heff', ?_⟩
     · rw [hbody, hne]
       simp only [↓reduceIte]
       rw [htick, bind_ok]
       rfl
     · have hge : s.host.now.val ≤ eff.val := by rw [heff']; exact Nat.le_max_right _ _
-      exact IpLayerV4.ipInv_with_now hft.inv eff hge
+      exact IpLayerV4.ipInv_with_now hft.inv eff hge (by have := hinv.limitNow.2; omega)
 
 /-- Owing more behind a queue whose settled rest is non-empty leaves a
 non-empty settled rest. -/

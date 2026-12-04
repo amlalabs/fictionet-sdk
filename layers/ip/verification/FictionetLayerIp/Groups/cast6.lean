@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
 public import FictionetCore.Groups.layer_PairRefusal
+public import FictionetCore.Groups.layer_call_time
 public import FictionetInterfaceDatagrams.Groups.Errored
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfaceDatagrams.Groups.PathNotice
@@ -75,18 +76,19 @@ def
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes))
   := do
+  let now1 ← fictionet_core.layer.call_time now
   match below with
   | fictionet_interface_packets.ToIp.Packet ii =>
     match ii with
     | fictionet_interface_packets.IpInput.Ipv4 bytes link =>
-      v4.arrive memoryMemoryInst self now link bytes
+      v4.arrive memoryMemoryInst self now1 link bytes
     | fictionet_interface_packets.IpInput.Ipv6 bytes multicast =>
       let h ←
         if self.host.routes6_len != 0#usize
-        then Host.set_now memoryMemoryInst self.host now
+        then Host.set_now memoryMemoryInst self.host now1
         else ok self.host
       let lc ← cast6 multicast
-      v6.arrive memoryMemoryInst { self with host := h } now lc bytes
+      v6.arrive memoryMemoryInst { self with host := h } now1 lc bytes
     | fictionet_interface_packets.IpInput.Failure _ =>
       ok (fictionet_core.layer.Arrival.Done, self)
   | fictionet_interface_packets.ToIp.Address _ =>

@@ -1,4 +1,5 @@
 import TcpLayerTopStreamClosed
+import TcpLayerTopSackNewest
 import TcpLayerTopHandshakeListenSynTrace
 import TcpLayerCalls
 import TcpLayerTopTimersEmitRow
@@ -13,6 +14,7 @@ import TcpLayerTopCloseHelpers
 import TcpLayerTopDataTake
 import TcpLayerTopTimersTickFrame
 import TcpLayerTopHandshakeArriveListenSynHelpers
+import TcpLayerTopPeerWsOffered
 
 /-! # TcpLayerTopHandshakeArriveListenSyn: RowMatchesInc for LISTEN + SYN to SYN-RECEIVED -/
 
@@ -388,36 +390,39 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
     simp [peerSyns, withPrefix, withPrefixAux, rxs, Event.rx?, rx, Rx.seg,
       Segment.isInitialSyn, Segment.isSynAck, Segment.isSyn, harr_arr.1, hsyn, hrst, hack]
   refine ⟨hproto', hinc'_ok, ?_⟩
-  exact
-    { in_names := by
+  refine TcpLayerTopFrame.rowMatchesInc_of_states [.SynReceived] (List.mem_singleton.mpr h1_st) ?_
+  fields_rest
+  case in_names =>
         rw [toHostLog_append, TcpLayerTopHandshakeHostLog.names_append]
         exact List.mem_append_left _ hrm.in_names
-      not_ended := by rw [hproto']; rfl
-      not_awaiting_rst := by rw [hproto']; simp [awaitingRstClose, lastRxTx, rx, Rx.seg, harr_arr.1, hrst]
-      not_pending_abort := by rw [hproto']; rfl
-      no_abort_call := by rw [hlog', List.any_append, hrm.no_abort_call]; rfl
-      no_owed_rst := fun reset impossible => by
+  case not_ended => rw [hproto']; rfl
+  case not_awaiting_rst => rw [hproto']; simp [awaitingRstClose, lastRxTx, rx, Rx.seg, harr_arr.1, hrst]
+  case not_pending_abort => rw [hproto']; rfl
+  case no_abort_call => rw [hlog', List.any_append, hrm.no_abort_call]; rfl
+  case no_owed_rst =>
+    exact fun reset impossible => by
         rw [hproto', replies] at impossible
         simp only [List.mem_cons, List.not_mem_nil, or_false, reduceCtorEq] at impossible
-      no_pending_obl := by rw [hlog', hreop_f']; exact hnop'
-      sent_le_now := fun time _ => by rw [hproto', hbytes0, hbytes0]
-      pair_eq := fun _ => hpair_ends
-      phase_eq := by
+  case no_pending_obl => rw [hlog', hreop_f']; exact hnop'
+  case sent_le_now =>
+    exact fun time _ => by rw [hproto', hbytes0, hbytes0]
+  case pair_eq =>
+    exact fun _ => hpair_ends
+  case phase_eq =>
         dsimp only [inc']
         rw [hproto', rowPhase, h1_st]
         simp [phase, established, sndState, withPrefix, withPrefixAux, sndStep, SndState.init,
           peerSyn, ourSyns, ourFinSeq, rxs, txs, Event.rx?, Event.tx?, rx, Rx.taken, Rx.seg,
           Segment.isSyn, harr_arr.1, hsyn, hrst]
-      listening_eq := by
+  case listening_eq =>
         rw [h1_st, hlog']
         unfold listening
         have hp_eq : proj (entries inc.log ++ [.received rx more]) = [.received rx] := by
           rw [← hlog']; exact hproto'
         rw [hp_eq]
         simp [peerSyn, rxs, Event.rx?, rx, Rx.taken, Rx.seg, Segment.isSyn, harr_arr.1, hsyn, hrst]
-      listen_sync := fun h => by rw [h1_st] at h; cases h
-      syn_sent_syns := fun h => by rw [h1_st] at h; cases h
-      syn_recv_passive := fun _ => by
+  case syn_recv_passive =>
+    exact fun _ => by
         rw [hproto', h2_op, hr_opened]
         have synFlag : rx.seg.isSyn = true := by
           simpa only [rx, Rx.seg, harr_arr.1, Segment.isSyn] using hsyn
@@ -426,11 +431,14 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           simp [List.find?_cons, synFlag, show rx.d.action = .process from rfl]
         rw [passiveOpen, firstPeer]
         exact ⟨fun _ => Or.inl rfl, fun _ => rfl⟩
-      syn_recv_reopened := fun _ reopened => False.elim (hnot_reop reopened)
-      syn_recv_crossing_offer := fun _ _ hpo => by
+  case syn_recv_reopened =>
+    exact fun _ reopened => False.elim (hnot_reop reopened)
+  case syn_recv_crossing_offer =>
+    exact fun _ _ hpo => by
         rw [hproto'] at hpo
         simp [passiveOpen, ourSyns, txs, Event.tx?] at hpo
-      syn_recv_not_resumed := fun _ => by
+  case syn_recv_not_resumed =>
+    exact fun _ => by
         rcases hstart with fresh | listen
         · change inc.start.isResumed = false
           rw [fresh]
@@ -438,7 +446,8 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         · change inc.start.isResumed = false
           rw [listen]
           rfl
-      syn_recv_listen_carried := fun _ _ _ => by
+  case syn_recv_listen_carried =>
+    exact fun _ _ _ => by
         have incarnationLog : inc'.log = inc.log ++ [.entry (.received rx more)] := by
           exact (List.append_assoc inc.carried inc.own [.entry (.received rx more)]).symm
         have incarnationAgreed : inc'.agreed = agreed' := rfl
@@ -459,9 +468,11 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
             inc.agreed agreed tcpEndpointConfig row.bound (entries inc.log)
             htr_old hproto0 hent_ok valid timestamps
             (fun address bound => localBound address (by rwa [h1_bound]))
-      agreed_scaling_sync := fun _ _ => by
+  case agreed_scaling_sync =>
+    exact fun _ _ => by
         rw [hproto', peerSyns_single]
-        refine ⟨by rw [h2_scaling, hws_iff]; simp, fun hon => ?_, fun hst_on => ?_⟩
+        refine ⟨by rw [h2_scaling, hws_iff, TcpLayerTopPeerWsOffered.peerWsOffered_singleton]; simp,
+          fun hon => ?_, fun hst_on => ?_⟩
         · obtain ⟨sh, hsh, hval⟩ := accept_syn_shift_on mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) { row with now := eff } row'
@@ -479,7 +490,8 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
             cases hv : seg.tsValues with
             | nil => rw [hv] at hts_oc; cases hts_oc
             | cons _ _ => simp [hv]
-      agreed_sack_sync := fun _ _ _ => by
+  case agreed_sack_sync =>
+    exact fun _ _ _ => by
         have hrx_seg : rx.seg = seg := harr_arr.1
         have hps : peerSyn inc'.proto = some rx := by
           rw [hproto']
@@ -494,11 +506,13 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         show _ ↔ rx.seg.hasSackPermitted = true
         rw [hrx_seg, ← hsp_oc]
         cases decoded.options.sack_permitted <;> simp [TcpSegmentRfc.isYes]
-      repair_sack_sync := fun _ =>
+  case repair_sack_sync =>
+    exact fun _ =>
         (accept_syn_retrans_and_repair _ _ _ _ (bufLaw laws) { row with now := eff } row'
           decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
           sg ends eff hlis hacc).2.2.2
-      live_sync := fun _ =>
+  case live_sync =>
+    exact fun _ =>
         ⟨by
           rw [hlog', hreop_f']
           unfold connectionLive
@@ -506,19 +520,20 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
             rw [← hlog']; exact hproto'
           rw [hp_eq, List.any_append, hopen_any]; rfl,
          fun h => by rw [h1_st] at h; cases h⟩
-      state_sync := fun _ => by
+  case state_sync =>
+    exact fun _ => by
         dsimp only [inc']
         rw [hproto', h1_st]
         exact ⟨by simp [timeWait, activeClose, ourFinSeq, withPrefix, withPrefixAux, txs, Event.tx?],
                by simp [closing, activeClose, ourFinSeq, withPrefix, withPrefixAux, txs, Event.tx?],
                by simp [lastAck, activeClose, ourFinSeq, withPrefix, withPrefixAux, txs, Event.tx?],
                by simp [ourFinAcked, ourFinSeq, txs, Event.tx?]⟩
-      fin_called_iff := fun _ => by
+  case fin_called_iff =>
+    exact fun _ => by
         rw [h1_fin, hlog', List.any_append, closeCall_false_of_listenClean hent_ok]
         simp [Entry.closeCall]
-      fin_in_closing := fun h => by
-        rw [h1_st] at h; rcases h with h | h | h | h | h <;> cases h
-      fin_sent_iff := fun _ => by
+  case fin_sent_iff =>
+    exact fun _ => by
         constructor
         · intro at' hf
           rw [h1_fin] at hf
@@ -526,8 +541,10 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         · intro _
           rw [hproto']
           rfl
-      snd_sync := fun _ hlt => by rw [h1_iss, h1_max] at hlt; omega
-      unsent_syn_no_syns := fun _ _ => by
+  case snd_sync =>
+    exact fun _ hlt => by rw [h1_iss, h1_max] at hlt; omega
+  case unsent_syn_no_syns =>
+    exact fun _ _ => by
         have hrx_seg : rx.seg = seg := harr_arr.1
         have hsyn_rx : rx.seg.isSyn = true := by rw [hrx_seg]; exact hsyn
         have hps : peerSyn inc'.proto = some rx := by
@@ -553,7 +570,8 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           rw [hsend_sync.2.2]
           unfold initialWl2
           rfl
-      rcv_sync := fun _ _ => by
+  case rcv_sync =>
+    exact fun _ _ => by
         refine ⟨{ next := rx.seg.header.seq + 1, queued := [], fin := none, finDone := false },
           ?_, hrnxt_u32.symm, h1_rfin.symm, (fun _ => (keptPeerFin_fresh row' marker).symm),
           ?_, ?_, ?_, ?_⟩
@@ -571,10 +589,12 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           cases member
         · intro position member
           cases member
-      rx_ack_window_sync := fun _ => by
+  case rx_ack_window_sync =>
+    exact fun _ => by
         rw [hproto', h2_hraw]
         simp [rxs, Event.rx?, rx, Rx.seg, harr_arr.1, hack]
-      rx_urgent_sync := fun _ _ _ => by
+  case rx_urgent_sync =>
+    exact fun _ _ _ => by
         dsimp only [inc']
         rw [hproto']
         have hru : rcvUpOffset agreed' [.received rx] = none := by
@@ -583,7 +603,8 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         rw [hru]
         exact ⟨fun _ => ⟨h2_urg, by rw [h2_rurg, h1_rnxt, h1_irs]⟩,
           fun _ h => by cases h⟩
-      agreed_sync := fun _ _ =>
+  case agreed_sync =>
+    exact fun _ _ =>
         ⟨by
           rw [h1_ends, hhen]
           dsimp only [inc', agreed']
@@ -594,9 +615,12 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           · exact h2,
          rfl, rfl, rfl, rfl,
          fun hest => by dsimp only [inc'] at hest; rw [hproto', hest_f] at hest; cases hest⟩
-      our_syns_ws := fun _ s1 hs1 => by rw [hproto'] at hs1; simp [ourSyns, txs, Event.tx?] at hs1
-      syn_unacked_syn_acks := fun _ _ _ _ s1 hs1 => by rw [hproto'] at hs1; simp [ourSyns, txs, Event.tx?] at hs1
-      stream_closed := StreamClosed.of_noCongEntries (by
+  case our_syns_ws =>
+    exact fun _ s1 hs1 => by rw [hproto'] at hs1; simp [ourSyns, txs, Event.tx?] at hs1
+  case syn_unacked_syn_acks =>
+    exact fun _ _ _ _ s1 hs1 => by rw [hproto'] at hs1; simp [ourSyns, txs, Event.tx?] at hs1
+  case stream_closed =>
+    exact StreamClosed.of_noCongEntries (by
         rw [hlog']
         intro e he
         rcases List.mem_append.1 he with h | h
@@ -611,7 +635,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         rcases List.mem_append.1 he with h | h
         · exact (show False from hent_ok _ h).elim
         · simp at h)
-      unacked_rx_le := by
+  case unacked_rx_le =>
         rw [hproto']
         intro _
         refine ⟨fun hs => (by rw [h1_st] at hs; cases hs), fun idx rx' q hlt hidx hn _ _ => ?_⟩
@@ -622,7 +646,8 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         simp only [List.take_zero] at hn
         rw [TcpLayerTopHandshakeListenSynTrace.needsAck_listen_syn _ _ rfl rfl] at hn
         cases hn
-      syn_ack_ts_offer := fun _ _ _ _ syn hpi => by
+  case syn_ack_ts_offer =>
+    exact fun _ _ _ _ syn hpi => by
         rw [hproto'] at hpi
         have hsyn_eq : syn = seg := by
           simp only [peerInitialSyn, rxs, List.filterMap_cons, List.filterMap_nil, Event.rx?,
@@ -649,10 +674,12 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           change _ = (row.settings.offer_timestamps && sg.stamps.isSome) at hs
           rw [hoff, hts] at hs
           cases hst : row'.agreed.stamps <;> rw [hst] at hs <;> exact hs
-      crossing_offers := fun _ _ hcr => by
+  case crossing_offers =>
+    exact fun _ _ hcr => by
         rw [hproto'] at hcr
         simp [crossingSyns, ourSyns, txs, Event.tx?] at hcr
-      ts_sync := fun _ hst_on => by
+  case ts_sync =>
+    exact fun _ hst_on => by
         obtain ⟨v, e_ts, hsg_st, hts_r, hts_at⟩ := h2_stamps hst_on
         have hts_opt_v : decoded.options.timestamps.map (fun ts => UInt32.ofNat ts.value.val) = some (UInt32.ofNat v.val) := by
           rw [hsg_stamps] at hsg_st
@@ -677,7 +704,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
             dsimp only [inc'] at htc; rw [hproto', hts_eq, Option.some.injEq] at htc; subst htc
             exact ⟨by rw [hts_r], by rw [h2_las, hrnxt_u32], by rw [hts_at, ht_eff],
               (fun h => by cases h), by rw [h2_las], by rw [h2_las]; exact h2_edge⟩⟩
-      settings_sync := by
+  case settings_sync =>
         obtain ⟨newNagle, newCubic, newR2, newTimeout, newKeep, newReports, newClass, newHop, newOpened⟩ := hset_snoc
         refine ⟨by rw [hlog', newNagle, h2_nag]; exact oldNagle,
           by rw [hlog', newCubic, h2_alg]; exact oldCubic,
@@ -689,9 +716,12 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           by rw [hlog', newClass, h2_tos]; exact oldClass,
           by rw [hlog', newHop, h2_hop]; exact oldHop,
           by rw [hlog', newOpened, h2_op]; exact oldOpened⟩
-      cong_sync := fun _ hest => by dsimp only [inc'] at hest; rw [hproto', hest_f] at hest; cases hest
-      cubic_sync := fun _ _ active => by rw [epoch] at active; cases active
-      ecn_sync := fun _ => by
+  case cong_sync =>
+    exact fun _ hest => by dsimp only [inc'] at hest; rw [hproto', hest_f] at hest; cases hest
+  case cubic_sync =>
+    exact fun _ _ active => by rw [epoch] at active; cases active
+  case ecn_sync =>
+    exact fun _ => by
         refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · intro h
           rw [hproto'] at h
@@ -714,9 +744,7 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         · intro h
           rw [h1_una, TcpLayerTier1.eceDataEnd_of_fin_none h1_fin, h1_max, h2_red] at h
           simp [seq.CYCLE] at h
-        · intro _
-          dsimp only
-          intro index received more read _ _ mayMark
+        · intro _ index received more read _ _ mayMark
           rw [hlog'] at read
           have boundary : index = (entries inc.log).length := by
             by_cases before : index < (entries inc.log).length
@@ -739,27 +767,26 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
           intro _ off hoff
           rw [hlog', TcpLayerTopInv.lro_snoc_received, lro_none_of_listenClean _ hent_ok] at hoff
           cases hoff
-      owed_sync := fun _ reply member => by
+  case owed_sync =>
+    exact fun _ reply member => by
         rw [hproto', replies] at member
         obtain rfl := List.mem_singleton.mp member
         exact Or.inr (Or.inr ⟨rfl, h1_nxt.trans h1_iss.symm⟩)
-      receive_mss_ok := fun _ => h2_rmss
-      early_fin_below_edge := fun _ _ => Or.inl marker
-      syn_sent_edge := fun h => by rw [h1_st] at h; cases h
-      syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_nil (by rw [hproto']; simp [ourSyns, txs, Event.tx?])
-      syn_unacked_fin_sent := fun _ _ closed => by
-        rw [h1_st] at closed
-        rcases closed with h | h <;> cases h
-      syn_unacked_no_text := fun _ _ closed => by
-        rw [h1_st] at closed
-        cases closed
-      syn_ack_peer_sync := fun _ _ _ => by
+  case receive_mss_ok =>
+    exact fun _ => h2_rmss
+  case early_fin_below_edge =>
+    exact fun _ _ => Or.inl marker
+  case syn_ack_ts_stamps =>
+    exact TcpLayerTopInv.syn_ack_ts_stamps_of_nil (by rw [hproto']; simp [ourSyns, txs, Event.tx?])
+  case syn_ack_peer_sync =>
+    exact fun _ _ _ => by
         refine ⟨rx, ?_, ?_⟩
         · rw [hproto']
           simp [peerSyn, rxs, Event.rx?, rx, Rx.seg, Segment.isSyn,
             harr_arr.1, hsyn, hrst]
         · exact hrnxt_u32
-      ecn_setup_syn_ack := fun _ enabled _ => by
+  case ecn_setup_syn_ack =>
+    exact fun _ enabled _ => by
         obtain ⟨eceRead, cwrRead⟩ := h2_ecn_flags enabled
         have eceBit : sg.flags.val.testBit 6 = true := by
           obtain ⟨value, read, trueIff, _⟩ := has_ok sg.flags arrive.ECE
@@ -781,14 +808,16 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         rw [hproto']
         simp [peerSyns, rxs, Event.rx?, rx, Rx.seg, Segment.isSyn,
           Segment.isInitialSyn, Segment.isEcnSetupSyn, harr_arr.1, hsyn, hrst, hack, ece, cwr]
-      path_room := by
+  case path_room =>
         intro event member time mtu kind
         rw [hproto'] at member
         obtain rfl := List.mem_singleton.mp member
         rcases kind with impossible | impossible <;> cases impossible
-      urgent_sync := fun _ => by
+  case urgent_sync =>
+    exact fun _ => by
         rw [hlog', urgentEndOffset_listen_syn hent_ok rx more]; exact h2_urga
-      alive_sync := fun _ =>
+  case alive_sync =>
+    exact fun _ =>
         ⟨by rw [h2_prb]; exact Nat.zero_le _,
          fun _ =>
           ⟨fun r0 hr0 => by
@@ -804,60 +833,69 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
          fun _ t0 ht0 => by
            dsimp only [inc'] at ht0; rw [hproto'] at ht0
            simp [lastKeepAliveTime, withPrefix, withPrefixAux] at ht0⟩
-      ack_owed_read := fun _ _ h => by rw [h1_ack_ow] at h; cases h
-      ack_allowance_sync := fun _ _ =>
+  case ack_owed_read =>
+    exact fun _ _ h => by rw [h1_ack_ow] at h; cases h
+  case ack_allowance_sync =>
+    exact fun _ _ =>
         ⟨by rw [h2_unack]; exact Nat.zero_le _,
          fun _ => h2_unack,
          fun h => by rw [h1_ack_ow] at h; cases h⟩
-      ack_timer_unacked := fun _ _ active => False.elim (active h1_ta)
-      syn_probe_unanswered := fun _ _ => h2_pa
-      tw_una_max := fun state => by rw [h1_st] at state; cases state
-      tw_probe_clear := fun state => by rw [h1_st] at state; cases state
-      tw_retransmit_clear := fun state => by rw [h1_st] at state; cases state
-      settings_reads := by
+  case ack_timer_unacked =>
+    exact fun _ _ active => False.elim (active h1_ta)
+  case syn_probe_unanswered =>
+    exact fun _ _ => h2_pa
+  case settings_reads =>
         obtain ⟨e1, e2, e3⟩ := settingsReads_append_noSettings inc.agreed inc'.agreed
           inc.start.isReopened inc'.start.isReopened (entries inc.log) [.received rx more]
           (by simp [Entry.setting])
         rw [hlog', e1, e2, e3, keepSettings]
         exact hrm.settings_reads
-      probe_at_sync := TcpLayerTopFrame.probeAt_far (by
+  case probe_at_sync =>
+    exact TcpLayerTopFrame.probeAt_far (by
         rw [accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } row'
           decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
           sg ends eff hlis hacc (TcpLayerTopFrame.probeAt_listen_far hrm.probe_at_sync hlis)]
         exact TcpLayerTopFrame.probeAt_listen_far hrm.probe_at_sync hlis)
-      retrans_sync := fun _ hlt => by rw [h1_una, h1_max] at hlt; omega
-      rto_sync := fun _ => by
+  case retrans_sync =>
+    exact fun _ hlt => by rw [h1_una, h1_max] at hlt; omega
+  case rto_sync =>
+    exact fun _ => by
         dsimp only [inc']
         rw [hlog', rtoAfter_listen_syn tcpEndpointConfig.rto agreed' hent_ok rx more, h2_rto, h2_sst]
         exact ⟨by simp [tcpEndpointConfig], rfl⟩
-      retrans_timer_ge_lastSend := fun _ hne => False.elim (hne h1_tr)
-      last_send_rto := fun _ hest => by
+  case retrans_timer_ge_lastSend =>
+    exact fun _ hne => False.elim (hne h1_tr)
+  case last_send_rto =>
+    exact fun _ hest => by
         dsimp only [inc'] at hest; rw [hproto', hest_f] at hest; cases hest
-      karn_sync := fun _ => by
+  case karn_sync =>
+    exact fun _ => by
         refine ⟨?_, ?_, fun active => by rw [h2_karn] at active; cases active⟩
         · intro active
           rw [h2_karn] at active
           cases active
-        · intro _ _
-          dsimp only
-          intro index sent more _ read
+        · intro _ _ index sent more _ read
           have member := List.mem_of_getElem? read
           rw [hlog', List.mem_append, List.mem_singleton] at member
           rcases member with old | impossible
           · have allowed := hent_ok (.sent sent more) old
             cases allowed
           · cases impossible
-      sent_before := fun _ y _ h2 => by rw [h1_sbl] at h2; simp at h2; omega
-      written_eq := fun _ => by
+  case sent_before =>
+    exact fun _ y _ h2 => by rw [h1_sbl] at h2; simp at h2; omega
+  case written_eq =>
+    exact fun _ => by
         unfold TcpProtoSpec.written
         rw [hss_nil, hlog', sentNew_zero_of_listenClean agreed' hent_ok rx more]
         unfold textStart
         rw [h1_iss, h1_una, h1_max, h1_sbl]
         simp
-      send_buf_bytes := fun _ =>
+  case send_buf_bytes =>
+    exact fun _ =>
         ⟨by rw [hss_nil, h1_fin, h1_sbl]; unfold textStart; rw [h1_iss, h1_una]; simp,
          fun k hk => by rw [h1_sbl] at hk; exact absurd hk (Nat.not_lt_zero _)⟩
-      recv_buf_bytes := fun _ _ => by
+  case recv_buf_bytes =>
+    exact fun _ _ => by
         refine ⟨?_, ?_, ?_, ?_⟩
         · rw [hrs_nil, hproto', hrcvd0, h1_rbl]
           simp
@@ -869,20 +907,26 @@ theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         · intro k hk
           rw [h1_rbl] at hk
           exact absurd hk (Nat.not_lt_zero _)
-      recv_early_bytes := fun _ _ r0 hr0 => by
+  case recv_early_bytes =>
+    exact fun _ _ r0 hr0 => by
         simp [TcpLayerSackInv.boardOf, h1_el] at hr0
-      early_above_next := fun _ r0 hr0 => by
+  case early_above_next =>
+    exact fun _ r0 hr0 => by
         simp [TcpLayerSackInv.boardOf, h1_el] at hr0
-      kept_fin_backed := fun _ active => by
+  case early_last_newest =>
+    exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero (by rw [h1_el]; rfl)
+  case kept_fin_backed =>
+    exact fun _ active => by
         rw [keptPeerFin_fresh row' marker] at active
         cases active
-      rx_urgent_floor := fun _ _ _ => by
+  case rx_urgent_floor =>
+    exact fun _ _ _ => by
         dsimp only [inc']
         rw [hproto']
         have hru : rcvUpOffset agreed' [.received rx] = none := by
           simp [rcvUpOffset, withPrefix, withPrefixAux,
             phase_ne_synchronized_of_no_fin hest_f rfl]
         rw [hru]
-        exact ⟨by rw [h2_rurg, h1_rnxt, h1_irs], fun _ _ h => by cases h⟩ }
+        exact ⟨by rw [h2_rurg, h1_rnxt, h1_irs], fun _ _ h => by cases h⟩
 
 end TcpLayerTopHandshakeArriveListenSyn

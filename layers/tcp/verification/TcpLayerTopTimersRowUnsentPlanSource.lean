@@ -24,6 +24,7 @@ import TcpLayerTopTimersProgress
 import TcpLayerTopRecoverableConnLogs
 import TcpLayerTopTimersRowUnsentIfs
 import TcpLayerTopTimersRowUnsentTextBound
+import TcpLayerRetransAllowed
 
 /-! # TcpLayerTopTimersRowUnsent: the plan source through the offer and the choose loops, and prepare_row_buf_bound -/
 
@@ -124,7 +125,7 @@ private theorem plan_row_plan_source {B E : Type}
           let i2 ← lift (arrive.SYN ||| arrive.FIN)
           let i3 ← lift (pl.flags &&& i2)
           if (pl.text > 0#u64) || (i3 != 0#u8) then do
-            let (b2, row2) ← arrive.Conn.check_retrans_r1_r2 bR bM eR eM r_in now
+            let (b2, row2) ← arrive.Conn.retransmission_allowed bR bM eR eM r_in pl.flags now
             if b2 then do
               let i4 ← if now > row2.now then ok now else ok row2.now
               let o ← output.Conn.build bR bM eR eM { row2 with now := i4 } pl
@@ -167,7 +168,7 @@ private theorem plan_row_plan_source {B E : Type}
       · simp only [lift, bind_ok] at hcb0
         split at hcb0
         · obtain ⟨⟨allow, row2⟩, hcr, hcb1⟩ := bind_ok_inv hcb0; simp only [uncurry_apply_pair] at hcb1
-          obtain ⟨_, row2', hcr', _, hallowed⟩ := TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec bR bM eR eM r_in now
+          obtain ⟨_, row2', hcr', _, hallowed⟩ := TcpLayerRetransAllowed.retransmission_allowed_spec bR bM eR eM r_in pl.flags now
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hcr.symm.trans hcr'))
           cases allow with
           | false =>
@@ -282,7 +283,7 @@ private theorem offer_tail_plan_source {M Bf Rn Rw Ow : Type}
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨_, _, _, hprep, _⟩ :=
-        TcpLayerTopTimersProgress.offer_reset_facts mem hRows { s with rows := back (some { row with reset := r }) }
+        TcpLayerTopTimersProgress.offer_reset_facts_at mem hRows { s with rows := back (some { row with reset := r }) }
           s1 at_ now (some len) h
       exact Or.inl (hprep len rfl)
     | true =>
@@ -528,6 +529,7 @@ private theorem choose_len_plan_source {M Bf Rn Rw Ow : Type}
           mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst source = ok (.Segment s1.built.plan) := by
   unfold Tcp.choose_len at hcl
+  rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
   by_cases hcond : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = true
   · simp only [hcond, ↓reduceIte] at hcl
     obtain ⟨⟨eff, s1'⟩, _, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
@@ -567,7 +569,7 @@ private theorem choose_len_plan_source {M Bf Rn Rw Ow : Type}
     · simp only [howed, ite_false] at hcl
       obtain ⟨count, _, hcl⟩ := bind_ok_inv hcl
       obtain ⟨at0, _, hcl⟩ := bind_ok_inv hcl
-      rcases choose_len_loop0_plan_source mem hRows count.val s2 s1 now count at0 0#usize len
+      rcases choose_len_loop0_plan_source mem hRows count.val s2 s1 (TcpLayerStepClock.clockAt now) count at0 0#usize len
           (Nat.sub_le _ _) hcl hpos with hr | ⟨at1, c, hp1, hc1, src⟩
       · rw [hsel] at hr; cases hr
       · rw [hsel] at hp1; obtain rfl := Prepared.Row.inj hp1; exact ⟨c, hc1, src⟩
@@ -576,7 +578,7 @@ private theorem choose_len_plan_source {M Bf Rn Rw Ow : Type}
     obtain ⟨count, _, hcl⟩ := bind_ok_inv hcl
     obtain ⟨at0, _, hcl⟩ := bind_ok_inv hcl
     rw [TcpLayerTopTimersProgress.choose_len_loop1_eq_loop0] at hcl
-    rcases choose_len_loop0_plan_source mem hRows count.val s s1 now count at0 0#usize len
+    rcases choose_len_loop0_plan_source mem hRows count.val s s1 (TcpLayerStepClock.clockAt now) count at0 0#usize len
         (Nat.sub_le _ _) hcl hpos with hr | ⟨at1, c, hp1, hc1, src⟩
     · rw [hsel] at hr; cases hr
     · rw [hsel] at hp1; obtain rfl := Prepared.Row.inj hp1; exact ⟨c, hc1, src⟩

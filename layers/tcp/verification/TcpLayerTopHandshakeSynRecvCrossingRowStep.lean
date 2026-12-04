@@ -66,13 +66,12 @@ variable {B E : Type}
 ECN-Echo bit is the row's (`hece`: the marked branches return before the CE
 mark is taken). -/
 theorem finalRow_of (lw : PoolProofs.Lawful iR iM) {row c1 c' : conn.Conn B E} {eff : U64}
-    {sg : arrive.Seg} {arv : Arrival} {reply : arrive.Reply} {ws : Option U8} {bytes : Bytes}
+    {sg : arrive.Seg} {arv : Arrival} {reply : arrive.Reply} {bytes : Bytes}
     {queued : List UInt32}
     (crossing : CrossingTimestampOutcome { row with now := eff } c1 sg arv reply)
     (hece : c1.ecn.ece_owed = row.ecn.ece_owed)
-    (hfin : arrive.Conn.crossing_syn_ack iR iM eR eM c1 sg ws = ok c')
+    (hfin : arrive.Conn.crossing_syn_ack iR iM eR eM c1 sg = ok c')
     (hseg : SegRel sg arv.segment)
-    (hws : ws.map (·.val) = arv.segment.wsValues.head?)
     (hnow : row.now.val ≤ eff.val) (hsr : row.state = .SynReceived)
     (huna : row.send.una = row.send.iss) (hsa : arv.segment.isSynAck = true) :
     ∃ k : Took, c' = finalRow row eff k ∧
@@ -87,8 +86,8 @@ theorem finalRow_of (lw : PoolProofs.Lawful iR iM) {row c1 c' : conn.Conn B E} {
   have hak' : ak = true := hak
   have hece' : ece = row.ecn.ece_owed := hece
   subst how' hak' hece'
-  obtain ⟨e, eoff, ekeep, won, woff, elim, sound⟩ :=
-    TcpLayerTopHandshakeSynRecvCrossingRowNative.crossing_syn_ack_take iR iM eR eM lw _ c' _ _ rfl hfin
+  obtain ⟨e, eoff, ekeep, wkeep, elim, sound⟩ :=
+    TcpLayerTopHandshakeSynRecvCrossingRowNative.crossing_syn_ack_take iR iM eR eM lw _ c' _ rfl hfin
   have hiff := ecnTurnsOff_iff hseg.flags hsa
   obtain ⟨ack, -, hlt, hle⟩ := crossing.covers
   have hlt' : row.send.iss.val < ack.val := hlt
@@ -99,63 +98,13 @@ theorem finalRow_of (lw : PoolProofs.Lawful iR iM) {row c1 c' : conn.Conn B E} {
     row.incarnation.congestion.mss, row.incarnation.congestion.cwnd,
     row.incarnation.karn.active, row.incarnation.recv_cold.ts_recent_at,
     c'.incarnation.agreed.ecn, c'.incarnation.ecn.ece_owed⟩
-  have hws_iff : ws.isSome = !arv.segment.wsValues.isEmpty := by
-    cases hw : ws with
-    | none =>
-      rw [hw] at hws
-      cases hv : arv.segment.wsValues with
-      | nil => rfl
-      | cons _ _ => rw [hv] at hws; cases hws
-    | some p =>
-      rw [hw] at hws
-      cases hv : arv.segment.wsValues with
-      | nil => rw [hv] at hws; cases hws
-      | cons _ _ => rfl
-  have hwsT : ∀ x : Rx, x.seg = arv.segment →
-      (WsOn row x ↔ TcpLayerTopHandshakeSynRecvCrossingRowNative.WsTurns
-        (TcpLayerTopDataGeneralClassify.owing (crossingMarked { row with now := eff }) true true ch
-          row.ecn.ece_owed cm) ws) := by
-    intro x hx
-    unfold WsOn TcpLayerTopHandshakeSynRecvCrossingRowNative.WsTurns
-    rw [hx, hws_iff]
-    exact Iff.rfl
   refine ⟨k, e, ?_, sound, hch, rfl⟩
   refine ⟨hsr, show row.send.iss.val < row.send.max.val by omega, huna, hnow, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩,
-    fun hW => ?_, fun hW => ?_, fun hn => eoff (hiff.mpr hn),
+    ?_, fun hn => eoff (hiff.mpr hn),
     fun hn => ekeep (fun ht => absurd (hiff.mp ht) (by rw [show arv.segment.isNonEcnSetup = false from hn]; simp)),
-    rfl, fun hW => ?_, elim.trans crossing.row.limited⟩
-  · obtain ⟨sh, -, h1, h2, h3, h4⟩ := won ((hwsT _ rfl).mp hW)
-    refine ⟨h1, ?_, h3, h4⟩
-    show c'.incarnation.agreed.send_shift.val ≤ 14
-    rw [h2]
-    split
-    · simp
-    · rename_i hgt
-      have h14 : (14#u8 : U8).val = 14 := by decide
-      have hlt : ¬ ((14#u8 : U8).val < sh.val) := hgt
-      omega
-  · obtain ⟨h1, h2, h3⟩ := woff (fun h => hW ((hwsT _ rfl).mpr h))
-    exact ⟨h1, h2, h3⟩
-  · obtain ⟨sh, hsh, -, h2, -, -⟩ := won ((hwsT _ rfl).mp hW)
-    have hw := hws
-    rw [hsh] at hw
-    show ∃ sc ∈ arv.segment.wsValues, c'.incarnation.agreed.send_shift.val = effectiveShift sc
-    cases hv : arv.segment.wsValues with
-    | nil => rw [hv] at hw; cases hw
-    | cons h t =>
-      rw [hv] at hw
-      simp only [Option.map_some, List.head?_cons, Option.some.injEq] at hw
-      refine ⟨h, List.mem_cons_self, ?_⟩
-      rw [h2, ← hw]
-      unfold effectiveShift maxShift
-      have h14 : (14#u8 : U8).val = 14 := by decide
-      split
-      · rename_i hgt
-        have : (14#u8 : U8).val < sh.val := hgt
-        rw [h14]; omega
-      · rename_i hle
-        have : ¬ ((14#u8 : U8).val < sh.val) := hle
-        omega
+    rfl, elim.trans crossing.row.limited⟩
+  obtain ⟨h1, h2, h3⟩ := wkeep
+  exact ⟨h1, h2, h3⟩
 
 end native
 
@@ -167,7 +116,6 @@ Inputs beyond the arm's premises:
 * `a'`: its fields (SendMSS of the old value, the final row's shifts and
   Timestamps, PAWS on) and `Same inc.agreed a' inc.proto`;
 * `hcross`: the SYN,ACK counts as the crossing one;
-* `hws`: the decoded Window Scale option is the segment's first one;
 * `hece` (native): the marked run keeps the ECN-Echo bit (both marking
   branches of `arrive_open_general_with` return before the CE mark);
 * `hfresh`: the row reads of an awaited row whose SYN offered Timestamps
@@ -204,7 +152,7 @@ theorem synRecvCrossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     (crossing : CrossingTimestampOutcome { row with now := eff } c1 sg (arrOf srcA dstA segIn seg).arrival reply)
     (hfin : arrive.Conn.crossing_syn_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg decoded.options.window_scale = ok c')
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg = ok c')
     -- `a'`
     (ha_mss : a'.sendMss = inc.agreed.sendMss) (ha_r : a'.rcvShift = c'.agreed.receive_shift.val)
     (ha_s : a'.sndShift = c'.agreed.send_shift.val)
@@ -215,7 +163,6 @@ theorem synRecvCrossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
     (hcross : crossingSynAck inc.proto
       (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         rs.queued) = true)
-    (hws : decoded.options.window_scale.map (·.val) = seg.wsValues.head?)
     (hpass : passiveOpen inc.proto = false)
     -- named facts
     (hece : c1.ecn.ece_owed = row.ecn.ece_owed)
@@ -239,7 +186,7 @@ theorem synRecvCrossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   obtain ⟨hsa, -⟩ := crossing_spec_facts hcross
   obtain ⟨k, rfl, RF, hcold, hch, -⟩ := finalRow_of (bufLaw laws) (bytes := segIn.bytes) (queued := rs.queued)
-    crossing hece hfin hseg hws hle hsr env.una_iss hsa
+    crossing hece hfin hseg hle hsr env.una_iss hsa
   have hest := established_false_of_sr env.phase
   have hiu : row.send.iss.val ≤ row.send.una.val := by rw [env.una_iss]
   have hss := hm.snd_sync hft RF.sent

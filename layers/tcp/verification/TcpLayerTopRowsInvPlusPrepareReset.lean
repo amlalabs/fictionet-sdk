@@ -73,7 +73,7 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
   obtain ⟨cs, hR, hRows, hnb, hdue⟩ := H.witness
   obtain ⟨_, hs1_rows, hs1_clk, _, _, hR1, hRows1, hnb1, hdue1, hAt, hOn⟩ :=
     step_clock_rel_with_reads_plus now H.toRel hR hRows hnb hdue
-  set es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+  set es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   let s1 := stepped s now
   let s'' : Tcp M Bf Rn Rw Ow :=
     { s1 with
@@ -882,7 +882,7 @@ theorem prepare_owed_reset_step_plus
   obtain ⟨cs, hR, hRows, hnb, hdue⟩ := H.witness
   obtain ⟨_, _, _, _, hPlus1, _, _, _, _, hAt, hOn⟩ :=
     step_clock_rel_with_reads_plus now H.toRel hR hRows hnb hdue
-  set es : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+  set es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   have hs2_plus : TcpTopInvPlus mem laws config key s2 (l ++ es) h := by
     rcases hs2_or with rfl | hcd
     · exact hPlus1
@@ -904,11 +904,9 @@ theorem prepare_owed_reset_step_plus
   have hs'_pos : 0 < s'.owed_len.val := by
     change 0 < s2.owed_len.val; rw [hs2_ol]; exact hpos
   have heff_s' : effNow s' now = effNow s now := by
-    unfold effNow
-    change (if now > s2.clock then now else s2.clock) = _
-    rw [hs2_clk]
-    have hge : now.val ≤ (effNow s now).val := by rw [effNow_val]; exact Nat.le_max_left _ _
-    exact ite_eq_right (Nat.not_lt_of_ge hge)
+    have hge : Machines.callTime now ≤ s2.clock.val := by
+      rw [hs2_clk, effNow_val]; exact Nat.le_max_left _ _
+    exact (TcpLayerStepClock.effNow_of_le s2 now hge).trans hs2_clk
   have hs'_def : s'.deferred_mask ≠ 0#u8 → s'.deferred_at = effNow s' now := by
     intro hne; rw [heff_s']; exact hs2_def hne
   have ho_s' : (((owedLaw laws).view s'.owed).val[s'.owed_start.val]'hs'_plus.clock_inv.owed_start_lt) = o := by
@@ -1007,7 +1005,7 @@ theorem timerResetColdFallback_plus
       obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep)
       obtain ⟨hpos, hdef, head, headAt, lenEq⟩ :=
         TcpLayerTopTimersColdReset.choose_len_reset_facts mem laws s s1 now len count counted
-          hcl hreset
+          H.toRel.clock_inv.clock_lt_far hcl hreset
       obtain ⟨hd', run', limit, emit, unsent, deferred⟩ :=
         prepare_selected_reset_plus now len hcl kept hreset hpos hdef head headAt lenEq
       obtain ⟨hhd, _⟩ := Prod.mk.inj (ok_inj (run.symm.trans run'))

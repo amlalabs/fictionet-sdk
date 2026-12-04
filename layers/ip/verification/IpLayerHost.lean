@@ -1,4 +1,5 @@
 import IpLayerPmtu
+import CallTime
 import RfcFormIpReading
 
 /-! # The IP layer's host configuration and routing, in `rfc/ip`'s terms
@@ -25,6 +26,8 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host
 set_option autoImplicit false
 
 namespace IpLayerHost
+
+export Machines (callNow call_time_eq callNow_val callNow_of_lt)
 
 /-! ## Masks, broadcasts, solicited-node groups, and `hostOf` -/
 
@@ -309,13 +312,24 @@ theorem host_link_parameters_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
       simpa only [minMtu, receivedCast] using valid
     exact ⟨h, ite_eq_right ignored, by simp only [valid, ↓reduceIte]⟩
 
+/-- The clock a host at `h` steps to for a call at `now`. -/
+theorem ipEff_val (now h : U64) :
+    (if callNow now > h then callNow now else h).val = max (min now.val (U64.max - 1)) h.val := by
+  rw [← callNow_val]
+  by_cases hc : callNow now > h
+  · have : h.val < (callNow now).val := hc
+    simp only [hc, ↓reduceIte]; omega
+  · have : ¬ h.val < (callNow now).val := hc
+    simp only [hc, ↓reduceIte]; omega
+
 theorem host_tick_spec {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) :
-    Host.tick mem h now = ok (if now > h.now then now else h.now,
-      { h with now := if now > h.now then now else h.now }) := by
+    Host.tick mem h now = ok (if callNow now > h.now then callNow now else h.now,
+      { h with now := if callNow now > h.now then callNow now else h.now }) := by
   unfold Host.tick
-  by_cases hgt : now > h.now
+  rw [call_time_eq, bind_ok]
+  by_cases hgt : callNow now > h.now
   · simp [hgt]
   · simp [hgt]
 
@@ -323,15 +337,16 @@ theorem host_tick_val {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) :
     ∃ eff h', Host.tick mem h now = ok (eff, h') ∧
-      eff.val = max h.now.val now.val ∧
+      eff.val = max h.now.val (min now.val (U64.max - 1)) ∧
       h' = { h with now := eff } := by
-  refine ⟨if now > h.now then now else h.now,
-    { h with now := if now > h.now then now else h.now },
+  refine ⟨if callNow now > h.now then callNow now else h.now,
+    { h with now := if callNow now > h.now then callNow now else h.now },
     host_tick_spec mem h now, ?_, rfl⟩
+  rw [← callNow_val]
   split_ifs with hgt
-  · have : h.now.val < now.val := by scalar_tac
+  · have : h.now.val < (callNow now).val := by scalar_tac
     omega
-  · have : now.val ≤ h.now.val := by scalar_tac
+  · have : (callNow now).val ≤ h.now.val := by scalar_tac
     omega
 
 /-! ## `Host` membership loops (`holds4`, `holds6`, `own6`, `has_group4`, `has_group6`) -/

@@ -2878,6 +2878,18 @@ private theorem check_retrans_r1_r2_preserves_iss {B E : Type}
         simp only [uncurry_apply_pair] at h
         split at h <;> rw [← (Prod.mk.inj (ok_inj h)).2]
 
+private theorem retransmission_allowed_preserves_iss {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row row' : conn.Conn B E) (flags : U8) (now : U64) (allow : Bool)
+    (h : arrive.Conn.retransmission_allowed iR iM eR eM row flags now = ok (allow, row')) :
+    row'.incarnation.send.iss = row.incarnation.send.iss := by
+  unfold arrive.Conn.retransmission_allowed at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  split at h
+  · rw [← (Prod.mk.inj (ok_inj h)).2]
+  · exact check_retrans_r1_r2_preserves_iss iR iM eR eM row row' now allow h
+
 private theorem restart_after_idle_preserves_iss {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -3015,7 +3027,7 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
           split at h_plan
           · obtain ⟨⟨allow, row2⟩, hchk, h_plan⟩ := bind_ok_inv h_plan
             simp only [uncurry_apply_pair] at h_plan
-            have h2_iss := check_retrans_r1_r2_preserves_iss iR iM eR eM _ row2 now allow hchk
+            have h2_iss := retransmission_allowed_preserves_iss iR iM eR eM _ row2 _ now allow hchk
             split at h_plan
             · obtain ⟨_, _, h_plan⟩ := bind_ok_inv h_plan
               obtain ⟨o, _, h_plan⟩ := bind_ok_inv h_plan

@@ -226,7 +226,7 @@ theorem synRecv_selected_wake {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   cases hI : row.idle
   · rw [(d.2.2.1 hI).2.1]
   · rw [(d.2.2.2.1 hI).2]
-    have h1 := hwf.2.1; have h2 := hwf.2.2.1; have h3 := hwf.2.2.2.1
+    have h1 := hwf.iss_le_una; have h2 := hwf.una_le_next; have h3 := hwf.next_le_max
     have hu : ¬ row.send.una.val < row.send.max.val := by omega
     unfold userTimeoutDeadline
     simp [state, hu]
@@ -240,8 +240,8 @@ theorem synRecv_unsent_paced_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
     (_prepareTotal : PrepareTotalPlus mem laws config key) :
     SynRecvRoutePlus mem laws config key s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
-        (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
-        (row.timers.retransmit.val ≤ max now.val s.clock.val ∧
+        (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
+        (row.timers.retransmit.val ≤ max (callTime now) s.clock.val ∧
           row.timers.retransmit.val < seq.FAR.val) ∧
         row.ecn.timer_hold = true ∧ row.retrans.first_handoff = .None) := by
   intro _ _ _ _ _ _ _ _ slot row _ _ _ _ _ _ _ _ selected state cond
@@ -255,8 +255,8 @@ theorem synRecv_unsent_held_future_carried {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     (_prepareTotal : PrepareTotalPlus mem laws config key) :
     SynRecvRoutePlus mem laws config key s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
-        (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
-        (row.timers.retransmit.val ≤ max now.val s.clock.val ∧
+        (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
+        (row.timers.retransmit.val ≤ max (callTime now) s.clock.val ∧
           row.timers.retransmit.val < seq.FAR.val) ∧
         row.ecn.timer_hold = true ∧ row.retrans.first_handoff = .Deferred ∧
         ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)) := by
@@ -277,14 +277,14 @@ theorem synRecv_unsent_r2_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row clock)) :
     SynRecvRoutePlus mem laws config key s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
-        (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
-        (row.timers.retransmit.val ≤ max now.val s.clock.val ∧
+        (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
+        (row.timers.retransmit.val ≤ max (callTime now) s.clock.val ∧
           row.timers.retransmit.val < seq.FAR.val) ∧
         ¬ (row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
           (row.retrans.first_handoff = .Deferred ∧
             ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))) ∧
         (3 ≤ row.retrans.retransmissions.val ∧
-          row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val)) :=
+          row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val)) :=
   TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2.synRecv_unsent_r2_plus H prepareTotal unheld heldExpiry
 
 /-- Route 5 (unsent, deferred waiting): a retry below the limit
@@ -296,14 +296,14 @@ theorem synRecv_unsent_deferred_waiting_carried {s : Tcp M Bf Rn Rw Ow}
     (deferred : TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus laws config key) :
     SynRecvRoutePlus mem laws config key s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
-        (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
-        (row.timers.retransmit.val ≤ max now.val s.clock.val ∧
+        (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
+        (row.timers.retransmit.val ≤ max (callTime now) s.clock.val ∧
           row.timers.retransmit.val < seq.FAR.val) ∧
         ¬ (row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
           (row.retrans.first_handoff = .Deferred ∧
             ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))) ∧
         ¬ (3 ≤ row.retrans.retransmissions.val ∧
-          row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val)) := by
+          row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val)) := by
   have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now := fun positive =>
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel positive
       (prepareTotal now H)
@@ -317,8 +317,8 @@ theorem synRecv_unsent_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     (_prepareTotal : PrepareTotalPlus mem laws config key) :
     SynRecvRoutePlus mem laws config key s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
-        (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
-        ¬ (row.timers.retransmit.val ≤ max now.val s.clock.val ∧
+        (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
+        ¬ (row.timers.retransmit.val ≤ max (callTime now) s.clock.val ∧
           row.timers.retransmit.val < seq.FAR.val)) := by
   intro _ _ _ _ _ _ _ _ slot row _ _ _ _ _ _ _ _ selected state cond
   obtain ⟨unsent, ⟨due, finite⟩, calm⟩ := cond
@@ -333,7 +333,7 @@ theorem synRecv_unsent_quiet_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
     (prepareTotal : PrepareTotalPlus mem laws config key) :
     SynRecvRoutePlus mem laws config key s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
-        ¬ (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)) := by
+        ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)) := by
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state quiet
   have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now := fun positive =>
@@ -358,7 +358,7 @@ def RetransmitDue (row : conn.Conn Bf Rn) (eff : U64) : Prop :=
 /-- A sent `SYN-RECEIVED` row whose wake is due. -/
 def SentDue (s : Tcp M Bf Rn Rw Ow) (now : U64) (row : conn.Conn Bf Rn) : Prop :=
   row.send.iss.val < row.send.max.val ∧
-    (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)
+    (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)
 
 /-- Route 8 (sent, due, branch 1): idle / user-timeout close. -/
 theorem synRecv_due_idle_close_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -463,7 +463,7 @@ theorem synRecv_due_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
   unfold IdleCloseDue at idle
   unfold RetransmitDue at calm
   rw [eff] at idle calm
-  by_cases hr : row.timers.retransmit.val ≤ max now.val s.clock.val ∧
+  by_cases hr : row.timers.retransmit.val ≤ max (callTime now) s.clock.val ∧
       row.timers.retransmit.val < seq.FAR.val
   · exact absurd hr calm
   · exact absurd (Or.inl ⟨by omega, by omega⟩) idle
@@ -478,7 +478,7 @@ theorem synRecv_sent_quiet_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     (goRecords : SynRecvGoRowRecords) :
     SynRecvRoutePlus mem laws config key s l h now
       (fun row => row.send.iss.val < row.send.max.val ∧
-        ¬ (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
+        ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
         row.incarnation.send_cold.crossing ≠ .Awaited) :=
   TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.synRecv_sent_quiet_route H prepareTotal
     goRecords
@@ -491,7 +491,7 @@ theorem synRecv_sent_crossing_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     (goRecords : SynRecvGoRowRecords) :
     SynRecvRoutePlus mem laws config key s l h now
       (fun row => row.send.iss.val < row.send.max.val ∧
-        ¬ (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
+        ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
         row.incarnation.send_cold.crossing = .Awaited) :=
   TcpLayerTopRowsInvPlusArriveSynRecvSentAwaited.synRecv_sent_awaited_route H prepareTotal
     (outcomeTakenPlus goRecords) crossingTakenPlus
@@ -517,12 +517,12 @@ theorem synRecv_matched_plus
   by_cases sent : row.send.iss.val < row.send.max.val
   case neg =>
     have unsent : row.send.max.val ≤ row.send.iss.val := Nat.le_of_not_gt sent
-    by_cases wake : row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR
+    by_cases wake : row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR
     case neg =>
       exact synRecv_unsent_quiet_carried H prepareTotal proto dg src dst net bytes decoded sy slot
         row addresses network datagram decode unicast syns ignore find selected state
         ⟨unsent, wake⟩
-    by_cases retry : row.timers.retransmit.val ≤ max now.val s.clock.val ∧
+    by_cases retry : row.timers.retransmit.val ≤ max (callTime now) s.clock.val ∧
         row.timers.retransmit.val < seq.FAR.val
     case neg =>
       exact synRecv_unsent_calm_carried H prepareTotal proto dg src dst net bytes decoded sy slot
@@ -539,14 +539,14 @@ theorem synRecv_matched_plus
           sy slot row addresses network datagram decode unicast syns ignore find selected state
           ⟨unsent, wake, retry, hold, future⟩
     by_cases retryLimit : 3 ≤ row.retrans.retransmissions.val ∧
-        row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val
+        row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val
     · exact synRecv_unsent_r2_carried H prepareTotal unheld heldExpiry proto dg src dst net bytes
         decoded sy slot row addresses network datagram decode unicast syns ignore find selected
         state ⟨unsent, wake, retry, held, retryLimit⟩
     · exact synRecv_unsent_deferred_waiting_carried H prepareTotal deferred proto dg src dst net
         bytes decoded sy slot row addresses network datagram decode unicast syns ignore find
         selected state ⟨unsent, wake, retry, held, retryLimit⟩
-  by_cases wake : row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR
+  by_cases wake : row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR
   case neg =>
     by_cases crossing : row.incarnation.send_cold.crossing = .Awaited
     · exact synRecv_sent_crossing_carried H prepareTotal goRecords proto dg src dst

@@ -238,12 +238,15 @@ theorem sent_largest (now : U64) (old sent : conn.Conn B E) (built : output.Buil
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
     remainder cold1
-  have cold5 : self5.incarnation.send_cold = self1.incarnation.send_cold := by
+  have cold5 : self5.incarnation.send_cold = { self1.incarnation.send_cold with
+      first_syn_ack := self5.incarnation.send_cold.first_syn_ack } := by
     rw [shape5, shape4, shape3, shape2]
   have tupL := tup_largest iR iM eR eM self5 built.plan end1 old.incarnation.send.max now tc1
     tuple tupleRun
   have afterL := after_tuple_largest iR iM eR eM _ sent built.plan _ _ _ _ _ _ remainder
-  rw [cold5, cold1.1] at tupL
+  rw [show self5.incarnation.send_cold.largest_flight_segment =
+      self1.incarnation.send_cold.largest_flight_segment from
+    congrArg (·.largest_flight_segment) cold5, cold1.1] at tupL
   rw [afterL, tupL]
   split_ifs with hpos
   · exact ⟨Nat.le_max_left _ _, fun _ => Nat.le_max_right _ _⟩
@@ -506,7 +509,8 @@ theorem sent_limited (now : U64) (old sent : conn.Conn B E) (built : output.Buil
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
     remainder cold1
-  have cold5 : self5.incarnation.send_cold = self1.incarnation.send_cold := by
+  have cold5 : self5.incarnation.send_cold = { self1.incarnation.send_cold with
+      first_syn_ack := self5.incarnation.send_cold.first_syn_ack } := by
     rw [shape5, shape4, shape3, shape2]
   have cwnd5 : self5.incarnation.congestion.cwnd = self1.incarnation.congestion.cwnd := by
     rw [shape5, shape4, shape3, shape2]
@@ -517,8 +521,14 @@ theorem sent_limited (now : U64) (old sent : conn.Conn B E) (built : output.Buil
   obtain ⟨tupMono, tupSpend⟩ := tup_limited iR iM eR eM self5 built.plan end1 old.incarnation.send.max
     now tc1 tuple tupleRun
   have afterL := after_tuple_limited iR iM eR eM _ sent built.plan _ _ _ _ _ _ remainder
-  rw [cold5, cold1.2.1] at tupMono
-  rw [cold5, cold1.2.1, cold1.2.2.1, cwnd5, cold1.2.2.2, mask5, una5] at tupSpend
+  have sent5 : self5.incarnation.send_cold.limited_sent =
+      self1.incarnation.send_cold.limited_sent := congrArg (·.limited_sent) cold5
+  have credit5 : self5.incarnation.send_cold.limited_credit =
+      self1.incarnation.send_cold.limited_credit := congrArg (·.limited_credit) cold5
+  rw [sent5] at tupMono tupSpend
+  rw [credit5] at tupSpend
+  rw [cold1.2.1] at tupMono
+  rw [cold1.2.1, cold1.2.2.1, cwnd5, cold1.2.2.2, mask5, una5] at tupSpend
   exact ⟨Nat.le_trans tupMono afterL,
     fun hc ht hs hw hm => Nat.le_trans (tupSpend hc ht hs hw hm) afterL⟩
 

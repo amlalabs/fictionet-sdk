@@ -48,7 +48,7 @@ the log's limit), given the learned path stays above the option floor
 theorem RowPathCong.of_write {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {room : Nat} (h : RowPathCong row inc)
     (w : PathMtuWrite row row' room (rowIpHeader row) (rowOptions row)) (hroom : room < 2 ^ 32)
-    (floor : HasFourTuple row'.state → row'.state ≠ .TimeWait → 12 < row'.send_cold.path_mss.val)
+    (floor : HasFourTuple row'.state → row'.state ≠ .TimeWait → 27 < row'.send_cold.path_mss.val)
     (pl : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
       cfgPath rb key (rowIpVersion row) inc'.proto =
         min (cfgPath rb key (rowIpVersion row) inc.proto) (room - rowIpHeader row)) :
@@ -157,7 +157,7 @@ theorem RowPathCong.of_agreed {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
     (ho : rowOptions row' ≤ o) (h12 : o ≤ 12)
     (pl : ∀ cfg, pathLimit cfg inc'.proto = pathLimit cfg inc.proto) : RowPathCong row' inc' :=
   h.of_mss st en pm (fun four live _ => by
-    have fl := h.path_floor (st four live).1 (st four live).2
+    have fl := h.path_floor12 (st four live).1 (st four live).2
     rw [pm]
     exact fits_of_cut x _ o _ _ hcm ho h12 fl) pl
 

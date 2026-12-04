@@ -1,4 +1,5 @@
 import TcpLayerTopTimersTickSlot
+import TcpLayerTopClockFrame
 
 /-! # Phase 4 (`TcpLayerTopTimersTickFrame`): one row slot changed, the same log
 
@@ -200,22 +201,23 @@ theorem rel_of_slot_update_observed_with_records {s s' : Tcp M Bf Rn Rw Ow} {l :
       exact ⟨row', (hcases j row').2 (Or.inl ⟨rfl, rfl⟩), hid, hstate, hreset, hgen, hpendR,
         fun inc hm => by rw [hid]; exact hrmi inc hm⟩
     · exact ⟨r0, (hcases j r0).2 (Or.inr ⟨hj, hs0⟩), rfl, rfl, rfl, rfl, rfl, fun _ hm => hm⟩
-  have hClk' : ClockInv mem laws config.receive_bytes key s' l :=
-    { key_eq := by rw [hup.key_eq]; exact hci.key_eq
-      non_decreasing := hci.non_decreasing
-      clock_eq := by rw [hup.clock]; exact hci.clock_eq
-      host_time_le := by rw [hup.clock]; exact hci.host_time_le
-      owed_cap_pos := by rw [hup.owed]; exact hci.owed_cap_pos
-      owed_cap_ok := by rw [hup.owed]; exact hci.owed_cap_ok
-      owed_len_le := by rw [hup.owed, hup.owed_len]; exact hci.owed_len_le
-      owed_start_lt := by rw [hup.owed, hup.owed_start]; exact hci.owed_start_lt
-      turn_bound := fun n hn hpos => by
-        rw [hup.count] at hn; rw [hup.turn]; exact hci.turn_bound n hn hpos
-      deferred_clock := fun hm => by
-        rw [hup.deferred_mask] at hm; rw [hup.deferred_at, hup.clock]; exact hci.deferred_clock hm
-      row_now_le := fun j r hs => (hall j r hs).row_now_le
-      row_ecn_hold_clock := fun j r hs => (hall j r hs).row_ecn_hold_clock
-      row_fresh_isn := fun j r hs => (hall j r hs).row_fresh_isn }
+  have hClk' : ClockInv mem laws config.receive_bytes key s' l := by
+    refine hci.frame [.rows] ?_ ?_
+    · clock_same
+      case key => exact hup.key_eq
+      case clock => exact hup.clock
+      case clockLe => rw [hup.clock]
+      case owed => exact hup.owed
+      case owedLen => exact hup.owed_len
+      case owedStart => exact hup.owed_start
+      case turn => exact hup.turn
+      case count => exact hup.count
+      case deferredMask => exact hup.deferred_mask
+      case deferredAt => exact hup.deferred_at
+    · clock_rest
+      case row_now_le => exact fun j r hs => (hall j r hs).row_now_le
+      case row_ecn_hold_clock => exact fun j r hs => (hall j r hs).row_ecn_hold_clock
+      case row_fresh_isn => exact fun j r hs => (hall j r hs).row_fresh_isn
   have hQ' : HostQueueInv mem laws s' l :=
     { owed_match := by
         obtain ⟨ost, host, h1, h2, h3, h4, h5⟩ := hq.owed_match

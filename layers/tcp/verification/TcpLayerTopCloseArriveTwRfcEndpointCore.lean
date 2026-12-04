@@ -281,11 +281,11 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
         by rwa [getElem?_snoc_lt_tw hklt]⟩
   · exact r1Ok_snoc_nonSend cfg a tr e (entry_not_sent_of_received x m) hR1
   · -- R2Ok
-    refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
+    refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
     · have hjlt := lt_of_getElem?_snoc_ne_tw hj (entry_not_sent_of_received x m z n).symm
       rw [getElem?_snoc_lt_tw hjlt] at hj
-      rw [take_snoc_le_tw tr e (by omega)] at hss hout hr2 ⊢
-      exact hR2.1 j z n hj hss y hocc hout r2 hr2
+      rw [take_snoc_le_tw tr e (by omega)] at hss hout hsa hr2 ⊢
+      exact hR2.1 j z n hj hss y hocc hout hsa r2 hr2
     · have hilt := lt_of_getElem?_snoc_ne_tw hi (entry_not_tim_of_received x m ti).symm
       rw [getElem?_snoc_lt_tw hilt] at hi
       rw [take_snoc_le_tw tr e (by omega)] at heo hr2 hreach hpa

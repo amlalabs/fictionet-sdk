@@ -48,24 +48,19 @@ theorem take_with_ce_due_to_general_received {M Bf Rn Rw Ow : Type}
     (hslot : SlotSome mem s i row)
     (hopen : IsOpenDataState row.state)
     (hdue : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) :
-    let now1 : U64 := if now > s.clock then now else s.clock
+    let now1 : U64 := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
     let sClk : Tcp M Bf Rn Rw Ow := { s with clock := now1 }
     ∃ rows', SameRows mem rows' s.rows ∧
       Tcp.take_with_ce mem s net bytes syns ce now =
         Tcp.take_general mem { sClk with rows := rows' } net bytes syns ce now1 := by
   intro now1 sClk
   have hsc : Tcp.step_clock mem s now = ok (now1, sClk) := by
-    rw [TcpLayerStepClock.step_clock_ite]
-    by_cases hgt : now > s.clock <;> simp [now1, sClk, hgt]
+    rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped_eq]; rfl
   have htg_idem : ∀ rows', SameRows mem rows' s.rows →
       Tcp.take_general mem { sClk with rows := rows' } net bytes syns ce now1 =
       Tcp.take_general mem { s with rows := rows' } net bytes syns ce now := by
     intro rows' _
-    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_ite]
-    by_cases hgt : now > s.clock
-    · have hnot : ¬ (now > now) := fun h => Nat.lt_irrefl _ h
-      simp [now1, sClk, hgt, hnot]
-    · simp [now1, sClk, hgt]
+    rw [TcpLayerStepClock.take_general_step mem { s with rows := rows' }]; rfl
   unfold Tcp.take_with_ce
   cases ce
   · simp only [Bool.false_eq_true, ↓reduceIte]
@@ -172,11 +167,7 @@ theorem data_due_public_take_general {M Bf Rn Rw Ow : Type}
   intro r after run
   have rerun : Tcp.take_general mem { s with clock := effNow s now, rows := rows } net bytes sy ce
       (effNow s now) = Tcp.take_general mem start net bytes sy ce now := by
-    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_ite]
-    by_cases later : now > s.clock
-    · have notLater : ¬ now > now := Nat.lt_irrefl _
-      simp only [effNow, later, ↓reduceIte, notLater, start, bind_ok, uncurry_apply_pair]
-    · simp only [effNow, later, ↓reduceIte, lt_irrefl, start, bind_ok, uncurry_apply_pair]
+    exact (TcpLayerStepClock.take_general_step mem start net bytes sy ce now).symm
   rw [input]
   exact takes_arrive_of_take_with_ce mem s after now proto dg addresses network datagram syns readCe
     (raw.trans (rerun.trans run)) (unicast _ _ _ _ _ input addresses network)

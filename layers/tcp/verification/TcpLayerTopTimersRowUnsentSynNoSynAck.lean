@@ -23,6 +23,7 @@ import TcpLayerTopDataKept
 import TcpLayerTopTimersProgress
 import TcpLayerTopRecoverableConnLogs
 import TcpLayerTopTimersRowUnsentIfs
+import TcpLayerRetransAllowed
 
 /-! # TcpLayerTopTimersRowUnsent: a planned SYN row carries no SYN,ACK -/
 
@@ -140,7 +141,7 @@ private theorem plan_row_syn_no_syn_ack {B E : Type}
           let i2 ← lift (arrive.SYN ||| arrive.FIN)
           let i3 ← lift (pl.flags &&& i2)
           if (pl.text > 0#u64) || (i3 != 0#u8) then do
-            let (b2, row2) ← arrive.Conn.check_retrans_r1_r2 bR bM eR eM r_in now
+            let (b2, row2) ← arrive.Conn.retransmission_allowed bR bM eR eM r_in pl.flags now
             if b2 then do
               let i4 ← if now > row2.now then ok now else ok row2.now
               let o ← output.Conn.build bR bM eR eM { row2 with now := i4 } pl
@@ -291,7 +292,7 @@ private theorem prepare_syn_no_syn_ack {M Bf Rn Rw Ow : Type}
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at h
         obtain ⟨_, _, _, hpr, _⟩ :=
-          TcpLayerTopTimersProgress.offer_reset_facts mem hRows { sx with rows := back (some { r0 with reset := r }) }
+          TcpLayerTopTimersProgress.offer_reset_facts_at mem hRows { sx with rows := back (some { r0 with reset := r }) }
             s1 ridx eff0 (some len) h
         rw [hp1] at hpr; cases hpr len rfl
       | true =>
@@ -359,10 +360,10 @@ private theorem prepare_syn_no_syn_ack {M Bf Rn Rw Ow : Type}
                     let i2 ← lift (arrive.SYN ||| arrive.FIN)
                     let i3 ← lift (pl.flags &&& i2)
                     if (pl.text > 0#u64) || (i3 != 0#u8) then do
-                      let (b2, row2) ← arrive.Conn.check_retrans_r1_r2 mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                      let (b2, row2) ← arrive.Conn.retransmission_allowed mem.coreconvertAsRefSelf_BufferSliceU8Inst
                         mem.coreconvertAsMutSelf_BufferSliceU8Inst
                         mem.coreconvertAsRefSelf_RunsSliceRunInst
-                        mem.coreconvertAsMutSelf_RunsSliceRunInst r_in eff1
+                        mem.coreconvertAsMutSelf_RunsSliceRunInst r_in pl.flags eff1
                       if b2 then do
                         let i4 ← if eff1 > row2.now then ok eff1 else ok row2.now
                         let o ← output.Conn.build mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -415,10 +416,10 @@ private theorem prepare_syn_no_syn_ack {M Bf Rn Rw Ow : Type}
                   split at hcb
                   · obtain ⟨⟨al, r2⟩, hcr, hcb⟩ := bind_ok_inv hcb; simp only [uncurry_apply_pair] at hcb
                     obtain ⟨_, _, hcr', hdn, hda⟩ :=
-                      TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                      TcpLayerRetransAllowed.retransmission_allowed_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
                         mem.coreconvertAsMutSelf_BufferSliceU8Inst
                         mem.coreconvertAsRefSelf_RunsSliceRunInst
-                        mem.coreconvertAsMutSelf_RunsSliceRunInst r_in eff1
+                        mem.coreconvertAsMutSelf_RunsSliceRunInst r_in pl.flags eff1
                     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hcr.symm.trans hcr'))
                     cases al with
                     | false =>
@@ -562,7 +563,7 @@ private theorem prepare_syn_no_syn_ack {M Bf Rn Rw Ow : Type}
         simp only [hge, ↓reduceIte] at hloop; cases (Prod.mk.inj (ok_inj hloop)).1
   have hloop0 : ∀ (fuel : Nat) (sx s1 : Tcp M Bf Rn Rw Ow) (count r0 seen len : Usize),
       count.val - seen.val ≤ fuel →
-      Tcp.choose_len_loop0 mem sx now count r0 seen = ok (some len, s1) →
+      Tcp.choose_len_loop0 mem sx (TcpLayerStepClock.clockAt now) count r0 seen = ok (some len, s1) →
       s1.prepared = Prepared.Row at_ →
       ∀ c, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows at_ = ok (some c) →
       c.incarnation.state = .SynSent →
@@ -584,11 +585,11 @@ private theorem prepare_syn_no_syn_ack {M Bf Rn Rw Ow : Type}
         cases o0 with
         | some len0 =>
           obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hloop)
-          obtain ⟨_, _, hs2⟩ := TcpLayerTopTimersProgress.offer_some_facts mem hRows sx s2 r0 now len0 hoff
+          obtain ⟨_, _, hs2⟩ := TcpLayerTopTimersProgress.offer_some_facts mem hRows sx s2 r0 (TcpLayerStepClock.clockAt now) len0 hoff
           rcases hs2 with hr | ⟨hrow_eq, _⟩
           · rw [hp1] at hr; cases hr
           · rw [hp1] at hrow_eq; obtain rfl := Prepared.Row.inj hrow_eq
-            exact hoffer sx s2 at_ len0 now hoff hp1 c hc hcs
+            exact hoffer sx s2 at_ len0 (TcpLayerStepClock.clockAt now) hoff hp1 c hc hcs
         | none =>
           obtain ⟨seen1, hseen1, hloop⟩ := bind_ok_inv hloop
           have hseen1v : seen1.val = seen.val + 1 := TcpLayerScoreboard.add_ok seen 1#usize seen1 hseen1
@@ -636,6 +637,7 @@ private theorem prepare_syn_no_syn_ack {M Bf Rn Rw Ow : Type}
         rw [hs'_built]
         rw [hs'_rows] at hrow
         unfold Tcp.choose_len at hcl
+        rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
         by_cases hcond : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = true
         · simp only [hcond, ↓reduceIte] at hcl
           obtain ⟨⟨eff, _⟩, _, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl

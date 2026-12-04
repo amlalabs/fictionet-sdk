@@ -108,7 +108,8 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
       r0.congestion.recovery = .Fast → r0.congestion.repair = .Partial →
       r1.incarnation.resend = r0.incarnation.resend := by intros; rfl)
     (hiw : (r1.cold_mask.val &&& conn.COLD_IW.val) =
-      (r0.cold_mask.val &&& conn.COLD_IW.val) := by rfl) :
+      (r0.cold_mask.val &&& conn.COLD_IW.val) := by rfl)
+    (hearly : r1.early = r0.early := by rr_keep) :
     RowRecords (runsLaw laws) r1 inc := by
   obtain ⟨hrec0, hrd0, hpath0, hsack0⟩ := h
   have hft : HasFourTuple r1.state ↔ HasFourTuple r0.state := by rw [hstate]
@@ -197,7 +198,7 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
       ([.timersAck, .ackOwed, .timersRetransmit] ++ TcpLayerTopRowReads.unreadParts)
       (by
         parts_by [hstate, hnow, hsend, hcong, hscold, hret, hrtt, hag, hkams, hpu, hrecv, hrcold,
-          hpa, hopen, hftw, hlastAck, hoffer, hbuf])
+          hpa, hopen, hftw, hlastAck, hoffer, hbuf, hearly])
       [.ecnHold, .persist, .resend] (by xparts_by [hret, hchal, hisn, hscold, hecn_ece, hred])
       TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
       TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_

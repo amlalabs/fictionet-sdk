@@ -94,11 +94,7 @@ theorem peerFin_public_take_general {M Bf Rn Rw Ow : Type}
   intro r after run
   have rerun : Tcp.take_general mem { s with clock := effNow s now, rows := rows } net bytes sy ce
       (effNow s now) = Tcp.take_general mem start net bytes sy ce now := by
-    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_ite]
-    by_cases later : now > s.clock
-    · have notLater : ¬ now > now := Nat.lt_irrefl _
-      simp only [effNow, later, ↓reduceIte, notLater, start, bind_ok, uncurry_apply_pair]
-    · simp only [effNow, later, ↓reduceIte, lt_irrefl, start, bind_ok, uncurry_apply_pair]
+    exact (TcpLayerStepClock.take_general_step mem start net bytes sy ce now).symm
   rw [input]
   exact takes_arrive_of_take_with_ce mem s after now proto dg addresses network datagram syns readCe
     (raw.trans (rerun.trans run)) (unicast _ _ _ _ _ input addresses network)

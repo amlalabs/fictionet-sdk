@@ -439,7 +439,10 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
           non_live_no_handoff := fun _ => hfh
           fin_acked_no_handoff := fun _ => hfh
           syn_prefix_sync := ?_
-          idle_probe_sync := fun _ _ hd => by rw [hfh] at hd; cases hd }
+          idle_probe_sync := fun _ _ hd => by rw [hfh] at hd; cases hd
+          idle_probe_far := TcpLayerTopRowRecovery.IdleProbeFar.of_far (by
+            show after.incarnation.retrans.probe_since = _
+            rw [h.retrans]) }
       rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed, hE']
       refine TcpLayerTopRowRecovery.syn_prefix_sync_append_quiet a' _ _ tailQ ?_
       refine TcpLayerTopRowDeferredOriginRx.syn_prefix_sync_snoc_received a' _ x m ?_
@@ -792,7 +795,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         exact ⟨nofun, nofun⟩
       rw [hsc, hv, hp]
       exact oldPath.path_sync fourC ntwC rb key
-    · have hfloor : 12 < c.incarnation.send_cold.path_mss.val := oldPath.path_floor fourC ntwC
+    · have hfloor : 12 < c.incarnation.send_cold.path_mss.val := oldPath.path_floor12 fourC ntwC
       have hval := TcpLayerTier1.send_mss_for_val bR bM eR eM c mss seg.stamps.isSome smss h.send_mss
       have hstamps : after.incarnation.agreed.stamps = (if stampedBy c seg then .On else .Off) := by
         rw [h.agreed, TcpLayerTopHandshakeSynSentEstFacts.synAckAgreed_stamps]

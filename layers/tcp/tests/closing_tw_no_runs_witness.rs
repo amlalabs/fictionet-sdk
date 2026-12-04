@@ -1,8 +1,8 @@
-//! Witness for `TcpLayerTopEmitSendHSackFill.sackBlocks_of_ctx` (SackOptionOk,
-//! RFC 2018 sections 4 and 8): after an out-of-order FIN is kept, a later
-//! out-of-order data segment wholly past that FIN is the newest segment
-//! received (`sackTrigger`, taken: in window, verdict accept, action process),
-//! but the ACK it draws reports only the old run in its first SACK block.
+//! Witness for the row clause "a CLOSING or TIME-WAIT row holds no out-of-order runs"
+//! (`early.len == 0`), which the size clauses of `SendOk` read
+//! (`TcpLayerTopEmitSendHSizesFill`): `arrive_fin` clears the runs when it takes the
+//! peer's FIN, CLOSING and TIME-WAIT take no text (`arrive_text`), and the ACK of our
+//! FIN moves CLOSING to TIME-WAIT without touching them.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery, dead_code, unused_imports)]
 
 use fictionet_layer_tcp::{
@@ -151,40 +151,77 @@ const F_PSH: u8 = 0x08;
 const F_ACK: u8 = 0x10;
 
 
-#[test]
-fn sack_first_block_misses_newest_segment_past_kept_fin() {
-    let (a, mut b) = pair_at(false, 1);
-    assert_eq!(b.rows[0].incarnation.agreed.sack, fictionet_layer_tcp::Sack::On);
-    let _ = a;
+
+fn early_clear_in_closing_and_time_wait(b: &Host) {
+    let st = b.rows[0].incarnation.state;
+    if matches!(st, State::Closing | State::TimeWait) {
+        assert_eq!(b.rows[0].early.len, 0, "a {st:?} row holds runs");
+    }
+}
+
+/// B holds a run past RCV.NXT, closes (FIN-WAIT-1), and then takes the peer's FIN in
+/// order with the run still held: CLOSING, then TIME-WAIT on the ACK of B's FIN.
+fn run_case(fin_acked_first: bool, stamps_on: bool) {
+    let (_a, mut b) = pair_at(stamps_on, 1);
     let now = 1u64;
     let rn = wire(b.rows[0].incarnation.recv.next);
     let sn = wire(b.rows[0].incarnation.send.next);
-    // 1. Five octets at RCV.NXT+10 with FIN: held, FIN kept at RCV.NXT+15.
-    let s1 = seg_bytes(&A_TO_B, &outgoing(rn.wrapping_add(10), sn, F_ACK | F_FIN, 65535, Summary::absent()), &[1u8; 5]);
-    let _ = b.take(&A_TO_B, &s1, Syns::Taken, now);
-    let first = drain(&mut b, now);
-    for d in &first {
-        println!("after 1: seq={} ack={} flags={:#x} sack={:?}", d.fields.sequence, d.fields.acknowledgment, d.fields.flags, &d.options.sack[..d.options.sack_len as usize]);
-    }
-    println!("early_fin-next={} early_last={} early.len={}",
-        b.rows[0].incarnation.recv_cold.early_fin.wrapping_sub(b.rows[0].incarnation.recv.next),
-        b.rows[0].incarnation.recv_cold.early_last, b.rows[0].early.len);
-    // 2. Five octets at RCV.NXT+20, inside the window, past the kept FIN.
-    let s2 = seg_bytes(&A_TO_B, &outgoing(rn.wrapping_add(20), sn, F_ACK, 65535, Summary::absent()), &[2u8; 5]);
-    let _ = b.take(&A_TO_B, &s2, Syns::Taken, now);
-    println!("window edge-next={}", b.rows[0].incarnation.recv.edge - b.rows[0].incarnation.recv.next);
-    let second = drain(&mut b, now);
-    assert!(!second.is_empty(), "segment 2 draws an ACK");
-    for d in &second {
-        let blocks = &d.options.sack[..d.options.sack_len as usize];
-        println!("after 2: seq={} ack={} flags={:#x} sack={:?}", d.fields.sequence, d.fields.acknowledgment, d.fields.flags, blocks);
-        assert_eq!(d.fields.acknowledgment, rn);
-        let first = blocks[0];
-        let off_l = first.left.wrapping_sub(rn);
-        let off_r = first.right.wrapping_sub(rn);
-        println!("first block, offsets from RCV.NXT: [{off_l}, {off_r})");
-        // SackOptionOk's first-block rule for the trigger (segment 2, not
-        // advancing the ACK) needs RCV.NXT+20 in the first block.
-        assert!(!(off_l <= 20 && 20 < off_r), "first block covers the newest segment");
-    }
+    let opts = || if stamps_on { stamps(1_000_000, 0) } else { Summary::absent() };
+    // A run at RCV.NXT+20.
+    let held = seg_bytes(&A_TO_B, &outgoing(rn.wrapping_add(20), sn, F_ACK, 65535, opts()), &[7u8; 5]);
+    let _ = b.take(&A_TO_B, &held, Syns::Taken, now);
+    let _ = drain(&mut b, now);
+    assert_eq!(b.rows[0].early.len, 1, "the run is held");
+    b.rows[0].close().unwrap();
+    let fin = drain(&mut b, now);
+    assert!(fin.iter().any(|d| d.fields.flags & F_FIN != 0), "B sends its FIN");
+    assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
+    let ack = if fin_acked_first {
+        let a1 = seg_bytes(&A_TO_B, &outgoing(rn, sn.wrapping_add(1), F_ACK, 65535, opts()), &[]);
+        let _ = b.take(&A_TO_B, &a1, Syns::Taken, now);
+        let _ = drain(&mut b, now);
+        assert_eq!(b.rows[0].incarnation.state, State::FinWait2);
+        assert_eq!(b.rows[0].early.len, 1, "the run is still held in FIN-WAIT-2");
+        sn.wrapping_add(1)
+    } else {
+        sn
+    };
+    // Ten octets at RCV.NXT and the FIN at RCV.NXT+10: in order, the run not reached.
+    let f = seg_bytes(&A_TO_B, &outgoing(rn, ack, F_ACK | F_FIN, 65535, opts()), &[3u8; 10]);
+    let _ = b.take(&A_TO_B, &f, Syns::Taken, now);
+    let _ = drain(&mut b, now);
+    let st = b.rows[0].incarnation.state;
+    assert!(matches!(st, State::Closing | State::TimeWait), "the FIN is taken: {st:?}");
+    early_clear_in_closing_and_time_wait(&b);
+    // The peer's segments in CLOSING / TIME-WAIT: text past RCV.NXT, the ACK of our FIN,
+    // the FIN again.
+    let late = seg_bytes(&A_TO_B, &outgoing(rn.wrapping_add(30), ack, F_ACK, 65535, opts()), &[9u8; 5]);
+    let _ = b.take(&A_TO_B, &late, Syns::Taken, now);
+    let _ = drain(&mut b, now);
+    early_clear_in_closing_and_time_wait(&b);
+    let a2 = seg_bytes(&A_TO_B, &outgoing(rn.wrapping_add(11), sn.wrapping_add(1), F_ACK, 65535, opts()), &[]);
+    let _ = b.take(&A_TO_B, &a2, Syns::Taken, now);
+    let _ = drain(&mut b, now);
+    assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+    early_clear_in_closing_and_time_wait(&b);
+    let again = seg_bytes(&A_TO_B, &outgoing(rn.wrapping_add(10), sn.wrapping_add(1), F_ACK | F_FIN, 65535, opts()), &[]);
+    let _ = b.take(&A_TO_B, &again, Syns::Taken, now);
+    let _ = drain(&mut b, now);
+    early_clear_in_closing_and_time_wait(&b);
+    let late2 = seg_bytes(&A_TO_B, &outgoing(rn.wrapping_add(40), sn.wrapping_add(1), F_ACK, 65535, opts()), &[4u8; 5]);
+    let _ = b.take(&A_TO_B, &late2, Syns::Taken, now);
+    let _ = drain(&mut b, now);
+    early_clear_in_closing_and_time_wait(&b);
+}
+
+#[test]
+fn closing_row_holds_no_runs() {
+    run_case(false, false);
+    run_case(false, true);
+}
+
+#[test]
+fn time_wait_row_holds_no_runs() {
+    run_case(true, false);
+    run_case(true, true);
 }

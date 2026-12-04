@@ -1,5 +1,6 @@
 import TcpLayerTopStreamClosed
 import TcpLayerTopHandshakeSynSentEstFields
+import TcpLayerTopSackNewest
 
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the match of the bare row
 
@@ -93,7 +94,8 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
     (hnoOwed : owedReplies inc.agreed inc.proto = [])
     (hkf : keptPeerFin row = none)
     -- the 10 fields of CLAUDE-tcp-est-fields, named
-    (hten : ∀ f ∈ synAckTen, f.holds lwB lwE (l ++ es) nm row (synAckInc inc a' x m rtt cg urg)) :
+    (hten : ∀ f ∈ synAckTen, f.holds lwB lwE (l ++ es) nm row (synAckInc inc a' x m rtt cg urg))
+    (hres0 : c.incarnation.resend = conn.Resend.No) (hnext0 : c.send.next.val ≤ c.send.max.val) :
     RowMatchesInc lwB lwE (l ++ es) nm row (synAckInc inc a' x m rtt cg urg) := by
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have hgood := good
@@ -151,7 +153,7 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact hten _ (by simp [synAckTen])
   · exact synAck_phase_eq hst' hest
@@ -180,6 +182,7 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
     omega
   · exact hten _ (by simp [synAckTen])
   · exact synAck_owed_sync hnp hact hph hnoOwed hackf h.ack_owed
+      (synAck_send_arm h good hsent hmax1 hres0 hnext0)
   · exact synAck_receive_mss_ok h
   · exact hten _ (by simp [synAckTen])
   · exact synAck_ack_allowance_sync
@@ -223,6 +226,8 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
     exact StreamClosed.estBurst hnoCong
       (by unfold twLive; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and])
       (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false _ hnp)
+  · exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero
+      (by rw [hearly, hearly0]; rfl)
 
 
 end

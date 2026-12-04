@@ -70,7 +70,7 @@ theorem synRecv_due_r2_listen_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
         ok (some slot) →
       SlotSome mem s slot row → row.state = .SynReceived →
       ((row.send.iss.val < row.send.max.val ∧
-          (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)) ∧
+          (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)) ∧
         ¬ ((row.user_timeout_at.val ≤ (effNow s now).val ∧
             row.user_timeout_at.val < seq.FAR.val) ∨
           TcpLayerTopTimersTickRow.idleUtAtFar row (effNow s now)) ∧
@@ -108,8 +108,8 @@ theorem synRecv_due_r2_listen_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now := fun pos =>
       TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel pos
         (prepareTotal now H)
-    have hs0_clk : Tcp.step_clock mem s0 (effNow s now) = ok (effNow s now, s0) := by
-      rw [TcpLayerStepClock.step_clock_ite]; simp [hs0_clk_eq]
+    have hs0_clk : Tcp.step_clock mem s0 (effNow s now) = ok (effNow s now, s0) :=
+      TcpLayerStepClock.step_clock_at_clock mem hs0_clk_eq
     obtain ⟨cs1, _, rowsPlus1, hNb1, _⟩ := hPlus_after.witness
     have hRel_after := hPlus_after.toRel
     have hfind_after := find_for_after_return_listen steppedReads s0Rows rowsPlus1.1 hframe

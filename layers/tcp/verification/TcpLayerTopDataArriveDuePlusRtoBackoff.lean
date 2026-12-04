@@ -103,7 +103,8 @@ private theorem open_rto_backoff_extra_fields
       row1.incarnation.last_send = row.incarnation.last_send ∧
       row1.recv.fin = row.recv.fin ∧
       row1.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment ∧
-      row1.retrans.probe_at = row.retrans.probe_at := by
+      row1.retrans.probe_at = row.retrans.probe_at ∧
+      row1.send_cold.first_syn_ack = row.send_cold.first_syn_ack := by
   have ⟨_, _, _, _, hlt, noR2⟩ := hbr
   have hft : HasFourTuple row.state := open_four openRow
   have a6 := (hinv.slot_wf.connected hft).send_room
@@ -144,7 +145,8 @@ private theorem open_rto_backoff_extra_fields
     rw [afterRto] <;>
     exact ⟨congrArg (·.path_mss) hI_eqs.1, congrArg (·.probe_seen) f7,
       congrArg (·.first_handoff) f7, hI_eqs.2.1, congrArg (·.fin) hI_eqs.2.2,
-      congrArg (·.largest_flight_segment) hI_eqs.1, congrArg (·.probe_at) f7⟩
+      congrArg (·.largest_flight_segment) hI_eqs.1, congrArg (·.probe_at) f7,
+      congrArg (·.first_syn_ack) hI_eqs.1⟩
 
 /-- `RowRecords` across an RTO backoff on an open data row (both open-window
 and zero-window probe modes). -/
@@ -188,7 +190,7 @@ theorem rowRecords_open_rto_backoff
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       hinv rfl hbr hrun
   have hlossWin := hloss
-  obtain ⟨hpath_mss, hprobe_seen, hfirst_handoff, hlast_send, hrecv_fin, hlfs, hprobe_at⟩ :=
+  obtain ⟨hpath_mss, hprobe_seen, hfirst_handoff, hlast_send, hrecv_fin, hlfs, hprobe_at, hfsa⟩ :=
     open_rto_backoff_extra_fields hinv hbr openRow hk hstep hrow1
   have hstate : row1.state = row.state := keptParts .state (by decide)
   have hopen1 : IsOpenDataState row1.state := hstate ▸ openRow
@@ -282,7 +284,7 @@ theorem rowRecords_open_rto_backoff
   have hReads1 : RowReads row1 afterInc := by
     refine TcpLayerTopRowReads.RowReads.frame old.2.1 backoffChangedParts keptParts
       [.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist, .resend, .timerResentEnd, .limitedCredit]
-      (by xparts_by [hfirst_handoff, fields.challenge_eq, hprobe_seen, hecn.1, hprobe_at])
+      (by xparts_by [hfirst_handoff, fields.challenge_eq, hprobe_seen, hecn.1, hprobe_at, hfsa])
       (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
       (fun o ho => by
         -- the backoff appends at most one `cwndReduced`: a quiet, non-closing event

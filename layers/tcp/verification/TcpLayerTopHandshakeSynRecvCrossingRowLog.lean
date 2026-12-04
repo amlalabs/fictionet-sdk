@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeSynRecvCrossingArm
+import TcpLayerTopSackNewest
 import TcpLayerTopAgreedSame
 import TcpLayerTopFrame
 import TcpLayerTopDataArriveRfcCoreEndpoint
@@ -158,7 +159,7 @@ end
 /-- The groups of log observers the crossing SYN,ACK keeps under `a'`. -/
 def crossingKept : List Obs :=
   [.names, .awaits, .live, .obl, .bytesSent, .phase, .calls, .stateFlags, .snd, .streams,
-    .rcv, .sentAcks, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .settingsRead]
+    .rcv, .sentAcks, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .settingsRead, .newest]
 
 section
 variable {nm : Nat} {l : List (CallsEv Msg)} {inc : Inc Msg} {a' : Agreed} {x : Rx} {m : RecvMore}
@@ -182,7 +183,7 @@ theorem crossingKept_keptTo (F : CrossingLogFacts inc a' x rs) :
   intro o ho
   simp only [crossingKept, List.mem_cons, List.not_mem_nil, or_false] at ho
   rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · -- names
     intro n hn
     simp only [toHostLog_append, names_append]
@@ -381,6 +382,11 @@ theorem crossingKept_keptTo (F : CrossingLogFacts inc a' x rs) :
     refine ⟨?_, ?_, ?_⟩ <;>
       simp only [hent, tsOfferSetting, challengeLimitNow, challengeIntervalNow, settingsNow,
         Settings.read, TcpLayerTopHandshakePreEstRxTrace.lastCall_snoc_rx]
+  · -- newest
+    simp only [Obs.KeptTo, keptOf]
+    intro y h
+    rw [hpro, TcpLayerTopSackNewest.newestOctet_snoc_unprocessed _ _ x hne] at h
+    cases h
 end
 
 #print axioms peerSyns_snoc_crossing

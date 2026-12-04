@@ -76,37 +76,22 @@ theorem finalRow_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   have hrshift : k.rsh.val = (match k.sc with
       | .On => tcpShiftFor config.receive_bytes.val
       | .Off => 0) := by
-    by_cases hw : WsOn row x
-    · obtain ⟨hsc, -, -, hrv⟩ := F.ws_on hw
-      rw [hsc, hrv]
-      exact hRows.rx_shift_eq at_ row hslot
-    · obtain ⟨hsc, -, hrs⟩ := F.ws_off hw
-      have old := hRows.receive_shift_sync at_ row hslot hft
-      rw [hst] at old
-      rw [hsc, hrs]
-      revert old
-      cases row.agreed.scaling <;> exact id
+    obtain ⟨hsc, -, hrs⟩ := F.ws_keep
+    have old := hRows.receive_shift_sync at_ row hslot hft
+    rw [hst] at old
+    rw [hsc, hrs]
+    revert old
+    cases row.agreed.scaling <;> exact id
   have hss14 : k.ss.val ≤ 14 := by
-    by_cases hw : WsOn row x
-    · exact (F.ws_on hw).2.1
-    · rw [(F.ws_off hw).2.1]; exact o_ss
+    rw [F.ws_keep.2.1]; exact o_ss
   have hrs14 : k.rsh.val ≤ 14 := by
-    by_cases hw : WsOn row x
-    · exact (F.ws_on hw).2.2.1
-    · rw [(F.ws_off hw).2.2]; exact o_rs
+    rw [F.ws_keep.2.2]; exact o_rs
   have hrw2 : row.recv.edge.val - row.recv.next.val ≤ 65535 * 2 ^ k.rsh.val := by
     have h1 : 1 ≤ 2 ^ k.rsh.val := Nat.one_le_two_pow
     have h2 : 65535 * 2 ^ row.agreed.receive_shift.val ≤ 65535 * 2 ^ k.rsh.val ∨
         row.recv.edge.val - row.recv.next.val ≤ 65535 := by
-      by_cases hw : WsOn row x
-      · right
-        have old := hRows.receive_shift_sync at_ row hslot hft
-        rw [hst, hw.1] at old
-        simp only at old
-        rw [old] at o_rw2
-        simpa using o_rw2
-      · left
-        rw [(F.ws_off hw).2.2]
+      left
+      rw [F.ws_keep.2.2]
     rcases h2 with h2 | h2
     · omega
     · have : 65535 ≤ 65535 * 2 ^ k.rsh.val := Nat.le_mul_of_pos_right _ (by omega)

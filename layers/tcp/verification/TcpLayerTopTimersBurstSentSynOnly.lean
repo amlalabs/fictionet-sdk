@@ -323,7 +323,8 @@ theorem sent_synOnly_fields {B E : Type}
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end _occupied _next _max _acked unacked tupleRun remainder hs1cold
   obtain ⟨_, ack5, recv5⟩ := unacked noAck
-  have cold5 : self5.incarnation.send_cold = self1.incarnation.send_cold := by
+  have cold5 : self5.incarnation.send_cold = { self1.incarnation.send_cold with
+      first_syn_ack := self5.incarnation.send_cold.first_syn_ack } := by
     rw [shape5, shape4, shape3, shape2]
   have ecn5 : self5.incarnation.ecn = c.incarnation.ecn := by
     rw [shape5, shape4, shape3, shape2, shape1]

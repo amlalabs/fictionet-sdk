@@ -35,7 +35,7 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 open TcpLayerTopDataGeneralClassify (OpenEnv)
 open TcpLayerTopDataGeneralGo (tailOwes)
 open TcpLayerTopRowRecovery (RowRecovery TailKeep)
-open TcpLayerTopCloseArriveTextSpec (TailFrame OpenTailState)
+open TcpLayerTopCloseArriveTextSpec (TailFrame OpenTailState OpenTextStep)
 open TcpLayerTopHandshakeSynRecvGoTail (GoVerdict)
 open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (inBoard)
@@ -46,13 +46,12 @@ namespace TcpLayerTopOpenGoTail
 
 /-- **The receive tail of an ESTABLISHED / FIN-WAIT-1 / FIN-WAIT-2 row past the
 ACK check**: the pre-text steps (`heard`, the Timestamps step, the ECN echo)
-from `c2` to `c5`, the text stage `c5` to `c6` changing only `TailFrame`'s
-fields into one of `OpenTailState`'s states with the retransmission timer kept
-or off in TIME-WAIT, keeping the state and `recv.fin` or taking the peer's FIN
-(`recv.fin`, the ACK owed, the state left: `arrive_fin`), an ACK owed before
-the text stage still owed after it, and the final row `c'`
-(`owes`, and for a segment the zero-window allowance let through, the ACK
-owed). -/
+from `c2` to `c5`, the text stage `c5` to `c6` as one `OpenTextStep` (only
+`TailFrame`'s fields change, into one of `OpenTailState`'s states with the
+retransmission timer kept or off in TIME-WAIT, keeping the state and `recv.fin`
+or taking the peer's FIN with the held runs emptied: `arrive_fin`), and the
+final row `c'` (`owes`, and for a segment the zero-window allowance let through,
+the ACK owed). -/
 def OpenTailOut {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -70,12 +69,7 @@ def OpenTailOut {B E : Type}
     ((rxInWin c s = true → ce = true → c4.agreed.ecn = .Off) →
       c5 = { c4 with incarnation.ecn := TcpLayerTopDataGeneralGo.tailEcn c4 sg }) ∧
     arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6 ∧
-    TailFrame c5 c6 ∧ OpenTailState c5 c6 ∧
-    (c6.timers.retransmit = c5.timers.retransmit ∨
-      (c6.state = .TimeWait ∧ c6.timers.retransmit = seq.FAR)) ∧
-    ((c6.state = c5.state ∧ c6.recv.fin = c5.recv.fin) ∨
-      (c6.recv.fin = true ∧ c6.ack_owed = true ∧ c6.state ≠ c5.state)) ∧
-    (c5.ack_owed = true → c6.ack_owed = true) ∧
+    OpenTextStep c5 c6 ∧
     ((rxInWin c s = true ∧ ∃ u : U64, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
         c' = { c6 with owes := c6.owes || tailOwes c6 u }) ∨
      (rxInWin c s = false ∧ c' = { c6 with incarnation.ack_owed := true, owes := true }))
@@ -334,8 +328,7 @@ theorem openTailOut (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
   have step := TcpLayerTopCloseArriveTextSpec.arrive_text_open_frame iR iM eR eM lwB lwE hst5
     (h5sound hcms2) (by rw [a8]; exact hwf) (by rw [a9, a7, a8]; exact hruns)
     (by rw [a7]; exact hle) (by rw [a7]; exact hedge) hbytes a11
-  exact ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, a11, step.frame, step.state, step.timer, step.fin,
-    step.owed, a13⟩
+  exact ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, a11, step, a13⟩
 
 #print axioms openTailOut
 
@@ -361,19 +354,19 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       (c'.state ≠ .TimeWait →
         c'.timers.retransmit = c2.timers.retransmit ∧ c2.state ≠ .TimeWait) := by
   obtain ⟨-, h2recv, -⟩ := ack_go_facts lwB lwE env hgo
-  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a12, a13, timer6, -, -, a15⟩ := out
+  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, step, a15⟩ := out
   have hlim2 : c2.recv.next.val < seq.LIMIT.val := by rw [h2recv]; exact env.next_lim
   have g : TcpLayerTopCloseArriveClosingGoStep.GoKeep c2 c5 :=
     TcpLayerTopCloseArriveClosingGoStep.pre_text_keep iR iM eR eM hlim2 a1 a2 a3 a4 a5
   have shape := (TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (iR := iR) (iM := iM)
     (eR := eR) (eM := eM) (c2 := c2) (isAcc := rxInWin c s) hlim2 a1 a2 a3 a4 a5).1
-  have k6 : TailKeep c5 c6 := TcpLayerTopHandshakeSynRecvGoTail.tailKeep_of_tailFrame a12
+  have k6 : TailKeep c5 c6 := TcpLayerTopHandshakeSynRecvGoTail.tailKeep_of_tailFrame step.frame
   have last : TailKeep c6 c' ∧ c'.sacked = c6.sacked ∧ c'.state = c6.state ∧
       c'.timers.retransmit = c6.timers.retransmit := by
     rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;>
       exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
   have sack6 : c6.sacked = c5.sacked := by
-    have f := a12
+    have f := step.frame
     unfold TailFrame at f
     rw [f]
   have sack5 : c5.sacked = c2.sacked := by rw [shape]
@@ -381,7 +374,7 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     rcases h2st with e | e | e <;> rw [e] <;> trivial
   have st' : HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived := by
     rw [last.2.2.1]
-    rcases TcpLayerTopHandshakeSynRecvGoTail.openTail_new_state a13 with e | e | e | e <;> rw [e]
+    rcases TcpLayerTopHandshakeSynRecvGoTail.openTail_new_state step.state with e | e | e | e <;> rw [e]
     · rw [g.state]
       rcases h2st with e2 | e2 | e2 <;> rw [e2] <;> exact And.intro (by trivial) (And.intro (fun h => by cases h) (fun h => by cases h))
     all_goals exact And.intro (by trivial) (And.intro (fun h => by cases h) (fun h => by cases h))
@@ -394,7 +387,7 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       · rw [g.state] at tw
         rcases h2st with e | e | e <;> rw [e] at tw <;> cases tw
     rw [last.2.2.2, ← t5]
-    rcases timer6 with e | ⟨tw, -⟩
+    rcases step.timer with e | ⟨tw, -⟩
     · exact e
     · exact absurd (last.2.2.1.trans tw) ntw
   intro inc h2
@@ -422,17 +415,17 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     have n5 : c5.state ≠ .SynSent := by
       rw [g.state]; rcases h2st with e | e | e <;> rw [e] <;> intro h <;> cases h
     refine ⟨?_, n5⟩
-    rcases TcpLayerTopHandshakeSynRecvGoTail.openTail_new_state a13 with e | e | e | e <;> rw [e]
+    rcases TcpLayerTopHandshakeSynRecvGoTail.openTail_new_state step.state with e | e | e | e <;> rw [e]
     · exact n5
     all_goals (intro h; cases h)
   have fg6 : TcpLayerTopRowRecovery.FastGate c5 inc → TcpLayerTopRowRecovery.FastGate c6 inc :=
     fun o => o.of_tailKeep (fun _ => four5) ⟨fun e => absurd e ns6.1, fun e => absurd e ns6.2⟩ k6
-      (by have f := a12; unfold TailFrame at f; rw [f])
+      (by have f := step.frame; unfold TailFrame at f; rw [f])
       (fun hb => by
         change TcpLayerTopAckStageGate.limBit c6 ≠ 0
         rw [bit6]; exact hb)
   have four6 : HasFourTuple c6.state := by
-    rcases TcpLayerTopHandshakeSynRecvGoTail.openTail_new_state a13 with e | e | e | e <;> rw [e]
+    rcases TcpLayerTopHandshakeSynRecvGoTail.openTail_new_state step.state with e | e | e | e <;> rw [e]
     · exact four5
     all_goals trivial
   have ntw6 : c6.state ≠ .TimeWait → c5.state ≠ .TimeWait := fun _ => by
@@ -442,15 +435,15 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     TcpLayerTopHandshakeSynRecvGoTail.rowRecovery_of_open_tail
       (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_same h (fun _ => four5)
         (by rw [k6.send]) (by rw [k6.send]) (by rw [k6.send]) (by rw [k6.send])
-        (by have f := a12; unfold TailFrame at f; rw [f]) iw6 (by rw [k6.cold])
+        (by have f := step.frame; unfold TailFrame at f; rw [f]) iw6 (by rw [k6.cold])
         (by rw [k6.cong]) (by rw [k6.cong]) (by rw [k6.cong])
         (TcpLayerTopRowIwCount.IwLogKept.rfl _) ntw6)
       (ltRow := fun h => TcpLayerTopRowIwCount.LtCredit.of_same h (fun _ => four5)
         (by rw [k6.cold]) (TcpLayerTopRowIwCount.LtLogKept.rfl _) ntw6)
       lwB lwE env hgo g.state
-      g.keep.send r5 four5 a13 k6 timer6 fg6 (by have f := a12; unfold TailFrame at f; rw [f])
-      (by have f := a12; unfold TailFrame at f; rw [f])
-      (by have f := a12; unfold TailFrame at f; rw [f])
+      g.keep.send r5 four5 step.state k6 step.timer fg6 (by have f := step.frame; unfold TailFrame at f; rw [f])
+      (by have f := step.frame; unfold TailFrame at f; rw [f])
+      (by have f := step.frame; unfold TailFrame at f; rw [f])
   exact r6.of_tail_state
     (iwRow := fun h => by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;> exact h)
     (ltRow := fun h => by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;> exact h)
@@ -476,12 +469,12 @@ theorem open_tail_ecn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     (out : OpenTailOut iR iM eR eM c c2 c' sg bytes ce s) :
     c'.ecn = { c2.ecn with ece_owed := c'.ecn.ece_owed } := by
   obtain ⟨-, h2recv, -⟩ := ack_go_facts lwB lwE env hgo
-  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, a12, -, -, -, -, a15⟩ := out
+  obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, step, a15⟩ := out
   have hlim2 : c2.recv.next.val < seq.LIMIT.val := by rw [h2recv]; exact env.next_lim
   have e5 := (TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (iR := iR) (iM := iM)
     (eR := eR) (eM := eM) (c2 := c2) (isAcc := rxInWin c s) hlim2 a1 a2 a3 a4 a5).2.2.1
   have e6 : c6.ecn = c5.ecn := by
-    have f := a12
+    have f := step.frame
     unfold TailFrame at f
     rw [f]
   have e' : c'.ecn = c6.ecn := by

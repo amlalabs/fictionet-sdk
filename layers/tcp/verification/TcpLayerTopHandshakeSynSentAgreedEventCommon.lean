@@ -291,7 +291,9 @@ theorem sackTrigger_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
   | none => rfl
   | some qr =>
     obtain ⟨q, r⟩ := qr
-    simp only [receivePositions_agreed a a' (noProc_of_lastRx h hl)]
+    have hq := noProc_of_lastRx h hl
+    simp only [receivePositions_agreed a a' hq, receiveState_none_of_noProc a q hq,
+      receiveState_none_of_noProc a' q hq]
 
 theorem sackPriorQueued_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (y : UInt32) :
     sackPriorQueued a p y = sackPriorQueued a' p y := by

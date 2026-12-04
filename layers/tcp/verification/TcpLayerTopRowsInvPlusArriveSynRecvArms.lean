@@ -145,7 +145,7 @@ theorem unsent_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (fun rs' hrs' => by rw [uenv.rcv] at hrs'; obtain rfl := Option.some.inj hrs'; rfl)
     hxt hb hfits hretR hdisp hchallenge
     (fun net' hnet' => by rw [hnet] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvN)
-    (by show s2.clock.val = max now.val s.clock.val; rw [F.clock2]; exact F.eff_eq)
+    (by show s2.clock.val = max (callTime now) s.clock.val; rw [F.clock2]; exact F.eff_eq)
     F.owed F.owed_start F.owed_len F.key_eq F.turn
     (by
       show (row.reports.pending || s2.reports_owed) = s.reports_owed
@@ -249,7 +249,7 @@ theorem unsent_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm rfl
     hxt hb hfits hretR hdisp (by simp [ChallengeArrivalOk, openRx])
     (fun net' hnet' => by rw [hnet] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvN)
-    (by show s2.clock.val = max now.val s.clock.val; rw [F.clock2]; exact F.eff_eq)
+    (by show s2.clock.val = max (callTime now) s.clock.val; rw [F.clock2]; exact F.eff_eq)
     F.owed F.owed_start F.owed_len F.key_eq F.turn rfl
     F.advice_owed F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) (F.back_at _)
     rfl rfl
@@ -397,7 +397,7 @@ theorem synRecv_arm_nonProc_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memo
     (fun rs' hrs' => by rw [env.rcv] at hrs'; obtain rfl := Option.some.inj hrs'; rfl)
     hxt hb hfits hretR hdisp hchallenge
     (fun net' hnet' => by rw [hnet] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvN)
-    (by show s2.clock.val = max now.val s.clock.val; rw [F.clock2]; exact F.eff_eq)
+    (by show s2.clock.val = max (callTime now) s.clock.val; rw [F.clock2]; exact F.eff_eq)
     F.owed F.owed_start F.owed_len F.key_eq F.turn
     (by
       show (row.reports.pending || s2.reports_owed) = s.reports_owed
@@ -520,7 +520,7 @@ theorem synRecv_arm_reset_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memory
     hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm rfl
     hxt hb hfits hretR hdisp (by simp [ChallengeArrivalOk, openRx])
     (fun net' hnet' => by rw [hnet] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvN)
-    (by show s2.clock.val = max now.val s.clock.val; rw [F.clock2]; exact F.eff_eq)
+    (by show s2.clock.val = max (callTime now) s.clock.val; rw [F.clock2]; exact F.eff_eq)
     F.owed F.owed_start F.owed_len F.key_eq F.turn rfl
     F.advice_owed F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) (F.back_at _)
     rfl rfl

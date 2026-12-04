@@ -20,6 +20,7 @@ positive (section 3.7.1); the zero case is `arrive_syn_sent_zeroMss_bare_spec`.
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
+open Machines (callTime)
 open TcpLayerAcceptable (ok_of_spec)
 open TcpLayerTopInv TcpLayerTopAssembly
 
@@ -86,7 +87,9 @@ theorem arrive_syn_sent_crossing_spec {B E : Type}
                   next := c2.incarnation.send.iss, wl2 := wl2 }
                 send_cold := { c2.incarnation.send_cold with
                   crossing := if c2.incarnation.send.iss < c2.incarnation.send.max then
-                    .Awaited else .Settled } } }) := by
+                    .Awaited else .Settled
+                  first_syn_ack := if c2.incarnation.send.iss < c2.incarnation.send.max then
+                    .Owed else c2.incarnation.send_cold.first_syn_ack } } }) := by
   have hcyc : seq.CYCLE.val = 4294967296 := by simp [seq.CYCLE]
   obtain ⟨c1, hheard, -⟩ := TcpLayerTopHandshakeConnSpecs.heard_spec bR bM eR eM
     { c with owes := true } c.now
@@ -133,7 +136,9 @@ theorem arrive_syn_sent_crossing_spec {B E : Type}
               max_window := wnd }
           send_cold := { c2.incarnation.send_cold with
             crossing := if c2.incarnation.send.iss < c2.incarnation.send.max then
-              .Awaited else .Settled } } }
+              .Awaited else .Settled
+            first_syn_ack := if c2.incarnation.send.iss < c2.incarnation.send.max then
+              .Owed else c2.incarnation.send_cold.first_syn_ack } } }
   refine ⟨c1, c2, irs, nxt, wnd, wl2, mk x4,
     by rw [hirsv, hsq], by simp [hnxtv], hwin, by rw [hwl2v, hak], hheard, hagree,
     ⟨by simp only [x4, x3, hmkd],
@@ -368,7 +373,7 @@ theorem take_general_synSent_crossing {M Bf Rn Rw Ow : Type}
       decoded.fields.destination_port = ok (some i))
     (hslot : SlotSome mem s i row) (hst : row.state = .SynSent)
     (sent : row.send.iss.val < row.send.max.val)
-    (hnow : clock.val = max now.val s.clock.val) (oldClock : row.now.val ≤ clock.val)
+    (hnow : clock.val = max (callTime now) s.clock.val) (oldClock : row.now.val ≤ clock.val)
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
     (huna : row.send.una.val < 2 ^ 62)

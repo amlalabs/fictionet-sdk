@@ -456,7 +456,8 @@ theorem sent_noText_fields (now : U64) (old sent : conn.Conn B E) (built : outpu
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
     remainder _hs1cold
-  have cold5 : self5.incarnation.send_cold = self1.incarnation.send_cold := by
+  have cold5 : self5.incarnation.send_cold = { self1.incarnation.send_cold with
+      first_syn_ack := self5.incarnation.send_cold.first_syn_ack } := by
     rw [shape5, shape4, shape3, shape2]
   have ecn5 : self5.incarnation.ecn = old.incarnation.ecn := by
     rw [shape5, shape4, shape3, shape2, shape1]
@@ -859,7 +860,7 @@ theorem emit_deferred_origin (C : EmitRecCtx mem laws config key s' s'' cs l at_
     exact ⟨huna_max, emit_state_of_noFin C f0,
       sent_quiet_retrans _ _ _ _ s'.clock row row' s'.built C.hsent t0 f0,
       C.hpost.retransmit_kept_empty hend1⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro c0 l0 t0 heq armed held
     obtain ⟨huna_max, hst, hret, htimer⟩ := quietFacts heq
     rw [hst] at c0 l0 t0
@@ -916,6 +917,12 @@ theorem emit_deferred_origin (C : EmitRecCtx mem laws config key s' s'' cs l at_
     rw [hag, hent, hdef] at ho
     rw [hu, hiss, hwin, hps, htimer]
     exact d.idle_probe_sync C.hfour huna_max hdf o ho
+  · -- a quiet emit keeps every field `IdleProbeFar` reads; otherwise data is outstanding
+    intro hf heq
+    obtain ⟨huna_max, hst, hret, -⟩ := quietFacts heq
+    have hmax : row'.send.max = row.send.max := by rw [← heq, hu, huna_max]
+    exact d.idle_probe_far.of_same (fun f => hst ▸ f) hu hmax hiss hwin (by rw [hret]) (by rw [hret])
+      hf heq
 
 end Emit
 

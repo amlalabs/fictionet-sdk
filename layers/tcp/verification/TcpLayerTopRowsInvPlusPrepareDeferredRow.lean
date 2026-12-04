@@ -28,6 +28,7 @@ import TcpLayerTopTimersFinished
 import TcpLayerTopPhases
 import TcpLayerTopTimersRowEmitResidualMinimalDefs
 import TcpLayerTopRowsInvPlusPrepareStepClock
+import TcpLayerTopClockFrame
 
 /-! # TcpLayerTopRowsInvPlusPrepare: Layer.deferred on a prepared row: the deferred row with reads -/
 
@@ -352,31 +353,39 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
       have hreq : r0 = row := Option.some.inj (ok_inj (hr0.symm.trans hrow_at))
       subst hreq; simp only [↓reduceIte]; exact (hslot_iff j marked).2 (Or.inl ⟨rfl, rfl⟩)
     · simp only [hj, ↓reduceIte]; exact (hslot_iff j r0).2 (Or.inr ⟨hj, hs0⟩)
-  have hClk' : ClockInv mem laws config.receive_bytes key s'' (l ++ [ev]) :=
-    { key_eq := by change s1.key = key; unfold s1 stepped; split <;> exact hci.key_eq
-      non_decreasing := hnd
-      clock_eq := by
+  have hClk' : ClockInv mem laws config.receive_bytes key s'' (l ++ [ev]) := by
+    refine hci.frame [.key, .log, .clock, .clockLe, .owed, .owedLen, .owedStart, .turn, .count, .rows, .deferredMask, .deferredAt] ?_ ?_
+    · clock_same
+    · clock_rest
+      case clock_lt_far => change s1.clock.val < seq.FAR.val; rw [hs1_clk]; exact TcpLayerStepClock.effNow_lt_far s now hci.clock_lt_far
+      case key_eq => change s1.key = key; unfold s1 stepped; split <;> exact hci.key_eq
+      case non_decreasing => exact hnd
+      case clock_eq =>
         change s1.clock.val = (tcpHostForm config.receive_bytes key).latest (l ++ [ev])
         rw [hs1_clk, TcpLayerTopTimersReset.latest_append,
           TcpLayerTopTimersReset.latest_singleton _ _ (effNow s now).val rfl, ← hci.clock_eq]
         omega
-      host_time_le := fun e he ta hta => by
+      case host_time_le =>
+        intro e he ta hta
         rw [hsame] at he; change ta ≤ s1.clock.val; rw [hs1_clk]
         exact le_trans (hci.host_time_le e he ta hta) hclk_le
-      owed_cap_pos := by change 0 < ((owedLaw laws).view s1.owed).length; unfold s1 stepped; split <;> exact hci.owed_cap_pos
-      owed_cap_ok := by change ((owedLaw laws).view s1.owed).length ≤ _; unfold s1 stepped; split <;> exact hci.owed_cap_ok
-      owed_len_le := by change s1.owed_len.val ≤ ((owedLaw laws).view s1.owed).length; unfold s1 stepped; split <;> exact hci.owed_len_le
-      owed_start_lt := by change s1.owed_start.val < ((owedLaw laws).view s1.owed).length; unfold s1 stepped; split <;> exact hci.owed_start_lt
-      turn_bound := fun n' hn' _ => by
+      case owed_cap_pos => change 0 < ((owedLaw laws).view s1.owed).length; unfold s1 stepped; split <;> exact hci.owed_cap_pos
+      case owed_cap_ok => change ((owedLaw laws).view s1.owed).length ≤ _; unfold s1 stepped; split <;> exact hci.owed_cap_ok
+      case owed_len_le => change s1.owed_len.val ≤ ((owedLaw laws).view s1.owed).length; unfold s1 stepped; split <;> exact hci.owed_len_le
+      case owed_start_lt => change s1.owed_start.val < ((owedLaw laws).view s1.owed).length; unfold s1 stepped; split <;> exact hci.owed_start_lt
+      case turn_bound =>
+        intro n' hn' _
         change mem.fictionet_corelayerRowsSelf_RowsConnInst.count t' = ok n' at hn'
         rw [hcnt'] at hn'; obtain rfl := ok_inj hn'; exact hturn_lt
-      deferred_clock := fun _ => by change (effNow s now).val ≤ s1.clock.val; rw [hs1_clk]
-      row_now_le := fun j r' hs => by
+      case deferred_clock => intro _; change (effNow s now).val ≤ s1.clock.val; rw [hs1_clk]
+      case row_now_le =>
+        intro j r' hs
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs
         change r'.now.val ≤ s1.clock.val; rw [hs1_clk]
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;>
           simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using le_trans (hci.row_now_le j r0 hs0) hclk_le
-      row_ecn_hold_clock := fun j r' hs => by
+      case row_ecn_hold_clock =>
+        intro j r' hs
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs
         change EcnHoldClock r' s1.clock
         rw [hs1_clk]
@@ -396,14 +405,15 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
               apply UScalar.eq_of_val_eq
               simpa only [held, ↓reduceIte] using deadlineValue
             exact (prior four live held (sameTimer.symm.trans far)).trans hclk_le
-      row_fresh_isn := fun j r' hs => by
+      case row_fresh_isn =>
+        intro j r' hs
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs
         change FreshIsnClock _ r' s1.clock
         rw [hs1_clk]
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩
         · exact (hci.row_fresh_isn j r0 hs0).clock_mono hclk_le
         · rw [frame]
-          exact (hci.row_fresh_isn j r0 hs0).of_frame id rfl rfl rfl rfl rfl hclk_le }
+          exact (hci.row_fresh_isn j r0 hs0).of_frame id rfl rfl rfl rfl rfl hclk_le
   have hs1_ol : s1.owed_len = s.owed_len := by unfold s1 stepped; split <;> rfl
   have hs1_os : s1.owed_start = s.owed_start := by unfold s1 stepped; split <;> rfl
   have hs1_ow : s1.owed = s.owed := by unfold s1 stepped; split <;> rfl

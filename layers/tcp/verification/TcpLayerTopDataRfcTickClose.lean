@@ -228,10 +228,10 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
   · exact r1Ok_snoc_nonSend cfg a tr e (ct_ne_sent t) hR1
   -- 12. R2Ok (at i + 1 = tr.length, k = tr.length discharges R2Ok.2 via inResponse_next!)
   · refine ⟨?_, ?_⟩
-    · intro j z n hj hss y0 hocc hout r2 hr2
+    · intro j z n hj hss y0 hocc hout hsa r2 hr2
       obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (ct_ne_sent t z n)
-      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss hout hr2 ⊢
-      exact hR2.1 j z n hj' hss y0 hocc hout r2 hr2
+      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss hout hsa hr2 ⊢
+      exact hR2.1 j z n hj' hss y0 hocc hout hsa r2 hr2
     · intro i t0 hi _ y0 hy r2 hr2 hreach hpa
       obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (ct_ne_timer t t0)
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hy hr2 hreach hpa

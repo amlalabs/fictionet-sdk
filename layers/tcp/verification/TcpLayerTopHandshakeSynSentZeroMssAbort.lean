@@ -619,7 +619,7 @@ theorem arrive_synSent_zeroMss_synAck {M Bf Rn Rw Ow : Type}
     exact action
   obtain ⟨nativeClock, _, nativeTime, _, _⟩ :=
     TcpLayerStepClock.step_clock_spec mem base effective
-  have clockAtMax : nativeClock.val = max effective.val base.clock.val :=
+  have clockAtMax : nativeClock.val = max (callTime effective) base.clock.val :=
     nativeTime.trans (Nat.max_comm _ _)
   have callTime : nativeClock.val = t := by
     rw [clockAtMax, baseRel.clock_inv.clock_eq]
@@ -706,24 +706,8 @@ theorem arrive_synSent_zeroMss_synAck {M Bf Rn Rw Ow : Type}
     · exact Bool.or_true _
   have ip := TcpLayerTopDataReclaim.abortRstMore_ipFields tcpEndpointConfig
     inc.pair.localSocket.address (entries inc.log ++ [.received x m])
-  have pendingAtUna : row.send.una.val < row.send.max.val →
-      outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat row.send.una.val) = true := by
-    intro _
-    obtain ⟨iss, sndUna, sndNext, _⟩ := matched.snd_sync fourTuple sent
-    have positive : 0 < ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat := by
-      rw [sndNext, sndUna, una, maxEq, UInt32.toNat_sub]
-      simp only [TcpLayerArrive.ofNat32, Nat.reducePow]
-      omega
-    unfold outstanding inRange32
-    rw [iss, sndUna]
-    have dist : SerialArithmetic.distance SerialArithmetic.tcpBits
-        (UInt32.ofNat row.send.una.val).toNat (UInt32.ofNat row.send.una.val).toNat = some 0 := by
-      unfold SerialArithmetic.distance SerialArithmetic.Valid SerialArithmetic.modulus SerialArithmetic.tcpBits
-      have bound := (UInt32.ofNat row.send.una.val).toNat_lt
-      simp; omega
-    have presentIss : (some (UInt32.ofNat row.send.iss.val)).isSome = true := rfl
-    rw [presentIss, Bool.true_and, dist, Option.any_some, decide_eq_true_eq]
-    rwa [← sndUna]
+  have bounds : TcpLayerTopFrame.RowBounds row :=
+    TcpLayerTopFrame.rowBounds_of_rowsInv rows slot fourTuple
   have timeEq : (tcpHostForm config.receive_bytes key).clock (l ++ prelude) effective = t := clock
   have stateFacts := matched.state_sync fourTuple
   have notTw : timeWait inc.agreed inc.proto = false := by rw [stateFacts.1, state]
@@ -755,7 +739,7 @@ theorem arrive_synSent_zeroMss_synAck {M Bf Rn Rw Ow : Type}
     notCrossing ports returnRoute dispatch (rstHeld_ok _ _) rfl ip
   have matchedAfter := TcpLayerTopHandshakeSynSentConnRstRow.rowMatchesInc_snoc_synSent_connRst_rstTx
     (bufLaw laws) (runsLaw laws) (t := t) (row := { row with now := nativeClock }) state
-    (TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock) rfl rfl pendingAtUna noPending
+    (TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock) rfl rfl bounds noPending
   -- The host between the two halves: the reset queued, the row still in SYN-SENT.
   obtain ⟨finalRead, backFinal, readFinal, mutFinal⟩ := laws.rows.1 rowsFinal at_
   rw [atRow] at readFinal

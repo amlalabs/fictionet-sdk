@@ -3,6 +3,7 @@ import TcpLayerTopHandshakeTrace
 import TcpLayerArrive
 import TcpLayerSegmentOut
 import CodecMeaning
+import TcpLayerTopClockFrame
 
 /-! # Phase 1 (`Handshake`) discarded arrivals (`segment.decode = ok (.Err decErr)`)
 
@@ -531,34 +532,31 @@ theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
       no_wire_close := hR.no_wire_close
       no_rtt_cleared := hR.no_rtt_cleared
       open_first := hR.open_first
-      clock_inv :=
-        { key_eq := by rw [h_k]; exact hR.clock_inv.key_eq
-          non_decreasing := hR.clock_inv.non_decreasing
-          clock_eq := by rw [h_clk]; exact hR.clock_inv.clock_eq
-          host_time_le := by rw [h_clk]; exact hR.clock_inv.host_time_le
-          owed_cap_pos := by rw [h_o]; exact hR.clock_inv.owed_cap_pos
-          owed_cap_ok := by rw [h_o]; exact hR.clock_inv.owed_cap_ok
-          owed_len_le := by rw [h_ol, h_o]; exact hR.clock_inv.owed_len_le
-          owed_start_lt := by rw [h_os, h_o]; exact hR.clock_inv.owed_start_lt
-          turn_bound := fun n hn => by rw [h_t]; exact hR.clock_inv.turn_bound n (by rwa [← hcnt_ab])
-          deferred_clock := by rw [h_dm, h_da, h_clk]; exact hR.clock_inv.deferred_clock
-          row_now_le := fun j r hs => by
+      clock_inv := by
+        refine hR.clock_inv.frame [.rows] ?_ ?_
+        · clock_same
+          case clockLe => exact Nat.le_of_eq (by rw [h_clk])
+        · clock_rest
+          case row_now_le =>
+            intro j r hs
             rw [h_clk]
             rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
             · subst j; subst r; exact hR.clock_inv.row_now_le at_ row hsb
             · exact hR.clock_inv.row_now_le j r hsb
-          row_ecn_hold_clock := fun j r hs => by
+          case row_ecn_hold_clock =>
+            intro j r hs
             rw [h_clk]
             rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
             · subst j; subst r
               exact (hR.clock_inv.row_ecn_hold_clock at_ row hsb).of_frame rfl id rfl le_rfl
             · exact hR.clock_inv.row_ecn_hold_clock j r hsb
-          row_fresh_isn := fun j r hs => by
+          case row_fresh_isn =>
+            intro j r hs
             rw [h_clk]
             rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
             · subst j; subst r
               exact (hR.clock_inv.row_fresh_isn at_ row hsb).of_frame id rfl rfl rfl rfl rfl le_rfl
-            · exact hR.clock_inv.row_fresh_isn j r hsb }
+            · exact hR.clock_inv.row_fresh_isn j r hsb
       host_queue :=
         { owed_match := by
             obtain ⟨ost, host, hl, hg, hnd, hab1, hab2⟩ := hR.host_queue.owed_match

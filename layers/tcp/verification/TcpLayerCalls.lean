@@ -199,8 +199,7 @@ theorem call_rfc {M Bf Rn Rw Ow Msg : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   unfold Tcp.call at hcall
   obtain ⟨⟨now1, s1⟩, hsc, hcall⟩ := bind_ok_inv hcall
   have hs1_rows : s1.rows = s.rows := by
-    rw [TcpLayerStepClock.step_clock_ite] at hsc
-    split at hsc <;> (have := (Prod.mk.inj (ok_inj hsc)).2; subst this; rfl)
+    rw [(TcpLayerStepClock.step_clock_ok mem hsc).2]
   obtain ⟨⟨o', back'⟩, hmut', hcall⟩ := bind_ok_inv hcall
   rw [hs1_rows, hmut] at hmut'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hmut')
@@ -454,8 +453,7 @@ theorem connect_rfc {M Bf Rn Rw Ow Msg : Type} {mem : memory.Memory M Bf Rn Rw O
       simp only [Bool.false_eq_true, ↓reduceIte] at hconn
       obtain ⟨⟨now1, s1⟩, hsc, hconn⟩ := bind_ok_inv hconn
       have hs1_rows : s1.rows = s.rows := by
-        rw [TcpLayerStepClock.step_clock_ite] at hsc
-        split at hsc <;> (have := (Prod.mk.inj (ok_inj hsc)).2; subst this; rfl)
+        rw [(TcpLayerStepClock.step_clock_ok mem hsc).2]
       simp only [uncurry_apply_pair] at hconn
       obtain ⟨_, _, hconn⟩ := bind_ok_inv hconn
       rw [hs1_rows, hmut, bind_ok, ho] at hconn
@@ -1481,7 +1479,7 @@ private theorem take_general_dispatch_core {M Bf Rn Rw Ow : Type} {mem : memory.
     (admitted : UnicastDestination dgram network)
     (hsyns : syns_of dgram = ok syns)
     (htake : Tcp.take_general mem s network bytes syns ce now = ok (arrived, s')) :
-    let sClk := if now > s.clock then { s with clock := now } else s
+    let sClk := TcpLayerStepClock.stepped s now
     (∃ e, arrived = .Dropped ∧ s' = sClk ∧ TcpProtoSpec.Received specNet ⟪bytes.val⟫ (.drop e)) ∨
     (∃ seg, TcpProtoSpec.Received specNet ⟪bytes.val⟫ (.accept seg) ∧
         let arr := inArrival(dgram, network, seg)
@@ -1492,13 +1490,13 @@ private theorem take_general_dispatch_core {M Bf Rn Rw Ow : Type} {mem : memory.
         (TcpProtoSpec.discardsSyn arr = false →
           (arrived = .Untaken →
             (s' = sClk ∨ ∃ idx0 b_exp, idx0.val < rs.length ∧
-              Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (b_exp, s')) ∧
+              Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (b_exp, s')) ∧
             s.owed_len.val = (lw.view s.owed).length) ∧
           (arrived = .Closed →
             (∀ reply, TcpProtoSpec.ClosedOk arr reply →
               TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∨
             (∃ idx0 s1, idx0.val < rs.length ∧
-              Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1))) ∧
+              Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (true, s1))) ∧
           (∀ idx, arrived = .Row idx →
             (idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
               ((r.state ≠ .Closed ∧ r.state ≠ .Listen ∧
@@ -1506,14 +1504,14 @@ private theorem take_general_dispatch_core {M Bf Rn Rw Ow : Type} {mem : memory.
                (r.state = .Listen ∧
                   TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.listen (rowAwaits r))))) ∨
             (∃ idx0 s1, idx0.val < rs.length ∧
-              Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1))))) := by
-  let sClk : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s
-  have hsClk_rows : sClk.rows = s.rows := by dsimp [sClk]; split <;> rfl
+              Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (true, s1))))) := by
+  let sClk : Tcp M Bf Rn Rw Ow := TcpLayerStepClock.stepped s now
+  have hsClk_rows : sClk.rows = s.rows := by simp only [sClk, TcpLayerStepClock.stepped_eq]
   have hsClk_eta : { sClk with rows := s.rows } = sClk := by rw [← hsClk_rows]
-  have hsClk_owed : sClk.owed = s.owed := by dsimp [sClk]; split <;> rfl
-  have hsClk_len : sClk.owed_len = s.owed_len := by dsimp [sClk]; split <;> rfl
-  have hsc : Tcp.step_clock mem s now = ok (if now > s.clock then now else s.clock, sClk) := by
-    rw [TcpLayerStepClock.step_clock_ite]; by_cases hgt : now > s.clock <;> simp [sClk, hgt]
+  have hsClk_owed : sClk.owed = s.owed := by simp only [sClk, TcpLayerStepClock.stepped_eq]
+  have hsClk_len : sClk.owed_len = s.owed_len := by simp only [sClk, TcpLayerStepClock.stepped_eq]
+  have hsc : Tcp.step_clock mem s now = ok (TcpLayerStepClock.effNow s now, sClk) :=
+    TcpLayerStepClock.step_clock_eq mem s now
   have hcnt1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count sClk.rows = ok count := by
     rw [hsClk_rows]; exact hcnt
   have hrow1 : ∀ i : Usize, i.val < rs.length →
@@ -1590,8 +1588,8 @@ private theorem take_general_dispatch_core {M Bf Rn Rw Ow : Type} {mem : memory.
        | some idx0 =>
          dsimp only at htake
          suffices hres : Arrived.Row idx0 = arrived ∨
-             (arrived = .Untaken ∧ (∃ b_exp, Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (b_exp, s')) ∧ s.owed_len.val = (lw.view s.owed).length) ∨
-             (arrived ≠ .Untaken ∧ ∃ s1, Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1)) by
+             (arrived = .Untaken ∧ (∃ b_exp, Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (b_exp, s')) ∧ s.owed_len.val = (lw.view s.owed).length) ∨
+             (arrived ≠ .Untaken ∧ ∃ s1, Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (true, s1)) by
            rw [hh]
            obtain ⟨f2, hf2, hdisp⟩ := TcpLayerDispatch.find_dispatch_rfc sClk rs _ _ kept count hcnt1 hlen hrow1
            rw [hfind] at hf2
@@ -2128,9 +2126,9 @@ private theorem take_fast_from_general {M Bf Rn Rw Ow : Type} {mem : memory.Memo
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (rs[i.val]?.join))
     (admitted : UnicastDestination dgram network)
     (hsyns : syns_of dgram = ok syns)
-    (hg : Tcp.take_general mem (if now > s.clock then { s with clock := now } else s)
-      network bytes syns false (if now > s.clock then now else s.clock) = ok (arrived, s')) :
-    let sClk := if now > s.clock then { s with clock := now } else s
+    (hg : Tcp.take_general mem (TcpLayerStepClock.stepped s now)
+      network bytes syns false (TcpLayerStepClock.effNow s now) = ok (arrived, s')) :
+    let sClk := TcpLayerStepClock.stepped s now
     (∃ e, arrived = .Dropped ∧
         (s' = sClk ∨ ∃ idx r back st',
           idx.val < rs.length ∧ rs[idx.val]? = some (some r) ∧
@@ -2146,13 +2144,13 @@ private theorem take_fast_from_general {M Bf Rn Rw Ow : Type} {mem : memory.Memo
         (TcpProtoSpec.discardsSyn arr = false →
           (arrived = .Untaken →
             (s' = sClk ∨ ∃ idx0 b_exp, idx0.val < rs.length ∧
-              Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (b_exp, s')) ∧
+              Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (b_exp, s')) ∧
             s.owed_len.val = (lw.view s.owed).length) ∧
           (arrived = .Closed →
             (∀ reply, TcpProtoSpec.ClosedOk arr reply →
               TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∨
             (∃ idx0 s1, idx0.val < rs.length ∧
-              Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1))) ∧
+              Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (true, s1))) ∧
           (∀ idx, arrived = .Row idx →
             (idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
               ((r.state ≠ .Closed ∧ r.state ≠ .Listen ∧
@@ -2160,16 +2158,12 @@ private theorem take_fast_from_general {M Bf Rn Rw Ow : Type} {mem : memory.Memo
                (r.state = .Listen ∧
                   TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.listen (rowAwaits r))))) ∨
             (∃ idx0 s1, idx0.val < rs.length ∧
-              Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1))))) := by
-  have htg_clk : Tcp.take_general mem (if now > s.clock then { s with clock := now } else s)
-      network bytes syns false (if now > s.clock then now else s.clock) =
+              Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (true, s1))))) := by
+  have htg_clk : Tcp.take_general mem (TcpLayerStepClock.stepped s now)
+      network bytes syns false (TcpLayerStepClock.effNow s now) =
       Tcp.take_general mem s network bytes syns false now := by
-    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_ite]
-    by_cases hgt : now > s.clock
-    · simp only [hgt, ↓reduceIte, bind_ok]
-      have hnot : ¬ (now > now) := by intro h; exact Nat.lt_irrefl _ h
-      simp [hnot]
-    · simp [hgt]
+    unfold Tcp.take_general
+    rw [TcpLayerStepClock.step_clock_stepped_eff, TcpLayerStepClock.step_clock_eq]
   rw [htg_clk] at hg
   cases network with
   | V4 ns nd =>
@@ -2223,14 +2217,14 @@ private theorem take_fast_finish_good {M Bf Rn Rw Ow : Type} {mem : memory.Memor
     (arrived : Arrived) (idx : Usize) (sp dp : U16) (ends : conn.Ends)
     (header_len : Usize) (os : List TcpProtoSpec.TcpOption)
     (hcnt1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count
-      (if now > s.clock then { s with clock := now } else s).rows = ok count)
+      (TcpLayerStepClock.stepped s now).rows = ok count)
     (hlen : count.val = rs.length)
     (hrow1 : ∀ i : Usize, i.val < rs.length →
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row
-        (if now > s.clock then { s with clock := now } else s).rows i = ok (rs[i.val]?.join))
+        (TcpLayerStepClock.stepped s now).rows i = ok (rs[i.val]?.join))
     (hends : ends_of network sp dp = ok ends)
     (admitted : UnicastDestination dgram network)
-    (ho : Tcp.find mem (if now > s.clock then { s with clock := now } else s) ends = ok (some idx))
+    (ho : Tcp.find mem (TcpLayerStepClock.stepped s now) ends = ok (some idx))
     (h20 : 20 ≤ bytes.length)
     (hmax : bytes.length ≤ TcpProtoSpec.maxSegmentLen (TcpSegmentRfc.netOf network))
     (hhl_cases : header_len.val = 20 ∨ header_len.val = 32)
@@ -2245,7 +2239,7 @@ private theorem take_fast_finish_good {M Bf Rn Rw Ow : Type} {mem : memory.Memor
     (hv : fictionet_codec.checksum.Internet.value sum_all = ok v)
     (hv0 : v = 0#u16)
     (harr : arrived = .Row idx) :
-    let sClk := if now > s.clock then { s with clock := now } else s
+    let sClk := TcpLayerStepClock.stepped s now
     (∃ e, arrived = .Dropped ∧
         (s' = sClk ∨ ∃ idx r back st',
           idx.val < rs.length ∧ rs[idx.val]? = some (some r) ∧
@@ -2261,13 +2255,13 @@ private theorem take_fast_finish_good {M Bf Rn Rw Ow : Type} {mem : memory.Memor
         (TcpProtoSpec.discardsSyn arr = false →
           (arrived = .Untaken →
             (s' = sClk ∨ ∃ idx0 b_exp, idx0.val < rs.length ∧
-              Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (b_exp, s')) ∧
+              Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (b_exp, s')) ∧
             s.owed_len.val = (lw.view s.owed).length) ∧
           (arrived = .Closed →
             (∀ reply, TcpProtoSpec.ClosedOk arr reply →
               TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∨
             (∃ idx0 s1, idx0.val < rs.length ∧
-              Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1))) ∧
+              Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (true, s1))) ∧
           (∀ idx, arrived = .Row idx →
             (idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
               ((r.state ≠ .Closed ∧ r.state ≠ .Listen ∧
@@ -2275,7 +2269,7 @@ private theorem take_fast_finish_good {M Bf Rn Rw Ow : Type} {mem : memory.Memor
                (r.state = .Listen ∧
                   TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.listen (rowAwaits r))))) ∨
             (∃ idx0 s1, idx0.val < rs.length ∧
-              Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1))))) := by
+              Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (true, s1))))) := by
   have hnet_eq : TcpSegmentRfc.netOf network = net⟦network⟧ := by cases network <;> rfl
   have htb_eq : TcpSegmentRfc.tb bytes.val = ⟪bytes.val⟫ := rfl
   have hck : TcpProtoSpec.checksumOk net⟦network⟧ ⟪bytes.val⟫ = true := by
@@ -2301,7 +2295,7 @@ private theorem take_fast_finish_good {M Bf Rn Rw Ow : Type} {mem : memory.Memor
     have := harr.symm.trans hrow'; injection this
   subst eidx
   obtain ⟨f2, hf2, hdisp⟩ := TcpLayerDispatch.find_dispatch_rfc
-    (if now > s.clock then { s with clock := now } else s) rs ends
+    (TcpLayerStepClock.stepped s now) rs ends
     inArrival(dgram, network, seg0)
     ((ingress_of_unicast dgram network seg0 admitted).trans hdisc_false) count hcnt1 hlen hrow1
   rw [ho] at hf2; obtain rfl := ok_inj hf2
@@ -2440,7 +2434,7 @@ theorem take_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         | .V6 src dst => TcpProtoSpec.Network.ipv6 dst.bv src.bv).localGroup) = false)
     (hsyns : syns_of dgram = ok syns)
     (htake : Tcp.take mem s network bytes syns now = ok (arrived, s')) :
-    let sClk := if now > s.clock then { s with clock := now } else s
+    let sClk := TcpLayerStepClock.stepped s now
     (∃ e, arrived = .Dropped ∧
         (s' = sClk ∨ ∃ idx r back st',
           idx.val < rs.length ∧ rs[idx.val]? = some (some r) ∧
@@ -2456,13 +2450,13 @@ theorem take_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         (TcpProtoSpec.discardsSyn arr = false →
           (arrived = .Untaken →
             (s' = sClk ∨ ∃ idx0 b_exp, idx0.val < rs.length ∧
-              Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (b_exp, s')) ∧
+              Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (b_exp, s')) ∧
             s.owed_len.val = (lw.view s.owed).length) ∧
           (arrived = .Closed →
             (∀ reply, TcpProtoSpec.ClosedOk arr reply →
               TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∨
             (∃ idx0 s1, idx0.val < rs.length ∧
-              Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1))) ∧
+              Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (true, s1))) ∧
           (∀ idx, arrived = .Row idx →
             (idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
               ((r.incarnation.state ≠ .Closed ∧ r.incarnation.state ≠ .Listen ∧
@@ -2470,21 +2464,21 @@ theorem take_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
                (r.incarnation.state = .Listen ∧
                   TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.listen (rowAwaits r))))) ∨
             (∃ idx0 s1, idx0.val < rs.length ∧
-              Tcp.tick_row_for_take mem sClk idx0 (if now > s.clock then now else s.clock) = ok (true, s1))))) := by
-  let sClk : Tcp M Bf Rn Rw Ow := if now > s.clock then { s with clock := now } else s
-  have hsClk_rows : sClk.rows = s.rows := by dsimp [sClk]; split <;> rfl
+              Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (true, s1))))) := by
+  let sClk : Tcp M Bf Rn Rw Ow := TcpLayerStepClock.stepped s now
+  have hsClk_rows : sClk.rows = s.rows := by simp only [sClk, TcpLayerStepClock.stepped_eq]
   have hsClk_eta : { sClk with rows := s.rows } = sClk := by rw [← hsClk_rows]
-  have hsClk_owed : sClk.owed = s.owed := by dsimp [sClk]; split <;> rfl
-  have hsClk_len : sClk.owed_len = s.owed_len := by dsimp [sClk]; split <;> rfl
-  have hsc : Tcp.step_clock mem s now = ok (if now > s.clock then now else s.clock, sClk) := by
-    rw [TcpLayerStepClock.step_clock_ite]; by_cases hgt : now > s.clock <;> simp [sClk, hgt]
+  have hsClk_owed : sClk.owed = s.owed := by simp only [sClk, TcpLayerStepClock.stepped_eq]
+  have hsClk_len : sClk.owed_len = s.owed_len := by simp only [sClk, TcpLayerStepClock.stepped_eq]
+  have hsc : Tcp.step_clock mem s now = ok (TcpLayerStepClock.effNow s now, sClk) :=
+    TcpLayerStepClock.step_clock_eq mem s now
   have hcnt1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.count sClk.rows = ok count := by
     rw [hsClk_rows]; exact hcnt
   have hrow1 : ∀ i : Usize, i.val < rs.length →
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row sClk.rows i = ok (rs[i.val]?.join) := by
     rw [hsClk_rows]; exact hrow
   have from_general : Tcp.take_general mem sClk network bytes syns false
-      (if now > s.clock then now else s.clock) = ok (arrived, s') → _ :=
+      (TcpLayerStepClock.effNow s now) = ok (arrived, s') → _ :=
     take_fast_from_general lw s s' rs count dgram network bytes syns now arrived hcnt hlen hrow admitted hsyns
   unfold Tcp.take at htake
   rw [hsc, bind_ok] at htake
@@ -2805,48 +2799,34 @@ theorem prepare_emit_reset_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         rw [← ok_inj hip]
         simp [PROTOCOL]
     have hots : o.ts_present = false := by rw [hov]; exact hts
-    by_cases hgt : now > s.clock
-    · let s1 : Tcp M Bf Rn Rw Ow := { s with prepared := .Reset, clock := now }
-      have hnot : ¬ (now > now) := fun h => Nat.lt_irrefl _ h
-      have hclen : Tcp.choose_len mem s now =
-          ok (some fictionet_proto_tcp.segment.FIXED_LEN, s1) := by
-        unfold Tcp.choose_len; simp only [TcpLayerStepClock.step_clock_ite]
-        simp only [hpos_u, hdef, hgt, hm0, lw.as_ref, ho, hots, lift, bind_ok, decide_true,
-          Bool.true_or, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, s1]
-      have hprep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
-          ok (some { len := fictionet_proto_tcp.segment.FIXED_LEN, requested := ip, least := 0#usize }, s1) := by
-        unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-        rw [hclen, bind_ok]
-        simp [s1, lw.as_ref, ho, hip]
-      obtain ⟨s2, out', r, hwr, henc, hrst_ok⟩ := TcpLayerDispatch.write_reset_rfc lw s1 out sg s_in rep
-        hstart hlen hpos hout hts hseq hack hf ht hlt hrst hrep hports howed
-      have hemit : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s1 now out =
-          ok ({ s2 with prepared := .Nothing }, out') := by
-        unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit Tcp.write_chosen
-          Tcp.step_clock
-        simp [s1, hnot, hwr]
-      exact ⟨_, s1, hprep, rfl, hproto, rfl, { s2 with prepared := .Nothing }, out', r, hemit, rfl,
-        henc, hrst_ok⟩
-    · let s1 : Tcp M Bf Rn Rw Ow := { s with prepared := .Reset }
-      have hclen : Tcp.choose_len mem s now =
-          ok (some fictionet_proto_tcp.segment.FIXED_LEN, s1) := by
-        unfold Tcp.choose_len; simp only [TcpLayerStepClock.step_clock_ite]
-        simp only [hpos_u, hdef, hgt, hm0, lw.as_ref, ho, hots, lift, bind_ok, decide_true,
-          Bool.true_or, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, s1]
-      have hprep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
-          ok (some { len := fictionet_proto_tcp.segment.FIXED_LEN, requested := ip, least := 0#usize }, s1) := by
-        unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-        rw [hclen, bind_ok]
-        simp [s1, lw.as_ref, ho, hip]
-      obtain ⟨s2, out', r, hwr, henc, hrst_ok⟩ := TcpLayerDispatch.write_reset_rfc lw s1 out sg s_in rep
-        hstart hlen hpos hout hts hseq hack hf ht hlt hrst hrep hports howed
-      have hemit : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s1 now out =
-          ok ({ s2 with prepared := .Nothing }, out') := by
-        unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit Tcp.write_chosen
-          Tcp.step_clock
-        simp [s1, hgt, hwr]
-      exact ⟨_, s1, hprep, rfl, hproto, rfl, { s2 with prepared := .Nothing }, out', r, hemit, rfl,
-        henc, hrst_ok⟩
+    let s1 : Tcp M Bf Rn Rw Ow :=
+      { s with prepared := .Reset, clock := TcpLayerStepClock.effNow s now }
+    have hclen : Tcp.choose_len mem s now =
+        ok (some fictionet_proto_tcp.segment.FIXED_LEN, s1) := by
+      unfold Tcp.choose_len
+      simp only [TcpLayerStepClock.clock_at_eq, bind_ok, TcpLayerStepClock.step_clock_eq,
+        TcpLayerStepClock.stepped_clockAt, TcpLayerStepClock.effNow_clockAt, TcpLayerStepClock.stepped_eq]
+      simp only [hpos_u, hdef, hm0, lw.as_ref, ho, hots, lift, bind_ok, decide_true,
+        Bool.true_or, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, s1,
+        TcpLayerStepClock.stepped_eq]
+    have hprep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+        ok (some { len := fictionet_proto_tcp.segment.FIXED_LEN, requested := ip, least := 0#usize }, s1) := by
+      unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      rw [hclen, bind_ok]
+      simp [s1, lw.as_ref, ho, hip, TcpLayerStepClock.stepped_eq]
+    obtain ⟨s2, out', r, hwr, henc, hrst_ok⟩ := TcpLayerDispatch.write_reset_rfc lw s1 out sg s_in rep
+      hstart hlen hpos hout hts hseq hack hf ht hlt hrst hrep hports howed
+    have hreached : Machines.callTime now ≤ s1.clock.val := by
+      show Machines.callTime now ≤ (TcpLayerStepClock.effNow s now).val
+      rw [TcpLayerStepClock.effNow_val]
+      exact Nat.le_max_left _ _
+    have hemit : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s1 now out =
+        ok ({ s2 with prepared := .Nothing }, out') := by
+      unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit Tcp.write_chosen
+      rw [TcpLayerStepClock.step_clock_of_le mem s1 now hreached]
+      simp [s1, hwr]
+    exact ⟨_, s1, hprep, rfl, hproto, rfl, { s2 with prepared := .Nothing }, out', r, hemit, rfl,
+      henc, hrst_ok⟩
 
 #print axioms call_rfc
 #print axioms connect_rfc

@@ -5158,12 +5158,12 @@ theorem wrap_v6_eth_spec
     (s1 : ArrayLink) (qa q1 : _root_.Link.Calls.State) (m : Bool)
     (hwrap6 : Link.wrapping6 Mem s now (core.num.U128.from_be_bytes a) out = ok s1)
     (hs1_addr : s1.address = s.address)
-    (hqa_clk : qa.arp.clock ≤ max s.now.val now.val)
+    (hqa_clk : qa.arp.clock ≤ max s.now.val (min now.val (U64.max - 1)))
     (hqa_dis : qa.nd.ipv6Disabled = false)
-    (hqa_pre : Sending6Pre q qa (ip6Of (core.num.U128.from_be_bytes a)) (max s.now.val now.val))
-    (hmissed : _root_.Link.Calls.missedAt c qa.nd (max s.now.val now.val) m)
+    (hqa_pre : Sending6Pre q qa (ip6Of (core.num.U128.from_be_bytes a)) (max s.now.val (min now.val (U64.max - 1))))
+    (hmissed : _root_.Link.Calls.missedAt c qa.nd (max s.now.val (min now.val (U64.max - 1))) m)
     (hq1 :
-      let t := max s.now.val now.val
+      let t := max s.now.val (min now.val (U64.max - 1))
       let hop := ip6Of (core.num.U128.from_be_bytes a)
       let dst := _root_.Link.Nd.ip6At ((out.val.drop 14).map _root_.Link.ofWire) 24
       let qt := { qa.at t with nd := { qa.nd with missedDeadline := m } }
@@ -5179,7 +5179,7 @@ theorem wrap_v6_eth_spec
       out'.length = out.length ∧
       out'.val.drop 14 = out.val.drop 14 ∧
       _root_.Link.Calls.Step c qa
-        (.send6 (max s.now.val now.val)
+        (.send6 (max s.now.val (min now.val (U64.max - 1)))
           ⟨a.val.map _root_.Link.ofWire, (out.val.drop 14).map _root_.Link.ofWire, rq.tos.val⟩
           (ip6Of (core.num.U128.from_be_bytes a)) r
           ((out'.val.map _root_.Link.ofWire) ++ List.replicate (60 - out.length) 0)) q1 := by
@@ -5203,7 +5203,7 @@ theorem wrap_v6_eth_spec
       simp only [lift, Std.bind_ok, hwrap6]
     unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Link.wrap_resolved
     rw [hmed]
-    simp [hs_eth, hhop, hdst, lift, hwrap6, ether_type, hs1_addr, hwh]
+    simp [call_time_eq, wrapping6_callNow, hs_eth, hhop, hdst, lift, hwrap6, ether_type, hs1_addr, hwh]
   have hdrop14 : out'.val.drop 14 = out.val.drop 14 := by
     have hto6 : toMac.val.length = 6 := toMac.property
     have hsa6 : s.address.val.length = 6 := s.address.property

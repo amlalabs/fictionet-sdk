@@ -57,6 +57,7 @@ import TcpLayerTopOpenGoRowRecords
 import TcpLayerTopRowEmitRecordsReads
 import TcpLayerTopRowEmitRecordsRecovery
 import TcpLayerTopRowsInvPlusArriveSynRecvJoin
+import TcpLayerTopClockFrame
 
 /-! # Canonical `TcpTopInvPlus` Assembly & Discharged Top Theorem (`TcpLayerTopAssemblyDischarges`)
 
@@ -249,13 +250,13 @@ theorem connected_synRecv_crossing_plus_joined
     (deferred : TickDeferredReceiptPlus (mem := mem) laws config key)
     (synRecvUnsentDue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h
       now (fun row => row.send.max.val ≤ row.send.iss.val ∧
-        (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
-        (row.timers.retransmit.val ≤ max now.val s.clock.val ∧ row.timers.retransmit.val < seq.FAR.val) ∧
+        (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
+        (row.timers.retransmit.val ≤ max (callTime now) s.clock.val ∧ row.timers.retransmit.val < seq.FAR.val) ∧
         ¬ (row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
           (row.retrans.first_handoff = .Deferred ∧
             ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))) ∧
         (3 ≤ row.retrans.retransmissions.val ∧
-          row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val))) :
+          row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val))) :
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key s l h now
       .SynReceived := by
   have rel := H.toRel
@@ -267,10 +268,10 @@ theorem connected_synRecv_crossing_plus_joined
       TcpLayerTopHandshakeSynRecvDuePlus.synRecvGoStepSyn_discharge
   have hunsentDue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
-        (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR)) := by
+        (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)) := by
     intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode
       unicast syns ignore find selected state ⟨unsent, wake⟩
-    by_cases retry : row.timers.retransmit.val ≤ max now.val s.clock.val ∧
+    by_cases retry : row.timers.retransmit.val ≤ max (callTime now) s.clock.val ∧
         row.timers.retransmit.val < seq.FAR.val
     · by_cases held : row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
           (row.retrans.first_handoff = .Deferred ∧
@@ -283,7 +284,7 @@ theorem connected_synRecv_crossing_plus_joined
             prepareTotalPlus proto dg src dst net bytes decoded sy slot row addresses
             network datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry, hold, future⟩
       · by_cases retryLimit : 3 ≤ row.retrans.retransmissions.val ∧
-            row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val
+            row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val
         · exact synRecvUnsentDue proto dg src dst net bytes decoded sy slot row addresses network
             datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry, held, retryLimit⟩
         · exact TcpLayerTopHandshakeSynRecvDuePlus.arrive_synRecv_unsent_deferred_waiting_plus
@@ -294,14 +295,14 @@ theorem connected_synRecv_crossing_plus_joined
         prepareTotalPlus proto dg src dst net bytes decoded sy slot row addresses network
         datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry⟩
   have hdue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
-      (fun row => row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) :=
+      (fun row => row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) :=
     TcpLayerTopHandshakeSynRecvDuePlus.synRecv_due_arrive_plus H hprep hunsentDue
       { tickInputs := fun _ _ _ hR hRowsPlus hslot _ _ =>
           TcpLayerTopTimersTickRecordInputs.timerTickRecordInputsCs_of_rowsInvPlus now rel hR hRowsPlus
             hslot
-        savedTwRecords := fun cs slot row sv pre prev inc hR hRowsPlus hslot hsr hftw hsav hcs =>
+        savedTwRecords := fun cs slot row sv pre prev inc _ hRowsPlus hslot hsr hftw hsav hcs =>
           TcpLayerTopHandshakeSynRecvDuePlus.savedTwRecords_of_rowsInvPlus cs slot row sv pre prev
-            inc hR hRowsPlus hslot hsr hftw hsav hcs
+            inc hRowsPlus hslot hsr hftw hsav hcs
         prepareAfter := fun H_after pos =>
           TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
             (effNow s now) H_after.toRel pos (prepareTotalPlus (effNow s now) H_after)
@@ -316,7 +317,7 @@ theorem connected_synRecv_crossing_plus_joined
   case neg =>
     exact hunsent proto dg src dst net bytes decoded sy slot row addresses network datagram decode
       unicast syns ignore find selected state (Nat.le_of_not_gt sent)
-  by_cases wake : row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR
+  by_cases wake : row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR
   · exact hdue proto dg src dst net bytes decoded sy slot row addresses network datagram decode
       unicast syns ignore find selected state wake
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
@@ -399,13 +400,13 @@ theorem arrive_phase_one_plus
       (now : U64), TcpTopInvPlus mem laws config key s l h →
       TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
         (fun row => row.send.max.val ≤ row.send.iss.val ∧
-          (row.timers.wake.val ≤ max now.val s.clock.val ∧ row.timers.wake < seq.FAR) ∧
-          (row.timers.retransmit.val ≤ max now.val s.clock.val ∧ row.timers.retransmit.val < seq.FAR.val) ∧
+          (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
+          (row.timers.retransmit.val ≤ max (callTime now) s.clock.val ∧ row.timers.retransmit.val < seq.FAR.val) ∧
           ¬ (row.ecn.timer_hold = true ∧ (row.retrans.first_handoff = .None ∨
             (row.retrans.first_handoff = .Deferred ∧
               ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))) ∧
           (3 ≤ row.retrans.retransmissions.val ∧
-            row.retrans.retry_since.val + 180000 ≤ max now.val s.clock.val))) :
+            row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val))) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl),
       TcpTopInvPlus mem laws config key s l h →
@@ -501,7 +502,8 @@ theorem timer_row_unsent_plus_of_minimal :
     unfold stepped
     split
     · rename_i hgt
-      have hgt_v : s'.clock.val < now.val := hgt
+      have hgt_v : s'.clock.val < (TcpLayerStepClock.clockAt now).val := hgt
+      have := TcpLayerStepClock.clockAt_val now
       have hev := congrArg UScalar.val heff_eq
       rw [effNow_val] at hev; omega
     · rfl
@@ -835,29 +837,30 @@ theorem timer_row_unsent_plus_of_minimal :
       (TcpLayerTopTimersReset.calls_time_le_clock hci) hev_time
   have hlat' : (tcpHostForm config.receive_bytes key).latest ((l ++ es) ++ [ev]) = t :=
     TcpLayerTopTimersTickShared.latest_append_const _ hci.clock_eq.symm hev_time
-  have hClk'' : ClockInv mem laws config.receive_bytes key s'' ((l ++ es) ++ [ev]) :=
-    { key_eq := hci.key_eq
-      non_decreasing := hnd'
-      clock_eq := hlat'.symm
-      host_time_le := fun e he ta hta => by
+  have hClk'' : ClockInv mem laws config.receive_bytes key s'' ((l ++ es) ++ [ev]) := by
+    refine hci.frame [.log, .clock, .turn, .count, .rows] ?_ ?_
+    · clock_same
+    · clock_rest
+      case clock_lt_far => exact hci.clock_lt_far
+      case non_decreasing => exact hnd'
+      case clock_eq => exact hlat'.symm
+      case host_time_le =>
+        intro e he ta hta
         rw [toHostLog_append, List.mem_append] at he
         rcases he with he | he
         · exact hci.host_time_le e he ta hta
         · obtain rfl := List.mem_singleton.mp he
           simp only [HostEv.time, Ev.time, Entry.time, Option.some.injEq] at hta
           rw [← hta]
-      owed_cap_pos := hci.owed_cap_pos
-      owed_cap_ok := hci.owed_cap_ok
-      owed_len_le := hci.owed_len_le
-      owed_start_lt := hci.owed_start_lt
-      turn_bound := hs''_turn
-      deferred_clock := hci.deferred_clock
-      row_now_le := fun j r0 hs0 => by
+      case turn_bound => exact hs''_turn
+      case row_now_le =>
+        intro j r0 hs0
         rcases slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, hs_old⟩
         · subst j; subst r0
           rw [hcore.now_eq]; exact hci.row_now_le at_ row hslot
         · exact hci.row_now_le j r0 hs_old
-      row_ecn_hold_clock := fun j r0 hs0 => by
+      case row_ecn_hold_clock =>
+        intro j r0 hs0
         rcases slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, previous⟩
         · subst j; subst r0
           intro _ live held far
@@ -887,7 +890,8 @@ theorem timer_row_unsent_plus_of_minimal :
             apply TcpLayerTopInv.rto_clock_near_max cap
             omega
         · exact hci.row_ecn_hold_clock j r0 previous
-      row_fresh_isn := fun j r0 hs0 => by
+      case row_fresh_isn =>
+        intro j r0 hs0
         rcases slot_after hStep j r0 hs0 with ⟨hj, hr0⟩ | ⟨_, previous⟩
         · subst j; subst r0
           obtain ⟨_, cursor⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ s'.clock row after
@@ -904,7 +908,7 @@ theorem timer_row_unsent_plus_of_minimal :
             rw [cursor.max_val]; exact Nat.le_max_right _ _
           exact TcpLayerTopTimersRowEmit.SentCorePreserved.freshIsnClock hcore maxLe issMax
             (hci.row_fresh_isn at_ row hslot) (Nat.le_refl _)
-        · exact hci.row_fresh_isn j r0 previous }
+        · exact hci.row_fresh_isn j r0 previous
   have hPairs : ChangedPairs mem s'' at_ row' :=
     changedPairs_of_fourTuple hStep hRows hcore ready0.live
   have hRows'' : RowsInv mem laws config key s'' cs' ((l ++ es) ++ [ev]) :=

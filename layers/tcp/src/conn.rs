@@ -96,9 +96,10 @@ pub enum SynTimestampOffer {
 
 /// The first SYN,ACK crossing this end's SYN in a simultaneous open.
 ///
-/// RFC 9293 section 3.5, figure 7. RFC 7323 sections 2.2 and 3.2 count a
-/// SYN,ACK as a SYN segment, so its Window Scale and Timestamps options
-/// can complete what the peer's SYN left off; only the first one counts.
+/// RFC 9293 section 3.5, figure 7. Only the first one counts, and only for
+/// ECN (RFC 3168 section 6.1.1): the peer's initial SYN decides Window
+/// Scale and Timestamps, as Linux's `tcp_parse_options` does
+/// (rfc/tcp/DEVIATIONS.md).
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Crossing {
@@ -107,9 +108,25 @@ pub enum Crossing {
     Settled,
     /// The first crossed SYN,ACK is still to come.
     Awaited,
-    /// The segment being taken is the first crossed SYN,ACK: its options
-    /// are taken before its arrival ends (`crossing_syn_ack`).
+    /// The segment being taken is the first crossed SYN,ACK: its ECN
+    /// setting is taken before its arrival ends (`crossing_syn_ack`).
     Arrived,
+}
+
+/// Whether the SYN,ACK answering a crossing SYN is still to go.
+///
+/// The first SYN,ACK after a SYN taken in SYN-SENT goes whatever R2 says
+/// (RFC 9293 section 3.10.7.3; R2 counts transmissions of the same segment,
+/// section 3.8.3 (c)), as Linux's `tcp_send_synack` does. The R2 limit is
+/// applied at the next timer expiry.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FirstSynAck {
+    /// No SYN,ACK owed for a crossing SYN, or it has gone.
+    Gone,
+    /// A crossing SYN was taken in SYN-SENT after our SYN went; no SYN,ACK
+    /// has gone since.
+    Owed,
 }
 
 /// Whether small segments wait while data is unacknowledged (RFC 9293
@@ -525,6 +542,8 @@ pub struct SendCold {
     pub active_ts_offer: SynTimestampOffer,
     /// The first SYN,ACK crossing this end's SYN.
     pub crossing: Crossing,
+    /// Whether the SYN,ACK answering a crossing SYN is still to go.
+    pub first_syn_ack: FirstSynAck,
 }
 
 impl SendCold {
@@ -555,6 +574,7 @@ impl SendCold {
         ts_offset: 0,
         active_ts_offer: SynTimestampOffer::Current,
         crossing: Crossing::Settled,
+        first_syn_ack: FirstSynAck::Gone,
     };
 }
 

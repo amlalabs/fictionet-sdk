@@ -313,7 +313,7 @@ def TickRtoBackoff {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
 delayed ACK work. The row clock can advance under `Part.Same`. -/
 def backoffChangedParts : List Part :=
   [.keepAliveFrom, .ecnState, .retransState, .congestion, .cubic, .sendColdLoss,
-    .sendNext, .timersRetransmit, .rtt, .karn, .ackOwed, .timersAck]
+    .sendNext, .timersRetransmit, .rtt, .karn, .ackOwed, .timersAck, .resend]
 
 /-- The fields `idle_due` keeps beyond `idleKept_fields`. -/
 theorem idleKept_more {B E : Type} {row row' : conn.Conn B E} {now : U64}

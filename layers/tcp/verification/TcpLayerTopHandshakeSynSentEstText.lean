@@ -35,6 +35,7 @@ the segment carries URG, text or FIN.
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
+open Machines (callTime)
 open TcpLayerArrive (bind_ok_inv ok_inj)
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
 open TcpLayerTopInv TcpLayerTopAssembly
@@ -1061,7 +1062,7 @@ theorem take_general_synSent_synAck_text {M Bf Rn Rw Ow : Type}
       decoded.fields.destination_port = ok (some i))
     (hslot : SlotSome mem s i row) (hst : row.state = .SynSent)
     (sent : row.send.iss.val < row.send.max.val)
-    (hnow : clock.val = max now.val s.clock.val) (oldClock : row.now.val ≤ clock.val)
+    (hnow : clock.val = max (callTime now) s.clock.val) (oldClock : row.now.val ≤ clock.val)
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
     (huna : row.send.una.val < 2 ^ 62)

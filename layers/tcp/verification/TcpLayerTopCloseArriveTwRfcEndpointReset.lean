@@ -274,11 +274,11 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
       rw [getElem?_snoc_lt_tw hklt]; exact hk
     · exact r1Ok_snoc_nonSend cfg a tr1 er hne_r_sent hR1_1
     · -- R2Ok
-      refine ⟨fun j z n hj hss y hocc hout r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
+      refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
       · have hjlt := lt_of_getElem?_snoc_ne_tw hj (hne_r_sent z n).symm
         rw [getElem?_snoc_lt_tw hjlt] at hj
-        rw [take_snoc_le_tw tr1 er (by omega)] at hss hout hr2 ⊢
-        exact hR2_1.1 j z n hj hss y hocc hout r2 hr2
+        rw [take_snoc_le_tw tr1 er (by omega)] at hss hout hsa hr2 ⊢
+        exact hR2_1.1 j z n hj hss y hocc hout hsa r2 hr2
       · have hilt1 := lt_of_getElem?_snoc_ne_tw hi (hne_r_tim ti).symm
         rw [getElem?_snoc_lt_tw hilt1] at hi
         have hilt := hlt_tr_of_not_recv i (.timerExpired ti) hi (fun _ _ h => by cases h)

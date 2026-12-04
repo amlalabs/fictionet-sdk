@@ -6,6 +6,7 @@ import TcpLayerTopCloseArriveSpec
 import TcpLayerTopDataGeneralRowWith
 import TcpLayerTopDataGeneralOpenBranch
 import TcpLayerTopDataGeneralClassifyRun
+import TcpLayerTopClockFrame
 
 /-! # Phase 3 (close): LAST-ACK -> CLOSED on the ACK of our FIN (`lastAck_close_step`)
 
@@ -618,25 +619,29 @@ theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
     rcases he with h0 | rfl
     · rw [← hxt]; exact hhost_le3 e h0 ta hta
     · simp [xr, er, HostEv.time, Ev.time, Entry.time] at hta; omega
-  have hClk' : ClockInv mem laws config.receive_bytes key s' l' :=
-    { key_eq := hClk.key_eq, non_decreasing := hnd', clock_eq := hlat_l'.symm,
-      host_time_le := hhost_le',
-      owed_cap_pos := hClk.owed_cap_pos, owed_cap_ok := hClk.owed_cap_ok,
-      owed_len_le := hClk.owed_len_le, owed_start_lt := hClk.owed_start_lt,
-      turn_bound := fun n hn => hClk.turn_bound n (by rw [← hcnt_f]; exact hn),
-      deferred_clock := fun hm0 => Nat.le_trans (hClk.deferred_clock hm0) hclk_le,
-      row_now_le := fun j r' hsl' => by
+  have hClk' : ClockInv mem laws config.receive_bytes key s' l' := by
+    refine hClk.frame [.log, .clock, .rows] ?_ ?_
+    · clock_same
+    · clock_rest
+      case clock_lt_far => show now1.val < seq.FAR.val; rw [hnow1_clk]; exact hClk.call_lt_far now
+      case non_decreasing => exact hnd'
+      case clock_eq => exact hlat_l'.symm
+      case host_time_le => exact hhost_le'
+      case row_now_le =>
+        intro j r' hsl'
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · exact hclose.now_le
         · exact Nat.le_trans (hClk.row_now_le j r' hsl0) hclk_le
-      row_ecn_hold_clock := fun j r' hsl' => by
+      case row_ecn_hold_clock =>
+        intro j r' hsl'
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, previous⟩
         · exact EcnHoldClock.of_closed hclose.state
         · exact (hClk.row_ecn_hold_clock j r' previous).clock_mono hclk_le
-      row_fresh_isn := fun j r' hsl' => by
+      case row_fresh_isn =>
+        intro j r' hsl'
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, previous⟩
         · exact FreshIsnClock.of_closed hclose.state
-        · exact (hClk.row_fresh_isn j r' previous).clock_mono hclk_le }
+        · exact (hClk.row_fresh_isn j r' previous).clock_mono hclk_le
   -- `HostQueueInv`
   have hrow_get : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr

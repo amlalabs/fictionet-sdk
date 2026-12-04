@@ -182,10 +182,10 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
   · exact r1Ok_snoc_nonSend cfg a tr e (ta_ne_sent he) hR1
   -- 12. R2Ok (at i = tr.length, i + 1 < tr.length + 1 is false!)
   · refine ⟨?_, ?_⟩
-    · intro j z n hj hss y0 hocc hout r2 hr2
+    · intro j z n hj hss y0 hocc hout hsa r2 hr2
       obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (ta_ne_sent he z n)
-      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss hout hr2 ⊢
-      exact hR2.1 j z n hj' hss y0 hocc hout r2 hr2
+      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss hout hsa hr2 ⊢
+      exact hR2.1 j z n hj' hss y0 hocc hout hsa r2 hr2
     · intro i t0 hi hi1 y0 hy r2 hr2 hreach hpa
       have hlti : i < tr.length := by simp at hi1; omega
       rw [getElem?_snoc_lt hlti] at hi

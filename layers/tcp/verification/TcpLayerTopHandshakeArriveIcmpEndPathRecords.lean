@@ -1,6 +1,7 @@
 import TcpLayerTopDataGeneralProcHost
 import TcpLayerTopTimersTickCloseRow
 import TcpLayerTopRowReadsFrame
+import TcpLayerTopRowDeferredOriginRx
 
 import TcpLayerTopClosePullStep
 import TcpLayerTopDataReclaim
@@ -328,15 +329,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
             rw [← hent']; exact hsnd_eq
           subst ha_shape
           have o0 := hrec0.deferred_origin f
-          refine
-            { unheld_deferred := fun h1 h2 h3 h4 h5 h6 => o0.unheld_deferred h1 h2 h3 h4 h5 h6
-              flight_no_handoff := fun hfl => o0.flight_no_handoff hfl
-              non_live_no_handoff := fun hnl => o0.non_live_no_handoff hnl
-              fin_acked_no_handoff := fun hfw => o0.fin_acked_no_handoff hfw
-              syn_prefix_sync := ?_
-              idle_probe_sync := fun h4 huna hd o ho => by
-                rw [hag', hdef_eq] at ho
-                exact o0.idle_probe_sync h4 huna hd o ho }
+          refine o0.of_origin rfl rfl rfl rfl rfl rfl ?_ (by rw [hag', hdef_eq])
           rw [hag', hent']
           intro pre hpre o ho
           rcases TcpLayerTopRowRecovery.prefix_snoc_cases hpre with hp | rfl
@@ -679,7 +672,7 @@ theorem arrive_icmp_no_reduce_branch
     (hnb : NotBeforeInv mem laws s cs l)
     (hdue : DueInv mem laws s cs l)
     (hrec : TcpLayerTopRowsInvPlus.RecordsInv laws s cs)
-    (heff : eff.val = max s.clock.val now.val)
+    (heff : eff.val = max s.clock.val (callTime now))
     (harr : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done,
       if row.reports.pending then
         { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with

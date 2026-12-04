@@ -1,4 +1,5 @@
 import TcpLayerTopStreamClosed
+import TcpLayerTopSackNewest
 import TcpLayerTopTimersRowEmitInputs
 import TcpLayerTopDataGeneralGoReadsReopens
 import TcpLayerTopDataSend
@@ -70,7 +71,7 @@ def emitRealChangedParts : List Part :=
   [.state, .reopenFromTw, .ecnState, .sendNext, .sendMax, .sendFin, .recvEdge, .recvUnack,
    .sendColdTs, .sendColdLoss, .lastAckSent, .ackOwed, .timersAck, .retransState,
    .timersRetransmit, .probesUnanswered, .keepAliveFrom, .keepAliveOwed,
-   .probeAnswered, .outstandingSince, .karn, .probeAt]
+   .probeAnswered, .outstandingSince, .karn, .probeAt, .resend]
 
 /-- Every row part outside `emitRealChangedParts` is unconditionally preserved by `output.Conn.sent`. -/
 theorem emitRealChangedParts_same {B E : Type}
@@ -95,7 +96,7 @@ theorem emitRealChangedParts_same {B E : Type}
 on a live row with `emitSendLocal` and `tx.seg.header.flags.rst = false`. -/
 def emitAllKeptObs : List Obs :=
   [.names, .awaits, .rxProc, .pfx, .pathRoom,
-   .live, .obl, .calls, .rcv, .listenLog, .settingsRead, .closures]
+   .live, .obl, .calls, .rcv, .listenLog, .settingsRead, .closures, .newest]
 
 private theorem awaitingRstClose_snoc_sent (p : List Event) (tx : Tx) :
     awaitingRstClose (p ++ [.sent tx]) = false := by
@@ -300,6 +301,10 @@ theorem emit_obs_kept_all {M Bf Rn Rw Ow : Type}
     phase_ne_start_snoc_sent inc.agreed inc.proto tx
   cases o <;> simp [emitAllKeptObs] at ho
   case closures => exact TcpLayerTopStreamClosed.closures_kept_one trivial
+  case newest =>
+    simp only [Obs.Kept, TcpLayerTopFrame.keptOf, hproto]
+    intro y h
+    rwa [TcpLayerTopSackNewest.newestOctet_snoc_nonrx _ _ _ rfl] at h
   case names => exact hbase .names (by decide)
   case awaits => exact hbase .awaits (by decide)
   case rxProc => exact hbase .rxProc (by decide)

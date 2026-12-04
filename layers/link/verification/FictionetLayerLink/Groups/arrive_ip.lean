@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
+public import FictionetCore.Groups.layer_call_time
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfaceFrames.Groups.Device
 public import FictionetInterfaceFrames.Groups.Wire
@@ -92,6 +93,7 @@ def
     Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
     Clause0_Routers6 Clause0_Owed))
   := do
+  let now1 ← fictionet_core.layer.call_time now
   let (m, b) ←
     match self.medium with
     | Medium.Ethernet => ok (Medium.Ethernet, false)
@@ -100,7 +102,7 @@ def
   then let a ← arrive_ip below.bytes
        ok (a, { self with medium := m })
   else
-    let self1 ← Link.advance memoryMemoryInst { self with medium := m } now
+    let self1 ← Link.advance memoryMemoryInst { self with medium := m } now1
     let r ← fictionet_proto_link.ethernet.decode below.bytes
     match r with
     | core.result.Result.Ok frame =>

@@ -545,6 +545,8 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
           rw [hagreed, hentries]
           exact TcpLayerTopRowRecovery.syn_prefix_sync_snoc_timer inc.agreed _ now.val
             (old.1.deferred_origin hco.four).syn_prefix_sync)
+        ((old.1.deferred_origin hco.four).idle_probe_far.of_send (fun _ => hco.four) hsend
+          (by rw [hretrans]) (by rw [hretrans]))
     · exact TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed (by rw [hrow1, hr2])
   have hReads1 : RowReads row1 afterInc := by
     -- The row stays in its synchronized state: only the clauses those states leave to prove.
@@ -553,6 +555,21 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
       exact TcpLayerTopRowReads.mem_syncedStates hco.ne_closed hco.ne_timeWait hco.ne_listen
         hco.ne_synReceived hco.ne_synSent) ?_
     states_rest
+    case first_syn_ack =>
+      -- the release keeps the state, the send sequence, `send_cold` and the protocol log
+      exact TcpLayerTopRowReads.firstSynAck_of_step old.2.1.first_syn_ack hstate (by rw [hsend])
+        (by rw [hsend]) (by rw [hsend]) (by rw [hsc]) (fun h => by rw [hagreed, hproto] at h; exact h)
+        (by rw [hproto])
+    case closing_tw_early =>
+      -- the release keeps the out-of-order runs
+      have hearly : row1.early = row.early := by
+        rw [hrow1, hr2]
+        rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+        · rfl
+        · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      exact fun h => by
+        rw [hearly]
+        exact old.2.1.closing_tw_early (by rw [hstate] at h; exact h)
     case timer_resend_cursor =>
       exact TcpLayerTopRowReads.timeoutResendCursor_of_not_timeout (by
         rw [hcong]; exact old.1.resent_sync.not_timeout hco.four (Nat.le_of_eq (by rw [huna])))
@@ -763,7 +780,8 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
       r2.ack_owed = row.ack_owed ∧
       row1.retrans.first_handoff = row.retrans.first_handoff ∧
       row1.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment ∧
-      row1.retrans.probe_at = row.retrans.probe_at := by
+      row1.retrans.probe_at = row.retrans.probe_at ∧
+      row1.send_cold.first_syn_ack = row.send_cold.first_syn_ack := by
   have ⟨_, hwk, _, _, hlt, noR2⟩ := hbr
   have hcl := hinv.slot_wf.closed
   have hli := hinv.slot_wf.listener
@@ -810,7 +828,8 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
     rw [afterRto] <;>
     exact ⟨congrArg (·.path_mss) hI_eqs.1, congrArg (·.probe_seen) f7, hI_eqs.2, f16, f13,
       congrArg (·.first_handoff) f7,
-      congrArg (·.largest_flight_segment) hI_eqs.1, congrArg (·.probe_at) f7⟩
+      congrArg (·.largest_flight_segment) hI_eqs.1, congrArg (·.probe_at) f7,
+      congrArg (·.first_syn_ack) hI_eqs.1⟩
 
 /-- **`RowRecords` across an ordinary RTO backoff on any `IsCloseOrOpenState` row.**
 Covers both open-window timeout and zero-window-probe timeout with no `recovery ≠ .Fast` guard. -/
@@ -852,7 +871,7 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       hinv rfl hbr hrun
   have hlossWin := hloss
-  obtain ⟨hpath_mss, hprobe_seen, hlast_send, hr2_ack, hr2_owed, hfirst_handoff, hlfs, hprobe_at⟩ :=
+  obtain ⟨hpath_mss, hprobe_seen, hlast_send, hr2_ack, hr2_owed, hfirst_handoff, hlfs, hprobe_at, hfsa⟩ :=
     rto_backoff_extra_fields hinv hbr hk hstep hrow1
   have hstate : row1.state = row.state := keptParts .state (by decide)
   have hiss : row1.send.iss = row.send.iss := keptParts .sendIss (by decide)
@@ -945,6 +964,28 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
       exact TcpLayerTopRowReads.mem_syncedStates hco.ne_closed hco.ne_timeWait hco.ne_listen
         hco.ne_synReceived hco.ne_synSent) ?_
     states_rest
+    case first_syn_ack =>
+      -- the RTO keeps the state, the send sequence and `first_syn_ack`, and logs at most a
+      -- congestion reduction: no arrival and no segment of ours
+      have hlog : ∀ o ∈ TcpLayerTopRowReads.RObs.protoGroups, o.Kept inc afterInc := by
+        have hp := hlogEq
+        cases cw : (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto)
+        · rw [cw] at hp
+          exact TcpLayerTopRowReads.RObs.kept_of_proto hagreed hp
+        · rw [cw] at hp
+          exact TcpLayerTopRowReads.RObs.kept_of_quietEv hagreed hp
+            (TcpLayerTopTimersTickRtoRmiQuiet.quiet_cwndReduced _) (fun _ _ h => by cases h)
+      have howed : owedReplies afterInc.agreed afterInc.proto = owedReplies inc.agreed inc.proto :=
+        hlog .owed (by decide)
+      obtain ⟨hsyns, -, -⟩ := hlog .syns (by decide)
+      exact TcpLayerTopRowReads.firstSynAck_of_step old.2.1.first_syn_ack hstate huna hiss hsmax
+        hfsa (fun h => by rw [howed] at h; exact h) (by rw [hsyns])
+    case closing_tw_early =>
+      -- the RTO keeps the out-of-order runs
+      have hearly : row1.early = row.early := keptParts .recvEarly (by decide)
+      exact fun h => by
+        rw [hearly]
+        exact old.2.1.closing_tw_early (by rw [hstate] at h; exact h)
     case timer_resend_cursor =>
       exact fun _ t => TcpLayerTopTimersTickRtoOk.timer_resend_cursor_backoff hinv hbr hrun t
     case fin_past_iss =>
@@ -1722,7 +1763,7 @@ theorem close_open_arrival_due_tick_plus {laws : TcpStorageLaws mem} {config : m
       TickDeferredPlusReceipt laws config key) :
     let eff := effNow s now
     let clocked := stepped s now
-    let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ closed after current events cs',
       Tcp.step_clock mem s now = ok (eff, clocked) ∧
       Tcp.tick_row_for_take mem clocked i eff = ok (closed, after) ∧
@@ -1753,7 +1794,7 @@ theorem close_open_arrival_due_tick_plus {laws : TcpStorageLaws mem} {config : m
     intro j r' hslot'
     exact rowsPlus.2 j r' (by unfold SlotSome at hslot' ⊢; rwa [← rowsSame])
   have clockedRowsPlus : RowsInvPlus mem laws config key clocked cs
-      (l ++ if now > s.clock then [.clockTick now.val] else []) :=
+      (l ++ if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []) :=
     ⟨clockedRows, clockedRec⟩
   obtain ⟨closed, after, current, events, cs', htick, _, hframe, currentSlot, isClosed, stateOf,
     hplus, keptReads, keptRowsPlus, keptNotBefore, keptDue, other, own, atTick, timelyTick⟩ :=
@@ -1802,7 +1843,7 @@ theorem closing_due_tick_plus
       TickDeferredPlusReceipt laws config key) :
     let eff := effNow s now
     let clocked := stepped s now
-    let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ closed after current events cs',
       Tcp.step_clock mem s now = ok (eff, clocked) ∧
       Tcp.tick_row_for_take mem clocked i eff = ok (closed, after) ∧
@@ -1843,7 +1884,7 @@ theorem lastAck_due_tick_plus
     (hwake : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) :
     let eff := effNow s now
     let clocked := stepped s now
-    let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ closed after current events cs',
       Tcp.step_clock mem s now = ok (eff, clocked) ∧
       Tcp.tick_row_for_take mem clocked i eff = ok (closed, after) ∧
@@ -1923,11 +1964,7 @@ theorem phase3_public_take_general_plus
   intro r after run
   have rerun : Tcp.take_general mem { s with clock := effNow s now, rows := rows } net bytes sy ce
       (effNow s now) = Tcp.take_general mem start net bytes sy ce now := by
-    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_ite]
-    by_cases later : now > s.clock
-    · have notLater : ¬ now > now := Nat.lt_irrefl _
-      simp only [effNow, later, ↓reduceIte, notLater, start, bind_ok, uncurry_apply_pair]
-    · simp only [effNow, later, ↓reduceIte, lt_irrefl, start, bind_ok, uncurry_apply_pair]
+    exact (TcpLayerStepClock.take_general_step mem start net bytes sy ce now).symm
   rw [input]
   exact takes_arrive_of_take_with_ce mem s after now proto dg addresses network datagram syns readCe
     (raw.trans (rerun.trans run)) (unicast _ _ _ _ _ input addresses network)
@@ -1961,7 +1998,7 @@ theorem peerFin_due_tick_plus
       TickDeferredPlusReceipt laws config key) :
     let eff := effNow s now
     let clocked := stepped s now
-    let clockEvents : List (CallsEv Msg) := if now > s.clock then [.clockTick now.val] else []
+    let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ closed after current events cs',
       Tcp.step_clock mem s now = ok (eff, clocked) ∧
       Tcp.tick_row_for_take mem clocked i eff = ok (closed, after) ∧
@@ -2083,7 +2120,7 @@ theorem peerFinKeptPlus_of_goPlus
   have hwakeA := hNbA.timers_wake_eq i row hslot
   have hleA : row.now.val ≤ now1.val := by
     have h1 : row.now.val ≤ start.clock.val := relS.clock_inv.row_now_le i row hslot
-    have h2 : now1.val = max now.val start.clock.val := effNow_val start now
+    have h2 : now1.val = max (callTime now) start.clock.val := effNow_val start now
     omega
   have hstepA : ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn).now.val
       ≤ now1.val := by
@@ -2195,7 +2232,7 @@ theorem peerFinKeptPlus_of_goPlus
       rel1.clock_inv.clock_eq
     unfold Machines.Rfc.clock
     rw [← hclock, hclk1]
-    exact Nat.max_self _
+    exact TcpLayerStepClock.max_callTime_self _
   have hnow0 : cT0.now.val = (tcpHostForm config.receive_bytes key).clock L1 now1 := by
     rw [hL1, hnow1]
   have hwf1 := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv rows1 curSlot
@@ -2375,7 +2412,7 @@ theorem peerFinKeptPlus_of_goPlus
         ⟨i, cT0, curSlot, h4t1, hpair_eq⟩⟩
       hchallenge
       (fun net' hnet' => by rw [hnet_pair] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvR)
-      (by rw [hclk1]; exact (Nat.max_self _).symm)
+      (by rw [hclk1]; exact (TcpLayerStepClock.max_callTime_self _).symm)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl hcount hotherF hrowF
       rfl rfl (by show TcpLayerTopCloseSpec.resetOwes cT0.reset = false; rw [hnr]; rfl) rfl
       (fun hadv => rel1.host_queue.advice_owed_sound hadv i cT0 curSlot)
@@ -2469,7 +2506,7 @@ theorem peerFinKeptPlus_of_goPlus
         ⟨i, cT0, curSlot, h4t1, hpair_eq⟩⟩
       hchallenge
       (fun net' hnet' => by rw [hnet_pair] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvN)
-      (by rw [hclk1]; exact (Nat.max_self _).symm)
+      (by rw [hclk1]; exact (TcpLayerStepClock.max_callTime_self _).symm)
       rfl rfl rfl rfl rfl hrep_after rfl rfl rfl hcount hotherF hrowF
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -2530,7 +2567,7 @@ theorem peerFinKeptPlus_of_goPlus
       exact below_of_dgArrival h proto dg haddr hnet hbytes rfl rfl hrem_a.symm hloc_a.symm
     obtain ⟨relS', atS', onS'⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (hss := Or.inl (TcpLayerTopCloseArrivePeerFin.open_data_state_ne hopen1).2.2.2.2) rel1 reads1
       rows1 nb1 due1 curSlot h4t1 hcs_eq hmatch hb hout
-      (by rw [hclk1]; exact (Nat.max_self _).symm) rfl rfl rfl rfl rfl hrep'
+      (by rw [hclk1]; exact (TcpLayerStepClock.max_callTime_self _).symm) rfl rfl rfl rfl rfl hrep'
       rfl rfl rfl ecount' hother' hat'
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ :=
       take_general_open_after_kept_tick_row mem laws start net bytes sy (dgCeBit dg) now now1

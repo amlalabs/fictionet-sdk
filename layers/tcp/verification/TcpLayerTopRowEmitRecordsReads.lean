@@ -491,6 +491,8 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
     (hplan_sr := hplan_sr)
     (hseq_le := C.ready.plan_facts.seq_le_max)
     (hleaves := hleaves)
+    (hfsa := hpost.first_syn_ack_eq)
+    (hack_bit := hack_bit)
   case hsyn_timers =>
     intro st'
     -- the old row was in the same SYN state (`state_step` moves only to FIN-WAIT-1 or LAST-ACK)
@@ -613,7 +615,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
       dsimp only
       split
       · rename_i hshape
-        exact absurd htw0 (C.ready.plan_facts.ka_exact hshape.1 hshape.2.1 hshape.2.2).2
+        exact absurd htw0 (C.ready.plan_facts.ka_exact hshape.1 hshape.2.1 hshape.2.2).2.1
       · exact hold
   case hecn_mark =>
     -- the old row's marking permission, kept by a segment that is no non-ECN-setup SYN; the

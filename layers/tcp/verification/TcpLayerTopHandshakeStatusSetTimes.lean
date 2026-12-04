@@ -61,7 +61,7 @@ theorem latest_append_eq_clock {receiveBytes : Usize} {key : Std.Array U8 32#usi
     have hte : r.time ev = some (r.clock l now) := ht
     simp only [Rfc.latest, hte, Option.getD_some, Nat.max_zero]
   rw [hsing]
-  exact Nat.max_eq_right (Nat.le_max_right now.val (r.latest l))
+  exact Nat.max_eq_right (Nat.le_max_right (callTime now) (r.latest l))
 
 private theorem mem_entries_time {M : Type} : ∀ (xs : List (Ev M)) (e : Entry M),
     e ∈ entries xs → ∃ x ∈ xs, x.time = some e.time

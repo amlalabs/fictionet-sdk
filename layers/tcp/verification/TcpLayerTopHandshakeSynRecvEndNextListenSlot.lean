@@ -869,7 +869,7 @@ theorem endNextStep_listen_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
       (∀ s1 ∈ TcpProtoSpec.peerSyns (endInc inc x m).proto,
         ∀ s2 ∈ TcpProtoSpec.peerSyns (endInc inc x m).proto,
         s1.wsValues.isEmpty = s2.wsValues.isEmpty))
-    (hclk' : s'.clock.val = max now.val s.clock.val)
+    (hclk' : s'.clock.val = max (callTime now) s.clock.val)
     (howed : s'.owed = s.owed) (hstart : s'.owed_start = s.owed_start) (hlen : s'.owed_len = s.owed_len)
     (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
     (hadv : s'.advice_owed = s.advice_owed) (hdm : s'.deferred_mask = s.deferred_mask)
@@ -1055,7 +1055,7 @@ theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
       (∀ s1 ∈ TcpProtoSpec.peerSyns (endInc inc x m).proto,
         ∀ s2 ∈ TcpProtoSpec.peerSyns (endInc inc x m).proto,
         s1.wsValues.isEmpty = s2.wsValues.isEmpty))
-    (hclk' : s'.clock.val = max now.val s.clock.val)
+    (hclk' : s'.clock.val = max (callTime now) s.clock.val)
     (howed : s'.owed = s.owed) (hstart : s'.owed_start = s.owed_start) (hlen : s'.owed_len = s.owed_len)
     (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
     (hadv : s'.advice_owed = s.advice_owed) (hdm : s'.deferred_mask = s.deferred_mask)

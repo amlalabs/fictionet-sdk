@@ -28,6 +28,8 @@ import TcpLayerTopTimersFinished
 import TcpLayerTopPhases
 import TcpLayerTopTimersRowEmitResidualMinimalDefs
 import TcpLayerTopRowsInvPlusPrepareSameFields
+import TcpLayerTopClockFrame
+import TcpLayerTopFrameResend
 
 /-! # TcpLayerTopRowsInvPlusPrepare: the congestion-control update and the slot update in the connection set -/
 
@@ -157,15 +159,14 @@ theorem rmi_denied_shape_update_local
     RowMatchesInc (bufLaw laws) (runsLaw laws) l nm { current with owes := false } inc ∧
     RowMatchesInc (bufLaw laws) (runsLaw laws) l nm { current with now := eff } inc := by
   intro current
-  refine ⟨?_, ?_⟩
-  · refine TcpLayerTopFrame.rowMatchesInc_row_step hm []
-      (fun p _ => by cases p <;> simp [current, TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer]) ?_
-    intro f hf; cases f <;> exact absurd hf (by decide)
-  · have hcur : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm current inc :=
-      TcpLayerTopFrame.rowMatchesInc_row_step hm []
-        (fun p _ => by cases p <;> simp [current, TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer])
-        (fun f hf => by cases f <;> exact absurd hf (by decide))
-    exact TcpLayerTopTimersTickRfc.rmi_now_bump hcur hNow
+  have hcur : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm current inc :=
+    TcpLayerTopFrame.rowMatchesInc_row_step (TcpLayerTopFrame.rowMatchesInc_resend hm .No (.inr rfl)) []
+      (fun p _ => by cases p <;> simp [current, TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer])
+      (fun f hf => by cases f <;> exact absurd hf (by decide))
+  refine ⟨?_, TcpLayerTopTimersTickRfc.rmi_now_bump hcur hNow⟩
+  refine TcpLayerTopFrame.rowMatchesInc_row_step hcur []
+    (fun p _ => by cases p <;> simp [current, TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer]) ?_
+  intro f hf; cases f <;> exact absurd hf (by decide)
 
 theorem build_inputs_of_slotInv_local
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -284,22 +285,23 @@ theorem rel_of_slot_update_in_cs_plus
         rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ hm => hm⟩
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
-  have hClk' : ClockInv mem laws config.receive_bytes key s' l :=
-    { key_eq := by rw [hup.key_eq]; exact hci.key_eq
-      non_decreasing := hci.non_decreasing
-      clock_eq := by rw [hup.clock]; exact hci.clock_eq
-      host_time_le := by rw [hup.clock]; exact hci.host_time_le
-      owed_cap_pos := by rw [hup.owed]; exact hci.owed_cap_pos
-      owed_cap_ok := by rw [hup.owed]; exact hci.owed_cap_ok
-      owed_len_le := by rw [hup.owed, hup.owed_len]; exact hci.owed_len_le
-      owed_start_lt := by rw [hup.owed, hup.owed_start]; exact hci.owed_start_lt
-      turn_bound := fun n hn hpos => by
-        rw [hup.count] at hn; rw [hup.turn]; exact hci.turn_bound n hn hpos
-      deferred_clock := fun hm => by
-        rw [hup.deferred_mask] at hm; rw [hup.deferred_at, hup.clock]; exact hci.deferred_clock hm
-      row_now_le := fun j r hs => (hall j r hs).row_now_le
-      row_ecn_hold_clock := fun j r hs => (hall j r hs).row_ecn_hold_clock
-      row_fresh_isn := fun j r hs => (hall j r hs).row_fresh_isn }
+  have hClk' : ClockInv mem laws config.receive_bytes key s' l := by
+    refine hci.frame [.rows] ?_ ?_
+    · clock_same
+      case key => exact hup.key_eq
+      case clock => exact hup.clock
+      case clockLe => rw [hup.clock]
+      case owed => exact hup.owed
+      case owedLen => exact hup.owed_len
+      case owedStart => exact hup.owed_start
+      case turn => exact hup.turn
+      case count => exact hup.count
+      case deferredMask => exact hup.deferred_mask
+      case deferredAt => exact hup.deferred_at
+    · clock_rest
+      case row_now_le => exact fun j r hs => (hall j r hs).row_now_le
+      case row_ecn_hold_clock => exact fun j r hs => (hall j r hs).row_ecn_hold_clock
+      case row_fresh_isn => exact fun j r hs => (hall j r hs).row_fresh_isn
   have hQ' : HostQueueInv mem laws s' l :=
     { owed_match := by
         obtain ⟨ost, host, h1, h2, h3, h4, h5⟩ := hq.owed_match

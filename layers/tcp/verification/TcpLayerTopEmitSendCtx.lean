@@ -83,6 +83,8 @@ structure EmitSendCtx {M Bf Rn Rw Ow : Type}
   /-- The row's path facts (`RowsInvPlus.path`): the learned path MSS against the log's path
   limit, and SMSS against the learned path. -/
   hpathRow : TcpLayerTopRowPath.RowPathCong row inc
+  /-- The host clock is below `FAR` (`ClockInv.clock_lt_far`). -/
+  hclock_far : s'.clock.val < seq.FAR.val
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}

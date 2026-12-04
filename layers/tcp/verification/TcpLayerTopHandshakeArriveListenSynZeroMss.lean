@@ -1,4 +1,5 @@
 import TcpLayerTopHandshakeListenSynTrace
+import TcpLayerTopFrameNoTuple
 import TcpLayerStepClock
 import TcpLayerCalls
 import TcpLayerTopTimersEmitRow
@@ -261,7 +262,7 @@ theorem take_listen_room
       (back : Option (conn.Conn Bf Rn) → Rw) (sg : arrive.Seg) (ends : conn.Ends)
       (present : Bool) (echo : U32),
       let stepped : conn.Conn Bf Rn := { row with now := eff }
-      eff.val = max host.clock.val now.val ∧
+      eff.val = max host.clock.val (callTime now) ∧
       TcpRowsEquiv mem start { host with clock := eff } ∧
       TcpLayerTopTimersTickFrame.SlotUpdate mem start clocked slot stepped ∧
       mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut clocked.rows slot =
@@ -335,9 +336,8 @@ theorem take_listen_room
   have startClock : start.clock = eff := startClock
   have sameClock : ({ start with clock := eff } : Tcp M Bf Rn Rw Ow) = start := by
     rw [← startClock]
-  have clockStart : Tcp.step_clock mem start eff = ok (eff, start) := by
-    rw [TcpLayerStepClock.step_clock_ite]
-    simp [startClock]
+  have clockStart : Tcp.step_clock mem start eff = ok (eff, start) :=
+    TcpLayerStepClock.step_clock_at_clock mem startClock
   have headerFits : 4 * decoded.fields.data_offset.val ≤ (Slice.len bytes).val := by
     have fits := raw.2.2.2.1
     rw [← raw.2.2.2.2.2.1, header] at fits
@@ -382,98 +382,37 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
   have noTuple : ¬ HasFourTuple row.state := by
     rw [listening]
     exact id
-  refine
-    { in_names := matched.in_names
-      not_ended := matched.not_ended
-      not_awaiting_rst := matched.not_awaiting_rst
-      not_pending_abort := matched.not_pending_abort
-      no_abort_call := matched.no_abort_call
-      no_owed_rst := matched.no_owed_rst
-      no_pending_obl := matched.no_pending_obl
-      sent_le_now := fun _ _ => by rw [empty]; rfl
-      phase_eq := by
-        rw [matched.phase_eq]
-        unfold rowPhase
-        rw [oldListen, listening]
-      listening_eq := by rw [matched.listening_eq, oldListen, listening]
-      listen_sync := fun _ => by rw [sameBound, samePort]; exact clean
-      fin_in_closing := by rw [listening]; simp
-      our_syns_ws := matched.our_syns_ws
-      path_room := matched.path_room
-      crossing_offers := fun four => by rw [listening] at four; simp [HasFourTuple] at four
-      syn_unacked_syn_acks := fun four => by rw [listening] at four; simp [HasFourTuple] at four
-      syn_ack_ts_offer := fun four => by rw [listening] at four; simp [HasFourTuple] at four
-      stream_closed := matched.stream_closed
-      unacked_rx_le := fun four => by rw [listening] at four; simp [HasFourTuple] at four
-      settings_sync := by
-        simp only [conn.Conn.nagle, conn.Conn.keep_alive_ms, conn.Conn.user_timeout_ms,
-          conn.Conn.tos, conn.Conn.hop_limit, sameSettings, sameOpen]
-        exact matched.settings_sync
-      pair_eq := ?_
-      syn_sent_syns := ?_
-      syn_recv_passive := ?_
-      syn_recv_reopened := ?_
-      syn_recv_not_resumed := ?_
-      syn_recv_crossing_offer := ?_
-      syn_recv_listen_carried := ?_
-      agreed_scaling_sync := ?_
-      agreed_sack_sync := ?_
-      repair_sack_sync := fun four => (noTuple four).elim
-      live_sync := ?_
-      state_sync := ?_
-      fin_called_iff := ?_
-      fin_sent_iff := ?_
-      snd_sync := ?_
-      unsent_syn_no_syns := ?_
-      rcv_sync := ?_
-      rx_ack_window_sync := ?_
-      rx_urgent_sync := ?_
-      agreed_sync := ?_
-      ts_sync := ?_
-      cong_sync := ?_
-      cubic_sync := fun four => (noTuple four).elim
-      ecn_sync := ?_
-      owed_sync := ?_
-      receive_mss_ok := ?_
-      early_fin_below_edge := ?_
-      syn_sent_edge := fun h => by rw [listening] at h; cases h
-      syn_ack_ts_stamps := fun four => by rw [listening] at four; simp [HasFourTuple] at four
-      syn_unacked_fin_sent := ?_
-      syn_unacked_no_text := ?_
-      syn_ack_peer_sync := ?_
-      ecn_setup_syn_ack := ?_
-      urgent_sync := ?_
-      alive_sync := ?_
-      ack_owed_read := ?_
-      ack_allowance_sync := ?_
-      ack_timer_unacked := ?_
-      syn_probe_unanswered := ?_
-      tw_una_max := ?_
-      tw_probe_clear := ?_
-      tw_retransmit_clear := ?_
-      settings_reads := by
-        simp only [sameSettings]
-        exact matched.settings_reads
-      probe_at_sync := TcpLayerTopFrame.probeAt_far
-        (sameProbe.trans (TcpLayerTopFrame.probeAt_listen_far matched.probe_at_sync oldListen))
-      retrans_sync := ?_
-      rto_sync := ?_
-      retrans_timer_ge_lastSend := ?_
-      last_send_rto := ?_
-      karn_sync := ?_
-      sent_before := ?_
-      written_eq := ?_
-      send_buf_bytes := ?_
-      recv_buf_bytes := ?_
-      recv_early_bytes := ?_
-      early_above_next := ?_
-      kept_fin_backed := ?_
-      rx_urgent_floor := ?_ }
-  all_goals first
-    | exact fun impossible => (noTuple impossible).elim
-    | intro state
-      rw [listening] at state
-      cases state
+  refine TcpLayerTopFrame.rowMatchesInc_of_noTuple noTuple fun f gated off => ?_
+  rw [listening] at off
+  cases f <;> try (first | exact absurd gated (by decide) | exact absurd off (by decide))
+  all_goals dsimp only [TcpLayerTopFrame.Fld.holds]
+  case in_names => exact matched.in_names
+  case not_ended => exact matched.not_ended
+  case not_awaiting_rst => exact matched.not_awaiting_rst
+  case not_pending_abort => exact matched.not_pending_abort
+  case no_abort_call => exact matched.no_abort_call
+  case no_owed_rst => exact matched.no_owed_rst
+  case no_pending_obl => exact matched.no_pending_obl
+  case our_syns_ws => exact matched.our_syns_ws
+  case path_room => exact matched.path_room
+  case stream_closed => exact matched.stream_closed
+  case sent_le_now => exact fun _ _ => by rw [empty]; rfl
+  case phase_eq =>
+    rw [matched.phase_eq]
+    unfold rowPhase
+    rw [oldListen, listening]
+  case listening_eq => rw [matched.listening_eq, oldListen, listening]
+  case listen_sync => exact fun _ => by rw [sameBound, samePort]; exact clean
+  case settings_sync =>
+    simp only [conn.Conn.nagle, conn.Conn.keep_alive_ms, conn.Conn.user_timeout_ms,
+      conn.Conn.tos, conn.Conn.hop_limit, sameSettings, sameOpen]
+    exact matched.settings_sync
+  case settings_reads =>
+    simp only [sameSettings]
+    exact matched.settings_reads
+  case probe_at_sync =>
+    exact TcpLayerTopFrame.probeAt_far
+      (sameProbe.trans (TcpLayerTopFrame.probeAt_listen_far matched.probe_at_sync oldListen))
 
 /-- The row from rejecting the provisional SYN meets the listener slot
 invariant for the original application record. -/

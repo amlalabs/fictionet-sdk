@@ -191,6 +191,10 @@ private theorem plan_keepalive_tail_facts {B E : Type}
     have hka' : c.incarnation.keep_alive_owed = conn.KeepAlive.Owed ∧ c.incarnation.send.max = c.incarnation.send.una := by
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hka
       exact ⟨hb2_iff.1 hka.1.1, hka.1.2⟩
+    have hka_ack : c.incarnation.ack_owed = false := by
+      cases hao : c.incarnation.ack_owed
+      · rfl
+      · simp [hao] at hka
     obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
     obtain rfl := output.Planned.Segment.inj (ok_inj h)
     obtain ⟨h1le, hi1v⟩ := sub_ok_val64 c.incarnation.send.next 1#u64 i1 hi1
@@ -198,7 +202,7 @@ private theorem plan_keepalive_tail_facts {B E : Type}
     rw [h1v] at h1le hi1v
     refine ⟨⟨⟨Or.inr ⟨by dsimp only; omega, rfl, ack_bits_syn_fin, hka'.1, hka'.2⟩, by dsimp only; omega,
       Or.inr (Or.inr (Or.inr (Or.inl ⟨hka'.1, by dsimp only; omega, rfl, by dsimp only; unfold arrive.ACK arrive.FIN; decide,
-        ack_bits_syn_fin, hka'.2, hntw⟩))), fun _ _ _ => ⟨hka'.1, hntw⟩⟩, quiet_new c _ rfl ack_bits_syn_fin⟩,
+        ack_bits_syn_fin, hka'.2, hntw⟩))), fun _ _ _ => ⟨hka'.1, hntw, hka_ack⟩⟩, quiet_new c _ rfl ack_bits_syn_fin⟩,
       Or.inr hka'.2⟩
   · obtain ⟨o, ho, h⟩ := bind_ok_inv h
     cases o with
@@ -583,6 +587,10 @@ private theorem plan_new_text_facts {B E : Type}
         have hka' : c.incarnation.keep_alive_owed = conn.KeepAlive.Owed ∧ c.incarnation.send.max = c.incarnation.send.una := by
           simp only [Bool.and_eq_true, decide_eq_true_eq] at hka
           exact ⟨h3_iff.1 hka.1.1, hka.1.2⟩
+        have hka_ack : c.incarnation.ack_owed = false := by
+          cases hao : c.incarnation.ack_owed
+          · rfl
+          · simp [hao] at hka
         obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
         obtain rfl := output.Planned.Segment.inj (ok_inj h)
         obtain ⟨h1le, hi1v⟩ := sub_ok_val64 c.incarnation.send.next 1#u64 i1 hi1
@@ -590,7 +598,7 @@ private theorem plan_new_text_facts {B E : Type}
         rw [h1v] at h1le hi1v
         refine ⟨⟨⟨Or.inr ⟨by dsimp only; omega, rfl, ack_bits_syn_fin, hka'.1, hka'.2⟩, by dsimp only; omega,
           Or.inr (Or.inr (Or.inr (Or.inl ⟨hka'.1, by dsimp only; omega, rfl, by dsimp only; unfold arrive.ACK arrive.FIN; decide,
-            ack_bits_syn_fin, hka'.2, hntw⟩))), fun _ _ _ => ⟨hka'.1, hntw⟩⟩, quiet_new c _ rfl ack_bits_syn_fin⟩, fun _ => Or.inr hka'.2⟩
+            ack_bits_syn_fin, hka'.2, hntw⟩))), fun _ _ _ => ⟨hka'.1, hntw, hka_ack⟩⟩, quiet_new c _ rfl ack_bits_syn_fin⟩, fun _ => Or.inr hka'.2⟩
       · obtain ⟨o, ho, h⟩ := bind_ok_inv h
         cases o with
         | none => by_cases hu : u > 0#u64 <;> simp [hu] at h

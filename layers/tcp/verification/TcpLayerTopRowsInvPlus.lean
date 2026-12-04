@@ -1,6 +1,7 @@
 import TcpLayerTopRowRecovery
 import TcpLayerTopRowRecoveryFrame
 import TcpLayerTopRowReads
+import TcpLayerTopRowReadsFrame
 import TcpLayerTopRowPath
 import TcpLayerTopRowSack
 import TcpLayerTopFrameHost
@@ -139,6 +140,10 @@ structure SavedTwRecords (sv : conn.Incarnation) (prev : Inc Msg) (nowVal : Nat)
   /-- The R1 report clause of the TIME-WAIT row (`R1Row.report`) against its log. -/
   r1_report : TcpLayerTopRowRecovery.ReportInStall prev.agreed (entries prev.log.dropLast)
     (UInt32.ofNat sv.send.una.val)
+  /-- The probe clock clause of the TIME-WAIT row (`DeferredOriginRowInv.idle_probe_far`). -/
+  idle_probe_far : sv.send.una = sv.send.max →
+    ((sv.send.window = 0#u64 ∧ sv.retrans.first_handoff = .None) ∨ sv.send.una = sv.send.iss) →
+    sv.retrans.probe_since = seq.FAR
 
 theorem SavedTwRecords.mono {sv : conn.Incarnation} {prev : Inc Msg} {n n' : Nat}
     (h : SavedTwRecords sv prev n) (hle : n ≤ n') : SavedTwRecords sv prev n' :=

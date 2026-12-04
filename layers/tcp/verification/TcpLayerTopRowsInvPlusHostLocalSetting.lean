@@ -39,7 +39,7 @@ theorem step_local_setting_bump_plus
     (setting : fictionet_interface_streams.tcp.TcpSetting) (data out : Slice U8)
     (row : conn.Conn Bf Rn) (i_now : U64)
     (H : TcpTopInvPlus mem laws config key s l h)
-    (heff : eff.val = max s.clock.val now.val)
+    (heff : eff.val = max s.clock.val (callTime now))
     (hslot : SlotSome mem s nm.row row)
     (hgen : row.generation = nm.generation)
     (hne_cl : row.state ≠ .Closed)

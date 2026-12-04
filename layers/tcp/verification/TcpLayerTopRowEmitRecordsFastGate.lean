@@ -222,14 +222,19 @@ theorem sent_credit (now : U64) (old sent : conn.Conn B E) (built : output.Built
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
     remainder cold1 _karn keep
-  have cold5 : self5.incarnation.send_cold = self1.incarnation.send_cold := by
+  have cold5 : self5.incarnation.send_cold = { self1.incarnation.send_cold with
+      first_syn_ack := self5.incarnation.send_cold.first_syn_ack } := by
     rw [shape5, shape4, shape3, shape2]
   have k1 : CreditKeep old.incarnation.send_cold self1.incarnation.send_cold :=
     ⟨Nat.le_of_eq (congrArg UScalar.val cold1.2.2.1), keep.2.2.2.2.2.2.2.2⟩
   have T := tup_credit iR iM eR eM self5 built.plan end1 old.incarnation.send.max now tc1 tuple
     tupleRun
   have A := after_tuple_credit iR iM eR eM _ sent built.plan _ _ _ _ _ _ remainder
-  rw [cold5] at T
+  unfold CreditKeep at T
+  rw [show self5.incarnation.send_cold.limited_credit = self1.incarnation.send_cold.limited_credit from
+      congrArg (·.limited_credit) cold5,
+    show self5.incarnation.send_cold.ep_partial = self1.incarnation.send_cold.ep_partial from
+      congrArg (·.ep_partial) cold5] at T
   exact (k1.trans T).trans A
 
 /-! ## `Conn::sent` and the `COLD_LIMITED` bit -/

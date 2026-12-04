@@ -10,6 +10,7 @@ import TcpLayerTopCloseArriveTwClassifyRel
 import TcpLayerTopCloseArriveCommon
 import TcpLayerTopCloseArriveSpec
 import TcpLayerTopRowReadsFrame
+import TcpLayerTopRowReadsFirstSynAck
 
 /-! # Row records across the TIME-WAIT stay, reset and reopen (`TcpLayerTopRowsInvPlusTwRecords`)
 
@@ -435,6 +436,9 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
               (deferredRtoOrigin_snoc_received_none inc.agreed _ x m
                 (earliestOutstanding_none_of_idle inc.agreed _ hidle_p)
                 ((old.handoff_sync h4t huna_max).2 hfh0)))
+          ((old.deferred_origin h4t).idle_probe_far.of_same (fun _ => h4t) stay.send_una
+            stay.send_max stay.send_iss stay.send_window (by rw [stay.retrans])
+            (by rw [stay.retrans]))
       una_since_far := fun _ hcase _ => by
         rcases hcase with hflt | hd
         · rw [stay.send_una, stay.send_max, huna_max] at hflt
@@ -543,6 +547,8 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
       (by rw [stay.agreed]) (by rw [stay.agreed])
   case rto_armed =>
     exact rtoArmed_of_una_eq_max (by rw [stay.send_una, stay.send_max]; exact huna_max)
+  case closing_tw_early =>
+    exact fun _ => by rw [stay.early]; exact old.closing_tw_early (Or.inr htw)
 
 /-- `RowRecords` preserved across `TwStayRel` onto `extendLast inc (.entry (.received x m))`. -/
 theorem rowRecords_tw_stay
@@ -717,7 +723,7 @@ theorem rowRecords_tw_preserved
       rcases run with lt | held
       · rw [keeps.send, huna_max] at lt; exact absurd lt (Nat.lt_irrefl _)
       · rw [keeps.retrans, hfh] at held; cases held)
-    (rxtEq := by rw [keeps.send_cold])
+    (rxtEq := by rw [keeps.send_cold]) (fsaEq := by rw [keeps.send_cold]) (earlyEq := keeps.early)
     (resendEq := keeps.resend) (creditEq := by rw [keeps.send_cold]) (limitedEq := fun h => by rw [keeps.cold_limited]; exact h) (budgetEq := by rw [keeps.send_cold])
     (sentEq := by rw [keeps.send_cold]) (partialEq := by rw [keeps.send_cold])
     (isnDue := fun _ => isnDuePassive_of_tw keeps.state)
@@ -750,7 +756,9 @@ theorem rowRecords_tw_preserved
     (by rw [keeps.send_cold]) (by rw [keeps.send_cold])
     (fun _ => closingNoText_of_not_closing (by rw [keeps.state]; exact conn.State.noConfusion))
     (fun origin => DeferredOriginRowInv.of_timeWait keeps.state (by rw [keeps.retrans]; exact hfh)
-      origin.syn_prefix_sync)
+      origin.syn_prefix_sync
+      (origin.idle_probe_far.of_send (fun _ => h4t) keeps.send (by rw [keeps.retrans])
+        (by rw [keeps.retrans])))
     (fun _ _ hcase _ => by
       exfalso
       rcases hcase with hlt | hd
@@ -987,6 +995,10 @@ theorem savedEst_tw_reopen
         r1_report := by
           rw [show live.incarnation.send = row.incarnation.send from pres.send]
           exact saved.r1_report
+        idle_probe_far := by
+          rw [show live.incarnation.send = row.incarnation.send from pres.send,
+            show live.incarnation.retrans = row.incarnation.retrans from pres.retrans]
+          exact saved.idle_probe_far
         fin_past_iss := by
           rw [show live.incarnation.send = row.incarnation.send from pres.send]
           exact saved.fin_past_iss
@@ -1191,7 +1203,8 @@ theorem rowRecovery_tw_reopen
           rw [List.nil_append] at h
           rw [h]
           simp [deferredRtoOrigin, prefixes, prefixesAux]
-        · rw [← hent]; exact hdef))
+        · rw [← hent]; exact hdef)
+      (IdleProbeFar.of_far facts.probe_since))
     (UnaSinceFar.of_disarmed (by simp [facts.timers, conn.Timers.NONE]))
     (ResentSync.of_fresh (by rw [facts.send_max, facts.send_una])
       (by simp [facts.send_cold, conn.SendCold.EMPTY])
@@ -1267,6 +1280,9 @@ theorem rowReads_tw_reopen
   -- The reopened row is in SYN-RECEIVED.
   refine RowReads.of_states [.SynReceived] (state_mem_single facts.state) ?_
   states_rest
+  case first_syn_ack =>
+    exact firstSynAck_of_gone_unsent (by rw [facts.send_cold]; simp [conn.SendCold.EMPTY])
+      (Or.inr (facts.send_max.trans facts.send_iss.symm))
   case fin_past_iss =>
     exact finPastIss_of_not_sent (fun at' h => by rw [facts.send_fin] at h; cases h)
   case fast_recover_lt_ru =>

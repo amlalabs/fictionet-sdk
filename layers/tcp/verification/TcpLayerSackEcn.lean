@@ -724,6 +724,27 @@ private theorem used_distinct_le_len
     have := hdist 2 3 (by omega) (by omega) (by omega) v2 v3 hv2 hv3
     omega
 
+/-- The first `out` SACK blocks of `sack` are the wire encodings of runs among the first `len`
+of `rows`. -/
+def SackRuns (rows : List assemble.Run) (len : Nat)
+    (sack : List fictionet_proto_tcp.segment.SackBlock) (out : Nat) : Prop :=
+  ∀ k < out, ∃ blk j r, sack[k]? = some blk ∧ j < len ∧ rows[j]? = some r ∧
+    blk.left.val = r.start.val % 4294967296 ∧ blk.right.val = r.«end».val % 4294967296
+
+/-- Writing the encoding of run `j` at index `out` extends `SackRuns` by one block. -/
+private theorem sackRuns_set {rows : List assemble.Run} {len j out : Nat}
+    {sack : List fictionet_proto_tcp.segment.SackBlock} {r : assemble.Run} {lw rw : U32}
+    (h : SackRuns rows len sack out) (hout : out < sack.length) (hj : j < len)
+    (hr : rows[j]? = some r) (hlw : lw.val = r.start.val % 4294967296)
+    (hrw : rw.val = r.«end».val % 4294967296) :
+    SackRuns rows len (sack.set out { left := lw, right := rw }) (out + 1) := by
+  intro k hk
+  by_cases hko : k = out
+  · subst hko
+    exact ⟨_, j, r, List.getElem?_set_self hout, hj, hr, hlw, hrw⟩
+  · rw [List.getElem?_set_ne (Ne.symm hko)]
+    exact h k (by omega)
+
 private theorem fill_sack_loop0_aux
     (fuel : Nat)
     (recent : Array U64 4#usize)
@@ -738,13 +759,15 @@ private theorem fill_sack_loop0_aux
     (hused_lt : ∀ p < out.val, ∀ v, used.val[p]? = some v → v.val < len.val)
     (hused_dist : ∀ p q, p < out.val → q < out.val → p ≠ q →
       ∀ vp vq, used.val[p]? = some vp → used.val[q]? = some vq → vp.val ≠ vq.val)
+    (hruns : SackRuns rows.val len.val opts.sack.val out.val)
     (h : output.Conn.fill_sack_loop0 recent opts max_blocks rows len used out r rlen =
       ok (opts', used', out')) :
     out.val ≤ out'.val ∧ out'.val ≤ max_blocks.val ∧
     (∀ p < out'.val, ∀ v, used'.val[p]? = some v → v.val < len.val) ∧
     (∀ p q, p < out'.val → q < out'.val → p ≠ q →
       ∀ vp vq, used'.val[p]? = some vp → used'.val[q]? = some vq → vp.val ≠ vq.val) ∧
-    (1 ≤ out.val → opts'.sack.val[0]? = opts.sack.val[0]?) := by
+    (1 ≤ out.val → opts'.sack.val[0]? = opts.sack.val[0]?) ∧
+    SackRuns rows.val len.val opts'.sack.val out'.val := by
   induction fuel generalizing opts used out r with
   | zero =>
     unfold output.Conn.fill_sack_loop0 at h
@@ -755,7 +778,7 @@ private theorem fill_sack_loop0_aux
       omega
     simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-    exact ⟨Nat.le_refl _, hout_le, hused_lt, hused_dist, fun _ => rfl⟩
+    exact ⟨Nat.le_refl _, hout_le, hused_lt, hused_dist, fun _ => rfl, hruns⟩
   | succ fuel ih =>
     unfold output.Conn.fill_sack_loop0 at h
     split at h
@@ -777,11 +800,15 @@ private theorem fill_sack_loop0_aux
         have hbf : b = false := by cases b; rfl; simp at hadd
         rw [hbf] at hb
         have hnot_in := used_contains_false_inv used out j hb
-        obtain ⟨_, _, hstep⟩ := bind_ok_inv hstep
-        obtain ⟨l_w, _, hstep⟩ := bind_ok_inv hstep
-        obtain ⟨r_w, _, hstep⟩ := bind_ok_inv hstep
+        obtain ⟨run, hrun, hstep⟩ := bind_ok_inv hstep
+        obtain ⟨l_w, hl_w, hstep⟩ := bind_ok_inv hstep
+        obtain ⟨r_w, hr_w, hstep⟩ := bind_ok_inv hstep
         obtain ⟨a1, ha1, hstep⟩ := bind_ok_inv hstep
-        have ⟨_, ha1val⟩ := array_update_ok opts.sack a1 out { left := l_w, right := r_w } ha1
+        have ⟨hout4, ha1val⟩ := array_update_ok opts.sack a1 out { left := l_w, right := r_w } ha1
+        have hruns1 : SackRuns rows.val len.val a1.val (out.val + 1) := by
+          rw [ha1val]
+          exact sackRuns_set hruns (by have := opts.sack.property; omega) hj_lt
+            (slice_index_get rows j run hrun).2 (wire_val hl_w) (wire_val hr_w)
         obtain ⟨a2, ha2, hstep⟩ := bind_ok_inv hstep
         have ⟨_, ha2val⟩ := array_update_ok used a2 out j ha2
         obtain ⟨out2, hout2, hstep⟩ := bind_ok_inv hstep
@@ -823,16 +850,16 @@ private theorem fill_sack_loop0_aux
             · rw [List.getElem?_set_ne (Ne.symm hpo)] at hvp
               rw [List.getElem?_set_ne (Ne.symm hqo)] at hvq
               exact hused_dist p q (by omega) (by omega) hpq vp vq hvp hvq
-        obtain ⟨h1, h2, h3, h4, h5⟩ := ih { opts with sack := a1 } a2 out2 r1
-          (by omega) (by omega) hlt' hdist' h
-        refine ⟨by omega, h2, h3, h4, fun hge1 => ?_⟩
+        obtain ⟨h1, h2, h3, h4, h5, h6⟩ := ih { opts with sack := a1 } a2 out2 r1
+          (by omega) (by omega) hlt' hdist' (by rw [hout2v]; exact hruns1) h
+        refine ⟨by omega, h2, h3, h4, fun hge1 => ?_, h6⟩
         have h0 : a1.val[0]? = opts.sack.val[0]? := by
           rw [ha1val, List.getElem?_set_ne (by omega)]
         exact (h5 (by omega)).trans h0
       · obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hstep)
-        exact ih opts used out r1 (by omega) hout_le hused_lt hused_dist h
+        exact ih opts used out r1 (by omega) hout_le hused_lt hused_dist hruns h
     · obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-      exact ⟨Nat.le_refl _, hout_le, hused_lt, hused_dist, fun _ => rfl⟩
+      exact ⟨Nat.le_refl _, hout_le, hused_lt, hused_dist, fun _ => rfl, hruns⟩
 
 private theorem fill_sack_loop1_aux
     (fuel : Nat)
@@ -847,10 +874,12 @@ private theorem fill_sack_loop1_aux
     (hused_lt : ∀ p < out.val, ∀ v, used.val[p]? = some v → v.val < len.val)
     (hused_dist : ∀ p q, p < out.val → q < out.val → p ≠ q →
       ∀ vp vq, used.val[p]? = some vp → used.val[q]? = some vq → vp.val ≠ vq.val)
+    (hruns : SackRuns rows.val len.val opts.sack.val out.val)
     (h : output.Conn.fill_sack_loop1 opts max_blocks rows len used out i =
       ok (opts', out')) :
     out.val ≤ out'.val ∧ out'.val ≤ max_blocks.val ∧ out'.val ≤ len.val ∧
-    (1 ≤ out.val → opts'.sack.val[0]? = opts.sack.val[0]?) := by
+    (1 ≤ out.val → opts'.sack.val[0]? = opts.sack.val[0]?) ∧
+    SackRuns rows.val len.val opts'.sack.val out'.val := by
   induction fuel generalizing opts used out i with
   | zero =>
     unfold output.Conn.fill_sack_loop1 at h
@@ -861,7 +890,8 @@ private theorem fill_sack_loop1_aux
       omega
     simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-    exact ⟨Nat.le_refl _, hout_le, used_distinct_le_len used out len (by omega) hused_lt hused_dist, fun _ => rfl⟩
+    exact ⟨Nat.le_refl _, hout_le, used_distinct_le_len used out len (by omega) hused_lt hused_dist,
+      fun _ => rfl, hruns⟩
   | succ fuel ih =>
     unfold output.Conn.fill_sack_loop1 at h
     split at h
@@ -880,11 +910,15 @@ private theorem fill_sack_loop1_aux
         have hbf : b = false := by cases b; rfl; simp at hadd
         rw [hbf] at hb
         have hnot_in := used_contains_false_inv used out i hb
-        obtain ⟨_, _, hstep⟩ := bind_ok_inv hstep
-        obtain ⟨l_w, _, hstep⟩ := bind_ok_inv hstep
-        obtain ⟨r_w, _, hstep⟩ := bind_ok_inv hstep
+        obtain ⟨run, hrun, hstep⟩ := bind_ok_inv hstep
+        obtain ⟨l_w, hl_w, hstep⟩ := bind_ok_inv hstep
+        obtain ⟨r_w, hr_w, hstep⟩ := bind_ok_inv hstep
         obtain ⟨a1, ha1, hstep⟩ := bind_ok_inv hstep
-        have ⟨_, ha1val⟩ := array_update_ok opts.sack a1 out { left := l_w, right := r_w } ha1
+        have ⟨hout4, ha1val⟩ := array_update_ok opts.sack a1 out { left := l_w, right := r_w } ha1
+        have hruns1 : SackRuns rows.val len.val a1.val (out.val + 1) := by
+          rw [ha1val]
+          exact sackRuns_set hruns (by have := opts.sack.property; omega) hi_lt
+            (slice_index_get rows i run hrun).2 (wire_val hl_w) (wire_val hr_w)
         obtain ⟨a2, ha2, hstep⟩ := bind_ok_inv hstep
         have ⟨_, ha2val⟩ := array_update_ok used a2 out i ha2
         obtain ⟨out2, hout2, hstep⟩ := bind_ok_inv hstep
@@ -926,16 +960,17 @@ private theorem fill_sack_loop1_aux
             · rw [List.getElem?_set_ne (Ne.symm hpo)] at hvp
               rw [List.getElem?_set_ne (Ne.symm hqo)] at hvq
               exact hused_dist p q (by omega) (by omega) hpq vp vq hvp hvq
-        obtain ⟨h1, h2, h3, h4⟩ := ih { opts with sack := a1 } a2 out2 i1
-          (by omega) (by omega) hlt' hdist' h
-        refine ⟨by omega, h2, h3, fun hge1 => ?_⟩
+        obtain ⟨h1, h2, h3, h4, h5⟩ := ih { opts with sack := a1 } a2 out2 i1
+          (by omega) (by omega) hlt' hdist' (by rw [hout2v]; exact hruns1) h
+        refine ⟨by omega, h2, h3, fun hge1 => ?_, h5⟩
         have h0 : a1.val[0]? = opts.sack.val[0]? := by
           rw [ha1val, List.getElem?_set_ne (by omega)]
         exact (h4 (by omega)).trans h0
       · obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hstep)
-        exact ih opts used out i1 (by omega) hout_le hused_lt hused_dist h
+        exact ih opts used out i1 (by omega) hout_le hused_lt hused_dist hruns h
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-      exact ⟨Nat.le_refl _, hout_le, used_distinct_le_len used out len (by omega) hused_lt hused_dist, fun _ => rfl⟩
+      exact ⟨Nat.le_refl _, hout_le, used_distinct_le_len used out len (by omega) hused_lt hused_dist,
+        fun _ => rfl, hruns⟩
 
 /-- RFC 2018 §4: `output.Conn.fill_sack` emits at most 3 SACK blocks when
 Timestamps are enabled or 4 otherwise, never more than `c.early.len`, and
@@ -961,7 +996,8 @@ theorem fill_sack_rfc
         blk.right.val =
           (row⟦(lw.view c.early.rows).val,
             if c.incarnation.recv_cold.early_last.val < c.early.len.val
-            then c.incarnation.recv_cold.early_last.val else 0⟧.end).val % 4294967296) := by
+            then c.incarnation.recv_cold.early_last.val else 0⟧.end).val % 4294967296) ∧
+    SackRuns (lw.view c.early.rows).val c.early.len.val opts'.sack.val opts'.sack_len.val := by
   unfold output.Conn.fill_sack at h
   have hmax_ne0 : ¬ (max_blocks = 0#usize) := by
     intro h0; subst h0; simp at hmax_pos
@@ -995,17 +1031,19 @@ theorem fill_sack_rfc
       intro hlt; have : first.val < c.early.len.val := hlt; omega
     simp only [hnotlt, ↓reduceIte] at hinit
     obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hinit)
-    obtain ⟨_, hout1_le, hlt1, hdist1, _⟩ := fill_sack_loop0_aux 4 c.incarnation.recv_cold.sack_recent
+    obtain ⟨_, hout1_le, hlt1, hdist1, _, hruns1⟩ := fill_sack_loop0_aux 4
+      c.incarnation.recv_cold.sack_recent
       (lw.view c.early.rows) opts opts2 max_blocks c.early.len
       (Array.repeat 4#usize c.early.len) used2 0#usize out1 0#usize c.incarnation.recv_cold.sack_recent_len
-      (by simp) hmax_le (by simp) (fun p hp => by simp at hp) (fun p _ hp => by simp at hp) hloop0
-    obtain ⟨_, hout2_le, hout2_len, _⟩ := fill_sack_loop1_aux c.early.len.val
+      (by simp) hmax_le (by simp) (fun p hp => by simp at hp) (fun p _ hp => by simp at hp)
+      (fun k hk => by simp at hk) hloop0
+    obtain ⟨_, hout2_le, hout2_len, _, hruns2⟩ := fill_sack_loop1_aux c.early.len.val
       (lw.view c.early.rows) opts2 opts3 max_blocks c.early.len
-      used2 out1 out2 0#usize (by simp) hmax_le hout1_le hlt1 hdist1 hloop1
+      used2 out1 out2 0#usize (by simp) hmax_le hout1_le hlt1 hdist1 hruns1 hloop1
     subst hopts'
     dsimp only
     rw [hcast out2 (by omega)]
-    exact ⟨hout2_le, hout2_len, fun hpos => by omega⟩
+    exact ⟨hout2_le, hout2_len, fun hpos => by omega, hruns2⟩
   · have hfirst_lt : first.val < c.early.len.val := by
       rw [hfirst_val]; split <;> omega
     have hlt_b : first < c.early.len := hfirst_lt
@@ -1036,13 +1074,20 @@ theorem fill_sack_rfc
         ∀ vp vq, u0.val[p]? = some vp → u0.val[q]? = some vq → vp.val ≠ vq.val := by
       intro p q hp hq hpq
       change p < 1 at hp; change q < 1 at hq; omega
-    obtain ⟨hout1_ge, hout1_le, hlt1, hdist1, hsack0_0⟩ := fill_sack_loop0_aux 4 c.incarnation.recv_cold.sack_recent
+    have hruns0 : SackRuns (lw.view c.early.rows).val c.early.len.val a0.val 1 := by
+      have hslen : opts.sack.val.length = 4 := opts.sack.property
+      change a0.val = opts.sack.val.set 0 { left := w0, right := w1 } at ha0val
+      rw [ha0val]
+      exact sackRuns_set (out := 0) (fun k hk => absurd hk (Nat.not_lt_zero k)) (by omega)
+        hfirst_lt (slice_index_get (lw.view c.early.rows) first r0 hr0).2 hw0v hw1v
+    obtain ⟨hout1_ge, hout1_le, hlt1, hdist1, hsack0_0, hruns1⟩ := fill_sack_loop0_aux 4
+      c.incarnation.recv_cold.sack_recent
       (lw.view c.early.rows) { opts with sack := a0 } opts2 max_blocks c.early.len
       u0 used2 1#usize out1 0#usize c.incarnation.recv_cold.sack_recent_len
-      (by simp) hmax_le (by change 1 ≤ max_blocks.val; omega) hu0_lt hu0_dist hloop0
-    obtain ⟨hout2_ge, hout2_le, hout2_len, hsack0_1⟩ := fill_sack_loop1_aux c.early.len.val
+      (by simp) hmax_le (by change 1 ≤ max_blocks.val; omega) hu0_lt hu0_dist hruns0 hloop0
+    obtain ⟨hout2_ge, hout2_le, hout2_len, hsack0_1, hruns2⟩ := fill_sack_loop1_aux c.early.len.val
       (lw.view c.early.rows) opts2 opts3 max_blocks c.early.len
-      used2 out1 out2 0#usize (by simp) hmax_le hout1_le hlt1 hdist1 hloop1
+      used2 out1 out2 0#usize (by simp) hmax_le hout1_le hlt1 hdist1 hruns1 hloop1
     subst hopts'
     dsimp only
     rw [hcast out2 (by omega), hsack0_1 (by change 1 ≤ out1.val at hout1_ge; omega),
@@ -1056,7 +1101,7 @@ theorem fill_sack_rfc
     refine ⟨hout2_le, hout2_len,
       fun _ => ⟨by change 1 ≤ out1.val at hout1_ge; omega, { left := w0, right := w1 }, rfl,
         by dsimp only; rw [hw0v, ← hr0eq, hfirst_val],
-        by dsimp only; rw [hw1v, ← hr0eq, hfirst_val]⟩⟩
+        by dsimp only; rw [hw1v, ← hr0eq, hfirst_val]⟩, hruns2⟩
 
 /-! ## 4. `plan_resend_sack_rfc` and `plan_resend_rfc` (RFC 5681 §3.2 / RFC 6582 §3.2 / RFC 6675) -/
 
@@ -2247,7 +2292,7 @@ theorem options_sack_rfc
     have hcap_le4 : cap.val ≤ 4 := by cases hc : c.incarnation.agreed.stamps <;> simp only [hc] at hcap_bounds <;> omega
     have hcap_gt0 : cap > 0#usize := hcap_pos
     simp only [hcap_gt0, ↓reduceIte] at h
-    obtain ⟨hb1, hb2, hb3⟩ := fill_sack_rfc iR iM eR eM lw _ opts1 opts cap hcap_pos hcap_le4 h
+    obtain ⟨hb1, hb2, hb3, -⟩ := fill_sack_rfc iR iM eR eM lw _ opts1 opts cap hcap_pos hcap_le4 h
     dsimp only at hb1 hb2 hb3
     obtain ⟨hge1, hblk⟩ := hb3 hlen_pos
     exact ⟨hge1, by cases hc : c.incarnation.agreed.stamps <;> simp only [hc] at hcap_bounds ⊢ <;> omega, hb2, hblk⟩
@@ -2718,9 +2763,9 @@ theorem syn_ack_unsent_false_of_ack_go
 as it was. -/
 private theorem crossing_syn_ack_ecn
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c c' : conn.Conn B E) (sg : arrive.Seg) (windowScale : Option U8)
+    (c c' : conn.Conn B E) (sg : arrive.Seg)
     (hno_syn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
-    (h : arrive.Conn.crossing_syn_ack iR iM eR eM c sg windowScale = ok c') :
+    (h : arrive.Conn.crossing_syn_ack iR iM eR eM c sg = ok c') :
     c'.incarnation.ecn = c.incarnation.ecn := by
   unfold arrive.Conn.crossing_syn_ack at h
   cases hc : c.incarnation.send_cold.crossing <;>
@@ -2737,10 +2782,6 @@ private theorem crossing_syn_ack_ecn
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair] at h
-    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨⟨_, _, _⟩, -, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
     obtain ⟨_, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ c' h
     rw [hm]
 
@@ -2748,9 +2789,9 @@ private theorem crossing_syn_ack_ecn
 nothing. -/
 private theorem crossing_syn_ack_unmarked
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (sg : arrive.Seg) (windowScale : Option U8)
+    (c : conn.Conn B E) (sg : arrive.Seg)
     (unmarked : c.incarnation.send_cold.crossing ≠ .Arrived) :
-    arrive.Conn.crossing_syn_ack iR iM eR eM c sg windowScale = ok c := by
+    arrive.Conn.crossing_syn_ack iR iM eR eM c sg = ok c := by
   unfold arrive.Conn.crossing_syn_ack
   cases hc : c.incarnation.send_cold.crossing
   case Arrived => exact absurd hc unmarked
@@ -2826,10 +2867,10 @@ theorem arrive_open_with_ce_ece_rfc
       obtain ⟨fin, hfin, h⟩ := bind_ok_inv h
       rw [← (Prod.mk.inj (ok_inj h)).2]
       refine ⟨fun ack => ?_, fun noAck => ?_⟩
-      · rw [crossing_syn_ack_ecn iR iM eR eM _ _ _ _ hno_syn hfin]; exact core.1 ack
+      · rw [crossing_syn_ack_ecn iR iM eR eM _ _ _ hno_syn hfin]; exact core.1 ack
       · rw [core.2 noAck] at hfin
         have awaited := crossing_awaited_true iR iM eR eM c haw
-        rw [crossing_syn_ack_unmarked iR iM eR eM c _ _ (by rw [awaited]; intro e; cases e)] at hfin
+        rw [crossing_syn_ack_unmarked iR iM eR eM c _ (by rw [awaited]; intro e; cases e)] at hfin
         exact (ok_inj hfin).symm
   change arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes decoded.options.sack decoded.options.sack_len true = ok (r1, s1) at hgw
   clear h

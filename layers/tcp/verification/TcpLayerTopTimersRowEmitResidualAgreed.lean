@@ -1,4 +1,5 @@
 import TcpLayerTopTimersRowEmitResidualMinimalDefs
+import TcpLayerTopPeerWsOffered
 
 /-! # TcpLayerTopTimersRowEmitResidual: the agreement after an emitted segment
 
@@ -30,7 +31,7 @@ theorem agreedOk_after_emit_synAck {v : IpVersion} {r : Nat} {p : List Event} {a
     (scOn stOn : Bool)
     (hag : AgreedOk v r p a) (hsa : tx.seg.isSynAck = true)
     (hws_tx : tx.seg.wsValues.isEmpty = !scOn) (hts_tx : tx.seg.tsValues.isEmpty = !stOn)
-    (hscale : scOn = (peerSyns p).any (fun s => !s.wsValues.isEmpty))
+    (hscale : scOn = TcpLayerTopInv.peerWsOffered (peerSyns p))
     (hon : scOn = true → a.rcvShift = r ∧
       ∃ ps ∈ peerSyns p, ∃ sc ∈ ps.wsValues, a.sndShift = effectiveShift sc)
     (hoff : scOn = false → a.rcvShift = 0 ∧ a.sndShift = 0)
@@ -58,18 +59,26 @@ theorem agreedOk_after_emit_synAck {v : IpVersion} {r : Nat} {p : List Event} {a
     constructor
     · unfold windowScaleSeen
       rw [hpss, hos]
+      obtain ⟨s0, hs0⟩ := TcpLayerTopPeerWsOffered.peerInitialSyn_of_crossing hc
+      have hini : (peerSyns p).any (fun o => o.isInitialSyn && !o.wsValues.isEmpty) = scOn := by
+        rw [TcpLayerTopPeerWsOffered.initialWs_of_peerInitialSyn hs0, hscale,
+          TcpLayerTopPeerWsOffered.peerWsOffered_of_peerInitialSyn hs0]
       by_cases hw : ((ourSyns p ++ [tx.seg]).any (fun s => !s.wsValues.isEmpty) &&
           (peerSyns p).any (fun s => !s.wsValues.isEmpty)) = true
       · simp only [hw, ↓reduceIte]
-        have hth : (peerSyns p).any (fun s => !s.wsValues.isEmpty) = true :=
-          (Bool.and_eq_true _ _ |>.mp hw).2
-        exact hon (hscale.trans hth)
+        rw [hini]
+        cases h : scOn
+        · simp only [Bool.false_eq_true, ↓reduceIte]
+          exact hoff h
+        · simp only [↓reduceIte]
+          exact hon h
       · simp only [hw, Bool.false_eq_true, ↓reduceIte]
         have hsc : scOn = false := by
           cases h : scOn
           · rfl
           · exfalso; apply hw
-            have hth : (peerSyns p).any (fun s => !s.wsValues.isEmpty) = true := hscale ▸ h
+            have hth : (peerSyns p).any (fun s => !s.wsValues.isEmpty) = true :=
+              TcpLayerTopInv.any_of_peerWsOffered (hscale.symm.trans h)
             rw [h] at hws_tx
             simp [List.any_append, hth, hws_tx]
         split

@@ -16,7 +16,7 @@ use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Repair, Resend};
 use crate::conn::{
     Answered, COLD_IW, COLD_LIMITED, COLD_RX, COLD_TX, CloseReport, Conn, Ecn, Fin, FirstHandoff,
-    Nagle, PartialAck, Sack, Scaling, SendCold, Stamps, State,
+    FirstSynAck, Nagle, PartialAck, Sack, Scaling, SendCold, Stamps, State,
 };
 use crate::seq::{FAR, max64, min64, reached, sub0, wire};
 
@@ -1440,6 +1440,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 timer_changed = true;
             }
             if syn_fin & SYN != 0 {
+                self.incarnation.send_cold.first_syn_ack = FirstSynAck::Gone;
                 self.offered_syn(built.window);
             } else {
                 self.offered(built.window);

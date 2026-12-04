@@ -901,8 +901,10 @@ theorem udp_meets_rfc {X M P R AD : Type}
           | nil => rfl
           | cons _ _ ih => exact ih
         have hclk_eq : (Udp.Host.form Msg facts).clock l now = now.val := by
-          unfold Machines.Rfc.clock
-          rw [hlatest0 l]
+          have h0 := hclk
+          unfold Machines.Rfc.clock Machines.callTime at h0 ⊢
+          rw [hlatest0 l] at h0 ⊢
+          have hm : 2 ≤ U64.max := by simp [U64.max_eq, U64.rMax]
           omega
         have hnow_lt : now.val < w.val := by
           rw [hclk_eq] at hclk

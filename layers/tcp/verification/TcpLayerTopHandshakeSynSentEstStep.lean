@@ -31,7 +31,8 @@ def synAckChanged : List Part :=
 
 /-- With text, URG or FIN the receive side moves too. -/
 def synAckTextChanged : List Part :=
-  synAckChanged ++ [.recvBuffer, .recvEarly, .recvFin, .recvColdFin, .recvUnack, .timersAck]
+  synAckChanged ++ [.recvBuffer, .recvEarly, .recvFin, .recvColdFin, .recvUnack, .timersAck,
+    .recvColdLast]
 
 /-- The fields whose log reads a received SYN,ACK under the swapped Agreed keeps. -/
 def synAckKept : List Fld :=
@@ -54,7 +55,7 @@ theorem synAckNeeds_bare :
         .last_send_rto, .karn_sync, .sent_before, .written_eq, .send_buf_bytes,
         .recv_buf_bytes, .recv_early_bytes, .early_above_next, .kept_fin_backed,
         .rx_urgent_floor, .crossing_offers, .early_fin_below_edge, .syn_ack_ts_stamps,
-        .unacked_rx_le, .stream_closed] := by
+        .unacked_rx_le, .stream_closed, .early_last_newest] := by
   decide
 
 /-- Text and FIN require the same fields as the bare case. -/

@@ -624,21 +624,24 @@ theorem hold_fin_changes_backed_board {B E : Type}
 
 /-! ## Exact `assemble.Runs.add_at` membership -/
 
-private theorem insert_mem_spec (rows : Slice assemble.Run) (len i : Usize) (start stop : U64)
+theorem insert_mem_spec (rows : Slice assemble.Run) (len i : Usize) (start stop : U64)
     (hlen : len.val ≤ rows.val.length) (hi : i.val ≤ len.val) :
     ∃ at_ left rows', assemble.insert rows len i start stop = ok ((at_, left), rows') ∧
       rows'.val.length = rows.val.length ∧
-      (at_ = none → left = len ∧ rows' = rows) ∧
+      (at_ = none → left = len ∧ rows' = rows ∧ rows.val.length ≤ len.val) ∧
       (∀ idx, at_ = some idx →
         left.val = len.val + 1 ∧ left.val ≤ rows'.val.length ∧
-        ∀ p, inBoard (boardOf rows' left) p ↔
-          (inBoard (boardOf rows len) p ∨ (start.val ≤ p ∧ p < stop.val))) := by
+        (∀ p, inBoard (boardOf rows' left) p ↔
+          (inBoard (boardOf rows len) p ∨ (start.val ≤ p ∧ p < stop.val))) ∧
+        idx = i ∧ ∃ h : i.val < rows'.val.length, rows'.val[i.val]'h = { start, «end» := stop }) := by
   have hcap : rows.val.length ≤ Usize.max := Slice.length_ineq rows
   unfold assemble.insert
   have hcapv : (Slice.len rows).val = rows.val.length := Slice.len_val _
   by_cases hfull : len >= Slice.len rows
   · simp only [hfull, ↓reduceIte]
-    exact ⟨none, len, rows, rfl, rfl, fun _ => ⟨rfl, rfl⟩, fun _ h => by cases h⟩
+    exact ⟨none, len, rows, rfl, rfl,
+      fun _ => ⟨rfl, rfl, by have : (Slice.len rows).val ≤ len.val := hfull; omega⟩,
+      fun _ h => by cases h⟩
   · have hlt : len.val < rows.val.length := by have : ¬ (Slice.len rows).val ≤ len.val := hfull; omega
     simp only [hfull, ↓reduceIte]
     have h1v : (1#usize).val = 1 := rfl
@@ -701,7 +704,8 @@ private theorem insert_mem_spec (rows : Slice assemble.Run) (len i : Usize) (sta
     refine ⟨some i, len1, rows2, rfl, hlen2, (fun h => by cases h), fun idx hidx => ?_⟩
     obtain rfl := Option.some.inj hidx
     have hlen1_le : len1.val ≤ rows2.val.length := by omega
-    refine ⟨by omega, hlen1_le, fun p => ?_⟩
+    refine ⟨by omega, hlen1_le, fun p => ?_, rfl, by omega,
+      by simp only [hupd_eq, Slice.set_val_eq, List.getElem_set_self]⟩
     rw [inBoard_iff_slice_idx hlen1_le, inBoard_iff_slice_idx hlen]
     constructor
     · rintro ⟨k, hk, h1, h2⟩
@@ -734,7 +738,7 @@ private theorem insert_mem_spec (rows : Slice assemble.Run) (len i : Usize) (sta
         · exact h1
         · exact h2
 
-private theorem first_from_mem_spec (rows : Slice assemble.Run) (len : Usize) (at_ : U64)
+theorem first_from_mem_spec (rows : Slice assemble.Run) (len : Usize) (at_ : U64)
     (hlen : len.val ≤ rows.val.length) :
     ∃ i : Usize, assemble.first_from rows len at_ = ok i ∧ i.val ≤ len.val ∧
       (∀ k, k < i.val → ∀ (hl : k < rows.val.length), (rows.val[k]'hl).«end».val < at_.val) ∧
@@ -787,7 +791,7 @@ private theorem first_from_mem_spec (rows : Slice assemble.Run) (len : Usize) (a
   have h0v : (0#usize).val = 0 := rfl
   exact hloop len.val 0#usize (Nat.zero_le _) (by omega) (fun _ hm _ => by omega)
 
-private theorem merge_from_mem_spec (rows : Slice assemble.Run) (len i : Usize) (stop : U64) (lo hi : Nat)
+theorem merge_from_mem_spec (rows : Slice assemble.Run) (len i : Usize) (stop : U64) (lo hi : Nat)
     (hok : SliceRunsOk rows.val len.val lo hi) (hi_lt : i.val < len.val) :
     ∃ hi_out left rows', assemble.merge_from rows len i stop = ok ((hi_out, left), rows') ∧
       i.val < left.val ∧ left.val ≤ len.val ∧ rows'.val.length = rows.val.length ∧
@@ -942,8 +946,8 @@ theorem runs_add_at_mem_spec {E : Type}
       · simp only [hieq, ↓reduceIte]
         obtain ⟨at_, left, s1, hins, hlen1, hnone, hsome⟩ := insert_mem_spec s r.len r.len start stop hok.le_len (Nat.le_refl _)
         exact ⟨at_, left, s1, hins, hlen1,
-          fun hn => by obtain ⟨rfl, rfl⟩ := hnone hn; rfl,
-          fun idx hidx => (hsome idx hidx).2.2⟩
+          fun hn => by obtain ⟨rfl, rfl, -⟩ := hnone hn; rfl,
+          fun idx hidx => (hsome idx hidx).2.2.1⟩
       · simp only [hieq, ↓reduceIte]
         have hi_lt : i.val < r.len.val := by
           have : i.val ≠ r.len.val := fun h => hieq (UScalar.eq_of_val_eq h); omega
@@ -955,8 +959,8 @@ theorem runs_add_at_mem_spec {E : Type}
         · simp only [hlt_s, ↓reduceIte]
           obtain ⟨at_, left, s1, hins, hlen1, hnone, hsome⟩ := insert_mem_spec s r.len i start stop hok.le_len hi_le
           exact ⟨at_, left, s1, hins, hlen1,
-            fun hn => by obtain ⟨rfl, rfl⟩ := hnone hn; rfl,
-            fun idx hidx => (hsome idx hidx).2.2⟩
+            fun hn => by obtain ⟨rfl, rfl, -⟩ := hnone hn; rfl,
+            fun idx hidx => (hsome idx hidx).2.2.1⟩
         · have hstop_ge : run_i.start.val ≤ stop.val := by have : ¬ stop.val < run_i.start.val := hlt_s; omega
           have hstart_le_end : start.val ≤ run_i.«end».val := by rw [← hrun_eq]; exact hge_i hi_lt hil
           simp only [hlt_s, ↓reduceIte]

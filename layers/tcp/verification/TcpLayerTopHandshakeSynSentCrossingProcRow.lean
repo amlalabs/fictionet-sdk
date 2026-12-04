@@ -114,7 +114,9 @@ def crossingRow {B E : Type} (c2 : conn.Conn B E) (oldRecovery : congestion.Reco
           next := c2.incarnation.send.iss, wl2 := wl2 }
         send_cold := { c2.incarnation.send_cold with
           crossing := if c2.incarnation.send.iss < c2.incarnation.send.max then
-            .Awaited else .Settled } } }
+            .Awaited else .Settled
+          first_syn_ack := if c2.incarnation.send.iss < c2.incarnation.send.max then
+            .Owed else c2.incarnation.send_cold.first_syn_ack } } }
 
 theorem crossingRow_receive_shift {B E : Type} (c2 : conn.Conn B E) (oldRecovery : congestion.Recovery)
     (mask flags : U8) (wnd wl2 : U64) :
@@ -203,7 +205,9 @@ theorem crossing_spec_sound {B E : Type}
               max_window := wnd }
           send_cold := { c2.incarnation.send_cold with
             crossing := if c2.incarnation.send.iss < c2.incarnation.send.max then
-              .Awaited else .Settled } } }
+              .Awaited else .Settled
+            first_syn_ack := if c2.incarnation.send.iss < c2.incarnation.send.max then
+              .Owed else c2.incarnation.send_cold.first_syn_ack } } }
   have hrun : arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
       ok (.None, crossingRow c2 c1.incarnation.congestion.recovery (mk x4) seg.flags wnd wl2) := by
     unfold crossingRow

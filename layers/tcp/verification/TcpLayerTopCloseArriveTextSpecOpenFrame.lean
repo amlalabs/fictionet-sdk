@@ -79,9 +79,9 @@ theorem arrive_text_open_frame
         note_urgent_total_spec iR iM eR eM c seg c.recv.next bounded bufferBound mask
       rw [urgentRun] at actual
       obtain rfl := TcpLayerArrive.ok_inj actual
-      exact ⟨⟨rfl, rfl, rfl, rfl, fun h => h, sound, window⟩, rfl, rfl, rfl⟩
+      exact ⟨⟨rfl, rfl, rfl, rfl, fun h => h, sound, window, Or.inl state⟩, rfl, rfl, rfl⟩
     · rw [← TcpLayerArrive.ok_inj urgentRun]
-      exact ⟨⟨rfl, rfl, rfl, rfl, fun h => h, mask, window⟩, rfl, rfl, rfl⟩
+      exact ⟨⟨rfl, rfl, rfl, rfl, fun h => h, mask, window, Or.inl state⟩, rfl, rfl, rfl⟩
   obtain ⟨inputKeep, inputNext, inputRing, inputEarly⟩ := inputFrame
   have inputEdge : input.recv.edge = c.recv.edge := (tailFrame_facts inputKeep.frame).1
   have inputState : input.state = .Established ∨ input.state = .FinWait1 ∨
@@ -133,7 +133,8 @@ theorem arrive_text_open_frame
             rw [← owedRun.1]
           exact h
       exact openTextStep_of_keep (inputKeep.trans
-        ⟨rfl, rfl, rfl, rfl, owedMono, inputKeep.sound, by rw [inputEdge]; exact inputKeep.next⟩)
+        ⟨rfl, rfl, rfl, rfl, owedMono, inputKeep.sound, by rw [inputEdge]; exact inputKeep.next,
+          Or.inl inputState⟩)
   have bodyEdge : body.recv.edge = c.recv.edge := (tailFrame_facts bodyStep.frame).1
   have bodyNext : body.recv.next.val ≤ body.recv.edge.val := by rw [bodyEdge]; exact bodyStep.next
   have bodyLim : body.recv.next.val < seq.LIMIT.val := Nat.lt_of_le_of_lt bodyStep.next edge
@@ -152,13 +153,15 @@ theorem arrive_text_open_frame
           exact inOrder
         · exact bodyStep.repeat_fin iR iM eR eM bf bodyLim finRun
       · rw [← TcpLayerArrive.ok_inj finRun]
-        exact bodyStep.keep ⟨rfl, rfl, rfl, rfl, fun _ => rfl, bodyStep.sound, bodyNext⟩
+        exact bodyStep.keep ⟨rfl, rfl, rfl, rfl, fun _ => rfl, bodyStep.sound, bodyNext,
+          Or.inr (Nat.le_refl _)⟩
     · split at finRun
       · obtain ⟨positionFin, _, finRun⟩ := TcpLayerArrive.bind_ok_inv finRun
         obtain ⟨heldMask, -⟩ := hold_fin_mask iR iM eR eM body next positionFin finRun
         obtain ⟨_, _, _, _, held⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM body next positionFin finRun
         exact bodyStep.keep ⟨by rw [held]; rfl, by rw [held], by rw [held], by rw [held],
-          fun h => by rw [held]; exact h, heldMask bodyStep.sound, by rw [held]; exact bodyNext⟩
+          fun h => by rw [held]; exact h, heldMask bodyStep.sound, by rw [held]; exact bodyNext,
+          Or.inr (hold_fin_early_le iR iM eR eM finRun)⟩
       · rw [← TcpLayerArrive.ok_inj finRun]
         exact bodyStep
   have nextBound : next.recv.next.val < seq.LIMIT.val := Nat.lt_of_le_of_lt nextStep.next edge
