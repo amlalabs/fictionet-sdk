@@ -7,8 +7,10 @@
 //! Bench support instruction counts include result destruction and loop
 //! overhead; unlike time, those counts include client and decoder teardown.
 
-#[path = "../tests/differential_client.rs"]
+#[path = "../tests/suite/differential_client.rs"]
 pub mod scenarios;
+#[path = "../tests/support/settings.rs"]
+mod settings;
 
 use dhcproto::{Decodable, Decoder, v4};
 use divan::Bencher;

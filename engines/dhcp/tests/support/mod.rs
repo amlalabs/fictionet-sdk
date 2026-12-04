@@ -11,8 +11,9 @@ use fictionet_engine_dhcp::{
 use fictionet_proto_dhcp::dhcp;
 use std::rc::Rc;
 
-#[path = "settings.rs"]
-mod settings;
+pub mod captures;
+pub mod encode;
+pub mod settings;
 pub use settings::{Heap, Settings};
 
 pub type Buf = Rc<[u8]>;

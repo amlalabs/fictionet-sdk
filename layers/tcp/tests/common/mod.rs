@@ -2,7 +2,7 @@
 //! two hosts A (port 10000) and B (port 80) joined by hand, segment
 //! rewriting (ACK number, flags, text) with the checksum fixed, and
 //! snapshots of one row's fields for before/after comparisons.
-#![allow(dead_code)]
+#![allow(dead_code, clippy::pedantic, clippy::nursery)]
 
 use fictionet_layer_tcp::{
     Algorithm, Arenas, Bound, Config, Conn, Ecn, Ends, Memory, NO_RESET, Owed, RESETS, Run, Sack,
