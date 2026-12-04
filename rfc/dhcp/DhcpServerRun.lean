@@ -1,4 +1,5 @@
 import DhcpRun
+import DhcpConformsCheck
 
 /-!
 # A server that offers and acknowledges, meeting every server rule
@@ -73,15 +74,11 @@ def ackBytes : Bytes :=
   replyHeader ++ List.replicate 192 0 ++ cookie ++
     [53, 1, 5, 54, 4, 192, 0, 2, 1, 51, 4, 0, 0, 14, 16, 255]
 
-set_option maxRecDepth 4096 in
-theorem offer_conforms : Conforms offerBytes offer := by
-  refine ⟨⟨offer, [(53, [2]), (54, [192, 0, 2, 1]), (51, [0, 0, 14, 16])], []⟩, ?_, rfl, rfl⟩
-  with_unfolding_all rfl
+theorem offer_conforms : Conforms offerBytes offer :=
+  conforms_of_check (by decide +kernel)
 
-set_option maxRecDepth 4096 in
-theorem ack_conforms : Conforms ackBytes ack := by
-  refine ⟨⟨ack, [(53, [5]), (54, [192, 0, 2, 1]), (51, [0, 0, 14, 16])], []⟩, ?_, rfl, rfl⟩
-  with_unfolding_all rfl
+theorem ack_conforms : Conforms ackBytes ack :=
+  conforms_of_check (by decide +kernel)
 
 /-- No parameter is selected: the client requests none, and the server is
 configured with none (§4.3.1). -/
@@ -187,15 +184,18 @@ theorem offer_no_config : ∀ c, isConfigParam c = true → offer.has c = false 
       · unfold Message.has offer collect
         simp [Ne.symm h53, Ne.symm h54, Ne.symm h51]
 
-set_option maxRecDepth 8192 in
 theorem offer_reply_ok : ServerReplyOk self cfg iface db0 discoverMessage
-    (.offer discoverMessage, offer, offerBytes, replyDest) :=
-  ⟨⟨fun _ => none, select_none _ rfl _ discover_opts.1 discover_opts.2.1,
+    (.offer discoverMessage, offer, offerBytes, replyDest) := by
+  -- The size bound is stated with the tuple's projections; reduce them so
+  -- the bound is compared as written, not by evaluating the octets' length.
+  refine ⟨⟨fun _ => none, select_none _ rfl _ discover_opts.1 discover_opts.2.1,
       offer_conforms, offer_send_must, offer_times,
       params_none _ _ (fun h => (by cases h)) discover_opts.1 offer_no_config, offer_bytes,
       offer_order, offer_address⟩,
-    offer_dest, offer_size, offer_fits, ⟨0xC0000201, rfl, rfl⟩,
+    offer_dest, offer_size, ?_, ⟨0xC0000201, rfl, rfl⟩,
     ⟨0xC0000201, by decide +kernel, trivial⟩⟩
+  dsimp only
+  exact offer_fits
 
 /-- The server answers the client's DHCPDISCOVER with the DHCPOFFER of
 192.0.2.10, and the step meets every server rule. -/
@@ -283,15 +283,18 @@ theorem ack_no_config : ∀ c, isConfigParam c = true → ack.has c = false := b
       · unfold Message.has ack collect
         simp [Ne.symm h53, Ne.symm h54, Ne.symm h51]
 
-set_option maxRecDepth 8192 in
 theorem ack_reply_ok : ServerReplyOk self cfg iface db0 request
-    (.ackRequest request, ack, ackBytes, replyDest) :=
-  ⟨⟨fun _ => none, select_none _ rfl _ request_opts.1 request_opts.2.1,
+    (.ackRequest request, ack, ackBytes, replyDest) := by
+  -- The size bound is stated with the tuple's projections; reduce them so
+  -- the bound is compared as written, not by evaluating the octets' length.
+  refine ⟨⟨fun _ => none, select_none _ rfl _ request_opts.1 request_opts.2.1,
       ack_conforms, ack_send_must, ack_times,
       params_none _ _ (fun h => (by cases h)) request_opts.1 ack_no_config, ack_bytes, ack_order,
       ack_address⟩,
-    ack_dest, ack_size, ack_fits, ⟨0xC0000201, rfl, rfl⟩,
+    ack_dest, ack_size, ?_, ⟨0xC0000201, rfl, rfl⟩,
     ⟨0xC0000201, by decide +kernel, trivial⟩⟩
+  dsimp only
+  exact ack_fits
 
 /-- The server answers the client's DHCPREQUEST, which names it, with the
 DHCPACK of 192.0.2.10, committing the binding (§3.1 step 4), and the step

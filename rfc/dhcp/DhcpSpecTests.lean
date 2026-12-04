@@ -4,6 +4,7 @@ import DhcpServerRun
 import DhcpLiveRun
 import DhcpServerImplCounter
 import DhcpServerProofs
+import DhcpConformsCheck
 
 /-!
 # Positive and negative spec-fix witnesses (Round 1 RFC Spec Audit)
@@ -739,11 +740,8 @@ private def shortT1Bytes : Bytes :=
   replyHeader ++ List.replicate 192 0 ++ cookie ++
     [53, 1, 2, 54, 4, 192, 0, 2, 1, 51, 4, 0, 0, 0, 1, 56, 2, 79, 75, 58, 4, 0, 0, 0, 0, 255]
 
-set_option maxRecDepth 4096 in
-private theorem shortT1_conforms : Conforms shortT1Bytes shortT1 := by
-  refine ⟨⟨shortT1, [(53, [2]), (54, [192, 0, 2, 1]), (51, [0, 0, 0, 1]), (56, [79, 75]),
-    (58, [0, 0, 0, 0])], []⟩, ?_, rfl, rfl⟩
-  with_unfolding_all rfl
+private theorem shortT1_conforms : Conforms shortT1Bytes shortT1 :=
+  conforms_of_check (by decide +kernel)
 
 /-- A 2-second offer with T1 of 0 seconds and T2 of 1 second. -/
 private def twoTimers : Message := timedOffer [0, 0, 0, 2] [(58, [0, 0, 0, 0]), (59, [0, 0, 0, 1])]
@@ -753,11 +751,8 @@ private def twoTimersBytes : Bytes :=
     [53, 1, 2, 54, 4, 192, 0, 2, 1, 51, 4, 0, 0, 0, 2, 56, 2, 79, 75, 58, 4, 0, 0, 0, 0,
       59, 4, 0, 0, 0, 1, 255]
 
-set_option maxRecDepth 4096 in
-private theorem twoTimers_conforms : Conforms twoTimersBytes twoTimers := by
-  refine ⟨⟨twoTimers, [(53, [2]), (54, [192, 0, 2, 1]), (51, [0, 0, 0, 2]), (56, [79, 75]),
-    (58, [0, 0, 0, 0]), (59, [0, 0, 0, 1])], []⟩, ?_, rfl, rfl⟩
-  with_unfolding_all rfl
+private theorem twoTimers_conforms : Conforms twoTimersBytes twoTimers :=
+  conforms_of_check (by decide +kernel)
 
 /-- The Table 3, §4.1 and §4.3 MUSTs of a timed offer. -/
 private theorem timed_send_must (lease : Bytes) (t : List (UInt8 × Bytes))

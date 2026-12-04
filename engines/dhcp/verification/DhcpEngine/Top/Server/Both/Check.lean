@@ -3,6 +3,7 @@ import DhcpEngine.Top.Server.Check
 import DhcpEngine.Top.Server.Send.Check
 import DhcpEngine.Top.Check
 import DhcpServerRun
+import DhcpConformsCheck
 
 /-! # The refutation for both timers wherever a reply can carry them
 
@@ -48,14 +49,11 @@ def fullBytes : Dhcp.Bytes :=
     [53, 1, 2, 54, 4, 192, 168, 0, 1, 51, 4, 0, 0, 14, 16, 56, 2, 79, 75, 58, 4, 0, 0, 7, 8,
       59, 4, 0, 0, 12, 78, 255]
 
-set_option maxRecDepth 4096 in
-theorem mut_decode : Dhcp.decode mutBytes = .ok ⟨mutMsg, mutOpts, []⟩ := by
-  with_unfolding_all rfl
+theorem mut_decode : Dhcp.decode mutBytes = .ok ⟨mutMsg, mutOpts, []⟩ :=
+  Dhcp.decode_eq_of_check (by decide +kernel)
 
-set_option maxRecDepth 4096 in
-theorem full_conforms : Dhcp.Conforms fullBytes fullMsg := by
-  refine ⟨⟨fullMsg, mutOpts ++ timerOpts, []⟩, ?_, rfl, rfl⟩
-  with_unfolding_all rfl
+theorem full_conforms : Dhcp.Conforms fullBytes fullMsg :=
+  Dhcp.conforms_of_check (by decide +kernel)
 
 theorem decode_nil : Dhcp.decode [] = .error .tooShort := by
   with_unfolding_all rfl

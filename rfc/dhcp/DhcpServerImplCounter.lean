@@ -1,5 +1,6 @@
 import DhcpServerRun
 import DhcpDecodeExact
+import DhcpConformsCheck
 
 /-!
 # Why `ServerImplOk` ranges over received requests and an inhabited state
@@ -49,13 +50,10 @@ def informAckBytes : Bytes :=
 /-- §4.3.5: "directly to the address given in the 'ciaddr' field". -/
 def informDest : Dest := ⟨some 0xC0000201, 0xC000020A, clientPort, false, none, 20⟩
 
-set_option maxRecDepth 4096 in
-theorem informAck_conforms : Conforms informAckBytes informAck := by
-  refine ⟨⟨informAck, [(53, [5]), (54, [192, 0, 2, 1])], []⟩, ?_, rfl, rfl⟩
-  with_unfolding_all rfl
+theorem informAck_conforms : Conforms informAckBytes informAck :=
+  conforms_of_check (by decide +kernel)
 
-set_option maxRecDepth 4096 in
-theorem informAckBytes_length : informAckBytes.length = 250 := rfl
+theorem informAckBytes_length : informAckBytes.length = 250 := by decide +kernel
 
 theorem inform_opts : informMsg.opts 55 = none ∧ informMsg.opts 60 = none ∧
     informMsg.opts 61 = none ∧ informMsg.u16Opt 57 = none :=

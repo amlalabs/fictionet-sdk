@@ -775,7 +775,7 @@ target libraries : FilePath := do
   roots := #[`DhcpProtoSpec, `DhcpBehavior, `DhcpWork, `DhcpObserved, `DhcpClientProofs,
     `DhcpServerProofs, `DhcpWireProofs, `DhcpRun, `DhcpServerRun, `DhcpDecodeExact, `DhcpClientImpl,
     `DhcpClientLiveness, `DhcpLiveRun, `DhcpServerImplCounter, `DhcpServerImpl, `DhcpSpecTests,
-    `DhcpAuditClaudeWitnesses, `HostDefaults]
+    `DhcpAuditClaudeWitnesses, `HostDefaults, `DhcpConformsCheck]
 
 @[default_target] lean_lib rfcDns where
   srcDir := "rfc/dns"

@@ -1,5 +1,6 @@
 import DhcpRun
 import DhcpClientLiveness
+import DhcpConformsCheck
 
 /-!
 # An infinite client run that meets every rule
@@ -86,10 +87,8 @@ def W : Nat → ClientRunStep
 
 /-! ## The messages -/
 
-set_option maxRecDepth 4096 in
-theorem extend_conforms : Conforms extendBytes extendMsg := by
-  refine ⟨⟨extendMsg, [(53, [3])], []⟩, ?_, rfl, rfl⟩
-  with_unfolding_all rfl
+theorem extend_conforms : Conforms extendBytes extendMsg :=
+  conforms_of_check (by decide +kernel)
 
 theorem extend_send_must (s : ClientSend) (hs : s = .requestRenewing 0xC000020A 0xC0000201 ∨
     s = .requestRebinding 0xC000020A) : ClientSendMust 1 [2, 0, 0, 0, 0, 1] s extendMsg := by
@@ -101,8 +100,7 @@ theorem extend_send_must (s : ClientSend) (hs : s = .requestRenewing 0xC000020A 
       unfold clientOptionRule Req.mustHold
       split <;> decide +revert +kernel
 
-set_option maxRecDepth 4096 in
-theorem extendBytes_length : extendBytes.length = 244 := rfl
+theorem extendBytes_length : extendBytes.length = 244 := by decide +kernel
 
 theorem discover_out_facts :
     ClientSendMust 1 [2, 0, 0, 0, 0, 1] (.discover limitedBroadcast) discoverMessage ∧

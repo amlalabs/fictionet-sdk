@@ -61,7 +61,6 @@ theorem be32_xidOctets (w : UInt32) :
     e2, UInt32.toNat_ofNat']
   omega
 
-set_option maxRecDepth 8192 in
 /-- The DHCPDISCOVER conforms whatever its 'xid' octets. Every octet `decode`
 reads other than the 'xid' is rewritten to its value first, so the octets
 `a b c d` are read only for the 'xid'. -/

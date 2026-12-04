@@ -1,4 +1,5 @@
 import DhcpBehavior
+import DhcpConformsCheck
 
 /-!
 # A client run that meets every client rule
@@ -108,15 +109,11 @@ def run : List ClientRunStep := [
 
 /-! ## Each message's octets -/
 
-set_option maxRecDepth 4096 in
-theorem discover_conforms : Conforms discover discoverMessage := by
-  refine ⟨⟨discoverMessage, [(53, [1])], []⟩, ?_, rfl, rfl⟩
-  with_unfolding_all rfl
+theorem discover_conforms : Conforms discover discoverMessage :=
+  conforms_of_check (by decide +kernel)
 
-set_option maxRecDepth 4096 in
-theorem request_conforms : Conforms requestBytes request := by
-  refine ⟨⟨request, [(53, [3]), (50, [192, 0, 2, 10]), (54, [192, 0, 2, 1])], []⟩, ?_, rfl, rfl⟩
-  with_unfolding_all rfl
+theorem request_conforms : Conforms requestBytes request :=
+  conforms_of_check (by decide +kernel)
 
 /-! ## The facts about the messages the steps need -/
 

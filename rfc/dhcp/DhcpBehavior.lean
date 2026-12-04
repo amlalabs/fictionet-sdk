@@ -1,5 +1,6 @@
 module
 public import DhcpProtoSpec
+import DhcpConformsCheck
 @[expose] public section
 
 /-! # DHCP behavior across messages
@@ -4303,10 +4304,8 @@ private def discoveryRun : List ClientRunStep := [{
   s' := started
   out := [(.discover limitedBroadcast, discoverMessage, discover, broadcastDest)] }]
 
-set_option maxRecDepth 4096 in
-private theorem discoverConforms : Conforms discover discoverMessage := by
-  refine ⟨⟨discoverMessage, [(53, [1])], []⟩, ?_, rfl, rfl⟩
-  with_unfolding_all rfl
+private theorem discoverConforms : Conforms discover discoverMessage :=
+  conforms_of_check (by decide +kernel)
 
 private theorem discoveryStep : ClientStepOk 1 [2, 0, 0, 0, 0, 1] none
     initial (.boot none 0) started
