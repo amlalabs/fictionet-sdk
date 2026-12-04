@@ -5,6 +5,9 @@
 //! - `cargo fmt --all --check`;
 //! - `cargo clippy --workspace --all-targets -- -D warnings`;
 //! - `cargo test --workspace --no-fail-fast`;
+//! - the same clippy and tests with every feature of every crate on, but the
+//!   few that build peers from outside sources (`EXTERNAL_FEATURES`), and
+//!   clippy of each crate with default features without them (`--lib`);
 //! - `cargo doc --workspace --no-deps`;
 //! - `cargo xtask aeneas --check`: every checked-in translation is what
 //!   Charon and Aeneas give now;
@@ -30,7 +33,7 @@
 //! if any, come from the cgroup verify runs in.
 
 use std::env;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Error, ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -46,11 +49,16 @@ pub const USAGE: &str = "cargo xtask verify [--difftest-elsewhere]\n\
         The one check of the workspace, for every lane and every landing. Every check that\n\
         exists runs here, all at once, in parallel, over everything, every time:\n\
         cargo fmt --all --check; cargo clippy --workspace --all-targets -- -D warnings;\n\
-        cargo test --workspace; cargo doc --workspace --no-deps; cargo xtask aeneas --check;\n\
+        cargo test --workspace; the same two with every feature of every crate on (but\n\
+        fictionet-net/bench-lwip and fictionet-difftest/lwip, lwip-noassert and freertos, which\n\
+        build peers from sources outside the repository); cargo clippy --no-default-features\n\
+        --lib of each crate with default features; cargo doc --workspace --no-deps; cargo xtask aeneas --check;\n\
         cargo xtask rfc-quotes; cargo xtask difftest (needs qemu-system-x86_64 and /dev/kvm;\n\
         with --difftest-elsewhere, which the build server's wrapper passes while it runs the\n\
-        difftest on the workstation at the same time, the record says \"difftest: run on the KVM\n\
-        host\" instead; no other check can be moved or skipped);\n\
+        difftest on the workstation on the same commit, the difftest is not run here and the run\n\
+        is incomplete, never a pass: the record says passed: false, incomplete: true, and verify\n\
+        exits 3; only the wrapper turns that and a passing difftest into a pass; no other check\n\
+        can be moved or skipped);\n\
         one ripgrep of the hand-written Lean files (all but <crate>/verification/generated, the\n\
         generated Fictionet*Pz.lean files, the lint's test files and the acceptance checker's own\n\
         test of an axiom) for a set_option of maxHeartbeats, maxRecDepth or synthInstance.*, an\n\
@@ -342,13 +350,115 @@ struct Summary<'a> {
     changes: Vec<String>,
     started_unix_seconds: u64,
     seconds: f64,
+    /// Every check ran here and passed.
     passed: bool,
+    /// Every check that ran here passed, and the difftest runs elsewhere
+    /// (`--difftest-elsewhere`): not a pass until its result joins this one.
+    incomplete: bool,
     checks: &'a [Outcome],
 }
+
+/// The error of a run that is incomplete: every check that ran passed, and
+/// the difftest runs on another host. `cargo xtask verify` exits with
+/// `INCOMPLETE` for it, never with success.
+#[derive(Debug)]
+pub struct Incomplete;
+
+impl std::fmt::Display for Incomplete {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(
+            "verify: incomplete: every check that ran here passed; the difftest runs on the \
+             KVM host, and only its passing result on the same commit completes the run",
+        )
+    }
+}
+
+impl std::error::Error for Incomplete {}
+
+/// The exit code of an incomplete run.
+pub const INCOMPLETE: u8 = 3;
 
 /// A git command's trimmed output in `root`, or why it is unavailable.
 fn git(root: &Path, arguments: &[&str]) -> String {
     crate::git(root, arguments).unwrap_or_else(|error| format!("unavailable: {error}"))
+}
+
+/// Features no check turns on: each builds a peer from sources outside the
+/// repository (lwIP and FreeRTOS-Plus-TCP for the difftest and a bench),
+/// which `cargo xtask difftest` and the benches fetch themselves.
+const EXTERNAL_FEATURES: [&str; 4] = [
+    "fictionet-net/bench-lwip",
+    "fictionet-difftest/lwip",
+    "fictionet-difftest/lwip-noassert",
+    "fictionet-difftest/freertos",
+];
+
+/// The workspace's features as `cargo metadata` lists them: every feature
+/// of every crate but `default` and `EXTERNAL_FEATURES`, as
+/// `<crate>/<feature>`, and the crates that have default features.
+fn features(root: &Path) -> io::Result<(Vec<String>, Vec<String>)> {
+    let cargo = env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo"));
+    let output = Command::new(cargo)
+        .current_dir(root)
+        .args(["metadata", "--format-version", "1", "--no-deps"])
+        .stderr(Stdio::inherit())
+        .output()?;
+    if !output.status.success() {
+        return Err(Error::other(format!("cargo metadata: {}", output.status)));
+    }
+    let metadata: serde_json::Value =
+        serde_json::from_slice(&output.stdout).map_err(Error::other)?;
+    let mut all = Vec::new();
+    let mut defaults = Vec::new();
+    for package in metadata["packages"].as_array().into_iter().flatten() {
+        let Some(name) = package["name"].as_str() else {
+            continue;
+        };
+        for feature in package["features"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(k, _)| k)
+        {
+            let named = format!("{name}/{feature}");
+            if feature == "default" {
+                defaults.push(name.to_owned());
+            } else if !EXTERNAL_FEATURES.contains(&named.as_str()) {
+                all.push(named);
+            }
+        }
+    }
+    all.sort();
+    defaults.sort();
+    Ok((all, defaults))
+}
+
+/// The arguments of Cargo's clippy and test runs: clippy and test as they
+/// are, each with every feature on, and clippy of each crate with default
+/// features without them.
+fn cargo_arguments(root: &Path) -> io::Result<[Vec<String>; 5]> {
+    let (features, defaults) = features(root)?;
+    let features = features.join(",");
+    let words = |words: &[&str]| words.iter().map(|&w| w.to_owned()).collect::<Vec<_>>();
+    let deny = ["--", "-D", "warnings"];
+    let clippy = words(&["clippy", "--workspace", "--all-targets"]);
+    let test = words(&["test", "--workspace", "--no-fail-fast"]);
+    let with_features = |mut arguments: Vec<String>| {
+        arguments.extend(words(&["--features", &features]));
+        arguments
+    };
+    let mut no_default = words(&["clippy", "--no-default-features", "--lib"]);
+    for package in &defaults {
+        no_default.extend(words(&["-p", package]));
+    }
+    no_default.extend(words(&deny));
+    Ok([
+        [clippy.clone(), words(&deny)].concat(),
+        [with_features(clippy), words(&deny)].concat(),
+        test.clone(),
+        with_features(test),
+        no_default,
+    ])
 }
 
 /// The checks that are one command each, by name. Each Cargo build that
@@ -356,51 +466,70 @@ fn git(root: &Path, arguments: &[&str]) -> String {
 /// folder for one build at a time.
 fn commands(root: &Path, target: &Path) -> io::Result<Vec<(&'static str, Command)>> {
     let cargo = env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo"));
-    let xtask = env::current_exe()?;
-    let with = |program: &OsStr, arguments: &[&str], own_target: Option<&str>| {
-        let mut command = Command::new(program);
-        command.current_dir(root).args(arguments);
-        if let Some(own_target) = own_target {
-            command.env("CARGO_TARGET_DIR", target.join(own_target));
-        }
-        command
-    };
-    Ok(vec![
-        ("fmt", with(&cargo, &["fmt", "--all", "--check"], None)),
+    let xtask = env::current_exe()?.into_os_string();
+    let [clippy, clippy_features, test, test_features, no_default] = cargo_arguments(root)?;
+    let [clippy, clippy_features, test, test_features, no_default] = [
+        &clippy,
+        &clippy_features,
+        &test,
+        &test_features,
+        &no_default,
+    ]
+    .map(|arguments| arguments.iter().map(String::as_str).collect::<Vec<_>>());
+    // Name, program, arguments, own target folder.
+    let table: [(&'static str, &OsString, &[&str], Option<&str>); 10] = [
+        ("fmt", &cargo, &["fmt", "--all", "--check"], None),
+        ("clippy", &cargo, &clippy, Some("clippy")),
+        ("test", &cargo, &test, None),
+        // Every feature on but those that need outside sources: the code
+        // `#[cfg(feature = ...)]` keeps out of the default build.
         (
-            "clippy",
-            with(
-                &cargo,
-                &[
-                    "clippy",
-                    "--workspace",
-                    "--all-targets",
-                    "--",
-                    "-D",
-                    "warnings",
-                ],
-                Some("clippy"),
-            ),
+            "clippy-features",
+            &cargo,
+            &clippy_features,
+            Some("clippy-features"),
         ),
         (
-            "test",
-            with(&cargo, &["test", "--workspace", "--no-fail-fast"], None),
+            "test-features",
+            &cargo,
+            &test_features,
+            Some("test-features"),
+        ),
+        // Each crate with default features, without them (TCP without
+        // `cubic`, the stack without `cubic`, net without std): the library.
+        (
+            "clippy-no-default",
+            &cargo,
+            &no_default,
+            Some("clippy-no-default"),
         ),
         (
             "doc",
-            with(&cargo, &["doc", "--workspace", "--no-deps"], Some("doc")),
+            &cargo,
+            &["doc", "--workspace", "--no-deps"],
+            Some("doc"),
         ),
         // The checked-in translations are what Charon and Aeneas give now.
         (
             "aeneas-check",
-            with(xtask.as_os_str(), &["aeneas", "--check"], Some("aeneas")),
+            &xtask,
+            &["aeneas", "--check"],
+            Some("aeneas"),
         ),
-        ("rfc-quotes", with(xtask.as_os_str(), &["rfc-quotes"], None)),
-        (
-            "difftest",
-            with(xtask.as_os_str(), &["difftest"], Some("difftest")),
-        ),
-    ])
+        ("rfc-quotes", &xtask, &["rfc-quotes"], None),
+        ("difftest", &xtask, &["difftest"], Some("difftest")),
+    ];
+    Ok(table
+        .into_iter()
+        .map(|(name, program, arguments, own_target)| {
+            let mut command = Command::new(program);
+            command.current_dir(root).args(arguments);
+            if let Some(own_target) = own_target {
+                command.env("CARGO_TARGET_DIR", target.join(own_target));
+            }
+            (name, command)
+        })
+        .collect())
 }
 
 /// Why the difftest cannot compare with Linux here, if it cannot: it runs
@@ -538,7 +667,12 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
     )?;
     let mut outcomes = run_all(root, &target, &folder, difftest_elsewhere)?;
     outcomes.sort_by_key(|outcome| outcome.status != Status::Failed);
-    let passed = !outcomes.iter().any(Outcome::fails);
+    let ran_here_passed = !outcomes.iter().any(Outcome::fails);
+    let elsewhere = outcomes
+        .iter()
+        .any(|outcome| outcome.status == Status::Elsewhere);
+    let passed = ran_here_passed && !elsewhere;
+    let incomplete = ran_here_passed && elsewhere;
     let summary = Summary {
         commit: git(root, &["rev-parse", "HEAD"]),
         changes: git(root, &["status", "--porcelain"])
@@ -551,6 +685,7 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
             .as_secs(),
         seconds: clock.elapsed().as_secs_f64(),
         passed,
+        incomplete,
         checks: &outcomes,
     };
     let record = folder.join("summary.json");
@@ -561,6 +696,8 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
     print_summary(&outcomes, summary.seconds, &record)?;
     if passed {
         Ok(())
+    } else if incomplete {
+        Err(Error::other(Incomplete))
     } else {
         Err(Error::other("verification failed"))
     }

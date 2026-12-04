@@ -10,7 +10,8 @@ pinned in `lean-toolchain`.
 
 The one check, run before every landing: `CARGO_TARGET_DIR=<dir> cargo xtask
 verify`. Every check of the workspace runs in it, all at once, every time:
-fmt, clippy, tests and docs of every crate, the translations (`cargo xtask
+fmt, clippy, tests and docs of every crate (clippy and tests also with
+every feature on, and each crate with default features also without them), the translations (`cargo xtask
 aeneas --check`), the RFC quotes (`cargo xtask rfc-quotes`), the differential
 tests (`cargo xtask difftest`, which needs QEMU and KVM), one ripgrep of the
 hand-written Lean for raised limits, `axiom`, `native_decide` and `bv_decide`,
