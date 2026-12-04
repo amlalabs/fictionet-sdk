@@ -405,7 +405,6 @@ fn header(line: &str) -> Result<Host, String> {
             deferred_mask: 0,
             deferred_at: u64::MAX,
             clock: 0,
-            link_mtu: (0, 0),
             trace: HostTrace::net(),
         }))),
         k => Err(format!("not a header: {k}")),
@@ -445,10 +444,6 @@ where
     Ok(match kind {
         "key" => {
             t.key = key_of(w.word()?)?;
-            line.to_owned()
-        }
-        "mtu" => {
-            t.link_mtu = (w.num()?, w.num()?);
             line.to_owned()
         }
         "turn" => {
@@ -661,11 +656,6 @@ where
         "unsent" => {
             let now = w.num()?;
             t.unsent_chosen(now);
-            line.to_owned()
-        }
-        "refused" => {
-            let now = w.num()?;
-            t.refused_chosen(now);
             line.to_owned()
         }
         "toolarge" => {

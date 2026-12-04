@@ -162,9 +162,8 @@ fn node(last: u8, seed: u64) -> Node {
     let mut owed = vec![NO_RESET; need.owed];
     lawful(&mut owed);
     assert_eq!(rows.len(), need.rows);
-    let mut tcp = Tcp::new(&config, TcpArenas { rows, owed }, key).expect("Tcp::new succeeds");
+    let tcp = Tcp::new(&config, TcpArenas { rows, owed }, key).expect("Tcp::new succeeds");
     assert_eq!(tcp.key, key);
-    tcp.link_mtu = stack.link_mtu();
 
     // udp_new on lawful storage (meta, payload, rows).
     let ucfg = UdpConfig {

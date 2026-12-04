@@ -353,7 +353,6 @@ impl Interface {
         sockets.udp.source6 = v6;
         sockets.udp_addresses = self.stack.addresses();
         sockets.set_udp_sizes(s4, s6, self.stack.last_now());
-        sockets.tcp.link_mtu = self.stack.link_mtu();
         sockets.sync_udp_sockets();
         if !sockets.seeded {
             sockets.tcp.key = self.inner.tcp_key;
@@ -1694,7 +1693,6 @@ impl<'a> SocketSet<'a> {
                 deferred_mask: 0,
                 deferred_at: u64::MAX,
                 clock: 0,
-                link_mtu: (0, 0),
                 #[cfg(feature = "trace")]
                 trace: fictionet_layer_tcp::trace::HostTrace::net(),
             },

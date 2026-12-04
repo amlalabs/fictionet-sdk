@@ -275,10 +275,6 @@ pub struct Tcp<M: Memory> {
     /// Host-wide monotonic clock (maximum `now` seen across all host entries),
     /// matching `Rfc.clock l now = max (latest l) now`.
     pub clock: u64,
-    /// The link MTU of each family, IPv4 then IPv6, as the host last set
-    /// it, or zero where it set none: a segment IP refuses as too large
-    /// recomputes its row's send MSS from it (`refused_chosen`).
-    pub link_mtu: (u32, u32),
     /// What the clause checker's recorder keeps of the host's calls.
     #[cfg(feature = "trace")]
     pub trace: trace::HostTrace,
@@ -541,7 +537,6 @@ impl<M: Memory> Tcp<M> {
             deferred_mask: 0,
             deferred_at: FAR,
             clock: 0,
-            link_mtu: (0, 0),
             #[cfg(feature = "trace")]
             trace: trace::HostTrace::new(),
         })
@@ -1572,37 +1567,6 @@ impl<M: Memory> Tcp<M> {
             Prepared::Nothing => {}
         }
         self.prepared = Prepared::Nothing;
-    }
-
-    /// IP refused the segment `choose` chose. `MMS_S` follows the link MTU
-    /// (RFC 9293 section 3.7.1: `Eff.snd.MSS = min(SendMSS + 20, MMS_S) -
-    /// TCPhdrsize - IPoptionsize`), so the row's send MSS is recomputed from
-    /// its family's `link_mtu`, as [`Tcp::too_large_chosen`] recomputes it
-    /// from the path's MTU.
-    #[cold]
-    #[inline(never)]
-    #[cfg_attr(feature = "trace", traced(host::refused_chosen))]
-    pub fn refused_chosen(&mut self, now: u64) {
-        if let Prepared::Row(row) = self.prepared {
-            let mtu = self.link_mtu_of(row);
-            self.too_large_chosen(now, mtu);
-            return;
-        }
-        self.unsent_chosen(now);
-    }
-
-    /// The `link_mtu` of the family of the row at `row`, or zero when no
-    /// row is there.
-    #[cold]
-    #[inline(never)]
-    fn link_mtu_of(&self, row: usize) -> u32 {
-        match self.rows.row(row) {
-            Some(conn) => match conn.incarnation.ends.network {
-                Network::V4 { .. } => self.link_mtu.0,
-                Network::V6 { .. } => self.link_mtu.1,
-            },
-            None => 0,
-        }
     }
 
     /// IP refused the segment `choose` chose as larger than the path to its
@@ -3033,7 +2997,7 @@ impl<M: Memory> Layer for Tcp<M> {
     #[cold]
     #[inline(never)]
     fn unsent(&mut self, now: u64, _why: SendRefusal) {
-        self.refused_chosen(now);
+        self.unsent_chosen(now);
     }
 
     #[cold]

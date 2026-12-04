@@ -159,7 +159,20 @@ fn tcp_segments_fit_a_link_below_1500() {
     // A bare IP link of MTU 1000: MMS_S is 980 octets for IPv4 (RFC 9293
     // 3.7.1, RFC 1122 3.3.1), so no TCP segment may carry more than 960
     // octets of data, and 5000 octets still arrive.
-    let mut w = World::new(Medium::Ip, 1000);
+    carries_5000_octets(Medium::Ip, 1000);
+}
+
+#[test]
+fn tcp_segments_fit_an_ethernet_link_below_1500() {
+    // The same over Ethernet, frames of at most 1014 octets: an IP MTU of
+    // 1000. IP refuses a segment larger than that as too large, and TCP
+    // recomputes its send MSS from the path's MTU IP gives with the
+    // refusal (RFC 1191 section 6.4, RFC 8201 section 5.4).
+    carries_5000_octets(Medium::Ethernet, 1014);
+}
+
+fn carries_5000_octets(medium: Medium, mtu: usize) {
+    let mut w = World::new(medium, mtu);
     let data: Vec<u8> = (0..5000).map(|i| i as u8).collect();
     let mut sink = vec![0; 65535];
     let mut got = Vec::new();

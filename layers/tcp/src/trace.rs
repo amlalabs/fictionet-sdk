@@ -48,8 +48,7 @@
 //! - `N`: the socket set's host (`fictionet-net`), made as the set makes it:
 //!   no rows (`count` 0), `owed` `[NO_RESET; RESETS]`, key zero, `turn` 0,
 //!   `prepared` `Nothing`, `built` `NONE`, both flags false,
-//!   `deferred_mask` 0, `deferred_at` `u64::MAX`, `clock` 0, `link_mtu`
-//!   `(0, 0)`.
+//!   `deferred_mask` 0, `deferred_at` `u64::MAX`, `clock` 0.
 //!
 //! The host's calls (the lines of `clause_corpus.rs` kept as they are):
 //!
@@ -77,9 +76,9 @@
 //! - `R <packet> <start> <upper> <end> <protocol> <hop_limit> <fragment>
 //!   dst|own4 <a>|unknown|acquiring`: `report(Errored { .. })`.
 //! - `prepare <now> = none|<Header Debug>`, `emit <now> <len> = <out>`,
-//!   `unsent <now>`, `refused <now>`, `deferred <now>`, `unblock`: the
-//!   `Layer` calls (`prepare`, `write_chosen`, `unsent_chosen`,
-//!   `refused_chosen`, `deferred_chosen`, `clear_deferred`). `toolarge <now>
+//!   `unsent <now>`, `deferred <now>`, `unblock`: the `Layer` calls
+//!   (`prepare`, `write_chosen`, `unsent_chosen`, `deferred_chosen`,
+//!   `clear_deferred`). `toolarge <now>
 //!   <mtu>`: `too_large_chosen(now, mtu)`. `choose <now> = none|<len> NET`.
 //! - `pull_report = <pulled>`,
 //!   `report <now> = <pulled>` (`Takes::pull`), `advice = none|<Query
@@ -88,8 +87,8 @@
 //!
 //! What the caller changed between two calls, before the next:
 //!
-//! - `key <key>`, `mtu <v4> <v6>`, `turn <n>`: it wrote the host's `key`,
-//!   `link_mtu`, `turn`. `count <n>`: the rows' count is now `n`.
+//! - `key <key>`, `turn <n>`: it wrote the host's `key`, `turn`. `count
+//!   <n>`: the rows' count is now `n`.
 //! - `seat <row> <receive> <send> <early> <sacked>`: a new row there,
 //!   `Conn::closed` on zeroed buffers and run tables of those lengths.
 //!   `empty <row>`: the place holds no row.
@@ -968,7 +967,6 @@ pub struct HostTrace {
     count: usize,
     key: [u8; 32],
     turn: usize,
-    mtu: (u32, u32),
     bytes: usize,
 }
 
@@ -994,7 +992,6 @@ impl HostTrace {
             count: 0,
             key: [0; 32],
             turn: 0,
-            mtu: (0, 0),
             bytes: 0,
         }
     }
@@ -1098,11 +1095,6 @@ fn sync<M: Memory>(t: &mut Tcp<M>) {
     if t.key != t.trace.key {
         t.trace.key = t.key;
         let line = format!("key {}", hex(&t.key));
-        t.trace.push(line);
-    }
-    if t.link_mtu != t.trace.mtu {
-        t.trace.mtu = t.link_mtu;
-        let line = format!("mtu {} {}", t.link_mtu.0, t.link_mtu.1);
         t.trace.push(line);
     }
     if t.turn != t.trace.turn {
@@ -1218,7 +1210,6 @@ fn leave<M: Memory>(t: &mut Tcp<M>, m: Mark, output: impl FnOnce() -> String) {
     };
     t.trace.push(line);
     t.trace.turn = t.turn;
-    t.trace.mtu = t.link_mtu;
     t.trace.key = t.key;
 }
 
@@ -1453,7 +1444,6 @@ pub mod host {
     }
 
     at_now!(unsent_chosen_before, unsent_chosen_after, "unsent");
-    at_now!(refused_chosen_before, refused_chosen_after, "refused");
     at_now!(deferred_chosen_before, deferred_chosen_after, "deferred");
 
     /// Recorder hook.
