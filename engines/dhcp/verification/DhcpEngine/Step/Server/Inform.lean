@@ -1,5 +1,5 @@
 import DhcpEngine.Lemmas.Server.ShouldR
-import DhcpEngine.Effect.Values
+import DhcpEngine.Effect.Values.Decode
 import DhcpEngine.Effect.Server.Sound
 
 /-! # DHCPINFORM (RFC 2131 sections 3.4 and 4.3.5)

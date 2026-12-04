@@ -241,6 +241,28 @@ theorem apply_release_of_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OU
     simp only [Result.ok.injEq, Prod.mk.injEq] at h
     exact ⟨⟨l, rfl⟩, h.2 ▸ hc₂⟩
 
+/-- A quiet client's lease has not expired. -/
+theorem quiet_lease (entropy : E) (c : Client B M V D W S OFFERS OUT) (l : Lease B)
+    (hs : c.started_at.val + 60000 < 2 ^ 64) (hq : Quiet asRef cl inst EInst entropy c)
+    (hl : c.lease = some l) :
+    Dhcp.ltT (some c.now.val) (leaseOf l).expiry = true := by
+  cases hr : DhcpClientTimers.rch c.now l.expires with
+  | true =>
+    have ht : DhcpClientTimers.timerOf c = some .Expire := by
+      simp [DhcpClientTimers.timerOf, hl, hr]
+    have := DhcpClientTimers.fire_lease_true asRef cl inst EInst entropy c c _ hs ht rfl false hq
+    cases this
+  | false =>
+    cases he : l.expires with
+    | none => simp [leaseOf, he, Dhcp.ltT]
+    | some x =>
+      have hnot : ¬ (x.val ≤ c.now.val) := by
+        intro hle
+        have := (DhcpClientTimers.rch_iff c.now l.expires).2 ⟨x, he, hle⟩
+        rw [hr] at this; cases this
+      simp [leaseOf, he, Dhcp.ltT]
+      omega
+
 end Apply
 
 end DhcpClientView

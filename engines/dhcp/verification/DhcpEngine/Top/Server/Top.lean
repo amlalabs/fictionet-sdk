@@ -8,7 +8,7 @@ import DhcpEngine.Step.Server.Inform
 import DhcpEngine.Step.Server.Inform.None
 import DhcpEngine.Step.Server.Tick
 import DhcpEngine.Step.Server.Restore
-import DhcpEngine.Step.Server.Grant.Reply
+import DhcpEngine.Lemmas.Server.Grant.Reply
 
 /-! # The DHCP server meets the RFC
 

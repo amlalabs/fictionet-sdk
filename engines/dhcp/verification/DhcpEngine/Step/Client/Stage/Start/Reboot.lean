@@ -1,4 +1,4 @@
-import DhcpEngine.Step.Client.Stage.Start.Discover
+import DhcpEngine.Lemmas.Client.Stage.Start.Facts
 
 /-! # A start from INIT-REBOOT is the spec's `reboot` step
 

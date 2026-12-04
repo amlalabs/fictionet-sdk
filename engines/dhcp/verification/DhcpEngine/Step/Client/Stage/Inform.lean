@@ -1,4 +1,5 @@
-import DhcpEngine.Step.Client.Stage.Boot
+import DhcpEngine.Lemmas.Client.Cmd.Facts
+import DhcpEngine.Lemmas.Client.Settle
 import DhcpEngine.Lemmas.Client.Cmd.Send
 
 /-! # The INFORM command
@@ -13,20 +14,6 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 
 namespace DhcpClientView
-
-/-- A `U64` read back from its value. -/
-theorem u64_of_val (i : U64) : (⟨BitVec.ofNat 64 i.val⟩ : U64) = i := by
-  apply UScalar.eq_of_val_eq
-  show (BitVec.ofNat 64 i.val).toNat = i.val
-  rw [BitVec.toNat_ofNat]
-  exact Nat.mod_eq_of_lt (by scalar_tac)
-
-/-- The limited broadcast address is no host address. -/
-theorem broadcast_not_host : Dhcp.hostAddress (ofU32 BROADCAST) = false := by
-  have h : ofU32 BROADCAST = Dhcp.limitedBroadcast :=
-    (DhcpEngineSend.u32Of_eq_limitedBroadcast BROADCAST).2 rfl
-  rw [h]
-  decide
 
 section Inform
 

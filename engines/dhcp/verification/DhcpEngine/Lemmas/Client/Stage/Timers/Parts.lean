@@ -191,4 +191,107 @@ theorem ltT_of_rch (now : U64) (t : Option U64) (h : rch now t = true) :
   simp [Dhcp.ltT]
   omega
 
+
+theorem concat_index {α : Type} (T : List α) (x : α) (i : Nat) (hi : i < (T ++ [x]).length)
+    (h : T.length ≤ i) : i = T.length := by
+  simp at hi; omega
+
+
+
+theorem map_val_some {ty : UScalarTy} (o : Option (UScalar ty)) (t : Nat)
+    (h : o.map (·.val) = some t) : ∃ x, o = some x ∧ x.val = t := by
+  cases o with
+  | none => simp at h
+  | some x => exact ⟨x, rfl, by simpa using h⟩
+
+theorem phaseOf_bound (p : Phase) (h : phaseOf p = .bound) : p = .Bound := by
+  cases p <;> first | rfl | (simp [phaseOf] at h)
+
+theorem phaseOf_renewing (p : Phase) (h : phaseOf p = .renewing) : p = .Renewing := by
+  cases p <;> first | rfl | (simp [phaseOf] at h)
+
+section Clock
+
+variable {B M V D W S E : Type} {OFFERS OUT : Usize}
+  (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+  (inst : Memory M V D W S) (EInst : Entropy E)
+
+/-- The fields `Shape` reads include the clock only through the process
+start and the lease origin, which stay at or before it. -/
+theorem shape_now (c : Client B M V D W S OFFERS OUT) (n : U64) (h : Shape asRef c)
+    (hle : c.started_at.val ≤ n.val) (hreq : c.request_at.val ≤ n.val) :
+    Shape asRef { c with now := n } :=
+  { h with started_le := hle, request_le := hreq }
+
+/-- The fields `Shape` reads do not include the output queue. -/
+theorem shape_outputs (c : Client B M V D W S OFFERS OUT) (q : fictionet_core.queue.Queue (Output B) OUT)
+    (ra : Usize) (h : Shape asRef c) : Shape asRef { c with outputs := q, release_ahead := ra } :=
+  { h with started_le := h.started_le }
+
+/-- The lease read through `stateOf`. -/
+theorem state_lease (c : Client B M V D W S OFFERS OUT) (g : Ghost) (l : Dhcp.Lease)
+    (h : (stateOf asRef inst c g).lease = some l) : ∃ L, c.lease = some L ∧ leaseOf L = l := by
+  simp only [stateOf] at h
+  cases hc : c.lease with
+  | none => rw [hc] at h; cases h
+  | some L => rw [hc] at h; simp only [Option.map_some, Option.some.injEq] at h; exact ⟨L, rfl, h⟩
+
+/-- The lease under check read through `stateOf`. -/
+theorem state_checking (c : Client B M V D W S OFFERS OUT) (g : Ghost) (l : Dhcp.Lease)
+    (h : (stateOf asRef inst c g).checking = some l) : ∃ L, c.candidate = some L ∧ leaseOf L = l := by
+  simp only [stateOf] at h
+  cases hc : c.candidate with
+  | none => rw [hc] at h; cases h
+  | some L => rw [hc] at h; simp only [Option.map_some, Option.some.injEq] at h; exact ⟨L, rfl, h⟩
+
+/-- A waiting exchange: no lease under check, in a phase with a
+retransmission moment. -/
+theorem state_waiting (c : Client B M V D W S OFFERS OUT) (g : Ghost)
+    (h : (stateOf asRef inst c g).retryWaiting = true) :
+    c.candidate = none ∧ c.phase ≠ .Bound ∧ c.phase ≠ .Informed ∧ c.phase ≠ .Stopped := by
+  simp only [Dhcp.ClientState.retryWaiting, stateOf, Bool.and_eq_true, Bool.or_eq_true,
+    beq_iff_eq, Option.isNone_iff_eq_none] at h
+  obtain ⟨hp, hc⟩ := h
+  refine ⟨?_, ?_⟩
+  · cases hcc : c.candidate with
+    | none => rfl
+    | some _ => rw [hcc] at hc; cases hc
+  · cases hph : c.phase <;> rw [hph] at hp <;> simp [phaseOf] at hp ⊢
+
+/-- A due lease deadline is a lease timer. -/
+theorem lease_due_timer (c : Client B M V D W S OFFERS OUT)
+    (h : (∃ L, c.lease = some L ∧ (rch c.now L.expires = true ∨
+        (c.phase = .Bound ∧ rch c.now L.t1 = true) ∨ (c.phase = .Renewing ∧ rch c.now L.t2 = true))) ∨
+      (∃ L, c.candidate = some L ∧ rch c.now L.expires = true)) :
+    ∃ t, timerOf c = some t ∧ leaseKind t = true := by
+  unfold timerOf candOf
+  rcases h with ⟨L, hL, hd⟩ | ⟨L, hL, hd⟩
+  · rw [hL]
+    by_cases hx : rch c.now L.expires = true
+    · exact ⟨.Expire, by simp [hx], rfl⟩
+    · simp only [hx, Bool.false_eq_true, ↓reduceIte]
+      rcases hd with hd | ⟨hp, hd⟩ | ⟨hp, hd⟩
+      · exact absurd hd hx
+      · cases hcc : c.candidate with
+        | none => exact ⟨.Renew, by simp [afterOf, hp, hd], rfl⟩
+        | some l' =>
+          by_cases hy : rch c.now l'.expires = true
+          · exact ⟨.CandidateExpire, by simp [hy], rfl⟩
+          · exact ⟨.Renew, by simp [hy, afterOf, hp, hd], rfl⟩
+      · cases hcc : c.candidate with
+        | none => exact ⟨.Rebind, by simp [afterOf, hp, hd], rfl⟩
+        | some l' =>
+          by_cases hy : rch c.now l'.expires = true
+          · exact ⟨.CandidateExpire, by simp [hy], rfl⟩
+          · exact ⟨.Rebind, by simp [hy, afterOf, hp, hd], rfl⟩
+  · cases hlc : c.lease with
+    | none => exact ⟨.CandidateExpire, by simp [hL, hd], rfl⟩
+    | some l =>
+      by_cases hx : rch c.now l.expires = true
+      · exact ⟨.Expire, by simp [hx], rfl⟩
+      · exact ⟨.CandidateExpire, by simp [hx, hL, hd], rfl⟩
+
+
+end Clock
+
 end DhcpClientTimers

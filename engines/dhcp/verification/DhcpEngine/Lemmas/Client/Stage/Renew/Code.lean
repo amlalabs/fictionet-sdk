@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.Fire
 import DhcpEngine.Lemmas.Client.Stage.Renew.Timer
 
 /-! # The client after a renewal starts

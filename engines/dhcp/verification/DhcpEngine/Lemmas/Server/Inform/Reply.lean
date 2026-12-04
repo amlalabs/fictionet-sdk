@@ -1,5 +1,5 @@
 import DhcpEngine.Lemmas.Server.Inform.Facts
-import DhcpEngine.Step.Server.Nak
+import DhcpEngine.Lemmas.Server.Reply.Octets
 
 /-! # `parameters_only`: the DHCPACK to a DHCPINFORM (RFC 2131 sections 3.4, 4.3.5)
 

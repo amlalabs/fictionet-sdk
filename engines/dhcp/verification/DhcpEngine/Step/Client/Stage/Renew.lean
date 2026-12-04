@@ -1,4 +1,6 @@
-import DhcpEngine.Step.Client.Stage.Inform
+import DhcpEngine.Lemmas.Client.Cmd.Facts
+import DhcpEngine.Lemmas.Client.Cmd.Send
+import DhcpEngine.Lemmas.Client.Settle
 
 /-! # The commands that end or renew a lease
 

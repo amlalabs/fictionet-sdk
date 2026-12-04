@@ -1,4 +1,6 @@
-import DhcpEngine.Lemmas.Server.Encode.Ok
+import DhcpEngine.Lemmas.Server.Bcast
+import DhcpEngine.Lemmas.Server.Choice
+import DhcpEngine.Lemmas.Server.Reply.Msg
 
 /-! # Where a value with no binding comes from
 
@@ -12,8 +14,7 @@ broadcast address beside a mask is one `fits` checked). -/
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerDraft DhcpServerReplyCfg DhcpServerPicks DhcpServerReplyMsg
-  DhcpServerChoice DhcpServerEncode DhcpServerParams DhcpServerHostReq DhcpServerBudget
-  DhcpServerBcast DhcpServerFit DhcpServerInformFacts
+  DhcpServerChoice DhcpServerEncode DhcpServerHostReq DhcpServerBcast
 
 namespace DhcpServerWant
 

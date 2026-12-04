@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Server.Budget
+import DhcpEngine.Lemmas.Server.Inform.Facts
 
 /-! # Every DHCPACK to a DHCPINFORM fits (`budget::sizes_fit`)
 

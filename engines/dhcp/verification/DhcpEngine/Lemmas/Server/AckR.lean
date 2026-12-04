@@ -1,7 +1,7 @@
 import DhcpEngine.Lemmas.Server.CommitR
 import DhcpEngine.Lemmas.Server.Vendor
 import DhcpEngine.Lemmas.Server.Answered
-import DhcpEngine.Step.Server.OutLen
+import DhcpEngine.Lemmas.Server.OutLen
 
 /-! # A DHCPACK to a DHCPREQUEST commits the binding
 

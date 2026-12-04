@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.Fire
 import DhcpEngine.Lemmas.Client.Stage.Timer
 
 /-! # `Client.start`, read as the client it leaves

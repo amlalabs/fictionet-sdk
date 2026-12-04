@@ -1,4 +1,5 @@
-import DhcpEngine.Step.Client.Stage.Probe
+import DhcpEngine.Lemmas.Client.Cmd.Facts
+import DhcpEngine.Lemmas.Client.Settle
 import DhcpEngine.Lemmas.Client.Cmd.Apply
 
 /-! # The commands that boot
@@ -20,28 +21,6 @@ section Boot
 variable {B M V D W S E : Type} {OFFERS OUT : Usize}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
   (inst : Memory M V D W S) (EInst : Entropy E)
-
-/-- A quiet client's lease has not expired. -/
-theorem quiet_lease (entropy : E) (c : Client B M V D W S OFFERS OUT) (l : Lease B)
-    (hs : c.started_at.val + 60000 < 2 ^ 64) (hq : Quiet asRef cl inst EInst entropy c)
-    (hl : c.lease = some l) :
-    Dhcp.ltT (some c.now.val) (leaseOf l).expiry = true := by
-  cases hr : DhcpClientTimers.rch c.now l.expires with
-  | true =>
-    have ht : DhcpClientTimers.timerOf c = some .Expire := by
-      simp [DhcpClientTimers.timerOf, hl, hr]
-    have := DhcpClientTimers.fire_lease_true asRef cl inst EInst entropy c c _ hs ht rfl false hq
-    cases this
-  | false =>
-    cases he : l.expires with
-    | none => simp [leaseOf, he, Dhcp.ltT]
-    | some x =>
-      have hnot : ¬ (x.val ≤ c.now.val) := by
-        intro hle
-        have := (DhcpClientTimers.rch_iff c.now l.expires).2 ⟨x, he, hle⟩
-        rw [hr] at this; cases this
-      simp [leaseOf, he, Dhcp.ltT]
-      omega
 
 /-- A boot from `c`, after the lease is dropped and `new` (no send) queued:
 one `begin` step. -/

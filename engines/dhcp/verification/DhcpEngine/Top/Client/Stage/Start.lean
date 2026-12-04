@@ -1,3 +1,4 @@
+import DhcpEngine.Step.Client.Stage.Start.Discover
 import DhcpEngine.Step.Client.Stage.Start.Reboot
 
 /-! # `StartOk`: a start is the spec's `discover` or `reboot` step

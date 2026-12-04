@@ -1,6 +1,11 @@
-import DhcpEngine.Step.Server.Notice
-import DhcpEngine.Step.Server.Total.Grant
-import DhcpEngine.Step.Server.Total.Request
+import DhcpEngine.Lemmas.Server.Owns
+import DhcpEngine.Lemmas.Server.ShouldR
+import DhcpEngine.Lemmas.Server.Table
+import DhcpEngine.Lemmas.Server.Count
+import DhcpEngine.Lemmas.Server.CommitR
+import DhcpEngine.Lemmas.Server.Total.Grant
+import DhcpEngine.Lemmas.Server.Total.Offer
+import DhcpEngine.Lemmas.Server.Total.Available
 
 /-! # DHCPDECLINE, DHCPRELEASE and DHCPINFORM never panic
 

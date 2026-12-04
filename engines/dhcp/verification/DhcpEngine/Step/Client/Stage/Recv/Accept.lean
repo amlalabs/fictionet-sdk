@@ -1,4 +1,4 @@
-import DhcpEngine.Step.Client.Stage.Recv.Restart
+import DhcpEngine.Lemmas.Client.Stage.Recv.Pre
 
 /-! # A usable DHCPACK: the lease under check, or the lease renewed
 

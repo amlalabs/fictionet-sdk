@@ -22,29 +22,6 @@ variable {B M V D W S E : Type} {OFFERS OUT : Usize}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
   (inst : Memory M V D W S) (EInst : Entropy E)
 
-/-- An expiry the clock has not reached is no step's deadline: the step is
-not cut short by `Dhcp.ClientExpiryMust`. -/
-theorem expiry_must_of (s : Dhcp.ClientState) (e : Dhcp.ClientEvent) (l : Lease B) (now : U64)
-    (hsl : s.lease = some (leaseOf l)) (hexp : reachedB now l.expires = false)
-    (ht : e.time = now.val) : Dhcp.ClientExpiryMust s e := by
-  intro l' x _ hl' hx hle
-  rw [hsl] at hl'
-  obtain rfl := Option.some.inj hl'
-  cases hle' : l.expires with
-  | none => simp [leaseOf, hle'] at hx
-  | some t =>
-    simp only [leaseOf, hle', Option.map_some, Option.some.injEq] at hx
-    rw [hle'] at hexp
-    have := reachedB_false now t hexp
-    omega
-
-/-- A lease the client holds, under check or remembered, with its server a
-host address, is not to the broadcast address. -/
-theorem server_ne (c : Client B M V D W S OFFERS OUT) (l : Lease B) (hl : c.lease = some l)
-    (hs : ∀ l, c.lease = some l ∨ c.remembered = some l ∨ c.candidate = some l →
-      Dhcp.hostAddress (ofU32 l.server) = true) : l.server ≠ BROADCAST :=
-  host_ne_broadcast l.server (hs l (Or.inl hl))
-
 /-- T1 in BOUND (`Timer.Renew`) meets its contract. -/
 theorem renew_ok :
     RenewOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst := by

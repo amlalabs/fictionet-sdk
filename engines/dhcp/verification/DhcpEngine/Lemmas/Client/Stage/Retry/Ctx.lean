@@ -1,4 +1,4 @@
-import DhcpEngine.Step.Client.Stage.Retry.Wait
+import DhcpEngine.Lemmas.Client.Stage.Retry.Start
 
 /-! # The exchange a retransmission continues
 
@@ -138,6 +138,44 @@ theorem retry_next (config : ClientConfig) (vals : Slice U8) (entropy : E)
   · rw [hctx'] at h
     simp only [Option.some.injEq, Prod.mk.injEq] at h
     exact h.2.2.symm
+
+
+theorem retry_backoff_inv (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (x : U32)
+    (i ei2 : U64) (kind : Kind) (hk : kind ≠ .Discover)
+    (hq : QueueProofs.Holds c.outputs (itemsOf c.outputs))
+    (hroom : (itemsOf c.outputs).length < OUT.val)
+    (hn : c.now.val ≤ 2 ^ 62) (he : ei2.val < 2 ^ 63) (hi : i.val = c.tries.val + 1)
+    (hsend : Client.retry_send asRef cl inst EInst (retryClient c x i ei2) entropy c.xid = ok c₁)
+    (hph : c.phase ≠ .Selecting)
+    (hres : Client.resend asRef cl inst (retryClient c x i ei2) = ok (.Backoff kind)) :
+    ∃ send q' t ei' xb,
+      c₁ = { c with
+        xid := x, last_xid := some x, entropy_index := ei', tries := i,
+        request_at := retryOrigin c x, known_tried := true, outputs := q', next_at := some t } ∧
+      Client.message asRef cl inst (retryClient c x i ei2) kind = ok send ∧
+      QueueProofs.Holds q' (itemsOf c.outputs ++ [.Send send]) ∧
+      ei'.val = ei2.val + 1 ∧ EInst.bounded entropy ei2 2000#u64 = ok xb ∧
+      t.val = c.now.val + retryCenter c.tries.val - 1000 + min xb.val 2000 := by
+  obtain ⟨c₃, r, hc₃, -, hr, hback, -, -⟩ := retry_send_split asRef cl inst EInst entropy
+    (retryClient c x i ei2) c₁ c.xid hsend
+  obtain rfl := hc₃ hph
+  rw [hres] at hr
+  obtain ⟨c₄, he4, hsr⟩ := hback _ (ok_inj hr).symm
+  obtain ⟨send, q', hm, rfl, hq'⟩ := emit_inv asRef cl inst (retryClient c x i ei2) c₄ kind
+    (itemsOf c.outputs) hq hroom hk he4
+  obtain ⟨t, ei', xb, hc₁, hei', hb, ht⟩ := schedule_retry_inv asRef cl inst EInst entropy
+    { retryClient c x i ei2 with outputs := q' } c₁ hn he hsr
+  refine ⟨send, q', t, ei', xb, by rw [hc₁]; rfl, hm, hq', hei', hb, ?_⟩
+  rw [ht]
+  show c.now.val + retryCenter (i.val - 1) - 1000 + min xb.val 2000 = _
+  rw [hi, Nat.add_sub_cancel]
+
+/-- A waiting phase's state with no lease under check waits for an answer. -/
+theorem waiting_of (c : Client B M V D W S OFFERS OUT) (g : Ghost) (hc : c.candidate = none)
+    (hp : c.phase = .Selecting ∨ c.phase = .Requesting ∨ c.phase = .Rebooting ∨
+      c.phase = .Informing) : (stateOf asRef inst c g).retryWaiting = true := by
+  rcases hp with hp | hp | hp | hp <;>
+    simp [stateOf, hp, hc, phaseOf, Dhcp.ClientState.retryWaiting]
 
 end RetryCtx
 

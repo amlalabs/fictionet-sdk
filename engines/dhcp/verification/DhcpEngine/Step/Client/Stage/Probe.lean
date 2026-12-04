@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.Fire
 import DhcpEngine.Lemmas.Client.Cmd.Facts
 import DhcpEngine.Lemmas.Client.Settle
 
@@ -14,33 +15,6 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 
 namespace DhcpClientView
-
-/-- The spec message of a send queued with another 'xid'. -/
-theorem sendToMessage_xid (cfg : ClientConfig) (vals : List U8) (send : Send) (x : U32) :
-    DhcpEngineSend.sendToMessage cfg vals { send with xid := x } =
-      { DhcpEngineSend.sendToMessage cfg vals send with xid := ofU32 x } := rfl
-
-/-- The addressing of a send does not read its 'xid'. -/
-theorem sendToDest_xid (send : Send) (x : U32) :
-    DhcpEngineSend.sendToDest { send with xid := x } = DhcpEngineSend.sendToDest send := rfl
-
-/-- The 'client identifier' option of every send is the configured one. -/
-theorem sendToMessage_opts61 (cfg : ClientConfig) (vals : List U8) (send : Send) :
-    (DhcpEngineSend.sendToMessage cfg vals send).opts 61 =
-      (DhcpEngineSend.clientIdOf cfg vals).map ofBytes := rfl
-
-/-- Outputs none of which is a send hold no send. -/
-theorem sends_none {B : Type} (new : List (Output B)) (h : ∀ o ∈ new, ∀ s, o ≠ .Send s) :
-    (new.filterMap fun o => match o with
-      | .Send s => some s
-      | _ => none) = [] := by
-  induction new with
-  | nil => rfl
-  | cons o new ih =>
-    rw [List.filterMap_cons]
-    cases o with
-    | Send s => exact absurd rfl (h _ List.mem_cons_self s)
-    | _ => exact ih (fun o' ho' => h o' (List.mem_cons_of_mem _ ho'))
 
 section Probe
 

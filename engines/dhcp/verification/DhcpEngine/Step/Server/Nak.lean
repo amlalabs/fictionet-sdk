@@ -1,4 +1,4 @@
-import DhcpEngine.Lemmas.Server.Reply.Msg
+import DhcpEngine.Lemmas.Server.Reply.Octets
 
 /-! # `nak`: a DHCPNAK (RFC 2131 Table 3, sections 4.1 and 4.3.2)
 
@@ -14,10 +14,6 @@ open DhcpServerView DhcpServerDraft DhcpServerEncode DhcpServerStep DhcpServerRe
 
 namespace DhcpServerNak
 
-theorem oct53 : oct 53#u8 = 53 := rfl
-theorem oct54 : oct 54#u8 = 54 := rfl
-theorem oct56 : oct 56#u8 = 56 := rfl
-theorem oct61 : oct 61#u8 = 61 := rfl
 
 /-- The options of a DHCPNAK. -/
 def nakItems (r : server.request.Request) (j : List U8) (w : List U8) : List (U8 × List U8) :=
@@ -35,10 +31,6 @@ theorem nakItems_codes (r : server.request.Request) (j : List U8) (w : List U8) 
   unfold nakItems closingItems
   cases r.client_id.present <;>
     simp [msgText, oct53, oct54, oct56, oct61, or_comm]
-
-theorem ofNat_toNat (c : UInt8) (n : Nat) (h : c.toNat = n) (hn : n < 256) : c = UInt8.ofNat n := by
-  apply UInt8.toNat.inj
-  rw [h]; simp; omega
 
 /-- `nak` meets `NakContract`. -/
 theorem nak_contract {M B O D J : Type} (inst : server.Memory M B O D J) :

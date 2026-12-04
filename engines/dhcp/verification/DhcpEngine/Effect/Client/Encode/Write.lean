@@ -1,5 +1,6 @@
 import DhcpWriterEmit
-import DhcpEngine.Effect.Client
+import DhcpEngine.Effect.Client.Base
+import DhcpEngine.Effect.Send.Message
 
 /-! # The options of a client send, one function at a time
 

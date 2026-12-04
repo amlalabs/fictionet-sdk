@@ -1,4 +1,4 @@
-import DhcpEngine.Step.Client.Stage.Clock
+import DhcpEngine.Lemmas.Client.Stage.Timers.Parts
 
 /-! # The expiry rounds of the pump
 
@@ -20,10 +20,6 @@ open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 namespace DhcpClientTimers
 
 open DhcpClientView
-
-theorem concat_index {α : Type} (T : List α) (x : α) (i : Nat) (hi : i < (T ++ [x]).length)
-    (h : T.length ≤ i) : i = T.length := by
-  simp at hi; omega
 
 section Expire
 

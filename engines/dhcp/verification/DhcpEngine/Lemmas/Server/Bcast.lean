@@ -1,4 +1,5 @@
-import DhcpEngine.Lemmas.Server.Fit
+import DhcpEngine.Effect.Values.ValidLoops
+import DhcpEngine.Lemmas.Server.HostReq
 
 /-! # What `budget`'s broadcast checks establish (`engines/dhcp/src/server/budget.rs`)
 
@@ -14,7 +15,7 @@ counts them. -/
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
 open DhcpServerView DhcpServerDraft DhcpServerReplyCfg DhcpServerPicks DhcpServerReplyMsg
-  DhcpServerChoice DhcpServerParams DhcpServerHostReq DhcpServerBudget
+  DhcpServerHostReq
 
 namespace DhcpServerBcast
 

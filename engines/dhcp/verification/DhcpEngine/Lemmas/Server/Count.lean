@@ -1,5 +1,5 @@
 import DhcpEngine.Lemmas.Server.Table
-import DhcpEngine.Effect.Values
+import DhcpEngine.Effect.Values.Decode
 
 /-! # Counting declined rows
 

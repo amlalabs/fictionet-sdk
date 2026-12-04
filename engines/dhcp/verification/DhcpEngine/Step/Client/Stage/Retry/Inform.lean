@@ -1,4 +1,4 @@
-import DhcpEngine.Step.Client.Stage.Retry.Reboot
+import DhcpEngine.Lemmas.Client.Stage.Retry.Ctx
 
 /-! # Retransmission in INFORMING
 

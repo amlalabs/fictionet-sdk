@@ -1,4 +1,5 @@
-import DhcpEngine.Step.Server.Total.Grant
+import DhcpEngine.Lemmas.Server.Encode.Ok
+import DhcpEngine.Lemmas.Server.Total.Grant
 
 /-! # A reply buffer keeps its length
 

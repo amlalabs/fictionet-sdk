@@ -1,6 +1,7 @@
 import DhcpEngine.Record.Server.View
-import DhcpEngine.Effect.Values
-import DhcpEngine.Effect.Client
+import DhcpEngine.Effect.Values.Decode
+import DhcpEngine.Effect.Values.Address
+import DhcpEngine.Effect.Client.Base
 
 /-! # What a sound configuration is
 

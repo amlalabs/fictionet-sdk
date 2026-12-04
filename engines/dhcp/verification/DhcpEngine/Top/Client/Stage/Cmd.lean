@@ -1,3 +1,7 @@
+import DhcpEngine.Effect.Client.Fire
+import DhcpEngine.Step.Client.Stage.Probe
+import DhcpEngine.Step.Client.Stage.Boot
+import DhcpEngine.Step.Client.Stage.Inform
 import DhcpEngine.Step.Client.Stage.Renew
 import DhcpEngine.Lemmas.Client.Encode.Send
 

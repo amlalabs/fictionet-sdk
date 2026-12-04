@@ -1,7 +1,7 @@
 import DhcpEngine.Lemmas.Server.TimerPick
 import DhcpEncodeComplete
 import DhcpEngine.Lemmas.Server.Fit
-import DhcpEngine.Lemmas.Server.Want
+import DhcpEngine.Lemmas.Server.Inform.Facts
 
 section
 

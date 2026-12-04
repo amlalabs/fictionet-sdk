@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Server.Reply.Cfg
+import DhcpEngine.Lemmas.Server.Reply.Msg
 
 /-! # The table lookups of the selection (`engines/dhcp/src/server/select.rs`)
 

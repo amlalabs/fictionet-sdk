@@ -1,5 +1,5 @@
 import DhcpEngine.Inv.Server
-import DhcpEngine.Effect.Values
+import DhcpEngine.Effect.Values.Decode
 
 /-! # The server's pools and the lists its tables are
 

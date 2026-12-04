@@ -4,7 +4,7 @@ import DhcpEngine.Lemmas.Server.Step
 import DhcpValues
 import DhcpEncodeBase
 import DhcpEncodeValidate
-import DhcpEngine.Effect.Values
+import DhcpEngine.Effect.Values.Decode
 
 /-! # A reply's draft (`engines/dhcp/src/server/select.rs`, `reply.rs`)
 

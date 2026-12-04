@@ -130,4 +130,48 @@ theorem ofU32_succ (a : U32) : ofU32 (U32.wrapping_add a 1#u32) = ofU32 a + 1 :=
 
 end Facts
 
+
+/-- The spec message of a send queued with another 'xid'. -/
+theorem sendToMessage_xid (cfg : ClientConfig) (vals : List U8) (send : Send) (x : U32) :
+    DhcpEngineSend.sendToMessage cfg vals { send with xid := x } =
+      { DhcpEngineSend.sendToMessage cfg vals send with xid := ofU32 x } := rfl
+
+/-- The addressing of a send does not read its 'xid'. -/
+theorem sendToDest_xid (send : Send) (x : U32) :
+    DhcpEngineSend.sendToDest { send with xid := x } = DhcpEngineSend.sendToDest send := rfl
+
+/-- The 'client identifier' option of every send is the configured one. -/
+theorem sendToMessage_opts61 (cfg : ClientConfig) (vals : List U8) (send : Send) :
+    (DhcpEngineSend.sendToMessage cfg vals send).opts 61 =
+      (DhcpEngineSend.clientIdOf cfg vals).map ofBytes := rfl
+
+/-- Outputs none of which is a send hold no send. -/
+theorem sends_none {B : Type} (new : List (Output B)) (h : ∀ o ∈ new, ∀ s, o ≠ .Send s) :
+    (new.filterMap fun o => match o with
+      | .Send s => some s
+      | _ => none) = [] := by
+  induction new with
+  | nil => rfl
+  | cons o new ih =>
+    rw [List.filterMap_cons]
+    cases o with
+    | Send s => exact absurd rfl (h _ List.mem_cons_self s)
+    | _ => exact ih (fun o' ho' => h o' (List.mem_cons_of_mem _ ho'))
+
+
+/-- A `U64` read back from its value. -/
+theorem u64_of_val (i : U64) : (⟨BitVec.ofNat 64 i.val⟩ : U64) = i := by
+  apply UScalar.eq_of_val_eq
+  show (BitVec.ofNat 64 i.val).toNat = i.val
+  rw [BitVec.toNat_ofNat]
+  exact Nat.mod_eq_of_lt (by scalar_tac)
+
+/-- The limited broadcast address is no host address. -/
+theorem broadcast_not_host : Dhcp.hostAddress (ofU32 BROADCAST) = false := by
+  have h : ofU32 BROADCAST = Dhcp.limitedBroadcast :=
+    (DhcpEngineSend.u32Of_eq_limitedBroadcast BROADCAST).2 rfl
+  rw [h]
+  decide
+
+
 end DhcpClientView

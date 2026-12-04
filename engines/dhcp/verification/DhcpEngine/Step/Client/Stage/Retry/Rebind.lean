@@ -1,4 +1,4 @@
-import DhcpEngine.Step.Client.Stage.Retry.Wait
+import DhcpEngine.Lemmas.Client.Stage.Retry.Start
 
 /-! # Retransmission in REBINDING
 

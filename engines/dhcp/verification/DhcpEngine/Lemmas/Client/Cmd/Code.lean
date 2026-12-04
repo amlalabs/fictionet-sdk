@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.Fire
 import DhcpEngine.Lemmas.Client.Stage.OneStep
 
 /-! # What the probe and command code leaves

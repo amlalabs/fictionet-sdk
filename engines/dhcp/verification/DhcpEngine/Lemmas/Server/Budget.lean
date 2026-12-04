@@ -1,4 +1,4 @@
-import DhcpEngine.Lemmas.Server.Inform.Facts
+import DhcpEngine.Lemmas.Server.Params
 
 /-! # What `budget::sizes_fit` establishes (`engines/dhcp/src/server/budget.rs`)
 

@@ -1,4 +1,5 @@
-import DhcpEngine.Effect.Client
+import DhcpEngine.Effect.Client.Base
+import DhcpEngine.Effect.Send.Message
 import Queue
 import DhcpEngine.Record.Client.Pol
 

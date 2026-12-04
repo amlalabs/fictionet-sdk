@@ -1,4 +1,4 @@
-import DhcpEngine.Lemmas.Server.Reply.Msg
+import DhcpEngine.Lemmas.Server.Draft
 
 /-! # What `config::sound` establishes (`engines/dhcp/src/server/config.rs`)
 

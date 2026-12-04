@@ -1,5 +1,6 @@
 import DhcpEngine.Top.Server.Top
 import DhcpEngine.Step.Server.Total.Tick
+import DhcpEngine.Step.Server.Total.Discover
 import DhcpEngine.Step.Server.Total.Request
 import DhcpEngine.Step.Server.Total.Notice
 
