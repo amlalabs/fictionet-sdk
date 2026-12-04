@@ -1,7 +1,9 @@
 //! The TLS 1.3 key schedule against the traces printed in RFC 8448, and its
 //! label, expansion and nonce bounds.
 
-use fictionet_crypto::{Aead, Aes128Gcm, Error, Hash, KeyExchange, P256, Sha256, X25519, tls13};
+use fictionet_crypto::{
+    Aead, Aes128Gcm, Error, Hash, KeyExchange, P256, Random, Sha256, X25519, tls13,
+};
 
 fn hex(text: &str) -> Result<Vec<u8>, Error> {
     let mut digits = text.bytes().filter(|b| !b.is_ascii_whitespace());
@@ -35,7 +37,12 @@ fn opens(
         .map_err(|_| Error::Length)?;
     let aad = record.get(..5).ok_or(Error::Length)?;
     let mut body = record.get(5..end).ok_or(Error::Length)?.to_vec();
-    Aes128Gcm::new(key)?.open(&tls13::nonce(iv, sequence), aad, &mut body, tag)?;
+    Aes128Gcm::new_from_slice(key)?.decrypt_in_place_detached(
+        &tls13::nonce(iv, sequence),
+        aad,
+        &mut body,
+        tag,
+    )?;
     assert_eq!(body.get(..plaintext.len()), Some(plaintext));
     let suffix = body.get(plaintext.len()..).ok_or(Error::Length)?;
     assert_eq!(suffix.first(), Some(&content_type));
@@ -66,20 +73,49 @@ fn expands_to(prk: &[u8], info: &str, expected: &str) -> Result<(), Error> {
 }
 
 /// A random source that hands out the printed private key `bytes`.
-fn printed(bytes: &[u8]) -> impl FnMut(&mut [u8]) + '_ {
-    move |out: &mut [u8]| {
-        for (byte, value) in out.iter_mut().zip(bytes) {
+struct Printed<'a>(&'a [u8]);
+
+impl Random for Printed<'_> {
+    fn fill(&mut self, out: &mut [u8]) {
+        for (byte, value) in out.iter_mut().zip(self.0) {
             *byte = *value;
         }
     }
 }
 
+fn start_share<K: KeyExchange, const SHARE: usize>(
+    private: &[u8],
+) -> Result<(K::Active, [u8; SHARE]), Error> {
+    let mut share = [0; SHARE];
+    let active = K::start(&mut Printed(private), &mut share)?;
+    Ok((active, share))
+}
+
+fn answer_share<K: KeyExchange, const REPLY: usize, const SECRET: usize>(
+    private: &[u8],
+    share: &[u8],
+) -> Result<([u8; REPLY], [u8; SECRET]), Error> {
+    let mut reply = [0; REPLY];
+    let mut secret = [0; SECRET];
+    K::start_and_complete(&mut Printed(private), share, &mut reply, &mut secret)?;
+    Ok((reply, secret))
+}
+
+fn complete_share<K: KeyExchange, const SECRET: usize>(
+    active: &K::Active,
+    reply: &[u8],
+) -> Result<[u8; SECRET], Error> {
+    let mut secret = [0; SECRET];
+    K::complete(active, reply, &mut secret)?;
+    Ok(secret)
+}
+
 /// The client's private key share, the server's share and the shared
 /// secret from one key exchange.
 struct Exchange<K: KeyExchange> {
-    client_private: K::Secret,
-    server_public: K::Answer,
-    shared: K::Shared,
+    client_private: K::Active,
+    server_public: [u8; 32],
+    shared: [u8; 32],
 }
 
 /// The early secret, computed by hand and as the schedule holds it.
@@ -154,7 +190,7 @@ fn simple_hellos(transcript: &mut Sha256) -> Result<(Exchange<X25519>, EarlySecr
         "49 af 42 ba 7f 79 94 85 2d 71 3e f2 78 4b cb ca a7 91 1d e2 6a dc 56 42
         cb 63 45 40 e7 ea 50 05",
     )?;
-    let (client_private, client_public) = X25519::offer(&mut printed(&private));
+    let (client_private, client_public) = start_share::<X25519, 32>(&private)?;
     same(
         client_public.as_ref(),
         "99 38 1d e5 60 e4 bd 43 d2 3d 8e 43 5a 7d ba fe b3 c0 6e 51 c1 3c ae 4d
@@ -189,7 +225,7 @@ fn simple_hellos(transcript: &mut Sha256) -> Result<(Exchange<X25519>, EarlySecr
         "b1 58 0e ea df 6d d5 89 b8 ef 4f 2d 56 52 57 8c c8 10 e9 98 01 91 ec 8d
         05 83 08 ce a2 16 a2 1e",
     )?;
-    let (server_public, shared) = X25519::answer(&mut printed(&private), &client_public)?;
+    let (server_public, shared) = answer_share::<X25519, 32, 32>(&private, &client_public)?;
     same(
         server_public.as_ref(),
         "c9 82 88 76 11 20 95 fe 66 76 2b db f7 c6 72 e1 56 d6 cc 25 3b 83 3d f1
@@ -256,7 +292,7 @@ fn simple_derived_salt(
         "8b d4 05 4f b5 5b 9d 63 fd fb ac f9 f0 4b 9f 0d 35 e6 d6 3f 53 75 63 ef
         d4 62 72 90 0f 89 49 2d",
     )?;
-    let peer_shared = X25519::finish(client_private, server_public)?;
+    let peer_shared = complete_share::<X25519, 32>(client_private, server_public)?;
     same(
         peer_shared.as_ref(),
         "8b d4 05 4f b5 5b 9d 63 fd fb ac f9 f0 4b 9f 0d 35 e6 d6 3f 53 75 63 ef
@@ -985,13 +1021,13 @@ fn resumed_handshake() -> Result<(), Error> {
 
 /// Section 4: the client's X25519 share, the early secret from the PSK and
 /// the `ClientHello`.
-fn resumed_client_share() -> Result<(<X25519 as KeyExchange>::Secret, [u8; 32], EarlySecrets), Error>
+fn resumed_client_share() -> Result<(<X25519 as KeyExchange>::Active, [u8; 32], EarlySecrets), Error>
 {
     let private = hex(
         "bf f9 11 88 28 38 46 dd 6a 21 34 ef 71 80 ca 2b 0b 14 fb 10 dc e7 07 b5
         09 8c 0d dd c8 13 b2 df",
     )?;
-    let (client_private, client_public) = X25519::offer(&mut printed(&private));
+    let (client_private, client_public) = start_share::<X25519, 32>(&private)?;
     same(
         client_public.as_ref(),
         "e4 ff b6 8a c0 5f 8d 96 c9 9d a2 66 98 34 6c 6b e1 64 82 ba dd da fe 05
@@ -1217,7 +1253,7 @@ fn resumed_early_data(client_early: [u8; 32]) -> Result<([u8; 16], [u8; 12]), Er
 /// Section 4: the server's X25519 share, the `ServerHello` and the salt for the handshake secret.
 fn resumed_server_hello(
     transcript: &mut Sha256,
-    client_private: &<X25519 as KeyExchange>::Secret,
+    client_private: &<X25519 as KeyExchange>::Active,
     client_public: [u8; 32],
     early_secret: [u8; 32],
 ) -> Result<([u8; 32], [u8; 32]), Error> {
@@ -1225,7 +1261,7 @@ fn resumed_server_hello(
         "de 5b 44 76 e7 b4 90 b2 65 2d 33 8a cb f2 94 80 66 f2 55 f9 44 0e 23 b9
         8f c6 98 35 29 8d c1 07",
     )?;
-    let (server_public, shared) = X25519::answer(&mut printed(&private), &client_public)?;
+    let (server_public, shared) = answer_share::<X25519, 32, 32>(&private, &client_public)?;
     same(
         server_public.as_ref(),
         "12 17 61 ee 42 c3 33 e1 b9 e7 7b 60 dd 57 c2 05 3c d9 45 12 ab 47 f1 15
@@ -1268,7 +1304,7 @@ fn resumed_server_hello(
         "f4 41 94 75 6f f9 ec 9d 25 18 06 35 d6 6e a6 82 4c 6a b3 bf 17 99 77 be
         37 f7 23 57 0e 7c cb 2e",
     )?;
-    let peer_shared = X25519::finish(client_private, &server_public)?;
+    let peer_shared = complete_share::<X25519, 32>(client_private, &server_public)?;
     same(
         peer_shared.as_ref(),
         "f4 41 94 75 6f f9 ec 9d 25 18 06 35 d6 6e a6 82 4c 6a b3 bf 17 99 77 be
@@ -1854,7 +1890,7 @@ fn hrr_retry() -> Result<Sha256, Error> {
         "0e d0 2f 8e 81 17 ef c7 5c a7 ac 32 aa 7e 34 ed a6 4c dc 0d da d1 54 a5
         e8 52 89 f9 59 f6 32 04",
     )?;
-    let (_, client_public) = X25519::offer(&mut printed(&private));
+    let (_, client_public) = start_share::<X25519, 32>(&private)?;
     same(
         client_public.as_ref(),
         "e8 e8 e3 f3 b9 3a 25 ed 97 a1 4a 7d ca cb 8a 27 2c 62 88 e5 85 c6 48 4d
@@ -1893,19 +1929,12 @@ fn hrr_retry() -> Result<Sha256, Error> {
 /// Section 5: the second `ClientHello` with a P-256 share, and the early secret.
 fn hrr_second_client_hello(
     transcript: &mut Sha256,
-) -> Result<
-    (
-        <P256 as KeyExchange>::Secret,
-        <P256 as KeyExchange>::Offer,
-        EarlySecrets,
-    ),
-    Error,
-> {
+) -> Result<(<P256 as KeyExchange>::Active, [u8; 65], EarlySecrets), Error> {
     let private = hex(
         "ab 54 73 46 7e 19 34 6c eb 0a 04 14 e4 1d a2 1d 4d 24 45 bc 30 25 af e9
         7c 4e 8d c8 d5 13 da 39",
     )?;
-    let (client_private, client_public) = P256::offer(&mut printed(&private));
+    let (client_private, client_public) = start_share::<P256, 65>(&private)?;
     same(
         client_public.as_ref(),
         "04 a6 da 73 92 ec 59 1e 17 ab fd 53 59 64 b9 98 94 d1 3b ef b2 21 b3 de
@@ -1963,15 +1992,15 @@ fn hrr_second_client_hello(
 /// Section 5: the server's P-256 share, the `ServerHello`, the salt for the handshake secret and both sides' shared secret.
 fn hrr_server_hello(
     transcript: &mut Sha256,
-    client_private: &<P256 as KeyExchange>::Secret,
-    client_public: <P256 as KeyExchange>::Offer,
+    client_private: &<P256 as KeyExchange>::Active,
+    client_public: [u8; 65],
     early_secret: [u8; 32],
 ) -> Result<([u8; 32], [u8; 32]), Error> {
     let private = hex(
         "8c 51 06 01 f9 76 5b fb 8e d6 93 44 9a 48 98 98 59 b5 cf a8 79 cb 9f 54
         43 c4 1c 5f f1 06 34 ed",
     )?;
-    let (server_public, shared) = P256::answer(&mut printed(&private), &client_public)?;
+    let (server_public, shared) = answer_share::<P256, 65, 32>(&private, &client_public)?;
     same(
         server_public.as_ref(),
         "04 58 3e 05 4b 7a 66 67 2a e0 20 ad 9d 26 86 fc c8 5b 5a d4 1a 13 4a 0f
@@ -2017,7 +2046,7 @@ fn hrr_server_hello(
         "c1 42 ce 13 ca 11 b5 c2 23 36 52 e6 3a d3 d9 78 44 f1 62 1f bf b9 de 69
         d5 47 dc 8f ed ea be b4",
     )?;
-    let peer_shared = P256::finish(client_private, &server_public)?;
+    let peer_shared = complete_share::<P256, 32>(client_private, &server_public)?;
     same(
         peer_shared.as_ref(),
         "c1 42 ce 13 ca 11 b5 c2 23 36 52 e6 3a d3 d9 78 44 f1 62 1f bf b9 de 69
@@ -2632,12 +2661,12 @@ fn client_authentication() -> Result<(), Error> {
 /// Section 6: the client's X25519 share, the `ClientHello` and the early secret.
 fn client_auth_client_hello(
     transcript: &mut Sha256,
-) -> Result<(<X25519 as KeyExchange>::Secret, [u8; 32], EarlySecrets), Error> {
+) -> Result<(<X25519 as KeyExchange>::Active, [u8; 32], EarlySecrets), Error> {
     let private = hex(
         "c0 40 b2 bb 8f 3a dd d2 0f d4 05 8c 54 70 03 a3 c6 f9 c1 cd 91 5d 5e 53
         5c 87 d8 d1 91 aa f0 71",
     )?;
-    let (client_private, client_public) = X25519::offer(&mut printed(&private));
+    let (client_private, client_public) = start_share::<X25519, 32>(&private)?;
     same(
         client_public.as_ref(),
         "08 9c c2 67 1f 73 8d 9a 67 1e 5b 2e 46 49 81 d0 5b 76 e3 61 aa 22 ae a9
@@ -2680,7 +2709,7 @@ fn client_auth_client_hello(
 /// Section 6: the server's X25519 share, the `ServerHello`, the salt for the handshake secret and both sides' shared secret.
 fn client_auth_server_hello(
     transcript: &mut Sha256,
-    client_private: &<X25519 as KeyExchange>::Secret,
+    client_private: &<X25519 as KeyExchange>::Active,
     client_public: [u8; 32],
     early_secret: [u8; 32],
 ) -> Result<([u8; 32], [u8; 32]), Error> {
@@ -2688,7 +2717,7 @@ fn client_auth_server_hello(
         "73 82 a5 ad 1c dd 20 56 ae 18 cc 70 8b d0 07 d9 81 30 db e2 cd 4d 9e ad
         9b 96 95 2b ec bb 08 88",
     )?;
-    let (server_public, shared) = X25519::answer(&mut printed(&private), &client_public)?;
+    let (server_public, shared) = answer_share::<X25519, 32, 32>(&private, &client_public)?;
     same(
         server_public.as_ref(),
         "6c 2e 50 e8 65 91 9a 6b 5a 12 df af 91 8f 92 b4 42 56 7b 0f 89 bc 54 47
@@ -2731,7 +2760,7 @@ fn client_auth_server_hello(
         "7d c1 14 f6 47 5d fa 79 77 be 73 6e f7 cb eb c4 8c 70 32 9e 8e 9a 74 b4
         d7 03 3c 43 f9 59 7d 4f",
     )?;
-    let peer_shared = X25519::finish(client_private, &server_public)?;
+    let peer_shared = complete_share::<X25519, 32>(client_private, &server_public)?;
     same(
         peer_shared.as_ref(),
         "7d c1 14 f6 47 5d fa 79 77 be 73 6e f7 cb eb c4 8c 70 32 9e 8e 9a 74 b4
@@ -3424,12 +3453,12 @@ fn compatibility_mode() -> Result<(), Error> {
 /// Section 7: the client's X25519 share, the `ClientHello` and the early secret.
 fn compat_client_hello(
     transcript: &mut Sha256,
-) -> Result<(<X25519 as KeyExchange>::Secret, [u8; 32], EarlySecrets), Error> {
+) -> Result<(<X25519 as KeyExchange>::Active, [u8; 32], EarlySecrets), Error> {
     let private = hex(
         "de a0 0b 45 69 5d c7 81 f1 9d 34 a6 2c 1a fd 31 ab 43 69 af 1e 85 5a 3b
         bb 25 8d 84 42 cd e6 d7",
     )?;
-    let (client_private, client_public) = X25519::offer(&mut printed(&private));
+    let (client_private, client_public) = start_share::<X25519, 32>(&private)?;
     same(
         client_public.as_ref(),
         "8e 72 92 cf 30 56 db b0 d2 5f cb e5 5c 10 7d c9 bb f8 3d d9 70 8f 39 20
@@ -3474,7 +3503,7 @@ fn compat_client_hello(
 /// Section 7: the server's X25519 share, the `ServerHello`, the salt for the handshake secret and both sides' shared secret.
 fn compat_server_hello(
     transcript: &mut Sha256,
-    client_private: &<X25519 as KeyExchange>::Secret,
+    client_private: &<X25519 as KeyExchange>::Active,
     client_public: [u8; 32],
     early_secret: [u8; 32],
 ) -> Result<([u8; 32], [u8; 32]), Error> {
@@ -3482,7 +3511,7 @@ fn compat_server_hello(
         "01 7c 38 a3 64 79 21 ca 2d 9e d6 bd 7a e7 13 2b 94 21 1b 13 31 bb 20 8c
         8c cd d5 15 56 40 99 95",
     )?;
-    let (server_public, shared) = X25519::answer(&mut printed(&private), &client_public)?;
+    let (server_public, shared) = answer_share::<X25519, 32, 32>(&private, &client_public)?;
     same(
         server_public.as_ref(),
         "3e 30 f0 f4 ba 55 1a fd 62 76 83 41 17 5f 52 65 e4 da f0 c8 84 16 17 aa
@@ -3527,7 +3556,7 @@ fn compat_server_hello(
         "ee f7 90 55 90 77 db 5b b6 3b 66 84 e4 16 9f 05 1e 8f b3 4c e5 9b af ce
         2f 9c 8e e6 8c c4 eb 79",
     )?;
-    let peer_shared = X25519::finish(client_private, &server_public)?;
+    let peer_shared = complete_share::<X25519, 32>(client_private, &server_public)?;
     same(
         peer_shared.as_ref(),
         "ee f7 90 55 90 77 db 5b b6 3b 66 84 e4 16 9f 05 1e 8f b3 4c e5 9b af ce

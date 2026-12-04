@@ -2,7 +2,7 @@
 //! appendix A examples, with header protection bounds and key updates.
 
 use fictionet_crypto::{
-    Aead, Aes128Gcm, ChaCha20Poly1305, Error, Hash, Sha256, Sha384,
+    Aead, Aes128Gcm, ChaCha20Poly1305, Error, Hash, HeaderProtection, Sha256, Sha384,
     quic::{self, Version},
 };
 
@@ -37,7 +37,7 @@ struct Packet<'a> {
     ciphertext: Option<&'a str>,
 }
 
-fn check_packet<A: Aead>(
+fn check_packet<A: Aead + HeaderProtection>(
     key: &[u8],
     iv: &[u8; 12],
     hp: &[u8],
@@ -52,10 +52,10 @@ fn check_packet<A: Aead>(
     if let Some(published) = vector.nonce {
         assert_eq!(nonce.as_ref(), hex(published)?);
     }
-    let cipher = A::new(key)?;
+    let cipher = A::new_from_slice(key)?;
     let mut encrypted = plaintext.clone();
     let mut tag = [0; 16];
-    cipher.seal(&nonce, &header, &mut encrypted, &mut tag)?;
+    cipher.encrypt_in_place_detached(&nonce, &header, &mut encrypted, &mut tag)?;
     encrypted.extend_from_slice(&tag);
     if let Some(published) = vector.ciphertext {
         assert_eq!(encrypted, hex(published)?);
@@ -101,7 +101,7 @@ fn check_packet<A: Aead>(
         .get(header.len()..end)
         .ok_or(Error::Length)?
         .to_vec();
-    cipher.open(&nonce, &header, &mut body, tag)?;
+    cipher.decrypt_in_place_detached(&nonce, &header, &mut body, tag)?;
     assert_eq!(body, plaintext);
     Ok(())
 }

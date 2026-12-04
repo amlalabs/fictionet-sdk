@@ -24,6 +24,15 @@ fn hex(s: &str) -> Vec<u8> {
         .collect()
 }
 
+struct CountingRandom(usize);
+
+impl Random for CountingRandom {
+    fn fill(&mut self, out: &mut [u8]) {
+        self.0 += out.len();
+        out.fill(42);
+    }
+}
+
 fn properties<S: Sign>(
     private: &[u8],
     public: &[u8],
@@ -32,21 +41,17 @@ fn properties<S: Sign>(
     published: &[u8],
 ) {
     let key = S::private(private).unwrap();
-    let mut random_count = 0;
-    let mut random = |out: &mut [u8]| {
-        random_count += out.len();
-        out.fill(42);
-    };
+    let mut random = CountingRandom(0);
     let mut signature = [0; 104];
     let len = S::sign(&key, &mut random, message, &mut signature).unwrap();
     let mut again = [0; 104];
     let again_len = S::sign(&key.clone(), &mut random, message, &mut again).unwrap();
     assert_eq!(&signature[..len], &again[..again_len]);
     assert_eq!(&signature[..len], published);
-    assert_eq!(random_count, 0);
-    S::verify(public, message, published).unwrap();
-    S::verify(public, message, &signature[..len]).unwrap();
-    assert!(S::verify(other_public, message, &signature[..len]).is_err());
+    assert_eq!(random.0, 0);
+    S::verify_signature(public, message, published).unwrap();
+    S::verify_signature(public, message, &signature[..len]).unwrap();
+    assert!(S::verify_signature(other_public, message, &signature[..len]).is_err());
     let mut changed_message = message.to_vec();
     if let Some(byte) = changed_message.first_mut() {
         *byte ^= 1;
@@ -54,33 +59,33 @@ fn properties<S: Sign>(
         changed_message.push(1);
     }
     assert_eq!(
-        S::verify(public, &changed_message, &signature[..len]),
+        S::verify_signature(public, &changed_message, &signature[..len]),
         Err(Error::Signature)
     );
     for i in 0..len {
         let mut changed = signature;
         changed[i] ^= 1;
-        assert!(S::verify(public, message, &changed[..len]).is_err());
+        assert!(S::verify_signature(public, message, &changed[..len]).is_err());
     }
     for len in [0, private.len() - 1, private.len() + 1] {
         assert!(matches!(S::private(&vec![1; len]), Err(Error::Length)));
     }
     for size in [0, len - 1] {
         assert_eq!(
-            S::sign(&key, &mut |_: &mut [u8]| {}, message, &mut vec![0; size]),
+            S::sign(&key, &mut random, message, &mut vec![0; size]),
             Err(Error::Length)
         );
     }
     for size in [0, len - 1, len + 1] {
-        assert!(S::verify(public, message, &vec![0; size]).is_err());
+        assert!(S::verify_signature(public, message, &vec![0; size]).is_err());
     }
     for size in [0, public.len() - 1, public.len() + 1] {
-        assert!(S::verify(&vec![0; size], message, published).is_err());
+        assert!(S::verify_signature(&vec![0; size], message, published).is_err());
     }
     // The output is capacity, so a buffer larger than the signature must work.
     let mut larger = vec![0; len + 1];
-    let used = S::sign(&key, &mut |_: &mut [u8]| {}, message, &mut larger).unwrap();
-    S::verify(public, message, &larger[..used]).unwrap();
+    let used = S::sign(&key, &mut random, message, &mut larger).unwrap();
+    S::verify_signature(public, message, &larger[..used]).unwrap();
 }
 
 #[test]
@@ -352,38 +357,41 @@ const RSA_PSS_SHA512: RsaCase = RsaCase {
         daeaea26c7bc3542e3117f091fb45e12f12d51620c877d731552fc5b7248331b",
 };
 
-fn rsa_properties<S: Signature>(case: &RsaCase) {
+fn rsa_properties<S: SignatureVerifier>(case: &RsaCase) {
     use rsa::pkcs1::EncodeRsaPublicKey;
     let public: &[u8] = &hex(case.public);
     let message: &[u8] = &hex(case.message);
     let signature: &[u8] = &hex(case.signature);
     let bad_message: &[u8] = &hex(case.bad_message);
     let bad_signature: &[u8] = &hex(case.bad_signature);
-    S::verify(public, message, signature).unwrap();
+    S::verify_signature(public, message, signature).unwrap();
     assert_eq!(
-        S::verify(public, bad_message, bad_signature),
+        S::verify_signature(public, bad_message, bad_signature),
         Err(Error::Signature)
     );
     let mut changed_message = message.to_vec();
     changed_message.push(1);
     assert_eq!(
-        S::verify(public, &changed_message, signature),
+        S::verify_signature(public, &changed_message, signature),
         Err(Error::Signature)
     );
     for i in 0..signature.len() {
         let mut changed = signature.to_vec();
         changed[i] ^= 1;
-        assert_eq!(S::verify(public, message, &changed), Err(Error::Signature));
+        assert_eq!(
+            S::verify_signature(public, message, &changed),
+            Err(Error::Signature)
+        );
     }
     for size in [0, signature.len() - 1, signature.len() + 1] {
         assert_eq!(
-            S::verify(public, message, &vec![0; size]),
+            S::verify_signature(public, message, &vec![0; size]),
             Err(Error::Signature)
         );
     }
     for size in [0, public.len() - 1, public.len() + 1] {
         assert_eq!(
-            S::verify(&vec![0; size], message, signature),
+            S::verify_signature(&vec![0; size], message, signature),
             Err(Error::Key)
         );
     }
@@ -393,7 +401,7 @@ fn rsa_properties<S: Signature>(case: &RsaCase) {
     )
     .unwrap();
     assert_eq!(
-        S::verify(weak.to_pkcs1_der().unwrap().as_bytes(), message, signature),
+        S::verify_signature(weak.to_pkcs1_der().unwrap().as_bytes(), message, signature),
         Err(Error::Key)
     );
     let other = rsa::RsaPublicKey::new(
@@ -402,7 +410,7 @@ fn rsa_properties<S: Signature>(case: &RsaCase) {
     )
     .unwrap();
     assert_eq!(
-        S::verify(other.to_pkcs1_der().unwrap().as_bytes(), message, signature),
+        S::verify_signature(other.to_pkcs1_der().unwrap().as_bytes(), message, signature),
         Err(Error::Signature)
     );
 }

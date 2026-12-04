@@ -110,30 +110,50 @@ const CIPHERTEXT: &str = "\
 /// The shared secret.
 const SHARED_SECRET: &str = "79D74F6C6C2D916BEC47BD828FD9B67295A37F54927FAB1263C0D122F1C6F1ED";
 
+struct Closure<F>(F);
+
+impl<F: FnMut(&mut [u8])> Random for Closure<F> {
+    fn fill(&mut self, out: &mut [u8]) {
+        (self.0)(out);
+    }
+}
+
 #[test]
 fn published_mlkem_key_generation_and_encapsulation() {
     let mut seed = hex(KEYGEN_SEED).into_iter().chain([1; 32]);
-    let (secret, offer) = X25519MlKem768::offer(&mut |out: &mut [u8]| {
-        for byte in out {
-            *byte = seed.next().unwrap();
-        }
-    });
+    let mut offer = [0; X25519MlKem768::SHARE];
+    let secret = X25519MlKem768::start(
+        &mut Closure(|out: &mut [u8]| {
+            for byte in out {
+                *byte = seed.next().unwrap();
+            }
+        }),
+        &mut offer,
+    )
+    .unwrap();
     assert_eq!(&offer[..1184], hex(KEYGEN_ENCAPSULATION_KEY));
     assert!(seed.next().is_none());
     let _ = secret;
     let encapsulation_key = hex(ENCAPSULATION_KEY);
-    let mut offer = [0; 1216];
+    let mut offer = [0; X25519MlKem768::SHARE];
     offer[..1184].copy_from_slice(&encapsulation_key);
-    let (_, x) = X25519::offer(&mut |out: &mut [u8]| out.fill(1));
-    offer[1184..].copy_from_slice(&x);
+    X25519::start(
+        &mut Closure(|out: &mut [u8]| out.fill(1)),
+        &mut offer[1184..],
+    )
+    .unwrap();
     let mut seed = [1; 32].into_iter().chain(hex(ENCAPSULATION_SEED));
-    let (answer, shared) = X25519MlKem768::answer(
-        &mut |out: &mut [u8]| {
+    let mut answer = [0; X25519MlKem768::REPLY];
+    let mut shared = [0; X25519MlKem768::SECRET];
+    X25519MlKem768::start_and_complete(
+        &mut Closure(|out: &mut [u8]| {
             for byte in out {
                 *byte = seed.next().unwrap();
             }
-        },
+        }),
         &offer,
+        &mut answer,
+        &mut shared,
     )
     .unwrap();
     assert!(seed.next().is_none());
@@ -170,61 +190,96 @@ impl Random for Stream {
     }
 }
 
-fn properties<K: KeyExchange>() {
+fn check_lengths<K: KeyExchange>(
+    random: &mut Stream,
+    secret: &K::Active,
+    offer: &[u8],
+    answer: &[u8],
+) {
+    let mut reply = vec![0; K::REPLY];
+    let mut shared = vec![0; K::SECRET];
+    for len in [0, K::SHARE - 1, K::SHARE + 1] {
+        assert!(matches!(
+            K::start(random, &mut vec![0; len]),
+            Err(Error::Length)
+        ));
+        assert!(matches!(
+            K::start_and_complete(random, &vec![0; len], &mut reply, &mut shared),
+            Err(Error::Share)
+        ));
+    }
+    for len in [0, K::REPLY - 1, K::REPLY + 1] {
+        assert!(matches!(
+            K::start_and_complete(random, offer, &mut vec![0; len], &mut shared),
+            Err(Error::Length)
+        ));
+        assert!(matches!(
+            K::complete(secret, &vec![0; len], &mut shared),
+            Err(Error::Share)
+        ));
+    }
+    for len in [0, K::SECRET - 1, K::SECRET + 1] {
+        assert!(matches!(
+            K::start_and_complete(random, offer, &mut reply, &mut vec![0; len]),
+            Err(Error::Length)
+        ));
+        assert!(matches!(
+            K::complete(secret, answer, &mut vec![0; len]),
+            Err(Error::Length)
+        ));
+    }
+    assert!(matches!(
+        K::start_and_complete(random, &vec![0; K::SHARE], &mut reply, &mut shared),
+        Err(Error::Share)
+    ));
+    assert!(matches!(
+        K::complete(secret, &vec![0; K::REPLY], &mut shared),
+        Err(Error::Share)
+    ));
+}
+
+fn properties<K: KeyExchange>()
+where
+    K::Active: Clone,
+{
     for seed in 1..=64 {
         let mut random = Stream {
             state: seed,
             count: 0,
         };
         let mut replay = random.clone();
-        let (secret, offer) = K::offer(&mut random);
-        let (replayed_secret, replayed_offer) = K::offer(&mut replay);
-        assert_eq!(offer.as_ref(), replayed_offer.as_ref());
+        let mut offer = vec![0; K::SHARE];
+        let mut replayed_offer = vec![0; K::SHARE];
+        let secret = K::start(&mut random, &mut offer).unwrap();
+        let replayed_secret = K::start(&mut replay, &mut replayed_offer).unwrap();
+        assert_eq!(offer, replayed_offer);
         assert_eq!(random.count, replay.count);
         assert!(random.count > 0);
         let before = random.count;
-        let (answer, shared) = K::answer(&mut random, offer.as_ref()).unwrap();
-        let (replayed_answer, replayed_shared) = K::answer(&mut replay, offer.as_ref()).unwrap();
-        assert_eq!(answer.as_ref(), replayed_answer.as_ref());
-        assert_eq!(shared.as_ref(), replayed_shared.as_ref());
+        let mut answer = vec![0; K::REPLY];
+        let mut shared = vec![0; K::SECRET];
+        K::start_and_complete(&mut random, &offer, &mut answer, &mut shared).unwrap();
+        let mut replayed_answer = vec![0; K::REPLY];
+        let mut replayed_shared = vec![0; K::SECRET];
+        K::start_and_complete(
+            &mut replay,
+            &offer,
+            &mut replayed_answer,
+            &mut replayed_shared,
+        )
+        .unwrap();
+        assert_eq!(answer, replayed_answer);
+        assert_eq!(shared, replayed_shared);
         assert_eq!(random.count, replay.count);
         assert!(random.count > before);
-        assert_eq!(
-            shared.as_ref(),
-            K::finish(&secret, answer.as_ref()).unwrap().as_ref()
-        );
-        assert_eq!(
-            shared.as_ref(),
-            K::finish(&secret.clone(), answer.as_ref())
-                .unwrap()
-                .as_ref()
-        );
-        assert_eq!(
-            shared.as_ref(),
-            K::finish(&replayed_secret, answer.as_ref())
-                .unwrap()
-                .as_ref()
-        );
-        for len in [0, offer.as_ref().len() - 1, offer.as_ref().len() + 1] {
-            assert!(matches!(
-                K::answer(&mut random, &vec![0; len]),
-                Err(Error::Share)
-            ));
-        }
-        for len in [0, answer.as_ref().len() - 1, answer.as_ref().len() + 1] {
-            assert!(matches!(
-                K::finish(&secret, &vec![0; len]),
-                Err(Error::Share)
-            ));
-        }
-        assert!(matches!(
-            K::answer(&mut random, &vec![0; offer.as_ref().len()]),
-            Err(Error::Share)
-        ));
-        assert!(matches!(
-            K::finish(&secret, &vec![0; answer.as_ref().len()]),
-            Err(Error::Share)
-        ));
+        let mut finished = vec![0; K::SECRET];
+        K::complete(&secret, &answer, &mut finished).unwrap();
+        assert_eq!(shared, finished);
+        K::complete(&secret.clone(), &answer, &mut finished).unwrap();
+        assert_eq!(shared, finished);
+        K::complete(&replayed_secret, &answer, &mut finished).unwrap();
+        assert_eq!(shared, finished);
+        check_lengths::<K>(&mut random, &secret, &offer, &answer);
     }
 }
 
@@ -241,30 +296,50 @@ fn published_x25519() {
     // RFC 7748 section 6.1, Alice and Bob.
     let alice = hex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a");
     let bob = hex("5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb");
-    let (secret, public) = X25519::offer(&mut |out: &mut [u8]| out.copy_from_slice(&alice));
+    let mut public = [0; X25519::SHARE];
+    let secret = X25519::start(
+        &mut Closure(|out: &mut [u8]| out.copy_from_slice(&alice)),
+        &mut public,
+    )
+    .unwrap();
     assert_eq!(
         public.as_ref(),
         hex("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a")
     );
-    let (answer, shared) =
-        X25519::answer(&mut |out: &mut [u8]| out.copy_from_slice(&bob), &public).unwrap();
+    let mut answer = [0; X25519::REPLY];
+    let mut shared = [0; X25519::SECRET];
+    X25519::start_and_complete(
+        &mut Closure(|out: &mut [u8]| out.copy_from_slice(&bob)),
+        &public,
+        &mut answer,
+        &mut shared,
+    )
+    .unwrap();
     assert_eq!(
         answer.as_ref(),
         hex("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f")
     );
     let expected = hex("4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742");
     assert_eq!(shared.as_ref(), expected);
-    assert_eq!(X25519::finish(&secret, &answer).unwrap().as_ref(), expected);
+    let mut completed = [0; X25519::SECRET];
+    X25519::complete(&secret, &answer, &mut completed).unwrap();
+    assert_eq!(completed.as_ref(), expected);
     // RFC 7748 section 5.2, first X25519 scalar multiplication.
     let scalar = hex("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4");
-    let (secret, _) = X25519::offer(&mut |out: &mut [u8]| out.copy_from_slice(&scalar));
+    let mut unused = [0; X25519::SHARE];
+    let secret = X25519::start(
+        &mut Closure(|out: &mut [u8]| out.copy_from_slice(&scalar)),
+        &mut unused,
+    )
+    .unwrap();
+    X25519::complete(
+        &secret,
+        &hex("e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c"),
+        &mut completed,
+    )
+    .unwrap();
     assert_eq!(
-        X25519::finish(
-            &secret,
-            &hex("e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c")
-        )
-        .unwrap()
-        .as_ref(),
+        completed.as_ref(),
         hex("c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552")
     );
 }
@@ -276,22 +351,42 @@ fn curve_vector<K: KeyExchange>(
     answer: &[u8],
     expected: &[u8],
 ) {
-    let (secret, offer) = K::offer(&mut |out: &mut [u8]| out.copy_from_slice(scalar));
-    assert_eq!(offer.as_ref(), public);
-    let (offered_answer, shared) =
-        K::answer(&mut |out: &mut [u8]| out.copy_from_slice(responder), public).unwrap();
-    assert_eq!(offered_answer.as_ref(), answer);
-    assert_eq!(shared.as_ref(), expected);
-    assert_eq!(K::finish(&secret, answer).unwrap().as_ref(), expected);
-    let mut random = |out: &mut [u8]| out.fill(1);
+    let mut offer = vec![0; K::SHARE];
+    let secret = K::start(
+        &mut Closure(|out: &mut [u8]| out.copy_from_slice(scalar)),
+        &mut offer,
+    )
+    .unwrap();
+    assert_eq!(offer, public);
+    let mut offered_answer = vec![0; K::REPLY];
+    let mut shared = vec![0; K::SECRET];
+    K::start_and_complete(
+        &mut Closure(|out: &mut [u8]| out.copy_from_slice(responder)),
+        public,
+        &mut offered_answer,
+        &mut shared,
+    )
+    .unwrap();
+    assert_eq!(offered_answer, answer);
+    assert_eq!(shared, expected);
+    let mut completed = vec![0; K::SECRET];
+    K::complete(&secret, answer, &mut completed).unwrap();
+    assert_eq!(completed, expected);
+    let mut random = Closure(|out: &mut [u8]| out.fill(1));
     // The point at infinity, compressed form, and an off-curve uncompressed point.
     for bytes in [
         &[0][..],
         &public[..=public.len() / 2],
         &vec![4; public.len()],
     ] {
-        assert!(matches!(K::answer(&mut random, bytes), Err(Error::Share)));
-        assert!(matches!(K::finish(&secret, bytes), Err(Error::Share)));
+        assert!(matches!(
+            K::start_and_complete(&mut random, bytes, &mut offered_answer, &mut shared),
+            Err(Error::Share)
+        ));
+        assert!(matches!(
+            K::complete(&secret, bytes, &mut completed),
+            Err(Error::Share)
+        ));
     }
 }
 
@@ -325,60 +420,72 @@ fn published_nist_curves() {
 
 #[test]
 fn hybrid_refuses_noncanonical_encapsulation_keys_and_low_order_x25519() {
-    let mut random = |out: &mut [u8]| out.fill(1);
-    let (secret, offer) = X25519MlKem768::offer(&mut random);
-    let (answer, _) = X25519MlKem768::answer(&mut random, &offer).unwrap();
+    let mut random = Closure(|out: &mut [u8]| out.fill(1));
+    let mut offer = [0; X25519MlKem768::SHARE];
+    let secret = X25519MlKem768::start(&mut random, &mut offer).unwrap();
+    let mut answer = [0; X25519MlKem768::REPLY];
+    let mut shared = [0; X25519MlKem768::SECRET];
+    X25519MlKem768::start_and_complete(&mut random, &offer, &mut answer, &mut shared).unwrap();
     let invalid_secret = (
         secret.0.clone(),
         libcrux_ml_kem::mlkem768::MlKem768PrivateKey::from([0; 2400]),
     );
+    let mut out = [0; X25519MlKem768::SECRET];
     assert!(matches!(
-        X25519MlKem768::finish(&invalid_secret, &answer),
+        X25519MlKem768::complete(&invalid_secret, &answer, &mut out),
         Err(Error::Share)
     ));
     let mut invalid = offer;
     invalid[..3].fill(0xff);
     assert!(matches!(
-        X25519MlKem768::answer(&mut random, &invalid),
+        X25519MlKem768::start_and_complete(&mut random, &invalid, &mut answer, &mut shared),
         Err(Error::Share)
     ));
     invalid = offer;
     invalid[1184..].fill(0);
     assert!(matches!(
-        X25519MlKem768::answer(&mut random, &invalid),
+        X25519MlKem768::start_and_complete(&mut random, &invalid, &mut answer, &mut shared),
         Err(Error::Share)
     ));
     let mut invalid = answer;
     invalid[1088..].fill(0);
     assert!(matches!(
-        X25519MlKem768::finish(&secret, &invalid),
+        X25519MlKem768::complete(&secret, &invalid, &mut out),
         Err(Error::Share)
     ));
     // FIPS 203 decapsulation uses implicit rejection for a full-size altered ciphertext.
     invalid = answer;
     invalid[0] ^= 1;
-    assert_ne!(
-        X25519MlKem768::finish(&secret, &invalid).unwrap(),
-        X25519MlKem768::finish(&secret, &answer).unwrap()
-    );
+    let mut altered = [0; X25519MlKem768::SECRET];
+    let mut original = [0; X25519MlKem768::SECRET];
+    X25519MlKem768::complete(&secret, &invalid, &mut altered).unwrap();
+    X25519MlKem768::complete(&secret, &answer, &mut original).unwrap();
+    assert_ne!(altered, original);
 }
 
 #[test]
 fn x25519_refuses_low_order_points_and_accepts_the_high_bit_encoding() {
-    let mut random = |out: &mut [u8]| out.fill(1);
-    let (secret, offer) = X25519::offer(&mut random);
+    let mut random = Closure(|out: &mut [u8]| out.fill(1));
+    let mut offer = [0; X25519::SHARE];
+    let secret = X25519::start(&mut random, &mut offer).unwrap();
     let mut low = [0; 32];
     low[0] = 1;
+    let mut reply = [0; X25519::REPLY];
+    let mut shared = [0; X25519::SECRET];
     assert!(matches!(
-        X25519::answer(&mut random, &low),
+        X25519::start_and_complete(&mut random, &low, &mut reply, &mut shared),
         Err(Error::Share)
     ));
-    assert_eq!(X25519::finish(&secret, &low), Err(Error::Share));
+    assert_eq!(
+        X25519::complete(&secret, &low, &mut shared),
+        Err(Error::Share)
+    );
     // RFC 7748 section 5: the high bit of an X25519 input is masked.
     let mut high = offer;
     high[31] ^= 0x80;
-    assert_eq!(
-        X25519::finish(&secret, &high),
-        X25519::finish(&secret, &offer)
-    );
+    let mut high_shared = [0; X25519::SECRET];
+    let mut offer_shared = [0; X25519::SECRET];
+    X25519::complete(&secret, &high, &mut high_shared).unwrap();
+    X25519::complete(&secret, &offer, &mut offer_shared).unwrap();
+    assert_eq!(high_shared, offer_shared);
 }

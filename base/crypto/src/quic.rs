@@ -132,7 +132,7 @@ pub fn nonce(iv: &[u8; 12], packet_number: u64) -> [u8; 12] {
 /// Applies header protection (RFC 9001 section 5.4.1) to `packet`.
 ///
 /// The packet number starts at `pn_offset`, and `mask` comes from
-/// [`Aead::header_mask`]. It masks the low four bits of a long header's
+/// [`crate::HeaderProtection::header_mask`]. It masks the low four bits of a long header's
 /// first byte or five of a short one's, and the packet number bytes, whose
 /// count it reads from the first byte before masking it.
 ///
@@ -195,7 +195,12 @@ pub fn unprotect_header(
 pub fn retry_tag(version: Version, pseudo_packet: &[u8]) -> Result<[u8; 16], Error> {
     let (key, nonce) = version.retry_parameters();
     let mut tag = [0; 16];
-    Aes128Gcm::new(&key)?.seal(&nonce, pseudo_packet, &mut [], &mut tag)?;
+    Aes128Gcm::new_from_slice(&key)?.encrypt_in_place_detached(
+        &nonce,
+        pseudo_packet,
+        &mut [],
+        &mut tag,
+    )?;
     Ok(tag)
 }
 
@@ -211,5 +216,5 @@ pub fn verify_retry_tag(
     tag: &[u8; 16],
 ) -> Result<(), Error> {
     let (key, nonce) = version.retry_parameters();
-    Aes128Gcm::new(&key)?.open(&nonce, pseudo_packet, &mut [], tag)
+    Aes128Gcm::new_from_slice(&key)?.decrypt_in_place_detached(&nonce, pseudo_packet, &mut [], tag)
 }

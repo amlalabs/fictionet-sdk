@@ -1,6 +1,6 @@
 //! JOSE interoperability, rejection and buffer tests.
 
-use fictionet_crypto::{Ed25519, Hash, Signature};
+use fictionet_crypto::{Ed25519, Hash, SignatureVerifier};
 use fictionet_proto_jose::{
     ENCODED_KEY_BYTES, Error, JsonBase64, JsonLimits, PUBLIC_JWK_BYTES, Recipient, Sha256, Span,
     THUMBPRINT_INPUT_BYTES, Verification, VerifyEd25519, Workspace, decode_jwk, decode_jws,
@@ -51,7 +51,7 @@ struct Verify;
 
 impl VerifyEd25519 for Verify {
     fn verify(public_key: &[u8; 32], message: &[u8], signature: &[u8; 64]) -> Verification {
-        match Ed25519::verify(public_key, message, signature) {
+        match Ed25519::verify_signature(public_key, message, signature) {
             Ok(()) => Verification::Valid,
             Err(_) => Verification::Invalid,
         }

@@ -1,7 +1,7 @@
 //! SHA-256 and SHA-384, their HMAC and HKDF, against published vectors, with
 //! streaming, cloning and the HKDF length bounds.
 
-use fictionet_crypto::{Error, Hash, Sha256, Sha384};
+use fictionet_crypto::{Error, Hash, IncrementalHash, Sha256, Sha384};
 
 fn hex(s: &str) -> Vec<u8> {
     let s: String = s.chars().filter(|c| !c.is_whitespace()).collect();
@@ -129,4 +129,33 @@ fn properties<H: Hash>() {
 fn hashes_stream_clone_and_respect_hkdf_bounds() {
     properties::<Sha256>();
     properties::<Sha384>();
+}
+
+fn incremental_properties<H: IncrementalHash>(data: &[u8], expected: &[u8])
+where
+    H::State: Clone,
+{
+    assert_eq!(H::OUT, expected.len());
+    for split in [0, 1, H::BLOCK - 1, H::BLOCK, H::BLOCK + 1, data.len()] {
+        let mut state = H::start();
+        H::update(&mut state, &data[..split]);
+        let mut cloned = state.clone();
+        H::update(&mut state, &data[split..]);
+        H::update(&mut cloned, &data[split..]);
+        let mut out = vec![0; H::OUT];
+        let mut cloned_out = vec![0; H::OUT];
+        H::finish(state, &mut out);
+        H::finish(cloned, &mut cloned_out);
+        assert_eq!(out.as_slice(), expected);
+        assert_eq!(cloned_out.as_slice(), expected);
+    }
+}
+
+#[test]
+fn incremental_hash_matches_published_digests_and_clones() {
+    let data: Vec<u8> = (0..=250).cycle().take(521).collect();
+    assert_eq!((Sha256::OUT, Sha256::BLOCK), (32, 64));
+    assert_eq!((Sha384::OUT, Sha384::BLOCK), (48, 128));
+    incremental_properties::<Sha256>(&data, &digest::<Sha256>(&data));
+    incremental_properties::<Sha384>(&data, &digest::<Sha384>(&data));
 }

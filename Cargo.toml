@@ -5,6 +5,7 @@ members = [
     "base/core-examples",
     "base/crypto",
     "base/crypto/kdf",
+    "base/crypto/traits",
     "base/packet-pool",
     "base/pz",
     "base/pz/check",

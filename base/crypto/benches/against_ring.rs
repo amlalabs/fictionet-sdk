@@ -5,30 +5,19 @@ use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_crypto::{
     Aead, Aes128Gcm, Aes256Gcm, ChaCha20Poly1305, EcdsaP256Sha256, Ed25519, Hash, KeyExchange,
-    P256, P384, RsaPssSha256, Sha256, Sha384, Sign, Signature, X25519, X25519MlKem768, tls13,
+    P256, P384, Random, RsaPssSha256, Sha256, Sha384, Sign, SignatureVerifier, X25519,
+    X25519MlKem768, tls13,
 };
-use fictionet_kdf::{self as kdf, IncrementalHash};
+use fictionet_kdf as kdf;
 use ring::{aead, agreement, digest, hkdf, rand, signature};
 use signature::KeyPair;
 use std::hint::black_box;
 
-struct KdfSha256;
+struct FillRandom(u8);
 
-impl IncrementalHash for KdfSha256 {
-    const OUT: usize = 32;
-    const BLOCK: usize = 64;
-    type State = sha2::Sha256;
-
-    fn start() -> Self::State {
-        <sha2::Sha256 as sha2::Digest>::new()
-    }
-
-    fn update(state: &mut Self::State, data: &[u8]) {
-        sha2::Digest::update(state, data);
-    }
-
-    fn finish(state: Self::State, out: &mut [u8]) {
-        out.copy_from_slice(&sha2::Digest::finalize(state));
+impl Random for FillRandom {
+    fn fill(&mut self, out: &mut [u8]) {
+        out.fill(self.0);
     }
 }
 
@@ -131,7 +120,7 @@ impl Work {
     /// HMAC of the text under the key, into the digest.
     fn hmac(&mut self, kdf: bool) {
         if kdf {
-            kdf::hmac::<KdfSha256>(
+            kdf::hmac::<Sha256>(
                 black_box(&self.key),
                 black_box(&self.text),
                 &mut self.digest,
@@ -145,7 +134,7 @@ impl Work {
     /// HKDF-Extract of the text with the key as salt, into the digest.
     fn extract(&mut self, kdf: bool) {
         if kdf {
-            kdf::hkdf_extract::<KdfSha256>(
+            kdf::hkdf_extract::<Sha256>(
                 Some(black_box(&self.key)),
                 black_box(&self.text),
                 &mut self.digest,
@@ -159,7 +148,7 @@ impl Work {
     /// HKDF-Expand of the key with the info, into the expanded output.
     fn expand(&mut self, kdf: bool) {
         if kdf {
-            kdf::hkdf_expand::<KdfSha256>(
+            kdf::hkdf_expand::<Sha256>(
                 black_box(&self.key),
                 black_box(&self.info),
                 &mut self.expanded,
@@ -180,7 +169,7 @@ impl Work {
     /// expanded output.
     fn label(&mut self, kdf: bool) {
         if kdf {
-            kdf::expand_label::<KdfSha256>(
+            kdf::expand_label::<Sha256>(
                 black_box(&self.key),
                 black_box(&self.label),
                 black_box(&self.context),
@@ -271,26 +260,26 @@ fn kdf_schedule(shared: &[u8], transcript: &[u8; 32]) -> ScheduleOutput {
     let mut key = [0; 16];
     let mut iv = [0; 12];
     let mut verify = [0; 32];
-    schedule::early_secret::<KdfSha256>(None, &mut early);
-    schedule::handshake_secret::<KdfSha256>(&early, Some(shared), &mut handshake).unwrap();
-    schedule::schedule_secret::<KdfSha256>(
+    schedule::early_secret::<Sha256>(None, &mut early);
+    schedule::handshake_secret::<Sha256>(&early, Some(shared), &mut handshake).unwrap();
+    schedule::schedule_secret::<Sha256>(
         &handshake,
         schedule::ScheduleLabel::ClientHandshakeTraffic,
         transcript,
         &mut traffic,
     )
     .unwrap();
-    schedule::master_secret::<KdfSha256>(&handshake, &mut master).unwrap();
-    schedule::schedule_secret::<KdfSha256>(
+    schedule::master_secret::<Sha256>(&handshake, &mut master).unwrap();
+    schedule::schedule_secret::<Sha256>(
         &master,
         schedule::ScheduleLabel::ClientApplicationTraffic,
         transcript,
         &mut application,
     )
     .unwrap();
-    schedule::traffic_key::<KdfSha256>(&application, &mut key).unwrap();
-    schedule::traffic_iv::<KdfSha256>(&application, &mut iv).unwrap();
-    schedule::verify_data::<KdfSha256>(&traffic, transcript, &mut verify).unwrap();
+    schedule::traffic_key::<Sha256>(&application, &mut key).unwrap();
+    schedule::traffic_iv::<Sha256>(&application, &mut iv).unwrap();
+    schedule::verify_data::<Sha256>(&traffic, transcript, &mut verify).unwrap();
     (traffic, application, key, iv, verify)
 }
 
@@ -322,8 +311,9 @@ fn main() {
 #[divan::bench]
 fn rsa_pss_verify(bencher: Bencher<'_, '_>) {
     let (public, message, signature) = rsa_pss_vector();
-    Bench::new(bencher)
-        .run(|| RsaPssSha256::verify(&public, black_box(&message), &signature).unwrap());
+    Bench::new(bencher).run(|| {
+        RsaPssSha256::verify_signature(&public, black_box(&message), &signature).unwrap();
+    });
 }
 
 #[divan::bench]
@@ -366,18 +356,20 @@ fn ring_sealed<T: RingAead, const N: usize>() -> ([u8; N], aead::Tag) {
 
 #[divan::bench(types = [Aes128Gcm, Aes256Gcm, ChaCha20Poly1305], consts = [64, 1350, 16384])]
 fn seal<T: RingAead, const N: usize>(bencher: Bencher<'_, '_>) {
-    let key = T::new(&vec![1; T::KEY]).unwrap();
+    let key = T::new_from_slice(&vec![1; T::KEY]).unwrap();
     // The same key, nonce and data give ring's bytes.
     let (expected, expected_tag) = ring_sealed::<T, N>();
     let mut data = [0; N];
     let mut tag = [0; 16];
-    key.seal(&[0; 12], b"header", &mut data, &mut tag).unwrap();
+    key.encrypt_in_place_detached(&[0; 12], b"header", &mut data, &mut tag)
+        .unwrap();
     assert!(data == expected && tag == expected_tag.as_ref());
     Bench::new(bencher).steady_state().bytes(N).run_with(
         || [0; N],
         |mut data| {
             let mut tag = [0; 16];
-            key.seal(&[0; 12], b"header", &mut data, &mut tag).unwrap();
+            key.encrypt_in_place_detached(&[0; 12], b"header", &mut data, &mut tag)
+                .unwrap();
             (data, tag)
         },
     );
@@ -403,14 +395,15 @@ fn ring_seal<T: RingAead, const N: usize>(bencher: Bencher<'_, '_>) {
 
 #[divan::bench(types = [Aes128Gcm, Aes256Gcm, ChaCha20Poly1305], consts = [64, 1350, 16384])]
 fn open<T: RingAead, const N: usize>(bencher: Bencher<'_, '_>) {
-    let key = T::new(&vec![1; T::KEY]).unwrap();
+    let key = T::new_from_slice(&vec![1; T::KEY]).unwrap();
     let (data, tag) = ring_sealed::<T, N>();
     let tag: [u8; 16] = tag.as_ref().try_into().unwrap();
     // Opening checks the tag, so every call does the whole work.
     Bench::new(bencher).steady_state().bytes(N).run_with(
         || data,
         |mut data| {
-            key.open(&[0; 12], b"header", &mut data, &tag).unwrap();
+            key.decrypt_in_place_detached(&[0; 12], b"header", &mut data, &tag)
+                .unwrap();
             data
         },
     );
@@ -505,12 +498,16 @@ fn ring_hkdf_expand(bencher: Bencher<'_, '_>) {
 
 #[divan::bench(types = [X25519, P256, P384, X25519MlKem768])]
 fn exchange<T: KeyExchange>(bencher: Bencher<'_, '_>) {
+    let mut offer = vec![0; T::SHARE];
+    let mut answer = vec![0; T::REPLY];
+    let mut shared = vec![0; T::SECRET];
+    let mut finished = vec![0; T::SECRET];
     Bench::new(bencher).run(|| {
-        let mut random = |out: &mut [u8]| out.fill(42);
-        let (secret, offer) = T::offer(&mut random);
-        let (answer, shared) = T::answer(&mut random, offer.as_ref()).unwrap();
-        let finished = T::finish(&secret, answer.as_ref()).unwrap();
-        assert!(shared.as_ref() == finished.as_ref(), "both sides agree");
+        let mut random = FillRandom(42);
+        let secret = T::start(&mut random, &mut offer).unwrap();
+        T::start_and_complete(&mut random, &offer, &mut answer, &mut shared).unwrap();
+        T::complete(&secret, &answer, &mut finished).unwrap();
+        assert!(shared == finished, "both sides agree");
     });
 }
 
@@ -546,18 +543,13 @@ fn ecdsa_sign(bencher: Bencher<'_, '_>) {
     let public = key.verifying_key().to_sec1_point(false);
     Bench::new(bencher).run(|| {
         let mut out = [0; 72];
-        let len = EcdsaP256Sha256::sign(
-            &key,
-            &mut |_: &mut [u8]| {},
-            black_box(b"message"),
-            &mut out,
-        )
-        .unwrap();
+        let len = EcdsaP256Sha256::sign(&key, &mut FillRandom(0), black_box(b"message"), &mut out)
+            .unwrap();
         (out, len)
     });
     let mut out = [0; 72];
-    let len = EcdsaP256Sha256::sign(&key, &mut |_: &mut [u8]| {}, b"message", &mut out).unwrap();
-    EcdsaP256Sha256::verify(public.as_bytes(), b"message", &out[..len])
+    let len = EcdsaP256Sha256::sign(&key, &mut FillRandom(0), b"message", &mut out).unwrap();
+    EcdsaP256Sha256::verify_signature(public.as_bytes(), b"message", &out[..len])
         .expect("the signature verifies");
 }
 
@@ -583,9 +575,10 @@ fn ecdsa_verify(bencher: Bencher<'_, '_>) {
     let key = EcdsaP256Sha256::private(&[1; 32]).unwrap();
     let public = key.verifying_key().to_sec1_point(false);
     let mut out = [0; 72];
-    let len = EcdsaP256Sha256::sign(&key, &mut |_: &mut [u8]| {}, b"message", &mut out).unwrap();
+    let len = EcdsaP256Sha256::sign(&key, &mut FillRandom(0), b"message", &mut out).unwrap();
     Bench::new(bencher).run(|| {
-        EcdsaP256Sha256::verify(public.as_bytes(), black_box(b"message"), &out[..len]).unwrap();
+        EcdsaP256Sha256::verify_signature(public.as_bytes(), black_box(b"message"), &out[..len])
+            .unwrap();
     });
 }
 
@@ -594,7 +587,7 @@ fn ring_ecdsa_verify(bencher: Bencher<'_, '_>) {
     let key = EcdsaP256Sha256::private(&[1; 32]).unwrap();
     let public = key.verifying_key().to_sec1_point(false);
     let mut out = [0; 72];
-    let len = EcdsaP256Sha256::sign(&key, &mut |_: &mut [u8]| {}, b"message", &mut out).unwrap();
+    let len = EcdsaP256Sha256::sign(&key, &mut FillRandom(0), b"message", &mut out).unwrap();
     let key =
         signature::UnparsedPublicKey::new(&signature::ECDSA_P256_SHA256_ASN1, public.as_bytes());
     Bench::new(bencher).run(|| key.verify(black_box(b"message"), &out[..len]).unwrap());
@@ -605,7 +598,7 @@ fn ed25519_verify(bencher: Bencher<'_, '_>) {
     let key = signature::Ed25519KeyPair::from_seed_unchecked(&[1; 32]).unwrap();
     let signed = key.sign(b"message");
     Bench::new(bencher).run(|| {
-        Ed25519::verify(
+        Ed25519::verify_signature(
             key.public_key().as_ref(),
             black_box(b"message"),
             signed.as_ref(),

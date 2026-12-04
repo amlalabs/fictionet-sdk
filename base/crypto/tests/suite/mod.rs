@@ -1,6 +1,7 @@
 mod aead;
 mod hash;
 mod kx;
+mod provider;
 mod rfc8448;
 mod rfc9001;
 mod rfc9369;

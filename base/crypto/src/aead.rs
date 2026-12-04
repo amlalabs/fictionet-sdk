@@ -1,51 +1,16 @@
-use crate::Error;
 use aes::cipher::{BlockCipherEncrypt, KeyInit};
 use aes_gcm::aead::AeadInOut;
 use chacha20::cipher::{KeyIvInit, StreamCipherCore};
+use fictionet_crypto_traits::{Aead, Error};
 
-/// An AEAD cipher with a 12-byte nonce and a 16-byte tag, keyed and ready
-/// to seal and open records.
-pub trait Aead: Clone {
-    /// The key length in bytes.
-    const KEY: usize;
-    /// Makes the cipher for `key`.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Length`] when `key` is not `KEY` bytes long.
-    fn new(key: &[u8]) -> Result<Self, Error>;
-    /// Encrypts `data` in place and writes the tag that authenticates it and
-    /// `aad` into `tag`.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Length`] when `data` is longer than the cipher can encrypt
-    /// under one nonce.
-    fn seal(
-        &self,
-        nonce: &[u8; 12],
-        aad: &[u8],
-        data: &mut [u8],
-        tag: &mut [u8; 16],
-    ) -> Result<(), Error>;
-    /// Checks `tag` against `data` and `aad`, then decrypts `data` in place.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Tag`] when the tag does not authenticate them.
-    fn open(
-        &self,
-        nonce: &[u8; 12],
-        aad: &[u8],
-        data: &mut [u8],
-        tag: &[u8; 16],
-    ) -> Result<(), Error>;
+/// QUIC header protection (RFC 9001 section 5.4).
+pub trait HeaderProtection {
     /// Returns the QUIC header protection mask (RFC 9001 section 5.4) made
     /// from header protection key `key` and the ciphertext `sample`.
     ///
     /// # Errors
     ///
-    /// [`Error::Length`] when `key` is not `KEY` bytes long.
+    /// [`Error::Length`] when `key` does not match the cipher's key length.
     fn header_mask(key: &[u8], sample: &[u8; 16]) -> Result<[u8; 5], Error>;
 }
 
@@ -58,39 +23,41 @@ macro_rules! aead {
         impl Aead for $name {
             const KEY: usize = $key;
 
-            fn new(key: &[u8]) -> Result<Self, Error> {
+            fn new_from_slice(key: &[u8]) -> Result<Self, Error> {
                 <$cipher>::new_from_slice(key)
                     .map(Self)
                     .map_err(|_| Error::Length)
             }
 
-            fn seal(
+            fn encrypt_in_place_detached(
                 &self,
                 nonce: &[u8; 12],
                 aad: &[u8],
-                data: &mut [u8],
+                buffer: &mut [u8],
                 tag: &mut [u8; 16],
             ) -> Result<(), Error> {
                 let value = self
                     .0
-                    .encrypt_inout_detached(nonce.into(), aad, data.into())
+                    .encrypt_inout_detached(nonce.into(), aad, buffer.into())
                     .map_err(|_| Error::Length)?;
                 *tag = value.into();
                 Ok(())
             }
 
-            fn open(
+            fn decrypt_in_place_detached(
                 &self,
                 nonce: &[u8; 12],
                 aad: &[u8],
-                data: &mut [u8],
+                buffer: &mut [u8],
                 tag: &[u8; 16],
             ) -> Result<(), Error> {
                 self.0
-                    .decrypt_inout_detached(nonce.into(), aad, data.into(), tag.into())
+                    .decrypt_inout_detached(nonce.into(), aad, buffer.into(), tag.into())
                     .map_err(|_| Error::Tag)
             }
+        }
 
+        impl HeaderProtection for $name {
             fn header_mask(key: &[u8], sample: &[u8; 16]) -> Result<[u8; 5], Error> {
                 $mask(key, sample)
             }

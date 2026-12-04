@@ -1,22 +1,9 @@
-use crate::{Error, Random};
+use fictionet_crypto_traits::{Error, Random, SignatureVerifier};
 use p256::ecdsa::signature::{Signer, Verifier};
 use rsa::{RsaPublicKey, pkcs1::DecodeRsaPublicKey, traits::PublicKeyParts};
 
-/// A signature scheme that can check signatures.
-pub trait Signature {
-    /// Checks that `signature` is a valid signature of `message` under the
-    /// encoded public key `public`.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Key`] or [`Error::Length`] when `public` cannot be decoded
-    /// or is not acceptable, and [`Error::Signature`] when `signature`
-    /// cannot be decoded or does not verify.
-    fn verify(public: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error>;
-}
-
 /// A signature scheme that can also make signatures.
-pub trait Sign: Signature {
+pub trait Sign: SignatureVerifier {
     /// A decoded private key.
     type Private: Clone;
     /// Decodes a private key from its raw bytes.
@@ -48,10 +35,14 @@ macro_rules! ecdsa {
         #[derive(Clone, Copy)]
         pub struct $name;
 
-        impl Signature for $name {
-            fn verify(public: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error> {
-                let key =
-                    $curve::ecdsa::VerifyingKey::from_sec1_bytes(public).map_err(|_| Error::Key)?;
+        impl SignatureVerifier for $name {
+            fn verify_signature(
+                public_key: &[u8],
+                message: &[u8],
+                signature: &[u8],
+            ) -> Result<(), Error> {
+                let key = $curve::ecdsa::VerifyingKey::from_sec1_bytes(public_key)
+                    .map_err(|_| Error::Key)?;
                 let signature =
                     $curve::ecdsa::Signature::from_der(signature).map_err(|_| Error::Signature)?;
                 key.verify(message, &signature)
@@ -110,9 +101,9 @@ ecdsa!(
 #[derive(Clone, Copy)]
 pub struct Ed25519;
 
-impl Signature for Ed25519 {
-    fn verify(public: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error> {
-        let public = public.try_into().map_err(|_| Error::Length)?;
+impl SignatureVerifier for Ed25519 {
+    fn verify_signature(public_key: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error> {
+        let public = public_key.try_into().map_err(|_| Error::Key)?;
         let key = ed25519_dalek::VerifyingKey::from_bytes(public).map_err(|_| Error::Key)?;
         let signature =
             ed25519_dalek::Signature::from_slice(signature).map_err(|_| Error::Signature)?;
@@ -153,10 +144,14 @@ macro_rules! rsa {
         #[derive(Clone, Copy)]
         pub struct $name;
 
-        impl Signature for $name {
-            fn verify(public: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error> {
+        impl SignatureVerifier for $name {
+            fn verify_signature(
+                public_key: &[u8],
+                message: &[u8],
+                signature: &[u8],
+            ) -> Result<(), Error> {
                 use rsa::signature::Verifier;
-                let key = RsaPublicKey::from_pkcs1_der(public).map_err(|_| Error::Key)?;
+                let key = RsaPublicKey::from_pkcs1_der(public_key).map_err(|_| Error::Key)?;
                 if key.n().bits() < 2048 {
                     return Err(Error::Key);
                 }

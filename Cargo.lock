@@ -946,6 +946,7 @@ dependencies = [
  "divan",
  "ed25519-dalek",
  "fictionet-bench-support",
+ "fictionet-crypto-traits",
  "fictionet-kdf",
  "hkdf",
  "hmac",
@@ -956,6 +957,13 @@ dependencies = [
  "rsa",
  "sha2 0.11.1",
  "x25519-dalek",
+]
+
+[[package]]
+name = "fictionet-crypto-traits"
+version = "0.1.0"
+dependencies = [
+ "fictionet-kdf",
 ]
 
 [[package]]

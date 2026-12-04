@@ -2,7 +2,7 @@
 //! (RFC 8439, the GCM specification, NIST SP 800-38A and RFC 9001), with
 //! their tag checks and clones.
 
-use fictionet_crypto::{Aead, Aes128Gcm, Aes256Gcm, ChaCha20Poly1305, Error};
+use fictionet_crypto::{Aead, Aes128Gcm, Aes256Gcm, ChaCha20Poly1305, Error, HeaderProtection};
 
 #[test]
 fn published_chacha_decryption() {
@@ -46,14 +46,15 @@ fn vector<A: Aead>(
     cipher: &[u8],
     expected_tag: &[u8],
 ) {
-    let key = A::new(key).unwrap();
+    let key = A::new_from_slice(key).unwrap();
     let mut data = plain.to_vec();
     let mut tag = [0; 16];
-    key.seal(nonce, aad, &mut data, &mut tag).unwrap();
+    key.encrypt_in_place_detached(nonce, aad, &mut data, &mut tag)
+        .unwrap();
     assert_eq!(data, cipher);
     assert_eq!(tag.as_ref(), expected_tag);
     let mut data = cipher.to_vec();
-    key.open(nonce, aad, &mut data, &expected_tag.try_into().unwrap())
+    key.decrypt_in_place_detached(nonce, aad, &mut data, &expected_tag.try_into().unwrap())
         .unwrap();
     assert_eq!(data, plain);
 }
@@ -139,39 +140,48 @@ fn chacha_header_protection_accepts_every_counter_boundary() {
     }
 }
 
-fn properties<A: Aead>() {
+fn properties<A: Aead + HeaderProtection + Clone>() {
     for len in [0, A::KEY - 1, A::KEY + 1] {
-        assert!(matches!(A::new(&vec![0; len]), Err(Error::Length)));
+        assert!(matches!(
+            A::new_from_slice(&vec![0; len]),
+            Err(Error::Length)
+        ));
         assert_eq!(A::header_mask(&vec![0; len], &[0; 16]), Err(Error::Length));
     }
-    let key = A::new(&vec![1; A::KEY]).unwrap();
+    let key = A::new_from_slice(&vec![1; A::KEY]).unwrap();
     for len in [0, 1, 15, 16, 17, 64, 1350, 16384] {
         let plain = vec![0x5a; len];
         let aad = b"authenticated header";
         let nonce = [0xa5; 12];
         let mut ciphertext = plain.clone();
         let mut tag = [0; 16];
-        key.seal(&nonce, aad, &mut ciphertext, &mut tag).unwrap();
+        key.encrypt_in_place_detached(&nonce, aad, &mut ciphertext, &mut tag)
+            .unwrap();
         let mut again = plain.clone();
         let mut again_tag = [0; 16];
         key.clone()
-            .seal(&nonce, aad, &mut again, &mut again_tag)
+            .encrypt_in_place_detached(&nonce, aad, &mut again, &mut again_tag)
             .unwrap();
         assert_eq!((again, again_tag), (ciphertext.clone(), tag));
         let mut opened = ciphertext.clone();
-        key.clone().open(&nonce, aad, &mut opened, &tag).unwrap();
+        key.clone()
+            .decrypt_in_place_detached(&nonce, aad, &mut opened, &tag)
+            .unwrap();
         assert_eq!(opened, plain);
         // Each position in each authenticated input is independently changed.
         for i in 0..ciphertext.len() {
             let mut changed = ciphertext.clone();
             changed[i] ^= 1;
-            assert_eq!(key.open(&nonce, aad, &mut changed, &tag), Err(Error::Tag));
+            assert_eq!(
+                key.decrypt_in_place_detached(&nonce, aad, &mut changed, &tag),
+                Err(Error::Tag)
+            );
         }
         for i in 0..tag.len() {
             let mut changed = tag;
             changed[i] ^= 1;
             assert_eq!(
-                key.open(&nonce, aad, &mut ciphertext.clone(), &changed),
+                key.decrypt_in_place_detached(&nonce, aad, &mut ciphertext.clone(), &changed),
                 Err(Error::Tag)
             );
         }
@@ -179,7 +189,7 @@ fn properties<A: Aead>() {
             let mut changed = nonce;
             changed[i] ^= 1;
             assert_eq!(
-                key.open(&changed, aad, &mut ciphertext.clone(), &tag),
+                key.decrypt_in_place_detached(&changed, aad, &mut ciphertext.clone(), &tag),
                 Err(Error::Tag)
             );
         }
@@ -187,7 +197,7 @@ fn properties<A: Aead>() {
             let mut changed = *aad;
             changed[i] ^= 1;
             assert_eq!(
-                key.open(&nonce, &changed, &mut ciphertext.clone(), &tag),
+                key.decrypt_in_place_detached(&nonce, &changed, &mut ciphertext.clone(), &tag),
                 Err(Error::Tag)
             );
         }

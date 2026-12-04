@@ -2,7 +2,7 @@
 
 use divan::{Bencher, black_box};
 use fictionet_bench_support::Bench;
-use fictionet_crypto::{Ed25519, Sign, Signature};
+use fictionet_crypto::{Ed25519, Random, Sign, SignatureVerifier};
 use fictionet_proto_jose::{
     JsonBase64, JsonLimits, Recipient, Verification, VerifyEd25519, Workspace, decode_jws,
     encode_jws, encode_signing_input, verify_jwt,
@@ -21,10 +21,18 @@ struct Verifier;
 
 impl VerifyEd25519 for Verifier {
     fn verify(public_key: &[u8; 32], message: &[u8], signature: &[u8; 64]) -> Verification {
-        match Ed25519::verify(public_key, message, signature) {
+        match Ed25519::verify_signature(public_key, message, signature) {
             Ok(()) => Verification::Valid,
             Err(_) => Verification::Invalid,
         }
+    }
+}
+
+struct UnusedRandom;
+
+impl Random for UnusedRandom {
+    fn fill(&mut self, out: &mut [u8]) {
+        out.fill(0);
     }
 }
 
@@ -65,7 +73,7 @@ fn jwt_verify(bencher: Bencher<'_, '_>) {
     let mut signature = [0; 64];
     let n = encode_signing_input::<JsonBase64>(HEADER, CLAIMS, &mut wire).unwrap();
     // Ed25519 signing is deterministic and does not draw randomness.
-    let mut unused_random = |bytes: &mut [u8]| bytes.fill(0);
+    let mut unused_random = UnusedRandom;
     let signed =
         Ed25519::sign(&signing_key, &mut unused_random, &wire[..n], &mut signature).unwrap();
     assert_eq!(signed, signature.len());
