@@ -18,7 +18,6 @@ private def alternateExponent : Slice U8 :=
   Slice.from (charOctets exponentText) (by simp [charOctets, exponentText]; scalar_tac)
 
 set_option exponentiation.threshold 1200 in
-set_option maxRecDepth 2500 in
 /-- An uppercase exponent marker, plus sign, and leading exponent zero
 decode to the exact normalized decimal for minus one hundred twenty-five. -/
 example : ∃ document : fictionet_proto_json.Document 1#usize,

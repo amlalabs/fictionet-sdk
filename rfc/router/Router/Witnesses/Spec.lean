@@ -4,7 +4,6 @@ section
 
 namespace FictionetSpec.Router.AuditR3Witnesses
 open FictionetSpec.Ip
-set_option maxRecDepth 8192
 theorem r3Cfg_valid : r3Cfg.Valid where
   ports_nonempty := by simp [r3Cfg]
   routes4_ok := by simp [r3Cfg]
@@ -179,7 +178,6 @@ section
 
 namespace FictionetSpec.Router.Satisfiable
 open FictionetSpec.Ip FictionetSpec.Ip.RfcExamples
-set_option maxRecDepth 8192
 /- RFC text (verbatim):
 RFC 1812 5.2.4.3:
            For example, if a packet's IP Destination Address is

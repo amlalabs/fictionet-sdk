@@ -199,7 +199,6 @@ example (facts : CertFacts) (certificate : Bytes)
   exact ⟨fun scheme => valid Sig.rsaPssRsaeSha384 .sha384 false scheme rfl,
     fun scheme => valid Sig.rsaPssRsaeSha512 .sha512 false scheme rfl⟩
 
-set_option maxRecDepth 4096 in
 /-- RFC 7250 Appendix A, Figures 9 and 10: all 162 octets of the
 raw RSA SubjectPublicKeyInfo, with the 1024-bit modulus and exponent 65537. -/
 example :

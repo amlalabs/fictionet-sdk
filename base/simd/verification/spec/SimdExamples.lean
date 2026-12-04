@@ -107,7 +107,6 @@ private theorem word_bytes (word : BitVec 32) :
     rw [BitVec.toLEBytes, ite_eq_right (show ¬ (0 : Nat) > 0 by decide)]
   rfl
 
-set_option maxRecDepth 4096 in
 /-- A left shift moves bytes within each word and drops each word's high byte. -/
 theorem independent_word_shift :
     plain.shl32 8#u32 words ⦃ out => (lanes out).toList = [0#8, 1#8, 2#8, 3#8, 0#8, 5#8, 6#8, 7#8] ⦄ := by
@@ -117,7 +116,6 @@ theorem independent_word_shift :
   simp only [Lanes.shl32, Lanes.mapWords, word_bytes]
   decide +kernel
 
-set_option maxRecDepth 4096 in
 /-- A right shift by the word width yields zero in every lane. -/
 theorem shift_full_word_width :
     plain.shr32 32#u32 words ⦃ out => (lanes out).toList = List.replicate 8 0#8 ⦄ := by
@@ -135,12 +133,11 @@ theorem pack_high_bits :
   rw [h]
   decide
 
-set_option maxRecDepth 4096 in
 /-- The least significant set bit of 6 is bit 1. -/
 theorem locate_lowest_bit : plain.lowest 6#u64 ⦃ out => out.val = 1 ⦄ := by
   apply WP.spec_mono (lowest_spec _ (by decide))
   intro out h
   rw [h]
-  decide
+  decide +kernel
 
 end SimdExamples

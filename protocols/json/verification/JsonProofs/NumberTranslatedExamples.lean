@@ -48,7 +48,6 @@ private def scientificToken : Slice U8 :=
     (by simp; scalar_tac)
 
 set_option exponentiation.threshold 1200 in
-set_option maxRecDepth 2500 in
 /-- The actual translated scanner gives -1.25e-3 its exact decimal and
 stops before the closing array bracket. -/
 example : ∃ number,

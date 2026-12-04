@@ -374,10 +374,10 @@ abbrev Interface6Valid (iface : Interface6) : Prop :=
   (∀ a ∈ iface.groups, MulticastAssignment6 a) ∧
   (∀ p ∈ iface.routerSubnets, ∃ a ∈ iface.anycast, network p = .v6 a)
 
-set_option synthInstance.maxSize 512 in
 instance (iface : Interface6) : Decidable (Interface6Valid iface) := by
   unfold Interface6Valid
-  infer_instance
+  -- One search per conjunct.
+  exact instDecidableAnd (dq := instDecidableAnd (dq := instDecidableAnd))
 
 /-- RFC 4291 2.8: a host or router with per-interface ownership. -/
 structure Node6 where
@@ -393,7 +393,6 @@ abbrev Node6Valid (node : Node6) : Prop :=
     (iface.loopback = true → iface.physical = false) ∧
     (node.router = false → iface.routerSubnets = []))
 
-set_option synthInstance.maxSize 512 in
 instance (node : Node6) : Decidable (Node6Valid node) := by
   unfold Node6Valid
   infer_instance

@@ -15,7 +15,6 @@ operations.
 
 namespace Asn1Spec.Work
 
-set_option maxRecDepth 2048
 /- States no RFC rule: work bound or proof helper about the spec functions. -/
 def tagNumber : Bytes → Nat
   | [] => 1

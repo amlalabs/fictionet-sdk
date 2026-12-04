@@ -16682,6 +16682,15 @@ private theorem head_from_lines (server : Bool) (start : Bytes) (ls : List Bytes
     exact Lines.cons (hl l (by simp)).1 (hl l (by simp)).2 (Or.inl rfl)
       (ih (fun l hl' => hl l (by simp [hl'])))
 
+/-- `head_from_lines` for octets written out whole: the octets equal the
+split form, which evaluation checks. -/
+private theorem head_from_lines_of_eq (server : Bool) (start : Bytes) (ls : List Bytes)
+    (body raw : Bytes) (hs : start ≠ []) (hlf : bLF ∉ start)
+    (hl : ∀ l ∈ ls, l ≠ [] ∧ bLF ∉ l)
+    (hraw : start ++ CRLF ++ joinLines ls ++ CRLF ++ body = raw) :
+    HeadSplit strictChoices server raw start ls body :=
+  hraw ▸ head_from_lines server start ls body hs hlf hl
+
 private def helloRequest : Request :=
   ⟨str "GET", .origin (str "/hello.txt") none, http11,
     [⟨str "User-Agent", str "curl/7.64.1"⟩, ⟨str "Host", str "www.example.com"⟩,
@@ -16761,7 +16770,6 @@ example : RecvRequest bigLimits strictChoices
     simp only [ContentLength, show combinedValue helloRequest.headers (str "Content-Length") = none by decide]
   · intro others h; cases h
 
-set_option maxRecDepth 4096 in
 /-- RFC 9110 3.9: decode the complete response octets and consume exactly
 the declared content, including its trailing CRLF. -/
 example : RecvResponse strictChoices (str "GET")
@@ -16771,8 +16779,8 @@ example : RecvResponse strictChoices (str "GET")
     ⟨http11, 200, str "OK"⟩, .length 51, some [],
     ?_, ?_, ?_,
     rfl, rfl, rfl, ?_, ⟨0, ?_⟩, rfl, ?_⟩
-  · apply head_from_lines false (str "HTTP/1.1 200 OK")
-      (exampleLines helloResponse.headers) helloResponse.content <;> decide
+  · apply head_from_lines_of_eq false (str "HTTP/1.1 200 OK")
+      (exampleLines helloResponse.headers) helloResponse.content <;> decide +kernel
   · exact ⟨⟨⟨by decide, by decide⟩, by decide,
       Or.inr (repMin1_oneOf _ (str "OK") (by decide) (by decide))⟩,
       Or.inl ⟨_, ⟨by decide, rfl⟩, rfl⟩⟩
@@ -16844,7 +16852,6 @@ private theorem recipient_without_comma {p : Lang} {raw : Bytes} {es : List Byte
     · exact False.elim (hn rfl)
     · exact hopt
 
-set_option maxRecDepth 4096 in
 /-- RFC 9110 15.5.22: decode the literal 426 response, preserving the
 required Upgrade, its Connection option and exactly 53 content octets. -/
 example : RecvResponse strictChoices (str "GET")
@@ -16853,8 +16860,8 @@ example : RecvResponse strictChoices (str "GET")
   refine ⟨str "HTTP/1.1 426 Upgrade Required", exampleLines upgradeRequiredResponse.headers,
     upgradeRequiredResponse.content, ⟨http11, 426, str "Upgrade Required"⟩, .length 53, some [],
     ?_, ?_, ?_, rfl, rfl, rfl, ?_, ⟨0, ?_⟩, rfl, ?_⟩
-  · apply head_from_lines false (str "HTTP/1.1 426 Upgrade Required")
-      (exampleLines upgradeRequiredResponse.headers) upgradeRequiredResponse.content <;> decide
+  · apply head_from_lines_of_eq false (str "HTTP/1.1 426 Upgrade Required")
+      (exampleLines upgradeRequiredResponse.headers) upgradeRequiredResponse.content <;> decide +kernel
   · exact ⟨⟨⟨by decide, by decide⟩, by decide,
       Or.inr (repMin1_oneOf _ (str "Upgrade Required") (by decide) (by decide))⟩,
       Or.inl ⟨_, ⟨by decide, rfl⟩, rfl⟩⟩

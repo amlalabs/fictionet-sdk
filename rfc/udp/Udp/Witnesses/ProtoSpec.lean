@@ -301,16 +301,13 @@ example : Receive { addrs := exAddrs, sourceInvalid := true } (layout exDatagram
     (.reject .invalidSource false false) :=
   rejectWithoutLogs rfl
 
-set_option maxRecDepth 4096 in
 /-- The worked datagram's header reads back, and a
 Length of seven is refused as RFC 768 Fields requires. -/
-example : decodeHeader (layout exDatagram 0x4A37) = .ok ⟨1234, 53, 11, 0x4A37⟩ := by rfl
+example : decodeHeader (layout exDatagram 0x4A37) = .ok ⟨1234, 53, 11, 0x4A37⟩ := by decide +kernel
 
-set_option maxRecDepth 4096 in
 example : decodeHeader [0x04, 0xD2, 0x00, 0x35, 0x00, 0x07, 0, 0] = .error .lengthBelowMinimum := by
-  rfl
+  decide +kernel
 
-set_option maxRecDepth 4096 in
 example : decodeHeader [0x04, 0xD2, 0x00, 0x35, 0x00, 0x0B, 0x4A] = .error .truncatedHeader := by
   rfl
 

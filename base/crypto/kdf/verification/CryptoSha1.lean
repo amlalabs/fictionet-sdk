@@ -440,7 +440,6 @@ theorem absorbs_full (m : Wire.Bytes) (x : U8) (h : Std.Array U32 5#usize)
   · simp only [show (0#usize : Usize).val = 0 from rfl, List.take_zero]
     rw [List.drop_of_length_le (by rw [hf, length_snoc]; omega)]
 
-set_option maxRecDepth 8000 in
 /-- `update`'s loop: the octets of `data` from `j` on, one at a time,
 compressing each block as it fills. -/
 theorem sha1_update_loop_spec (m : Wire.Bytes) (data : Slice U8) (h : Std.Array U32 5#usize)
@@ -849,7 +848,6 @@ theorem sha1_computes : sha1Hash.Computes CryptoSpec.sha1 := by
 
 /-! ## The RFC 6234 examples, through the translation -/
 
-set_option maxRecDepth 100000 in
 /-- RFC 6234 8.5, TEST1 ("abc") and TEST2_1, absorbed in two parts that split
 the second message across its first block. -/
 theorem sha1_rfc6234 :

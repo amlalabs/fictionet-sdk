@@ -144,16 +144,11 @@ theorem eq_concat_of_length {l : Bytes} {n : Nat} (h : l.length = n + 1) :
     · exact ⟨m, x, by rw [h1, List.concat_eq_append]⟩
   exact ⟨m, x, rfl, by simpa using h⟩
 
-set_option maxRecDepth 20000 in
-theorem and248 : ∀ b < 256, (b &&& 248) % 8 = 0 ∧ b &&& 248 < 256 := by decide
-set_option maxRecDepth 20000 in
-theorem and127or64 : ∀ b < 256, 64 ≤ (b &&& 127) ||| 64 ∧ (b &&& 127) ||| 64 < 128 := by decide
-set_option maxRecDepth 20000 in
-theorem and252 : ∀ b < 256, (b &&& 252) % 4 = 0 ∧ b &&& 252 < 256 := by decide
-set_option maxRecDepth 20000 in
-theorem or128 : ∀ b < 256, 128 ≤ b ||| 128 ∧ b ||| 128 < 256 := by decide
-set_option maxRecDepth 20000 in
-theorem and127 : ∀ b < 256, b &&& 127 = b % 128 := by decide
+theorem and248 : ∀ b < 256, (b &&& 248) % 8 = 0 ∧ b &&& 248 < 256 := by decide +kernel
+theorem and127or64 : ∀ b < 256, 64 ≤ (b &&& 127) ||| 64 ∧ (b &&& 127) ||| 64 < 128 := by decide +kernel
+theorem and252 : ∀ b < 256, (b &&& 252) % 4 = 0 ∧ b &&& 252 < 256 := by decide +kernel
+theorem or128 : ∀ b < 256, 128 ≤ b ||| 128 ∧ b ||| 128 < 256 := by decide +kernel
+theorem and127 : ∀ b < 256, b &&& 127 = b % 128 := by decide +kernel
 
 /-- RFC 7748 5: "the resulting integer is of the form 2^254 plus eight times a
 value between 0 and 2^251 - 1 (inclusive)". -/

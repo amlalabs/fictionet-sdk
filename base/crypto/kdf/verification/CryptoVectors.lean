@@ -44,7 +44,6 @@ theorem out_eq {r : Result (Slice U8)} {v w : Wire.Bytes} (h : r ⦃ s => s.val 
 
 /-! ## HMAC (RFC 4231 4.3, 4.7, 4.8) -/
 
-set_option maxRecDepth 100000
 
 /-- RFC 4231 4.3, test case 2: a key shorter than the output. -/
 theorem hmac_sha256_rfc4231_2 :

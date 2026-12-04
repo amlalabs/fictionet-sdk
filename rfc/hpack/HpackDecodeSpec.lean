@@ -569,7 +569,6 @@ checks of the existing relations and functions, not alternate decoding rules.
 
 namespace Examples
 
-set_option maxRecDepth 20000
 
 private def field (name value : String) : Field := ⟨ascii name, ascii value⟩
 private def decoded (name value : String) : Decoded := ⟨field name value, false⟩
@@ -609,7 +608,7 @@ example : HuffDecodes
       0xab, 0x27, 0x0f, 0xb5, 0x29, 0x1f, 0x95, 0x87, 0x31, 0x60, 0x65, 0xc0,
       0x03, 0xed, 0x4e, 0xe5, 0xb1, 0x06, 0x3d, 0x50, 0x07]
     (ascii "foo=ASDJKHQKBZXOQWEOPIUAXQWEOIU; max-age=3600; version=1") :=
-  ⟨List.replicate 2 true, by decide, by decide, by decide⟩
+  ⟨List.replicate 2 true, by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 /-- C.1.3: the octet-boundary integer. -/
 example : IntWire 8 0 42 [0x2a] := by decide

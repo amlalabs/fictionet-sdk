@@ -17,7 +17,6 @@ open Aeneas Aeneas.Std Result fictionet_proto_json
 def surrogateScalar (high low : Nat) : Nat :=
   65536 + (high - 55296) * 1024 + (low - 56320)
 
-set_option maxRecDepth 4096 in
 private theorem surrogate_pair_agrees (input : Slice U8) (start : Usize) (high : U32)
     (a b c d : Char) (rest : List Nat) (low : Nat) (scalar : Char)
     (wire : (input.val.drop start.val).map (·.val) = ['\\', 'u', a, b, c, d].map Char.toNat ++ rest)

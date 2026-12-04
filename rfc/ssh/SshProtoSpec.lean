@@ -8000,9 +8000,8 @@ RFC 4253 4.2:
    The maximum length of the string is 255 characters, including the
    Carriage Return and Line Feed.
 -/
-set_option maxRecDepth 20000 in
 example : (match recvClientIdent .lenient (nm "SSH-2.0-" ++ List.replicate 247 120) with
-    | .error .tooLong => true | _ => false) = true := by decide
+    | .error .tooLong => true | _ => false) = true := by decide +kernel
 
 /-! ## RFC 4253 §6 binary packet protocol -/
 

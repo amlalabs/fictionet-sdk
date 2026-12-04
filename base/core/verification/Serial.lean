@@ -202,7 +202,6 @@ theorem compare_spec (bits : U32) (hb : 0 < bits.val ∧ bits.val ≤ 64)
               have below : ¬ first.val - last.val < SerialArithmetic.half bits.val := by scalar_tac
               exact ⟨some .Undefined, rfl, by simp [comparison, SerialArithmetic.classify, vf, vl, he', fl, lf, above, below]⟩
 
-set_option maxRecDepth 4096 in
 theorem signed_distance_spec (bits : U32) (hb : 0 < bits.val ∧ bits.val ≤ 64)
     (first last : U64) :
     ∃ r, serial.signed_distance bits first last = ok r ∧
@@ -327,7 +326,6 @@ theorem quic_truncate_spec (number octets : U64) :
     · have hn := (ite_eq_right hw ▸ packet_window_spec octets)
       exact ⟨none, by simp only [hn, bind_ok], by simp [SerialArithmetic.Quic.truncate, hw]⟩
 
-set_option maxRecDepth 4096 in
 theorem decode_next_spec (next octets truncated : U64) :
     ∃ r, serial.decode_next next octets truncated = ok r ∧
       r.map (·.val) =

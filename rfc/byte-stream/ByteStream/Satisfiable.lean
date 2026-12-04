@@ -902,10 +902,6 @@ checked by the kernel (`decide`). The buffer has 8 slots and starts at offset
 
 namespace Runs
 
--- The run results are tuples of up to four groups; deciding their equality
--- needs a larger instance search than the default.
-set_option synthInstance.maxSize 512
-
 /-- Keep the first copy and trim (the TCP choices). -/
 def keep : Bool × Bool := (false, false)
 /-- Refuse a conflict and refuse an overflow (QUIC's strict choices). -/
@@ -929,6 +925,11 @@ def reassemble : Option ((Option Bool × Option UInt8) × (Nat × List UInt8) ×
   let e ← Ring.rightEdge 8 m
   let w ← Ring.window 8 m
   pure ((r, held), (f₁, early), (f₂, out, f₃), (e, w))
+
+/-- Equality of `reassemble`'s first and third groups, so deciding the
+run's equality searches one level at a time. -/
+local instance : DecidableEq (Option Bool × Option UInt8) := inferInstance
+local instance : DecidableEq (Nat × List UInt8 × Nat) := inferInstance
 
 example : reassemble = some ((none, some 4), (100, []), (105, [1, 2, 3, 4, 5], 105), (113, 8)) := by decide
 

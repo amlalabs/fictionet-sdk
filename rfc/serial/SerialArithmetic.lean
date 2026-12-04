@@ -298,7 +298,6 @@ theorem twoBitExample :
     classify 2 0 2 = some .undefined ∧ classify 2 2 0 = some .undefined ∧
     classify 2 1 3 = some .undefined ∧ classify 2 3 1 = some .undefined := by decide
 
-set_option maxRecDepth 8192 in
 /-- RFC 1982 section 5.2: eight-bit additions, wrap ordering and nontransitivity. -/
 theorem eightBitExample :
     add 8 255 1 = some 0 ∧ add 8 100 100 = some 200 ∧ add 8 200 100 = some 44 ∧
@@ -308,7 +307,7 @@ theorem eightBitExample :
     classify 8 255 0 = some .less ∧ classify 8 255 100 = some .less ∧
     classify 8 200 0 = some .less ∧ classify 8 200 44 = some .less ∧
     classify 8 100 44 = some .greater ∧
-    (∀ n ∈ List.range 128, classify 8 n (n + 128) = some .undefined) := by decide
+    (∀ n ∈ List.range 128, classify 8 n (n + 128) = some .undefined) := by decide +kernel
 
 /-- RFC 1982 sections 3.1, 3.2 and 7: undefined addition is not modular addition;
 undefined comparison allows choices, but cannot establish equality. -/

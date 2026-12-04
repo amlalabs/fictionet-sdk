@@ -17,7 +17,6 @@ namespace Fictionet.Spec.Huffman.Work
 
 open Facts
 
-set_option maxRecDepth 16384
 
 def closed : Bool :=
   (List.range 256).all fun state => [false, true].all fun bit =>

@@ -113,7 +113,6 @@ example :
   simp only [UtcTimeContent, ValidDate]
   decide +kernel
 
-set_option maxRecDepth 2048 in
 /-- RFC 8410 section 10.3: the Ed25519 algorithm sequence has no parameters. -/
 example :
     Node.encode (.cons (Tag.univ 16) [.prim (Tag.univ 6) [0x2B, 0x65, 0x70]]) =
@@ -122,7 +121,7 @@ example :
     readLength [0x81, 0x05] = .error .lengthNotMinimal := by
   constructor
   · decide +kernel
-  · constructor <;> rfl
+  · constructor <;> simp [readLength, bigEndian]
 
 end Asn1Spec
 

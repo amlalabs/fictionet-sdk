@@ -153,7 +153,6 @@ private theorem authorized_jobs (api : Interface f) (r next : Resource f p) (s :
        exact subject_reply saved h)
     | split at h
 
-set_option maxHeartbeats 600000 in
 private theorem action_jobs (api : Interface f) (r next : Resource f p) (s : Stamp)
     (req : Request f) (reply : ResourceReply f)
     (h : resourceAction p api r s req = .ok (next, reply)) : JobUpdate r.jobs next.jobs := by

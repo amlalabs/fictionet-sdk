@@ -10,7 +10,6 @@ import all Init.Data.Repr
 namespace JsonProtoSpec
 
 set_option exponentiation.threshold 1200
-set_option maxRecDepth 2500
 
 private def sample : Value :=
   .object

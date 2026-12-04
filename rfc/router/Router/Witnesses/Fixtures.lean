@@ -40,7 +40,6 @@ namespace FictionetSpec.Router.AuditR3Witnesses
 
 open FictionetSpec.Ip
 
-set_option maxRecDepth 8192
 
 /-! ## Concrete router configuration -/
 
@@ -619,7 +618,6 @@ namespace FictionetSpec.Router.Satisfiable
 
 open FictionetSpec.Ip FictionetSpec.Ip.RfcExamples
 
-set_option maxRecDepth 8192
 
 /-! ## The router -/
 

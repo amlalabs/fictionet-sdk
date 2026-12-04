@@ -311,7 +311,6 @@ public def classChallengeOnInvocation : Except Error Name := do
     | throw .invalidInput
   return pending.location
 
-set_option maxRecDepth 4096 in
 public theorem person_call_challenges_then_holds : classChallengeOnInvocation = .ok 124 := by rfl
 
 /- States no RFC rule: test value or test helper. -/
@@ -345,7 +344,6 @@ public def unsignedProposalFetch : Except Error Error := do
   if !after.approvals.rows.isEmpty then throw .invalidInput
   return reason
 
-set_option maxRecDepth 4096 in
 public theorem unsigned_proposal_fetch_does_not_queue_approval :
     unsignedProposalFetch = .ok .invalidDocument := by rfl
 
@@ -363,7 +361,6 @@ public def repeatResourceTokenRequest : Except Error (Name × Name) := do
     retired ⟨25, 0, 110, 134⟩ issue | throw .invalidInput
   return (first.location, second.location)
 
-set_option maxRecDepth 4096 in
 public theorem redeemed_resource_token_can_queue_another_approval :
     repeatResourceTokenRequest = .ok (132, 134) := by rfl
 
@@ -397,10 +394,8 @@ public def execute (delivery : Delivery) : Except Error Result := do
     | throw .invalidInput
   return result
 
-set_option maxRecDepth 4096 in
 public theorem held_call_executes : execute .hold202 = .ok (.executed 72) := by rfl
 
-set_option maxRecDepth 4096 in
 public theorem retried_call_executes : execute .retry401 = .ok (.executed 72) := by rfl
 
 /- States no RFC rule: test value or test helper. -/
@@ -437,7 +432,6 @@ public def replay : Except Error Result := do
   | .failed error => throw error
   | _ => throw .invalidInput
 
-set_option maxRecDepth 4096 in
 public theorem replayed_grant_is_answered_from_retained_result :
     replay = .ok (.retained 72) := by rfl
 
@@ -459,10 +453,8 @@ private def retainedPresentation (delivery : Delivery)
 public def retainedReplay (delivery : Delivery) : Except Error Result :=
   retainedPresentation delivery pure
 
-set_option maxRecDepth 4096 in
 public theorem held_grant_replay_returns_result : retainedReplay .hold202 = .ok (.retained 72) := by rfl
 
-set_option maxRecDepth 4096 in
 public theorem retried_grant_replay_returns_result : retainedReplay .retry401 = .ok (.retained 72) := by rfl
 
 public def retainedWithReusedJti (delivery : Delivery) : Except Error Result :=
@@ -473,7 +465,6 @@ public def retainedWithReusedJti (delivery : Delivery) : Except Error Result :=
     if changed.common.ref ≠ claims.common.ref ∨ original.jose = second.jose then throw .invalidJwt
     return second
 
-set_option maxRecDepth 4096 in
 public theorem distinct_token_with_same_jti_cannot_recover_result :
     retainedWithReusedJti .hold202 = .error .gone ∧
     retainedWithReusedJti .retry401 = .error .gone := by
@@ -495,7 +486,6 @@ public def replayAfterRetention : Except Error Unit := do
   | .failed error => throw error
   | _ => pure ()
 
-set_option maxRecDepth 4096 in
 public theorem replay_stays_consumed_after_result_retention : replayAfterRetention = .error .gone := by rfl
 
 public def latePoll : Except Error Unit := do
@@ -507,7 +497,6 @@ public def latePoll : Except Error Unit := do
   let next ← signAgentRequest (config sender) 321 p.grant p.request
   requestError expired 321 next
 
-set_option maxRecDepth 4096 in
 public theorem expired_pending_url_retires : latePoll = .error .gone := by rfl
 
 public def revocation : Except Error Unit := do
@@ -521,7 +510,6 @@ public def revocation : Except Error Unit := do
     | throw .invalidInput
   requestError updated 27 p.request
 
-set_option maxRecDepth 4096 in
 public theorem resource_rejects_revoked_grant : revocation = .error .revokedJwt := by rfl
 
 public def wrongParameters : Except Error Unit := do
@@ -531,7 +519,6 @@ public def wrongParameters : Except Error Unit := do
   let request ← signAgentRequest (config sender) 27 p.grant changed
   requestError p.resourceState 27 request
 
-set_option maxRecDepth 4096 in
 public theorem retry_rejects_different_parameters : wrongParameters = .error .badParameters := by rfl
 
 -- The marker stands for a digest-valued parameter in the approved proposal.
@@ -563,7 +550,6 @@ public def retryAgainstDigestProposal (parameters : Name) : Except Error Unit :=
   let request ← signAgentRequest (config sender) 27 prepared.grant changed
   requestError prepared.resourceState 27 request digestFixture
 
-set_option maxRecDepth 4096 in
 public theorem retry_checks_the_approved_proposal :
     retryAgainstDigestProposal 72 = .ok () ∧
       retryAgainstDigestProposal 73 = .error .badParameters := by
@@ -575,7 +561,6 @@ public def checkExpiredGrant : Except Error Unit := do
   let poll ← signAgentRequest (config sender) expiry p.grant p.request
   requestError p.resourceState expiry poll
 
-set_option maxRecDepth 4096 in
 public theorem resource_rejects_grant_at_expiry : checkExpiredGrant = .error .expiredJwt := by rfl
 
 public def checkWrongAudience : Except Error Unit := do
@@ -586,7 +571,6 @@ public def checkWrongAudience : Except Error Unit := do
   let poll ← signAgentRequest (config sender) 27 token p.request
   requestError p.resourceState 27 poll
 
-set_option maxRecDepth 4096 in
 public theorem resource_rejects_grant_for_other_audience : checkWrongAudience = .error .wrongAudience := by rfl
 
 public def checkWrongSigningKey : Except Error Unit := do
@@ -594,7 +578,6 @@ public def checkWrongSigningKey : Except Error Unit := do
   let poll ← signAgentRequest (config otherSender) 27 p.grant p.request
   requestError p.resourceState 27 poll
 
-set_option maxRecDepth 4096 in
 public theorem resource_rejects_wrong_grant_proof_key : checkWrongSigningKey = .error .invalidSignature := by rfl
 
 public def revokedAgentRequest : Except Error Unit := do
@@ -612,7 +595,6 @@ public def revokedAgentRequest : Except Error Unit := do
     | throw .invalidInput
   throw error
 
-set_option maxRecDepth 4096 in
 public theorem person_server_rejects_revoked_agent : revokedAgentRequest = .error .revokedJwt := by rfl
 
 public def withdrawnApproval (cause : Withdrawal) : Except Error (Error × Error) := do
@@ -643,11 +625,9 @@ public def withdrawnApproval (cause : Withdrawal) : Except Error (Error × Error
     | throw .invalidInput
   return (reason, again)
 
-set_option maxRecDepth 4096 in
 public theorem renewed_agent_cannot_redeem_withdrawn_approval :
     withdrawnApproval .agentToken = .ok (.revokedAgentToken, .gone) := by rfl
 
-set_option maxRecDepth 4096 in
 public theorem withdrawn_resource_challenge_retires_pending_approval :
     withdrawnApproval .resourceToken = .ok (.revokedResourceToken, .gone) := by rfl
 
@@ -671,7 +651,6 @@ public def expiredChallengeAfterApproval : Except Error Error := do
     | throw .invalidInput
   return error
 
-set_option maxRecDepth 4096 in
 public theorem expired_challenge_gets_token_endpoint_error :
     expiredResourceChallenge = .ok .expiredResourceToken ∧
       expiredChallengeAfterApproval = .ok .expiredResourceToken := by
@@ -691,7 +670,6 @@ public def expiredPresentedAtIssue (audience : Name) : Except Error Error := do
     | throw .invalidInput
   return error
 
-set_option maxRecDepth 4096 in
 public theorem expired_presented_token_requires_other_checks_to_pass :
     expiredPresentedAtIssue resource = .ok .expiredPresentedToken ∧
       expiredPresentedAtIssue 31 = .ok .invalidPresentedToken := by
@@ -717,7 +695,6 @@ public def presentedExpiryWhileAwaitingConsent (delivery : Delivery) : Except Er
     | throw .invalidInput
   return (reason, again)
 
-set_option maxRecDepth 4096 in
 public theorem pending_approval_retires_when_presented_token_expires :
     presentedExpiryWhileAwaitingConsent .hold202 = .ok (.expiredPresentedToken, .gone) ∧
       presentedExpiryWhileAwaitingConsent .retry401 = .ok (.expiredPresentedToken, .gone) := by

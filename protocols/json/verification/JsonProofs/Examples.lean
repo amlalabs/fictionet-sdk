@@ -8,7 +8,6 @@ import all JsonProofs.InterfaceLexical
 
 namespace JsonProtoSpec
 set_option exponentiation.threshold 1200
-set_option maxRecDepth 2500
 
 private def limits : Limits := ⟨64, 2, 1, 4, 3⟩
 

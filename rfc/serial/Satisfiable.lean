@@ -717,7 +717,6 @@ theorem exhaustionRuns :
       (⟨some (quicLimit - 2), some (quicLimit - 3), true⟩, .statelessReset) := by
   decide
 
-set_option maxRecDepth 8192 in
 /-- Receiving: the first packet is processed, a repeat after protection
 removal is suppressed, a packet that fails authentication is neither, and the
 next number is processed. -/
@@ -729,7 +728,7 @@ theorem receiveRuns :
     (Receiver.receive ⟨some 0⟩ (fun _ => false) 1 1) =
       (⟨some 0⟩, ⟨some 1, false, true, false, false⟩) ∧
     (Receiver.receive ⟨some 0⟩ (fun _ => true) 1 1) =
-      (⟨some 1⟩, ⟨some 1, true, true, true, false⟩) := by decide
+      (⟨some 1⟩, ⟨some 1, true, true, true, false⟩) := by decide +kernel
 
 #print axioms machineImplementation
 #print axioms machineImplementations

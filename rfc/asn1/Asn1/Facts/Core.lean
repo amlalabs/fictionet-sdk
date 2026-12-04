@@ -5,7 +5,6 @@ section
 
 set_option autoImplicit false
 namespace Asn1Spec.Work
-set_option maxRecDepth 2048
 
 theorem prefix_short (bytes : Bytes) (count : Nat) :
     (bytes.take count).length < count ↔ bytes.length < count := by
@@ -163,7 +162,9 @@ theorem length_suffix {bytes rest : Bytes} {value : Nat}
           · cases read
           · split at read
             · cases read
-            · cases read; simp only [List.length_drop, List.length_cons]; omega
+            · simp only [Except.ok.injEq, Prod.mk.injEq] at read
+              obtain ⟨-, rfl⟩ := read
+              simp only [List.length_drop, List.length_cons]; omega
 
 theorem length_consumed {bytes rest : Bytes} {value : Nat}
     (read : readLength bytes = .ok (value, rest)) :
