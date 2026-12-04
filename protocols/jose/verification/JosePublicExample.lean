@@ -20,7 +20,7 @@ Runs of the shipped `verify_jws`, `verify_jwt`, `decode_jwk` and
 `decode_public_jwk` on the RFC 8037 A.1 key, for the RFC acceptance test.
 The JSON texts are decoded by the shipped decoder through `protocols/json`'s
 completeness theorem (`JsonRfc.decode_complete`), which needs each text to
-be I-JSON within the decoder's limits. Only `Acceptance.lean` imports this
+be I-JSON within the decoder's limits. Only `ProtoJoseAcceptance.lean` imports this
 module: the kernel computes the checks.
 -/
 

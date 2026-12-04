@@ -430,7 +430,7 @@ def waiting : nd.Entry := ⟨.Incomplete, Array.repeat 6#usize 0#u8, .No⟩
   Link.Arp.FlushOk => not covered
 
 /-! The envelope rules (`LinkProtoSpec`), moved out of the link codec's list on
-2026-11-24 when the link spec was split (`protocols/link/verification/Acceptance.lean`
+2026-11-24 when the link spec was split (`protocols/link/verification/ProtoLinkAcceptance.lean`
 gives each one's reason). `link_meets_rfc` reaches the first five through
 `core/verification/rfc-form/RfcFormLinkCalls.lean`, which this test does not
 unfold, so none is covered here: `EncodesInEthernet`, `EthFrameOk` and

@@ -169,11 +169,10 @@ and every Lean package that requires it.
   refines `Eth.HandsUp`; `Link.nothing_not_receive`: the engine spec that
   does nothing does not.
 - `tools/lean/acceptance/`: the RFC acceptance test (`RfcAcceptance.lean`:
-  `#rfc_acceptance`, `#rfc_coverage` and `#stack_shape`), a package that
-  reads only Lean, and `acceptance.sh`, which runs a package's
-  `Acceptance.lean`. `Acceptance.lean` here holds its examples on the
-  translated `serial.modulus` against `serial-spec`. See "The RFC
-  acceptance test" below.
+  `#rfc_acceptance`, `#rfc_coverage` and `#stack_shape`), which reads only
+  Lean. `CoreAcceptance.lean` here holds its examples on the translated
+  `serial.modulus` against `serial-spec`. See "The RFC acceptance test"
+  below.
 - `Timers.lean`: one theorem per translated function of `base/core/src/timers.rs`
   and `timers_refines`: for every row count `N` and capacity `C` a `usize`
   holds, the translated `TimerTable<N, C>` meets
@@ -195,22 +194,33 @@ and every Lean package that requires it.
 
 A crate's top theorems pass the RFC acceptance test only if they state
 that the translated Rust meets the RFC spec. Each crate that claims this
-keeps an `Acceptance.lean` in its `verification` folder
-(`protocols/<p>/verification`, `engines/<p>/verification`). It is no
-module of a library: `tools/lean/acceptance/acceptance.sh` builds the modules
-it imports with `lake build --wfail` and checks it with
-`lake env lean -DwarningAsError=true` from the SDK's top folder. Any message
-it prints that is an error or a warning fails the file.
+keeps an acceptance file in its `verification` folder, named after the
+folder's library: `<Lib>Acceptance.lean` (`ProtoUdpAcceptance.lean` for
+`protoUdp`). It is the one module of the library `<lib>Acceptance` in the
+root `lakefile.lean`, which has the same source folder, so `lake build`
+checks it with everything else, in parallel and with warnings as errors:
+a refused theorem, pin or coverage fails the build like any error. An
+acceptance file whose imports and source did not change comes from Lake's
+cache. To check one by hand: `lake build <lib>Acceptance`.
 
 ### Writing one
 
-1. Leave `lakefile.lean` as it is: `RfcAcceptance` is a module of the
-   `toolsAcceptance` library. To run the file by hand:
-   `bash <sdk>/tools/lean/acceptance/acceptance.sh <folder>`
-   (the current folder by default; `--all` checks every file).
-2. Write `Acceptance.lean`: `import RfcAcceptance`, the modules holding the
-   top theorems, then one `#rfc_acceptance` per top theorem and one
-   `#rfc_coverage`:
+1. Add the library to the root `lakefile.lean`, after the folder's proof
+   library:
+
+   ```lean
+   @[default_target] lean_lib protoUdpAcceptance where
+     srcDir := "protocols/udp/verification"
+     roots := #[`ProtoUdpAcceptance]
+     needs := #[libraries]
+   ```
+
+   `needs := #[libraries]` writes `.lake/build/libraries.json`, which the
+   checker reads to place each module in its library, before the file is
+   checked.
+2. Write `<Lib>Acceptance.lean`: `import RfcAcceptance`, the modules
+   holding the top theorems, then one `#rfc_acceptance` per top theorem and
+   one `#rfc_coverage`:
 
    ```lean
    import RfcAcceptance
@@ -271,7 +281,7 @@ it prints that is an error or a warning fails the file.
 5. **It is proved honestly.** `t`, `w` and `r` rest only on `propext`,
    `Classical.choice` and `Quot.sound` (no `sorry`, `admit`, `axiom`,
    `native_decide` or `bv_decide`), and no hand-written module they depend
-   on, nor `Acceptance.lean`, raises `maxHeartbeats` or
+   on, nor the acceptance file, raises `maxHeartbeats` or
    `synthInstance.maxHeartbeats`. Generated translation modules are not
    scanned for the setting, since Aeneas writes it into every group.
 
@@ -300,7 +310,7 @@ On success each command prints an info message; put it under
 `#guard_msgs` only where the file wants to pin it. While writing `w` and
 `r`, the elaborator's message in the refusal shows the goal.
 
-`Acceptance.lean` in this folder shows one theorem that passes and one
+`CoreAcceptance.lean` in this folder shows one theorem that passes and one
 refused for each of checks 1 to 5, one refused by a stale pin, and both outcomes of `#rfc_coverage`.
 
 ## The shape of a top theorem
@@ -309,7 +319,7 @@ refused for each of checks 1 to 5, one refused by a stale pin, and both outcomes
 the same file (`tools/lean/acceptance/RfcAcceptance.lean`), checks its form:
 checks B and C of the stack acceptance proposal
 (`crm/ideas/stack-acceptance-proposal-fable-20261123.md`, section 5). A top
-theorem passes both. Write it in the package's `Acceptance.lean`, after the
+theorem passes both. Write it in the package's acceptance file, after the
 `#rfc_acceptance` of the same theorem:
 
 ```lean
@@ -396,7 +406,9 @@ the form and the start theorems.
 `base/core-examples/verification/DiscardExample.lean` has a theorem in this
 shape: RFC 863's Discard service, translated from
 `base/core-examples/src/discard.rs`, meets its spec from the state its
-constructor builds on any port it accepts. Its `Acceptance.lean` shows it
+constructor builds on any port it accepts.
+`base/core-examples/verification/CoreExamplesAcceptance.lean` shows it
 passing, and one variant refused for each way to break the shape. The
-refusals of today's layer theorems are in `layers/udp/verification` and
-`layers/ip/verification`'s `Acceptance.lean`, under `#guard_msgs`.
+refusals of today's layer theorems are in `LayerUdpAcceptance.lean` and
+`LayerIpAcceptance.lean` (`layers/udp/verification`,
+`layers/ip/verification`), under `#guard_msgs`.

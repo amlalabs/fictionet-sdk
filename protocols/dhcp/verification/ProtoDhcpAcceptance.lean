@@ -342,7 +342,7 @@ rules on the messages an engine builds, which live in `engines/dhcp`. -/
   -- `Dhcp.EncodeOk` above), so these rules hold or fail in the caller, the
   -- DHCP engine in `engines/dhcp`.
   -- Client messages, built by `Client::message` in `engines/dhcp/src/lib.rs`:
-  -- covered in `engines/dhcp/verification/Acceptance.lean` by
+  -- covered in `engines/dhcp/verification/EngineDhcpAcceptance.lean` by
   -- `DhcpEngineRfc.client_message_must_rfc`.
   Dhcp.ClientSendMust => not covered
   -- Same builder; engine theorem `DhcpEngineRfc.client_message_should_rfc`.

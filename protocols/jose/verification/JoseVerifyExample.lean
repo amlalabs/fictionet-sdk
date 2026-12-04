@@ -18,7 +18,7 @@ The RFC 8037 A.1 key signs a JWS whose protected header names the fully
 specified `Ed25519` algorithm and the type `JWT`, over the RFC 8037 A.4
 payload, and a JWT with the same header and an empty claims set. The signature was computed with the RFC 8032 §6 reference code;
 `signature_valid` checks it with RFC 8032 §5.1.7 (`CryptoSpec.ed25519Verify`).
-Only `Acceptance.lean` imports this module: the kernel computes the check.
+Only `ProtoJoseAcceptance.lean` imports this module: the kernel computes the check.
 -/
 
 @[expose] public section

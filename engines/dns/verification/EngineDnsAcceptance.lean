@@ -665,7 +665,7 @@ private theorem tcDnsMsg_rows :
   Dns.Resolver.QuestionMatchesRR => not covered
   Dns.Resolver.SpawnedCounterRecommended => not covered
   Dns.Resolver.UpperBoundOk => not covered
-  -- Remaining `Dns.Spec.ProtoSpec` rules (wire codec covered in `protocols/dns/verification/Acceptance.lean`):
+  -- Remaining `Dns.Spec.ProtoSpec` rules (wire codec covered in `protocols/dns/verification/ProtoDnsAcceptance.lean`):
   Dns.A6PadsOnLoad => not covered
   Dns.AaCovers => not covered
   Dns.AaOnlyForServedZones => not covered

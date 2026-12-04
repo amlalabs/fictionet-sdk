@@ -1,12 +1,12 @@
 import DhcpEngine.Top.Rfc
 import DhcpRfcCheck
 
-/-! # Concrete witnesses and inputs for `engines/dhcp/verification/Acceptance.lean`
+/-! # Concrete witnesses and inputs for `engines/dhcp/verification/EngineDhcpAcceptance.lean`
 
 Provides small, concrete values (`Client`, `Lease`, `Facts`, `Times`, `Entropy`,
 and a
 valid `DHCPNAK` wire frame `nakWire`) so every `#rfc_acceptance` check in
-`Acceptance.lean` proves non-vacuity and refutes concrete semantic mutants. -/
+`EngineDhcpAcceptance.lean` proves non-vacuity and refutes concrete semantic mutants. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp

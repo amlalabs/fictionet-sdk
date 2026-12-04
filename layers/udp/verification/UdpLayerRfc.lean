@@ -12,7 +12,7 @@ translated Rust (`FictionetLayerUdp`) meeting `rfc/udp` (`UdpProtoSpec`,
 `UdpHostSpec`) directly. The maps between translated values and the spec's
 are written inside each statement through the scoped notations below, which
 leave no constant behind. Both pass the RFC acceptance test
-(`Acceptance.lean`).
+(`LayerUdpAcceptance.lean`).
 
 The layer is generic in its storage: `M` and `P` hold a queue's entries and
 octets, `R` the sockets. The statements hold for every instance that reads
@@ -3704,7 +3704,7 @@ theorem send_rfc {X M P R A : Type}
 
 `Datagram<()>::ends_in` and `bytes_in` (`interfaces/datagrams`) on an IPv4
 packet: the header's addresses and the transport's octets. The examples of
-`Acceptance.lean` use them to meet `take_rfc`'s hypotheses on a concrete
+`LayerUdpAcceptance.lean` use them to meet `take_rfc`'s hypotheses on a concrete
 packet. -/
 
 theorem octet_spec (p : Slice U8) (k : Usize) (h : k.val < p.length) :

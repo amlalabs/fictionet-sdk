@@ -2,8 +2,8 @@ import Http1RfcStartWitness
 
 /-! # The top theorems, with one translated function broken, are false
 
-For each theorem `Acceptance.lean` checks, its statement with one translated
-function replaced by a broken one (the mutant named in `Acceptance.lean`),
+For each theorem `ProtoHttp1Acceptance.lean` checks, its statement with one translated
+function replaced by a broken one (the mutant named in `ProtoHttp1Acceptance.lean`),
 and a proof that it is false. `#rfc_acceptance` checks the same refutations;
 they are stated here as theorems so that a change that breaks one shows in
 the package build. Nothing else imports this module. -/

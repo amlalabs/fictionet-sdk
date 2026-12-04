@@ -10,7 +10,7 @@ values written inside the statement: a label slice is the list of its octets,
 an SNI entry its name type and payload, a translated enum the spec's
 constructor of the same name. `conforms_rfc` states the whole
 `DomainNames.Conforms` the same way. The proofs are the theorems of the other
-modules of this package; `Acceptance.lean` checks the statements. -/
+modules of this package; `ProtoDomainNamesAcceptance.lean` checks the statements. -/
 
 open Aeneas Aeneas.Std Result ControlFlow
 open fictionet_proto_domain_names

@@ -11,7 +11,7 @@ translated Rust and the DHCP spec (`rfc/dhcp`, `DhcpProtoSpec`) alone. The
 maps between translated values and the spec's (an octet, a reject reason,
 a message type, the overload, the message a reading stands for) are
 written out in the statements as local notations, so a statement names no
-definition of this package. `Acceptance.lean` checks them.
+definition of this package. `ProtoDhcpAcceptance.lean` checks them.
 
 * `decoder_rfc`: the decoder made of the translated `decode`, `chaddr`,
   `sname`, `file` and `option` meets `Dhcp.DecoderCorrect` (RFC 2131 §3,

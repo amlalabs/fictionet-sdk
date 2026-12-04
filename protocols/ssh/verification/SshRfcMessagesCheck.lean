@@ -6,7 +6,7 @@ import SshRfcCheck
 The payload `SSH_MSG_NEWKEYS` (21) and a `Message::parse` that refuses
 every payload: the RFC spec reads that payload as a message that follows
 the sender rules, so `RecvAllowed` lets no receiver refuse it, and
-`message_parse_rfc` is false of the broken parser. `Acceptance.lean` hands
+`message_parse_rfc` is false of the broken parser. `ProtoSshAcceptance.lean` hands
 both to `#rfc_acceptance`. -/
 
 open Aeneas Aeneas.Std Result

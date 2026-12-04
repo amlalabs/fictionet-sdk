@@ -19,7 +19,7 @@ answer is the number of records taken before it, counted up to `u64::MAX`.
 
 `discardRfc` is written here, so this theorem is an example of the shape, not
 an RFC acceptance: `#rfc_acceptance` takes RFC specs from `rfc/` only.
-`Acceptance.lean` runs `#stack_shape` on it and on variants that break one
+`CoreExamplesAcceptance.lean` runs `#stack_shape` on it and on variants that break one
 rule each.
 -/
 

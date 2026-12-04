@@ -24,7 +24,7 @@ reader and encoder, each stated in the terms of the Modbus spec
 result is written out as the spec value it stands for, field by field, and
 compared with the spec's decoder on the same bytes, for every input. An
 encoder's emitter is shown to write the spec's encoding in one call to
-`emit` with room for it. `Acceptance.lean` checks them. -/
+`emit` with room for it. `ProtoModbusAcceptance.lean` checks them. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_codec fictionet_proto_modbus

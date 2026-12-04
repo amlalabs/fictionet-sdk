@@ -5,8 +5,10 @@ import RfcTags
 
 `#rfc_acceptance` passes only if a named theorem states that the translated
 Rust meets the RFC spec, and `#rfc_coverage` reports which rules of the RFC
-spec such theorems cover. Each crate keeps them in its `verification/Acceptance.lean`;
-`core/verification/README.md` says how to write one and how it is run.
+spec such theorems cover. Each crate keeps them in an acceptance file in its
+`verification` folder, a module of the build (`<Lib>Acceptance.lean`, the root of
+the library `<lib>Acceptance`); `base/core/verification/README.md` says how to
+write one.
 
 `#rfc_acceptance t (witness := w) (mutant f := m) (refutes := r)` refuses
 `t`, naming the reason, unless all of these hold:

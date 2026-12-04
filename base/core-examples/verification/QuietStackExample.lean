@@ -21,7 +21,7 @@ service). `quiet_meets`: any layer that does that meets `countRfc`. The
 stack's theorem is `stack_meets_rfc` on the four layers' theorems.
 
 `countRfc` is written here, so this theorem is an example of the shape, not
-an RFC acceptance. `Acceptance.lean` runs `#stack_shape` on it and on
+an RFC acceptance. `CoreExamplesAcceptance.lean` runs `#stack_shape` on it and on
 variants that break one rule each. -/
 
 open Aeneas Aeneas.Std Result

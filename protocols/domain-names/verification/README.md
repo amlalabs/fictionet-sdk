@@ -42,7 +42,7 @@ the crate uses nothing from core. The spec is `rfc/domain-names`.
   its octets, an SNI entry as its type and payload, translated enums as the
   spec's constructors), and `conforms_rfc`, `DomainNames.Conforms` stated the
   same way.
-- `Acceptance.lean`: the RFC acceptance test (`base/core/verification/README.md`)
+- `ProtoDomainNamesAcceptance.lean`: the RFC acceptance test (`base/core/verification/README.md`)
   of these theorems, and `#rfc_coverage` over every rule of `DomainNames`.
   Not covered: `OutputCase` and `InputCase` (DNS compression and a name
   store's kept case, which this crate has neither of), `AsciiBoundary` (the

@@ -23,7 +23,7 @@ and every Lean package that requires it.
 wire prelude's terms. `CodecRfc/` holds codec's top theorems, each a
 translated function against the wire prelude (`prelude/`, the RFC spec every
 `rfc/` package builds on): the Internet checksum of RFC 1071, unsigned
-numbers in either byte order, and spans. `Acceptance.lean` checks them with
+numbers in either byte order, and spans. `CodecAcceptance.lean` checks them with
 core's RFC acceptance test (`base/core/verification/README.md`, "The RFC
 acceptance test"). The SIMD checksum's proof needs the SIMD spec, so it is a
 package of its own, `checksum-simd/`, and no package that requires codec

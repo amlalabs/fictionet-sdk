@@ -903,44 +903,44 @@ within the limits and meets the rules, is refused. -/
   Dns.QuerySenderRules => not covered
   Dns.RDataTransparent => DnsEncRows.emitter_transparent
   Dns.SenderRules => DnsEncoder.emitter_rfc
-  -- Engine rules covered in the engine's package, engines/dns/verification/Acceptance.lean
+  -- Engine rules covered in the engine's package, engines/dns/verification/EngineDnsAcceptance.lean
   -- (they need the engine's state across messages; no codec function decides them).
   Dns.AxfrQueryTransportOk => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsEngineRetry.lookup_valid_rfc
+    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineRetry.lookup_valid_rfc
   Dns.ClientSessionIdle => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsEngineIdle.close_if_idle_rfc
+    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineIdle.close_if_idle_rfc
   Dns.EdnsFallbackRecommended => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsEngineTakeReply.take_reply_rfc
+    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineTakeReply.take_reply_rfc
   Dns.Pairwise₂ => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsEngineReply.question_fits_one_rfc
+    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineReply.question_fits_one_rfc
   Dns.PortExclusionsUnavailable => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsEngineConfig.usable_port_rfc
+    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineConfig.usable_port_rfc
   Dns.QueryPortRange => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsEngineConfig.usable_port_rfc
+    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineConfig.usable_port_rfc
   Dns.QuestionMatches => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsEngineReply.question_fits_one_rfc
+    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineReply.question_fits_one_rfc
   Dns.ResolverResponseMatches => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsEngineReplyLookup.reply_lookup_udp_rfc
+    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineReplyLookup.reply_lookup_udp_rfc
   Dns.ResponseMatches => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsEngineReplyLookup.reply_lookup_udp_rfc
+    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineReplyLookup.reply_lookup_udp_rfc
   Dns.StandardQuestionError => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsResponderOverflow.answer_overflow_rfc
+    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsResponderOverflow.answer_overflow_rfc
   Dns.StandardQuestionOverflow => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsResponderOverflow.answer_overflow_rfc
+    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsResponderOverflow.answer_overflow_rfc
   Dns.TcReplyHandling => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsEngineTakeReply.take_reply_rfc
+    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineTakeReply.take_reply_rfc
   Dns.UdpReplyAddressing => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsResponderUdp.udp_reply_rfc
+    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsResponderUdp.udp_reply_rfc
   Dns.UdpRequestFits => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsQueryWire.query_wire_fits_rfc
+    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsQueryWire.query_wire_fits_rfc
   Dns.Endpoint.SameFamily => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsEngineConfig.endpoint_same_addr_rfc
+    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineConfig.endpoint_same_addr_rfc
   Dns.Endpoint.Valid => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsEngineConfig.endpoint_valid_rfc
+    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineConfig.endpoint_valid_rfc
   Dns.Name.AtOrBelow => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsEngineNames.zones_below_rfc
+    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineNames.zones_below_rfc
   Dns.Name.Equiv => not covered
-    -- engines/dns/verification/Acceptance.lean: DnsEngineNames.zones_same_name_rfc
+    -- engines/dns/verification/EngineDnsAcceptance.lean: DnsEngineNames.zones_same_name_rfc
   -- Engine rules the DNS engine implements (engines/dns/src), not covered yet; owner
   -- named per row. They need a resolver's or server's state across messages.
   Dns.AxfrTransportOk => not covered

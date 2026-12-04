@@ -4,7 +4,7 @@ import DhcpEngine.Lemmas.Server.Count
 
 /-! # Concrete witnesses for the server's acceptance test
 
-A server `Server::new` accepts, for `Acceptance.lean`: memory of plain slices
+A server `Server::new` accepts, for `EngineDhcpAcceptance.lean`: memory of plain slices
 (`mem`, lawful), one pool on 192.168.0.0/24 leasing .100 to .200 with the
 server at .1, no parameter tables (`cfg`), and one restored binding: the
 client with hardware address 02:02:02:02:02:02 holds 192.168.0.100 on an

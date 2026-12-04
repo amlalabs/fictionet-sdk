@@ -5,7 +5,7 @@ import SshRfcCheck
 
 No octets at all, and a `check_modes` that accepts every string as modes
 ending at offset 0: `decodeModes` finds no stop in no octets, so
-`check_modes_rfc` is false of the broken check. `Acceptance.lean` hands
+`check_modes_rfc` is false of the broken check. `ProtoSshAcceptance.lean` hands
 both to `#rfc_acceptance`. -/
 
 open Aeneas Aeneas.Std Result

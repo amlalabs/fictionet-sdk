@@ -6,7 +6,7 @@ For each theorem of `SshRfc`: inputs that meet all of its hypotheses (the
 initial framing with no MAC, RFC 4253 section 6: "Initially, ... the MAC
 is 'none'"), and a broken stand-in for the translated function the
 theorem is about, with a proof that the theorem's statement is false of
-it. `Acceptance.lean` hands them to `#rfc_acceptance`. -/
+it. `ProtoSshAcceptance.lean` hands them to `#rfc_acceptance`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_ssh

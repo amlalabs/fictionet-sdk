@@ -6,7 +6,7 @@ import SshRfcCheck
 For each of `RsaKey::parse`, `RsaKey::write`, `RsaSignature::parse` and
 `RsaSignature::write`, a function of the same type that refuses everything,
 and an "ssh-rsa" blob (exponent 3, modulus 15; an empty signature) it
-refuses although the theorem says it may not. `Acceptance.lean` hands them
+refuses although the theorem says it may not. `ProtoSshAcceptance.lean` hands them
 to `#rfc_acceptance`. -/
 
 open Aeneas Aeneas.Std Result

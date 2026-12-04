@@ -32,7 +32,7 @@ The views the server's top theorem reads the translated server through
   server of an address outside every pool when the declined rows past
   one per pool address are all held by such addresses.
 
-`Acceptance.lean` restates the top theorem with these written out, so that
+`EngineDhcpAcceptance.lean` restates the top theorem with these written out, so that
 its statement names only the translation and the RFC spec. -/
 
 open Aeneas Aeneas.Std Result

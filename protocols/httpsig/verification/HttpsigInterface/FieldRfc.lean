@@ -13,7 +13,7 @@ The top theorems of the Structured Fields codec, each stated with the
 translated functions and `rfc/httpsig` (`StructuredFields`) only: the
 octets of a slice are read as `UInt8` values (`fun b => UInt8.ofNat b.val`)
 and as characters (`fun b => Char.ofNat b.val`), the RFC's own reading of
-octets as ASCII. They are checked by `Acceptance.lean`. -/
+octets as ASCII. They are checked by `ProtoHttpsigAcceptance.lean`. -/
 
 namespace HttpsigInterface
 

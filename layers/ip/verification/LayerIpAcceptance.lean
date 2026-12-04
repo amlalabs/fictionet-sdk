@@ -1753,7 +1753,7 @@ private theorem reasmV6_witness :
   FictionetSpec.Ip.rfc6724CandidateValid6 => not covered
   FictionetSpec.Ip.Rfc6724Prefer6 => not covered
   FictionetSpec.Ip.ip4PrefixMatches => not covered
-  -- Moved here from the codec's list (`protocols/ip/verification/Acceptance.lean`) on 2026-11-24, when
+  -- Moved here from the codec's list (`protocols/ip/verification/ProtoIpAcceptance.lean`) on 2026-11-24, when
   -- the IP spec was split: host, router and layer rules of `Ip.Spec.ProtoSpec`, which relate octets to a
   -- node's state, configuration, clock or choices. A trailing note, where there is one, names the step
   -- of `FictionetSpec.Ip.Host.Whole.whole` through which `IpLayerTop.ip_meets_rfc` reaches the rule;

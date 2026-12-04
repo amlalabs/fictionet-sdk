@@ -8,8 +8,10 @@ open Lake DSL System
 imports. There is one library per tree, named after its folder: each crate's
 Aeneas translation (`cargo xtask aeneas` writes it to
 `<crate>/verification/generated`), each tree of hand-written proofs, each RFC
-spec under `rfc/` and each tool under `tools/lean`. A new folder is one
-`lean_lib` here. Modules are found by their library's `srcDir`, `roots` and
+spec under `rfc/` and each tool under `tools/lean`. A tree with an RFC
+acceptance file also has `<lib>Acceptance`, its proof library's source folder
+with that one module (`<Lib>Acceptance.lean`), so `lake build` checks the
+acceptance file with the proofs. A new folder is one `lean_lib` here. Modules are found by their library's `srcDir`, `roots` and
 `globs`; the RFC acceptance checker and `cargo xtask lint` and `lemmas` read
 the same from `.lake/build/libraries.json` (the `libraries` target). -/
 
@@ -63,12 +65,22 @@ target libraries : FilePath := do
   globs := #[`Library, `Proofs, `Driver, `SourceRefines, .andSubmodules `CodecMeaning,
     .submodules `CodecRfc]
 
+@[default_target] lean_lib codecAcceptance where
+  srcDir := "base/codec/verification"
+  roots := #[`CodecAcceptance]
+  needs := #[libraries]
+
 @[default_target] lean_lib FictionetCoreExamples where
   srcDir := "base/core-examples/verification/generated"
 
 @[default_target] lean_lib coreExamples where
   srcDir := "base/core-examples/verification"
   roots := #[`PoolExample, `DiscardExample, `QuietStackExample]
+
+@[default_target] lean_lib coreExamplesAcceptance where
+  srcDir := "base/core-examples/verification"
+  roots := #[`CoreExamplesAcceptance]
+  needs := #[libraries]
 
 @[default_target] lean_lib coreAdmissionSpec where
   srcDir := "base/core/verification/admission-spec"
@@ -91,6 +103,11 @@ target libraries : FilePath := do
     `RttProofs, `RttFacts, `RttAdapter, `CreditProofs, `ReceiveBufferFacts, `ReceiveBufferProofs,
     `OctetsProofs, `Pool, `StorageLaws, `RfcRefines, `CallTime, `LayerRfc, `LayerJoin, `LayerOnTime,
     `LayerNoHangs, `StackForm, `StreamOver, `Feed]
+
+@[default_target] lean_lib coreAcceptance where
+  srcDir := "base/core/verification"
+  roots := #[`CoreAcceptance]
+  needs := #[libraries]
 
 @[default_target] lean_lib coreRttSpec where
   srcDir := "base/core/verification/rtt-spec"
@@ -134,6 +151,11 @@ target libraries : FilePath := do
   roots := #[`DhcpEngine]
   globs := #[.submodules `DhcpEngine]
 
+@[default_target] lean_lib engineDhcpAcceptance where
+  srcDir := "engines/dhcp/verification"
+  roots := #[`EngineDhcpAcceptance]
+  needs := #[libraries]
+
 @[default_target] lean_lib FictionetEngineDns where
   srcDir := "engines/dns/verification/generated"
 
@@ -141,6 +163,11 @@ target libraries : FilePath := do
   srcDir := "engines/dns/verification"
   roots := #[`DnsEngine]
   globs := #[.submodules `DnsEngine]
+
+@[default_target] lean_lib engineDnsAcceptance where
+  srcDir := "engines/dns/verification"
+  roots := #[`EngineDnsAcceptance]
+  needs := #[libraries]
 
 @[default_target] lean_lib FictionetEngineHttp1 where
   srcDir := "engines/http1/verification/generated"
@@ -152,6 +179,11 @@ target libraries : FilePath := do
   globs := #[`Http1EngineLengthBodyTrace, `Http1EngineLengthBodyRun, `Http1EngineLengthBodyRfc,
     .andSubmodules `Http1EngineLengthBody, .andSubmodules `Http1EngineRules,
     .andSubmodules `Http1EngineOverPipe, .andSubmodules `Http1EngineRuns]
+
+@[default_target] lean_lib engineHttp1Acceptance where
+  srcDir := "engines/http1/verification"
+  roots := #[`EngineHttp1Acceptance]
+  needs := #[libraries]
 
 @[default_target] lean_lib FictionetEngineHttp2 where
   srcDir := "engines/http2/verification/generated"
@@ -216,6 +248,11 @@ target libraries : FilePath := do
     `IpLayerV6, `IpLayerRoutes, `IpLayerMulticast, `IpLayerExpire, `IpLayerPrepare, `IpLayerBuild,
     `IpLayerTop, `IpLayerIcmpExt]
 
+@[default_target] lean_lib layerIpAcceptance where
+  srcDir := "layers/ip/verification"
+  roots := #[`LayerIpAcceptance]
+  needs := #[libraries]
+
 @[default_target] lean_lib layerIpRfcForm where
   srcDir := "layers/ip/verification/rfc-form"
   roots := #[`RfcFormIp, `RfcFormIpHost, `RfcFormIpReading, `IpHostAuditR3Witnesses,
@@ -229,6 +266,11 @@ target libraries : FilePath := do
   srcDir := "layers/link/verification"
   roots := #[`LinkLayer]
   globs := #[.andSubmodules `LinkLayer]
+
+@[default_target] lean_lib layerLinkAcceptance where
+  srcDir := "layers/link/verification"
+  roots := #[`LayerLinkAcceptance]
+  needs := #[libraries]
 
 @[default_target] lean_lib layerLinkRfcForm where
   srcDir := "layers/link/verification/rfc-form"
@@ -244,6 +286,11 @@ target libraries : FilePath := do
   roots := #[`TcpLayer]
   globs := #[.submodules `TcpLayer]
 
+@[default_target] lean_lib layerTcpAcceptance where
+  srcDir := "layers/tcp/verification"
+  roots := #[`LayerTcpAcceptance]
+  needs := #[libraries]
+
 @[default_target] lean_lib layerTcpRfcForm where
   srcDir := "layers/tcp/verification/rfc-form"
   roots := #[`IpHostPmtuWitnesses, `RfcFormTcp, `RfcFormTcpHost, `RfcFormTcpCalls, `RfcFormTcpUniq,
@@ -257,6 +304,11 @@ target libraries : FilePath := do
   srcDir := "layers/udp/verification"
   roots := #[`UdpLayerRfc, `UdpLayerSend, `UdpLayerCalls, `UdpLayerTop, `UdpRing, `UdpQueue,
     `UdpLayerSim]
+
+@[default_target] lean_lib layerUdpAcceptance where
+  srcDir := "layers/udp/verification"
+  roots := #[`LayerUdpAcceptance]
+  needs := #[libraries]
 
 @[default_target] lean_lib layerUdpRfcForm where
   srcDir := "layers/udp/verification/rfc-form"
@@ -279,12 +331,22 @@ target libraries : FilePath := do
   roots := #[`Asn1Codec, `Asn1HeaderSteps, `Asn1Header, `Asn1Encode, `Asn1Prim, `Asn1Time,
     `Asn1Utf8, `Asn1SetOrder]
 
+@[default_target] lean_lib protoAsn1Acceptance where
+  srcDir := "protocols/asn1/verification"
+  roots := #[`ProtoAsn1Acceptance]
+  needs := #[libraries]
+
 @[default_target] lean_lib FictionetProtoCharsets where
   srcDir := "protocols/charsets/verification/generated"
 
 @[default_target] lean_lib protoCharsets where
   srcDir := "protocols/charsets/verification"
   roots := #[`CharsetsRepertoire]
+
+@[default_target] lean_lib protoCharsetsAcceptance where
+  srcDir := "protocols/charsets/verification"
+  roots := #[`ProtoCharsetsAcceptance]
+  needs := #[libraries]
 
 @[default_target] lean_lib FictionetProtoDhcp where
   srcDir := "protocols/dhcp/verification/generated"
@@ -296,6 +358,11 @@ target libraries : FilePath := do
     `DhcpEncodeAreas, `DhcpEncodeAlloc, `DhcpEncode, `DhcpEncodePackDP, `DhcpEncodePackComplete,
     `DhcpEncodeWitness, `DhcpEncodeComplete, `DhcpOrder, `DhcpRfc, `DhcpRfcCheck, `DhcpEncodeTotal,
     `DhcpWriter, `DhcpWriterEmit]
+
+@[default_target] lean_lib protoDhcpAcceptance where
+  srcDir := "protocols/dhcp/verification"
+  roots := #[`ProtoDhcpAcceptance]
+  needs := #[libraries]
 
 @[default_target] lean_lib FictionetProtoDns where
   srcDir := "protocols/dns/verification/generated"
@@ -312,6 +379,11 @@ target libraries : FilePath := do
     `DnsEncEmitNext, `DnsEncWrite, `DnsEncoder, `DnsEncRows, `DnsEncBackWalk, `DnsEncBackFormats,
     `DnsEncBackDecode, `DnsEncBackPass, `DnsEncBackEmit, `DnsEncBackCursor, `DnsEncOne]
 
+@[default_target] lean_lib protoDnsAcceptance where
+  srcDir := "protocols/dns/verification"
+  roots := #[`ProtoDnsAcceptance]
+  needs := #[libraries]
+
 @[default_target] lean_lib FictionetProtoDomainNames where
   srcDir := "protocols/domain-names/verification/generated"
 
@@ -322,12 +394,22 @@ target libraries : FilePath := do
     `DomainNameUri, `DomainNameMatchFacts, `DomainNameMatch, `DomainNameHostFacts, `DomainNameHost,
     `DomainNameConforms, `DomainNameIdentity, `DomainNameRfc]
 
+@[default_target] lean_lib protoDomainNamesAcceptance where
+  srcDir := "protocols/domain-names/verification"
+  roots := #[`ProtoDomainNamesAcceptance]
+  needs := #[libraries]
+
 @[default_target] lean_lib FictionetProtoHpack where
   srcDir := "protocols/hpack/verification/generated"
 
 @[default_target] lean_lib protoHpack where
   srcDir := "protocols/hpack/verification"
   roots := #[`HpackParserWork, `HpackRefines, `HpackEncoderRfc, `HpackRefines.Witnesses]
+
+@[default_target] lean_lib protoHpackAcceptance where
+  srcDir := "protocols/hpack/verification"
+  roots := #[`ProtoHpackAcceptance]
+  needs := #[libraries]
 
 @[default_target] lean_lib FictionetProtoHttp1 where
   srcDir := "protocols/http1/verification/generated"
@@ -377,6 +459,11 @@ target libraries : FilePath := do
     `Http1TrailerRuledLine, `Http1TrailerRuled, `Http1TrailerOver, `Http1TrailerVerdict,
     `Http1TrailerEnd, `Http1TrailerStop, `Http1TrailerPart]
 
+@[default_target] lean_lib protoHttp1Acceptance where
+  srcDir := "protocols/http1/verification"
+  roots := #[`ProtoHttp1Acceptance]
+  needs := #[libraries]
+
 @[default_target] lean_lib FictionetProtoHttp2 where
   srcDir := "protocols/http2/verification/generated"
 
@@ -386,6 +473,11 @@ target libraries : FilePath := do
     `ProtoHttp2Step, `ProtoHttp2Phases, `ProtoHttp2Emit, `ProtoHttp2Feed, `ProtoHttp2Op,
     `ProtoHttp2Read, `ProtoHttp2Top, `ProtoHttp2Write, `ProtoHttp2Send]
 
+@[default_target] lean_lib protoHttp2Acceptance where
+  srcDir := "protocols/http2/verification"
+  roots := #[`ProtoHttp2Acceptance]
+  needs := #[libraries]
+
 @[default_target] lean_lib FictionetProtoHttp3 where
   srcDir := "protocols/http3/verification/generated"
 
@@ -393,6 +485,11 @@ target libraries : FilePath := do
   srcDir := "protocols/http3/verification"
   roots := #[`Http3ReadReset, `Http3Rfc]
   globs := #[`Http3ReadReset, .submodules `Http3Rfc]
+
+@[default_target] lean_lib protoHttp3Acceptance where
+  srcDir := "protocols/http3/verification"
+  roots := #[`ProtoHttp3Acceptance]
+  needs := #[libraries]
 
 @[default_target] lean_lib FictionetProtoHttpsig where
   srcDir := "protocols/httpsig/verification/generated"
@@ -402,12 +499,22 @@ target libraries : FilePath := do
   roots := #[`HttpsigInterface]
   globs := #[.andSubmodules `HttpsigInterface]
 
+@[default_target] lean_lib protoHttpsigAcceptance where
+  srcDir := "protocols/httpsig/verification"
+  roots := #[`ProtoHttpsigAcceptance]
+  needs := #[libraries]
+
 @[default_target] lean_lib FictionetProtoHuffman where
   srcDir := "protocols/huffman/verification/generated"
 
 @[default_target] lean_lib protoHuffman where
   srcDir := "protocols/huffman/verification"
   roots := #[`HuffmanFacts, `HuffmanWork, `HuffmanRefines]
+
+@[default_target] lean_lib protoHuffmanAcceptance where
+  srcDir := "protocols/huffman/verification"
+  roots := #[`ProtoHuffmanAcceptance]
+  needs := #[libraries]
 
 @[default_target] lean_lib FictionetProtoIp where
   srcDir := "protocols/ip/verification/generated"
@@ -426,6 +533,11 @@ target libraries : FilePath := do
     `Ipv6EncodeFixed, `Ipv6EncodeValidFragment, `Ipv6EncodeValidHeaders, `Ipv6EncodeValid,
     `Ipv6Encoder, `IcmpExtRecv, `IpExtCodec]
 
+@[default_target] lean_lib protoIpAcceptance where
+  srcDir := "protocols/ip/verification"
+  roots := #[`ProtoIpAcceptance]
+  needs := #[libraries]
+
 @[default_target] lean_lib FictionetProtoJose where
   srcDir := "protocols/jose/verification/generated"
 
@@ -437,6 +549,11 @@ target libraries : FilePath := do
     `JoseClaimsRfc, `JoseJwtRfc, `JoseBase64Instance, `JoseIndexedText, `JoseIndexedObject,
     `JoseIndexedMeaning, `JoseIndexedParser, `JosePublicRfc, `JosePublicExample]
 
+@[default_target] lean_lib protoJoseAcceptance where
+  srcDir := "protocols/jose/verification"
+  roots := #[`ProtoJoseAcceptance]
+  needs := #[libraries]
+
 @[default_target] lean_lib FictionetProtoJson where
   srcDir := "protocols/json/verification/generated"
 
@@ -445,12 +562,22 @@ target libraries : FilePath := do
   roots := #[`JsonProofs]
   globs := #[.submodules `JsonProofs]
 
+@[default_target] lean_lib protoJsonAcceptance where
+  srcDir := "protocols/json/verification"
+  roots := #[`ProtoJsonAcceptance]
+  needs := #[libraries]
+
 @[default_target] lean_lib FictionetProtoKeys where
   srcDir := "protocols/keys/verification/generated"
 
 @[default_target] lean_lib protoKeys where
   srcDir := "protocols/keys/verification"
   roots := #[`KeysCodec, `KeysChecks, `KeysParse]
+
+@[default_target] lean_lib protoKeysAcceptance where
+  srcDir := "protocols/keys/verification"
+  roots := #[`ProtoKeysAcceptance]
+  needs := #[libraries]
 
 @[default_target] lean_lib FictionetProtoLink where
   srcDir := "protocols/link/verification/generated"
@@ -468,6 +595,11 @@ target libraries : FilePath := do
     `LinkNdReceive, `LinkNdEncode, `LinkEthCrc, `LinkEthPort, `LinkArpFrame, `LinkRfc,
     `LinkRfcNotation, `LinkNdOptionInverse, `LinkRowLinkAddr, `LinkRowPrefix, `LinkRowRedirect]
 
+@[default_target] lean_lib protoLinkAcceptance where
+  srcDir := "protocols/link/verification"
+  roots := #[`ProtoLinkAcceptance]
+  needs := #[libraries]
+
 @[default_target] lean_lib FictionetProtoModbus where
   srcDir := "protocols/modbus/verification/generated"
 
@@ -481,6 +613,11 @@ target libraries : FilePath := do
     `ModbusFileLayout, `ModbusFileRead, `ModbusFileSpec, `ModbusFileRequest, `ModbusRfc,
     `ModbusFileWrite, `ModbusRequest, `ModbusCoilsEmit, `ModbusRfcCheck]
 
+@[default_target] lean_lib protoModbusAcceptance where
+  srcDir := "protocols/modbus/verification"
+  roots := #[`ProtoModbusAcceptance]
+  needs := #[libraries]
+
 @[default_target] lean_lib FictionetProtoMptcp where
   srcDir := "protocols/mptcp/verification/generated"
 
@@ -489,12 +626,22 @@ target libraries : FilePath := do
   roots := #[`MptcpOptionBytes, `MptcpOptionDecode, `MptcpOptionSubtypes, `MptcpOptionDispatch,
     `MptcpOptionRead, `MptcpOptionRfc, `MptcpOptionEmit, `MptcpOptionWrite, `MptcpOptionEncode]
 
+@[default_target] lean_lib protoMptcpAcceptance where
+  srcDir := "protocols/mptcp/verification"
+  roots := #[`ProtoMptcpAcceptance]
+  needs := #[libraries]
+
 @[default_target] lean_lib FictionetProtoPrefixInt where
   srcDir := "protocols/prefix-int/verification/generated"
 
 @[default_target] lean_lib protoPrefixInt where
   srcDir := "protocols/prefix-int/verification"
   roots := #[`SpecFacts, `Refines, `Refines.Work]
+
+@[default_target] lean_lib protoPrefixIntAcceptance where
+  srcDir := "protocols/prefix-int/verification"
+  roots := #[`ProtoPrefixIntAcceptance]
+  needs := #[libraries]
 
 @[default_target] lean_lib FictionetProtoQpack where
   srcDir := "protocols/qpack/verification/generated"
@@ -503,6 +650,11 @@ target libraries : FilePath := do
   srcDir := "protocols/qpack/verification"
   roots := #[`QpackRefines, `QpackEmitters, `QpackWitnesses, `QpackProtoRefines]
   globs := #[`QpackRefines, `QpackEmitters, `QpackWitnesses, .andSubmodules `QpackProtoRefines]
+
+@[default_target] lean_lib protoQpackAcceptance where
+  srcDir := "protocols/qpack/verification"
+  roots := #[`ProtoQpackAcceptance]
+  needs := #[libraries]
 
 @[default_target] lean_lib FictionetProtoQuic where
   srcDir := "protocols/quic/verification/generated"
@@ -516,6 +668,11 @@ target libraries : FilePath := do
     `QuicFrameFields, `QuicWriteFacts, `QuicWriteBodies, `QuicFrameWriteRfc, `QuicIntegerMeaning,
     `QuicParamWriteRfc, `QuicRttRfc]
 
+@[default_target] lean_lib protoQuicAcceptance where
+  srcDir := "protocols/quic/verification"
+  roots := #[`ProtoQuicAcceptance]
+  needs := #[libraries]
+
 @[default_target] lean_lib FictionetProtoSsh where
   srcDir := "protocols/ssh/verification/generated"
 
@@ -527,12 +684,22 @@ target libraries : FilePath := do
     `SshKexWriter, `SshRfcWrite, `SshRfcWriteCheck, `SshModes, `SshModesCheck, `SshAuthWrite,
     `SshAuthWriteCheck, `SshGreeting, `SshHostKeyFacts, `SshHostKey, `SshHostKeyCheck]
 
+@[default_target] lean_lib protoSshAcceptance where
+  srcDir := "protocols/ssh/verification"
+  roots := #[`ProtoSshAcceptance]
+  needs := #[libraries]
+
 @[default_target] lean_lib FictionetProtoTcp where
   srcDir := "protocols/tcp/verification/generated"
 
 @[default_target] lean_lib protoTcp where
   srcDir := "protocols/tcp/verification"
   roots := #[`TcpSegmentRfc, `TcpSegment, `TcpOptionRfc, `TcpSegmentCheck]
+
+@[default_target] lean_lib protoTcpAcceptance where
+  srcDir := "protocols/tcp/verification"
+  roots := #[`ProtoTcpAcceptance]
+  needs := #[libraries]
 
 @[default_target] lean_lib FictionetProtoTls where
   srcDir := "protocols/tls/verification/generated"
@@ -542,12 +709,22 @@ target libraries : FilePath := do
   roots := #[`FictionetProtoTlsPz, `TlsRecord, `TlsCiphertext13, `TlsWireRead, `TlsBodies,
     `TlsExtensions, `TlsMessages, `TlsHellos, `TlsFixed, `TlsStatusRequest]
 
+@[default_target] lean_lib protoTlsAcceptance where
+  srcDir := "protocols/tls/verification"
+  roots := #[`ProtoTlsAcceptance]
+  needs := #[libraries]
+
 @[default_target] lean_lib FictionetProtoUdp where
   srcDir := "protocols/udp/verification/generated"
 
 @[default_target] lean_lib protoUdp where
   srcDir := "protocols/udp/verification"
   roots := #[`FictionetProtoUdpPz, `UdpHeader, `UdpRfc, `UdpDatagram, `UdpContext, `UdpTunnelCodec]
+
+@[default_target] lean_lib protoUdpAcceptance where
+  srcDir := "protocols/udp/verification"
+  roots := #[`ProtoUdpAcceptance]
+  needs := #[libraries]
 
 @[default_target] lean_lib FictionetProtoX509 where
   srcDir := "protocols/x509/verification/generated"
@@ -556,6 +733,11 @@ target libraries : FilePath := do
   srcDir := "protocols/x509/verification"
   roots := #[`X509Codec, `X509CodecTags, `X509CodecPem, `X509CodecFields, `X509CodecNames,
     `X509CodecPemParse]
+
+@[default_target] lean_lib protoX509Acceptance where
+  srcDir := "protocols/x509/verification"
+  roots := #[`ProtoX509Acceptance]
+  needs := #[libraries]
 
 /-! ## `rfc/` -/
 
@@ -794,6 +976,11 @@ target libraries : FilePath := do
 @[default_target] lean_lib stack where
   srcDir := "stack/verification"
   roots := #[`StackClock, `StackDifftest, `StackHeadlineJoinCore, `StackHeadlineJoin]
+
+@[default_target] lean_lib stackAcceptance where
+  srcDir := "stack/verification"
+  roots := #[`StackAcceptance]
+  needs := #[libraries]
 
 /-! ## `tools/` -/
 

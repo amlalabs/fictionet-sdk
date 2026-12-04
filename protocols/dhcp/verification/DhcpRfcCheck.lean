@@ -6,7 +6,7 @@ The DHCPDISCOVER of the spec's examples (`Dhcp.Examples.discover`: an
 Ethernet client, BROADCAST set, option 53 of value 1 and 'end'), as a slice,
 with what the spec reads in it. The acceptance file feeds it to broken
 stand-ins of the translated functions, which answer it wrongly. Nothing
-but `Acceptance.lean` imports this file: its facts are computed by the
+but `ProtoDhcpAcceptance.lean` imports this file: its facts are computed by the
 kernel. -/
 
 open Aeneas Aeneas.Std Result

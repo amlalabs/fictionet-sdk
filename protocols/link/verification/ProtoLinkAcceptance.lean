@@ -456,7 +456,7 @@ Eight rules that bound an ND message to the packet and frame around it, or
 named the sender's choices, moved unchanged to `LinkWireSpec`, because the
 link layer, not this crate, builds that envelope and makes those choices.
 They are listed with the link layer's coverage
-(`layers/link/verification/Acceptance.lean`), with the reasons this file gave
+(`layers/link/verification/LayerLinkAcceptance.lean`), with the reasons this file gave
 for them:
 * `Link.Nd.EncodesInEthernet`, `Link.Nd.EthFrameOk`,
   `Link.Nd.Ipv6PacketMatches`: every NA, NS and RS the layer sends

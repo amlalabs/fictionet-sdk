@@ -22,7 +22,7 @@ and writer, each stated in the terms of the TCP spec (`rfc/tcp`,
   payload by `run` and written by `seal`, is the same encoding in front of
   the payload.
 
-`Acceptance.lean` checks them. -/
+`ProtoTcpAcceptance.lean` checks them. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_tcp fictionet_codec CodecMeaning

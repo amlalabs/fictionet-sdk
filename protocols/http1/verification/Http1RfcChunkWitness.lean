@@ -5,7 +5,7 @@ import Http1RfcChunkBytes
 Concrete inputs that meet every hypothesis of the theorems of
 `Http1RfcChunkBytes` and `Http1RfcChunkLine`, and, for each, a broken
 version of one translated function that makes the statement false. The
-acceptance file (`Acceptance.lean`) checks them; nothing else imports this
+acceptance file (`ProtoHttp1Acceptance.lean`) checks them; nothing else imports this
 module. -/
 
 open Aeneas Aeneas.Std Result

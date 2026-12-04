@@ -9,7 +9,7 @@ and `layers/tcp`.
 - `stack/src/`: `lib.rs` (stack core, configuration, monotonic millisecond clock watermark), `facade.rs`, `tx.rs` (transmit planning and emission), and `compose.rs` (compile-fail doctests for layer ordering).
 - `stack/tests/`: `swap.rs` (layer swap tests).
 - `stack/benches/`: `direct.rs` (direct fused-stack benchmarks).
-- `stack/verification/`: Aeneas translation (`generated/`), stack clock and headline join proofs (`StackClock.lean`, `StackDifftest.lean`, `StackHeadlineJoin.lean`, `StackHeadlineJoinCore.lean`), `Acceptance.lean`, and stack consequence statements (`consequences/`).
+- `stack/verification/`: Aeneas translation (`generated/`), stack clock and headline join proofs (`StackClock.lean`, `StackDifftest.lean`, `StackHeadlineJoin.lean`, `StackHeadlineJoinCore.lean`), `StackAcceptance.lean` (the RFC acceptance test), and stack consequence statements (`consequences/`).
 
 ## Commands
 

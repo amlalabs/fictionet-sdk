@@ -20,7 +20,7 @@ the Aeneas-translated Rust (`FictionetEngineDhcp`, `FictionetProtoDhcp`,
 `DhcpBehavior`), `core/verification` (`QueueProofs`), Aeneas, and Lean core.
 All conversions between translated types and RFC spec types are written as
 `local notation`s so no statement names any helper definition from
-`engines/dhcp/verification/`. `Acceptance.lean` checks every theorem here. -/
+`engines/dhcp/verification/`. `EngineDhcpAcceptance.lean` checks every theorem here. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp

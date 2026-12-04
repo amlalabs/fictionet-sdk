@@ -6,7 +6,7 @@ import DnsMessage
 
 /-! # Shape lemmas for the per-rule DNS codec rows
 
-The rows of `Acceptance.lean` that are not covered by the whole-message
+The rows of `ProtoDnsAcceptance.lean` that are not covered by the whole-message
 theorems themselves fall into three shapes. One lemma per shape here; each
 row theorem (`DnsRowsReader`, `DnsRowsFraming`) is that lemma applied to the
 rule.

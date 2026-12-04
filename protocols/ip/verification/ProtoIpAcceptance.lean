@@ -943,7 +943,7 @@ owns, groups it joined, held fragments, a rate limiter), its configuration,
 its clock or its choices (what to quote in an error it originates, which
 padding or extension order to send, when to fragment), so no codec can decide
 them. They now live in `IpProtoSpec` and are listed, each with its status,
-with the IP layer's coverage (`layers/ip/verification/Acceptance.lean`),
+with the IP layer's coverage (`layers/ip/verification/LayerIpAcceptance.lean`),
 whose top theorem `IpLayerTop.ip_meets_rfc` concludes them. `EspEncodes`
 stayed in the wire spec (the IPv6 encoder's chain check decides it) and is
 now covered. The other four are the wire encodings of optional extensions

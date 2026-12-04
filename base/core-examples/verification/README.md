@@ -15,5 +15,5 @@ for the core items it names.
   Pair<Top, Top>>>`, built by one constructor. `quiet_stack_meets_rfc`: it
   meets the stack form `Machines.Calls.StackMeetsRfc` from the state its
   constructor builds, on every port it accepts.
-- `Acceptance.lean`: `#stack_shape` on both top theorems, and on variants
+- `CoreExamplesAcceptance.lean`: `#stack_shape` on both top theorems, and on variants
   that break one rule each.

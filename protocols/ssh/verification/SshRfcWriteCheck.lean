@@ -5,7 +5,7 @@ import SshRfcCheck
 
 `SSH_MSG_NEWKEYS` written at the start of a one-byte buffer, and a
 `Message::write` that refuses every message: the message fits, so
-`message_write_rfc` is false of the broken writer. `Acceptance.lean` hands
+`message_write_rfc` is false of the broken writer. `ProtoSshAcceptance.lean` hands
 both to `#rfc_acceptance`. -/
 
 open Aeneas Aeneas.Std Result
