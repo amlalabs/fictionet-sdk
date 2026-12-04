@@ -6,7 +6,11 @@ section
 set_option autoImplicit false
 namespace MptcpSpec.Scenario
 open MptcpSpec MptcpSpec.Reactions
-set_option maxRecDepth 100000
+
+-- The join rules compare HMACs. Elaboration unfolds a rule's statement
+-- (to find its head), which would compute the SHA-256 behind each HMAC;
+-- the facts here only ever compare an HMAC with the same HMAC.
+attribute [local irreducible] joinSynAckHmac joinAckHmac
 /-! ## The first subflow (§3.1) -/
 
 theorem handshake :
@@ -160,9 +164,8 @@ theorem join :
       simp only [joinSynAckO, List.find?_cons, Option.some.injEq,
         MptcpOption.joinSynAck.injEq] at heq
       obtain ⟨-, -, rfl, rfl⟩ := heq
-      split_ifs with hh
-      · exact ⟨rfl, rfl, rfl, rfl, joinAckO, by simp, hack⟩
-      · exact absurd rfl hh
+      simp only [hsa.symm, ↓reduceIte]
+      exact ⟨trivial, trivial, trivial, trivial, joinAckO, by simp, hack⟩
     · rename_i hno
       exact absurd (by simp [joinSynAckO]) (hno false 0 (joinSynAckHmac keyB keyA nonceB nonceA) nonceB)
   · exact ⟨fun _ => ⟨rfl, rfl, rfl⟩, fun h => absurd ⟨joinAckO, by simp, hack⟩ h⟩

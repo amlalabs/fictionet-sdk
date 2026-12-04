@@ -34,7 +34,6 @@ namespace MptcpSpec.Scenario
 
 open MptcpSpec MptcpSpec.Reactions
 
-set_option maxRecDepth 100000
 
 def keyA : UInt64 := 0x0102030405060708
 def keyB : UInt64 := 0x1112131415161718

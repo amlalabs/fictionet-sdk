@@ -28,7 +28,6 @@ section
 set_option autoImplicit false
 namespace MptcpSpec.Scenario
 open MptcpSpec MptcpSpec.Reactions
-set_option maxRecDepth 100000
 #print axioms handshake
 #print axioms dataTransfer
 #print axioms join
