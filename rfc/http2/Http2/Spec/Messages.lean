@@ -532,7 +532,7 @@ def decimal (v : Bytes) : Option Nat :=
    field, even though no content is included in DATA frames.
 -/
 
-/-- §8.1.1: "A request or response is also malformed if the value of a
+/-- RFC 9113 §8.1.1: "A request or response is also malformed if the value of a
 content-length header field does not equal the sum of the DATA frame payload
 lengths that form the content, unless the message is defined as having no
 content." `noContent` says the message is defined to have no content (RFC

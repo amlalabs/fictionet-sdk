@@ -29,7 +29,7 @@ open Wire
 def blocks16 (l : Bytes) : List Bytes := chunks 16 l.length l
 
 /-- Zeros to the next multiple of 16 octets (SP 800-38D 7.1: 0^v, 0^u;
-RFC 3610 2.2: "padded with zeros"). -/
+RFC 3610 2.2: "padding the last block with zeroes if necessary"). -/
 def pad16 (l : Bytes) : Bytes := l ++ zeros ((16 - l.length % 16) % 16)
 
 /-! ## GCM (NIST SP 800-38D) -/

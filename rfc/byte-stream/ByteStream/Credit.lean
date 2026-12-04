@@ -131,7 +131,7 @@ violation: longer than the space available in the window, unless it is the
 empty frame with END_STREAM. RFC 9113 section 6.9.1: the sender "MUST NOT
 send a flow-controlled frame with a length that exceeds the space available",
 and the empty DATA frame with END_STREAM "MAY be sent if there is no available
-space"; section 7: FLOW_CONTROL_ERROR, "The endpoint detected that its peer
+space"; RFC 9113 section 7: FLOW_CONTROL_ERROR, "The endpoint detected that its peer
 violated the flow-control protocol." It needs no history and no
 `EmptyEndStream` reading, and it never flags a frame a sender may send
 (`not_exceededBy_of_maySend`). Which window the receiver checks against, while
@@ -162,7 +162,7 @@ account `conn` and the stream account `stream`. The stream counts its largest
 offset (`chargeTo`). The connection counts by how much that largest offset
 grew, so its `used` stays the sum of the largest offsets of all streams
 (`chargeStream_sum`). RFC 9000 section 4.1: "A receiver maintains a
-cumulative sum of bytes received on all streams"; section 19.9: "The sum of
+cumulative sum of bytes received on all streams"; RFC 9000 section 19.9: "The sum of
 the final sizes on all streams ... MUST NOT exceed the value advertised by a
 receiver". At a FIN or a RESET_STREAM, `stop` is the final size, and the
 connection is charged the final size minus the largest offset seen before
@@ -174,7 +174,7 @@ def chargeStream (conn stream : Credit) (stop : Nat) : Credit × Credit :=
 
 /-- More was counted than the receiver allowed. RFC 9000 section 4.1: "A
 receiver MUST close the connection with an error of type FLOW_CONTROL_ERROR
-if the sender violates the advertised connection or stream data limits." -/
+if the sender violates the advertised connection or stream data limits". -/
 def Violated (w : Credit) : Prop := w.limit < w.used
 
 instance (w : Credit) : Decidable w.Violated := inferInstanceAs (Decidable (w.limit < (w.used : Int)))

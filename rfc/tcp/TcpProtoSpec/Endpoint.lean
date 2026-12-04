@@ -2606,7 +2606,7 @@ with sequence number HighACK + 1", is decided when recovery is entered, so
 the `.lossDetected` entry that opened the episode (open ever since) found
 `sackIsLost` of `SND.UNA`, and `SND.UNA` has not moved since.
 
-RFC 6582 §3.2 step 3: "If this ACK does not acknowledge all of the data up
+RFC 6582 §3.2 step 3: "If this ACK does *not* acknowledge all of the data up
 to and including recover, then this is a partial ACK. In this case,
 retransmit the first unacknowledged segment." Every partial ACK asks for
 that retransmission, whatever was retransmitted before it. So a segment
@@ -2633,19 +2633,20 @@ transmission. That transmission then fits the new limit (`SendOk`: "no
 larger than the new PMTU"), so a later notice of the same or a larger size
 allows no second immediate retransmission of it.
 
-RFC 9293 §3.5, simultaneous initiation (Figure 8): "2. SYN-SENT --> <SEQ=100>
-<CTL=SYN> ... 3. SYN-RECEIVED <-- <SEQ=300><CTL=SYN> <-- SYN-SENT ... 5.
-SYN-RECEIVED --> <SEQ=100><ACK=301><CTL=SYN,ACK> ...", and §3.10.7.3 (SYN-SENT
+RFC 9293 §3.5, simultaneous initiation (Figure 7): "2. SYN-SENT -->
+<SEQ=100><CTL=SYN> ... 3. SYN-RECEIVED <-- <SEQ=300><CTL=SYN> <-- SYN-SENT ... 5.
+SYN-RECEIVED --> <SEQ=100><ACK=301><CTL=SYN,ACK> ...". RFC 9293 §3.10.7.3 (SYN-SENT
 STATE, fourth, the SYN bit): "Otherwise, enter SYN-RECEIVED, form a SYN,ACK
-segment <SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK> and send it." That <SYN,ACK> goes at
+segment <SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK> ... and send it." That <SYN,ACK> goes at
 ISS while our SYN at ISS is still outstanding, so it retransmits ISS at once, with
 no loss evidence and no timer. So the first <SYN,ACK> this side sends may also
 retransmit its ISS at once; any later <SYN,ACK> resending ISS needs the timer.
 
 RFC 5681 §3.1: after a retransmission timeout the sender is in slow start
 from one segment and sends again what it had sent from SND.UNA on ("go-back-N",
-RFC 6582 §4: "after a retransmit timeout, the TCP data sender ... retransmits
-... the segments ... since the timeout"). So a position that was outstanding
+RFC 6582 §4: "after a retransmit timeout, the TCP data sender retransmits
+three consecutive packets that have already been received by the data
+receiver"). So a position that was outstanding
 when a retransmission timer expired with data outstanding, and has not been
 sent since, may be sent again once, whenever the window lets it, even before
 its own last transmission plus RTO. -/
@@ -5537,7 +5538,8 @@ by cwnd) are exempted from the rwnd cap. RFC 6582 §3.2 step 3: on a partial
 ACK in fast recovery, "retransmit the first unacknowledged segment"; the
 deflation may leave cwnd below one SMSS, and that retransmission is not
 gated by cwnd. RFC 3042 §2: Limited Transmit segments are sent outside cwnd
-("cwnd MUST NOT be changed"), so the initial window's segment count does
+("The congestion window (cwnd) MUST NOT be changed when these new
+segments are transmitted"), so the initial window's segment count does
 not count them. -/
 def CwndBoundOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with

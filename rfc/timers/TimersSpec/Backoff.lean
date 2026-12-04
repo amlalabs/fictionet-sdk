@@ -267,8 +267,8 @@ end Dhcp
 /-! ## The retransmission timeout of RFC 8415 section 15
 
 RFC 7559 section 2: hosts "MUST use the exponential backoff algorithm for
-retransmits that is described in Section 14 of [RFC3315]", which RFC 8415
-section 15 now holds, to retransmit Router Solicitations. -/
+retransmits that is described in Section 14 of [RFC3315]" to retransmit
+Router Solicitations. RFC 8415 section 15 now holds that algorithm. -/
 
 /-- RFC 8415 section 15: `j` is `RAND * rt` for a "randomization factor
 (RAND), which is a random number chosen with a uniform distribution between

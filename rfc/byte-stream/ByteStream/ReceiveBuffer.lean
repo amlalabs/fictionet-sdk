@@ -100,7 +100,7 @@ end OffsetData
 
 /-- The receive buffer. `base` is the stream offset of the first byte the
 reader has not taken; slot `j` holds the byte at offset `base + j` once it has
-arrived. RFC 9000 section 2.2: an endpoint "buffer[s] any data that is
+arrived. RFC 9000 section 2.2: "an endpoint buffer any data that is
 received out of order". RFC 9293 section 3.10.7.4 (SHLD-31): segments with
 higher beginning sequence numbers are held for later processing. RFC 8684
 section 3.3.4: the connection-level in-order and out-of-order queues. -/

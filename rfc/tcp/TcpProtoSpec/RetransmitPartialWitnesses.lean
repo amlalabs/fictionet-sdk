@@ -3,7 +3,7 @@ import TcpProtoSpec.EndpointSatisfiable
 
 /-! # The first unacknowledged segment after every partial ACK (RFC 6582 §3.2 step 3)
 
-RFC 6582 §3.2 step 3: "If this ACK does not acknowledge all of the data up to and including
+RFC 6582 §3.2 step 3: "If this ACK does *not* acknowledge all of the data up to and including
 recover, then this is a partial ACK. In this case, retransmit the first unacknowledged
 segment." Here two octets and our FIN go in one segment and are lost. Three duplicate ACKs
 open the loss episode and the fast retransmit carries the two octets and the FIN again. The

@@ -46,7 +46,7 @@ the definition takes it as a parameter. The timer table's names are in
 | Engine rule (no RFC) | Only the supplied time matters; the clock may go back | rule | `popDue` |
 | Engine rule (no RFC) | A valid table is determined by its capacity and deadlines | rule | `ext_of_valid` |
 | Engine rule (no RFC) | The caller sets the capacity; deadlines are any `u64` tick count, told apart exactly | rule | `RequiredRefinement` (`new_refines`, `ticks_injective`, `ticks_range`), `RequiredRefinementAtEveryCapacity` |
-| RFC 6298 5.1; RFC 9293 3.8.1 | "if the timer is not running": a timer's state is readable | rule | `deadline` |
+| RFC 9293 3.8.1; RFC 6298 5 (5.1) | "if the timer is not running": a timer's state is readable | rule | `deadline` |
 | RFC 9002 6.2.2.1, A.8 | A timer set in the past fires at once ("it is executed immediately") | rule | `popDue` |
 | RFC 2131 4.1 | Randomized exponential backoff; this implementation profile chooses growth at least 3/2, an initial envelope at least half every initial delay, and a saturation level at least twice every initial delay | MUST with named implementation choices | `RetransmissionStrategy`, `GrowthProfileOk`, `RandomizedExponentialBackoff`, `RandomizedExponentialBackoff.eventually_double_first` |
 | RFC 2131 4.1 | A first delay suited to the internetwork (4 s on a 10 Mb/s Ethernet), doubled up to 64 s, each randomized by -1 s to +1 s | SHOULD (choice) | `Dhcp.retransmitDelay`, `Dhcp.retransmitStrategy`, `Dhcp.ethernetFirstDelayMs`, `Dhcp.retransmitStrategy_randomized` |

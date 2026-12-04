@@ -885,7 +885,7 @@ def ServerEvent.reqMustClose (ch : Choices) (pre : List ServerEvent) (i : Nat) :
 101 switches to the protocol named in the response (RFC 9110 7.8: "it first
 responds with a 101 (Switching Protocols) message in HTTP/1.1 and then
 immediately follows that with the new protocol's equivalent of a response";
-15.2.2: the Upgrade field "indicates which protocol(s) will be in effect after
+RFC 9110 15.2.2: the Upgrade field "indicates which protocol(s) will be in effect after
 this response"), and a 2xx to CONNECT makes the connection a tunnel (RFC 9110
 9.3.6; RFC 9112 6.3 item 2). -/
 def ServerEvent.switchesAt (pre : List ServerEvent) (i s : Nat) : Prop :=

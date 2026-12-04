@@ -7,7 +7,7 @@ public import CryptoSpec.Hkdf
 
 The six keys of an SSH key exchange, for any hash. The hash is the key
 exchange method's ("The same hash algorithm MUST be used in key
-derivation"); the SSH specification picks it. `k` is the shared secret K
+derivation", RFC 4253 7.2); the SSH specification picks it. `k` is the shared secret K
 already encoded as an mpint (RFC 4251 5), which is SSH's encoding and is
 defined there. -/
 

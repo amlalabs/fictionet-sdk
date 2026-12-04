@@ -194,7 +194,7 @@ structure DeliveryProblem where
 /-- The link's current IPv6 link MTU and CurHopLimit, handed up whenever
 either changes. RFC 4861 6.3.2 defines them as host variables: "LinkMTU The
 MTU of the link." and "CurHopLimit The default hop limit to be used when
-sending IP packets." The link keeps them from Router Advertisements: "If the
+sending IP packets." The link keeps them from Router Advertisements (RFC 4861 6.3.4): "If the
 received Cur Hop Limit value is non-zero, the host SHOULD set its CurHopLimit
 variable to the received value", and "If the MTU option is present, hosts
 SHOULD copy the option's value into LinkMTU so long as the value is greater

@@ -225,8 +225,8 @@ theorem x25519_msb_zero (k u : Bytes) : leNat (x25519 k u) < 2 ^ 255 := by
   rw [x25519, leNat_leBytes, Nat.mod_eq_of_lt (by omega)]
   omega
 
-/-- RFC 7748 5: a non-canonical u-coordinate is processed "as if [it] had been
-reduced modulo the field prime": the input u gives the same output as the
+/-- RFC 7748 5: "Implementations MUST accept non-canonical values and process
+them as if they had been reduced modulo the field prime": the input u gives the same output as the
 canonical encoding of its value modulo p. -/
 theorem x25519_noncanonical (k u : Bytes) :
     x25519 k u = x25519 k (leBytes 32 (decodeU25519 u % p25519)) := by

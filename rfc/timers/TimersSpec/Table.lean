@@ -11,7 +11,7 @@ holds fixed tables, and a full table has a defined result instead of growing
 
 * RFC 9293 section 3.8.1 and RFC 6298 section 5: one retransmission timer per
   connection, started, restarted and turned off (`arm`, `cancel`).
-* RFC 6298 section 5.1: "if the timer is not running" (`deadline`).
+* RFC 6298 section 5, rule (5.1): "if the timer is not running" (`deadline`).
 * QUIC's eligible PTO selection, loss-timer priority and anti-amplification
   restrictions belong to the RTT and QUIC specifications; eligible-space
   selection is `RttSpec.Quic.arm`. `nextDeadline` only

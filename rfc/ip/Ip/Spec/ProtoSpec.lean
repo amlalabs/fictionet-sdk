@@ -200,9 +200,9 @@ destination on a datagram that arrived from the network is never destined for th
 host: "{ 127, <any> } ... Addresses of this form MUST NOT appear outside a host"
 (3.2.1.3 (g)), which covers every address field, so such a datagram falls under
 "A host MUST silently discard an incoming datagram that is not destined for the
-host". The all-zeros address is a broadcast address a host accepts: "there is
-a class of hosts that use non-standard broadcast address forms, substituting 0
-for -1. All hosts SHOULD recognize and accept any of these non-standard
+host". The all-zeros address is a broadcast address a host accepts: "There is
+a class of hosts* that use non-standard broadcast address forms, substituting 0
+for -1. All hosts SHOULD ... recognize and accept any of these non-standard
 broadcast addresses as the destination address of an incoming datagram" (RFC
 1122 3.3.6). The network forms with zeros are among `directedBroadcast`. RFC
 1812 4.2.3.1 lets a router discard such a packet instead, and says that one
@@ -1835,7 +1835,7 @@ present, checksum verifies: a datagram failing these is silently discarded, RFC
 list of `Icmp4ErrorForbidden` plus a router's link-multicast rule, which takes
 precedence over every requirement to send); it goes to the offending datagram's
 source as received ("The source network and address from the original datagram's
-data"); the message is the one for the cause (`Icmp4ErrorFor`); and its quote is
+data", RFC 792); the message is the one for the cause (`Icmp4ErrorFor`); and its quote is
 correct. The restrictions, the destination, the cause's conditions and the quote
 are all read from the received octets `a.octets`. -/
 def Icmp4ErrorResponse (ctx : Icmp4ErrorContext) (a : Ipv4Arrival) (cause : Icmp4Cause)

@@ -317,8 +317,8 @@ structure ReceiveBuffer.Obligations {α : Type} [DecidableEq α] (i : ReceiveBuf
     ∃ o, i.get s p = some o ∧ o.map i.byte = (i.view s).get p
 
 /-- A buffer for QUIC CRYPTO data under the reading `r` of RFC 9000 section
-7.5 (see "Choices the RFCs leave open"): the buffer obligations, and its
-capacity meets the reading. Under `span` this is at least
+7.5: the buffer obligations, and its capacity meets the reading. The reading
+is described under "Choices the RFCs leave open" above. Under `span` this is at least
 `ReceiveBuffer.cryptoMinimum + 1` slots (`ReceiveBuffer.meetsCrypto_span`); under
 `count` no buffer of this kind can prove it (`ReceiveBuffer.not_meetsCrypto_count`). -/
 structure ReceiveBuffer.CryptoObligations {α : Type} [DecidableEq α] (r : ReceiveBuffer.CryptoReading)

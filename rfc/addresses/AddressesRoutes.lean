@@ -194,7 +194,7 @@ def thisNetwork4 (a : BitVec 32) : Bool := a.toNat / 2 ^ 24 == 0
 
 /-- RFC 1122 3.2.1.3, 3.3.6: connected broadcasts and membership are interface data.
 `directedBroadcast` is receive recognition: the broadcast destinations this
-interface accepts, which may include legacy zero forms ("All hosts SHOULD
+interface accepts, which may include legacy zero forms ("All hosts SHOULD ...
 recognize and accept" them). `zeroFormSend` is the separate per-interface send
 option of RFC 1122 3.3.6 ("A host MAY optionally have a configuration option to
 choose the 0 or the -1 form of broadcast address, for each physical interface,

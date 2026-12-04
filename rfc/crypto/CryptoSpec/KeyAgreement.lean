@@ -40,7 +40,7 @@ structure KeyAgreement where
 `refuses`: RFC 8446 4.2.8.1, 4.2.8.2, peers "MUST validate" each other's
 public values, so a value that fails `PeerOk` gives no secret.
 `length_agree`: RFC 8446 7.4.1 (Z "left-padded with zeros up to the size of
-the prime") and 7.4.2 (the x-coordinate "has constant length for any given
+the prime") and RFC 8446 7.4.2 (the x-coordinate "has constant length for any given
 field; leading zeros found in this octet string MUST NOT be truncated";
 the X25519 and X448 outputs "used raw"). -/
 structure KeyAgreement.Sound (g : KeyAgreement) : Prop where
@@ -175,8 +175,9 @@ private key is the exponent X as a big-endian integer; RFC 8446 does not fix
 its format, and the domain 1 ≤ X < q = (p-1)/2 is the one of NIST SP
 800-56A 5.6.1.1 (a choice; RFC 7919 5.2 allows short exponents, which are
 in it). The public value is Y = 2^X mod p (RFC 8446 4.2.8.1) and the
-shared secret Z = Y_peer^X mod p, "encoded in big-endian form and
-left-padded with zeros up to the size of the prime" (7.4.1). -/
+shared secret Z = Y_peer^X mod p, converted to a byte string "by encoding in
+big-endian form and left-padded with zeros up to the size of the prime" (RFC
+8446 7.4.1). -/
 def ffdheGroup (p : Nat) : KeyAgreement where
   PrivateKeyOk x := 1 ≤ beNat x ∧ beNat x < (p - 1) / 2
   PeerOk y := ffdhePeerOk p y = true

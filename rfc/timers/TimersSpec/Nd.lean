@@ -53,7 +53,7 @@ def reachableTime (c : TickRate) : Nat := c.ms 30000
 /-- RFC 4861 section 10, DELAY_FIRST_PROBE_TIME: 5 seconds. -/
 def delayFirstProbeTime (c : TickRate) : Nat := c.s 5
 
-/-- RFC 4861 section 6.3.2: ReachableTime is "a uniformly distributed random
+/-- RFC 4861 section 6.3.4: ReachableTime is "a uniformly distributed random
 value between MIN_RANDOM_FACTOR and MAX_RANDOM_FACTOR times the
 BaseReachableTime", the factors being .5 and 1.5 (section 10). The lower
 bound allows rounding half the base down to the tick. -/
@@ -68,7 +68,7 @@ abbrev Spaced (interval : Nat) (times : List Nat) : Prop :=
   times.Pairwise (fun a b => a + interval ≤ b)
 
 /-- RFC 4861 section 7.2.2: "Retransmissions MUST be rate-limited to at most
-one solicitation per neighbor every RetransTimer milliseconds"; section 7.3.3:
+one solicitation per neighbor every RetransTimer milliseconds"; RFC 4861 section 7.3.3:
 "all Neighbor Solicitations are rate-limited on a per-neighbor basis". The
 solicitations to one neighbor, at their send times. -/
 abbrev NsRateLimited (retrans : Nat) (sends : List Nat) : Prop := Spaced retrans sends
@@ -76,7 +76,7 @@ abbrev NsRateLimited (retrans : Nat) (sends : List Nat) : Prop := Spaced retrans
 /-- RFC 4861 section 7.2.6: "a node MAY send up to MAX_NEIGHBOR_ADVERTISEMENT
 unsolicited Neighbor Advertisement messages to the all-nodes multicast
 address. These advertisements MUST be separated by at least RetransTimer
-seconds." RetransTimer is a duration (section 6.3.2: "The time between
+seconds." RetransTimer is a duration (RFC 4861 section 6.3.2: "The time between
 retransmissions of Neighbor Solicitation messages"), so the separation is
 that duration, as in `NsRateLimited`; "seconds" is only a unit word. The
 same paragraph sends these NAs to tell neighbors of a new link-layer address

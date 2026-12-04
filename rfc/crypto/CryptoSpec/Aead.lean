@@ -199,9 +199,9 @@ theorem pow_le_of_iv {iv : Bytes} {k : Nat} (hiv : k ≤ iv.length) : 256 ^ k �
 
 /-- RFC 5116 2.1: "Each nonce provided to distinct invocations of the
 Authenticated Encryption operation MUST be distinct, for any particular value
-of the key." With one key, the TLS records with sequence numbers 0 to k - 1
-(RFC 8446 5.3: a sequence number never wraps, so k ≤ 2^64) get pairwise
-distinct nonces. -/
+of the key, unless each and every nonce is zero-length." With one key, the TLS
+records with sequence numbers 0 to k - 1 (RFC 8446 5.3: a sequence number never
+wraps, so k ≤ 2^64) get pairwise distinct nonces. -/
 theorem tls_record_nonces_distinct {iv : Bytes} (hiv : 8 ≤ iv.length) {k : Nat}
     (hk : k ≤ 2 ^ 64) : ((List.range k).map (xorNonce iv)).Nodup := by
   have hp : (2 : Nat) ^ 64 = 256 ^ 8 := by norm_num
