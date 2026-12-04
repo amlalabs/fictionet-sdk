@@ -12,7 +12,8 @@ pinned in `lean-toolchain`.
 - Lints: `cargo clippy -p <package> --all-features --all-targets -- -D warnings`
 - Formatting: `cargo fmt -p <package>`
 - Documentation: `cargo doc -p <package> --no-deps`
-- Lean build: `lake build` (root `lakefile.lean`) or `lake build` inside a package folder
+- Lean build: `lake build` from the root (every library of `lakefile.lean`),
+  `lake build <library>` for one library, `lake build +<Module>` for one module
 - Translations: `CARGO_TARGET_DIR=<dir> cargo xtask aeneas --check`
 - Verification gate: `CARGO_TARGET_DIR=<dir> cargo xtask verify [<target>...]`
 - RFC quotes: `cargo xtask rfc-quotes`

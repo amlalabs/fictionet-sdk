@@ -138,10 +138,10 @@ def isRule (c : Name) : MetaM Bool := do
 
 /-- Where a constant is written: its source file relative to the SDK, and
 the line. -/
-def whereWritten (top : String) (c : Name) : CoreM String := do
+def whereWritten (ctx : RfcAcceptance.Context) (c : Name) : CoreM String := do
   let some m := RfcAcceptance.moduleOf (← getEnv) c | return "?"
-  let file ← match ← RfcAcceptance.place m with
-    | some p => pure ((← RfcAcceptance.real p.source).dropPrefix (top ++ "/")).toString
+  let file ← match ← RfcAcceptance.place ctx m with
+    | some p => pure ((← RfcAcceptance.real p.source).dropPrefix (ctx.root ++ "/")).toString
     | none => pure m.toString
   let line := match ← findDeclarationRanges? c with
     | some r => toString r.range.pos.line
@@ -170,7 +170,7 @@ def whereWritten (top : String) (c : Name) : CoreM String := do
         | _ => throwErrorAt r "{c} is not a constant of an RFC spec package"
         unless ← liftTermElabM (isRule c) do
           throwErrorAt r "{c} is not a rule: its type does not end in Prop or Bool, and it is no clause of a rule"
-        rules := rules.push (c, ← liftCoreM <| whereWritten ctx.root c)
+        rules := rules.push (c, ← liftCoreM <| whereWritten ctx c)
       pure (Outcome.stated rules)
     | ``outcomeMissing =>
       pure Outcome.missing

@@ -1,7 +1,7 @@
 //! `cargo xtask lint`: the fragile-proof lint of `tools/lean/lint`.
 //!
 //! `lint sites` lists every fragile site in the hand-written Lean of the tree
-//! (the inventory the cleanup scripts work from), with counts per package
+//! (the inventory the cleanup scripts work from), with counts per library
 //! and rule, and, with `--against`, the sites that touch each translated
 //! definition a native change alters. `lint test` builds the lint's test
 //! files and checks that each fails exactly as it says.
@@ -22,8 +22,8 @@ use serde::Deserialize;
 pub const USAGE: &str = "cargo xtask lint sites [--jobs <n>] [--against <git ref>] <output folder>\n\
         Run the fragile-proof lint of tools/lean/lint over every built hand-written module of the\n\
         tree (lean with the lint as a plugin, <n> at a time, default half the processors) and\n\
-        write, to <output folder>: sites.jsonl, every site (refused or not) with its package;\n\
-        counts.tsv, per package and rule, the sites the lint refuses and all sites; failed.txt,\n\
+        write, to <output folder>: sites.jsonl, every site (refused or not) with its library;\n\
+        counts.tsv, per library and rule, the sites the lint refuses and all sites; failed.txt,\n\
         the modules that did not elaborate. With --against, the translated definitions the\n\
         generated Lean of <git ref> (a native change) changes from HEAD's (changed, removed: in\n\
         HEAD and not in <git ref>, added; by the text of each declaration) and, for each changed\n\
@@ -31,7 +31,7 @@ pub const USAGE: &str = "cargo xtask lint sites [--jobs <n>] [--against <git ref
         The tree must be built (lake build).\n\
         \n\
         cargo xtask lint test\n\
-        Build each file of tools/lean/lint/test (lake build +<module> there). A file with\n\
+        Build each file of tools/lean/lint/test (lake build +<module>). A file with\n\
         `-- error: <message>` lines must fail with exactly those lint messages; a file with none\n\
         must build.\n";
 
@@ -48,8 +48,7 @@ const RULES: [&str; 9] = [
     "length",
 ];
 
-/// The lint's package and its tests, from the root.
-const LINT: &str = "tools/lean/lint";
+/// The lint's tests, from the root: the source folder of their library.
 const TESTS: &str = "tools/lean/lint/test";
 
 /// `cargo xtask lint`, with the arguments after the subcommand.
@@ -111,7 +110,7 @@ struct Site {
 
 /// One module to run the lint on.
 struct Job {
-    package: String,
+    library: String,
     dir: PathBuf,
     file: PathBuf,
 }
@@ -135,10 +134,10 @@ fn lake(dir: &Path, arguments: &[&str]) -> io::Result<String> {
     }
 }
 
-/// The lint's plugin, built in the root workspace.
+/// The lint's plugin, the shared library of the `FragileLint` library.
 fn plugin(root: &Path) -> io::Result<PathBuf> {
-    lake(root, &["build", "toolsLint/FragileLint:shared"])?;
-    let lib = root.join(LINT).join(".lake/build/lib");
+    lake(root, &["build", "FragileLint:shared"])?;
+    let lib = root.join(".lake/build/lib");
     fs::read_dir(&lib)?
         .filter_map(Result::ok)
         .map(|e| e.path())
@@ -147,28 +146,6 @@ fn plugin(root: &Path) -> io::Result<PathBuf> {
                 && p.to_string_lossy().contains("FragileLint")
         })
         .ok_or_else(|| Error::other(format!("no FragileLint plugin in {}", lib.display())))
-}
-
-/// The package folders of the tree: every folder with a `lakefile.lean`
-/// but the root, hidden folders, `target`, and the lint's own tests.
-fn package_dirs(root: &Path) -> io::Result<Vec<PathBuf>> {
-    let mut found = Vec::new();
-    let mut pending = vec![root.to_path_buf()];
-    while let Some(dir) = pending.pop() {
-        for entry in fs::read_dir(&dir)? {
-            let entry = entry?;
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            if entry.file_type()?.is_dir() && !name.starts_with('.') && name != "target" {
-                pending.push(entry.path());
-            }
-        }
-        if dir != root && dir.join("lakefile.lean").exists() && !dir.starts_with(root.join(TESTS)) {
-            found.push(dir);
-        }
-    }
-    found.sort();
-    Ok(found)
 }
 
 /// The lines of `text` that are a lint message (`fragile proof (...)`) at
@@ -184,8 +161,8 @@ fn messages(text: &str, file: &str) -> Vec<String> {
         .collect()
 }
 
-/// The test files: every `.lean` file under `dir` but the lakefile and the
-/// generated stand-in.
+/// The test files: every `.lean` file under `dir` but the generated
+/// stand-in.
 fn test_files(dir: &Path) -> io::Result<Vec<PathBuf>> {
     let mut files = Vec::new();
     let mut pending = vec![dir.to_path_buf()];
@@ -200,7 +177,7 @@ fn test_files(dir: &Path) -> io::Result<Vec<PathBuf>> {
                 if !name.starts_with('.') && name != "generated" {
                     pending.push(path);
                 }
-            } else if path.extension().is_some_and(|e| e == "lean") && name != "lakefile.lean" {
+            } else if path.extension().is_some_and(|e| e == "lean") {
                 files.push(path);
             }
         }
@@ -209,10 +186,17 @@ fn test_files(dir: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(files)
 }
 
-/// Builds one test file; its verdict line, and whether it passed.
-fn test_one(dir: &Path, path: &Path) -> io::Result<(bool, String)> {
+/// Builds one test file of the tests in `dir` below `root`; its verdict
+/// line, and whether it passed.
+fn test_one(root: &Path, dir: &Path, path: &Path) -> io::Result<(bool, String)> {
     let relative = path.strip_prefix(dir).map_err(Error::other)?;
     let file = relative.display().to_string();
+    // Lake names the file from the root in its messages.
+    let shown = path
+        .strip_prefix(root)
+        .map_err(Error::other)?
+        .display()
+        .to_string();
     let module = relative
         .with_extension("")
         .display()
@@ -223,12 +207,12 @@ fn test_one(dir: &Path, path: &Path) -> io::Result<(bool, String)> {
         .filter_map(|l| l.strip_prefix("-- error: ").map(str::to_owned))
         .collect();
     let output = Command::new(crate::lake())
-        .current_dir(dir)
+        .current_dir(root)
         .args(["build", &format!("+{module}")])
         .output()?;
     let text = String::from_utf8_lossy(&output.stdout).into_owned()
         + &String::from_utf8_lossy(&output.stderr);
-    let mut got = messages(&text, &file);
+    let mut got = messages(&text, &shown);
     expected.sort();
     got.sort();
     Ok(if expected.is_empty() {
@@ -264,12 +248,16 @@ fn test_one(dir: &Path, path: &Path) -> io::Result<(bool, String)> {
 
 /// `cargo xtask lint test`.
 fn test(root: &Path) -> io::Result<()> {
+    // Both test libraries load the plugin, and Lake (4.36) fetches it once
+    // for each: two sets of jobs then build or restore the same files at
+    // once and one fails. Built first, it is up to date for every test.
+    plugin(root)?;
     let dir = root.join(TESTS);
     let files = test_files(&dir)?;
     let mut failed = 0;
     let mut stdout = io::stdout().lock();
     for path in &files {
-        let (ok, line) = test_one(&dir, path)?;
+        let (ok, line) = test_one(root, &dir, path)?;
         if !ok {
             failed += 1;
         }
@@ -292,20 +280,24 @@ struct Runner {
 }
 
 /// The modules to run the lint on: every built hand-written module of every
-/// package.
+/// library `lake build` builds (each module with an `.olean`, without the
+/// generated translations: modules whose name starts with `Fictionet`).
 fn work(root: &Path) -> io::Result<Vec<Job>> {
+    let libraries = crate::libraries::read(root)?;
+    let outputs = root.join(".lake/build/lib/lean");
     let mut work = Vec::new();
-    for dir in package_dirs(root)? {
-        let lakefile = fs::read_to_string(dir.join("lakefile.lean"))?;
-        let Some(package) = package_name(&lakefile) else {
-            continue;
-        };
-        for module in modules(&dir)? {
-            let file = dir.join(module.replace('.', "/")).with_extension("lean");
+    for library in libraries.iter().filter(|library| library.default) {
+        let dir = root.join(&library.src_dir);
+        for (module, path) in crate::libraries::modules(root, &libraries, library)? {
+            if module.starts_with("Fictionet")
+                || !outputs.join(&path).with_extension("olean").exists()
+            {
+                continue;
+            }
             work.push(Job {
-                package: package.clone(),
+                library: library.name.clone(),
                 dir: dir.clone(),
-                file,
+                file: dir.join(path),
             });
         }
     }
@@ -381,7 +373,7 @@ fn run_all(lean: &Runner, work: &[Job], raw: &Path, jobs: usize) -> Vec<String> 
     failed
 }
 
-/// The sites the runs wrote, with their packages and files relative to
+/// The sites the runs wrote, with their libraries and files relative to
 /// `root`; and the same as JSON lines.
 fn gather(root: &Path, work: &[Job], raw: &Path) -> io::Result<(Vec<(String, Site)>, String)> {
     let mut all: Vec<(String, Site)> = Vec::new();
@@ -402,7 +394,7 @@ fn gather(root: &Path, work: &[Job], raw: &Path) -> io::Result<(Vec<(String, Sit
                     .map(|p| p.display().to_string())
                     .unwrap_or_default();
                 value["file"] = relative.into();
-                value["package"] = job.package.clone().into();
+                value["library"] = job.library.clone().into();
                 // A command linted twice, or a `variable` elaborated for each
                 // declaration, gives the same site again: keep one.
                 let key = [
@@ -416,7 +408,7 @@ fn gather(root: &Path, work: &[Job], raw: &Path) -> io::Result<(Vec<(String, Sit
                 lines.push_str(&value.to_string());
                 lines.push('\n');
                 all.push((
-                    job.package.clone(),
+                    job.library.clone(),
                     serde_json::from_value(value).map_err(Error::other)?,
                 ));
             }
@@ -466,25 +458,25 @@ fn sites(root: &Path, out: &Path, against: Option<&str>, jobs: usize) -> io::Res
     Ok(())
 }
 
-/// The counts table: per package, the refused sites of each rule, then the
+/// The counts table: per library, the refused sites of each rule, then the
 /// totals, then all sites (refused or not) per rule.
 fn counts(all: &[(String, Site)]) -> String {
     let mut refused: BTreeMap<&str, BTreeMap<&str, usize>> = BTreeMap::new();
     let mut every: BTreeMap<&str, usize> = BTreeMap::new();
-    for (package, site) in all {
+    for (library, site) in all {
         *every.entry(site.rule.as_str()).or_default() += 1;
         if site.refused {
             *refused
-                .entry(package.as_str())
+                .entry(library.as_str())
                 .or_default()
                 .entry(site.rule.as_str())
                 .or_default() += 1;
         }
     }
-    let mut out = format!("refused\tpackage\t{}\ttotal\n", RULES.join("\t"));
+    let mut out = format!("refused\tlibrary\t{}\ttotal\n", RULES.join("\t"));
     let mut totals = [0usize; RULES.len()];
-    for (package, rules) in &refused {
-        let _ = write!(out, "refused\t{package}");
+    for (library, rules) in &refused {
+        let _ = write!(out, "refused\t{library}");
         let mut sum = 0;
         for (i, rule) in RULES.iter().enumerate() {
             let n = rules.get(rule).copied().unwrap_or(0);
@@ -494,12 +486,12 @@ fn counts(all: &[(String, Site)]) -> String {
         }
         let _ = writeln!(out, "\t{sum}");
     }
-    let _ = write!(out, "refused\tall packages");
+    let _ = write!(out, "refused\tall libraries");
     for n in totals {
         let _ = write!(out, "\t{n}");
     }
     let _ = writeln!(out, "\t{}", totals.iter().sum::<usize>());
-    let _ = write!(out, "sites\tall packages");
+    let _ = write!(out, "sites\tall libraries");
     for rule in RULES {
         let _ = write!(out, "\t{}", every.get(rule).copied().unwrap_or(0));
     }
@@ -711,65 +703,4 @@ fn surface(root: &Path, reference: &str, all: &[(String, Site)], out: &Path) -> 
         by_name.values().map(Vec::len).sum::<usize>(),
         touched.len()
     ))
-}
-
-/// The name a lakefile declares: `package <name>`.
-fn package_name(lakefile: &str) -> Option<String> {
-    lakefile.lines().find_map(|line| {
-        let mut words = line.split_whitespace();
-        (words.next() == Some("package"))
-            .then(|| words.next().map(str::to_owned))
-            .flatten()
-    })
-}
-
-/// The built hand-written modules of the package in `dir`: each `.lean`
-/// file under it (not in `.lake`, not the lakefile, not in a folder that is
-/// a package of its own) whose `.olean` its build wrote, without the
-/// generated translation (modules whose name starts with `Fictionet`).
-fn modules(dir: &Path) -> io::Result<Vec<String>> {
-    let mut out = Vec::new();
-    collect(dir, dir, &mut out)?;
-    out.sort();
-    Ok(out)
-}
-
-/// The modules under `folder` of the package in `dir`.
-fn collect(dir: &Path, folder: &Path, out: &mut Vec<String>) -> io::Result<()> {
-    for entry in fs::read_dir(folder)? {
-        let path = entry?.path();
-        let name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        if path.is_dir() {
-            if name.starts_with('.') || path.join("lakefile.lean").exists() {
-                continue;
-            }
-            collect(dir, &path, out)?;
-            continue;
-        }
-        if path.extension().is_none_or(|e| e != "lean") || name == "lakefile.lean" {
-            continue;
-        }
-        let Ok(relative) = path.strip_prefix(dir) else {
-            continue;
-        };
-        let module = relative
-            .with_extension("")
-            .components()
-            .map(|c| c.as_os_str().to_string_lossy().into_owned())
-            .collect::<Vec<_>>()
-            .join(".");
-        if module.starts_with("Fictionet") {
-            continue;
-        }
-        let olean = dir
-            .join(".lake/build/lib/lean")
-            .join(relative.with_extension("olean"));
-        if olean.exists() {
-            out.push(module);
-        }
-    }
-    Ok(())
 }

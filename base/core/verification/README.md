@@ -193,22 +193,21 @@ and every Lean package that requires it.
 
 ## The RFC acceptance test
 
-A package's top theorems pass the RFC acceptance test only if they state
-that the translated Rust meets the RFC spec. Each package that claims this
-keeps an `Acceptance.lean` in its folder (`protocols/<p>/verification`,
-later `engines/<p>/verification`), next to its `lakefile.lean`. It is no
-Lake target: `tools/lean/acceptance/acceptance.sh` builds the modules it
-imports with `lake build --wfail` in the root workspace and checks it with
+A crate's top theorems pass the RFC acceptance test only if they state
+that the translated Rust meets the RFC spec. Each crate that claims this
+keeps an `Acceptance.lean` in its `verification` folder
+(`protocols/<p>/verification`, `engines/<p>/verification`). It is no
+module of a library: `tools/lean/acceptance/acceptance.sh` builds the modules
+it imports with `lake build --wfail` and checks it with
 `lake env lean -DwarningAsError=true` from the SDK's top folder. Any message
-it prints that is an error or a warning fails the package.
+it prints that is an error or a warning fails the file.
 
 ### Writing one
 
-1. Leave the package's `lakefile.lean` as it is: the root workspace
-   requires `tools/lean/acceptance`, so `RfcAcceptance` is on the search
-   path. To run the file by hand:
-   `bash <sdk>/tools/lean/acceptance/acceptance.sh <package folder>`
-   (the current folder by default; `--all` checks every package).
+1. Leave `lakefile.lean` as it is: `RfcAcceptance` is a module of the
+   `toolsAcceptance` library. To run the file by hand:
+   `bash <sdk>/tools/lean/acceptance/acceptance.sh <folder>`
+   (the current folder by default; `--all` checks every file).
 2. Write `Acceptance.lean`: `import RfcAcceptance`, the modules holding the
    top theorems, then one `#rfc_acceptance` per top theorem and one
    `#rfc_coverage`:

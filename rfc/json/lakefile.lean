@@ -1,9 +1,0 @@
-import Lake
-open Lake DSL
-
--- RFC 8259 and RFC 7493 (JSON), RFC 4648 and RFC 7515 §2 (base64url).
-package rfcJson where
-  leanOptions := #[⟨`warningAsError, true⟩]
-
-@[default_target] lean_lib JsonProtoSpec where
-  globs := #[.submodules `JsonProtoSpec]

@@ -5,7 +5,7 @@ import RfcTags
 
 `#rfc_acceptance` passes only if a named theorem states that the translated
 Rust meets the RFC spec, and `#rfc_coverage` reports which rules of the RFC
-spec such theorems cover. Each package keeps them in its `Acceptance.lean`;
+spec such theorems cover. Each crate keeps them in its `verification/Acceptance.lean`;
 `core/verification/README.md` says how to write one and how it is run.
 
 `#rfc_acceptance t (witness := w) (mutant f := m) (refutes := r)` refuses
@@ -19,16 +19,16 @@ spec such theorems cover. Each package keeps them in its `Acceptance.lean`;
    Structure projections and Lean's auxiliary definitions do not count.
 2. **Against the RFC spec and nothing else.** Every constant in the
    statement, conclusion and hypotheses alike, comes from an RFC spec (a
-   package under `rfc/`, or a package an `rfc/` package requires, such as
-   `codec/verification/prelude`), the generated translation (`<Module>`,
-   `<Module>.Groups.*` and `<Module>Pz` of any crate), Aeneas's library
-   (with the packages it ships, such as Mathlib), or Lean's core. A
-   definition from `core/verification` or any package under it (the forms,
-   and `rfc-form`'s readings of the RFC specs as `Rfc`) is unfolded and its
+   library whose source folder is under `rfc/`), the generated translation
+   (`<Module>`, `<Module>.Groups.*` and `<Module>Pz` of any crate),
+   Aeneas's library (with the packages it ships, such as Mathlib), or Lean's
+   core. A definition from a library of the framework (`frameworkFolders`:
+   core's proofs and specs, and `rfc-form`'s readings of the RFC specs as
+   `Rfc`) is unfolded and its
    body checked the same way, and so is an inductive type from there (a
    structure such as `Rfc`, `Reading` or `Calls.MeetsRfc`), by its type and
    its constructors' types; each one unfolded is named in the report. A
-   definition written in the acceptance file's own package, or anywhere
+   definition written in the acceptance file's own library, or anywhere
    else, is refused, however it is named. Auxiliary definitions Lean makes
    (`match_1`, `casesOn`) are unfolded; proofs inside the statement are
    allowed, since a proof cannot change what a proposition says. The
@@ -81,24 +81,53 @@ inductive Source where
   (`<Module>`, `<Module>.Groups.*`), false for `<Module>Pz`; `folder` is the
   translation's `verification` folder. -/
   | translation (aeneas : Bool) (folder : String)
-  /-- An RFC spec package, given by its folder. -/
+  /-- An RFC spec library, given by its source folder. -/
   | rfc (folder : String)
   /-- A hand-written module of the framework (`frameworkFolders`): the forms
   and the readings, unfolded and checked, never trusted. -/
   | framework
-  /-- The acceptance file, or a module of its own package. -/
+  /-- The acceptance file, or a module of its own library. -/
   | own
   /-- Anything else, given by where it was found. -/
   | other (place : String)
   deriving Inhabited, BEq
 
+/-- A library of the SDK's Lake package, as Lake reads it from the root
+lakefile: the root lakefile's `libraries` target writes them all to
+`.lake/build/libraries.json`. -/
+structure Library where
+  name : String
+  /-- Its source folder (real path). -/
+  srcDir : String
+  roots : Array Name
+  /-- Its globs as Lake writes them: `A`, `A.+` (the submodules of `A`),
+  `A.*` (`A` and its submodules). -/
+  globs : Array String
+  deriving Inhabited, BEq
+
+/-- Whether a glob, as Lake writes it, matches `m` (`Lake.Glob.matches`). -/
+def globMatches (glob : String) (m : Name) : Bool :=
+  if glob.endsWith ".*" then (glob.dropSuffix ".*").toString.toName.isPrefixOf m
+  else if glob.endsWith ".+" then
+    let n := (glob.dropSuffix ".+").toString.toName
+    n.isPrefixOf m && n != m
+  else glob.toName == m
+
+/-- Whether Lake builds `m` as a module of the library
+(`Lake.LeanLibConfig.isBuildableModule`). -/
+def Library.builds (lib : Library) (m : Name) : Bool :=
+  lib.globs.any (globMatches · m) ||
+    lib.roots.any fun r => r.isPrefixOf m && lib.globs.any (globMatches · r)
+
 /-- What a check needs to know about the files on disk. -/
 structure Context where
-  /-- The acceptance file's folder (real path): its package. -/
+  /-- The acceptance file's folder (real path): its library's source folder. -/
   here : String
   /-- The SDK's top folder. -/
   root : String
-  /-- The folders of the RFC spec packages. -/
+  /-- The libraries of the SDK's package, in the lakefile's order. -/
+  libs : Array Library
+  /-- The source folders of the RFC spec libraries: those under `rfc/`. -/
   rfcFolders : Std.HashSet String
   /-- Lean's library folder. -/
   leanLib : String
@@ -121,65 +150,35 @@ def real (path : System.FilePath) : IO String := do
 def within (path folder : String) : Bool :=
   path == folder || path.startsWith (folder ++ "/")
 
-/-- The hand-written framework, relative to the SDK's top folder: core's
-proofs and the specs below them, each layer's RFC forms, the stack's
-consequences, and the acceptance and requirement tools. -/
+/-- The hand-written framework, by the source folders of its libraries,
+relative to the SDK's top folder: core's proofs and the specs below them,
+each layer's RFC forms, the stack's consequences, and the acceptance and
+requirement tools. -/
 def frameworkFolders : List String :=
   ["base/core/verification", "layers/link/verification/rfc-form",
     "layers/ip/verification/rfc-form", "layers/udp/verification/rfc-form",
     "layers/tcp/verification/rfc-form", "stack/verification/consequences",
     "tools/lean/acceptance", "tools/lean/requirements"]
 
-/-- The folders below `dir` (itself included) that hold a `lakefile.lean`. -/
-partial def lakeFolders (dir : System.FilePath) : IO (Array System.FilePath) := do
-  let mut found := #[]
-  if ← (dir / "lakefile.lean").pathExists then
-    found := found.push dir
-  for entry in ← dir.readDir do
-    if entry.fileName.startsWith "." then continue
-    if ← entry.path.isDir then
-      found := found ++ (← lakeFolders entry.path)
-  return found
-
-/-- The folders a lakefile requires by path: `require x from "path"`. -/
-def requiredFolders (dir : System.FilePath) : IO (Array System.FilePath) := do
-  let mut found := #[]
-  for line in (← IO.FS.readFile (dir / "lakefile.lean")).splitOn "\n" do
-    let line := line.trimAscii.toString
-    unless line.startsWith "require " do continue
-    match line.splitOn " from \"" with
-    | _ :: rest :: _ =>
-      match rest.splitOn "\"" with
-      | path :: _ => found := found.push (dir / path)
-      | [] => pure ()
-    | _ => pure ()
-  return found
+/-- The libraries of the SDK's package, from `.lake/build/libraries.json`. -/
+def readLibraries (root : String) : IO (Array Library) := do
+  let file := (root : System.FilePath) / ".lake" / "build" / "libraries.json"
+  unless ← file.pathExists do
+    throw <| IO.userError s!"{file} is missing: `lake build` (or `lake build libraries`) writes it"
+  let json ← IO.ofExcept (Json.parse (← IO.FS.readFile file))
+  (← IO.ofExcept json.getArr?).mapM fun lib => do
+    let name ← IO.ofExcept (lib.getObjValAs? String "name")
+    let srcDir ← IO.ofExcept (lib.getObjValAs? String "srcDir")
+    let roots ← IO.ofExcept (lib.getObjValAs? (Array String) "roots")
+    let globs ← IO.ofExcept (lib.getObjValAs? (Array String) "globs")
+    return { name, srcDir := ← real ((root : System.FilePath) / srcDir),
+             roots := roots.map (·.toName), globs }
 
 /-- A crate's `verification` folder: it holds the crate's translation. -/
 def translationHost (folder : String) : IO Bool := do
   let path : System.FilePath := folder
   return path.fileName == some "verification" &&
     (← ((path.parent.getD path) / "Cargo.toml").pathExists)
-
-/-- The RFC spec packages: every package under `rfc/`, and every package one
-of them requires, transitively, inside the SDK and outside the crates'
-`verification` folders, which hold translations and proofs. -/
-def rfcFolders (root : String) : IO (Std.HashSet String) := do
-  let mut pending := #[]
-  for dir in ← lakeFolders ((root : System.FilePath) / "rfc") do
-    pending := pending.push (← real dir)
-  let mut seen : Std.HashSet String := {}
-  repeat
-    let some folder := pending.back? | break
-    pending := pending.pop
-    if seen.contains folder then continue
-    unless within folder root do continue
-    if ← translationHost folder then continue
-    unless ← ((folder : System.FilePath) / "lakefile.lean").pathExists do continue
-    seen := seen.insert folder
-    for dep in ← requiredFolders folder do
-      pending := pending.push (← real dep)
-  return seen
 
 /-- The SDK's top folder: the nearest folder above `start` with a
 `rust-toolchain.toml` and an `rfc` folder. -/
@@ -212,7 +211,10 @@ def context : CommandElabM Context := do
     for dir in dirs do
       libraries := libraries.push dir
       libraries := libraries.push (← real dir)
-  let ctx := { here, root, rfcFolders := ← rfcFolders root, leanLib, libraries }
+  let libs ← readLibraries root
+  let rfcFolders := libs.foldl (init := {}) fun found lib =>
+    if within lib.srcDir (root ++ "/rfc") then found.insert lib.srcDir else found
+  let ctx := { here, root, libs, rfcFolders, leanLib, libraries }
   contextRef.set (some ctx)
   return ctx
 
@@ -231,30 +233,26 @@ def translationModule (folder : String) : IO (Option Name) := do
       return some (Name.mkSimple camel)
   return none
 
-/-- Where a module's output and source are: its package's folder and its
-source file. -/
+/-- Where a module's output and source are: the library that builds it (none
+for a module of Lean's core or of another package), its source folder, and
+its source file. -/
 structure Place where
+  lib : Option Library
   folder : String
   source : System.FilePath
   olean : String
 
 initialize sourceCache : IO.Ref (Std.HashMap Name Source) ← IO.mkRef {}
 
-/-- The place of an imported module, if it was built by a Lake package. -/
-def place (module : Name) : IO (Option Place) := do
+/-- The place of an imported module, if it has an output on the search path.
+Its library is the one Lake builds it in: the last library of the package
+that builds it (`Lake.Package.findModule?`). -/
+def place (ctx : Context) (module : Name) : IO (Option Place) := do
   let some outputs ← (← searchPathRef.get).findRootWithExt "olean" module | return none
   let olean := (modToFilePath outputs module "olean").toString
-  let outputs := outputs.toString
-  let suffix := "/.lake/build/lib/lean"
-  unless outputs.endsWith suffix do
-    return some { folder := "", source := "", olean }
-  let folder ← real (outputs.dropSuffix suffix).toString
-  -- The Aeneas translation's sources are in the package's `generated` folder.
-  let source := modToFilePath folder module "lean"
-  let aeneasSource := modToFilePath ((folder : System.FilePath) / "generated") module "lean"
-  let source := if (← source.pathExists) || !(← aeneasSource.pathExists) then source
-    else aeneasSource
-  return some { folder, source, olean }
+  let some lib := ctx.libs.reverse.find? (·.builds module)
+    | return some { lib := none, folder := "", source := "", olean }
+  return some { lib, folder := lib.srcDir, source := modToFilePath lib.srcDir module "lean", olean }
 
 /-- The first line of every module Aeneas writes. -/
 def aeneasHeader : String := "-- THIS FILE WAS AUTOMATICALLY GENERATED BY AENEAS"
@@ -262,37 +260,52 @@ def aeneasHeader : String := "-- THIS FILE WAS AUTOMATICALLY GENERATED BY AENEAS
 /-- The line `cargo xtask aeneas` writes into the `<Module>Pz` modules. -/
 def pzHeader : String := "-- GENERATED by `cargo xtask aeneas`"
 
-/-- Whether `module`, in `folder`, is a generated translation module. -/
-def generated (folder : String) (module : Name) (source : System.FilePath) :
-    IO (Option Bool) := do
-  unless ← translationHost folder do return none
-  let some top ← translationModule folder | return none
-  let groups := module.getPrefix.getPrefix == top && module.getPrefix == top.str "Groups"
-  let pz := module == Name.mkSimple (top.toString ++ "Pz")
-  unless module == top || groups || pz do return none
+/-- Whether `module`, a module of `lib`, is a generated translation module,
+and the crate's `verification` folder. A crate's translation is the library
+whose one root is the module `cargo xtask aeneas` names after the crate
+(`translationModule`) and whose source folder is in the crate's
+`verification` folder: Aeneas wrote its `<Module>` and `<Module>.Groups.*`.
+`<Module>Pz`, which `cargo xtask aeneas` writes too, is a module of the library
+whose source folder is the `verification` folder itself. -/
+def generated (lib : Library) (module : Name) (source : System.FilePath) :
+    IO (Option (Bool × String)) := do
   unless ← source.pathExists do return none
-  let text ← IO.FS.readFile source
-  if pz then
-    return if (text.splitOn "\n").take 4 |>.any (·.startsWith pzHeader) then some false else none
-  return if text.startsWith aeneasHeader then some true else none
+  let src : System.FilePath := lib.srcDir
+  if let some host := src.parent then
+    let host := host.toString
+    if ← translationHost host then
+      if let some top ← translationModule host then
+        let groups := module.getPrefix.getPrefix == top && module.getPrefix == top.str "Groups"
+        if lib.roots == #[top] && (module == top || groups) then
+          let text ← IO.FS.readFile source
+          return if text.startsWith aeneasHeader then some (true, host) else none
+  if ← translationHost lib.srcDir then
+    if let some top ← translationModule lib.srcDir then
+      if module == Name.mkSimple (top.toString ++ "Pz") then
+        let text ← IO.FS.readFile source
+        return if (text.splitOn "\n").take 4 |>.any (·.startsWith pzHeader) then
+          some (false, lib.srcDir) else none
+  return none
 
 /-- Where a module comes from. -/
 def moduleSource (ctx : Context) (module : Name) : IO Source := do
   if let some known := (← sourceCache.get)[module]? then return known
   let found ← do
-    let some p ← place module | pure (Source.other s!"{module} (no output on the search path)")
+    let some p ← place ctx module | pure (Source.other s!"{module} (no output on the search path)")
     let olean ← real p.olean
     if within olean ctx.leanLib then pure .leanCore
     else if ctx.libraries.any (fun lib => within p.olean lib || within olean lib) then
       pure .library
-    else if p.folder.isEmpty then pure (.other p.olean)
-    else if let some aeneas ← generated p.folder module p.source then
-      pure (.translation aeneas p.folder)
-    else if ctx.rfcFolders.contains p.folder then pure (.rfc p.folder)
-    else if p.folder == ctx.here then pure .own
-    else if frameworkFolders.any (fun f => within p.folder (ctx.root ++ "/" ++ f)) then
-      pure .framework
-    else pure (.other (p.folder.dropPrefix (ctx.root ++ "/")).toString)
+    else match p.lib with
+    | none => pure (.other p.olean)
+    | some lib =>
+      if let some (aeneas, host) ← generated lib module p.source then
+        pure (.translation aeneas host)
+      else if ctx.rfcFolders.contains lib.srcDir then pure (.rfc lib.srcDir)
+      else if lib.srcDir == ctx.here then pure .own
+      else if frameworkFolders.any (fun f => within lib.srcDir (ctx.root ++ "/" ++ f)) then
+        pure .framework
+      else pure (.other (lib.srcDir.dropPrefix (ctx.root ++ "/")).toString)
   sourceCache.modify (·.insert module found)
   return found
 
@@ -473,7 +486,7 @@ def scanSources (ctx : Context) (decls : Array Name) : CoreM (Array String) := d
     match ← moduleSource ctx m with
     | .leanCore | .library | .translation .. => pure ()
     | _ =>
-      let some p ← place m
+      let some p ← place ctx m
         | problems := problems.push s!"cannot find module {m} to check its source"
       unless ← p.source.pathExists do
         problems := problems.push s!"cannot read the source of {m} ({ctx.show p.source.toString}) to check it"
@@ -2291,12 +2304,12 @@ def reportRfc (ctx : RfcAcceptance.Context) (r : Expr) : MetaM (Array String) :=
     out := out.push s!"E untagged: {f.place} ({if f.fixed then "fixed" else "from binders"})"
   return out
 
-/-- Whether `c` is declared in `core/verification/rfc-form`, where the
+/-- Whether `c` is declared in a layer's `rfc-form` library, where the
 readings of the RFC specs are written. -/
 def inRfcForm (ctx : RfcAcceptance.Context) (c : Name) : MetaM Bool := do
   let some m := moduleOf (← getEnv) c | return false
-  let some p ← place m | return false
-  return within p.folder (ctx.root ++ "/core/verification/rfc-form")
+  let some p ← place ctx m | return false
+  return frameworkFolders.any fun f => f.endsWith "/rfc-form" && p.folder == ctx.root ++ "/" ++ f
 
 /-- B3 on a `Reading` the form takes: every structure written in its
 definition, or in the `rfc-form` definitions it names (two deep), with a

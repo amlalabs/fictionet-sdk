@@ -25,6 +25,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 mod clause_traces;
 mod difftest;
 mod lemmas;
+mod libraries;
 mod lint;
 mod pz;
 mod rfc_quotes;
@@ -340,7 +341,9 @@ const USAGE: &str = "cargo xtask rfc-quotes [--verbose] [--texts <folder>] [--se
         Translate core, codec, simd, network, base/crypto/kdf, core-examples, and every crate under interfaces/, protocols/ and\n\
         engines/, or only the crates named. A crate's Lean imports the modules of the\n\
         crates it uses; nothing is copied. Four crates translate at a time.\n\
-        Each translation is an umbrella over <Module>.Groups.<first-declaration>.\n\
+        Each translation is an umbrella over <Module>.Groups.<first-declaration>, written to\n\
+        <crate>/verification/generated: the library `lean_lib <Module>` of the root lakefile,\n\
+        which must declare it with that srcDir.\n\
         Existing umbrella imports keep working; proofs can import individual groups.\n\
         Groups follow dependencies in source order, stopping near 128 declarations\n\
         and keeping a function with its loops. Small crates keep function groups.\n\
@@ -853,12 +856,42 @@ fn translate(
     force: bool,
     crates: &[Translation],
 ) -> io::Result<()> {
+    let lakefile = fs::read_to_string(root.join("lakefile.lean"))?;
+    for translation in crates {
+        translation_library(&lakefile, translation)?;
+    }
     ensure_translators(root)?;
     if run_translators(root, target, check, force, crates, translators(root))?.passed {
         Ok(())
     } else {
         Err(Error::other("one or more crate translations failed"))
     }
+}
+
+/// The library of the root lakefile that holds the crate's translation:
+/// `lean_lib <Module>` with its source folder `<crate>/verification/generated`,
+/// where `deliver` writes it. A crate without one is an error that names it.
+fn translation_library(lakefile: &str, translation: &Translation) -> io::Result<()> {
+    let name = module(&translation.name);
+    let name = name.trim_end_matches(".lean");
+    let folder = translation.folder.join("verification/generated");
+    let src_dir = format!("  srcDir := \"{}\"", folder.display());
+    let mut lines = lakefile.lines();
+    while let Some(line) = lines.next() {
+        let declared = line
+            .trim_start_matches("@[default_target]")
+            .trim()
+            .strip_prefix("lean_lib ")
+            .and_then(|rest| rest.strip_suffix(" where"));
+        if declared == Some(name) && lines.next() == Some(src_dir.as_str()) {
+            return Ok(());
+        }
+    }
+    Err(Error::other(format!(
+        "fictionet-{}: lakefile.lean has no library for the translation; add\n\
+         @[default_target] lean_lib {name} where\n{src_dir}",
+        translation.name
+    )))
 }
 
 struct TranslationOutput {
@@ -3028,43 +3061,24 @@ mod tests {
     }
 
     #[test]
-    fn every_required_folder_is_a_workspace_package() -> io::Result<()> {
+    fn every_translation_is_a_library_of_the_package() -> io::Result<()> {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .and_then(Path::parent)
             .ok_or_else(|| Error::other("xtask has no workspace parent"))?;
-        let packages = packages(root)?;
-        for package in &packages {
-            for required in &package.requires {
-                assert!(
-                    packages.iter().any(|known| known.folder == *required),
-                    "{} requires {}, which has no lakefile.lean",
-                    package.folder.display(),
-                    required.display()
-                );
-            }
+        let lakefile = fs::read_to_string(root.join("lakefile.lean"))?;
+        for translation in translations(root)? {
+            translation_library(&lakefile, &translation)?;
         }
-        Ok(())
-    }
-
-    /// `LakeInputs::digest` covers a package's own folder, so no lakefile
-    /// may take sources from elsewhere.
-    #[test]
-    fn a_package_reads_sources_only_from_its_folder() -> io::Result<()> {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .and_then(Path::parent)
-            .ok_or_else(|| Error::other("xtask has no workspace parent"))?;
-        for package in packages(root)? {
-            let lakefile = fs::read_to_string(root.join(&package.folder).join("lakefile.lean"))?;
-            assert!(
-                !lakefile
-                    .replace("srcDir := \"generated\"", "")
-                    .contains("srcDir"),
-                "{} sets a srcDir outside its folder, which the build cache does not follow",
-                package.folder.display()
-            );
-        }
+        let missing = Translation {
+            name: "proto-missing".to_owned(),
+            folder: PathBuf::from("protocols/missing"),
+            uses: Vec::new(),
+        };
+        let error = translation_library(&lakefile, &missing).unwrap_err();
+        assert!(error.to_string().contains(
+            "lean_lib FictionetProtoMissing where\n  srcDir := \"protocols/missing/verification/generated\""
+        ));
         Ok(())
     }
 
@@ -3110,33 +3124,6 @@ mod tests {
                 Path::new("protocols/b/verification")
             ]
         );
-    }
-
-    #[test]
-    fn spec_roots_include_their_consumers_without_translating_rust() -> io::Result<()> {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .and_then(Path::parent)
-            .unwrap();
-        let (crates, folders) =
-            verification_targets(root, vec![OsString::from("rfc/byte-stream")], None)?;
-        assert!(crates.is_empty());
-        let packages = packages(root)?;
-        let found = dependents(&packages, &folders)?;
-        for folder in [
-            "rfc/byte-stream",
-            "base/core/verification",
-            "engines/http3/verification",
-        ] {
-            assert!(
-                found
-                    .iter()
-                    .any(|package| package.folder == Path::new(folder)),
-                "{folder} missing"
-            );
-        }
-        assert!(verification_targets(root, vec![OsString::from("missing/package")], None).is_err());
-        Ok(())
     }
 
     fn workspace_fixture(test: &str) -> io::Result<PathBuf> {

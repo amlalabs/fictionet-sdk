@@ -1,9 +1,10 @@
 #!/bin/bash
-# Checks RFC acceptance files from the SDK's root Lake workspace, where Aeneas
-# and every package resolve. The arguments are package folders, from anywhere
+# Checks RFC acceptance files from the SDK's root, the folder of its one Lake
+# package. The arguments are folders holding an Acceptance.lean, from anywhere
 # (default: the current folder); --all checks every Acceptance.lean in the
-# tree. One `lake build --wfail` builds this test (RfcAcceptance) and every
-# module the files import, then each file is run with
+# tree. One `lake build --wfail` builds this test (RfcAcceptance), the library
+# metadata it reads (`libraries`) and every module the files import, then each
+# file is run with
 # `lake env lean -DwarningAsError=true`. A folder with no Acceptance.lean
 # passes. Exits 1 when a file fails. See base/core/verification/README.md.
 set -uo pipefail
@@ -20,7 +21,7 @@ else
 fi
 [ "${#files[@]}" -gt 0 ] || exit 0
 cd "$root" || exit 2
-mods=(+RfcAcceptance)
+mods=(libraries +RfcAcceptance)
 for f in "${files[@]}"; do
   while read -r mod; do
     case "${mod%%.*}" in

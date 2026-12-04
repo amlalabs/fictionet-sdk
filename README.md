@@ -15,15 +15,15 @@ Rust network stack, protocol crates, and Lean 4 specifications and proofs.
 | `net/` | smoltcp-shaped facade (`fictionet-net`: `Interface`, `SocketSet`, TCP and UDP sockets, `Device`, `poll`) over `stack/`, with integration tests, benchmarks, and verification. | — |
 | `wire/` | Simulated network between hosts (`fictionet-network`): ports, links with delay and queue limits, longest-prefix routes, and refinement proofs. | [`wire/README.md`](wire/README.md) |
 | `fictionet/` | Umbrella crate (`fictionet`) re-exporting core, codec, crypto, SIMD, packet pool, protocol modules, and `net` behind one name. | — |
-| `rfc/` | Formal Lean 4 RFC specifications (36 top-level packages and 3 nested packages) and unmodified vendored RFC and Internet-Draft texts in `rfc/texts/`. | [`rfc/README.md`](rfc/README.md) |
+| `rfc/` | Formal Lean 4 RFC specifications (39 libraries of the Lean package) and unmodified vendored RFC and Internet-Draft texts in `rfc/texts/`. | [`rfc/README.md`](rfc/README.md) |
 | `tools/` | Build and verification driver (`tools/xtask`), differential test harness (`tools/difftest`), benchmark helpers (`tools/bench/`), Lean checking tools (`tools/lean/`), and the layout move script (`tools/repo-move/`). | [`tools/README.md`](tools/README.md) |
 | `docs/` | Design notes under `docs/design/`. | [`docs/README.md`](docs/README.md) |
 
 ## Toolchains and commands
 
 The Rust toolchain is pinned in `rust-toolchain.toml` (workspace manifest in
-`Cargo.toml`). The Lean 4 toolchain is pinned in `lean-toolchain` (workspace
-manifest in `lakefile.lean`).
+`Cargo.toml`). The Lean 4 toolchain is pinned in `lean-toolchain`; `lakefile.lean` is the
+one Lean package, with one library per tree of Lean files.
 
 ```bash
 # Rust tests, lints, formatting, and docs

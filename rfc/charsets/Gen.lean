@@ -1,8 +1,8 @@
 /-!
 # Table generator
 
-Writes the files under `Charsets/Data/` from the published data files. Run it
-from this directory as
+Writes the files under `rfc/charsets/Charsets/Data/` from the published data
+files. Run it from the SDK's top folder, the folder of its Lake package, as
 
     lake exe charsetsgen <source directory>
 
@@ -429,8 +429,9 @@ def main (args : List String) : IO UInt32 := do
   match result with
   | .error e => IO.eprintln e; return 1
   | .ok files =>
-    IO.FS.createDirAll "Charsets/Data"
+    let data : System.FilePath := "rfc/charsets/Charsets/Data"
+    IO.FS.createDirAll data
     for (name, text) in files do
-      IO.FS.writeFile (System.FilePath.mk "Charsets/Data" / name) text
-      IO.println s!"wrote Charsets/Data/{name} ({text.length} characters)"
+      IO.FS.writeFile (data / name) text
+      IO.println s!"wrote {data / name} ({text.length} characters)"
     return 0

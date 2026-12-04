@@ -1,140 +1,944 @@
 import Lake
-import Lake.CLI.Build
-open Lake DSL
+open Lake DSL System
 
-/-! The Fictionet SDK's Lean workspace. Build everything from here with
-`lake build`. Every package below shares this one Aeneas pin and one
-`.lake/packages` folder. -/
+/-! The Fictionet SDK's Lean package.
+
+`lake build` builds every library below; `lake build <library>` builds one
+(`lake build layerTcp`), and `lake build +<Module>` one module with what it
+imports. There is one library per tree, named after its folder: each crate's
+Aeneas translation (`cargo xtask aeneas` writes it to
+`<crate>/verification/generated`), each tree of hand-written proofs, each RFC
+spec under `rfc/` and each tool under `tools/lean`. A new folder is one
+`lean_lib` here. Modules are found by their library's `srcDir`, `roots` and
+`globs`; the RFC acceptance checker and `cargo xtask lint` and `lemmas` read
+the same from `.lake/build/libraries.json` (the `libraries` target). -/
 
 require aeneas from git "https://github.com/amlalabs/aeneas" @ "d44b42b62958acbca03fe25351d18129926e8f63" / "backends/lean"
 
-require codec from "base/codec/verification"
-require codecChecksumSimd from "base/codec/verification/checksum-simd"
-require coreExamples from "base/core-examples/verification"
-require core from "base/core/verification"
-require coreAdmissionSpec from "base/core/verification/admission-spec"
-require coreEntropySpec from "base/core/verification/entropy-spec"
-require coreRttSpec from "base/core/verification/rtt-spec"
-require kdf from "base/crypto/kdf/verification"
-require pzCheck from "base/pz/check/verification"
-require pz from "base/pz/verification"
-require simd from "base/simd/verification"
-require simdSpec from "base/simd/verification/spec"
-require engineDhcp from "engines/dhcp/verification"
-require engineDns from "engines/dns/verification"
-require engineHttp1 from "engines/http1/verification"
-require engineHttp2 from "engines/http2/verification"
-require engineHttp3 from "engines/http3/verification"
-require engineModbus from "engines/modbus/verification"
-require engineMptcp from "engines/mptcp/verification"
-require engineSsh from "engines/ssh/verification"
-require interfaceByteStream from "interfaces/byte-stream/verification"
-require interfaceDatagramsWithPorts from "interfaces/datagrams-with-ports/verification"
-require interfaceDatagrams from "interfaces/datagrams/verification"
-require interfaceFrames from "interfaces/frames/verification"
-require interfacePackets from "interfaces/packets/verification"
-require interfaceSockets from "interfaces/sockets/verification"
-require interfaceStreams from "interfaces/streams/verification"
-require layerIp from "layers/ip/verification"
-require layerIpRfcForm from "layers/ip/verification/rfc-form"
-require layerLink from "layers/link/verification"
-require layerLinkRfcForm from "layers/link/verification/rfc-form"
-require layerTcp from "layers/tcp/verification"
-require layerTcpRfcForm from "layers/tcp/verification/rfc-form"
-require layerUdp from "layers/udp/verification"
-require layerUdpRfcForm from "layers/udp/verification/rfc-form"
-require net from "net/verification"
-require protoAsn1 from "protocols/asn1/verification"
-require protoCharsets from "protocols/charsets/verification"
-require protoDhcp from "protocols/dhcp/verification"
-require protoDns from "protocols/dns/verification"
-require protoDomainNames from "protocols/domain-names/verification"
-require protoHpack from "protocols/hpack/verification"
-require protoHttp1 from "protocols/http1/verification"
-require protoHttp2 from "protocols/http2/verification"
-require protoHttp3 from "protocols/http3/verification"
-require protoHttpsig from "protocols/httpsig/verification"
-require protoHuffman from "protocols/huffman/verification"
-require protoIp from "protocols/ip/verification"
-require protoJose from "protocols/jose/verification"
-require protoJson from "protocols/json/verification"
-require protoKeys from "protocols/keys/verification"
-require protoLink from "protocols/link/verification"
-require protoModbus from "protocols/modbus/verification"
-require protoMptcp from "protocols/mptcp/verification"
-require protoPrefixInt from "protocols/prefix-int/verification"
-require protoQpack from "protocols/qpack/verification"
-require protoQuic from "protocols/quic/verification"
-require protoSsh from "protocols/ssh/verification"
-require protoTcp from "protocols/tcp/verification"
-require protoTls from "protocols/tls/verification"
-require protoUdp from "protocols/udp/verification"
-require protoX509 from "protocols/x509/verification"
-require rfcAauth from "rfc/aauth"
-require rfcAddresses from "rfc/addresses"
-require rfcAsn1 from "rfc/asn1"
-require rfcByteStream from "rfc/byte-stream"
-require rfcCharsets from "rfc/charsets"
-require rfcCrypto from "rfc/crypto"
-require rfcDhcp from "rfc/dhcp"
-require rfcDns from "rfc/dns"
-require rfcDnsNames from "rfc/dns/names"
-require rfcDomainNames from "rfc/domain-names"
-require rfcHpack from "rfc/hpack"
-require rfcHttpSemantics from "rfc/http-semantics"
-require rfcHttp1 from "rfc/http1"
-require rfcHttp2 from "rfc/http2"
-require rfcHttp3 from "rfc/http3"
-require rfcHttpsig from "rfc/httpsig"
-require rfcHuffman from "rfc/huffman"
-require rfcIp from "rfc/ip"
-require rfcJose from "rfc/jose"
-require rfcJson from "rfc/json"
-require rfcKeys from "rfc/keys"
-require rfcLink from "rfc/link"
-require rfcModbus from "rfc/modbus"
-require rfcMptcp from "rfc/mptcp"
-require rfcPrefixInt from "rfc/prefix-int"
-require rfcPrelude from "rfc/prelude"
-require rfcQpack from "rfc/qpack"
-require rfcQuic from "rfc/quic"
-require rfcQuicKeys from "rfc/quic/keys"
-require rfcQuicTls from "rfc/quic/tls"
-require rfcRouter from "rfc/router"
-require rfcSerial from "rfc/serial"
-require rfcSockets from "rfc/sockets"
-require rfcSsh from "rfc/ssh"
-require rfcTcp from "rfc/tcp"
-require rfcTimers from "rfc/timers"
-require rfcTls from "rfc/tls"
-require rfcUdp from "rfc/udp"
-require rfcX509 from "rfc/x509"
-require stack from "stack/verification"
-require stackConsequences from "stack/verification/consequences"
-require toolsAcceptance from "tools/lean/acceptance"
-require toolsLemmas from "tools/lean/lemmas"
-require toolsLint from "tools/lean/lint"
-require toolsRequirements from "tools/lean/requirements"
-require wire from "wire/verification"
-require wireSpec from "wire/verification/spec"
-
 package fictionet where
+  -- A warning fails the build, so a `sorry` does too.
+  leanOptions := #[⟨`warningAsError, true⟩]
   -- Compiled modules go into Lake's shared artifact cache, keyed by their
   -- inputs, so every clone and worktree with the same sources reuses them.
   enableArtifactCache := true
-  -- Also copy cached outputs into each package's build folder, where tools
-  -- that search for .olean files (the RFC acceptance checker) find them.
+  -- Also link cached outputs into `.lake/build`, where `lake env lean` and
+  -- the RFC acceptance checker read them.
   restoreAllArtifacts := true
 
-/-- `lake build` builds the default targets of every package in this tree
-(not of Aeneas, Mathlib and the other packages Lake cloned). -/
+/-- The package's libraries as Lake reads them, for the tools that place a
+module in its library (the RFC acceptance checker, `cargo xtask lint` and
+`cargo xtask lemmas`): `.lake/build/libraries.json`, one object per library
+with its `name`, its `srcDir`, its `roots` and `globs` (`A`, `A.+` for the
+submodules of `A`, `A.*` for `A` and its submodules) and whether `lake
+build` builds it (`default`). -/
 @[default_target]
-target everything : Unit := do
-  let ws ← getWorkspace
-  let specs := ws.packages.toList.filterMap fun pkg =>
-    if pkg.baseName == ws.root.baseName || (pkg.dir.toString.splitOn "/.lake/packages/").length > 1 then
-      none
-    else
-      some s!"@{pkg.baseName}"
-  let specs ← (parseTargetSpecs ws specs).toIO (IO.userError ∘ toString)
-  buildSpecs specs
+target libraries : FilePath := do
+  let pkg ← getRootPackage
+  let file := pkg.buildDir / "libraries.json"
+  let json := Lean.Json.arr <| pkg.leanLibs.map fun lib => Lean.Json.mkObj [
+    ("name", Lean.toJson lib.name.toString),
+    ("srcDir", Lean.toJson lib.config.srcDir.normalize.toString),
+    ("roots", Lean.toJson (lib.config.roots.map (·.toString))),
+    ("globs", Lean.toJson (lib.config.globs.map (·.toString))),
+    ("default", Lean.toJson (pkg.defaultTargets.contains lib.name))]
+  let text := json.pretty ++ "\n"
+  let kept ← if ← file.pathExists then IO.FS.readFile file else pure ""
+  unless kept == text do
+    IO.FS.createDirAll pkg.buildDir
+    IO.FS.writeFile file text
+  return Job.pure file
+
+/-! ## `base/` -/
+
+@[default_target] lean_lib codecChecksumSimd where
+  srcDir := "base/codec/verification/checksum-simd"
+  roots := #[`CodecChecksumSimd, `CodecChecksumSimdExamples]
+
+@[default_target] lean_lib FictionetCodec where
+  srcDir := "base/codec/verification/generated"
+
+@[default_target] lean_lib codec where
+  srcDir := "base/codec/verification"
+  roots := #[`Library, `Proofs, `Driver, `SourceRefines, `CodecMeaning, `CodecRfc]
+  globs := #[`Library, `Proofs, `Driver, `SourceRefines, .andSubmodules `CodecMeaning,
+    .submodules `CodecRfc]
+
+@[default_target] lean_lib FictionetCoreExamples where
+  srcDir := "base/core-examples/verification/generated"
+
+@[default_target] lean_lib coreExamples where
+  srcDir := "base/core-examples/verification"
+  roots := #[`PoolExample, `DiscardExample, `QuietStackExample]
+
+@[default_target] lean_lib coreAdmissionSpec where
+  srcDir := "base/core/verification/admission-spec"
+  roots := #[`Admission]
+  globs := #[.andSubmodules `Admission]
+  leanOptions := #[⟨`autoImplicit, false⟩]
+
+@[default_target] lean_lib coreEntropySpec where
+  srcDir := "base/core/verification/entropy-spec"
+  roots := #[`EntropySpec, `EntropySatisfiable, `EntropySpec.Vectors, `EntropySpec.Runs,
+    `EntropySpec.ModelRuns, `EntropySpec.Work]
+
+@[default_target] lean_lib FictionetCore where
+  srcDir := "base/core/verification/generated"
+
+@[default_target] lean_lib core where
+  srcDir := "base/core/verification"
+  roots := #[`Table, `AddressOctets, `Endpoints, `QueueFacts, `Queue, `Deque, `Machine, `Wakes,
+    `Kept, `Liveness, `Entropy, `EntropyFacts, `TimersFacts, `Timers, `Serial, `SerialFacts,
+    `RttProofs, `RttFacts, `RttAdapter, `CreditProofs, `ReceiveBufferFacts, `ReceiveBufferProofs,
+    `OctetsProofs, `Pool, `StorageLaws, `RfcRefines, `CallTime, `LayerRfc, `LayerJoin, `LayerOnTime,
+    `LayerNoHangs, `StackForm, `StreamOver, `Feed]
+
+@[default_target] lean_lib coreRttSpec where
+  srcDir := "base/core/verification/rtt-spec"
+  roots := #[`RttSpec]
+
+@[default_target] lean_lib FictionetKdf where
+  srcDir := "base/crypto/kdf/verification/generated"
+
+@[default_target] lean_lib kdf where
+  srcDir := "base/crypto/kdf/verification"
+  roots := #[`Crypto, `CryptoTls13, `CryptoObligations, `CryptoVectors, `CryptoSha1]
+
+@[default_target] lean_lib FictionetPzCheck where
+  srcDir := "base/pz/check/verification/generated"
+
+@[default_target] lean_lib pzCheck where
+  srcDir := "base/pz/check/verification"
+  roots := #[`FictionetPzCheckPz, `OptionRecord]
+
+@[default_target] lean_lib FictionetPz where
+  srcDir := "base/pz/verification/generated"
+
+@[default_target] lean_lib pz where
+  srcDir := "base/pz/verification"
+  roots := #[`PzAttr, `PzProofs, `PzBe, `PzBits, `PzVar]
+
+@[default_target] lean_lib FictionetSimd where
+  srcDir := "base/simd/verification/generated"
+
+@[default_target] lean_lib simdSpec where
+  srcDir := "base/simd/verification/spec"
+  roots := #[`SimdSpec, `SimdExamples]
+
+/-! ## `engines/` -/
+
+@[default_target] lean_lib FictionetEngineDhcp where
+  srcDir := "engines/dhcp/verification/generated"
+
+@[default_target] lean_lib engineDhcp where
+  srcDir := "engines/dhcp/verification"
+  roots := #[`DhcpEngine]
+  globs := #[.submodules `DhcpEngine]
+
+@[default_target] lean_lib FictionetEngineDns where
+  srcDir := "engines/dns/verification/generated"
+
+@[default_target] lean_lib engineDns where
+  srcDir := "engines/dns/verification"
+  roots := #[`DnsEngine]
+  globs := #[.submodules `DnsEngine]
+
+@[default_target] lean_lib FictionetEngineHttp1 where
+  srcDir := "engines/http1/verification/generated"
+
+@[default_target] lean_lib engineHttp1 where
+  srcDir := "engines/http1/verification"
+  roots := #[`Http1EngineLengthBodyTrace, `Http1EngineLengthBodyRun, `Http1EngineLengthBodyRfc,
+    `Http1EngineLengthBody, `Http1EngineRules, `Http1EngineOverPipe, `Http1EngineRuns]
+  globs := #[`Http1EngineLengthBodyTrace, `Http1EngineLengthBodyRun, `Http1EngineLengthBodyRfc,
+    .andSubmodules `Http1EngineLengthBody, .andSubmodules `Http1EngineRules,
+    .andSubmodules `Http1EngineOverPipe, .andSubmodules `Http1EngineRuns]
+
+@[default_target] lean_lib FictionetEngineHttp2 where
+  srcDir := "engines/http2/verification/generated"
+
+@[default_target] lean_lib FictionetEngineHttp3 where
+  srcDir := "engines/http3/verification/generated"
+
+@[default_target] lean_lib FictionetEngineModbus where
+  srcDir := "engines/modbus/verification/generated"
+
+@[default_target] lean_lib FictionetEngineMptcp where
+  srcDir := "engines/mptcp/verification/generated"
+
+@[default_target] lean_lib FictionetEngineSsh where
+  srcDir := "engines/ssh/verification/generated"
+
+/-! ## `interfaces/` -/
+
+@[default_target] lean_lib FictionetInterfaceByteStream where
+  srcDir := "interfaces/byte-stream/verification/generated"
+
+@[default_target] lean_lib interfaceByteStream where
+  srcDir := "interfaces/byte-stream/verification"
+  roots := #[`BuffersProofs, `PipeProofs, `PipeFailure, `PipeClosing, `PipeMemory, `PipeKept,
+    `PipeStep, `PipeDrain]
+
+@[default_target] lean_lib FictionetInterfaceDatagramsWithPorts where
+  srcDir := "interfaces/datagrams-with-ports/verification/generated"
+
+@[default_target] lean_lib FictionetInterfaceDatagrams where
+  srcDir := "interfaces/datagrams/verification/generated"
+
+@[default_target] lean_lib FictionetInterfaceFrames where
+  srcDir := "interfaces/frames/verification/generated"
+
+@[default_target] lean_lib FictionetInterfacePackets where
+  srcDir := "interfaces/packets/verification/generated"
+
+@[default_target] lean_lib FictionetInterfaceSockets where
+  srcDir := "interfaces/sockets/verification/generated"
+
+@[default_target] lean_lib FictionetInterfaceStreams where
+  srcDir := "interfaces/streams/verification/generated"
+
+@[default_target] lean_lib interfaceStreams where
+  srcDir := "interfaces/streams/verification"
+  roots := #[`StreamsReach, `StreamsPipe, `StreamsOver]
+
+/-! ## `layers/` -/
+
+@[default_target] lean_lib FictionetLayerIp where
+  srcDir := "layers/ip/verification/generated"
+
+@[default_target] lean_lib layerIp where
+  srcDir := "layers/ip/verification"
+  roots := #[`IpLayerReassemble, `IpLayerPads, `IpLayerWire, `IpLayerRuns, `IpLayerSound,
+    `IpLayerPmtu, `IpLayerHost, `IpLayerAnyIpOff, `IpLayerQueue, `IpLayerReroute, `IpLayerDropTo,
+    `IpLayerSend, `IpLayerRedirect, `IpLayerV4Base, `IpLayerV4Route, `IpLayerV4Echo,
+    `IpLayerV4Deliver, `IpLayerV4Refused, `IpLayerV4Timeout, `IpLayerV4Reasm, `IpLayerV4EndSlot,
+    `IpLayerV4Arrive, `IpLayerV4, `IpLayerV6Base, `IpLayerFrontFitting, `IpLayerV6Field,
+    `IpLayerV6Send, `IpLayerV6TooBig, `IpLayerV6Icmp, `IpLayerV6Reasm, `IpLayerV6EndSlot,
+    `IpLayerV6, `IpLayerRoutes, `IpLayerMulticast, `IpLayerExpire, `IpLayerPrepare, `IpLayerBuild,
+    `IpLayerTop, `IpLayerIcmpExt]
+
+@[default_target] lean_lib layerIpRfcForm where
+  srcDir := "layers/ip/verification/rfc-form"
+  roots := #[`RfcFormIp, `RfcFormIpHost, `RfcFormIpReading, `IpHostAuditR3Witnesses,
+    `IpHostClassWitnesses, `IpHostUnreachableWitnesses, `IpHostHeldTooBigWitnesses, `RfcFormRouter]
+  leanOptions := #[⟨`autoImplicit, false⟩]
+
+@[default_target] lean_lib FictionetLayerLink where
+  srcDir := "layers/link/verification/generated"
+
+@[default_target] lean_lib layerLink where
+  srcDir := "layers/link/verification"
+  roots := #[`LinkLayer]
+  globs := #[.andSubmodules `LinkLayer]
+
+@[default_target] lean_lib layerLinkRfcForm where
+  srcDir := "layers/link/verification/rfc-form"
+  roots := #[`RfcFormLink, `RfcFormLinkStation, `RfcFormLinkCalls, `RfcFormLinkReading,
+    `RfcFormLinkClassWitnesses]
+  leanOptions := #[⟨`autoImplicit, false⟩]
+
+@[default_target] lean_lib FictionetLayerTcp where
+  srcDir := "layers/tcp/verification/generated"
+
+@[default_target] lean_lib layerTcp where
+  srcDir := "layers/tcp/verification"
+  roots := #[`TcpLayer]
+  globs := #[.submodules `TcpLayer]
+
+@[default_target] lean_lib layerTcpRfcForm where
+  srcDir := "layers/tcp/verification/rfc-form"
+  roots := #[`IpHostPmtuWitnesses, `RfcFormTcp, `RfcFormTcpHost, `RfcFormTcpCalls, `RfcFormTcpUniq,
+    `RfcFormTcpReading, `RfcFormTcpHeldReadings, `RfcFormTcpR3Witnesses]
+  leanOptions := #[⟨`autoImplicit, false⟩]
+
+@[default_target] lean_lib FictionetLayerUdp where
+  srcDir := "layers/udp/verification/generated"
+
+@[default_target] lean_lib layerUdp where
+  srcDir := "layers/udp/verification"
+  roots := #[`UdpLayerRfc, `UdpLayerSend, `UdpLayerCalls, `UdpLayerTop, `UdpRing, `UdpQueue,
+    `UdpLayerSim]
+
+@[default_target] lean_lib layerUdpRfcForm where
+  srcDir := "layers/udp/verification/rfc-form"
+  roots := #[`RfcFormUdp, `RfcFormUdpReading, `RfcFormUdpAuditR3Witnesses]
+  leanOptions := #[⟨`autoImplicit, false⟩]
+
+/-! ## `net/` -/
+
+@[default_target] lean_lib net where
+  srcDir := "net/verification"
+  roots := #[`NetFacade, `NetInstallRoutes, `NetTopCore, `NetTop]
+
+/-! ## `protocols/` -/
+
+@[default_target] lean_lib FictionetProtoAsn1 where
+  srcDir := "protocols/asn1/verification/generated"
+
+@[default_target] lean_lib protoAsn1 where
+  srcDir := "protocols/asn1/verification"
+  roots := #[`Asn1Codec, `Asn1HeaderSteps, `Asn1Header, `Asn1Encode, `Asn1Prim, `Asn1Time,
+    `Asn1Utf8, `Asn1SetOrder]
+
+@[default_target] lean_lib FictionetProtoCharsets where
+  srcDir := "protocols/charsets/verification/generated"
+
+@[default_target] lean_lib protoCharsets where
+  srcDir := "protocols/charsets/verification"
+  roots := #[`CharsetsRepertoire]
+
+@[default_target] lean_lib FictionetProtoDhcp where
+  srcDir := "protocols/dhcp/verification/generated"
+
+@[default_target] lean_lib protoDhcp where
+  srcDir := "protocols/dhcp/verification"
+  roots := #[`DhcpArea, `DhcpSpecFacts, `DhcpDirection, `DhcpRead, `DhcpValues, `DhcpDecode,
+    `DhcpDerived, `DhcpIndex, `DhcpOptionKind, `DhcpEncodeBase, `DhcpEncodeValidate,
+    `DhcpEncodeAreas, `DhcpEncodeAlloc, `DhcpEncode, `DhcpEncodePackDP, `DhcpEncodePackComplete,
+    `DhcpEncodeWitness, `DhcpEncodeComplete, `DhcpOrder, `DhcpRfc, `DhcpRfcCheck, `DhcpEncodeTotal,
+    `DhcpWriter, `DhcpWriterEmit]
+
+@[default_target] lean_lib FictionetProtoDns where
+  srcDir := "protocols/dns/verification/generated"
+
+@[default_target] lean_lib protoDns where
+  srcDir := "protocols/dns/verification"
+  roots := #[`FictionetProtoDnsPz, `DnsSrvReceive, `DnsFraming, `DnsName, `DnsTail, `DnsChars,
+    `DnsNameRun, `DnsData, `DnsRData, `DnsMessage, `DnsRowsShape, `DnsRows, `DnsEncWalkDefs,
+    `DnsEncName, `DnsEncWalkChars, `DnsEncWalkOpt, `DnsEncFlatRData, `DnsEncFlat, `DnsEncWalkOpaque,
+    `DnsEncAccept, `DnsEncWalkRest, `DnsEncEmitDefs, `DnsEncEmitHeader, `DnsEncWalkTailsCore,
+    `DnsEncWalkTails, `DnsEncWalkNaptrA6, `DnsEncWalkNames, `DnsEncSender, `DnsEncLogicRec,
+    `DnsEncLogicSpec, `DnsEncLogic, `DnsEncWalkOctets, `DnsEncEmitEntries, `DnsEncRData,
+    `DnsEncCheckRec, `DnsEncCheckLoop, `DnsEncCheck, `DnsEncEmitLoop, `DnsEncEmitCopy,
+    `DnsEncEmitNext, `DnsEncWrite, `DnsEncoder, `DnsEncRows, `DnsEncBackWalk, `DnsEncBackFormats,
+    `DnsEncBackDecode, `DnsEncBackPass, `DnsEncBackEmit, `DnsEncBackCursor, `DnsEncOne]
+
+@[default_target] lean_lib FictionetProtoDomainNames where
+  srcDir := "protocols/domain-names/verification/generated"
+
+@[default_target] lean_lib protoDomainNames where
+  srcDir := "protocols/domain-names/verification"
+  roots := #[`DomainNameProofs, `DomainNameSyntax, `DomainNameSyntaxFacts, `DomainNameEncoding,
+    `DomainNameEncodingFacts, `DomainNameSniFacts, `DomainNameSni, `DomainNameUriFacts,
+    `DomainNameUri, `DomainNameMatchFacts, `DomainNameMatch, `DomainNameHostFacts, `DomainNameHost,
+    `DomainNameConforms, `DomainNameIdentity, `DomainNameRfc]
+
+@[default_target] lean_lib FictionetProtoHpack where
+  srcDir := "protocols/hpack/verification/generated"
+
+@[default_target] lean_lib protoHpack where
+  srcDir := "protocols/hpack/verification"
+  roots := #[`HpackParserWork, `HpackRefines, `HpackEncoderRfc, `HpackRefines.Witnesses]
+
+@[default_target] lean_lib FictionetProtoHttp1 where
+  srcDir := "protocols/http1/verification/generated"
+
+@[default_target] lean_lib protoHttp1 where
+  srcDir := "protocols/http1/verification"
+  roots := #[`Http1NumeralFacts, `Http1Numeral, `Http1ChunkLineFacts, `Http1ChunkLine,
+    `Http1BridgeClass, `Http1BridgeUriFacts, `Http1BridgeUri, `Http1BridgeIpFacts, `Http1BridgeIp,
+    `Http1BridgeUriScheme, `Http1BridgeField, `Http1BridgeIpDecimal, `Http1BridgeStartVersion,
+    `Http1BridgeUriMirror, `Http1BridgeTargetFacts, `Http1BridgeIpLiteral, `Http1BridgeUriHost,
+    `Http1BridgeUriHost5, `Http1BridgeUriHost2, `Http1BridgeUriHost3, `Http1BridgeUriHost4,
+    `Http1BridgeUriStop, `Http1BridgeUriStop4, `Http1BridgeUriStop2, `Http1BridgeUriStop3,
+    `Http1BridgeUriStop5, `Http1BridgeUriStop6, `Http1BridgeStartLine, `Http1BridgeStartLineSpec,
+    `Http1BridgeFieldLine, `Http1BridgeFieldCursor, `Http1BridgeFieldListRef, `Http1BridgeFieldList,
+    `Http1BridgeFieldMember, `Http1BridgeFieldKnown, `Http1BridgeFieldExpect,
+    `Http1BridgeFieldCodings, `Http1BridgeFieldLength, `Http1BridgeFieldTe, `Http1BridgeHead,
+    `Http1BridgeDecoder, `Http1BridgeEncoder, `Http1BridgeEncoderBody, `Http1BridgeSend,
+    `Http1BridgeSendCursor, `Http1BridgeSendValue, `Http1BridgeSendMedia, `Http1BridgeTargetWord,
+    `Http1BridgeTargetWord2, `Http1BridgeTargetWord3, `Http1BridgeStartLineRef,
+    `Http1BridgeStartWords, `Http1BridgeHostValue, `Http1BridgeLinesFacts, `Http1BridgeLinesLemmas,
+    `Http1BridgeLinesModel, `Http1BridgeEncoderHead, `Http1BridgeSendProtocol, `Http1BridgeLinesRef,
+    `Http1BridgeLinesRefOctet, `Http1BridgeLinesRefWords, `Http1BridgeLinesRefClose,
+    `Http1BridgeLinesRefLoop, `Http1BridgeLinesRefAdvance, `Http1BridgeLinesRefJudge,
+    `Http1BridgeLinesRefScan, `Http1BridgeLines, `Http1BridgeHeadSection, `Http1BridgeHeadRequest,
+    `Http1BridgeHeadResponse, `Http1BridgeUnfold, `Http1BridgeSendRange, `Http1BridgeEncoderField,
+    `Http1BridgeEncoderState, `Http1RfcChunkLine, `Http1RfcChunkBytes, `Http1RfcChunkWitness,
+    `Http1RfcStart, `Http1RfcStartWitness, `Http1RfcRequestLine, `Http1RfcScheme, `Http1RfcRefute,
+    `Http1RfcEncode, `Http1RfcEncodeWitness, `Http1RfcField, `Http1RfcFieldFold,
+    `Http1RfcFieldWitness, `Http1RfcFoldWitness, `Http1RfcKnown, `Http1RfcHeadFields,
+    `Http1RfcHeadWitness, `Http1RfcHeadVerdict, `Http1BridgeLinesStep, `Http1BridgeLinesScan,
+    `Http1RfcLinesServer, `Http1RfcLinesServer2, `Http1RfcLinesServer3, `Http1RfcLinesServer4,
+    `Http1RfcLinesServer5, `Http1RfcClList, `Http1RfcCl, `Http1RfcContentLength, `Http1RfcFraming,
+    `Http1RfcClose, `Http1RfcChunkExt, `Http1RfcBodyWitness, `Http1BridgeH16, `Http1RfcH16,
+    `Http1RfcClass, `Http1DecoderBody, `Http1RfcSendBody, `Http1RfcSendBodyWitness,
+    `Http1RfcSendHead, `Http1RfcSendFull, `Http1RfcSendFullWitness, `Http1SendHeadBytes,
+    `Http1SendOption, `Http1SendHeadClose, `Http1SendContinue, `Http1SendTokenList,
+    `Http1SendRequestHead, `Http1SendDateCalendar, `Http1SendDateLoops, `Http1SendDate,
+    `Http1FeedRuns, `Http1DecoderRun, `Http1ChunkFrame, `Http1DecoderChunks, `Http1TrailerRef,
+    `Http1TrailerLines, `Http1DecoderChunked, `Http1RfcHeadAccept, `Http1DecoderHeadBound,
+    `Http1DecoderHead, `Http1DecoderHeadRead, `Http1DecoderHeadFeed, `Http1DecoderHeadStep,
+    `Http1DecoderHeadRun, `Http1DecoderHeadFacts, `Http1RfcLinesClient, `Http1RfcHeadDecode,
+    `Http1DecoderHeadScan, `Http1DecoderRespRead, `Http1DecoderRespLines, `Http1DecoderRespDone,
+    `Http1DecoderRespStep, `Http1DecoderHeadTotal, `Http1DecoderRequest,
+    `Http1DecoderRequestWitness, `Http1DecoderRequestRfc, `Http1DecoderRespRun,
+    `Http1DecoderRespExists, `Http1DecoderResponse, `Http1DecoderResponseWitness,
+    `Http1DecoderResponseRfc, `Http1DecoderChunkedEnd, `Http1TrailerOctets, `Http1TrailerScanner,
+    `Http1TrailerRuledLine, `Http1TrailerRuled, `Http1TrailerOver, `Http1TrailerVerdict,
+    `Http1TrailerEnd, `Http1TrailerStop, `Http1TrailerPart]
+
+@[default_target] lean_lib FictionetProtoHttp2 where
+  srcDir := "protocols/http2/verification/generated"
+
+@[default_target] lean_lib protoHttp2 where
+  srcDir := "protocols/http2/verification"
+  roots := #[`FictionetProtoHttp2Pz, `ProtoHttp2Small, `ProtoHttp2Num, `ProtoHttp2Model,
+    `ProtoHttp2Step, `ProtoHttp2Phases, `ProtoHttp2Emit, `ProtoHttp2Feed, `ProtoHttp2Op,
+    `ProtoHttp2Read, `ProtoHttp2Top, `ProtoHttp2Write, `ProtoHttp2Send]
+
+@[default_target] lean_lib FictionetProtoHttp3 where
+  srcDir := "protocols/http3/verification/generated"
+
+@[default_target] lean_lib protoHttp3 where
+  srcDir := "protocols/http3/verification"
+  roots := #[`Http3ReadReset, `Http3Rfc]
+  globs := #[`Http3ReadReset, .submodules `Http3Rfc]
+
+@[default_target] lean_lib FictionetProtoHttpsig where
+  srcDir := "protocols/httpsig/verification/generated"
+
+@[default_target] lean_lib protoHttpsig where
+  srcDir := "protocols/httpsig/verification"
+  roots := #[`HttpsigInterface]
+  globs := #[.andSubmodules `HttpsigInterface]
+
+@[default_target] lean_lib FictionetProtoHuffman where
+  srcDir := "protocols/huffman/verification/generated"
+
+@[default_target] lean_lib protoHuffman where
+  srcDir := "protocols/huffman/verification"
+  roots := #[`HuffmanFacts, `HuffmanWork, `HuffmanRefines]
+
+@[default_target] lean_lib FictionetProtoIp where
+  srcDir := "protocols/ip/verification/generated"
+
+@[default_target] lean_lib protoIp where
+  srcDir := "protocols/ip/verification"
+  roots := #[`FictionetProtoIpPz, `IpCodecWire, `Ipv6HeaderRfc, `IcmpHeaderRfc, `Ipv4HeaderRfc,
+    `Ipv4Options, `Ipv4Encode, `Ipv4Decode, `Ipv4Write, `Ipv4WriteFrag, `Ipv4Rejoin, `Ipv6Walk,
+    `Ipv6Upper, `Ipv6Write, `IcmpChecksum, `IcmpWrite, `IcmpMessage, `IcmpEncoder, `Ipv4SendWalk,
+    `Ipv4EncodeComplete, `IpAddress, `Ipv4Fields, `Ipv6Valid, `Ipv4Deliver, `Ipv6Fragment,
+    `Ipv4Rows, `Ipv6Carries, `IpAcceptanceFacts, `Ipv6EncodeDefs, `Ipv6EncodeWalk, `Ipv6EncodeSend,
+    `Ipv6EncodeInvert, `Ipv6EncodeBytes, `Ipv6EncodeWrite, `Ipv6EncodePut, `Ipv6EncodeRun,
+    `Ipv6EncodeOptionsWalk, `Ipv6EncodeOptions, `Ipv6EncodeFacts, `Ipv6EncodeSound,
+    `Ipv6FragmentCfg, `Ipv6DecodeStep, `Ipv6DecodeField, `Ipv6FragmentOf, `Ipv6EncodeChain,
+    `Ipv6EncodeWords, `Ipv6EncodeTail, `Ipv6EncodeSpans, `Ipv6EncodeFacts2, `Ipv6EncodeComplete,
+    `Ipv6EncodeFixed, `Ipv6EncodeValidFragment, `Ipv6EncodeValidHeaders, `Ipv6EncodeValid,
+    `Ipv6Encoder, `IcmpExtRecv, `IpExtCodec]
+
+@[default_target] lean_lib FictionetProtoJose where
+  srcDir := "protocols/jose/verification/generated"
+
+@[default_target] lean_lib protoJose where
+  srcDir := "protocols/jose/verification"
+  roots := #[`JoseInterface, `JoseProtoFacts, `JoseCodec, `JoseHeaderCodec, `JoseBuffers,
+    `JoseCompactDecode, `JoseClaimsCodec, `JoseVerifyCodec, `JoseDecodeSound, `JoseThumbprintCodec,
+    `JoseCodecRfc, `JoseFieldsRfc, `JoseJwkRfc, `JoseVerifyRfc, `JoseVerifyExample, `JoseUriRfc,
+    `JoseClaimsRfc, `JoseJwtRfc, `JoseBase64Instance, `JoseIndexedText, `JoseIndexedObject,
+    `JoseIndexedMeaning, `JoseIndexedParser, `JosePublicRfc, `JosePublicExample]
+
+@[default_target] lean_lib FictionetProtoJson where
+  srcDir := "protocols/json/verification/generated"
+
+@[default_target] lean_lib protoJson where
+  srcDir := "protocols/json/verification"
+  roots := #[`JsonProofs]
+  globs := #[.submodules `JsonProofs]
+
+@[default_target] lean_lib FictionetProtoKeys where
+  srcDir := "protocols/keys/verification/generated"
+
+@[default_target] lean_lib protoKeys where
+  srcDir := "protocols/keys/verification"
+  roots := #[`KeysCodec, `KeysChecks, `KeysParse]
+
+@[default_target] lean_lib FictionetProtoLink where
+  srcDir := "protocols/link/verification/generated"
+
+@[default_target] lean_lib protoLink where
+  srcDir := "protocols/link/verification"
+  roots := #[`FictionetProtoLinkPz, `LinkPz, `LinkArpHeader, `LinkArpDecode, `LinkWire,
+    `LinkArpEncode, `LinkEthTag, `LinkEthRead, `LinkEthDecode, `LinkEthFacts, `LinkEthEncode,
+    `LinkEthFcs, `LinkEthDerived, `LinkNdFacts, `LinkNdOptions, `LinkNdFixed, `LinkNdDerived,
+    `LinkNdReceiverDerived, `LinkNdChecksum, `LinkNdChecksumFacts, `LinkNdValidate,
+    `LinkNdAddressFacts, `LinkNdPrefix, `LinkNdKinds, `LinkNdPrefixFacts, `LinkNdInitial,
+    `LinkNdControl, `LinkNdHeaderFacts, `LinkNdHeader, `LinkNdSender, `LinkNdRun, `LinkNdEmitRfc,
+    `LinkNdOptionWrites, `LinkNdOptionNew, `LinkNdOptionRfc, `LinkNdModel, `LinkNdOptionRead,
+    `LinkNdDrive, `LinkNdDriveHeader, `LinkNdDriveBytes, `LinkNdDriveFound, `LinkNdDriveOptions,
+    `LinkNdReceive, `LinkNdEncode, `LinkEthCrc, `LinkEthPort, `LinkArpFrame, `LinkRfc,
+    `LinkRfcNotation, `LinkNdOptionInverse, `LinkRowLinkAddr, `LinkRowPrefix, `LinkRowRedirect]
+
+@[default_target] lean_lib FictionetProtoModbus where
+  srcDir := "protocols/modbus/verification/generated"
+
+@[default_target] lean_lib protoModbus where
+  srcDir := "protocols/modbus/verification"
+  roots := #[`FictionetProtoModbusPz, `ModbusRecordRead, `ModbusHeader, `ModbusFrame, `ModbusAdu,
+    `ModbusException, `ModbusReadRange, `ModbusReadSpec, `ModbusRead, `ModbusReadEmit,
+    `ModbusReadResponse, `ModbusSingleWrite, `ModbusEmptyRequest, `ModbusFifoRequest,
+    `ModbusMeiRequest, `ModbusDiagnosticRequest, `ModbusMaskWrite, `ModbusMultipleSpec,
+    `ModbusMultipleWrite, `ModbusReadWrite, `ModbusMaskSpec, `ModbusMaskEmit, `ModbusFileScan,
+    `ModbusFileLayout, `ModbusFileRead, `ModbusFileSpec, `ModbusFileRequest, `ModbusRfc,
+    `ModbusFileWrite, `ModbusRequest, `ModbusCoilsEmit, `ModbusRfcCheck]
+
+@[default_target] lean_lib FictionetProtoMptcp where
+  srcDir := "protocols/mptcp/verification/generated"
+
+@[default_target] lean_lib protoMptcp where
+  srcDir := "protocols/mptcp/verification"
+  roots := #[`MptcpOptionBytes, `MptcpOptionDecode, `MptcpOptionSubtypes, `MptcpOptionDispatch,
+    `MptcpOptionRead, `MptcpOptionRfc, `MptcpOptionEmit, `MptcpOptionWrite, `MptcpOptionEncode]
+
+@[default_target] lean_lib FictionetProtoPrefixInt where
+  srcDir := "protocols/prefix-int/verification/generated"
+
+@[default_target] lean_lib protoPrefixInt where
+  srcDir := "protocols/prefix-int/verification"
+  roots := #[`SpecFacts, `Refines, `Refines.Work]
+
+@[default_target] lean_lib FictionetProtoQpack where
+  srcDir := "protocols/qpack/verification/generated"
+
+@[default_target] lean_lib protoQpack where
+  srcDir := "protocols/qpack/verification"
+  roots := #[`QpackRefines, `QpackEmitters, `QpackWitnesses, `QpackProtoRefines]
+  globs := #[`QpackRefines, `QpackEmitters, `QpackWitnesses, .andSubmodules `QpackProtoRefines]
+
+@[default_target] lean_lib FictionetProtoQuic where
+  srcDir := "protocols/quic/verification/generated"
+
+@[default_target] lean_lib protoQuic where
+  srcDir := "protocols/quic/verification"
+  roots := #[`FictionetProtoQuicPz, `QuicRttFacts, `QuicRttProofs, `QuicRttTimers, `QuicRttAck,
+    `QuicRttAdapter, `QuicReaderFacts, `QuicCodecRfc, `QuicFrameFacts, `QuicFrameRfc,
+    `QuicWriterFacts, `QuicWriterRfc, `QuicParamFacts, `QuicParamRfc, `QuicFrameReject,
+    `QuicIntegerRfc, `QuicPacketFacts, `QuicPacketRfc, `QuicPacketSplit, `QuicPacketBits,
+    `QuicFrameFields, `QuicWriteFacts, `QuicWriteBodies, `QuicFrameWriteRfc, `QuicIntegerMeaning,
+    `QuicParamWriteRfc, `QuicRttRfc]
+
+@[default_target] lean_lib FictionetProtoSsh where
+  srcDir := "protocols/ssh/verification/generated"
+
+@[default_target] lean_lib protoSsh where
+  srcDir := "protocols/ssh/verification"
+  roots := #[`FictionetProtoSshPz, `SshPacketFacts, `SshPacket, `SshIdentFacts, `SshIdent, `SshRfc,
+    `SshRfcCheck, `SshNameFacts, `SshTextFacts, `SshCodec, `SshReaders, `SshMessages,
+    `SshDecodeFacts, `SshRfcMessages, `SshRfcMessagesCheck, `SshWriters, `SshMessageWriters,
+    `SshKexWriter, `SshRfcWrite, `SshRfcWriteCheck, `SshModes, `SshModesCheck, `SshAuthWrite,
+    `SshAuthWriteCheck, `SshGreeting, `SshHostKeyFacts, `SshHostKey, `SshHostKeyCheck]
+
+@[default_target] lean_lib FictionetProtoTcp where
+  srcDir := "protocols/tcp/verification/generated"
+
+@[default_target] lean_lib protoTcp where
+  srcDir := "protocols/tcp/verification"
+  roots := #[`TcpSegmentRfc, `TcpSegment, `TcpOptionRfc, `TcpSegmentCheck]
+
+@[default_target] lean_lib FictionetProtoTls where
+  srcDir := "protocols/tls/verification/generated"
+
+@[default_target] lean_lib protoTls where
+  srcDir := "protocols/tls/verification"
+  roots := #[`FictionetProtoTlsPz, `TlsRecord, `TlsCiphertext13, `TlsWireRead, `TlsBodies,
+    `TlsExtensions, `TlsMessages, `TlsHellos, `TlsFixed, `TlsStatusRequest]
+
+@[default_target] lean_lib FictionetProtoUdp where
+  srcDir := "protocols/udp/verification/generated"
+
+@[default_target] lean_lib protoUdp where
+  srcDir := "protocols/udp/verification"
+  roots := #[`FictionetProtoUdpPz, `UdpHeader, `UdpRfc, `UdpDatagram, `UdpContext, `UdpTunnelCodec]
+
+@[default_target] lean_lib FictionetProtoX509 where
+  srcDir := "protocols/x509/verification/generated"
+
+@[default_target] lean_lib protoX509 where
+  srcDir := "protocols/x509/verification"
+  roots := #[`X509Codec, `X509CodecTags, `X509CodecPem, `X509CodecFields, `X509CodecNames,
+    `X509CodecPemParse]
+
+/-! ## `rfc/` -/
+
+@[default_target] lean_lib rfcAauth where
+  srcDir := "rfc/aauth"
+  roots := #[`AAuth]
+  globs := #[`AAuth, .submodules `AAuth]
+
+@[default_target] lean_lib rfcAddresses where
+  srcDir := "rfc/addresses"
+  roots := #[`AddressesRoutes, `StackBoundary, `AddressView]
+  globs := #[.andSubmodules `AddressesRoutes, `StackBoundary, `AddressView]
+
+@[default_target] lean_lib rfcAsn1 where
+  srcDir := "rfc/asn1"
+  roots := #[`Asn1.Spec, `Asn1.Facts, `Asn1.Witnesses]
+  globs := #[.andSubmodules `Asn1.Spec, .andSubmodules `Asn1.Facts, .andSubmodules `Asn1.Witnesses]
+
+@[default_target] lean_lib rfcByteStream where
+  srcDir := "rfc/byte-stream"
+  roots := #[`ByteStream, `ByteStream.HeldWork, `ByteStream.Satisfiable,
+    `ByteStream.ServiceSatisfiable]
+
+@[default_target] lean_lib rfcCharsets where
+  srcDir := "rfc/charsets"
+  roots := #[`Charsets]
+
+@[default_target] lean_lib rfcCrypto where
+  srcDir := "rfc/crypto"
+  roots := #[`CryptoSpec, `CryptoSpec.Examples, `CryptoSpec.SignatureExamples,
+    `CryptoSpec.MlKemExamples]
+
+@[default_target] lean_lib rfcDhcp where
+  srcDir := "rfc/dhcp"
+  roots := #[`DhcpProtoSpec, `DhcpBehavior, `DhcpWork, `DhcpObserved, `DhcpClientProofs,
+    `DhcpServerProofs, `DhcpWireProofs, `DhcpRun, `DhcpServerRun, `DhcpDecodeExact, `DhcpClientImpl,
+    `DhcpClientLiveness, `DhcpLiveRun, `DhcpServerImplCounter, `DhcpServerImpl, `DhcpSpecTests,
+    `DhcpAuditClaudeWitnesses, `HostDefaults]
+
+@[default_target] lean_lib rfcDns where
+  srcDir := "rfc/dns"
+  roots := #[`Dns.Spec, `Dns.Facts, `Dns.Witnesses, `Dns.Observed]
+  globs := #[.andSubmodules `Dns.Spec, .andSubmodules `Dns.Facts, .andSubmodules `Dns.Witnesses,
+    .andSubmodules `Dns.Observed]
+
+@[default_target] lean_lib rfcDnsNames where
+  srcDir := "rfc/dns/names"
+  roots := #[`DnsNames]
+
+@[default_target] lean_lib rfcDomainNames where
+  srcDir := "rfc/domain-names"
+  roots := #[`DomainNames.Spec, `DomainNames.Facts, `DomainNames.Witnesses]
+  globs := #[.andSubmodules `DomainNames.Spec, .andSubmodules `DomainNames.Facts,
+    .andSubmodules `DomainNames.Witnesses]
+
+@[default_target] lean_lib rfcHpack where
+  srcDir := "rfc/hpack"
+  roots := #[`HpackProtoSpec, `HpackIntEquivalence, `HpackDecodeSpec, `HpackReference,
+    `HpackProperties]
+
+@[default_target] lean_lib rfcHttpSemantics where
+  srcDir := "rfc/http-semantics"
+  roots := #[`HttpSemantics.Spec, `HttpSemantics.Facts, `HttpSemantics.Witnesses]
+  globs := #[.andSubmodules `HttpSemantics.Spec, .andSubmodules `HttpSemantics.Facts,
+    .andSubmodules `HttpSemantics.Witnesses]
+
+@[default_target] lean_lib rfcHttp1 where
+  srcDir := "rfc/http1"
+  roots := #[`Http1ProtoSpec, `Http1Shared, `Http1Reference, `Http1Decode, `Http1Connection,
+    `Http1Tls, `Http1Readers, `Http1Properties]
+  globs := #[`Http1ProtoSpec, `Http1Shared, `Http1Reference, `Http1Decode, `Http1Connection,
+    `Http1Tls, `Http1Readers, .submodules `Http1Properties]
+
+@[default_target] lean_lib rfcHttp2 where
+  srcDir := "rfc/http2"
+  roots := #[`Http2.Spec, `Http2.Facts, `Http2.Witnesses]
+  globs := #[.andSubmodules `Http2.Spec, .andSubmodules `Http2.Facts,
+    .andSubmodules `Http2.Witnesses]
+
+@[default_target] lean_lib rfcHttp3 where
+  srcDir := "rfc/http3"
+  roots := #[`Http3.Spec, `Http3.Facts, `Http3.Witnesses]
+  globs := #[.andSubmodules `Http3.Spec, .andSubmodules `Http3.Facts,
+    .andSubmodules `Http3.Witnesses]
+
+@[default_target] lean_lib rfcHttpsig where
+  srcDir := "rfc/httpsig"
+  roots := #[`StructuredFields, `SignatureBase]
+  globs := #[.andSubmodules `StructuredFields, .andSubmodules `SignatureBase]
+
+@[default_target] lean_lib rfcHuffman where
+  srcDir := "rfc/huffman"
+  roots := #[`Huffman.Spec, `Huffman.Facts, `Huffman.Witnesses]
+  globs := #[.andSubmodules `Huffman.Spec, .andSubmodules `Huffman.Facts,
+    .andSubmodules `Huffman.Witnesses]
+
+@[default_target] lean_lib rfcIp where
+  srcDir := "rfc/ip"
+  roots := #[`Ip.Spec, `Ip.Facts, `Ip.Witnesses]
+  globs := #[.andSubmodules `Ip.Spec, .andSubmodules `Ip.Facts, .andSubmodules `Ip.Witnesses]
+
+@[default_target] lean_lib rfcJose where
+  srcDir := "rfc/jose"
+  roots := #[`Jose.Spec, `Jose.Facts, `Jose.Witnesses]
+  globs := #[.andSubmodules `Jose.Spec, .andSubmodules `Jose.Facts, .andSubmodules `Jose.Witnesses]
+
+@[default_target] lean_lib rfcJson where
+  srcDir := "rfc/json"
+  roots := #[`JsonProtoSpec]
+  globs := #[.submodules `JsonProtoSpec]
+
+@[default_target] lean_lib rfcKeys where
+  srcDir := "rfc/keys"
+  roots := #[`Keys.Spec, `Keys.Facts, `Keys.Witnesses]
+  globs := #[.andSubmodules `Keys.Spec, .andSubmodules `Keys.Facts, .andSubmodules `Keys.Witnesses]
+
+@[default_target] lean_lib rfcLink where
+  srcDir := "rfc/link"
+  roots := #[`Link.Spec, `Link.Facts, `Link.Witnesses]
+  globs := #[.andSubmodules `Link.Spec, .andSubmodules `Link.Facts, .andSubmodules `Link.Witnesses]
+
+@[default_target] lean_lib rfcModbus where
+  srcDir := "rfc/modbus"
+  roots := #[`Modbus.Spec, `Modbus.Facts, `Modbus.Witnesses]
+  globs := #[.andSubmodules `Modbus.Spec, .andSubmodules `Modbus.Facts,
+    .andSubmodules `Modbus.Witnesses]
+
+@[default_target] lean_lib rfcMptcp where
+  srcDir := "rfc/mptcp"
+  roots := #[`Mptcp.Spec, `Mptcp.Facts, `Mptcp.Witnesses]
+  globs := #[.andSubmodules `Mptcp.Spec, .andSubmodules `Mptcp.Facts,
+    .andSubmodules `Mptcp.Witnesses]
+
+@[default_target] lean_lib rfcPrefixInt where
+  srcDir := "rfc/prefix-int"
+  roots := #[`PrefixInt.Spec, `PrefixInt.Facts, `PrefixInt.Witnesses]
+  globs := #[.andSubmodules `PrefixInt.Spec, .andSubmodules `PrefixInt.Facts,
+    .andSubmodules `PrefixInt.Witnesses]
+
+@[default_target] lean_lib rfcPrelude where
+  srcDir := "rfc/prelude"
+  roots := #[`WirePrelude, `WireWork, `WireVarint]
+
+@[default_target] lean_lib rfcQpack where
+  srcDir := "rfc/qpack"
+  roots := #[`Qpack.Spec, `Qpack.Facts, `Qpack.Witnesses]
+  globs := #[.andSubmodules `Qpack.Spec, .andSubmodules `Qpack.Facts,
+    .andSubmodules `Qpack.Witnesses]
+
+@[default_target] lean_lib rfcQuicKeys where
+  srcDir := "rfc/quic/keys"
+  roots := #[`QuicKeySchedule, `QuicKeyProperties, `QuicPacketSatisfiable, `QuicRetrySatisfiable,
+    `QuicIntegrityLimit, `QuicMayNotClose]
+
+@[default_target] lean_lib rfcQuic where
+  srcDir := "rfc/quic"
+  roots := #[`Quic.Spec, `Quic.Facts, `Quic.Witnesses]
+  globs := #[.andSubmodules `Quic.Spec, .andSubmodules `Quic.Facts, .andSubmodules `Quic.Witnesses]
+
+@[default_target] lean_lib rfcQuicTls where
+  srcDir := "rfc/quic/tls"
+  roots := #[`QuicTls, `QuicTlsProperties]
+
+@[default_target] lean_lib rfcRouter where
+  srcDir := "rfc/router"
+  roots := #[`Router.Spec, `Router.Facts, `Router.Witnesses]
+  globs := #[.andSubmodules `Router.Spec, .andSubmodules `Router.Facts,
+    .andSubmodules `Router.Witnesses]
+  leanOptions := #[⟨`autoImplicit, false⟩]
+
+@[default_target] lean_lib rfcSerial where
+  srcDir := "rfc/serial"
+  roots := #[`SerialArithmetic, `Satisfiable, `SerialWork]
+
+@[default_target] lean_lib rfcSockets where
+  srcDir := "rfc/sockets"
+  roots := #[`Sockets.Spec, `Sockets.Witnesses]
+  globs := #[.andSubmodules `Sockets.Spec, .andSubmodules `Sockets.Witnesses]
+  leanOptions := #[⟨`autoImplicit, false⟩]
+
+@[default_target] lean_lib rfcSsh where
+  srcDir := "rfc/ssh"
+  roots := #[`SshProtoSpec, `SshObserved, `SshStrictKex, `SshExtInfo, `SshConnection, `SshAnyTime,
+    `SshRecommended, `SshWire, `SshDirection, `SshDoNothing, `SshSatisfiable, `SshSatisfiableServer,
+    `SshProgress, `SshLiveness, `SshFraming, `SshMessageWire, `SshHandshake, `SshTrustedKex,
+    `SshPeerIdent, `SshSignerChoice]
+
+@[default_target] lean_lib rfcTcp where
+  srcDir := "rfc/tcp"
+  roots := #[`TcpWireSpec, `TcpProtoSpec, `TcpSerialEquivalence, `TcpProtoSpec.OptionWork,
+    `TcpProtoSpec.Endpoint, `TcpProtoSpec.Lookup, `TcpProtoSpec.NewReno, `TcpProtoSpec.SackRecovery,
+    `TcpProtoSpec.Cubic, `TcpProtoSpec.Mathlib, `TcpProtoSpec.Decide, `TcpProtoSpec.Wire,
+    `TcpProtoSpec.Satisfiable, `TcpProtoSpec.ZeroWindow, `TcpProtoSpec.Progress,
+    `TcpProtoSpec.EndpointSatisfiable, `TcpProtoSpec.WireRoundTrip, `TcpProtoSpec.ResetProgress,
+    `TcpProtoSpec.Replies, `TcpProtoSpec.Handshake, `TcpProtoSpec.HandshakeRun,
+    `TcpProtoSpec.SendStream, `TcpProtoSpec.Retransmission, `TcpProtoSpec.PeerLog,
+    `TcpProtoSpec.Deletion, `TcpProtoSpec.PassiveStall, `TcpProtoSpec.PeerEndpoint,
+    `TcpProtoSpec.CallsInRun, `TcpProtoSpec.TcpAuditR3Witnesses,
+    `TcpProtoSpec.TcpAuditClaudeWitnesses, `TcpProtoSpec.OfferedEdgeWitnesses,
+    `TcpProtoSpec.R1R2TimeWaitWitnesses, `TcpProtoSpec.RetransmitEntryWitnesses,
+    `TcpProtoSpec.RetransmitPartialWitnesses, `TcpProtoSpec.R1SameSegmentWitnesses,
+    `TcpProtoSpec.TcpSweepWitnesses, `TcpProtoSpec.SynProbeWitnesses,
+    `TcpProtoSpec.TcpSweepCcWitnesses, `TcpProtoSpec.TcpSpecFinalWitnesses]
+
+@[default_target] lean_lib rfcTimers where
+  srcDir := "rfc/timers"
+  roots := #[`TimersSpec]
+  leanOptions := #[⟨`autoImplicit, false⟩]
+
+@[default_target] lean_lib rfcTls where
+  srcDir := "rfc/tls"
+  roots := #[`Tls.Spec, `Tls.Facts, `Tls.Witnesses, `Tls.Observed]
+  globs := #[.andSubmodules `Tls.Spec, .andSubmodules `Tls.Facts, .andSubmodules `Tls.Witnesses,
+    .andSubmodules `Tls.Observed]
+
+@[default_target] lean_lib rfcUdp where
+  srcDir := "rfc/udp"
+  roots := #[`Udp.Spec, `Udp.Facts, `Udp.Witnesses]
+  globs := #[.andSubmodules `Udp.Spec, .andSubmodules `Udp.Facts, .andSubmodules `Udp.Witnesses]
+
+@[default_target] lean_lib rfcX509 where
+  srcDir := "rfc/x509"
+  roots := #[`X509.Spec, `X509.Facts, `X509.Witnesses]
+  globs := #[.andSubmodules `X509.Spec, .andSubmodules `X509.Facts, .andSubmodules `X509.Witnesses]
+
+/-! ## `stack/` -/
+
+@[default_target] lean_lib stackConsequences where
+  srcDir := "stack/verification/consequences"
+  roots := #[`StackConsequences]
+  leanOptions := #[⟨`autoImplicit, false⟩]
+
+@[default_target] lean_lib FictionetStack where
+  srcDir := "stack/verification/generated"
+
+@[default_target] lean_lib stack where
+  srcDir := "stack/verification"
+  roots := #[`StackClock, `StackDifftest, `StackHeadlineJoinCore, `StackHeadlineJoin]
+
+/-! ## `tools/` -/
+
+@[default_target] lean_lib toolsAcceptance where
+  srcDir := "tools/lean/acceptance"
+  roots := #[`RfcTags, `RfcAcceptance]
+
+@[default_target] lean_lib FragileLint where
+  srcDir := "tools/lean/lint"
+  globs := #[.andSubmodules `FragileLint]
+  leanOptions := #[⟨`autoImplicit, false⟩]
+
+lean_lib FictionetLintTest where
+  srcDir := "tools/lean/lint/test/generated"
+  leanOptions := #[⟨`autoImplicit, false⟩]
+  plugins := #[`@fictionet/FragileLint:shared]
+
+lean_lib toolsLintTest where
+  srcDir := "tools/lean/lint/test"
+  roots := #[`Clean, `DeepProjection, `WideConstructor, `WidePattern, `UnfoldOutsideEffect,
+    `LoopOutsideEffect, `NativeLiteral, `WideConjunction, `LimitOverride, `LongFile, `Effect.Unfold,
+    `Step.Base, `Step.Import]
+  leanOptions := #[⟨`autoImplicit, false⟩]
+  plugins := #[`@fictionet/FragileLint:shared]
+
+@[default_target] lean_lib toolsRequirements where
+  srcDir := "tools/lean/requirements"
+  roots := #[`RfcRequirements]
+  globs := #[.andSubmodules `RfcRequirements]
+  leanOptions := #[⟨`autoImplicit, false⟩]
+  needs := #[libraries]
+
+/-! ## `wire/` -/
+
+@[default_target] lean_lib FictionetNetwork where
+  srcDir := "wire/verification/generated"
+
+@[default_target] lean_lib wire where
+  srcDir := "wire/verification"
+  roots := #[`NetBasic, `NetHeader, `NetLookup, `NetRouteFacts, `NetLookupBuild, `NetSetup,
+    `NetHeap, `NetRanked, `NetCreate, `NetRankedOps, `NetModel, `NetReach, `NetBasics, `NetView,
+    `NetDeliver, `NetWake, `NetFate, `NetTake, `NetRefines]
+
+@[default_target] lean_lib wireSpec where
+  srcDir := "wire/verification/spec"
+  roots := #[`NetworkSpec, `NetworkRuns, `NetworkProgress, `NetworkRefinement, `NetworkMemory,
+    `NetworkWork, `NetworkDelivery, `NetworkPath, `NetworkLoss]
+
+lean_exe charsetsgen where
+  srcDir := "rfc/charsets"
+  root := `Gen
+
+/-! ## The lemma index -/
+
+/-- The lemma index's reader (`tools/lean/lemmas/LemmaExtract.lean`). -/
+lean_exe «lemma-extract» where
+  srcDir := "tools/lean/lemmas"
+  root := `LemmaExtract
+  supportInterpreter := true
+
+/-- Whether the index covers a module: those of every package but the ones
+Lake cloned into a `.lake/packages` folder (Mathlib, Batteries, ...). -/
+def indexed (mod : Module) : Bool :=
+  (mod.pkg.dir.toString.splitOn "/.lake/packages/").length == 1
+
+/-- The git tree a folder is in: the nearest folder above it, itself
+included, that holds `.git`. -/
+partial def treeOf (dir : FilePath) : IO (Option FilePath) := do
+  if ← (dir / ".git").pathExists then return some dir
+  match dir.parent with
+  | some up => if up == dir then return none else treeOf up
+  | none => return none
+
+/-- Whether `dir` is `top` or inside it. -/
+def inside (top dir : FilePath) : Bool :=
+  (dir.toString ++ "/").startsWith (top.toString ++ "/")
+
+/-- One module to read: `<module> <source> <out> <tree|library> <key>`,
+tab-separated, as `lemma-extract` reads it. -/
+def listLine (mod : Module) (out : FilePath) (inTree : Bool) (key : String) : String :=
+  s!"{mod.name}\t{mod.leanFile}\t{out}\t{if inTree then "tree" else "library"}\t{key}\n"
+
+/-- Reads the modules of one library once they are built: those whose key
+changed, in one `lemma-extract` run. -/
+def readGroup (exe : Job FilePath) (outs : Array (Module × FilePath)) (inTree : Bool)
+    (list : FilePath) : FetchM (Job Unit) := do
+  let mut built : Array (Job Unit) := #[]
+  for (mod, _) in outs do
+    built := built.push ((← mod.olean.fetch).mix (← mod.lean.fetch))
+  exe.bindM fun exeFile => (Job.mixArray built).mapM fun _ => do
+    let exeHash ← fetchFileHash exeFile
+    let mut stale := ""
+    let mut count := 0
+    for (mod, out) in outs do
+      let key := s!"{← fetchFileHash mod.oleanFile} {← computeFileHash mod.leanFile} {exeHash}"
+      let keyFile : FilePath := out.toString ++ ".key"
+      let kept ← if ← keyFile.pathExists then IO.FS.readFile keyFile else pure ""
+      unless kept == key && (← out.pathExists) do
+        stale := stale ++ listLine mod out inTree key
+        count := count + 1
+    if count > 0 then
+      if let some dir := list.parent then IO.FS.createDirAll dir
+      IO.FS.writeFile list stale
+      proc {
+        cmd := exeFile.toString
+        args := #[list.toString]
+        -- The list gives the extractor its source paths. The workspace source
+        -- search path can exceed the operating system's environment limit.
+        env := (← getAugmentedEnv).filter (fun (name, _) => name != "LEAN_SRC_PATH")
+      } (quiet := true)
+      logInfo s!"read {count} of {outs.size} modules"
+
+/-- The lemma index `cargo xtask lemmas` searches: `lake build lemmas` writes
+the declarations of every module the default libraries build, with every
+module they import (not those of the packages Lake cloned), one file per
+module: `.lake/build/lemmas/<Module path>.jsonl` for a module of the tree,
+`.lake/build/lemmas-library/<Module path>.jsonl` for one of the Aeneas
+library. Beside it, `<file>.key` records what the file was made from (the
+hashes of the module's `.olean`, of its source and of `lemma-extract`); a
+module whose key is unchanged is not read again. The modules of one library
+are read together, by one `lemma-extract` process, as soon as they are built. -/
+target lemmas : Unit := do
+  let exe ← «lemma-extract».fetch
+  let root ← getRootPackage
+  let top ← treeOf (← IO.FS.realPath root.dir)
+  let mut seen : Lean.NameSet := {}
+  let mut mods : Array Module := #[]
+  for lib in root.leanLibs do
+    unless root.defaultTargets.contains lib.name do continue
+    for mod in ← (← lib.modules.fetch).await do
+      for m in (← (← mod.transImports.fetch).await).push mod do
+        if indexed m && !seen.contains m.name then
+          seen := seen.insert m.name
+          mods := mods.push m
+  let mut groups : Std.HashMap String (Array (Module × FilePath) × Bool) := {}
+  for mod in mods do
+    let dir ← IO.FS.realPath mod.pkg.dir
+    let inTree := top.any fun top => inside top dir
+    let out := if inTree then mod.filePath (root.buildDir / "lemmas") "jsonl"
+      else mod.filePath (root.buildDir / "lemmas-library") "jsonl"
+    let group := s!"{mod.pkg.baseName}-{mod.lib.name}"
+    let (outs, _) := groups.getD group (#[], inTree)
+    groups := groups.insert group (outs.push (mod, out), inTree)
+  let mut jobs : Array (Job Unit) := #[]
+  for (name, outs, inTree) in groups.toArray do
+    let list := root.buildDir / "lemmas-work" / s!"{name}.list"
+    jobs := jobs.push (← withRegisterJob s!"{name}:lemmas" (readGroup exe outs inTree list))
+  return Job.mixArray jobs "lemmas"

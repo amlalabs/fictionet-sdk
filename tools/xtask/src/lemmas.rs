@@ -1,12 +1,11 @@
 //! `cargo xtask lemmas` searches the lemma index of a built tree, so a proof
 //! can start from an existing lemma that is close.
 //!
-//! The index is a build output: every Lean build of the lanes and the gate
-//! (`lake-workspace.sh`) builds the `lemmas` facet of `tools/lean/lemmas`, which
-//! writes the declarations of each module it built to
-//! `<package>/.lake/build/lemmas/<Module path>.jsonl`, and those of the Aeneas
-//! Lean library to the root package's `.lake/build/lemmas-library`. Lake makes
-//! a module's file again only when the module changed. This command reads the
+//! The index is a build output: `lake build lemmas` (the root lakefile's
+//! `lemmas` target) writes the declarations of each module the libraries
+//! build to `.lake/build/lemmas/<Module path>.jsonl`, and those of the Aeneas
+//! Lean library to `.lake/build/lemmas-library`. Lake makes a module's file
+//! again only when the module changed. This command reads the
 //! files as they are: there is no indexing step of its own. A module whose
 //! source differs from the one its file was made from (by size and hash) is
 //! marked stale; a module with no file is counted as not indexed.
@@ -20,22 +19,18 @@ use std::io::{self, Error, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::thread;
-use std::time::SystemTime;
 
 use serde::Deserialize;
 
 /// The hits printed unless `--limit` says otherwise.
 const DEFAULT_LIMIT: usize = 20;
 
-/// The folder below a package's build output that holds its modules' files.
+/// The folder below the root that holds the files of the tree's modules.
 const LEMMAS: &str = ".lake/build/lemmas";
 
-/// The folder below a root package's build output that holds the files of
-/// the modules outside the tree (the Aeneas Lean library).
+/// The folder below the root that holds the files of the modules outside the
+/// tree (the Aeneas Lean library).
 const LIBRARY: &str = ".lake/build/lemmas-library";
-
-/// The root package of the lane and gate builds (`lake-workspace.sh`).
-const LANE_WORKSPACE: &str = ".lake/lane-workspace";
 
 /// The first line of a module's file (`tools/lean/lemmas/LemmaExtract.lean`).
 #[derive(Debug, Deserialize)]
@@ -95,9 +90,9 @@ struct Pending {
 #[derive(Debug, Default)]
 struct Index {
     modules: Vec<Module>,
-    /// Packages with no module file, by folder.
+    /// Libraries with no module file, by name.
     unbuilt: Vec<String>,
-    /// Modules of the other packages with no file, by package folder.
+    /// Modules of the other libraries with no file, by library name.
     unindexed: BTreeMap<String, usize>,
     /// Files that could not be read (made by an older `lemma-extract`, or
     /// cut short), with why.
@@ -169,27 +164,22 @@ fn module_files(dir: &Path) -> io::Result<Vec<(PathBuf, PathBuf)>> {
     Ok(found)
 }
 
-/// The module files of the tree at `top`: for each package's modules, the
-/// file in the package's build output; for the library, the newest file of
-/// each module among the root packages' outputs. The index it returns has
-/// no modules yet, only what is missing.
+/// The module files of the tree at `top`: those of the modules of every
+/// library `lake build` builds, and those of the library outside the tree.
+/// The index it returns has no modules yet, only what is missing.
 fn index_files(top: &Path) -> io::Result<(Vec<Pending>, Index)> {
     let mut files = Vec::new();
     let mut index = Index::default();
-    let mut roots = vec![top.join(LANE_WORKSPACE)];
-    for package in crate::packages(top)? {
-        let folder = top.join(&package.folder);
-        let name = package.folder.display().to_string();
-        roots.push(folder.clone());
-        let lemmas = folder.join(LEMMAS);
+    let libraries = crate::libraries::read(top)?;
+    let lemmas = top.join(LEMMAS);
+    for library in libraries.iter().filter(|library| library.default) {
         let mut have = 0;
         let mut missing = 0;
-        for module in crate::lean_modules(&folder)? {
-            let path: PathBuf = module.split('.').collect();
+        for (_, path) in crate::libraries::modules(top, &libraries, library)? {
             let file = lemmas.join(&path).with_extension("jsonl");
             if file.is_file() {
                 have += 1;
-                let source = package.folder.join(&path).with_extension("lean");
+                let source = library.src_dir.join(&path);
                 files.push(Pending {
                     path: file,
                     file: source.display().to_string(),
@@ -200,33 +190,20 @@ fn index_files(top: &Path) -> io::Result<(Vec<Pending>, Index)> {
             }
         }
         if have == 0 {
-            index.unbuilt.push(name);
+            index.unbuilt.push(library.name.clone());
         } else if missing > 0 {
-            index.unindexed.insert(name, missing);
+            index.unindexed.insert(library.name.clone(), missing);
         }
     }
-    let mut library: BTreeMap<PathBuf, (SystemTime, PathBuf)> = BTreeMap::new();
-    for root in roots {
-        let dir = root.join(LIBRARY);
-        if !dir.is_dir() {
-            continue;
-        }
+    let dir = top.join(LIBRARY);
+    if dir.is_dir() {
         for (relative, path) in module_files(&dir)? {
-            let made = fs::metadata(&path)?.modified()?;
-            if library
-                .get(&relative)
-                .is_none_or(|(newest, _)| made > *newest)
-            {
-                library.insert(relative, (made, path));
-            }
+            files.push(Pending {
+                path,
+                file: relative.with_extension("lean").display().to_string(),
+                source: None,
+            });
         }
-    }
-    for (relative, (_, path)) in library {
-        files.push(Pending {
-            path,
-            file: relative.with_extension("lean").display().to_string(),
-            source: None,
-        });
     }
     Ok((files, index))
 }
@@ -472,7 +449,7 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
     io::stdout().lock().write_all(text.as_bytes())
 }
 
-/// What the index covers: modules, stale ones, unbuilt packages.
+/// What the index covers: modules, stale ones, unbuilt libraries.
 fn coverage(index: &Index) -> String {
     let mut text = String::new();
     let tree = index
@@ -482,7 +459,7 @@ fn coverage(index: &Index) -> String {
         .count();
     let _ = writeln!(
         text,
-        "index: {tree} modules of the tree, {} of the library; {} packages not built in this tree",
+        "index: {tree} modules of the tree, {} of the library; {} libraries not indexed in this tree",
         index.modules.len() - tree,
         index.unbuilt.len()
     );
@@ -503,7 +480,7 @@ fn coverage(index: &Index) -> String {
         let unreadable: Vec<&str> = index.unreadable.iter().map(String::as_str).collect();
         let _ = writeln!(
             text,
-            "{} files unreadable, left out (rebuild their packages): {}",
+            "{} files unreadable, left out (rebuild them with lake build lemmas): {}",
             unreadable.len(),
             list(&unreadable[..unreadable.len().min(3)])
         );
@@ -512,7 +489,7 @@ fn coverage(index: &Index) -> String {
         let unbuilt: Vec<&str> = index.unbuilt.iter().map(String::as_str).collect();
         let _ = writeln!(
             text,
-            "not built in this tree (build them with lane-lake.sh to search them): {}",
+            "not indexed in this tree (lake build lemmas indexes them): {}",
             list(&unbuilt)
         );
     }
@@ -520,7 +497,7 @@ fn coverage(index: &Index) -> String {
         let missing: usize = index.unindexed.values().sum();
         let _ = writeln!(
             text,
-            "{missing} modules of {} built packages have no file (no build here compiled them)",
+            "{missing} modules of {} indexed libraries have no file (lake build lemmas writes them)",
             index.unindexed.len()
         );
     }
@@ -605,9 +582,8 @@ pub const USAGE: &str = "cargo xtask lemmas [--mentions <constant>]... [--concl 
         \x20                  [--kind <kind>]... [--limit <n>] [--translation] [--full] [--tree <folder>]\n\
         \x20                  [<words>...]\n\
         Search the declarations of the built Lean modules for one close to what a proof\n\
-        needs. Every Lean build (lane-lake.sh, the gate) leaves each module's declarations in\n\
-        its package's .lake/build/lemmas; this reads them as they are, so the index is what\n\
-        the tree last built. Each word is looked for in the name (best: the last component),\n\
+        needs. `lake build lemmas` leaves each module's declarations in .lake/build/lemmas;\n\
+        this reads them as they are, so the index is what the tree last built. Each word is looked for in the name (best: the last component),\n\
         then among the constants the statement mentions (`Tcp.find` matches\n\
         FictionetLayerTcp.Tcp.find), then in the statement and the doc string. Declarations\n\
         with every word in the name come first, then those with every word somewhere, then\n\
