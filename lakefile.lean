@@ -13,7 +13,11 @@ acceptance file also has `<lib>Acceptance`, its proof library's source folder
 with that one module (`<Lib>Acceptance.lean`), so `lake build` checks the
 acceptance file with the proofs, and needs the input file `<lib>AcceptancePins`,
 the file's pin manifest (`<Lib>Acceptance.pins`, which `cargo xtask update-pin`
-writes), so a changed manifest checks the file again. A new folder is one `lean_lib` here. Modules are found by their library's `srcDir`, `roots` and
+writes), so a changed manifest checks the file again. Every hand-written library
+loads the lint plugin (`plugins := #[`@fictionet/FragileLint:shared]`), which
+fails any raised limit; the generated ones (each crate's translation and its
+`<Module>Pz`, a library of its own) do not, and `cargo xtask verify` refuses any
+other library without it. A new folder is one `lean_lib` here. Modules are found by their library's `srcDir`, `roots` and
 `globs`; the RFC acceptance checker and `cargo xtask lint`, `lemmas` and
 `verify` read the same from `.lake/build/libraries.json` (the `libraries`
 target), and `cargo xtask verify` the programs from
@@ -35,8 +39,8 @@ package fictionet where
 module in its library (the RFC acceptance checker, `cargo xtask lint` and
 `cargo xtask lemmas`): `.lake/build/libraries.json`, one object per library
 with its `name`, its `srcDir`, its `roots` and `globs` (`A`, `A.+` for the
-submodules of `A`, `A.*` for `A` and its submodules) and whether `lake
-build` builds it (`default`). -/
+submodules of `A`, `A.*` for `A` and its submodules), whether `lake
+build` builds it (`default`) and whether it loads the lint plugin (`lint`). -/
 @[default_target]
 target libraries : FilePath := do
   let pkg ← getRootPackage
@@ -46,7 +50,8 @@ target libraries : FilePath := do
     ("srcDir", Lean.toJson lib.config.srcDir.normalize.toString),
     ("roots", Lean.toJson (lib.config.roots.map (·.toString))),
     ("globs", Lean.toJson (lib.config.globs.map (·.toString))),
-    ("default", Lean.toJson (pkg.defaultTargets.contains lib.name))]
+    ("default", Lean.toJson (pkg.defaultTargets.contains lib.name)),
+    ("lint", Lean.toJson (!lib.config.plugins.isEmpty))]
   let text := json.pretty ++ "\n"
   let kept ← if ← file.pathExists then IO.FS.readFile file else pure ""
   unless kept == text do
@@ -76,6 +81,7 @@ target executables : FilePath := do
 @[default_target] lean_lib codecChecksumSimd where
   srcDir := "base/codec/verification/checksum-simd"
   roots := #[`CodecChecksumSimd, `CodecChecksumSimdExamples]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetCodec where
   srcDir := "base/codec/verification/generated"
@@ -85,6 +91,7 @@ target executables : FilePath := do
   roots := #[`Library, `Proofs, `Driver, `SourceRefines, `CodecMeaning, `CodecRfc]
   globs := #[`Library, `Proofs, `Driver, `SourceRefines, .andSubmodules `CodecMeaning,
     .submodules `CodecRfc]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file codecAcceptancePins where
   path := "base/codec/verification/CodecAcceptance.pins"
@@ -94,6 +101,7 @@ input_file codecAcceptancePins where
   srcDir := "base/codec/verification"
   roots := #[`CodecAcceptance]
   needs := #[libraries, codecAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetCoreExamples where
   srcDir := "base/core-examples/verification/generated"
@@ -101,22 +109,26 @@ input_file codecAcceptancePins where
 @[default_target] lean_lib coreExamples where
   srcDir := "base/core-examples/verification"
   roots := #[`PoolExample, `DiscardExample, `QuietStackExample]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib coreExamplesAcceptance where
   srcDir := "base/core-examples/verification"
   roots := #[`CoreExamplesAcceptance]
   needs := #[libraries]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib coreAdmissionSpec where
   srcDir := "base/core/verification/admission-spec"
   roots := #[`Admission]
   globs := #[.andSubmodules `Admission]
   leanOptions := #[⟨`autoImplicit, false⟩]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib coreEntropySpec where
   srcDir := "base/core/verification/entropy-spec"
   roots := #[`EntropySpec, `EntropySatisfiable, `EntropySpec.Vectors, `EntropySpec.Runs,
     `EntropySpec.ModelRuns, `EntropySpec.Work]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetCore where
   srcDir := "base/core/verification/generated"
@@ -128,6 +140,7 @@ input_file codecAcceptancePins where
     `RttProofs, `RttFacts, `RttAdapter, `CreditProofs, `ReceiveBufferFacts, `ReceiveBufferProofs,
     `OctetsProofs, `Pool, `StorageLaws, `RfcRefines, `CallTime, `LayerRfc, `LayerJoin, `LayerOnTime,
     `LayerNoHangs, `StackForm, `StreamOver, `Feed]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file coreAcceptancePins where
   path := "base/core/verification/CoreAcceptance.pins"
@@ -137,10 +150,12 @@ input_file coreAcceptancePins where
   srcDir := "base/core/verification"
   roots := #[`CoreAcceptance]
   needs := #[libraries, coreAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib coreRttSpec where
   srcDir := "base/core/verification/rtt-spec"
   roots := #[`RttSpec]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetKdf where
   srcDir := "base/crypto/kdf/verification/generated"
@@ -148,13 +163,19 @@ input_file coreAcceptancePins where
 @[default_target] lean_lib kdf where
   srcDir := "base/crypto/kdf/verification"
   roots := #[`Crypto, `CryptoTls13, `CryptoObligations, `CryptoVectors, `CryptoSha1]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetPzCheck where
   srcDir := "base/pz/check/verification/generated"
 
+@[default_target] lean_lib FictionetPzCheckPz where
+  srcDir := "base/pz/check/verification"
+  roots := #[`FictionetPzCheckPz]
+
 @[default_target] lean_lib pzCheck where
   srcDir := "base/pz/check/verification"
-  roots := #[`FictionetPzCheckPz, `OptionRecord]
+  roots := #[`OptionRecord]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetPz where
   srcDir := "base/pz/verification/generated"
@@ -162,6 +183,7 @@ input_file coreAcceptancePins where
 @[default_target] lean_lib pz where
   srcDir := "base/pz/verification"
   roots := #[`PzAttr, `PzProofs, `PzBe, `PzBits, `PzVar]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetSimd where
   srcDir := "base/simd/verification/generated"
@@ -169,6 +191,7 @@ input_file coreAcceptancePins where
 @[default_target] lean_lib simdSpec where
   srcDir := "base/simd/verification/spec"
   roots := #[`SimdSpec, `SimdExamples]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 /-! ## `engines/` -/
 
@@ -179,6 +202,7 @@ input_file coreAcceptancePins where
   srcDir := "engines/dhcp/verification"
   roots := #[`DhcpEngine]
   globs := #[.submodules `DhcpEngine]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file engineDhcpAcceptancePins where
   path := "engines/dhcp/verification/EngineDhcpAcceptance.pins"
@@ -188,6 +212,7 @@ input_file engineDhcpAcceptancePins where
   srcDir := "engines/dhcp/verification"
   roots := #[`EngineDhcpAcceptance]
   needs := #[libraries, engineDhcpAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetEngineDns where
   srcDir := "engines/dns/verification/generated"
@@ -196,6 +221,7 @@ input_file engineDhcpAcceptancePins where
   srcDir := "engines/dns/verification"
   roots := #[`DnsEngine]
   globs := #[.submodules `DnsEngine]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file engineDnsAcceptancePins where
   path := "engines/dns/verification/EngineDnsAcceptance.pins"
@@ -205,6 +231,7 @@ input_file engineDnsAcceptancePins where
   srcDir := "engines/dns/verification"
   roots := #[`EngineDnsAcceptance]
   needs := #[libraries, engineDnsAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetEngineHttp1 where
   srcDir := "engines/http1/verification/generated"
@@ -216,6 +243,7 @@ input_file engineDnsAcceptancePins where
   globs := #[`Http1EngineLengthBodyTrace, `Http1EngineLengthBodyRun, `Http1EngineLengthBodyRfc,
     .andSubmodules `Http1EngineLengthBody, .andSubmodules `Http1EngineRules,
     .andSubmodules `Http1EngineOverPipe, .andSubmodules `Http1EngineRuns]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file engineHttp1AcceptancePins where
   path := "engines/http1/verification/EngineHttp1Acceptance.pins"
@@ -225,6 +253,7 @@ input_file engineHttp1AcceptancePins where
   srcDir := "engines/http1/verification"
   roots := #[`EngineHttp1Acceptance]
   needs := #[libraries, engineHttp1AcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetEngineHttp2 where
   srcDir := "engines/http2/verification/generated"
@@ -250,6 +279,7 @@ input_file engineHttp1AcceptancePins where
   srcDir := "interfaces/byte-stream/verification"
   roots := #[`BuffersProofs, `PipeProofs, `PipeFailure, `PipeClosing, `PipeMemory, `PipeKept,
     `PipeStep, `PipeDrain]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetInterfaceDatagramsWithPorts where
   srcDir := "interfaces/datagrams-with-ports/verification/generated"
@@ -272,6 +302,7 @@ input_file engineHttp1AcceptancePins where
 @[default_target] lean_lib interfaceStreams where
   srcDir := "interfaces/streams/verification"
   roots := #[`StreamsReach, `StreamsPipe, `StreamsOver]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 /-! ## `layers/` -/
 
@@ -288,6 +319,7 @@ input_file engineHttp1AcceptancePins where
     `IpLayerV6Send, `IpLayerV6TooBig, `IpLayerV6Icmp, `IpLayerV6Reasm, `IpLayerV6EndSlot,
     `IpLayerV6, `IpLayerRoutes, `IpLayerMulticast, `IpLayerExpire, `IpLayerPrepare, `IpLayerBuild,
     `IpLayerTop, `IpLayerIcmpExt]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file layerIpAcceptancePins where
   path := "layers/ip/verification/LayerIpAcceptance.pins"
@@ -297,12 +329,14 @@ input_file layerIpAcceptancePins where
   srcDir := "layers/ip/verification"
   roots := #[`LayerIpAcceptance]
   needs := #[libraries, layerIpAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib layerIpRfcForm where
   srcDir := "layers/ip/verification/rfc-form"
   roots := #[`RfcFormIp, `RfcFormIpHost, `RfcFormIpReading, `IpHostAuditR3Witnesses,
     `IpHostClassWitnesses, `IpHostUnreachableWitnesses, `IpHostHeldTooBigWitnesses, `RfcFormRouter]
   leanOptions := #[⟨`autoImplicit, false⟩]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetLayerLink where
   srcDir := "layers/link/verification/generated"
@@ -311,6 +345,7 @@ input_file layerIpAcceptancePins where
   srcDir := "layers/link/verification"
   roots := #[`LinkLayer]
   globs := #[.andSubmodules `LinkLayer]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file layerLinkAcceptancePins where
   path := "layers/link/verification/LayerLinkAcceptance.pins"
@@ -320,12 +355,14 @@ input_file layerLinkAcceptancePins where
   srcDir := "layers/link/verification"
   roots := #[`LayerLinkAcceptance]
   needs := #[libraries, layerLinkAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib layerLinkRfcForm where
   srcDir := "layers/link/verification/rfc-form"
   roots := #[`RfcFormLink, `RfcFormLinkStation, `RfcFormLinkCalls, `RfcFormLinkReading,
     `RfcFormLinkClassWitnesses]
   leanOptions := #[⟨`autoImplicit, false⟩]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetLayerTcp where
   srcDir := "layers/tcp/verification/generated"
@@ -334,6 +371,7 @@ input_file layerLinkAcceptancePins where
   srcDir := "layers/tcp/verification"
   roots := #[`TcpLayer]
   globs := #[.submodules `TcpLayer]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file layerTcpAcceptancePins where
   path := "layers/tcp/verification/LayerTcpAcceptance.pins"
@@ -343,12 +381,14 @@ input_file layerTcpAcceptancePins where
   srcDir := "layers/tcp/verification"
   roots := #[`LayerTcpAcceptance]
   needs := #[libraries, layerTcpAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib layerTcpRfcForm where
   srcDir := "layers/tcp/verification/rfc-form"
   roots := #[`IpHostPmtuWitnesses, `RfcFormTcp, `RfcFormTcpHost, `RfcFormTcpCalls, `RfcFormTcpUniq,
     `RfcFormTcpReading, `RfcFormTcpHeldReadings, `RfcFormTcpR3Witnesses, `RfcFormTcpInPlace]
   leanOptions := #[⟨`autoImplicit, false⟩]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetLayerUdp where
   srcDir := "layers/udp/verification/generated"
@@ -357,6 +397,7 @@ input_file layerTcpAcceptancePins where
   srcDir := "layers/udp/verification"
   roots := #[`UdpLayerRfc, `UdpLayerSend, `UdpLayerCalls, `UdpLayerTop, `UdpRing, `UdpQueue,
     `UdpLayerSim]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file layerUdpAcceptancePins where
   path := "layers/udp/verification/LayerUdpAcceptance.pins"
@@ -366,17 +407,20 @@ input_file layerUdpAcceptancePins where
   srcDir := "layers/udp/verification"
   roots := #[`LayerUdpAcceptance]
   needs := #[libraries, layerUdpAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib layerUdpRfcForm where
   srcDir := "layers/udp/verification/rfc-form"
   roots := #[`RfcFormUdp, `RfcFormUdpReading, `RfcFormUdpAuditR3Witnesses]
   leanOptions := #[⟨`autoImplicit, false⟩]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 /-! ## `net/` -/
 
 @[default_target] lean_lib net where
   srcDir := "net/verification"
   roots := #[`NetFacade, `NetInstallRoutes, `NetTopCore, `NetTop]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 /-! ## `protocols/` -/
 
@@ -387,6 +431,7 @@ input_file layerUdpAcceptancePins where
   srcDir := "protocols/asn1/verification"
   roots := #[`Asn1Codec, `Asn1HeaderSteps, `Asn1Header, `Asn1Encode, `Asn1Prim, `Asn1Time,
     `Asn1Utf8, `Asn1SetOrder]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoAsn1AcceptancePins where
   path := "protocols/asn1/verification/ProtoAsn1Acceptance.pins"
@@ -396,6 +441,7 @@ input_file protoAsn1AcceptancePins where
   srcDir := "protocols/asn1/verification"
   roots := #[`ProtoAsn1Acceptance]
   needs := #[libraries, protoAsn1AcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoCharsets where
   srcDir := "protocols/charsets/verification/generated"
@@ -403,6 +449,7 @@ input_file protoAsn1AcceptancePins where
 @[default_target] lean_lib protoCharsets where
   srcDir := "protocols/charsets/verification"
   roots := #[`CharsetsRepertoire]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoCharsetsAcceptancePins where
   path := "protocols/charsets/verification/ProtoCharsetsAcceptance.pins"
@@ -412,6 +459,7 @@ input_file protoCharsetsAcceptancePins where
   srcDir := "protocols/charsets/verification"
   roots := #[`ProtoCharsetsAcceptance]
   needs := #[libraries, protoCharsetsAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoDhcp where
   srcDir := "protocols/dhcp/verification/generated"
@@ -423,6 +471,7 @@ input_file protoCharsetsAcceptancePins where
     `DhcpEncodeAreas, `DhcpEncodeAlloc, `DhcpEncode, `DhcpEncodePackDP, `DhcpEncodePackComplete,
     `DhcpEncodeWitness, `DhcpEncodeComplete, `DhcpOrder, `DhcpRfc, `DhcpRfcCheck, `DhcpEncodeTotal,
     `DhcpWriter, `DhcpWriterEmit]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoDhcpAcceptancePins where
   path := "protocols/dhcp/verification/ProtoDhcpAcceptance.pins"
@@ -432,13 +481,18 @@ input_file protoDhcpAcceptancePins where
   srcDir := "protocols/dhcp/verification"
   roots := #[`ProtoDhcpAcceptance]
   needs := #[libraries, protoDhcpAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoDns where
   srcDir := "protocols/dns/verification/generated"
 
+@[default_target] lean_lib FictionetProtoDnsPz where
+  srcDir := "protocols/dns/verification"
+  roots := #[`FictionetProtoDnsPz]
+
 @[default_target] lean_lib protoDns where
   srcDir := "protocols/dns/verification"
-  roots := #[`FictionetProtoDnsPz, `DnsSrvReceive, `DnsFraming, `DnsName, `DnsTail, `DnsChars,
+  roots := #[`DnsSrvReceive, `DnsFraming, `DnsName, `DnsTail, `DnsChars,
     `DnsNameRun, `DnsData, `DnsRData, `DnsMessage, `DnsRowsShape, `DnsRows, `DnsEncWalkDefs,
     `DnsEncName, `DnsEncWalkChars, `DnsEncWalkOpt, `DnsEncFlatRData, `DnsEncFlat, `DnsEncWalkOpaque,
     `DnsEncAccept, `DnsEncWalkRest, `DnsEncEmitDefs, `DnsEncEmitHeader, `DnsEncWalkTailsCore,
@@ -447,6 +501,7 @@ input_file protoDhcpAcceptancePins where
     `DnsEncCheckRec, `DnsEncCheckLoop, `DnsEncCheck, `DnsEncEmitLoop, `DnsEncEmitCopy,
     `DnsEncEmitNext, `DnsEncWrite, `DnsEncoder, `DnsEncRows, `DnsEncBackWalk, `DnsEncBackFormats,
     `DnsEncBackDecode, `DnsEncBackPass, `DnsEncBackEmit, `DnsEncBackCursor, `DnsEncOne]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoDnsAcceptancePins where
   path := "protocols/dns/verification/ProtoDnsAcceptance.pins"
@@ -456,6 +511,7 @@ input_file protoDnsAcceptancePins where
   srcDir := "protocols/dns/verification"
   roots := #[`ProtoDnsAcceptance]
   needs := #[libraries, protoDnsAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoDomainNames where
   srcDir := "protocols/domain-names/verification/generated"
@@ -466,6 +522,7 @@ input_file protoDnsAcceptancePins where
     `DomainNameEncodingFacts, `DomainNameSniFacts, `DomainNameSni, `DomainNameUriFacts,
     `DomainNameUri, `DomainNameMatchFacts, `DomainNameMatch, `DomainNameHostFacts, `DomainNameHost,
     `DomainNameConforms, `DomainNameIdentity, `DomainNameRfc]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoDomainNamesAcceptancePins where
   path := "protocols/domain-names/verification/ProtoDomainNamesAcceptance.pins"
@@ -475,6 +532,7 @@ input_file protoDomainNamesAcceptancePins where
   srcDir := "protocols/domain-names/verification"
   roots := #[`ProtoDomainNamesAcceptance]
   needs := #[libraries, protoDomainNamesAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoHpack where
   srcDir := "protocols/hpack/verification/generated"
@@ -482,6 +540,7 @@ input_file protoDomainNamesAcceptancePins where
 @[default_target] lean_lib protoHpack where
   srcDir := "protocols/hpack/verification"
   roots := #[`HpackParserWork, `HpackRefines, `HpackEncoderRfc, `HpackRefines.Witnesses]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoHpackAcceptancePins where
   path := "protocols/hpack/verification/ProtoHpackAcceptance.pins"
@@ -491,6 +550,7 @@ input_file protoHpackAcceptancePins where
   srcDir := "protocols/hpack/verification"
   roots := #[`ProtoHpackAcceptance]
   needs := #[libraries, protoHpackAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoHttp1 where
   srcDir := "protocols/http1/verification/generated"
@@ -539,6 +599,7 @@ input_file protoHpackAcceptancePins where
     `Http1DecoderResponseRfc, `Http1DecoderChunkedEnd, `Http1TrailerOctets, `Http1TrailerScanner,
     `Http1TrailerRuledLine, `Http1TrailerRuled, `Http1TrailerOver, `Http1TrailerVerdict,
     `Http1TrailerEnd, `Http1TrailerStop, `Http1TrailerPart]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoHttp1AcceptancePins where
   path := "protocols/http1/verification/ProtoHttp1Acceptance.pins"
@@ -548,15 +609,21 @@ input_file protoHttp1AcceptancePins where
   srcDir := "protocols/http1/verification"
   roots := #[`ProtoHttp1Acceptance]
   needs := #[libraries, protoHttp1AcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoHttp2 where
   srcDir := "protocols/http2/verification/generated"
 
+@[default_target] lean_lib FictionetProtoHttp2Pz where
+  srcDir := "protocols/http2/verification"
+  roots := #[`FictionetProtoHttp2Pz]
+
 @[default_target] lean_lib protoHttp2 where
   srcDir := "protocols/http2/verification"
-  roots := #[`FictionetProtoHttp2Pz, `ProtoHttp2Small, `ProtoHttp2Num, `ProtoHttp2Model,
+  roots := #[`ProtoHttp2Small, `ProtoHttp2Num, `ProtoHttp2Model,
     `ProtoHttp2Step, `ProtoHttp2Phases, `ProtoHttp2Emit, `ProtoHttp2Feed, `ProtoHttp2Op,
     `ProtoHttp2Read, `ProtoHttp2Top, `ProtoHttp2Write, `ProtoHttp2Send]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoHttp2AcceptancePins where
   path := "protocols/http2/verification/ProtoHttp2Acceptance.pins"
@@ -566,6 +633,7 @@ input_file protoHttp2AcceptancePins where
   srcDir := "protocols/http2/verification"
   roots := #[`ProtoHttp2Acceptance]
   needs := #[libraries, protoHttp2AcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoHttp3 where
   srcDir := "protocols/http3/verification/generated"
@@ -574,6 +642,7 @@ input_file protoHttp2AcceptancePins where
   srcDir := "protocols/http3/verification"
   roots := #[`Http3ReadReset, `Http3Rfc]
   globs := #[`Http3ReadReset, .submodules `Http3Rfc]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoHttp3AcceptancePins where
   path := "protocols/http3/verification/ProtoHttp3Acceptance.pins"
@@ -583,6 +652,7 @@ input_file protoHttp3AcceptancePins where
   srcDir := "protocols/http3/verification"
   roots := #[`ProtoHttp3Acceptance]
   needs := #[libraries, protoHttp3AcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoHttpsig where
   srcDir := "protocols/httpsig/verification/generated"
@@ -591,6 +661,7 @@ input_file protoHttp3AcceptancePins where
   srcDir := "protocols/httpsig/verification"
   roots := #[`HttpsigInterface]
   globs := #[.andSubmodules `HttpsigInterface]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoHttpsigAcceptancePins where
   path := "protocols/httpsig/verification/ProtoHttpsigAcceptance.pins"
@@ -600,6 +671,7 @@ input_file protoHttpsigAcceptancePins where
   srcDir := "protocols/httpsig/verification"
   roots := #[`ProtoHttpsigAcceptance]
   needs := #[libraries, protoHttpsigAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoHuffman where
   srcDir := "protocols/huffman/verification/generated"
@@ -607,6 +679,7 @@ input_file protoHttpsigAcceptancePins where
 @[default_target] lean_lib protoHuffman where
   srcDir := "protocols/huffman/verification"
   roots := #[`HuffmanFacts, `HuffmanWork, `HuffmanRefines]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoHuffmanAcceptancePins where
   path := "protocols/huffman/verification/ProtoHuffmanAcceptance.pins"
@@ -616,13 +689,18 @@ input_file protoHuffmanAcceptancePins where
   srcDir := "protocols/huffman/verification"
   roots := #[`ProtoHuffmanAcceptance]
   needs := #[libraries, protoHuffmanAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoIp where
   srcDir := "protocols/ip/verification/generated"
 
+@[default_target] lean_lib FictionetProtoIpPz where
+  srcDir := "protocols/ip/verification"
+  roots := #[`FictionetProtoIpPz]
+
 @[default_target] lean_lib protoIp where
   srcDir := "protocols/ip/verification"
-  roots := #[`FictionetProtoIpPz, `IpCodecWire, `Ipv6HeaderRfc, `IcmpHeaderRfc, `Ipv4HeaderRfc,
+  roots := #[`IpCodecWire, `Ipv6HeaderRfc, `IcmpHeaderRfc, `Ipv4HeaderRfc,
     `Ipv4Options, `Ipv4Encode, `Ipv4Decode, `Ipv4Write, `Ipv4WriteFrag, `Ipv4Rejoin, `Ipv6Walk,
     `Ipv6Upper, `Ipv6Write, `IcmpChecksum, `IcmpWrite, `IcmpMessage, `IcmpEncoder, `Ipv4SendWalk,
     `Ipv4EncodeComplete, `IpAddress, `Ipv4Fields, `Ipv6Valid, `Ipv4Deliver, `Ipv6Fragment,
@@ -633,6 +711,7 @@ input_file protoHuffmanAcceptancePins where
     `Ipv6EncodeWords, `Ipv6EncodeTail, `Ipv6EncodeSpans, `Ipv6EncodeFacts2, `Ipv6EncodeComplete,
     `Ipv6EncodeFixed, `Ipv6EncodeValidFragment, `Ipv6EncodeValidHeaders, `Ipv6EncodeValid,
     `Ipv6Encoder, `IcmpExtRecv, `IpExtCodec]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoIpAcceptancePins where
   path := "protocols/ip/verification/ProtoIpAcceptance.pins"
@@ -642,6 +721,7 @@ input_file protoIpAcceptancePins where
   srcDir := "protocols/ip/verification"
   roots := #[`ProtoIpAcceptance]
   needs := #[libraries, protoIpAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoJose where
   srcDir := "protocols/jose/verification/generated"
@@ -653,6 +733,7 @@ input_file protoIpAcceptancePins where
     `JoseCodecRfc, `JoseFieldsRfc, `JoseJwkRfc, `JoseVerifyRfc, `JoseVerifyExample, `JoseUriRfc,
     `JoseClaimsRfc, `JoseJwtRfc, `JoseBase64Instance, `JoseIndexedText, `JoseIndexedObject,
     `JoseIndexedMeaning, `JoseIndexedParser, `JosePublicRfc, `JosePublicExample]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoJoseAcceptancePins where
   path := "protocols/jose/verification/ProtoJoseAcceptance.pins"
@@ -662,6 +743,7 @@ input_file protoJoseAcceptancePins where
   srcDir := "protocols/jose/verification"
   roots := #[`ProtoJoseAcceptance]
   needs := #[libraries, protoJoseAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoJson where
   srcDir := "protocols/json/verification/generated"
@@ -670,6 +752,7 @@ input_file protoJoseAcceptancePins where
   srcDir := "protocols/json/verification"
   roots := #[`JsonProofs]
   globs := #[.submodules `JsonProofs]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoJsonAcceptancePins where
   path := "protocols/json/verification/ProtoJsonAcceptance.pins"
@@ -679,6 +762,7 @@ input_file protoJsonAcceptancePins where
   srcDir := "protocols/json/verification"
   roots := #[`ProtoJsonAcceptance]
   needs := #[libraries, protoJsonAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoKeys where
   srcDir := "protocols/keys/verification/generated"
@@ -686,6 +770,7 @@ input_file protoJsonAcceptancePins where
 @[default_target] lean_lib protoKeys where
   srcDir := "protocols/keys/verification"
   roots := #[`KeysCodec, `KeysChecks, `KeysParse]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoKeysAcceptancePins where
   path := "protocols/keys/verification/ProtoKeysAcceptance.pins"
@@ -695,13 +780,18 @@ input_file protoKeysAcceptancePins where
   srcDir := "protocols/keys/verification"
   roots := #[`ProtoKeysAcceptance]
   needs := #[libraries, protoKeysAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoLink where
   srcDir := "protocols/link/verification/generated"
 
+@[default_target] lean_lib FictionetProtoLinkPz where
+  srcDir := "protocols/link/verification"
+  roots := #[`FictionetProtoLinkPz]
+
 @[default_target] lean_lib protoLink where
   srcDir := "protocols/link/verification"
-  roots := #[`FictionetProtoLinkPz, `LinkPz, `LinkArpHeader, `LinkArpDecode, `LinkWire,
+  roots := #[`LinkPz, `LinkArpHeader, `LinkArpDecode, `LinkWire,
     `LinkArpEncode, `LinkEthTag, `LinkEthRead, `LinkEthDecode, `LinkEthFacts, `LinkEthEncode,
     `LinkEthFcs, `LinkEthDerived, `LinkNdFacts, `LinkNdOptions, `LinkNdFixed, `LinkNdDerived,
     `LinkNdReceiverDerived, `LinkNdChecksum, `LinkNdChecksumFacts, `LinkNdValidate,
@@ -711,6 +801,7 @@ input_file protoKeysAcceptancePins where
     `LinkNdDrive, `LinkNdDriveHeader, `LinkNdDriveBytes, `LinkNdDriveFound, `LinkNdDriveOptions,
     `LinkNdReceive, `LinkNdEncode, `LinkEthCrc, `LinkEthPort, `LinkArpFrame, `LinkRfc,
     `LinkRfcNotation, `LinkNdOptionInverse, `LinkRowLinkAddr, `LinkRowPrefix, `LinkRowRedirect]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoLinkAcceptancePins where
   path := "protocols/link/verification/ProtoLinkAcceptance.pins"
@@ -720,19 +811,25 @@ input_file protoLinkAcceptancePins where
   srcDir := "protocols/link/verification"
   roots := #[`ProtoLinkAcceptance]
   needs := #[libraries, protoLinkAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoModbus where
   srcDir := "protocols/modbus/verification/generated"
 
+@[default_target] lean_lib FictionetProtoModbusPz where
+  srcDir := "protocols/modbus/verification"
+  roots := #[`FictionetProtoModbusPz]
+
 @[default_target] lean_lib protoModbus where
   srcDir := "protocols/modbus/verification"
-  roots := #[`FictionetProtoModbusPz, `ModbusRecordRead, `ModbusHeader, `ModbusFrame, `ModbusAdu,
+  roots := #[`ModbusRecordRead, `ModbusHeader, `ModbusFrame, `ModbusAdu,
     `ModbusException, `ModbusReadRange, `ModbusReadSpec, `ModbusRead, `ModbusReadEmit,
     `ModbusReadResponse, `ModbusSingleWrite, `ModbusEmptyRequest, `ModbusFifoRequest,
     `ModbusMeiRequest, `ModbusDiagnosticRequest, `ModbusMaskWrite, `ModbusMultipleSpec,
     `ModbusMultipleWrite, `ModbusReadWrite, `ModbusMaskSpec, `ModbusMaskEmit, `ModbusFileScan,
     `ModbusFileLayout, `ModbusFileRead, `ModbusFileSpec, `ModbusFileRequest, `ModbusRfc,
     `ModbusFileWrite, `ModbusRequest, `ModbusCoilsEmit, `ModbusRfcCheck]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoModbusAcceptancePins where
   path := "protocols/modbus/verification/ProtoModbusAcceptance.pins"
@@ -742,6 +839,7 @@ input_file protoModbusAcceptancePins where
   srcDir := "protocols/modbus/verification"
   roots := #[`ProtoModbusAcceptance]
   needs := #[libraries, protoModbusAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoMptcp where
   srcDir := "protocols/mptcp/verification/generated"
@@ -750,6 +848,7 @@ input_file protoModbusAcceptancePins where
   srcDir := "protocols/mptcp/verification"
   roots := #[`MptcpOptionBytes, `MptcpOptionDecode, `MptcpOptionSubtypes, `MptcpOptionDispatch,
     `MptcpOptionRead, `MptcpOptionRfc, `MptcpOptionEmit, `MptcpOptionWrite, `MptcpOptionEncode]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoMptcpAcceptancePins where
   path := "protocols/mptcp/verification/ProtoMptcpAcceptance.pins"
@@ -759,6 +858,7 @@ input_file protoMptcpAcceptancePins where
   srcDir := "protocols/mptcp/verification"
   roots := #[`ProtoMptcpAcceptance]
   needs := #[libraries, protoMptcpAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoPrefixInt where
   srcDir := "protocols/prefix-int/verification/generated"
@@ -766,6 +866,7 @@ input_file protoMptcpAcceptancePins where
 @[default_target] lean_lib protoPrefixInt where
   srcDir := "protocols/prefix-int/verification"
   roots := #[`SpecFacts, `Refines, `Refines.Work]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoPrefixIntAcceptancePins where
   path := "protocols/prefix-int/verification/ProtoPrefixIntAcceptance.pins"
@@ -775,6 +876,7 @@ input_file protoPrefixIntAcceptancePins where
   srcDir := "protocols/prefix-int/verification"
   roots := #[`ProtoPrefixIntAcceptance]
   needs := #[libraries, protoPrefixIntAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoQpack where
   srcDir := "protocols/qpack/verification/generated"
@@ -783,6 +885,7 @@ input_file protoPrefixIntAcceptancePins where
   srcDir := "protocols/qpack/verification"
   roots := #[`QpackRefines, `QpackEmitters, `QpackWitnesses, `QpackProtoRefines]
   globs := #[`QpackRefines, `QpackEmitters, `QpackWitnesses, .andSubmodules `QpackProtoRefines]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoQpackAcceptancePins where
   path := "protocols/qpack/verification/ProtoQpackAcceptance.pins"
@@ -792,18 +895,24 @@ input_file protoQpackAcceptancePins where
   srcDir := "protocols/qpack/verification"
   roots := #[`ProtoQpackAcceptance]
   needs := #[libraries, protoQpackAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoQuic where
   srcDir := "protocols/quic/verification/generated"
 
+@[default_target] lean_lib FictionetProtoQuicPz where
+  srcDir := "protocols/quic/verification"
+  roots := #[`FictionetProtoQuicPz]
+
 @[default_target] lean_lib protoQuic where
   srcDir := "protocols/quic/verification"
-  roots := #[`FictionetProtoQuicPz, `QuicRttFacts, `QuicRttProofs, `QuicRttTimers, `QuicRttAck,
+  roots := #[`QuicRttFacts, `QuicRttProofs, `QuicRttTimers, `QuicRttAck,
     `QuicRttAdapter, `QuicReaderFacts, `QuicCodecRfc, `QuicFrameFacts, `QuicFrameRfc,
     `QuicWriterFacts, `QuicWriterRfc, `QuicParamFacts, `QuicParamRfc, `QuicFrameReject,
     `QuicIntegerRfc, `QuicPacketFacts, `QuicPacketRfc, `QuicPacketSplit, `QuicPacketBits,
     `QuicFrameFields, `QuicWriteFacts, `QuicWriteBodies, `QuicFrameWriteRfc, `QuicIntegerMeaning,
     `QuicParamWriteRfc, `QuicRttRfc]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoQuicAcceptancePins where
   path := "protocols/quic/verification/ProtoQuicAcceptance.pins"
@@ -813,17 +922,23 @@ input_file protoQuicAcceptancePins where
   srcDir := "protocols/quic/verification"
   roots := #[`ProtoQuicAcceptance]
   needs := #[libraries, protoQuicAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoSsh where
   srcDir := "protocols/ssh/verification/generated"
 
+@[default_target] lean_lib FictionetProtoSshPz where
+  srcDir := "protocols/ssh/verification"
+  roots := #[`FictionetProtoSshPz]
+
 @[default_target] lean_lib protoSsh where
   srcDir := "protocols/ssh/verification"
-  roots := #[`FictionetProtoSshPz, `SshPacketFacts, `SshPacket, `SshIdentFacts, `SshIdent, `SshRfc,
+  roots := #[`SshPacketFacts, `SshPacket, `SshIdentFacts, `SshIdent, `SshRfc,
     `SshRfcCheck, `SshNameFacts, `SshTextFacts, `SshCodec, `SshReaders, `SshMessages,
     `SshDecodeFacts, `SshRfcMessages, `SshRfcMessagesCheck, `SshWriters, `SshMessageWriters,
     `SshKexWriter, `SshRfcWrite, `SshRfcWriteCheck, `SshModes, `SshModesCheck, `SshAuthWrite,
     `SshAuthWriteCheck, `SshGreeting, `SshHostKeyFacts, `SshHostKey, `SshHostKeyCheck]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoSshAcceptancePins where
   path := "protocols/ssh/verification/ProtoSshAcceptance.pins"
@@ -833,6 +948,7 @@ input_file protoSshAcceptancePins where
   srcDir := "protocols/ssh/verification"
   roots := #[`ProtoSshAcceptance]
   needs := #[libraries, protoSshAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoTcp where
   srcDir := "protocols/tcp/verification/generated"
@@ -840,6 +956,7 @@ input_file protoSshAcceptancePins where
 @[default_target] lean_lib protoTcp where
   srcDir := "protocols/tcp/verification"
   roots := #[`TcpSegmentRfc, `TcpSegment, `TcpOptionRfc, `TcpSegmentCheck]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoTcpAcceptancePins where
   path := "protocols/tcp/verification/ProtoTcpAcceptance.pins"
@@ -849,14 +966,20 @@ input_file protoTcpAcceptancePins where
   srcDir := "protocols/tcp/verification"
   roots := #[`ProtoTcpAcceptance]
   needs := #[libraries, protoTcpAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoTls where
   srcDir := "protocols/tls/verification/generated"
 
+@[default_target] lean_lib FictionetProtoTlsPz where
+  srcDir := "protocols/tls/verification"
+  roots := #[`FictionetProtoTlsPz]
+
 @[default_target] lean_lib protoTls where
   srcDir := "protocols/tls/verification"
-  roots := #[`FictionetProtoTlsPz, `TlsRecord, `TlsCiphertext13, `TlsWireRead, `TlsBodies,
+  roots := #[`TlsRecord, `TlsCiphertext13, `TlsWireRead, `TlsBodies,
     `TlsExtensions, `TlsMessages, `TlsHellos, `TlsFixed, `TlsStatusRequest]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoTlsAcceptancePins where
   path := "protocols/tls/verification/ProtoTlsAcceptance.pins"
@@ -866,13 +989,19 @@ input_file protoTlsAcceptancePins where
   srcDir := "protocols/tls/verification"
   roots := #[`ProtoTlsAcceptance]
   needs := #[libraries, protoTlsAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoUdp where
   srcDir := "protocols/udp/verification/generated"
 
+@[default_target] lean_lib FictionetProtoUdpPz where
+  srcDir := "protocols/udp/verification"
+  roots := #[`FictionetProtoUdpPz]
+
 @[default_target] lean_lib protoUdp where
   srcDir := "protocols/udp/verification"
-  roots := #[`FictionetProtoUdpPz, `UdpHeader, `UdpRfc, `UdpDatagram, `UdpContext, `UdpTunnelCodec]
+  roots := #[`UdpHeader, `UdpRfc, `UdpDatagram, `UdpContext, `UdpTunnelCodec]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoUdpAcceptancePins where
   path := "protocols/udp/verification/ProtoUdpAcceptance.pins"
@@ -882,6 +1011,7 @@ input_file protoUdpAcceptancePins where
   srcDir := "protocols/udp/verification"
   roots := #[`ProtoUdpAcceptance]
   needs := #[libraries, protoUdpAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetProtoX509 where
   srcDir := "protocols/x509/verification/generated"
@@ -890,6 +1020,7 @@ input_file protoUdpAcceptancePins where
   srcDir := "protocols/x509/verification"
   roots := #[`X509Codec, `X509CodecTags, `X509CodecPem, `X509CodecFields, `X509CodecNames,
     `X509CodecPemParse]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoX509AcceptancePins where
   path := "protocols/x509/verification/ProtoX509Acceptance.pins"
@@ -899,6 +1030,7 @@ input_file protoX509AcceptancePins where
   srcDir := "protocols/x509/verification"
   roots := #[`ProtoX509Acceptance]
   needs := #[libraries, protoX509AcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 /-! ## `rfc/` -/
 
@@ -906,30 +1038,36 @@ input_file protoX509AcceptancePins where
   srcDir := "rfc/aauth"
   roots := #[`AAuth]
   globs := #[`AAuth, .submodules `AAuth]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcAddresses where
   srcDir := "rfc/addresses"
   roots := #[`AddressesRoutes, `StackBoundary, `AddressView]
   globs := #[.andSubmodules `AddressesRoutes, `StackBoundary, `AddressView]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcAsn1 where
   srcDir := "rfc/asn1"
   roots := #[`Asn1.Spec, `Asn1.Facts, `Asn1.Witnesses]
   globs := #[.andSubmodules `Asn1.Spec, .andSubmodules `Asn1.Facts, .andSubmodules `Asn1.Witnesses]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcByteStream where
   srcDir := "rfc/byte-stream"
   roots := #[`ByteStream, `ByteStream.HeldWork, `ByteStream.Satisfiable,
     `ByteStream.ServiceSatisfiable]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcCharsets where
   srcDir := "rfc/charsets"
   roots := #[`Charsets]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcCrypto where
   srcDir := "rfc/crypto"
   roots := #[`CryptoSpec, `CryptoSpec.Examples, `CryptoSpec.SignatureExamples,
     `CryptoSpec.MlKemExamples]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcDhcp where
   srcDir := "rfc/dhcp"
@@ -937,33 +1075,39 @@ input_file protoX509AcceptancePins where
     `DhcpServerProofs, `DhcpWireProofs, `DhcpRun, `DhcpServerRun, `DhcpDecodeExact, `DhcpClientImpl,
     `DhcpClientLiveness, `DhcpLiveRun, `DhcpServerImplCounter, `DhcpServerImpl, `DhcpSpecTests,
     `DhcpAuditClaudeWitnesses, `HostDefaults, `DhcpConformsCheck]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcDns where
   srcDir := "rfc/dns"
   roots := #[`Dns.Spec, `Dns.Facts, `Dns.Witnesses, `Dns.Observed]
   globs := #[.andSubmodules `Dns.Spec, .andSubmodules `Dns.Facts, .andSubmodules `Dns.Witnesses,
     .andSubmodules `Dns.Observed]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcDnsNames where
   srcDir := "rfc/dns/names"
   roots := #[`DnsNames]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcDomainNames where
   srcDir := "rfc/domain-names"
   roots := #[`DomainNames.Spec, `DomainNames.Facts, `DomainNames.Witnesses]
   globs := #[.andSubmodules `DomainNames.Spec, .andSubmodules `DomainNames.Facts,
     .andSubmodules `DomainNames.Witnesses]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcHpack where
   srcDir := "rfc/hpack"
   roots := #[`HpackProtoSpec, `HpackIntEquivalence, `HpackDecodeSpec, `HpackReference,
     `HpackProperties]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcHttpSemantics where
   srcDir := "rfc/http-semantics"
   roots := #[`HttpSemantics.Spec, `HttpSemantics.Facts, `HttpSemantics.Witnesses]
   globs := #[.andSubmodules `HttpSemantics.Spec, .andSubmodules `HttpSemantics.Facts,
     .andSubmodules `HttpSemantics.Witnesses]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcHttp1 where
   srcDir := "rfc/http1"
@@ -971,96 +1115,114 @@ input_file protoX509AcceptancePins where
     `Http1Tls, `Http1Readers, `Http1Properties]
   globs := #[`Http1ProtoSpec, `Http1Shared, `Http1Reference, `Http1Decode, `Http1Connection,
     `Http1Tls, `Http1Readers, .submodules `Http1Properties]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcHttp2 where
   srcDir := "rfc/http2"
   roots := #[`Http2.Spec, `Http2.Facts, `Http2.Witnesses]
   globs := #[.andSubmodules `Http2.Spec, .andSubmodules `Http2.Facts,
     .andSubmodules `Http2.Witnesses]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcHttp3 where
   srcDir := "rfc/http3"
   roots := #[`Http3.Spec, `Http3.Facts, `Http3.Witnesses]
   globs := #[.andSubmodules `Http3.Spec, .andSubmodules `Http3.Facts,
     .andSubmodules `Http3.Witnesses]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcHttpsig where
   srcDir := "rfc/httpsig"
   roots := #[`StructuredFields, `SignatureBase]
   globs := #[.andSubmodules `StructuredFields, .andSubmodules `SignatureBase]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcHuffman where
   srcDir := "rfc/huffman"
   roots := #[`Huffman.Spec, `Huffman.Facts, `Huffman.Witnesses]
   globs := #[.andSubmodules `Huffman.Spec, .andSubmodules `Huffman.Facts,
     .andSubmodules `Huffman.Witnesses]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcIp where
   srcDir := "rfc/ip"
   roots := #[`Ip.Spec, `Ip.Facts, `Ip.Witnesses]
   globs := #[.andSubmodules `Ip.Spec, .andSubmodules `Ip.Facts, .andSubmodules `Ip.Witnesses]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcJose where
   srcDir := "rfc/jose"
   roots := #[`Jose.Spec, `Jose.Facts, `Jose.Witnesses]
   globs := #[.andSubmodules `Jose.Spec, .andSubmodules `Jose.Facts, .andSubmodules `Jose.Witnesses]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcJson where
   srcDir := "rfc/json"
   roots := #[`JsonProtoSpec]
   globs := #[.submodules `JsonProtoSpec]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcKeys where
   srcDir := "rfc/keys"
   roots := #[`Keys.Spec, `Keys.Facts, `Keys.Witnesses]
   globs := #[.andSubmodules `Keys.Spec, .andSubmodules `Keys.Facts, .andSubmodules `Keys.Witnesses]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcLink where
   srcDir := "rfc/link"
   roots := #[`Link.Spec, `Link.Facts, `Link.Witnesses]
   globs := #[.andSubmodules `Link.Spec, .andSubmodules `Link.Facts, .andSubmodules `Link.Witnesses]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcModbus where
   srcDir := "rfc/modbus"
   roots := #[`Modbus.Spec, `Modbus.Facts, `Modbus.Witnesses]
   globs := #[.andSubmodules `Modbus.Spec, .andSubmodules `Modbus.Facts,
     .andSubmodules `Modbus.Witnesses]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcMptcp where
   srcDir := "rfc/mptcp"
   roots := #[`Mptcp.Spec, `Mptcp.Facts, `Mptcp.Witnesses]
   globs := #[.andSubmodules `Mptcp.Spec, .andSubmodules `Mptcp.Facts,
     .andSubmodules `Mptcp.Witnesses]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcPrefixInt where
   srcDir := "rfc/prefix-int"
   roots := #[`PrefixInt.Spec, `PrefixInt.Facts, `PrefixInt.Witnesses]
   globs := #[.andSubmodules `PrefixInt.Spec, .andSubmodules `PrefixInt.Facts,
     .andSubmodules `PrefixInt.Witnesses]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcPrelude where
   srcDir := "rfc/prelude"
   roots := #[`WirePrelude, `WireWork, `WireVarint]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcQpack where
   srcDir := "rfc/qpack"
   roots := #[`Qpack.Spec, `Qpack.Facts, `Qpack.Witnesses]
   globs := #[.andSubmodules `Qpack.Spec, .andSubmodules `Qpack.Facts,
     .andSubmodules `Qpack.Witnesses]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcQuicKeys where
   srcDir := "rfc/quic/keys"
   roots := #[`QuicKeySchedule, `QuicKeyProperties, `QuicPacketSatisfiable, `QuicRetrySatisfiable,
     `QuicIntegrityLimit, `QuicMayNotClose]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcQuic where
   srcDir := "rfc/quic"
   roots := #[`Quic.Spec, `Quic.Facts, `Quic.Witnesses]
   globs := #[.andSubmodules `Quic.Spec, .andSubmodules `Quic.Facts, .andSubmodules `Quic.Witnesses]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcQuicTls where
   srcDir := "rfc/quic/tls"
   roots := #[`QuicTls, `QuicTlsProperties]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcRouter where
   srcDir := "rfc/router"
@@ -1068,16 +1230,19 @@ input_file protoX509AcceptancePins where
   globs := #[.andSubmodules `Router.Spec, .andSubmodules `Router.Facts,
     .andSubmodules `Router.Witnesses]
   leanOptions := #[⟨`autoImplicit, false⟩]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcSerial where
   srcDir := "rfc/serial"
   roots := #[`SerialArithmetic, `Satisfiable, `SerialWork]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcSockets where
   srcDir := "rfc/sockets"
   roots := #[`Sockets.Spec, `Sockets.Witnesses]
   globs := #[.andSubmodules `Sockets.Spec, .andSubmodules `Sockets.Witnesses]
   leanOptions := #[⟨`autoImplicit, false⟩]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcSsh where
   srcDir := "rfc/ssh"
@@ -1085,6 +1250,7 @@ input_file protoX509AcceptancePins where
     `SshRecommended, `SshWire, `SshDirection, `SshDoNothing, `SshSatisfiable, `SshSatisfiableServer,
     `SshProgress, `SshLiveness, `SshFraming, `SshMessageWire, `SshHandshake, `SshTrustedKex,
     `SshPeerIdent, `SshSignerChoice]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcTcp where
   srcDir := "rfc/tcp"
@@ -1102,27 +1268,32 @@ input_file protoX509AcceptancePins where
     `TcpProtoSpec.RetransmitPartialWitnesses, `TcpProtoSpec.R1SameSegmentWitnesses,
     `TcpProtoSpec.TcpSweepWitnesses, `TcpProtoSpec.SynProbeWitnesses,
     `TcpProtoSpec.TcpSweepCcWitnesses, `TcpProtoSpec.TcpSpecFinalWitnesses]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcTimers where
   srcDir := "rfc/timers"
   roots := #[`TimersSpec]
   leanOptions := #[⟨`autoImplicit, false⟩]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcTls where
   srcDir := "rfc/tls"
   roots := #[`Tls.Spec, `Tls.Facts, `Tls.Witnesses, `Tls.Observed]
   globs := #[.andSubmodules `Tls.Spec, .andSubmodules `Tls.Facts, .andSubmodules `Tls.Witnesses,
     .andSubmodules `Tls.Observed]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcUdp where
   srcDir := "rfc/udp"
   roots := #[`Udp.Spec, `Udp.Facts, `Udp.Witnesses]
   globs := #[.andSubmodules `Udp.Spec, .andSubmodules `Udp.Facts, .andSubmodules `Udp.Witnesses]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcX509 where
   srcDir := "rfc/x509"
   roots := #[`X509.Spec, `X509.Facts, `X509.Witnesses]
   globs := #[.andSubmodules `X509.Spec, .andSubmodules `X509.Facts, .andSubmodules `X509.Witnesses]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 /-! ## `stack/` -/
 
@@ -1130,6 +1301,7 @@ input_file protoX509AcceptancePins where
   srcDir := "stack/verification/consequences"
   roots := #[`StackConsequences]
   leanOptions := #[⟨`autoImplicit, false⟩]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FictionetStack where
   srcDir := "stack/verification/generated"
@@ -1137,6 +1309,7 @@ input_file protoX509AcceptancePins where
 @[default_target] lean_lib stack where
   srcDir := "stack/verification"
   roots := #[`StackClock, `StackDifftest, `StackHeadlineJoinCore, `StackHeadlineJoin]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 input_file stackAcceptancePins where
   path := "stack/verification/StackAcceptance.pins"
@@ -1146,12 +1319,21 @@ input_file stackAcceptancePins where
   srcDir := "stack/verification"
   roots := #[`StackAcceptance]
   needs := #[libraries, stackAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 /-! ## `tools/` -/
 
 @[default_target] lean_lib toolsAcceptance where
   srcDir := "tools/lean/acceptance"
   roots := #[`RfcTags, `RfcPins, `RfcAcceptance, `RestsOnFoundations]
+  plugins := #[`@fictionet/FragileLint:shared]
+
+/-- The environment linters `cargo xtask verify` runs over the hand-written
+libraries (`noAxiom`, `noCompilerTrust`; Batteries' `#lint`). -/
+@[default_target] lean_lib toolsEnvLints where
+  srcDir := "tools/lean/envlint"
+  roots := #[`EnvLints]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib FragileLint where
   srcDir := "tools/lean/lint"
@@ -1161,14 +1343,13 @@ input_file stackAcceptancePins where
 lean_lib FictionetLintTest where
   srcDir := "tools/lean/lint/test/generated"
   leanOptions := #[⟨`autoImplicit, false⟩]
-  plugins := #[`@fictionet/FragileLint:shared]
 
 lean_lib toolsLintTest where
   srcDir := "tools/lean/lint/test"
   roots := #[`Clean, `DeepProjection, `WideConstructor, `WidePattern, `UnfoldOutsideEffect,
     `LoopOutsideEffect, `NativeLiteral, `WideConjunction, `LimitOverride, `LongFile, `Effect.Unfold,
     `Step.Base, `Step.Import]
-  leanOptions := #[⟨`autoImplicit, false⟩]
+  leanOptions := #[⟨`autoImplicit, false⟩, ⟨`weak.fragile.enabled, true⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 
 /-- Each library's release theorems, checked to rest on Lean's foundations
@@ -1176,6 +1357,7 @@ alone (`#rests_on_foundations`): one module per library. -/
 @[default_target] lean_lib toolsRequired where
   srcDir := "tools/lean/required"
   globs := #[.submodules `Required]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib toolsRequirements where
   srcDir := "tools/lean/requirements"
@@ -1183,6 +1365,7 @@ alone (`#rests_on_foundations`): one module per library. -/
   globs := #[.andSubmodules `RfcRequirements]
   leanOptions := #[⟨`autoImplicit, false⟩]
   needs := #[libraries]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 /-! ## `wire/` -/
 
@@ -1194,11 +1377,13 @@ alone (`#rests_on_foundations`): one module per library. -/
   roots := #[`NetBasic, `NetHeader, `NetLookup, `NetRouteFacts, `NetLookupBuild, `NetSetup,
     `NetHeap, `NetRanked, `NetCreate, `NetRankedOps, `NetModel, `NetReach, `NetBasics, `NetView,
     `NetDeliver, `NetWake, `NetFate, `NetTake, `NetRefines]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib wireSpec where
   srcDir := "wire/verification/spec"
   roots := #[`NetworkSpec, `NetworkRuns, `NetworkProgress, `NetworkRefinement, `NetworkMemory,
     `NetworkWork, `NetworkDelivery, `NetworkPath, `NetworkLoss]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 lean_exe charsetsgen where
   srcDir := "rfc/charsets"

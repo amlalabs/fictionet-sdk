@@ -148,14 +148,16 @@ fn plugin(root: &Path) -> io::Result<PathBuf> {
         .ok_or_else(|| Error::other(format!("no FragileLint plugin in {}", lib.display())))
 }
 
-/// The lines of `text` that are a lint message (`fragile proof (...)`) at
-/// `file`: the message after the position.
+/// The lines of `text` that are a lint message (`fragile proof (...)` or
+/// `raised limit: ...`) at `file`: the message after the position.
 fn messages(text: &str, file: &str) -> Vec<String> {
     let prefix = format!("error: {file}:");
     text.lines()
         .filter_map(|line| line.strip_prefix(&prefix))
         .filter_map(|rest| {
-            rest.find("fragile proof (")
+            ["fragile proof (", "raised limit: "]
+                .iter()
+                .find_map(|start| rest.find(start))
                 .map(|i| rest[i..].trim_end().to_owned())
         })
         .collect()

@@ -15,15 +15,13 @@
 //!   vendored RFC text, in its cited section;
 //! - `cargo xtask difftest`: the differential tests against Linux in a QEMU
 //!   guest and against smoltcp (it fails where QEMU or KVM is missing);
-//! - one ripgrep of the hand-written Lean files for what they may not hold:
-//!   a raised limit (`set_option maxHeartbeats`, `maxRecDepth` or
-//!   `synthInstance.*`), an `axiom` declaration, `native_decide` or
-//!   `bv_decide` (a `sorry` is a warning, which fails the build);
 //! - the Lean checks of `proofs::check`: `lake build --wfail` (every proof,
 //!   every RFC acceptance file and each library's release theorems, checked
-//!   to rest on Lean's foundations alone), the checks of the Lean sources
-//!   (`sources`), and, once the build passes, the fragile-proof lint's
-//!   tests.
+//!   to rest on Lean's foundations alone; the lint plugin every hand-written
+//!   library loads fails a raised limit, and a `sorry` is a warning, which
+//!   fails the build), the checks of the Lean sources (`sources`), and, once
+//!   the build passes, the environment linters (no `axiom` declaration,
+//!   nothing resting on the compiler) and the fragile-proof lint's tests.
 //!
 //! Each check's whole output goes to `$CARGO_TARGET_DIR/verify/<check>.log`,
 //! a line is printed as each finishes (with the lines that say why, if it
@@ -59,19 +57,21 @@ pub const USAGE: &str = "cargo xtask verify [--difftest-elsewhere]\n\
         is incomplete, never a pass: the record says passed: false, incomplete: true, and verify\n\
         exits 3; only the wrapper turns that and a passing difftest into a pass; no other check\n\
         can be moved or skipped);\n\
-        one ripgrep of the hand-written Lean files (all but <crate>/verification/generated, the\n\
-        generated Fictionet*Pz.lean files, the lint's test files and the acceptance checker's own\n\
-        test of an axiom) for a set_option of maxHeartbeats, maxRecDepth or synthInstance.*, an\n\
-        axiom declaration, native_decide or bv_decide; lake build --wfail at the root (every\n\
-        proof, every RFC acceptance file, and each library's release theorems in\n\
-        tools/lean/required, checked to rest on propext, Classical.choice and Quot.sound alone;\n\
-        a sorry is a warning, which fails it); the Lean sources (every Lean file built by a\n\
-        default library or a program, generated headers only on translations); then, once the\n\
-        build passes, the fragile-proof lint's tests (cargo xtask lint test). Any failure fails\n\
+        lake build --wfail at the root (every proof, every RFC acceptance file, and each\n\
+        library's release theorems in tools/lean/required, checked to rest on propext,\n\
+        Classical.choice and Quot.sound alone; every hand-written library loads the lint plugin,\n\
+        which fails a set_option of maxHeartbeats, maxRecDepth, maxSynthPendingDepth,\n\
+        debug.skipKernelTC or synthInstance.*, unlock_limits and a maxSteps configuration; a\n\
+        sorry is a warning, which fails it); the Lean sources (every Lean file built by a default\n\
+        library or a program, generated headers only on translations, every hand-written library\n\
+        loading the lint plugin, generated libraries holding only translations); then, once the\n\
+        build passes, Batteries' #lint with the environment linters noAxiom and noCompilerTrust\n\
+        (tools/lean/envlint) over every hand-written library, and the fragile-proof lint's tests\n\
+        (cargo xtask lint test). Any failure fails\n\
         it. Logs: $CARGO_TARGET_DIR/verify/<check>.log; the record of the run:\n\
         $CARGO_TARGET_DIR/verify/summary.json. Clippy, doc, aeneas and difftest build in their\n\
         own folders under $CARGO_TARGET_DIR, so they do not wait for the tests' build. LAKE names\n\
-        Lake (default $HOME/.elan/bin/lake); rg (ripgrep) must be on the PATH. Limits on CPU or\n\
+        Lake (default $HOME/.elan/bin/lake). Limits on CPU or\n\
         memory, if wanted, come from running verify in a cgroup.";
 
 /// How a check ended.
@@ -241,71 +241,6 @@ pub fn run_here(
         log: log.to_owned(),
         failures,
         details,
-    }
-}
-
-/// What the forbidden check looks for in hand-written Lean: a `set_option`
-/// of a heartbeat or search limit, an `axiom` declaration, or the tactics
-/// `native_decide` and `bv_decide`, which rest on the compiler
-/// (`Lean.ofReduceBool`).
-pub const FORBIDDEN: &str = concat!(
-    r"^\s*set_option\s+(maxHeartbeats|maxRecDepth|synthInstance\.[A-Za-z]+)\b",
-    r"|^\s*(@\[[^\]]*\]\s*)?((private|protected|noncomputable|unsafe)\s+)*axiom\s",
-    r"|(^\s*|\bby\s+|<;>\s*|·\s*)(native_decide|bv_decide)\b",
-);
-
-/// What the forbidden check leaves out: Aeneas's output (which sets
-/// `maxHeartbeats` in every group and declares the translation's axioms),
-/// the generated `<Module>Pz.lean` files, the fragile-proof lint's test
-/// files, which raise limits on purpose, and `CoreAcceptance.lean`, the
-/// acceptance checker's own test, whose axiom shows check 5 refusing a
-/// theorem that rests on one.
-const FORBIDDEN_LEFT_OUT: [&str; 4] = [
-    "!**/verification/generated/**",
-    "!**/verification/Fictionet*Pz.lean",
-    "!tools/lean/lint/test/**",
-    "!base/core/verification/CoreAcceptance.lean",
-];
-
-/// The forbidden check: one ripgrep of the Lean files below `root`; each
-/// hit is an error line in `log`.
-pub fn forbidden(root: &Path, log: &mut fs::File) -> io::Result<(bool, Option<serde_json::Value>)> {
-    let mut command = Command::new("rg");
-    command
-        .current_dir(root)
-        // With no input to read, ripgrep searches the path it is given.
-        .stdin(Stdio::null())
-        .args(["--line-number", "--no-ignore-parent", "--glob", "*.lean"]);
-    for left_out in FORBIDDEN_LEFT_OUT {
-        command.args(["--glob", left_out]);
-    }
-    let output = command
-        .args(["--", FORBIDDEN, "."])
-        .output()
-        .map_err(|error| Error::new(error.kind(), format!("could not start rg: {error}")))?;
-    log.write_all(&output.stderr)?;
-    // ripgrep exits 1 when nothing matches, 0 when something does.
-    match output.status.code() {
-        Some(1) => {
-            writeln!(
-                log,
-                "forbidden: nothing forbidden in a hand-written Lean file"
-            )?;
-            Ok((true, Some(serde_json::json!({ "hits": 0 }))))
-        }
-        Some(0) => {
-            let hits = String::from_utf8_lossy(&output.stdout);
-            let count = hits.lines().count();
-            for hit in hits.lines() {
-                writeln!(log, "error: {}", hit.trim_start_matches("./"))?;
-            }
-            writeln!(
-                log,
-                "forbidden: {count} forbidden lines in hand-written Lean files"
-            )?;
-            Ok((false, Some(serde_json::json!({ "hits": count }))))
-        }
-        _ => Err(Error::other(format!("rg: {}", output.status))),
     }
 }
 
@@ -585,16 +520,6 @@ fn run_all(
                 outcome
             }));
         }
-        let forbidden_run = scope.spawn(|| {
-            let outcome = run_here(
-                "forbidden",
-                &format!("rg {FORBIDDEN}"),
-                &folder.join("forbidden.log"),
-                |log| forbidden(root, log),
-            );
-            report(&outcome);
-            outcome
-        });
         let lean = scope.spawn(|| {
             crate::proofs::check(root, &crate::lake(), folder, &[target.to_owned()], &report)
         });
@@ -602,7 +527,6 @@ fn run_all(
             .into_iter()
             .map(|command_run| command_run.join().expect("a check panicked"))
             .collect();
-        outcomes.push(forbidden_run.join().expect("the forbidden check panicked"));
         outcomes.extend(lean.join().expect("the Lean checks panicked"));
         outcomes
     }))

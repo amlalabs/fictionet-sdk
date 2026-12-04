@@ -1,4 +1,5 @@
 import RfcAcceptance
+import EnvLints
 import FictionetCore.Groups.serial_modulus
 import SerialArithmetic
 
@@ -143,9 +144,11 @@ h : True
     · simp at hn)
   (pin := 0)
 
-/-! Check 5. The right claim, proved from an axiom declared for it. -/
+/-! Check 5. The right claim, proved from an axiom declared for it. The
+axiom is the point of the example, so it is exempt from the `noAxiom`
+environment linter. -/
 
-axiom modulus_trusted (bits : U32) (h : 0 < bits.val ∧ bits.val ≤ 64) :
+@[nolint noAxiom] axiom modulus_trusted (bits : U32) (h : 0 < bits.val ∧ bits.val ≤ 64) :
     ∃ n, serial.modulus bits = ok (some n) ∧ n.val = SerialArithmetic.modulus bits.val
 
 theorem modulus_assumed (bits : U32) (h : 0 < bits.val ∧ bits.val ≤ 64) :

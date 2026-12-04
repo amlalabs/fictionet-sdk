@@ -28,13 +28,36 @@ inductive Shape where
   | unfold (ident : Syntax) (tactic : String)
   /-- `{ f := … }`: a structure instance with no `with` source. -/
   | literal (stx : Syntax)
-  /-- `set_option` of a resource limit, or `unlock_limits`. -/
+  /-- `set_option` of a resource limit, `unlock_limits`, or a tactic
+  configuration raising a step limit. -/
   | limit (stx : Syntax) (opt : Name)
   deriving Inhabited
 
-/-- The options that raise Lean's resource limits. -/
+/-- The options that raise Lean's resource limits or skip a check:
+`maxHeartbeats`, `maxRecDepth`, `maxSynthPendingDepth`,
+`debug.skipKernelTC` and every `synthInstance.*` option. -/
 def limitOptions : List Name :=
-  [`maxHeartbeats, `synthInstance.maxHeartbeats, `maxRecDepth, `synthInstance.maxSize]
+  [`maxHeartbeats, `maxRecDepth, `maxSynthPendingDepth, `debug.skipKernelTC]
+
+/-- Whether `set_option opt` raises a limit or skips a check. -/
+def raisesLimit (opt : Name) : Bool :=
+  limitOptions.contains opt || (`synthInstance).isPrefixOf opt
+
+/-- The configuration fields that raise a tactic's step limit (`simp`,
+`dsimp`, `simp_all`, `grind` and the rest), written as a configuration item
+(`(maxSteps := n)`, `+maxSteps`) or as a field of `(config := { ... })`. -/
+def limitFields : List Name := [`maxSteps]
+
+/-- The configuration item or structure field `stx`, when its field name is
+one of `limitFields`. -/
+def limitField? (stx : Syntax) : Option Name :=
+  let k := stx.getKind.toString
+  if k.endsWith "configItem" || k.endsWith "ConfigItem" ||
+      stx.getKind == `Lean.Parser.Term.structInstField then
+    match stx.find? (·.isIdent) with
+    | some id => if limitFields.contains id.getId then some id.getId else none
+    | none => none
+  else none
 
 /-- The syntax kinds the walk reads. -/
 def projKind : SyntaxNodeKind := `Lean.Parser.Term.proj
@@ -140,8 +163,11 @@ partial def walk (stx : Syntax) (tail : Bool := false) : StateM (Array Shape) Un
     if let some id := nameOf? stx[1] then modify (·.push (.unfold id "rw"))
   if k == structInstKind && stx[1].getNumArgs == 0 then
     modify (·.push (.literal stx))
-  if setOptionKinds.contains k && limitOptions.contains stx[1].getId then
+  if setOptionKinds.contains k && raisesLimit stx[1].getId then
     modify (·.push (.limit stx stx[1].getId))
+  if let some field := limitField? stx then
+    modify (·.push (.limit stx field))
+    return
   if k == unlockKind then
     modify (·.push (.limit stx `unlock_limits))
   for a in stx.getArgs do

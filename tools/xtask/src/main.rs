@@ -1,7 +1,7 @@
 //! The SDK's build driver. `cargo xtask aeneas` translates crates to Lean
 //! with Charon and Aeneas, `cargo xtask verify` runs every check of the
 //! workspace at once (formatting, Clippy, the tests, the Lean build with its
-//! acceptance files and release theorems, the forbidden lines and the Lean sources), `cargo xtask land` lands the worktree's commits on
+//! acceptance files and release theorems, the environment linters and the Lean sources), `cargo xtask land` lands the worktree's commits on
 //! `rel/main-candidate` and `main` once verify passes on them, `cargo xtask update-pin` sets RFC acceptance pins
 //! again for a reason that fits what changed, `cargo xtask rfc-quotes` checks the specs'
 //! RFC quotes against the vendored RFC texts, `cargo xtask lemmas` searches the
@@ -250,6 +250,19 @@ fn identifier(name: &str) -> String {
 }
 
 /// The Lean file Aeneas writes for the crate: `FictionetProtoTcp.lean`.
+/// The module of each crate's translation (`FictionetProtoUdp`), without
+/// `.lean`.
+fn translation_modules(root: &Path) -> io::Result<Vec<String>> {
+    Ok(translations(root)?
+        .iter()
+        .map(|translation| {
+            module(&translation.name)
+                .trim_end_matches(".lean")
+                .to_owned()
+        })
+        .collect())
+}
+
 fn module(name: &str) -> String {
     let mut module = String::new();
     for word in identifier(name).split('_') {
@@ -767,15 +780,23 @@ fn deliver(
             fs::write(path, contents)?;
         }
     }
-    let groups = folder.join(module).join("Groups");
-    if groups.exists() {
-        for entry in fs::read_dir(&groups)? {
+    // Nothing else lives in the generated folder: a file there that this run
+    // did not write is stale, or hand-written in a library that does not
+    // load the lint plugin.
+    let mut pending = vec![folder.clone()];
+    while let Some(dir) = pending.pop() {
+        for entry in fs::read_dir(&dir)? {
             let path = entry?.path();
+            if path.is_dir() {
+                pending.push(path);
+                continue;
+            }
             let relative = path.strip_prefix(&folder).map_err(Error::other)?;
             if !files.contains_key(&relative.to_string_lossy().into_owned()) {
                 if check {
                     return Err(Error::other(format!(
-                        "{} is stale; run cargo xtask aeneas",
+                        "{} is not part of the translation; run cargo xtask aeneas, or move \
+                         a hand-written file out of the generated folder",
                         path.display()
                     )));
                 }

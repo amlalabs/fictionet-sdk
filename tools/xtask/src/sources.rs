@@ -54,6 +54,8 @@ pub struct Tree {
     /// The crates' translations: the files under `<crate>/verification/generated`
     /// and each `<crate>/verification/<Module>Pz.lean`, with a generated header.
     translations: HashSet<PathBuf>,
+    /// The module of each crate's translation, without `.lean`.
+    translation_modules: Vec<String>,
 }
 
 /// What `lean --deps-json` prints for a list of files.
@@ -267,6 +269,7 @@ impl Tree {
             sources,
             built: HashSet::new(),
             translations,
+            translation_modules: crate::translation_modules(root)?,
         };
         tree.built = tree.built(&executables);
         Ok(tree)
@@ -313,6 +316,20 @@ impl Tree {
     /// Every problem the sources show, one line each.
     pub fn problems(&self) -> Vec<String> {
         let mut problems = Vec::new();
+        // Every hand-written library loads the lint plugin; a generated one
+        // (a crate's translation or its `<Module>Pz`) does not, and holds
+        // only what `cargo xtask aeneas` writes.
+        for library in self.libraries.iter().filter(|library| library.default) {
+            let generated = library.generated(&self.translation_modules);
+            // FragileLint is the plugin: it cannot load itself.
+            if !generated && !library.lint && library.name != "FragileLint" {
+                problems.push(format!(
+                    "lakefile.lean: library {} loads no lint plugin; add \
+                     `plugins := #[`@fictionet/FragileLint:shared]`",
+                    library.name
+                ));
+            }
+        }
         for file in &self.files {
             let path = file.path.display();
             match &file.module {
@@ -326,6 +343,15 @@ impl Tree {
                      lean_lib root or import it from one"
                 )),
                 Ok(_) => {}
+            }
+            if let Ok((module, Some(index))) = &file.module {
+                let library = &self.libraries[*index];
+                if library.generated(&self.translation_modules) && !self.is_translation(file) {
+                    problems.push(format!(
+                        "{path}: module {module} of the generated library {} is not a                          translation `cargo xtask aeneas` writes",
+                        library.name
+                    ));
+                }
             }
             if file.claims_generated && !self.is_translation(file) {
                 problems.push(format!(

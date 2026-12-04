@@ -5,7 +5,7 @@ import FragileLint.Resolve
 The sites of a command: each shape with what it touches, and whether the
 lint refuses it.
 
-The rules (generated translation is exempt by path):
+The rules (the generated libraries do not load the plugin):
 
 - `projection`: a numeric projection chain longer than 3;
 - `slots`: an anonymous constructor, or an `rcases`/`obtain`/`rintro` tuple,
@@ -17,8 +17,11 @@ The rules (generated translation is exempt by path):
   constructor, of a native record;
 - `conjunction`: a Prop definition, a theorem statement, or a hypothesis of
   either, with more than 4 top-level `∧` conjuncts;
-- `limit`: `set_option` of `maxHeartbeats`, `synthInstance.maxHeartbeats`,
-  `maxRecDepth` or `synthInstance.maxSize`, or `unlock_limits`;
+- `limit`: `set_option` of `maxHeartbeats`, `maxRecDepth`,
+  `maxSynthPendingDepth`, `debug.skipKernelTC` or any `synthInstance.*`
+  option (as a command, with `in`, in a term or in a tactic block),
+  `unlock_limits`, or a tactic configuration setting `maxSteps`. Unlike the
+  other rules it is always on (`FragileLint.lean`);
 - `step-import` and `length` are module checks (`FragileLint.Module`).
 
 The inventory also lists the sites under the limits (every projection chain,
@@ -157,7 +160,7 @@ def commandSites (stx : Syntax) (ix : Index) : CommandElabM (Array Site) := do
           (s!"fragile proof (literal): a full structure literal of the native record {ty}" ++ literalAdvice)
     | .limit s opt =>
       out := out.push <| site "limit" "set_option" s opt 0 true
-        s!"fragile proof (limit): {opt} in hand-written Lean; make the proof smaller instead of raising the limit"
+        s!"raised limit: {opt} in hand-written Lean; make the proof smaller instead of raising the limit"
   -- Loops and uses: every constant the source names.
   let mut seen : Std.HashSet (Name × Nat) := {}
   for (n, id) in ix.refs do

@@ -3,23 +3,20 @@ import FragileLint.Module
 /-!
 The fragile-proof lint, as a Lean plugin.
 
-A package turns it on with one line of its lakefile (and the `require` that
-names this package):
+The root `lakefile.lean` loads it into every hand-written library
+(`plugins := #[`@fictionet/FragileLint:shared]`); the libraries Charon,
+Aeneas and `cargo xtask aeneas` write (each crate's translation and its
+`<Module>Pz`) do not load it. Lake then runs it on every command of those
+libraries' modules:
 
-```
-require toolsLint from "<path to>/tools/lean/lint"
+- the `limit` rule (`FragileLint.Sites`) is always on: a `set_option` that
+  raises a resource limit or skips a check, `unlock_limits`, or a tactic
+  configuration raising `maxSteps` is an error, so the module fails to build
+  and `lake build` fails;
+- the other rules (the fragile proof shapes) are errors only in a library
+  whose `leanOptions` set `fragile.enabled` (the lint's own tests).
 
-package myPackage where
-  plugins := #[`@toolsLint/FragileLint:shared]
-```
-
-Lake then loads this library into every `lean` run of the package's
-modules, and each command of a hand-written module is checked: every site
-`FragileLint.Sites` refuses is an error, so the module fails to build. Without
-the line the package builds as before. Generated modules are exempt: those
-under a `generated/` folder and those whose name starts with `Fictionet` (the
-Aeneas translation and the pz modules). The lint reads no option, so a file
-cannot turn it off.
+The plugin reads no option a file could use to turn the `limit` rule off.
 
 The site inventory (`cargo xtask lint sites`) runs the same walk with
 `-Dweak.fragile.sites=<folder>`. Then nothing is reported: every site,
@@ -42,11 +39,10 @@ register_option fragile.sites : String := {
   descr := "write every fragile site of this module to files in this folder (one JSON object per line) instead of reporting the refused ones"
 }
 
-/-- Whether the module being built is generated, hence exempt. -/
-def exempt : CommandElabM Bool := do
-  let file ← getFileName
-  return generatedModule (← getMainModule) ||
-    (file : System.FilePath).components.contains "generated"
+register_option fragile.enabled : Bool := {
+  defValue := false
+  descr := "report the fragile proof shapes too, not only raised limits (set in a library's leanOptions)"
+}
 
 /-- The JSON line of a site. -/
 def siteJson (fileMap : FileMap) (file : String) (mod : Name) (decl : Name) (s : Site) : String :=
@@ -69,8 +65,9 @@ initialize writes : IO.Ref Nat ← IO.mkRef 0
 def emit (sites : Array Site) (decl : Name) (part : String) : CommandElabM Unit := do
   let out := fragile.sites.get (← getOptions)
   if out.isEmpty then
+    let all := fragile.enabled.get (← getOptions)
     for s in sites do
-      if s.refused then logErrorAt s.ref s.message
+      if s.refused && (all || s.rule == "limit") then logErrorAt s.ref s.message
   else if !sites.isEmpty then
     let fileMap ← getFileMap
     let file ← getFileName
@@ -85,7 +82,6 @@ def emit (sites : Array Site) (decl : Name) (part : String) : CommandElabM Unit 
 def fragileLinter : Linter where
   name := `FragileLint.fragileLinter
   run stx := do
-    if ← exempt then return
     let ix := index (← getInfoTrees)
     let sites ← commandSites stx ix
     let decl := (declsOf (← getEnv) (← getCurrNamespace) stx)[0]?.map (·.1) |>.getD .anonymous
@@ -95,7 +91,6 @@ def fragileLinter : Linter where
 def fragileModuleLinter : ModuleLinter where
   name := `FragileLint.fragileModuleLinter
   run cmds := do
-    if ← exempt then return
     let some ref := cmds[0]? | return
     emit (← moduleSites ref) .anonymous "module"
 

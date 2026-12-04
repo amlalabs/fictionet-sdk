@@ -29,6 +29,8 @@ pub struct Library {
     pub globs: Vec<String>,
     /// Whether `lake build` builds it.
     pub default: bool,
+    /// Whether it loads the lint plugin (`FragileLint`).
+    pub lint: bool,
 }
 
 /// One `lean_exe` of the package: a program, such as a table generator.
@@ -61,6 +63,18 @@ fn matches(glob: &str, module: &str) -> bool {
 }
 
 impl Library {
+    /// Whether it is a library `cargo xtask aeneas` writes: a crate's
+    /// translation (the one root `<Module>`) or its `<Module>Pz`, given the
+    /// translations' modules.
+    pub fn generated(&self, modules: &[String]) -> bool {
+        let [root] = self.roots.as_slice() else {
+            return false;
+        };
+        modules
+            .iter()
+            .any(|module| root == module || *root == format!("{module}Pz"))
+    }
+
     /// Whether Lake builds `module` in this library
     /// (`Lake.LeanLibConfig.isBuildableModule`).
     pub fn builds(&self, module: &str) -> bool {

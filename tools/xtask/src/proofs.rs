@@ -7,10 +7,13 @@
 //!    library's release theorems, `#rests_on_foundations`; warnings fail the
 //!    build, replayed ones included) and the checks of the Lean sources
 //!    (`sources`);
-//! 3. once the build passes, if the root has them, the fragile-proof lint's
-//!    tests.
+//! 3. once the build passes: the environment linters of `EnvLints`
+//!    (Batteries' `#lint`: no `axiom` declaration, nothing resting on the
+//!    compiler) over every hand-written library, one Lean run each, and, if
+//!    the root has them, the fragile-proof lint's tests.
 
 use std::ffi::OsString;
+use std::fmt::Write as _;
 use std::fs;
 use std::io::{self, Error, Write};
 use std::path::{Path, PathBuf};
@@ -84,6 +87,57 @@ impl Lean<'_> {
         ))
     }
 
+    /// The environment linters over the hand-written libraries: the files
+    /// of `env_lint_sources`, each in a Lean run of its own, all at once.
+    fn env_lint(&self, environment: &[(OsString, OsString)]) -> Outcome {
+        let outcome = run_here(
+            "lean-env-lint",
+            "#lint only noAxiom noCompilerTrust over the hand-written libraries",
+            &self.log("lean-env-lint"),
+            |log| {
+                let folder = self.folder.join("env-lint");
+                fs::create_dir_all(&folder)?;
+                let mut files = Vec::new();
+                for (name, source) in env_lint_sources(self.root)? {
+                    let file = folder.join(format!("{name}.lean"));
+                    fs::write(&file, source)?;
+                    files.push(file);
+                }
+                let results: Vec<io::Result<std::process::Output>> = thread::scope(|scope| {
+                    let mut runs = Vec::new();
+                    for file in &files {
+                        runs.push(scope.spawn(move || {
+                            Command::new(lean(environment))
+                                .current_dir(self.root)
+                                .envs(environment.iter().map(|(name, value)| (name, value)))
+                                .arg(file)
+                                .output()
+                        }));
+                    }
+                    runs.into_iter()
+                        .map(|run| run.join().expect("a lint run panicked"))
+                        .collect()
+                });
+                let mut failed = 0;
+                for (file, result) in files.iter().zip(results) {
+                    let output = result?;
+                    log.write_all(&output.stdout)?;
+                    log.write_all(&output.stderr)?;
+                    if !output.status.success() {
+                        failed += 1;
+                        writeln!(log, "error: {}: {}", file.display(), output.status)?;
+                    }
+                }
+                writeln!(log, "lean-env-lint: {} runs, {failed} failed", files.len())?;
+                Ok((
+                    failed == 0,
+                    Some(serde_json::json!({ "runs": files.len(), "failed": failed })),
+                ))
+            },
+        );
+        self.finish(outcome)
+    }
+
     /// The checks of the Lean sources.
     fn sources(&self, environment: &[(OsString, OsString)]) -> Outcome {
         let outcome = run_here(
@@ -110,6 +164,59 @@ impl Lean<'_> {
         );
         self.finish(outcome)
     }
+}
+
+/// The Lean files that run the environment linters (`EnvLints`) over the
+/// hand-written libraries, one per library, by name: each imports the
+/// library's modules and lints the declarations of each top-level name they
+/// start with (`#lint ... in <name>`). Libraries cannot share a file:
+/// different libraries declare the same names.
+fn env_lint_sources(root: &Path) -> io::Result<Vec<(String, String)>> {
+    let libraries = crate::libraries::read(root)?;
+    let generated = crate::translation_modules(root)?;
+    let mut sources = Vec::new();
+    for library in libraries.iter().filter(|library| library.default) {
+        if library.generated(&generated) {
+            continue;
+        }
+        let mut modules: Vec<String> = crate::libraries::modules(root, &libraries, library)?
+            .into_iter()
+            .map(|(module, _)| module)
+            .collect();
+        if modules.is_empty() {
+            continue;
+        }
+        modules.sort();
+        sources.push((library.name.clone(), env_lint_source(&modules, &generated)?));
+    }
+    Ok(sources)
+}
+
+/// One file of `env_lint_sources`.
+fn env_lint_source(modules: &[String], generated: &[String]) -> io::Result<String> {
+    let mut tops: Vec<&str> = modules
+        .iter()
+        .map(|module| module.split('.').next().unwrap_or(module))
+        .collect();
+    tops.sort_unstable();
+    tops.dedup();
+    if let Some(top) = tops.iter().find(|top| {
+        generated
+            .iter()
+            .any(|module| **top == *module || **top == format!("{module}Pz"))
+    }) {
+        return Err(Error::other(format!(
+            "hand-written modules start with {top}, a generated module's name; rename them"
+        )));
+    }
+    let mut source = String::from("import EnvLints\n");
+    for module in modules {
+        let _ = writeln!(source, "import {module}");
+    }
+    for top in tops {
+        let _ = writeln!(source, "#lint only noAxiom noCompilerTrust in {top}");
+    }
+    Ok(source)
 }
 
 /// Runs the Lean checks of the package at `root` with `lake`, logs in
@@ -147,7 +254,20 @@ pub fn check(
         (build.join().expect("the Lake build panicked"), sources)
     });
     let build_passed = build.passed();
-    let mut outcomes = vec![metadata, build, sources];
+    let env_lint = match (&environment, build_passed) {
+        (Ok(environment), true) => lean.env_lint(environment),
+        (Err(why), _) => lean.not_run(
+            "lean-env-lint",
+            "#lint over the hand-written libraries",
+            why,
+        ),
+        (_, false) => lean.not_run(
+            "lean-env-lint",
+            "#lint over the hand-written libraries",
+            "it lints what lake build builds, and lake build failed",
+        ),
+    };
+    let mut outcomes = vec![metadata, build, sources, env_lint];
     if root.join(crate::lint::TESTS).is_dir() {
         outcomes.push(if build_passed {
             lean.finish(run_here(
