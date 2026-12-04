@@ -56,7 +56,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowMatchesIncAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowSackCongAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.SentColdCore
 import TcpLayer.Lemmas.Timers.Row.TwLive.PrepareRowTwLive
-import TcpLayer.Lemmas.Timers.Row.Unsent.LinkMtuZero.HostLinkMtuZeroChooseLen
+import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.RowUnsent.Cond.SentCorePreservedUnsentAfterSent
 import TcpLayer.Lemmas.Timers.Send.Endpoint.EndpointTraceUntimedAndNoPendingSnocSent
 import TcpLayer.Lemmas.Timers.Tick.Reads
@@ -87,12 +87,10 @@ open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved rowSendMore emitSentTag 
 open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitAuxNil emit_ports_from_pair
   rowMatchesInc_after_emit)
 open TcpLayerTopTimersRowEmitResidual (rowEmitStep_of_minimal)
-open TcpLayerTopTimersRowUnsent (HostLinkMtuZero refused_chosen_row_eq_unsent_chosen)
-open TcpLayerTopTimersRowUnsentCond (WithHostLinkMtuZero meetsRfc_pair_hostLinkMtuZero
-  rowMatchesInc_unsent_of_emit
+open TcpLayerTopTimersRowUnsentCond (rowMatchesInc_unsent_of_emit
   changedRows_unsent_of_emit changedNotBefore_unsent_of_emit changedDue_unsent_of_emit
   recordsInv_after_unsent)
-open TcpLayerTopRowsInvPlusPrepare (TimerProgressPlus RowEmitPlusResidual RowEmitPlusStepResidual
+open TcpLayerTopRowsInvPlusPrepare (TimerProgressPlus TimerRowUnsentPlus RowEmitPlusResidual RowEmitPlusStepResidual
   TickDeferredReceiptPlus SelectedTickReceiptPlus IdleRestartReceiptPlus
   DueOfferReceiptPlus unblocked_step_plus prepare_owed_reset_step_plus
   prepare_records_of_offers_at_prior_plus offer_row_records_at_prior_plus
@@ -110,19 +108,18 @@ set_option autoImplicit false
 
 namespace TcpLayerTopAssemblyDischarges
 
-section Phase4MinimalHz
+section Phase4Minimal
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- Direct `TcpTopInvPlus` discharge of `Layer.unsent` on `Prepared.Row at_` from
-`HostLinkMtuZero s'`. -/
+/-- Direct `TcpTopInvPlus` discharge of `Layer.unsent` on `Prepared.Row at_`. -/
 theorem timer_row_unsent_plus_of_minimal :
-    TimerRowUnsentPlusHz mem laws config key := by
+    TimerRowUnsentPlus mem laws config key := by
   let res : RowEmitPlusResidual mem laws config key := rowEmitPlusResidual_of_minimal
   intro s s' l es h now hd at_
   dsimp only
-  intro H prep selected H' hz f
+  intro H prep selected H' f
   have rel := H.toRel
   have rel' := H'.toRel
   obtain ⟨row0, hslot0, ready0, hfinOk0, hspan0, _, heff_eq, hrow_now0,
@@ -140,8 +137,13 @@ theorem timer_row_unsent_plus_of_minimal :
   have ⟨cnt, hcnt, hat_lt, hr_at⟩ := hslot
   have hrow0_eq : row0 = row := Option.some.inj (ok_inj (hr0_at.symm.trans hr_at))
   subst row0
-  obtain ⟨t_ref, ht_row, ht_cnt, heq_unsent⟩ :=
-    refused_chosen_row_eq_unsent_chosen mem laws.rows hz selected hr_at (now := now)
+  obtain ⟨t_ref, ht_row, ht_cnt, heq_unsent⟩ : ∃ t : Rw,
+      (∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j) ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count t =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows ∧
+      Tcp.unsent_chosen mem s' now = Tcp.unsent_chosen mem { s' with rows := t } now :=
+    ⟨s'.rows, fun _ => rfl, rfl, rfl⟩
   let s_ref : Tcp M Bf Rn Rw Ow := { s' with rows := t_ref }
   have hstep_ref : stepped s_ref now = s_ref := by
     unfold stepped
@@ -171,7 +173,7 @@ theorem timer_row_unsent_plus_of_minimal :
   let s'' : Tcp M Bf Rn Rw Ow :=
     { s' with rows := back (some row'), turn := turn', prepared := .Nothing }
   have hunsent : (tcpTakes mem).LayerInst.unsent s' now f = ok s'' := by
-    change Tcp.refused_chosen mem s' now = ok s''
+    change Tcp.unsent_chosen mem s' now = ok s''
     rw [heq_unsent]
     unfold Tcp.unsent_chosen
     rw [step_clock_eq mem s_ref now, bind_ok]
@@ -762,7 +764,7 @@ theorem timer_row_unsent_plus_of_minimal :
     · exact Or.inr ⟨hne_j, other_id_ne j r0 hne_j, hprev⟩
   exact ⟨s'', [ev], hunsent, by simpa only [List.append_assoc] using hPlus'', hAt, hOnTime⟩
 
-end Phase4MinimalHz
+end Phase4Minimal
 
 #print axioms timer_row_unsent_plus_of_minimal
 end TcpLayerTopAssemblyDischarges

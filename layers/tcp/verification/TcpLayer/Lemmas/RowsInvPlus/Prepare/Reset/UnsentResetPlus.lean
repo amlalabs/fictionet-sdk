@@ -188,9 +188,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
   obtain ⟨cs, hR, ⟨hRows, hRec⟩, hnb, hdue⟩ := H.witness
   have hci := H.clock_inv
   have hq := H.host_queue
-  have hrc : Tcp.refused_chosen mem s now = ok s'' := hunsent
-  unfold Tcp.refused_chosen at hrc
-  rw [hp] at hrc
+  have hrc : Tcp.unsent_chosen mem s now = ok s'' := hunsent
   unfold Tcp.unsent_chosen at hrc
   rw [step_clock_eq, bind_ok] at hrc
   let s1 := stepped s now

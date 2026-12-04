@@ -78,7 +78,6 @@ import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareOfRowOffersWhenEmpty
-import TcpLayer.Lemmas.Timers.Row.Unsent.LinkMtuZero.HostLinkMtuZeroChooseLen
 import TcpLayer.Lemmas.Timers.RowUnsent.Cond.SentCorePreservedUnsentAfterSent
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Facts
 import TcpLayer.Lemmas.Timers.Tick.RecordInputs
@@ -101,6 +100,7 @@ import TcpLayer.Step.RowsInvPlus.Arrive.Matched
 import TcpLayer.Step.RowsInvPlus.Arrive.SynRecvJoin
 import TcpLayer.Step.RowsInvPlus.Arrive.SynSent.ArriveSynSentPlus
 import TcpLayer.Step.RowsInvPlus.ConnRstRowsInvPlusAfter
+import TcpLayer.Step.RowsInvPlus.PreparePhase4
 import TcpLayer.Step.RowsInvPlus.Host.Active
 import TcpLayer.Step.RowsInvPlus.Host.Passive
 import TcpLayer.Step.RowsInvPlus.Host.Set
@@ -132,12 +132,11 @@ open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved rowSendMore emitSentTag 
 open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitAuxNil emit_ports_from_pair
   rowMatchesInc_after_emit)
 open TcpLayerTopTimersRowEmitResidual (rowEmitStep_of_minimal)
-open TcpLayerTopTimersRowUnsent (HostLinkMtuZero refused_chosen_row_eq_unsent_chosen)
-open TcpLayerTopTimersRowUnsentCond (WithHostLinkMtuZero meetsRfc_pair_hostLinkMtuZero
-  rowMatchesInc_unsent_of_emit
+open TcpLayerTopTimersRowUnsentCond (rowMatchesInc_unsent_of_emit
   changedRows_unsent_of_emit changedNotBefore_unsent_of_emit changedDue_unsent_of_emit
   recordsInv_after_unsent)
-open TcpLayerTopRowsInvPlusPrepare (TimerProgressPlus RowEmitPlusResidual RowEmitPlusStepResidual
+open TcpLayerTopRowsInvPlusPrepare (TimerProgressPlus PrepareStepPlus Phase4TimersPlus
+  phase_four_timers_plus RowEmitPlusResidual RowEmitPlusStepResidual
   TickDeferredReceiptPlus SelectedTickReceiptPlus IdleRestartReceiptPlus
   DueOfferReceiptPlus unblocked_step_plus prepare_owed_reset_step_plus
   prepare_records_of_offers_at_prior_plus offer_row_records_at_prior_plus
@@ -395,18 +394,18 @@ theorem arrive_phase_one_plus
 
 end Phase1Plus
 
-section Phase4MinimalHz
+section Phase4Minimal
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- Unified `PrepareStepPlusHz` composer powered by `rowEmitPlusResidual_of_minimal` and
-`timer_row_unsent_plus_of_minimal` (no `hostLinkMtuZero`, no `timerRowUnsentCond`, no
+/-- Unified `PrepareStepPlus` composer powered by `rowEmitPlusResidual_of_minimal` and
+`timer_row_unsent_plus_of_minimal` (no `timerRowUnsentCond`, no
 `RowEmitResidual`, no Phase-4 `RecordsPreserved`). -/
-theorem prepareStepPlusHz_of_minimal
+theorem prepareStepPlus_of_minimal
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key)
     (idleRestart : IdleRestartReceiptPlus mem laws config key) :
-    PrepareStepPlusHz mem laws config key := by
+    PrepareStepPlus mem laws config key := by
   have dueOffer : DueOfferReceiptPlus mem laws config key :=
     dueOfferPlus_of_plus_inputs tickDeferred
   let rowEmitPlus : RowEmitPlusResidual mem laws config key := rowEmitPlusResidual_of_minimal
@@ -417,7 +416,7 @@ theorem prepareStepPlusHz_of_minimal
         s.deferred_at ≠ effNow s now)
   · obtain ⟨o, s', es, run, _, kept, timed, rest, hnone⟩ :=
       prepare_owed_reset_step_plus now H hcase.1 hcase.2
-    exact ⟨o, s', es, run, kept, timed, fun hd eq _ => rest hd eq, hnone⟩
+    exact ⟨o, s', es, run, kept, timed, rest, hnone⟩
   · have hrem : s.owed_len = 0#usize ∨
         ((s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 ∧
           s.deferred_at = effNow s now) := by
@@ -454,7 +453,7 @@ theorem prepareStepPlusHz_of_minimal
               dueOffer idleRestart (fun {_ _ _} now0 {_ _} plus0 slot0 =>
                 offerRowPlusInputs_of_residual now0 plus0 slot0))
     refine ⟨o, s', es, run, kept, timed, ?_, ?_⟩
-    · intro hd eq hz'
+    · intro hd eq
       subst o
       obtain ⟨_, hreset | ⟨at_, row, hrow, _, _⟩⟩ :=
         TcpLayerTopTimersBurstHost.prepare_some_spec now hd rel run
@@ -464,21 +463,21 @@ theorem prepareStepPlusHz_of_minimal
       · exact ⟨TcpLayerTopTimersBurstHost.prepare_row_payload_bound rel run hrow,
           trivial, onTime,
           timer_row_emit_plus rowEmitPlus now hd at_ H run hrow kept,
-          timer_row_unsent_plus_of_minimal now hd at_ H run hrow kept hz',
+          timer_row_unsent_plus_of_minimal now hd at_ H run hrow kept,
           timerRowDeferred_plus now hd at_ H run hrow kept⟩
     · intro eq
       subst o
       exact prepare_none_continuations_plus now H run kept onTime
 
-/-- Complete `Phase4TimersPlusHz` builder from minimal `RowsInvPlus` inputs. -/
-theorem phaseFourTimersPlusHz_of_minimal
+/-- Complete `Phase4TimersPlus` builder from minimal `RowsInvPlus` inputs. -/
+theorem phaseFourTimersPlus_of_minimal
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key)
     (idleRestart : IdleRestartReceiptPlus mem laws config key) :
-    Phase4TimersPlusHz mem laws config key :=
-  phase_four_timers_plus_hz
-    (prepareStepPlusHz_of_minimal tickDeferred idleRestart)
+    Phase4TimersPlus mem laws config key :=
+  phase_four_timers_plus
+    (prepareStepPlus_of_minimal tickDeferred idleRestart)
 
-end Phase4MinimalHz
+end Phase4Minimal
 
 section MatchedArriveLeaves
 
@@ -729,8 +728,8 @@ theorem arriveMatchedLeaves_of_producers
                 target four hdef)
             unicast).2 @TcpLayerTopOpenGoRowRecords.openGoRowRecords }
 
-/-- Direct `MeetsRfc` composition over `WithHostLinkMtuZero (TcpTopInvPlus ...)` from ONLY
-`ArriveMatchedLeaves` and `Phase4TimersPlusHz` — requiring **ZERO `RecordsPreserved`**! -/
+/-- Direct `MeetsRfc` composition over `TcpTopInvPlus` from ONLY
+`ArriveMatchedLeaves` and `Phase4TimersPlus` — requiring **ZERO `RecordsPreserved`**! -/
 theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hBuf : Machines.Storage.SliceLawful
@@ -748,7 +747,7 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀))
     (arriveLeaves : ArriveMatchedLeaves mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
-    (p4Hz : Phase4TimersPlusHz mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key) :
+    (p4 : Phase4TimersPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key) :
     ∃ Rel,
       Rel s₀ [] [] ∧
       MeetsRfc
@@ -788,19 +787,18 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
       (now : U64), TcpTopInvPlus mem laws config key s l h →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s') := by
     intro s l h now H
-    obtain ⟨o, s', _, run, _⟩ := p4Hz.prepare_step now H
+    obtain ⟨o, s', _, run, _⟩ := p4.prepare_step now H
     exact ⟨o, s', run⟩
-  obtain ⟨hInitPair, hMeets⟩ :=
-    meetsRfc_pair_hostLinkMtuZero mem config arenas key s₀ start
-      (TcpTopInvPlus mem laws config key)
-      (tcp_new_inv_plus hBuf hRuns hRows hOwed config arenas key s₀ start)
-      (fun hRel _ => hRel.toRel.kept)
-      (fun {s l h} now b hRel _ => by
+  refine ⟨TcpTopInvPlus mem laws config key,
+    tcp_new_inv_plus hBuf hRuns hRows hOwed config arenas key s₀ start, ?_⟩
+  exact
+    { kept := fun hRel => hRel.toRel.kept
+      arrive := fun now b hRel => by
         obtain ⟨a, s', ha, hh, ⟨es, hr, hat, hon, hhe, hrf⟩ | h2⟩ :=
           arriveOblPlus_of_matched_leaves hprepTotalPlus arriveLeaves now b hRel
         · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
-        · exact ⟨a, s', ha, hh, Or.inr h2⟩)
-      (fun now q hRel _ => by
+        · exact ⟨a, s', ha, hh, Or.inr h2⟩
+      call := fun now q _ hRel => by
         rcases q with ⟨c, data⟩
         cases c with
         | OpenActive row la lp ra rp =>
@@ -818,13 +816,14 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
         | Status nm =>
           exact TcpLayerTopRowsInvPlusHost.call_status_plus now nm data hRel
         | Set nm setting =>
-          exact TcpLayerTopRowsInvPlusHost.call_set_plus now nm setting data hRel)
-      (fun now hRel _ => TcpLayerTopRowsInvPlusHost.pull_step_plus now hRel)
-      (fun now hRel _ => p4Hz.prepare_step now hRel)
-      (fun hRel _ => p4Hz.unblocked_step hRel)
-      (fun hRel _ => p4Hz.wake_step hRel)
-      p4Hz.progress_step
-  exact ⟨WithHostLinkMtuZero (TcpTopInvPlus mem laws config key), hInitPair, hMeets⟩
+          exact TcpLayerTopRowsInvPlusHost.call_set_plus now nm setting data hRel
+      pull := fun now hRel => TcpLayerTopRowsInvPlusHost.pull_step_plus now hRel
+      header := fun rq _ => nomatch rq
+      want := fun _ rq _ => nomatch rq
+      prepare := fun now hRel => p4.prepare_step now hRel
+      unblocked := fun hRel => p4.unblocked_step hRel
+      wake := fun hRel => p4.wake_step hRel
+      progress := p4.progress_step }
 
 end MatchedArriveLeaves
 
@@ -832,8 +831,8 @@ end MatchedArriveLeaves
 #print axioms connected_synSent_plus_joined
 #print axioms connected_synRecv_crossing_plus_joined
 #print axioms arrive_phase_one_plus
-#print axioms prepareStepPlusHz_of_minimal
-#print axioms phaseFourTimersPlusHz_of_minimal
+#print axioms prepareStepPlus_of_minimal
+#print axioms phaseFourTimersPlus_of_minimal
 #print axioms arriveOblPlus_of_matched_leaves
 #print axioms arriveMatchedLeaves_of_producers
 #print axioms tcp_meets_rfc_plus_of_matched_arrive_leaves

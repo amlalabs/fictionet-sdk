@@ -121,7 +121,7 @@ theorem prepare_unsent_retransmit_armed
   obtain ⟨_, reset | ⟨j, old, hp, present, ready⟩⟩ := prepare_some_spec now hd rel prep
   · cases reset.symm.trans selected
   · obtain rfl := Prepared.Row.inj (hp.symm.trans selected)
-    change Tcp.refused_chosen mem s' now = ok s'' at unsent
+    change Tcp.unsent_chosen mem s' now = ok s'' at unsent
     refine ⟨old, present, ?_⟩
     rcases (refused_prepared_row laws.rows hp present ready unsent).2 with retry | terminal
     · exact Or.inl retry

@@ -325,17 +325,17 @@ theorem tick_preserves_ft_wf {B E : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- A resized refusal keeps the send and retransmit state available for a retry.
-A terminal refusal runs the same logical send bookkeeping as before. -/
-private theorem too_large_prepared_row
+/-- Refusal on a selected row (`Layer.unsent`, `Tcp.unsent_chosen`): the segment counts as sent
+and lost, so the retry burst falls and the retransmission timer is armed. -/
+theorem refused_prepared_row
     {mem : memory.Memory M Bf Rn Rw Ow}
     (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    {s after : Tcp M Bf Rn Rw Ow} {i len : Usize} {old : conn.Conn Bf Rn} {now : U64} {pmtu : U32}
+    {s after : Tcp M Bf Rn Rw Ow} {i len : Usize} {old : conn.Conn Bf Rn} {now : U64}
     (selected : s.prepared = .Row i) (present : SlotSome mem s i old)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst old s.built len)
-    (run : Tcp.too_large_chosen mem s now pmtu = ok after) :
+    (run : Tcp.unsent_chosen mem s now = ok after) :
     retryBurst mem after < retryBurst mem s ∧
     ((∃ row, SlotSome mem after i row ∧ row.agreed.send_mss.val < old.agreed.send_mss.val ∧
       row.send = old.send ∧ row.rtt = old.rtt ∧ row.timers = old.timers ∧
@@ -348,100 +348,20 @@ private theorem too_large_prepared_row
         seq.FAR.val ≤ after.clock.val + max 1000 row.rtt.rto.val ∨
         (old.ecn.timer_hold = true ∧ old.timers.retransmit = seq.FAR)))) := by
   obtain ⟨n, counted, bound, observed⟩ := present
-  obtain ⟨o, back, read, edit⟩ := storage.1 s.rows i
-  rw [observed] at read
-  obtain rfl := ok_inj read
-  obtain ⟨checked, mtu, tail⟩ := too_large_chosen_row_readback selected edit run
-  obtain ⟨candidate, calculated, shape⟩ :=
-    TcpLayerTopHandshakeIcmpSpecs.path_mtu_spec _ _ _ _ old _ _ _
-  obtain rfl := ok_inj (calculated.symm.trans mtu)
-  let adjusted (pmss smss cmss cwnd : U64) (owes : Bool) : conn.Conn Bf Rn :=
-    { old with
-      owes := owes,
-      incarnation.agreed.send_mss := smss,
-      incarnation.congestion := { old.congestion with mss := cmss, cwnd },
-      incarnation.send_cold.path_mss := pmss }
-  have written : ∃ pmss smss cmss cwnd owes, candidate = adjusted pmss smss cmss cwnd owes := by
-    rcases shape with same | ⟨pmss, smss, cmss, cwnd, owes, _, _, _, _, _, write⟩
-    · exact ⟨old.send_cold.path_mss, old.agreed.send_mss, old.congestion.mss, old.congestion.cwnd, old.owes, same⟩
-    · exact ⟨pmss, smss, cmss, cwnd, owes, write⟩
-  obtain ⟨pmss, smss, cmss, cwnd, owes, rfl⟩ := written
-  let checked := adjusted pmss smss cmss cwnd owes
-  let mid : Tcp M Bf Rn Rw Ow := { s with rows := back (some checked) }
-  obtain ⟨sameCount, atIndex⟩ := storage.2.1 s.rows i old back edit checked
-  have checkedCount : mem.fictionet_corelayerRowsSelf_RowsConnInst.count mid.rows = ok n :=
-    sameCount.trans counted
-  have checkedRead : mem.fictionet_corelayerRowsSelf_RowsConnInst.row mid.rows i = ok (some checked) := by
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some checked)) i = _
-    rw [atIndex i]
-    simp
-  have checkedOther j (different : j ≠ i) :
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row mid.rows j =
-      mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j := by
-    change mem.fictionet_corelayerRowsSelf_RowsConnInst.row (back (some checked)) j = _
-    rw [atIndex j]
-    simp [different]
-  have allSums (f : conn.Conn Bf Rn → Nat) (frame : f checked = f old) :
-      sumRows mem mid.rows f = sumRows mem s.rows f := by
-    have changed := sumRows_update mem s.rows mid.rows f n i old checked counted checkedCount
-      bound observed checkedRead checkedOther
-    omega
-  have unchanged : burst mem mid = burst mem s := by
-    unfold burst L1 L2 L3 L4
-    change lex6 _ _ _ _ _ (L6 s) (L5 s) (sumRows mem mid.rows probeAnsBit)
-      (sumRows mem mid.rows (tickingCount s.clock)) (s.owed_len.val + sumRows mem mid.rows resetBit)
-      (sumRows mem mid.rows rowSendProgress) = _
-    rw [allSums probeAnsBit rfl, allSums (tickingCount s.clock) rfl,
-      allSums resetBit rfl, allSums rowSendProgress rfl]
-  change (if checked.incarnation.agreed.send_mss < old.incarnation.agreed.send_mss then
-    ok { mid with prepared := .Nothing } else Tcp.unsent_chosen mem mid now) = _ at tail
-  split at tail
-  · rename_i lower
-    obtain rfl := ok_inj tail
-    have decrease := rowMssBudget_live_lt (before := old) (after := checked) ready.live rfl lower rfl
-    have changeBudget := mssBudget_update mem (s := s) (s' := mid) counted checkedCount bound observed checkedRead checkedOther
-    have decreases : mssBudget mem mid < mssBudget mem s := by omega
-    refine ⟨retryBurst_lt_of_mss mem (s' := { mid with prepared := .Nothing }) unchanged decreases,
-      Or.inl ⟨checked, ⟨_, checkedCount, bound, checkedRead⟩, lower, rfl, rfl, rfl, rfl, rfl⟩⟩
-  · have planFacts : PlanFacts checked mid.built.plan :=
-      ⟨ready.plan_facts.seq_ge_una_or_ka, ready.plan_facts.seq_le_max, ready.plan_facts.progress,
-        ready.plan_facts.ka_exact⟩
-    have terminal := unsent_chosen_row_burst_lt mem storage mid after now i n checked selected
-      checkedCount bound checkedRead
-      (fun next sent => ⟨sent_burst_lt _ _ _ _ (effNow mid now) (rowAtClock (effNow mid now) checked) next mid.built
-        (lt_of_le_of_lt ready.next_max ready.max_lt) ready.max_lt ready.iss_una ready.iss_next
-        ready.next_max ready.una_max ready.rto_ge ready.ka_ms_ok ready.ut_ms_ok ready.idle_ok
-        (planFacts.at_clock (effNow mid now)) sent,
-        sent_next_le_max _ _ _ _ (effNow mid now) (rowAtClock (effNow mid now) checked) next mid.built ready.next_max sent⟩) tail
-    refine ⟨retryBurst_lt_of_burst mem (terminal.trans_le (le_of_eq unchanged)), Or.inr ?_⟩
-    intro occupied
-    exact unsent_chosen_row_retransmit_armed mem storage (s := mid) (old := checked)
-      ⟨_, checkedCount, bound, checkedRead⟩ selected ready.rto_ge
-      occupied tail
-
-/-- Refusal on a selected row is the too-large check against the row family's link MTU. -/
-theorem refused_prepared_row
-    {mem : memory.Memory M Bf Rn Rw Ow}
-    (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    {s after : Tcp M Bf Rn Rw Ow} {i len : Usize} {old : conn.Conn Bf Rn} {now : U64}
-    (selected : s.prepared = .Row i) (present : SlotSome mem s i old)
-    (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst old s.built len)
-    (run : Tcp.refused_chosen mem s now = ok after) :
-    retryBurst mem after < retryBurst mem s ∧
-    ((∃ row, SlotSome mem after i row ∧ row.agreed.send_mss.val < old.agreed.send_mss.val ∧
-      row.send = old.send ∧ row.rtt = old.rtt ∧ row.timers = old.timers ∧
-      row.send_cold.timer_resent_end = old.send_cold.timer_resent_end ∧ after.prepared = .Nothing) ∨
-     ((0 < s.built.plan.text.val ∨
-       (s.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
-      ∃ row, SlotSome mem after i row ∧ row.rtt = old.rtt ∧
-      old.send_cold.timer_resent_end.val ≤ row.send_cold.timer_resent_end.val ∧
-      (row.timers.retransmit ≠ seq.FAR ∨
-        seq.FAR.val ≤ after.clock.val + max 1000 row.rtt.rto.val ∨
-        (old.ecn.timer_hold = true ∧ old.timers.retransmit = seq.FAR)))) := by
-  simp only [Tcp.refused_chosen, selected] at run
-  obtain ⟨_, _, run⟩ := bind_ok_inv run
-  exact too_large_prepared_row storage selected present ready run
+  have planFacts : PlanFacts old s.built.plan :=
+    ⟨ready.plan_facts.seq_ge_una_or_ka, ready.plan_facts.seq_le_max, ready.plan_facts.progress,
+      ready.plan_facts.ka_exact⟩
+  have terminal := unsent_chosen_row_burst_lt mem storage s after now i n old selected
+    counted bound observed
+    (fun next sent => ⟨sent_burst_lt _ _ _ _ (effNow s now) (rowAtClock (effNow s now) old) next s.built
+      (lt_of_le_of_lt ready.next_max ready.max_lt) ready.max_lt ready.iss_una ready.iss_next
+      ready.next_max ready.una_max ready.rto_ge ready.ka_ms_ok ready.ut_ms_ok ready.idle_ok
+      (planFacts.at_clock (effNow s now)) sent,
+      sent_next_le_max _ _ _ _ (effNow s now) (rowAtClock (effNow s now) old) next s.built ready.next_max sent⟩) run
+  refine ⟨retryBurst_lt_of_burst mem terminal, Or.inr ?_⟩
+  intro occupied
+  exact unsent_chosen_row_retransmit_armed mem storage (s := s) (old := old)
+    ⟨_, counted, bound, observed⟩ selected ready.rto_ge
+    occupied run
 
 end TcpLayerTopTimersBurstHost

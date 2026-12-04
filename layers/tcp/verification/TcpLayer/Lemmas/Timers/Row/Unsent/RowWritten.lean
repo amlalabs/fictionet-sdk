@@ -33,7 +33,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
 import TcpLayer.Lemmas.Timers.Row.Emit.SentTotalAndCore
 import TcpLayer.Lemmas.Timers.Row.Unsent.Ifs
-import TcpLayer.Lemmas.Timers.Row.Unsent.LinkMtuZero.HostLinkMtuZeroChooseLen
+import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Row.Unsent.PlanSource
 import TcpLayer.Lemmas.Timers.Row.Unsent.PrepareOrigin
 import TcpLayer.Lemmas.Timers.Row.Unsent.WriteTotal
@@ -78,7 +78,6 @@ theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (hsel : s'.prepared = Prepared.Row at_)
     (hRel' : TcpTopRel mem laws config key s' (l ++ es) h)
-    (hz : HostLinkMtuZero s')
     (f : Nr) :
     ∃ (row after row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8)
       (out' : Slice U8) (seg : TcpProtoSpec.Segment) (endSeq : U64) (s'' : Tcp M Bf Rn Rw Ow),
@@ -172,8 +171,13 @@ theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
     (TcpLayerStepClock.effNow s' now) hready
     (hRows'.cold_mask_sound at_ row hslot_keep) hsack
     (span_of_room hspan) htext hrsh hedge_lt hle_edge hcong.1
-  obtain ⟨t_ref, ht_row, ht_cnt, heq_unsent⟩ :=
-    refused_chosen_row_eq_unsent_chosen mem laws.rows hz hsel hn_row (now := now)
+  obtain ⟨t_ref, ht_row, ht_cnt, heq_unsent⟩ : ∃ t : Rw,
+      (∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t j =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows j) ∧
+      mem.fictionet_corelayerRowsSelf_RowsConnInst.count t =
+        mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows ∧
+      Tcp.unsent_chosen mem s' now = Tcp.unsent_chosen mem { s' with rows := t } now :=
+    ⟨s'.rows, fun _ => rfl, rfl, rfl⟩
   let s_ref : Tcp M Bf Rn Rw Ow := { s' with rows := t_ref }
   have hclk_ref : s_ref.clock = s'.clock := rfl
   have hsel_ref : s_ref.prepared = Prepared.Row at_ := hsel
@@ -229,7 +233,7 @@ theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hclk_s1]
     split <;> simp only [hbuilt_s1]
   have hunsent_layer : (tcpTakes mem).LayerInst.unsent s' now f = ok s'' := by
-    change Tcp.refused_chosen mem s' now = ok s''
+    change Tcp.unsent_chosen mem s' now = ok s''
     rw [heq_unsent]
     exact hunsent_chosen
   have hclk'' : s''.clock = TcpLayerStepClock.effNow s' now := by

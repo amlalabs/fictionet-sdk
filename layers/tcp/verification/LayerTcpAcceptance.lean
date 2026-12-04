@@ -1037,7 +1037,6 @@ def testHost : Tcp Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Con
   deferred_mask := 0#u8
   deferred_at := seq.FAR
   clock := 0#u64
-  link_mtu := (1500#u32, 1500#u32)
 
 def ackSegR : arrive.Seg where
   seq := 0#u32
@@ -3717,8 +3716,7 @@ def topHost : Tcp Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) :=
     advice_owed := false,
     deferred_mask := 0#u8,
     deferred_at := seq.FAR,
-    clock := 0#u64,
-    link_mtu := (1500#u32, 1500#u32) }
+    clock := 0#u64 }
 
 def topCfgOf : Unit → TcpProtoSpec.LocalConfig := fun _ => testLocalCfg
 

@@ -35,7 +35,8 @@ import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowEmitStepResidual
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowMatchesIncAfterEmit
-import TcpLayer.Lemmas.Timers.Row.Unsent.LinkMtuZero.HostLinkMtuZeroChooseLen
+import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Wake.Step.WakeStep
 import TcpLayer.Step.Row.EmitRecords.Ctx.EmitRecCtxOf
 import TcpLayer.Step.Row.EmitRecords.Reads.EmitReadsAfter
@@ -64,7 +65,6 @@ open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved rowSendMore emitSentTag 
 open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitAuxNil emit_ports_from_pair
   rowMatchesInc_after_emit)
 open TcpLayerTopTimersRowEmitResidual (rowEmitStep_of_minimal)
-open TcpLayerTopTimersRowUnsent (HostLinkMtuZero refused_chosen_row_eq_unsent_chosen)
 open TcpLayerTopRowsInvPlusPrepare (TimerProgressPlus RowEmitPlusResidual RowEmitPlusStepResidual
   TickDeferredReceiptPlus SelectedTickReceiptPlus IdleRestartReceiptPlus
   DueOfferReceiptPlus unblocked_step_plus prepare_owed_reset_step_plus
@@ -91,7 +91,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-! # Canonical `TcpTopInvPlus` Assembly & Discharged Top Theorem (`TcpLayerTopAssemblyDischarges`)
 
 Single canonical top-of-DAG assembly module proving `tcp_meets_rfc_discharged` directly over
-`WithHostLinkMtuZero (TcpTopInvPlus mem laws config key)` with zero parallel copies:
+`TcpTopInvPlus mem laws config key` with zero parallel copies:
 
 1. **Shared helpers:**
    - `listenerTimestamp_of_rowMatchesInc`, `twRowFacts_of_tcpTopInvPlus`, and
@@ -110,16 +110,16 @@ Single canonical top-of-DAG assembly module proving `tcp_meets_rfc_discharged` d
      `prepareTotal`, `rowReads`, `twRowFacts`, `peerFinDue`, `LAST-ACK` `deferredControl`, and
      `lastAckFinAckedLog`, and discharging `PeerFinGoInputs`.
 5. **Phase 4 (`TcpLayerTopRowsInvPlusPrepare` + `RowEmitResidual` + `RowUnsentCond`):**
-   - Wires `Phase4TimersPlusHz` with `meetsRfc_pair_hostLinkMtuZero` and
+   - Wires `Phase4TimersPlus` with
      `timer_row_unsent_plus_of_minimal`, eliminating `r2Guarded`, `timerRowUnsent`,
-     `hostLinkMtuZero`, `timerRowUnsentCond`, `timerHeldFuture`, `timerIdleRestart`,
+     `timerRowUnsentCond`, `timerHeldFuture`, `timerIdleRestart`,
      `timerOfferRowResidual` and all 5 Phase-4 `RecordsPreserved` obligations, and reducing
      `timerTickRecordInputs`, `timerTickDeferredReceipt`, and
      `timerRowEmitResidual` to their minimal `RowsInvPlus` residuals.
 6. **Host / Call / Pull / Arrive Records & Canonical `tcp_meets_rfc_discharged`:**
    - Discharges all 12 non-`arrive` and all non-matched `arrive` `RecordsPreserved` obligations
      unconditionally (`TcpLayerTopRowsInvPlusHost`, `TcpLayerTopRowsInvPlusArrive`,
-     `Phase4TimersPlusHz`), the unicast decode-error arrival
+     `Phase4TimersPlus`), the unicast decode-error arrival
      (`TcpLayerTopRowsInvPlusArriveMatched`) and the ICMP arrival
      (`TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_plus`) and the `LISTEN` usable-SYN arrival
      (`TcpLayerTopRowsInvPlusArrive.arrive_listen_syn_usable_plus`) and the `SYN-RECEIVED`
@@ -166,12 +166,12 @@ theorem twRowFacts_of_tcpTopInvPlus
 
 end SharedHelpers
 
-section Phase4MinimalHz
+section Phase4Minimal
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-! ## Section 1: Minimal Row-Emit & `HostLinkMtuZero`-Paired Phase 4 (`Phase4TimersPlusHz`) -/
+/-! ## Section 1: Minimal Row-Emit -/
 
 /-- `TcpLayerTopRowsInvPlusPrepare.RowEmitPlusResidual`, via
 `TcpLayerTopTimersRowEmitResidual.rowEmitStep_of_minimal` (the row's `RowReads` from
@@ -193,88 +193,7 @@ theorem rowEmitPlusResidual_of_minimal :
         recovery_after := fun hrec => TcpLayerTopRowEmitRecords.emit_recovery C hrec
         reads_after := TcpLayerTopRowEmitRecords.emit_reads_after C }
 
-/-- `TcpTopInvPlus` obligation for `Layer.unsent` on `Prepared.Row at_` with
-`HostLinkMtuZero s'` available (paired via `meetsRfc_pair_hostLinkMtuZero`). -/
-def TimerRowUnsentPlusHz (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
-  ∀ {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
-    (at_ : Usize),
-    let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key
-    TcpTopInvPlus mem laws config key s l h →
-    m.LayerInst.prepare s now = ok (some hd, s') →
-    s'.prepared = .Row at_ →
-    TcpTopInvPlus mem laws config key s' (l ++ es) h →
-    HostLinkMtuZero s' →
-    ∀ f : Nr, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
-      TcpTopInvPlus mem laws config key s'' (l ++ es ++ es')
-        (h ++ [.down (.request hd.requested), .unsent f]) ∧
-      r.At (r.clock (l ++ es) now) es' ∧
-      OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)
-
-/-- `PrepareStepPlus` variant where `HostLinkMtuZero s'` is available to the `o = some hd`
-continuation, matching `meetsRfc_pair_hostLinkMtuZero`. -/
-def PrepareStepPlusHz (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
-  ∀ {s l h} (now : U64),
-    TcpTopInvPlus mem laws config key s l h →
-    let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key
-    let Rel := TcpTopInvPlus mem laws config key
-    ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
-      Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
-      (∀ hd, o = some hd → HostLinkMtuZero s' →
-        hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧ True ∧
-        OnTime r l es (r.clock l now) (r.clock l now) ∧
-        (∀ out : Slice U8, out.length = hd.len.val →
-          ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧
-            out'.length = hd.len.val ∧
-            Rel s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
-            r.At (r.clock (l ++ es) now) es' ∧
-            OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
-        (∀ f : Nr, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
-          Rel s'' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
-          r.At (r.clock (l ++ es) now) es' ∧
-          OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
-        (∃ s'' es', m.LayerInst.deferred s' now = ok s'' ∧
-          Rel s'' (l ++ es ++ es') h ∧
-          r.At (r.clock (l ++ es) now) es' ∧
-          OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now))) ∧
-      (o = none → OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
-        ((∃ s'', m.pull s' now = ok (.Nothing, s'')) →
-          (∀ w : U64, m.LayerInst.wake s' = ok w → r.clock l now < w.val →
-            ¬ r.Due (l ++ es) (r.clock l now)) ∧
-          ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
-            r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es)))
-
-/-- Complete Phase-4 interface over `TcpTopInvPlus` with `HostLinkMtuZero`-paired `prepare`. -/
-structure Phase4TimersPlusHz (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
-  prepare_step : PrepareStepPlusHz mem laws config key
-  unblocked_step : ∀ {s l h},
-    TcpTopInvPlus mem laws config key s l h →
-    ∃ s', (tcpTakes mem).LayerInst.unblocked s = ok s' ∧
-      TcpTopInvPlus mem laws config key s' l h
-  wake_step : ∀ {s l h},
-    TcpTopInvPlus mem laws config key s l h →
-    let r := tcpHostForm config.receive_bytes key
-    ∃ w : U64, (tcpTakes mem).LayerInst.wake s = ok w ∧
-      (r.Recoverable l (r.latest l) → ∀ t, ¬ r.Recoverable l t → w.val ≠ U64.max ∧ w.val < t)
-  progress_step : TimerProgressPlus mem laws config key
-
-/-- Build `Phase4TimersPlusHz` directly from `PrepareStepPlusHz`. -/
-theorem phase_four_timers_plus_hz (prepare : PrepareStepPlusHz mem laws config key) :
-    Phase4TimersPlusHz mem laws config key where
-  prepare_step := prepare
-  unblocked_step := unblocked_step_plus
-  wake_step := fun H => TcpLayerTopTimersWakeStep.wake_step H.toRel
-  progress_step :=
-    progress_step_of_prepare_step_plus (fun now H => by
-      obtain ⟨o, s', es, run, kept, _⟩ := prepare now H
-      exact ⟨o, s', es, run, kept⟩)
-
-end Phase4MinimalHz
+end Phase4Minimal
 
 section CloseDuePlusWire
 
@@ -297,6 +216,5 @@ end CloseDuePlusWire
 #print axioms listenerTimestamp_of_rowMatchesInc
 #print axioms twRowFacts_of_tcpTopInvPlus
 #print axioms rowEmitPlusResidual_of_minimal
-#print axioms phase_four_timers_plus_hz
 #print axioms tickDeferredPlusReceipt_of_prepare
 end TcpLayerTopAssemblyDischarges

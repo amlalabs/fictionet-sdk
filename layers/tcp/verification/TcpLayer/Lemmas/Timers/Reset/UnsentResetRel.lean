@@ -522,9 +522,7 @@ theorem unsent_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       deferred_at := popDeferredAt s,
       prepared := Prepared.Nothing }
   have hunsent : (tcpTakes mem).LayerInst.unsent s now f = ok s'' := by
-    change Tcp.refused_chosen mem s now = ok s''
-    unfold Tcp.refused_chosen
-    rw [hp]
+    change Tcp.unsent_chosen mem s now = ok s''
     unfold Tcp.unsent_chosen
     rw [step_clock_eq, bind_ok]
     have hsp' : (stepped s now).prepared = Prepared.Reset := hs1_prep

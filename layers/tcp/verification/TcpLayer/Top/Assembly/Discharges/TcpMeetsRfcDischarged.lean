@@ -52,7 +52,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Prepare.Receipts
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareOfRowOffersWhenEmpty
-import TcpLayer.Lemmas.Timers.Row.Unsent.LinkMtuZero.HostLinkMtuZeroChooseLen
+import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Facts
 import TcpLayer.Lemmas.Timers.Tick.Residual.DeferredHostInputsOfRowsInvPlus
 import TcpLayer.Lemmas.Timers.Tick.Return.Run
@@ -93,12 +93,11 @@ open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved rowSendMore emitSentTag 
 open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitAuxNil emit_ports_from_pair
   rowMatchesInc_after_emit)
 open TcpLayerTopTimersRowEmitResidual (rowEmitStep_of_minimal)
-open TcpLayerTopTimersRowUnsent (HostLinkMtuZero refused_chosen_row_eq_unsent_chosen)
-open TcpLayerTopTimersRowUnsentCond (WithHostLinkMtuZero meetsRfc_pair_hostLinkMtuZero
-  rowMatchesInc_unsent_of_emit
+open TcpLayerTopTimersRowUnsentCond (rowMatchesInc_unsent_of_emit
   changedRows_unsent_of_emit changedNotBefore_unsent_of_emit changedDue_unsent_of_emit
   recordsInv_after_unsent)
-open TcpLayerTopRowsInvPlusPrepare (TimerProgressPlus RowEmitPlusResidual RowEmitPlusStepResidual
+open TcpLayerTopRowsInvPlusPrepare (TimerProgressPlus PrepareStepPlus Phase4TimersPlus
+  phase_four_timers_plus RowEmitPlusResidual RowEmitPlusStepResidual
   TickDeferredReceiptPlus SelectedTickReceiptPlus IdleRestartReceiptPlus
   DueOfferReceiptPlus unblocked_step_plus prepare_owed_reset_step_plus
   prepare_records_of_offers_at_prior_plus offer_row_records_at_prior_plus
@@ -209,7 +208,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- **Canonical discharged top theorem (`tcp_meets_rfc_discharged`):**
 proves `∃ Rel, Rel s₀ [] [] ∧ MeetsRfc ... Rel` directly over
-`WithHostLinkMtuZero (TcpTopInvPlus mem laws config key)` by composing all four landed
+`TcpTopInvPlus mem laws config key` by composing all four landed
 Phase-1/2/3/4 `TcpTopInvPlus` producers:
 - **Phase 1:** `arrive_phase_one_plus` (`prepareTotal`, `rowReads`, `savedTwRecords`,
   `synSentFirstNoFast`, `icmpArrive`, `handshakeTransport`, `facts`, `crossingExtra`, `react`,
@@ -219,7 +218,7 @@ Phase-1/2/3/4 `TcpTopInvPlus` producers:
 - **Phase 3:** `closeInputs_plus_of_duePlus` (`prepareTotal`, `rowReads`, `twRowFacts`, `peerFinDue`,
   `LAST-ACK` `deferredControl`, and `lastAckFinAckedLog` deleted; `peerFinGoInputs` deleted,
   `peerFinGoInputsResidual_holds`);
-- **Phase 4:** `phaseFourTimersPlusHz_of_minimal` (`r2Guarded`, `timerRowUnsent`, `hostLinkMtuZero`,
+- **Phase 4:** `phaseFourTimersPlus_of_minimal` (`r2Guarded`, `timerRowUnsent`, `hostLinkMtuZero`,
   `timerRowUnsentCond`, `timerHeldFuture`, `timerIdleRestart` and `timerOfferRowResidual`
   deleted; `timerTickRecordInputs`, `timerTickDeferredReceipt`, and
   `timerRowEmitResidual` reduced to their minimal `RowsInvPlus` residuals);
@@ -302,15 +301,15 @@ theorem tcp_meets_rfc_discharged
     { unheld := unheld.toSelectedTickReceiptPlus
       heldFuture := heldFuturePlus
       heldExpiry := heldExpiry.toSelectedTickReceiptPlus }
-  have hp4Hz : Phase4TimersPlusHz mem laws config key :=
-    phaseFourTimersPlusHz_of_minimal
+  have hp4 : Phase4TimersPlus mem laws config key :=
+    phaseFourTimersPlus_of_minimal
       hTickDefPlus
       idleRestartReceiptPlus
   have hprepTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopInvPlus mem laws config key s l h →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s') := by
     intro s l h now H
-    obtain ⟨o, s', _, run, _⟩ := hp4Hz.prepare_step now H
+    obtain ⟨o, s', _, run, _⟩ := hp4.prepare_step now H
     exact ⟨o, s', run⟩
   exact tcp_meets_rfc_plus_of_matched_arrive_leaves mem hBuf hRuns hRows hOwed
     config arenas key s₀ start
@@ -341,7 +340,7 @@ theorem tcp_meets_rfc_discharged
         TcpLayerTopCloseArrivePeerFinUntaken.peerFinUntakenStep_holds
           TcpLayerTopCloseArrivePeerFinKeptJoinStep.peerFinKeptJoinStep_holds)
       heldExpiry hTickDefPlus)
-    hp4Hz
+    hp4
 
 end CanonicalTopTheorem
 

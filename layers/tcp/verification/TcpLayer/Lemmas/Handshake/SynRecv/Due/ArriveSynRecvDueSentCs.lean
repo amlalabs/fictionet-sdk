@@ -533,7 +533,7 @@ theorem arrive_take_unicast_inv
   obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hstep')
   have hclkEq : ({ after with clock := eff } : Tcp M Bf Rn Rw Ow) = after := by
     have hclk' : after.clock = eff := hclk
-    cases after; simp only [Tcp.mk.injEq, true_and, and_true]; exact hclk'.symm
+    cases after; simp only [Tcp.mk.injEq, true_and]; exact hclk'.symm
   rw [hclkEq] at heq0
   rw [htg_eq] at htk
   exact ⟨ha, res, after0, heq0, htk⟩
@@ -1578,7 +1578,7 @@ theorem finish_synRecv_due_listen_case_of_control
   let eM := mem.coreconvertAsMutSelf_RunsSliceRunInst
   have hs0_self : ({ s0 with clock := eff } : Tcp M Bf Rn Rw Ow) = s0 := by
     have hclk : s0.clock = eff := hs0_clk_eq
-    cases s0; simp only [Tcp.mk.injEq, true_and, and_true]; exact hclk.symm
+    cases s0; simp only [Tcp.mk.injEq, true_and]; exact hclk.symm
   have hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, { s0 with clock := eff }) := by
     rw [hs0_self]; exact TcpLayerStepClock.step_clock_at_clock mem hs0_clk_eq
   have sameLen : after.owed_len = s.owed_len := hframe.owed_len.trans hs0_owed_len

@@ -40,9 +40,9 @@ import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowSackCongAfterEmit
-import TcpLayer.Lemmas.Timers.Row.Unsent.LinkMtuZero.HostLinkMtuZeroChooseLen
-import TcpLayer.Lemmas.Timers.Row.Unsent.LinkMtuZero.HostLinkMtuZeroPrepare
-import TcpLayer.Lemmas.Timers.RowUnsent.Cond.HostLinkMtuZeroArrive
+import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Lemmas.Data.Send.SendRoomSpec
 import TcpLayer.Lemmas.Timers.RowUnsent.Cond.SentCorePreservedUnsentAfterSent
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
@@ -72,221 +72,12 @@ open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved emitChangedParts rowSend
   changedPairs_of_fourTuple)
 open TcpLayerTopTimersRowEmitInputs (emitAuxNil emitBaseKeptObs rowPathCong_after_emit
   rowSackCong_after_emit)
-open TcpLayerTopTimersRowUnsent (HostLinkMtuZero hostLinkMtuZero_new hostLinkMtuZero_step_clock
-  hostLinkMtuZero_prepare hostLinkMtuZero_emit hostLinkMtuZero_unsent hostLinkMtuZero_deferred
-  refused_chosen_row_eq_unsent_chosen)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowUnsentCond
-
-section HostLinkMtuZeroPreserved
-
-variable {M Bf Rn Rw Ow : Type}
-
-/-- Formal independence: neither `TcpTopRel` nor `TcpTopInvPlus` restricts `s.link_mtu`,
-so mutating `link_mtu` to `(1500#u32, 1500#u32)` preserves both invariants while falsifying
-`HostLinkMtuZero`. Consequently, `HostLinkMtuZero` cannot be deduced from `TcpTopRel` or
-`TcpTopInvPlus` alone and is instead carried inductively from `Tcp.new`. -/
-theorem hostLinkMtuZero_not_implied_by_tcpTopInvPlus
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hInv : TcpTopInvPlus mem laws config key s l h) :
-    let s1500 : Tcp M Bf Rn Rw Ow := { s with link_mtu := (1500#u32, 1500#u32) }
-    TcpTopInvPlus mem laws config key s1500 l h ∧
-    TcpTopRel mem laws config key s1500 l h ∧
-    ¬ HostLinkMtuZero s1500 := by
-  rcases hInv with ⟨hKept, hClk, hQ, ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩, hNW, hNRC, hOF⟩
-  let hInv1500 : TcpTopInvPlus mem laws config key
-      { s with link_mtu := (1500#u32, 1500#u32) } l h :=
-    { kept := hKept
-      clock_inv := { hClk with }
-      host_queue := { hQ with }
-      witness := ⟨cs, hR, ⟨{ hRows with }, hRec⟩, { hNB with }, { hDue with }⟩
-      no_wire_close := hNW
-      no_rtt_cleared := hNRC
-      open_first := hOF }
-  refine ⟨hInv1500, hInv1500.toRel, ?_⟩
-  intro hz
-  unfold HostLinkMtuZero at hz
-  have h1 := congrArg (fun p : U32 × U32 => p.1.val) hz
-  dsimp only at h1
-  have hv1 : (1500#u32 : U32).val = 1500 := rfl
-  have hv0 : (0#u32 : U32).val = 0 := rfl
-  rw [hv1, hv0] at h1
-  omega
-
-/-- Zero-edit `MeetsRfc` combinator threading `HostLinkMtuZero` from `Tcp.new` across
-every `MeetsRfc` transition so `prepare` (and in particular `timerRowUnsent`) receives
-both `hz : HostLinkMtuZero s` and `hz' : HostLinkMtuZero s'` without altering `TcpLayerTopInv`. -/
-theorem meetsRfc_pair_hostLinkMtuZero
-    (mem : memory.Memory M Bf Rn Rw Ow)
-    (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
-    (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
-    (start : Tcp.new mem config arenas key = ok (some s₀))
-    (Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop)
-    (hInit : Rel s₀ [] [])
-    (hKept : ∀ {s l h}, Rel s l h → HostLinkMtuZero s →
-      Kept (tcpHostForm config.receive_bytes key) tcpReading l h)
-    (hArrive : ∀ {s l h} (now : U64) (b : Bl), Rel s l h → HostLinkMtuZero s →
-      let m := tcpTakes mem
-      let r := tcpHostForm config.receive_bytes key
-      ∃ a s', m.arrive s now b = ok (a, s') ∧ Hands tcpBack b a ∧
-        ((∃ es, (a ≠ .Held → Rel s' (l ++ es) (h ++ .below b :: answer a)) ∧
-          r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
-          (a = .Held → HeldThen m r (fun _ _ => True) Rel s' (l ++ es) (h ++ [.below b]) now) ∧
-          ∀ x, a = .Up x → ∀ why : Ur, True → ∃ s'' es', m.refused s' now why = ok s'' ∧
-            Rel s'' (l ++ es ++ es') (h ++ .below b :: answer a ++ [.above (.refusal why)]) ∧
-            r.At (r.clock (l ++ es) now) es' ∧
-            OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
-         (a = .Done ∧ OwesPrepare m s now ∧
-          r.controlOnly l (tcpReading.below (downs h) (.record b)) ∧
-          ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
-          r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))))
-    (hCall : ∀ {s l h} (now : U64) (q : HostQ), Rel s l h → HostLinkMtuZero s →
-      let r := tcpHostForm config.receive_bytes key
-      ∃ x s' es, (tcpHostApi mem).call s now q = ok (x, s') ∧
-        Rel s' (l ++ es) (h ++ [.above (.call q), .up (.answer x)]) ∧
-        r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))
-    (hPull : ∀ {s l h} (now : U64), Rel s l h → HostLinkMtuZero s →
-      let m := tcpTakes mem
-      let r := tcpHostForm config.receive_bytes key
-      ∃ p s' es, m.pull s now = ok (p, s') ∧ Rel s' (l ++ es) (h ++ pulled p) ∧
-        r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
-        ∀ x, p = .Up x → ∀ why : Ur, True → ∃ s'' es', m.refused s' now why = ok s'' ∧
-          Rel s'' (l ++ es ++ es') (h ++ [.up (.record x), .above (.refusal why)]) ∧
-          r.At (r.clock (l ++ es) now) es' ∧
-          OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now))
-    (hPrepare : ∀ {s l h} (now : U64), Rel s l h → HostLinkMtuZero s →
-      let m := tcpTakes mem
-      let r := tcpHostForm config.receive_bytes key
-      ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
-        Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
-        (∀ hd, o = some hd → HostLinkMtuZero s' →
-          hd.len.val ≤ maxIpPayload ∧ True ∧
-          OnTime r l es (r.clock l now) (r.clock l now) ∧
-          (∀ out : Slice U8, out.length = hd.len.val →
-            ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧
-              out'.length = hd.len.val ∧
-              Rel s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
-              r.At (r.clock (l ++ es) now) es' ∧
-              OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
-          (∀ f : Nr, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
-            Rel s'' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
-            r.At (r.clock (l ++ es) now) es' ∧
-            OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
-          (∃ s'' es', m.LayerInst.deferred s' now = ok s'' ∧
-            Rel s'' (l ++ es ++ es') h ∧
-            r.At (r.clock (l ++ es) now) es' ∧
-            OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now))) ∧
-        (o = none → OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
-          ((∃ s'', m.pull s' now = ok (.Nothing, s'')) →
-            (∀ w : U64, m.LayerInst.wake s' = ok w → r.clock l now < w.val →
-              ¬ r.Due (l ++ es) (r.clock l now)) ∧
-            ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
-              r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es))))
-    (hUnblocked : ∀ {s l h}, Rel s l h → HostLinkMtuZero s →
-      ∃ s', (tcpTakes mem).LayerInst.unblocked s = ok s' ∧ Rel s' l h)
-    (hWake : ∀ {s l h}, Rel s l h → HostLinkMtuZero s →
-      let m := tcpTakes mem
-      let r := tcpHostForm config.receive_bytes key
-      ∃ w : U64, m.LayerInst.wake s = ok w ∧
-        (r.Recoverable l (r.latest l) → ∀ t, ¬ r.Recoverable l t → w.val ≠ U64.max ∧ w.val < t))
-    (hProgress :
-      let m := tcpTakes mem
-      let r := tcpHostForm config.receive_bytes key
-      ∃ (rank burst : Tcp M Bf Rn Rw Ow → Nat),
-        (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Taken, s') → rank s' < rank s) ∧
-        (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Nothing, s') → rank s' ≤ rank s) ∧
-        (∀ {s l h} (now : U64) s', Rel s l h → m.LayerInst.prepare s now = ok (none, s') → rank s' ≤ rank s) ∧
-        (∀ {s l h} (now : U64) s' s'' (w : U64),
-          Rel s l h → m.LayerInst.prepare s now = ok (none, s') →
-          m.pull s' now = ok (.Nothing, s'') →
-          m.LayerInst.wake s' = ok w → w.val ≠ U64.max → r.clock l now < U64.max / 2 →
-          r.clock l now < w.val ∧
-            ∃ o'' s3, m.LayerInst.prepare s' w = ok (o'', s3) ∧
-              (o''.isSome = true ∨ (∃ x s4, m.pull s3 w = ok (.Up x, s4)) ∨
-                (∃ w'' s4, m.LayerInst.wake s3 = ok w'' ∧ w''.val = U64.max ∧
-                  m.pull s3 w = ok (.Nothing, s4)) ∨
-                rank s3 < rank s')) ∧
-        (∀ {s l h} (now : U64) hd s' out s'' out',
-          Rel s l h → m.LayerInst.prepare s now = ok (some hd, s') →
-          out.length = hd.len.val → m.LayerInst.emit s' now out = ok (s'', out') →
-          burst s'' < burst s) ∧
-        (∀ {s l h} (now : U64) hd s' f s'',
-          Rel s l h → m.LayerInst.prepare s now = ok (some hd, s') →
-          m.LayerInst.unsent s' now f = ok s'' →
-          burst s'' < burst s)) :
-    WithHostLinkMtuZero Rel s₀ [] [] ∧
-    MeetsRfc (tcpTakes mem) (tcpHostApi mem)
-      (tcpHostForm config.receive_bytes key) tcpReading maxIpPayload tcpBack (fun _ _ => True)
-      (WithHostLinkMtuZero Rel) := by
-  refine ⟨⟨hInit, hostLinkMtuZero_new mem config arenas key start⟩, ?_⟩
-  refine
-    { kept := fun ⟨hr, hz⟩ => hKept hr hz
-      arrive := fun now b ⟨hr, hz⟩ => by
-        obtain ⟨a, s', ha, hh, hdisj⟩ := hArrive now b hr hz
-        have hz' := hostLinkMtuZero_arrive mem hz ha
-        rcases hdisj with ⟨es, hrel, hat, hon, hhe, hrf⟩ | ⟨hd, howes, hctrl, es, hrel, hat, hon⟩
-        · refine ⟨a, s', ha, hh, Or.inl ⟨es, fun hne => ⟨hrel hne, hz'⟩, hat, hon, ?_, ?_⟩⟩
-          · intro hheld
-            obtain ⟨⟨s1, es1, hrel1, hr1, hat1, hon1⟩, ⟨o, hheldEq, hheldCases⟩⟩ := hhe hheld
-            refine ⟨⟨s1, es1, hrel1, ⟨hr1, hostLinkMtuZero_release mem hz' hrel1⟩, hat1, hon1⟩,
-              ⟨o, hheldEq, fun x hx => ?_⟩⟩
-            obtain ⟨⟨s2, es2, hrel2, hr2, hat2, hon2⟩, hback⟩ := hheldCases x hx
-            refine ⟨⟨s2, es2, hrel2, ⟨hr2, hostLinkMtuZero_release mem hz' hrel2⟩, hat2, hon2⟩, ?_⟩
-            intro why hwhy
-            obtain ⟨k, hkr, s3, es3, hrel3, hr3, hat3, hon3⟩ := hback why hwhy
-            exact ⟨k, hkr, s3, es3, hrel3, ⟨hr3, hostLinkMtuZero_release mem hz' hrel3⟩, hat3, hon3⟩
-          · intro x hup why hwhy
-            obtain ⟨s'', es', href, hr'', hat', hon'⟩ := hrf x hup why hwhy
-            exact ⟨s'', es', href, ⟨hr'', hostLinkMtuZero_takes_refused mem hz' href⟩, hat', hon'⟩
-        · exact ⟨a, s', ha, hh, Or.inr ⟨hd, howes, hctrl, es, ⟨hrel, hz'⟩, hat, hon⟩⟩
-      call := fun now q _ ⟨hr, hz⟩ => by
-        obtain ⟨x, s', es, hc, hr', hat, hon⟩ := hCall now q hr hz
-        exact ⟨x, s', es, hc, ⟨hr', hostLinkMtuZero_api_call mem hz hc⟩, hat, hon⟩
-      pull := fun now ⟨hr, hz⟩ => by
-        obtain ⟨p, s', es, hp, hr', hat, hon, hrf⟩ := hPull now hr hz
-        have hz' := hostLinkMtuZero_pull mem hz hp
-        refine ⟨p, s', es, hp, ⟨hr', hz'⟩, hat, hon, ?_⟩
-        intro x hup why hwhy
-        obtain ⟨s'', es', href, hr'', hat', hon'⟩ := hrf x hup why hwhy
-        exact ⟨s'', es', href, ⟨hr'', hostLinkMtuZero_takes_refused mem hz' href⟩, hat', hon'⟩
-      header := fun rq _ => nomatch rq
-      want := fun _ rq _ => nomatch rq
-      prepare := fun now ⟨hr, hz⟩ => by
-        obtain ⟨o, s', es, hprep, hr', hat, hsome, hnone⟩ := hPrepare now hr hz
-        have hz' := hostLinkMtuZero_prepare mem hz hprep
-        refine ⟨o, s', es, hprep, ⟨hr', hz'⟩, hat, ?_, hnone⟩
-        intro hd ho
-        obtain ⟨hlen, hsz, hon, hemit, hunsent, hdef⟩ := hsome hd ho hz'
-        refine ⟨hlen, hsz, hon, ?_, ?_, ?_⟩
-        · intro out hout
-          obtain ⟨s'', out', es', he, hlen', hr'', hat', hon'⟩ := hemit out hout
-          exact ⟨s'', out', es', he, hlen', ⟨hr'', hostLinkMtuZero_emit mem hz' he⟩, hat', hon'⟩
-        · intro f
-          obtain ⟨s'', es', hu, hr'', hat', hon'⟩ := hunsent f
-          exact ⟨s'', es', hu, ⟨hr'', hostLinkMtuZero_unsent mem (why := f) hz' hu⟩, hat', hon'⟩
-        · obtain ⟨s'', es', hd', hr'', hat', hon'⟩ := hdef
-          exact ⟨s'', es', hd', ⟨hr'', hostLinkMtuZero_deferred mem hz' hd'⟩, hat', hon'⟩
-      unblocked := fun ⟨hr, hz⟩ => by
-        obtain ⟨s', hu, hr'⟩ := hUnblocked hr hz
-        exact ⟨s', hu, ⟨hr', hostLinkMtuZero_unblocked mem hz hu⟩⟩
-      wake := fun ⟨hr, hz⟩ => hWake hr hz
-      progress := by
-        obtain ⟨rank, burst, p1, p2, p3, p4, p5, p6⟩ := hProgress
-        exact ⟨rank, burst,
-          fun now s' ⟨hr, _⟩ => p1 now s' hr,
-          fun now s' ⟨hr, _⟩ => p2 now s' hr,
-          fun now s' ⟨hr, _⟩ => p3 now s' hr,
-          fun now s' s'' w ⟨hr, _⟩ => p4 now s' s'' w hr,
-          fun now hd s' out s'' out' ⟨hr, _⟩ => p5 now hd s' out s'' out' hr,
-          fun now hd s' f s'' ⟨hr, _⟩ => p6 now hd s' f s'' hr⟩ }
-
-end HostLinkMtuZeroPreserved
 
 section UnsentEmitEquiv
 
@@ -781,8 +572,6 @@ theorem recordsInv_after_unsent {occ : Bool}
 
 end UnsentEmitEquiv
 
-#print axioms hostLinkMtuZero_not_implied_by_tcpTopInvPlus
-#print axioms meetsRfc_pair_hostLinkMtuZero
 #print axioms rowMatchesInc_of_toHostLog_eq
 #print axioms rowMatchesInc_unsent_of_emit
 #print axioms changedRows_unsent_of_emit

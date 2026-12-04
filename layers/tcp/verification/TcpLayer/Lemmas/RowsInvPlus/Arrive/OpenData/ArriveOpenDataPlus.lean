@@ -1568,8 +1568,8 @@ theorem finish_open_due_listener_accept_plus
     · have h1 := obsBase2.1
       dsimp only [sg2, base2_ticked, final]
       cases base2; cases after
-      injection h1 with _ e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 e13 e14
-      subst e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 e13 e14; rfl
+      injection h1 with _ e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 e13
+      subst e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 e13; rfl
     · by_cases hj : j = index
       · subst hj
         rw [show mem.fictionet_corelayerRowsSelf_RowsConnInst.row sg2.rows j = ok (some stamped) by

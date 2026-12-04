@@ -24,7 +24,7 @@ import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
-import TcpLayer.Lemmas.Timers.Row.Unsent.LinkMtuZero.HostLinkMtuZeroChooseLen
+import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Row.Unsent.RowWritten
 import TcpLayer.Lemmas.Timers.Row.Unsent.UnsentRel.UnsentOnTime
 import TcpLayer.Lemmas.Timers.Row.Unsent.UnsentRel.UnsentRowRelOfCond
@@ -64,7 +64,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
 
 /-- Conditional assembly discharge for `timerRowUnsent` (in
-`TcpLayer/Top/Assembly/Discharges/`): given `HostLinkMtuZero s'` and the
+`TcpLayer/Top/Assembly/Discharges/`): given the
 per-segment `UnsentSentCond` obligations on the concrete chosen row,
 `Layer.unsent` succeeds on `.Row at_` and preserves `TcpTopRel`, `At`, and `OnTime`. -/
 theorem timerRowUnsent_of_cond
@@ -75,7 +75,6 @@ theorem timerRowUnsent_of_cond
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (hsel : s'.prepared = Prepared.Row at_)
     (hRel' : TcpTopRel mem laws config key s' (l ++ es) h)
-    (hz : HostLinkMtuZero s')
     (f : Nr)
     (hcond : ∀ {row after row' : conn.Conn Bf Rn} {cs : Nat → List (Inc Msg)}
         {init : List (Inc Msg)} {inc : Inc Msg} {out' : Slice U8} {seg : TcpProtoSpec.Segment}
@@ -124,7 +123,7 @@ theorem timerRowUnsent_of_cond
     hslot, hready, htx_ip, hrq, _, hout'_len, henc, hseq, hack, hlen, hsyn, hfin,
     hunsent, hsent, hcore, hslot', hcursor, hrow'_eq, hclk'', hs_other, hs_cnt,
     hs_ow, hs_os, hs_ol, hs_dm, hs_da, hs_ro, hs_ao, _, hturn, hs_key⟩ :=
-    unsent_row_written now hd at_ hRel hprep hsel hRel' hz f
+    unsent_row_written now hd at_ hRel hprep hsel hRel' f
   have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft0⟩ := hRows'.slot_wf at_ row hslot
   obtain ⟨inc, hgl, hmatch0, _⟩ :=
     (hft0 hready.live).matched

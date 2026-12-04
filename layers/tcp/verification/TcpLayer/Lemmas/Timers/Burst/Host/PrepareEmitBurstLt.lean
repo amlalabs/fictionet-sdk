@@ -77,11 +77,10 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (hunsent : (tcpTakes mem).LayerInst.unsent s' now f = ok s'') :
     retryBurst mem s'' < retryBurst mem s := by
-  change Tcp.refused_chosen mem s' now = ok s'' at hunsent
+  change Tcp.unsent_chosen mem s' now = ok s'' at hunsent
   obtain ⟨bound, reset | ⟨at_, row, selected, present, ready⟩⟩ :=
     prepare_some_retry_spec now hd hRel hprep
-  · have terminal : Tcp.unsent_chosen mem s' now = ok s'' := by
-      simpa only [Tcp.refused_chosen, reset] using hunsent
+  · have terminal : Tcp.unsent_chosen mem s' now = ok s'' := hunsent
     exact lt_of_lt_of_le
       (retryBurst_lt_of_burst mem (unsent_chosen_reset_burst_lt mem s' s'' now reset terminal)) bound
   · exact lt_of_lt_of_le (refused_prepared_row laws.rows selected present ready hunsent).1 bound
