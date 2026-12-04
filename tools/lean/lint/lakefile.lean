@@ -2,9 +2,11 @@ import Lake
 open Lake DSL
 
 /-!
-The fragile-site inventory (`FragileLint.lean` says what it writes):
-`cargo xtask lint sites` loads this library into `lean` as a plugin and
-writes the inventory of the whole tree.
+The fragile-proof lint and the site inventory (`FragileLint.lean` says what
+each refuses and writes). A package turns the lint on with
+`plugins := #[`@toolsLint/FragileLint:shared]`; `cargo xtask lint sites`
+writes the inventory of the whole tree, and `cargo xtask lint test` builds
+the files of `test/`, each of which must fail on the rule it names.
 -/
 
 package toolsLint where

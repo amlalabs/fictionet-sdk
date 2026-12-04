@@ -3,7 +3,8 @@
 //! `lint sites` lists every fragile site in the hand-written Lean of the tree
 //! (the inventory the cleanup scripts work from), with counts per package
 //! and rule, and, with `--against`, the sites that touch each translated
-//! definition a native change alters.
+//! definition a native change alters. `lint test` builds the lint's test
+//! files and checks that each fails exactly as it says.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -21,15 +22,20 @@ use crate::review_doc::packages::{modules, package_name};
 
 /// The text `--help` prints.
 pub const USAGE: &str = "cargo xtask lint sites [--jobs <n>] [--against <git ref>] <output folder>\n\
-        Run the fragile-site walk of tools/lean/lint over every built hand-written module of the\n\
+        Run the fragile-proof lint of tools/lean/lint over every built hand-written module of the\n\
         tree (lean with the lint as a plugin, <n> at a time, default half the processors) and\n\
-        write, to <output folder>: sites.jsonl, every site with its package (refused: over the\n\
-        rule's limit); counts.tsv, per package and rule, the sites over the limits and all sites; failed.txt,\n\
+        write, to <output folder>: sites.jsonl, every site (refused or not) with its package;\n\
+        counts.tsv, per package and rule, the sites the lint refuses and all sites; failed.txt,\n\
         the modules that did not elaborate. With --against, the translated definitions the\n\
         generated Lean of <git ref> (a native change) changes from HEAD's (changed, removed: in\n\
         HEAD and not in <git ref>, added; by the text of each declaration) and, for each changed\n\
         or removed one, the sites that name it: surface.tsv (one line per definition) and surface-sites.tsv (one line per site).\n\
-        The tree must be built (lake build).\n";
+        The tree must be built (lake build).\n\
+        \n\
+        cargo xtask lint test\n\
+        Build each file of tools/lean/lint/test (lake build +<module> there). A file with\n\
+        `-- error: <message>` lines must fail with exactly those lint messages; a file with none\n\
+        must build.\n";
 
 /// The rules, in the order the counts list them.
 const RULES: [&str; 9] = [
@@ -44,8 +50,9 @@ const RULES: [&str; 9] = [
     "length",
 ];
 
-/// The lint's package, from the root.
+/// The lint's package and its tests, from the root.
 const LINT: &str = "tools/lean/lint";
+const TESTS: &str = "tools/lean/lint/test";
 
 /// `cargo xtask lint`, with the arguments after the subcommand.
 pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Result<()> {
@@ -54,6 +61,7 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
             .map_err(|_| Error::other("arguments must be UTF-8"))
     });
     match arguments.next().transpose()?.as_deref() {
+        Some("test") => test(root),
         Some("sites") => {
             let mut out = None;
             let mut against = None;
@@ -85,7 +93,7 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
         }
         Some("--help" | "-h") | None => writeln!(io::stdout().lock(), "{USAGE}"),
         Some(other) => Err(Error::other(format!(
-            "expected lint sites, not lint {other}"
+            "expected lint sites or lint test, not lint {other}"
         ))),
     }
 }
@@ -144,7 +152,7 @@ fn plugin(root: &Path) -> io::Result<PathBuf> {
 }
 
 /// The package folders of the tree: every folder with a `lakefile.lean`
-/// but the root, hidden folders and `target`.
+/// but the root, hidden folders, `target`, and the lint's own tests.
 fn package_dirs(root: &Path) -> io::Result<Vec<PathBuf>> {
     let mut found = Vec::new();
     let mut pending = vec![root.to_path_buf()];
@@ -157,12 +165,125 @@ fn package_dirs(root: &Path) -> io::Result<Vec<PathBuf>> {
                 pending.push(entry.path());
             }
         }
-        if dir != root && dir.join("lakefile.lean").exists() {
+        if dir != root && dir.join("lakefile.lean").exists() && !dir.starts_with(root.join(TESTS)) {
             found.push(dir);
         }
     }
     found.sort();
     Ok(found)
+}
+
+/// The lines of `text` that are a lint message (`fragile proof (...)`) at
+/// `file`: the message after the position.
+fn messages(text: &str, file: &str) -> Vec<String> {
+    let prefix = format!("error: {file}:");
+    text.lines()
+        .filter_map(|line| line.strip_prefix(&prefix))
+        .filter_map(|rest| {
+            rest.find("fragile proof (")
+                .map(|i| rest[i..].trim_end().to_owned())
+        })
+        .collect()
+}
+
+/// The test files: every `.lean` file under `dir` but the lakefile and the
+/// generated stand-in.
+fn test_files(dir: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(folder) = pending.pop() {
+        for entry in fs::read_dir(&folder)? {
+            let path = entry?.path();
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            if path.is_dir() {
+                if !name.starts_with('.') && name != "generated" {
+                    pending.push(path);
+                }
+            } else if path.extension().is_some_and(|e| e == "lean") && name != "lakefile.lean" {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
+/// Builds one test file; its verdict line, and whether it passed.
+fn test_one(dir: &Path, path: &Path) -> io::Result<(bool, String)> {
+    let relative = path.strip_prefix(dir).map_err(Error::other)?;
+    let file = relative.display().to_string();
+    let module = relative
+        .with_extension("")
+        .display()
+        .to_string()
+        .replace('/', ".");
+    let mut expected: Vec<String> = fs::read_to_string(path)?
+        .lines()
+        .filter_map(|l| l.strip_prefix("-- error: ").map(str::to_owned))
+        .collect();
+    let output = Command::new(crate::lake())
+        .current_dir(dir)
+        .args(["build", &format!("+{module}")])
+        .output()?;
+    let text = String::from_utf8_lossy(&output.stdout).into_owned()
+        + &String::from_utf8_lossy(&output.stderr);
+    let mut got = messages(&text, &file);
+    expected.sort();
+    got.sort();
+    Ok(if expected.is_empty() {
+        let ok = output.status.success() && got.is_empty();
+        (
+            ok,
+            if ok {
+                format!("ok {file}: builds")
+            } else {
+                format!("FAILED {file}: does not build\n{text}")
+            },
+        )
+    } else if !output.status.success() && got == expected {
+        (
+            true,
+            format!(
+                "ok {file}: fails with the {} lint {} it lists",
+                expected.len(),
+                if expected.len() == 1 {
+                    "message"
+                } else {
+                    "messages"
+                }
+            ),
+        )
+    } else {
+        (
+            false,
+            format!("FAILED {file}: expected {expected:#?}\ngot {got:#?}\n{text}"),
+        )
+    })
+}
+
+/// `cargo xtask lint test`.
+fn test(root: &Path) -> io::Result<()> {
+    let dir = root.join(TESTS);
+    let files = test_files(&dir)?;
+    let mut failed = 0;
+    let mut stdout = io::stdout().lock();
+    for path in &files {
+        let (ok, line) = test_one(&dir, path)?;
+        if !ok {
+            failed += 1;
+        }
+        writeln!(stdout, "{line}")?;
+    }
+    if failed > 0 {
+        return Err(Error::other(format!(
+            "{failed} of {} lint tests failed",
+            files.len()
+        )));
+    }
+    writeln!(stdout, "{} lint tests passed", files.len())
 }
 
 /// Where `lean` and the tree's modules are, from the root workspace.
