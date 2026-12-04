@@ -85,6 +85,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline]
     pub const fn heard(&mut self, now: u64) {
         if !self.idle_on() {
+            if self.incarnation.last_keep_alive != FAR {
+                self.forget_keep_alive();
+            }
             return;
         }
         self.incarnation.last_heard = now;
@@ -93,6 +96,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.keep_alive_from = now;
         self.incarnation.last_keep_alive = FAR;
         self.arm_idle();
+    }
+
+    /// A segment heard with keep-alives off answers the keep-alive sent
+    /// before they were turned off (MUST-26): none is outstanding.
+    #[cold]
+    #[inline(never)]
+    const fn forget_keep_alive(&mut self) {
+        self.incarnation.last_keep_alive = FAR;
     }
 
     /// The idle timer from the keep-alive and user timeout deadlines,

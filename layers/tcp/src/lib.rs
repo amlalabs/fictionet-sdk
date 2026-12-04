@@ -805,7 +805,8 @@ impl<M: Memory> Tcp<M> {
     /// no segment: one taken might owe another reset, which would be lost.
     ///
     /// Established, in-order ACK/data segments with standard 20-byte or
-    /// 32-byte Timestamps headers take the speculative fused path: header
+    /// 32-byte Timestamps headers, on a row with keep-alives off and none
+    /// outstanding from before, take the speculative fused path: header
     /// fields are validated in registers using the connection's precomputed
     /// `tx_base_sum`, payload octets are copied directly into the receive
     /// ring's free tail while folding into the checksum (committed only if
@@ -842,6 +843,7 @@ impl<M: Memory> Tcp<M> {
                     & (row.early.len == 0)
                     & matches!(row.incarnation.send.fin, Fin::None)
                     & matches!(row.incarnation.idle, Idle::Off)
+                    & (row.incarnation.last_keep_alive == FAR)
                     & (row.incarnation.send.window > 0)
                     & (window > 0)
                     & !reached(row.incarnation.timers.wake, now)

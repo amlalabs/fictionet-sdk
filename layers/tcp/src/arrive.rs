@@ -1009,7 +1009,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// octets.
     ///
     /// Established, in-order ACK/data segments with no SYN/RST/FIN/URG,
-    /// no early segments, no queued FIN, no idle timers and clean PAWS take
+    /// no early segments, no queued FIN, no idle timers, no keep-alive
+    /// outstanding from before keep-alives were turned off (the general
+    /// path's `heard` answers it) and clean PAWS take
     /// the Van Jacobson header-predicted path; every other segment takes
     /// `arrive_open_general` with identical RFC 9293/7323/5961 semantics.
     #[allow(
@@ -1025,6 +1027,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             & (self.early.len == 0)
             & matches!(self.incarnation.send.fin, Fin::None)
             & matches!(self.incarnation.idle, crate::conn::Idle::Off)
+            & (self.incarnation.last_keep_alive == FAR)
             & (self.incarnation.send.window > 0)
             & (seg.window > 0)
             & (seg.stamps.is_some() | !matches!(self.incarnation.agreed.stamps, Stamps::On))
