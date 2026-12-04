@@ -12,7 +12,8 @@ under `rfc/` or `layers/*/verification/rfc-form/` quotes, unmodified.
   `draft-hardt-aauth-r3-00`, `draft-miller-sshm-strict-kex-01`,
   `draft-ananth-tcpm-tcpoptext-00`).
 
-Downloaded on 2026-11-23. `SHA256SUMS` holds the hash of each file; check
+Downloaded on 2026-11-23; RFC 3610, RFC 5116, RFC 5942, RFC 7559 and RFC 8415
+on 2026-12-04. `SHA256SUMS` holds the hash of each file; check
 with `sha256sum -c SHA256SUMS` in this folder.
 
 Only the texts some quote cites are here. A spec that quotes a new RFC needs
