@@ -17,14 +17,16 @@ namespace DhcpClientRecv
 
 open DhcpClientView DhcpClientTimers
 
-theorem ghost_recv_dst {B M V D W S : Type} {OFFERS OUT : Usize} (g : Ghost) (s : Dhcp.ClientState)
+variable {B M V D W S : Type}
+
+theorem ghost_recv_dst {OFFERS OUT : Usize} (g : Ghost) (s : Dhcp.ClientState)
     (msg : Dhcp.Message) (now : Nat) (c₁ : Client B M V D W S OFFERS OUT) :
     (ghostNext g s (.recv msg false now) c₁ []).lastDst = g.lastDst ∧
       (ghostNext g s (.recv msg false now) c₁ []).broadcastTried = g.broadcastTried := by
   unfold ghostNext
   simp
 
-theorem ghost_recv_reuse {B M V D W S : Type} {OFFERS OUT : Usize} (g : Ghost) (s : Dhcp.ClientState)
+theorem ghost_recv_reuse {OFFERS OUT : Usize} (g : Ghost) (s : Dhcp.ClientState)
     (msg : Dhcp.Message) (now : Nat) (c₁ : Client B M V D W S OFFERS OUT) :
     (ghostNext g s (.recv msg false now) c₁ []).noReuse =
       if s.phase = .rebooting ∧ phaseOf c₁.phase = .init ∧ msg.msgType = some .nak then

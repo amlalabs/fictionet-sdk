@@ -23,6 +23,8 @@ open DhcpEngineRfc
 
 namespace DhcpServerCheck
 
+variable {M B O D J : Type}
+
 /-! ## Arithmetic and slices on literals -/
 
 theorem okOf {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) : ∃ v, m = ok v ∧ P v := by
@@ -423,7 +425,7 @@ theorem tick_ok : server.Server.tick mem s0 18446744073709551615#u64 = ok (false
 
 /-! ## The mutant: a tick that forgets every binding -/
 
-def mutTick {M B O D J : Type} (_inst : server.Memory M B O D J) (s : server.Server M B O D J)
+def mutTick (_inst : server.Memory M B O D J) (s : server.Server M B O D J)
     (_ms : U64) : Result (Bool × server.Server M B O D J) :=
   ok (true, { s with bindings_len := 0#usize })
 

@@ -7,6 +7,8 @@ open DhcpEngineCheck
 
 namespace DhcpClientCheck
 
+variable {B M E V D W S : Type}
+
 theorem sound_ok : sound sampleConfig 8#usize = ok true := by
   obtain ⟨b, hb, hbi⟩ := DhcpEngineSend.identity_sound_spec sampleConfig
   obtain ⟨b1, hb1, hb1i⟩ := DhcpClientEncode.sends_fit_spec sampleConfig
@@ -193,7 +195,7 @@ open DhcpEngineRfc
 
 /-- A `step` that answers every call `Consumed` and changes nothing: it
 takes an output that is not there. -/
-def mutStep {B M E V D W S : Type} {OFFERS OUT : Usize}
+def mutStep {OFFERS OUT : Usize}
     (_asRef : core.convert.AsRef B (Slice U8)) (_cl : core.clone.Clone B)
     (_inst : Memory M V D W S) (_EInst : Entropy E) (c : Client B M V D W S OFFERS OUT)
     (_entropy : E) (_a : Action B) : Result (Observation B × Client B M V D W S OFFERS OUT) :=

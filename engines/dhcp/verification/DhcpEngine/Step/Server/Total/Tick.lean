@@ -20,6 +20,8 @@ open DhcpServerSound (bind_ok_inv)
 
 namespace DhcpServerTotalTick
 
+variable {M B O D J : Type}
+
 /-- `probation_over` returns on a row not marked after `now`. -/
 theorem probation_over_total (d : server.Declined) (now : U64) (probation : Option U64)
     (h : d.at_s.val ≤ now.val) :
@@ -88,7 +90,7 @@ theorem drop_declined_total (rows : Slice server.Declined) (len : Usize) (now : 
     (by simp) (by simp) (Compacted.start _ _)
 
 /-- `tick` returns from every invariant state. -/
-theorem tick_total {M B O D J : Type} (inst : server.Memory M B O D J) (laws : Laws inst)
+theorem tick_total (inst : server.Memory M B O D J) (laws : Laws inst)
     (config : server.config.Config) (s : server.Server M B O D J) (hinv : Inv inst config s)
     (ms : U64) : ∃ r, server.Server.tick inst s ms = ok r := by
   unfold server.Server.tick

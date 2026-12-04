@@ -20,6 +20,8 @@ open DhcpEngineRfc DhcpServerCheck
 
 namespace DhcpServerShouldCheck
 
+variable {M B O D J : Type}
+
 /-- `Offer::EMPTY`: a row not yet written, held until 0 ms. -/
 def offerEmpty : server.Offer where
   pool := 0#usize
@@ -54,7 +56,7 @@ theorem new_ok1 : server.Server.new mem cfg arenas1 1000#u64 restored0 = ok (som
   rfl
 
 /-- The mutant: a `tick` that keeps the arena's offer row as held. -/
-def keepTick {M B O D J : Type} (_inst : server.Memory M B O D J) (s : server.Server M B O D J)
+def keepTick (_inst : server.Memory M B O D J) (s : server.Server M B O D J)
     (_ms : U64) : Result (Bool × server.Server M B O D J) :=
   ok (true, { s with offers_len := 1#usize })
 

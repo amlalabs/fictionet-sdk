@@ -24,6 +24,8 @@ open DhcpRead DhcpDecode DhcpEncode DhcpWriter
 
 namespace DhcpClientEncode
 
+variable {B M V D W S : Type}
+
 /-- The shape of a send the client builds: its lease option, when present,
 is the configured one, and a send with a diagnostic (DHCPDECLINE,
 DHCPRELEASE) carries no request list, extras or lease. -/
@@ -32,7 +34,7 @@ structure Shaped (cfg : ClientConfig) (s : Send) : Prop where
   diagnostic : s.diagnostic ≠ .None → s.prl = .Omitted ∧ s.extras = false ∧ s.lease_time = none
 
 /-- `Client::message` builds sends of this shape. -/
-theorem expectedSend_shaped {B M V D W S : Type _} {OFFERS OUT : Usize}
+theorem expectedSend_shaped {OFFERS OUT : Usize}
     (self : Client B M V D W S OFFERS OUT) (secs : U16) (kind : Kind) :
     Shaped self.config (DhcpEngineSend.expectedSend self secs kind) := by
   cases kind <;> exact ⟨by simp [DhcpEngineSend.expectedSend],
@@ -44,7 +46,7 @@ theorem shaped_xid {cfg : ClientConfig} {s : Send} (h : Shaped cfg s) (x : U32) 
   ⟨h.lease, h.diagnostic⟩
 
 /-- `Client::message`: a send of the shape `Shaped`. -/
-theorem message_shaped {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem message_shaped {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
     (inst : Memory M V D W S) (self : Client B M V D W S OFFERS OUT) (kind : Kind) (send : Send)
     (hmsg : Client.message asRef cl inst self kind = ok send) : Shaped self.config send := by
@@ -220,7 +222,7 @@ theorem send_room {cfg : ClientConfig} {vals : List U8} (hacc : Accepted cfg val
 
 /-- `Client::new` accepts a configuration only when `Accepted` holds of it
 and its values arena, which the client keeps. -/
-theorem new_accepted {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem new_accepted {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
     (inst : Memory M V D W S) (config : ClientConfig) (arenas : Arenas M V D W S)
     (c0 : Client B M V D W S OFFERS OUT)
@@ -299,7 +301,7 @@ gives it: every message the client sends, from a configuration and values
 arena `Client::new` accepted, encoded into any buffer of at least
 `MAX_SEND` (548) octets, is a `Conforms` encoding of its spec message
 that fits its IPv4 datagram. -/
-theorem message_conforms {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem message_conforms {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
     (inst : Memory M V D W S) (self : Client B M V D W S OFFERS OUT) (kind : Kind) (send : Send)
     (values out : Slice U8) (hacc : Accepted self.config values.val)

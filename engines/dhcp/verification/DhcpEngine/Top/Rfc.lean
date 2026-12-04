@@ -335,9 +335,13 @@ theorem usable_address_rfc (a : U32) (mask : Option U32) :
 
 /-! ## 2. Outgoing client messages (`Client.message`) -/
 
+section ClientRfc
+
+variable (B E M V D W S : Type)
+
 /-- Every outgoing message built by `Client.message` satisfies `Dhcp.ClientSendMust`
 (RFC 2131 §2, §3, §4.3.2 Table 4, §4.4 Table 5). -/
-theorem client_message_must_rfc (B M V D W S : Type) (OFFERS OUT : Usize)
+theorem client_message_must_rfc (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (kind : Kind) (offer : Dhcp.Message) (send : Send)
     (vals : Slice U8)
@@ -353,7 +357,7 @@ theorem client_message_must_rfc (B M V D W S : Type) (OFFERS OUT : Usize)
 
 /-- Every outgoing message built by `Client.message` satisfies `Dhcp.ClientDestOk`
 (RFC 2131 §3.1, §4.1, §4.3.2, §4.4.1–§4.4.4). -/
-theorem client_message_dest_rfc (B M V D W S : Type) (OFFERS OUT : Usize)
+theorem client_message_dest_rfc (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (kind : Kind) (offer : Dhcp.Message) (send : Send)
     (hknown : ∀ a, self.config.known_server = some a → Dhcp.hostAddress (u32Of a) = true)
@@ -366,7 +370,7 @@ theorem client_message_dest_rfc (B M V D W S : Type) (OFFERS OUT : Usize)
 
 /-- Every outgoing message built by `Client.message` satisfies `Dhcp.ClientSendShould`
 and `Dhcp.VendorClassShould` (RFC 2131 §3.5, §4.1, §4.2, §4.4.3, Table 5). -/
-theorem client_message_should_rfc (B M V D W S : Type) (OFFERS OUT : Usize)
+theorem client_message_should_rfc (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (kind : Kind) (offer : Dhcp.Message) (send : Send)
     (vals : Slice U8)
@@ -387,7 +391,7 @@ theorem client_message_should_rfc (B M V D W S : Type) (OFFERS OUT : Usize)
 /-- `Client.times` computes T1/T2/expiry satisfying `Dhcp.LeaseFrom` (the server's T1
 and T2 when in order, else the defaults, RFC 2131 §4.4.5) and `Dhcp.LeaseTimesShould 0`,
 or rejects exactly when no lease satisfies `Dhcp.LeaseFrom`. -/
-theorem client_times_rfc (B M V D W S : Type) (OFFERS OUT : Usize)
+theorem client_times_rfc (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (yiaddr : U32) (facts : Facts) (ack : Dhcp.Message)
     (hreq : self.request_at.val ≤ 2 ^ 62)
@@ -415,7 +419,7 @@ theorem client_times_rfc (B M V D W S : Type) (OFFERS OUT : Usize)
 /-- `Client.fuzz` preserves `Dhcp.LeaseFrom` and `Dhcp.LeaseTimesOk` of a lease whose
 timers are in order, and achieves `Dhcp.LeaseTimesShould` within the quarter-margin
 radius. -/
-theorem client_fuzz_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
+theorem client_fuzz_rfc (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (entInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (yiaddr : U32) (facts : Facts) (times : Times) (sentAt : Nat) (ack : Dhcp.Message)
@@ -437,7 +441,7 @@ theorem client_fuzz_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
     sentAt ack hbounded hfacts hfrom hok hshould0
 
 /-- `Client.schedule_retry` obeys RFC 2131 §4.1 `Dhcp.BackoffShould`. -/
-theorem client_backoff_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
+theorem client_backoff_rfc (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (entInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (hnow : self.now.val ≤ 2 ^ 62)
@@ -455,7 +459,7 @@ theorem client_backoff_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
 /-- `Client.schedule_retry` and `Client.new_transaction` (under `XidPolicy.Random`)
 jointly satisfy RFC 2131 §4.1 `Dhcp.ClientRandomMust` (`Dhcp.BackoffMust` and
 `Dhcp.XidMapMust`) when driven by a uniform 32-bit entropy source. -/
-theorem client_random_must_rfc (B M V D W S : Type) (OFFERS OUT : Usize)
+theorem client_random_must_rfc (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT)
     (hnow : self.now.val ≤ 2 ^ 62)
@@ -479,7 +483,7 @@ theorem client_random_must_rfc (B M V D W S : Type) (OFFERS OUT : Usize)
   DhcpEngineSend.client_random_must_spec asRef cl inst self hnow hent hpol
 
 /-- `Client.schedule_renewal` obeys RFC 2131 §4.4.5 `Dhcp.RenewWaitShould`. -/
-theorem client_renewal_wait_rfc (B M V D W S : Type) (OFFERS OUT : Usize)
+theorem client_renewal_wait_rfc (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (tg : U64)
     (hbound : self.now.val + max ((tg.val - self.now.val) / 2) 60000 ≤ U64.max) :
@@ -493,7 +497,7 @@ theorem client_renewal_wait_rfc (B M V D W S : Type) (OFFERS OUT : Usize)
 
 /-- `Client.restart` obeys `Dhcp.StartDelayShould` (`delay = 0`) and
 `Dhcp.DeclineRestartShould` (`delay = 10000`). -/
-theorem client_restart_delay_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
+theorem client_restart_delay_rfc (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (entInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (hnow : self.now.val + 20000 ≤ U64.max)
@@ -515,7 +519,7 @@ theorem client_restart_delay_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
 for ANY client state refining `s`, whatever timer `t` `Client.timer` chooses,
 the corresponding event at `self.now` obeys `Dhcp.ClientExpiryMust s` because an
 expired lease forces `Timer.Expire` above every other timer. -/
-theorem client_expiry_must_rfc (B M V D W S : Type) (OFFERS OUT : Usize)
+theorem client_expiry_must_rfc (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (s : Dhcp.ClientState) (offer : Dhcp.Message) (t : Timer)
     (href : clientRefines inst self s)
@@ -535,7 +539,7 @@ theorem client_expiry_must_rfc (B M V D W S : Type) (OFFERS OUT : Usize)
 
 /-- `Client.tick` on an expiring lease transitions to `Init`, clears `lease`, emits
 `StopAddress`, preserves `clientRefines`, and witnesses `Dhcp.ClientStep` (`.expire`). -/
-theorem client_tick_expire_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
+theorem client_tick_expire_rfc (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E) (elapsed : U64)
     (l : Lease B) (exp : U64) (xs : List (Output B))
@@ -564,7 +568,7 @@ theorem client_tick_expire_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
 request to `l.server`, preserves `clientRefines`, and satisfies `Dhcp.ClientStep`
 (`.timeT1`), `Dhcp.ClientTimersMust`, `Dhcp.ClientSendMust`, and `Dhcp.ClientDestOk`
 on the engine's actual emitted `send`. -/
-theorem client_fire_renew_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
+theorem client_fire_renew_rfc (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (l : Lease B) (t1 : U64) (xs : List (Output B))
@@ -605,7 +609,7 @@ theorem client_fire_renew_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
 request, preserves `clientRefines`, and satisfies `Dhcp.ClientStep` (`.timeT2`),
 `Dhcp.ClientTimersMust`, `Dhcp.ClientSendMust`, and `Dhcp.ClientDestOk` on the
 engine's actual emitted `send`. -/
-theorem client_fire_rebind_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
+theorem client_fire_rebind_rfc (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (l : Lease B) (t2 : U64) (xs : List (Output B))
@@ -644,7 +648,7 @@ theorem client_fire_rebind_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
 /-- `Client.input` on a matching `DHCPNAK` transitions to `Init`, drops `lease`/
 `chosen`/`remembered`, preserves `clientRefines`, and witnesses `Dhcp.ClientStep`
 (`.recv` NAK). -/
-theorem client_input_nak_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
+theorem client_input_nak_rfc (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (message : Received B) (sl : Slice U8) (xs : List (Output B))
@@ -685,7 +689,7 @@ theorem client_input_nak_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
 /-- `Client.probe` with `ProbeResult.Clear` binds the candidate lease to `Bound`,
 queues `Initialized` + `AnnounceAddress`, preserves `clientRefines`, and witnesses
 `Dhcp.ClientStep` (`.recv` ACK) and `Dhcp.ClientAnnounceShould`. -/
-theorem client_probe_clear_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
+theorem client_probe_clear_rfc (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (cand : Lease B) (xs : List (Output B))
@@ -728,7 +732,7 @@ theorem client_probe_clear_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
 10 s (`Dhcp.DeclineRestartShould`), preserves `clientRefines`, and satisfies
 `Dhcp.ClientStep` (`ackDecline`), `Dhcp.ClientSendMust`, and `Dhcp.ClientDestOk` on
 the engine's actual emitted `send`. -/
-theorem client_probe_in_use_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
+theorem client_probe_in_use_rfc (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (cand : Lease B) (xs : List (Output B))
@@ -781,7 +785,7 @@ theorem client_probe_in_use_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
 lease, emits `StopAddress`, preserves `clientRefines`, and satisfies `Dhcp.ClientStep`
 (`.release`), `Dhcp.ClientSendMust`, and `Dhcp.ClientDestOk` on the engine's actual
 emitted `send`. -/
-theorem client_command_release_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
+theorem client_command_release_rfc (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (l : Lease B) (xs : List (Output B))
@@ -826,7 +830,7 @@ theorem client_command_release_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
 `Stopped` to `Informing`, sends `DHCPINFORM`, preserves `clientRefines`, and satisfies
 `Dhcp.ClientStep` (`.startInform`), `Dhcp.ClientSendMust`, and `Dhcp.ClientDestOk` on
 the engine's actual emitted `send`. -/
-theorem client_command_inform_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
+theorem client_command_inform_rfc (OFFERS OUT : Usize)
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (addr : U32) (xs : List (Output B))
@@ -865,5 +869,7 @@ theorem client_command_inform_rfc (B E M V D W S : Type) (OFFERS OUT : Usize)
         (specSendDest send) :=
   DhcpEngineClient.command_inform_spec asRef cl inst EInst self entropy addr xs
     hq hOUT hlen vals hknown hn he htries hp hl hc hhost w hw hbj s href
+
+end ClientRfc
 
 end DhcpEngineRfc

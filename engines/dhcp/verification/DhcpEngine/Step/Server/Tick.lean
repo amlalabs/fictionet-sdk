@@ -17,6 +17,8 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep DhcpServerSound D
 
 namespace DhcpServerTick
 
+variable {M B O D J : Type}
+
 /-! ## Lists of rows with distinct addresses -/
 
 theorem eq_of_pairwise_ne {α β : Type} (f : α → β) {l : List α}
@@ -59,7 +61,7 @@ theorem find?_address {α : Type} (addr : α → U32) {l : List α}
 
 /-- `tick` either refuses, changing nothing, or moves the clock to `now`
 and compacts the offers and the declined rows. -/
-theorem tick_inv {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem tick_inv (inst : server.Memory M B O D J) (s : server.Server M B O D J)
     (ms : U64) (b : Bool) (s' : server.Server M B O D J)
     (h : server.Server.tick inst s ms = ok (b, s')) :
     (b = false ∧ s' = s) ∨
@@ -113,7 +115,7 @@ theorem tick_inv {M B O D J : Type} (inst : server.Memory M B O D J) (s : server
       by simpa using hyv, hof, hdo, hde, hdd, h.2.symm⟩
 
 /-- A refused tick changes nothing. -/
-theorem tick_false {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem tick_false (inst : server.Memory M B O D J) (s : server.Server M B O D J)
     (ms : U64) (s' : server.Server M B O D J)
     (h : server.Server.tick inst s ms = ok (false, s')) : s' = s := by
   rcases tick_inv inst s ms false s' h with ⟨-, h⟩ | ⟨h, -⟩
@@ -122,22 +124,22 @@ theorem tick_false {M B O D J : Type} (inst : server.Memory M B O D J) (s : serv
 
 /-! ## The spec's view of the tables -/
 
-theorem dbOf_binding {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem dbOf_binding (inst : server.Memory M B O D J) (s : server.Server M B O D J)
     (k : Dhcp.ClientKey) :
     (dbOf inst s).binding k =
       ((rowsOf inst s).find? (fun b => scopedOf s.config.pools.val b.pool b.key == k)).map
         bindingOf := rfl
 
-theorem dbOf_unavailable {M B O D J : Type} (inst : server.Memory M B O D J)
+theorem dbOf_unavailable (inst : server.Memory M B O D J)
     (s : server.Server M B O D J) (a : Dhcp.IPv4) :
     (dbOf inst s).unavailable a ↔ ∃ d ∈ declinedOf inst s, ip d.address = a := Iff.rfl
 
-theorem dbOf_declinedAt {M B O D J : Type} (inst : server.Memory M B O D J)
+theorem dbOf_declinedAt (inst : server.Memory M B O D J)
     (s : server.Server M B O D J) (a : Dhcp.IPv4) :
     (dbOf inst s).declinedAt a =
       ((declinedOf inst s).find? (fun d => ip d.address == a)).map (fun d => d.at_s.val) := rfl
 
-theorem dbOf_offered {M B O D J : Type} (inst : server.Memory M B O D J)
+theorem dbOf_offered (inst : server.Memory M B O D J)
     (s : server.Server M B O D J) (a : Dhcp.IPv4) :
     (dbOf inst s).offered a =
       ((offersOf inst s).find? (fun o => ip o.address == a)).map
@@ -156,7 +158,7 @@ theorem RowOk.mono {config : server.config.Config} {now now' : Nat} {b : server.
 
 /-! ## The contract -/
 
-theorem tick_contract {M B O D J : Type} (inst : server.Memory M B O D J) : TickContract inst := by
+theorem tick_contract (inst : server.Memory M B O D J) : TickContract inst := by
   intro config s ms s' laws hinv h
   have hcfg := hinv.cfg
   subst hcfg

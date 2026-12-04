@@ -33,6 +33,8 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerVendor
 
 namespace DhcpServerVendorRun
 
+variable {M B O D J : Type}
+
 /-- RFC 2132 §9.13's vendor-specific information in a reply to `req`:
 option `c` is one RFC 2132 does not define, and the configuration has a
 value of `c` for the vendor class the request names. -/
@@ -55,7 +57,7 @@ def VendorShould (config : server.config.Config) (r : Dhcp.ServerRunStep) : Prop
   | _ => True
 
 /-- Every state of a run from `Server::new` keeps the invariant. -/
-theorem inv_at {M B O D J : Type} (inst : server.Memory M B O D J) (laws : Laws inst)
+theorem inv_at (inst : server.Memory M B O D J) (laws : Laws inst)
     (config : server.config.Config) (arenas : server.Arenas M B O D J) (now : U64)
     (restored : server.Restored) (s0 : server.Server M B O D J)
     (hs0 : server.Server.new inst config arenas now restored = ok (some s0))
@@ -71,7 +73,7 @@ theorem inv_at {M B O D J : Type} (inst : server.Memory M B O D J) (laws : Laws 
 
 /-- A reply step from a state the invariant holds in meets the vendor
 SHOULDs. -/
-theorem step_vendor {M B O D J : Type} (inst : server.Memory M B O D J)
+theorem step_vendor (inst : server.Memory M B O D J)
     (config : server.config.Config) (s : server.Server M B O D J) (hI : Inv inst config s)
     (r : Dhcp.ServerRunStep) (hrun : Dhcp.ServerRunStepOk (selfOf config) (specCfg config) r)
     (hdb : r.db = dbOf inst s) : VendorShould config r := by
@@ -109,7 +111,7 @@ theorem step_vendor {M B O D J : Type} (inst : server.Memory M B O D J)
 
 /-- The vendor SHOULDs at every call of every run of the server from
 `Server::new`. -/
-theorem vendor_at {M B O D J : Type} (inst : server.Memory M B O D J) (laws : Laws inst)
+theorem vendor_at (inst : server.Memory M B O D J) (laws : Laws inst)
     (config : server.config.Config) (arenas : server.Arenas M B O D J) (now : U64)
     (restored : server.Restored) (s0 : server.Server M B O D J)
     (hs0 : server.Server.new inst config arenas now restored = ok (some s0))
@@ -127,7 +129,7 @@ theorem vendor_at {M B O D J : Type} (inst : server.Memory M B O D J) (laws : La
 
 /-- The vendor SHOULDs at every step of the trace of every run of the
 server from `Server::new`. -/
-theorem vendor_trace {M B O D J : Type} (inst : server.Memory M B O D J) (laws : Laws inst)
+theorem vendor_trace (inst : server.Memory M B O D J) (laws : Laws inst)
     (config : server.config.Config) (arenas : server.Arenas M B O D J) (now : U64)
     (restored : server.Restored) (s0 : server.Server M B O D J)
     (hs0 : server.Server.new inst config arenas now restored = ok (some s0))

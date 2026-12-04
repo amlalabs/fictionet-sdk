@@ -24,6 +24,8 @@ open DhcpServerView DhcpServerInv DhcpServerRun DhcpServerStep
 
 namespace DhcpServerTotal
 
+variable {M B O D J : Type}
+
 /-- `Request::read` returns on every payload, into every joined-value arena
 of at least `JOINED_BYTES` octets. -/
 theorem read_total (payload arena : Slice U8) (hroom : 196521 ≤ arena.val.length) :
@@ -48,7 +50,7 @@ theorem read_total (payload arena : Slice U8) (hroom : 196521 ≤ arena.val.leng
   exact ⟨_, rfl⟩
 
 /-- `receive` returns from every invariant state. -/
-theorem receive_total {M B O D J : Type} (inst : server.Memory M B O D J) (laws : Laws inst)
+theorem receive_total (inst : server.Memory M B O D J) (laws : Laws inst)
     (config : server.config.Config) (s : server.Server M B O D J) (hinv : Inv inst config s)
     (payload : Slice U8) (iface : U32) (out : Slice U8) :
     ∃ x, server.Server.receive inst s payload iface out = ok x := by
@@ -103,7 +105,7 @@ theorem receive_total {M B O D J : Type} (inst : server.Memory M B O D J) (laws 
     | Nak => exact ⟨_, rfl⟩
 
 /-- Every call from every invariant state returns. -/
-theorem call_total {M B O D J : Type} (inst : server.Memory M B O D J) (laws : Laws inst)
+theorem call_total (inst : server.Memory M B O D J) (laws : Laws inst)
     (config : server.config.Config) (s : server.Server M B O D J) (hinv : Inv inst config s) :
     (∀ ms, ∃ r, server.Server.tick inst s ms = ok r) ∧
     (∀ payload iface out, ∃ r, server.Server.receive inst s payload iface out = ok r) :=
@@ -113,7 +115,7 @@ theorem call_total {M B O D J : Type} (inst : server.Memory M B O D J) (laws : L
 /-- The server never panics: from every state a run from `Server::new`
 reaches, on every configuration it accepts and every lawful memory, every
 `tick` and every `receive` returns. -/
-theorem server_never_panics {M B O D J : Type} (inst : server.Memory M B O D J) :
+theorem server_never_panics (inst : server.Memory M B O D J) :
     NeverPanics inst := by
   intro hb ho hd hj config arenas now restored s0 hs0 n st call ans hst hcalls
   have laws : Laws inst := ⟨hb, ho, hd, hj⟩

@@ -32,6 +32,8 @@ macro_rules
 
 namespace DhcpServerTotalGrant
 
+variable {M B O D J : Type}
+
 theorem nge {ty : UScalarTy} {a b : UScalar ty} (h : ¬ a ≥ b) : a.val < b.val := by
   have : ¬ b.val ≤ a.val := fun h' => h ((UScalar.le_equiv _ _).2 h')
   omega
@@ -286,7 +288,7 @@ theorem grant_total {c p k r j m out} (h : Prem c p k r j m out) (prm : server.P
     simp only [hdst, bind_ok]
     exact ⟨_, rfl⟩
 
-theorem nak_total {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+theorem nak_total (inst : server.Memory M B O D J) (s : server.Server M B O D J)
     {p k r j m out} (h : Prem s.config p k r j m out)
     (hj : inst.coreconvertAsRefSelf_JoinedSliceU8Inst.as_ref s.arenas.joined = ok j) :
     ∃ x, server.acknowledge.Server.nak inst s r p out = ok x := by

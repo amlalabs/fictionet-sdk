@@ -21,6 +21,8 @@ open DhcpEngineRfc DhcpServerCheck
 
 namespace DhcpServerBothCheck
 
+variable {M B O D J : Type}
+
 /-! ## The offer without timers and the offer with them -/
 
 /-- The options of the offer: the message type, the server identifier
@@ -213,7 +215,7 @@ theorem mut_octets :
 
 /-- The mutant: a `receive` that answers every datagram with the offer
 without timers, changing nothing. -/
-def mutReceive {M B O D J : Type} (_inst : server.Memory M B O D J) (s : server.Server M B O D J)
+def mutReceive (_inst : server.Memory M B O D J) (s : server.Server M B O D J)
     (_payload : Slice U8) (_iface : U32) (_out : Slice U8) :
     Result (server.Outcome × server.Server M B O D J × Slice U8) :=
   ok (.Reply 260#usize DhcpServerSendCheck.dest0, s, mutWire)

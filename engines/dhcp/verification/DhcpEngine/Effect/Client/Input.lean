@@ -6,11 +6,13 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 
 namespace DhcpEngineClient
 
+variable {B E M V D W S : Type}
+
 /-! ## Receive state-machine steps (`Client.input`, `Client.receive`) -/
 
 /-- `Client.input` discards any message whose `xid` does not match `self.xid`
 (RFC 2131 §4.4.1, §4.4.5, `ClientStep.discard` / `ClientStep.selectingDiscard`). -/
-theorem input_wrong_xid_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
+theorem input_wrong_xid_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (message : Received B) (hne : message.reading.header.xid ≠ self.xid) :
@@ -21,7 +23,7 @@ theorem input_wrong_xid_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
 /-- `Client.input` in `Bound`, `Informed`, `Init`, `InitReboot`, or `Stopped`
 leaves protocol state unchanged (only `index` and `scratch` may update) and
 witnesses `Dhcp.ClientStep.discard` (RFC 2131 Figure 5). -/
-theorem input_discard_phase_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
+theorem input_discard_phase_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (message : Received B) (sl : Slice U8)
@@ -65,7 +67,7 @@ theorem input_discard_phase_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
 /-- `Client.input` on a matching `DHCPNAK` in `Requesting`, `Rebooting`, `Renewing`, or `Rebinding`
 transitions to `Init`, clears `lease`/`chosen`/`remembered`/`offers`, sets `reboot_rejected`
 in `Rebooting`, emits `StopAddress` if bound, and witnesses `Dhcp.ClientStep.nak` (RFC 2131 §3.1, §3.2, Figure 5). -/
-theorem input_nak_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
+theorem input_nak_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (message : Received B) (sl : Slice U8) (xs : List (Output B))
@@ -194,7 +196,7 @@ theorem input_nak_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
 transitions to `Phase.Bound`, queues `Notice.Initialized` and `Output.AnnounceAddress`
 (`ClientAnnounceShould`), preserves `ClientRefines`, and witnesses `Dhcp.ClientStep.ackBound`
 (RFC 2131 §3.1, §4.4.1). -/
-theorem probe_clear_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
+theorem probe_clear_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (cand : Lease B) (xs : List (Output B))
@@ -316,7 +318,7 @@ theorem probe_clear_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
 restarts in `Phase.Init` after at least 10 seconds (`DeclineRestartShould`), preserves
 `ClientRefines`, and satisfies `Dhcp.ClientStep.ackDecline`, `Dhcp.ClientSendMust`, and
 `Dhcp.ClientDestOk` on the engine's actual emitted `send` (RFC 2131 §3.1 step 5, §3.2 step 3, §4.4.1). -/
-theorem probe_in_use_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
+theorem probe_in_use_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (cand : Lease B) (xs : List (Output B))
@@ -431,7 +433,7 @@ theorem probe_in_use_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
 drops `lease`, moves to `Stopped`, emits `StopAddress`, preserves `ClientRefines`, and satisfies
 `Dhcp.ClientStep.release`, `Dhcp.ClientSendMust`, and `Dhcp.ClientDestOk` on the engine's actual
 emitted `send` (RFC 2131 §3.1 step 6, §4.4.6). -/
-theorem command_release_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
+theorem command_release_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (l : Lease B) (xs : List (Output B))
@@ -542,7 +544,7 @@ private theorem u64_1_sub_1 : 1#u64 - 1#u64 = ok 0#u64 := by
 transitions to `Informing`, sends `DHCPINFORM`, schedules retry, preserves `ClientRefines`, and
 satisfies `Dhcp.ClientStep.inform`, `Dhcp.ClientSendMust`, and `Dhcp.ClientDestOk` on the engine's
 actual emitted `send` (RFC 2131 §4.4.3). -/
-theorem command_inform_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
+theorem command_inform_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (addr : U32) (xs : List (Output B))

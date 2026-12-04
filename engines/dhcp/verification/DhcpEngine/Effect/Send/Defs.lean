@@ -17,6 +17,8 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 
 namespace DhcpEngineSend
 
+variable {B M V D W S : Type _}
+
 /-! ## Scalar and byte conversions -/
 
 /-- Convert a translated Rust `u8` to the RFC spec's `UInt8`. -/
@@ -147,7 +149,7 @@ def selectDest (tries : U64) (known_tried : Bool) (discover_destination : U32) :
 
 /-- Map an engine `Kind` (plus the client state and, for `Select`, the chosen
 DHCPOFFER message) to the spec's `Dhcp.ClientSend`. -/
-def kindToClientSend {B M V D W S : Type _} {OFFERS OUT : Usize}
+def kindToClientSend {OFFERS OUT : Usize}
     (self : Client B M V D W S OFFERS OUT) (offer : Dhcp.Message) : Kind → Dhcp.ClientSend
   | .Discover => .discover (u32Of (knownDest self.known_tried self.config.known_server))
   | .Select _ _ _ =>
@@ -171,7 +173,7 @@ def needsBroadcastFor (cfg : ClientConfig) : Kind → Bool
   | .Renew .. | .Rebind _ | .Inform _ | .Decline .. | .Release .. => false
 
 /-- Exact `Send` structure produced by `Client.message` given elapsed `secs`. -/
-def expectedSend {B M V D W S : Type _} {OFFERS OUT : Usize}
+def expectedSend {OFFERS OUT : Usize}
     (self : Client B M V D W S OFFERS OUT) (secs : U16) : Kind → Send
   | .Discover =>
     let dst := knownDest self.known_tried self.config.known_server
@@ -471,7 +473,7 @@ theorem lease_request_sound_spec (lease : Option fictionet_engine_dhcp.Duration)
 
 /-- `Client.known_or_broadcast` returns the configured server or `BROADCAST`. -/
 theorem known_or_broadcast_spec
-    {B M V D W S : Type _} {OFFERS OUT : Usize}
+     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
     (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) :

@@ -40,6 +40,8 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 
 namespace DhcpServerView
 
+variable {M B O D J : Type}
+
 /-! ## Octets and addresses -/
 
 /-- A translated octet as the spec's. -/
@@ -178,7 +180,7 @@ def bindingOf (b : server.Binding) : Dhcp.Binding where
     | .Live => false
 
 /-- The server's tables as the spec's `Dhcp.ServerDb`. -/
-def dbOf {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J) :
+def dbOf (inst : server.Memory M B O D J) (s : server.Server M B O D J) :
     Dhcp.ServerDb where
   binding := fun k =>
     (((viewOf inst.coreconvertAsRefSelf_BindingsSliceBindingInst s.arenas.bindings).take
@@ -196,7 +198,7 @@ def dbOf {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server 
         s.declined_len.val).find? (fun d => ip d.address == a)).map (fun d => d.at_s.val)
 
 /-- The clock in whole seconds. -/
-def nowOf {M B O D J : Type} (s : server.Server M B O D J) : Nat := s.now_ms.val / 1000
+def nowOf (s : server.Server M B O D J) : Nat := s.now_ms.val / 1000
 
 /-! ## Messages -/
 
@@ -264,7 +266,7 @@ address and one per declined address outside the pools (RFC 2131 section
 4.3.3: "the client
 has discovered through some other means that the suggested network
 address is already in use"; this server never suggested it). -/
-def MsgRefusal {M B O D J : Type} (inst : server.Memory M B O D J) (config : server.config.Config)
+def MsgRefusal (inst : server.Memory M B O D J) (config : server.config.Config)
     (s : server.Server M B O D J) (m : Dhcp.Message) : Prop :=
   (m.op = .bootRequest ∧ m.msgType = some .inform ∧
     ∃ id, m.opts 61 = some id ∧ config.client_id_bytes_max.val < id.length) ∨
@@ -281,7 +283,7 @@ def MsgRefusal {M B O D J : Type} (inst : server.Memory M B O D J) (config : ser
 of a server on `config`: the buffer is under 548 octets; the spec reads no
 DHCP message in the payload, or reads one whose 'op' is against its type
 (RFC 2131 section 3); or a method refuses the message (`MsgRefusal`). -/
-def Refusal {M B O D J : Type} (inst : server.Memory M B O D J) (config : server.config.Config)
+def Refusal (inst : server.Memory M B O D J) (config : server.config.Config)
     (s : server.Server M B O D J) (payload out : Slice U8) : Prop :=
   out.val.length < 548 ∨
   (∃ e, Dhcp.decode (octs payload.val) = .error e) ∨
@@ -303,7 +305,7 @@ inductive Returned where
   | received (o : server.Outcome) (out : Slice U8)
 
 /-- Call `c` on state `s` returns `a` and state `s'`. -/
-def Called {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+def Called (inst : server.Memory M B O D J) (s : server.Server M B O D J)
     (c : Call) (a : Returned) (s' : server.Server M B O D J) : Prop :=
   match c, a with
   | .tick ms, .ticked done => server.Server.tick inst s ms = ok (done, s')
@@ -313,7 +315,7 @@ def Called {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Serve
 
 /-- The spec step a call makes, none for a call that changed nothing (a
 refused tick or datagram). -/
-def stepOf {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J)
+def stepOf (inst : server.Memory M B O D J) (s : server.Server M B O D J)
     (c : Call) (a : Returned) (s' : server.Server M B O D J) : Option Dhcp.ServerRunStep :=
   match c, a with
   | .tick _, .ticked true => some ⟨nowOf s', dbOf inst s, .tick, dbOf inst s'⟩
@@ -326,14 +328,14 @@ def stepOf {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Serve
   | _, _ => none
 
 /-- The spec trace of the first `n` calls of a run. -/
-def traceOf {M B O D J : Type} (inst : server.Memory M B O D J) (st : Nat → server.Server M B O D J)
+def traceOf (inst : server.Memory M B O D J) (st : Nat → server.Server M B O D J)
     (call : Nat → Call) (ans : Nat → Returned) (n : Nat) : List Dhcp.ServerRunStep :=
   (List.range n).filterMap (fun i => stepOf inst (st i) (call i) (ans i) (st (i + 1)))
 
 /-- The top theorem's statement: every run of the translated server from
 its constructor, every configuration, makes a trace `Dhcp.ServerRunOk`
 allows, and refuses a datagram only for a `Refusal`. -/
-def MeetsRfc {M B O D J : Type} (inst : server.Memory M B O D J) : Prop :=
+def MeetsRfc (inst : server.Memory M B O D J) : Prop :=
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
       inst.coreconvertAsMutSelf_BindingsSliceBindingInst →
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOfferInst
@@ -355,7 +357,7 @@ def MeetsRfc {M B O D J : Type} (inst : server.Memory M B O D J) : Prop :=
 constructor reaches, on every configuration and every lawful memory, every
 `tick` and every `receive` returns (`ok`; the translation's `fail` is a Rust
 panic). -/
-def NeverPanics {M B O D J : Type} (inst : server.Memory M B O D J) : Prop :=
+def NeverPanics (inst : server.Memory M B O D J) : Prop :=
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
       inst.coreconvertAsMutSelf_BindingsSliceBindingInst →
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOfferInst

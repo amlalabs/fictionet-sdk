@@ -5,6 +5,8 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 
 namespace DhcpEngineSend
 
+variable {B E M V D W S : Type _}
+
 /-! ## Retransmission backoff (`retry_center`, `draw`, `Client.schedule_retry`) -/
 
 private theorem pow2_ge_16_of_ge_4 {k : Nat} (hk : 4 ≤ k) : 16 ≤ 2 ^ k := by
@@ -76,7 +78,7 @@ private theorem u64_div_ok (a b : U64) (hb : b.val ≠ 0) :
 /-- `Client.schedule_retry` sets `next_at` to a timestamp obeying RFC 2131 §4.1
 `Dhcp.BackoffShould` (4 s doubled up to 64 s, randomized by ±1 s). -/
 theorem schedule_retry_backoff
-    {B E M V D W S : Type _} {OFFERS OUT : Usize}
+     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
     (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
     (EntropyInst : Entropy E)
@@ -126,7 +128,7 @@ theorem schedule_retry_backoff
 
 /-- Exact delay computed by `Client.schedule_retry`: `min (4000 * 2^attempt) 64000 - 1000 + min x 2000`. -/
 theorem schedule_retry_exact
-    {B E M V D W S : Type _} {OFFERS OUT : Usize}
+     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
     (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
     (EntropyInst : Entropy E)
@@ -213,7 +215,7 @@ private theorem target_min_eq (k : Nat) :
 jointly satisfy RFC 2131 §4.1 `Dhcp.ClientRandomMust` (`Dhcp.BackoffMust` and
 `Dhcp.XidMapMust`) when driven by a uniform 32-bit entropy source. -/
 theorem client_random_must_spec
-    {B M V D W S : Type _} {OFFERS OUT : Usize}
+     {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8))
     (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT)
@@ -338,7 +340,7 @@ theorem client_random_must_spec
 
 /-- `Client.schedule_renewal` with `target = none` clears `next_at`. -/
 theorem schedule_renewal_none
-    {B M V D W S : Type _} {OFFERS OUT : Usize}
+     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
     (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) :
@@ -349,7 +351,7 @@ theorem schedule_renewal_none
 retransmission at `now + max ((tg - now) / 2) 60000`, satisfying RFC 2131 §4.4.5
 `Dhcp.RenewWaitShould`. -/
 theorem schedule_renewal_wait
-    {B M V D W S : Type _} {OFFERS OUT : Usize}
+     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
     (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (tg : U64)
@@ -408,7 +410,7 @@ theorem schedule_renewal_wait
 /-! ## Clearing offers and restarting (`Client.clear_offers`, `Client.restart`) -/
 
 private theorem clear_offers_loop_spec_aux
-    {B M V D W S : Type _} {OFFERS OUT : Usize} :
+     {OFFERS OUT : Usize} :
     ∀ (n : Nat) (self : Client B M V D W S OFFERS OUT) (i : Usize)
       (hi : i.val ≤ OFFERS.val),
       OFFERS.val - i.val = n →
@@ -459,7 +461,7 @@ private theorem clear_offers_loop_spec_aux
 /-- `Client.clear_offers` always succeeds, zeroes all offer slots and
 `offer_count`, and leaves every other field of `self` unchanged. -/
 theorem clear_offers_spec
-    {B M V D W S : Type _} {OFFERS OUT : Usize}
+     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
     (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) :
@@ -477,7 +479,7 @@ theorem clear_offers_spec
 /-- General specification of `Client.restart`: clears state to `Phase.Init` and
 schedules `next_at` in `[now + delay + 1000, now + delay + 10000]`. -/
 theorem restart_spec
-    {B E M V D W S : Type _} {OFFERS OUT : Usize}
+     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
     (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
     (EntropyInst : Entropy E)
@@ -543,7 +545,7 @@ theorem restart_spec
 `Client.decline`) meets `Dhcp.DeclineRestartShould` (RFC 2131 §3.1 step 5:
 at least 10 s after DHCPDECLINE). -/
 theorem restart_delay_should
-    {B E M V D W S : Type _} {OFFERS OUT : Usize}
+     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
     (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
     (EntropyInst : Entropy E)
@@ -579,7 +581,7 @@ theorem restart_delay_should
 
 /-- `Client.restart` with `delay = 0` meets `Dhcp.StartDelayShould`. -/
 theorem restart_start_delay_should
-    {B E M V D W S : Type _} {OFFERS OUT : Usize}
+     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
     (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
     (EntropyInst : Entropy E)
@@ -600,7 +602,7 @@ theorem restart_start_delay_should
 
 /-- `Client.restart` with `delay = 10000` meets `Dhcp.DeclineRestartShould`. -/
 theorem restart_decline_delay_should
-    {B E M V D W S : Type _} {OFFERS OUT : Usize}
+     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
     (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
     (EntropyInst : Entropy E)
@@ -626,7 +628,7 @@ theorem xidMap_id_must : Dhcp.XidMapMust id := fun _ _ h => h
 
 /-- Exact behavior of `Client.transaction_sequence`. -/
 theorem transaction_sequence_spec
-    {B M V D W S : Type _} {OFFERS OUT : Usize}
+     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
     (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) :
@@ -642,7 +644,7 @@ the first transaction when `last_xid = none`, or under `Random`/`Reuse`) or
 increments `last_xid` modulo 2^32 (under `Sequential` after the first), matching
 RFC 2131 §4.1 `Dhcp.XidMust id`. -/
 theorem new_transaction_spec
-    {B E M V D W S : Type _} {OFFERS OUT : Usize}
+     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
     (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
     (EntropyInst : Entropy E)
@@ -715,7 +717,7 @@ theorem new_transaction_spec
 the current `xid` modulo 2^32 (`Sequential`), or reuses the current `xid`
 (`Reuse`), matching RFC 2131 §4.1 `Dhcp.XidMust id`. -/
 theorem retransmission_xid_spec
-    {B E M V D W S : Type _} {OFFERS OUT : Usize}
+     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
     (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
     (EntropyInst : Entropy E)
@@ -744,7 +746,7 @@ theorem retransmission_xid_spec
 
 /-- `Client.retransmission_draws` returns `1` for `Random` and `0` otherwise. -/
 theorem retransmission_draws_spec
-    {B M V D W S : Type _} {OFFERS OUT : Usize}
+     {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
     (corecloneCloneInst : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) :

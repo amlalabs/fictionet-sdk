@@ -35,6 +35,8 @@ open DhcpServerView DhcpServerInv DhcpServerRun
 
 namespace DhcpServerShould
 
+variable {M B O D J : Type}
+
 /-! ## The orders of the selected values -/
 
 /-- The typed value of the selected value of code `c` (as
@@ -164,13 +166,13 @@ theorem order_of_reply {self : Dhcp.IPv4 → Prop} {cfg : Dhcp.ServerConfig} {rx
 
 /-- Address `a` has timed out at the call from `s` to `s'`: every offer row
 held for it in `s` is held until a moment at or before the clock of `s'`. -/
-def TimedOut {M B O D J : Type} (inst : server.Memory M B O D J) (s s' : server.Server M B O D J)
+def TimedOut (inst : server.Memory M B O D J) (s s' : server.Server M B O D J)
     (a : Dhcp.IPv4) : Prop :=
   ∀ o ∈ offersOf inst s, ip o.address = a → o.held_until_ms.val ≤ s'.now_ms.val
 
 /-- A `tick` that reports `true` keeps exactly the offers still held at the
 new clock. -/
-theorem tick_offers {M B O D J : Type} {inst : server.Memory M B O D J}
+theorem tick_offers {inst : server.Memory M B O D J}
     {config : server.config.Config} {s : server.Server M B O D J} {ms : U64}
     {s' : server.Server M B O D J} (laws : Laws inst) (hinv : Inv inst config s)
     (h : server.Server.tick inst s ms = ok (true, s')) :
@@ -192,7 +194,7 @@ theorem tick_offers {M B O D J : Type} {inst : server.Memory M B O D J}
 
 /-- RFC 2131 section 3.1 step 2: a `tick` that reports `true` lets go of
 every offer whose hold has ended. -/
-theorem reclaim_of_tick {M B O D J : Type} {inst : server.Memory M B O D J}
+theorem reclaim_of_tick {inst : server.Memory M B O D J}
     {config : server.config.Config} {s : server.Server M B O D J} {ms : U64}
     {s' : server.Server M B O D J} (laws : Laws inst) (hinv : Inv inst config s)
     (h : server.Server.tick inst s ms = ok (true, s')) :
@@ -216,7 +218,7 @@ theorem reclaim_of_tick {M B O D J : Type} {inst : server.Memory M B O D J}
 /-- What the first `n` calls of a run do for the SHOULDs: each `tick`
 reporting `true` lets go of the offers that timed out, and each reply keeps
 the orders of the selected values. -/
-def ShouldsOk {M B O D J : Type} (inst : server.Memory M B O D J) (config : server.config.Config)
+def ShouldsOk (inst : server.Memory M B O D J) (config : server.config.Config)
     (st : Nat → server.Server M B O D J) (call : Nat → Call) (ans : Nat → Returned) (n : Nat) :
     Prop :=
   ∀ i < n,
@@ -228,7 +230,7 @@ def ShouldsOk {M B O D J : Type} (inst : server.Memory M B O D J) (config : serv
 
 /-- The statement: every run of the translated server from its constructor,
 every configuration, meets the SHOULDs of `ShouldsOk`. -/
-def MeetsShoulds {M B O D J : Type} (inst : server.Memory M B O D J) : Prop :=
+def MeetsShoulds (inst : server.Memory M B O D J) : Prop :=
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_BindingsSliceBindingInst
       inst.coreconvertAsMutSelf_BindingsSliceBindingInst →
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OffersSliceOfferInst
@@ -245,7 +247,7 @@ def MeetsShoulds {M B O D J : Type} (inst : server.Memory M B O D J) : Prop :=
       ShouldsOk inst config st call ans n
 
 /-- Every run of the translated server meets the SHOULDs. -/
-theorem server_meets_shoulds {M B O D J : Type} (inst : server.Memory M B O D J) :
+theorem server_meets_shoulds (inst : server.Memory M B O D J) :
     MeetsShoulds inst := by
   intro hb ho hd hj config arenas now restored s0 hs0 n st call ans hst hcalls i hi
   have laws : Laws inst := ⟨hb, ho, hd, hj⟩

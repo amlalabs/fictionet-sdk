@@ -6,11 +6,13 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 
 namespace DhcpEngineClient
 
+variable {B E M V D W S : Type}
+
 /-! ## Timer priority and `Client.pump` -/
 
 /-- Whenever a lease has reached its expiry, `Client.timer` selects `Timer.Expire`
 above every other timer (RFC 2131 §3.7, §4.4.5, `ClientExpiryMust`). -/
-theorem timer_expire_priority {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem timer_expire_priority {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (l : Lease B) (exp : U64)
     (hl : self.lease = some l) (hexp : l.expires = some exp) (hdue : exp.val ≤ self.now.val) :
@@ -25,7 +27,7 @@ theorem timer_expire_priority {B M V D W S : Type} {OFFERS OUT : Usize}
 state refining `s`, whatever timer `t` `Client.timer` selects, the corresponding
 `Dhcp.ClientEvent` at `self.now` obeys `Dhcp.ClientExpiryMust s` (because an expired
 lease forces `Client.timer` to select `Timer.Expire`, never `Renew`/`Rebind`/`Retry`). -/
-theorem timer_expiry_must_spec {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem timer_expiry_must_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (s : Dhcp.ClientState) (offer : Dhcp.Message) (t : Timer)
     (href : ClientRefines inst self s)
@@ -63,7 +65,7 @@ theorem timer_expiry_must_spec {B M V D W S : Type} {OFFERS OUT : Usize}
 /-- In `Bound` before expiry, when `t1 ≤ now`, `Client.timer` selects `Timer.Renew`, T2 or not:
 BOUND moves to RENEWING at T1, and only RENEWING moves to REBINDING (RFC 2131 Figure 5,
 §4.4.5). -/
-theorem timer_renew_spec {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem timer_renew_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (l : Lease B) (t1 : U64)
     (hp : self.phase = Phase.Bound) (hl : self.lease = some l) (hc : self.candidate = none)
@@ -78,7 +80,7 @@ theorem timer_renew_spec {B M V D W S : Type} {OFFERS OUT : Usize}
   simp [hp, hle]
 
 /-- In `Renewing` before expiry, when `t2 ≤ now`, `Client.timer` selects `Timer.Rebind`. -/
-theorem timer_rebind_spec {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem timer_rebind_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (l : Lease B) (t2 : U64)
     (hp : self.phase = Phase.Renewing) (hl : self.lease = some l) (hc : self.candidate = none)
@@ -92,7 +94,7 @@ theorem timer_rebind_spec {B M V D W S : Type} {OFFERS OUT : Usize}
   simp [hp, hle]
 
 /-- In `Init` with no lease/candidate and `next_at ≤ now`, `Client.timer` selects `Timer.Start`. -/
-theorem timer_start_init_spec {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem timer_start_init_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (t : U64)
     (hp : self.phase = Phase.Init) (hl : self.lease = none) (hc : self.candidate = none)
@@ -106,7 +108,7 @@ theorem timer_start_init_spec {B M V D W S : Type} {OFFERS OUT : Usize}
   simp [hle]
 
 /-- In `InitReboot` with no lease/candidate and `next_at ≤ now`, `Client.timer` selects `Timer.Start`. -/
-theorem timer_start_reboot_spec {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem timer_start_reboot_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (t : U64)
     (hp : self.phase = Phase.InitReboot) (hl : self.lease = none) (hc : self.candidate = none)
@@ -121,7 +123,7 @@ theorem timer_start_reboot_spec {B M V D W S : Type} {OFFERS OUT : Usize}
 
 /-- `Client.broadcast_tried` outside REQUESTING: the exchange has broadcast once it fell back
 from the known server, or from its first message when no server is known (RFC 2131 §4.4.4). -/
-theorem broadcast_tried_spec {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem broadcast_tried_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (hp : self.phase ≠ Phase.Requesting) :
     Client.broadcast_tried asRef cl inst self =
@@ -132,7 +134,7 @@ theorem broadcast_tried_spec {B M V D W S : Type} {OFFERS OUT : Usize}
 /-- In `Informing` with no lease/candidate, at a retransmission moment (`next_at ≤ now`) when
 `started_at + 60000 ≤ now` and the exchange has broadcast (RFC 2131 §4.4.3 "60 seconds or 4
 tries", §4.4.4), `Client.timer` selects `Timer.GiveUp`. -/
-theorem timer_inform_give_up_time_spec {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem timer_inform_give_up_time_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT)
     (hp : self.phase = Phase.Informing) (hl : self.lease = none) (hc : self.candidate = none)
@@ -155,7 +157,7 @@ theorem timer_inform_give_up_time_spec {B M V D W S : Type} {OFFERS OUT : Usize}
   · simp [hle, hlim, hle2, h, broadcast_tried_spec asRef cl inst]
 
 /-- When no timer is due (`Client.timer = ok none`), `Client.fire` returns `ok (false, self)`. -/
-theorem fire_none {B E M V D W S : Type} {OFFERS OUT : Usize}
+theorem fire_none {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (ht : Client.timer asRef cl inst self = ok none) :
@@ -168,7 +170,7 @@ private theorem u8_3_sub_1 : 3#u8 - 1#u8 = ok 2#u8 := by
   rw [hz]; congr 1; apply UScalar.eq_of_val_eq; simpa using hzv
 
 /-- When no timer is due, `Client.pump` leaves `self` unchanged. -/
-theorem pump_idle {B E M V D W S : Type} {OFFERS OUT : Usize}
+theorem pump_idle {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (ht : Client.timer asRef cl inst self = ok none) :
@@ -183,7 +185,7 @@ theorem pump_idle {B E M V D W S : Type} {OFFERS OUT : Usize}
 
 /-- When `Client.fire` runs once from `self` to `self1` and `self1` has no due timer,
 `Client.pump` finishes in one round and returns `ok self1`. -/
-theorem pump_one {B E M V D W S : Type} {OFFERS OUT : Usize}
+theorem pump_one {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self self1 : Client B M V D W S OFFERS OUT) (entropy : E)
     (hf : Client.fire asRef cl inst EInst self entropy = ok (true, self1))
@@ -201,7 +203,7 @@ theorem pump_one {B E M V D W S : Type} {OFFERS OUT : Usize}
   simp only [h0, ↓reduceIte]
 
 /-- After `Client.restart` with `delay ≥ 0`, `Client.timer` is `none` because `next_at > now`. -/
-theorem timer_none_after_init {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem timer_none_after_init {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (t : U64)
     (hp : self.phase = Phase.Init) (hl : self.lease = none) (hc : self.candidate = none)
@@ -218,7 +220,7 @@ theorem timer_none_after_init {B M V D W S : Type} {OFFERS OUT : Usize}
 
 /-- `Client.fire` on an expired lease transitions to `Init`, clears `lease`/`candidate`/`chosen`,
 emits `Notice.StopAddress`, preserves `ClientRefines`, and witnesses `Dhcp.ClientStep.expire`. -/
-theorem fire_expire_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
+theorem fire_expire_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (l : Lease B) (exp : U64) (xs : List (Output B))
@@ -279,7 +281,7 @@ theorem fire_expire_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
 /-- `Client.tick` on an expiring lease immediately fires `Expire`, drops the lease,
 moves to `Phase.Init`, emits `Notice.StopAddress`, preserves `ClientRefines`, and
 witnesses `Dhcp.ClientStep.expire` (RFC 2131 §3.7, §4.4.5). -/
-theorem tick_expire_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
+theorem tick_expire_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E) (elapsed : U64)
     (l : Lease B) (exp : U64) (xs : List (Output B))
@@ -323,7 +325,7 @@ theorem tick_expire_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
 /-- `Client.select_xid` selects an 'xid' (RFC 2131 §4.1): the entropy word, or, when
 identifiers are sequential and the client selected one since it started, the next after
 that one. It records the 'xid' as the last selected and advances the entropy index. -/
-theorem select_xid_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
+theorem select_xid_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (he : self.entropy_index.val ≤ 2 ^ 62)
@@ -355,7 +357,7 @@ theorem select_xid_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
       exact ⟨U32.wrapping_add prev 1#u32, i1, rfl, by omega, Or.inr ⟨trivial, prev, rfl, rfl⟩⟩
 
 /-- `Client.new_transaction` picks a fresh `xid`, records `request_at := now`, `tries := 1`. -/
-theorem new_transaction_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
+theorem new_transaction_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (he : self.entropy_index.val ≤ 2 ^ 62)
@@ -379,7 +381,7 @@ theorem new_transaction_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
   simp only [bind_ok, uncurry_apply_pair]
 
 /-- `Client.schedule_renewal` computes `next_at` when `target = some tg`. -/
-theorem schedule_renewal_some_spec {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem schedule_renewal_some_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (tg : U64)
     (hn : self.now.val ≤ 2 ^ 62) (htg : tg.val ≤ self.now.val + 2 ^ 61) :
@@ -421,13 +423,13 @@ theorem schedule_renewal_some_spec {B M V D W S : Type} {OFFERS OUT : Usize}
     rw [ht, bind_ok]
     exact ⟨t, rfl, by omega⟩
 
-theorem schedule_renewal_none_spec {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem schedule_renewal_none_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) :
     Client.schedule_renewal asRef cl inst self none = ok { self with next_at := none } := by
   unfold Client.schedule_renewal; rfl
 
-theorem elapsed_ok {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem elapsed_ok {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) :
     ∃ s, Client.elapsed asRef cl inst self = ok s := by
@@ -445,7 +447,7 @@ theorem elapsed_ok {B M V D W S : Type} {OFFERS OUT : Usize}
     rw [hsecs, bind_ok]
     split <;> exact ⟨_, rfl⟩
 
-theorem message_ok {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem message_ok {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (kind : Kind) :
     ∃ send, Client.message asRef cl inst self kind = ok send := by
@@ -485,7 +487,7 @@ theorem message_ok {B M V D W S : Type} {OFFERS OUT : Usize}
       | Inform _ =>
         by_cases hd : self.discover_sent <;> simp [hd]
 
-theorem emit_spec {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem emit_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (kind : Kind) (xs : List (Output B))
     (hq : QueueProofs.Holds self.outputs xs) (hroom : xs.length < OUT.val) :
@@ -510,7 +512,7 @@ theorem emit_spec {B M V D W S : Type} {OFFERS OUT : Usize}
 
 /-- `Client.emit_selected` queues the message of `kind` with the 'xid' the client selected
 for it (RFC 2131 Table 5: DHCPDECLINE and DHCPRELEASE). -/
-theorem emit_selected_spec {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem emit_selected_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (kind : Kind) (xid : U32) (xs : List (Output B))
     (hq : QueueProofs.Holds self.outputs xs) (hroom : xs.length < OUT.val) :
@@ -537,7 +539,7 @@ theorem client_send_must_xid {htype : UInt8} {hw : Dhcp.Bytes} {s : Dhcp.ClientS
 /-- `Client.begin_renewal` (for both T1 renewal and T2 rebinding) transitions to
 `Renewing`/`Rebinding`, emits `Kind.Renew`/`Kind.Rebind` via `Client.message`, and
 schedules the next renewal retry. -/
-theorem begin_renewal_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
+theorem begin_renewal_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E) (rebinding : Bool)
     (l : Lease B) (xs : List (Output B))
@@ -691,7 +693,7 @@ theorem begin_renewal_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
 unicasts a `DHCPREQUEST` to `l.server`, preserves `ClientRefines`, and satisfies
 `Dhcp.ClientStep.renew`, `Dhcp.ClientTimersMust`, `Dhcp.ClientSendMust`, and
 `Dhcp.ClientDestOk` on the engine's actual emitted `send`. -/
-theorem fire_renew_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
+theorem fire_renew_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (l : Lease B) (t1 : U64) (xs : List (Output B))
@@ -764,7 +766,7 @@ theorem fire_renew_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
 broadcasts a `DHCPREQUEST` to `BROADCAST`, preserves `ClientRefines`, and satisfies
 `Dhcp.ClientStep.rebind`, `Dhcp.ClientTimersMust`, `Dhcp.ClientSendMust`, and
 `Dhcp.ClientDestOk` on the engine's actual emitted `send`. -/
-theorem fire_rebind_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
+theorem fire_rebind_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E)
     (l : Lease B) (t2 : U64) (xs : List (Output B))

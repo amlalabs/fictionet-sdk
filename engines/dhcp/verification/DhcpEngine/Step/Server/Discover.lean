@@ -7,9 +7,11 @@ open DhcpServerTableD DhcpServerOfferD DhcpServerRequestA DhcpServerShouldR Dhcp
 
 namespace DhcpServerDiscover
 
+variable {M B O D J : Type}
+
 /-- DHCPDISCOVER: `Server::discover` meets its contract, given the reply
 contract of `grant`. -/
-theorem discover_contract (hg : GrantContract) {M B O D J : Type} (inst : server.Memory M B O D J) :
+theorem discover_contract (hg : GrantContract) (inst : server.Memory M B O D J) :
     DiscoverContract inst := by
   intro config s r m iface out o s' out' hpre hk h
   obtain ⟨laws, inv, hreq, hroom, hkf, hrf⟩ := hpre

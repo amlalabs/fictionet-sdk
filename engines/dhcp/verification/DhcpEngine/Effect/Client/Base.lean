@@ -15,6 +15,8 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 
 namespace DhcpEngineClient
 
+variable {B E M V D W S : Type}
+
 /-! ## Spec conversions -/
 
 /-- Convert a translated `U8` to `UInt8`. -/
@@ -53,7 +55,7 @@ def leaseOf {B : Type} (l : Lease B) : Dhcp.Lease where
 
 /-- State refinement relation tying an engine `Client` to a spec `Dhcp.ClientState`.
 The client identifier is read from the configuration's values arena. -/
-def ClientRefines {B M V D W S : Type} {OFFERS OUT : Usize} (inst : Memory M V D W S)
+def ClientRefines {OFFERS OUT : Usize} (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (s : Dhcp.ClientState) : Prop :=
   s.phase = phaseOf self.phase ∧
   s.htype = ofU8 self.config.htype ∧
@@ -107,7 +109,7 @@ theorem limit_eq : LIMIT = ok 4611686018427387904#u64 := by
 
 theorem limit_val : (4611686018427387904#u64).val = 2 ^ 62 := by decide
 
-theorem within_spec {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem within_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) :
     Client.within asRef cl inst self =
@@ -117,7 +119,7 @@ theorem within_spec {B M V D W S : Type} {OFFERS OUT : Usize}
   unfold Client.within
   rw [limit_eq, bind_ok]
 
-theorem within_true {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem within_true {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT)
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
@@ -153,7 +155,7 @@ theorem reached_iff_ltT (now : U64) (target : Option U64) :
       have hlt : now.val < t.val := by omega
       simp [ht, hlt]
 
-theorem output_room_spec {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem output_room_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (xs : List (Output B))
     (hq : QueueProofs.Holds self.outputs xs)
@@ -170,7 +172,7 @@ theorem output_room_spec {B M V D W S : Type} {OFFERS OUT : Usize}
   have hle : n ≤ r := (UScalar.le_equiv _ _).2 (by omega)
   simp [hle]
 
-theorem push_spec {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem push_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (xs : List (Output B))
     (hq : QueueProofs.Holds self.outputs xs) (item : Output B)
@@ -183,7 +185,7 @@ theorem push_spec {B M V D W S : Type} {OFFERS OUT : Usize}
   · exact ⟨q', by rw [hp, bind_ok]; rfl, hq'⟩
   · omega
 
-theorem notice_spec {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem notice_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (xs : List (Output B))
     (hq : QueueProofs.Holds self.outputs xs) (n : Notice B)
@@ -204,7 +206,7 @@ theorem draw_spec {E : Type} (EInst : Entropy E) (entropy : E) (index upper : U6
       omega
     exact ⟨x, by simp [h], hle⟩
 
-theorem clear_offers_loop_spec {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem clear_offers_loop_spec {OFFERS OUT : Usize}
     (self : Client B M V D W S OFFERS OUT) (i : Usize) (hi : i.val ≤ OFFERS.val) :
     ∃ a, Client.clear_offers_loop self i = ok { self with offers := a } := by
   have hdec : ∀ k (self : Client B M V D W S OFFERS OUT) (i : Usize),
@@ -235,7 +237,7 @@ theorem clear_offers_loop_spec {B M V D W S : Type} {OFFERS OUT : Usize}
       exact ⟨a, ha⟩
   exact hdec (OFFERS.val - i.val) self i rfl hi
 
-theorem clear_offers_spec {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem clear_offers_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) :
     ∃ a, Client.clear_offers asRef cl inst self = ok { self with offer_count := 0#usize, offers := a } := by
@@ -243,7 +245,7 @@ theorem clear_offers_spec {B M V D W S : Type} {OFFERS OUT : Usize}
   obtain ⟨a, ha⟩ := clear_offers_loop_spec self 0#usize (by scalar_tac)
   exact ⟨a, by rw [ha, bind_ok]⟩
 
-theorem restart_spec {B E M V D W S : Type} {OFFERS OUT : Usize}
+theorem restart_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (EInst : Entropy E) (self : Client B M V D W S OFFERS OUT) (entropy : E) (delay : U64)
     (hn : self.now.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
@@ -357,12 +359,12 @@ theorem same_u8_spec (a b : Slice U8) :
 /-! ## Option lookup and `Client.identified` ↔ `Dhcp.ClientState.matches` -/
 
 /-- The scratch arena's laws. -/
-abbrev ScratchLawful {M V D W S : Type} (inst : Memory M V D W S) : Prop :=
+abbrev ScratchLawful (inst : Memory M V D W S) : Prop :=
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_ScratchSliceU8Inst
     inst.coreconvertAsMutSelf_ScratchSliceU8Inst
 
 /-- The values arena's laws. -/
-abbrev ValuesLawful {M V D W S : Type} (inst : Memory M V D W S) : Prop :=
+abbrev ValuesLawful (inst : Memory M V D W S) : Prop :=
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_ValuesSliceU8Inst
     inst.coreconvertAsMutSelf_ValuesSliceU8Inst
 
@@ -496,7 +498,7 @@ theorem identifier_is_spec (cfg : ClientConfig) (values x : Slice U8) :
 
 /-! ## Option lookup and `Client.identified` ↔ `Dhcp.ClientState.matches` -/
 
-theorem locate_spec {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem locate_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (message : Received B) (sl : Slice U8) (code : U8)
     (hasRef : asRef.as_ref message.payload = ok sl)
@@ -557,7 +559,7 @@ theorem locate_spec {B M V D W S : Type} {OFFERS OUT : Usize}
     | Held n => exact hmatch
     | NoRoom => exact hmatch
 
-theorem identified_spec {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem identified_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (message : Received B) (sl : Slice U8)
     (hasRef : asRef.as_ref message.payload = ok sl)
@@ -742,7 +744,7 @@ theorem identified_spec {B M V D W S : Type} {OFFERS OUT : Usize}
       exact (ofBytes_eq_iff id (sc'.val.take n.val)).symm
 
 /-- `Client.ack_for` matches `Dhcp.ClientState.requested`. -/
-theorem ack_for_spec {B M V D W S : Type} {OFFERS OUT : Usize}
+theorem ack_for_spec {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B) (inst : Memory M V D W S)
     (self : Client B M V D W S OFFERS OUT) (yiaddr : U32)
     (s : Dhcp.ClientState)

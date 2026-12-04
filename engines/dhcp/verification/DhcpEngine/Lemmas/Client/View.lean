@@ -49,6 +49,8 @@ open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes)
 
 namespace DhcpClientView
 
+variable {B M V D W S E : Type}
+
 /-- The items a queue holds, oldest first: under `QueueProofs.Holds q xs`,
 `xs`. -/
 def itemsOf {T : Type} {N : Usize} (q : fictionet_core.queue.Queue T N) : List T :=
@@ -449,7 +451,7 @@ cuts into stages (`StagesOf`, the way the code runs) whose trace
 `Dhcp.ClientRunOk` allows with the random words of the run and the strategy
 `pol`, which meets `Dhcp.ClientRandomMust`; after every call no deadline of
 the spec is overdue. -/
-def MeetsRfc {B M V D W S E : Type} {OFFERS OUT : Usize}
+def MeetsRfc {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
     (inst : Memory M V D W S) (EInst : Entropy E) : Prop :=
   Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_ScratchSliceU8Inst

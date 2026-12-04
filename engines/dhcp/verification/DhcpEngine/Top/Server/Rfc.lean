@@ -20,6 +20,8 @@ open fictionet_engine_dhcp fictionet_proto_dhcp
 
 namespace DhcpEngineRfc
 
+variable {M B O D J : Type}
+
 set_option quotPrecheck false
 
 /-! ## Octets and addresses (`DhcpServerView.oct`, `octs`, `ip`, `spanOf`, `durOf`) -/
@@ -272,7 +274,7 @@ theorem view_eq {X T : Type} (r : core.convert.AsRef X (Slice T)) (x : X) :
     DhcpServerView.viewOf r x = srvView r x := rfl
 
 /-- `dbOf` is `srvDb`. -/
-theorem db_eq {M B O D J : Type} (inst : server.Memory M B O D J) (s : server.Server M B O D J) :
+theorem db_eq (inst : server.Memory M B O D J) (s : server.Server M B O D J) :
     DhcpServerView.dbOf inst s = srvDb inst s := by
   rfl
 
