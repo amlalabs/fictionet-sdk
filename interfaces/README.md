@@ -6,6 +6,20 @@ directly: an engine defines no record of its own for what crosses a
 side, and no wrapper around one. When a record lacks something a layer
 needs to pass, the field goes in the record here.
 
+| Folder | Package | Boundary |
+|---|---|---|
+| `interfaces/frames` | `fictionet-interface-frames` | Ethernet frames between the link layer and what is under it |
+| `interfaces/packets` | `fictionet-interface-packets` | Packets with link facts between the link layer and IP |
+| `interfaces/datagrams` | `fictionet-interface-datagrams` | Datagrams with network facts between IP and TCP, UDP, and ICMP |
+| `interfaces/datagrams-with-ports` | `fictionet-interface-datagrams-with-ports` | Datagrams with ports between UDP and its users |
+| `interfaces/byte-stream` | `fictionet-interface-byte-stream` | Single byte stream between a provider and its reader |
+| `interfaces/streams` | `fictionet-interface-streams` | Multiple connections or streams between a transport and the layer above it |
+| `interfaces/sockets` | `fictionet-interface-sockets` | Commands and events between a socket layer and user code |
+
+Each crate has its Aeneas translation under `verification/`. Regenerate or
+verify with `CARGO_TARGET_DIR=<dir> cargo xtask aeneas interface-<name>` and
+`CARGO_TARGET_DIR=<dir> cargo xtask verify interface-<name>`.
+
 ## Records in an engine's types
 
 The records are generic: `Datagram<A, B, S, O>`, `IpSend<B, O>`, the

@@ -3,11 +3,19 @@
 Issues and pull requests are welcome. For a large change, open an issue first.
 Report security problems privately as described in [SECURITY.md](SECURITY.md).
 
-Use the Rust toolchain pinned in `rust-toolchain.toml`.
-Run tests with `cargo test -p <package> --all-features` and lint with
-`cargo clippy -p <package> --all-features --all-targets -- -D warnings`.
-Format with `cargo fmt -p <package>`.
-Build a package's documentation with `cargo doc -p <package> --no-deps`.
+## Checks
+
+Use the Rust toolchain pinned in `rust-toolchain.toml` and the Lean toolchain
+pinned in `lean-toolchain`.
+
+- Tests: `cargo test -p <package> --all-features`
+- Lints: `cargo clippy -p <package> --all-features --all-targets -- -D warnings`
+- Formatting: `cargo fmt -p <package>`
+- Documentation: `cargo doc -p <package> --no-deps`
+- Lean build: `lake build` (root `lakefile.lean`) or `lake build` inside a package folder
+- Translations: `CARGO_TARGET_DIR=<dir> cargo xtask aeneas --check`
+- Verification gate: `CARGO_TARGET_DIR=<dir> cargo xtask verify [<target>...]`
+- RFC quotes: `cargo xtask rfc-quotes`
 
 ## Lints
 
@@ -17,10 +25,10 @@ on every public item, and no unsafe code. `clippy.toml` limits a function to
 70 lines and seven arguments. A function that needs more is split into named
 steps, or its arguments become a struct.
 
-The exception is a crate under `engines/` whose refinement proof is in
-progress. It keeps its own `[lints.rust]` table until its top theorem is
-proved, because splitting a function changes its translation and breaks
-the proofs about it.
+The exception is a crate whose refinement proof is in progress (under
+`engines/`, `protocols/`, or `base/simd/`). It keeps its own `[lints.rust]` and
+`[lints.clippy]` tables until its top theorem is proved, because splitting a
+function changes its translation and breaks the proofs about it.
 
 The workspace lints allow, for every crate, each lint whose fix Aeneas cannot
 translate (`?` on an `Option`, say, which becomes an axiom); the list is in
@@ -32,14 +40,14 @@ translating the fix with the pinned Charon and Aeneas:
 |---|---|---|
 | `question_mark` | `?` on an `Option` | the `Try` axioms (`?` on a `Result` translates: fix those) |
 | `option_if_let_else`, `map_unwrap_or` | `Option::map_or`, `map_or_else` | axioms |
-| `manual_unwrap_or_default` | `Option::unwrap_or_default` | an axiom |
+| `manual_unwrap_or`, `manual_unwrap_or_default` | `Option::unwrap_or`, `Option::unwrap_or_default` | axioms |
 | `manual_ok_err` | `Result::ok` | an axiom |
 | `manual_range_contains` | `RangeInclusive::contains` | an axiom |
 | `manual_abs_diff` | `abs_diff` | an axiom |
 | `manual_bit_width` | `bit_width` | an axiom |
 | `checked_conversions`, `cast_possible_truncation`, `cast_possible_wrap`, `cast_sign_loss` | `TryFrom` between integers | an axiom |
 | `tuple_array_conversions` | `<[T; 2]>::from((a, b))` | an axiom |
-| `cast_lossless` (only `u64` to `i128`) | `From<u64> for i128` | an axiom: allow it on the function that needs it, with this reason; the other integer `From`s that core and codec use translate |
+| `cast_lossless` (only `u64` to `i128`) | `From<u64> for i128` | an axiom: allow it on the function that needs it, with this reason; the other integer `From`s that `base/core` and `base/codec` use translate |
 | `equatable_if_let` (only where it asks for `==` on an `Option`) | `==` on an `Option` | an axiom; where it asks for `==` on an enum, write `matches!` |
 | `redundant_closure`, `redundant_closure_for_method_calls` | a function path in place of a closure | fails: a function item as `FnOnce` is unimplemented |
 | `manual_map` (only where the closure returns a borrow, or maps a borrowed item to its copy or clone) | `Option::map` returning a borrow; then `Option::copied` or `Option::clone` | fails, or axioms; with an owned result it translates: fix those |
@@ -67,5 +75,6 @@ into a local before matching on it: a `matches!` on a field read through
 a borrow of a struct that holds a borrow stops Aeneas.
 
 Per-packet and per-record work allocates nothing: buffers come from the
-constructor. A benchmark of such an operation calls
-`Bench::steady_state`, which fails it when a call after the first allocates.
+constructor. A benchmark of such an operation calls `Bench::steady_state`
+(from `tools/bench/support`, `fictionet-bench-support`), which fails it when
+a call after the first allocates.

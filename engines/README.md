@@ -1,12 +1,33 @@
-Regenerate the whole source translations from the repository root:
+# Engines
+
+Eight protocol state machines with no I/O. Each engine pairs its Rust crate
+(`src/`, `tests/`, `benches/`) with a Lean verification package under
+`verification/`.
+
+| Folder | Package | Role |
+|---|---|---|
+| `engines/dhcp` | `fictionet-engine-dhcp` | DHCP client state machine for one interface |
+| `engines/dns` | `fictionet-engine-dns` | DNS stub resolver and primary server over UDP and TCP |
+| `engines/http1` | `fictionet-engine-http1` | HTTP/1 client or server connection over a byte stream |
+| `engines/http2` | `fictionet-engine-http2` | HTTP/2 client or server connection over a byte stream |
+| `engines/http3` | `fictionet-engine-http3` | HTTP/3 endpoint over a QUIC stream provider |
+| `engines/modbus` | `fictionet-engine-modbus` | Modbus TCP connection and transaction state |
+| `engines/mptcp` | `fictionet-engine-mptcp` | Multipath TCP mapping checks and subflow binding |
+| `engines/ssh` | `fictionet-engine-ssh` | SSH server transport, user authentication, and connection layers |
+
+## Commands
+
+Each crate translates to
+`engines/<name>/verification/generated/FictionetEngine<Name>.lean`:
 
 ```bash
-cargo xtask aeneas
+cargo test -p fictionet-engine-<name>
+CARGO_TARGET_DIR=<dir> cargo xtask aeneas engine-<name>
+CARGO_TARGET_DIR=<dir> cargo xtask aeneas --check engine-<name>
+CARGO_TARGET_DIR=<dir> cargo xtask verify engine-<name>
 ```
 
 Use `cargo xtask aeneas --check` to regenerate in a temporary directory and
 reject differences. `cargo xtask aeneas --help` documents the tool paths and
 environment variables. Every translator takes the shared translation lock.
-
-Each engine's Lean lives in `engines/<name>/verification`.
-Run `lake build` in an engine's `verification` folder after regeneration.
+Run `lake build` in `engines/<name>/verification/` after regeneration.
