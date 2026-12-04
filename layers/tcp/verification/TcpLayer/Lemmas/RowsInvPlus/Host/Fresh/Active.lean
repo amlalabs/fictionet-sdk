@@ -1,18 +1,39 @@
-import TcpLayer.Lemmas.Row.DeferredOrigin.Native
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import Endpoints
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
-import TcpLayer.Lemmas.RowsInvPlus
-import TcpLayer.Lemmas.RowsInvPlus.Kit
-import TcpLayer.Lemmas.RowsInvPlus.Steps
-import TcpLayer.Lemmas.Close.Pull.Step
-import TcpLayer.Lemmas.Timers.Deferred
-import TcpLayer.Lemmas.Timers.Reset
-import TcpLayer.Lemmas.Timers.Row.Deferred
-import TcpLayer.Lemmas.Timers.AuxRfc
-import TcpLayer.Lemmas.Handshake.StatusSet.RowStep
-import TcpLayer.Lemmas.Handshake.Open.Fresh.Active
-import TcpLayer.Lemmas.Row.Reads.Frame
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
+import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynSpec
+import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
+import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocFreshConn
+import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
+import TcpLayer.Lemmas.Handshake.Open.Fresh.Active.StepFreshOpenActiveWithEstimator
+import TcpLayer.Lemmas.Handshake.Open.Helpers
+import TcpLayer.Lemmas.Handshake.Open.TsOffset
+import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
+import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
+import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.RowsInvPlus.Host.ActiveFields
+import TcpLayer.Lemmas.RowsInvPlus.Host.Common
 import TcpLayer.Lemmas.RowsInvPlus.Host.Fresh.Splice
+import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # TcpLayerTopRowsInvPlusHost: the fresh active open -/
 
 open Aeneas Aeneas.Std Result
@@ -21,7 +42,6 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowsInvPlusSteps
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

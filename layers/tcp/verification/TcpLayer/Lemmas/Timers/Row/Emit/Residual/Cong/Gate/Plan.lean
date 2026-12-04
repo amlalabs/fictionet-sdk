@@ -1,6 +1,24 @@
-import TcpLayer.Lemmas.Timers.Burst.Sent.Plan
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Segment.Out.NativeBounds
+import TcpLayer.Lemmas.Segment.Out.PlanOk
 import TcpLayer.Lemmas.Timers.Burst.Sent.ColdTail
-import TcpLayer.Lemmas.Segment.Out
+import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanNewTxFacts
+
 /-! # TcpLayerTopTimersRowEmitResidualCongGatePlan: what `output.Conn.plan` sends in fast recovery
 
 The budget gate of `cong_sync_after_emit_of_gate` (`hgate`) asks that a send the round counts

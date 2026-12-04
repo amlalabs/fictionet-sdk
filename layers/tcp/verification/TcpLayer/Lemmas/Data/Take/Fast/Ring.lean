@@ -1,4 +1,20 @@
-import TcpLayer.Lemmas.Data.Ring
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.Cubic
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
+
 /-! # The fused receive copy is `Ring::write` (`TcpLayerTopDataTakeFastRing`)
 
 `Tcp::take`'s header-predicted data branch (layers/tcp/src/lib.rs) copies the

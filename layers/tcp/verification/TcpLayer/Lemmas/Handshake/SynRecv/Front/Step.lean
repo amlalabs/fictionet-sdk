@@ -1,7 +1,35 @@
-import TcpLayer.Lemmas.Handshake.SynRecv.Front
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.Progress
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
-import TcpLayer.Lemmas.Handshake.Arrive.Base
-import TcpLayer.Lemmas.Calls
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Calls.MatchesRowOk
+import TcpLayer.Lemmas.Calls.TakeSegSpec
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
+import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
+import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
+import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
+import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
+import TcpLayer.Lemmas.Handshake.SynRecv.Front
+import TcpLayer.Lemmas.Handshake.SynRecv.Take
+import TcpLayer.Lemmas.Host.SendOfOwedOk
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # The front half of a SYN-RECEIVED row's arrival: `synRecv_front`
 
 `synRecv_front` proves `SynRecvFront` for a decoded, non-ignored segment that

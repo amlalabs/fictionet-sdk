@@ -1,8 +1,28 @@
-import TcpLayer.Lemmas.Data.Rfc.Rx
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Data.General.Go.Log
-import TcpLayer.Lemmas.Data.Proc.Pos
 import TcpLayer.Lemmas.Data.Proc.Burst.Obs.Rto
+import TcpLayer.Lemmas.Data.Proc.Pos
+import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
+import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # The protocol log after an ACK's burst (`TcpLayerTopDataGeneralGoAckObs`)
 
 A `.process` arrival appends to the record's last log the `.received x m`

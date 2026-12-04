@@ -1,5 +1,22 @@
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import TcpProtoSpec.SendStream
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.General.Predicted.Open
+import TcpLayer.Lemmas.Data.General.Predicted.Spec
 import TcpLayer.Lemmas.Data.General.Predicted.Window
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # `Conn::arrive_open`'s header-predicted pure-ACK branch, by the functions it calls
 
 `arrive_open_pred_ack_spec`: on an ESTABLISHED row with no FIN queued or sent

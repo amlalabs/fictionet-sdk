@@ -1,4 +1,23 @@
-import TcpLayer.Lemmas.Data.General.Go.Ts.Frame
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Arrive.ArriveRfc
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+
 /-! # TcpLayerTopDataGeneralGoSendAgreed: `arrive_text` keeps the send state and the agreement
 
 The text stage (`arrive_text`: `note_urgent`, `take_text` with its early-text bookkeeping,
@@ -10,9 +29,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopDataHostBurst
-open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
-open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

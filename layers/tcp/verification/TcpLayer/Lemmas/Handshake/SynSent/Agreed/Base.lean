@@ -1,5 +1,5 @@
-import TcpLayer.Lemmas.Data.AgreedIndep
 import TcpProtoSpec.ResetProgress
+import RfcFormTcpCalls
 
 /-! # Phase 1 (`Handshake`), SYN-SENT: the agreed values do not matter before a segment is processed
 

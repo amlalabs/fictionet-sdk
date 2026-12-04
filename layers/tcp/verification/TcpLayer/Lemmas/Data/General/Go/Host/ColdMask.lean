@@ -1,24 +1,47 @@
-import TcpLayer.Lemmas.Calls
-import TcpLayer.Lemmas.Data.General.Go.Stage
-import TcpLayer.Lemmas.Data.General.Go.Idle
-import TcpLayer.Lemmas.Data.General.Go.Ack.Buf
-import TcpLayer.Lemmas.Data.Send
-import TcpLayer.Lemmas.Data.General.RowWith
-import TcpLayer.Lemmas.Data.General.Defs
-import TcpLayer.Lemmas.Data.General.Go.Text.Bounds
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Calls.MatchesRowOk
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Sync
+import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveOpenGeneralWithSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Open.Frame
-import TcpLayer.Lemmas.Handshake.SynSent.Drop.Spec
-import TcpLayer.Lemmas.Data.General.Go.Host.Ack.View
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Data.Arrive.Ack.ArriveResetCheckSyncSpec
+import TcpLayer.Lemmas.Data.General.Classify
+import TcpLayer.Lemmas.Data.General.Go.Stage
+import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
+import TcpLayer.Lemmas.Data.General.OpenBranch.AogwAck
+import TcpLayer.Lemmas.Data.General.OpenBranch.AogwGoTailShapeFull
+import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
+import TcpLayer.Lemmas.Data.General.Rx
+import TcpLayer.Lemmas.Data.User.UserSendDataSpec
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # TcpLayerTopDataGeneralGoHost: ColdMaskSound on the slice -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopDataHostBurst
-open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
+open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
-open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
@@ -31,20 +54,15 @@ open TcpLayerArrive (bind_ok_inv has_rst has_syn has_ack has_urg has_cwr paws_re
 open TcpLayerTopDataGeneralOpenBranch (pawsRejects missingStamp ChecksPass zeroWindowAllow)
 open TcpProtoSpec.SackRecovery
 open TcpLayerTopDataProcText
-open TcpLayerTopDataGeneralRxAction TcpLayerTopDataGeneralRxRecv TcpLayerTopDataGeneralOpenBranch
-open TcpLayerTopDataGeneralGoTextSpec TcpLayerTopDataGeneralGoTextRecv
+open TcpLayerTopDataGeneralRxRecv TcpLayerTopDataGeneralOpenBranch
+open TcpLayerTopDataGeneralGoTextSpec
 open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (inBoard boardSeqs)
-open TcpLayerTopCloseArriveAckSpec TcpLayerTopDataGeneralGoAckObs
-  TcpLayerTopDataGeneralGoLog in
-open TcpLayerTopCloseArriveAckSpec TcpLayerTopDataGeneralGoAckObs
-  TcpLayerTopDataGeneralGoLog TcpLayerTopDataProcBurst in
-open TcpLayerTopDataGeneralGoLog TcpLayerTopDataProcBurst TcpLayerTopDataProcBurstObs
-  TcpLayerTopDataProcNoPend TcpLayerTopFrame in
-open TcpLayerTopCloseArriveAckSpec TcpLayerTopDataGeneralGoLog
-  TcpLayerTopDataGeneralGoAckObs TcpLayerTopFrame in
-open TcpLayerTopDataGeneralGoAckBuf TcpLayerTopDataGeneralGoAckObs
-  TcpLayerTopDataGeneralGoLog TcpLayerTopFrame in
+open TcpLayerTopCloseArriveAckSpec in
+open TcpLayerTopCloseArriveAckSpec in
+open TcpLayerTopFrame in
+open TcpLayerTopCloseArriveAckSpec TcpLayerTopFrame in
+open TcpLayerTopFrame in
 
 /-- Clearing `ece_owed` never raises `coldTx`. -/
 theorem coldTx_clear_ece {B E : Type} (x : conn.Conn B E)

@@ -1,7 +1,30 @@
-import TcpLayer.Lemmas.Close.Arrive.Tw.Spec
-import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.State
-import TcpLayer.Lemmas.Data.General.Env.Trace.Syn
 import TcpProtoSpec.Progress
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
+import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
+import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.SentAcks.SentAcksSnocReceived
+import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.State
+import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
+import TcpLayer.Lemmas.Scoreboard
 
 /-! # Phase 3 (close): non-reopen `TIME-WAIT` arrival (`arrive_phase3_timeWait`)
 
@@ -54,17 +77,15 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 open TcpLayerTopInv TcpLayerTopAssembly
 
-open TcpLayerTopCloseLog TcpLayerTopCloseFrame TcpLayerTopCloseStale
 
 open TcpLayerTopCloseSpec TcpLayerTopCloseArriveSpec
 
 open TcpLayerTopCloseArriveRfc TcpLayerTopCloseArriveUntaken
 
-open TcpLayerTopCloseArriveReopenRfc TcpLayerTopCloseArriveCommon
+open TcpLayerTopCloseArriveCommon
 
-open TcpLayerTopCloseHelpers TcpLayerTopCloseReopen
 
-open TcpLayerTopCloseArriveTwRfc TcpLayerTopCloseArriveTwSpec
+open TcpLayerTopCloseArriveTwRfc
 
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
 

@@ -1,33 +1,63 @@
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs
-import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Timing
-import TcpLayer.Lemmas.Close.Arrive.LastSend
-import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Rest
-import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Replies
-import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Timers
-import TcpLayer.Lemmas.Data.General.Go.Proc.Alive
-import TcpLayer.Lemmas.Data.General.Go.Adv.Rtt
-import TcpLayer.Lemmas.Data.General.Go.Adv.Row
-import TcpLayer.Lemmas.Data.General.Go.SameAck
-import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Walk
-import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Cut
-import TcpLayer.Lemmas.Data.General.Go.Adv.Ecn
-import TcpLayer.Lemmas.Data.General.Go.Adv.Tail.Fields
-import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual
-import TcpLayer.Lemmas.Data.General.Go.Proc.Answer
-import TcpLayer.Lemmas.Handshake.SynRecv.Go.Cong
-import TcpLayer.Lemmas.OpenGo.Tail
-import TcpLayer.Lemmas.Data.General.Go.SameAck.Entry
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.Queue
-import TcpLayer.Lemmas.Data.General.Go.Adv.SackStep
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Assembly.Phase3Close
+import TcpLayer.Lemmas.Calls.MatchesRowOk
+import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
+import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.IngestSackBlocksTotalSpec
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.StageDetail
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Stages.AckStall
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Sync
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Timing.CloseGoTimingFields
+import TcpLayer.Lemmas.Close.Arrive.Fin.AckRfc
+import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinCloseWaitDupOutsideEcn
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.SlotRows
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.OpenFields
+import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
+import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
+import TcpLayer.Lemmas.Close.Arrive.Una.Spec.DupCaps.ClearLimitedTransmitTotal
+import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaTimers
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
+import TcpLayer.Lemmas.Data.General.Classify
+import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
+import TcpLayer.Lemmas.Data.General.Go.Adv.React.ProcOutOfAdv
+import TcpLayer.Lemmas.Data.General.Go.Adv.Row.AckAllowanceSyncReact
+import TcpLayer.Lemmas.Data.General.Go.Adv.Rtt
+import TcpLayer.Lemmas.Data.General.Go.Log
+import TcpLayer.Lemmas.Data.General.Rx
+import TcpLayer.Lemmas.Data.Proc.Burst.DuplicateLossObservations
+import TcpLayer.Lemmas.Data.Proc.Burst.Obs.Rto
+import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
+import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # TcpLayerTopCloseArrivePeerFinResidual: the non-advancing ACK bundle: AdvReactionOk, RTO, Karn and urgent fields -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopPhases
+open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopFrame (Fld)
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
@@ -47,9 +77,8 @@ open TcpLayerTopCloseArriveClosingGo (runSack runSackLen)
 open TcpLayerTopCloseArriveClosingGoFields (go_snd_sync_open gen_mono_proc una_lt_max_of_earliest)
 open TcpLayerTopCloseArriveClosingGoTailAny (pre_text_shape_any)
 open TcpLayerTopDataGeneralGo (aogw_go_tail_shape)
-open TcpLayerTopCloseArrivePeerFin
-  (PeerFinGoStep PeerFinGoInputs open_data_state_ne open_data_state6 open_data_has_four_tuple
-   open_data_ack_go_fields)
+open TcpLayerTopCloseArrivePeerFin (PeerFinGoStep open_data_state_ne open_data_state6
+  open_data_has_four_tuple open_data_ack_go_fields)
 open TcpLayerTopCloseArrivePeerFinInputs
 open TcpLayerTopCloseArriveFinLog (FinInOrder)
 open TcpLayerTopCloseArriveFinStep

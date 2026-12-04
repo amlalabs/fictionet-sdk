@@ -1,9 +1,41 @@
-import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst.Item
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Assembly.Phase3Close
+import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Data.General.Rx
+import TcpLayer.Lemmas.Data.Reclaim.NoPendingSnocNonClosed
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
+import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
-import TcpLayer.Lemmas.Handshake.SynRecv.Front
+import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst.Item
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
-import TcpLayer.Lemmas.Handshake.Arrive.Base
-import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc
+import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Rfc
+import TcpLayer.Lemmas.Handshake.SynRecv.Front
+import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Arm
+import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Obs
+import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Rfc.ValidTraceUntimedSnocReplyRst
+import TcpLayer.Lemmas.Handshake.SynRecv.Take
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+
 /-! # The replyRst arm of a SYN-RECEIVED row's arrival: `ArriveObl`
 
 RFC 9293 §3.10.7.4 (SYN-RECEIVED, fifth check): an acceptable <ACK> at or

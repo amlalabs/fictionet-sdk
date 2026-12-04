@@ -1,5 +1,19 @@
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import FictionetLayerTcp
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
 import TcpLayer.Lemmas.Handshake.SynRecv.ToListen
-import TcpLayer.Lemmas.Handshake.UserTrace
+import TcpLayer.Lemmas.Handshake.UserTrace.EndpointTraceUntimedAndNoPendingSnocStatusOrSetting
+import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
+
 /-! # A SYN-RECEIVED reopened from TIME-WAIT back to TIME-WAIT: the next log
 
 RFC 9293 §3.6.1 (MAY-2, condition (2)) and RFC 6191: a connection reopened

@@ -1,4 +1,26 @@
-import TcpLayer.Lemmas.Timers.Burst.Sent.Plan
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Lemmas.Congestion.LoweredBeforeDataSpec
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Segment.Out.NativeBounds
+import TcpLayer.Lemmas.Segment.Out.PlanOk
+import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
+import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanNewTxFacts
+import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanTextAtMax
+
 /-! # TcpLayerTopStreamCwndBndPlan: where a planned segment comes from, for `cwndBnd_new`
 
 `plan_cwnd_walk`: a segment `output.Conn.plan` gives is one `PlanNew` describes (it starts at
@@ -9,7 +31,7 @@ acknowledgment's retransmission, or the one-octet resend into a zero window), or
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpLayerTopInv TcpLayerTopTimersChosen TcpLayerTopTimersBurst TcpLayerTopTimersBurstRows
+open TcpLayerTopInv TcpLayerTopTimersBurst
 open TcpLayerStepClock
 open TcpLayerTopTimersWake (far_val)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)

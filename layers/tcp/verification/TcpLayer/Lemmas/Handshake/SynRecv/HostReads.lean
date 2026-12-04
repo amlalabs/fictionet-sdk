@@ -1,4 +1,8 @@
-import TcpLayer.Lemmas.Handshake.Host.Log
+import RfcFormTcpHost
+import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocExistingConn
+import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocFreshConn
+import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
+
 /-! # A record's log ends and the next one starts empty
 
 Pure `RfcFormTcpHost` lemma for the SYN-RECEIVED arrivals that end the

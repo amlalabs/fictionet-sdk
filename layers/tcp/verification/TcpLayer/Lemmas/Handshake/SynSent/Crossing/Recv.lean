@@ -1,6 +1,21 @@
-import TcpLayer.Lemmas.Handshake.SynSent.Recv
-import TcpLayer.Lemmas.Handshake.SynSent.Drop.Row
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
+import TcpLayer.Lemmas.Handshake.SynSent.Drop.Row
+import TcpLayer.Lemmas.Handshake.SynSent.Owed
+import TcpLayer.Lemmas.Handshake.SynSent.Recv
+
 /-! # SYN-SENT: the decision on a crossing `<SYN>` (simultaneous open)
 
 RFC 9293 section 3.10.7.3, SYN-SENT, fourth check: a `<SYN>` without RST and

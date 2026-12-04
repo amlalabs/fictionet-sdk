@@ -1,12 +1,17 @@
-import TcpLayer.Lemmas.Handshake.Arrive.Base
-import TcpLayer.Lemmas.Handshake.Conn.Ops
-import TcpLayer.Step.Handshake.StatusSet.Status
-import TcpLayer.Step.Handshake.StatusSet.Set
-import TcpLayer.Step.Handshake.StatusSet.Challenge
-import TcpLayer.Lemmas.Handshake.OnTime
-import TcpLayer.Lemmas.Handshake.Open.Listen
-import TcpLayer.Lemmas.Data.RelOnTime
 import Endpoints
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
 
 /-! # TcpLayerTopHandshakeOpen: eraseFirstAbort list helpers -/
 
@@ -14,22 +19,10 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopAssembly
-open TcpLayerTopHandshakeSpecs
-open TcpLayerTopHandshakeRowSpecs
-open TcpLayerTopHandshakeConnSpecs
-open TcpLayerTopHandshakeHostSpecs
-open TcpLayerTopHandshakeConnOps
-open TcpLayerTopHandshakeArriveBase
-open TcpLayerTopHandshakeTrace
-open TcpLayerTopHandshakeHostLog
-open TcpLayerTopHandshakeOnTime
-open TcpLayerTopHandshakeStatusSet
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeOpen
-open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 /-! ## `eraseFirstAbort` list helpers for `step_flush_row_reset_owed` -/
 

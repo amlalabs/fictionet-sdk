@@ -1,10 +1,38 @@
-import TcpLayer.Lemmas.Row.Reads.Frame
-import TcpLayer.Lemmas.Timers.Tick.Rto.Ok
-import TcpLayer.Lemmas.Row.DeferredOrigin.Native
-import TcpLayer.Lemmas.Row.Recovery
-import TcpLayer.Lemmas.RowsInvPlus.Timers
-import TcpLayer.Lemmas.RowsInvPlus.Returns
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.RowsInvPlus.Timers.TickRowOutReturnListenWithTimingPlus
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Retransmit.RetransmitRtoWaiting
+import TcpLayer.Lemmas.Timers.Retransmit.RetransmitTimeoutBackoffEstimate
+import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Shape
+import TcpLayer.Lemmas.Timers.Tick.Frame
+import TcpLayer.Lemmas.Timers.Tick.Rel.Out
+import TcpLayer.Lemmas.Timers.Tick.Return.Ended
+import TcpLayer.Lemmas.Timers.Tick.Return.Run
+import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
+import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
+import TcpLayer.Lemmas.Timers.Tick.Slot
+
 /-! # TcpLayerTopTimersTickDeferredReceipt: the records each retransmit_timeout branch keeps -/
 
 open Aeneas Aeneas.Std Result
@@ -48,24 +76,15 @@ open TcpLayerTopTimersTickReturnReads (endInc endInc_eq csEnd closedTL)
 open TcpLayerTopTimersTickReturnEnded (retEntries retAll retAll_close retEntries_quiet
   retEntries_time proj_retEntries proto_endInc)
 open TcpLayerTopTimersTickReturnListenStep (listenOf retEvs)
-open TcpLayerTopTimersTickReturnListenClose (closedOf)
 open TcpLayerTopTimersTickReturnListenLog (listenAfter)
-open TcpLayerTopTimersTickReturnTwSlot (twOf twOf_of_marked)
-open TcpLayerTopTimersTickReturnTwClose (saved_restore_of_slot saved_ends_of_slot)
-open TcpLayerTopTimersTickEcnShape (TickEcnRelease cong_clean_of_row tick_ecn_deferred_due
-  ended_of_nextStart_listen)
+open TcpLayerTopTimersTickEcnShape (TickEcnRelease cong_clean_of_row ended_of_nextStart_listen)
 open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
-open TcpLayerTopTimersTickRtoOk (TickRowRecordsAfter TickRowRecords TickDeferredDue
-  TickHeldDeferred DeferredDeadlineDue SelectedTickReceipt TickDeferredReceipt
-  backoffKept backoff_log_kept listen_sync_backoff ack_timer_unacked_backoff
+open TcpLayerTopTimersTickRtoOk (TickRowRecordsAfter TickRowRecords TickDeferredDue TickHeldDeferred
+  DeferredDeadlineDue backoffKept backoff_log_kept listen_sync_backoff ack_timer_unacked_backoff
   karn_sync_backoff reopenBody_backoff)
 open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due backToListen_same
   tickFrame_of_slotUpdate slotSome_of_slotUpdate stateClosed_iff)
-open TcpLayerTopTimersTickReturnOut (tick_frame_of_run)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
-open TcpLayerTopHandshakeSynRecvResumed (resumedNext resumedNext_entryTimes incOk_resumedNext)
-open TcpLayerTopHandshakeSynRecvEndNextRestoreSlot (incReopens_last_pair)
-open TcpLayerTopHandshakeSynRecvEndNextResumed (SavedTw)
 open TcpLayerTopHandshakeSynRecvSettle (ListenConflict settle_listen_keep_spec
   settle_listen_close_spec)
 open TcpLayerScoreboard (ok_inj)

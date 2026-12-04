@@ -1,7 +1,59 @@
-import TcpLayer.Lemmas.Handshake.SynRecv.Go.Match
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.ArriveAckWithGoSenderKept
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Calls.MatchesRowOk
+import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Retransmit
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.TailAny.ArriveTextClosingAny
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.GoRow
-import TcpLayer.Lemmas.Data.General.Go.Text.Fin
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.GoRow.Walk
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.Frames
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Open.Total
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Data.EarlyAbove
+import TcpLayer.Lemmas.Data.General.Go.Idle
+import TcpLayer.Lemmas.Data.General.Go.Out
+import TcpLayer.Lemmas.Data.General.Go.Stage
+import TcpLayer.Lemmas.Data.General.Go.Text.Fin.TextFinAccept
+import TcpLayer.Lemmas.Data.General.Go.Text.Fin.TextFinZeroQueue
+import TcpLayer.Lemmas.Data.General.Go.Text.Fin.TextOpenQueue
+import TcpLayer.Lemmas.Data.General.Go.Text.Spec.NeZeroOfFlag
+import TcpLayer.Lemmas.Data.General.Go.Text.Urg
+import TcpLayer.Lemmas.Data.General.Go.Text.Zero
+import TcpLayer.Lemmas.Data.General.OpenBranch.AogwGoTailShapeFull
+import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
+import TcpLayer.Lemmas.Data.General.Rx
+import TcpLayer.Lemmas.Data.General.Rx.Bridge
+import TcpLayer.Lemmas.Data.Proc.Text.ArriveTextNofinOpenBytesSpec
+import TcpLayer.Lemmas.Data.Proc.Text.TakeTextNofinEarlyNonemptySpec
+import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
+import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Rfc
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
+import TcpLayer.Lemmas.Handshake.SynRecv.Go.Tail.FinTailAck
+import TcpLayer.Lemmas.Handshake.SynRecv.Go.Tail.FinWait1FinUnackedOfGo
+import TcpLayer.Lemmas.Handshake.SynRecv.Open
+import TcpLayer.Lemmas.Handshake.SynRecv.ProcGo.AcceptAckSynAckedGo
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # The urgent report and the host-step clauses of the processed SYN-RECEIVED row (`TcpLayerTopHandshakeSynRecvGoHost`)
 
 RFC 9293 section 3.10.7.4, fifth check, SYN-RECEIVED STATE: "If SND.UNA <
@@ -43,7 +95,6 @@ open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (inBoard)
-open TcpLayerTopHandshakeSynRecvGoMatch
 
 set_option autoImplicit false
 

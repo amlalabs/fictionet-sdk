@@ -1,4 +1,21 @@
-import TcpLayer.Lemmas.Segment.Out
+import FictionetLayerTcp
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SackRecovery
+import Pool
+import TcpProtoSpec.Endpoint
+import CodecMeaning.Copy
+import RttProofs
+import TcpProtoSpec.Lookup
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Segment.Out.BeginEstablishedTotal
+import TcpLayer.Lemmas.Segment.Out.NativeBounds
+
 /-! # The text a plan carries fits the effective send MSS (`plan_text_fits`)
 
 Every segment `output.Conn.plan` chooses carries at most `data_mss` octets of text

@@ -1,8 +1,39 @@
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpProtoSpec.SendStream
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Emit.Retrans.Fresh
 import TcpLayer.Lemmas.Emit.Send.Ctx
 import TcpLayer.Lemmas.Emit.Sent.ProbeNative
-import TcpLayer.Lemmas.Emit.Retrans.Fresh
+import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.ProbeRto
-import TcpLayer.Lemmas.Timers.Plan.ZeroWindow
+import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
+import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
+import TcpLayer.Lemmas.Timers.Plan.ZeroWindow.PlanZeroWindowProbe
+import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Karn
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
+import TcpLayer.Lemmas.Timers.Row.Emit.Stream.SendData
+
 /-! # Row emit: the zero-window probe clock against the specification's probe count
 
 `probe_since_sent` is `Conn::sent` on the probe clock for the emitted segment

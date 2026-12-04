@@ -1,4 +1,32 @@
-import TcpLayer.Lemmas.Data.General.Proc.Host
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowCongestionHistory
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Data.General.Proc.Evs
+import TcpLayer.Lemmas.Data.General.Proc.Host.ActiveRowIncOld
+import TcpLayer.Lemmas.Recoverable.Host.Lists
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+
 /-! # Phase 1 (`Handshake`): the slots around a bad ACK and its queued reset
 
 A SYN-SENT or SYN-RECEIVED row in slot `at_` takes a bad ACK (RFC 9293

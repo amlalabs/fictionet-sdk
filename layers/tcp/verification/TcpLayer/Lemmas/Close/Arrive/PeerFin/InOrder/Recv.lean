@@ -1,8 +1,53 @@
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.InOrder
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.RecvFields
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.BareFields
-import TcpLayer.Lemmas.Data.General.Go.Text.Fin
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.AdvanceUnaColdAckStorage
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Assembly.Phase3Close
+import TcpLayer.Lemmas.Calls.MatchesRowOk
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.TailAny.ArriveTextClosingAny
+import TcpLayer.Lemmas.Close.Arrive.Fin.Take.ArriveFinOpenUnack
+import TcpLayer.Lemmas.Close.Arrive.Fin.Take.Kept
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.Fin.Frame
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.Fin.Split
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Open.Total
+import TcpLayer.Lemmas.Data.EarlyAbove
+import TcpLayer.Lemmas.Data.General.Classify
+import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
+import TcpLayer.Lemmas.Data.General.Go.Adv.Row.AckAllowanceSyncReact
+import TcpLayer.Lemmas.Data.General.Go.Idle
+import TcpLayer.Lemmas.Data.General.Go.Log
+import TcpLayer.Lemmas.Data.General.Go.Stage
+import TcpLayer.Lemmas.Data.General.Go.Text.Fin.TextOpenQueue
+import TcpLayer.Lemmas.Data.General.Go.Text.Recv.RxPayloadProcInc
+import TcpLayer.Lemmas.Data.General.Go.Text.Spec.NeZeroOfFlag
+import TcpLayer.Lemmas.Data.General.OpenBranch.AogwGoTailShapeFull
+import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
+import TcpLayer.Lemmas.Data.General.Rx
+import TcpLayer.Lemmas.Data.Proc.Text.TakeTextNofinEarlyNonemptySpec
+import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
+import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Handshake.SynRecv.Go.Tail.FinTailAck
+import TcpLayer.Lemmas.OpenGo.Tail
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # The receive side of a peer FIN taken in order (`TcpLayerTopCloseArrivePeerFinInOrderRecv`)
 
 RFC 9293 section 3.10.7.4, seventh and eighth checks. Case (A) of

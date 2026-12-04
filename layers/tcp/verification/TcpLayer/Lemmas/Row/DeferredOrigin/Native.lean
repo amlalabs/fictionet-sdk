@@ -1,5 +1,23 @@
-import TcpLayer.Lemmas.Timers.Tick.Row
-import TcpLayer.Lemmas.Timers.Rto.Rfc
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import TcpProtoSpec.SendStream
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Rto.Rfc.DeferredSynR2Readback
+import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+
 /-! # Native readbacks of a row's SYN and zero-window state with nothing outstanding
 
 With SND.UNA = SND.MAX, the spec's `synAcked` is false exactly while SND.UNA is the

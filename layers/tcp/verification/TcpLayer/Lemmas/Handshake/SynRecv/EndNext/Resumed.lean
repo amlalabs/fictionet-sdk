@@ -1,10 +1,36 @@
-import TcpLayer.Lemmas.Handshake.SynRecv.Resumed
-import TcpLayer.Lemmas.Timers.Rto.Specs
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowCongestionHistory
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Frame.Trans
 import TcpLayer.Lemmas.Handshake.StatusSet.Observers
-import TcpLayer.Lemmas.Handshake.StatusSet.RowStep
-import TcpLayer.Lemmas.Stream.Closed
-import TcpLayer.Lemmas.Frame
+import TcpLayer.Lemmas.Handshake.SynRecv.Resumed
+import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Sack.Newest
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
+import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Timers.Rto.Specs
+
 /-! # A SYN-RECEIVED reopened from TIME-WAIT back to TIME-WAIT: the TIME-WAIT row
 
 RFC 9293 §3.6.1 (MAY-2, condition (2)) and RFC 6191: the reopened connection

@@ -1,4 +1,10 @@
+import RfcFormTcpCalls
+import TcpProtoSpec.SendStream
+import TcpLayer.Lemmas.Data.AgreedIndep
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Rtt.Fns
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Timers
+
 /-! # SYN-SENT `Agreed` independence: the RTT, RTO, retransmission and timeout rules
 
 Before the peer's SYN is processed (RFC 9293 §3.10.7.3), no received segment

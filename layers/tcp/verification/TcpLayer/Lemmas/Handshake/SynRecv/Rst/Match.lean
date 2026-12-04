@@ -1,9 +1,47 @@
-import TcpLayer.Lemmas.Handshake.Conn.Rst.Step
-import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Obs.End
-import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Rx
-import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Trace
-import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowCongestionHistory
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
+import TcpLayer.Lemmas.Data.Arrive.RfcCore.Endpoint
+import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
+import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
+import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
+import TcpLayer.Lemmas.Data.User.Helpers.RetransRtoSnocDataUser
 import TcpLayer.Lemmas.Frame.Events
+import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Frame.Reads.KeptTo
+import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
+import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
+import TcpLayer.Lemmas.Frame.Trans
+import TcpLayer.Lemmas.Handshake.Conn.Rst.Host
+import TcpLayer.Lemmas.Handshake.Conn.Rst.Step.AckDeadlinesSnocRst
+import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Obs
+import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Obs.End
+import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Rfc.ValidTraceUntimedSnocReplyRst
+import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Rx
+import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Trace.ConnRstAfter
+import TcpLayer.Lemmas.Recoverable.Entry
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Timers.Send.Rfc
+
 /-! # A SYN-RECEIVED row against its log after a bad ACK and its reset
 
 RFC 9293 §3.10.7.4, fifth check, SYN-RECEIVED STATE: "If the segment
@@ -30,9 +68,8 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
-open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopDataKept TcpLayerTopDataTake
+open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopDataKept
 open TcpLayerTopDataUserHelpers TcpLayerTopDataRfc TcpLayerTopDataRfcRx
-open TcpLayerTopDataRfcHostRx TcpLayerTopDataRelOnTime TcpLayerTopDataAlign
 open TcpLayerTopDataArriveRfcCore
 open TcpLayerTopFrame (Fld Obs Part RxQuiet TxQuiet appendOwn_agreed appendOwn_start)
 

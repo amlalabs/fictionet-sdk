@@ -1,29 +1,43 @@
-import TcpLayer.Lemmas.Timers.Burst.Host
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts
-import TcpLayer.Lemmas.Timers.Tick.Row
-import TcpLayer.Lemmas.Timers.Rto.Specs
-import TcpLayer.Lemmas.Timers.Emit.Row
-import TcpLayer.Lemmas.Timers.Emit.Sent
-import TcpLayer.Lemmas.Timers.Row.Emit
-import TcpLayer.Lemmas.Handshake.Conn.Ops
-import TcpLayer.Lemmas.Timers.Send.Rfc
-import TcpLayer.Lemmas.Timers.Send.Endpoint
-import TcpLayer.Lemmas.Timers.Reset
-import TcpLayer.Lemmas.Data.Ring
-import TcpLayer.Lemmas.Frame
-import TcpLayer.Lemmas.Frame.Host
-import TcpLayer.Lemmas.Frame.Host.Due
-import TcpLayer.Lemmas.Data.RelOnTime
-import TcpLayer.Lemmas.Handshake.Host.Log
-import TcpLayer.Lemmas.Data.Cong
-import TcpLayer.Lemmas.Data.Kept
-import TcpLayer.Lemmas.Timers.Progress
-import TcpLayer.Lemmas.Recoverable.ConnLogs
-import TcpLayer.Lemmas.Timers.Row.Unsent.LinkMtuZero
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
+import TcpLayer.Lemmas.Segment.Out.SegmentOutRfc
+import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
+import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
+import TcpLayer.Lemmas.Timers.Burst.Lex6Le
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts.SentCursorTimeout
+import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
+import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
+import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
+import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
+import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
+import TcpLayer.Lemmas.Timers.Row.Emit.SentTotalAndCore
+import TcpLayer.Lemmas.Timers.Row.Unsent.Ifs
+import TcpLayer.Lemmas.Timers.Row.Unsent.LinkMtuZero.HostLinkMtuZeroChooseLen
+import TcpLayer.Lemmas.Timers.Row.Unsent.PlanSource
 import TcpLayer.Lemmas.Timers.Row.Unsent.PrepareOrigin
 import TcpLayer.Lemmas.Timers.Row.Unsent.WriteTotal
-import TcpLayer.Lemmas.Timers.Row.Unsent.PlanSource
+
 /-! # TcpLayerTopTimersRowUnsent: the unsent row is written -/
 
 open Aeneas Aeneas.Std Result
@@ -36,7 +50,6 @@ open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len write_ok_
   prepare_some_spec)
 open TcpLayerTopTimersBurst (unsentAfterSent planOccupies refused_after_sent_eq rowAtClock_same rowAtClock_result_same)
 open TcpLayerTopTimersBurstSent (SentCursor unsent_chosen_row_initial_count)
-open TcpLayerTopTimersReset (calls_time_le_clock effNow_eq_clock nonDecreasing_append_singleton)
 open TcpLayerTopDataRelOnTime (recoverable_of_tcpTopInv_step)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
@@ -49,7 +62,6 @@ section Section4B_UnsentRel
 open TcpLayerTopFrame
 open TcpLayerTopFrameHost
 open TcpLayerTopFrameHostRows
-open TcpLayerTopFrameHostDue
 local notation "⟪" l "⟫" => List.map (fun b : U8 => UInt8.ofNat (UScalar.val b)) l
 local notation "net⟦" n "⟧" => (match n with
   | fictionet_proto_tcp.segment.Network.V4 s d => TcpProtoSpec.Network.ipv4 (UScalar.bv s) (UScalar.bv d)

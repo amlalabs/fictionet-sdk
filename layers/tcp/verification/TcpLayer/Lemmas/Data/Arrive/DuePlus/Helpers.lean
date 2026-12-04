@@ -1,27 +1,37 @@
-import TcpLayer.Lemmas.Timers.Progress.Wrap
-import TcpLayer.Effect.Tcp.StepClock
-import TcpLayer.Lemmas.Close.Arrive.DeferredControl
-import TcpLayer.Lemmas.Data.Arrive.Quiet.Inputs
-import TcpLayer.Lemmas.Data.Arrive.Due.Close
-import TcpLayer.Lemmas.Data.CloseDueCompose
-import TcpLayer.Lemmas.Close.Arrive.Open.DueClose
-import TcpLayer.Lemmas.Timers.Tick.Residual
-import TcpLayer.Lemmas.Timers.Tick.HeldFuture
-import TcpLayer.Lemmas.Handshake.SynSent.DuePlus
-import TcpLayer.Lemmas.Timers.Tick.Rel.Calm
-import TcpLayer.Lemmas.Timers.Tick.Ecn.Rel
-import TcpLayer.Lemmas.Timers.Tick.Ecn.Shape
-import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Waiting
-import TcpLayer.Lemmas.Timers.Tick.Rto.Ok
-import TcpLayer.Lemmas.Timers.Tick.Rto.Shape
-import TcpLayer.Lemmas.Timers.Tick.Close.Idle
-import TcpLayer.Lemmas.Timers.Tick.Close.R2
-import TcpLayer.Lemmas.RowsInvPlus.Timers
-import TcpLayer.Lemmas.RowsInvPlus.Close
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Assembly.Phase3Close
+import TcpLayer.Lemmas.Data.Arrive.Due.Keep.TakeGeneralRetake
+import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
+import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
+import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Row.Sack
-import TcpLayer.Lemmas.Row.Path
-import TcpLayer.Lemmas.Row.Reads
-import TcpLayer.Lemmas.Row.Recovery
+import TcpLayer.Lemmas.Row.SynUnacked.MemAppendSynced
+import TcpLayer.Lemmas.RowsInvPlus.TwRecords.SavedEstTwReopen
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
+import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Stall
+import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
+import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
+import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+
 /-! # Due open-data arrival carrying `TcpTopInvPlus`
 
 Discharges `dataDuePlus` (for open data rows in `.Established`, `.FinWait1`,
@@ -70,7 +80,6 @@ open TcpLayerTopRowsInvPlus
 
 open TcpLayerTopRowsInvPlusSteps
 
-open TcpLayerTopRowsInvPlusTimers
 
 open TcpLayerTopRowRecovery
 
@@ -87,9 +96,7 @@ open TcpLayerTopTimersTickSlot
 
 open TcpLayerTopTimersTickCalmIdle
 
-open TcpLayerTopTimersTickCalmTail
 
-open TcpLayerTopTimersTickRtoShape
 
 open TcpLayerTopAssembly
 
@@ -103,37 +110,26 @@ open TcpLayerTopTimersTickRto
 
 open TcpLayerTopTimersRtoRfc
 
-open TcpLayerTopTimersTickRtoCond
 
 open TcpLayerTopTimersTickRtoRmiLog
 
 open TcpLayerTopTimersTickRtoRmiQuiet
 
-open TcpLayerTopTimersTickRtoOk
 
-open TcpLayerTopTimersTickEcnShape
 
-open TcpLayerTopTimersTickEcnRel
 
-open TcpLayerTopTimersTickHeldFuture
 
 open TcpLayerTopTimersTickDeferredReceipt
 
-open TcpLayerTopTimersTickResidual
 
-open TcpLayerTopTimersTickCloseLog
 
 open TcpLayerTopCloseArriveCommon
 
-open TcpLayerTopDataArriveDueClose
 
 open TcpLayerTopDataArriveDueKeep
 
-open TcpLayerTopDataCloseDueCompose
 
-open TcpLayerTopDataArriveQuietInputs
 
-open TcpLayerTopCloseArriveDeferredControl
 
 open TcpLayerScoreboard (ok_inj)
 

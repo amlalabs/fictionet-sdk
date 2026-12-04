@@ -1,8 +1,34 @@
-import TcpLayer.Lemmas.Data.General.Predicted.Open.Ack
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import TcpProtoSpec.SendStream
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.ArriveRfc
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Close.Arrive.Ack.OfSynSpec
+import TcpLayer.Lemmas.Data.Arrive.Core.ArriveNoteUrgentSpec
 import TcpLayer.Lemmas.Data.General.Predicted.Ack
 import TcpLayer.Lemmas.Data.General.Predicted.General
+import TcpLayer.Lemmas.Data.General.Predicted.Open
+import TcpLayer.Lemmas.Data.General.Predicted.Open.Ack
+import TcpLayer.Lemmas.Data.General.Predicted.Rxw
 import TcpLayer.Lemmas.Data.General.Predicted.Rxw.Keeps
+import TcpLayer.Lemmas.Data.General.Predicted.Spec
 import TcpLayer.Lemmas.Data.General.Predicted.Window
+import TcpLayer.Lemmas.Data.User.UserSendDataSpec
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Segment.Out.NativeBounds
+import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+
 /-! # `arrive_open`'s header-predicted branches answer what the general path answers
 
 `Conn::arrive_open` (layers/tcp/src/arrive.rs) takes two header-predicted

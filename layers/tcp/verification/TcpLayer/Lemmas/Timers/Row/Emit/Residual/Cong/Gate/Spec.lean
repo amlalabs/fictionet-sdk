@@ -1,6 +1,29 @@
-import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Gate
-import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Gate.Plan
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowCongestionHistory
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Sack.Recovery
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Gate.Plan
+
 /-! # TcpLayerTopTimersRowEmitResidualCongGateSpec: the budget gate (`hgate`) from the plan
 
 `hgate` of `cong_sync_after_emit_of_gate`: in a loss episode, a send the round counts

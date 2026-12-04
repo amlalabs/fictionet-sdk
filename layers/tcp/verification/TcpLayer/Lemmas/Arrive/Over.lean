@@ -1,4 +1,21 @@
-import TcpLayer.Top.Assembly
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Assembly.Phase3Close
+
 /-! # The `arrive` obligation over a given relation
 
 `ArriveObl` relates every state an arrival reaches (the arrival's, the held
@@ -12,7 +29,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopStart
+open TcpLayerTopInv
 
 set_option autoImplicit false
 

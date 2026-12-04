@@ -1,4 +1,30 @@
-import TcpLayer.Lemmas.Data.General.Go.Ts.Sync
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.KeptJoin
+import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveFinSpec
+import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.Backed.Fin.TakeTextReachesBackedFinWithBytes
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.Open.Frame
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.Text.Steps
+import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # Text that reaches a retained FIN on a FIN-WAIT-1 or FIN-WAIT-2 row: the text stage
 (`TcpLayerTopDataGeneralGoKeptJoinFw`)
 

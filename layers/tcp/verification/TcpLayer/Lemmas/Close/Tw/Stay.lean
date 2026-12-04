@@ -1,4 +1,27 @@
-import TcpLayer.Lemmas.Close.Arrival.Route
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Close.Arrival.Route.ArriveCloseTransport
+import TcpLayer.Lemmas.Close.Arrive.TimeWait.SlotWfTwStay
+import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Rel.SendBufWf
+import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.State
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+
 /-! # Phase 3 (close): the `time_wait_stay` field of `CloseArrivalInputs`
 
 A segment that leaves a TIME-WAIT row in TIME-WAIT (`TwStayRel`) needs the four

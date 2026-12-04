@@ -1,5 +1,24 @@
-import TcpLayer.Lemmas.Close.Helpers
-import TcpLayer.Lemmas.RowsInvPlus.Kit
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # Phase 3 (close): full `call_abort` (`HostQ.Abort` in all states)
 
 Combines `TcpLayerTopCloseStale.call_abort_stale` (stale name or `Closed` row)
@@ -36,13 +55,10 @@ open Machines Machines.Calls
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
-open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopInv
 
-open TcpLayerTopCloseLog TcpLayerTopCloseFrame TcpLayerTopCloseStale
 
-open TcpLayerTopCloseUserRfc TcpLayerTopCloseUserRfc2 TcpLayerTopCloseReopen
 
-open TcpLayerTopCloseHelpers
 
 open TcpLayerTopHandshakeReclaim
 

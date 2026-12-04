@@ -1,7 +1,28 @@
-import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Gate.Spec
-import TcpLayer.Lemmas.Timers.Burst.Host
-import TcpLayer.Lemmas.Row.Reads
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Recovery.FastGate
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Gate.Spec
+
 /-! # TcpLayerTopTimersRowEmitResidualCongGateEmit: the budget gate (`hgate`) at the emit
 
 `hgate_at_emit`: `hgate` of `cong_sync_after_emit_of_gate` for the segment the row emits, from

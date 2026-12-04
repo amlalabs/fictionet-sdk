@@ -1,6 +1,21 @@
-import TcpLayer.Lemmas.Close.Arrive.CcSpec
-import TcpLayer.Lemmas.Sack.Recovery
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import TcpProtoSpec.SendStream
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Totals
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Sack.Inv.RunsAddAtInv
+
 /-! # TcpLayerTopCloseArriveUnaSpec: SACK scoreboard total specs (prune_below, lost_edge, pipe, first_hole, begin_data) -/
 
 open Aeneas Aeneas.Std Result
@@ -8,7 +23,6 @@ open fictionet_layer_tcp
 open TcpProtoSpec
 open TcpLayerTopInv TcpLayerTopCloseSpec TcpLayerTopCloseArriveSpec
 open TcpLayerTopCloseArriveSyncSpec TcpLayerTopCloseArriveAckSpec
-open TcpLayerTopCloseArriveCcSpec
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

@@ -1,10 +1,38 @@
-import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Touched
-import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Row.Flags
-import TcpLayer.Lemmas.Data.User
-import TcpLayer.Lemmas.Data.General.Env.Trace.Syn
-import TcpLayer.Lemmas.Data.Arrive.RfcCore.Endpoint
-import TcpLayer.Lemmas.Timers.Row.Emit.Residual.AckAllow
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpProtoSpec.SendStream
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Close.ReceiveState
+import TcpLayer.Lemmas.Data.Arrive.RfcCore.Endpoint
+import TcpLayer.Lemmas.Data.User.UserSendDataSpec
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
+import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
+import TcpLayer.Lemmas.Timers.Row.Emit.Active.RowReadsAfterEmitOfCore
+import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
+import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
+import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowMatchesIncAfterEmit
+import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowSackCongAfterEmit
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.AckAllow
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
+import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+
 /-! # TcpLayerTopTimersRowEmitResidual: the bare ACK a row emits spends an ACK credit
 
 `hack_allow_of_emit`: a bare ACK the row emits that is no window update finds a positive

@@ -1,5 +1,25 @@
-import TcpLayer.Lemmas.Handshake.SynRecv.Unsent.Rfc
-import TcpLayer.Lemmas.Handshake.SynRecv.Env
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Data.General.Rx
+import TcpLayer.Lemmas.Data.Proc.RecvOk.RttmOkOpen
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # The facts of a SYN-RECEIVED row whose SYN,ACK has not gone (`TcpLayerTopHandshakeSynRecvUnsentEnv`)
 
 `UnsentEnv`: the facts of a SYN-RECEIVED row `c` with SND.MAX = SND.UNA =
@@ -23,7 +43,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopDataGeneralRx
-open TcpLayerTopHandshakeSynRecvClassifyRfc
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

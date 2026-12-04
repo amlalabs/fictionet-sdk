@@ -1,7 +1,44 @@
-import TcpLayer.Lemmas.Close.Helpers
-import TcpLayer.Lemmas.RowsInvPlus.Kit
-import TcpLayer.Lemmas.Close.Abort.Helpers
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.ClockFrame
+import TcpLayer.Lemmas.Close.Abort.Helpers
+import TcpLayer.Lemmas.Close.Frame
+import TcpLayer.Lemmas.Close.Helpers.OnTimeOfCloseAbortStep
+import TcpLayer.Lemmas.Close.Helpers.SlotWfOtherSlot
+import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
+import TcpLayer.Lemmas.Close.Log
+import TcpLayer.Lemmas.Close.Reopen.HostReadsEntriesEndsMatchPair
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Close.Stale
+import TcpLayer.Lemmas.Close.User.Rfc.ValidTraceUntimedSnocAbortRst
+import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
+import TcpLayer.Lemmas.Recoverable.EndpointFinish.EndpointTraceUntimedAndNoPendingSnocAbortRst
+import TcpLayer.Lemmas.Recoverable.Entry
+import TcpLayer.Lemmas.Recoverable.Host.Lists
+import TcpLayer.Lemmas.Recoverable.Recoverable
+import TcpLayer.Lemmas.Recoverable.Step
+import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # TcpLayerTopCloseAbort: call_abort on a TIME-WAIT row whose timer expired -/
 
 open Aeneas Aeneas.Std Result
@@ -10,7 +47,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopCloseLog TcpLayerTopCloseFrame TcpLayerTopCloseStale
-open TcpLayerTopCloseUserRfc TcpLayerTopCloseUserRfc2 TcpLayerTopCloseReopen
+open TcpLayerTopCloseUserRfc TcpLayerTopCloseReopen
 open TcpLayerTopCloseHelpers
 open TcpLayerTopHandshakeReclaim
 set_option autoImplicit false

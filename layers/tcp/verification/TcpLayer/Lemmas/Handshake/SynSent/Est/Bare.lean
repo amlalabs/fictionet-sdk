@@ -1,6 +1,39 @@
-import TcpLayer.Lemmas.Stream.Closed
-import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Frame.Reads.KeptTo
+import TcpLayer.Lemmas.Handshake.EstRxTrace.AnyAbortCallEstBurst
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Facts.SynAckOfferedRowFacts
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckAgreedSackSync
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckEcnSync
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckRxUrgentFloor
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Kept
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Log
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Match
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Step
 import TcpLayer.Lemmas.Sack.Newest
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
+
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the match of the bare row
 
 RFC 9293 section 3.10.7.3, SYN-SENT, fourth check: a `<SYN,ACK>` whose ACK

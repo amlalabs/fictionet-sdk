@@ -1,28 +1,37 @@
-import TcpLayer.Lemmas.Handshake.Arrive.Base
-import TcpLayer.Lemmas.Handshake.Conn.Ops
-import TcpLayer.Lemmas.Handshake.StatusSet.RowStep
-import TcpLayer.Lemmas.Handshake.OnTime
-import TcpLayer.Lemmas.Handshake.Open.Listen
-import TcpLayer.Lemmas.Data.RelOnTime
 import Endpoints
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowCongestionHistory
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.ClockFrame
+import TcpLayer.Lemmas.Host.SendOfOwedOk
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+
 /-! # TcpLayerTopHandshakeOpen: the Timestamps offset and TcpTopRel after setting it -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopAssembly
-open TcpLayerTopHandshakeSpecs
-open TcpLayerTopHandshakeRowSpecs
-open TcpLayerTopHandshakeConnSpecs
-open TcpLayerTopHandshakeHostSpecs
-open TcpLayerTopHandshakeConnOps
-open TcpLayerTopHandshakeArriveBase
-open TcpLayerTopHandshakeTrace
-open TcpLayerTopHandshakeHostLog
-open TcpLayerTopHandshakeOnTime
-open TcpLayerTopHandshakeStatusSet
+open TcpLayerTopInv
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 

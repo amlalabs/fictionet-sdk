@@ -1,6 +1,29 @@
-import TcpLayer.Lemmas.Handshake.SynRecv.Classify
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Calls.MatchesRowOk
+import TcpLayer.Lemmas.Data.General.Classify
+import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
+import TcpLayer.Lemmas.Data.General.Rx
+import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Ack
+import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.ListenRowMatch
 import TcpLayer.Lemmas.Handshake.SynRecv.Open
-import TcpLayer.Lemmas.Timers.Rto.Specs
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # A SYN-RECEIVED row awaiting the crossing SYN,ACK (`TcpLayerTopHandshakeSynRecvAwaited`)
 
 On a SYN-RECEIVED row of a simultaneous open whose crossing SYN,ACK is still

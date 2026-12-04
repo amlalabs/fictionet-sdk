@@ -1,10 +1,27 @@
-import TcpLayer.Lemmas.Close.Arrive.Reopen.Rfc
 import TcpProtoSpec.Progress
-import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.SentAcks
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import FictionetLayerTcp
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.ResetProgress
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Close.Arrive.Rfc.ActiveCloseOfOurFinSeqSomePeerFinSeqNone
+import TcpLayer.Lemmas.Close.Arrive.Rfc.ArriveFinToTimeWait
+import TcpLayer.Lemmas.Close.Arrive.Rfc.HostReadsSnocReopen
+import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.SentAcks.SentAcksSnocReceived
+import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+
 /-! # TcpLayerTopCloseArriveTwRfc: the protocol state a non-reopen TIME-WAIT arrival keeps -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopCloseUserRfc TcpLayerTopCloseArriveRfc TcpLayerTopCloseArriveReopenRfc
+open TcpLayerTopCloseArriveRfc
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 

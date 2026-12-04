@@ -1,12 +1,35 @@
-import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row
-import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Offers
-import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Ok
-import TcpLayer.Lemmas.Handshake.SynSent.Agreed
-import TcpLayer.Lemmas.Handshake.SynSent.Drop.Row
-import TcpLayer.Lemmas.Handshake.Listen.SynTrace
-import TcpLayer.Lemmas.Data.General.Proc.Host
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Data.General.Go.Log
-import TcpLayer.Lemmas.Data.Rfc.Rx
+import TcpLayer.Lemmas.Data.General.Proc.Evs
+import TcpLayer.Lemmas.Data.General.Proc.Host.ArriveProcessStepRel
+import TcpLayer.Lemmas.Data.General.Proc.Row
+import TcpLayer.Lemmas.Data.HostBurst.InternalConnEvFlatMapEmpty
+import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
+import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynShiftOn
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Ok
+import TcpLayer.Lemmas.Handshake.SynSent.Drop.Row
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # SYN-SENT: a crossing `<SYN>` (simultaneous open), the host step
 
 RFC 9293 section 3.10.7.3, SYN-SENT, fourth check: a `<SYN>` without RST and

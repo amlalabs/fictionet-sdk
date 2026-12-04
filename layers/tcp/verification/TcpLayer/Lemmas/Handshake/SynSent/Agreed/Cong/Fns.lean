@@ -1,5 +1,9 @@
+import RfcFormTcpReading
+import TcpProtoSpec.ResetProgress
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Common
+
 /-! # Phase 1 (`Handshake`), SYN-SENT: the congestion functions do not read the agreed values
 
 Before the peer's SYN is processed (RFC 9293 §3.10.7.3) no received segment

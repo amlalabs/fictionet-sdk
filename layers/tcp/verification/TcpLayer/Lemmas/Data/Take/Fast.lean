@@ -1,6 +1,43 @@
-import TcpLayer.Lemmas.Data.Take.Fast.Host
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
-import TcpLayer.Lemmas.Close.Arrive.Common
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Assembly.Phase3Close
+import TcpLayer.Lemmas.Calls.TakeSegSpec
+import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
+import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
+import TcpLayer.Lemmas.Data.General.Defs
+import TcpLayer.Lemmas.Data.General.Predicted.Spec
+import TcpLayer.Lemmas.Data.Ring.RingCopyIntoFreeSpec
+import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
+import TcpLayer.Lemmas.Data.Take.Fast.Decode
+import TcpLayer.Lemmas.Data.Take.Fast.Host
+import TcpLayer.Lemmas.Data.Take.Fast.Ring
+import TcpLayer.Lemmas.Data.Take.Fast.Row.FastAckTail
+import TcpLayer.Lemmas.Data.Take.Fast.Row.TakeWindowReports
+import TcpLayer.Lemmas.Data.Tick.AliveIdleDueSpec
+import TcpLayer.Lemmas.Handshake.DiscardedHelpers.FastPathOptionsSpec
+import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
+import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # `Tcp::take` answers what `take_general` answers (`TcpLayerTopDataTakeFast`)
 
 `Tcp::take` (layers/tcp/src/lib.rs) has its own header-predicted branch for
@@ -42,7 +79,7 @@ namespace TcpLayerTopDataTakeFast
 open TcpLayerArrive (ok_inj bind_ok_inv uscalar_lt_iff uscalar_le_iff)
 open TcpLayerAcceptable (ok_of_spec)
 open TcpLayerTopDataTakeFastHost
-open TcpLayerTopHandshakeDiscardedHelpers (be32_mod match_state_est match_fin_none match_idle_off)
+open TcpLayerTopHandshakeDiscardedHelpers (be32_mod)
 
 /-- A host with a row written back as it was reads the same. -/
 theorem obs_back {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)

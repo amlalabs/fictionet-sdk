@@ -1,7 +1,28 @@
-import TcpLayer.Lemmas.Row.Recovery.R1.Log
-import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Rtt.Rules
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpProtoSpec.SendStream
+import TcpSegment
+import TcpProtoSpec.Cubic
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.AgreedSame.Base
 import TcpLayer.Lemmas.AgreedSame.Rtt.Rules
 import TcpLayer.Lemmas.AgreedSame.User.Timers
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Rtt.Rules
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Timers
+import TcpLayer.Lemmas.Row.Recovery.R1
+import TcpLayer.Lemmas.Scoreboard
+
 /-!
 # The R1 row facts under other agreed options before any processed segment
 

@@ -1,28 +1,42 @@
-import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen.Restore
-import TcpLayer.Effect.Tcp.StepClock
-import TcpLayer.Lemmas.Handshake.SynRecv.Due
-import TcpLayer.Lemmas.Handshake.SynRecv.Unsent.Route
-import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Step
-import TcpLayer.Lemmas.Handshake.SynRecv.KeepsAwaited
-import TcpLayer.Lemmas.Handshake.SynSent.DuePlus
-import TcpLayer.Lemmas.RowsInvPlus.Kit
-import TcpLayer.Lemmas.RowsInvPlus.Steps
-import TcpLayer.Lemmas.RowsInvPlus.Timers
-import TcpLayer.Lemmas.RowsInvPlus.Returns
-import TcpLayer.Lemmas.RowsInvPlus.Close
-import TcpLayer.Step.RowsInvPlus.PreparePhase4
-import TcpLayer.Lemmas.Timers.Tick.RecordInputs
-import TcpLayer.Lemmas.Timers.Tick.Residual
-import TcpLayer.Lemmas.Timers.Tick.HeldFuture
-import TcpLayer.Lemmas.Challenge.Wire
-import TcpLayer.Lemmas.Handshake.SynRecv.Go.Step
-import TcpLayer.Lemmas.Handshake.SynRecv.SynCheck
-import TcpLayer.Lemmas.Data.General.Env.Trace.Syn
-import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.RestoreSlot
-import TcpLayer.Lemmas.Row.Reads.Frame
-import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Observers
-import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.SavedTw
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpProtoSpec.SendStream
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
+import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
+import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Rfc
+import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Observers.SynRecvEstablishedFalse
+import TcpLayer.Lemmas.RowsInvPlus.Prepare.Receipts
+import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.R2.Abort
+import TcpLayer.Lemmas.Timers.Tick.Ecn.Shape.TickEcnShape
+import TcpLayer.Lemmas.Timers.Tick.Rel.Calm
+import TcpLayer.Lemmas.Timers.Tick.Rel.Out
+import TcpLayer.Lemmas.Timers.Tick.Return.Run
+import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
+import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
+import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Lemmas.Timers.Tick.Take
+
 /-! # TcpLayerTopHandshakeSynRecvDuePlus: the unsent SYN-RECEIVED native ticks: quiet, ECN release, deferred retry -/
 
 open Aeneas Aeneas.Std Result
@@ -34,8 +48,6 @@ open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeSynRecvClassifyEnv
 open TcpLayerTopHandshakeSynRecvDispatchProc
 open TcpLayerTopHandshakeSynRecvConnected (SynRecvRoute)
 open TcpLayerTopHandshakeSynRecvDue
-open TcpLayerTopHandshakeSynSentDue (rowsInv_of_rowsEquiv)
-open TcpLayerTopHandshakeSynSentDuePlus (recordsInv_of_rowsEquiv rowsInvPlus_of_rowsEquiv)
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 open TcpLayerTopCloseArriveCommon
 open TcpLayerTopCloseArriveUntaken hiding netSwap

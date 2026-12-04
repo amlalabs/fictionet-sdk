@@ -1,6 +1,32 @@
-import TcpLayer.Lemmas.Emit.Send.Ctx
-import TcpLayer.Lemmas.Timers.Row.Emit.Active
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpProtoSpec.SendStream
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Data.Proc.Pos
+import TcpLayer.Lemmas.Emit.Send.Ctx
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
+import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
+import TcpLayer.Lemmas.Timers.Row.Emit.Active.RowReadsAfterEmitOfCore
+import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
+import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+
 /-! # Row emit: the non-SYN clause of `SendRules`
 
 `nonSyn_of_ctx`: a non-SYN, non-RST segment the row emits goes out synchronized (RFC 9293

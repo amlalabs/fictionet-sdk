@@ -8,11 +8,11 @@ deferred-work batch hold (plans/deferred-work-20261128.md 0b item (1), 2i, step 
 
 ## 0. What is pinned today
 
-- `TcpLayerTop.tcp_meets_rfc` (layers/tcp/verification/TcpLayer/Top/CallForm.lean:2300) already takes any
+- `TcpLayerTop.tcp_meets_rfc` (layers/tcp/verification/TcpLayer/Top/CallForm/TcpMeetsRfc.lean:523) already takes any
   `cfg : EndpointConfig` and any `cfgOf`, with no premise. It is the `Api.none` theorem: no user call, so
   no connection opens. Nothing to change there. `NetTop.net_meets_rfc` / `net_on_time` pass its `tcfg`
   through unchanged.
-- `TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged` (TcpLayer/Top/Assembly/Discharges.lean:1719) is
+- `TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged` (TcpLayer/Top/Assembly/Discharges/TcpMeetsRfcDischarged.lean:239) is
   the open-API theorem. Its spec side is `tcpHostForm config.receive_bytes key`
   (layers/tcp/verification/rfc-form/RfcFormTcpReading.lean:474), which fixes `tcpEndpointConfig` (:449) and
   `tcpLocalConfigOf` (:414). `NetTop.net_meets_rfc_open` / `net_on_time_open` (net/verification/NetTop.lean:95,
@@ -20,7 +20,7 @@ deferred-work batch hold (plans/deferred-work-20261128.md 0b item (1), 2i, step 
   StackHeadlineJoinCore.lean:1270, :1290, :1400) use the same `tcpHostForm`.
 - The reading also holds a literal: `tcpSettingAsk (.HopLimit .Default) = .setTtl 64`
   (RfcFormTcpReading.lean:195).
-- The proofs pin the native side to the same constants: `rtt_min_floor` (TcpLayer/Inv/TopInv.lean:4732:
+- The proofs pin the native side to the same constants: `rtt_min_floor` (TcpLayer/Inv/TopInv/OfFrame.lean:722:
   `row.rtt_config = {granularity 1, initial_rto 1000, minimum 1000, maximum some 60000}`),
   `ConnectedRttBounds.rto_min/rto_max` (:4413-4414: `1000 ≤ rto ≤ 60000`), `SavedRestoreWf.rtt_config`
   and `.r2_syn_ms = 180000` (:3861-3864), `RowsInv.retrans_limits_wf` (`r2_syn_ms = 180000`).
@@ -205,7 +205,7 @@ noncomputable def tcpHostForm (receiveBytes : Usize)
 
 `tcpEndpointConfig` is deleted (no compatibility alias).
 
-The open-API theorem (TcpLayer/Top/Assembly/Discharges.lean:1719):
+The open-API theorem (TcpLayer/Top/Assembly/Discharges/TcpMeetsRfcDischarged.lean:239):
 
 ```lean
 theorem tcp_meets_rfc_discharged
@@ -298,7 +298,7 @@ T2 (proof-only users) are the concrete-value lemmas; step 1 lists them by name. 
 - `have hcap : tcpEndpointConfig.rto.cap = some 60000 := rfl`: 3 lines.
 - The native RTO config pinned as a record (`initial_rto := 1000#u64 ... maximum := some 60000#u64`):
   77 lines in 45 files. Becomes `rtoProfileOf row.rtt_config = ecfg.rto` (row clause
-  `rtt_min_floor`, TcpLayer/Inv/TopInv.lean:4732, and `SavedRestoreWf.rtt_config`, :3861).
+  `rtt_min_floor`, TcpLayer/Inv/TopInv/OfFrame.lean:722, and `SavedRestoreWf.rtt_config`, :3861).
 - RTO bounds `1000 ≤ rto` / `rto ≤ 60000` and `min 60000 (2 * rto)`: `60000` is on 232 lines in 73 files,
   155 of them outside the record. Become `ecfg.rto.floor ≤ rto ≤ capOf ecfg.rto`
   (`ConnectedRttBounds.rto_min/rto_max`, :4413-4414).

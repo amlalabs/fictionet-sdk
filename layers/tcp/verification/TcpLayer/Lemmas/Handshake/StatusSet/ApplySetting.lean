@@ -1,15 +1,31 @@
-import TcpLayer.Lemmas.Handshake.RowSpecs
-import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
-import TcpLayer.Lemmas.User
-import TcpLayer.Lemmas.Handshake.UserTrace
-import TcpLayer.Lemmas.Handshake.Host.Log
 import RfcFormTcpUniq
-import TcpLayer.Lemmas.Timers.Tick.Slot
-import TcpLayer.Lemmas.Close.Log
-import TcpLayer.Lemmas.Data.RelOnTime
-import TcpLayer.Lemmas.Data.User.Helpers
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
+import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.StatusSet.ArmIdle
 import TcpLayer.Lemmas.Handshake.StatusSet.Setting
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
+import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+
 /-! # TcpLayerTopHandshakeStatusSet: the invariant-preservation spec of conn.Conn.apply_setting and the refreshed cold mask -/
 
 open Aeneas Aeneas.Std Result
@@ -19,8 +35,6 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopHandshakeSpecs
 open TcpLayerTopHandshakeRowSpecs
-open TcpLayerTopHandshakeUserTrace
-open TcpLayerTopHandshakeHostLog
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 

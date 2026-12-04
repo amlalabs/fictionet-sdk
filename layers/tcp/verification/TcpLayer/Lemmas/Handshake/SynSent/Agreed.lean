@@ -1,9 +1,15 @@
-import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Trace
-import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Rtt.Rules
+import TcpProtoSpec.Progress
+import RfcFormTcpReading
+import TcpProtoSpec.SendStream
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Cong.Rules
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Trace
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Rtt.Fns
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Rtt.Rules
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Common
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Rules
 import TcpLayer.Lemmas.Handshake.SynSent.Owed
-import TcpProtoSpec.Progress
 
 /-! # SYN-SENT: the `Agreed` values are free until the peer's SYN is processed
 

@@ -1,7 +1,13 @@
 import TcpProtoSpec.Endpoint
-import TcpLayer.Lemmas.Data.Rfc
-import TcpLayer.Lemmas.Handshake.Reclaim
-import TcpLayer.Lemmas.Timers.UserTimeout
+import RfcFormTcpHost
+import TcpProtoSpec.WireRoundTrip
+import TcpProtoSpec.Progress
+import FictionetLayerTcp
+import TcpProtoSpec.SackRecovery
+import Pool
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
+
 /-! # Phase 4 pure-RFC `.sent` snoc lemmas (`TcpLayerTopTimersSendRfc`)
 
 Pure `TcpProtoSpec` state-transition equations, `AckCountOk` credit invariant,
@@ -13,7 +19,6 @@ on `Prepared.Row`).
 
 open TcpProtoSpec
 open TcpLayerTopHandshakeReclaim (withPrefix_snoc timesOk_snoc)
-open TcpLayerTopTimersUserTimeout (inResponse_append_of_lt)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

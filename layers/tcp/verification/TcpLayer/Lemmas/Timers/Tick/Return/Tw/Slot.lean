@@ -1,7 +1,37 @@
-import TcpLayer.Lemmas.Timers.Tick.Return.Tw.Log
-import TcpLayer.Lemmas.Timers.Tick.Return.Rows
-import TcpLayer.Lemmas.Timers.Tick.Slot
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowCongestionHistory
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.RestoreSlot
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Resumed
+import TcpLayer.Lemmas.Handshake.SynRecv.Resumed
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Timers.Retransmit.RetransmitRtoWaiting
+import TcpLayer.Lemmas.Timers.Retransmit.RetransmitTimeoutBackoffEstimate
+import TcpLayer.Lemmas.Timers.Tick.Return.Rows
+import TcpLayer.Lemmas.Timers.Tick.Return.Run
+import TcpLayer.Lemmas.Timers.Tick.Slot
+
 /-! # Phase 4 (`TcpLayerTopTimersTickReturnTwSlot`): the slot facts of the restored TIME-WAIT row
 
 An R2 return of a SYN-RECEIVED row reopened from TIME-WAIT leaves in the slot

@@ -1,4 +1,53 @@
-import TcpLayer.Lemmas.Handshake.SynRecv.Go.Row
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Calls.MatchesRowOk
+import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
+import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.IngestSackBlocksTotalSpec
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Observation
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Retransmit
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.StageDetail
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Stages.AckStall
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.TailAny.ArriveTextClosingAny
+import TcpLayer.Lemmas.Close.Arrive.Fin.Take.ArriveTextFinBoard
+import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
+import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveOpenGeneralWithSyncSpec
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.Text.Steps
+import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaTimers
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Data.Arrive.Ack.ArriveResetCheckSyncSpec
+import TcpLayer.Lemmas.Data.General.Go.Host.Rto.AdvancingAckSentBefore
+import TcpLayer.Lemmas.Data.General.Go.Idle
+import TcpLayer.Lemmas.Data.General.Go.RtoArmed
+import TcpLayer.Lemmas.Data.General.Go.Stage
+import TcpLayer.Lemmas.Data.General.OpenBranch.AogwGoTailShapeFull
+import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
+import TcpLayer.Lemmas.Data.General.Rx
+import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
+import TcpLayer.Lemmas.Handshake.SynRecv.Go.Row.SynRecvGoTailOut
+import TcpLayer.Lemmas.Handshake.SynRecv.Go.Tail.FinTailAck
+import TcpLayer.Lemmas.Handshake.SynRecv.Open
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+
 /-! # Timer clauses of the processed SYN-RECEIVED row (`TcpLayerTopHandshakeSynRecvGoTimers`)
 
 RFC 9293 section 3.10.7.4, fifth check, SYN-RECEIVED STATE: "If SND.UNA <

@@ -1,5 +1,11 @@
+import RfcFormTcpReading
+import TcpProtoSpec.SendStream
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Cong.Fns
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Rtt.Fns
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Common
+
 /-! # Phase 1 (`Handshake`), SYN-SENT: the congestion, ECN and loss rules do not read the agreed values
 
 An active OPEN starts its endpoint log with a placeholder `Agreed`; the SYN

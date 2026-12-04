@@ -1,5 +1,21 @@
-import TcpLayer.Lemmas.Timers.Burst.Rows
-import TcpLayer.Lemmas.Timers.Emit.Sent
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Burst.Lex6Le
+import TcpLayer.Lemmas.Timers.Wake
+
 /-!
 # Phase 4 (`TcpLayerTopTimersBurstSent`): `sent_burst_lt`, `offer_burst_le`, `choose_len_burst_le`
 
@@ -32,7 +48,7 @@ open Aeneas Aeneas.Std Result
 
 open fictionet_layer_tcp
 
-open TcpLayerTopInv TcpLayerTopTimersChosen TcpLayerTopTimersBurst TcpLayerTopTimersBurstRows
+open TcpLayerTopInv TcpLayerTopTimersBurst
 
 open TcpLayerStepClock
 open TcpLayerTopTimersWake (far_val)

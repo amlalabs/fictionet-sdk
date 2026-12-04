@@ -1,9 +1,35 @@
-import TcpLayer.Lemmas.Data.Take.Fast.Row
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Assembly.Phase3Close
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Data.Arrive.Text.ArriveResetSyncRttSpec
 import TcpLayer.Lemmas.Data.General.RowWith
-import TcpLayer.Lemmas.Data.Take
+import TcpLayer.Lemmas.Data.Take.Fast.Decode
+import TcpLayer.Lemmas.Data.Take.FindForCongr
+import TcpLayer.Lemmas.Data.Tick.AliveIdleDueSpec
+import TcpLayer.Lemmas.Handshake.SynRecv.Take
 import TcpLayer.Lemmas.Handshake.TakeRow
-import TcpLayer.Lemmas.Data.General.Defs
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # `Tcp::take`'s folded-checksum branch from the host (`TcpLayerTopDataTakeFastHost`)
 
 `Tcp::take` (layers/tcp/src/lib.rs) takes a header-predicted branch for an

@@ -1,5 +1,21 @@
-import TcpLayer.Lemmas.Data.General.Predicted.Spec
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import TcpProtoSpec.SendStream
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.General.RowWith
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # `Conn::arrive_open` outside its header-predicted branches
 
 `Conn::arrive_open` (layers/tcp/src/arrive.rs) computes the header

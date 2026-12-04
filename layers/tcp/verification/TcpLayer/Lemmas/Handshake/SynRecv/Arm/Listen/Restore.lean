@@ -1,11 +1,51 @@
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowCongestionHistory
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Assembly.Phase3Close
+import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen.Base
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen.Times
-import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Cases
-import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
-import TcpLayer.Lemmas.Close.Arrive.Common
-import TcpLayer.Lemmas.Timers.Tick.Close.Tw
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
-import TcpLayer.Lemmas.RowsInvPlus.Returns
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Cases
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Resumed
+import TcpLayer.Lemmas.Handshake.SynRecv.Front
+import TcpLayer.Lemmas.Handshake.SynRecv.Take
+import TcpLayer.Lemmas.Recoverable.Tags
+import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.RowsInvPlus.Returns.RowRecordsReturnTwOfRun
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Timers.Rto.Specs
+import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
+import TcpLayer.Lemmas.Timers.Tick.Close.Log
+import TcpLayer.Lemmas.Timers.Tick.Close.Rel.TickCloseRelWithTiming
+import TcpLayer.Lemmas.Timers.Tick.Close.Tw.TickRowTwRelWithTiming
+import TcpLayer.Lemmas.Timers.Tick.Frame
+import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Lemmas.Timers.Tick.Take
+
 /-! # A SYN-RECEIVED row reopened from TIME-WAIT back to TIME-WAIT: the arrival's obligation
 
 RFC 6191 and RFC 9293 §3.10.7.4 (second and fourth checks): a SYN-RECEIVED

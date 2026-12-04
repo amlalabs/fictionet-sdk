@@ -1,13 +1,36 @@
-import TcpLayer.Lemmas.Handshake.Arrive.Base
-import TcpLayer.Effect.Tcp.StepClock
-import TcpLayer.Lemmas.Handshake.Conn.Ops
-import TcpLayer.Lemmas.Handshake.StatusSet.Times
-import TcpLayer.Lemmas.Handshake.OnTime
-import TcpLayer.Lemmas.Handshake.Open.Listen
-import TcpLayer.Lemmas.Data.RelOnTime
 import Endpoints
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Assembly.Phase3Close
+import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
+import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedOwedMatches
+import TcpLayer.Lemmas.Handshake.Open.FlushReset
+import TcpLayer.Lemmas.Handshake.Open.Fresh.Passive.CallOpenPassiveFresh
+import TcpLayer.Lemmas.Handshake.Open.Fresh.Passive.StepFreshOpenPassive
+import TcpLayer.Lemmas.Handshake.Open.Helpers
 import TcpLayer.Lemmas.Handshake.Open.PassiveRefused
-import TcpLayer.Lemmas.Handshake.Open.Fresh.Passive
+import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
+import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
+import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
+import TcpLayer.Lemmas.Handshake.StatusSet.Times
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # TcpLayerTopHandshakeOpen: the complete CallObl for OpenPassive -/
 
 open Aeneas Aeneas.Std Result
@@ -23,7 +46,6 @@ open TcpLayerTopHandshakeConnOps
 open TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeTrace
 open TcpLayerTopHandshakeHostLog
-open TcpLayerTopHandshakeOnTime
 open TcpLayerTopHandshakeStatusSet
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

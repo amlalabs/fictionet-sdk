@@ -1,9 +1,53 @@
-import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Classes
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Class.BNonadv
-import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Entry
-import TcpLayer.Lemmas.EceCutReaction
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Class.D
-import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Class.S
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Class.S.ClassSAnyOut
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Classes.ClassBAdvOut
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Classes.ClassE3SackOut
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Classes.ClassFCong
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Classes.NonadvFinKept
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Entry
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Step
+import TcpLayer.Lemmas.Data.General.Classify
+import TcpLayer.Lemmas.Data.General.Go.Adv.Cong.Entry.SameAckEntryFacts
+import TcpLayer.Lemmas.Data.General.Go.Adv.React.AdvSettle
+import TcpLayer.Lemmas.Data.General.Go.Adv.React.ProcOutOfAdv
+import TcpLayer.Lemmas.Data.General.Go.Log
+import TcpLayer.Lemmas.Data.General.Go.Out
+import TcpLayer.Lemmas.Data.General.Go.React.SameAckTailKarn
+import TcpLayer.Lemmas.Data.General.Go.RttInputs.RttInputsCore
+import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Cut
+import TcpLayer.Lemmas.Data.General.Go.Text.Recv.RxPayloadProcInc
+import TcpLayer.Lemmas.Data.General.Proc.Evs
+import TcpLayer.Lemmas.Data.General.Proc.Row
+import TcpLayer.Lemmas.Data.General.Rx
+import TcpLayer.Lemmas.ReducedWindowCut
+import TcpLayer.Lemmas.Row.Path
+import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
+import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
+import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
+import TcpLayer.Lemmas.Row.Sack
+import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # `CloseGoInputs` by ACK class (`TcpLayerTopCloseArriveClosingGoInputs`)
 
 `TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs` for a CLOSE-WAIT, CLOSING or LAST-ACK row

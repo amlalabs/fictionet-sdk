@@ -1,11 +1,31 @@
-import TcpLayer.Lemmas.Data.General.OpenBranch
-import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Sync
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.AdvanceUnaColdAckStorage
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Assembly.Phase3Close
+import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.Frames
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Hold.FinMask
-import TcpLayer.Lemmas.Close.Arrive.Spec
-import TcpLayer.Lemmas.Data.General.Classify
 import TcpLayer.Lemmas.Data.General.Go.Text.Urg
-import TcpLayer.Lemmas.Tier1
-import TcpLayer.Lemmas.Arrive
+import TcpLayer.Lemmas.Data.Runs.Mem.ArriveNoteUrgentExactSpec
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
+import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+
 /-! # The host fields through `arrive_text` (`TcpLayerTopCloseArrivePeerFinGoRowWalk`)
 
 The walk of `TcpLayerTopCloseArrivePeerFinGoRow` (`HostStep`, one lemma per callee of

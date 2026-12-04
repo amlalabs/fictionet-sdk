@@ -1,57 +1,37 @@
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs
-import TcpLayer.Lemmas.Close.Arrive.LastSend
-import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Rest
-import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Replies
-import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Timers
-import TcpLayer.Lemmas.Data.General.Go.Proc.Alive
-import TcpLayer.Lemmas.Data.General.Go.Adv.Rtt
-import TcpLayer.Lemmas.Data.General.Go.Adv.Row
-import TcpLayer.Lemmas.Data.General.Go.SameAck
-import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Cut
-import TcpLayer.Lemmas.Data.General.Go.Adv.Ecn
-import TcpLayer.Lemmas.Data.General.Go.Adv.Tail.Fields
-import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual
-import TcpLayer.Lemmas.Data.General.Go.Proc.Answer
-import TcpLayer.Lemmas.Handshake.SynRecv.Go.Cong
-import TcpLayer.Lemmas.OpenGo.Tail
-import TcpLayer.Lemmas.Data.General.Go.SameAck.Entry
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.Queue
-import TcpLayer.Lemmas.Data.General.Go.Adv.SackStep
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.Pin
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
+import TcpLayer.Lemmas.Row.Path
+import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
+import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
+import TcpLayer.Lemmas.Row.Sack
+import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # TcpLayerTopCloseArrivePeerFinResidual: the PeerFinGoLeafResidual fields the slices leave open -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopPhases
+open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopFrame (Fld)
-open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
-open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
-open TcpLayerTopDataGeneralGo (IdleClauses)
-open TcpLayerTopDataGeneralGoLog (procInc procInc_entries)
-open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
-open TcpLayerTopDataGeneralGoAckObs (ReactEntry CwndOnly cwndOnly_proj proto_procInc burstEntry_of_react)
-open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep)
-open TcpLayerTopDataGeneralGoAdvReact
-  (AdvReactionOk CrossingAckCompatible burstEs advRest go_slice_trace_open_compatible)
-open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
-open TcpLayerTopDataGeneralGoReactInputs (no_further_reactions)
-open TcpLayerTopDataArriveQuietInputs (open_go_ack_lift)
-open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveUntaken
-open TcpLayerTopCloseArriveClosingLastAck (arrivalClock sackUsed)
-open TcpLayerTopCloseArriveClosingGo (runSack runSackLen)
-open TcpLayerTopCloseArriveClosingGoFields (go_snd_sync_open gen_mono_proc una_lt_max_of_earliest)
-open TcpLayerTopCloseArriveClosingGoTailAny (pre_text_shape_any)
-open TcpLayerTopDataGeneralGo (aogw_go_tail_shape)
-open TcpLayerTopCloseArrivePeerFin
-  (PeerFinGoStep PeerFinGoInputs open_data_state_ne open_data_state6 open_data_has_four_tuple
-   open_data_ack_go_fields)
-open TcpLayerTopCloseArrivePeerFinInputs
-open TcpLayerTopCloseArriveFinLog (FinInOrder)
-open TcpLayerTopCloseArriveFinStep
-  (StateSyncAt RcvFinAt TwExactAt TwEntered FinTaken
-   finWait1_fin_closing finWait1_fin_timeWait activeClose_of_closeRequested)
+open TcpLayerTopDataGeneralProcEvs
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowsInvPlus (RowRecords TcpTopInvPlus)

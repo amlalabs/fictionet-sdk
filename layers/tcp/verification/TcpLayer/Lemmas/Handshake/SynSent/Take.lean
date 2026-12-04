@@ -1,4 +1,20 @@
-import TcpLayer.Lemmas.Handshake.Conn.Specs
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.Progress
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # Phase 1 (`Handshake`), SYN-SENT arrival: host-step `*_spec` lemmas
 
 Exact `*_spec` lemmas, each the only place its function's body is unfolded,
@@ -15,7 +31,6 @@ for the host functions a segment for a `SynSent` row runs through:
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpLayerTopInv
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
 
 set_option autoImplicit false

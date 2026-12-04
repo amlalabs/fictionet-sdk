@@ -1,5 +1,19 @@
-import TcpLayer.Lemmas.Handshake.SynSent.Recv
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
+import TcpLayer.Lemmas.Handshake.SynSent.Recv
+
 /-! # SYN-SENT: no acknowledgment sent before a processed arrival
 
 Before the peer's SYN is processed this side has no RCV.NXT to acknowledge:

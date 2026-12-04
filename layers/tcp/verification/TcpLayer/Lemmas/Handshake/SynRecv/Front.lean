@@ -1,6 +1,27 @@
-import TcpLayer.Lemmas.Handshake.Host.Specs
-import TcpLayer.Lemmas.Handshake.RowSpecs
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.Progress
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
+import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.SynRecv.Take
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # Phase 1 (`Handshake`): a segment for a SYN-RECEIVED row, up to the row's own step
 
 The front half of the SYN-RECEIVED arrival (RFC 9293 §3.10.7.4): a decoded,
@@ -32,9 +53,8 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopInv
 open TcpLayerTopHandshakeSpecs TcpLayerTopHandshakeRowSpecs
-open TcpLayerTopHandshakeArriveDispatch
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

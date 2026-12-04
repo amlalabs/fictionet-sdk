@@ -1,5 +1,20 @@
-import TcpLayer.Inv.TopInv
-import TcpLayer.Lemmas.Handshake.Tick.Trace
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import FictionetLayerTcp
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # The fast-recovery budget gate's row clauses (`FastGate`)
 
 The row clauses a send in fast recovery needs for the RFC 5681 section 4.3 round budget

@@ -1,9 +1,54 @@
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.KeptJoin
-import TcpLayer.Lemmas.Data.Arrive.OtherGo.Kept.Quiet
-import TcpLayer.Lemmas.Data.Arrive.OtherGo.KeptFin.Wait.Quiet
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Assembly.Phase3Close
+import TcpLayer.Lemmas.Calls.MatchesRowOk
+import TcpLayer.Lemmas.Calls.TakeSegSpec
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.CloseRun
+import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck.DecodeReceivedSegFacts
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinCloseWaitDupOutsideEcn
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinKeptJoinStep
 import TcpLayer.Lemmas.Data.Arrive.OtherGo.Kept.Geom
-import TcpLayer.Lemmas.Data.Arrive.OtherGo.KeptFin.Wait2
+import TcpLayer.Lemmas.Data.Arrive.OtherGo.Kept.Quiet.OtherGoKeptJoinStepKept
 import TcpLayer.Lemmas.Data.Arrive.OtherGo.KeptFin.Wait.Iss.Step
+import TcpLayer.Lemmas.Data.Arrive.OtherGo.KeptFin.Wait.Quiet.OtherGoKeptJoinFw1Quiet
+import TcpLayer.Lemmas.Data.Arrive.OtherGo.KeptFin.Wait2
+import TcpLayer.Lemmas.Data.Arrive.Quiet.Inputs.EstAdvCongSyncAny
+import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.EnterSackRecoveryRk
+import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.SameAckRetransWalk
+import TcpLayer.Lemmas.Data.General.Classify
+import TcpLayer.Lemmas.Data.General.Env.Trace.Syn
+import TcpLayer.Lemmas.Data.General.Go.Out
+import TcpLayer.Lemmas.Data.General.Go.Stage
+import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
+import TcpLayer.Lemmas.Data.General.Go.Text.Spec.NeZeroOfFlag
+import TcpLayer.Lemmas.Data.General.OpenBranch.AogwGoTailShapeFull
+import TcpLayer.Lemmas.Data.General.Rx
+import TcpLayer.Lemmas.OpenGo.Settle
+import TcpLayer.Lemmas.Row.Path
+import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
+import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
+import TcpLayer.Lemmas.Row.Sack
+import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # A peer FIN past the kept one, routed through the kept-join steps
 
 Case (4)(iii) of the peer-`<FIN>` receive (`PeerFinKeptJoinCase`): the row keeps the peer's FIN at
@@ -20,7 +65,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopPhases
+open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
 open TcpLayerTopDataGeneralGo (ProcOut segRel_of_take)

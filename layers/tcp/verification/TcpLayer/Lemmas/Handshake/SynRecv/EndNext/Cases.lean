@@ -1,7 +1,38 @@
-import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Rel
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowCongestionHistory
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
+import TcpLayer.Lemmas.Data.RelOnTime
+import TcpLayer.Lemmas.Handshake.SynRecv.Close.PassiveResetReportStepRel
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Arrive
-import TcpLayer.Lemmas.Handshake.SynRecv.Close
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Rel
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.RestoreSlot
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Resumed
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Rows
+import TcpLayer.Lemmas.Handshake.SynRecv.Resumed
+import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+
 /-! # A SYN-RECEIVED row's `toListen` arrival: the two `TcpTopRel` steps
 
 RFC 9293 §3.10.7.4 (second and fourth checks), RFC 6191 and §3.6.1 MAY-2.

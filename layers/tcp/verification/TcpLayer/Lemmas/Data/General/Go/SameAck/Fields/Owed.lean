@@ -1,10 +1,47 @@
-import TcpLayer.Lemmas.Data.General.Go.SameAck.React
-import TcpLayer.Lemmas.Handshake.Tick.Trace
-import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Tail
-import TcpLayer.Lemmas.Data.General.Go.SameAck.React
-import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Cut
-import TcpLayer.Lemmas.Data.General.Go.Slice.Arm
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Calls.MatchesRowOk
+import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
+import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.IngestSackBlocksTotalSpec
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Stages.AckStall
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Sync
+import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
+import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaTimers
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Data.General.Classify
 import TcpLayer.Lemmas.Data.General.Go.Ack.DataKept
+import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
+import TcpLayer.Lemmas.Data.General.Go.Adv.Row.AckAllowanceSyncReact
+import TcpLayer.Lemmas.Data.General.Go.Host.Ack.View
+import TcpLayer.Lemmas.Data.General.Go.Log
+import TcpLayer.Lemmas.Data.General.Go.React.SameAckTailKarn
+import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Tail
+import TcpLayer.Lemmas.Data.General.Go.Slice.Arm
+import TcpLayer.Lemmas.Data.General.Go.Stage
+import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
+import TcpLayer.Lemmas.Data.General.Rx
+import TcpLayer.Lemmas.Data.Proc.Snd.ConnectionLiveSnocProcessOpen
+import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # TcpLayerTopDataGeneralGoSameAckFields: owed_sync on the same-ACK slice -/
 
 open Aeneas Aeneas.Std Result
@@ -29,7 +66,6 @@ open TcpLayerTopFrame (Fld)
 
 open TcpLayerTopDataGeneralGoLog (procInc)
 
-open TcpLayerTopDataGeneralGoSameAckReact (QuietReact quietReact_react)
 
 open TcpLayerTopDataGeneralGoAckObs (cwndOnly_proj)
 

@@ -1,4 +1,6 @@
-import TcpLayer.Lemmas.Round.Spec.Log
+import TcpProtoSpec.Endpoint
+import TcpLayer.Lemmas.LossRec7OfRound
+
 /-! # TcpLayerTopRoundSpecEpisode: a loss episode and the log position that opened it
 
 `lossEpisodeStart` names the active loss episode by the position of the loss detection that

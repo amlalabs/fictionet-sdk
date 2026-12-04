@@ -1,18 +1,39 @@
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpProtoSpec.SendStream
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Emit.Send.Ctx
-import TcpLayer.Lemmas.Emit.Send.Header
-import TcpLayer.Lemmas.Emit.Send.H.SeqOk
-import TcpLayer.Lemmas.Emit.Send.H.OwedReply
-import TcpLayer.Lemmas.Emit.Send.H.SynIssFill
-import TcpLayer.Lemmas.Emit.Send.H.SynAckFill
-import TcpLayer.Lemmas.Emit.Send.H.NonSynFill
-import TcpLayer.Lemmas.Emit.Send.H.OptionsEcnFill
-import TcpLayer.Lemmas.Emit.Send.H.WindowFill
-import TcpLayer.Lemmas.Emit.Send.H.TsFill
-import TcpLayer.Lemmas.Emit.Send.H.SackFill
-import TcpLayer.Lemmas.Emit.Send.Urg.Clause
 import TcpLayer.Lemmas.Emit.Send.H.DataWindowFill
+import TcpLayer.Lemmas.Emit.Send.H.NonSynFill
 import TcpLayer.Lemmas.Emit.Send.H.OfferedEdgeFill
+import TcpLayer.Lemmas.Emit.Send.H.OptionsEcnFill.EcnSetupOfCtx
+import TcpLayer.Lemmas.Emit.Send.H.OptionsEcnFill.WsOfCtx
+import TcpLayer.Lemmas.Emit.Send.H.OwedReply
+import TcpLayer.Lemmas.Emit.Send.H.SackFill
+import TcpLayer.Lemmas.Emit.Send.H.SeqOk
 import TcpLayer.Lemmas.Emit.Send.H.SizesFill
+import TcpLayer.Lemmas.Emit.Send.H.SynAckFill
+import TcpLayer.Lemmas.Emit.Send.H.SynIssFill
+import TcpLayer.Lemmas.Emit.Send.H.TsFill.TsSynAckOfCtx
+import TcpLayer.Lemmas.Emit.Send.H.TsFill.TsValsOfCtx
+import TcpLayer.Lemmas.Emit.Send.H.WindowFill
+import TcpLayer.Lemmas.Emit.Send.Header
+import TcpLayer.Lemmas.Emit.Send.Urg.Clause
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
+
 /-! # Row emit: `SendOk` for the segment a row emits
 
 `sendOk_of_ctx` is `TcpProtoSpec.SendOk` for the emitted transmission, laid out clause by clause

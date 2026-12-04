@@ -1,5 +1,27 @@
-import TcpLayer.Lemmas.Timers.Row.Emit.Residual.MinimalDefs
-import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Replies
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpProtoSpec.SendStream
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Data.Send.SendDataIwKept
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
+import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowMatchesIncAfterEmit
+import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+
 /-! # TcpLayerTopTimersRowEmitResidual: the urgent pointer of an emitted segment
 
 `emitStep_hurg_active`: with urgent data outstanding (`send_cold.urgent_active`), the local

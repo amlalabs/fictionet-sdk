@@ -1,4 +1,15 @@
-import TcpLayer.Lemmas.Arrive
+import FictionetLayerTcp
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.SackRecovery
+import Pool
+import RttProofs
+import TcpProtoSpec.Endpoint
+import TcpProtoSpec.Lookup
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # `advance_una` never reads the last ACK's window field (`TcpLayerTopDataGeneralPredictedRxw`)
 
 `arrive_open`'s predicted pure-ACK branch records the segment's window field

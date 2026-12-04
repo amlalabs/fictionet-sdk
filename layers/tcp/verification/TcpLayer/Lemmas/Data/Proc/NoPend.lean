@@ -1,4 +1,19 @@
-import TcpLayer.Lemmas.Data.Rfc.Tick.Close
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import FictionetLayerTcp
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.ResetProgress
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
+import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
+
 /-! # Composable `NoPendingEndpointObligations` burst theorems (`TcpLayerTopDataProcNoPend`)
 
 Pure `TcpProtoSpec` theorems restoring all 12 conjuncts of
@@ -21,7 +36,7 @@ Together with `noPendingEndpointObligations_snoc_closed_timeout_report` (in
 -/
 
 open TcpProtoSpec
-open TcpLayerTopDataRfc TcpLayerTopDataRfcRx TcpLayerTopDataRfcReact
+open TcpLayerTopDataRfc TcpLayerTopDataRfcRx
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

@@ -1,4 +1,6 @@
+import TcpProtoSpec.Endpoint
 import TcpLayer.Lemmas.LossRec7OfRound
+
 /-! # TcpLayerTopRoundSpecLog: the recovery round of `RecoveryRoundOk`, read per send
 
 `recoveryRoundBound a tr i rto` (RFC 5681 section 4.3) counts the stream sends with octets of

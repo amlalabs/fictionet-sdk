@@ -1,6 +1,20 @@
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import FictionetLayerTcp
+import TcpProtoSpec.SendStream
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.AgreedSame.Base
 import TcpLayer.Lemmas.AgreedSame.Event.Common
-import TcpLayer.Lemmas.AgreedSame.User.Common
 import TcpLayer.Lemmas.AgreedSame.Rtt.Fns
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
+
 /-! # The congestion functions under `Same`
 
 Every `rfc/tcp` function the congestion, ECN and loss rules read gives the

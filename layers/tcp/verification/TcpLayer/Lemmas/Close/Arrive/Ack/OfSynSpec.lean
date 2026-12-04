@@ -1,4 +1,22 @@
-import TcpLayer.Lemmas.Close.Arrive.Spec
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import TcpProtoSpec.SendStream
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
+
 /-! # `*_spec` lemmas for `arrive.Conn.ack_of_syn` and the head of `arrive_ack_with`
 
 `ack_of_syn` handles the ACK that acknowledges our SYN (RFC 9293 section

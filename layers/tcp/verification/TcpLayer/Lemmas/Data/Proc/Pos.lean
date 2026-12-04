@@ -1,5 +1,20 @@
-import TcpLayer.Lemmas.Data.Runs.Mem
-import TcpLayer.Lemmas.Data.Arrive.RfcCore.Step
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+
 /-! # Open-row no-FIN `.process` RX text & urgent RFC bridge (`TcpLayerTopDataProcRfc`)
 
 Bridges `arrive.Conn.arrive_text` (via `TcpLayerTopDataRunsMem`) to `TcpProtoSpec`
@@ -16,9 +31,6 @@ receive-side semantics for open-row no-FIN `.process` arrivals:
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.SackRecovery
-open TcpLayerTopInv TcpLayerTopDataRing TcpLayerTopDataUser TcpLayerTopDataRuns
-open TcpLayerTopDataArriveCore TcpLayerTopDataArriveText TcpLayerTopDataRunsMem
-open TcpLayerTopDataArriveRfcCore TcpLayerTopDataUserHelpers
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -27,8 +39,6 @@ namespace TcpLayerTopDataProcPos
 
 open TcpLayerAcceptable (lifted ok_of_spec lift_seq_spec)
 open TcpLayerArrive (ofNat32 le32_nat lt32_nat cast_usize_u64)
-open TcpLayerSackInv (boardOf RunsInv)
-open TcpLayerTopDataRfcRx (withPrefix_snoc)
 
 /-! ## Serial arithmetic and `inRange32` / `lifted` helpers -/
 

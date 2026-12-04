@@ -1,5 +1,21 @@
-import TcpLayer.Lemmas.Handshake.DiscardedHelpers
-import TcpLayer.Lemmas.Data.Take.Fast.Ring
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
+import TcpLayer.Lemmas.Handshake.DiscardedHelpers.FastPathOptionsSpec
+
 /-! # The header words `Tcp::take` reads are the decoder's segment (`TcpLayerTopDataTakeFastDecode`)
 
 `Tcp::take`'s header-predicted branch (layers/tcp/src/lib.rs) reads the fixed

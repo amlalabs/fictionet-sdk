@@ -1,13 +1,21 @@
-import TcpLayer.Lemmas.Handshake.RowSpecs
-import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
-import TcpLayer.Lemmas.User
-import TcpLayer.Lemmas.Handshake.UserTrace
-import TcpLayer.Lemmas.Handshake.Host.Log
 import RfcFormTcpUniq
-import TcpLayer.Lemmas.Timers.Tick.Slot
-import TcpLayer.Lemmas.Close.Log
-import TcpLayer.Lemmas.Data.RelOnTime
-import TcpLayer.Lemmas.Data.User.Helpers
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
+import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # Phase 1 (`Handshake`): `CallObl` for `TcpHostCall.Status` and `TcpHostCall.Set`
 
 Implements two of the five `Phase1Handshake` obligations (parameterized by the
@@ -44,7 +52,7 @@ open Machines Machines.Calls
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
-open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopInv
 
 open TcpLayerTopHandshakeSpecs
 
@@ -52,7 +60,6 @@ open TcpLayerTopHandshakeRowSpecs
 
 open TcpLayerTopHandshakeUserTrace
 
-open TcpLayerTopHandshakeHostLog
 
 set_option autoImplicit false
 

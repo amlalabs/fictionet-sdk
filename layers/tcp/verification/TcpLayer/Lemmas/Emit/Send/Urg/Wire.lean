@@ -1,4 +1,32 @@
-import TcpLayer.Lemmas.Timers.Row.Emit.Active
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Congestion.LoweredBeforeDataSpec
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
+import TcpLayer.Lemmas.Segment.Out.BeginEstablishedSpec
+import TcpLayer.Lemmas.Segment.Out.BeginEstablishedTotal
+import TcpLayer.Lemmas.Segment.Out.NativeBounds
+import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
+import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
+import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
+import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+
 /-! # Row emit: the urgent field `write` puts on the wire
 
 `outgoing_urgent`: `output.Conn.outgoing` (output.rs) writes the urgent field

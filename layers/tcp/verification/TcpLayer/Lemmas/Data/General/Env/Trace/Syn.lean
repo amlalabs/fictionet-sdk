@@ -1,4 +1,17 @@
-import TcpLayer.Inv.TopInv
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import FictionetLayerTcp
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # A synchronized log has our SYN in it (`TcpLayerTopDataGeneralEnvTraceSyn`)
 
 `ourSyns_ne_nil_of_synchronized`: in a log that meets `ValidTraceUntimed` and

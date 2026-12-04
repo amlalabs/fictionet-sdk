@@ -1,8 +1,21 @@
-import TcpLayer.Lemmas.Segment.Out
-import TcpLayer.Lemmas.SackEcn
+import FictionetLayerTcp
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SackRecovery
+import Pool
+import TcpProtoSpec.Endpoint
+import CodecMeaning.Copy
+import RttProofs
+import TcpProtoSpec.Lookup
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Lemmas.Arrive
-import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Segment.Out.BeginEstablishedTotal
+import TcpLayer.Lemmas.Segment.Out.NativeBounds
+import TcpLayer.Lemmas.Segment.Out.PlanOk
+
 /-! # Row emit: every planned segment lies in the send window
 
 `plan_window`: every segment `output.Conn.plan` plans (`layers/tcp/src/output.rs`) has no text,

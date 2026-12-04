@@ -1,0 +1,125 @@
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Tick.Return.Listen.Rel.TickReturnListenRelWithTiming
+import TcpLayer.Lemmas.Timers.Tick.Return.Listen.Step.ReturnListenKeepStepOnTime
+import TcpLayer.Lemmas.Timers.Tick.Return.Rows
+import TcpLayer.Lemmas.Timers.Tick.Return.Run
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+open TcpLayerTopTimersTickSlot
+open TcpLayerTopTimersTickFrame
+open TcpLayerTopTimersTickTake
+open TcpLayerTopTimersTickHost
+open TcpLayerTopTimersTickCalmIdle (IdleKept idleKept_fields)
+open TcpLayerTopTimersTickReturnRun
+open TcpLayerTopTimersTickRto (clearLimitedTransmit)
+open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq r1Hit_of_r2Hit)
+open TcpLayerTopTimersTickReturnListenStep (listenOf retEvs SynRetryMatches)
+open TcpLayerTopTimersTickReturnListenClose (closedOf)
+open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
+open TcpLayerTopHandshakeSynRecvSettle (ListenConflict)
+open TcpLayerScoreboard (ok_inj)
+
+set_option autoImplicit false
+
+namespace TcpLayerTopTimersTickReturnListenRel
+
+section
+
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+
+theorem tick_return_listen_rel_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
+    {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
+    (hRel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l)
+    (hdueBefore : DueInv mem laws s cs l)
+    (hnow : s.clock = now)
+    (hslot : SlotSome mem s at_ row)
+    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { row with now := if now > row.now then now else row.now } now = ok row1)
+    (hdue : ReturnListen row now)
+    (retry : SynRetryMatches (cs := cs) at_ row)
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
+    (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
+      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
+    ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
+      (tcpHostForm config.receive_bytes key).At now.val es ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
+      row1.generation = row.generation ∧ row1.ends = row.ends ∧ row1.state = .Listen ∧
+      ∃ row', SlotSome mem s' at_ row' ∧ (closed = true ↔ row'.state = .Closed) ∧
+        (closed = false → row' = row1) ∧
+        es = retEvs at_ row now (r1Fresh row) ∧
+        ∃ cs',
+          HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
+          RowsInv mem laws config key s' cs' (l ++ es) ∧
+          NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
+          ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
+  obtain ⟨es, relation, atNow, own, generation, ends, state, finalRow, slot, closedState,
+    kept, suffix, postCs, postReads, postRows, postNb, postDue, sameOther, _⟩ :=
+    tick_return_listen_rel_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue retry htick hsyn_pa
+  exact ⟨es, relation, atNow, own, generation, ends, state, finalRow, slot, closedState,
+    kept, suffix, postCs, postReads, postRows, postNb, postDue, sameOther⟩
+
+theorem tick_return_listen_rel {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
+    {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
+    (hRel : TcpTopRel mem laws config key s l h)
+    (hnow : s.clock = now)
+    (hslot : SlotSome mem s at_ row)
+    (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
+    (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { row with now := if now > row.now then now else row.now } now = ok row1)
+    (hdue : ReturnListen row now)
+    (retry : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog l) cs → RowsInv mem laws config key s cs l → SynRetryMatches (cs := cs) at_ row)
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
+    (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
+      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
+    ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
+      (tcpHostForm config.receive_bytes key).At now.val es ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
+      row1.generation = row.generation ∧ row1.ends = row.ends ∧ row1.state = .Listen ∧
+      ∃ row', SlotSome mem s' at_ row' ∧ (closed = true ↔ row'.state = .Closed) ∧
+        (closed = false → row' = row1)  := by
+  obtain ⟨cs, hR, hRows, hnb, hdueBefore⟩ := hRel.witness
+  obtain ⟨es, relation, atNow, own, generation, ends, state, finalRow, slot, closedState, kept, _, _⟩ :=
+    tick_return_listen_rel_with_reads hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue (retry cs hR hRows) htick hsyn_pa
+  exact ⟨es, relation, atNow, own, generation, ends, state, finalRow, slot, closedState, kept⟩
+
+#print axioms tick_return_listen_rel_with_reads
+
+end
+end TcpLayerTopTimersTickReturnListenRel

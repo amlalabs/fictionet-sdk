@@ -1,13 +1,42 @@
-import TcpLayer.Lemmas.Row.Reads.Frame
-import TcpLayer.Lemmas.Timers.Tick.Rto.Ok
-import TcpLayer.Lemmas.Row.DeferredOrigin.Native
-import TcpLayer.Lemmas.Row.Recovery
-import TcpLayer.Lemmas.RowsInvPlus.Timers
-import TcpLayer.Lemmas.RowsInvPlus.Returns
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
+import TcpLayer.Lemmas.Timers.Tick.Close.Log
+import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Backoff
+import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Facts
+import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Keep
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.R2.Abort
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Return.Listen
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Return.Tw
-import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Backoff
+import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Shape
+import TcpLayer.Lemmas.Timers.Tick.Ecn.Shape.TickEcnShape
+import TcpLayer.Lemmas.Timers.Tick.Rel.Calm
+import TcpLayer.Lemmas.Timers.Tick.Rel.Out
+import TcpLayer.Lemmas.Timers.Tick.Return.Run
+import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.ArrivalDueTickRecords
+import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
+import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
+import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
+import TcpLayer.Lemmas.Timers.Tick.Slot
+
 /-! # TcpLayerTopTimersTickDeferredReceipt: the ready receipt and the exported unheld, heldExpiry and TickDeferredReceipt constructors -/
 
 open Aeneas Aeneas.Std Result
@@ -55,8 +84,7 @@ open TcpLayerTopTimersTickReturnListenClose (closedOf)
 open TcpLayerTopTimersTickReturnListenLog (listenAfter)
 open TcpLayerTopTimersTickReturnTwSlot (twOf twOf_of_marked)
 open TcpLayerTopTimersTickReturnTwClose (saved_restore_of_slot saved_ends_of_slot)
-open TcpLayerTopTimersTickEcnShape (TickEcnRelease cong_clean_of_row tick_ecn_deferred_due
-  ended_of_nextStart_listen)
+open TcpLayerTopTimersTickEcnShape (TickEcnRelease cong_clean_of_row ended_of_nextStart_listen)
 open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
 open TcpLayerTopTimersTickRtoOk (TickRowRecordsAfter TickRowRecords TickDeferredDue
   TickHeldDeferred DeferredDeadlineDue SelectedTickReceipt TickDeferredReceipt

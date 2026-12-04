@@ -1,14 +1,36 @@
-import TcpLayer.Lemmas.Handshake.Arrive.Base
-import TcpLayer.Effect.Tcp.StepClock
-import TcpLayer.Lemmas.Handshake.Conn.Ops
-import TcpLayer.Lemmas.Handshake.StatusSet.Times
-import TcpLayer.Lemmas.Handshake.StatusSet.RowStep
-import TcpLayer.Lemmas.Handshake.OnTime
-import TcpLayer.Lemmas.Handshake.Open.Listen
-import TcpLayer.Lemmas.Data.RelOnTime
 import Endpoints
-import TcpLayer.Lemmas.Handshake.Open.FlushReset
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.ClockFrame
+import TcpLayer.Lemmas.Data.RelOnTime
+import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
+import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
+import TcpLayer.Lemmas.Handshake.Open.FlushReset
+import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
+import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
+import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
+import TcpLayer.Lemmas.Handshake.StatusSet.Times
+import TcpLayer.Lemmas.Recoverable.Recoverable
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # TcpLayerTopHandshakeOpen: OPEN passive refused with the port in use -/
 
 open Aeneas Aeneas.Std Result
@@ -18,13 +40,9 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopHandshakeSpecs
 open TcpLayerTopHandshakeRowSpecs
-open TcpLayerTopHandshakeConnSpecs
 open TcpLayerTopHandshakeHostSpecs
-open TcpLayerTopHandshakeConnOps
 open TcpLayerTopHandshakeArriveBase
-open TcpLayerTopHandshakeTrace
 open TcpLayerTopHandshakeHostLog
-open TcpLayerTopHandshakeOnTime
 open TcpLayerTopHandshakeStatusSet
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

@@ -1,5 +1,34 @@
-import TcpLayer.Lemmas.Close.Arrive.Fin.Take
-import TcpLayer.Lemmas.Data.Proc.Text
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.AdvanceUnaColdAckStorage
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Close.Arrive.Fin.Take.ArriveFinOpenUnack
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.Helpers
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.Hold.Early
+import TcpLayer.Lemmas.Data.General.Go.Text.Spec.NeZeroOfFlag
+import TcpLayer.Lemmas.Data.Proc.Text.ArriveTextNofinOpenBytesSpec
+import TcpLayer.Lemmas.Data.Proc.Text.TakeTextNofinEarlyNonemptySpec
+import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
+import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+
 /-! # A FIN with no text at RCV.NXT on a row keeping a FIN (`TcpLayerTopDataGeneralGoTextKeptFinOff`)
 
 RFC 9293 section 3.10.7.4, seventh and eighth checks, on an ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2

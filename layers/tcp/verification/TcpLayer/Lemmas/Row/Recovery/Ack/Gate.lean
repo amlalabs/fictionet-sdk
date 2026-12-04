@@ -1,5 +1,24 @@
-import TcpLayer.Lemmas.Row.Recovery.Ack
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Row.Recovery.Ack.AdvEnterSyncs
+import TcpLayer.Lemmas.Row.Recovery.Base.DeferredOriginRowInv
+import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Row.Recovery.FastGate
+import TcpLayer.Lemmas.Row.Recovery.Received
+
 /-! # The log side of the budget gate across an ACK (`TcpLayerTopRowRecoveryAckGate`)
 
 The partial-ACK clause of `TcpLayerTopRowRecovery.FastGate` reads `SeenAck`: an ACK of new data

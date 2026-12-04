@@ -1,5 +1,20 @@
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Handshake.Icmp.Specs.Quoted
-import TcpLayer.Lemmas.RowsInvPlus.Kit
+
 /-! # Phase 1 (`Handshake`): Complete `ArriveObl` for ICMP errors (`.Upward (.Error p e)`)
 
 Proves the matched branches of `Tcp.report` and `icmp.Conn.icmp_error` for
@@ -54,23 +69,17 @@ open TcpLayerTopHandshakeConnSpecs
 
 open TcpLayerTopHandshakeHostSpecs
 
-open TcpLayerTopHandshakeArriveBase
 
 open TcpLayerTopHandshakeHostLog
 
-open TcpLayerTopHandshakeSynSentSpecs
 
 open TcpLayerTopHandshakeArriveDispatch
 
-open TcpLayerTopHandshakeUserTrace
 
-open TcpLayerTopHandshakeReclaim
 
-open TcpLayerTopHandshakeIcmpTrace
 
 open TcpLayerTopHandshakeIcmpSpecs
 
-open TcpLayerTopRecoverable
 
 set_option autoImplicit false
 

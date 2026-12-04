@@ -1,6 +1,25 @@
-import TcpLayer.Lemmas.Handshake.SynRecv.Open
-import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import TcpProtoSpec.SendStream
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Sync
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
+import TcpLayer.Lemmas.Handshake.SynRecv.Open
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # Total receive on a SYN-RECEIVED slot -/
 
 open Aeneas Aeneas.Std Result

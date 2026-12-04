@@ -1,0 +1,102 @@
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Assembly.Phase3Close
+import TcpLayer.Lemmas.Calls.MatchesRowOk
+import TcpLayer.Lemmas.Data.General.Go.Out
+import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
+import TcpLayer.Lemmas.Data.General.Proc.Evs
+import TcpLayer.Lemmas.Data.General.Rx
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
+import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
+import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
+import TcpLayer.Lemmas.Handshake.SynRecv.Dispatch.Proc
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.HostReadsPassiveResetListen
+import TcpLayer.Lemmas.Handshake.SynRecv.Front
+import TcpLayer.Lemmas.Handshake.SynRecv.Open
+import TcpLayer.Lemmas.Handshake.SynRecv.ProcGo.AcceptAckSynAckedGo
+import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Scoreboard
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopHandshakeArriveBase
+open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeSynRecvClassifyEnv
+open TcpLayerTopDataGeneralRx TcpLayerTopHandshakeSynRecvClassifyRfc
+open TcpLayerTopHandshakeSynRecvDispatchProc TcpLayerTopDataGeneralGo
+open TcpLayerTopHandshakeSynRecvArmOtherRx
+
+set_option autoImplicit false
+
+namespace TcpLayerTopHandshakeSynRecvProcGo
+
+/-- `SynRecvProcArm` from its `Go` half (see the module comment). -/
+theorem synRecvProcArm_of_go (go : SynRecvGoStep) : SynRecvProcArm := by
+  unfold SynRecvProcArm
+  intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
+    decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
+    F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr
+    wr hrw hnot env hnc hopen hce' hceOn hgen hverd hflags hact hstep hseg
+  have hRows := hRowsPlus.rows
+  obtain ⟨ack, w, mw, wl1, cm, step, c2, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, hng, hg⟩ := hstep
+  by_cases hgoS : step = .Go
+  · obtain rfl := hg hgoS
+    obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ := go F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm
+      hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr wr hrw hnot env hnc hopen hce' hceOn hgen hverd
+      hflags hact ⟨ack, w, mw, wl1, cm, step, c2, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, hgoS⟩ rfl
+      hseg
+    have hft : HasFourTuple row.state := by rw [hsr]; trivial
+    -- The take writes the processed row back.
+    have harr := htake_arr _ _ (synRecv_take_none F hsr wr hrw hnot hopen hout.not_listen)
+    obtain ⟨_, hb, _, _, _, _⟩ := synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows hft
+      hm hloc_eq hret hbelow_eq hnet_pair .process ceHon q samp
+    obtain ⟨hR1, hAt, hOT⟩ := arrive_process_step_rel_of_out (b := .Upward (.Transport proto dg))
+      (hss := Or.inl (by rw [hsr]; intro h0; cases h0))
+      hRel hR hRows hNB hDue hslot hft hcs_nm hm hb hout
+      (by show s2.clock.val = max (callTime now) s.clock.val; rw [F.clock2]; exact F.eff_eq)
+      F.owed F.owed_start F.owed_len F.key_eq F.turn
+      (by
+        show (c'.reports.pending || s2.reports_owed) =
+          (s.reports_owed || row.reports.pending || c'.reports.pending)
+        rw [F.reports_owed]
+        cases hp : row.reports.pending with
+        | false => cases c'.reports.pending <;> cases s.reports_owed <;> rfl
+        | true =>
+          cases hro : s.reports_owed with
+          | true => cases c'.reports.pending <;> rfl
+          | false =>
+            have := hRel.host_queue.reports_owed_sound hro at_ row hslot
+            rw [hp] at this; cases this)
+      F.advice_owed F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) (F.back_at _)
+    refine ⟨.Done, _, harr, trivial, Or.inl ⟨_, hR1, hAt, hOT, ?_, ?_⟩⟩
+    · intro h0; cases h0
+    · intro _ h0; cases h0
+  · -- `accept_ack` on the row that left SYN-RECEIVED answers `Go`.
+    have hn : row.now.val ≤ eff.val := by
+      rw [F.eff_eq]; exact Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) (Nat.le_max_right _ _)
+    have timedSlot := TcpLayerTopHandshakeSynRecvEndNextListenSlot.slotWf_now_bump
+      (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot) hn
+    exact absurd (accept_ack_synAcked_go (mem := mem) { row with now := eff } hsr timedSlot sg sack
+      sack_len w mw wl1 ack cm h2 h3 h9 h10) hgoS
+
+#print axioms synRecvProcArm_of_go
+
+end TcpLayerTopHandshakeSynRecvProcGo

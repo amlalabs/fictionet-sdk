@@ -1,5 +1,28 @@
-import TcpLayer.Lemmas.Emit.Send.Ctx
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpProtoSpec.SendStream
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Emit.Plan.Window
+import TcpLayer.Lemmas.Emit.Send.Ctx
+import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
+import TcpLayer.Lemmas.Timers.Rto.Rfc.DeferredSynR2Readback
+
 /-! # Row emit: `DataWindowOk` for the segment a row emits
 
 RFC 9293 section 3.8.6.2.1 and RFC 7323 section 2.4: every data octet the row sends lies in the

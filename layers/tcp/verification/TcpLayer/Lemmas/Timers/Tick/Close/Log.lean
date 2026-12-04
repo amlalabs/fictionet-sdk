@@ -1,6 +1,28 @@
-import TcpLayer.Lemmas.Timers.Tick.Frame.Log
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Close.Helpers.OnTimeOfCloseAbortStep
+import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
+import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
-import TcpLayer.Lemmas.Close.Helpers
+import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
+
 /-! # Phase 4 (`TcpLayerTopTimersTickCloseLog`): what a closing tick logs
 
 A tick that closes a row logs, for the row's record `nm`, a short list `E` of
@@ -21,7 +43,6 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
-open TcpLayerTopTimersTickLogParts
 open TcpLayerTopTimersTickReads (tickTag QuietEntry)
 
 set_option autoImplicit false

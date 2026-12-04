@@ -1,6 +1,25 @@
-import TcpLayer.Lemmas.Data.General.Predicted.Spec
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import TcpProtoSpec.SendStream
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.AdvanceUnaColdAckStorage
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Close.Arrive.Ack.OfSynSpec
-import TcpLayer.Lemmas.Close.Arrive.SyncSpec
+import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+
 /-! # `take_window` on the header-predicted segments
 
 Both of `arrive_open`'s header-predicted branches and the general path's ACK

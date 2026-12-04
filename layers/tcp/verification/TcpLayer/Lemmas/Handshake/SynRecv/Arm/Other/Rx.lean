@@ -1,7 +1,28 @@
-import TcpLayer.Lemmas.Handshake.SynRecv.Front
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Challenge.Count
+import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.General.Rx
-import TcpLayer.Lemmas.Handshake.Arrive.Base
-import TcpLayer.Lemmas.Close.Arrive.SyncSpec
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
+import TcpLayer.Lemmas.Handshake.SynRecv.Front
+import TcpLayer.Lemmas.Handshake.SynRecv.Take
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # Phase 1 (`Handshake`): the SYN-RECEIVED arrival as the record's log reads it
 
 The arms of the SYN-RECEIVED arrival log the decision `openRx` on the row

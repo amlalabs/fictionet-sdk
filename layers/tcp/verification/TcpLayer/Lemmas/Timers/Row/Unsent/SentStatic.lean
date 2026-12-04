@@ -1,28 +1,24 @@
-import TcpLayer.Lemmas.Timers.Burst.Host
-import TcpLayer.Effect.Tcp.StepClock
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts
-import TcpLayer.Lemmas.Timers.Tick.Row
-import TcpLayer.Lemmas.Timers.Rto.Specs
-import TcpLayer.Lemmas.Timers.Emit.Row
-import TcpLayer.Lemmas.Timers.Emit.Sent
-import TcpLayer.Lemmas.Timers.Row.Emit
-import TcpLayer.Lemmas.Handshake.Conn.Ops
-import TcpLayer.Lemmas.Timers.Send.Rfc
-import TcpLayer.Lemmas.Timers.Send.Endpoint
-import TcpLayer.Lemmas.Timers.Reset
-import TcpLayer.Lemmas.Data.Ring
-import TcpLayer.Lemmas.Frame
-import TcpLayer.Lemmas.Frame.Host
-import TcpLayer.Lemmas.Frame.Host.Due
-import TcpLayer.Lemmas.Data.RelOnTime
-import TcpLayer.Lemmas.Handshake.Icmp.Specs.Reading
-import TcpLayer.Lemmas.Handshake.Icmp.Specs.FlightAbort
-import TcpLayer.Lemmas.Handshake.Icmp.Specs.Upsert
-import TcpLayer.Lemmas.Handshake.Icmp.Specs.HostReads
-import TcpLayer.Lemmas.Handshake.Host.Log
-import TcpLayer.Lemmas.Data.Cong
-import TcpLayer.Lemmas.Data.Kept
-import TcpLayer.Lemmas.Timers.Progress
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupleKept
+import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
+import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdTimerEnd
+import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+
 /-! # TcpLayerTopTimersRowUnsent: what sent keeps of the static send state -/
 
 open Aeneas Aeneas.Std Result
@@ -30,13 +26,6 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
-open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
-open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len write_ok_of_built
-  prepare_some_spec)
-open TcpLayerTopTimersBurst (unsentAfterSent planOccupies refused_after_sent_eq rowAtClock_same rowAtClock_result_same)
-open TcpLayerTopTimersBurstSent (SentCursor unsent_chosen_row_initial_count)
-open TcpLayerTopTimersReset (calls_time_le_clock effNow_eq_clock nonDecreasing_append_singleton)
-open TcpLayerTopDataRelOnTime (recoverable_of_tcpTopInv_step)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -46,9 +35,6 @@ namespace TcpLayerTopTimersRowUnsent
 
 section Section4B_UnsentRel
 open TcpLayerTopFrame
-open TcpLayerTopFrameHost
-open TcpLayerTopFrameHostRows
-open TcpLayerTopFrameHostDue
 local notation "⟪" l "⟫" => List.map (fun b : U8 => UInt8.ofNat (UScalar.val b)) l
 local notation "net⟦" n "⟧" => (match n with
   | fictionet_proto_tcp.segment.Network.V4 s d => TcpProtoSpec.Network.ipv4 (UScalar.bv s) (UScalar.bv d)

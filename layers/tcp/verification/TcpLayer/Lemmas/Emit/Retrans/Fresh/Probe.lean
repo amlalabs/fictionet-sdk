@@ -1,9 +1,39 @@
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpProtoSpec.SendStream
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Emit.Retrans.Probe
-import TcpLayer.Lemmas.Timers.Row.Emit.Active
-import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Stall
-import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Sync
-import TcpLayer.Lemmas.OpenGo.RowRecords
+import TcpLayer.Lemmas.Emit.Send.Ctx
+import TcpLayer.Lemmas.Frame.Reads.KeptTo
+import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Sync.CrossingRetransSync
+import TcpLayer.Lemmas.OpenGo.RowRecords.DeferredRtoOriginProbeTime
 import TcpLayer.Lemmas.Recoverable.Tags
+import TcpLayer.Lemmas.Row.Recovery.Base.DeferredOriginRowInv
+import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
+import TcpLayer.Lemmas.Row.Recovery.Received
+import TcpLayer.Lemmas.RowsInvPlus.TwRecords.SavedEstTwReopen
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
+import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
+import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
+import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
+import TcpLayer.Lemmas.Timers.Send.Rfc
+import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Stall
+
 /-! # Row emit from nothing outstanding: the zero-window probe clock
 
 `fresh_probe_of_idle_far`: clause 3 of `retrans_sync` after a send that puts data outstanding

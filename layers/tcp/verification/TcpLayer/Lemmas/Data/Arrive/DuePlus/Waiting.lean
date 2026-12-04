@@ -1,31 +1,51 @@
-import TcpLayer.Lemmas.Stream.Closed
-import TcpLayer.Effect.Tcp.StepClock
-import TcpLayer.Lemmas.Timers.Progress.Wrap
-import TcpLayer.Lemmas.Close.Arrive.DeferredControl
-import TcpLayer.Lemmas.Data.Arrive.Quiet.Inputs
-import TcpLayer.Lemmas.Data.Arrive.Due.Close
-import TcpLayer.Lemmas.Data.CloseDueCompose
-import TcpLayer.Lemmas.Close.Arrive.Open.DueClose
-import TcpLayer.Lemmas.Timers.Tick.Residual
-import TcpLayer.Lemmas.Timers.Tick.HeldFuture
-import TcpLayer.Lemmas.Handshake.SynSent.DuePlus
-import TcpLayer.Lemmas.Timers.Tick.Rel.Calm
-import TcpLayer.Lemmas.Timers.Tick.Ecn.Rel
-import TcpLayer.Lemmas.Timers.Tick.Ecn.Shape
-import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Backoff.Rfc
-import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Waiting
-import TcpLayer.Lemmas.Timers.Tick.Rto.Ok
-import TcpLayer.Lemmas.Timers.Tick.Rto.Shape
-import TcpLayer.Lemmas.Timers.Tick.Close.Idle
-import TcpLayer.Lemmas.Timers.Tick.Close.R2
-import TcpLayer.Lemmas.RowsInvPlus.Timers
-import TcpLayer.Lemmas.RowsInvPlus.Close
-import TcpLayer.Lemmas.Row.Sack
-import TcpLayer.Lemmas.Row.Path
-import TcpLayer.Lemmas.Row.Reads
-import TcpLayer.Lemmas.Row.Recovery
-import TcpLayer.Lemmas.Row.Recovery.Rto.Idle
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowCongestionHistory
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Assembly.Phase3Close
+import TcpLayer.Lemmas.Data.Arrive.Due.Keep.TakeGeneralRetake
 import TcpLayer.Lemmas.Data.Arrive.DuePlus.Helpers
+import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Frame.Reads.KeptTo
+import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
+import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
+import TcpLayer.Lemmas.Frame.Trans
+import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
+import TcpLayer.Lemmas.Row.Recovery.Rto.Idle
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Stream.Closed.ClosuresKeptOne
+import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Timers.Rto.Rfc.SynRetryHistoryAfterBackoff
+import TcpLayer.Lemmas.Timers.Tick.Close.Log
+import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Backoff.Rfc
+import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Facts
+import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Waiting
+import TcpLayer.Lemmas.Timers.Tick.Ecn.Rfc.EcnHoldReleasedOk
+import TcpLayer.Lemmas.Timers.Tick.Return.Rows
+import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
+import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
+import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.OnTimeBackoffOfStep
+import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
+import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
+import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+
 /-! # TcpLayerTopDataArriveDuePlus: WaitingRowFields, the idle bounds and RowMatchesInc of a waiting deferred backoff -/
 
 open Aeneas Aeneas.Std Result
@@ -35,7 +55,6 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
 open TcpLayerTopRowsInvPlusSteps
-open TcpLayerTopRowsInvPlusTimers
 open TcpLayerTopRowRecovery
 open TcpLayerTopRowReads
 open TcpLayerTopRowPath
@@ -57,17 +76,10 @@ open TcpLayerTopTimersTickRtoRmiLog
 open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerTopTimersTickRtoOk
 open TcpLayerTopTimersTickEcnShape
-open TcpLayerTopTimersTickEcnRel
-open TcpLayerTopTimersTickHeldFuture
 open TcpLayerTopTimersTickDeferredReceipt
-open TcpLayerTopTimersTickResidual
 open TcpLayerTopTimersTickCloseLog
 open TcpLayerTopCloseArriveCommon
-open TcpLayerTopDataArriveDueClose
 open TcpLayerTopDataArriveDueKeep
-open TcpLayerTopDataCloseDueCompose
-open TcpLayerTopDataArriveQuietInputs
-open TcpLayerTopCloseArriveDeferredControl
 open TcpLayerScoreboard (ok_inj)
 set_option autoImplicit false
 

@@ -1,11 +1,36 @@
-import TcpLayer.Lemmas.Arrive
-import TcpLayer.Lemmas.Data.Arrive.Ack
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import TcpProtoSpec.SendStream
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.AdvanceUnaColdAckStorage
+import TcpLayer.Lemmas.Arrive.ArriveAckWithGoSenderKept
+import TcpLayer.Lemmas.Arrive.ArriveRfc
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Close.Arrive.Ack.OfSynSpec
-import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Close.Arrive.Walk
+import TcpLayer.Lemmas.Data.Arrive.Ack.ArriveResetCheckSyncSpec
+import TcpLayer.Lemmas.Data.Arrive.Text.ArriveTextReturnsWithHeldFin
 import TcpLayer.Lemmas.Data.General.RowWith
-import TcpLayer.Lemmas.Handshake.Conn.Specs
-import TcpLayer.Lemmas.Data.Arrive.Text
+import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
+import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Timers.Rto.Specs
+import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+
 /-! # Phase 1 (`Handshake`): `arrive_open_with` on a `SYN-RECEIVED` row
 
 Per-function `*_spec` lemmas taking a `SYN-RECEIVED` row's arrival from

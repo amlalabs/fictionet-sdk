@@ -1,6 +1,30 @@
-import TcpLayer.Lemmas.Stream.Closed
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Bare
-import TcpLayer.Lemmas.Handshake.SynSent.Est.Text
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Facts.SynAckOfferedRowFacts
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Kept
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Row.TakeGeneralSynSentSynAckBare
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.SynAckOfferedReady
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.TakeGeneralSynSentSynAckText
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the bare row from the native run
 
 RFC 9293 section 3.10.7.3, SYN-SENT, fourth check, for a `<SYN,ACK>` with no

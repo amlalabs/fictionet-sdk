@@ -1,32 +1,22 @@
-import TcpLayer.Lemmas.RowsInvPlus
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpProtoSpec.SendStream
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
-import TcpLayer.Lemmas.RowsInvPlus.Kit
-import TcpLayer.Lemmas.RowsInvPlus.Steps
-import TcpLayer.Lemmas.RowsInvPlus.Timers
-import TcpLayer.Lemmas.RowsInvPlus.Returns
-import TcpLayer.Lemmas.RowsInvPlus.Syn.Emit
-import TcpLayer.Lemmas.RowsInvPlus.Syn.Rto
-import TcpLayer.Lemmas.Row.Path.Native
-import TcpLayer.Lemmas.Timers.Deferred
-import TcpLayer.Lemmas.Timers.Chosen
-import TcpLayer.Lemmas.Timers.Reset
-import TcpLayer.Lemmas.Timers.Progress.Wrap
-import TcpLayer.Lemmas.Timers.ColdReset
-import TcpLayer.Lemmas.Timers.Row.Deferred
-import TcpLayer.Lemmas.Timers.OfferRow
-import TcpLayer.Lemmas.Timers.OfferRow.Inputs
-import TcpLayer.Lemmas.Timers.IdleRestart
-import TcpLayer.Lemmas.Timers.Tick.Rto.Ok
-import TcpLayer.Lemmas.Timers.Tick.RecordInputs
-import TcpLayer.Lemmas.Timers.Tick.Residual
-import TcpLayer.Lemmas.Timers.Tick.HeldFuture
-import TcpLayer.Lemmas.Timers.Row.Emit
-import TcpLayer.Lemmas.Timers.Row.Emit.Inputs
-import TcpLayer.Lemmas.Timers.Emit.Sent
-import TcpLayer.Step.Timers.PrepareCompose
-import TcpLayer.Lemmas.Timers.Finished
-import TcpLayer.Top.Phases
-import TcpLayer.Lemmas.Timers.Row.Emit.Residual.MinimalDefs
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Lemmas.Timers.Progress.OfferAfterTickNoneFacts
+import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
+
 /-! # TcpLayerTopRowsInvPlusPrepare: the planned row of the offer tail -/
 
 open Aeneas Aeneas.Std Result
@@ -34,14 +24,6 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
-open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowRecovery (RowRecovery KarnUnsampled RtoEst LastSendLe)
-open TcpLayerTopRowReads (RowReads SynSentFresh CrossingTaken CrossingAwaited
-  OurSynIss PeerSynIrs UnsentWnd UnsentCrossing AwaitedSyns ReopenedSettled FinAckOwed
-  AwaitedFresh SynRecvMaxLe)
-open TcpLayerTopRowPath (RowPathCong)
-open TcpLayerTopRowSack (RowSackCong)
-open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false

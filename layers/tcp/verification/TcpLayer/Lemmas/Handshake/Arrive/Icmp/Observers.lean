@@ -1,8 +1,21 @@
-import TcpLayer.Lemmas.Handshake.Icmp.Specs.Reading
-import TcpLayer.Lemmas.Handshake.Icmp.Specs.FlightAbort
-import TcpLayer.Lemmas.Handshake.Icmp.Specs.Upsert
-import TcpLayer.Lemmas.Handshake.Icmp.Specs.HostReads
-import TcpLayer.Lemmas.RowsInvPlus.Kit
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
+import TcpLayer.Lemmas.Recoverable.ConnLogs
+
 /-! # TcpLayerTopHandshakeArriveIcmp: trace observers after a lone matched .icmp entry -/
 
 open Aeneas Aeneas.Std Result
@@ -10,25 +23,13 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
-open TcpLayerTopInv TcpLayerTopAssembly
-open TcpLayerTopHandshakeSpecs
-open TcpLayerTopHandshakeRowSpecs
-open TcpLayerTopHandshakeConnSpecs
-open TcpLayerTopHandshakeHostSpecs
-open TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeHostLog
-open TcpLayerTopHandshakeSynSentSpecs
-open TcpLayerTopHandshakeArriveDispatch
 open TcpLayerTopHandshakeUserTrace
-open TcpLayerTopHandshakeReclaim
-open TcpLayerTopHandshakeIcmpTrace
-open TcpLayerTopHandshakeIcmpSpecs
 open TcpLayerTopRecoverable
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmp
-open TcpLayerScoreboard (ok_inj)
 
 /-! ## A lone matched `.icmp` entry: trace observers -/
 

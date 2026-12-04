@@ -1,6 +1,23 @@
-import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Recv
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Handshake.PreEstRxTrace.ValidTraceUntimedSnocRx
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
-import TcpLayer.Lemmas.Handshake.PreEstRxTrace
+import TcpLayer.Lemmas.Handshake.SynSent.Drop.Row
+import TcpLayer.Lemmas.Handshake.SynSent.Drop.Spec.ReducedThisWindowSnocNp
+import TcpLayer.Lemmas.Handshake.SynSent.Recv
+
 /-! # SYN-SENT: the decision on a `<SYN,ACK>` that acknowledges our SYN
 
 RFC 9293 section 3.10.7.3, SYN-SENT: the first check passes (the ACK is

@@ -1,6 +1,29 @@
-import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Data.General.Env.Trace.Syn
-import TcpLayer.Lemmas.Data.Proc.RecvOk
+import TcpLayer.Lemmas.Data.General.Rx
+import TcpLayer.Lemmas.Data.Proc.RecvOk.RttmOkOpen
+import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
+import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Rfc
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+
 /-! # The SYN-RECEIVED classifier's facts from the invariant (`TcpLayerTopHandshakeSynRecvEnv`)
 
 `synRecvEnv_of_slot`: a SYN-RECEIVED row in a slot of a host meeting
@@ -26,7 +49,6 @@ open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopDataGeneralRx
 open TcpLayerTopHandshakeSynRecvClassifyEnv TcpLayerTopHandshakeSynRecvClassifyRfc
-open TcpLayerTopDataTake (OpenRowWf)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

@@ -1,6 +1,24 @@
-import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner
-import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Duplicate
-import TcpLayer.Lemmas.Close.Arrive.Ack.OfSynSpec
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import TcpProtoSpec.SendStream
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveFinSpec
+import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # Phase 3 (close): total 2H Aeneas `*_spec` for `arrive.Conn.arrive_ack_with` on non-`TimeWait` synchronized states
 
 Covers `Established`, `FinWait1`, `FinWait2`, `CloseWait`, `Closing`, `LastAck`
@@ -31,9 +49,7 @@ open TcpProtoSpec
 
 open TcpLayerTopInv TcpLayerTopCloseSpec TcpLayerTopCloseArriveSpec
 
-open TcpLayerTopCloseArriveSyncSpec TcpLayerTopCloseArriveAckSpec
 
-open TcpLayerTopCloseArriveCcSpec TcpLayerTopCloseArriveUnaSpec
 
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
 

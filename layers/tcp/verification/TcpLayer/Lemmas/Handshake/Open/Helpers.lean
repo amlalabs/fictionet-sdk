@@ -1,11 +1,28 @@
-import TcpLayer.Lemmas.Handshake.Arrive.Base
-import TcpLayer.Lemmas.Handshake.Conn.Ops
-import TcpLayer.Lemmas.Handshake.StatusSet.ApplySetting
-import TcpLayer.Lemmas.Handshake.StatusSet.RowStep
-import TcpLayer.Lemmas.Handshake.OnTime
-import TcpLayer.Lemmas.Handshake.Open.Listen
-import TcpLayer.Lemmas.Data.RelOnTime
 import Endpoints
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Lemmas.Dispatch.AcceptSynZero
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
+import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynFirstHandoffNone
+import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
+import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
+import TcpLayer.Lemmas.Handshake.Trace.CopyIntoFreePreservesLive
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 
 /-! # Phase 1 (`Handshake`): `CallObl` for `TcpHostCall.OpenPassive` and `TcpHostCall.OpenActive`
 
@@ -63,9 +80,7 @@ open TcpLayerTopHandshakeTrace
 
 open TcpLayerTopHandshakeHostLog
 
-open TcpLayerTopHandshakeOnTime
 
-open TcpLayerTopHandshakeStatusSet
 
 set_option autoImplicit false
 

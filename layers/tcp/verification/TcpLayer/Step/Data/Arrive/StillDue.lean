@@ -1,6 +1,32 @@
-import TcpLayer.Lemmas.Data.Arrive.Due.Keep
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
-import TcpLayer.Lemmas.Data.General.Go.Host.Ack.View
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Assembly.Phase3Close
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Data.Arrive.Due.Keep.TakeGeneralRetake
+import TcpLayer.Lemmas.Data.General.RowWith
+import TcpLayer.Lemmas.Data.Take.FindForCongr
+import TcpLayer.Lemmas.Data.Tick.AliveIdleDueSpec
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
+import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Lemmas.Timers.Tick.Take
+
 /-! # The open-row take whose tick is a fixed point (`dataStillDue`'s body)
 
 `TcpLayerTopDataArriveDueKeep.data_kept_arm` hands the arrival on the ticked

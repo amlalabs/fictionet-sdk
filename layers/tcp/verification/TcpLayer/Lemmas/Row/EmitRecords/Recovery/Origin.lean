@@ -1,4 +1,43 @@
-import TcpLayer.Lemmas.Row.EmitRecords.Recovery.B2
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpProtoSpec.SendStream
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Emit.Sent.StallNative
+import TcpLayer.Lemmas.Frame.Host
+import TcpLayer.Lemmas.Frame.Host.Due
+import TcpLayer.Lemmas.Frame.Reads.KeptTo
+import TcpLayer.Lemmas.Row.EmitRecords.Ctx.EmitRecCtx
+import TcpLayer.Lemmas.Row.Recovery.Base.DeferredOriginRowInv
+import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
+import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
+import TcpLayer.Lemmas.Row.Recovery.Received
+import TcpLayer.Lemmas.Row.Recovery.RtoSyncReceived
+import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
+import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
+import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
+import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
+import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowEmitStepResidual
+import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowMatchesIncAfterEmit
+import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowSackCongAfterEmit
+import TcpLayer.Lemmas.Timers.Tick.Reads
+import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
+
 /-! # TcpLayerTopRowEmitRecordsRecoveryOrigin: `RowRecovery.retrans_origin_sync` across a row emit
 
 With data outstanding after the emit, SND.UNA is the oldest RTO position, the native `una_since`

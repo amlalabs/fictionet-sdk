@@ -1,12 +1,41 @@
-import TcpLayer.Lemmas.Stream.ResendGate
-import TcpLayer.Lemmas.Row.Recovery
-import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Karn
-import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
-import TcpLayer.Lemmas.Timers.Rto.Rfc
-import TcpLayer.Lemmas.Timers.Tick.RecordInputs
-import TcpLayer.Lemmas.Timers.Tick.Rto.Cond
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpProtoSpec.SendStream
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.Endpoint
+import TcpLayer.Lemmas.RetransAllowed
+import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
+import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
+import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Stream.ResendGate
+import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
+import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
+import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Karn
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
+import TcpLayer.Lemmas.Timers.Rto.Rfc.SynRetryHistoryAfterBackoff
+import TcpLayer.Lemmas.Timers.Tick.RecordInputs
+import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Lemmas.Timers.Tick.Rto.Cond.TimeoutStepOk
+
 /-! # TcpLayerTopStreamR2: R2 is not reached at a stream send
 
 A stream send of SND.UNA with data outstanding passed `check_retrans_r1_r2` at the prepared clock

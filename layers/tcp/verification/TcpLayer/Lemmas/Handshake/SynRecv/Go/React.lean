@@ -1,8 +1,41 @@
-import TcpLayer.Lemmas.Handshake.SynRecv.Go.Cong
-import TcpLayer.Lemmas.Data.General.Go.React.Inputs
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Calls.MatchesRowOk
+import TcpLayer.Lemmas.Close.Arrive.Rfc.ActiveCloseOfOurFinSeqSomePeerFinSeqNone
+import TcpLayer.Lemmas.Data.General.Go.Adv.Cong.AfterAckEst
+import TcpLayer.Lemmas.Data.General.Go.Adv.React.ProcOutOfAdv
+import TcpLayer.Lemmas.Data.General.Go.React.Inputs.AdvReactionOkOpenAll
+import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Cut
+import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Slice.SameAckEcnSyncLoss
+import TcpLayer.Lemmas.Data.General.Go.Text.Recv.RxPayloadProcInc
+import TcpLayer.Lemmas.Data.Proc.Burst.DuplicateLossObservations
+import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
+import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
+import TcpLayer.Lemmas.Handshake.PreEstRxTrace.ValidTraceUntimedSnocRx
+import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Rfc
+import TcpLayer.Lemmas.Handshake.SynRecv.Go.Cong.Fw1IssMaxLe
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckRxUrgentFloor
+import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
 import TcpLayer.Lemmas.Row.Path
-import TcpLayer.Lemmas.Handshake.PreEstRxTrace
-import TcpLayer.Lemmas.Close.Arrive.Rfc
+import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
+import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # The receive's own reactions on the ACK that establishes from SYN-RECEIVED (`TcpLayerTopHandshakeSynRecvGoReact`)
 
 RFC 9293 section 3.10.7.4, fifth check, SYN-RECEIVED STATE: "If SND.UNA <

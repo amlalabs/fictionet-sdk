@@ -1,18 +1,46 @@
-import TcpLayer.Lemmas.Data.General.Go.React
-import TcpLayer.Lemmas.Row.Sack.Native
-import TcpLayer.Lemmas.Row.Recovery
-import TcpLayer.Lemmas.Cubic
-import TcpLayer.Lemmas.Data.General.Go.React.Cong.Dup.Window
-import TcpLayer.Lemmas.Data.General.Go.React.Cong.SackEntry
-import TcpLayer.Lemmas.Data.General.Go.React.Cong.AckCong
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Lemmas.Arrive.AdvanceUnaColdAckStorage
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceHoldSource
+import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
+import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.IngestSackBlocksTotalSpec
+import TcpLayer.Lemmas.Close.Arrive.CcSpec.CubicKMsTotalSpec
+import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
+import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
+import TcpLayer.Lemmas.Close.Arrive.Una.Spec.DupCaps.ClearLimitedTransmitTotal
+import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Duplicate.DuplicateTotalCapSpec
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.CongFloor.Ece
+import TcpLayer.Lemmas.Data.General.Go.React.Cong.AckCong
+import TcpLayer.Lemmas.Data.General.Go.React.Cong.Dup.Quiet
+import TcpLayer.Lemmas.Data.General.Go.React.Cong.Dup.Window
+import TcpLayer.Lemmas.Data.General.Go.React.Cong.Frames
+import TcpLayer.Lemmas.Data.General.Go.React.Cong.SackEntry
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.SackEcn.HandleEceRfc
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # TcpLayerTopDataGeneralGoReactCong: same_ack_congestion: the congestion state after the ACK check on the same-ACK slice -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm
-open TcpLayerTopDataRfc TcpLayerTopDataRfcReact TcpLayerTopDataRfcReactTrace
-  TcpLayerTopDataRfcLossHost
+open TcpLayerTopDataRfc
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 

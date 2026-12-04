@@ -1,5 +1,22 @@
-import TcpLayer.Lemmas.Close.Arrive.Rfc
-import TcpLayer.Inv.TopInv
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import FictionetLayerTcp
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.ResetProgress
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Close.Arrive.Rfc.ArriveFinToTimeWait
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # Phase 3 (close): CLOSING -> TIME-WAIT on the ACK of our FIN
 
 RFC 9293 §3.10.7.4, fifth check, CLOSING STATE: "In addition to the

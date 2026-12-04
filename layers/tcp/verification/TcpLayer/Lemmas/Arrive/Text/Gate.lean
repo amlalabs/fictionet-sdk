@@ -1,5 +1,24 @@
-import TcpLayer.Lemmas.AckStage.Gate
-import TcpLayer.Lemmas.Data.General.OpenBranch
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.AckStage.Gate.AdvanceUnaInnerGate
+import TcpLayer.Lemmas.AckStage.Gate.OfRecoveryAcked
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Data.General.OpenBranch.AogwGoTailShapeFull
+import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+
 /-! # The `COLD_LIMITED` bit across the receive side of an arrival (`TcpLayerTopArriveTextGate`)
 
 `arrive_text` and its steps (urgent pointer, text into the buffer or the early runs, FIN, the

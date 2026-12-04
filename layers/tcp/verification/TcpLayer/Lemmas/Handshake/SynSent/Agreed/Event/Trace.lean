@@ -1,4 +1,8 @@
+import RfcFormTcpReading
+import TcpProtoSpec.ResetProgress
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
+
 /-! # Phase 1 (`Handshake`), SYN-SENT: `EventOk` and `ValidTraceUntimed` before a segment is processed
 
 An active OPEN starts its log before any peer SYN, with a placeholder

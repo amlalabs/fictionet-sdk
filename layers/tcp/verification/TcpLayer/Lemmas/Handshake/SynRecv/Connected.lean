@@ -1,5 +1,25 @@
-import TcpLayer.Lemmas.Handshake.SynRecv.Dispatch
-import TcpLayer.Lemmas.Data.Arrive.Prep
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Assembly.Phase3Close
+import TcpLayer.Lemmas.Data.Arrive.Prep.TargetsRowDispatchTcb
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # The SYN-RECEIVED continuation of the Phase 1 arrival (`TcpLayerTopHandshakeSynRecvConnected`)
 
 `SynRecvRoute`: the shape of a route for a decoded unicast transport segment
@@ -16,9 +36,6 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopHandshakeArriveBase
-open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeSynRecvClassifyEnv
-open TcpLayerTopHandshakeSynRecvDispatchProc
-open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 
 set_option autoImplicit false
 

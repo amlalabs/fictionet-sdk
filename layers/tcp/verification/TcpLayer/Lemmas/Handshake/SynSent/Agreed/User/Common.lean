@@ -1,5 +1,7 @@
-import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpProtoSpec.Endpoint
+import RfcFormTcpCalls
+import TcpProtoSpec.ResetProgress
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 
 /-! # SYN-SENT `Agreed` independence: values of the log read the same for any `Agreed`
 

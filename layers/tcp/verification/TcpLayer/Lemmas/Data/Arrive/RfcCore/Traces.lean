@@ -1,19 +1,31 @@
-import TcpLayer.Lemmas.Data.Arrive.Prep
-import TcpLayer.Lemmas.Data.Reclaim.Core
-import TcpLayer.Lemmas.Data.Rfc.HostRx
-import TcpLayer.Lemmas.Data.Rfc.React
-import TcpLayer.Lemmas.Data.Rfc.Loss.Host
 import TcpProtoSpec.Progress
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.Endpoint
+import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
+import TcpLayer.Lemmas.Data.Reclaim.Core.ValidTraceUntimedSnocClosed
+import TcpLayer.Lemmas.Data.Rfc.Rx.EndpointTraceUntimedSnocReceived
+import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
+
 /-! # TcpLayerTopDataArriveRfcCore: ValidTraceUntimed and EndpointTraceUntimed for a non-process open arrival -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
-open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopDataKept TcpLayerTopDataTake
-open TcpLayerTopDataUserHelpers TcpLayerTopDataRfc TcpLayerTopDataRfcRx
-open TcpLayerTopDataRfcHostRx TcpLayerTopDataRelOnTime TcpLayerTopDataAlign
+open TcpLayerTopDataRfc TcpLayerTopDataRfcRx
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 

@@ -1,6 +1,29 @@
-import TcpLayer.Lemmas.Close.Arrive.LastAck.Burst
-import TcpLayer.Lemmas.Data.General.Classify
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Sync
+import TcpLayer.Lemmas.Close.Arrive.LastAck.Burst
+import TcpLayer.Lemmas.Close.Frame
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Data.General.Classify
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (`lastAck_close_row`)
 
 RFC 9293 §3.10.7.4, fifth check, LAST-ACK STATE: "The only thing that can

@@ -1,7 +1,24 @@
-import TcpLayer.Lemmas.Timers.Wake
-import TcpLayer.Effect.Tcp.StepClock
-import TcpLayer.Lemmas.Timers.Tick.Row
 import FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.Progress
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Effect.Tcp.HostWalks
+import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 
 /-! # Phase 4: what `deferred` does to the chosen segment, and the wake
 

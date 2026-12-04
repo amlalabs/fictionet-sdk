@@ -1,5 +1,20 @@
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import FictionetLayerTcp
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
 import TcpLayer.Lemmas.Data.General.Env.Trace.Syn
-import TcpLayer.Lemmas.Data.Rfc.Rx
+import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+
 /-! # SYN-SENT: the option offers after a crossing `<SYN>`
 
 RFC 7323 sections 2.2 and 3.2: in a simultaneous open, both SYNs offer the

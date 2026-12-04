@@ -1,9 +1,38 @@
-import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Arm
-import TcpLayer.Lemmas.Sack.Newest
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpProtoSpec.SendStream
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.AgreedSame
-import TcpLayer.Lemmas.Frame
+import TcpLayer.Lemmas.AgreedSame.Base
+import TcpLayer.Lemmas.AgreedSame.Event.Common
+import TcpLayer.Lemmas.AgreedSame.Rtt.Fns
+import TcpLayer.Lemmas.AgreedSame.Rtt.Rules
+import TcpLayer.Lemmas.AgreedSame.User.Common
+import TcpLayer.Lemmas.AgreedSame.User.Timers
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.Endpoint
-import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Fields
+import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
+import TcpLayer.Lemmas.Data.General.Proc.Evs
+import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
+import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
+import TcpLayer.Lemmas.Frame.Reads.KeptTo
+import TcpLayer.Lemmas.Handshake.PreEstRxTrace.ValidTraceUntimedSnocRx
+import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Fields.CrossingOurFinSeqNone
+import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
+import TcpLayer.Lemmas.Sack.Newest
+
 /-! # The SYN-RECEIVED crossing SYN,ACK: the record's log after it
 
 RFC 9293 section 3.10.7.4 with RFC 7323 sections 2.2 and 3.2: the crossing

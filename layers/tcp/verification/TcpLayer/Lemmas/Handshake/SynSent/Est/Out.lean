@@ -1,7 +1,34 @@
-import TcpLayer.Lemmas.Handshake.SynSent.Est.Host
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
+import TcpLayer.Lemmas.Data.General.Go.Out
+import TcpLayer.Lemmas.Data.General.Go.React.SameAckTailKarn
+import TcpLayer.Lemmas.Data.General.Go.Reads
+import TcpLayer.Lemmas.Data.General.Proc.Evs
+import TcpLayer.Lemmas.Data.General.Proc.Row
+import TcpLayer.Lemmas.Data.HostBurst.InternalConnEvFlatMapEmpty
+import TcpLayer.Lemmas.Handshake.EstRxTrace.AnyAbortCallEstBurst
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
-import TcpLayer.Lemmas.Data.General.Go.Idle
-import TcpLayer.Lemmas.Data.General.Go.React
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Host
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Kept
+import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the row-level half of the host step
 
 RFC 9293 section 3.10.7.3, SYN-SENT, fourth check: the record of a SYN-SENT

@@ -1,7 +1,30 @@
-import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
+import TcpLayer.Lemmas.Frame.Reads.KeptTo
+import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Obs.End
+import TcpLayer.Lemmas.Row.Reads.Awaited.AwaitedOpenOfCrossing
+import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts.SentCursorTimeout
 import TcpLayer.Lemmas.Timers.Burst.Sent.SynOnly
-import TcpLayer.Lemmas.Timers.Row.Emit.Inputs
-import TcpLayer.Lemmas.RowsInvPlus.Accept
+import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
+import TcpLayer.Lemmas.Timers.Send.Rfc
+
 /-! # `SynSentFresh` across a segment the SYN-SENT row sends
 
 A SYN-SENT row sends only its SYN (RFC 9293 section 3.10.1: OPEN in CLOSED sends

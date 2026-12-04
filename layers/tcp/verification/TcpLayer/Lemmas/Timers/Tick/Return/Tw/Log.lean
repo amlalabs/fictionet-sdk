@@ -1,8 +1,32 @@
-import TcpLayer.Lemmas.Timers.Tick.Return.Ended
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.HostReadsPassiveResetListen
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.RestoreSlot
-import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
+import TcpLayer.Lemmas.Handshake.SynRecv.Resumed
+import TcpLayer.Lemmas.Recoverable.Entry
+import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Rto.Specs
-import TcpLayer.Lemmas.Handshake.StatusSet.ApplySetting
+import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
+import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
+import TcpLayer.Lemmas.Timers.Tick.Return.Ended
+import TcpLayer.Lemmas.Timers.Tick.Return.Reads.HostReadsAppendReincarnateEntriesOfMidTcbs
+import TcpLayer.Lemmas.Timers.Tick.Shared.HostReadsSnocReincarnate
+
 /-! # Phase 4 (`TcpLayerTopTimersTickReturnTwLog`): the TIME-WAIT log after an R2 return
 
 RFC 9293 section 3.6.1 (MAY-2) and RFC 6191: a SYN-RECEIVED connection reopened from TIME-WAIT

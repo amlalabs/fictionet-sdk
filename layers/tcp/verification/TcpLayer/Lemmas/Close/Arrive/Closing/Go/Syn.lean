@@ -1,6 +1,42 @@
-import TcpLayer.Lemmas.Row.SynUnacked
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Calls.MatchesRowOk
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Replies.CloseGoAliveSync
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Replies.CloseGoUrgentSync
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Rest.CloseGoAckArmedOwed
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Rest.CloseGoProcRowOk
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Rest.CloseGoReceivedSender
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.TailAny.ArriveTextClosingAny
+import TcpLayer.Lemmas.Data.General.Classify
+import TcpLayer.Lemmas.Data.General.Env.Trace
+import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
+import TcpLayer.Lemmas.Data.General.Go.Log
+import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
+import TcpLayer.Lemmas.Data.General.Proc.Row
+import TcpLayer.Lemmas.Data.General.Rx
+import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Row.PeerFinSynAcked
-import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Replies
+import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
+import TcpLayer.Lemmas.Row.SynUnacked.MemAppendSynced
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
+
 /-! # The processed CLOSING or LAST-ACK row with our SYN not yet acknowledged
 
 A CLOSE in SYN-RECEIVED sends our FIN (FIN-WAIT-1, RFC 9293 section 3.10.4),

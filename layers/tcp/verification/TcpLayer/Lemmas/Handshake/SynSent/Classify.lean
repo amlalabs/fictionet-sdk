@@ -1,5 +1,25 @@
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Handshake.SynSent.Recv
-import TcpLayer.Lemmas.SynSent
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.SynSent.ArriveSynSentRfc
+import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+
 /-! # Phase 1 (`Handshake`), SYN-SENT arrival: which RFC 9293 §3.10.7.3 branch the row takes
 
 `classify_synSent`: for a row in SYN-SENT whose SYN was sent

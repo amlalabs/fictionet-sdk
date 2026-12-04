@@ -1,5 +1,25 @@
-import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Obs.End
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.Endpoint
+import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
+import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
+import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
+import TcpLayer.Lemmas.Handshake.PreEstRxTrace.ValidTraceUntimedSnocRx
+import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
+
 /-! # The bad-ACK arrival itself (`RxAction.replyRst`), read by each observer
 
 The arrival half of `CallsEv.connRstOwe`: a `.received x` with
@@ -16,7 +36,7 @@ connection as they were. With `IsNonProcessReply` (`.replyAck`,
 -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
-open TcpLayerTopInv TcpLayerTopDataUserHelpers TcpLayerTopDataRfc TcpLayerTopDataRfcRx
+open TcpLayerTopDataRfc TcpLayerTopDataRfcRx
 open TcpLayerTopDataArriveRfcCore
 
 set_option autoImplicit false

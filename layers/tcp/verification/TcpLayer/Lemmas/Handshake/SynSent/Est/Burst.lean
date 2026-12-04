@@ -1,7 +1,29 @@
-import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynShiftOn
+import TcpLayer.Lemmas.Handshake.PreEstRxTrace.ValidTraceUntimedSnocRx
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Ok
-import TcpLayer.Lemmas.Handshake.Listen.SynTrace
-import TcpLayer.Lemmas.Handshake.PreEstRxTrace
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Facts.ArmIdleResult
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Facts.SynAckOfferedRowFacts
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckRxUrgentFloor
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Kept
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Log
+import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: what the arrival agrees and moves
 
 RFC 9293 section 3.10.7.3, SYN-SENT, fourth check: a `<SYN,ACK>` whose ACK

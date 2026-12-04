@@ -1,4 +1,25 @@
-import TcpLayer.Lemmas.Arrive.Text.Gate
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Lemmas.AckStage.Gate.AdvanceUnaInnerGate
+import TcpLayer.Lemmas.AckStage.Gate.OfRecoveryAcked
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Data.General.OpenBranch.AogwGoTailShapeFull
+import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+
 /-! # The `COLD_IW` bit across the receive side of an arrival (`TcpLayerTopArriveTextIw`)
 
 The twin of `TcpLayerTopArriveTextGate` for the `COLD_IW` bit. `refresh_cold_mask` keeps it and

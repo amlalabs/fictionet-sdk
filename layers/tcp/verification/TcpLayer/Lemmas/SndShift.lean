@@ -1,7 +1,25 @@
-import TcpLayer.Lemmas.Row.Reads
-import TcpLayer.Lemmas.Data.General.Env.Trace.Syn
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Data.General.Env
+import TcpLayer.Lemmas.Data.General.Env.Trace.Syn
 import TcpLayer.Lemmas.PeerWsOffered
+import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # Snd.Wind.Shift in force on a synchronized row (`TcpLayerTopSndShift`)
 
 RFC 7323 section 2.2: the window scale is fixed when the handshake settles. `snd_shift_now`

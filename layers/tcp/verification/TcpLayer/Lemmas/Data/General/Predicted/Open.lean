@@ -1,4 +1,21 @@
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.Progress
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.General.Predicted.Spec
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # `Conn::arrive_open`'s header-predicted branches, by the functions they call
 
 `arrive_open`'s own spec for the two header-predicted branches (an

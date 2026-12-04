@@ -1,7 +1,28 @@
-import TcpLayer.Lemmas.Handshake.Host.ReadsSwap.Same
-import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpProtoSpec.SendStream
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.AgreedSame
+import TcpLayer.Lemmas.AgreedSame.Base
+import TcpLayer.Lemmas.AgreedSame.Event.Common
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.Traces
 import TcpLayer.Lemmas.Data.General.Proc.Evs
+import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
+import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
+import TcpLayer.Lemmas.Handshake.Host.ReadsSwap.Same
+import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
+
 /-! # SYN-RECEIVED: the host's reading after a crossing `<SYN,ACK>`
 
 RFC 9293 section 3.10.7.4 with RFC 7323 sections 2.2 and 3.2: in a
@@ -30,7 +51,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
-open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopInv
 open TcpLayerTopAgreedSameBase (Same)
 
 set_option autoImplicit false

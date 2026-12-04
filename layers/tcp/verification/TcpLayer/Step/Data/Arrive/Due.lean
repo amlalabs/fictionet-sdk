@@ -1,7 +1,31 @@
-import TcpLayer.Lemmas.Timers.Tick.Rto.Ok
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Assembly.Phase3Close
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
 import TcpLayer.Lemmas.Handshake.SynRecv.Take
-import TcpLayer.Lemmas.Close.Arrive.PeerFin
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Tick.Rel.Out
+import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.ArrivalDueTickRecords
+import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
+
 /-! # Phase 2: a data arrival on an open row with a timer due
 
 An arrival on an open data row (ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2,

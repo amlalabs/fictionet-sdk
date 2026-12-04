@@ -1,11 +1,34 @@
-import TcpLayer.Lemmas.Timers.Burst.Rows
-import TcpLayer.Lemmas.Timers.Emit.Sent
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Burst.Sent.CursorSteps.SentIdleFacts
+import TcpLayer.Lemmas.Timers.Burst.Sent.CursorSteps.SentStep6Idle
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Fields
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupCursor
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupleKept
+import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
+import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdRetryFields
+
 /-! # TcpLayerTopTimersBurstSent: the walk prefix of sent: last send and retry fields -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpLayerTopInv TcpLayerTopTimersChosen TcpLayerTopTimersBurst TcpLayerTopTimersBurstRows
+open TcpLayerTopInv TcpLayerTopTimersBurst TcpLayerTopTimersBurstRows
 open TcpLayerStepClock
 open TcpLayerTopTimersWake (far_val)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)

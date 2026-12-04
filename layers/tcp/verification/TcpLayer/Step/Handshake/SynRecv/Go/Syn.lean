@@ -1,5 +1,32 @@
-import TcpLayer.Lemmas.Handshake.SynRecv.Go.Step
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Data.General.Go.Out
+import TcpLayer.Lemmas.Data.General.Rx
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
+import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
+import TcpLayer.Lemmas.Handshake.SynRecv.Front
+import TcpLayer.Lemmas.Handshake.SynRecv.Go.Step.GoNoPendingSynRecv
+import TcpLayer.Lemmas.Handshake.SynRecv.Open
 import TcpLayer.Lemmas.Handshake.SynRecv.SynCheck
+import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # `SynRecvGoStepSyn` (`TcpLayerTopHandshakeSynRecvGoSyn`)
 
 `synRecvGoStepSyn`: `TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoStepSyn`, the

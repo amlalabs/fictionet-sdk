@@ -1,4 +1,29 @@
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import TcpProtoSpec.SendStream
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.AckStage.Gate.AdvanceUnaInnerGate
+import TcpLayer.Lemmas.AckStage.Gate.OfRecoveryAcked
 import TcpLayer.Lemmas.AckStage.Retx
+import TcpLayer.Lemmas.Arrive.ArriveRfc
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
+import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Stages.AckStall
+import TcpLayer.Lemmas.Close.Arrive.CcSpec.CubicKMsTotalSpec
+import TcpLayer.Lemmas.Close.Arrive.CcSpec.InitRecoveryBudgetValueSpec
+import TcpLayer.Lemmas.Close.Arrive.Una.Spec.DupCaps.ClearLimitedTransmitTotal
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # The first resend across the ACK stage (`TcpLayerTopAckStageFirst`)
 
 When the ACK stage of `arrive_ack_with` leaves `resend = First` (the first unacknowledged

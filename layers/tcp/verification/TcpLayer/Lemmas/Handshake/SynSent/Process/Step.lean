@@ -1,4 +1,34 @@
-import TcpLayer.Lemmas.Handshake.SynSent.Drop.Step
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Data.Take.FindForCongr
+import TcpLayer.Lemmas.Dispatch.AcceptSynZero
+import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
+import TcpLayer.Lemmas.Handshake.SynRecv.Take
+import TcpLayer.Lemmas.Handshake.SynSent.Drop.Step.PhaseSynSentOfRow
+import TcpLayer.Lemmas.Handshake.SynSent.Take
+import TcpLayer.Lemmas.Handshake.TakeRow
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+
 /-! # SYN-SENT arrivals carrying a SYN to process: the native host steps
 
 RFC 9293 section 3.10.7.3, SYN-SENT, fourth check: a SYN without RST, whose

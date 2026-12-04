@@ -1,6 +1,23 @@
-import TcpLayer.Lemmas.Handshake.Host.Specs
-import TcpLayer.Lemmas.Handshake.Open.Helpers
 import RfcFormTcpHeldReadings
+import FictionetLayerTcp
+import RfcFormTcpReading
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import Endpoints
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
+import TcpLayer.Lemmas.Handshake.Open.Helpers
+import TcpLayer.Lemmas.Scoreboard
 
 /-! # Phase 1 (`Handshake`): an ICMP error no TCB holds (RFC 9293 §3.9.2.2)
 

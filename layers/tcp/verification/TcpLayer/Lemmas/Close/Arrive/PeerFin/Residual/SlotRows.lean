@@ -1,23 +1,38 @@
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs
-import TcpLayer.Lemmas.Close.Arrive.LastSend
-import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Rest
-import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Replies
-import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Timers
-import TcpLayer.Lemmas.Data.General.Go.Proc.Alive
-import TcpLayer.Lemmas.Data.General.Go.Adv.Rtt
-import TcpLayer.Lemmas.Data.General.Go.Adv.Row
-import TcpLayer.Lemmas.Data.General.Go.SameAck
-import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Walk
-import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Cut
-import TcpLayer.Lemmas.Data.General.Go.Adv.Ecn
-import TcpLayer.Lemmas.Data.General.Go.Adv.Tail.Fields
-import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual
-import TcpLayer.Lemmas.Data.General.Go.Proc.Answer
-import TcpLayer.Lemmas.Handshake.SynRecv.Go.Cong
-import TcpLayer.Lemmas.OpenGo.Tail
-import TcpLayer.Lemmas.Data.General.Go.SameAck.Entry
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.Queue
-import TcpLayer.Lemmas.Data.General.Go.Adv.SackStep
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Assembly.Phase3Close
+import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
+import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.IngestSackBlocksTotalSpec
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Stages.AckStall
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Sync
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinCloseWaitDupOutsideEcn
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
+import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaTimers
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Data.General.Classify
+import TcpLayer.Lemmas.Data.General.Go.Ack.Bounds.SendSeqGo
+import TcpLayer.Lemmas.Data.General.Go.Ack.Buf
+import TcpLayer.Lemmas.Data.General.Go.Stage
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # Discharging `PeerFinGoInputsResidual` for open-data peer-`<FIN>` arrivals
 
 Discharges the remaining `ProcRowOk`, `RowMatchesInc`, and `AdvReactionOk` / `ReactionStep`
@@ -112,7 +127,7 @@ open Machines Machines.Calls
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
-open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopPhases
+open TcpLayerTopInv TcpLayerTopAssembly
 
 open TcpLayerTopFrame (Fld)
 
@@ -130,12 +145,9 @@ open TcpLayerTopDataGeneralGoAckObs (ReactEntry CwndOnly cwndOnly_proj proto_pro
 
 open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep)
 
-open TcpLayerTopDataGeneralGoAdvReact
-  (AdvReactionOk CrossingAckCompatible burstEs advRest go_slice_trace_open_compatible)
+open TcpLayerTopDataGeneralGoAdvReact (CrossingAckCompatible)
 
-open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 
-open TcpLayerTopDataGeneralGoReactInputs (no_further_reactions)
 
 open TcpLayerTopDataArriveQuietInputs (open_go_ack_lift)
 
@@ -151,17 +163,13 @@ open TcpLayerTopCloseArriveClosingGoTailAny (pre_text_shape_any)
 
 open TcpLayerTopDataGeneralGo (aogw_go_tail_shape)
 
-open TcpLayerTopCloseArrivePeerFin
-  (PeerFinGoStep PeerFinGoInputs open_data_state_ne open_data_state6 open_data_has_four_tuple
-   open_data_ack_go_fields)
+open TcpLayerTopCloseArrivePeerFin (PeerFinGoStep open_data_state_ne open_data_state6
+  open_data_has_four_tuple open_data_ack_go_fields)
 
 open TcpLayerTopCloseArrivePeerFinInputs
 
 open TcpLayerTopCloseArriveFinLog (FinInOrder)
 
-open TcpLayerTopCloseArriveFinStep
-  (StateSyncAt RcvFinAt TwExactAt TwEntered FinTaken
-   finWait1_fin_closing finWait1_fin_timeWait activeClose_of_closeRequested)
 
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 

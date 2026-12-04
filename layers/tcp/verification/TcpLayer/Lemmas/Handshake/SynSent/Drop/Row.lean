@@ -1,12 +1,24 @@
-import TcpLayer.Lemmas.Stream.Closed
-import TcpLayer.Lemmas.Handshake.SynSent.Drop.Spec
-import TcpLayer.Lemmas.Handshake.Host.Log
-import TcpLayer.Inv.TopInv
-import TcpLayer.Lemmas.Handshake.SynSent.Owed
-import TcpLayer.Lemmas.Handshake.Reclaim
 import TcpProtoSpec.SendStream
 import RfcFormTcpUniq
 import TcpProtoSpec.Progress
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Handshake.SynSent.Owed
+import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
+import TcpLayer.Lemmas.Scoreboard
 
 /-! # Phase 1 (`Handshake`), SYN-SENT: what the log holds before the peer's SYN
 
@@ -25,8 +37,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
-open TcpLayerTopHandshakePreEstRxTrace
-open TcpLayerTopHandshakeSynSentDropSpec
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

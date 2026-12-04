@@ -1,5 +1,34 @@
-import TcpLayer.Lemmas.Handshake.SynSent.Process
-import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Arrive
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Assembly.Phase3Close
+import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
+import TcpLayer.Lemmas.Data.PhaseSelect.Plus
+import TcpLayer.Lemmas.Data.Take.FindForCongr
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Arrive
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Arrive.ArriveSynSentSynAckFinIn
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Arrive.ArriveSynSentSynAckPast
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Arrive.ArriveSynSentSynAckTextOut
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Arrive.SynAckTextProcRowOk
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.SynAckOfferedReady
+import TcpLayer.Lemmas.Handshake.SynSent.Process.PathRoomOkOfPlus
+import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # SYN-SENT `<SYN,ACK>` with URG, text or FIN: the arrival, by leaf
 
 RFC 9293 section 3.10.7.3, SYN-SENT, fourth check: a `<SYN,ACK>` that

@@ -1,32 +1,29 @@
-import TcpLayer.Lemmas.RowsInvPlus
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpProtoSpec.SendStream
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
-import TcpLayer.Lemmas.RowsInvPlus.Kit
-import TcpLayer.Lemmas.RowsInvPlus.Steps
-import TcpLayer.Lemmas.RowsInvPlus.Timers
-import TcpLayer.Lemmas.RowsInvPlus.Returns
-import TcpLayer.Lemmas.RowsInvPlus.Syn.Emit
-import TcpLayer.Lemmas.RowsInvPlus.Syn.Rto
-import TcpLayer.Lemmas.Row.Path.Native
-import TcpLayer.Lemmas.Timers.Deferred
-import TcpLayer.Lemmas.Timers.Chosen
-import TcpLayer.Lemmas.Timers.Reset
-import TcpLayer.Lemmas.Timers.Progress.Wrap
-import TcpLayer.Lemmas.Timers.ColdReset
-import TcpLayer.Lemmas.Timers.Row.Deferred
-import TcpLayer.Lemmas.Timers.OfferRow
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Row.Reads.FinAckOwedOfMono
+import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
+import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.OfferRow.Inputs
-import TcpLayer.Lemmas.Timers.IdleRestart
-import TcpLayer.Lemmas.Timers.Tick.Rto.Ok
-import TcpLayer.Lemmas.Timers.Tick.RecordInputs
-import TcpLayer.Lemmas.Timers.Tick.Residual
-import TcpLayer.Lemmas.Timers.Tick.HeldFuture
-import TcpLayer.Lemmas.Timers.Row.Emit
-import TcpLayer.Lemmas.Timers.Row.Emit.Inputs
-import TcpLayer.Lemmas.Timers.Emit.Sent
-import TcpLayer.Step.Timers.PrepareCompose
-import TcpLayer.Lemmas.Timers.Finished
-import TcpLayer.Top.Phases
-import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Assembly
+import TcpLayer.Lemmas.Timers.OfferRow.SentOctetsNilOfSentNewZero
+
 /-! # TcpLayerTopRowsInvPlusPrepare: OfferRowPlusInputs -/
 
 open Aeneas Aeneas.Std Result

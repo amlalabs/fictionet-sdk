@@ -1,8 +1,47 @@
-import TcpLayer.Lemmas.Stream.Closed
-import TcpLayer.Lemmas.Handshake.SynSent.Drop.Row
-import TcpLayer.Lemmas.Handshake.Conn.Rst.Step
-import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Obs.End
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowCongestionHistory
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
+import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Frame.Events
+import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Frame.Reads.KeptTo
+import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
+import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
+import TcpLayer.Lemmas.Frame.Trans
+import TcpLayer.Lemmas.Handshake.Conn.Rst.Host
+import TcpLayer.Lemmas.Handshake.Conn.Rst.Step.AckDeadlinesSnocRst
+import TcpLayer.Lemmas.Handshake.PreEstRxTrace.ValidTraceUntimedSnocRx
+import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
+import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Obs
+import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Obs.End
+import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Rfc.ValidTraceUntimedSnocReplyRst
+import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Rx
+import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Trace.ConnRstAfter
+import TcpLayer.Lemmas.Handshake.SynSent.Drop.Row
+import TcpLayer.Lemmas.Handshake.SynSent.Drop.Spec.ReducedThisWindowSnocNp
+import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Timers.Send.Rfc
+
 /-! # Phase 1 (`Handshake`), SYN-SENT arrival: the row still matches its log after a bad ACK
 
 RFC 9293 §3.10.7.3, SYN-SENT, first check: "If the ACK bit is set, If SEG.ACK =<

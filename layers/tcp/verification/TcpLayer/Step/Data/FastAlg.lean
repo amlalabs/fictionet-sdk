@@ -1,4 +1,20 @@
-import TcpLayer.Lemmas.Data.Arrive.Prep
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+
 /-! # Pure algebraic lemmas for the speculative fused RX fast path (`TcpLayerTopDataFastAlg`)
 
 Bridges the register-level header and TSopt decoding in `Tcp::take`
@@ -19,7 +35,6 @@ Bridges the register-level header and TSopt decoding in `Tcp::take`
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopDataTake TcpLayerTopDataArrivePrep
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

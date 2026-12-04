@@ -1,5 +1,24 @@
-import TcpLayer.Lemmas.Handshake.SynSent.Est.Facts
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Frame.Reads.KeptTo
+import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Facts.SynAckOfferedRowFacts
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Step
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the row match through the step frame
 
 `TcpLayerTopHandshakeSynSentEstStep.synAck_rowMatchesInc` takes the parts of

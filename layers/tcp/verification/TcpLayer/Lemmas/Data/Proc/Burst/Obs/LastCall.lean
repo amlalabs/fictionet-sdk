@@ -1,8 +1,19 @@
-import TcpLayer.Lemmas.Data.Rfc.Loss.Host
-import TcpLayer.Lemmas.Data.Rfc.Tick
-import TcpLayer.Lemmas.Data.Proc.Snd
 import RttSpec
 import TcpProtoSpec.Progress
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
 
 /-! # Pure `TcpProtoSpec` observer snoc lemmas for reaction, loss, and ECN burst entries (`TcpLayerTopDataProcBurstObs`)
 
@@ -29,11 +40,8 @@ Pure `TcpProtoSpec` / `HostForm` observer update lemmas for appending:
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 
-open TcpLayerUser (prefixes_snoc)
 
-open TcpLayerTopDataRfc TcpLayerTopDataRfcRx TcpLayerTopDataRfcReact
 
-open TcpLayerTopDataRfcLoss TcpLayerTopDataRfcLossHost TcpLayerTopDataRfcTick
 
 set_option autoImplicit false
 

@@ -1,4 +1,24 @@
-import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck.DecodeReceivedSegFacts
+import TcpLayer.Lemmas.Data.General.Env.Trace.Syn
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # The crossing SYN offers of a CLOSING or FIN-WAIT-1 row with SND.UNA = ISS
 
 A simultaneous open (RFC 9293 section 3.5, figure 8) followed by CLOSE before

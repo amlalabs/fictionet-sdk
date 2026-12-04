@@ -1,15 +1,29 @@
-import TcpLayer.Lemmas.Handshake.Listen.SynTrace
-import TcpLayer.Lemmas.Calls
-import TcpLayer.Lemmas.Timers.Emit.Row
-import TcpLayer.Lemmas.Dispatch
-import TcpLayer.Lemmas.Handshake.Tick.Trace
-import TcpLayer.Lemmas.Handshake.TakeRow
-import TcpLayer.Lemmas.Handshake.SynRecv.ToListen
-import TcpLayer.Lemmas.Recoverable.ConnLogs
-import TcpLayer.Lemmas.Data.RelOnTime
-import TcpLayer.Lemmas.Close.Helpers
-import TcpLayer.Lemmas.Data.Take
-import TcpLayer.Lemmas.Timers.Tick.Frame
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
+import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
+import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
+import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynStamps
+import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Rto.Specs
+
 /-! # TcpLayerTopHandshakeArriveListenSyn: the listener's Timestamps settings across a passive open -/
 
 open Aeneas Aeneas.Std Result
@@ -23,8 +37,6 @@ open TcpLayerTopHandshakeRowSpecs
 open TcpLayerTopHandshakeConnSpecs
 open TcpLayerTopHandshakeHostSpecs
 open TcpLayerTopHandshakeConnOps
-open TcpLayerTopHandshakeArriveBase
-open TcpLayerTopHandshakeTrace
 open TcpLayerTopHandshakeHostLog
 open TcpLayerTopHandshakeArriveDispatch
 open TcpLayerTopHandshakeListenSynTrace

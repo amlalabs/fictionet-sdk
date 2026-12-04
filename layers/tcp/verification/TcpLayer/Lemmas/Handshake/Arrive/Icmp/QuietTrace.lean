@@ -1,7 +1,21 @@
-
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
 import TcpLayer.Lemmas.AckStay
-import TcpLayer.Lemmas.RowsInvPlus.Kit
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.Observers
+import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
+
 /-! # TcpLayerTopHandshakeArriveIcmp: EndpointTraceUntimed and no pending obligations after a quiet ICMP entry -/
 
 open Aeneas Aeneas.Std Result
@@ -9,25 +23,13 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
-open TcpLayerTopInv TcpLayerTopAssembly
-open TcpLayerTopHandshakeSpecs
-open TcpLayerTopHandshakeRowSpecs
-open TcpLayerTopHandshakeConnSpecs
-open TcpLayerTopHandshakeHostSpecs
-open TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeHostLog
-open TcpLayerTopHandshakeSynSentSpecs
-open TcpLayerTopHandshakeArriveDispatch
 open TcpLayerTopHandshakeUserTrace
-open TcpLayerTopHandshakeReclaim
-open TcpLayerTopHandshakeIcmpTrace
-open TcpLayerTopHandshakeIcmpSpecs
 open TcpLayerTopRecoverable
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmp
-open TcpLayerScoreboard (ok_inj)
 
 /-- Appending only the matched `.icmp t err` entry (a quote this end ignores, or an
 in-flight error it keeps without a report) preserves `EndpointTraceUntimed` and

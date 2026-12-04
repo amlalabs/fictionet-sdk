@@ -1,5 +1,42 @@
-import TcpLayer.Lemmas.Stream.Closed
-import TcpLayer.Lemmas.EceCutReaction
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowCongestionHistory
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Calls.MatchesRowOk
+import TcpLayer.Lemmas.Congestion.LoweredBeforeDataSpec
+import TcpLayer.Lemmas.Cubic.CubicDuplicateAckRfc
+import TcpLayer.Lemmas.Data.General.Go.Adv.Cong.AfterAckEst
+import TcpLayer.Lemmas.Data.General.Go.Adv.Cong.Cc.AdvAvoidQuiet
+import TcpLayer.Lemmas.Data.General.Go.Adv.Cong.Cc.AdvCongSyncOfAckViewCc
+import TcpLayer.Lemmas.Data.General.Go.Adv.Cong.Cc.AdvEceNoEceCutCongestion
+import TcpLayer.Lemmas.Data.General.Go.Adv.React.AdvSettle
+import TcpLayer.Lemmas.Data.General.Go.React.SameAckTailKarn
+import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Cut
+import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Slice.SameAckEcnSyncLoss
+import TcpLayer.Lemmas.Data.General.Go.Text.Recv.RxPayloadProcInc
+import TcpLayer.Lemmas.Data.Proc.Burst.DuplicateLossObservations
+import TcpLayer.Lemmas.Data.Proc.Tail
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
+import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+
 /-! # TcpLayerTopStreamClosedRx: an arrival's own closures on an established row
 
 The pieces of `TcpLayerTopStreamClosed.RxClosed` every processed arrival on a synchronized row

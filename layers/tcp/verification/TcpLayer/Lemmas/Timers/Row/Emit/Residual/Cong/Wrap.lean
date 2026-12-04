@@ -1,6 +1,37 @@
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
+import TcpLayer.Lemmas.Data.General.Go.Ack.Seq
+import TcpLayer.Lemmas.Data.Proc.Snd.ConnectionLiveSnocProcessOpen
+import TcpLayer.Lemmas.Data.User.Helpers.RetransRtoSnocDataUser
+import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Frame.Reads.KeptTo
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
+import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
+import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
+import TcpLayer.Lemmas.Timers.Row.Emit.Active.SndSyncAfterEmit
+import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Count
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Gate
-import TcpLayer.Lemmas.Data.Proc.Snd
-import TcpLayer.Lemmas.Data.User.Helpers
+
 /-! # TcpLayerTopTimersRowEmitResidualCongWrap: the stream and wrap premises of `cong_sync_after_emit_of_gate`
 
 * `hstream` (`stream_send_of_emit`): the emitted segment with sequence space is a stream send

@@ -1,6 +1,23 @@
-import TcpLayer.Lemmas.Row.Reads
-import TcpLayer.Lemmas.Row.Sack
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import FictionetLayerTcp
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
+import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Row.Recovery.Retx
+import TcpLayer.Lemmas.Row.Sack
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # A SYN-SENT row with its SYN out owes no resend
 
 In SYN-SENT no ACK is processed, so no duplicate ACK starts a fast retransmit and no partial ACK

@@ -1,5 +1,78 @@
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Assembly.Phase3Close
+import TcpLayer.Lemmas.Calls.MatchesRowOk
+import TcpLayer.Lemmas.Calls.TakeSegSpec
+import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
+import TcpLayer.Lemmas.Close.Arrive.CcSpec.CubicKMsTotalSpec
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinCloseWaitDupOutsideEcn
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.CongSync.PeerFinReactionStepPinned
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.Text.Steps
+import TcpLayer.Lemmas.Close.Arrive.Una.Spec.DupCaps.ClearLimitedTransmitTotal
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Data.Arrive.OtherGo.EceCut.EstAdvCutReactionOk
+import TcpLayer.Lemmas.Data.Arrive.OtherGo.EceCut.OtherGoEstAdvCutStepHolds
+import TcpLayer.Lemmas.Data.Arrive.OtherGo.EceCut.OtherGoEstQuietCutStepHolds
 import TcpLayer.Lemmas.Data.Arrive.OtherGo.SackEntry
-import TcpLayer.Lemmas.Data.Arrive.OtherGo.EceCut
+import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.DataQuietGoPlusStepOfArms
+import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.EnterSackRecoveryRk
+import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.EstAdvProcOutNoCut
+import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.SameAckRetransSyncAny
+import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.SameAckRetransWalk
+import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.TailAckKeepOfGeometry
+import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.TakesTextIssLtUnaOfFast
+import TcpLayer.Lemmas.Data.General.Classify
+import TcpLayer.Lemmas.Data.General.Go.Adv.Cong.Entry.SameAckEntryFacts
+import TcpLayer.Lemmas.Data.General.Go.Adv.React.AdvSettle
+import TcpLayer.Lemmas.Data.General.Go.Adv.React.ProcOutOfAdv
+import TcpLayer.Lemmas.Data.General.Go.Log
+import TcpLayer.Lemmas.Data.General.Go.Out
+import TcpLayer.Lemmas.Data.General.Go.React.Cong.AckCong
+import TcpLayer.Lemmas.Data.General.Go.React.Cong.Dup.Quiet
+import TcpLayer.Lemmas.Data.General.Go.React.Cong.Frames
+import TcpLayer.Lemmas.Data.General.Go.React.Cong.SackEntry
+import TcpLayer.Lemmas.Data.General.Go.React.Cong.SameAck.Congestion
+import TcpLayer.Lemmas.Data.General.Go.React.SameAckTailKarn
+import TcpLayer.Lemmas.Data.General.Go.RttInputs.RttInputsCore
+import TcpLayer.Lemmas.Data.General.Go.SameAck.Cong.RefreshColdMaskCold
+import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Cut
+import TcpLayer.Lemmas.Data.General.Go.SameAck.React.ReactFrame
+import TcpLayer.Lemmas.Data.General.Go.Stage
+import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
+import TcpLayer.Lemmas.Data.General.Go.Text.Recv.RxPayloadProcInc
+import TcpLayer.Lemmas.Data.General.Go.Text.Urg
+import TcpLayer.Lemmas.Data.General.Proc.Evs
+import TcpLayer.Lemmas.Data.General.Rx
+import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
+import TcpLayer.Lemmas.Data.Proc.Burst.DuplicateLossObservations
+import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
+import TcpLayer.Lemmas.OpenGo.Settle
+import TcpLayer.Lemmas.ReducedWindowCut
+import TcpLayer.Lemmas.Row.Path
+import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
+import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
+import TcpLayer.Lemmas.Row.Sack
+import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # ESTABLISHED arrivals of the zero-window allowance (`TcpLayerTopDataArriveOtherGoZeroWindow`)
 
 RFC 9293 section 3.10.7.4, first check: "If the RCV.WND is zero, no segments will be acceptable,
@@ -17,7 +90,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopPhases
+open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopFrame (Fld)
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow

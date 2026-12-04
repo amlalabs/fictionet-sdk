@@ -1,5 +1,22 @@
-import TcpLayer.Lemmas.Segment.Fin
-import TcpLayer.Lemmas.Close.Spec
+import FictionetLayerTcp
+import TcpSerialEquivalence
+import TcpSegment
+import StorageLaws
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SackRecovery
+import Pool
+import TcpProtoSpec.Endpoint
+import CodecMeaning.Copy
+import RttProofs
+import TcpProtoSpec.Lookup
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Segment.Out.NativeBounds
+import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+
 /-! # An accepted CLOSE queues a FIN, against `rfc/tcp`
 
 RFC 9293 section 3.10.4:

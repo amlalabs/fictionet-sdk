@@ -1,5 +1,23 @@
-import TcpLayer.Lemmas.Timers.Row.Emit.Residual.MinimalDefs
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpProtoSpec.SendStream
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Agreed.RecvOkCrossing
 import TcpLayer.Lemmas.PeerWsOffered
+import TcpLayer.Lemmas.Timers.Row.Emit.Active.OurSynsWsAfterEmit
+import TcpLayer.Lemmas.Timers.Send.Rfc
+
 /-! # TcpLayerTopTimersRowEmitResidual: the agreement after an emitted segment
 
 `agreedOk_after_emit_synAck`: a `<SYN,ACK>` keeps `AgreedOk` (RFC 7323 sections 2.2, 2.3,

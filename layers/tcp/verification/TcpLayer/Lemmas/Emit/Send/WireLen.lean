@@ -1,7 +1,33 @@
-import TcpLayer.Lemmas.Timers.Row.Emit.Active
-import TcpLayer.Lemmas.Timers.Row.Emit
-import TcpLayer.Lemmas.Row.Path
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Congestion.LoweredBeforeDataSpec
 import TcpLayer.Lemmas.Emit.Plan.Text
+import TcpLayer.Lemmas.Row.Path
+import TcpLayer.Lemmas.SackEcn.FillSackRfc
+import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
+import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
+import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
+import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
+import TcpLayer.Lemmas.Timers.Row.Emit.Active.RowReadsAfterEmitOfCore
+import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
+import TcpLayer.Lemmas.Timers.Row.Emit.SentColdCore
+import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+
 /-! # Row emit: the octets of a segment
 
 A row's segment with text, written by `output.Conn.write`, is at most the fixed header, the

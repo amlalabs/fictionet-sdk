@@ -1,6 +1,9 @@
-import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Effect.Tcp.HostWalks
 import StorageLaws
+import FictionetLayerTcp
+import TcpProtoSpec.SackRecovery
+import Pool
+import TcpLayer.Effect.Tcp.HostWalks
+import TcpLayer.Lemmas.Scoreboard
 
 /-! # Phase 4: the host's wake (`Tcp::earliest`)
 

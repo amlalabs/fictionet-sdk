@@ -1,6 +1,26 @@
-import TcpLayer.Lemmas.Close.Arrive.Reopen.Rfc
-import TcpLayer.Lemmas.Close.Helpers
-import TcpLayer.Lemmas.Data.Rfc.React
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
+import TcpLayer.Lemmas.Data.Rfc.React.HostReadsSnocConnNonWireReact
+import TcpLayer.Lemmas.Data.Rfc.React.RecReadsSnocLastNonWireReact
+import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
+import TcpLayer.Lemmas.Recoverable.EndpointFinish.EndpointTraceUntimedAndNoPendingSnocAbortRst
+import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
+import TcpLayer.Lemmas.Recoverable.Host.Lists
+
 /-! # Phase 3 (close): the log of a LAST-ACK arrival that acknowledges our FIN
 
 RFC 9293 §3.10.7.4, fifth check:

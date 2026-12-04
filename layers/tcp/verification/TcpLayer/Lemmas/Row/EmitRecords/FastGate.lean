@@ -1,8 +1,48 @@
-import TcpLayer.Lemmas.Row.EmitRecords.Recovery.C
-import TcpLayer.Lemmas.Row.EmitRecords.Recovery.Origin
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpProtoSpec.SendStream
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.AckStage.Gate.AdvanceUnaInnerGate
+import TcpLayer.Lemmas.AckStage.Gate.OfRecoveryAcked
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Frame.Reads.KeptTo
+import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
+import TcpLayer.Lemmas.Row.EmitRecords.Ctx.EmitRecCtx
+import TcpLayer.Lemmas.Row.EmitRecords.Recovery.A.EmitDupIdle
+import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
 import TcpLayer.Lemmas.Row.Recovery.FastGate
-import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Sent
-import TcpLayer.Lemmas.AckStage.Gate
+import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
+import TcpLayer.Lemmas.Timers.Burst.Sent.CursorSteps.SentIdleFacts
+import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupCursor
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupleKept
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk.Prefix
+import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
+import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdTimerEnd
+import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Sent.AfterTupleCong
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Sent.SentCong
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
+import TcpLayer.Lemmas.Timers.Send.Rfc
+import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
+
 /-! # TcpLayerTopRowEmitRecordsFastGate: `RowRecovery.fast_gate` across a row emit
 
 `Conn::sent` (`output.rs`) keeps the congestion state, the agreement, the round budget and the

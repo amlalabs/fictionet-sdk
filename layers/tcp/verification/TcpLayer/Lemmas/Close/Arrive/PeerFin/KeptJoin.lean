@@ -1,10 +1,38 @@
-import TcpLayer.Lemmas.Close.Arrive.Fin.Take
-import TcpLayer.Lemmas.Close.Arrive.TextSpec.KeptFinSplit
-import TcpLayer.Lemmas.Close.Arrive.TextSpec.Backed.Fin
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Calls.MatchesRowOk
+import TcpLayer.Lemmas.Close.Arrive.Fin.Take.ArriveFinOpenUnack
+import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.Backed.Arrive
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.Backed.Fin.TakeTextReachesBackedFinWithBytes
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Fin.Frame
-import TcpLayer.Lemmas.Tier1
-import TcpLayer.Lemmas.Data.Runs.Mem
-import TcpLayer.Lemmas.Data.General.Go.Text.Spec
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.Fin.Split
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.Frames
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.KeptFinSplit
+import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
+import TcpLayer.Lemmas.Data.General.Go.Text.Spec.NeZeroOfFlag
+import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
+import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+
 /-! # A peer FIN past the kept one, on text that joins the held runs
 
 Case (4)(iii) of the peer-`<FIN>` receive: the row keeps the peer's FIN at `kf` beyond RCV.NXT

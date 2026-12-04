@@ -1,13 +1,34 @@
-import TcpLayer.Lemmas.Handshake.Arrive.Base
-import TcpLayer.Lemmas.Handshake.Conn.Ops
-import TcpLayer.Lemmas.Handshake.StatusSet.Times
-import TcpLayer.Lemmas.Handshake.StatusSet.RowStep
-import TcpLayer.Lemmas.Handshake.OnTime
-import TcpLayer.Lemmas.Handshake.Open.Listen
-import TcpLayer.Lemmas.Data.RelOnTime
 import Endpoints
-import TcpLayer.Lemmas.Handshake.Open.EraseAbort
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.ClockFrame
+import TcpLayer.Lemmas.Data.Align.AckDeadlinesAndFreshOfRecoverable
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
+import TcpLayer.Lemmas.Handshake.Open.EraseAbort
+import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
+import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
+import TcpLayer.Lemmas.Handshake.StatusSet.Times
+import TcpLayer.Lemmas.Recoverable.OnTime.OnTimeOfRelSameHost
+import TcpLayer.Lemmas.Recoverable.Recoverable
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # TcpLayerTopHandshakeOpen: Tcp.flush_row_reset on a CLOSED row with Reset.Owed -/
 
 open Aeneas Aeneas.Std Result
@@ -17,13 +38,9 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopHandshakeSpecs
 open TcpLayerTopHandshakeRowSpecs
-open TcpLayerTopHandshakeConnSpecs
 open TcpLayerTopHandshakeHostSpecs
-open TcpLayerTopHandshakeConnOps
 open TcpLayerTopHandshakeArriveBase
-open TcpLayerTopHandshakeTrace
 open TcpLayerTopHandshakeHostLog
-open TcpLayerTopHandshakeOnTime
 open TcpLayerTopHandshakeStatusSet
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

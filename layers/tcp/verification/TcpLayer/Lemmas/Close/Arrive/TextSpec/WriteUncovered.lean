@@ -1,7 +1,22 @@
-
-import TcpLayer.Lemmas.Data.Runs.Mem
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.Helpers
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.RingWrite
-import TcpLayer.Lemmas.Close.Arrive.TextSpec.Frames
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # TcpLayerTopCloseArriveTextSpec: write_uncovered total spec -/
 
 open Aeneas Aeneas.Std Result
@@ -9,9 +24,8 @@ open fictionet_layer_tcp
 open TcpProtoSpec
 open TcpLayerTopInv TcpLayerTopCloseSpec TcpLayerTopCloseArriveSpec
 open TcpLayerTopCloseArriveSyncSpec TcpLayerTopCloseArriveAckSpec
-open TcpLayerTopCloseArriveUnaSpec TcpLayerTopCloseArriveAckSyncSpec
+open TcpLayerTopCloseArriveUnaSpec
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
-open TcpLayerTopDataRunsMem (inBoard)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 

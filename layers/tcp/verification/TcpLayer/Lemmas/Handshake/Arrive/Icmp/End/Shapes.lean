@@ -1,31 +1,45 @@
-import TcpLayer.Lemmas.Data.General.Proc.Host
-import TcpLayer.Lemmas.Timers.Tick.Close.Row
-import TcpLayer.Lemmas.Row.Reads.Frame
-import TcpLayer.Lemmas.Handshake.Arrive.Icmp.Quoted
-import TcpLayer.Lemmas.Handshake.Arrive.Icmp.MatchedQuiet
-import TcpLayer.Lemmas.Handshake.Arrive.Icmp.ReportOn
-import TcpLayer.Step.Handshake.ArriveIcmp.PathMtu
-import TcpLayer.Lemmas.Close.Pull.Step
-import TcpLayer.Lemmas.Data.Reclaim
-import TcpLayer.Lemmas.Close.Arrive.Reopen.Rfc
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import Endpoints
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Close.Arrive.Reopen.Rfc.ReopenCarriedTransport
+import TcpLayer.Lemmas.Close.Pull.Step.RelPullNothing
+import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
+import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
+import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
+import TcpLayer.Lemmas.Handshake.Icmp.Specs.Quoted
+import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Handshake.SynRecv.Close.Blocked
-import TcpLayer.Lemmas.Handshake.SynRecv.Close.Step
-import TcpLayer.Lemmas.Handshake.SynRecv.BoundLocal
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.ListenRowMatch
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.HostReadsPassiveResetListen
+import TcpLayer.Lemmas.Handshake.SynRecv.ListenRules
+import TcpLayer.Lemmas.Handshake.SynRecv.Settle
+import TcpLayer.Lemmas.Recoverable.ConnLogs
+import TcpLayer.Lemmas.Recoverable.Entry
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Rto.Specs
+import TcpLayer.Lemmas.Timers.Tick.Close.Inc
+import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Return.Listen.Log
-import TcpLayer.Lemmas.Handshake.Icmp.NoMatch
-import TcpLayer.Lemmas.Handshake.Arrive.Icmp.NoReduce
-import TcpLayer.Lemmas.Timers.Tick.Return.Listen.Slot
-import TcpLayer.Lemmas.Row.Path.Native
-import TcpLayer.Lemmas.RowsInvPlus.Steps
-import TcpLayer.Lemmas.Data.HostBurst
-import TcpLayer.Lemmas.Data.General.Go.Reads.Append
-import TcpLayer.Lemmas.Handshake.Host.Log
-import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc
-import TcpLayer.Lemmas.Data.General.Go.React.Cong.Frames
-import TcpLayer.Lemmas.Data.Proc.Tail
-import TcpLayer.Lemmas.RouteFree
-import TcpLayer.Lemmas.Timers.Tick.RecordInputs
-import TcpLayer.Lemmas.Timers.Tick.Shared
+import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
+import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
+import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+
 /-! # Phase 1 (`Handshake`): ICMP `SynSent` Hard-Abort (`arrive_icmp_abort_syn_sent`) & Top `arrive_icmp_plus`
 
 Completes the ICMP error arrival obligation (`ArriveObl` for `.Upward (.Error p e)`):
@@ -77,11 +91,9 @@ open TcpLayerTopHandshakeConnSpecs
 
 open TcpLayerTopHandshakeHostSpecs
 
-open TcpLayerTopHandshakeArriveBase
 
 open TcpLayerTopHandshakeHostLog
 
-open TcpLayerTopHandshakeSynSentSpecs
 
 open TcpLayerTopHandshakeArriveDispatch
 
@@ -93,7 +105,6 @@ open TcpLayerTopHandshakeIcmpTrace
 
 open TcpLayerTopHandshakeIcmpSpecs
 
-open TcpLayerTopHandshakeArriveIcmp
 
 open TcpLayerTopRecoverable
 

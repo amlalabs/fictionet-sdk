@@ -1,5 +1,24 @@
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckRxUrgentFloor
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Recv
-import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # SYN-SENT: the `<SYN,ACK>` decision from the row's send variables
 
 `recvOk_synAck_snd`: `TcpLayerTopHandshakeSynSentEstRecv.recvOk_synAck` under

@@ -1,6 +1,28 @@
-import TcpLayer.Lemmas.Timers.Tick.Return.Rows
-import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.ListenRowMatch
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.HostReadsPassiveResetListen
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Slot
+
 /-! # Phase 4 (`TcpLayerTopTimersTickReturnListenSlot`): the slot facts of the row back in LISTEN
 
 An R2 return to LISTEN (`TcpLayerTopTimersTickReturnRun.tick_return_listen_run`) leaves in the
@@ -19,7 +41,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
-open TcpLayerTopHandshakeSynRecvEndNextListenSlot (ringWf_clear runsInv_empty)
+open TcpLayerTopHandshakeSynRecvEndNextListenSlot (ringWf_clear)
 
 set_option autoImplicit false
 

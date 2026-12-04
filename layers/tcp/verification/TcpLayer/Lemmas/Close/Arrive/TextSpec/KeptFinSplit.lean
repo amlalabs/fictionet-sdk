@@ -1,7 +1,29 @@
-
-import TcpLayer.Lemmas.Data.Runs.Mem
-import TcpLayer.Lemmas.Close.Arrive.TextSpec.Hold.Early
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Fin.Split
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.Frames
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.Helpers
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.Hold.Early
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.Text.Ops
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.WriteUncovered
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # TcpLayerTopCloseArriveTextSpec: take_text split at a kept FIN -/
 
 open Aeneas Aeneas.Std Result
@@ -9,7 +31,7 @@ open fictionet_layer_tcp
 open TcpProtoSpec
 open TcpLayerTopInv TcpLayerTopCloseSpec TcpLayerTopCloseArriveSpec
 open TcpLayerTopCloseArriveSyncSpec TcpLayerTopCloseArriveAckSpec
-open TcpLayerTopCloseArriveUnaSpec TcpLayerTopCloseArriveAckSyncSpec
+open TcpLayerTopCloseArriveUnaSpec
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
 open TcpLayerTopDataRunsMem (inBoard)
 set_option autoImplicit false

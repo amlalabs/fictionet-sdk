@@ -1,5 +1,30 @@
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
+import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynFirstHandoffNone
+import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynSpec
+import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
 import TcpLayer.Lemmas.Handshake.SynSent.Process.Step
-import TcpLayer.Lemmas.Timers.Emit.Row
+import TcpLayer.Lemmas.Handshake.SynSent.Take
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
+
 /-! # SYN-SENT: a crossing `<SYN>` (simultaneous open), the native row
 
 RFC 9293 section 3.10.7.3, SYN-SENT, fourth check: a `<SYN>` without RST and

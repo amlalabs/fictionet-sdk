@@ -1,5 +1,21 @@
-import TcpLayer.Lemmas.Close.Arrive.Spec
-import TcpLayer.Lemmas.Timers.Tick.Row
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import TcpProtoSpec.SendStream
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
+
 /-! # The idle tail of `output.Conn.backoff_waiting_first`
 
 `backoff_waiting_first` clears `keep_alive_owed`, rearms the idle timer against the backed-off RTO,

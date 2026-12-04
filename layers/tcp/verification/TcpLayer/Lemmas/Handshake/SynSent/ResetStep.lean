@@ -1,7 +1,30 @@
-import TcpLayer.Lemmas.Handshake.SynSent.Drop.Step
-import TcpLayer.Lemmas.Data.Arrive.Rst
-import TcpLayer.Lemmas.Close.Arrive.SyncSpec
-import TcpLayer.Lemmas.Close.Helpers
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
+import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Data.Arrive.Rst.ArriveResetStepRel
+import TcpLayer.Lemmas.Handshake.SynSent.Drop.Row
+import TcpLayer.Lemmas.Handshake.SynSent.Drop.Step.PhaseSynSentOfRow
+import TcpLayer.Lemmas.Handshake.SynSent.Recv
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # Phase 1 (`Handshake`), SYN-SENT arrival: a reset with an acceptable ACK
 
 RFC 9293 section 3.10.7.3, second check: in SYN-SENT, a reset whose ACK is

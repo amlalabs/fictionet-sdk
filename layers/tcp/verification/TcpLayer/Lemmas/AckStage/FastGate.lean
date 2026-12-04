@@ -1,4 +1,27 @@
-import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Stages
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import TcpProtoSpec.SendStream
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.AckStage.Gate.AdvanceUnaInnerGate
+import TcpLayer.Lemmas.AckStage.Gate.DuplicateGate
+import TcpLayer.Lemmas.AckStage.Gate.OfRecoveryAcked
+import TcpLayer.Lemmas.Arrive.ArriveRfc
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Stages.AckStall
+import TcpLayer.Lemmas.Close.Arrive.CcSpec.CubicKMsTotalSpec
+import TcpLayer.Lemmas.Close.Arrive.Una.Spec.DupCaps.ClearLimitedTransmitTotal
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # The fast-recovery gate's row clauses across the ACK stage (`TcpLayerTopAckStageFastGate`)
 
 `AckSackStage.gate`: the row clauses of `TcpLayerTopRowRecovery.FastGate` (without the

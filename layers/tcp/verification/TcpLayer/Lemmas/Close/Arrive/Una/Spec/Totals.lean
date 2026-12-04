@@ -1,5 +1,18 @@
-import TcpLayer.Lemmas.Close.Arrive.CcSpec
-import TcpLayer.Lemmas.Sack.Recovery
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import TcpProtoSpec.SendStream
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
+
 /-! # Phase 3 (close): total 2H Aeneas `*_spec` lemmas for `advance_una_inner`, `duplicate`, and `arrive_ack_with`
 
 Total, named-projection Aeneas `*_spec` lemmas for the synchronized non-`TimeWait`
@@ -38,7 +51,6 @@ open TcpLayerTopInv TcpLayerTopCloseSpec TcpLayerTopCloseArriveSpec
 
 open TcpLayerTopCloseArriveSyncSpec TcpLayerTopCloseArriveAckSpec
 
-open TcpLayerTopCloseArriveCcSpec
 
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
 

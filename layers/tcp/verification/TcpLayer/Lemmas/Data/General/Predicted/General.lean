@@ -1,4 +1,21 @@
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.Progress
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Arrive.ArriveRfc
 import TcpLayer.Lemmas.Data.General.Predicted.Spec
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # The general path on a header-predicted segment, by the functions it calls
 
 `arrive_open_general_with`'s own spec (section 3.10.7.4) with no SACK

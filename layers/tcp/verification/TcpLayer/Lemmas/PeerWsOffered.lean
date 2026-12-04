@@ -1,4 +1,17 @@
-import TcpLayer.Inv.TopInv
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import FictionetLayerTcp
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.TaggedList
+
 /-! # The peer's Window Scale offer read from its initial SYN (`TcpLayerTopPeerWsOffered`)
 
 `peerSyns` holds at most one initial SYN of the peer, the first processed one

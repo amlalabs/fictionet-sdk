@@ -1,4 +1,17 @@
-import TcpLayer.Lemmas.Data.Proc.NoPend
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import FictionetLayerTcp
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.ResetProgress
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+
 /-! # Pure `TcpProtoSpec` burst-tail, `lastTrigger`, and `CongestionStepOk` helpers (`TcpLayerTopDataProcTail`)
 
 Eliminates repetitive tail-obligation and `CongestionStepOk` boilerplate for
@@ -11,7 +24,6 @@ emitted inside an open-row `.process`, `.lossDetected`, or non-closing
 -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm
-open TcpLayerTopDataRfc TcpLayerTopDataRfcRx TcpLayerTopDataRfcReact
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

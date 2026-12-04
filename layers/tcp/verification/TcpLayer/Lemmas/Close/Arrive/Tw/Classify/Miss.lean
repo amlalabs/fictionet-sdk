@@ -1,7 +1,29 @@
-import TcpLayer.Lemmas.Close.Arrive.Tw.Spec
-import TcpLayer.Lemmas.Data.General.Env.Trace.Syn
 import TcpProtoSpec.Progress
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
+import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
+import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.AckTs
+import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.LiveStep.TakeGeneralTwNoReopenSpec
+import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Rel.SendBufWf
+import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Rel.TwBranchEnv
+import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # TcpLayerTopCloseArriveTwClassify: the out-of-window branch -/
 
 open Aeneas Aeneas.Std Result
@@ -9,11 +31,10 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
-open TcpLayerTopCloseLog TcpLayerTopCloseFrame TcpLayerTopCloseStale
 open TcpLayerTopCloseSpec TcpLayerTopCloseArriveSpec
 open TcpLayerTopCloseArriveRfc TcpLayerTopCloseArriveUntaken
-open TcpLayerTopCloseArriveReopenRfc TcpLayerTopCloseArriveCommon
-open TcpLayerTopCloseHelpers TcpLayerTopCloseReopen
+open TcpLayerTopCloseArriveCommon
+open TcpLayerTopCloseHelpers
 open TcpLayerTopCloseArriveTwRfc TcpLayerTopCloseArriveTwSpec
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
 set_option autoImplicit false

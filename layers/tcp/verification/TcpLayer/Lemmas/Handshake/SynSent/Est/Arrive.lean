@@ -1,16 +1,41 @@
-import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Arrive
-import TcpLayer.Lemmas.Handshake.SynSent.Est.Bare.Run
-import TcpLayer.Lemmas.Handshake.SynSent.Est.Ten
-import TcpLayer.Lemmas.Handshake.SynSent.Est.Out
-import TcpLayer.Step.Handshake.SynSentEstRecvRow
-import TcpLayer.Lemmas.Handshake.SynSent.Est.NoProc
-import TcpLayer.Lemmas.Handshake.SynSent.Est.PreLog
-import TcpLayer.Lemmas.Handshake.SynSent.Est.Burst
-import TcpLayer.Lemmas.Timers.Tick.Rfc
-import TcpLayer.Lemmas.Handshake.SynSent.Est.ProcRow
-import TcpLayer.Lemmas.Data.Proc.Pos
-import TcpLayer.Lemmas.Data.General.Go.RttInputs
-import TcpLayer.Lemmas.Data.General.Go.React.Inputs
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Data.General.Go.Host.Rtt.GoSliceAdvancingRttObservation
+import TcpLayer.Lemmas.Handshake.PreEstRxTrace.ValidTraceUntimedSnocRx
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Ok
+import TcpLayer.Lemmas.Handshake.SynSent.Drop.Row
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Facts.ArmIdleResult
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Facts.SynAckOfferedRowFacts
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckRxUrgentFloor
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Recv
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Row.TakeGeneralSynSentSynAckBare
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.SynAckOfferedReady
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.TakeGeneralSynSentSynAckText
+import TcpLayer.Lemmas.Handshake.SynSent.Recv
+import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
+import TcpLayer.Lemmas.Row.Sack
+import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the bare arrival
 
 RFC 9293 section 3.10.7.3, SYN-SENT: a `<SYN,ACK>` whose ACK is acceptable
@@ -45,7 +70,6 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveUntaken
-open TcpLayerTopDataGeneralProcRow
 open TcpLayerTopHandshakeSynSentAgreedBase
 open TcpLayerArrive (ok_inj)
 open TcpLayerAcceptable (lift_seq_spec ok_of_spec)
@@ -53,7 +77,6 @@ open TcpLayerTopHandshakeEstRxTrace (estBurst estTail)
 open TcpLayerTopHandshakeSynSentEstKept (synAckInc)
 open TcpLayerTopHandshakeSynSentEstFacts (SynAckRowFacts)
 open TcpLayerTopHandshakeSynSentEstFields (synAckSpecAgreed SynSentSnd)
-open TcpLayerTopHandshakeSynSentCrossingArrive (crossingRx)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

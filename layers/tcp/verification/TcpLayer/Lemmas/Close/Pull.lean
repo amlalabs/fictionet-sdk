@@ -1,5 +1,18 @@
-import TcpLayer.Lemmas.Close.Spec
+import FictionetLayerTcp
+import RfcRefines
+import TcpSerialEquivalence
+import TcpSegment
+import StorageLaws
+import TcpProtoSpec.SackRecovery
+import Pool
+import RttProofs
+import TcpProtoSpec.Endpoint
+import TcpProtoSpec.Lookup
+import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+
 /-! # `Tcp::pull_report` and `Takes::pull` (Phase 3)
 
 `*_spec` lemmas for the walk that hands the rows' pending reports up

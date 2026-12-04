@@ -1,5 +1,8 @@
-import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
+import RfcFormTcpReading
+import TcpProtoSpec.ResetProgress
 import TcpLayer.Lemmas.Challenge.Count
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
+
 /-! # Phase 1 (`Handshake`), SYN-SENT: the log's derived state before a segment is processed
 
 Before the peer's SYN is processed (RFC 9293 §3.10.7.3: in SYN-SENT only a

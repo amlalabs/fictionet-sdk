@@ -1,11 +1,21 @@
-import TcpLayer.Lemmas.Congestion
-import TcpLayer.Lemmas.Handshake.Arrive.Dispatch
-import TcpLayer.Lemmas.Handshake.Icmp.Trace
-import TcpLayer.Lemmas.Recoverable.Host.Lists
-import TcpLayer.Lemmas.Recoverable.ConnLogs
-import TcpLayer.Lemmas.Timers.Rto.Specs
 import CodecMeaning
 import TcpProtoSpec.Progress
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocExistingConn
+import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocFreshConn
+import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 
 /-! # TcpLayerTopHandshakeIcmpSpecs: the two-event HostReads extension for a live incarnation -/
 
@@ -13,17 +23,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
-open TcpLayerTopInv TcpLayerTopAssembly
-open TcpLayerTopHandshakeSpecs
-open TcpLayerTopHandshakeRowSpecs
-open TcpLayerTopHandshakeConnSpecs
-open TcpLayerTopHandshakeHostSpecs
-open TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeHostLog
-open TcpLayerTopHandshakeSynSentSpecs
-open TcpLayerTopHandshakeArriveDispatch
-open TcpLayerTopHandshakeIcmpTrace
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 

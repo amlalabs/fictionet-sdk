@@ -1,7 +1,27 @@
-import TcpLayer.Lemmas.Data.General.Go.Text.Spec
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Calls.MatchesRowOk
+import TcpLayer.Lemmas.Data.General.Go.Text.Spec.NeZeroOfFlag
 import TcpLayer.Lemmas.Data.General.Rx.Bridge
-import TcpLayer.Lemmas.Data.Proc.Text
-import TcpLayer.Lemmas.Data.Proc.Rfc
+import TcpLayer.Lemmas.Data.Proc.Rfc.ReceiveArrivalOpenNofin
+import TcpLayer.Lemmas.Data.Proc.Text.TakeTextNofinEarlyNonemptySpec
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # The urgent pointer of a processed segment (`TcpLayerTopDataGeneralGoTextUrg`)
 
 RFC 9293 section 3.10.7.4, sixth check, ESTABLISHED, FIN-WAIT-1 and

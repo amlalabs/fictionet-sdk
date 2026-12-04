@@ -1,4 +1,20 @@
-import TcpLayer.Lemmas.Timers.Tick.Now
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import TcpProtoSpec.SendStream
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+
 /-! # Phase 4 (`TcpLayerTopTimersTickTake`): `Tcp.tick_row_for_take` on v2.2
 
 `tick_row_for_take_spec`: the arrival tick of `take_general` reads the row at `at_`,

@@ -1,24 +1,30 @@
-import TcpLayer.Lemmas.Handshake.RowSpecs
-import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
-import TcpLayer.Lemmas.User
-import TcpLayer.Lemmas.Handshake.UserTrace
-import TcpLayer.Lemmas.Handshake.Host.Log
 import RfcFormTcpUniq
-import TcpLayer.Lemmas.Timers.Tick.Slot
-import TcpLayer.Lemmas.Close.Log
-import TcpLayer.Lemmas.Data.RelOnTime
-import TcpLayer.Lemmas.Data.User.Helpers
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+
 /-! # TcpLayerTopHandshakeStatusSet: the exact arm_idle postcondition -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopAssembly
-open TcpLayerTopHandshakeSpecs
-open TcpLayerTopHandshakeRowSpecs
-open TcpLayerTopHandshakeUserTrace
-open TcpLayerTopHandshakeHostLog
+open TcpLayerTopInv
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 

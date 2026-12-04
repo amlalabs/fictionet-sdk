@@ -1,7 +1,32 @@
-import TcpLayer.Lemmas.Handshake.SynSent.Est.Match
-import TcpLayer.Lemmas.Handshake.EstRxTrace
-import TcpLayer.Lemmas.Handshake.Host.ReadsSwap
-import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
+import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Frame.Reads.KeptTo
+import TcpLayer.Lemmas.Handshake.EstRxTrace.AnyAbortCallEstBurst
+import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
+import TcpLayer.Lemmas.Handshake.PreEstRxTrace.ValidTraceUntimedSnocRx
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Step
+import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # SYN-SENT `<SYN,ACK>`: the log reads the swapped `Agreed` keeps (`TcpLayerTopHandshakeSynSentEstKept`)
 
 RFC 9293 section 3.10.7.3, SYN-SENT, fourth check: the record of a SYN-SENT

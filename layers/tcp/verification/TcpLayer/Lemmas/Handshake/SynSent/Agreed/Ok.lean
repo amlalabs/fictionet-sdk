@@ -1,6 +1,9 @@
-import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
-import TcpLayer.Lemmas.Handshake.PreEstRxTrace
 import TcpProtoSpec.Progress
+import RfcFormTcpReading
+import TcpProtoSpec.SendStream
+import TcpLayer.Lemmas.Handshake.PreEstRxTrace.ValidTraceUntimedSnocRx
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
 
 /-! # SYN-SENT: the Agreed values a processed peer SYN fixes (`AgreedOk`)
 

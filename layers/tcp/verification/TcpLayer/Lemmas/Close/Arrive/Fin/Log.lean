@@ -1,6 +1,16 @@
-import TcpLayer.Lemmas.Close.Arrive.Rfc
-import TcpLayer.Lemmas.Arrive
 import TcpProtoSpec.SendStream
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import FictionetLayerTcp
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 
 /-! # Phase 3 (close): the peer's FIN in the receive log (RFC 9293 §3.10.7.4, eighth check)
 

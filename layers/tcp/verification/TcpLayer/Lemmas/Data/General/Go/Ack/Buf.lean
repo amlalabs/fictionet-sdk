@@ -1,6 +1,26 @@
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
 import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
-import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc
-import TcpLayer.Lemmas.Data.Proc.Snd
+import TcpLayer.Lemmas.Data.General.Go.Log
+import TcpLayer.Lemmas.Data.Proc.Snd.ConnectionLiveSnocProcessOpen
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # The send buffer after an ACK (`TcpLayerTopDataGeneralGoAckBuf`)
 
 An ACK that moves SND.UNA from `U` to `A` drops the acknowledged octets from

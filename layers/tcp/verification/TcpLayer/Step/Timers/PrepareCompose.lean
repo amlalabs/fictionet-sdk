@@ -1,12 +1,23 @@
-import TcpLayer.Lemmas.Timers.OfferRow.Inputs
-import TcpLayer.Effect.Tcp.StepClock
-import TcpLayer.Lemmas.Timers.Tick.RecordInputs
-import TcpLayer.Lemmas.Timers.Row.Emit
-import TcpLayer.Lemmas.Timers.Row.Deferred
-import TcpLayer.Lemmas.Timers.ColdReset
-import TcpLayer.Lemmas.Timers.Finished
-import TcpLayer.Top.Phases
-import TcpLayer.Lemmas.Data.User
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
+import TcpLayer.Lemmas.Data.User.UserSendDataSpec
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+
 /-! # Phase 4 (`TcpLayerTopTimersPrepareCompose`): native offer witnesses
 
 Two native facts about the offer of a row:
@@ -26,17 +37,6 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
-open TcpLayerTopRowsInvPlus (RowsInvPlus RecordsInv)
-open TcpLayerStepClock (effNow)
-open TcpLayerTopTimersTickRtoOk (TickRecordInputs TickDeferredReceipt offer_due_records)
-open TcpLayerTopTimersRowEmit (RowEmitInputs timer_row_emit)
-open TcpLayerTopTimersRowDeferred (timerRowDeferred_live)
-open TcpLayerTopTimersColdReset (timerResetColdFallback_live)
-open TcpLayerTopTimersProgressWrap (prepare_owed_reset_step prepare_records_of_offers_at_prior)
-open TcpLayerTopTimersBurstHost (prepare_some_spec prepare_row_payload_bound)
-open TcpLayerTopTimersFinished (prepare_none_continuations)
-open TcpLayerTopAssembly (Phase4Timers)
-open TcpLayerTopPhases (PrepareStep phase_four_timers)
 open TcpLayerScoreboard (ok_inj ok_of_spec)
 open TcpLayerTopDataRing (ring_room_spec)
 open TcpLayerTopDataUser (user_send_refusal_spec user_send_past_limit_spec max64_spec)

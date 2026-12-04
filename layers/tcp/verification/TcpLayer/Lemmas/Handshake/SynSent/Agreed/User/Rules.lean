@@ -1,5 +1,10 @@
-import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Timers
+import RfcFormTcpCalls
+import TcpProtoSpec.SendStream
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Rtt.Rules
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Common
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Timers
+
 /-! # SYN-SENT `Agreed` independence: the user-call, data and report rules
 
 RFC 9293 §3.10.7.3: in SYN-SENT only the peer's SYN is processed, so before it

@@ -1,4 +1,16 @@
-import TcpLayer.Lemmas.Row.Path
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import FictionetLayerTcp
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+
 /-! # Row emit: `PathMtuSendOk` for the segment a TCP row emits
 
 `PathMtuSendOk` (RFC 7323 section 5.7) for the segment a row emits. The emit
@@ -8,8 +20,6 @@ size bound against `pathLimit`. -/
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv
-open TcpLayerTopRowPath (RowPathCong)
 
 namespace TcpLayerTopEmitSendPathMtu
 

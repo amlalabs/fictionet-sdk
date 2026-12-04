@@ -1,5 +1,26 @@
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Close.Arrive.LastAck.Log
-import TcpLayer.Lemmas.Close.Arrive.Common
+import TcpLayer.Lemmas.Close.Frame
+import TcpLayer.Lemmas.Close.Log
+import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # Phase 3 (close): the closed row and the call-layer burst of a LAST-ACK close
 
 Pieces of `TcpLayerTopCloseArriveLastAckFinish`:
@@ -15,10 +36,9 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopInv
 open TcpLayerTopCloseLog TcpLayerTopCloseFrame
-open TcpLayerTopCloseArriveCommon
-open TcpLayerTopCloseHelpers TcpLayerTopCloseReopen
+open TcpLayerTopCloseHelpers
 open TcpLayerTopCloseArriveLastAckLog
 
 set_option autoImplicit false

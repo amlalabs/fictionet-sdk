@@ -1,6 +1,9 @@
-import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Timers
-import TcpLayer.Lemmas.Data.AgreedIndep
 import TcpProtoSpec.SendStream
+import RfcFormTcpCalls
+import TcpLayer.Lemmas.Data.AgreedIndep
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Common
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Timers
 
 /-! # SYN-SENT `Agreed` independence: prefixes, the send state, the RTO and loss recovery
 

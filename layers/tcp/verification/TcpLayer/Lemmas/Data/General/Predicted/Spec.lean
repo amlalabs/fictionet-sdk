@@ -1,4 +1,23 @@
-import TcpLayer.Lemmas.Data.Arrive.Core
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.Progress
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.ArriveRfc
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Data.Arrive.Core.ArriveNoteUrgentSpec
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # Steps shared by `arrive_open`'s header-predicted branches and the general path
 
 `Conn::arrive_open` takes two header-predicted branches on an ESTABLISHED row

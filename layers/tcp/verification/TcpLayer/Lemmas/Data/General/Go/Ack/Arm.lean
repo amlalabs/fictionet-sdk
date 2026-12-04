@@ -1,39 +1,36 @@
-import TcpLayer.Lemmas.Data.General.Proc.Host
-import TcpLayer.Lemmas.Data.General.Go.TakesText
-import TcpLayer.Lemmas.Data.General.Classify.Run
-import TcpLayer.Lemmas.Data.General.OpenBranch
-import TcpLayer.Lemmas.Data.General.Go.Text.Open
-import TcpLayer.Lemmas.Data.General.Go.Text.Recv
-import TcpLayer.Lemmas.Data.General.Go.Text.Urg
-import TcpLayer.Lemmas.Data.EarlyAbove
-import TcpLayer.Lemmas.Data.Arrive.Ack
-import TcpLayer.Lemmas.Data.Proc.Burst
-import TcpLayer.Lemmas.Data.General.Go.Reads
-import TcpLayer.Lemmas.Data.User.Helpers
-import TcpLayer.Lemmas.Data.General.Go.Ack.Seq
-import TcpLayer.Lemmas.Handshake.Reclaim
-import TcpLayer.Lemmas.Data.General.Go.Syns
-import TcpLayer.Lemmas.Data.Arrive.Prep
-import TcpLayer.Lemmas.Frame.Events
-import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
-import TcpLayer.Lemmas.Handshake.SynRecv.Specs
-import TcpLayer.Lemmas.Data.General.Go.Ack.Snd.Row
-import TcpLayer.Lemmas.Data.General.Env.Trace
-import TcpLayer.Lemmas.Handshake.StatusSet.RowStep
-import TcpLayer.Lemmas.Calls
-import TcpLayer.Lemmas.Close.Arrive.Untaken
-import TcpLayer.Lemmas.Data.General.Go.Text.Zero
-import TcpLayer.Lemmas.Data.General.Go.Text.Bounds
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Lemmas.Arrive.AdvanceUnaColdAckStorage
+import TcpLayer.Lemmas.Arrive.ArriveRfc
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.Text.Steps
 import TcpLayer.Lemmas.Data.General.Go.Stage
-import TcpLayer.Lemmas.Data.General.Go.Idle
+import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
+import TcpLayer.Lemmas.Handshake.SynRecv.Specs
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+
 /-! # TcpLayerTopDataGeneralGo: AckKeep through the text stage and the reset paths -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopDataHostBurst
-open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
+open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 set_option autoImplicit false
 

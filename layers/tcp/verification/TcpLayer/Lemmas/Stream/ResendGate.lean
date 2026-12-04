@@ -1,6 +1,27 @@
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
-import TcpLayer.Lemmas.Timers.Row.Unsent.PlanSource
+import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.RetransAllowed
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Segment.Out.NativeBounds
+import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanNewTxFacts
+import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
+import TcpLayer.Lemmas.Timers.Row.Unsent.Ifs
+
 /-! # TcpLayerTopStreamResendGate: the R1/R2 gate of a prepared resend
 
 `plan_row` (lib.rs) asks `retransmission_allowed` before it builds a segment that starts below

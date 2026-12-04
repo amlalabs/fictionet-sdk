@@ -1,6 +1,21 @@
-import TcpLayer.Lemmas.Tier1
-import TcpLayer.Inv.TopInv
-import TcpLayer.Lemmas.Dispatch
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.Cubic
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Lemmas.Dispatch.AcceptSynZero
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+
 /-! # `Tcp.settle_listen` and `Tcp.has_listen_conflict`: `*_spec` lemmas
 
 A passive SYN-RECEIVED row that returns to LISTEN (RFC 9293 §3.10.7.4) stays

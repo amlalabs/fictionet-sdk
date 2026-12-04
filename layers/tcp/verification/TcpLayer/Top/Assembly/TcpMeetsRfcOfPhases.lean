@@ -1,0 +1,212 @@
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Assembly.Phase3Close
+import TcpLayer.Lemmas.Start.TcpNewInv
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv TcpLayerTopStart
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopAssembly
+
+/-! ## The 4 frozen phase interfaces -/
+
+/-- **Phase 1 (`Handshake` — AGY Worker 1):**
+Non-data/handshake/control/unmatched arrivals (`IsPhase1Arrival`) plus
+`OpenActive`, `OpenPassive`, `Status`, and `Set` in `host_call`. -/
+structure Phase1Handshake {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config)
+    (key : Std.Array U8 32#usize) : Prop where
+  arrive_handshake : ∀ {s l h} (now : U64) (b : Bl),
+    TcpTopRel mem laws config key s l h →
+    IsPhase1Arrival mem s b →
+    ArriveObl mem laws config key s l h now b
+  call_open_active : ∀ {s l h} (now : U64) (row : Usize)
+      (la : fictionet_core.addresses.Address) (lp : U16)
+      (ra : fictionet_core.addresses.Address) (rp : U16) (data out : Slice U8),
+    TcpTopRel mem laws config key s l h →
+    CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out)
+  call_open_passive : ∀ {s l h} (now : U64) (row : Usize) (lp : U16)
+      (bound : fictionet_interface_streams.tcp.TcpBound) (data out : Slice U8),
+    TcpTopRel mem laws config key s l h →
+    CallObl mem laws config key s l h now (.OpenPassive row lp bound, data, out)
+  call_status : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
+      (data out : Slice U8),
+    TcpTopRel mem laws config key s l h →
+    CallObl mem laws config key s l h now (.Status nm, data, out)
+  call_set : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
+      (setting : fictionet_interface_streams.tcp.TcpSetting) (data out : Slice U8),
+    TcpTopRel mem laws config key s l h →
+    CallObl mem laws config key s l h now (.Set nm setting, data, out)
+
+/-- **Phase 4 (`Timers` — Claude Worker 2):**
+`Layer.prepare` (`emit`, `unsent`, `deferred`, and quiet `none` with `CleanAt`,
+`Due`, and `Finished`), `Layer.unblocked`, `Layer.wake` (`HostWakeEq` +
+`Recoverable`), and `MeetsRfc.progress` (`rank`, `burst`). -/
+structure Phase4Timers {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config)
+    (key : Std.Array U8 32#usize) : Prop where
+  prepare_step : ∀ {s l h} (now : U64),
+    TcpTopRel mem laws config key s l h →
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key
+    let Rel := TcpTopRel mem laws config key
+    ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
+      Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
+      (∀ hd, o = some hd → hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧ True ∧
+        OnTime r l es (r.clock l now) (r.clock l now) ∧
+        (∀ out : Slice U8, out.length = hd.len.val →
+          ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
+            Rel s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
+            r.At (r.clock (l ++ es) now) es' ∧
+            OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
+        (∀ f : Nr, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
+          Rel s'' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
+          r.At (r.clock (l ++ es) now) es' ∧
+          OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
+        (∃ s'' es', m.LayerInst.deferred s' now = ok s'' ∧
+          Rel s'' (l ++ es ++ es') h ∧
+          r.At (r.clock (l ++ es) now) es' ∧
+          OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now))) ∧
+      (o = none → OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
+        ((∃ s'', m.pull s' now = ok (.Nothing, s'')) →
+          (∀ w : U64, m.LayerInst.wake s' = ok w → r.clock l now < w.val →
+            ¬ r.Due (l ++ es) (r.clock l now)) ∧
+          ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
+            r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es)))
+  unblocked_step : ∀ {s l h},
+    TcpTopRel mem laws config key s l h →
+    ∃ s', (tcpTakes mem).LayerInst.unblocked s = ok s' ∧
+      TcpTopRel mem laws config key s' l h
+  wake_step : ∀ {s l h},
+    TcpTopRel mem laws config key s l h →
+    let r := tcpHostForm config.receive_bytes key
+    ∃ w : U64, (tcpTakes mem).LayerInst.wake s = ok w ∧
+      (r.Recoverable l (r.latest l) → ∀ t, ¬ r.Recoverable l t → w.val ≠ U64.max ∧ w.val < t)
+  progress_step :
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key
+    let Rel := TcpTopRel mem laws config key
+    ∃ (rank burst : Tcp M Bf Rn Rw Ow → Nat),
+      (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Taken, s') → rank s' < rank s) ∧
+      (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Nothing, s') → rank s' ≤ rank s) ∧
+      (∀ {s l h} (now : U64) s', Rel s l h → m.LayerInst.prepare s now = ok (none, s') → rank s' ≤ rank s) ∧
+      (∀ {s l h} (now : U64) s' s'' (w : U64),
+        Rel s l h → m.LayerInst.prepare s now = ok (none, s') →
+        m.pull s' now = ok (.Nothing, s'') →
+        m.LayerInst.wake s' = ok w → w.val ≠ U64.max → r.clock l now < U64.max / 2 →
+        r.clock l now < w.val ∧
+          ∃ o'' s3, m.LayerInst.prepare s' w = ok (o'', s3) ∧
+            (o''.isSome = true ∨ (∃ x s4, m.pull s3 w = ok (.Up x, s4)) ∨
+              (∃ w'' s4, m.LayerInst.wake s3 = ok w'' ∧ w''.val = U64.max ∧
+                m.pull s3 w = ok (.Nothing, s4)) ∨
+              rank s3 < rank s')) ∧
+      (∀ {s l h} (now : U64) hd s' out s'' out',
+        Rel s l h → m.LayerInst.prepare s now = ok (some hd, s') →
+        out.length = hd.len.val → m.LayerInst.emit s' now out = ok (s'', out') →
+        burst s'' < burst s) ∧
+      (∀ {s l h} (now : U64) hd s' f s'',
+        Rel s l h → m.LayerInst.prepare s now = ok (some hd, s') →
+        m.LayerInst.unsent s' now f = ok s'' →
+        burst s'' < burst s)
+
+/-! ## Top assembly theorem (`tcp_meets_rfc_of_phases`) -/
+
+/-- Given the 4 phase witnesses (`Phase1Handshake`, `Phase2Data`, `Phase3Close`,
+`Phase4Timers`), `Tcp` constructed by `Tcp.new` meets `TcpProtoSpec.HostCalls`
+(`tcpHostForm`) in `Machines.Calls.MeetsRfc` with the exact `#stack_shape`
+Checks B1/B2/B3 & C1–C4 target statement! -/
+theorem tcp_meets_rfc_of_phases {M Bf Rn Rw Ow : Type}
+    (mem : memory.Memory M Bf Rn Rw Ow)
+    (hBuf : Machines.Storage.SliceLawful
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
+    (hRuns : Machines.Storage.SliceLawful
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst)
+    (hRows : Machines.Storage.RowsLawful
+      mem.fictionet_corelayerRowsSelf_RowsConnInst)
+    (hOwed : Machines.Storage.SliceLawful
+      mem.coreconvertAsRefSelf_OwedSliceOwedInst
+      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
+    (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
+    (start : Tcp.new mem config arenas key = ok (some s₀))
+    (p1 : Phase1Handshake mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
+    (p2 : Phase2Data mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
+    (p3 : Phase3Close mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key)
+    (p4 : Phase4Timers mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key) :
+    ∃ Rel,
+      Rel s₀ [] [] ∧
+      MeetsRfc
+        (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
+          mem)
+        ({ call := fun s now q => do
+             let (ans, s', out') ← Tcp.host_call mem s now q.1 q.2.1 q.2.2
+             ok ((ans, out'), s')
+           admits := fun _ _ => True } :
+          Api (Tcp M Bf Rn Rw Ow)
+            (fictionet_interface_streams.tcp.TcpHostCall × Slice U8 × Slice U8)
+            (fictionet_interface_streams.tcp.TcpHostAnswer × Slice U8))
+        (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key)
+        TcpProtoSpec.HostCalls.tcpReading
+        TcpProtoSpec.maxIpPayload
+        TcpProtoSpec.HostCalls.tcpBack
+        (fun _ _ => True)
+        Rel := by
+  classical
+  let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
+  refine ⟨TcpTopRel mem laws config key, tcp_new_inv mem hBuf hRuns hRows hOwed config arenas key s₀ start, ?_⟩
+  refine
+    { kept := fun hRel => hRel.kept
+      arrive := fun {s l h} now b hRel => by
+        have hObl : ArriveObl mem laws config key s l h now b := by
+          by_cases h2 : IsPhase2Arrival mem s b
+          · exact p2.arrive_data now b hRel h2
+          · by_cases h3 : IsPhase3Arrival mem s b
+            · exact p3.arrive_close_fin now b hRel h3
+            · exact p1.arrive_handshake now b hRel ⟨h2, h3⟩
+        obtain ⟨a, s', ha, hh, hdisj⟩ := hObl
+        rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf⟩ | h2
+        · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
+        · exact ⟨a, s', ha, hh, Or.inr h2⟩
+      call := fun now q _ hRel => by
+        rcases q with ⟨c, data, out⟩
+        cases c with
+        | OpenActive row la lp ra rp => exact p1.call_open_active now row la lp ra rp data out hRel
+        | OpenPassive row lp bound => exact p1.call_open_passive now row lp bound data out hRel
+        | Send nm urgent => exact p2.call_send now nm urgent data out hRel
+        | Receive nm => exact p2.call_receive now nm data out hRel
+        | Close nm => exact p3.call_close now nm data out hRel
+        | Abort nm => exact p3.call_abort now nm data out hRel
+        | Status nm => exact p1.call_status now nm data out hRel
+        | Set nm setting => exact p1.call_set now nm setting data out hRel
+      pull := fun now hRel => p3.pull_step now hRel
+      header := fun rq _ => nomatch rq
+      want := fun _ rq _ => nomatch rq
+      prepare := fun now hRel => p4.prepare_step now hRel
+      unblocked := fun hRel => p4.unblocked_step hRel
+      wake := fun hRel => p4.wake_step hRel
+      progress := p4.progress_step }
+
+#print axioms tcp_meets_rfc_of_phases
+
+end TcpLayerTopAssembly

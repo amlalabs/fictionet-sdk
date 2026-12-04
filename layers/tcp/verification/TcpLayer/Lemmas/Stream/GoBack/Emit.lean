@@ -1,8 +1,32 @@
-import TcpLayer.Lemmas.Timers.Row.Emit.Residual.MinimalDefs
-import TcpLayer.Lemmas.Row.Recovery
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpProtoSpec.SendStream
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
 import TcpLayer.Lemmas.Row.Sack
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Sack.Recovery
-import TcpLayer.Lemmas.Timers.Burst.Sent.Plan
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
+import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
+import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
+import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanTextAtMax
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
+
 /-! # TcpLayerTopStreamGoBackEmit: `timResend_new` at a row emit, from the row's facts
 
 After a retransmission timeout with data outstanding and no processed SACK option since, the

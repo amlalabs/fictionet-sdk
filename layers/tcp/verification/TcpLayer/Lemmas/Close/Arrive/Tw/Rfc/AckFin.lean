@@ -1,11 +1,24 @@
-import TcpLayer.Lemmas.Close.Arrive.Reopen.Rfc
 import TcpProtoSpec.Progress
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import FictionetLayerTcp
+import TcpSerialEquivalence
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.ResetProgress
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
 import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.State
-import TcpLayer.Lemmas.Recoverable.EndpointFinish
+import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
+
 /-! # TcpLayerTopCloseArriveTwRfc: AckDeadlinesOkCalls and the FIN after a TIME-WAIT stay or reset -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopCloseUserRfc TcpLayerTopCloseArriveRfc TcpLayerTopCloseArriveReopenRfc
+open TcpLayerTopCloseArriveRfc
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 

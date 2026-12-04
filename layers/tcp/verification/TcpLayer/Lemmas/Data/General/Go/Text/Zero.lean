@@ -1,4 +1,26 @@
-import TcpLayer.Lemmas.Data.General.Go.Text.Stay
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Data.General.Go.Text.Spec.NeZeroOfFlag
+import TcpLayer.Lemmas.Data.General.Go.Text.Stay.RecvOctetsSnocUntaken
+import TcpLayer.Lemmas.Data.Proc.Text.TakeTextNofinEarlyNonemptySpec
+import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # The text stage at a zero receive window (`TcpLayerTopDataGeneralGoTextZero`)
 
 RFC 9293 section 3.10.7.4, first check: "If the RCV.WND is zero, no segments
@@ -18,8 +40,8 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.SackRecovery
 open TcpLayerTopInv TcpLayerTopDataRunsMem TcpLayerTopDataArriveRfcCore
-open TcpLayerTopDataProcPos TcpLayerTopDataProcRfc TcpLayerTopDataProcText
-open TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralGoTextSpec TcpLayerTopDataGeneralGoTextStay
+open TcpLayerTopDataProcPos TcpLayerTopDataProcText
+open TcpLayerTopDataGeneralGoTextSpec TcpLayerTopDataGeneralGoTextStay
 open TcpLayerSackInv (boardOf RunsInv)
 
 set_option autoImplicit false

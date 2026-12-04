@@ -1,31 +1,37 @@
-import TcpLayer.Lemmas.Data.General.Proc.Host
-import TcpLayer.Lemmas.Timers.Tick.Close.Row
-import TcpLayer.Lemmas.Row.Reads.Frame
-import TcpLayer.Lemmas.Handshake.Arrive.Icmp.Quoted
-import TcpLayer.Lemmas.Handshake.Arrive.Icmp.MatchedQuiet
-import TcpLayer.Lemmas.Handshake.Arrive.Icmp.ReportOn
-import TcpLayer.Step.Handshake.ArriveIcmp.PathMtu
-import TcpLayer.Lemmas.Close.Pull.Step
-import TcpLayer.Lemmas.Data.Reclaim
-import TcpLayer.Lemmas.Close.Arrive.Reopen.Rfc
-import TcpLayer.Lemmas.Handshake.SynRecv.Close.Blocked
-import TcpLayer.Lemmas.Handshake.SynRecv.Close.Step
-import TcpLayer.Lemmas.Handshake.SynRecv.BoundLocal
-import TcpLayer.Lemmas.Timers.Tick.Return.Listen.Log
-import TcpLayer.Lemmas.Handshake.Icmp.NoMatch
-import TcpLayer.Lemmas.Handshake.Arrive.Icmp.NoReduce
-import TcpLayer.Lemmas.Timers.Tick.Return.Listen.Slot
-import TcpLayer.Lemmas.Row.Path.Native
-import TcpLayer.Lemmas.RowsInvPlus.Steps
-import TcpLayer.Lemmas.Data.HostBurst
-import TcpLayer.Lemmas.Data.General.Go.Reads.Append
-import TcpLayer.Lemmas.Handshake.Host.Log
-import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc
-import TcpLayer.Lemmas.Data.General.Go.React.Cong.Frames
-import TcpLayer.Lemmas.Data.Proc.Tail
-import TcpLayer.Lemmas.RouteFree
-import TcpLayer.Lemmas.Timers.Tick.RecordInputs
-import TcpLayer.Lemmas.Timers.Tick.Shared
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import Endpoints
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowCongestionHistory
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
+import TcpLayer.Lemmas.Data.RelOnTime
+import TcpLayer.Lemmas.Frame.Host
+import TcpLayer.Lemmas.Frame.Host.Due
+import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
+import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
+import TcpLayer.Lemmas.Recoverable.ConnLogs
+import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
+import TcpLayer.Lemmas.Recoverable.OnTime.OnTimeOfRelSameHost
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: OnTime, kept, frame, lifecycle, queue and the due, row and not-before checks after the path reduction -/
 
 open Aeneas Aeneas.Std Result
@@ -33,20 +39,11 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
-open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopInv
 open TcpLayerTopHandshakeSpecs
-open TcpLayerTopHandshakeRowSpecs
-open TcpLayerTopHandshakeConnSpecs
-open TcpLayerTopHandshakeHostSpecs
-open TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeHostLog
-open TcpLayerTopHandshakeSynSentSpecs
-open TcpLayerTopHandshakeArriveDispatch
 open TcpLayerTopHandshakeUserTrace
 open TcpLayerTopHandshakeReclaim
-open TcpLayerTopHandshakeIcmpTrace
-open TcpLayerTopHandshakeIcmpSpecs
-open TcpLayerTopHandshakeArriveIcmp
 open TcpLayerTopRecoverable
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

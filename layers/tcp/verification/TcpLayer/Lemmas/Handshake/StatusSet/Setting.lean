@@ -1,24 +1,34 @@
-import TcpLayer.Lemmas.Handshake.RowSpecs
-import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
-import TcpLayer.Lemmas.User
-import TcpLayer.Lemmas.Handshake.UserTrace
-import TcpLayer.Lemmas.Handshake.Host.Log
 import RfcFormTcpUniq
-import TcpLayer.Lemmas.Timers.Tick.Slot
-import TcpLayer.Lemmas.Close.Log
-import TcpLayer.Lemmas.Data.RelOnTime
-import TcpLayer.Lemmas.Data.User.Helpers
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+
 /-! # TcpLayerTopHandshakeStatusSet: SettingWf, the setting reads and the per-setting steps -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopInv
 open TcpLayerTopHandshakeSpecs
 open TcpLayerTopHandshakeRowSpecs
-open TcpLayerTopHandshakeUserTrace
-open TcpLayerTopHandshakeHostLog
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
@@ -206,7 +216,6 @@ theorem tos_mask_div4 (v : U8) : (v &&& 252#u8).val / 4 = v.val / 4 := by
   · have h0 : v.val.testBit (2 + i) = false :=
       Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le hv (Nat.pow_le_pow_right (by omega : 0 < 2) (by omega : 8 ≤ 2 + i)))
     rw [h0, Bool.false_and]
-open TcpLayerTopTimersTickRow (refresh_cold_mask_spec)
 
 /-- What a SET leaves of the future Timestamps offer and the challenge ACK
 limit and interval. -/

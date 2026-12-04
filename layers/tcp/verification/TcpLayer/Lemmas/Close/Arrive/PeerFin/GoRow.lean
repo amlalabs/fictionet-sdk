@@ -1,12 +1,37 @@
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.GoRow.Walk
-import TcpLayer.Lemmas.Close.Arrive.PeerFin
-import TcpLayer.Lemmas.Data.General.OpenBranch
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.ArriveAckWithGoSenderKept
+import TcpLayer.Lemmas.Arrive.ArriveRfc
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Sync
-import TcpLayer.Lemmas.Close.Arrive.TextSpec.Hold.FinMask
-import TcpLayer.Lemmas.Close.Arrive.Spec
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.GoRow.Walk
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.Frames
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.General.Classify
-import TcpLayer.Lemmas.Tier1
-import TcpLayer.Lemmas.Arrive
+import TcpLayer.Lemmas.Data.General.Go.Out
+import TcpLayer.Lemmas.Data.General.Go.Text.Urg
+import TcpLayer.Lemmas.Data.General.OpenBranch.AogwGoTailShapeFull
+import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # The processed row of a peer `<FIN>` on an open data row: host fields (`TcpLayerTopCloseArrivePeerFinGoRow`)
 
 RFC 9293 section 3.10.7.4. On an ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2 or

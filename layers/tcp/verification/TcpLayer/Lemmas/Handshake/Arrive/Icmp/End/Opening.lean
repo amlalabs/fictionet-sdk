@@ -1,28 +1,39 @@
-import TcpLayer.Lemmas.Data.General.Proc.Host
-import TcpLayer.Lemmas.Timers.Tick.Close.Row
-import TcpLayer.Lemmas.Row.Reads.Frame
-import TcpLayer.Lemmas.Close.Pull.Step
-import TcpLayer.Lemmas.Data.Reclaim
-import TcpLayer.Lemmas.Close.Arrive.Reopen.Rfc
-import TcpLayer.Lemmas.Handshake.SynRecv.Close.Blocked
-import TcpLayer.Lemmas.Handshake.SynRecv.Close.Step
-import TcpLayer.Lemmas.Handshake.SynRecv.BoundLocal
-import TcpLayer.Lemmas.Timers.Tick.Return.Listen.Log
-import TcpLayer.Lemmas.Handshake.Icmp.NoMatch
-import TcpLayer.Lemmas.Handshake.Arrive.Icmp.NoReduce
-import TcpLayer.Lemmas.Timers.Tick.Return.Listen.Slot
-import TcpLayer.Lemmas.Row.Path.Native
-import TcpLayer.Lemmas.RowsInvPlus.Steps
-import TcpLayer.Lemmas.Data.HostBurst
-import TcpLayer.Lemmas.Data.General.Go.Reads.Append
-import TcpLayer.Lemmas.Handshake.Host.Log
-import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc
-import TcpLayer.Lemmas.Data.Proc.Tail
-import TcpLayer.Lemmas.RouteFree
-import TcpLayer.Lemmas.Timers.Tick.RecordInputs
-import TcpLayer.Lemmas.Timers.Tick.Shared
-import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Shapes
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import Endpoints
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Data.Reclaim.NoPendingSnocNonClosed
+import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Lists
+import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Shapes
+import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
+import TcpLayer.Lemmas.Handshake.Icmp.Specs.FlightAbort.IcmpOpeningHardActiveResult
+import TcpLayer.Lemmas.Handshake.Icmp.Specs.Reading
+import TcpLayer.Lemmas.Handshake.Icmp.Trace.EndpointTraceUntimedSnocIcmpClosedAbort
+import TcpLayer.Lemmas.Handshake.Icmp.Trace.ValidTraceUntimedSnocClosedAbort
+import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
+import TcpLayer.Lemmas.Recoverable.ConnLogs
+import TcpLayer.Lemmas.Recoverable.EndpointFinish.EndpointTraceUntimedAndNoPendingSnocAbortRst
+import TcpLayer.Lemmas.Recoverable.Entry
+import TcpLayer.Lemmas.Recoverable.Extend
+import TcpLayer.Lemmas.Recoverable.Tags
+import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
+import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
+
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: the trace, batch entries and IncReopens of a hard ICMP error on an opening row -/
 
 open Aeneas Aeneas.Std Result
@@ -35,15 +46,12 @@ open TcpLayerTopHandshakeSpecs
 open TcpLayerTopHandshakeRowSpecs
 open TcpLayerTopHandshakeConnSpecs
 open TcpLayerTopHandshakeHostSpecs
-open TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeHostLog
-open TcpLayerTopHandshakeSynSentSpecs
 open TcpLayerTopHandshakeArriveDispatch
 open TcpLayerTopHandshakeUserTrace
 open TcpLayerTopHandshakeReclaim
 open TcpLayerTopHandshakeIcmpTrace
 open TcpLayerTopHandshakeIcmpSpecs
-open TcpLayerTopHandshakeArriveIcmp
 open TcpLayerTopRecoverable
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

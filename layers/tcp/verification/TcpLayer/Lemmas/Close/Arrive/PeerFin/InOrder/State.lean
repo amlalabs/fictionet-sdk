@@ -1,4 +1,56 @@
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.SendStream
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Endpoints
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Assembly.Phase3Close
+import TcpLayer.Lemmas.Calls.MatchesRowOk
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Sync
+import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
+import TcpLayer.Lemmas.Close.Arrive.Fin.AckRfc
+import TcpLayer.Lemmas.Close.Arrive.Fin.Log
+import TcpLayer.Lemmas.Close.Arrive.Fin.Step.ActiveCloseOfCloseRequested
+import TcpLayer.Lemmas.Close.Arrive.Fin.Take.ArriveFinOpenUnack
+import TcpLayer.Lemmas.Close.Arrive.Fin.Take.Kept
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.InOrder
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinCloseWaitDupOutsideEcn
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import TcpLayer.Lemmas.Close.Arrive.Rfc.ActiveCloseOfOurFinSeqSomePeerFinSeqNone
+import TcpLayer.Lemmas.Close.Arrive.TextSpec.Fin.Split
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Data.General.Classify
+import TcpLayer.Lemmas.Data.General.Go.Text.Recv.RxPayloadProcInc
+import TcpLayer.Lemmas.Data.General.Go.Text.Spec.NeZeroOfFlag
+import TcpLayer.Lemmas.Data.General.OpenBranch.AogwGoTailShapeFull
+import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
+import TcpLayer.Lemmas.Data.General.Rx
+import TcpLayer.Lemmas.Data.General.Rx.Bridge
+import TcpLayer.Lemmas.Data.Proc.Pos
+import TcpLayer.Lemmas.Data.Proc.Rfc.Fin.ReceiveArrivalOpenFinTaken
+import TcpLayer.Lemmas.Data.Proc.Snd.ConnectionLiveSnocProcessOpen
+import TcpLayer.Lemmas.Data.Proc.Text.TakeTextNofinEarlyNonemptySpec
+import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
+import TcpLayer.Lemmas.OpenGo.Settle
+import TcpLayer.Lemmas.Recoverable.Host.Lists
+import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Scoreboard
+
 /-! # A peer FIN taken in order: the log and the state moves (`TcpLayerTopCloseArrivePeerFinInOrderState`)
 
 RFC 9293 section 3.10.7.4. For case (A) of `arrive_text_fin_board` (the
@@ -14,45 +66,26 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopPhases
+open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopFrame (Fld)
-open TcpLayerTopDataGeneralDefs
-  (TcpObsEq tcpTopRel_of_obsEq)
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
-open TcpLayerTopDataGeneralGo (ProcOut UrgentSet segRel_of_take connectionPortsOk_snoc_rx)
+open TcpLayerTopDataGeneralGo (ProcOut UrgentSet segRel_of_take)
 open TcpLayerTopDataGeneralGoLog (procInc)
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep)
-open TcpLayerTopDataGeneralGoAdvReact
-  (AdvReactionOk CrossingAckCompatible burstEs advRest)
-open TcpLayerTopDataGeneralGoAdvCong
-  (OpenAck open_ack_step adv_open_congestion headEs headEs_quiet3)
-open TcpLayerTopDataGeneralGoAdvCongCc
-  (LossKeep adv_open_congestion_cc adv_ece_congestion adv_cong_sync_open_cc
-   adv_cong_sync_quiet adv_prev_loss_proc cc_ack_of
-   PartialAck FullAck adv_fast_congestion adv_cong_sync_partial adv_cong_sync_full
-   adv_prev_loss_partial adv_prev_loss_full
-   advEntered entryReaction adv_entry_row adv_cong_sync_entry
-   adv_prev_loss_finish adv_prev_loss)
+open TcpLayerTopDataGeneralGoAdvReact (CrossingAckCompatible)
 open TcpLayerTopDataGeneralGoSameAckCong
   (ColdKeep quietReaction same_ack_quiet_cong same_ack_round_cold same_ack_cong_sync_quiet)
-open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf open_rtt_inputs)
-open TcpLayerTopDataGeneralGoReactInputs (adv_reaction_ok_open_all adv_reaction_rest_open)
-open TcpLayerTopDataArriveQuietInputs
-  (recordsInv_of_now_bump tcpTopInvPlus_of_obsEq tcpTopInvPlus_clock_step
-   open_go_ack_lift open_go_records_bundle est_adv_saved_loss_flight)
+open TcpLayerTopDataArriveQuietInputs (open_go_ack_lift)
 open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveUntaken
 open TcpLayerTopCloseArriveClosingLastAck (arrivalClock sackUsed DecodedArrival)
 open TcpLayerTopCloseArriveClosingGo (below_of_dgArrival takeSeg_facts runSack runSackLen)
 open TcpLayerTopCloseArriveClosingGoFields (go_snd_sync_open gen_mono_proc)
-open TcpLayerTopCloseArrivePeerFin
-  (PeerFinGoStep PeerFinGoInputs peerFinGoStep_of_inputs
-   open_data_state_ne open_data_state6 open_data_has_four_tuple open_data_sync_state
-   open_data_open_with_state open_data_ack_go_fields open_data_ack_always_go
-   take_general_open_ticked take_general_open_ticked_closed arrivalClock_val
-   fin_bit_u8_of_nat flags_fin_of_u8 peer_fin_returns peer_fin_acks_new
-   peerFin_arrival_quiet peerFin_arrival)
+open TcpLayerTopCloseArrivePeerFin (PeerFinGoStep open_data_state_ne open_data_state6
+  open_data_has_four_tuple open_data_sync_state open_data_open_with_state open_data_ack_go_fields
+  open_data_ack_always_go take_general_open_ticked take_general_open_ticked_closed arrivalClock_val
+  fin_bit_u8_of_nat flags_fin_of_u8 peer_fin_returns peer_fin_acks_new)
 open TcpLayerTopCloseArrivePeerFinGoRow (peerFin_go_row_fields)
 open TcpLayerTopCloseArriveClosingGoTailAny (pre_text_shape_any)
 open TcpLayerTopDataGeneralGo (aogw_go_tail_shape)
@@ -60,7 +93,7 @@ open TcpLayerTopCloseArriveFinLog (FinInOrder bare_fin_in_order)
 open TcpLayerTopCloseArriveFinStep
   (StateSyncAt RcvFinAt TwExactAt TwEntered FinTaken
    established_fin finWait2_fin)
-open TcpLayerTopCloseArriveFinTake (arrive_text_bare_fin finTail_fin)
+open TcpLayerTopCloseArriveFinTake (finTail_fin)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowsInvPlus

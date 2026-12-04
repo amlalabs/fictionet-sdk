@@ -1,9 +1,19 @@
-import TcpLayer.Lemmas.Congestion
-import TcpLayer.Lemmas.Handshake.Arrive.Dispatch
-import TcpLayer.Lemmas.Handshake.Icmp.Trace
-import TcpLayer.Lemmas.Timers.Rto.Specs
 import CodecMeaning
 import TcpProtoSpec.Progress
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import Pool
+import TcpProtoSpec.SackRecovery
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.OfFrame
 
 /-! # TcpLayerTopHandshakeIcmpSpecs: the upsertReport coalescing spec for .icmp -/
 
@@ -11,17 +21,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
-open TcpLayerTopInv TcpLayerTopAssembly
-open TcpLayerTopHandshakeSpecs
-open TcpLayerTopHandshakeRowSpecs
-open TcpLayerTopHandshakeConnSpecs
-open TcpLayerTopHandshakeHostSpecs
-open TcpLayerTopHandshakeArriveBase
-open TcpLayerTopHandshakeHostLog
-open TcpLayerTopHandshakeSynSentSpecs
-open TcpLayerTopHandshakeArriveDispatch
-open TcpLayerTopHandshakeIcmpTrace
+open TcpLayerTopInv
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 

@@ -1,4 +1,8 @@
+import RfcFormTcpCalls
+import TcpProtoSpec.ResetProgress
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Common
+
 /-! # SYN-SENT `Agreed` independence: retransmission, loss and timer values
 
 Before the peer's SYN is processed (`NoProc`, RFC 9293 §3.10.7.3), the values
