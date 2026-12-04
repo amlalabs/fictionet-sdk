@@ -212,7 +212,7 @@ set_option linter.unusedTactic false
       tcDnsMsg 512 rfl (by decide) rfl (by decide) (by decide) (fun _ hf => by cases hf)
     rw [ok.injEq] at hact; subst hact
     exact absurd (htc.2.2 (by decide)).1 (by decide))
-  (pin := 4457433133352487816)
+  (pin := 14476982300055527756)
 
 #rfc_acceptance DnsEngineReply.edns_fallback_rfc
   (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, sliceOctets, samplePending1, emptyQdMsg,
@@ -223,7 +223,7 @@ set_option linter.unusedTactic false
     obtain ⟨refused, href, hfb⟩ := h sliceOctets samplePending1 emptyQdMsg 0#u16 rfl noOptMsg_hasOpt
     rw [ok.injEq] at href; subst href
     exact absurd (hfb rfl) (by decide))
-  (pin := 3403120655243924043)
+  (pin := 4012503332018612455)
 
 #rfc_acceptance DnsEngineReply.question_fits_empty_rfc
   (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, sliceOctets, emptyQdMsg, .Udp ep53 epSrv,
@@ -237,7 +237,7 @@ set_option linter.unusedTactic false
       emptyQdSl sampleDnsQ emptyQdDnsR rfl (by decide) (by decide) rfl rfl rfl rfl
     simp [emptyQdMsg_qc] at hfits; subst hfits
     cases hf)
-  (pin := 13245996781770557420)
+  (pin := 6476899512484233340)
 
 #rfc_acceptance DnsEngineReply.question_fits_one_rfc
   (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, sliceOctets, oneQdUpperMsg, .Udp ep53 epSrv,
@@ -252,7 +252,7 @@ set_option linter.unusedTactic false
     rw [ok.injEq] at hfits; subst hfits
     have hm : Dns.QuestionMatches exLowerQ exUpperQ := ⟨by unfold Dns.Name.Equiv; decide, rfl, rfl⟩
     exact absurd (hqm.mpr hm) (by decide))
-  (pin := 13023459540879993259)
+  (pin := 15710823340803144470)
 
 /-! ## Section 3a: Which lookup a reply answers (`DnsEngineReplyLookup`) -/
 
