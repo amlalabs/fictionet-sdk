@@ -1,6 +1,6 @@
 # The one crate clients and demos depend on. It holds no code of its own:
-# it re-exports core at the top level, and the codec, crypto and
-# every protocol crate under their own names.
+# it re-exports core at the top level and every other crate under its own
+# name (see src/lib.rs).
 [package]
 name = "fictionet"
 version.workspace = true
@@ -17,18 +17,24 @@ workspace = true
 fictionet-core = { path = "../base/core" }
 fictionet-codec = { path = "../base/codec" }
 fictionet-crypto = { path = "../base/crypto" }
+fictionet-kdf = { path = "../base/crypto/kdf" }
 fictionet-packet-pool = { path = "../base/packet-pool" }
-fictionet-net = { path = "../net" }
+fictionet-pz = { path = "../base/pz" }
 fictionet-simd = { path = "../base/simd" }
 fictionet-proto-asn1 = { path = "../protocols/asn1" }
+fictionet-proto-charsets = { path = "../protocols/charsets" }
 fictionet-proto-dhcp = { path = "../protocols/dhcp" }
 fictionet-proto-dns = { path = "../protocols/dns" }
+fictionet-proto-domain-names = { path = "../protocols/domain-names" }
 fictionet-proto-hpack = { path = "../protocols/hpack" }
 fictionet-proto-http1 = { path = "../protocols/http1" }
 fictionet-proto-http2 = { path = "../protocols/http2" }
 fictionet-proto-http3 = { path = "../protocols/http3" }
+fictionet-proto-httpsig = { path = "../protocols/httpsig" }
 fictionet-proto-huffman = { path = "../protocols/huffman" }
 fictionet-proto-ip = { path = "../protocols/ip" }
+fictionet-proto-jose = { path = "../protocols/jose" }
+fictionet-proto-json = { path = "../protocols/json" }
 fictionet-proto-keys = { path = "../protocols/keys" }
 fictionet-proto-link = { path = "../protocols/link" }
 fictionet-proto-modbus = { path = "../protocols/modbus" }
@@ -41,3 +47,25 @@ fictionet-proto-tcp = { path = "../protocols/tcp" }
 fictionet-proto-tls = { path = "../protocols/tls" }
 fictionet-proto-udp = { path = "../protocols/udp" }
 fictionet-proto-x509 = { path = "../protocols/x509" }
+fictionet-interface-byte-stream = { path = "../interfaces/byte-stream" }
+fictionet-interface-datagrams = { path = "../interfaces/datagrams" }
+fictionet-interface-datagrams-with-ports = { path = "../interfaces/datagrams-with-ports" }
+fictionet-interface-frames = { path = "../interfaces/frames" }
+fictionet-interface-packets = { path = "../interfaces/packets" }
+fictionet-interface-sockets = { path = "../interfaces/sockets" }
+fictionet-interface-streams = { path = "../interfaces/streams" }
+fictionet-layer-ip = { path = "../layers/ip" }
+fictionet-layer-link = { path = "../layers/link" }
+fictionet-layer-tcp = { path = "../layers/tcp" }
+fictionet-layer-udp = { path = "../layers/udp" }
+fictionet-engine-dhcp = { path = "../engines/dhcp" }
+fictionet-engine-dns = { path = "../engines/dns" }
+fictionet-engine-http1 = { path = "../engines/http1" }
+fictionet-engine-http2 = { path = "../engines/http2" }
+fictionet-engine-http3 = { path = "../engines/http3" }
+fictionet-engine-modbus = { path = "../engines/modbus" }
+fictionet-engine-mptcp = { path = "../engines/mptcp" }
+fictionet-engine-ssh = { path = "../engines/ssh" }
+fictionet-stack = { path = "../stack" }
+fictionet-net = { path = "../net" }
+fictionet-network = { path = "../wire" }
