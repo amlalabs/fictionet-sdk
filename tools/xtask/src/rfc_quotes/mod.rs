@@ -1,6 +1,7 @@
 //! `cargo xtask rfc-quotes`: checks every verbatim quote of an RFC or an
 //! Internet-Draft in the Lean specs against the official texts vendored in
-//! `rfc/texts`.
+//! `rfc/texts`, after checking each text against `rfc/texts/SHA256SUMS`
+//! (`sums`): a listed text missing or changed, or a text not listed, fails.
 //!
 //! The quotes are read from comments in three forms (see `lean`): under an
 //! `RFC text (verbatim):` line, under a `<citation>, verbatim:` line, and in
@@ -29,6 +30,7 @@ pub mod doc;
 mod inline;
 pub mod lean;
 mod sections;
+mod sums;
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -77,6 +79,17 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
             }
             _ => chosen.push(root.join(argument)),
         }
+    }
+    let problems = sums::problems(&texts)?;
+    if !problems.is_empty() {
+        for problem in &problems {
+            writeln!(io::stderr().lock(), "error: {problem}")?;
+        }
+        return Err(Error::other(format!(
+            "rfc-quotes: {} problems with the texts in {} against their SHA256SUMS",
+            problems.len(),
+            texts.display()
+        )));
     }
     if chosen.is_empty() {
         chosen = DEFAULT_FOLDERS.iter().map(|f| root.join(f)).collect();
