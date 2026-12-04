@@ -42,10 +42,14 @@ on every public item, and no unsafe code. `clippy.toml` limits a function to
 70 lines and seven arguments. A function that needs more is split into named
 steps, or its arguments become a struct.
 
-The exception is a crate whose refinement proof is in progress (under
-`engines/`, `protocols/`, or `base/simd/`). It keeps its own `[lints.rust]` and
-`[lints.clippy]` tables until its top theorem is proved, because splitting a
-function changes its translation and breaks the proofs about it.
+The exception is a crate whose refinement proof is in progress (some crates
+under `engines/` and `protocols/`). It keeps its own `[lints.rust]` and
+`[lints.clippy]` tables, without `pedantic`, `nursery` and the documentation
+lints, until its top theorem is proved, because splitting a function changes
+its translation and breaks the proofs about it. Cargo cannot take the
+workspace lints with some of them off, so the tables repeat the workspace's
+Aeneas list. The package fields every crate shares (`version`, `edition`,
+`license`, `publish`, `rust-version`) are set once, in `[workspace.package]`.
 
 The workspace lints allow, for every crate, each lint whose fix Aeneas cannot
 translate (`?` on an `Option`, say, which becomes an axiom); the list is in

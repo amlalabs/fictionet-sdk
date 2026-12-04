@@ -6,11 +6,11 @@
 [package]
 name = "fictionet-pz-check"
 version.workspace = true
-edition = "2024"
+edition.workspace = true
 rust-version.workspace = true
 description = "Structs that exercise every fictionet-pz derive feature, with their proofs."
-license = "MIT OR Apache-2.0"
-publish = false
+license.workspace = true
+publish.workspace = true
 
 [lints]
 workspace = true

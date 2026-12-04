@@ -5,11 +5,11 @@
 [package]
 name = "fictionet-net"
 version.workspace = true
-edition = "2024"
+edition.workspace = true
 rust-version.workspace = true
 description = "Fictionet's stack behind smoltcp's interface: Interface, SocketSet, TCP and UDP sockets, Device, poll."
-license = "MIT OR Apache-2.0"
-publish = false
+license.workspace = true
+publish.workspace = true
 
 [lints]
 workspace = true

@@ -1,11 +1,11 @@
 [package]
 name = "fictionet-engine-dhcp"
 version.workspace = true
-edition = "2024"
+edition.workspace = true
 rust-version.workspace = true
 description = "The DHCP client engine for Fictionet: one interface's client state machine, with no I/O."
-license = "MIT OR Apache-2.0"
-publish = false
+license.workspace = true
+publish.workspace = true
 
 [lints.rust]
 unsafe_code = "forbid"

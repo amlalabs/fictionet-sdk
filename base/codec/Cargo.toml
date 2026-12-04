@@ -5,11 +5,11 @@
 [package]
 name = "fictionet-codec"
 version.workspace = true
-edition = "2024"
+edition.workspace = true
 rust-version.workspace = true
 description = "Parsers and encoders for Fictionet as plain state machines."
-license = "MIT OR Apache-2.0"
-publish = false
+license.workspace = true
+publish.workspace = true
 
 [lints]
 workspace = true

@@ -1,9 +1,9 @@
 [package]
 name = "xtask"
 version.workspace = true
-edition = "2024"
+edition.workspace = true
 rust-version.workspace = true
-publish = false
+publish.workspace = true
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

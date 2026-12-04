@@ -3,11 +3,11 @@
 [package]
 name = "fictionet-stack"
 version.workspace = true
-edition = "2024"
+edition.workspace = true
 rust-version.workspace = true
 description = "Fictionet's Aeneas-translatable fused TCP/IP/UDP/link stack core."
-license = "MIT OR Apache-2.0"
-publish = false
+license.workspace = true
+publish.workspace = true
 
 [lints]
 workspace = true

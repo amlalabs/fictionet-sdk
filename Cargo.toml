@@ -38,7 +38,7 @@ unsafe_code = "deny"
 missing_docs = "deny"
 unused_qualifications = "deny"
 rust_2018_idioms = { level = "deny", priority = -1 }
-unexpected_cfgs = { level = "deny", check-cfg = ["cfg(fuzzing)", "cfg(kani)"] }
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(fictionet_model)", "cfg(fuzzing)", "cfg(kani)"] }
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
@@ -72,6 +72,9 @@ mem_replace_option_with_some = "allow" # Option::replace: an axiom
 
 [workspace.package]
 version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
 # The pinned toolchain in rust-toolchain.toml: the only Rust the SDK is
 # built and tested with.
 rust-version = "1.99"

@@ -346,19 +346,9 @@ struct Summary<'a> {
     checks: &'a [Outcome],
 }
 
-/// A git command's trimmed output in `root`, or why it failed.
+/// A git command's trimmed output in `root`, or why it is unavailable.
 fn git(root: &Path, arguments: &[&str]) -> String {
-    match Command::new("git")
-        .current_dir(root)
-        .args(arguments)
-        .output()
-    {
-        Ok(output) if output.status.success() => String::from_utf8_lossy(&output.stdout)
-            .trim_end()
-            .to_owned(),
-        Ok(output) => format!("unavailable: {}", output.status),
-        Err(error) => format!("unavailable: {error}"),
-    }
+    crate::git(root, arguments).unwrap_or_else(|error| format!("unavailable: {error}"))
 }
 
 /// The checks that are one command each, by name. Each Cargo build that

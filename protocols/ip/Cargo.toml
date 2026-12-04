@@ -1,11 +1,11 @@
 [package]
 name = "fictionet-proto-ip"
 version.workspace = true
-edition = "2024"
+edition.workspace = true
 rust-version.workspace = true
 description = "IPv4, IPv6, and ICMP on the wire for Fictionet: parsers and encoders with no I/O."
-license = "MIT OR Apache-2.0"
-publish = false
+license.workspace = true
+publish.workspace = true
 
 [lints.rust]
 unsafe_code = "deny"

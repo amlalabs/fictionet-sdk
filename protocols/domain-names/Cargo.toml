@@ -1,11 +1,11 @@
 [package]
 name = "fictionet-proto-domain-names"
 version.workspace = true
-edition = "2024"
+edition.workspace = true
 rust-version.workspace = true
 description = "Domain names for Fictionet: DNS and URI name syntax, wire encoding and ASCII comparison, with no allocation."
-license = "MIT OR Apache-2.0"
-publish = false
+license.workspace = true
+publish.workspace = true
 
 [lints]
 workspace = true

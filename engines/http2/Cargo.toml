@@ -1,11 +1,11 @@
 [package]
 name = "fictionet-engine-http2"
 version.workspace = true
-edition = "2024"
+edition.workspace = true
 rust-version.workspace = true
 description = "The HTTP/2 connection engine for Fictionet: a client or a server over a byte stream, with no I/O."
-license = "MIT OR Apache-2.0"
-publish = false
+license.workspace = true
+publish.workspace = true
 
 [lints.rust]
 unsafe_code = "forbid"

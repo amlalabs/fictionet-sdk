@@ -1,11 +1,11 @@
 [package]
 name = "fictionet-interface-frames"
 version.workspace = true
-edition = "2024"
+edition.workspace = true
 rust-version.workspace = true
 description = "Frames for Fictionet: one Ethernet frame, between the link and what is under it."
-license = "MIT OR Apache-2.0"
-publish = false
+license.workspace = true
+publish.workspace = true
 
 [lints]
 workspace = true

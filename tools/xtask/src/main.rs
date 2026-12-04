@@ -1202,6 +1202,26 @@ fn charon_inputs(
     Ok(digest.finish())
 }
 
+/// A git command's output, or why it failed.
+fn git(root: &Path, arguments: &[&str]) -> io::Result<String> {
+    let output = Command::new("git")
+        .current_dir(root)
+        .args(arguments)
+        .output()?;
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout)
+            .trim_end()
+            .to_owned())
+    } else {
+        Err(Error::other(format!(
+            "git {}: {}{}",
+            arguments.join(" "),
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        )))
+    }
+}
+
 fn lake() -> PathBuf {
     env::var_os("LAKE").map_or_else(
         || {

@@ -159,7 +159,7 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
     let Some((targets, reason)) = self::arguments(arguments)? else {
         return writeln!(io::stdout().lock(), "{USAGE}");
     };
-    if !git(root, &["status", "--porcelain", "--untracked-files=no"])?.is_empty() {
+    if !crate::git(root, &["status", "--porcelain", "--untracked-files=no"])?.is_empty() {
         return Err(Error::other(
             "the worktree has uncommitted changes; update-pin commits only the pins it sets",
         ));
@@ -275,7 +275,7 @@ fn restore(root: &Path, written: &BTreeSet<PathBuf>) -> io::Result<()> {
             .iter()
             .map(|path| path.to_string_lossy().into_owned()),
     );
-    git(
+    crate::git(
         root,
         &arguments.iter().map(String::as_str).collect::<Vec<_>>(),
     )
@@ -469,7 +469,7 @@ fn commit(
         .map(|path| path.to_string_lossy().into_owned())
         .collect();
     add.extend(shown.iter().map(String::as_str));
-    git(root, &add)?;
+    crate::git(root, &add)?;
     let mut child = Command::new("git")
         .current_dir(root)
         .args(["commit", "--quiet", "--file", "-"])
@@ -486,28 +486,8 @@ fn commit(
     writeln!(
         io::stdout().lock(),
         "update-pin: committed {} ({} pin{})",
-        git(root, &["rev-parse", "--short=10", "HEAD"])?,
+        crate::git(root, &["rev-parse", "--short=10", "HEAD"])?,
         chosen.len(),
         if chosen.len() == 1 { "" } else { "s" }
     )
-}
-
-/// A git command's output, or why it failed.
-pub fn git(root: &Path, arguments: &[&str]) -> io::Result<String> {
-    let output = Command::new("git")
-        .current_dir(root)
-        .args(arguments)
-        .output()?;
-    if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout)
-            .trim_end()
-            .to_owned())
-    } else {
-        Err(Error::other(format!(
-            "git {}: {}{}",
-            arguments.join(" "),
-            output.status,
-            String::from_utf8_lossy(&output.stderr)
-        )))
-    }
 }

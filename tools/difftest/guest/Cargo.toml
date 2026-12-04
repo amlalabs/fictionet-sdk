@@ -5,11 +5,11 @@
 [package]
 name = "fictionet-difftest-guest"
 version.workspace = true
-edition = "2024"
+edition.workspace = true
 rust-version.workspace = true
 description = "The Linux side of the difftest: /init in a QEMU guest, driving the kernel's TCP/IP on the host's commands."
-license = "MIT OR Apache-2.0"
-publish = false
+license.workspace = true
+publish.workspace = true
 
 [lints]
 workspace = true

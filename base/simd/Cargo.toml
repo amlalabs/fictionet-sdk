@@ -1,45 +1,15 @@
 [package]
 name = "fictionet-simd"
 version.workspace = true
-edition = "2024"
+edition.workspace = true
 rust-version.workspace = true
 description = "Fixed byte-lane operations for Fictionet."
-license = "MIT OR Apache-2.0"
-publish = false
-
-[lints.rust]
-missing_docs = "deny"
-rust_2018_idioms = { level = "deny", priority = -1 }
-unexpected_cfgs = { level = "deny", check-cfg = ["cfg(fictionet_model)"] }
-unsafe_code = "deny"
-unused_qualifications = "deny"
-
-[lints.clippy]
-# Lints whose fix Aeneas cannot translate (axioms or failures): the list and reasons are in [workspace.lints.clippy] and CONTRIBUTING.md, "Lints".
-question_mark = "allow"
-option_if_let_else = "allow"
-map_unwrap_or = "allow"
-manual_unwrap_or_default = "allow"
-manual_unwrap_or = "allow"
-manual_ok_err = "allow"
-manual_range_contains = "allow"
-manual_abs_diff = "allow"
-manual_bit_width = "allow"
-checked_conversions = "allow"
-cast_possible_truncation = "allow"
-cast_possible_wrap = "allow"
-cast_sign_loss = "allow"
-tuple_array_conversions = "allow"
-equatable_if_let = "allow"
-redundant_closure = "allow"
-redundant_closure_for_method_calls = "allow"
-manual_map = "allow"
-needless_bitwise_bool = "allow"
-all = { level = "deny", priority = -1 }
-nursery = { level = "deny", priority = -1 }
-pedantic = { level = "deny", priority = -1 }
+license.workspace = true
+publish.workspace = true
 
 [features]
 # Inline hints stop forcing inlining, for the smallest code.
 small = []
 
+[lints]
+workspace = true

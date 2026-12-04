@@ -1,11 +1,11 @@
 [package]
 name = "fictionet-proto-quic"
 version.workspace = true
-edition = "2024"
+edition.workspace = true
 rust-version.workspace = true
 description = "QUIC for Fictionet: the messages on the wire, and RTT estimation and probe timers (RFC 9002), with no I/O."
-license = "MIT OR Apache-2.0"
-publish = false
+license.workspace = true
+publish.workspace = true
 
 [lints]
 workspace = true

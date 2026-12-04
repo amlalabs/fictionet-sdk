@@ -1,11 +1,11 @@
 [package]
 name = "fictionet-network"
 version.workspace = true
-edition = "2024"
+edition.workspace = true
 rust-version.workspace = true
 description = "The network between a world's hosts: ports, links with a delay and a queue size, and routes."
-license = "MIT OR Apache-2.0"
-publish = false
+license.workspace = true
+publish.workspace = true
 
 [lints]
 workspace = true

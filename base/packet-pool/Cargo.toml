@@ -5,11 +5,11 @@
 [package]
 name = "fictionet-packet-pool"
 version.workspace = true
-edition = "2024"
+edition.workspace = true
 rust-version.workspace = true
 description = "The network's one packet pool: slots of caller memory, handles that give them back on drop."
-license = "MIT OR Apache-2.0"
-publish = false
+license.workspace = true
+publish.workspace = true
 
 [lints]
 workspace = true

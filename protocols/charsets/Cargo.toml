@@ -1,11 +1,11 @@
 [package]
 name = "fictionet-proto-charsets"
 version.workspace = true
-edition = "2024"
+edition.workspace = true
 rust-version.workspace = true
 description = "Character repertoires and string preparation for Fictionet: the tables behind ASN.1 strings and name matching."
-license = "MIT OR Apache-2.0"
-publish = false
+license.workspace = true
+publish.workspace = true
 
 [lints]
 workspace = true

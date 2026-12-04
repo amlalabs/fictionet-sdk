@@ -11,7 +11,7 @@ use std::io::{self, Error, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use crate::pins::git;
+use crate::git;
 
 /// The text `--help` prints.
 pub const USAGE: &str = "cargo xtask land\n\

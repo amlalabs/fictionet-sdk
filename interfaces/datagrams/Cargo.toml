@@ -1,11 +1,11 @@
 [package]
 name = "fictionet-interface-datagrams"
 version.workspace = true
-edition = "2024"
+edition.workspace = true
 rust-version.workspace = true
 description = "Datagrams with network facts for Fictionet: what crosses between IP and TCP, UDP and ICMP."
-license = "MIT OR Apache-2.0"
-publish = false
+license.workspace = true
+publish.workspace = true
 
 [lints]
 workspace = true
