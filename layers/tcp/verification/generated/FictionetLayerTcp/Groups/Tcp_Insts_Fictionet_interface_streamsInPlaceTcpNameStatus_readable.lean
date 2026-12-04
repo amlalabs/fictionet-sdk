@@ -2,17 +2,17 @@
 module
 public import Aeneas
 public import FictionetInterfaceStreams.Groups.InPlace
-public import FictionetLayerTcp.Groups.Name
+public import FictionetInterfaceStreams.Groups.tcp_TcpName
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.stream_Status
 public import FictionetLayerTcp.Groups.stream_Tcp_named
 public import FictionetLayerTcp.Groups.user_Conn_readable
 public import FictionetLayerTcp.Groups.stream_status_of
-public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_interface_streamsInPlaceNameStatus_ready
-public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_interface_streamsInPlaceNameStatus_room
-public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_interface_streamsInPlaceNameStatus_writable_front_mut
-public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_interface_streamsInPlaceNameStatus_readable_front_mut
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_interface_streamsInPlaceTcpNameStatus_ready
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_interface_streamsInPlaceTcpNameStatus_room
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_interface_streamsInPlaceTcpNameStatus_writable_front_mut
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_interface_streamsInPlaceTcpNameStatus_readable_front_mut
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,15 +30,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::stream::{impl fictionet_interface_streams::InPlace<fictionet_layer_tcp::Name, fictionet_layer_tcp::stream::Status> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::readable]:
+/-- [fictionet_layer_tcp::stream::{impl fictionet_interface_streams::InPlace<fictionet_interface_streams::tcp::TcpName, fictionet_layer_tcp::stream::Status> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::readable]:
     Source: 'layers/tcp/src/stream.rs'
     Visibility: public -/
-def Tcp.Insts.Fictionet_interface_streamsInPlaceNameStatus.readable
+def Tcp.Insts.Fictionet_interface_streamsInPlaceTcpNameStatus.readable
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (slot : Name) :
+  (slot : fictionet_interface_streams.tcp.TcpName) :
   Result ((Slice Std.U8) × (Slice Std.U8))
   := do
   let o ← stream.Tcp.named memoryMemoryInst self slot
@@ -53,28 +53,29 @@ def Tcp.Insts.Fictionet_interface_streamsInPlaceNameStatus.readable
       memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
       memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
 
-/-- Trait implementation: [fictionet_layer_tcp::stream::{impl fictionet_interface_streams::InPlace<fictionet_layer_tcp::Name, fictionet_layer_tcp::stream::Status> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}]
+/-- Trait implementation: [fictionet_layer_tcp::stream::{impl fictionet_interface_streams::InPlace<fictionet_interface_streams::tcp::TcpName, fictionet_layer_tcp::stream::Status> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}]
     Source: 'layers/tcp/src/stream.rs' -/
 @[reducible]
-def Tcp.Insts.Fictionet_interface_streamsInPlaceNameStatus {M : Type _}
+def Tcp.Insts.Fictionet_interface_streamsInPlaceTcpNameStatus {M : Type _}
   {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _}
   {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer
   Clause0_Runs Clause0_Rows Clause0_Owed) : fictionet_interface_streams.InPlace
-  (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) Name
-  stream.Status := {
-  readable := Tcp.Insts.Fictionet_interface_streamsInPlaceNameStatus.readable
+  (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  fictionet_interface_streams.tcp.TcpName stream.Status := {
+  readable :=
+    Tcp.Insts.Fictionet_interface_streamsInPlaceTcpNameStatus.readable
     memoryMemoryInst
   readable_front_mut :=
-    Tcp.Insts.Fictionet_interface_streamsInPlaceNameStatus.readable_front_mut
+    Tcp.Insts.Fictionet_interface_streamsInPlaceTcpNameStatus.readable_front_mut
     memoryMemoryInst
   writable_front_mut :=
-    Tcp.Insts.Fictionet_interface_streamsInPlaceNameStatus.writable_front_mut
+    Tcp.Insts.Fictionet_interface_streamsInPlaceTcpNameStatus.writable_front_mut
     memoryMemoryInst
-  room := Tcp.Insts.Fictionet_interface_streamsInPlaceNameStatus.room
+  room := Tcp.Insts.Fictionet_interface_streamsInPlaceTcpNameStatus.room
     memoryMemoryInst
-  ready := Tcp.Insts.Fictionet_interface_streamsInPlaceNameStatus.ready
+  ready := Tcp.Insts.Fictionet_interface_streamsInPlaceTcpNameStatus.ready
     memoryMemoryInst
-  status := Tcp.Insts.Fictionet_interface_streamsInPlaceNameStatus.status
+  status := Tcp.Insts.Fictionet_interface_streamsInPlaceTcpNameStatus.status
     memoryMemoryInst
 }
 

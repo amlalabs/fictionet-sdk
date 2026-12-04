@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
 public import FictionetInterfaceStreams.Groups.tcp_TcpHopLimit
-public import FictionetInterfaceStreams.Groups.tcp_TcpHostAnswer
 public import FictionetInterfaceStreams.Groups.tcp_TcpName
+public import FictionetInterfaceStreams.Groups.tcp_TcpStatus
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.conn_Conn_syn_offer_unsettled
 public import FictionetLayerTcp.Groups.output_Built

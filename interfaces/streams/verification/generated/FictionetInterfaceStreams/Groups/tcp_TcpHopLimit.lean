@@ -434,8 +434,8 @@ inductive tcp.TcpHostCall where
   Std.U16 →
   tcp.TcpHostCall
 | OpenPassive : Std.Usize → Std.U16 → tcp.TcpBound → tcp.TcpHostCall
-| Send : tcp.TcpName → Bool → tcp.TcpHostCall
-| Receive : tcp.TcpName → tcp.TcpHostCall
+| SendWritten : tcp.TcpName → Std.Usize → Bool → tcp.TcpHostCall
+| ReceiveRead : tcp.TcpName → Std.Usize → tcp.TcpHostCall
 | Close : tcp.TcpName → tcp.TcpHostCall
 | Abort : tcp.TcpName → tcp.TcpHostCall
 | Status : tcp.TcpName → tcp.TcpHostCall

@@ -2,10 +2,14 @@
 module
 public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
-public import FictionetInterfaceStreams.Groups.tcp_TcpHostAnswer
 public import FictionetInterfaceStreams.Groups.tcp_TcpName
 public import FictionetInterfaceStreams.Groups.tcp_TcpState
+public import FictionetInterfaceStreams.Groups.tcp_TcpStatus
+public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.assemble_Runs
+public import FictionetLayerTcp.Groups.ring_Ring_room
+public import FictionetLayerTcp.Groups.addresses_of
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 @[expose] public section
@@ -54,6 +58,42 @@ def tcp_state_of
   | conn.State.TimeWait =>
     ok (some fictionet_interface_streams.tcp.TcpState.TimeWait)
 
+/-- [fictionet_layer_tcp::tcp_status_of]:
+    Source: 'layers/tcp/src/lib.rs' -/
+def tcp_status_of
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (row : conn.Conn B E) :
+  Result (Option fictionet_interface_streams.tcp.TcpStatus)
+  := do
+  let o ← tcp_state_of row.incarnation.state
+  match o with
+  | none => ok none
+  | some state =>
+    let (local_address, remote_address) ←
+      addresses_of row.incarnation.ends.network
+    let i ←
+      ring.Ring.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        row.send_buffer
+    let b ←
+      match row.incarnation.send.fin with
+      | conn.Fin.None => ok true
+      | conn.Fin.Queued => ok false
+      | conn.Fin.Sent _ => ok false
+    ok (some
+      {
+        state,
+        ready := row.recv_buffer.len,
+        queued := row.send_buffer.len,
+        room := i,
+        closed_here := (¬ b),
+        closed_there := row.incarnation.recv.fin,
+        local_address,
+        local_port := row.incarnation.ends.local_port,
+        remote_address,
+        remote_port := row.incarnation.ends.remote_port
+      })
+
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::host_status]:
     Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.host_status
@@ -77,7 +117,9 @@ def Tcp.host_status
       ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
         fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist)
     else
-      let o1 ← tcp_state_of row.incarnation.state
+      let o1 ←
+        tcp_status_of memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row
       match o1 with
       | none =>
         ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused

@@ -18,7 +18,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_interface_streams
-
 /-- Trait declaration: [fictionet_interface_streams::Endpoint]
     Source: 'interfaces/streams/src/lib.rs'
     Visibility: public -/

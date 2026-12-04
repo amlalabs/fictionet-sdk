@@ -4,14 +4,14 @@ public import Aeneas
 public import FictionetInterfaceStreams.Groups.Call
 public import FictionetInterfaceStreams.Groups.Called
 public import FictionetInterfaceStreams.Groups.tcp_TcpHopLimit
-public import FictionetLayerTcp.Groups.Name
+public import FictionetInterfaceStreams.Groups.tcp_TcpName
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.stream_Status
-public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_interface_streamsCallsNameTupleTcpSettingStatusCallError_status
-public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_interface_streamsCallsNameTupleTcpSettingStatusCallError_set
-public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_interface_streamsCallsNameTupleTcpSettingStatusCallError_call
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_interface_streamsCallsTcpNameTupleTcpSettingStatusCallError_status
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_interface_streamsCallsTcpNameTupleTcpSettingStatusCallError_set
+public import FictionetLayerTcp.Groups.user_Conn_receive_read
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,42 +29,43 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::stream::{impl fictionet_interface_streams::Calls<fictionet_layer_tcp::Name, (), fictionet_interface_streams::tcp::TcpSetting, fictionet_layer_tcp::stream::Status, fictionet_layer_tcp::user::CallError> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::takes]:
+/-- [fictionet_layer_tcp::stream::{impl fictionet_interface_streams::Calls<fictionet_interface_streams::tcp::TcpName, (), fictionet_interface_streams::tcp::TcpSetting, fictionet_layer_tcp::stream::Status, fictionet_layer_tcp::user::CallError> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::takes]:
     Source: 'layers/tcp/src/stream.rs'
     Visibility: public -/
 def
-  Tcp.Insts.Fictionet_interface_streamsCallsNameTupleTcpSettingStatusCallError.takes
+  Tcp.Insts.Fictionet_interface_streamsCallsTcpNameTupleTcpSettingStatusCallError.takes
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (_slot : Name) (_call : fictionet_interface_streams.Call Unit) :
+  (_slot : fictionet_interface_streams.tcp.TcpName)
+  (_call : fictionet_interface_streams.Call Unit) :
   Result Bool
   := do
   ok true
 
-/-- Trait implementation: [fictionet_layer_tcp::stream::{impl fictionet_interface_streams::Calls<fictionet_layer_tcp::Name, (), fictionet_interface_streams::tcp::TcpSetting, fictionet_layer_tcp::stream::Status, fictionet_layer_tcp::user::CallError> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}]
+/-- Trait implementation: [fictionet_layer_tcp::stream::{impl fictionet_interface_streams::Calls<fictionet_interface_streams::tcp::TcpName, (), fictionet_interface_streams::tcp::TcpSetting, fictionet_layer_tcp::stream::Status, fictionet_layer_tcp::user::CallError> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}]
     Source: 'layers/tcp/src/stream.rs' -/
 @[reducible]
 def
-  Tcp.Insts.Fictionet_interface_streamsCallsNameTupleTcpSettingStatusCallError
+  Tcp.Insts.Fictionet_interface_streamsCallsTcpNameTupleTcpSettingStatusCallError
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) :
   fictionet_interface_streams.Calls (Tcp M Clause0_Buffer Clause0_Runs
-  Clause0_Rows Clause0_Owed) Name Unit
+  Clause0_Rows Clause0_Owed) fictionet_interface_streams.tcp.TcpName Unit
   fictionet_interface_streams.tcp.TcpSetting stream.Status user.CallError := {
   takes :=
-    Tcp.Insts.Fictionet_interface_streamsCallsNameTupleTcpSettingStatusCallError.takes
+    Tcp.Insts.Fictionet_interface_streamsCallsTcpNameTupleTcpSettingStatusCallError.takes
     memoryMemoryInst
   call :=
-    Tcp.Insts.Fictionet_interface_streamsCallsNameTupleTcpSettingStatusCallError.call
+    Tcp.Insts.Fictionet_interface_streamsCallsTcpNameTupleTcpSettingStatusCallError.call
     memoryMemoryInst
   set :=
-    Tcp.Insts.Fictionet_interface_streamsCallsNameTupleTcpSettingStatusCallError.set
+    Tcp.Insts.Fictionet_interface_streamsCallsTcpNameTupleTcpSettingStatusCallError.set
     memoryMemoryInst
   status :=
-    Tcp.Insts.Fictionet_interface_streamsCallsNameTupleTcpSettingStatusCallError.status
+    Tcp.Insts.Fictionet_interface_streamsCallsTcpNameTupleTcpSettingStatusCallError.status
     memoryMemoryInst
 }
 
