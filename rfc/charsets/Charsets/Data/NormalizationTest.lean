@@ -14,9 +14,6 @@ Generated file; do not edit. Generator: `Gen.lean` in this package, run as
   SHA-256 c4513869bb7098d19838be4a1fd5d760843c5804bfe03bd6bbb20623ceb6e57d
 -/
 
--- The tables are long list literals.
-set_option maxRecDepth 100000
-
 namespace Charsets.Data
 
 /-- Test lines, group 0: source string and its Normalization Form KC. -/

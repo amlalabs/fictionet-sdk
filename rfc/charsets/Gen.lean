@@ -300,10 +300,32 @@ def header (title : String) (body : String) (sources : List Source) : String :=
   "Generated file; do not edit. Generator: `Gen.lean` in this package, run as\n" ++
   "`lake exe charsetsgen <source directory>`. Sources, as published:\n\n" ++
   String.join (sources.map fun s =>
-    s!"* `{s.name}`\n  {s.url}\n  SHA-256 {s.hash}\n") ++ "-/\n\n-- The tables are long list literals.\nset_option maxRecDepth 100000\n"
+    s!"* `{s.name}`\n  {s.url}\n  SHA-256 {s.hash}\n") ++ "-/\n"
 
 def definition (doc name type value : String) : String :=
   s!"\n/-- {doc} -/\ndef {name} : {type} :=\n  {value}\n"
+
+/-- A paged table as definitions. Each page's entries go in parts of at most
+48, one definition each (`<name>Part<i>`, numbered across the table), and
+the table joins each page's parts: one literal of hundreds of entries is
+too deep for the compiler. -/
+def pagedParts {α : Type} (doc name alpha : String) (value : α → String)
+    (entries : List (Nat × α)) : String := Id.run do
+  let mut defs := ""
+  let mut table : List String := []
+  let mut i := 0
+  for (p, es) in pages entries do
+    let mut names : List String := []
+    for part in chunks 48 es do
+      let partName := s!"{name}Part{i}"
+      defs := defs ++ definition s!"Entries of `{name}`, page {hex p}." partName
+        s!"List (Nat × ({alpha}))"
+        (listLiteral "  " (part.map fun (k, v) => s!"({hex k}, {value v})"))
+      names := names ++ [partName]
+      i := i + 1
+    table := table ++ [s!"({hex p}, " ++ " ++ ".intercalate names ++ ")"]
+  return defs ++
+    definition doc name s!"Paged ({alpha})" ("[" ++ ",\n  ".intercalate table ++ "]")
 
 end Gen
 
@@ -357,8 +379,8 @@ def main (args : List String) : IO UInt32 := do
       "\nnamespace Charsets.Data\n" ++
       definition "RFC 3454 Table A.1: unassigned code points in Unicode 3.2."
         "tableA1" "Ranges" (rangesLiteral (rfcRanges a1)) ++
-      definition "RFC 3454 Table B.2: mapping for case-folding used with NFKC."
-        "tableB2" "Paged (List Nat)" (pagedLiteral hexList (rfcMappings b2)) ++
+      pagedParts "RFC 3454 Table B.2: mapping for case-folding used with NFKC."
+        "tableB2" "List Nat" hexList (rfcMappings b2) ++
       definition "RFC 3454 Table C.3: private use."
         "tableC3" "Ranges" (rangesLiteral (rfcRanges c3)) ++
       definition "RFC 3454 Table C.4: non-character code points."
@@ -396,10 +418,10 @@ def main (args : List String) : IO UInt32 := do
       definition "Nonzero canonical combining classes (field 3 of `UnicodeData.txt`)."
         "combiningClasses" "Paged Nat"
         (pagedLiteral (fun (c : Nat) => toString c) (combiningClasses rows32)) ++
-      definition ("Decomposition mappings (field 5 of `UnicodeData.txt`), one level, as\n" ++
+      pagedParts ("Decomposition mappings (field 5 of `UnicodeData.txt`), one level, as\n" ++
           "published: whether the mapping is a compatibility mapping, and the mapping.")
-        "decompositions" "Paged (Bool × List Nat)"
-        (pagedLiteral (fun (v : Bool × List Nat) => s!"({v.1}, {hexList v.2})") decomp) ++
+        "decompositions" "Bool × List Nat"
+        (fun (v : Bool × List Nat) => s!"({v.1}, {hexList v.2})") decomp ++
       definition "The code points listed in `CompositionExclusions.txt`."
         "listedExclusions" "List Nat" (listLiteral "  " (listed.map hex)) ++
       definition ("For each first character, the second characters it composes with and the\n" ++

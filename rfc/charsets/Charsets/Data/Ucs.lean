@@ -22,9 +22,6 @@ Generated file; do not edit. Generator: `Gen.lean` in this package, run as
   SHA-256 77818a7e04c563a6a628e4f10be60323bf13f08e9fb208bffce11057b008ad7e
 -/
 
--- The tables are long list literals.
-set_option maxRecDepth 100000
-
 namespace Charsets.Data
 
 /-- Unicode 3.0.0, the repertoire of ISO/IEC 10646-1:2000. -/
