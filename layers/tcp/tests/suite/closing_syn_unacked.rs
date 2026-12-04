@@ -113,7 +113,6 @@ fn flags(d: &Decoded) -> u8 {
 #[test]
 fn closing_with_our_syn_unacknowledged_then_rto_then_all_acked() {
     let mut b = made();
-    let mut out = [0u8; 0];
     let name = match b.host_call(
         0,
         TcpHostCall::OpenPassive {
@@ -121,8 +120,6 @@ fn closing_with_our_syn_unacknowledged_then_rto_then_all_acked() {
             local_port: 80,
             bound: TcpBound::Any,
         },
-        &[],
-        &mut out,
     ) {
         TcpHostAnswer::Named(n) => n,
         other => panic!("passive OPEN answered {other:?}"),
@@ -146,8 +143,6 @@ fn closing_with_our_syn_unacknowledged_then_rto_then_all_acked() {
                 generation: name.generation,
             },
         },
-        &[],
-        &mut out,
     );
     assert!(matches!(answer, TcpHostAnswer::Taken), "{answer:?}");
     let got = drain(&mut b, 10);
@@ -215,7 +210,6 @@ fn closing_with_our_syn_unacknowledged_then_rto_then_all_acked() {
 #[test]
 fn closing_ack_of_our_syn_after_short_syn_timeouts() {
     let mut b = made();
-    let mut out = [0u8; 0];
     let name = match b.host_call(
         0,
         TcpHostCall::OpenPassive {
@@ -223,8 +217,6 @@ fn closing_ack_of_our_syn_after_short_syn_timeouts() {
             local_port: 80,
             bound: TcpBound::Any,
         },
-        &[],
-        &mut out,
     ) {
         TcpHostAnswer::Named(n) => n,
         other => panic!("passive OPEN answered {other:?}"),
@@ -250,8 +242,6 @@ fn closing_ack_of_our_syn_after_short_syn_timeouts() {
                 generation: name.generation,
             },
         },
-        &[],
-        &mut out,
     );
     assert!(matches!(answer, TcpHostAnswer::Taken), "{answer:?}");
     let got = drain(&mut b, 3_500);
@@ -288,7 +278,6 @@ fn closing_ack_of_our_syn_after_short_syn_timeouts() {
 /// 2.2, 3.2). Returns the host and ISS.
 fn crossed_closing() -> (Host, u32) {
     let mut b = made();
-    let mut out = [0u8; 0];
     let name = match b.host_call(
         0,
         TcpHostCall::OpenActive {
@@ -298,8 +287,6 @@ fn crossed_closing() -> (Host, u32) {
             remote_address: Address::v4(A),
             remote_port: 10000,
         },
-        &[],
-        &mut out,
     ) {
         TcpHostAnswer::Named(n) => n,
         other => panic!("active OPEN answered {other:?}"),
@@ -328,8 +315,6 @@ fn crossed_closing() -> (Host, u32) {
                 generation: name.generation,
             },
         },
-        &[],
-        &mut out,
     );
     assert!(matches!(answer, TcpHostAnswer::Taken), "{answer:?}");
     let got = drain(&mut b, 20);
@@ -411,7 +396,6 @@ fn same_ack_at_iss_with_zero_window_keeps_the_stall_clock() {
 
 fn check_same_ack_at_iss_with_zero_window(initial_window: u16) {
     let mut b = made();
-    let mut out = [0u8; 0];
     let name = match b.host_call(
         0,
         TcpHostCall::OpenPassive {
@@ -419,8 +403,6 @@ fn check_same_ack_at_iss_with_zero_window(initial_window: u16) {
             local_port: 80,
             bound: TcpBound::Any,
         },
-        &[],
-        &mut out,
     ) {
         TcpHostAnswer::Named(n) => n,
         other => panic!("passive OPEN answered {other:?}"),
@@ -447,8 +429,6 @@ fn check_same_ack_at_iss_with_zero_window(initial_window: u16) {
                 generation: name.generation,
             },
         },
-        &[],
-        &mut out,
     );
     assert!(matches!(answer, TcpHostAnswer::Taken), "{answer:?}");
     let _ = drain(&mut b, 10);
@@ -498,7 +478,6 @@ fn check_same_ack_at_iss_with_zero_window(initial_window: u16) {
 #[test]
 fn same_ack_at_iss_is_not_a_duplicate() {
     let mut b = made();
-    let mut out = [0u8; 0];
     let name = match b.host_call(
         0,
         TcpHostCall::OpenPassive {
@@ -506,8 +485,6 @@ fn same_ack_at_iss_is_not_a_duplicate() {
             local_port: 80,
             bound: TcpBound::Any,
         },
-        &[],
-        &mut out,
     ) {
         TcpHostAnswer::Named(n) => n,
         other => panic!("passive OPEN answered {other:?}"),
@@ -524,8 +501,6 @@ fn same_ack_at_iss_is_not_a_duplicate() {
                 generation: name.generation,
             },
         },
-        &[],
-        &mut out,
     );
     assert!(matches!(answer, TcpHostAnswer::Taken), "{answer:?}");
     let _ = drain(&mut b, 10);
@@ -570,7 +545,6 @@ fn initial_window(mss: u64) -> u64 {
 #[test]
 fn packet_too_big_at_iss_lowers_the_initial_window() {
     let mut b = made();
-    let mut out = [0u8; 0];
     let name = match b.host_call(
         0,
         TcpHostCall::OpenPassive {
@@ -578,8 +552,6 @@ fn packet_too_big_at_iss_lowers_the_initial_window() {
             local_port: 80,
             bound: TcpBound::Any,
         },
-        &[],
-        &mut out,
     ) {
         TcpHostAnswer::Named(n) => n,
         other => panic!("passive OPEN answered {other:?}"),
@@ -604,8 +576,6 @@ fn packet_too_big_at_iss_lowers_the_initial_window() {
                 generation: name.generation,
             },
         },
-        &[],
-        &mut out,
     );
     assert!(matches!(answer, TcpHostAnswer::Taken), "{answer:?}");
     let _ = drain(&mut b, 10);
@@ -648,7 +618,6 @@ fn packet_too_big_at_iss_lowers_the_initial_window() {
 #[test]
 fn syn_ack_resent_after_our_fin_in_fin_wait_1() {
     let mut b = made();
-    let mut out = [0u8; 0];
     let name = match b.host_call(
         0,
         TcpHostCall::OpenPassive {
@@ -656,8 +625,6 @@ fn syn_ack_resent_after_our_fin_in_fin_wait_1() {
             local_port: 80,
             bound: TcpBound::Any,
         },
-        &[],
-        &mut out,
     ) {
         TcpHostAnswer::Named(n) => n,
         other => panic!("passive OPEN answered {other:?}"),
@@ -676,8 +643,6 @@ fn syn_ack_resent_after_our_fin_in_fin_wait_1() {
                 generation: name.generation,
             },
         },
-        &[],
-        &mut out,
     );
     assert!(matches!(answer, TcpHostAnswer::Taken), "{answer:?}");
     let got = drain(&mut b, 10);
@@ -724,7 +689,6 @@ fn syn_ack_resent_after_our_fin_in_fin_wait_1() {
 #[test]
 fn a_fin_resent_after_a_timeout_with_our_syn_unacked_on_a_zero_window_moves_timer_resent_end() {
     let mut b = made();
-    let mut out = [0u8; 0];
     let name = match b.host_call(
         0,
         TcpHostCall::OpenPassive {
@@ -732,8 +696,6 @@ fn a_fin_resent_after_a_timeout_with_our_syn_unacked_on_a_zero_window_moves_time
             local_port: 80,
             bound: TcpBound::Any,
         },
-        &[],
-        &mut out,
     ) {
         TcpHostAnswer::Named(n) => n,
         other => panic!("passive OPEN answered {other:?}"),
@@ -753,8 +715,6 @@ fn a_fin_resent_after_a_timeout_with_our_syn_unacked_on_a_zero_window_moves_time
                 generation: name.generation,
             },
         },
-        &[],
-        &mut out,
     );
     assert!(matches!(answer, TcpHostAnswer::Taken), "{answer:?}");
     let got = drain(&mut b, 10);

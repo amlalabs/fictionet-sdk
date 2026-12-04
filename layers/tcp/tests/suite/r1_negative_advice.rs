@@ -8,6 +8,7 @@
     clippy::too_many_arguments
 )]
 
+use crate::common::Opens;
 use fictionet_core::layer::Layer;
 use fictionet_layer_tcp::{
     ACK, Arenas, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, Sack, State, Syns,

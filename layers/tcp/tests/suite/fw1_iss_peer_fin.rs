@@ -110,7 +110,6 @@ fn flags(d: &Decoded) -> u8 {
 /// Returns the host, ISS and the time of CLOSE.
 fn fin_wait_1_at_iss(resend_syn_ack: bool) -> (Host, u32, u64) {
     let mut b = made();
-    let mut out = [0u8; 0];
     let name = match b.host_call(
         0,
         TcpHostCall::OpenPassive {
@@ -118,8 +117,6 @@ fn fin_wait_1_at_iss(resend_syn_ack: bool) -> (Host, u32, u64) {
             local_port: 80,
             bound: TcpBound::Any,
         },
-        &[],
-        &mut out,
     ) {
         TcpHostAnswer::Named(n) => n,
         other => panic!("passive OPEN answered {other:?}"),
@@ -144,8 +141,6 @@ fn fin_wait_1_at_iss(resend_syn_ack: bool) -> (Host, u32, u64) {
                 generation: name.generation,
             },
         },
-        &[],
-        &mut out,
     );
     assert!(matches!(answer, TcpHostAnswer::Taken), "{answer:?}");
     let got = drain(&mut b, now);

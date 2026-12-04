@@ -2,6 +2,7 @@
 //! retransmission timeout limits, and RECEIVE refusal.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_core::Address;
 use fictionet_core::layer::{Layer, Pulled};
 use fictionet_interface_streams::Notice;
@@ -89,9 +90,25 @@ fn ends_ab(local_port: u16) -> Ends {
     }
 }
 
+/// A host call; a SEND's `data` is written at the start of the send room
+/// first, and the SEND is of all of it.
 fn call(h: &mut Host, now: u64, c: TcpHostCall, data: &[u8]) -> TcpHostAnswer {
-    let mut scratch = [0u8; 64];
-    h.host_call(now, c, data, &mut scratch)
+    let c = match c {
+        TcpHostCall::SendWritten { name, urgent, .. } => {
+            let (first, second) = h.send_room(name).unwrap_or_default();
+            let a = first.len().min(data.len());
+            first[..a].copy_from_slice(&data[..a]);
+            let b = second.len().min(data.len() - a);
+            second[..b].copy_from_slice(&data[a..a + b]);
+            TcpHostCall::SendWritten {
+                name,
+                count: data.len(),
+                urgent,
+            }
+        }
+        c => c,
+    };
+    h.host_call(now, c)
 }
 
 fn listen(h: &mut Host, now: u64) -> TcpName {
@@ -156,8 +173,9 @@ fn setting_made_in_syn_received_persists_across_return_to_listen() {
         call(
             &mut b,
             5,
-            TcpHostCall::Send {
+            TcpHostCall::SendWritten {
                 name: nb,
+                count: 0,
                 urgent: false,
             },
             &[1; 1000],
@@ -170,8 +188,9 @@ fn setting_made_in_syn_received_persists_across_return_to_listen() {
         call(
             &mut b,
             5,
-            TcpHostCall::Send {
+            TcpHostCall::SendWritten {
                 name: nb,
+                count: 0,
                 urgent: false,
             },
             &[2; 10],
@@ -227,8 +246,9 @@ fn r2_set_below_r1_closes_after_r1_plus_one_timeouts() {
         call(
             &mut a,
             0,
-            TcpHostCall::Send {
+            TcpHostCall::SendWritten {
                 name: na,
+                count: 0,
                 urgent: false,
             },
             &[7; 100],
@@ -307,8 +327,9 @@ fn return_to_listen_without_a_setting_keeps_nagle_on() {
         call(
             b,
             5,
-            TcpHostCall::Send {
+            TcpHostCall::SendWritten {
                 name: nb,
+                count: 0,
                 urgent: false,
             },
             data,
@@ -321,13 +342,14 @@ fn return_to_listen_without_a_setting_keeps_nagle_on() {
 }
 
 /// U4: RFC 9293 3.10.3 CLOSED STATE: RECEIVE on a CLOSED row is refused on
-/// every call path (`host_call`, `Tcp::call`, and `Calls::call`), and
+/// every call path (`host_call` and `Calls::call`), and
 /// `Calls::set` also refuses CLOSED rows.
 #[test]
 fn receive_after_the_connection_ended_is_refused_on_every_call_path() {
     use fictionet_core::Time;
+    use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
     use fictionet_interface_streams::{Call, Called, Calls};
-    use fictionet_layer_tcp::{Bound, SendParams};
+    use fictionet_layer_tcp::Bound;
     let mut a = make_host(1, 1);
     let mut b = make_host(1, 2);
     b.listen(0, 80, Bound::Any).expect("listen");
@@ -340,10 +362,16 @@ fn receive_after_the_connection_ended_is_refused_on_every_call_path() {
     a.rows[0].close().unwrap();
     settle(&mut a, &mut b, 2);
     assert_eq!(a.rows[0].incarnation.state, State::Closed);
-    let got = a.call(3, &na, &Call::<SendParams>::Receive { count: 10 });
+    let got = a.host_call(
+        3,
+        TcpHostCall::ReceiveRead {
+            name: na,
+            count: 10,
+        },
+    );
     assert!(
-        !matches!(got, Called::Taken),
-        "RECEIVE on a CLOSED connection was taken via Tcp::call"
+        !matches!(got, TcpHostAnswer::Received(_)),
+        "RECEIVE on a CLOSED connection was taken via host_call"
     );
     let got2 = Calls::call(&mut a, Time(3), &na, Call::Receive { count: 10 });
     assert!(
@@ -426,8 +454,9 @@ fn zero_window_ack_restarts_the_stall_and_r1_is_reported_again() {
         call(
             &mut a,
             0,
-            TcpHostCall::Send {
+            TcpHostCall::SendWritten {
                 name: na,
+                count: 0,
                 urgent: false,
             },
             &[7; 100],

@@ -19,6 +19,7 @@
 //! the same starting window as the native transition.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_layer_tcp::{
     ACK, Algorithm, Arenas, Config, Conn, ECE, Ecn, Ends, FIN, Memory, NO_RESET, Owed, RESETS,
     Recovery, RecoveryExit, Run, Sack, State, Syns, Tcp, layout, runs_for, wire,

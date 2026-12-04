@@ -3,6 +3,7 @@
 //! segment and every ACK.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_layer_tcp::{
     Algorithm, Arenas, Config, Conn, ECE, Ends, Memory, NO_RESET, Owed, RESETS, Recovery, Run,
     Sack, State, Syns, Tcp, layout, runs_for,
@@ -421,6 +422,7 @@ fn random_cubic() {
 
 mod scripted {
     use super::{A, B, Host, host};
+    use crate::common::Opens;
     use fictionet_layer_tcp::{ACK, Algorithm, ECE, Ecn, Ends, Recovery, SYN, State, Syns};
     use fictionet_proto_tcp::segment::{self, Network, Outgoing, Permitted, SackBlock, Summary};
 

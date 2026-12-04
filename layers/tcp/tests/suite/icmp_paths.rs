@@ -8,6 +8,7 @@
     clippy::too_many_arguments
 )]
 
+use crate::common::Opens;
 use fictionet_interface_datagrams::{Errored, IcmpMessage, Specific};
 use fictionet_layer_tcp::{
     Arenas, Config, Conn, Effect, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,

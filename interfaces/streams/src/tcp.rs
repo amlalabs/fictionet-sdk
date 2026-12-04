@@ -174,9 +174,9 @@ pub enum TcpSetting {
 /// A call of the application on a TCP host (RFC 9293 sections 3.9.1.1 to
 /// 3.9.1.6 and per-connection settings).
 ///
-/// Octets for [`TcpHostCall::Send`] are passed alongside in the caller's input
-/// slice; octets for [`TcpHostCall::Receive`] are written into the caller's
-/// output slice.
+/// SEND and RECEIVE are made in place: the caller writes the octets it
+/// sends into the send room and reads the octets it receives where they
+/// lie, and the call says how many.
 #[derive(Clone, Copy, Debug)]
 pub enum TcpHostCall {
     /// Active OPEN on slot `row` (RFC 9293 section 3.10.1).
@@ -201,17 +201,24 @@ pub enum TcpHostCall {
         /// Local address binding.
         bound: TcpBound,
     },
-    /// SEND the caller's input slice on `name` (RFC 9293 section 3.10.2).
-    Send {
+    /// SEND on `name` (RFC 9293 section 3.10.2) of the first `count`
+    /// octets of the send room, which the caller wrote there in place
+    /// (the host's `send_room`).
+    SendWritten {
         /// Local connection name.
         name: TcpName,
+        /// The octets the caller wrote at the start of the send room.
+        count: usize,
         /// URGENT flag (RFC 9293 section 3.8.5).
         urgent: bool,
     },
-    /// RECEIVE into the caller's output slice on `name` (RFC 9293 section 3.10.3).
-    Receive {
+    /// RECEIVE on `name` (RFC 9293 section 3.10.3): the caller read the
+    /// first `count` ready octets where they lie (the host's `readable`).
+    ReceiveRead {
         /// Local connection name.
         name: TcpName,
+        /// The ready octets the caller read.
+        count: usize,
     },
     /// CLOSE on `name` (RFC 9293 section 3.10.4).
     Close {
@@ -237,6 +244,34 @@ pub enum TcpHostCall {
     },
 }
 
+/// STATUS of a live connection (RFC 9293 section 3.10.6): its state, the
+/// octets on each side, and its two sockets ("local socket, remote
+/// socket").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TcpStatus {
+    /// The connection state.
+    pub state: TcpState,
+    /// Octets ready to read ("number of octets awaiting acceptance").
+    pub ready: usize,
+    /// Octets in the send buffer, sent and not acknowledged or not yet
+    /// sent ("send buffer").
+    pub queued: usize,
+    /// Free room in the send buffer: the most a SEND takes now.
+    pub room: usize,
+    /// This end's CLOSE was given: no SEND follows.
+    pub closed_here: bool,
+    /// The peer's FIN came: no octet follows the ready ones.
+    pub closed_there: bool,
+    /// The local address.
+    pub local_address: Address,
+    /// The local port.
+    pub local_port: u16,
+    /// The remote address.
+    pub remote_address: Address,
+    /// The remote port.
+    pub remote_port: u16,
+}
+
 /// What a TCP host answers a [`TcpHostCall`] with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TcpHostAnswer {
@@ -244,10 +279,11 @@ pub enum TcpHostAnswer {
     Named(TcpName),
     /// SEND, CLOSE, ABORT, or SET was taken.
     Taken,
-    /// RECEIVE copied this many octets into the start of the caller's slice.
+    /// RECEIVE took this many of the ready octets: as many as the caller
+    /// read, or all of them when it read more than there were.
     Received(usize),
     /// STATUS of a live connection.
-    Status(TcpState),
+    Status(TcpStatus),
     /// Call was refused and not serviced (RFC 9293 section 3.10).
     Refused(TcpError),
 }

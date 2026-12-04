@@ -66,11 +66,11 @@ use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sendi
 use fictionet_interface_datagrams::{
     Datagram, Errored, IpSend, LinkCast, PortUnreachable, Query, SendRefusal, Up, Upward, length,
 };
+use fictionet_interface_streams::Notice;
 use fictionet_interface_streams::tcp::{
     TcpBound, TcpError, TcpHostAnswer, TcpHostCall, TcpName, TcpReport, TcpRowReport, TcpSetting,
-    TcpState,
+    TcpState, TcpStatus,
 };
-use fictionet_interface_streams::{Call, Called, Notice};
 #[cfg(feature = "trace")]
 use fictionet_layer_tcp_trace_derive::traced;
 
@@ -86,27 +86,10 @@ pub type ToIp = IpSend<u32, ()>;
 /// connection's local name (RFC 9293 sections 3.6, 3.8.3, 3.8.5, 3.9.1.8).
 pub type RowReport = TcpRowReport;
 
-/// Additional parameters for `Call::Send` (RFC 9293 section 3.9.1.2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SendParams {
-    /// URGENT flag (RFC 9293 section 3.8.5, MUST-30/31).
-    pub urgent: bool,
-}
-
-impl SendParams {
-    /// Default SEND parameters (non-urgent).
-    pub const NONE: Self = Self { urgent: false };
-}
-
 /// What TCP tells the layer above of a stream (`interfaces/streams`): its
 /// asynchronous reports (`Notice::Report`) and refused calls.
 pub type ToUser = Notice<TcpRowReport, TcpError>;
 
-/// A call on a stream from the layer above (`interfaces/streams`).
-///
-/// RFC 9293 3.9.1: SEND (with optional URGENT flag) and RECEIVE of octets
-/// written and read in place, CLOSE, ABORT.
-pub type FromUser = Call<SendParams>;
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
 /// What IP's facts about a datagram let TCP do with a SYN it carries
@@ -178,20 +161,6 @@ const fn syn_source_unspecified(network: &Network) -> bool {
         Network::V4 { source, .. } => source >> 24 == 0,
         Network::V6 { source, .. } => source == 0,
     }
-}
-
-/// A local connection name, RFC 9293 section 3.9.1.1's.
-///
-/// "A local connection name will be returned to the user by the TCP
-/// implementation": the row that holds the connection and how many OPENs
-/// the row had carried out then. A name from an earlier OPEN of the row names no connection
-/// (MUST-41: every OPEN makes a new connection record).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Name {
-    /// The row's place.
-    pub row: usize,
-    /// The row's OPEN count when it was named.
-    pub generation: u64,
 }
 
 /// A reset the host owes for a segment no connection took.
@@ -2010,79 +1979,15 @@ impl<M: Memory> Tcp<M> {
         );
     }
 
-    /// Opens the row at `at` actively to `ends` at `now`.
-    ///
-    /// # Errors
-    ///
-    /// As `Conn::open_active`; `InsufficientResources` when there is no
-    /// such row to hold the connection; `ConnectionAlreadyExists` when
-    /// another row already holds `ends`.
-    #[cfg_attr(feature = "trace", traced(host::connect))]
-    pub fn connect(&mut self, at: usize, ends: Ends, now: u64) -> Result<Name, CallError> {
-        if self.rows.row(at).is_none() {
-            return Err(CallError::InsufficientResources);
-        }
-        if self.connect_conflicts(at, &ends) {
-            return Err(CallError::ConnectionAlreadyExists);
-        }
-        let now = self.step_clock(now);
-        let ts_off = ts_offset(&self.key, &ends);
-        let Some(row) = self.rows.row_mut(at) else {
-            return Err(CallError::InsufficientResources);
-        };
-        match row.open_active(ends, now) {
-            Ok(()) => {
-                row.incarnation.send_cold.ts_offset = ts_off;
-                Ok(Name {
-                    row: at,
-                    generation: row.generation,
-                })
-            }
-            Err(e) => Err(e),
-        }
-    }
-
-    /// A passive OPEN on the row at `at`, on the local port `port` for
-    /// connections to `bound` (section 3.10.1, MUST-41, MUST-42).
-    ///
-    /// # Errors
-    ///
-    /// As `Conn::open_passive`; `InsufficientResources` when there is no
-    /// such row to hold the connection; `PortInUse` when another live
-    /// non-SYN row already holds the port with overlapping address binding.
-    #[cfg_attr(feature = "trace", traced(host::listen))]
-    pub fn listen(&mut self, at: usize, port: u16, bound: Bound) -> Result<Name, CallError> {
-        if self.rows.row(at).is_none() {
-            return Err(CallError::InsufficientResources);
-        }
-        if self.listen_conflicts(at, port, bound) {
-            return Err(CallError::PortInUse);
-        }
-        let Some(row) = self.rows.row_mut(at) else {
-            return Err(CallError::InsufficientResources);
-        };
-        match row.open_passive(port, bound) {
-            Ok(()) => Ok(Name {
-                row: at,
-                generation: row.generation,
-            }),
-            Err(e) => Err(e),
-        }
-    }
-
-    /// Unified host-level application call entry point (RFC 9293 sections
-    /// 3.9.1.1 to 3.9.1.6 and per-connection settings). Out of line so
-    /// steady-state packet paths pay zero instructions.
-    #[cold]
-    #[inline(never)]
-    #[cfg_attr(feature = "trace", traced(host::host_call, out))]
-    pub fn host_call(
-        &mut self,
-        now: u64,
-        call: TcpHostCall,
-        data: &[u8],
-        out: &mut [u8],
-    ) -> TcpHostAnswer {
+    /// Every call of the application on the host (RFC 9293 sections
+    /// 3.9.1.1 to 3.9.1.6 and per-connection settings). SEND and RECEIVE
+    /// are made in place: the caller writes the octets it sends into
+    /// `send_room` and reads the octets it receives in `readable`, then
+    /// says how many. The calls that move data stay inline; the others go
+    /// out of line.
+    #[inline]
+    #[cfg_attr(feature = "trace", traced(host::host_call))]
+    pub fn host_call(&mut self, now: u64, call: TcpHostCall) -> TcpHostAnswer {
         let now = self.step_clock(now);
         match call {
             TcpHostCall::OpenActive {
@@ -2104,8 +2009,12 @@ impl<M: Memory> Tcp<M> {
                 local_port,
                 bound,
             } => self.host_open_passive(row, local_port, bound),
-            TcpHostCall::Send { name, urgent } => self.host_send(now, name, data, urgent),
-            TcpHostCall::Receive { name } => self.host_receive(now, name, out),
+            TcpHostCall::SendWritten {
+                name,
+                count,
+                urgent,
+            } => self.host_send(now, name, count, urgent),
+            TcpHostCall::ReceiveRead { name, count } => self.host_receive(now, name, count),
             TcpHostCall::Close { name } => self.host_close(now, name),
             TcpHostCall::Abort { name } => self.host_abort(now, name),
             TcpHostCall::Status { name } => self.host_status(name),
@@ -2197,9 +2106,8 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    #[cold]
-    #[inline(never)]
-    fn host_send(&mut self, now: u64, name: TcpName, data: &[u8], urgent: bool) -> TcpHostAnswer {
+    #[inline]
+    fn host_send(&mut self, now: u64, name: TcpName, count: usize, urgent: bool) -> TcpHostAnswer {
         let Some(row) = self.rows.row_mut(name.row) else {
             return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
         };
@@ -2209,15 +2117,14 @@ impl<M: Memory> Tcp<M> {
         if now > row.now {
             row.now = now;
         }
-        match row.send_data(data, urgent) {
+        match row.send_written_urgent(count, urgent) {
             Ok(()) => TcpHostAnswer::Taken,
             Err(e) => TcpHostAnswer::Refused(tcp_error_of(e)),
         }
     }
 
-    #[cold]
-    #[inline(never)]
-    fn host_receive(&mut self, now: u64, name: TcpName, out: &mut [u8]) -> TcpHostAnswer {
+    #[inline]
+    fn host_receive(&mut self, now: u64, name: TcpName, count: usize) -> TcpHostAnswer {
         let Some(row) = self.rows.row_mut(name.row) else {
             return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
         };
@@ -2230,8 +2137,7 @@ impl<M: Memory> Tcp<M> {
         match row.receive() {
             Receive::Ready => {
                 let avail = row.recv_buffer.len;
-                let n = if out.len() < avail { out.len() } else { avail };
-                row.recv_buffer.read_at(0, &mut out[..n]);
+                let n = if count < avail { count } else { avail };
                 row.consume(n);
                 TcpHostAnswer::Received(n)
             }
@@ -2298,7 +2204,7 @@ impl<M: Memory> Tcp<M> {
         if row.generation != name.generation {
             return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
         }
-        match tcp_state_of(row.incarnation.state) {
+        match tcp_status_of(row) {
             Some(st) => TcpHostAnswer::Status(st),
             None => TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist),
         }
@@ -2319,45 +2225,6 @@ impl<M: Memory> Tcp<M> {
         }
         row.apply_setting(setting);
         TcpHostAnswer::Taken
-    }
-
-    /// A call of the application on the connection `name` at `now` (RFC
-    /// 9293 sections 3.9.1.2 to 3.9.1.4 and 3.9.1.6, `interfaces/streams`'
-    /// `Call`): SEND of the octets written in place (with optional URGENT
-    /// flag), RECEIVE of the octets read in place, CLOSE, ABORT. Answered
-    /// `Taken` when carried out, `Refused` with RFC 9293 section 3.10's
-    /// error when refused, `Gone` when the name names no connection.
-    #[cfg_attr(feature = "trace", traced(host::call))]
-    pub fn call(
-        &mut self,
-        now: u64,
-        name: &Name,
-        call: &Call<SendParams>,
-    ) -> Called<Call<SendParams>, CallError> {
-        let now = self.step_clock(now);
-        let Some(row) = self.rows.row_mut(name.row) else {
-            return Called::Gone(CallError::ConnectionDoesNotExist);
-        };
-        if row.generation != name.generation {
-            return Called::Gone(CallError::ConnectionDoesNotExist);
-        }
-        if now > row.now {
-            row.now = now;
-        }
-        let done = match call {
-            Call::Send { count, params } => row.send_written_urgent(*count as usize, params.urgent),
-            Call::Receive { count } => row.receive_read(*count as usize),
-            Call::Close => row.close(),
-            Call::Abort => row.abort(),
-        };
-        let reported = row.reports.pending;
-        if reported {
-            self.reports_owed = true;
-        }
-        match done {
-            Ok(()) => Called::Taken,
-            Err(e) => Called::Refused(e),
-        }
     }
 
     /// Pulls the next pending upward asynchronous report across all rows
@@ -2503,6 +2370,29 @@ const fn tcp_state_of(state: State) -> Option<TcpState> {
         State::LastAck => Some(TcpState::LastAck),
         State::TimeWait => Some(TcpState::TimeWait),
     }
+}
+
+/// STATUS of `row` (RFC 9293 section 3.10.6), or `None` in CLOSED.
+pub(crate) fn tcp_status_of<B: AsRef<[u8]> + AsMut<[u8]>, E>(
+    row: &Conn<B, E>,
+) -> Option<TcpStatus> {
+    let Some(state) = tcp_state_of(row.incarnation.state) else {
+        return None;
+    };
+    let ends = row.incarnation.ends;
+    let (local_address, remote_address) = addresses_of(&ends.network);
+    Some(TcpStatus {
+        state,
+        ready: row.recv_buffer.len,
+        queued: row.send_buffer.len,
+        room: row.send_buffer.room(),
+        closed_here: !matches!(row.incarnation.send.fin, Fin::None),
+        closed_there: row.incarnation.recv.fin,
+        local_address,
+        local_port: ends.local_port,
+        remote_address,
+        remote_port: ends.remote_port,
+    })
 }
 
 /// Converts a shared boundary [`TcpBound`] into the internal [`Bound`].

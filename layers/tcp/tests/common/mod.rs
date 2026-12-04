@@ -4,9 +4,10 @@
 //! snapshots of one row's fields for before/after comparisons.
 #![allow(dead_code, clippy::pedantic, clippy::nursery)]
 
+use fictionet_interface_streams::tcp::{TcpBound, TcpError, TcpHostAnswer, TcpHostCall, TcpName};
 use fictionet_layer_tcp::{
     Algorithm, Arenas, Bound, Config, Conn, Ecn, Ends, Memory, NO_RESET, Owed, RESETS, Run, Sack,
-    Stamps, State, Syns, Tcp, layout, runs_for, wire,
+    Stamps, State, Syns, Tcp, addresses_of, layout, runs_for, wire,
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
@@ -381,4 +382,88 @@ pub fn received(h: &Host) -> Vec<u8> {
     let r = &h.rows[0].recv_buffer;
     let cap = r.storage.len();
     (0..r.len).map(|i| r.storage[(r.start + i) % cap]).collect()
+}
+
+/// The OPENs the tests make, as host calls (`Tcp::host_call`), at the
+/// clock `now` (a passive OPEN at the host's own clock).
+pub trait Opens {
+    /// An active OPEN of the row at `at` to `ends`.
+    fn connect(&mut self, at: usize, ends: Ends, now: u64) -> Result<TcpName, TcpError>;
+    /// A passive OPEN of the row at `at` on `port`, for connections to `bound`.
+    fn listen(&mut self, at: usize, port: u16, bound: Bound) -> Result<TcpName, TcpError>;
+}
+
+impl<M: Memory> Opens for Tcp<M> {
+    fn connect(&mut self, at: usize, ends: Ends, now: u64) -> Result<TcpName, TcpError> {
+        let (local_address, remote_address) = addresses_of(&ends.network);
+        named(self.host_call(
+            now,
+            TcpHostCall::OpenActive {
+                row: at,
+                local_address,
+                local_port: ends.local_port,
+                remote_address,
+                remote_port: ends.remote_port,
+            },
+        ))
+    }
+
+    fn listen(&mut self, at: usize, port: u16, bound: Bound) -> Result<TcpName, TcpError> {
+        let bound = match bound {
+            Bound::Any => TcpBound::Any,
+            Bound::V4(a) => TcpBound::V4(a),
+            Bound::V6(a) => TcpBound::V6(a),
+        };
+        let now = self.clock;
+        named(self.host_call(
+            now,
+            TcpHostCall::OpenPassive {
+                row: at,
+                local_port: port,
+                bound,
+            },
+        ))
+    }
+}
+
+fn named(answer: TcpHostAnswer) -> Result<TcpName, TcpError> {
+    match answer {
+        TcpHostAnswer::Named(n) => Ok(n),
+        TcpHostAnswer::Refused(e) => Err(e),
+        a => panic!("an OPEN answered {a:?}"),
+    }
+}
+
+/// SEND of `data` the way a caller makes it in place: writes it at the
+/// start of the send room, then `Conn::send_written_urgent`. When the
+/// room is smaller nothing is written and the SEND is refused.
+pub trait SendData {
+    /// Writes `data` into the send room and sends it, with the URGENT flag.
+    fn send_data(
+        &mut self,
+        data: &[u8],
+        urgent: bool,
+    ) -> Result<(), fictionet_layer_tcp::CallError>;
+}
+
+impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> SendData for Conn<B, E> {
+    fn send_data(
+        &mut self,
+        data: &[u8],
+        urgent: bool,
+    ) -> Result<(), fictionet_layer_tcp::CallError> {
+        let (first, second) = self.send_buffer.free_runs_mut().unwrap_or_default();
+        if data.len() <= first.len() + second.len() {
+            let a = first.len().min(data.len());
+            first[..a].copy_from_slice(&data[..a]);
+            second[..data.len() - a].copy_from_slice(&data[a..]);
+        }
+        self.send_written_urgent(data.len(), urgent)
+    }
+}
+
+/// Pulls every report the host owes the user, as a user does between its
+/// calls; an OPEN on a row whose report is still owed is refused.
+pub fn drain_reports<M: Memory>(h: &mut Tcp<M>) {
+    while let fictionet_core::layer::Pulled::Up(_) = h.pull_report() {}
 }

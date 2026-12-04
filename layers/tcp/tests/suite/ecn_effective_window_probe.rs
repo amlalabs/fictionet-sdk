@@ -8,6 +8,7 @@
 //! data sent into an open window.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_layer_tcp::{
     ACK, Arenas, CWR, Config, Conn, ECE, Ecn, Ends, Memory, NO_RESET, Owed, RESETS, Run, SYN,
     State, Syns, Tcp, layout, runs_for, wire,

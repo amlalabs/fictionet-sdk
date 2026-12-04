@@ -53,10 +53,12 @@
 //!
 //! The host's calls (the lines of `clause_corpus.rs` kept as they are):
 //!
-//! - `C <now> <data> <out_len> <call> = <answer> <received>`: `host_call(now,
-//!   call, data, &mut [0; out_len])`; `call` is `oa <row> <laddr> <lport>
-//!   <raddr> <rport>`, `op <row> <lport> any|v4 <a>|v6 <a>`, `sd <row> <gen>
-//!   <urgent>`, `rc`, `cl`, `ab`, `st <row> <gen>`, `set <row> <gen>
+//! - `C <now> <data> <count> <call> = <answer> <received>`: `host_call(now,
+//!   call)`, with `data` written at the start of the send room first for a
+//!   SEND, and `count` the octets a RECEIVE read (`received`: those it
+//!   took); `call` is `oa <row> <laddr> <lport> <raddr> <rport>`, `op <row>
+//!   <lport> any|v4 <a>|v6 <a>`, `sw <row> <gen> <count> <urgent>`, `rr <row>
+//!   <gen> <count>`, `cl`, `ab`, `st <row> <gen>`, `set <row> <gen>
 //!   <setting>`; `setting` is `nagle|ts|ecn|cubic|reports 0|1`,
 //!   `ackdelay|keepalive|usertimeout|r2|r1|challengeinterval <ms>`, `tos
 //!   <n>`, `hop default|<n>`, `challengelimit <n>`; `answer` is `named <row>
@@ -79,10 +81,7 @@
 //!   `Layer` calls (`prepare`, `write_chosen`, `unsent_chosen`,
 //!   `refused_chosen`, `deferred_chosen`, `clear_deferred`). `toolarge <now>
 //!   <mtu>`: `too_large_chosen(now, mtu)`. `choose <now> = none|<len> NET`.
-//! - `connect <row> ENDS <now> = named <row> <gen>|err <e>`, `listen <row>
-//!   <port> BOUND = ...`, `call <now> <row> <gen> send <octets> <urgent>|receive
-//!   <n>|close|abort = taken|waits|gone <e>|refused <e>` (a `send` writes
-//!   its octets in the row's free room first), `pull_report = <pulled>`,
+//! - `pull_report = <pulled>`,
 //!   `report <now> = <pulled>` (`Takes::pull`), `advice = none|<Query
 //!   Debug>`; `pulled` is `readable <n>`, `report <Debug>`, `refused <e>`,
 //!   `taken` or `nothing`.
@@ -101,8 +100,7 @@
 //!   <n>`, `nagle_off`, `hop_limit -|<n> = <0|1>`, `algorithm reno|cubic`,
 //!   `setting <setting>` (`apply_setting`), `take_advice = <0|1>`,
 //!   `take_report = <Debug>`, `enter_time_wait <now>`, `seat_iss <iss>`,
-//!   `send <octets> = ok <n>|err <e>`, `send_data <octets> <urgent> =
-//!   RESULT`, `consume <n>`, `receive_read <n> = RESULT`, `commit <octets>`,
+//!   `send <octets> = ok <n>|err <e>`, `consume <n>`, `receive_read <n> = RESULT`, `commit <octets>`,
 //!   `send_written <octets> = RESULT`, `send_written_urgent <octets>
 //!   <urgent> = RESULT` (the octets were written in the send buffer's free
 //!   room first), `icmp_error <kind> <code> <rest> <v6> <seq> = <Effect>`,
@@ -378,10 +376,19 @@ pub fn host_call(call: &TcpHostCall) -> String {
             TcpBound::V4(a) => format!("op {row} {local_port} v4 {a}"),
             TcpBound::V6(a) => format!("op {row} {local_port} v6 {}", hex(&a.to_be_bytes())),
         },
-        TcpHostCall::Send { name, urgent } => {
-            format!("sd {} {} {}", name.row, name.generation, u8::from(urgent))
+        TcpHostCall::SendWritten {
+            name,
+            count,
+            urgent,
+        } => format!(
+            "sw {} {} {count} {}",
+            name.row,
+            name.generation,
+            u8::from(urgent)
+        ),
+        TcpHostCall::ReceiveRead { name, count } => {
+            format!("rr {} {} {count}", name.row, name.generation)
         }
-        TcpHostCall::Receive { name } => format!("rc {} {}", name.row, name.generation),
         TcpHostCall::Close { name } => format!("cl {} {}", name.row, name.generation),
         TcpHostCall::Abort { name } => format!("ab {} {}", name.row, name.generation),
         TcpHostCall::Status { name } => format!("st {} {}", name.row, name.generation),
@@ -391,10 +398,10 @@ pub fn host_call(call: &TcpHostCall) -> String {
     }
 }
 
-/// A host call's answer, and the octets a RECEIVE gave, as
-/// `clause_corpus.rs` writes them.
+/// A host call's answer, and the octets a RECEIVE took (`got`: the ready
+/// octets it was made on), as `clause_corpus.rs` writes them.
 #[must_use]
-pub fn host_answer(answer: &TcpHostAnswer, out: &[u8]) -> String {
+pub fn host_answer(answer: &TcpHostAnswer, got: &[u8]) -> String {
     let a = match answer {
         TcpHostAnswer::Named(n) => format!("named {} {}", n.row, n.generation),
         TcpHostAnswer::Taken => "taken".to_owned(),
@@ -403,7 +410,7 @@ pub fn host_answer(answer: &TcpHostAnswer, out: &[u8]) -> String {
         TcpHostAnswer::Refused(e) => format!("refused {e:?}"),
     };
     let got = match *answer {
-        TcpHostAnswer::Received(n) => hex(&out[..n.min(out.len())]),
+        TcpHostAnswer::Received(n) => hex(&got[..n.min(got.len())]),
         _ => hex(&[]),
     };
     format!("{a} {got}")
@@ -806,28 +813,6 @@ pub mod conn {
             Ok(n) => format!("send {} = ok {n}", m.1),
             Err(e) => format!("send {} = err {e:?}", m.1),
         });
-    }
-    /// Recorder hook.
-    pub fn send_data_before<B, E>(
-        c: &mut Conn<B, E>,
-        data: &&[u8],
-        urgent: &bool,
-    ) -> (ConnMark, String) {
-        let m = conn_enter(c);
-        let s = if m.outer && super::recording() {
-            format!("send_data {} {}", hex(data), u8::from(*urgent))
-        } else {
-            String::new()
-        };
-        (m, s)
-    }
-    /// Recorder hook.
-    pub fn send_data_after<B, E>(
-        m: (ConnMark, String),
-        c: &mut Conn<B, E>,
-        r: &mut Result<(), CallError>,
-    ) {
-        conn_leave_text(m.0, c, move || format!("{} = {}", m.1, super::unit(r)));
     }
     /// Recorder hook.
     pub const fn consume_before<B, E>(c: &mut Conn<B, E>, n: &usize) -> (ConnMark, usize) {
@@ -1240,15 +1225,15 @@ fn leave<M: Memory>(t: &mut Tcp<M>, m: Mark, output: impl FnOnce() -> String) {
 /// The hooks of the host's calls (`#[traced(host::...)]`).
 pub mod host {
     use super::{
-        Debug, Errored, Mark, Memory, Network, String, Tcp, ToOwned, dbg, enter, errored, format,
-        hex, host_answer, host_call, leave, net,
+        Debug, Errored, Mark, Memory, Network, String, Tcp, ToOwned, Vec, dbg, enter, errored,
+        format, hex, host_answer, host_call, leave, net,
     };
-    use crate::{Arenas, Arrived, Config, Name, SendParams, Syns, ToIp, ToUser, layout};
+    use crate::{Arenas, Arrived, Config, Syns, ToIp, ToUser, layout};
     use fictionet_core::Address;
     use fictionet_core::layer::{Header, Pulled, Rows};
     use fictionet_interface_datagrams::Query;
+    use fictionet_interface_streams::Notice;
     use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
-    use fictionet_interface_streams::{Call, Called, Notice};
 
     fn begin<M: Memory>(t: &mut Tcp<M>, line: impl FnOnce() -> String) -> Mark {
         let outer = enter(t);
@@ -1491,110 +1476,38 @@ pub mod host {
     }
 
     /// Recorder hook.
-    pub fn connect_before<M: Memory>(
-        t: &mut Tcp<M>,
-        at: &usize,
-        e: &crate::Ends,
-        now: &u64,
-    ) -> Mark {
-        begin(t, || format!("connect {at} {} {now}", super::ends(e)))
-    }
-    /// Recorder hook.
-    pub fn connect_after<M: Memory>(
-        m: Mark,
-        t: &mut Tcp<M>,
-        r: &mut Result<Name, crate::CallError>,
-    ) {
-        leave(t, m, || name_result(r));
-    }
-    /// Recorder hook.
-    pub fn listen_before<M: Memory>(
-        t: &mut Tcp<M>,
-        at: &usize,
-        port: &u16,
-        b: &crate::Bound,
-    ) -> Mark {
-        begin(t, || format!("listen {at} {port} {}", super::bound(b)))
-    }
-    /// Recorder hook.
-    pub fn listen_after<M: Memory>(
-        m: Mark,
-        t: &mut Tcp<M>,
-        r: &mut Result<Name, crate::CallError>,
-    ) {
-        leave(t, m, || name_result(r));
-    }
-
-    fn name_result(r: &Result<Name, crate::CallError>) -> String {
-        match r {
-            Ok(n) => format!("named {} {}", n.row, n.generation),
-            Err(e) => format!("err {e:?}"),
-        }
-    }
-
-    /// Recorder hook.
     pub fn host_call_before<M: Memory>(
         t: &mut Tcp<M>,
         now: &u64,
         call: &TcpHostCall,
-        data: &&[u8],
-        out: &&mut [u8],
-    ) -> Mark {
-        begin(t, || {
-            format!("C {now} {} {} {}", hex(data), out.len(), host_call(call))
-        })
-    }
-    /// Recorder hook.
-    pub fn host_call_after<M: Memory>(
-        m: Mark,
-        t: &mut Tcp<M>,
-        out: &&mut [u8],
-        r: &mut TcpHostAnswer,
-    ) {
-        leave(t, m, || host_answer(r, out));
-    }
-
-    /// Recorder hook.
-    pub fn call_before<M: Memory>(
-        t: &mut Tcp<M>,
-        now: &u64,
-        name: &&Name,
-        call: &&Call<SendParams>,
-    ) -> Mark {
-        let n = **name;
-        let line = |t: &mut Tcp<M>| {
-            let what = match **call {
-                Call::Send { count, params } => {
-                    let bytes = t.rows.row_mut(n.row).map_or_else(String::new, |c| {
-                        let free = c.send_buffer.free_mut();
-                        hex(&free[..(count as usize).min(free.len())])
-                    });
-                    format!("send {bytes} {}", u8::from(params.urgent))
-                }
-                Call::Receive { count } => format!("receive {count}"),
-                Call::Close => "close".to_owned(),
-                Call::Abort => "abort".to_owned(),
-            };
-            format!("call {now} {} {} {what}", n.row, n.generation)
+    ) -> (Mark, Vec<u8>) {
+        let (data, count, got) = match *call {
+            TcpHostCall::SendWritten { name, count, .. } => {
+                let (first, second) = t.send_room(name).unwrap_or_default();
+                let mut data = Vec::new();
+                data.extend_from_slice(first);
+                data.extend_from_slice(second);
+                data.truncate(count);
+                (data, 0, Vec::new())
+            }
+            TcpHostCall::ReceiveRead { name, count } => {
+                let (first, second) = t.readable(name);
+                let mut got = Vec::new();
+                got.extend_from_slice(first);
+                got.extend_from_slice(second);
+                got.truncate(count);
+                (Vec::new(), count, got)
+            }
+            _ => (Vec::new(), 0, Vec::new()),
         };
-        let outer = enter(t);
-        Mark {
-            outer,
-            line: if outer { line(t) } else { String::new() },
-        }
+        let m = begin(t, || {
+            format!("C {now} {} {count} {}", hex(&data), host_call(call))
+        });
+        (m, got)
     }
     /// Recorder hook.
-    pub fn call_after<M: Memory>(
-        m: Mark,
-        t: &mut Tcp<M>,
-        r: &mut Called<Call<SendParams>, crate::CallError>,
-    ) {
-        leave(t, m, || match r {
-            Called::Taken => "taken".to_owned(),
-            Called::Waits(_) => "waits".to_owned(),
-            Called::Gone(e) => format!("gone {e:?}"),
-            Called::Refused(e) => format!("refused {e:?}"),
-        });
+    pub fn host_call_after<M: Memory>(m: (Mark, Vec<u8>), t: &mut Tcp<M>, r: &mut TcpHostAnswer) {
+        leave(t, m.0, || host_answer(r, &m.1));
     }
 
     /// A report pull's answer as its line writes it.

@@ -2,6 +2,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common;
+use crate::common::Opens;
 
 use common::{A_TO_B, B_TO_A, F_ACK, Host, drain, made, seq_of, text_len};
 use fictionet_layer_tcp::{Bound, Ends, Recovery, State, Syns, lift_seq, wire};

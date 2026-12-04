@@ -1,8 +1,7 @@
 //! `RowEmitMinimalStep.send_ceiling`'s first half: a segment that moves
 //! SND.MAX ends below `seq::LIMIT`, which `RowsInv.slot_wf` keeps as
-//! `SND.MAX < LIMIT`. Every SEND entry point (`Conn::send`,
-//! `Conn::send_data` behind the host's SEND, `Conn::send_written_urgent`
-//! behind `Call::Send`) refuses text with `InsufficientResources` once
+//! `SND.MAX < LIMIT`. Every SEND entry point (`Conn::send`, and
+//! `Conn::send_written_urgent` behind the host's SEND) refuses text with `InsufficientResources` once
 //! `SND.UNA + capacity + 4 + CYCLE >= LIMIT`. The `CYCLE` of headroom covers
 //! the ISS seat: before the first SYN, SND.UNA is the placeholder `CYCLE`, and
 //! the seat moves it up by less than `CYCLE`.
@@ -13,6 +12,8 @@
 //! 2^62 octets sent. The control run without the move stays far below.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
+use crate::common::SendData;
 use fictionet_layer_tcp::{
     Arenas, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp, layout,
 };
@@ -148,7 +149,7 @@ fn shift(a: &mut Host, by: u64) {
     }
 }
 
-/// Queues 2000 octets through the host's SEND (`send_data`) and pulls; returns
+/// Queues 2000 octets through the host's SEND (written in place) and pulls; returns
 /// SND.MAX after the pull and whether SEND took the text.
 fn run(near_limit: bool) -> (u64, bool) {
     let mut a = opened();
@@ -182,7 +183,6 @@ fn send_data_near_limit_is_refused() {
 #[derive(Clone, Copy, Debug)]
 enum Entry {
     Send,
-    SendData,
     SendWritten,
 }
 
@@ -191,12 +191,11 @@ fn send_via(a: &mut Host, entry: Entry) -> bool {
     let row = &mut a.rows[0];
     match entry {
         Entry::Send => row.send(&[9u8; 100]).is_ok_and(|n| n > 0),
-        Entry::SendData => row.send_data(&[9u8; 100], false).is_ok(),
         Entry::SendWritten => row.send_written_urgent(100, false).is_ok(),
     }
 }
 
-const ENTRIES: [Entry; 3] = [Entry::Send, Entry::SendData, Entry::SendWritten];
+const ENTRIES: [Entry; 2] = [Entry::Send, Entry::SendWritten];
 
 /// Established, SND.UNA moved so that `SND.UNA + capacity + 4` is just below
 /// `LIMIT` but less than a `CYCLE` below it: every entry point refuses.

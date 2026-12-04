@@ -7,6 +7,9 @@
     clippy::too_many_arguments
 )]
 
+use crate::common::SendData;
+
+use crate::common::Opens;
 use fictionet_core::Address;
 use fictionet_core::layer::Layer;
 use fictionet_interface_streams::tcp::{TcpBound, TcpError, TcpHostAnswer, TcpHostCall};
@@ -365,8 +368,6 @@ fn reg_host_monotonic_clock_time_wait_and_prepare() {
             local_port: 8080,
             bound: TcpBound::Any,
         },
-        &[],
-        &mut [],
     );
 
     // Now B's FIN arrives at A with a backward caller timestamp now = 500.
@@ -419,7 +420,6 @@ fn reg_open_active_congestion_recover_at_cycle() {
 #[test]
 fn reg_host_open_active_refuses_listen_row() {
     let mut h = make_host(1, RESETS, 3);
-    let mut scratch = [0u8; 16];
     let TcpHostAnswer::Named(ln) = h.host_call(
         10,
         TcpHostCall::OpenPassive {
@@ -427,8 +427,6 @@ fn reg_host_open_active_refuses_listen_row() {
             local_port: 80,
             bound: TcpBound::Any,
         },
-        &[],
-        &mut scratch,
     ) else {
         panic!("listen failed");
     };
@@ -441,8 +439,6 @@ fn reg_host_open_active_refuses_listen_row() {
             remote_address: Address::v4(B_IP),
             remote_port: 80,
         },
-        &[],
-        &mut scratch,
     );
     assert_eq!(ans, TcpHostAnswer::Refused(TcpError::InsufficientResources));
     assert_eq!(h.rows[0].incarnation.state, State::Listen);
@@ -757,8 +753,6 @@ fn reg_pre_syn_syn_sent_takes_a_syn_into_syn_received() {
             remote_address: Address::v4(B_IP),
             remote_port: 80,
         },
-        &[],
-        &mut [],
     );
     assert_eq!(h.rows[0].incarnation.state, State::SynSent);
     assert_eq!(
@@ -1691,8 +1685,6 @@ fn reg_host_abort_expired_time_wait_closes_normally_and_refuses_abort() {
         TcpHostCall::Abort {
             name: fictionet_interface_streams::tcp::TcpName { row: 0, generation },
         },
-        &[],
-        &mut [],
     );
     assert_eq!(
         ans,
@@ -6067,17 +6059,17 @@ fn reg_2h_c6_close_wait_receive_after_close_returns_unread_data() {
         row: 0,
         generation: a.rows[0].generation,
     };
-    let mut rx = [0u8; 16];
-    let ans = a.host_call(25, TcpHostCall::Receive { name }, &[], &mut rx);
+    let (first, second) = a.readable(name);
+    assert_eq!([first, second].concat(), b"unread");
+    let ans = a.host_call(25, TcpHostCall::ReceiveRead { name, count: 16 });
     assert_eq!(
         ans,
         TcpHostAnswer::Received(6),
         "C6: RECEIVE in CLOSE-WAIT with queued FIN must return unread data"
     );
-    assert_eq!(&rx[..6], b"unread");
 
     // Once buffer is drained, RECEIVE returns ConnectionClosing.
-    let ans2 = a.host_call(26, TcpHostCall::Receive { name }, &[], &mut rx);
+    let ans2 = a.host_call(26, TcpHostCall::ReceiveRead { name, count: 16 });
     assert_eq!(
         ans2,
         TcpHostAnswer::Refused(TcpError::ConnectionClosing),
@@ -6934,7 +6926,7 @@ fn timestamp_setting_during_passive_handshake_applies_after_return_to_listen() {
             setting: TcpSetting::Timestamps(value),
         };
         assert_eq!(
-            host.host_call(1, setting(initial_offer), &[], &mut []),
+            host.host_call(1, setting(initial_offer)),
             TcpHostAnswer::Taken,
         );
 
@@ -6948,7 +6940,7 @@ fn timestamp_setting_during_passive_handshake_applies_after_return_to_listen() {
 
         let next_offer = !initial_offer;
         assert_eq!(
-            host.host_call(11, setting(next_offer), &[], &mut []),
+            host.host_call(11, setting(next_offer)),
             TcpHostAnswer::Taken,
         );
 

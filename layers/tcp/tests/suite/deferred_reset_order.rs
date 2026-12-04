@@ -122,7 +122,7 @@ fn syn_sent() -> (Host, u32) {
         remote_address: Address::V4(B.to_be_bytes()),
         remote_port: 80,
     };
-    let answer = a.host_call(0, call, &[], &mut []);
+    let answer = a.host_call(0, call);
     assert!(matches!(answer, TcpHostAnswer::Named(_)), "{answer:?}");
     let got = drain(&mut a, 0);
     assert_eq!(got.len(), 1);

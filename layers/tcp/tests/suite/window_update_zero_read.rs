@@ -11,6 +11,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common;
+use crate::common::SendData;
 
 use common::*;
 use fictionet_interface_datagrams::IcmpMessage;
@@ -60,9 +61,8 @@ fn zero_octet_receive_owes_no_window_update() {
         row: 0,
         generation: b.rows[0].generation,
     };
-    let mut out = vec![0u8; 1000];
     assert_eq!(
-        b.host_call(2001, TcpHostCall::Receive { name }, &[], &mut out),
+        b.host_call(2001, TcpHostCall::ReceiveRead { name, count: 1000 }),
         TcpHostAnswer::Received(1000)
     );
     assert!(1000 < step0);
@@ -89,9 +89,8 @@ fn zero_octet_receive_owes_no_window_update() {
     assert!(b.rows[0].window_offered() > kept);
     assert!(!b.rows[0].incarnation.ack_owed);
     // A RECEIVE into an empty buffer returns no octets ...
-    let mut empty: [u8; 0] = [];
     assert_eq!(
-        b.host_call(2003, TcpHostCall::Receive { name }, &[], &mut empty),
+        b.host_call(2003, TcpHostCall::ReceiveRead { name, count: 0 }),
         TcpHostAnswer::Received(0)
     );
     // ... and owes no ACK: it freed no octets.

@@ -2,6 +2,7 @@
 //! acknowledgments, and the close.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_layer_tcp::{
     Arenas, Arrived, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,
     layout, runs_for,
@@ -1048,8 +1049,8 @@ fn a_tcp_datagram_to_a_group_has_no_reply() {
 /// errors, "error: insufficient resources" among them.
 #[test]
 fn calls_on_names() {
-    use fictionet_interface_streams::{Call, Called};
-    use fictionet_layer_tcp::{Bound, CallError, SendParams};
+    use fictionet_interface_streams::tcp::{TcpError, TcpHostAnswer, TcpHostCall};
+    use fictionet_layer_tcp::Bound;
     let mut a = host(1, 1000);
     let mut b = host(1, 900_000);
     let listened = b.listen(0, 80, Bound::Any).unwrap();
@@ -1064,51 +1065,46 @@ fn calls_on_names() {
     let name = a.connect(0, ends, 1).unwrap();
     assert_eq!(settle(&mut a, &mut b, 1), 3);
     let room = a.rows[0].send_buffer.room();
-    assert!(matches!(
-        a.call(
-            2,
-            &name,
-            &Call::Send {
-                count: room as u64 + 1,
-                params: SendParams::NONE,
-            }
-        ),
-        Called::Refused(CallError::InsufficientResources)
-    ));
-    assert!(matches!(
-        a.call(
-            2,
-            &name,
-            &Call::Send {
-                count: 10,
-                params: SendParams::NONE,
-            }
-        ),
-        Called::Taken
-    ));
+    let send = |count| TcpHostCall::SendWritten {
+        name,
+        count,
+        urgent: false,
+    };
+    assert_eq!(
+        a.host_call(2, send(room + 1)),
+        TcpHostAnswer::Refused(TcpError::InsufficientResources)
+    );
+    assert_eq!(a.host_call(2, send(10)), TcpHostAnswer::Taken);
     settle(&mut a, &mut b, 2);
     assert_eq!(b.rows[0].receive_queue(), 10);
-    assert!(matches!(
-        b.call(3, &listened, &Call::Receive { count: 10 }),
-        Called::Taken
-    ));
+    assert_eq!(
+        b.host_call(
+            3,
+            TcpHostCall::ReceiveRead {
+                name: listened,
+                count: 10
+            }
+        ),
+        TcpHostAnswer::Received(10)
+    );
     assert_eq!(b.rows[0].receive_queue(), 0);
-    assert!(matches!(a.call(3, &name, &Call::Close), Called::Taken));
-    assert!(matches!(
-        a.call(3, &name, &Call::Close),
-        Called::Refused(CallError::ConnectionClosing)
-    ));
-    assert!(matches!(a.call(3, &name, &Call::Abort), Called::Taken));
+    let close = TcpHostCall::Close { name };
+    assert_eq!(a.host_call(3, close), TcpHostAnswer::Taken);
+    assert_eq!(
+        a.host_call(3, close),
+        TcpHostAnswer::Refused(TcpError::ConnectionClosing)
+    );
+    assert_eq!(
+        a.host_call(3, TcpHostCall::Abort { name }),
+        TcpHostAnswer::Taken
+    );
     let again = a.connect(0, ends, 4).unwrap();
     assert_ne!(again, name);
-    assert!(matches!(
-        a.call(4, &name, &Call::Close),
-        Called::Gone(CallError::ConnectionDoesNotExist)
-    ));
-    assert!(matches!(
-        a.connect(1, ends, 4),
-        Err(CallError::InsufficientResources)
-    ));
+    assert_eq!(
+        a.host_call(4, close),
+        TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist)
+    );
+    assert_eq!(a.connect(1, ends, 4), Err(TcpError::InsufficientResources));
 }
 
 /// The host takes its arenas once and refuses any smaller than the layout
@@ -1447,13 +1443,14 @@ fn per_connection_tos_and_hop_limit() {
 }
 
 /// Gap 4 (RFC 9293 MUST-12/32/47): upward `Notice::Report` delivers urgent
-/// pointer arrival, normal close, and soft ICMP error; `Call::Send` with
-/// `SendParams { urgent: true }` sets the TCP URG flag on the wire.
+/// pointer arrival, normal close, and soft ICMP error; a SEND with the
+/// URGENT flag sets the TCP URG flag on the wire.
 #[test]
 fn upward_pull_urgent_and_normal_close() {
     use fictionet_core::layer::{Pulled, Takes};
-    use fictionet_interface_streams::{Call, Notice};
-    use fictionet_layer_tcp::{Bound, SendParams};
+    use fictionet_interface_streams::Notice;
+    use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
+    use fictionet_layer_tcp::Bound;
     let ends = Ends {
         network: Network::V4 {
             source: A,
@@ -1469,19 +1466,19 @@ fn upward_pull_urgent_and_normal_close() {
     assert_eq!(settle(&mut a, &mut b, 0), 3);
     b.rows[0].set_reports(true);
 
-    // Send urgent data via Call::Send with urgent: true.
-    a.rows[0].send_buffer.write(b"urgent");
-    assert!(matches!(
-        a.call(
+    // Send urgent data: written in the send room, sent with URGENT.
+    a.send_room(name).expect("live").0[..6].copy_from_slice(b"urgent");
+    assert_eq!(
+        a.host_call(
             1,
-            &name,
-            &Call::Send {
+            TcpHostCall::SendWritten {
+                name,
                 count: 6,
-                params: SendParams { urgent: true },
+                urgent: true,
             }
         ),
-        fictionet_interface_streams::Called::Taken
-    ));
+        TcpHostAnswer::Taken
+    );
     let mut out = vec![0u8; 1600];
     let (n, net) = a.pull(&mut out, 1).unwrap();
     assert_ne!(
@@ -1504,10 +1501,10 @@ fn upward_pull_urgent_and_normal_close() {
     assert!(got_urgent, "receiver must report urgent data upward");
 
     // Normal close reports TcpReport::ClosedNormally on LAST-ACK / TIME-WAIT finish.
-    assert!(matches!(
-        a.call(3, &name, &Call::Close),
-        fictionet_interface_streams::Called::Taken
-    ));
+    assert_eq!(
+        a.host_call(3, TcpHostCall::Close { name }),
+        TcpHostAnswer::Taken
+    );
     settle(&mut a, &mut b, 3);
     b.rows[0].close().unwrap();
     settle(&mut a, &mut b, 4);
@@ -1528,7 +1525,8 @@ fn upward_pull_urgent_and_normal_close() {
 /// listener alongside a `SynSent` / `SynReceived` row on the same port.
 #[test]
 fn host_open_collision_and_must42() {
-    use fictionet_layer_tcp::{Bound, CallError};
+    use fictionet_interface_streams::tcp::TcpError;
+    use fictionet_layer_tcp::Bound;
     let ends = Ends {
         network: Network::V4 {
             source: A,
@@ -1541,12 +1539,12 @@ fn host_open_collision_and_must42() {
     assert!(h.connect(0, ends, 0).is_ok());
     assert_eq!(
         h.connect(1, ends, 0),
-        Err(CallError::ConnectionAlreadyExists)
+        Err(TcpError::ConnectionAlreadyExists)
     );
     // MUST-42: passive OPEN on same port as SYN-SENT is permitted.
     assert!(h.listen(1, 8080, Bound::Any).is_ok());
     // Duplicate passive OPEN on overlapping bound is refused.
-    assert_eq!(h.listen(2, 8080, Bound::V4(A)), Err(CallError::PortInUse));
+    assert_eq!(h.listen(2, 8080, Bound::V4(A)), Err(TcpError::PortInUse));
 }
 
 /// Gap 6 (RFC 5961 §7 & RFC 6191): challenge-ACKs are rate-limited per
@@ -1638,7 +1636,7 @@ fn set_lifecycle_setting(
         generation: host.rows[0].generation,
     };
     assert_eq!(
-        host.host_call(now, TcpHostCall::Set { name, setting }, &[], &mut []),
+        host.host_call(now, TcpHostCall::Set { name, setting }),
         TcpHostAnswer::Taken
     );
 }
@@ -1779,6 +1777,7 @@ fn receive_lifecycle_segment(listener: &mut Host, now: u64, sequence: u32, flags
 fn settings_survive_a_successful_time_wait_reopen() {
     let (mut peer, mut listener) = listener_in_time_wait(&[], 0);
     let old_next = fictionet_layer_tcp::wire(listener.rows[0].incarnation.recv.next);
+    crate::common::drain_reports(&mut peer);
     peer.connect(0, LIFECYCLE_ENDS, 100).unwrap();
     peer.rows[0].set_ecn(true);
     peer.rows[0].seat_iss(old_next.wrapping_add(100));
@@ -2824,6 +2823,7 @@ fn siphash_isn_ts_offset_v4_v6_and_time_wait_reincarnation() {
 
         // RFC 6191 same-tuple reincarnation while `a` is in TIME-WAIT: `b` opens
         // actively to `a` on the same 4-tuple at a later time (`t = 50`).
+        crate::common::drain_reports(&mut b);
         b.connect(0, peer_ends, 50).unwrap();
         b.rows[0].set_timestamps(true);
         assert_eq!(

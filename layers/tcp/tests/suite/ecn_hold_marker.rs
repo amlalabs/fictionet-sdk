@@ -3,6 +3,7 @@
 //! data end, and the data end does not pass it while the hold lasts.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_layer_tcp::{
     ACK, Arenas, Config, Conn, ECE, Ecn, Ends, FAR, Memory, NO_RESET, Owed, RESETS, Run, SYN,
     State, Syns, Tcp, layout, runs_for, wire,

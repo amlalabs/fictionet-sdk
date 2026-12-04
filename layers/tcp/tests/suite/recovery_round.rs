@@ -19,6 +19,7 @@
 //!   `segments` is the number outstanding when the loss was detected.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_layer_tcp::{
     Algorithm, Arenas, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Recovery, Repair, Run,
     Sack, State, Syns, Tcp, layout, lift_seq, runs_for,

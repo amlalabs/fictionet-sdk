@@ -762,44 +762,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// SEND of `data` copied into the send buffer (section 3.10.2), with the
-    /// URGENT flag (RFC 9293 section 3.8.5, MUST-30/31).
-    ///
-    /// Either all of `data` is queued, or `InsufficientResources` is returned
-    /// without changing the buffer.
-    ///
-    /// # Errors
-    ///
-    /// As `send_refusal`; `InsufficientResources` when the send buffer has
-    /// fewer than `data.len()` free octets, or when `send_past_limit` holds.
-    #[cold]
-    #[inline(never)]
-    #[cfg_attr(feature = "trace", traced(conn::send_data))]
-    pub fn send_data(&mut self, data: &[u8], urgent: bool) -> Result<(), CallError> {
-        if let Some(e) = self.send_refusal() {
-            return Err(e);
-        }
-        if self.send_past_limit() {
-            return Err(CallError::InsufficientResources);
-        }
-        if data.len() > self.send_buffer.room() {
-            return Err(CallError::InsufficientResources);
-        }
-        self.owes = true;
-        let _ = self.send_buffer.write(data);
-        if urgent {
-            let text_start = crate::seq::max64(
-                self.incarnation.send.una,
-                self.incarnation.send.iss.saturating_add(1),
-            );
-            let end = text_start.saturating_add(self.send_buffer.len as u64);
-            self.incarnation.send_cold.urgent = end;
-            self.incarnation.send_cold.urgent_active = self.send_buffer.len > 0;
-            self.refresh_cold_mask();
-        }
-        Ok(())
-    }
-
     /// The octets in the send buffer: sent and not acknowledged, and not
     /// yet sent (STATUS, section 3.10.6: "send buffer").
     #[must_use]

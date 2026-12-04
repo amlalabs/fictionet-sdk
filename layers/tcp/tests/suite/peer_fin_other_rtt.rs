@@ -8,6 +8,7 @@
 //! (the ACK of our SYN ends the handshake's RTT state, RFC 6298 section 5.7).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, TcpName};
 use fictionet_layer_tcp::{
     ACK, Arenas, Config, Conn, ECE, Ecn, Ends, FIN, Memory, NO_RESET, Owed, RESETS, Run, SYN,
@@ -213,7 +214,6 @@ fn held_fin_beyond_rcv_nxt_keeps_the_ack_checks_rtt() {
 /// Passive OPEN, the peer's SYN, CLOSE in SYN-RECEIVED: FIN-WAIT-1 at SND.UNA = ISS.
 fn fin_wait_1_at_iss() -> (Host, u64) {
     let mut a = host();
-    let mut out = [0u8; 0];
     let name = match a.host_call(
         0,
         TcpHostCall::OpenPassive {
@@ -221,8 +221,6 @@ fn fin_wait_1_at_iss() -> (Host, u64) {
             local_port: 10000,
             bound: TcpBound::Any,
         },
-        &[],
-        &mut out,
     ) {
         TcpHostAnswer::Named(n) => n,
         other => panic!("passive OPEN answered {other:?}"),
@@ -238,8 +236,6 @@ fn fin_wait_1_at_iss() -> (Host, u64) {
                 generation: name.generation,
             },
         },
-        &[],
-        &mut out,
     );
     assert!(matches!(answer, TcpHostAnswer::Taken), "{answer:?}");
     drain(&mut a, 2);

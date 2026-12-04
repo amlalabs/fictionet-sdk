@@ -13,17 +13,15 @@ use std::vec::Vec;
 use fictionet_core::Address;
 use fictionet_core::layer::{Layer, Rows, Takes};
 use fictionet_interface_datagrams::{Errored, IcmpMessage, Specific};
-use fictionet_interface_streams::Call;
 use fictionet_interface_streams::tcp::{TcpBound, TcpHopLimit, TcpHostCall, TcpName, TcpSetting};
 use fictionet_proto_tcp::segment::Network;
 
 use super::{
-    Const, HostTrace, bound, dbg, ends, errored, hex, host_answer, host_call, net, quiet, settings,
-    unit,
+    Const, HostTrace, dbg, ends, errored, hex, host_answer, host_call, net, quiet, settings, unit,
 };
 use crate::{
     Algorithm, Arenas, Bound, Built, Config, Conn, Ecn, Ends, Memory, NO_RESET, Nagle, Owed,
-    Prepared, RESETS, ReportSwitch, Run, SendParams, Settings, Syns, Tcp, layout,
+    Prepared, RESETS, ReportSwitch, Run, Settings, Syns, Tcp, layout,
 };
 
 /// A row of the replay's hosts.
@@ -503,11 +501,15 @@ where
                         bound,
                     }
                 }
-                "sd" => TcpHostCall::Send {
+                "sw" => TcpHostCall::SendWritten {
                     name: w.name()?,
+                    count: w.num()?,
                     urgent: w.flag()?,
                 },
-                "rc" => TcpHostCall::Receive { name: w.name()? },
+                "rr" => TcpHostCall::ReceiveRead {
+                    name: w.name()?,
+                    count: w.num()?,
+                },
                 "cl" => TcpHostCall::Close { name: w.name()? },
                 "ab" => TcpHostCall::Abort { name: w.name()? },
                 "st" => TcpHostCall::Status { name: w.name()? },
@@ -517,13 +519,31 @@ where
                 },
                 c => return Err(format!("not a host call: {c}")),
             };
-            let mut out = vec![0; out_len];
-            let answer = t.host_call(now, call, &data, &mut out);
+            let mut got = Vec::new();
+            match call {
+                TcpHostCall::SendWritten { name, .. } => {
+                    let (first, second) = t.send_room(name).unwrap_or_default();
+                    let a = first.len().min(data.len());
+                    first[..a].copy_from_slice(&data[..a]);
+                    let rest = second
+                        .get_mut(..data.len() - a)
+                        .ok_or("more octets than the send buffer's room")?;
+                    rest.copy_from_slice(&data[a..]);
+                }
+                TcpHostCall::ReceiveRead { name, count } => {
+                    let (first, second) = t.readable(name);
+                    got.extend_from_slice(first);
+                    got.extend_from_slice(second);
+                    got.truncate(count);
+                }
+                _ => {}
+            }
+            let answer = t.host_call(now, call);
             format!(
                 "C {now} {} {out_len} {} = {}",
                 hex(&data),
                 host_call(&call),
-                host_answer(&answer, &out)
+                host_answer(&answer, &got)
             )
         }
         "T" | "TG" => {
@@ -663,61 +683,6 @@ where
             t.clear_deferred();
             line.to_owned()
         }
-        "connect" => {
-            let at = w.num()?;
-            let e = w.ends()?;
-            let now: u64 = w.num()?;
-            let r = t.connect(at, e, now);
-            format!("connect {at} {} {now} = {}", ends(&e), named(&r))
-        }
-        "listen" => {
-            let at = w.num()?;
-            let port: u16 = w.num()?;
-            let b = w.bound()?;
-            let r = t.listen(at, port, b);
-            format!("listen {at} {port} {} = {}", bound(&b), named(&r))
-        }
-        "call" => {
-            let now: u64 = w.num()?;
-            let name = crate::Name {
-                row: w.num()?,
-                generation: w.num()?,
-            };
-            let (call, what) = match w.word()? {
-                "send" => {
-                    let bytes = w.bytes()?;
-                    let urgent = w.flag()?;
-                    if let Some(row) = t.rows.row_mut(name.row) {
-                        written(row, &bytes)?;
-                    }
-                    (
-                        Call::Send {
-                            count: bytes.len() as u64,
-                            params: SendParams { urgent },
-                        },
-                        format!("send {} {}", hex(&bytes), u8::from(urgent)),
-                    )
-                }
-                "receive" => {
-                    let count: u64 = w.num()?;
-                    (Call::Receive { count }, format!("receive {count}"))
-                }
-                "close" => (Call::Close, "close".to_owned()),
-                "abort" => (Call::Abort, "abort".to_owned()),
-                c => return Err(format!("not a call: {c}")),
-            };
-            let r = t.call(now, &name, &call);
-            let answer = match r {
-                fictionet_interface_streams::Called::Taken => "taken".to_owned(),
-                fictionet_interface_streams::Called::Waits(_) => "waits".to_owned(),
-                fictionet_interface_streams::Called::Gone(e) => format!("gone {e:?}"),
-                fictionet_interface_streams::Called::Refused(e) => format!("refused {e:?}"),
-            };
-            format!(
-                "call {now} {} {} {what} = {answer}",
-                name.row, name.generation
-            )
-        }
         "pull_report" => {
             let r = t.pull_report();
             format!("pull_report = {}", super::host::pulled_text(&r))
@@ -744,13 +709,6 @@ where
         }
         k => return Err(format!("not a line kind: {k}")),
     })
-}
-
-fn named(r: &Result<crate::Name, crate::CallError>) -> String {
-    match r {
-        Ok(n) => format!("named {} {}", n.row, n.generation),
-        Err(e) => format!("err {e:?}"),
-    }
 }
 
 /// A row's own call (`U <row> ...`), written again.
@@ -879,17 +837,6 @@ fn text_step(row: &mut Row, kind: &str, w: &mut Words<'_>) -> Result<String, Str
                 Ok(n) => format!("send {} = ok {n}", hex(&data)),
                 Err(e) => format!("send {} = err {e:?}", hex(&data)),
             }
-        }
-        "send_data" => {
-            let data = w.bytes()?;
-            let urgent = w.flag()?;
-            let r = row.send_data(&data, urgent);
-            format!(
-                "send_data {} {} = {}",
-                hex(&data),
-                u8::from(urgent),
-                unit(&r)
-            )
         }
         "consume" => {
             let n = w.num()?;

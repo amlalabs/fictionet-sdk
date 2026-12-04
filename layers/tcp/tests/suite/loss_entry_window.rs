@@ -11,6 +11,7 @@
 //!   also with ECN-Echo inside the window of an earlier loss.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_layer_tcp::{
     ACK, Algorithm, Arenas, Config, Conn, ECE, Ecn, Ends, FIN, Fin, Memory, NO_RESET, Owed, RESETS,
     Recovery, Run, Sack, State, Syns, Tcp, layout, lift_seq, runs_for, wire,

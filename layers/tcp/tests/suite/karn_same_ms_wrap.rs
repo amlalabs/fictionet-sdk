@@ -1,6 +1,7 @@
 //! Karn's marker and 2^32 octets at one clock value.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery, dead_code)]
 
+use crate::common::Opens;
 use fictionet_layer_tcp::{
     Arenas, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp, layout,
     runs_for,

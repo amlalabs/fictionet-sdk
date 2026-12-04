@@ -2,6 +2,7 @@
 //! a peer SYN taken by a SYN-SENT row whose own SYN has not left yet.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_layer_tcp::{
     Arenas, CYCLE, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, SYN, State, Syns, Tcp,
     layout,

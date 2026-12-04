@@ -6,6 +6,7 @@
 //! any ACK of new data is counted.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_layer_tcp::{
     Arenas, Config, Conn, Ends, FAR, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp, layout,
     runs_for,

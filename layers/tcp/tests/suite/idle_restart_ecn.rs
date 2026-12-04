@@ -9,6 +9,7 @@
 //!   not one, so no segment after it carries CWR.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_layer_tcp::{
     ACK, Algorithm, Arenas, CWR, Config, Conn, ECE, Ecn, Ends, Memory, NO_RESET, Owed, RESETS, Run,
     Sack, State, Syns, Tcp, layout, runs_for, wire,

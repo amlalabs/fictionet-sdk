@@ -12,6 +12,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common;
+use crate::common::SendData;
 
 /// `seq::LIMIT` (layers/tcp/src/seq.rs), the lifted sequence ceiling.
 const LIMIT: u64 = 4_611_686_018_427_387_904;

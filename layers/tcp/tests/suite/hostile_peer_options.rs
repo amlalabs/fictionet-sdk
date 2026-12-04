@@ -2,6 +2,7 @@
 //! (audit round 2: O1–O7, plus hostile-segment & PAWS regressions).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_layer_tcp::{
     Arenas, Arrived, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns,
     Tcp, layout, runs_for, wire,

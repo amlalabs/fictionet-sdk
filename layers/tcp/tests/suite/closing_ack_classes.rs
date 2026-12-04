@@ -12,6 +12,7 @@
 //!   reactions (`rr = lossSuffix`, not `[]`).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_layer_tcp::{
     Algorithm, Arenas, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Recovery, Run,
     State, Syns, Tcp, layout, runs_for, wire,

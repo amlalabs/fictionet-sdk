@@ -311,22 +311,47 @@ impl World {
     }
 }
 
-fn tcp_call(n: &mut Node, call: TcpHostCall, data: &[u8], out: &mut [u8]) -> TcpHostAnswer {
+fn tcp_call(n: &mut Node, call: TcpHostCall) -> TcpHostAnswer {
     let now = n.stack.last_now();
-    n.up.tcp.host_call(now, call, data, out)
+    n.up.tcp.host_call(now, call)
 }
 
 fn status(n: &mut Node, name: TcpName) -> TcpState {
-    match tcp_call(n, TcpHostCall::Status { name }, &[], &mut []) {
-        TcpHostAnswer::Status(s) => s,
+    match tcp_call(n, TcpHostCall::Status { name }) {
+        TcpHostAnswer::Status(s) => s.state,
         other => panic!("STATUS answered {other:?}"),
     }
 }
 
+/// SEND of `data`, written in the send room first.
+fn send(n: &mut Node, name: TcpName, data: &[u8]) -> TcpHostAnswer {
+    let (first, second) = n.up.tcp.send_room(name).unwrap_or_default();
+    let a = first.len().min(data.len());
+    first[..a].copy_from_slice(&data[..a]);
+    let b = second.len().min(data.len() - a);
+    second[..b].copy_from_slice(&data[a..a + b]);
+    tcp_call(
+        n,
+        TcpHostCall::SendWritten {
+            name,
+            count: data.len(),
+            urgent: false,
+        },
+    )
+}
+
+/// RECEIVE of every octet ready, read where they lie.
 fn receive(n: &mut Node, name: TcpName) -> Vec<u8> {
-    let mut out = vec![0; TCP_BYTES];
-    match tcp_call(n, TcpHostCall::Receive { name }, &[], &mut out) {
-        TcpHostAnswer::Received(len) => out[..len].to_vec(),
+    let (first, second) = n.up.tcp.readable(name);
+    let got = [first, second].concat();
+    match tcp_call(
+        n,
+        TcpHostCall::ReceiveRead {
+            name,
+            count: got.len(),
+        },
+    ) {
+        TcpHostAnswer::Received(len) => got[..len].to_vec(),
         other => panic!("RECEIVE answered {other:?}"),
     }
 }
@@ -408,8 +433,6 @@ fn open_stack_init_then_tcp_and_udp_through_the_open_api() {
             local_port: 80,
             bound: TcpBound::Any,
         },
-        &[],
-        &mut [],
     ) else {
         panic!("passive OPEN refused");
     };
@@ -423,8 +446,6 @@ fn open_stack_init_then_tcp_and_udp_through_the_open_api() {
             remote_address: Address::v4(b_ip),
             remote_port: 80,
         },
-        &[],
-        &mut [],
     ) else {
         panic!("active OPEN refused");
     };
@@ -435,18 +456,7 @@ fn open_stack_init_then_tcp_and_udp_through_the_open_api() {
 
     // Data each way.
     let request = b"GET / HTTP/1.0\r\n\r\n";
-    assert_eq!(
-        tcp_call(
-            &mut w.a,
-            TcpHostCall::Send {
-                name: client,
-                urgent: false,
-            },
-            request,
-            &mut [],
-        ),
-        TcpHostAnswer::Taken
-    );
+    assert_eq!(send(&mut w.a, client, request), TcpHostAnswer::Taken);
     let mut got = Vec::new();
     w.run_until(|w| {
         got.extend(receive(&mut w.b, server));
@@ -454,18 +464,7 @@ fn open_stack_init_then_tcp_and_udp_through_the_open_api() {
     });
     assert_eq!(got, request);
     let reply: Vec<u8> = (0..3000u32).map(|i| (i * 7) as u8).collect();
-    assert_eq!(
-        tcp_call(
-            &mut w.b,
-            TcpHostCall::Send {
-                name: server,
-                urgent: false,
-            },
-            &reply,
-            &mut [],
-        ),
-        TcpHostAnswer::Taken
-    );
+    assert_eq!(send(&mut w.b, server, &reply), TcpHostAnswer::Taken);
     let mut got = Vec::new();
     w.run_until(|w| {
         got.extend(receive(&mut w.a, client));
@@ -475,19 +474,19 @@ fn open_stack_init_then_tcp_and_udp_through_the_open_api() {
 
     // A closes; B sees the FIN, then closes too.
     assert_eq!(
-        tcp_call(&mut w.a, TcpHostCall::Close { name: client }, &[], &mut []),
+        tcp_call(&mut w.a, TcpHostCall::Close { name: client }),
         TcpHostAnswer::Taken
     );
     w.run_until(|w| status(&mut w.b, server) == TcpState::CloseWait);
     assert_eq!(status(&mut w.a, client), TcpState::FinWait2);
     assert_eq!(
-        tcp_call(&mut w.b, TcpHostCall::Close { name: server }, &[], &mut []),
+        tcp_call(&mut w.b, TcpHostCall::Close { name: server }),
         TcpHostAnswer::Taken
     );
     w.run_until(|w| {
         status(&mut w.a, client) == TcpState::TimeWait
             && matches!(
-                tcp_call(&mut w.b, TcpHostCall::Status { name: server }, &[], &mut []),
+                tcp_call(&mut w.b, TcpHostCall::Status { name: server }),
                 TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist)
             )
     });

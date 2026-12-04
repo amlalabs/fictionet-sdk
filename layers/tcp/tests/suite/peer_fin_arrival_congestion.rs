@@ -40,6 +40,7 @@
 //! holds on every case, and that the false clause is hit.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_layer_tcp::{
     ACK, Algorithm, Arenas, Bound, CWR, Config, Conn, ECE, Ecn, Ends, FIN, Fin, Incarnation,
     Memory, NO_RESET, Owed, RESETS, Recovery, Run, SYN, Sack, State, Syns, Tcp, URG, layout,

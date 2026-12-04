@@ -3,6 +3,7 @@
 //! SYN timers.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_layer_tcp::{
     Arenas, Arrived, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns,
     Tcp, layout, runs_for,
@@ -309,8 +310,6 @@ fn set_timestamp_offer(host: &mut Host, now: u64, enabled: bool) {
                 name,
                 setting: TcpSetting::Timestamps(enabled),
             },
-            &[],
-            &mut [],
         ),
         TcpHostAnswer::Taken,
     );

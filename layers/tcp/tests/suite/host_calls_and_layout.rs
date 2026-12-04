@@ -7,6 +7,7 @@
 //! - Incarnation reuse guards (`reports.pending`, `generation == u64::MAX`, `Reset::Owed`)
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_core::layer::Layer;
 use fictionet_core::{Address, Time};
 use fictionet_interface_streams::over::Ending;
@@ -170,7 +171,6 @@ fn tcp_new_resets_dirty_rows_and_layout_is_overflow_safe() {
 fn host_call_receive_post_close_refusal_leaves_conn_receive_intact() {
     let mut a = make_host(1, 1);
     let mut b = make_host(1, 2);
-    let mut scratch = [0u8; 64];
 
     let TcpHostAnswer::Named(bn) = b.host_call(
         10,
@@ -179,8 +179,6 @@ fn host_call_receive_post_close_refusal_leaves_conn_receive_intact() {
             local_port: 80,
             bound: TcpBound::Any,
         },
-        &[],
-        &mut scratch,
     ) else {
         panic!("listen failed");
     };
@@ -193,16 +191,15 @@ fn host_call_receive_post_close_refusal_leaves_conn_receive_intact() {
             remote_address: Address::v4(B_IP),
             remote_port: 80,
         },
-        &[],
-        &mut scratch,
     ) else {
         panic!("connect failed");
     };
     settle(&mut a, &mut b, 20);
     assert_eq!(
-        a.host_call(20, TcpHostCall::Status { name: an }, &[], &mut scratch),
-        TcpHostAnswer::Status(TcpState::Established)
+        a.host_call(20, TcpHostCall::Status { name: an }),
+        TcpHostAnswer::Status(a.status(an).expect("live"))
     );
+    assert_eq!(a.status(an).expect("live").state, TcpState::Established);
 
     // Apply settings via TcpHostCall::Set (including AckDelayMs clamping).
     assert_eq!(
@@ -212,8 +209,6 @@ fn host_call_receive_post_close_refusal_leaves_conn_receive_intact() {
                 name: an,
                 setting: TcpSetting::AckDelayMs(999),
             },
-            &[],
-            &mut scratch,
         ),
         TcpHostAnswer::Taken
     );
@@ -225,8 +220,6 @@ fn host_call_receive_post_close_refusal_leaves_conn_receive_intact() {
                 name: an,
                 setting: TcpSetting::Nagle(false),
             },
-            &[],
-            &mut scratch,
         ),
         TcpHostAnswer::Taken
     );
@@ -237,8 +230,6 @@ fn host_call_receive_post_close_refusal_leaves_conn_receive_intact() {
                 name: an,
                 setting: TcpSetting::HopLimit(TcpHopLimit::Set(64)),
             },
-            &[],
-            &mut scratch,
         ),
         TcpHostAnswer::Taken
     );
@@ -246,29 +237,30 @@ fn host_call_receive_post_close_refusal_leaves_conn_receive_intact() {
 
     // Local side A closes first (FIN-WAIT-1 -> FIN-WAIT-2), then peer B sends data + FIN.
     assert_eq!(
-        a.host_call(30, TcpHostCall::Close { name: an }, &[], &mut scratch),
+        a.host_call(30, TcpHostCall::Close { name: an }),
         TcpHostAnswer::Taken
     );
     settle(&mut a, &mut b, 30);
     assert_eq!(
-        a.host_call(30, TcpHostCall::Status { name: an }, &[], &mut scratch),
-        TcpHostAnswer::Status(TcpState::FinWait2)
+        a.host_call(30, TcpHostCall::Status { name: an }),
+        TcpHostAnswer::Status(a.status(an).expect("live"))
     );
+    assert_eq!(a.status(an).expect("live").state, TcpState::FinWait2);
 
+    b.send_room(bn).expect("live").0[..5].copy_from_slice(b"hello");
     assert_eq!(
         b.host_call(
             40,
-            TcpHostCall::Send {
+            TcpHostCall::SendWritten {
                 name: bn,
+                count: 5,
                 urgent: false,
             },
-            b"hello",
-            &mut scratch,
         ),
         TcpHostAnswer::Taken
     );
     assert_eq!(
-        b.host_call(40, TcpHostCall::Close { name: bn }, &[], &mut scratch),
+        b.host_call(40, TcpHostCall::Close { name: bn }),
         TcpHostAnswer::Taken
     );
     settle(&mut a, &mut b, 40);
@@ -280,15 +272,28 @@ fn host_call_receive_post_close_refusal_leaves_conn_receive_intact() {
     // Tcp::host_call deliver unread buffered octets in TIME-WAIT before
     // signaling Closing/ConnectionClosing once drained.
     assert_eq!(a.rows[0].receive(), Receive::Ready);
+    let (first, second) = a.readable(an);
+    assert_eq!([first, second].concat(), b"hello");
     assert_eq!(
-        a.host_call(50, TcpHostCall::Receive { name: an }, &[], &mut scratch),
+        a.host_call(
+            50,
+            TcpHostCall::ReceiveRead {
+                name: an,
+                count: 64
+            }
+        ),
         TcpHostAnswer::Received(5)
     );
-    assert_eq!(&scratch[..5], b"hello");
     assert_eq!(a.rows[0].recv_buffer.len, 0);
     assert_eq!(a.rows[0].receive(), Receive::Closing);
     assert_eq!(
-        a.host_call(51, TcpHostCall::Receive { name: an }, &[], &mut scratch),
+        a.host_call(
+            51,
+            TcpHostCall::ReceiveRead {
+                name: an,
+                count: 64
+            }
+        ),
         TcpHostAnswer::Refused(TcpError::ConnectionClosing)
     );
 }
@@ -353,7 +358,7 @@ fn stream_in_place_and_calls_guard_closed_and_over_receive() {
         Called::Taken
     ));
     assert!(InPlace::status(&b, &bn).is_none());
-    assert_eq!(b.readable(&bn), (&[][..], &[][..]));
+    assert_eq!(InPlace::readable(&b, &bn), (&[][..], &[][..]));
     assert!(b.writable_front_mut(&bn).is_none());
     assert!(matches!(
         Calls::call(&mut b, Time(40), &bn, Call::Close),
@@ -411,7 +416,10 @@ fn owed_reset_preserves_tos_and_hop_limit_and_reuse_guards_reports() {
 
     a.rows[0].set_tos(0x28);
     assert!(a.rows[0].set_hop_limit(Some(42)));
-    assert!(matches!(a.call(30, &an, &Call::Abort), Called::Taken));
+    assert_eq!(
+        a.host_call(30, TcpHostCall::Abort { name: an }),
+        TcpHostAnswer::Taken
+    );
     let hdr = a.prepare(30).expect("abort reset prepared");
     assert_eq!(hdr.requested.tos, 0x28);
     assert_eq!(hdr.requested.hop_limit, Some(42));
@@ -419,7 +427,6 @@ fn owed_reset_preserves_tos_and_hop_limit_and_reuse_guards_reports() {
     a.emit(30, &mut wire[..hdr.len]);
 
     // Pending report blocks slot reuse via host_call until drained by pull.
-    let mut scratch = [0u8; 64];
     a.rows[0].reports.close = CloseReport::Aborted;
     a.rows[0].reports.pending = true;
     a.reports_owed = true;
@@ -431,8 +438,6 @@ fn owed_reset_preserves_tos_and_hop_limit_and_reuse_guards_reports() {
                 local_port: 81,
                 bound: TcpBound::Any,
             },
-            &[],
-            &mut scratch,
         ),
         TcpHostAnswer::Refused(TcpError::InsufficientResources)
     );
@@ -447,8 +452,6 @@ fn owed_reset_preserves_tos_and_hop_limit_and_reuse_guards_reports() {
                 local_port: 81,
                 bound: TcpBound::Any,
             },
-            &[],
-            &mut scratch,
         ),
         TcpHostAnswer::Named(_)
     ));

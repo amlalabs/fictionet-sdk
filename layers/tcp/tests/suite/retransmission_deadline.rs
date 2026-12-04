@@ -10,6 +10,7 @@
 //! flight).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_layer_tcp::{
     ACK, Arenas, Config, Conn, ECE, Ecn, Ends, Fin, Memory, NO_RESET, Owed, RESETS, Run, SYN,
     State, Syns, Tcp, layout, runs_for, wire,

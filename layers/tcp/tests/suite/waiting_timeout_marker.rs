@@ -2,6 +2,7 @@
 //! window as reduced. A later ECN-Echo for it does not request CWR.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_core::layer::Layer;
 use fictionet_layer_tcp::{
     ACK, Arenas, Bound, CWR, Config, Conn, ECE, Ecn, Ends, FAR, FirstHandoff, Memory, NO_RESET,

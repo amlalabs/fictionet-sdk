@@ -73,8 +73,6 @@ fn own_run(dir: &Path) {
             local_port: 80,
             bound: TcpBound::Any,
         },
-        &[],
-        &mut [],
     ) else {
         panic!("listen")
     };
@@ -87,8 +85,6 @@ fn own_run(dir: &Path) {
             remote_address: Address::V4(b.to_be_bytes()),
             remote_port: 80,
         },
-        &[],
-        &mut [],
     ) else {
         panic!("connect")
     };
@@ -106,8 +102,13 @@ fn own_run(dir: &Path) {
         y.tick(now);
         while moved(&mut x, &mut y, now) | moved(&mut y, &mut x, now) {}
     }
-    let mut got = [0; 64];
-    let r = y.host_call(400, TcpHostCall::Receive { name: ny }, &[], &mut got);
+    let r = y.host_call(
+        400,
+        TcpHostCall::ReceiveRead {
+            name: ny,
+            count: 64,
+        },
+    );
     assert_eq!(r, TcpHostAnswer::Received(13));
     let _ = x.rows[0].close();
     for now in 400..800 {

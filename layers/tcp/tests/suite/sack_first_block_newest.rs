@@ -12,6 +12,7 @@
     unused_imports
 )]
 
+use crate::common::Opens;
 use fictionet_layer_tcp::{
     Arenas, Arrived, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns,
     Tcp, layout, runs_for, wire,

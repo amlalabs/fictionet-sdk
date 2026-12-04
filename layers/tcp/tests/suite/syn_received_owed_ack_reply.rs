@@ -9,6 +9,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common;
+use crate::common::Opens;
 
 use common::*;
 use fictionet_layer_tcp::{Ends, State, Syns};

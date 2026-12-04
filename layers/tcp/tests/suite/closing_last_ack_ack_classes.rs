@@ -47,6 +47,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common;
+use crate::common::Opens;
 
 use common::*;
 use fictionet_layer_tcp::{Recovery, Stamps, State, Syns, wire};
@@ -862,7 +863,6 @@ fn class_d_ece_cut_at_one_smss_holds_the_timer() {
 fn closing_at_iss(ecn: bool, after_rto: bool) -> (Host, u64, u32, u64) {
     use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, TcpName};
     let mut b = made(4096, 9);
-    let mut out = [0u8; 0];
     let name = match b.host_call(
         0,
         TcpHostCall::OpenPassive {
@@ -870,8 +870,6 @@ fn closing_at_iss(ecn: bool, after_rto: bool) -> (Host, u64, u32, u64) {
             local_port: 80,
             bound: TcpBound::Any,
         },
-        &[],
-        &mut out,
     ) {
         TcpHostAnswer::Named(n) => n,
         other => panic!("{other:?}"),
@@ -889,8 +887,6 @@ fn closing_at_iss(ecn: bool, after_rto: bool) -> (Host, u64, u32, u64) {
                 generation: name.generation,
             },
         },
-        &[],
-        &mut out,
     );
     let _ = drain(&mut b, 10);
     let _ = b.take(

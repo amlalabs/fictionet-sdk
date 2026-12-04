@@ -5,6 +5,7 @@
 //! progress or ends when the RFCs say it must.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_layer_tcp::{
     ACK, Arenas, Built, Config, Conn, Ends, FAR, Memory, NO_RESET, Owed, Plan, Prepared, RESETS,
     Recovery, Run, Stamps, State, Syns, Tcp, layout, runs_for,

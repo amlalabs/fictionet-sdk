@@ -1,6 +1,7 @@
 //! Receive-side checks against RFC 9293, RFC 2018, RFC 3168 and RFC 7323.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_layer_tcp::{
     Arenas, Bound, Config, Conn, Ecn, Ends, Memory, NO_RESET, Owed, RESETS, Run, Sack, Scaling,
     State, Syns, Tcp, layout, runs_for,

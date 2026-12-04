@@ -7,6 +7,7 @@
 //! peer's block straddled SND.UNA and the resend skipped past it.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_layer_tcp::{
     ACK, Algorithm, Arenas, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Recovery, Run,
     Sack, State, Syns, Tcp, layout, runs_for, wire,

@@ -195,6 +195,30 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
         &mut self.storage.as_mut()[at..end]
     }
 
+    /// The free room after the octets held, in the one or two runs it
+    /// lies in: from the end of the octets to the end of the storage,
+    /// then, when the room wraps, from the start of the storage. `None`
+    /// when there is no room.
+    #[inline]
+    pub fn free_runs_mut(&mut self) -> Option<(&mut [u8], &mut [u8])> {
+        let capacity = self.storage.as_ref().len();
+        let room = capacity - self.len;
+        if room == 0 {
+            return None;
+        }
+        let at = wrap(self.start + self.len, capacity);
+        let (head, tail) = self.storage.as_mut().split_at_mut(at);
+        let after = capacity - at;
+        if room <= after {
+            let (first, _) = tail.split_at_mut(room);
+            let (second, _) = head.split_at_mut(0);
+            Some((first, second))
+        } else {
+            let (second, _) = head.split_at_mut(room - after);
+            Some((tail, second))
+        }
+    }
+
     /// Speculatively copies `data` into the free room past `start + len`
     /// while folding it into `sum`, without advancing `len`.
     ///

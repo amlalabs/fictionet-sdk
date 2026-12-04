@@ -39,6 +39,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common;
+use crate::common::Opens;
 
 use common::*;
 use fictionet_core::layer::Layer;

@@ -18,6 +18,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common;
+use crate::common::Opens;
+use crate::common::SendData;
 
 use common::*;
 use fictionet_layer_tcp::{
@@ -876,6 +878,7 @@ fn time_wait_takes_a_new_syn() {
         run(&mut a, &mut b, 3, &mut w);
         assert_eq!(b.rows[0].incarnation.state, State::TimeWait, "{}", w.tag);
         let old_max = b.rows[0].incarnation.send.max;
+        drain_reports(&mut a);
         a.connect(0, ends(), 10).unwrap();
         options(&o, &mut a);
         w.memo = [Memo::default(), Memo::default()];

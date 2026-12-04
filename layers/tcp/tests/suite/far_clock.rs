@@ -4,6 +4,7 @@
 //! `probe_since = FAR`, which reads as "no probe running".
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_layer_tcp::{
     ACK, Arenas, Bound, Config, Conn, Ends, FAR, Memory, NO_RESET, Owed, RESETS, Run, State, Syns,
     Tcp, layout, wire,

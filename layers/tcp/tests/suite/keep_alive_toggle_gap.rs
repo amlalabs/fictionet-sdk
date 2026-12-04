@@ -11,6 +11,7 @@
 //! toggle keeps it and the RTO wait.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::Opens;
 use fictionet_layer_tcp::{
     Arenas, Config, Conn, Ends, KeepAlive, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,
     layout,
