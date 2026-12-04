@@ -1,5 +1,5 @@
 import DnsEngine.Lemmas.Responder.AnswerAll
-import DnsEngine.Lemmas.Responder.Store
+import DnsEngine.Lemmas.Responder.Store.Good
 
 /-! # The replies to octets that do not decode, against `AnswerServes`
 

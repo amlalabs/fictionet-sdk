@@ -1,7 +1,7 @@
 import FictionetEngineDns
 import Queue
 import DnsEngine.Effect.Config
-import DnsEngine.Effect.Retry
+import DnsEngine.Effect.Retry.Route
 import DnsEngine.Effect.Cancel
 
 /-! # The rewrites of a lookup the reply step makes, one spec per function

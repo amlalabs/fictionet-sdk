@@ -1,6 +1,6 @@
 import FictionetEngineDns
 import Queue
-import DnsEngine.Effect.Retry
+import DnsEngine.Effect.Retry.Route
 import DnsEngine.Effect.TakeReply.Retry
 import Dns.Facts.ProtoSpec
 import Dns.Spec.Resolver

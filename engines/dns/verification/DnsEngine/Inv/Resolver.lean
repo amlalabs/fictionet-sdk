@@ -1,7 +1,7 @@
 import FictionetEngineDns
 import Queue
 import DnsEngine.Inv.Resolver.Run
-import DnsEngine.Effect.Retry
+import DnsEngine.Effect.Retry.Route
 
 /-! # The resolver's run invariant
 

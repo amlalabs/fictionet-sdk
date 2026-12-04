@@ -1,4 +1,4 @@
-import DnsEngine.Top.Resolver
+import DnsEngine.Inv.Resolver
 import DnsEngine.Effect.Cancel
 
 /-! # The lookup table's slots

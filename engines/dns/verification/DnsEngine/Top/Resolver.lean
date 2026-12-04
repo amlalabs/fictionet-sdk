@@ -1,4 +1,4 @@
-import DnsEngine.Step.Resolver.Step
+import DnsEngine.Top.Resolver.Step
 import DnsEngine.Effect.Config
 
 /-! # The DNS resolver meets the RFCs over every run

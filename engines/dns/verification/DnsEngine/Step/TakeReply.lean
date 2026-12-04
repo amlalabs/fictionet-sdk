@@ -3,7 +3,7 @@ import Queue
 import Dns.Facts.ProtoSpec
 import Dns.Spec.Resolver
 import Dns.Facts.ProtoSpec
-import DnsEngine.Effect.Retry
+import DnsEngine.Effect.Retry.Route
 import DnsEngine.Effect.Reply.Lookup
 import DnsEngine.Effect.TakeReply.Header
 import DnsEngine.Effect.TakeReply.Retry

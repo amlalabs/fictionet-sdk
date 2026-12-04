@@ -1,4 +1,4 @@
-import DnsEngine.Top.Resolver.LogCall
+import DnsEngine.Top.Resolver.LogCall.Calls
 import DnsEngine.Top.Resolver.Replies
 
 /-! # Every lookup of every run keeps the log rules

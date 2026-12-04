@@ -1,4 +1,5 @@
-import DnsEngine.Lemmas.Responder.Lookup.Built
+import DnsEngine.Lemmas.Responder.Lookup
+import DnsEngine.Lemmas.Responder.Lookup.Built.Follow
 import DnsEngine.Lemmas.Responder.Undecoded
 
 /-! # From a complete answer to `AnswerServes`

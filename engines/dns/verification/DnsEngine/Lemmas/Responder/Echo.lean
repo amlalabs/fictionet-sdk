@@ -1,4 +1,6 @@
-import DnsEngine.Lemmas.Responder.Bare
+import DnsEngine.Lemmas.Responder.Query
+import DnsEngine.Lemmas.Responder.Lift
+import DnsEngine.Effect.Responder.Error
 import DnsEncFlat
 import DnsNameRun
 

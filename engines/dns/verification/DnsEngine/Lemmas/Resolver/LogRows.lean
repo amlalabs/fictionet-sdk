@@ -1,4 +1,5 @@
 import DnsEngine.Inv.Resolver.Log
+import DnsEngine.Lemmas.Resolver.TickHelpers
 
 /-! # What one send and one reply do to a lookup's row
 

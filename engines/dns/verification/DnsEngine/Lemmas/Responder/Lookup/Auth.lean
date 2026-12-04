@@ -1,5 +1,6 @@
-import DnsEngine.Step.Responder.Lookup.Aa
-import DnsEngine.Step.Responder.Lookup.AbsentDone
+import DnsEngine.Lemmas.Responder.Lookup.Sets.AWalk2
+import DnsEngine.Lemmas.Responder.Lookup.Misc.Ttl
+import DnsEngine.Lemmas.Responder.Lookup.Chain.Next
 
 /-! # The authority section of a complete answer (RFC 2308 3, RFC 1034 4.3.2 step 3b)
 

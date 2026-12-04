@@ -1,3 +1,4 @@
+import DnsEngine.Lemmas.Responder.Bare
 import DnsEngine.Lemmas.Responder.Echoed
 
 /-! # `Server::answer`'s branches put together

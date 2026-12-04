@@ -1,6 +1,6 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Config
-import DnsEngine.Effect.Retry
+import DnsEngine.Effect.Retry.Route
 import DnsEngine.Effect.Cancel
 import DnsEngine.Effect.TakeReply.Retry
 

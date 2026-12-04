@@ -1,5 +1,5 @@
 import DnsEngine.Lemmas.Responder.Lookup.Send
-import DnsEngine.Lemmas.Responder.Lookup.Negative
+import DnsEngine.Lemmas.Responder.Lookup.Negative.Walk
 
 /-! # The reply's RRSets: what the additional section's guards refuse
 

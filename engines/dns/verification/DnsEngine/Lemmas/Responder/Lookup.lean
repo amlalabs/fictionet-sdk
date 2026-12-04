@@ -1,4 +1,5 @@
-import DnsEngine.Lemmas.Responder.Lookup.Frame
+import DnsEngine.Lemmas.Responder.AnswerAll
+import DnsEngine.Lemmas.Responder.Lookup.Frame.Follow
 
 /-! # The zone lookup's replies, against `AnswerServes`
 

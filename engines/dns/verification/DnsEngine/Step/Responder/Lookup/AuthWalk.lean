@@ -1,4 +1,5 @@
 import DnsEngine.Lemmas.Responder.Lookup.Auth
+import DnsEngine.Lemmas.Responder.Lookup.AbsentDoneBase
 
 /-! # The required authority of a complete answer (RFC 2308 3, RFC 1034 4.3.2 step 3b)
 
