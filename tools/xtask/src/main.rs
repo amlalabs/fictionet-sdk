@@ -1,7 +1,8 @@
 //! The SDK's build driver. `cargo xtask aeneas` translates crates to Lean
 //! with Charon and Aeneas, `cargo xtask verify` runs every check of the
 //! workspace at once (formatting, Clippy, the tests, the Lean build with its
-//! acceptance files and release theorems, the forbidden lines and the Lean sources), `cargo xtask rfc-quotes` checks the specs'
+//! acceptance files and release theorems, the forbidden lines and the Lean sources), `cargo xtask update-pin` sets RFC acceptance pins
+//! again for a reason that fits what changed, `cargo xtask rfc-quotes` checks the specs'
 //! RFC quotes against the vendored RFC texts, `cargo xtask lemmas` searches the
 //! declarations of the built Lean modules, `cargo xtask difftest` runs the
 //! differential tests of the TCP/IP stack, `cargo xtask clause-traces`
@@ -25,6 +26,7 @@ mod difftest;
 mod lemmas;
 mod libraries;
 mod lint;
+mod pins;
 mod proofs;
 mod pz;
 mod rfc_quotes;
@@ -53,13 +55,14 @@ fn run() -> io::Result<()> {
         None | Some("--help" | "-h") => help(),
         Some("aeneas") => aeneas_command(root, arguments),
         Some("verify") => verify::command(root, arguments),
+        Some("update-pin") => pins::command(root, arguments),
         Some("rfc-quotes") => rfc_quotes::command(root, arguments),
         Some("lemmas") => lemmas::command(root, arguments),
         Some("lint") => lint::command(root, arguments),
         Some("difftest") => difftest::command(root, arguments),
         Some("clause-traces") => clause_traces::command(root, arguments),
         _ => Err(Error::other(
-            "expected aeneas, verify, rfc-quotes, lemmas, lint, difftest or clause-traces; use --help for usage",
+            "expected aeneas, verify, update-pin, rfc-quotes, lemmas, lint, difftest or clause-traces; use --help for usage",
         )),
     }
 }
@@ -116,8 +119,9 @@ fn target() -> io::Result<PathBuf> {
 fn help() -> io::Result<()> {
     writeln!(
         io::stdout().lock(),
-        "{USAGE}\n{}\n{}\n{}\n{}\n{}",
+        "{USAGE}\n{}\n{}\n{}\n{}\n{}\n{}",
         verify::USAGE,
+        pins::USAGE,
         lemmas::USAGE,
         lint::USAGE,
         difftest::USAGE,

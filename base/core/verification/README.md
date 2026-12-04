@@ -209,15 +209,21 @@ cache. To check one by hand: `lake build <lib>Acceptance`.
    library:
 
    ```lean
+   input_file protoUdpAcceptancePins where
+     path := "protocols/udp/verification/ProtoUdpAcceptance.pins"
+     text := true
+
    @[default_target] lean_lib protoUdpAcceptance where
      srcDir := "protocols/udp/verification"
      roots := #[`ProtoUdpAcceptance]
-     needs := #[libraries]
+     needs := #[libraries, protoUdpAcceptancePins]
    ```
 
-   `needs := #[libraries]` writes `.lake/build/libraries.json`, which the
-   checker reads to place each module in its library, before the file is
-   checked.
+   `libraries` writes `.lake/build/libraries.json`, which the checker reads
+   to place each module in its library, before the file is checked.
+   `ProtoUdpAcceptance.pins` is the file's pin manifest (item 6 below);
+   start it as an empty file. Needing it as an input file checks the
+   acceptance file again whenever it changes.
 2. Write `<Lib>Acceptance.lean`: `import RfcAcceptance`, the modules
    holding the top theorems, then one `#rfc_acceptance` per top theorem and
    one `#rfc_coverage`:
@@ -294,23 +300,37 @@ definitions). Its report gives every entry and lists, as "not listed", the
 proposition-valued definitions of `M₁, M₂` the listing leaves out, so a gap
 is never hidden. A `not covered` rule is reported, not refused.
 
-6. **The pin.** `n` is the hash of the statement and of the meaning of
-   everything it depends on outside the generated translation, Aeneas's
-   library and Lean's core: the RFC specs and core's forms. A definition
-   counts by its type and value, an inductive type by its type and its
-   constructors' types, a theorem by its statement only (a proof changes no
-   meaning). If an RFC spec, a core form or the statement changes under an
-   accepted theorem, the test fails until the pin is set to the new hash,
-   in a commit that says why. Write `(pin := 0)` the first time; the
-   refusal prints the hash to pin. The candidate runner lists every commit
-   that changes a pin, so a pin change is always seen by the owner.
+6. **The pin.** `n` is the hash of the theorem's section in the file's pin
+   manifest, `<Lib>Acceptance.pins` beside it, and the section must be the
+   current one: the statement, and every constant it depends on outside
+   the generated translation, Aeneas's library and Lean's core (the RFC
+   specs and core's forms), each with the module that declares it and the
+   hash of its meaning. A definition counts by its type and value, an
+   inductive type by its type and its constructors' types, a theorem by its
+   statement only (a proof changes no meaning). If an RFC spec, a core form
+   or the statement changes under an accepted theorem, the test fails and
+   names each constant that changed (`changed spec Udp.decodeHeader
+   (UdpProtoSpec)`), until the pin is set again with
+
+   ```sh
+   cargo xtask update-pin <theorem|library>... --reason <ruling:#N|refactor|native>
+   ```
+
+   It builds, checks that the reason fits each change since the recorded
+   section (`ruling:#N`, an owner ruling in issue N, fits any change;
+   `native`, a fix of the Rust, refuses a change to an RFC spec constant;
+   `refactor` refuses that and a change to the statement; a pin with no
+   section to compare with needs a ruling), then writes the pins and the
+   manifest and commits them with what changed in the message. Write
+   `(pin := 0)` the first time; any reason then sets the new pin.
 
 On success each command prints an info message; put it under
 `#guard_msgs` only where the file wants to pin it. While writing `w` and
 `r`, the elaborator's message in the refusal shows the goal.
 
 `CoreAcceptance.lean` in this folder shows one theorem that passes and one
-refused for each of checks 1 to 5, one refused by a stale pin, and both outcomes of `#rfc_coverage`.
+refused for each of checks 1 to 5, one refused by a stale pin with the
+constant that changed, and both outcomes of `#rfc_coverage`.
 
 ## The shape of a top theorem
 

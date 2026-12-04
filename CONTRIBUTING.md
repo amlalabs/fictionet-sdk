@@ -22,6 +22,11 @@ not in verify is not a check: add it there, or delete it.
 While working, `lake build <library>`, `lake build +<Module>` and `cargo test
 -p <package>` check one part.
 
+An RFC acceptance pin that no longer matches names the constants that
+changed. `cargo xtask update-pin <theorem|library>... --reason
+<ruling:#N|refactor|native>` sets it again when the reason fits the change,
+and commits it (see `base/core/verification/README.md`, "The pin").
+
 ## Lints
 
 Every crate takes the workspace lints with `[lints] workspace = true` in its

@@ -1,5 +1,6 @@
 import Lean
 import RfcTags
+import RfcPins
 
 /-! # The RFC acceptance test
 
@@ -48,14 +49,17 @@ write one.
    whole tree, by `cargo xtask verify`, every run.
 
 Then **the pin** (`(pin := n)`, after the four arguments above): `n` must be
-the hash of the statement and of the meaning of everything it depends on
+the hash of the theorem's section in the acceptance file's manifest,
+`<Module>.pins` beside it (`RfcPins.lean`), and that section must be the
+current one: the statement and the meaning of everything it depends on
 outside the generated translation, Aeneas's library and Lean's core (the
-RFC specs, core's forms): a definition by its type and value, an inductive
-type by its type and its constructors' types, a theorem by its statement
-alone, since a proof changes no meaning. An RFC spec, a core form or the
-statement changing under an accepted theorem fails it until the pin is set
-again, in a commit that says why. The refusal and the report print the
-current hash. The translation is left out: `cargo xtask aeneas --check`
+RFC specs, core's forms), each constant with where it lives and the hash of
+its meaning: a definition by its type and value, an inductive type by its
+type and its constructors' types, a theorem by its statement alone, since a
+proof changes no meaning. An RFC spec, a core form or the statement
+changing under an accepted theorem fails it, naming each constant that
+changed, until `cargo xtask update-pin` sets the pin again for a reason that
+fits the change. The translation is left out: `cargo xtask aeneas --check`
 ties it to the Rust.
 
 `#rfc_coverage (spec := M₁, M₂) rule => t ... rule => not covered` checks
@@ -480,15 +484,28 @@ partial def pinClosure (ctx : Context) (todo : List Name) (seen : NameSet) : Cor
       | _ => pure ()
       pinClosure ctx (used ++ rest) (seen.insert c)
 
-/-- The pin of a statement: a hash of the statement and of the meaning of
-everything it depends on outside the translation and the libraries (the RFC
-specs, core's forms), by name. -/
-def pinOf (ctx : Context) (type : Expr) : CoreM UInt64 := do
+/-- The hash of what a constant means. -/
+def meaningHash (env : Environment) (c : Name) : UInt64 :=
+  (meaning env c).foldl (fun h e => mixHash h e.hash) 7
+
+/-- How a pin's manifest names where a constant lives. -/
+def pinGroup : Source → String
+  | .rfc _ => "spec"
+  | .framework => "framework"
+  | .own => "own"
+  | _ => "other"
+
+/-- The section of a statement in its manifest (`RfcPins.lean`): the
+statement, and every constant it depends on outside the translation and the
+libraries (the RFC specs, core's forms), by name. -/
+def pinSection (ctx : Context) (thm : Name) (type : Expr) : CoreM RfcPins.Section := do
   let names := (← pinClosure ctx type.getUsedConstants.toList {}).toList.toArray.qsort Name.lt
   let env ← getEnv
-  return names.foldl (fun h c =>
-    (meaning env c).foldl (fun h e => mixHash h e.hash) (mixHash h (hash c.toString)))
-    (mixHash 7 type.hash)
+  let entries ← names.mapM fun c => do
+    return { group := pinGroup (← constSource ctx c),
+             module := ((moduleOf env c).getD env.mainModule).toString,
+             constant := c.toString, hash := meaningHash env c : RfcPins.Entry }
+  return { name := thm.toString, statement := type.hash, entries }
 
 syntax (name := rfcAcceptance) "#rfc_acceptance " ident
   ppIndent(ppLine "(" &"witness" " := " term ")")
@@ -563,11 +580,21 @@ syntax (name := rfcAcceptance) "#rfc_acceptance " ident
   unless dishonest.isEmpty do
     fail "5 (proved honestly)" ("\n".intercalate dishonest.toList)
   -- The pin: the statement and what it depends on mean what they meant when
-  -- the test was set.
-  let pin ← liftCoreM <| pinOf ctx type
-  unless pin.toNat == pinned.getNat do
-    fail "pin (the statement and the RFC spec it names are unchanged)"
-      s!"the statement, an RFC spec or a core form it depends on changed: pin {pin}, pinned {pinned.getNat}. If the change is meant, set (pin := {pin}) in a commit that says why."
+  -- the pin was set, as its manifest records.
+  let current ← liftCoreM <| pinSection ctx thm type
+  let pin := current.pin
+  let file : System.FilePath := ← getFileName
+  let recorded ← RfcPins.recorded (RfcPins.manifestOf file) thm.toString
+  unless pin.toNat == pinned.getNat && recorded == some current do
+    let finding := RfcPins.examine pinned.getNat.toUInt64 recorded current
+    if let some folder ← RfcPins.recordFolder then
+      let some start := pinned.raw.getPos? | throwError "#rfc_acceptance: the pin has no position"
+      let some stop := pinned.raw.getTailPos? | throwError "#rfc_acceptance: the pin has no position"
+      RfcPins.record folder (← real file) start.byteIdx stop.byteIdx pinned.getNat.toUInt64 current finding
+    fail "pin (the statement and what it depends on are unchanged)"
+      s!"pin {pin}, pinned {pinned.getNat}, against {(RfcPins.manifestOf file).fileName.getD ""}:\n\
+        {"\n".intercalate finding.lines.toList}\n\
+        If the change is meant, run `cargo xtask update-pin {thm} --reason <ruling:#N|refactor|native>`."
   acceptedRef.modify (·.insert thm)
   let names (xs : Array Name) : String :=
     if xs.isEmpty then "none" else ", ".intercalate (xs.toList.map toString)

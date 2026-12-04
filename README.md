@@ -34,6 +34,9 @@ lake build <library>
 lake build +<Module>
 cargo test -p <package>
 
+# Set RFC acceptance pins again, for a reason that fits what changed
+cargo xtask update-pin <theorem|library>... --reason <ruling:#N|refactor|native>
+
 # Regenerate the Rust-to-Lean translations after a Rust change
 CARGO_TARGET_DIR=<dir> cargo xtask aeneas [<crate>...]
 ```
