@@ -1,16 +1,16 @@
 import RfcAcceptance
 import Queue
-import DnsEngineConfig
-import DnsEngineNames
-import DnsEngineReply
-import DnsEngineReplyLookup
-import DnsEngineTakeReply
-import DnsEngineRetry
-import DnsEngineIdle
-import DnsResponderNames
-import DnsResponderUdp
-import DnsQueryWire
-import DnsResponderOverflow
+import DnsEngine.Effect.Config
+import DnsEngine.Effect.Names
+import DnsEngine.Effect.Reply
+import DnsEngine.Effect.Reply.Lookup
+import DnsEngine.Step.TakeReply
+import DnsEngine.Effect.Retry
+import DnsEngine.Effect.Idle
+import DnsEngine.Effect.Responder.Names
+import DnsEngine.Effect.Responder.Udp
+import DnsEngine.Effect.QueryWire
+import DnsEngine.Effect.Responder.Overflow
 
 /-! # DNS engine: the RFC acceptance test
 
