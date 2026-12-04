@@ -69,37 +69,15 @@ theorem Inv2.later {m : Nat} {tr : List (LEv S)}
     intro xs hxs hh d
     unfold recordOfServer
     rw [qsends_noq _ _ _ xs (hn xs hxs), qsends_noq _ _ _ xs (hn xs hxs)]
-  refine {
-    slots := h.slots,
-    handles := h.handles,
-    begun := h.begun,
-    servers := h.servers,
-    queries := h.queries,
-    clock := (fun e he t' ht' => ?_),
-    backoff := (fun xs hxs hh d => ?_),
-    armed := (fun xs hxs p hp j hj hjc t0 ht0 => ?_),
-    counted := (fun xs hxs p hp j hj hjc => ?_),
-    strays := (fun xs hxs p hp d' hd => ?_),
-    sendsCap := h.sendsCap,
-    capped := (fun xs hxs hh d hnl => ?_),
-    worked := (fun xs hxs p hp => ?_),
-    workCap := (fun xs hxs hh hnl => ?_),
-    rowsGood := h.rowsGood,
-    countedGe := (fun xs hxs p hp j hj hjc => ?_),
-    optOk := h.optOk,
-    fails := (fun xs hxs hh why hm => ?_),
-    keysOk := h.keysOk,
-    tcpGe := h.tcpGe }
-  · have := h.clock e he t' ht'; simp only; omega
-  · simp only; rw [hrec xs hxs]; exact h.backoff xs hxs hh d
-  · simp only at ht0; rw [hrec xs hxs] at ht0; exact h.armed xs hxs p hp j hj hjc t0 ht0
-  · simp only; rw [hrec xs hxs]; exact h.counted xs hxs p hp j hj hjc
-  · simp only; rw [hrec xs hxs]; exact h.strays xs hxs p hp d' hd
-  · simp only; rw [hrec xs hxs]; exact h.capped xs hxs hh d hnl
-  · exact h.worked xs hxs p hp
-  · exact h.workCap xs hxs hh hnl
-  · simp only; rw [hrec xs hxs]; exact h.countedGe xs hxs p hp j hj hjc
-  · exact (h.fails xs hxs hh why hm).mono ht
+  refine inv2_frame h [.dns .now] (by inv2_same) (fun f hf => ?_)
+  cases f with
+  | backoff => intro xs hxs hh d; simp only [Inv2Fld.holds]; rw [hrec xs hxs]; exact h.backoff xs hxs hh d
+  | armed => intro xs hxs p hp j hj hjc t0 ht0; simp only [Inv2Fld.holds] at ht0; rw [hrec xs hxs] at ht0; exact h.armed xs hxs p hp j hj hjc t0 ht0
+  | counted => intro xs hxs p hp j hj hjc; simp only [Inv2Fld.holds]; rw [hrec xs hxs]; exact h.counted xs hxs p hp j hj hjc
+  | strays => intro xs hxs p hp d' hd; simp only [Inv2Fld.holds]; rw [hrec xs hxs]; exact h.strays xs hxs p hp d' hd
+  | capped => intro xs hxs hh d hnl; simp only [Inv2Fld.holds]; rw [hrec xs hxs]; exact h.capped xs hxs hh d hnl
+  | countedGe => intro xs hxs p hp j hj hjc; simp only [Inv2Fld.holds]; rw [hrec xs hxs]; exact h.countedGe xs hxs p hp j hj hjc
+  | _ => simp [Inv2Fld.Touched, Inv2Fld.reads] at hf
 
 theorem expire_J {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ : Usize) (h : J m tr s) (hat : at_.val < s.lookups.count.val)

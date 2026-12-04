@@ -196,46 +196,37 @@ theorem new_K (cfg : Config P X) (s0 : Dns L S A C Q P X) (m : Nat)
   have hfl : ∀ xs, QueueProofs.Holds s0.output xs → ∀ hh why, Queued.Failed hh why ∈ xs →
       FailReason s0.config ([] : List (LEv S)) hh why s0.now.val := by
     intro xs hxs hh why hm; rw [hnil xs hxs] at hm; cases hm
-  refine ⟨{
-    slots := hok,
-    handles := ?_,
-    begun := ?_,
-    servers := ?_,
-    queries := ?_,
-    clock := ?_,
-    backoff := ?_,
-    armed := ?_,
-    counted := ?_,
-    strays := ?_,
-    sendsCap := ?_,
-    capped := ?_,
-    worked := ?_,
-    workCap := ?_,
-    rowsGood := (fun p hp => absurd hp (hno p)),
-    countedGe := (fun xs hxs p hp => absurd hp (hno p)),
-    optOk := (fun xs hxs p hp => absurd hp (hno p)),
-    fails := hfl,
-    keysOk := hkeys,
-    tcpGe := (fun xs hxs p hp => absurd hp (hno p)) }, _, hq⟩
-  · rw [hlive]; exact List.Pairwise.nil
-  · intro p hp; rw [hlive] at hp; cases hp
-  · intro p hp; rw [hlive] at hp; cases hp
-  · intro xs hxs _ _ _ _ _ hm; rw [hnil xs hxs] at hm; cases hm
-  · intro e he; cases he
-  · intro xs hxs h d
+  refine ⟨Inv2.ofFields (fun f => ?_), _, hq⟩
+  cases f with
+  | slots => exact hok
+  | handles => dsimp only [Inv2Fld.holds]; rw [hlive]; exact List.Pairwise.nil
+  | begun => intro p hp; rw [hlive] at hp; cases hp
+  | servers => intro p hp; rw [hlive] at hp; cases hp
+  | queries => intro xs hxs _ _ _ _ _ hm; rw [hnil xs hxs] at hm; cases hm
+  | clock => intro e he; cases he
+  | backoff =>
+    intro xs hxs h d
     rw [hnil xs hxs]
     intro k t hk; simp [recordOfServer, lifeOf] at hk
-  · intro xs hxs p hp; rw [hlive] at hp; cases hp
-  · intro xs hxs p hp; rw [hlive] at hp; cases hp
-  · intro xs hxs p hp; rw [hlive] at hp; cases hp
-  · intro p hp; rw [hlive] at hp; cases hp
-  · intro xs hxs h d _
+  | armed => intro xs hxs p hp; rw [hlive] at hp; cases hp
+  | counted => intro xs hxs p hp; rw [hlive] at hp; cases hp
+  | strays => intro xs hxs p hp; rw [hlive] at hp; cases hp
+  | sendsCap => intro p hp; rw [hlive] at hp; cases hp
+  | capped =>
+    intro xs hxs h d _
     rw [hnil xs hxs]
     simp [recordOfServer, lifeOf]
-  · intro xs hxs p hp; rw [hlive] at hp; cases hp
-  · intro xs hxs h _
+  | worked => intro xs hxs p hp; rw [hlive] at hp; cases hp
+  | workCap =>
+    intro xs hxs h _
     rw [hnil xs hxs]
     simp [workOf, lifeOf]
+  | rowsGood => exact fun p hp => absurd hp (hno p)
+  | countedGe => exact fun xs hxs p hp => absurd hp (hno p)
+  | optOk => exact fun xs hxs p hp => absurd hp (hno p)
+  | fails => exact hfl
+  | keysOk => exact hkeys
+  | tcpGe => exact fun xs hxs p hp => absurd hp (hno p)
 
 /-- What the first `n` calls showed of the lookups, in order. -/
 noncomputable def logOf (inst : message.Octets B)

@@ -87,107 +87,12 @@ theorem Inv2.general {m : Nat} {tr : List (LEv S)}
     obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp hx
     obtain ⟨y, hy, hr⟩ := hpos i x hi
     exact ⟨i, y, hy, ⟨hi, hr⟩⟩
-  refine {
-    slots := hsl,
-    handles := ?_,
-    begun := ?_,
-    servers := ?_,
-    queries := ?_,
-    clock := hnow ▸ h.clock,
-    backoff := ?_,
-    armed := ?_,
-    counted := ?_,
-    strays := ?_,
-    sendsCap := ?_,
-    capped := ?_,
-    worked := ?_,
-    workCap := ?_,
-    rowsGood := ?_,
-    countedGe := ?_,
-    optOk := ?_,
-    fails := ?_,
-    keysOk := ?_,
-    tcpGe := ?_ }
-  rotate_left 12
-  · intro x hx
-    obtain ⟨i, y, hy, _hr34⟩ := hto2 x hx; obtain ⟨hx', hr⟩ := _hr34
-    rw [hcfg, hr.request]
-    exact hgood i y x hy hx' (h.rowsGood y (List.mem_of_getElem? hy))
-  · intro ys hys x hx j hj hjc
-    obtain ⟨xs, hxs, _, _hr33⟩ := hq ys hys; obtain ⟨hf, -⟩ := _hr33
-    obtain ⟨y, hy, hr⟩ := hto x hx
-    have hjc' : j < cntOf y.request := by rw [← hr.request]; exact hjc
-    have := h.countedGe xs hxs y hy j hj hjc'
-    unfold recordOfServer at this ⊢
-    rw [hnow, hf, hr.request, hr.udp_sends]
-    exact this
-  · intro ys hys x hx hreq
-    obtain ⟨xs, hxs, hin, -⟩ := hq ys hys
-    obtain ⟨y, hy, hr⟩ := hto x hx
-    rw [hr.request] at hreq ⊢
-    obtain ⟨h1, h2⟩ := h.optOk xs hxs y hy hreq
-    exact ⟨h1, fun r id q opt hm => h2 r id q opt (hin _ hm rfl)⟩
-  · intro ys hys hh why hm
-    obtain ⟨xs, hxs, _, _hr32⟩ := hq ys hys; obtain ⟨-, -, hfl, -⟩ := _hr32
-    rw [hcfg, hnow]; exact h.fails xs hxs hh why (hfl hh why hm)
-  · unfold connsOf; rw [hconn.1, hconn.2]; exact h.keysOk
-  · intro ys hys x hx j hj hjc
-    obtain ⟨xs, hxs, _, _hr31⟩ := hq ys hys; obtain ⟨-, -, -, htc⟩ := _hr31
-    obtain ⟨i, y, hy, _hr30⟩ := hto2 x hx; obtain ⟨hx', hr⟩ := _hr30
-    have hjc' : j < cntOf y.request := by rw [← hr.request]; exact hjc
-    have h1 := h.tcpGe xs hxs y (List.mem_of_getElem? hy) j hj hjc'
-    have h2 := htc i y x hy hx' j hj hjc' _ h1
-    rw [hqt, hr.request]
-    exact h2
-  rotate_left 10
-  · intro ys hys x hx
-    obtain ⟨xs, hxs, _, _hr29⟩ := hq ys hys; obtain ⟨-, hc, -⟩ := _hr29
-    obtain ⟨y, hy, hr⟩ := hto x hx
-    have := h.worked xs hxs y hy
-    have := hc y.request.handle
-    have := hr.remaining_le
-    rw [hcfg, hr.request]
-    unfold workOf at *
-    omega
-  · intro ys hys hh hnl
-    obtain ⟨xs, hxs, _, _hr28⟩ := hq ys hys; obtain ⟨-, hc, -⟩ := _hr28
-    have := h.workCap xs hxs hh (fun y hy => by
-      obtain ⟨x, hx, hr⟩ := hfrom y hy
-      rw [← hr.request]; exact hnl x hx)
-    have := hc hh
-    rw [hcfg]
-    unfold workOf at *
-    omega
-  rotate_left 6
-  · intro ys hys x hx j hj hjc
-    obtain ⟨xs, hxs, _, _hr27⟩ := hq ys hys; obtain ⟨hf, -⟩ := _hr27
-    obtain ⟨y, hy, hr⟩ := hto x hx
-    have hjc' : j < cntOf y.request := by rw [← hr.request]; exact hjc
-    have := h.counted xs hxs y hy j hj hjc'
-    unfold recordOfServer at this ⊢
-    rw [hnow, hf, hr.request, hr.udp_sends]
-    exact this
-  · intro ys hys x hx d hd
-    obtain ⟨xs, hxs, _, _hr26⟩ := hq ys hys; obtain ⟨hf, -⟩ := _hr26
-    obtain ⟨y, hy, hr⟩ := hto x hx
-    have := h.strays xs hxs y hy d (by rw [← hr.request]; exact hd)
-    unfold recordOfServer at this ⊢
-    rw [hnow, hf, hr.request]
-    exact this
-  · intro x hx j hj hjc
-    obtain ⟨y, hy, hr⟩ := hto x hx
-    have hjc' : j < cntOf y.request := by rw [← hr.request]; exact hjc
-    rw [hcfg, hr.udp_sends]
-    exact h.sendsCap y hy j hj hjc'
-  · intro ys hys hh d hnl
-    obtain ⟨xs, hxs, _, _hr25⟩ := hq ys hys; obtain ⟨hf, -⟩ := _hr25
-    have := h.capped xs hxs hh d (fun y hy => by
-      obtain ⟨x, hx, hr⟩ := hfrom y hy
-      rw [← hr.request]; exact hnl x hx)
-    unfold recordOfServer at this ⊢
-    rw [hnow, hf, hcfg]
-    exact this
-  · have hmap : (live s'.lookups).map (fun a => a.request.handle) =
+  refine inv2_frame h (.dns .lookups :: .live :: .dns .output :: Inv2Part.unread) (by inv2_same) (fun f hf => ?_)
+  cases f with
+  | slots => exact hsl
+  | handles =>
+    dsimp only [Inv2Fld.holds]
+    have hmap : (live s'.lookups).map (fun a => a.request.handle) =
         (live s.lookups).map (fun a => a.request.handle) := by
       apply List.ext_getElem?
       intro i
@@ -205,13 +110,16 @@ theorem Inv2.general {m : Nat} {tr : List (LEv S)}
     have := h.handles
     rw [← List.pairwise_map (f := fun a : Pending S A => a.request.handle)] at this ⊢
     rwa [hmap]
-  · intro x hx
+  | begun =>
+    intro x hx
     obtain ⟨y, hy, hr⟩ := hto x hx
     rw [hr.request]; exact h.begun y hy
-  · intro x hx
+  | servers =>
+    intro x hx
     obtain ⟨y, hy, hr⟩ := hto x hx
     rw [hr.request]; exact h.servers y hy
-  · intro ys hys hh route id q opt hm
+  | queries =>
+    intro ys hys hh route id q opt hm
     obtain ⟨xs, hxs, hin, -⟩ := hq ys hys
     obtain ⟨y, hy, hyh, _hr24⟩ := h.queries xs hxs hh route id q opt (hin _ hm rfl)
     obtain ⟨hyq, hyr⟩ := _hr24
@@ -219,19 +127,110 @@ theorem Inv2.general {m : Nat} {tr : List (LEv S)}
     refine ⟨x, hx, by rw [hr.request]; exact hyh, ⟨by rw [hyq]; unfold questionOf; rw [hr.request, hr.current], fun loc rem he => ?_⟩⟩
     obtain ⟨j, hj, hjc, hje⟩ := hyr loc rem he
     exact ⟨j, hj, by rw [hr.request]; exact hjc, by rw [hr.request]; exact hje⟩
-  · intro ys hys hh d
+  | backoff =>
+    intro ys hys hh d
     obtain ⟨xs, hxs, _, _hr23⟩ := hq ys hys; obtain ⟨hf, -⟩ := _hr23
     have := h.backoff xs hxs hh d
     unfold recordOfServer at this ⊢
     rw [hnow, hf]; exact this
-  · intro ys hys x hx j hj hjc t0 ht0
+  | armed =>
+    intro ys hys x hx j hj hjc t0 ht0
     obtain ⟨xs, hxs, _, _hr22⟩ := hq ys hys; obtain ⟨hf, -⟩ := _hr22
     obtain ⟨y, hy, hr⟩ := hto x hx
     unfold recordOfServer at ht0
     rw [hnow, hf, hr.request] at ht0
     rw [hr.request] at hjc
     have := h.armed xs hxs y hy j hj hjc t0 (by unfold recordOfServer; exact ht0)
-    rw [hr.server_next]; exact this
+    simp only [hr.server_next]; exact this
+  | counted =>
+    intro ys hys x hx j hj hjc
+    obtain ⟨xs, hxs, _, _hr27⟩ := hq ys hys; obtain ⟨hf, -⟩ := _hr27
+    obtain ⟨y, hy, hr⟩ := hto x hx
+    have hjc' : j < cntOf y.request := by rw [← hr.request]; exact hjc
+    have := h.counted xs hxs y hy j hj hjc'
+    unfold recordOfServer at this ⊢
+    rw [hnow, hf, hr.request]
+    simp only [hr.udp_sends]
+    exact this
+  | strays =>
+    intro ys hys x hx d hd
+    obtain ⟨xs, hxs, _, _hr26⟩ := hq ys hys; obtain ⟨hf, -⟩ := _hr26
+    obtain ⟨y, hy, hr⟩ := hto x hx
+    have := h.strays xs hxs y hy d (by rw [← hr.request]; exact hd)
+    unfold recordOfServer at this ⊢
+    rw [hnow, hf, hr.request]
+    exact this
+  | sendsCap =>
+    intro x hx j hj hjc
+    obtain ⟨y, hy, hr⟩ := hto x hx
+    have hjc' : j < cntOf y.request := by rw [← hr.request]; exact hjc
+    rw [hcfg]; simp only [hr.udp_sends]
+    exact h.sendsCap y hy j hj hjc'
+  | capped =>
+    intro ys hys hh d hnl
+    obtain ⟨xs, hxs, _, _hr25⟩ := hq ys hys; obtain ⟨hf, -⟩ := _hr25
+    have := h.capped xs hxs hh d (fun y hy => by
+      obtain ⟨x, hx, hr⟩ := hfrom y hy
+      rw [← hr.request]; exact hnl x hx)
+    unfold recordOfServer at this ⊢
+    rw [hnow, hf, hcfg]
+    exact this
+  | worked =>
+    intro ys hys x hx
+    obtain ⟨xs, hxs, _, _hr29⟩ := hq ys hys; obtain ⟨-, hc, -⟩ := _hr29
+    obtain ⟨y, hy, hr⟩ := hto x hx
+    have := h.worked xs hxs y hy
+    have := hc y.request.handle
+    have := hr.remaining_le
+    rw [hcfg, hr.request]
+    unfold workOf at *
+    omega
+  | workCap =>
+    intro ys hys hh hnl
+    obtain ⟨xs, hxs, _, _hr28⟩ := hq ys hys; obtain ⟨-, hc, -⟩ := _hr28
+    have := h.workCap xs hxs hh (fun y hy => by
+      obtain ⟨x, hx, hr⟩ := hfrom y hy
+      rw [← hr.request]; exact hnl x hx)
+    have := hc hh
+    rw [hcfg]
+    unfold workOf at *
+    omega
+  | rowsGood =>
+    intro x hx
+    obtain ⟨i, y, hy, _hr34⟩ := hto2 x hx; obtain ⟨hx', hr⟩ := _hr34
+    rw [hcfg, hr.request]
+    exact hgood i y x hy hx' (h.rowsGood y (List.mem_of_getElem? hy))
+  | countedGe =>
+    intro ys hys x hx j hj hjc
+    obtain ⟨xs, hxs, _, _hr33⟩ := hq ys hys; obtain ⟨hf, -⟩ := _hr33
+    obtain ⟨y, hy, hr⟩ := hto x hx
+    have hjc' : j < cntOf y.request := by rw [← hr.request]; exact hjc
+    have := h.countedGe xs hxs y hy j hj hjc'
+    unfold recordOfServer at this ⊢
+    rw [hnow, hf, hr.request]
+    simp only [hr.udp_sends]
+    exact this
+  | optOk =>
+    intro ys hys x hx hreq
+    obtain ⟨xs, hxs, hin, -⟩ := hq ys hys
+    obtain ⟨y, hy, hr⟩ := hto x hx
+    rw [hr.request] at hreq ⊢
+    obtain ⟨h1, h2⟩ := h.optOk xs hxs y hy hreq
+    exact ⟨h1, fun r id q opt hm => h2 r id q opt (hin _ hm rfl)⟩
+  | fails =>
+    intro ys hys hh why hm
+    obtain ⟨xs, hxs, _, _hr32⟩ := hq ys hys; obtain ⟨-, -, hfl, -⟩ := _hr32
+    rw [hcfg, hnow]; exact h.fails xs hxs hh why (hfl hh why hm)
+  | tcpGe =>
+    intro ys hys x hx j hj hjc
+    obtain ⟨xs, hxs, _, _hr31⟩ := hq ys hys; obtain ⟨-, -, -, htc⟩ := _hr31
+    obtain ⟨i, y, hy, _hr30⟩ := hto2 x hx; obtain ⟨hx', hr⟩ := _hr30
+    have hjc' : j < cntOf y.request := by rw [← hr.request]; exact hjc
+    have h1 := h.tcpGe xs hxs y (List.mem_of_getElem? hy) j hj hjc'
+    have h2 := htc i y x hy hx' j hj hjc' _ h1
+    rw [hqt, hr.request]
+    exact h2
+  | _ => exact absurd hf (by decide)
 
 theorem RowsSame.refl (rows : Array (Pending S A) L) : RowsSame rows rows :=
   fun _ _ => {

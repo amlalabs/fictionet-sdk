@@ -272,66 +272,89 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
       rw [List.countP_append, countP_qTcp_nonquery s _ _ zs hzs, Nat.add_zero,
         countP_qTcp_drop s _ _ _ xs (hnot x hx)]
       exact h.tcpGe xs hxs x (List.mem_of_mem_eraseIdx hx) j hj hjc
-    refine {
-      slots := hok,
-      handles := ?_,
-      begun := ?_,
-      servers := ?_,
-      queries := ?_,
-      clock := h.clock,
-      backoff := ?_,
-      armed := ?_,
-      counted := ?_,
-      strays := ?_,
-      sendsCap := ?_,
-      capped := ?_,
-      worked := ?_,
-      workCap := ?_,
-      rowsGood := hRG,
-      countedGe := hCG,
-      optOk := hOK,
-      fails := hFL,
-      keysOk := h.keysOk,
-      tcpGe := hTG }
-    rotate_left 10
-    · intro ys hys x hx
-      obtain ⟨xs, hxs, hr⟩ := hwork' ys hys
-      simp only at hx ⊢; rw [hlive] at hx
-      rw [hr]; simp only [hnot x hx, ↓reduceIte]
-      exact h.worked xs hxs x (List.mem_of_mem_eraseIdx hx)
-    · intro ys hys hh hnl
-      obtain ⟨xs, hxs, hr⟩ := hwork' ys hys
-      simp only at hnl ⊢; rw [hlive] at hnl
-      rw [hr]
+    refine inv2_frame h (.dns .lookups :: .live :: .dns .output :: Inv2Part.unread) (by inv2_same) (fun f hf => ?_)
+    cases f with
+    | slots => exact hok
+    | handles => simp only [Inv2Fld.holds]; rw [hlive]; exact h.handles.sublist (List.eraseIdx_sublist _ _)
+    | begun =>
+      intro x hx; simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
+      exact h.begun x (List.mem_of_mem_eraseIdx hx)
+    | servers =>
+      intro x hx; simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
+      exact h.servers x (List.mem_of_mem_eraseIdx hx)
+    | queries =>
+      intro ys hys hh route id qq opt hm
+      obtain ⟨xs, hxs, zs, _hr30⟩ := hq2 ys hys; obtain ⟨rfl, hzs, -⟩ := _hr30
+      rcases List.mem_append.mp hm with hm | hm
+      · obtain ⟨hm, hnq⟩ := List.mem_filter.mp hm
+        obtain ⟨x, hx, hxh, _hr29⟩ := h.queries xs hxs hh route id qq opt hm; obtain ⟨hxq, hxr⟩ := _hr29
+        refine ⟨x, ?_, hxh, ⟨hxq, hxr⟩⟩
+        simp only; rw [hlive]
+        apply mem_eraseIdx_of_key (f := fun a : Pending S A => a.request.handle) hx hpl
+        intro he
+        rw [hxh] at he; subst he
+        unfold queryOf at hnq; simp at hnq
+      · exact absurd (hzs _ hm) (by simp [isQuery])
+    | backoff =>
+      intro ys hys hh d
+      obtain ⟨xs, hxs, zs, _hr28⟩ := hq2 ys hys; obtain ⟨rfl, hzs, -⟩ := _hr28
+      have hb := h.backoff xs hxs hh d
+      unfold recordOfServer at hb ⊢
+      have hz : ((xs.filter fun x => !queryOf x p.request.handle) ++ zs).filterMap
+          (qsendOf hh d s.now.val) = (xs.filter fun x => !queryOf x p.request.handle).filterMap
+          (qsendOf hh d s.now.val) := by
+        rw [List.filterMap_append]
+        have : zs.filterMap (qsendOf hh d s.now.val) = [] := by
+          rw [List.filterMap_eq_nil_iff]
+          intro z hz'
+          have hzz := hzs z hz'
+          cases z <;> simp [isQuery, qsendOf] at hzz ⊢
+        rw [this, List.append_nil]
+      simp only [Inv2Fld.holds]
+      rw [hz, qsends_drop_query]
       split
-      · rename_i hhe
-        subst hhe
-        have := h.worked xs hxs p (List.mem_of_getElem? hpl)
-        unfold workOf at this
-        omega
-      · rename_i hhe
-        refine h.workCap xs hxs hh (fun x hx hxh => ?_)
-        by_cases hxp : x.request.handle = p.request.handle
-        · exact hhe (hxh ▸ hxp)
-        · exact hnl x (mem_eraseIdx_of_key (f := fun a : Pending S A => a.request.handle) hx hpl
-            (fun he => hxp he)) hxh
-    rotate_left 6
-    · intro ys hys x hx j hj hjc
+      · rw [List.append_nil]; exact BOk.prefix hb
+      · exact hb
+    | armed =>
+      intro ys hys x hx j hj hjc t0 ht0
+      obtain ⟨xs, hxs, zs, _hr27⟩ := hq2 ys hys; obtain ⟨rfl, hzs, -⟩ := _hr27
+      simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
+      have hne := key_ne_of_mem_eraseIdx (f := fun a : Pending S A => a.request.handle)
+        h.handles hpl hx
+      have hz : ((xs.filter fun x => !queryOf x p.request.handle) ++ zs).filterMap
+          (qsendOf x.request.handle (serverOf x.request j hj) s.now.val) =
+          xs.filterMap (qsendOf x.request.handle (serverOf x.request j hj) s.now.val) := by
+        rw [List.filterMap_append]
+        have : zs.filterMap (qsendOf x.request.handle (serverOf x.request j hj) s.now.val) = [] := by
+          rw [List.filterMap_eq_nil_iff]
+          intro z hz'
+          have hzz := hzs z hz'
+          cases z <;> simp [isQuery, qsendOf] at hzz ⊢
+        rw [this, List.append_nil, qsends_drop_query, ite_eq_right_of_eq_false _ _ (eq_false hne)]
+      unfold recordOfServer at ht0
+      simp only at ht0
+      rw [hz] at ht0
+      exact h.armed xs hxs x (List.mem_of_mem_eraseIdx hx) j hj hjc t0 ht0
+    | counted =>
+      intro ys hys x hx j hj hjc
       obtain ⟨xs, hxs, hr⟩ := hrec' ys hys
-      simp only at hx ⊢; rw [hlive] at hx
+      simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
       rw [hr]; simp only [hnot x hx, ↓reduceIte]
       exact h.counted xs hxs x (List.mem_of_mem_eraseIdx hx) j hj hjc
-    · intro ys hys x hx d hd
+    | strays =>
+      intro ys hys x hx d hd
       obtain ⟨xs, hxs, hr⟩ := hrec' ys hys
-      simp only at hx ⊢; rw [hlive] at hx
+      simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
       rw [hr]; simp only [hnot x hx, ↓reduceIte]
       exact h.strays xs hxs x (List.mem_of_mem_eraseIdx hx) d hd
-    · intro x hx j hj hjc
-      simp only at hx ⊢; rw [hlive] at hx
+    | sendsCap =>
+      intro x hx j hj hjc
+      simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
       exact h.sendsCap x (List.mem_of_mem_eraseIdx hx) j hj hjc
-    · intro ys hys hh d hnl
+    | capped =>
+      intro ys hys hh d hnl
       obtain ⟨xs, hxs, hr⟩ := hrec' ys hys
-      simp only at hnl ⊢; rw [hlive] at hnl
+      simp only [Inv2Fld.holds] at hnl ⊢; rw [hlive] at hnl
       rw [hr]
       split
       · rename_i hhe
@@ -345,61 +368,35 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
         · exact hhe (hxh ▸ hxp)
         · exact hnl x (mem_eraseIdx_of_key (f := fun a : Pending S A => a.request.handle) hx hpl
             (fun he => hxp he)) hxh
-    · simp only; rw [hlive]; exact h.handles.sublist (List.eraseIdx_sublist _ _)
-    · intro x hx; simp only at hx; rw [hlive] at hx
-      exact h.begun x (List.mem_of_mem_eraseIdx hx)
-    · intro x hx; simp only at hx; rw [hlive] at hx
-      exact h.servers x (List.mem_of_mem_eraseIdx hx)
-    · intro ys hys hh route id qq opt hm
-      obtain ⟨xs, hxs, zs, _hr30⟩ := hq2 ys hys; obtain ⟨rfl, hzs, -⟩ := _hr30
-      rcases List.mem_append.mp hm with hm | hm
-      · obtain ⟨hm, hnq⟩ := List.mem_filter.mp hm
-        obtain ⟨x, hx, hxh, _hr29⟩ := h.queries xs hxs hh route id qq opt hm; obtain ⟨hxq, hxr⟩ := _hr29
-        refine ⟨x, ?_, hxh, ⟨hxq, hxr⟩⟩
-        simp only; rw [hlive]
-        apply mem_eraseIdx_of_key (f := fun a : Pending S A => a.request.handle) hx hpl
-        intro he
-        rw [hxh] at he; subst he
-        unfold queryOf at hnq; simp at hnq
-      · exact absurd (hzs _ hm) (by simp [isQuery])
-    · intro ys hys hh d
-      obtain ⟨xs, hxs, zs, _hr28⟩ := hq2 ys hys; obtain ⟨rfl, hzs, -⟩ := _hr28
-      have hb := h.backoff xs hxs hh d
-      unfold recordOfServer at hb ⊢
-      have hz : ((xs.filter fun x => !queryOf x p.request.handle) ++ zs).filterMap
-          (qsendOf hh d s.now.val) = (xs.filter fun x => !queryOf x p.request.handle).filterMap
-          (qsendOf hh d s.now.val) := by
-        rw [List.filterMap_append]
-        have : zs.filterMap (qsendOf hh d s.now.val) = [] := by
-          rw [List.filterMap_eq_nil_iff]
-          intro z hz'
-          have := hzs z hz'
-          cases z <;> simp_all [isQuery, qsendOf]
-        rw [this, List.append_nil]
-      simp only
-      rw [hz, qsends_drop_query]
+    | worked =>
+      intro ys hys x hx
+      obtain ⟨xs, hxs, hr⟩ := hwork' ys hys
+      simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
+      rw [hr]; simp only [hnot x hx, ↓reduceIte]
+      exact h.worked xs hxs x (List.mem_of_mem_eraseIdx hx)
+    | workCap =>
+      intro ys hys hh hnl
+      obtain ⟨xs, hxs, hr⟩ := hwork' ys hys
+      simp only [Inv2Fld.holds] at hnl ⊢; rw [hlive] at hnl
+      rw [hr]
       split
-      · rw [List.append_nil]; exact BOk.prefix hb
-      · exact hb
-    · intro ys hys x hx j hj hjc t0 ht0
-      obtain ⟨xs, hxs, zs, _hr27⟩ := hq2 ys hys; obtain ⟨rfl, hzs, -⟩ := _hr27
-      simp only at hx; rw [hlive] at hx
-      have hne := key_ne_of_mem_eraseIdx (f := fun a : Pending S A => a.request.handle)
-        h.handles hpl hx
-      have hz : ((xs.filter fun x => !queryOf x p.request.handle) ++ zs).filterMap
-          (qsendOf x.request.handle (serverOf x.request j hj) s.now.val) =
-          xs.filterMap (qsendOf x.request.handle (serverOf x.request j hj) s.now.val) := by
-        rw [List.filterMap_append]
-        have : zs.filterMap (qsendOf x.request.handle (serverOf x.request j hj) s.now.val) = [] := by
-          rw [List.filterMap_eq_nil_iff]
-          intro z hz'
-          have := hzs z hz'
-          cases z <;> simp_all [isQuery, qsendOf]
-        rw [this, List.append_nil, qsends_drop_query, ite_eq_right_of_eq_false _ _ (eq_false hne)]
-      unfold recordOfServer at ht0
-      simp only at ht0
-      rw [hz] at ht0
-      exact h.armed xs hxs x (List.mem_of_mem_eraseIdx hx) j hj hjc t0 ht0
+      · rename_i hhe
+        subst hhe
+        have := h.worked xs hxs p (List.mem_of_getElem? hpl)
+        unfold workOf at this
+        omega
+      · rename_i hhe
+        refine h.workCap xs hxs hh (fun x hx hxh => ?_)
+        by_cases hxp : x.request.handle = p.request.handle
+        · exact hhe (hxh ▸ hxp)
+        · exact hnl x (mem_eraseIdx_of_key (f := fun a : Pending S A => a.request.handle) hx hpl
+            (fun he => hxp he)) hxh
+    | rowsGood => exact hRG
+    | countedGe => exact hCG
+    | optOk => exact hOK
+    | fails => exact hFL
+    | tcpGe => exact hTG
+    | _ => exact absurd hf (by decide)
   · rw [ok_eq_ok] at h'; subst h'; exact h
 
 /-! ## A send -/

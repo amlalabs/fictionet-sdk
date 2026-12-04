@@ -233,34 +233,21 @@ theorem Inv2.snoc_reply {m : Nat} {tr : List (LEv S)}
   have _hext6 := h.ext6 [.reply hh s.now src fs] (by simp [LEv.begins])
     (by simp [LEv.isOut])
   have e1 := _hext6.rows_good; have e2 := _hext6.udp_sends_le; have e3 := _hext6.edns_required; have e4 := _hext6.fail_reason
-  have e5 := _hext6.conns_distinct; have e6 := _hext6.tcp_sends_le
-  refine {
-    slots := h.slots,
-    handles := h.handles,
-    begun := (fun p hp => ?_),
-    servers := h.servers,
-    queries := h.queries,
-    clock := (fun e he t ht => ?_),
-    backoff := (fun xs hxs h' d => ?_),
-    armed := (fun xs hxs p hp j hj hjc t0 ht0 => ?_),
-    counted := (fun xs hxs p hp j hj hjc => by rw [hcnt xs hxs]; exact h.counted xs hxs p hp j hj hjc),
-    strays := (fun xs hxs p hp d hd => by rw [hcnt xs hxs]; exact h.strays xs hxs p hp d hd),
-    sendsCap := h.sendsCap,
-    capped := (fun xs hxs h' d hnl => by rw [hcnt xs hxs]; exact h.capped xs hxs h' d hnl),
-    worked := (fun xs hxs p hp => by rw [hwk xs hxs]; exact h.worked xs hxs p hp),
-    workCap := (fun xs hxs h' hnl => by rw [hwk xs hxs]; exact h.workCap xs hxs h' hnl),
-    rowsGood := e1,
-    countedGe := e2,
-    optOk := e3,
-    fails := e4,
-    keysOk := e5,
-    tcpGe := e6 }
-  · rw [lastBegin_snoc, endedIn_snoc]
+  have e6 := _hext6.tcp_sends_le
+  refine inv2_frame h [.tr] (by inv2_same) (fun f hf => ?_)
+  cases f with
+  | begun =>
+    intro p hp
+    rw [lastBegin_snoc, endedIn_snoc]
     simp [LEv.begins, LEv.endsFor, (h.begun p hp).1, (h.begun p hp).2]
-  · rcases List.mem_append.mp he with he | he
+  | clock =>
+    intro e he t ht
+    rcases List.mem_append.mp he with he | he
     · exact h.clock e he t ht
     · simp at he; subst he; simp [LEv.time?] at ht; omega
-  · rw [hrec xs hxs]
+  | backoff =>
+    intro xs hxs h' d
+    rw [hrec xs hxs]
     cases hb : bevOf h' d (.reply hh s.now src fs : LEv S) with
     | none => simpa using h.backoff xs hxs h' d
     | some b =>
@@ -271,7 +258,9 @@ theorem Inv2.snoc_reply {m : Nat} {tr : List (LEv S)}
         · cases hb
       subst this
       exact (h.backoff xs hxs h' d).snoc_reply
-  · rw [hrec xs hxs] at ht0
+  | armed =>
+    intro xs hxs p hp j hj hjc t0 ht0
+    rw [hrec xs hxs] at ht0
     cases hb : bevOf p.request.handle (serverOf p.request j hj) (.reply hh s.now src fs : LEv S) with
     | none => rw [hb] at ht0; simp at ht0; exact h.armed xs hxs p hp j hj hjc t0 ht0
     | some b =>
@@ -284,6 +273,17 @@ theorem Inv2.snoc_reply {m : Nat} {tr : List (LEv S)}
       rw [hb] at ht0
       simp only [Option.toList_some, lastSend_snoc_reply] at ht0
       cases ht0
+  | counted => intro xs hxs p hp j hj hjc; rw [hcnt xs hxs]; exact h.counted xs hxs p hp j hj hjc
+  | strays => intro xs hxs p hp d hd; rw [hcnt xs hxs]; exact h.strays xs hxs p hp d hd
+  | capped => intro xs hxs h' d hnl; rw [hcnt xs hxs]; exact h.capped xs hxs h' d hnl
+  | worked => intro xs hxs p hp; rw [hwk xs hxs]; exact h.worked xs hxs p hp
+  | workCap => intro xs hxs h' hnl; rw [hwk xs hxs]; exact h.workCap xs hxs h' hnl
+  | rowsGood => exact e1
+  | countedGe => exact e2
+  | optOk => exact e3
+  | fails => exact e4
+  | tcpGe => exact e6
+  | _ => simp [Inv2Fld.Touched, Inv2Fld.reads] at hf
 
 /-- A `Drain` moves the queue's first output to the run's events, at the clock. -/
 theorem drain_K {m : Nat} {tr : List (LEv S)}
@@ -422,43 +422,37 @@ theorem drain_K {m : Nat} {tr : List (LEv S)}
         List.countP_append
       rw [happ]
       omega
-    refine ⟨{
-      slots := h.1.slots,
-      handles := h.1.handles,
-      begun := (fun p hp => ?_),
-      servers := h.1.servers,
-      queries := (fun ys hys hh route id qq opt hm => ?_),
-      clock := (fun e he t ht => ?_),
-      backoff := (fun ys hys hh d => ?_),
-      armed := (fun ys hys p hp j hj hjc t0 ht0 => ?_),
-      counted := (fun ys hys p hp j hj hjc => ?_),
-      strays := (fun ys hys p hp d hd => ?_),
-      sendsCap := h.1.sendsCap,
-      capped := (fun ys hys hh d hnl => ?_),
-      worked := (fun ys hys p hp => ?_),
-      workCap := (fun ys hys hh hnl => ?_),
-      rowsGood := hRG,
-      countedGe := hCG,
-      optOk := hOpt,
-      fails := (fun ys hys hh why hm => (h.1.fails _ hxs hh why (by
-        rw [hrest ys hys] at hm; exact List.mem_cons_of_mem _ hm)).extend _),
-      keysOk := h.1.keysOk,
-      tcpGe := hTcp }, _, hh'⟩
-    rotate_left 5
-    · simp only; rw [hrec ys hys]; exact h.1.counted _ hxs p hp j hj hjc
-    · simp only; rw [hrec ys hys]; exact h.1.strays _ hxs p hp d hd
-    · simp only; rw [hrec ys hys]; exact h.1.capped _ hxs hh d hnl
-    · simp only; rw [hwork ys hys]; exact h.1.worked _ hxs p hp
-    · simp only; rw [hwork ys hys]; exact h.1.workCap _ hxs hh hnl
-    · rw [lastBegin_snoc, endedIn_snoc]
+    refine ⟨inv2_frame h.1 [.dns .output, .tr] (by inv2_same) (fun f hf => ?_), _, hh'⟩
+    cases f with
+    | begun =>
+      intro p hp
+      rw [lastBegin_snoc, endedIn_snoc]
       simp [LEv.begins, LEv.endsFor, (h.1.begun p hp).1, (h.1.begun p hp).2]
-    · rw [QueueProofs.holds_unique _ _ _ hys hh'] at hm
+    | queries =>
+      intro ys hys hh route id qq opt hm
+      rw [QueueProofs.holds_unique _ _ _ hys hh'] at hm
       exact h.1.queries _ hxs hh route id qq opt (List.mem_cons_of_mem _ hm)
-    · rcases List.mem_append.mp he with he | he
+    | clock =>
+      intro e he t ht
+      rcases List.mem_append.mp he with he | he
       · exact h.1.clock e he t ht
       · simp at he; subst he; simp [LEv.time?] at ht; simp only; omega
-    · simp only; rw [hrec ys hys]; exact h.1.backoff _ hxs hh d
-    · simp only at ht0; rw [hrec ys hys] at ht0; exact h.1.armed _ hxs p hp j hj hjc t0 ht0
+    | backoff => intro ys hys hh d; simp only [Inv2Fld.holds]; rw [hrec ys hys]; exact h.1.backoff _ hxs hh d
+    | armed => intro ys hys p hp j hj hjc t0 ht0; simp only [Inv2Fld.holds] at ht0; rw [hrec ys hys] at ht0; exact h.1.armed _ hxs p hp j hj hjc t0 ht0
+    | counted => intro ys hys p hp j hj hjc; simp only [Inv2Fld.holds]; rw [hrec ys hys]; exact h.1.counted _ hxs p hp j hj hjc
+    | strays => intro ys hys p hp d hd; simp only [Inv2Fld.holds]; rw [hrec ys hys]; exact h.1.strays _ hxs p hp d hd
+    | capped => intro ys hys hh d hnl; simp only [Inv2Fld.holds]; rw [hrec ys hys]; exact h.1.capped _ hxs hh d hnl
+    | worked => intro ys hys p hp; simp only [Inv2Fld.holds]; rw [hwork ys hys]; exact h.1.worked _ hxs p hp
+    | workCap => intro ys hys hh hnl; simp only [Inv2Fld.holds]; rw [hwork ys hys]; exact h.1.workCap _ hxs hh hnl
+    | rowsGood => exact hRG
+    | countedGe => exact hCG
+    | optOk => exact hOpt
+    | fails =>
+      intro ys hys hh why hm
+      exact (h.1.fails _ hxs hh why (by
+        rw [hrest ys hys] at hm; exact List.mem_cons_of_mem _ hm)).extend _
+    | tcpGe => exact hTcp
+    | _ => simp [Inv2Fld.Touched, Inv2Fld.reads] at hf
 
 /-- The reply's event makes it the last of its server's record. -/
 theorem replyLast_of_event (tr : List (LEv S)) (s : Dns L S A C Q P X)

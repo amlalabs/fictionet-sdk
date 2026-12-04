@@ -376,154 +376,146 @@ theorem cancel_K {m : Nat} {tr : List (LEv S)}
     intro hh d; funext x; cases x with
     | Query h' r id q o => cases r <;> simp [qTcpTo, hsrc]
     | _ => rfl
-  refine ⟨{
-    slots := hsl,
-    handles := ?_,
-    begun := ?_,
-    servers := ?_,
-    queries := ?_,
-    clock := hnow ▸ h.1.clock,
-    backoff := ?_,
-    armed := ?_,
-    counted := ?_,
-    strays := ?_,
-    sendsCap := ?_,
-    capped := ?_,
-    worked := ?_,
-    workCap := ?_,
-    rowsGood := (fun x hx => by rw [hcfg]; exact h.1.rowsGood x (hkeep x hx).1),
-    countedGe := ?_,
-    optOk := ?_,
-    fails := ?_,
-    keysOk := ?_,
-    tcpGe := ?_ }, ?_⟩
-  rotate_left 12
-  · intro ys hys x hx j hj hjc
-    obtain ⟨_, _, hf, _hr11⟩ := hq ys hys; obtain ⟨-, -⟩ := _hr11
-    obtain ⟨hx, hne⟩ := hkeep x hx
-    have := h.1.countedGe xs hxs x hx j hj hjc
-    unfold recordOfServer at this ⊢
-    rw [hnow, hf, ite_eq_right_of_eq_false _ _ (eq_false hne)]
-    exact this
-  · intro ys hys x hx hreq
-    obtain ⟨hin, -⟩ := hq ys hys
-    obtain ⟨h1, h2⟩ := h.1.optOk xs hxs x (hkeep x hx).1 hreq
-    exact ⟨h1, fun r id q opt hm => h2 r id q opt (hin _ hm)⟩
-  · intro ys hys hh why hm
-    obtain ⟨hin, -⟩ := hq ys hys
-    rw [hcfg, hnow]; exact h.1.fails xs hxs hh why (hin _ hm)
-  · unfold connsOf; rw [hcs, hcc]; exact h.1.keysOk
-  · intro ys hys x hx j hj hjc
-    obtain ⟨_, _, _, _hr10⟩ := hq ys hys; obtain ⟨-, hct⟩ := _hr10
-    obtain ⟨hx, hne⟩ := hkeep x hx
-    rw [hqt, hct _ _ hne]
-    exact h.1.tcpGe xs hxs x hx j hj hjc
-  rotate_left 11
-  · intro ys hys x hx
-    obtain ⟨_, _, _, _hr9⟩ := hq ys hys; obtain ⟨hc, -⟩ := _hr9
-    obtain ⟨hx, hne⟩ := hkeep x hx
-    have := h.1.worked xs hxs x hx
-    rw [hcfg]
-    unfold workOf at this ⊢
-    rw [hc, ite_eq_right_of_eq_false _ _ (eq_false hne)]
-    exact this
-  · intro ys hys hh hnl
-    obtain ⟨_, _, _, _hr8⟩ := hq ys hys; obtain ⟨hc, -⟩ := _hr8
-    rw [hcfg]
-    unfold workOf
-    rw [hc]
-    split
-    · rename_i hhe
-      subst hhe
-      by_cases hl' : ∃ p ∈ live s.lookups, p.request.handle = hh
-      · obtain ⟨p, hp, hph⟩ := hl'
-        have := h.1.worked xs hxs p hp
-        rw [hph] at this
-        unfold workOf at this
-        omega
-      · have := h.1.workCap xs hxs hh (fun p hp he => hl' ⟨p, hp, he⟩)
-        unfold workOf at this
-        omega
-    · rename_i hhe
-      have := h.1.workCap xs hxs hh (fun p hp hph => by
-        refine hnl p ?_ hph
-        rw [hlive]
-        refine List.mem_filter.mpr ⟨hp, ?_⟩
-        have hne : p.request.handle ≠ handle := fun he => hhe (hph ▸ he)
-        simp [keeps, hne])
-      unfold workOf at this
+  refine ⟨inv2_frame h.1 (.dns .lookups :: .live :: .dns .output :: Inv2Part.unread) (by inv2_same) (fun f hf => ?_), ?_⟩
+  · cases f with
+    | slots => exact hsl
+    | handles => dsimp only [Inv2Fld.holds]; rw [hlive]; exact h.1.handles.filter _
+    | begun => intro x hx; exact h.1.begun x (hkeep x hx).1
+    | servers => intro x hx; exact h.1.servers x (hkeep x hx).1
+    | queries =>
+      intro ys hys hh route id q opt hm
+      obtain ⟨hin, hno, _, _hr4⟩ := hq ys hys; obtain ⟨-, -⟩ := _hr4
+      obtain ⟨x, hx, hxh, _hr3⟩ := h.1.queries xs hxs hh route id q opt (hin _ hm)
+      obtain ⟨hxq, hxr⟩ := _hr3
+      refine ⟨x, ?_, hxh, ⟨hxq, hxr⟩⟩
+      rw [hlive]
+      refine List.mem_filter.mpr ⟨hx, ?_⟩
+      have hne : hh ≠ handle := fun he => by subst he; exact hno route id q opt hm
+      simp [keeps, hxh, hne]
+    | backoff =>
+      intro ys hys hh d
+      obtain ⟨_, _, hf, _hr2⟩ := hq ys hys; obtain ⟨-, -⟩ := _hr2
+      have := h.1.backoff xs hxs hh d
+      unfold recordOfServer at this ⊢
+      rw [hnow, hf]
+      split
+      · rw [List.append_nil]; exact BOk.prefix this
+      · exact this
+    | armed =>
+      intro ys hys x hx j hj hjc t0 ht0
+      obtain ⟨_, _, hf, _hr1⟩ := hq ys hys; obtain ⟨-, -⟩ := _hr1
+      obtain ⟨hx, hne⟩ := hkeep x hx
+      unfold recordOfServer at ht0
+      rw [hnow, hf, ite_eq_right_of_eq_false _ _ (eq_false hne)] at ht0
+      exact h.1.armed xs hxs x hx j hj hjc t0 (by unfold recordOfServer; exact ht0)
+    | counted =>
+      intro ys hys x hx j hj hjc
+      obtain ⟨_, _, hf, _hr7⟩ := hq ys hys; obtain ⟨-, -⟩ := _hr7
+      obtain ⟨hx, hne⟩ := hkeep x hx
+      have := h.1.counted xs hxs x hx j hj hjc
+      unfold recordOfServer at this ⊢
+      rw [hnow, hf, ite_eq_right_of_eq_false _ _ (eq_false hne)]
       exact this
-  rotate_left 7
-  · intro ys hys x hx j hj hjc
-    obtain ⟨_, _, hf, _hr7⟩ := hq ys hys; obtain ⟨-, -⟩ := _hr7
-    obtain ⟨hx, hne⟩ := hkeep x hx
-    have := h.1.counted xs hxs x hx j hj hjc
-    unfold recordOfServer at this ⊢
-    rw [hnow, hf, ite_eq_right_of_eq_false _ _ (eq_false hne)]
-    exact this
-  · intro ys hys x hx d hd
-    obtain ⟨_, _, hf, _hr6⟩ := hq ys hys; obtain ⟨-, -⟩ := _hr6
-    obtain ⟨hx, hne⟩ := hkeep x hx
-    have := h.1.strays xs hxs x hx d hd
-    unfold recordOfServer at this ⊢
-    rw [hnow, hf, ite_eq_right_of_eq_false _ _ (eq_false hne)]
-    exact this
-  · intro x hx j hj hjc
-    rw [hcfg]
-    exact h.1.sendsCap x (hkeep x hx).1 j hj hjc
-  · intro ys hys hh d hnl
-    obtain ⟨_, _, hf, _hr5⟩ := hq ys hys; obtain ⟨-, -⟩ := _hr5
-    unfold recordOfServer
-    rw [hnow, hf, hcfg]
-    split
-    · rename_i hhe
-      subst hhe
-      rw [List.append_nil]
-      by_cases hl' : ∃ p ∈ live s.lookups, p.request.handle = hh
-      · obtain ⟨p, hp, hph⟩ := hl'
-        have := h.1.live_capped xs hxs p hp d
-        rw [hph] at this
-        unfold recordOfServer at this
-        exact Nat.le_trans (sendCount_le_append _ _) this
-      · have := h.1.capped xs hxs hh d (fun p hp he => hl' ⟨p, hp, he⟩)
-        unfold recordOfServer at this
-        exact Nat.le_trans (sendCount_le_append _ _) this
-    · rename_i hhe
-      have := h.1.capped xs hxs hh d (fun p hp hph => by
-        refine hnl p ?_ hph
-        rw [hlive]
-        refine List.mem_filter.mpr ⟨hp, ?_⟩
-        have hne : p.request.handle ≠ handle := fun he => hhe (hph ▸ he)
-        simp [keeps, hne])
-      unfold recordOfServer at this
+    | strays =>
+      intro ys hys x hx d hd
+      obtain ⟨_, _, hf, _hr6⟩ := hq ys hys; obtain ⟨-, -⟩ := _hr6
+      obtain ⟨hx, hne⟩ := hkeep x hx
+      have := h.1.strays xs hxs x hx d hd
+      unfold recordOfServer at this ⊢
+      rw [hnow, hf, ite_eq_right_of_eq_false _ _ (eq_false hne)]
       exact this
-  rotate_left 1
-  · rw [hlive]; exact h.1.handles.filter _
-  · intro x hx; exact h.1.begun x (hkeep x hx).1
-  · intro x hx; exact h.1.servers x (hkeep x hx).1
-  · intro ys hys hh route id q opt hm
-    obtain ⟨hin, hno, _, _hr4⟩ := hq ys hys; obtain ⟨-, -⟩ := _hr4
-    obtain ⟨x, hx, hxh, _hr3⟩ := h.1.queries xs hxs hh route id q opt (hin _ hm)
-    obtain ⟨hxq, hxr⟩ := _hr3
-    refine ⟨x, ?_, hxh, ⟨hxq, hxr⟩⟩
-    rw [hlive]
-    refine List.mem_filter.mpr ⟨hx, ?_⟩
-    have hne : hh ≠ handle := fun he => by subst he; exact hno route id q opt hm
-    simp [keeps, hxh, hne]
-  · intro ys hys hh d
-    obtain ⟨_, _, hf, _hr2⟩ := hq ys hys; obtain ⟨-, -⟩ := _hr2
-    have := h.1.backoff xs hxs hh d
-    unfold recordOfServer at this ⊢
-    rw [hnow, hf]
-    split
-    · rw [List.append_nil]; exact BOk.prefix this
-    · exact this
-  · intro ys hys x hx j hj hjc t0 ht0
-    obtain ⟨_, _, hf, _hr1⟩ := hq ys hys; obtain ⟨-, -⟩ := _hr1
-    obtain ⟨hx, hne⟩ := hkeep x hx
-    unfold recordOfServer at ht0
-    rw [hnow, hf, ite_eq_right_of_eq_false _ _ (eq_false hne)] at ht0
-    exact h.1.armed xs hxs x hx j hj hjc t0 (by unfold recordOfServer; exact ht0)
+    | sendsCap =>
+      intro x hx j hj hjc
+      rw [hcfg]
+      exact h.1.sendsCap x (hkeep x hx).1 j hj hjc
+    | capped =>
+      intro ys hys hh d hnl
+      obtain ⟨_, _, hf, _hr5⟩ := hq ys hys; obtain ⟨-, -⟩ := _hr5
+      unfold recordOfServer
+      rw [hnow, hf, hcfg]
+      split
+      · rename_i hhe
+        subst hhe
+        rw [List.append_nil]
+        by_cases hl' : ∃ p ∈ live s.lookups, p.request.handle = hh
+        · obtain ⟨p, hp, hph⟩ := hl'
+          have := h.1.live_capped xs hxs p hp d
+          rw [hph] at this
+          unfold recordOfServer at this
+          exact Nat.le_trans (sendCount_le_append _ _) this
+        · have := h.1.capped xs hxs hh d (fun p hp he => hl' ⟨p, hp, he⟩)
+          unfold recordOfServer at this
+          exact Nat.le_trans (sendCount_le_append _ _) this
+      · rename_i hhe
+        have := h.1.capped xs hxs hh d (fun p hp hph => by
+          refine hnl p ?_ hph
+          rw [hlive]
+          refine List.mem_filter.mpr ⟨hp, ?_⟩
+          have hne : p.request.handle ≠ handle := fun he => hhe (hph ▸ he)
+          simp [keeps, hne])
+        unfold recordOfServer at this
+        exact this
+    | worked =>
+      intro ys hys x hx
+      obtain ⟨_, _, _, _hr9⟩ := hq ys hys; obtain ⟨hc, -⟩ := _hr9
+      obtain ⟨hx, hne⟩ := hkeep x hx
+      have := h.1.worked xs hxs x hx
+      rw [hcfg]
+      unfold workOf at this ⊢
+      rw [hc, ite_eq_right_of_eq_false _ _ (eq_false hne)]
+      exact this
+    | workCap =>
+      intro ys hys hh hnl
+      obtain ⟨_, _, _, _hr8⟩ := hq ys hys; obtain ⟨hc, -⟩ := _hr8
+      rw [hcfg]
+      unfold workOf
+      rw [hc]
+      split
+      · rename_i hhe
+        subst hhe
+        by_cases hl' : ∃ p ∈ live s.lookups, p.request.handle = hh
+        · obtain ⟨p, hp, hph⟩ := hl'
+          have := h.1.worked xs hxs p hp
+          rw [hph] at this
+          unfold workOf at this
+          omega
+        · have := h.1.workCap xs hxs hh (fun p hp he => hl' ⟨p, hp, he⟩)
+          unfold workOf at this
+          omega
+      · rename_i hhe
+        have := h.1.workCap xs hxs hh (fun p hp hph => by
+          refine hnl p ?_ hph
+          rw [hlive]
+          refine List.mem_filter.mpr ⟨hp, ?_⟩
+          have hne : p.request.handle ≠ handle := fun he => hhe (hph ▸ he)
+          simp [keeps, hne])
+        unfold workOf at this
+        exact this
+    | rowsGood => intro x hx; rw [hcfg]; exact h.1.rowsGood x (hkeep x hx).1
+    | countedGe =>
+      intro ys hys x hx j hj hjc
+      obtain ⟨_, _, hf, _hr11⟩ := hq ys hys; obtain ⟨-, -⟩ := _hr11
+      obtain ⟨hx, hne⟩ := hkeep x hx
+      have := h.1.countedGe xs hxs x hx j hj hjc
+      unfold recordOfServer at this ⊢
+      rw [hnow, hf, ite_eq_right_of_eq_false _ _ (eq_false hne)]
+      exact this
+    | optOk =>
+      intro ys hys x hx hreq
+      obtain ⟨hin, -⟩ := hq ys hys
+      obtain ⟨h1, h2⟩ := h.1.optOk xs hxs x (hkeep x hx).1 hreq
+      exact ⟨h1, fun r id q opt hm => h2 r id q opt (hin _ hm)⟩
+    | fails =>
+      intro ys hys hh why hm
+      obtain ⟨hin, -⟩ := hq ys hys
+      rw [hcfg, hnow]; exact h.1.fails xs hxs hh why (hin _ hm)
+    | tcpGe =>
+      intro ys hys x hx j hj hjc
+      obtain ⟨_, _, _, _hr10⟩ := hq ys hys; obtain ⟨-, hct⟩ := _hr10
+      obtain ⟨hx, hne⟩ := hkeep x hx
+      rw [hqt, hct _ _ hne]
+      exact h.1.tcpGe xs hxs x hx j hj hjc
+    | _ => exact absurd hf (by decide)
   · by_cases hl' : ∃ p ∈ live s.lookups, p.request.handle = handle
     · exact ⟨_, hlv hl'⟩
     · exact ⟨_, hnl (fun p hp he => hl' ⟨p, hp, he⟩)⟩

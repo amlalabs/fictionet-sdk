@@ -341,54 +341,12 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
             simp only [hnq, qTcpTo, decide_eq_true_eq] at hzt
             exact hyne (by rw [← hzt.1, hreq])
         rw [this, Nat.add_zero]; exact hb
-    refine {
-      slots := hsl',
-      handles := ?_,
-      begun := ?_,
-      servers := ?_,
-      queries := ?_,
-      clock := ?_,
-      backoff := ?_,
-      armed := ?_,
-      counted := ?_,
-      strays := ?_,
-      sendsCap := ?_,
-      capped := ?_,
-      worked := ?_,
-      workCap := ?_,
-      rowsGood := hRG,
-      countedGe := hCG,
-      optOk := hOK,
-      fails := hFL,
-      keysOk := keys_congr e6 e7 h.keysOk,
-      tcpGe := hTG }
-    rotate_left 11
-    · intro ys hys y hy
-      simp only at hy ⊢
-      rw [e5]
-      rcases hother y hy with rfl | ⟨hy, hyne⟩
-      · have hw := h.worked xs hxs p hpmem
-        rw [hreq]
-        rcases hq2 ys hys with rfl | rfl
-        · rw [hwadd]; simp only [↓reduceIte]; omega
-        · omega
-      · rcases hq2 ys hys with rfl | rfl
-        · rw [hwadd]; simp only [Ne.symm hyne, ↓reduceIte, Nat.add_zero]
-          exact h.worked xs hxs y hy
-        · exact h.worked ys hxs y hy
-    · intro ys hys hh hnl
-      simp only at hnl ⊢
-      rw [e5]
-      have hne : ¬ p.request.handle = hh := fun he => hnl p3 hmem3 (by rw [hreq, he])
-      have hnl' : ∀ x ∈ live s.lookups, x.request.handle ≠ hh := fun x hx => by
-        obtain ⟨y, hy, hyr, -⟩ := hold x hx
-        rw [← hyr]
-        exact hnl y hy
-      rcases hq2 ys hys with rfl | rfl
-      · rw [hwadd]; simp only [hne, ↓reduceIte, Nat.add_zero]
-        exact h.workCap xs hxs hh hnl'
-      · exact h.workCap ys hxs hh hnl'
-    · -- handles
+    refine inv2_frame h (.dns .lookups :: .live :: .dns .output :: .dns .connections :: Inv2Part.unread)
+      (by inv2_same) (fun f hf => ?_)
+    cases f with
+    | slots => exact hsl'
+    | handles =>
+      dsimp only [Inv2Fld.holds]
       have hmap : (live s1.lookups).map (fun a => a.request.handle) =
           (live s.lookups).map (fun a => a.request.handle) := by
         rw [hlive']
@@ -403,15 +361,18 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
       have := h.handles
       rw [← List.pairwise_map (f := fun a : Pending S A => a.request.handle)] at this ⊢
       rwa [hmap]
-    · intro y hy
+    | begun =>
+      intro y hy
       rcases hother y hy with rfl | ⟨hy, -⟩
       · rw [hreq]; exact h.begun p (List.mem_of_getElem? hpl)
       · exact h.begun y hy
-    · intro y hy
+    | servers =>
+      intro y hy
       rcases hother y hy with rfl | ⟨hy, -⟩
       · rw [hreq]; exact h.servers p (List.mem_of_getElem? hpl)
       · exact h.servers y hy
-    · intro ys hys hh r' id' q' opt' hm
+    | queries =>
+      intro ys hys hh r' id' q' opt' hm
       rcases hq2 ys hys with rfl | rfl
       · rcases List.mem_append.mp hm with hm | hm
         · obtain ⟨x, hx, hxh, _hr10⟩ := h.queries xs hxs hh r' id' q' opt' hm; obtain ⟨hxq, hxr⟩ := _hr10
@@ -429,8 +390,9 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
         refine ⟨y, hy, by rw [hyr]; exact hxh, ⟨by rw [hxq]; unfold questionOf; rw [hyr, hyc], fun loc rem he => ?_⟩⟩
         obtain ⟨j, hj, hjc, hje⟩ := hxr loc rem he
         exact ⟨j, hj, by rw [hyr]; exact hjc, by rw [hyr]; exact hje⟩
-    · rw [hnow1]; exact h.clock
-    · intro ys hys hh d
+    | backoff =>
+      intro ys hys hh d
+      simp only [Inv2Fld.holds]
       rw [hnow1]
       rcases hq2 ys hys with rfl | rfl
       · have hb := h.backoff xs hxs hh d
@@ -448,7 +410,9 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
           omega
         · rw [List.append_nil]; exact hb
       · exact h.backoff ys hxs hh d
-    · intro ys hys y hy j hj hjc t0 ht0
+    | armed =>
+      intro ys hys y hy j hj hjc t0 ht0
+      simp only [Inv2Fld.holds] at hy ht0 ⊢
       rw [hnow1] at ht0
       rcases hother y hy with rfl | ⟨hy, hyne⟩
       · -- the recorded row
@@ -480,7 +444,7 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
             have := h.armed xs hxs p (List.mem_of_getElem? hpl) j hj hjc' t0 ht0
             cases hrt : route with
             | Tcp key =>
-              rw [hut (htcp key hrt)]; exact this
+              simp only [hut (htcp key hrt)]; exact this
             | Udp loc rem =>
               obtain ⟨hsrv, hpt, hre, _hr5⟩ := hudp loc rem hrt; obtain ⟨hle, hmd⟩ := _hr5
               obtain ⟨hsn, -⟩ := hun hpt hsS
@@ -493,7 +457,7 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
           rw [hreq] at ht0
           have := h.armed ys hxs p (List.mem_of_getElem? hpl) j hj hjc' t0 ht0
           cases hrt : route with
-          | Tcp key => rw [hut (htcp key hrt)]; exact this
+          | Tcp key => simp only [hut (htcp key hrt)]; exact this
           | Udp loc rem =>
             obtain ⟨hsrv, hpt, hre, _hr4⟩ := hudp loc rem hrt; obtain ⟨hle, hmd⟩ := _hr4
             obtain ⟨hsn, hnx⟩ := hun hpt hsS
@@ -512,9 +476,10 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
           simp only [Ne.symm hyne, and_false, ↓reduceIte, List.append_nil] at ht0
           exact h.armed xs hxs y hy j hj hjc t0 ht0
         · exact h.armed ys hxs y hy j hj hjc t0 ht0
-    · -- RFC 1035 7.1: the recorded row counts its new query
+    | counted =>
+      -- RFC 1035 7.1: the recorded row counts its new query
       intro ys hys y hy j hj hjc
-      simp only at hy ⊢
+      simp only [Inv2Fld.holds] at hy ⊢
       rw [hnow1]
       rcases hother y hy with rfl | ⟨hy, hyne⟩
       · have hjc' : j < cntOf p.request := by rw [← hreq]; exact hjc
@@ -548,8 +513,9 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
           simp only [Ne.symm hyne, and_false, ↓reduceIte, List.append_nil]
           exact hb
         · exact h.counted ys hxs y hy j hj hjc
-    · intro ys hys y hy d hd
-      simp only at hy ⊢
+    | strays =>
+      intro ys hys y hy d hd
+      simp only [Inv2Fld.holds] at hy ⊢
       rw [hnow1]
       rcases hother y hy with rfl | ⟨hy, hyne⟩
       · rw [hreq] at hd ⊢
@@ -571,8 +537,9 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
           simp only [Ne.symm hyne, and_false, ↓reduceIte, List.append_nil]
           exact hb
         · exact h.strays ys hxs y hy d hd
-    · intro y hy j hj hjc
-      simp only at hy ⊢
+    | sendsCap =>
+      intro y hy j hj hjc
+      simp only [Inv2Fld.holds] at hy ⊢
       rw [e5]
       rcases hother y hy with rfl | ⟨hy, -⟩
       · have hjc' : j < cntOf p.request := by rw [← hreq]; exact hjc
@@ -591,8 +558,9 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
             cases this
         · omega
       · exact h.sendsCap y hy j hj hjc
-    · intro ys hys hh d hnl
-      simp only at hnl ⊢
+    | capped =>
+      intro ys hys hh d hnl
+      simp only [Inv2Fld.holds] at hnl ⊢
       rw [hnow1, e5]
       have hne : ¬ p.request.handle = hh := fun he => hnl p3 hmem3 (by rw [hreq, he])
       have hnl' : ∀ x ∈ live s.lookups, x.request.handle ≠ hh := fun x hx => by
@@ -606,6 +574,40 @@ theorem send_inv2 {m : Nat} {tr : List (LEv S)}
         simp only [hne, and_false, ↓reduceIte, List.append_nil]
         exact hb
       · exact h.capped ys hxs hh d hnl'
+    | worked =>
+      intro ys hys y hy
+      simp only [Inv2Fld.holds] at hy ⊢
+      rw [e5]
+      rcases hother y hy with rfl | ⟨hy, hyne⟩
+      · have hw := h.worked xs hxs p hpmem
+        rw [hreq]
+        rcases hq2 ys hys with rfl | rfl
+        · rw [hwadd]; simp only [↓reduceIte]; omega
+        · omega
+      · rcases hq2 ys hys with rfl | rfl
+        · rw [hwadd]; simp only [Ne.symm hyne, ↓reduceIte, Nat.add_zero]
+          exact h.worked xs hxs y hy
+        · exact h.worked ys hxs y hy
+    | workCap =>
+      intro ys hys hh hnl
+      simp only [Inv2Fld.holds] at hnl ⊢
+      rw [e5]
+      have hne : ¬ p.request.handle = hh := fun he => hnl p3 hmem3 (by rw [hreq, he])
+      have hnl' : ∀ x ∈ live s.lookups, x.request.handle ≠ hh := fun x hx => by
+        obtain ⟨y, hy, hyr, -⟩ := hold x hx
+        rw [← hyr]
+        exact hnl y hy
+      rcases hq2 ys hys with rfl | rfl
+      · rw [hwadd]; simp only [hne, ↓reduceIte, Nat.add_zero]
+        exact h.workCap xs hxs hh hnl'
+      · exact h.workCap ys hxs hh hnl'
+    | rowsGood => exact hRG
+    | countedGe => exact hCG
+    | optOk => exact hOK
+    | fails => exact hFL
+    | keysOk => exact keys_congr e6 e7 h.keysOk
+    | tcpGe => exact hTG
+    | _ => exact absurd hf (by decide)
   · rw [ok_eq_ok] at h'; subst h'; exact h
 
 /-! ## A row write that moves a server's next-send time -/
@@ -705,70 +707,12 @@ theorem Inv2.setRow' {m : Nat} {tr : List (LEv S)}
       rw [show serverOf y.request j hj = serverOf p.request j hj by unfold serverOf; rw [hreq], hreq]
       simp only [hkeep.2]; exact this
     · exact h.tcpGe xs (hq ▸ hxs) y hy j hj hjc
-  refine {
-    slots := hsl,
-    handles := ?_,
-    begun := ?_,
-    servers := ?_,
-    queries := ?_,
-    clock := hnow ▸ h.clock,
-    backoff := ?_,
-    armed := ?_,
-    counted := ?_,
-    strays := ?_,
-    sendsCap := ?_,
-    capped := ?_,
-    worked := ?_,
-    workCap := ?_,
-    rowsGood := hRG,
-    countedGe := hCG,
-    optOk := hOK,
-    fails := hFL,
-    keysOk := (by unfold connsOf; rw [hconn.1, hconn.2]; exact h.keysOk),
-    tcpGe := hTG }
-  rotate_left 10
-  · intro xs hxs y hy
-    rw [hcfg]
-    rcases hother y hy with rfl | ⟨hy, -⟩
-    · rw [hreq]
-      have := h.worked xs (hq ▸ hxs) p hpm
-      omega
-    · exact h.worked xs (hq ▸ hxs) y hy
-  · intro xs hxs hh hnl
-    rw [hcfg]
-    refine h.workCap xs (hq ▸ hxs) hh (fun x hx => ?_)
-    obtain ⟨y, hy, hyr, -⟩ := hold x hx
-    rw [← hyr]
-    exact hnl y hy
-  rotate_left 6
-  · intro xs hxs y hy j hj hjc
-    rw [hnow]
-    rcases hother y hy with rfl | ⟨hy, -⟩
-    · have hjc' : j < cntOf p.request := by rw [← hreq]; exact hjc
-      rw [show serverOf y.request j hj = serverOf p.request j hj by unfold serverOf; rw [hreq], hreq]
-      simp only [hus]
-      exact h.counted xs (hq ▸ hxs) p hpm j hj hjc'
-    · exact h.counted xs (hq ▸ hxs) y hy j hj hjc
-  · intro xs hxs y hy d hd
-    rw [hnow]
-    rcases hother y hy with rfl | ⟨hy, -⟩
-    · rw [hreq] at hd ⊢
-      exact h.strays xs (hq ▸ hxs) p hpm d hd
-    · exact h.strays xs (hq ▸ hxs) y hy d hd
-  · intro y hy j hj hjc
-    rw [hcfg]
-    rcases hother y hy with rfl | ⟨hy, -⟩
-    · have hjc' : j < cntOf p.request := by rw [← hreq]; exact hjc
-      simp only [hus]
-      exact h.sendsCap p hpm j hj hjc'
-    · exact h.sendsCap y hy j hj hjc
-  · intro xs hxs hh d hnl
-    rw [hnow, hcfg]
-    refine h.capped xs (hq ▸ hxs) hh d (fun x hx => ?_)
-    obtain ⟨y, hy, hyr, -⟩ := hold x hx
-    rw [← hyr]
-    exact hnl y hy
-  · have hmap : (live s'.lookups).map (fun a => a.request.handle) =
+  refine inv2_frame h (.dns .lookups :: .live :: Inv2Part.unread) (by inv2_same) (fun f hf => ?_)
+  cases f with
+  | slots => exact hsl
+  | handles =>
+    dsimp only [Inv2Fld.holds]
+    have hmap : (live s'.lookups).map (fun a => a.request.handle) =
         (live s.lookups).map (fun a => a.request.handle) := by
       rw [hlive]
       apply List.ext_getElem?
@@ -781,28 +725,81 @@ theorem Inv2.setRow' {m : Nat} {tr : List (LEv S)}
     have := h.handles
     rw [← List.pairwise_map (f := fun a : Pending S A => a.request.handle)] at this ⊢
     rwa [hmap]
-  · intro y hy
+  | begun =>
+    intro y hy
     rcases hother y hy with rfl | ⟨hy, -⟩
     · rw [hreq]; exact h.begun p (List.mem_of_getElem? hp)
     · exact h.begun y hy
-  · intro y hy
+  | servers =>
+    intro y hy
     rcases hother y hy with rfl | ⟨hy, -⟩
     · rw [hreq]; exact h.servers p (List.mem_of_getElem? hp)
     · exact h.servers y hy
-  · intro xs hxs hh r' id' q' opt' hm
+  | queries =>
+    intro xs hxs hh r' id' q' opt' hm
     obtain ⟨x, hx, hxh, _hr2⟩ := h.queries xs (hq ▸ hxs) hh r' id' q' opt' hm; obtain ⟨hxq, hxr⟩ := _hr2
     obtain ⟨y, hy, hyr, hyc⟩ := hold x hx
     refine ⟨y, hy, by rw [hyr]; exact hxh, ⟨by rw [hxq]; unfold questionOf; rw [hyr, hyc], fun loc rem he => ?_⟩⟩
     obtain ⟨j, hj, hjc, hje⟩ := hxr loc rem he
     exact ⟨j, hj, by rw [hyr]; exact hjc, by rw [hyr]; exact hje⟩
-  · intro xs hxs hh d
-    rw [hnow]; exact h.backoff xs (hq ▸ hxs) hh d
-  · intro xs hxs y hy j hj hjc t0 ht0
+  | armed =>
+    intro xs hxs y hy j hj hjc t0 ht0
     rw [hnow] at ht0
     rcases hother y hy with rfl | ⟨hy, -⟩
     · rw [hreq] at ht0 hjc
       exact harm xs (hq ▸ hxs) j hj hjc t0 ht0
     · exact h.armed xs (hq ▸ hxs) y hy j hj hjc t0 ht0
+  | counted =>
+    intro xs hxs y hy j hj hjc
+    rw [hnow]
+    rcases hother y hy with rfl | ⟨hy, -⟩
+    · have hjc' : j < cntOf p.request := by rw [← hreq]; exact hjc
+      rw [show serverOf y.request j hj = serverOf p.request j hj by unfold serverOf; rw [hreq], hreq]
+      simp only [hus]
+      exact h.counted xs (hq ▸ hxs) p hpm j hj hjc'
+    · exact h.counted xs (hq ▸ hxs) y hy j hj hjc
+  | strays =>
+    intro xs hxs y hy d hd
+    rw [hnow]
+    rcases hother y hy with rfl | ⟨hy, -⟩
+    · rw [hreq] at hd ⊢
+      exact h.strays xs (hq ▸ hxs) p hpm d hd
+    · exact h.strays xs (hq ▸ hxs) y hy d hd
+  | sendsCap =>
+    intro y hy j hj hjc
+    rw [hcfg]
+    rcases hother y hy with rfl | ⟨hy, -⟩
+    · have hjc' : j < cntOf p.request := by rw [← hreq]; exact hjc
+      simp only [hus]
+      exact h.sendsCap p hpm j hj hjc'
+    · exact h.sendsCap y hy j hj hjc
+  | capped =>
+    intro xs hxs hh d hnl
+    rw [hnow, hcfg]
+    refine h.capped xs (hq ▸ hxs) hh d (fun x hx => ?_)
+    obtain ⟨y, hy, hyr, -⟩ := hold x hx
+    rw [← hyr]
+    exact hnl y hy
+  | worked =>
+    intro xs hxs y hy
+    rw [hcfg]
+    rcases hother y hy with rfl | ⟨hy, -⟩
+    · rw [hreq]
+      have := h.worked xs (hq ▸ hxs) p hpm
+      omega
+    · exact h.worked xs (hq ▸ hxs) y hy
+  | workCap =>
+    intro xs hxs hh hnl
+    rw [hcfg]
+    refine h.workCap xs (hq ▸ hxs) hh (fun x hx => ?_)
+    obtain ⟨y, hy, hyr, -⟩ := hold x hx
+    rw [← hyr]
+    exact hnl y hy
+  | rowsGood => exact hRG
+  | countedGe => exact hCG
+  | optOk => exact hOK
+  | tcpGe => exact hTG
+  | _ => exact absurd hf (by decide)
 
 theorem qsends_noq (h : U64) (d : Dns.Endpoint) (now : Nat) (xs : List Queued)
     (hx : ∀ x ∈ xs, isQuery x = false) : xs.filterMap (qsendOf h d now) = [] := by

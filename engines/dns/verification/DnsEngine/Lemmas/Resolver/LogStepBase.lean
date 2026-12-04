@@ -529,96 +529,38 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
         omega
       · simp at hx; subst hx
         simp [htcpz, Array.repeat]
-    refine ⟨⟨{
-      slots := hok,
-      handles := ?_,
-      begun := ?_,
-      servers := ?_,
-      queries := ?_,
-      clock := ?_,
-      backoff := ?_,
-      armed := ?_,
-      counted := ?_,
-      strays := ?_,
-      sendsCap := ?_,
-      capped := ?_,
-      worked := ?_,
-      workCap := ?_,
-      rowsGood := hRG,
-      countedGe := hCG,
-      optOk := hOpt,
-      fails := (fun xs hxs hh why hm => (h.1.fails xs hxs hh why hm).extend _),
-      keysOk := h.1.keysOk,
-      tcpGe := hTcp }, ?_⟩, p1, hmem, ⟨hreq, hlive, by rw [hrm]⟩⟩
-    rotate_left 11
-    · intro xs hxs x hx
-      simp only at hx ⊢; rw [hlive] at hx
-      rw [hworkB xs hxs]
-      rcases List.mem_append.mp hx with hx | hx
-      · simp only [hfree x hx, ↓reduceIte]
-        exact h.1.worked xs hxs x hx
-      · simp at hx; subst hx
-        simp [hreq, hrm]
-    · intro xs hxs hh hnl
-      simp only at hnl ⊢; rw [hlive] at hnl
-      have hne : hh ≠ req.handle := fun he =>
-        hnl p1 (List.mem_append_right _ (List.mem_singleton_self _)) (by rw [hreq, he])
-      rw [hworkB xs hxs]
-      simp only [hne, ↓reduceIte]
-      exact h.1.workCap xs hxs hh (fun x hx => hnl x (List.mem_append_left _ hx))
-    rotate_left 8
-    · intro xs hxs x hx j hj hjc
-      simp only at hx ⊢; rw [hlive] at hx
-      rw [hrecB xs hxs]
-      rcases List.mem_append.mp hx with hx | hx
-      · simp only [hfree x hx, ↓reduceIte]
-        exact h.1.counted xs hxs x hx j hj hjc
-      · simp at hx; subst hx
-        simp [hreq]
-    · intro xs hxs x hx d hd
-      simp only at hx ⊢; rw [hlive] at hx
-      rw [hrecB xs hxs]
-      rcases List.mem_append.mp hx with hx | hx
-      · simp only [hfree x hx, ↓reduceIte]
-        exact h.1.strays xs hxs x hx d hd
-      · simp at hx; subst hx
-        simp [hreq]
-    · intro x hx j hj hjc
-      simp only at hx ⊢; rw [hlive] at hx
-      rcases List.mem_append.mp hx with hx | hx
-      · exact h.1.sendsCap x hx j hj hjc
-      · simp at hx; subst hx
-        simp [hus, Array.repeat]
-    · intro xs hxs hh d hnl
-      simp only at hnl ⊢; rw [hlive] at hnl
-      have hne : hh ≠ req.handle := fun he =>
-        hnl p1 (List.mem_append_right _ (List.mem_singleton_self _)) (by rw [hreq, he])
-      rw [hrecB xs hxs]
-      simp only [hne, ↓reduceIte]
-      exact h.1.capped xs hxs hh d (fun x hx => hnl x (List.mem_append_left _ hx))
-    rotate_left 1
-    · simp only; rw [hlive, List.pairwise_append]
+    refine ⟨⟨inv2_frame h.1 (.dns .lookups :: .live :: .tr :: Inv2Part.unread) (by inv2_same) (fun f hf => ?_), h.2⟩,
+      p1, hmem, ⟨hreq, hlive, by rw [hrm]⟩⟩
+    cases f with
+    | slots => exact hok
+    | handles =>
+      simp only [Inv2Fld.holds]; rw [hlive, List.pairwise_append]
       refine ⟨h.1.handles, List.pairwise_singleton _ _, fun a ha b hb => ?_⟩
       simp at hb; subst hb; rw [hreq]; exact hfree a ha
-    · intro x hx; simp only at hx; rw [hlive] at hx
+    | begun =>
+      intro x hx; simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
       rw [lastBegin_snoc, endedIn_snoc]; simp only
       rcases List.mem_append.mp hx with hx | hx
       · rw [ite_eq_right_of_eq_false _ _ (eq_false (Ne.symm (hfree x hx)))]
         refine ⟨(h.1.begun x hx).1, ?_⟩
         simp [LEv.begins, LEv.endsFor, Ne.symm (hfree x hx), (h.1.begun x hx).2]
       · simp at hx; subst hx; rw [hreq]; simp [LEv.begins]
-    · intro x hx; simp only at hx; rw [hlive] at hx
+    | servers =>
+      intro x hx; simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
       rcases List.mem_append.mp hx with hx | hx
       · exact h.1.servers x hx
       · simp at hx; subst hx; rw [hreq]; exact valid_servers req hv
-    · intro xs hxs hh route id q opt hm
+    | queries =>
+      intro xs hxs hh route id q opt hm
       obtain ⟨x, hx, hxh, _hr1⟩ := h.1.queries xs hxs hh route id q opt hm; obtain ⟨hxq, hxr⟩ := _hr1
       exact ⟨x, by simp only; rw [hlive]; exact List.mem_append_left _ hx, hxh, ⟨hxq, hxr⟩⟩
-    · intro e he t ht
+    | clock =>
+      intro e he t ht
       rcases List.mem_append.mp he with he | he
       · exact h.1.clock e he t ht
       · simp at he; subst he; cases ht
-    · intro xs hxs hh d
+    | backoff =>
+      intro xs hxs hh d
       unfold recordOfServer
       rw [lifeOf_snoc]
       by_cases hb : (LEv.begin req : LEv S).begins hh = true
@@ -640,7 +582,7 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
               · rfl
             | Tcp k => rfl
           | _ => rfl
-        simp only at this ⊢
+        simp only [Inv2Fld.holds] at this ⊢
         rw [this]
         intro k t hk; simp at hk
       · rw [ite_eq_right_of_eq_false _ _ (eq_false hb), List.filterMap_append]
@@ -649,8 +591,9 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
         have hb' : ([LEv.begin req] : List (LEv S)).filterMap (bevOf hh d) = [] := rfl
         rw [hb', List.append_nil]
         exact this
-    · intro xs hxs x hx j hj hjc t0 ht0
-      simp only at hx; rw [hlive] at hx
+    | armed =>
+      intro xs hxs x hx j hj hjc t0 ht0
+      simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
       unfold recordOfServer at ht0
       rw [lifeOf_snoc] at ht0
       rcases List.mem_append.mp hx with hx | hx
@@ -687,7 +630,62 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
         simp only at ht0
         rw [this] at ht0
         cases ht0
-    · exact h.2
+    | counted =>
+      intro xs hxs x hx j hj hjc
+      simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
+      rw [hrecB xs hxs]
+      rcases List.mem_append.mp hx with hx | hx
+      · simp only [hfree x hx, ↓reduceIte]
+        exact h.1.counted xs hxs x hx j hj hjc
+      · simp at hx; subst hx
+        simp [hreq]
+    | strays =>
+      intro xs hxs x hx d hd
+      simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
+      rw [hrecB xs hxs]
+      rcases List.mem_append.mp hx with hx | hx
+      · simp only [hfree x hx, ↓reduceIte]
+        exact h.1.strays xs hxs x hx d hd
+      · simp at hx; subst hx
+        simp [hreq]
+    | sendsCap =>
+      intro x hx j hj hjc
+      simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
+      rcases List.mem_append.mp hx with hx | hx
+      · exact h.1.sendsCap x hx j hj hjc
+      · simp at hx; subst hx
+        simp [hus, Array.repeat]
+    | capped =>
+      intro xs hxs hh d hnl
+      simp only [Inv2Fld.holds] at hnl ⊢; rw [hlive] at hnl
+      have hne : hh ≠ req.handle := fun he =>
+        hnl p1 (List.mem_append_right _ (List.mem_singleton_self _)) (by rw [hreq, he])
+      rw [hrecB xs hxs]
+      simp only [hne, ↓reduceIte]
+      exact h.1.capped xs hxs hh d (fun x hx => hnl x (List.mem_append_left _ hx))
+    | worked =>
+      intro xs hxs x hx
+      simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
+      rw [hworkB xs hxs]
+      rcases List.mem_append.mp hx with hx | hx
+      · simp only [hfree x hx, ↓reduceIte]
+        exact h.1.worked xs hxs x hx
+      · simp at hx; subst hx
+        simp [hreq, hrm]
+    | workCap =>
+      intro xs hxs hh hnl
+      simp only [Inv2Fld.holds] at hnl ⊢; rw [hlive] at hnl
+      have hne : hh ≠ req.handle := fun he =>
+        hnl p1 (List.mem_append_right _ (List.mem_singleton_self _)) (by rw [hreq, he])
+      rw [hworkB xs hxs]
+      simp only [hne, ↓reduceIte]
+      exact h.1.workCap xs hxs hh (fun x hx => hnl x (List.mem_append_left _ hx))
+    | rowsGood => exact hRG
+    | countedGe => exact hCG
+    | optOk => exact hOpt
+    | fails => exact fun xs hxs hh why hm => (h.1.fails xs hxs hh why hm).extend _
+    | tcpGe => exact hTcp
+    | _ => exact absurd hf (by decide)
   · rw [ok_eq_ok] at h'; subst h'; right; rfl
 
 /-! ## Rows rewritten in place, queries dropped -/

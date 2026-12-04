@@ -617,7 +617,7 @@ theorem AInv.toInv {MI : responder.Memory M Z R B O S X} {config : responder.Con
     cases f with
     | good => exact h.good
     | data => exact h.data
-    | rows => obtain ⟨L, hb, hf, ho, -⟩ := h.rows; exact ⟨L, hb, hf, ho⟩
+    | rows => obtain ⟨L, hb, hf, ⟨ho, -⟩⟩ := h.rows; exact ⟨L, hb, hf, ho⟩
 
 theorem add_an (L : Secs) (part : responder.resolve.Part) (hp : 1 ≤ rank part) (x : Dns.RR) :
     (L.add part x).an = L.an := by

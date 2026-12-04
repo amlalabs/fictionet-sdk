@@ -505,28 +505,13 @@ theorem Inv2.conns {m : Nat} {tr : List (LEv S)}
         simp only [qTcpTo, decide_eq_true_eq] at hq ⊢
         exact ⟨hq.1, hsrc xs hxs _ hx h' (.Tcp k) id q o rfl d hq.2⟩
     | _ => simp [qTcpTo] at hq
-  exact {
-    slots := h.slots,
-    handles := h.handles,
-    begun := h.begun,
-    servers := h.servers,
-    queries := h.queries,
-    clock := h.clock,
-    backoff := h.backoff,
-    armed := h.armed,
-    counted := h.counted,
-    strays := h.strays,
-    sendsCap := h.sendsCap,
-    capped := h.capped,
-    worked := h.worked,
-    workCap := h.workCap,
-    rowsGood := h.rowsGood,
-    countedGe := h.countedGe,
-    optOk := h.optOk,
-    fails := h.fails,
-    keysOk := hkeys,
-    tcpGe := (fun xs hxs p hp j hj hjc => Nat.le_trans (h.tcpGe xs hxs p hp j hj hjc)
-      (Nat.add_le_add_left (hqt xs hxs _ _) _)) }
+  refine inv2_frame h [.dns .connections, .dns .connection_count] (by inv2_same) (fun f hf => ?_)
+  cases f with
+  | keysOk => exact hkeys
+  | tcpGe =>
+    intro xs hxs p hp j hj hjc
+    exact Nat.le_trans (h.tcpGe xs hxs p hp j hj hjc) (Nat.add_le_add_left (hqt xs hxs _ _) _)
+  | _ => simp [Inv2Fld.Touched, Inv2Fld.reads] at hf
 
 theorem keyIs_test (key : U64) (c : Connection) :
     table.Test.test table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection key c =

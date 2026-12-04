@@ -213,9 +213,9 @@ theorem Inv2Fld.not_mem_of_untouched {f : Inv2Fld} {changed : List Inv2Part}
 private theorem failReason_mono_now {cfg : Config P X} {tr : List (LEv S)} {h : U64}
     {why : Failure} {t1 t2 : Nat} (hr : FailReason cfg tr h why t1) (hle : t1 ≤ t2) :
     FailReason cfg tr h why t2 := by
-  rcases hr with rfl | ⟨pre, hpre, req, hbeg, hok⟩
+  rcases hr with rfl | ⟨pre, hpre, ⟨req, hbeg, hok⟩⟩
   · exact Or.inl rfl
-  · refine Or.inr ⟨pre, hpre, req, hbeg, ?_⟩
+  · refine Or.inr ⟨pre, hpre, ⟨req, hbeg, ?_⟩⟩
     cases why <;> simp only [FailOk] at hok ⊢ <;> first | exact hok | omega
 
 /-- An untouched field carries across from `(tr, s)` to `(tr', s')`. -/
@@ -357,9 +357,26 @@ theorem inv2_frame {m : Nat} {tr tr' : List (LEv S)} {s s' : Dns L S A C Q P X}
 /-- Discharge `∀ p, p ∉ changed → p.Same tr tr' s s'` for `{ s with ... }` updates. -/
 macro "inv2_same" : tactic =>
   `(tactic| (intro p hp; cases p with
-    | dns q => cases q <;> simp_all [Inv2Part.Same, Inv2Part.unread, DnsPart.Same]
-    | live => simp_all [Inv2Part.Same, Inv2Part.unread]
-    | nowLe => simp_all [Inv2Part.Same, Inv2Part.unread]
-    | tr => simp_all [Inv2Part.Same, Inv2Part.unread]))
+    | dns q =>
+      cases q <;>
+        (first
+        | exact absurd hp (by decide)
+        | (clear hp; dsimp only [Inv2Part.Same, DnsPart.Same];
+           first | done | rfl | assumption | simp only [*]))
+    | live =>
+      (first
+      | exact absurd hp (by decide)
+      | (clear hp; dsimp only [Inv2Part.Same];
+         first | done | rfl | assumption | simp only [*]))
+    | nowLe =>
+      (first
+      | exact absurd hp (by decide)
+      | (clear hp; dsimp only [Inv2Part.Same];
+         first | done | exact Nat.le_refl _ | assumption | simp only [*, Nat.le_refl]))
+    | tr =>
+      (first
+      | exact absurd hp (by decide)
+      | (clear hp; dsimp only [Inv2Part.Same];
+         first | done | rfl | assumption | simp only [*]))))
 
 end DnsResolverLog
