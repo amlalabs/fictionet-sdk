@@ -252,7 +252,7 @@ theorem discovery_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         rsFieldsPreserved_trans ⟨hrs2_a, hrs2_b, hrs2_c, hrs2_d, hrs2_e⟩ hrs24, inv4⟩⟩
       · intro e he
         rcases List.mem_append.mp he with h1 | h2
-        · exact (hsil2 e h1).2.2.2.2
+        · exact (hsil2 e h1).time_eq
         · rw [← hs2_now]; exact htm4 e h2
       · intro hnm hnod
         obtain ⟨h1, h2⟩ := hcl2 hnm hnod

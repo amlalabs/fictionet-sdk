@@ -284,15 +284,22 @@ private theorem v6DummyState_spec (q : _root_.Link.Calls.State) (t : Nat) (hop d
     simp only [Bool.false_eq_true, ↓reduceIte]
     intro en hc; rw [hc]
 
+private structure Send6StepFacts (c : _root_.Link.Calls.Config) (q : _root_.Link.Calls.State)
+    (f : StackBoundary.Frame) (hop : _root_.Link.Nd.Ip6)
+    (r : _root_.Link.Eth.Request) (w : _root_.Link.Bytes) : Prop where
+  hop_eq : hop.toList = f.nextHop
+  src_eq : r.src = c.station.recog.station
+  tag_none : r.tag = none
+  ipv6_encodes : _root_.Link.Nd.Ipv6Encodes q.nd.vars.linkMtu hop f.bytes r w
+  unicast_cache : _root_.Link.Nd.isMulticast hop = false →
+    ∃ en m', q.nd.cache hop = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some m' ∧ r.dst = m'
+
 private theorem send6_step_extract {c : _root_.Link.Calls.Config}
     {q q_out : _root_.Link.Calls.State} {t : Nat}
     {f : StackBoundary.Frame} {hop : _root_.Link.Nd.Ip6}
     {r : _root_.Link.Eth.Request} {w : _root_.Link.Bytes}
     (hstep : _root_.Link.Calls.Step c q (.send6 t f hop r w) q_out) :
-    hop.toList = f.nextHop ∧ r.src = c.station.recog.station ∧ r.tag = none ∧
-    _root_.Link.Nd.Ipv6Encodes q.nd.vars.linkMtu hop f.bytes r w ∧
-    (_root_.Link.Nd.isMulticast hop = false →
-      ∃ en m', q.nd.cache hop = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some m' ∧ r.dst = m') := by
+    Send6StepFacts c q f hop r w := by
   obtain ⟨-, -, -, hhop_list, -, hr_src, hr_tag, hipv6_enc, _, -, hrest⟩ := hstep
   refine ⟨hhop_list, hr_src, hr_tag, hipv6_enc, fun hmc => ?_⟩
   simp only [hmc, Bool.false_eq_true, ↓reduceIte] at hrest
@@ -542,10 +549,10 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
       xs.flatMap (_root_.Link.Calls.rfc c).above = [] ∧
       xs.flatMap (_root_.Link.Calls.rfc c).up = [] ∧
       xs.flatMap (_root_.Link.Calls.rfc c).down = [] := fun xs hxs =>
-    ⟨List.flatMap_eq_nil_iff.mpr (fun e he => (hxs e he).1),
-     List.flatMap_eq_nil_iff.mpr (fun e he => (hxs e he).2.1),
-     List.flatMap_eq_nil_iff.mpr (fun e he => (hxs e he).2.2.1),
-     List.flatMap_eq_nil_iff.mpr (fun e he => (hxs e he).2.2.2.1)⟩
+    ⟨List.flatMap_eq_nil_iff.mpr (fun e he => (hxs e he).below_nil),
+     List.flatMap_eq_nil_iff.mpr (fun e he => (hxs e he).above_nil),
+     List.flatMap_eq_nil_iff.mpr (fun e he => (hxs e he).up_nil),
+     List.flatMap_eq_nil_iff.mpr (fun e he => (hxs e he).down_nil)⟩
   obtain ⟨hb_pre, ha_pre, hu_pre, hd_pre⟩ := hsil_flat es_pre hsil_pre
   obtain ⟨hb_post, ha_post, hu_post, hd_post⟩ := hsil_flat es_post hsil_post
   have hs1_now : s1.now.val = t := by
@@ -558,7 +565,7 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
       | snoc _ hst ih =>
         have hprev := ih (fun e he => hxs e (List.mem_append_left _ he))
         have hc := step_clock hst
-        rcases (hxs _ (List.mem_append_right _ (List.mem_singleton_self _))).2.2.2.2 with hnone | hsome
+        rcases (hxs _ (List.mem_append_right _ (List.mem_singleton_self _))).time_eq with hnone | hsome
         · rw [hnone] at hc; exact hc.trans hprev
         · rw [hsome] at hc; exact hc.2
     have hq'_clk := hclk_post q_mid q' es_post hrun_post' hsil_post (step_clock hstep_send).2
@@ -576,9 +583,9 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
   · intro e he
     simp only [es, List.mem_append, List.mem_singleton] at he
     rcases he with (h1 | rfl) | h2
-    · exact (hsil_pre e h1).2.2.2.2
+    · exact (hsil_pre e h1).time_eq
     · exact Or.inr rfl
-    · exact (hsil_post e h2).2.2.2.2
+    · exact (hsil_post e h2).time_eq
   · intro hcl
     obtain ⟨hnm1, hnod1, hnd1, hm1⟩ := silentAt_runs_preserves_not_overdue hrun_pre hsil_pre
       hcl.1 hcl.2.1 (own_nodup_of_stateInv inv) (owedNsMatchesCache_of_stateInv inv)
@@ -731,8 +738,8 @@ private theorem resolve6_now_eq_of_place_8_all_stale {c : _root_.Link.Calls.Conf
               false
               (fun _ row hrow ha _ => absurd ha (hno_cache row hrow))
           rw [hr, ok.injEq] at hap_ok; subst hap_ok
-          obtain ⟨nb', hnb'_m, hnb'_a⟩ := hap_post.2.2.2.2.2.1 _ rfl
-          obtain ⟨en, hen, hnb'_e, -⟩ := hap_post.2.2.2.1 nb' hnb'_m hnb'_a
+          obtain ⟨nb', hnb'_m, hnb'_a⟩ := hap_post.target_cache_exists _ rfl
+          obtain ⟨en, hen, hnb'_e, -⟩ := hap_post.target_cache_entry nb' hnb'_m hnb'_a
           dsimp only [after1] at hen; cases hen
           have hst := hall_stale nb' hnb'_m (by rw [hnb'_a]; exact hnz)
           rw [hnb'_e] at hst; cases hst

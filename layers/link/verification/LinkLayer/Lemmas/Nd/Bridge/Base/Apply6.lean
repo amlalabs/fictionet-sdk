@@ -51,8 +51,17 @@ theorem owe_nd_na_writable_bridge {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (out : ndwire.NdOut) (sol : _root_.Link.Calls.Solicited)
     (hrel : NdNaRel c q s.address out sol) :
     ndwire.writable out s.address = ok true := by
-  obtain ⟨_, ⟨target, htgt_eq, hhdr, hsrc⟩, hdst_eq, hopt, _, _, hass, hnm_t, hnu_t,
-    hnlb_src, hnm_src, htype, hcb, htgt_icmp⟩ := hrel
+  obtain ⟨target, htgt_eq, hhdr, hsrc⟩ := hrel.header_source
+  have hdst_eq := hrel.destination_eq
+  have hopt := hrel.option_eq
+  have hass : q.nd.assigned sol.target = true := hrel.target_assigned
+  have hnm_t := hrel.target_nonmcast
+  have hnlb_src := hrel.src_nonloopback
+  have hnm_src := hrel.src_nonmcast
+  have htype := hrel.icmp_type
+  have hcb := hrel.icmp_valid
+  have htgt_icmp := hrel.icmp_target
+  dsimp only [ndNaReplyOf, ndNaAnycastOf] at hhdr hdst_eq hopt
   have hwf := LinkLayerNdWire.sender_wellFormed inv
   have hmac : s.address.val.map _root_.Link.ofWire = (q.nd.sender c).mac.toList := by
     change s.address.val.map _root_.Link.ofWire = c.station.recog.station.toList
@@ -175,7 +184,7 @@ private theorem apply6_preserves_quiescent {c : _root_.Link.Calls.Config}
   have hreach : s'.nd.reachable_ms = s.nd.reachable_ms := by rw [hs'_eq]
   have hown : s'.nd.own = s.nd.own := by rw [hs'_eq]
   have hown_len : s'.nd.own_len = s.nd.own_len := by rw [hs'_eq]
-  have hno_mut := hpost.2.2.2.2.2.2.2.1 (by simp [nd.NO_ACTIONS]) (by simp [nd.NO_ACTIONS])
+  have hno_mut := hpost.routers_kept (by simp [nd.NO_ACTIONS]) (by simp [nd.NO_ACTIONS])
   have hup_eq : s'.owed_up_len = s.owed_up_len := hno_mut.2.2.2.2
   have hret_pos : 0 < s.nd.retrans_ms.val := by have := inv.retrans_bounds.1; omega
   have hreach_pos : 0 < s.nd.reachable_ms.val := by have := inv.reachable_bounds.1; omega
@@ -183,7 +192,7 @@ private theorem apply6_preserves_quiescent {c : _root_.Link.Calls.Config}
   · rw [hown_len, hown, hnow, hret]; exact hq.1
   · intro n hn hnz hlive hwn
     by_cases hna : n.address = addr
-    · obtain ⟨en, ha_eq, hen_eq, hcases, -⟩ := hpost.2.2.2.1 n hn hna
+    · obtain ⟨en, ha_eq, hen_eq, hcases, -⟩ := hpost.target_cache_entry n hn hna
       rcases hcases with ⟨nb, hnb_mem, hnb_addr, hnb_rc, hsn, hsent_eq, hwn_eq⟩ | hsn
       · rcases hafter en ha_eq with hst | ⟨en0, hbind, _⟩
         · rw [hen_eq, hst]
@@ -219,7 +228,7 @@ private theorem apply6_preserves_quiescent {c : _root_.Link.Calls.Config}
           exact hq2
       · rw [hnow, hreach, hret, hsn]
         exact ⟨fun _ => by omega, fun _ => by omega, fun _ => by omega⟩
-    · have hn_s := hpost.2.2.1 n hn hnz hna
+    · have hn_s := hpost.other_cache_mem n hn hnz hna
       rw [hnow, hreach, hret, hup_eq]
       exact hq.2.1 n hn_s hnz hlive hwn
   · rw [hno_mut.1, hnow]; exact hq.2.2
@@ -335,8 +344,8 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
         fun e he => (hsil e he).2.elim Or.inl (fun ⟨h, _⟩ => Or.inr h), hinv'⟩
       intro hno
       subst hno
-      have hnm := hpost.2.2.2.2.2.2.2.1 (by simp [nd.NO_ACTIONS]) (by simp [nd.NO_ACTIONS])
-      exact ⟨hnm.1, hnm.2.1, hnm.2.2.1, hnm.2.2.2.1, hnm.2.2.2.2, hpost.2.2.2.2.2.2.1,
+      have hnm := hpost.routers_kept (by simp [nd.NO_ACTIONS]) (by simp [nd.NO_ACTIONS])
+      exact ⟨hnm.1, hnm.2.1, hnm.2.2.1, hnm.2.2.2.1, hnm.2.2.2.2, hpost.owed_len_le,
         fun hq_s ha_r => apply6_preserves_quiescent inv addr after hs'_eq hpost hq_s ha_r⟩
     · -- Fresh insert into a cache with no victim (`victim = 8`): physical `apply6` is a no-op; model takes one `.collect`!
       push Not at hroom

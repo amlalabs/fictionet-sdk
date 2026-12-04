@@ -599,7 +599,7 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
           by_cases hunspec : isUnspecified sol.ip.src = false
           · simp only [hunspec, ↓reduceIte, Option.some.injEq] at hsoleq; subst hsoleq
             obtain ⟨out, -, hrel⟩ := forall₂_mem_right hnodrop hsol_mem
-            exact ⟨hunspec, hrel.2.2.2.2.2.2.2.2.2.1, hrel.2.2.2.2.2.2.2.2.2.2.1⟩
+            exact ⟨hunspec, hrel.src_nonloopback, hrel.src_nonmcast⟩
           · simp only [hunspec, ↓reduceIte] at hsoleq; cases hsoleq
       arp_owed_nil := rfl
       clock_le := hclk

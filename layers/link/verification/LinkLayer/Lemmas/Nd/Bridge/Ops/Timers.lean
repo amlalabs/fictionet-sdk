@@ -473,7 +473,7 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
       (Slice.index_usize_spec x.nd.cache.to_slice pl (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hpl8))
     have hn_get : x.nd.cache.val[pl.val]? = some n := by
       rw [List.getElem?_eq_getElem (by rw [cache_len_8]; exact hpl8)]; simp only [Array.val_to_slice] at hnv; rw [hnv]
-    obtain ⟨asrc, hasrc⟩ := assigned_source_pure x.nd hcp.2.2.1
+    obtain ⟨asrc, hasrc⟩ := assigned_source_pure x.nd hcp.own_len_le
     obtain ⟨pl1, hpl1, hpl1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := pl) (y := 1#usize) (usize_add1_bound (by omega)))
     have hpl1e : pl1.val = pl.val + 1 := by simpa using hpl1v
     rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok, ite_eq_left (show pl < 8#usize by scalar_tac),
@@ -634,7 +634,7 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
             exact ⟨haddr_ne, fun _ _ _ => by have : ¬ (n.deadline.val ≤ x.now.val) := hdl; omega⟩
           · exact hpre j (by omega) nb hnb
       | Multicast | Unicast =>
-        obtain ⟨hn_live_n, hrc_ip⟩ := hcp.2.2.2.2.2.2.2.2.2 n (List.mem_of_getElem? hn_get) hnz (by rw [hwn]; intro h; cases h)
+        obtain ⟨hn_live_n, hrc_ip⟩ := hcp.want_ns_live n (List.mem_of_getElem? hn_get) hnz (by rw [hwn]; intro h; cases h)
         have haddr_ne : n.address ≠ addr := fun heq => by
           have := (hpost pl.val (le_refl _) hpl8 n hn_get heq).1; rw [hn_live_n] at this; cases this
         by_cases ha0 : asrc = 0#u128

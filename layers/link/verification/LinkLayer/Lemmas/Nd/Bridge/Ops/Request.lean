@@ -513,7 +513,7 @@ theorem timers_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Config}
       now := s2.now, due := s2.due, unheld_since := s2.unheld_since, arp_due := s2.arp_due } : ArrayLink) =
       { s2 with nd := { n3 with solicit_at := sol3 } } := by cases s2; cases n3; rfl
   obtain ⟨d', hd', -, -⟩ := LinkLayerNdCore.next_due_spec { s2 with nd := { n3 with solicit_at := sol3 } }
-    (by change n3.own_len.val ≤ 4; rw [hn3_ownl]; exact hcp2.2.2.1)
+    (by change n3.own_len.val ≤ 4; rw [hn3_ownl]; exact hcp2.own_len_le)
   rw [hs2_repack, hd', Std.bind_ok] at htim
   have hs'_eq_d' : ({
       medium := s2.medium, address := s2.address, addresses := s2.addresses,
@@ -669,8 +669,8 @@ theorem resolve6_now_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Confi
                   (fun _ _ _ => let ⟨nbv, hnbv, hcond⟩ := hv_lt hv_lt8; ⟨nbv, List.mem_of_getElem? hnbv, hcond⟩)
                   false (fun _ row hmem heq _ => absurd heq (habs_addr row hmem))
                 rw [happa, ok.injEq] at hrn'; subst hrn'
-                obtain ⟨nb', hnb'_mem, hnb'_addr⟩ := hpost_a.2.2.2.2.2.1 _ rfl
-                obtain ⟨en', hen'_eq, hnb'_entry, _, hnb'_want⟩ := hpost_a.2.2.2.1 nb' hnb'_mem hnb'_addr
+                obtain ⟨nb', hnb'_mem, hnb'_addr⟩ := hpost_a.target_cache_exists _ rfl
+                obtain ⟨en', hen'_eq, hnb'_entry, _, hnb'_want⟩ := hpost_a.target_cache_entry nb' hnb'_mem hnb'_addr
                 have hwn_mc : nb'.want_ns = .Multicast := hnb'_want hass_ex (by simp [nd.NO_ACTIONS])
                 have hnb'_live : nb'.failed = false := by
                   cases hfl : nb'.failed

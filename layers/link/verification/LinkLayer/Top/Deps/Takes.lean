@@ -450,16 +450,21 @@ theorem write_request_preserves_nd {c : _root_.Link.Calls.Config} {s : ArrayLink
 
 /-! ### Trivial `Takes` / `Layer` / `Holds` trait method specs (self-contained) -/
 
+/-- Postcondition for `Takes.refused` at the top layer. -/
+structure RefusedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
+    (q : _root_.Link.Calls.State) (now : U64) (why : fictionet_interface_packets.Taken) : Prop where
+  refused_ok : linkTakes.refused s now why = ok s
+  step : _root_.Link.Calls.Step c q (.station .taken) q
+  below_nil : (_root_.Link.Calls.rfc c).below (.station .taken) = []
+  above_eq : (_root_.Link.Calls.rfc c).above (.station .taken) = [.taken]
+  up_nil : (_root_.Link.Calls.rfc c).up (.station .taken) = []
+  down_nil : (_root_.Link.Calls.rfc c).down (.station .taken) = []
+  time_none : (_root_.Link.Calls.rfc c).time (.station .taken) = none
+  inv : StateInv c s q
+
 theorem refused_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (now : U64) (why : fictionet_interface_packets.Taken) :
-    linkTakes.refused s now why = ok s ∧
-    _root_.Link.Calls.Step c q (.station .taken) q ∧
-    (_root_.Link.Calls.rfc c).below (.station .taken) = [] ∧
-    (_root_.Link.Calls.rfc c).above (.station .taken) = [.taken] ∧
-    (_root_.Link.Calls.rfc c).up (.station .taken) = [] ∧
-    (_root_.Link.Calls.rfc c).down (.station .taken) = [] ∧
-    (_root_.Link.Calls.rfc c).time (.station .taken) = none ∧
-    StateInv c s q := by
+    RefusedSpecPost c s q now why := by
   refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, rfl, inv⟩
   exact ⟨q.arp, q.nd.missedDeadline, rfl, rfl, by cases q; rfl, (fun _ _ _ h => by cases h), Or.inl rfl⟩
 

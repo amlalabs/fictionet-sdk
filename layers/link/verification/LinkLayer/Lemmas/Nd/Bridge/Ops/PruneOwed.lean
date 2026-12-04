@@ -354,7 +354,7 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
         (Slice.index_usize_spec x.nd.cache.to_slice pl (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hpl8))
       have hn_get : x.nd.cache.val[pl.val]? = some n := by
         rw [List.getElem?_eq_getElem (by rw [cache_len_8]; exact hpl8)]; simp only [Array.val_to_slice] at hnv; rw [hnv]
-      obtain ⟨asrc, hasrc⟩ := assigned_source_pure x.nd hcp.2.2.1
+      obtain ⟨asrc, hasrc⟩ := assigned_source_pure x.nd hcp.own_len_le
       obtain ⟨pl1, hpl1, hpl1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := pl) (y := 1#usize) (usize_add1_bound (by omega)))
       have hpl1e : pl1.val = pl.val + 1 := by simpa using hpl1v
       rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok, ite_eq_left hlt,
@@ -384,7 +384,7 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
           · simp only [decide_eq_false hdl, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, hpl1] at hy
             exact ih x hcp pl1 (by omega) (by omega) ⟨nb0, hxk0, hnb0a, hnb0l, hnb0r⟩ y hy
         | Multicast | Unicast =>
-          obtain ⟨hn_live_n, hrc_ip⟩ := hcp.2.2.2.2.2.2.2.2.2 n (List.mem_of_getElem? hn_get) hnz_n (by rw [hwn]; intro h; cases h)
+          obtain ⟨hn_live_n, hrc_ip⟩ := hcp.want_ns_live n (List.mem_of_getElem? hn_get) hnz_n (by rw [hwn]; intro h; cases h)
           have hkne : k ≠ pl.val := by
             intro hke; subst hke; rw [hxk0, Option.some.injEq] at hn_get; subst hn_get
             rcases hrc_ip with h | h <;> rcases hnb0r with h' | h' <;> rw [h'] at h <;> cases h
@@ -509,7 +509,7 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
       now := s2.now, due := s2.due, unheld_since := s2.unheld_since, arp_due := s2.arp_due } : ArrayLink) =
       { s2 with nd := { n3 with solicit_at := sol3 } } := by cases s2; cases n3; rfl
   obtain ⟨d', hd', -, -⟩ := LinkLayerNdCore.next_due_spec { s2 with nd := { n3 with solicit_at := sol3 } }
-    (by change n3.own_len.val ≤ 4; rw [hn3_ownl]; exact hcp2.2.2.1)
+    (by change n3.own_len.val ≤ 4; rw [hn3_ownl]; exact hcp2.own_len_le)
   rw [hs2_repack, hd', Std.bind_ok] at htim
   have hs1_eq_d' : ({
       medium := s2.medium, address := s2.address, addresses := s2.addresses,

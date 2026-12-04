@@ -598,6 +598,16 @@ theorem stamp_false (p : _root_.Link.Arp.Packet) (t : Nat) (old : List (_root_.L
     simp only [List.getElem_mapIdx, List.getElem_map, false_and, ↓reduceIte, List.getElem?_eq_getElem h2,
       Option.map_some, Option.getD_some]
 
+/-- Combined I/O projections for an ARP step surrounded by silent runs. -/
+structure ArpRunsSidesPost (c : _root_.Link.Calls.Config) (es1 es2 : List _root_.Link.Calls.Ev)
+    (ev : _root_.Link.Calls.Ev) (now : Nat) (b : _root_.Link.Bytes) : Prop where
+  below_eq : ((es1 ++ [ev] ++ es2).flatMap (_root_.Link.Calls.rfc c).below) = [.frame b]
+  above_nil : ((es1 ++ [ev] ++ es2).flatMap (_root_.Link.Calls.rfc c).above) = []
+  up_nil : ((es1 ++ [ev] ++ es2).flatMap (_root_.Link.Calls.rfc c).up) = []
+  down_nil : ((es1 ++ [ev] ++ es2).flatMap (_root_.Link.Calls.rfc c).down) = []
+  time_ok : ∀ e ∈ es1 ++ [ev] ++ es2,
+    (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some now
+
 /-- What the events of an ARP reception show at the sides: the flushes
 before it, the reception itself, and the hold-back after it. -/
 theorem arp_runs_sides {c : _root_.Link.Calls.Config} {es1 es2 : List _root_.Link.Calls.Ev}
@@ -613,12 +623,7 @@ theorem arp_runs_sides {c : _root_.Link.Calls.Config} {es1 es2 : List _root_.Lin
     (hb : (_root_.Link.Calls.rfc c).below ev = [.frame b]) (ha : (_root_.Link.Calls.rfc c).above ev = [])
     (hu : (_root_.Link.Calls.rfc c).up ev = []) (hd : (_root_.Link.Calls.rfc c).down ev = [])
     (ht : (_root_.Link.Calls.rfc c).time ev = some now) :
-    ((es1 ++ [ev] ++ es2).flatMap (_root_.Link.Calls.rfc c).below) = [.frame b] ∧
-      ((es1 ++ [ev] ++ es2).flatMap (_root_.Link.Calls.rfc c).above) = [] ∧
-      ((es1 ++ [ev] ++ es2).flatMap (_root_.Link.Calls.rfc c).up) = [] ∧
-      ((es1 ++ [ev] ++ es2).flatMap (_root_.Link.Calls.rfc c).down) = [] ∧
-      (∀ e ∈ es1 ++ [ev] ++ es2,
-        (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some now) := by
+    ArpRunsSidesPost c es1 es2 ev now b := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · rw [List.flatMap_append, List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (h1 e he).1),
       List.flatMap_eq_nil_iff.mpr (fun e he => (h2 e he).1)]

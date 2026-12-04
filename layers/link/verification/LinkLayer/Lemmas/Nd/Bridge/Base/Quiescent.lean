@@ -256,18 +256,21 @@ theorem timers_loop0_quiescent {c : _root_.Link.Calls.Config} :
       exact hnoop2 (fun j hj1 hj2 => hall j (by omega) hj2)
 
 /-- Pure invariant preserved by every step of `timers_loop1`, needing no `q : State`. -/
-def CachePure (s : ArrayLink) : Prop :=
-  0 < s.nd.retrans_ms.val ∧ 0 < s.nd.reachable_ms.val ∧
-  s.nd.own_len.val ≤ 4 ∧
-  s.owed_start.val < 8 ∧ s.owed_len.val ≤ 8 ∧
-  s.owed_up_start.val < 32 ∧ s.owed_up_len.val ≤ 32 ∧
-  (∀ i j, i < 8 → j < 8 → i ≠ j → ∀ n1 n2,
+structure CachePure (s : ArrayLink) : Prop where
+  retrans_pos : 0 < s.nd.retrans_ms.val
+  reachable_pos : 0 < s.nd.reachable_ms.val
+  own_len_le : s.nd.own_len.val ≤ 4
+  owed_start_lt : s.owed_start.val < 8
+  owed_len_le : s.owed_len.val ≤ 8
+  owed_up_start_lt : s.owed_up_start.val < 32
+  owed_up_len_le : s.owed_up_len.val ≤ 32
+  cache_nodup : ∀ i j, i < 8 → j < 8 → i ≠ j → ∀ n1 n2,
     s.nd.cache.val[i]? = some n1 → s.nd.cache.val[j]? = some n2 →
-    n1.address ≠ 0#u128 → n2.address ≠ 0#u128 → n1.address ≠ n2.address) ∧
-  (∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = false →
-    n.want_ns = .Nothing → n.deadline.val = cacheDeadline s.nd n) ∧
-  (∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.want_ns ≠ .Nothing →
-    n.failed = false ∧ (n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe))
+    n1.address ≠ 0#u128 → n2.address ≠ 0#u128 → n1.address ≠ n2.address
+  cache_deadline_eq : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = false →
+    n.want_ns = .Nothing → n.deadline.val = cacheDeadline s.nd n
+  want_ns_live : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.want_ns ≠ .Nothing →
+    n.failed = false ∧ (n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe)
 
 theorem cachePure_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) : CachePure s :=

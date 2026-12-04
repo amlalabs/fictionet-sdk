@@ -130,7 +130,7 @@ theorem confirm6_top_spec {c : _root_.Link.Calls.Config}
   have hq1_clk : q1.arp.clock = s.now.val := by
     rcases hst1 with ⟨_, _, _, ⟨_, _, rfl⟩ | ⟨_, rfl⟩⟩ <;> rfl
   have hs'_now : s'.now.val = s.now.val := by
-    rw [← inv'.clock_eq, runs_clock_const hrun_tail (fun e he => (hsil e he).2.2.2.2) hq1_clk]
+    rw [← inv'.clock_eq, runs_clock_const hrun_tail (fun e he => (hsil e he).time_eq) hq1_clk]
   refine ⟨s', .confirm s.now.val (readConfirm cf) :: es_tail, q', hcf, hrun,
     by rw [List.flatMap_cons, flatMap_silent_below hsil]; rfl,
     by rw [List.flatMap_cons, flatMap_silent_above hsil]; rfl,
@@ -139,7 +139,7 @@ theorem confirm6_top_spec {c : _root_.Link.Calls.Config}
     fun e he => by
       rcases List.mem_cons.mp he with rfl | ht
       · exact Or.inr rfl
-      · exact (hsil e ht).2.2.2.2,
+      · exact (hsil e ht).time_eq,
     inv', ?_⟩
   intro hclean
   obtain ⟨hnm1, hnod1, hmatch1⟩ := step_confirm_preserves_not_overdue hst1 hclean.1 hclean.2.1 (owedNsMatched_of_stateInv inv)
@@ -171,7 +171,7 @@ theorem timers_top_spec {c : _root_.Link.Calls.Config}
   obtain ⟨s', es, q', htim, hruns, hsil, hnow', _,
     ⟨halen, hnb, hunh, hkm, had, _, hup_mono, _⟩, inv'⟩ := LinkLayerNdCore.timers_spec inv hdue_le
   refine ⟨s', es, q', htim, hruns, flatMap_silent_below hsil, flatMap_silent_above hsil,
-    flatMap_silent_up hsil, flatMap_silent_down hsil, fun e he => (hsil e he).2.2.2.2,
+    flatMap_silent_up hsil, flatMap_silent_down hsil, fun e he => (hsil e he).time_eq,
     inv', ?_, hnow', halen, hnb, hunh, hkm, had, hup_mono⟩
   intro hclean
   obtain ⟨hnm', hnod'⟩ := runs_silent_preserves_not_overdue hruns hsil hclean.1 hclean.2.1 (owedNsMatched_of_stateInv inv)
@@ -206,7 +206,7 @@ theorem prune_owed_top_spec {c : _root_.Link.Calls.Config}
   obtain ⟨s', es, q', hpr, hruns, hsil, hnow', hnoexp, hknown, hmax_res,
     ⟨halen, hnb, hunh, hkm, had, hup_mono, _, _, _⟩, inv'⟩ := LinkLayerNdCore.prune_owed_spec inv
   refine ⟨s', es, q', hpr, hruns, flatMap_silent_below hsil, flatMap_silent_above hsil,
-    flatMap_silent_up hsil, flatMap_silent_down hsil, fun e he => (hsil e he).2.2.2.2,
+    flatMap_silent_up hsil, flatMap_silent_down hsil, fun e he => (hsil e he).time_eq,
     inv', ?_, hnow', halen, hnb, hunh, hkm, had, hup_mono, ?_⟩
   · intro hclean
     obtain ⟨hnm', hnod'⟩ := runs_silent_preserves_not_overdue hruns hsil hclean.1 hclean.2.1 (owedNsMatched_of_stateInv inv)

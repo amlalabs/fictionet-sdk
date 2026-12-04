@@ -165,10 +165,10 @@ theorem ndNaRel_resolve_src {c : _root_.Link.Calls.Config} {q : _root_.Link.Call
     _root_.Link.Nd.isUnspecified sol.ip.src = false ∧
     (q.nd.cache sol.ip.src).all (·.reach == .incomplete) = true ∧
     ip6Of out.destination = sol.ip.src := by
-  unfold NdNaRel at hrel
-  obtain ⟨_, _, hdst, _, hlink, _⟩ := hrel
+  have hdst := hrel.destination_eq
+  have hlink := hrel.target_link_ok
   rw [htl] at hlink
-  dsimp only [_root_.Link.Nd.Host.naReply] at hdst hlink
+  dsimp only [ndNaReplyOf, _root_.Link.Nd.Host.naReply] at hdst hlink
   by_cases hunspec : sol.ip.src = _root_.Link.Nd.unspecified
   · simp only [hunspec, ↓reduceIte] at hlink
     have hall : _root_.Link.Nd.isMulticast _root_.Link.Nd.allNodes = true := by decide
@@ -187,9 +187,8 @@ theorem ndNaRel_non_allNodes_src {c : _root_.Link.Calls.Config} {q : _root_.Link
     (hrel : NdNaRel c q mac out sol) (hne : out.destination ≠ nd.ALL_NODES) :
     _root_.Link.Nd.isUnspecified sol.ip.src = false ∧
     ip6Of out.destination = sol.ip.src := by
-  unfold NdNaRel at hrel
-  obtain ⟨_, _, hdst, _⟩ := hrel
-  dsimp only [_root_.Link.Nd.Host.naReply] at hdst
+  have hdst := hrel.destination_eq
+  dsimp only [ndNaReplyOf, _root_.Link.Nd.Host.naReply] at hdst
   by_cases hunspec : sol.ip.src = _root_.Link.Nd.unspecified
   · simp only [hunspec, ↓reduceIte] at hdst
     exact absurd (ip6Of_inj (hdst.trans ip6Of_allNodes.symm)) hne
@@ -433,8 +432,8 @@ theorem resolve_owed_na_loop_spec {c : _root_.Link.Calls.Config} {q : _root_.Lin
             have hlive' := list_forall2_append hl1 hl2
             obtain ⟨hsrc_nu, hsrc_eq⟩ := ndNaRel_non_allNodes_src hrel_sol (hdeq ▸ hdst_ne)
             have hanyc : (q.nd.own.any fun o => o.address == sol.target && o.anycast) = true ∧ t.val = sol.received := by
-              unfold NdNaRel at hrel_sol
-              have ha := hrel_sol.2.2.2.2.2.1
+              have ha := hrel_sol.anycast_at_ok
+              dsimp only [ndNaAnycastOf] at ha
               split_ifs at ha with h
               · obtain ⟨t', ht', ht'v⟩ := ha
                 rw [ht_eq] at ht'; cases ht'; exact ⟨h, ht'v⟩
@@ -598,15 +597,15 @@ theorem resolve_owed_na_loop_spec {c : _root_.Link.Calls.Config} {q : _root_.Lin
             obtain ⟨dropped, live, hperm, hdrop_inv, hlive⟩ := inv.owed_nd_rel
             rw [hnds_split] at hlive
             obtain ⟨l1, sol, l2, rfl, hl1, hrel_sol, hl2⟩ := list_forall2_split_mid hlive
-            obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hrel_sol
             have hrel' : NdNaRel c q s.address out' sol := by
-              refine ⟨h1, h2, h3, h4, ?_, by simpa [out', hw_eq] using h6⟩
+              refine { hrel_sol with
+                target_link_ok := ?_
+                anycast_at_ok := by simpa [out', hw_eq] using hrel_sol.anycast_at_ok }
               dsimp only [out']
               split_ifs with hmcast
               · exfalso
-                have hdst_rep : ip6Of dst = (_root_.Link.Nd.Host.naReply false (macOf s.address) sol.ip.src sol.ip.dst sol.target
-                    (q.nd.own.any fun o => o.address == sol.target && o.anycast) false true).destination := by
-                  rw [← hdeq]; exact h3
+                have hdst_rep : ip6Of dst = (ndNaReply q s.address sol).destination := by
+                  rw [← hdeq]; exact hrel_sol.destination_eq
                 have hcb := inv.cache_eq (ip6Of dst)
                 rw [hcache] at hcb
                 cases hf : s.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = ip6Of dst)) with
@@ -619,9 +618,8 @@ theorem resolve_owed_na_loop_spec {c : _root_.Link.Calls.Config} {q : _root_.Lin
                   rw [hp.2, hdst_rep] at hmc_f
                   rw [hmc_f] at hmcast; cases hmcast
               · intro en' hen' _
-                have hdst_rep : ip6Of dst = (_root_.Link.Nd.Host.naReply false (macOf s.address) sol.ip.src sol.ip.dst sol.target
-                    (q.nd.own.any fun o => o.address == sol.target && o.anycast) false true).destination := by
-                  rw [← hdeq]; exact h3
+                have hdst_rep : ip6Of dst = (ndNaReply q s.address sol).destination := by
+                  rw [← hdeq]; exact hrel_sol.destination_eq
                 rw [← hdst_rep, hcache] at hen'
                 cases hen'
                 exact hre_link

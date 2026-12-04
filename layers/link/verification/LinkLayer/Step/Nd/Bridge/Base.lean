@@ -31,7 +31,7 @@ theorem cleanAt_tick {c : _root_.Link.Calls.Config} {s : ArrayLink}
     CleanAt c { s with now := now' } (q.at now'.val) now'.val := by
   obtain ⟨hnm, hnod, live, hperm, hlive⟩ := hclean
   refine ⟨hnm, hnod, live, hperm, hlive.imp fun {out sol} h => ?_⟩
-  refine ⟨Nat.le_trans h.1 ?_, h.2⟩
+  refine { h with received_le := Nat.le_trans h.received_le ?_ }
   change q.arp.clock ≤ now'.val
   rw [inv.clock_eq]; exact hle
 

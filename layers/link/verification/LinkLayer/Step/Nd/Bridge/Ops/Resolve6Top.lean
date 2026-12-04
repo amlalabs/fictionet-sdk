@@ -72,7 +72,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
         ∃ w, linkLayer.wake s'' = ok w ∧ w.val ≠ U64.max := by
   obtain ⟨s', es, q', hres, hruns, hsil, hnow', _, inv'⟩ := LinkLayerNdCore.resolve6_spec inv addr
   refine ⟨s', es, q', hres, hruns, flatMap_silent_below hsil, flatMap_silent_above hsil,
-    flatMap_silent_up hsil, flatMap_silent_down hsil, fun e he => (hsil e he).2.2.2.2,
+    flatMap_silent_up hsil, flatMap_silent_down hsil, fun e he => (hsil e he).time_eq,
     inv', ?_, hnow', ?_⟩
   · intro hclean
     obtain ⟨hnm', hnod'⟩ := runs_silent_preserves_not_overdue hruns hsil hclean.1 hclean.2.1 (owedNsMatched_of_stateInv inv)
@@ -199,7 +199,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
           rcases hguard with ⟨s₀, hprep₀⟩ | hguard_s'
           · -- Branch 1: `prepare s₀ s.now = ok (none, s)` contradicts `activeCount s = 7` + 1 `.Stale` + `¬ HasActiveOrTentative s`!
             exfalso
-            have hret_pos : 0 < s.nd.retrans_ms.val := (cachePure_of_stateInv inv).1
+            have hret_pos : 0 < s.nd.retrans_ms.val := (cachePure_of_stateInv inv).retrans_pos
             have hp := prepare_none_no_all_expired_probes hprep₀ hdue hret_pos
             have hno_inc : ¬ HasInc s.nd.cache := by
               rintro ⟨j, hj8, nb, hnb, hnz, hnf, hinc⟩
@@ -850,8 +850,8 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                 have hi_lt : i < s1.nd.own_len.val := by
                   have := inv1.own_len_le; rw [List.length_take, s1.nd.own.property] at hi; omega
                 exact ⟨i, hi_lt, _, by rw [List.getElem_take, List.getElem?_eq_getElem (by rw [s1.nd.own.property]; have := inv1.own_len_le; omega)], ho_st⟩
-              obtain ⟨nb', hnb'_mem, hnb'_addr⟩ := hpost_a.2.2.2.2.2.1 _ rfl
-              obtain ⟨en', hen'_eq, hnb'_entry, _, hnb'_want⟩ := hpost_a.2.2.2.1 nb' hnb'_mem hnb'_addr
+              obtain ⟨nb', hnb'_mem, hnb'_addr⟩ := hpost_a.target_cache_exists _ rfl
+              obtain ⟨en', hen'_eq, hnb'_entry, _, hnb'_want⟩ := hpost_a.target_cache_entry nb' hnb'_mem hnb'_addr
               have hwn_mc : nb'.want_ns = .Multicast := hnb'_want hass1_ex (by simp [nd.NO_ACTIONS])
               have hnb'_live : nb'.failed = false := by
                 cases hfl : nb'.failed

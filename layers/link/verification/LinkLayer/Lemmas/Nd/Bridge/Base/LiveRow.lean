@@ -79,9 +79,9 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
         ∃ nb, s1.nd.cache.val[place.val]? = some nb ∧ nb.address ≠ 0#u128 ∧ nb.failed = false ∧
           (nb.entry.reach = .Incomplete ∨ nb.entry.reach = .Delay ∨
             (nb.entry.reach = .Probe ∧ (nb.want_ns ≠ .Nothing ∨ nb.sent.val < 3 ∨ s.now.val < nb.since.val + s.nd.retrans_ms.val)))) := by
-  have hret_pos : 0 < s.nd.retrans_ms.val := hcp.1
-  have hreach_pos : 0 < s.nd.reachable_ms.val := hcp.2.1
-  have hou_le : s.owed_up_len.val ≤ 32 := hcp.2.2.2.2.2.2.1
+  have hret_pos : 0 < s.nd.retrans_ms.val := hcp.retrans_pos
+  have hreach_pos : 0 < s.nd.reachable_ms.val := hcp.reachable_pos
+  have hou_le : s.owed_up_len.val ≤ 32 := hcp.owed_up_len_le
   cases hfl : n.failed with
   | true =>
     obtain ⟨s1, happ, hcp1, hnow1, hown1, hownl1, hret1, hreach1, hup1, _, hoth1, _, hpl_none, _⟩ :=
@@ -432,9 +432,9 @@ theorem timers_loop1_quiescent_pure :
       (Slice.index_usize_spec s.nd.cache.to_slice place (by simp [Slice.length, Array.val_to_slice, cache_len_8]; exact hpl8))
     have hn_get : s.nd.cache.val[place.val]? = some n := by
       rw [List.getElem?_eq_getElem (by rw [cache_len_8]; exact hpl8)]; simp only [Array.val_to_slice] at hnv; rw [hnv]
-    have hret_pos : 0 < s.nd.retrans_ms.val := hcp.1
-    have hreach_pos : 0 < s.nd.reachable_ms.val := hcp.2.1
-    obtain ⟨asrc, hasrc⟩ := assigned_source_pure s.nd hcp.2.2.1
+    have hret_pos : 0 < s.nd.retrans_ms.val := hcp.retrans_pos
+    have hreach_pos : 0 < s.nd.reachable_ms.val := hcp.reachable_pos
+    obtain ⟨asrc, hasrc⟩ := assigned_source_pure s.nd hcp.own_len_le
     have hstep1 : ∃ s1 : ArrayLink,
         (if n.address != 0#u128 then do
            let (s1_, b) ← match n.want_ns with | .Nothing => ok (nd.Solicit.Nothing, true) | .Multicast => ok (nd.Solicit.Multicast, false) | .Unicast => ok (nd.Solicit.Unicast, false)
@@ -517,7 +517,7 @@ theorem timers_loop1_quiescent_pure :
               fun _ hr _ _ => ⟨n, hn_get, hnz, by simpa only [hwn] using hr⟩⟩
             · simp [hnz_b, hasrc, hdl, uncurry_apply_pair]
             · intro nb hnb _ hlive _; rw [hn_get, Option.some.injEq] at hnb; subst hnb
-              have hdl_eq := hcp.2.2.2.2.2.2.2.2.1 n (List.mem_of_getElem? hn_get) hnz hlive hwn
+              have hdl_eq := hcp.cache_deadline_eq n (List.mem_of_getElem? hn_get) hnz hlive hwn
               refine ⟨?_, ?_, ?_⟩
               · intro hr; simp only [cacheDeadline, hr] at hdl_eq; have := activeAt_le (n.since.val + s.nd.reachable_ms.val); omega
               · intro hr; simp only [cacheDeadline, hr] at hdl_eq; have := activeAt_le (n.since.val + 5000); omega
@@ -527,7 +527,7 @@ theorem timers_loop1_quiescent_pure :
             · intro _ nb hnb _; rw [hn_get, Option.some.injEq] at hnb; subst hnb; exact hwn
         | Multicast | Unicast =>
           have hwn_nz : n.want_ns ≠ .Nothing := by rw [hwn]; intro h; cases h
-          obtain ⟨hn_live, hrc_ip⟩ := hcp.2.2.2.2.2.2.2.2.2 n (List.mem_of_getElem? hn_get) hnz hwn_nz
+          obtain ⟨hn_live, hrc_ip⟩ := hcp.want_ns_live n (List.mem_of_getElem? hn_get) hnz hwn_nz
           by_cases has0 : asrc = 0#u128
           · obtain ⟨dl_ns, hdl_ns, hdl_nsv, _⟩ := active_at_val (core.num.U64.saturating_add s.now s.nd.retrans_ms)
             have hdl_ns_val : dl_ns.val = activeAt (s.now.val + s.nd.retrans_ms.val) := by

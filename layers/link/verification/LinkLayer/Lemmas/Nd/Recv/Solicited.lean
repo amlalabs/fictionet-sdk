@@ -552,7 +552,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
           by rw [List.flatMap_append, flatMap_silent_above hsil_e, List.nil_append, ha_d],
           by rw [List.flatMap_append, flatMap_silent_up hsil_e, List.nil_append, hu_d],
           by rw [List.flatMap_append, flatMap_silent_down hsil_e, List.nil_append, hd_d],
-          fun e he => (List.mem_append.mp he).elim (fun h1 => (hsil_e e h1).2.2.2.2) (fun h2 => hs_e_now ▸ ht_d e h2),
+          fun e he => (List.mem_append.mp he).elim (fun h1 => (hsil_e e h1).time_eq) (fun h2 => hs_e_now ▸ ht_d e h2),
           fun hnm hnod => by
             obtain ⟨hnm_e, hnod_e⟩ := hqe_clean hnm hnod
             have hnoexp_q := no_expired_of_clean_noExpiredAnycast inv_e hnoexp_e hnm_e (hs_e_now.symm ▸ hnod_e)

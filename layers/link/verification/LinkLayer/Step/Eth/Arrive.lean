@@ -462,17 +462,22 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
 
 /-! ## Section 4: Trivial `Takes` / `Layer` / `Holds` trait methods -/
 
+/-- Postcondition for `Takes.refused` on Ethernet links. -/
+structure RefusedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
+    (q : _root_.Link.Calls.State) (now : U64) (why : fictionet_interface_packets.Taken) : Prop where
+  refused_ok : linkTakes.refused s now why = ok s
+  step : _root_.Link.Calls.Step c q (.station .taken) q
+  below_nil : (_root_.Link.Calls.rfc c).below (.station .taken) = []
+  above_eq : (_root_.Link.Calls.rfc c).above (.station .taken) = [.taken]
+  up_nil : (_root_.Link.Calls.rfc c).up (.station .taken) = []
+  down_nil : (_root_.Link.Calls.rfc c).down (.station .taken) = []
+  time_none : (_root_.Link.Calls.rfc c).time (.station .taken) = none
+  inv : StateInv c s q
+
 /-- `Link.refused` is a no-op backed by the untimed `.station .taken` step. -/
 theorem refused_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (now : U64) (why : fictionet_interface_packets.Taken) :
-    linkTakes.refused s now why = ok s ∧
-    _root_.Link.Calls.Step c q (.station .taken) q ∧
-    (_root_.Link.Calls.rfc c).below (.station .taken) = [] ∧
-    (_root_.Link.Calls.rfc c).above (.station .taken) = [.taken] ∧
-    (_root_.Link.Calls.rfc c).up (.station .taken) = [] ∧
-    (_root_.Link.Calls.rfc c).down (.station .taken) = [] ∧
-    (_root_.Link.Calls.rfc c).time (.station .taken) = none ∧
-    StateInv c s q := by
+    RefusedSpecPost c s q now why := by
   refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, rfl, inv⟩
   exact ⟨q.arp, q.nd.missedDeadline, rfl, rfl, by cases q; rfl, (fun _ _ _ h => by cases h), Or.inl rfl⟩
 
@@ -488,26 +493,33 @@ theorem held_refused_spec (s : ArrayLink) (why : fictionet_interface_packets.Tak
 theorem release_spec (s : ArrayLink) (now : U64) (r : Option Unit) :
     linkTakes.HoldsInst.release s now r = ok s := rfl
 
+/-- Postcondition for a device-refused send in `header` `.Now`. -/
+structure HeaderNowDeviceRefusedPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
+    (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.Frame U32)
+    (f : fictionet_interface_datagrams.SendRefusal) : Prop where
+  step : _root_.Link.Calls.Step c q
+    (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) q
+  below_eq : (_root_.Link.Calls.rfc c).below
+    (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) =
+    [.deviceRefused (readSendRefusal f)]
+  above_eq : (_root_.Link.Calls.rfc c).above
+    (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) =
+    [.sendRequest (readAddress rq.next_hop) rq.bytes.val]
+  up_eq : (_root_.Link.Calls.rfc c).up
+    (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) =
+    [.sendRefused (readSendRefusal f)]
+  down_eq : (_root_.Link.Calls.rfc c).down
+    (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) =
+    [.deviceRequest]
+  time_none : (_root_.Link.Calls.rfc c).time
+    (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) = none
+  inv : StateInv c s q
+
 /-- Untimed `.deviceRefusedSend` step for `MeetsRfc.header` (`Now` branch when the layer below refuses). -/
 theorem header_now_device_refused_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (rq : fictionet_interface_packets.Frame U32) (f : fictionet_interface_datagrams.SendRefusal) :
-    _root_.Link.Calls.Step c q (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) q ∧
-    (_root_.Link.Calls.rfc c).below
-      (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) =
-      [.deviceRefused (readSendRefusal f)] ∧
-    (_root_.Link.Calls.rfc c).above
-      (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) =
-      [.sendRequest (readAddress rq.next_hop) rq.bytes.val] ∧
-    (_root_.Link.Calls.rfc c).up
-      (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) =
-      [.sendRefused (readSendRefusal f)] ∧
-    (_root_.Link.Calls.rfc c).down
-      (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) =
-      [.deviceRequest] ∧
-    (_root_.Link.Calls.rfc c).time
-      (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) = none ∧
-    StateInv c s q :=
+    HeaderNowDeviceRefusedPost c s q rq f :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, inv⟩
 
 end LinkLayerEthArrive

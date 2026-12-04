@@ -535,9 +535,9 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
     obtain ⟨_, lv, _, _, hlive_rel⟩ := hinv'.owed_nd_rel
     obtain ⟨sol, _, hrel⟩ := list_forall2_mem_left hlive_rel hout_nd
     have hnm : _root_.Link.Nd.isMulticast (ip6Of out.destination) = false := by
-      have h5 := hrel.2.2.2.2.1
+      have h5 := hrel.target_link_ok
       rw [hres] at h5
-      rw [hrel.2.2.1]; exact h5.1
+      rw [hrel.destination_eq]; exact h5.1
     have hne_all : out.destination ≠ nd.ALL_NODES := by
       intro hall; rw [hall, ip6Of_allNodes] at hnm
       have : _root_.Link.Nd.isMulticast _root_.Link.Nd.allNodes = true := by decide

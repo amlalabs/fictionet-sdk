@@ -173,7 +173,7 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
           subst hlv_eq
           have hrel_rest := list_forall2_append hpre_rel hpost_rel
           have hanyc : (q.nd.own.any fun o => o.address == sol.target && o.anycast) = true ∧ sol.received = t_a.val := by
-            have hr6 := hrel_sol.2.2.2.2.2.1
+            have hr6 := hrel_sol.anycast_at_ok
             by_cases ha : (q.nd.own.any fun o => o.address == sol.target && o.anycast) = true
             · rw [ite_eq_left ha] at hr6
               obtain ⟨t', ht'_eq, ht'_v⟩ := hr6
@@ -803,12 +803,12 @@ theorem prune_owed_loop0_with_up_spec {c : _root_.Link.Calls.Config} :
                  rw [hsrc_eq] at this; rw [hnu] at this; cases this
                have hne1 : out.destination ≠ 1#u128 := fun h => by
                  have := (isLoopback_ip6Of_iff out.destination).mpr h
-                 rw [hsrc_eq] at this; rw [hrel.2.2.2.2.2.2.2.2.2.1] at this; cases this
+                 rw [hsrc_eq] at this; rw [hrel.src_nonloopback] at this; cases this
                have hnm : out.destination.val / 2 ^ 120 ≠ 0xff := fun h => by
                  have := (isMulticast_ip6Of_iff out.destination).mpr h
-                 rw [hsrc_eq] at this; rw [hrel.2.2.2.2.2.2.2.2.2.2.1] at this; cases this
+                 rw [hsrc_eq] at this; rw [hrel.src_nonmcast] at this; cases this
                have hass : ∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Assigned := by
-                 have ha := hrel.2.2.2.2.2.2.1
+                 have ha := hrel.target_assigned
                  unfold _root_.Link.Calls.NdState.assigned at ha
                  rw [inv.own_eq, List.any_eq_true] at ha
                  obtain ⟨oa, hoa, hcond_oa⟩ := ha

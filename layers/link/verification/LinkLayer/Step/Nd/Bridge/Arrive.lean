@@ -405,7 +405,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                 have hdisp' := hst_now ▸ hdisp
                 have htm_all : ∀ e ∈ es_t ++ es_d, (_root_.Link.Calls.rfc c).time e = none ∨
                     (_root_.Link.Calls.rfc c).time e = some now1.val :=
-                  fun e he => (List.mem_append.mp he).elim (fun h1 => (hsil_t e h1).2.2.2.2) (fun h2 => hst_now ▸ htm_d e h2)
+                  fun e he => (List.mem_append.mp he).elim (fun h1 => (hsil_t e h1).time_eq) (fun h2 => hst_now ▸ htm_d e h2)
                 have hs_out_now : s_out.now.val = max s.now.val (min now.val (U64.max - 1)) := by
                   rw [← inv_out.clock_eq, runs_clock_const (LinkLayerState.runs_append hrun_t hrun_d) htm_all rfl, hnow1_val]
                 have hrun_all : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) ([.tick now1.val] ++ (es_t ++ es_d)) q_out :=
@@ -435,7 +435,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                 have hdisp' := hst_now ▸ hdisp
                 have htm_all : ∀ e ∈ es_t ++ es_d, (_root_.Link.Calls.rfc c).time e = none ∨
                     (_root_.Link.Calls.rfc c).time e = some now1.val :=
-                  fun e he => (List.mem_append.mp he).elim (fun h1 => (hsil_t e h1).2.2.2.2) (fun h2 => hst_now ▸ htm_d e h2)
+                  fun e he => (List.mem_append.mp he).elim (fun h1 => (hsil_t e h1).time_eq) (fun h2 => hst_now ▸ htm_d e h2)
                 have hs_out_now : s_out.now.val = max s.now.val (min now.val (U64.max - 1)) := by
                   rw [← inv_out.clock_eq, runs_clock_const (LinkLayerState.runs_append hrun_t hrun_d) htm_all rfl, hnow1_val]
                 have hrun_all : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) ([.tick now1.val] ++ (es_t ++ es_d)) q_out :=
@@ -538,7 +538,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                 have hup_pre := flatMap_silent_up hsil_pre
                 have hdn_pre := flatMap_silent_down hsil_pre
                 have htm_pre : ∀ e ∈ es_t ++ (es_p ++ es_r), (_root_.Link.Calls.rfc c).time e = none ∨
-                    (_root_.Link.Calls.rfc c).time e = some s1.now.val := fun e he => (hsil_pre e he).2.2.2.2
+                    (_root_.Link.Calls.rfc c).time e = some s1.now.val := fun e he => (hsil_pre e he).time_eq
                 have hcl_pre : CleanAt c s1 q1 s1.now.val → CleanAt c s2 q2 s1.now.val := fun hclean => by
                   obtain ⟨hnm', hnod'⟩ := runs_silent_preserves_not_overdue hrun_pre hsil_pre
                     hclean.1 hclean.2.1 (owedNsMatched_of_stateInv inv1)

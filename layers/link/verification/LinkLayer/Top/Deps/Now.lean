@@ -505,26 +505,32 @@ theorem write_request_burst_lt {s s' : ArrayLink} (idx : Usize) (out out' : Slic
   unfold LinkLayerWakeProgress.linkBurst
   rw [hrest_eq.1, hrest_eq.2.1, hrest_eq.2.2.1, hrest_eq.2.2.2]; omega
 
+/-- Postcondition for a device-refused send in `header` `.Now`. -/
+structure HeaderNowDeviceRefusedPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
+    (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.Frame U32)
+    (f : fictionet_interface_datagrams.SendRefusal) : Prop where
+  step : _root_.Link.Calls.Step c q
+    (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) q
+  below_eq : (_root_.Link.Calls.rfc c).below
+    (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) =
+    [.deviceRefused (readSendRefusal f)]
+  above_eq : (_root_.Link.Calls.rfc c).above
+    (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) =
+    [.sendRequest (readAddress rq.next_hop) rq.bytes.val]
+  up_eq : (_root_.Link.Calls.rfc c).up
+    (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) =
+    [.sendRefused (readSendRefusal f)]
+  down_eq : (_root_.Link.Calls.rfc c).down
+    (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) =
+    [.deviceRequest]
+  time_none : (_root_.Link.Calls.rfc c).time
+    (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) = none
+  inv : StateInv c s q
+
 theorem header_now_device_refused_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (rq : fictionet_interface_packets.Frame U32) (f : fictionet_interface_datagrams.SendRefusal) :
-    _root_.Link.Calls.Step c q
-      (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) q ∧
-    (_root_.Link.Calls.rfc c).below
-      (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) =
-      [.deviceRefused (readSendRefusal f)] ∧
-    (_root_.Link.Calls.rfc c).above
-      (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) =
-      [.sendRequest (readAddress rq.next_hop) rq.bytes.val] ∧
-    (_root_.Link.Calls.rfc c).up
-      (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) =
-      [.sendRefused (readSendRefusal f)] ∧
-    (_root_.Link.Calls.rfc c).down
-      (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) =
-      [.deviceRequest] ∧
-    (_root_.Link.Calls.rfc c).time
-      (.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)) = none ∧
-    StateInv c s q :=
+    HeaderNowDeviceRefusedPost c s q rq f :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, inv⟩
 
 /-- `header` returning `.Now hd` for IPv4 implies `rq.bytes.val ≤ 1500`. -/

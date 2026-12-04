@@ -91,12 +91,7 @@ theorem routers_len_eq (n : ArrayNd) :
   simp [Slice.len, Slice.length, Array.val_to_slice, routers_len_2]
 
 /-- Silent step predicate at time `t` (no below/above/up/down I/O). -/
-def SilentAt (c : _root_.Link.Calls.Config) (t : Nat) (e : _root_.Link.Calls.Ev) : Prop :=
-  (_root_.Link.Calls.rfc c).below e = [] ∧
-  (_root_.Link.Calls.rfc c).above e = [] ∧
-  (_root_.Link.Calls.rfc c).up e = [] ∧
-  (_root_.Link.Calls.rfc c).down e = [] ∧
-  ((_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some t)
+abbrev SilentAt := LinkLayerState.LinkSilentAt
 
 theorem silentAt_append {c : _root_.Link.Calls.Config} {t : Nat} {es₁ es₂ : List _root_.Link.Calls.Ev}
     (h₁ : ∀ e ∈ es₁, SilentAt c t e) (h₂ : ∀ e ∈ es₂, SilentAt c t e) :
@@ -108,21 +103,19 @@ theorem silentAt_append {c : _root_.Link.Calls.Config} {t : Nat} {es₁ es₂ : 
 
 /-- Preservation of the 5 Router Solicitation fields needed by `SolicitAtInv` (with
 `solicit_at` either unchanged or cleared to `U64.MAX`). -/
-def RsFieldsUnchangedOrCleared (s s' : ArrayLink) : Prop :=
-  s'.nd.solicitations = s.nd.solicitations ∧
-  s'.nd.enabled_at = s.nd.enabled_at ∧
-  s'.nd.rs_delay = s.nd.rs_delay ∧
-  s'.nd.last_rs = s.nd.last_rs ∧
-  (s'.nd.solicit_at = s.nd.solicit_at ∨ s'.nd.solicit_at = core.num.U64.MAX)
+abbrev RsFieldsUnchangedOrCleared := LinkLayerState.RsFieldsKept
 
 theorem rsFieldsUnchangedOrCleared_refl (s : ArrayLink) : RsFieldsUnchangedOrCleared s s :=
-  ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩
+  { solicitations := rfl, enabled_at := rfl, rs_delay := rfl, last_rs := rfl, solicit_at := Or.inl rfl }
 
 theorem rsFieldsUnchangedOrCleared_trans {s₁ s₂ s₃ : ArrayLink}
     (h1 : RsFieldsUnchangedOrCleared s₁ s₂) (h2 : RsFieldsUnchangedOrCleared s₂ s₃) :
     RsFieldsUnchangedOrCleared s₁ s₃ :=
-  ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.1.trans h1.2.2.1, h2.2.2.2.1.trans h1.2.2.2.1,
-    h2.2.2.2.2.elim (fun h => h1.2.2.2.2.elim (fun h' => Or.inl (h.trans h')) (fun h' => Or.inr (h.trans h'))) Or.inr⟩
+  { solicitations := h2.solicitations.trans h1.solicitations
+    enabled_at := h2.enabled_at.trans h1.enabled_at
+    rs_delay := h2.rs_delay.trans h1.rs_delay
+    last_rs := h2.last_rs.trans h1.last_rs
+    solicit_at := h2.solicit_at.elim (fun h => h1.solicit_at.elim (fun h' => Or.inl (h.trans h')) (fun h' => Or.inr (h.trans h'))) Or.inr }
 
 theorem runs_single_step {S E : Type} {step : S → E → S → Prop} {q q' : S} {e : E}
     (h : step q e q') :
@@ -707,6 +700,21 @@ theorem cacheFailed_set (l : List nd.Neighbour6) (i : Nat) (x : nd.Neighbour6)
   · exact hl n h
   · subst h; exact hx
 
+/-- ARP neighbor and cooldown invariants transferred across unchanged fields. -/
+structure ArpFieldsAgree (c : _root_.Link.Calls.Config) (s' : ArrayLink)
+    (q' : _root_.Link.Calls.State) : Prop where
+  broadcasts : ArpBroadcastsAgree s' c.station
+  unresolved_wanted : ∀ row ∈ s'.neighbours.val, row.kept = .Unresolved → row.want = .Yes
+  attempts : ∀ row ∈ s'.neighbours.val, row.kept = .Unresolved →
+    row.sent.val ≤ 3 ∧ (0 < row.sent.val → row.want = .Yes ∧ ArpFailureAttemptHistory q' row)
+  waiting : ∀ row ∈ s'.neighbours.val, row.kept = .Unresolved →
+    (∀ expiry, (bytes4 row.address, expiry) ∈ q'.failed4 → expiry ≤ s'.now.val) ∧
+    (0 < row.sent.val → ∀ entry ∈ q'.arp.table, entry.1.spa = bytes4 row.address →
+      entry.2 + s'.keep_ms.val ≤ s'.now.val)
+  cooldown : ∀ (address : U32) (expiry : Nat), s'.now.val < expiry →
+    ((bytes4 address, expiry) ∈ q'.failed4 ↔
+      ∃ row ∈ s'.neighbours.val, row.kept = .Empty ∧ row.address = address ∧ row.until.val = expiry)
+
 /-- The ARP fields of `StateInv` read only the neighbour table, clock and
 broadcast list of the link and the ARP side of the model. -/
 theorem arp_fields_congr {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
@@ -714,20 +722,15 @@ theorem arp_fields_congr {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     (hb : s'.ipv4_broadcasts = s.ipv4_broadcasts) (hn : s'.neighbours = s.neighbours)
     (hnow : s'.now = s.now) (hk : s'.keep_ms = s.keep_ms)
     (hf : q'.failed4 = q.failed4) (harp : q'.arp = q.arp) :
-    ArpBroadcastsAgree s' c.station ∧
-    (∀ row ∈ s'.neighbours.val, row.kept = .Unresolved → row.want = .Yes) ∧
-    (∀ row ∈ s'.neighbours.val, row.kept = .Unresolved →
-      row.sent.val ≤ 3 ∧ (0 < row.sent.val → row.want = .Yes ∧ ArpFailureAttemptHistory q' row)) ∧
-    (∀ row ∈ s'.neighbours.val, row.kept = .Unresolved →
-      (∀ expiry, (bytes4 row.address, expiry) ∈ q'.failed4 → expiry ≤ s'.now.val) ∧
-      (0 < row.sent.val → ∀ entry ∈ q'.arp.table, entry.1.spa = bytes4 row.address →
-        entry.2 + s'.keep_ms.val ≤ s'.now.val)) ∧
-    (∀ (address : U32) (expiry : Nat), s'.now.val < expiry →
-      ((bytes4 address, expiry) ∈ q'.failed4 ↔
-        ∃ row ∈ s'.neighbours.val, row.kept = .Empty ∧ row.address = address ∧ row.until.val = expiry)) := by
+    ArpFieldsAgree c s' q' := by
   have hhist : ∀ row, ArpFailureAttemptHistory q' row ↔ ArpFailureAttemptHistory q row := by
-    intro row; unfold ArpFailureAttemptHistory; rw [hf, harp]
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    intro row; unfold ArpFailureAttemptHistory
+    constructor <;> rintro ⟨last, hb'⟩ <;> exact ⟨last, {
+      asked := hb'.asked
+      last_attempt := by simpa only [hf, harp] using hb'.last_attempt
+      sent_le := by simpa only [hf, harp] using hb'.sent_le
+      expiry_le := by simpa only [hf] using hb'.expiry_le }⟩
+  refine { broadcasts := ?_, unresolved_wanted := ?_, attempts := ?_, waiting := ?_, cooldown := ?_ }
   · intro a ha; rw [hb]; exact inv.station_broadcasts a ha
   · rw [hn]; exact inv.nb_arp_unresolved_wanted
   · rw [hn]; intro row hr hk'

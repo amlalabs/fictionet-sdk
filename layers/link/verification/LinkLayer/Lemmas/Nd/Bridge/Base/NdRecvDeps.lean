@@ -572,7 +572,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
         decide (n3.enabled_at.val + 1001 ≤ s1.now.val)) = true) then ok core.num.U64.MAX else ok n3.solicit_at) = ok sol3 := by
       dsimp only [sol3]; split_ifs <;> rfl
     rw [hsol_if, Std.bind_ok] at htim_u
-    obtain ⟨d', hd', -, -⟩ := LinkLayerNdCore.next_due_spec { s2 with nd := { n3 with solicit_at := sol3 } } (by change n3.own_len.val ≤ 4; rw [h2]; exact hcp2.2.2.1)
+    obtain ⟨d', hd', -, -⟩ := LinkLayerNdCore.next_due_spec { s2 with nd := { n3 with solicit_at := sol3 } } (by change n3.own_len.val ≤ 4; rw [h2]; exact hcp2.own_len_le)
     let s2' : ArrayLink := { s2 with nd := { n3 with solicit_at := sol3 } }
     have htim_u' : (do
         let i ← discovery.Link.next_due Mem s2'
@@ -608,7 +608,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
         (by rw [hs'_up])
     · intro r hr hnz; rw [hnow']; exact hlive_r r hr hnz
   refine ⟨s', es, q', htim, hruns, hsil, hnow', halen, hnb, hunh, hkm, had, hownl, hup_mono,
-    ⟨hrs.1, hrs.2.1, hrs.2.2.1, hrs.2.2.2.1, hrs.2.2.2.2⟩, inv', hquiesc', ?_, ?_⟩
+    ⟨hrs.solicitations, hrs.enabled_at, hrs.rs_delay, hrs.last_rs, hrs.solicit_at⟩, inv', hquiesc', ?_, ?_⟩
   · -- When `s.now + 1 < U64.max`: all surviving failed rows are non-due, and `timers` is idempotent!
     intro hnsat
     have hfl_live : ∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 → nb.failed = true → s'.now.val < nb.deadline.val := by
@@ -736,7 +736,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have hc2 : s'.nd.cache = s2_q.nd.cache := by rw [hs'_eq_s2]
       have hns2 : s'.nd.ns_unheld = s2_q.nd.ns_unheld := by rw [hs'_eq_s2]
       rw [hc2, hns2, hs'_eq_s2, hs2_q_eq]
-    have hrs_sat : s'.nd.solicit_at = s.nd.solicit_at ∨ s'.nd.solicit_at = core.num.U64.MAX := hrs.2.2.2.2
+    have hrs_sat : s'.nd.solicit_at = s.nd.solicit_at ∨ s'.nd.solicit_at = core.num.U64.MAX := hrs.solicit_at
     have hs'_from_s2 : s' = { s2_q with nd := { s2_q.nd with solicit_at := s'.nd.solicit_at }, due := s'.due } := hs'_eq_s2
     have hrs_sa' : s'.nd.solicit_at ≠ core.num.U64.MAX →
         s'.nd.enabled = nd.Enabled.Yes ∧
@@ -865,7 +865,7 @@ private theorem resolve6_ndRecv {c : _root_.Link.Calls.Config} {s : ArrayLink}
       · obtain ⟨s1, -, -, htim, -, -, _, _, _, _, _, _, _, _, hrs1, _, _, _, hquiet1⟩ :=
           timers_quiescent_full inv hdue
         obtain ⟨hs1_eq, inv1_q⟩ := hquiet1 (timersQuiescentFull_of_timersQuiescent hq) (fun h => absurd h hasrc_nz)
-        exact ⟨s1, by rw [ite_eq_left hdue]; exact htim, hs1_eq, hrs1.2.2.2.2, inv1_q⟩
+        exact ⟨s1, by rw [ite_eq_left hdue]; exact htim, hs1_eq, hrs1.solicit_at, inv1_q⟩
       · exact ⟨s, by rw [ite_eq_right hdue],
           by cases s with | mk _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl, Or.inl rfl, inv⟩
     obtain ⟨s1, hs1_exec, hs1_eq, hsol1, inv1⟩ := hphase1
@@ -944,7 +944,7 @@ theorem ndRecvDeps (c : _root_.Link.Calls.Config) : LinkLayerNdRecv.NdRecvDeps c
   timers_spec := fun inv hdue_le => by
     obtain ⟨s', es, q', htim, hruns, hsil, hnow', _, _, _, _, _, _, _, hrs, inv', hq', _, _⟩ :=
       timers_quiescent_full inv hdue_le
-    exact ⟨s', es, q', htim, hnow', hrs.1, hrs.2.1, hrs.2.2.1, hrs.2.2.2.1, hrs.2.2.2.2,
+    exact ⟨s', es, q', htim, hnow', hrs.solicitations, hrs.enabled_at, hrs.rs_delay, hrs.last_rs, hrs.solicit_at,
       hruns, hsil, fun hnm hnod => runs_silent_preserves_not_overdue hruns hsil hnm hnod (owedNsMatched_of_stateInv inv), inv', hq'⟩
   expire_anycast_owed_spec := fun {s q} inv => by
     obtain ⟨s', es, q', hexp, hruns, hsil, hs'_eq, hs'_len, hnoexp, hcl, inv'⟩ :=

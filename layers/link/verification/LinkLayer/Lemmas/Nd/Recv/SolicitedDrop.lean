@@ -330,7 +330,7 @@ private theorem unresolved_source_after_apply {c : _root_.Link.Calls.Config}
       true (by simp)
   have same := Result.ok_injective (happlied.symm.trans run)
   subst out
-  have queue := post.2.1 (by simp [nd.NO_ACTIONS]) incomplete
+  have queue := post.owed_unchanged (by simp [nd.NO_ACTIONS]) incomplete
   refine ⟨?_, ?_⟩
   · obtain ⟨resolved, hresolved, value⟩ := LinkLayerNdCore.resolved_spec applied.nd source
     suffices resolved = none from this ▸ hresolved
@@ -342,7 +342,7 @@ private theorem unresolved_source_after_apply {c : _root_.Link.Calls.Config}
       have selected := List.find?_some lookup
       simp only [Bool.and_eq_true, decide_eq_true_eq] at selected
       have same := ip6Of_inj selected.2
-      obtain ⟨en, he, entry, _, _⟩ := post.2.2.2.1 row (List.mem_of_find?_eq_some lookup) same
+      obtain ⟨en, he, entry, _, _⟩ := post.target_cache_entry row (List.mem_of_find?_eq_some lookup) same
       simp [entry, incomplete en he]
   · unfold withReplyQueue
     rw [← queue.1, ← queue.2.1, ← queue.2.2]

@@ -26,7 +26,7 @@ theorem silentAt_step_preserves_not_overdue_dadEnd {c : _root_.Link.Calls.Config
     (hmatch : OwedNsMatchesCache q.nd) :
     q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧
       (q'.nd.own.map (·.address)).Nodup ∧ OwedNsMatchesCache q'.nd := by
-  obtain ⟨hb, ha, hu, hd, ht⟩ := hsil
+  have ht := hsil.time_eq
   have hm_false : ∀ m, _root_.Link.Calls.missedAt c q.nd t m → m = false :=
     silentAt_step_preserves_not_overdue_missed hnm hnod
   have ht0 : t0 = t := by

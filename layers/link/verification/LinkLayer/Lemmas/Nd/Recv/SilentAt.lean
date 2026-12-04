@@ -37,12 +37,7 @@ theorem bind_ok_triple {α β γ δ : Type _} (a : α) (b : β) (c : γ) (f : α
 /-! ## Section 1: Pure helpers, predicates, and `redirect_learn_rfc` -/
 
 /-- An event that produces no external I/O and occurs at time `t` (or untimed). -/
-def SilentAt (c : _root_.Link.Calls.Config) (t : Nat) (e : _root_.Link.Calls.Ev) : Prop :=
-  (_root_.Link.Calls.rfc c).below e = [] ∧
-  (_root_.Link.Calls.rfc c).above e = [] ∧
-  (_root_.Link.Calls.rfc c).up e = [] ∧
-  (_root_.Link.Calls.rfc c).down e = [] ∧
-  ((_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some t)
+abbrev SilentAt := LinkLayerState.LinkSilentAt
 
 theorem silentAt_append {c : _root_.Link.Calls.Config} {t : Nat}
     {es₁ es₂ : List _root_.Link.Calls.Ev}
@@ -59,7 +54,7 @@ theorem flatMap_silent_below {c : _root_.Link.Calls.Config} {t : Nat}
   induction es with
   | nil => rfl
   | cons e es ih =>
-    simp only [List.flatMap_cons, (hs e (List.mem_cons_self ..)).1, List.nil_append]
+    simp only [List.flatMap_cons, (hs e (List.mem_cons_self ..)).below_nil, List.nil_append]
     exact ih (fun x hx => hs x (List.mem_cons_of_mem e hx))
 
 theorem flatMap_silent_above {c : _root_.Link.Calls.Config} {t : Nat}
@@ -68,7 +63,7 @@ theorem flatMap_silent_above {c : _root_.Link.Calls.Config} {t : Nat}
   induction es with
   | nil => rfl
   | cons e es ih =>
-    simp only [List.flatMap_cons, (hs e (List.mem_cons_self ..)).2.1, List.nil_append]
+    simp only [List.flatMap_cons, (hs e (List.mem_cons_self ..)).above_nil, List.nil_append]
     exact ih (fun x hx => hs x (List.mem_cons_of_mem e hx))
 
 theorem flatMap_silent_up {c : _root_.Link.Calls.Config} {t : Nat}
@@ -77,7 +72,7 @@ theorem flatMap_silent_up {c : _root_.Link.Calls.Config} {t : Nat}
   induction es with
   | nil => rfl
   | cons e es ih =>
-    simp only [List.flatMap_cons, (hs e (List.mem_cons_self ..)).2.2.1, List.nil_append]
+    simp only [List.flatMap_cons, (hs e (List.mem_cons_self ..)).up_nil, List.nil_append]
     exact ih (fun x hx => hs x (List.mem_cons_of_mem e hx))
 
 theorem flatMap_silent_down {c : _root_.Link.Calls.Config} {t : Nat}
@@ -86,7 +81,7 @@ theorem flatMap_silent_down {c : _root_.Link.Calls.Config} {t : Nat}
   induction es with
   | nil => rfl
   | cons e es ih =>
-    simp only [List.flatMap_cons, (hs e (List.mem_cons_self ..)).2.2.2.1, List.nil_append]
+    simp only [List.flatMap_cons, (hs e (List.mem_cons_self ..)).down_nil, List.nil_append]
     exact ih (fun x hx => hs x (List.mem_cons_of_mem e hx))
 
 theorem runs_append {S E : Type} {Init : S → Prop} {Step : S → E → S → Prop}

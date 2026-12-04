@@ -779,7 +779,7 @@ theorem neighbour_timer_aged_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     unfold discovery.Link.neighbour_timer
     rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_t, Std.bind_ok]; simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair]
     exact happly
-  obtain ⟨k, hk8, nb', hcache, haddr, hentry, hother⟩ := hpost.2.2.2.2.2.2.2.2 _ rfl
+  obtain ⟨k, hk8, nb', hcache, haddr, hentry, hother⟩ := hpost.target_cache_set _ rfl
   have hkp : k = place.val := by
     by_contra hne
     exact hother place.val hpl (Ne.symm hne) n hn rfl
@@ -790,6 +790,6 @@ theorem neighbour_timer_aged_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     fun e he => (List.mem_cons.mp he).elim (fun h => Or.inl ⟨_, _, h⟩)
       (fun h => ((hsil e h).2).elim (fun ⟨a, ha⟩ => Or.inr (Or.inl ⟨_, a, ha⟩))
         (fun ⟨⟨act, ha⟩, _⟩ => Or.inr (Or.inr ⟨_, _, act, ha⟩))),
-    hs'_eq, hpost.1, hcache, haddr, hentry, hinv'⟩
+    hs'_eq, hpost.due_le, hcache, haddr, hentry, hinv'⟩
 
 end LinkLayerNdCore

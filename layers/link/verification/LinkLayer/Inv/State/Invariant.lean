@@ -43,47 +43,115 @@ def readSolicit : nd.Solicit → Option _root_.Link.Nd.Host.Action
 def activeAt (n : Nat) : Nat := min n (U64.max - 1)
 
 /-- Whether an `Owed` entry is an ARP reply matching `o : Station.Owed`. -/
-def ArpOwedRel (mac : _root_.Link.Bytes) (a : ArpOut) (o : _root_.Link.Station.Owed) : Prop :=
-  a.operation = 2#u16 ∧
-  o.st.hrd = 1 ∧
-  o.st.hw = mac ∧
-  o.reply.toHw = a.target_link.val.map _root_.Link.ofWire ∧
-  o.reply.packet =
-    ⟨1, 0x0800, 2, mac, bytes4 a.sender, a.target_link.val.map _root_.Link.ofWire, bytes4 a.target⟩ ∧
-  _root_.Link.Arp.WellFormed o.request ∧
-  _root_.Link.Arp.receive o.st o.chk o.before o.request = (o.after, some o.reply)
+structure ArpOwedRel (mac : _root_.Link.Bytes) (a : ArpOut) (o : _root_.Link.Station.Owed) : Prop where
+  operation : a.operation = 2#u16
+  st_hrd : o.st.hrd = 1
+  st_hw : o.st.hw = mac
+  reply_to_hw : o.reply.toHw = a.target_link.val.map _root_.Link.ofWire
+  reply_packet : o.reply.packet =
+    { hrd := 1, pro := 0x0800, op := 2, sha := mac, spa := bytes4 a.sender,
+      tha := a.target_link.val.map _root_.Link.ofWire, tpa := bytes4 a.target }
+  request_wf : _root_.Link.Arp.WellFormed o.request
+  receive_eq : _root_.Link.Arp.receive o.st o.chk o.before o.request = (o.after, some o.reply)
+
+/-- Whether the target of a solicited NA is an anycast address in `own`. -/
+abbrev ndNaAnycastOf (own : List _root_.Link.Nd.Host.OwnAddress) (sol : _root_.Link.Calls.Solicited) : Bool :=
+  own.any fun o => o.address == sol.target && o.anycast
+
+/-- The RFC 4861 NA reply for `sol` from `mac` given `own`. -/
+abbrev ndNaReplyOf (own : List _root_.Link.Nd.Host.OwnAddress) (mac : Std.Array U8 6#usize)
+    (sol : _root_.Link.Calls.Solicited) : _root_.Link.Nd.Host.Reply :=
+  _root_.Link.Nd.Host.naReply false (macOf mac) sol.ip.src sol.ip.dst sol.target
+    (ndNaAnycastOf own sol) false true
+
+/-- Whether the target of a solicited NA is an anycast address in `q`. -/
+abbrev ndNaAnycast (q : _root_.Link.Calls.State) (sol : _root_.Link.Calls.Solicited) : Bool :=
+  ndNaAnycastOf q.nd.own sol
+
+/-- The RFC 4861 NA reply for `sol` from `mac` in state `q`. -/
+abbrev ndNaReply (q : _root_.Link.Calls.State) (mac : Std.Array U8 6#usize)
+    (sol : _root_.Link.Calls.Solicited) : _root_.Link.Nd.Host.Reply :=
+  ndNaReplyOf q.nd.own mac sol
+
+/-- Fields of `NdNaRel`, parameterized only by the state components it reads so
+updates to unrelated fields of `q` preserve it definitionally. -/
+structure NdNaRelFields (clock : Nat) (own : List _root_.Link.Nd.Host.OwnAddress)
+    (cache : _root_.Link.Nd.Ip6 → Option _root_.Link.Nd.Host.Entry)
+    (mac : Std.Array U8 6#usize) (out : ndwire.NdOut) (sol : _root_.Link.Calls.Solicited) : Prop where
+  received_le : sol.received ≤ clock
+  header_source : ∃ target : U128, ip6Of target = sol.target ∧
+    out.header = .NeighborAdvertisement (ndNaReplyOf own mac sol).router
+      (ndNaReplyOf own mac sol).solicited (ndNaReplyOf own mac sol).override target ∧
+    out.source = target
+  destination_eq : ip6Of out.destination = (ndNaReplyOf own mac sol).destination
+  option_eq : out.option = if (ndNaReplyOf own mac sol).tlla.isSome then .Target else .Nothing
+  target_link_ok : match out.target_link with
+    | .Known =>
+        if _root_.Link.Nd.isMulticast (ndNaReplyOf own mac sol).destination then
+          macOf out.to = _root_.Link.Nd.multicastMac (ndNaReplyOf own mac sol).destination
+        else
+          ∀ en, cache (ndNaReplyOf own mac sol).destination = some en → en.reach ≠ .incomplete →
+            en.linkAddr = some (macOf out.to)
+    | .Resolve =>
+        _root_.Link.Nd.isMulticast (ndNaReplyOf own mac sol).destination = false ∧
+        (cache (ndNaReplyOf own mac sol).destination).all (·.reach == .incomplete) = true
+  anycast_at_ok : if ndNaAnycastOf own sol then ∃ t : U64, out.anycast_at = .At t ∧ t.val = sol.received
+    else out.anycast_at = .Never
+  target_assigned : (own.any fun o => o.address == sol.target && match o.status with
+    | .assigned _ => true
+    | .tentative _ => false) = true
+  target_nonmcast : _root_.Link.Nd.isMulticast sol.target = false
+  target_nonzero : _root_.Link.Nd.isUnspecified sol.target = false
+  src_nonloopback : _root_.Link.Nd.isLoopback sol.ip.src = false
+  src_nonmcast : _root_.Link.Nd.isMulticast sol.ip.src = false
+  icmp_type : _root_.Link.byteAt sol.icmp 0 = _root_.Link.Nd.Kind.neighborSolicitation.type
+  icmp_valid : _root_.Link.Nd.commonBroken .neighborSolicitation sol.ip sol.icmp = []
+  icmp_target : _root_.Link.Nd.ip6At sol.icmp 8 = sol.target
 
 /-- Whether an `Owed` entry is an ND NA matching `sol : Link.Calls.Solicited`. -/
-def NdNaRel (c : _root_.Link.Calls.Config) (q : _root_.Link.Calls.State) (mac : Std.Array U8 6#usize)
+abbrev NdNaRel (_c : _root_.Link.Calls.Config) (q : _root_.Link.Calls.State) (mac : Std.Array U8 6#usize)
     (out : ndwire.NdOut) (sol : _root_.Link.Calls.Solicited) : Prop :=
-  let anyc := q.nd.own.any fun o => o.address == sol.target && o.anycast
-  let rep := _root_.Link.Nd.Host.naReply false (macOf mac) sol.ip.src sol.ip.dst sol.target anyc false true
-  sol.received ≤ q.arp.clock ∧
-  (∃ target : U128, ip6Of target = sol.target ∧
-    out.header = .NeighborAdvertisement rep.router rep.solicited rep.override target ∧
-    out.source = target) ∧
-  ip6Of out.destination = rep.destination ∧
-  (out.option = if rep.tlla.isSome then .Target else .Nothing) ∧
-  (match out.target_link with
-   | .Known =>
-       if _root_.Link.Nd.isMulticast rep.destination then
-         macOf out.to = _root_.Link.Nd.multicastMac rep.destination
-       else
-         ∀ en, q.nd.cache rep.destination = some en → en.reach ≠ .incomplete →
-           en.linkAddr = some (macOf out.to)
-   | .Resolve =>
-       _root_.Link.Nd.isMulticast rep.destination = false ∧
-       (q.nd.cache rep.destination).all (·.reach == .incomplete) = true) ∧
-  (if anyc then ∃ t : U64, out.anycast_at = .At t ∧ t.val = sol.received
-   else out.anycast_at = .Never) ∧
-  q.nd.assigned sol.target = true ∧
-  _root_.Link.Nd.isMulticast sol.target = false ∧
-  _root_.Link.Nd.isUnspecified sol.target = false ∧
-  _root_.Link.Nd.isLoopback sol.ip.src = false ∧
-  _root_.Link.Nd.isMulticast sol.ip.src = false ∧
-  _root_.Link.byteAt sol.icmp 0 = _root_.Link.Nd.Kind.neighborSolicitation.type ∧
-  _root_.Link.Nd.commonBroken .neighborSolicitation sol.ip sol.icmp = [] ∧
-  _root_.Link.Nd.ip6At sol.icmp 8 = sol.target
+  NdNaRelFields q.arp.clock q.nd.own q.nd.cache mac out sol
+
+/-- Silent event predicate at time `t` (no below/above/up/down I/O). -/
+structure LinkSilentAt (c : _root_.Link.Calls.Config) (t : Nat) (e : _root_.Link.Calls.Ev) : Prop where
+  below_nil : (_root_.Link.Calls.rfc c).below e = []
+  above_nil : (_root_.Link.Calls.rfc c).above e = []
+  up_nil : (_root_.Link.Calls.rfc c).up e = []
+  down_nil : (_root_.Link.Calls.rfc c).down e = []
+  time_eq : (_root_.Link.Calls.rfc c).time e = none ∨ (_root_.Link.Calls.rfc c).time e = some t
+
+/-- Fields of `RsFieldsKept`, parameterized only by the five RS fields it reads
+so unrelated updates to `ArrayLink` preserve it definitionally. -/
+structure RsFieldsKeptFields (sols : U8) (enAt rsDelay : U64) (lastRs : When) (solAt : U64)
+    (sols' : U8) (enAt' rsDelay' : U64) (lastRs' : When) (solAt' : U64) : Prop where
+  solicitations : sols' = sols
+  enabled_at : enAt' = enAt
+  rs_delay : rsDelay' = rsDelay
+  last_rs : lastRs' = lastRs
+  solicit_at : solAt' = solAt ∨ solAt' = core.num.U64.MAX
+
+/-- Preservation of the five Router Solicitation fields needed by `SolicitAtInv`. -/
+abbrev RsFieldsKept (s s' : ArrayLink) : Prop :=
+  RsFieldsKeptFields s.nd.solicitations s.nd.enabled_at s.nd.rs_delay s.nd.last_rs s.nd.solicit_at
+    s'.nd.solicitations s'.nd.enabled_at s'.nd.rs_delay s'.nd.last_rs s'.nd.solicit_at
+
+/-- Frame predicate for operations that change only the `owed` ring on `ArrayLink`. -/
+structure LinkOwedFrame (before after : ArrayLink) : Prop where
+  medium : after.medium = before.medium
+  address : after.address = before.address
+  addresses : after.addresses = before.addresses
+  addresses_len : after.addresses_len = before.addresses_len
+  neighbours : after.neighbours = before.neighbours
+  keep_ms : after.keep_ms = before.keep_ms
+  nd : after.nd = before.nd
+  owed_up : after.owed_up = before.owed_up
+  owed_up_start : after.owed_up_start = before.owed_up_start
+  owed_up_len : after.owed_up_len = before.owed_up_len
+  now : after.now = before.now
+  due : after.due = before.due
+  unheld_since : after.unheld_since = before.unheld_since
+  arp_due : after.arp_due = before.arp_due
 
 /-- Number of active (`Incomplete`, `Delay`, or `Probe`) Neighbor Cache entries. -/
 def activeCount (cache : List nd.Neighbour6) : Nat :=
@@ -214,15 +282,26 @@ def dueBound (s : ArrayLink) : Prop :=
 
 /-! ## The full state invariant `StateInv` -/
 
+/-- Facts about the latest current-round ARP failure attempt for `row`,
+parameterized only by the fields it reads so unrelated updates keep it
+definitionally equal. -/
+structure ArpFailureAttemptBody (askedLog : List (_root_.Link.Bytes × Nat))
+    (failed4 : List (_root_.Link.Bytes × Nat)) (address : U32) (rowAsked : When) (sent : U8)
+    (last : U64) : Prop where
+  asked : rowAsked = .At last
+  last_attempt : ((askedLog.filter fun (entry : _root_.Link.Bytes × Nat) =>
+    decide (entry.1 = bytes4 address ∧
+      ((failed4.find? fun e => e.1 == bytes4 address).map Prod.snd).getD 0 ≤ entry.2)).map Prod.snd).getLast? =
+    some last.val
+  sent_le : sent.val ≤ ((askedLog.filter fun (entry : _root_.Link.Bytes × Nat) =>
+    decide (entry.1 = bytes4 address ∧
+      ((failed4.find? fun e => e.1 == bytes4 address).map Prod.snd).getD 0 ≤ entry.2)).map Prod.snd).length
+  expiry_le : ∀ expiry, (bytes4 address, expiry) ∈ failed4 → expiry ≤ last.val
+
 /-- The recorded current-round attempts cover the native counter and end at
 the time stored in the row. An observed previous cooldown predates that attempt. -/
 def ArpFailureAttemptHistory (q : _root_.Link.Calls.State) (row : Neighbour) : Prop :=
-  let target := bytes4 row.address
-  let since : Nat := ((q.failed4.find? fun entry => entry.1 == target).map Prod.snd).getD 0
-  let attempts := (q.arp.asked.filter fun (entry : _root_.Link.Bytes × Nat) => decide (entry.1 = target ∧ since ≤ entry.2)).map Prod.snd
-  ∃ last : U64, row.asked = .At last ∧ attempts.getLast? = some last.val ∧
-    row.sent.val ≤ attempts.length ∧
-    (∀ expiry, (target, expiry) ∈ q.failed4 → expiry ≤ last.val)
+  ∃ last : U64, ArpFailureAttemptBody q.arp.asked q.failed4 row.address row.asked row.sent last
 
 /-- The model records each cache row's failure deadline while it is live.
 Elapsed deadlines need no physical row once the native timer removes it. -/

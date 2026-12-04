@@ -261,7 +261,7 @@ theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLin
           refine hlive.imp fun out sol hrel => ?_
           have hne_tar : sol.target ≠ ip6Of o.address := by
             intro heq
-            have ha := hrel.2.2.2.2.2.2.1
+            have ha : q.nd.assigned sol.target = true := hrel.target_assigned
             rw [heq] at ha
             have := ((own_mem_iff_of_stateInv inv o.address).2 at'.val hat_lt o ho rfl).1 htent
             rw [this.2] at ha; cases ha
@@ -279,9 +279,39 @@ theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLin
             constructor
             · rintro ⟨x, ⟨hx, -⟩, h1, h2⟩; exact ⟨x, hx, h1, h2⟩
             · rintro ⟨x, hx, h1, h2⟩; exact ⟨x, ⟨hx, h1.symm ▸ hne_tar⟩, h1, h2⟩
-          unfold NdNaRel at hrel ⊢
-          simp only [hanyc_eq, hass_eq] at hrel ⊢
-          simpa [q', hqat, n'] using hrel
+          have hanyc_n : ndNaAnycastOf q'.nd.own sol = ndNaAnycastOf q.nd.own sol := hanyc_eq
+          have hrep_n : ndNaReplyOf q'.nd.own s.address sol = ndNaReplyOf q.nd.own s.address sol := by
+            simp only [ndNaReplyOf, hanyc_n]
+          exact {
+            received_le := by simpa [q', hqat, n'] using hrel.received_le
+            header_source := by rw [hrep_n]; exact hrel.header_source
+            destination_eq := by rw [hrep_n]; exact hrel.destination_eq
+            option_eq := by rw [hrep_n]; exact hrel.option_eq
+            target_link_ok := by
+              have htl := hrel.target_link_ok
+              change match out.target_link with
+                | .Known =>
+                    if _root_.Link.Nd.isMulticast (ndNaReplyOf q'.nd.own s.address sol).destination then
+                      macOf out.to = _root_.Link.Nd.multicastMac (ndNaReplyOf q'.nd.own s.address sol).destination
+                    else
+                      ∀ en, q.nd.cache (ndNaReplyOf q'.nd.own s.address sol).destination = some en → en.reach ≠ .incomplete →
+                        en.linkAddr = some (macOf out.to)
+                | .Resolve =>
+                    _root_.Link.Nd.isMulticast (ndNaReplyOf q'.nd.own s.address sol).destination = false ∧
+                    (q.nd.cache (ndNaReplyOf q'.nd.own s.address sol).destination).all (·.reach == .incomplete) = true
+              rw [hrep_n]; exact htl
+            anycast_at_ok := by rw [hanyc_n]; exact hrel.anycast_at_ok
+            target_assigned := by
+              have hass : q.nd.assigned sol.target = true := hrel.target_assigned
+              change q'.nd.assigned sol.target = true
+              rwa [hass_eq]
+            target_nonmcast := hrel.target_nonmcast
+            target_nonzero := hrel.target_nonzero
+            src_nonloopback := hrel.src_nonloopback
+            src_nonmcast := hrel.src_nonmcast
+            icmp_type := hrel.icmp_type
+            icmp_valid := hrel.icmp_valid
+            icmp_target := hrel.icmp_target }
       owed_up_start_lt := by rw [hinv_fields.owed_up_start]; exact inv.owed_up_start_lt
       owed_up_len_le := hup_len'
       owed_up_eq := by

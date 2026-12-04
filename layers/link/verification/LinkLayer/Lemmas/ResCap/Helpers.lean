@@ -788,11 +788,17 @@ theorem found_duplicate_preserves_resCapInv {s s' : ArrayLink} {idx : Usize}
 
 /-! ## Section 2: `finish_apply6`, `fail_resolution6`, and `apply6` -/
 
+structure FinishApply6CacheUpdatePost (s s' : ArrayLink) (at' : Usize) (p : nd.Neighbour6) : Prop where
+  neighbours : s'.neighbours = s.neighbours
+  owed_up_len : s'.owed_up_len = s.owed_up_len
+  owed_len_le : s'.owed_len.val ≤ s.owed_len.val
+  at_lt : at'.val < 8
+  cache_set : ∃ p', s'.nd.cache.val = s.nd.cache.val.set at'.val p' ∧
+    p'.address = p.address ∧ p'.entry = p.entry ∧ p'.failed = p.failed
+
 theorem finish_apply6_cache_update {s s' : ArrayLink} {now : U64} {at' : Usize} {p : nd.Neighbour6}
     (h : discovery.Link.finish_apply6 Mem s now at' p = ok s') :
-    s'.neighbours = s.neighbours ∧ s'.owed_up_len = s.owed_up_len ∧ s'.owed_len.val ≤ s.owed_len.val ∧ at'.val < 8 ∧
-    ∃ p', s'.nd.cache.val = s.nd.cache.val.set at'.val p' ∧
-      p'.address = p.address ∧ p'.entry = p.entry ∧ p'.failed = p.failed := by
+    FinishApply6CacheUpdatePost s s' at' p := by
   unfold discovery.Link.finish_apply6 at h
   obtain ⟨⟨sw, _⟩, hsw, h⟩ := result_bind_eq_ok h
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h

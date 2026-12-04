@@ -381,7 +381,7 @@ theorem resolved_not_resolve_of_stateInv {c : _root_.Link.Calls.Config} {s : Arr
   have hdst_eq : ip6Of out.destination =
       (_root_.Link.Nd.Host.naReply false (macOf s.address) sol.ip.src sol.ip.dst sol.target
         (q.nd.own.any fun o => o.address == sol.target && o.anycast) false true).destination :=
-    hrel.2.2.1
+    hrel.destination_eq
   have hcache_some : ∃ en, q.nd.cache (ip6Of out.destination) = some en ∧ en.reach ≠ .incomplete := by
     refine ⟨readEntry n.entry, haddr ▸ cache_of_live inv hn hnz (live_of_not_incomplete inv hn hnz hreach), ?_⟩
     cases hr : n.entry.reach <;> simp [readEntry, readReach, hr] at hreach ⊢
@@ -389,7 +389,7 @@ theorem resolved_not_resolve_of_stateInv {c : _root_.Link.Calls.Config} {s : Arr
   | Known => rfl
   | Resolve =>
     exfalso
-    have htl_rel := hrel.2.2.2.2.1
+    have htl_rel := hrel.target_link_ok
     rw [htl] at htl_rel
     obtain ⟨en, hc_en, hrc_ne⟩ := hcache_some
     have hall := htl_rel.2

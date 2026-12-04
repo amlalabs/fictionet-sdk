@@ -823,7 +823,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         have hout_mem : out_nd ∈ owedNds (ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8) :=
           List.mem_filterMap.mpr ⟨.Nd out_nd, hmem_nd, rfl⟩
         obtain ⟨sol, -, hrel_nd⟩ := LinkLayerNdCore.list_forall2_mem_left hlive hout_mem
-        obtain ⟨target, -, hhdr, -⟩ := hrel_nd.2.1
+        obtain ⟨target, -, hhdr, -⟩ := hrel_nd.header_source
         exact nd_na_len_le_96 out_nd n_len ⟨_, _, _, target, hhdr⟩ (by rwa [hitem_case] at hn_ok)
     obtain ⟨hemit_part, hunsent_part⟩ := hbuild_emit_unsent { len := n_len, requested := (), least := 0#usize } hrel_h hn_le96
       (fun f s_scr back hscr s'' out' hemit => by

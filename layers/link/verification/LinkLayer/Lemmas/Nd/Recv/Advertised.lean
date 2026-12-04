@@ -560,14 +560,17 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
   · intro e he
     rcases List.mem_append.mp he with h1 | h2
     · simp only [List.mem_singleton] at h1; subst h1; exact Or.inr rfl
-    · exact (hsil2 e h2).2.2.2.2
+    · exact (hsil2 e h2).time_eq
   · intro e he
     rcases List.mem_append.mp he with h1 | h2
     · simp only [List.mem_singleton] at h1; subst h1; rfl
     · rcases hkind2 e h2 with ⟨a, rfl⟩ | ⟨act, rfl⟩ <;> rfl
-  · simp only [RsFieldsPreserved, s']
-    rw [hnd'_eq]; dsimp only
-    rw [hs1_eq]; exact rsFieldsPreserved_refl s
+  · exact {
+      solicitations := by dsimp only [s']; rw [hnd'_eq]; dsimp only; rw [hs1_eq]
+      enabled_at := by dsimp only [s']; rw [hnd'_eq]; dsimp only; rw [hs1_eq]
+      rs_delay := by dsimp only [s']; rw [hnd'_eq]; dsimp only; rw [hs1_eq]
+      last_rs := by dsimp only [s']; rw [hnd'_eq]; dsimp only; rw [hs1_eq]
+      solicit_at := Or.inl (by dsimp only [s']; rw [hnd'_eq]; dsimp only; rw [hs1_eq]) }
 
 /-! ## Section 4: `router_advertised_spec` -/
 

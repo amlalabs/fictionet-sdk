@@ -677,11 +677,11 @@ theorem request_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLink
               have hout_mem : out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) :=
                 List.mem_filterMap.mpr ⟨.Nd out, hmem, rfl⟩
               obtain ⟨sol, _, hrel⟩ := list_forall2_mem_left hlive hout_mem
-              obtain ⟨target, htip, hhdr, _⟩ := hrel.2.1
+              obtain ⟨target, htip, hhdr, _⟩ := hrel.header_source
               dsimp only
               rw [hhdr]
               have hne_t : target ≠ address := fun e => by
-                have hass := hrel.2.2.2.2.2.2.1
+                have hass : q.nd.assigned sol.target = true := hrel.target_assigned
                 rw [← htip, e, hnot_ass] at hass; cases hass
               simp [hne_t]
           have hs1_wo : discovery.Link.withdraw_own Mem s1 address = ok s1 := by
@@ -838,6 +838,6 @@ theorem neighbour_timer_failed {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
   exact ⟨s', .tick s.now.val :: es, q', hnt, runs_append (runs_single_step hstep) hruns,
     fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩)
       (fun h => (hsil e h).1),
-    hs'_eq, hpost.1, hinv'⟩
+    hs'_eq, hpost.due_le, hinv'⟩
 
 end LinkLayerNdCore

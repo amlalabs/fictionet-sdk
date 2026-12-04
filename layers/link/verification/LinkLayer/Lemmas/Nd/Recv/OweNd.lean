@@ -434,7 +434,7 @@ theorem no_expired_of_clean_noExpiredAnycast {c : _root_.Link.Calls.Config}
       · exact ⟨_, List.mem_cons_self, h⟩
       · obtain ⟨o, ho, hr⟩ := ih _ hm; exact ⟨o, List.mem_cons_of_mem _ ho, hr⟩
   obtain ⟨out, hout_mem, hrel⟩ := hfor hlive sol hsol_live
-  have hany_if := hrel.2.2.2.2.2.1
+  have hany_if := hrel.anycast_at_ok
   simp only [hany, ↓reduceIte] at hany_if
   obtain ⟨t0, ht0, ht0_val⟩ := hany_if
   have hlt := hnoexp out hout_mem t0 ht0
@@ -862,7 +862,7 @@ theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDep
   · intro e he
     rcases List.mem_append.mp he with h1 | h2
     · simp only [List.mem_singleton] at h1; subst h1; exact Or.inr rfl
-    · exact (hsil2 e h2).2.2.2.2
+    · exact (hsil2 e h2).time_eq
   · intro e he
     rcases List.mem_append.mp he with h1 | h2
     · simp only [List.mem_singleton] at h1; subst h1; rfl

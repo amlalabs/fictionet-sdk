@@ -533,7 +533,7 @@ theorem linkBurst_prune_owed_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink
     obtain ⟨sol, -, hrel⟩ := list_forall2_mem_left hlive hout_nd
     have hsrc := ndNaRel_non_allNodes_src hrel hne_all
     have hnm : _root_.Link.Nd.isMulticast (ip6Of out.destination) = false := by
-      rw [hsrc.2]; exact hrel.2.2.2.2.2.2.2.2.2.2.1
+      rw [hsrc.2]; exact hrel.src_nonmcast
     obtain ⟨en, hq_en, hrc_ne, -⟩ := hknown4 out hout hkn hnm
     rw [inv4.cache_eq] at hq_en
     cases hfd : s4.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = ip6Of out.destination)) with

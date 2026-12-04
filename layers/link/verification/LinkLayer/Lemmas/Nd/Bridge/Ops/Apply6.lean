@@ -25,13 +25,20 @@ set_option linter.unusedVariables false
 
 namespace LinkLayerNdBridge
 
+private structure FinishApply6CacheSlotPost (s s' : ArrayLink) (now : U64) (at' : Usize)
+    (p : nd.Neighbour6) : Prop where
+  now_eq : s'.now = s.now
+  retrans_eq : s'.nd.retrans_ms = s.nd.retrans_ms
+  at_lt : at'.val < 8
+  other_slots : ∀ j < 8, j ≠ at'.val → s'.nd.cache.val[j]? = s.nd.cache.val[j]?
+  updated_slot : ∃ p', s'.nd.cache.val[at'.val]? = some p' ∧ p'.address = p.address ∧
+    p'.entry = p.entry ∧ p'.failed = p.failed ∧
+    ((p'.want_ns = p.want_ns ∧ p'.since = p.since ∧ p'.sent = p.sent ∧ p'.deadline = p.deadline) ∨
+     (p'.since = now ∧ p'.want_ns = .Nothing))
+
 private theorem finish_apply6_cache_slot {s s' : ArrayLink} {now : U64} {at' : Usize} {p : nd.Neighbour6}
     (h : discovery.Link.finish_apply6 Mem s now at' p = ok s') :
-    s'.now = s.now ∧ s'.nd.retrans_ms = s.nd.retrans_ms ∧ at'.val < 8 ∧
-    (∀ j < 8, j ≠ at'.val → s'.nd.cache.val[j]? = s.nd.cache.val[j]?) ∧
-    ∃ p', s'.nd.cache.val[at'.val]? = some p' ∧ p'.address = p.address ∧ p'.entry = p.entry ∧ p'.failed = p.failed ∧
-      ((p'.want_ns = p.want_ns ∧ p'.since = p.since ∧ p'.sent = p.sent ∧ p'.deadline = p.deadline) ∨
-       (p'.since = now ∧ p'.want_ns = .Nothing)) := by
+    FinishApply6CacheSlotPost s s' now at' p := by
   unfold discovery.Link.finish_apply6 at h
   obtain ⟨⟨sw, bw⟩, hsw, h⟩ := result_bind_eq_ok h
   obtain ⟨asrc, -, h⟩ := result_bind_eq_ok h

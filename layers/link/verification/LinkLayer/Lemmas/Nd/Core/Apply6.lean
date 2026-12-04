@@ -489,17 +489,33 @@ private theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink
           ⟨rfl, rfl, rfl, hs2_keep.2.1⟩
         rw [hs'_ow.1, hs'_ow.2.1, hs'_ow.2.2.1, hs'_ow.2.2.2]
         refine hl.imp fun out sol hrel => ?_
-        dsimp only [NdNaRel] at hrel ⊢
-        rw [hqb_keep.arp, hqb_keep.own]
         have hassign : q_base.nd.assigned sol.target = q.nd.assigned sol.target := by
           unfold _root_.Link.Calls.NdState.assigned; rw [hqb_keep.own]
-        rw [hassign]
-        obtain ⟨r1, r2, r3, r4, r5, r6⟩ := hrel
-        refine ⟨r1, r2, r3, r4, ?_, r6⟩
+        have hanyc_eq : ndNaAnycastOf q_base.nd.own sol = ndNaAnycastOf q.nd.own sol := by
+          rw [hqb_keep.own]
+        have hrep_eq : ndNaReplyOf q_base.nd.own s.address sol = ndNaReplyOf q.nd.own s.address sol := by
+          simp only [ndNaReplyOf, hanyc_eq]
+        refine {
+          received_le := by rw [hqb_keep.arp]; exact hrel.received_le
+          header_source := by rw [hrep_eq]; exact hrel.header_source
+          destination_eq := by rw [hrep_eq]; exact hrel.destination_eq
+          option_eq := by rw [hrep_eq]; exact hrel.option_eq
+          target_link_ok := ?_
+          anycast_at_ok := by rw [hanyc_eq]; exact hrel.anycast_at_ok
+          target_assigned := by rw [hqb_keep.own]; exact hrel.target_assigned
+          target_nonmcast := hrel.target_nonmcast
+          target_nonzero := hrel.target_nonzero
+          src_nonloopback := hrel.src_nonloopback
+          src_nonmcast := hrel.src_nonmcast
+          icmp_type := hrel.icmp_type
+          icmp_valid := hrel.icmp_valid
+          icmp_target := hrel.icmp_target }
+        have r5 := hrel.target_link_ok
+        rw [hrep_eq]
         cases htl : out.target_link with
         | Known =>
           rw [htl] at r5
-          by_cases hmc : _root_.Link.Nd.isMulticast (_root_.Link.Nd.Host.naReply false (macOf s.address) sol.ip.src sol.ip.dst sol.target (q.nd.own.any fun o => o.address == sol.target && o.anycast) false true).destination = true
+          by_cases hmc : _root_.Link.Nd.isMulticast (ndNaReplyOf q.nd.own s.address sol).destination = true
           · rw [ite_eq_left_of_eq_true _ _ (eq_true hmc)] at r5 ⊢; exact r5
           · rw [ite_eq_right_of_eq_false _ _ (eq_false hmc)] at r5 ⊢
             intro en' hen' hne'
@@ -2331,27 +2347,46 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
         fun x hx => Or.inl (hmd_ns (hd2 x hx)), ?_⟩
       rw [hs5_owed.1, hs5_owed.2.1, hs5_owed.2.2.1, hs5_owed.2.2.2.2.2.2.2]
       refine hl2.imp fun out sol hrel => ?_
-      obtain ⟨r1, r2, r3, r4, r5, r6⟩ := hrel
-      refine ⟨by rw [hqns_f.arp]; exact r1, by simpa [hqns_f.own] using r2,
-        by simpa [hqns_f.own] using r3, by simpa [hqns_f.own] using r4, ?_,
-        by simpa [hqns_f.own, _root_.Link.Calls.NdState.assigned] using r6⟩
+      have hanyc_eq : ndNaAnycastOf q_ns.nd.own sol = ndNaAnycastOf q.nd.own sol := by
+        rw [hqns_f.own]
+      have hrep_eq : ndNaReplyOf q_ns.nd.own s.address sol = ndNaReplyOf q.nd.own s.address sol := by
+        simp only [ndNaReplyOf, hanyc_eq]
+      refine {
+        received_le := by rw [hqns_f.arp]; exact hrel.received_le
+        header_source := by rw [ndNaReply, hrep_eq]; exact hrel.header_source
+        destination_eq := by rw [ndNaReply, hrep_eq]; exact hrel.destination_eq
+        option_eq := by rw [ndNaReply, hrep_eq]; exact hrel.option_eq
+        target_link_ok := ?_
+        anycast_at_ok := by rw [ndNaAnycast, hanyc_eq]; exact hrel.anycast_at_ok
+        target_assigned := by
+          have hass : q.nd.assigned sol.target = true := hrel.target_assigned
+          unfold _root_.Link.Calls.NdState.assigned at hass ⊢
+          rw [hqns_f.own]; exact hass
+        target_nonmcast := hrel.target_nonmcast
+        target_nonzero := hrel.target_nonzero
+        src_nonloopback := hrel.src_nonloopback
+        src_nonmcast := hrel.src_nonmcast
+        icmp_type := hrel.icmp_type
+        icmp_valid := hrel.icmp_valid
+        icmp_target := hrel.icmp_target }
       intro hne_dst
-      have hne_ip : (_root_.Link.Nd.Host.naReply false (macOf s.address) sol.ip.src sol.ip.dst sol.target
-          (q_ns.nd.own.any fun o => o.address == sol.target && o.anycast) false true).destination ≠ ip6Of address := by
-        rw [hqns_f.own, ← r3]; exact fun e => hne_dst (ip6Of_inj e)
+      have r5 := hrel.target_link_ok
+      have hne_ip : (ndNaReplyOf q.nd.own s.address sol).destination ≠ ip6Of address := by
+        rw [← hrel.destination_eq]; exact fun e => hne_dst (ip6Of_inj e)
+      rw [ndNaReply, hrep_eq]
       cases htl : out.target_link with
       | Known =>
-        rw [htl] at r5; simp only [hqns_f.own] at r5 ⊢
+        rw [htl] at r5
         split_ifs at r5 ⊢ with hmc
         · exact r5
         · intro en' hen' hne'
-          rcases hqns_cache_other _ (by simpa [hqns_f.own] using hne_ip) with hnone | heq_c
+          rcases hqns_cache_other _ hne_ip with hnone | heq_c
           · rw [hnone] at hen'; cases hen'
           · rw [heq_c] at hen'; exact r5 en' hen' hne'
       | Resolve =>
-        rw [htl] at r5; simp only [hqns_f.own] at r5 ⊢
+        rw [htl] at r5
         refine ⟨r5.1, ?_⟩
-        rcases hqns_cache_other _ (by simpa [hqns_f.own] using hne_ip) with hnone | heq_c
+        rcases hqns_cache_other _ hne_ip with hnone | heq_c
         · rw [hnone]; rfl
         · rw [heq_c]; exact r5.2
     have hnd_inc_full : place1.entry.reach = .Incomplete ∨ s5.owed_len = 0#usize ∨ address = nd.ALL_NODES →
@@ -2370,11 +2405,23 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
       · rw [hpl1_entry] at hinc
         refine hl.imp fun out sol hrel => ?_
         by_cases hdeq : out.destination = address
-        · obtain ⟨r1, r2, r3, r4, _, r6⟩ := hrel
-          refine ⟨r1, r2, r3, r4, ?_, r6⟩
-          have hdst_eq : (_root_.Link.Nd.Host.naReply false (macOf s5.address) sol.ip.src sol.ip.dst sol.target
-              (q_ns.nd.own.any fun o => o.address == sol.target && o.anycast) false true).destination = ip6Of address := by
-            rw [← r3, hdeq]
+        · refine {
+            received_le := hrel.received_le
+            header_source := hrel.header_source
+            destination_eq := hrel.destination_eq
+            option_eq := hrel.option_eq
+            target_link_ok := ?_
+            anycast_at_ok := hrel.anycast_at_ok
+            target_assigned := hrel.target_assigned
+            target_nonmcast := hrel.target_nonmcast
+            target_nonzero := hrel.target_nonzero
+            src_nonloopback := hrel.src_nonloopback
+            src_nonmcast := hrel.src_nonmcast
+            icmp_type := hrel.icmp_type
+            icmp_valid := hrel.icmp_valid
+            icmp_target := hrel.icmp_target }
+          have hdst_eq : (ndNaReplyOf q_ns.nd.own s5.address sol).destination = ip6Of address := by
+            rw [← hrel.destination_eq, hdeq]
           have hmc_f := isMulticast_ip6Of_false address haddr_nm
           cases htl : out.target_link with
           | Known =>
@@ -2558,9 +2605,9 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           station_timeout := by rw [hs'_keep.2.2.2.2.2.1]; exact inv.station_timeout
           station_broadcasts := by rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]; rw [hs3_eq', hs2_eq, hs1_eq]; exact inv.station_broadcasts
           nb_arp_unresolved_wanted := by rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]; rw [hs3_eq', hs2_eq, hs1_eq]; exact inv.nb_arp_unresolved_wanted
-          nb_arp_attempts := harpf.2.2.1
-          nb_arp_waiting := harpf.2.2.2.1
-          nb_arp_cooldown := harpf.2.2.2.2
+          nb_arp_attempts := harpf.attempts
+          nb_arp_waiting := harpf.waiting
+          nb_arp_cooldown := harpf.cooldown
           keep_ms_eq := by rw [hs'_keep.2.2.2.2.2.1]; exact inv.keep_ms_eq
           transmits_eq := by rw [hs'_nd]; exact inv.transmits_eq
           dad_one := by rw [hs'_nd]; exact inv.dad_one
@@ -2934,11 +2981,11 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
     have hr_bind : (if b1 then ok nd.IsRouter.Yes else ok nd.IsRouter.No) = ok router := by
       dsimp only [router]; cases b1 <;> rfl
     rw [hr_bind, Std.bind_ok, hnud, Std.bind_ok]; exact happly
-  have howed := hpost.2.1 (by simp [acts, nd.NO_ACTIONS]) (fun en ha => by simp [after1] at ha; subst ha; rfl)
+  have howed := hpost.owed_unchanged (by simp [acts, nd.NO_ACTIONS]) (fun en ha => by simp [after1] at ha; subst ha; rfl)
   have hdue_lt_max : s'.due.val < U64.max := by
-    obtain ⟨nb', hnb'_mem, hnb'_addr⟩ := hpost.2.2.2.2.2.1 _ rfl
+    obtain ⟨nb', hnb'_mem, hnb'_addr⟩ := hpost.target_cache_exists _ rfl
     have hnb'_nz : nb'.address ≠ 0#u128 := hnb'_addr ▸ haddr_nz
-    obtain ⟨_, ha1, hnb'_en, _, _⟩ := hpost.2.2.2.1 nb' hnb'_mem hnb'_addr
+    obtain ⟨_, ha1, hnb'_en, _, _⟩ := hpost.target_cache_entry nb' hnb'_mem hnb'_addr
     simp only [after1, Option.some.injEq] at ha1; subst ha1
     have hnb'_cf := hinv'.cache_fields nb' hnb'_mem hnb'_nz
     have hdb := hinv'.due_bound.2.2.1 nb' hnb'_mem hnb'_nz
@@ -2958,7 +3005,7 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
       have hact_le : activeAt (whenReady nb'.ns_spaced_from s'.nd.retrans_ms.val) ≤ U64.max - 1 :=
         Nat.min_le_right _ _
       have := u64_max_nat; omega
-  have hno_mut := hpost.2.2.2.2.2.2.2.1 (by simp [acts, nd.NO_ACTIONS]) (by simp [acts, nd.NO_ACTIONS])
+  have hno_mut := hpost.routers_kept (by simp [acts, nd.NO_ACTIONS]) (by simp [acts, nd.NO_ACTIONS])
   have hs'_struct : s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld }, due := s'.due } := by
     conv_lhs => rw [hs'_eq]
     rw [howed.1, howed.2.1, howed.2.2, hno_mut.1, hno_mut.2.1, hno_mut.2.2.1, hno_mut.2.2.2.1, hno_mut.2.2.2.2]
@@ -2966,15 +3013,15 @@ private theorem resolve6_insert_helper {c : _root_.Link.Calls.Config} {s : Array
     runs_append (runs_single_step hstep_res) hruns,
     fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1),
     by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq],
-    howed.1, howed.2.1, howed.2.2, hpost.2.2.1, ?_, hpost.2.2.2.2.1,
+    howed.1, howed.2.1, howed.2.2, hpost.other_cache_mem, ?_, hpost.routers_preserved,
     ⟨by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq],
-      hpost.1, hdue_lt_max,
+      hpost.due_le, hdue_lt_max,
       ⟨by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq], by rw [hs'_eq], Or.inl (by rw [hs'_eq])⟩,
       hs'_struct,
       fun hass e he => (List.mem_cons.mp he).elim (fun h => Or.inr h) fun h =>
         (hsil e h).2.elim Or.inl (fun ⟨_, hna⟩ => absurd hass hna)⟩, hinv'⟩
   intro nb' hnb' hna
-  obtain ⟨en, ha1, hen, hcases, hwant⟩ := hpost.2.2.2.1 nb' hnb' hna
+  obtain ⟨en, ha1, hen, hcases, hwant⟩ := hpost.target_cache_entry nb' hnb' hna
   simp only [after1, Option.some.injEq] at ha1; subst ha1
   have hsn : nb'.since = s.now := by
     rcases hcases with ⟨nb, hnb_s, hnb_a, _⟩ | hsn
@@ -3157,17 +3204,15 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
                 refine ⟨dr, lv, hp, fun x hx => Or.inl (missedAt_of_dropped_mem hinv1 hm_c hp hd hx), ?_⟩
                 rw [hscol_eq]; dsimp only
                 refine hl.imp fun out sol hrel => ?_
-                obtain ⟨r1, r2, r3, r4, r5, r6⟩ := hrel
-                refine ⟨r1, r2, r3, r4, ?_, r6⟩
+                refine { hrel with target_link_ok := ?_ }
+                have r5 := hrel.target_link_ok
                 cases htl : out.target_link with
                 | Known =>
                   rw [htl] at r5
                   dsimp only [q_col, _root_.Link.Calls.NdState.setEntry] at r5 ⊢
-                  by_cases hm : _root_.Link.Nd.isMulticast (_root_.Link.Nd.Host.naReply false (macOf s1.address) sol.ip.src sol.ip.dst sol.target
-                      (q1.nd.own.any fun o => o.address == sol.target && o.anycast) false true).destination = true
+                  by_cases hm : _root_.Link.Nd.isMulticast (ndNaReplyOf q1.nd.own s1.address sol).destination = true
                   · simp only [hm, ↓reduceIte] at r5 ⊢; exact r5
-                  · have hmf : _root_.Link.Nd.isMulticast (_root_.Link.Nd.Host.naReply false (macOf s1.address) sol.ip.src sol.ip.dst sol.target
-                        (q1.nd.own.any fun o => o.address == sol.target && o.anycast) false true).destination = false :=
+                  · have hmf : _root_.Link.Nd.isMulticast (ndNaReplyOf q1.nd.own s1.address sol).destination = false :=
                       Bool.eq_false_iff.mpr hm
                     simp only [hmf, Bool.false_eq_true, ↓reduceIte] at r5 ⊢
                     intro en hen hne
@@ -3356,8 +3401,12 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
         have hac_c_eq : ac_c = ac := UScalar.eq_of_val_eq (by rw [hac_c_v.1, hac_v.1, hscol_eq]; dsimp only; exact hact_col)
         rw [hac_c_eq] at hac_c
         have hnot_ge : ¬ (ac1 ≥ 8#usize) := fun h => by have : ac1.val ≥ 8 := h; omega
-        have hscol_rs : RsFieldsUnchangedOrCleared s s_col := by
-          rw [hscol_eq]; exact rsFieldsUnchangedOrCleared_refl s
+        have hscol_rs : RsFieldsUnchangedOrCleared s s_col := {
+          solicitations := by rw [hscol_eq]
+          enabled_at := by rw [hscol_eq]
+          rs_delay := by rw [hscol_eq]
+          last_rs := by rw [hscol_eq]
+          solicit_at := Or.inl (by rw [hscol_eq]) }
         refine ⟨s', .collect s1.now.val (ip6Of address) :: es_ins, q', ?_,
           runs_append (runs_single_step hstep_col) hruns_ins,
           fun e he => (List.mem_cons.mp he).elim

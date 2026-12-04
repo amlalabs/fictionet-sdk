@@ -514,7 +514,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
           by rw [List.flatMap_append, flatMap_silent_above hsil_e, List.nil_append, ha_d],
           by rw [List.flatMap_append, flatMap_silent_up hsil_e, List.nil_append, hu_d],
           by rw [List.flatMap_append, flatMap_silent_down hsil_e, List.nil_append, hd_d],
-          fun e he => (List.mem_append.mp he).elim (fun h1 => (hsil_e e h1).2.2.2.2) (fun h2 => hs_e_now ▸ ht_d e h2),
+          fun e he => (List.mem_append.mp he).elim (fun h1 => (hsil_e e h1).time_eq) (fun h2 => hs_e_now ▸ ht_d e h2),
           fun hnm hnod => by
             obtain ⟨hnm_e, hnod_e⟩ := hqe_clean hnm hnod
             have hnoexp_q := no_expired_of_clean_noExpiredAnycast inv_e hnoexp_e hnm_e (hs_e_now.symm ▸ hnod_e)
@@ -673,9 +673,9 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
                     flatMap_silent_down hsil_m, hd_d]; rfl,
                 fun e he => by
                   rcases List.mem_append.mp he with h1 | h23
-                  · exact (hsil_e e h1).2.2.2.2
+                  · exact (hsil_e e h1).time_eq
                   · rcases List.mem_append.mp h23 with h2 | h3
-                    · exact hs_e_now ▸ (hsil_m e h2).2.2.2.2
+                    · exact hs_e_now ▸ (hsil_m e h2).time_eq
                     · exact (hsm_now.trans hs_e_now) ▸ ht_d e h3,
                 fun hnm hnod => by
                   obtain ⟨hnm_e, hnod_e⟩ := hqe_clean hnm hnod
@@ -826,7 +826,7 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
                     by rw [List.flatMap_append, flatMap_silent_up hsil_e, flatMap_silent_up hsil_p]; rfl,
                     by rw [List.flatMap_append, flatMap_silent_down hsil_e, flatMap_silent_down hsil_p]; rfl,
                     fun e he => (List.mem_append.mp he).elim
-                      (fun h1 => (hsil_e e h1).2.2.2.2) (fun h2 => hs_e_now ▸ (hsil_p e h2).2.2.2.2),
+                      (fun h1 => (hsil_e e h1).time_eq) (fun h2 => hs_e_now ▸ (hsil_p e h2).time_eq),
                     fun hnm hnod => by
                       obtain ⟨hnm_e, hnod_e⟩ := hqe_clean hnm hnod
                       obtain ⟨hnm_p, hnod_p⟩ := hcl_p hnm_e (hs_e_now.symm ▸ hnod_e)

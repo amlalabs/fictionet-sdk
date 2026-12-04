@@ -173,7 +173,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
       exact ⟨s', .nud s.now.val (ip6Of n.address) .delayTimeout :: es, q', hnt_exec,
         runs_append (runs_single_step hstep_nud) hruns,
         fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1),
-        hs'_eq, hpost.1, hinv'⟩
+        hs'_eq, hpost.due_le, hinv'⟩
     · have hel_f : elapsed s.now n.since nd.DELAY_FIRST_PROBE_TIME_MS = ok false := by
         rw [elapsed_spec, h5000, decide_eq_false hel]
       refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, le_refl _, inv⟩
@@ -247,7 +247,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         exact ⟨s', .nud s.now.val (ip6Of n.address) (.retransTimeout n.sent.val) :: es, q', hnt_exec,
           runs_append (runs_single_step hstep_nud) hruns,
           fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1),
-          hs'_eq, hpost.1, hinv'⟩
+          hs'_eq, hpost.due_le, hinv'⟩
       · have hsent3_val : n.sent.val = 3 := by have := hn_cf.2.2.2.1; omega
         have hsent3 : n.sent = 3#u8 := UScalar.eq_of_val_eq hsent3_val
         let acts : nd.Actions :=
@@ -371,7 +371,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             have hnotFail : acts.queued ≠ .Unreachable := by simp [acts, hinc]
             simpa [qNext, hnotFail] using hstep_nud (fun h => (hnotFail h).elim))) hruns,
           fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1),
-          hs'_eq, hpost.1, hinv'⟩
+          hs'_eq, hpost.due_le, hinv'⟩
     · have hel_f : elapsed s.now n.since s.nd.retrans_ms = ok false := by
         rw [elapsed_spec, decide_eq_false hel]
       refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, le_refl _, inv⟩

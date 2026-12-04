@@ -518,6 +518,25 @@ def CleanAt (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Call
     List.Forall₂ (NdNaRel c q s.address)
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live
 
+/-- Body of `TopRel` for a concrete model state `q`. -/
+structure TopRelBody (c : _root_.Link.Calls.Config) (s : ArrayLink) (l : List _root_.Link.Calls.Ev)
+    (h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
+      (fictionet_interface_packets.ToIp (Slice U8))
+      (fictionet_interface_packets.Frame U32)
+      fictionet_interface_packets.Taken
+      fictionet_interface_frames.Device
+      fictionet_interface_frames.Device
+      fictionet_interface_packets.LinkCall
+      fictionet_interface_packets.LinkAnswer
+      fictionet_interface_datagrams.SendRefusal))
+    (q : _root_.Link.Calls.State) : Prop where
+  runs : Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)
+    (_root_.Link.Calls.Step c) l q
+  kept : Machines.Calls.Kept (_root_.Link.Calls.rfc c) linkReading l h
+  inv : StateInv c s q
+  solicit_at : SolicitAtInv s
+  cap_fresh : ResolutionCapacity s ∧ ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout
+
 /-- The concrete `Rel` predicate used to prove `MeetsRfc` for `ArrayLink`.
 Includes `SolicitAtInv s` and `∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout`
 so that untimed `header` `.Never .LocalNetwork` holds at every `now : U64` without emitting
@@ -532,14 +551,7 @@ def TopRel (c : _root_.Link.Calls.Config) (s : ArrayLink) (l : List _root_.Link.
       fictionet_interface_packets.LinkCall
       fictionet_interface_packets.LinkAnswer
       fictionet_interface_datagrams.SendRefusal)) : Prop :=
-  ∃ q : _root_.Link.Calls.State,
-    Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)
-      (_root_.Link.Calls.Step c) l q ∧
-    Machines.Calls.Kept (_root_.Link.Calls.rfc c) linkReading l h ∧
-    StateInv c s q ∧
-    SolicitAtInv s ∧
-    ResolutionCapacity s ∧
-    (∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout)
+  ∃ q : _root_.Link.Calls.State, TopRelBody c s l h q
 
 /-- Pure `NdState.Overdue` is invariant when `missedDeadline` changes. -/
 theorem overdue_with_missedDeadline (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState)
@@ -592,7 +604,7 @@ theorem cleanAt_tick {c : _root_.Link.Calls.Config} {s : ArrayLink}
     CleanAt c { s with now := now' } (q.at now'.val) now'.val := by
   obtain ⟨hnm, hnod, live, hperm, hlive⟩ := hclean
   refine ⟨hnm, hnod, live, hperm, hlive.imp fun {out sol} h => ?_⟩
-  refine ⟨Nat.le_trans h.1 ?_, h.2⟩
+  refine { h with received_le := Nat.le_trans h.received_le ?_ }
   change q.arp.clock ≤ now'.val
   rw [inv.clock_eq]; exact hle
 
@@ -618,8 +630,21 @@ theorem cleanAt_of_nd_eq {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   refine ⟨hnm', by rwa [hnd_eq], live, by rwa [hnd_eq], ?_⟩
   rw [howed, haddr]
   refine hlive.imp fun {out sol} h => ?_
-  simpa [NdNaRel, _root_.Link.Calls.NdState.assigned, hnd_eq] using
-    (And.intro (Nat.le_trans h.1 hclk) h.2 : sol.received ≤ q'.arp.clock ∧ _)
+  exact {
+    received_le := Nat.le_trans h.received_le hclk
+    header_source := by simpa only [ndNaReply, ndNaAnycast, hnd_eq] using h.header_source
+    destination_eq := by simpa only [ndNaReply, ndNaAnycast, hnd_eq] using h.destination_eq
+    option_eq := by simpa only [ndNaReply, ndNaAnycast, hnd_eq] using h.option_eq
+    target_link_ok := by simpa only [ndNaReply, ndNaAnycast, hnd_eq] using h.target_link_ok
+    anycast_at_ok := by simpa only [ndNaAnycast, hnd_eq] using h.anycast_at_ok
+    target_assigned := by simpa only [_root_.Link.Calls.NdState.assigned, hnd_eq] using h.target_assigned
+    target_nonmcast := h.target_nonmcast
+    target_nonzero := h.target_nonzero
+    src_nonloopback := h.src_nonloopback
+    src_nonmcast := h.src_nonmcast
+    icmp_type := h.icmp_type
+    icmp_valid := h.icmp_valid
+    icmp_target := h.icmp_target }
 
 theorem runs_single {S E : Type} {step : S → E → S → Prop} {q q' : S} {e : E}
     (h : step q e q') : Machines.Rfc.Runs (fun x => x = q) step [e] q' :=

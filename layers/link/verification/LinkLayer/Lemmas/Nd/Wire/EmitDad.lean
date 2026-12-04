@@ -374,11 +374,42 @@ theorem emit_dad_spec
             · exact Or.inl (hm.mpr (Or.inl hmd))
             · exact Or.inr ⟨by rw [hown_any_eq]; exact ha, hb, hc⟩
           · exact hlive.imp fun {o1 o2} h => by
-              dsimp only [NdNaRel, s'] at h ⊢
-              rw [hown_any_eq, hown_ass_eq]
               have hclk : q'.arp.clock = q.arp.clock := by dsimp only [q']; rw [hq_at]
-              rw [hclk]
-              exact h
+              have hanyc_n : ndNaAnycastOf q'.nd.own o2 = ndNaAnycastOf q.nd.own o2 := by
+                simp only [ndNaAnycastOf, q']; exact hown_any_eq o2.target
+              have hrep_n : ndNaReplyOf q'.nd.own s'.address o2 = ndNaReplyOf q.nd.own s.address o2 := by
+                simp only [ndNaReplyOf, s', hanyc_n]
+              exact {
+                received_le := by rw [hclk]; exact h.received_le
+                header_source := by rw [hrep_n]; exact h.header_source
+                destination_eq := by rw [hrep_n]; exact h.destination_eq
+                option_eq := by rw [hrep_n]; exact h.option_eq
+                target_link_ok := by
+                  have htl := h.target_link_ok
+                  change match o1.target_link with
+                    | .Known =>
+                        if _root_.Link.Nd.isMulticast (ndNaReplyOf q'.nd.own s'.address o2).destination then
+                          macOf o1.to = _root_.Link.Nd.multicastMac (ndNaReplyOf q'.nd.own s'.address o2).destination
+                        else
+                          ∀ en, q.nd.cache (ndNaReplyOf q'.nd.own s'.address o2).destination = some en → en.reach ≠ .incomplete →
+                            en.linkAddr = some (macOf o1.to)
+                    | .Resolve =>
+                        _root_.Link.Nd.isMulticast (ndNaReplyOf q'.nd.own s'.address o2).destination = false ∧
+                        (q.nd.cache (ndNaReplyOf q'.nd.own s'.address o2).destination).all (·.reach == .incomplete) = true
+                  rw [hrep_n]; exact htl
+                anycast_at_ok := by rw [hanyc_n]; exact h.anycast_at_ok
+                target_assigned := by
+                  have hass := h.target_assigned
+                  change q'.nd.assigned o2.target = true
+                  rw [show q'.nd.assigned o2.target = q.nd.assigned o2.target from hown_ass_eq o2.target]
+                  exact hass
+                target_nonmcast := h.target_nonmcast
+                target_nonzero := h.target_nonzero
+                src_nonloopback := h.src_nonloopback
+                src_nonmcast := h.src_nonmcast
+                icmp_type := h.icmp_type
+                icmp_valid := h.icmp_valid
+                icmp_target := h.icmp_target }
         owed_up_start_lt := inv.owed_up_start_lt
         owed_up_len_le := inv.owed_up_len_le
         owed_up_eq := inv.owed_up_eq

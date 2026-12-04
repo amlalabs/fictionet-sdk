@@ -220,10 +220,37 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
               · exact Or.inr ⟨by rw [hany_eq]; exact ha, hb, by rw [hs'_eq]; exact hc⟩
             · rw [hs'_eq]; dsimp only [s1_pre]
               refine hl.imp fun out sol hrel => ?_
-              obtain ⟨r1, r2, r3, r4, r5, r6, hass, rrest⟩ := hrel
-              refine ⟨r1, by simpa [hany_eq] using r2, by simpa [hany_eq] using r3,
-                by simpa [hany_eq] using r4, by simpa [hany_eq] using r5,
-                by simpa [hany_eq] using r6, hass_mono _ hass, rrest⟩
+              have hany_n : ndNaAnycastOf q'.nd.own sol = ndNaAnycastOf q.nd.own sol := by
+                simpa only [ndNaAnycastOf] using hany_eq sol.target
+              have hrep_n : ndNaReplyOf q'.nd.own s.address sol = ndNaReplyOf q.nd.own s.address sol := by
+                simp only [ndNaReplyOf, hany_n]
+              exact {
+                received_le := hrel.received_le
+                header_source := by rw [hrep_n]; exact hrel.header_source
+                destination_eq := by rw [hrep_n]; exact hrel.destination_eq
+                option_eq := by rw [hrep_n]; exact hrel.option_eq
+                target_link_ok := by
+                  have htl := hrel.target_link_ok
+                  change match out.target_link with
+                    | .Known =>
+                        if _root_.Link.Nd.isMulticast (ndNaReplyOf q'.nd.own s.address sol).destination then
+                          macOf out.to = _root_.Link.Nd.multicastMac (ndNaReplyOf q'.nd.own s.address sol).destination
+                        else
+                          ∀ en, q.nd.cache (ndNaReplyOf q'.nd.own s.address sol).destination = some en → en.reach ≠ .incomplete →
+                            en.linkAddr = some (macOf out.to)
+                    | .Resolve =>
+                        _root_.Link.Nd.isMulticast (ndNaReplyOf q'.nd.own s.address sol).destination = false ∧
+                        (q.nd.cache (ndNaReplyOf q'.nd.own s.address sol).destination).all (·.reach == .incomplete) = true
+                  rw [hrep_n]; exact htl
+                anycast_at_ok := by rw [hany_n]; exact hrel.anycast_at_ok
+                target_assigned := hass_mono sol.target hrel.target_assigned
+                target_nonmcast := hrel.target_nonmcast
+                target_nonzero := hrel.target_nonzero
+                src_nonloopback := hrel.src_nonloopback
+                src_nonmcast := hrel.src_nonmcast
+                icmp_type := hrel.icmp_type
+                icmp_valid := hrel.icmp_valid
+                icmp_target := hrel.icmp_target }
           owed_up_start_lt := by rw [hs'_ust]; exact inv.owed_up_start_lt
           owed_up_len_le := hs'_ulen
           owed_up_eq := by
@@ -441,6 +468,20 @@ theorem timers_loop0_spec {c : _root_.Link.Calls.Config} :
     · rw [ok.injEq] at hs1_exec; subst hs1_exec
       rw [hat1, Std.bind_ok]; exact hloop2
 
+/-- Postcondition for `neighbour_timer` clearing a failed Neighbor Cache row. -/
+structure NeighbourTimerFailedPost (s s' : ArrayLink) (place : Usize) : Prop where
+  cache_set : s'.nd.cache.val = s.nd.cache.val.set place.val nd.NO_NEIGHBOUR6
+  owed : s'.owed = s.owed
+  owed_start : s'.owed_start = s.owed_start
+  owed_len : s'.owed_len = s.owed_len
+  owed_up_len : s'.owed_up_len = s.owed_up_len
+  own : s'.nd.own = s.nd.own
+  own_len : s'.nd.own_len = s.nd.own_len
+  routers : s'.nd.routers = s.nd.routers
+  solicit_at : s'.nd.solicit_at = s.nd.solicit_at
+  owed_up : s'.owed_up = s.owed_up
+  owed_up_start : s'.owed_up_start = s.owed_up_start
+
 /-- A failed neighbour's timer clears its physical slot and preserves
 both pending queues, local addresses, and routers. -/
 theorem neighbour_timer_failed_readback {s s' : ArrayLink} (place : Usize) (n : nd.Neighbour6)
@@ -448,11 +489,7 @@ theorem neighbour_timer_failed_readback {s s' : ArrayLink} (place : Usize) (n : 
     (hplace : nd.Nd.place Mem s.nd n.address = ok place)
     (failed : n.failed = true)
     (run : discovery.Link.neighbour_timer Mem s s.now n = ok s') :
-    s'.nd.cache.val = s.nd.cache.val.set place.val nd.NO_NEIGHBOUR6 ∧
-      s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
-      s'.owed_up_len = s.owed_up_len ∧ s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
-      s'.nd.routers = s.nd.routers ∧ s'.nd.solicit_at = s.nd.solicit_at ∧
-      s'.owed_up = s.owed_up ∧ s'.owed_up_start = s.owed_up_start := by
+    NeighbourTimerFailedPost s s' place := by
   have hsmall : place < 8#usize := hpl
   have hin : place.val < s.nd.cache.to_slice.length := by
     simpa [Slice.length, Array.val_to_slice, cache_len_8] using hpl
@@ -800,24 +837,24 @@ private theorem silent_step_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
   | arpResolutionFailed _ =>
     obtain ⟨_, _, _, _, _, _, _, _, hq'⟩ := hstep; rw [hq']; simp
   | nd _ _ _ _ _ _ _ =>
-    have h := hsil.1; dsimp [_root_.Link.Calls.rfc] at h; cases h
+    have h := hsil.below_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | na _ _ _ _ _ _ _ _ =>
-    have h := hsil.2.2.2.1; dsimp [_root_.Link.Calls.rfc] at h; cases h
+    have h := hsil.down_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | dropUnresolvedNa _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep; rw [hq']
   | expireUnresolvedAnycastNa _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep; rw [hq']
   | ns _ _ _ _ _ _ _ _ =>
-    have h := hsil.2.2.2.1; dsimp [_root_.Link.Calls.rfc] at h; cases h
+    have h := hsil.down_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | nsUnsendable _ _ _ =>
     obtain ⟨_, _, _, _, _, _, hq'⟩ := hstep; rw [hq']
   | dadNs _ _ _ _ _ _ _ =>
-    have h := hsil.2.2.2.1; dsimp [_root_.Link.Calls.rfc] at h; cases h
+    have h := hsil.down_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | dadEnd _ _ =>
     obtain ⟨_, _, _, _, n', _, ⟨_, reps, _, hn'⟩, _, hq'⟩ := hstep
     rw [hq']; dsimp only; rw [hn']; simp
   | rs _ _ _ _ _ _ =>
-    have h := hsil.2.2.2.1; dsimp [_root_.Link.Calls.rfc] at h; cases h
+    have h := hsil.down_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | nud _ _ ev =>
     obtain ⟨_, _, _, _, _, hq'⟩ := hstep
     rw [hq']
@@ -827,7 +864,7 @@ private theorem silent_step_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
     obtain ⟨_, _, _, _, _, _, _, _, _, _, hq'⟩ := hstep
     rw [hq']; simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
   | send6 _ _ _ _ _ =>
-    have h := hsil.2.2.2.1; dsimp [_root_.Link.Calls.rfc] at h; cases h
+    have h := hsil.down_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | collect _ _ =>
     obtain ⟨_, _, _, _, _, _, hq'⟩ := hstep
     rw [hq']; simp [_root_.Link.Calls.NdState.setEntry]
@@ -860,9 +897,9 @@ private theorem silent_step_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
   | deviceRefusedSend _ _ _ =>
     rw [hstep]
   | deviceRefusedOwn _ _ =>
-    have h := hsil.2.2.2.1; dsimp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h; cases h
+    have h := hsil.down_nil; dsimp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h; cases h
   | up _ =>
-    have h := hsil.2.2.1; dsimp [_root_.Link.Calls.rfc] at h; cases h
+    have h := hsil.up_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | bareIpIn _ _ | bareIpOut _ =>
     obtain ⟨_, hq', _⟩ := hstep; rw [hq']
 

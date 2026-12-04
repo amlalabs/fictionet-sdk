@@ -279,7 +279,20 @@ theorem next_due_eq_max_iff {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
 
 theorem ndNaRel_to_except (dst : U128) {c q mac out sol} (h : NdNaRel c q mac out sol) :
     NdNaRelExcept dst c q mac out sol :=
-  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, fun _ => h.2.2.2.2.1, h.2.2.2.2.2⟩
+  { received_le := h.received_le
+    header_source := h.header_source
+    destination_eq := h.destination_eq
+    option_eq := h.option_eq
+    target_link_ok := fun _ => h.target_link_ok
+    anycast_at_ok := h.anycast_at_ok
+    target_assigned := h.target_assigned
+    target_nonmcast := h.target_nonmcast
+    target_nonzero := h.target_nonzero
+    src_nonloopback := h.src_nonloopback
+    src_nonmcast := h.src_nonmcast
+    icmp_type := h.icmp_type
+    icmp_valid := h.icmp_valid
+    icmp_target := h.icmp_target }
 
 /-- Confirmation can preserve or retire a terminal credit in the Neighbor Cache. -/
 theorem confirm6_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' : ArrayLink}

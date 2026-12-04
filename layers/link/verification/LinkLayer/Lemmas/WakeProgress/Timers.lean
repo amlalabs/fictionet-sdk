@@ -246,34 +246,31 @@ theorem timers_loop2_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
   exact (Std.Array.eq_iff n'.routers s.nd.routers).mpr (by rw [hp', hp, ha', hb'])
 
 /-- Full rank, quiescence, `SolicitAtInv`, and strict-decrease postcondition for `discovery.Link.timers`. -/
-theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} {s' : ArrayLink}
-    (inv : StateInv c s q) (hdue : s.due.val ≤ s.now.val)
-    (htm : discovery.Link.timers Mem s s.now = ok s') :
-    s'.now = s.now ∧
-    s'.addresses_len = s.addresses_len ∧
-    s'.neighbours = s.neighbours ∧
-    s'.keep_ms = s.keep_ms ∧
-    s'.unheld_since = s.unheld_since ∧
-    s'.arp_due = s.arp_due ∧
-    s.owed_up_len.val ≤ s'.owed_up_len.val ∧
-    s'.due.val = pureNextDue s' ∧
-    wakeRank s' ≤ wakeRank s ∧
-    (SolicitAtInv s → SolicitAtInv s') ∧
-    (∀ i < s'.nd.own_len.val, ∀ o, s'.nd.own.val[i]? = some o → o.state = .Tentative →
-      o.dad.sent.val = 0 ∨ s'.now.val < o.last.val + s'.nd.retrans_ms.val) ∧
-    (∀ n ∈ s'.nd.cache.val, n.address ≠ 0#u128 →
-      (s'.owed_up_len.val = 0 ∨ ResolutionCapacity s) → n.failed = false →
-      (n.entry.reach = .Reachable → s'.now.val < n.since.val + s'.nd.reachable_ms.val) ∧
-      (n.entry.reach = .Delay → s'.now.val < n.since.val + 5000) ∧
-      ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) → n.want_ns = .Nothing →
-        s'.now.val < n.since.val + s'.nd.retrans_ms.val) ∧
-      (n.want_ns ≠ .Nothing → ∃ asrc, nd.Nd.assigned_source Mem s'.nd = ok asrc ∧ asrc ≠ 0#u128)) ∧
-    (∀ r ∈ s'.nd.routers.val, r.address ≠ 0#u128 → s'.now.val < r.since.val + r.lifetime_ms.val) ∧
-    (s'.nd.solicit_at ≠ core.num.U64.MAX → s'.nd.solicitations = 0#u8 →
-      s'.nd.solicit_at.val ≤ s'.now.val → s'.now.val < s'.nd.enabled_at.val + 1001) ∧
-    (s'.owed_up_len.val = 0 →
-     (s.due.val < pureNextDue s ∨
+structure TimersRankPost (s s' : ArrayLink) : Prop where
+  now : s'.now = s.now
+  addresses_len : s'.addresses_len = s.addresses_len
+  neighbours : s'.neighbours = s.neighbours
+  keep_ms : s'.keep_ms = s.keep_ms
+  unheld_since : s'.unheld_since = s.unheld_since
+  arp_due : s'.arp_due = s.arp_due
+  owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
+  due_eq : s'.due.val = pureNextDue s'
+  wake_rank_le : wakeRank s' ≤ wakeRank s
+  solicit_at_inv : SolicitAtInv s → SolicitAtInv s'
+  own_quiescent : ∀ i < s'.nd.own_len.val, ∀ o, s'.nd.own.val[i]? = some o → o.state = .Tentative →
+    o.dad.sent.val = 0 ∨ s'.now.val < o.last.val + s'.nd.retrans_ms.val
+  cache_quiescent : ∀ n ∈ s'.nd.cache.val, n.address ≠ 0#u128 →
+    (s'.owed_up_len.val = 0 ∨ ResolutionCapacity s) → n.failed = false →
+    (n.entry.reach = .Reachable → s'.now.val < n.since.val + s'.nd.reachable_ms.val) ∧
+    (n.entry.reach = .Delay → s'.now.val < n.since.val + 5000) ∧
+    ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) → n.want_ns = .Nothing →
+      s'.now.val < n.since.val + s'.nd.retrans_ms.val) ∧
+    (n.want_ns ≠ .Nothing → ∃ asrc, nd.Nd.assigned_source Mem s'.nd = ok asrc ∧ asrc ≠ 0#u128)
+  routers_quiescent : ∀ r ∈ s'.nd.routers.val, r.address ≠ 0#u128 → s'.now.val < r.since.val + r.lifetime_ms.val
+  rs_quiescent : s'.nd.solicit_at ≠ core.num.U64.MAX → s'.nd.solicitations = 0#u8 →
+    s'.nd.solicit_at.val ≤ s'.now.val → s'.now.val < s'.nd.enabled_at.val + 1001
+  strict_decrease : s'.owed_up_len.val = 0 →
+    (s.due.val < pureNextDue s ∨
       (∃ i < s.nd.own_len.val, ∃ o, s.nd.own.val[i]? = some o ∧
          o.state = .Tentative ∧ o.dad.sent.val = 1 ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val) ∨
       (∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ n.failed = false ∧
@@ -285,16 +282,24 @@ theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       (∃ r ∈ s.nd.routers.val, r.address ≠ 0#u128 ∧ r.since.val + r.lifetime_ms.val ≤ s.now.val) ∨
       (s.nd.solicit_at ≠ core.num.U64.MAX ∧ s.nd.solicit_at.val ≤ s.now.val ∧
        s.nd.solicitations = 0#u8 ∧ s.nd.enabled_at.val + 1001 ≤ s.now.val)) →
-      wakeRank s' < wakeRank s) ∧
-    (wakeRank s' = wakeRank s →
-      s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
-      s'.nd.cache = s.nd.cache ∧ s'.nd.routers = s.nd.routers ∧
-      s'.nd.ns_unheld = s.nd.ns_unheld ∧
-      s'.nd.retrans_ms = s.nd.retrans_ms ∧ s'.nd.reachable_ms = s.nd.reachable_ms ∧
-      s'.nd.solicit_at = s.nd.solicit_at ∧ s'.nd.solicitations = s.nd.solicitations ∧
-      s'.nd.enabled_at = s.nd.enabled_at ∧ s'.nd.rs_delay = s.nd.rs_delay ∧
-      s'.nd.last_rs = s.nd.last_rs) ∧
-    CooldownFuture s' ∧ (ResolutionCapacity s → ResolutionCapacity s') := by
+    wakeRank s' < wakeRank s
+  same_rank_fields : wakeRank s' = wakeRank s →
+    s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
+    s'.nd.cache = s.nd.cache ∧ s'.nd.routers = s.nd.routers ∧
+    s'.nd.ns_unheld = s.nd.ns_unheld ∧
+    s'.nd.retrans_ms = s.nd.retrans_ms ∧ s'.nd.reachable_ms = s.nd.reachable_ms ∧
+    s'.nd.solicit_at = s.nd.solicit_at ∧ s'.nd.solicitations = s.nd.solicitations ∧
+    s'.nd.enabled_at = s.nd.enabled_at ∧ s'.nd.rs_delay = s.nd.rs_delay ∧
+    s'.nd.last_rs = s.nd.last_rs
+  cooldown_future : CooldownFuture s'
+  res_cap : ResolutionCapacity s → ResolutionCapacity s'
+
+/-- Full rank, quiescence, `SolicitAtInv`, and strict-decrease postcondition for `discovery.Link.timers`. -/
+theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} {s' : ArrayLink}
+    (inv : StateInv c s q) (hdue : s.due.val ≤ s.now.val)
+    (htm : discovery.Link.timers Mem s s.now = ok s') :
+    TimersRankPost s s' := by
   obtain ⟨s1, -, q1, hl0, -, -, hs1_eq, hup1, hcore1, -, hpost0, hstr0, hown_eq0, inv1, cap1⟩ :=
     timers_loop0_rank_post s.nd.own_len.val inv 0#usize (Nat.zero_le _) (by simp)
   have hs1_now : s1.now = s.now := by rw [hs1_eq]
@@ -572,7 +577,7 @@ theorem timers_rank_le {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (inv : StateInv c s q) (hdue : s.due.val ≤ s.now.val)
     (htm : discovery.Link.timers Mem s s.now = ok s') :
     wakeRank s' ≤ wakeRank s :=
-  (timers_rank_post inv hdue htm).2.2.2.2.2.2.2.2.1
+  (timers_rank_post inv hdue htm).wake_rank_le
 
 /-! ## Section 3: `midRank`, `expire_anycast_owed`, `resolve6_now`, and `prune_owed_rank_le` -/
 

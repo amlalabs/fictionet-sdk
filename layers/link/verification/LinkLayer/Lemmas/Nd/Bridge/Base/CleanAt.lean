@@ -860,12 +860,12 @@ theorem runs_silent_preserves_not_overdue {c : _root_.Link.Calls.Config}
     (hmatch : OwedNsMatched q.nd) :
     q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t := by
   refine runs_no_nd_preserves_not_overdue hrun
-    (List.flatMap_eq_nil_iff.mpr fun e he => (hsil e he).2.1)
-    (List.flatMap_eq_nil_iff.mpr fun e he => (hsil e he).2.2.1)
-    (List.flatMap_eq_nil_iff.mpr fun e he => (hsil e he).2.2.2.1)
-    (fun e he => (hsil e he).2.2.2.2) ?_ hnm hnod hmatch
+    (List.flatMap_eq_nil_iff.mpr fun e he => (hsil e he).above_nil)
+    (List.flatMap_eq_nil_iff.mpr fun e he => (hsil e he).up_nil)
+    (List.flatMap_eq_nil_iff.mpr fun e he => (hsil e he).down_nil)
+    (fun e he => (hsil e he).time_eq) ?_ hnm hnod hmatch
   intro e he b f t' ip icmp out d hnd
-  have hb := (hsil e he).1
+  have hb := (hsil e he).below_nil
   rw [hnd] at hb
   simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb
 

@@ -740,7 +740,7 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         have hout_mem : out_nd ∈ owedNds (ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8) :=
           List.mem_filterMap.mpr ⟨.Nd out_nd, hmem_nd, rfl⟩
         obtain ⟨sol, -, hrel_nd⟩ := LinkLayerNdCore.list_forall2_mem_left hlive hout_mem
-        obtain ⟨target, -, hhdr, -⟩ := hrel_nd.2.1
+        obtain ⟨target, -, hhdr, -⟩ := hrel_nd.header_source
         exact nd_na_len_le_96 out_nd n_len ⟨_, _, _, target, hhdr⟩ (by rwa [hitem_case] at hn_ok)
     have hemit_lt : ∀ out s'' out', linkLayer.emit s3 now out = ok (s'', out') →
         LinkLayerWakeProgress.linkBurst s'' < LinkLayerWakeProgress.linkBurst s := by

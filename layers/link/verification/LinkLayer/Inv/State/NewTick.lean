@@ -351,20 +351,35 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                   rw [hrv] at hr; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hr
                   exact absurd hno_r6_addr hnz }
 
+/-- Initial state facts for a newly constructed bare-IP `Link<Arrays>`. -/
+structure NewOkBareIpPost (s₀ : ArrayLink) : Prop where
+  medium : s₀.medium = .Ip
+  addresses_len : s₀.addresses_len = 0#usize
+  owed_start : s₀.owed_start = 0#usize
+  owed_len : s₀.owed_len = 0#usize
+  owed_up_start : s₀.owed_up_start = 0#usize
+  owed_up_len : s₀.owed_up_len = 0#usize
+  now : s₀.now = 0#u64
+  due : s₀.due = core.num.U64.MAX
+  arp_due : s₀.arp_due = core.num.U64.MAX
+  unheld_since : s₀.unheld_since = .Never
+  keep_ms : s₀.keep_ms = KEEP_MS
+  own_len : s₀.nd.own_len = 0#usize
+  link_mtu : s₀.nd.link_mtu = 1500#u32
+  cur_hop_limit : s₀.nd.cur_hop_limit = 0#u8
+  retrans_ms : s₀.nd.retrans_ms = nd.RETRANS_TIMER_MS
+  enabled : s₀.nd.enabled = .No
+  solicit_at : s₀.nd.solicit_at = core.num.U64.MAX
+  solicitations : s₀.nd.solicitations = 0#u8
+  neighbours_empty : ∀ n ∈ s₀.neighbours.val, n = NO_NEIGHBOUR
+  cache_empty : ∀ n ∈ s₀.nd.cache.val, n.address = 0#u128
+  routers_empty : ∀ r ∈ s₀.nd.routers.val, r.address = 0#u128
+
 /-- Extracting the initial state fields from a successful bare-IP `Link.new`. -/
 theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
     (address : Std.Array U8 6#usize) (seed : U64) (s₀ : ArrayLink)
     (hnew : fictionet_layer_link.Link.new Mem config arenas .Ip address seed = ok (some s₀)) :
-    s₀.medium = .Ip ∧ s₀.addresses_len = 0#usize ∧ s₀.owed_start = 0#usize ∧
-    s₀.owed_len = 0#usize ∧ s₀.owed_up_start = 0#usize ∧ s₀.owed_up_len = 0#usize ∧
-    s₀.now = 0#u64 ∧ s₀.due = core.num.U64.MAX ∧ s₀.arp_due = core.num.U64.MAX ∧
-    s₀.unheld_since = .Never ∧ s₀.keep_ms = KEEP_MS ∧
-    s₀.nd.own_len = 0#usize ∧ s₀.nd.link_mtu = 1500#u32 ∧ s₀.nd.cur_hop_limit = 0#u8 ∧
-    s₀.nd.retrans_ms = nd.RETRANS_TIMER_MS ∧ s₀.nd.enabled = .No ∧
-    s₀.nd.solicit_at = core.num.U64.MAX ∧ s₀.nd.solicitations = 0#u8 ∧
-    (∀ n ∈ s₀.neighbours.val, n = NO_NEIGHBOUR) ∧
-    (∀ n ∈ s₀.nd.cache.val, n.address = 0#u128) ∧
-    (∀ r ∈ s₀.nd.routers.val, r.address = 0#u128) := by
+    NewOkBareIpPost s₀ := by
   have hidx : ∀ (k : Nat) (hk : k < 6),
       Array.index_usize address (UScalar.ofNatCore k (by scalar_tac)) = ok (address.val.getD k 0#u8) := by
     intro k hk
@@ -446,7 +461,7 @@ theorem new_resolution_capacity (config : memory.Config) (arenas : ArrayArenas)
     ResolutionCapacity s := by
   cases medium with
   | Ip =>
-    have empty := (new_ok_bare_ip config arenas address seed s run).2.2.2.2.2.1
+    have empty := (new_ok_bare_ip config arenas address seed s run).owed_up_len
     exact resolution_capacity_of_ordinary_length s (by rw [empty]; decide)
   | Ethernet =>
     obtain ⟨individual, _, _, _, q, steps, _, inv⟩ := new_ok_refines_eth config arenas address seed s run
@@ -528,7 +543,7 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         · rcases hdrop x hx with hmd | ⟨h1, h2, h3⟩
           · exact Or.inl hmd
           · exact Or.inr ⟨h1, h2, Nat.lt_of_lt_of_le h3 hle⟩
-        · refine ⟨Nat.le_trans h.1 ?_, h.2⟩
+        · refine { h with received_le := Nat.le_trans h.received_le ?_ }
           change q.arp.clock ≤ now'.val
           rw [inv.clock_eq]; exact hle
       owed_up_start_lt := inv.owed_up_start_lt

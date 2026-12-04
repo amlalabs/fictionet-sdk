@@ -44,53 +44,59 @@ set_option linter.unusedVariables false
 namespace LinkLayerWakeProgress
 
 /-- Full rank, field-preservation, and quiescence postcondition for `discovery.Link.prune_owed`. -/
+structure PruneOwedRankPost (s s' : ArrayLink) : Prop where
+  now : s'.now = s.now
+  addresses_len : s'.addresses_len = s.addresses_len
+  neighbours : s'.neighbours = s.neighbours
+  keep_ms : s'.keep_ms = s.keep_ms
+  unheld_since : s'.unheld_since = s.unheld_since
+  arp_due : s'.arp_due = s.arp_due
+  owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
+  wake_rank_le : wakeRank s' ≤ wakeRank s
+  solicit_at_inv : SolicitAtInv s → SolicitAtInv s'
+  same_rank_fields : wakeRank s' = wakeRank s →
+    s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
+    s'.nd.cache = s.nd.cache ∧ s'.nd.routers = s.nd.routers ∧
+    s'.nd.ns_unheld = s.nd.ns_unheld ∧
+    s'.nd.retrans_ms = s.nd.retrans_ms ∧ s'.nd.reachable_ms = s.nd.reachable_ms ∧
+    s'.nd.solicit_at = s.nd.solicit_at ∧ s'.nd.solicitations = s.nd.solicitations ∧
+    s'.nd.enabled_at = s.nd.enabled_at ∧ s'.nd.rs_delay = s.nd.rs_delay ∧
+    s'.nd.last_rs = s.nd.last_rs ∧
+    (s.now.val < s.due.val → s'.due = s.due)
+  before_due_fields : s.now.val < s.due.val →
+    s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
+    s'.nd.routers = s.nd.routers ∧
+    s'.nd.retrans_ms = s.nd.retrans_ms ∧ s'.nd.reachable_ms = s.nd.reachable_ms ∧
+    s'.nd.solicit_at = s.nd.solicit_at ∧ s'.nd.solicitations = s.nd.solicitations ∧
+    s'.nd.enabled_at = s.nd.enabled_at ∧ s'.nd.rs_delay = s.nd.rs_delay ∧ s'.nd.last_rs = s.nd.last_rs ∧
+    (∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 →
+      nb ∈ s.nd.cache.val ∨
+      (nb.entry.reach = .Incomplete ∧ nb.since = s.now ∧ nb.want_ns = .Multicast ∧
+        ∃ asrc, nd.Nd.assigned_source Mem s'.nd = ok asrc ∧ asrc ≠ 0#u128)) ∧
+    (∀ l, whenReady l s.nd.retrans_ms.val ≤
+      whenReady l s'.nd.retrans_ms.val)
+  at_due_quiescent : s.due.val ≤ s.now.val →
+    (∀ i < s'.nd.own_len.val, ∀ o, s'.nd.own.val[i]? = some o → o.state = .Tentative →
+      o.dad.sent.val = 0 ∨ s'.now.val < o.last.val + s'.nd.retrans_ms.val) ∧
+    (∀ n ∈ s'.nd.cache.val, n.address ≠ 0#u128 →
+      (s'.owed_up_len.val = 0 ∨ ResolutionCapacity s) → n.failed = false →
+      (n.entry.reach = .Reachable → s'.now.val < n.since.val + s'.nd.reachable_ms.val) ∧
+      (n.entry.reach = .Delay → s'.now.val < n.since.val + 5000) ∧
+      ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) → n.want_ns = .Nothing →
+        s'.now.val < n.since.val + s'.nd.retrans_ms.val) ∧
+      (n.want_ns ≠ .Nothing → ∃ asrc, nd.Nd.assigned_source Mem s'.nd = ok asrc ∧ asrc ≠ 0#u128)) ∧
+    (∀ r ∈ s'.nd.routers.val, r.address ≠ 0#u128 → s'.now.val < r.since.val + r.lifetime_ms.val) ∧
+    (s'.nd.solicit_at ≠ core.num.U64.MAX → s'.nd.solicitations = 0#u8 →
+      s'.nd.solicit_at.val ≤ s'.now.val → s'.now.val < s'.nd.enabled_at.val + 1001)
+  cooldown_future : CooldownFuture s'
+  res_cap : ResolutionCapacity s → ResolutionCapacity s'
+
+/-- Full rank, field-preservation, and quiescence postcondition for `discovery.Link.prune_owed`. -/
 theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} {s' : ArrayLink}
     (inv : StateInv c s q)
     (hpr : discovery.Link.prune_owed Mem s s.now = ok s') :
-    s'.now = s.now ∧
-    s'.addresses_len = s.addresses_len ∧
-    s'.neighbours = s.neighbours ∧
-    s'.keep_ms = s.keep_ms ∧
-    s'.unheld_since = s.unheld_since ∧
-    s'.arp_due = s.arp_due ∧
-    s.owed_up_len.val ≤ s'.owed_up_len.val ∧
-    wakeRank s' ≤ wakeRank s ∧
-    (SolicitAtInv s → SolicitAtInv s') ∧
-    (wakeRank s' = wakeRank s →
-      s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
-      s'.nd.cache = s.nd.cache ∧ s'.nd.routers = s.nd.routers ∧
-      s'.nd.ns_unheld = s.nd.ns_unheld ∧
-      s'.nd.retrans_ms = s.nd.retrans_ms ∧ s'.nd.reachable_ms = s.nd.reachable_ms ∧
-      s'.nd.solicit_at = s.nd.solicit_at ∧ s'.nd.solicitations = s.nd.solicitations ∧
-      s'.nd.enabled_at = s.nd.enabled_at ∧ s'.nd.rs_delay = s.nd.rs_delay ∧
-      s'.nd.last_rs = s.nd.last_rs ∧
-      (s.now.val < s.due.val → s'.due = s.due)) ∧
-    (s.now.val < s.due.val →
-      s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
-      s'.nd.routers = s.nd.routers ∧
-      s'.nd.retrans_ms = s.nd.retrans_ms ∧ s'.nd.reachable_ms = s.nd.reachable_ms ∧
-      s'.nd.solicit_at = s.nd.solicit_at ∧ s'.nd.solicitations = s.nd.solicitations ∧
-      s'.nd.enabled_at = s.nd.enabled_at ∧ s'.nd.rs_delay = s.nd.rs_delay ∧ s'.nd.last_rs = s.nd.last_rs ∧
-      (∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 →
-        nb ∈ s.nd.cache.val ∨
-        (nb.entry.reach = .Incomplete ∧ nb.since = s.now ∧ nb.want_ns = .Multicast ∧
-          ∃ asrc, nd.Nd.assigned_source Mem s'.nd = ok asrc ∧ asrc ≠ 0#u128)) ∧
-      (∀ l, whenReady l s.nd.retrans_ms.val ≤
-        whenReady l s'.nd.retrans_ms.val)) ∧
-    (s.due.val ≤ s.now.val →
-      (∀ i < s'.nd.own_len.val, ∀ o, s'.nd.own.val[i]? = some o → o.state = .Tentative →
-        o.dad.sent.val = 0 ∨ s'.now.val < o.last.val + s'.nd.retrans_ms.val) ∧
-      (∀ n ∈ s'.nd.cache.val, n.address ≠ 0#u128 →
-        (s'.owed_up_len.val = 0 ∨ ResolutionCapacity s) → n.failed = false →
-        (n.entry.reach = .Reachable → s'.now.val < n.since.val + s'.nd.reachable_ms.val) ∧
-        (n.entry.reach = .Delay → s'.now.val < n.since.val + 5000) ∧
-        ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) → n.want_ns = .Nothing →
-          s'.now.val < n.since.val + s'.nd.retrans_ms.val) ∧
-        (n.want_ns ≠ .Nothing → ∃ asrc, nd.Nd.assigned_source Mem s'.nd = ok asrc ∧ asrc ≠ 0#u128)) ∧
-      (∀ r ∈ s'.nd.routers.val, r.address ≠ 0#u128 → s'.now.val < r.since.val + r.lifetime_ms.val) ∧
-      (s'.nd.solicit_at ≠ core.num.U64.MAX → s'.nd.solicitations = 0#u8 →
-        s'.nd.solicit_at.val ≤ s'.now.val → s'.now.val < s'.nd.enabled_at.val + 1001)) ∧ CooldownFuture s' ∧ (ResolutionCapacity s → ResolutionCapacity s') := by
+    PruneOwedRankPost s s' := by
   -- Stage 0: optional `timers`
   have hst0 : ∃ s1 q1,
       (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok s1 ∧
@@ -184,7 +190,7 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
     obtain ⟨sol, -, hrel⟩ := list_forall2_mem_left hlive hout_nd
     have hsrc := ndNaRel_non_allNodes_src hrel hne_all
     have hnm : _root_.Link.Nd.isMulticast (ip6Of out.destination) = false := by
-      rw [hsrc.2]; exact hrel.2.2.2.2.2.2.2.2.2.2.1
+      rw [hsrc.2]; exact hrel.src_nonmcast
     obtain ⟨en, hq_en, hrc_ne, -⟩ := hknown4 out hout hkn hnm
     rw [hinv4.cache_eq] at hq_en
     cases hfd : s4.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = ip6Of out.destination)) with
@@ -335,7 +341,7 @@ theorem prune_owed_rank_le {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (inv : StateInv c s q)
     (hpr : discovery.Link.prune_owed Mem s s.now = ok s') :
     wakeRank s' ≤ wakeRank s :=
-  (prune_owed_rank_post inv hpr).2.2.2.2.2.2.2.1
+  (prune_owed_rank_post inv hpr).wake_rank_le
 
 /-- Native preparation keeps a terminal notice reserved for every live resolution. -/
 theorem prepare_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' : ArrayLink}

@@ -1066,17 +1066,16 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
               have ht : (lifetime != 0#u16) = true := bne_iff_ne.mpr h0
               simp [ht] at hne
           due_bound := hdue_sf }
-    have hs4_rs : RsFieldsPreserved s s4 := by
-      simp only [RsFieldsPreserved]
-      rw [hs4_f.nd_solicitations, hs4_f.nd_enabled_at, hs4_f.nd_rs_delay,
-        hs4_f.nd_last_rs, hs4_sol]
-      refine ⟨by rw [hs1_rl_eq, hs1_f.2.2.2.2.2.2.2.2.2.1],
-        by rw [hs1_rl_eq, hs1_f.2.2.2.2.2.2.2.2.2.2.2.1],
-        by rw [hs1_rl_eq, hs1_f.2.2.2.2.2.2.2.2.2.2.2.2.1],
-        by rw [hs1_rl_eq, hs1_f.2.2.2.2.2.2.2.2.2.2.2.2.2.1], ?_⟩
-      split
-      · exact Or.inr rfl
-      · exact Or.inl (by rw [hs1_rl_eq, hs1_f.2.2.2.2.2.2.2.2.1])
+    have hs4_rs : RsFieldsPreserved s s4 := {
+      solicitations := by rw [hs4_f.nd_solicitations, hs1_rl_eq, hs1_f.2.2.2.2.2.2.2.2.2.1]
+      enabled_at := by rw [hs4_f.nd_enabled_at, hs1_rl_eq, hs1_f.2.2.2.2.2.2.2.2.2.2.2.1]
+      rs_delay := by rw [hs4_f.nd_rs_delay, hs1_rl_eq, hs1_f.2.2.2.2.2.2.2.2.2.2.2.2.1]
+      last_rs := by rw [hs4_f.nd_last_rs, hs1_rl_eq, hs1_f.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
+      solicit_at := by
+        rw [hs4_sol]
+        split
+        · exact Or.inr rfl
+        · exact Or.inl (by rw [hs1_rl_eq, hs1_f.2.2.2.2.2.2.2.2.1]) }
     by_cases htc : (((reachable != 0#u64) && (reachable != s1.nd.base_reachable_ms)) || (retrans_timer != 0#u32)) = true
     · simp only [htc, ↓reduceIte]
       have hown4 : s4.nd.own_len.val ≤ 4 := by rw [hs4_f.nd_own_len]; exact inv1_rl.own_len_le
@@ -1086,8 +1085,12 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       have hcool5 : NdCooldownInv s5.nd.cache.val s5.now.val q_final.nd :=
         LinkLayerNdCore.refresh_deadlines_cooldown hown4 href_ok hcool4 rfl
       rw [href_ok, Std.bind_ok, hnd_ok, Std.bind_ok]
-      refine ⟨{ s5 with due := d_next }, rfl, by
-        unfold RsFieldsPreserved; dsimp only; rw [hs5_eq]; exact hs4_rs,
+      refine ⟨{ s5 with due := d_next }, rfl, {
+        solicitations := by dsimp only; rw [hs5_eq]; exact hs4_rs.solicitations
+        enabled_at := by dsimp only; rw [hs5_eq]; exact hs4_rs.enabled_at
+        rs_delay := by dsimp only; rw [hs5_eq]; exact hs4_rs.rs_delay
+        last_rs := by dsimp only; rw [hs5_eq]; exact hs4_rs.last_rs
+        solicit_at := by dsimp only; rw [hs5_eq]; exact hs4_rs.solicit_at },
         hmk_inv { s5 with due := d_next } (by rw [hs5_eq]) ?_ ?_ hdue5 hcool5⟩
       · intro j hj o ho
         obtain ⟨o', ho', heq, h1, h2⟩ := hown5 j hj o ho
@@ -1212,7 +1215,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
   · intro e he
     rcases List.mem_append.mp he with h1 | h2
     · simp only [List.mem_singleton] at h1; subst h1; exact Or.inr rfl
-    · exact (hsil_all e h2).2.2.2.2
+    · exact (hsil_all e h2).time_eq
   · intro e he
     rcases List.mem_append.mp he with h1 | h2
     · simp only [List.mem_singleton] at h1; subst h1; rfl

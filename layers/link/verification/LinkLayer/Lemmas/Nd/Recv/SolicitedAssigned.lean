@@ -344,11 +344,16 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
       rw [hqx_own, hsx_addr, ← hs1_f.1]
       simpa [sol, hip_src, hip_dst, hanyc_eq] using hrep_eq.symm
     have hna_rel : NdNaRel c qx sx.address (mkOut to1 tl) sol := by
-      unfold NdNaRel
-      dsimp only
-      have hanycx : (qx.nd.own.any fun x => x.address == sol.target && x.anycast) = o.anycast := by
-        rw [hqx_own]; exact hanyc_eq
-      rw [hrep_qx, hanycx]
+      have hanycx : ndNaAnycastOf qx.nd.own sol = o.anycast := by
+        simp only [ndNaAnycastOf, hqx_own]; exact hanyc_eq
+      have hrepx : ndNaReplyOf qx.nd.own sx.address sol =
+          { destination := ip6Of reply.destination
+            router := reply.router
+            solicited := reply.solicited
+            override := reply.overrides
+            target := ip6Of reply.target
+            tlla := reply.tlla.map macOf } := by
+        simpa only [ndNaReplyOf, ndNaAnycastOf] using hrep_qx
       have hnz_o := inv.own_nonzero idx.val hlt_val o ho
       have htar_nz : _root_.Link.Nd.isUnspecified (ip6Of target) = false :=
         (ip6Of_ne_zero_iff target).mpr (ho_addr ▸ hnz_o.1)
@@ -356,13 +361,25 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
         (ip6Of_not_multicast_iff target).mpr (ho_addr ▸ hnz_o.2.2)
       have hassx : qx.nd.assigned (ip6Of target) = true := by
         unfold _root_.Link.Calls.NdState.assigned; rw [hqx_own]; exact hta.2
-      refine ⟨by rw [invx.clock_eq, hsx_now], ⟨target, rfl, rfl, rfl⟩, rfl, ?_, ?_, ?_,
-        hassx, htar_nm, htar_nz, hnlb, hnmc, hns_typ, hns_cb, hns_tar⟩
-      · cases ht : reply.tlla <;> simp [mkOut, opt, ht]
-      · exact htl_rel
-      · cases ho_a : o.anycast with
-        | true => simp [mkOut, anyc_at, ho_a, sol]
-        | false => simp [mkOut, anyc_at, ho_a]
+      exact {
+        received_le := by rw [invx.clock_eq, hsx_now]
+        header_source := ⟨target, rfl, by rw [hrepx], rfl⟩
+        destination_eq := by rw [hrepx]
+        option_eq := by rw [hrepx]; cases ht : reply.tlla <;> simp [mkOut, opt, ht]
+        target_link_ok := by rw [hrepx]; exact htl_rel
+        anycast_at_ok := by
+          rw [hanycx]
+          cases ho_a : o.anycast with
+          | true => simp [mkOut, anyc_at, ho_a, sol]
+          | false => simp [mkOut, anyc_at, ho_a]
+        target_assigned := hassx
+        target_nonmcast := htar_nm
+        target_nonzero := htar_nz
+        src_nonloopback := hnlb
+        src_nonmcast := hnmc
+        icmp_type := hns_typ
+        icmp_valid := hns_cb
+        icmp_target := hns_tar }
     obtain ⟨s3, howe_nd_ok, hs3_eq, inv3⟩ := owe_nd_spec deps invx (mkOut to1 tl) sol hsx_len hna_rel
     have hkind_all : ∀ e ∈ es1 ++ es_mid,
         (∃ a, e = .collect s.now.val a) ∨
@@ -394,7 +411,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
     · intro e he
       rcases List.mem_append.mp he with h1 | h2
       · simp only [List.mem_singleton] at h1; subst h1; exact Or.inr rfl
-      · exact (hsil_all e h2).2.2.2.2
+      · exact (hsil_all e h2).time_eq
     · intro e he
       rcases List.mem_append.mp he with h1 | h2
       · simp only [List.mem_singleton] at h1; subst h1; rfl

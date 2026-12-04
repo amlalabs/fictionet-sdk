@@ -299,8 +299,7 @@ theorem owed_na_emit_spec
     · intro ha
       simp only [Bool.or_false] at ha
       have ha' : (q.nd.own.any fun o => o.address == sol.target && o.anycast) = true := ha
-      rw [ha'] at hout_any
-      simp only [↓reduceIte] at hout_any
+      simp only [ndNaAnycastOf, ha', ↓reduceIte] at hout_any
       obtain ⟨t0, ht0_at, ht0_val⟩ := hout_any
       have hle := hanycast t0 ht0_at
       change s.now.val ≤ sol.received + _root_.Link.Nd.Host.maxAnycastDelayTime

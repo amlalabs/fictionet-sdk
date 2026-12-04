@@ -429,21 +429,19 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
         NoExpiredAnycast s'
 
 /-- Preservation of the 5 Router Solicitation fields needed by `SolicitAtInv`. -/
-def RsFieldsPreserved (s s' : ArrayLink) : Prop :=
-  s'.nd.solicitations = s.nd.solicitations ∧
-  s'.nd.enabled_at = s.nd.enabled_at ∧
-  s'.nd.rs_delay = s.nd.rs_delay ∧
-  s'.nd.last_rs = s.nd.last_rs ∧
-  (s'.nd.solicit_at = s.nd.solicit_at ∨ s'.nd.solicit_at = core.num.U64.MAX)
+abbrev RsFieldsPreserved := LinkLayerState.RsFieldsKept
 
 theorem rsFieldsPreserved_refl (s : ArrayLink) : RsFieldsPreserved s s :=
-  ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩
+  { solicitations := rfl, enabled_at := rfl, rs_delay := rfl, last_rs := rfl, solicit_at := Or.inl rfl }
 
 theorem rsFieldsPreserved_trans {s₁ s₂ s₃ : ArrayLink}
     (h1 : RsFieldsPreserved s₁ s₂) (h2 : RsFieldsPreserved s₂ s₃) :
     RsFieldsPreserved s₁ s₃ :=
-  ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.1.trans h1.2.2.1, h2.2.2.2.1.trans h1.2.2.2.1,
-    h2.2.2.2.2.elim (fun h => h1.2.2.2.2.elim (fun h' => Or.inl (h.trans h')) (fun h' => Or.inr (h.trans h'))) Or.inr⟩
+  { solicitations := h2.solicitations.trans h1.solicitations
+    enabled_at := h2.enabled_at.trans h1.enabled_at
+    rs_delay := h2.rs_delay.trans h1.rs_delay
+    last_rs := h2.last_rs.trans h1.last_rs
+    solicit_at := h2.solicit_at.elim (fun h => h1.solicit_at.elim (fun h' => Or.inl (h.trans h')) (fun h' => Or.inr (h.trans h'))) Or.inr }
 
 /-- Events produced during ND packet receive/dispatch that preserve `missedDeadline = false`,
 `¬ Overdue c t`, and non-expired anycast NAs at `t`. -/
