@@ -379,9 +379,8 @@ def replyRequest : Request := ⟨xMac, yMac, none, .typed etherTypeArp (Arp.byte
 /-- The reply's octets, padded with 18 zero octets to the minimum. -/
 def replyFrame : Bytes := header replyRequest ++ Arp.bytes arpReply ++ List.replicate 18 0
 
-set_option maxRecDepth 4096 in
 theorem request_decodes : Eth.decodeFor .envelope false requestFrame = .ok requestDecoded := by
-  rfl
+  decide +kernel
 
 theorem request_packet : Arp.ofFrame requestDecoded = some (.ok arpRequest) := by
   rfl
@@ -415,7 +414,6 @@ theorem step_took : Step y ⟨[], [], [], 0, none⟩ took afterTook := by
     rw [receive_request]
     rfl
 
-set_option maxRecDepth 4096 in
 theorem reply_encodes : Arp.EthReplyEncodes yStation checks [] [⟨etherTypeIPv4, xIp, xMac.toList⟩]
     arpRequest ⟨xMac.toList, arpReply⟩ replyRequest replyFrame := by
   refine ⟨rfl, ?_, receive_request, ?_, ⟨rfl, rfl, rfl, rfl⟩, ?_⟩
@@ -518,10 +516,9 @@ def shortFrame : Bytes := broadcast.toList ++ xMac.toList ++ [8, 6] ++ requestWi
 /-- That frame, read as its octets say. -/
 def shortDecoded : Frame := ⟨broadcast, xMac, none, .typed etherTypeArp requestWire⟩
 
-set_option maxRecDepth 4096 in
 theorem short_decodes :
     Eth.decodeLeast (Eth.headerSize shortFrame) .envelope false shortFrame = .ok shortDecoded := by
-  rfl
+  decide +kernel
 
 theorem short_not_minimum (limit : FrameLimit) (enforce : Bool) :
     Eth.decodeFor limit enforce shortFrame = .error .tooShort := by
@@ -548,9 +545,8 @@ def taggedFrame : Bytes :=
 def taggedDecoded : Frame :=
   ⟨broadcast, xMac, some (tciOf 0 42), .typed etherTypeArp (requestWire ++ List.replicate 18 0)⟩
 
-set_option maxRecDepth 4096 in
 theorem tagged_decodes : Eth.decodeFor .envelope false taggedFrame = .ok taggedDecoded := by
-  rfl
+  decide +kernel
 
 theorem tagged_no_arp : Arp.ofFrame taggedDecoded = none := by
   simp [Arp.ofFrame, taggedDecoded]

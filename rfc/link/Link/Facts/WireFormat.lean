@@ -480,10 +480,9 @@ theorem decodeWithFcsFor_of_encodesWithFcs {r : Request} {b : Bytes} (h : Encode
     (fun e => by have := fits e; simp [lf] at this; exact this)
   exact ⟨f, pad, rfl, hf, by rw [decodeWithFcsFor_append limit enforce f enc.length_bounds.1, dec]⟩
 
-set_option maxRecDepth 4096 in
 theorem short_arp_read :
     Receives shortArpFrame (.ok ⟨broadcast, Examples.xMac, none, .typed etherTypeArp Examples.requestWire⟩) :=
-  ⟨.envelope, false, Or.inr rfl⟩
+  ⟨.envelope, false, Or.inr (by decide +kernel)⟩
 
 /-- A frame read as `.ok` holds at least its header. -/
 theorem Receives.header_le {b : Bytes} {f : Frame} (h : Receives b (.ok f)) :

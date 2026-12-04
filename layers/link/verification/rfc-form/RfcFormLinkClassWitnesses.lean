@@ -545,7 +545,6 @@ private def arpCooling : State :=
   let q := arpProbing 3000 [0, 1000, 2000]
   { q with failed4 := [(xIp, 6000)], nd := { q.nd with owedUp := [.unreachable xIp] } }
 
-set_option maxRecDepth 4096 in
 open Link.Examples in
 /-- Three spaced requests can reach the cooldown and queue an unreachable notice. -/
 theorem arp_failure_reachable :
@@ -590,7 +589,6 @@ private def beforeReservedFailures : State :=
       sent := fun a => if a = yLl then 3 else 0
       owedUp := ordinaryReports } }
 
-set_option maxRecDepth 4096 in
 open Link.Examples in
 /-- Due IPv6 and IPv4 failures append in order behind a full ordinary queue. -/
 theorem resolution_reserve_preserves_fifo :
@@ -780,12 +778,11 @@ private def directedArpWire : Bytes :=
 private def directedArpFrame : Frame :=
   ⟨broadcast, xMac, none, .typed etherTypeArp directedArpPayload⟩
 
-set_option maxRecDepth 4096 in
 /-- A recognized Ethernet ARP request from a configured directed broadcast is ignored. -/
 theorem directed_arp_sender_discarded :
     Step stationWithBroadcast Checks.afterTook (.arpIgnored directedArpWire directedArpFrame) Checks.afterTook := by
   have packet : Arp.ofFrame directedArpFrame = some (.ok directedArp) := rfl
-  refine ⟨⟨.envelope, false, Or.inl rfl⟩, ⟨.ok directedArp, packet⟩, ?_, rfl⟩
+  refine ⟨⟨.envelope, false, Or.inl (by decide +kernel)⟩, ⟨.ok directedArp, packet⟩, ?_, rfl⟩
   exact Or.inr (Or.inr ⟨directedArp, packet, rfl, Or.inl rfl⟩)
 
 /-- A recognized Ethernet ARP request with individual addresses cannot take the discard step. -/

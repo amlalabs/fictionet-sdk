@@ -57,9 +57,8 @@ example : Arp.decode (requestWire.take 27) = .error .truncated := by rfl
 example : Eth.header ⟨Eth.broadcast, xMac, none, .typed Eth.etherTypeArp requestWire⟩ =
     [255, 255, 255, 255, 255, 255, 2, 0, 0, 0, 0, 1, 8, 6] := by decide
 example : Eth.decode (List.replicate 59 0) = .error .tooShort := by rfl
-set_option maxRecDepth 2048 in
 example : Eth.decode (xMac.toList ++ yMac.toList ++ [5, 221] ++ List.replicate 46 0) =
-    .error .undefinedLengthType := by rfl
+    .error .undefinedLengthType := by decide +kernel
 example : Eth.decode (xMac.toList ++ yMac.toList ++ [0x81, 0, 0x0F, 0xFF, 8, 0]
     ++ List.replicate 42 0) = .error .reservedVid := by rfl
 
@@ -135,23 +134,23 @@ example : Nd.Encodes soliciting .none .rs [] rsIp rsWire := by
     all_goals rfl
   · exact ⟨Or.inr ⟨by decide, by simp [soliciting]⟩, fun _ => rfl, rfl⟩
 
-set_option maxRecDepth 8192 in
 /-- RFC 8319 section 4: a 4000-second MaxRtrAdvInterval with a 12000-second
 Router Lifetime, both above RFC 4861's old ceilings, is a valid
 advertisement. -/
 example : Nd.Encodes (advertiser 4000) .none (.ra (some 64) false false 12000 none none) []
     raIp raLong := by
-  refine ⟨advertiser_wellFormed _, by decide, by decide, by decide, by decide, by decide,
+  refine ⟨advertiser_wellFormed _, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel,
     by simp only [Nd.fixedReservedZero, Nd.Body.kind]; decide, by decide +kernel, by simp, rfl,
     by decide, by decide, by decide, by decide, ?_⟩
   exact ⟨Or.inl ⟨rfl, rfl⟩, by decide, rfl, by decide, by decide, by decide, by decide,
     Or.inr ⟨by decide, by decide⟩, by simp, by simp, rfl⟩
 
-set_option maxRecDepth 8192 in
 /-- RFC 8319 section 4: 65535 seconds is allowed for both. -/
 example : Nd.Encodes (advertiser 65535) .none (.ra (some 64) false false 65535 none none) []
     raIp raLongest := by
-  refine ⟨advertiser_wellFormed _, by decide, by decide, by decide, by decide, by decide,
+  refine ⟨advertiser_wellFormed _, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel,
     by simp only [Nd.fixedReservedZero, Nd.Body.kind]; decide, by decide +kernel, by simp, rfl,
     by decide, by decide, by decide, by decide, ?_⟩
   exact ⟨Or.inl ⟨rfl, rfl⟩, by decide, rfl, by decide, by decide, by decide, by decide,
@@ -170,10 +169,11 @@ example : ¬ Nd.Encodes (advertiser 65536) .none (.ra (some 64) false false 6553
     raIp raLongest := fun h => absurd (ra_ceilings h).2.1 (by decide)
 
 end Examples
-set_option maxRecDepth 8192 in
 example : ∃ f, (∀ limit enforce, Eth.decodeFor limit enforce requestFrameWireEx = .ok f)
     ∧ f.dst = Eth.broadcast ∧ Arp.ofFrame f = some (.ok Examples.arpRequest) :=
-  ⟨_, fun limit enforce => by cases limit <;> cases enforce <;> rfl, rfl, rfl⟩
+  ⟨⟨Eth.broadcast, Examples.xMac, none,
+      .typed Eth.etherTypeArp (Examples.requestWire ++ List.replicate 18 0)⟩,
+    fun limit enforce => by cases limit <;> cases enforce <;> decide +kernel, rfl, rfl⟩
 
 end Link
 
