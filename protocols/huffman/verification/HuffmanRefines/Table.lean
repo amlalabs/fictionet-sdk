@@ -38,7 +38,222 @@ def rowOk (s n r : Nat) : Bool :=
 def tableCheck : Bool :=
   (List.range 4096).all fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))
 
-theorem tableCheck_true : tableCheck = true := by decide +kernel
+/-- A check over `List.range' 0 (k * b)` holds when it holds on each block of `b`. -/
+theorem tableCheck_true_blocks (f : Nat → Bool) (b : Nat) :
+    ∀ k, (∀ j < k, (List.range' (j * b) b).all f = true) → (List.range' 0 (k * b)).all f = true
+  | 0, _ => by simp
+  | k + 1, h => by
+    rw [Nat.succ_mul, ← List.range'_append_1, List.all_append,
+      tableCheck_true_blocks f b k (fun j hj => h j (by omega)), Nat.zero_add, h k (by omega),
+      Bool.and_self]
+
+/-- The same, for a list of `n = k * b` entries. -/
+theorem tableCheck_true_blocks_of (f : Nat → Bool) (b k n : Nat) (size : k * b = n)
+    (blocks : ∀ j < k, (List.range' (j * b) b).all f = true) : (List.range' 0 n).all f = true := by
+  subst size
+  exact tableCheck_true_blocks f b k blocks
+
+/-- Rows of states 0 to 7. -/
+theorem tableCheck_true_part0 :
+    (List.range' (0 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 8 to 15. -/
+theorem tableCheck_true_part1 :
+    (List.range' (1 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 16 to 23. -/
+theorem tableCheck_true_part2 :
+    (List.range' (2 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 24 to 31. -/
+theorem tableCheck_true_part3 :
+    (List.range' (3 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 32 to 39. -/
+theorem tableCheck_true_part4 :
+    (List.range' (4 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 40 to 47. -/
+theorem tableCheck_true_part5 :
+    (List.range' (5 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 48 to 55. -/
+theorem tableCheck_true_part6 :
+    (List.range' (6 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 56 to 63. -/
+theorem tableCheck_true_part7 :
+    (List.range' (7 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 64 to 71. -/
+theorem tableCheck_true_part8 :
+    (List.range' (8 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 72 to 79. -/
+theorem tableCheck_true_part9 :
+    (List.range' (9 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 80 to 87. -/
+theorem tableCheck_true_part10 :
+    (List.range' (10 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 88 to 95. -/
+theorem tableCheck_true_part11 :
+    (List.range' (11 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 96 to 103. -/
+theorem tableCheck_true_part12 :
+    (List.range' (12 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 104 to 111. -/
+theorem tableCheck_true_part13 :
+    (List.range' (13 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 112 to 119. -/
+theorem tableCheck_true_part14 :
+    (List.range' (14 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 120 to 127. -/
+theorem tableCheck_true_part15 :
+    (List.range' (15 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 128 to 135. -/
+theorem tableCheck_true_part16 :
+    (List.range' (16 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 136 to 143. -/
+theorem tableCheck_true_part17 :
+    (List.range' (17 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 144 to 151. -/
+theorem tableCheck_true_part18 :
+    (List.range' (18 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 152 to 159. -/
+theorem tableCheck_true_part19 :
+    (List.range' (19 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 160 to 167. -/
+theorem tableCheck_true_part20 :
+    (List.range' (20 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 168 to 175. -/
+theorem tableCheck_true_part21 :
+    (List.range' (21 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 176 to 183. -/
+theorem tableCheck_true_part22 :
+    (List.range' (22 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 184 to 191. -/
+theorem tableCheck_true_part23 :
+    (List.range' (23 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 192 to 199. -/
+theorem tableCheck_true_part24 :
+    (List.range' (24 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 200 to 207. -/
+theorem tableCheck_true_part25 :
+    (List.range' (25 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 208 to 215. -/
+theorem tableCheck_true_part26 :
+    (List.range' (26 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 216 to 223. -/
+theorem tableCheck_true_part27 :
+    (List.range' (27 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 224 to 231. -/
+theorem tableCheck_true_part28 :
+    (List.range' (28 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 232 to 239. -/
+theorem tableCheck_true_part29 :
+    (List.range' (29 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 240 to 247. -/
+theorem tableCheck_true_part30 :
+    (List.range' (30 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Rows of states 248 to 255. -/
+theorem tableCheck_true_part31 :
+    (List.range' (31 * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true := by
+  decide +kernel
+
+/-- Each block of 128 rows (8 states) passes. -/
+theorem tableCheck_true_parts :
+    ∀ j < 32, (List.range' (j * 128) 128).all (fun i => rowOk (i / 16) (i % 16) (row (i / 16) (i % 16))) = true
+  | 0, _ => tableCheck_true_part0
+  | 1, _ => tableCheck_true_part1
+  | 2, _ => tableCheck_true_part2
+  | 3, _ => tableCheck_true_part3
+  | 4, _ => tableCheck_true_part4
+  | 5, _ => tableCheck_true_part5
+  | 6, _ => tableCheck_true_part6
+  | 7, _ => tableCheck_true_part7
+  | 8, _ => tableCheck_true_part8
+  | 9, _ => tableCheck_true_part9
+  | 10, _ => tableCheck_true_part10
+  | 11, _ => tableCheck_true_part11
+  | 12, _ => tableCheck_true_part12
+  | 13, _ => tableCheck_true_part13
+  | 14, _ => tableCheck_true_part14
+  | 15, _ => tableCheck_true_part15
+  | 16, _ => tableCheck_true_part16
+  | 17, _ => tableCheck_true_part17
+  | 18, _ => tableCheck_true_part18
+  | 19, _ => tableCheck_true_part19
+  | 20, _ => tableCheck_true_part20
+  | 21, _ => tableCheck_true_part21
+  | 22, _ => tableCheck_true_part22
+  | 23, _ => tableCheck_true_part23
+  | 24, _ => tableCheck_true_part24
+  | 25, _ => tableCheck_true_part25
+  | 26, _ => tableCheck_true_part26
+  | 27, _ => tableCheck_true_part27
+  | 28, _ => tableCheck_true_part28
+  | 29, _ => tableCheck_true_part29
+  | 30, _ => tableCheck_true_part30
+  | 31, _ => tableCheck_true_part31
+  | _ + 32, h => absurd h (by omega)
+
+theorem tableCheck_true : tableCheck = true := by
+  unfold tableCheck
+  rw [List.range_eq_range']
+  exact tableCheck_true_blocks_of _ 128 32 4096 rfl tableCheck_true_parts
 
 theorem row_ok (s n : Nat) (hs : s < 256) (hn : n < 16) : rowOk s n (row s n) = true := by
   have h := tableCheck_true

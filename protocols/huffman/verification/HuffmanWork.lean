@@ -23,7 +23,160 @@ def closed : Bool :=
     (matchCode (pre state ++ [bit])).isSome ||
       (List.range 256).any fun next => pre next == pre state ++ [bit]
 
-theorem closed_true : closed = true := by decide +kernel
+/-- A check over `List.range' 0 (k * b)` holds when it holds on each block of `b`. -/
+theorem closed_true_blocks (f : Nat → Bool) (b : Nat) :
+    ∀ k, (∀ j < k, (List.range' (j * b) b).all f = true) → (List.range' 0 (k * b)).all f = true
+  | 0, _ => by simp
+  | k + 1, h => by
+    rw [Nat.succ_mul, ← List.range'_append_1, List.all_append,
+      closed_true_blocks f b k (fun j hj => h j (by omega)), Nat.zero_add, h k (by omega),
+      Bool.and_self]
+
+/-- The same, for a list of `n = k * b` entries. -/
+theorem closed_true_blocks_of (f : Nat → Bool) (b k n : Nat) (size : k * b = n)
+    (blocks : ∀ j < k, (List.range' (j * b) b).all f = true) : (List.range' 0 n).all f = true := by
+  subst size
+  exact closed_true_blocks f b k blocks
+
+/-- States 0 to 15. -/
+theorem closed_true_part0 :
+    (List.range' (0 * 16) 16).all (fun state => [false, true].all fun bit =>
+      (matchCode (pre state ++ [bit])).isSome ||
+        (List.range 256).any fun next => pre next == pre state ++ [bit]) = true := by
+  decide +kernel
+
+/-- States 16 to 31. -/
+theorem closed_true_part1 :
+    (List.range' (1 * 16) 16).all (fun state => [false, true].all fun bit =>
+      (matchCode (pre state ++ [bit])).isSome ||
+        (List.range 256).any fun next => pre next == pre state ++ [bit]) = true := by
+  decide +kernel
+
+/-- States 32 to 47. -/
+theorem closed_true_part2 :
+    (List.range' (2 * 16) 16).all (fun state => [false, true].all fun bit =>
+      (matchCode (pre state ++ [bit])).isSome ||
+        (List.range 256).any fun next => pre next == pre state ++ [bit]) = true := by
+  decide +kernel
+
+/-- States 48 to 63. -/
+theorem closed_true_part3 :
+    (List.range' (3 * 16) 16).all (fun state => [false, true].all fun bit =>
+      (matchCode (pre state ++ [bit])).isSome ||
+        (List.range 256).any fun next => pre next == pre state ++ [bit]) = true := by
+  decide +kernel
+
+/-- States 64 to 79. -/
+theorem closed_true_part4 :
+    (List.range' (4 * 16) 16).all (fun state => [false, true].all fun bit =>
+      (matchCode (pre state ++ [bit])).isSome ||
+        (List.range 256).any fun next => pre next == pre state ++ [bit]) = true := by
+  decide +kernel
+
+/-- States 80 to 95. -/
+theorem closed_true_part5 :
+    (List.range' (5 * 16) 16).all (fun state => [false, true].all fun bit =>
+      (matchCode (pre state ++ [bit])).isSome ||
+        (List.range 256).any fun next => pre next == pre state ++ [bit]) = true := by
+  decide +kernel
+
+/-- States 96 to 111. -/
+theorem closed_true_part6 :
+    (List.range' (6 * 16) 16).all (fun state => [false, true].all fun bit =>
+      (matchCode (pre state ++ [bit])).isSome ||
+        (List.range 256).any fun next => pre next == pre state ++ [bit]) = true := by
+  decide +kernel
+
+/-- States 112 to 127. -/
+theorem closed_true_part7 :
+    (List.range' (7 * 16) 16).all (fun state => [false, true].all fun bit =>
+      (matchCode (pre state ++ [bit])).isSome ||
+        (List.range 256).any fun next => pre next == pre state ++ [bit]) = true := by
+  decide +kernel
+
+/-- States 128 to 143. -/
+theorem closed_true_part8 :
+    (List.range' (8 * 16) 16).all (fun state => [false, true].all fun bit =>
+      (matchCode (pre state ++ [bit])).isSome ||
+        (List.range 256).any fun next => pre next == pre state ++ [bit]) = true := by
+  decide +kernel
+
+/-- States 144 to 159. -/
+theorem closed_true_part9 :
+    (List.range' (9 * 16) 16).all (fun state => [false, true].all fun bit =>
+      (matchCode (pre state ++ [bit])).isSome ||
+        (List.range 256).any fun next => pre next == pre state ++ [bit]) = true := by
+  decide +kernel
+
+/-- States 160 to 175. -/
+theorem closed_true_part10 :
+    (List.range' (10 * 16) 16).all (fun state => [false, true].all fun bit =>
+      (matchCode (pre state ++ [bit])).isSome ||
+        (List.range 256).any fun next => pre next == pre state ++ [bit]) = true := by
+  decide +kernel
+
+/-- States 176 to 191. -/
+theorem closed_true_part11 :
+    (List.range' (11 * 16) 16).all (fun state => [false, true].all fun bit =>
+      (matchCode (pre state ++ [bit])).isSome ||
+        (List.range 256).any fun next => pre next == pre state ++ [bit]) = true := by
+  decide +kernel
+
+/-- States 192 to 207. -/
+theorem closed_true_part12 :
+    (List.range' (12 * 16) 16).all (fun state => [false, true].all fun bit =>
+      (matchCode (pre state ++ [bit])).isSome ||
+        (List.range 256).any fun next => pre next == pre state ++ [bit]) = true := by
+  decide +kernel
+
+/-- States 208 to 223. -/
+theorem closed_true_part13 :
+    (List.range' (13 * 16) 16).all (fun state => [false, true].all fun bit =>
+      (matchCode (pre state ++ [bit])).isSome ||
+        (List.range 256).any fun next => pre next == pre state ++ [bit]) = true := by
+  decide +kernel
+
+/-- States 224 to 239. -/
+theorem closed_true_part14 :
+    (List.range' (14 * 16) 16).all (fun state => [false, true].all fun bit =>
+      (matchCode (pre state ++ [bit])).isSome ||
+        (List.range 256).any fun next => pre next == pre state ++ [bit]) = true := by
+  decide +kernel
+
+/-- States 240 to 255. -/
+theorem closed_true_part15 :
+    (List.range' (15 * 16) 16).all (fun state => [false, true].all fun bit =>
+      (matchCode (pre state ++ [bit])).isSome ||
+        (List.range 256).any fun next => pre next == pre state ++ [bit]) = true := by
+  decide +kernel
+
+/-- Each block of 16 states passes. -/
+theorem closed_true_parts :
+    ∀ j < 16, (List.range' (j * 16) 16).all (fun state => [false, true].all fun bit =>
+      (matchCode (pre state ++ [bit])).isSome ||
+        (List.range 256).any fun next => pre next == pre state ++ [bit]) = true
+  | 0, _ => closed_true_part0
+  | 1, _ => closed_true_part1
+  | 2, _ => closed_true_part2
+  | 3, _ => closed_true_part3
+  | 4, _ => closed_true_part4
+  | 5, _ => closed_true_part5
+  | 6, _ => closed_true_part6
+  | 7, _ => closed_true_part7
+  | 8, _ => closed_true_part8
+  | 9, _ => closed_true_part9
+  | 10, _ => closed_true_part10
+  | 11, _ => closed_true_part11
+  | 12, _ => closed_true_part12
+  | 13, _ => closed_true_part13
+  | 14, _ => closed_true_part14
+  | 15, _ => closed_true_part15
+  | _ + 16, h => absurd h (by omega)
+
+theorem closed_true : closed = true := by
+  have blocks := closed_true_blocks_of _ 16 16 256 rfl closed_true_parts
+  rw [← List.range_eq_range'] at blocks
+  exact blocks
 
 theorem prefix_length (state : Nat) (valid : state < 256) : (pre state).length ≤ 29 := by
   have table : ((List.range 256).all fun state => decide ((pre state).length ≤ 29)) = true := by
