@@ -1,7 +1,7 @@
 //! The TLS 1.2 key schedule against NIST CAVP and ACVP vectors, with its
 //! length checks and the Finished labels kept apart.
 
-use fictionet_crypto::{Error, Hash, Sha256, Sha384, tls12};
+use fictionet_crypto::{Error, IncrementalHash, Sha256, Sha384, tls12};
 
 fn hex(text: &str) -> Result<Vec<u8>, Error> {
     let mut digits = text.bytes().filter(|b| !b.is_ascii_whitespace());
@@ -19,7 +19,7 @@ fn hex(text: &str) -> Result<Vec<u8>, Error> {
     Ok(out)
 }
 
-fn check_key_block<H: Hash, const KEY: usize, const IV: usize>(
+fn check_key_block<H: IncrementalHash, const KEY: usize, const IV: usize>(
     master: &[u8],
     server: &[u8],
     client: &[u8],
@@ -54,7 +54,7 @@ struct CavpCase {
     keys: &'static str,
 }
 
-fn cavp<H: Hash>(case: &CavpCase) -> Result<(), Error> {
+fn cavp<H: IncrementalHash>(case: &CavpCase) -> Result<(), Error> {
     let premaster = hex(case.premaster)?;
     let client_hello = hex(case.client_hello)?;
     let server_hello = hex(case.server_hello)?;
@@ -358,18 +358,17 @@ fn fixed_length_inputs_reject_truncation_and_extension() -> Result<(), Error> {
     Ok(())
 }
 
-fn finished_domains<H: Hash>() -> Result<(), Error> {
+fn finished_domains<H: IncrementalHash>() -> Result<(), Error> {
     for seed in 0..=u8::MAX {
         let master = [seed; 48];
-        let transcript = H::ZERO;
-        let client = tls12::verify_data::<H>(&master, b"client finished", transcript.as_ref())?;
-        let server = tls12::verify_data::<H>(&master, b"server finished", transcript.as_ref())?;
+        let transcript = vec![0; H::OUT];
+        let client = tls12::verify_data::<H>(&master, b"client finished", &transcript)?;
+        let server = tls12::verify_data::<H>(&master, b"server finished", &transcript)?;
         assert_ne!(client, server);
-        let mut changed = transcript;
-        changed.as_mut().fill(1);
+        let changed = vec![1; H::OUT];
         assert_ne!(
             client,
-            tls12::verify_data::<H>(&master, b"client finished", changed.as_ref())?
+            tls12::verify_data::<H>(&master, b"client finished", &changed)?
         );
     }
     Ok(())

@@ -1,7 +1,7 @@
 //! The QUIC key schedule and packet protection steps (RFC 9001), for QUIC
 //! version 1 and version 2 (RFC 9369).
 
-use crate::{Aead, Aes128Gcm, Error, Hash, Sha256, tls13};
+use crate::{Aead, Aes128Gcm, Error, IncrementalHash, Sha256};
 
 /// A QUIC version. The versions differ in their Initial salt, their key
 /// labels and their Retry key and nonce.
@@ -74,11 +74,18 @@ pub fn initial_secrets(
     if destination_id.len() > 20 {
         return Err(Error::Length);
     }
-    let initial = Sha256::hkdf_extract(&version.initial_salt(), destination_id);
+    let mut initial = [0; 32];
+    fictionet_kdf::hkdf_extract::<Sha256>(
+        Some(&version.initial_salt()),
+        destination_id,
+        &mut initial,
+    );
     let mut client = [0; 32];
     let mut server = [0; 32];
-    tls13::expand_label::<Sha256>(&initial, b"client in", &[], &mut client)?;
-    tls13::expand_label::<Sha256>(&initial, b"server in", &[], &mut server)?;
+    fictionet_kdf::expand_label::<Sha256>(&initial, b"client in", &[], &mut client)
+        .map_err(|_| Error::Length)?;
+    fictionet_kdf::expand_label::<Sha256>(&initial, b"server in", &[], &mut server)
+        .map_err(|_| Error::Length)?;
     Ok((client, server))
 }
 
@@ -89,43 +96,50 @@ type PacketKeys<const KEY: usize> = ([u8; KEY], [u8; 12], [u8; KEY]);
 ///
 /// # Errors
 ///
-/// [`Error::Length`] when `KEY` is longer than HKDF can expand, 255 digests.
-pub fn packet_keys<H: Hash, const KEY: usize>(
+/// [`Error::Length`] when `secret` is not `H::OUT` bytes long or `KEY` is
+/// longer than HKDF can expand, 255 digests.
+pub fn packet_keys<H: IncrementalHash, const KEY: usize>(
     version: Version,
-    secret: &H::Out,
+    secret: &[u8],
 ) -> Result<PacketKeys<KEY>, Error> {
+    if secret.len() != H::OUT {
+        return Err(Error::Length);
+    }
     let [key_label, iv_label, hp_label, _] = version.labels();
     let mut key = [0; KEY];
     let mut iv = [0; 12];
     let mut hp = [0; KEY];
-    tls13::expand_label::<H>(secret.as_ref(), key_label, &[], &mut key)?;
-    tls13::expand_label::<H>(secret.as_ref(), iv_label, &[], &mut iv)?;
-    tls13::expand_label::<H>(secret.as_ref(), hp_label, &[], &mut hp)?;
+    fictionet_kdf::expand_label::<H>(secret, key_label, &[], &mut key)
+        .map_err(|_| Error::Length)?;
+    fictionet_kdf::expand_label::<H>(secret, iv_label, &[], &mut iv).map_err(|_| Error::Length)?;
+    fictionet_kdf::expand_label::<H>(secret, hp_label, &[], &mut hp).map_err(|_| Error::Length)?;
     Ok((key, iv, hp))
 }
 
-/// Returns the traffic secret for the next key phase (RFC 9001 section 6.1).
+/// Writes the traffic secret for the next key phase into `out`
+/// (RFC 9001 section 6.1).
 ///
 /// # Errors
 ///
-/// [`Error::Length`] from the HKDF length checks. It does not happen: the
-/// secret and the output are each one digest long.
-pub fn next_secret<H: Hash>(version: Version, secret: &H::Out) -> Result<H::Out, Error> {
+/// [`Error::Length`] when `secret` or `out` is not `H::OUT` bytes long.
+pub fn next_secret<H: IncrementalHash>(
+    version: Version,
+    secret: &[u8],
+    out: &mut [u8],
+) -> Result<(), Error> {
+    if secret.len() != H::OUT || out.len() != H::OUT {
+        return Err(Error::Length);
+    }
     let [_, _, _, label] = version.labels();
-    let mut out = H::ZERO;
-    tls13::expand_label::<H>(secret.as_ref(), label, &[], out.as_mut())?;
-    Ok(out)
+    fictionet_kdf::expand_label::<H>(secret, label, &[], out).map_err(|_| Error::Length)
 }
 
 /// Returns the AEAD nonce for a packet: the IV XOR the packet number,
 /// left-padded to 12 bytes (RFC 9001 section 5.3).
 #[must_use]
-pub fn nonce(iv: &[u8; 12], packet_number: u64) -> [u8; 12] {
-    // RFC 9001 section 5.3: left-pad the packet number to the 12-byte IV.
-    let mut out = *iv;
-    for (byte, counter) in out.iter_mut().skip(4).zip(packet_number.to_be_bytes()) {
-        *byte ^= counter;
-    }
+pub const fn nonce(iv: &[u8; 12], packet_number: u64) -> [u8; 12] {
+    let mut out = [0; 12];
+    fictionet_kdf::xor_nonce(iv, packet_number, &mut out);
     out
 }
 

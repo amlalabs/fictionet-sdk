@@ -1,34 +1,53 @@
 //! The TLS 1.2 key schedule for AEAD cipher suites (RFC 5246, with the
 //! extended master secret of RFC 7627).
 
-use crate::{Error, Hash};
+use crate::{Error, IncrementalHash};
+
+/// Concatenates `parts` into `buf` and returns the filled prefix.
+fn join<'a>(parts: &[&[u8]], buf: &'a mut [u8]) -> Result<&'a [u8], Error> {
+    let mut len = 0usize;
+    for part in parts {
+        let end = len.checked_add(part.len()).ok_or(Error::Length)?;
+        buf.get_mut(len..end)
+            .ok_or(Error::Length)?
+            .copy_from_slice(part);
+        len = end;
+    }
+    Ok(&buf[..len])
+}
 
 /// Fills `out` with the TLS 1.2 PRF (RFC 5246 section 5) over hash `H`:
 /// `P_H(secret, label + seed[0] + seed[1])`.
 ///
 /// # Errors
 ///
-/// [`Error::Length`] when `H` reports a digest length of zero or one that
-/// does not match its output type. It does not happen for the hashes in
-/// this crate.
-pub fn prf<H: Hash>(
+/// [`Error::Length`] when `H::OUT` is zero or exceeds `fictionet_kdf::MAX_BLOCK`,
+/// or when `H::OUT + label.len() + seed[0].len() + seed[1].len()` exceeds the
+/// internal 512-byte scratch buffer.
+pub fn prf<H: IncrementalHash>(
     secret: &[u8],
     label: &[u8],
     seed: [&[u8]; 2],
     out: &mut [u8],
 ) -> Result<(), Error> {
-    let mut a = H::ZERO;
-    if H::LEN == 0 || a.as_ref().len() != H::LEN {
+    if H::OUT == 0 || H::OUT > fictionet_kdf::MAX_BLOCK {
         return Err(Error::Length);
     }
-    for (index, chunk) in out.chunks_mut(H::LEN).enumerate() {
-        a = if index == 0 {
-            H::hmac(secret, &[label, seed[0], seed[1]])
+    let mut a = [0u8; fictionet_kdf::MAX_BLOCK];
+    let mut next_a = [0u8; fictionet_kdf::MAX_BLOCK];
+    let mut block = [0u8; fictionet_kdf::MAX_BLOCK];
+    let mut input = [0u8; 512];
+    for (index, chunk) in out.chunks_mut(H::OUT).enumerate() {
+        if index == 0 {
+            let text = join(&[label, seed[0], seed[1]], &mut input)?;
+            fictionet_kdf::hmac::<H>(secret, text, &mut a[..H::OUT]);
         } else {
-            H::hmac(secret, &[a.as_ref()])
-        };
-        let block = H::hmac(secret, &[a.as_ref(), label, seed[0], seed[1]]);
-        for (byte, value) in chunk.iter_mut().zip(block.as_ref()) {
+            fictionet_kdf::hmac::<H>(secret, &a[..H::OUT], &mut next_a[..H::OUT]);
+            a[..H::OUT].copy_from_slice(&next_a[..H::OUT]);
+        }
+        let text = join(&[&a[..H::OUT], label, seed[0], seed[1]], &mut input)?;
+        fictionet_kdf::hmac::<H>(secret, text, &mut block[..H::OUT]);
+        for (byte, value) in chunk.iter_mut().zip(&block[..H::OUT]) {
             *byte = *value;
         }
     }
@@ -40,7 +59,7 @@ pub fn prf<H: Hash>(
 /// # Errors
 ///
 /// [`Error::Length`] when either random is not 32 bytes.
-pub fn master_secret<H: Hash>(
+pub fn master_secret<H: IncrementalHash>(
     premaster: &[u8],
     client_random: &[u8],
     server_random: &[u8],
@@ -64,11 +83,11 @@ pub fn master_secret<H: Hash>(
 /// # Errors
 ///
 /// [`Error::Length`] when `session_hash` is not one digest long.
-pub fn extended_master_secret<H: Hash>(
+pub fn extended_master_secret<H: IncrementalHash>(
     premaster: &[u8],
     session_hash: &[u8],
 ) -> Result<[u8; 48], Error> {
-    if session_hash.len() != H::LEN {
+    if session_hash.len() != H::OUT {
         return Err(Error::Length);
     }
     let mut out = [0; 48];
@@ -104,7 +123,7 @@ pub struct KeyBlock<const KEY: usize, const IV: usize> {
 ///
 /// [`Error::Length`] when `master` is not 48 bytes, either random is not
 /// 32 bytes, or `KEY` or `IV` is not one of the sizes above.
-pub fn key_block<H: Hash, const KEY: usize, const IV: usize>(
+pub fn key_block<H: IncrementalHash, const KEY: usize, const IV: usize>(
     master: &[u8],
     server_random: &[u8],
     client_random: &[u8],
@@ -153,13 +172,13 @@ pub fn key_block<H: Hash, const KEY: usize, const IV: usize>(
 /// [`Error::Length`] when `master` is not 48 bytes, `handshake_hash` is not
 /// one digest long, or `label` is neither `client finished` nor
 /// `server finished`.
-pub fn verify_data<H: Hash>(
+pub fn verify_data<H: IncrementalHash>(
     master: &[u8],
     label: &[u8],
     handshake_hash: &[u8],
 ) -> Result<[u8; 12], Error> {
     if master.len() != 48
-        || handshake_hash.len() != H::LEN
+        || handshake_hash.len() != H::OUT
         || !matches!(label, b"client finished" | b"server finished")
     {
         return Err(Error::Length);

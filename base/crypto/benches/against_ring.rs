@@ -1,12 +1,12 @@
 //! This crate's primitives against ring, and the key schedule constructions
-//! fictionet-kdf holds, against the code here, each checked to agree first.
+//! `fictionet-kdf` holds over this crate's SHA-256.
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_crypto::{
-    Aead, Aes128Gcm, Aes256Gcm, ChaCha20Poly1305, EcdsaP256Sha256, Ed25519, Hash, KeyExchange,
-    P256, P384, Random, RsaPssSha256, Sha256, Sha384, Sign, SignatureVerifier, X25519,
-    X25519MlKem768, tls13,
+    Aead, Aes128Gcm, Aes256Gcm, ChaCha20Poly1305, EcdsaP256Sha256, Ed25519, IncrementalHash,
+    KeyExchange, P256, P384, Random, RsaPssSha256, Sha256, Sha384, Sign, SignatureVerifier, X25519,
+    X25519MlKem768,
 };
 use fictionet_kdf as kdf;
 use ring::{aead, agreement, digest, hkdf, rand, signature};
@@ -32,11 +32,9 @@ enum Operation {
     Nonce,
 }
 
-/// One construction, built by this crate's code (`old`) or fictionet-kdf's, on
-/// normal sizes or the largest ones.
+/// One `fictionet-kdf` construction, on normal sizes or the largest ones.
 #[derive(Clone, Copy)]
 struct Construction {
-    kdf: bool,
     operation: Operation,
     hostile: bool,
 }
@@ -45,8 +43,7 @@ impl std::fmt::Display for Construction {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "{} {:?} {}",
-            if self.kdf { "kdf" } else { "old" },
+            "kdf {:?} {}",
             self.operation,
             if self.hostile { "hostile" } else { "normal" }
         )
@@ -64,13 +61,7 @@ fn constructions() -> Vec<Construction> {
         Operation::Nonce,
     ] {
         for hostile in [false, true] {
-            for kdf in [false, true] {
-                all.push(Construction {
-                    kdf,
-                    operation,
-                    hostile,
-                });
-            }
+            all.push(Construction { operation, hostile });
         }
     }
     all
@@ -104,151 +95,86 @@ impl Work {
         }
     }
 
-    /// Runs `operation` once, by fictionet-kdf's code or the old code, into this
-    /// work's outputs.
-    fn run(&mut self, kdf: bool, operation: Operation) {
+    /// Runs `operation` once through `fictionet-kdf`, into this work's outputs.
+    fn run(&mut self, operation: Operation) {
         match operation {
-            Operation::Hmac => self.hmac(kdf),
-            Operation::Extract => self.extract(kdf),
-            Operation::Expand => self.expand(kdf),
-            Operation::Label => self.label(kdf),
-            Operation::Schedule => self.schedule(kdf),
-            Operation::Nonce => self.nonce(kdf),
+            Operation::Hmac => self.hmac(),
+            Operation::Extract => self.extract(),
+            Operation::Expand => self.expand(),
+            Operation::Label => self.label(),
+            Operation::Schedule => self.schedule(),
+            Operation::Nonce => self.nonce(),
         }
     }
 
     /// HMAC of the text under the key, into the digest.
-    fn hmac(&mut self, kdf: bool) {
-        if kdf {
-            kdf::hmac::<Sha256>(
-                black_box(&self.key),
-                black_box(&self.text),
-                &mut self.digest,
-            );
-        } else {
-            self.digest = Sha256::hmac(black_box(&self.key), &[black_box(&self.text)]);
-        }
+    fn hmac(&mut self) {
+        kdf::hmac::<Sha256>(
+            black_box(&self.key),
+            black_box(&self.text),
+            &mut self.digest,
+        );
         black_box(&self.digest);
     }
 
     /// HKDF-Extract of the text with the key as salt, into the digest.
-    fn extract(&mut self, kdf: bool) {
-        if kdf {
-            kdf::hkdf_extract::<Sha256>(
-                Some(black_box(&self.key)),
-                black_box(&self.text),
-                &mut self.digest,
-            );
-        } else {
-            self.digest = Sha256::hkdf_extract(black_box(&self.key), black_box(&self.text));
-        }
+    fn extract(&mut self) {
+        kdf::hkdf_extract::<Sha256>(
+            Some(black_box(&self.key)),
+            black_box(&self.text),
+            &mut self.digest,
+        );
         black_box(&self.digest);
     }
 
     /// HKDF-Expand of the key with the info, into the expanded output.
-    fn expand(&mut self, kdf: bool) {
-        if kdf {
-            kdf::hkdf_expand::<Sha256>(
-                black_box(&self.key),
-                black_box(&self.info),
-                &mut self.expanded,
-            )
-            .unwrap();
-        } else {
-            Sha256::hkdf_expand(
-                black_box(&self.key),
-                &[black_box(&self.info)],
-                &mut self.expanded,
-            )
-            .unwrap();
-        }
+    fn expand(&mut self) {
+        kdf::hkdf_expand::<Sha256>(
+            black_box(&self.key),
+            black_box(&self.info),
+            &mut self.expanded,
+        )
+        .unwrap();
         black_box(&self.expanded);
     }
 
     /// HKDF-Expand-Label of the key with the label and context, into the
     /// expanded output.
-    fn label(&mut self, kdf: bool) {
-        if kdf {
-            kdf::expand_label::<Sha256>(
-                black_box(&self.key),
-                black_box(&self.label),
-                black_box(&self.context),
-                &mut self.expanded,
-            )
-            .unwrap();
-        } else {
-            tls13::expand_label::<Sha256>(
-                black_box(&self.key),
-                black_box(&self.label),
-                black_box(&self.context),
-                &mut self.expanded,
-            )
-            .unwrap();
-        }
+    fn label(&mut self) {
+        kdf::expand_label::<Sha256>(
+            black_box(&self.key),
+            black_box(&self.label),
+            black_box(&self.context),
+            &mut self.expanded,
+        )
+        .unwrap();
         black_box(&self.expanded);
     }
 
     /// The key schedule from the key as shared secret and the digest as
     /// transcript, into the schedule output.
-    fn schedule(&mut self, kdf: bool) {
-        self.schedule = if kdf {
-            kdf_schedule(black_box(&self.key), black_box(&self.digest))
-        } else {
-            old_schedule(black_box(&self.key), black_box(&self.digest))
-        };
+    fn schedule(&mut self) {
+        self.schedule = kdf_schedule(black_box(&self.key), black_box(&self.digest));
         black_box(&self.schedule);
     }
 
     /// The record nonce for the largest sequence number, into the nonce.
-    fn nonce(&mut self, kdf: bool) {
-        if kdf {
-            kdf::xor_nonce(black_box(&[3; 12]), black_box(u64::MAX), &mut self.nonce);
-        } else {
-            self.nonce = tls13::nonce(black_box(&[3; 12]), black_box(u64::MAX));
-        }
+    const fn nonce(&mut self) {
+        kdf::xor_nonce(black_box(&[3; 12]), black_box(u64::MAX), &mut self.nonce);
         black_box(&self.nonce);
-    }
-
-    /// Every output, to compare two runs.
-    fn outputs(&self) -> (Vec<u8>, [u8; 32], [u8; 12], ScheduleOutput) {
-        (
-            self.expanded.clone(),
-            self.digest,
-            self.nonce,
-            self.schedule,
-        )
     }
 }
 
-/// The constructions fictionet-kdf holds, from this crate, by both codes. One
-/// call is one construction.
+/// The constructions `fictionet-kdf` holds over this crate's SHA-256.
 #[divan::bench(args = constructions())]
 fn construction(bencher: Bencher<'_, '_>, case: Construction) {
-    let mut old = Work::new(case.hostile);
-    let mut new = Work::new(case.hostile);
-    old.run(false, case.operation);
-    new.run(true, case.operation);
-    assert!(
-        old.outputs() == new.outputs(),
-        "fictionet-kdf and the old code agree on {case}"
-    );
     let mut work = Work::new(case.hostile);
     Bench::new(bencher)
         .case(case)
-        .run(|| work.run(case.kdf, case.operation));
+        .run(|| work.run(case.operation));
 }
 
 type ScheduleOutput = ([u8; 32], [u8; 32], [u8; 16], [u8; 12], [u8; 32]);
-
-fn old_schedule(shared: &[u8], transcript: &[u8; 32]) -> ScheduleOutput {
-    let handshake = tls13::Early::<Sha256>::new(None).handshake(shared).unwrap();
-    let traffic = handshake.client_traffic(transcript).unwrap();
-    let master = handshake.master().unwrap();
-    let application = master.client_traffic(transcript).unwrap();
-    let (key, iv) = tls13::traffic_keys::<Sha256, 16>(&application).unwrap();
-    let verify = tls13::verify_data::<Sha256>(&traffic, transcript).unwrap();
-    (traffic, application, key, iv, verify)
-}
 
 fn kdf_schedule(shared: &[u8], transcript: &[u8; 32]) -> ScheduleOutput {
     use kdf::tls13 as schedule;
@@ -429,7 +355,7 @@ fn ring_open<T: RingAead, const N: usize>(bencher: Bencher<'_, '_>) {
     );
 }
 
-trait RingHash: Hash {
+trait RingHash: IncrementalHash {
     fn ring() -> &'static digest::Algorithm;
 }
 impl RingHash for Sha256 {
@@ -443,23 +369,25 @@ impl RingHash for Sha384 {
     }
 }
 
-fn our_hash<T: Hash>(data: &[u8]) -> T::Out {
-    let mut hash = T::new();
-    hash.update(data);
-    hash.finish()
+fn our_hash<T: IncrementalHash>(data: &[u8], out: &mut [u8]) {
+    let mut hash = T::start();
+    T::update(&mut hash, data);
+    T::finish(hash, out);
 }
 
 #[divan::bench(types = [Sha256, Sha384], consts = [64, 16384])]
 fn hash<T: RingHash, const N: usize>(bencher: Bencher<'_, '_>) {
+    let mut out = vec![0; T::OUT];
+    our_hash::<T>(&[0; N], &mut out);
     assert_eq!(
-        our_hash::<T>(&[0; N]).as_ref(),
+        out.as_slice(),
         digest::digest(T::ring(), &[0; N]).as_ref(),
         "the same digest as ring"
     );
-    Bench::new(bencher)
-        .steady_state()
-        .bytes(N)
-        .run(|| our_hash::<T>(black_box(&[0; N])));
+    Bench::new(bencher).steady_state().bytes(N).run(|| {
+        our_hash::<T>(black_box(&[0; N]), &mut out);
+        black_box(&out);
+    });
 }
 
 #[divan::bench(types = [Sha256, Sha384], consts = [64, 16384])]
@@ -471,7 +399,7 @@ fn ring_hash<T: RingHash, const N: usize>(bencher: Bencher<'_, '_>) {
 
 fn our_hkdf_expand() -> [u8; 32] {
     let mut out = [0; 32];
-    Sha256::hkdf_expand(black_box(&[1; 32]), &[b"info"], &mut out).unwrap();
+    kdf::hkdf_expand::<Sha256>(black_box(&[1; 32]), b"info", &mut out).unwrap();
     out
 }
 

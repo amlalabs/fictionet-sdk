@@ -2,9 +2,10 @@
 //! appendix A examples.
 
 use fictionet_crypto::{
-    Aead, Aes128Gcm, ChaCha20Poly1305, Error, Hash, HeaderProtection, Sha256,
+    Aead, Aes128Gcm, ChaCha20Poly1305, Error, HeaderProtection, Sha256,
     quic::{self, Version},
 };
+use fictionet_kdf::{hkdf_expand, hkdf_extract};
 
 fn hex(text: &str) -> Result<Vec<u8>, Error> {
     let mut digits = text.bytes().filter(|b| !b.is_ascii_whitespace());
@@ -106,11 +107,24 @@ fn check_packet<A: Aead + HeaderProtection>(
     Ok(())
 }
 
+fn check_expand(prk: &[u8], info: &str, expected: &str) -> Result<(), Error> {
+    let expected = hex(expected)?;
+    let mut expanded = vec![0; expected.len()];
+    hkdf_expand::<Sha256>(prk, &hex(info)?, &mut expanded).map_err(|_| Error::Length)?;
+    assert_eq!(expanded, expected);
+    Ok(())
+}
+
 // RFC 9369 Appendix A.1.
 #[test]
 fn published_initial_secrets_keys_and_labels() -> Result<(), Error> {
     let id = hex("8394c8f03e515708")?;
-    let initial = Sha256::hkdf_extract(&hex("0dede3def700a6db819381be6e269dcbf9bd2ed9")?, &id);
+    let mut initial = [0; 32];
+    hkdf_extract::<Sha256>(
+        Some(&hex("0dede3def700a6db819381be6e269dcbf9bd2ed9")?),
+        &id,
+        &mut initial,
+    );
     assert_eq!(
         initial.as_ref(),
         hex("2062e8b3cd8d52092614b8071d0aa1fb7c2e3ac193f78b280e72d8f5751f6aba")?
@@ -132,47 +146,31 @@ fn published_initial_secrets_keys_and_labels() -> Result<(), Error> {
     assert_eq!(key.as_ref(), hex("82db637861d55e1d011f19ea71d5d2a7")?);
     assert_eq!(iv.as_ref(), hex("dd13c276499c0249d3310652")?);
     assert_eq!(hp.as_ref(), hex("edf6d05c83121201b436e16877593c3a")?);
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+    check_expand(
         &initial,
-        &[&hex("00200f746c73313320636c69656e7420696e00")?],
-        &mut expanded,
+        "00200f746c73313320636c69656e7420696e00",
+        "14ec9d6eb9fd7af83bf5a668bc17a7e283766aade7ecd0891f70f9ff7f4bf47b",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex("14ec9d6eb9fd7af83bf5a668bc17a7e283766aade7ecd0891f70f9ff7f4bf47b")?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+    check_expand(
         &initial,
-        &[&hex("00200f746c7331332073657276657220696e00")?],
-        &mut expanded,
+        "00200f746c7331332073657276657220696e00",
+        "0263db1782731bf4588e7e4d93b7463907cb8cd8200b5da55a8bd488eafc37c1",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex("0263db1782731bf4588e7e4d93b7463907cb8cd8200b5da55a8bd488eafc37c1")?
-    );
-    let mut expanded = [0; 16];
-    Sha256::hkdf_expand(
+    check_expand(
         &client,
-        &[&hex("001010746c73313320717569637632206b657900")?],
-        &mut expanded,
+        "001010746c73313320717569637632206b657900",
+        "8b1a0bc121284290a29e0971b5cd045d",
     )?;
-    assert_eq!(expanded.as_ref(), hex("8b1a0bc121284290a29e0971b5cd045d")?);
-    let mut expanded = [0; 12];
-    Sha256::hkdf_expand(
+    check_expand(
         &client,
-        &[&hex("000c0f746c7331332071756963763220697600")?],
-        &mut expanded,
+        "000c0f746c7331332071756963763220697600",
+        "91f73e2351d8fa91660e909f",
     )?;
-    assert_eq!(expanded.as_ref(), hex("91f73e2351d8fa91660e909f")?);
-    let mut expanded = [0; 16];
-    Sha256::hkdf_expand(
+    check_expand(
         &client,
-        &[&hex("00100f746c7331332071756963763220687000")?],
-        &mut expanded,
+        "00100f746c7331332071756963763220687000",
+        "45b95e15235d6f45a6b19cbcb0294ba9",
     )?;
-    assert_eq!(expanded.as_ref(), hex("45b95e15235d6f45a6b19cbcb0294ba9")?);
     Ok(())
 }
 
@@ -338,8 +336,10 @@ fn published_short_header_packet_and_key_update() -> Result<(), Error> {
         hp.as_ref(),
         hex("d659760d2ba434a226fd37b35c69e2da8211d10c4f12538787d65645d5d1b8e2")?
     );
+    let mut next = [0; 32];
+    quic::next_secret::<Sha256>(Version::V2, &secret, &mut next)?;
     assert_eq!(
-        quic::next_secret::<Sha256>(Version::V2, &secret)?.as_ref(),
+        next.as_ref(),
         hex("c69374c49e3d2a9466fa689e49d476db5d0dfbc87d32ceeaa6343fd0ae4c7d88")?
     );
     check_packet::<ChaCha20Poly1305>(

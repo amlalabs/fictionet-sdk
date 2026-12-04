@@ -948,8 +948,6 @@ dependencies = [
  "fictionet-bench-support",
  "fictionet-crypto-traits",
  "fictionet-kdf",
- "hkdf",
- "hmac",
  "libcrux-ml-kem",
  "p256",
  "p384",
@@ -1141,6 +1139,9 @@ dependencies = [
 [[package]]
 name = "fictionet-kdf"
 version = "0.1.0"
+dependencies = [
+ "sha2 0.11.1",
+]
 
 [[package]]
 name = "fictionet-layer-ip"

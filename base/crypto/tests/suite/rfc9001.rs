@@ -2,9 +2,10 @@
 //! appendix A examples, with header protection bounds and key updates.
 
 use fictionet_crypto::{
-    Aead, Aes128Gcm, ChaCha20Poly1305, Error, Hash, HeaderProtection, Sha256, Sha384,
+    Aead, Aes128Gcm, ChaCha20Poly1305, Error, HeaderProtection, IncrementalHash, Sha256, Sha384,
     quic::{self, Version},
 };
+use fictionet_kdf::{hkdf_expand, hkdf_extract};
 
 fn hex(text: &str) -> Result<Vec<u8>, Error> {
     let mut digits = text.bytes().filter(|b| !b.is_ascii_whitespace());
@@ -106,11 +107,24 @@ fn check_packet<A: Aead + HeaderProtection>(
     Ok(())
 }
 
+fn check_expand(prk: &[u8], info: &str, expected: &str) -> Result<(), Error> {
+    let expected = hex(expected)?;
+    let mut expanded = vec![0; expected.len()];
+    hkdf_expand::<Sha256>(prk, &hex(info)?, &mut expanded).map_err(|_| Error::Length)?;
+    assert_eq!(expanded, expected);
+    Ok(())
+}
+
 // RFC 9001 Appendix A.1.
 #[test]
 fn published_initial_secrets_keys_and_labels() -> Result<(), Error> {
     let id = hex("8394c8f03e515708")?;
-    let initial = Sha256::hkdf_extract(&hex("38762cf7f55934b34d179ae6a4c80cadccbb7f0a")?, &id);
+    let mut initial = [0; 32];
+    hkdf_extract::<Sha256>(
+        Some(&hex("38762cf7f55934b34d179ae6a4c80cadccbb7f0a")?),
+        &id,
+        &mut initial,
+    );
     assert_eq!(
         initial.as_ref(),
         hex("7db5df06e7a69e432496adedb00851923595221596ae2ae9fb8115c1e9ed0a44")?
@@ -132,47 +146,31 @@ fn published_initial_secrets_keys_and_labels() -> Result<(), Error> {
     assert_eq!(key.as_ref(), hex("cf3a5331653c364c88f0f379b6067e37")?);
     assert_eq!(iv.as_ref(), hex("0ac1493ca1905853b0bba03e")?);
     assert_eq!(hp.as_ref(), hex("c206b8d9b9f0f37644430b490eeaa314")?);
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+    check_expand(
         &initial,
-        &[&hex("00200f746c73313320636c69656e7420696e00")?],
-        &mut expanded,
+        "00200f746c73313320636c69656e7420696e00",
+        "c00cf151ca5be075ed0ebfb5c80323c42d6b7db67881289af4008f1f6c357aea",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex("c00cf151ca5be075ed0ebfb5c80323c42d6b7db67881289af4008f1f6c357aea")?
-    );
-    let mut expanded = [0; 32];
-    Sha256::hkdf_expand(
+    check_expand(
         &initial,
-        &[&hex("00200f746c7331332073657276657220696e00")?],
-        &mut expanded,
+        "00200f746c7331332073657276657220696e00",
+        "3c199828fd139efd216c155ad844cc81fb82fa8d7446fa7d78be803acdda951b",
     )?;
-    assert_eq!(
-        expanded.as_ref(),
-        hex("3c199828fd139efd216c155ad844cc81fb82fa8d7446fa7d78be803acdda951b")?
-    );
-    let mut expanded = [0; 16];
-    Sha256::hkdf_expand(
+    check_expand(
         &client,
-        &[&hex("00100e746c7331332071756963206b657900")?],
-        &mut expanded,
+        "00100e746c7331332071756963206b657900",
+        "1f369613dd76d5467730efcbe3b1a22d",
     )?;
-    assert_eq!(expanded.as_ref(), hex("1f369613dd76d5467730efcbe3b1a22d")?);
-    let mut expanded = [0; 12];
-    Sha256::hkdf_expand(
+    check_expand(
         &client,
-        &[&hex("000c0d746c733133207175696320697600")?],
-        &mut expanded,
+        "000c0d746c733133207175696320697600",
+        "fa044b2f42a3fd3b46fb255c",
     )?;
-    assert_eq!(expanded.as_ref(), hex("fa044b2f42a3fd3b46fb255c")?);
-    let mut expanded = [0; 16];
-    Sha256::hkdf_expand(
+    check_expand(
         &client,
-        &[&hex("00100d746c733133207175696320687000")?],
-        &mut expanded,
+        "00100d746c733133207175696320687000",
+        "9f50449e04a0e810283a1e9933adedd2",
     )?;
-    assert_eq!(expanded.as_ref(), hex("9f50449e04a0e810283a1e9933adedd2")?);
     Ok(())
 }
 
@@ -338,8 +336,10 @@ fn published_short_header_packet_and_key_update() -> Result<(), Error> {
         hp.as_ref(),
         hex("25a282b9e82f06f21f488917a4fc8f1b73573685608597d0efcb076b0ab7a7a4")?
     );
+    let mut next = [0; 32];
+    quic::next_secret::<Sha256>(Version::V1, &secret, &mut next)?;
     assert_eq!(
-        quic::next_secret::<Sha256>(Version::V1, &secret)?.as_ref(),
+        next.as_ref(),
         hex("1223504755036d556342ee9361d253421a826c9ecdf3c7148684b36b714881f9")?
     );
     check_packet::<ChaCha20Poly1305>(
@@ -415,22 +415,22 @@ fn header_errors_cover_every_short_packet_and_extreme_offset() -> Result<(), Err
     Ok(())
 }
 
-fn updates_separate_generations<H: Hash>() -> Result<(), Error> {
+fn updates_separate_generations<H: IncrementalHash>() -> Result<(), Error> {
     for seed in 0..=u8::MAX {
-        let mut secret = H::ZERO;
-        secret.as_mut().fill(seed);
+        let secret = vec![seed; H::OUT];
+        let mut next = vec![0; H::OUT];
+        let mut again = vec![0; H::OUT];
         for version in [Version::V1, Version::V2] {
-            let next = quic::next_secret::<H>(version, &secret)?;
-            assert_ne!(next.as_ref(), secret.as_ref());
-            assert_ne!(
-                quic::next_secret::<H>(version, &next)?.as_ref(),
-                next.as_ref()
-            );
+            quic::next_secret::<H>(version, &secret, &mut next)?;
+            assert_ne!(next, secret);
+            quic::next_secret::<H>(version, &next, &mut again)?;
+            assert_ne!(again, next);
         }
-        assert_ne!(
-            quic::next_secret::<H>(Version::V1, &secret)?.as_ref(),
-            quic::next_secret::<H>(Version::V2, &secret)?.as_ref()
-        );
+        let mut v1 = vec![0; H::OUT];
+        let mut v2 = vec![0; H::OUT];
+        quic::next_secret::<H>(Version::V1, &secret, &mut v1)?;
+        quic::next_secret::<H>(Version::V2, &secret, &mut v2)?;
+        assert_ne!(v1, v2);
     }
     Ok(())
 }

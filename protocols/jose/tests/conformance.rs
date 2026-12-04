@@ -1,6 +1,6 @@
 //! JOSE interoperability, rejection and buffer tests.
 
-use fictionet_crypto::{Ed25519, Hash, SignatureVerifier};
+use fictionet_crypto::{Ed25519, IncrementalHash, SignatureVerifier};
 use fictionet_proto_jose::{
     ENCODED_KEY_BYTES, Error, JsonBase64, JsonLimits, PUBLIC_JWK_BYTES, Recipient, Sha256, Span,
     THUMBPRINT_INPUT_BYTES, Verification, VerifyEd25519, Workspace, decode_jwk, decode_jws,
@@ -62,9 +62,11 @@ struct Digest;
 
 impl Sha256 for Digest {
     fn digest(input: &[u8]) -> [u8; 32] {
-        let mut context = fictionet_crypto::Sha256::new();
-        context.update(input);
-        context.finish()
+        let mut context = fictionet_crypto::Sha256::start();
+        fictionet_crypto::Sha256::update(&mut context, input);
+        let mut out = [0; 32];
+        fictionet_crypto::Sha256::finish(context, &mut out);
+        out
     }
 }
 
