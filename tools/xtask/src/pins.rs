@@ -29,7 +29,9 @@ pub const USAGE: &str = "cargo xtask update-pin <theorem|library>... --reason <r
         refactor refuses that and a change to the statement. A pin with no recorded section to\n\
         compare with is refused for all but ruling:#N, unless it is new ((pin := 0)). Only when\n\
         every one fits does it rewrite the pins and the manifests (<Module>.pins beside each\n\
-        acceptance file) and commit them, with what changed in the message. The worktree must\n\
+        acceptance file) and commit them, with what changed in the message. For a library, it\n\
+        also drops each manifest section whose theorem the acceptance file no longer checks\n\
+        (a stale section fails the build until then). The worktree must\n\
         have no uncommitted changes to tracked files. Needs CARGO_TARGET_DIR; its build log is\n\
         $CARGO_TARGET_DIR/update-pin/lake-build.log.";
 
@@ -175,10 +177,18 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
     let mut done: Vec<Finding> = Vec::new();
     let mut written = BTreeSet::new();
     let mut matched = vec![false; targets.len()];
+    let mut stale: Stale = BTreeMap::new();
     for round in 1.. {
         let records = folder.join(format!("records-{round}"));
         let log = folder.join(format!("lake-build-{round}.log"));
         build(&root, &records, &log)?;
+        choose_stale(
+            &root,
+            &targets,
+            &read_stale(&records)?,
+            &mut matched,
+            &mut stale,
+        )?;
         let found = choose(&root, &targets, read_findings(&records)?, &mut matched)?;
         if found.is_empty() {
             break;
@@ -205,7 +215,91 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
             folder.display()
         )));
     }
-    commit(&root, &targets, &reason, &done, &written)
+    written.extend(drop_stale(&root, &stale)?);
+    commit(&root, &targets, &reason, &done, &stale, &written)
+}
+
+/// The manifest sections the build found stale, by acceptance file (real
+/// path).
+type Stale = BTreeMap<PathBuf, BTreeSet<String>>;
+
+/// What `RfcPinsStale` wrote: per acceptance file, the sections of its
+/// manifest whose theorem it no longer checks.
+#[derive(Deserialize)]
+struct StaleRecord {
+    file: PathBuf,
+    stale: Vec<String>,
+}
+
+/// Every stale record the build wrote.
+fn read_stale(records: &Path) -> io::Result<Vec<StaleRecord>> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(records)? {
+        let path = entry?.path();
+        if path
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().starts_with("stale-"))
+        {
+            let text = fs::read_to_string(&path)?;
+            found.push(
+                serde_json::from_str(&text)
+                    .map_err(|error| Error::other(format!("{}: {error}", path.display())))?,
+            );
+        }
+    }
+    Ok(found)
+}
+
+/// Adds to `stale` the stale sections of the acceptance files the library
+/// targets name, and marks those targets matched.
+fn choose_stale(
+    root: &Path,
+    targets: &[String],
+    records: &[StaleRecord],
+    matched: &mut [bool],
+    stale: &mut Stale,
+) -> io::Result<()> {
+    for (target, matched) in targets.iter().zip(matched) {
+        let files = target_files(root, target)?;
+        for record in records {
+            if files.contains(&record.file) && !record.stale.is_empty() {
+                *matched = true;
+                stale
+                    .entry(record.file.clone())
+                    .or_default()
+                    .extend(record.stale.iter().cloned());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Removes the stale sections from their manifests; returns the files
+/// written, relative to the root.
+fn drop_stale(root: &Path, stale: &Stale) -> io::Result<Vec<PathBuf>> {
+    let mut written = Vec::new();
+    for (file, names) in stale {
+        let manifest = file.with_extension("pins");
+        let mut sections = read_manifest(&manifest)?;
+        sections.retain(|theorem, _| !names.contains(theorem));
+        fs::write(
+            &manifest,
+            sections.into_values().collect::<Vec<_>>().join("\n\n") + "\n",
+        )?;
+        written.push(
+            manifest
+                .strip_prefix(root)
+                .map_err(|_| {
+                    Error::other(format!(
+                        "{} is outside {}",
+                        manifest.display(),
+                        root.display()
+                    ))
+                })?
+                .to_owned(),
+        );
+    }
+    Ok(written)
 }
 
 /// Why the pins found in a round cannot be set: one was set in an earlier
@@ -287,6 +381,12 @@ fn read_findings(records: &Path) -> io::Result<Vec<Finding>> {
     let mut findings = Vec::new();
     for entry in fs::read_dir(records)? {
         let path = entry?.path();
+        if path
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().starts_with("stale-"))
+        {
+            continue;
+        }
         let text = fs::read_to_string(&path)?;
         findings.push(
             serde_json::from_str(&text)
@@ -295,6 +395,21 @@ fn read_findings(records: &Path) -> io::Result<Vec<Finding>> {
     }
     findings.sort_by(|a: &Finding, b| a.theorem.cmp(&b.theorem));
     Ok(findings)
+}
+
+/// The acceptance files a target names when it is a library: the library's
+/// own, or its `<library>Acceptance`'s (none for a theorem).
+fn target_files(root: &Path, target: &str) -> io::Result<Vec<PathBuf>> {
+    Ok(crate::libraries::read(root)?
+        .iter()
+        .filter(|library| library.name == target || library.name == format!("{target}Acceptance"))
+        .filter_map(|library| {
+            let [module] = library.roots.as_slice() else {
+                return None;
+            };
+            fs::canonicalize(root.join(&library.src_dir).join(format!("{module}.lean"))).ok()
+        })
+        .collect())
 }
 
 /// The findings the targets name: a theorem by its full name or its last
@@ -306,21 +421,9 @@ fn choose(
     findings: Vec<Finding>,
     matched: &mut [bool],
 ) -> io::Result<Vec<Finding>> {
-    let libraries = crate::libraries::read(root)?;
     let mut chosen = vec![false; findings.len()];
     for (target, matched) in targets.iter().zip(matched) {
-        let files: Vec<PathBuf> = libraries
-            .iter()
-            .filter(|library| {
-                library.name == *target || library.name == format!("{target}Acceptance")
-            })
-            .filter_map(|library| {
-                let [module] = library.roots.as_slice() else {
-                    return None;
-                };
-                fs::canonicalize(root.join(&library.src_dir).join(format!("{module}.lean"))).ok()
-            })
-            .collect();
+        let files = target_files(root, target)?;
         let suffix = format!(".{target}");
         let named: Vec<usize> = (0..findings.len())
             .filter(|&index| {
@@ -433,22 +536,46 @@ fn read_manifest(manifest: &Path) -> io::Result<BTreeMap<String, String>> {
     Ok(sections)
 }
 
-/// Commits the files written, with each pin's change in the message.
-fn commit(
+/// The commit message: what was set and dropped, and each change.
+fn message(
     root: &Path,
     targets: &[String],
     reason: &Reason,
     chosen: &[Finding],
-    paths: &BTreeSet<PathBuf>,
-) -> io::Result<()> {
-    let plural = if chosen.len() == 1 { "" } else { "s" };
+    stale: &Stale,
+) -> String {
+    let dropped: usize = stale.values().map(BTreeSet::len).sum();
+    let mut what = Vec::new();
+    if !chosen.is_empty() {
+        what.push(format!(
+            "{} pin{} set again",
+            chosen.len(),
+            if chosen.len() == 1 { "" } else { "s" }
+        ));
+    }
+    if dropped > 0 {
+        what.push(format!(
+            "{dropped} stale section{} dropped",
+            if dropped == 1 { "" } else { "s" }
+        ));
+    }
     let mut message = format!(
-        "pins: {} pin{plural} set again ({})\n\n`cargo xtask update-pin {} --reason {}`.\n",
-        chosen.len(),
+        "pins: {} ({})\n\n`cargo xtask update-pin {} --reason {}`.\n",
+        what.join(", "),
         reason.shown(),
         targets.join(" "),
         reason.shown(),
     );
+    for (file, names) in stale {
+        let file = file.strip_prefix(root).unwrap_or(file);
+        for name in names {
+            let _ = writeln!(
+                message,
+                "\n{name} ({}): stale section dropped; the file no longer checks it",
+                file.display()
+            );
+        }
+    }
     for finding in chosen {
         let file = finding.file.strip_prefix(root).unwrap_or(&finding.file);
         let _ = write!(
@@ -463,6 +590,19 @@ fn commit(
             let _ = writeln!(message, "    {change}");
         }
     }
+    message
+}
+
+/// Commits the files written, with each pin's change in the message.
+fn commit(
+    root: &Path,
+    targets: &[String],
+    reason: &Reason,
+    chosen: &[Finding],
+    stale: &Stale,
+    paths: &BTreeSet<PathBuf>,
+) -> io::Result<()> {
+    let message = message(root, targets, reason, chosen, stale);
     let mut add = vec!["add", "--"];
     let shown: Vec<String> = paths
         .iter()
@@ -485,9 +625,8 @@ fn commit(
     }
     writeln!(
         io::stdout().lock(),
-        "update-pin: committed {} ({} pin{})",
+        "update-pin: committed {}: {}",
         crate::git(root, &["rev-parse", "--short=10", "HEAD"])?,
-        chosen.len(),
-        if chosen.len() == 1 { "" } else { "s" }
+        message.lines().next().unwrap_or_default()
     )
 }

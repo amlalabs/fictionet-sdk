@@ -1,6 +1,7 @@
 import Lean
 import RfcTags
 import RfcPins
+import RfcPinsStale
 
 /-! # The RFC acceptance test
 
@@ -518,6 +519,7 @@ syntax (name := rfcAcceptance) "#rfc_acceptance " ident
     | throwUnsupportedSyntax
   let ctx ← context
   let thm ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo thmId
+  RfcPins.noteChecked thm.toString
   let type ← liftCoreM <| statementOf thm
   let fail (check : String) (reason : String) : CommandElabM Unit :=
     throwError "#rfc_acceptance {thm} refused by check {check}:\n{reason}"

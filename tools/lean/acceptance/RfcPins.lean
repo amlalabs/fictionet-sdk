@@ -24,7 +24,9 @@ Each acceptance library's lakefile entry `needs` its manifest as an input
 file, so a changed manifest checks the acceptance file again. Only
 `cargo xtask update-pin` writes a manifest: with `RFC_ACCEPTANCE_RECORD`
 set to a folder, `#rfc_acceptance` writes there each theorem whose pin or
-section does not match, and refuses it as before. -/
+section does not match, and refuses it as before. A section whose theorem
+the file no longer checks fails the file (`RfcPinsStale`); update-pin drops
+it. -/
 
 namespace RfcPins
 

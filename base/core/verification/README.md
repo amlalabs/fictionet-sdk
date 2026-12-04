@@ -321,7 +321,9 @@ is never hidden. A `not covered` rule is reported, not refused.
    `native`, a fix of the Rust, refuses a change to an RFC spec constant;
    `refactor` refuses that and a change to the statement; a pin with no
    section to compare with needs a ruling), then writes the pins and the
-   manifest and commits them with what changed in the message. Write
+   manifest and commits them with what changed in the message. A section
+   whose theorem the file no longer checks fails the file; `update-pin
+   <library>` drops it. Write
    `(pin := 0)` the first time; any reason then sets the new pin.
 
 On success each command prints an info message; put it under

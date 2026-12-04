@@ -1330,7 +1330,7 @@ input_file stackAcceptancePins where
 
 @[default_target] lean_lib toolsAcceptance where
   srcDir := "tools/lean/acceptance"
-  roots := #[`RfcTags, `RfcPins, `RfcAcceptance, `RestsOnFoundations]
+  roots := #[`RfcTags, `RfcPins, `RfcPinsStale, `RfcAcceptance, `RestsOnFoundations]
   plugins := #[`@fictionet/FragileLint:shared]
 
 /-- The environment linters `cargo xtask verify` runs over the hand-written
