@@ -5889,7 +5889,7 @@ theorem minRttWindowCount_append_noSend {a : Agreed} {tr es : List (Entry Messag
   burst after the repairing ACK includes a congestion record with cwnd at
   most ssthresh; then, until the next loss or timeout, cwnd grows by at most
   SMSS per ACK and at most SMSS between a segment's transmission and its ACK.
-* "Loss in two successive windows of data, or the loss of a retransmission,
+* RFC 5681 4.3: "Loss in two successive windows of data, or the loss of a retransmission,
   should be taken as two indications of congestion and, therefore, cwnd
   (and ssthresh) MUST be lowered twice in this case": a loss detected of a
   position sent again during the episode (a retransmission), or the first

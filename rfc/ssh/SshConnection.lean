@@ -1019,7 +1019,7 @@ RFC 4253 7.2:
 /-- The epoch after key exchange `k`, for direction `dir`, with session
 identifier `sid`: the direction's negotiated cipher, MAC and compression, and
 keys of exactly the lengths they need ("As many bytes as needed are taken from
-the beginning of the hash value"). `none` for an algorithm outside RFC 4253. -/
+the beginning of the hash value", RFC 4253 7.2). `none` for an algorithm outside RFC 4253. -/
 def epochFromKex (sid : Bytes) (dir : Dir) (k : KexOutput) : Option EpochState := do
   let hash ← kexHashOf k.neg.kex
   let (cn, mn, zn) := dirAlgNames k.neg dir

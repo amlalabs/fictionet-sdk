@@ -3830,7 +3830,7 @@ RFC 4443 3.1:
 -/
 /-- An originated ICMPv6 error packet `out` about arrival `a`, for `cause`: not
 forbidden; its destination is "Copied from the Source Address field of the
-invoking packet"; source per 2.2; extension headers are allowed and their actual
+invoking packet" (RFC 4443 3.1); source per 2.2; extension headers are allowed and their actual
 length is subtracted from the quote budget; the message encodes `x` and is the
 message for the cause (`Icmp6ErrorFor`, so
 only the codes RFC 4443 and RFC 7112 define: Destination Unreachable 0-6, Time

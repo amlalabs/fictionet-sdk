@@ -1559,7 +1559,7 @@ def Kind.decode (k : Kind) (v : Bytes) : Option Value :=
   | .u8Min lo =>
     let x := byteAt v 0
     if lo ≤ x.toNat then some (.u8 x) else none
-  -- §4.1, for example: "A value of 0 means disable IP forwarding, and a
+  -- RFC 2132 §4.1, for example: "A value of 0 means disable IP forwarding, and a
   -- value of 1 means enable IP forwarding." Every one-octet switch option
   -- of RFC 2132 defines the values 0 and 1 only.
   | .flag =>

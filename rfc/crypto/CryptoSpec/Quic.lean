@@ -186,8 +186,8 @@ theorem twoPow26_5_floor : twoPow26_5 ^ 2 ≤ 2 ^ 53 ∧ 2 ^ 53 < (twoPow26_5 + 
 
 /-- RFC 9001 6.6: the confidentiality limit, the number of packets one key may
 encrypt. ChaCha20-Poly1305's "is greater than the number of possible packets
-(2^62)". "Endpoints that limit the size of packets MAY use higher
-confidentiality and integrity limits" (a choice, `small`): for packets of at
+(2^62)" (RFC 9001 6.6). "Endpoints that limit the size of packets MAY use higher
+confidentiality and integrity limits" (RFC 9001 6.6; a choice, `small`): for packets of at
 most 2^11 octets, 2^28 for AES-GCM (B.1.1) and 2^26.5 for AES-CCM (B.2).
 `none` for AES-128-CCM-8, which QUIC does not use (5.3), and for which
 RFC 9001 defines no limit. -/

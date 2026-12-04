@@ -4477,7 +4477,7 @@ def validPath (http : Bool) (method p : Bytes) : Bool :=
    Review (see [RFC8126], Section 4.8).
 -/
 
-/-- A :status value: "the HTTP status code" (§4.3.2), a three-digit integer (RFC 9110
+/-- A :status value: "the HTTP status code" (RFC 9114 §4.3.2), a three-digit integer (RFC 9110
 §15). -/
 def parseStatus (v : Bytes) : Option Nat :=
   if v.length == 3 then HttpSemantics.decimal (semanticsBytes v) else none
