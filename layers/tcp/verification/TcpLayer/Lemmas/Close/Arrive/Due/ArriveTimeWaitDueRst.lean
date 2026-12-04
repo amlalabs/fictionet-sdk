@@ -58,9 +58,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveDue
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The actual selected slot is closed at either the finite deadline or the
 exact maximum clock boundary. -/
-theorem time_wait_take_tick {M Bf Rn Rw Ow : Type}
+theorem time_wait_take_tick
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
     (now : U64) (slot : SlotSome mem s i row)
@@ -124,7 +126,7 @@ theorem time_wait_take_tick {M Bf Rn Rw Ow : Type}
     exact (rows j).trans (ite_eq_right different)
   · exact (rows i).trans (ite_eq_left rfl)
 
-private theorem slot_row_eq {M Bf Rn Rw Ow : Type}
+private theorem slot_row_eq
     {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
     {i : Usize} {a b : conn.Conn Bf Rn}
     (first : SlotSome mem s i a) (second : SlotSome mem s i b) : a = b := by
@@ -135,7 +137,7 @@ private theorem slot_row_eq {M Bf Rn Rw Ow : Type}
 
 /-- A second match after the selected TIME-WAIT row expires is a listener.
 Any matching connection at an untouched slot would duplicate the old tuple. -/
-theorem time_wait_next_listener {M Bf Rn Rw Ow : Type}
+theorem time_wait_next_listener
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -205,7 +207,7 @@ theorem time_wait_next_listener {M Bf Rn Rw Ow : Type}
 
 /-- A TIME-WAIT row bypasses prediction. The ordinary take may borrow the row
 before entering the general path, so the proof follows the returned storage. -/
-theorem time_wait_public_take_general {M Bf Rn Rw Ow : Type}
+theorem time_wait_public_take_general
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -262,7 +264,7 @@ theorem time_wait_public_take_general {M Bf Rn Rw Ow : Type}
 
 /-- A receive reaching a selected TIME-WAIT deadline closes the actual slot and
 keeps the clock and tick events for the next lookup. -/
-theorem time_wait_arrival_tick {M Bf Rn Rw Ow : Type}
+theorem time_wait_arrival_tick
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -320,7 +322,7 @@ theorem time_wait_arrival_tick {M Bf Rn Rw Ow : Type}
 /-- Reuse the actual decoded segment for the second lookup. When it finds
 no matching row, the native receive continues on the ticked host. A reset
 does not need queue room after the selected slot has expired. -/
-theorem time_wait_arrival_after_tick {M Bf Rn Rw Ow : Type}
+theorem time_wait_arrival_after_tick
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -415,7 +417,7 @@ theorem time_wait_arrival_after_tick {M Bf Rn Rw Ow : Type}
         mem laws s steppedHost after net bytes sy ce now clock decoded seg i present echo
         step decode segment keepSegment stamps findBefore tick noMatch).1 full noReset
 
-private theorem time_wait_due_control {M Bf Rn Rw Ow : Type}
+private theorem time_wait_due_control
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -481,7 +483,7 @@ private theorem time_wait_due_control {M Bf Rn Rw Ow : Type}
 
 /-- The timeout is recorded even when a full reset ring leaves the arrival
 offered. An offered record does not add a host input. -/
-theorem finish_time_wait_due_untaken {M Bf Rn Rw Ow : Type}
+theorem finish_time_wait_due_untaken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -514,7 +516,7 @@ theorem finish_time_wait_due_untaken {M Bf Rn Rw Ow : Type}
 
 /-- A full reset ring leaves a non-reset input offered after the selected
 TIME-WAIT row expires, unless the second lookup selects a listener. -/
-theorem arrive_time_wait_due_full_queue {M Bf Rn Rw Ow : Type}
+theorem arrive_time_wait_due_full_queue
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -586,7 +588,7 @@ theorem arrive_time_wait_due_full_queue {M Bf Rn Rw Ow : Type}
 
 /-- A reset delivered after the TIME-WAIT timeout is consumed even if
 the reset ring is full, unless a listener takes the redispatched segment. -/
-theorem arrive_time_wait_due_rst {M Bf Rn Rw Ow : Type}
+theorem arrive_time_wait_due_rst
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

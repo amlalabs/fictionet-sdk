@@ -70,8 +70,10 @@ theorem linked_last_reopened {M : Type} :
   | bf, c :: d :: t, a, b, ha, hb, _, hs =>
     linked_last_reopened (some c) (d :: t) a b ha.2 hb.2 (by simp) hs
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A live row's last log matches it (`RowsInv.slot_wf`). -/
-theorem activeRowInc_old {M Bf Rn Rw Ow : Type}
+theorem activeRowInc_old
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -113,7 +115,7 @@ theorem row_pending_urgent_membership {Bf Rn : Type} {row row' : conn.Conn Bf Rn
       simp [close, icmp, r1, urgent, List.mem_append, hne]
 
 open TcpLayerTopDataGeneralUrgentReport in
-theorem matched_reports_after_urgent {M Bf Rn Rw Ow : Type}
+theorem matched_reports_after_urgent
     {mem : memory.Memory M Bf Rn Rw Ow} {s s' : Tcp M Bf Rn Rw Ow}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {nm n : Nat} {prs : List (Nat × Report)}
     (hslot : SlotSome mem s at_ row) (hslot' : SlotSome mem s' at_ row')

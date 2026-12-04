@@ -396,10 +396,12 @@ theorem peerFin_finWait2_reaction :
 
 #print axioms peerFin_finWait2_reaction
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **We closed first**: a FIN-WAIT-1 or FIN-WAIT-2 row that has not taken the peer's FIN has
 our CLOSE in its log before any peer FIN (`activeClose`), so a receive leaves the log outside
 LAST-ACK (RFC 9293 section 3.10.4: LAST-ACK follows a CLOSE in CLOSE-WAIT). -/
-theorem peerFin_lastAck_of_closed_first {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem peerFin_lastAck_of_closed_first {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
     {inc : Inc Msg} {x : Rx}
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
@@ -442,7 +444,7 @@ cut (`pin_facts`). The old log is not established, so the record is the first on
 ISS + 1, or SND.MAX is ISS + 1), so cwnd does not grow and stays within the initial window, one
 SMSS after a lost SYN or SYN,ACK. A cut needs the window not yet reduced
 (`cut_not_reduced_of_una_iss`); we closed first, so the log after the arrival is not LAST-ACK. -/
-theorem peerFin_fw1_iss_adv_reaction {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem peerFin_fw1_iss_adv_reaction {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}

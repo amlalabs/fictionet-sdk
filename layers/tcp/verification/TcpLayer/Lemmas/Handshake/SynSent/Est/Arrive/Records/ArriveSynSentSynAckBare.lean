@@ -43,9 +43,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstArrive
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `arrive_synSent_synAck_bare_of` with the named inputs `SynSentFactsOk`
 and `SynAckReactOk`: the further row facts are the row records. -/
-theorem arrive_synSent_synAck_bare {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_synAck_bare
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

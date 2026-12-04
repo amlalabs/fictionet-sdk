@@ -68,9 +68,11 @@ theorem rowMatchesInc_owes {Bf Rn : Type}
   cases h
   constructor <;> assumption
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The slots and the record's logs before and after a bad ACK on slot `at_`
 and the call-layer event `ev` it logs at time `tq`. -/
-structure ConnRstStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure ConnRstStep (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (s s' : Tcp M Bf Rn Rw Ow)
     (cs cs' : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (ev : CallsEv Msg) (tq : Nat)
     (at_ : Usize) (row : conn.Conn Bf Rn) (ow : Bool) (init : List (Inc Msg))

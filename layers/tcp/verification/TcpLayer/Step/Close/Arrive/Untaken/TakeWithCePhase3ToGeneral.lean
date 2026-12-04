@@ -54,10 +54,12 @@ theorem ce_of_ok (network : fictionet_proto_tcp.segment.Network)
       obtain ⟨i5, hi5, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec i4 4#i32 (by decide) (by decide))
       rw [hi1, bind_ok]; simp only [lift, bind_ok]; rw [hi3, bind_ok, hi4, bind_ok, hi5, bind_ok]; exact ⟨_, rfl⟩
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Every Phase 3 arrival (`IsClosingState row.state` OR `hasFin = true`) skips
 the speculative fast path of `Tcp.take` and enters `Tcp.take_general` on
 observationally identical rows (`SameRows`). -/
-theorem take_with_ce_phase3_to_general {M Bf Rn Rw Ow : Type}
+theorem take_with_ce_phase3_to_general
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64)

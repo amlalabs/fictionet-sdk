@@ -160,12 +160,14 @@ theorem awaitedLog_of_reads {Bf Rn : Type}
 
 /-! ## The step -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The conclusion of `SynRecvCrossingStepOk` on one arm run: with
 `a' := crossingAgreed inc.agreed c'`, the log half from `crossing_step_log`
 and the row half from `synRecvCrossing_procRowOk_of_arm`, the latter reading
 `Same` and the crossing test from the former, both taking the awaited row's
 facts from its reads. -/
-theorem synRecvCrossing_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecvCrossing_step {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}

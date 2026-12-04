@@ -190,9 +190,11 @@ theorem lastRecords_of_now_bump {Bf Rn : Type}
   ⟨fun inc hlast => rowRecords_of_now_bump (h.last inc hlast) hle,
     savedEst_of_now_bump h.saved hle⟩
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Bumping slot `at_`'s row clock to `now'` while keeping all other slots and
 all `cs` records preserves `RecordsInv`. -/
-theorem recordsInv_of_now_bump {M Bf Rn Rw Ow : Type}
+theorem recordsInv_of_now_bump
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {now' : U64}
@@ -210,7 +212,7 @@ theorem recordsInv_of_now_bump {M Bf Rn Rw Ow : Type}
     (fun hlast => lastRecords_of_now_bump hlast hle)
 
 /-- Observational row-table equality (`TcpObsEq`) preserves `RecordsInv`. -/
-theorem recordsInv_of_obsEq {M Bf Rn Rw Ow : Type}
+theorem recordsInv_of_obsEq
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {a b : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (hobs : TcpObsEq mem a b) (hrec : RecordsInv laws b cs) :
@@ -219,7 +221,7 @@ theorem recordsInv_of_obsEq {M Bf Rn Rw Ow : Type}
   exact hrec i row ⟨n, hobs.2.1.symm.trans hcnt, hi, (hobs.2.2 i).symm.trans hrow⟩
 
 /-- Observational row-table equality (`TcpObsEq`) preserves `TcpTopInvPlus`. -/
-theorem tcpTopInvPlus_of_obsEq {M Bf Rn Rw Ow : Type}
+theorem tcpTopInvPlus_of_obsEq
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {a b : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

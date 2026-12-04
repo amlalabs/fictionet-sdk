@@ -40,15 +40,17 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickSlot
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The row at slot `i` is live and matches the last incarnation `inc` of its record. -/
-def ActiveAt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+def ActiveAt {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (i : Usize) (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   row.state ≠ .Closed ∧
   (cs (slotRecordId i row)).getLast? = some inc ∧
   RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc
 
-theorem activeRowInc_iff {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem activeRowInc_iff {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg} :
     ActiveRowInc mem laws s cs l i row inc ↔ SlotSome mem s i row ∧ ActiveAt laws cs l i row inc :=
@@ -56,7 +58,7 @@ theorem activeRowInc_iff {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
 
 
 /-- Every clause of the invariant about slot `i` holding `row`. -/
-structure SlotInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+structure SlotInv {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (clk : U64) (ro ao : Bool)
     (i : Usize) (row : conn.Conn Bf Rn) : Prop where

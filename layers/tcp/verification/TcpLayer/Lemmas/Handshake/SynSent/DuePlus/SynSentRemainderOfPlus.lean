@@ -142,7 +142,9 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentDuePlus
 
-private theorem slot_row_eq {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem slot_row_eq
     {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
     {i : Usize} {a b : conn.Conn Bf Rn}
     (first : SlotSome mem s i a) (second : SlotSome mem s i b) : a = b := by
@@ -183,7 +185,7 @@ private theorem idleKept_user_timeout_at {B E : Type} {row rowI : conn.Conn B E}
     rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       simp only [userTimeoutDeadline, hout, ↓reduceIte]
 
-private theorem runPre_of_slotInv {M Bf Rn Rw Ow : Type}
+private theorem runPre_of_slotInv
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -207,7 +209,7 @@ private theorem runPre_of_slotInv {M Bf Rn Rw Ow : Type}
       rto_hi := a20
       idle_exact := ⟨e1, fun hoff => ⟨(e3 hoff).1, (e3 hoff).2.1⟩, e4⟩ }
 
-private theorem synSent_idle_not_due_after {M Bf Rn Rw Ow : Type}
+private theorem synSent_idle_not_due_after
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)} {l' : List (CallsEv Msg)}
     {slot : Usize} {row row1 : conn.Conn Bf Rn} {eff : U64}
@@ -253,7 +255,7 @@ private theorem quiet_of_restKind {t : Nat} {e : Entry Msg}
 `incarnation.last_send`, `retrans.first_handoff`, `retrans.probe_at` and
 `send_cold.first_syn_ack`) across a non-closing RTO backoff from `IdleKept` and
 `retransmit_timeout_spec`. -/
-private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
+private theorem rto_backoff_extra_fields
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -325,7 +327,7 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
       congrArg (·.first_syn_ack) hI_eqs.1⟩
 
 /-- **`RowRecords` across an RTO backoff on a `SYN-SENT` row.** -/
-theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
+theorem rowRecords_synSent_rto_backoff
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -604,7 +606,7 @@ theorem rowRecords_synSent_rto_backoff {M Bf Rn Rw Ow : Type}
 clock-stepped host `s0` holding a sent `SYN-SENT` row with a due timer at
 `eff = s0.clock`, carrying `RowsInvPlus` (`RecordsInv`) and `TcpTopInvPlus`
 across every branch. -/
-theorem synSent_due_tick_plus {M Bf Rn Rw Ow : Type}
+theorem synSent_due_tick_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -1066,7 +1068,7 @@ theorem synSent_due_tick_plus {M Bf Rn Rw Ow : Type}
 
 /-! ## Section 5: `SynSentDuePlusInputs`, `arrive_synSent_due_sent_plus`, `synSent_due_arrive_plus`, and `synSentRemainder_of_plus` -/
 
-private theorem quiet_synSent_partition {M Bf Rn Rw Ow : Type}
+private theorem quiet_synSent_partition
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn}
     {time : Nat} {flags : U8} {wireAck : U32}
@@ -1121,7 +1123,7 @@ private theorem quiet_synSent_partition {M Bf Rn Rw Ow : Type}
 `TcpTopInvPlus` — mirroring `TcpLayerTopHandshakeSynSentDue.SynSentDueInputs`
 except `tickInputs` receives `RowsInvPlus` and `processOwedPos` /
 `processTakenEmptyQueue` receive `H : TcpTopInvPlus mem laws config key after l' h`. -/
-structure SynSentDuePlusInputs {M Bf Rn Rw Ow : Type}
+structure SynSentDuePlusInputs
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) : Prop where
@@ -1197,7 +1199,7 @@ transport segment arriving for a `SYN-SENT` row whose `<SYN>` has already been
 sent and whose timer is due at `(tcpHostForm config.receive_bytes key).clock l now`
 satisfies `ArriveObl`, threading `TcpTopInvPlus` across the due tick into
 `inputs.processOwedPos` and `inputs.processTakenEmptyQueue`. -/
-theorem arrive_synSent_due_sent_plus {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_due_sent_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -1437,7 +1439,7 @@ theorem arrive_synSent_due_sent_plus {M Bf Rn Rw Ow : Type}
 /-- **Full due `SYN-SENT` arrival dispatcher over `TcpTopInvPlus`:** dispatches
 unsent rows (`send.max ≤ send.iss`) to `unsent` and sent due rows to
 `arrive_synSent_due_sent_plus`. -/
-theorem synSent_due_arrive_plus {M Bf Rn Rw Ow : Type}
+theorem synSent_due_arrive_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -1494,7 +1496,7 @@ theorem synSent_due_arrive_plus {M Bf Rn Rw Ow : Type}
 `SYN-SENT` arrival into the unsent `<SYN>` arm (`send.max ≤ send.iss`), the
 due-timer arm (`arrive_synSent_due_sent_plus`), and the quiet peer-`<SYN>`
 process arm (`synProcess`). -/
-theorem synSentRemainder_of_plus {M Bf Rn Rw Ow : Type}
+theorem synSentRemainder_of_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}

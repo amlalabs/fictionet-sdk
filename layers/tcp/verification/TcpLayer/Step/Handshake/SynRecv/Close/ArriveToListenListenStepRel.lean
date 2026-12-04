@@ -74,8 +74,10 @@ theorem closedRow_cold {Bf Rn : Type} (row : conn.Conn Bf Rn) (rs : conn.ReopenS
   closeListenRow_cold _ rfl
     (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_cold row rs hrs h)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `arrive_toListen_close_step_rel_cm` with the cold mask `listen_again` leaves. -/
-theorem arrive_toListen_close_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_toListen_close_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl} {at_ : Usize} {row row2 : conn.Conn Bf Rn}
@@ -144,9 +146,11 @@ namespace TcpLayerTopHandshakeSynRecvEndNextCases
 open TcpLayerTopHandshakeSynRecvEndNextListenSlot TcpLayerTopHandshakeSynRecvEndNextRel
 open TcpLayerTopHandshakeSynRecvEndNextArrive TcpLayerTopHandshakeSynRecvToListen TcpLayerTopDataRelOnTime
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A passive SYN-RECEIVED row's `toListen` arrival returns it to LISTEN with the
 cold mask `listen_again` leaves. -/
-theorem arrive_toListen_listen_step_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_toListen_listen_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn}

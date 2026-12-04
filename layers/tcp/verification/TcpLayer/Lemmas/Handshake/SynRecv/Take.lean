@@ -64,10 +64,12 @@ end TcpLayerTopHandshakeSynRecvArmRstItem
 
 namespace TcpLayerTopHandshakeSynRecvTake
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `Tcp.tick_row_for_take` on a row that is not `CLOSED` and whose timers are
 not reached at `now` (and not the `TIME-WAIT` at `FAR` case): the row's clock
 steps to `now`, and the report and advice flags pick up the row's. -/
-theorem tick_row_for_take_quiet_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem tick_row_for_take_quiet_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s.rows at_ = ok (some row, back))
@@ -182,7 +184,7 @@ private theorem with_state_self {B E : Type} (r : conn.Conn B E) (st : conn.Stat
 
 /-- The host after the row's write-back, `sb`, and after `settle_listen` when
 the arrival took a SYN-RECEIVED row back to LISTEN (`s3`). -/
-def SettleStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SettleStep (mem : memory.Memory M Bf Rn Rw Ow)
     (sb : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row2 row' : conn.Conn Bf Rn)
     (s3 : Tcp M Bf Rn Rw Ow) : Prop :=
   (row2.incarnation.state = .SynReceived ∧ row'.incarnation.state = .Listen →
@@ -219,7 +221,7 @@ set_option maxHeartbeats 650000 in
 /-- After the arrival tick, the real take uses either the retained slot or
 the slot found by redispatch. The reset gate, row writeback, and any listener
 settlement use that same selected slot. -/
-theorem take_general_after_tick_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem take_general_after_tick_row_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now now1 : U64)
@@ -386,7 +388,7 @@ theorem take_general_after_tick_row_spec {M Bf Rn Rw Ow : Type} (mem : memory.Me
 the row takes the segment (`arrive_row_with`), the host settles a return to
 LISTEN (`SettleStep`), notes the row's report, and a reply the row gives is
 owed with `owe_with_ts`. -/
-theorem take_general_synReceived_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem take_general_synReceived_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now now1 : U64)
@@ -436,7 +438,7 @@ theorem take_general_synReceived_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memor
 /-- The arrival continues at the same slot when its tick does not close it.
 When the tick closes it, the subsequent native lookup either selects an
 occupied slot in the updated host or finds no match. -/
-theorem find_after_tick_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem find_after_tick_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (ticked : Tcp M Bf Rn Rw Ow)
     (slot : Usize) (current : conn.Conn Bf Rn) (closed : Bool)
     (net : fictionet_proto_tcp.segment.Network) (sourcePort destinationPort : U16)
@@ -467,7 +469,7 @@ private theorem arrive_has_rst (seg : arrive.Seg) :
 the rest of the native take is exactly a closed-port take on the ticked host
 at the effective clock. This lets the closed-port proof consume the actual
 timer writeback and event prefix. -/
-theorem take_general_after_tick_no_match_eq {M Bf Rn Rw Ow : Type}
+theorem take_general_after_tick_no_match_eq
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s clocked ticked : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -500,7 +502,7 @@ theorem take_general_after_tick_no_match_eq {M Bf Rn Rw Ow : Type}
 /-- When the tick closes the selected row, a second lookup with no match takes
 the closed-port path in the actual arrival. Both outcomes retain the tick's
 writeback. The closed outcome also applies the exact reset queue operation. -/
-theorem take_general_after_tick_no_match_spec {M Bf Rn Rw Ow : Type}
+theorem take_general_after_tick_no_match_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s clocked ticked : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -555,7 +557,7 @@ theorem take_general_after_tick_no_match_spec {M Bf Rn Rw Ow : Type}
 
 /-- A reset after expiry takes the closed-port path regardless of ring
 space. It queues nothing and preserves the underlying queue view. -/
-theorem take_general_after_tick_no_match_rst_spec {M Bf Rn Rw Ow : Type}
+theorem take_general_after_tick_no_match_rst_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s clocked ticked : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)

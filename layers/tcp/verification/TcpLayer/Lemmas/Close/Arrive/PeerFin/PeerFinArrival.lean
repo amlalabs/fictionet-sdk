@@ -87,6 +87,8 @@ namespace TcpLayerTopCloseArrivePeerFin
 
 /-! ## Section 4: Quiet peer-`<FIN>` arrival on any open data row -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **A quiet peer-`<FIN>` arrival on an open data row** (`Established`, `FinWait1`,
 `FinWait2`, `CloseWait`; RFC 9293 §3.10.7.4).
 
@@ -108,7 +110,7 @@ With no wake timer due at `arrivalClock s now`:
 Named inputs: `PeerFinGoStep`, `CrossingOffers` only when `SND.UNA = ISS` (when
 `SND.UNA > ISS` the connection is already established), and the challenge-ACK
 counter bound (`challenge`). -/
-theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
+theorem peerFin_arrival_quiet
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -648,7 +650,7 @@ theorem peerFin_arrival_quiet {M Bf Rn Rw Ow : Type}
 /-- **Top-level producer for `CloseArrivalInputs.peer_fin` / `CloseArrivalLeaves.peer_fin`**:
 splits on whether the selected open data row has a wake timer due at `arrivalClock s now`,
 routing the quiet branch through `peerFin_arrival_quiet` and the due branch to `onDue`. -/
-theorem peerFin_arrival {M Bf Rn Rw Ow : Type}
+theorem peerFin_arrival
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

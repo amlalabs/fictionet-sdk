@@ -45,6 +45,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingDue
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **The due tick of a CLOSING or LAST-ACK row.** On a host `s1` at the
 arrival clock `now1`, a CLOSING or LAST-ACK row whose wake is reached is
 ticked by `Tcp.tick_row_for_take`: the native tick `row1` of the row
@@ -53,7 +55,7 @@ host's report and advice flags raised (`raiseFlags`). With the Phase 4
 conclusion `tickRel` for that tick, the host after it keeps `TcpTopRel`
 with the tick's own events `es` at `now1`, slot `i` holds `row1`, and
 `row1` is in the row's state or CLOSED. -/
-theorem close_due_tick {M Bf Rn Rw Ow : Type}
+theorem close_due_tick
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s1 : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List LayerEv}

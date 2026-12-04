@@ -479,9 +479,11 @@ theorem passive_reset_closed_record {config : memory.Config} {key : Std.Array U8
       recoverable reads named member ended reopenClean listenClean
       (TcpLayerTopDataRelOnTime.inc_proto_time_le_of_host_le reads time named after member)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The records step of a `CloseStep`: the witness `closeCs`, and the slot CLOSED after
 the step keeps the other rows' records (`close_rowsInvPlus`). -/
-theorem closeStep_recordsStep {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem closeStep_recordsStep {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {row row2 : conn.Conn Bf Rn}
@@ -503,7 +505,7 @@ theorem closeStep_recordsStep {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
 
 /-- The host step (`CloseStep`) of a passive SYN-RECEIVED row's `toListen` arrival
 when another slot holds a LISTEN row on the same port with an overlapping bound. -/
-theorem toListen_closeStep_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem toListen_closeStep_cm {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {row row2 : conn.Conn Bf Rn}
@@ -596,7 +598,7 @@ theorem toListen_closeStep_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
 /-- A passive SYN-RECEIVED row's `toListen` arrival, when another slot holds a
 LISTEN row on the same port with an overlapping bound: the row returns to
 LISTEN and is closed in place, and the record's log ends with the arrival. -/
-theorem arrive_toListen_close_step_rel_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_toListen_close_step_rel_cm {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl} {at_ : Usize} {row row2 : conn.Conn Bf Rn}
@@ -684,10 +686,12 @@ theorem listenNext_ack {l : List (CallsEv Msg)} {nm t : Nat} (inc : Inc Msg) (x 
   rw [hP]
   exact ⟨fun i _ _ _ hi => by simp at hi, fun idx _ hidx => by simp at hidx⟩
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The records step of an `EndNextStep`: the witness `endCs`, the record's next log `d`
 the slot's row's, its records from the SYN-RECEIVED row's against its last log (`hnew`,
 `endNext_rowsInvPlus`). -/
-theorem endNextStep_recordsStep {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem endNextStep_recordsStep {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {row row' : conn.Conn Bf Rn}

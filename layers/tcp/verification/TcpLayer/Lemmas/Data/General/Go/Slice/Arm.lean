@@ -485,6 +485,8 @@ open TcpLayerSackInv (boardOf)
 
 open TcpLayerTopDataRunsMem (boardSeqs)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The ACK clauses of `ProcRowOk` for the processed row of the slice: the
 delayed-ACK deadline of every received segment that needs an ACK
 (`ack_deadline_armed`, RFC 9293 section 3.8.6.3: within 500 ms, or owed now)
@@ -494,7 +496,7 @@ arrival. The arrival's own entry: when it moves RCV.NXT (`needsAck`),
 `arrive_text` owes the ACK or arms the timer at `now + ack_delay_ms`
 (`go_slice_arm`), and `ack_delay_ms ≤ 200` (`RowsInv.slot_wf`). The older
 entries keep the deadline `DueInv` gave them. -/
-theorem goStep_slice_ack_armed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_slice_ack_armed {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}

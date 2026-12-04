@@ -60,7 +60,9 @@ namespace TcpLayerTopTimersIdleRestart
 
 section PlannerState
 
-theorem established_of_open_state {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem established_of_open_state
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -388,7 +390,9 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
     exact TcpLayerTopInv.settingsReads_append_noSettings inc.agreed inc.agreed
       inc.start.isReopened inc.start.isReopened (entries inc.log) es hnoSet
 
-theorem rowMatchesInc_after_idleRestart {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem rowMatchesInc_after_idleRestart
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

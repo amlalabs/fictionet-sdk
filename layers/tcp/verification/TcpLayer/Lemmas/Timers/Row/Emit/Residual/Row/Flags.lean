@@ -231,7 +231,9 @@ theorem plan_row_no_rst_bit {B E : Type}
     built'.plan.flags.val.testBit 2 = false :=
   (plan_row_flag_facts bR bM eR eM row after key built built' now flags hrun h1).1.no_rst
 
-private theorem offer_flag_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem offer_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at0 at_ : Usize) (now : U64) (len : Usize)
     (h : Tcp.offer mem s at0 now = ok (some len, s1))
@@ -334,7 +336,7 @@ private theorem offer_flag_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       · exact htail s row back hmut h
     · exact htail s row back hmut h
 
-private theorem choose_rows_cold_loop_flag_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem choose_rows_cold_loop_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at0 seen at_ len : Usize),
       count.val - seen.val ≤ fuel →
@@ -369,7 +371,7 @@ private theorem choose_rows_cold_loop_flag_facts {M Bf Rn Rw Ow : Type} {mem : m
           exact offer_flag_facts hRows s self1 at0 ridx now l0 hof hp
     · simp only [hlt, ↓reduceIte] at h; cases (Prod.mk.inj (ok_inj h)).1
 
-private theorem choose_len_loop0_flag_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem choose_len_loop0_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at0 seen at_ len : Usize),
       count.val - seen.val ≤ fuel →
@@ -399,7 +401,7 @@ private theorem choose_len_loop0_flag_facts {M Bf Rn Rw Ow : Type} {mem : memory
         exact offer_flag_facts hRows s self1 at0 at_ now l0 hof hsel
     · simp only [hlt, ↓reduceIte] at h; cases (Prod.mk.inj (ok_inj h)).1
 
-private theorem choose_len_loop1_flag_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem choose_len_loop1_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at0 seen at_ len : Usize),
       count.val - seen.val ≤ fuel →
@@ -431,7 +433,7 @@ private theorem choose_len_loop1_flag_facts {M Bf Rn Rw Ow : Type} {mem : memory
 
 /-- **Unconditional `PlanFlagFacts` for `Layer.prepare`**: whenever `prepare s now` selects
 `s'.prepared = .Row at_` with slot row `row`, `PlanFlagFacts row s'.built.plan` holds. -/
-theorem prepare_row_plan_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_row_plan_facts {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize) (row : conn.Conn Bf Rn)
@@ -530,7 +532,7 @@ theorem prepare_row_plan_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         exact hff
 
 /-- **Unconditional `PlanFlagFacts` for `Layer.prepare`** (`prepare_row_plan_facts`). -/
-theorem prepare_row_flag_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_row_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize) (row : conn.Conn Bf Rn)
@@ -542,7 +544,7 @@ theorem prepare_row_flag_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
 
 /-- **Unconditional `no_rst_bit` for `Layer.prepare`**: whenever `prepare s now` selects
 `s'.prepared = .Row at_`, the planned segment has `s'.built.plan.flags.val.testBit 2 = false`. -/
-theorem prepare_row_no_rst_bit {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_row_no_rst_bit {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize) (row : conn.Conn Bf Rn)

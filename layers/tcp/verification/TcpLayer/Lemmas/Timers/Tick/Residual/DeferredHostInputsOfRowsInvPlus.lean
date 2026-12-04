@@ -87,9 +87,11 @@ section DeferredOriginSection
 
 /-! ## Section 3: Discharges, minimal residual, and counterexamples for `DeferredHostInputs` / `DeferredOriginFacts` -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The deferred first-handoff facts a tick reads, from the row records of the
 witness (`RowRecovery.deferred_origin`, `handoff_sync`, `una_since_far`). -/
-theorem deferredOriginFacts_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
+theorem deferredOriginFacts_of_rowsInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -144,7 +146,7 @@ theorem deferredOriginFacts_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
     rfl
 
 /-- `DeferredHostInputs` from the row records of the witness. -/
-theorem deferredHostInputs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
+theorem deferredHostInputs_of_rowsInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

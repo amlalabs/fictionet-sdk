@@ -40,9 +40,11 @@ namespace TcpLayerTopHandshakeRowSpecs
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The witness half of `tcpTopRel_of_rowsEquiv`: a row-equivalent host keeps
 `RowsInv`, `NotBeforeInv` and `DueInv` at the same witness `cs`. -/
-theorem witness_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem witness_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (heq : TcpRowsEquiv mem s0 s)
@@ -114,7 +116,7 @@ theorem witness_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         pending_report_pullable := fun i r inc ha hnp => by
           rw [hrep]; exact hdue.pending_report_pullable i r inc ((hact_iff i r inc).mp ha) hnp }
 
-theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem tcpTopRel_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (heq : TcpRowsEquiv mem s0 s)
@@ -178,7 +180,7 @@ theorem tcpTopRel_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
 
 /-- `tcpTopRel_of_rowsEquiv` at a named witness: the relation, and `RowsInv`,
 `NotBeforeInv` and `DueInv` at the witness `cs` of `s`. -/
-theorem tcpTopRel_of_rowsEquiv_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem tcpTopRel_of_rowsEquiv_with {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)}
@@ -194,7 +196,7 @@ theorem tcpTopRel_of_rowsEquiv_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
 
 /-- The path probe notice at a named witness: the host clock moves, the rows and
 the witness are kept. -/
-theorem arrive_probe_due_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_probe_due_with {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (pn : fictionet_interface_datagrams.PathNotice)
@@ -219,7 +221,7 @@ theorem arrive_probe_due_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     (by simp [ev, CallsEv.down, downs]) hreads hrows hnb hdue
   exact ⟨.Done, { s with clock := eff }, harr, trivial, Or.inl ⟨[ev], ⟨hRel', rfl, hwit⟩, hAt, hOT, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
-theorem arrive_probe_due {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_probe_due {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (pn : fictionet_interface_datagrams.PathNotice)
@@ -231,7 +233,7 @@ theorem arrive_probe_due {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
 
 /-! ## Refused host calls -/
 
-theorem call_refused_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_refused_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (c : fictionet_interface_streams.tcp.TcpHostCall) (data out : Slice U8)
@@ -262,7 +264,7 @@ theorem call_refused_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
 
 /-- `CallObl` for `TcpHostCall.Status` when the slot is absent, has mismatched
 generation, or is `Closed`. -/
-theorem call_status_refused {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_status_refused {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
@@ -296,7 +298,7 @@ theorem call_status_refused {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
 
 /-- `CallObl` for `TcpHostCall.Set` when the slot is absent, has mismatched
 generation, or is `Closed`. -/
-theorem call_set_refused {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_set_refused {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)

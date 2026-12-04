@@ -51,9 +51,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopFrameHostDue
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The clauses of `NotBeforeInv` for slot `at_` holding `row'` on host `s'`, logs
 `cs'`, call log `l'`, with the record's last log `inc2`. -/
-structure ChangedNotBefore {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure ChangedNotBefore (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (s' : Tcp M Bf Rn Rw Ow) (cs' : Nat → List (Inc Msg))
     (l' : List (CallsEv Msg)) (at_ : Usize) (row' : conn.Conn Bf Rn) (inc2 : Inc Msg) : Prop where
   rto_floor : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
@@ -111,7 +113,7 @@ structure ChangedNotBefore {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn R
 /-- The clauses of `DueInv` for slot `at_` holding `row'` on host `s'`, logs `cs'`,
 call log `l'`, with the record's last log `inc2` (`pending_report_pullable` holds of
 every active row). -/
-structure ChangedDue {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure ChangedDue (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (s' : Tcp M Bf Rn Rw Ow) (cs' : Nat → List (Inc Msg))
     (l' : List (CallsEv Msg)) (at_ : Usize) (row' : conn.Conn Bf Rn) (inc2 : Inc Msg) : Prop where
   owed_conn_replies : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →

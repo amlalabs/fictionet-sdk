@@ -685,9 +685,11 @@ end EndpointDischarges
 
 section ResidualAndAssembly
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Standalone `RowMatchesInc` frame producer across `Layer.emit` (`emitChangedParts` and
 `emitBaseKeptObs`, zero 61-field `RowMatchesInc` constructors). -/
-theorem rowMatchesInc_after_emit {M Bf Rn Rw Ow : Type}
+theorem rowMatchesInc_after_emit
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

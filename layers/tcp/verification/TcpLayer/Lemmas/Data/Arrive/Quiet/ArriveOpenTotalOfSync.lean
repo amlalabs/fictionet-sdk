@@ -159,14 +159,16 @@ theorem flags_fin_false_of_u8 (f : U8) (h : ((f &&& arrive.FIN) != 0#u8) = false
   rw [TcpLayerTopCloseArriveSpec.arrive_has_spec, h] at h1
   exact (Result.ok_injective h1).symm
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `arrivalClock` and `effNow` compute the same `U64` timestamp. -/
-theorem arrivalClock_eq_effNow {M Bf Rn Rw Ow : Type} (s : Tcp M Bf Rn Rw Ow) (now : U64) :
+theorem arrivalClock_eq_effNow (s : Tcp M Bf Rn Rw Ow) (now : U64) :
     arrivalClock s now = effNow s now := by
   apply UScalar.eq_of_val_eq
   rw [arrivalClock_val, effNow_val]
 
 /-- `effNow base effective = effNow s now` along both branches of the Phase 2 route. -/
-theorem effNow_route_eq {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem effNow_route_eq (mem : memory.Memory M Bf Rn Rw Ow)
     (s base : Tcp M Bf Rn Rw Ow) (now effective : U64) (ce : Bool)
     (hroute : if ce then base = s ∧ effective = now
       else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
@@ -197,7 +199,7 @@ theorem effNow_route_eq {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw O
 
 /-- On `Established`, `FinWait2`, and `CloseWait`, `RowsInv.syn_una_iss_sync`
 forces `SND.UNA ≠ ISS`. -/
-theorem una_ne_iss_of_not_finWait1 {M Bf Rn Rw Ow : Type}
+theorem una_ne_iss_of_not_finWait1
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

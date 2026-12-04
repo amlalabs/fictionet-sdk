@@ -60,11 +60,13 @@ local notation "net⟦" n "⟧" => (match n with
 
 /-! # TcpLayerTopTimersRowUnsent: UnsentSentCond and TcpTopRel kept by an unsent row (one module: they share the net notation's match) -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Remaining per-segment RFC, endpoint-trace, and send-touched frame obligations for
 a prepared row dropped at `Layer.unsent` (including `#583` Item 2 `congRec_new_tim` /
 `cwndRed_new_tim` inside `SentEndpointObl` and the general `plan_row` -> `SendOk` /
 `ChangedRows` / `ChangedNotBefore` / `ChangedDue` bridge). -/
-structure UnsentSentCond {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure UnsentSentCond (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize)
     (s' s'' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (init : List (Inc Msg))
     (l es : List (CallsEv Msg)) (now : U64) (at_ : Usize) (row row' : conn.Conn Bf Rn)
@@ -144,7 +146,9 @@ structure UnsentSentCond {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw 
         TcpProtoSpec.acksRx inc2.agreed (inc2.proto.take idx) r tx0 = true) ∨
       TcpProtoSpec.HostCalls.AckDeferredBelow (l ++ es ++ [ev]) (slotRecordId at_ row) r
 
-theorem unsent_on_time {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem unsent_on_time {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     (now : U64) (at_ : Usize) {row row' : conn.Conn Bf Rn}
@@ -298,7 +302,7 @@ private theorem ecn_hold_clock_after_sent {B E : Type}
     apply rto_clock_near_max cap
     omega
 
-theorem unsent_row_hold_clocks {M Bf Rn Rw Ow : Type}
+theorem unsent_row_hold_clocks
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize} {l : List (CallsEv Msg)}
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -336,7 +340,7 @@ theorem unsent_row_hold_clocks {M Bf Rn Rw Ow : Type}
       exact ⟨c, hs_cnt ▸ hc, hb, (hs_other j hje).symm.trans hr⟩
     exact (hci'.row_ecn_hold_clock j rj hsj').clock_mono hclk_le
 
-theorem unsent_row_fresh_isn {M Bf Rn Rw Ow : Type}
+theorem unsent_row_fresh_isn
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize} {l : List (CallsEv Msg)}
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

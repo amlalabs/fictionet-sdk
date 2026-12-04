@@ -69,9 +69,10 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTwListener
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The selected listener's reset writeback and records after TIME-WAIT expiry. -/
-theorem listener_reset_ack_after_timeout
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
@@ -292,8 +293,7 @@ theorem listener_reset_ack_after_timeout
     (by change ¬ HasFourTuple row.state; rw [listens]; exact id) (fun _ _ => rfl)
 
 /-- A listener selected after the timeout answers a non-reset ACK with a reset. -/
-theorem finish_listener_reset_ack
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem finish_listener_reset_ack {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
@@ -337,8 +337,7 @@ theorem finish_listener_reset_ack
 #print axioms finish_listener_reset_ack
 
 /-- The listener's zero-MSS reset writeback keeps its records after TIME-WAIT expiry. -/
-theorem listener_zero_mss_after_timeout
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
@@ -600,8 +599,7 @@ theorem listener_zero_mss_after_timeout
     (by rw [state]; exact id) (fun _ _ => rfl)
 
 /-- A listener selected after the timeout resets a SYN with no send room. -/
-theorem finish_listener_zero_mss
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem finish_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
@@ -648,8 +646,7 @@ theorem finish_listener_zero_mss
 #print axioms finish_listener_zero_mss
 
 /-- The selected listener installs the child and its records after TIME-WAIT expiry. -/
-theorem listener_accept_after_timeout
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
@@ -887,8 +884,7 @@ theorem listener_accept_after_timeout
   exact ⟨final, suffix, arrived, related, atTime, onTime, records⟩
 
 /-- A listener selected after the timeout accepts a SYN with usable MSS. -/
-theorem finish_listener_accept
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem finish_listener_accept {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}

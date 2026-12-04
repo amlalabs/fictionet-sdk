@@ -97,6 +97,8 @@ open TcpLayerTopDataRunsMem (boardSeqs)
 
 /-! ## The processed row with the reaction -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `ProcRowOk` of the processed row on the same-ACK slice for the record's log
 with quiet reaction entries `es` after the arrival (`hes`), and their host
 events after `procEv`, with every field of the match except three a named
@@ -107,7 +109,7 @@ reaction: `ts_sync` (`TcpLayerTopDataGeneralGoAdvRow.ts_sync_react`),
 `TcpLayerTopDataGeneralGoAdvRow.ack_armed_react`; `unacked_rto_armed` and the
 retransmission half of `zwp_armed` from the earliest outstanding octet, which
 `cwndReduced` events leave as it was. -/
-theorem same_ack_procRowOk_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -665,7 +667,7 @@ row are proved here against this log (`go_slice_match_fields` for the arrival
 alone, carried over the reaction by `react_frame` and `react_kept`);
 `no_pending_obl` comes from `hstep`; the eight it names are named here in
 `hfields` against this log. -/
-theorem take_general_go_slice_react {M Bf Rn Rw Ow : Type}
+theorem take_general_go_slice_react
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

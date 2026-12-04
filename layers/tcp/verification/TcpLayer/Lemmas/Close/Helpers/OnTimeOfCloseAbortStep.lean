@@ -35,13 +35,14 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseHelpers
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Master `OnTime` discharger for `call_close` and `call_abort`: works both when
 slot `nm.row` stays live (`inc'.proto = inc.proto ++ ext` with non-received events
 at time `t`, including `ext = []` or `[.closeRequested t]`) and when slot `nm.row`
 closes (`inc'.proto = inc.proto ++ ext` with all events in `ext` non-received at
 time `t` and `ended inc'.proto = true`). -/
-theorem onTime_of_close_abort_step
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem onTime_of_close_abort_step {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     {cs cs' : Nat → List (Inc Msg)} {t : Nat}

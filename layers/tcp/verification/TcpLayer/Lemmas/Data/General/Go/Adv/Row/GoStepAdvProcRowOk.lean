@@ -105,7 +105,9 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataGeneralGoAdvRow
 
-theorem goStep_adv_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}

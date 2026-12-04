@@ -56,10 +56,12 @@ theorem awaitsOverlap_of_rows (b1 b2 : conn.Bound) (p : U16)
   unfold awaitsOverlap
   cases b1 <;> cases b2 <;> simp_all [boundToAddr, bounds_overlap]
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Another slot's LISTEN row on the SYN-RECEIVED row's port with an
 overlapping bound: the SYN-RECEIVED row's record awaits its binding, and
 another record listens on an overlapping one (`ToListenOk`'s `blocked`). -/
-theorem blocked_of_conflict {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem blocked_of_conflict {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn}

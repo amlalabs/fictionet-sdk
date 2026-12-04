@@ -181,10 +181,12 @@ theorem syn_ack_ts_stamps_of_emit {B E : Type}
 
 section ValidSentAndMinimalResidual
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **Build `RowEmitStepResidual`** for one prepared row emit, composing `SentPost`, `PostSlot`,
 `rowMatchesInc_after_emit_of_minimal` (`rowMatchesInc_frame`), `syn_ack_ts_after_emit`,
 `reopens_ok_after_emit`, `valid_sent_of_minimal`, and `sent_obl_of_minimal`! -/
-theorem rowEmitStepResidual_of_minimal {M Bf Rn Rw Ow : Type}
+theorem rowEmitStepResidual_of_minimal
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

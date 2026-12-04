@@ -523,7 +523,9 @@ theorem ringByteAt_consume_early {B : Type}
 
 /-! ## `SlotSome` & host-step invariant helpers (`ClockInv`, `HostQueueInv`, `NotBeforeInv`, `DueInv`, `hostRefused`) -/
 
-theorem slotSome_of_row_some {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem slotSome_of_row_some
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
     (hcnt_ex : ∃ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n)
@@ -536,7 +538,7 @@ theorem slotSome_of_row_some {M Bf Rn Rw Ow : Type}
   rw [hrow] at hnone
   cases TcpLayerArrive.ok_inj hnone
 
-theorem slotSome_update_iff {M Bf Rn Rw Ow : Type}
+theorem slotSome_update_iff
     {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {i0 : Usize} {row0' : conn.Conn Bf Rn}
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s'.rows =

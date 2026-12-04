@@ -30,7 +30,9 @@ namespace TcpLayerTopHandshakeArriveDispatch
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
-private theorem tcpRowsEquiv_trans {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem tcpRowsEquiv_trans {mem : memory.Memory M Bf Rn Rw Ow}
     {s1 s2 s3 : Tcp M Bf Rn Rw Ow}
     (h12 : TcpRowsEquiv mem s1 s2) (h23 : TcpRowsEquiv mem s2 s3) :
     TcpRowsEquiv mem s1 s3 := by

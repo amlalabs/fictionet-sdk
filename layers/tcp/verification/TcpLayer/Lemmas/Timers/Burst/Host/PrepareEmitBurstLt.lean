@@ -42,7 +42,9 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersBurstHost
 
-theorem prepare_emit_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem prepare_emit_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' s'' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
@@ -66,7 +68,7 @@ theorem prepare_emit_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         (hready.plan_facts.at_clock (effNow s' now)) hsent)
       hemit) hb
 
-theorem prepare_unsent_burst_lt {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' s'' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))

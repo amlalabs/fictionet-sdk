@@ -125,7 +125,9 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
-theorem arrive_synRecv_due_selected_plus {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem arrive_synRecv_due_selected_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -597,7 +599,7 @@ transport segment arriving for a `SYN-RECEIVED` row whose `<SYN,ACK>` has alread
 been sent and whose timer is due at `max now s.clock` satisfies `ArriveObl`,
 carrying `TcpTopInvPlus` across all six branches of `Tcp.tick_row_for_take` and
 discharging `twStay`, `hco`, `hnc`, and `hchallenge` directly from `TcpTopInvPlus`. -/
-theorem arrive_synRecv_due_sent_plus {M Bf Rn Rw Ow : Type}
+theorem arrive_synRecv_due_sent_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -625,7 +627,7 @@ theorem arrive_synRecv_due_sent_plus {M Bf Rn Rw Ow : Type}
 the `due` route of `connected_synRecv_crossing_plus_joined`, dispatching
 unsent rows (`send.max ≤ send.iss`) to `unsent` and sent due rows to
 `arrive_synRecv_due_sent_plus`. -/
-theorem synRecv_due_arrive_plus {M Bf Rn Rw Ow : Type}
+theorem synRecv_due_arrive_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}

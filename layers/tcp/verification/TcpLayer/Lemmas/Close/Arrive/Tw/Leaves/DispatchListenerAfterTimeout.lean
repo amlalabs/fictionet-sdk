@@ -60,10 +60,12 @@ reads the listener's Timestamp offer through the `settings_reads` row clause,
 taken here as the named premise `OfferTimestampsRead`.
 -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A non-reset segment on the selected TIME-WAIT row is control only in the
 log before the arrival (the same derivation as the private
 `TcpLayerTopCloseArriveDue.time_wait_due_control`). -/
-theorem due_control {M Bf Rn Rw Ow : Type}
+theorem due_control
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -134,7 +136,7 @@ private theorem has_flag (flags flag : U8) :
 
 /-- Dispatch the listener found after TIME-WAIT expires using its flags, receive
 options and available reset-ring space. -/
-theorem dispatch_listener_after_timeout {M Bf Rn Rw Ow : Type}
+theorem dispatch_listener_after_timeout
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {start clocked after : Tcp M Bf Rn Rw Ow} {P : Prop}
     (now clock : U64) {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}

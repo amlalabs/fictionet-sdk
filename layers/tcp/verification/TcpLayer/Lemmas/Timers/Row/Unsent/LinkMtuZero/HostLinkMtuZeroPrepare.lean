@@ -29,7 +29,9 @@ namespace TcpLayerTopTimersRowUnsent
 
 section Section1_LinkMtuZero
 
-theorem hostLinkMtuZero_prepare {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow : Type}
+
+theorem hostLinkMtuZero_prepare (mem : memory.Memory M Bf Rn Rw Ow)
     {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {hd : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))}
     (hz : HostLinkMtuZero s)

@@ -57,7 +57,9 @@ SYN-SENT arms. Each `_records` form is the arrival's obligation at a named witne
 obligation over the carried relation (`ArriveOblPlus`).
 -/
 
-theorem arrive_transport_untaken_records {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem arrive_transport_untaken_records {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -98,7 +100,7 @@ theorem arrive_transport_untaken_records {M Bf Rn Rw Ow : Type} {mem : memory.Me
     ArriveOblRecords mem laws config key s cs l h now (.Upward (.Transport proto dg)) :=
   arriveOblRecords_of_rowsSame (TcpLayerTopHandshakeArriveDispatch.arrive_transport_untaken_with now proto dg srcA dstA net bytes syns ce segIn decoded seg hRel hprep hnet_of hdec hign hfull hfind hrec_raw hseg_hdr hbytes_eq hbelow_eq htake_arr hreads hrows hnb hdue)
 
-theorem arrive_transport_untaken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_untaken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -151,7 +153,9 @@ open TcpLayerArrive (ok_inj)
 open TcpLayerTopRowsInvPlus TcpLayerTopRowsInvPlusArrive
 open TcpLayerTopHandshakeListenBackpressure
 
-theorem arrive_listen_reset_full_of_guard_records {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem arrive_listen_reset_full_of_guard_records
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
@@ -189,7 +193,7 @@ theorem arrive_listen_reset_full_of_guard_records {M Bf Rn Rw Ow : Type}
     ArriveOblRecords mem laws config key host cs log events now (.Upward (.Transport proto dg)) :=
   arriveOblRecords_of_rowBump (TcpLayerTopHandshakeListenBackpressure.arrive_listen_reset_full_of_guard_with now proto dg src dst net bytes sy ce input decoded slot row rel prepare network decode admitted find selected state full inputBytes below reason finish hreads hrows hnb hdue)
 
-theorem arrive_listen_reset_full_of_guard_plus {M Bf Rn Rw Ow : Type}
+theorem arrive_listen_reset_full_of_guard_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}

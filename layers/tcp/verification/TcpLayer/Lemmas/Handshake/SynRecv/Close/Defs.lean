@@ -57,11 +57,13 @@ def closeCs (cs : Nat → List (Inc Msg)) (nm : Nat) (init : List (Inc Msg))
     (inc : Inc Msg) (x : Rx) (m : RecvMore) : Nat → List (Inc Msg) :=
   fun n => if n = nm then init ++ [endInc inc x m] else cs n
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- What the step that ends record `slotRecordId at_ row`'s log with the
 arrival `x` and closes the slot reads: the row and its log before, the
 arrival, the ended log, the host state after (`s'`), and the CLOSED row after
 (`row2`). -/
-structure CloseStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure CloseStep (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (s s' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (now : U64) (at_ : Usize) (row row2 : conn.Conn Bf Rn)

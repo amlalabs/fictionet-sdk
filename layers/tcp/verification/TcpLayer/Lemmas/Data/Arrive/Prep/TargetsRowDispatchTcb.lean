@@ -450,7 +450,9 @@ private theorem current_getLast_of_recReads {Secret : Type} {cfgOf : Secret → 
       rw [hsub]
       exact ih
 
-theorem active_open_tcb_mem_held {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem active_open_tcb_mem_held
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -478,7 +480,7 @@ theorem active_open_tcb_mem_held {M Bf Rn Rw Ow : Type}
   rw [List.mem_flatMap]
   exact ⟨slotRecordId i row, hnm, by rw [hrecAt]; exact List.mem_cons_self⟩
 
-theorem targetsRow_dispatch_tcb {M Bf Rn Rw Ow : Type}
+theorem targetsRow_dispatch_tcb
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

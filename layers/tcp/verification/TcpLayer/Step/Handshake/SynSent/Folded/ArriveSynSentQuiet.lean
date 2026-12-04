@@ -39,10 +39,12 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentFolded
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The native nonprocessing SYN-SENT branches work on the actual folded
 receive base as well as the direct CE route. Its selected row has already
 sent its SYN and has no due work at the arrival clock. -/
-theorem arrive_synSent_quiet {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_quiet
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

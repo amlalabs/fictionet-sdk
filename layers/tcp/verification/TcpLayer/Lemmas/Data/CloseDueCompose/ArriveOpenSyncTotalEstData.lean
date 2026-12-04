@@ -136,10 +136,12 @@ theorem rowTick_of_tickRun_fixed {B E : Type}
     rw [hcond]
     simp
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- On an open data row that is a fixed point of `TickRun` at `effective`
 (with `base.clock ≤ effective`), `Tcp.take_general` runs the tick in place and
 writes back any non-closed, non-listen `arrive_row_with` result. -/
-theorem take_general_open_fixed_row {M Bf Rn Rw Ow : Type}
+theorem take_general_open_fixed_row
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (base : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (effective : U64)
@@ -218,7 +220,7 @@ theorem take_general_open_fixed_row {M Bf Rn Rw Ow : Type}
   rw [eread0]; simp only [hj, ↓reduceIte]
 
 /-- Closed-row (`<RST>`) counterpart of `take_general_open_fixed_row`. -/
-theorem take_general_open_fixed_closed {M Bf Rn Rw Ow : Type}
+theorem take_general_open_fixed_closed
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (base : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (effective : U64)

@@ -64,9 +64,11 @@ open TcpLayerTopDataRunsMem (boardSeqs)
 
 open TcpLayerSackInv (boardOf)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The actual row writer and native report ownership update publish the
 receive and its optional urgent report, given the ordinary post-row invariant. -/
-theorem take_general_go_slice_urgent {M Bf Rn Rw Ow : Type}
+theorem take_general_go_slice_urgent
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

@@ -62,9 +62,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTimeWait
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A full reset queue leaves the segment offered. The observed TIME-WAIT
 tick can promote a delayed acknowledgment while keeping the endpoint history. -/
-theorem finish_timeWait_full_reset_queue {M Bf Rn Rw Ow : Type}
+theorem finish_timeWait_full_reset_queue
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -197,7 +199,7 @@ theorem finish_timeWait_full_reset_queue {M Bf Rn Rw Ow : Type}
     Or.inr ⟨rfl, prepare positive, control, [event], ⟨steppedRel, records⟩, atTime, onTime⟩⟩
 
 /-- A fresh SYN with no send room is left offered while the reset queue is full. -/
-theorem arrive_phase3_timeWait_reset_full {M Bf Rn Rw Ow : Type}
+theorem arrive_phase3_timeWait_reset_full
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

@@ -35,7 +35,9 @@ namespace TcpLayerTopTimersRowUnsent
 
 section Section4A_SentTotal
 
-theorem sent_step6_cold_total {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem sent_step6_cold_total
     (mem : memory.Memory M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) (b : output.Built)
     (now end1 i49 : U64) (self5 : conn.Conn Bf Rn)
     (hcm5 : ColdMaskSound self5)
@@ -87,7 +89,7 @@ theorem sent_step6_cold_total {M Bf Rn Rw Ow : Type}
   · simp only [hmask_nz, Bool.false_eq_true, ↓reduceIte]
     exact ⟨pre6, rfl, hs5_ft, hs5_iss, hs5_una, hs5_id, hs5_ag, hs5_mss⟩
 
-theorem sent_step5_total {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem sent_step5_total {mem : memory.Memory M Bf Rn Rw Ow}
     (row : conn.Conn Bf Rn) (b : output.Built) (syn_fin : U8)
     (idle : Bool) (i1_s5 i2_s5 : U64) (self4 : conn.Conn Bf Rn)
     (hrsh : row.agreed.receive_shift.val ≤ 14)

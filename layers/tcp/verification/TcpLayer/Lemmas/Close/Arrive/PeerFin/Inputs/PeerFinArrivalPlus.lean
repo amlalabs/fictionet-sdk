@@ -128,13 +128,15 @@ namespace TcpLayerTopCloseArrivePeerFinInputs
 
 /-! ## Section 4: `TcpTopInvPlus` (`RowRecords`) peer-`<FIN>` quiet/full arrival producers -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **Quiet peer-`<FIN>` arrival over `TcpTopInvPlus`**:
 automatically extracts `RowRecords` on the bumped row `row0` (via `TcpLayerTopDataArriveQuietInputs`'s
 `tcpTopInvPlus_clock_step`, `tcpTopInvPlus_of_obsEq`, and `recordsInv_of_now_bump`), discharges
 RFC 5961 `challenge` via `TcpLayerTopChallengeWire.challengeCount_of_rowReads`, discharges
 `CrossingOffers` via `RowMatchesInc.crossing_offers`, and routes the `.Go` branch through
 `PeerFinGoPlusStep` (zero `challengeCountOk`, zero `unaIssCrossingOffers`). -/
-theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
+theorem peerFin_arrival_quiet_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -627,7 +629,7 @@ theorem peerFin_arrival_quiet_plus {M Bf Rn Rw Ow : Type}
 /-- **Top-level peer-`<FIN>` arrival over `TcpTopInvPlus`**: combines
 `peerFin_arrival_quiet_plus` on the quiet branch with `onDue` on the due branch
 (zero `challengeCountOk`, zero `unaIssCrossingOffers`). -/
-theorem peerFin_arrival_plus {M Bf Rn Rw Ow : Type}
+theorem peerFin_arrival_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

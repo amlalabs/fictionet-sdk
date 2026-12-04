@@ -44,9 +44,11 @@ open TcpLayerTopDataGeneralGoLog (procInc)
 open TcpLayerSackInv (boardOf)
 open TcpLayerTopFrame (Fld)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The native quiet take writes the pending FIN back to the selected slot.
 The processed receive then extends the host relation and the timed log. -/
-theorem take_general_go_pending_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem take_general_go_pending_fin {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {below : Bl} {at_ : Usize} {c final : conn.Conn Bf Rn}

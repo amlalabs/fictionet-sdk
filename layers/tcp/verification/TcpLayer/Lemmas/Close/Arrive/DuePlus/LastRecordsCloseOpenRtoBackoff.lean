@@ -110,7 +110,9 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveDuePlus
 
-theorem runPre_of_slotInv {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem runPre_of_slotInv
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -134,7 +136,7 @@ theorem runPre_of_slotInv {M Bf Rn Rw Ow : Type}
       rto_hi := a20
       idle_exact := ⟨e1, fun hoff => ⟨(e3 hoff).1, (e3 hoff).2.1⟩, e4⟩ }
 
-private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
+private theorem rto_backoff_extra_fields
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -211,7 +213,7 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
 
 /-- **`RowRecords` across an ordinary RTO backoff on any `IsCloseOrOpenState` row.**
 Covers both open-window timeout and zero-window-probe timeout with no `recovery ≠ .Fast` guard. -/
-theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
+theorem rowRecords_close_open_rto_backoff
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -470,7 +472,7 @@ theorem rowRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
   exact ⟨hRec1, hReads1, hPath1, hSack1⟩
 
 /-- **`LastRecords` across an ordinary RTO backoff on any `IsCloseOrOpenState` row.** -/
-theorem lastRecords_close_open_rto_backoff {M Bf Rn Rw Ow : Type}
+theorem lastRecords_close_open_rto_backoff
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

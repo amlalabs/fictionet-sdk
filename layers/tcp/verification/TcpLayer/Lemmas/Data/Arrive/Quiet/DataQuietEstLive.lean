@@ -175,9 +175,11 @@ theorem arrive_open_with_open_data_reduce_and_total {M B E Rw Ow : Type}
 
 /-! ## Section 4: Unified quiet `Tcp.take_general` step & `dataQuietEst` / `dataQuietOther` -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Unified quiet `Tcp.take_general` step for any `IsOpenDataState` row
 (`Established`, `FinWait1`, `FinWait2`, `CloseWait`) with `FIN = false`. -/
-theorem dataQuiet_open_step {M Bf Rn Rw Ow : Type}
+theorem dataQuiet_open_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

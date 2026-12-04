@@ -58,11 +58,13 @@ namespace TcpLayerTopDataArriveRfcCore
 open TcpLayerAcceptable (lifted dist)
 open TcpLayerArrive (ofNat32 ok_inj le32_nat lt32_nat)
 
+variable {M Bf Rn Rw Ow : Type}
+
 set_option maxHeartbeats 600000 in
 /-- Master `TcpTopRel` + `At` + `OnTime` preservation for any non-`.process`,
 non-ending arrival (`IsNonProcessReply`: `.replyAck` or `.dropSilent`) on an
 open data row `at_`, updating only `s.clock` and slot `at_` to `row'`. -/
-theorem arrive_nonProcess_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
+theorem arrive_nonProcess_step_rel_of_tcb
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

@@ -101,13 +101,15 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentZeroMssAbort
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A quiet SYN-SENT row whose SYN was sent takes a `<SYN,ACK>` with an acceptable
 ACK that leaves no send room: RFC 9293 §3.10.7.3 with `noSendRoom` (§3.7.1).
 `<SEQ=SEG.ACK><CTL=RST>` is queued and the row is reset; the record's log gains
 the segment and the reset (`connRstOwe`), then the abort in response to the
 segment (`.wire (.closed t .abort)`, `synSentNoRoomAbort`) and its `.aborted`
 report. `hpath`: the row's path MSS leaves room past the Timestamps option. -/
-theorem arrive_synSent_zeroMss_synAck {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_zeroMss_synAck
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

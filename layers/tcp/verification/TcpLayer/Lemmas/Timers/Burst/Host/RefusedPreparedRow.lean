@@ -323,9 +323,11 @@ theorem tick_preserves_ft_wf {B E : Type}
       exact ⟨⟨hwf_now.ka_ms_ok, hwf_now.ut_ms_ok, hwf_now.idle_off_iff, hwf_now.idle_off_ka,
         hwf_now.closed_wake, hwf_now.listen_wake, hwf_now.reopen_tw, hwf_now.idle_exact, hwf_now.ft, hi_le, hwf_now.rto_cap⟩, le_refl _⟩
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A resized refusal keeps the send and retransmit state available for a retry.
 A terminal refusal runs the same logical send bookkeeping as before. -/
-private theorem too_large_prepared_row {M Bf Rn Rw Ow : Type}
+private theorem too_large_prepared_row
     {mem : memory.Memory M Bf Rn Rw Ow}
     (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     {s after : Tcp M Bf Rn Rw Ow} {i len : Usize} {old : conn.Conn Bf Rn} {now : U64} {pmtu : U32}
@@ -418,7 +420,7 @@ private theorem too_large_prepared_row {M Bf Rn Rw Ow : Type}
       occupied tail
 
 /-- Refusal on a selected row is the too-large check against the row family's link MTU. -/
-theorem refused_prepared_row {M Bf Rn Rw Ow : Type}
+theorem refused_prepared_row
     {mem : memory.Memory M Bf Rn Rw Ow}
     (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     {s after : Tcp M Bf Rn Rw Ow} {i len : Usize} {old : conn.Conn Bf Rn} {now : U64}

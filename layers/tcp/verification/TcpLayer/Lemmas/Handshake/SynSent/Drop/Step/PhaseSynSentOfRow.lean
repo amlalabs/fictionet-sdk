@@ -64,7 +64,9 @@ def SynSentDropGuard {Bf Rn : Type} (row : conn.Conn Bf Rn)
     seq.lift_seq row.send.una wireAck = ok ack →
     ((ack <= row.send.iss) || (ack > row.send.max)) = ((flags &&& arrive.RST) != 0#u8))
 
-theorem no_opening_reset_of_flags {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem no_opening_reset_of_flags
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (i : Usize) (sg : arrive.Seg) (mss : Option U16)
     (flags : ((sg.flags &&& arrive.SYN) != 0#u8) = false ∨
@@ -81,7 +83,7 @@ theorem no_opening_reset_of_flags {M Bf Rn Rw Ow : Type}
 
 /-- The native quiet tick and second row lookup shared by the drops and the
 queued reset reply. -/
-theorem take_general_synSent_quiet_front_of_lookup {M Bf Rn Rw Ow : Type}
+theorem take_general_synSent_quiet_front_of_lookup
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
@@ -166,7 +168,7 @@ theorem take_general_synSent_quiet_front_of_lookup {M Bf Rn Rw Ow : Type}
   · intro j other
     rw [eread, ite_eq_right other]
 
-theorem take_general_synSent_quiet_front {M Bf Rn Rw Ow : Type}
+theorem take_general_synSent_quiet_front
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
@@ -214,7 +216,7 @@ theorem take_general_synSent_quiet_front {M Bf Rn Rw Ow : Type}
 
 /-- The selected SYN-SENT row advances through the native quiet tick and
 returns a row without adding a reset reply. -/
-private theorem take_general_synSent_quiet_none_of_arrival {M Bf Rn Rw Ow : Type}
+private theorem take_general_synSent_quiet_none_of_arrival
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
@@ -280,7 +282,7 @@ private theorem take_general_synSent_quiet_none_of_arrival {M Bf Rn Rw Ow : Type
   exact other j ne
 
 /-- A quiet receive leaves a sent SYN-SENT row selected without adding a reset. -/
-theorem take_general_synSent_quiet_none {M Bf Rn Rw Ow : Type}
+theorem take_general_synSent_quiet_none
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
@@ -357,7 +359,7 @@ private theorem arrive_row_with_synSent_no_opening {B E : Type}
 /-- The actual selected SYN-SENT writer drops the segment selected by
 the native SYN, ACK, and RST branches. The native quiet tick sets the row clock to
 the effective host clock before the receive. -/
-theorem take_general_synSent_drop_quiet {M Bf Rn Rw Ow : Type}
+theorem take_general_synSent_drop_quiet
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
@@ -449,7 +451,7 @@ theorem take_general_synSent_drop_quiet {M Bf Rn Rw Ow : Type}
   simpa only [reports, ← Bool.or_assoc, Bool.or_self] using took
 
 /-- Compatibility for the quiet drop after the local SYN was sent. -/
-theorem take_general_synSent_drop {M Bf Rn Rw Ow : Type}
+theorem take_general_synSent_drop
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
@@ -488,7 +490,7 @@ theorem take_general_synSent_drop {M Bf Rn Rw Ow : Type}
 
 /-- An invalid ACK requiring a reset with room in the ring writes the stepped
 SYN-SENT row and appends the reset with the decoded echo and native marks. -/
-theorem take_general_synSent_ack_reply_reset {M Bf Rn Rw Ow : Type}
+theorem take_general_synSent_ack_reply_reset
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
@@ -633,7 +635,7 @@ theorem take_general_synSent_ack_reply_reset {M Bf Rn Rw Ow : Type}
   rw [finalRows, ite_eq_right ne]
   exact other j ne
 
-theorem take_general_synSent_reply_reset {M Bf Rn Rw Ow : Type}
+theorem take_general_synSent_reply_reset
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)

@@ -144,6 +144,8 @@ theorem finalRow_of (lw : PoolProofs.Lawful iR iM) {row c1 c' : conn.Conn B E} {
 
 end native
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `ProcRowOk` of the final row of the SYN-RECEIVED marked crossing arm (the
 second conjunct of `SynRecvCrossingStepOk`), against the record's last log
 with the crossing decision appended, read under `a'`.
@@ -161,7 +163,7 @@ Inputs beyond the arm's premises:
 * `hmay`: the SYN,ACK does not make ECN marking allowed where it was not;
 * `hquiet`: the awaited row owes no ECN-Echo and its log has sent no ECT
   (read where a non-ECN-setup SYN,ACK turns ECN off). -/
-theorem synRecvCrossing_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecvCrossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {srcA dstA : fictionet_core.addresses.Address}

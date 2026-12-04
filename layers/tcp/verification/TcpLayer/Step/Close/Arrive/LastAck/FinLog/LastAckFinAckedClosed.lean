@@ -109,7 +109,9 @@ private theorem decodedArrival_unique {b : Bl}
   obtain rfl := Result.ok_injective hs2
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-theorem lastAck_finAckedLog {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem lastAck_finAckedLog
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -353,7 +355,7 @@ internally** (RFC 9293 §3.10.7.4, fifth check, LAST-ACK STATE): wraps
 `TcpLayerTopCloseArriveClosingLastAck.lastAck_close_take_general_ticked`
 and `lastAck_finAckedLog`, removing the external `log` premise of
 `TcpLayerTopCloseArriveClosingLastAck.lastAck_fin_acked`. -/
-theorem lastAck_fin_acked_closed {M Bf Rn Rw Ow : Type}
+theorem lastAck_fin_acked_closed
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

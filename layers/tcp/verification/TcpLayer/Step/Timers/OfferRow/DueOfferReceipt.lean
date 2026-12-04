@@ -60,7 +60,7 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-- Receipt for the idle-restart congestion reduction step (`restart_after_idle = ok (true, restarted)`
 → `plan_row = ok (PLAN_AGAIN, restarted, built)`), parameterized cleanly pending the RFC
 `CongestionStepOk` ruling after IPv4 Source Quench. -/
-def IdleRestartReceipt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def IdleRestartReceipt (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row restarted : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
@@ -96,7 +96,7 @@ def IdleRestartReceipt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
 
 /-- Receipt for the due non-deferred branch of `Tcp.offer` before `offerTail`,
 discharged directly by `TcpLayerTopTimersTickRtoOk.offer_due_records`. -/
-def DueOfferReceipt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def DueOfferReceipt (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw} (now : U64),

@@ -160,7 +160,9 @@ private theorem matches_peer_open_iff {Bf Rn : Type}
             rw [hre] at hn; cases hn
             simp at haddr
 
-private theorem find_for_loop_some_open {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem find_for_loop_some_open
     (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (count : Usize)
     (at_ : Usize) (row : conn.Conn Bf Rn) (ends : conn.Ends)
@@ -231,7 +233,7 @@ private theorem find_for_loop_some_open {M Bf Rn Rw Ow : Type}
         exact absurd heq (hne_l (fun hc => by subst hc; exact Nat.lt_irrefl _ hl))
       · simp only [hl, ↓reduceIte] at hloop; cases ok_inj hloop
 
-theorem find_for_some_open_ends {M Bf Rn Rw Ow : Type}
+theorem find_for_some_open_ends
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
     (at_ : Usize) (row : conn.Conn Bf Rn)
@@ -520,7 +522,7 @@ theorem fast_hdr_total_holds (net : fictionet_proto_tcp.segment.Network) (bytes 
     (CodecMeaning.foldCarries_congr hmod_all (by omega)))
   rw [hsum] at ht; rw [ok_inj ht]; exact hth
 
-theorem tcpTopRel_clock_step_offered {M Bf Rn Rw Ow : Type}
+theorem tcpTopRel_clock_step_offered
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -537,7 +539,7 @@ theorem tcpTopRel_clock_step_offered {M Bf Rn Rw Ow : Type}
 
 /-! ## `controlOnly` for `Arrived.Untaken` on an open data row -/
 
-theorem controlOnly_of_row_would_owe_reset {M Bf Rn Rw Ow : Type}
+theorem controlOnly_of_row_would_owe_reset
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}

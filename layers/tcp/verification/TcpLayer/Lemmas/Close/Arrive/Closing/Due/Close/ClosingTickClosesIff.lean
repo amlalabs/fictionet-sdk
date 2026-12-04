@@ -83,9 +83,11 @@ def ClosingTickCloses {B E : Type} (row : conn.Conn B E) (eff : U64) : Prop :=
       row.send.una.val < row.send.max.val ∧ R2Hit row eff) ∨
    (ClosingDeferredDue row eff ∧ R2Hit row eff))
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- On any related `LAST-ACK` slot, our FIN has been emitted and is not yet
 acknowledged (`lastAck_fin_position`), so `SND.UNA < SND.MAX` holds. -/
-theorem lastAck_una_lt_max {M Bf Rn Rw Ow : Type}
+theorem lastAck_una_lt_max
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -111,7 +113,7 @@ theorem lastAck_una_lt_max {M Bf Rn Rw Ow : Type}
 /-- Every `idle_due` close (`user_timeout_at` reached or `idleUtAtFar`) on a
 related slot satisfies either `SND.UNA < SND.MAX` or both user-timeout and
 keep-alive configured. -/
-theorem idle_close_control_guard {M Bf Rn Rw Ow : Type}
+theorem idle_close_control_guard
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -138,7 +140,7 @@ on the pre-arrival log whenever the row's current incarnation has an RTO
 position (`earliestRtoPosition ... .isSome = true`, covering both wire-outstanding
 data/FIN and a lower-layer-deferred first send) or has both user-timeout and
 keep-alive configured. -/
-theorem closing_due_controlOnly_of_log {M Bf Rn Rw Ow : Type}
+theorem closing_due_controlOnly_of_log
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -239,7 +241,7 @@ theorem closing_due_controlOnly_of_log {M Bf Rn Rw Ow : Type}
 /-- A non-reset segment targeting a `CLOSING` or `LAST-ACK` row is `controlOnly`
 on the pre-arrival log whenever `SND.UNA < SND.MAX` or both user-timeout and
 keep-alive are configured. -/
-theorem closing_due_controlOnly {M Bf Rn Rw Ow : Type}
+theorem closing_due_controlOnly
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -321,7 +323,7 @@ private theorem retransmit_timeout_not_r2_state {Bf Rn : Type}
 
 /-- Exact bidirectional characterization of when `Tcp.tick_row_for_take` closes
 a related `CLOSING` or `LAST-ACK` row (`closed = true ↔ ClosingTickCloses row eff`). -/
-theorem closing_tick_closes_iff {M Bf Rn Rw Ow : Type}
+theorem closing_tick_closes_iff
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

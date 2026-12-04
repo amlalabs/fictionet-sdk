@@ -49,9 +49,11 @@ namespace TcpLayerTopHandshakeListenBackpressure
 
 open TcpLayerArrive (ok_inj)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The new native reset guard justifies backpressure only for the listener
 selected by the RFC dispatch and with the offer read from that record. -/
-theorem listener_syn_reset_controlOnly {M Bf Rn Rw Ow Message Secret : Type}
+theorem listener_syn_reset_controlOnly {Message Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (CallsEv Message)} {cs : Nat → List (Inc Message)}
     (mem : memory.Memory M Bf Rn Rw Ow) (host : Tcp M Bf Rn Rw Ow)
@@ -87,7 +89,7 @@ theorem listener_syn_reset_controlOnly {M Bf Rn Rw Ow Message Secret : Type}
   | some m =>
     exact ⟨m, rfl, by simpa [mss, Option.any] using enabled.2⟩
 
-private theorem listener_would_reset {M Bf Rn Rw Ow : Type}
+private theorem listener_would_reset
     (mem : memory.Memory M Bf Rn Rw Ow) (host : Tcp M Bf Rn Rw Ow)
     (slot : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg)
     (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row host.rows slot = ok (some row))
@@ -100,7 +102,7 @@ private theorem listener_would_reset {M Bf Rn Rw Ow : Type}
 
 /-- A LISTEN row that needs to send a reset and has a full reset ring keeps
 the transport offer blocked. The row clock still advances before refusal. -/
-theorem arrive_listen_reset_full_of_guard_with {M Bf Rn Rw Ow : Type}
+theorem arrive_listen_reset_full_of_guard_with
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
@@ -282,7 +284,7 @@ theorem arrive_listen_reset_full_of_guard_with {M Bf Rn Rw Ow : Type}
     timing, onTime⟩⟩
 
 
-theorem arrive_listen_reset_full_of_guard {M Bf Rn Rw Ow : Type}
+theorem arrive_listen_reset_full_of_guard
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
@@ -322,7 +324,7 @@ theorem arrive_listen_reset_full_of_guard {M Bf Rn Rw Ow : Type}
 #print axioms arrive_listen_reset_full_of_guard_with
 
 /-- The ordinary LISTEN ACK leaves the offer blocked when its reset ring is full. -/
-theorem arrive_listen_reset_full {M Bf Rn Rw Ow : Type}
+theorem arrive_listen_reset_full
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}

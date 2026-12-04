@@ -99,9 +99,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveQuietInputs
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Advancing the host clock to `max now s.clock` with `.clockTick` preserves
 `TcpTopInvPlus`. -/
-theorem tcpTopInvPlus_clock_step {M Bf Rn Rw Ow : Type}
+theorem tcpTopInvPlus_clock_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)

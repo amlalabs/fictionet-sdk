@@ -43,7 +43,9 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveReopen
 
-theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem arrive_phase3_reopen
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -68,7 +70,7 @@ theorem arrive_phase3_reopen {M Bf Rn Rw Ow : Type}
 
 /-- Dispatch a live TIME-WAIT arrival using the actual decoded reopen eligibility,
 SYN freshness, and effective MSS for that datagram. -/
-theorem arrive_phase3_reopen_or_stay {M Bf Rn Rw Ow : Type}
+theorem arrive_phase3_reopen_or_stay
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

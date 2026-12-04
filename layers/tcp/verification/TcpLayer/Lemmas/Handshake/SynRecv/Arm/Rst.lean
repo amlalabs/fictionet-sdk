@@ -78,15 +78,17 @@ namespace TcpLayerTopHandshakeSynRecvArmRst
 
 open TcpLayerArrive (ok_inj)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `take_with_ce` is `take_general` with CE when the mark came, else `take`. -/
-theorem take_with_ce_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem take_with_ce_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now : U64) :
     Tcp.take_with_ce mem s net bytes sy ce now =
       if ce then Tcp.take_with_ce mem s net bytes sy true now else Tcp.take mem s net bytes sy now := by
   cases ce <;> simp [Tcp.take_with_ce]
 
-theorem arrive_replyRst_synRecv_arm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_replyRst_synRecv_arm {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}

@@ -56,9 +56,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvCrossingRow
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `ProcRowOk` of the row the crossing SYN,ACK leaves on the SYN-RECEIVED row
 `row` of slot `at_`, given that row's match against the record after it. -/
-theorem finalRow_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}

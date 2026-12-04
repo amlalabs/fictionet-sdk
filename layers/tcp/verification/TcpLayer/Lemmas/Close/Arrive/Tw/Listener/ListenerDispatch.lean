@@ -51,11 +51,13 @@ timeout is the starting point. The cases are a reset owed for an ACK, an
 accepted SYN, and the reset for a SYN whose MSS leaves no room.
 -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The listener selected by `find_for` is the one the host dispatches the
 arrival to, and it listens on the segment's destination port. (The same facts
 as `TcpLayerTopHandshakeArrivalRoute.selected_listener_dispatch`, whose module
 does not build on this base.) -/
-theorem listener_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listener_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {index : Usize} {row : conn.Conn Bf Rn}
@@ -164,7 +166,7 @@ theorem listener_row_reads {B E : Type}
     show row.incarnation.state = .Listen from listens, readEnds]
 
 /-- Compose the timeout burst with the listener's own record. -/
-theorem finish_after_listener {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem finish_after_listener {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s final : Tcp M Bf Rn Rw Ow} {l events suffix : List (CallsEv Msg)} {h : List LayerEv}
     (now clock : U64) (b : Bl)
@@ -193,7 +195,7 @@ theorem finish_after_listener {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
 
 /-- Every row's Timestamp offer setting is the latest one in its log (the
 `settings_reads` row clause). -/
-def OfferTimestampsRead {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+def OfferTimestampsRead {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) : Prop :=
   ∀ (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
     RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc →

@@ -44,7 +44,9 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersQuiet
 
-private theorem timeWait_buf_zero_of_rel {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem timeWait_buf_zero_of_rel
     {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -64,7 +66,7 @@ private theorem timeWait_buf_zero_of_rel {M Bf Rn Rw Ow : Type}
   exact (TcpLayerTopCloseArriveCommon.timeWait_send_clean
     reads rows notBefore active htw).2.2.1
 
-theorem quietRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem quietRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hRel : TcpTopRel mem laws config key s l h)

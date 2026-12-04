@@ -175,10 +175,12 @@ theorem crossing_run_ecn (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
 
 end native
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `TcpLayerTopHandshakeSynRecvCrossingRowStep.synRecvCrossing_procRowOk`
 with its ECN-Echo premise read from the arm's run of
 `arrive_open_general_with` (`crossing_run_ecn`). -/
-theorem synRecvCrossing_procRowOk_of_run {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecvCrossing_procRowOk_of_run {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {srcA dstA : fictionet_core.addresses.Address}

@@ -67,7 +67,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- **Carried drop / ACK on a sent row**: `synRecv_arm_nonProc` through
 `synRecv_nonProcess_step_plus`, the row's challenge and ECN-Echo state by `nonProcExtra_of_sr_run`. -/
-theorem synRecv_arm_nonProc_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}

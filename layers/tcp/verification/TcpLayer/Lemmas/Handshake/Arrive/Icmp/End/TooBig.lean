@@ -102,13 +102,14 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeArriveIcmpEnd
 open TcpLayerScoreboard (ok_inj)
 
+variable {M Bf Rn Rw Ow : Type}
+
 set_option maxHeartbeats 600000 in
 /-- The ICMP Packet Too Big branch of `arrive_icmp_records` for an MTU at or above the
 floor: the clock step selects the row's path, and the native path-MTU cut (or its
 absence) gives the records step. Split out of `arrive_icmp_records`, which sits at its
 heartbeat limit; its hypotheses are the facts that proof has at this branch. -/
-theorem arrive_icmp_too_big_records
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))

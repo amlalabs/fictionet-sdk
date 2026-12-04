@@ -533,12 +533,14 @@ theorem arrive_syn_sent_synAck_run {B E : Type}
 
 /-! ## The host step for a bare `<SYN,ACK>` -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The host's `take_general` for a quiet SYN-SENT row with a sent SYN and a
 `<SYN,ACK>` with an acceptable ACK, no RST, a nonzero effective send MSS, and
 no URG, text or FIN: the row `arrive_syn_sent` returns (in ESTABLISHED, by
 `arrive_syn_sent_synAck_steps` and `synAck_offered_facts`) is written back
 with no reply. -/
-theorem take_general_synSent_synAck_bare {M Bf Rn Rw Ow : Type}
+theorem take_general_synSent_synAck_bare
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst)

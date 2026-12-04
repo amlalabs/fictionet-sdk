@@ -54,9 +54,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseTwStay
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The row facts `TwStayOpen` needs that the invariant does not carry yet, for every
 selected TIME-WAIT row and its history. -/
-structure TwRowFacts {M Bf Rn Rw Ow : Type}
+structure TwRowFacts
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (b : Bl) : Prop where
@@ -65,10 +67,12 @@ structure TwRowFacts {M Bf Rn Rw Ow : Type}
   ecn_off_quiet : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
     row.state = .TimeWait → row.agreed.ecn = conn.Ecn.Off → row.ecn.ece_owed = false
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A CE mark the log does not honor turns no ECN-Echo on: the row's ECN-Echo after
 the arrival is its old one, which `ecn_sync` ties to the log, unless a processed CWR
 cleared it. -/
-theorem ce_ignored_of_stay {M Bf Rn Rw Ow : Type}
+theorem ce_ignored_of_stay
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row after : conn.Conn Bf Rn} {inc : Inc Msg} {clock : U64} {rx : Rx}
@@ -97,7 +101,7 @@ theorem ce_ignored_of_stay {M Bf Rn Rw Ow : Type}
 
 /-- The `time_wait_stay` field of `CloseArrivalInputs`, from the stay summary, the row's
 invariant and the two row facts. -/
-theorem time_wait_stay {M Bf Rn Rw Ow : Type}
+theorem time_wait_stay
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64} {b : Bl}

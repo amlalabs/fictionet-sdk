@@ -224,9 +224,11 @@ end ConcreteWitnessHelpers
 
 section TickRecordSection
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **Guarded `SynRetryMatches` discharge:** once `HasFourTuple r.state ∧ r.send.una.val < r.send.max.val`
 holds on `RtoR2Hit`, `SynRetryMatches` follows unconditionally from `RowsInvPlus`. -/
-theorem synRetryMatches_of_rowsInvPlus_rtoR2Hit {M Bf Rn Rw Ow : Type}
+theorem synRetryMatches_of_rowsInvPlus_rtoR2Hit
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -359,12 +361,14 @@ theorem rtoR2Hit_unguarded_idle_counterexample :
   · simp [rtoStallSince, zeroWindowRegime, rtoProbeSince, ordinaryRtoStallSince,
       deferredRtoOrigin, stalledSince, probeTransmissions, prefixes, prefixesAux]
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **`R2RetryMatches` independence across unrestricted `l'`:**
 `RowMatchesInc` and `RtoR2Hit` do not read `retrans.retransmissions` beyond `> R1`, so for
 any row with `4#u8 ≤ r.retrans.retransmissions`, shifting `retrans.retransmissions` between
 `4#u8` and `5#u8` preserves `RowMatchesInc` (and `RtoR2Hit`) while making at least one fail
 `R2RetryMatches`. -/
-theorem r2RetryMatches_not_implied_by_rowMatchesInc {M Bf Rn Rw Ow : Type}
+theorem r2RetryMatches_not_implied_by_rowMatchesInc
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     {l : List (CallsEv Msg)} {i : Usize}
     {r : conn.Conn Bf Rn} {inc : Inc Msg} {clk : U64}

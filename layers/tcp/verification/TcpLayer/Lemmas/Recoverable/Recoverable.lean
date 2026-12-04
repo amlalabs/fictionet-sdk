@@ -116,12 +116,13 @@ theorem unmatchedIcmpOk_of_recoverable
   rw [history] at finding
   exact finding reads
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **Master Shared Finisher (`recoverable_of_rel_at`):**
 Every `TcpTopRel` state with `s.clock.val ≤ t`, `AckDeadlinesOkCalls` on all incarnations,
 `FinishedAckOkCalls` on all closed incarnations, `no_abort_call` on live incarnations,
 and no missed `needsAck` deadline by `t` on any active row is `Recoverable l t`! -/
-theorem recoverable_of_rel_at
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
     (hClk : ClockInv mem laws config.receive_bytes key s l)

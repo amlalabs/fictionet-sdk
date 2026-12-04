@@ -60,9 +60,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentFolded
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Backpressure on an invalid ACK that needs a reset leaves the packet offered
 and advances both the host and selected SYN-SENT row clocks. -/
-theorem arrive_synSent_full_reset_with {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_full_reset_with
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -248,7 +250,7 @@ theorem arrive_synSent_full_reset_with {M Bf Rn Rw Ow : Type}
       selected, rowLe, fun j other => (update.other j other).trans (startRows j), update.at_row⟩,
     timing, onTime⟩⟩
 
-theorem arrive_synSent_full_reset {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_full_reset
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -279,7 +281,7 @@ theorem arrive_synSent_full_reset {M Bf Rn Rw Ow : Type}
 
 #print axioms arrive_synSent_full_reset_with
 
-private theorem quiet_synSent_partition {M Bf Rn Rw Ow : Type}
+private theorem quiet_synSent_partition
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn}
     {time : Nat} {flags : U8} {wireAck : U32}
@@ -331,7 +333,7 @@ private theorem quiet_synSent_partition {M Bf Rn Rw Ow : Type}
     · exact withoutReset (Bool.eq_false_iff.mpr rstSet) (fun ackFlag => False.elim (ackSet ackFlag))
 
 /-- SYN-SENT arrivals with an unsent SYN, due work, or a peer SYN to process. -/
-def SynSentRemainder {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentRemainder (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) : Prop :=
   ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -357,7 +359,7 @@ def SynSentRemainder {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-- Select the checked SYN-SENT nonprocessing branch from the dispatcher inputs and pass the
 complement, with the same source equations, to the other SYN-SENT leaves, using a host-local
 `stampsOff` proof on the current state `s`. -/
-theorem connected_synSent_of_remainder_stamps {M Bf Rn Rw Ow : Type}
+theorem connected_synSent_of_remainder_stamps
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -431,7 +433,7 @@ theorem connected_synSent_of_remainder_stamps {M Bf Rn Rw Ow : Type}
 /-- Select the checked SYN-SENT nonprocessing branch from the dispatcher inputs and pass the
 complement, with the same source equations, to the other SYN-SENT leaves. The conclusion is
 `TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival ... .SynSent`, unfolded. -/
-theorem connected_synSent_of_remainder {M Bf Rn Rw Ow : Type}
+theorem connected_synSent_of_remainder
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}

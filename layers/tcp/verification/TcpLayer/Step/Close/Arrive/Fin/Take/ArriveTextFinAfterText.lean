@@ -46,10 +46,12 @@ open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
 open TcpLayerTopHandshakeTakeRow (TakeOut)
 open TcpLayerArrive (ok_inj)
 open TcpLayerAcceptable (ok_of_spec)
+variable {M Bf Rn Rw Ow : Type}
+
 open TcpProtoSpec TcpLayerTopDataRing TcpLayerSackInv in
 /-- When the selected advancing ACK reaches a backed-FIN receive, the
 native host writes back the exact row selected by the capped text. -/
-theorem take_general_advancing_ack_backed_fin {M Bf Rn Rw Ow : Type}
+theorem take_general_advancing_ack_backed_fin
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     {s s2 : Tcp M Bf Rn Rw Ow} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {sy : Syns} {ce : Bool} {now now1 : U64}

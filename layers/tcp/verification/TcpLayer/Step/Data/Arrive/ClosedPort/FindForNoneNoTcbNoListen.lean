@@ -66,7 +66,9 @@ theorem owedItemMatches_of_closed_reply (o : Owed) (arr : Arriving)
       simp only [hnet, TcpSegmentRfc.netOf] at h
       exact h
 
-theorem hostQueueInv_snoc_closedOwe {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem hostQueueInv_snoc_closedOwe
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hq : HostQueueInv mem laws s l)
@@ -141,7 +143,7 @@ theorem hostQueueInv_snoc_closedOwe {M Bf Rn Rw Ow : Type}
   · intro i row e0 sq tos hop tsp tsv tse h1 h2
     exact hab2 i row e0 sq tos hop tsp tsv tse ((hslot_eq i row).mp h1) h2
 
-theorem find_for_none_no_tcb_no_listen {M Bf Rn Rw Ow : Type}
+theorem find_for_none_no_tcb_no_listen
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

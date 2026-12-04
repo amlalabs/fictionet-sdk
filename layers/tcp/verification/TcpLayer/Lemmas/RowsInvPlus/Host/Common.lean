@@ -102,7 +102,7 @@ section Common
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem slotSome_row {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem slotSome_row {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {i : Usize} {row : conn.Conn Bf Rn}
     (h : SlotSome mem s i row) :
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row) := by

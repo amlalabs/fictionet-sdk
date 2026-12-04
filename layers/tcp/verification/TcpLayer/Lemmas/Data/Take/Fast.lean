@@ -81,8 +81,10 @@ open TcpLayerAcceptable (ok_of_spec)
 open TcpLayerTopDataTakeFastHost
 open TcpLayerTopHandshakeDiscardedHelpers (be32_mod)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A host with a row written back as it was reads the same. -/
-theorem obs_back {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem obs_back (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s1.rows at_ = ok (some row, back)) :
@@ -100,7 +102,7 @@ theorem obs_back {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (law
 /-- The host the fast branch writes reads as the host `take_general` writes:
 the same row in the slot, the other slots kept, and the host already owes the
 reports and the negative advice `take_general` adds. -/
-theorem obs_accept {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem obs_accept (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row X : conn.Conn Bf Rn)
     (back : Option (conn.Conn Bf Rn) → Rw) (rows2 : Rw)
     (hmut : mem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut s1.rows at_ = ok (some row, back))
@@ -130,7 +132,7 @@ theorem obs_accept {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (l
     · subst hj; simp [hrow2]
     · simp only [hj, ↓reduceIte]; exact (hother2 j hj).symm
 
-theorem take_route {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
@@ -543,7 +545,7 @@ theorem take_route {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `GeneralTake` for a transport datagram whose octets `decode_received`
 accepts: with CE `take_with_ce` runs `take_general`; without it, `take_route`. -/
-theorem generalTake_of_decoded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem generalTake_of_decoded {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
@@ -565,7 +567,7 @@ theorem generalTake_of_decoded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
 
 /-- Decoded arrivals targeting a live row have the general route from the
 host relation, including the folded-checksum path for non-CE datagrams. -/
-theorem generalTake_of_targetsRow {M Bf Rn Rw Ow : Type}
+theorem generalTake_of_targetsRow
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

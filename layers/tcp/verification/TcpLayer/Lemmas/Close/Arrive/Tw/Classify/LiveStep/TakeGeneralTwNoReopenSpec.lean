@@ -315,7 +315,9 @@ theorem heard_tw_go {B E : Type}
       · exact absurd h' hid
     exact ⟨c', h, Or.inl ⟨hid', hoff hid'⟩⟩
 
-private theorem tick_row_for_take_timeWait_live_step {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem tick_row_for_take_timeWait_live_step
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn) (now1 : U64)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
@@ -448,7 +450,7 @@ private theorem tx_tos_rst_spec {B E : Type}
       unfold arrive.SYN arrive.RST; decide
     simp [bind_ok, lift, hbit]
 
-theorem take_general_tw_no_reopen_spec {M Bf Rn Rw Ow : Type}
+theorem take_general_tw_no_reopen_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (rows' : Rw) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now1 : U64)

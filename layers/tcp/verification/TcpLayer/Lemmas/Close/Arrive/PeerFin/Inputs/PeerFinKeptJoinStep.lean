@@ -131,13 +131,15 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **Duplicate `<FIN>` on a `CloseWait` row (`c.recv.fin = true`) past the ACK check**:
 discharges `c'.state = .CloseWait`, `c'.recv = c.recv`, `c'.reports = c.reports`,
 `c'.recv_buffer = c.recv_buffer`, `c'.early = c.early`, `FinTailKeep c2 c'`,
 all 7 host fields of `PeerFinGoInputs`, `ReceiveQueueOk` with `q = []`, `CrossingAckCompatible`,
 `receiveState_finDone_snoc_received`, `optUrg = none` reports clause, and
 `c'.ack_owed = true ∧ c'.owes = true` (accepted or through the zero-window allowance). -/
-theorem peerFin_closeWait_dup_step {M Bf Rn Rw Ow : Type}
+theorem peerFin_closeWait_dup_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

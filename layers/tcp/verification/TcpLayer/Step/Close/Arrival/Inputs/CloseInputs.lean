@@ -110,9 +110,11 @@ private theorem rst_cases (b : Bl) :
     rw [← seg_rst_same decode segment decode' segment']
     exact Bool.eq_true_of_not_eq_false set
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A TIME-WAIT arrival past its deadline: the actual timeout, then the CLOSED
 port path, the consumed reset or the offered segment, or a listener. -/
-theorem time_wait_due {M Bf Rn Rw Ow : Type}
+theorem time_wait_due
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -158,7 +160,7 @@ theorem time_wait_due {M Bf Rn Rw Ow : Type}
 /-- The fields of `CloseArrivalInputs` with no producer yet, and the listener
 continuation of `time_wait_due`. Each other field has the type of the field of
 the same name. -/
-structure CloseArrivalLeaves {M Bf Rn Rw Ow : Type}
+structure CloseArrivalLeaves
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
@@ -198,7 +200,7 @@ structure CloseArrivalLeaves {M Bf Rn Rw Ow : Type}
 
 /-- `CloseArrivalInputs` from the checked `prepare_owed` and `time_wait_due`
 and the remaining leaves. -/
-theorem close_arrival_inputs {M Bf Rn Rw Ow : Type}
+theorem close_arrival_inputs
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -222,7 +224,7 @@ theorem close_arrival_inputs {M Bf Rn Rw Ow : Type}
   peer_fin := leaves.peer_fin
 
 /-- `TcpLayerTopPhases.CloseInputs` from the remaining leaves. -/
-theorem close_inputs {M Bf Rn Rw Ow : Type}
+theorem close_inputs
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     (total : PrepareTotal mem laws config key)

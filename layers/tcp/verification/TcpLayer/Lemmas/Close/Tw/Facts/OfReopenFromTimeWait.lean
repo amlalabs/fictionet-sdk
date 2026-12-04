@@ -41,9 +41,11 @@ namespace TcpLayerTopCloseTwFacts
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Build `TcpLayerTopCloseTwStay.TwRowFacts` directly from `HostTwFacts` on the
 selected TIME-WAIT row. -/
-theorem twRowFacts_of_hostTwFacts {M Bf Rn Rw Ow : Type}
+theorem twRowFacts_of_hostTwFacts
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {b : Bl}
@@ -58,7 +60,7 @@ theorem twRowFacts_of_hostTwFacts {M Bf Rn Rw Ow : Type}
 
 /-- Build `TcpLayerTopCloseTwStay.TwRowFacts` directly from `RowReads` on the
 selected TIME-WAIT row. -/
-theorem twRowFacts_of_rowReads {M Bf Rn Rw Ow : Type}
+theorem twRowFacts_of_rowReads
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {b : Bl}

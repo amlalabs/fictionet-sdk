@@ -237,8 +237,10 @@ theorem sent_retransmit_armed_of_finite_hold {B E : Type}
   · exact Or.inr saturated
   · exact (heldArmed hold oldFar).elim
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Read the retransmission timer of a sequence-occupying write from its selected slot. -/
-theorem write_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
+theorem write_chosen_row_retransmit_armed
     (mem : memory.Memory M Bf Rn Rw Ow)
     (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn}
@@ -272,7 +274,7 @@ theorem write_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
 
 /-- The actual refusal keeps the send callback’s timer-resend frontier and retains or arms
 the retransmission timer through the engine's loss bookkeeping. -/
-theorem unsent_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
+theorem unsent_chosen_row_retransmit_armed
     (mem : memory.Memory M Bf Rn Rw Ow)
     (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn} {i : Usize} {now : U64}
@@ -313,7 +315,7 @@ theorem unsent_chosen_row_retransmit_armed {M Bf Rn Rw Ow : Type}
     exact deadline
 
 /-- Refusal publishes the initial count from the actual send callback. -/
-theorem unsent_chosen_row_initial_count {M Bf Rn Rw Ow : Type}
+theorem unsent_chosen_row_initial_count
     (mem : memory.Memory M Bf Rn Rw Ow)
     (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn} {i : Usize} {now : U64}

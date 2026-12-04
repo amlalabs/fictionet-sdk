@@ -50,10 +50,11 @@ theorem recoverable_mono_le {Secret : Type} {cfgOf : Secret → LocalConfig}
   obtain ⟨ext, hown, hfrom, hfin⟩ := hrec
   exact ⟨ext, hown, fun e he ta hta => Nat.le_trans hle (hfrom e he ta hta), hfin⟩
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Extract `AckDeadlinesOkCalls`, closed `FinishedAckOkCalls`, and live `needsAck` deadlines
 directly from `TcpTopRel` + `Recoverable l t` via `RfcFormTcpUniq`! -/
-theorem ackDeadlines_and_live_of_rel_recoverable
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem ackDeadlines_and_live_of_rel_recoverable {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
     (hClk : ClockInv mem laws config.receive_bytes key s l)
@@ -91,8 +92,7 @@ theorem ackDeadlines_and_live_of_rel_recoverable
 /-- **1-line `OnTime` discharger when `toHostLog (l ++ es) = toHostLog l` with the same `cs`**
 (covers `clockTick`, `pullReport`, `sendReply`, `unsentReply`, `deferred`, `hostRefused`,
 `localSetting`, `upperRefusal`, `flushAbort`, etc.)! -/
-theorem onTime_of_rel_same_host
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem onTime_of_rel_same_host {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
     (hClk : ClockInv mem laws config.receive_bytes key s l)

@@ -217,7 +217,9 @@ private theorem arrive_row_with_reopen_retained {B E : Type}
       (fun stale => by rw [fresh] at stale; cases stale),
       fun _ => ⟨stepped, tentative, mask, kept, reads, restored, sound, deferred, lim⟩⟩
 
-theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem take_general_reopen_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (rows' : Rw) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now1 : U64)
@@ -351,7 +353,7 @@ theorem take_general_reopen_spec {M Bf Rn Rw Ow : Type}
       simp only [hreported, hs_ro, ↓reduceIte, bind_ok, s1]
     | simp only [hreported, Bool.false_eq_true, ↓reduceIte, bind_ok, s1]
 
-private theorem take_general_time_wait_writeback {M Bf Rn Rw Ow : Type}
+private theorem take_general_time_wait_writeback
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s step : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64)
@@ -418,7 +420,7 @@ private theorem take_general_time_wait_writeback {M Bf Rn Rw Ow : Type}
       cases reply <;> cases reports : final.reports.pending <;>
         simp [endRead, bind_ok, reports, stamps, uncurry_apply_pair]
 
-theorem take_general_reopen_retained {M Bf Rn Rw Ow : Type}
+theorem take_general_reopen_retained
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (rows : Rw) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64)
@@ -591,7 +593,7 @@ theorem reopen_timestamp_state
   exact ⟨by rw [recent], by rw [ack, next], by rw [recorded, nowRead], rfl,
     by rw [ack], edge⟩
 
-theorem slotWf_reopen_new {M Bf Rn Rw Ow : Type}
+theorem slotWf_reopen_new
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)}

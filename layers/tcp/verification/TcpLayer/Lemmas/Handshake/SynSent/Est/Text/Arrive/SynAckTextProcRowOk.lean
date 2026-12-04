@@ -80,10 +80,12 @@ Inputs, besides `SynSentFactsOk` and `SynAckReactOk`:
   with text.
 -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The native text `<SYN,ACK>` branch of `arrive.Conn.arrive_syn_sent`: ACK
 set and acceptable, no RST, a SYN, a nonzero effective send MSS, text and
 neither URG nor FIN (RFC 9293 section 3.10.7.3). -/
-def SynSentSynAckTextGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentSynAckTextGuard (mem : memory.Memory M Bf Rn Rw Ow)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8) :
     Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧
@@ -101,7 +103,7 @@ def SynSentSynAckTextGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn R
 
 /-- `SynSentSynAckTextGuard` with the FIN allowed when the text reaches the
 window `win` our SYN offered (the FIN then lies outside it and is not taken). -/
-def SynSentSynAckTextOutGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentSynAckTextOutGuard (mem : memory.Memory M Bf Rn Rw Ow)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8)
     (win : Nat) : Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧
@@ -120,7 +122,7 @@ def SynSentSynAckTextOutGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf R
 
 /-- `SynSentSynAckTextOutGuard` with the text allowed empty for a FIN on a zero
 window `win` (the FIN is then outside it and not taken). -/
-def SynSentSynAckPastGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentSynAckPastGuard (mem : memory.Memory M Bf Rn Rw Ow)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8)
     (win : Nat) : Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧
@@ -139,7 +141,7 @@ def SynSentSynAckPastGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn R
 
 /-- `SynSentSynAckTextGuard` for a FIN and no URG, the text and the FIN inside
 the window `win` our SYN offered (`text < win`). -/
-def SynSentSynAckFinInGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentSynAckFinInGuard (mem : memory.Memory M Bf Rn Rw Ow)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8)
     (win : Nat) : Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧

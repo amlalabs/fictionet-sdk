@@ -93,8 +93,10 @@ theorem stateOf_next_listening_nil {M : Type} (init : List (Inc M)) (inc1 d : In
       exact absurd (beq_iff_eq.mp h2) hph
     · rfl
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Every listening entry of a record is the binding of a LISTEN row. -/
-theorem listening_row {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listening_row {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -114,7 +116,7 @@ theorem listening_row {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- With no LISTEN row conflicting with the SYN-RECEIVED row at `at_`, no
 record listens on a binding that overlaps the row's, in either order. -/
-theorem no_overlap_of_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem no_overlap_of_rows {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn}
@@ -158,7 +160,7 @@ theorem no_overlap_of_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
 
 /-- With no LISTEN row conflicting with the SYN-RECEIVED row, no other record
 listens on an overlapping binding (`otherListenerAt` fails). -/
-theorem not_blocked_of_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem not_blocked_of_rows {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {nm : Nat}

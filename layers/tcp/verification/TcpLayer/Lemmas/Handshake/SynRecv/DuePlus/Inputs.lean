@@ -72,11 +72,13 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Named post-tick continuations for `arrive_synRecv_due_sent_plus` over
 `TcpTopInvPlus` — eliminating `twStay`, `hco`, `hnc`, and `hchallenge` from
 `SynRecvDueInputs`, and handing `TcpTopInvPlus` directly to the post-tick
 continuations on `after`. -/
-structure SynRecvDuePlusInputs {M Bf Rn Rw Ow : Type}
+structure SynRecvDuePlusInputs
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) : Prop where
@@ -139,10 +141,12 @@ structure SynRecvDuePlusInputs {M Bf Rn Rw Ow : Type}
   /-- Open `Outcome.process` arm (taken) for a ticked quiet `SYN-RECEIVED` row over `TcpTopInvPlus`. -/
   hprocTaken : SynRecvProcArmTakenPlus
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Adapter constructing `SynRecvDuePlusInputs.twOrdinary` from `arrive_phase3_timeWait`
 using the already-discharged `TwStayOpen` (`twStay_of_plus`, zero `twStay` premise) and
 `RowReads.challenge_sync` from `H_after : TcpTopInvPlus` (zero `twChallenge` premise). -/
-theorem twOrdinary_of_twChallenge {M Bf Rn Rw Ow : Type}
+theorem twOrdinary_of_twChallenge
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {h : List LayerEv} {now : U64} :
@@ -189,7 +193,7 @@ theorem twOrdinary_of_twChallenge {M Bf Rn Rw Ow : Type}
           ((hRowsPlus1.reads hact.1 hact.2.2.1).challenge_sync four).2 config.receive_bytes key⟩⟩
       hord hstay
 
-def SelectedSynRecvDueTick {M Bf Rn Rw Ow : Type}
+def SelectedSynRecvDueTick
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64)

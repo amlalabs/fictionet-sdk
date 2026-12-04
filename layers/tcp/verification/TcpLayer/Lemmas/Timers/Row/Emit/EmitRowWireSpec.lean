@@ -57,11 +57,13 @@ namespace TcpLayerTopTimersRowEmit
 
 section PrepareRowOrigin
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Full post-`prepare` readback when `s'.prepared = .Row at_`:
 gives the selected row, `PreparedRowReady`, `FinOk`, `PlanTextSpan`, clock alignment
 (`effNow s' now = s'.clock` and `row.now = s'.clock`), and the exact IP header fields
 in `hd.requested`. -/
-theorem prepare_row_origin_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_row_origin_spec {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
@@ -312,9 +314,11 @@ local macro "sent_core_rfl" : tactic =>
      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl,
      fun _ => rfl⟩)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Unconditional concrete execution of `(tcpTakes mem).LayerInst.emit s' now out` when
 `prepare s now = ok (some hd, s')` selects `s'.prepared = .Row at_`. -/
-theorem emit_row_exec_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
@@ -436,9 +440,11 @@ def rowSendMore {B E : Type} (row : conn.Conn B E) (pair : Lookup.Pair Address) 
     localAddress := pair.localSocket.address
     sourceRoute := none }
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Unconditional wire decoding and `tcpReading.down` correspondence for a prepared row
 segment written by `output.Conn.write`. -/
-theorem emit_row_wire_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem emit_row_wire_spec {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))

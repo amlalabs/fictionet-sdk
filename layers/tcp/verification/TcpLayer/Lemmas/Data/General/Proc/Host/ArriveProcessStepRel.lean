@@ -46,8 +46,10 @@ namespace TcpLayerTopDataGeneralProcHost
 
 open TcpLayerArrive (ok_inj)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `arrive_process_step_rel` with the witness facts of the grown log at `cs'`. -/
-theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
+theorem arrive_process_step_rel_with
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -770,7 +772,7 @@ theorem arrive_process_step_rel_with {M Bf Rn Rw Ow : Type}
     hrel.no_wire_close.appendCalls noWireClose, hrel.no_rtt_cleared.appendCalls noWireClose_nrc,
     hrel.open_first.appendCalls noActiveOpen⟩, hat', hot', hRows', hNB', hDue'⟩
 
-theorem arrive_process_step_rel {M Bf Rn Rw Ow : Type}
+theorem arrive_process_step_rel
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}

@@ -138,7 +138,9 @@ private theorem crossingAckSeen_cw (cr : Bool) (t : Nat) (p : List Event) :
   | true =>
     exact TcpProtoSpec.Progress.crossingAckSeen_quiet (quiet_cwndReduced t) p
 
-private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem rto_backoff_extra_fields
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -213,7 +215,7 @@ private theorem rto_backoff_extra_fields {M Bf Rn Rw Ow : Type}
 /-- **`RowRecords` across an RTO backoff on a `SYN-RECEIVED` row** (unconditional:
 supports both `ectEver = false` and `ectEver = true`, with zero `recovery ≠ .Fast`
 premise). -/
-theorem rowRecords_synRecv_rto_backoff {M Bf Rn Rw Ow : Type}
+theorem rowRecords_synRecv_rto_backoff
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

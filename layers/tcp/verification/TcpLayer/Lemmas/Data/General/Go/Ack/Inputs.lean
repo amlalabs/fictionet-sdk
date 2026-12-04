@@ -57,13 +57,15 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataGeneralGoAckInputs
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **The old log's ACK deadlines** (RFC 9293 section 3.8.6.3 MUST-40, RFC
 1122 section 4.2.3.2), for a live row: from `Recoverable` at the call's clock,
 every arrival of the row's last log that owes an ACK whose 500 ms deadline
 has passed at the call's clock was acknowledged by a send before the
 deadline, or the layer below deferred the record inside the ACK's window
 (`AckDeferredBelow`). -/
-theorem old_ack_deadlines {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem old_ack_deadlines {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c : conn.Conn Bf Rn}

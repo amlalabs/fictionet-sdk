@@ -59,6 +59,8 @@ section ResidualAndAssembly
 
 /-! ## Section 4: Minimal `RowEmitResidual` & End-to-End `RowEmitInputs` / `TcpTopInvPlus` Producers -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Crisp per-step residual for `RowEmitInputs`, after discharging:
 * `aux = []` (`emitAuxNil`), `AuxTraceChainOk = True`, and `haux_kinds`;
 * canonical `loc = emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg`
@@ -69,7 +71,7 @@ section ResidualAndAssembly
   `tx.seg.header.flags.rst = false` (from `no_rst_bit` + `emit_ports_from_pair`);
 * `keptObs = emitBaseKeptObs` (`[.names, .awaits, .rxProc, .pfx, .pathRoom]`,
   proved unconditionally by `emit_obs_kept_base`). -/
-structure RowEmitStepResidual {M Bf Rn Rw Ow : Type}
+structure RowEmitStepResidual
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     (s' s'' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))

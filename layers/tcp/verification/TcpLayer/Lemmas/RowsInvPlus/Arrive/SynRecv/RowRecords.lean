@@ -94,8 +94,10 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusArriveSynRecvRowRecords
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **The ACK stage's view of the processed SYN-RECEIVED row** (see the module comment). -/
-theorem synRecvGo_ctx {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecvGo_ctx {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {srcA dstA : fictionet_core.addresses.Address}
@@ -451,7 +453,7 @@ ISS + 1), so the native scoreboard holds no run (`synRecv_go_tail_rows`), and th
 empty: the arrival's valid blocks end at or below SND.NXT = ISS + 1 and the old ones at
 SND.MAX = ISS + 1 (old `sack_right`), all covered by the new SND.UNA (RFC 6675 section 5.1);
 the reaction entries leave it as it is (`sackedBlocks_append`). -/
-theorem synRecvGo_rowSackCong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecvGo_rowSackCong {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {srcA dstA : fictionet_core.addresses.Address}
@@ -582,7 +584,7 @@ theorem synRecvGo_rowSackCong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
 /-- **`RowPathCong` of the processed SYN-RECEIVED row** against the record's new last log
 `inc'` (any `ProcOut` of the arrival: its log is the old one, the arrival and reaction
 entries, `ProcOut.burst`). -/
-theorem synRecvGo_rowPathCong {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecvGo_rowPathCong {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {srcA dstA : fictionet_core.addresses.Address}

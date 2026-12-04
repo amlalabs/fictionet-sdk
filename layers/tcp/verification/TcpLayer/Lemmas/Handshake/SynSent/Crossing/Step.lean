@@ -156,10 +156,12 @@ theorem crossingInc_proto (inc : Inc Msg) (a' : Agreed) (x : Rx) (m : RecvMore) 
   rw [crossingInc_entries, TcpLayerTopHandshakeListenSynTrace.proj_append_entry]
   rfl
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The host step of a crossing `<SYN>` on a SYN-SENT row whose SYN was sent:
 the row `row'` the native arrival writes back, the record's last log
 `crossingInc inc a' x m`. -/
-theorem synSent_crossing_step_rel {M Bf Rn Rw Ow : Type}
+theorem synSent_crossing_step_rel
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

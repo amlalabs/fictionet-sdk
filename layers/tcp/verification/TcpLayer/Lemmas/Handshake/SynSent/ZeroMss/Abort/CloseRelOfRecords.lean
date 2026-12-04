@@ -390,10 +390,12 @@ theorem owedItem_rstTx_closed {Bf Rn : Type}
 
 /-! ## A `<SYN,ACK>` with an acceptable ACK that leaves no send room -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The native zero-MSS `<SYN,ACK>` branch of `arrive.Conn.arrive_syn_sent`: ACK
 set and acceptable (`SND.UNA < SEG.ACK =< SND.NXT`), no RST, a SYN, an effective
 send MSS of zero, and room in the reset ring. -/
-def SynSentZeroSynAckGuard {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+def SynSentZeroSynAckGuard {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn)
     (decoded : fictionet_proto_tcp.segment.Decoded) : Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧

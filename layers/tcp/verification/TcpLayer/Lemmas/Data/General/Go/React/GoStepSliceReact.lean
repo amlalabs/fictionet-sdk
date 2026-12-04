@@ -189,13 +189,15 @@ open TcpLayerTopDataGeneralGoLog (procInc)
 open TcpLayerSackInv (boardOf)
 open TcpLayerTopDataRunsMem (boardSeqs)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `goStep_slice_urgent_reads` with the reaction entries `rs` after the
 optional urgent report: the record's new last log is
 `procInc inc (.received x m :: (ur ++ rs))` and the host's events after
 `procEv` are the report's and `rs.map (reactCall nm)`. `hrs`: each entry of
 `rs` is a reaction at the call's clock; `hstep`: the reaction is justified
 after the receive and any urgent prefix. -/
-theorem goStep_slice_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_slice_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -339,7 +341,7 @@ urgent report: the run's row `c'` with the record's new last log
 `procEv :: (urgent report ++ rs.map reactCall)` meets every clause of
 `ProcOut` given the row's `ProcRowOk`. `hrs` and `hstep` as in
 `goStep_slice_react_reads`. -/
-theorem goStep_slice_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_slice_react {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}

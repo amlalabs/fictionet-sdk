@@ -309,10 +309,12 @@ theorem stamp_mem_tsValues {decoded : fictionet_proto_tcp.segment.Decoded}
 
 /-! ## A `<SYN>` without ACK that leaves no send room -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The native zero-MSS `<SYN>` branch of `arrive.Conn.arrive_syn_sent`: no
 ACK, no RST, a SYN, an effective send MSS of zero, and room in the reset
 ring. -/
-def SynSentZeroBareGuard {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+def SynSentZeroBareGuard {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn)
     (decoded : fictionet_proto_tcp.segment.Decoded) : Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = false ∧
@@ -329,7 +331,7 @@ leaves no send room: RFC 9293 §3.10.7.3 with `noSendRoom` (§3.7.1), the row
 stays in SYN-SENT and `<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>` is queued.
 `hpath`: the row's path MSS leaves room past the Timestamps option; `stampsOff`:
 the row has no Timestamps in use. -/
-theorem arrive_synSent_zeroMss_bare {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_zeroMss_bare
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

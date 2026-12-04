@@ -64,11 +64,13 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **Carried six-branch Phase 4 due-tick dispatch for sent `SYN-RECEIVED` rows:**
 preserves `RowsInvPlus` (`RecordsInv`) and `TcpTopInvPlus` across all six reachable
 branches of `Tcp.tick_row_for_take` on a clock-stepped host `s0` holding a sent
 `SYN-RECEIVED` row with a due timer at `eff = s0.clock`. -/
-theorem synRecv_due_tick_plus {M Bf Rn Rw Ow : Type}
+theorem synRecv_due_tick_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

@@ -37,8 +37,10 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTwClassify
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The ordinary receive uses the shared live TIME-WAIT row walk. -/
-theorem take_general_tw_spec {M Bf Rn Rw Ow : Type}
+theorem take_general_tw_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (rows' : Rw) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now1 : U64)

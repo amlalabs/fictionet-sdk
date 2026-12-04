@@ -155,9 +155,11 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
         rw [hag, hdrop]
         exact old.2.2.2.hist_nil_of_una_eq_max four (by rw [hunaMax]) }
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Derive `SavedTwRecords` directly from `RowsInvPlus`: every clause comes from
 `SavedEst.twRecords`. -/
-theorem savedTwRecords_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
+theorem savedTwRecords_of_rowsInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}

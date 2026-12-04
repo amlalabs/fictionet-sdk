@@ -45,8 +45,10 @@ theorem runsInv_empty {E : Type}
   · intro x hx
     simp [TcpLayerSackInv.boardOf] at hx
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `endNextStep_listen_cm` with the cold mask `listen_again` leaves. -/
-theorem endNextStep_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem endNextStep_listen {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {now : U64} {at_ : Usize} {row : conn.Conn Bf Rn}

@@ -377,10 +377,12 @@ theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
 
 /-! ## The arrival -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The native crossing `<SYN>` branch of `arrive.Conn.arrive_syn_sent`: no ACK,
 no RST, a SYN, and a nonzero effective send MSS (RFC 9293 section 3.7.1; the
 zero case is `TcpLayerTopHandshakeSynSentZeroMss.SynSentZeroBareGuard`). -/
-def SynSentCrossingGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentCrossingGuard (mem : memory.Memory M Bf Rn Rw Ow)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) : Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = false ∧
   ((decoded.fields.flags &&& arrive.RST) != 0#u8) = false ∧

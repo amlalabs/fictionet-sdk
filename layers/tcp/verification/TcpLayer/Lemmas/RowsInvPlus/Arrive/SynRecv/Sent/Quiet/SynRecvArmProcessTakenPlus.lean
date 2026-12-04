@@ -173,10 +173,12 @@ def GoRowRecords : Prop :=
 
 /-! ## The processed ACK -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **Carried `process` arm** (see the module comment). The premises are
 `TcpLayerTopHandshakeSynRecvDuePlus.SynRecvProcArmTakenPlus`'s, with `go` the native
 run and `goRecords` the processed row's records. -/
-theorem synRecv_arm_process_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}

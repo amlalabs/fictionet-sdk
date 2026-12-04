@@ -33,11 +33,13 @@ namespace TcpLayerTopHandshakeSpecs
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Step `Kept`, `TcpTopRel`, `At`, and `OnTime` across any single event `ev`
 timed at `r.clock l now` that leaves `toHostLog`, `owedState`, and `pendingReports`
 unchanged. The appended ICMP demultiplexing condition is explicit,
 while advancing `s.clock` to `eff` (`eff.val = max s.clock.val (callTime now)`). -/
-theorem step_noop_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (ev : CallsEv Msg)
@@ -370,7 +372,7 @@ theorem step_noop_event_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
       · simpa only [HostChallengeThrottleOk, hth_eq] using throttle
 
 /-- `step_noop_event_with` at the relation's own witness. -/
-theorem step_noop_event {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_noop_event {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (ev : CallsEv Msg)

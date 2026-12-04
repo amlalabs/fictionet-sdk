@@ -462,8 +462,10 @@ theorem hold_keeps_selection {B E : Type}
   obtain rfl := ok_inj run
   exact ⟨retained, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The native planner runs that produced a prepared row. -/
-def PreparedPlanRuns {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def PreparedPlanRuns (mem : memory.Memory M Bf Rn Rw Ow)
     (before after : conn.Conn Bf Rn) (key : Array U8 32#usize)
     (built built' : output.Built) (clock : U64) (flags : U8) : Prop :=
   let plan := plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -474,7 +476,7 @@ def PreparedPlanRuns {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       plan before key built clock = ok (PLAN_AGAIN, middle, middleBuilt) ∧
       plan middle key middleBuilt clock = ok (flags, after, built')
 
-theorem PreparedPlanRuns.last_run {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem PreparedPlanRuns.last_run {mem : memory.Memory M Bf Rn Rw Ow}
     {before after : conn.Conn Bf Rn} {key : Array U8 32#usize}
     {built built' : output.Built} {clock : U64} {flags : U8}
     (runs : PreparedPlanRuns mem before after key built built' clock flags) :

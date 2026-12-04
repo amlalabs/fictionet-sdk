@@ -73,7 +73,9 @@ namespace TcpLayerTopTimersRowEmitResidual
 
 section TouchedFields
 
-theorem row_ecn_after_emit_of_prepared {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem row_ecn_after_emit_of_prepared
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

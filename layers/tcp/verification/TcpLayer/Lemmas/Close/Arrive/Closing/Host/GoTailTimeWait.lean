@@ -91,8 +91,10 @@ This module follows the LAST-ACK pieces (`TcpLayerTopCloseArriveLastAckFinish`):
 
 /-! ## `Tcp.take_general` for a CLOSING row -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `Tcp.take_general` for a segment selecting a CLOSING row. -/
-theorem take_general_closing_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem take_general_closing_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now now1 : U64)
@@ -453,7 +455,7 @@ selects a CLOSING row at the host clock with no timer due, and
 LISTEN (TIME-WAIT, or still CLOSING). Then
 `Tcp.take_general` answers `.Row i` with the host at the row's clock whose
 slot `i` holds `final`, every other slot kept. -/
-theorem take_general_closing_row {M Bf Rn Rw Ow : Type}
+theorem take_general_closing_row
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)

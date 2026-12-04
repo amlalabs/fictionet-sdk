@@ -44,9 +44,11 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeOpen
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A fresh passive OPEN with no reset to flush uses only the actual old
 prefix's recovery certificate. Its timing follows the same source step. -/
-theorem call_open_passive_fresh {M Bf Rn Rw Ow : Type}
+theorem call_open_passive_fresh
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

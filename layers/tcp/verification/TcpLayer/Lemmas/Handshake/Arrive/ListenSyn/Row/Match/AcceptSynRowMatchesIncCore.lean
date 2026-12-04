@@ -61,7 +61,9 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeArriveListenSyn
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
-theorem accept_syn_rowMatchesInc_core {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {nm : Nat}
     {row row' : conn.Conn Bf Rn} {inc : Inc Msg}

@@ -52,7 +52,9 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 /-! ## `OpenPassive` `PortInUse` refusal (`HostEv.refused ... .portInUse`) -/
 
-theorem call_open_passive_refused_port_in_use {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem call_open_passive_refused_port_in_use
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

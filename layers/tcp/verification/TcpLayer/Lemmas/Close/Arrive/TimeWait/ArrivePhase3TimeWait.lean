@@ -53,7 +53,9 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTimeWait
 
-theorem arrive_phase3_timeWait_stale {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem arrive_phase3_timeWait_stale
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -86,7 +88,7 @@ theorem arrive_phase3_timeWait_stale {M Bf Rn Rw Ow : Type}
     exact (arrive_phase3_timeWait_stale_taken mem laws config key now b hrel htarg htw
       hnot_tw hnot_ut unicast farRto staleInput offerRead hR hRows hNb hDue).toTaken.toArriveObl
 
-theorem arrive_phase3_timeWait {M Bf Rn Rw Ow : Type}
+theorem arrive_phase3_timeWait
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -134,7 +136,7 @@ theorem arrive_phase3_timeWait {M Bf Rn Rw Ow : Type}
 
 /-- A live TIME-WAIT arrival takes the verified reopen path or the stay path,
 using the guard computed from the received segment. -/
-theorem arrive_phase3_timeWait_live {M Bf Rn Rw Ow : Type}
+theorem arrive_phase3_timeWait_live
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

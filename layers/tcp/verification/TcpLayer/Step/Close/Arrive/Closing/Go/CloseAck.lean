@@ -48,11 +48,13 @@ namespace TcpLayerTopCloseArriveClosingGo
 
 open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The selected CLOSING or LAST-ACK row, its clock stepped to the arrival's
 clock `now1` by the quiet tick, is written back by the actual
 `Tcp.take_general` when the decoded arrival leaves it neither CLOSED nor
 LISTEN with no reply. -/
-theorem take_general_closing_ticked {M Bf Rn Rw Ow : Type}
+theorem take_general_closing_ticked
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)
@@ -153,7 +155,7 @@ its ACK are read on the row the quiet tick hands the arrival
 (`{ row with now := now1 }`); the row written back is in TIME-WAIT at `now1`,
 and the log after the arrival `x` at `now1` is in TIME-WAIT with its anchor
 at the arrival. -/
-theorem closing_take_general_timeWait_ticked {M Bf Rn Rw Ow : Type}
+theorem closing_take_general_timeWait_ticked
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (net : fictionet_proto_tcp.segment.Network)
@@ -244,7 +246,7 @@ theorem closing_take_general_timeWait_ticked {M Bf Rn Rw Ow : Type}
 (RFC 9293 §3.10.7.4, CLOSING STATE, "otherwise, ignore the segment"):
 `closing_take_general_stay` with the stored row's clock at or below the
 arrival's clock `now1`; the row written back is still CLOSING. -/
-theorem closing_take_general_stay_ticked {M Bf Rn Rw Ow : Type}
+theorem closing_take_general_stay_ticked
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (net : fictionet_proto_tcp.segment.Network)
@@ -320,7 +322,7 @@ open TcpLayerTopCloseArriveClosingLastAck (arrivalClock DecodedArrival sackUsed)
 open TcpLayerTopDataGeneralProcEvs (procEv)
 
 /-- The ACK check of that run answers `step` with the row `c2`. -/
-def CloseAck {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def CloseAck (mem : memory.Memory M Bf Rn Rw Ow)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (ce : Bool) (now1 : U64) (step : arrive.Step) (c2 : conn.Conn Bf Rn) : Prop :=
   arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst

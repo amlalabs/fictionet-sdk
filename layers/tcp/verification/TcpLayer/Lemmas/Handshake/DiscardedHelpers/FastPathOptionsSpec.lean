@@ -460,7 +460,9 @@ theorem fast_path_value_ne0 (net : fictionet_proto_tcp.segment.Network)
   simp only [h1, h2, h3, h4, hck, hos, ↓reduceIte, Bool.not_true, Bool.false_eq_true] at hsp_e
   cases hsp_e
 
-theorem fast_path_options_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow : Type}
+
+theorem fast_path_options_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (bytes : Slice U8) (row : conn.Conn Bf Rn) (i3 : U32) (flags : U8) (header_len : Usize)
     (hdo_cases : UScalar.cast .Usize i3 = 5#usize ∨ UScalar.cast .Usize i3 = 8#usize)
     (hhl_val : header_len.val = (UScalar.cast .Usize i3).val * 4)

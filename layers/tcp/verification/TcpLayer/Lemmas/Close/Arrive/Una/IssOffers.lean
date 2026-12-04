@@ -44,8 +44,10 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveUnaIssOffers
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The `unaIssCrossingOffers` input of `TcpLayerTopAssemblyDischarges.closeInputs_live`. -/
-theorem unaIssCrossingOffers_live {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unaIssCrossingOffers_live {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} :
     ∀ {s : Tcp M Bf Rn Rw Ow} (now : U64) (row : conn.Conn Bf Rn)
       (L : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg),

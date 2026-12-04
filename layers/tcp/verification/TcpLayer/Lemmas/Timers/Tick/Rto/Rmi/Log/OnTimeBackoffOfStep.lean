@@ -644,9 +644,11 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec.HostCalls TcpLayerTopInv
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The actual backoff frame preserves recoverability in the current host
 form, including its existing deferred ACK credit. -/
-theorem onTime_backoff_of_step {M Bf Rn Rw Ow : Type}
+theorem onTime_backoff_of_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}

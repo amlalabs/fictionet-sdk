@@ -73,6 +73,8 @@ namespace TcpLayerTopTimersRowEmit
 
 section HostBurstAndAssembly
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Factored per-row semantic and frame obligations for `timer_row_emit` over bare `TcpTopRel`
 (`#576` & `#584`):
 * `valid_sent`: `ValidTraceUntimed` for `inc.proto ++ [.sent tx]` (`SendOk`, port/timestamp/ISN);
@@ -86,7 +88,7 @@ section HostBurstAndAssembly
   `Fld.retrans_sync` when `old.retrans.first_handoff = .Deferred`);
 * `changed_rows`, `changed_nb`, `changed_due`: single-slot frame clauses for `rowsInv_after`,
   `notBefore_after`, and `due_after`. -/
-structure RowEmitInputs {M Bf Rn Rw Ow : Type}
+structure RowEmitInputs
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
   step_of_prepared :
@@ -180,10 +182,12 @@ structure RowEmitInputs {M Bf Rn Rw Ow : Type}
           ChangedNotBefore mem laws s'' cs' (l ++ evs) at_ row' inc2 ∧
           ChangedDue mem laws s'' cs' (l ++ evs) at_ row' inc2)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Top-level `timerRowEmit` discharge (`TcpLayerTopAssemblyDischarges:677-690`), proved from
 the concrete `prepare` + `emit` execution, wire segment decoding, frame theorems
 (`rowMatchesInc_frame`, `rowsInv_after`, `notBefore_after`, `due_after`), and `RowEmitInputs`. -/
-theorem timer_row_emit {M Bf Rn Rw Ow : Type}
+theorem timer_row_emit
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     (inputs : RowEmitInputs mem laws config key)

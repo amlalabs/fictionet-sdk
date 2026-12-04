@@ -36,7 +36,9 @@ namespace TcpLayerTopHandshakeHostSpecs
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
-theorem call_open_active_refused_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem call_open_active_refused_conn {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
@@ -73,7 +75,7 @@ theorem call_open_active_refused_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memor
   exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data out te err
     hRel heff hcall (tcpRowsEquiv_refl mem s1) herr
 
-theorem call_open_active_refused_not_reusable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_open_active_refused_not_reusable {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
@@ -109,7 +111,7 @@ theorem call_open_active_refused_not_reusable {M Bf Rn Rw Ow : Type} {mem : memo
   exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data out .InsufficientResources
     .insufficientResources hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
-theorem call_open_active_refused_owed_matches {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_open_active_refused_owed_matches {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
@@ -148,7 +150,7 @@ theorem call_open_active_refused_owed_matches {M Bf Rn Rw Ow : Type} {mem : memo
   exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data out .InsufficientResources
     .insufficientResources hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
-theorem call_open_passive_refused_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_open_passive_refused_conn {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (lp : U16)
@@ -178,7 +180,7 @@ theorem call_open_passive_refused_conn {M Bf Rn Rw Ow : Type} {mem : memory.Memo
   exact call_refused_of_rowsEquiv now eff (.OpenPassive row lp bound) data out te err
     hRel heff hcall (tcpRowsEquiv_refl mem s1) herr
 
-theorem call_open_passive_refused_not_reusable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_open_passive_refused_not_reusable {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (lp : U16)

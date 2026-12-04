@@ -60,7 +60,9 @@ namespace TcpLayerTopHandshakeSynRecvRstArm
 open TcpLayerTopHandshakeSynRecvRstRfc (replyRstTx)
 open TcpLayerTopHandshakeSynRecvRstObs (rstHeld rstHeld_ok)
 
-theorem arrive_replyRst_synRecv_step_rel {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem arrive_replyRst_synRecv_step_rel
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

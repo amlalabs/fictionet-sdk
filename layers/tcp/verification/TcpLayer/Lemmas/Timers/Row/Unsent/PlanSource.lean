@@ -213,7 +213,9 @@ private theorem plan_row_plan_source {B E : Type}
     · rw [if_false' htxt] at hplan
       exact hcheck_branch row1 rfl rfl rfl rfl rfl hplan
 
-private theorem offer_tail_plan_source {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem offer_tail_plan_source
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn Bf Rn)
@@ -314,7 +316,7 @@ private theorem offer_tail_plan_source {M Bf Rn Rw Ow : Type}
               planned hp1_eq hplan1 (hb4_eq ▸ hpos)
   · cases (Prod.mk.inj (ok_inj h)).1
 
-private theorem offer_after_tick_plan_source {M Bf Rn Rw Ow : Type}
+private theorem offer_after_tick_plan_source
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64) (len : Usize)
@@ -351,7 +353,7 @@ private theorem offer_after_tick_plan_source {M Bf Rn Rw Ow : Type}
     | some row2 =>
       exact offer_tail_plan_source mem hRows self1 s1 at_ now row2 back1 len hmut1 h hpos
 
-private theorem offer_plan_source {M Bf Rn Rw Ow : Type}
+private theorem offer_plan_source
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (len : Usize)
@@ -389,7 +391,7 @@ private theorem offer_plan_source {M Bf Rn Rw Ow : Type}
     · simp only [hwf, Bool.false_eq_true, ↓reduceIte] at h
       exact offer_tail_plan_source mem hRows s s1 at_ now row back0 len hmut0 h hpos
 
-private theorem choose_rows_cold_loop_plan_source {M Bf Rn Rw Ow : Type}
+private theorem choose_rows_cold_loop_plan_source
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
@@ -449,7 +451,7 @@ private theorem choose_rows_cold_loop_plan_source {M Bf Rn Rw Ow : Type}
       simp only [hge, ↓reduceIte] at hloop
       cases (Prod.mk.inj (ok_inj hloop)).1
 
-private theorem choose_len_loop0_plan_source {M Bf Rn Rw Ow : Type}
+private theorem choose_len_loop0_plan_source
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen len : Usize),
@@ -501,7 +503,7 @@ private theorem choose_len_loop0_plan_source {M Bf Rn Rw Ow : Type}
       simp only [hge, ↓reduceIte] at hloop
       cases (Prod.mk.inj (ok_inj hloop)).1
 
-private theorem choose_len_plan_source {M Bf Rn Rw Ow : Type}
+private theorem choose_len_plan_source
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (len at_ : Usize)
@@ -575,7 +577,7 @@ private theorem choose_len_plan_source {M Bf Rn Rw Ow : Type}
     · rw [hsel] at hr; cases hr
     · rw [hsel] at hp1; obtain rfl := Prepared.Row.inj hp1; exact ⟨c, hc1, src⟩
 
-theorem prepare_row_buf_bound {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_row_buf_bound {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))

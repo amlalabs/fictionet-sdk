@@ -67,10 +67,12 @@ namespace TcpLayerTopHandshakeSynSentEstTextCompose
 open TcpLayerTopHandshakeSynSentEstArrive (SynSentFactsOk SynAckReactOk)
 open TcpLayerTopHandshakeSynSentEstTextArrive (SynWindowOk SynAckTextProcRowOk synWindowOk)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The native `<SYN,ACK>` branch that runs the text stage (ACK set and
 acceptable, no RST, a SYN, a nonzero effective send MSS), the segment meeting
 `P`. -/
-def SynSentSynAckLeafGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentSynAckLeafGuard (mem : memory.Memory M Bf Rn Rw Ow)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8)
     (P : arrive.Seg → Prop) : Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧

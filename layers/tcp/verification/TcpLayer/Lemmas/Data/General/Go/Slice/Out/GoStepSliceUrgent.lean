@@ -346,10 +346,12 @@ open TcpLayerTopDataRunsMem (boardSeqs)
 
 /-! ## `GoStep`'s conclusion on the slice, but for `ProcRowOk` and the ACK deadlines -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The actual receive stages and final row determine the optional urgent
 report in both the host log and the endpoint log. This composes the existing
 receive certificate with its text report and host-reading certificates. -/
-theorem goStep_slice_urgent_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_slice_urgent_reads {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -497,9 +499,11 @@ open TcpLayerSackInv (boardOf)
 
 open TcpLayerTopDataRunsMem (boardSeqs)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The actual optional urgent report satisfies the host's processed-row
 contract once the ordinary post-row invariant is established. -/
-theorem goStep_slice_urgent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_slice_urgent {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}

@@ -102,9 +102,11 @@ theorem errored_quoted_spec (e : fictionet_interface_datagrams.Errored (Slice U8
   rw [hcast, hcast] at hqv
   exact ⟨q, hq, hqv⟩
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `ArriveObl` for any `Up.Upward (.Error _ e)` where `Tcp.report` leaves
 `{ s with clock := eff }` unchanged (short quote, invalid quoted IP header, or no matching connection). -/
-theorem arrive_icmp_unmatched_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_icmp_unmatched_with {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
@@ -136,7 +138,7 @@ theorem arrive_icmp_unmatched_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
 
 /-! ## `CallObl` discharges for all refusal branches of `OpenActive` -/
 
-theorem call_open_active_refused_invalid_remote {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_open_active_refused_invalid_remote {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
@@ -156,7 +158,7 @@ theorem call_open_active_refused_invalid_remote {M Bf Rn Rw Ow : Type} {mem : me
   exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data out .InvalidRemote
     .invalidRemote hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
-theorem call_open_active_refused_no_slot {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_open_active_refused_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
@@ -180,7 +182,7 @@ theorem call_open_active_refused_no_slot {M Bf Rn Rw Ow : Type} {mem : memory.Me
   exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data out .InsufficientResources
     .insufficientResources hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
-theorem call_open_active_refused_conflicts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_open_active_refused_conflicts {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
@@ -207,7 +209,7 @@ theorem call_open_active_refused_conflicts {M Bf Rn Rw Ow : Type} {mem : memory.
   exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data out .ConnectionAlreadyExists
     .connectionAlreadyExists hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
-theorem call_open_active_refused_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_open_active_refused_listen {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
@@ -237,7 +239,7 @@ theorem call_open_active_refused_listen {M Bf Rn Rw Ow : Type} {mem : memory.Mem
 
 /-! ## `CallObl` discharges for all non-`PortInUse` refusal branches of `OpenPassive` -/
 
-theorem call_open_passive_refused_no_slot {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_open_passive_refused_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (lp : U16)
@@ -502,8 +504,10 @@ namespace TcpLayerTopHandshakeArriveDispatch
 
 open TcpLayerTopHandshakeHostLog
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The live incarnation of a row that holds a 4-tuple (`RowsInv.slot_wf`, last clause). -/
-theorem slot_tcb_inc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem slot_tcb_inc {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hrows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
@@ -540,7 +544,7 @@ private theorem activeOpen_of_open_not_listens (l : List (Ev Msg))
 
 /-! ## Exact bridge between `HostForm.held` / `recordAt` and `SlotSome` -/
 
-theorem current_of_active_row {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem current_of_active_row {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -564,7 +568,7 @@ theorem current_of_active_row {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
   rw [htot, hsplit, current_end]
   rfl
 
-theorem recordAt_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem recordAt_listen {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row : conn.Conn Bf Rn}
@@ -584,7 +588,7 @@ theorem recordAt_listen {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
   rw [hrm.not_ended, hph, hl_t]
   rfl
 
-theorem recordAt_tcb {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem recordAt_tcb {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row : conn.Conn Bf Rn}
@@ -619,7 +623,7 @@ theorem recordAt_tcb {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     simp [hph, hnl, hao, hpair]
   · simp [hph, hpair]
 
-private theorem recordAt_of_mem_names {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem recordAt_of_mem_names {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -670,7 +674,7 @@ private theorem recordAt_of_mem_names {M Bf Rn Rw Ow : Type} {mem : memory.Memor
     rw [hend]
     rfl
 
-theorem mem_held_tcbs_iff {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem mem_held_tcbs_iff {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -694,7 +698,7 @@ theorem mem_held_tcbs_iff {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
     rw [recordAt_tcb hreads hrows hslot hft, hpeq]
     exact List.mem_singleton_self _
 
-theorem mem_held_listening_iff {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem mem_held_listening_iff {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)

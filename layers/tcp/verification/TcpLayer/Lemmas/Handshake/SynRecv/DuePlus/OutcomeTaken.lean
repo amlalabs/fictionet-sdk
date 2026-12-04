@@ -92,10 +92,12 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Carried (`TcpTopInvPlus` / `RowsInvPlus`) counterpart of `synRecv_of_outcome_taken`,
 discharging `hchallenge` unconditionally from `RowsInvPlus` and passing `TcpTopInvPlus`
 and `RowsInvPlus` into `hprocTaken`. -/
-theorem synRecv_of_outcome_taken_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}

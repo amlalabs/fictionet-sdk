@@ -80,8 +80,10 @@ completely:
 
 /-! ## Basic helpers -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Any `TakenArriveObl` immediately yields `ArriveObl` via its `Or.inl` branch. -/
-theorem arriveObl_of_takenArriveObl {M Bf Rn Rw Ow : Type}
+theorem arriveObl_of_takenArriveObl
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

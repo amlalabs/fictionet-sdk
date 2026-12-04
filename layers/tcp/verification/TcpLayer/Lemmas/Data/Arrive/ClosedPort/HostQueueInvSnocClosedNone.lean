@@ -358,7 +358,9 @@ private theorem mod_add_ne_local {cap st k len : Nat} (hst : st < cap)
   rw [h1, h2] at heq
   split at heq <;> split at heq <;> omega
 
-theorem tcp_owe_none_exact {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem tcp_owe_none_exact
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends)
     (tos : U8) (hop_limit : Option U8)
@@ -375,7 +377,7 @@ theorem tcp_owe_none_exact {M Bf Rn Rw Ow : Type}
   · simp only [hfull, ↓reduceIte]
     exact ⟨_, rfl, rfl, hback _ rfl⟩
 
-theorem tcp_owe_push_exact {M Bf Rn Rw Ow : Type}
+theorem tcp_owe_push_exact
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (rep : arrive.Reply)
     (tos : U8) (hop_limit : Option U8)
@@ -486,7 +488,7 @@ theorem tcp_owe_push_exact {M Bf Rn Rw Ow : Type}
       by dsimp only; rw [hlen1v, h1v], hfin.1,
       rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩, hfin.2.1, hfin.2.2⟩
 
-theorem hostQueueInv_snoc_closed_none {M Bf Rn Rw Ow : Type}
+theorem hostQueueInv_snoc_closed_none
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hq : HostQueueInv mem laws s l)
@@ -538,7 +540,7 @@ theorem hostQueueInv_snoc_closed_none {M Bf Rn Rw Ow : Type}
 
 /-! ## `Tcp.find_for = ok none` -> `pair ∉ tcbs` and no listener takes `pair` -/
 
-theorem find_for_loop_none_all_no {M Bf Rn Rw Ow : Type}
+theorem find_for_loop_none_all_no
     (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (count : Usize) :
     ∀ (fuel : Nat) (cur : Usize), count.val - cur.val ≤ fuel →

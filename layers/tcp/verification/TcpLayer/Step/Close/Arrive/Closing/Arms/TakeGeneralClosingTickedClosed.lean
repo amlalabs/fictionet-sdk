@@ -80,15 +80,17 @@ than `Go` (`nonGo`) as inputs. This module proves them:
 
 /-! ## The host with the row ticked to the arrival clock -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The arrival clock is the host clock stepped to `now`. -/
-theorem arrivalClock_val {M Bf Rn Rw Ow : Type} (s : Tcp M Bf Rn Rw Ow) (now : U64) :
+theorem arrivalClock_val (s : Tcp M Bf Rn Rw Ow) (now : U64) :
     (arrivalClock s now).val = max (callTime now) s.clock.val :=
   TcpLayerStepClock.effNow_val s now
 
 /-- The clock tick at the call's clock, then the selected row's clock moved
 to the arrival clock: `TcpTopRel` holds of the host this leaves, whose slot
 `i` holds the ticked row. -/
-theorem bumped_rel {M Bf Rn Rw Ow : Type}
+theorem bumped_rel
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -138,7 +140,7 @@ theorem bumped_rel {M Bf Rn Rw Ow : Type}
 /-- **The native run on the ticked row returns** (`close_quiet`'s
 `returns`): on a selected CLOSING or LAST-ACK row, the open-row arrival of
 every decoding of `b`, on the row ticked to the arrival clock, returns. -/
-theorem close_returns {M Bf Rn Rw Ow : Type}
+theorem close_returns
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -180,7 +182,7 @@ theorem close_returns {M Bf Rn Rw Ow : Type}
 clock `now1` by the quiet tick, is written back by the actual
 `Tcp.take_general` when the decoded arrival leaves it CLOSED with no reply:
 `take_general_closing_ticked` for a closed row (no reset marks). -/
-theorem take_general_closing_ticked_closed {M Bf Rn Rw Ow : Type}
+theorem take_general_closing_ticked_closed
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)

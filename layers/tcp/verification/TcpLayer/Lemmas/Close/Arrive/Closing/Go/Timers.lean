@@ -119,9 +119,11 @@ private theorem timers_eq {x y : conn.Timers} (h1 : x.retransmit = y.retransmit)
   subst h1 h2 h3 h4 h5 h6
   rfl
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **The timer clauses of the processed CLOSING or LAST-ACK row** (see the module
 comment). -/
-theorem close_go_timer_clauses {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}

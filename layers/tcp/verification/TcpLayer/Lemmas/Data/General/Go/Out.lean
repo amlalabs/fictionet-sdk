@@ -158,10 +158,12 @@ def UrgentSet {Bf Rn : Type} (row row' : conn.Conn Bf Rn) (n : Nat) : Prop :=
   row'.reports.urgent = true ∧
   row'.reports.urgent_remaining.val = n
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The row-level half of a `.process` arrival on slot `at_` (row `row` before,
 `row'` after; record `nm := slotRecordId at_ row` with logs `init ++ [inc]`
 under `cs`), as the host step takes it. `t` is the call's clock. -/
-structure ProcOut {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure ProcOut (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (s' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (t : Nat)
     (at_ : Usize) (row row' : conn.Conn Bf Rn) (init : List (Inc Msg)) (inc : Inc Msg)
@@ -321,11 +323,13 @@ theorem twAnchor_arrival_react (a : Agreed) (p : List Event) (x : Rx) (ws : List
   by_cases h2 : timeWait a p <;> by_cases h3 : restartsTimeWait a p x <;>
     simp [htw, h2, h3, Event.time]
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A `.process` arrival keeps `DeferredTwLive` of its row: a row in TIME-WAIT after it has its
 2 MSL anchor at the arrival (whose time is at least the clock, so at least `deferred_at`) or
 was in TIME-WAIT before with the same anchor (the old row's `deferred_tw_live`). The SYN-SENT
 row, whose log may change `Agreed`, is excluded by `hss`. -/
-theorem procOut_deferredTwLive {M Bf Rn Rw Ow : Type}
+theorem procOut_deferredTwLive
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -420,7 +424,7 @@ macro "proc_ss" : tactic => `(tactic| first
   | exact Or.inr (by intro h0; simp only [h0, reduceCtorEq] at *))
 
 /-- `ProcOut` with no queued report gives the host step. -/
-theorem arrive_process_step_rel_of_out {M Bf Rn Rw Ow : Type}
+theorem arrive_process_step_rel_of_out
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

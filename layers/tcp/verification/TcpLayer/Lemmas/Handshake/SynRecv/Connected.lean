@@ -41,10 +41,12 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvConnected
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A decoded unicast transport segment selected to a SYN-RECEIVED row, with
 a side condition `cond` on that row: the shape of the `unsent` and `due`
 routes. -/
-def SynRecvRoute {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynRecvRoute (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64)
     (cond : conn.Conn Bf Rn → Prop) : Prop :=

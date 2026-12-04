@@ -223,7 +223,9 @@ private theorem plan_row_syn_no_syn_ack {B E : Type}
     · rw [if_false' htxt] at hplan
       exact hcb selected hplan
 
-private theorem prepare_syn_no_syn_ack {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem prepare_syn_no_syn_ack
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s s' : Tcp M Bf Rn Rw Ow) (now : U64)

@@ -58,9 +58,11 @@ namespace TcpLayerTopHandshakeSynRecvArmOtherUntaken
 
 open TcpLayerArrive (ok_inj)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `Tcp.row_would_owe_reset` is the same on two hosts whose slot `at_` holds
 the same row but for its clock. -/
-theorem row_would_owe_reset_now_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem row_would_owe_reset_now_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (s s' : Tcp M Bf Rn Rw Ow) (at_ : Usize) (sg : arrive.Seg) (row : conn.Conn Bf Rn) (n : U64)
     (h1 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
     (h2 : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s'.rows at_ = ok (some { row with now := n })) :
@@ -69,7 +71,7 @@ theorem row_would_owe_reset_now_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory
   rw [h1, h2, bind_ok, bind_ok]
 
 /-- Read the selected SYN-RECEIVED slot's native reset precheck. -/
-theorem synRecv_row_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
+theorem synRecv_row_would_owe_reset_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (at_ : Usize) (row : conn.Conn Bf Rn) (sg : arrive.Seg)
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
@@ -94,7 +96,7 @@ theorem synRecv_row_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
 
 /-- A segment for a SYN-RECEIVED row that would owe a reset while the reset
 ring is full: `Untaken`, and `ArriveObl` by its second disjunct. -/
-theorem synRecv_arm_untaken_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_arm_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -214,7 +216,7 @@ theorem synRecv_arm_untaken_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
     hAt, hOT⟩⟩
 
 
-theorem synRecv_arm_untaken {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_arm_untaken {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}

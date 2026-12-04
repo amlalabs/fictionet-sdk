@@ -404,7 +404,9 @@ theorem conn_time_wait_due_ok {B E : Type}
 
 /-! ## `Tcp.row_would_owe_reset` (for `IsOpenDataState`) -/
 
-theorem row_would_owe_reset_open_data_spec {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem row_would_owe_reset_open_data_spec
     (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn)
     (seg : arrive.Seg)

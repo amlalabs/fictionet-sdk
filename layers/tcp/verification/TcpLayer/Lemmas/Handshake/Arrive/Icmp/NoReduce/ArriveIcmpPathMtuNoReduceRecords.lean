@@ -83,12 +83,13 @@ open TcpLayerScoreboard (ok_inj)
 
 /-! ## Selected PMTU no-reduction return (`ArriveOblRecords`, `ArriveObl`, `ArriveOblPlus`) -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Named-witness `ArriveOblRecords` for a matched in-flight ICMP `TooBig` arrival
 on the PMTU no-reduction branch (`noCut`: explicit PMTU report at/above the current
 path limit or below the 68/1280 floor, or legacy IPv4 zero-MTU quiet floor / non-reducing
 plateau), carrying the selected row's `RowPathCong` and preserving `RecordsInv`. -/
-theorem arrive_icmp_path_mtu_no_reduce_records
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}

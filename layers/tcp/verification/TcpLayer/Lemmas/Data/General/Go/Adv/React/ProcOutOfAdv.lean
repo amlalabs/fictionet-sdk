@@ -669,6 +669,8 @@ open TcpLayerTopDataGeneralGoLog (procInc)
 open TcpLayerSackInv (boardOf)
 open TcpLayerTopDataRunsMem (boardSeqs)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The host-step clauses of `ProcOut` for a processed arrival `x` at the row's
 clock with the receive's own reactions and the reactions `rs` (the record's
 new last log `procInc inc (.received x m :: (burstEs .. ++ rs))`, the host's
@@ -677,7 +679,7 @@ extended log (`hreads`), and the processed row `c'` keeps the generation, the
 ends, the clock, the deferred bit and the negative advice, is neither CLOSED
 nor LISTEN, and changes its reports only by the urgent report. Then `c'`
 meets `ProcOut` given its `ProcRowOk`. -/
-theorem procOut_of_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem procOut_of_adv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c' : conn.Conn Bf Rn}

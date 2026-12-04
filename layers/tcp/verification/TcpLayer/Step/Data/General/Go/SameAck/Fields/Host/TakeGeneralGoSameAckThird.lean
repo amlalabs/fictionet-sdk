@@ -97,6 +97,8 @@ open TcpLayerTopDataGeneralGoSameAckReact
 
 open TcpLayerTopDataGeneralGoSameAck
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The same-ACK host step (`take_general_go_slice_react`) on the duplicate ACK
 that starts fast retransmit (`hthird`), against the record's log with `lossSuffix` after the
 receive (the loss of SND.UNA, the congestion record, `cwndReduced` when ECN
@@ -109,7 +111,7 @@ stays). Named: `halive`, `hretrans`, `hrtimer_armed`, and the fresh loss's
 `hnewreno` (NewReno's recovery end against the row's `recover`), `hlimited`
 (Limited Transmit octets against `limited_sent`) and `hsmssCap`
 (the row's SMSS within the endpoint's segment size cap after the receive). -/
-theorem take_general_go_same_ack_third {M Bf Rn Rw Ow : Type}
+theorem take_general_go_same_ack_third
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

@@ -711,8 +711,10 @@ end QuietHost
 
 /-! ## 4. Clause 4 (`progress_clause4_quiet`) and `o = none` `OnTime` / `¬ Due` -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Discharges `hquiet` of `progress_clause4_advance` completely from `prepare_none_quiet`. -/
-theorem progress_clause4_quiet {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem progress_clause4_quiet {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now w : U64)

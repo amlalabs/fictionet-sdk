@@ -57,11 +57,13 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveLastAckFinish
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **LAST-ACK -> CLOSED, the host step** (RFC 9293 §3.10.7.4): on a
 LAST-ACK row whose arrival's ACK acknowledges our FIN, the host that holds
 the closed row, the call's clock and the pending report keeps `TcpTopRel`
 with the burst's events, all at the call's clock and on time. -/
-theorem lastAck_close_step {M Bf Rn Rw Ow : Type}
+theorem lastAck_close_step
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

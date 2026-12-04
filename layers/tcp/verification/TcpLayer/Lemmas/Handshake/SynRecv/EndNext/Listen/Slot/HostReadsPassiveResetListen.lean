@@ -661,9 +661,11 @@ theorem ringWf_clear {B : Type}
   obtain ⟨h1, _, _, _⟩ := h
   refine ⟨h1, by simp, fun hc => by simpa using hc, fun _ => ⟨by simp, by simp⟩⟩
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `SlotWf` holds after the row's clock moves forward (`row.now := n'`), as
 `TcpLayerTopTimersTickNow.slotInv_now_bump` reads it. -/
-theorem slotWf_now_bump {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem slotWf_now_bump {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {last : Option (Inc Msg)}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {n' : U64}
     (hwf : SlotWf laws config last l nm row) (hle : row.now.val ≤ n'.val) :
@@ -684,7 +686,7 @@ theorem slotWf_now_bump {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
       TcpLayerTopTimersTickRfc.rmi_now_bump hm hle, c⟩
 
 /-- `SlotWf` of the LISTEN row against the next log. -/
-theorem listenRow_slotWf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listenRow_slotWf {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {last : Option (Inc Msg)}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {d : Inc Msg}
     (rs : conn.ReopenState) (hst : row.state = .SynReceived)
@@ -720,7 +722,7 @@ theorem rmi_cold_changed {Bf Rn : Type}
 
 /-- `SlotWf` of a LISTEN row holds with any `cold_mask` and `changed`: a LISTEN
 row's facts read neither. -/
-theorem slotWf_listen_cold {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem slotWf_listen_cold {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {last : Option (Inc Msg)}
     {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} (cm : U8) (ch : Bool)
     (hst : r.state = .Listen) (hwf : SlotWf laws config last l nm r) :

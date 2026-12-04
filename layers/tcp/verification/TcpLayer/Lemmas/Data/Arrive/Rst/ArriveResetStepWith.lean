@@ -56,7 +56,9 @@ open TcpLayerArrive (ok_inj le32_nat lt32_nat ofNat32)
 
 /-! ## Master `TcpTopRel` + `At` + `OnTime` theorem for accepted in-order RST -/
 
-theorem arrive_reset_step_with {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem arrive_reset_step_with
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

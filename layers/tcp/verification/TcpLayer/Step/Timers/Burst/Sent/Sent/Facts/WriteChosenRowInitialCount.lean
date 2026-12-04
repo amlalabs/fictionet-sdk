@@ -32,8 +32,10 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersBurstSent
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A prepared control write publishes the native retry fields on the selected slot. -/
-theorem write_chosen_row_retry_fields {M Bf Rn Rw Ow : Type}
+theorem write_chosen_row_retry_fields
     (mem : memory.Memory M Bf Rn Rw Ow)
     (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn}
@@ -69,7 +71,7 @@ theorem write_chosen_row_retry_fields {M Bf Rn Rw Ow : Type}
     exact sent_keeps_armed_retry _ _ _ _ (effNow s now) (rowAtClock (effNow s now) old) row s.built noText armed unheld sent
 
 /-- A successful write preserves the FIN marker of an ESTABLISHED row in its slot. -/
-theorem write_chosen_established_fin_frame {M Bf Rn Rw Ow : Type}
+theorem write_chosen_established_fin_frame
     (mem : memory.Memory M Bf Rn Rw Ow)
     (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn}
@@ -98,7 +100,7 @@ theorem write_chosen_established_fin_frame {M Bf Rn Rw Ow : Type}
 
 /-- The successful prepared-row write publishes the exact native initial
 count in the same selected storage slot. -/
-theorem write_chosen_row_initial_count {M Bf Rn Rw Ow : Type}
+theorem write_chosen_row_initial_count
     (mem : memory.Memory M Bf Rn Rw Ow)
     (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     {s s' : Tcp M Bf Rn Rw Ow} {old : conn.Conn Bf Rn}

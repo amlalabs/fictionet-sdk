@@ -195,19 +195,21 @@ structure LastRecords {Bf Rn : Type}
   last : ∀ inc, L.getLast? = some inc → RowRecords lwE row inc
   saved : SavedEst row L
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Every row in a slot has its records against its record. -/
-def RecordsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+def RecordsInv {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) : Prop :=
   ∀ i row, SlotSome mem s i row → LastRecords (runsLaw laws) row (cs (slotRecordId i row))
 
 /-- `RowsInv` with the row records of every live row. -/
-def RowsInvPlus {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def RowsInvPlus (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) : Prop :=
   RowsInv mem laws config key s cs l ∧ RecordsInv laws s cs
 
 /-- `TcpTopInv` whose witness carries `RowsInvPlus`. -/
-structure TcpTopInvPlus {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure TcpTopInvPlus (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) : Prop where
@@ -265,7 +267,7 @@ theorem TcpTopInvPlus.toRel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
 /-- What a step that names its witness gives besides its obligation: a witness `cs'` of
 the grown log `l'` with `RowsInv`, `NotBeforeInv` and `DueInv`, whose records follow from
 the old witness `cs`'s. -/
-def RecordsStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def RecordsStep (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (s' : Tcp M Bf Rn Rw Ow)
     (l' : List (CallsEv Msg)) : Prop :=
@@ -292,7 +294,7 @@ theorem TcpTopInvPlus.witness_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
   exact ⟨cs, reads, rows.1, notBefore, due, rows.2⟩
 
 /-- `CallObl` at a named witness `cs`: the call's obligation, and the records step. -/
-def CallOblRecords {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def CallOblRecords (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (q : HostQ) : Prop :=
@@ -312,7 +314,7 @@ theorem CallOblRecords.toCallObl {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
   exact ⟨x, s', es, call, rel, at_, on⟩
 
 /-- The `call` obligation over the carried relation. -/
-def CallOblPlus {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def CallOblPlus (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (q : HostQ) : Prop :=
@@ -344,7 +346,7 @@ from the witness `cs`, and `ArriveOblPlus` asks it over `TcpTopInvPlus`. -/
 
 /-- `ArriveObl` at a named witness `cs`: every state the arrival relates is
 reached by a records step from `s` and `cs`. -/
-def ArriveOblRecords {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def ArriveOblRecords (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
@@ -360,7 +362,7 @@ theorem ArriveOblRecords.toArriveObl {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List 
   ArriveOblOver.mono (fun _ _ _ hr => hr.1) H
 
 /-- The `arrive` obligation over the carried relation. -/
-def ArriveOblPlus {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def ArriveOblPlus (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=

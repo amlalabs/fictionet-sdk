@@ -60,6 +60,8 @@ namespace TcpLayerTopHandshakeSynSentEstProcRow
 
 /-! ## The per-slot clauses of the new row -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `ProcRowOk` of the ESTABLISHED row `after` that a bare `<SYN,ACK>` with
 an acceptable ACK leaves on the SYN-SENT row `row` of slot `at_` (the run of
 `arrive_syn_sent` on the row at the arrival's clock), for the record after it
@@ -70,7 +72,7 @@ steps (`synAck_after_facts`, `synAck_offered_rowFacts`,
 sample (`hobs`, as `synAck_ten` takes it), the SYN-SENT row's SACK history
 (`hsack`), the new log's endpoint trace (`htr`, as `synAck_procOut` takes it,
 for `est_fin_none`), and the new row's match (`hmatch'`). -/
-theorem synAck_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}

@@ -89,10 +89,12 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- An unsent SYN-RECEIVED tick carries the selected records through
 pacing release or a calm tick. The deferred retry provider handles a due
 retransmission, including expiry of a held handoff. -/
-theorem synRecv_unsent_due_tick_plus {M Bf Rn Rw Ow : Type}
+theorem synRecv_unsent_due_tick_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

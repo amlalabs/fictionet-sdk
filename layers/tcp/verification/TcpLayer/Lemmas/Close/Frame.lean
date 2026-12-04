@@ -50,9 +50,11 @@ theorem bumped_cases {Bf Rn : Type} {c : Nat} {r r' : conn.Conn Bf Rn} (h : Bump
     ∃ x : U64, r' = { r with now := x } ∧ r.now.val ≤ x.val ∧ x.val ≤ c :=
   ⟨r'.now, h.1, h.2.1, h.2.2⟩
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A state step that moves only the host clock (forward) and the rows'
 clocks (`Bumped`). -/
-structure Step {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure Step (mem : memory.Memory M Bf Rn Rw Ow)
     (s s' : Tcp M Bf Rn Rw Ow) : Prop where
   key : s'.key = s.key
   owed : s'.owed = s.owed

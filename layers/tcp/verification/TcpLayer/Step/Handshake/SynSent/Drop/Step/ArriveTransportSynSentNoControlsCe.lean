@@ -45,10 +45,12 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentDropStep
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The actual selected SYN-SENT writer drops a segment with none of SYN,
 RST or ACK set. The row clock is already the effective host clock and no
 row timer runs before this arrival. -/
-theorem take_general_synSent_no_controls {M Bf Rn Rw Ow : Type}
+theorem take_general_synSent_no_controls
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
@@ -167,7 +169,7 @@ theorem take_general_synSent_no_controls {M Bf Rn Rw Ow : Type}
 #print axioms take_general_synSent_no_controls
 
 /-- Actual selected-row effects feed the existing SYN-SENT drop history. -/
-theorem take_general_synSent_drop_step_rel {M Bf Rn Rw Ow : Type}
+theorem take_general_synSent_drop_step_rel
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -263,7 +265,7 @@ theorem take_general_synSent_drop_step_rel {M Bf Rn Rw Ow : Type}
 #print axioms take_general_synSent_drop_step_rel
 
 /-- A CE-marked transport arrival uses the actual general selected-row path. -/
-theorem arrive_transport_synSent_no_controls_ce {M Bf Rn Rw Ow : Type}
+theorem arrive_transport_synSent_no_controls_ce
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

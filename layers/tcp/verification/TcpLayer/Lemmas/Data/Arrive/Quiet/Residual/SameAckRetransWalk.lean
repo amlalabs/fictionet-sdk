@@ -578,6 +578,8 @@ def OtherGoKeptJoinFw2Step : Prop := OtherGoKeptStepOf @KeptJoinFw2Slice
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
 def OtherGoKeptJoinFw1IssStep : Prop := OtherGoKeptStepOf @KeptJoinFw1IssSlice
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **The arms of `other_go` cover every open-data `.Go` step** with the verdict accepted or of
 the zero-window allowance (the other two verdicts are excluded): by state, verdict and ACK
 position. CLOSE-WAIT: `CloseWaitClassSlice`. An ACK of nothing new (on FIN-WAIT-2 every ACK) past
@@ -586,7 +588,7 @@ ACK on a row the ACK keeps in its state (`AdvKept`): the SACK entry `EstAdvEntry
 ECN-Echo cut `EstAdvCutSlice`, otherwise on FIN-WAIT-1 `FinWait1AdvSlice`, on ESTABLISHED the
 dispatcher's advancing producers (`hestAdv`, `hb1`); outside the window on ESTABLISHED
 `EstZeroWindowSlice`. Accepted text reaching a retained FIN on ESTABLISHED: `KeptJoinCase`. -/
-theorem other_go_unreachable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem other_go_unreachable {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}

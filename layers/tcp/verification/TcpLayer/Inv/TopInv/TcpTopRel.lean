@@ -155,8 +155,10 @@ theorem FreshIsnClock.of_sent {B E : Type} {key : Std.Array U8 32#usize} {row : 
     FreshIsnClock key row clock :=
   FreshIsnClock.of_not_pending fun pending => sent pending.2
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Host monotonic clock, owed-ring geometry, and `turn` / `deferred` bounds. -/
-structure ClockInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure ClockInv (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (receiveBytes : Usize) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : Prop where
   key_eq          : s.key = key
@@ -181,7 +183,7 @@ structure ClockInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 `Reset::Owed`), Form 2 `deferred_mask` (`DEFERRED_ROWS` / `DEFERRED_OWED`), and
 asynchronous upward report synchronization (`reports_owed` + `pendingReports`).
 NOTE: `s.prepared` is intentionally NOT constrained here (Carbon §3.1 Bug #1). -/
-structure HostQueueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure HostQueueInv (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
     (l : List (CallsEv Msg)) : Prop where
   owed_match : ∃ ost, owedState l = some ost ∧
@@ -280,11 +282,13 @@ end TcpLayerTopInv
 
 namespace TcpLayerTopInv
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Frame lemma: a step that keeps every part of a connected row the
 invariant reads, except the RTT estimate, the congestion state, the clock and
 the keep-alive origin, keeps `ConnectedRowWfWith`; the step states only those
 four, and the incarnation clause for the new row. -/
-theorem ConnectedRowWfWith.frame {M Bf Rn Rw Ow : Type}
+theorem ConnectedRowWfWith.frame
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {matched matched' : Prop}
     {row row' : conn.Conn Bf Rn} (h : ConnectedRowWfWith laws matched row)
     (send : row'.send = row.send) (recv : row'.recv = row.recv) (agreed : row'.agreed = row.agreed)
@@ -336,14 +340,14 @@ theorem ConnectedRowWfWith.frame {M Bf Rn Rw Ow : Type}
   probe_since := by rw [probe_since]; exact h.probe_since.imp id (fun le => le.trans now)
   matched := hmatched
 
-abbrev ConnectedRowWf {M Bf Rn Rw Ow : Type}
+abbrev ConnectedRowWf
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     (last : Option (Inc Msg)) (l : List (CallsEv Msg)) (nm : Nat)
     (row : conn.Conn Bf Rn) : Prop :=
   ConnectedRowWfWith laws (LastIncMatched laws last l nm row) row
 
 /-- The connected-row facts of slot `i`. -/
-theorem RowsInv.connected {M Bf Rn Rw Ow : Type}
+theorem RowsInv.connected
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -355,7 +359,7 @@ theorem RowsInv.connected {M Bf Rn Rw Ow : Type}
 /-- Group 2 (`notBefore`): Lower bounds on armed timers (RTO floor, persist floor,
 exact `TIME-WAIT = min (anchor + 2 * mslMs) FAR`, positive eligible idle timer,
 and exact `timers.wake = min` across all 5 deadlines). -/
-structure NotBeforeInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure NotBeforeInv (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) : Prop where
   rto_floor : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
@@ -416,7 +420,7 @@ structure NotBeforeInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
 initial `<SYN>`, delayed ACK deadline `< rx.t + 500` or `AckDeferredBelow`,
 unacked RTO, gated ZWP persist/RTO, queued FIN, pending abort reset, pending
 upward report) is armed or immediately ready to emit (`row.plan ≠ Nothing`). -/
-structure DueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure DueInv (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) : Prop where
   owed_conn_replies : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
@@ -486,7 +490,7 @@ structure DueInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     row.reports.pending = true ∧ s.reports_owed = true
 
 /-- Frozen v2 4-group relational invariant for `Tcp` over `HostCalls.form`. -/
-structure TcpTopInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure TcpTopInv (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) : Prop where
@@ -503,7 +507,7 @@ structure TcpTopInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   open_first : OpenFirstLog (toHostLog l)
 
 /-- Relation alias passed to `MeetsRfc`. -/
-abbrev TcpTopRel {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+abbrev TcpTopRel (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) :
     Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop :=
@@ -512,7 +516,7 @@ abbrev TcpTopRel {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-! ## Convenience projections for Phases 1–4 -/
 
 /-- An ESTABLISHED slot cannot have a sent FIN. -/
-theorem RowsInv.est_fin_unsent {M Bf Rn Rw Ow : Type}
+theorem RowsInv.est_fin_unsent
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -562,7 +566,7 @@ theorem RowMatchesInc.no_close_requested_of_fin_none {Bf Rn : Type}
     cases closed
 
 /-- Extract `hlost` directly from `RowsInv` for any present slot `i`. -/
-theorem hlost_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem hlost_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hrows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}

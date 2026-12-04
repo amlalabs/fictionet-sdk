@@ -62,11 +62,13 @@ open TcpLayerTopFrame
 
 section ReceiptAndPlus
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The idle-restart receipt on `RowsInvPlus`: the restart record holds from
 `RowReads.closing_no_text` (the row is established, `established_of_open_state`)
 and `RowRecovery.last_send_sync` (the gap is measured from the log's last text
 send), and `RowsInvPlus` holds on the post-state. -/
-theorem idleRestartReceipt_plus {M Bf Rn Rw Ow : Type}
+theorem idleRestartReceipt_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

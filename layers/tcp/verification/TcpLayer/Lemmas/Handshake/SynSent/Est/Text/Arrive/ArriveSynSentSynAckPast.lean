@@ -116,11 +116,13 @@ namespace TcpLayerTopHandshakeSynSentEstTextArrive
 open TcpLayerTopHandshakeSynSentEstArrive (SynSentFacts SynSentFactsOk SynAckReactOk congOf
   withSample synAckSample synAck_tsOkNow synAck_rttmOk recvOk_synAck_rttm)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `arrive_synSent_synAck_textOut` also for a `<SYN,ACK>` with a FIN, no URG
 and no text on a zero window `win` (RFC 9293 section 3.10.7.4, eighth check:
 the FIN is outside the window and not taken, the row stays ESTABLISHED and
 owes an ACK). -/
-theorem arrive_synSent_synAck_past {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_synAck_past
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

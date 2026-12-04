@@ -118,9 +118,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivePeerFinUntaken
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The ESTABLISHED arm at an accepted advancing ACK without SACK entry or ECN-Echo cut, whose
 text stops before a retained FIN's run, lies off RCV.NXT or is absent (`TailGeometry`). -/
-abbrev EstAdvNoCutSlice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+abbrev EstAdvNoCutSlice {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
     (ack : U64) : Prop :=
   c.state = .Established ∧ rxVerd c arv.segment = .accept ∧

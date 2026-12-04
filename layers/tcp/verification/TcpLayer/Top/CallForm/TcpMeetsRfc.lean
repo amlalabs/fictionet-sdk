@@ -159,7 +159,9 @@ private theorem owed_rstFormOk (sg : arrive.Seg) (s_in : TcpProtoSpec.Segment) (
     simp only [Bool.false_eq_true, ↓reduceIte]
     exact ⟨by rw [hfl']; rfl, by rw [hsq, h1]; rfl, by rw [hak, h2, ha_eq]⟩
 
-private theorem owe_push_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     {cap : Nat} {s : Tcp M Bf Rn Rw Ow} {q : List TcpProtoSpec.HostCalls.QueuedReply}
@@ -520,7 +522,7 @@ private theorem hostFinished_of_noConn {Secret : Type}
 /-- The translated TCP layer (`FictionetLayerTcp`) meets `rfc/tcp`
 (`TcpProtoSpec.HostCalls.form`) in the call form (`Machines.Calls.MeetsRfc`)
 from any valid initial state `s₀` with empty owed-reset queue and closed rows. -/
-theorem tcp_meets_rfc {M Bf Rn Rw Ow Secret : Type}
+theorem tcp_meets_rfc {Secret : Type}
     (mem : memory.Memory M Bf Rn Rw Ow)
     (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : TcpProtoSpec.EndpointConfig)

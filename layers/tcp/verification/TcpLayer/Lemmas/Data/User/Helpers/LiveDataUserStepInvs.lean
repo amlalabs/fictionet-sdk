@@ -43,11 +43,13 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataUserHelpers
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Shared host-step preservation for live `call_send` and `call_receive`
 (both `Ok` and `Refused` branches), returning `Allowed`, all 4 `TcpTopInv`
 components (`ClockInv`, `HostQueueInv`, `HostReads`, `RowsInv`, `NotBeforeInv`,
 `DueInv`), and `OnTime`. -/
-theorem live_dataUser_step_invs {M Bf Rn Rw Ow : Type}
+theorem live_dataUser_step_invs
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}

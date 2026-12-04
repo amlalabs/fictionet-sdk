@@ -112,6 +112,8 @@ namespace TcpLayerTopTimersRowEmitResidual
 
 section TouchedFields
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **Full `RowMatchesInc` frame producer across `Layer.emit`** via
 `TcpLayerTopFrame.rowMatchesInc_frame` (ZERO 61-field constructors): discharges 45 of the 62
 fields unconditionally (including `rcv_sync`, `rto_sync`, `last_send_rto`, `agreed_sync`,
@@ -121,7 +123,7 @@ fields unconditionally (including `rcv_sync`, `rto_sync`, `last_send_rto`, `agre
 `unsent_syn_no_syns`, `sent_le_now`, `no_owed_rst`, `syn_recv_*`, `live_sync`, `settings_*`,
 `path_room`, `in_names`, `not_ended`, `not_awaiting_rst`, `not_pending_abort`,
 `no_abort_call`, `no_pending_obl`). -/
-theorem rowMatchesInc_after_emit_of_minimal {M Bf Rn Rw Ow : Type}
+theorem rowMatchesInc_after_emit_of_minimal
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

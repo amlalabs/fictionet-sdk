@@ -55,10 +55,11 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeArriveListenSyn
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- With room in the host's reply queue, a rejected SYN writes the reset
 and reuses the same listener record. -/
-theorem arrive_transport_listener_zero_mss
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))

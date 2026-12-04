@@ -314,6 +314,8 @@ theorem lastAck_recv_fin {Bf Rn : Type}
 #print axioms lastAck_recv_fin
 
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **The processed row of a CLOSE-WAIT, CLOSING or LAST-ACK arrival past the ACK check**
 (RFC 9293 §3.10.7.4, fifth to eighth checks). The selected row `c` is
 CLOSE-WAIT (the peer's FIN taken, `hcwfin`), CLOSING or LAST-ACK (`OpenEnv`, the record's
@@ -336,7 +338,7 @@ deadlines of the old log), the reactions and their RFC justifications
 (`hreact`, `hrs`, `hstep`). `hoff` is the row's `ShiftOff` (`RowReads.shift_off`),
 which settles the send shift of a crossed handshake whose options are not
 settled yet (`crossing_settlement_options`). -/
-theorem close_go_procOut {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem close_go_procOut {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -635,6 +637,8 @@ def CloseGoInputs : Prop :=
       TcpLayerTopRowRecovery.RtoEst c' inc' ∧
       (∀ t y, Entry.lossDetected t y ∈ rr → y = UInt32.ofNat c'.send.una.val)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **`ProcOut` of a CLOSE-WAIT, CLOSING or LAST-ACK arrival past the ACK check from the
 receive's reactions and the processed row's `ProcRowOk`** (the conclusion of
 `CloseGoInputs` at the lifted ACK `ack` and the run's TSval `tv`), through `close_go_procOut`.
@@ -643,7 +647,7 @@ The ACK deadlines of the old log (`hfresh`) come from the recoverable log
 is neither rejected by PAWS nor missing its TSopt, so the receive test accepted it or it is
 outside the window with the processing action right for it (the zero-window allowance,
 `zeroWindow_of_actionOk`). -/
-theorem close_go_procOut_of_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem close_go_procOut_of_parts {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}

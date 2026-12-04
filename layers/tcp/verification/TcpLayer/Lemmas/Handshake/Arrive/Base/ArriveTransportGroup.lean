@@ -248,9 +248,11 @@ def decodeErrorOf : fictionet_proto_tcp.segment.DecodeError → TcpProtoSpec.Dec
   | .IllegalOptionLength k => .illegalOptionLength (UInt8.ofNat k.val)
   | .NonZeroPadding => .nonZeroPadding
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `ArriveObl` for any `Upward (.Transport proto dg)` whose `segment.decode`
 returns `.Err decErr` and where `(tcpTakes mem).arrive` advances `clock` to `eff`. -/
-theorem arrive_transport_discarded_same_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_discarded_same_with {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -293,7 +295,7 @@ theorem arrive_transport_discarded_same_with {M Bf Rn Rw Ow : Type} {mem : memor
     (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
 /-- `arrive_transport_discarded_same_with` at the relation's own witness. -/
-theorem arrive_transport_discarded_same {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_discarded_same {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -321,7 +323,7 @@ theorem arrive_transport_discarded_same {M Bf Rn Rw Ow : Type} {mem : memory.Mem
 
 /-- A decoded group arrival records silent discard, with only the native
 host clock advanced. This holds for every connection phase. -/
-theorem arrive_transport_group_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_group_with {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -369,7 +371,7 @@ theorem arrive_transport_group_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
     (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
 /-- `arrive_transport_group_with` at the relation's own witness. -/
-theorem arrive_transport_group {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_group {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -399,7 +401,7 @@ theorem arrive_transport_group {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
 
 #print axioms arrive_transport_group
 
-theorem owe_with_ts_clock {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem owe_with_ts_clock {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {ends : conn.Ends} {reply : arrive.Reply}
     {tos : U8} {hop : Option U8} {tp : Bool} {tv te : U32}
     (howe : Tcp.owe_with_ts mem s ends reply tos hop tp tv te = ok s') :
@@ -539,7 +541,9 @@ theorem matchesPeerConn_iff_endsToPair {B E : Type} (row : conn.Conn B E)
 
 /-! ## Helper: decoded Phase 1 arrival always falls through `Tcp.take` to `Tcp.take_general` -/
 
-theorem take_eq_take_general_of_phase1 {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64)

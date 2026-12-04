@@ -71,7 +71,9 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 /-! ## Fresh active OPEN (`Closed` slot with `reset = None`) -/
 
-theorem step_fresh_open_active_with_estimator {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s_in : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (at_ : Usize)

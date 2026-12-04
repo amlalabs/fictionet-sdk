@@ -55,10 +55,12 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 /-! ## Complete `ArriveObl` for ALL `segment.decode = ok (.Err decErr)` arrivals -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `Tcp.take` on a segment that does not decode: it drops the segment, and either keeps the
 row table (`TcpRowsEquiv` with the clock-stepped state) or, on the established fast path, has
 copied the payload into one row's free receive space and kept its live bytes. -/
-theorem take_decode_error_shape {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (now eff : U64) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns)
@@ -487,7 +489,7 @@ theorem take_decode_error_shape {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
   · rw [ite_eq_right_of_eq_false _ _ (eq_false h20), htg_drop _ rfl]
     exact ⟨_, rfl, Or.inl (tcpRowsEquiv_refl mem s1)⟩
 
-theorem arrive_transport_discarded {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_discarded {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))

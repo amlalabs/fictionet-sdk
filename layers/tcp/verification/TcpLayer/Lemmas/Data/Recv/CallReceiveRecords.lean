@@ -83,8 +83,10 @@ of the grown log and the row records over the step (`CallOblRecords`), so
 `call_receive_plus` carries `TcpTopInvPlus`.
 -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Phase 2 `call_receive`: `Tcp.host_call` on `TcpHostCall.Receive nm`. -/
-theorem call_receive_records {M Bf Rn Rw Ow : Type}
+theorem call_receive_records
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

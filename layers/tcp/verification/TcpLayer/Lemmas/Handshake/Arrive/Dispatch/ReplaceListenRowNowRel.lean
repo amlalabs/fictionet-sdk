@@ -83,7 +83,9 @@ theorem rowMatchesInc_snoc_non_conn {Bf Rn : Type}
     rw [hthl]; exact subLog_snoc_non_conn nm _ he hnc
   exact ⟨rowMatchesInc_of_log_agree hn.symm ha.symm hs.symm, rowMatchesInc_of_log_agree hn ha hs⟩
 
-theorem tcpTopRel_of_owed_view_eq {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem tcpTopRel_of_owed_view_eq {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hview : (owedLaw laws).view s0.owed = (owedLaw laws).view s.owed)
@@ -393,7 +395,7 @@ theorem rstFormOk_of_listen_ack (sg : arrive.Seg) (s_in : TcpProtoSpec.Segment)
   simp only [hfa, ↓reduceIte]
   exact ⟨by rw [hfl']; rfl, by rw [hsq, hitem_seq, hack]⟩
 
-theorem replace_listen_row_now_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s_a s_b : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
     (at_ : Usize) (eff : U64) (row : conn.Conn Bf Rn)

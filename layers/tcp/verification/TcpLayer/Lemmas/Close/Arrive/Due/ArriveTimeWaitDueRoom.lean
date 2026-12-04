@@ -52,9 +52,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveDue
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- With room in the reset ring, the real closed-port continuation follows
 the timer close. Both bursts belong to the same effective arrival time. -/
-theorem finish_time_wait_due_closed {M Bf Rn Rw Ow : Type}
+theorem finish_time_wait_due_closed
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -129,7 +131,7 @@ theorem finish_time_wait_due_closed {M Bf Rn Rw Ow : Type}
 
 /-- A due TIME-WAIT arrival with reset ring room continues in the CLOSED
 port path or selects the actual listener found after the timeout. -/
-theorem arrive_time_wait_due_room {M Bf Rn Rw Ow : Type}
+theorem arrive_time_wait_due_room
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -200,8 +202,7 @@ theorem arrive_time_wait_due_room {M Bf Rn Rw Ow : Type}
       clockAfter clockBefore kept atTime onTime take)
 
 /-- Expose the actual listener writeback after TIME-WAIT expiry to its caller. -/
-theorem finish_time_wait_due_listener_ignored_cases
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem finish_time_wait_due_listener_ignored_cases {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {P : Prop} {initial index : Usize} {row : conn.Conn Bf Rn}
@@ -324,8 +325,7 @@ theorem finish_time_wait_due_listener_ignored_cases
 
 /-- A listener selected after expiry consumes an ignored segment using
 its actual writeback, with the timeout and listener observation at one time. -/
-theorem finish_time_wait_due_listener_ignored
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem finish_time_wait_due_listener_ignored {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}

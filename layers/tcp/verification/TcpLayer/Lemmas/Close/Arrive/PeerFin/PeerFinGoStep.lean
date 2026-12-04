@@ -138,9 +138,11 @@ private theorem with_state_self {B E : Type} (r : conn.Conn B E) (st : conn.Stat
     (h : r.state = st) : ({ r with incarnation.state := st } : conn.Conn B E) = r :=
   TcpLayerTopCloseArriveFinTake.with_state_self r st h
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `Tcp.take_general` for a segment selecting a `CloseWait` row: the host after it
 holds the row `arrive_row_with` leaves (or the queue-full `Untaken`). -/
-theorem take_general_closeWait_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem take_general_closeWait_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now now1 : U64)
@@ -224,7 +226,7 @@ theorem flags_fin_of_u8 (f : U8) (h : ((f &&& arrive.FIN) != 0#u8) = true) :
   exact (Result.ok_injective h1).symm
 
 /-- Shared `TakeOut` dispatch over all four `IsOpenDataState` states after the quiet tick. -/
-private theorem take_general_open_takeOut {M Bf Rn Rw Ow : Type}
+private theorem take_general_open_takeOut
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)
@@ -315,7 +317,7 @@ private theorem take_general_open_takeOut {M Bf Rn Rw Ow : Type}
 /-- The selected open data row (`Established`, `FinWait1`, `FinWait2`, or `CloseWait`),
 its clock stepped to `now1` by the quiet tick, is written back by `Tcp.take_general`
 when the decoded arrival leaves it neither `Closed` nor `Listen` with no reply. -/
-theorem take_general_open_ticked {M Bf Rn Rw Ow : Type}
+theorem take_general_open_ticked
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)
@@ -371,7 +373,7 @@ theorem take_general_open_ticked {M Bf Rn Rw Ow : Type}
 /-- The selected open data row (`Established`, `FinWait1`, `FinWait2`, or `CloseWait`),
 its clock stepped to `now1` by the quiet tick, is written back by `Tcp.take_general`
 when the decoded arrival closes it (`final.state = .Closed`, e.g., on `<RST>`). -/
-theorem take_general_open_ticked_closed {M Bf Rn Rw Ow : Type}
+theorem take_general_open_ticked_closed
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)
@@ -422,13 +424,13 @@ theorem take_general_open_ticked_closed {M Bf Rn Rw Ow : Type}
 /-! ## Section 2: Bumped host, native totality, and in-range ACK = `Go` -/
 
 /-- The arrival clock is `max (callTime now) s.clock.val`. -/
-theorem arrivalClock_val {M Bf Rn Rw Ow : Type} (s : Tcp M Bf Rn Rw Ow) (now : U64) :
+theorem arrivalClock_val (s : Tcp M Bf Rn Rw Ow) (now : U64) :
     (arrivalClock s now).val = max (callTime now) s.clock.val :=
   TcpLayerStepClock.effNow_val s now
 
 /-- Stepping the host clock to `arrivalClock s now` and moving slot `i`'s row clock to
 `arrivalClock s now` preserves `TcpTopRel` and `SlotSome`. -/
-theorem bumped_rel_open {M Bf Rn Rw Ow : Type}
+theorem bumped_rel_open
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -475,7 +477,7 @@ theorem bumped_rel_open {M Bf Rn Rw Ow : Type}
 
 /-- On any selected `IsOpenDataState` row, the native open-row general arrival on the
 ticked row always returns `ok (.None, final)`. -/
-theorem peer_fin_returns {M Bf Rn Rw Ow : Type}
+theorem peer_fin_returns
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -510,7 +512,7 @@ theorem peer_fin_returns {M Bf Rn Rw Ow : Type}
 #print axioms peer_fin_returns
 
 /-- Read the selected ACK stage before the text and peer FIN change the receiving state. -/
-theorem open_data_ack_go_fields {M Bf Rn Rw Ow : Type}
+theorem open_data_ack_go_fields
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat}
     {c c2 : conn.Conn Bf Rn} {sg : arrive.Seg}
@@ -584,7 +586,7 @@ theorem open_data_ack_go_fields {M Bf Rn Rw Ow : Type}
 an in-range ACK in `arrive_ack_with` **always** answers `arrive.Step.Go`. Unlike
 `LastAck` (which returns `.Drop` on our FIN's ACK), open data states never take a
 non-`Go` exit after an in-range ACK. -/
-theorem open_data_ack_always_go {M Bf Rn Rw Ow : Type}
+theorem open_data_ack_always_go
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat}
     {c c2 : conn.Conn Bf Rn} {sg : arrive.Seg}

@@ -54,6 +54,8 @@ namespace TcpLayerTopCloseArriveClosingLastAck
 open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
 open TcpLayerTopHandshakeTakeRow (TakeOut)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **LAST-ACK -> CLOSED, the public arrival** (RFC 9293 §3.10.7.4, fifth
 check, LAST-ACK STATE: "If our FIN is now acknowledged, delete the TCB,
 enter the CLOSED state, and return."): the selected LAST-ACK row, no timer
@@ -61,7 +63,7 @@ due at the arrival clock, and an arrival whose in-range ACK acknowledges our
 FIN (`FinAckedRun`). The endpoint log of the received entry and the ACK's
 reactions (`FinAckedLog`) is the receive obligation of the processed
 segment. -/
-theorem lastAck_fin_acked {M Bf Rn Rw Ow : Type}
+theorem lastAck_fin_acked
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

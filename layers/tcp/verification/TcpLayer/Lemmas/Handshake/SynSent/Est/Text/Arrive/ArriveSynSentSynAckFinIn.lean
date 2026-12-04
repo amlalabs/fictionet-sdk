@@ -117,6 +117,8 @@ namespace TcpLayerTopHandshakeSynSentEstTextArrive
 open TcpLayerTopHandshakeSynSentEstArrive (SynSentFacts SynSentFactsOk SynAckReactOk congOf
   withSample synAckSample synAck_tsOkNow synAck_rttmOk recvOk_synAck_rttm)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A quiet SYN-SENT row whose SYN was sent takes a `<SYN,ACK>` that
 acknowledges it and carries a FIN and no URG, its text and FIN inside the
 window our SYN offered (RFC 9293 section 3.10.7.3, first, second and fourth
@@ -124,7 +126,7 @@ checks, then section 3.10.7.4, seventh and eighth checks): the row moves to
 CLOSE-WAIT with the text queued, and the record's log takes the processed
 arrival and its reactions. `facts`, `react`, `synw` and `procRow` are the
 named inputs. -/
-theorem arrive_synSent_synAck_finIn {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_synAck_finIn
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

@@ -51,7 +51,9 @@ namespace TcpLayerTopHandshakeSynSentCompose
 
 open TcpLayerArrive (ok_inj)
 
-theorem slot_row_eq {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem slot_row_eq
     {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
     {i : Usize} {a b : conn.Conn Bf Rn}
     (first : SlotSome mem s i a) (second : SlotSome mem s i b) : a = b := by
@@ -64,7 +66,7 @@ theorem slot_row_eq {M Bf Rn Rw Ow : Type}
 
 /-- A non-RST ACK for an unsent SYN requires a reset. The full reset ring
 leaves the segment untaken after ticking the selected row. -/
-theorem take_general_syn_sent_unsent_ack_full {M Bf Rn Rw Ow : Type}
+theorem take_general_syn_sent_unsent_ack_full
     (mem : memory.Memory M Bf Rn Rw Ow) (tcp start stepped : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns)
     (ce : Bool) (now effective : U64) (slot : Usize)
@@ -103,7 +105,7 @@ theorem take_general_syn_sent_unsent_ack_full {M Bf Rn Rw Ow : Type}
 (`row.state = .SynSent`, `row.send.max.val ≤ row.send.iss.val`) satisfies
 `HostCalls.form.controlOnly` (branch 3a: `phase = .start ∧ activeOpen = true ∧
 hdr.flags.ack = true`). -/
-theorem synSent_unsent_ack_controlOnly {M Bf Rn Rw Ow : Type}
+theorem synSent_unsent_ack_controlOnly
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -379,7 +381,7 @@ private theorem nodup_length_le_of_subset {α : Type} [DecidableEq α]
 `.Done` arrival deterministically increments `owed_len` by `1` while keeping
 every slot's `(slotRecordId, reset)` unchanged, then any `ArriveObl` proof for
 it cannot take the `.offered` branch and must be a `TakenArriveObl`. -/
-theorem takenArriveObl_of_arriveObl_of_queued_reset {M Bf Rn Rw Ow : Type}
+theorem takenArriveObl_of_arriveObl_of_queued_reset
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

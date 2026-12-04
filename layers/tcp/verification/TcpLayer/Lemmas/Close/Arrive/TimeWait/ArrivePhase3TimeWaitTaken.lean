@@ -97,7 +97,9 @@ namespace TcpLayerTopCloseArriveTimeWait
 
 /-! ## Section 3: Unified Stay finisher (`finish_tw_stay`) -/
 
-private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem finish_tw_stay
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -933,7 +935,7 @@ private theorem finish_tw_stay {M Bf Rn Rw Ow : Type}
 
 /-! ## Section 4: Unified Reset finisher (`finish_tw_reset`) -/
 
-private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
+private theorem finish_tw_reset
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -1692,7 +1694,7 @@ private theorem finish_tw_reset {M Bf Rn Rw Ow : Type}
     rw [← hnow1_clk]; exact ht'.symm
 
 /-- A stale SYN leaves the old TIME-WAIT incarnation and its deadline in force. -/
-theorem arrive_phase3_timeWait_stale_taken {M Bf Rn Rw Ow : Type}
+theorem arrive_phase3_timeWait_stale_taken
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -1986,7 +1988,7 @@ theorem arrive_phase3_timeWait_stale_taken {M Bf Rn Rw Ow : Type}
 When a decoded, non-ignored `Transport` segment targets a live `TimeWait` row
 (`isTimeWaitDue = false`, `user_timeout_at` not due) and satisfies
 `reopenTwScope row seg = false`, proves `ArriveObl` from the stay observer facts. -/
-theorem arrive_phase3_timeWait_taken {M Bf Rn Rw Ow : Type}
+theorem arrive_phase3_timeWait_taken
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

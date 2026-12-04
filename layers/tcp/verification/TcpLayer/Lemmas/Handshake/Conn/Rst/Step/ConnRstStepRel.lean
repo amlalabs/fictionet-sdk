@@ -53,9 +53,11 @@ set_option linter.unusedVariables false
 
 namespace TcpLayerTopHandshakeConnRstStep
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A SYN-SENT or SYN-RECEIVED row's arrival answered by a queued reset
 `rstTx` (either form of `RstFormOk`), as a `TcpTopRel` step. -/
-theorem connRst_step_rel_rstTx_of_tcb {M Bf Rn Rw Ow : Type}
+theorem connRst_step_rel_rstTx_of_tcb
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -428,7 +430,7 @@ theorem connRst_step_rel_rstTx_of_tcb {M Bf Rn Rw Ow : Type}
     hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩
 
 /-- The queued reset step after the connection leaves the start phase. -/
-theorem connRst_step_rel_rstTx {M Bf Rn Rw Ow : Type}
+theorem connRst_step_rel_rstTx
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -530,7 +532,7 @@ theorem connRst_step_rel_rstTx {M Bf Rn Rw Ow : Type}
 
 /-- A SYN-SENT or SYN-RECEIVED row's bad ACK and its queued reset, as a
 `TcpTopRel` step. -/
-theorem connRst_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
+theorem connRst_step_rel_of_tcb
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -625,7 +627,7 @@ theorem connRst_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
   simpa only [TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg (hack := hack)] using step
 
 /-- The queued reset step for a bad ACK after the connection leaves start. -/
-theorem connRst_step_rel {M Bf Rn Rw Ow : Type}
+theorem connRst_step_rel
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

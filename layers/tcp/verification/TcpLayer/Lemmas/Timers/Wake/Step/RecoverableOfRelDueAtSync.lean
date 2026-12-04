@@ -636,11 +636,12 @@ end DeferredWalk
 
 /-! ## `DueInv`-powered `Recoverable` helper for `wake_step` -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `Recoverable l t` from `TcpTopRel` + `Recoverable l (latest l)` when every active row
 either is already deferred at `s.clock` (giving `AckDeferredBelow`) or is quiet for ACKs
 with `t ≤ timers.ack`. -/
-theorem recoverable_of_rel_due_at_sync
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem recoverable_of_rel_due_at_sync {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
     (hClk : ClockInv mem laws config.receive_bytes key s l)

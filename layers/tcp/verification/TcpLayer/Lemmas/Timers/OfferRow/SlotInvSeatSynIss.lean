@@ -41,8 +41,10 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersOfferRow
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `seat_syn_iss` + `now := eff` preserves `SlotInv`. -/
-theorem slotInv_seat_syn_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row seated : conn.Conn Bf Rn}
@@ -276,7 +278,7 @@ retransmission with no owed ACK preserves `SlotInv`. Outside SYN-SENT a
 `TcpLayerTopRowReads.SynAckAckOwed`), and this branch owes none.
 `active_open_syn_due` and `zwp_armed` need no premise: the retransmit timer that
 stays armed over the flight discharges them. -/
-theorem slotInv_denied_no_ack {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {wake : U64}

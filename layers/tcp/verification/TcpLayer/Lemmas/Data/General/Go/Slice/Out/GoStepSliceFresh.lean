@@ -67,6 +67,8 @@ open TcpLayerSackInv (boardOf)
 
 open TcpLayerTopDataRunsMem (boardSeqs)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `GoStep`'s conclusion on the ESTABLISHED, accepted, pre-FIN slice whose
 segment carries no URG and whose SEG.ACK is SND.UNA (no octet newly
 acknowledged): the processed decision meets `RecvOk`, and the run's row `c'`
@@ -77,7 +79,7 @@ per-slot clauses of the row (`ProcRowOk`) and the record's ACK deadlines
 `hce_back`, `hbytes`, `hdata`, `hnet`, `hports`, `hlocal`, `hret`,
 `hfits` and `hdispatch` are what `Tcp.take` furnishes and `GoStep` does not
 carry. -/
-theorem goStep_slice {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_slice {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -250,10 +252,12 @@ open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
 
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `goStep_slice` with the ACK deadlines discharged by `go_slice_acks`
 from the strict historic timing premise `hfresh` of the record's log before
 the arrival: the slice's run meets `ProcOut` given the row's `ProcRowOk`. -/
-theorem goStep_slice_fresh {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_slice_fresh {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}

@@ -39,12 +39,13 @@ open TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopHandshakeUserTrace TcpLayerTopHandshakeReclaim
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **`DueInv`-powered `Recoverable` theorem (for `wake_step` and `prepare = none`):**
 If `TcpTopRel` holds with `Recoverable l (latest l)`, and at target time `t ≥ s.clock.val`
 every active row with an armed ACK deadline satisfies `¬ (row.ack_owed ∧ row.owes)` and
 `(row.timers.ack ≠ FAR → t ≤ row.timers.ack.val)`, then `Recoverable l t` holds! -/
-theorem recoverable_of_rel_due_at
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem recoverable_of_rel_due_at {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
     (hClk : ClockInv mem laws config.receive_bytes key s l)

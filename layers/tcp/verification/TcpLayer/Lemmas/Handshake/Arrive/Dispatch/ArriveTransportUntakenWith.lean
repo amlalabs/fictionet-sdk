@@ -121,7 +121,9 @@ theorem rstFormOk_of_reset_for (sg : arrive.Seg) (s_in : TcpProtoSpec.Segment)
     simp only [Bool.false_eq_true, ↓reduceIte]
     exact ⟨by rw [hfl']; rfl, by rw [hsq, h1]; rfl, by rw [hak, h2, ha_eq]⟩
 
-private theorem owe_with_ts_clock {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem owe_with_ts_clock {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {ends : conn.Ends} {reply : arrive.Reply}
     {tos : U8} {hop : Option U8} {tp : Bool} {tv te : U32}
     (howe : Tcp.owe_with_ts mem s ends reply tos hop tp tv te = ok s') :
@@ -149,7 +151,7 @@ private theorem owe_with_ts_clock {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
 
 /-! ## Complete `ArriveObl` for `Closed` (unmatched port, `s.owed_len < cap`) -/
 
-theorem arrive_transport_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -466,7 +468,7 @@ private theorem flag_test_iff (flags flag : U8) (k : Nat) (hfk : flag.val = 2 ^ 
       UScalar.ofNatCore_val_eq, Nat.zero_testBit] at hv
     rw [ht] at hv; cases hv
 
-theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -985,7 +987,7 @@ theorem arrive_transport_listen_non_syn {M Bf Rn Rw Ow : Type} {mem : memory.Mem
 
 /-! ## `controlOnly` from `row_would_owe_reset = true` and `ArriveObl` for `Untaken` -/
 
-theorem controlOnly_of_row_would_owe_reset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem controlOnly_of_row_would_owe_reset {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (srcA dstA : fictionet_core.addresses.Address)
@@ -1126,7 +1128,7 @@ theorem controlOnly_of_row_would_owe_reset {M Bf Rn Rw Ow : Type} {mem : memory.
 
 /-- `arrive_transport_untaken` at a named witness `cs`: the row table and the witness
 are kept (`RowsSameAt`). -/
-theorem arrive_transport_untaken_with {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))

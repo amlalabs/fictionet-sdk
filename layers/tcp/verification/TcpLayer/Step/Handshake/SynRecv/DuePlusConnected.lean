@@ -70,12 +70,14 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **Full `SYN-RECEIVED` Phase 1 arrival over `TcpTopInvPlus`:** wires
 `connected_synRecv_of_routes_of_tcpTopInvPlus`, `synRecv_unsent_route_plus`,
 `synRecv_due_arrive_plus`, and `synRecv_crossingOffers_of_match` — eliminating
 `rowReads`, `synRecvUnsentFresh`, `twStay`, `hco`, `hnc`, and `SYN-RECEIVED`
 `hchallenge` completely. -/
-theorem connected_synRecv_plus {M Bf Rn Rw Ow : Type}
+theorem connected_synRecv_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}

@@ -635,9 +635,11 @@ theorem unvisitedWf_step
 
 end HostBurst
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A too-large refusal checks the selected row against the path MTU `pmtu`.
 A smaller MSS leaves that row ready for another preparation. -/
-theorem too_large_chosen_row_readback {M Bf Rn Rw Ow : Type}
+theorem too_large_chosen_row_readback
     {mem : memory.Memory M Bf Rn Rw Ow} {s after : Tcp M Bf Rn Rw Ow}
     {now : U64} {pmtu : U32} {i : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}

@@ -281,8 +281,10 @@ theorem SClause.keep {Bf Rn : Type} {config : memory.Config} {row row' : conn.Co
   simp only [SClause.Touched, List.any_eq_false, decide_eq_true_eq] at hu
   exact hu q hq hc
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The clauses of a slot under `SlotInv`. -/
-theorem SClause.ofSlotInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem SClause.ofSlotInv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {clk : U64} {ro ao : Bool}
     {i : Usize} {row : conn.Conn Bf Rn}
@@ -303,7 +305,7 @@ theorem SClause.ofSlotInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   case timersWake => exact h.timers_wake_eq
 
 /-- The clauses `RowsInv` carries for an occupied slot. -/
-theorem SClause.ofRowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem SClause.ofRowsInv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn}

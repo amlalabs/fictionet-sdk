@@ -351,7 +351,9 @@ structure TwStayOpen {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (inc : Inc Msg) (
     c'.ack_owed = true
   ece_ecn_off : x.d.action = .process → row.agreed.ecn = conn.Ecn.Off → row.ecn.ece_owed = false
 
-theorem slotWf_tw_stay {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem slotWf_tw_stay
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
@@ -465,7 +467,7 @@ theorem decode_received_seg_facts {net : fictionet_proto_tcp.segment.Network}
 
 /-- A non-reset segment addressed to the live TIME-WAIT record uses the
 control path when the reset queue has no room. -/
-theorem timeWait_controlOnly {M Bf Rn Rw Ow : Type}
+theorem timeWait_controlOnly
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

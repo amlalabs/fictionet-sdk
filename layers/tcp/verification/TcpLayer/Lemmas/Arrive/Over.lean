@@ -56,7 +56,7 @@ theorem heldThen_mono {S E B U W D Bl' Ab Rq Rd Rf Ur Q A N K : Type}
   exact ⟨k, hk, s3, es3, rel3, mono _ _ _ rest3.1, rest3.2⟩
 
 /-- The `arrive` obligation with every state it relates (`Rel`) given. -/
-def ArriveOblOver {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def ArriveOblOver (mem : memory.Memory M Bf Rn Rw Ow)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     (Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
@@ -97,7 +97,7 @@ theorem ArriveOblOver.mono {Rel Rel' : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) 
 
 /-- A state related to the grown log `l'` whose rows are those of `s` and whose
 witness is `cs`, the witness of `s`. -/
-def RowsKeptAt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def RowsKeptAt (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (s' : Tcp M Bf Rn Rw Ow) (l' : List (CallsEv Msg)) (h' : List LayerEv) : Prop :=
@@ -115,7 +115,7 @@ theorem ArriveOblOver.toArriveObl_of_rowsKept {s : Tcp M Bf Rn Rw Ow} {cs : Nat 
 /-- A state related to the grown log `l'` whose row table reads as that of `s`
 (the same count and the same row at every slot, `TcpRowsEquiv`'s row half) and
 whose witness is `cs`, the witness of `s`. -/
-def RowsSameAt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def RowsSameAt (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (s' : Tcp M Bf Rn Rw Ow) (l' : List (CallsEv Msg)) (h' : List LayerEv) : Prop :=
@@ -129,7 +129,7 @@ def RowsSameAt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- A state related to the grown log `l'` at the witness `cs` of `s`, whose row
 table is that of `s` with one row's clock moved forward (`row.now ≤ x`). -/
-def RowBumpAt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def RowBumpAt (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (s' : Tcp M Bf Rn Rw Ow) (l' : List (CallsEv Msg)) (h' : List LayerEv) : Prop :=

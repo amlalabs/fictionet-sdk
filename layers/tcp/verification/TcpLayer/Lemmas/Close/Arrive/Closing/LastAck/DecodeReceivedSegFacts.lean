@@ -136,9 +136,11 @@ theorem openEnv_now {B E : Type}
   snd_nxt := env.snd_nxt
   snd_max_wnd := env.snd_max_wnd
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The closed-row facts against the ticked row are the facts against the
 stored row: the tick changes only the row clock. -/
-theorem lastAckCloseRel_untick {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem lastAckCloseRel_untick {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {i : Usize}
     {row c' : conn.Conn Bf Rn} {n now1 : U64}
     (h : LastAckCloseRel laws config i { row with now := n } c' now1) :
@@ -150,7 +152,7 @@ theorem lastAckCloseRel_untick {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
 /-- The selected LAST-ACK row, its clock stepped to the arrival's clock by
 the quiet tick, is written back with its normal close report after the
 decoded arrival closes it. -/
-theorem take_general_lastAck_closed_ticked {M Bf Rn Rw Ow : Type}
+theorem take_general_lastAck_closed_ticked
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
@@ -243,7 +245,7 @@ fifth check): on a LAST-ACK row whose clock is at or below the arrival's
 clock `now1` and no timer is due, the arrival whose in-range ACK
 acknowledges our FIN runs on the ticked row, closes it, and the host keeps
 `TcpTopRel` with the burst at the call's clock and on time. -/
-theorem lastAck_close_take_general_ticked {M Bf Rn Rw Ow : Type}
+theorem lastAck_close_take_general_ticked
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -399,7 +401,7 @@ theorem lastAck_close_take_general_ticked {M Bf Rn Rw Ow : Type}
 /-! ## The LAST-ACK arrival that acknowledges our FIN, from the selected row -/
 
 /-- The arrival clock: the host clock stepped to `now`. -/
-def arrivalClock {M Bf Rn Rw Ow : Type} (s : Tcp M Bf Rn Rw Ow) (now : U64) : U64 :=
+def arrivalClock (s : Tcp M Bf Rn Rw Ow) (now : U64) : U64 :=
   if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
 
 /-- `b` is the transport datagram `dg` from `src` to `dst` on `net`, whose
@@ -425,7 +427,7 @@ def sackUsed {B E : Type} (row : conn.Conn B E) (decoded : fictionet_proto_tcp.s
 /-- The native LAST-ACK run on the row ticked to the arrival clock `now1`:
 no RST, no missing timestamp, the preceding checks pass, no SYN, an ACK in
 range that takes SND.UNA past our FIN, and the open-row arrival returns. -/
-def FinAckedRun {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def FinAckedRun (mem : memory.Memory M Bf Rn Rw Ow)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (bytes : Slice U8) (ce : Bool) (now1 : U64) : Prop :=
   (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false ∧

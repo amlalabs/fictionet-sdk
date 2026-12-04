@@ -690,8 +690,10 @@ theorem bool_cases_or {b : Bool} {P Q : Prop} (h0 : b = false → P) (h1 : b = t
   · exact Or.inl (h0 rfl)
   · exact Or.inr (h1 rfl)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The data receive row facts follow from the selected slot and its open state. -/
-theorem openRowWf_of_slot {M Bf Rn Rw Ow : Type}
+theorem openRowWf_of_slot
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)}

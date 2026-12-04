@@ -126,14 +126,16 @@ theorem synRecv_stay_not_due_of_timers {B E : Type} {current : conn.Conn B E} {e
   rw [hwake] at hle hlt'
   omega
 
-theorem tcpRowsEquiv_symm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem tcpRowsEquiv_symm {mem : memory.Memory M Bf Rn Rw Ow}
     {a b : Tcp M Bf Rn Rw Ow} (h : TcpRowsEquiv mem a b) : TcpRowsEquiv mem b a :=
   ⟨h.1.symm, h.2.1.symm, h.2.2.1.symm, h.2.2.2.1.symm, h.2.2.2.2.1.symm, h.2.2.2.2.2.1.symm,
     h.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.1.symm,
     h.2.2.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.2.2.2.1.symm,
     h.2.2.2.2.2.2.2.2.2.2.2.2.1.symm, fun j => (h.2.2.2.2.2.2.2.2.2.2.2.2.2 j).symm⟩
 
-theorem tcpRowsEquiv_with_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem tcpRowsEquiv_with_rows {mem : memory.Memory M Bf Rn Rw Ow}
     {a b : Tcp M Bf Rn Rw Ow} {rA rB : Rw} (h : TcpRowsEquiv mem a b)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count rA =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count rB)
@@ -144,14 +146,14 @@ theorem tcpRowsEquiv_with_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     h.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.1,
     h.2.2.2.2.2.2.2.2.2.2.2.1, hcnt, hrow⟩
 
-theorem row_would_owe_reset_equiv {M Bf Rn Rw Ow : Type}
+theorem row_would_owe_reset_equiv
     {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}
     (hobs : TcpRowsEquiv mem a b) (at_ : Usize) (sg : arrive.Seg) :
     Tcp.row_would_owe_reset mem a at_ sg = Tcp.row_would_owe_reset mem b at_ sg := by
   unfold Tcp.row_would_owe_reset
   rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2 at_]
 
-theorem listen_syn_would_owe_reset_equiv {M Bf Rn Rw Ow : Type}
+theorem listen_syn_would_owe_reset_equiv
     {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}
     (hobs : TcpRowsEquiv mem a b) (at_ : Usize) (sg : arrive.Seg) (mss : Option U16) :
     Tcp.listen_syn_would_owe_reset mem a at_ sg mss =
@@ -159,7 +161,7 @@ theorem listen_syn_would_owe_reset_equiv {M Bf Rn Rw Ow : Type}
   unfold Tcp.listen_syn_would_owe_reset
   rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2 at_]
 
-private theorem has_listen_conflict_loop_equiv {M Bf Rn Rw Ow : Type}
+private theorem has_listen_conflict_loop_equiv
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     {a b : Tcp M Bf Rn Rw Ow} (hobs : TcpRowsEquiv mem a b)
     (at_ : Usize) (port : U16) (bound : conn.Bound) (count : Usize) :
@@ -181,7 +183,7 @@ private theorem has_listen_conflict_loop_equiv {M Bf Rn Rw Ow : Type}
     simp only [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2]
   cases va <;> cases vb <;> simp_all
 
-theorem settle_listen_equiv {M Bf Rn Rw Ow : Type}
+theorem settle_listen_equiv
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     {a b b' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {closed : Bool}
     (hobs : TcpRowsEquiv mem a b)
@@ -245,7 +247,7 @@ theorem settle_listen_equiv {M Bf Rn Rw Ow : Type}
         · rfl
         · exact hobs.2.2.2.2.2.2.2.2.2.2.2.2.2 j
 
-theorem owe_with_ts_equiv {M Bf Rn Rw Ow : Type}
+theorem owe_with_ts_equiv
     {mem : memory.Memory M Bf Rn Rw Ow} {a b b' : Tcp M Bf Rn Rw Ow}
     (hobs : TcpRowsEquiv mem a b)
     (ends : conn.Ends) (reply : arrive.Reply) (tos : U8) (hop : Option U8)
@@ -302,7 +304,7 @@ theorem owe_with_ts_equiv {M Bf Rn Rw Ow : Type}
 
 /-- Quiet-row `tick_row_for_take` lemma for `after0` when `current` is quiet
 at `eff` (`¬ (wake ≤ eff ∧ wake < FAR)` and `¬ (eff = FAR ∧ tw_at_far = true)`). -/
-theorem tick_row_for_take_quiet_of_open {M Bf Rn Rw Ow : Type}
+theorem tick_row_for_take_quiet_of_open
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     {after after0 : Tcp M Bf Rn Rw Ow} {slot : Usize} {current : conn.Conn Bf Rn} {eff : U64}
     (hobs : TcpRowsEquiv mem after0 after)
@@ -399,7 +401,7 @@ inductive SynRecvDueTickOutcome {Bf Rn : Type} (row : conn.Conn Bf Rn) (eff : U6
 /-- When an open tick leaves slot `slot` in `LISTEN` and the reset ring is full
 and the listener would owe a reset (`ACK` or zero-MSS `SYN`), `Tcp.take_general`
 answers `(.Untaken, after)`. -/
-theorem take_general_open_listen_untaken {M Bf Rn Rw Ow : Type}
+theorem take_general_open_listen_untaken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s0 after : Tcp M Bf Rn Rw Ow} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {sy : Syns} {ce : Bool} {eff : U64}

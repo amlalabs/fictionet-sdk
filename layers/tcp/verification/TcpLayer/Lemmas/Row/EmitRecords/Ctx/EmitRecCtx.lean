@@ -57,9 +57,11 @@ plan facts of `prepare`, and the minimal residual's step results (`RowEmitStepRe
 row's `RowMatchesInc` after the emit). `emitRecCtx_of` builds it. The records lemmas
 (`RowRecovery`, `RowReads` after the emit) read it. -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Every fact of one row emit that the changed row's records read. `tx` and `more` are the
 appended send (`htx`, `hmore`); `end1` is the end of the segment's sequence space. -/
-structure EmitRecCtx {M Bf Rn Rw Ow : Type}
+structure EmitRecCtx
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     (s' s'' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))

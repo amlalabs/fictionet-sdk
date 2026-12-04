@@ -51,9 +51,11 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeArriveIcmpEnd
 open TcpLayerScoreboard (ok_inj)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A path reduction adds a timed protocol event without introducing an ACK
 obligation or changing which incarnation is live. -/
-theorem onTime_path_reduction {M Bf Rn Rw Ow : Type}
+theorem onTime_path_reduction
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
@@ -200,7 +202,7 @@ theorem kept_after_path_reduction {receiveBytes : Usize} {key : Std.Array U8 32#
       cases current <;> simp [batch, tags, downs, Calls.Ev.asDown, CallsEv.down, HostEv.down,
         Tagged.down, TcpProtoSpec.Ev.down])
 
-theorem path_reduction_uncapped_frame {M Bf Rn Rw Ow : Type}
+theorem path_reduction_uncapped_frame
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (eff : U64) (at_ : Usize)
     (row actual reduced : conn.Conn Bf Rn)
     (put : Option (conn.Conn Bf Rn) → Rw) (actualRead : actual = reduced)
@@ -276,7 +278,7 @@ theorem path_reduction_no_rtt_cleared (error : IcmpError Msg)
   · rcases member with rfl | rfl <;> cases impossible
   · rcases member with rfl | rfl | rfl <;> cases impossible
 
-theorem path_reduction_queue {M Bf Rn Rw Ow : Type}
+theorem path_reduction_queue
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s sClock final : Tcp M Bf Rn Rw Ow} {cs csNext : Nat → List (Inc Msg)}
     {l clockLog batch calls : List (CallsEv Msg)} {t : Nat}
@@ -423,7 +425,7 @@ theorem no_new_ack_after_path_reduction {inc next : Inc Msg} {time mtu : Nat}
   · rw [List.getElem?_append_right (Nat.le_of_not_lt before)] at received
     cases offset : idx - inc.proto.length <;> simp [offset] at received
 
-theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
+theorem path_reduction_due_checks
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {sClock final : Tcp M Bf Rn Rw Ow} {cs csNext : Nat → List (Inc Msg)}
     {clockLog batch : List (CallsEv Msg)} {t : Nat}
@@ -550,7 +552,7 @@ theorem path_reduction_due_checks {M Bf Rn Rw Ow : Type}
     rw [rowShape] at pending
     exact pathDue.pending_reset_tracked at_ row selectedPath pending
 
-theorem path_reduction_row_checks {M Bf Rn Rw Ow : Type}
+theorem path_reduction_row_checks
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {sClock final : Tcp M Bf Rn Rw Ow} {cs csNext : Nat → List (Inc Msg)}
@@ -673,7 +675,7 @@ theorem path_reduction_row_checks {M Bf Rn Rw Ow : Type}
         reports.trans reports0.symm, tos.trans tos0.symm, ttl.trans ttl0.symm]
       exact body
 
-theorem path_reduction_not_before_checks {M Bf Rn Rw Ow : Type}
+theorem path_reduction_not_before_checks
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {sClock final : Tcp M Bf Rn Rw Ow} {cs csNext : Nat → List (Inc Msg)}
     {clockLog batch : List (CallsEv Msg)} {t : Nat}

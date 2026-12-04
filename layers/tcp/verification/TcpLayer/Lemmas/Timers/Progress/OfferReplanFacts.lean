@@ -59,8 +59,10 @@ Defines `rank s := seq.FAR.val - s.clock.val` and proves:
   shared with `prepare_step`.
 -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Progress rank for `MeetsRfc.progress`: distance from `s.clock` to `seq.FAR`. -/
-def rank {M Bf Rn Rw Ow : Type} (s : Tcp M Bf Rn Rw Ow) : Nat :=
+def rank (s : Tcp M Bf Rn Rw Ow) : Nat :=
   seq.FAR.val - s.clock.val
 
 /-- Cyclic forward distance from `at_` to `j` on `0..count`. -/

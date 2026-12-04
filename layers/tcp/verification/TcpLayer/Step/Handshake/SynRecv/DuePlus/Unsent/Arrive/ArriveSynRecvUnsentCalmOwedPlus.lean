@@ -86,7 +86,9 @@ namespace TcpLayerTopHandshakeSynRecvDuePlus
 
 /-! # TcpLayerTopHandshakeSynRecvDuePlus: the unsent arrivals: deferred waiting, deferred R2, held future, paced, calm owed -/
 
-private theorem synRecv_unsent_release_of_due {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem synRecv_unsent_release_of_due
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -119,7 +121,7 @@ private theorem synRecv_unsent_release_of_due {M Bf Rn Rw Ow : Type}
 
 /-- A due deferred retry below R2 keeps the selected unsent row and then
 takes or offers the arrival using its actual reset queue. -/
-theorem arrive_synRecv_unsent_deferred_waiting_plus {M Bf Rn Rw Ow : Type}
+theorem arrive_synRecv_unsent_deferred_waiting_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -168,7 +170,7 @@ theorem arrive_synRecv_unsent_deferred_waiting_plus {M Bf Rn Rw Ow : Type}
 /-- A due unsent SYN-RECEIVED retry at R2 uses the actual installed row for the
 arrival's second lookup. A deferred origin in the old selected log justifies
 control-only handling when the existing reset queue leaves the arrival offered. -/
-theorem arrive_synRecv_unsent_deferred_r2_plus {M Bf Rn Rw Ow : Type}
+theorem arrive_synRecv_unsent_deferred_r2_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -263,7 +265,7 @@ theorem arrive_synRecv_unsent_deferred_r2_plus {M Bf Rn Rw Ow : Type}
     afterPlus, afterNB, afterDue, atTick, timed, outcome, .inr ⟨empty, marker⟩, proc⟩
 
 /-- An unsent SYN-RECEIVED arrival after the pacing hold releases before the retained retry. -/
-theorem arrive_synRecv_unsent_held_future_plus {M Bf Rn Rw Ow : Type}
+theorem arrive_synRecv_unsent_held_future_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -302,7 +304,7 @@ theorem arrive_synRecv_unsent_held_future_plus {M Bf Rn Rw Ow : Type}
   exact ⟨out, events, afterInv, atTick, onTimeTick, stays⟩
 
 /-- An unsent SYN-RECEIVED arrival after the pacing hold releases with no retained handoff. -/
-theorem arrive_synRecv_unsent_paced_plus {M Bf Rn Rw Ow : Type}
+theorem arrive_synRecv_unsent_paced_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -340,7 +342,7 @@ theorem arrive_synRecv_unsent_paced_plus {M Bf Rn Rw Ow : Type}
 
 /-- A due calm tick on the selected unsent SYN-RECEIVED row followed by the arrival.
 The existing reset queue provides prepare progress if the arrival is refused. -/
-theorem arrive_synRecv_unsent_calm_owed_plus {M Bf Rn Rw Ow : Type}
+theorem arrive_synRecv_unsent_calm_owed_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}

@@ -32,7 +32,9 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 /-! ## `Tcp.find_for` -/
 
-private theorem find_for_loop_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem find_for_loop_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (t : Rw) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (count : Usize)
     (fuel : Nat) (listener at_ : Usize)
@@ -172,7 +174,7 @@ private theorem find_for_loop_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         obtain rfl := Option.some.inj hi
         exact ⟨hlt_l, r, hr, Or.inr ⟨hml, fun j hj r' hr' => hno_conn j (by omega) r' hr'⟩⟩
 
-theorem find_for_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem find_for_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s : Tcp M Bf Rn Rw Ow) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
@@ -204,7 +206,7 @@ theorem find_for_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hcnt] at hcn; obtain rfl := ok_inj hcn
     exact hnone hn j hj_lt r hr
 
-private theorem connection_loop_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem connection_loop_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (t : Rw) (ends : conn.Ends) (count : Usize) (fuel : Nat) (at_ : Usize)
     (hfuel : count.val - at_.val ≤ fuel)
@@ -269,7 +271,7 @@ private theorem connection_loop_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory
       have hat_ge : count.val ≤ at_.val := by have : ¬ (at_.val < count.val) := hlt; omega
       exact ⟨none, rfl, (fun _ h => by cases h), (fun _ j hj r hr => hprev j (by omega) r hr)⟩
 
-theorem connection_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem connection_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s : Tcp M Bf Rn Rw Ow) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
@@ -293,7 +295,7 @@ theorem connection_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
 
 /-! ## `Tcp.connect_conflicts` and `Tcp.listen_conflicts` -/
 
-private theorem connect_conflicts_loop_spec {M Bf Rn Rw Ow : Type}
+private theorem connect_conflicts_loop_spec
     {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (t : Rw) (skip : Usize) (ends : conn.Ends) (count : Usize) (fuel : Nat) (i : Usize)
@@ -380,7 +382,7 @@ private theorem connect_conflicts_loop_spec {M Bf Rn Rw Ow : Type}
       simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
       intro j hj hne r hr hc1 hc2; exact hprev j (by omega) hne r hr ⟨hc1, hc2⟩
 
-theorem connect_conflicts_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem connect_conflicts_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s : Tcp M Bf Rn Rw Ow) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
@@ -399,7 +401,7 @@ theorem connect_conflicts_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     rw [hcnt] at hn; obtain rfl := ok_inj hn
     exact ⟨j, hj, hne, r, hr, hft, heq⟩
 
-theorem listen_conflicts_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listen_conflicts_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s : Tcp M Bf Rn Rw Ow) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
@@ -419,7 +421,7 @@ theorem listen_conflicts_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     rw [hcnt] at hn; obtain rfl := ok_inj hn
     exact ⟨j, hj, hne, r, hr, hst, hp, hov⟩
 
-theorem owe_with_ts_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem owe_with_ts_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
     (hcap_pos : 0 < ((owedLaw laws).view s.owed).length)
     (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)

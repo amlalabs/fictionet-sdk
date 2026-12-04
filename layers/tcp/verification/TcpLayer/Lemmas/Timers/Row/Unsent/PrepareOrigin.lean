@@ -71,9 +71,11 @@ theorem cold_tx_zero_ip_fields {B E : Type}
   simp only [hecn, htos0, hhop, bind_ok, Bool.false_eq_true, ↓reduceIte]
   congr 2
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Exact provenance of `s'.built`, `row`, and `hd.requested` when
 `prepare` returns `some hd` with `s'.prepared = .Row at_`. -/
-theorem prepare_row_origin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_row_origin {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))

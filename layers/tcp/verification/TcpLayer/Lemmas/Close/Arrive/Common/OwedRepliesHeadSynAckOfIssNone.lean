@@ -580,10 +580,12 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
 
 end liveTw
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `Tcp.tick_row_for_take` on a live `TimeWait` row (`isTimeWaitDue = false`,
 `timers.idle` not due, `send.una = send.max`, `keep_alive_at = FAR`) returns
 `(false, { s with rows := rows1 })` updating only slot `at_` to `row1`. -/
-theorem tick_row_for_take_timeWait_live_spec {M Bf Rn Rw Ow : Type}
+theorem tick_row_for_take_timeWait_live_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn) (now1 : U64)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))

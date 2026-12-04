@@ -580,13 +580,15 @@ theorem synAck_after_facts {B E : Type}
 
 /-! ## The host step for a `<SYN,ACK>` with URG, text or FIN -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The host's `take_general` for a quiet SYN-SENT row with a sent SYN, no
 peer FIN, no held runs, the early FIN marker at `FAR` and a well-formed
 receive ring, and a `<SYN,ACK>` with an acceptable ACK, no RST, a nonzero
 effective send MSS and URG, text or FIN: `arrive_syn_sent` runs `arrive_text`
 on the ESTABLISHED row of its steps and returns its row `after` with no
 reply (`synAck_after_facts` gives its facts), and that row is written back. -/
-theorem take_general_synSent_synAck_text {M Bf Rn Rw Ow : Type}
+theorem take_general_synSent_synAck_text
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst)

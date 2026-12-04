@@ -87,10 +87,12 @@ theorem validTraceUntimed_snoc_process_open_compatible {Secret : Type}
 
 #print axioms validTraceUntimed_snoc_process_open_compatible
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Read negotiation from the matched row (any synchronized state with a
 four-tuple) when the incoming ACK first settles a crossed handshake. The disabled send shift is the native
 agreement readback for a peer that did not offer scaling. -/
-theorem crossing_settlement_options {M Bf Rn Rw Ow : Type}
+theorem crossing_settlement_options
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -143,10 +145,12 @@ namespace TcpLayerTopDataGeneralGo
 open TcpLayerTopDataGeneralGoAdvReact (CrossingAckCompatible crossingAckCompatible_of_settled
   validTraceUntimed_snoc_process_open_compatible crossing_settlement_options)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **`CrossingAckCompatible` on a row that takes text**: the crossed handshake is settled on an
 established log (ISS < SND.UNA), and read off the row at SND.UNA = ISS (the FIN-WAIT-1 row a
 CLOSE in SYN-RECEIVED left; `crossing_settlement_options`). -/
-theorem crossingAckCompatible_of_row {M Bf Rn Rw Ow : Type}
+theorem crossingAckCompatible_of_row
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -196,7 +200,7 @@ theorem crossingAckCompatible_of_iss_lt {lwB : PoolProofs.Lawful iR iM}
 
 /-- `CrossingAckCompatible` on a row that takes text under `TextIss`: SND.UNA = ISS only outside
 ESTABLISHED (`RowsInv.syn_una_iss_sync`), so our SYN is acknowledged and the log established. -/
-theorem crossingAckCompatible_of_textIss {M Bf Rn Rw Ow : Type}
+theorem crossingAckCompatible_of_textIss
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

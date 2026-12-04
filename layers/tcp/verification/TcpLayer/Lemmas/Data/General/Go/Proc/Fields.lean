@@ -87,12 +87,14 @@ section Kept
 open TcpLayerTopDataGeneralGo (goStep_slice_recv)
 open TcpLayerSackInv (boardOf RunsInv)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **`RowMatchesInc.kept_fin_backed` of the advancing ACK's row**: the run of
 `GoStep`'s ESTABLISHED slice before the peer's FIN on `TailGeometry` leaves a
 kept FIN only with its backing run (the text stage's frame,
 `goStep_slice_recv_tail`), so the field holds of the row it leaves against
 any log. -/
-theorem adv_kept_fin_backed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem adv_kept_fin_backed {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -154,7 +156,7 @@ theorem adv_kept_fin_backed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
 
 /-- **`RowMatchesInc.early_fin_below_edge` of the advancing ACK's row**: the text stage
 keeps the FIN marker or clears it (`TextStageFrame`) and keeps the right window edge. -/
-theorem adv_early_fin_below_edge {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem adv_early_fin_below_edge {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}

@@ -381,10 +381,12 @@ theorem crossing_preserves_fresh_iss {B E : Type}
 
 /-! ## The host's `take_general` -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A crossing `<SYN>` on a quiet SYN-SENT row whose SYN was sent: the host's
 `take_general` writes the row `arrive_syn_sent` returns (the one
 `arrive_syn_sent_crossing_spec` describes), with no reply. -/
-theorem take_general_synSent_crossing {M Bf Rn Rw Ow : Type}
+theorem take_general_synSent_crossing
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)

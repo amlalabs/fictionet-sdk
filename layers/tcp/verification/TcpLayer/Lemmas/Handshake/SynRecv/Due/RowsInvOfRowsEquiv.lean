@@ -46,10 +46,12 @@ namespace TcpLayerTopHandshakeSynRecvDue
 
 open TcpLayerArrive (ok_inj)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A non-reset arrival on the selected SYN-RECEIVED row is control-only
 when its current log has an earliest retransmission position or the arrival
 carries ACK. The position can come from an outstanding SYN or a deferred retry. -/
-theorem synRecv_controlOnly_of_rto_or_ack {M Bf Rn Rw Ow : Type}
+theorem synRecv_controlOnly_of_rto_or_ack
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -138,7 +140,7 @@ theorem synRecv_controlOnly_of_rto_or_ack {M Bf Rn Rw Ow : Type}
 
 /-! ## Section 2: Pure Aeneas `TcpRowsEquiv` transfer for open ticks (`closed = false`) -/
 
-theorem rowsInv_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem rowsInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (heq : TcpRowsEquiv mem s0 s) (hrows : RowsInv mem laws config key s cs l) :
@@ -177,7 +179,7 @@ theorem rowsInv_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         hrows.unique_listen i j r1 r2 hne ((hslot_iff i r1).mp hs1) ((hslot_iff j r2).mp hs2)
       reopen_saved_sync := fun i r inc ha => hrows.reopen_saved_sync i r inc ((hact_iff i r inc).mp ha) }
 
-theorem notBeforeInv_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem notBeforeInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s0 s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (heq : TcpRowsEquiv mem s0 s) (hnb : NotBeforeInv mem laws s cs l) :
@@ -199,7 +201,7 @@ theorem notBeforeInv_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       rtt_min_floor := fun i r hs => hnb.rtt_min_floor i r ((hslot_iff i r).mp hs)
       timers_wake_eq := fun i r hs => hnb.timers_wake_eq i r ((hslot_iff i r).mp hs) }
 
-theorem dueInv_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem dueInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s0 s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (heq : TcpRowsEquiv mem s0 s) (hdue : DueInv mem laws s cs l) :
@@ -236,7 +238,7 @@ if `tick_row_for_take mem s0 slot eff = ok (false, after)` and `after0` is
 `Tcp.take_general mem after0 net bytes sy ce eff = ok (res, final_after)`
 induces `Tcp.take_general mem s0 net bytes sy ce eff = ok (res, final_s0)` with
 `TcpRowsEquiv mem final_s0 final_after`. -/
-theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
+theorem take_general_obsEq_of_open_tick
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     {s0 after after0 final_after : Tcp M Bf Rn Rw Ow}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}

@@ -105,8 +105,10 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A quiet arrival carries a taken receipt or evidence of a full reset queue. -/
-private theorem synRecv_unsent_quiet_selected {M Bf Rn Rw Ow : Type}
+private theorem synRecv_unsent_quiet_selected
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -262,7 +264,7 @@ private theorem synRecv_unsent_quiet_selected {M Bf Rn Rw Ow : Type}
       (synRecv_challenge_of_rowsInvPlus hRowsPlus selected state hgl hm)
 
 /-- The arrival route for an unsent SYN-RECEIVED row with no due wake. -/
-theorem synRecv_unsent_quiet_route_plus {M Bf Rn Rw Ow : Type}
+theorem synRecv_unsent_quiet_route_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -281,7 +283,7 @@ theorem synRecv_unsent_quiet_route_plus {M Bf Rn Rw Ow : Type}
 `TcpLayerTopHandshakeSynRecvUnsentRoute.unsent_route` to `TcpTopInvPlus`,
 discharging BOTH `hfresh` (`RowReads.unsent_wnd` + `RowReads.unsent_crossing`)
 and `hchallenge` (`RowReads.challenge_sync`) unconditionally from `TcpTopInvPlus`. -/
-theorem synRecv_unsent_route_plus {M Bf Rn Rw Ow : Type}
+theorem synRecv_unsent_route_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -300,7 +302,7 @@ theorem synRecv_unsent_route_plus {M Bf Rn Rw Ow : Type}
       slot row addresses network datagram decode unicast syns ignore find selected state ⟨unsent, wake⟩
 
 /-- An unsent SYN-RECEIVED row remains selected after an event-free timer tick. -/
-theorem arrive_synRecv_unsent_quiet_tick_plus {M Bf Rn Rw Ow : Type}
+theorem arrive_synRecv_unsent_quiet_tick_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -489,7 +491,7 @@ theorem arrive_synRecv_unsent_quiet_tick_plus {M Bf Rn Rw Ow : Type}
 
 /-- A due calm tick on the selected unsent SYN-RECEIVED row followed by the arrival.
 The existing reset queue provides prepare progress if the arrival is refused. -/
-theorem arrive_synRecv_unsent_calm_plus {M Bf Rn Rw Ow : Type}
+theorem arrive_synRecv_unsent_calm_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}

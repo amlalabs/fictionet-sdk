@@ -82,9 +82,11 @@ All new proofs live here without editing existing modules.
 
 /-! ## Section 1: Taken arrival obligations and common helpers -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The taken (`Or.inl`) branch of `ArriveObl` for a `.Done` arrival: the
 segment is accepted into the host history (`.below b`) rather than left offered. -/
-def TakenArriveObl {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def TakenArriveObl (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
@@ -97,7 +99,7 @@ def TakenArriveObl {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-- Any non-RST segment targeting a `SYN-SENT` row whose `<SYN>` has been sent
 satisfies `HostCalls.form.controlOnly` (branch 3 via
 `earliestOutstanding.isSome = true`). -/
-theorem synSent_sent_controlOnly {M Bf Rn Rw Ow : Type}
+theorem synSent_sent_controlOnly
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -229,7 +231,7 @@ theorem synSent_stay_not_due_of_timers {B E : Type} {current : conn.Conn B E} {e
 
 /-! ## Section 2: Pure Aeneas `TcpRowsEquiv` transfer for open ticks (`closed = false`) -/
 
-theorem rowsInv_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem rowsInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (heq : TcpRowsEquiv mem s0 s) (hrows : RowsInv mem laws config key s cs l) :
@@ -268,7 +270,7 @@ theorem rowsInv_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         hrows.unique_listen i j r1 r2 hne ((hslot_iff i r1).mp hs1) ((hslot_iff j r2).mp hs2)
       reopen_saved_sync := fun i r inc ha => hrows.reopen_saved_sync i r inc ((hact_iff i r inc).mp ha) }
 
-theorem notBeforeInv_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem notBeforeInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s0 s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (heq : TcpRowsEquiv mem s0 s) (hnb : NotBeforeInv mem laws s cs l) :
@@ -290,7 +292,7 @@ theorem notBeforeInv_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
       rtt_min_floor := fun i r hs => hnb.rtt_min_floor i r ((hslot_iff i r).mp hs)
       timers_wake_eq := fun i r hs => hnb.timers_wake_eq i r ((hslot_iff i r).mp hs) }
 
-theorem dueInv_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem dueInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s0 s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (heq : TcpRowsEquiv mem s0 s) (hdue : DueInv mem laws s cs l) :
@@ -321,14 +323,14 @@ theorem dueInv_of_rowsEquiv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
       pending_report_pullable := fun i r inc ha hnp => by
         rw [hrep]; exact hdue.pending_report_pullable i r inc ((hact_iff i r inc).mp ha) hnp }
 
-theorem tcpRowsEquiv_symm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem tcpRowsEquiv_symm {mem : memory.Memory M Bf Rn Rw Ow}
     {a b : Tcp M Bf Rn Rw Ow} (h : TcpRowsEquiv mem a b) : TcpRowsEquiv mem b a :=
   ⟨h.1.symm, h.2.1.symm, h.2.2.1.symm, h.2.2.2.1.symm, h.2.2.2.2.1.symm, h.2.2.2.2.2.1.symm,
     h.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.1.symm,
     h.2.2.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.2.2.2.1.symm,
     h.2.2.2.2.2.2.2.2.2.2.2.2.1.symm, fun j => (h.2.2.2.2.2.2.2.2.2.2.2.2.2 j).symm⟩
 
-theorem tcpRowsEquiv_with_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem tcpRowsEquiv_with_rows {mem : memory.Memory M Bf Rn Rw Ow}
     {a b : Tcp M Bf Rn Rw Ow} {rA rB : Rw} (h : TcpRowsEquiv mem a b)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count rA =
       mem.fictionet_corelayerRowsSelf_RowsConnInst.count rB)
@@ -339,14 +341,14 @@ theorem tcpRowsEquiv_with_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
     h.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.1,
     h.2.2.2.2.2.2.2.2.2.2.2.1, hcnt, hrow⟩
 
-theorem row_would_owe_reset_equiv {M Bf Rn Rw Ow : Type}
+theorem row_would_owe_reset_equiv
     {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}
     (hobs : TcpRowsEquiv mem a b) (at_ : Usize) (sg : arrive.Seg) :
     Tcp.row_would_owe_reset mem a at_ sg = Tcp.row_would_owe_reset mem b at_ sg := by
   unfold Tcp.row_would_owe_reset
   rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2 at_]
 
-theorem listen_syn_would_owe_reset_equiv {M Bf Rn Rw Ow : Type}
+theorem listen_syn_would_owe_reset_equiv
     {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}
     (hobs : TcpRowsEquiv mem a b) (at_ : Usize) (sg : arrive.Seg) (mss : Option U16) :
     Tcp.listen_syn_would_owe_reset mem a at_ sg mss =
@@ -354,7 +356,7 @@ theorem listen_syn_would_owe_reset_equiv {M Bf Rn Rw Ow : Type}
   unfold Tcp.listen_syn_would_owe_reset
   rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2 at_]
 
-theorem has_listen_conflict_loop_equiv {M Bf Rn Rw Ow : Type}
+theorem has_listen_conflict_loop_equiv
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     {a b : Tcp M Bf Rn Rw Ow} (hobs : TcpRowsEquiv mem a b)
     (at_ : Usize) (port : U16) (bound : conn.Bound) (count : Usize) :
@@ -378,7 +380,7 @@ theorem has_listen_conflict_loop_equiv {M Bf Rn Rw Ow : Type}
 
 /-- Quiet-row `tick_row_for_take` lemma for `after0` when `current` is quiet
 at `eff` (`¬ (wake ≤ eff ∧ wake < FAR)` and `¬ (eff = FAR ∧ tw_at_far = true)`). -/
-theorem tick_row_for_take_quiet_of_open {M Bf Rn Rw Ow : Type}
+theorem tick_row_for_take_quiet_of_open
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     {after after0 : Tcp M Bf Rn Rw Ow} {slot : Usize} {current : conn.Conn Bf Rn} {eff : U64}
     (hobs : TcpRowsEquiv mem after0 after)

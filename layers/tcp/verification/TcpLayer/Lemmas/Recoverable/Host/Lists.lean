@@ -104,10 +104,12 @@ theorem wire_close_origin_of_calls {Secret : Type} {cfgOf : Secret → LocalConf
 
 #print axioms wire_close_origin_of_calls
 
+variable {M Bf Rn Rw Ow : Type}
+
 open Aeneas Aeneas.Std fictionet_layer_tcp TcpLayerTopInv in
 /-- An ESTABLISHED row's active incarnation has no CLOSE request when the
 native call history uses the application entry for CLOSE. -/
-theorem established_no_close_requested {M Bf Rn Rw Ow : Type}
+theorem established_no_close_requested
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}

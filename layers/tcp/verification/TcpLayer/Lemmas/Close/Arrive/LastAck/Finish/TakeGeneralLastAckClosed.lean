@@ -65,10 +65,12 @@ at the arrival's time `t = x.t`. The record's last log ends
 (`pending_reports_match`).
 -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A selected LAST-ACK row at the host clock is written back with its
 normal close report after the actual decoded arrival closes it. The
 quiet timer guard excludes a preceding timer transition. -/
-theorem take_general_lastAck_closed {M Bf Rn Rw Ow : Type}
+theorem take_general_lastAck_closed
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)

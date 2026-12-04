@@ -259,7 +259,9 @@ theorem inc_proto_time_le_of_host_le {Secret : Type}
 
 /-! ## One-line timed `closed_inc_ended` helper -/
 
-theorem closed_inc_ended_timed_of_rowsInv {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem closed_inc_ended_timed_of_rowsInv
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -304,7 +306,7 @@ theorem linked_init_ended :
 finishes every live record in `l'` (reusing `hrec` on unchanged live records and
 `hmod_live` on modified live records) and drains all owed resets and pending reports
 at time `t`. -/
-theorem recoverable_of_tcpTopInv_step {M Bf Rn Rw Ow : Type}
+theorem recoverable_of_tcpTopInv_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -405,7 +407,7 @@ theorem recoverable_of_tcpTopInv_step {M Bf Rn Rw Ow : Type}
 
 /-- A recorded user entry that preserves the selected incarnation's protocol
 history carries the existing recovery obligations across its actual host write. -/
-theorem onTime_snoc_entry_step {M Bf Rn Rw Ow : Type}
+theorem onTime_snoc_entry_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -506,7 +508,7 @@ theorem onTime_snoc_entry_step {M Bf Rn Rw Ow : Type}
 
 /-- A stream user entry has no protocol event, so the selected incarnation's
 protocol history is identical after the write. -/
-theorem onTime_snoc_dataUser_step {M Bf Rn Rw Ow : Type}
+theorem onTime_snoc_dataUser_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

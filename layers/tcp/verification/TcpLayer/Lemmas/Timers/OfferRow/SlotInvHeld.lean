@@ -372,8 +372,10 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
       simp only [hUnaIss, hf, h0, Nat.zero_sub] at hs ⊢
       exact hs
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Clearing `owes` and arming `persist` on `Planned.Held` preserves `SlotInv`. -/
-theorem slotInv_held {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {persist wake : U64}

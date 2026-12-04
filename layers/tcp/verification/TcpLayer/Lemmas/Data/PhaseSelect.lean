@@ -47,11 +47,13 @@ imports only the take route, not the Phase 2 receive proofs.
 
 namespace TcpLayerTopDataPhaseSelect
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A consumed general take yields the public arrival on either native
 transport route. The folded route preserves the general result's row
 observations, including the relation after its event suffix. The step
 receives the unicast fact. -/
-theorem arrive_selected_of_general_step_unicast {M Bf Rn Rw Ow : Type}
+theorem arrive_selected_of_general_step_unicast
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

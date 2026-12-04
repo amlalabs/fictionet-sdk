@@ -65,7 +65,9 @@ private theorem reached_true_of_ok (a b : U64) (h : seq.reached a b = ok true) :
   simp only [Bool.and_eq_true, decide_eq_true_eq, UScalar.le_equiv, UScalar.lt_equiv] at this
   exact this
 
-theorem prepare_emit_retransmit_armed {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem prepare_emit_retransmit_armed
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' s'' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -95,7 +97,7 @@ theorem prepare_emit_retransmit_armed {M Bf Rn Rw Ow : Type}
         emit
     exact ⟨old, row, endSeq, present, present', cursor, rtt, timer⟩
 
-theorem prepare_unsent_retransmit_armed {M Bf Rn Rw Ow : Type}
+theorem prepare_unsent_retransmit_armed
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' s'' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

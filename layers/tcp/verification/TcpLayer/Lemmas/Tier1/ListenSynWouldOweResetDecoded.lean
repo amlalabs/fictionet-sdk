@@ -46,9 +46,11 @@ theorem time_wait_syn_stale_silent {B E : Type}
   unfold arrive.Conn.arrive_open_with
   simp [time_wait_syn_freshness_rfc, hScope, hStale]
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The full-ring guard checks the negotiated MSS and the selected row's SYN
 admission, for a row outside SYN-SENT. -/
-theorem opening_syn_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
+theorem opening_syn_would_owe_reset_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow)
     (at_ : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg) (mss : Option U16)
     (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok (some row))
@@ -136,7 +138,7 @@ theorem opening_syn_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
 
 /-- The listener's full-ring guard reads the explicit MSS and the
 timestamp overhead the incoming SYN would negotiate. -/
-theorem listen_syn_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
+theorem listen_syn_would_owe_reset_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow)
     (at_ : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg) (mss : Option U16)
     (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok (some row))
@@ -151,7 +153,7 @@ theorem listen_syn_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
 
 /-- Compare the exact first MSS and timestamp options from the decoded SYN
 with the timestamp offer read for its listener. -/
-theorem listen_syn_would_owe_reset_decoded {M Bf Rn Rw Ow : Type}
+theorem listen_syn_would_owe_reset_decoded
     (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow)
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (d : fictionet_proto_tcp.segment.Decoded) (wire : TcpProtoSpec.Segment)

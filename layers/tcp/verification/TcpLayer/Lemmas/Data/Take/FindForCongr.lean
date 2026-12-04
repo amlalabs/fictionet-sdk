@@ -174,7 +174,9 @@ theorem conn_tx_tos_spec {B E : Type}
     simp only [lift, bind_ok, ↓reduceIte]
     split <;> exact ⟨_, rfl⟩
 
-theorem tcp_owe_with_ts_spec {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem tcp_owe_with_ts_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (reply : arrive.Reply)
     (tos : U8) (hop : Option U8) (ts_present : Bool) (ts_val ts_ecr : U32)
@@ -263,7 +265,7 @@ theorem tcp_owe_with_ts_spec {M Bf Rn Rw Ow : Type}
       exact ⟨_, rfl, rfl, by rw [hv]; exact hpl1_len, by dsimp only; rw [hv, hpl1_len]; omega,
         (fun h => nomatch h), fun _ _ => by dsimp only; omega⟩
 
-theorem find_for_congr {M Bf Rn Rw Ow : Type}
+theorem find_for_congr
     (mem : memory.Memory M Bf Rn Rw Ow)
     (s1 s2 : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s2.rows =

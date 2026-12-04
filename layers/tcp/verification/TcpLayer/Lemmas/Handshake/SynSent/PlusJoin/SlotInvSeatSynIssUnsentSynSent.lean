@@ -73,9 +73,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentPlusJoin
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- On an unsent `SYN-SENT` row whose first-segment handoff is `.Deferred`, every
 non-`<RST>` arrival for that row satisfies `controlOnly` via `earliestRtoPosition`. -/
-theorem synSent_unsent_deferred_controlOnly {M Bf Rn Rw Ow : Type}
+theorem synSent_unsent_deferred_controlOnly
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -161,7 +163,7 @@ theorem synSent_unsent_deferred_controlOnly {M Bf Rn Rw Ow : Type}
 
 /-- On an unsent `SYN-SENT` row, an incoming bare `<SYN>` leaving effective send MSS `0`
 satisfies `controlOnly` via `synSentSynNeedsReset`. -/
-theorem synSent_unsent_zeroMss_controlOnly {M Bf Rn Rw Ow : Type}
+theorem synSent_unsent_zeroMss_controlOnly
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -277,7 +279,7 @@ theorem synSent_unsent_zeroMss_controlOnly {M Bf Rn Rw Ow : Type}
 
 /-- `seat_syn_iss` at `row.now` on an unsent `SYN-SENT` row preserves `SlotInv`
 without requiring `row.owes = true`, using `DueInv.active_open_syn_due` with `una = max`. -/
-theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
+theorem slotInv_seat_syn_iss_unsent_synSent
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -505,7 +507,7 @@ theorem slotInv_seat_syn_iss_unsent_synSent {M Bf Rn Rw Ow : Type}
 
 /-- Bundle of preserved fields and host invariants produced by virtually seating an
 unsent `SYN-SENT` row `row` on `base` at `nativeClock` for a bare `<SYN>` arrival. -/
-structure SeatedUnsentBase {M Bf Rn Rw Ow : Type}
+structure SeatedUnsentBase
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     (base baseSeated : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
@@ -585,7 +587,7 @@ structure SeatedUnsentBase {M Bf Rn Rw Ow : Type}
     TcpLayerTopTimersEmitRow.FreshIssSelected base.key rowSeat ∧
       rowSeat.incarnation.isn_chosen_at.val ≤ nativeClock.val
 
-theorem take_general_synSent_unsent_crossing {M Bf Rn Rw Ow : Type}
+theorem take_general_synSent_unsent_crossing
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)

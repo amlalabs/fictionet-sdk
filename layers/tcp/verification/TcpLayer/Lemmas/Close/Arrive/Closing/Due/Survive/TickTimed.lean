@@ -585,7 +585,9 @@ theorem tickRun_det {B E : Type}
 
 #print axioms tickRun_det
 
-private theorem slot_row_eq {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem slot_row_eq
     {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
     {i : Usize} {a b : conn.Conn Bf Rn}
     (first : SlotSome mem s i a) (second : SlotSome mem s i b) : a = b := by
@@ -611,7 +613,7 @@ private theorem matched_conn_ends_eq {B E : Type} {r1 r2 : conn.Conn B E}
 
 /-- If a tick leaves slot `slot` in a 4-tuple state with the same `ends`,
 `find_for` on `after` still selects `slot`. -/
-theorem find_for_after_same_ends {M Bf Rn Rw Ow : Type}
+theorem find_for_after_same_ends
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)} {l' : List (CallsEv Msg)}
@@ -659,7 +661,7 @@ theorem find_for_after_same_ends {M Bf Rn Rw Ow : Type}
 
 /-- **The take writes the arrival's row back after any tick that keeps the
 row.** -/
-theorem take_general_closing_after_tick {M Bf Rn Rw Ow : Type}
+theorem take_general_closing_after_tick
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)
@@ -738,7 +740,7 @@ theorem take_general_closing_after_tick {M Bf Rn Rw Ow : Type}
 log grows by the tick's own events `es` at `now`, `TcpTopRel` holds of the
 host after the tick, and the tick is on time (`OnTime`), which `TickRowOut`
 does not say. -/
-def TickTimed {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def TickTimed (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) (s' : Tcp M Bf Rn Rw Ow) : Prop :=
   ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧

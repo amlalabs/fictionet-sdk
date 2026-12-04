@@ -114,10 +114,11 @@ theorem listen_zero_mss_reply_ok {B E : Type}
     · exact (rejected read).elim
     · rfl
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A selected passive listener with queue space rejects a zero-MSS SYN
 through the native reset and places the actual response in the owed ring. -/
-theorem take_listener_zero_mss_with_room
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (host clocked : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns)
     (ce : Bool) (now eff : U64) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -278,8 +279,7 @@ theorem take_listener_zero_mss_with_room
 
 /-- With room for a reply, the ordinary selector keeps the listening slot
 through its quiet tick and enters the native receive path. -/
-theorem take_listen_room
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -449,8 +449,7 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
 
 /-- The row from rejecting the provisional SYN meets the listener slot
 invariant for the original application record. -/
-theorem listener_slot_wf_after_zero_mss
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {log : List (CallsEv Msg)}
     {slot : Usize} {row accepted restored listener : conn.Conn Bf Rn}
@@ -525,8 +524,7 @@ theorem listener_slot_wf_after_zero_mss
 
 /-- Every row-local obligation still holds after the rejected SYN
 returns the selected slot to LISTEN. -/
-theorem listener_slot_inv_after_zero_mss
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {log : List (CallsEv Msg)}
     {slot : Usize} {row accepted restored listener : conn.Conn Bf Rn}
@@ -690,8 +688,7 @@ theorem listener_slot_inv_after_zero_mss
 
 /-- Install the actually restored listener in the same record after the
 host reply is recorded. -/
-theorem replace_listener_after_zero_mss
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem replace_listener_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {host next : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     {slot : Usize} {row accepted restored listener : conn.Conn Bf Rn}

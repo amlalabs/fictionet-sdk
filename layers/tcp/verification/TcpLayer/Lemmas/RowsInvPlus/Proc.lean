@@ -43,8 +43,10 @@ open TcpLayerTopRowsInvPlus
 set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusProc
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **The processed-row arrival step, carried.** -/
-theorem arrive_process_step_records {M Bf Rn Rw Ow : Type}
+theorem arrive_process_step_records
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}

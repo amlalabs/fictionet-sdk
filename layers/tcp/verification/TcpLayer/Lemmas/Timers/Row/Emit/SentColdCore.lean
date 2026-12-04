@@ -572,10 +572,12 @@ end WriteSentEmitTotal
 
 section HostBurstAndAssembly
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `ChangedPairs` when the updated row keeps `ends`, `bound`, `HasFourTuple`, and non-`Listen`
 status (handling `after_fin_sent` transitions `.SynReceived`/`.Established` -> `.FinWait1` and
 `.CloseWait` -> `.LastAck`). -/
-theorem changedPairs_of_fourTuple {M Bf Rn Rw Ow : Type}
+theorem changedPairs_of_fourTuple
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}

@@ -83,13 +83,15 @@ open TcpLayerTopCloseHelpers TcpLayerTopCloseReopen
 open TcpLayerTopCloseArriveTwRfc TcpLayerTopCloseArriveTwSpec
 open TcpLayerTopCloseArriveTwClassify TcpLayerTopCloseArriveTimeWait
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The `time_wait_no_room` input of `TcpLayerTopCloseArrivalRoute.CloseArrivalInputs`
 (hole `twNoRoom` of `TcpLayerTopAssemblyDischarges.closeInputs_live`): a selected live
 TIME-WAIT row, its deadline not reached, room in the reset ring, and a fresh SYN that
 leaves no send room. The native group discard is `arrive_close_transport`'s; the user
 timeout is off in TIME-WAIT (`idle_deadlines_exact`), the retransmission timer is clear
 (`tw_retransmit_clear`) and the Timestamps offer follows the log (`settings_reads`). -/
-theorem time_wait_no_room {M Bf Rn Rw Ow : Type}
+theorem time_wait_no_room
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

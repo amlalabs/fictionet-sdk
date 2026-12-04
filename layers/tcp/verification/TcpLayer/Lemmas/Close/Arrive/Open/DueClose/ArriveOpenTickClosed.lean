@@ -67,10 +67,12 @@ open TcpLayerTopCloseArriveClosingDueClose (ClosingTickCloses ClosingDeferredDue
 
 namespace TcpLayerTopCloseArriveOpenDueClose
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Complete post-closing-tick `ArriveObl` dispatcher for an arrival whose `tick_row_for_take` closed slot `i`, covering all
 second-lookup listener arms and all closed-port arms (`Untaken`, `<RST>` drop,
 and queued `<RST>`). -/
-theorem finish_open_after_closing_tick {M Bf Rn Rw Ow : Type}
+theorem finish_open_after_closing_tick
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -345,7 +347,7 @@ abort by `SND.UNA < SND.MAX`, a deferred first send's R2 abort by
 `deferredControl`), and `finish_open_after_closing_tick` dispatches the second
 lookup. The tick's records are the caller's (for example
 `TcpLayerTopTimersTickRtoOk.arrival_due_tick_records`). -/
-theorem arrive_open_tick_closed {M Bf Rn Rw Ow : Type}
+theorem arrive_open_tick_closed
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}

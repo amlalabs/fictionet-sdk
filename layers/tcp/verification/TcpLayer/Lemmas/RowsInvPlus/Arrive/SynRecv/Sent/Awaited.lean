@@ -75,8 +75,10 @@ namespace TcpLayerTopRowsInvPlusArriveSynRecvSentAwaited
 
 open TcpLayerArrive (ok_inj)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **The awaited sent dispatch over the carried relation** (see the module comment). -/
-theorem synRecv_sent_awaited_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -284,7 +286,7 @@ theorem synRecv_sent_awaited_dispatch {M Bf Rn Rw Ow : Type} {mem : memory.Memor
             config.receive_bytes key⟩).toArriveOblPlus
 
 /-- **Route 15** (`synRecv_sent_crossing_carried`): the awaited sent row, no timer due. -/
-theorem synRecv_sent_awaited_route {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_sent_awaited_route {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key s l h)

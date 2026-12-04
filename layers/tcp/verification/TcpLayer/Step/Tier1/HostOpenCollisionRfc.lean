@@ -61,9 +61,11 @@ theorem retrans_limits_control_rfc {B E : Type}
 
 /-! ## Gap 4: Upward asynchronous reports & urgent data -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Zero-cost steady-state `Takes::pull` fast path: when `reports_owed = false`,
 `Takes::pull` returns `Pulled.Nothing` without scanning any rows. -/
-theorem takes_pull_fast_path_rfc {M Bf Rn Rw Ow : Type}
+theorem takes_pull_fast_path_rfc
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (h : s.reports_owed = false) :
     Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
@@ -76,7 +78,7 @@ theorem takes_pull_fast_path_rfc {M Bf Rn Rw Ow : Type}
 summarizes the zero-cost `Takes::pull` fast path, `take_report` upward delivery
 and clearing, `note_urgent`, `send_written_urgent` + `outgoing` URG framing,
 and `icmp_error` soft-error upward reporting against `TcpProtoSpec`. -/
-theorem upward_reports_and_urgent_rfc {M Bf Rn Rw Ow Message : Type}
+theorem upward_reports_and_urgent_rfc {Message : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (c c_rep c_urg c_wr c_icmp : conn.Conn Bf Rn)
     (rep : Option conn.Report) (seg : arrive.Seg) (base up rem : U64)
@@ -186,7 +188,7 @@ theorem upward_reports_and_urgent_rfc {M Bf Rn Rw Ow Message : Type}
 - `Tcp.connect` refuses with `CallError.ConnectionAlreadyExists`
   (`TcpProtoSpec.CallError.connectionAlreadyExists`) whenever another live
   (non-`Closed`, non-`Listen`) row holds the exact same 4-tuple `ends`. -/
-theorem host_open_collision_rfc {M Bf Rn Rw Ow : Type}
+theorem host_open_collision_rfc
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
     (atIdx : Usize) (port : U16) (bound : conn.Bound) (ends : conn.Ends) (now : U64)

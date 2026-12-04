@@ -166,8 +166,10 @@ and restored-`TIME-WAIT` continuations:
 
 /-! ## Section 1: `TcpRowsEquiv` transfer & `RowsInvPlus` observer discharges -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Transfer `TcpTopInvPlus` across `TcpRowsEquiv`. -/
-theorem tcpTopInvPlus_of_rowsEquiv {M Bf Rn Rw Ow : Type}
+theorem tcpTopInvPlus_of_rowsEquiv
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -182,7 +184,7 @@ theorem tcpTopInvPlus_of_rowsEquiv {M Bf Rn Rw Ow : Type}
     rel0.no_wire_close, rel0.no_rtt_cleared, rel0.open_first⟩
 
 /-- Discharge `unsent_route`'s `hfresh` directly from `TcpTopInvPlus`. -/
-theorem synRecv_unsent_fresh_of_plus {M Bf Rn Rw Ow : Type}
+theorem synRecv_unsent_fresh_of_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

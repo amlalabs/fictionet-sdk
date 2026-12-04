@@ -278,9 +278,11 @@ theorem runSack_arg {B E : Type} (row : conn.Conn B E)
 
 #print axioms runSack_arg
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The native open-row arrival of a CLOSING or LAST-ACK row ticked to the
 arrival clock `now1` returns `reply` and the row `final`. -/
-def CloseRun {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def CloseRun (mem : memory.Memory M Bf Rn Rw Ow)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (bytes : Slice U8) (ce : Bool) (now1 : U64) (reply : arrive.Reply) (final : conn.Conn Bf Rn) :
     Prop :=

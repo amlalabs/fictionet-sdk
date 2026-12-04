@@ -127,9 +127,11 @@ private theorem pseudo_const_bound (net : fictionet_proto_tcp.segment.Network) (
     have := add_ok _ _ _ h
     omega
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `output.Conn.write` succeeds with `true` on a fresh slice of length `hd.len`
 whenever `row` satisfies `PreparedRowReady`, `HasFourTuple`, `RingWf`, and `send_max_le_buf`. -/
-theorem write_total_of_built {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem write_total_of_built {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {row : conn.Conn Bf Rn} {b : output.Built} {len : Usize}
     (hready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst

@@ -56,10 +56,12 @@ FIN-WAIT-2, CLOSE-WAIT) whose wake is reached at the arrival clock.
 * `arrive_data_transport`: the decoded group verdict before any row.
 -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A segment for an open data row whose wake is reached at the stepped clock
 skips header prediction: `Tcp.take` reads `seq.reached wake now1 = true` and
 enters `Tcp.take_general` on rows observationally equal to the host's. -/
-theorem take_with_ce_due_to_general_received {M Bf Rn Rw Ow : Type}
+theorem take_with_ce_due_to_general_received
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64)
@@ -139,7 +141,7 @@ theorem take_with_ce_due_to_general_received {M Bf Rn Rw Ow : Type}
 /-- A transport arrival selecting a row uses the decoded group verdict before
 touching the row (`TcpLayerTopCloseArrivalRoute.arrive_close_transport`, from a
 `TargetsRow` of either `<FIN>` flag). -/
-theorem arrive_data_transport {M Bf Rn Rw Ow : Type}
+theorem arrive_data_transport
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

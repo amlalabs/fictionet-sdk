@@ -1510,7 +1510,9 @@ theorem icmp_soft_report_rfc {B E : Type} {Message : Type}
     have reply := Prod.mk.inj (ok_inj h)
     exact ⟨reply.1.symm, fun _ => ⟨by rw [← reply.2], by rw [← reply.2]⟩⟩
 
-theorem listen_conflicts_loop_true {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem listen_conflicts_loop_true
     (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw) (skip : Usize) (port : U16)
     (bound : conn.Bound) (count : Usize) (k : Nat) :
     ∀ i : Usize, count.val - i.val ≤ k →
@@ -1573,7 +1575,7 @@ theorem listen_conflicts_loop_true {M Bf Rn Rw Ow : Type}
     · rw [ite_eq_right hlt] at h
       exact absurd (ok_inj h) (by decide)
 
-theorem listen_conflicts_loop_no_listener {M Bf Rn Rw Ow : Type}
+theorem listen_conflicts_loop_no_listener
     (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw) (skip : Usize) (port : U16)
     (bound : conn.Bound) (count : Usize)
     (hrows : ∀ j : Usize, j.val < count.val → j ≠ skip →
@@ -1620,7 +1622,7 @@ theorem listen_conflicts_loop_no_listener {M Bf Rn Rw Ow : Type}
         exact ih i1 (by omega)
     · rw [ite_eq_right hlt]
 
-theorem connect_conflicts_loop_iff {M Bf Rn Rw Ow : Type}
+theorem connect_conflicts_loop_iff
     (mem : memory.Memory M Bf Rn Rw Ow) (t : Rw) (skip : Usize) (ends : conn.Ends)
     (count : Usize)
     (hrows : ∀ j : Usize, j.val < count.val → j ≠ skip →

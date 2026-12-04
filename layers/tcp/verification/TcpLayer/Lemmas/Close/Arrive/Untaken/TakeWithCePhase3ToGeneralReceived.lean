@@ -232,10 +232,12 @@ theorem decode_received_ok_hdr_facts {net : fictionet_proto_tcp.segment.Network}
   · omega
   · rw [hlen] at h4do; omega
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Same Phase-3 fast-path bypass as `take_with_ce_phase3_to_general`, accepting
 `segment.decode_received` directly (matching `TcpLayerTopAssembly.TargetsRow` and
 `Tcp.take_general`). -/
-theorem take_with_ce_phase3_to_general_received {M Bf Rn Rw Ow : Type}
+theorem take_with_ce_phase3_to_general_received
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64)
@@ -337,7 +339,7 @@ theorem take_with_ce_phase3_to_general_received {M Bf Rn Rw Ow : Type}
 
 /-- A decoded segment with no matching row uses the general receive path.
 The ACK fast path does not borrow a row in this case. -/
-theorem take_with_ce_no_match_eq {M Bf Rn Rw Ow : Type}
+theorem take_with_ce_no_match_eq
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (syns : Syns) (ce : Bool) (now : U64)

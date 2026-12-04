@@ -53,8 +53,10 @@ literally a 1-line call to `tcp_meets_rfc_of_phases` whose statement matches
 
 /-! ## Disjoint arrival partition across Phases 1, 2, and 3 -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The `arrive` obligation of `MeetsRfc` at one specific `(s, l, h, now, b)`. -/
-def ArriveObl {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def ArriveObl (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
@@ -74,7 +76,7 @@ def ArriveObl {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
 
 /-- The `call` obligation of `MeetsRfc` at one specific `(s, l, h, now, q)`. -/
-def CallObl {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def CallObl (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (q : HostQ) : Prop :=
@@ -99,7 +101,7 @@ def IsClosingState : conn.State → Prop
 
 /-- Whether `b` is a decoded, non-ignored `Transport` segment targeting slot `i`
 holding `row`, with header `FIN` bit `hasFin`. -/
-def TargetsRow {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def TargetsRow (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (b : Bl) (i : Usize) (row : conn.Conn Bf Rn) (hasFin : Bool) : Prop :=
   ∃ proto dg src dst net bytes decoded sy,
     b = .Upward (.Transport proto dg) ∧
@@ -115,13 +117,13 @@ def TargetsRow {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- Phase 2 arrivals: decoded, non-ignored `Transport` segments targeting a row
 in `Established`/`FinWait1`/`FinWait2`/`CloseWait` with `FIN = false`. -/
-def IsPhase2Arrival {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def IsPhase2Arrival (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (b : Bl) : Prop :=
   ∃ i row, TargetsRow mem s b i row false ∧ IsOpenDataState row.state
 
 /-- Phase 3 arrivals: decoded, non-ignored `Transport` segments targeting a row
 in `Closing`/`LastAck`/`TimeWait`, OR targeting an open data row with `FIN = true`. -/
-def IsPhase3Arrival {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def IsPhase3Arrival (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (b : Bl) : Prop :=
   ∃ i row hasFin, TargetsRow mem s b i row hasFin ∧
     (IsClosingState row.state ∨ (IsOpenDataState row.state ∧ hasFin = true))
@@ -129,14 +131,14 @@ def IsPhase3Arrival {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-- Phase 1 arrivals: everything else (`PathMtu`, `ProbeDue`, ICMP `Error`,
 malformed/dropped/ignored segments, CLOSED-port segments, and segments targeting
 `Closed`/`Listen`/`SynSent`/`SynReceived` rows). -/
-def IsPhase1Arrival {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def IsPhase1Arrival (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (b : Bl) : Prop :=
   ¬ IsPhase2Arrival mem s b ∧ ¬ IsPhase3Arrival mem s b
 
 /-- **Phase 2 (`Data` — AGY Worker 2):**
 Synchronized non-FIN arrivals (`IsPhase2Arrival`: fast RX path + slow RX path,
 window/PAWS/SACK/ECN/Reno/NewReno/CUBIC) plus `Send` and `Receive` in `host_call`. -/
-structure Phase2Data {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure Phase2Data (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) : Prop where
   arrive_data : ∀ {s l h} (now : U64) (b : Bl),
@@ -155,7 +157,7 @@ structure Phase2Data {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-- **Phase 3 (`Close` — Claude Worker 1):**
 Closing-state & incoming-`<FIN>` arrivals (`IsPhase3Arrival`), `Close` and
 `Abort` in `host_call`, and `Takes.pull` draining pending upward reports. -/
-structure Phase3Close {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure Phase3Close (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) : Prop where
   arrive_close_fin : ∀ {s l h} (now : U64) (b : Bl),

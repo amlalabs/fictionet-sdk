@@ -90,11 +90,13 @@ native run and the named inputs).
   `arrive_synSent_synAck_bare` names its inputs.
 -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out` with its records step: the
 processed-row host step from the row's `ProcOut`, the new row's records from the old
 row's (`hrecords`) and the saved TIME-WAIT estimator kept (`hkept`)
 (`TcpLayerTopRowsInvPlusProc.arrive_process_step_records`). -/
-theorem arrive_process_step_records_of_out {M Bf Rn Rw Ow : Type}
+theorem arrive_process_step_records_of_out
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -340,7 +342,7 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
 
 /-- An arrival whose obligation holds at the carried relation's witness, with its
 records: its obligation. -/
-theorem arriveObl_of_records_at {M Bf Rn Rw Ow : Type}
+theorem arriveObl_of_records_at
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
@@ -360,9 +362,11 @@ end TcpLayerTopHandshakeSynSentEstArriveRecords
 
 namespace TcpLayerTopHandshakeSynSentEstArrive
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The row facts of `SynSentFactsOk` with the row records of the witness, as
 `SynSentFactsAt` with the row records for `R`. -/
-theorem synSentFactsAt_of_ok {M Bf Rn Rw Ow : Type}
+theorem synSentFactsAt_of_ok
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize} (facts : SynSentFactsOk) :
     SynSentFactsAt mem laws config key

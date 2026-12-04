@@ -37,9 +37,11 @@ namespace TcpLayerTopTimersRowUnsentCond
 
 section UnsentCondAndTimerRowUnsent
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Discharge `UnsentSentCond.ack_deadlines_live` unconditionally from
 `Recoverable (l ++ es) s'.clock.val` (via `ackDeadlines_and_live_of_rel_recoverable`). -/
-theorem ackDeadlinesLive_of_recoverable {M Bf Rn Rw Ow : Type}
+theorem ackDeadlinesLive_of_recoverable
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

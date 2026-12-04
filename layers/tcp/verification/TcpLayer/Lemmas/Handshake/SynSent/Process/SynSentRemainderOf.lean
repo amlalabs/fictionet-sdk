@@ -80,12 +80,14 @@ open TcpLayerArrive (ok_inj)
 
 /-! ## A SYN that leaves no send room while the reset ring is full -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A quiet SYN-SENT row whose SYN was sent takes a SYN (with or without an
 acceptable ACK, no RST) that leaves an effective send MSS of zero while the
 reset ring is full: the reset the SYN owes (RFC 9293 3.7.1, 3.10.7.3) has no
 slot, so the offer stays untaken (`listen_syn_would_owe_reset`) and only the
 host and row clocks advance. -/
-theorem arrive_synSent_zeroMss_full_with {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_zeroMss_full_with
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -301,7 +303,7 @@ theorem arrive_synSent_zeroMss_full_with {M Bf Rn Rw Ow : Type}
       selected, rowLe, fun j other => (update.other j other).trans (startRows j), update.at_row⟩,
     timing, onTime⟩⟩
 
-theorem arrive_synSent_zeroMss_full {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_zeroMss_full
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -344,7 +346,7 @@ theorem arrive_synSent_zeroMss_full {M Bf Rn Rw Ow : Type}
 effective send MSS as `arrive.Conn.arrive_syn_sent` does (RFC 9293 3.7.1,
 3.10.7.3). Named inputs: the leaves' own (`CrossingRowOk`, `SynSentFactsOk`,
 `SynAckReactOk`), the text SYN,ACK (`SynAckTextArriveOk`) and `PathRoomOk`. -/
-theorem arrive_synSent_process {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_process
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -428,7 +430,7 @@ theorem arrive_synSent_process {M Bf Rn Rw Ow : Type}
 /-- Case e's quiet-row continuation (`SynSentDueInputs.processOwedPos`): after
 the due tick, the ticked row is quiet at the arrival clock and the split runs
 on it. -/
-theorem process_after_tick {M Bf Rn Rw Ow : Type}
+theorem process_after_tick
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {now : U64} {h : List LayerEv}
@@ -474,7 +476,7 @@ plain-relation form. The leaves of the split read the row records, so
 once `SynSentDueInputs` carries it (the ticked row's records step):
 `processOwedPos` is then `process_after_tick` and `processTakenEmptyQueue`
 `TcpLayerTopHandshakeSynSentCompose.takenEmpty_of_process`. -/
-structure SynSentAfterTickOk {M Bf Rn Rw Ow : Type}
+structure SynSentAfterTickOk
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (h : List LayerEv) (now : U64) : Prop where
@@ -537,7 +539,7 @@ structure SynSentAfterTickOk {M Bf Rn Rw Ow : Type}
 post-tick continuations (`SynSentAfterTickOk`, named) and the ticked row's
 Timestamps off (`SynSentStampsOff`, named), and the quiet split
 `arrive_synSent_process` on the carried relation. -/
-theorem synSentRemainder_of {M Bf Rn Rw Ow : Type}
+theorem synSentRemainder_of
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}

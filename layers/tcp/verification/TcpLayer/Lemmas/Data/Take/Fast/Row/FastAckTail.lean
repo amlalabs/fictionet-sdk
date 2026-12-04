@@ -98,11 +98,13 @@ theorem ts_block (x : conn.Conn B E) (stamps : Option (U32 × U32)) :
 
 end
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `Tcp::take`'s data writer, from its checksum check on, writes the row
 `arrive_open` answers on the row at the call's clock (`c1`), and
 `arrive_open` answers no reply. The fast path's guards give `arrive_open`'s
 header prediction; its copy into the ring is `Ring::write` (`hwrite`). -/
-theorem fast_data_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
+theorem fast_data_tail (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
     (self1 : Tcp M Bf Rn Rw Ow) (row_mut_back : Option (conn.Conn Bf Rn) → Rw) (at_ : Usize)
     (row c1 X : conn.Conn Bf Rn) (rep : arrive.Reply) (s : conn.State) (i17 : conn.Idle)
     (a : conn.Agreed) (f : conn.Fin) (r : ring.Ring Bf) (now1 : U64) (window : U16)
@@ -392,7 +394,7 @@ theorem fast_data_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory 
 /-- `Tcp::take`'s pure ACK writer, from its checksum check on, writes the row
 `arrive_open` answers on the row at the call's clock (`c1`), and
 `arrive_open` answers no reply. -/
-theorem fast_ack_tail {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
+theorem fast_ack_tail (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
     (self1 : Tcp M Bf Rn Rw Ow) (row_mut_back : Option (conn.Conn Bf Rn) → Rw) (at_ : Usize)
     (row c1 X : conn.Conn Bf Rn) (rep : arrive.Reply) (s : conn.State) (i17 : conn.Idle)
     (a : conn.Agreed) (f : conn.Fin) (now1 : U64) (window : U16)

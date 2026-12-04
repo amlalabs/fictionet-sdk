@@ -46,8 +46,10 @@ through scoped notations so the elaborated statements of `pads_nothing` and
 
 /-! ## Padding -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- TCP pads nothing: its `header` answers no header, so no least length. -/
-theorem pads_nothing {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) :
+theorem pads_nothing (mem : memory.Memory M Bf Rn Rw Ow) :
     PadsNothing
       (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
         mem)
@@ -535,7 +537,7 @@ def ClosedRows {Rw Bf Rn : Type} (r : fictionet_core.layer.Rows Rw (conn.Conn Bf
   ∀ i row, i.val < n.val → r.row t i = ok (some row) →
     row.state = .Closed ∧ row.owes = false ∧ row.timers.wake = seq.FAR
 
-theorem offer_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem offer_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s : Tcp M Bf Rn Rw Ow) (n at' : Usize) (now : U64)
     (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows)
@@ -568,7 +570,7 @@ theorem offer_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       · simp only [hji, ↓reduceIte] at hr'
         exact hcl.2 j r' hj hr'
 
-theorem earliest_near_max_loop_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem earliest_near_max_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (t : Rw) (n : Usize) (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n t) :
     ∀ (k : Nat) (at' : Usize), n.val - at'.val ≤ k →

@@ -100,8 +100,10 @@ private theorem ack_fin_geometry (iss una ack fin len : Nat)
       constructor <;> intro boundary <;> omega
   · simpa only [advancing, ↓reduceIte] using old
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The slot invariants fixed by the ACK stage and preserved by the receive tail. -/
-abbrev SlotSenderGeometry {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+abbrev SlotSenderGeometry {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (config : memory.Config) (c' : conn.Conn Bf Rn) : Prop :=
     config.runs.val ≤ ((runsLaw laws).view c'.sacked.rows).length ∧
       TcpLayerSackInv.SackBoardInv (runsLaw laws) c' ∧
@@ -124,7 +126,7 @@ abbrev SlotSenderGeometry {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
         (match c'.send.fin with | .Sent at' => if c'.send.una.val ≤ at'.val then 1 else 0 | _ => 0)
 
 /-- Read the send-side slot invariants from the selected ACK and its unchanged sender view. -/
-theorem go_ack_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem go_ack_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
@@ -324,7 +326,7 @@ theorem go_ack_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
     coordinates.2.2.1, (by rw [maxSeq]; exact maxLimit), ⟨roomSpan, ceil⟩, env.rtt_valid, bounded, (by simpa only [textStart] using finGeometry),
     (by simpa only [textStart] using sendSpace)⟩
 
-theorem go_slice_slot_rest {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem go_slice_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
@@ -378,7 +380,7 @@ open TcpLayerTopDataRunsMem (boardSeqs) in
 /-- The actual receive tail preserves readiness or deferral and raises
 `owes` for a pending FIN or buffered text beyond the final send cursor.
 The final sender coordinates come from the actual ACK result. -/
-theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem go_slice_tail_owes_general {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
@@ -541,7 +543,7 @@ theorem go_slice_tail_owes_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
 
 /-- A row that keeps no FIN keeps none after the receive tail (`go_slice_keeps_no_fin` on the
 slot's row): `keptPeerFin` of the processed row is `none`, so the decision's queue holds no FIN. -/
-theorem slot_keeps_no_fin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem slot_keeps_no_fin {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
@@ -586,7 +588,7 @@ and ECN steps keeping the old row's receive side (`StageKeep`). The
 send buffer and sequence bounds and the RTT state come from the actual
 ACK result in `go_slice_slot_rest`, including the local FIN relation after
 actual send-buffer removal. -/
-theorem go_slice_slot_wf {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem go_slice_slot_wf {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}

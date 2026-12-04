@@ -71,10 +71,12 @@ namespace TcpLayerTopTimersRowEmitResidual
 
 section ValidSentAndMinimalResidual
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **Build `RowEmitStepResidual`** for one prepared row emit from the step's own hypotheses
 (producing `SentCursor` via `sent_cursor` and `SentPost` via `sent_post_spec`), given the row's
 `RowReads` (from `RowsInvPlus`). -/
-theorem rowEmitStep_of_minimal {M Bf Rn Rw Ow : Type}
+theorem rowEmitStep_of_minimal
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

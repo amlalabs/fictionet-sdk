@@ -70,9 +70,11 @@ theorem beforeSendAck_ne_go {B E : Type} (row final : conn.Conn B E)
   unfold beforeSendAck
   split <;> intro same <;> cases same
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Partition the selected SYN-RECEIVED slot by the sender edge. The unsent
 case returns the concrete ACK equation at the stepped row clock. -/
-theorem syn_received_slot_ack_partition {M Bf Rn Rw Ow : Type}
+theorem syn_received_slot_ack_partition
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)}

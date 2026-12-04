@@ -108,12 +108,14 @@ def crossingAgreed {B E : Type} (a : Agreed) (c' : conn.Conn B E) : Agreed :=
     sndShift := c'.agreed.send_shift.val
     tsOk := match c'.agreed.stamps with | .On => true | .Off => false }
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `SynRecvCrossingLog` from the host's reading of the new log: the SYN
 option agreement of the non-crossing case is vacuous (the SYNs crossed), and
 the record's ACK deadlines (RFC 9293 section 3.8.6.3, MUST-40) carry over from
 `Recoverable` before the step to the log read under `a'`, which reads every
 prefix the ACK rules look at as the record's `Agreed` does. -/
-theorem crossing_log {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem crossing_log {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
@@ -162,7 +164,7 @@ the record's `Agreed` does; `AgreedOk` of `a'` holds at every prefix of that
 log and after the arrival; and the decision meets `RecvOk` under `a'`. Named
 inputs: `AwaitedLog row inc.proto` and that a row without window scaling has
 send shift 0. -/
-theorem crossing_agreed_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem crossing_agreed_parts {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {at_ : Usize} {row c1 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
@@ -306,7 +308,7 @@ theorem crossing_agreed_parts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
 crossing SYN,ACK and `Same inc.agreed a' inc.proto`. Named inputs: the
 awaited row's log (`AwaitedLog`), a row without window scaling has send shift
 0, and an awaited row was not reopened from TIME-WAIT. -/
-theorem crossing_step_log {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem crossing_step_log {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}

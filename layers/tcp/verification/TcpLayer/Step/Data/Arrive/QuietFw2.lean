@@ -65,9 +65,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveQuietFw2
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **A FIN-WAIT-2 row is not in fast recovery** (SND.UNA = SND.MAX; in fast recovery
 SND.UNA ≤ `recover` < SND.MAX). -/
-theorem finWait2_not_fast {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem finWait2_not_fast {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
@@ -106,7 +108,7 @@ theorem finWait2_not_fast {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
 (SND.UNA = SND.MAX): the third duplicate ACK needs SND.MAX > SND.UNA (`duplicateAckTest`), the
 SACK loss entry SND.UNA < SND.MAX (`AckSackStage.nonadvancing_recovery`); otherwise the ACK
 check keeps the recovery state. -/
-theorem no_nonadv_entry_of_una_eq_max {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem no_nonadv_entry_of_una_eq_max {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {ack : U64}

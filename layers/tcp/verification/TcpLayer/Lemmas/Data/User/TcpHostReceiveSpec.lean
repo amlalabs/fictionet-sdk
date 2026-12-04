@@ -231,7 +231,9 @@ theorem user_consume_spec {B E : Type}
 
 /-! ## `Tcp.host_receive` and `Tcp.host_send` -/
 
-theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem tcp_host_receive_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (nm : fictionet_interface_streams.tcp.TcpName) (out : Slice U8)
@@ -440,7 +442,7 @@ theorem tcp_host_receive_spec {M Bf Rn Rw Ow : Type}
                     · exact h3 h)),
                fun _ _ => ⟨n, row1, rfl, hnv, hout1_take, hcons, by rw [hread nm.row]; simp⟩⟩⟩⟩
 
-theorem tcp_host_send_spec {M Bf Rn Rw Ow : Type}
+theorem tcp_host_send_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8) (urgent : Bool)

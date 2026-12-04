@@ -382,9 +382,11 @@ theorem ce_of_spec (network : fictionet_proto_tcp.segment.Network)
 
 /-! ## `TcpRowsEquiv` and `TcpTopRel` transport across row-equivalent hosts -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Two hosts `s0` and `s` are row-observationally identical (all scalar/owed/clock
 fields equal, same `Rows.count`, and same `Rows.row` at every slot). -/
-def TcpRowsEquiv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def TcpRowsEquiv (mem : memory.Memory M Bf Rn Rw Ow)
     (s0 s : Tcp M Bf Rn Rw Ow) : Prop :=
   s0.owed = s.owed ∧ s0.owed_start = s.owed_start ∧ s0.owed_len = s.owed_len ∧
   s0.key = s.key ∧ s0.turn = s.turn ∧ s0.prepared = s.prepared ∧ s0.built = s.built ∧
@@ -396,11 +398,11 @@ def TcpRowsEquiv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s0.rows j =
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j
 
-theorem tcpRowsEquiv_refl {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem tcpRowsEquiv_refl (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) : TcpRowsEquiv mem s s :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩
 
-theorem tcpHostApi_call_eq {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem tcpHostApi_call_eq {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {c : fictionet_interface_streams.tcp.TcpHostCall}
     {data out out' : Slice U8} {ans : fictionet_interface_streams.tcp.TcpHostAnswer}
     (h : Tcp.host_call mem s now c data out = ok (ans, s', out')) :

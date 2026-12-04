@@ -121,9 +121,11 @@ private theorem isAcc_true_of_accept {lwB : PoolProofs.Lawful iR iM} {lwE : Pool
     hWv hacc]
   exact hin
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Discharged structural, row, and `DueInv` readiness clauses of `ProcRowOk` for a
 `CloseWait` duplicate `<FIN>` (`c.state = .CloseWait`, `c.recv.fin = true`, `rxVerd = .accept`). -/
-theorem peerFin_closeWait_dup_row_clauses {M Bf Rn Rw Ow : Type}
+theorem peerFin_closeWait_dup_row_clauses
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

@@ -57,10 +57,12 @@ then handles the segment on the ticked row. The tick and its records come from
   row (`PeerFinKeptArm`).
 -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A segment carrying `<FIN>` for an open data row bypasses header prediction
 (`take_with_ce` enters `take_general` after releasing the row borrow), as a
 `CLOSING` or `LAST-ACK` row does (`closing_public_take_general`). -/
-theorem peerFin_public_take_general {M Bf Rn Rw Ow : Type}
+theorem peerFin_public_take_general
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

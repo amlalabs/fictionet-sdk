@@ -53,7 +53,9 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeStatusSet
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
-theorem step_local_setting {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (nm : fictionet_interface_streams.tcp.TcpName)

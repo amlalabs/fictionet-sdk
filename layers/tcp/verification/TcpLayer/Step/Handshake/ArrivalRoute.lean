@@ -69,10 +69,12 @@ inductive TransportTarget {M Bf Rn Rw Ow : Type}
       (find : Tcp.find_for mem host net sp dp = ok (some slot))
       (selected : SlotSome mem host slot row) (state : row.state = .SynReceived)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The native lookup of a decoded and admitted handshake segment can find a
 listener or one of the two handshake states. The phase premise rules out the
 actual selected slot being a data or closing row. -/
-theorem phase_one_transport_target {M Bf Rn Rw Ow : Type}
+theorem phase_one_transport_target
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
@@ -125,8 +127,7 @@ theorem phase_one_transport_target {M Bf Rn Rw Ow : Type}
 
 /-- The listener selected in storage owns the RFC listening endpoint for
 this decoded pair. -/
-theorem selected_listener_dispatch
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem selected_listener_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
@@ -177,8 +178,7 @@ theorem selected_listener_dispatch
 /-- The actual rejected SYN leaves the offer pending when the selected
 listener's reset ring is full. The policy readback relates the native
 listener's Timestamp setting to the selected host record. -/
-theorem arrive_phase_one_listener_zero_mss_full
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_phase_one_listener_zero_mss_full {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -280,7 +280,7 @@ theorem arrive_phase_one_listener_zero_mss_full
 /-- Dispatch a decoded handshake arrival through the native selection.
 The two connected handshake states are passed to their respective
 continuations at the exact translated lookup. -/
-theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
+theorem arrive_phase_one_transport_decoded
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
@@ -417,7 +417,7 @@ theorem arrive_phase_one_transport_decoded {M Bf Rn Rw Ow : Type}
 
 /-- Classify decoded group traffic before dispatching to rows. Invalid
 segments retain the decoder's exact reason for either destination. -/
-theorem arrive_transport_of_decoded {M Bf Rn Rw Ow : Type}
+theorem arrive_transport_of_decoded
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
@@ -474,7 +474,7 @@ theorem arrive_transport_of_decoded {M Bf Rn Rw Ow : Type}
 
 /-- A connected handshake arrival receives the original datagram and each
 translated equation selecting its slot before any timer work. -/
-def ConnectedHandshakeArrival {M Bf Rn Rw Ow : Type}
+def ConnectedHandshakeArrival
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Array U8 32#usize)
     (host : Tcp M Bf Rn Rw Ow) (log : List (CallsEv Msg)) (events : List LayerEv)
@@ -497,7 +497,7 @@ def ConnectedHandshakeArrival {M Bf Rn Rw Ow : Type}
 
 /-- Dispatch the Phase 1 arrival obligation across all public input
 constructors, with a continuation for each connected handshake state. -/
-theorem arrive_phase_one {M Bf Rn Rw Ow : Type}
+theorem arrive_phase_one
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
@@ -535,7 +535,7 @@ theorem arrive_phase_one {M Bf Rn Rw Ow : Type}
 which `Phase4Timers.prepare_step` gives for every related state. The
 listener Timestamp readback and the two connected handshake states stay
 continuations. -/
-theorem arrive_handshake_of_continuations {M Bf Rn Rw Ow : Type}
+theorem arrive_handshake_of_continuations
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     (prepareTotal : ∀ {s l h} (now : U64), TcpTopRel mem laws config key s l h →

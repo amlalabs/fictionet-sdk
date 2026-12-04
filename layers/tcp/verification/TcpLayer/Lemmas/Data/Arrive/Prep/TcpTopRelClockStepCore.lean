@@ -43,7 +43,9 @@ open TcpLayerAcceptable (ok_of_spec)
 
 /-! ## Clock-step preservation (`TcpTopRel` across `sClk` + `[.clockTick t]`) -/
 
-theorem tcpTopRel_clock_step_core_with {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem tcpTopRel_clock_step_core_with
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -328,7 +330,7 @@ theorem tcpTopRel_clock_step_core_with {M Bf Rn Rw Ow : Type}
     exact hte.symm
   · exact onTime_of_rel_same_host hclk hclk' hq' hR hRows hRows' hto ht_ge (by rw [hsClk_val]) unmatched
 
-theorem tcpTopRel_clock_step_core {M Bf Rn Rw Ow : Type}
+theorem tcpTopRel_clock_step_core
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

@@ -78,6 +78,8 @@ open TcpLayerTopDataGeneralGoLog (procInc)
 open TcpLayerSackInv (boardOf)
 open TcpLayerTopDataRunsMem (boardSeqs)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `goStep_slice_react_reads` for an ACK that may advance SND.UNA (no
 `hak`): the record's new last log is
 `procInc inc (.received x m :: (burstEs .. ++ rs))` and the host's events
@@ -85,7 +87,7 @@ after `procEv` are `advRest`. `hreact`: the RFC justifications of the
 receive's own reactions (`optRtt`, `optCong`, `emitCwndRed`); `hrs`: each
 entry of `rs` is a reaction at the call's clock; `hstep`: `rs` is justified
 after the receive's own reactions. -/
-theorem goStep_adv_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_adv_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -248,7 +250,7 @@ theorem goStep_adv_react_reads {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
 `procInc inc (.received x m :: (burstEs .. ++ rs))` and the host events
 `procEv :: advRest ..` meets every clause of `ProcOut` given the row's
 `ProcRowOk`. `hreact`, `hrs` and `hstep` as in `goStep_adv_react_reads`. -/
-theorem goStep_adv_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_adv_react {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -394,6 +396,8 @@ open TcpLayerSackInv (boardOf)
 open TcpLayerTopDataRunsMem (boardSeqs)
 open TcpLayerTopFrame (Fld)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The advancing ACK's slice step with its processed row: `goStep_adv_react`
 (the host reads the receive and its reactions, and `ProcOut` holds given the
 row's `ProcRowOk`) and `TcpLayerTopDataGeneralGoAdvRow.goStep_adv_procRowOk`
@@ -404,7 +408,7 @@ the run's own (`w_rtt_native`), so the sample `sample_karn` takes for a
 covered Karn marker is the first reaction entry (`karn_sync`), and
 `rto_sync`, `retrans_timer_ge_lastSend` and the estimator containment of the
 processed row follow (`TcpLayerTopDataGeneralGoAdvRtt`). -/
-theorem goStep_adv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}

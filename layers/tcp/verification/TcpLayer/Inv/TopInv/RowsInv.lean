@@ -890,9 +890,11 @@ theorem syn_ack_ts_stamps_of_synSent {Bf Rn : Type}
   rw [hsyns] at hf
   exact ((hm.syn_ack_ts_stamps (by rw [hst]; trivial) s hf).1 hst).elim
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Whether slot `i` currently owns the live (last) incarnation `inc` of record
 `slotRecordId i row`. -/
-def ActiveRowInc {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def ActiveRowInc (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (i : Usize) (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
@@ -902,7 +904,7 @@ def ActiveRowInc {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc
 
 /-- Whether some active non-Closed slot in `s` owns incarnation `inc` of record `nm`. -/
-def ActiveRowOwns {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def ActiveRowOwns (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
     (l : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg) : Prop :=
   ∃ i row, SlotSome mem s i row ∧ row.state ≠ .Closed ∧
@@ -1191,10 +1193,12 @@ end TcpLayerTopTimersTickSlot
 
 namespace TcpLayerTopInv
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The facts every slot with a four-tuple carries, with `matched` the clause
 that ties the row to its incarnation (`ConnectedRowWf` states it as "the slot's
 last record is some `inc` the row matches"; `ProcRowOk` names `inc'`). -/
-structure ConnectedRowWfWith {M Bf Rn Rw Ow : Type}
+structure ConnectedRowWfWith
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     (matched : Prop) (row : conn.Conn Bf Rn) : Prop where
   iss_min : seq.CYCLE.val ≤ row.send.iss.val
@@ -1235,7 +1239,7 @@ structure ConnectedRowWfWith {M Bf Rn Rw Ow : Type}
   matched : matched
 
 /-- The well-formedness of one slot's row, with `matched` as in `ConnectedRowWfWith`. -/
-structure RowSlotWfWith {M Bf Rn Rw Ow : Type}
+structure RowSlotWfWith
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem) (config : memory.Config)
     (matched : Prop) (row : conn.Conn Bf Rn) : Prop where
   recv_ring : RingWf (bufLaw laws) row.recv_buffer
@@ -1264,10 +1268,12 @@ structure RowSlotWfWith {M Bf Rn Rw Ow : Type}
   listener : row.state = .Listen → row.timers.wake = seq.FAR ∧ matched
   connected : HasFourTuple row.state → ConnectedRowWfWith laws matched row
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Frame lemma: a step that keeps the buffers, run tables, send and receive
 records and the settings a slot's invariant reads keeps `RowSlotWfWith`; the
 step states only the closed, listener and connected clauses of the new row. -/
-theorem RowSlotWfWith.frame {M Bf Rn Rw Ow : Type}
+theorem RowSlotWfWith.frame
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
     {matched matched' : Prop} {row row' : conn.Conn Bf Rn} (h : RowSlotWfWith laws config matched row)
     (recv_buffer : row'.recv_buffer = row.recv_buffer)
@@ -1303,7 +1309,7 @@ theorem RowSlotWfWith.frame {M Bf Rn Rw Ow : Type}
 
 /-- `matched` for a slot whose last record is `last`: it is some `inc` the row
 matches, and the row's generation is positive. -/
-abbrev LastIncMatched {M Bf Rn Rw Ow : Type}
+abbrev LastIncMatched
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     (last : Option (Inc Msg)) (l : List (CallsEv Msg)) (nm : Nat)
     (row : conn.Conn Bf Rn) : Prop :=
@@ -1311,7 +1317,7 @@ abbrev LastIncMatched {M Bf Rn Rw Ow : Type}
     RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc ∧
     row.generation.val > 0
 
-abbrev RowSlotWf {M Bf Rn Rw Ow : Type}
+abbrev RowSlotWf
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem) (config : memory.Config)
     (last : Option (Inc Msg)) (l : List (CallsEv Msg)) (nm : Nat)
     (row : conn.Conn Bf Rn) : Prop :=
@@ -1322,7 +1328,7 @@ scoreboard `RunsInv` (`Apart` + `[una, max]`), sequence liftoff bounds
 (`CYCLE..LIMIT`), cached `tx_base_sum`/`tx_max_len`, `TcpLayerSegmentFin` FIN
 offset, RTT / idle / shift / window bounds, generation monotonicity, 1-to-1 link
 to `HostReads` (`cs`), and 4-tuple / listener uniqueness (`MUST-41`/`MUST-42`). -/
-structure RowsInv {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure RowsInv (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))

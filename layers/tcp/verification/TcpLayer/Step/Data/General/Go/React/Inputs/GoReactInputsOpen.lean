@@ -68,12 +68,14 @@ theorem not_established_of_initial_adv_ack
   rw [synAcked, initial]
   simp
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **Both kinds of input together** for the ordinary advancing ACK outside
 fast recovery, in the order `goStep_adv`, `CloseGoInputs` and
 `SynRecvGoInputs` name them: the old log's ACK deadlines (`hfresh`),
 `AdvReactionOk` with the `open_ack` record and no window cut, and no further
 reaction with its `Reaction` facts and `ReactionStep`. -/
-theorem go_react_inputs_open {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem go_react_inputs_open {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c : conn.Conn Bf Rn}

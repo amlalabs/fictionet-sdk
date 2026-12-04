@@ -33,8 +33,10 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataSend
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **Phase 2 `call_send`.** -/
-theorem call_send {M Bf Rn Rw Ow : Type}
+theorem call_send
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

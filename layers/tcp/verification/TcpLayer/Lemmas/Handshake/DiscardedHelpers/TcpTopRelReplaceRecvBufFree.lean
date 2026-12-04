@@ -217,7 +217,9 @@ theorem copy_into_free_spec {B : Type}
 
 /-! ## Replacing `row.recv_buffer` with free-space-copied `r_buf` preserves `TcpTopRel` -/
 
-theorem tcpTopRel_replace_recv_buf_free {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem tcpTopRel_replace_recv_buf_free
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s_a s_b : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}

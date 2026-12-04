@@ -92,9 +92,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `RowRecords` across an ECN timer-hold release (`TickEcnRelease` with
 `first_handoff = .None`) on an unsent `SYN-RECEIVED` row (`send.max = send.iss`). -/
-theorem rowRecords_synRecv_ecn_release {M Bf Rn Rw Ow : Type}
+theorem rowRecords_synRecv_ecn_release
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

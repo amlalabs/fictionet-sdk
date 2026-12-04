@@ -81,9 +81,11 @@ All new proofs live here without editing existing modules.
 
 /-! ## Section 1: Taken arrival obligations and common helpers -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The taken (`Or.inl`) branch of `ArriveObl` for a `.Done` arrival: the
 segment is accepted into the host history (`.below b`) rather than left offered. -/
-def TakenArriveObl {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def TakenArriveObl (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
@@ -94,7 +96,7 @@ def TakenArriveObl {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
 
 /-- A sent SYN or an incoming ACK makes a non-reset SYN-RECEIVED arrival control-only. -/
-theorem synRecv_controlOnly_of_sent_or_ack {M Bf Rn Rw Ow : Type}
+theorem synRecv_controlOnly_of_sent_or_ack
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -139,7 +141,7 @@ theorem synRecv_controlOnly_of_sent_or_ack {M Bf Rn Rw Ow : Type}
   · exact Or.inr ack
 
 /-- A due sent SYN in SYN-RECEIVED makes a non-reset segment control-only. -/
-theorem synRecv_sent_controlOnly {M Bf Rn Rw Ow : Type}
+theorem synRecv_sent_controlOnly
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

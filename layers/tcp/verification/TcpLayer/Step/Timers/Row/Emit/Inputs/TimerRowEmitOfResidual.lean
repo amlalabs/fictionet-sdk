@@ -103,8 +103,10 @@ end FrameAndRecords
 
 section ResidualAndAssembly
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Host-wide residual bundle quantified over prepared row steps. -/
-structure RowEmitResidual {M Bf Rn Rw Ow : Type}
+structure RowEmitResidual
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
   step :
@@ -158,9 +160,11 @@ structure RowEmitResidual {M Bf Rn Rw Ow : Type}
       s'.prepared = .Row at_ →
       RowEmitStepResidual mem laws config key s' s'' cs l at_ row row' init inc hd out' seg
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **Build verbatim `RowEmitInputs` from `RowEmitResidual`** (discharging `loc`, `aux = []`,
 `keptObs`, port alignment, `rst = false`, `AuxTraceChainOk`, and `Obs.Kept` automatically). -/
-theorem rowEmitInputs_of_residual {M Bf Rn Rw Ow : Type}
+theorem rowEmitInputs_of_residual
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     (res : RowEmitResidual mem laws config key) :
@@ -195,7 +199,7 @@ theorem rowEmitInputs_of_residual {M Bf Rn Rw Ow : Type}
 
 /-- Direct producer matching `TcpLayerTopAssemblyDischarges.timerRowEmit` verbatim from
 `RowEmitResidual`. -/
-theorem timer_row_emit_of_residual {M Bf Rn Rw Ow : Type}
+theorem timer_row_emit_of_residual
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     (res : RowEmitResidual mem laws config key)

@@ -80,11 +80,13 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingDueSurvive
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **LAST-ACK -> CLOSED after a due tick that keeps the row**
 (RFC 9293 §3.10.7.4, fifth check, LAST-ACK STATE):
 `TcpLayerTopCloseArriveClosingLastAck.lastAck_fin_acked` without its
 no-timer premise. -/
-theorem lastAck_fin_acked_due {M Bf Rn Rw Ow : Type}
+theorem lastAck_fin_acked_due
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

@@ -39,10 +39,12 @@ open TcpLayerArrive (ok_inj)
 
 /-! # TcpLayerTopDataGeneralGoHost: the RowMatchesInc fields of the slice -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 open TcpLayerTopDataGeneralGo (receiveSettings) in
 open TcpLayerTopDataGeneralGoLog (procInc) in
 open TcpLayerTopFrame (Fld) in
-theorem received_settings_field {M Bf Rn Rw Ow : Type}
+theorem received_settings_field
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {x : Rx} {m : RecvMore}

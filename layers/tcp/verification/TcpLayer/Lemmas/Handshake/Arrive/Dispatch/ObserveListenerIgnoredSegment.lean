@@ -44,12 +44,14 @@ namespace TcpLayerTopHandshakeArriveDispatch
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A reset delivered to an unmatched port records a closed-port input and
 cannot owe another reset. This also covers an expiry that leaves the host's
 reset ring full, since the native queue view is unchanged. The last conjunct
 names the one recorded event and its check at every witness of `s`, from which
 `TcpLayerTopRowsInvPlusArrive.observe_closed_port_reset_with` carries the witness. -/
-theorem observe_closed_port_reset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem observe_closed_port_reset {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {owed : Ow} (clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -139,8 +141,7 @@ theorem observe_closed_port_reset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
 
 /-- A selected listener can take a segment without a reply. The only row
 change in this case is the clock read by the actual arrival. -/
-theorem observe_listener_ignored_segment
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem observe_listener_ignored_segment {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {index : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}

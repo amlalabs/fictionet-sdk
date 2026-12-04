@@ -172,10 +172,12 @@ private theorem ingress_of_unicast (d : fictionet_interface_datagrams.Datagram (
 
 /-! ## Host user calls (`Tcp.call`, `Tcp.connect`, `Tcp.listen`) -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Host-level `Tcp.call` against `rfc/tcp` (`RefusedOk`, `SendAfterCloseOk`,
 and RFC 9293 §3.10 / MUST-41 `ConnectionDoesNotExist` on missing or stale
 handles). -/
-theorem call_rfc {M Bf Rn Rw Ow Msg : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_rfc {Msg : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (nm : Name)
     (call : fictionet_interface_streams.Call SendParams)
     (ans : fictionet_interface_streams.Called (fictionet_interface_streams.Call SendParams) user.CallError)
@@ -414,7 +416,7 @@ theorem call_rfc {M Bf Rn Rw Ow Msg : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Host-level `Tcp.connect` against `rfc/tcp` (`RefusedOk` and MUST-46
 `Network.remoteGroup`). -/
-theorem connect_rfc {M Bf Rn Rw Ow Msg : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem connect_rfc {Msg : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (s s' : Tcp M Bf Rn Rw Ow) (at' : Usize) (ends : conn.Ends) (now : U64)
     (res : core.result.Result Name user.CallError)
     (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed)
@@ -513,7 +515,7 @@ theorem connect_rfc {M Bf Rn Rw Ow Msg : Type} {mem : memory.Memory M Bf Rn Rw O
         exact (Prod.mk.inj (ok_inj hconn)).1.symm
 
 /-- Host-level `Tcp.listen` against `rfc/tcp` (`RefusedOk`). -/
-theorem listen_call_rfc {M Bf Rn Rw Ow Msg : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listen_call_rfc {Msg : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (s s' : Tcp M Bf Rn Rw Ow) (at' : Usize) (port : U16) (bound : conn.Bound)
     (res : core.result.Result Name user.CallError)
     (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed)
@@ -961,7 +963,7 @@ theorem matches_peer_eq_matches_row {B E : Type} (row : conn.Conn B E)
   cases row.incarnation.state <;> simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hb_eq, hdp]
   all_goals exact hs_eq
 
-private theorem find_for_loop_eq {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem find_for_loop_eq {mem : memory.Memory M Bf Rn Rw Ow}
     (t : Rw) (rs : List (Option (conn.Conn Bf Rn)))
     (network : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
     (hends : ends_of network sp dp = ok ends) (count : Usize)
@@ -1008,7 +1010,7 @@ private theorem find_for_loop_eq {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
           exact find_for_loop_eq t rs network sp dp ends hends count hlen hrow n listener at1 (by simp at hat1v; omega)
     · simp only [hlt, ↓reduceIte]
 
-private theorem find_for_eq_find {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem find_for_eq_find {mem : memory.Memory M Bf Rn Rw Ow}
     (s : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn))) (count : Usize)
     (network : fictionet_proto_tcp.segment.Network) (sp dp : U16)
     (ends : conn.Ends) (hends : ends_of network sp dp = ok ends)
@@ -1021,7 +1023,7 @@ private theorem find_for_eq_find {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
   rw [hcnt, bind_ok, bind_ok]
   exact find_for_loop_eq s.rows rs network sp dp ends hends count hlen hrow count.val count 0#usize (by omega)
 
-private theorem take_general_dispatch_core {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (s s' : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn))) (count : Usize)
@@ -1252,7 +1254,7 @@ private theorem take_general_dispatch_core {M Bf Rn Rw Ow : Type} {mem : memory.
                obtain ⟨_, _, htake⟩ := bind_ok_inv htake
                exact (Prod.mk.inj (ok_inj htake)).1)
 
-private theorem take_fast_from_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem take_fast_from_general {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (s s' : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn))) (count : Usize)
@@ -1347,7 +1349,7 @@ private theorem take_fast_finish_bad
     rw [hdo_eq, hlen_tb]; rcases hhl_cases with e | e <;> omega
   simp only [h1, h2, h3, h4, hck, ↓reduceIte, Bool.not_false]
 
-private theorem take_fast_finish_good {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem take_fast_finish_good {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (s s' : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn))) (count : Usize)
@@ -1465,7 +1467,7 @@ private theorem take_fast_finish_good {M Bf Rn Rw Ow : Type} {mem : memory.Memor
     `Lookup.Dispatch ... (.closed reply)` for every `ClosedOk` reply.
   - `Arrived.Row idx`: matches either an exact TCB (`Lookup.Dispatch ... (.tcb pair)`)
     or a listener with no matching TCB (`Lookup.Dispatch ... (.listen l)`). -/
-theorem take_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (s s' : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn))) (count : Usize)
@@ -1796,7 +1798,7 @@ theorem take_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
 reset (`owed_len > 0`): `wake` returns `0#u64` (immediate), `prepare` returns a
 20-octet TCP datagram header (`protocol = 6#u8`), and `emit` writes a valid
 encoded TCP reset satisfying `TcpProtoSpec.RstFormOk` (RFC 9293 §3.5.2). -/
-theorem prepare_emit_reset_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (s : Tcp M Bf Rn Rw Ow) (now : U64) (out : Slice U8)

@@ -55,7 +55,9 @@ private theorem idle_on_total {B E : Type}
   unfold alive.Conn.idle_on
   cases row.incarnation.idle <;> rfl
 
-private theorem sent_tail_total {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem sent_tail_total
     (mem : memory.Memory M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) (b : output.Built)
     (now : U64) (self1 : conn.Conn Bf Rn) (syn_fin : U8) (end1 : U64)
     (hiss_una : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val) :
@@ -309,7 +311,7 @@ private theorem sent_tail_total {M Bf Rn Rw Ow : Type}
   simp (config := { zeta := true, zetaHave := true, zetaDelta := false }) only [uncurry_apply_pair]
   split <;> exact ⟨_, rfl⟩
 
-private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
+private theorem sent_rearm_total
     (mem : memory.Memory M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) (b : output.Built)
     (now : U64) (self1 : conn.Conn Bf Rn) (syn_fin : U8) (end1 : U64)
     (hiss_una : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val) :
@@ -840,7 +842,7 @@ private theorem sent_rearm_total {M Bf Rn Rw Ow : Type}
       h5a_ft h5a_iss h5a_una h5a_id h5a_ag
       (fun h0 => coldMaskSound_of (by rw [← h5a_zero h0] at hcold5; exact hcold5) rfl rfl id)
 
-private theorem sent_step1_total {M Bf Rn Rw Ow : Type}
+private theorem sent_step1_total
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (row : conn.Conn Bf Rn) (b : output.Built)
     (hsack : TcpLayerSackInv.SackBoardInv (runsLaw laws) row)
@@ -1037,7 +1039,7 @@ private theorem sent_step4_total {Bf Rn : Type}
 
 /-- `output.Conn.sent` always succeeds on a `PreparedRowReady` row satisfying
 `RowsInv.slot_wf` bounds. -/
-theorem sent_total_of_built {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem sent_total_of_built {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {row : conn.Conn Bf Rn} {b : output.Built} {len : Usize}
     (now : U64)
     (hready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst

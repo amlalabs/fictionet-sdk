@@ -243,6 +243,8 @@ theorem quietReaction_time {B E : Type} (c c' : conn.Conn B E) (t : Nat) (reduce
     · simp only [TcpLayerTopDataProcBurst.optCwnd, ↓reduceIte, List.mem_singleton] at he
       rw [he]; rfl
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The same-ACK host step (`take_general_go_slice_react`) on an arrival that
 starts no fast retransmit (`hquietc`), against the record's log
 with `quietReaction` after the receive (no entry when cwnd, ssthresh and
@@ -258,7 +260,7 @@ Named: `hstep` (the reaction's endpoint rules; producer
 `TcpLayerTopDataGeneralGoReactCong.same_ack_record_step`, or
 `reactionStep_nil` when the reaction is empty), `halive`,
 `hretrans`, `hrtimer_armed`. -/
-theorem take_general_go_same_ack_quiet {M Bf Rn Rw Ow : Type}
+theorem take_general_go_same_ack_quiet
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

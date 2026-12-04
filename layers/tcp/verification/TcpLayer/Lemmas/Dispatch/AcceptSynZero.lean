@@ -204,9 +204,11 @@ theorem reset_for_spec (sg : arrive.Seg) (s : TcpProtoSpec.Segment)
       rw [hseq, segLen_eq s sg hf ht, ← hLv, ← ofNat32_add, ofNat32_eq]
       rw [hi3v, hi2v, hcast, Nat.mod_mod]
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Taking the front reset off a non-empty lawful owed arena always succeeds
 and returns the element at `owed_start`. -/
-theorem take_owed_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem take_owed_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (s : Tcp M Bf Rn Rw Ow) (hq : TcpLayerQueue.HostOk lw s) (hpos : 0 < s.owed_len.val) :

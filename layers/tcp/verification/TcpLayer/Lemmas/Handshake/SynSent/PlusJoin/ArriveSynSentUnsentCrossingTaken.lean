@@ -399,7 +399,9 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
       (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false _ hnp)
   · exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero (by rw [hearly]; rfl)
 
-theorem arrive_synSent_unsent_crossing_taken {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem arrive_synSent_unsent_crossing_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

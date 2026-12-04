@@ -43,10 +43,12 @@ namespace TcpLayerTopCloseArrivePeerFinResidual
 
 section LeafResidual
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A row with keep-alive and user timeout off has no unanswered probes: the slot
 invariant reads `idle = Off` as both off, and the row reads keep the probe count at
 zero with keep-alive off (`RowReads.ka_off_probes`). -/
-theorem peerFin_hpr_off {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem peerFin_hpr_off {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg}

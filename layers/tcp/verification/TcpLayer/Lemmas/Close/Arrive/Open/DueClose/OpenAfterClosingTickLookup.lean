@@ -99,7 +99,9 @@ and `LAST-ACK` versions carry the state; the proofs follow
 generic in `hasFin`, so the Phase 2 data arrival can use it as well.
 -/
 
-private theorem slot_row_eq {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem slot_row_eq
     {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
     {i : Usize} {a b : conn.Conn Bf Rn}
     (first : SlotSome mem s i a) (second : SlotSome mem s i b) : a = b := by
@@ -128,7 +130,7 @@ private theorem open_ne {st : conn.State} (h : IsOpenDataState st) :
 /-- A second `find_for` match after the selected connection row
 closes is a listener at a different slot: any matching connection at an
 untouched slot would violate `RowsInv.unique_tcb`. -/
-theorem open_next_listener {M Bf Rn Rw Ow : Type}
+theorem open_next_listener
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -199,7 +201,7 @@ theorem open_next_listener {M Bf Rn Rw Ow : Type}
 /-- A non-reset segment targeting a connection row is `controlOnly`
 on the pre-arrival log whenever `SND.UNA < SND.MAX` or both user-timeout and
 keep-alive are configured. -/
-theorem open_due_controlOnly {M Bf Rn Rw Ow : Type}
+theorem open_due_controlOnly
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -311,7 +313,7 @@ theorem open_due_controlOnly {M Bf Rn Rw Ow : Type}
 selected connection row: either another slot holds a matching
 listener, or `find_for` returns `none` and `take_general` continues on the
 closed-port path (`restart`, `receiveReset`, or `untaken`). -/
-theorem open_after_closing_tick_lookup {M Bf Rn Rw Ow : Type}
+theorem open_after_closing_tick_lookup
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -437,7 +439,7 @@ private theorem retransmit_timeout_not_r2_state {Bf Rn : Type}
 
 /-- A closing `Tcp.tick_row_for_take` on a related open data row has one of the
 `ClosingTickCloses` causes. -/
-theorem open_tick_closes {M Bf Rn Rw Ow : Type}
+theorem open_tick_closes
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

@@ -155,9 +155,11 @@ theorem endInc_passive_reset_report_ok {Secret : Type}
 
 /-! ## `EndNextStep` for the return to LISTEN -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The return to LISTEN with the LISTEN row's cold mask `cm` and `changed`
 flag as the row's step left them (`reset` refreshes the mask for an <RST>). -/
-theorem endNextStep_listen_cm {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {now : U64} {at_ : Usize} {row : conn.Conn Bf Rn}

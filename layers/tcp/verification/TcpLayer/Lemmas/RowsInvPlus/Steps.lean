@@ -299,10 +299,12 @@ theorem endNext_rowsInvPlus {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
 
 end
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The arrival clock advances without changing any row or the selected
 incarnation, under the same witness `cs`. The path record is read from that
 witness, as the row match is. -/
-theorem clock_step_selected_path {M Bf Rn Rw Ow : Type}
+theorem clock_step_selected_path
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

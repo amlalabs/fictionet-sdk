@@ -42,8 +42,10 @@ namespace TcpLayerTopTimersWakeStep
 
 /-! ## `wake_step` theorem -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Complete unconditional proof of `Phase4Timers.wake_step`. -/
-theorem wake_step {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem wake_step {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hRel : TcpTopRel mem laws config key s l h) :

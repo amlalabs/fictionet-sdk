@@ -65,9 +65,11 @@ theorem with_state_self {B E : Type} (r : conn.Conn B E) (st : conn.State)
     (h : r.state = st) : ({ r with incarnation.state := st } : conn.Conn B E) = r := by
   subst h; rfl
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `Tcp.take_general` for a segment selecting a Established row: the host after it holds the row `arrive_row_with`
 leaves (or the queue-full `Untaken`). -/
-theorem take_general_established_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem take_general_established_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now now1 : U64)
@@ -93,7 +95,7 @@ theorem take_general_established_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memor
 
 /-- `Tcp.take_general` for a segment selecting a FinWait1 row: the host after it holds the row `arrive_row_with`
 leaves (or the queue-full `Untaken`). -/
-theorem take_general_finWait1_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem take_general_finWait1_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now now1 : U64)
@@ -119,7 +121,7 @@ theorem take_general_finWait1_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M
 
 /-- `Tcp.take_general` for a segment selecting a FinWait2 row: the host after it holds the row `arrive_row_with`
 leaves (or the queue-full `Untaken`). -/
-theorem take_general_finWait2_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem take_general_finWait2_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now now1 : U64)

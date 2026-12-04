@@ -454,10 +454,12 @@ reopen from TIME-WAIT keeps for the SYN,ACK it sends (`reopen_from_time_wait`),
 whoever opened the row. -/
 def rowTsForNew {B E : Type} (c : conn.Conn B E) : Bool := c.settings.offer_timestamps
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- In SYN-SENT the full-ring guard is the effective send MSS decision
 `arrive_syn_sent` makes: a SYN without RST owes a reset exactly when it
 leaves an effective send MSS of 0. -/
-theorem syn_sent_syn_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
+theorem syn_sent_syn_would_owe_reset_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow)
     (at_ : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg) (mss : Option U16)
     (selected : mem.fictionet_corelayerRowsSelf_RowsConnInst.row tcp.rows at_ = ok (some row))
@@ -485,7 +487,7 @@ theorem syn_sent_syn_would_owe_reset_spec {M Bf Rn Rw Ow : Type}
 
 /-- With a full reply ring, a reset owed by either guard leaves this offer
 untaken after the selected row's timer step. -/
-theorem take_general_reset_queue_full {M Bf Rn Rw Ow : Type}
+theorem take_general_reset_queue_full
     (mem : memory.Memory M Bf Rn Rw Ow) (tcp start stepped : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns)
     (ce : Bool) (now effective : U64) (slot : Usize)

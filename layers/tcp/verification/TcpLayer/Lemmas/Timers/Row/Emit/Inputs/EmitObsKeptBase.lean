@@ -398,10 +398,12 @@ end FrameAndRecords
 
 section ResidualAndAssembly
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Full `RecordsInv` preservation across a single-slot `Layer.emit` `SlotStep`, combining
 `rowPathCong_after_emit` and `rowSackCong_after_emit` with the changed row's `RowRecovery`,
 `RowReads`, and `ReopenKept` preservation. -/
-theorem recordsInv_after_emit {M Bf Rn Rw Ow : Type}
+theorem recordsInv_after_emit
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize}

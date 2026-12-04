@@ -59,6 +59,8 @@ namespace TcpLayerTopHandshakeSynSentEstTextProcRow
 
 /-! ## The per-slot clauses of the new row -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `ProcRowOk` of the row `after` that a `<SYN,ACK>` with an acceptable ACK
 and URG, text or FIN leaves on the SYN-SENT row `row` of slot `at_` (the run
 of `arrive_syn_sent` on the row at the arrival's clock), for the record
@@ -68,7 +70,7 @@ the steps before the text leave; then across `arrive_text`
 (`TcpLayerTopHandshakeSynSentEstText.SynAckAfter` and its `TextShape`,
 `synAck_text_keep`). The new log's endpoint trace (`htr`, with the urgent
 report `urg` if any) gives `est_fin_none`. -/
-theorem synAck_text_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc inc' : Inc Msg}

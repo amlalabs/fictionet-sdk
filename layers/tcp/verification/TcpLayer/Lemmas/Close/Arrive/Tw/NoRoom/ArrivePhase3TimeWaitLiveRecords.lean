@@ -58,7 +58,9 @@ open TcpLayerTopCloseHelpers TcpLayerTopCloseReopen
 open TcpLayerTopCloseArriveTwRfc TcpLayerTopCloseArriveTwSpec
 open TcpLayerTopCloseArriveTwClassify TcpLayerTopCloseArriveTimeWait
 
-theorem arrive_phase3_timeWait_noRoom {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem arrive_phase3_timeWait_noRoom
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -85,7 +87,7 @@ theorem arrive_phase3_timeWait_noRoom {M Bf Rn Rw Ow : Type}
 /-- An empty reset ring has room for a refused reopen. An inbound reset
 uses the ordinary TIME-WAIT path without consulting that room. Each exit carries the
 records step from the witness `cs`. -/
-theorem arrive_phase3_timeWait_empty_or_rst_taken {M Bf Rn Rw Ow : Type}
+theorem arrive_phase3_timeWait_empty_or_rst_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -133,7 +135,7 @@ theorem arrive_phase3_timeWait_empty_or_rst_taken {M Bf Rn Rw Ow : Type}
 fresh SYN with no send room with the reset ring full (`arrive_phase3_timeWait_reset_full`)
 or not (`arrive_phase3_timeWait_noRoom_taken`), and a reopen
 (`arrive_phase3_reopen_taken`). Each exit carries the records step from `cs`. -/
-theorem arrive_phase3_timeWait_live_records {M Bf Rn Rw Ow : Type}
+theorem arrive_phase3_timeWait_live_records
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

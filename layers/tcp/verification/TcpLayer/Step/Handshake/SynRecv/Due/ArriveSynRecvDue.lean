@@ -46,8 +46,10 @@ namespace TcpLayerTopHandshakeSynRecvDue
 
 open TcpLayerArrive (ok_inj)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Legacy `TickRecordInputs` wrapper around `synRecv_arrival_due_tick_cs`. -/
-theorem synRecv_arrival_due_tick {M Bf Rn Rw Ow : Type}
+theorem synRecv_arrival_due_tick
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -82,7 +84,7 @@ theorem synRecv_arrival_due_tick {M Bf Rn Rw Ow : Type}
 
 /-- **Main theorem (sent `<SYN,ACK>`):** legacy `SynRecvDueInputs` wrapper around
 `arrive_synRecv_due_sent_cs`. -/
-theorem arrive_synRecv_due_sent {M Bf Rn Rw Ow : Type}
+theorem arrive_synRecv_due_sent
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -109,7 +111,7 @@ theorem arrive_synRecv_due_sent {M Bf Rn Rw Ow : Type}
 /-- **Wrapper matching `connected_synRecv_of_routes`'s `due` parameter verbatim:**
 dispatches unsent rows (`send.max ≤ send.iss`) to `unsent` and sent due rows to
 `arrive_synRecv_due_sent`. -/
-theorem arrive_synRecv_due {M Bf Rn Rw Ow : Type}
+theorem arrive_synRecv_due
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}

@@ -343,9 +343,11 @@ theorem prepared_text_before_sent_fin {B E : Type}
     omega
   omega
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Only a row that has acknowledged its SYN can extend the stream. In the
 pre-ACK closing states either the buffer is empty or a FIN already ends it. -/
-theorem prepared_new_text_has_syn_ack {M Bf Rn Rw Ow : Type}
+theorem prepared_new_text_has_syn_ack
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

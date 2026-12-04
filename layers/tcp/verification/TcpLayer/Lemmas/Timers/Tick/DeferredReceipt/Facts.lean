@@ -163,9 +163,11 @@ structure DeferredOriginFacts {B E : Type} (row : conn.Conn B E) (inc : Inc Msg)
     ∀ pre, pre <+: entries inc.log → earliestOutstanding inc.agreed (proj pre) = none →
       ∀ origin, deferredRtoOrigin inc.agreed pre = some origin → origin.syn = true
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Per-host deferred-origin inputs carrying `RowRecovery` and `DeferredOriginFacts`
 for every live slot against its record's latest incarnation. -/
-def DeferredHostInputs {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def DeferredHostInputs (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) : Prop :=
   ∀ i row, SlotSome mem s i row → ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
     RowRecovery row inc ∧ DeferredOriginFacts row inc

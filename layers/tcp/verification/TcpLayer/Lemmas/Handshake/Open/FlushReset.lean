@@ -82,7 +82,9 @@ theorem host_time_le_latest_snoc {rb : Usize} {key : Std.Array U8 32#usize}
   · exact hold e hmem ta hta
   · rw [hhe] at hta; exact Nat.le_of_eq (Option.some.inj hta).symm
 
-theorem step_flush_row_reset_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (at_ : Usize) (row : conn.Conn Bf Rn)

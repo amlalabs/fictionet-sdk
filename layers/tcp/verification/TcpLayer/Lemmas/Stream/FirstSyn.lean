@@ -89,10 +89,12 @@ theorem first_syn_pending {B E : Type}
         change row.send.max.val = row.send.iss.val at this
         omega
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **`EmitStreamOblResidual.first_syn_isn`**: the first SYN of a fresh connection
 carries the ISS selected from the host key at the recorded selection clock, which is no
 later than the emit (RFC 9293 section 3.4.1). -/
-theorem emit_first_syn_isn {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem emit_first_syn_isn {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}

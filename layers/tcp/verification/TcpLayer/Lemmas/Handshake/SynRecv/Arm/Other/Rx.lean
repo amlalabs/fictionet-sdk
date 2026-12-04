@@ -63,8 +63,10 @@ theorem input_arrOf {B E : Type} (srcA dstA : fictionet_core.addresses.Address)
   subst srcUnspecified
   rfl
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The record's pair is the arrival's pair. -/
-theorem pair_of_front {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem pair_of_front {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -82,7 +84,7 @@ theorem pair_of_front {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- The host-side facts of the decision `openRx` on the row after its clock
 step, at the stepped clock, on the segment the host form read. -/
-theorem synRecv_rx_facts {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_rx_facts {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -171,7 +173,7 @@ theorem resetMarks_exists {B E : Type}
 
 /-- The take when the row answers no reply and does not go back to LISTEN:
 `.Row at_`, the row written back, its report flag noted. -/
-theorem synRecv_take_none {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_take_none {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64}
     {srcA dstA : fictionet_core.addresses.Address}

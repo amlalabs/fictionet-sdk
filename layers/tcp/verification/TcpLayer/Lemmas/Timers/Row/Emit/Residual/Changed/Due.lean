@@ -70,6 +70,8 @@ namespace TcpLayerTopTimersRowEmitResidual
 
 section PostSlot
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **Discharge of `ChangedDue`** across `Layer.emit`:
 * `owed_conn_replies`, `active_open_syn_due`, `fin_queued_progress`, `fin_queued_ready`,
   `unsent_progress`, `pending_reset_tracked`, all `ACK`-clear `ack_deadline_armed`,
@@ -78,7 +80,7 @@ section PostSlot
 * one side condition remains: `h_unacked_rx_le` (unacked `rx` stays within
   `le32` of `row.recv.next` when `ACK` is set); a non-occupying segment keeps the
   pre-emit `DueInv.unacked_retransmit_armed` clause. -/
-theorem changedDue_after_emit {M Bf Rn Rw Ow : Type}
+theorem changedDue_after_emit
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

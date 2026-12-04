@@ -128,11 +128,13 @@ theorem openWith_of_open {st : conn.State} (h : IsOpenDataState st) :
   unfold TcpLayerTopDataGeneralRowWith.OpenWithState
   rcases open_cases h with rfl | rfl | rfl | rfl <;> simp
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `tick_row_for_take` on an open data row that the tick fixes at `now1`: the
 row is written back as it was, and the host owes reports and negative advice
 when the row does (`TcpLayerTopDataGeneralGoHost.tick_row_for_take_quiet`'s
 conclusion). -/
-theorem tick_row_for_take_fixed {M Bf Rn Rw Ow : Type}
+theorem tick_row_for_take_fixed
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn) (now1 : U64)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
@@ -374,7 +376,7 @@ branch (`hroute`) and `arrive_open_general_with` answers no reply with the row
 `c'`, the host's clock is the row's, `c'` is written back to slot `at_`,
 every other slot is kept, and the host owes reports when `c` or `c'` does and
 negative advice when `c` does. -/
-theorem take_general_go_row_fixed {M Bf Rn Rw Ow : Type}
+theorem take_general_go_row_fixed
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (netR : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)

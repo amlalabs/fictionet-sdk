@@ -69,11 +69,13 @@ namespace TcpLayerTopDataTakeFastHost
 open TcpLayerArrive (ok_inj bind_ok_inv uscalar_lt_iff uscalar_le_iff)
 open TcpLayerAcceptable (ok_of_spec)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `tick_row_for_take` on an ESTABLISHED row with no timer due at `now1`
 and no TIME-WAIT expiry pending: the row, its clock moved to `now1` when it
 was behind, is written back, and the host owes reports and negative advice
 when the row does. -/
-theorem tick_row_for_take_lag {M Bf Rn Rw Ow : Type}
+theorem tick_row_for_take_lag
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn) (now1 : U64)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row))
@@ -119,7 +121,7 @@ at the host's clock, without a CE mark: its answer comes from `arrive_open`
 on the row at the call's clock. With no reply, that row is written back, the
 arrival is the row's, and the host owes reports when the row did or does,
 and negative advice when the row did. -/
-theorem take_general_open_run {M Bf Rn Rw Ow : Type}
+theorem take_general_open_run
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s1 : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (now1 : U64) (d : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
@@ -273,7 +275,7 @@ theorem take_general_open_run {M Bf Rn Rw Ow : Type}
 /-- The fast path's option step, when it keeps the segment: the decoder's
 Timestamps are the fast path's, there are no SACK blocks, PAWS keeps the
 segment, and Timestamps are present when agreed. -/
-theorem fast_options_true {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem fast_options_true (mem : memory.Memory M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (d : fictionet_proto_tcp.segment.Decoded)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d))
@@ -397,7 +399,7 @@ theorem fast_options_true {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw
 
 /-- What the fast path and `arrive_open` read of an ESTABLISHED row, all from
 the host invariant (`fastRow_of_slot`). -/
-structure FastRow {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+structure FastRow {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (row : conn.Conn Bf Rn) : Prop where
   rx_wf : RingWf (bufLaw laws) row.recv_buffer
   tx_wf : RingWf (bufLaw laws) row.send_buffer
@@ -416,7 +418,7 @@ structure FastRow {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   rtt_b : (RttProofs.tcp row.rtt).Bounded
   tx_cache : TxChecksumAndMtuOk row
 
-theorem fastRow_of_slot {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem fastRow_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)

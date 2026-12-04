@@ -46,9 +46,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralDefs
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `a` and `b` agree on every field but `rows`, and their row tables read
 the same. -/
-def TcpObsEq {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def TcpObsEq (mem : memory.Memory M Bf Rn Rw Ow)
     (a b : Tcp M Bf Rn Rw Ow) : Prop :=
   { a with rows := b.rows } = b ∧
   mem.fictionet_corelayerRowsSelf_RowsConnInst.count a.rows =
@@ -56,12 +58,12 @@ def TcpObsEq {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row a.rows j =
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row b.rows j
 
-theorem TcpObsEq.refl {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem TcpObsEq.refl (mem : memory.Memory M Bf Rn Rw Ow)
     (a : Tcp M Bf Rn Rw Ow) : TcpObsEq mem a a :=
   ⟨rfl, rfl, fun _ => rfl⟩
 
 /-- The arrival `b` at `now` goes through `Tcp::take_general`. -/
-def GeneralTake {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def GeneralTake (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (b : Bl) (now : U64) : Prop :=
   ∃ proto dg src dst net bytes sy,
     b = .Upward (.Transport proto dg) ∧
@@ -86,7 +88,7 @@ local macro "xfer " f:term : tactic =>
 
 /-- Row observation preserves the host relation and the supplied incarnation
 records. A writeback of the same row need only preserve the table's reads. -/
-theorem tcpTopRel_of_obsEq_with_records {M Bf Rn Rw Ow : Type}
+theorem tcpTopRel_of_obsEq_with_records
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {a b : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -190,7 +192,7 @@ theorem tcpTopRel_of_obsEq_with_records {M Bf Rn Rw Ow : Type}
     nextRows, nextNotBefore, nextDue⟩
 
 /-- The host relation depends on row observations rather than the backing table. -/
-theorem tcpTopRel_of_obsEq {M Bf Rn Rw Ow : Type}
+theorem tcpTopRel_of_obsEq
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {a b : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

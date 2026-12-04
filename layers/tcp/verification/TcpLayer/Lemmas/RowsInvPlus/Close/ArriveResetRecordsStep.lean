@@ -358,8 +358,7 @@ private theorem finish_time_wait_due_listener_records
     cases impossible
 
 /-- The ignored segment after TIME-WAIT expiry preserves the listener records. -/
-theorem finish_time_wait_due_listener_ignored_records
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem finish_time_wait_due_listener_ignored_records {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {initial index : Usize} {row : conn.Conn Bf Rn}

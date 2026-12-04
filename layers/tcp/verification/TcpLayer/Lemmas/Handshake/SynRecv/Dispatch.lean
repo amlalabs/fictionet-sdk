@@ -189,7 +189,9 @@ abbrev SynRecvCrossingArm : Prop := SynRecvCrossingArmWith (@ArriveObl)
 abbrev SynRecvCrossingTaken : Prop :=
   SynRecvCrossingArmWith (@TcpLayerTopCloseArriveCommon.TimeWaitTaken)
 
-theorem synRecv_dispatch_crossing {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem synRecv_dispatch_crossing {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))

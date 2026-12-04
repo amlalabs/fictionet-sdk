@@ -35,7 +35,9 @@ namespace TcpLayerTopDataArriveRfcCore
 open TcpLayerAcceptable (lifted dist)
 open TcpLayerArrive (ofNat32 ok_inj le32_nat lt32_nat)
 
-abbrev arrive_nonProcess_step_rel {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+abbrev arrive_nonProcess_step_rel
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

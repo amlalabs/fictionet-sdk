@@ -106,9 +106,11 @@ theorem ackDeadlines_snoc_rx_at_t
       have : ackDelayMs > 0 := by decide
       omega
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The ACK deadline certificate for the receive and its native optional
 urgent report. The report adds no protocol event or transmission credit. -/
-theorem go_slice_acks_urgent {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem go_slice_acks_urgent {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c : conn.Conn Bf Rn}
@@ -165,7 +167,7 @@ record's log) and the strict historic timing premise `hfresh` of the record's
 log before the arrival: every owed ACK whose deadline has passed at the
 call's clock was sent before its deadline. The new arrival is at the call's
 clock, so its own deadline is still ahead. -/
-theorem go_slice_acks {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem go_slice_acks {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c : conn.Conn Bf Rn}

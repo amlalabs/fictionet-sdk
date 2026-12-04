@@ -310,6 +310,8 @@ theorem emit_crossingSyns_of_snoc {Bf Rn : Type}
     simp only [hx, Bool.or_false] at h
     exact h
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `state_sync` after `Layer.emit` (`state_sync_after_emit`), its premises from the prepared
 plan: the FIN bit moves the state as `SentPost.state_eq` says; a FIN-bearing plan has no SYN,
 starts at or past SND.UNA and ends within `hend_span` of it (`FinOk`, `SentCursor`), was
@@ -318,7 +320,7 @@ called for (`FinOk`), is not planned in SYN-SENT (`synSent_only`), TIME-WAIT
 goes again only at its own position or past SND.NXT, `fin_sent_at_ge`); the peer's FIN is not
 taken in SYN-RECEIVED (`synRecv_recv_fin_false`), ESTABLISHED (`est_recv_fin`) or FIN-WAIT-1,
 and is in CLOSE-WAIT (`RecvFinState`). -/
-theorem emit_touched_state_sync {M Bf Rn Rw Ow : Type}
+theorem emit_touched_state_sync
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
@@ -554,7 +556,7 @@ theorem emit_syn_una_iss {B E : Type} {row : conn.Conn B E} {pl : output.Plan} {
 /-- `RowMatchesInc.ts_sync` across `Layer.emit`, for any events appended to the
 calls log: `ts_sync_after_emit` fed from the sent row (`SentPost.ts_sent`), the
 held-below byte room (`HeldBelow`) and the SYN-SENT stamps (`hstamps_ss`). -/
-theorem ts_sync_of_emit {M Bf Rn Rw Ow : Type}
+theorem ts_sync_of_emit
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {nm : Nat}
     {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -656,7 +658,7 @@ theorem ts_sync_of_emit {M Bf Rn Rw Ow : Type}
 
 /-- `probe_at_sync` after one `sent`: the recorded probe is kept, or set at SND.UNA by a
 one-octet non-SYN, non-FIN send into a zero window with nothing else outstanding. -/
-theorem probeAtSync_after_emit {M Bf Rn Rw Ow : Type}
+theorem probeAtSync_after_emit
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

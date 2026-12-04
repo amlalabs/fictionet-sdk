@@ -73,12 +73,14 @@ theorem peer_fin_selected_wire_controls {B E : Type} (row : conn.Conn B E)
 
 /-! ## Section 5: Due-timer tick & top-level `peerFin` producer -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **The due tick of an open data row** (`Established`, `FinWait1`, `FinWait2`,
 `CloseWait`), mirroring `TcpLayerTopCloseArriveClosingDue.close_due_tick`. On a
 host `s1` at the arrival clock `now1`, when `row.timers.wake` is due,
 `Tcp.tick_row_for_take` runs `TickRun`, preserves `TcpTopRel` via Phase 4's
 `TickRowOut`, sets `row1.now = now1`, and leaves `row1` in `row.state` or `Closed`. -/
-theorem open_data_due_tick {M Bf Rn Rw Ow : Type}
+theorem open_data_due_tick
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s1 : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List LayerEv}

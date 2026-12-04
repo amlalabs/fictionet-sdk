@@ -72,8 +72,10 @@ namespace TcpLayerTopRowsInvPlusClose
 
 section PureLogHelpers
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Every `TIME-WAIT` row matched to `inc` has `established inc.agreed inc.proto = true`. -/
-theorem established_of_timeWait_row {M Bf Rn Rw Ow : Type}
+theorem established_of_timeWait_row
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

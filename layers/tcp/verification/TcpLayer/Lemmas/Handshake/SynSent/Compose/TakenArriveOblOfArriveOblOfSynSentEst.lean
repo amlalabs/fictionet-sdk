@@ -201,12 +201,14 @@ private theorem tail_no_rx_of_suffix {Message : Type}
     | cons d1 tail =>
       exact peerSyn_none_of_no_rx ((hstep c₂ d1 tail before hL hClean hStart hNotReopenEnd hOwn d hd').2)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **Unified Bridge B/C (`ArriveObl → TakenArriveObl` for peer-`<SYN>` transitions):**
 if a `.Done` arrival deterministically transitions a sent `SYN-SENT` row at
 `slot` into `.SynReceived`, `.Established`, or `.CloseWait` while keeping
 `generation` (so `slotRecordId` is unchanged), then any `ArriveObl` proof for it
 cannot take the `.offered` branch and must be a `TakenArriveObl`. -/
-theorem takenArriveObl_of_arriveObl_of_synSent_peerSyn {M Bf Rn Rw Ow : Type}
+theorem takenArriveObl_of_arriveObl_of_synSent_peerSyn
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -416,7 +418,7 @@ theorem takenArriveObl_of_arriveObl_of_synSent_peerSyn {M Bf Rn Rw Ow : Type}
 `.Done` arrival deterministically transitions a sent `SYN-SENT` row at `slot`
 into `.SynReceived` while keeping `generation`, then any `ArriveObl` proof for
 it must be a `TakenArriveObl`. -/
-theorem takenArriveObl_of_arriveObl_of_synSent_crossing {M Bf Rn Rw Ow : Type}
+theorem takenArriveObl_of_arriveObl_of_synSent_crossing
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -438,7 +440,7 @@ theorem takenArriveObl_of_arriveObl_of_synSent_crossing {M Bf Rn Rw Ow : Type}
 if a `.Done` arrival deterministically transitions a sent `SYN-SENT` row at
 `slot` into `.Established` or `.CloseWait` while keeping `generation`, then any
 `ArriveObl` proof for it must be a `TakenArriveObl`. -/
-theorem takenArriveObl_of_arriveObl_of_synSent_est {M Bf Rn Rw Ow : Type}
+theorem takenArriveObl_of_arriveObl_of_synSent_est
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

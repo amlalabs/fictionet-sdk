@@ -33,11 +33,13 @@ namespace TcpLayerTopStart
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- For every configuration `config`, arenas `arenas`, and ISN key `key` accepted
 by `Tcp.new`, under ONLY the four `StorageLaws` (`SliceLawful` × 3 + `RowsLawful`),
 the constructed host `s₀` satisfies `TcpTopRel` on the empty log `[]` and empty
 history `[]`. -/
-theorem tcp_new_inv {M Bf Rn Rw Ow : Type}
+theorem tcp_new_inv
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hBuf : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_BufferSliceU8Inst

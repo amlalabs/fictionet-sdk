@@ -46,10 +46,12 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveLastAckBurst
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The row after LAST-ACK processed the ACK of our FIN and `close_row` ran:
 CLOSED, timers stopped, the Normal close report pending, and the closed
 row's slot facts. -/
-structure LastAckCloseRel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+structure LastAckCloseRel {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (config : memory.Config) (i : Usize)
     (row c' : conn.Conn Bf Rn) (now1 : U64) : Prop where
   state : c'.state = conn.State.Closed

@@ -77,7 +77,9 @@ open TcpLayerScoreboard (ok_inj)
 
 /-! ## Case 4: Matched ICMP with `settings.reports = .On` (`[.host (.conn nm .icmp), .queueReport]`) -/
 
-theorem arrive_icmp_report_on {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))

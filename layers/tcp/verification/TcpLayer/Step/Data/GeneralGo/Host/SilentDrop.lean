@@ -46,11 +46,13 @@ open TcpLayerTopAssembly TcpLayerTopDataRfc TcpLayerTopDataRfcRx
 
 open TcpLayerTopDataRfcHostRx TcpLayerTopDataUserHelpers TcpLayerTopDataArriveRfcCore
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- An out-of-window reset or a segment missing its negotiated timestamp
 leaves the selected row unchanged. At a quiet ESTABLISHED row the actual
 host take writes that row back, retaining all observable host fields apart
 from its effective clock. The general-route equation is explicit. -/
-theorem take_general_silent_drop_row {M Bf Rn Rw Ow : Type}
+theorem take_general_silent_drop_row
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (netR : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
@@ -138,7 +140,7 @@ theorem take_general_silent_drop_row {M Bf Rn Rw Ow : Type}
 
 /-- The actual silent-drop host certificate supplies the complete state
 frame for the existing receive-history and timing step. -/
-theorem take_general_silent_drop_step_rel {M Bf Rn Rw Ow : Type}
+theorem take_general_silent_drop_step_rel
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

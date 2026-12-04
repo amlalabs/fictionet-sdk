@@ -112,10 +112,12 @@ theorem send_mss_for_total {B E : Type}
 
 /-! ## The SYN,ACK with URG, text or FIN -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The native SYN,ACK branch that runs the text stage: ACK set and
 acceptable, no RST, a SYN, a nonzero effective send MSS, and URG, text or FIN
 (`Textual`). -/
-def SynSentSynAckTextGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentSynAckTextGuard (mem : memory.Memory M Bf Rn Rw Ow)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8) :
     Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧
@@ -151,7 +153,7 @@ def SynAckTextArriveOk : Prop :=
     ArriveObl mem laws config key s l h now b
 
 /-- A SYN-SENT row's learned path MSS leaves room past the Timestamps option. -/
-def PathRoomOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def PathRoomOk (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn},
@@ -161,7 +163,7 @@ def PathRoomOk {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-- `PathRoomOk` from the row records: the path facts of the selected row's last
 log (`RowPathCong.path_floor12`; native accepts no path MTU below the IP minimum,
 so a learned raw MSS is at least 28, and before any it is `FAR`). -/
-theorem pathRoomOk_of_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem pathRoomOk_of_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize} :
     PathRoomOk mem laws config key := by
   intro s l h slot row H selected state
@@ -174,7 +176,7 @@ theorem pathRoomOk_of_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
 /-- A quiet SYN-SENT row whose SYN was sent, of a host of the carried relation,
 has no Timestamps in use: its `SynSentFacts` against its record's last log, from
 the records of the witness, carry `agreed.stamps = Off`. -/
-theorem stampsOff_of_plus {M Bf Rn Rw Ow : Type}
+theorem stampsOff_of_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -191,7 +193,7 @@ theorem stampsOff_of_plus {M Bf Rn Rw Ow : Type}
 
 /-- `SynSentStampsOff` from the records of every witness (`records`): a quiet SYN-SENT
 row's `SynSentFacts` against its record's last log carry `agreed.stamps = Off`. -/
-theorem synSentStampsOff_of_records {M Bf Rn Rw Ow : Type}
+theorem synSentStampsOff_of_records
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize} (facts : SynSentFactsOk)
     (records : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

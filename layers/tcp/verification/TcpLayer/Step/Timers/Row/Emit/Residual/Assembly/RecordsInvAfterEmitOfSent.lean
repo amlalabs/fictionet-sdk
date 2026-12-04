@@ -61,10 +61,12 @@ namespace TcpLayerTopTimersRowEmitResidual
 
 section ValidSentAndMinimalResidual
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **`RecordsInv` (`RowsInvPlus`) preservation across `Layer.emit`**, automatically discharging
 `path_mss_eq`, `congestion.mss` preservation (`SentPost`), `RowPathCong`, `RowSackCong`, and
 `ReopenKept` (`reopenKept_after_emit`). -/
-theorem recordsInv_after_emit_of_sent {M Bf Rn Rw Ow : Type}
+theorem recordsInv_after_emit_of_sent
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize}

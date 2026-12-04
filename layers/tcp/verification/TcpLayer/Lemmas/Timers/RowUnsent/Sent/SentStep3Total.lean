@@ -40,7 +40,9 @@ section Section4A_SentTotal
 
 /-! # TcpLayerTopTimersRowUnsent: output.Conn.sent total from a built segment: resend_waits, resent, the tail, the rearm and every step (one module: the steps restate each other's matches) -/
 
-theorem resend_waits_total {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem resend_waits_total {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {row : conn.Conn Bf Rn}
     (hsack : TcpLayerSackInv.SackBoardInv (runsLaw laws) row)
     (hmss : row.incarnation.congestion.mss.val ≤ 65535)
@@ -541,7 +543,7 @@ theorem sent_step3_total {Bf Rn : Type}
     rw [hs4_eq, bind_ok, hbase, bind_ok, hi4, bind_ok, hend1, bind_ok]
     exact ⟨self4, end1, rfl, by omega, hs4_rest⟩
 
-theorem sent_step5_offered_syn_total {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem sent_step5_offered_syn_total {mem : memory.Memory M Bf Rn Rw Ow}
     (row : conn.Conn Bf Rn) (b : output.Built)
     (i1_s5 i2_s5 i4 : U64) (self4 : conn.Conn Bf Rn)
     (hnxt_lt : row.recv.next.val < seq.LIMIT.val - 1)
@@ -598,7 +600,7 @@ theorem sent_step5_offered_syn_total {M Bf Rn Rw Ow : Type} {mem : memory.Memory
   dsimp only [bR, bM, eR, eM] at hoff
   exact ⟨edge', hoff, coldMaskSound_of hcm_b5 rfl (by unfold coldTx; rfl) (fun h => by unfold coldRx at h ⊢; exact h)⟩
 
-theorem sent_step5_offered_total {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem sent_step5_offered_total {mem : memory.Memory M Bf Rn Rw Ow}
     (row : conn.Conn Bf Rn) (b : output.Built)
     (i1_s5 i2_s5 i4 : U64) (self4 : conn.Conn Bf Rn)
     (hrsh : row.agreed.receive_shift.val ≤ 14)

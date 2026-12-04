@@ -127,9 +127,11 @@ namespace TcpLayerTopDataCloseDueCompose
 
 section Helpers
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `R2RetryMatches` read directly from `TickRecordInputs`, since `R2Hit` and
 `RtoR2Hit` are definitionally identical. -/
-theorem r2RetryMatches_of_tickRecordInputs {M Bf Rn Rw Ow : Type}
+theorem r2RetryMatches_of_tickRecordInputs
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

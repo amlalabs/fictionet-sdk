@@ -247,11 +247,13 @@ open TcpLayerTopHandshakeSynSentEstFacts (stampedBy)
 open TcpLayerTopHandshakeSynSentEstArrive (synAckSample SynAckBareReact)
 open TcpLayerTopRowsInvPlus (RowRecords)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `SynAckBareReact` from the SYN-SENT row's records against its record's
 last log: the RTT inputs by `synAck_rtt` (Timestamps off from the row reads'
 `SynSentFresh`) and the SMSS cap by `synAck_smss_le_cap` (the learned path
 from `RowPathCong`). -/
-theorem synAck_bare_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synAck_bare_react {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} :
     SynAckBareReact mem laws config key (fun r inc => RowRecords (runsLaw laws) r inc) := by
   intro _ _ c _ _ net _ x m _ _ _ seg _ ack _ _ _ _ _ _ _ _ _ records hm hst sent maxBound una _ noProc htr hnet hroute _ _ good hf valid

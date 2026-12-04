@@ -330,14 +330,16 @@ theorem seg_of_spec (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Sli
   cases hts : decoded.options.timestamps <;>
     (simp only [bind_ok, htxtU]; exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, hat_val, htxt_val, rfl⟩)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Two row tables with identical `count` and identical `row` entries. -/
-def SameRows {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (t1 t2 : Rw) : Prop :=
+def SameRows (mem : memory.Memory M Bf Rn Rw Ow) (t1 t2 : Rw) : Prop :=
   mem.fictionet_corelayerRowsSelf_RowsConnInst.count t1 =
     mem.fictionet_corelayerRowsSelf_RowsConnInst.count t2 ∧
   ∀ j : Usize, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t1 j =
     mem.fictionet_corelayerRowsSelf_RowsConnInst.row t2 j
 
-theorem find_for_loop_congr_ok {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem find_for_loop_congr_ok (mem : memory.Memory M Bf Rn Rw Ow)
     {t1 t2 : Rw} (hsame : SameRows mem t1 t2)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (count : Usize) :
     ∀ (k : Nat) (listener at_ : Usize) (res : Option Usize), count.val - at_.val ≤ k →
@@ -381,7 +383,7 @@ theorem find_for_loop_congr_ok {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf 
           exact find_for_loop_congr_ok mem hsame net sp dp count k listener at1 res (by omega) h
     · simp only [hlt, ↓reduceIte] at h ⊢; exact h
 
-theorem find_for_congr_ok {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem find_for_congr_ok (mem : memory.Memory M Bf Rn Rw Ow)
     {s1 s2 : Tcp M Bf Rn Rw Ow} (hsame : SameRows mem s1.rows s2.rows)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) {res : Option Usize}
     (h : Tcp.find_for mem s2 net sp dp = ok res) :
@@ -475,7 +477,7 @@ private theorem matches_peer_listener_is_listen {B E : Type} {row : conn.Conn B 
     exact False.elim (matchFourTuple_ne_listener hm)
   all_goals exact False.elim (matchFourTuple_ne_listener hm)
 
-private theorem find_for_loop_result {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+private theorem find_for_loop_result (mem : memory.Memory M Bf Rn Rw Ow)
     (t : Rw) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (count : Usize) :
     ∀ (k : Nat) (listener at_ : Usize), count.val - at_.val ≤ k →
       (listener.val < count.val → ∃ r, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t listener = ok (some r) ∧
@@ -534,7 +536,7 @@ private theorem find_for_loop_result {M Bf Rn Rw Ow : Type} (mem : memory.Memory
         exact ⟨r, hr, Or.inr hm⟩
       · simp only [hlt', ↓reduceIte] at h; cases ok_inj h
 
-theorem find_for_conn_ends {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem find_for_conn_ends (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
     (i : Usize) (row : conn.Conn Bf Rn)
     (hfind : Tcp.find_for mem s net sp dp = ok (some i))

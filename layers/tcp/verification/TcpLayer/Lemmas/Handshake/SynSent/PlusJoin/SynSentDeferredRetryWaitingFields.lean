@@ -511,7 +511,9 @@ theorem crossing_recovery_unsent {B E : Type}
     rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries, deferred]
     exact oldHandoff.2 n0
 
-theorem synSent_unsent_after_quiet_native_tick {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem synSent_unsent_after_quiet_native_tick
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 after : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -587,7 +589,7 @@ theorem synSent_unsent_after_quiet_native_tick {M Bf Rn Rw Ow : Type}
   exact ⟨keptOpen, frame.clock, row1, occupied, state', now', send', ends', extra',
     quiet, far⟩
 
-theorem synSent_deferred_retry_waiting_fields {M Bf Rn Rw Ow : Type}
+theorem synSent_deferred_retry_waiting_fields
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

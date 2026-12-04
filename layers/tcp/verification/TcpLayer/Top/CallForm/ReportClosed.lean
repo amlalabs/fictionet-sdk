@@ -148,7 +148,9 @@ scoped notation:max "tcpReadingN" =>
         (fictionet_interface_datagrams.PortUnreachable
           (fictionet_interface_datagrams.Datagram (Slice U8)))))
 
-theorem report_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem report_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s : Tcp M Bf Rn Rw Ow) (n : Usize)
     (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows)
@@ -284,7 +286,7 @@ theorem report_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
                exact connection_loop_closed hRows s.rows n hcl e_ends n.val 0#usize (by simp)
              rw [hconn, bind_ok])
 
-private theorem choose_rows_cold_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem choose_rows_cold_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s : Tcp M Bf Rn Rw Ow) (n : Usize) (now : U64)
     (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows) :
@@ -303,7 +305,7 @@ private theorem choose_rows_cold_closed {M Bf Rn Rw Ow : Type} {mem : memory.Mem
   exact choose_rows_cold_loop_closed hRows n now n.val s at0 0#usize
     (by simp) (by simpa using hat0) hcl
 
-theorem choose_len_closed_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem choose_len_closed_owed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
@@ -386,7 +388,7 @@ theorem choose_len_closed_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
 
 /-! ### Stepping `take_with_ce` on all-closed rows -/
 
-private theorem take_falls_to_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem take_falls_to_general {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s : Tcp M Bf Rn Rw Ow) (n : Usize)
     (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows)
@@ -444,7 +446,7 @@ private theorem take_falls_to_general {M Bf Rn Rw Ow : Type} {mem : memory.Memor
     rw [find_for_closed hRows sClk n hcl1, bind_ok]
   · simp only [h20, ↓reduceIte]
 
-theorem take_with_ce_falls_to_general {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem take_with_ce_falls_to_general {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s : Tcp M Bf Rn Rw Ow) (n : Usize)
     (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows)

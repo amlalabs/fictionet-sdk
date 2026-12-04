@@ -92,11 +92,13 @@ namespace TcpLayerTopHandshakeSynSentCompose
 
 open TcpLayerArrive (ok_inj)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **Provable slice of `synSentUnsent`:** a non-`<RST>` `<ACK>` arriving for a
 quiet unsent `SYN-SENT` row (`row.send.max ≤ row.send.iss`) with a full reset ring and `OwesPrepare`
 leaves the segment offered (`.Untaken`) and advances the host and row
 clocks. -/
-theorem synSent_unsent_quiet_ack_arriveObl_with {M Bf Rn Rw Ow : Type}
+theorem synSent_unsent_quiet_ack_arriveObl_with
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -265,7 +267,7 @@ theorem synSent_unsent_quiet_ack_arriveObl_with {M Bf Rn Rw Ow : Type}
       selected, rowLe, fun j other => (update.other j other).trans (startRows j), update.at_row⟩,
     timing, onTime⟩⟩
 
-theorem synSent_unsent_quiet_ack_arriveObl {M Bf Rn Rw Ow : Type}
+theorem synSent_unsent_quiet_ack_arriveObl
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -306,7 +308,7 @@ theorem synSent_unsent_quiet_ack_arriveObl {M Bf Rn Rw Ow : Type}
 row receiving a peer `<SYN>` or `<SYN,ACK>` (`SynSentProcessGuard`) that leaves
 effective send MSS `0` while the reset ring is full (`s.owed_len = cap`) leaves
 the packet offered (`.Untaken`) and advances the host and row clocks. -/
-theorem arrive_synSent_zeroMss_full_reset_with {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_zeroMss_full_reset_with
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -513,7 +515,7 @@ theorem arrive_synSent_zeroMss_full_reset_with {M Bf Rn Rw Ow : Type}
       selected, rowLe, fun j other => (update.other j other).trans (startRows j), update.at_row⟩,
     timing, onTime⟩⟩
 
-theorem arrive_synSent_zeroMss_full_reset {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_zeroMss_full_reset
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -553,7 +555,7 @@ theorem arrive_synSent_zeroMss_full_reset {M Bf Rn Rw Ow : Type}
 
 /-- Zero-duplication `TakenArriveObl` wrapper for
 `TcpLayerTopHandshakeSynSentZeroMss.arrive_synSent_zeroMss_bare`. -/
-theorem arrive_synSent_zeroMss_bare_taken {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_zeroMss_bare_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -687,7 +689,7 @@ theorem arrive_synSent_zeroMss_bare_taken {M Bf Rn Rw Ow : Type}
 
 /-- Zero-duplication `TakenArriveObl` wrapper for
 `TcpLayerTopHandshakeSynSentZeroMssAbort.arrive_synSent_zeroMss_synAck`. -/
-theorem arrive_synSent_zeroMss_synAck_taken {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_zeroMss_synAck_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -830,7 +832,7 @@ theorem arrive_synSent_zeroMss_synAck_taken {M Bf Rn Rw Ow : Type}
 
 /-- Zero-duplication `TakenArriveObl` wrapper for
 `TcpLayerTopHandshakeSynSentCrossingArrive.arrive_synSent_crossing`. -/
-theorem arrive_synSent_crossing_taken {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_crossing_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -964,7 +966,7 @@ theorem arrive_synSent_crossing_taken {M Bf Rn Rw Ow : Type}
 RST, and nonzero effective send MSS (`v ≠ 0#u64`), covering BOTH bare `<SYN,ACK>`
 (`Textual sg = false`) and textual `<SYN,ACK>` (`Textual sg = true`): leaves slot
 `slot` in `.Established` or `.CloseWait` at the same `generation`. -/
-private theorem synAck_native_after_est {M Bf Rn Rw Ow : Type}
+private theorem synAck_native_after_est
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -1166,7 +1168,7 @@ private theorem synAck_native_after_est {M Bf Rn Rw Ow : Type}
 
 /-- Zero-duplication `TakenArriveObl` wrapper for
 `TcpLayerTopHandshakeSynSentEstArrive.arrive_synSent_synAck_bare`. -/
-theorem arrive_synSent_synAck_bare_taken {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_synAck_bare_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -1219,7 +1221,7 @@ theorem arrive_synSent_synAck_bare_taken {M Bf Rn Rw Ow : Type}
 
 /-- Zero-duplication `TakenArriveObl` wrapper for `SynAckTextArriveOk`
 (textual `<SYN,ACK>` with URG, text, or FIN). -/
-theorem arrive_synSent_synAck_text_taken {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_synAck_text_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -1273,7 +1275,7 @@ theorem arrive_synSent_synAck_text_taken {M Bf Rn Rw Ow : Type}
 /-- Combined `TakenArriveObl` for any nonzero-MSS `<SYN,ACK>` (`SynSent → Established / CloseWait`),
 splitting on `Textual sg` between `arrive_synSent_synAck_bare_taken` and
 `arrive_synSent_synAck_text_taken`. -/
-theorem arrive_synSent_synAck_taken {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_synAck_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -1326,7 +1328,7 @@ theorem arrive_synSent_synAck_taken {M Bf Rn Rw Ow : Type}
 /-! ## Section 4: Taken `SynSentProcessGuard` dispatcher, `takenEmpty`, and `connected_synSent_of_process` -/
 
 /-- Abstract bundle of taken-arrival inputs for the 4 non-full `SynSentProcessGuard` arms. -/
-structure SynSentComposeInputs {M Bf Rn Rw Ow : Type}
+structure SynSentComposeInputs
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
   /-- Path MSS floor for a `SYN-SENT` row (leaves room past the 12-byte Timestamps option). -/
@@ -1403,7 +1405,7 @@ structure SynSentComposeInputs {M Bf Rn Rw Ow : Type}
 
 /-- Constructs `SynSentComposeInputs` from the 5 canonical named inputs of
 `TcpLayerTopHandshakeSynSentProcess.arrive_synSent_process`. -/
-theorem synSentComposeInputs_of_process {M Bf Rn Rw Ow : Type}
+theorem synSentComposeInputs_of_process
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     (pathRoom : PathRoomOk mem laws config key) (crossingOk : CrossingRowOk)
@@ -1427,7 +1429,7 @@ theorem synSentComposeInputs_of_process {M Bf Rn Rw Ow : Type}
 when `s.owed_len.val < cap` (in particular when `s.owed_len.val = 0`), every
 quiet sent `SYN-SENT` arrival satisfying `SynSentProcessGuard` is taken
 (`TakenArriveObl`). -/
-theorem arrive_synSent_process_taken_of_arms {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_process_taken_of_arms
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -1480,7 +1482,7 @@ theorem arrive_synSent_process_taken_of_arms {M Bf Rn Rw Ow : Type}
 
 /-- Concrete 4-arm taken `SynSentProcessGuard` dispatcher directly from the 5
 canonical named inputs of `TcpLayerTopHandshakeSynSentProcess.arrive_synSent_process`. -/
-theorem arrive_synSent_process_taken {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_process_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -1518,7 +1520,7 @@ carrying `TcpTopInvPlus`:** after a due-timer tick that leaves `after.owed_len.v
 room (`0 < cap`), so `arrive_synSent_process_taken` discharges the post-tick
 taken continuation directly from `pathRoom`, `crossingOk`, `facts`, `react`, and
 `text`. -/
-theorem takenEmpty_of_process {M Bf Rn Rw Ow : Type}
+theorem takenEmpty_of_process
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {now : U64} {h : List LayerEv}
@@ -1566,7 +1568,7 @@ theorem takenEmpty_of_process {M Bf Rn Rw Ow : Type}
 `prepare`/`prepareAfter` discharged from `prepareTotal`; the two post-tick
 continuations are named (`SynSentAfterTickOk`). Matches `TcpLayerTopAssemblyDischarges.connected_synSent_live`'s
 conclusion (unfolded `ConnectedHandshakeArrival ... .SynSent`) verbatim. -/
-theorem connected_synSent_of_process {M Bf Rn Rw Ow : Type}
+theorem connected_synSent_of_process
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

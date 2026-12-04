@@ -55,8 +55,10 @@ Design invariants (Carbon blueprint + durability rules + v2 4-phase audit):
 
 abbrev Msg := fictionet_interface_datagrams.IcmpMessage
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Lawful `PoolProofs.Lawful` view for buffer slices. -/
-noncomputable def bufLaw {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+noncomputable def bufLaw {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) :
     PoolProofs.Lawful
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -64,7 +66,7 @@ noncomputable def bufLaw {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   TcpLayerSackInv.lawfulOfSlice laws.buf
 
 /-- Lawful `PoolProofs.Lawful` view for run-table slices (`recv.early` and `sacked`). -/
-noncomputable def runsLaw {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+noncomputable def runsLaw {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) :
     PoolProofs.Lawful
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -72,7 +74,7 @@ noncomputable def runsLaw {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   TcpLayerSackInv.lawfulOfSlice laws.runs
 
 /-- Lawful `PoolProofs.Lawful` view for the host owed-reset ring. -/
-noncomputable def owedLaw {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+noncomputable def owedLaw {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) :
     PoolProofs.Lawful
       mem.coreconvertAsRefSelf_OwedSliceOwedInst

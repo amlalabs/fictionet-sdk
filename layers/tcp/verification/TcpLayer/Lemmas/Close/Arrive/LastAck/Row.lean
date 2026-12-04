@@ -59,8 +59,10 @@ private theorem ok_pair_inj {α β : Type} {a a' : α} {b b' : β}
     (h : (ok (a, b) : Result (α × β)) = ok (a', b')) : a = a' ∧ b = b' :=
   Prod.mk.inj (TcpLayerArrive.ok_inj h)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **The closed LAST-ACK row** (RFC 9293 §3.10.7.4). -/
-private theorem lastAck_close_row_core {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (config : memory.Config)
     {cs0 : Nat → List (Inc Msg)} {l0 : List (CallsEv Msg)} {i : Usize}
     {c c2 : conn.Conn Bf Rn} {a : Agreed} {p : List Event} {rs : ReceiveState}
@@ -174,7 +176,7 @@ private theorem lastAck_close_row_core {M Bf Rn Rw Ow : Type} {mem : memory.Memo
         · intro hl; rw [hcl] at hl; cases hl
         · intro hf; rw [hcl] at hf; exact hf.elim }
 
-theorem lastAck_close_row {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem lastAck_close_row {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (config : memory.Config)
     {cs0 : Nat → List (Inc Msg)} {l0 : List (CallsEv Msg)} {i : Usize}
     {c c2 : conn.Conn Bf Rn} {a : Agreed} {p : List Event} {rs : ReceiveState}
@@ -198,7 +200,7 @@ theorem lastAck_close_row {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   exact lastAck_close_row_core laws config hwf env hla hreset hnow hrun hlift hin (Or.inl hgo)
 
 /-- An in-range ACK beyond our transmitted FIN closes LAST-ACK. -/
-theorem lastAck_close_row_fin_acked {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem lastAck_close_row_fin_acked {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (config : memory.Config)
     {cs0 : Nat → List (Inc Msg)} {l0 : List (CallsEv Msg)} {i : Usize}
     {c c2 : conn.Conn Bf Rn} {a : Agreed} {p : List Event} {rs : ReceiveState}

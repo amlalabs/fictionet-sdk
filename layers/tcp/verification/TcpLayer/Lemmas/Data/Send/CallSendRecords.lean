@@ -64,8 +64,10 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataSend
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Phase 2 `call_send`: `Tcp.host_call` on `TcpHostCall.Send nm urgent`. -/
-theorem call_send_records {M Bf Rn Rw Ow : Type}
+theorem call_send_records
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

@@ -423,11 +423,13 @@ theorem FinTailKeep.trans {c1 c2 c3 : conn.Conn B E} (h12 : FinTailKeep c1 c2)
     h23.sacked.trans h12.sacked, h23.send_buffer.trans h12.send_buffer,
     h23.reopen.trans h12.reopen, h23.isn.trans h12.isn, h23.resend.trans h12.resend⟩
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **The ECN state a `CloseWait` duplicate `<FIN>` leaves through the zero-window allowance**
 (`rxVerd = .outsideWindow`): the segment is not acceptable, so the tail takes the `<CWR>` step and
 no CE step (RFC 3168 section 6.1.5: a CE mark on an out-of-window segment is not honored), and the
 row's ECN state is `tailEcnCe c2 sg false`. -/
-theorem peerFin_closeWait_dup_outside_ecn {M Bf Rn Rw Ow : Type}
+theorem peerFin_closeWait_dup_outside_ecn
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -520,7 +522,7 @@ theorem peerFin_closeWait_dup_outside_ecn {M Bf Rn Rw Ow : Type}
   rw [hc4, htail3]
 
 /-- Unconditional `Fld.snd_sync` on `CloseWait` duplicate `<FIN>` via `go_snd_sync_open`. -/
-theorem peerFin_closeWait_dup_snd_sync {M Bf Rn Rw Ow : Type}
+theorem peerFin_closeWait_dup_snd_sync
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
@@ -559,7 +561,7 @@ theorem peerFin_closeWait_dup_snd_sync {M Bf Rn Rw Ow : Type}
 
 /-- Unconditional `Fld.snd_sync` on a bare in-order `<FIN>` whenever `c.send.iss.val < c.send.una.val`
 (automatic on `Established` and `FinWait2`) via `go_snd_sync_open`. -/
-theorem peerFin_bare_snd_sync {M Bf Rn Rw Ow : Type}
+theorem peerFin_bare_snd_sync
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
@@ -595,7 +597,7 @@ theorem peerFin_bare_snd_sync {M Bf Rn Rw Ow : Type}
 /-- **What the ACK check keeps on an ACK that does not advance** (`SEG.ACK ≤ SND.UNA`, any open
 state; `arrive_ack_with_sync_total_detail_spec`): SND.UNA, SND.MAX, the agreed options and the
 ends, and it records the segment's window as the last one seen. -/
-theorem peerFin_nonAdv_ack_row {M Bf Rn Rw Ow : Type}
+theorem peerFin_nonAdv_ack_row
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
@@ -642,7 +644,7 @@ log with `quietReaction` after the receive. The receive tail keeps what the ACK 
 answers a fast retransmit: `same_ack_quiet_cong`, `same_ack_round_cold`, and
 `same_ack_cong_sync_quiet` discharge `Fld.cong_sync`. A round count the SACK ingest reset is
 read against the agreed SACK option (`agreed_sack_sync`). -/
-theorem peerFin_est_bare_same_ack_cong_sync {M Bf Rn Rw Ow : Type}
+theorem peerFin_est_bare_same_ack_cong_sync
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -781,11 +783,13 @@ def PeerFinUntakenCase {B E : Type} (c c' : conn.Conn B E) (_sg : arrive.Seg) (a
   c'.recv.fin = false ∧
     (¬ TcpLayerArrive.KeptFin c ∨ TcpLayerTopDataGeneralGoTakesText.NoTextAtNext c arv.segment)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A peer FIN past the FIN the row keeps (`KeptFin`), on accepted text from at or before RCV.NXT
 that joins the held runs (outside `TailGeometry`), case (4)(iii): the run cuts the text at the kept
 FIN, takes it and ignores the segment's (RFC 9293 section 3.10.7.4). Routed through the kept-join
 `other_go` steps (`KeptFinOk`) on ESTABLISHED, FIN-WAIT-1 and FIN-WAIT-2. -/
-def PeerFinKeptJoinCase {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+def PeerFinKeptJoinCase {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (c _c2 : conn.Conn Bf Rn) (sg : arrive.Seg) (arv : Arrival) : Prop :=
   TcpLayerArrive.KeptFin c ∧
     c.recv_cold.early_fin.val < TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ∧

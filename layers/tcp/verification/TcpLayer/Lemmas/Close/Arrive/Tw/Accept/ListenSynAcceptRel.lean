@@ -72,11 +72,13 @@ namespace TcpLayerTopCloseArriveTwAccept
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The listener's accepted SYN, from the facts of the native step: the
 host relation after the received record. The proof of
 `TcpLayerTopHandshakeArriveListenSyn.arrive_transport_listen_syn` from its
 step facts on, so that it holds for any run that produces them. -/
-theorem listen_syn_accept_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))

@@ -252,11 +252,13 @@ theorem QueuedTimerArmed.held_retransmit {Bf Rn : Type} {row : conn.Conn Bf Rn} 
 
 /-! ## Group 4 (`CleanAt`) & `HostWakeEq` -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Group 4 (`clean`): Holds after `prepare s now = ok (none, s')` and
 `pull s' now = ok (.Nothing, _)`: the owed-reset ring is empty, no row has a
 pending report, and every non-Closed non-deferred row has `owes = false`,
 `reset = .None`, and `max s.clock now < timers.wake`. -/
-def CleanAt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def CleanAt (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (now : U64) : Prop :=
   s.owed_len = 0#usize ∧
   (∀ i row, SlotSome mem s i row → row.reports.pending = false) ∧
@@ -268,7 +270,7 @@ def CleanAt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 /-- Exact wake characterization of `Tcp.earliest` (matching `Layer.wake` in
 `layers/tcp/src/lib.rs`, including Form 2 `DEFERRED_OWED` / `COLD_DEFERRED`
 clamping strictly past `deferred_at` and near-`U64.max` saturation guard). -/
-def HostWakeEq {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def HostWakeEq (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (w : U64) : Prop :=
   (tcpTakes mem).LayerInst.wake s = ok w ∧
   (w = seq.FAR →
@@ -285,7 +287,7 @@ def HostWakeEq {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     s.deferred_at.val < w.val)
 
 /-- Extract `finAt` directly from `RowsInv` for any non-Closed, non-Listen slot `i`. -/
-theorem finAt_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem finAt_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hrows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
@@ -299,7 +301,7 @@ theorem finAt_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw 
   omega
 
 /-- A row in SYN-SENT holds no out-of-order text (`pre_sync_clean`). -/
-theorem synSent_early_empty_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synSent_early_empty_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hrows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}

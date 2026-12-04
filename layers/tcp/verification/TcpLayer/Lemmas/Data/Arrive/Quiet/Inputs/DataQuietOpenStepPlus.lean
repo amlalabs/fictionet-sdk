@@ -128,12 +128,14 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveQuietInputs
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **Unified quiet `Tcp.take_general` step over `TcpTopInvPlus`**:
 automatically extracts `RowRecords` on the bumped row `row0`, discharges RFC 5961
 `challenge` via `TcpLayerTopChallengeWire.challengeCount_of_rowReads`, discharges
 `CrossingOffers` via `RowMatchesInc.crossing_offers`, and supplies `sackUsed_ce_back`
 and `arv.segment = takeSeg hdec` to `DataQuietGoPlusStep`. -/
-theorem dataQuiet_open_step_plus {M Bf Rn Rw Ow : Type}
+theorem dataQuiet_open_step_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

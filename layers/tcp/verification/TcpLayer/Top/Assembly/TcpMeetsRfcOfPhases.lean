@@ -29,10 +29,12 @@ namespace TcpLayerTopAssembly
 
 /-! ## The 4 frozen phase interfaces -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **Phase 1 (`Handshake` — AGY Worker 1):**
 Non-data/handshake/control/unmatched arrivals (`IsPhase1Arrival`) plus
 `OpenActive`, `OpenPassive`, `Status`, and `Set` in `host_call`. -/
-structure Phase1Handshake {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure Phase1Handshake (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) : Prop where
   arrive_handshake : ∀ {s l h} (now : U64) (b : Bl),
@@ -61,7 +63,7 @@ structure Phase1Handshake {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw
 `Layer.prepare` (`emit`, `unsent`, `deferred`, and quiet `none` with `CleanAt`,
 `Due`, and `Finished`), `Layer.unblocked`, `Layer.wake` (`HostWakeEq` +
 `Recoverable`), and `MeetsRfc.progress` (`rank`, `burst`). -/
-structure Phase4Timers {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure Phase4Timers (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) : Prop where
   prepare_step : ∀ {s l h} (now : U64),
@@ -130,11 +132,13 @@ structure Phase4Timers {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow
 
 /-! ## Top assembly theorem (`tcp_meets_rfc_of_phases`) -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Given the 4 phase witnesses (`Phase1Handshake`, `Phase2Data`, `Phase3Close`,
 `Phase4Timers`), `Tcp` constructed by `Tcp.new` meets `TcpProtoSpec.HostCalls`
 (`tcpHostForm`) in `Machines.Calls.MeetsRfc` with the exact `#stack_shape`
 Checks B1/B2/B3 & C1–C4 target statement! -/
-theorem tcp_meets_rfc_of_phases {M Bf Rn Rw Ow : Type}
+theorem tcp_meets_rfc_of_phases
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hBuf : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_BufferSliceU8Inst

@@ -92,8 +92,10 @@ theorem freshIsnClock_of_plan_row {B E : Type}
   have fr : row.reopen.from_tw = false := by rw [← reopen]; exact f
   exact choice c'.val hn fr (fun s p => let ⟨a, b⟩ := prior fr s p; ⟨a, Nat.le_trans b hc⟩) seated pending
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The prepared row keeps the native fresh ISS and its time bound through a planner retry. -/
-theorem PreparedPlanRuns.fresh_iss {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem PreparedPlanRuns.fresh_iss {mem : memory.Memory M Bf Rn Rw Ow}
     {before after : conn.Conn Bf Rn} {key : Array U8 32#usize}
     {built built' : output.Built} {clock : U64} {flags : U8}
     (runs : PreparedPlanRuns mem before after key built built' clock flags)

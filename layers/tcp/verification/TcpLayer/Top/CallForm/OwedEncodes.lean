@@ -220,7 +220,9 @@ theorem quoted_ends_ok (orig : Slice U8) :
           exact ⟨.V4 (core.num.U32.from_be_bytes a4) (core.num.U32.from_be_bytes b4),
             by simp [network_of, lift]⟩⟩
 
-private theorem find_for_loop_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem find_for_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (t : Rw) (n : Usize) (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n t)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
@@ -255,7 +257,7 @@ private theorem find_for_loop_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory
         exact find_for_loop_closed hRows t n hcl net sp dp k at1 (by simp at hat1v; omega)
     · simp only [hlt, ↓reduceIte, lt_irrefl]
 
-theorem find_for_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem find_for_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s : Tcp M Bf Rn Rw Ow) (n : Usize)
     (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows)
@@ -265,7 +267,7 @@ theorem find_for_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
   rw [hcl.1, bind_ok]
   exact find_for_loop_closed hRows s.rows n hcl net sp dp n.val 0#usize (by simp)
 
-theorem connection_loop_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem connection_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (t : Rw) (n : Usize) (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n t)
     (ends : conn.Ends) :
@@ -299,7 +301,7 @@ theorem connection_loop_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
         exact connection_loop_closed hRows t n hcl ends k at1 (by simp at hat1v; omega)
     · simp only [hlt, ↓reduceIte]
 
-theorem choose_len_loop1_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem choose_len_loop1_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (n : Usize) (now : U64) :
     ∀ (k : Nat) (s : Tcp M Bf Rn Rw Ow) (at' seen : Usize),
@@ -343,7 +345,7 @@ theorem choose_len_loop1_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
     · simp only [hlt, ↓reduceIte]
       exact ⟨s.rows, rfl, hcl⟩
 
-theorem earliest_loop_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem earliest_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s : Tcp M Bf Rn Rw Ow) (n : Usize)
     (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows) :
@@ -389,7 +391,7 @@ theorem earliest_loop_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
         exact earliest_near_max_loop_closed hRows s.rows n hcl n.val 0#usize (by simp)
       · rfl
 
-theorem choose_rows_cold_loop_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem choose_rows_cold_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (n : Usize) (now : U64) :
     ∀ (k : Nat) (s : Tcp M Bf Rn Rw Ow) (at' seen : Usize),
@@ -433,7 +435,7 @@ theorem choose_rows_cold_loop_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory
     · simp only [hlt, ↓reduceIte]
       exact ⟨s.rows, rfl, hcl⟩
 
-private theorem earliest_deferred_loop_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem earliest_deferred_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (fm1 : U64) (s : Tcp M Bf Rn Rw Ow) (floor : U64) (n : Usize)
     (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows)
@@ -467,7 +469,7 @@ private theorem earliest_deferred_loop_closed {M Bf Rn Rw Ow : Type} {mem : memo
           (by simp at hat1v; omega)
     · simp only [hlt, ↓reduceIte, hpos, decide_true, Bool.true_and]
 
-theorem earliest_deferred_closed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem earliest_deferred_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s : Tcp M Bf Rn Rw Ow) (n : Usize)
     (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows)
@@ -605,7 +607,7 @@ theorem owed_encodes (o : Owed) :
   obtain ⟨_, _, _, _, h⟩ := owed_write_spec o buf hlen
   exact h
 
-structure QueueMatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+structure QueueMatch {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (cap : Nat) (s : Tcp M Bf Rn Rw Ow) (q : List TcpProtoSpec.HostCalls.QueuedReply) : Prop where
@@ -624,7 +626,7 @@ structure QueueMatch {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       a.destination = localAddrOf o.ends.network ∧
       a.source = remoteAddrOf o.ends.network
 
-theorem owe_none_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem owe_none_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     {cap : Nat} {s : Tcp M Bf Rn Rw Ow} {q : List TcpProtoSpec.HostCalls.QueuedReply}
@@ -652,7 +654,7 @@ theorem owe_none_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
       q_len := hq.q_len
       entry := fun k hk => by simp only [hv]; exact hq.entry k hk }
 
-theorem take_owed_pop_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem take_owed_pop_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     {cap : Nat} {s : Tcp M Bf Rn Rw Ow} {a : TcpProtoSpec.HostForm.Arriving}

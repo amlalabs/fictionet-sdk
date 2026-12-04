@@ -164,7 +164,9 @@ theorem recoverable_back_of_equiv_own {receiveBytes : Usize} {key : Std.Array U8
       cases owned.1
     · simpa only [HostChallengeThrottleOk, hhost_eq] using challenge_fin
 
-theorem rowsInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem rowsInv_same_host_same_rows
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
@@ -225,7 +227,7 @@ theorem rowsInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
         hRows.reopen_saved_sync i row inc
           ⟨(hslot_iff i row).1 ha.1, ha.2.1, ha.2.2.1, rmi_same_host _ _ hsame.symm ha.2.2.2⟩ htw }
 
-theorem notBeforeInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
+theorem notBeforeInv_same_host_same_rows
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     (hrows_eq : s'.rows = s.rows)
@@ -254,7 +256,7 @@ theorem notBeforeInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
         hnb.rtt_min_floor i row ((hslot_iff i row).1 hs)
       timers_wake_eq := fun i row hs => hnb.timers_wake_eq i row ((hslot_iff i row).1 hs) }
 
-theorem dueInv_same_host_same_rows {M Bf Rn Rw Ow : Type}
+theorem dueInv_same_host_same_rows
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
     (hrows_eq : s'.rows = s.rows)

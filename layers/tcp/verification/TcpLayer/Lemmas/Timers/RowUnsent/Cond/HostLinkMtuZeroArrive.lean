@@ -56,7 +56,9 @@ namespace TcpLayerTopTimersRowUnsentCond
 
 section HostLinkMtuZeroPreserved
 
-theorem hostLinkMtuZero_host_open_active {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem hostLinkMtuZero_host_open_active
     (mem : memory.Memory M Bf Rn Rw Ow) {s s' : Tcp M Bf Rn Rw Ow}
     {now : U64} {row : Usize}
     {la ra : fictionet_core.addresses.Address} {lp rp : U16}
@@ -137,7 +139,7 @@ theorem hostLinkMtuZero_host_open_active {M Bf Rn Rw Ow : Type}
               obtain ⟨_, _, h⟩ := bind_ok_inv h
               obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h); subst hs; exact hz
 
-theorem hostLinkMtuZero_host_open_passive {M Bf Rn Rw Ow : Type}
+theorem hostLinkMtuZero_host_open_passive
     (mem : memory.Memory M Bf Rn Rw Ow) {s s' : Tcp M Bf Rn Rw Ow}
     {row : Usize} {lp : U16} {bound : fictionet_interface_streams.tcp.TcpBound}
     {ans : fictionet_interface_streams.tcp.TcpHostAnswer}
@@ -201,7 +203,7 @@ theorem hostLinkMtuZero_host_open_passive {M Bf Rn Rw Ow : Type}
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h); subst hs; exact hz
 
-theorem hostLinkMtuZero_host_call {M Bf Rn Rw Ow : Type}
+theorem hostLinkMtuZero_host_call
     (mem : memory.Memory M Bf Rn Rw Ow) {s s' : Tcp M Bf Rn Rw Ow}
     {now : U64} {call : fictionet_interface_streams.tcp.TcpHostCall}
     {data out out' : Slice U8} {ans : fictionet_interface_streams.tcp.TcpHostAnswer}
@@ -257,7 +259,7 @@ theorem hostLinkMtuZero_host_call {M Bf Rn Rw Ow : Type}
     obtain ⟨hs, _⟩ := Prod.mk.inj hs; subst hs
     exact hostLinkMtuZero_host_set mem hz1 hc
 
-theorem hostLinkMtuZero_api_call {M Bf Rn Rw Ow : Type}
+theorem hostLinkMtuZero_api_call
     (mem : memory.Memory M Bf Rn Rw Ow) {s s' : Tcp M Bf Rn Rw Ow}
     {now : U64} {q : HostQ} {ans : HostA}
     (hz : HostLinkMtuZero s)
@@ -271,7 +273,7 @@ theorem hostLinkMtuZero_api_call {M Bf Rn Rw Ow : Type}
   subst hs
   exact hostLinkMtuZero_host_call mem hz hc
 
-theorem hostLinkMtuZero_take_general {M Bf Rn Rw Ow : Type}
+theorem hostLinkMtuZero_take_general
     (mem : memory.Memory M Bf Rn Rw Ow) {s s' : Tcp M Bf Rn Rw Ow}
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {syns : Syns} {ce : Bool} {now : U64} {arr : Arrived}
@@ -392,7 +394,7 @@ theorem hostLinkMtuZero_take_general {M Bf Rn Rw Ow : Type}
             simp only [uncurry_apply_pair] at h
             exact hostLinkMtuZero_take_row_tail mem hz2 h
 
-theorem hostLinkMtuZero_take {M Bf Rn Rw Ow : Type}
+theorem hostLinkMtuZero_take
     (mem : memory.Memory M Bf Rn Rw Ow) {s s' : Tcp M Bf Rn Rw Ow}
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {syns : Syns} {now : U64} {arr : Arrived}
@@ -472,7 +474,7 @@ theorem hostLinkMtuZero_take {M Bf Rn Rw Ow : Type}
     · intro h; exact hostLinkMtuZero_take_general mem hz1 h
   · intro h; exact hostLinkMtuZero_take_general mem hz1 h
 
-theorem hostLinkMtuZero_take_with_ce {M Bf Rn Rw Ow : Type}
+theorem hostLinkMtuZero_take_with_ce
     (mem : memory.Memory M Bf Rn Rw Ow) {s s' : Tcp M Bf Rn Rw Ow}
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {syns : Syns} {ce : Bool} {now : U64} {arr : Arrived}
@@ -484,7 +486,7 @@ theorem hostLinkMtuZero_take_with_ce {M Bf Rn Rw Ow : Type}
   · exact hostLinkMtuZero_take_general mem hz h
   · exact hostLinkMtuZero_take mem hz h
 
-theorem hostLinkMtuZero_arrive {M Bf Rn Rw Ow : Type}
+theorem hostLinkMtuZero_arrive
     (mem : memory.Memory M Bf Rn Rw Ow) {s s' : Tcp M Bf Rn Rw Ow}
     {now : U64} {below : Bl}
     {a : fictionet_core.layer.Arrival Ab Rf}
@@ -546,9 +548,11 @@ end HostLinkMtuZeroPreserved
 
 section UnsentEmitEquiv
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Unconditional `RecordsInv` preservation when `Layer.unsent` runs on `.Nothing` or
 `.Reset` (leaving `s''.rows = s'.rows` and `cs` unchanged). -/
-theorem recordsInv_unsent_non_row {M Bf Rn Rw Ow : Type}
+theorem recordsInv_unsent_non_row
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {now : U64} {f : Nr}

@@ -90,7 +90,9 @@ theorem send_buf_len_le_u64_sub_limit {Bf Rn : Type}
   have hlim : seq.LIMIT.val = 4611686018427387904 := by unfold seq.LIMIT; rfl
   omega
 
-theorem unsent_synSent_send_eqs {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem unsent_synSent_send_eqs
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -300,7 +302,7 @@ theorem fin_not_sent_of_unsent_synSent {Bf Rn : Type}
     exact absurd hrxPred (by simpa using List.find?_eq_none.mp hnone rx hrxMemAll)
   rw [hpsNone] at hpsSome; cases hpsSome
 
-theorem no_reset_of_process {M Bf Rn Rw Ow : Type}
+theorem no_reset_of_process
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (i : Usize)
     (row : conn.Conn Bf Rn) (sg : arrive.Seg)
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row))
@@ -326,7 +328,7 @@ theorem reached_false {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U64}
   intro due
   exact hwake (by simpa only [Bool.and_eq_true, decide_eq_true_eq] using due)
 
-theorem slot_row_eq {M Bf Rn Rw Ow : Type}
+theorem slot_row_eq
     {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
     {i : Usize} {a b : conn.Conn Bf Rn}
     (first : SlotSome mem s i a) (second : SlotSome mem s i b) : a = b := by
@@ -337,7 +339,7 @@ theorem slot_row_eq {M Bf Rn Rw Ow : Type}
 
 /-- `take_general` on `base` for an unsent `SYN-SENT` bare `<SYN>` leaving effective
 send MSS `0` with room in the reset ring, writing `{ rowSeat with now := clock, owes := true }`. -/
-theorem take_general_synSent_unsent_zeroMss_bare {M Bf Rn Rw Ow : Type}
+theorem take_general_synSent_unsent_zeroMss_bare
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
@@ -729,7 +731,7 @@ theorem heard_isn {B E : Type}
 
 /-! ## Section 6: Due-timer unsent `SYN-SENT` and top-level `connected_synSent_plus` -/
 
-theorem synSent_unsent_idle_far {M Bf Rn Rw Ow : Type}
+theorem synSent_unsent_idle_far
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

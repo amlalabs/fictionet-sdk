@@ -122,7 +122,9 @@ local notation "inArrival(" d ", " n ", " seg ")" =>
        | fictionet_proto_tcp.segment.Network.V6 src _ => AddressesRoutes.Address.v6 src.bv) } :
     TcpProtoSpec.Arrival)
 
-private theorem find_loop_established_ends {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem find_loop_established_ends {mem : memory.Memory M Bf Rn Rw Ow}
     (t : Rw) (rs : List (Option (conn.Conn Bf Rn))) (ends : conn.Ends) (count : Usize)
     (hlen : count.val = rs.length)
     (hrow : ∀ i : Usize, i.val < rs.length →
@@ -212,7 +214,7 @@ private theorem find_loop_established_ends {M Bf Rn Rw Ow : Type} {mem : memory.
         rw [hst] at hlr_st; cases hlr_st
       · simp at hfl
 
-theorem find_established_ends {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem find_established_ends {mem : memory.Memory M Bf Rn Rw Ow}
     (s : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn))) (ends : conn.Ends)
     (count idx : Usize) (row : conn.Conn Bf Rn)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)

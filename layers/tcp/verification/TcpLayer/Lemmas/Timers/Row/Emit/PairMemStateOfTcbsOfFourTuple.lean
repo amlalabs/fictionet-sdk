@@ -54,7 +54,9 @@ namespace TcpLayerTopTimersRowEmit
 
 section PrepareRowOrigin
 
-private theorem offer_reset_not_row {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem offer_reset_not_row {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (len : Usize)
     (h : Tcp.offer_reset mem s at_ (TcpLayerStepClock.clockAt now) = ok (some len, s1)) (ridx : Usize) :
@@ -63,7 +65,7 @@ private theorem offer_reset_not_row {M Bf Rn Rw Ow : Type} {mem : memory.Memory 
   rw [hp]
   intro hc; cases hc
 
-private theorem offer_row_origin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+private theorem offer_row_origin {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at0 at_ : Usize) (now : U64) (len : Usize)
     (h : Tcp.offer mem s at0 (TcpLayerStepClock.clockAt now) = ok (some len, s1))
@@ -193,7 +195,7 @@ private theorem offer_row_origin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M B
       · exact tailOrigin s row back hmut h
     · exact tailOrigin s row back hmut h
 
-theorem choose_rows_cold_loop_origin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem choose_rows_cold_loop_origin {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at0 seen at_ len : Usize),
       count.val - seen.val ≤ fuel →
@@ -235,7 +237,7 @@ theorem choose_rows_cold_loop_origin {M Bf Rn Rw Ow : Type} {mem : memory.Memory
     · simp only [hlt, ↓reduceIte] at h
       cases (Prod.mk.inj (ok_inj h)).1
 
-theorem choose_len_loop0_origin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem choose_len_loop0_origin {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at0 seen at_ len : Usize),
       count.val - seen.val ≤ fuel →
@@ -273,7 +275,7 @@ theorem choose_len_loop0_origin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf
     · simp only [hlt, ↓reduceIte] at h
       cases (Prod.mk.inj (ok_inj h)).1
 
-theorem choose_len_loop1_origin {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem choose_len_loop1_origin {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at0 seen at_ len : Usize),
       count.val - seen.val ≤ fuel →

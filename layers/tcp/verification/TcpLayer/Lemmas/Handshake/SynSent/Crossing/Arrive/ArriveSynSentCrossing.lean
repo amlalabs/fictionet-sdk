@@ -69,11 +69,13 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentCrossingArrive
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A quiet SYN-SENT row whose SYN was sent takes a crossing `<SYN>` (RFC 9293
 section 3.10.7.3, fourth check): the row moves to SYN-RECEIVED owing the
 SYN,ACK, and the record's log takes the processed arrival, read from then on
 under the `Agreed` the SYN fixes. `rowOk` names the row clauses of the new row. -/
-theorem arrive_synSent_crossing {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_crossing
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

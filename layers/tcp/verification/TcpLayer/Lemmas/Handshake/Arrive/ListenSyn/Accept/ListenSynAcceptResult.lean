@@ -48,7 +48,9 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 /-! ## Part 5: Complete `ArriveObl` for `Listen + SYN → SynReceived` -/
 
-theorem listen_syn_not_before {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem listen_syn_not_before {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s s2 : Tcp M Bf Rn Rw Ow}
     {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {he : HostEv Msg}
     {at_ : Usize} {finalRow : conn.Conn Bf Rn} {inc' : Inc Msg}
@@ -110,8 +112,7 @@ theorem listen_syn_not_before {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
         · exact hnb_row'.2.2.2.2.2.2.2.2.2.2.2.2.2.2
         · exact hnb.timers_wake_eq j rj hs_old }
 
-theorem dueInv_after_listen_syn
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem dueInv_after_listen_syn {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s s2 : Tcp M Bf Rn Rw Ow}
     {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {he : HostEv Msg}
     {at_ : Usize} {finalRow : conn.Conn Bf Rn} {inc' : Inc Msg} {rx : Rx}
@@ -219,7 +220,7 @@ theorem dueInv_after_listen_syn
         · rw [finalReports]; exact hdue.pending_report_pullable j rj c0 ha0 hnp }
 
 /-- The selected listener's native acceptance and the exact record replacement. -/
-def ListenSynAcceptFacts {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def ListenSynAcceptFacts (mem : memory.Memory M Bf Rn Rw Ow)
     (s s' : Tcp M Bf Rn Rw Ow) (cs cs' : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (at_ : Usize) (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) : Prop :=
   ∃ (row' : conn.Conn Bf Rn) (sg : arrive.Seg) (ends : conn.Ends) (eff : U64) (tsOff : U32)
@@ -246,7 +247,7 @@ def ListenSynAcceptFacts {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw 
 
 /-- The taken listener arrival carries the exact post-step witness for the
 selected record update. -/
-def ListenSynAcceptResult {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def ListenSynAcceptResult (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) (at_ : Usize) (row : conn.Conn Bf Rn)

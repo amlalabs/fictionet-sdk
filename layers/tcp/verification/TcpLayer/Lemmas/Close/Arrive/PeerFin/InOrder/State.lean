@@ -108,12 +108,14 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivePeerFinInOrder
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **The log of a peer FIN taken in order** (case (A); see the module comment): the text-stage
 row `y` of `peerFin_in_order_step` and the FIN step from it, and the log after the arrival: the
 FIN in order at distance `d` = SEG.SEQ + text - RCV.NXT (`fin_in_order_open`, RFC 9293 section
 3.10.7.4, seventh and eighth checks), the decision queuing nothing (`ReceiveQueueOk`), the
 receive state after it the processed row's (`RcvFinAt`) and an ACK owed (`needsAck`). -/
-theorem peerFin_in_order_log {M Bf Rn Rw Ow : Type}
+theorem peerFin_in_order_log
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -260,7 +262,7 @@ theorem peerFin_in_order_log {M Bf Rn Rw Ow : Type}
 
 /-- **ESTABLISHED -> CLOSE-WAIT on a peer FIN taken in order** (`established_fin` on the text
 stage's row). -/
-theorem peerFin_est_in_order_state_sync {M Bf Rn Rw Ow : Type}
+theorem peerFin_est_in_order_state_sync
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -333,7 +335,7 @@ theorem peerFin_est_in_order_state_sync {M Bf Rn Rw Ow : Type}
 
 /-- **FIN-WAIT-2 -> TIME-WAIT on a peer FIN taken in order** (`finWait2_fin` on the text stage's
 row). -/
-theorem peerFin_finWait2_in_order_state_sync {M Bf Rn Rw Ow : Type}
+theorem peerFin_finWait2_in_order_state_sync
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -509,7 +511,7 @@ private theorem peerFin_bool_cases {b : Bool} {P : Prop} (h0 : b = false → P) 
 
 /-- **FIN-WAIT-1 -> CLOSING or TIME-WAIT on a peer FIN taken in order** (`finWait1_fin_closing`
 or `finWait2_fin` on the text stage's row). -/
-theorem peerFin_finWait1_in_order_state_sync {M Bf Rn Rw Ow : Type}
+theorem peerFin_finWait1_in_order_state_sync
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}

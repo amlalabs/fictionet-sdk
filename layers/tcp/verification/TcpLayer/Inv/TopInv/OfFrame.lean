@@ -47,13 +47,15 @@ abbrev HostA := fictionet_interface_streams.tcp.TcpHostAnswer × Slice U8
 abbrev LayerEv :=
   Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf HostQ HostA Nr
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The translated `Takes` instance for `Tcp`. -/
-abbrev tcpTakes {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) :=
+abbrev tcpTakes (mem : memory.Memory M Bf Rn Rw Ow) :=
   Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
     mem
 
 /-- The unified host API (`Api.admits := True`, running translated `Tcp.host_call`). -/
-def tcpHostApi {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) :
+def tcpHostApi (mem : memory.Memory M Bf Rn Rw Ow) :
     Api (Tcp M Bf Rn Rw Ow) HostQ HostA where
   call := fun s now q => do
     let (ans, s', out') ← Tcp.host_call mem s now q.1 q.2.1 q.2.2
@@ -63,7 +65,7 @@ def tcpHostApi {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) :
 /-! ## Bundled storage laws (`StorageLaws` only — Check B1 compatible) -/
 
 /-- The four `StorageLaws` for `memory.Memory M Bf Rn Rw Ow`. -/
-structure TcpStorageLaws {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) : Prop where
+structure TcpStorageLaws (mem : memory.Memory M Bf Rn Rw Ow) : Prop where
   buf : Machines.Storage.SliceLawful
     mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -79,7 +81,7 @@ structure TcpStorageLaws {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw 
 /-! ## Pure helper predicates over rows, rings, reports, and ends -/
 
 /-- Row slot `i` in `s.rows` holds `some row` (with `i.val < count`). -/
-def SlotSome {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SlotSome (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (i : Usize) (row : conn.Conn Bf Rn) : Prop :=
   ∃ n, mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok n ∧
     i.val < n.val ∧

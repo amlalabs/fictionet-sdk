@@ -46,8 +46,10 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivalRoute
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The native transport selection and the history of its active slot. -/
-structure SelectedCloseArrival {M Bf Rn Rw Ow : Type}
+structure SelectedCloseArrival
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg))
@@ -59,7 +61,9 @@ structure SelectedCloseArrival {M Bf Rn Rw Ow : Type}
     NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l ∧
     ActiveRowInc mem laws s cs l i row inc
 
-theorem selectedCloseArrival {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem selectedCloseArrival
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -79,11 +83,11 @@ theorem selectedCloseArrival {M Bf Rn Rw Ow : Type}
   exact ⟨target, cs, inc, reads, rows, notBefore, due, selected, live, last, matched⟩
 
 /-- The translated TIME-WAIT deadline is reached at the arrival clock. -/
-def TimeWaitArrivalDue {M Bf Rn Rw Ow : Type}
+def TimeWaitArrivalDue
     (s : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) (now : U64) : Prop :=
   isTimeWaitDue row (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) = true
 
-theorem timeWaitUserTimeout {M Bf Rn Rw Ow : Type}
+theorem timeWaitUserTimeout
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -101,7 +105,7 @@ theorem timeWaitUserTimeout {M Bf Rn Rw Ow : Type}
 
 /-- The unresolved receive continuations, each indexed by the actual native
 selected row. Live TIME-WAIT uses its observer facts. -/
-structure CloseArrivalInputs {M Bf Rn Rw Ow : Type}
+structure CloseArrivalInputs
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
@@ -146,7 +150,7 @@ structure CloseArrivalInputs {M Bf Rn Rw Ow : Type}
 /-- A selected close arrival uses the decoded group verdict before touching a row: either
 the destination is unicast, or the arrival is the group discard, with the facts
 `arrive_transport_group` reads. -/
-theorem arrive_close_transport_cases {M Bf Rn Rw Ow : Type}
+theorem arrive_close_transport_cases
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {P : Prop}
@@ -209,7 +213,7 @@ theorem arrive_close_transport_cases {M Bf Rn Rw Ow : Type}
       exact broadcast.symm.trans group
 
 /-- A selected close arrival uses the decoded group verdict before touching a row. -/
-theorem arrive_close_transport {M Bf Rn Rw Ow : Type}
+theorem arrive_close_transport
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

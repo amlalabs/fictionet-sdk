@@ -125,8 +125,10 @@ namespace TcpLayerTopHandshakeSynRecvDuePlus
 
 /-! ## Section 5: Six-branch sent `SYN-RECEIVED` and unsent `SYN-RECEIVED` due-tick dispatchers over `TcpTopInvPlus` -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `synRecv_due_tick_plus`, with the state each R2 branch leaves the row in. -/
-theorem synRecv_due_tick_plus_branch {M Bf Rn Rw Ow : Type}
+theorem synRecv_due_tick_plus_branch
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

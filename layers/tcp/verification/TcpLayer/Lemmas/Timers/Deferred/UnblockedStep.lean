@@ -497,7 +497,9 @@ structure BurstRowWf {Bf Rn : Type}
   rto_cap : HasFourTuple row.state → ∀ cap,
     (RttProofs.config row.rtt_config).maximum = some cap → row.rtt.rto.val ≤ cap
 
-theorem burstRowWf_of_rel {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem burstRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hRel : TcpTopRel mem laws config key s l h)

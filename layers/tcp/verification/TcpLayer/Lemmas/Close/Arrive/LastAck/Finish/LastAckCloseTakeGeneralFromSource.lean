@@ -57,10 +57,12 @@ namespace TcpLayerTopCloseArriveLastAckFinish
 open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
 open TcpLayerTopHandshakeTakeRow (TakeOut)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The native LAST-ACK arrival uses the decoded SACK and CE branch. An
 in-range ACK beyond our transmitted FIN supplies the closed-row frame and
 the actual `arrive_row_with` result, after the preceding checks passed. -/
-theorem lastAck_arrive_row_closed {M Bf Rn Rw Ow : Type}
+theorem lastAck_arrive_row_closed
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem) (config : memory.Config)
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {i : Usize}
     (row : conn.Conn Bf Rn) (key : Std.Array U8 32#usize)
@@ -152,7 +154,7 @@ theorem lastAck_arrive_row_closed {M Bf Rn Rw Ow : Type}
 #print axioms lastAck_arrive_row_closed
 
 /-- The actual selected-row writer feeds the close history at the row clock. -/
-theorem lastAck_close_take_general {M Bf Rn Rw Ow : Type}
+theorem lastAck_close_take_general
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -267,7 +269,7 @@ theorem lastAck_close_take_general {M Bf Rn Rw Ow : Type}
 #print axioms lastAck_close_take_general
 
 /-- The native general-call output supplies the selected close writeback. -/
-theorem lastAck_close_take_general_from_source {M Bf Rn Rw Ow : Type}
+theorem lastAck_close_take_general_from_source
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

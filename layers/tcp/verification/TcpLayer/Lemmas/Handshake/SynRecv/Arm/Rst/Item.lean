@@ -217,11 +217,13 @@ theorem resetTimestampValue_tsValue {B E : Type} {rb : Usize} {key : Std.Array U
     hclock, Nat.reducePow]
   omega
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The reset TSval `tv` of a row `c` read off the live row `row` of its slot and its
 record's log, as the reset traces take it (`SendRules`, RFC 7323 sections 3.2 and 4.3): with
 Timestamps in use, the RFC clock of the connection at `c`'s clock, with the timestamp clock
 bound of the log; otherwise 0 with no Timestamps in use on any log. -/
-theorem resetTsval_ok {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem resetTsval_ok {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row c : conn.Conn Bf Rn} {inc : Inc Msg} {net : Network}

@@ -463,7 +463,9 @@ theorem reset_rows_spec {B E R : Type}
 
 /-! ## Main base-case theorem: `tcp_new_inv` -/
 
-structure InitialRowFacts {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+structure InitialRowFacts
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     (config : memory.Config) (row' : conn.Conn Bf Rn) : Prop where
   recv_ring : RingWf (bufLaw laws) row'.recv_buffer

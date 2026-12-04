@@ -265,7 +265,9 @@ private theorem row_listen_conflicts_spec {B E : Type} (row : conn.Conn B E)
     | Closed | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
       exact ⟨false, rfl, by simp [hst]⟩
 
-theorem listen_conflicts_loop_spec {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem listen_conflicts_loop_spec
     {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (t : Rw) (skip : Usize) (port : U16) (bound : conn.Bound) (count : Usize)
@@ -343,7 +345,7 @@ theorem listen_conflicts_loop_spec {M Bf Rn Rw Ow : Type}
 
 /-! ## `Tcp.row_reusable`, `Tcp.owed_matches_ends`, `Tcp.owe_with`, `Tcp.host_status` -/
 
-theorem row_reusable_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem row_reusable_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) :
     ∃ b, Tcp.row_reusable mem s at_ = ok b ∧
       (b = true ↔ ∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row) ∧
@@ -439,7 +441,7 @@ private theorem owed_matches_ends_loop_spec (ends : conn.Ends) (places : Slice O
         exact ih a1 s1 (by simp at hs1v; omega) ha1_lt
     · exact ⟨false, by simp [hlt]⟩
 
-theorem owed_matches_ends_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem owed_matches_ends_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends)
     (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2) :
     ∃ b, Tcp.owed_matches_ends mem s ends = ok b := by
@@ -471,7 +473,7 @@ theorem owed_matches_ends_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf 
       (Slice.len_val places) (by rw [Slice.len_val]; exact hcap_ok) hlim_le
       lim.val at0 0#usize (by simp) hat0_lt
 
-theorem host_status_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem host_status_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s : Tcp M Bf Rn Rw Ow) (nm : fictionet_interface_streams.tcp.TcpName) :
     ∃ ans, Tcp.host_status mem s nm = ok ans ∧

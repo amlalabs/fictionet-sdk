@@ -56,10 +56,12 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveTwLeaves
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A due TIME-WAIT arrival: the actual timeout, then the CLOSED port path,
 the consumed reset or the offered segment, or the listener found by the
 second lookup. -/
-theorem time_wait_due_full {M Bf Rn Rw Ow : Type}
+theorem time_wait_due_full
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -223,7 +225,7 @@ theorem time_wait_due_full {M Bf Rn Rw Ow : Type}
         cases impossible
 
 /-- The `time_wait_due_listener` field of `CloseArrivalLeaves`. -/
-theorem time_wait_due_listener {M Bf Rn Rw Ow : Type}
+theorem time_wait_due_listener
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

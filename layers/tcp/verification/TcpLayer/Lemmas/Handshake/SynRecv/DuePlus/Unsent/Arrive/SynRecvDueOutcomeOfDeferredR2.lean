@@ -76,9 +76,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The SYN retry reaches R2 exactly when the selected row already has at least
 three retries and its SYN retry origin is at least 180 seconds old. -/
-theorem synRecv_r2_hit_iff {M Bf Rn Rw Ow : Type}
+theorem synRecv_r2_hit_iff
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -140,7 +142,7 @@ theorem synRecv_deferred_expiry_of_reached {Bf Rn : Type}
         notPacingOnly ⟨hold, .inr ⟨marker, future⟩⟩), reached⟩
   · exact .inl ⟨Bool.eq_false_iff.mpr hold, reached⟩
 
-theorem synRecv_unsent_user_timeout_far {M Bf Rn Rw Ow : Type}
+theorem synRecv_unsent_user_timeout_far
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -153,7 +155,7 @@ theorem synRecv_unsent_user_timeout_far {M Bf Rn Rw Ow : Type}
     TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows selected four
   exact (synRecv_unsent_idle_far nb selected matched state empty).1
 
-theorem synRecv_due_outcome_of_deferred_r2 {M Bf Rn Rw Ow : Type}
+theorem synRecv_due_outcome_of_deferred_r2
     {mem : memory.Memory M Bf Rn Rw Ow}
     {after : Tcp M Bf Rn Rw Ow} {slot : Usize} {row : conn.Conn Bf Rn}
     {clock : U64} {closed : Bool}

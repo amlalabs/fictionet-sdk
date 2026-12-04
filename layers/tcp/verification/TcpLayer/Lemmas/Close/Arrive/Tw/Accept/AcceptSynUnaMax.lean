@@ -61,8 +61,10 @@ theorem ended_of_mem_init_linked' {b : Option (Conn Msg)} :
         simp only [List.cons_append, List.map_cons, Linked] at hlk
         exact ended_of_mem_init_linked' (b2 :: rest2) last hlk.2 d hr
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The accepted row has nothing in flight: SND.UNA = SND.MAX. -/
-theorem accept_syn_una_max {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem accept_syn_una_max {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
     {sp : fictionet_proto_tcp.segment.Permitted} {sg : arrive.Seg} {ends : conn.Ends} {eff : U64}
     (hacc : user.Conn.accept_syn

@@ -84,7 +84,9 @@ theorem peerSyn_of_sync (a : Agreed) (p : List Event) (h : phase a p = .synchron
     split at h <;> cases h
   · rfl
 
-theorem openEnv_of_slot {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem openEnv_of_slot
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

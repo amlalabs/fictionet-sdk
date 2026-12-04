@@ -52,7 +52,7 @@ theorem slot_of_mut {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row r : conn.Conn Bf 
 
 /-- An all-quiet suffix terminates without changing any row observation or
 any host field other than the representation of row storage. -/
-theorem tick_loop_quiet {M Bf Rn Rw Ow : Type}
+theorem tick_loop_quiet
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ : Usize)
     (quiet : ∀ i row, at_.val ≤ i.val → i.val < count.val →
@@ -109,7 +109,7 @@ theorem tick_loop_quiet {M Bf Rn Rw Ow : Type}
 
 /-- The actual public tick inherits the quiet-loop result at its effective
 host clock, retaining the exact state returned by the clock step. -/
-theorem tick_quiet {M Bf Rn Rw Ow : Type}
+theorem tick_quiet
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (now effective : U64)
     (clocked : Tcp M Bf Rn Rw Ow) (count : Usize)

@@ -146,7 +146,7 @@ theorem tick_row_quiet_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
   exact (tick_row_quiet_rel_with_records hRel reads rows notBefore due hnow hslot hmut).1
 
 /-- A missing or quiet row advances through the actual storage writer. -/
-theorem tick_loop_skip_spec {M Bf Rn Rw Ow : Type}
+theorem tick_loop_skip_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (now : U64) (count at_ next : Usize) (o : Option (conn.Conn Bf Rn))
     (back : Option (conn.Conn Bf Rn) → Rw)
@@ -175,7 +175,7 @@ theorem tick_loop_skip_spec {M Bf Rn Rw Ow : Type}
 /-- One actual aggregate-loop iteration. An absent or quiet slot is skipped
 without changing its clock. A due slot has exactly the state returned by
 the existing arrival-tick entry, including LISTEN settlement and flags. -/
-theorem tick_loop_step_spec {M Bf Rn Rw Ow : Type}
+theorem tick_loop_step_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (now : U64) (count at_ next : Usize) (o : Option (conn.Conn Bf Rn))
     (back : Option (conn.Conn Bf Rn) → Rw)
@@ -280,7 +280,7 @@ theorem tick_loop_step_spec {M Bf Rn Rw Ow : Type}
 
 /-- The existing slot invariant supplies the wake ordering used by the
 aggregate/arrival bridge. No additional timer or scheduler law is needed. -/
-theorem tick_loop_step_slot_spec {M Bf Rn Rw Ow : Type}
+theorem tick_loop_step_slot_spec
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {clk : U64} {ro ao : Bool}
@@ -312,7 +312,7 @@ theorem tick_loop_step_slot_spec {M Bf Rn Rw Ow : Type}
 
 /-- The existing row-storage law makes the absent-slot writer an exact
 identity; this is independent of every timer condition. -/
-theorem tick_loop_step_empty {M Bf Rn Rw Ow : Type}
+theorem tick_loop_step_empty
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ next : Usize)
     (back : Option (conn.Conn Bf Rn) → Rw)
@@ -327,7 +327,7 @@ theorem tick_loop_step_empty {M Bf Rn Rw Ow : Type}
 
 /-- A quiet occupied slot advances the public tick loop while keeping the same
 record histories, row invariants, and timer obligations. -/
-theorem tick_loop_step_quiet {M Bf Rn Rw Ow : Type}
+theorem tick_loop_step_quiet
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -366,7 +366,7 @@ theorem tick_loop_step_quiet {M Bf Rn Rw Ow : Type}
 #print axioms tick_loop_step_quiet
 
 /-- The loop has no work once the captured row count is reached. -/
-theorem tick_loop_done {M Bf Rn Rw Ow : Type}
+theorem tick_loop_done
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (now : U64) (count at_ : Usize) (done_ : ¬ at_ < count) :
     Tcp.tick_loop mem s now count at_ = ok s := by

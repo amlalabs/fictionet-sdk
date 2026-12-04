@@ -100,8 +100,10 @@ private theorem u8_saturating_add_one_val (x : U8) :
   have h1 : (1#u8 : U8).val = 1 := rfl
   omega
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Any slot with `timers.wake < seq.FAR` in `RowsInv` is in a four-tuple state. -/
-theorem hasFourTuple_of_wake_lt_far {M Bf Rn Rw Ow : Type}
+theorem hasFourTuple_of_wake_lt_far
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -121,7 +123,7 @@ theorem hasFourTuple_of_wake_lt_far {M Bf Rn Rw Ow : Type}
   cases hst : r.state <;> first | exact absurd hst hnc | exact absurd hst hnl | trivial
 
 /-- Extract the unique last incarnation and `RowMatchesInc` for a four-tuple slot. -/
-theorem rowMatchesInc_of_last {M Bf Rn Rw Ow : Type}
+theorem rowMatchesInc_of_last
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -162,7 +164,7 @@ theorem not_synSent_of_established {Bf Rn : Type}
 /-! ## 1. Branch 3: `TickEcnRelease` with `first_handoff = .None` (100% closed) -/
 
 /-- **Unconditional discharge of Branch 3 of `TickRecordInputs`** from `RowsInvPlus`. -/
-theorem ecnRelease_no_rto_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
+theorem ecnRelease_no_rto_of_rowsInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -189,7 +191,7 @@ theorem ecnRelease_no_rto_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
 /-- The row reads an ECN hold release needs (`TcpLayerTopTimersTickEcnRel`): no hold while our
 SYN is unacknowledged (`RowReads.iss_guard`) and our FIN, once sent, between ISS and SND.MAX
 (`RowReads.fin_past_iss`), from the row's last record. -/
-theorem ecnRelease_reads_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
+theorem ecnRelease_reads_of_rowsInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -210,7 +212,7 @@ theorem ecnRelease_reads_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
 
 /-- **Unconditional discharge of `SynRetryMatches`** from `RowsInvPlus` on any
 four-tuple row with unacknowledged sequence space (`r.send.una.val < r.send.max.val`). -/
-theorem synRetryMatches_of_rowsInvPlus_flight {M Bf Rn Rw Ow : Type}
+theorem synRetryMatches_of_rowsInvPlus_flight
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -225,7 +227,7 @@ theorem synRetryMatches_of_rowsInvPlus_flight {M Bf Rn Rw Ow : Type}
 
 /-- Corollary of `synRetryMatches_of_rowsInvPlus_flight` for any armed/due row
 (`r.timers.wake.val < seq.FAR.val`). -/
-theorem synRetryMatches_of_rowsInvPlus_wake {M Bf Rn Rw Ow : Type}
+theorem synRetryMatches_of_rowsInvPlus_wake
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -240,7 +242,7 @@ theorem synRetryMatches_of_rowsInvPlus_wake {M Bf Rn Rw Ow : Type}
 
 /-- **Unconditional discharge of the `smssCap` conjunct of `BackoffRetry`** from
 `TcpTopRel`, `HostReads`, and `RowsInvPlus`. -/
-theorem smss_le_smssCap_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
+theorem smss_le_smssCap_of_rowsInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -516,7 +518,7 @@ theorem rtoExpiryCount_after_timeout {Bf Rn : Type}
 
 /-- Selected-record `R2RetryMatchesCs` on the actual incarnation `inc` in `cs`
 when `r.send.una.val < r.send.max.val` and `RtoR2Hit r clk` holds. -/
-theorem r2RetryMatchesCs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
+theorem r2RetryMatchesCs_of_rowsInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -568,7 +570,7 @@ theorem synAcked_prefix_false (a : Agreed) {pre tr : List (Entry Msg)}
 (discharging Branch 2 `SynRetryMatches` + `R2RetryMatchesCs` on in-flight rows, Branch 3, the
 timer-resent range from `RowRecovery.resent_sync`, and `BackoffRetry`'s `rtoExpiryCount`,
 `rtoStallSince`, and `smssCap`). -/
-theorem tickRecordInputsCs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
+theorem tickRecordInputsCs_of_rowsInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -626,7 +628,7 @@ theorem tickRecordInputsCs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
       r2RetryMatchesCs_of_rowsInvPlus rowsPlus slot four flight hit⟩
 
 /-- Direct producer of `TickRecordInputsCs` at `effNow s now` from `RowsInvPlus`. -/
-theorem timerTickRecordInputsCs_of_rowsInvPlus {M Bf Rn Rw Ow : Type}
+theorem timerTickRecordInputsCs_of_rowsInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

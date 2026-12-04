@@ -161,8 +161,10 @@ theorem r2_close_entries_rfc {Secret : Type}
   rw [hsplit]
   exact ⟨a1, a2, a6, a7⟩
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The selected record carries the native retry clock and prospective count. -/
-def R2RetryMatches {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+def R2RetryMatches {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (l : List (CallsEv Msg)) (at_ : Usize)
     (row : conn.Conn Bf Rn) (now : U64) : Prop :=
   ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →

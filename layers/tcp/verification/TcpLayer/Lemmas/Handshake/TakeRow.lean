@@ -61,11 +61,13 @@ theorem with_state_self {B E : Type} (r : conn.Conn B E) (st : conn.State)
   cases r with
   | mk row => cases row; rfl
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- What `Tcp.take_general` does with a segment `find_for` sends to slot
 `at_`, once `tick_row_for_take` left the slot open (`false`) as `s2` holding
 `row2`, for a row whose state before the arrival is `st0` (LISTEN or
 SYN-SENT: no settling). -/
-def TakeOut {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def TakeOut (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now now1 : U64)
@@ -94,7 +96,7 @@ def TakeOut {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
           ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
         Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s4)))
 
-private theorem selected_row_read {M Bf Rn Rw Ow : Type}
+private theorem selected_row_read
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn)
     (writeBack : Option (conn.Conn Bf Rn) → Rw)
@@ -105,7 +107,7 @@ private theorem selected_row_read {M Bf Rn Rw Ow : Type}
   rw [selected] at write
   simpa only [← (Prod.mk.inj (TcpLayerScoreboard.ok_inj write)).1] using read
 
-theorem no_opening_reset {M Bf Rn Rw Ow : Type}
+theorem no_opening_reset
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn)
     (writeBack : Option (conn.Conn Bf Rn) → Rw) (sg : arrive.Seg) (mss : Option U16)
@@ -220,7 +222,7 @@ macro "take_row_proof" hst2:ident : tactic => `(tactic| (
   take_row_proof $hst2:ident opening))
 
 /-- `Tcp.take_general` for a segment `find_for` sends to a LISTEN row. -/
-theorem take_general_listen_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem take_general_listen_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now now1 : U64)
@@ -248,7 +250,7 @@ theorem take_general_listen_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M B
 
 /-- After a closing tick, the real receive selects the listener with a
 second lookup and uses the already computed arrival time. -/
-theorem take_general_after_tick_listen_room_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem take_general_after_tick_listen_room_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now now1 : U64)
@@ -285,7 +287,7 @@ theorem take_general_after_tick_listen_room_spec {M Bf Rn Rw Ow : Type} (mem : m
 
 /-- A listener found after expiry checks both reset gates before mutation.
 With space available it takes the same selected listener directly. -/
-theorem take_general_after_tick_listen_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem take_general_after_tick_listen_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now now1 : U64)
@@ -350,7 +352,7 @@ theorem take_general_after_tick_listen_spec {M Bf Rn Rw Ow : Type} (mem : memory
 
 /-- The listener reached after a closing tick consumes an ignored segment
 and writes its actual clock without queuing a reset. -/
-theorem take_general_after_tick_listen_ignore {M Bf Rn Rw Ow : Type}
+theorem take_general_after_tick_listen_ignore
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s clocked ticked : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -442,7 +444,7 @@ theorem take_general_after_tick_listen_ignore {M Bf Rn Rw Ow : Type}
 #print axioms take_general_after_tick_listen_ignore
 
 /-- `Tcp.take_general` for a segment `find_for` sends to a SYN-SENT row. -/
-theorem take_general_synSent_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem take_general_synSent_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now now1 : U64)
@@ -469,7 +471,7 @@ theorem take_general_synSent_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M 
   take_row_proof hst2 opening
 
 /-- `Tcp.take_general` for a segment selecting a LAST-ACK row. -/
-theorem take_general_lastAck_spec {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem take_general_lastAck_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now now1 : U64)

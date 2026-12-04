@@ -410,7 +410,9 @@ theorem output_tick_open_spec {B E : Type}
        Or.inr ⟨openRowWf_with_meta hwf rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl,
          rfl, fun h => h, Or.inr rfl⟩⟩, hnow'v⟩
 
-theorem tcp_tick_row_for_take_open_spec {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem tcp_tick_row_for_take_open_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn) (now1 : U64)
     (hslot : SlotSome mem s at_ row)

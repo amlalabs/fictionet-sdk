@@ -615,7 +615,9 @@ theorem urgentEndOffset_le_written (tr : List (Entry Msg)) (off : Nat)
 
 /-! ## 4. `Planned.Held` slot preservation (`slotInv_held`) -/
 
-theorem plan_held_four_tuple {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+variable {M Bf Rn Rw Ow : Type}
+
+theorem plan_held_four_tuple (mem : memory.Memory M Bf Rn Rw Ow)
     (row : conn.Conn Bf Rn) (held : TcpLayerTopTimersWake.planOf mem row = ok .Held) :
     row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧
       row.state ≠ .TimeWait ∧ HasFourTuple row.state := by
@@ -637,7 +639,7 @@ theorem plan_held_four_tuple {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn
 
 /-- `SYN-RECEIVED` never plans `Held`: `plan_syn_received` plans the SYN,ACK, a queued FIN,
 or an owed ACK (src/output.rs). -/
-theorem plan_held_not_synReceived {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem plan_held_not_synReceived (mem : memory.Memory M Bf Rn Rw Ow)
     (row : conn.Conn Bf Rn) (held : TcpLayerTopTimersWake.planOf mem row = ok .Held) :
     row.state ≠ .SynReceived := by
   have neverHeld (res : Option output.Plan) (run : output.segment_or_nothing res = ok .Held) : False := by

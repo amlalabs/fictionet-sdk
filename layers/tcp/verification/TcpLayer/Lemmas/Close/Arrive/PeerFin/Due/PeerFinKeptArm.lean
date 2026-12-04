@@ -53,10 +53,12 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivePeerFinDue
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- After a tick that kept the selected open data row (`closed = false`, the
 slot holding `row1` in an open data state), `Tcp.take_general` continues on
 `row1`: the `TakeOut` of the four open data states, with no reset owed. -/
-theorem take_general_open_after_kept_tick {M Bf Rn Rw Ow : Type}
+theorem take_general_open_after_kept_tick
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)
@@ -115,7 +117,7 @@ theorem take_general_open_after_kept_tick {M Bf Rn Rw Ow : Type}
 
 /-- After a kept tick, the arrival that leaves the row neither `Closed` nor
 `Listen` with no reply writes the row back at slot `i`. -/
-theorem take_general_open_after_kept_tick_row {M Bf Rn Rw Ow : Type}
+theorem take_general_open_after_kept_tick_row
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)
@@ -163,7 +165,7 @@ theorem take_general_open_after_kept_tick_row {M Bf Rn Rw Ow : Type}
 
 /-- After a kept tick, an arrival that closes the row (`<RST>`) with no reply
 writes the closed row back at slot `i`. -/
-theorem take_general_open_after_kept_tick_closed {M Bf Rn Rw Ow : Type}
+theorem take_general_open_after_kept_tick_closed
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now now1 : U64)

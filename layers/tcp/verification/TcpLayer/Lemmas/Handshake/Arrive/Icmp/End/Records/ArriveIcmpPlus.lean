@@ -46,10 +46,12 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeArriveIcmpEnd
 open TcpLayerScoreboard (ok_inj)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **The ICMP arrival over the carried relation.** Every ICMP error the layer is
 passed up reaches a state related by `TcpTopInvPlus`: the arrival at the carried
 witness, whose every reached state is a records step from it. -/
-theorem arrive_icmp_plus {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_icmp_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))

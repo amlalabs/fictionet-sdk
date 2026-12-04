@@ -232,7 +232,7 @@ theorem quiet_of_setting {e : Entry Msg} (hs : e.setting = true) :
       fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
   | _ => cases hs
 
-theorem saved_una_karn {M Bf Rn Rw Ow : Type}
+theorem saved_una_karn
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {row : conn.Conn Bf Rn} {inc prev : Inc Msg} {sv : conn.Incarnation}
@@ -249,7 +249,7 @@ theorem saved_una_karn {M Bf Rn Rw Ow : Type}
     repeat (first | exact body.1 | replace body := body.2)
 
 /-- The saved TIME-WAIT incarnation sent its FIN below SND.MAX (`ReopenBody`). -/
-theorem saved_fin_sent {M Bf Rn Rw Ow : Type}
+theorem saved_fin_sent
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {row : conn.Conn Bf Rn} {inc prev : Inc Msg} {sv : conn.Incarnation}
@@ -264,7 +264,7 @@ theorem saved_fin_sent {M Bf Rn Rw Ow : Type}
 incarnation.cold_mask := mask, changed := true }` against `resumedNext prev inc`,
 combining `SavedTw` (`SND.UNA = SND.MAX`, `karn.active = false`), `SavedEst`
 (`rtoEst_of_saved`), and `SavedTwRecords`. -/
-theorem rowRecords_restore_time_wait {M Bf Rn Rw Ow : Type}
+theorem rowRecords_restore_time_wait
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {row rowR1 row1 : conn.Conn Bf Rn} {L pre : List (Inc Msg)} {prev inc : Inc Msg}

@@ -83,9 +83,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivePeerFinOtherUnkept
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **A peer FIN outside the routed cases is on a row keeping a FIN** (see the module comment):
 `other_fin`'s domain on a row keeping no FIN is empty. -/
-theorem kept_of_other_fin {M Bf Rn Rw Ow : Type}
+theorem kept_of_other_fin
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -195,7 +197,7 @@ FIN, outside `PeerFinUntakenCase` (so the processed row has taken a FIN or the s
 text at RCV.NXT) leaves a row that has taken a FIN: new text in order on a kept row takes the
 segment's FIN when it ends at or before the kept one, else reaches the kept one
 (`TcpLayerTopDataGeneralGoTextFin.arrive_text_kept_inorder_taken`). -/
-theorem taken_of_kept {M Bf Rn Rw Ow : Type}
+theorem taken_of_kept
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -317,7 +319,7 @@ geometry is `TailGeometry`, where text that stops before the kept FIN's run cann
 kept FIN, and a taken FIN on a kept row comes from a segment reaching RCV.NXT
 (`kept_taken_reaches_next`), which puts a bare FIN or old text at RCV.NXT, not past the kept
 FIN. -/
-theorem other_fin_empty {M Bf Rn Rw Ow : Type}
+theorem other_fin_empty
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

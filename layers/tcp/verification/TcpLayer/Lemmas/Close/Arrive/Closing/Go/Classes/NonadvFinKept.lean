@@ -128,8 +128,10 @@ ECN-Echo cut, fast recovery on an ACK of nothing new) are not here.
 
 /-! ## The premises, the witnesses and the conclusion -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The premises of `CloseGoInputs`, the lifted ACK `ack` and the run's TSval `tv` included. -/
-structure Ctx {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+structure Ctx (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     (s s' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (h : List LayerEv) (now : U64) (at_ : Usize) (c c2 c' : conn.Conn Bf Rn)
@@ -219,8 +221,10 @@ abbrev logOf (l : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg) (x : Rx) (m : R
     (rr : List (Entry Msg)) : List (CallsEv Msg) :=
   l ++ procEv nm inc.pair x m :: advRest nm x.t optRtt none optCong emit rr
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The conclusion of `CloseGoInputs` at the witnesses `optRtt`, `optCong`, `emit`, `rr`. -/
-def Out {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+def Out (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) (s' : Tcp M Bf Rn Rw Ow)
     (l : List (CallsEv Msg)) (at_ : Usize) (c c' : conn.Conn Bf Rn) (inc : Inc Msg)
     (net : Network) (bts : Bytes) (arv : Arrival) (m : RecvMore) (sg : arrive.Seg) (ack : U64)

@@ -78,6 +78,8 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopDataGeneralGoHost
 open TcpLayerArrive (ok_inj)
 
+variable {M Bf Rn Rw Ow : Type}
+
 open TcpLayerTopDataGeneralGo in
 open TcpLayerTopDataGeneralGoLog (procInc) in
 open TcpLayerTopDataGeneralGoTextSpec (RcvSyncAt RecvBufAt RecvEarlyAt) in
@@ -93,7 +95,7 @@ arrival appended: every field except `ts_sync`, `ack_timer_unacked` and
 `retrans_sync`, `karn_sync`, `retrans_timer_ge_lastSend`) and `cubic_sync`, which
 reads the reaction log. The premises are
 the same-ACK take path's. -/
-theorem go_slice_match_fields {M Bf Rn Rw Ow : Type}
+theorem go_slice_match_fields
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

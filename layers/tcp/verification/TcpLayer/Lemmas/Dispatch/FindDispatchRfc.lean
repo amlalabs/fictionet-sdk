@@ -77,10 +77,12 @@ local notation "rowsRecords " rs:max =>
          | _ => none
        | none => none) rs } : TcpProtoSpec.Lookup.Records AddressesRoutes.Address)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `Tcp.write_reset` on a twenty-octet buffer always completes when the owed
 arena is lawful and non-empty, and encodes the front reset `o` cleanly
 (`TcpProtoSpec.Encodes`). -/
-theorem write_reset_encodes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem write_reset_encodes {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
@@ -160,7 +162,7 @@ theorem write_reset_encodes {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn 
 reset that `arrive.reset_for` built for a non-RST segment `s_in`, the twenty
 octets it writes encode (`TcpProtoSpec.Encodes`) a segment `r` meeting
 `TcpProtoSpec.RstFormOk s_in r`. -/
-theorem write_reset_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem write_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (s : Tcp M Bf Rn Rw Ow) (out : Slice U8) (sg : arrive.Seg) (s_in : TcpProtoSpec.Segment)
@@ -225,7 +227,7 @@ theorem write_reset_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
 for an incoming RST (giving `ClosedOk arr none`), and for any other segment
 answers a reset whose `Tcp.write_reset` encoding `r` satisfies
 `TcpProtoSpec.ClosedOk arr (some r)`. -/
-theorem closed_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem closed_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (sg : arrive.Seg) (arr : TcpProtoSpec.Arrival)
@@ -481,7 +483,7 @@ theorem mem_listening_iff {B E : Type} (rs : List (Option (conn.Conn B E)))
       exact List.getElem_mem hi
     · simp [hs, he]
 
-theorem find_loop_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem find_loop_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (t : Rw) (rs : List (Option (conn.Conn Bf Rn))) (ends : conn.Ends) (count : Usize)
     (hcnt : count.val = rs.length)
     (hrow : ∀ i : Usize, i.val < rs.length →
@@ -634,7 +636,7 @@ non-ignored arrival `arr`, `Tcp.find` completes and matches `Lookup.Dispatch`:
 * `some idx` with a non-CLOSED, non-LISTEN row: `Dispatch ... (.tcb pair)`;
 * `some idx` with a LISTEN row: `Dispatch ... (.listen (rowAwaits r))`;
 * `none`: `Dispatch ... (.closed reply)` for every `ClosedOk` reply. -/
-theorem find_dispatch_rfc {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem find_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     (s : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn))) (ends : conn.Ends)
     (arr : TcpProtoSpec.Arrival) (hkept : TcpProtoSpec.Lookup.discardsIngress arr = false) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)

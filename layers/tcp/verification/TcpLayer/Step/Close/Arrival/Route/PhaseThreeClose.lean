@@ -41,9 +41,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivalRoute
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Dispatch the public close arrival. TIME-WAIT uses the translated deadline
 checks and the existing live reopen-or-stay proof. -/
-private theorem arrive_phase_three_unicast {M Bf Rn Rw Ow : Type}
+private theorem arrive_phase_three_unicast
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -85,7 +87,7 @@ private theorem arrive_phase_three_unicast {M Bf Rn Rw Ow : Type}
     exact inputs.peer_fin i row selected openRow
 
 /-- Dispatch the unicast close branches and the native group discard. -/
-theorem arrive_phase_three {M Bf Rn Rw Ow : Type}
+theorem arrive_phase_three
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -96,7 +98,7 @@ theorem arrive_phase_three {M Bf Rn Rw Ow : Type}
   arrive_close_transport now b rel phase (arrive_phase_three_unicast now b rel phase inputs)
 
 /-- Assemble the close phase once its remaining receive producers are given. -/
-theorem phase_three_close {M Bf Rn Rw Ow : Type}
+theorem phase_three_close
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     (receive : ∀ {s l h} (now : U64) (b : Bl),

@@ -84,11 +84,13 @@ namespace TcpLayerTopTimersRowUnsentCond
 
 section HostLinkMtuZeroPreserved
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Formal independence: neither `TcpTopRel` nor `TcpTopInvPlus` restricts `s.link_mtu`,
 so mutating `link_mtu` to `(1500#u32, 1500#u32)` preserves both invariants while falsifying
 `HostLinkMtuZero`. Consequently, `HostLinkMtuZero` cannot be deduced from `TcpTopRel` or
 `TcpTopInvPlus` alone and is instead carried inductively from `Tcp.new`. -/
-theorem hostLinkMtuZero_not_implied_by_tcpTopInvPlus {M Bf Rn Rw Ow : Type}
+theorem hostLinkMtuZero_not_implied_by_tcpTopInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -120,7 +122,7 @@ theorem hostLinkMtuZero_not_implied_by_tcpTopInvPlus {M Bf Rn Rw Ow : Type}
 /-- Zero-edit `MeetsRfc` combinator threading `HostLinkMtuZero` from `Tcp.new` across
 every `MeetsRfc` transition so `prepare` (and in particular `timerRowUnsent`) receives
 both `hz : HostLinkMtuZero s` and `hz' : HostLinkMtuZero s'` without altering `TcpLayerTopInv`. -/
-theorem meetsRfc_pair_hostLinkMtuZero {M Bf Rn Rw Ow : Type}
+theorem meetsRfc_pair_hostLinkMtuZero
     (mem : memory.Memory M Bf Rn Rw Ow)
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
@@ -349,9 +351,11 @@ theorem rowMatchesInc_unsent_of_emit {Bf Rn : Type} {occ : Bool}
         simp only [unsentAfterSent, recovery] <;> first | exact nextIss | exact nextMax.symm.trans nextIss
     · exact (noSynAck timeWait member).elim
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Transfer `ChangedRows` from `Layer.emit`'s post-state `(s_emit, after, evs_emit)` to
 `Layer.unsent`'s post-state `(s'', row', [ev_unsent])`. -/
-theorem changedRows_unsent_of_emit {M Bf Rn Rw Ow : Type} {occ : Bool}
+theorem changedRows_unsent_of_emit {occ : Bool}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s_emit s'' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)}
@@ -419,7 +423,7 @@ theorem changedRows_unsent_of_emit {M Bf Rn Rw Ow : Type} {occ : Bool}
       reopen_saved_sync := fun _ => hCR.reopen_saved_sync hact_emit }
 
 /-- Transfer `ChangedNotBefore` from `(s_emit, after, evs_emit)` to `(s'', row', [ev_unsent])`. -/
-theorem changedNotBefore_unsent_of_emit {M Bf Rn Rw Ow : Type} {occ : Bool}
+theorem changedNotBefore_unsent_of_emit {occ : Bool}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s_emit s'' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {at_ : Usize} {_old after : conn.Conn Bf Rn}
@@ -463,7 +467,7 @@ theorem changedNotBefore_unsent_of_emit {M Bf Rn Rw Ow : Type} {occ : Bool}
       timers_wake_eq := unsentAfterSent_timersWake hCNB.timers_wake_eq }
 
 /-- Transfer `ChangedDue` from `(s_emit, after, evs_emit)` to `(s'', row', [ev_unsent])`. -/
-theorem changedDue_unsent_of_emit {M Bf Rn Rw Ow : Type} {occ : Bool}
+theorem changedDue_unsent_of_emit {occ : Bool}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s_emit s'' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)}
@@ -734,7 +738,7 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type} {occ : Bool}
 `row' = unsentAfterSent occ after`,
 discharging `RowPathCong` and `RowSackCong` unconditionally and reducing `RowRecovery`,
 `RowReads`, and `ReopenKept` on `row'` to `after`. -/
-theorem recordsInv_after_unsent {M Bf Rn Rw Ow : Type} {occ : Bool}
+theorem recordsInv_after_unsent {occ : Bool}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize}

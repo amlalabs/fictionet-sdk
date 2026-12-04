@@ -53,11 +53,13 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentResetStep
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A reset with an acceptable ACK on a SYN-SENT row whose SYN was sent: the
 Rust resets the row (clock stepped to `n'`, `owes` set) to `row'`; the log gains
 `.received x m` (`x.d.action = .reset`, with the decision fields of a segment
 that is not processed before the peer's SYN) and the `.aborted` report. -/
-theorem synSent_reset_step_rel {M Bf Rn Rw Ow : Type}
+theorem synSent_reset_step_rel
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

@@ -36,9 +36,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataUserHelpers
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `tcpTopRel_snoc_hostRefused` from a named witness: the refusal keeps the
 record logs, so the witness reads the grown log. -/
-theorem tcpTopRel_snoc_hostRefused_with {M Bf Rn Rw Ow : Type}
+theorem tcpTopRel_snoc_hostRefused_with
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

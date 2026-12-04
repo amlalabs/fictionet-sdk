@@ -85,9 +85,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveReopen
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Construct the RFC 6191 §2 closing arrival `x_reop` on the old `TIME-WAIT`
 incarnation and prove `RecvOk`. -/
-private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
+private theorem reopen_recvOk_old
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -276,7 +278,7 @@ private theorem reopen_recvOk_old {M Bf Rn Rw Ow : Type}
     · intro _ _ hproc; exact False.elim (notProcess hproc)
 
 /-- A stale eligible SYN supplies a silent receive observation for the old owner. -/
-theorem stale_reopen_observation {M Bf Rn Rw Ow : Type}
+theorem stale_reopen_observation
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -345,7 +347,7 @@ theorem stale_reopen_observation {M Bf Rn Rw Ow : Type}
   exact reopen_recvOk_old reads active timeWait wire options sequence flags timestamps
     admitted localHost .dropSilent (.inr ⟨scope, stale, timestampAgreement, rfl⟩)
 
-private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
+private theorem rmi_reopen_new
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)}
@@ -971,7 +973,7 @@ private theorem rmi_reopen_new {M Bf Rn Rw Ow : Type}
 
 /-- The fresh, zero-room SYN can be logged as a reset reply on the existing
 TIME-WAIT incarnation using the actual native timestamp setting. -/
-theorem zero_room_reopen_observation {M Bf Rn Rw Ow : Type}
+theorem zero_room_reopen_observation
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -1002,7 +1004,7 @@ theorem zero_room_reopen_observation {M Bf Rn Rw Ow : Type}
   exact reopen_recvOk_old reads active state wire options sequence flags timestamps admitted localHost
     .replyRst (.inl ⟨fresh, .inr ⟨reopen_noSendRoom options timestamps zero, rfl⟩⟩)
 
-theorem arrive_phase3_reopen_taken {M Bf Rn Rw Ow : Type}
+theorem arrive_phase3_reopen_taken
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

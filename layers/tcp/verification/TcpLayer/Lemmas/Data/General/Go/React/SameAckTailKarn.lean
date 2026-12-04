@@ -258,12 +258,14 @@ theorem ackDeadlines_append_burst_at_t
 
 #print axioms ackDeadlines_append_burst_at_t
 
+variable {M Bf Rn Rw Ow : Type}
+
 open TcpLayerTopDataGeneralGoLog (procInc) in
 /-- `go_slice_acks_urgent` with the reaction entries `rs` after the optional
 urgent report: the ACK deadline certificate of the record's log after the
 arrival. The reactions add no arrival and no send; their `cwndReduced`s are
 at the call's clock. -/
-theorem go_slice_acks_react {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem go_slice_acks_react {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c : conn.Conn Bf Rn}

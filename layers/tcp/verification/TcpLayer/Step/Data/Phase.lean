@@ -63,10 +63,12 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataPhase
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A consumed general take yields the public arrival on either native
 transport route. The folded route preserves the general result's row
 observations, including the relation after its event suffix. -/
-theorem arrive_selected_of_general_step {M Bf Rn Rw Ow : Type}
+theorem arrive_selected_of_general_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -98,7 +100,7 @@ theorem arrive_selected_of_general_step {M Bf Rn Rw Ow : Type}
   exact step proto dg src dst net bytes sy ce base effective hb ha hn hd
 
 /-- The selected-row transport bridge for open Phase 2 data. -/
-theorem arrive_data_of_general_step {M Bf Rn Rw Ow : Type}
+theorem arrive_data_of_general_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -132,7 +134,7 @@ theorem arrive_data_of_general_step {M Bf Rn Rw Ow : Type}
     datagram syns marked route baseRel clock target state
 
 /-- Assemble the data phase from its arrival proof and the native host calls. -/
-theorem phase_two_data {M Bf Rn Rw Ow : Type}
+theorem phase_two_data
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     (arrive : ∀ {s l h} (now : U64) (b : Bl),
@@ -145,7 +147,7 @@ theorem phase_two_data {M Bf Rn Rw Ow : Type}
 
 /-- A quiet same-ACK receive on the native CE-marked transport route.
 The same-ACK observer premises are those of the native host step. -/
-theorem arrive_data_quiet_same_ack_marked {M Bf Rn Rw Ow : Type}
+theorem arrive_data_quiet_same_ack_marked
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

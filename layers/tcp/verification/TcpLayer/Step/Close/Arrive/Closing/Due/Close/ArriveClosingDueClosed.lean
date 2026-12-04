@@ -56,9 +56,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingDueClose
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `ArriveObl` for a `CLOSING` or `LAST-ACK` arrival whose due tick closes the
 selected row via `idle_due` (`user_timeout_at` reached or `idleUtAtFar`). -/
-theorem arrive_closing_due_idle_close {M Bf Rn Rw Ow : Type}
+theorem arrive_closing_due_idle_close
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -136,7 +138,7 @@ theorem arrive_closing_due_idle_close {M Bf Rn Rw Ow : Type}
 
 /-- `ArriveObl` for a `CLOSING` or `LAST-ACK` arrival whose due tick closes the
 selected row via an outstanding R2 abort (`SND.UNA < SND.MAX ∧ R2Hit`). -/
-theorem arrive_closing_due_r2_close {M Bf Rn Rw Ow : Type}
+theorem arrive_closing_due_r2_close
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -234,7 +236,7 @@ theorem arrive_closing_due_r2_close {M Bf Rn Rw Ow : Type}
 selected row (`ClosingTickCloses row (effNow s now)`): since `lastAck_una_lt_max`
 rules out `TickDeferredDue`, no `TickDeferredReceipt` or extra `controlOnly`
 premise is needed. -/
-theorem arrive_lastAck_due_closed {M Bf Rn Rw Ow : Type}
+theorem arrive_lastAck_due_closed
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -266,7 +268,7 @@ tick closes the selected row (`ClosingTickCloses row (effNow s now)`):
   `TickDeferredReceipt` (`unheld` or `heldExpiry`) for the tick's `TcpTopRel`
   step and `deferredControl` only when the reset ring is full and the incoming
   segment is non-`<RST>`. -/
-theorem arrive_closing_due_closed {M Bf Rn Rw Ow : Type}
+theorem arrive_closing_due_closed
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

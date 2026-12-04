@@ -59,7 +59,9 @@ open TcpLayerTopFrame
 
 section ReceiptAndPlus
 
-theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem slotInv_after_idleRestart
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -333,7 +335,7 @@ theorem slotInv_after_idleRestart {M Bf Rn Rw Ow : Type}
         obtain ⟨rfl, _⟩ := hback inc0 ha
         exact (hneg hno').elim }
 
-theorem idleRestart_step {M Bf Rn Rw Ow : Type}
+theorem idleRestart_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

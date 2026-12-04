@@ -220,9 +220,10 @@ theorem closeEvs_prs {Bf Rn : Type} {row0 row1 : conn.Conn Bf Rn} {nm : Nat}
         · exact Or.inl (Or.inl ((hmem r).2 h))
         · exact Or.inl (Or.inr ⟨hf, rfl⟩)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Timing for the exact call events of a closing row, using its selected histories and frame. -/
-theorem onTime_of_closeEvs
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem onTime_of_closeEvs {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {E : List (Entry Msg)} {cause : CloseCause}
     {cs cs' : Nat → List (Inc Msg)} {t : Nat}

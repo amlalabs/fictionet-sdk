@@ -56,8 +56,10 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The old log's entries are no later than the row's clock (the host's times, `clock_inv`). -/
-theorem entries_time_le_now {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem entries_time_le_now {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c : conn.Conn Bf Rn}
@@ -232,9 +234,11 @@ section Users
 
 /-! ## The users -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The row's TSval offset is the one the RFC clock gives its connection
 (`RowsInv.ts_offset_sync`), read at the pair's network and ports. -/
-theorem ts_offset_of_pair {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem ts_offset_of_pair {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg} {net : Network} {dp sp : UInt16}
@@ -259,7 +263,7 @@ theorem ts_offset_of_pair {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
 and LAST-ACK for `CloseGoInputs`): `samp := sampOf c sg.stamps ack tv` with
 its timestamp witness, and `optRtt := rttOf c sg.stamps ack tv` with its RTT
 witness, from the run's ACK check (`arrive_ack_with` answers `Go`). -/
-theorem open_rtt_inputs {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem open_rtt_inputs {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
@@ -329,7 +333,7 @@ theorem open_rtt_inputs {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
 (`SynRecvGoInputs`): `samp := sampOf c sg.stamps ack tv` and `optRtt :=
 rttOf c sg.stamps ack tv` for `c := { row with now := eff }`, the ACK in
 range as `SynRecvGoInputs`' ACK premise states it. -/
-theorem synRecv_rtt_inputs {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_rtt_inputs {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {inc : Inc Msg} {rs : ReceiveState}

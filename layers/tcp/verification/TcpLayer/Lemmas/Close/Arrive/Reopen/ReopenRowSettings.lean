@@ -93,7 +93,9 @@ theorem no_owed_replies_of_reopen {B E : Type}
     · rw [quiet] at owed; cases owed
     · rw [equal] at sent; omega
 
-theorem reopen_all_acks_sent {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem reopen_all_acks_sent
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -158,7 +160,7 @@ theorem tx_tos_rst_spec {B E : Type}
       unfold arrive.SYN arrive.RST; decide
     simp [bind_ok, lift, hbit]
 
-theorem take_general_reopen_reset_queue_full {M Bf Rn Rw Ow : Type}
+theorem take_general_reopen_reset_queue_full
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (rows' : Rw) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now1 : U64)
@@ -592,7 +594,7 @@ When a decoded, non-ignored `Transport` segment targets a live `TimeWait` row
 (`isTimeWaitDue = false`, `user_timeout_at` not due) and satisfies
 `canReopenTw row seg = true`, proves `ArriveObl` (unparameterized `TcpTopRel`,
 `Kept`, `At`, and `OnTime`). -/
-def ReopenInput {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def ReopenInput (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (b : Bl) (slot : Usize)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) : Prop :=
   ∃ proto dg src dst net bytes syns,
@@ -658,7 +660,7 @@ theorem reopen_noSendRoom {B E : Type} {row : conn.Conn B E}
 
 /-- Select the live TIME-WAIT arm from the decoded reopen guard, SYN freshness
 and effective send room. -/
-theorem timeWait_reopen_cases {M Bf Rn Rw Ow : Type}
+theorem timeWait_reopen_cases
     {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
     {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool} {P : Prop}
     (target : TargetsRow mem s b i row hasFin)

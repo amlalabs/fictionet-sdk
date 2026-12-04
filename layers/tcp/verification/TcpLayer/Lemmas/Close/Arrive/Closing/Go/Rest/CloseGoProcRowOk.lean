@@ -800,6 +800,8 @@ section ProcRow
 
 open TcpLayerTopDataGeneralProcRow (ProcRowOk)
 
+variable {M Bf Rn Rw Ow : Type}
+
 open TcpLayerTopCloseArriveClosingGoMatch in
 /-- **`ProcRowOk` of the processed CLOSE-WAIT, CLOSING or LAST-ACK row** (a segment the
 receive test accepts or one outside the window with the zero-window allowance, with or
@@ -829,7 +831,7 @@ The old row's reads (`hreads`) give its running delayed-ACK timer an ACK owed
 row's by the settled crossing options (`close_shift_of_settled`), and
 `sent_before` comes from the record's endpoint trace. Named inputs: the fields
 of `CloseGoOpenFields`. -/
-theorem close_go_procRowOk {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l r : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}

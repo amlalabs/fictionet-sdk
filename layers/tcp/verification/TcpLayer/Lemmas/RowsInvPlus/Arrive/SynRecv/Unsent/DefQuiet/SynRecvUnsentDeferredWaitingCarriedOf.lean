@@ -523,7 +523,7 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
           hbelow_eq htake_arr hrstF hackF hopen
 
 /-- The carried unsent arrival on a row whose wake is not due. -/
-theorem synRecv_unsent_quiet_selected_plus {M Bf Rn Rw Ow : Type}
+theorem synRecv_unsent_quiet_selected_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -679,7 +679,7 @@ theorem synRecv_unsent_quiet_selected_plus {M Bf Rn Rw Ow : Type}
       (synRecv_challenge_of_rowsInvPlus hRowsPlus selected state hgl hm) hgen hdisc
 
 /-- An unsent row's due tick that leaves it SYN-RECEIVED and quiet, then the carried arrival. -/
-theorem unsent_quiet_tick_carried {M Bf Rn Rw Ow : Type}
+theorem unsent_quiet_tick_carried
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -883,7 +883,7 @@ theorem unsent_quiet_tick_carried {M Bf Rn Rw Ow : Type}
       (by simpa only [List.append_assoc] using offered)
 
 /-- **Route 5** (unsent, deferred retry below R2): the tick, then the carried arrival. -/
-theorem synRecv_unsent_deferred_waiting_carried_of {M Bf Rn Rw Ow : Type}
+theorem synRecv_unsent_deferred_waiting_carried_of
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}

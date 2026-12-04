@@ -62,7 +62,9 @@ namespace TcpLayerTopHandshakeSynSentPlusJoin
 
 /-! ## Section 2: Virtual seating on `base` and `arrive_row_with` for unsent bare `<SYN>` -/
 
-private theorem rel_invs_of_slot_update_in_cs {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem rel_invs_of_slot_update_in_cs
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -294,7 +296,7 @@ private theorem rel_invs_of_slot_update_in_cs {M Bf Rn Rw Ow : Type}
   exact ⟨⟨hRel.kept, hClk', hQ', ⟨cs, hR, hRows', hnb', hdue'⟩, hRel.no_wire_close, hRel.no_rtt_cleared,
     hRel.open_first⟩, hRows', hnb', hdue'⟩
 
-theorem seat_unsent_synSent_on_base {M Bf Rn Rw Ow : Type}
+theorem seat_unsent_synSent_on_base
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {base : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

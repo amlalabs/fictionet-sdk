@@ -532,7 +532,9 @@ theorem listen_spec {B E : Type}
   · intro hrst hack hsyn; unfold fictionet_layer_tcp.listen; rw [hhas, bind_ok]; simp [hrst, hhas, hack, hsyn]
   · intro hrst hack hsyn; unfold fictionet_layer_tcp.listen; rw [hhas, bind_ok]; simp [hrst, hhas, hack, hsyn]
 
-theorem flush_row_reset_none_spec {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem flush_row_reset_none_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
     (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
     (hnone : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok none ∨

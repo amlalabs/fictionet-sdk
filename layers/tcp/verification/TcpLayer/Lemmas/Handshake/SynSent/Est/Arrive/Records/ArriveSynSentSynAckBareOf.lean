@@ -129,6 +129,8 @@ private theorem peerSendMss_default {n : fictionet_proto_tcp.segment.Network}
       | exact False.elim h
       | (simp only [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4, conn.DEFAULT_MSS_V6]; rfl)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A quiet SYN-SENT row whose SYN was sent takes a bare `<SYN,ACK>` that
 acknowledges it (RFC 9293 section 3.10.7.3, first, second and fourth checks):
 the row moves to ESTABLISHED with no reply, and the record's log takes the
@@ -137,7 +139,7 @@ reactions, read from then on under the `Agreed` the `<SYN,ACK>` fixes
 (`synAckSpecAgreed`). `facts` gives the SYN-SENT row facts with the further
 facts `R` (kept as the row's clock moves, `Rbump`), and `react` the reactions
 from them. -/
-theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_synAck_bare_records_of
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -753,7 +755,7 @@ theorem arrive_synSent_synAck_bare_records_of {M Bf Rn Rw Ow : Type}
 
 /-- **The bare `<SYN,ACK>` arrival.** `arrive_synSent_synAck_bare_records_of` at the
 carried relation's witness. -/
-theorem arrive_synSent_synAck_bare_of {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_synAck_bare_of
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

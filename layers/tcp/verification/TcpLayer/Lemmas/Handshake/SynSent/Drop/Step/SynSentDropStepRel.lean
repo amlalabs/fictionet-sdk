@@ -42,9 +42,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentDropStep
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Actual selected-row close on a RST with an acceptable ACK. The reset
 queues an aborted report and leaves the reply queue untouched. -/
-theorem take_general_synSent_reset_ack {M Bf Rn Rw Ow : Type}
+theorem take_general_synSent_reset_ack
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
@@ -142,7 +144,7 @@ theorem take_general_synSent_reset_ack {M Bf Rn Rw Ow : Type}
 
 /-- Append the silent drop to the selected active-open record.
 The row keeps its state and send and receive fields, and only its clock and owes flag change. -/
-theorem synSent_drop_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
+theorem synSent_drop_step_rel_of_tcb
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -238,7 +240,7 @@ theorem synSent_drop_step_rel_of_tcb {M Bf Rn Rw Ow : Type}
     exact (hmatch0.ecn_sync hft).2.2.2.1
 
 /-- A quiet drop after the local SYN has been sent. -/
-theorem synSent_drop_step_rel {M Bf Rn Rw Ow : Type}
+theorem synSent_drop_step_rel
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

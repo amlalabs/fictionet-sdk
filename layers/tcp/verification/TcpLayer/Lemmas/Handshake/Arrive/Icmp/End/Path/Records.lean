@@ -679,13 +679,14 @@ theorem cut_cmss_pos {Bf Rn : Type}
   rw [← shape, same]
   exact TcpLayerTopHandshakeArriveIcmpNoReduce.pmtu_cmss_pos bR bM eR eM path four liveRow mtu total ihl run
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The ICMP Packet Too Big branch of `arrive_icmp_records` whose path MSS does not
 drop below the configured cap (no congestion reduction): the row's facts from
 `pmtu_no_reduce_row_facts` show the window was not rescaled, so the written row is
 the path-MTU row and `arrive_icmp_path_mtu_no_reduce_records` applies. Split out of
 `arrive_icmp_records`, which sits at its heartbeat limit. -/
-theorem arrive_icmp_no_reduce_branch
-    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l lPath : List (CallsEv Msg)} {h : List LayerEv} {incPath : Inc Msg}

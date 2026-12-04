@@ -63,15 +63,17 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvEndNextResumed
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `RowsInv.reopen_saved_sync`'s facts about the TIME-WAIT log `prev` before
 the reopened log `inc` and the state the row saved, as the field states them. -/
-def SavedTw {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+def SavedTw {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (row : conn.Conn Bf Rn) (inc prev : Inc Msg) (sv : conn.Incarnation) : Prop :=
   TcpLayerTopTimersTickSlot.ReopenBody config key inc prev sv row.settings row.reopen.prev_max row.ends
     ((bufLaw laws).view row.recv_buffer.storage).length row.now.val
 
-theorem savedTw_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem savedTw_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hRows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -143,7 +145,7 @@ theorem peerSyn_isSome_of_synchronized (a : Agreed) (p : List Event)
 
 set_option maxHeartbeats 4000000 in
 /-- The TIME-WAIT row matches the resumed log. -/
-theorem restoredRow_match {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem restoredRow_match {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc prev : Inc Msg}
     (sv : conn.Incarnation) (mask : U8)

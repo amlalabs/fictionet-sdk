@@ -212,12 +212,14 @@ theorem crossingDecision_tsVal {B E : Type} (c : conn.Conn B E) (t : Nat) (bytes
 
 #print axioms crossingDecision_tsVal
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The record's last log with the crossing decision appended, read under
 `a'`: the host reads the new log, the SYN option agreement of the
 non-crossing case (vacuous on a crossed log), and the record's ACK deadlines
 after the event (the inputs `hR'`, `hsyns'` and `hack'` of
 `arrive_process_step_rel`). -/
-structure SynRecvCrossingLog {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure SynRecvCrossingLog (mem : memory.Memory M Bf Rn Rw Ow)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     (l : List (CallsEv Msg)) (now : U64) (cs : Nat → List (Inc Msg)) (nm : Nat)
     (init : List (Inc Msg)) (inc : Inc Msg) (x : Rx) (m : RecvMore) (inc' : Inc Msg) : Prop where

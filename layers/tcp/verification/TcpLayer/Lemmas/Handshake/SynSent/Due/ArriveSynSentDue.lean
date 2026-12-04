@@ -138,7 +138,9 @@ private theorem has_flag (flags flag : U8) :
   unfold arrive.has
   simp [lift]
 
-private theorem slot_row_eq {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem slot_row_eq
     {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
     {i : Usize} {a b : conn.Conn Bf Rn}
     (first : SlotSome mem s i a) (second : SlotSome mem s i b) : a = b := by
@@ -154,7 +156,7 @@ private theorem bind_ok_inv {α β : Type} {x : Result α} {f : α → Result β
 /-- Generalization of `TcpLayerTopCloseArriveDue.time_wait_next_listener` to any
 4-tuple connection state (including `SYN-SENT`): a second `find_for` match
 after the selected slot closes must be a listener in a different slot. -/
-theorem synSent_next_listener {M Bf Rn Rw Ow : Type}
+theorem synSent_next_listener
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -224,7 +226,7 @@ theorem synSent_next_listener {M Bf Rn Rw Ow : Type}
 
 /-- If a tick leaves slot `slot` in a 4-tuple state (`SynSent`) with the same
 `ends`, `find_for` on `after` still selects `slot`. -/
-theorem find_for_after_same_ends {M Bf Rn Rw Ow : Type}
+theorem find_for_after_same_ends
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)} {l' : List (CallsEv Msg)}
@@ -280,7 +282,7 @@ private theorem far_or_gt_of_not_due {t eff : U64}
     have hb : t.val < 2 ^ 64 := t.hBounds
     exact UScalar.eq_of_val_eq (by omega)
 
-private theorem settle_listen_equiv {M Bf Rn Rw Ow : Type}
+private theorem settle_listen_equiv
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     {a b b' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {closed : Bool}
     (hobs : TcpRowsEquiv mem a b)
@@ -344,7 +346,7 @@ private theorem settle_listen_equiv {M Bf Rn Rw Ow : Type}
         · rfl
         · exact hobs.2.2.2.2.2.2.2.2.2.2.2.2.2 j
 
-private theorem owe_with_ts_equiv {M Bf Rn Rw Ow : Type}
+private theorem owe_with_ts_equiv
     {mem : memory.Memory M Bf Rn Rw Ow} {a b b' : Tcp M Bf Rn Rw Ow}
     (hobs : TcpRowsEquiv mem a b)
     (ends : conn.Ends) (reply : arrive.Reply) (tos : U8) (hop : Option U8)
@@ -405,7 +407,7 @@ if `tick_row_for_take mem s0 slot eff = ok (false, after)` and `after0` is
 `Tcp.take_general mem after0 net bytes sy ce eff = ok (res, final_after)`
 induces `Tcp.take_general mem s0 net bytes sy ce eff = ok (res, final_s0)` with
 `TcpRowsEquiv mem final_s0 final_after`. -/
-theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
+theorem take_general_obsEq_of_open_tick
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     {s0 after after0 final_after : Tcp M Bf Rn Rw Ow}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
@@ -901,7 +903,7 @@ theorem take_general_obsEq_of_open_tick {M Bf Rn Rw Ow : Type}
 
 /-- Invert `(tcpTakes mem).arrive` on a decoded unicast transport segment
 targeting a non-`Established` row to recover `a = .Done` and `Tcp.take_general`. -/
-theorem arrive_take_unicast_inv {M Bf Rn Rw Ow : Type}
+theorem arrive_take_unicast_inv
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {after final_after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h : List LayerEv}
@@ -1008,7 +1010,7 @@ theorem arrive_take_unicast_inv {M Bf Rn Rw Ow : Type}
 
 /-- Lift a `TakenArriveObl` on the open-ticked host `after` (at `eff`, log `l ++ events`)
 back to `ArriveObl` on `s` (at `now`, log `l`). -/
-theorem arriveObl_of_open_tick_taken {M Bf Rn Rw Ow : Type}
+theorem arriveObl_of_open_tick_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s0 after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -1093,7 +1095,7 @@ theorem arriveObl_of_open_tick_taken {M Bf Rn Rw Ow : Type}
 
 /-- When `0 < s.owed_len.val`, lift ANY `ArriveObl` (both `Taken` and `Offered`)
 on the open-ticked host `after` back to `ArriveObl` on `s`. -/
-theorem arriveObl_of_open_tick_owed_pos {M Bf Rn Rw Ow : Type}
+theorem arriveObl_of_open_tick_owed_pos
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s0 after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -1220,7 +1222,7 @@ private theorem idleKept_user_timeout_at {B E : Type} {row rowI : conn.Conn B E}
     rw [hut, hUtExact hon]
     rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> simp only [userTimeoutDeadline, hout, ↓reduceIte]
 
-private theorem runPre_of_slotInv {M Bf Rn Rw Ow : Type}
+private theorem runPre_of_slotInv
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -1244,7 +1246,7 @@ private theorem runPre_of_slotInv {M Bf Rn Rw Ow : Type}
       rto_hi := a20
       idle_exact := ⟨e1, fun hoff => ⟨(e3 hoff).1, (e3 hoff).2.1⟩, e4⟩ }
 
-private theorem synSent_idle_not_due_after {M Bf Rn Rw Ow : Type}
+private theorem synSent_idle_not_due_after
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)} {l' : List (CallsEv Msg)}
     {slot : Usize} {row row1 : conn.Conn Bf Rn} {eff : U64}
@@ -1279,7 +1281,7 @@ private theorem synSent_idle_not_due_after {M Bf Rn Rw Ow : Type}
 /-- Dispatch the four reachable branches of `Tcp.tick_row_for_take` on a
 clock-stepped host `s0` holding a sent `SYN-SENT` row with a due timer at
 `eff = s0.clock`. Never touches `TickDeferredReceipt` or `TickEcnRelease`. -/
-theorem synSent_arrival_due_tick {M Bf Rn Rw Ow : Type}
+theorem synSent_arrival_due_tick
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -1572,7 +1574,7 @@ theorem synSent_arrival_due_tick {M Bf Rn Rw Ow : Type}
 
 /-- Case A (`closed = true`): after the due `SYN-SENT` tick closes `slot`,
 dispatch either to the CLOSED-port path or to a redispatched listener. -/
-theorem finish_synSent_due_closed_case {M Bf Rn Rw Ow : Type}
+theorem finish_synSent_due_closed_case
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s0 after : Tcp M Bf Rn Rw Ow} {cs0 : Nat → List (Inc Msg)}
@@ -1790,7 +1792,7 @@ theorem finish_synSent_due_closed_case {M Bf Rn Rw Ow : Type}
 
 /-- `TakenArriveObl` counterpart of `TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast`
 when `b = .Upward (.Transport proto dg)` is already known to be unicast. -/
-theorem takenArrive_selected_of_general_step_unicast {M Bf Rn Rw Ow : Type}
+theorem takenArrive_selected_of_general_step_unicast
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -1939,7 +1941,7 @@ theorem takenArrive_selected_of_general_step_unicast {M Bf Rn Rw Ow : Type}
         onTime (clockOnTime recover)
 
 /-- `TakenArriveObl` version of `TcpLayerTopHandshakeSynSentFolded.arrive_synSent_quiet_of_stampsOff`. -/
-theorem arrive_synSent_quiet_taken_of_stampsOff {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_quiet_taken_of_stampsOff
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -2334,7 +2336,7 @@ theorem arrive_synSent_quiet_taken_of_stampsOff {M Bf Rn Rw Ow : Type}
     exact ⟨at_, after, _, take, related, atTime, onTime⟩
 
 /-- `TakenArriveObl` version of `TcpLayerTopHandshakeSynSentFolded.arrive_synSent_quiet`. -/
-theorem arrive_synSent_quiet_taken {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_quiet_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -2357,7 +2359,7 @@ theorem arrive_synSent_quiet_taken {M Bf Rn Rw Ow : Type}
   arrive_synSent_quiet_taken_of_stampsOff rel target state sent quiet controls
     (stampsOff rel hR hRows hslot state sent)
 
-private theorem quiet_synSent_partition {M Bf Rn Rw Ow : Type}
+private theorem quiet_synSent_partition
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn}
     {time : Nat} {flags : U8} {wireAck : U32}
@@ -2413,7 +2415,7 @@ private theorem quiet_synSent_partition {M Bf Rn Rw Ow : Type}
 /-- Named post-tick continuations for `arrive_synSent_due_sent` — collecting the
 Phase 4 `TickRecordInputs`, `Layer.prepare` totality on the ticked host `after`,
 and the open `SynSentProcessGuard` continuation on `after`. -/
-structure SynSentDueInputs {M Bf Rn Rw Ow : Type}
+structure SynSentDueInputs
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) : Prop where
@@ -2487,7 +2489,7 @@ structure SynSentDueInputs {M Bf Rn Rw Ow : Type}
 arriving for a `SYN-SENT` row whose `<SYN>` has already been sent and whose
 timer is due at `(tcpHostForm config.receive_bytes key).clock l now` satisfies
 `ArriveObl`. -/
-theorem arrive_synSent_due_sent {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_due_sent
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -2709,7 +2711,7 @@ theorem arrive_synSent_due_sent {M Bf Rn Rw Ow : Type}
 /-- **Wrapper matching `TcpLayerTopAssemblyDischarges.connected_synSent_live`'s
 `synSentDue` parameter verbatim:** dispatches unsent rows (`send.max ≤ send.iss`)
 to `unsent` and sent due rows to `arrive_synSent_due_sent`. -/
-theorem arrive_synSent_due {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_due
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}

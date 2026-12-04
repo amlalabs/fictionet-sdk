@@ -65,8 +65,10 @@ Reusable across all Phase 3 live-row arrival cases (`Reopen`, `TimeWait`,
   (`isTimeWaitDue = false`, `user_timeout_at` not due).
 -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A TIME-WAIT arrival consumed by the native host, with its event batch. -/
-def TimeWaitTaken {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def TimeWaitTaken (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
@@ -75,7 +77,7 @@ def TimeWaitTaken {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     TcpTopRel mem laws config key final (l ++ es) (h ++ [.below b]) ∧
     form.At (form.clock l now) es ∧ OnTime form l es (form.clock l now) (form.clock l now)
 
-theorem TimeWaitTaken.toArriveObl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem TimeWaitTaken.toArriveObl {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (taken : TimeWaitTaken mem laws config key s l h now b) :
@@ -86,7 +88,7 @@ theorem TimeWaitTaken.toArriveObl {M Bf Rn Rw Ow : Type} {mem : memory.Memory M 
 
 /-- A TIME-WAIT arrival consumed by the native host, with its event batch and the
 records step from the witness `cs` it was proved at. -/
-def TimeWaitTakenRecords {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def TimeWaitTakenRecords (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
@@ -96,7 +98,7 @@ def TimeWaitTakenRecords {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw 
     TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs final (l ++ es) ∧
     form.At (form.clock l now) es ∧ OnTime form l es (form.clock l now) (form.clock l now)
 
-theorem TimeWaitTakenRecords.toTaken {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem TimeWaitTakenRecords.toTaken {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (taken : TimeWaitTakenRecords mem laws config key s cs l h now b) :
@@ -104,7 +106,7 @@ theorem TimeWaitTakenRecords.toTaken {M Bf Rn Rw Ow : Type} {mem : memory.Memory
   obtain ⟨final, es, run, related, _, atTime, onTime⟩ := taken
   exact ⟨final, es, run, related, atTime, onTime⟩
 
-theorem TimeWaitTakenRecords.toArriveOblRecords {M Bf Rn Rw Ow : Type}
+theorem TimeWaitTakenRecords.toArriveOblRecords
     {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -534,7 +536,7 @@ private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
 (`send.una = send.max`, `send.next = send.una`, `send.buffer.len = 0`),
 `keep_alive_at = FAR`, `timers.idle = user_timeout_at`, `recv.fin = true`, and
 `le32 (sndState inc.agreed inc.proto).una (sndState inc.agreed inc.proto).nxt = true`. -/
-theorem timeWait_send_facts {M Bf Rn Rw Ow : Type}
+theorem timeWait_send_facts
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -665,7 +667,7 @@ theorem timeWait_send_facts {M Bf Rn Rw Ow : Type}
   exact ⟨huna_eq_max, hnxt_eq_una, hbuf_eq0, hka_far, hidle_eq, hrecv_fin, hsnd_le,
     hiss_lt_una, at', hfin_sent, hof_eq, hat_lt_una⟩
 
-theorem timeWait_send_clean {M Bf Rn Rw Ow : Type}
+theorem timeWait_send_clean
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}

@@ -57,8 +57,10 @@ structure QView where
   adviceOwed : Bool
   log : List (CallsEv Msg)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The view of a host state and its call log. -/
-def QView.ofTcp {M Bf Rn Rw Ow : Type} (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : QView :=
+def QView.ofTcp (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : QView :=
   ⟨s.deferred_at, s.reports_owed, s.advice_owed, l⟩
 
 /-- A row field a clause reads. -/
@@ -168,7 +170,7 @@ theorem QClause.keep {Bf Rn : Type} {H H' : QView} {i : Usize} {row row' : conn.
   exact c.frame (fun q hq => hrow q (hu.1 q hq)) (fun k hk => hhost k (hu.2 k hk)) h
 
 /-- The clauses of an occupied slot under `HostQueueInv`. -/
-theorem QClause.ofHostQueueInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem QClause.ofHostQueueInv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn}
     (h : HostQueueInv mem laws s l) (slot : SlotSome mem s i row) (c : QClause) :

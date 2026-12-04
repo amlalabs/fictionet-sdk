@@ -106,7 +106,9 @@ unconditionally, ruling out (3) completely so `arrive_lastAck_due_closed` holds
 without `TickDeferredReceipt` or any extra `controlOnly` premise.
 -/
 
-private theorem slot_row_eq {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem slot_row_eq
     {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
     {i : Usize} {a b : conn.Conn Bf Rn}
     (first : SlotSome mem s i a) (second : SlotSome mem s i b) : a = b := by
@@ -123,7 +125,7 @@ private theorem has_flag (flags flag : U8) :
 /-- A second `find_for` match after the selected `CLOSING` or `LAST-ACK` row
 closes is a listener at a different slot: any matching connection at an
 untouched slot would violate `RowsInv.unique_tcb`. -/
-theorem closing_next_listener {M Bf Rn Rw Ow : Type}
+theorem closing_next_listener
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -192,7 +194,7 @@ theorem closing_next_listener {M Bf Rn Rw Ow : Type}
 
 /-- A `CLOSING` or `LAST-ACK` row bypasses header prediction (`take_with_ce`
 enters `take_general` after releasing the row borrow). -/
-theorem closing_public_take_general {M Bf Rn Rw Ow : Type}
+theorem closing_public_take_general
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -252,7 +254,7 @@ theorem closing_public_take_general {M Bf Rn Rw Ow : Type}
 incarnation satisfies `TimerCloseCond ... .r2Timeout` (including a `CLOSING` row
 whose deferred first send reached R2) is `controlOnly` on the pre-arrival log,
 using the exact `earliestRtoPosition` origin witnessed inside `TimerCloseCond`. -/
-theorem closing_due_controlOnly_of_timerCloseCond {M Bf Rn Rw Ow : Type}
+theorem closing_due_controlOnly_of_timerCloseCond
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -283,7 +285,7 @@ theorem closing_due_controlOnly_of_timerCloseCond {M Bf Rn Rw Ow : Type}
   exact .inl (by rw [origin]; rfl)
 
 /-- `R2RetryMatches` depends on `l` only through `toHostLog l`. -/
-theorem r2RetryMatches_of_same_host {M Bf Rn Rw Ow : Type}
+theorem r2RetryMatches_of_same_host
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {l l' : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {now : U64}
     (same : toHostLog l' = toHostLog l)
@@ -304,7 +306,7 @@ theorem r2RetryMatches_of_same_host {M Bf Rn Rw Ow : Type}
 selected `CLOSING` or `LAST-ACK` row: either another slot holds a matching
 listener, or `find_for` returns `none` and `take_general` continues on the
 closed-port path (`restart`, `receiveReset`, or `untaken`). -/
-theorem closing_after_closing_tick_lookup {M Bf Rn Rw Ow : Type}
+theorem closing_after_closing_tick_lookup
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -396,7 +398,7 @@ theorem closing_after_closing_tick_lookup {M Bf Rn Rw Ow : Type}
 `LAST-ACK` arrival whose `tick_row_for_take` closed slot `i`, covering all
 second-lookup listener arms and all closed-port arms (`Untaken`, `<RST>` drop,
 and queued `<RST>`). -/
-theorem finish_closing_after_closing_tick {M Bf Rn Rw Ow : Type}
+theorem finish_closing_after_closing_tick
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -666,7 +668,7 @@ theorem finish_closing_after_closing_tick {M Bf Rn Rw Ow : Type}
 
 /-- On any related `CLOSING` or `LAST-ACK` slot, `Tcp.tick_row_for_take`
 returns `ok (closed, after)`. -/
-theorem closing_tick_for_take_exists {M Bf Rn Rw Ow : Type}
+theorem closing_tick_for_take_exists
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -711,7 +713,7 @@ theorem closing_tick_for_take_exists {M Bf Rn Rw Ow : Type}
 
 /-- Two hosts holding the same `CLOSING` or `LAST-ACK` row at slot `i` agree on
 whether `Tcp.tick_row_for_take` closes slot `i` at `eff`. -/
-theorem closing_tick_closed_same {M Bf Rn Rw Ow : Type}
+theorem closing_tick_closed_same
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s₁ s₂ after₁ after₂ : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

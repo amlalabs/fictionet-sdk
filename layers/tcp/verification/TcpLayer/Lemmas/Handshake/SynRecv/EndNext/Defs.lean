@@ -69,8 +69,10 @@ def SlotWf {Bf Rn : Type} {M Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) : Prop :=
   RowSlotWf laws config last l nm row
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- `RowsInv.slot_wf` read at one slot is `SlotWf` of that slot. -/
-theorem slotWf_of_rowsInv {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem slotWf_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hRows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
@@ -83,7 +85,7 @@ arrival `x` and starts the next log `d` reads: the row and its log before,
 the arrival, the ended log and the next one, the host state after (`s'`), and
 the row after (`row'`, LISTEN or TIME-WAIT) with the invariant's facts about
 its slot read against `d`. -/
-structure EndNextStep {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (s s' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (now : U64) (at_ : Usize) (row row' : conn.Conn Bf Rn)

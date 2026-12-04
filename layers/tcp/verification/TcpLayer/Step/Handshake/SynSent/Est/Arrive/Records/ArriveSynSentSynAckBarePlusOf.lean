@@ -46,9 +46,11 @@ namespace TcpLayerTopHandshakeSynSentEstArriveRecords
 
 open TcpLayerTopDataHostBurst TcpLayerTopDataGeneralProcEvs TcpLayerTopDataRelOnTime
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The same over the carried relation: every state the arrival relates is reached by
 a records step from the witness, whose records carry to it. -/
-theorem arriveOblPlus_of_records_at {M Bf Rn Rw Ow : Type}
+theorem arriveOblPlus_of_records_at
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
@@ -70,9 +72,11 @@ end TcpLayerTopHandshakeSynSentEstArriveRecords
 
 namespace TcpLayerTopHandshakeSynSentEstArrive
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **The bare `<SYN,ACK>` arrival, carried.** `arrive_synSent_synAck_bare_records_of` at
 the carried relation's witness, its records step carrying the relation. -/
-theorem arrive_synSent_synAck_bare_plus_of {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_synAck_bare_plus_of
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

@@ -112,10 +112,12 @@ namespace TcpLayerTopHandshakeSynSentPlusJoin
 
 /-! ## Section 3: Quiet unsent `SYN-SENT` arms -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Full-reset-ring (`s.owed_len = cap`) refusal for a bare `<SYN>` leaving effective
 send MSS `0` on a quiet `SYN-SENT` row, parameterized by `controlOnly`, over the carried
 relation (the row's clock moves, `RowBumpAt`). -/
-theorem arrive_synSent_zeroMss_bare_full_reset_of_controlOnly {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_zeroMss_bare_full_reset_of_controlOnly
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -305,7 +307,7 @@ theorem arrive_synSent_zeroMss_bare_full_reset_of_controlOnly {M Bf Rn Rw Ow : T
       selected, rowLe, fun j other => (update.other j other).trans (startRows j), update.at_row⟩,
     timing, onTime⟩⟩
 
-private theorem arrive_synSent_unsent_quiet_plus {M Bf Rn Rw Ow : Type}
+private theorem arrive_synSent_unsent_quiet_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -401,7 +403,7 @@ private theorem arrive_synSent_unsent_quiet_plus {M Bf Rn Rw Ow : Type}
       (arrive_synSent_unsent_quiet_taken_of_room H room addresses network datagram decode
         syns admitted find selected state notSent quiet)
 
-private theorem arrive_synSent_unsent_due_plus {M Bf Rn Rw Ow : Type}
+private theorem arrive_synSent_unsent_due_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -920,7 +922,7 @@ private theorem arrive_synSent_unsent_due_plus {M Bf Rn Rw Ow : Type}
 
 /-- **Full unsent `SYN-SENT` arrival dispatcher (`send.max ≤ send.iss`) over
 `TcpTopInvPlus`,** covering both due-timer and quiet unsent `SYN-SENT` rows. -/
-theorem arrive_synSent_unsent_plus {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_unsent_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -960,7 +962,7 @@ theorem arrive_synSent_unsent_plus {M Bf Rn Rw Ow : Type}
 
 /-- **`SynSentRemainder` over the carried relation,** with the unsent slice discharged by
 `arrive_synSent_unsent_plus`. -/
-theorem synSentRemainder_plus {M Bf Rn Rw Ow : Type}
+theorem synSentRemainder_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -1012,7 +1014,7 @@ theorem synSentRemainder_plus {M Bf Rn Rw Ow : Type}
 /-- **The connected SYN-SENT arrival over the carried relation**
 (`ConnectedHandshakeArrival ... .SynSent` unfolded), with both sent and unsent `SYN-SENT`
 slices discharged unconditionally. -/
-theorem connected_synSent_plus {M Bf Rn Rw Ow : Type}
+theorem connected_synSent_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

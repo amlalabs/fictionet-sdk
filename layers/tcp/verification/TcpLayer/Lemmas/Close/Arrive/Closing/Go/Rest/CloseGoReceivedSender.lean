@@ -481,6 +481,8 @@ section ProcRow
 
 /-! ## `ProcRowOk` of the processed row -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- **The rows of `slot_wf` the ACK stage keeps** for the processed CLOSING or
 LAST-ACK row: the send buffer and its capacity, the SACK table's capacity, the
 delayed-ACK delay, the challenge count, SND.UNA =< SND.NXT =< SND.MAX, the
@@ -488,7 +490,7 @@ largest peer window, the RTT estimator, the cached checksum and segment
 length, the congestion variables and the SACK scoreboard, from the ACK stage
 (`TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec`)
 and the receive tail (`TcpLayerTopCloseArriveClosingGoTail.close_tail_keep`). -/
-theorem close_go_slot_rows {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem close_go_slot_rows {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
@@ -611,7 +613,7 @@ row**: the ACK stage takes SND.WND from the segment (at most 65535 scaled by at
 most 14), keeps it, or shrinks it by the octets the ACK covers (RFC 9293
 section 3.10.7.4, fifth check: "If SND.UNA =< SEG.ACK =< SND.NXT, the send
 window should be updated"). -/
-theorem close_go_window {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem close_go_window {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
@@ -687,7 +689,7 @@ theorem close_go_window {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
 
 /-- `snd_shift_now` on a CLOSING or LAST-ACK row: the log is synchronized, so
 it has our SYN and the peer's. -/
-theorem close_shift {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem close_shift {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
     {inc : Inc Msg}
@@ -717,7 +719,7 @@ has its retransmission timer running or the clock past the RTO (`DueInv.unacked_
 the log's earliest outstanding octet is SND.UNA (`snd_sync`, SND.MAX past ISS by
 `iss_lt_max_of_slot`, the flight below 2^32). The `hold` premise of
 `TcpLayerTopCloseArriveClosingGoTiming.closeWait_go_rto_armed`. -/
-theorem close_go_old_rto {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem close_go_old_rto {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}

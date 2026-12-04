@@ -57,9 +57,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopEmitSendCtx
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The facts in hand when a row's segment goes out: the hypotheses of
 `rowEmitStepResidual_of_minimal`, without the residual step itself. -/
-structure EmitSendCtx {M Bf Rn Rw Ow : Type}
+structure EmitSendCtx
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     (s' s'' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))

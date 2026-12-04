@@ -384,10 +384,12 @@ theorem recvOk_synAck_rttm (net : Network) (cfg : LocalConfig) (a : Agreed) (p :
       ite_eq_left hsyn]
     exact Or.inl hact
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- The facts of the SYN-SENT row the arrival reads, against its record's last
 log, at every witness with its records: `SynSentFacts`, the SACK scoreboard
 and the further row facts `R`. -/
-def SynSentFactsAt {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentFactsAt (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (R : conn.Conn Bf Rn → Inc Msg → Prop) : Prop :=
   ∀ {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -417,7 +419,7 @@ agrees them (RFC 7323 section 3.2). Given the row facts `R`, the native row
 the native RTT sample (`synAckSample`, RFC 7323 section 4.1), the row's
 timestamp offset the configuration gives the connection (`RowsInv`'s
 `ts_offset_sync`), and the log's ports through the arrival. -/
-def SynAckBareReact {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynAckBareReact (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (R : conn.Conn Bf Rn → Inc Msg → Prop) : Prop :=
   ∀ {l : List (CallsEv Msg)} {nm : Nat} {c after : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -503,7 +505,7 @@ def SynAckReactOk : Prop :=
 set and acceptable (`SND.UNA < SEG.ACK =< SND.NXT`), no RST, a SYN, a
 nonzero effective send MSS, and no URG, text or FIN (RFC 9293 section
 3.10.7.3). -/
-def SynSentSynAckBareGuard {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentSynAckBareGuard (mem : memory.Memory M Bf Rn Rw Ow)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8) :
     Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧

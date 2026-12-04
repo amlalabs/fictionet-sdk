@@ -149,7 +149,9 @@ def SynSentReplyResetGuard {Bf Rn : Type} (row : conn.Conn Bf Rn)
   (∀ ack, seq.lift_seq row.send.una wireAck = ok ack →
     ((ack <= row.send.iss) || (ack > row.send.max)) = true)
 
-def SynSentQuietOutcome {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+def SynSentQuietOutcome {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn)
     (flags : U8) (wireAck : U32) (action : RxAction) : Prop :=
   match action with
@@ -162,7 +164,7 @@ def SynSentQuietOutcome {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw O
 /-- Named: a SYN-SENT row whose SYN was sent has no Timestamps in use (OPEN sets
 `agreed.stamps` off; only the SYN,ACK that agrees them takes the row out of SYN-SENT), so its
 reset carries TSval 0 (RFC 7323 section 3.2: no Timestamps before both SYNs carry them). -/
-def SynSentStampsOff {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentStampsOff (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) : Prop :=
   ∀ {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn},
@@ -244,7 +246,7 @@ theorem activeOpen_of_openCall_not_listens {Message : Type}
 
 /-- The native nonprocessing SYN-SENT branches work on the actual folded
 receive base as well as the direct CE route, given `row.agreed.stamps = .Off` directly. -/
-theorem arrive_synSent_quiet_nonProcess_of_stampsOff {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_quiet_nonProcess_of_stampsOff
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -697,7 +699,7 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff {M Bf Rn Rw Ow : Type}
     rw [clock] at related atTime onTime
     exact ⟨at_, after, _, take, related, atTime, onTime⟩
 
-theorem arrive_synSent_quiet_of_stampsOff {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_quiet_of_stampsOff
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -718,7 +720,7 @@ theorem arrive_synSent_quiet_of_stampsOff {M Bf Rn Rw Ow : Type}
   exact arrive_synSent_quiet_nonProcess_of_stampsOff rel target state (.inl sent) quiet controls stampsOff
 
 /-- True when the quiet SYN-SENT row has a checked native arrival branch. -/
-def QuietSynSentNonProcess {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+def QuietSynSentNonProcess {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (time : Nat) (row : conn.Conn Bf Rn)
     (flags : U8) (wireAck : U32) : Prop :=
   row.send.iss.val < row.send.max.val ∧
@@ -726,7 +728,7 @@ def QuietSynSentNonProcess {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   ∃ action, SynSentQuietOutcome laws s row flags wireAck action
 
 /-- The native quiet SYN-SENT branch that requires a reset slot. -/
-def QuietSynSentFullReset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+def QuietSynSentFullReset {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
     (time : Nat) (row : conn.Conn Bf Rn) (flags : U8) (wireAck : U32) : Prop :=
   s.owed_len.val = ((owedLaw laws).view s.owed).length ∧

@@ -41,10 +41,12 @@ namespace TcpLayerTopHandshakeArriveBase
 
 /-! ## Transport datagram setup aligned with `tcpReading.below` -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- Unpack any incoming `Upward (.Transport proto dg)` into its translated
 `src`, `dst`, `net`, `bytes`, `syns`, `ce`, and the exact `TcpProtoSpec.SegmentIn`
 matching `tcpReading.below`. -/
-theorem arrive_transport_setup {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem arrive_transport_setup (mem : memory.Memory M Bf Rn Rw Ow)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (h : List LayerEv) :
     ∃ (srcA dstA : fictionet_core.addresses.Address)
       (net : fictionet_proto_tcp.segment.Network)
@@ -207,7 +209,7 @@ private theorem be32_layer_spec (bytes : Slice U8) (at' : Usize) (hlt : at'.val 
 /-- Whenever `bytes` has a valid header length `≥ 20` and its TCP flags byte
 (at offset 13) has the `SYN` bit (`0x02`) set, `Tcp.take` cannot take the
 pure-ACK fast path and reduces directly to `Tcp.take_general ... false now`. -/
-private theorem take_falls_to_general_of_syn {M Bf Rn Rw Ow : Type}
+private theorem take_falls_to_general_of_syn
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (now : U64)
     (hsyn : ∀ (h20 : 20 ≤ bytes.val.length), (bytes.val[13]'(by omega)).val &&& 2 ≠ 0) :
@@ -316,7 +318,7 @@ private theorem take_falls_to_general_of_syn {M Bf Rn Rw Ow : Type}
 /-- `ArriveObl` for any `Upward (.Transport proto dg)` whose decoded segment is
 discarded by `syn_ignored = ok true`. Works for ANY `s` (even with `Established`
 rows) because `SYN = true` prevents `Tcp.take` from entering the fast path! -/
-theorem arrive_transport_ignored {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_ignored {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -496,7 +498,9 @@ end TcpLayerTopHandshakeArriveBase
 
 namespace TcpLayerTopCloseArriveUntaken
 
-theorem takes_arrive_of_take_with_ce {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type}
+
+theorem takes_arrive_of_take_with_ce
     (mem : memory.Memory M Bf Rn Rw Ow) (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}

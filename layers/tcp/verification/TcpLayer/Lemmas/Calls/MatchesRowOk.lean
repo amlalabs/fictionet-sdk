@@ -536,7 +536,9 @@ theorem words16_take12_mod (l : List U8) (h : 32 ≤ l.length) :
   rw [list_drop20_take12 l h]
   simp only [Wire.words16, List.sum_cons, List.sum_nil, Nat.add_zero, Nat.add_assoc]
 
-private theorem settle_listen_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type}
+
+private theorem settle_listen_owed {mem : memory.Memory M Bf Rn Rw Ow}
     (s s1 : Tcp M Bf Rn Rw Ow) (idx : Usize) (b : Bool)
     (h : Tcp.settle_listen mem s idx = ok (b, s1)) :
     s1.owed = s.owed ∧ s1.owed_len = s.owed_len := by
@@ -556,7 +558,7 @@ private theorem settle_listen_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M
         have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ⟨rfl, rfl⟩
     · have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ⟨rfl, rfl⟩
 
-theorem tick_row_for_take_owed {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+theorem tick_row_for_take_owed {mem : memory.Memory M Bf Rn Rw Ow}
     (s s1 : Tcp M Bf Rn Rw Ow) (idx : Usize) (now : U64) (b : Bool)
     (h : Tcp.tick_row_for_take mem s idx now = ok (b, s1)) :
     s1.owed = s.owed ∧ s1.owed_len = s.owed_len := by

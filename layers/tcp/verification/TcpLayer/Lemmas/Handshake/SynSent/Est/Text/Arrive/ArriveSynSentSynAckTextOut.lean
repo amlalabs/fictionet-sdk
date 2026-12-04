@@ -46,6 +46,8 @@ namespace TcpLayerTopHandshakeSynSentEstTextArrive
 open TcpLayerTopHandshakeSynSentEstArrive (SynSentFacts SynSentFactsOk SynAckReactOk congOf
   withSample synAckSample synAck_tsOkNow synAck_rttmOk recvOk_synAck_rttm)
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A quiet SYN-SENT row whose SYN was sent takes a `<SYN,ACK>` that
 acknowledges it and carries text, no URG, and no FIN or a FIN at or past the
 window our SYN offered (the FIN is then outside it and not taken) (RFC 9293 section
@@ -53,7 +55,7 @@ window our SYN offered (the FIN is then outside it and not taken) (RFC 9293 sect
 check): the row moves to ESTABLISHED with the text queued and no reply, and
 the record's log takes the processed arrival and its reactions. `facts`,
 `react`, `synw` and `procRow` are the named inputs. -/
-theorem arrive_synSent_synAck_textOut {M Bf Rn Rw Ow : Type}
+theorem arrive_synSent_synAck_textOut
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

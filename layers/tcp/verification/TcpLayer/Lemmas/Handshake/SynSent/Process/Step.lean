@@ -172,9 +172,11 @@ theorem reset_for_noAck_exists (sg : arrive.Seg)
 
 /-! ## The host's quiet front for a SYN-SENT row -/
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-- A SYN with no RST and an acceptable ACK (when it has one) owes no reset
 from `row_would_owe_reset` on a SYN-SENT row. -/
-private theorem no_reset_of_process {M Bf Rn Rw Ow : Type}
+private theorem no_reset_of_process
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (i : Usize)
     (row : conn.Conn Bf Rn) (sg : arrive.Seg)
     (read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows i = ok (some row))
@@ -204,7 +206,7 @@ private theorem reached_false {Bf Rn : Type} {row : conn.Conn Bf Rn} {clock : U6
 
 /-- A SYN the SYN-SENT row processes: the host's `take_general` writes the
 row `arrive_syn_sent` returns, with no reply. -/
-theorem take_general_synSent_process {M Bf Rn Rw Ow : Type}
+theorem take_general_synSent_process
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
@@ -270,7 +272,7 @@ theorem take_general_synSent_process {M Bf Rn Rw Ow : Type}
 #print axioms take_general_synSent_process
 
 /-- The reset ring after one queued reset: what `owe_with_ts_spec` gives. -/
-def QueuedReset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+def QueuedReset {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s after : Tcp M Bf Rn Rw Ow) (item : Owed) : Prop :=
   ((owedLaw laws).view after.owed).length = ((owedLaw laws).view s.owed).length ∧
   after.owed_len.val = s.owed_len.val + 1 ∧
@@ -286,7 +288,7 @@ def QueuedReset {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 ring: the row keeps all but its clock and `owes`, and
 `<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>` is queued with the row's TOS and
 hop limit and the segment's timestamp echo. -/
-theorem take_general_synSent_zeroMss_bare {M Bf Rn Rw Ow : Type}
+theorem take_general_synSent_zeroMss_bare
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
@@ -418,7 +420,7 @@ theorem take_general_synSent_zeroMss_bare {M Bf Rn Rw Ow : Type}
 in the reset ring: the row is reset (`arrive.Conn.reset`, reported) and
 `<SEQ=SEG.ACK><CTL=RST>` is queued with the reset row's marks and the
 segment's timestamp echo. -/
-theorem take_general_synSent_zeroMss_synAck {M Bf Rn Rw Ow : Type}
+theorem take_general_synSent_zeroMss_synAck
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (ce : Bool) (now : U64)
