@@ -2,8 +2,8 @@ import FictionetStack
 import Link.Facts.Core
 import Link.Facts.NdHost
 import Ip.Facts.ProtoSpec
-import IpLayerDropTo
-import IpLayerPrepare
+import IpLayer.Step.DropTo
+import IpLayer.Step.Prepare
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick

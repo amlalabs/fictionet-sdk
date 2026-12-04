@@ -2,8 +2,8 @@ import RfcFormTcpInPlace
 import LayerJoin
 import FictionetLayerLink
 import RfcFormLinkReading
-import IpLayerTop
-import IpLayerPads
+import IpLayer.Top.Rfc
+import IpLayer.Top.Pads
 import UdpLayer.Top.CallForm
 import TcpLayer.Top.CallForm.OwedEncodes
 import TcpLayer.Top.CallForm.PseudoHeaderOnesSumSwap

@@ -1,0 +1,8 @@
+import IpLayer.Top.Rfc
+
+/-! # The IP layer's proofs
+
+The top theorem, `IpLayerTop.ip_meets_rfc`: the translated `Ip` meets
+`rfc/ip`'s `Whole.whole` in the call form. The proofs are under `IpLayer/`, in
+the six directories `Record/`, `Effect/`, `Inv/`, `Lemmas/`, `Step/` and
+`Top/`. -/

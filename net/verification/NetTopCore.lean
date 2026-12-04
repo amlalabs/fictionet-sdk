@@ -7,8 +7,8 @@ import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
 import LinkLayer.Inv.State.Ring
-import IpLayerPads
-import IpLayerTop
+import IpLayer.Top.Pads
+import IpLayer.Top.Rfc
 import UdpLayer.Top.CallForm
 import TcpLayer.Top.CallForm.OwedEncodes
 import TcpLayer.Top.CallForm.PseudoHeaderOnesSumSwap

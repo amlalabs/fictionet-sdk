@@ -316,14 +316,8 @@ input_file engineHttp1AcceptancePins where
 
 @[default_target] lean_lib layerIp where
   srcDir := "layers/ip/verification"
-  roots := #[`IpLayerReassemble, `IpLayerPads, `IpLayerWire, `IpLayerRuns, `IpLayerSound,
-    `IpLayerPmtu, `IpLayerHost, `IpLayerAnyIpOff, `IpLayerQueue, `IpLayerReroute, `IpLayerDropTo,
-    `IpLayerSend, `IpLayerRedirect, `IpLayerV4Base, `IpLayerV4Route, `IpLayerV4Echo,
-    `IpLayerV4Deliver, `IpLayerV4Refused, `IpLayerV4Timeout, `IpLayerV4Reasm, `IpLayerV4EndSlot,
-    `IpLayerV4Arrive, `IpLayerV4, `IpLayerV6Base, `IpLayerFrontFitting, `IpLayerV6Field,
-    `IpLayerV6Send, `IpLayerV6TooBig, `IpLayerV6Icmp, `IpLayerV6Reasm, `IpLayerV6EndSlot,
-    `IpLayerV6, `IpLayerRoutes, `IpLayerMulticast, `IpLayerExpire, `IpLayerPrepare, `IpLayerBuild,
-    `IpLayerTop, `IpLayerIcmpExt]
+  roots := #[`IpLayer]
+  globs := #[.andSubmodules `IpLayer]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file layerIpAcceptancePins where
