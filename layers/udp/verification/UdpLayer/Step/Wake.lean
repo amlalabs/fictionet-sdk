@@ -1,0 +1,126 @@
+import UdpLayer.Lemmas.Sim.Deferred
+
+/-! # Wake
+
+`wake_sim`: `Layer.wake` always returns in a `Sim` state: `U64.MAX` exactly
+when no sends are queued, and `U64.MAX - 1` when every non-empty send queue
+is deferred. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpQueue
+open Machines Machines.Calls
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace UdpLayerSim
+
+/-- `Layer.wake` always returns in any `Sim` state, returns `U64.MAX` iff no
+sends are queued (`q.sending = []`), and returns `U64.MAX - 1` when all
+non-empty send queues are deferred. -/
+theorem wake_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
+    (hRows : RowsOk rowsI) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
+    {n : Usize} (hs : Sim refM refP rowsI refA BOOT c s q ups n) :
+    ∃ w : U64,
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+        ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ s = ok w ∧
+      (q.sending = [] ↔ w = core.num.U64.MAX) ∧
+      ((∀ i sock, i.val < n.val → rowsI.row s.rows i = ok (some sock) →
+          sock.tx.len = 0#usize ∨ (s.deferred_at ≠ core.num.U64.MAX ∧ sock.deferred = true)) →
+        w ≠ core.num.U64.MAX →
+        w.val = U64.max - 1 ∧ s.deferred_at ≠ core.num.U64.MAX ∧
+          ∃ i sock, i.val < n.val ∧ rowsI.row s.rows i = ok (some sock) ∧ sock.tx.len ≠ 0#usize) := by
+  have hrow : ∀ i, ∃ o, rowsI.row s.rows i = ok o := fun i => by
+    obtain ⟨o, _, h, _⟩ := hRows.1.1 s.rows i; exact ⟨o, h⟩
+  have hnil_of_all0 : (∀ i sock, i.val < n.val → rowsI.row s.rows i = ok (some sock) →
+      sock.tx.len = 0#usize) → q.sending = [] := by
+    intro hall0
+    obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
+    have hflat : (List.range n.val).flatMap g = [] := by
+      rw [List.flatMap_eq_nil_iff]
+      intro j hj
+      rw [List.mem_range] at hj
+      have hjb : j < 2 ^ UScalarTy.Usize.numBits := by have := n.hBounds; scalar_tac
+      let ji : Usize := UScalar.ofNatCore j hjb
+      have hjv : ji.val = j := UScalar.ofNatCore_val_eq hjb
+      obtain ⟨o, ho⟩ := hrow ji
+      rcases o with _ | sock
+      · have := (hgn ji (by omega) ho).1; rwa [hjv] at this
+      · have htx0 := hall0 ji sock (by omega) ho
+        obtain ⟨es, met, pay, hv, -, hfa⟩ := (hg ji sock (by omega) ho).tx
+        have hes0 : es = [] := List.eq_nil_of_length_eq_zero (by have := hv.len; rw [htx0] at this; simpa using this.symm)
+        subst hes0
+        rw [List.forall₂_nil_left_iff] at hfa
+        rwa [hjv] at hfa
+    rw [hflat] at hperm
+    exact List.perm_nil.1 hperm.symm
+  have hall0_of_nil : q.sending = [] → ∀ i sock, i.val < n.val → rowsI.row s.rows i = ok (some sock) →
+      sock.tx.len = 0#usize := by
+    intro hnil i sock hi hsock
+    obtain ⟨g, hg, _, hperm⟩ := hs.rows
+    obtain ⟨es0, met, pay, hv, hfa⟩ := (hg i sock hi hsock).tx
+    have hge : g i.val = [] := by
+      have hfl : (List.range n.val).flatMap g = [] := by rw [hnil] at hperm; exact List.Perm.eq_nil hperm
+      exact List.flatMap_eq_nil_iff.mp hfl i.val (List.mem_range.mpr hi)
+    have hes_nil : es0 = [] := by
+      cases es0 with
+      | nil => rfl
+      | cons _ _ => rw [hge] at hfa; cases hfa.2
+    exact UScalar.eq_of_val_eq (by rw [hv.len, hes_nil]; rfl)
+  by_cases hdef : s.deferred_at = core.num.U64.MAX
+  · set a0 : Usize := if s.turn < n then s.turn else 0#usize with ha0
+    obtain ⟨r, hr, hm⟩ := next_sender_loop_spec (X := X) refM mutM refP mutP rowsI refA BOOT s.rows n a0.val
+      hrow n.val a0 0#usize (by simp) (by simp) (fun h => by
+        simp only [show (0#usize).val = 0 from rfl, Nat.add_zero]
+        rw [Nat.mod_eq_of_lt]
+        rw [ha0]; split
+        · scalar_tac
+        · simp only [show (0#usize).val = 0 from rfl]; simpa using h)
+    have hns : Udp.next_sender ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ s = ok r := by
+      unfold Udp.next_sender
+      simp only [hs.count, bind_ok]
+      rw [show (if s.turn < n then ok s.turn else ok 0#usize : Result Usize) = ok a0 by
+        rw [ha0]; split <;> rfl, bind_ok, hr]
+    cases r with
+    | none =>
+      have hall0 : ∀ i sock, i.val < n.val → rowsI.row s.rows i = ok (some sock) →
+          sock.tx.len = 0#usize := by
+        intro i sock hi hsi
+        obtain ⟨k, hk, hkv⟩ := reach a0.val n.val i.val hi
+        exact hm k (by simp) hk i hkv.symm sock hsi
+      refine ⟨core.num.U64.MAX, by
+          unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+          simp [hdef, hns],
+        ⟨fun _ => rfl, fun _ => hnil_of_all0 hall0⟩,
+        fun _ hne => absurd rfl hne⟩
+    | some at' =>
+      obtain ⟨hatn, sock, hsock, hne⟩ := hm
+      refine ⟨0#u64, by
+          unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+          simp [hdef, hns],
+        ⟨fun hnil => absurd (hall0_of_nil hnil at' sock hatn hsock) hne,
+         fun h0 => absurd h0 (by decide)⟩,
+        fun hall _ => by
+          rcases hall at' sock hatn hsock with h0 | ⟨hdne, -⟩
+          · exact absurd h0 hne
+          · exact absurd hdef hdne⟩
+  · obtain ⟨w, hw, h1, h2, h3⟩ := wake_deferred_loop_spec (X := X) refM mutM refP mutP rowsI refA BOOT
+      s.rows n hrow n.val 0#usize false (by simp) (by simp)
+    have hwd : Udp.wake_deferred ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ s = ok w := by
+      unfold Udp.wake_deferred; simp [hs.count, hw]
+    refine ⟨w, by
+        unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+        simp [hdef, hwd],
+      ⟨fun hnil => h2 (fun i sock _ hi hsi => hall0_of_nil hnil i sock hi hsi) rfl,
+       fun hwm => hnil_of_all0 (fun i sock hi hsi => (h1 hwm).2 i sock (by simp) hi hsi)⟩,
+      fun hall hne => ?_⟩
+    have hwval : w.val = U64.max - 1 :=
+      h3 (fun i sock _ hi hsi => (hall i sock hi hsi).imp id And.right) hne
+    have hex : ∃ i sock, i.val < n.val ∧ rowsI.row s.rows i = ok (some sock) ∧ sock.tx.len ≠ 0#usize := by
+      by_contra hno
+      push Not at hno
+      exact hne (h2 (fun i sock _ hi hsi => hno i sock hi hsi) rfl)
+    exact ⟨hwval, hdef, hex⟩
+
+end UdpLayerSim

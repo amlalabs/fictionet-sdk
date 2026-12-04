@@ -1,0 +1,202 @@
+import UdpLayer.Lemmas.Sim.New
+
+/-! # `Udp::new` starts in `Sim`
+
+`new_sim`: any layer `Udp.new mem config host arenas = ok (some s₀)` builds over
+lawful storage satisfies `CfgOk` and `Sim` for the configuration `c` read from
+`(config, host, arenas)` alone. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpQueue
+open Machines Machines.Calls
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace UdpLayerSim
+
+/-- Any layer constructed by `Udp.new mem config host arenas = ok (some s₀)`
+over lawful storage satisfies `CfgOk` and the initial simulation invariant `Sim`
+for `c` determined purely from `(config, host, arenas)` (never naming `s₀`). -/
+theorem new_sim {X M P R AD : Type}
+    (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
+    (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
+    (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
+    (hRows : RowsOk rowsI)
+    (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD)
+    (s₀ : Udp X M P R AD) {b : Bootstrap} (hBOOT : BOOT = ok b)
+    (hnew : Udp.new (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) config host arenas =
+      ok (some s₀)) :
+    let ad := Udp.Host.readOr (refA.as_ref arenas.addresses) memory.Addresses.NONE
+    let c : Cfg :=
+      ⟨Udp.Host.readOr (source4_of host.source4 ad) host.source4, host.source6, host.size4_max, host.size6_max,
+        config.payload_bytes.val, host.ephemeral_seed, Udp.Host.udpSlotCount rowsI arenas.rows, ad, b⟩
+    ∃ n, CfgOk c ∧
+      Sim refM refP rowsI refA BOOT c s₀ { host := { ports := [] }, sending := [], errors := [] } [] n := by
+  dsimp only
+  unfold Udp.new at hnew
+  split at hnew; · simp at hnew
+  rename_i hcfg_ok
+  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hcfg_ok
+  obtain ⟨hent_ne0, hpay_ge⟩ := hcfg_ok
+  have hent_pos : 0 < config.entries.val := by
+    by_contra h0
+    exact hent_ne0 (UScalar.eq_of_val_eq (by show config.entries.val = 0; omega))
+  have hmin_cap : Udp.Host.minReceiveBuffer false ≤ config.payload_bytes.val := by
+    have hnot : ¬ config.payload_bytes.val < MIN_RECEIVE_BUFFER.val := hpay_ge
+    have hmr : MIN_RECEIVE_BUFFER.val = 1452 := by unfold MIN_RECEIVE_BUFFER; rfl
+    have hspec : Udp.Host.minReceiveBuffer false = 1452 := rfl
+    omega
+  obtain ⟨g4, hg4, -⟩ := group4_spec host.source4
+  rw [hg4, bind_ok] at hnew
+  split at hnew; · simp at hnew
+  rename_i hg4_ok
+  have hs4_ok : host.source4 ≠ 0#u32 → group4 host.source4 = ok false := by
+    intro hne
+    rw [hg4]
+    cases g4 with
+    | false => rfl
+    | true =>
+      exfalso; apply hg4_ok
+      simp [hne]
+  obtain ⟨g6, hg6, -⟩ := group6_spec host.source6
+  rw [hg6, bind_ok] at hnew
+  split at hnew; · simp at hnew
+  rename_i hg6_ok
+  have hs6_ok : host.source6 ≠ 0#u128 → group6 host.source6 = ok false := by
+    intro hne
+    rw [hg6]
+    cases g6 with
+    | false => rfl
+    | true =>
+      exfalso; apply hg6_ok
+      simp [hne]
+  obtain ⟨ad, had, hnew⟩ := bind_eq_ok hnew
+  have hadOf : Udp.Host.readOr (refA.as_ref arenas.addresses) memory.Addresses.NONE = ad :=
+    Udp.Host.readOr_ok _ had
+  obtain ⟨i4, hi4, hi4a, hi4b⟩ := source4_of_spec host.source4 ad
+  have hs4Of : Udp.Host.readOr (source4_of host.source4 ad) host.source4 = i4 :=
+    Udp.Host.readOr_ok _ hi4
+  rw [hadOf, hs4Of]
+  set c : Cfg :=
+    ⟨i4, host.source6, host.size4_max, host.size6_max,
+      config.payload_bytes.val, host.ephemeral_seed, Udp.Host.udpSlotCount rowsI arenas.rows, ad, b⟩
+    with hcdef
+  obtain ⟨bg, hbg, hbgv⟩ := any_group_spec ad
+  rw [hbg, bind_ok] at hnew
+  cases bg with
+  | true => simp at hnew
+  | false =>
+  cases hany : ad.any_ip with
+  | true => simp [hany] at hnew
+  | false =>
+  simp only [Bool.false_eq_true, Bool.false_or, hany, ↓reduceIte] at hnew
+  have hi4ok : i4 ≠ 0#u32 → group4 i4 = ok false := by
+    intro hne
+    by_cases hh : host.source4 = 0#u32
+    · exact (hi4b hh).1 hne
+    · rw [hi4a hh]; exact hs4_ok hh
+  have hv4 : i4 = 0#u32 → ∀ x ∈ ad.v4.val, x = 0#u32 := by
+    intro h0 x hx
+    have hh : host.source4 = 0#u32 := by
+      by_contra hh; exact absurd (hi4a hh ▸ h0) hh
+    rcases (hi4b hh).2 h0 x hx with h | h
+    · exact h
+    · rw [(hbgv rfl).1 x hx, Result.ok.injEq] at h; cases h
+  have hcfgok : CfgOk c :=
+    ⟨hmin_cap, hi4ok, hs6_ok, fun x hx => ⟨(hbgv rfl).1 x hx, fun h0 => hv4 h0 x hx⟩, (hbgv rfl).2,
+      hany⟩
+  obtain ⟨need, hlay, hnew⟩ := bind_eq_ok hnew
+  have hneed_fields : need.entries = config.entries ∧ need.payload_bytes = config.payload_bytes := by
+    unfold memory.layout at hlay
+    obtain ⟨i, -, hlay⟩ := bind_eq_ok hlay
+    obtain ⟨i1, -, hlay⟩ := bind_eq_ok hlay
+    obtain ⟨i2, -, hlay⟩ := bind_eq_ok hlay
+    rw [Result.ok.injEq] at hlay
+    rw [← hlay]; exact ⟨rfl, rfl⟩
+  obtain ⟨n, hcnt, hnew⟩ := bind_eq_ok hnew
+  split at hnew; · simp at hnew
+  obtain ⟨b2, hqf, hnew⟩ := bind_eq_ok hnew
+  cases b2 with
+  | false => simp at hnew
+  | true =>
+    simp only [↓reduceIte] at hnew
+    obtain ⟨half, hhalf, hhalfv⟩ := ok_of_spec (Usize.div_spec (x := core.num.Usize.MAX) (y := 2#usize) (by decide))
+    have hhalf_le : half.val + half.val ≤ Usize.max := by
+      have h2 : (2#usize).val = 2 := rfl
+      have hm : (core.num.Usize.MAX).val = Usize.max := by scalar_tac
+      rw [hhalfv, h2, hm]; omega
+    unfold memory.queues_fit at hqf
+    rw [hhalf, bind_ok, hcnt, bind_ok] at hqf
+    have hfit := queues_fit_loop_spec refM refP rowsI arenas.rows need half n n.val 0#usize
+      (by simp) (by simp) hqf
+    obtain ⟨rows', hloop, hcnt', hslots', -, hpost⟩ :=
+      new_loop_spec (X := X) refM mutM refP mutP rowsI refA BOOT hRows n n.val 0#usize arenas.rows
+        (by simp) (by simp) hcnt
+    rw [hloop, bind_ok, had, bind_ok, hi4, bind_ok] at hnew
+    have mode : BootstrapMode.configured
+        (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) =
+        ok { mode := b, memory := () } := by
+      unfold BootstrapMode.configured
+      change (BOOT >>= _) = _
+      rw [hBOOT]
+      simp only [Bind.bind, bind_ok]
+    rw [mode, bind_ok, Result.ok.injEq, Option.some.injEq] at hnew
+    subst hnew
+    refine ⟨n, hcfgok, ?_⟩
+    refine ⟨⟨rfl, rfl, rfl, rfl, had, Or.inl rfl, hcfgok⟩, ⟨rfl, rfl⟩, hcnt', hslots', ?_, List.nodup_nil, ?_,
+      (fun _ h => by cases h), rfl, (by simp), ?_, (fun _ _ => rfl), ⟨hBOOT, ?_, ?_⟩, rfl⟩
+    · intro p
+      simp only [List.not_mem_nil, false_iff, not_exists, not_and]
+      intro i sock hi hsi hp0
+      have ⟨hpN, hpS⟩ := hpost i (by simp) hi
+      obtain ⟨o, -, hro, -⟩ := hRows.1.1 arenas.rows i
+      rcases o with _ | sock0
+      · rw [hpN hro] at hsi; simp at hsi
+      · rw [hpS sock0 hro, Result.ok.injEq, Option.some.injEq] at hsi
+        rw [← hsi] at hp0; exact absurd rfl hp0
+    · intro i _ si _ hi _ hsi _ hpi
+      have ⟨hpN, hpS⟩ := hpost i (by simp) hi
+      obtain ⟨o, -, hro, -⟩ := hRows.1.1 arenas.rows i
+      rcases o with _ | sock0
+      · rw [hpN hro] at hsi; simp at hsi
+      · rw [hpS sock0 hro, Result.ok.injEq, Option.some.injEq] at hsi
+        rw [← hsi] at hpi; exact absurd rfl hpi
+    · refine ⟨fun _ => [], fun i sock hi hsi => ?_, fun _ _ _ => ⟨rfl, rfl⟩, by simp⟩
+      have ⟨hpN, hpS⟩ := hpost i (by simp) hi
+      obtain ⟨o, -, hro, -⟩ := hRows.1.1 arenas.rows i
+      rcases o with _ | sock0
+      · rw [hpN hro] at hsi; simp at hsi
+      · rw [hpS sock0 hro, Result.ok.injEq, Option.some.injEq] at hsi
+        subst hsi
+        obtain ⟨rxm, rxp, txm, txp, hrxm, hrxp, htxm, htxp,
+          h1, h2, h3, h4, h5, h6, h7, h8⟩ := hfit i sock0 (by simp) hi hro
+        rw [hneed_fields.1] at h1 h3
+        rw [hneed_fields.2] at h5 h7
+        have hpay_pos : 0 < config.payload_bytes.val := by
+          have : Udp.Host.minReceiveBuffer false = 1452 := rfl
+          omega
+        refine ⟨by simp [handlePort],
+          ⟨[], rxm, rxp, ⟨hrxm, hrxp, by omega, by simp, by simp, by change 0 < rxm.length; omega,
+            fun _ hk => by simp at hk, by simp [UdpRing.Layout], by omega, by omega⟩,
+            h5, (fun _ h => by cases h), (fun _ => rfl), (fun h => absurd rfl h)⟩,
+          ⟨[], txm, txp, ⟨htxm, htxp, by omega, by simp, by simp, by change 0 < txm.length; omega,
+            fun _ hk => by simp at hk, by simp [UdpRing.Layout], by omega, by omega⟩,
+            h7, .nil⟩⟩
+    · intro p
+      simp only [List.not_mem_nil, false_iff, not_exists, not_and]
+      intro i sock hi hsi hp0
+      have ⟨hpN, hpS⟩ := hpost i (by simp) hi
+      obtain ⟨o, -, hro, -⟩ := hRows.1.1 arenas.rows i
+      rcases o with _ | sock0
+      · rw [hpN hro] at hsi; simp at hsi
+      · rw [hpS sock0 hro, Result.ok.injEq, Option.some.injEq] at hsi
+        rw [← hsi] at hp0; exact absurd rfl hp0
+    · intro i sock hi hsi hb
+      have ⟨hpN, hpS⟩ := hpost i (by simp) hi
+      obtain ⟨o, -, hro, -⟩ := hRows.1.1 arenas.rows i
+      rcases o with _ | sock0
+      · rw [hpN hro] at hsi; simp at hsi
+      · rw [hpS sock0 hro, Result.ok.injEq, Option.some.injEq] at hsi
+        rw [← hsi] at hb; cases hb
+
+end UdpLayerSim

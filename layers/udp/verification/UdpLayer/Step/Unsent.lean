@@ -1,0 +1,91 @@
+import UdpLayer.Lemmas.Sim.Emit
+import UdpLayer.Lemmas.Sim.Prepare
+
+/-! # Unsent keeps `Sim`
+
+`unsent_sim`: `Layer.unsent` drops the prepared datagram, records IP's SEND
+refusal for `pull`, logs `.send` (handing the SEND request down) followed by
+`.takeError` (taking IP's SEND error), and keeps `Sim`. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpQueue
+open Machines Machines.Calls
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace UdpLayerSim
+
+/-- `Layer.unsent` drops the prepared datagram, records IP's SEND refusal for
+`pull`, logs `.send` (handing the SEND request down) followed by `.takeError`
+(taking IP's SEND error), and preserves `Sim`. -/
+theorem unsent_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
+    (hRows : RowsOk rowsI) {c : Cfg} {s1 : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
+    {n : Usize} {hd : fictionet_core.layer.Header Rd}
+    (hs : Sim refM refP rowsI refA BOOT c s1 q ups n) (hready : Ready refM refP rowsI refA BOOT s1 n hd)
+    (now : U64) (f : Nr)
+    (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c) :
+    ∃ s2 es q2,
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
+        ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ s1 now f = ok s2 ∧
+      RunSteps facts q es q2 ∧
+      es.flatMap Udp.Host.Ev.below = [belowOf (.never f)] ∧
+      es.flatMap Udp.Host.Ev.above = [] ∧
+      es.flatMap Udp.Host.Ev.up = [] ∧
+      List.Forall₂ downRel [.request hd.requested] (es.flatMap Udp.Host.Ev.down) ∧
+      Sim refM refP rowsI refA BOOT c s2 q2 ups n ∧
+      q2.sending.length < q.sending.length := by
+  obtain ⟨hse, at', sock, met, pay, m, rest, addrR, initializing, hch, hatn, hsock, hv, hfam, hadd, hrq,
+    -, hcase⟩ := hready
+  obtain ⟨hs4, hs6, hz4, hz6, hsA, hsU⟩ := hs.config
+  have herrs0 : q.errors = [] := by rw [hs.errs, hse]
+  obtain ⟨o', back, hr', hrm⟩ := hRows.1.1 s1.rows at'
+  rw [hsock, Result.ok.injEq] at hr'; subst hr'
+  obtain ⟨q', hpop, hv'⟩ := pop_view refM mutM refP mutP hv
+  obtain ⟨t1, ht1, -⟩ := ok_of_spec (Usize.add_spec (x := at') (y := 1#usize) (by
+    have := n.hBounds; scalar_tac))
+  obtain ⟨req, rep, pre, post, hsendOf, hsplit, hsim2⟩ :=
+    sim_tx_pop refM refP rowsI refA BOOT hRows hs hatn hsock hrm hv hv' t1 core.num.Usize.MAX
+      (some f) at' (q.host.sent + 1) [ipSendRefusalOf f] rfl (by simp) (Or.inr (ne_unfit hatn))
+  have hfit : m.offset.val + m.len.val ≤ pay.length :=
+    UdpRing.layout_bounds hv.layout (UdpQueue.run m) (List.mem_map.2 ⟨m, List.mem_cons_self, rfl⟩)
+  have hcase' : (initializing = false ∧ (unspecOf m.entry && acquiringOf c.boot) = false ∧
+        resolved m.local c.s4 c.s6 = ok addrR) ∨
+      (initializing = true ∧ addrR = m.local ∧ unspecOf m.entry = true ∧
+        (sendFactsOf c q.host.ports q.host.bootstrap req).bootstrap = true) := by
+    rcases hcase with ⟨h1, h2, h3⟩ | ⟨h1, h2, h3, h4, h5⟩
+    · exact Or.inl ⟨h1, h2 c.boot hs.boot.1, by rw [← hs4, ← hs6]; exact h3⟩
+    · exact Or.inr ⟨h1, h2, h3, bootstrap_of_bootsNow hs h4 h5 hsendOf _⟩
+  obtain ⟨A, sp, -, -, -, -, hmk⟩ :=
+    sendable_ipSend (st := q.host) hz4 hz6 hsU.2 hfam hadd hrq hsendOf hfit hcase'
+  set outBytes : Udp.Bytes := Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩
+    (Udp.transmittedChecksum (Udp.computedChecksum A
+      (Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩ 0))) with houtBytes
+  obtain ⟨ipO, hallow, hdown, -⟩ := hmk outBytes rfl
+  set s2 : Udp X M P R AD :=
+    { s1 with rows := back (some { sock with tx := q' }), turn := t1, chosen := core.num.Usize.MAX,
+              send_error := some f, send_error_at := at' }
+  have href := refuse_spec refM mutM refP mutP rowsI refA BOOT
+    ({ s1 with chosen := core.num.Usize.MAX } : Udp X M P R AD) at' sock back hrm q' hpop
+  have hunsent : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
+      ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ s1 now f = ok s2 := by
+    unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
+    rw [hch]
+    simp [s2, href, ht1]
+  set q1 : Udp.Host.Run :=
+    { q with host := { q.host with sent := q.host.sent + 1 }, sending := pre ++ post }
+  set q2 : Udp.Host.Run :=
+    { q with host := { q.host with sent := q.host.sent + 1 }, sending := pre ++ post,
+             errors := [ipSendRefusalOf f] }
+  refine ⟨_, [.send (sendFactsOf c q.host.ports q.host.bootstrap req) req rep ipO,
+      .takeError (ipSendRefusalOf f)], q2,
+    hunsent,
+    RunSteps.cons (q1 := q1)
+      (by show sendFactsOf c q.host.ports q.host.bootstrap req = facts.sendFacts _ _ _; rw [hsendFacts])
+      ⟨⟨pre, post, hsplit, rfl⟩, ⟨hallow, rfl⟩, rfl, rfl⟩
+      (RunSteps.cons (q1 := q2) trivial
+        ⟨by simp [q1, herrs0], rfl, rfl, by simp [q1, q2, herrs0], rfl⟩ .nil),
+    rfl, rfl, rfl, .cons hdown .nil, hsim2, by simp only [q2]; rw [hsplit]; simp⟩
+
+end UdpLayerSim

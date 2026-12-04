@@ -1,0 +1,333 @@
+import UdpLayer.Lemmas.Sim.Deferred
+import UdpLayer.Lemmas.Sim.Rel
+
+/-! # Pull keeps `Sim`
+
+`pull_sim`: `Takes.pull` hands up a queued IP SEND refusal under `rfc/udp`'s
+`deliverError` rule (RFC 1122 3.4, 4.1.4), or refuses up a queued send that no
+longer fits IP's `MMS_S` under its `failSend` rule (RFC 1191 6.2; RFC 8201
+5.2), checking its socket's sources again, and keeps `Sim`. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpQueue
+open Machines Machines.Calls
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace UdpLayerSim
+
+/-- `Takes.pull` hands up any queued IP SEND refusal under `rfc/udp`'s
+`deliverError` rule (RFC 1122 3.4, 4.1.4), or refuses up a queued send that no
+longer fits IP's `MMS_S` under `rfc/udp`'s `failSend` rule (RFC 1191 6.2; RFC
+8201 5.2), checking its socket's sources again (`unsendable`), preserving
+`Sim`. -/
+theorem pull_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
+    (hM : Lawful refM mutM) (hRows : RowsOk rowsI) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
+    {n : Usize} (hs : Sim refM refP rowsI refA BOOT c s q ups n) (now : U64) (facts : Udp.Host.Facts)
+    (hsendFacts : facts.sendFacts = sendFactsOf c) :
+    ∃ p s' es q',
+      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+        ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩).pull s now = ok (p, s') ∧
+      (∀ e ∈ es, e.Factual facts q) ∧
+      (es = [] ∧ q' = q ∨ ∃ e, es = [e] ∧ Udp.Host.RunStep (Message := Msg) q e q') ∧
+      es.flatMap Udp.Host.Ev.below = [] ∧ es.flatMap Udp.Host.Ev.above = [] ∧
+      List.Forall₂ upRel (match p with | .Up x => [.record x] | _ => []) (es.flatMap Udp.Host.Ev.up) ∧
+      es.flatMap Udp.Host.Ev.down = [] ∧
+      Sim refM refP rowsI refA BOOT c s' q' (ups ++ (match p with | .Up x => [.record x] | _ => [])) n ∧
+      p ≠ .Taken := by
+  cases hse : s.send_error with
+  | some f =>
+    have herrs : q.errors = [ipSendRefusalOf f] := by rw [hs.errs, hse]
+    have hpos : 0 < q.host.sent := by have := hs.sentBound; rw [herrs] at this; simp at this; omega
+    have hU : s.send_error_at ≠ UNFIT := by
+      rcases hs.config.2.2.2.2.2.1 with h | h
+      · rw [hse] at h; cases h
+      · exact h
+    let st0 := q.host
+    set q' : Udp.Host.Run := { q with host := { st0 with sent := st0.sent - 1 }, errors := [] }
+    refine ⟨.Up (.IpResult (some s.send_error_at) (.Refused f)), { s with send_error := none },
+      [.deliverError (ipSendRefusalOf f)], q', ?_,
+      fun e he => by simp at he; subst he; trivial,
+      Or.inr ⟨_, rfl, ⟨[], [], herrs, rfl⟩, ⟨hpos, rfl, rfl⟩, rfl, rfl⟩,
+      rfl, rfl, .cons rfl .nil, rfl, ?_, fun h => by cases h⟩
+    · simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
+        Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
+        hse, hU]
+    · obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
+      refine ⟨⟨hs.config.1, hs.config.2.1, hs.config.2.2.1, hs.config.2.2.2.1, hs.config.2.2.2.2.1,
+          Or.inl rfl, hs.config.2.2.2.2.2.2⟩, hs.ephemeral, hs.count, hs.slots, hs.ports, hs.nodup, hs.apart, hs.heldPorts, rfl,
+        by simp [q'], ⟨g, fun i si hi hsi => row_congr (hg i si hi hsi) rfl (by rw [handlePort_append]),
+          fun i hi hsi => by rw [handlePort_append]; exact hgn i hi hsi, hperm⟩,
+        fun i hi => by rw [handlePort_append]; exact hs.far i hi, hs.boot, hs.bootstrapMode⟩
+  | none =>
+    obtain ⟨s1, r, hsel, hsim1, hse1, -, -, -, -, -, hm⟩ :=
+      select_sender_spec refM mutM refP mutP rowsI refA BOOT hRows hs now
+    rcases r with _ | at'
+    · refine ⟨.Nothing, s1, [], q, ?_, (fun _ h => by cases h), Or.inl ⟨rfl, rfl⟩, rfl, rfl, .nil, rfl,
+        (by simpa using hsim1), fun h => by cases h⟩
+      simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
+        Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
+        hse, bind_ok]
+      rw [hsel]; simp
+    · obtain ⟨hatn, sock, hsock, hne⟩ := hm
+      obtain ⟨g, hg, hgn, hperm⟩ := hsim1.rows
+      obtain ⟨es0, met, pay, hv, -, hfa⟩ := (hg at' sock hatn hsock).tx
+      cases es0 with
+      | nil =>
+        exfalso; apply hne; apply UScalar.eq_of_val_eq; simpa using hv.len
+      | cons m rest =>
+        have hfr := front_view refM mutM refP mutP hv
+        have hfirst : Udp.first ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ s1 at' = ok (some m) := by
+          unfold Udp.first; simp [hsock, hfr]
+        obtain ⟨hB, hBp, -⟩ := hsim1.boot
+        have hrow1 : ∀ i, ∃ o, rowsI.row s1.rows i = ok o := fun i => by
+          obtain ⟨o, _, h, _⟩ := hRows.1.1 s1.rows i; exact ⟨o, h⟩
+        have hunsp : unspecified_source (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ :
+            memory.Memory X M P R AD) m s1.bootstrap = ok (unspecOf m.entry && acquiringOf c.boot) := by
+          rw [hB]; exact unspecified_source_spec c.boot refM mutM refP mutP rowsI refA m s1.bootstrap hsim1.bootstrapMode
+        by_cases hU : (unspecOf m.entry && acquiringOf c.boot) = true
+        · -- Queued from 0.0.0.0 under the bootstrap permission.
+          have hus : unspecified_source (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ :
+              memory.Memory X M P R AD) m s1.bootstrap = ok true := by rw [hunsp, hU]
+          obtain ⟨b, hb, hbv⟩ : ∃ b, Udp.sendable_unspecified (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ :
+              memory.Memory X M P R AD) s1 m = ok b ∧
+              (b = true ↔ (unspecOf m.entry && acquiringOf c.boot) = true ∧ BootsNow rowsI s1.rows n m ∧
+                fits_family m.remote m.len s1.size4_max s1.size6_max = ok true) := by
+            rw [hB]; exact sendable_unspecified_spec c.boot refM mutM refP mutP rowsI refA s1 hsim1.bootstrapMode m n
+              hsim1.count hrow1
+          cases b
+          · -- Its port's binding no longer holds the permission, or it no longer fits:
+            -- `unsendable` drops it and refuses it up (`failSend`).
+            obtain ⟨hs4, hs6, hz4, hz6, hA1, -⟩ := hsim1.config
+            obtain ⟨o', back, hr', hrm⟩ := hRows.1.1 s1.rows at'
+            rw [hsock, Result.ok.injEq] at hr'; subst hr'
+            obtain ⟨q', hpop, hv'⟩ := pop_view refM mutM refP mutP hv
+            have href := refuse_spec refM mutM refP mutP rowsI refA BOOT s1 at' sock back hrm q' hpop
+            have hsim1' : Sim refM refP rowsI refA BOOT c s1 q ups n := hsim1
+            obtain ⟨req, rep, pre, post, hsendOf, hsplit, hsim_pop⟩ :=
+              sim_tx_pop refM refP rowsI refA BOOT hRows hsim1' hatn hsock hrm hv hv' s1.turn s1.chosen
+                s1.send_error s1.send_error_at q.host.sent q.errors hsim1.errs hsim1.sentBound
+                hsim1.config.2.2.2.2.2.1
+            obtain ⟨⟨sp, sc, _, _, _, hent, hsp, -, -, -, hsrc⟩, hdest, hdp, hdata, ⟨hopt, -⟩, -⟩ :=
+              hsendOf
+            have hsc : sc = SourceCheck.Unspecified := by
+              have h1 : unspecOf m.entry = true := by
+                simp only [Bool.and_eq_true] at hU; exact hU.1
+              rw [hent] at h1
+              cases sc <;> first | rfl | simp [unspecOf] at h1
+            obtain ⟨-, -, -, hzl, hbsl, hreqsrc⟩ : sc = SourceCheck.Unspecified ∧
+                c.boot = .Acquiring ∧ (toAddress m.local).isV4 = true ∧ (toAddress m.local).zero = true ∧
+                bootSendOf .Acquiring m.local m.remote = true ∧ req.source = some (toAddress m.local) := by
+              rcases hsrc with ⟨hne, -⟩ | h
+              · exact absurd hsc hne
+              · exact h
+            set s2 : Udp X M P R AD := { s1 with rows := back (some { sock with tx := q' }) } with hs2def
+            have hsim2 : Sim refM refP rowsI refA BOOT c s2 { q with sending := pre ++ post } ups n :=
+              hsim_pop
+            obtain ⟨o2, back2, hr2, hrm2⟩ := hRows.1.1 s2.rows at'
+            have hr2' : rowsI.row s2.rows at' = ok (some { sock with tx := q' }) := by
+              obtain ⟨-, hrows⟩ := hRows.1.2 s1.rows at' sock back hrm { sock with tx := q' }
+              show rowsI.row (back (some { sock with tx := q' })) at' = _
+              rw [hrows]; simp
+            rw [hr2', Result.ok.injEq] at hr2; subst hr2
+            obtain ⟨sock'', hck, hsim3⟩ :=
+              sim_check_source refM mutM refP mutP rowsI refA BOOT hM hRows hsim2 hatn hr2' hrm2
+            have hck' : Socket.check_source refM mutM refP mutP { sock with tx := q' } s2.source4 s2.source6
+                c.addrs = ok sock'' := by
+              show Socket.check_source refM mutM refP mutP { sock with tx := q' } s1.source4 s1.source6
+                c.addrs = ok sock''
+              rw [hs4, hs6]; exact hck
+            have hA2 : refA.as_ref s2.addresses = ok c.addrs := hA1
+            set q_next : Udp.Host.Run := { q with sending := pre ++ post } with hq_next
+            obtain ⟨fit, hfit, -⟩ := fits_family_ok m.remote m.len s1.size4_max s1.size6_max
+            cases fit
+            · -- It no longer fits: `DoesNotFit`.
+              have hnotfit : ¬ Udp.Host.SendFits (sendFactsOf c q.host.ports q.host.bootstrap req) req := by
+                have hfit_buf : m.offset.val + m.len.val ≤ pay.length :=
+                  UdpRing.layout_bounds hv.layout (UdpQueue.run m)
+                    (List.mem_map.2 ⟨m, List.mem_cons_self, rfl⟩)
+                have hfit_buf' : m.offset.val + m.len.val ≤ pay.val.length := hfit_buf
+                have hdatalen : req.data.length = m.len.val := by
+                  rw [← hdata, octs_length, octetsOf, List.length_take, List.length_drop]; omega
+                have hfam_dst : req.destination.isV4 =
+                    (match m.remote with | .V4 _ => true | .V6 _ => false) := by
+                  rw [← hdest]; cases m.remote <;> rfl
+                have hmms : (sendFactsOf c q.host.ports q.host.bootstrap req).mmsS =
+                    (match m.remote with | .V4 _ => s1.size4_max.val | .V6 _ => s1.size6_max.val) := by
+                  show (if req.destination.isV4 then c.z4.val else c.z6.val) = _
+                  rw [hfam_dst]
+                  cases m.remote <;> simp [hz4, hz6]
+                exact not_fits_rfc m.remote m.len s1.size4_max s1.size6_max (by rw [hfit]; simp) _ req
+                  hfam_dst hdatalen hopt (by rw [← hsp]; scalar_tac) (by rw [← hdp]; scalar_tac) rfl rfl
+                  hmms
+              have hun : Udp.unsendable ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ s1 at' now =
+                  ok (.Up (.Sent (.Refused .DoesNotFit)), { s2 with rows := back2 (some sock'') }) := by
+                unfold Udp.unsendable
+                simp only [hfirst, bind_ok, hus, ↓reduceIte, hfit, Bool.false_eq_true, href]
+                simp [href, hrm2, hA2, hck']
+              have hsim_next : Sim refM refP rowsI refA BOOT c { s2 with rows := back2 (some sock'') } q_next
+                  (ups ++ [.record (.Sent (.Refused .DoesNotFit))]) n :=
+                sim_ups hsim3 (fun hd => by rw [handlePort_append])
+              refine ⟨.Up (.Sent (.Refused .DoesNotFit)), { s2 with rows := back2 (some sock'') },
+                [.failSend (sendFactsOf c q.host.ports q.host.bootstrap req) req rep .doesNotFit], q_next, ?_,
+                (fun e he => by
+                  simp at he; subst he
+                  show sendFactsOf c q.host.ports q.host.bootstrap req = facts.sendFacts _ _ _
+                  rw [hsendFacts]),
+                Or.inr ⟨_, rfl, ⟨pre, post, hsplit, rfl⟩, ⟨hnotfit, rfl⟩, rfl, rfl⟩,
+                rfl, rfl, .cons rfl .nil, rfl, hsim_next, fun h => by cases h⟩
+              simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
+                Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
+                hse, bind_ok]
+              rw [hsel]; simp [hfirst, hus, hb, hun]
+            · -- It fits, so its port's binding no longer holds the permission: 0.0.0.0 is
+              -- no source it may use now, `SourceNotLocal`.
+              have hnb : ¬ BootsNow rowsI s1.rows n m := fun hbn =>
+                absurd (hbv.2 ⟨hU, hbn, hfit⟩) (by simp)
+              have hbf : (sendFactsOf c q.host.ports q.host.bootstrap req).bootstrap = false := by
+                simp only [sendFactsOf]
+                rw [Bool.eq_false_iff]
+                intro hany
+                rw [List.any_eq_true] at hany
+                obtain ⟨p, hp, hpp⟩ := hany
+                obtain ⟨i, si, hi, hsi, hs0', hsib, -, rfl⟩ := (hBp p).1 hp
+                have hsip : si.port = sp := by
+                  apply UScalar.eq_of_val_eq
+                  rw [hsp]
+                  simpa [portOfSock] using hpp
+                apply hnb
+                refine ⟨hbsl, i, si, hi, hsi, ?_, ?_, hsib⟩
+                · rw [hent, hsip]; rfl
+                · rw [hent]; show sp ≠ 0#u16; rw [← hsip]; exact hs0'
+              have hnotlocal : Udp.Host.RefusalAllowed (sendFactsOf c q.host.ports q.host.bootstrap req) req
+                  .sourceNotLocal := by
+                refine ⟨toAddress m.local, hreqsrc, ?_⟩
+                rintro (⟨-, -, hz⟩ | hinit)
+                · rw [hzl] at hz; cases hz
+                · simp [Udp.Host.InitializationSend, hbf] at hinit
+              have hun : Udp.unsendable ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ s1 at' now =
+                  ok (.Up (.Sent (.Refused .SourceNotLocal)), { s2 with rows := back2 (some sock'') }) := by
+                unfold Udp.unsendable
+                simp only [hfirst, bind_ok, hus, ↓reduceIte, hfit, Bool.false_eq_true, href]
+                simp [href, hrm2, hA2, hck']
+              have hsim_next : Sim refM refP rowsI refA BOOT c { s2 with rows := back2 (some sock'') } q_next
+                  (ups ++ [.record (.Sent (.Refused .SourceNotLocal))]) n :=
+                sim_ups hsim3 (fun hd => by rw [handlePort_append])
+              refine ⟨.Up (.Sent (.Refused .SourceNotLocal)), { s2 with rows := back2 (some sock'') },
+                [.failSend (sendFactsOf c q.host.ports q.host.bootstrap req) req rep .sourceNotLocal], q_next, ?_,
+                (fun e he => by
+                  simp at he; subst he
+                  show sendFactsOf c q.host.ports q.host.bootstrap req = facts.sendFacts _ _ _
+                  rw [hsendFacts]),
+                Or.inr ⟨_, rfl, ⟨pre, post, hsplit, rfl⟩, ⟨hnotlocal, rfl⟩, rfl, rfl⟩,
+                rfl, rfl, .cons rfl .nil, rfl, hsim_next, fun h => by cases h⟩
+              simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
+                Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
+                hse, bind_ok]
+              rw [hsel]; simp [hfirst, hus, hb, hun]
+          · -- Sendable: nothing to pull (prepare will take it).
+            refine ⟨.Nothing, s1, [], q, ?_, (fun _ h => by cases h), Or.inl ⟨rfl, rfl⟩, rfl, rfl,
+              .nil, rfl, (by simpa using hsim1), fun h => by cases h⟩
+            simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
+              Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
+              hse, bind_ok]
+            rw [hsel]; simp [hfirst, hus, hb]
+        have hus : unspecified_source (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ :
+            memory.Memory X M P R AD) m s1.bootstrap = ok false := by rw [hunsp]; simpa using hU
+        obtain ⟨b, hb, hbv⟩ := sendable_spec refM mutM refP mutP rowsI refA BOOT s1 m
+        cases b
+        · -- Not sendable: it no longer fits (its source passed when it was queued), so
+          -- `unsendable` drops it and refuses it up (`failSend .doesNotFit`).
+          generalize hgk : g at'.val = g0 at hfa
+          cases hfa with
+          | cons hsendOf0 _ =>
+          obtain ⟨hs4, hs6, hz4, hz6, hA1, -⟩ := hsim1.config
+          have hf0 : fits_family m.remote m.len s1.size4_max s1.size6_max = ok false := by
+            obtain ⟨f, hf, -⟩ := fits_family_ok m.remote m.len s1.size4_max s1.size6_max
+            cases f
+            · exact hf
+            · exfalso
+              obtain ⟨⟨sp, sc, _, _, _, hent, -, -, -, -, hsrc⟩, -⟩ := hsendOf0
+              have hne := hbv.1
+              apply Bool.false_ne_true
+              apply hbv.2
+              refine ⟨?_, hf⟩
+              rcases hsrc with ⟨-, -, h0 | ⟨-, hsc⟩⟩ | ⟨hsc, hcb, -⟩
+              · right; rw [hs4, hs6]; exact h0
+              · left; rw [hent, hsc]; rfl
+              · exfalso; apply hU; rw [hent, hsc, hcb]; rfl
+          obtain ⟨o', back, hr', hrm⟩ := hRows.1.1 s1.rows at'
+          rw [hsock, Result.ok.injEq] at hr'; subst hr'
+          obtain ⟨q', hpop, hv'⟩ := pop_view refM mutM refP mutP hv
+          have href := refuse_spec refM mutM refP mutP rowsI refA BOOT s1 at' sock back hrm q' hpop
+          have hsim1' : Sim refM refP rowsI refA BOOT c s1 q ups n := hsim1
+          obtain ⟨req, rep, pre, post, hsendOf, hsplit, hsim_pop⟩ :=
+            sim_tx_pop refM refP rowsI refA BOOT hRows hsim1' hatn hsock hrm hv hv' s1.turn s1.chosen
+              s1.send_error s1.send_error_at q.host.sent q.errors hsim1.errs hsim1.sentBound
+              hsim1.config.2.2.2.2.2.1
+          have hnotfit : ¬ Udp.Host.SendFits (sendFactsOf c q.host.ports q.host.bootstrap req) req := by
+            obtain ⟨⟨sp, _, _, _, _, hent, hsp, -, -, -, -⟩, hdest, hdp, hdata, ⟨hopt, -⟩, -⟩ := hsendOf
+            have hfit_buf : m.offset.val + m.len.val ≤ pay.length :=
+              UdpRing.layout_bounds hv.layout (UdpQueue.run m) (List.mem_map.2 ⟨m, List.mem_cons_self, rfl⟩)
+            have hfit_buf' : m.offset.val + m.len.val ≤ pay.val.length := hfit_buf
+            have hdatalen : req.data.length = m.len.val := by
+              rw [← hdata, octs_length, octetsOf, List.length_take, List.length_drop]; omega
+            have hfam_dst : req.destination.isV4 = (match m.remote with | .V4 _ => true | .V6 _ => false) := by
+              rw [← hdest]; cases m.remote <;> rfl
+            have hmms : (sendFactsOf c q.host.ports q.host.bootstrap req).mmsS =
+                (match m.remote with | .V4 _ => s1.size4_max.val | .V6 _ => s1.size6_max.val) := by
+              show (if req.destination.isV4 then c.z4.val else c.z6.val) = _
+              rw [hfam_dst]
+              cases m.remote <;> simp [hz4, hz6]
+            exact not_fits_rfc m.remote m.len s1.size4_max s1.size6_max (by rw [hf0]; simp) _ req
+              hfam_dst hdatalen hopt (by rw [← hsp]; scalar_tac) (by rw [← hdp]; scalar_tac) rfl rfl hmms
+          -- The socket's sources are checked again after the drop.
+          set s2 : Udp X M P R AD := { s1 with rows := back (some { sock with tx := q' }) } with hs2def
+          have hsim2 : Sim refM refP rowsI refA BOOT c s2 { q with sending := pre ++ post } ups n := hsim_pop
+          obtain ⟨o2, back2, hr2, hrm2⟩ := hRows.1.1 s2.rows at'
+          have hr2' : rowsI.row s2.rows at' = ok (some { sock with tx := q' }) := by
+            obtain ⟨-, hrows⟩ := hRows.1.2 s1.rows at' sock back hrm { sock with tx := q' }
+            show rowsI.row (back (some { sock with tx := q' })) at' = _
+            rw [hrows]; simp
+          rw [hr2', Result.ok.injEq] at hr2; subst hr2
+          obtain ⟨sock'', hck, hsim3⟩ :=
+            sim_check_source refM mutM refP mutP rowsI refA BOOT hM hRows hsim2 hatn hr2' hrm2
+          have hheld : Udp.held_source ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ s1 m = ok false :=
+            held_source_false_of_unfit _ s1 m c.addrs hA1 hf0
+          have haw : Udp.awaits_source ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ s1 m = ok false :=
+            awaits_source_false _ s1 m hf0
+          have hck' : Socket.check_source refM mutM refP mutP { sock with tx := q' } s2.source4 s2.source6
+              c.addrs = ok sock'' := by
+            show Socket.check_source refM mutM refP mutP { sock with tx := q' } s1.source4 s1.source6
+              c.addrs = ok sock''
+            rw [hs4, hs6]; exact hck
+          have hA2 : refA.as_ref s2.addresses = ok c.addrs := hA1
+          have hun : Udp.unsendable ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ s1 at' now =
+              ok (.Up (.Sent (.Refused .DoesNotFit)), { s2 with rows := back2 (some sock'') }) := by
+            unfold Udp.unsendable
+            simp only [hfirst, bind_ok, hus, hheld, haw, Bool.false_eq_true, ↓reduceIte, href]
+            simp [href, hrm2, hA2, hck']
+          set q_next : Udp.Host.Run := { q with sending := pre ++ post } with hq_next
+          have hsim_next : Sim refM refP rowsI refA BOOT c { s2 with rows := back2 (some sock'') } q_next
+              (ups ++ [.record (.Sent (.Refused .DoesNotFit))]) n :=
+            sim_ups hsim3 (fun hd => by rw [handlePort_append])
+          refine ⟨.Up (.Sent (.Refused .DoesNotFit)), { s2 with rows := back2 (some sock'') },
+            [.failSend (sendFactsOf c q.host.ports q.host.bootstrap req) req rep .doesNotFit], q_next, ?_,
+            (fun e he => by simp at he; subst he; show sendFactsOf c q.host.ports q.host.bootstrap req = facts.sendFacts _ _ _; rw [hsendFacts]),
+            Or.inr ⟨_, rfl, ⟨pre, post, hsplit, rfl⟩, ⟨hnotfit, rfl⟩, rfl, rfl⟩,
+            rfl, rfl, .cons rfl .nil, rfl, hsim_next, fun h => by cases h⟩
+          simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
+            Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
+            hse, bind_ok]
+          rw [hsel]; simp [hfirst, hus, hb, hun]
+        · -- Sendable: nothing to pull (prepare will take it).
+          refine ⟨.Nothing, s1, [], q, ?_, (fun _ h => by cases h), Or.inl ⟨rfl, rfl⟩, rfl, rfl,
+            .nil, rfl, (by simpa using hsim1), fun h => by cases h⟩
+          simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
+            Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
+            hse, bind_ok]
+          rw [hsel]; simp [hfirst, hus, hb]
+
+end UdpLayerSim

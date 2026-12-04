@@ -1,0 +1,199 @@
+import UdpLayer.Lemmas.Sim.Bind
+
+/-! # `Sim` under small changes
+
+A row stands for the same part after a step that keeps the held datagrams and
+its handle (`row_congr`); an answer that names no handle leaves what every
+handle names (`sim_ups`); the first free row (`first_free`); and the source
+checks of a socket's queued sends across a check (`check_source_row`,
+`forall₂_sendOf_sameBut`). -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpQueue
+open Machines Machines.Calls
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace UdpLayerSim
+
+theorem row_congr {M P : Type} {refM : core.convert.AsRef M (Slice Meta)}
+    {refP : core.convert.AsRef P (Slice U8)} {c : Cfg} {q q' : Udp.Host.Run} {ups ups' : List Up'}
+    {i : Usize} {s : Socket M P} {g : List (Udp.Host.SendRequest × Option Udp.Host.Address)}
+    (h : Row refM refP c q ups i s g) (hh : q'.host.held = q.host.held)
+    (hu : handlePort ups' i = handlePort ups i) : Row refM refP c q' ups' i s g :=
+  ⟨by rw [hu]; exact h.handle, by rw [hh]; exact h.rx, h.tx⟩
+
+/-- An answer that names no handle leaves what every handle names. -/
+theorem sim_ups {X M P R AD : Type} {refM : core.convert.AsRef M (Slice Meta)}
+    {refP : core.convert.AsRef P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)} {refA : core.convert.AsRef AD memory.Addresses} {BOOT : Result Bootstrap}
+    {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups ups' : List Up'} {n : Usize}
+    (h : Sim refM refP rowsI refA BOOT c s q ups n) (hu : ∀ hd, handlePort ups' hd = handlePort ups hd) :
+    Sim refM refP rowsI refA BOOT c s q ups' n := by
+  obtain ⟨g, hg, hn, hp⟩ := h.rows
+  exact ⟨h.config, h.ephemeral, h.count, h.slots, h.ports, h.nodup, h.apart, h.heldPorts, h.errs,
+    h.sentBound, ⟨g, fun i s' hi hs => row_congr (hg i s' hi hs) rfl (hu i),
+      fun i hi hs => by rw [hu]; exact hn i hi hs, hp⟩, fun i hi => by rw [hu]; exact h.far i hi,
+    h.boot, h.bootstrapMode⟩
+
+theorem first_free {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P)) (t : R)
+    (n : Usize) (h : ∃ i : Usize, i.val < n.val ∧ Free rowsI t i) :
+    ∃ F : Usize, F.val < n.val ∧ Free rowsI t F ∧ ∀ j : Usize, j.val < F.val → ¬ Free rowsI t j := by
+  classical
+  have hP : ∃ k, ∃ i : Usize, i.val = k ∧ i.val < n.val ∧ Free rowsI t i := by
+    obtain ⟨i, hi, hf⟩ := h
+    exact ⟨i.val, i, rfl, hi, hf⟩
+  obtain ⟨F, hFk, hFn, hFf⟩ := Nat.find_spec hP
+  refine ⟨F, hFn, hFf, fun j hj hjf => ?_⟩
+  have := Nat.find_min hP (m := j.val) (by omega)
+  exact this ⟨j, rfl, by omega, hjf⟩
+
+theorem socket_bind_bound {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (s : Socket M P)
+    (req : fictionet_interface_datagrams_with_ports.BindRequest) (h0 : req.port ≠ 0#u16) :
+    Socket.bind refM mutM refP mutP s req =
+      ok (.Bound { address := req.address, port := req.port, remote := req.remote },
+        { s with
+          port := req.port
+          address := req.address
+          checked4 := SourceCheck.Unchecked
+          checked6 := SourceCheck.Unchecked
+          remote := req.remote
+          bootstrap := Bootstrap.Off }) := by
+  simp [Socket.bind, Socket.receive_port, h0]
+
+/-- A source among the host's other addresses passes `check`. -/
+theorem check_held_of_other (s4 : U32) (s6 : U128) (ad : memory.Addresses)
+    (l r : fictionet_core.addresses.Address) (h : OtherAddr ad l r) :
+    check s4 s6 ad l = ok SourceCheck.Held ∧ same_family l r = ok true := by
+  rcases l with u | u <;> rcases r with y | y <;> simp only [OtherAddr] at h
+  · obtain ⟨h0, hm⟩ := h
+    obtain ⟨b, hb, hbv⟩ := held4_spec ad.v4 (core.num.U32.from_be_bytes u)
+    have hb' : b = true := hbv.2 ⟨h0, hm⟩
+    subst hb'
+    obtain ⟨g, hg, -⟩ := group4_spec s4
+    obtain ⟨g', hg', -⟩ := group4_spec (core.num.U32.from_be_bytes u)
+    refine ⟨?_, rfl⟩
+    unfold check holds
+    simp [lift, h0, hg, hg', hb]
+  · obtain ⟨h0, hm⟩ := h
+    obtain ⟨b, hb, hbv⟩ := held6_spec ad.v6 (core.num.U128.from_be_bytes u)
+    have hb' : b = true := hbv.2 ⟨h0, hm⟩
+    subst hb'
+    obtain ⟨g, hg, -⟩ := group6_spec s6
+    obtain ⟨g', hg', -⟩ := group6_spec (core.num.U128.from_be_bytes u)
+    refine ⟨?_, rfl⟩
+    unfold check holds
+    simp [lift, h0, hg, hg', hb]
+
+/-- `check` never answers the bootstrap mark. -/
+theorem check_not_unspecified (s4 : U32) (s6 : U128) (ad : memory.Addresses)
+    (a : fictionet_core.addresses.Address) : check s4 s6 ad a ≠ ok SourceCheck.Unspecified := by
+  intro h
+  rcases a with o | o
+  · obtain ⟨b, hb⟩ := holds_total s4 s6 ad (.V4 o)
+    obtain ⟨g, hg, -⟩ := group4_spec s4
+    unfold check at h
+    by_cases h0 : core.num.U32.from_be_bytes o = 0#u32 <;>
+      simp only [lift, bind_ok, h0, ↓reduceIte, hb, hg] at h <;> split at h <;> simp at h
+  · obtain ⟨b, hb⟩ := holds_total s4 s6 ad (.V6 o)
+    obtain ⟨g, hg, -⟩ := group6_spec s6
+    unfold check at h
+    by_cases h0 : core.num.U128.from_be_bytes o = 0#u128 <;>
+      simp only [lift, bind_ok, h0, ↓reduceIte, hb, hg] at h <;> split at h <;> simp at h
+
+/-- A queued entry with only its source check changed stands for the same send. -/
+theorem sendOf_sameBut {c : Cfg} {pay : List U8} {m m' : Meta}
+    {p : Udp.Host.SendRequest × Option Udp.Host.Address}
+    (hm : UdpQueue.SameBut c.s4 c.s6 c.addrs m m')
+    (h : SendOf c pay m p) : SendOf c pay m' p := by
+  obtain ⟨e, rfl, he⟩ := hm
+  obtain ⟨⟨sp, sc, tos, hl, df, hent, h1, h2, h3, h4, h5⟩, h6, h7, h8, h9, h10, h11, h12⟩ := h
+  refine ⟨?_, h6, h7, h8, h9, h10, h11, h12⟩
+  rcases he with rfl | ⟨sp', sc', tos', hl', df', sc'', he1, hnu, rfl, hchk⟩
+  · exact ⟨sp, sc, tos, hl, df, hent, h1, h2, h3, h4, h5⟩
+  · rw [hent] at he1
+    cases he1
+    refine ⟨sp, sc'', tos, hl, df, rfl, h1, h2, h3, h4, ?_⟩
+    rcases h5 with ⟨-, hres, h5 | ⟨ho, -⟩⟩ | ⟨hU, -⟩
+    · refine Or.inl ⟨?_, hres, Or.inl h5⟩
+      intro hU
+      subst hU
+      have hsf : same_family m.local m.remote = ok true := by
+        revert h5; unfold source_ok
+        rcases m.local with x | x <;> rcases m.remote with y | y <;> simp [same_family]
+      have := hchk hsf
+      exact absurd this (check_not_unspecified c.s4 c.s6 c.addrs m.local)
+    · obtain ⟨hck, hsf⟩ := check_held_of_other c.s4 c.s6 c.addrs m.local m.remote ho
+      have := hchk hsf
+      rw [hck, Result.ok.injEq] at this
+      exact Or.inl ⟨(by rw [← this]; intro h; cases h), hres, Or.inr ⟨ho, this.symm⟩⟩
+    · exact absurd hU hnu
+
+theorem forall₂_sendOf_sameBut {c : Cfg} {pay : List U8} :
+    ∀ {es es' : List Meta} {g : List (Udp.Host.SendRequest × Option Udp.Host.Address)},
+      List.Forall₂ (UdpQueue.SameBut c.s4 c.s6 c.addrs) es es' → List.Forall₂ (SendOf c pay) es g →
+      List.Forall₂ (SendOf c pay) es' g
+  | [], [], [], .nil, .nil => .nil
+  | _ :: _, _ :: _, _ :: _, .cons h1 h2, .cons h3 h4 =>
+    .cons (sendOf_sameBut h1 h3) (forall₂_sendOf_sameBut h2 h4)
+
+/-- `Socket::check_source` on a socket whose send queue stands for the sends
+`g` leaves one whose send queue stands for them too, its port, addresses
+and receive queue unchanged. -/
+theorem check_source_row {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (mutP : core.convert.AsMut P (Slice U8)) (hM : Lawful refM mutM) {c : Cfg} (s : Socket M P)
+    {g : List (Udp.Host.SendRequest × Option Udp.Host.Address)}
+    (htx : ∃ es met pay, View refM refP s.tx es met pay ∧ c.cap ≤ pay.length ∧
+      List.Forall₂ (SendOf c pay.val) es g)
+    (s4 : U32) (s6 : U128) (h4 : s4 = c.s4) (h6 : s6 = c.s6) :
+    ∃ s', Socket.check_source refM mutM refP mutP s s4 s6 c.addrs = ok s' ∧ s'.port = s.port ∧
+      s'.address = s.address ∧ s'.remote = s.remote ∧ s'.rx = s.rx ∧ s'.deferred = s.deferred ∧
+      s'.bootstrap = s.bootstrap ∧
+      ∃ es met pay, View refM refP s'.tx es met pay ∧ c.cap ≤ pay.length ∧
+        List.Forall₂ (SendOf c pay.val) es g := by
+  obtain ⟨es, met, pay, v, hcap, hf⟩ := htx
+  obtain ⟨s', es', met', hck, hp, ha, hr, hrx, hd, hb, -, -, -, -, v', hsb⟩ :=
+    UdpQueue.check_source_view refM mutM refP mutP hM s v s4 s6 c.addrs
+  subst h4 h6
+  exact ⟨s', hck, hp, ha, hr, hrx, hd, hb, es', met', pay, v', hcap, forall₂_sendOf_sameBut hsb hf⟩
+
+
+theorem udp_bind_some_ne_zero {X M P R AD : Type}
+    (mem : memory.Memory X M P R AD) (s : Udp X M P R AD)
+    (addr : Option fictionet_core.addresses.Address) (port : U16)
+    (ra : fictionet_core.addresses.Address) (rp : U16)
+    (hrp0 : rp ≠ 0#u16) :
+    Udp.bind mem s ⟨addr, port, some (ra, rp)⟩ =
+      (match addr with
+      | none =>
+        if port = 0#u16 then Udp.bind_ephemeral mem s ⟨none, port, some (ra, rp)⟩
+        else do
+          let count ← mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows
+          let (bo, o, t) ← Udp.bind_loop2 mem s.rows s.source4 s.source6 s.addresses port ra rp count
+            core.num.Usize.MAX 0#usize
+          ok (.Bound bo o, { s with rows := t })
+      | some a => do
+        let b ← Udp.own mem s a
+        if b then
+          let b1 ← same_family a ra
+          if b1 then
+            if port = 0#u16 then Udp.bind_ephemeral mem s ⟨some a, port, some (ra, rp)⟩
+            else do
+              let count ← mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows
+              let (bo, o, t) ← Udp.bind_loop3 mem s.rows s.source4 s.source6 s.addresses a port ra rp
+                count core.num.Usize.MAX 0#usize
+              ok (.Bound bo o, { s with rows := t })
+          else
+            ok (.Bound (.Refused .FamilyMismatch) none, s)
+        else
+          ok (.Bound (.Refused .NotLocal) none, s)) := by
+  rcases rp with ⟨⟨⟨n, hn⟩⟩⟩
+  cases n with
+  | zero =>
+    exfalso; exact hrp0 (UScalar.eq_of_val_eq rfl)
+  | succ k =>
+    cases addr <;> (unfold Udp.bind; rfl)
+
+end UdpLayerSim

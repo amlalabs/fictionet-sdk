@@ -1,0 +1,135 @@
+import UdpLayer.Lemmas.Sim.SendSource
+
+/-! # A send ready to go
+
+`Ready` is the state `prepare = ok (some hd, s1)` leaves behind for `emit` or
+`unsent`; `sendOf_source` and `sendOf_allowed` read the chosen send's source
+and `rfc/udp`'s send rule for it. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpQueue
+open Machines Machines.Calls
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace UdpLayerSim
+
+/-- A queued send's source as `rfc/udp` judges it, with `f`'s bootstrap
+permission (`f.bootstrap`): one of the host's addresses, valid and not an
+initialization send; or 0.0.0.0 under the permission while its port's
+binding holds it, valid as an initialization send; or 0.0.0.0 once its
+port's binding no longer holds it, refused `SourceNotLocal`. -/
+theorem sendOf_source {c : Cfg} (hcfg : CfgOk c) {pay : List U8} {m : Meta}
+    {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} (f : Udp.Host.SendFacts)
+    (hhost : f.hostAddresses = hostAddressesOf c) (hsend : SendOf c pay m (req, rep)) :
+    ∃ A, SameIp m.local m.remote A ∧
+      ((unspecOf m.entry = false ∧ resolved m.local c.s4 c.s6 = ok m.local ∧
+          Udp.Host.SourceOk f (toAddress m.local) req.destination ∧
+          Udp.Host.InitializationSend f (toAddress m.local) req.destination = false) ∨
+        (unspecOf m.entry = true ∧ c.boot = .Acquiring ∧ f.bootstrap = true ∧
+          Udp.Host.SourceOk f (toAddress m.local) req.destination ∧
+          Udp.Host.InitializationSend f (toAddress m.local) req.destination = true) ∨
+        (unspecOf m.entry = true ∧ c.boot = .Acquiring ∧ f.bootstrap = false ∧
+          Udp.Host.RefusalAllowed f req .sourceNotLocal)) := by
+  obtain ⟨⟨sp, sc, _, _, _, hent, -, -, -, -, hsrc⟩, hdest, -, -, -, -, -, -⟩ := hsend
+  rcases hsrc with ⟨hsc, hres, hsok⟩ | ⟨hsc, hcb, hv4, hz, hbs, hreq⟩
+  · obtain ⟨A, hA, hmem, hgrp, hzero⟩ := src_facts hcfg (hsok.imp id And.left) hres
+    have hun : unspecOf m.entry = false := by
+      rw [hent]; cases sc <;> first | rfl | exact absurd rfl hsc
+    have hinit : Udp.Host.InitializationSend f (toAddress m.local) req.destination = false := by
+      simp [Udp.Host.InitializationSend, hzero]
+    exact ⟨A, hA, Or.inl ⟨hun, hres, Or.inl ⟨by rw [hhost]; exact hmem, hgrp, hzero⟩, hinit⟩⟩
+  · obtain ⟨-, -, -, hlb, A, hA⟩ := bootSendOf_true hbs
+    have hun : unspecOf m.entry = true := by rw [hent, hsc]; rfl
+    have hlb' : req.destination.limitedBroadcast = true := by rw [← hdest]; exact hlb
+    cases hb : f.bootstrap
+    · refine ⟨A, hA, Or.inr (Or.inr ⟨hun, hcb, rfl, toAddress m.local, hreq, ?_⟩)⟩
+      rintro (⟨-, -, hz'⟩ | hi)
+      · rw [hz] at hz'; cases hz'
+      · simp [Udp.Host.InitializationSend, hb] at hi
+    · have hi : Udp.Host.InitializationSend f (toAddress m.local) req.destination = true := by
+        simp [Udp.Host.InitializationSend, hb, hv4, hz, hlb']
+      exact ⟨A, hA, Or.inr (Or.inl ⟨hun, hcb, rfl, Or.inr hi, hi⟩)⟩
+
+/-- The IP send of a queued send whose source `rfc/udp` finds valid and
+that fits, with the pseudo-header addresses `A` and the initialization flag
+of the send (`InitializationSend`): allowed by `rfc/udp`. -/
+theorem sendOf_allowed {c : Cfg} {pay : List U8} {m : Meta}
+    {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address}
+    (ports boots : List Udp.Host.ReceivePort) {A : Udp.IpAddrs}
+    (hsend : SendOf c pay m (req, rep)) (hA : SameIp m.local m.remote A)
+    (hsok : Udp.Host.SourceOk (sendFactsOf c ports boots req) (toAddress m.local) req.destination)
+    (hsfits : Udp.Host.SendFits (sendFactsOf c ports boots req) req) :
+    Udp.Host.SendAllowed (sendFactsOf c ports boots req) req
+      (.sent { ipv6 := !req.destination.isV4
+               source := (toAddress m.local).octets
+               destination := req.destination.octets
+               protocol := Udp.protocolNumber.toNat
+               tos := Udp.Host.sendTos req.tos
+               hopLimit := req.ttl.map UInt8.toNat
+               dontFragment := req.dontFragment
+               initializing := Udp.Host.InitializationSend (sendFactsOf c ports boots req)
+                 (toAddress m.local) req.destination
+               options := []
+               payload := Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩
+                 (Udp.transmittedChecksum (Udp.computedChecksum A
+                   (Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩ 0))) } rep) := by
+  obtain ⟨-, hdest, -, -, ⟨hopt, hrl⟩, hrep, hssrc, -⟩ := hsend
+  have hipA : Udp.Host.ipAddrs (toAddress m.local) req.destination = some A := by
+    rw [← hdest]
+    match m.local, m.remote, A, hA with
+    | .V4 _, .V4 _, .v4 _ _ _ _, ⟨h1, h2⟩ => subst h1 h2; rfl
+    | .V6 _, .V6 _, .v6 _ _ _ _, ⟨h1, h2⟩ => subst h1 h2; rfl
+  have hchkAddrs : (Udp.Host.sendCtx (sendFactsOf c ports boots req) req A).checksumAddrs = A := by
+    cases A <;> rfl
+  have hssrc' : Udp.Host.sendSource (sendFactsOf c ports boots req) req = some (toAddress m.local) :=
+    hssrc
+  exact ⟨toAddress m.local, ⟨rfl, rfl, rfl⟩, rfl, hopt.symm, rfl, rfl, rfl, rfl, hrl.symm,
+    hssrc', (fun a ha => by dsimp only at hrep; rw [hrep, Option.some.injEq] at ha; exact ha.symm),
+    hsok, rfl, hsfits, A, hipA,
+    hsfits.1.1, hsfits.1.2.1, hsfits.1.2.2, _, rfl, Or.inl (by rw [hchkAddrs])⟩
+
+/-- While a socket holding the bootstrap permission is bound to the port a
+queued send is from (`BootsNow`), its send facts read the permission. -/
+theorem bootstrap_of_bootsNow {X M P R AD : Type} {refM : core.convert.AsRef M (Slice Meta)}
+    {refP : core.convert.AsRef P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)}
+    {refA : core.convert.AsRef AD memory.Addresses} {BOOT : Result Bootstrap} {c : Cfg}
+    {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
+    (hs : Sim refM refP rowsI refA BOOT c s q ups n) (hB : BOOT = ok .Acquiring)
+    {m : Meta} {pay : List U8} {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address}
+    (hbn : BootsNow rowsI s.rows n m) (hsend : SendOf c pay m (req, rep))
+    (ports : List Udp.Host.ReceivePort) :
+    (sendFactsOf c ports q.host.bootstrap req).bootstrap = true := by
+  obtain ⟨-, j, sj, hj, hsj, hp, hp0, hb⟩ := hbn
+  obtain ⟨⟨sp, _, _, _, _, hent, hsp, -⟩, -⟩ := hsend
+  have hcb : c.boot = .Acquiring := by
+    have h := hs.boot.1.symm.trans hB
+    rw [Result.ok.injEq] at h; exact h
+  simp only [sendFactsOf, List.any_eq_true, beq_iff_eq]
+  refine ⟨portOfSock sj, (hs.boot.2.1 _).2 ⟨j, sj, hj, hsj, by rw [hp]; exact hp0, hb, hcb, rfl⟩, ?_⟩
+  simp [portOfSock, hp, hent, portOfEntry, hsp]
+
+/-- `boots` of an entry without the mark, or in a memory whose sockets may
+not hold the permission: no. -/
+theorem boots_false_of {X M P R AD : Type} (mem : memory.Memory X M P R AD) (s : Udp X M P R AD)
+    (m : Meta) (h : unspecified_source mem m s.bootstrap = ok false) : Udp.boots mem s m = ok false := by
+  unfold Udp.boots; simp [h]
+
+/-- The state `prepare = ok (some hd, s1)` leaves behind for `emit` or `unsent`. -/
+def Ready {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
+    (refP : core.convert.AsRef P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (_refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
+    (s : Udp X M P R AD) (n : Usize) (hd : fictionet_core.layer.Header Rd) : Prop :=
+  s.send_error = none ∧
+  ∃ at' sock met pay m rest addrR initializing,
+    s.chosen = at' ∧ at'.val < n.val ∧ rowsI.row s.rows at' = ok (some sock) ∧
+    View refM refP sock.tx (m :: rest) met pay ∧
+    fits_family m.remote m.len s.size4_max s.size6_max = ok true ∧
+    HEADER + m.len = ok hd.len ∧
+    send_of addrR m.remote m.entry hd.len initializing = ok hd.requested ∧
+    hd.least = 0#usize ∧
+    ((initializing = false ∧ (∀ b, BOOT = ok b → (unspecOf m.entry && acquiringOf b) = false) ∧
+        resolved m.local s.source4 s.source6 = ok addrR) ∨
+      (initializing = true ∧ addrR = m.local ∧ unspecOf m.entry = true ∧ BOOT = ok .Acquiring ∧
+        BootsNow rowsI s.rows n m))
+
+end UdpLayerSim
