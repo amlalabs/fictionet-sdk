@@ -1,13 +1,13 @@
 import RfcAcceptance
-import DhcpEngineRfc
-import DhcpEngineCheck
-import DhcpEngineServerCheck
-import DhcpEngineServerTotalCheck
-import DhcpEngineServerShouldCheck
-import DhcpEngineServerVendorCheck
-import DhcpEngineServerSendCheck
-import DhcpEngineServerBothCheck
-import DhcpEngineClientCheck
+import DhcpEngine.Top.Rfc
+import DhcpEngine.Top.Check
+import DhcpEngine.Top.Server.Check
+import DhcpEngine.Top.Server.Total.Check
+import DhcpEngine.Top.Server.Should.Check
+import DhcpEngine.Top.Server.Vendor.Check
+import DhcpEngine.Top.Server.Send.Check
+import DhcpEngine.Top.Server.Both.Check
+import DhcpEngine.Top.Client.Check
 
 /-! # RFC acceptance: the DHCPv4 engine
 
