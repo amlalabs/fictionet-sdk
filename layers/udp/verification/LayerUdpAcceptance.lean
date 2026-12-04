@@ -263,7 +263,7 @@ theorem ex_not_acquiring : exDg.specific ≠ .Acquiring := by
     obtain ⟨rfl, rfl⟩ := hr
     obtain ⟨-, -, ⟨c, -, ⟨⟨d, hd, hun⟩, -⟩, -⟩, -⟩ := hm
     exact hun port53 (List.mem_singleton.2 rfl) (port53_receives c d hd))
-  (pin := 9898712339539216330)
+  (pin := 18237861550100430830)
 
 /-! ## Send -/
 
@@ -437,7 +437,7 @@ theorem send_addrs : ∃ ad, refAd.as_ref sendLayer.addresses = ok ad ∧
       obtain ⟨-, rfl⟩ := hem
       rw [Slice.from_val] at hlay
       exact no_zeros _ _ _ hlay (by rw [← hsp]; rfl))
-  (pin := 9992828172792300609)
+  (pin := 4605171801541763707)
 
 /-! ## The UDP layer in the call form (`UdpLayerTop.udp_meets_rfc`) -/
 
@@ -1157,7 +1157,7 @@ theorem ex_arrival_eq : Udp.Host.udpArrivalOf exDg = exArrivalTop := by
         | _ => simp [Udp.Host.Ev.below] at hbe2
       | _ => simp [Udp.Host.Ev.below] at hbe2
     | _ => simp [Udp.Host.Ev.above] at hae1)
-  (pin := 3417080428713889340)
+  (pin := 7425365265051271891)
 
 end UdpLayerAcceptance
 

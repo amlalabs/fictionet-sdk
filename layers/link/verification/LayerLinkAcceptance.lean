@@ -135,7 +135,7 @@ theorem x_cache : ∀ n ∈ xCache.val, n.kept = .Resolved → x.now.val < n.unt
     rw [suffix] at etherType
     have zero : Link.ofWire 0#u8 = 0 := by decide +kernel
     simp [buffer, MIN_FRAME, zero] at etherType)
-  (pin := 6876681552993444045)
+  (pin := 14823984771621396382)
 
 /-- Default arenas sized for `memory.Config.DEFAULT` (`4, 8, 4, 8, 2, 8`). -/
 def defaultArenas : LinkLayerState.ArrayArenas where
@@ -287,7 +287,7 @@ theorem link_starts_net_default :
         first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h)
     | _ =>
       first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h))
-  (pin := 2504791317847308103)
+  (pin := 9102728074710439958)
 
 #print axioms link_starts_net_default
 #print axioms LinkLayerNdBridge.link_meets_rfc
@@ -331,7 +331,7 @@ def waiting : nd.Entry := ⟨.Incomplete, Array.repeat 6#usize 0#u8, .No⟩
     rw [Std.WP.spec_ok] at h
     revert h
     decide +kernel)
-  (pin := 11909463468176281343)
+  (pin := 3393451236173045660)
 
 #rfc_acceptance LinkNdHostRfc.ra_learn_rfc
   (witness := ⟨some peer, none, trivial⟩)
@@ -341,7 +341,7 @@ def waiting : nd.Entry := ⟨.Incomplete, Array.repeat 6#usize 0#u8, .No⟩
     rw [Std.WP.spec_ok] at h
     revert h
     decide +kernel)
-  (pin := 15009582707071196710)
+  (pin := 9120402233389531009)
 
 #rfc_acceptance LinkNdHostRfc.na_update_rfc
   (witness := ⟨false, true, false, some peer, some waiting, trivial⟩)
@@ -351,7 +351,7 @@ def waiting : nd.Entry := ⟨.Incomplete, Array.repeat 6#usize 0#u8, .No⟩
     rw [Std.WP.spec_ok] at h
     revert h
     decide +kernel)
-  (pin := 13396834932922065222)
+  (pin := 5374578470895850987)
 
 #rfc_acceptance LinkNdHostRfc.nud_step_rfc
   (witness := ⟨none, .Send .No, trivial⟩)
@@ -361,7 +361,7 @@ def waiting : nd.Entry := ⟨.Incomplete, Array.repeat 6#usize 0#u8, .No⟩
     rw [Std.WP.spec_ok] at h
     revert h
     decide +kernel)
-  (pin := 5580352784712405890)
+  (pin := 17775659140610100249)
 
 #rfc_acceptance LinkNdHostRfc.na_reply_rfc
   (witness := ⟨false, peer, 0#u128, 2#u128, 1#u128, false, false, true, trivial⟩)
@@ -372,7 +372,7 @@ def waiting : nd.Entry := ⟨.Incomplete, Array.repeat 6#usize 0#u8, .No⟩
     rw [Std.WP.spec_ok] at h
     revert h
     decide +kernel)
-  (pin := 14204479530044823870)
+  (pin := 10295174591495387708)
 
 #rfc_acceptance LinkNdHostRfc.needs_dad_rfc
   (witness := ⟨1#u8, false, trivial⟩)
@@ -382,7 +382,7 @@ def waiting : nd.Entry := ⟨.Incomplete, Array.repeat 6#usize 0#u8, .No⟩
     rw [Std.WP.spec_ok] at h
     revert h
     decide +kernel)
-  (pin := 14546733807683963073)
+  (pin := 17244841570063118626)
 
 #rfc_acceptance LinkNdHostRfc.dad_on_ns_rfc
   (witness := ⟨.No, 0#u128, ⟨0#u32, 0#u32⟩, by decide, trivial⟩)
@@ -392,7 +392,7 @@ def waiting : nd.Entry := ⟨.Incomplete, Array.repeat 6#usize 0#u8, .No⟩
     rw [Std.WP.spec_ok] at h
     revert h
     decide +kernel)
-  (pin := 1121352029823832400)
+  (pin := 7445958498602513945)
 
 #rfc_acceptance LinkNdHostRfc.dad_done_rfc
   (witness := ⟨1#u32, 1000#u64, 0#u64, 1000#u64, ⟨1#u32, 0#u32⟩, trivial⟩)
@@ -402,7 +402,7 @@ def waiting : nd.Entry := ⟨.Incomplete, Array.repeat 6#usize 0#u8, .No⟩
     rw [Std.WP.spec_ok] at h
     revert h
     decide +kernel)
-  (pin := 12067621533395454234)
+  (pin := 14817011178816081481)
 
 #rfc_coverage (spec := Link.Spec.NdHost)
   Link.Nd.Host.nsLearn => LinkNdHostRfc.ns_learn_rfc

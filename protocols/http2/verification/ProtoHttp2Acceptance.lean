@@ -34,7 +34,7 @@ def magic : List U8 :=
     subst hr
     revert hm
     decide)
-  (pin := 12936339775727444829)
+  (pin := 16316146273052660767)
 
 /-- SETTINGS_MAX_FRAME_SIZE = 16384, the smallest value §6.5.2 allows. -/
 def frameSize : List U8 := [0#u8, 5#u8, 0#u8, 0#u8, 64#u8, 0#u8]
@@ -48,7 +48,7 @@ def frameSize : List U8 := [0#u8, 5#u8, 0#u8, 0#u8, 64#u8, 0#u8]
     subst hr
     revert hm
     decide)
-  (pin := 5943365871808015961)
+  (pin := 17679170365040086579)
 
 /-- A SETTINGS frame header with an empty payload on stream 0. -/
 def settingsHeader : http2.FrameHeader := ⟨0#u32, 4#u8, 0#u8, 0#u32⟩
@@ -62,7 +62,7 @@ def settingsHeader : http2.FrameHeader := ⟨0#u32, 4#u8, 0#u8, 0#u32⟩
     subst hr
     revert hm
     decide)
-  (pin := 17344753783028374150)
+  (pin := 11241552146528623677)
 
 /-- An empty SETTINGS frame on stream 0, RFC 9113 §6.5: a whole frame. -/
 def emptySettings : List U8 := [0#u8, 0#u8, 0#u8, 4#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8]
@@ -94,7 +94,7 @@ a refusal for it, and that reader gives neither. -/
     obtain ⟨ho, -⟩ := hnext
     rw [← ho] at hm
     exact hm)
-  (pin := 9629052182492648592)
+  (pin := 13512640030767554699)
 
 /-- The first four octets of a SETTINGS frame header: its type is known, the
 frame is not complete. -/
@@ -116,7 +116,7 @@ SETTINGS frame it gives nothing, and ending the input is then fine. -/
     obtain ⟨e, s'', he⟩ := hend ho.symm
     rw [ProtoHttp2.stop_eq _ (ProtoHttp2.fits_c0 lim)] at he
     simp [ProtoHttp2.c0] at he)
-  (pin := 3383581294442023869)
+  (pin := 2760662191789019955)
 
 /-- A PING of eight zero octets on stream 0, RFC 9113 §6.7: a frame a
 sender may write. -/
@@ -134,7 +134,7 @@ octets, which a client may write: the claim needs it accepted. -/
     subst hr
     obtain ⟨e, he⟩ := hiff.mpr ⟨trivial, rfl, rfl, by decide, rfl, trivial⟩
     cases he)
-  (pin := 3382895259738618813)
+  (pin := 2007825443069377006)
 
 /-! The refutation is a reader that refuses on every octet: on the header of
 an empty SETTINGS frame on stream 0, which shows no rule broken, its
@@ -163,7 +163,7 @@ refusal has no rule behind it. -/
       simp at hv
     · rw [h2] at hv
       cases hv)
-  (pin := 4759783736043770352)
+  (pin := 10764335287565673549)
 
 end ProtoHttp2Acceptance
 

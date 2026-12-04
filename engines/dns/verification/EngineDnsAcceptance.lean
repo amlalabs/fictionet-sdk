@@ -30,7 +30,7 @@ set_option linter.unusedTactic false
         (Fin.mk ep1.port.bv.toNat ep1.port.bv.isLt)) := by
       refine ⟨Or.inl (by decide), by decide⟩
     exact absurd (hiff.mpr hval) (by decide))
-  (pin := 9442868528058359965)
+  (pin := 2053405694166622112)
 
 #rfc_acceptance DnsEngineConfig.endpoint_same_addr_rfc
   (witness := ⟨ep53, ep53, trivial⟩)
@@ -41,7 +41,7 @@ set_option linter.unusedTactic false
     rw [ok.injEq] at hr; subst hr
     have heq := hiff.mp (by decide)
     exact absurd heq (by decide))
-  (pin := 7992759036904741389)
+  (pin := 2791445955568488149)
 
 #rfc_acceptance DnsEngineConfig.usable_port_rfc
   (witness := ⟨1#usize, 1#usize, sampleCfg, 53#u16, by decide, trivial⟩)
@@ -52,7 +52,7 @@ set_option linter.unusedTactic false
     rw [ok.injEq] at hr; subst hr
     obtain ⟨-, hnotmem⟩ := hiff.mp (by decide)
     exact hnotmem (by decide))
-  (pin := 13006606290344511731)
+  (pin := 2648743925999419274)
 
 #rfc_acceptance DnsEngineConfig.udp_delay_rfc
   (witness := ⟨1#usize, 1#usize, sampleCfg, 1000#u64, by unfold CLOCK_LIMIT; decide, trivial⟩)
@@ -66,7 +66,7 @@ set_option linter.unusedTactic false
       change (UScalar.cast .U64 2000#u32).val = 2000; scalar_tac
     rw [hcast] at hto
     exact absurd hto (by decide))
-  (pin := 2227509715554156086)
+  (pin := 6464124281896267828)
 
 #rfc_acceptance DnsEngineConfig.new_config_rfc
   (witness :=
@@ -98,7 +98,7 @@ set_option linter.unusedTactic false
     obtain ⟨-, -, hudp, -⟩ := h (L := 1#usize) (S := 1#usize) (A := 1#usize)
       (C := 1#usize) (Q := 1#usize) badCfg _ rfl
     exact absurd hudp (by decide))
-  (pin := 6627794159403384451)
+  (pin := 8429896642544927356)
 
 /-! ## Section 2: Domain names and zone hierarchy (`DnsEngineNames`) -/
 
@@ -133,7 +133,7 @@ set_option linter.unusedTactic false
         simp [Nat.toUInt8, UInt8.toNat_ofNat, Nat.mod_eq_of_lt hlt256]
       rw [h64, hlmod] at hmod
       have := hl.2; omega)
-  (pin := 4809683860514411736)
+  (pin := 4660994074262164047)
 
 #rfc_acceptance DnsEngineNames.zones_same_name_rfc
   (witness := ⟨exLowerSl, exUpperSl, 0#usize, 0#usize, exLowerN, exUpperN, [], [],
@@ -146,7 +146,7 @@ set_option linter.unusedTactic false
     rw [ok.injEq] at hr; subst hr
     have heq : Dns.Name.Equiv exLowerN exUpperN := by unfold Dns.Name.Equiv; decide
     exact absurd (hiff.mpr heq) (by decide))
-  (pin := 1346693963086344966)
+  (pin := 4838699482607642961)
 
 #rfc_acceptance DnsEngineNames.zones_below_rfc
   (witness := ⟨wwwExSl, exLowerSl, 0#usize, 0#usize, wwwExN, exLowerN, [], [],
@@ -166,7 +166,7 @@ set_option linter.unusedTactic false
     rw [hneq, ok.injEq] at hr; subst hr
     have hab : Dns.Name.AtOrBelow wwwExN exLowerN := by unfold Dns.Name.AtOrBelow; decide
     exact absurd (hiff.mpr hab) (by decide))
-  (pin := 6741837299211252943)
+  (pin := 14955830057178122034)
 
 /-! ## Section 3: Reply matching, truncation and EDNS0 fallback (`DnsEngineReply`) -/
 
@@ -184,7 +184,7 @@ set_option linter.unusedTactic false
     have hcast : (UScalar.cast .Usize 256#u16).val = 256 := by scalar_tac
     rw [hcast] at heq
     exact absurd heq (by decide))
-  (pin := 3543100066737010918)
+  (pin := 7655592678197496044)
 
 #rfc_acceptance DnsEngineReply.answers_udp_rfc
   (witness := ⟨ep53, epSrv, ep53, epSrv, 1#u16, 1#u16, none, 0#u64, 100#usize, trivial⟩)
@@ -197,7 +197,7 @@ set_option linter.unusedTactic false
     simp [hsame] at hb; subst hb
     obtain ⟨-, -, -, hle⟩ := hiff.mp rfl
     exact absurd hle (by decide))
-  (pin := 1919995595546142673)
+  (pin := 15143844927725450805)
 
 #rfc_acceptance DnsEngineReply.classify_header_tc_rfc
   (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, sliceOctets, samplePending1, .Udp ep53 epSrv,
@@ -212,7 +212,7 @@ set_option linter.unusedTactic false
       tcDnsMsg 512 rfl (by decide) rfl (by decide) (by decide) (fun _ hf => by cases hf)
     rw [ok.injEq] at hact; subst hact
     exact absurd (htc.2.2 (by decide)).1 (by decide))
-  (pin := 14476982300055527756)
+  (pin := 13308279246023926662)
 
 #rfc_acceptance DnsEngineReply.edns_fallback_rfc
   (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, sliceOctets, samplePending1, emptyQdMsg,
@@ -223,7 +223,7 @@ set_option linter.unusedTactic false
     obtain ⟨refused, href, hfb⟩ := h sliceOctets samplePending1 emptyQdMsg 0#u16 rfl noOptMsg_hasOpt
     rw [ok.injEq] at href; subst href
     exact absurd (hfb rfl) (by decide))
-  (pin := 4012503332018612455)
+  (pin := 11923451478737295950)
 
 #rfc_acceptance DnsEngineReply.question_fits_empty_rfc
   (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, sliceOctets, emptyQdMsg, .Udp ep53 epSrv,
@@ -237,7 +237,7 @@ set_option linter.unusedTactic false
       emptyQdSl sampleDnsQ emptyQdDnsR rfl (by decide) (by decide) rfl rfl rfl rfl
     simp [emptyQdMsg_qc] at hfits; subst hfits
     cases hf)
-  (pin := 6476899512484233340)
+  (pin := 15955167093984039497)
 
 #rfc_acceptance DnsEngineReply.question_fits_one_rfc
   (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, sliceOctets, oneQdUpperMsg, .Udp ep53 epSrv,
@@ -252,7 +252,7 @@ set_option linter.unusedTactic false
     rw [ok.injEq] at hfits; subst hfits
     have hm : Dns.QuestionMatches exLowerQ exUpperQ := ⟨by unfold Dns.Name.Equiv; decide, rfl, rfl⟩
     exact absurd (hqm.mpr hm) (by decide))
-  (pin := 15710823340803144470)
+  (pin := 14025869583852979968)
 
 /-! ## Section 3a: Which lookup a reply answers (`DnsEngineReplyLookup`) -/
 
@@ -270,7 +270,7 @@ set_option linter.unusedTactic false
     have h1 := hq0 (by decide)
     rw [ok.injEq] at h1
     exact absurd h1 (by decide))
-  (pin := 13324339887637720971)
+  (pin := 2346622437935640400)
 
 #rfc_acceptance DnsEngineReplyLookup.reply_lookup_udp_rfc
   (witness := ⟨Slice U8, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize,
@@ -286,7 +286,7 @@ set_option linter.unusedTactic false
     have h1 := hq0 (by decide)
     rw [ok.injEq] at h1
     exact absurd h1 (by decide))
-  (pin := 10373722987293475067)
+  (pin := 3550271000893738800)
 
 /-! ## Section 3b: The reply step (`DnsEngineTakeReply`) -/
 
@@ -349,7 +349,7 @@ private theorem tcDnsMsg_rows :
     obtain ⟨rfl, rfl⟩ := hstep
     have hused := ((hTC (by decide)).1.2.2 (by decide)).1
     cases hused)
-  (pin := 17726404339017221455)
+  (pin := 10010296120517888349)
 
 /-! ## Section 4: Server selection, RTT sampling, port/ID freshness and work bounds (`DnsEngineRetry`) -/
 
@@ -365,7 +365,7 @@ private theorem tcDnsMsg_rows :
     let mAx : Dns.Message := { sampleDnsQ with question := [qAx] }
     have htr := hax mAx qAx rfl rfl
     exact absurd (htr ⟨qAx, by simp [mAx], rfl⟩) (by decide))
-  (pin := 14097317902517893665)
+  (pin := 8333405876323079524)
 
 #rfc_acceptance DnsEngineRetry.first_next_rfc
   (witness := ⟨1#usize, 1#usize, samplePending1, 1#u32, false, 0#usize, rfl, by decide,
@@ -405,7 +405,7 @@ private theorem tcDnsMsg_rows :
         refine ⟨by decide, ?_⟩
         simp [hel1, Option.ofResult])
       exact absurd hbad (by decide))
-  (pin := 12979897839206460292)
+  (pin := 17688582770222794828)
 
 #rfc_acceptance DnsEngineRetry.sole_send_rtt_rfc
   (witness := ⟨1#usize, 2#usize, samplePending2Att, sampleUdpRoute, 100#u64, by decide, trivial⟩)
@@ -422,7 +422,7 @@ private theorem tcDnsMsg_rows :
         List.take_succ_cons, List.take_zero, List.filter_cons, List.filter_nil,
         hsame, Option.ofResult, ↓reduceIte, List.map_cons, List.map_nil] at hlist
       cases hlist)
-  (pin := 1574744196069918434)
+  (pin := 8654735557656638963)
 
 #rfc_acceptance DnsEngineRetry.udp_route_rfc
   (witness := ⟨1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize,
@@ -434,7 +434,7 @@ private theorem tcDnsMsg_rows :
     obtain ⟨hrange, -⟩ := h sampleEngWithLookup 0#usize false 42#u16 80#u16 0#usize
       (.Udp { ep53 with port := 80#u16 } epSrv) (by decide) (by decide) rfl
     rcases hrange with h53 | hge <;> exact absurd (by assumption) (by decide))
-  (pin := 3103090330807276010)
+  (pin := 9200120306363911343)
 
 #rfc_acceptance DnsEngineRetry.expire_waits_in_flight_rfc
   (witness := ⟨1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize,
@@ -457,7 +457,7 @@ private theorem tcDnsMsg_rows :
       (by decide) rfl (by decide) (by decide)
     rw [ok.injEq, Prod.mk.injEq] at hexp
     cases hexp.1)
-  (pin := 12595154938881381657)
+  (pin := 1335401444806880243)
 
 #rfc_acceptance DnsEngineRetry.expire_exhausted_rfc
   (witness := ⟨1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize,
@@ -483,7 +483,7 @@ private theorem tcDnsMsg_rows :
     obtain ⟨rfl, rfl⟩ := hexp
     obtain ⟨hc, -⟩ := hret.2.2 rfl (Or.inr rfl)
     cases hc)
-  (pin := 15763874956411987047)
+  (pin := 12161748095882196278)
 
 #rfc_acceptance DnsEngineRetry.retry_tcp_rfc
   (witness := ⟨1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize, 1#usize,
@@ -496,7 +496,7 @@ private theorem tcDnsMsg_rows :
       tcDnsMsg 512 (by decide) sampleEngWithLookup_clear0 (by decide) (by decide) (by decide)
     rw [ok.injEq] at hs'; subst hs'
     exact absurd htcp (by decide))
-  (pin := 17505411175363786995)
+  (pin := 8900209536295025276)
 
 /-! ## Section 5: Idle connection closing (`DnsEngineIdle`) -/
 
@@ -526,7 +526,7 @@ private theorem tcDnsMsg_rows :
       simp [sampleEngBusyConn, mkDns, sampleConn, Array.make_val]
     rw [hkey] at hOutNil
     exact absurd hOutNil (by decide))
-  (pin := 15867017339030091086)
+  (pin := 68576039941749228)
 
 /-! ## Section 6: The responder's names, QTYPE selection and reply limit (`DnsResponderNames`) -/
 
@@ -540,7 +540,7 @@ private theorem tcDnsMsg_rows :
       exLowerN_valid exLowerN_valid (by decide) (by decide)
     rw [ok.injEq] at hr; subst hr
     exact (hiff.mp rfl).2 (by unfold Dns.Name.Equiv; decide))
-  (pin := 6912989826278966681)
+  (pin := 4045319223050033604)
 
 #rfc_acceptance DnsResponderNames.selects_rfc
   (witness := ⟨1#u16, 1#u16, trivial⟩)
@@ -550,7 +550,7 @@ private theorem tcDnsMsg_rows :
     obtain ⟨r, hr, hiff⟩ := h 1#u16 28#u16
     rw [ok.injEq] at hr; subst hr
     exact absurd (hiff.mp rfl) (by decide))
-  (pin := 9725743938885012502)
+  (pin := 9830438562282127776)
 
 #rfc_acceptance DnsResponderNames.limit_rfc
   (witness := ⟨.Tcp, ⟨false, 0#u16, 0#u16, 0#u16, 0#usize, none, 0#usize, none, false⟩, 1232#u16,
@@ -562,7 +562,7 @@ private theorem tcDnsMsg_rows :
       1232#u16
     rw [ok.injEq] at hl; subst hl
     exact absurd hv (by decide))
-  (pin := 1017390600143765887)
+  (pin := 18253412421708587454)
 
 /-! ## Section 7: Where the responder sends a UDP reply (`DnsResponderUdp`) -/
 
@@ -578,7 +578,7 @@ private theorem tcDnsMsg_rows :
     obtain ⟨-, hperm, -⟩ := hok _ rfl
     revert hperm
     decide)
-  (pin := 3500709066833715650)
+  (pin := 16714217812496468688)
 
 /-! ## Section 8: The client's query octets (`DnsQueryWire`) -/
 
@@ -595,7 +595,7 @@ private theorem tcDnsMsg_rows :
     simp only [ok.injEq, Prod.mk.injEq] at hq
     obtain ⟨rfl, -, rfl⟩ := hq
     exact zeros600_not_fits (hsome 600#usize rfl).1)
-  (pin := 16361227463785961260)
+  (pin := 3231879740228105826)
 
 /-! ## Section 9: A standard query with several questions (`DnsResponderOverflow`) -/
 
@@ -623,7 +623,7 @@ private theorem tcDnsMsg_rows :
       multiQdMsg_qr multiQdMsg_overflow
     simp only [ok.injEq, Prod.mk.injEq] at hans
     cases hans.1)
-  (pin := 3516245383672301239)
+  (pin := 11492059107197208566)
 
 /-! ## Coverage (`Dns.Spec.ProtoSpec` and `Dns.Spec.Resolver`) -/
 

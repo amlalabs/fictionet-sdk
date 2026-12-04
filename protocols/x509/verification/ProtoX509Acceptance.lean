@@ -40,35 +40,35 @@ theorem sequence_not_private0 (cs : List Asn1Spec.Node) :
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => sequence_not_private0 _
     ((claim X509Spec.Path.Examples.leaf.cert private0).mp rfl))
-  (pin := 15272553019447427675)
+  (pin := 17975958537332933056)
 
 #rfc_acceptance X509Codec.tbs_certificate_tag_rfc
   (witness := ⟨X509Spec.Path.Examples.leaf.cert.tbsCertificate, private0, trivial⟩)
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => sequence_not_private0 _
     ((claim X509Spec.Path.Examples.leaf.cert.tbsCertificate private0).mp rfl))
-  (pin := 10371971389513227426)
+  (pin := 7870723561977347269)
 
 #rfc_acceptance X509Codec.algorithm_identifier_tag_rfc
   (witness := ⟨X509Spec.Path.Examples.leaf.cert.signatureAlgorithm, private0, trivial⟩)
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => sequence_not_private0 _
     ((claim X509Spec.Path.Examples.leaf.cert.signatureAlgorithm private0).mp rfl))
-  (pin := 2585194852280008825)
+  (pin := 9195892776568089538)
 
 #rfc_acceptance X509Codec.name_tag_rfc
   (witness := ⟨X509Spec.Path.Examples.leaf.cert.tbsCertificate.issuer, private0, trivial⟩)
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => sequence_not_private0 _
     ((claim X509Spec.Path.Examples.leaf.cert.tbsCertificate.issuer private0).mp rfl))
-  (pin := 6902887489809302625)
+  (pin := 16813173131474287192)
 
 #rfc_acceptance X509Codec.validity_tag_rfc
   (witness := ⟨X509Spec.Path.Examples.leaf.cert.tbsCertificate.validity, private0, trivial⟩)
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => sequence_not_private0 _
     ((claim X509Spec.Path.Examples.leaf.cert.tbsCertificate.validity private0).mp rfl))
-  (pin := 7145003401905388666)
+  (pin := 13836612573004808332)
 
 #rfc_acceptance X509Codec.public_key_info_tag_rfc
   (witness := ⟨X509Spec.Path.Examples.leaf.cert.tbsCertificate.subjectPublicKeyInfo, private0,
@@ -77,14 +77,14 @@ theorem sequence_not_private0 (cs : List Asn1Spec.Node) :
   (refutes := fun claim => sequence_not_private0 _
     ((claim X509Spec.Path.Examples.leaf.cert.tbsCertificate.subjectPublicKeyInfo private0).mp
       rfl))
-  (pin := 9311542725558035761)
+  (pin := 2677851685765202175)
 
 #rfc_acceptance X509Codec.extension_tag_rfc
   (witness := ⟨⟨X509Spec.oidCertificatePolicies, false, []⟩, private0, trivial⟩)
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => sequence_not_private0 _
     ((claim ⟨X509Spec.oidCertificatePolicies, false, []⟩ private0).mp rfl))
-  (pin := 16095834270433691169)
+  (pin := 9667386642043884187)
 
 /-! ## Identifier checks of further kinds (`X509CodecTags`) -/
 
@@ -93,21 +93,21 @@ open X509CodecTags in
   (witness := ⟨private0, trivial⟩)
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => time_not_private0 ((claim private0).mp rfl))
-  (pin := 3450591669355857860)
+  (pin := 8304766889559941759)
 
 open X509CodecTags in
 #rfc_acceptance X509CodecTags.general_name_tag_rfc
   (witness := ⟨private0, trivial⟩)
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => general_name_not_private0 ((claim private0).mp rfl))
-  (pin := 9012653337949133525)
+  (pin := 17502886367413865833)
 
 open X509CodecTags in
 #rfc_acceptance X509CodecTags.rdn_tag_rfc
   (witness := ⟨[], private0, trivial⟩)
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => not_private0 _ (by decide) ((claim [] private0).mp rfl))
-  (pin := 17790345338992498247)
+  (pin := 11145446409605584457)
 
 /-- The attribute of the RFC 5280 Appendix C.1 CA name: commonName. -/
 def commonName : X509Spec.ATV :=
@@ -118,7 +118,7 @@ open X509CodecTags in
   (witness := ⟨commonName, private0, trivial⟩)
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => not_private0 _ (by decide) ((claim commonName private0).mp rfl))
-  (pin := 1700637592304953073)
+  (pin := 15373265082163299397)
 
 open X509CodecTags in
 #rfc_acceptance X509CodecTags.oid_tag_rfc
@@ -126,35 +126,35 @@ open X509CodecTags in
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => not_private0 _ (by decide)
     ((claim X509Spec.oidAtCommonName private0).mp rfl))
-  (pin := 14214354766001543060)
+  (pin := 3223701264882872973)
 
 open X509CodecTags in
 #rfc_acceptance X509CodecTags.integer_tag_rfc
   (witness := ⟨17, private0, trivial⟩)
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => not_private0 _ (by decide) ((claim 17 private0).mp rfl))
-  (pin := 17967148309730073650)
+  (pin := 121362361185710290)
 
 open X509CodecTags in
 #rfc_acceptance X509CodecTags.boolean_tag_rfc
   (witness := ⟨true, private0, trivial⟩)
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => not_private0 _ (by decide) ((claim true private0).mp rfl))
-  (pin := 8698883380138206179)
+  (pin := 8037299077196604024)
 
 open X509CodecTags in
 #rfc_acceptance X509CodecTags.octets_tag_rfc
   (witness := ⟨[], private0, trivial⟩)
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => not_private0 _ (by decide) ((claim [] private0).mp rfl))
-  (pin := 14839658399126705787)
+  (pin := 16566169459934766406)
 
 open X509CodecTags in
 #rfc_acceptance X509CodecTags.bits_tag_rfc
   (witness := ⟨[], private0, trivial⟩)
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => not_private0 _ (by decide) ((claim [] private0).mp rfl))
-  (pin := 7242294242767835582)
+  (pin := 3625862163432290809)
 
 open X509CodecTags in
 #rfc_acceptance X509CodecTags.ext_value_tag_rfc
@@ -162,7 +162,7 @@ open X509CodecTags in
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => not_private0 _ (by decide)
     (((claim private0).1 none none none).mp rfl))
-  (pin := 957879499900617284)
+  (pin := 18074223063647757619)
 
 open X509CodecTags in
 #rfc_acceptance X509CodecTags.distribution_point_tag_rfc
@@ -170,7 +170,7 @@ open X509CodecTags in
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => not_private0 _ (by decide)
     ((claim ⟨none, none, none⟩ private0).mp rfl))
-  (pin := 10491252987706375734)
+  (pin := 766988155596102559)
 
 /-- An access description: the CA issuers method at a URI. -/
 def caIssuers : X509Spec.AccessDescription :=
@@ -181,7 +181,7 @@ open X509CodecTags in
   (witness := ⟨caIssuers, private0, trivial⟩)
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => not_private0 _ (by decide) ((claim caIssuers private0).mp rfl))
-  (pin := 3724414201184224309)
+  (pin := 6236183628286246957)
 
 /-- A CRL entry: serial 17 revoked at the test certificate's notBefore. -/
 def revoked : X509Spec.Crl.RevokedCertificate :=
@@ -203,28 +203,28 @@ open X509CodecTags in
   (witness := ⟨certificateList, private0, trivial⟩)
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => not_private0 _ (by decide) ((claim certificateList private0).mp rfl))
-  (pin := 14454897509993208154)
+  (pin := 3476641978706202981)
 
 open X509CodecTags in
 #rfc_acceptance X509CodecTags.tbs_cert_list_tag_rfc
   (witness := ⟨tbsCertList, private0, trivial⟩)
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => not_private0 _ (by decide) ((claim tbsCertList private0).mp rfl))
-  (pin := 14984319531780825600)
+  (pin := 3619613218355027009)
 
 open X509CodecTags in
 #rfc_acceptance X509CodecTags.revoked_certificate_tag_rfc
   (witness := ⟨revoked, private0, trivial⟩)
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => not_private0 _ (by decide) ((claim revoked private0).mp rfl))
-  (pin := 4121394824153709700)
+  (pin := 13190624108857797932)
 
 open X509CodecTags in
 #rfc_acceptance X509CodecTags.crl_ext_value_tag_rfc
   (witness := ⟨private0, trivial⟩)
   (mutant x509.accepts := fun _ _ _ => ok true)
   (refutes := fun claim => not_private0 _ (by decide) (((claim private0).1 1).mp rfl))
-  (pin := 4158111856808458924)
+  (pin := 7139237613189981629)
 
 /-! ## The PEM label check (`X509CodecPem`) -/
 
@@ -232,7 +232,7 @@ open X509CodecTags in
   (witness := ⟨X509CodecPem.dash, trivial⟩)
   (mutant x509.valid_label := fun _ => ok true)
   (refutes := fun claim => X509CodecPem.dash_not_label ((claim X509CodecPem.dash).mp rfl))
-  (pin := 15550602969733376113)
+  (pin := 16427927363822705878)
 
 /-! ## Field selection in tagged SEQUENCEs (`X509CodecFields`) -/
 
@@ -244,7 +244,7 @@ open X509CodecFields in
     obtain ⟨r, hr⟩ := (claim (startFrame .DistributionPoint) context0 rfl rfl).mpr
       dp_accepts_context0
     simp at hr)
-  (pin := 14884053520635595588)
+  (pin := 11068349181367278709)
 
 open X509CodecFields in
 #rfc_acceptance X509CodecFields.authority_key_identifier_fields_rfc
@@ -254,7 +254,7 @@ open X509CodecFields in
     obtain ⟨r, hr⟩ := (claim (startFrame .AuthorityKeyIdentifier) context0prim rfl rfl).mpr
       aki_accepts_context0
     simp at hr)
-  (pin := 4231741947507261961)
+  (pin := 15550140965539385587)
 
 /-! ## Per-byte checks of names and PEM text (`X509CodecNames`) -/
 
@@ -262,31 +262,31 @@ open X509CodecFields in
   (witness := ⟨[], trivial⟩)
   (mutant x509.ia5_byte := fun _ _ => ok true)
   (refutes := fun claim => X509CodecNames.ia5_mutant_refuted claim)
-  (pin := 12229341036781558077)
+  (pin := 5250424761512942073)
 
 #rfc_acceptance X509CodecNames.uri_scheme_rfc
   (witness := ⟨[], trivial⟩)
   (mutant x509.uri_state := fun _ _ => ok 3#u8)
   (refutes := fun claim => X509CodecNames.uri_mutant_refuted claim)
-  (pin := 14915378770739433618)
+  (pin := 16716229170388459269)
 
 #rfc_acceptance X509CodecNames.pem_blank_rfc
   (witness := ⟨32#u8, trivial⟩)
   (mutant x509.pem_blank := fun _ => ok true)
   (refutes := fun claim => X509CodecNames.blank_mutant_refuted claim)
-  (pin := 17171855540008777769)
+  (pin := 14711652962940975878)
 
 #rfc_acceptance X509CodecNames.is_letter_rfc
   (witness := ⟨65#u8, trivial⟩)
   (mutant x509.is_letter := fun _ => ok true)
   (refutes := fun claim => X509CodecNames.letter_mutant_refuted claim)
-  (pin := 10423685941861610744)
+  (pin := 6030638715242353357)
 
 #rfc_acceptance X509CodecNames.is_digit_rfc
   (witness := ⟨48#u8, trivial⟩)
   (mutant x509.is_digit := fun _ => ok true)
   (refutes := fun claim => X509CodecNames.digit_mutant_refuted claim)
-  (pin := 6779880791193197825)
+  (pin := 1321511147983541267)
 
 /-! ## The PEM parser's label and base64 checks (`X509CodecPemParse`) -/
 
@@ -295,14 +295,14 @@ open X509CodecFields in
   (mutant x509.PemBlocks.base64_digit := fun s _ => ok (.Ok 0#u8, s))
   (refutes := fun claim => X509CodecPemParse.base64_mutant_refuted claim
     X509CodecPemParse.begun rfl)
-  (pin := 4609042389500912421)
+  (pin := 1416232015211361435)
 
 #rfc_acceptance X509CodecPemParse.pem_label_both_rfc
   (witness := ⟨X509CodecPem.dash, X509CodecPemParse.dash_fits, X509CodecPemParse.begun,
     Or.inr ⟨X509CodecPemParse.begun_state, rfl⟩, rfl, rfl, rfl, rfl, 0#usize, trivial⟩)
   (mutant x509.PemBlocks.impl.boundary := fun s _ _ => ok (.Ok true, s))
   (refutes := fun claim => X509CodecPemParse.label_mutant_refuted claim)
-  (pin := 8280168056779841465)
+  (pin := 11479172107850147420)
 
 #rfc_coverage (spec := X509.Spec.ProtoSpec, X509.Spec.PemPart, X509.Spec.Crl)
   X509Spec.isIA5 => X509CodecNames.ia5_rfc

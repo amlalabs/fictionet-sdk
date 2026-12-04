@@ -1,0 +1,103 @@
+theorem CodecRfc.Checksum.internet_calls_rfc
+statement 3244925045
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.foldCarries 6305967951688485067
+spec WirePrelude Wire.internetChecksum 11295738508111644525
+spec WirePrelude Wire.onesSum 1502704709505938048
+spec WirePrelude Wire.words16 10815102886019134752
+spec WirePrelude Wire.foldCarries._proof_1 3339395297273418586
+spec WirePrelude Wire.words16._f 10010099151649900550
+spec WirePrelude Wire.words16.match_1 7871691653917966926
+own CodecRfc.Checksum CodecRfc.Checksum.internet_calls_rfc.match_1 2877302944768643560
+
+theorem CodecRfc.Checksum.internet_rfc
+statement 4125792920
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.foldCarries 6305967951688485067
+spec WirePrelude Wire.internetChecksum 11295738508111644525
+spec WirePrelude Wire.onesSum 1502704709505938048
+spec WirePrelude Wire.words16 10815102886019134752
+spec WirePrelude Wire.foldCarries._proof_1 3339395297273418586
+spec WirePrelude Wire.words16._f 10010099151649900550
+spec WirePrelude Wire.words16.match_1 7871691653917966926
+
+theorem CodecRfc.Numbers.be_number_rfc
+statement 3539680175
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.beNat 8493352634812933380
+
+theorem CodecRfc.Numbers.le_number_rfc
+statement 4137860555
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.leNat 16154033447116589031
+spec WirePrelude Wire.leNat._f 16533370577070687920
+spec WirePrelude Wire.leNat.match_1 10561931657097105989
+
+theorem CodecRfc.Numbers.put_uint_be_rfc
+statement 649360719
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.beBytes 14046956635496442727
+spec WirePrelude Wire.byte 9617695392611349491
+spec WirePrelude Wire.beBytes._f 16097455515878815661
+spec WirePrelude Wire.beBytes.match_1 9670613349213521216
+
+theorem CodecRfc.Numbers.put_uint_le_rfc
+statement 4052806468
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.byte 9617695392611349491
+spec WirePrelude Wire.leBytes 1541162457904922240
+spec WirePrelude Wire.beBytes.match_1 9670613349213521216
+spec WirePrelude Wire.leBytes._f 6474230522750249490
+
+theorem CodecRfc.Numbers.uint_bytes_be_rfc
+statement 4203574680
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.beNat 8493352634812933380
+
+theorem CodecRfc.Numbers.uint_bytes_le_rfc
+statement 45441950
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.leNat 16154033447116589031
+spec WirePrelude Wire.leNat._f 16533370577070687920
+spec WirePrelude Wire.leNat.match_1 10561931657097105989
+
+theorem CodecRfc.Numbers.uint_read_be_rfc
+statement 2038161095
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.beNat 8493352634812933380
+
+theorem CodecRfc.Numbers.uint_read_le_rfc
+statement 2298910246
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.leNat 16154033447116589031
+spec WirePrelude Wire.leNat._f 16533370577070687920
+spec WirePrelude Wire.leNat.match_1 10561931657097105989
+
+theorem CodecRfc.Span.span_of_rfc
+statement 1689992884
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.Span 18192094156091660311
+spec WirePrelude Wire.Span.len 12001327804436796435
+spec WirePrelude Wire.Span.mk 15925016515579794057
+spec WirePrelude Wire.Span.of 12691438695793110507
+spec WirePrelude Wire.Span.start 11317249307030665896
+spec WirePrelude Wire.Span.stop 11883381965220148847
+
+theorem CodecRfc.Span.span_shifted_rfc
+statement 155454057
+spec WirePrelude Wire.Span 18192094156091660311
+spec WirePrelude Wire.Span.mk 15925016515579794057
+spec WirePrelude Wire.Span.shift 1501506525939030386
+spec WirePrelude Wire.Span.start 11317249307030665896
+spec WirePrelude Wire.Span.stop 11883381965220148847

@@ -1,0 +1,92 @@
+theorem CharsetsRepertoire.in_ranges_rfc
+statement 2664416839
+spec Charsets.Table Charsets.Ranges 11440862954176169452
+spec Charsets.Table Charsets.Ranges.Mem 12006357301675490285
+spec Charsets.Table Charsets.Ranges.contains 4116743588621286515
+spec Charsets.Table Charsets.Ranges.contains_iff 14861054208853774622
+spec Charsets.Table Charsets.Ranges.instDecidableMem 1352010252993977973
+own CharsetsRepertoire CharsetsRepertoire.in_ranges_rfc._proof_1 11194311305667078811
+
+theorem CharsetsRepertoire.is_bmp_2000_spec
+statement 1677893293
+spec Charsets.Repertoire Charsets.IsBmp2000 1568378948343557191
+spec Charsets.Table Charsets.Ranges 11440862954176169452
+spec Charsets.Repertoire Charsets.instDecidableIsBmp2000 3523267192342298491
+spec Charsets.Data.Ucs Charsets.Data.assigned30 680583559081624039
+spec Charsets.Table Charsets.Ranges.Mem 12006357301675490285
+spec Charsets.Table Charsets.Ranges.contains 4116743588621286515
+spec Charsets.Table Charsets.Ranges.contains_iff 14861054208853774622
+spec Charsets.Table Charsets.Ranges.instDecidableMem 1352010252993977973
+
+theorem CharsetsRepertoire.is_bmp_spec
+statement 51813028
+spec Charsets.Repertoire Charsets.IsBmp 17388031055270145651
+spec Charsets.Repertoire Charsets.IsUcs 12150161570387796953
+spec Charsets.Table Charsets.Ranges 11440862954176169452
+spec Charsets.Repertoire Charsets.instDecidableIsBmp 15082760538319516736
+spec Charsets.Repertoire Charsets.instDecidableIsUcs 17564918835439910879
+spec Charsets.Data.Ucs Charsets.Data.assigned40 14227611438739641008
+spec Charsets.Table Charsets.Ranges.Mem 12006357301675490285
+spec Charsets.Table Charsets.Ranges.contains 4116743588621286515
+spec Charsets.Table Charsets.Ranges.contains_iff 14861054208853774622
+spec Charsets.Table Charsets.Ranges.instDecidableMem 1352010252993977973
+
+theorem CharsetsRepertoire.is_ia5_spec
+statement 2913055671
+spec Charsets.Repertoire Charsets.IsIa5 18223683145889722789
+spec Charsets.Repertoire Charsets.instDecidableIsIa5 13742978661179876583
+
+theorem CharsetsRepertoire.is_noncharacter_spec
+statement 3062246656
+spec Charsets.Repertoire Charsets.IsNoncharacter 14438612706442083324
+spec Charsets.Repertoire Charsets.instDecidableIsNoncharacter 16508271152504714026
+
+theorem CharsetsRepertoire.is_numeric_spec
+statement 1229349347
+spec Charsets.Repertoire Charsets.IsNumeric 3558339785772834950
+spec Charsets.Repertoire Charsets.instDecidableIsNumeric 1919031584732633853
+
+theorem CharsetsRepertoire.is_printable_spec
+statement 2415266594
+spec Charsets.Repertoire Charsets.IsPrintable 12291776932278973250
+spec Charsets.Repertoire Charsets.instDecidableIsPrintable 13321916758412498079
+spec Charsets.Repertoire Charsets.instDecidableIsPrintable._proof_1 393528962547491711
+
+theorem CharsetsRepertoire.is_private_use_2000_spec
+statement 3960627275
+spec Charsets.Repertoire Charsets.IsPrivateUse2000 16261804133376808656
+spec Charsets.Repertoire Charsets.instDecidableIsPrivateUse2000 9919618457423478069
+
+theorem CharsetsRepertoire.is_scalar_spec
+statement 1046312801
+spec Charsets.Repertoire Charsets.IsScalar 14769028009234743842
+spec Charsets.Repertoire Charsets.instDecidableIsScalar 12206902354365698645
+
+theorem CharsetsRepertoire.is_ucs_2000_spec
+statement 1582310140
+spec Charsets.Repertoire Charsets.IsPrivateUse2000 16261804133376808656
+spec Charsets.Repertoire Charsets.IsUcs2000 10047697135160322157
+spec Charsets.Table Charsets.Ranges 11440862954176169452
+spec Charsets.Repertoire Charsets.instDecidableIsPrivateUse2000 9919618457423478069
+spec Charsets.Repertoire Charsets.instDecidableIsUcs2000 1063221376027099311
+spec Charsets.Data.Ucs Charsets.Data.assigned30 680583559081624039
+spec Charsets.Table Charsets.Ranges.Mem 12006357301675490285
+spec Charsets.Table Charsets.Ranges.contains 4116743588621286515
+spec Charsets.Table Charsets.Ranges.contains_iff 14861054208853774622
+spec Charsets.Table Charsets.Ranges.instDecidableMem 1352010252993977973
+
+theorem CharsetsRepertoire.is_ucs_spec
+statement 8895778
+spec Charsets.Repertoire Charsets.IsUcs 12150161570387796953
+spec Charsets.Table Charsets.Ranges 11440862954176169452
+spec Charsets.Repertoire Charsets.instDecidableIsUcs 17564918835439910879
+spec Charsets.Data.Ucs Charsets.Data.assigned40 14227611438739641008
+spec Charsets.Table Charsets.Ranges.Mem 12006357301675490285
+spec Charsets.Table Charsets.Ranges.contains 4116743588621286515
+spec Charsets.Table Charsets.Ranges.contains_iff 14861054208853774622
+spec Charsets.Table Charsets.Ranges.instDecidableMem 1352010252993977973
+
+theorem CharsetsRepertoire.is_visible_spec
+statement 3238119428
+spec Charsets.Repertoire Charsets.IsVisible 7498899745942153202
+spec Charsets.Repertoire Charsets.instDecidableIsVisible 16151188017754067624

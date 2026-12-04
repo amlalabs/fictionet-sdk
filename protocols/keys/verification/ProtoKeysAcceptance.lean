@@ -33,7 +33,7 @@ theorem usize_max_ge : 4294967295 ≤ Usize.max := by
     obtain ⟨f, _, _, h⟩ := claim [] 0#usize (Nat.zero_le _)
     have := h.mpr (by simp [Keys.CurveKeyMust, Keys.CurveAlg.keyLength])
     simp at this)
-  (pin := 15752180545898229477)
+  (pin := 5259424218584731432)
 
 /-- The contents of the RFC 5480 secp256r1 identifier. -/
 def p256 : List UInt8 := [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07]
@@ -44,7 +44,7 @@ def p256 : List UInt8 := [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07]
   (refutes := fun claim => by
     obtain ⟨f, _, h, _⟩ := claim [] 0#usize (Nat.zero_le _)
     exact absurd (h.mp rfl) (by decide +kernel))
-  (pin := 14510813948539399902)
+  (pin := 10172630863814393206)
 
 /-- The contents of the RFC 8017 rsaEncryption identifier. -/
 def rsa : List UInt8 := [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01]
@@ -72,7 +72,7 @@ theorem ed25519_node : Asn1Spec.OidNode (.prim (Asn1Spec.Tag.univ 6) ed25519) Ke
     obtain ⟨f, _, h, _⟩ := claim ed25519 Keys.oidEd25519 0#usize
       (by have := usize_max_ge; simp [ed25519]; omega) ed25519_node
     exact absurd (h.mp rfl) (by decide))
-  (pin := 2901035105163338379)
+  (pin := 18250843890011592790)
 
 /-- BIT STRING contents with no unused bits hold the bits of their octets. -/
 theorem octets_bits_tagged (c : Asn1Spec.TagClass) (n : Nat) (rest : List UInt8) :
@@ -112,7 +112,7 @@ theorem point_ok : ∀ e, ¬ Keys.EcPublicMust (some .p256) (point.flatMap Asn1S
       (octets_bits point)
     have := (h.mpr point_ok).2
     simp at this)
-  (pin := 7632925450101853354)
+  (pin := 13605973901002659718)
 
 /-- A compressed P-256 point: the form octet 2 and one coordinate. -/
 def compressed : List UInt8 := 2 :: List.replicate 32 0
@@ -139,7 +139,7 @@ theorem compressed_bits_whole : (compressed.flatMap Asn1Spec.octetBits).length %
       ⟨2, List.replicate 32 0, KeysChecks.bitsToBytes_octets _,
         Or.inr ⟨Or.inl rfl, by simp [Keys.Curve.fieldBytes]⟩⟩
     simp at h)
-  (pin := 11110285146238427625)
+  (pin := 13775520381794770002)
 
 theorem version_node (a : UInt8) (h : a.toNat < 128) :
     Asn1Spec.UIntNode (.prim (Asn1Spec.Tag.univ 2) [a]) a.toNat :=
@@ -157,7 +157,7 @@ theorem version_node (a : UInt8) (h : a.toNat < 128) :
       (octets_bits_tagged .contextSpecific 1 point)
     have := (h.mpr point_ok).2
     simp at this)
-  (pin := 1741654783511463619)
+  (pin := 5525719598971064472)
 
 /-- The Ed25519 public key of the RFC 8410 Section 10.3 example. -/
 def edPublic : List UInt8 :=
@@ -182,7 +182,7 @@ theorem edPublic_ok : ∀ e, ¬ Keys.CurvePublicMust .ed25519 (edPublic.flatMap 
       (octets_bits_tagged .contextSpecific 1 edPublic)
     have := (h.mpr edPublic_ok).2
     simp at this)
-  (pin := 9509181403685149681)
+  (pin := 4503523708380796682)
 
 
 /-! ## The parser, event by event (`KeysParse`) -/
@@ -217,7 +217,7 @@ def sp0 : fictionet_codec.parse.Span := ⟨0#usize, 0#usize⟩
       have := hiff.mp hrun.1.symm .privateKeyLength
       simp [Keys.CurveKeyMust, Keys.CurveAlg.keyLength] at this
     · intro g e; simp)
-  (pin := 4647830593689937282)
+  (pin := 15099421826613985488)
 
 /-- The RFC 8410 Section 10.3 example private key: `04 20` and the seed. -/
 def edKey : List UInt8 := 0x04 :: 0x20 :: seed
@@ -248,7 +248,7 @@ def edKey : List UInt8 := 0x04 :: 0x20 :: seed
       have := (hiff.mp hrun.1.symm).1
       exact this ((KeysChecks.oak_version_mismatch _ _).mpr ⟨rfl, by simp⟩)
     · intro g e; simp)
-  (pin := 18200243312365255003)
+  (pin := 13654605713286441296)
 /-- A P-256 private key of 32 octets. -/
 def ecPriv : List UInt8 := List.replicate 32 7
 
@@ -273,7 +273,7 @@ def ecPriv : List UInt8 := List.replicate 32 7
       have := (hiff.mp hrun.1.symm).1 .unsupportedVersion
       simp [Keys.EcKeyMust] at this
     · intro g e; simp)
-  (pin := 13343764205905048854)
+  (pin := 13598445304191219669)
 
 /-- A two-prime RSAPrivateKey of version `v` whose INTEGERs are all 1. -/
 def rsaOnes (v : Int) : Keys.RsaPrivateKey := ⟨v, 1, 1, 1, 1, 1, 1, 1, 1, none⟩
@@ -307,7 +307,7 @@ theorem ones_shape (v : Int) : List.Forall₂ (fun (it : fictionet_proto_asn1.as
       have := (hiff.mp hrun.1.symm).1 .unsupportedVersion
       simp [Keys.RsaKeyMust, rsaOnes] at this
     · intro g e; simp)
-  (pin := 9948640854682383459)
+  (pin := 13083430515879806446)
 
 #rfc_coverage (spec := Keys.Spec.ProtoSpec)
   Keys.CurveKeyMust => KeysParse.curve_private_key_rfc

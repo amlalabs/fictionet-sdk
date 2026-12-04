@@ -128,7 +128,7 @@ def dots : Slice U8 := Slice.from [JoseProtoSpec.dot, JoseProtoSpec.dot] (by
     have h := (claim dots 0#usize 1#usize).mpr ⟨[], [], [], by simp [dots], by simp, by simp,
       by simp, by simp, by simp⟩
     simp at h)
-  (pin := 4379982764747831739)
+  (pin := 11368618360147354964)
 
 #rfc_acceptance JoseCodecRfc.encode_jws_rfc
   (witness := ⟨Unit, model, model_encodes, none0, none0, room, sig0,
@@ -146,7 +146,7 @@ def dots : Slice U8 := Slice.from [JoseProtoSpec.dot, JoseProtoSpec.dot] (by
       simpa [none0] using this
     rw [← htake] at hc
     simp at hc)
-  (pin := 11635185167103997072)
+  (pin := 2830319131300403238)
 
 /-- The RFC 8037 A.4 protected header. -/
 def hdrA4 : Slice U8 := Slice.from JoseProtoSpec.Satisfiable.header (by
@@ -206,7 +206,7 @@ theorem a4_signed : sigA4.val = CryptoSpec.ed25519Sign JoseProtoSpec.Satisfiable
     simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at run
     obtain ⟨rfl, rfl⟩ := run
     exact JoseProtoSpec.Satisfiable.emptyWire_fails _ _ _ _ (by simpa using creation))
-  (pin := 15706528807243920908)
+  (pin := 11402395956441290832)
 
 #rfc_acceptance JoseCodecRfc.decode_jws_rfc
   (witness := ⟨Unit, model, model_decodes, [], [], sig0.val, wire0s, none0, none0,
@@ -216,7 +216,7 @@ theorem a4_signed : sigA4.val = CryptoSpec.ed25519Sign JoseProtoSpec.Satisfiable
     obtain ⟨_, _, _, run, _⟩ := claim model model_decodes [] [] sig0.val wire0s none0 none0
       (by simp [wire0s, wire0]) (by simp [sig0]) (by simp) (by simp)
     simp at run)
-  (pin := 1923717173667272755)
+  (pin := 8437447412990123524)
 
 /-- A JSON object view with no members. -/
 def emptyJson : json.JsonObject Unit where
@@ -248,7 +248,7 @@ def thumb0 : Array U8 79#usize := Array.make 79#usize (List.replicate 79 0#u8) (
     have first := congrArg List.head? meaning
     simp only [JoseProtoSpec.thumbprintInput, List.head?_append, opening, Option.some_or] at first
     simp [thumb0] at first)
-  (pin := 12602463800063141045)
+  (pin := 5187115990401771933)
 
 #rfc_acceptance JoseFieldsRfc.check_header_rfc
   (witness := ⟨Unit, emptyJson, (), none0, none0, [], fun _ => .other,
@@ -262,7 +262,7 @@ def thumb0 : Array U8 79#usize := Array.make 79#usize (List.replicate 79 0#u8) (
       (fun _ => ⟨none, rfl, by simp [JoseProtoSpec.lookup]⟩)
       (fun _ _ => by simp [emptyJson])).mp rfl
     simp [JoseProtoSpec.CompactHeader, JoseProtoSpec.lookup] at h)
-  (pin := 4442878044053513195)
+  (pin := 16364210646821573948)
 
 #rfc_acceptance JoseFieldsRfc.parse_claims_rfc
   (witness := ⟨Unit, emptyJson, (), none0, [], fun _ => .other, fun _ => none,
@@ -280,7 +280,7 @@ def thumb0 : Array U8 79#usize := Array.make 79#usize (List.replicate 79 0#u8) (
       ⟨rfl, ⟨none, none, none, none, none, none, none⟩,
         by simp [JoseProtoSpec.NamesUnique], rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     simp at h)
-  (pin := 1566858485768166156)
+  (pin := 18229016648144215839)
 
 /-- The model decoder returns only the octets whose base64url it read. -/
 theorem model_decodes_only (text output final : Slice U8) (n : Usize)
@@ -517,7 +517,7 @@ theorem emptyJson_string (i : Usize) (query : Slice U8) :
       emptyJson_string emptyJson_copies model_decodes_only ⟨key0, none⟩ rfl
     simp [JoseProtoSpec.RfcJwkValidation, JoseProtoSpec.JwkValidation,
       JoseProtoSpec.resolveMembers, JoseProtoSpec.Ed25519Okp, JoseProtoSpec.lookup] at h)
-  (pin := 7806055394626510114)
+  (pin := 12114072795341130806)
 
 #rfc_acceptance JoseJwkRfc.public_key_members_rfc
   (witness := ⟨Unit, Unit, model, jwkJson, (), none0, jwkMembers, jwkValue, jwkHandle, jwk_unique,
@@ -530,7 +530,7 @@ theorem emptyJson_string (i : Usize) (query : Slice U8) :
       emptyJson_string emptyJson_copies model_decodes_only key0 rfl
     simp [JoseProtoSpec.RfcJwkValidation, JoseProtoSpec.JwkValidation,
       JoseProtoSpec.resolveMembers, JoseProtoSpec.Ed25519Okp, JoseProtoSpec.lookup] at h)
-  (pin := 16641569925450383504)
+  (pin := 15335473535199577957)
 
 /-- The model decoder always returns. -/
 theorem model_progress (text output : Slice U8) :
@@ -684,7 +684,7 @@ theorem verify_accepted : ∃ n final back,
     obtain ⟨_, _, _, _, _, _, _, _, _, _, onWire, _⟩ := h
     have len := congrArg List.length onWire
     simp [none0] at len)
-  (pin := 8000472725081163755)
+  (pin := 16618691986587294216)
 
 /-- `s:`, the shortest URI. -/
 def sColon : Slice U8 := Slice.from [115#u8, 58#u8] (by
@@ -746,7 +746,7 @@ theorem sColon_uri : uri.is_uri sColon = ok true := by
     obtain ⟨scheme, hier, query, fragment, _, _, _, _, spelled⟩ := claim none0 rfl
     have len := congrArg List.length spelled
     simp [none0] at len)
-  (pin := 4508902385164725880)
+  (pin := 1293598312096123766)
 
 theorem empty_string_or_uri : uri.string_or_uri none0 = ok true := by
   unfold uri.string_or_uri
@@ -765,7 +765,7 @@ theorem empty_string_or_uri : uri.string_or_uri none0 = ok true := by
     simp only [List.cons_append, List.cons.injEq] at spelled
     rw [← spelled.1] at alpha
     simp [JoseProtoSpec.Rfc3986.alpha] at alpha)
-  (pin := 18443288610036326496)
+  (pin := 13801617386503543284)
 
 /-- No registered claim. -/
 def noClaims : jwt.RegisteredClaims := ⟨none, none, none, none, none, none, none⟩
@@ -868,7 +868,7 @@ theorem expired_orders (i : Usize) (q : Rat) (now : U64) (h : expiredValue i = .
     rw [← hq] at this
     revert this
     norm_num [recipient1])
-  (pin := 17816382277848900092)
+  (pin := 14827423015245071023)
 
 #rfc_acceptance JoseClaimsRfc.validate_claims_leeway_rfc
   (witness := ⟨Unit, emptyJson, (), none0, [], fun _ => .other, fun _ => none,
@@ -901,7 +901,7 @@ theorem expired_orders (i : Usize) (q : Rat) (now : U64) (h : expiredValue i = .
     rw [← hq] at this
     revert this
     norm_num [recipient1])
-  (pin := 13572326436366950328)
+  (pin := 17006494186764133705)
 
 /-- A JSON view of the example JWT's two objects: `true` is the header and
 `false` the empty claims set. -/
@@ -1140,7 +1140,7 @@ theorem jwt_accepted : ∃ verified final back,
         (fun w => w) rfl .acceptViolations
     have len := congrArg List.length onWire
     simp [none0] at len)
-  (pin := 1324524935434232253)
+  (pin := 174140727092691749)
 
 #rfc_acceptance JosePublicRfc.verify_jws_rfc
   (witness := by
@@ -1158,7 +1158,7 @@ theorem jwt_accepted : ∃ verified final back,
     obtain ⟨_, _, _, _, _, _, _, _, _, _, onWire, _⟩ := h
     have len := congrArg List.length onWire
     simp [none0] at len)
-  (pin := 9476960081452518288)
+  (pin := 6313273420248717682)
 
 #rfc_acceptance JosePublicRfc.verify_jwt_rfc
   (witness := by
@@ -1178,7 +1178,7 @@ theorem jwt_accepted : ∃ verified final back,
         .acceptViolations
     have len := congrArg List.length onWire
     simp [none0] at len)
-  (pin := 12869954070965967733)
+  (pin := 15161548172940008735)
 
 #rfc_acceptance JosePublicRfc.decode_jwk_rfc
   (witness := by
@@ -1190,7 +1190,7 @@ theorem jwt_accepted : ∃ verified final back,
     obtain ⟨members, object, _⟩ := claim JosePublicExample.values none0 JosePublicExample.limitsJ
       ⟨⟨Array.repeat 32#usize 0#u8⟩, none⟩ rfl
     exact JosePublicExample.no_empty_object members (by simpa [none0] using object))
-  (pin := 11928499146569273814)
+  (pin := 8622676637626418294)
 
 #rfc_acceptance JosePublicRfc.decode_public_jwk_rfc
   (witness := by
@@ -1202,7 +1202,7 @@ theorem jwt_accepted : ∃ verified final back,
     obtain ⟨members, object, _⟩ := claim JosePublicExample.values none0 JosePublicExample.limitsJ
       ⟨Array.repeat 32#usize 0#u8⟩ rfl
     exact JosePublicExample.no_empty_object members (by simpa [none0] using object))
-  (pin := 3529708981252174076)
+  (pin := 16460709506955000059)
 
 /-- A JSON object view whose only member is `typ`, with the text value `X`. -/
 def typXJson : json.JsonObject Unit where
@@ -1251,7 +1251,7 @@ theorem hdrTyp_accepted : jwt.check_header hdrJson () none0 typJwt = ok (.Ok ())
     unfold JoseProtoSpec.TypRecommendation at h
     revert h
     decide)
-  (pin := 10527563364478637389)
+  (pin := 1267933605137775784)
 
 #rfc_coverage (spec := Jose.Spec.ProtoSpec, Jose.Spec.Rfc)
   JoseProtoSpec.decode64 => JosePublicRfc.verify_jws_rfc

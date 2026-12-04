@@ -1,0 +1,829 @@
+theorem DomainNameHost.h16_spec
+statement 3738560139
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.h16 12638241285976554209
+spec DomainNames.Spec.Part DomainNames.hex 5626134053843760631
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+
+theorem DomainNameHost.http_host_spec
+statement 182112485
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.Name 3479215620928268434
+spec DomainNames.Spec.Part DomainNames.alnum 1916053097822657113
+spec DomainNames.Spec.Part DomainNames.decOctet 2783348756837335082
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.doubleColon 16036862637029331501
+spec DomainNames.Spec.Part DomainNames.h16 12638241285976554209
+spec DomainNames.Spec.Part DomainNames.hex 5626134053843760631
+spec DomainNames.Spec.Part DomainNames.httpHost 13107592729114410519
+spec DomainNames.Spec.Part DomainNames.ipLiteral 2171802954238998627
+spec DomainNames.Spec.Part DomainNames.ipv4 15352883614688141621
+spec DomainNames.Spec.Part DomainNames.ipv6 18263881602966039924
+spec DomainNames.Spec.Part DomainNames.ipv6Pieces 143511474081884355
+spec DomainNames.Spec.Part DomainNames.ipvFuture 8486163890794058281
+spec DomainNames.Spec.Part DomainNames.labels 11467380108584363914
+spec DomainNames.Spec.Part DomainNames.letter 12418748452352687347
+spec DomainNames.Spec.Part DomainNames.regName 5655991452455950547
+spec DomainNames.Spec.Part DomainNames.split 15553065504554194216
+spec DomainNames.Spec.Part DomainNames.subDelimiter 13269052149196462316
+spec DomainNames.Spec.Part DomainNames.unreserved 10688597734299680269
+spec DomainNames.Spec.Part DomainNames.uriHost 10609810233401313259
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.byte 9617695392611349491
+spec DomainNames.Spec.Part DomainNames.doubleColon._f 10486679796604106077
+spec DomainNames.Spec.Part DomainNames.doubleColon.match_1 2804599691448085251
+spec DomainNames.Spec.Part DomainNames.ipv6._sparseCasesOn_1 6659370951090924265
+spec DomainNames.Spec.Part DomainNames.ipv6.match_1 8232412006313032127
+spec DomainNames.Spec.Part DomainNames.ipv6.match_4 15091999362533763416
+spec DomainNames.Spec.Part DomainNames.ipvFuture.match_1 14101597293146076470
+spec DomainNames.Spec.Part DomainNames.labels.match_1 1457850925687072473
+spec DomainNames.Spec.Part DomainNames.regName._f 4966227590996972380
+spec DomainNames.Spec.Part DomainNames.regName._sparseCasesOn_1 8746243587509454602
+spec DomainNames.Spec.Part DomainNames.regName.match_1 11737795758831885461
+spec DomainNames.Spec.Part DomainNames.regName.match_4 10561931657097105989
+spec DomainNames.Spec.Part DomainNames.split.match_1 9094693861358767029
+
+theorem DomainNameHost.http_uri_host_spec
+statement 1461027825
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.Name 3479215620928268434
+spec DomainNames.Spec.Part DomainNames.alnum 1916053097822657113
+spec DomainNames.Spec.Part DomainNames.decOctet 2783348756837335082
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.doubleColon 16036862637029331501
+spec DomainNames.Spec.Part DomainNames.h16 12638241285976554209
+spec DomainNames.Spec.Part DomainNames.hex 5626134053843760631
+spec DomainNames.Spec.Part DomainNames.httpUriHost 4273604573355834377
+spec DomainNames.Spec.Part DomainNames.ipLiteral 2171802954238998627
+spec DomainNames.Spec.Part DomainNames.ipv4 15352883614688141621
+spec DomainNames.Spec.Part DomainNames.ipv6 18263881602966039924
+spec DomainNames.Spec.Part DomainNames.ipv6Pieces 143511474081884355
+spec DomainNames.Spec.Part DomainNames.ipvFuture 8486163890794058281
+spec DomainNames.Spec.Part DomainNames.labels 11467380108584363914
+spec DomainNames.Spec.Part DomainNames.letter 12418748452352687347
+spec DomainNames.Spec.Part DomainNames.regName 5655991452455950547
+spec DomainNames.Spec.Part DomainNames.split 15553065504554194216
+spec DomainNames.Spec.Part DomainNames.subDelimiter 13269052149196462316
+spec DomainNames.Spec.Part DomainNames.unreserved 10688597734299680269
+spec DomainNames.Spec.Part DomainNames.uriHost 10609810233401313259
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.byte 9617695392611349491
+spec DomainNames.Spec.Part DomainNames.doubleColon._f 10486679796604106077
+spec DomainNames.Spec.Part DomainNames.doubleColon.match_1 2804599691448085251
+spec DomainNames.Spec.Part DomainNames.ipv6._sparseCasesOn_1 6659370951090924265
+spec DomainNames.Spec.Part DomainNames.ipv6.match_1 8232412006313032127
+spec DomainNames.Spec.Part DomainNames.ipv6.match_4 15091999362533763416
+spec DomainNames.Spec.Part DomainNames.ipvFuture.match_1 14101597293146076470
+spec DomainNames.Spec.Part DomainNames.labels.match_1 1457850925687072473
+spec DomainNames.Spec.Part DomainNames.regName._f 4966227590996972380
+spec DomainNames.Spec.Part DomainNames.regName._sparseCasesOn_1 8746243587509454602
+spec DomainNames.Spec.Part DomainNames.regName.match_1 11737795758831885461
+spec DomainNames.Spec.Part DomainNames.regName.match_4 10561931657097105989
+spec DomainNames.Spec.Part DomainNames.split.match_1 9094693861358767029
+
+theorem DomainNameHost.ip_literal_spec
+statement 646330387
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.Name 3479215620928268434
+spec DomainNames.Spec.Part DomainNames.alnum 1916053097822657113
+spec DomainNames.Spec.Part DomainNames.decOctet 2783348756837335082
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.doubleColon 16036862637029331501
+spec DomainNames.Spec.Part DomainNames.h16 12638241285976554209
+spec DomainNames.Spec.Part DomainNames.hex 5626134053843760631
+spec DomainNames.Spec.Part DomainNames.ipLiteral 2171802954238998627
+spec DomainNames.Spec.Part DomainNames.ipv4 15352883614688141621
+spec DomainNames.Spec.Part DomainNames.ipv6 18263881602966039924
+spec DomainNames.Spec.Part DomainNames.ipv6Pieces 143511474081884355
+spec DomainNames.Spec.Part DomainNames.ipvFuture 8486163890794058281
+spec DomainNames.Spec.Part DomainNames.labels 11467380108584363914
+spec DomainNames.Spec.Part DomainNames.letter 12418748452352687347
+spec DomainNames.Spec.Part DomainNames.split 15553065504554194216
+spec DomainNames.Spec.Part DomainNames.subDelimiter 13269052149196462316
+spec DomainNames.Spec.Part DomainNames.unreserved 10688597734299680269
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.byte 9617695392611349491
+spec DomainNames.Spec.Part DomainNames.doubleColon._f 10486679796604106077
+spec DomainNames.Spec.Part DomainNames.doubleColon.match_1 2804599691448085251
+spec DomainNames.Spec.Part DomainNames.ipv6._sparseCasesOn_1 6659370951090924265
+spec DomainNames.Spec.Part DomainNames.ipv6.match_1 8232412006313032127
+spec DomainNames.Spec.Part DomainNames.ipv6.match_4 15091999362533763416
+spec DomainNames.Spec.Part DomainNames.ipvFuture.match_1 14101597293146076470
+spec DomainNames.Spec.Part DomainNames.labels.match_1 1457850925687072473
+spec DomainNames.Spec.Part DomainNames.regName.match_4 10561931657097105989
+spec DomainNames.Spec.Part DomainNames.split.match_1 9094693861358767029
+
+theorem DomainNameHost.ipv6_spec
+statement 2203715088
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.Name 3479215620928268434
+spec DomainNames.Spec.Part DomainNames.decOctet 2783348756837335082
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.doubleColon 16036862637029331501
+spec DomainNames.Spec.Part DomainNames.h16 12638241285976554209
+spec DomainNames.Spec.Part DomainNames.hex 5626134053843760631
+spec DomainNames.Spec.Part DomainNames.ipv4 15352883614688141621
+spec DomainNames.Spec.Part DomainNames.ipv6 18263881602966039924
+spec DomainNames.Spec.Part DomainNames.ipv6Pieces 143511474081884355
+spec DomainNames.Spec.Part DomainNames.labels 11467380108584363914
+spec DomainNames.Spec.Part DomainNames.split 15553065504554194216
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.byte 9617695392611349491
+spec DomainNames.Spec.Part DomainNames.doubleColon._f 10486679796604106077
+spec DomainNames.Spec.Part DomainNames.doubleColon.match_1 2804599691448085251
+spec DomainNames.Spec.Part DomainNames.ipv6._sparseCasesOn_1 6659370951090924265
+spec DomainNames.Spec.Part DomainNames.ipv6.match_1 8232412006313032127
+spec DomainNames.Spec.Part DomainNames.ipv6.match_4 15091999362533763416
+spec DomainNames.Spec.Part DomainNames.labels.match_1 1457850925687072473
+spec DomainNames.Spec.Part DomainNames.regName.match_4 10561931657097105989
+spec DomainNames.Spec.Part DomainNames.split.match_1 9094693861358767029
+
+theorem DomainNameHost.ipv_future_spec
+statement 1453285037
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.alnum 1916053097822657113
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.hex 5626134053843760631
+spec DomainNames.Spec.Part DomainNames.ipvFuture 8486163890794058281
+spec DomainNames.Spec.Part DomainNames.letter 12418748452352687347
+spec DomainNames.Spec.Part DomainNames.subDelimiter 13269052149196462316
+spec DomainNames.Spec.Part DomainNames.unreserved 10688597734299680269
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec DomainNames.Spec.Part DomainNames.ipvFuture.match_1 14101597293146076470
+
+theorem DomainNameHost.uri_host_spec
+statement 2790663788
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.Name 3479215620928268434
+spec DomainNames.Spec.Part DomainNames.alnum 1916053097822657113
+spec DomainNames.Spec.Part DomainNames.decOctet 2783348756837335082
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.doubleColon 16036862637029331501
+spec DomainNames.Spec.Part DomainNames.h16 12638241285976554209
+spec DomainNames.Spec.Part DomainNames.hex 5626134053843760631
+spec DomainNames.Spec.Part DomainNames.ipLiteral 2171802954238998627
+spec DomainNames.Spec.Part DomainNames.ipv4 15352883614688141621
+spec DomainNames.Spec.Part DomainNames.ipv6 18263881602966039924
+spec DomainNames.Spec.Part DomainNames.ipv6Pieces 143511474081884355
+spec DomainNames.Spec.Part DomainNames.ipvFuture 8486163890794058281
+spec DomainNames.Spec.Part DomainNames.labels 11467380108584363914
+spec DomainNames.Spec.Part DomainNames.letter 12418748452352687347
+spec DomainNames.Spec.Part DomainNames.regName 5655991452455950547
+spec DomainNames.Spec.Part DomainNames.split 15553065504554194216
+spec DomainNames.Spec.Part DomainNames.subDelimiter 13269052149196462316
+spec DomainNames.Spec.Part DomainNames.unreserved 10688597734299680269
+spec DomainNames.Spec.Part DomainNames.uriHost 10609810233401313259
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.byte 9617695392611349491
+spec DomainNames.Spec.Part DomainNames.doubleColon._f 10486679796604106077
+spec DomainNames.Spec.Part DomainNames.doubleColon.match_1 2804599691448085251
+spec DomainNames.Spec.Part DomainNames.ipv6._sparseCasesOn_1 6659370951090924265
+spec DomainNames.Spec.Part DomainNames.ipv6.match_1 8232412006313032127
+spec DomainNames.Spec.Part DomainNames.ipv6.match_4 15091999362533763416
+spec DomainNames.Spec.Part DomainNames.ipvFuture.match_1 14101597293146076470
+spec DomainNames.Spec.Part DomainNames.labels.match_1 1457850925687072473
+spec DomainNames.Spec.Part DomainNames.regName._f 4966227590996972380
+spec DomainNames.Spec.Part DomainNames.regName._sparseCasesOn_1 8746243587509454602
+spec DomainNames.Spec.Part DomainNames.regName.match_1 11737795758831885461
+spec DomainNames.Spec.Part DomainNames.regName.match_4 10561931657097105989
+spec DomainNames.Spec.Part DomainNames.split.match_1 9094693861358767029
+
+theorem DomainNameIdentity.dotted_address_spec
+statement 3851271799
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.Name 3479215620928268434
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.dottedIPv4 12670578713126750521
+spec DomainNames.Spec.Part DomainNames.labels 11467380108584363914
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec DomainNames.Spec.Part DomainNames.labels.match_1 1457850925687072473
+
+theorem DomainNameIdentity.dotted_form_spec
+statement 3844885323
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.Name 3479215620928268434
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.dottedDecimalForm 7785257126080939807
+spec DomainNames.Spec.Part DomainNames.labels 11467380108584363914
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec DomainNames.Spec.Part DomainNames.labels.match_1 1457850925687072473
+
+theorem DomainNameIdentity.dotted_uri_spec
+statement 2737419682
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.Name 3479215620928268434
+spec DomainNames.Spec.Part DomainNames.decOctet 2783348756837335082
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.ipv4 15352883614688141621
+spec DomainNames.Spec.Part DomainNames.labels 11467380108584363914
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.byte 9617695392611349491
+spec DomainNames.Spec.Part DomainNames.labels.match_1 1457850925687072473
+
+theorem DomainNameIdentity.host_identity_spec
+statement 1120790396
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.HostIdentity 17125347585251769180
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.Name 3479215620928268434
+spec DomainNames.Spec.Part DomainNames.alnum 1916053097822657113
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.dottedDecimalForm 7785257126080939807
+spec DomainNames.Spec.Part DomainNames.dottedIPv4 12670578713126750521
+spec DomainNames.Spec.Part DomainNames.hostIdentity 3876283487607431172
+spec DomainNames.Spec.Part DomainNames.hostLabel 2474114869779949995
+spec DomainNames.Spec.Part DomainNames.hostName 9377474846713336727
+spec DomainNames.Spec.Part DomainNames.labelValid 409719222256064255
+spec DomainNames.Spec.Part DomainNames.labels 11467380108584363914
+spec DomainNames.Spec.Part DomainNames.letter 12418748452352687347
+spec DomainNames.Spec.Part DomainNames.nameValid 2641237135183556555
+spec DomainNames.Spec.Part DomainNames.wireLength 3270132188161681236
+spec DomainNames.Spec.Part DomainNames.withoutRootDot 8072085333529708550
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.byte 9617695392611349491
+own DomainNameIdentity DomainNameIdentity.host_identity_spec.match_1 2129076177015251543
+spec DomainNames.Spec.Part DomainNames.HostIdentity.address 8409352756568864062
+spec DomainNames.Spec.Part DomainNames.HostIdentity.casesOn 353008565694137530
+spec DomainNames.Spec.Part DomainNames.HostIdentity.name 8409352756568864062
+spec DomainNames.Spec.Part DomainNames.HostIdentity.neither 8409352756568864062
+spec DomainNames.Spec.Part DomainNames.HostIdentity.rec 12550083936826500778
+spec DomainNames.Spec.Part DomainNames.labels.match_1 1457850925687072473
+
+theorem DomainNameMatch.dns_id_match_spec
+statement 3244174820
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.Name 3479215620928268434
+spec DomainNames.Spec.Part DomainNames.StarExpansion 5021441636584816554
+spec DomainNames.Spec.Part DomainNames.WildcardPolicy 296769507034811589
+spec DomainNames.Spec.Part DomainNames.WildcardPosition 18354820527437735424
+spec DomainNames.Spec.Part DomainNames.aLabel 7655215358761380943
+spec DomainNames.Spec.Part DomainNames.alnum 1916053097822657113
+spec DomainNames.Spec.Part DomainNames.canonical 10972639775815640876
+spec DomainNames.Spec.Part DomainNames.caseEqual 10984669507169843085
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.dnsIdMatch 3143832786984067491
+spec DomainNames.Spec.Part DomainNames.foldCase 4618419826670806603
+spec DomainNames.Spec.Part DomainNames.hostLabel 2474114869779949995
+spec DomainNames.Spec.Part DomainNames.hostName 9377474846713336727
+spec DomainNames.Spec.Part DomainNames.labelValid 409719222256064255
+spec DomainNames.Spec.Part DomainNames.labels 11467380108584363914
+spec DomainNames.Spec.Part DomainNames.letter 12418748452352687347
+spec DomainNames.Spec.Part DomainNames.nameValid 2641237135183556555
+spec DomainNames.Spec.Part DomainNames.wholeLeftmost 5855836451763603039
+spec DomainNames.Spec.Part DomainNames.wireLength 3270132188161681236
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.byte 9617695392611349491
+spec DomainNames.Spec.Part DomainNames.StarExpansion.literal 6535212110946530720
+spec DomainNames.Spec.Part DomainNames.StarExpansion.nil 14619408791923048035
+spec DomainNames.Spec.Part DomainNames.StarExpansion.star 1562219455196262825
+spec DomainNames.Spec.Part DomainNames.WildcardPolicy.enabled 931694923833993799
+spec DomainNames.Spec.Part DomainNames.WildcardPolicy.insideALabel 18403803668030378102
+spec DomainNames.Spec.Part DomainNames.WildcardPolicy.mk 7115233163738000859
+spec DomainNames.Spec.Part DomainNames.WildcardPolicy.outsideLeftmost 2994063549640792771
+spec DomainNames.Spec.Part DomainNames.WildcardPolicy.partialLabel 847741902866051090
+spec DomainNames.Spec.Part DomainNames.WildcardPolicy.spanLabels 4923553664747109124
+spec DomainNames.Spec.Part DomainNames.WildcardPosition.match_1 2022356161959754670
+spec DomainNames.Spec.Part DomainNames.labels.match_1 1457850925687072473
+
+theorem DomainNameProofs.case_equal_spec
+statement 1220621381
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.canonical 10972639775815640876
+spec DomainNames.Spec.Part DomainNames.caseEqual 10984669507169843085
+spec DomainNames.Spec.Part DomainNames.foldCase 4618419826670806603
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.byte 9617695392611349491
+
+theorem DomainNameProofs.fold_case_spec
+statement 2331857937
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.foldCase 4618419826670806603
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.byte 9617695392611349491
+
+theorem DomainNameProofs.label_valid_spec
+statement 2565238687
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.labelValid 409719222256064255
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+
+theorem DomainNameRfc.certificate_dns_name_rfc
+statement 1471484373
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.DnsIdentity 14899945556013780357
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.Name 3479215620928268434
+spec DomainNames.Spec.Part DomainNames.SanEncoding 16593201320317867261
+spec DomainNames.Spec.Part DomainNames.StarExpansion 5021441636584816554
+spec DomainNames.Spec.Part DomainNames.alnum 1916053097822657113
+spec DomainNames.Spec.Part DomainNames.certificateDnsName 7128958992864973863
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.hostLabel 2474114869779949995
+spec DomainNames.Spec.Part DomainNames.hostName 9377474846713336727
+spec DomainNames.Spec.Part DomainNames.labelValid 409719222256064255
+spec DomainNames.Spec.Part DomainNames.labels 11467380108584363914
+spec DomainNames.Spec.Part DomainNames.letter 12418748452352687347
+spec DomainNames.Spec.Part DomainNames.nameValid 2641237135183556555
+spec DomainNames.Spec.Part DomainNames.wireLength 3270132188161681236
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.byte 9617695392611349491
+own DomainNameRfc DomainNameRfc.certificate_dns_name_rfc.match_1 11649627482022146804
+own DomainNameRfc DomainNameRfc.certificate_dns_name_rfc.match_3 2981033103454561128
+spec DomainNames.Spec.Part DomainNames.DnsIdentity.host 346235352698362416
+spec DomainNames.Spec.Part DomainNames.DnsIdentity.mailbox 346235352698362416
+spec DomainNames.Spec.Part DomainNames.SanEncoding.dnsName 2081386151254151947
+spec DomainNames.Spec.Part DomainNames.SanEncoding.other 2081386151254151947
+spec DomainNames.Spec.Part DomainNames.SanEncoding.rfc822Name 2081386151254151947
+spec DomainNames.Spec.Part DomainNames.StarExpansion.literal 6535212110946530720
+spec DomainNames.Spec.Part DomainNames.StarExpansion.nil 14619408791923048035
+spec DomainNames.Spec.Part DomainNames.StarExpansion.star 1562219455196262825
+spec DomainNames.Spec.Part DomainNames.labels.match_1 1457850925687072473
+
+theorem DomainNameRfc.common_name_match_rfc
+statement 2412337120
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.Name 3479215620928268434
+spec DomainNames.Spec.Part DomainNames.PresentedIdentifiers 1828762293750214624
+spec DomainNames.Spec.Part DomainNames.StarExpansion 5021441636584816554
+spec DomainNames.Spec.Part DomainNames.WildcardPolicy 296769507034811589
+spec DomainNames.Spec.Part DomainNames.WildcardPosition 18354820527437735424
+spec DomainNames.Spec.Part DomainNames.aLabel 7655215358761380943
+spec DomainNames.Spec.Part DomainNames.alnum 1916053097822657113
+spec DomainNames.Spec.Part DomainNames.canonical 10972639775815640876
+spec DomainNames.Spec.Part DomainNames.caseEqual 10984669507169843085
+spec DomainNames.Spec.Part DomainNames.commonNameMatch 5648577510270145951
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.dnsIdMatch 3143832786984067491
+spec DomainNames.Spec.Part DomainNames.foldCase 4618419826670806603
+spec DomainNames.Spec.Part DomainNames.hostLabel 2474114869779949995
+spec DomainNames.Spec.Part DomainNames.hostName 9377474846713336727
+spec DomainNames.Spec.Part DomainNames.labelValid 409719222256064255
+spec DomainNames.Spec.Part DomainNames.labels 11467380108584363914
+spec DomainNames.Spec.Part DomainNames.letter 12418748452352687347
+spec DomainNames.Spec.Part DomainNames.nameValid 2641237135183556555
+spec DomainNames.Spec.Part DomainNames.prohibitsCommonNameFallback 10688761345534059136
+spec DomainNames.Spec.Part DomainNames.wholeLeftmost 5855836451763603039
+spec DomainNames.Spec.Part DomainNames.wireLength 3270132188161681236
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.byte 9617695392611349491
+own DomainNameRfc DomainNameRfc.common_name_match_rfc.match_1 6290444380108379466
+spec DomainNames.Spec.Part DomainNames.PresentedIdentifiers.dnsId 686010308123539927
+spec DomainNames.Spec.Part DomainNames.PresentedIdentifiers.mk 13051473988998133654
+spec DomainNames.Spec.Part DomainNames.PresentedIdentifiers.srvId 10228397830020572728
+spec DomainNames.Spec.Part DomainNames.PresentedIdentifiers.supportedApplicationId 8105974518877054555
+spec DomainNames.Spec.Part DomainNames.PresentedIdentifiers.uriId 12543047790770273543
+spec DomainNames.Spec.Part DomainNames.StarExpansion.literal 6535212110946530720
+spec DomainNames.Spec.Part DomainNames.StarExpansion.nil 14619408791923048035
+spec DomainNames.Spec.Part DomainNames.StarExpansion.star 1562219455196262825
+spec DomainNames.Spec.Part DomainNames.WildcardPolicy.enabled 931694923833993799
+spec DomainNames.Spec.Part DomainNames.WildcardPolicy.insideALabel 18403803668030378102
+spec DomainNames.Spec.Part DomainNames.WildcardPolicy.mk 7115233163738000859
+spec DomainNames.Spec.Part DomainNames.WildcardPolicy.outsideLeftmost 2994063549640792771
+spec DomainNames.Spec.Part DomainNames.WildcardPolicy.partialLabel 847741902866051090
+spec DomainNames.Spec.Part DomainNames.WildcardPolicy.spanLabels 4923553664747109124
+spec DomainNames.Spec.Part DomainNames.WildcardPosition.match_1 2022356161959754670
+spec DomainNames.Spec.Part DomainNames.labels.match_1 1457850925687072473
+
+theorem DomainNameRfc.conforms_rfc
+statement 2987186072
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.Choices 2093703970320645292
+spec DomainNames.Spec.Part DomainNames.Conforms 5840516290901413135
+spec DomainNames.Spec.Part DomainNames.DnsIdentity 14899945556013780357
+spec DomainNames.Spec.Part DomainNames.Implementation 7279871145045860498
+spec DomainNames.Spec.Part DomainNames.Inputs 4471551853313457787
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.Name 3479215620928268434
+spec DomainNames.Spec.Part DomainNames.PresentedIdentifiers 1828762293750214624
+spec DomainNames.Spec.Part DomainNames.RegNameComparison 12709110025139303021
+spec DomainNames.Spec.Part DomainNames.SanEncoding 16593201320317867261
+spec DomainNames.Spec.Part DomainNames.ServerName 65602064321587191
+spec DomainNames.Spec.Part DomainNames.StarExpansion 5021441636584816554
+spec DomainNames.Spec.Part DomainNames.WildcardPolicy 296769507034811589
+spec DomainNames.Spec.Part DomainNames.WildcardPosition 18354820527437735424
+spec DomainNames.Spec.Part DomainNames.aLabel 7655215358761380943
+spec DomainNames.Spec.Part DomainNames.absoluteHostName 15141266195962979589
+spec DomainNames.Spec.Part DomainNames.alnum 1916053097822657113
+spec DomainNames.Spec.Part DomainNames.canonical 10972639775815640876
+spec DomainNames.Spec.Part DomainNames.caseEqual 10984669507169843085
+spec DomainNames.Spec.Part DomainNames.certificateDnsName 7128958992864973863
+spec DomainNames.Spec.Part DomainNames.commonNameMatch 5648577510270145951
+spec DomainNames.Spec.Part DomainNames.decOctet 2783348756837335082
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.dnsIdMatch 3143832786984067491
+spec DomainNames.Spec.Part DomainNames.dottedIPv4 12670578713126750521
+spec DomainNames.Spec.Part DomainNames.doubleColon 16036862637029331501
+spec DomainNames.Spec.Part DomainNames.foldCase 4618419826670806603
+spec DomainNames.Spec.Part DomainNames.h16 12638241285976554209
+spec DomainNames.Spec.Part DomainNames.hex 5626134053843760631
+spec DomainNames.Spec.Part DomainNames.hexValue 6834885142909377468
+spec DomainNames.Spec.Part DomainNames.hostLabel 2474114869779949995
+spec DomainNames.Spec.Part DomainNames.hostName 9377474846713336727
+spec DomainNames.Spec.Part DomainNames.httpHost 13107592729114410519
+spec DomainNames.Spec.Part DomainNames.httpUriHost 4273604573355834377
+spec DomainNames.Spec.Part DomainNames.ipLiteral 2171802954238998627
+spec DomainNames.Spec.Part DomainNames.ipv4 15352883614688141621
+spec DomainNames.Spec.Part DomainNames.ipv6 18263881602966039924
+spec DomainNames.Spec.Part DomainNames.ipv6Pieces 143511474081884355
+spec DomainNames.Spec.Part DomainNames.ipvFuture 8486163890794058281
+spec DomainNames.Spec.Part DomainNames.labelValid 409719222256064255
+spec DomainNames.Spec.Part DomainNames.labels 11467380108584363914
+spec DomainNames.Spec.Part DomainNames.letter 12418748452352687347
+spec DomainNames.Spec.Part DomainNames.nameValid 2641237135183556555
+spec DomainNames.Spec.Part DomainNames.percentKey 7589332315583664950
+spec DomainNames.Spec.Part DomainNames.preferredLabel 9587851611138266273
+spec DomainNames.Spec.Part DomainNames.preferredName 7588067612257707528
+spec DomainNames.Spec.Part DomainNames.prohibitsCommonNameFallback 10688761345534059136
+spec DomainNames.Spec.Part DomainNames.regName 5655991452455950547
+spec DomainNames.Spec.Part DomainNames.sameName 11871503277801602926
+spec DomainNames.Spec.Part DomainNames.sameRegName 1643344955711898988
+spec DomainNames.Spec.Part DomainNames.sniHostName 3029764938025277917
+spec DomainNames.Spec.Part DomainNames.sniListValid 6883177681794318534
+spec DomainNames.Spec.Part DomainNames.split 15553065504554194216
+spec DomainNames.Spec.Part DomainNames.subDelimiter 13269052149196462316
+spec DomainNames.Spec.Part DomainNames.uncompressed 5013289752706474531
+spec DomainNames.Spec.Part DomainNames.unreserved 10688597734299680269
+spec DomainNames.Spec.Part DomainNames.uriHost 10609810233401313259
+spec DomainNames.Spec.Part DomainNames.wholeLeftmost 5855836451763603039
+spec DomainNames.Spec.Part DomainNames.wireLength 3270132188161681236
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.byte 9617695392611349491
+own DomainNameRfc DomainNameRfc.conforms_rfc.match_1 17948395149616435441
+own DomainNameRfc DomainNameRfc.conforms_rfc.match_3 4100611172159094608
+own DomainNameRfc DomainNameRfc.conforms_rfc.match_5 8771419956922281300
+spec DomainNames.Spec.Part DomainNames.Choices.certificateWildcard 5048998820817660165
+spec DomainNames.Spec.Part DomainNames.Choices.commonNameFallback 4250231729729229597
+spec DomainNames.Spec.Part DomainNames.Choices.mk 15092113040050297546
+spec DomainNames.Spec.Part DomainNames.Choices.regNameComparison 1261426418971290223
+spec DomainNames.Spec.Part DomainNames.Choices.wildcard 12470369633013406800
+spec DomainNames.Spec.Part DomainNames.Conforms.mk 6800796259882942600
+spec DomainNames.Spec.Part DomainNames.DnsIdentity.casesOn 14207373281113844553
+spec DomainNames.Spec.Part DomainNames.DnsIdentity.host 346235352698362416
+spec DomainNames.Spec.Part DomainNames.DnsIdentity.mailbox 346235352698362416
+spec DomainNames.Spec.Part DomainNames.DnsIdentity.rec 17655564751531087693
+spec DomainNames.Spec.Part DomainNames.Implementation.absoluteHostName 2463947917293023156
+spec DomainNames.Spec.Part DomainNames.Implementation.caseEqual 541031518870058741
+spec DomainNames.Spec.Part DomainNames.Implementation.certificateDnsName 5319079329165153310
+spec DomainNames.Spec.Part DomainNames.Implementation.commonNameMatch 7620245223695178010
+spec DomainNames.Spec.Part DomainNames.Implementation.dnsIdMatch 1069925666274423497
+spec DomainNames.Spec.Part DomainNames.Implementation.foldCase 18179844521134817982
+spec DomainNames.Spec.Part DomainNames.Implementation.hostLabel 14379833088977120499
+spec DomainNames.Spec.Part DomainNames.Implementation.hostName 10737792420058483267
+spec DomainNames.Spec.Part DomainNames.Implementation.httpHost 17530934298442862036
+spec DomainNames.Spec.Part DomainNames.Implementation.httpUriHost 10625780088656984763
+spec DomainNames.Spec.Part DomainNames.Implementation.labelValid 17802910567063099602
+spec DomainNames.Spec.Part DomainNames.Implementation.mk 14597541158567099231
+spec DomainNames.Spec.Part DomainNames.Implementation.nameValid 2026207701536037464
+spec DomainNames.Spec.Part DomainNames.Implementation.preferredLabel 7065936201044564474
+spec DomainNames.Spec.Part DomainNames.Implementation.preferredName 5212898521510197485
+spec DomainNames.Spec.Part DomainNames.Implementation.regName 14845365669671623333
+spec DomainNames.Spec.Part DomainNames.Implementation.sameName 3324350051266470155
+spec DomainNames.Spec.Part DomainNames.Implementation.sameRegName 8742293338781223193
+spec DomainNames.Spec.Part DomainNames.Implementation.sniHostName 454844606165323609
+spec DomainNames.Spec.Part DomainNames.Implementation.sniListValid 8076392444108433383
+spec DomainNames.Spec.Part DomainNames.Implementation.uncompressed 7596773527883024073
+spec DomainNames.Spec.Part DomainNames.Implementation.uriHost 8681216032788581239
+spec DomainNames.Spec.Part DomainNames.Inputs.Names 8072727545371944358
+spec DomainNames.Spec.Part DomainNames.Inputs.Octets 12179410614010361816
+spec DomainNames.Spec.Part DomainNames.Inputs.ServerNames 1079010935121995500
+spec DomainNames.Spec.Part DomainNames.Inputs.mk 6615059014742111158
+spec DomainNames.Spec.Part DomainNames.Inputs.names 3585105089081875670
+spec DomainNames.Spec.Part DomainNames.Inputs.octets 4255707452218957990
+spec DomainNames.Spec.Part DomainNames.Inputs.serverNames 8817453001654430395
+spec DomainNames.Spec.Part DomainNames.PresentedIdentifiers.dnsId 686010308123539927
+spec DomainNames.Spec.Part DomainNames.PresentedIdentifiers.mk 13051473988998133654
+spec DomainNames.Spec.Part DomainNames.PresentedIdentifiers.srvId 10228397830020572728
+spec DomainNames.Spec.Part DomainNames.PresentedIdentifiers.supportedApplicationId 8105974518877054555
+spec DomainNames.Spec.Part DomainNames.PresentedIdentifiers.uriId 12543047790770273543
+spec DomainNames.Spec.Part DomainNames.RegNameComparison.caseOnly 12566244056575427278
+spec DomainNames.Spec.Part DomainNames.RegNameComparison.casesOn 9836427898392699172
+spec DomainNames.Spec.Part DomainNames.RegNameComparison.percentNormalized 12566244056575427278
+spec DomainNames.Spec.Part DomainNames.RegNameComparison.rec 17109740764630193806
+spec DomainNames.Spec.Part DomainNames.SanEncoding.casesOn 9887988574390748821
+spec DomainNames.Spec.Part DomainNames.SanEncoding.dnsName 2081386151254151947
+spec DomainNames.Spec.Part DomainNames.SanEncoding.other 2081386151254151947
+spec DomainNames.Spec.Part DomainNames.SanEncoding.rec 11707137025992207061
+spec DomainNames.Spec.Part DomainNames.SanEncoding.rfc822Name 2081386151254151947
+spec DomainNames.Spec.Part DomainNames.ServerName.mk 3595723834039246185
+spec DomainNames.Spec.Part DomainNames.ServerName.nameType 5830202558391653984
+spec DomainNames.Spec.Part DomainNames.ServerName.payload 13478107972504820617
+spec DomainNames.Spec.Part DomainNames.StarExpansion.literal 6535212110946530720
+spec DomainNames.Spec.Part DomainNames.StarExpansion.nil 14619408791923048035
+spec DomainNames.Spec.Part DomainNames.StarExpansion.star 1562219455196262825
+spec DomainNames.Spec.Part DomainNames.WildcardPolicy.enabled 931694923833993799
+spec DomainNames.Spec.Part DomainNames.WildcardPolicy.insideALabel 18403803668030378102
+spec DomainNames.Spec.Part DomainNames.WildcardPolicy.mk 7115233163738000859
+spec DomainNames.Spec.Part DomainNames.WildcardPolicy.outsideLeftmost 2994063549640792771
+spec DomainNames.Spec.Part DomainNames.WildcardPolicy.partialLabel 847741902866051090
+spec DomainNames.Spec.Part DomainNames.WildcardPolicy.spanLabels 4923553664747109124
+spec DomainNames.Spec.Part DomainNames.WildcardPosition.match_1 2022356161959754670
+spec DomainNames.Spec.Part DomainNames.doubleColon._f 10486679796604106077
+spec DomainNames.Spec.Part DomainNames.doubleColon.match_1 2804599691448085251
+spec DomainNames.Spec.Part DomainNames.ipv6._sparseCasesOn_1 6659370951090924265
+spec DomainNames.Spec.Part DomainNames.ipv6.match_1 8232412006313032127
+spec DomainNames.Spec.Part DomainNames.ipv6.match_4 15091999362533763416
+spec DomainNames.Spec.Part DomainNames.ipvFuture.match_1 14101597293146076470
+spec DomainNames.Spec.Part DomainNames.labels.match_1 1457850925687072473
+spec DomainNames.Spec.Part DomainNames.percentKey._f 12012660567674230632
+spec DomainNames.Spec.Part DomainNames.percentKey.match_1 4499980669702745196
+spec DomainNames.Spec.Part DomainNames.regName._f 4966227590996972380
+spec DomainNames.Spec.Part DomainNames.regName._sparseCasesOn_1 8746243587509454602
+spec DomainNames.Spec.Part DomainNames.regName.match_1 11737795758831885461
+spec DomainNames.Spec.Part DomainNames.regName.match_4 10561931657097105989
+spec DomainNames.Spec.Part DomainNames.sameRegName.match_1 16758639936997762404
+spec DomainNames.Spec.Part DomainNames.split.match_1 9094693861358767029
+
+theorem DomainNameRfc.name_valid_rfc
+statement 1150664051
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.Name 3479215620928268434
+spec DomainNames.Spec.Part DomainNames.labelValid 409719222256064255
+spec DomainNames.Spec.Part DomainNames.nameValid 2641237135183556555
+spec DomainNames.Spec.Part DomainNames.wireLength 3270132188161681236
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+
+theorem DomainNameRfc.same_name_rfc
+statement 2764622079
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.Name 3479215620928268434
+spec DomainNames.Spec.Part DomainNames.canonical 10972639775815640876
+spec DomainNames.Spec.Part DomainNames.foldCase 4618419826670806603
+spec DomainNames.Spec.Part DomainNames.sameName 11871503277801602926
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.byte 9617695392611349491
+
+theorem DomainNameRfc.sni_list_valid_rfc
+statement 15862108
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.Name 3479215620928268434
+spec DomainNames.Spec.Part DomainNames.ServerName 65602064321587191
+spec DomainNames.Spec.Part DomainNames.alnum 1916053097822657113
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.dottedIPv4 12670578713126750521
+spec DomainNames.Spec.Part DomainNames.hostLabel 2474114869779949995
+spec DomainNames.Spec.Part DomainNames.hostName 9377474846713336727
+spec DomainNames.Spec.Part DomainNames.labelValid 409719222256064255
+spec DomainNames.Spec.Part DomainNames.labels 11467380108584363914
+spec DomainNames.Spec.Part DomainNames.letter 12418748452352687347
+spec DomainNames.Spec.Part DomainNames.nameValid 2641237135183556555
+spec DomainNames.Spec.Part DomainNames.sniHostName 3029764938025277917
+spec DomainNames.Spec.Part DomainNames.sniListValid 6883177681794318534
+spec DomainNames.Spec.Part DomainNames.wireLength 3270132188161681236
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec DomainNames.Spec.Part DomainNames.ServerName.mk 3595723834039246185
+spec DomainNames.Spec.Part DomainNames.ServerName.nameType 5830202558391653984
+spec DomainNames.Spec.Part DomainNames.ServerName.payload 13478107972504820617
+spec DomainNames.Spec.Part DomainNames.labels.match_1 1457850925687072473
+
+theorem DomainNameRfc.uncompressed_rfc
+statement 1664509560
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.Name 3479215620928268434
+spec DomainNames.Spec.Part DomainNames.labelValid 409719222256064255
+spec DomainNames.Spec.Part DomainNames.nameValid 2641237135183556555
+spec DomainNames.Spec.Part DomainNames.uncompressed 5013289752706474531
+spec DomainNames.Spec.Part DomainNames.wireLength 3270132188161681236
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.byte 9617695392611349491
+
+theorem DomainNameSyntax.absolute_host_name_spec
+statement 181413324
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.Name 3479215620928268434
+spec DomainNames.Spec.Part DomainNames.absoluteHostName 15141266195962979589
+spec DomainNames.Spec.Part DomainNames.alnum 1916053097822657113
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.hostLabel 2474114869779949995
+spec DomainNames.Spec.Part DomainNames.hostName 9377474846713336727
+spec DomainNames.Spec.Part DomainNames.labelValid 409719222256064255
+spec DomainNames.Spec.Part DomainNames.labels 11467380108584363914
+spec DomainNames.Spec.Part DomainNames.letter 12418748452352687347
+spec DomainNames.Spec.Part DomainNames.nameValid 2641237135183556555
+spec DomainNames.Spec.Part DomainNames.wireLength 3270132188161681236
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.byte 9617695392611349491
+spec DomainNames.Spec.Part DomainNames.labels.match_1 1457850925687072473
+
+theorem DomainNameSyntax.alnum_spec
+statement 549731424
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.alnum 1916053097822657113
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.letter 12418748452352687347
+spec WirePrelude Wire.Byte 13940197555264682649
+
+theorem DomainNameSyntax.dec_octet_spec
+statement 2907010624
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.decOctet 2783348756837335082
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.byte 9617695392611349491
+
+theorem DomainNameSyntax.digit_spec
+statement 2971507646
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec WirePrelude Wire.Byte 13940197555264682649
+
+theorem DomainNameSyntax.host_label_spec
+statement 2116634936
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.alnum 1916053097822657113
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.hostLabel 2474114869779949995
+spec DomainNames.Spec.Part DomainNames.labelValid 409719222256064255
+spec DomainNames.Spec.Part DomainNames.letter 12418748452352687347
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+
+theorem DomainNameSyntax.host_name_spec
+statement 1685746406
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.Name 3479215620928268434
+spec DomainNames.Spec.Part DomainNames.alnum 1916053097822657113
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.hostLabel 2474114869779949995
+spec DomainNames.Spec.Part DomainNames.hostName 9377474846713336727
+spec DomainNames.Spec.Part DomainNames.labelValid 409719222256064255
+spec DomainNames.Spec.Part DomainNames.labels 11467380108584363914
+spec DomainNames.Spec.Part DomainNames.letter 12418748452352687347
+spec DomainNames.Spec.Part DomainNames.nameValid 2641237135183556555
+spec DomainNames.Spec.Part DomainNames.wireLength 3270132188161681236
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec DomainNames.Spec.Part DomainNames.labels.match_1 1457850925687072473
+
+theorem DomainNameSyntax.letter_spec
+statement 1488882003
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.letter 12418748452352687347
+spec WirePrelude Wire.Byte 13940197555264682649
+
+theorem DomainNameSyntax.preferred_label_spec
+statement 3488945157
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.alnum 1916053097822657113
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.hostLabel 2474114869779949995
+spec DomainNames.Spec.Part DomainNames.labelValid 409719222256064255
+spec DomainNames.Spec.Part DomainNames.letter 12418748452352687347
+spec DomainNames.Spec.Part DomainNames.preferredLabel 9587851611138266273
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+
+theorem DomainNameSyntax.preferred_name_spec
+statement 544590230
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.Name 3479215620928268434
+spec DomainNames.Spec.Part DomainNames.alnum 1916053097822657113
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.hostLabel 2474114869779949995
+spec DomainNames.Spec.Part DomainNames.labelValid 409719222256064255
+spec DomainNames.Spec.Part DomainNames.labels 11467380108584363914
+spec DomainNames.Spec.Part DomainNames.letter 12418748452352687347
+spec DomainNames.Spec.Part DomainNames.nameValid 2641237135183556555
+spec DomainNames.Spec.Part DomainNames.preferredLabel 9587851611138266273
+spec DomainNames.Spec.Part DomainNames.preferredName 7588067612257707528
+spec DomainNames.Spec.Part DomainNames.wireLength 3270132188161681236
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.byte 9617695392611349491
+spec DomainNames.Spec.Part DomainNames.labels.match_1 1457850925687072473
+
+theorem DomainNameSyntax.sni_host_name_spec
+statement 2728457379
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.Label 342721714357134732
+spec DomainNames.Spec.Part DomainNames.Name 3479215620928268434
+spec DomainNames.Spec.Part DomainNames.alnum 1916053097822657113
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.dottedIPv4 12670578713126750521
+spec DomainNames.Spec.Part DomainNames.hostLabel 2474114869779949995
+spec DomainNames.Spec.Part DomainNames.hostName 9377474846713336727
+spec DomainNames.Spec.Part DomainNames.labelValid 409719222256064255
+spec DomainNames.Spec.Part DomainNames.labels 11467380108584363914
+spec DomainNames.Spec.Part DomainNames.letter 12418748452352687347
+spec DomainNames.Spec.Part DomainNames.nameValid 2641237135183556555
+spec DomainNames.Spec.Part DomainNames.sniHostName 3029764938025277917
+spec DomainNames.Spec.Part DomainNames.wireLength 3270132188161681236
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec DomainNames.Spec.Part DomainNames.labels.match_1 1457850925687072473
+
+theorem DomainNameUri.hex_spec
+statement 3406011251
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.hex 5626134053843760631
+spec WirePrelude Wire.Byte 13940197555264682649
+
+theorem DomainNameUri.hex_value_spec
+statement 2478330231
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.foldCase 4618419826670806603
+spec DomainNames.Spec.Part DomainNames.hex 5626134053843760631
+spec DomainNames.Spec.Part DomainNames.hexValue 6834885142909377468
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.byte 9617695392611349491
+
+theorem DomainNameUri.reg_name_character_spec
+statement 2643647814
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.alnum 1916053097822657113
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.letter 12418748452352687347
+spec DomainNames.Spec.Part DomainNames.subDelimiter 13269052149196462316
+spec DomainNames.Spec.Part DomainNames.unreserved 10688597734299680269
+spec WirePrelude Wire.Byte 13940197555264682649
+
+theorem DomainNameUri.reg_name_spec
+statement 3142884716
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.alnum 1916053097822657113
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.hex 5626134053843760631
+spec DomainNames.Spec.Part DomainNames.letter 12418748452352687347
+spec DomainNames.Spec.Part DomainNames.regName 5655991452455950547
+spec DomainNames.Spec.Part DomainNames.subDelimiter 13269052149196462316
+spec DomainNames.Spec.Part DomainNames.unreserved 10688597734299680269
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec DomainNames.Spec.Part DomainNames.regName._f 4966227590996972380
+spec DomainNames.Spec.Part DomainNames.regName._sparseCasesOn_1 8746243587509454602
+spec DomainNames.Spec.Part DomainNames.regName.match_1 11737795758831885461
+spec DomainNames.Spec.Part DomainNames.regName.match_4 10561931657097105989
+
+theorem DomainNameUri.same_reg_name_spec
+statement 3513071906
+spec DomainNames.Spec.Part DomainNames.Byte 5662719942780937306
+spec DomainNames.Spec.Part DomainNames.RegNameComparison 12709110025139303021
+spec DomainNames.Spec.Part DomainNames.alnum 1916053097822657113
+spec DomainNames.Spec.Part DomainNames.canonical 10972639775815640876
+spec DomainNames.Spec.Part DomainNames.caseEqual 10984669507169843085
+spec DomainNames.Spec.Part DomainNames.digit 221226346576694635
+spec DomainNames.Spec.Part DomainNames.foldCase 4618419826670806603
+spec DomainNames.Spec.Part DomainNames.hex 5626134053843760631
+spec DomainNames.Spec.Part DomainNames.hexValue 6834885142909377468
+spec DomainNames.Spec.Part DomainNames.letter 12418748452352687347
+spec DomainNames.Spec.Part DomainNames.percentKey 7589332315583664950
+spec DomainNames.Spec.Part DomainNames.regName 5655991452455950547
+spec DomainNames.Spec.Part DomainNames.sameRegName 1643344955711898988
+spec DomainNames.Spec.Part DomainNames.subDelimiter 13269052149196462316
+spec DomainNames.Spec.Part DomainNames.unreserved 10688597734299680269
+spec WirePrelude Wire.Byte 13940197555264682649
+spec WirePrelude Wire.Bytes 17979300306582593795
+spec WirePrelude Wire.byte 9617695392611349491
+spec DomainNames.Spec.Part DomainNames.RegNameComparison.caseOnly 12566244056575427278
+spec DomainNames.Spec.Part DomainNames.RegNameComparison.casesOn 9836427898392699172
+spec DomainNames.Spec.Part DomainNames.RegNameComparison.percentNormalized 12566244056575427278
+spec DomainNames.Spec.Part DomainNames.RegNameComparison.rec 17109740764630193806
+spec DomainNames.Spec.Part DomainNames.percentKey._f 12012660567674230632
+spec DomainNames.Spec.Part DomainNames.percentKey.match_1 4499980669702745196
+spec DomainNames.Spec.Part DomainNames.regName._f 4966227590996972380
+spec DomainNames.Spec.Part DomainNames.regName._sparseCasesOn_1 8746243587509454602
+spec DomainNames.Spec.Part DomainNames.regName.match_1 11737795758831885461
+spec DomainNames.Spec.Part DomainNames.regName.match_4 10561931657097105989
+spec DomainNames.Spec.Part DomainNames.sameRegName.match_1 16758639936997762404

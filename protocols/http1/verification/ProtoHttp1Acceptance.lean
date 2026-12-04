@@ -37,7 +37,7 @@ open Http1Spec Http1Rfc
   (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next :=
     fun s => ok (some (.Ok (.Last (.Exact 0#u64))), s))
   (refutes := fun claim => Witness.decode_refuted claim)
-  (pin := 1817026269336457750)
+  (pin := 12771468675814636682)
 
 #rfc_acceptance chunk_line_bytes_refuse
   (witness := by
@@ -46,7 +46,7 @@ open Http1Spec Http1Rfc
   (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next :=
     fun s => ok (some (.Err .Malformed), s))
   (refutes := fun claim => Witness.refuse_refuted claim)
-  (pin := 14973592839140477684)
+  (pin := 9383895139922885206)
 
 #rfc_acceptance chunk_line_bytes_complete
   (witness := by
@@ -56,7 +56,7 @@ open Http1Spec Http1Rfc
   (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next :=
     fun s => ok (none, s))
   (refutes := fun claim => Witness.complete_refuted claim)
-  (pin := 602423996136713510)
+  (pin := 543183675170287737)
 
 #rfc_acceptance chunk_size_line_encode
   (witness := by
@@ -64,7 +64,7 @@ open Http1Spec Http1Rfc
     exact ⟨Witness.room, 0#u64, len, out', h, trivial⟩)
   (mutant http1.encoder.chunk_size_line := fun out _ => ok (some 0#usize, out))
   (refutes := fun claim => Witness.encode_refuted claim)
-  (pin := 1977634695139134848)
+  (pin := 1158907595563855981)
 
 #rfc_acceptance chunk_size_line_last
   (witness := by
@@ -72,7 +72,7 @@ open Http1Spec Http1Rfc
     exact ⟨Witness.room, len, out', h, trivial⟩)
   (mutant http1.encoder.chunk_size_line := fun out _ => ok (some 0#usize, out))
   (refutes := fun claim => Witness.last_refuted claim)
-  (pin := 13662619566032691373)
+  (pin := 5361316065928575349)
 
 #rfc_acceptance chunk_size_line_bytes_round_trip
   (witness := by
@@ -83,7 +83,7 @@ open Http1Spec Http1Rfc
   (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_codecMachineSourceResultFedChunkSizeChunkLineError.next :=
     fun s => ok (none, s))
   (refutes := fun claim => Witness.round_trip_refuted claim)
-  (pin := 2344046260741000794)
+  (pin := 16518833460220590657)
 
 /-! ## Start-lines and field grammars (RFC 9112 3, 4; RFC 9110 7.2, 7.8, 8.3.1) -/
 
@@ -93,7 +93,7 @@ open Http1Spec Http1Rfc
     let r ← http1.start.request_line l c
     ok { r with valid := !r.valid })
   (refutes := fun claim => Witness.request_line_refuted claim)
-  (pin := 5174084771962988936)
+  (pin := 2050625548377431219)
 
 #rfc_acceptance request_line_recv
   (witness := ⟨Witness.getLine, false, strictChoices, by decide, by decide, trivial⟩)
@@ -101,27 +101,27 @@ open Http1Spec Http1Rfc
     let r ← http1.start.request_line l c
     ok { r with valid := !r.valid })
   (refutes := fun claim => Witness.request_line_recv_refuted claim)
-  (pin := 13899541757982568549)
+  (pin := 9866505778384354194)
 
 #rfc_acceptance status_line_recv
   (witness := ⟨Witness.okLine, true, Witness.okLine_clean, strictChoices, by decide, by decide,
     trivial⟩)
   (mutant http1.start.status_line := fun _ _ => ok none)
   (refutes := fun claim => Witness.status_line_recv_refuted claim)
-  (pin := 3743444748856202156)
+  (pin := 4845336653165198510)
 
 #rfc_acceptance status_line_rfc
   (witness := ⟨Witness.okLine, true, Witness.okLine_clean, trivial⟩)
   (mutant http1.start.status_line := fun _ _ => ok none)
   (refutes := fun claim => Witness.status_line_refuted claim)
-  (pin := 2910282507031014634)
+  (pin := 12635488929636464118)
 
 #rfc_acceptance host_value_rfc
   (witness := ⟨Witness.hostA, 0#usize, 1#usize, by decide,
     by rw [Witness.hostA, Witness.slice_val]; decide, trivial⟩)
   (mutant http1.uri.host_value := fun _ _ _ => ok false)
   (refutes := fun claim => Witness.host_value_refuted claim)
-  (pin := 10225481760371590340)
+  (pin := 12953919673409494974)
 
 #rfc_acceptance content_range_rfc
   (witness := ⟨Witness.rangeB, trivial⟩)
@@ -132,7 +132,7 @@ open Http1Spec Http1Rfc
     subst hb
     have := hiff.mpr Witness.rangeB_valid
     cases this)
-  (pin := 7612974420383951798)
+  (pin := 17655262747365908117)
 
 #rfc_acceptance connect_port_rfc
   (witness := ⟨Witness.port80, 0#usize, 2#usize, by decide, Witness.port80_bound,
@@ -145,7 +145,7 @@ open Http1Spec Http1Rfc
     subst hb
     have := hiff.mpr Witness.port80_valid
     cases this)
-  (pin := 15130962290719504123)
+  (pin := 17416113186109725133)
 
 #rfc_acceptance port_rfc
   (witness := ⟨Witness.port80, 0#usize, trivial⟩)
@@ -156,19 +156,19 @@ open Http1Spec Http1Rfc
     subst he
     exact absurd ((hiff 2 (by decide) Witness.port80_bound).mp
       ((port_iff_digits _).mpr Witness.port80_digits)) (by decide))
-  (pin := 2803512914578882358)
+  (pin := 3071577387160711168)
 
 #rfc_acceptance media_type_rfc
   (witness := ⟨Witness.textPlain, trivial⟩)
   (mutant http1.send.media_type := fun _ => ok false)
   (refutes := fun claim => Witness.media_type_refuted claim)
-  (pin := 16407775952751337391)
+  (pin := 6301291340013453486)
 
 #rfc_acceptance protocol_matches_rfc
   (witness := ⟨Witness.h2, Witness.h2, Witness.h2_protocol, Witness.h2_protocol, trivial⟩)
   (mutant http1.send.protocol_matches := fun _ _ => ok false)
   (refutes := fun claim => Witness.protocol_matches_refuted claim)
-  (pin := 7585557707309635668)
+  (pin := 3613134424323390702)
 
 /-! ## The encoder's head (RFC 9112 4, 5; RFC 9110 5.6.3) -/
 
@@ -180,7 +180,7 @@ open Http1Spec Http1Rfc
   (mutant http1.encoder.Encoder.status_line := fun _ e out _ _ _ =>
     ok (.Ok (), { e with filled := 0#usize }, out))
   (refutes := fun claim => Witness.status_line_encode_refuted claim)
-  (pin := 16466695820921102702)
+  (pin := 16452578947914790054)
 
 #rfc_acceptance field_encode
   (witness := by
@@ -189,7 +189,7 @@ open Http1Spec Http1Rfc
       Witness.valueB, e', o, h, trivial⟩)
   (mutant http1.encoder.Encoder.field := fun _ e out _ _ => ok (.Ok (), e, out))
   (refutes := fun claim => Witness.field_encode_refuted claim)
-  (pin := 321634093590403196)
+  (pin := 14992520348068619768)
 
 /-! ## The body the encoder sends (RFC 9112 7.1; RFC 9110 2.3) -/
 
@@ -220,7 +220,7 @@ open Http1Spec Http1Rfc
     obtain ⟨parts, last, tlines, hs, -⟩ := hcs
     have := congrArg List.length hs
     simp [CRLF] at this)
-  (pin := 7323023755608590291)
+  (pin := 1307014097402781161)
 
 #rfc_acceptance send_body_encode
   (witness := by
@@ -251,7 +251,7 @@ open Http1Spec Http1Rfc
     simp only [List.map_nil, List.map_cons, List.flatten_cons, List.flatten_nil, List.append_nil,
       ht, show combinedValue [] (str "Transfer-Encoding") = none from rfl] at hsb
     simp at hsb)
-  (pin := 13219280448357508060)
+  (pin := 9441108743499243579)
 
 /-! ## Field lines and field sections (RFC 9112 5, 5.2, 2.2; RFC 9110 5.5) -/
 
@@ -260,7 +260,7 @@ open Http1Spec Http1Rfc
     Witness.lineAB_bounds.2, Witness.lineAB_clean, trivial⟩)
   (mutant http1.field.field_line := fun _ r => ok (.Bad, r))
   (refutes := fun claim => Witness.field_line_refuted claim)
-  (pin := 2101566314398998833)
+  (pin := 5416023971879050075)
 
 #rfc_acceptance field_section_recv
   (witness := ⟨Witness.lineAB, Witness.rowsAB, 1#usize, strictChoices, Witness.strict_lines, true,
@@ -275,7 +275,7 @@ open Http1Spec Http1Rfc
     obtain ⟨rfl, -⟩ := h
     have := hiff.mpr ⟨_, Witness.sectionAB⟩
     simp at this)
-  (pin := 7144523779145819024)
+  (pin := 14666374461007393333)
 
 #rfc_acceptance field_section_fold_recv
   (witness := ⟨Witness.foldSec, Witness.foldRows, 2#usize, strictChoices, Witness.strict_lines,
@@ -299,7 +299,7 @@ open Http1Spec Http1Rfc
     obtain ⟨rfl, -⟩ := hsec2
     obtain ⟨fs, hfs⟩ := hiff2.mp (hiff.mpr ⟨_, Witness.foldSection⟩)
     exact Witness.foldLines_strict fs hfs)
-  (pin := 8816667413215755072)
+  (pin := 4307365828198957207)
 
 /-! ## The fields framing and routing depend on (RFC 9112 6.1, 3.2; RFC 9110 5.3, 7.2, 7.6.1, 7.8) -/
 
@@ -319,7 +319,7 @@ open Http1Spec Http1Rfc
     simp only [ok.injEq] at hf
     subst hf
     exact absurd (hiff.mpr Witness.te_value) (by simp [Witness.noCodings]))
-  (pin := 17896475651125349157)
+  (pin := 12939281659524081485)
 
 #rfc_acceptance host_ok_recv
   (witness := ⟨Witness.hostSec, Witness.hostRows, 1#usize, strictChoices, Witness.strict_lines, true,
@@ -336,7 +336,7 @@ open Http1Spec Http1Rfc
     simp only [ok.injEq] at hb
     subst hb
     exact absurd (hiff.mpr Witness.host_ok_11) (by simp))
-  (pin := 10989684386663559542)
+  (pin := 13078847114712643571)
 
 #rfc_acceptance connection_recv
   (witness := ⟨Witness.abSec, Witness.abRows, 1#usize, strictChoices, Witness.strict_lines, true,
@@ -352,7 +352,7 @@ open Http1Spec Http1Rfc
     simp only [ok.injEq] at hcn
     subst hcn
     exact absurd (hv.mpr (Or.inl Witness.ab_no_connection)) (by simp))
-  (pin := 5026914084299232568)
+  (pin := 9126303287053746922)
 
 #rfc_acceptance upgrade_recv
   (witness := ⟨Witness.upSec, Witness.upRows, 1#usize, strictChoices, Witness.strict_lines, true,
@@ -369,7 +369,7 @@ open Http1Spec Http1Rfc
     simp only [ok.injEq] at hb
     subst hb
     exact absurd (hiff.mpr ⟨_, _, Witness.up_combined, Witness.up_value, by simp⟩) (by simp))
-  (pin := 1488788085863626413)
+  (pin := 10054445610298223873)
 
 #rfc_acceptance expect_recv
   (witness := ⟨Witness.abSec, Witness.abRows, 1#usize, strictChoices, Witness.strict_lines, true,
@@ -385,7 +385,7 @@ open Http1Spec Http1Rfc
     simp only [ok.injEq] at hex
     subst hex
     exact absurd (hv.mpr (Or.inl Witness.ab_no_expect)) (by simp))
-  (pin := 1667540432130440911)
+  (pin := 15976727497303638029)
 
 #rfc_acceptance content_length_recv
   (witness := ⟨Witness.abSec, Witness.abRows, 1#usize, strictChoices, Witness.strict_lines, rfl, true,
@@ -404,7 +404,7 @@ open Http1Spec Http1Rfc
     unfold ContentLength at hm
     rw [Witness.ab_no_cl] at hm
     cases hm)
-  (pin := 10903839343819932555)
+  (pin := 1007920335056605632)
 
 #rfc_acceptance framing_recv
   (witness := ⟨Witness.abSec, Witness.abRows, 1#usize, strictChoices, Witness.strict_lines, rfl, rfl,
@@ -424,7 +424,7 @@ open Http1Spec Http1Rfc
     subst hf
     have := hagree _ ((Ref.framingF_iff _ _ _).mpr Witness.ab_framing.symm)
     simp [Witness.badFramed] at this)
-  (pin := 18163943736987670519)
+  (pin := 11124789123548996738)
 
 #rfc_acceptance response_framing_recv
   (witness := ⟨Witness.abSec, Witness.abRows, 1#usize, strictChoices, Witness.strict_lines, rfl, rfl,
@@ -445,7 +445,7 @@ open Http1Spec Http1Rfc
       have := hag _ Witness.no_content_framing
       rw [hk1] at this
       simp [hk2] at this)
-  (pin := 7269620432656166667)
+  (pin := 3263788667067367400)
 
 #rfc_acceptance persists_recv
   (witness := ⟨Witness.abSec, Witness.abRows, 1#usize, Witness.keepChoices, Witness.keep_lines, rfl,
@@ -462,7 +462,7 @@ open Http1Spec Http1Rfc
     simp only [ok.injEq] at hb
     subst hb
     exact absurd (hiff.mpr Witness.ab_persists) (by simp))
-  (pin := 13138058624925618366)
+  (pin := 13405217084695644461)
 
 /-! ## Chunk extensions, and closing after a response (RFC 9112 7.1.1, 6.1, 9.3) -/
 
@@ -478,7 +478,7 @@ open Http1Spec Http1Rfc
     obtain ⟨s1, s2, v, -, hn⟩ := (claim strictChoices 16#u64 s hs [49] [bSemi, 97] Witness.ext_hex
       Witness.ext_head (by decide) (by decide) Witness.extL Witness.extL_map).mpr Witness.ext_exts
     simp at hn)
-  (pin := 15026457812998496281)
+  (pin := 2625653907295123522)
 
 #rfc_acceptance close_required_recv
   (witness := ⟨Witness.abSec, Witness.abRows, 1#usize, Witness.keepChoices, Witness.keep_lines, rfl,
@@ -497,7 +497,7 @@ open Http1Spec Http1Rfc
     simp only [ok.injEq] at hr
     subst hr
     exact Witness.ab_not_close (hiff.mp rfl))
-  (pin := 6462355643247374022)
+  (pin := 16771688665558382485)
 
 #rfc_acceptance request_line_fits_method
   (witness := by
@@ -507,7 +507,7 @@ open Http1Spec Http1Rfc
     let r ← http1.start.request_line l c
     ok { r with target := { r.target with form := http1.start.Form.Authority } })
   (refutes := fun claim => Witness.fits_method_refuted claim)
-  (pin := 9374681666065166815)
+  (pin := 6852421898518331818)
 
 #rfc_acceptance request_line_version_valid
   (witness := by
@@ -517,7 +517,7 @@ open Http1Spec Http1Rfc
     let r ← http1.start.request_line l c
     ok { r with version := { r.version with major := 10#u8 } })
   (refutes := fun claim => Witness.version_refuted claim)
-  (pin := 15054708861609347225)
+  (pin := 7881785834030568612)
 /-! ## The IPv6 pieces (RFC 3986 3.2.2: `h16 ":"`) -/
 
 #rfc_acceptance Http1Rfc.H16.piece_h16c
@@ -528,7 +528,7 @@ open Http1Spec Http1Rfc
     simp only [ok.injEq] at hr
     subst hr
     exact absurd (hiff.mpr Http1Rfc.H16.aColon_h16c).1 (by decide))
-  (pin := 16809107114253632360)
+  (pin := 6376799832653889315)
 
 /-! ## The ABNF core rules DIGIT and HEXDIG (RFC 5234 B.1) -/
 
@@ -539,7 +539,7 @@ open Http1Spec Http1Rfc
     have h := (claim 48#u8).mpr
       ((http1_oneOf_single Http1Spec.isDigit (UInt8.ofNat (48#u8).val)).mpr (by decide))
     simp at h)
-  (pin := 5474130310749356842)
+  (pin := 2802423442745095395)
 
 #rfc_acceptance hexdig_rfc
   (witness := ⟨0#u8, trivial⟩)
@@ -548,7 +548,7 @@ open Http1Spec Http1Rfc
     have h := (claim 48#u8).mpr
       ((http1_oneOf_single Http1Spec.isHexdig (UInt8.ofNat (48#u8).val)).mpr (by decide))
     simp at h)
-  (pin := 4902141695781656714)
+  (pin := 4265629975217781015)
 
 /-! ## A whole response, over every cut of the stream (RFC 9112 2.1, 6, 7.1, 8, 9.8) -/
 
@@ -586,7 +586,7 @@ open Http1Spec Http1Rfc
       obtain ⟨-, rfl, -⟩ := hi
       cases hev
     · simp at hi)
-  (pin := 3818752863872786477)
+  (pin := 14913622844467209759)
 
 /-! ## Coverage of `Http1ProtoSpec`
 
@@ -679,7 +679,7 @@ covered either, for these reasons, group by group:
       (by rw [Http1Rfc.SchemeWitness.httpW, Http1Rfc.SchemeWitness.slice_val]; decide)
       Http1Rfc.SchemeWitness.http_scheme
     simp at h4)
-  (pin := 18281069963536695668)
+  (pin := 3876631935531555665)
 
 /-! ## A whole request, over any cut of the stream (RFC 9112 2.1, 2.2, 6, 7.1) -/
 
@@ -720,7 +720,7 @@ covered either, for these reasons, group by group:
       obtain ⟨-, rfl, -⟩ := hi
       simp at hev
     · simp at hi)
-  (pin := 9651041109652249931)
+  (pin := 15312825783683738078)
 
 #rfc_coverage (spec := Http1ProtoSpec)
   Http1Spec.ChunkSizeLine => chunk_line_bytes_decode

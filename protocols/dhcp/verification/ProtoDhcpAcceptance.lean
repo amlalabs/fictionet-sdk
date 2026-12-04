@@ -17,7 +17,7 @@ open fictionet_proto_dhcp
   (mutant dhcp.decode := fun _ => ok (.Err .TooShort))
   (refutes := DhcpRfcCheck.tooShort_wrong _ (by
     simp only [DhcpRfcCheck.discover_length, ↓reduceDIte, Result.match.ok]))
-  (pin := 8408077623028761332)
+  (pin := 9418350796145518168)
 
 #rfc_acceptance DhcpRfc.conforms_rfc
   (witness := by
@@ -29,7 +29,7 @@ open fictionet_proto_dhcp
     obtain ⟨m, hm⟩ := DhcpRfcCheck.discover_conforms
     have hv := h _ m hm
     simp only [DhcpRfcCheck.discover_length, ↓reduceDIte, Result.match.ok, reduceCtorEq] at hv)
-  (pin := 17197138603244701922)
+  (pin := 10968353854564650472)
 
 #rfc_acceptance DhcpRfc.decode_rfc
   (witness := ⟨DhcpRfcCheck.sl [], trivial⟩)
@@ -45,7 +45,7 @@ open fictionet_proto_dhcp
     obtain ⟨rd, hd, -⟩ := DhcpRfcCheck.discover_read
     rw [hd] at hv'
     cases hv')
-  (pin := 6112429519539191403)
+  (pin := 15728513213556477243)
 
 #rfc_acceptance DhcpRfc.option_rfc
   (witness := by
@@ -63,7 +63,7 @@ open fictionet_proto_dhcp
     have hv' : rd.msg.opts 53 = none := hv
     rw [(DhcpRfcCheck.discover_facts hrd).2.1] at hv'
     cases hv')
-  (pin := 18093238214171226903)
+  (pin := 9059463743061550596)
 
 #rfc_acceptance DhcpRfc.locate_rfc
   (witness := by
@@ -81,7 +81,7 @@ open fictionet_proto_dhcp
     have hv' : rd.msg.opts 53 = none := hv
     rw [(DhcpRfcCheck.discover_facts hrd).2.1] at hv'
     cases hv')
-  (pin := 10841075074132469246)
+  (pin := 15877088520001328409)
 
 #rfc_acceptance DhcpRfc.direction_rfc
   (witness := by
@@ -97,7 +97,7 @@ open fictionet_proto_dhcp
     rw [DhcpRfcCheck.discover_bytes] at hrd
     rw [(DhcpRfcCheck.discover_facts hrd).1] at hvi
     simp at hvi)
-  (pin := 3570095825320547236)
+  (pin := 14863373482942113433)
 
 #rfc_acceptance DhcpRfc.flags_rfc
   (witness := by
@@ -112,7 +112,7 @@ open fictionet_proto_dhcp
     rw [DhcpRfcCheck.discover_bytes] at hrd
     rw [(DhcpRfcCheck.discover_facts hrd).2.2] at hb
     cases hb)
-  (pin := 17761071438673371340)
+  (pin := 14515579980377698249)
 
 #rfc_acceptance DhcpRfc.scan_rfc
   (witness := ⟨DhcpRfcCheck.sl [], 0#usize, 0#usize, le_refl _, by simp, trivial⟩)
@@ -129,7 +129,7 @@ open fictionet_proto_dhcp
       | .overrun => .Overrun) at hstop
     rw [hs, DhcpDerived.stop_spec] at hstop
     simp [dhcp.Area.START] at hstop)
-  (pin := 2215122425132279067)
+  (pin := 17795501795325209400)
 
 #rfc_acceptance DhcpRfc.message_type_rfc
   (witness := ⟨0#u8, trivial⟩)
@@ -141,7 +141,7 @@ open fictionet_proto_dhcp
     subst hr
     revert hv
     decide)
-  (pin := 7118477159108363756)
+  (pin := 1802661737976974588)
 
 #rfc_acceptance DhcpRfc.from_client_rfc
   (witness := ⟨.Discover, trivial⟩)
@@ -152,7 +152,7 @@ open fictionet_proto_dhcp
     rw [Result.ok.injEq] at hv
     revert hv
     decide)
-  (pin := 5268593669406898880)
+  (pin := 14019699776687053580)
 
 #rfc_acceptance DhcpRfc.overload_rfc
   (witness := ⟨.None, trivial⟩)
@@ -163,7 +163,7 @@ open fictionet_proto_dhcp
     rw [Result.ok.injEq] at hv
     revert hv
     decide)
-  (pin := 437097333987414617)
+  (pin := 2961734393882103134)
 
 #rfc_acceptance DhcpRfc.option_length_ok_rfc
   (witness := ⟨1#u8, 4#usize, trivial⟩)
@@ -174,7 +174,7 @@ open fictionet_proto_dhcp
     rw [Result.ok.injEq] at hv
     revert hv
     decide)
-  (pin := 7200750340564625447)
+  (pin := 191608479010173274)
 
 #rfc_acceptance DhcpRfc.option_valid_rfc
   (witness := ⟨53#u8, DhcpRfcCheck.sl [1#u8], by simp; scalar_tac, trivial⟩)
@@ -185,7 +185,7 @@ open fictionet_proto_dhcp
     rw [Result.ok.injEq] at hv
     revert hv
     decide +kernel)
-  (pin := 17139617662566643699)
+  (pin := 2703905127157822356)
 
 #rfc_acceptance DhcpRfc.option_defined_rfc
   (witness := ⟨43#u8, trivial⟩)
@@ -196,7 +196,7 @@ open fictionet_proto_dhcp
     rw [Result.ok.injEq] at hv
     revert hv
     decide +kernel)
-  (pin := 12984329617876786994)
+  (pin := 936542946971250392)
 
 #rfc_acceptance DhcpRfc.encapsulated_rfc
   (witness := ⟨DhcpRfcCheck.sl [1#u8, 1#u8, 7#u8, 255#u8], trivial⟩)
@@ -207,7 +207,7 @@ open fictionet_proto_dhcp
     rw [Result.ok.injEq] at hv
     revert hv
     decide +kernel)
-  (pin := 2983852687488868121)
+  (pin := 8969296387085351634)
 
 #rfc_acceptance DhcpRfc.text_nul_free_rfc
   (witness := ⟨DhcpRfcCheck.replyFixed, DhcpRfcCheck.sl [], DhcpRfcCheck.sl [],
@@ -249,7 +249,7 @@ open fictionet_proto_dhcp
       intro c v _ hm
       simp at hm
     exact Bool.noConfusion (hiff.mpr htnf))
-  (pin := 459676059248493225)
+  (pin := 12272647128397312923)
 
 #rfc_acceptance DhcpRfc.encoder_rfc
   (witness := trivial)
@@ -260,7 +260,7 @@ open fictionet_proto_dhcp
     have hv := h.2 m ⟨Dhcp.Examples.discover, hm⟩
     dsimp only at hv
     simp only [Result.match.ok, dite_eq_ite, ite_self, Option.isSome_none, Bool.false_eq_true] at hv)
-  (pin := 13049593365431212531)
+  (pin := 15808289633241310834)
 
 #rfc_acceptance DhcpRfc.encode_rfc
   (witness := by
@@ -275,7 +275,7 @@ open fictionet_proto_dhcp
       0#usize rfl).1
     obtain ⟨rd, hrd, -, -⟩ := hconf
     exact DhcpRfcCheck.decode_nil_ne_ok rd (by simpa using hrd))
-  (pin := 9724954573837190368)
+  (pin := 16656121321316167863)
 
 #rfc_acceptance DhcpRfc.reply_order_rfc
   (witness := by
@@ -293,7 +293,7 @@ open fictionet_proto_dhcp
       DhcpRfcCheck.replyVals DhcpRfcCheck.out300 out' len rfl rfl henc
       DhcpRfcCheck.replySend_prl DhcpRfcCheck.replySend_size).2.2.1
     exact DhcpRfcCheck.reply_unordered_bad len out' henc hsbm)
-  (pin := 7845291152448103222)
+  (pin := 10962495038088094827)
 
 /- Part 1, the wire format, is covered across decoding, encoding, reply
 option ordering, and option value validation: the decoder and encoder

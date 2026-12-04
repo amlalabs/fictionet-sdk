@@ -54,7 +54,7 @@ pin: 14905499338600355812
   (refutes := fun claim => by
     obtain ⟨n, hn, _⟩ := claim 32#u32 (by scalar_tac)
     simp at hn)
-  (pin := 14905499338600355812)
+  (pin := 13949102601653264347)
 
 /-! Check 1. A theorem about the RFC spec alone says nothing of the code. -/
 
@@ -184,7 +184,7 @@ the statement, an RFC spec or a core form it depends on changed: pin 14905499338
   (refutes := fun claim => by
     obtain ⟨n, hn, _⟩ := claim 32#u32 (by scalar_tac)
     simp at hn)
-  (pin := 14905499338600355813)
+  (pin := 15213010513058865177)
 
 /-! Check 6. Coverage of `serial-spec` by the theorem that passed: one rule
 covered, one listed as not covered, and the rules the listing leaves out. -/

@@ -67,7 +67,7 @@ def exSend : Udp.SendCtx := { addrs := exAddrs }
     subst hr
     revert hm
     decide +kernel)
-  (pin := 11891781656681581810)
+  (pin := 4442808566888825566)
 
 #rfc_acceptance UdpRfc.parse_rejects_rfc
   (witness := ⟨sl [], ctx0, trivial⟩)
@@ -80,7 +80,7 @@ def exSend : Udp.SendCtx := { addrs := exAddrs }
       hm
     revert hm'
     decide +kernel)
-  (pin := 10579375211226081587)
+  (pin := 4635476830591378518)
 
 #rfc_acceptance UdpRfc.read_rfc
   (witness := ⟨Std.Array.make 8#usize eightBytes rfl, [], trivial⟩)
@@ -91,7 +91,7 @@ def exSend : Udp.SendCtx := { addrs := exAddrs }
     subst hh
     revert hp
     decide +kernel)
-  (pin := 6418943146046217900)
+  (pin := 3881031642337864307)
 
 #rfc_acceptance UdpRfc.write_rfc
   (witness := ⟨eight, trivial⟩)
@@ -102,7 +102,7 @@ def exSend : Udp.SendCtx := { addrs := exAddrs }
     subst ha
     revert hm
     decide +kernel)
-  (pin := 14020298588795383781)
+  (pin := 7475410095221540104)
 
 #rfc_acceptance UdpRfc.encode_rfc
   (witness := ⟨0#u16, 0#u16, 8#u16, 0#u16, [], by decide, trivial⟩)
@@ -115,7 +115,7 @@ def exSend : Udp.SendCtx := { addrs := exAddrs }
     subst ha
     revert hm
     decide +kernel)
-  (pin := 15561674659459960967)
+  (pin := 8709923105514564993)
 
 #rfc_acceptance UdpRfc.validate_rfc
   (witness := ⟨zero, trivial⟩)
@@ -127,7 +127,7 @@ def exSend : Udp.SendCtx := { addrs := exAddrs }
     have h8 := (hiff.1 rfl).2.2.1
     revert h8
     decide +kernel)
-  (pin := 7091897751214655803)
+  (pin := 795086066056993723)
 
 #rfc_acceptance UdpRfc.round_trip_rfc
   (witness := ⟨eight, by unfold Udp.Header.Writable; decide +kernel,
@@ -138,7 +138,7 @@ def exSend : Udp.SendCtx := { addrs := exAddrs }
     obtain ⟨rest, hp, -⟩ := claim eight (by unfold Udp.Header.Writable; decide +kernel)
       (udp.Header.toBytes eight) (udp.Header.pz_write_eq eight) (sl eightBytes) (by decide +kernel)
     simp at hp)
-  (pin := 788251132080808154)
+  (pin := 17585300014053325395)
 
 #rfc_acceptance UdpDatagram.read_rfc
   (witness := ⟨sl [], trivial⟩)
@@ -152,7 +152,7 @@ def exSend : Udp.SendCtx := { addrs := exAddrs }
       hrej ctx0
     revert h'
     decide +kernel)
-  (pin := 2768597941891302092)
+  (pin := 4088317303851200147)
 
 #rfc_acceptance UdpDatagram.computed_rfc
   (witness := ⟨exNet, exAddrs, ⟨by decide +kernel, by decide +kernel⟩, sl exBlank,
@@ -165,7 +165,7 @@ def exSend : Udp.SendCtx := { addrs := exAddrs }
     subst hc
     revert hv
     decide +kernel)
-  (pin := 17605810632525509624)
+  (pin := 12889625214240807961)
 
 #rfc_acceptance UdpDatagram.transmitted_rfc
   (witness := ⟨0#u16, trivial⟩)
@@ -176,7 +176,7 @@ def exSend : Udp.SendCtx := { addrs := exAddrs }
     subst hx
     revert hv
     decide +kernel)
-  (pin := 15669613384415851430)
+  (pin := 8620143190677352939)
 
 #rfc_acceptance UdpDatagram.verify_rfc
   (witness := ⟨sl exBytes, exNet, exRecv, ⟨by decide +kernel, by decide +kernel⟩, trivial⟩)
@@ -202,7 +202,7 @@ def exSend : Udp.SendCtx := { addrs := exAddrs }
     · obtain ⟨hno, -⟩ := hm'
       exact hno ⟨⟨1234, 53, 11, 0x4A37⟩, by decide +kernel,
         by unfold Udp.LengthOk; decide +kernel⟩)
-  (pin := 12602514869013406966)
+  (pin := 15788281199150395092)
 
 #rfc_acceptance UdpDatagram.write_rfc
   (witness := ⟨exNet, exSend, ⟨by decide +kernel, by decide +kernel⟩, 1234#u16, 53#u16,
@@ -222,7 +222,7 @@ def exSend : Udp.SendCtx := { addrs := exAddrs }
     rw [hd] at h0
     revert h0
     decide +kernel)
-  (pin := 12209635120198153405)
+  (pin := 16164524389526459644)
 
 /-- IPv6 addresses ::1 -> ::2, translated. -/
 def exNet6 : datagram.Addresses :=
@@ -275,7 +275,7 @@ def slOf {α : Type} (l : List α) (h : l.length ≤ 4294967295 := by decide) : 
     subst hb
     have ht := hiff.1 rfl
     exact Bool.false_ne_true ht)
-  (pin := 10614004846728114553)
+  (pin := 3829528248988389464)
 
 #rfc_acceptance UdpContext.zero_checksum_permitted_rfc
   (witness := ⟨Unit, noRecvTunnels, (), exNet6, exRecv6, ⟨by decide +kernel, by decide +kernel⟩,
@@ -289,7 +289,7 @@ def slOf {α : Type} (l : List α) (h : l.length ≤ 4294967295 := by decide) : 
     rcases hiff.1 rfl with h4 | ht
     · cases h4
     · exact Bool.false_ne_true ht)
-  (pin := 17243022514968943223)
+  (pin := 6032392079342299657)
 
 #rfc_acceptance UdpContext.zero_checksum_addresses_valid_rfc
   (witness := ⟨Unit, noRecvTunnels, (), exNet6, exRecv6, ⟨by decide +kernel, by decide +kernel⟩,
@@ -303,7 +303,7 @@ def slOf {α : Type} (l : List α) (h : l.length ≤ 4294967295 := by decide) : 
     rcases hiff.1 rfl with h4 | ht
     · cases h4
     · exact Bool.false_ne_true ht)
-  (pin := 17490938187799236095)
+  (pin := 16396841837305549764)
 
 #rfc_acceptance UdpContext.zero_checksum_error_rfc
   (witness := ⟨Unit, noRecvTunnels, (), sl exZeroV6Bytes, exNet6, exRecv6,
@@ -318,7 +318,7 @@ def slOf {α : Type} (l : List α) (h : l.length ≤ 4294967295 := by decide) : 
         ((sl exZeroV6Bytes).val.map fun b : U8 => (⟨b.bv⟩ : UInt8)) :=
       ⟨⟨1234, 53, 8, 0⟩, by decide +kernel, rfl, rfl, fun h => Bool.false_ne_true h⟩
     exact Bool.false_ne_true (hiff.2 hze))
-  (pin := 6647549637265911134)
+  (pin := 16393551649702639383)
 
 #rfc_acceptance UdpContext.specific_destination_valid_rfc
   (witness := ⟨exNet, .Other, .V4 (Std.Array.make 4#usize [198#u8, 51#u8, 100#u8, 2#u8] rfl),
@@ -334,7 +334,7 @@ def slOf {α : Type} (l : List α) (h : l.length ≤ 4294967295 := by decide) : 
       unfold Udp.SpecificDestinationValid exRecv exAddrs
       decide +kernel
     exact Bool.false_ne_true (hiff.2 hsd))
-  (pin := 747196238233757059)
+  (pin := 8002320563388267416)
 
 #rfc_acceptance UdpContext.receive_rfc
   (witness := ⟨Unit, noRecvTunnels, (), sl exBytes, exRecvCtx4, exRecv,
@@ -350,7 +350,7 @@ def slOf {α : Type} (l : List α) (h : l.length ≤ 4294967295 := by decide) : 
     rw [Result.ok.injEq] at ho
     subst ho
     exact Bool.false_ne_true hm.1)
-  (pin := 11124299855501306055)
+  (pin := 6982338610108404841)
 
 #rfc_acceptance UdpContext.may_omit_checksum_rfc
   (witness := ⟨Unit, noSendTunnels, (), exSendCtx4, exSend, 1234#u16, 53#u16, fun _ => 0#u32,
@@ -367,7 +367,7 @@ def slOf {α : Type} (l : List α) (h : l.length ≤ 4294967295 := by decide) : 
     rcases hdisj with ⟨-, hoff⟩ | ⟨hv6, -⟩
     · cases hoff
     · cases hv6)
-  (pin := 18411773388475854989)
+  (pin := 12969175501082592574)
 
 #rfc_acceptance UdpContext.write_recommended_rfc
   (witness := ⟨Unit, noSendTunnels, (), exSendCtx4, slOf [], 0#usize,
@@ -391,7 +391,7 @@ def slOf {α : Type} (l : List α) (h : l.length ≤ 4294967295 := by decide) : 
       ⟨by decide +kernel, ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩,
         by decide +kernel, fun h => by cases h⟩
     exact Bool.false_ne_true (hiff.2 hok))
-  (pin := 12302776608518999806)
+  (pin := 5857555418329763479)
 
 #rfc_acceptance UdpContext.quote_originated_rfc
   (witness := ⟨Unit, noLocalPorts, (), exQuote6, slOf [], exSpecQuote6, [], (fun _ => False),
@@ -404,7 +404,7 @@ def slOf {α : Type} (l : List α) (h : l.length ≤ 4294967295 := by decide) : 
     rw [Result.ok.injEq] at hb
     subst hb
     exact (hiff.1 rfl).2)
-  (pin := 14421985577173924354)
+  (pin := 14591560055006246438)
 
 #rfc_acceptance UdpContext.icmp_act_allowed_rfc
   (witness := ⟨Unit, noLocalPorts, (), exQuote6, .Omitted, slOf [], exSpecQuote6, [],
@@ -418,7 +418,7 @@ def slOf {α : Type} (l : List α) (h : l.length ≤ 4294967295 := by decide) : 
     rw [Result.ok.injEq] at hb
     subst hb
     exact (hact rfl rfl rfl).2)
-  (pin := 6625183673955946114)
+  (pin := 5533059836224454125)
 
 /- The crate reads and writes the eight header octets (RFC 768 Format and
 Fields, `UdpRfc`), whole datagrams (`UdpDatagram`), and the full context-aware
@@ -557,7 +557,7 @@ theorem exTunnelPorts6080_inj (m₁ m₂ : Udp.TunnelMode)
     subst hb
     obtain ⟨m, hm, -⟩ := hiff.1 rfl
     cases hm)
-  (pin := 3307577988433525282)
+  (pin := 17979607809143027421)
 
 #rfc_acceptance UdpTunnelCodec.tunnel_recommendations_keepalive_rfc
   (witness := ⟨Unit, exSendTunnels6080, (), exSendCtx6, slOf [], 0#usize, 1234#u16, 6080#u16,
@@ -580,7 +580,7 @@ theorem exTunnelPorts6080_inj (m₁ m₂ : Udp.TunnelMode)
       (fun p => congrArg ok (exSendTunnels6080_mode p)) exTunnelPorts6080_inj
     rw [Result.ok.injEq, Prod.mk.injEq] at hw0
     exact Bool.false_ne_true hw0.1)
-  (pin := 5864391123770765021)
+  (pin := 2371991202882287041)
 
 /-! The tunnel protocol's own requirements and keepalive recommendations
 (`UdpTunnelExtSpec`), covered over `datagram::zero_checksum_permitted`,

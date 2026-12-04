@@ -66,7 +66,7 @@ def empty : dns_framing.StreamMessage := { message := none0 }
     rw [ok.injEq] at hr
     subst hr
     simp [zero2, Dns.readFrame, Dns.be16, Dns.slice, Dns.beNat] at hv)
-  (pin := 9127743453778573011)
+  (pin := 15604328370520734914)
 
 #rfc_acceptance DnsFraming.write_tcpFrame
   (witness := ⟨empty, zero2, trivial⟩)
@@ -79,7 +79,7 @@ def empty : dns_framing.StreamMessage := { message := none0 }
     obtain ⟨n, hn, -⟩ := hok (by simp [empty, none0, Slice.length])
       (by simp [empty, none0, zero2, Slice.length])
     cases hn)
-  (pin := 12313039440236095327)
+  (pin := 8339476474748586287)
 
 #rfc_acceptance DnsFraming.write_frameOf
   (witness := ⟨empty, zero2, trivial⟩)
@@ -93,7 +93,7 @@ def empty : dns_framing.StreamMessage := { message := none0 }
     obtain ⟨hok, -⟩ := hm
     obtain ⟨n, hn, -⟩ := hok (by simp [Dns.tcpFrame, zero2, Slice.length])
     cases hn)
-  (pin := 11706994678824498236)
+  (pin := 13351980586906003643)
 
 #rfc_acceptance DnsFraming.write_parse
   (witness := ⟨empty, zero2, by simp [empty, none0, Slice.length],
@@ -104,7 +104,7 @@ def empty : dns_framing.StreamMessage := { message := none0 }
     obtain ⟨n, out', hw, -⟩ := h empty zero2 (by simp [empty, none0, Slice.length])
       (by simp [empty, none0, zero2, Slice.length])
     simp at hw)
-  (pin := 7513126750310248204)
+  (pin := 18178366544922230055)
 
 /-! ## Per-rule rows: writes and frames on a TCP stream (RFC 7766 6.2.1.1, 8) -/
 
@@ -117,7 +117,7 @@ def empty : dns_framing.StreamMessage := { message := none0 }
     obtain ⟨n, out', hw, -⟩ := h empty zero2 (by simp [empty, none0, Slice.length])
       (by simp [empty, none0, zero2, Slice.length])
     simp at hw)
-  (pin := 17828584134023313718)
+  (pin := 3216916044131884644)
 
 #rfc_acceptance DnsRows.parse_pipelined
   (witness := ⟨none0, trivial⟩)
@@ -146,7 +146,7 @@ def empty : dns_framing.StreamMessage := { message := none0 }
     obtain ⟨rfl, -⟩ := hf
     simp [zero2, sl_val, Dns.PipelinedQueriesHandled, Dns.deframe, Dns.be16, Dns.slice,
       Dns.beNat] at hh)
-  (pin := 2597553280331126482)
+  (pin := 1300770248123073949)
 
 /-! ## EDNS options (RFC 6891 6.1.2) -/
 
@@ -165,7 +165,7 @@ def empty : dns_framing.StreamMessage := { message := none0 }
     simp [zero4, Dns.be16, Dns.slice, Dns.beNat] at hd
     rw [Dns.decodeOptions] at hd
     simp at hd)
-  (pin := 8092755954482415747)
+  (pin := 7722806655763463107)
 
 #rfc_acceptance DnsFraming.option_header_decodes
   (witness := ⟨{ code := 0#u16, data := none0 }, [], [], [], trivial⟩)
@@ -177,7 +177,7 @@ def empty : dns_framing.StreamMessage := { message := none0 }
     subst hr
     obtain ⟨_, hh, -⟩ := hok (by simp [none0, Slice.length])
     cases hh)
-  (pin := 13695954383534917980)
+  (pin := 10684323991325569661)
 
 /-! ## The header (RFC 1035 4.1.1) -/
 
@@ -192,7 +192,7 @@ def empty : dns_framing.StreamMessage := { message := none0 }
     subst hr
     obtain ⟨_, _, hh, -⟩ := hok (by simp [zero12, Slice.length])
     cases hh)
-  (pin := 5310321436927404437)
+  (pin := 3585303574685977033)
 
 /-! ## Name fields (RFC 1035 3.1, 4.1.4; RFC 3597 4) -/
 
@@ -242,7 +242,7 @@ theorem extLabel_refused (t : Dns.Table) : ∃ err,
     simp [extLabel, List.foldlM, ho'] at hf
     subst hf
     exact hd rfl)
-  (pin := 13563638875210143672)
+  (pin := 13329170718832040767)
 
 #rfc_acceptance DnsName.name_field_literal
   (witness := ⟨[], 0#usize, 0, [], zeros, rows, zeros_rep, by simp, le_refl _, by simp, trivial⟩)
@@ -260,7 +260,7 @@ theorem extLabel_refused (t : Dns.Table) : ∃ err,
     simp [extLabel, List.foldlM, ho'] at hf
     subst hf
     exact hd rfl)
-  (pin := 3582942939976579243)
+  (pin := 6578921767004719240)
 
 /-! ## Name fields through the reader's loop, `NameScan::run` -/
 
@@ -282,7 +282,7 @@ def ext1 : Slice U8 := sl [64#u8] (by simp; scalar_tac)
     obtain ⟨-, hs, -, -⟩ := hrun
     subst hs
     exact hd rfl)
-  (pin := 3432484404474571101)
+  (pin := 2000663989827761973)
 
 #rfc_acceptance DnsNameRun.name_run_literal
   (witness := ⟨[], 0#usize, 0, [], zeros, rows, zeros_rep, by simp, le_refl _, by simp, none0,
@@ -299,7 +299,7 @@ def ext1 : Slice U8 := sl [64#u8] (by simp; scalar_tac)
     obtain ⟨-, hs, -, -⟩ := hrun
     subst hs
     exact hd rfl)
-  (pin := 14148096579864337549)
+  (pin := 1457769455014425702)
 
 #rfc_acceptance DnsNameRun.name_run_valid
   (witness := ⟨[], 0#usize, 0, [], zeros, rows, zeros_rep, by simp, by simp, le_refl _, by simp,
@@ -317,7 +317,7 @@ def ext1 : Slice U8 := sl [64#u8] (by simp; scalar_tac)
     simp only [show (12#usize).val = 12 from rfl] at hdec
     rw [herr] at hdec
     cases hdec)
-  (pin := 10644353759814951958)
+  (pin := 17814626079937711630)
 
 /-! ## RDATA tails (RFC 4034 4.1.2, RFC 9460 2.2) -/
 
@@ -345,7 +345,7 @@ def oneWindow : List U8 := [0#u8, 1#u8, 1#u8]
     simp only [core.result.Result.Ok.injEq] at ht
     subst ht
     simp [dns_message.TailRule.finish, dns_message.Bitmaps.whole, dns_message.whole] at hfin)
-  (pin := 2033270348176844263)
+  (pin := 4688265023609671284)
 
 /-- One parameter: key 1, length 0, no value. -/
 def oneParam : List U8 := [0#u8, 1#u8, 0#u8, 0#u8]
@@ -369,7 +369,7 @@ def oneParam : List U8 := [0#u8, 1#u8, 0#u8, 0#u8]
       decide
     obtain ⟨t, ht, -⟩ := hiff.mpr (by simpa [oneParam] using hspec)
     cases ht)
-  (pin := 3336067261010301571)
+  (pin := 13060103050537542440)
 
 /-! ## Character-strings (RFC 1035 3.3.2, 3.3.14) -/
 
@@ -410,7 +410,7 @@ theorem hinfo_two : ∃ v, Dns.decodeRData (List.map (fun b : U8 => UInt8.ofBitV
     subst hf
     have := hiff.mpr txt_one
     simp [dns_message.DataRule.finish] at this)
-  (pin := 5840756370392559882)
+  (pin := 2509975614566867187)
 
 #rfc_acceptance DnsChars.hinfo_rfc
   (witness := ⟨[], [], 0, [], rfl, 0#u16, 0#usize, 0#usize, zeros, rows, false, [], by scalar_tac,
@@ -427,7 +427,7 @@ theorem hinfo_two : ∃ v, Dns.decodeRData (List.map (fun b : U8 => UInt8.ofBitV
     subst hf
     have := hiff.mpr hinfo_two
     simp [dns_message.DataRule.finish] at this)
-  (pin := 5223142528754833216)
+  (pin := 995273705454010037)
 
 /-! ## Character-strings through the reader's loop, `ReadMessage::run` -/
 
@@ -483,7 +483,7 @@ def twoEmptyS : Slice U8 := sl twoEmpty (by simp [twoEmpty]; scalar_tac)
     obtain ⟨-, rfl⟩ := hrun
     obtain ⟨f, hf⟩ := hiff.mp txt_one
     simp at hf)
-  (pin := 5382836717063799239)
+  (pin := 15408551528215947441)
 
 #rfc_acceptance DnsData.hinfo_read
   (witness := ⟨twoEmpty, List.map (fun b : U8 => UInt8.ofBitVec b.bv) twoEmpty, 0, [], by simp,
@@ -503,7 +503,7 @@ def twoEmptyS : Slice U8 := sl twoEmpty (by simp [twoEmpty]; scalar_tac)
     obtain ⟨-, rfl⟩ := hrun
     obtain ⟨f, hf⟩ := hiff.mp hinfo_two
     simp at hf)
-  (pin := 15791853428496678382)
+  (pin := 18177038671095117780)
 
 /-! ## Whole-message decoder (RFC 1035 4.1, RFC 3597, RFC 4034, RFC 6891, RFC 9460) -/
 
@@ -547,7 +547,7 @@ def twoEmptyS : Slice U8 := sl twoEmpty (by simp [twoEmpty]; scalar_tac)
     cases res with
     | error _ => exact hzero
     | ok m => cases hdec.1)
-  (pin := 12429556679925054949)
+  (pin := 4523786887230923767)
 
 /-! ## Per-rule rows: what the reader accepts (RFC 6891 5, 6.1.1, 6.2.6, 7) -/
 
@@ -665,7 +665,7 @@ binary label. -/
       · rfl
     · rw [binLabel_places]
       decide)
-  (pin := 16742700392351877971)
+  (pin := 257743296898556019)
 
 /- RFC 6891 6.2.6: "Conformant middleboxes MUST NOT limit DNS messages over
 UDP to 512 bytes". The mutant's reader refuses every message with a shape
@@ -689,7 +689,7 @@ octets, and the rule forbids that. -/
             core.option.Option.take])
       (fun _ _ hs => by simp [hs]) rfl] at hfold
     simp at hfold)
-  (pin := 5817489542501478015)
+  (pin := 10333518294992672037)
 
 /- RFC 6891 6.1.1 and 7: "a FORMERR (RFC=1) MUST be returned". The mutant's
 reader accepts every message whole, so `Dns.Satisfiable.q3`, which obliges a
@@ -712,7 +712,7 @@ FORMERR, is accepted with no error, which the rule forbids. -/
     obtain ⟨rfl, -, rfl, rfl, -⟩ := hfold
     rw [sat_len q3s q3s_max] at hdis
     simp at hdis)
-  (pin := 9086547469548222437)
+  (pin := 11433534625480430598)
 
 /-! ## The encoder: the empty message (RFC 1035 4.1.1, RFC 6891 6.1.1) -/
 
@@ -761,7 +761,7 @@ within the limits and meets the rules, is refused. -/
     simp only [Result.ok.injEq, Prod.mk.injEq] at he
     obtain ⟨rfl, -⟩ := he
     exact hres ⟨emptyDns_fits, emptyDns_sender⟩)
-  (pin := 8850045676018226945)
+  (pin := 10634740705296598932)
 
 #rfc_acceptance DnsEncRows.emitter_fullEncoding
   (witness := ⟨emptyMsg, none0, emptyScratch, emptyDns, none0_bound, rfl,
@@ -775,7 +775,7 @@ within the limits and meets the rules, is refused. -/
     simp only [Result.ok.injEq, Prod.mk.injEq] at he
     obtain ⟨rfl, -⟩ := he
     exact hres ⟨emptyDns_fits, emptyDns_sender⟩)
-  (pin := 16404216513103202562)
+  (pin := 14047601008329252749)
 
 #rfc_acceptance DnsEncRows.emitter_wireValid
   (witness := ⟨emptyMsg, none0, emptyScratch, emptyDns, none0_bound, rfl,
@@ -789,7 +789,7 @@ within the limits and meets the rules, is refused. -/
     simp only [Result.ok.injEq, Prod.mk.injEq] at he
     obtain ⟨rfl, -⟩ := he
     exact hres ⟨emptyDns_fits, emptyDns_sender⟩)
-  (pin := 1383418356819871800)
+  (pin := 16587151067217580411)
 
 #rfc_acceptance DnsEncRows.emitter_transparent
   (witness := ⟨emptyMsg, none0, emptyScratch, emptyDns, none0_bound, rfl,
@@ -803,7 +803,7 @@ within the limits and meets the rules, is refused. -/
     simp only [Result.ok.injEq, Prod.mk.injEq] at he
     obtain ⟨rfl, -⟩ := he
     exact hres ⟨emptyDns_fits, emptyDns_sender⟩)
-  (pin := 14195739352261769743)
+  (pin := 11228655292552663092)
 
 #rfc_acceptance DnsEncRows.emitter_tcpEncodes
   (witness := ⟨emptyMsg, none0, emptyScratch, emptyDns, none0_bound, rfl,
@@ -817,7 +817,7 @@ within the limits and meets the rules, is refused. -/
     simp only [Result.ok.injEq, Prod.mk.injEq] at he
     obtain ⟨rfl, -⟩ := he
     exact hres ⟨emptyDns_fits, emptyDns_sender⟩)
-  (pin := 12989783303870211202)
+  (pin := 16226893335305494349)
 
 /-! ## Coverage -/
 

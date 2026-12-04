@@ -1,0 +1,155 @@
+theorem HuffmanRefines.decode_into_rfc
+statement 2657508855
+own HuffmanRefines.Top HuffmanRefines.decode_into_rfc.match_1 2970681607007808710
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Bits 11159382389804446833
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Byte 10489156751211244857
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanDecodesTo 5730516765065852824
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanError 16955975590598647231
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanErrorApplies 6988306519169836301
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.IncompleteCode 13745495795861386105
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Sym 1266060716682490268
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.ValidPadding 557934791259386032
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.bitsOf 14383673237977829270
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.byteBits 4384544282538054493
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.code 2295155573163232608
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.codeTable 3042577238708747437
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.eos 12088449137376584687
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.huffBits 17221334483616059111
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.octetSym 12500064206031110344
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.octetsBits 5428281843169501947
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.symBits 1534762492246442001
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.symsBits 6137966071984386244
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanError.casesOn 15861405970185622903
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanError.eosSymbol 1506089824861870129
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanError.paddingNotEos 1506089824861870129
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanError.paddingTooLong 1506089824861870129
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanError.rec 8873025577477754413
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanErrorApplies.match_1 6325435736103622090
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.eos._proof_1 3373015669661344745
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.octetSym._proof_2 17194553407468680746
+
+theorem HuffmanRefines.decoded_len_rfc
+statement 926961636
+own HuffmanRefines.Top HuffmanRefines.decoded_len_rfc.match_1 8767530735393977702
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Bits 11159382389804446833
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Byte 10489156751211244857
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanDecodesTo 5730516765065852824
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanError 16955975590598647231
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanErrorApplies 6988306519169836301
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.IncompleteCode 13745495795861386105
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Sym 1266060716682490268
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.ValidPadding 557934791259386032
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.bitsOf 14383673237977829270
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.byteBits 4384544282538054493
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.code 2295155573163232608
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.codeTable 3042577238708747437
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.eos 12088449137376584687
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.huffBits 17221334483616059111
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.octetSym 12500064206031110344
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.octetsBits 5428281843169501947
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.symBits 1534762492246442001
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.symsBits 6137966071984386244
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanError.casesOn 15861405970185622903
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanError.eosSymbol 1506089824861870129
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanError.paddingNotEos 1506089824861870129
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanError.paddingTooLong 1506089824861870129
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanError.rec 8873025577477754413
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanErrorApplies.match_1 6325435736103622090
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.eos._proof_1 3373015669661344745
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.octetSym._proof_2 17194553407468680746
+
+theorem HuffmanRefines.decoder_rfc
+statement 912400792
+own HuffmanRefines.Stream HuffmanRefines.decoder_rfc._sparseCasesOn_5 4971075994659307904
+own HuffmanRefines.Stream HuffmanRefines.decoder_rfc.match_1 1743962750724702529
+own HuffmanRefines.Stream HuffmanRefines.decoder_rfc.match_3 6273167681569226447
+own HuffmanRefines.Stream HuffmanRefines.decoder_rfc.match_5 6314371988763540667
+own HuffmanRefines.Stream HuffmanRefines.runBody.match_3 3517022732021401177
+own HuffmanRefines.Stream HuffmanRefines.takeOk.match_1 4829146445359083275
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Bits 11159382389804446833
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Byte 10489156751211244857
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanDecoderCorrect 972462738815884369
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanDecodesTo 5730516765065852824
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanError 16955975590598647231
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanErrorApplies 6988306519169836301
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.IncompleteCode 13745495795861386105
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Sym 1266060716682490268
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.ValidPadding 557934791259386032
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.bitsOf 14383673237977829270
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.byteBits 4384544282538054493
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.code 2295155573163232608
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.codeTable 3042577238708747437
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.eos 12088449137376584687
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.huffBits 17221334483616059111
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.octetSym 12500064206031110344
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.octetsBits 5428281843169501947
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.symBits 1534762492246442001
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.symsBits 6137966071984386244
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanError.casesOn 15861405970185622903
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanError.eosSymbol 1506089824861870129
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanError.paddingNotEos 1506089824861870129
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanError.paddingTooLong 1506089824861870129
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanError.rec 8873025577477754413
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanErrorApplies.match_1 6325435736103622090
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.eos._proof_1 3373015669661344745
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.octetSym._proof_2 17194553407468680746
+
+theorem HuffmanRefines.encode_rfc
+statement 1892740178
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Bits 11159382389804446833
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Byte 10489156751211244857
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanEncodes 5233022753106912076
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Sym 1266060716682490268
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.bitsOf 14383673237977829270
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.byteBits 4384544282538054493
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.code 2295155573163232608
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.codeTable 3042577238708747437
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.eos 12088449137376584687
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.huffBits 17221334483616059111
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.octetSym 12500064206031110344
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.octetsBits 5428281843169501947
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.padLen 379336971744355974
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.symBits 1534762492246442001
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.symsBits 6137966071984386244
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.eos._proof_1 3373015669661344745
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.octetSym._proof_2 17194553407468680746
+
+theorem HuffmanRefines.encoded_len_rfc
+statement 1809786631
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Bits 11159382389804446833
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Byte 10489156751211244857
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanEncodes 5233022753106912076
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Sym 1266060716682490268
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.bitsOf 14383673237977829270
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.byteBits 4384544282538054493
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.code 2295155573163232608
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.codeTable 3042577238708747437
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.eos 12088449137376584687
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.huffBits 17221334483616059111
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.octetSym 12500064206031110344
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.octetsBits 5428281843169501947
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.padLen 379336971744355974
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.symBits 1534762492246442001
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.symsBits 6137966071984386244
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.eos._proof_1 3373015669661344745
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.octetSym._proof_2 17194553407468680746
+
+theorem HuffmanRefines.roundtrip_rfc
+statement 1956118245
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Bits 11159382389804446833
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Byte 10489156751211244857
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.HuffmanEncodes 5233022753106912076
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.Sym 1266060716682490268
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.bitsOf 14383673237977829270
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.byteBits 4384544282538054493
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.code 2295155573163232608
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.codeTable 3042577238708747437
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.eos 12088449137376584687
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.huffBits 17221334483616059111
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.octetSym 12500064206031110344
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.octetsBits 5428281843169501947
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.padLen 379336971744355974
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.symBits 1534762492246442001
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.symsBits 6137966071984386244
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.eos._proof_1 3373015669661344745
+spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.octetSym._proof_2 17194553407468680746

@@ -1,0 +1,189 @@
+theorem PrefixIntRefines.decode_at_rfc
+statement 2739611313
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Limits 787096179775303183
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize 17409669497029216812
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Represents 17665042468171220766
+spec PrefixInt.Spec.ProtoSpec PrefixInt.RepresentsAt 7529001322748194324
+spec PrefixInt.Spec.ProtoSpec PrefixInt.RepresentsShape 10251393932520179564
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Within 5074245954694421407
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contBits 5610243565317489426
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contFlag 1363677145928940867
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contValue 16229444545940889404
+spec PrefixInt.Spec.ProtoSpec PrefixInt.isContList 850246864978173089
+spec PrefixInt.Spec.ProtoSpec PrefixInt.prefixBits 14220115554937921080
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Limits.maxOctets 18349588255393473563
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Limits.maxValue 3106483782059386497
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Limits.mk 10641933734590457681
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.Valid 13555829755016814870
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.maxPrefix 15883691388866835046
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.mk 2005897548210216266
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.n 934031908847535906
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.ofValid 11046028193129283341
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Represents.extended 12748173936334408192
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Represents.inPrefix 8955347725465111070
+spec PrefixInt.Spec.ProtoSpec PrefixInt.RepresentsShape.match_1 8886288568488488814
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contValue._f 944790063187741973
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contValue.match_1 14825616039269046332
+spec PrefixInt.Spec.ProtoSpec PrefixInt.isContList._f 12488444110369692304
+spec PrefixInt.Spec.ProtoSpec PrefixInt.isContList.match_1 7311495388432220227
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.ofValid._proof_1 9193459208692966773
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.ofValid._proof_2 4257734759798267347
+
+theorem PrefixIntRefines.decode_rfc
+statement 357473048
+spec PrefixInt.Spec.ProtoSpec PrefixInt.DecoderMust 14362261683061749618
+spec PrefixInt.Spec.ProtoSpec PrefixInt.HasRep 6324483099655279862
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Limits 787096179775303183
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Outcome 12902109057712197584
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize 17409669497029216812
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Represents 17665042468171220766
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Within 5074245954694421407
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contBits 5610243565317489426
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contFlag 1363677145928940867
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contValue 16229444545940889404
+spec PrefixInt.Spec.ProtoSpec PrefixInt.isContList 850246864978173089
+spec PrefixInt.Spec.ProtoSpec PrefixInt.prefixBits 14220115554937921080
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Limits.maxOctets 18349588255393473563
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Limits.maxValue 3106483782059386497
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Limits.mk 10641933734590457681
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Outcome.decodingError 18378689147931616735
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Outcome.needMore 18378689147931616735
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Outcome.value 11009554141945592694
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.maxPrefix 15883691388866835046
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.mk 2005897548210216266
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.n 934031908847535906
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Represents.extended 12748173936334408192
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Represents.inPrefix 8955347725465111070
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contValue._f 944790063187741973
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contValue.match_1 14825616039269046332
+spec PrefixInt.Spec.ProtoSpec PrefixInt.isContList._f 12488444110369692304
+spec PrefixInt.Spec.ProtoSpec PrefixInt.isContList.match_1 7311495388432220227
+own Refines.Top PrefixIntRefines.decode_rfc._sparseCasesOn_1 17340659965222671324
+own Refines.Top PrefixIntRefines.decode_rfc._sparseCasesOn_2 12210265068522540084
+own Refines.Top PrefixIntRefines.decode_rfc.match_1 10832260506009626991
+
+theorem PrefixIntRefines.encode_at_rfc
+statement 1015127652
+spec PrefixInt.Spec.ProtoSpec PrefixInt.EncoderMay 8481039356164997476
+spec PrefixInt.Spec.ProtoSpec PrefixInt.EncoderMayAt 13833416159833161252
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize 17409669497029216812
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Represents 17665042468171220766
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contBits 5610243565317489426
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncode 1505350170321185093
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncodeFuel 11479677240697567613
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contFlag 1363677145928940867
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contValue 16229444545940889404
+spec PrefixInt.Spec.ProtoSpec PrefixInt.flagBits 3142522484157118418
+spec PrefixInt.Spec.ProtoSpec PrefixInt.isContList 850246864978173089
+spec PrefixInt.Spec.ProtoSpec PrefixInt.prefixBits 14220115554937921080
+spec PrefixInt.Spec.ProtoSpec PrefixInt.rfcEncode 3404787814387040656
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.Valid 13555829755016814870
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.maxPrefix 15883691388866835046
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.mk 2005897548210216266
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.n 934031908847535906
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.ofValid 11046028193129283341
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Represents.extended 12748173936334408192
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Represents.inPrefix 8955347725465111070
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncodeFuel._f 1998461060498385450
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncodeFuel.match_1 9670613349213521216
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contValue._f 944790063187741973
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contValue.match_1 14825616039269046332
+spec PrefixInt.Spec.ProtoSpec PrefixInt.isContList._f 12488444110369692304
+spec PrefixInt.Spec.ProtoSpec PrefixInt.isContList.match_1 7311495388432220227
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.ofValid._proof_1 9193459208692966773
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.ofValid._proof_2 4257734759798267347
+
+theorem PrefixIntRefines.encode_flags_rfc
+statement 2980523993
+spec PrefixInt.Spec.ProtoSpec PrefixInt.EncoderMay 8481039356164997476
+spec PrefixInt.Spec.ProtoSpec PrefixInt.FlagsFit 6280157504476536376
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize 17409669497029216812
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Represents 17665042468171220766
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contBits 5610243565317489426
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncode 1505350170321185093
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncodeFuel 11479677240697567613
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contFlag 1363677145928940867
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contValue 16229444545940889404
+spec PrefixInt.Spec.ProtoSpec PrefixInt.flagBits 3142522484157118418
+spec PrefixInt.Spec.ProtoSpec PrefixInt.isContList 850246864978173089
+spec PrefixInt.Spec.ProtoSpec PrefixInt.prefixBits 14220115554937921080
+spec PrefixInt.Spec.ProtoSpec PrefixInt.rfcEncode 3404787814387040656
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.maxPrefix 15883691388866835046
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.mk 2005897548210216266
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.n 934031908847535906
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Represents.extended 12748173936334408192
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Represents.inPrefix 8955347725465111070
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncodeFuel._f 1998461060498385450
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncodeFuel.match_1 9670613349213521216
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contValue._f 944790063187741973
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contValue.match_1 14825616039269046332
+spec PrefixInt.Spec.ProtoSpec PrefixInt.isContList._f 12488444110369692304
+spec PrefixInt.Spec.ProtoSpec PrefixInt.isContList.match_1 7311495388432220227
+
+theorem PrefixIntRefines.encode_rfc
+statement 2620937465
+spec PrefixInt.Spec.ProtoSpec PrefixInt.EncoderMay 8481039356164997476
+spec PrefixInt.Spec.ProtoSpec PrefixInt.IsMinimal 7935690062907603475
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize 17409669497029216812
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Represents 17665042468171220766
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contBits 5610243565317489426
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncode 1505350170321185093
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncodeFuel 11479677240697567613
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contFlag 1363677145928940867
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contValue 16229444545940889404
+spec PrefixInt.Spec.ProtoSpec PrefixInt.flagBits 3142522484157118418
+spec PrefixInt.Spec.ProtoSpec PrefixInt.isContList 850246864978173089
+spec PrefixInt.Spec.ProtoSpec PrefixInt.prefixBits 14220115554937921080
+spec PrefixInt.Spec.ProtoSpec PrefixInt.rfcEncode 3404787814387040656
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.maxPrefix 15883691388866835046
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.mk 2005897548210216266
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.n 934031908847535906
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Represents.extended 12748173936334408192
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Represents.inPrefix 8955347725465111070
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncodeFuel._f 1998461060498385450
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncodeFuel.match_1 9670613349213521216
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contValue._f 944790063187741973
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contValue.match_1 14825616039269046332
+spec PrefixInt.Spec.ProtoSpec PrefixInt.isContList._f 12488444110369692304
+spec PrefixInt.Spec.ProtoSpec PrefixInt.isContList.match_1 7311495388432220227
+
+theorem PrefixIntRefines.qpack_rfc
+statement 1018014122
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Limits 787096179775303183
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize 17409669497029216812
+spec PrefixInt.Spec.ProtoSpec PrefixInt.QpackLimits 11930490733942071319
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncode 1505350170321185093
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncodeFuel 11479677240697567613
+spec PrefixInt.Spec.ProtoSpec PrefixInt.rfcEncode 3404787814387040656
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Limits.maxOctets 18349588255393473563
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Limits.maxValue 3106483782059386497
+spec PrefixInt.Spec.ProtoSpec PrefixInt.Limits.mk 10641933734590457681
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.maxPrefix 15883691388866835046
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.mk 2005897548210216266
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.n 934031908847535906
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncodeFuel._f 1998461060498385450
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncodeFuel.match_1 9670613349213521216
+
+theorem PrefixIntRefines.roundtrip_rfc
+statement 2122133759
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize 17409669497029216812
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncode 1505350170321185093
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncodeFuel 11479677240697567613
+spec PrefixInt.Spec.ProtoSpec PrefixInt.rfcEncode 3404787814387040656
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.maxPrefix 15883691388866835046
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.mk 2005897548210216266
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.n 934031908847535906
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncodeFuel._f 1998461060498385450
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncodeFuel.match_1 9670613349213521216
+
+theorem PrefixIntRefines.size_rfc
+statement 510299308
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize 17409669497029216812
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncode 1505350170321185093
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncodeFuel 11479677240697567613
+spec PrefixInt.Spec.ProtoSpec PrefixInt.rfcEncode 3404787814387040656
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.maxPrefix 15883691388866835046
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.mk 2005897548210216266
+spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.n 934031908847535906
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncodeFuel._f 1998461060498385450
+spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncodeFuel.match_1 9670613349213521216

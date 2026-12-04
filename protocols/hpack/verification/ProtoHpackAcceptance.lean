@@ -86,7 +86,7 @@ theorem exRoom : (4096#usize).val ≤ ((Store.array U8 4096#usize).view exOctets
         [0x82] := by decide
     rw [hb]
     exact c41_decodes _ _ (by decide) (by decide))
-  (pin := 4799153701715448507)
+  (pin := 14356708442315612583)
 
 /-- The literal `a`: a one-octet raw string, as a span of the input `61`. -/
 def exampleLiteral : hpack.Literal := ⟨⟨0#usize, 1#usize⟩, false⟩
@@ -104,7 +104,7 @@ theorem exampleSpan :
     obtain ⟨-, h2⟩ := claim (.Indexed 2#u64) exampleInput
     obtain ⟨p, W, he, -⟩ := h2 (by decide)
     simp at he)
-  (pin := 9605963499240585236)
+  (pin := 8960810395210479128)
 
 /-- The literal emitter without the Huffman check: it writes any span with
 the `H` flag the literal carries. -/
@@ -154,7 +154,7 @@ theorem eos_no_string (s : List UInt8) :
     obtain ⟨-, -, hcodes, -⟩ := hr
     obtain ⟨str, hstr⟩ := hcodes rfl
     exact eos_no_string str hstr)
-  (pin := 10601688348646064350)
+  (pin := 13340423167024883858)
 
 #rfc_acceptance integer_octets_rfc
   (witness := ⟨exampleInput, trivial⟩)
@@ -163,7 +163,7 @@ theorem eos_no_string (s : List UInt8) :
     obtain ⟨-, h2⟩ := claim exampleInput
     obtain ⟨p, W, he, -⟩ := h2 0#u64
     simp at he)
-  (pin := 2528242133450152941)
+  (pin := 13524161009142640203)
 
 /-- A block for a context with a pending reduction is never empty: it starts
 with a size update, whose integer has at least one octet. -/
@@ -217,7 +217,7 @@ theorem skipping_writes_nothing (e : encoder.Encoder) (f : decoder.Fields)
     have hbs : bs = [] := List.eq_nil_of_length_eq_zero (by rw [← hn]; rfl)
     subst hbs
     exact pending_block_nonempty (m := 100) rfl hallow)
-  (pin := 297480015167651805)
+  (pin := 11216554399675474417)
 
 #rfc_coverage (spec := HpackProtoSpec, HpackDecodeSpec)
   Hpack.Decodes => decoder_rfc

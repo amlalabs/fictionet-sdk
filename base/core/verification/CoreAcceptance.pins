@@ -1,0 +1,7 @@
+theorem CoreAcceptance.modulus_meets_rfc
+statement 3301370918
+spec SerialArithmetic SerialArithmetic.modulus 2549772936384884675
+
+theorem CoreAcceptance.modulus_meets_rfc_again
+statement 3301370918
+spec SerialArithmetic SerialArithmetic.modulus 2549772936384884675

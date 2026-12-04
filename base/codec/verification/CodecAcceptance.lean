@@ -37,7 +37,7 @@ theorem rfc1071_checksum : Wire.internetChecksum rfc1071 = 0x220d := by decide +
     have h2 : (sl rfc1071).val = rfc1071 := rfl
     rw [h2, rfc1071_checksum] at h
     exact absurd h (by decide))
-  (pin := 4070764421393763078)
+  (pin := 9672550124329765814)
 
 #rfc_acceptance CodecRfc.Checksum.internet_calls_rfc
   (witness := ⟨[.inr (sl rfc1071)], trivial⟩)
@@ -47,7 +47,7 @@ theorem rfc1071_checksum : Wire.internetChecksum rfc1071 = 0x220d := by decide +
     simp only [CodecMeaning.new_spec, bind_ok, List.foldlM_nil, pure_tc_eq, WP.spec_ok,
       List.flatMap_nil] at h
     exact absurd h (by decide +kernel))
-  (pin := 12502499149615492880)
+  (pin := 9965534412520846855)
 
 #rfc_acceptance CodecRfc.Numbers.be_number_rfc
   (witness := ⟨sl [0x12#u8, 0x34#u8], by decide, trivial⟩)
@@ -56,7 +56,7 @@ theorem rfc1071_checksum : Wire.internetChecksum rfc1071 = 0x220d := by decide +
     have h := claim (sl [1#u8]) (by decide)
     simp only [WP.spec_ok] at h
     exact absurd h (by decide +kernel))
-  (pin := 6112415106954159535)
+  (pin := 15751158843271982977)
 
 #rfc_acceptance CodecRfc.Numbers.le_number_rfc
   (witness := ⟨sl [0x34#u8, 0x12#u8], by decide, trivial⟩)
@@ -65,7 +65,7 @@ theorem rfc1071_checksum : Wire.internetChecksum rfc1071 = 0x220d := by decide +
     have h := claim (sl [1#u8]) (by decide)
     simp only [WP.spec_ok] at h
     exact absurd h (by decide +kernel))
-  (pin := 9699599003666119973)
+  (pin := 14833555904904076656)
 
 #rfc_acceptance CodecRfc.Numbers.uint_read_be_rfc
   (witness := ⟨2#usize, sl [0x12#u8, 0x34#u8], trivial⟩)
@@ -80,7 +80,7 @@ theorem rfc1071_checksum : Wire.internetChecksum rfc1071 = 0x220d := by decide +
     simp only [hc, ne_eq, not_false_eq_true, and_self, ↓reduceIte] at h
     rw [Result.ok.injEq] at h
     exact absurd h (by simp))
-  (pin := 8734951438482428100)
+  (pin := 16758370622761402135)
 
 #rfc_acceptance CodecRfc.Numbers.uint_read_le_rfc
   (witness := ⟨2#usize, sl [0x34#u8, 0x12#u8], trivial⟩)
@@ -95,7 +95,7 @@ theorem rfc1071_checksum : Wire.internetChecksum rfc1071 = 0x220d := by decide +
     simp only [hc, ne_eq, not_false_eq_true, and_self, ↓reduceIte] at h
     rw [Result.ok.injEq] at h
     exact absurd h (by simp))
-  (pin := 8852057532884078693)
+  (pin := 14822995271572193632)
 
 #rfc_acceptance CodecRfc.Numbers.uint_bytes_be_rfc
   (witness := ⟨2#usize, by scalar_tac, [0x12#u8, 0x34#u8], by simp, trivial⟩)
@@ -106,7 +106,7 @@ theorem rfc1071_checksum : Wire.internetChecksum rfc1071 = 0x220d := by decide +
     beta_reduce at h1
     rw [Result.ok.injEq] at h1
     simp at h1)
-  (pin := 12178459154875021317)
+  (pin := 9205611664613130652)
 
 #rfc_acceptance CodecRfc.Numbers.uint_bytes_le_rfc
   (witness := ⟨2#usize, by scalar_tac, [0x34#u8, 0x12#u8], by simp, trivial⟩)
@@ -117,7 +117,7 @@ theorem rfc1071_checksum : Wire.internetChecksum rfc1071 = 0x220d := by decide +
     beta_reduce at h1
     rw [Result.ok.injEq] at h1
     simp at h1)
-  (pin := 3743203372105351349)
+  (pin := 18091825266082851236)
 
 theorem put_new_be : emit.PutUint.new parse.Be 2#usize 0x1234#u64 = ok ⟨0x1234#u64, 0#u8, ()⟩ := by
   unfold emit.PutUint.new emit.PutUint.WIDTH
@@ -136,7 +136,7 @@ theorem put_new_le : emit.PutUint.new parse.Le 2#usize 0x1234#u64 = ok ⟨0x1234
     rw [Result.ok.injEq] at h
     have h1 := congrArg Prod.fst h
     simp [Wire.beBytes, sl] at h1)
-  (pin := 6037430549073664264)
+  (pin := 16190624968841080046)
 
 #rfc_acceptance CodecRfc.Numbers.put_uint_le_rfc
   (witness := ⟨2#usize, 0x1234#u64, ⟨0x1234#u64, 0#u8, ()⟩, put_new_le, [sl [0#u8, 0#u8]], trivial⟩)
@@ -147,7 +147,7 @@ theorem put_new_le : emit.PutUint.new parse.Le 2#usize 0x1234#u64 = ok ⟨0x1234
     rw [Result.ok.injEq] at h
     have h1 := congrArg Prod.fst h
     simp [Wire.leBytes, sl] at h1)
-  (pin := 12283829336424969034)
+  (pin := 2666737053944007692)
 
 #rfc_acceptance CodecRfc.Span.span_of_rfc
   (witness := ⟨⟨0#usize, 1#usize⟩, sl [7#u8], trivial⟩)
@@ -160,7 +160,7 @@ theorem put_new_le : emit.PutUint.new parse.Le 2#usize 0x1234#u64 = ok ⟨0x1234
       simp only [sl, Slice.from_val, List.length_singleton]
       constructor <;> scalar_tac
     exact absurd (h.1.mpr hin) (by simp))
-  (pin := 12048341677158359089)
+  (pin := 18311050733023944154)
 
 #rfc_acceptance CodecRfc.Span.span_shifted_rfc
   (witness := ⟨⟨0#usize, 1#usize⟩, 2#usize, trivial⟩)
@@ -172,7 +172,7 @@ theorem put_new_le : emit.PutUint.new parse.Le 2#usize 0x1234#u64 = ok ⟨0x1234
         (1#usize : Usize).val + (2#usize : Usize).val ≤ Usize.max := by
       constructor <;> scalar_tac
     exact absurd (h.1.mpr hfit) (by simp))
-  (pin := 11364442757364867667)
+  (pin := 1658698494702563602)
 
 #rfc_coverage (spec := WirePrelude)
   Wire.internetChecksum => CodecRfc.Checksum.internet_rfc

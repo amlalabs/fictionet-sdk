@@ -41,7 +41,7 @@ def none' : Slice U8 := Slice.from [] (by simp)
       encode_f
     rw [spelled] at holds
     exact absurd holds.1 (by decide))
-  (pin := 10975693764923612554)
+  (pin := 1527457654529240929)
 
 #rfc_acceptance decode_rfc
   (witness := ⟨zgText, oneByte, trivial⟩)
@@ -54,7 +54,7 @@ def none' : Slice U8 := Slice.from [] (by simp)
         some [102] := decode_zg
     rw [accepted] at holds
     cases holds.1)
-  (pin := 9508891399992766655)
+  (pin := 3301330868089534367)
 
 #rfc_acceptance roundtrip_rfc
   (witness := ⟨none', none', none', by simp [none', encode_nil], by simp, trivial⟩)
@@ -63,7 +63,7 @@ def none' : Slice U8 := Slice.from [] (by simp)
     obtain ⟨_, _, _, _, _, _, _, run, _⟩ :=
       claim none' none' none' (by simp [none', encode_nil]) (by simp)
     simp at run)
-  (pin := 1008408656414913520)
+  (pin := 18184761548478309988)
 
 #rfc_acceptance decode_ijson
   (witness := by
@@ -75,7 +75,7 @@ def none' : Slice U8 := Slice.from [] (by simp)
     obtain ⟨document, decoded⟩ := null_decode
     exact null_document_not_true (decode_ijson 1#usize nullText nullLimits document decoded)
       (claim 1#usize trueText nullLimits document decoded))
-  (pin := 12687567408949793634)
+  (pin := 12650052047482875837)
 
 #rfc_acceptance decode_canonical_ijson
   (witness := by
@@ -88,7 +88,7 @@ def none' : Slice U8 := Slice.from [] (by simp)
     exact null_document_not_true
       (decode_canonical_ijson 1#usize nullText nullLimits document decoded)
       (claim 1#usize trueText nullLimits document decoded))
-  (pin := 7974369484029612077)
+  (pin := 8015722396456757941)
 
 /- Rules not covered, and why:
 - `unpackIgnoring` is the decoder RFC 4648 §3.5 allows that ignores nonzero
@@ -123,7 +123,7 @@ def none' : Slice U8 := Slice.from [] (by simp)
     obtain ⟨_, run, _⟩ := claim 4#usize nullText nullRoom .null null_ijson
       (null_within (fun n h => by simp [nullRoom] at h; omega)) (by decide) (by decide)
     simp at run)
-  (pin := 9132447368281607482)
+  (pin := 3519432693277610684)
 
 #rfc_coverage (spec := JsonProtoSpec.Base64, JsonProtoSpec.Rfc, JsonProtoSpec.Lexical,
     JsonProtoSpec.Grammar)

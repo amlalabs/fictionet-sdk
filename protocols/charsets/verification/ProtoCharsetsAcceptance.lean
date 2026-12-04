@@ -26,7 +26,7 @@ open Aeneas Aeneas.Std Result fictionet_proto_charsets
     rw [Result.ok.injEq] at hc
     revert hc
     decide +kernel)
-  (pin := 12226026872741305088)
+  (pin := 15951552173104904882)
 
 #rfc_acceptance CharsetsRepertoire.is_numeric_spec
   (witness := ⟨0#u32, trivial⟩)
@@ -36,7 +36,7 @@ open Aeneas Aeneas.Std Result fictionet_proto_charsets
     rw [Result.ok.injEq] at hc
     revert hc
     decide +kernel)
-  (pin := 7904774965745383265)
+  (pin := 9507960773844616978)
 
 #rfc_acceptance CharsetsRepertoire.is_printable_spec
   (witness := ⟨0#u32, trivial⟩)
@@ -46,7 +46,7 @@ open Aeneas Aeneas.Std Result fictionet_proto_charsets
     rw [Result.ok.injEq] at hc
     revert hc
     decide +kernel)
-  (pin := 4966983668700912385)
+  (pin := 2014371846309379103)
 
 #rfc_acceptance CharsetsRepertoire.is_ia5_spec
   (witness := ⟨0#u32, trivial⟩)
@@ -56,7 +56,7 @@ open Aeneas Aeneas.Std Result fictionet_proto_charsets
     rw [Result.ok.injEq] at hc
     revert hc
     decide +kernel)
-  (pin := 15402801175445184979)
+  (pin := 13829375249600687638)
 
 #rfc_acceptance CharsetsRepertoire.is_visible_spec
   (witness := ⟨0#u32, trivial⟩)
@@ -66,7 +66,7 @@ open Aeneas Aeneas.Std Result fictionet_proto_charsets
     rw [Result.ok.injEq] at hc
     revert hc
     decide +kernel)
-  (pin := 459193317779794084)
+  (pin := 5206159136550954534)
 
 #rfc_acceptance CharsetsRepertoire.is_scalar_spec
   (witness := ⟨0#u32, trivial⟩)
@@ -76,7 +76,7 @@ open Aeneas Aeneas.Std Result fictionet_proto_charsets
     rw [Result.ok.injEq] at hc
     revert hc
     decide +kernel)
-  (pin := 18366753755599560822)
+  (pin := 16749503299147168214)
 
 #rfc_acceptance CharsetsRepertoire.is_noncharacter_spec
   (witness := ⟨0#u32, trivial⟩)
@@ -86,7 +86,7 @@ open Aeneas Aeneas.Std Result fictionet_proto_charsets
     rw [Result.ok.injEq] at hc
     revert hc
     decide +kernel)
-  (pin := 1656293753025835096)
+  (pin := 2113432141703215928)
 
 #rfc_acceptance CharsetsRepertoire.is_ucs_spec
   (witness := ⟨0#u32, trivial⟩)
@@ -96,7 +96,7 @@ open Aeneas Aeneas.Std Result fictionet_proto_charsets
     rw [Result.ok.injEq] at hc
     revert hc
     decide +kernel)
-  (pin := 3476566154769306828)
+  (pin := 8504617628430266759)
 
 #rfc_acceptance CharsetsRepertoire.is_bmp_spec
   (witness := ⟨0#u32, trivial⟩)
@@ -106,7 +106,7 @@ open Aeneas Aeneas.Std Result fictionet_proto_charsets
     rw [Result.ok.injEq] at hc
     revert hc
     decide +kernel)
-  (pin := 11947369524967362111)
+  (pin := 1235282624839208829)
 
 #rfc_acceptance CharsetsRepertoire.is_private_use_2000_spec
   (witness := ⟨0#u32, trivial⟩)
@@ -116,7 +116,7 @@ open Aeneas Aeneas.Std Result fictionet_proto_charsets
     rw [Result.ok.injEq] at hc
     revert hc
     decide +kernel)
-  (pin := 15740310063807305342)
+  (pin := 10546524540637694252)
 
 #rfc_acceptance CharsetsRepertoire.is_ucs_2000_spec
   (witness := ⟨0#u32, trivial⟩)
@@ -126,7 +126,7 @@ open Aeneas Aeneas.Std Result fictionet_proto_charsets
     rw [Result.ok.injEq] at hc
     revert hc
     decide +kernel)
-  (pin := 11436595710188204013)
+  (pin := 15906880166294601358)
 
 #rfc_acceptance CharsetsRepertoire.is_bmp_2000_spec
   (witness := ⟨0#u32, trivial⟩)
@@ -136,7 +136,7 @@ open Aeneas Aeneas.Std Result fictionet_proto_charsets
     rw [Result.ok.injEq] at hc
     revert hc
     decide +kernel)
-  (pin := 14557008082846403287)
+  (pin := 9992760380893455121)
 
 #rfc_coverage (spec := Charsets.Table, Charsets.Repertoire, Charsets.Data.Ucs,
     Charsets.Data.Normalization, Charsets.Data.NormalizationTest, Charsets.Data.Stringprep,

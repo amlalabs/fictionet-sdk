@@ -121,7 +121,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     revert hv
     simp only [sl_val]
     decide)
-  (pin := 9841529531344246740)
+  (pin := 8881342795600545854)
 
 #rfc_acceptance LinkRfc.arp_encode_rfc
   (witness := ⟨arpEmpty, trivial⟩)
@@ -132,7 +132,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     rw [ok.injEq] at ho
     subst ho
     exact hv _ ⟨by simp [Link.Arp.WellFormed, arpEmpty], rfl⟩)
-  (pin := 16030064615967514000)
+  (pin := 2481889521856519391)
 
 #rfc_acceptance LinkRfc.arp_encode_complete_rfc
   (witness := ⟨Link.Examples.arpRequest, _, ⟨arpRequest_wellFormed, rfl⟩, trivial⟩)
@@ -141,7 +141,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     intro h
     obtain ⟨r, e, -, he, -⟩ := h Link.Examples.arpRequest _ ⟨arpRequest_wellFormed, rfl⟩
     simp at he)
-  (pin := 14123237024275306800)
+  (pin := 12885802074122418333)
 
 #rfc_acceptance LinkRfc.eth_decode_rfc
   (witness := ⟨sl [], trivial⟩)
@@ -154,7 +154,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     revert hv
     simp only [sl_val]
     decide)
-  (pin := 1618735401280927284)
+  (pin := 342943332008228921)
 
 #rfc_acceptance LinkRfc.eth_receives_rfc
   (witness := ⟨sl [], trivial⟩)
@@ -167,7 +167,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     revert hv
     simp only [sl_val]
     cases limit <;> cases enforce <;> decide)
-  (pin := 1689994847409780712)
+  (pin := 13442892220952231911)
 
 #rfc_acceptance LinkRfc.eth_encode_rfc
   (witness := ⟨ethEmpty, trivial⟩)
@@ -178,7 +178,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     rw [ok.injEq] at ho
     subst ho
     exact hv _ (LinkEthEncode.canonical_encodes ethEmpty ethEmpty_valid))
-  (pin := 16985035578051373040)
+  (pin := 3305596742945158076)
 
 #rfc_acceptance LinkRfc.eth_encode_complete_rfc
   (witness := ⟨_, _, LinkEthEncode.canonical_encodes ethEmpty ethEmpty_valid, trivial⟩)
@@ -187,7 +187,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     intro h
     obtain ⟨r, e, b, -, he, -⟩ := h _ _ (LinkEthEncode.canonical_encodes ethEmpty ethEmpty_valid)
     simp at he)
-  (pin := 6158597119780200626)
+  (pin := 9222863388153471740)
 
 #rfc_acceptance LinkRfc.eth_decode_with_fcs_rfc
   (witness := ⟨sl [], trivial⟩)
@@ -207,7 +207,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
           ((List.map Link.ofWire (List.replicate 64 0#u8)).take 60) ≠ .error .tooShort := by
         decide
       exact hdec hv.symm)
-  (pin := 11103150003969723334)
+  (pin := 16469241489640126109)
 
 #rfc_acceptance LinkRfc.eth_receives_with_fcs_rfc
   (witness := ⟨sl [], trivial⟩)
@@ -229,7 +229,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
           ((List.map Link.ofWire (List.replicate 64 0#u8)).take 60) ≠ .error .tooShort := by
         cases limit <;> cases enforce <;> decide
       exact hdec hv)
-  (pin := 7058334456789447963)
+  (pin := 15335584354236458324)
 
 #rfc_acceptance LinkRfc.eth_encode_with_fcs_rfc
   (witness := ⟨ethEmpty, trivial⟩)
@@ -240,7 +240,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     rw [ok.injEq] at ho
     subst ho
     exact hv _ ⟨_, LinkEthEncode.canonical_encodes ethEmpty ethEmpty_valid, rfl⟩)
-  (pin := 14095010763197894101)
+  (pin := 6295738011447076614)
 
 #rfc_acceptance LinkRfc.eth_encode_with_fcs_complete_rfc
   (witness := ⟨_, _, ⟨_, LinkEthEncode.canonical_encodes ethEmpty ethEmpty_valid, rfl⟩, trivial⟩)
@@ -250,7 +250,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     obtain ⟨r, e, f, -, he, -⟩ :=
       h _ _ ⟨_, LinkEthEncode.canonical_encodes ethEmpty ethEmpty_valid, rfl⟩
     simp at he)
-  (pin := 17900914173592452159)
+  (pin := 155118861083742876)
 
 #rfc_acceptance LinkRfc.nd_received_prefix_rfc
   (witness := ⟨.RouterSolicitation, prefixInfo, by simp [prefixInfo], trivial⟩)
@@ -262,7 +262,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
       prefixInfo, ndp.PrefixInformation.mk.injEq, true_and] at ho
     subst ho
     exact prefixOne hv)
-  (pin := 11633756828334300918)
+  (pin := 5516981211060623758)
 
 #rfc_acceptance LinkRfc.nd_fixed_emit_rfc
   (witness := ⟨.RouterSolicitation, 0#u16, sl (List.replicate 40 0#u8), .routerSolicitation, rfl,
@@ -278,7 +278,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     revert hk
     simp only [sl_val]
     decide)
-  (pin := 8323804588065742093)
+  (pin := 14118197501991678952)
 
 #rfc_acceptance LinkRfc.nd_put_option_rfc
   (witness := ⟨.Mtu 1280#u32, sl [], trivial⟩)
@@ -289,7 +289,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     rw [ok.injEq] at hr
     subst hr
     exact hm)
-  (pin := 17105557800892159136)
+  (pin := 3493639756775305033)
 
 #rfc_acceptance LinkRfc.nd_receive_rfc
   (witness := ⟨Unit, viewU, (), rxU, rxU_wf, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
@@ -308,7 +308,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     subst hr
     obtain ⟨H, os, he, -⟩ := hm
     simp at he)
-  (pin := 14088715068269998251)
+  (pin := 17231703771528480486)
 
 #rfc_acceptance LinkRfc.nd_rejects_rfc
   (witness := ⟨Unit, viewU, (), rxU, rxU_wf, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
@@ -329,7 +329,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
       core.option.Option.take] at hr
     subst hr
     exact hm .hostReceivedRs ⟨rxU_wf, .routerSolicitation, rfl, by simp [Link.Nd.broken, rxU]⟩)
-  (pin := 13928871860642948505)
+  (pin := 6645737660765634186)
 
 #rfc_acceptance LinkRfc.nd_put_message_rfc
   (witness := ⟨envRs, .RouterSolicitation, sl [], Link.Examples.rsIp, by decide, rs_dst_eq,
@@ -343,7 +343,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     subst hr
     exact hm (by decide) Link.Examples.soliciting .none [] Link.Examples.rsWire
       (by decide) rs_encodes_example)
-  (pin := 11350212427492879195)
+  (pin := 14352102865538693380)
 
 /-- Four zero octets. -/
 def zeros4 : Slice U8 := sl (List.replicate 4 0#u8)
@@ -359,7 +359,7 @@ def zeros4 : Slice U8 := sl (List.replicate 4 0#u8)
     revert hv
     simp only [zeros4, sl_val]
     decide +kernel)
-  (pin := 9815006041121064314)
+  (pin := 11015706414108599083)
 
 #rfc_acceptance LinkRfc.eth_encode_at_port_rfc
   (witness := ⟨ethEmpty, false, false, trivial⟩)
@@ -372,7 +372,7 @@ def zeros4 : Slice U8 := sl (List.replicate 4 0#u8)
     exact hv _ _ ⟨rfl, rfl, rfl, rfl⟩
       ⟨LinkEthEncode.canonical_encodes ethEmpty ethEmpty_valid, fun t ht => by
         simp [ethEmpty, LinkEthEncode.requestOf] at ht⟩)
-  (pin := 357617625265652868)
+  (pin := 6202958298447994129)
 
 /-- The octets of RFC 826's example request. -/
 def arpOctets : Slice U8 :=
@@ -399,7 +399,7 @@ def alwaysBroadcast (s : Std.Array U8 6#usize) (_ : Option (Std.Array U8 6#usize
     revert hd
     unfold arp.BROADCAST
     decide +kernel)
-  (pin := 15542608996982407511)
+  (pin := 499087207830388313)
 
 /-! ## One rule per theorem: the option encoder
 
@@ -417,7 +417,7 @@ mutant refuses every option, which the theorem rules out for an option
     rw [ok.injEq] at hr
     subst hr
     exact hm)
-  (pin := 13400669450578541952)
+  (pin := 4824713950468577544)
 
 /-! The No Link-Local Prefix rule (`LinkRowPrefix`). -/
 
@@ -430,7 +430,7 @@ mutant refuses every option, which the theorem rules out for an option
     rw [ok.injEq] at hr
     subst hr
     exact hm)
-  (pin := 1411987978236589445)
+  (pin := 9793574011616577728)
 
 /-! The Redirected Header quote rule (`LinkRowRedirect`). -/
 
@@ -443,7 +443,7 @@ mutant refuses every option, which the theorem rules out for an option
     rw [ok.injEq] at hr
     subst hr
     exact hm)
-  (pin := 4055138253783538845)
+  (pin := 3392283370695127377)
 
 /-! ## The rules no codec theorem covers, and why
 

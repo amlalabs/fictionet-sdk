@@ -28,7 +28,7 @@ namespace IpLayerAcceptance
     subst hr
     revert h
     decide)
-  (pin := 9800907475279527712)
+  (pin := 11064355756790669552)
 
 /-! ## Whole-host IP layer acceptance (`IpLayerTop.ip_meets_rfc`)
 
@@ -775,7 +775,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
       | _ =>
         simp only [FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps, List.mem_singleton,
           List.not_mem_nil, reduceCtorEq] at hd0_in)
-  (pin := 16730982774871554189)
+  (pin := 12783943016232598870)
 
 /-! ## Static CIDR routing, `any_ip`, RFC 6724 IPv6 source selection, and IPv4 source selection
 
@@ -869,7 +869,7 @@ private def firstMatch4List (dst : U32) (now : U64) : List routes.Route4 → Opt
         ⟨by decide, by decide, by decide, by decide⟩
       revert h24; decide
     · revert hgw; decide)
-  (pin := 12824168643639065348)
+  (pin := 17209603365097395552)
 
 -- Behavioral mutant 2: performs full LPM on IPv6 routes but ignores `expires_at`.
 private def lpmIgnoreExpiry6List (dst : U128) : List routes.Route6 → Option (Nat × U128)
@@ -903,7 +903,7 @@ private def lpmIgnoreExpiry6List (dst : U128) : List routes.Route6 → Option (N
     subst hr_mem
     have hexp := hmatch.1
     revert hexp; decide)
-  (pin := 4588625135144574130)
+  (pin := 1808512906598312588)
 
 -- Behavioral mutant 3: performs full unicast + LPM + own-gateway check but
 -- ignores `self.config.any_ip` (accepts routed unicast even when `any_ip = false`).
@@ -957,7 +957,7 @@ private def anyIp4IgnoreFlag {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     rw [hres, Result.ok.injEq] at hb; subst hb
     have ha := (hacc.1 rfl).1
     exact Bool.noConfusion ha)
-  (pin := 6664197365937870774)
+  (pin := 16556124617049415195)
 
 -- Behavioral mutant 4: checks `any_ip`, IPv6 unicast validity, and active route
 -- match, but skips verifying that the route gateway is one of this node's own
@@ -1008,7 +1008,7 @@ private def anyIp6SkipHolds {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
     subst hr_mem
     rw [← hgw_eq] at hgw_own
     simp [c6Ex, hFor, mkTestHost, slOf, Slice.from_val] at hgw_own)
-  (pin := 8343336256062400322)
+  (pin := 18432182487533336849)
 
 -- Behavioral mutant 5: validates IPv6 candidates and checks RFC 6724 Rule 1
 -- (same address), but skips Rule 2 (scope matching) and picks the first valid
@@ -1045,7 +1045,7 @@ private def firstValid6 (dst : U128) (cs : List Cidr6) : Option U128 :=
       unfold FictionetSpec.Ip.Rfc6724Prefer6
       decide
     · revert hca; decide)
-  (pin := 8866743783161092637)
+  (pin := 5138164724739758483)
 
 -- Behavioral mutant 6: validates IPv4 candidates and checks exact match, but
 -- skips connected-prefix matching and returns the first valid unicast address.
@@ -1086,7 +1086,7 @@ private def firstValid4 (dst : U32) (cs : List Cidr4) : Option U32 :=
     rcases hc_mem with rfl | rfl
     · exact absurd hcm.2.2 (by decide)
     · revert hca; decide)
-  (pin := 3031260205718489124)
+  (pin := 13676436444473183721)
 
 /-! ## Atomic IPv4 sends and path MTU
 
@@ -1145,7 +1145,7 @@ private theorem fixturePath
       change 1 ≤ 28 ∧ (0 : Nat) ≠ 4
       decide
     exact encoded.1 .badVersion bad)
-  (pin := 17197053355457657414)
+  (pin := 2507462220508847643)
 
 /-! ## Positive IPv4 and IPv6 reassembly delivery (`reasm4_delivers_rfc`, `reasm6_delivers_rfc`)
 
@@ -1479,7 +1479,7 @@ private theorem reasmV4_witness :
         hgath hv4 htot htle h20 h60 hmtu hhdr hihl hecn hnmix hval hsame
         hf1 hf0 hfm hl1 hlmf hlend hcov hdel
     dsimp only at hrun; rw [Result.ok.injEq, Prod.mk.injEq] at hrun; cases hrun.1)
-  (pin := 9468785034317949974)
+  (pin := 5565869777556793602)
 
 private def reasmV6PerFragU8 : List U8 :=
   [0x60#u8, 0x00#u8, 0x00#u8, 0x00#u8, 0x00#u8, 0x10#u8, 0x2c#u8, 0x40#u8,
@@ -1713,7 +1713,7 @@ private theorem reasmV6_witness :
         hdm hmod hhold hat hss hbs hcnt hblen hvl hgath hv6 htot hhd htle h40 hhead hhdr hfld hfpos hnxt hpl hecn hnmix
         hf1 hf0 hl1 hlm hls hsame hnoov hle hleq hcov hwin hbm hdel
     dsimp only at hrun; rw [Result.ok.injEq, Prod.mk.injEq] at hrun; cases hrun.1)
-  (pin := 6095275519616026694)
+  (pin := 9763216341386094959)
 
 #rfc_coverage (spec := Ip.Spec.ProtoSpec, Ip.Spec.Routing)
   FictionetSpec.Ip.EcnReassembly => IpLayerReassemble.ecn_rfc

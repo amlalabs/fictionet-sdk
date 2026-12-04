@@ -1,0 +1,63 @@
+theorem StackDifftest.drain_link_up_quiescent_rfc
+statement 1225762765
+spec StackBoundary StackBoundary.LinkParameters 11333133111021486229
+spec StackBoundary StackBoundary.LinkParameters.mk 3731264875044951243
+spec Link.Spec.NdHost Link.Nd.Host.Variables 8506715578082060223
+spec Link.Spec.NdHost Link.Nd.Host.Variables.curHopLimit 6225683612466885477
+spec Link.Spec.NdHost Link.Nd.Host.Variables.linkMtu 3604758307574798241
+spec Link.Spec.NdHost Link.Nd.Host.Variables.mk 5616508655692787105
+spec Link.Spec.NdHost Link.Nd.Host.Variables.parameters 5481647141607825420
+
+theorem StackDifftest.has_link_owed_iff_ready_rfc
+statement 2129615700
+spec Link.Spec.NdHost Link.Nd.Host.QueueCapacity 8735441651195157591
+
+theorem StackDifftest.needs_ip_drain_complete_rfc
+statement 4001731155
+spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6MinMtu 17587227853999984808
+
+theorem StackDifftest.needs_link_drain_complete_rfc
+statement 3348860441
+spec Link.Spec.NdHost Link.Nd.Host.NsSpacing 15383168022181407556
+
+theorem StackDifftest.short_eth_accepts_complete_arp_rfc
+statement 2398051739
+spec Link.Spec.Wire Link.Bytes 12941251537485941222
+spec Link.Spec.Wire Link.be16At 18351047877660918169
+spec Link.Spec.Wire Link.byteAt 5206315721294205462
+spec Link.Spec.Wire Link.ofWire 16304475292387999300
+spec Link.Spec.Wire Link.slice 12039761150132523343
+spec WirePrelude Wire.Byte 13940197555264682649
+spec Link.Spec.Wire Link.Arp.Error 13584225894667428042
+spec Link.Spec.Wire Link.Arp.Packet 17373721259286857490
+spec Link.Spec.Wire Link.Arp.decode 9889558230743683792
+spec Link.Spec.Wire Link.Eth.etherTypeArp 12026156481677966805
+spec Link.Spec.Wire Link.Eth.minFrameNoFcs 16754581421812884872
+spec Link.Spec.Wire Link.Arp.Error.truncated 11102820961620035244
+spec Link.Spec.Wire Link.Arp.Packet.mk 11057467807850609444
+spec Link.Spec.Wire Link.Arp.Packet.sha 15108837211116154583
+spec Link.Spec.Wire Link.Arp.Packet.spa 6945173696169378434
+
+theorem StackDifftest.short_eth_pad_sound_and_runt_rejected_rfc
+statement 2029279492
+spec Link.Spec.Wire Link.Bytes 12941251537485941222
+spec Link.Spec.Wire Link.be16At 18351047877660918169
+spec Link.Spec.Wire Link.byteAt 5206315721294205462
+spec Link.Spec.Wire Link.ofWire 16304475292387999300
+spec Link.Spec.Wire Link.slice 12039761150132523343
+spec WirePrelude Wire.Byte 13940197555264682649
+spec Link.Spec.Wire Link.Arp.Error 13584225894667428042
+spec Link.Spec.Wire Link.Arp.Packet 17373721259286857490
+spec Link.Spec.Wire Link.Arp.decode 9889558230743683792
+spec Link.Spec.Wire Link.Eth.etherTypeArp 12026156481677966805
+spec Link.Spec.Wire Link.Eth.etherTypeIPv6 11394711724564169254
+spec Link.Spec.Wire Link.Eth.minFrameNoFcs 16754581421812884872
+spec Link.Spec.Wire Link.Arp.Error.truncated 11102820961620035244
+spec Link.Spec.Wire Link.Arp.Packet.mk 11057467807850609444
+spec Link.Spec.Wire Link.Arp.Packet.sha 15108837211116154583
+spec Link.Spec.Wire Link.Arp.Packet.spa 6945173696169378434
+
+theorem StackDifftest.tcp_mss_fits_ip_payload_max_rfc
+statement 3974885574
+spec TcpWireSpec TcpProtoSpec.fixedHeaderLen 4719347946796651432
+spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6MinMtu 17587227853999984808

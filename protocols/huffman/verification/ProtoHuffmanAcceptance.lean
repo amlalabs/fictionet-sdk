@@ -45,7 +45,7 @@ theorem zero_not_empty : ¬ HuffmanEncodes [0] [] := by decide +kernel
     subst hr
     obtain ⟨n, h1, -⟩ := hall [] (by simpa using empty_decodes) (by simp)
     cases h1)
-  (pin := 2697188743424765861)
+  (pin := 11608631136315368644)
 
 #rfc_acceptance decoded_len_rfc
   (witness := ⟨Slice.from [] (by simp), by simp, trivial⟩)
@@ -55,7 +55,7 @@ theorem zero_not_empty : ¬ HuffmanEncodes [0] [] := by decide +kernel
     simp only [ok.injEq] at hr
     subst hr
     exact empty_no_eos (by simpa using h))
-  (pin := 9407129648605024022)
+  (pin := 9458690581737595301)
 
 #rfc_acceptance encode_rfc
   (witness := ⟨Slice.from [] (by simp), Slice.from [] (by simp), by simp, trivial⟩)
@@ -68,7 +68,7 @@ theorem zero_not_empty : ¬ HuffmanEncodes [0] [] := by decide +kernel
     simp only [ok.injEq, Prod.mk.injEq] at hem
     obtain ⟨⟨rfl, -⟩, -, rfl⟩ := hem
     exact zero_not_empty (by simpa using henc))
-  (pin := 10306174104865648805)
+  (pin := 17297755680646721913)
 
 #rfc_acceptance encoded_len_rfc
   (witness := ⟨Slice.from [] (by simp), by simp, trivial⟩)
@@ -81,7 +81,7 @@ theorem zero_not_empty : ¬ HuffmanEncodes [0] [] := by decide +kernel
     have : out = [] := List.eq_nil_of_length_eq_zero (by simpa using hl.symm)
     subst this
     exact zero_not_empty (by simpa using henc))
-  (pin := 5871525031166318248)
+  (pin := 8571915084970114088)
 
 #rfc_acceptance roundtrip_rfc
   (witness := ⟨Slice.from [] (by simp), Slice.from [] (by simp), Slice.from [] (by simp),
@@ -94,7 +94,7 @@ theorem zero_not_empty : ¬ HuffmanEncodes [0] [] := by decide +kernel
     obtain ⟨n, room', h, -⟩ :=
       hall (Slice.from (out'.val.take w.val) (by have := out'.property; simp only [List.length_take]; omega)) (by simp)
     simp at h)
-  (pin := 6565061860703027009)
+  (pin := 6808246271420703395)
 
 #rfc_acceptance decoder_rfc
   (witness := trivial)
@@ -103,7 +103,7 @@ theorem zero_not_empty : ¬ HuffmanEncodes [0] [] := by decide +kernel
     obtain ⟨d0, hn, -⟩ := new_spec
     have h := ((claim.2 []).1 []).2 empty_decodes
     simp [hn, pure_tc_eq] at h)
-  (pin := 13944881529558728715)
+  (pin := 9732436428872574230)
 
 #rfc_coverage (spec := Huffman.Spec.ProtoSpec)
   Fictionet.Spec.Huffman.HuffmanDecodesTo => decode_into_rfc
