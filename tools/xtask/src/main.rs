@@ -20,7 +20,6 @@ use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::thread;
-use std::time::UNIX_EPOCH;
 
 mod clause_traces;
 mod difftest;
@@ -160,11 +159,11 @@ const USAGE: &str = "cargo xtask rfc-quotes [--verbose] [--texts <folder>] [--se
         the crates it uses (all files but verification/, hidden folders and target),\n\
         the workspace's Cargo.toml, Cargo.lock and rust-toolchain files, Cargo's\n\
         configuration, the Cargo and rustc environment variables that change flags,\n\
-        Charon's arguments, and charon and charon-driver (path, size, modification\n\
-        time). Each successful Charon run is recorded in $CARGO_TARGET_DIR/charon-cache/.\n\
+        Charon's arguments, the pinned Charon commit, and charon and charon-driver (path\n\
+        and contents). Each successful Charon run is recorded in $CARGO_TARGET_DIR/charon-cache/.\n\
         Aeneas is skipped, and its last module used, when the LLBC\n\
-        is byte for byte the one it last translated and the Aeneas executable (path,\n\
-        size, modification time), its arguments, and the modules of the crates this one\n\
+        is byte for byte the one it last translated and the pinned Aeneas and Charon\n\
+        commits, the Aeneas executable (path and a hash of its contents), its arguments, and the modules of the crates this one\n\
         uses are the same too. Each successful Aeneas run is kept for this in\n\
         $CARGO_TARGET_DIR/aeneas-cache/<crate>/.\n\
         Each successful crate is updated or checked even if another crate fails.\n\
@@ -437,18 +436,9 @@ impl Digest {
         self.text(command.get_current_dir().unwrap_or_else(|| Path::new("")));
     }
 
-    /// An executable by path, size and modification time, as the Aeneas
-    /// cache records it.
+    /// An executable by its path and contents.
     fn executable(&mut self, path: &Path) -> io::Result<()> {
-        let metadata = fs::metadata(path)?;
-        let modified = metadata
-            .modified()?
-            .duration_since(UNIX_EPOCH)
-            .map_err(Error::other)?;
-        self.text(path);
-        self.0.write_u64(metadata.len());
-        self.0.write_u128(modified.as_nanos());
-        Ok(())
+        self.file(path)
     }
 
     /// A file's path and contents, or its path and that it is missing.
@@ -509,8 +499,9 @@ impl Digest {
 /// Everything besides the LLBC that decides what Aeneas writes for a crate.
 #[derive(Debug, PartialEq)]
 struct Inputs {
-    /// The Aeneas executable's path, size and modification time, then its
-    /// arguments without the scratch directory, one per line.
+    /// The pinned Aeneas and Charon commits, the Aeneas executable's path
+    /// and a hash of its contents, then its arguments without the scratch
+    /// directory, one per line.
     command: String,
     /// The module of each crate this one uses, `None` when it is unknown
     /// because that crate's translation failed.
@@ -999,17 +990,20 @@ fn aeneas_crates(translation: &Translation) -> Vec<String> {
     crates
 }
 
-/// The Aeneas executable and arguments as the cache records them: path,
-/// size and modification time, then each argument on its own line, without
-/// the scratch directory.
+/// The Aeneas executable and arguments as the cache records them: the
+/// pinned Aeneas and Charon commits, the executable's path and a hash of its
+/// contents, then each argument on its own line, without the scratch
+/// directory.
 fn aeneas_record(run: &Run<'_>, llbc: &Path, crates: &[String]) -> io::Result<String> {
-    let metadata = fs::metadata(&run.aeneas)?;
-    let modified = metadata
-        .modified()?
-        .duration_since(UNIX_EPOCH)
-        .map_err(Error::other)?
-        .as_nanos();
-    let mut command = format!("{}\n{}\n{modified}\n", run.aeneas.display(), metadata.len());
+    let mut digest = Digest::new();
+    digest.executable(&run.aeneas)?;
+    let mut command = format!(
+        "aeneas {}\ncharon {}\n{}\n{:016x}\n",
+        aeneas_commit(run.root)?,
+        charon_commit(run.root)?,
+        run.aeneas.display(),
+        digest.0.finish()
+    );
     for argument in AENEAS_OPTIONS {
         command.extend([argument, "\n"]);
     }
@@ -1133,8 +1127,8 @@ const CARGO_ENVIRONMENT: [&str; 11] = [
 
 /// A digest of everything that decides the LLBC Charon writes for a crate:
 /// - its command line and working folder, which hold the LLBC's path;
-/// - `charon`, and `charon-driver` beside it, by path, size and modification
-///   time. The driver links one build of rustc's driver library, so it also
+/// - the pinned Charon commit, and `charon` and `charon-driver` beside it,
+///   by path and contents. The driver links one build of rustc's driver library, so it also
 ///   fixes the toolchain Charon compiles with;
 /// - every file in the crate's folder and in the folder of each crate it
 ///   uses, except `verification/`, hidden folders and `target`
@@ -1155,6 +1149,7 @@ fn charon_inputs(
 ) -> io::Result<String> {
     let mut digest = Digest::new();
     digest.command(extract);
+    digest.text(charon_commit(run.root)?);
     digest.executable(&run.charon)?;
     digest.executable(&run.charon.with_file_name("charon-driver"))?;
     digest.tree(&run.root.join(&translation.folder), &["verification"])?;
