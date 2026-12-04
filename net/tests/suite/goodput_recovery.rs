@@ -3,11 +3,10 @@
 //! of its first slow-start overshoot without a retransmission timeout, and
 //! its goodput is at least smoltcp Reno's (`check_recovery` in
 //! `benches/goodput.rs`, which also runs it under `cargo test --benches`).
-#![cfg(feature = "socket-tcp-cubic")]
 #![allow(missing_docs)]
 
 #[allow(dead_code)]
-#[path = "../benches/goodput.rs"]
+#[path = "../../benches/goodput.rs"]
 mod goodput;
 
 #[test]

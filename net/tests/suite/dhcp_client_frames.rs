@@ -1,6 +1,5 @@
 //! The stack's DHCP client socket on an Ethernet link: what it sends and
 //! what it takes, frame by frame.
-#![cfg(feature = "socket-dhcpv4")]
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use std::collections::VecDeque;

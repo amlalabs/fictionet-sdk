@@ -1,5 +1,4 @@
 //! A socket set holds TCP, UDP, `DHCPv4` and DNS sockets together.
-#![cfg(all(feature = "socket-dhcpv4", feature = "socket-dns"))]
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_net::iface::{SocketSet, SocketStorage};

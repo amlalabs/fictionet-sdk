@@ -1,5 +1,4 @@
-//! End-to-end integration tests for Tier 1.4, Tier 2.1, and Tier 2.2 parity:
-//! bounded polling (`poll_maintenance`, `poll_ingress_single`, `poll_egress`),
+//! End-to-end integration tests for bounded polling (`poll_maintenance`, `poll_ingress_single`, `poll_egress`),
 //! `set_hardware_addr`, UDP ICMP error delivery, RFC 6724 source selection,
 //! fixed-slice `SocketSet`, and `core::task::Waker` wakeups across two
 //! interfaces.

@@ -3,7 +3,6 @@
 //! server sends follow RFC 2131 section 4.1: from port 67 to port 68, to the
 //! client's hardware address or broadcast as the client's BROADCAST bit
 //! asks, and through a relay agent to its 'giaddr' on port 67.
-#![cfg(feature = "socket-dhcpv4")]
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use std::cell::RefCell;
