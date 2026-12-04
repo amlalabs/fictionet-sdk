@@ -11,8 +11,8 @@ publish = false
 workspace = true
 
 [dependencies]
-fictionet-codec = { path = "../../codec" }
-fictionet-core = { path = "../../core" }
+fictionet-codec = { path = "../../base/codec" }
+fictionet-core = { path = "../../base/core" }
 fictionet-proto-huffman = { path = "../huffman" }
 fictionet-proto-prefix-int = { path = "../prefix-int" }
 

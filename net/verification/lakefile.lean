@@ -2,9 +2,9 @@ import Lake
 open Lake DSL
 
 -- Verification package for the `fictionet-net` facade over `fictionet-stack`.
-require coreProofs from "../../core/verification"
-require codecProofs from "../../codec/verification"
-require pzProofs from "../../pz/verification"
+require core from "../../base/core/verification"
+require codec from "../../base/codec/verification"
+require pz from "../../base/pz/verification"
 require interfaceFrames from "../../interfaces/frames/verification"
 require interfaceDatagrams from "../../interfaces/datagrams/verification"
 require interfaceDatagramsWithPorts from "../../interfaces/datagrams-with-ports/verification"
@@ -19,15 +19,15 @@ require layerLink from "../../layers/link/verification"
 require layerIp from "../../layers/ip/verification"
 require layerTcp from "../../layers/tcp/verification"
 require layerUdp from "../../layers/udp/verification"
-require stackProofs from "../../stack/verification"
+require stack from "../../stack/verification"
 
-package netProofs where
+package net where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 -- Facade clock forwarding, O1/O2 slot-dispatch soundness, wake/config-gen
 -- invariants, and zero-copy poll/egress bounds safety over `FictionetStack`.
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
-@[default_target] lean_lib netProofsModules where
+@[default_target] lean_lib netModules where
   roots := #[
     `NetFacade,
     `NetTopCore,

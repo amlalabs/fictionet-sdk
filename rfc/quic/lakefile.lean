@@ -1,11 +1,11 @@
 import Lake
 open Lake DSL
 
-require wirePrelude from "../../codec/verification/prelude"
-require serialArithmeticSpec from "../../core/verification/serial-spec"
-require addressesRoutesSpec from "../../core/verification/address-spec"
+require rfcPrelude from "../prelude"
+require rfcSerial from "../serial"
+require rfcAddresses from "../addresses"
 
-package protoQuicSpec
+package rfcQuic
 -- The varint definitions the shared WireVarint replaced, kept as they were,
 -- and their equivalence with the shared ones.
 -- Packet-number reconstruction as it was before it used the shared

@@ -1,12 +1,12 @@
 import Lake
 open Lake DSL
 
-require wirePrelude from "../../codec/verification/prelude"
-require cryptoSpec from "../../core/verification/crypto-spec"
+require rfcPrelude from "../prelude"
+require rfcCrypto from "../crypto"
 
-package protoSshSpec
+package rfcSsh
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
-@[default_target] lean_lib protoSshSpecModules where
+@[default_target] lean_lib rfcSshModules where
   roots := #[
     `SshProtoSpec,
     `SshObserved,

@@ -1,10 +1,10 @@
 import Lake
 open Lake DSL
 
-require protoCharsetsSpec from "../charsets"
-require asn1Spec from "../asn1"
+require rfcCharsets from "../charsets"
+require rfcAsn1 from "../asn1"
 
-package protoKeysSpec
+package rfcKeys
 @[default_target] lean_lib KeysSpec where
   globs := #[.andSubmodules `Keys.Spec]
 

@@ -1,0 +1,17 @@
+import Lake
+open Lake DSL
+
+-- The SIMD Internet checksum (`checksum::vector::internet_simd`) against
+-- RFC 1071, over codec's translation and the SIMD spec. A package of its
+-- own so that codec's proofs, and every package that requires them, do not
+-- depend on the SIMD spec.
+require core from "../../../core/verification"
+require codec from ".."
+require simdSpec from "../../../simd/verification/spec"
+require rfcPrelude from "../../../../rfc/prelude"
+
+package codecChecksumSimd where
+  leanOptions := #[⟨`warningAsError, true⟩]
+
+@[default_target] lean_lib CodecChecksumSimd where
+  roots := #[`CodecChecksumSimd, `CodecChecksumSimdExamples]

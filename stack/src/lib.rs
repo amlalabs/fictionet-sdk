@@ -7,6 +7,10 @@
 //! and right-associated transmit planning and emission in pure safe Rust
 //! without closures or heap allocation.
 
+/// Separability: layers joined in the wrong order do not compile.
+#[cfg(doctest)]
+mod compose;
+
 pub mod facade;
 mod tx;
 

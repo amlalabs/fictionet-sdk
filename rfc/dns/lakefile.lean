@@ -1,9 +1,9 @@
 import Lake
 open Lake DSL
 
-require timersSpec from "../../core/verification/timers-spec"
-require protoTcpSpec from "../tcp"
-package dnsSpec
+require rfcTimers from "../timers"
+require rfcTcp from "../tcp"
+package rfcDns
 -- Mathlib, for the proofs below.
 
 -- One lookup per reason the soft-error clause of LookupOk allows, and one with none.

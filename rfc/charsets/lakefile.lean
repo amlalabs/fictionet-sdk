@@ -2,7 +2,7 @@ import Lake
 open Lake DSL
 
 -- Character data shared by the protocol specs. It needs no other package.
-package protoCharsetsSpec where
+package rfcCharsets where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib Charsets

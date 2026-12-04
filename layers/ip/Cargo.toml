@@ -15,8 +15,8 @@ workspace = true
 small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-interface-datagrams/small", "fictionet-interface-packets/small", "fictionet-proto-ip/small"]
 
 [dependencies]
-fictionet-codec = { path = "../../codec" }
-fictionet-core = { path = "../../core" }
+fictionet-codec = { path = "../../base/codec" }
+fictionet-core = { path = "../../base/core" }
 fictionet-interface-datagrams = { path = "../../interfaces/datagrams" }
 fictionet-interface-packets = { path = "../../interfaces/packets" }
 fictionet-proto-ip = { path = "../../protocols/ip" }

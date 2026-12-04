@@ -2,12 +2,12 @@ import Lake
 open Lake DSL
 
 -- The Aeneas translation (`cargo xtask aeneas engine-dns`).
-require coreProofs from "../../../core/verification"
-require codecProofs from "../../../codec/verification"
-require pzProofs from "../../../pz/verification"
+require core from "../../../base/core/verification"
+require codec from "../../../base/codec/verification"
+require pz from "../../../base/pz/verification"
 require protoDns from "../../../protocols/dns/verification"
 require protoDomainNames from "../../../protocols/domain-names/verification"
-require dnsSpec from "../../../rfc/dns"
+require rfcDns from "../../../rfc/dns"
 
 package engineDns where
   leanOptions := #[⟨`warningAsError, true⟩]
@@ -15,7 +15,6 @@ package engineDns where
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib engineDnsModules where
   roots := #[
-    `FictionetEngineDns,
     `DnsEngineConfig,
     `DnsEngineNames,
     `DnsEngineReply,
@@ -207,3 +206,6 @@ package engineDns where
 -- the question's class, never beside a terminal answer (RFC 2308 3; RFC 1034
 -- 4.3.2 step 3b; RFC 2181 9).
 
+-- The Aeneas translation, written by `cargo xtask aeneas` only.
+@[default_target] lean_lib FictionetEngineDns where
+  srcDir := "generated"

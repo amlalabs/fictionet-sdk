@@ -2,9 +2,9 @@ import Lake
 open Lake DSL
 
 -- The Aeneas translation (`cargo xtask aeneas engine-dhcp`).
-require coreProofs from "../../../core/verification"
+require core from "../../../base/core/verification"
 require protoDhcp from "../../../protocols/dhcp/verification"
-require protoDhcpSpec from "../../../rfc/dhcp"
+require rfcDhcp from "../../../rfc/dhcp"
 
 package engineDhcp where
   leanOptions := #[⟨`warningAsError, true⟩]
@@ -12,7 +12,6 @@ package engineDhcp where
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib engineDhcpModules where
   roots := #[
-    `FictionetEngineDhcp,
     `DhcpEngineValues,
     `DhcpEngineSend,
     `DhcpEngineClient,
@@ -174,3 +173,6 @@ package engineDhcp where
     `DhcpEngineClientRfc,
     `DhcpEngineClientCheck]
 
+-- The Aeneas translation, written by `cargo xtask aeneas` only.
+@[default_target] lean_lib FictionetEngineDhcp where
+  srcDir := "generated"

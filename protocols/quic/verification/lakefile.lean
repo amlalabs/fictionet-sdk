@@ -1,11 +1,11 @@
 import Lake
 open Lake DSL
 
-require coreProofs from "../../../core/verification"
-require codecProofs from "../../../codec/verification"
-require pzProofs from "../../../pz/verification"
-require sharedRttSpec from "../../../core/verification/rtt-spec"
-require protoQuicSpec from "../../../rfc/quic"
+require core from "../../../base/core/verification"
+require codec from "../../../base/codec/verification"
+require pz from "../../../base/pz/verification"
+require coreRttSpec from "../../../base/core/verification/rtt-spec"
+require rfcQuic from "../../../rfc/quic"
 
 package protoQuic where
   leanOptions := #[⟨`warningAsError, true⟩]
@@ -13,7 +13,6 @@ package protoQuic where
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib protoQuicModules where
   roots := #[
-    `FictionetProtoQuic,
     `FictionetProtoQuicPz,
     `QuicRttFacts,
     `QuicRttProofs,
@@ -48,3 +47,7 @@ package protoQuic where
 -- `src/quic/wire.rs`) against the QUIC RFC spec (`rfc/quic`).
 
 -- RFC 9002 (`src/rtt.rs`) against the QUIC recovery RFC spec (`rfc/quic`, `QuicRecovery`).
+
+-- The Aeneas translation, written by `cargo xtask aeneas` only.
+@[default_target] lean_lib FictionetProtoQuic where
+  srcDir := "generated"

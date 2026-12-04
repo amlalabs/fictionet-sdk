@@ -16,12 +16,12 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
 small = ["fictionet-codec/small", "fictionet-core/small"]
 
 [dependencies]
-fictionet-codec = { path = "../../codec" }
-fictionet-core = { path = "../../core" }
+fictionet-codec = { path = "../../base/codec" }
+fictionet-core = { path = "../../base/core" }
 
 [dev-dependencies]
 divan = "0.1"
-fictionet-bench-support = { path = "../../bench-support" }
+fictionet-bench-support = { path = "../../tools/bench/support" }
 hpack = "=0.3.0"
 httlib-huffman = "0.3.4"
 octets = "0.3.7"

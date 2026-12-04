@@ -2,12 +2,12 @@ import Lake
 open Lake DSL
 
 -- The Aeneas translation (`cargo xtask aeneas engine-http1`).
-require codecProofs from "../../../codec/verification"
-require coreProofs from "../../../core/verification"
+require codec from "../../../base/codec/verification"
+require core from "../../../base/core/verification"
 require interfaceByteStream from "../../../interfaces/byte-stream/verification"
 require interfaceStreams from "../../../interfaces/streams/verification"
 require protoHttp1 from "../../../protocols/http1/verification"
-require http1Spec from "../../../rfc/http1"
+require rfcHttp1 from "../../../rfc/http1"
 
 package engineHttp1 where
   leanOptions := #[⟨`warningAsError, true⟩]
@@ -15,7 +15,6 @@ package engineHttp1 where
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib engineHttp1Modules where
   roots := #[
-    `FictionetEngineHttp1,
     `Http1EngineLengthBodyTrace,
     `Http1EngineLengthBodyRun,
     `Http1EngineLengthBodyRfc]
@@ -35,3 +34,7 @@ package engineHttp1 where
 -- head report, the per-function postconditions, the run induction.
 @[default_target] lean_lib Http1EngineRuns where
   globs := #[.andSubmodules `Http1EngineRuns]
+
+-- The Aeneas translation, written by `cargo xtask aeneas` only.
+@[default_target] lean_lib FictionetEngineHttp1 where
+  srcDir := "generated"

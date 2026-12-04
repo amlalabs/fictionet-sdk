@@ -1,9 +1,9 @@
 import Lake
 open Lake DSL
 
-require coreProofs from "../../../core/verification"
-require codecProofs from "../../../codec/verification"
-require http1Spec from "../../../rfc/http1"
+require core from "../../../base/core/verification"
+require codec from "../../../base/codec/verification"
+require rfcHttp1 from "../../../rfc/http1"
 
 package protoHttp1 where
   leanOptions := #[⟨`warningAsError, true⟩]
@@ -11,7 +11,6 @@ package protoHttp1 where
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib protoHttp1Modules where
   roots := #[
-    `FictionetProtoHttp1,
     `Http1NumeralFacts,
     `Http1Numeral,
     `Http1ChunkLineFacts,
@@ -178,3 +177,6 @@ package protoHttp1 where
     `Http1TrailerStop,
     `Http1TrailerPart]
 
+-- The Aeneas translation, written by `cargo xtask aeneas` only.
+@[default_target] lean_lib FictionetProtoHttp1 where
+  srcDir := "generated"

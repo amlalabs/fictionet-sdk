@@ -3,9 +3,9 @@ open Lake DSL
 
 -- SignatureBase/Crypto.lean states the registered algorithms of RFC 9421 3.3
 -- with the crypto specification's functions.
-require cryptoSpec from "../../core/verification/crypto-spec"
+require rfcCrypto from "../crypto"
 
-package protoHttpsigSpec where
+package rfcHttpsig where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib StructuredFields where

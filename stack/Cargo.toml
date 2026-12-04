@@ -20,7 +20,7 @@ default = ["cubic"]
 small = ["fictionet-core/small", "fictionet-interface-datagrams/small", "fictionet-interface-frames/small", "fictionet-interface-packets/small", "fictionet-layer-ip/small", "fictionet-layer-link/small", "fictionet-layer-tcp/small", "fictionet-layer-udp/small"]
 
 [dependencies]
-fictionet-core = { path = "../core" }
+fictionet-core = { path = "../base/core" }
 fictionet-interface-datagrams = { path = "../interfaces/datagrams" }
 fictionet-interface-frames = { path = "../interfaces/frames" }
 fictionet-interface-packets = { path = "../interfaces/packets" }
@@ -28,3 +28,17 @@ fictionet-layer-ip = { path = "../layers/ip" }
 fictionet-layer-link = { path = "../layers/link" }
 fictionet-layer-tcp = { path = "../layers/tcp", default-features = false }
 fictionet-layer-udp = { path = "../layers/udp" }
+
+# The separability tests (tests/swap.rs, and the compile_fail examples in src/compose.rs)
+# and the direct benchmark against smoltcp (benches/direct.rs).
+[dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../tools/bench/support" }
+fictionet-core-examples = { path = "../base/core-examples" }
+fictionet-interface-datagrams-with-ports = { path = "../interfaces/datagrams-with-ports" }
+fictionet-proto-tcp = { path = "../protocols/tcp" }
+smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "medium-ethernet", "proto-ipv4", "proto-ipv6", "proto-ipv4-fragmentation", "reassembly-buffer-size-4096", "socket-tcp", "socket-tcp-reno", "socket-udp"] }
+
+[[bench]]
+name = "direct"
+harness = false

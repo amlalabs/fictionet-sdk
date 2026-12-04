@@ -1,9 +1,9 @@
 import Lake
 open Lake DSL
 
-require dnsSpec from ".."
-require domainNamesSpec from "../../../rfc/domain-names"
+require rfcDns from ".."
+require rfcDomainNames from "../../domain-names"
 
-package dnsNames
+package rfcDnsNames
 /-- The names of `rfc/dns` against the shared names of `rfc/domain-names`. -/
 @[default_target] lean_lib DnsNames

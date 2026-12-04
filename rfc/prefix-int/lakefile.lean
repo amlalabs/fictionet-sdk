@@ -1,7 +1,7 @@
 import Lake
 open Lake DSL
 
-package protoPrefixIntSpec where
+package rfcPrefixInt where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 -- Properties of the spec by itself: satisfiable, wire format, the QPACK floor.

@@ -43,8 +43,8 @@ bench-lwip = ["dep:cc"]
 trace = ["fictionet-layer-tcp/trace"]
 
 [dependencies]
-fictionet-codec = { path = "../codec" }
-fictionet-core = { path = "../core" }
+fictionet-codec = { path = "../base/codec" }
+fictionet-core = { path = "../base/core" }
 fictionet-engine-dhcp = { path = "../engines/dhcp", optional = true }
 fictionet-engine-dns = { path = "../engines/dns", optional = true }
 fictionet-interface-datagrams = { path = "../interfaces/datagrams" }
@@ -67,7 +67,7 @@ cc = { version = "1.2", optional = true }
 [dev-dependencies]
 hickory-proto = { version = "=0.26.3", default-features = false, features = ["std"] }
 divan = "0.1"
-fictionet-bench-support = { path = "../bench-support" }
+fictionet-bench-support = { path = "../tools/bench/support" }
 fictionet-interface-streams = { path = "../interfaces/streams" }
 smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "medium-ethernet", "proto-ipv4", "socket-tcp", "socket-udp"] }
 

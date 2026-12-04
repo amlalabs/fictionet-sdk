@@ -11,8 +11,8 @@ publish = false
 workspace = true
 
 [dependencies]
-fictionet-codec = { path = "../../codec" }
-fictionet-core = { path = "../../core" }
+fictionet-codec = { path = "../../base/codec" }
+fictionet-core = { path = "../../base/core" }
 fictionet-interface-byte-stream = { path = "../../interfaces/byte-stream" }
 fictionet-proto-http1 = { path = "../../protocols/http1" }
 
@@ -20,7 +20,7 @@ fictionet-proto-http1 = { path = "../../protocols/http1" }
 [dev-dependencies]
 divan = "0.1"
 fictionet-interface-streams = { path = "../../interfaces/streams" }
-fictionet-bench-support = { path = "../../bench-support" }
+fictionet-bench-support = { path = "../../tools/bench/support" }
 
 [[bench]]
 name = "engine"

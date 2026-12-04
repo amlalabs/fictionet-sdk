@@ -1,10 +1,10 @@
 import Lake
 open Lake DSL
 
-require wirePrelude from "../../codec/verification/prelude"
-require protoTcpSpec from "../tcp"
+require rfcPrelude from "../prelude"
+require rfcTcp from "../tcp"
 
-package protoMptcpSpec
+package rfcMptcp
 -- The RFC texts the rules are read against, as comments.
 
 -- Properties of the rules by themselves: agreement with TCP, a host that

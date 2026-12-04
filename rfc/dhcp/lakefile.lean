@@ -1,11 +1,11 @@
 import Lake
 open Lake DSL
 
-require wirePrelude from "../../codec/verification/prelude"
+require rfcPrelude from "../prelude"
 
-package protoDhcpSpec
+package rfcDhcp
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
-@[default_target] lean_lib protoDhcpSpecModules where
+@[default_target] lean_lib rfcDhcpModules where
   roots := #[
     `DhcpProtoSpec,
     `DhcpBehavior,

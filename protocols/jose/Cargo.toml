@@ -43,8 +43,8 @@ fictionet-proto-json = { path = "../json" }
 
 [dev-dependencies]
 divan = "0.1"
-fictionet-bench-support = { path = "../../bench-support" }
-fictionet-crypto = { path = "../../crypto" }
+fictionet-bench-support = { path = "../../tools/bench/support" }
+fictionet-crypto = { path = "../../base/crypto" }
 
 [[bench]]
 name = "codec"

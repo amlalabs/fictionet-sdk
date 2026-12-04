@@ -1,11 +1,11 @@
 import Lake
 open Lake DSL
 
-require protoHuffmanSpec from "../huffman"
+require rfcHuffman from "../huffman"
 
-package protoHpackSpec
+package rfcHpack
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
-@[default_target] lean_lib protoHpackSpecModules where
+@[default_target] lean_lib rfcHpackModules where
   roots := #[
     `HpackProtoSpec,
     `HpackIntEquivalence,

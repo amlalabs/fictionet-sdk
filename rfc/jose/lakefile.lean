@@ -1,10 +1,10 @@
 import Lake
 open Lake DSL
 
-require cryptoSpec from "../../core/verification/crypto-spec"
-require jsonProtoSpec from "../json"
+require rfcCrypto from "../crypto"
+require rfcJson from "../json"
 
-package joseRfcSpec where
+package rfcJose where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib JoseSpec where

@@ -1,10 +1,10 @@
 import Lake
 open Lake DSL
 
-require wirePrelude from "../../codec/verification/prelude"
-require addressesRoutesSpec from "../../core/verification/address-spec"
+require rfcPrelude from "../prelude"
+require rfcAddresses from "../addresses"
 
-package protoUdpSpec
+package rfcUdp
 /- Ephemeral port selection (RFC 6056), which the host rules use for a
 request to create a receive port that names no port. -/
 

@@ -1,9 +1,9 @@
 import Lake
 open Lake DSL
 
-require wirePrelude from "../../codec/verification/prelude"
+require rfcPrelude from "../prelude"
 
-package httpSemanticsSpec where
+package rfcHttpSemantics where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 /- The witness that every obligation of the contract holds at once. -/

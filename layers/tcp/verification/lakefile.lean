@@ -2,15 +2,15 @@ import Lake
 open Lake DSL
 
 -- The Aeneas translation (`cargo xtask aeneas layer-tcp`).
-require coreProofs from "../../../core/verification"
-require rfcForm from "../../../core/verification/rfc-form"
-require codecProofs from "../../../codec/verification"
+require core from "../../../base/core/verification"
+require layerTcpRfcForm from "rfc-form"
+require codec from "../../../base/codec/verification"
 require interfaceDatagrams from "../../../interfaces/datagrams/verification"
 require interfaceStreams from "../../../interfaces/streams/verification"
 require interfaceByteStream from "../../../interfaces/byte-stream/verification"
 require protoTcp from "../../../protocols/tcp/verification"
-require protoTcpSpec from "../../../rfc/tcp"
-require socketsSpec from "../../../rfc/sockets"
+require rfcTcp from "../../../rfc/tcp"
+require rfcSockets from "../../../rfc/sockets"
 
 package layerTcp where
   leanOptions := #[⟨`warningAsError, true⟩]
@@ -21,7 +21,6 @@ package layerTcp where
 @[default_target]
 lean_lib LayerTcp where
   roots := #[
-    `FictionetLayerTcp,
     `TcpLayerTopCongFloorEce, `TcpLayerTopCongFloor, `TcpLayerTopStreamCwndBndPlan, `TcpLayerTopStreamCwndBnd, `TcpLayerTopStreamCwndBndRow,
     `TcpLayerAcceptable,
     `TcpLayerAckStay,
@@ -1185,3 +1184,7 @@ lean_lib LayerTcp where
     `TcpLayerTopTimersWakeStep,
     `TcpLayerUser,
   ]
+
+-- The Aeneas translation, written by `cargo xtask aeneas` only.
+@[default_target] lean_lib FictionetLayerTcp where
+  srcDir := "generated"

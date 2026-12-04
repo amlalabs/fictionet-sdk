@@ -12,7 +12,7 @@
 //! 3.9.2 says what TCP takes, and RFC 768 and RFC 1122 4.1 what UDP takes.
 //!
 //! Each type is one of the shared records in
-//! `core/verification/address-spec/StackBoundary.lean`, field for field, the
+//! `rfc/addresses/StackBoundary.lean`, field for field, the
 //! records `rfc/ip`, `rfc/udp` and `rfc/tcp` state their rules over. Octets
 //! are a buffer `B`. An address is core's [`Address`], which carries its
 //! family, so a record's `ipv6` flag is the family of its addresses.

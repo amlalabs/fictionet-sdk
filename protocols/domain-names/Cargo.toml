@@ -12,7 +12,7 @@ workspace = true
 
 [dev-dependencies]
 divan = "0.1"
-fictionet-bench-support = { path = "../../bench-support" }
+fictionet-bench-support = { path = "../../tools/bench/support" }
 
 [[bench]]
 name = "domain_names"

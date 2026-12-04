@@ -1,11 +1,11 @@
 import Lake
 open Lake DSL
 
-require coreProofs from "../../../core/verification"
-require codecProofs from "../../../codec/verification"
+require core from "../../../base/core/verification"
+require codec from "../../../base/codec/verification"
 require protoDhcp from "../../dhcp/verification"
-require pzProofs from "../../../pz/verification"
-require dnsSpec from "../../../rfc/dns"
+require pz from "../../../base/pz/verification"
+require rfcDns from "../../../rfc/dns"
 
 package protoDns where
   leanOptions := #[⟨`warningAsError, true⟩]
@@ -13,7 +13,6 @@ package protoDns where
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib protoDnsModules where
   roots := #[
-    `FictionetProtoDns,
     `FictionetProtoDnsPz,
     `DnsSrvReceive,
     `DnsFraming,
@@ -161,3 +160,7 @@ package protoDns where
 -- The encoder's name cursor read backwards.
 
 -- A one-record message the encoder accepts and writes back over its RDATA.
+
+-- The Aeneas translation, written by `cargo xtask aeneas` only.
+@[default_target] lean_lib FictionetProtoDns where
+  srcDir := "generated"

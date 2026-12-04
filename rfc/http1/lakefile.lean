@@ -1,12 +1,12 @@
 import Lake
 open Lake DSL
 
-require httpSemanticsSpec from "../../rfc/http-semantics"
-require protoTlsSpec from "../tls"
+require rfcHttpSemantics from "../http-semantics"
+require rfcTls from "../tls"
 
-package http1Spec
+package rfcHttp1
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
-@[default_target] lean_lib http1SpecModules where
+@[default_target] lean_lib rfcHttp1Modules where
   roots := #[
     `Http1ProtoSpec,
     `Http1Shared,

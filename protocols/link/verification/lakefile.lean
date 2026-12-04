@@ -1,10 +1,10 @@
 import Lake
 open Lake DSL
 
-require coreProofs from "../../../core/verification"
-require codecProofs from "../../../codec/verification"
-require pzProofs from "../../../pz/verification"
-require linkSpec from "../../../rfc/link"
+require core from "../../../base/core/verification"
+require codec from "../../../base/codec/verification"
+require pz from "../../../base/pz/verification"
+require rfcLink from "../../../rfc/link"
 
 package protoLink where
   leanOptions := #[⟨`warningAsError, true⟩]
@@ -12,7 +12,6 @@ package protoLink where
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib protoLinkModules where
   roots := #[
-    `FictionetProtoLink,
     `FictionetProtoLinkPz,
     `LinkPz,
     `LinkArpHeader,
@@ -67,3 +66,6 @@ package protoLink where
     `LinkRowPrefix,
     `LinkRowRedirect]
 
+-- The Aeneas translation, written by `cargo xtask aeneas` only.
+@[default_target] lean_lib FictionetProtoLink where
+  srcDir := "generated"

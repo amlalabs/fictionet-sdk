@@ -1,5 +1,5 @@
 # The one crate clients and demos depend on. It holds no code of its own:
-# it re-exports core at the top level, and the codec, crypto, engines and
+# it re-exports core at the top level, and the codec, crypto and
 # every protocol crate under their own names.
 [package]
 name = "fictionet"
@@ -14,13 +14,12 @@ publish = false
 workspace = true
 
 [dependencies]
-fictionet-core = { path = "../core" }
-fictionet-codec = { path = "../codec" }
-fictionet-crypto = { path = "../crypto" }
-fictionet-packets = { path = "../packets" }
-fictionet-engines = { path = "../engines" }
+fictionet-core = { path = "../base/core" }
+fictionet-codec = { path = "../base/codec" }
+fictionet-crypto = { path = "../base/crypto" }
+fictionet-packet-pool = { path = "../base/packet-pool" }
 fictionet-net = { path = "../net" }
-fictionet-simd = { path = "../simd" }
+fictionet-simd = { path = "../base/simd" }
 fictionet-proto-asn1 = { path = "../protocols/asn1" }
 fictionet-proto-dhcp = { path = "../protocols/dhcp" }
 fictionet-proto-dns = { path = "../protocols/dns" }

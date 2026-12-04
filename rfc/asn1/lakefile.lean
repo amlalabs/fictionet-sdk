@@ -1,9 +1,9 @@
 import Lake
 open Lake DSL
 
-require protoCharsetsSpec from "../charsets"
+require rfcCharsets from "../charsets"
 
-package asn1Spec where
+package rfcAsn1 where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 -- Properties of the spec by itself: satisfiable, wire format.

@@ -15,14 +15,14 @@ unsafe_code = "forbid"
 small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-proto-dns/small", "fictionet-proto-domain-names/small"]
 
 [dependencies]
-fictionet-codec = { path = "../../codec" }
-fictionet-core = { path = "../../core" }
+fictionet-codec = { path = "../../base/codec" }
+fictionet-core = { path = "../../base/core" }
 fictionet-proto-dns = { path = "../../protocols/dns" }
 fictionet-proto-domain-names = { path = "../../protocols/domain-names" }
 
 [dev-dependencies]
 divan = "0.1"
-fictionet-bench-support = { path = "../../bench-support" }
+fictionet-bench-support = { path = "../../tools/bench/support" }
 hickory-proto = { version = "=0.26.3", default-features = false, features = ["std"] }
 rand = "0.10"
 

@@ -40,12 +40,12 @@ pedantic = { level = "deny", priority = -1 }
 nursery = { level = "deny", priority = -1 }
 
 [dependencies]
-fictionet-simd = { path = "../../simd" }
+fictionet-simd = { path = "../../base/simd" }
 
 [dev-dependencies]
 base64 = "0.23"
 divan = "0.1"
-fictionet-bench-support = { path = "../../bench-support" }
+fictionet-bench-support = { path = "../../tools/bench/support" }
 serde_json = "1"
 simd-json = { version = "0.19", default-features = false, features = ["runtime-detection"] }
 

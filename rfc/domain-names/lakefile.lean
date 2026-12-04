@@ -1,9 +1,9 @@
 import Lake
 open Lake DSL
 
-require wirePrelude from "../../codec/verification/prelude"
+require rfcPrelude from "../prelude"
 
-package domainNamesSpec where
+package rfcDomainNames where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib DomainNamesSpec where

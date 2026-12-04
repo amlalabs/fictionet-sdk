@@ -1,9 +1,9 @@
 import Lake
 open Lake DSL
 
-require protoHuffmanSpec from "../huffman"
+require rfcHuffman from "../huffman"
 
-package protoQpackSpec
+package rfcQpack
 -- The decoder state: the dynamic table, the encoder and decoder states,
 -- section decoding with blocked streams, and the stream rules (RFC 9204
 -- sections 2 to 5).

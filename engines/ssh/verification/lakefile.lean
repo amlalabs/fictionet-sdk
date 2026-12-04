@@ -2,9 +2,10 @@ import Lake
 open Lake DSL
 
 -- The Aeneas translation (`cargo xtask aeneas engine-ssh`).
-require coreProofs from "../../../core/verification"
+require core from "../../../base/core/verification"
 
 package engineSsh where
   leanOptions := #[⟨`warningAsError, true⟩]
 
-@[default_target] lean_lib FictionetEngineSsh
+@[default_target] lean_lib FictionetEngineSsh where
+  srcDir := "generated"

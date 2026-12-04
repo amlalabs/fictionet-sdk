@@ -1,13 +1,13 @@
 import Lake
 open Lake DSL
 
-require protoCharsetsSpec from "../charsets"
-require asn1Spec from "../asn1"
-require domainNamesSpec from "../../rfc/domain-names"
+require rfcCharsets from "../charsets"
+require rfcAsn1 from "../asn1"
+require rfcDomainNames from "../domain-names"
 -- The reference signature algorithms (RFC 8017, FIPS 186-4, RFC 8032).
-require cryptoSpec from "../../core/verification/crypto-spec"
+require rfcCrypto from "../crypto"
 
-package protoX509Spec
+package rfcX509
 -- RFC 6960 §4.2.1: the OCSPResponse syntax that RFC 6066 §8 requires of a
 -- stapled OCSP response.
 

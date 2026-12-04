@@ -12,7 +12,7 @@
 //! choose, as with name compression, only the meaning is compared, never
 //! the bytes.
 
-#[path = "../../../codec/tests/drive/mod.rs"]
+#[path = "../../../base/codec/tests/drive/mod.rs"]
 mod drive;
 
 use std::net::{Ipv4Addr, Ipv6Addr};

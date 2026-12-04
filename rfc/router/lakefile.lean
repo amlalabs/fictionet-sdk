@@ -1,9 +1,9 @@
 import Lake
 open Lake DSL
 
-require protoIpSpec from "../ip"
+require rfcIp from "../ip"
 
-package routerRfcSpec where
+package rfcRouter where
   leanOptions := #[⟨`warningAsError, true⟩, ⟨`autoImplicit, false⟩]
 
 /- The rules RFC 1812, RFC 8200 and RFC 4443 set for a router that receives

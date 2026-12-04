@@ -7,7 +7,7 @@
 //! Down: write a span, finish writing, close, abort ([`Command`]). Up: data,
 //! ended (normal or truncated), read failed, write failed, failed, write
 //! finished, closed ([`Event`]). The Lean is `ByteStream.Service`
-//! (`core/verification/byte-stream-spec/ByteStream/Service.lean`), the only
+//! (`rfc/byte-stream/ByteStream/Service.lean`), the only
 //! interface with laws of its own. It cites RFC 9293 2.2 and 3.6, RFC 8446
 //! 6.1, and RFC 9000 3.1, 3.2 and 4.5.
 //!

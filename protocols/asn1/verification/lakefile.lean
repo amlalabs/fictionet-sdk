@@ -1,10 +1,10 @@
 import Lake
 open Lake DSL
 
-require coreProofs from "../../../core/verification"
-require codecProofs from "../../../codec/verification"
+require core from "../../../base/core/verification"
+require codec from "../../../base/codec/verification"
 require protoCharsets from "../../charsets/verification"
-require asn1Spec from "../../../rfc/asn1"
+require rfcAsn1 from "../../../rfc/asn1"
 
 package protoAsn1 where
   leanOptions := #[⟨`warningAsError, true⟩]
@@ -12,7 +12,6 @@ package protoAsn1 where
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib protoAsn1Modules where
   roots := #[
-    `FictionetProtoAsn1,
     `Asn1Codec,
     `Asn1HeaderSteps,
     `Asn1Header,
@@ -22,3 +21,6 @@ package protoAsn1 where
     `Asn1Utf8,
     `Asn1SetOrder]
 
+-- The Aeneas translation, written by `cargo xtask aeneas` only.
+@[default_target] lean_lib FictionetProtoAsn1 where
+  srcDir := "generated"

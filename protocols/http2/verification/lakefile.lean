@@ -1,14 +1,14 @@
 import Lake
 open Lake DSL
 
-require coreProofs from "../../../core/verification"
-require pzProofs from "../../../pz/verification"
-require codecProofs from "../../../codec/verification"
+require core from "../../../base/core/verification"
+require pz from "../../../base/pz/verification"
+require codec from "../../../base/codec/verification"
 require protoHpack from "../../hpack/verification"
 require protoHttp1 from "../../http1/verification"
 require protoHuffman from "../../huffman/verification"
 require protoPrefixInt from "../../prefix-int/verification"
-require protoHttp2Spec from "../../../rfc/http2"
+require rfcHttp2 from "../../../rfc/http2"
 
 package protoHttp2 where
   leanOptions := #[⟨`warningAsError, true⟩]
@@ -16,7 +16,6 @@ package protoHttp2 where
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib protoHttp2Modules where
   roots := #[
-    `FictionetProtoHttp2,
     `FictionetProtoHttp2Pz,
     `ProtoHttp2Small,
     `ProtoHttp2Num,
@@ -54,3 +53,7 @@ package protoHttp2 where
 -- The frame writer, step by step.
 
 -- The frame writer against RFC 9113.
+
+-- The Aeneas translation, written by `cargo xtask aeneas` only.
+@[default_target] lean_lib FictionetProtoHttp2 where
+  srcDir := "generated"

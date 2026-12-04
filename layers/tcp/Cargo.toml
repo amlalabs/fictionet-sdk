@@ -23,15 +23,15 @@ trace = ["dep:fictionet-layer-tcp-trace-derive"]
 small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-interface-datagrams/small", "fictionet-interface-streams/small", "fictionet-proto-tcp/small"]
 
 [dependencies]
-fictionet-codec = { path = "../../codec" }
-fictionet-core = { path = "../../core" }
+fictionet-codec = { path = "../../base/codec" }
+fictionet-core = { path = "../../base/core" }
 fictionet-interface-datagrams = { path = "../../interfaces/datagrams" }
 fictionet-interface-streams = { path = "../../interfaces/streams" }
 fictionet-proto-tcp = { path = "../../protocols/tcp" }
 fictionet-layer-tcp-trace-derive = { path = "trace-derive", optional = true }
 
 [dev-dependencies]
-fictionet-bench-support = { path = "../../bench-support" }
+fictionet-bench-support = { path = "../../tools/bench/support" }
 
 [[bench]]
 name = "events"

@@ -21,7 +21,7 @@
 //! byte-stream interface (`fictionet-interface-byte-stream`) is a separate
 //! one; an adapter converts a stream of this one into it. There is no accept
 //! and no backlog here; those are the socket layer's. The Lean is `ByteStream.Many`
-//! (`core/verification/byte-stream-spec/ByteStream/Many.lean`), constructor
+//! (`rfc/byte-stream/ByteStream/Many.lean`), constructor
 //! for constructor. Like it, this crate holds types and no rules.
 //!
 //! Two traits let the layer above reach a stream on its slot with no queue

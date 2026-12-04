@@ -1,9 +1,9 @@
 import Lake
 open Lake DSL
 
-require wirePrelude from "../../codec/verification/prelude"
+require rfcPrelude from "../prelude"
 
-package protoModbusSpec
+package rfcModbus
 -- Properties of the rules by themselves: a server that meets them.
 
 @[default_target] lean_lib ModbusSpec where

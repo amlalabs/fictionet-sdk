@@ -1,12 +1,12 @@
 import Lake
 open Lake DSL
 
-require serialArithmeticSpec from "../../core/verification/serial-spec"
-require addressesRoutesSpec from "../../core/verification/address-spec"
+require rfcSerial from "../serial"
+require rfcAddresses from "../addresses"
 
-package protoTcpSpec
+package rfcTcp
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
-@[default_target] lean_lib protoTcpSpecModules where
+@[default_target] lean_lib rfcTcpModules where
   roots := #[
     `TcpWireSpec,
     `TcpProtoSpec,

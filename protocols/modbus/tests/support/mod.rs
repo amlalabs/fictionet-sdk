@@ -10,7 +10,7 @@
     reason = "each test crate that includes this module uses part of it"
 )]
 
-#[path = "../../../../codec/tests/drive/mod.rs"]
+#[path = "../../../../base/codec/tests/drive/mod.rs"]
 pub mod drive;
 
 use fictionet_proto_modbus::modbus::{

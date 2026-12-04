@@ -15,8 +15,8 @@ workspace = true
 small = ["fictionet-codec/small", "fictionet-pz/small"]
 
 [dependencies]
-fictionet-codec = { path = "../../codec" }
-fictionet-pz = { path = "../../pz" }
+fictionet-codec = { path = "../../base/codec" }
+fictionet-pz = { path = "../../base/pz" }
 
 [dev-dependencies]
 etherparse = "0.21"

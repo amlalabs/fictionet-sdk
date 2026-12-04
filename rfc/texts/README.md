@@ -1,7 +1,7 @@
 # RFC texts
 
 The official plain-text editions of every RFC and Internet-Draft that a spec
-under `rfc/` or `core/verification/rfc-form/` quotes, unmodified.
+under `rfc/` or `layers/*/verification/rfc-form/` quotes, unmodified.
 `cargo xtask rfc-quotes` checks each quote against them.
 
 ## Source

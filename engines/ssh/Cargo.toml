@@ -52,7 +52,7 @@ match_like_matches_macro = "allow"
 needless_range_loop = "allow"
 
 [dependencies]
-fictionet-core = { path = "../../core" }
+fictionet-core = { path = "../../base/core" }
 
 [[bench]]
 name = "engine"

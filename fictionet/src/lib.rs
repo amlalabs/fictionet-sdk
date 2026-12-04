@@ -2,17 +2,16 @@
 //!
 //! Core's names are at the top level (`fictionet::Address`).
 //! Parsers and encoders for each protocol are under [`proto`], the codec
-//! building blocks and the byte machines (`codec::SM`) under [`codec`], the protocol engines under [`engines`],
+//! building blocks and the byte machines (`codec::SM`) under [`codec`],
 //! SIMD byte lanes under [`simd`], the network's packet pool under
-//! [`packets`], and the stack behind smoltcp's interface under [`net`].
+//! [`packet_pool`], and the stack behind smoltcp's interface under [`net`].
 #![no_std]
 
 pub use fictionet_codec as codec;
 pub use fictionet_core::*;
 pub use fictionet_crypto as crypto;
-pub use fictionet_engines as engines;
 pub use fictionet_net as net;
-pub use fictionet_packets as packets;
+pub use fictionet_packet_pool as packet_pool;
 pub use fictionet_simd as simd;
 
 /// Parsers and encoders, one module per protocol message family.

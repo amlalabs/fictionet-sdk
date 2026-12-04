@@ -7,7 +7,7 @@
 //! Packets with link facts: what crosses between the link and IP.
 //!
 //! Each type is one of the shared records in
-//! `core/verification/address-spec/StackBoundary.lean`, field for field, the
+//! `rfc/addresses/StackBoundary.lean`, field for field, the
 //! records `rfc/link` and `rfc/ip` state their rules over. Octets are a
 //! buffer `B`. An address is core's [`Address`], which carries its family,
 //! so the records' `ipv6` flag is the family of their addresses.

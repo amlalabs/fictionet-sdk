@@ -11,12 +11,12 @@ publish = false
 unsafe_code = "forbid"
 
 [dependencies]
-fictionet-core = { path = "../../core" }
+fictionet-core = { path = "../../base/core" }
 fictionet-proto-qpack = { path = "../../protocols/qpack" }
 
 [dev-dependencies]
 divan = "0.1"
-fictionet-bench-support = { path = "../../bench-support" }
+fictionet-bench-support = { path = "../../tools/bench/support" }
 
 [[bench]]
 name = "engine"

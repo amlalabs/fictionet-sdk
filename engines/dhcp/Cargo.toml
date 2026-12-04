@@ -15,13 +15,13 @@ unsafe_code = "forbid"
 small = ["fictionet-core/small", "fictionet-proto-dhcp/small"]
 
 [dependencies]
-fictionet-core = { path = "../../core" }
+fictionet-core = { path = "../../base/core" }
 fictionet-proto-dhcp = { path = "../../protocols/dhcp" }
 
 [dev-dependencies]
 dhcproto = "0.15"
 divan = "0.1"
-fictionet-bench-support = { path = "../../bench-support" }
+fictionet-bench-support = { path = "../../tools/bench/support" }
 smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ethernet", "proto-ipv4", "socket-dhcpv4"] }
 
 [[bench]]

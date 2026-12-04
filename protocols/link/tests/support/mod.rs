@@ -13,7 +13,7 @@ use fictionet_proto_link::ndp::{
     ReceiverView, Role,
 };
 
-#[path = "../../../../codec/tests/drive/mod.rs"]
+#[path = "../../../../base/codec/tests/drive/mod.rs"]
 pub mod drive;
 
 /// The facts of one receiving interface, as RFC 4861 sections 6.1, 7.1

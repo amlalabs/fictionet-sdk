@@ -15,5 +15,5 @@ workspace = true
 small = ["fictionet-core/small", "fictionet-interface-packets/small"]
 
 [dependencies]
-fictionet-core = { path = "../../core" }
+fictionet-core = { path = "../../base/core" }
 fictionet-interface-packets = { path = "../packets" }

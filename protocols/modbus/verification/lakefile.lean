@@ -1,10 +1,10 @@
 import Lake
 open Lake DSL
 
-require pzProofs from "../../../pz/verification"
-require coreProofs from "../../../core/verification"
-require codecProofs from "../../../codec/verification"
-require protoModbusSpec from "../../../rfc/modbus"
+require pz from "../../../base/pz/verification"
+require core from "../../../base/core/verification"
+require codec from "../../../base/codec/verification"
+require rfcModbus from "../../../rfc/modbus"
 
 package protoModbus where
   leanOptions := #[⟨`warningAsError, true⟩]
@@ -12,7 +12,6 @@ package protoModbus where
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib protoModbusModules where
   roots := #[
-    `FictionetProtoModbus,
     `FictionetProtoModbusPz,
     `ModbusRecordRead,
     `ModbusHeader,
@@ -46,3 +45,6 @@ package protoModbus where
     `ModbusCoilsEmit,
     `ModbusRfcCheck]
 
+-- The Aeneas translation, written by `cargo xtask aeneas` only.
+@[default_target] lean_lib FictionetProtoModbus where
+  srcDir := "generated"

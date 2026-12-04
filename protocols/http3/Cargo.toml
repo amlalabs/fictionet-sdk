@@ -11,13 +11,13 @@ publish = false
 workspace = true
 
 [dependencies]
-fictionet-codec = { path = "../../codec" }
-fictionet-core = { path = "../../core" }
+fictionet-codec = { path = "../../base/codec" }
+fictionet-core = { path = "../../base/core" }
 fictionet-proto-quic = { path = "../quic" }
 
 [dev-dependencies]
 divan = "0.1"
-fictionet-bench-support = { path = "../../bench-support" }
+fictionet-bench-support = { path = "../../tools/bench/support" }
 quiche = { version = "0.30.1", features = ["internal", "sfv"] }
 
 [[bench]]

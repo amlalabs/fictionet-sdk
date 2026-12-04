@@ -19,7 +19,7 @@ extern crate std;
 /// whole and cut at every position, and writes an emitter into rooms of
 /// several sizes.
 #[cfg(test)]
-#[path = "../../../codec/tests/drive/mod.rs"]
+#[path = "../../../base/codec/tests/drive/mod.rs"]
 mod drive;
 
 pub mod segment;

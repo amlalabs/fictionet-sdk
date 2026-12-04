@@ -15,13 +15,13 @@ workspace = true
 small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-pz/small"]
 
 [dependencies]
-fictionet-codec = { path = "../../codec" }
-fictionet-core = { path = "../../core" }
-fictionet-pz = { path = "../../pz" }
+fictionet-codec = { path = "../../base/codec" }
+fictionet-core = { path = "../../base/core" }
+fictionet-pz = { path = "../../base/pz" }
 
 [dev-dependencies]
 divan = "0.1"
-fictionet-bench-support = { path = "../../bench-support" }
+fictionet-bench-support = { path = "../../tools/bench/support" }
 hickory-proto = { version = "0.26.3", default-features = false, features = ["std", "dnssec-ring"] }
 octets = "0.3.7"
 

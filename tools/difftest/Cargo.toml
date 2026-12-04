@@ -1,0 +1,62 @@
+# Differential tests of Fictionet's link, IP, TCP and UDP (and its DHCP and
+# DNS clients) against the Linux kernel, in a QEMU guest, and against
+# smoltcp, on the same scenarios. `cargo xtask difftest` runs them; see
+# README.md.
+[package]
+name = "fictionet-difftest"
+default-run = "difftest"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Differential tests of Fictionet's TCP/IP against Linux (in a QEMU guest) and smoltcp."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "difftest"
+path = "src/main.rs"
+
+[[bin]]
+name = "packetdrill"
+path = "src/bin/packetdrill.rs"
+required-features = ["packetdrill"]
+
+[features]
+packetdrill = []
+# lwIP (upstream master a33328d0ee) as a third stack in-process (`LWIP_SRC`
+# names its source tree; see README.md). Off by default.
+lwip = ["dep:cc", "dep:libc"]
+# lwIP as above, built with LWIP_NOASSERT: its LWIP_ASSERT checks compiled
+# out, so a failed internal invariant goes on instead of aborting the process.
+# Without it lwIP keeps its assertions on (an abort ends the run).
+lwip-noassert = ["lwip"]
+# FreeRTOS-Plus-TCP V4.4.2 on the FreeRTOS kernel V11.1.0 as another stack
+# in-process (`FREERTOS_TCP_SRC` and `FREERTOS_KERNEL_SRC` name their release
+# directories; see README.md). Off by default.
+freertos = ["dep:cc", "dep:libc"]
+# gVisor's netstack (gvisor.dev/gvisor, the release gvisor-peer/go.mod pins)
+# as another stack in-process, one child program per host on the simulated
+# clock; needs the go command, at least the version go.mod's `go` line names
+# (1.27.3 for the current pin; see README.md). Off by default.
+gvisor = []
+# The clause checker's recorder (layers/tcp/src/trace.rs): every TCP host of
+# ours writes its trace to CLAUSE_TRACE_DIR. Off by default.
+trace = ["fictionet-net/trace", "fictionet-layer-tcp/trace"]
+
+[build-dependencies]
+cc = { version = "1.2", optional = true }
+
+[dependencies]
+fictionet-difftest-guest = { path = "guest" }
+fictionet-layer-tcp = { path = "../../layers/tcp" }
+# dlopen and its flags for the C stacks the lwip and freertos features load.
+libc = { version = "0.2", optional = true }
+fictionet-core = { path = "../../base/core" }
+fictionet-net = { path = "../../net" }
+# The same smoltcp the benches use, with IPv6, fragments and its DHCP and DNS
+# sockets for the scenarios that need them. No congestion-control features:
+# those change smoltcp's default controller in every build that shares it.
+smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ethernet", "proto-ipv4", "proto-ipv6", "proto-ipv4-fragmentation", "proto-ipv6-fragmentation", "socket-tcp", "socket-udp", "socket-dhcpv4", "socket-dns", "auto-icmp-echo-reply"] }

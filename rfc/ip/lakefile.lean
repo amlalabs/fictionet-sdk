@@ -1,10 +1,10 @@
 import Lake
 open Lake DSL
 
-require wirePrelude from "../../codec/verification/prelude"
-require addressesRoutesSpec from "../../core/verification/address-spec"
+require rfcPrelude from "../prelude"
+require rfcAddresses from "../addresses"
 
-package protoIpSpec where
+package rfcIp where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib IpSpec where

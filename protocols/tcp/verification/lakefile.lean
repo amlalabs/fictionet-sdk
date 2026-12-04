@@ -1,10 +1,10 @@
 import Lake
 open Lake DSL
 
-require coreProofs from "../../../core/verification"
-require codecProofs from "../../../codec/verification"
-require protoTcpSpec from "../../../rfc/tcp"
-require rfcForm from "../../../core/verification/rfc-form"
+require core from "../../../base/core/verification"
+require codec from "../../../base/codec/verification"
+require rfcTcp from "../../../rfc/tcp"
+-- (no rfc-form reading used here; rfcForm was required)
 
 package protoTcp where
   leanOptions := #[⟨`warningAsError, true⟩]
@@ -12,7 +12,6 @@ package protoTcp where
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib protoTcpModules where
   roots := #[
-    `FictionetProtoTcp,
     `TcpSegmentRfc,
     `TcpSegment,
     `TcpOptionRfc,
@@ -25,3 +24,7 @@ package protoTcp where
 -- the RFC spec alone (`TcpSegment`), which `Acceptance.lean` checks.
 -- One option written by `TcpOption::emitter` (`tcp.rs`), against the RFC spec.
 -- Concrete segments the acceptance file feeds to broken stand-ins.
+
+-- The Aeneas translation, written by `cargo xtask aeneas` only.
+@[default_target] lean_lib FictionetProtoTcp where
+  srcDir := "generated"

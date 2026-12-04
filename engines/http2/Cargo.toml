@@ -11,15 +11,15 @@ publish = false
 unsafe_code = "forbid"
 
 [dependencies]
-fictionet-codec = { path = "../../codec" }
-fictionet-core = { path = "../../core" }
+fictionet-codec = { path = "../../base/codec" }
+fictionet-core = { path = "../../base/core" }
 fictionet-proto-hpack = { path = "../../protocols/hpack" }
 fictionet-proto-huffman = { path = "../../protocols/huffman" }
 
 [dev-dependencies]
 divan = "0.1"
 serde_json = "1"
-fictionet-bench-support = { path = "../../bench-support" }
+fictionet-bench-support = { path = "../../tools/bench/support" }
 fictionet-proto-http2 = { path = "../../protocols/http2" }
 bytes = "1"
 futures-core = "0.3"

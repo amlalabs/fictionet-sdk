@@ -15,11 +15,11 @@ workspace = true
 small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-interface-datagrams/small", "fictionet-interface-frames/small", "fictionet-interface-packets/small", "fictionet-proto-link/small"]
 
 [dependencies]
-fictionet-core = { path = "../../core" }
+fictionet-core = { path = "../../base/core" }
 fictionet-interface-frames = { path = "../../interfaces/frames" }
 fictionet-interface-packets = { path = "../../interfaces/packets" }
 fictionet-interface-datagrams = { path = "../../interfaces/datagrams" }
-fictionet-codec = { path = "../../codec" }
+fictionet-codec = { path = "../../base/codec" }
 fictionet-proto-link = { path = "../../protocols/link" }
 
 [dev-dependencies]

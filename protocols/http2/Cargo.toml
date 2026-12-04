@@ -15,6 +15,6 @@ workspace = true
 small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-pz/small"]
 
 [dependencies]
-fictionet-codec = { path = "../../codec" }
-fictionet-core = { path = "../../core" }
-fictionet-pz = { path = "../../pz" }
+fictionet-codec = { path = "../../base/codec" }
+fictionet-core = { path = "../../base/core" }
+fictionet-pz = { path = "../../base/pz" }

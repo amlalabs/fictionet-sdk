@@ -1,13 +1,13 @@
 import Lake
 open Lake DSL
 
-require coreProofs from "../../../core/verification"
-require codecProofs from "../../../codec/verification"
+require core from "../../../base/core/verification"
+require codec from "../../../base/codec/verification"
 require protoHpack from "../../hpack/verification"
 require protoHuffman from "../../huffman/verification"
 require protoPrefixInt from "../../prefix-int/verification"
 require protoHttp3 from "../../http3/verification"
-require protoQpackSpec from "../../../rfc/qpack"
+require rfcQpack from "../../../rfc/qpack"
 
 package protoQpack where
   leanOptions := #[⟨`warningAsError, true⟩]
@@ -15,7 +15,6 @@ package protoQpack where
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib protoQpackModules where
   roots := #[
-    `FictionetProtoQpack,
     `QpackRefines,
     `QpackEmitters,
     `QpackWitnesses]
@@ -31,3 +30,7 @@ package protoQpack where
 
 -- RFC 9204 Appendix B and rejected inputs on the translated decoder; nothing
 -- imports it, so its kernel evaluations run once.
+
+-- The Aeneas translation, written by `cargo xtask aeneas` only.
+@[default_target] lean_lib FictionetProtoQpack where
+  srcDir := "generated"

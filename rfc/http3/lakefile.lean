@@ -1,12 +1,12 @@
 import Lake
 open Lake DSL
 
-require protoQpackSpec from "../qpack"
-require wirePrelude from "../../codec/verification/prelude"
-require httpSemanticsSpec from "../../rfc/http-semantics"
+require rfcQpack from "../qpack"
+require rfcPrelude from "../prelude"
+require rfcHttpSemantics from "../http-semantics"
 -- Only for the agreement with QUIC (Http3Properties.Agreement).
 
-package protoHttp3Spec
+package rfcHttp3
 -- The stateful rules of RFC 9114: the connection and stream relation
 -- (`step`, `streamStep`, `controlFrame`, `msgFrame`), the sender rules
 -- (`Can*`), and section 9a, the SHOULD rules and the rules whose facts come

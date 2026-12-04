@@ -2,13 +2,13 @@ import Lake
 open Lake DSL
 
 -- The Aeneas translation (`cargo xtask aeneas layer-ip`).
-require coreProofs from "../../../core/verification"
-require codecProofs from "../../../codec/verification"
+require core from "../../../base/core/verification"
+require codec from "../../../base/codec/verification"
 require interfacePackets from "../../../interfaces/packets/verification"
 require interfaceDatagrams from "../../../interfaces/datagrams/verification"
-require protoIpSpec from "../../../rfc/ip"
+require rfcIp from "../../../rfc/ip"
 require protoIp from "../../../protocols/ip/verification"
-require rfcForm from "../../../core/verification/rfc-form"
+require layerIpRfcForm from "rfc-form"
 
 package layerIp where
   leanOptions := #[⟨`warningAsError, true⟩]
@@ -16,7 +16,6 @@ package layerIp where
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib layerIpModules where
   roots := #[
-    `FictionetLayerIp,
     `IpLayerReassemble,
     `IpLayerPads,
     `IpLayerWire,
@@ -62,3 +61,6 @@ package layerIp where
 
 -- Foundation for IP's whole-host refinement against rfc/ip.
 
+-- The Aeneas translation, written by `cargo xtask aeneas` only.
+@[default_target] lean_lib FictionetLayerIp where
+  srcDir := "generated"

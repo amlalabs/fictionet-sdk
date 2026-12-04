@@ -1,10 +1,10 @@
 import Lake
 open Lake DSL
 
-require coreProofs from "../../../core/verification"
-require codecProofs from "../../../codec/verification"
-require pzProofs from "../../../pz/verification"
-require protoUdpSpec from "../../../rfc/udp"
+require core from "../../../base/core/verification"
+require codec from "../../../base/codec/verification"
+require pz from "../../../base/pz/verification"
+require rfcUdp from "../../../rfc/udp"
 
 package protoUdp where
   leanOptions := #[⟨`warningAsError, true⟩]
@@ -12,7 +12,6 @@ package protoUdp where
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib protoUdpModules where
   roots := #[
-    `FictionetProtoUdp,
     `FictionetProtoUdpPz,
     `UdpHeader,
     `UdpRfc,
@@ -26,3 +25,7 @@ package protoUdp where
 -- Context-aware UDP datagram rules (`datagram.rs`): reception, tunnel port
 -- enablement, zero-checksum rules, specific-destination delivery, sending
 -- recommendations, and ICMPv6 origin checks.
+
+-- The Aeneas translation, written by `cargo xtask aeneas` only.
+@[default_target] lean_lib FictionetProtoUdp where
+  srcDir := "generated"

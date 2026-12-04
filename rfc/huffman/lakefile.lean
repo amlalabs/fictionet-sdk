@@ -1,9 +1,9 @@
 import Lake
 open Lake DSL
 
-require protoPrefixIntSpec from "../prefix-int"
+require rfcPrefixInt from "../prefix-int"
 
-package protoHuffmanSpec where
+package rfcHuffman where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 -- The integer definitions the prefix-int spec replaced, kept as they were,

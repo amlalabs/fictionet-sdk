@@ -1,18 +1,17 @@
 import Lake
 open Lake DSL
 
-require cryptoSpec from "../../../core/verification/crypto-spec"
-require jsonProtoTranslation from "../../json/verification"
-require jsonProtoSpec from "../../../rfc/json"
-require joseRfcSpec from "../../../rfc/jose"
+require rfcCrypto from "../../../rfc/crypto"
+require protoJson from "../../json/verification"
+require rfcJson from "../../../rfc/json"
+require rfcJose from "../../../rfc/jose"
 
-package joseProto where
+package protoJose where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
-@[default_target] lean_lib joseProtoModules where
+@[default_target] lean_lib protoJoseModules where
   roots := #[
-    `FictionetProtoJose,
     `JoseInterface,
     `JoseProtoFacts,
     `JoseCodec,
@@ -38,3 +37,7 @@ package joseProto where
     `JoseIndexedParser,
     `JosePublicRfc,
     `JosePublicExample]
+
+-- The Aeneas translation, written by `cargo xtask aeneas` only.
+@[default_target] lean_lib FictionetProtoJose where
+  srcDir := "generated"

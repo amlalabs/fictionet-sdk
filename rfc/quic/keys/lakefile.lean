@@ -4,12 +4,12 @@ open Lake DSL
 -- RFC 9001 sections 5.1, 5.2 and 6.1: the packet protection keys, bound to
 -- the shared crypto specification. A package of its own so that the packet
 -- rules in ../ need no crypto dependency.
-require protoQuicSpec from ".."
-require cryptoSpec from "../../../core/verification/crypto-spec"
+require rfcQuic from ".."
+require rfcCrypto from "../../crypto"
 
-package protoQuicKeySchedule
+package rfcQuicKeys
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
-@[default_target] lean_lib protoQuicKeyScheduleModules where
+@[default_target] lean_lib rfcQuicKeysModules where
   roots := #[
     `QuicKeySchedule,
     `QuicKeyProperties,

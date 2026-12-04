@@ -1,11 +1,11 @@
 import Lake
 open Lake DSL
 
-require coreProofs from "../../../core/verification"
-require codecProofs from "../../../codec/verification"
+require core from "../../../base/core/verification"
+require codec from "../../../base/codec/verification"
 require protoAsn1 from "../../asn1/verification"
 require protoX509 from "../../x509/verification"
-require protoKeysSpec from "../../../rfc/keys"
+require rfcKeys from "../../../rfc/keys"
 
 package protoKeys where
   leanOptions := #[⟨`warningAsError, true⟩]
@@ -13,8 +13,10 @@ package protoKeys where
 -- The package's single-module libraries, as one library (one LEAN_SRC_PATH entry).
 @[default_target] lean_lib protoKeysModules where
   roots := #[
-    `FictionetProtoKeys,
     `KeysCodec,
     `KeysChecks,
     `KeysParse]
 
+-- The Aeneas translation, written by `cargo xtask aeneas` only.
+@[default_target] lean_lib FictionetProtoKeys where
+  srcDir := "generated"

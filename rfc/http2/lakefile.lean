@@ -1,9 +1,9 @@
 import Lake
 open Lake DSL
 
-require protoHpackSpec from "../hpack"
+require rfcHpack from "../hpack"
 
-package protoHttp2Spec
+package rfcHttp2
 -- RFC 9113 for one endpoint of a connection: stream states, receive and send rules (Http2.Conn).
 -- RFC 9113 and RFC 7541 rules for the parts around the framing layer (Http2.Layers).
 -- RFC 9113 section 8 (HTTP messages in HTTP/2), 6.8 graceful shutdown, 9.1.1 reuse, 10.4 push (Http2.Messages).
