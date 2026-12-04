@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
-public import FictionetLayerTcp.Groups.Tcp_link_mtu_of
+public import FictionetLayerTcp.Groups.output_Conn_refused_after_sent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,6 +33,6 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
   (now : Std.U64) (_why : fictionet_interface_datagrams.SendRefusal) :
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
-  Tcp.refused_chosen memoryMemoryInst self now
+  Tcp.unsent_chosen memoryMemoryInst self now
 
 end fictionet_layer_tcp
