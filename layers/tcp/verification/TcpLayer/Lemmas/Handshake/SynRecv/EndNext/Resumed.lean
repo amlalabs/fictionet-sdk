@@ -143,7 +143,6 @@ theorem peerSyn_isSome_of_synchronized (a : Agreed) (p : List Event)
   | true => rfl
   | false => simp [hps, established] at h; split at h <;> cases h
 
-set_option maxHeartbeats 4000000 in
 /-- The TIME-WAIT row matches the resumed log. -/
 theorem restoredRow_match {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

@@ -67,7 +67,6 @@ private theorem keptFin_no_text_at_join {start joined position text edge room fi
     ⟨Nat.lt_min.mpr ⟨Nat.lt_min.mpr ⟨suffix, span⟩, span.trans_le windowFits⟩, marker⟩
   omega
 
-set_option maxHeartbeats 600000 in
 /-- **In-order text on a row holding the peer's FIN beyond RCV.NXT**
 (`KeptFin`), from ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2: an `OpenTextStep`
 (the text taken up to the kept FIN, which `arrive_fin` takes when the text

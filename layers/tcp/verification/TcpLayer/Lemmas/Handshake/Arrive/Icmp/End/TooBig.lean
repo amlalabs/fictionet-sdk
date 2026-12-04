@@ -104,7 +104,6 @@ open TcpLayerScoreboard (ok_inj)
 
 variable {M Bf Rn Rw Ow : Type}
 
-set_option maxHeartbeats 600000 in
 /-- The ICMP Packet Too Big branch of `arrive_icmp_records` for an MTU at or above the
 floor: the clock step selects the row's path, and the native path-MTU cut (or its
 absence) gives the records step. Split out of `arrive_icmp_records`, which sits at its
@@ -1152,8 +1151,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
               step.clk_le
     have selectedLive : row.state ≠ .Closed := by
       intro closed
-      rw [closed] at hft
-      exact hft
+      simp only [closed, HasFourTuple] at hft
     have nextSyns :
         ourSyns next.proto = ourSyns incPath.proto ∧
         peerSyns next.proto = peerSyns incPath.proto ∧

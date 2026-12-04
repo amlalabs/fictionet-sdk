@@ -60,7 +60,6 @@ open TcpLayerArrive (ofNat32 ok_inj le32_nat lt32_nat)
 
 variable {M Bf Rn Rw Ow : Type}
 
-set_option maxHeartbeats 600000 in
 /-- Master `TcpTopRel` + `At` + `OnTime` preservation for any non-`.process`,
 non-ending arrival (`IsNonProcessReply`: `.replyAck` or `.dropSilent`) on an
 open data row `at_`, updating only `s.clock` and slot `at_` to `row'`. -/

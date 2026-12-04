@@ -4946,13 +4946,19 @@ private def pathFeedbackNotice : IcmpError Unit :=
     control := { notice.control with bytes := [3, 4, 0, 0, 0, 0, 2, 8] }
     originalHeader := [0x45, 0, 2, 64, 0, 0, 0x40, 0, 64, 6, 0, 0, 10, 0, 0, 1, 10, 0, 0, 2] }
 
-set_option maxRecDepth 4096 in
 private theorem pathFeedbackRead :
     pathFeedbackNotice.pathMtuFeedback agreed (proj pathFeedbackFlight)
       (pathLimit exWireConfig (proj pathFeedbackFlight)) = some (.explicit 500) := by
   decide +kernel
 
-set_option maxRecDepth 4096 in
+/-- The entry after the four-entry flight. Read off the flight's length, so
+the segment's 536 octets of data are never evaluated. -/
+private theorem pathFeedbackFlight_next (a b : Entry Unit) :
+    (pathFeedbackFlight ++ [a, b])[4]? = some a := by
+  have four : pathFeedbackFlight.length = 4 := rfl
+  rw [List.getElem?_append_right (by omega), four]
+  rfl
+
 theorem fragmentation_needed_updates_limit :
     let tr := pathFeedbackFlight ++ [.icmp 22 pathFeedbackNotice, .wire (.pathMtuReduced 22 500)]
     IcmpPathMtuOk exWireConfig agreed tr ∧ pathLimit exWireConfig (proj tr) = 500 := by
@@ -4968,17 +4974,18 @@ theorem fragmentation_needed_updates_limit :
       exWireConfig from rfl, pathFeedbackRead]
   rfl
 
-set_option maxRecDepth 4096 in
 theorem fragmentation_needed_old_limit_rejected :
     ¬ IcmpPathMtuOk exWireConfig agreed
       (pathFeedbackFlight ++ [.icmp 22 pathFeedbackNotice, .user 23 .status]) := by
   intro h
-  have missing := h 4 22 pathFeedbackNotice rfl
+  -- Name the trace, so reading `h` at entry 4 evaluates nothing.
+  generalize trace : pathFeedbackFlight ++ [Entry.icmp 22 pathFeedbackNotice, .user 23 .status] = tr at h
+  have missing := h 4 22 pathFeedbackNotice (trace ▸ pathFeedbackFlight_next _ _)
   dsimp only at missing
-  rw [show (pathFeedbackFlight ++ [Entry.icmp 22 pathFeedbackNotice,
-    .user 23 .status]).take 4 = pathFeedbackFlight from rfl,
+  rw [show tr.take 4 = pathFeedbackFlight by rw [← trace]; rfl,
     show exWireConfig.pathVersion (if pathFeedbackNotice.ipv6 = true then .v6 else .v4) =
       exWireConfig from rfl, pathFeedbackRead] at missing
+  subst trace
   cases missing
 
 #print axioms fragmentation_needed_updates_limit
@@ -5004,7 +5011,6 @@ private theorem pathNoticeIndex (notice : IcmpError Unit) (answer : Entry Unit)
     exact ⟨rfl, rfl, rfl⟩
   · exact (other _ _ (Option.some.inj found)).elim
 
-set_option maxRecDepth 4096 in
 /-- A valid IPv4 report that agrees with or exceeds the current limit is
 accepted as an input with no reduction. -/
 theorem nonreducing_ipv4_mtu_reports_are_ignored (mtu : Nat)
@@ -5026,30 +5032,30 @@ theorem nonreducing_ipv4_mtu_reports_are_ignored (mtu : Nat)
     cases contradict
   · rcases amount with rfl | rfl <;> decide +kernel
 
-set_option maxRecDepth 4096 in
 /-- An ignored IPv4 report cannot justify a reduction, even to a different
 value that would itself be within the normal MTU bounds. -/
 theorem nonreducing_ipv4_mtu_report_does_not_authorize_reduction :
     ¬ IcmpPathMtuOk exWireConfig agreed
       (pathFeedbackFlight ++ [.icmp 22 (pathNoticeWithMtu 1600), .wire (.pathMtuReduced 22 900)]) := by
   intro ok
-  have reaction := ok 4 22 (pathNoticeWithMtu 1600) rfl
+  -- Name the trace, so reading `ok` at entry 4 evaluates nothing.
+  generalize trace : pathFeedbackFlight ++
+    [Entry.icmp 22 (pathNoticeWithMtu 1600), .wire (.pathMtuReduced 22 900)] = tr at ok
+  have reaction := ok 4 22 (pathNoticeWithMtu 1600) (trace ▸ pathFeedbackFlight_next _ _)
   dsimp only at reaction
   have ignored : (pathNoticeWithMtu 1600).pathMtuFeedback agreed (proj pathFeedbackFlight)
       (pathLimit exWireConfig (proj pathFeedbackFlight)) = none := by decide +kernel
-  rw [show (pathFeedbackFlight ++ [Entry.icmp 22 (pathNoticeWithMtu 1600),
-      .wire (.pathMtuReduced 22 900)]).take 4 = pathFeedbackFlight from rfl,
+  rw [show tr.take 4 = pathFeedbackFlight by rw [← trace]; rfl,
       show exWireConfig.pathVersion (if (pathNoticeWithMtu 1600).ipv6 = true then .v6 else .v4) =
       exWireConfig from rfl, ignored] at reaction
+  subst trace
   exact reaction 22 900 rfl
 
-set_option maxRecDepth 4096 in
 private theorem legacyPathNoticeRead :
     (pathNoticeWithMtu 0).pathMtuFeedback agreed (proj pathFeedbackFlight)
       (pathLimit exWireConfig (proj pathFeedbackFlight)) = some (.legacy 1500 false) := by
   decide +kernel
 
-set_option maxRecDepth 4096 in
 /-- A zero report allows different safe reductions rather than requiring a
 particular plateau. -/
 theorem legacy_ipv4_mtu_allows_different_reductions (limit : Nat) (floor : 48 ≤ limit) (lower : limit < 1500) :
@@ -5067,7 +5073,6 @@ theorem legacy_ipv4_mtu_allows_different_reductions (limit : Nat) (floor : 48 �
   · change min 1500 limit = limit
     exact Nat.min_eq_right (Nat.le_of_lt lower)
 
-set_option maxRecDepth 4096 in
 /-- A legacy report cannot justify going below 68 IPv4 octets or keeping
 the same limit under a reduction record. -/
 theorem legacy_ipv4_mtu_rejects_unsafe_reductions (limit : Nat)
@@ -5075,12 +5080,15 @@ theorem legacy_ipv4_mtu_rejects_unsafe_reductions (limit : Nat)
     ¬ IcmpPathMtuOk exWireConfig agreed
       (pathFeedbackFlight ++ [.icmp 22 (pathNoticeWithMtu 0), .wire (.pathMtuReduced 22 limit)]) := by
   intro ok
-  have reaction := ok 4 22 (pathNoticeWithMtu 0) rfl
+  -- Name the trace, so reading `ok` at entry 4 evaluates nothing.
+  generalize trace : pathFeedbackFlight ++
+    [Entry.icmp 22 (pathNoticeWithMtu 0), .wire (.pathMtuReduced 22 limit)] = tr at ok
+  have reaction := ok 4 22 (pathNoticeWithMtu 0) (trace ▸ pathFeedbackFlight_next _ _)
   dsimp only at reaction
-  rw [show (pathFeedbackFlight ++ [Entry.icmp 22 (pathNoticeWithMtu 0),
-      .wire (.pathMtuReduced 22 limit)]).take 4 = pathFeedbackFlight from rfl,
+  rw [show tr.take 4 = pathFeedbackFlight by rw [← trace]; rfl,
     show exWireConfig.pathVersion (if (pathNoticeWithMtu 0).ipv6 = true then .v6 else .v4) =
       exWireConfig from rfl, legacyPathNoticeRead] at reaction
+  subst trace
   rcases reaction with ⟨chosen, floor, lower, record⟩ | ⟨below, _⟩
   · have same : limit = chosen := by
       change some (Entry.wire (.pathMtuReduced 22 limit)) =

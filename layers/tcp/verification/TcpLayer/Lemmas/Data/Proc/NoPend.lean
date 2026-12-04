@@ -208,7 +208,6 @@ private theorem pendingRtt_snoc_process_react
       · rw [reactionEnd_at_head_of_all_react hreact]; omega
       · rw [getElem?_append_tail]; exact hk'
 
-set_option maxHeartbeats 400000 in
 /-- Restores all 12 conjuncts of `NoPendingEndpointObligations` after appending
 `[.received x m] ++ rs` (`x.d.action = .process`, every entry in `rs` has
 `isReaction = true`), parameterized ONLY by the 3 potential reaction obligations

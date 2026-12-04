@@ -65,7 +65,6 @@ open TcpLayerTopTimersTickRow (refresh_cold_mask_spec)
 
 variable {M Bf Rn Rw Ow : Type}
 
-set_option maxHeartbeats 800000 in
 /-- Step `TcpTopRel` when slot `i` (currently live, non-`Closed`, record `nm`) is
 updated to `row'` preserving all structural fields (`RowStepOk`) and
 appending `.host (.conn nm ⟨none, none, .entry (.user t uc)⟩)` (`Status` or one
@@ -403,7 +402,7 @@ theorem step_status_or_setting_conn {mem : memory.Memory M Bf Rn Rw Ow}
                 rw [entries_snoc_entry, List.mem_append, List.mem_singleton] at he
                 rcases he with hold | rfl
                 · rw [hpres.bound]; exact h5 e hold
-                · cases uc <;> simp [isListenerSetting] at hls <;> trivial,
+                · cases uc <;> simp only [isListenerSetting] at hls <;> first | exact Bool.noConfusion hls | rfl,
               fun Secret cfgOf secret net0 a0 timestamps hv0 hloc => by
                 obtain ⟨het0, hno0⟩ := h6 Secret cfgOf secret net0 a0 timestamps hv0 (hloc_back net0 hloc)
                 rw [entries_snoc_entry]

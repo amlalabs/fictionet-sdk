@@ -1598,7 +1598,6 @@ private def listenResetRecords (offered : Bool) (nm : Nat) : List (Inc Unit) :=
        own := [listenResetOpen.ev, (listenResetSetting offered).ev], pair := testPair }]
   else []
 
-set_option maxRecDepth 4096 in
 private theorem listenResetDecode :
     decode listenResetNet listenResetInput.bytes = .ok listenResetDecoded := by
   decide +kernel
