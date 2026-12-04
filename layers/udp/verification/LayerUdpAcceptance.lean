@@ -262,7 +262,7 @@ theorem ex_not_acquiring : exDg.specific ≠ .Acquiring := by
     obtain ⟨rfl, rfl⟩ := hr
     obtain ⟨-, -, ⟨c, -, ⟨⟨d, hd, hun⟩, -⟩, -⟩, -⟩ := hm
     exact hun port53 (List.mem_singleton.2 rfl) (port53_receives c d hd))
-  (pin := 18237861550100430830)
+  (pin := 5370522615815368245)
 
 /-! ## Send -/
 
