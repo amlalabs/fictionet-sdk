@@ -45,7 +45,7 @@ translated functions: fictionet_core.serial.modulus
 RFC spec constants: SerialArithmetic.modulus
 core/verification definitions unfolded: none
 mutant: fictionet_core.serial.modulus
-pin: 14905499338600355812
+pin: 13949102601653264347
 -/
 #guard_msgs in
 #rfc_acceptance modulus_meets_rfc
@@ -166,16 +166,19 @@ CoreAcceptance.modulus_assumed rests on [CoreAcceptance.modulus_trusted]
   (pin := 0)
 
 /-! The pin. The same statement checked against a pin taken before
-`serial-spec` or the statement changed: refused until the pin is set again
-in a commit that says why. -/
+`serial-spec` changed: its section in `CoreAcceptance.pins` records another
+meaning of `SerialArithmetic.modulus`, so the theorem is refused, naming the
+constant that changed, until `cargo xtask update-pin` sets the pin again. -/
 
 theorem modulus_meets_rfc_again (bits : U32) (h : 0 < bits.val ∧ bits.val ≤ 64) :
     ∃ n, serial.modulus bits = ok (some n) ∧ n.val = SerialArithmetic.modulus bits.val :=
   modulus_meets_rfc bits h
 
 /--
-error: #rfc_acceptance CoreAcceptance.modulus_meets_rfc_again refused by check pin (the statement and the RFC spec it names are unchanged):
-the statement, an RFC spec or a core form it depends on changed: pin 14905499338600355812, pinned 14905499338600355813. If the change is meant, set (pin := 14905499338600355812) in a commit that says why.
+error: #rfc_acceptance CoreAcceptance.modulus_meets_rfc_again refused by check pin (the statement and what it depends on are unchanged):
+pin 15213010513058865177, pinned 13475663118300779804, against CoreAcceptance.pins:
+changed spec SerialArithmetic.modulus (SerialArithmetic)
+If the change is meant, run `cargo xtask update-pin CoreAcceptance.modulus_meets_rfc_again --reason <ruling:#N|refactor|native>`.
 -/
 #guard_msgs in
 #rfc_acceptance modulus_meets_rfc_again
@@ -184,7 +187,7 @@ the statement, an RFC spec or a core form it depends on changed: pin 14905499338
   (refutes := fun claim => by
     obtain ⟨n, hn, _⟩ := claim 32#u32 (by scalar_tac)
     simp at hn)
-  (pin := 15213010513058865177)
+  (pin := 13475663118300779804)
 
 /-! Check 6. Coverage of `serial-spec` by the theorem that passed: one rule
 covered, one listed as not covered, and the rules the listing leaves out. -/
