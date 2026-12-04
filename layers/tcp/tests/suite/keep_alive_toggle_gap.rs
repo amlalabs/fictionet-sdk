@@ -88,6 +88,24 @@ fn from_peer(seq: u32, ack: u32, flags: u8, window: u16) -> Vec<u8> {
     buf
 }
 
+fn from_peer_text(seq: u32, ack: u32, flags: u8, window: u16, text: &[u8]) -> Vec<u8> {
+    let out = Outgoing {
+        source_port: 80,
+        destination_port: 10000,
+        sequence: seq,
+        acknowledgment: ack,
+        flags,
+        window,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    let hlen = segment::header_len(&DOWN, &out, 0, text.len()).expect("header fits");
+    let mut buf = vec![0u8; hlen + text.len()];
+    buf[hlen..].copy_from_slice(text);
+    assert!(segment::write(&DOWN, &out, &[], hlen, &mut buf));
+    buf
+}
+
 /// One segment the host sent: (time, sequence number, text length).
 fn pulled(a: &mut Host, now: u64, out: &mut [u8]) -> Vec<(u64, u32, usize)> {
     let mut sent = Vec::new();
@@ -162,6 +180,74 @@ fn keep_alive_toggle_sends_the_next_within_the_rto() {
     let second = keep_alives(&mut a, 51, 3000, &mut out);
     assert!(!second.is_empty(), "a keep-alive follows the SETTING call");
     assert!(second[0] - t0 >= 1000, "first {t0}, second {}", second[0]);
+}
+
+/// A segment heard while keep-alives are off still answers the keep-alive
+/// sent before them (MUST-26; the spec's `lastKeepAliveTime` is cleared by
+/// every processed arrival): once keep-alives are on again, the next one
+/// waits only the interval from the SETTING call, not the RTO after the
+/// answered one.
+#[test]
+fn keep_alive_answered_while_off_waits_only_the_interval() {
+    let (mut a, mut out) = opened();
+    a.rows[0].set_keep_alive(5);
+    let first = keep_alives(&mut a, 2, 50, &mut out);
+    assert_eq!(first.len(), 1, "{first:?}");
+    let t0 = first[0];
+    a.rows[0].set_keep_alive(FAR);
+    let iss = a.rows[0].incarnation.send.iss as u32;
+    let ack = from_peer(1001, iss.wrapping_add(1), 0x10, 65535);
+    a.tick(60);
+    let _ = a.take(&DOWN, &ack, Syns::Taken, 60);
+    assert_eq!(
+        a.rows[0].incarnation.last_keep_alive, FAR,
+        "the answer is heard"
+    );
+    a.tick(61);
+    a.rows[0].set_keep_alive(5);
+    let second = keep_alives(&mut a, 61, 3000, &mut out);
+    assert!(!second.is_empty(), "a keep-alive follows the SETTING call");
+    assert!(
+        second[0] < t0 + 1000,
+        "first {t0}, second {}: it waits the interval, not the RTO",
+        second[0]
+    );
+}
+
+/// The same with the answer carrying text: an in-order segment on an
+/// ESTABLISHED row with keep-alives off takes the header-predicted path
+/// (`arrive_open`), which must answer the keep-alive sent before as the
+/// general path does.
+#[test]
+fn keep_alive_answered_by_text_while_off_waits_only_the_interval() {
+    let (mut a, mut out) = opened();
+    a.rows[0].set_keep_alive(5);
+    let first = keep_alives(&mut a, 2, 50, &mut out);
+    assert_eq!(first.len(), 1, "{first:?}");
+    let t0 = first[0];
+    a.rows[0].set_keep_alive(FAR);
+    let iss = a.rows[0].incarnation.send.iss as u32;
+    let text = from_peer_text(1001, iss.wrapping_add(1), 0x10, 65535, b"ping");
+    a.tick(60);
+    let _ = a.take(&DOWN, &text, Syns::Taken, 60);
+    assert_eq!(
+        a.rows[0].incarnation.recv.next as u32, 1005,
+        "the text is taken"
+    );
+    assert_eq!(
+        a.rows[0].incarnation.last_keep_alive, FAR,
+        "the answer is heard"
+    );
+    let _ = pulled(&mut a, 60, &mut out);
+    a.tick(61);
+    a.rows[0].set_keep_alive(5);
+    let second = keep_alives(&mut a, 61, 3000, &mut out);
+    assert!(!second.is_empty(), "a keep-alive follows the SETTING call");
+    assert!(
+        second[0] < t0 + 1000,
+        "first {t0}, second {}: it waits the interval, not the RTO",
+        second[0]
+    );
 }
 
 /// A keep-alive owed (`keep_alive_owed = Owed`) when a deferred first
