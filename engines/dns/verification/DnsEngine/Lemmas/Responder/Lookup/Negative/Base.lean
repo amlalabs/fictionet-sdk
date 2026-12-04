@@ -612,13 +612,12 @@ theorem AInv.head {MI : responder.Memory M Z R B O S X} {config : responder.Conf
 
 theorem AInv.toInv {MI : responder.Memory M Z R B O S X} {config : responder.Config} {held : List Dns.RR}
     {ph : responder.resolve.Part} {A : List Dns.RR} {s : responder.Server M Z R B O S X}
-    {rp : responder.write.Reply} (h : AInv MI config held ph A s rp) : Inv MI config held ph s rp := by
-  have _hs7 := h; have g := _hs7.good; have d := _hs7.data; obtain ⟨L, hb, hf, _hr8⟩ := _hs7.rows
-  obtain ⟨ho, -⟩ := _hr8
-  exact {
-    good := g,
-    data := d,
-    rows := ⟨L, hb, hf, ho⟩ }
+    {rp : responder.write.Reply} (h : AInv MI config held ph A s rp) : Inv MI config held ph s rp :=
+  Inv.ofFields fun f => by
+    cases f with
+    | good => exact h.good
+    | data => exact h.data
+    | rows => obtain ⟨L, hb, hf, ho, -⟩ := h.rows; exact ⟨L, hb, hf, ho⟩
 
 theorem add_an (L : Secs) (part : responder.resolve.Part) (hp : 1 ≤ rank part) (x : Dns.RR) :
     (L.add part x).an = L.an := by

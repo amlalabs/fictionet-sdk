@@ -255,13 +255,10 @@ theorem release_unsent_inv {cfg : Config P X} {d : List (U16 × U16)}
   obtain ⟨xs, hxs, hall⟩ := h.queue
   rcases release_unsent_spec s key xs hxs s' h' with ⟨-, rfl⟩ | ⟨remote, sl, q, ⟨-, rfl, hq, hus⟩⟩
   · exact h
-  · exact {
-    config := h.config,
-    cfgOk := h.cfgOk,
-    queue := ⟨xs, hq, hall⟩,
-    rows := (unsends_rows key remote h.dims.2 xs _ _ hus h.rows).1,
-    draw := h.draw,
-    dims := h.dims }
+  · exact Inv.frame h [.dns .output, .dns .lookups, .rows] (by inv_same) (by
+      intro f hf; cases f <;> simp [InvFld.Touched, InvFld.reads] at hf
+      · exact ⟨xs, hq, hall⟩
+      · exact (unsends_rows key remote h.dims.2 xs _ _ hus h.rows).1)
 
 
 theorem lose_connection_inv {cfg : Config P X} {d : List (U16 × U16)}
@@ -275,13 +272,11 @@ theorem lose_connection_inv {cfg : Config P X} {d : List (U16 × U16)}
   unfold lookup.lose_all at hsl
   ok_simp hsl
   obtain ⟨a1, a2, i1, _hr9⟩ := hsl; obtain ⟨hl, rfl⟩ := _hr9
-  exact {
-    config := h1.config,
-    cfgOk := h1.cfgOk,
-    queue := drop_where_good _ _ _ h1.queue q hq,
-    rows := lose_all_loop_rows key s1.now _ 0#usize _ hl h1.rows,
-    draw := h1.draw,
-    dims := h1.dims }
+  exact Inv.frame h1 [.dns .connection_count, .dns .output, .dns .lookups, .dns .connections, .rows]
+    (by inv_same) (by
+      intro f hf; cases f <;> simp [InvFld.Touched, InvFld.reads] at hf
+      · exact drop_where_good _ _ _ h1.queue q hq
+      · exact lose_all_loop_rows key s1.now _ 0#usize _ hl h1.rows)
 
 theorem abort_connection_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (key : U64) (h : Inv cfg d s) :
@@ -372,22 +367,14 @@ theorem cancel_inv {cfg : Config P X} {d : List (U16 × U16)}
   split at h'
   · ok_simp h'
     obtain ⟨i, _, q, _hr1⟩ := h'; obtain ⟨hq, rfl⟩ := _hr1
-    exact {
-      config := h.config,
-      cfgOk := h.cfgOk,
-      queue := drop_where_good _ _ _ h.queue q hq,
-      rows := (by simp only; rw [hrows]; exact h.rows),
-      draw := h.draw,
-      dims := h.dims }
+    exact Inv.frame h [.dns .client_credits, .dns .output, .dns .lookups] (by inv_same) (by
+      intro f hf; cases f <;> simp [InvFld.Touched, InvFld.reads] at hf
+      exact drop_where_good _ _ _ h.queue q hq)
   · ok_simp h'
     obtain ⟨q, hq, rfl⟩ := h'
-    exact {
-      config := h.config,
-      cfgOk := h.cfgOk,
-      queue := drop_where_good _ _ _ h.queue q hq,
-      rows := (by simp only; rw [hrows]; exact h.rows),
-      draw := h.draw,
-      dims := h.dims }
+    exact Inv.frame h [.dns .output, .dns .lookups] (by inv_same) (by
+      intro f hf; cases f <;> simp [InvFld.Touched, InvFld.reads] at hf
+      exact drop_where_good _ _ _ h.queue q hq)
 
 
 end DnsResolverInv

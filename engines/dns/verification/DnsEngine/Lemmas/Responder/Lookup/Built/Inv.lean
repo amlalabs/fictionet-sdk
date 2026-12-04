@@ -1,7 +1,7 @@
-import DnsEngine.Lemmas.Responder.Lookup.Built.Stage
+import DnsEngine.Inv.Responder.Frame
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
-open DnsResponderRun DnsResponderLookupFrame DnsResponderFinish
+open DnsResponderRun DnsResponderLookupFrame DnsResponderFinish DnsResponderRecord
 
 namespace DnsResponderLookupBuilt
 set_option linter.unusedSimpArgs false
@@ -9,89 +9,11 @@ set_option linter.unusedTactic false
 set_option linter.unusedVariables false
 variable {M Z R B O S X : Type}
 
-/-! ## The lookup's invariant -/
-
-/-- Every RR of the reply comes from the RRs `held`, and every glue and other
-address RR is an A or AAAA RR. -/
-def AllFrom (held : List Dns.RR) (L : Secs) : Prop :=
-  (∀ x ∈ L.all, FromZones held x) ∧
-    ∀ x ∈ L.gl ++ L.ex, x.type.val = Dns.RRType.a ∨ x.type.val = Dns.RRType.aaaa
-
-/-- The order of the sections. -/
-def rank (part : responder.resolve.Part) : Nat :=
-  match part with
-  | .Answer => 0
-  | .Authority => 1
-  | .Glue => 2
-  | .Extra => 3
-
-theorem open_mono {L : Secs} {p q : responder.resolve.Part} (h : L.Open p) (hpq : rank p ≤ rank q) :
-    L.Open q := by
-  cases p <;> cases q <;> simp only [rank] at hpq <;> simp only [Secs.Open] at h ⊢ <;>
-    first | omega | tauto
-
-theorem open_add {L : Secs} {p : responder.resolve.Part} (x : Dns.RR) (h : L.Open p) :
-    (L.add p x).Open p := by
-  cases p <;> simp only [Secs.Open, Secs.add] at h ⊢ <;> exact h
-
-theorem all_add (L : Secs) (p : responder.resolve.Part) (x : Dns.RR) (y : Dns.RR) :
-    y ∈ (L.add p x).all ↔ y ∈ L.all ∨ y = x := by
-  cases p <;> simp [Secs.all, Secs.add] <;> tauto
-
-theorem allFrom_add {held : List Dns.RR} {L : Secs} {p : responder.resolve.Part} {x : Dns.RR}
-    (h : AllFrom held L) (hx : FromZones held x)
-    (ha : 2 ≤ rank p → x.type.val = Dns.RRType.a ∨ x.type.val = Dns.RRType.aaaa) :
-    AllFrom held (L.add p x) := by
-  refine ⟨fun y hy => ?_, fun y hy => ?_⟩
-  · rcases (all_add L p x y).mp hy with hy | rfl
-    · exact h.1 y hy
-    · exact hx
-  · have key : y ∈ L.gl ++ L.ex ∨ (y = x ∧ 2 ≤ rank p) := by
-      cases p <;> simp [Secs.add, rank] at hy ⊢ <;> tauto
-    rcases key with hy | ⟨rfl, h2⟩
-    · exact h.2 y hy
-    · exact ha h2
-
-/-- The added row's kind for `allFrom_add`: an A or AAAA row when the
-section is the glue or the other addresses. -/
-def AddrRow (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
-    (part : responder.resolve.Part) (i : Usize) : Prop :=
-  2 ≤ rank part → ∀ hil : i.val < (recordRows MI s).length,
-    ((recordRows MI s)[i.val]'hil).kind.val = 1 ∨ ((recordRows MI s)[i.val]'hil).kind.val = 28
-
-theorem addrRow_low {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
-    {part : responder.resolve.Part} (i : Usize) (h : rank part ≤ 1) : AddrRow MI s part i :=
-  fun h2 => absurd h2 (by omega)
-
-theorem addrRow_type {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
-    {part : responder.resolve.Part} {i : Usize} (h : AddrRow MI s part i)
-    (hil : i.val < (recordRows MI s).length) {y : Dns.RR}
-    (hy : rrOf (octetsOf MI s) ((recordRows MI s)[i.val]'hil) = some y) (n : Dns.Name) :
-    2 ≤ rank part → ({ y with «name» := n } : Dns.RR).type.val = Dns.RRType.a ∨
-      ({ y with «name» := n } : Dns.RR).type.val = Dns.RRType.aaaa := by
-  intro h2
-  obtain ⟨hty, -, -⟩ := DnsResponderStore.rrOf_fields hy
-  show y.type.val = 1 ∨ y.type.val = 28
-  rw [hty, DnsResponderStore.fin16_val]
-  exact h h2 hil
-
-/-- What holds between the lookup's steps: the store invariant, the same RRs
-held, and rows standing for RRs from them, the sections after `ph` empty. -/
-structure Inv (MI : responder.Memory M Z R B O S X) (config : responder.Config) (held : List Dns.RR)
-    (ph : responder.resolve.Part) (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) :
-    Prop where
-  good : DnsResponderStore.StoreGood MI config s
-  data : (dataOf MI s).held = held
-  rows : ∃ L, Built MI s rp L ∧ AllFrom held L ∧ L.Open ph
-
 theorem Inv.mono {MI : responder.Memory M Z R B O S X} {config : responder.Config} {held : List Dns.RR}
     {p q : responder.resolve.Part} {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
-    (h : Inv MI config held p s rp) (hpq : rank p ≤ rank q) : Inv MI config held q s rp := by
-  have _hs16 := h; have g := _hs16.good; have d := _hs16.data; obtain ⟨L, hb, hf, ho⟩ := _hs16.rows
-  exact {
-    good := g,
-    data := d,
-    rows := ⟨L, hb, hf, open_mono ho hpq⟩ }
+    (h : Inv MI config held p s rp) (hpq : rank p ≤ rank q) : Inv MI config held q s rp :=
+  Inv.frame h [] (by resp_inv_same)
+    (by intro f hf; cases f <;> simp [RespInvFld.Touched, RespInvFld.reads] at hf)
 
 /-- Rewriting the stage and sections in place keeps the store invariant and
 the data held. -/
@@ -113,13 +35,9 @@ theorem stageLen_of (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
 theorem Inv.head {MI : responder.Memory M Z R B O S X} {config : responder.Config} {held : List Dns.RR}
     {ph : responder.resolve.Part} {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
     (h : Inv MI config held ph s rp) (c : U16) (a b : Bool) :
-    Inv MI config held ph s { rp with rcode := c, aa := a, blocked := b } := by
-  have _hs13 := h; have g := _hs13.good; have d := _hs13.data; obtain ⟨L, hb, hf, ho⟩ := _hs13.rows
-  have hb' : Built MI s { rp with rcode := c, aa := a, blocked := b } L := hb.withHead rfl rfl rfl rfl rfl rfl
-  exact {
-    good := g,
-    data := d,
-    rows := ⟨L, hb', hf, ho⟩ }
+    Inv MI config held ph s { rp with rcode := c, aa := a, blocked := b } :=
+  Inv.frame h [.reply .rcode, .reply .aa, .reply .blocked] (by resp_inv_same)
+    (by intro f hf; cases f <;> simp [RespInvFld.Touched, RespInvFld.reads] at hf)
 
 /-- The test `addresses_of_loop` makes of a row before adding it: kind A, or
 AAAA when IPv6 addresses are asked, so `AddrRow` in any section. -/
@@ -177,13 +95,17 @@ theorem add_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.
   refine {
     moves := hmv, rcode := e1, aa := e2, blocked := e3, on_ok := fun d hdd => ?_ }
   obtain ⟨hil, y, hy, _hr11⟩ := hadd d hdd; obtain ⟨hb', hdl, hat⟩ := _hr11
-  refine ⟨{
-    good := hg',
-    data := (by rw [hd', hd]),
-    rows := ⟨_, hb', allFrom_add hf ?_ (addrRow_type hk hil hy _), open_add _ (open_mono ho hph)⟩ }, hil, y, ⟨hy, hdl, hat⟩⟩
   have hyh := held_of_row MI s i.val hil hy
   rw [hd] at hyh
-  exact Or.inl ⟨y, hyh, rfl⟩
+  refine ⟨Inv.frame hI (.server .stage :: .server .sections :: RespInvPart.allReply) (by
+    intro p hp; cases p with
+    | server q => exact serverPart_same_of_keeps hmv.keeps q (by intro hq; simp_all)
+    | reply q => cases q <;> simp [RespInvPart.allReply] at hp
+    | phase => exact hph) (by
+    intro f htf; cases f <;> simp [RespInvFld.Touched, RespInvFld.reads, RespInvPart.allReply] at htf
+    · exact hg'
+    · exact ⟨_, hb', allFrom_add hf (Or.inl ⟨y, hyh, rfl⟩) (addrRow_type hk hil hy _),
+        open_add _ (open_mono ho hph)⟩), hil, y, ⟨hy, hdl, hat⟩⟩
 
 /-- The last authority row, rewritten with another TTL, stands for its RR
 with that TTL. -/
@@ -372,13 +294,19 @@ theorem negative_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
       have : (recordRows MI s)[((DnsResponderRun.zoneRows MI s)[z.val]'hzl).soa.val]'hil = rs :=
         Option.some.inj ((List.getElem?_eq_getElem hil).symm.trans hrs)
       rw [hty, DnsResponderStore.fin16_val, this]; exact hrk
-    refine ⟨{
-      good := hg2,
-      data := (by rw [hd2, hd]),
-      rows := ⟨_, hb2, allFrom_ns ?_ ?_, ⟨hg0, he0⟩⟩ }, e1, e2, e3⟩
-    · exact ⟨fun x hx => hf.1 x (by simpa [Secs.all] using hx), fun x hx => hf.2 x (by simpa using hx)⟩
-    · rw [hd] at hyh
-      exact Or.inr (Or.inl ⟨y, hyh, hty, ⟨soa_ttl_le MI hlaw hg hsoa hil hy hrow httl, rfl⟩⟩)
+    rw [hd] at hyh
+    have haf : AllFrom held { L with ns := L.ns } :=
+      ⟨fun x hx => hf.1 x (by simpa [Secs.all] using hx), fun x hx => hf.2 x (by simpa using hx)⟩
+    have hfz : FromZones held { y with ttlRaw := fin32 ttl } :=
+      Or.inr (Or.inl ⟨y, hyh, hty, ⟨soa_ttl_le MI hlaw hg hsoa hil hy hrow httl, rfl⟩⟩)
+    refine ⟨Inv.frame hI (.phase :: .server .stage :: .server .sections :: RespInvPart.allReply) (by
+      intro p hp; cases p with
+      | server q => exact serverPart_same_of_keeps (hm1.keeps.trans hk2) q (by intro hq; simp_all)
+      | reply q => cases q <;> simp [RespInvPart.allReply] at hp
+      | phase => simp at hp) (by
+      intro f htf; cases f <;> simp [RespInvFld.Touched, RespInvFld.reads, RespInvPart.allReply] at htf
+      · exact hg2
+      · exact ⟨_, hb2, allFrom_ns haf hfz, ⟨hg0, he0⟩⟩), e1, e2, e3⟩
   · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
     obtain ⟨e, rfl⟩ := from_residual_err hr2
     rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h

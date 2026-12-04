@@ -89,8 +89,7 @@ theorem echo_route (MI : responder.Memory M Z R B O S X) (self : responder.Serve
       · exact Or.inl (UScalar.eq_of_val_eq (by rw [h]; rfl))
       · exact Or.inr (UScalar.eq_of_val_eq (by rw [h]; rfl))
   have hQeq (opt' : Option responder.read.Opt) (ho : Q.opt = opt') :
-      { whole := true, id := Q.id, flags := Q.flags, qdcount := 1#u16, questions := Q.questions,
-        first := some asked, opts := Q.opts, opt := opt', opt_present := Q.opt_present } = Q := by
+      { Q with whole := true, qdcount := 1#u16, first := some asked, opt := opt' } = Q := by
     cases Q; simp_all
   unfold responder.resolve.Server.answer
   cases hoq : Q.opt with

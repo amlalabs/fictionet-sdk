@@ -504,10 +504,14 @@ theorem dname_answer_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
     obtain ⟨t4, rfl, -⟩ := push_spec MI hlaw _ _ .Answer _ rows3 hrows3 h4
     rfl
   have answerInv : Inv MI config held .Answer s4 rp4 :=
-    {
-      good := g4,
-      data := (by rw [d4, d3]),
-      rows := ⟨_, hpush (branch_cont hcf1), allFrom_add hf3 hfx (by simp [rank]), open_add _ ho3⟩ }
+    Inv.frame I3 (.server .stage :: .server .sections :: RespInvPart.allReply) (by
+      intro p hp; cases p with
+      | server q => exact serverPart_same_of_keeps hm4.keeps q (by intro hq; simp at hq; rcases hq with rfl | rfl <;> simp at hp)
+      | reply q => cases q <;> simp [RespInvPart.allReply] at hp
+      | phase => exact Nat.le_refl _) (by
+      intro f htf; cases f <;> simp [RespInvFld.Touched, RespInvFld.reads, RespInvPart.allReply] at htf
+      · exact g4
+      · exact ⟨_, hpush (branch_cont hcf1), allFrom_add hf3 hfx (by simp [rank]), open_add _ ho3⟩)
   split at h
   · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
@@ -783,10 +787,11 @@ theorem follow_from_zones (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
   obtain ⟨sec, -, h⟩ := bind_eq_ok h
   obtain ⟨turns, -, h⟩ := bind_eq_ok h
   have I0 : Inv MI config (dataOf MI s).held .Answer s rp :=
-    {
-      good := hg,
-      data := rfl,
-      rows := ⟨Secs.empty, hb, ⟨fun x hx => by simp [Secs.all, Secs.empty] at hx, fun x hx => by simp [Secs.empty] at hx⟩, ⟨rfl, rfl, rfl⟩⟩ }
+    Inv.ofFields fun f => by
+      cases f with
+      | good => exact hg
+      | data => rfl
+      | rows => exact ⟨Secs.empty, hb, ⟨fun x hx => by simp [Secs.all, Secs.empty] at hx, fun x hx => by simp [Secs.empty] at hx⟩, ⟨rfl, rfl, rfl⟩⟩
   have _hs1 := follow_loop_inv MI hlaw ask turns _ s rp 0#usize rp.qname_len true 0#usize _ s' rp'
     le_rfl I0 hq h rfl
   have g := _hs1.good; have d := _hs1.data; obtain ⟨L, hb', hf, -⟩ := _hs1.rows

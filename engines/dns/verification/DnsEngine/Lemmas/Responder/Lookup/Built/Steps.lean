@@ -646,34 +646,35 @@ theorem inv_restage {MI : responder.Memory M Z R B O S X} (hlaw : DnsResponderAr
     Inv MI config held ph { s with arenas := { s.arenas with stage := t } } { rp with staged := i } := by
   have _hs4 := hI; have hg := _hs4.good; have hd := _hs4.data; obtain ⟨L, hb, hf, ho⟩ := _hs4.rows
   obtain ⟨hg', hd'⟩ := keeps_good MI hm.keeps hg
-  refine {
-    good := hg',
-    data := (by rw [hd', hd]),
-    rows := ⟨L, ?_, hf, ho⟩ }
-  obtain ⟨st, rows, _hba⟩ := hb
-  have hst := _hba.stage_ref; have hrows := _hba.sections_ref; have hstg := _hba.staged_le; have hA := _hba.answers_len
-  have hN := _hba.authorities_len; have hG := _hba.glue_len; have hE := _hba.extra_len; have hcnt := _hba.sections_fit
-  have fA := _hba.answers_flat; have fN := _hba.authorities_flat; have fG := _hba.glue_flat; have fE := _hba.extra_flat
-  obtain ⟨st', hst', hl, htk⟩ := hm.keeps.stage hst
-  have hi := hm.staged
-  have hp : st.val.take rp.staged.val <+: st'.val.take i.val := by
-    rw [← htk]
-    have : st'.val.take rp.staged.val = (st'.val.take i.val).take rp.staged.val := by
-      rw [List.take_take, Nat.min_eq_left (by simpa using hi)]
-    rw [this]; exact List.take_prefix _ _
-  exact ⟨st', rows, {
-      stage_ref := hst',
-      sections_ref := hrows,
-      staged_le := (by rw [hl]; exact hle st hst),
-      answers_len := hA,
-      authorities_len := hN,
-      glue_len := hG,
-      extra_len := hE,
-      sections_fit := hcnt,
-      answers_flat := forall₂_prefix hp fA,
-      authorities_flat := forall₂_prefix hp fN,
-      glue_flat := forall₂_prefix hp fG,
-      extra_flat := forall₂_prefix hp fE }⟩
+  have hb' : Built MI { s with arenas := { s.arenas with stage := t } } { rp with staged := i } L := by
+    obtain ⟨st, rows, _hba⟩ := hb
+    have hst := _hba.stage_ref; have hrows := _hba.sections_ref; have hstg := _hba.staged_le; have hA := _hba.answers_len
+    have hN := _hba.authorities_len; have hG := _hba.glue_len; have hE := _hba.extra_len; have hcnt := _hba.sections_fit
+    have fA := _hba.answers_flat; have fN := _hba.authorities_flat; have fG := _hba.glue_flat; have fE := _hba.extra_flat
+    obtain ⟨st', hst', hl, htk⟩ := hm.keeps.stage hst
+    have hi := hm.staged
+    have hp : st.val.take rp.staged.val <+: st'.val.take i.val := by
+      rw [← htk]
+      have : st'.val.take rp.staged.val = (st'.val.take i.val).take rp.staged.val := by
+        rw [List.take_take, Nat.min_eq_left (by simpa using hi)]
+      rw [this]; exact List.take_prefix _ _
+    exact ⟨st', rows, {
+        stage_ref := hst',
+        sections_ref := hrows,
+        staged_le := (by rw [hl]; exact hle st hst),
+        answers_len := hA,
+        authorities_len := hN,
+        glue_len := hG,
+        extra_len := hE,
+        sections_fit := hcnt,
+        answers_flat := forall₂_prefix hp fA,
+        authorities_flat := forall₂_prefix hp fN,
+        glue_flat := forall₂_prefix hp fG,
+        extra_flat := forall₂_prefix hp fE }⟩
+  exact Inv.frame hI [.server .stage, .reply .staged] (by resp_inv_same) (by
+    intro f htf; cases f <;> simp [RespInvFld.Touched, RespInvFld.reads] at htf
+    · exact hg'
+    · exact ⟨L, hb', hf, ho⟩)
 
 /-- `stage_again` rewrites only the stage, and only how many octets are
 staged. -/

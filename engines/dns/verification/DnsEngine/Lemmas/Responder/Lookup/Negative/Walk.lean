@@ -442,13 +442,10 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
         · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, rfl, rfl⟩ := h
           refine ⟨fun _ => ?_, fun a l hal => (by cases hal)⟩
-          have _hs19 := hn1 (branch_cont hcf); have g1 := _hs19.good; have d1 := _hs19.data
+          have _hs19 := hn1 (branch_cont hcf)
           obtain ⟨L1, hb1, hf1, _hr20⟩ := _hs19.rows; obtain ⟨ho1, ha1⟩ := _hr20
           obtain ⟨e1, e2, -⟩ := hs1
-          refine ⟨L1, hb1, {
-            good := g1,
-            data := d1,
-            rows := ⟨L1, hb1, hf1, ho1⟩ }, ⟨by rw [e1, hrc], by rw [e2, haa], by rw [ha1]; exact hwa.keeps hm1.keeps, ⟨fun j y hy => ?_, fun h5 h255 j y hy => ?_⟩⟩⟩
+          refine ⟨L1, hb1, _hs19.toInv, ⟨by rw [e1, hrc], by rw [e2, haa], by rw [ha1]; exact hwa.keeps hm1.keeps, ⟨fun j y hy => ?_, fun h5 h255 j y hy => ?_⟩⟩⟩
           · rw [ha1]; exact hdone j (hend j y (hy.keeps' hm1.keeps)) y (hy.keeps' hm1.keeps)
           · exact hnone rfl h5 h255 j (hend j y (hy.keeps' hm1.keeps)) y (hy.keeps' hm1.keeps)
         · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h
@@ -732,13 +729,10 @@ theorem wildcard_loop_spec (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
           · rw [ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
             obtain ⟨rfl, rfl, rfl⟩ := h
             refine ⟨fun _ => ?_, fun a l hal => (by cases hal)⟩
-            have _hs3 := hn1 (branch_cont hcf); have g1 := _hs3.good; have d1 := _hs3.data
+            have _hs3 := hn1 (branch_cont hcf)
             obtain ⟨L1, hb1, hf1, _hr4⟩ := _hs3.rows; obtain ⟨ho1, ha1⟩ := _hr4
             obtain ⟨e1, e2, -⟩ := hs1
-            refine ⟨L1, hb1, {
-              good := g1,
-              data := d1,
-              rows := ⟨L1, hb1, hf1, ho1⟩ }, ⟨by rw [e1, hrc], by rw [e2, haa], by rw [ha1]; exact hwa.keeps hm1.keeps, ⟨fun j y hy => ?_, fun h5 h255 j y hy => ?_⟩⟩⟩
+            refine ⟨L1, hb1, _hs3.toInv, ⟨by rw [e1, hrc], by rw [e2, haa], by rw [ha1]; exact hwa.keeps hm1.keeps, ⟨fun j y hy => ?_, fun h5 h255 j y hy => ?_⟩⟩⟩
             · rw [ha1]; exact hdone j (hend j y (hy.keeps' hm1.keeps)) y (hy.keeps' hm1.keeps)
             · exact hnone rfl h5 h255 j (hend j y (hy.keeps' hm1.keeps)) y (hy.keeps' hm1.keeps)
           · obtain ⟨r2, hr2, h⟩ := bind_eq_ok h

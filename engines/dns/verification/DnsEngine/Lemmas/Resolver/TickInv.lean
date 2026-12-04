@@ -173,13 +173,8 @@ theorem send_inv {cfg : Config P X} {d : List (U16 × U16)}
       h.row slot p2 hrow2 rfl rfl rfl rfl
     have hs1 := touch_inv _ route hinv0 s1 htouch
     have hs1' : Inv cfg d { s1 with draw := none } :=
-      {
-        config := hs1.config,
-        cfgOk := hs1.cfgOk,
-        queue := hs1.queue,
-        rows := hs1.rows,
-        draw := (fun _ _ h => by cases h),
-        dims := hs1.dims }
+      Inv.frame hs1 [.dns .draw] (by inv_same)
+        (by intro f hf; cases f <;> simp [InvFld.Touched, InvFld.reads] at hf; intro _ _ hd; cases hd)
     obtain ⟨hqn, hqt⟩ := question_ok _ i1 hs1' question hq
     refine enqueue_inv _ _ hs1' ?_ s' h'
     refine { name_ok := hqn, not_axfr := hqt, opt_le := ?_, drawn := hdraw, udp_route := hudp }
@@ -534,13 +529,8 @@ theorem service_udp_inv {cfg : Config P X} {d : List (U16 × U16)}
       obtain ⟨o, ho, h'⟩ := h'
       split at h'
       · rw [ok_eq_ok] at h'; subst h'
-        exact {
-          config := h.config,
-          cfgOk := h.cfgOk,
-          queue := h.queue,
-          rows := h.rows,
-          draw := (fun _ _ h => by cases h),
-          dims := h.dims }
+        exact Inv.frame h [.dns .draw] (by inv_same)
+          (by intro f hf; cases f <;> simp [InvFld.Touched, InvFld.reads] at hf; intro _ _ hd; cases hd)
       · rename_i pr2
         obtain ⟨srv, route⟩ := pr2
         ok_simp h'
@@ -598,13 +588,8 @@ theorem service_tcp_inv {cfg : Config P X} {d : List (U16 × U16)}
       obtain ⟨o, ho, h'⟩ := h'
       split at h'
       · rw [ok_eq_ok] at h'; subst h'
-        exact {
-          config := h.config,
-          cfgOk := h.cfgOk,
-          queue := h.queue,
-          rows := h.rows,
-          draw := (fun _ _ h => by cases h),
-          dims := h.dims }
+        exact Inv.frame h [.dns .draw] (by inv_same)
+          (by intro f hf; cases f <;> simp [InvFld.Touched, InvFld.reads] at hf; intro _ _ hd; cases hd)
       · rename_i pr2
         obtain ⟨srv, key⟩ := pr2
         ok_simp h'

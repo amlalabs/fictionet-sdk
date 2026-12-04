@@ -179,20 +179,23 @@ theorem new_inv (cfg : Config P X) (s0 : Dns L S A C Q P X)
     unfold slots.Slots.new at hsl
     ok_simp hsl
     obtain ⟨a1, -, rfl⟩ := hsl
-    refine {
-      config := rfl,
-      cfgOk := {
-      receive := h512,
-      excluded := hxc,
-      sources := hsc_le,
-      unicast := huc,
-      own := tables_valid_own cfg htv hsc_le huc },
-      queue := ⟨[], hh, by simp⟩,
-      rows := (fun i hi => ?_),
-      draw := (fun _ _ h => (by cases h)),
-      dims := hdims }
-    simp only [Array.repeat_val, List.getElem_replicate]
-    exact empty_row cfg p hp
+    refine Inv.ofFields fun f => ?_
+    cases f with
+    | config => rfl
+    | cfgOk =>
+      exact {
+        receive := h512,
+        excluded := hxc,
+        sources := hsc_le,
+        unicast := huc,
+        own := tables_valid_own cfg htv hsc_le huc }
+    | queue => exact ⟨[], hh, by simp⟩
+    | rows =>
+      intro i hi
+      simp only [Array.repeat_val, List.getElem_replicate]
+      exact empty_row cfg p hp
+    | draw => intro _ _ hd; cases hd
+    | dims => exact hdims
 
 /-! ## Runs and what they show -/
 

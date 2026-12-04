@@ -625,8 +625,16 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
   have hls := hlaw.stage; have hlx := hlaw.sections
   obtain ⟨st, hst, hst1, hstm⟩ := hstage
   obtain ⟨rows, hrows, hrows1⟩ := hsect
-  simp only [responder.write.Reply.empty, ok.injEq] at hr0
-  subst hr0
+  have hr0_aa : r0.aa = false := by simp only [responder.write.Reply.empty, ok.injEq] at hr0; subst hr0; rfl
+  have hr0_echo : r0.echo = false := by simp only [responder.write.Reply.empty, ok.injEq] at hr0; subst hr0; rfl
+  have hr0_qn : r0.qname_len = 0#usize := by simp only [responder.write.Reply.empty, ok.injEq] at hr0; subst hr0; rfl
+  have hr0_ans : r0.answers = 0#usize := by simp only [responder.write.Reply.empty, ok.injEq] at hr0; subst hr0; rfl
+  have hr0_auth : r0.authorities = 0#usize := by simp only [responder.write.Reply.empty, ok.injEq] at hr0; subst hr0; rfl
+  have hr0_opt : r0.opt = b := by simp only [responder.write.Reply.empty, ok.injEq] at hr0; subst hr0; rfl
+  have hr0_glue : r0.glue = 0#usize := by simp only [responder.write.Reply.empty, ok.injEq] at hr0; subst hr0; rfl
+  have hr0_extra : r0.extra = 0#usize := by simp only [responder.write.Reply.empty, ok.injEq] at hr0; subst hr0; rfl
+  have hr0_blocked : r0.blocked = false := by simp only [responder.write.Reply.empty, ok.injEq] at hr0; subst hr0; rfl
+  have hr0_staged : r0.staged = 0#usize := by simp only [responder.write.Reply.empty, ok.injEq] at hr0; subst hr0; rfl
   obtain ⟨room, hroom, hroom512⟩ := limit_ge on Q self.config.udp_payload
   have hyx : Dns.Rcode.yxDomain = 6 := rfl
   have hbv : Dns.Rcode.badVers = 16 := rfl
@@ -646,16 +654,15 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
     have hlen : (Dns.Encode.message (headerOnly Q.id.val (flagWord Q.flags.val rcode.val)
         (addsOf none))).length = 12 := by
       simp [Dns.Encode.message, Dns.Encode.header, headerOnly, addsOf, Dns.Wire.length_beBytes]
-    obtain ⟨n, sc', out', _hr2⟩ := emit_spec MI self Q
-      { rcode := rcode, aa := false, echo := false, qname_len := 0#usize, qtype := 0#u16,
-        qclass := 0#u16, answers := 0#usize, authorities := 0#usize, opt := false, glue := 0#usize,
-        extra := 0#usize, blocked := false, staged := 0#usize }
-      0#usize out st rows (Slice.new Std.U8) (addsOf none) rfl rfl rfl rfl hst (by simp) hstm hrows
-      (by simp) (by simp) (by simp [addsOf]) ⟨hfits, hsend⟩ (by rw [hlen]; omega) hout'
+    obtain ⟨n, sc', out', _hr2⟩ := emit_spec MI self Q { r0 with rcode := rcode }
+      0#usize out st rows (Slice.new Std.U8) (addsOf none) hr0_echo hr0_ans hr0_auth hr0_aa hst
+      (by simp [hr0_staged]) hstm hrows (by simp) (by simp [hr0_staged]) (by simp [addsOf])
+      ⟨hfits, hsend⟩ (by rw [hlen]; omega) hout'
     obtain ⟨he, hn, htake, hol⟩ := _hr2
     refine ⟨n, _, out', ⟨?_, headerOnly Q.id.val (flagWord Q.flags.val rcode.val) (addsOf none), ?_, ⟨hrcv, hqr, hid, ⟨hop, haa, htc, ⟨hra, hrd, rfl, ⟨rfl, rfl, by simpa using hopt, ⟨hsend, hol, ⟨none, rfl, hn, ⟨htake, hfits, fun o h => by cases h⟩⟩, ⟨self.arenas.stage, self.arenas.sections, sc', ⟨rfl, fun st h => ⟨st, h, rfl⟩, fun rs h => ⟨rs, h, rfl⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
     · have hle : (12#usize : Std.Usize) ≤ room := by scalar_tac
       unfold responder.write.Server.finish
+      simp only [hr0_echo, hr0_ans, hr0_auth, hr0_opt, hr0_glue, hr0_extra] at he ⊢
       simp only [Bool.false_eq_true, ↓reduceIte, hroom, bind_ok, responder.write.Server.head_size,
         responder.write.Reply.records, responder.write.Reply.additional, h00,
         section_size_zero, h120, hle, he, lift]
@@ -663,10 +670,8 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
       exact Dns.Wire.decode_message false hfits
   | true =>
     -- OPT: staged, put at row 0, then the header and OPT.
-    obtain ⟨_hso⟩ := stage_opt_spec MI self Q
-      { rcode := rcode, aa := false, echo := false, qname_len := 0#usize, qtype := 0#u16,
-        qclass := 0#u16, answers := 0#usize, authorities := 0#usize, opt := true, glue := 0#usize,
-        extra := 0#usize, blocked := false, staged := 0#usize } st hls hst hst1 rfl rfl hrc16
+    obtain ⟨_hso⟩ := stage_opt_spec MI self Q { r0 with rcode := rcode }
+      st hls hst hst1 hr0_staged hr0_blocked hrc16
     let t := _hso.stage; let st1 := _hso.st1; let d := _hso.dnssec_ok; let ttl := _hso.ttl
     have hso := _hso.ok_eq; have httl := _hso.ttl_val; have hdo := _hso.do_eq
     have hst1' := _hso.stage_ref; have hl1 := _hso.len_eq; have hv1 := _hso.val_eq
@@ -711,19 +716,15 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
       · simp [optRecord, o, Dns.decodeOptions]
     have hsec := section_size_opt MI
       { self with arenas := { self.arenas with stage := t, sections := t2 } }
-      { rcode := rcode, aa := false, echo := false, qname_len := 0#usize, qtype := 0#u16,
-        qclass := 0#u16, answers := 0#usize, authorities := 0#usize, opt := true, glue := 0#usize,
-        extra := 0#usize, blocked := false, staged := 1#usize }
+      { r0 with rcode := rcode, staged := 1#usize }
       (rows.set 0#usize (optRecord self.config.udp_payload ttl)) (optRecord self.config.udp_payload ttl)
       hrows2 (by simp [Slice.length] at hrows1 ⊢; omega)
       (by simp) rfl rfl
     obtain ⟨n, sc', out', _hr1⟩ := emit_spec MI
       { self with arenas := { self.arenas with stage := t, sections := t2 } } Q
-      { rcode := rcode, aa := false, echo := false, qname_len := 0#usize, qtype := 0#u16,
-        qclass := 0#u16, answers := 0#usize, authorities := 0#usize, opt := true, glue := 0#usize,
-        extra := 0#usize, blocked := false, staged := 1#usize }
+      { r0 with rcode := rcode, staged := 1#usize }
       1#usize out st1 (rows.set 0#usize (optRecord self.config.udp_payload ttl)) bytes (addsOf (some o))
-      rfl rfl rfl rfl hst1' (by rw [hl1]; simpa using hst1) (by rw [hl1]; exact hstm) hrows2 (by simp [Slice.length] at hrows1 ⊢; omega)
+      hr0_echo hr0_ans hr0_auth hr0_aa hst1' (by rw [hl1]; simpa using hst1) (by rw [hl1]; exact hstm) hrows2 (by simp [Slice.length] at hrows1 ⊢; omega)
       (by simp [bytes, hbytes0])
       (by simp only [show (1#usize : Std.Usize).val = 1 from rfl]; rw [hrow0]
           exact List.Forall₂.cons hamean List.Forall₂.nil)
@@ -734,9 +735,11 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
     · have hle : (23#usize : Std.Usize) ≤ room := by scalar_tac
       have hnl : ¬ room.val < 23 := by omega
       unfold responder.write.Server.finish
+      simp only [hr0_echo, hr0_ans, hr0_auth, hr0_opt, hr0_glue, hr0_extra] at hso hsec he ⊢
       simp only [↓reduceIte, h00, bind_ok, hso]
-      simp [t, ttl, h00, hput, hroom, responder.write.Server.head_size, responder.write.Reply.records,
-        responder.write.Reply.additional, h01, h10, hsec, h1211, hle, hnl, he, lift]
+      simp [t, ttl, h00, hput, hroom, responder.write.Server.head_size,
+        responder.write.Reply.records, responder.write.Reply.additional, h01, h10, hsec, h1211, hle,
+        hnl, he, lift]
     · rw [htake]
       exact Dns.Wire.decode_message false hfits
 

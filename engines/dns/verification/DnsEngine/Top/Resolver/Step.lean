@@ -21,16 +21,11 @@ theorem entropy_inv {cfg : Config P X} {d : List (U16 × U16)}
   unfold Dns.entropy at h'
   split at h'
   · rw [ok_eq_ok] at h'; subst h'
-    have h2 := inv_mono hm h
-    refine {
-      config := h2.config,
-      cfgOk := h2.cfgOk,
-      queue := h2.queue,
-      rows := h2.rows,
-      draw := (fun i p hd => ?_),
-      dims := h2.dims }
-    simp only [Option.some.injEq] at hd
-    rw [hd]; exact List.mem_append_right _ (List.mem_singleton_self _)
+    refine Inv.frame h [.dns .draw] (by inv_same) (by
+      intro f hf; cases f <;> simp [InvFld.Touched, InvFld.reads] at hf
+      intro i p hd
+      simp only [Option.some.injEq] at hd
+      rw [hd]; exact List.mem_append_right _ (List.mem_singleton_self _))
   · rw [ok_eq_ok] at h'; subst h'; exact inv_mono hm h
 
 theorem outOk_of_queued {cfg : Config P X} {d : List (U16 × U16)} (x : Queued)
