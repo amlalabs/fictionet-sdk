@@ -609,6 +609,7 @@ theorem wake_far_facts
         simp [howed0]
       simp only [lift, bind_ok, how_f, Bool.false_eq_true, ↓reduceIte, hdm_b] at hwake
       obtain ⟨w1, hw1, hspec⟩ := earliest_deferred_spec mem laws.rows s' count hcnt' hplan_all
+        _ ((owedLaw laws).as_ref s'.owed)
       rw [hw1] at hwake; obtain rfl := ok_inj hwake
       rcases hspec with h0 | ⟨hclk_eq, hnohot, m, hnd, hwm, _⟩
       · have h0eq : seq.FAR.val = (0#u64).val := congrArg UScalar.val h0
@@ -630,11 +631,11 @@ theorem wake_far_facts
             (by rw [far_val]; decide))
           rw [hfar1, bind_ok] at hw1
           obtain ⟨floor, _, hw1⟩ := bind_ok_inv hw1
-          rw [hcnt', bind_ok] at hw1
-          change dwalk mem s' far1 ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) floor count seq.FAR 0#usize =
+          rw [(owedLaw laws).as_ref s'.owed, bind_ok, hcnt', bind_ok] at hw1
+          change dwalk mem s' far1 ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) floor (decide (s'.owed_len < Slice.len ((owedLaw laws).view s'.owed))) count seq.FAR 0#usize =
             ok seq.FAR at hw1
           rcases earliest_deferred_loop_spec mem laws.rows s' far1
-              ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) floor count.val count 0#usize seq.FAR
+              ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) floor (decide (s'.owed_len < Slice.len ((owedLaw laws).view s'.owed))) count.val count 0#usize seq.FAR
               (by simp) (fun j' r' _ hj' hr' => hplan_all j' r' hj' hr') with ⟨_, h0⟩ | ⟨_, m0, _, _, hend⟩
           · rw [h0] at hw1
             have h0eq : (0#u64).val = seq.FAR.val := congrArg UScalar.val (ok_inj hw1)
@@ -664,7 +665,10 @@ theorem wake_far_facts
           have hle2 : row.incarnation.timers.wake.val ≤ seq.FAR.val := by rw [far_val]; scalar_tac
           exact UScalar.eq_of_val_eq (by omega)
         · intro p hp hhot
-          exact hnohot ⟨j, row, p, Nat.zero_le _, hj, hr, hnd_row, hp, hhot⟩
+          have q := prepare_none_quiet mem now hRel hprep j row ⟨count, hcnt', hj, hr⟩ hnd_row
+          have howes := hhot.1
+          rw [q.1] at howes
+          exact Bool.false_ne_true howes
   refine ⟨howed0, fun i row hslot => ?_⟩
   obtain ⟨n, hn, hilt, hrow⟩ := hslot
   rw [hcnt'] at hn; obtain rfl := ok_inj hn

@@ -131,7 +131,8 @@ def Tcp.earliest_deferred_loop
   (a : Array Std.U8 32#usize) (i3 : Std.Usize) (p : Prepared)
   (b : output.Built) (b1 : Bool) (b2 : Bool) (i4 : Std.U8) (i5 : Std.U64)
   (i6 : Std.U64) (p1 : (Std.U32 × Std.U32)) (has_deferred_rows : Bool)
-  (floor : Std.U64) (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize) :
+  (floor : Std.U64) (ring_free : Bool) (count : Std.Usize) (wake : Std.U64)
+  («at» : Std.Usize) :
   Result Std.U64
   := do
   if «at» < count
@@ -142,7 +143,7 @@ def Tcp.earliest_deferred_loop
     | none =>
       let at1 ← «at» + 1#usize
       Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a i3 p b b1 b2
-        i4 i5 i6 p1 has_deferred_rows floor count wake at1
+        i4 i5 i6 p1 has_deferred_rows floor ring_free count wake at1
     | some row =>
       if has_deferred_rows
       then
@@ -161,7 +162,7 @@ def Tcp.earliest_deferred_loop
                         else ok wake
           let at1 ← «at» + 1#usize
           Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a i3 p b b1
-            b2 i4 i5 i6 p1 has_deferred_rows floor count wake1 at1
+            b2 i4 i5 i6 p1 has_deferred_rows floor ring_free count wake1 at1
         else
           if row.owes
           then
@@ -181,7 +182,7 @@ def Tcp.earliest_deferred_loop
               | output.Planned.Segment _ => ok false
               | output.Planned.Held => ok false
               | output.Planned.Nothing => ok true
-            if b3 || (¬ b4)
+            if (b3 && ring_free) || (¬ b4)
             then ok 0#u64
             else
               let wake1 ←
@@ -190,7 +191,8 @@ def Tcp.earliest_deferred_loop
                 else ok wake
               let at1 ← «at» + 1#usize
               Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a i3 p b
-                b1 b2 i4 i5 i6 p1 has_deferred_rows floor count wake1 at1
+                b1 b2 i4 i5 i6 p1 has_deferred_rows floor ring_free count wake1
+                at1
           else
             let wake1 ←
               if row.incarnation.timers.wake < wake
@@ -198,7 +200,8 @@ def Tcp.earliest_deferred_loop
               else ok wake
             let at1 ← «at» + 1#usize
             Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a i3 p b
-              b1 b2 i4 i5 i6 p1 has_deferred_rows floor count wake1 at1
+              b1 b2 i4 i5 i6 p1 has_deferred_rows floor ring_free count wake1
+              at1
       else
         if row.owes
         then
@@ -218,7 +221,7 @@ def Tcp.earliest_deferred_loop
             | output.Planned.Segment _ => ok false
             | output.Planned.Held => ok false
             | output.Planned.Nothing => ok true
-          if b3 || (¬ b4)
+          if (b3 && ring_free) || (¬ b4)
           then ok 0#u64
           else
             let wake1 ←
@@ -227,7 +230,8 @@ def Tcp.earliest_deferred_loop
               else ok wake
             let at1 ← «at» + 1#usize
             Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a i3 p b
-              b1 b2 i4 i5 i6 p1 has_deferred_rows floor count wake1 at1
+              b1 b2 i4 i5 i6 p1 has_deferred_rows floor ring_free count wake1
+              at1
         else
           let wake1 ←
             if row.incarnation.timers.wake < wake
@@ -235,7 +239,7 @@ def Tcp.earliest_deferred_loop
             else ok wake
           let at1 ← «at» + 1#usize
           Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a i3 p b b1
-            b2 i4 i5 i6 p1 has_deferred_rows floor count wake1 at1
+            b2 i4 i5 i6 p1 has_deferred_rows floor ring_free count wake1 at1
   else
     if (i2 > 0#usize) && (wake = seq.FAR)
     then ok i
@@ -281,13 +285,16 @@ def Tcp.earliest_deferred
       if self.deferred_at < i1
       then self.deferred_at + 1#u64
       else ok i1
+    let s ←
+      memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
+    let i2 := Slice.len s
     let count ←
       memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
     Tcp.earliest_deferred_loop memoryMemoryInst i1 self.rows self.owed
       self.owed_start self.owed_len self.key self.turn self.prepared 
       self.built self.reports_owed self.advice_owed self.deferred_mask
-      self.deferred_at self.clock self.link_mtu (i != 0#u8) floor count 
-      seq.FAR 0#usize
+      self.deferred_at self.clock self.link_mtu (i != 0#u8) floor
+      (self.owed_len < i2) count seq.FAR 0#usize
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::earliest]: loop 0:
     Source: 'layers/tcp/src/lib.rs'

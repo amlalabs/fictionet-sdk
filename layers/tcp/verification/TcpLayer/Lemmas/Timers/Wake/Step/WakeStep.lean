@@ -78,6 +78,7 @@ theorem wake_step {mem : memory.Memory M Bf Rn Rw Ow}
     · -- Deferred path: `Tcp.earliest_deferred`
       simp only [hdef, ↓reduceIte]
       obtain ⟨w, hw, hw_spec⟩ := earliest_deferred_spec mem laws.rows s count hcnt hplan_all
+        _ ((owedLaw laws).as_ref s.owed)
       refine ⟨w, hw, fun hrec t hnot => ?_⟩
       have hlt_clk : s.clock.val < t := by
         by_contra hle

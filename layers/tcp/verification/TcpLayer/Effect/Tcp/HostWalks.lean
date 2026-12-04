@@ -24,9 +24,9 @@ abbrev walk (s : Tcp M Bf Rn Rw Ow) (count : Usize) (wake : U64) (at_ : Usize) :
 
 /-- The row walk of `Tcp::earliest_deferred` over the host `s`'s rows. -/
 abbrev dwalk (s : Tcp M Bf Rn Rw Ow) (far1 : U64) (hasDef : Bool)
-    (floor : U64) (count : Usize) (wake : U64) (at_ : Usize) : Result U64 :=
+    (floor : U64) (ringFree : Bool) (count : Usize) (wake : U64) (at_ : Usize) : Result U64 :=
   Tcp.earliest_deferred_loop mem far1 s.rows s.owed s.owed_start s.owed_len s.key
     s.turn s.prepared s.built s.reports_owed s.advice_owed s.deferred_mask s.deferred_at s.clock
-    s.link_mtu hasDef floor count wake at_
+    s.link_mtu hasDef floor ringFree count wake at_
 
 end TcpLayerHostWalks

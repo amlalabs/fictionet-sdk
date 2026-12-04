@@ -467,6 +467,7 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
       simp only [lift, bind_ok, how_f, Bool.false_eq_true, ↓reduceIte, hdm_b] at hwake
       obtain ⟨w1, hw1, hspec⟩ := earliest_deferred_spec mem laws.rows s' count hcnt'
         (fun j row hj hr => hplan_s' j row ⟨count, hcnt', hj, hr⟩)
+        _ ((owedLaw laws).as_ref s'.owed)
       rw [hw1] at hwake; obtain rfl := ok_inj hwake
       obtain ⟨hclk'_eq, hda'_eq⟩ := hdef_clk' hdm
       rcases hspec with rfl | ⟨_, _, m, _, _, hgt_at⟩
@@ -480,20 +481,20 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
         have hfar1v' : far1.val = seq.FAR.val - 1 := by simp at hfar1v; exact hfar1v.1
         rw [hfar1, bind_ok] at hw1
         obtain ⟨floor, hfloor, hw1⟩ := bind_ok_inv hw1
-        rw [hcnt', bind_ok] at hw1
+        rw [(owedLaw laws).as_ref s'.owed, bind_ok, hcnt', bind_ok] at hw1
         have hfl_eq : floor.val = s'.deferred_at.val + 1 := by
           have hlt : s'.deferred_at.val < far1.val := by rw [hda'_eq]; omega
           have hlt' : s'.deferred_at < far1 := hlt
           simp only [hlt', ↓reduceIte] at hfloor
           exact add_ok s'.deferred_at 1#u64 floor hfloor
         have hloop := TcpLayerTopTimersWakeStep.earliest_deferred_loop_spec mem laws.rows s' far1
-          ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) floor count.val count 0#usize seq.FAR
+          ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) floor (decide (s'.owed_len < Slice.len ((owedLaw laws).view s'.owed))) count.val count 0#usize seq.FAR
           (by simp) (fun j row _ hj hr => hplan_s' j row ⟨count, hcnt', hj, hr⟩)
         rcases hloop with ⟨hhot, _⟩ | ⟨_, m0, _, hm_fl, hend⟩
         · obtain ⟨j, row, p, _, hj, hr, hnd, hp, hhot'⟩ := hhot
-          exact (hquiet j row p ⟨count, hcnt', hj, hr⟩ hnd hp).1 hhot'
+          exact (hquiet j row p ⟨count, hcnt', hj, hr⟩ hnd hp).1 hhot'.hot
         · change TcpLayerHostWalks.dwalk mem s' far1
-            ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) floor count seq.FAR 0#usize = ok 0#u64 at hw1
+            ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) floor (decide (s'.owed_len < Slice.len ((owedLaw laws).view s'.owed))) count seq.FAR 0#usize = ok 0#u64 at hw1
           rw [hend] at hw1
           have hm0_pos : 0 < m0.val := by
             have := hm_fl (by rw [hfl_eq, hda'_eq]; omega) (by rw [hfl_eq, hda'_eq]; omega)

@@ -1465,7 +1465,7 @@ theorem tcp_meets_rfc {Secret : Type}
             unfold DEFERRED_OWED; decide
           have hne0 : (DEFERRED_OWED != 0#u8) = true := by unfold DEFERRED_OWED; decide
           have hne0' : ¬ (DEFERRED_OWED = 0#u8) := by unfold DEFERRED_OWED; decide
-          obtain ⟨w, hw_ed⟩ := earliest_deferred_closed hRows' s n hcl hpos hdmo
+          obtain ⟨w, hw_ed⟩ := earliest_deferred_closed hRows' s n hcl hpos hdmo _ (lw.as_ref s.owed)
           have hw : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok w := by
             unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake Tcp.earliest
             simp only [hdmo, hmoo, hne0, hne0', decide_false, lift, bind_ok, Bool.and_false,

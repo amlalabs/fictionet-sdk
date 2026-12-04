@@ -437,11 +437,11 @@ theorem choose_rows_cold_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
 
 private theorem earliest_deferred_loop_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (fm1 : U64) (s : Tcp M Bf Rn Rw Ow) (floor : U64) (n : Usize)
+    (fm1 : U64) (s : Tcp M Bf Rn Rw Ow) (floor : U64) (rf : Bool) (n : Usize)
     (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows)
     (hpos : s.owed_len > 0#usize) :
     ∀ (k : Nat) (at' : Usize), n.val - at'.val ≤ k →
-      TcpLayerHostWalks.dwalk mem s fm1 false floor n seq.FAR at' = ok fm1
+      TcpLayerHostWalks.dwalk mem s fm1 false floor rf n seq.FAR at' = ok fm1
   | 0, at', hk => by
     unfold Tcp.earliest_deferred_loop
     have hge : ¬ at' < n := fun h => by have : at'.val < n.val := h; omega
@@ -459,13 +459,13 @@ private theorem earliest_deferred_loop_closed {mem : memory.Memory M Bf Rn Rw Ow
       | none =>
         dsimp only
         rw [hat1, bind_ok]
-        exact earliest_deferred_loop_closed hRows fm1 s floor n hcl hpos k at1
+        exact earliest_deferred_loop_closed hRows fm1 s floor rf n hcl hpos k at1
           (by simp at hat1v; omega)
       | some row =>
         dsimp only
         obtain ⟨-, howes, hwake⟩ := hcl.2 at' row hat ho
         simp only [Bool.false_eq_true, ↓reduceIte, howes, hwake, lt_irrefl, bind_ok, hat1]
-        exact earliest_deferred_loop_closed hRows fm1 s floor n hcl hpos k at1
+        exact earliest_deferred_loop_closed hRows fm1 s floor rf n hcl hpos k at1
           (by simp at hat1v; omega)
     · simp only [hlt, ↓reduceIte, hpos, decide_true, Bool.true_and]
 
@@ -474,7 +474,8 @@ theorem earliest_deferred_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (s : Tcp M Bf Rn Rw Ow) (n : Usize)
     (hcl : ClosedRows mem.fictionet_corelayerRowsSelf_RowsConnInst n s.rows)
     (hpos : s.owed_len > 0#usize)
-    (hdm : s.deferred_mask = DEFERRED_OWED) :
+    (hdm : s.deferred_mask = DEFERRED_OWED)
+    (sl : Slice Owed) (hsl : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok sl) :
     ∃ w, Tcp.earliest_deferred mem s = ok w := by
   unfold Tcp.earliest_deferred
   have hmor : (DEFERRED_OWED &&& DEFERRED_ROWS) = 0#u8 := by
@@ -496,8 +497,8 @@ theorem earliest_deferred_closed {mem : memory.Memory M Bf Rn Rw Ow}
   by_cases hclk : s.clock = s.deferred_at
   · refine ⟨fm1, ?_⟩
     have hbne : (s.clock != s.deferred_at) = false := by simp [hclk]
-    simp only [hdm, hmor, lift, bind_ok, hfm1, hfl, hcl.1, bne_self_eq_false, hbne, Bool.false_eq_true, ↓reduceIte]
-    have heq := earliest_deferred_loop_closed hRows fm1 s fl n hcl hpos n.val 0#usize (by simp)
+    simp only [hdm, hmor, lift, bind_ok, hfm1, hfl, hsl, hcl.1, bne_self_eq_false, hbne, Bool.false_eq_true, ↓reduceIte]
+    have heq := earliest_deferred_loop_closed hRows fm1 s fl (s.owed_len < Slice.len sl) n hcl hpos n.val 0#usize (by simp)
     simpa [hdm, TcpLayerHostWalks.dwalk] using heq
   · refine ⟨0#u64, ?_⟩
     have hbne : (s.clock != s.deferred_at) = true := by simp [hclk]

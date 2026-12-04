@@ -1837,6 +1837,7 @@ impl<M: Memory> Tcp<M> {
         } else {
             FAR - 1
         };
+        let ring_free = self.owed_len < self.owed.as_ref().len();
         let count = self.rows.count();
         let mut wake = FAR;
         let mut at = 0;
@@ -1856,8 +1857,11 @@ impl<M: Memory> Tcp<M> {
                         wake = w;
                     }
                 } else {
+                    // A reset the row owes goes only into a free place of the
+                    // owed ring (`offer_reset`); with the ring full behind its
+                    // deferred head, it waits for the head, as deferred work.
                     if row.owes
-                        && (matches!(row.reset, Reset::Owed { .. })
+                        && ((matches!(row.reset, Reset::Owed { .. }) & ring_free)
                             | !matches!(row.plan(), Planned::Nothing))
                     {
                         return 0;
