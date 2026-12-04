@@ -8,7 +8,6 @@ example : ¬ JumboTcpUrgentSend 70000 80000 65535 none := by
   simp [JumboTcpUrgentSend]
 
 namespace RfcExamples
-set_option maxRecDepth 4096
 /-- RFC 1122 section 3.2.1.8(c), correct form A and incorrect form B,
 instantiated with S=1, D=9, and gateways 2,3,4. -/
 example : OriginatedSourceRoute [2, 3, 4] 9 2 4 [3, 4, 9] := by

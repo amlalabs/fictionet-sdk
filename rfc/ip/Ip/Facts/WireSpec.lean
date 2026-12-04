@@ -6,7 +6,6 @@ section
 
 namespace FictionetSpec.Ip
 namespace RfcExamples
-set_option maxRecDepth 4096
 end RfcExamples
 /-- Every ICMP encoding a sender meeting `Icmp4EncoderContract` returns is
 received by a receiver meeting `Icmp4ReceiverContract` as the same message,

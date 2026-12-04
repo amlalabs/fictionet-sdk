@@ -4,7 +4,6 @@ section
 
 namespace FictionetSpec.Ip
 namespace RfcExamples
-set_option maxRecDepth 4096
 
 /-- RFC 4303 section 2.6: a dummy can carry opaque payload bytes while
 retaining the ESP fixed header and plaintext trailer. The tag bytes here are

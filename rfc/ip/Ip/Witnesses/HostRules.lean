@@ -6,7 +6,6 @@ section
 
 namespace FictionetSpec.Ip
 namespace RfcExamples
-set_option maxRecDepth 4096
 example : (ipv4Meaning withOptions).map (fun d =>
     (d.header.ihl.toNat, d.header.totalLength.toNat, d.header.options, d.payload.length)) =
     some (8, 576, [.other 30 [42], .other 30 [1, 2], .noOperation,

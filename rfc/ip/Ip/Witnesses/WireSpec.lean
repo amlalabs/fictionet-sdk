@@ -101,7 +101,6 @@ example :
       some ⟨List.replicate 200 9, none⟩ := by decide +kernel
 
 namespace RfcExamples
-set_option maxRecDepth 4096
 example : ChecksumVerifies (minimal.take 20) ∧
     v4Ihl minimal = 5 ∧ v4TotalLength minimal = 21 ∧
     v4Identification minimal = 111 ∧ v4Ttl minimal = 123 ∧
@@ -276,22 +275,23 @@ example (q inv : Bytes) : ¬ Icmp6Quote 1233 inv q := by
   simp [Icmp6Quote, ipv6MinMtu]
 
 namespace RfcExamples
-set_option maxRecDepth 4096
 example : match ipv4Meaning original, ipv4Meaning forwarded with
     | some a, some b => Ipv4TtlForward (some 4) a b
     | _, _ => False := by
-  have a : (ipv4Meaning original).map (fun d => d.header.ttl.toNat) = some 123 := by
-    decide +kernel
-  have b : (ipv4Meaning forwarded).map (fun d => d.header.ttl.toNat) = some 119 := by
-    decide +kernel
-  cases ha : ipv4Meaning original with
-  | none => simp [ha] at a
+  -- Name the two readings first, so no step evaluates them inside the match.
+  generalize ha : ipv4Meaning original = o
+  generalize hb : ipv4Meaning forwarded = f
+  have a : o.map (fun d => d.header.ttl.toNat) = some 123 := by
+    subst ha; decide +kernel
+  have b : f.map (fun d => d.header.ttl.toNat) = some 119 := by
+    subst hb; decide +kernel
+  cases o with
+  | none => simp at a
   | some x =>
-    cases hb : ipv4Meaning forwarded with
-    | none => simp [hb] at b
+    cases f with
+    | none => simp at b
     | some y =>
-      simp only [ha, Option.map_some, Option.some.injEq] at a
-      simp only [hb, Option.map_some, Option.some.injEq] at b
+      simp only [Option.map_some, Option.some.injEq] at a b
       simp only [Ipv4TtlForward, a, b]
       decide
 

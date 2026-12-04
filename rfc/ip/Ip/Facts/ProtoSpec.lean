@@ -15,7 +15,6 @@ theorem ipv6UdpSendChecksum_default (p : Ipv6Packet) :
   simp [Ipv6UdpSendChecksum, Ipv6UdpZeroChecksum.off]
 
 namespace RfcExamples
-set_option maxRecDepth 4096
 /-- RFC 1812 4.3.2.7: a router sends no ICMP error about a packet that
 arrived as a link-layer multicast, whatever the cause. -/
 theorem router_link_multicast_unanswered (ctx : Icmp4ErrorContext) (a : Ipv4Arrival)

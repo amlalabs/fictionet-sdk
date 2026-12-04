@@ -4273,7 +4273,6 @@ the diagrams. The checks use the spec's interpretation and error predicates.
 
 namespace RfcExamples
 
-set_option maxRecDepth 4096
 
 /- RFC text (verbatim):
   None: this definition states no RFC rule (test value of the RFC examples section).
