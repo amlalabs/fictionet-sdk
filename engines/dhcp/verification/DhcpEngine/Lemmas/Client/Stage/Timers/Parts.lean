@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Client.Settle
+import DhcpEngine.Inv.Client.Frame
 
 /-! # Pieces of the clock, drain and expiry stages
 
@@ -222,22 +223,21 @@ start and the lease origin, which stay at or before it. -/
 theorem shape_now (c : Client B M V D W S OFFERS OUT) (n : U64) (h : Shape asRef c)
     (hle : c.started_at.val ≤ n.val) (hreq : c.request_at.val ≤ n.val) :
     Shape asRef { c with now := n } :=
-  { h with
-    started_le := hle, request_le := hreq,
-    stopped_clean := fun hp =>
-      let hs := h.stopped_clean hp
-      { lease := hs.lease, remembered := hs.remembered, candidate := hs.candidate,
-        offer_count := hs.offer_count, chosen := hs.chosen } }
+  DhcpClientInvFrame.shape_frame asRef h [.now]
+    (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
+    (by
+      intro sf hsf
+      cases sf with
+      | startedLe => exact hle
+      | requestLe => exact hreq
+      | _ => exact absurd hsf (by decide))
 
 /-- The fields `Shape` reads do not include the output queue. -/
 theorem shape_outputs (c : Client B M V D W S OFFERS OUT) (q : fictionet_core.queue.Queue (Output B) OUT)
     (ra : Usize) (h : Shape asRef c) : Shape asRef { c with outputs := q, release_ahead := ra } :=
-  { h with
-    started_le := h.started_le,
-    stopped_clean := fun hp =>
-      let hs := h.stopped_clean hp
-      { lease := hs.lease, remembered := hs.remembered, candidate := hs.candidate,
-        offer_count := hs.offer_count, chosen := hs.chosen } }
+  DhcpClientInvFrame.shape_frame asRef h [.outputs, .releaseAhead]
+    (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
+    (by intro sf hsf; cases sf <;> exact absurd hsf (by decide))
 
 /-- The lease read through `stateOf`. -/
 theorem state_lease (c : Client B M V D W S OFFERS OUT) (g : Ghost) (l : Dhcp.Lease)

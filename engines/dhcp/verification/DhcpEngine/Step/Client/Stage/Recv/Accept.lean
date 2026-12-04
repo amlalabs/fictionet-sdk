@@ -80,25 +80,35 @@ theorem recv_check {config : ClientConfig} {vals : Slice U8} {entropy : E}
     rfl
   obtain ⟨hsend, hitems⟩ := queue_after c c₁ ns hq hnot
   have hshape : Shape asRef c₁ :=
-    { hinv.shape with
-      candidate_phase := fun _ => ⟨hp, rfl⟩
-      candidate_times := fun l' h => by
-        simp only [c₁, Option.some.injEq] at h
-        subst h
-        exact htimes
-      init_clean := fun h => by
-        simp only [c₁] at h
-        rcases hp with h' | h' <;> rw [h'] at h <;> rcases h with h | h <;> cases h
-      stopped_clean := fun h => by
-        simp only [c₁] at h
-        rcases hp with h' | h' <;> rw [h'] at h <;> cases h
-      server_host := fun l' h => by
-        rcases h with h | h | h
-        · exact hinv.shape.server_host l' (Or.inl h)
-        · exact hinv.shape.server_host l' (Or.inr (Or.inl h))
-        · simp only [c₁, Option.some.injEq] at h
+    DhcpClientInvFrame.shape_frame asRef hinv.shape
+      [.index, .arenasScratch, .entropyIndex, .outputs, .nextAt, .candidate]
+      (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
+      (by
+        intro sf hsf
+        cases sf with
+        | candidatePhase => exact fun _ => ⟨hp, rfl⟩
+        | candidateTimes =>
+          intro l' h
+          simp only [c₁, Option.some.injEq] at h
           subst h
-          exact hhost }
+          exact htimes
+        | initClean =>
+          intro h
+          simp only [c₁] at h
+          rcases hp with h' | h' <;> rw [h'] at h <;> rcases h with h | h <;> cases h
+        | stoppedClean =>
+          intro h
+          simp only [c₁] at h
+          rcases hp with h' | h' <;> rw [h'] at h <;> cases h
+        | serverHost =>
+          intro l' h
+          rcases h with h | h | h
+          · exact hinv.shape.server_host l' (Or.inl h)
+          · exact hinv.shape.server_host l' (Or.inr (Or.inl h))
+          · simp only [c₁, Option.some.injEq] at h
+            subst h
+            exact hhost
+        | _ => exact absurd hsf (by decide))
   refine ⟨?_, ⟨rfl, show e.val ≤ _ by omega, Nat.le_add_right _ _⟩,
     settles3 asRef cl inst EInst entropy _ ⟨hinv.shape.started_le, hinv.now_le⟩⟩
   apply recv_round asRef inst EInst config vals entropy g T c c₁ msg hinv hpre.nonempty hsend rfl
@@ -187,38 +197,47 @@ theorem recv_reacquire {config : ClientConfig} {vals : Slice U8} {entropy : E}
     rfl
   obtain ⟨hsend, hitems⟩ := queue_after c c₁ ns hq hnot
   have hshape : Shape asRef c₁ :=
-    { hinv.shape with
-      lease_phase := fun _ => rfl
-      candidate_phase := fun h => by simp [c₁] at h
-      lease_times := fun l' h => by
-        simp only [c₁, Option.some.injEq] at h
-        subst h
-        exact htimes
-      candidate_times := fun _ h => by simp [c₁] at h
-      init_clean := fun h => by simp [c₁] at h
-      reboot_offers := fun h => by simp [c₁] at h
-      lease_clean := fun _ => by
-        have := hinv.shape.lease_clean (by rcases hp with h | h <;> simp [h, usesLease])
-        exact this
-      stopped_clean := fun h => by simp [c₁] at h
-      requesting_chosen := fun h => by simp [c₁] at h
-      rebooting_remembered := fun h => by simp [c₁] at h
-      renewing_lease := fun h => by simp [c₁] at h
-      informing_address := fun h => by simp [c₁] at h
-      inform_phase := fun h => by
-        have := hinv.shape.inform_phase h
-        rcases hp with h' | h' <;> rw [h'] at this <;> rcases this with h | h <;> cases h
-      reboot_ok := fun h => by simp [c₁] at h
-      known_dst := fun h => by simp [c₁] at h
-      server_host := fun l' h => by
-        rcases h with h | h | h
-        · simp only [c₁, Option.some.injEq] at h
+    DhcpClientInvFrame.shape_frame asRef hinv.shape
+      [.index, .arenasScratch, .entropyIndex, .outputs, .nextAt, .phase, .lease, .candidate]
+      (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
+      (by
+        intro sf hsf
+        cases sf with
+        | leasePhase => exact fun _ => rfl
+        | candidatePhase => intro h; simp [c₁] at h
+        | leaseTimes =>
+          intro l' h
+          simp only [c₁, Option.some.injEq] at h
           subst h
-          exact hhost
-        · exact hinv.shape.server_host l' (Or.inr (Or.inl h))
-        · simp [c₁] at h
-      xid_last := fun h => by simp [c₁] at h
-      offer_rows := fun h => by simp [c₁] at h }
+          exact htimes
+        | candidateTimes => intro _ h; simp [c₁] at h
+        | initClean => intro h; simp [c₁] at h
+        | rebootOffers => intro h; simp [c₁] at h
+        | leaseClean =>
+          intro _
+          exact hinv.shape.lease_clean (by rcases hp with h | h <;> simp [h, usesLease])
+        | stoppedClean => intro h; simp [c₁] at h
+        | requestingChosen => intro h; simp [c₁] at h
+        | rebootingRemembered => intro h; simp [c₁] at h
+        | renewingLease => intro h; simp [c₁] at h
+        | informingAddress => intro h; simp [c₁] at h
+        | informPhase =>
+          intro h
+          have := hinv.shape.inform_phase h
+          rcases hp with h' | h' <;> rw [h'] at this <;> rcases this with h | h <;> cases h
+        | rebootOk => intro h; simp [c₁] at h
+        | knownDst => intro h; simp [c₁] at h
+        | serverHost =>
+          intro l' h
+          rcases h with h | h | h
+          · simp only [c₁, Option.some.injEq] at h
+            subst h
+            exact hhost
+          · exact hinv.shape.server_host l' (Or.inr (Or.inl h))
+          · simp [c₁] at h
+        | xidLast => intro h; simp [c₁] at h
+        | offerRows => intro h; simp [c₁] at h
+        | _ => exact absurd hsf (by decide))
   refine ⟨?_, ⟨rfl, show e.val ≤ _ by omega, Nat.le_add_right _ _⟩,
     settles3 asRef cl inst EInst entropy _ ⟨hinv.shape.started_le, hinv.now_le⟩⟩
   apply recv_round asRef inst EInst config vals entropy g T c c₁ msg hinv hpre.nonempty hsend rfl

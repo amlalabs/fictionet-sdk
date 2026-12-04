@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Client.Stage.Recv.Pre
+import DhcpEngine.Inv.Client.Frame
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -29,34 +30,30 @@ abbrev restarted (X : Client B M V D W S OFFERS OUT) (t e : U64) (a : Std.Array 
 theorem restart_shape (c X : Client B M V D W S OFFERS OUT) (t e : U64)
     (a : Std.Array (Option (Offer B)) OFFERS) (h : Shape asRef c)
     (hst : X.started_at = c.started_at) (hreq : X.request_at = c.request_at) (hnow : X.now = c.now) :
-    Shape asRef (restarted X t e a) where
-  lease_phase := fun h => by simp at h
-  candidate_phase := fun h => by simp at h
-  offer_count_le := by simp
-  lease_times := fun l h => by simp at h
-  candidate_times := fun l h => by simp at h
-  remembered_times := fun l h => by simp at h
-  started_le := by
-    show X.started_at.val ≤ X.now.val
-    rw [hst, hnow]; exact h.started_le
-  request_le := by
-    show X.request_at.val ≤ X.now.val
-    rw [hreq, hnow]; exact h.request_le
-  init_clean := fun _ => ⟨rfl, rfl, rfl, rfl⟩
-  reboot_offers := fun h => by simp at h
-  lease_clean := fun h => by simp [usesLease] at h
-  stopped_clean := fun h => by simp at h
-  requesting_chosen := fun h => by simp at h
-  rebooting_remembered := fun h => by simp at h
-  renewing_lease := fun h => by simp at h
-  informing_address := fun h => by simp at h
-  inform_phase := fun h => by simp at h
-  reboot_ok := fun h => by simp at h
-  known_dst := fun h => by simp at h
-  server_host := fun l h => by simp at h
-  xid_last := fun h => by simp at h
-  offer_rows := fun h => by simp at h
-  chosen_ok := fun o h => by simp at h
+    Shape asRef (restarted X t e a) :=
+  DhcpClientInvFrame.shape_frame asRef h
+    [.nextAt, .chooseAt, .phase, .xid, .lastXid, .entropyIndex, .tries, .discoverSecs,
+     .discoverDestination, .knownTried, .discoverSent, .rebootRejected, .informAddress,
+     .previousAddress, .offerCount, .lease, .candidate, .chosen, .remembered, .releasing,
+     .releaseAhead, .offers, .outputs, .config, .hostRows, .fallbackBroadcast, .fallbackMask,
+     .index, .arenasValues, .arenasDefaults, .arenasVendors, .arenasScratch]
+    (by
+      intro p hp
+      cases p with
+      | startedAt => exact hst
+      | requestAt => exact hreq
+      | now => exact hnow
+      | _ => exact absurd (by decide) hp)
+    (by
+      intro sf hsf
+      cases sf with
+      | offerCountLe => simp [DhcpClientInvFrame.ShapeFld.holds]
+      | initClean => intro _; exact ⟨rfl, rfl, rfl, rfl⟩
+      | startedLe | requestLe => exact absurd hsf (by decide)
+      | leaseClean => intro hp; simp [usesLease] at hp
+      | leaseTimes | candidateTimes | rememberedTimes | serverHost | chosenOk =>
+        intro _ h1; simp at h1
+      | _ => intro h1; simp at h1)
 
 /-- The state a restart leaves, read through `stateOf`: INIT with no lease,
 remembered lease, choice, offer or check, the rest as before. -/

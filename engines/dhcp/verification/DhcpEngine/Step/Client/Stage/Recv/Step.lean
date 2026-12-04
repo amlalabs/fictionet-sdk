@@ -61,28 +61,33 @@ theorem recv_collect {config : ClientConfig} {vals : Slice U8} {entropy : E}
   have hwait : (stateOf asRef inst c₁ g).retryWaiting = s.retryWaiting := by
     rw [hst]; rfl
   have hshape : Shape asRef c₁ :=
-    { hinv.shape with
-      offer_count_le := by show k.val ≤ OFFERS.val; omega
-      reboot_offers := fun h => by rw [show c₁.phase = c.phase from rfl, hp] at h; cases h
-      lease_clean := fun h => by
-        rw [show c₁.phase = c.phase from rfl, hp] at h; cases h
-      stopped_clean := fun h => by rw [show c₁.phase = c.phase from rfl, hp] at h; cases h
-      offer_rows := by
-        intro _ j hj
-        show ∃ o, a.val[j]? = some (some o) ∧ _
-        rw [ha]
-        by_cases hjc : j = c.offer_count.val
-        · subst hjc
-          refine ⟨{ message := m, server, acceptable := acc }, ?_, ⟨hpre.built, ?_, ?_, ?_⟩, ⟨hsel, hxid⟩⟩
-          · simp [List.getElem?_set_self hlen]
-          · exact hmx
-          · exact hmy
-          · exact hsrv
-        · have hj' : j < c.offer_count.val := by
-            have : j < k.val := hj
-            omega
-          rw [List.getElem?_set_ne (Ne.symm hjc)]
-          exact hinv.shape.offer_rows hp j hj' }
+    DhcpClientInvFrame.shape_frame asRef hinv.shape
+      [.index, .arenasScratch, .chooseAt, .offerCount, .offers]
+      (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
+      (by
+        intro sf hsf
+        cases sf with
+        | offerCountLe => show k.val ≤ OFFERS.val; omega
+        | rebootOffers => intro h; rw [show c₁.phase = c.phase from rfl, hp] at h; cases h
+        | leaseClean => intro h; rw [show c₁.phase = c.phase from rfl, hp] at h; cases h
+        | stoppedClean => intro h; rw [show c₁.phase = c.phase from rfl, hp] at h; cases h
+        | offerRows =>
+          intro _ j hj
+          show ∃ o, a.val[j]? = some (some o) ∧ _
+          rw [ha]
+          by_cases hjc : j = c.offer_count.val
+          · subst hjc
+            refine ⟨{ message := m, server, acceptable := acc }, ?_, ⟨hpre.built, ?_, ?_, ?_⟩, ⟨hsel, hxid⟩⟩
+            · simp [List.getElem?_set_self hlen]
+            · exact hmx
+            · exact hmy
+            · exact hsrv
+          · have hj' : j < c.offer_count.val := by
+              have : j < k.val := hj
+              omega
+            rw [List.getElem?_set_ne (Ne.symm hjc)]
+            exact hinv.shape.offer_rows hp j hj'
+        | _ => exact absurd hsf (by decide))
   refine ⟨?_, ⟨rfl, Nat.le_add_right _ _, Nat.le_add_right _ _⟩,
     settles3 asRef cl inst EInst entropy _ ⟨hinv.shape.started_le, hinv.now_le⟩⟩
   apply recv_round asRef inst EInst config vals entropy g T c c₁ msg hinv hpre.nonempty

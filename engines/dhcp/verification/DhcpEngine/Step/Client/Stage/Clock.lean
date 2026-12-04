@@ -117,12 +117,19 @@ theorem tick_ok : TickOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst := 
       rw [← htv]
       exact tick_le asRef cl inst c ms n hn hti _ (wake_le_next c t hcn ht hp)
   have hinv' : Inv asRef inst EInst config vals entropy { c with now := n } g T :=
-    { hinv with
-      shape := shape_now asRef c n hinv.shape (le_trans hinv.shape.started_le hle)
-        (le_trans hinv.shape.request_le hle)
-      last_state := fun r hr => ⟨(hinv.last_state r hr).1, le_trans (hinv.last_state r hr).2 hle⟩
-      due := hdue
-      now_le := hn62 }
+    DhcpClientInvFrame.inv_frame asRef inst EInst hinv [.now]
+      (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
+      (by
+        intro f hf
+        cases f with
+        | shape =>
+          exact shape_now asRef c n hinv.shape (le_trans hinv.shape.started_le hle)
+            (le_trans hinv.shape.request_le hle)
+        | lastState =>
+          exact fun r hr => ⟨(hinv.last_state r hr).1, le_trans (hinv.last_state r hr).2 hle⟩
+        | due => exact hdue
+        | nowLe => exact hn62
+        | _ => exact absurd hf (by decide))
   exact ⟨hinv', settles3 asRef cl inst EInst entropy _ ⟨le_trans hinv.shape.started_le hle, hn62⟩⟩
 
 /-- An output taken: no step; the queue holds one item less. -/
@@ -134,14 +141,21 @@ theorem drain_ok : DrainOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst :
   obtain ⟨hx, rfl⟩ := hq'
   have hit : itemsOf q = (itemsOf c.outputs).tail := items_of_holds q _ hhold
   have hinv' : Inv asRef inst EInst config vals entropy { c with outputs := q, release_ahead := ra } g T :=
-    { hinv with
-      shape := shape_outputs asRef c q ra hinv.shape
-      queue := by rw [hit]; exact hhold
-      queue_room := by
-        have := hinv.queue_room
-        rw [hit, List.length_tail]
-        show (itemsOf c.outputs).length - 1 + unchecked c ≤ OUT.val
-        omega }
+    DhcpClientInvFrame.inv_frame asRef inst EInst hinv [.outputs, .releaseAhead]
+      (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
+      (by
+        intro f hf
+        cases f with
+        | queue =>
+          dsimp only [DhcpClientInvFrame.Fld.holds]
+          rw [hit]; exact hhold
+        | queueRoom =>
+          dsimp only [DhcpClientInvFrame.Fld.holds]
+          have := hinv.queue_room
+          rw [hit, List.length_tail]
+          show (itemsOf c.outputs).length - 1 + unchecked c ≤ OUT.val
+          omega
+        | _ => exact absurd hf (by decide))
   exact ⟨hinv', settles3 asRef cl inst EInst entropy _ ⟨hinv.shape.started_le, hinv.now_le⟩⟩
 
 end Clock

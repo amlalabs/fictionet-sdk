@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Client.Stage.Choose.Code
+import DhcpEngine.Inv.Client.Frame
 
 /-! # Facts a choice step uses
 
@@ -79,50 +80,9 @@ theorem inv_choose_at {config : ClientConfig} {vals : Slice U8} {entropy : E}
     {T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))}
     (hI : Inv asRef inst EInst config vals entropy c g T) :
     Inv asRef inst EInst config vals entropy { c with choose_at := none } g T :=
-  { config_eq := hI.config_eq
-    values := hI.values
-    sound := hI.sound
-    offers_pos := hI.offers_pos
-    queue := hI.queue
-    queue_room := hI.queue_room
-    shape :=
-      { lease_phase := hI.shape.lease_phase
-        candidate_phase := hI.shape.candidate_phase
-        offer_count_le := hI.shape.offer_count_le
-        lease_times := hI.shape.lease_times
-        candidate_times := hI.shape.candidate_times
-        remembered_times := hI.shape.remembered_times
-        started_le := hI.shape.started_le
-        request_le := hI.shape.request_le
-        init_clean := hI.shape.init_clean
-        reboot_offers := hI.shape.reboot_offers
-        lease_clean := hI.shape.lease_clean
-        stopped_clean := fun hp =>
-          let hs := hI.shape.stopped_clean hp
-          { lease := hs.lease, remembered := hs.remembered, candidate := hs.candidate,
-            offer_count := hs.offer_count, chosen := hs.chosen }
-        requesting_chosen := hI.shape.requesting_chosen
-        rebooting_remembered := hI.shape.rebooting_remembered
-        renewing_lease := hI.shape.renewing_lease
-        informing_address := hI.shape.informing_address
-        inform_phase := hI.shape.inform_phase
-        reboot_ok := hI.shape.reboot_ok
-        known_dst := hI.shape.known_dst
-        server_host := hI.shape.server_host
-        xid_last := hI.shape.xid_last
-        offer_rows := hI.shape.offer_rows
-        chosen_ok := hI.shape.chosen_ok }
-    accepted := hI.accepted
-    start := hI.start
-    last_state := hI.last_state
-    last_xid := hI.last_xid
-    retry := hI.retry
-    due := hI.due
-    no_reuse := hI.no_reuse
-    tried := hI.tried
-    ctx_some := hI.ctx_some
-    scratch_room := hI.scratch_room
-    now_le := hI.now_le }
+  DhcpClientInvFrame.inv_frame asRef inst EInst hI [.chooseAt]
+    (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
+    (by intro f hf; cases f <;> exact absurd hf (by decide))
 
 end Facts
 

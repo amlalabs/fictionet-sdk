@@ -1,6 +1,7 @@
 import DhcpEngine.Effect.Client.Fire
 import DhcpEngine.Lemmas.Client.Cmd.Facts
 import DhcpEngine.Lemmas.Client.Settle
+import DhcpEngine.Inv.Client.Frame
 
 /-! # The probe stages
 
@@ -182,73 +183,93 @@ theorem decline_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
   have hwait : r.s'.retryWaiting = false := by
     rw [hs']; simp [Dhcp.ClientState.retryWaiting]
   have hinv' : Inv asRef inst EInst c.config vals entropy R (oneStep asRef inst g st e).2
-      (T ++ [(r, st)]) := {
-    config_eq := rfl
-    values := hinv.values
-    sound := hinv.sound
-    offers_pos := hinv.offers_pos
-    queue := by rw [hitems]; exact hq'
-    queue_room := by
-      rw [hitems]
-      simp only [List.length_append, List.length_singleton, unchecked, R]
-      omega
-    shape := {
-      lease_phase := by simp [R]
-      candidate_phase := by simp [R]
-      offer_count_le := by simp [R]
-      lease_times := by simp [R]
-      candidate_times := by simp [R]
-      remembered_times := by simp [R]
-      started_le := hinv.shape.started_le
-      request_le := hinv.shape.request_le
-      init_clean := fun _ => ⟨rfl, rfl, rfl, rfl⟩
-      reboot_offers := fun h => by simp [R] at h
-      lease_clean := fun h => by simp [R, usesLease] at h
-      stopped_clean := fun h => by simp [R] at h
-      requesting_chosen := fun h => by simp [R] at h
-      rebooting_remembered := fun h => by simp [R] at h
-      renewing_lease := fun h => by simp [R] at h
-      informing_address := fun h => by simp [R] at h
-      inform_phase := fun h => by simp [R] at h
-      reboot_ok := fun h => by simp [R] at h
-      known_dst := fun h => by simp [R] at h
-      server_host := fun l' h => by simp [R] at h
-      xid_last := fun h => by simp [R] at h
-      offer_rows := fun h => by simp [R] at h
-      chosen_ok := fun o h => by simp [R] at h }
-    accepted := hinv.accepted
-    scratch_room := hinv.scratch_room
-    now_le := hinv.now_le
-    start := fun h => by simp at h
-    last_state := by
-      intro r' hr'
-      simp only [List.map_append, List.map_cons, List.map_nil, List.getLast?_append,
-        List.getLast?_singleton, Option.some_or, Option.mem_def, Option.some.injEq] at hr'
-      subst hr'
-      exact ⟨rfl, le_refl _⟩
-    last_xid := by
-      rw [List.map_append, List.map_singleton,
-        lastXid_one_send _ r _ hout (by simp [lab, Dhcp.ClientSend.picksXid])]
-      rfl
-    retry := by
-      intro start count sent hctx
-      rw [List.map_append, List.map_singleton, retryContext_one_idle _ r hwait] at hctx
-      cases hctx
-    due := by
-      intro r' hr'
-      simp only [List.map_append, List.map_cons, List.map_nil, List.getLast?_append,
-        List.getLast?_singleton, Option.some_or, Option.mem_def, Option.some.injEq] at hr'
-      subst hr'
-      refine ⟨fun l' hl' => ?_, fun l' t hl' => ?_, fun hw' => ?_⟩
-      · rw [hs'] at hl'; cases hl'
-      · rw [hs'] at hl'; cases hl'
-      · rw [hwait] at hw'; cases hw'
-    no_reuse := by rw [hg']; exact hinv.no_reuse
-    tried := fun h => by simp [R] at h
-    ctx_some := fun h => by
-      rw [hg'] at h
-      change (stateOf asRef inst R g).retryWaiting = true at h
-      simp [stateOf, R, Dhcp.ClientState.retryWaiting, phaseOf] at h }
+      (T ++ [(r, st)]) := DhcpClientInvFrame.inv_frame_with_shape asRef inst EInst hinv
+        [.lastXid, .entropyIndex, .outputs, .nextAt, .chooseAt, .phase, .tries, .knownTried, .informAddress, .offerCount, .lease, .candidate, .chosen, .remembered, .offers]
+        (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
+        true (fun _ => hg') false (fun h => by cases h)
+        (by
+          intro sf hsf
+          cases sf with
+            | leasePhase =>
+              dsimp only [DhcpClientInvFrame.ShapeFld.holds]
+              simp [R]
+            | candidatePhase =>
+              dsimp only [DhcpClientInvFrame.ShapeFld.holds]
+              simp [R]
+            | offerCountLe =>
+              dsimp only [DhcpClientInvFrame.ShapeFld.holds]
+              simp [R]
+            | leaseTimes =>
+              dsimp only [DhcpClientInvFrame.ShapeFld.holds]
+              simp [R]
+            | candidateTimes =>
+              dsimp only [DhcpClientInvFrame.ShapeFld.holds]
+              simp [R]
+            | rememberedTimes =>
+              dsimp only [DhcpClientInvFrame.ShapeFld.holds]
+              simp [R]
+            | initClean => exact fun _ => ⟨rfl, rfl, rfl, rfl⟩
+            | rebootOffers => exact fun h => by simp [R] at h
+            | leaseClean => exact fun h => by simp [R, usesLease] at h
+            | stoppedClean => exact fun h => by simp [R] at h
+            | requestingChosen => exact fun h => by simp [R] at h
+            | rebootingRemembered => exact fun h => by simp [R] at h
+            | renewingLease => exact fun h => by simp [R] at h
+            | informingAddress => exact fun h => by simp [R] at h
+            | informPhase => exact fun h => by simp [R] at h
+            | rebootOk => exact fun h => by simp [R] at h
+            | knownDst => exact fun h => by simp [R] at h
+            | serverHost => exact fun l' h => by simp [R] at h
+            | xidLast => exact fun h => by simp [R] at h
+            | offerRows => exact fun h => by simp [R] at h
+            | chosenOk => exact fun o h => by simp [R] at h
+            | _ => exact absurd hsf (by decide))
+        (by
+          intro f hf
+          cases f with
+            | queue =>
+              dsimp only [DhcpClientInvFrame.Fld.holds]
+              rw [hitems]; exact hq'
+            | queueRoom =>
+              dsimp only [DhcpClientInvFrame.Fld.holds]
+              rw [hitems]
+              simp only [List.length_append, List.length_singleton, unchecked, R]
+              omega
+            | start => exact fun h => by simp at h
+            | lastState =>
+              dsimp only [DhcpClientInvFrame.Fld.holds]
+              intro r' hr'
+              simp only [List.map_append, List.map_cons, List.map_nil, List.getLast?_append,
+                List.getLast?_singleton, Option.some_or, Option.mem_def, Option.some.injEq] at hr'
+              subst hr'
+              exact ⟨rfl, le_refl _⟩
+            | lastXid =>
+              dsimp only [DhcpClientInvFrame.Fld.holds]
+              rw [List.map_append, List.map_singleton,
+                lastXid_one_send _ r _ hout (by simp [lab, Dhcp.ClientSend.picksXid])]
+              rfl
+            | retry =>
+              dsimp only [DhcpClientInvFrame.Fld.holds]
+              intro start count sent hctx
+              rw [List.map_append, List.map_singleton, retryContext_one_idle _ r hwait] at hctx
+              cases hctx
+            | due =>
+              dsimp only [DhcpClientInvFrame.Fld.holds]
+              intro r' hr'
+              simp only [List.map_append, List.map_cons, List.map_nil, List.getLast?_append,
+                List.getLast?_singleton, Option.some_or, Option.mem_def, Option.some.injEq] at hr'
+              subst hr'
+              refine ⟨fun l' hl' => ?_, fun l' t hl' => ?_, fun hw' => ?_⟩
+              · rw [hs'] at hl'; cases hl'
+              · rw [hs'] at hl'; cases hl'
+              · rw [hwait] at hw'; cases hw'
+            | tried => exact fun h => by simp [R] at h
+            | ctxSome =>
+              exact (fun h => by
+                rw [hg'] at h
+                change (stateOf asRef inst R g).retryWaiting = true at h
+                simp [stateOf, R, Dhcp.ClientState.retryWaiting, phaseOf] at h)
+            | _ => exact absurd hf (by decide))
   have hsteps := stepsOf_one asRef inst g st e rfl
   refine ⟨stageConcl_one asRef inst EInst c.config vals entropy g T st e rfl hinv' hok, ?_, ?_⟩
   · refine ⟨rfl, ?_, ?_⟩
@@ -394,89 +415,113 @@ theorem bind_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
     rw [hs']; simp [Dhcp.ClientState.retryWaiting]
   have hlast : ((T ++ [(r, st)]).map (·.1)).getLast? = some r := by simp
   have hinv' : Inv asRef inst EInst c.config vals entropy R (oneStep asRef inst g st e).2
-      (T ++ [(r, st)]) := {
-    config_eq := rfl
-    values := hinv.values
-    sound := hinv.sound
-    offers_pos := hinv.offers_pos
-    queue := by rw [hitems]; exact hq'
-    queue_room := by
-      rw [hitems]
-      simp only [List.length_append, unchecked, R]
-      omega
-    shape := {
-      lease_phase := by simp [R, usesLease]
-      candidate_phase := by simp [R]
-      offer_count_le := by simp [R]
-      lease_times := fun l' h' => by
-        simp only [R, Option.some.injEq] at h'
-        subst h'
-        exact hinv.shape.candidate_times l hc
-      candidate_times := by simp [R]
-      remembered_times := by simp [R]
-      started_le := hstart
-      request_le := hinv.shape.request_le
-      init_clean := fun h' => by rcases h' with h' | h' <;> simp [R] at h'
-      reboot_offers := fun h' => by simp [R] at h'
-      lease_clean := fun _ => ⟨rfl, rfl⟩
-      stopped_clean := fun h' => by simp [R] at h'
-      requesting_chosen := fun h' => by simp [R] at h'
-      rebooting_remembered := fun h' => by simp [R] at h'
-      renewing_lease := fun h' => by rcases h' with h' | h' <;> simp [R] at h'
-      informing_address := fun h' => by simp [R] at h'
-      inform_phase := fun h' => by simp [R, hinf] at h'
-      reboot_ok := fun h' => by rcases h' with h' | h' <;> simp [R] at h'
-      known_dst := fun h' => by simp [R] at h'
-      server_host := fun l' h' => by
-        simp only [R] at h'
-        rcases h' with h' | h' | h'
-        · simp only [Option.some.injEq] at h'
-          subst h'
-          exact hinv.shape.server_host l (Or.inr (Or.inr hc))
-        · cases h'
-        · cases h'
-      xid_last := fun h' => by
-        rcases h' with h' | h' | h' | h' | h' | h' <;> simp [R] at h'
-      offer_rows := fun h' => by simp [R] at h'
-      chosen_ok := fun o h' => by simp [R] at h' }
-    accepted := hinv.accepted
-    scratch_room := hinv.scratch_room
-    now_le := hinv.now_le
-    start := fun h' => by simp at h'
-    last_state := by
-      intro r' hr'
-      rw [hlast, Option.mem_def, Option.some.injEq] at hr'
-      subst hr'
-      exact ⟨rfl, le_refl _⟩
-    last_xid := by
-      rw [List.map_append, List.map_singleton,
-        lastXid_one_keep _ r rfl (fun x hx => by
-          change x ∈ (oneStep asRef inst g st e).1.out at hx
-          rw [hout] at hx; cases hx), hinv.last_xid]
-    retry := by
-      intro start count sent hctx
-      rw [List.map_append, List.map_singleton, retryContext_one_idle _ r hwait] at hctx
-      cases hctx
-    due := by
-      intro r' hr'
-      rw [hlast, Option.mem_def, Option.some.injEq] at hr'
-      subst hr'
-      refine ⟨fun l' hl' => ?_, fun l' t hl' => ?_, fun hw' => ?_⟩
-      · refine ⟨fun _ t _ => le_max_left _ _, fun _ t _ => le_max_left _ _,
-          fun _ t _ => le_max_left _ _⟩
-      · change (oneStep asRef inst g st e).1.s'.checking = some l' at hl'
-        rw [hs'] at hl'; cases hl'
-      · rw [hwait] at hw'; cases hw'
-    no_reuse := fun hrej => by
-      rw [hg']
-      show nr = []
-      have h0 := hinv.no_reuse hrej
-      simp only [nr, h0, List.filter_nil, ite_self]
-    tried := fun h' => by
-      rcases h' with h' | h' | h' | h' <;> simp [R] at h'
-    ctx_some := fun h' => by
-      change (stateOf asRef inst R _).retryWaiting = true at h'
-      simp [stateOf, R, Dhcp.ClientState.retryWaiting, phaseOf] at h' }
+      (T ++ [(r, st)]) := DhcpClientInvFrame.inv_frame_with_shape asRef inst EInst hinv
+        [.nextAt, .phase, .lease, .candidate, .chosen, .remembered, .chooseAt, .offerCount, .offers, .outputs]
+        (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
+        false (fun h => by cases h) false (fun h => by cases h)
+        (by
+          intro sf hsf
+          cases sf with
+            | leasePhase =>
+              dsimp only [DhcpClientInvFrame.ShapeFld.holds]
+              simp [R, usesLease]
+            | candidatePhase =>
+              dsimp only [DhcpClientInvFrame.ShapeFld.holds]
+              simp [R]
+            | offerCountLe =>
+              dsimp only [DhcpClientInvFrame.ShapeFld.holds]
+              simp [R]
+            | leaseTimes =>
+              exact (fun l' h' => by
+                simp only [R, Option.some.injEq] at h'
+                subst h'
+                exact hinv.shape.candidate_times l hc)
+            | candidateTimes =>
+              dsimp only [DhcpClientInvFrame.ShapeFld.holds]
+              simp [R]
+            | rememberedTimes =>
+              dsimp only [DhcpClientInvFrame.ShapeFld.holds]
+              simp [R]
+            | initClean => exact fun h' => by rcases h' with h' | h' <;> simp [R] at h'
+            | rebootOffers => exact fun h' => by simp [R] at h'
+            | leaseClean => exact fun _ => ⟨rfl, rfl⟩
+            | stoppedClean => exact fun h' => by simp [R] at h'
+            | requestingChosen => exact fun h' => by simp [R] at h'
+            | rebootingRemembered => exact fun h' => by simp [R] at h'
+            | renewingLease => exact fun h' => by rcases h' with h' | h' <;> simp [R] at h'
+            | informingAddress => exact fun h' => by simp [R] at h'
+            | informPhase => exact fun h' => by simp [R, hinf] at h'
+            | rebootOk => exact fun h' => by rcases h' with h' | h' <;> simp [R] at h'
+            | knownDst => exact fun h' => by simp [R] at h'
+            | serverHost =>
+              exact (fun l' h' => by
+                simp only [R] at h'
+                rcases h' with h' | h' | h'
+                · simp only [Option.some.injEq] at h'
+                  subst h'
+                  exact hinv.shape.server_host l (Or.inr (Or.inr hc))
+                · cases h'
+                · cases h')
+            | xidLast =>
+              exact (fun h' => by
+                rcases h' with h' | h' | h' | h' | h' | h' <;> simp [R] at h')
+            | offerRows => exact fun h' => by simp [R] at h'
+            | chosenOk => exact fun o h' => by simp [R] at h'
+            | _ => exact absurd hsf (by decide))
+        (by
+          intro f hf
+          cases f with
+            | queue =>
+              dsimp only [DhcpClientInvFrame.Fld.holds]
+              rw [hitems]; exact hq'
+            | queueRoom =>
+              dsimp only [DhcpClientInvFrame.Fld.holds]
+              rw [hitems]
+              simp only [List.length_append, unchecked, R]
+              omega
+            | start => exact fun h' => by simp at h'
+            | lastState =>
+              dsimp only [DhcpClientInvFrame.Fld.holds]
+              intro r' hr'
+              rw [hlast, Option.mem_def, Option.some.injEq] at hr'
+              subst hr'
+              exact ⟨rfl, le_refl _⟩
+            | lastXid =>
+              dsimp only [DhcpClientInvFrame.Fld.holds]
+              rw [List.map_append, List.map_singleton,
+                lastXid_one_keep _ r rfl (fun x hx => by
+                  change x ∈ (oneStep asRef inst g st e).1.out at hx
+                  rw [hout] at hx; cases hx), hinv.last_xid]
+            | retry =>
+              dsimp only [DhcpClientInvFrame.Fld.holds]
+              intro start count sent hctx
+              rw [List.map_append, List.map_singleton, retryContext_one_idle _ r hwait] at hctx
+              cases hctx
+            | due =>
+              dsimp only [DhcpClientInvFrame.Fld.holds]
+              intro r' hr'
+              rw [hlast, Option.mem_def, Option.some.injEq] at hr'
+              subst hr'
+              refine ⟨fun l' hl' => ?_, fun l' t hl' => ?_, fun hw' => ?_⟩
+              · refine ⟨fun _ t _ => le_max_left _ _, fun _ t _ => le_max_left _ _,
+                  fun _ t _ => le_max_left _ _⟩
+              · change (oneStep asRef inst g st e).1.s'.checking = some l' at hl'
+                rw [hs'] at hl'; cases hl'
+              · rw [hwait] at hw'; cases hw'
+            | noReuse =>
+              exact (fun hrej => by
+                rw [hg']
+                show nr = []
+                have h0 := hinv.no_reuse hrej
+                simp only [nr, h0, List.filter_nil, ite_self])
+            | tried =>
+              exact (fun h' => by
+                rcases h' with h' | h' | h' | h' <;> simp [R] at h')
+            | ctxSome =>
+              exact (fun h' => by
+                change (stateOf asRef inst R _).retryWaiting = true at h'
+                simp [stateOf, R, Dhcp.ClientState.retryWaiting, phaseOf] at h')
+            | _ => exact absurd hf (by decide))
   refine ⟨stageConcl_one asRef inst EInst c.config vals entropy g T st e rfl hinv' hok, ?_, ?_⟩
   · exact ⟨rfl, by show c.entropy_index.val ≤ c.entropy_index.val + 4; omega,
       by show c.tries.val ≤ c.tries.val + 4; omega⟩

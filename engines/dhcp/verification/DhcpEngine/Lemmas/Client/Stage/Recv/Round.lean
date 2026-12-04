@@ -98,56 +98,71 @@ theorem recv_round (config : ClientConfig) (vals : Slice U8) (entropy : E) (g : 
     rw [hmap]
     exact DhcpClientTimers.retry_context_snoc _ r hw
   refine ⟨?_, ?_⟩
-  · exact {
-      config_eq := hcfg
-      values := hval
-      sound := hinv.sound
-      offers_pos := hinv.offers_pos
-      queue := hq
-      queue_room := hroom
-      shape := hshape
-      accepted := hinv.accepted
-      start := fun h => by simp at h
-      last_state := by
-        rw [hmap]; intro r' hr'
-        simp at hr'
-        subst hr'
-        exact ⟨rfl, by rw [hnow]; exact Nat.le_refl _⟩
-      last_xid := by
-        rw [hmap, DhcpClientTimers.lastXid_snoc _ r rfl rfl, hlx]
-        exact hinv.last_xid
-      retry := by
-        intro start count sent h
-        cases hw : (stateOf asRef inst c₁ g').retryWaiting with
-        | false => rw [hctxn hw] at h; cases h
-        | true =>
-          rw [hctx' hw] at h
-          obtain ⟨-, htr, hcand, hnext⟩ := hkeep hw
-          obtain ⟨h1, -, t, ⟨ht, htv⟩⟩ := hinv.retry start count sent h
-          refine ⟨by rw [htr]; exact h1, hcand, t, ⟨by rw [hnext]; exact ht, ?_⟩⟩
-          rw [hjit start count sent h]
-          exact htv
-      due := by
-        rw [hmap]; intro r' hr'
-        simp at hr'
-        subst hr'
-        refine ⟨fun l _ => ⟨fun _ t _ => ?_, fun _ t _ => ?_, fun _ t _ => ?_⟩,
-          fun l t _ _ => ?_, fun hw start count sent hc => ?_⟩
-        · rw [hnow]; exact le_max_left _ _
-        · rw [hnow]; exact le_max_left _ _
-        · rw [hnow]; exact le_max_left _ _
-        · rw [hnow]; exact le_max_left _ _
-        · rw [← hmap, hctx' hw] at hc
-          rw [hjit start count sent hc, hnow]
-          exact le_of_lt (hdl (hkeep hw).1 start count sent hc)
-      scratch_room := hscr
-      no_reuse := hno
-      tried := htried
-      ctx_some := by
-        intro hw
-        rw [hctx' hw]
-        exact hinv.ctx_some (hkeep hw).1
-      now_le := by rw [hnow]; exact hinv.now_le }
+  · refine DhcpClientInvFrame.inv_frame_step asRef inst EInst hinv
+      [.nextAt, .chooseAt, .phase, .xid, .entropyIndex, .tries, .startedAt, .requestAt,
+       .discoverSecs, .discoverDestination, .knownTried, .discoverSent, .rebootRejected,
+       .informAddress, .previousAddress, .offerCount, .lease, .candidate, .chosen,
+       .remembered, .releasing, .releaseAhead, .offers, .outputs, .config, .hostRows,
+       .fallbackBroadcast, .fallbackMask, .index, .arenasValues, .arenasDefaults,
+       .arenasVendors, .arenasScratch]
+      (by
+        intro p hp
+        cases p with
+        | now => exact hnow
+        | lastXid => exact hlx
+        | _ => exact absurd (by decide) hp)
+      false (fun h => by cases h) false (fun h => by cases h) ?_
+    intro f hf
+    cases f with
+    | configEq => exact hcfg
+    | values => exact hval
+    | queue => exact hq
+    | queueRoom => exact hroom
+    | shape => exact hshape
+    | start => intro h; simp at h
+    | lastState =>
+      dsimp only [DhcpClientInvFrame.Fld.holds]
+      rw [hmap]; intro r' hr'
+      simp at hr'
+      subst hr'
+      exact ⟨rfl, by rw [hnow]; exact Nat.le_refl _⟩
+    | lastXid =>
+      dsimp only [DhcpClientInvFrame.Fld.holds]
+      rw [hmap, DhcpClientTimers.lastXid_snoc _ r rfl rfl, hlx]
+      exact hinv.last_xid
+    | retry =>
+      intro start count sent h
+      cases hw : (stateOf asRef inst c₁ g').retryWaiting with
+      | false => rw [hctxn hw] at h; cases h
+      | true =>
+        rw [hctx' hw] at h
+        obtain ⟨-, htr, hcand, hnext⟩ := hkeep hw
+        obtain ⟨h1, -, t, ⟨ht, htv⟩⟩ := hinv.retry start count sent h
+        refine ⟨by rw [htr]; exact h1, hcand, t, ⟨by rw [hnext]; exact ht, ?_⟩⟩
+        rw [hjit start count sent h]
+        exact htv
+    | due =>
+      dsimp only [DhcpClientInvFrame.Fld.holds]
+      rw [hmap]; intro r' hr'
+      simp at hr'
+      subst hr'
+      refine ⟨fun l _ => ⟨fun _ t _ => ?_, fun _ t _ => ?_, fun _ t _ => ?_⟩,
+        fun l t _ _ => ?_, fun hw start count sent hc => ?_⟩
+      · rw [hnow]; exact le_max_left _ _
+      · rw [hnow]; exact le_max_left _ _
+      · rw [hnow]; exact le_max_left _ _
+      · rw [hnow]; exact le_max_left _ _
+      · rw [← hmap, hctx' hw] at hc
+        rw [hjit start count sent hc, hnow]
+        exact le_of_lt (hdl (hkeep hw).1 start count sent hc)
+    | scratchRoom => exact hscr
+    | noReuse => exact hno
+    | tried => exact htried
+    | ctxSome =>
+      intro hw
+      rw [hctx' hw]
+      exact hinv.ctx_some (hkeep hw).1
+    | _ => exact absurd hf (by decide)
   · intro i hi hle
     have hi' := DhcpClientTimers.concat_index T _ i hi hle
     subst hi'

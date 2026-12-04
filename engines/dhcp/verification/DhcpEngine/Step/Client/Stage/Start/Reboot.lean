@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Client.Stage.Start.Facts
+import DhcpEngine.Inv.Client.Frame
 
 /-! # A start from INIT-REBOOT is the spec's `reboot` step
 
@@ -185,84 +186,92 @@ theorem start_reboot_ok (vals : Slice U8) (entropy : E)
       StepOk EInst c.config vals entropy (T ++ [(r, st)]) i hi
   refine ⟨?_, ?_⟩
   · refine
-      { config_eq := f_cfg
-        values := by rw [f_arenas]; exact hI.values
-        sound := hI.sound
-        offers_pos := hI.offers_pos
-        queue := by rw [f_out, itemsOf_of_holds q _ hq]; exact hq
-        queue_room := by
-          have hu : unchecked c₁ = 0 := by unfold unchecked; rw [f_lease, hl]
-          rw [f_out, itemsOf_of_holds q _ hq, List.length_append, List.length_singleton, hu]
-          exact room_one _ _ hroom
-        shape :=
-          { lease_phase := fun h => by rw [f_lease, hl] at h; cases h
-            candidate_phase := fun h => by rw [f_cand, hcand] at h; cases h
-            offer_count_le := by rw [f_count]; exact Nat.zero_le _
-            lease_times := fun _ h => by rw [f_lease, hl] at h; cases h
-            candidate_times := fun _ h => by rw [f_cand, hcand] at h; cases h
-            remembered_times := fun l h => by
-              rw [f_rem] at h
-              exact hI.shape.remembered_times l (by rw [hL]; exact h)
-            started_le := by rw [f_started, f_now]
-            request_le := by rw [f_req, f_now]
-            init_clean := fun h => by rw [f_phase] at h; rcases h with h | h <;> cases h
-            reboot_offers := fun _ => ⟨f_count, by rw [f_chosen, hch]⟩
-            lease_clean := fun h => by rw [f_phase] at h; cases h
-            stopped_clean := fun h => by rw [f_phase] at h; cases h
-            requesting_chosen := fun h => by rw [f_phase] at h; cases h
-            rebooting_remembered := fun _ => by rw [f_rem]; rfl
-            renewing_lease := fun h => by rw [f_phase] at h; rcases h with h | h <;> cases h
-            informing_address := fun h => by rw [f_phase] at h; cases h
-            inform_phase := fun h => by rw [f_inf, hinf] at h; cases h
-            reboot_ok := fun _ => by rw [f_rr]; exact hI.shape.reboot_ok (Or.inl hp)
-            known_dst := fun _ h => by rw [f_kt, hkt] at h; cases h
-            server_host := fun l h => by
-              rw [f_lease, hl, f_rem, f_cand, hcand] at h
-              rcases h with h | h | h
-              · cases h
-              · exact hI.shape.server_host l (Or.inr (Or.inl (by rw [hL]; exact h)))
-              · cases h
-            xid_last := fun _ => by rw [f_lx, f_xid]
-            offer_rows := fun _ k hk => by rw [f_count] at hk; exact absurd hk (Nat.not_lt_zero _)
-            chosen_ok := fun o h => by rw [f_chosen, hch] at h; cases h }
-        start := fun h => by simp at h
-        last_state := by
-          intro r' hr'
-          rw [hlast, Option.mem_def, Option.some.injEq] at hr'
-          subst hr'
-          exact ⟨rfl, by rw [f_now]; exact le_refl _⟩
-        last_xid := by
-          rw [List.map_append, List.map_cons, List.map_nil, lastXid_append, f_lx]
-          show some m.xid = some (ofU32 w)
-          rw [hmx]
-        retry := by
-          intro start count sent h
-          rw [hctx, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact ⟨by rw [f_tries]; rfl, by rw [f_cand, hcand], t, ⟨f_next, hpol⟩⟩
-        due := by
-          intro r' hr'
-          rw [hlast, Option.mem_def, Option.some.injEq] at hr'
-          subst hr'
-          refine ⟨fun l hl' => ?_, fun l _ hc' => ?_, fun _ start count sent hc' => ?_⟩
-          · change c₁.lease.map leaseOf = some l at hl'
-            rw [f_lease, hl] at hl'; cases hl'
-          · change c₁.candidate.map leaseOf = some l at hc'
-            rw [f_cand, hcand] at hc'; cases hc'
-          · rw [hctx, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq] at hc'
-            obtain ⟨rfl, rfl, rfl⟩ := hc'
-            rw [f_now]
-            exact Nat.le_add_right _ _
-        accepted := hI.accepted
-        no_reuse := by rw [f_rr]; exact hI.no_reuse
-        tried := fun _ => by
-          show (ofU32 send'.destination == Dhcp.limitedBroadcast) = triedOf c₁
-          unfold triedOf
-          rw [f_kt, hkt, f_phase, f_cfg, hdest, knownDest_broadcast c.config hknown]
-          rfl
-        ctx_some := fun _ => by rw [hctx]; rfl
-        scratch_room := by rw [f_arenas]; exact hI.scratch_room
-        now_le := by rw [f_now]; exact hI.now_le }
+      DhcpClientInvFrame.inv_frame_with_shape asRef inst EInst hI
+        [.startedAt, .offerCount, .offers, .chooseAt, .xid, .lastXid, .entropyIndex, .tries, .requestAt, .phase, .discoverSent, .outputs, .nextAt]
+        (by intro p hp; cases p <;> first | exact absurd (by decide) hp | (rw [hc₁]; rfl))
+        false (fun h => by cases h) false (fun h => by cases h)
+        (by
+          intro sf hsf
+          cases sf with
+            | leasePhase => exact fun h => by rw [f_lease, hl] at h; cases h
+            | candidatePhase => exact fun h => by rw [f_cand, hcand] at h; cases h
+            | offerCountLe =>
+              dsimp only [DhcpClientInvFrame.ShapeFld.holds]
+              rw [f_count]; exact Nat.zero_le _
+            | startedLe =>
+              dsimp only [DhcpClientInvFrame.ShapeFld.holds]
+              rw [f_started, f_now]
+            | requestLe =>
+              dsimp only [DhcpClientInvFrame.ShapeFld.holds]
+              rw [f_req, f_now]
+            | initClean => exact fun h => by rw [f_phase] at h; rcases h with h | h <;> cases h
+            | rebootOffers => exact fun _ => ⟨f_count, by rw [f_chosen, hch]⟩
+            | leaseClean => exact fun h => by rw [f_phase] at h; cases h
+            | stoppedClean => exact fun h => by rw [f_phase] at h; cases h
+            | requestingChosen => exact fun h => by rw [f_phase] at h; cases h
+            | rebootingRemembered => exact fun _ => by rw [f_rem]; rfl
+            | renewingLease => exact fun h => by rw [f_phase] at h; rcases h with h | h <;> cases h
+            | informingAddress => exact fun h => by rw [f_phase] at h; cases h
+            | informPhase => exact fun h => by rw [f_inf, hinf] at h; cases h
+            | rebootOk => exact fun _ => by rw [f_rr]; exact hI.shape.reboot_ok (Or.inl hp)
+            | knownDst => exact fun _ h => by rw [f_kt, hkt] at h; cases h
+            | xidLast => exact fun _ => by rw [f_lx, f_xid]
+            | offerRows => exact fun _ k hk => by rw [f_count] at hk; exact absurd hk (Nat.not_lt_zero _)
+            | _ => exact absurd hsf (by decide))
+        (by
+          intro f hf
+          cases f with
+            | queue =>
+              dsimp only [DhcpClientInvFrame.Fld.holds]
+              rw [f_out, itemsOf_of_holds q _ hq]; exact hq
+            | queueRoom =>
+              dsimp only [DhcpClientInvFrame.Fld.holds]
+              have hu : unchecked c₁ = 0 := by unfold unchecked; rw [f_lease, hl]
+              rw [f_out, itemsOf_of_holds q _ hq, List.length_append, List.length_singleton, hu]
+              exact room_one _ _ hroom
+            | start => exact fun h => by simp at h
+            | lastState =>
+              dsimp only [DhcpClientInvFrame.Fld.holds]
+              intro r' hr'
+              rw [hlast, Option.mem_def, Option.some.injEq] at hr'
+              subst hr'
+              exact ⟨rfl, by rw [f_now]; exact le_refl _⟩
+            | lastXid =>
+              dsimp only [DhcpClientInvFrame.Fld.holds]
+              rw [List.map_append, List.map_cons, List.map_nil, lastXid_append, f_lx]
+              show some m.xid = some (ofU32 w)
+              rw [hmx]
+            | retry =>
+              dsimp only [DhcpClientInvFrame.Fld.holds]
+              intro start count sent h
+              rw [hctx, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+              obtain ⟨rfl, rfl, rfl⟩ := h
+              exact ⟨by rw [f_tries]; rfl, by rw [f_cand, hcand], t, ⟨f_next, hpol⟩⟩
+            | due =>
+              dsimp only [DhcpClientInvFrame.Fld.holds]
+              intro r' hr'
+              rw [hlast, Option.mem_def, Option.some.injEq] at hr'
+              subst hr'
+              refine ⟨fun l hl' => ?_, fun l _ hc' => ?_, fun _ start count sent hc' => ?_⟩
+              · change c₁.lease.map leaseOf = some l at hl'
+                rw [f_lease, hl] at hl'; cases hl'
+              · change c₁.candidate.map leaseOf = some l at hc'
+                rw [f_cand, hcand] at hc'; cases hc'
+              · rw [hctx, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq] at hc'
+                obtain ⟨rfl, rfl, rfl⟩ := hc'
+                rw [f_now]
+                exact Nat.le_add_right _ _
+            | noReuse =>
+              dsimp only [DhcpClientInvFrame.Fld.holds]
+              rw [f_rr]; exact hI.no_reuse
+            | tried =>
+              exact (fun _ => by
+                show (ofU32 send'.destination == Dhcp.limitedBroadcast) = triedOf c₁
+                unfold triedOf
+                rw [f_kt, hkt, f_phase, f_cfg, hdest, knownDest_broadcast c.config hknown]
+                rfl)
+            | ctxSome => exact fun _ => by rw [hctx]; rfl
+            | _ => exact absurd hf (by decide))
   · intro i hi hge
     have hile : i ≤ T.length := by
       rw [List.length_append, List.length_singleton] at hi

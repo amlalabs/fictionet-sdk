@@ -75,26 +75,34 @@ theorem recv_inform {config : ClientConfig} {vals : Slice U8} {entropy : E}
     rfl
   obtain ⟨hsend, hitems⟩ := queue_after c c₁ ns hq hnot
   have hshape : Shape asRef c₁ :=
-    { hinv.shape with
-      lease_phase := fun h => by
-        have := hinv.shape.lease_phase h
-        rw [hp] at this; cases this
-      candidate_phase := fun h => by
-        have := (hinv.shape.candidate_phase h).1
-        rw [hp] at this; rcases this with h | h <;> cases h
-      init_clean := fun h => by simp [c₁] at h
-      reboot_offers := fun h => by simp [c₁] at h
-      lease_clean := fun h => by simp [c₁, usesLease] at h
-      stopped_clean := fun h => by simp [c₁] at h
-      requesting_chosen := fun h => by simp [c₁] at h
-      rebooting_remembered := fun h => by simp [c₁] at h
-      renewing_lease := fun h => by simp [c₁] at h
-      informing_address := fun h => by simp [c₁] at h
-      inform_phase := fun _ => Or.inr rfl
-      reboot_ok := fun h => by simp [c₁] at h
-      known_dst := fun h => by simp [c₁] at h
-      xid_last := fun h => by simp [c₁] at h
-      offer_rows := fun h => by simp [c₁] at h }
+    DhcpClientInvFrame.shape_frame asRef hinv.shape
+      [.index, .arenasScratch, .nextAt, .phase, .outputs]
+      (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
+      (by
+        intro sf hsf
+        cases sf with
+        | leasePhase =>
+          intro h
+          have := hinv.shape.lease_phase h
+          rw [hp] at this; cases this
+        | candidatePhase =>
+          intro h
+          have := (hinv.shape.candidate_phase h).1
+          rw [hp] at this; rcases this with h | h <;> cases h
+        | initClean => intro h; simp [c₁] at h
+        | rebootOffers => intro h; simp [c₁] at h
+        | leaseClean => intro h; simp [c₁, usesLease] at h
+        | stoppedClean => intro h; simp [c₁] at h
+        | requestingChosen => intro h; simp [c₁] at h
+        | rebootingRemembered => intro h; simp [c₁] at h
+        | renewingLease => intro h; simp [c₁] at h
+        | informingAddress => intro h; simp [c₁] at h
+        | informPhase => exact fun _ => Or.inr rfl
+        | rebootOk => intro h; simp [c₁] at h
+        | knownDst => intro h; simp [c₁] at h
+        | xidLast => intro h; simp [c₁] at h
+        | offerRows => intro h; simp [c₁] at h
+        | _ => exact absurd hsf (by decide))
   refine ⟨?_, ⟨rfl, Nat.le_add_right _ _, Nat.le_add_right _ _⟩,
     settles3 asRef cl inst EInst entropy _ ⟨hinv.shape.started_le, hinv.now_le⟩⟩
   apply recv_round asRef inst EInst config vals entropy g T c c₁ msg hinv hpre.nonempty hsend rfl

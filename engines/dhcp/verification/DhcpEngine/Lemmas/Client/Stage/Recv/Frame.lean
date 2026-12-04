@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Client.Stage.Recv.Quiet
+import DhcpEngine.Inv.Client.Frame
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -29,12 +30,9 @@ theorem reread_self (c : Client B M V D W S OFFERS OUT) : reread c c.index c.are
 arena. -/
 theorem shape_reread (c : Client B M V D W S OFFERS OUT) (i : dhcp.Index) (scr : S)
     (h : Shape asRef c) : Shape asRef (reread c i scr) :=
-  { h with
-    started_le := h.started_le,
-    stopped_clean := fun hp =>
-      let hs := h.stopped_clean hp
-      { lease := hs.lease, remembered := hs.remembered, candidate := hs.candidate,
-        offer_count := hs.offer_count, chosen := hs.chosen } }
+  DhcpClientInvFrame.shape_frame asRef h [.index, .arenasScratch]
+    (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
+    (by intro sf hsf; cases sf <;> exact absurd hsf (by decide))
 
 /-- A new index and scratch arena that holds a whole message keep the
 invariant. -/
@@ -43,7 +41,13 @@ theorem inv_frame {config : ClientConfig} {vals : Slice U8} {entropy : E}
     (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (i : dhcp.Index) (scr : S)
     (hinv : Inv asRef inst EInst config vals entropy c g T) (hfl : Floor inst scr) :
     Inv asRef inst EInst config vals entropy (reread c i scr) g T :=
-  { hinv with shape := shape_reread asRef c i scr hinv.shape, scratch_room := hfl }
+  DhcpClientInvFrame.inv_frame asRef inst EInst hinv [.index, .arenasScratch]
+    (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
+    (by
+      intro f hf
+      cases f with
+      | scratchRoom => exact hfl
+      | _ => exact absurd hf (by decide))
 
 theorem state_reread (c : Client B M V D W S OFFERS OUT) (i : dhcp.Index) (scr : S) (g : Ghost) :
     stateOf asRef inst (reread c i scr) g = stateOf asRef inst c g := rfl

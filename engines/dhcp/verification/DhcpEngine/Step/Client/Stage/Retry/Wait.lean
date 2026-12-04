@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Client.Stage.Retry.Start
+import DhcpEngine.Inv.Client.Frame
 
 /-! # Retransmission in RENEWING and REBINDING
 
@@ -101,71 +102,72 @@ theorem retry_renewing_ok
   all_goals rw [stepsOf_one]
   all_goals simp only [hsends, hvals, hg]
   case inv =>
-    exact {
-      config_eq := by rw [hc₁]
-      values := by rw [hc₁]; exact hinv.values
-      sound := hinv.sound
-      offers_pos := hinv.offers_pos
-      queue := by rw [itemsOf_of_holds _ _ hq₁]; exact hq₁
-      queue_room := by
-        have h := hst.room
-        rw [itemsOf_of_holds _ _ hq₁, hc₁]
-        simp only [unchecked, hl, hp, List.length_append, List.length_singleton] at h ⊢
-        omega
-      shape := by
+    exact DhcpClientInvFrame.inv_frame_with_shape asRef inst EInst hinv
+      [.xid, .lastXid, .entropyIndex, .tries, .requestAt, .knownTried, .outputs, .nextAt]
+      (by intro p hp; cases p <;> first | exact absurd (by decide) hp | (rw [hc₁]; rfl))
+      true (fun _ => rfl) false (fun h => by cases h)
+      (by
+        intro sf hsf
         rw [hc₁]
-        exact {
-          lease_phase := hinv.shape.lease_phase
-          candidate_phase := fun h => by simp [hst.cand] at h
-          offer_count_le := hinv.shape.offer_count_le
-          lease_times := hinv.shape.lease_times
-          candidate_times := hinv.shape.candidate_times
-          remembered_times := hinv.shape.remembered_times
-          started_le := hinv.shape.started_le
-          request_le := retryOrigin_le c x hinv.shape.request_le
-          init_clean := by intro h; simp [hp] at h
-          reboot_offers := by intro h; simp [hp] at h
-          lease_clean := hinv.shape.lease_clean
-          stopped_clean := by intro h; simp [hp] at h
-          requesting_chosen := by intro h; simp [hp] at h
-          rebooting_remembered := by intro h; simp [hp] at h
-          renewing_lease := hinv.shape.renewing_lease
-          informing_address := by intro h; simp [hp] at h
-          inform_phase := hinv.shape.inform_phase
-          reboot_ok := by intro h; simp [hp] at h
-          known_dst := by intro h; simp [hp] at h
-          server_host := hinv.shape.server_host
-          xid_last := fun _ => rfl
-          offer_rows := by intro h; simp [hp] at h
-          chosen_ok := hinv.shape.chosen_ok }
-      accepted := hinv.accepted
-      start := fun h => by simp at h
-      last_state := by
-        intro r' hr'
-        simp at hr'
-        subst hr'
-        exact ⟨rfl, by rw [hnow]; exact le_refl _⟩
-      last_xid := by
-        rw [List.map_append, List.map_singleton, lastXid_concat]
-        simp [outsOf, hlbl, Dhcp.ClientSend.picksXid, Dhcp.ClientEvent.isStart, hmx, hc₁]
-      retry := by
-        intro st' ct snt h
-        rw [List.map_append, List.map_singleton, clientRetryContext_concat] at h
-        simp [ctxStep, hwait] at h
-      due := by
-        intro r' hr'
-        simp at hr'
-        subst hr'
-        rw [hnow]
-        refine ⟨fun l' _ => ⟨fun _ t _ => le_max_left _ _, fun _ t _ => le_max_left _ _,
-          fun _ t _ => le_max_left _ _⟩, fun _ _ _ _ => le_max_left _ _, fun h => ?_⟩
-        rw [hwait] at h
-        cases h
-      no_reuse := by rw [hc₁]; exact hinv.no_reuse
-      tried := by intro h; rw [hp1] at h; rcases h with h | h | h | h <;> cases h
-      ctx_some := by intro h; rw [hwait] at h; cases h
-      now_le := by rw [hnow]; exact hinv.now_le
-      scratch_room := by rw [hc₁]; exact hinv.scratch_room }
+        cases sf with
+          | candidatePhase => exact fun h => by simp [hst.cand] at h
+          | requestLe => exact retryOrigin_le c x hinv.shape.request_le
+          | initClean =>
+            dsimp only [DhcpClientInvFrame.ShapeFld.holds]
+            intro h; simp [hp] at h
+          | knownDst =>
+            dsimp only [DhcpClientInvFrame.ShapeFld.holds]
+            intro h; simp [hp] at h
+          | xidLast => exact fun _ => rfl
+          | offerRows =>
+            dsimp only [DhcpClientInvFrame.ShapeFld.holds]
+            intro h; simp [hp] at h
+          | _ => exact absurd hsf (by decide))
+      (by
+        intro f hf
+        cases f with
+          | queue =>
+            dsimp only [DhcpClientInvFrame.Fld.holds]
+            rw [itemsOf_of_holds _ _ hq₁]; exact hq₁
+          | queueRoom =>
+            dsimp only [DhcpClientInvFrame.Fld.holds]
+            have h := hst.room
+            rw [itemsOf_of_holds _ _ hq₁, hc₁]
+            simp only [unchecked, hl, hp, List.length_append, List.length_singleton] at h ⊢
+            omega
+          | start => exact fun h => by simp at h
+          | lastState =>
+            dsimp only [DhcpClientInvFrame.Fld.holds]
+            intro r' hr'
+            simp at hr'
+            subst hr'
+            exact ⟨rfl, by rw [hnow]; exact le_refl _⟩
+          | lastXid =>
+            dsimp only [DhcpClientInvFrame.Fld.holds]
+            rw [List.map_append, List.map_singleton, lastXid_concat]
+            simp [outsOf, hlbl, Dhcp.ClientSend.picksXid, Dhcp.ClientEvent.isStart, hmx, hc₁]
+          | retry =>
+            dsimp only [DhcpClientInvFrame.Fld.holds]
+            intro st' ct snt h
+            rw [List.map_append, List.map_singleton, clientRetryContext_concat] at h
+            simp [ctxStep, hwait] at h
+          | due =>
+            dsimp only [DhcpClientInvFrame.Fld.holds]
+            intro r' hr'
+            simp at hr'
+            subst hr'
+            rw [hnow]
+            refine ⟨fun l' _ => ⟨fun _ t _ => le_max_left _ _, fun _ t _ => le_max_left _ _,
+              fun _ t _ => le_max_left _ _⟩, fun _ _ _ _ => le_max_left _ _, fun h => ?_⟩
+            rw [hwait] at h
+            cases h
+          | tried =>
+            dsimp only [DhcpClientInvFrame.Fld.holds]
+            intro h; rw [hp1] at h; rcases h with h | h | h | h <;> cases h
+          | ctxSome =>
+            dsimp only [DhcpClientInvFrame.Fld.holds]
+            intro h; rw [hwait] at h; cases h
+          | _ => exact absurd hf (by decide))
   case step =>
     intro hi
     refine stepOk_last EInst c.config vals entropy T _ _ ?_ ?_ ?_ ?_ ?_ ?_ hi
