@@ -9,16 +9,16 @@
 //! `LIMIT - 1`.
 //!
 //! The near-limit row is constructed (RCV.NXT and the right edge moved up by
-//! the same amount, the offered window kept), as in `hack_allow_near_limit`;
+//! the same amount, the offered window kept), as in `window_update_near_limit`;
 //! a real run reaches it only after about 2^62 octets received.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
 /// `seq::LIMIT` (layers/tcp/src/seq.rs), the lifted sequence ceiling.
 const LIMIT: u64 = 4_611_686_018_427_387_904;
 
-use witness_common::*;
+use common::*;
 
 fn window_of(seg: &[u8]) -> u16 {
     u16::from_be_bytes([seg[14], seg[15]])

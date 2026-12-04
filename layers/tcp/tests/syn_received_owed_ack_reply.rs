@@ -8,10 +8,10 @@
 //! is due it is answered by a bare ACK at SND.NXT.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::*;
 use fictionet_layer_tcp::{Ends, State, Syns};
-use witness_common::*;
 
 fn to_syn_received() -> (Host, Vec<u8>, u32, u32) {
     let mut a = made(65536, 31);

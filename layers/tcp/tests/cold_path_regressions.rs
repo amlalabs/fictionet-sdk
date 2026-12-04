@@ -389,7 +389,7 @@ fn reg_host_monotonic_clock_time_wait_and_prepare() {
 }
 
 /// A2 (p1 #2): `open_active` initializes `congestion.recover == send.iss` (`CYCLE`),
-/// not `0` (while keeping `seat_iss` compatible with RFC 6582 / `tcp_tests3` fast retransmit).
+/// not `0` (while keeping `seat_iss` compatible with RFC 6582 / `tcp_tests_transfer` fast retransmit).
 #[test]
 fn reg_open_active_congestion_recover_at_cycle() {
     let mut c = Conn::closed(

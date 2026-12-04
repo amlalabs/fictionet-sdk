@@ -6,12 +6,10 @@
 //! every partial ACK asks for that retransmission.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::{B_TO_A, F_ACK, F_FIN, Opts, drain, flags_of, pair, pure_ack, seq_of, text_len};
 use fictionet_layer_tcp::{Recovery, State, Syns};
-use witness_common::{
-    B_TO_A, F_ACK, F_FIN, Opts, drain, flags_of, pair, pure_ack, seq_of, text_len,
-};
 
 #[test]
 fn partial_ack_at_a_resent_fin_sends_the_fin_again() {

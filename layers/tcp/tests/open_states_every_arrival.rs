@@ -25,13 +25,13 @@
 //! ack_sack, go_rowReads, go_path_keep, burst_no_path.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::*;
 use fictionet_layer_tcp::{
     Answered, Ecn, FAR, Fin, FirstHandoff, Recovery, Stamps, State, Syns, wire,
 };
 use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, SackBlock, Summary, Timestamps};
-use witness_common::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum St {

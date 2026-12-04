@@ -9,11 +9,11 @@
 //! * SEG.ACK = ISS + 2: our SYN and FIN acknowledged; FIN-WAIT-2, then TIME-WAIT.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::*;
 use fictionet_layer_tcp::{Algorithm, Bound, Ends, Fin, State, wire};
 use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, Summary, Timestamps};
-use witness_common::*;
 
 /// B (passive) in FIN-WAIT-1 with SND.UNA = ISS, after a retransmission timeout when `rto`.
 fn fw1_iss(o: Opts, rto: bool) -> (Host, u64) {

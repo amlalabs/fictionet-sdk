@@ -10,12 +10,12 @@
 //! returned octets since the last ACK-bearing segment sent).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::*;
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpName};
 use fictionet_layer_tcp::Effect;
-use witness_common::*;
 
 fn too_big_v4(mtu: u16) -> IcmpMessage {
     let m = mtu.to_be_bytes();

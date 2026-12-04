@@ -3,11 +3,11 @@
 //! section 2, RFC 5681 section 3.2 step 1, RFC 6675 section 2).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::{B_TO_A, F_ACK, Host, Opts, drain, pair};
 use fictionet_layer_tcp::{Recovery, Sack, wire};
 use fictionet_proto_tcp::segment::{self, Outgoing, SackBlock, Summary};
-use witness_common::{B_TO_A, F_ACK, Host, Opts, drain, pair};
 
 fn b_ack(a: &mut Host, seq: u64, ack: u64, sack: &[(u64, u64)], now: u64) {
     let r = a.rows[0].incarnation;
@@ -128,7 +128,7 @@ fn limited_transmit_send_from_a_block_reported_before_the_timeout() {
         u + mss,
         "cwnd holds new data"
     );
-    assert!(held.iter().all(|s| witness_common::text_len(s) == 0));
+    assert!(held.iter().all(|s| common::text_len(s) == 0));
     // The same block again.
     b_ack(&mut a, bseq, u, &[block], t + 1);
     show("dup after timeout", &a);
@@ -140,10 +140,7 @@ fn limited_transmit_send_from_a_block_reported_before_the_timeout() {
     let r2 = a.rows[0].incarnation;
     assert_eq!(r2.send.una, u);
     assert_eq!(r2.send.max, u + 2 * mss, "a Limited Transmit segment");
-    assert!(
-        out.iter()
-            .any(|s| witness_common::text_len(s) == mss as usize)
-    );
+    assert!(out.iter().any(|s| common::text_len(s) == mss as usize));
     assert_eq!(r.congestion.cwnd, mss, "its octets reach cwnd past SND.UNA");
 }
 

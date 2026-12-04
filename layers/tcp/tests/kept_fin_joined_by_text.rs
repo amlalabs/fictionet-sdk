@@ -24,13 +24,13 @@
 //!   `kept_join_keeps_note_timestamp_state`
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::*;
 use fictionet_layer_tcp::{
     Algorithm, Answered, COLD_RX, COLD_TX, Ecn, FAR, Idle, KeepAlive, Recovery, Stamps, State,
     Syns, wire,
 };
-use witness_common::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AckClass {

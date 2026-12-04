@@ -1,4 +1,4 @@
-//! Shared harness for the scaffold witness tests (`scaffold_witness_*.rs`):
+//! Shared harness of the row tests:
 //! two hosts A (port 10000) and B (port 80) joined by hand, segment
 //! rewriting (ACK number, flags, text) with the checksum fixed, and
 //! snapshots of one row's fields for before/after comparisons.

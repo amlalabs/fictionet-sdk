@@ -12,9 +12,9 @@
 //! not take the segment the repair needs.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
-use witness_common::*;
+use common::*;
 
 #[test]
 fn fin_waits_for_the_fast_retransmit_a_closed_window_holds() {

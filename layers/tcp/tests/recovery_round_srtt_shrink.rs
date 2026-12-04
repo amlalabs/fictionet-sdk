@@ -15,11 +15,11 @@
 //! `[t(i'), t(i') + 100)`.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::*;
 use fictionet_layer_tcp::{Bound, Ends, Recovery, State, Syns, lift_seq, wire};
 use fictionet_proto_tcp::segment::{self, Outgoing, SackBlock, Summary, Timestamps};
-use witness_common::*;
 
 /// The Timestamps option of `seg`: (TSval, TSecr).
 fn ts_of(seg: &[u8]) -> (u32, u32) {

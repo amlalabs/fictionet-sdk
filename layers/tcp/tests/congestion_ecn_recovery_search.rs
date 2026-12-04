@@ -19,18 +19,18 @@
 //! written beside each check.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
+use common::*;
 use fictionet_core::layer::Layer;
 use fictionet_layer_tcp::{
     Algorithm, Bound, CYCLE, Ecn, Ends, FAR, Fin, Incarnation, Isn, KeepAlive, Recovery, Sack,
     Stamps, State, Syns, lift_seq, wire,
 };
 use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, SackBlock, Summary, Timestamps};
-use witness_common::*;
 
 /// `LARGEST_WINDOW` (congestion.rs), the ceiling of the planned
 /// `cwnd_le_largest` clause.
@@ -1670,7 +1670,7 @@ fn established_same_quiet_cut_search() {
 }
 
 /// dataQuietLeaf.other_go, ESTABLISHED with a kept FIN and an ACK of nothing
-/// new (search part; scaffold_witness_quiet_b2.rs has the hand-made runs).
+/// new (search part; kept_fin_joined_by_text.rs has the hand-made runs).
 #[test]
 fn kept_fin_same_ack_search() {
     holds("kept_fin_same_ack");

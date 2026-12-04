@@ -18,11 +18,11 @@
 //!   a segment outside the window; it holds no run and sends no SACK block.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::*;
 use fictionet_layer_tcp::{Bound, Ends, Sack, State, Syns};
 use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, Summary};
-use witness_common::*;
 
 const A_ENDS: Ends = Ends {
     network: A_TO_B,
@@ -30,8 +30,11 @@ const A_ENDS: Ends = Ends {
     remote_port: 80,
 };
 
+/// Each segment sent: its flags and its SACK blocks.
+type Shown = Vec<(u8, Vec<(u32, u32)>)>;
+
 /// Prints every segment and returns, for each, its flags and SACK blocks.
-fn show(tag: &str, out: &[Vec<u8>]) -> Vec<(u8, Vec<(u32, u32)>)> {
+fn show(tag: &str, out: &[Vec<u8>]) -> Shown {
     out.iter()
         .map(|s| {
             let d = segment::decode(&B_TO_A, s).expect("B's own segment decodes");
@@ -107,7 +110,7 @@ fn syn_received(seed: u32) -> (Host, u32, u32) {
 
 /// B closed in SYN-RECEIVED, then out-of-order text at RCV.NXT+10 with
 /// SEG.ACK = ISS: FIN-WAIT-1, SND.UNA = ISS, one run held.
-fn fw1_with_run(seed: u32) -> (Host, u32, u32, Vec<(u8, Vec<(u32, u32)>)>) {
+fn fw1_with_run(seed: u32) -> (Host, u32, u32, Shown) {
     let (mut b, iss, rcv_nxt) = syn_received(seed);
     b.rows[0].close().unwrap();
     let fin = drain(&mut b, 1);
@@ -210,7 +213,11 @@ fn syn_received_holds_no_run() {
     let _ = b.take(&A_TO_B, &seg, Syns::Taken, 1);
     row(&b, "after syn with text");
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
-    assert_eq!(b.rows[0].incarnation.agreed.sack, Sack::On, "SACK permitted");
+    assert_eq!(
+        b.rows[0].incarnation.agreed.sack,
+        Sack::On,
+        "SACK permitted"
+    );
     assert_eq!(b.rows[0].early.len, 0, "text on the SYN is not held");
     let first = drain(&mut b, 1);
     let mut shown = show("syn-ack", &first);
@@ -220,7 +227,12 @@ fn syn_received_holds_no_run() {
     let rcv_nxt = 1001u32;
     for seg in [
         text_from_a(rcv_nxt.wrapping_add(10), 0, 0, &[7u8; 5]),
-        text_from_a(rcv_nxt.wrapping_add(1 << 30), iss.wrapping_add(1), F_ACK, &[7u8; 5]),
+        text_from_a(
+            rcv_nxt.wrapping_add(1 << 30),
+            iss.wrapping_add(1),
+            F_ACK,
+            &[7u8; 5],
+        ),
     ] {
         let _ = b.take(&A_TO_B, &seg, Syns::Taken, 1);
         row(&b, "after arrival");
@@ -229,6 +241,9 @@ fn syn_received_holds_no_run() {
         shown.extend(show("answer", &drain(&mut b, 1)));
     }
     for (flags, blocks) in &shown {
-        assert!(blocks.is_empty(), "no SACK block from SYN-RECEIVED ({flags:#04x})");
+        assert!(
+            blocks.is_empty(),
+            "no SACK block from SYN-RECEIVED ({flags:#04x})"
+        );
     }
 }

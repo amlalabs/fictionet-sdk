@@ -7,10 +7,10 @@
 //! not taken, so the row stays SYN-SENT with no peer SYN.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::*;
 use fictionet_layer_tcp::{Bound, Ends, Isn, State, Syns};
-use witness_common::*;
 
 fn ends() -> Ends {
     Ends {

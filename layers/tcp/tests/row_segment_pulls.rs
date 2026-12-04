@@ -17,14 +17,14 @@
 //! are repeated here over the wider runs.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::*;
 use fictionet_layer_tcp::{
     Answered, Bound, Ecn, Ends, FAR, Fin, FirstHandoff, Recovery, Sack, Scaling, Stamps, State,
     Syns, lift_seq,
 };
 use fictionet_proto_tcp::segment::{self, Network, Permitted};
-use witness_common::*;
 
 const LIMIT: u64 = 1 << 62;
 

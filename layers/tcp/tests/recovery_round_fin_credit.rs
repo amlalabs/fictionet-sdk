@@ -12,9 +12,9 @@
 //! one round: the FIN must not take the segment the repair needs.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
-use witness_common::*;
+use common::*;
 
 #[test]
 fn fin_credit_leaves_the_round_to_the_partial_ack_repair() {

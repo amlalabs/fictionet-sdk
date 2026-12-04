@@ -9,10 +9,10 @@
 //! asks `bytesSent 0 < 2^31` (here everything goes at time 0).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::*;
 use fictionet_layer_tcp::{Bound, Ends, Stamps, State, Syns};
-use witness_common::*;
 
 #[test]
 fn ts_off_after_ts_syn_sends_past_the_byte_budget_in_one_ms() {

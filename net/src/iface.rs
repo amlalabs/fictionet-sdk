@@ -2838,6 +2838,6 @@ mod nostd_tests;
 #[cfg(all(test, feature = "std"))]
 mod tcp_tests;
 #[cfg(all(test, feature = "std"))]
-mod tcp_tests2;
+mod tcp_tests_states;
 #[cfg(all(test, feature = "std"))]
-mod tcp_tests3;
+mod tcp_tests_transfer;

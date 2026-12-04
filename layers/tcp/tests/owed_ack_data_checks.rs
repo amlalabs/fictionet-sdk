@@ -10,11 +10,11 @@
 //!   keep-alive time passes; the first segment then goes at SND.MAX without SYN.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::*;
 use fictionet_layer_tcp::{Bound, Ends, State, Syns};
 use fictionet_proto_tcp::segment::{self, Outgoing, Summary};
-use witness_common::*;
 
 const A_ENDS: Ends = Ends {
     network: A_TO_B,
@@ -91,11 +91,17 @@ fn fin_wait_1_syn_ack_after_text_past_owed_ack() {
     let out = drain(&mut b, rto_at);
     dump("answer", &out);
     assert!(!out.is_empty());
-    assert_eq!(flags_of(&out[0]) & (F_SYN | F_ACK | F_RST | F_FIN), F_SYN | F_ACK);
+    assert_eq!(
+        flags_of(&out[0]) & (F_SYN | F_ACK | F_RST | F_FIN),
+        F_SYN | F_ACK
+    );
     assert_eq!(seq_of(&out[0]), iss, "SEG.SEQ = ISS");
     assert_eq!(text_len(&out[0]), 0, "no text on the SYN,ACK");
     assert_eq!(ack_of(&out[0]), wire_u32(r.recv.next), "SEG.ACK = RCV.NXT");
-    assert!(ack_of(&out[0]).wrapping_sub(wire_u32(n)) < 1 << 31, "SEG.ACK >= n");
+    assert!(
+        ack_of(&out[0]).wrapping_sub(wire_u32(n)) < 1 << 31,
+        "SEG.ACK >= n"
+    );
 }
 
 fn wire_u32(v: u64) -> u32 {

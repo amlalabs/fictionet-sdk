@@ -1,11 +1,11 @@
 //! Acknowledging an original send soon after a retry keeps the recovery round open.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::{A_TO_B, B_TO_A, F_ACK, Host, drain, made, seq_of, text_len};
 use fictionet_layer_tcp::{Bound, Ends, Recovery, State, Syns, lift_seq, wire};
 use fictionet_proto_tcp::segment::{self, Outgoing, SackBlock, Summary};
-use witness_common::{A_TO_B, B_TO_A, F_ACK, Host, drain, made, seq_of, text_len};
 
 fn b_ack(a: &mut Host, seq: u64, ack: u64, sack: &[(u64, u64)], now: u64) {
     let r = a.rows[0].incarnation;

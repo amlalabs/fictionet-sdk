@@ -10,11 +10,11 @@
 //! (rebuild/claude-falsify a06d395240, c5b331a3fb).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::*;
 use fictionet_layer_tcp::{FAR, State, Syns, lift_seq, wire};
 use fictionet_proto_tcp::segment::{self, Outgoing, Summary};
-use witness_common::*;
 
 /// B's ACK to A acknowledging `ack` with `window`, at B's SND.NXT `seq`.
 fn b_ack(a: &mut Host, seq: u64, ack: u64, window: u16, now: u64) {

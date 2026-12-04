@@ -7,11 +7,11 @@
 //! RFC 7323 section 2.2) can pass the edge by one.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::*;
 use fictionet_layer_tcp::{Bound, State, Syns};
 use fictionet_proto_tcp::segment::{self, Outgoing, Summary};
-use witness_common::*;
 
 const IRS: u32 = 7000;
 

@@ -19,10 +19,10 @@
 //!   case, a SYN,ACK taken at the moment our SYN's timer is due.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::*;
 use fictionet_layer_tcp::{Bound, Ends, State, Syns};
-use witness_common::*;
 
 const A_ENDS: Ends = Ends {
     network: A_TO_B,

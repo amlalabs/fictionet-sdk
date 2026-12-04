@@ -2,11 +2,11 @@
 //! section 3.2 step 1, RFC 3042, RFC 6675 section 2, RFC 6582 section 3.2).
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::{B_TO_A, F_ACK, Host, Opts, drain, pair, text_len};
 use fictionet_layer_tcp::{Recovery, Sack, wire};
 use fictionet_proto_tcp::segment::{self, Outgoing, SackBlock, Summary};
-use witness_common::{B_TO_A, F_ACK, Host, Opts, drain, pair, text_len};
 
 fn b_ack(a: &mut Host, seq: u64, ack: u64, sack: &[(u64, u64)], now: u64) {
     let r = a.rows[0].incarnation;
@@ -134,7 +134,7 @@ fn newreno_partial_ack_resend_past_a_deflated_cwnd() {
         }
         let out = drain(&mut a, now);
         for s in out.iter().filter(|s| text_len(s) > 0) {
-            let seq = witness_common::seq_of(s);
+            let seq = common::seq_of(s);
             if seq == r.send.una as u32 && text_len(s) as u64 > r.congestion.cwnd {
                 found = Some((r.congestion.cwnd, text_len(s)));
             }
@@ -252,11 +252,7 @@ fn sack_fast_retransmit_past_a_run_at_snd_una() {
         let echo = !echoed;
         while at < max {
             at = (at + mss).min(max);
-            let f = if echo {
-                F_ACK | witness_common::F_ECE
-            } else {
-                F_ACK
-            };
+            let f = if echo { F_ACK | common::F_ECE } else { F_ACK };
             b_ack_flags(&mut a, bseq, at, &[], f, now);
             let _ = drain(&mut a, now);
         }
@@ -291,7 +287,7 @@ fn sack_fast_retransmit_past_a_run_at_snd_una() {
         bseq,
         una,
         &[(u + 4 * mss, u + 7 * mss)],
-        F_ACK | witness_common::F_ECE,
+        F_ACK | common::F_ECE,
         now,
     );
     let r = a.rows[0].incarnation;
@@ -299,7 +295,7 @@ fn sack_fast_retransmit_past_a_run_at_snd_una() {
     assert_eq!(format!("{:?}", r.resend), "First");
     let out = drain(&mut a, now);
     for s in out.iter().filter(|s| text_len(s) > 0) {
-        let off = u64::from(witness_common::seq_of(s)).wrapping_sub(una) & 0xffff_ffff;
+        let off = u64::from(common::seq_of(s)).wrapping_sub(una) & 0xffff_ffff;
         assert!(
             off + text_len(s) as u64 <= r.congestion.cwnd,
             "a resend at offset {off} with {} octets past cwnd {}",

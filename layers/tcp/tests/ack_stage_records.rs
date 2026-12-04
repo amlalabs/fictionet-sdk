@@ -38,8 +38,9 @@
 //!   there.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::*;
 use fictionet_core::layer::Layer;
 use fictionet_layer_tcp::{
     Algorithm, Bound, Ends, FAR, Fin, FirstHandoff, Recovery, Stamps, State, Syns, wire,
@@ -47,7 +48,6 @@ use fictionet_layer_tcp::{
 use fictionet_proto_tcp::segment::{
     self, Network, Outgoing, Permitted, SackBlock, Summary, Timestamps,
 };
-use witness_common::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum St {
@@ -717,7 +717,11 @@ fn ack_origin_probe_at_far() {
             }
             deferred += 1;
             assert_eq!(r0.send.una, r0.send.max, "{o:?}: idle hand-off");
-            assert_eq!(r0.retrans.probe_since, FAR - 1, "{o:?}: probe clock at FAR - 1");
+            assert_eq!(
+                r0.retrans.probe_since,
+                FAR - 1,
+                "{o:?}: probe clock at FAR - 1"
+            );
             assert_eq!(a.rows[0].now, FAR - 1, "{o:?}: clock at FAR - 1");
             if small {
                 // `handle_ece`'s re-arm branch: cwnd at one segment and the last

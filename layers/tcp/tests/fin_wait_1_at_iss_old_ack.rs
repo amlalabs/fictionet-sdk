@@ -21,11 +21,11 @@
 //! * `go_fw1SynCong` (`Fw1SynCong` of the final row): "go_fw1SynCong".
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::*;
 use fictionet_layer_tcp::{Algorithm, Bound, Ecn, Ends, Fin, Recovery, Sack, Stamps, State, wire};
 use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, SackBlock, Summary, Timestamps};
-use witness_common::*;
 
 fn initial_window(mss: u64) -> u64 {
     if mss > 2190 {

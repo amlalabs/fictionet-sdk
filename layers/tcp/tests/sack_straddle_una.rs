@@ -3,7 +3,7 @@
 //! SACK information): after an ACK that lands inside a `SACKed` run, the
 //! first segment sent again starts at SND.UNA.
 //!
-//! Reduced from `audit2_options::hostile_segments_never_panic`, where the
+//! Reduced from `hostile_peer_options::hostile_segments_never_panic`, where the
 //! peer's block straddled SND.UNA and the resend skipped past it.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 

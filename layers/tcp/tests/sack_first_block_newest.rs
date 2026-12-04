@@ -4,7 +4,13 @@
 //! past a FIN the run table forgot; and, over random arrivals with full-table eviction and FIN
 //! cuts, the run at `early_last` holds every octet of the newest segment at or past RCV.NXT
 //! (`RowMatchesInc.early_last_newest`).
-#![allow(missing_docs, clippy::pedantic, clippy::nursery, dead_code, unused_imports)]
+#![allow(
+    missing_docs,
+    clippy::pedantic,
+    clippy::nursery,
+    dead_code,
+    unused_imports
+)]
 
 use fictionet_layer_tcp::{
     Arenas, Arrived, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns,
@@ -151,34 +157,69 @@ const F_RST: u8 = 0x04;
 const F_PSH: u8 = 0x08;
 const F_ACK: u8 = 0x10;
 
-
 #[test]
 fn sack_first_block_misses_newest_segment_past_kept_fin() {
     let (a, mut b) = pair_at(false, 1);
-    assert_eq!(b.rows[0].incarnation.agreed.sack, fictionet_layer_tcp::Sack::On);
+    assert_eq!(
+        b.rows[0].incarnation.agreed.sack,
+        fictionet_layer_tcp::Sack::On
+    );
     let _ = a;
     let now = 1u64;
     let rn = wire(b.rows[0].incarnation.recv.next);
     let sn = wire(b.rows[0].incarnation.send.next);
     // 1. Five octets at RCV.NXT+10 with FIN: held, FIN kept at RCV.NXT+15.
-    let s1 = seg_bytes(&A_TO_B, &outgoing(rn.wrapping_add(10), sn, F_ACK | F_FIN, 65535, Summary::absent()), &[1u8; 5]);
+    let s1 = seg_bytes(
+        &A_TO_B,
+        &outgoing(
+            rn.wrapping_add(10),
+            sn,
+            F_ACK | F_FIN,
+            65535,
+            Summary::absent(),
+        ),
+        &[1u8; 5],
+    );
     let _ = b.take(&A_TO_B, &s1, Syns::Taken, now);
     let first = drain(&mut b, now);
     for d in &first {
-        println!("after 1: seq={} ack={} flags={:#x} sack={:?}", d.fields.sequence, d.fields.acknowledgment, d.fields.flags, &d.options.sack[..d.options.sack_len as usize]);
+        println!(
+            "after 1: seq={} ack={} flags={:#x} sack={:?}",
+            d.fields.sequence,
+            d.fields.acknowledgment,
+            d.fields.flags,
+            &d.options.sack[..d.options.sack_len as usize]
+        );
     }
-    println!("early_fin-next={} early_last={} early.len={}",
-        b.rows[0].incarnation.recv_cold.early_fin.wrapping_sub(b.rows[0].incarnation.recv.next),
-        b.rows[0].incarnation.recv_cold.early_last, b.rows[0].early.len);
+    println!(
+        "early_fin-next={} early_last={} early.len={}",
+        b.rows[0]
+            .incarnation
+            .recv_cold
+            .early_fin
+            .wrapping_sub(b.rows[0].incarnation.recv.next),
+        b.rows[0].incarnation.recv_cold.early_last,
+        b.rows[0].early.len
+    );
     // 2. Five octets at RCV.NXT+20, inside the window, past the kept FIN.
-    let s2 = seg_bytes(&A_TO_B, &outgoing(rn.wrapping_add(20), sn, F_ACK, 65535, Summary::absent()), &[2u8; 5]);
+    let s2 = seg_bytes(
+        &A_TO_B,
+        &outgoing(rn.wrapping_add(20), sn, F_ACK, 65535, Summary::absent()),
+        &[2u8; 5],
+    );
     let _ = b.take(&A_TO_B, &s2, Syns::Taken, now);
-    println!("window edge-next={}", b.rows[0].incarnation.recv.edge - b.rows[0].incarnation.recv.next);
+    println!(
+        "window edge-next={}",
+        b.rows[0].incarnation.recv.edge - b.rows[0].incarnation.recv.next
+    );
     let second = drain(&mut b, now);
     assert!(!second.is_empty(), "segment 2 draws an ACK");
     for d in &second {
         let blocks = &d.options.sack[..d.options.sack_len as usize];
-        println!("after 2: seq={} ack={} flags={:#x} sack={:?}", d.fields.sequence, d.fields.acknowledgment, d.fields.flags, blocks);
+        println!(
+            "after 2: seq={} ack={} flags={:#x} sack={:?}",
+            d.fields.sequence, d.fields.acknowledgment, d.fields.flags, blocks
+        );
         assert_eq!(d.fields.acknowledgment, rn);
         let first = blocks[0];
         let off_l = first.left.wrapping_sub(rn);
@@ -186,35 +227,77 @@ fn sack_first_block_misses_newest_segment_past_kept_fin() {
         println!("first block, offsets from RCV.NXT: [{off_l}, {off_r})");
         // SackOptionOk's first-block rule for the trigger (segment 2, not
         // advancing the ACK) needs RCV.NXT+20 in the first block.
-        assert!(!(off_l <= 20 && 20 < off_r), "first block covers the newest segment");
+        assert!(
+            !(off_l <= 20 && 20 < off_r),
+            "first block covers the newest segment"
+        );
     }
 }
 
 // Checks for call 21 (rulings 2026-12-03): `sackTrigger` leaves out octets at or past a FIN kept
 // before the arrival. Each prints the first block of the ACK drawn by the newest segment.
 
-fn first_block_after(b: &mut Host, rn: u32, sn: u32, seq_off: u32, len: usize, now: u64) -> (u32, u32) {
-    let s = seg_bytes(&A_TO_B, &outgoing(rn.wrapping_add(seq_off), sn, F_ACK, 65535, Summary::absent()), &vec![3u8; len]);
+fn first_block_after(
+    b: &mut Host,
+    rn: u32,
+    sn: u32,
+    seq_off: u32,
+    len: usize,
+    now: u64,
+) -> (u32, u32) {
+    let s = seg_bytes(
+        &A_TO_B,
+        &outgoing(
+            rn.wrapping_add(seq_off),
+            sn,
+            F_ACK,
+            65535,
+            Summary::absent(),
+        ),
+        &vec![3u8; len],
+    );
     let _ = b.take(&A_TO_B, &s, Syns::Taken, now);
     let out = drain(b, now);
     assert!(!out.is_empty(), "the segment draws an ACK");
     let d = &out[0];
     let blocks = &d.options.sack[..d.options.sack_len as usize];
-    println!("seg +{seq_off}..+{}: ack-rn={} blocks={:?}", seq_off as usize + len,
+    println!(
+        "seg +{seq_off}..+{}: ack-rn={} blocks={:?}",
+        seq_off as usize + len,
         d.fields.acknowledgment.wrapping_sub(rn),
-        blocks.iter().map(|k| (k.left.wrapping_sub(rn), k.right.wrapping_sub(rn))).collect::<Vec<_>>());
+        blocks
+            .iter()
+            .map(|k| (k.left.wrapping_sub(rn), k.right.wrapping_sub(rn)))
+            .collect::<Vec<_>>()
+    );
     assert_eq!(d.fields.acknowledgment, rn);
-    (blocks[0].left.wrapping_sub(rn), blocks[0].right.wrapping_sub(rn))
+    (
+        blocks[0].left.wrapping_sub(rn),
+        blocks[0].right.wrapping_sub(rn),
+    )
 }
 
 fn kept_fin_at_15() -> (Host, u32, u32) {
     let (_a, mut b) = pair_at(false, 1);
     let rn = wire(b.rows[0].incarnation.recv.next);
     let sn = wire(b.rows[0].incarnation.send.next);
-    let s1 = seg_bytes(&A_TO_B, &outgoing(rn.wrapping_add(10), sn, F_ACK | F_FIN, 65535, Summary::absent()), &[1u8; 5]);
+    let s1 = seg_bytes(
+        &A_TO_B,
+        &outgoing(
+            rn.wrapping_add(10),
+            sn,
+            F_ACK | F_FIN,
+            65535,
+            Summary::absent(),
+        ),
+        &[1u8; 5],
+    );
     let _ = b.take(&A_TO_B, &s1, Syns::Taken, 1);
     let _ = drain(&mut b, 1);
-    assert_eq!(b.rows[0].incarnation.recv_cold.early_fin - b.rows[0].incarnation.recv.next, 15);
+    assert_eq!(
+        b.rows[0].incarnation.recv_cold.early_fin - b.rows[0].incarnation.recv.next,
+        15
+    );
     (b, rn, sn)
 }
 
@@ -234,10 +317,16 @@ fn sack_segment_straddling_kept_fin() {
     // [+12, +15) and its first block [+10, +15) contains the trigger.
     let (mut b, rn, sn) = kept_fin_at_15();
     let first = first_block_after(&mut b, rn, sn, 12, 8, 1);
-    assert!(first.0 <= 12 && 15 <= first.1, "first block contains +12..+15");
+    assert!(
+        first.0 <= 12 && 15 <= first.1,
+        "first block contains +12..+15"
+    );
     assert_eq!(first, (10, 15));
     assert_eq!(b.rows[0].early.len, 1);
-    assert_eq!(b.rows[0].incarnation.recv_cold.early_fin - b.rows[0].incarnation.recv.next, 15);
+    assert_eq!(
+        b.rows[0].incarnation.recv_cold.early_fin - b.rows[0].incarnation.recv.next,
+        15
+    );
 }
 
 #[test]
@@ -248,23 +337,48 @@ fn sack_segment_past_forgotten_fin() {
     let (_a, mut b) = pair_at(false, 1);
     let rn = wire(b.rows[0].incarnation.recv.next);
     let sn = wire(b.rows[0].incarnation.send.next);
-    let s1 = seg_bytes(&A_TO_B, &outgoing(rn.wrapping_add(1000), sn, F_ACK | F_FIN, 65535, Summary::absent()), &[1u8; 5]);
+    let s1 = seg_bytes(
+        &A_TO_B,
+        &outgoing(
+            rn.wrapping_add(1000),
+            sn,
+            F_ACK | F_FIN,
+            65535,
+            Summary::absent(),
+        ),
+        &[1u8; 5],
+    );
     let _ = b.take(&A_TO_B, &s1, Syns::Taken, 1);
     let _ = drain(&mut b, 1);
     let cap = runs_for(65536);
     let mut off = 10u32;
-    while (b.rows[0].early.len as usize) < cap {
-        let s = seg_bytes(&A_TO_B, &outgoing(rn.wrapping_add(off), sn, F_ACK, 65535, Summary::absent()), &[2u8; 1]);
+    while b.rows[0].early.len < cap {
+        let s = seg_bytes(
+            &A_TO_B,
+            &outgoing(rn.wrapping_add(off), sn, F_ACK, 65535, Summary::absent()),
+            &[2u8; 1],
+        );
         let _ = b.take(&A_TO_B, &s, Syns::Taken, 1);
         let _ = drain(&mut b, 1);
         off += 2;
     }
     assert!(b.rows[0].incarnation.recv_cold.early_fin != fictionet_layer_tcp::FAR);
-    let s = seg_bytes(&A_TO_B, &outgoing(rn.wrapping_add(off), sn, F_ACK, 65535, Summary::absent()), &[2u8; 1]);
+    let s = seg_bytes(
+        &A_TO_B,
+        &outgoing(rn.wrapping_add(off), sn, F_ACK, 65535, Summary::absent()),
+        &[2u8; 1],
+    );
     let _ = b.take(&A_TO_B, &s, Syns::Taken, 1);
     let _ = drain(&mut b, 1);
-    println!("runs={} early_fin={}", b.rows[0].early.len, b.rows[0].incarnation.recv_cold.early_fin);
-    assert_eq!(b.rows[0].incarnation.recv_cold.early_fin, fictionet_layer_tcp::FAR, "the FIN is forgotten");
+    println!(
+        "runs={} early_fin={}",
+        b.rows[0].early.len, b.rows[0].incarnation.recv_cold.early_fin
+    );
+    assert_eq!(
+        b.rows[0].incarnation.recv_cold.early_fin,
+        fictionet_layer_tcp::FAR,
+        "the FIN is forgotten"
+    );
     let first = first_block_after(&mut b, rn, sn, 2000, 5, 1);
     println!("first block after the forgotten FIN: {first:?}");
 }
@@ -296,7 +410,10 @@ struct Lcg(u64);
 
 impl Lcg {
     fn below(&mut self, n: u64) -> u64 {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         (self.0 >> 33) % n
     }
 }
@@ -319,13 +436,21 @@ fn early_last_run_holds_the_newest_segment() {
             let next = row.incarnation.recv.next;
             let edge = row.incarnation.recv.edge;
             let kept = row.incarnation.recv_cold.early_fin;
-            let kept_fin = if next <= kept && kept < edge { kept } else { u64::MAX };
+            let kept_fin = if next <= kept && kept < edge {
+                kept
+            } else {
+                u64::MAX
+            };
             let runs_before = row.early.len;
             let window = edge - next;
             let pick = rng.below(10);
             let offset = if pick == 0 { 0 } else { rng.below(window + 40) };
             let len = rng.below(if bytes == 65536 { 400 } else { 60 }) as usize;
-            let flags = if rng.below(6) == 0 { F_ACK | F_FIN } else { F_ACK };
+            let flags = if rng.below(6) == 0 {
+                F_ACK | F_FIN
+            } else {
+                F_ACK
+            };
             if pick == 1 {
                 let readable = b.rows[0].recv_buffer.len;
                 let _ = b.rows[0].receive_read(readable);
@@ -333,7 +458,11 @@ fn early_last_run_holds_the_newest_segment() {
                 continue;
             }
             let position = next + offset;
-            let s = seg_bytes(&A_TO_B, &outgoing(wire(position), sn, flags, 65535, Summary::absent()), &vec![7u8; len]);
+            let s = seg_bytes(
+                &A_TO_B,
+                &outgoing(wire(position), sn, flags, 65535, Summary::absent()),
+                &vec![7u8; len],
+            );
             let _ = b.take(&A_TO_B, &s, Syns::Taken, 1);
             let row = &b.rows[0];
             let advanced = position <= next && next < position + len as u64;
@@ -350,21 +479,41 @@ fn early_last_run_holds_the_newest_segment() {
             if flags & F_FIN != 0 && row.incarnation.recv_cold.early_fin != kept {
                 cut += 1;
             }
-            assert!(row.early.len > 0, "trial {trial}: [{lo}, {hi}) taken and no run held");
+            assert!(
+                row.early.len > 0,
+                "trial {trial}: [{lo}, {hi}) taken and no run held"
+            );
             let at = row.incarnation.recv_cold.early_last;
-            assert!(at < row.early.len, "trial {trial}: early_last {at} past {} runs", row.early.len);
+            assert!(
+                at < row.early.len,
+                "trial {trial}: early_last {at} past {} runs",
+                row.early.len
+            );
             let run = row.early.rows[at];
-            assert!(run.start <= lo && hi <= run.end,
-                "trial {trial}: run {at} [{}, {}) misses the newest segment [{lo}, {hi})", run.start, run.end);
+            assert!(
+                run.start <= lo && hi <= run.end,
+                "trial {trial}: run {at} [{}, {}) misses the newest segment [{lo}, {hi})",
+                run.start,
+                run.end
+            );
             let rn = wire(row.incarnation.recv.next);
             let out = drain(&mut b, 1);
-            assert!(!out.is_empty(), "trial {trial}: the newest segment draws an ACK");
+            assert!(
+                !out.is_empty(),
+                "trial {trial}: the newest segment draws an ACK"
+            );
             let d = &out[0];
             assert_eq!(d.fields.acknowledgment, rn);
-            assert!(d.options.sack_len > 0, "trial {trial}: the ACK carries SACK blocks");
+            assert!(
+                d.options.sack_len > 0,
+                "trial {trial}: the ACK carries SACK blocks"
+            );
             let first = d.options.sack[0];
-            assert_eq!((first.left, first.right), (wire(run.start), wire(run.end)),
-                "trial {trial}: the first block is the run at early_last");
+            assert_eq!(
+                (first.left, first.right),
+                (wire(run.start), wire(run.end)),
+                "trial {trial}: the first block is the run at early_last"
+            );
         }
     }
     println!("newest segments checked: {held}, with the table full: {evicted}, FIN cuts: {cut}");

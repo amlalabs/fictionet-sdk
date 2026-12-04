@@ -5,10 +5,10 @@
 //! row is past SYN-SENT and has sent no SYN,ACK.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::*;
 use fictionet_layer_tcp::{Ends, FirstSynAck, State, Syns};
-use witness_common::*;
 
 const A_ENDS: Ends = Ends {
     network: A_TO_B,
@@ -51,7 +51,10 @@ impl Log {
         if !out.is_empty() {
             self.owed = false;
         }
-        if out.iter().any(|s| flags_of(s) & (F_SYN | F_ACK) == F_SYN | F_ACK) {
+        if out
+            .iter()
+            .any(|s| flags_of(s) & (F_SYN | F_ACK) == F_SYN | F_ACK)
+        {
             self.sent_syn_ack = true;
         }
     }
@@ -83,11 +86,17 @@ fn crossed(seed: u32) -> (Host, Host, Log) {
 #[test]
 fn the_first_syn_ack_clears_it() {
     let (mut a, _, mut log) = crossed(51);
-    assert_eq!(a.rows[0].incarnation.send_cold.first_syn_ack, FirstSynAck::Owed);
+    assert_eq!(
+        a.rows[0].incarnation.send_cold.first_syn_ack,
+        FirstSynAck::Owed
+    );
     let out = drain(&mut a, 3);
     assert_eq!(flags_of(&out[0]) & (F_SYN | F_ACK), F_SYN | F_ACK);
     log.sent(&out);
-    assert_eq!(a.rows[0].incarnation.send_cold.first_syn_ack, FirstSynAck::Gone);
+    assert_eq!(
+        a.rows[0].incarnation.send_cold.first_syn_ack,
+        FirstSynAck::Gone
+    );
     log.check(&a, "SYN,ACK sent");
 }
 
@@ -95,9 +104,11 @@ fn the_first_syn_ack_clears_it() {
 fn a_crossed_syn_ack_first_leaves_it_owed_past_syn_received() {
     let (mut a, mut b, mut log) = crossed(53);
     let syn_ack_b = drain(&mut b, 3);
-    assert!(syn_ack_b
-        .iter()
-        .any(|s| flags_of(s) & (F_SYN | F_ACK) == F_SYN | F_ACK));
+    assert!(
+        syn_ack_b
+            .iter()
+            .any(|s| flags_of(s) & (F_SYN | F_ACK) == F_SYN | F_ACK)
+    );
     for s in &syn_ack_b {
         let _ = a.take(&B_TO_A, s, Syns::Taken, 4);
         log.check(&a, "crossed SYN,ACK taken");
@@ -105,7 +116,9 @@ fn a_crossed_syn_ack_first_leaves_it_owed_past_syn_received() {
     let out = drain(&mut a, 4);
     log.sent(&out);
     log.check(&a, "after the crossed SYN,ACK");
-    assert!(!log.sent_syn_ack || a.rows[0].incarnation.send_cold.first_syn_ack == FirstSynAck::Gone);
+    assert!(
+        !log.sent_syn_ack || a.rows[0].incarnation.send_cold.first_syn_ack == FirstSynAck::Gone
+    );
 }
 
 #[test]
@@ -117,7 +130,10 @@ fn close_before_the_syn_ack_keeps_it_owed() {
     assert_eq!(flags_of(&out[0]) & (F_SYN | F_ACK), F_SYN | F_ACK);
     log.sent(&out);
     log.check(&a, "SYN,ACK and FIN sent");
-    assert_eq!(a.rows[0].incarnation.send_cold.first_syn_ack, FirstSynAck::Gone);
+    assert_eq!(
+        a.rows[0].incarnation.send_cold.first_syn_ack,
+        FirstSynAck::Gone
+    );
 }
 
 #[test]
@@ -149,5 +165,8 @@ fn past_r2_the_first_syn_ack_goes_and_clears_it() {
     log.sent(&out);
     log.check(&a, "SYN,ACK past R2");
     assert!(log.sent_syn_ack);
-    assert_eq!(a.rows[0].incarnation.send_cold.first_syn_ack, FirstSynAck::Gone);
+    assert_eq!(
+        a.rows[0].incarnation.send_cold.first_syn_ack,
+        FirstSynAck::Gone
+    );
 }

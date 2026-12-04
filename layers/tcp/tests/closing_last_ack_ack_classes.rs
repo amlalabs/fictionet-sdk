@@ -46,11 +46,11 @@
 //! * `classA_cubic_cw_bound_ca`: `class_a_cubic_avoidance_in_close_wait`
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::*;
 use fictionet_layer_tcp::{Recovery, Stamps, State, Syns, wire};
 use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, SackBlock, Summary, Timestamps};
-use witness_common::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {

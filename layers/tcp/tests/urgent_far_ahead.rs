@@ -9,9 +9,9 @@
 //! an `up` with `lt32 SEG.SEQ up` once the urgent end is 2^31 or more ahead.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
-use witness_common::*;
+use common::*;
 
 #[test]
 fn urgent_end_far_ahead_sets_urg_with_a_clamped_pointer() {

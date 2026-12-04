@@ -1,5 +1,6 @@
-//! Reachability of the recovery-kept part of the scaffold case
-//! `est_same_moved` (ESTABLISHED, no retained FIN, accept, SEG.ACK = SND.UNA,
+//! Reachability of the retained-FIN quiet arm's new case (`hbq` widened):
+//! ESTABLISHED with a retained FIN (`KeptFin`), accept, SEG.ACK = SND.UNA,
+//! no text (`TailGeometry` is `KeptFinEmpty`),
 //! not the third duplicate ACK, recovery kept, the round count
 //! `ep_seg_sent` changed): in fast recovery a duplicate ACK runs
 //! `ep_round_check(false)` (`duplicate`), which ends the round once a
@@ -7,11 +8,11 @@
 //! in `ingest_sack_blocks` when a block covers the round's last segment.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::*;
 use fictionet_layer_tcp::{Recovery, Stamps, State, Syns, wire};
 use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, SackBlock, Summary, Timestamps};
-use witness_common::*;
 
 fn from_b(a: &Host, seq: u64, ack: u64, sack: &[(u64, u64)], text: &[u8]) -> Vec<u8> {
     let r = &a.rows[0].incarnation;
@@ -71,6 +72,15 @@ fn run(o: Opts, blocks: bool, delay: u64) -> Option<String> {
         settle(&mut a, &mut b, t);
         t += 1;
     }
+    // A FIN from B beyond a gap: the row keeps it (`KeptFin`).
+    {
+        let r = a.rows[0].incarnation;
+        let gap = 100u64;
+        let mut seg = from_b(&a, r.recv.next + gap, r.send.una, &[], &[7u8; 50]);
+        seg = with_flags(&B_TO_A, &seg, F_FIN, 0);
+        give(&mut a, &seg, t);
+        let _ = drain(&mut a, t);
+    }
     let mss = a.rows[0].incarnation.congestion.mss;
     let segs = 8u64;
     let more = vec![5u8; (segs * mss) as usize];
@@ -97,6 +107,10 @@ fn run(o: Opts, blocks: bool, delay: u64) -> Option<String> {
     if before.congestion.recovery != Recovery::Fast || before.send_cold.ep_seg_sent == 0 {
         return None;
     }
+    let fin = before.recv_cold.early_fin;
+    if before.recv.fin || !(before.recv.next <= fin && fin < before.recv.edge) {
+        return None;
+    }
     // The same ACK (SEG.ACK = SND.UNA), no text, the last window heard.
     let sack: Vec<(u64, u64)> = if blocks {
         vec![(before.send.una + mss, before.send.max)]
@@ -119,6 +133,7 @@ fn run(o: Opts, blocks: bool, delay: u64) -> Option<String> {
     }
     // The round ends only to zero, with SACK agreed.
     assert_eq!(after.send_cold.ep_seg_sent, 0, "{l}: round ended");
+    assert_eq!(after.recv_cold.early_fin, fin, "{l}: FIN still kept");
     Some(l)
 }
 
@@ -137,7 +152,7 @@ fn reached(blocks: bool) -> usize {
 }
 
 #[test]
-fn est_same_moved_round_by_time_is_reached() {
+fn kept_fin_same_moved_round_by_time_is_reached() {
     assert!(
         reached(false) > 0,
         "no duplicate ACK ends the round by time"
@@ -145,6 +160,6 @@ fn est_same_moved_round_by_time_is_reached() {
 }
 
 #[test]
-fn est_same_moved_round_by_block_is_reached() {
+fn kept_fin_same_moved_round_by_block_is_reached() {
     assert!(reached(true) > 0, "no SACK block ends the round");
 }

@@ -6,11 +6,11 @@
 //! a block covers the round's last segment or a smoothed RTT has passed.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-mod witness_common;
+mod common;
 
+use common::*;
 use fictionet_layer_tcp::{Recovery, Stamps, State, Syns, wire};
 use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, SackBlock, Summary, Timestamps};
-use witness_common::*;
 
 fn from_b(a: &Host, seq: u64, ack: u64, sack: &[(u64, u64)], text: &[u8]) -> Vec<u8> {
     let r = &a.rows[0].incarnation;
