@@ -20,7 +20,7 @@
 
 mod html;
 mod model;
-mod packages;
+pub mod packages;
 mod quotes;
 mod requirements;
 #[cfg(test)]

@@ -1,0 +1,178 @@
+import FragileLint.Shapes
+import FragileLint.Resolve
+
+/-!
+The sites of a command: each shape with what it touches, and whether the
+lint refuses it.
+
+The rules (generated translation is exempt by path):
+
+- `projection`: a numeric projection chain longer than 3;
+- `slots`: an anonymous constructor, or an `rcases`/`obtain`/`rintro` tuple,
+  with more than 4 slots;
+- `unfold`: `unfold`, `delta`, a `simp` lemma or a `rw` rule naming a
+  translated function, outside an `Effect/` folder;
+- `loop`: an Aeneas loop (`*_loop`) named outside an `Effect/` folder;
+- `literal`: a structure instance with no `with` source, or an anonymous
+  constructor, of a native record;
+- `conjunction`: a Prop definition, a theorem statement, or a hypothesis of
+  either, with more than 4 top-level `∧` conjuncts;
+- `limit`: `set_option` of `maxHeartbeats`, `synthInstance.maxHeartbeats`,
+  `maxRecDepth` or `synthInstance.maxSize`, or `unlock_limits`;
+- `step-import` and `length` are module checks (`FragileLint.Module`).
+
+The inventory also lists the sites under the limits (every projection chain,
+every constructor and tuple of 2 or more slots, every conjunction of 2 or
+more), and `uses`: every constant of the generated translation the source
+names.
+-/
+
+open Lean Elab Meta Command
+
+namespace FragileLint
+
+/-- The longest projection chain allowed. -/
+def maxDepth : Nat := 3
+/-- The most slots a constructor or tuple pattern may have. -/
+def maxSlots : Nat := 4
+/-- The most top-level conjuncts a proposition may have. -/
+def maxConjuncts : Nat := 4
+/-- The most lines a hand-written file may have. -/
+def maxLines : Nat := 1000
+
+/-- One site. -/
+structure Site where
+  rule : String
+  /-- The form within the rule (`proj`, `anon`, `pattern`, `unfold`, `simp`,
+  `rw`, `delta`, `structInst`, `definition`, `statement`, `hypothesis`, …). -/
+  shape : String
+  ref : Syntax
+  /-- What it touches: the type a chain reads or a constructor builds, the
+  constant named, the declaration. -/
+  name : Name := .anonymous
+  /-- Depth, slots, conjuncts or lines. -/
+  size : Nat := 0
+  refused : Bool
+  message : String := ""
+  deriving Inhabited
+
+/-- Whether module `mod` lives in a folder named `dir` of its package (its
+name has that component). -/
+def inFolder (mod : Name) (dir : String) : Bool :=
+  mod.components.dropLast.any (·.toString == dir)
+
+/-- The top-level conjuncts of `e`, through `∧` only. -/
+partial def conjuncts (e : Expr) : Nat :=
+  match e.consumeMData.and? with
+  | some (a, b) => conjuncts a + conjuncts b
+  | none => 1
+
+def conjMessage (shape : String) (decl : Name) (n : Nat) : String :=
+  s!"fragile proof (conjunction): the {shape} of {decl} has {n} conjuncts (more than {maxConjuncts}); make it a structure with named fields"
+
+/-- The conjunction sites of declaration `decl`: its hypotheses, and its
+statement (a theorem) or its body (a Prop definition). -/
+def conjSites (decl : Name) (ref : Syntax) : MetaM (Array Site) := do
+  let some ci := (← getEnv).find? decl | return #[]
+  let mut out := #[]
+  let site (shape : String) (n : Nat) : Site :=
+    { rule := "conjunction", shape, ref, name := decl, size := n,
+      refused := n > maxConjuncts, message := conjMessage shape decl n }
+  let hyps ← forallTelescope ci.type fun xs body => do
+    let mut hs := #[]
+    for x in xs do
+      let t ← inferType x
+      if ← isProp t then hs := hs.push (conjuncts (← instantiateMVars t))
+    return (hs, body)
+  for n in hyps.1 do
+    if n > 1 then out := out.push (site "hypothesis" n)
+  match ci with
+  | .thmInfo _ =>
+    let n := conjuncts hyps.2
+    if n > 1 then out := out.push (site "statement" n)
+  | .defnInfo v =>
+    if hyps.2.isProp then
+      let n ← lambdaTelescope v.value fun _ b => return conjuncts b
+      if n > 1 then out := out.push (site "definition" n)
+  | _ => pure ()
+  return out
+
+/-- The declarations a command declares, by its identifiers. -/
+def declsOf (env : Environment) (ns : Name) (stx : Syntax) : Array (Name × Syntax) :=
+  (declIds stx).filterMap fun id =>
+    let n := id.getId
+    let candidates := [ns ++ n, n.replacePrefix `_root_ .anonymous, mkPrivateName env (ns ++ n),
+      mkPrivateName env n]
+    candidates.find? (env.contains ·) |>.map (·, id)
+
+/-- A site. -/
+def site (rule shape : String) (ref : Syntax) (name : Name) (size : Nat) (refused : Bool)
+    (message : String) : Site :=
+  { rule, shape, ref, name, size, refused, message }
+
+/-- `" of T"`, or nothing when the type was not resolved. -/
+def ofType (word : String) (ty : Name) : String :=
+  if ty.isAnonymous then "" else s!" {word} {ty}"
+
+def literalAdvice : String :=
+  "; write `{ x with … }` of a value the code made, or use its frame"
+
+/-- The sites of one command. -/
+def commandSites (stx : Syntax) (ix : Index) : CommandElabM (Array Site) := do
+  let env ← getEnv
+  let inEffect := inFolder (← getMainModule) "Effect"
+  let mut out : Array Site := #[]
+  let targets := ((patternTargets stx).run #[]).2
+  for shape in shapes stx do
+    match shape with
+    | .proj s base d =>
+      let ty ← inferredHeadAt ix base
+      out := out.push <| site "projection" "proj" s ty d (d > maxDepth)
+        s!"fragile proof (projection): a projection chain of {d} (longer than {maxDepth}){ofType "into" ty}; make it a structure and read the field by name"
+    | .anon s n =>
+      let ty ← typeHeadAt ix s
+      if n > 1 then
+        out := out.push <| site "slots" "anon" s ty n (n > maxSlots)
+          s!"fragile proof (slots): an anonymous constructor with {n} slots (more than {maxSlots}){ofType "of" ty}; build it with named fields"
+      if nativeRecord env ty then
+        out := out.push <| site "literal" "anon" s ty 0 true
+          (s!"fragile proof (literal): a full construction of the native record {ty}" ++ literalAdvice)
+    | .pattern s n =>
+      let target := targets.find? (fun (p, _) => some p == s.getPos?) |>.map (·.2)
+      let ty ← match target with
+        | some t => inferredHeadAt ix t
+        | none => pure .anonymous
+      if n > 1 then
+        out := out.push <| site "slots" "pattern" s ty n (n > maxSlots)
+          s!"fragile proof (slots): a pattern with {n} slots (more than {maxSlots}){ofType "of" ty}; read the fields by name"
+    | .unfold id tactic =>
+      let n ← constAt ix id
+      if translatedFunction env n then
+        out := out.push <| site "unfold" tactic id n 0 (!inEffect)
+          s!"fragile proof (unfold): the translated function {n} is unfolded ({tactic}) outside Effect/; use its @[step] effect lemma"
+    | .literal s =>
+      let ty ← typeHeadAt ix s
+      if nativeRecord env ty then
+        out := out.push <| site "literal" "structInst" s ty 0 true
+          (s!"fragile proof (literal): a full structure literal of the native record {ty}" ++ literalAdvice)
+    | .limit s opt =>
+      out := out.push <| site "limit" "set_option" s opt 0 true
+        s!"fragile proof (limit): {opt} in hand-written Lean; make the proof smaller instead of raising the limit"
+  -- Loops and uses: every constant the source names.
+  let mut seen : Std.HashSet (Name × Nat) := {}
+  for (n, id) in ix.refs do
+    let pos := (id.getPos?.map (·.byteIdx)).getD 0
+    if seen.contains (n, pos) then continue
+    seen := seen.insert (n, pos)
+    if let some l := loopOf? env n then
+      out := out.push <| site "loop" "name" id l 0 (!inEffect)
+        s!"fragile proof (loop): the Aeneas loop {l} is named outside Effect/; use its function's effect lemma"
+    if generatedConst env n then
+      out := out.push <| site "uses" "name" id n 0 false ""
+  -- Conjunctions: the declarations of the command.
+  for (decl, id) in declsOf env (← getCurrNamespace) stx do
+    let sites ← liftTermElabM <| try conjSites decl id catch _ => pure #[]
+    out := out ++ sites
+  return out
+
+end FragileLint

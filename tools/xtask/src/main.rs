@@ -26,6 +26,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 mod clause_traces;
 mod difftest;
 mod lemmas;
+mod lint;
 mod mutants;
 mod pz;
 mod review_doc;
@@ -57,10 +58,11 @@ fn run() -> io::Result<()> {
         Some("rfc-quotes") => rfc_quotes::command(root, arguments),
         Some("review-doc") => review_doc::command(root, arguments),
         Some("lemmas") => lemmas::command(root, arguments),
+        Some("lint") => lint::command(root, arguments),
         Some("difftest") => difftest::command(root, arguments),
         Some("clause-traces") => clause_traces::command(root, arguments),
         _ => Err(Error::other(
-            "expected aeneas, verify, mutants, rfc-quotes, review-doc, lemmas, difftest or clause-traces; use --help for usage",
+            "expected aeneas, verify, mutants, rfc-quotes, review-doc, lemmas, lint, difftest or clause-traces; use --help for usage",
         )),
     }
 }
@@ -131,6 +133,7 @@ fn tooling_changed(root: &Path, since: Option<&OsStr>) -> io::Result<bool> {
             &b"tools/xtask/"[..],
             b"tools/lean/axioms/",
             b"tools/lean/lemmas/",
+            b"tools/lean/lint/",
             b"tools/lean/mutants/",
             b"tools/lean/review-doc/",
         ]
@@ -322,9 +325,10 @@ fn target() -> io::Result<PathBuf> {
 fn help() -> io::Result<()> {
     writeln!(
         io::stdout().lock(),
-        "{USAGE}\n{}\n{}\n{}\n{}",
+        "{USAGE}\n{}\n{}\n{}\n{}\n{}",
         review_doc::USAGE,
         lemmas::USAGE,
+        lint::USAGE,
         difftest::USAGE,
         clause_traces::USAGE
     )
@@ -1696,8 +1700,9 @@ fn normal(path: &Path) -> Option<PathBuf> {
 }
 
 /// Every Lean proof package in the workspace, outside hidden folders and
-/// `target`. The packages under `tools/lean/lemmas` and `tools/lean/review-doc` (the lemma index, the review-doc
-/// walker) are tools the build runs, not proofs, so they are left out.
+/// `target`. The packages under `tools/lean/lemmas`, `tools/lean/lint` and `tools/lean/review-doc` (the lemma
+/// index, the fragile-proof lint and its tests, the review-doc walker) are tools the build runs, not proofs, so
+/// they are left out.
 fn packages(root: &Path) -> io::Result<Vec<Package>> {
     let mut found = Vec::new();
     let mut pending = vec![PathBuf::new()];
@@ -1712,6 +1717,7 @@ fn packages(root: &Path) -> io::Result<Vec<Package>> {
             } else if name == "lakefile.lean"
                 && !folder.as_os_str().is_empty()
                 && !folder.starts_with("tools/lean/lemmas")
+                && !folder.starts_with("tools/lean/lint")
                 && !folder.starts_with("tools/lean/review-doc")
             {
                 let lakefile = fs::read_to_string(entry.path())?;
