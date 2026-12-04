@@ -9,9 +9,11 @@ namespace DnsResolverInv
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {L S A C Q P X : Usize}
+
 /-! ## One call of `Dns::step` -/
 
-theorem entropy_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem entropy_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (id port : U16) (h : Inv cfg d s) :
     Ok (Dns.entropy s id port) (Inv cfg (d ++ [(id, port)])) := by
   have hm : ∀ x ∈ d, x ∈ d ++ [(id, port)] := fun x hx => List.mem_append_left _ hx
@@ -25,7 +27,7 @@ theorem entropy_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 ×
     rw [hd]; exact List.mem_append_right _ (List.mem_singleton_self _)
   · rw [ok_eq_ok] at h'; subst h'; exact inv_mono hm h
 
-theorem outOk_of_queued {P X : Usize} {cfg : Config P X} {d : List (U16 × U16)} (x : Queued)
+theorem outOk_of_queued {cfg : Config P X} {d : List (U16 × U16)} (x : Queued)
     (hx : QueuedOk cfg d x) : Ok (Queued.emit x) (OutOk cfg d) := by
   intro o h
   unfold Queued.emit at h
@@ -33,7 +35,7 @@ theorem outOk_of_queued {P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
 
 /-- Every call of `Dns::step` keeps the invariant, with the draw it hands over,
 and returns only an output `RunOk` allows. -/
-theorem step_contract {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem step_contract {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (input : Input S) (h : Inv cfg d s) :
     Ok (Dns.step s input) (fun r => Inv cfg (d ++ drawsOf input) r.2 ∧
       ∀ x, r.1 = some x → OutOk cfg d x) := by

@@ -7,10 +7,12 @@ namespace DnsResolverInv
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {B : Type} {L S A C Q P X R : Usize}
+
 /-! ## A reply -/
 
 /-- `replied` writes only a row's `server_next`. -/
-theorem replied_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem replied_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (slot server : Usize) (h : Inv cfg d s) :
     Ok (reply.Dns.replied s slot server) (Inv cfg d) := by
   intro s' h'
@@ -24,7 +26,7 @@ theorem replied_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 ×
       (SameCount.refl' rfl rfl rfl rfl rfl)
   · rw [ok_eq_ok] at h'; subst h'; exact h
 
-theorem restart_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem restart_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (slot : Usize) (h : Inv cfg d s) :
     Ok (retry.Dns.restart s slot) (Inv cfg d) := by
   intro s' h'
@@ -36,7 +38,7 @@ theorem restart_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 ×
   refine hi1.row slot _ ?_ rfl rfl rfl rfl
   exact rowOk_of_same (rowsOk_get hi1.rows slot hsl) ⟨rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
 
-theorem retry_classic_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem retry_classic_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (slot : Usize) (h : Inv cfg d s) :
     Ok (retry.Dns.retry_classic s slot) (Inv cfg d) := by
   intro s' h'
@@ -49,7 +51,7 @@ theorem retry_classic_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (
   refine hi1.row slot _ ?_ rfl rfl rfl rfl
   exact rowOk_of_same (rowsOk_get hi1.rows slot hsl) ⟨rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
 
-theorem retry_tcp_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem retry_tcp_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (slot server : Usize) (h : Inv cfg d s) :
     Ok (retry.Dns.retry_tcp s slot server) (Inv cfg d) := by
   intro s' h'
@@ -63,7 +65,7 @@ theorem retry_tcp_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 
   refine hi1.row slot _ ?_ rfl rfl rfl rfl
   exact rowOk_of_same (rowsOk_get hi1.rows slot hsl) ⟨rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
 
-theorem leave_round_same {S A : Usize} (p : Pending S A) (server : Usize) :
+theorem leave_round_same (p : Pending S A) (server : Usize) :
     Ok (lookup.leave_round p server) (SameKey p) := by
   intro p' h
   unfold lookup.leave_round at h
@@ -75,7 +77,7 @@ theorem leave_round_same {S A : Usize} (p : Pending S A) (server : Usize) :
     exact ⟨rfl, rfl, rfl⟩
   · rw [ok_eq_ok] at h; subst h; exact ⟨rfl, rfl, rfl⟩
 
-theorem leave_round_count {S A : Usize} (p : Pending S A) (server : Usize) :
+theorem leave_round_count (p : Pending S A) (server : Usize) :
     Ok (lookup.leave_round p server) (SameCount p) := by
   intro p' h
   unfold lookup.leave_round at h
@@ -87,7 +89,7 @@ theorem leave_round_count {S A : Usize} (p : Pending S A) (server : Usize) :
     exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
   · rw [ok_eq_ok] at h; subst h; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
 
-theorem remove_server_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem remove_server_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (at_ slot server : Usize) (h : Inv cfg d s) :
     Ok (retry.Dns.remove_server s at_ slot server) (Inv cfg d) := by
   intro s' h'
@@ -111,7 +113,7 @@ theorem remove_server_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (
       ((SameCount.trans ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩ hc1).trans (hc2.trans ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩))
   · exact finish_inv s at_ _ h no_servers_ok s' h'
 
-theorem consume_attempt_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem consume_attempt_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (slot : Usize) (route : Route) (id : U16) (h : Inv cfg d s) :
     Ok (retry.Dns.consume_attempt s slot route id) (Inv cfg d) := by
   intro s' h'
@@ -122,7 +124,7 @@ theorem consume_attempt_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List
   refine h.row slot _ ?_ rfl rfl rfl rfl
   exact rowOk_of_same (rowsOk_get h.rows slot hsl) ⟨rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
 
-theorem server_fault_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem server_fault_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (at_ slot server : Usize) (route : Route) (id : U16)
     (h : Inv cfg d s) :
     Ok (retry.Dns.server_fault s at_ slot server route id) (Inv cfg d) := by
@@ -135,7 +137,7 @@ theorem server_fault_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U
   · exact consume_attempt_inv s1 slot route id hi1 s' h'
   · rw [ok_eq_ok] at h'; subst h'; exact hi1
 
-theorem record_rtt_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem record_rtt_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (slot : Usize) (route : Route) (h : Inv cfg d s) :
     Ok (rtt.Dns.record_rtt s slot route) (Inv cfg d) := by
   intro s' h'
@@ -152,7 +154,7 @@ theorem record_rtt_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16
   · rw [ok_eq_ok] at h'; subst h'; exact h
 
 /-- `Dns::take_reply` keeps the invariant. -/
-theorem take_reply_inv {B : Type} {L S A C Q P X R : Usize} {cfg : Config P X}
+theorem take_reply_inv {cfg : Config P X}
     {d : List (U16 × U16)} (inst : message.Octets B) (s : Dns L S A C Q P X) (at_ : Usize)
     (route : Route) (msg : message.Message B R) (h : Inv cfg d s) :
     Ok (reply.Dns.take_reply inst s at_ route msg) (fun r => Inv cfg d r.2) := by

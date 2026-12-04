@@ -29,6 +29,8 @@ namespace DnsEngineTakeReplyFault
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {L S A C Q P X : Std.Usize}
+
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
@@ -39,7 +41,7 @@ private theorem usize_add_ok (a b : Std.Usize) (h : a.val + b.val ≤ Usize.max)
   exact ⟨z, hz, by simpa using hzv⟩
 
 /-- The live servers among the first `count` of row `p` other than `k`. -/
-theorem others_live_loop_spec {S A : Std.Usize} (p : Pending S A) (k count : Std.Usize) :
+theorem others_live_loop_spec (p : Pending S A) (k count : Std.Usize) :
     ∀ (n : Nat) (other : Std.Usize), count.val - other.val = n →
       ∃ b, lookup.others_live_loop p.request p.current p.attempts p.attempt_count p.removed
           p.round p.round_count p.sent p.sent_count p.udp_sends p.tcp_sends p.next p.server_next p.remaining
@@ -92,7 +94,7 @@ theorem others_live_loop_spec {S A : Std.Usize} (p : Pending S A) (k count : Std
           exact UScalar.eq_of_val_eq h
 
 /-- `others_live`: whether a server of the lookup other than `k` is not removed. -/
-theorem others_live_spec {S A : Std.Usize} (p : Pending S A) (k : Std.Usize) :
+theorem others_live_spec (p : Pending S A) (k : Std.Usize) :
     ∃ b, lookup.others_live p k = ok b ∧
       (b = true ↔ ∃ j, j < (if p.request.server_count < S then p.request.server_count else S).val ∧
         j ≠ k.val ∧ ¬ (j < 64 ∧ p.removed.val / 2 ^ j % 2 = 1)) := by
@@ -111,7 +113,7 @@ theorem others_live_spec {S A : Std.Usize} (p : Pending S A) (k : Std.Usize) :
     · rintro ⟨j, h2, h3, h4⟩; exact ⟨j, by simp, h2, h3, h4⟩
 
 /-- `round_place` always ends. -/
-theorem round_place_loop_total {S A : Std.Usize} (p : Pending S A) (k : Std.Usize) :
+theorem round_place_loop_total (p : Pending S A) (k : Std.Usize) :
     ∀ (n : Nat) (at_ : Std.Usize), p.round_count.val - at_.val = n →
       ∃ r, lookup.round_place_loop p k at_ = ok r := by
   intro n
@@ -135,7 +137,7 @@ theorem round_place_loop_total {S A : Std.Usize} (p : Pending S A) (k : Std.Usiz
     · exact ⟨r, by unfold lookup.round_place_loop; simp [hlt, hS, ha1, hr]⟩
 
 /-- `others_tried` always ends. -/
-theorem others_tried_total {S A : Std.Usize} (p : Pending S A) (k : Std.Usize) :
+theorem others_tried_total (p : Pending S A) (k : Std.Usize) :
     ∃ b, lookup.others_tried p k = ok b := by
   have hcnt : lookup.server_count p.request =
       ok (if p.request.server_count < S then p.request.server_count else S) := by
@@ -182,7 +184,7 @@ theorem others_tried_total {S A : Std.Usize} (p : Pending S A) (k : Std.Usize) :
   exact ⟨b, by unfold lookup.others_tried; simp only [hcnt, bind_ok, bind_tc_ok]; exact hb⟩
 
 /-- `leave_round_loop` always ends, for a round within its array. -/
-theorem leave_round_loop_total {S : Std.Usize} (count : Std.Usize) (hc : count.val ≤ S.val) :
+theorem leave_round_loop_total (count : Std.Usize) (hc : count.val ≤ S.val) :
     ∀ (n : Nat) (a : Array Std.U8 S) (at_ : Std.Usize), count.val - at_.val = n →
       at_.val < count.val → ∃ r, lookup.leave_round_loop a count at_ = ok r := by
   intro n
@@ -203,7 +205,7 @@ theorem leave_round_loop_total {S : Std.Usize} (count : Std.Usize) (hc : count.v
         bind_tc_ok]⟩
 
 /-- `leave_round` changes only the round. -/
-theorem leave_round_spec {S A : Std.Usize} (p : Pending S A) (k : Std.Usize)
+theorem leave_round_spec (p : Pending S A) (k : Std.Usize)
     (hrc : p.round_count.val ≤ S.val) :
     ∃ round rc, lookup.leave_round p k = ok { p with round := round, round_count := rc } := by
   obtain ⟨place, hplace⟩ := round_place_loop_total p k p.round_count.val 0#usize (by simp)
@@ -220,7 +222,7 @@ theorem leave_round_spec {S A : Std.Usize} (p : Pending S A) (k : Std.Usize)
 `slot` (RFC 1035 7.2): with another live server, bit `k` is set in the mask,
 only the round changes besides, the row is due now with no preferred server,
 and one unit of work is spent; with none, the lookup ends with `NoServers`. -/
-theorem remove_server_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
+theorem remove_server_spec (self : Dns L S A C Q P X)
     (at_ slot k : Std.Usize) (p : Pending S A)
     (hrow : self.lookups.rows.val[slot.val]? = some p) (hk : k.val < 64)
     (hrc : p.round_count.val ≤ S.val)
@@ -345,7 +347,7 @@ theorem remove_loop_total {T K : Type} {N : Std.Usize} (inst : table.Test K T) (
       exact ⟨r, by unfold table.remove_loop; simp [hlt, hN, ha1, hr]⟩
 
 /-- `consumeAttempt`: only the row's transmissions change. -/
-theorem consume_attempt_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
+theorem consume_attempt_spec (self : Dns L S A C Q P X)
     (slot : Std.Usize) (route : Route) (id : Std.U16) (p : Pending S A)
     (hrow : self.lookups.rows.val[slot.val]? = some p) :
     ∃ cnt arr, retry.Dns.consume_attempt self slot route id =
@@ -396,7 +398,7 @@ local macro "epOf(" e:term ")" : term =>
     (Fin.mk ($e).port.bv.toNat ($e).port.bv.isLt))
 
 /-- The live servers of a mask `m` over the servers `sv`. -/
-def live {S : Std.Usize} (sv : Array Endpoint S) (cnt m : Nat) : List Dns.Endpoint :=
+def live (sv : Array Endpoint S) (cnt m : Nat) : List Dns.Endpoint :=
   (List.range cnt).filterMap fun j =>
     if j < 64 ∧ m / 2 ^ j % 2 = 1 then none else (sv.val[j]?).map fun e => epOf(e)
 
@@ -418,7 +420,7 @@ theorem bit_or (m k j : Nat) (hk : k < 64) :
 
 /-- Setting bit `k` removes server `k` and no other: with distinct servers,
 the new live list is the old one without server `k`. -/
-theorem live_remove {S : Std.Usize} (sv : Array Endpoint S) (cnt m k : Nat) (hk : k < 64)
+theorem live_remove (sv : Array Endpoint S) (cnt m k : Nat) (hk : k < 64)
     (hks : k < S.val)
     (hdist : ∀ i j (hi : i < S.val) (hj : j < S.val), i < cnt → j < cnt →
       epOf(sv.val[i]'(by rw [sv.property]; exact hi)) =

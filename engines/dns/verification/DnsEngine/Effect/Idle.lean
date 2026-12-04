@@ -18,6 +18,8 @@ namespace DnsEngineIdle
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {L S A C Q P X : Std.Usize}
+
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
@@ -62,7 +64,7 @@ def queuedOnKey (outXs : List Queued) (key : Std.U64) : List Queued :=
   outXs.filter (fun q => queuedUsesTcp q key)
 
 /-- Active pending lookups in `slots` (those indexed by `0 .. count - 1` with valid slot `< L`). -/
-def activeLookups {S A L : Std.Usize} (lookups : slots.Slots (Pending S A) L) : List (Pending S A) :=
+def activeLookups (lookups : slots.Slots (Pending S A) L) : List (Pending S A) :=
   (List.range lookups.count.val).filterMap fun i =>
     if hi : i < lookups.order.val.length then
       let slot := (lookups.order.val[i]'hi).val
@@ -70,7 +72,7 @@ def activeLookups {S A L : Std.Usize} (lookups : slots.Slots (Pending S A) L) : 
     else none
 
 /-- In-flight attempts across active lookups referencing TCP connection `key`. -/
-def attemptsOnKey {S A L : Std.Usize} (lookups : slots.Slots (Pending S A) L) (key : Std.U64) :
+def attemptsOnKey (lookups : slots.Slots (Pending S A) L) (key : Std.U64) :
     List Attempt :=
   (activeLookups lookups).flatMap fun p =>
     (p.attempts.val.take p.attempt_count.val).filter (fun a => routeIsTcp a.route key)
@@ -146,7 +148,7 @@ theorem table_queue_any_spec {T K : Type} {N : Std.Usize}
   refine ⟨q', by simp [hloop], ?_⟩
   simpa [List.drop_length, List.take_length] using hh'
 
-private theorem table_any_onTcp_spec {A : Std.Usize} (p : Pending S A) (key : Std.U64)
+private theorem table_any_onTcp_spec (p : Pending S A) (key : Std.U64)
     (hcnt : p.attempt_count.val ≤ A.val) :
     ∃ b, table.any table.OnTcp.Insts.Fictionet_engine_dnsTableTestAttempt p.attempts p.attempt_count key = ok b ∧
       (b = true ↔ (p.attempts.val.take p.attempt_count.val).any (fun a => routeIsTcp a.route key) = true) := by
@@ -207,7 +209,7 @@ private theorem table_any_onTcp_spec {A : Std.Usize} (p : Pending S A) (key : St
     simp only [List.getElem_take] at hget
     exact ⟨i, hiA, Nat.zero_le _, by omega, by rwa [hget]⟩
 
-private theorem slots_any_onTcp_false {S A L : Std.Usize}
+private theorem slots_any_onTcp_false
     (lookups : slots.Slots (Pending S A) L) (key : Std.U64)
     (hlcnt : lookups.count.val ≤ L.val)
     (hacnt : ∀ p ∈ activeLookups lookups, p.attempt_count.val ≤ A.val)
@@ -356,7 +358,7 @@ actual output queue (`queuedOnKey`) and in-flight lookup attempts
 (`attemptsOnKey`) on that connection are both empty —
 satisfying `Dns.ClientSessionIdle` over the real engine state rather than empty
 placeholders. -/
-theorem close_if_idle_rfc {L S A C Q P X : Std.Usize}
+theorem close_if_idle_rfc
     (self : Dns L S A C Q P X) (at_ : Std.Usize) (closed : Bool)
     (self' : Dns L S A C Q P X)
     (outXs : List Queued)

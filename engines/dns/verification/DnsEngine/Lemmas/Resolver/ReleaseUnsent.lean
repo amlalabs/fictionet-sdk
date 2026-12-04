@@ -7,6 +7,8 @@ namespace DnsResolverInv
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {L S A C Q P X : Usize}
+
 /-! ## A TCP send that never went out (`release_unsent`) -/
 
 theorem getElem_of_set_eq {α : Type _} {l l' : List α} {i : Nat} {x : α} (h : l' = l.set i x)
@@ -21,19 +23,19 @@ theorem usize_pred {x z : Usize} (h : x - 1#usize = ok z) : z.val + 1 = x.val :=
   omega
 
 /-- Whether entry `k` of a record is a TCP send to `server`. -/
-def TcpTo {A : Usize} (a : Array Sent A) (server : Nat) (k : Nat) : Prop :=
+def TcpTo (a : Array Sent A) (server : Nat) (k : Nat) : Prop :=
   ∃ hk : k < A.val, (a.val[k]'(by rw [a.property]; exact hk)).tcp = true ∧
     (a.val[k]'(by rw [a.property]; exact hk)).server.val = server
 
 /-- What `unsend_loop0` from `at_` finds: the found entry kept once found, a
 TCP send to `server` when it found one, and none below `at_` when not. -/
-def U0 {A : Usize} (a : Array Sent A) (server count found at_ r : Usize) : Prop :=
+def U0 (a : Array Sent A) (server count found at_ r : Usize) : Prop :=
   at_.val ≤ count.val →
     (found ≠ count → r = found) ∧
     (found = count → r.val < count.val → TcpTo a server.val r.val) ∧
     (found = count → ¬ r.val < count.val → ∀ k, k < at_.val → ¬ TcpTo a server.val k)
 
-theorem unsend_loop0_spec {A : Usize} (a : Array Sent A) (server count : Usize) :
+theorem unsend_loop0_spec (a : Array Sent A) (server count : Usize) :
     ∀ (found at_ : Usize), Ok (lookup.unsend_loop0 a server count found at_)
       (U0 a server count found at_) := by
   apply lookup.unsend_loop0.fixpoint_induct a server count
@@ -104,14 +106,14 @@ theorem unsend_loop0_spec {A : Usize} (a : Array Sent A) (server count : Usize) 
 
 /-- What `unsend_loop1` from `i` leaves: the entries below `i` as they were,
 and each entry from `i` to the end the one after it. -/
-def U1 {A : Usize} (count : Usize) (a : Array Sent A) (i : Usize) (r : Array Sent A) : Prop :=
+def U1 (count : Usize) (a : Array Sent A) (i : Usize) (r : Array Sent A) : Prop :=
   count.val ≤ A.val →
     (∀ k (hk : k < A.val), k < i.val → r.val[k]'(by rw [r.property]; exact hk) =
       a.val[k]'(by rw [a.property]; exact hk)) ∧
     (∀ k (hk : k + 1 < A.val), i.val ≤ k → k + 1 < count.val →
       r.val[k]'(by rw [r.property]; omega) = a.val[k + 1]'(by rw [a.property]; exact hk))
 
-theorem unsend_loop1_spec {A : Usize} (count : Usize) :
+theorem unsend_loop1_spec (count : Usize) :
     ∀ (a : Array Sent A) (i : Usize), Ok (lookup.unsend_loop1 a count i) (U1 count a i) := by
   apply lookup.unsend_loop1.fixpoint_induct count
     (motive := fun f => ∀ a i, Ok (f a i) (U1 count a i))
@@ -172,14 +174,14 @@ theorem sendsIn_eraseIdx (l : List Sent) (f : Nat) (hf : f < l.length) (j : Nat)
 /-- What `lookup::unsend` does to a row: nothing, or (for a server below `S`
 with a TCP send recorded) its latest TCP send to that server leaves the
 record and the server's TCP count goes down by one. -/
-def Unsent {S A : Usize} (p p' : Pending S A) (server : Nat) : Prop :=
+def Unsent (p p' : Pending S A) (server : Nat) : Prop :=
   (∃ sent sc ts, p' = { p with sent := sent, sent_count := sc, tcp_sends := ts }) ∧
   ∀ j (hj : j < S.val),
     (p'.tcp_sends.val[j]'(by rw [p'.tcp_sends.property]; exact hj)).val =
       (if j = server then (p.tcp_sends.val[j]'(by rw [p.tcp_sends.property]; exact hj)).val - 1
        else (p.tcp_sends.val[j]'(by rw [p.tcp_sends.property]; exact hj)).val)
 
-theorem unsend_row {S A P X : Usize} {cfg : Config P X} (p : Pending S A) (server : Usize)
+theorem unsend_row {cfg : Config P X} (p : Pending S A) (server : Usize)
     (hrow : RowOk cfg p) (hA : cfg.work_limit.val ≤ A.val) :
     Ok (lookup.unsend p server) (fun p' => RowOk cfg p' ∧ Unsent p p' server.val) := by
   intro p' h
@@ -300,7 +302,7 @@ theorem tcp_query_on_eq (x : Queued) (key : U64) : Queued.tcp_query_on x key = o
   | _ => rfl
 
 /-- `Dns::unsend` writes only the lookups. -/
-theorem unsend_lookups {L S A C Q P X : Usize} (t t' : Dns L S A C Q P X) (h : U64) (remote : Endpoint)
+theorem unsend_lookups (t t' : Dns L S A C Q P X) (h : U64) (remote : Endpoint)
     (ht : Dns.unsend t h remote = ok t') : t' = { t with lookups := t'.lookups } := by
   unfold Dns.unsend at ht
   ok_simp ht
@@ -317,18 +319,19 @@ theorem unsend_lookups {L S A C Q P X : Usize} (t t' : Dns L S A C Q P X) (h : U
 
 /-- One queued output through `release_unsent`: a TCP query on `key` gives its
 lookup back the send (`Dns::unsend`), anything else changes nothing. -/
-def Unsend1 {L S A C Q P X : Usize} (key : U64) (remote : Endpoint)
+def Unsend1 (key : U64) (remote : Endpoint)
     (sl : slots.Slots (Pending S A) L) (x : Queued) (sl' : slots.Slots (Pending S A) L) : Prop :=
   match onKey key x with
   | none => sl' = sl
   | some h => ∃ t t' : Dns L S A C Q P X, t.lookups = sl ∧ Dns.unsend t h remote = ok t' ∧
       t'.lookups = sl'
 
+include C Q P X in
 /-- The queued outputs `xs` through `release_unsent`, in order. -/
-def Unsends {L S A C Q P X : Usize} (key : U64) (remote : Endpoint) :
+def Unsends (key : U64) (remote : Endpoint) :
     slots.Slots (Pending S A) L → List Queued → slots.Slots (Pending S A) L → Prop
   | sl, [], sl' => sl' = sl
-  | sl, x :: xs, sl' => ∃ sl1, Unsend1 (C := C) (Q := Q) (P := P) (X := X) key remote sl x sl1 ∧ Unsends (C := C) (Q := Q) (P := P) (X := X) key remote sl1 xs sl'
+  | sl, x :: xs, sl' => ∃ sl1, Unsend1 (C := C) (Q := Q) (P := P) (X := X) key remote sl x sl1 ∧ Unsends key remote sl1 xs sl'
 
 theorem drop_take_succ {α : Type _} (x : α) (rest : List α) (n : Nat) (hn : n ≤ rest.length) :
     (rest ++ [x]).drop n ++ (rest ++ [x]).take n = (x :: rest).drop (n + 1) ++ (x :: rest).take (n + 1) := by
@@ -337,7 +340,7 @@ theorem drop_take_succ {α : Type _} (x : α) (rest : List α) (n : Nat) (hn : n
 
 /-- `release_unsent_loop`: the queue goes round `left` places, each output
 taken through `Unsend1`; nothing else changes. -/
-theorem release_unsent_loop_spec {L S A C Q P X : Usize} (key : U64) (remote : Endpoint) :
+theorem release_unsent_loop_spec (key : U64) (remote : Endpoint) :
     ∀ (n : Nat) (i : U64) (i1 i2 : Usize) (i3 : U64) (o : Option (U16 × U16)) (o1 : Option U64)
       (q : fictionet_core.queue.Queue Queued Q) (c : Config P X)
       (sl : slots.Slots (Pending S A) L) (s1 : slots.Slots Rtt 1024#usize) (a : Array Connection C)
@@ -409,7 +412,7 @@ theorem release_unsent_loop_spec {L S A C Q P X : Usize} (key : U64) (remote : E
 /-- `release_unsent`: the queue holds what it held, and the lookups are the
 ones its queued outputs give through `Unsend1`, from the connection's remote
 end; with no such connection nothing changes. -/
-theorem release_unsent_spec {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (key : U64)
+theorem release_unsent_spec (s : Dns L S A C Q P X) (key : U64)
     (xs : List Queued) (hxs : QueueProofs.Holds s.output xs) (s' : Dns L S A C Q P X)
     (h : Dns.release_unsent s key = ok s') :
     (reply.connection_remote s.connections s.connection_count key = ok none ∧ s' = s) ∨

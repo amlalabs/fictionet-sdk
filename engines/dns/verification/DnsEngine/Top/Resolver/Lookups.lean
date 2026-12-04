@@ -42,7 +42,9 @@ open DnsResolverInv DnsEngineCancel
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
-theorem new_parts {L S A C Q P X : Usize} (cfg : Config P X) (s0 : Dns L S A C Q P X)
+variable {B : Type} {L S A C Q P X R : Usize}
+
+theorem new_parts (cfg : Config P X) (s0 : Dns L S A C Q P X)
     (hnew : Dns.new L S A C Q cfg = ok (some s0)) :
     L.val < 2 ^ 16 ∧ QueueProofs.Holds s0.output [] ∧ s0.lookups.count.val = 0 ∧
       (∃ e, slots.Slots.new L (Pending.Insts.CoreMarkerCopy S A) e = ok s0.lookups) ∧
@@ -166,7 +168,7 @@ theorem slots_new_ok {T : Type} {N : Usize} (inst : core.marker.Copy T) (e : T)
   rw [hspec j hj']; rw [hlen] at hj'; exact hj'
 
 /-- `Dns::new` establishes `K`, with no events yet. -/
-theorem new_K {L S A C Q P X : Usize} (cfg : Config P X) (s0 : Dns L S A C Q P X) (m : Nat)
+theorem new_K (cfg : Config P X) (s0 : Dns L S A C Q P X) (m : Nat)
     (hnew : Dns.new L S A C Q cfg = ok (some s0)) : K m [] s0 := by
   obtain ⟨hL, hq, hc, ⟨e, hsl⟩, -, -, hcn⟩ := new_parts cfg s0 hnew
   obtain ⟨hok, -⟩ := slots_new_ok _ e _ (by
@@ -206,12 +208,12 @@ theorem new_K {L S A C Q P X : Usize} (cfg : Config P X) (s0 : Dns L S A C Q P X
     simp [workOf, lifeOf]
 
 /-- What the first `n` calls showed of the lookups, in order. -/
-noncomputable def logOf {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
+noncomputable def logOf (inst : message.Octets B)
     (st : Nat → Dns L S A C Q P X) (call : Nat → Call S B R) (ans : Nat → Returned) (n : Nat) :
     List (LEv S) :=
   (List.range n).flatMap fun i => eventsOf2 inst (st i) (call i) (ans i) (st (i + 1))
 
-theorem logOf_succ {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
+theorem logOf_succ (inst : message.Octets B)
     (st : Nat → Dns L S A C Q P X) (call : Nat → Call S B R) (ans : Nat → Returned) (n : Nat) :
     logOf inst st call ans (n + 1) =
       logOf inst st call ans n ++ eventsOf2 inst (st n) (call n) (ans n) (st (n + 1)) := by
@@ -221,15 +223,15 @@ theorem logOf_succ {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B
 
 /-- RFC 1035 7.1: every live lookup's work, as the run shows it, with its
 queries still queued and the work it has left, reaches the work limit. -/
-def WFq {L S A C Q P X : Usize} (tr : List (LEv S)) (s : Dns L S A C Q P X) : Prop :=
+def WFq (tr : List (LEv S)) (s : Dns L S A C Q P X) : Prop :=
   ∀ xs, QueueProofs.Holds s.output xs → ∀ p ∈ live s.lookups,
     s.config.work_limit.val ≤ workOf tr xs p.request.handle + p.remaining.val
 
 /-- A handle no live lookup has was never begun, or its last lookup ended. -/
-def Fresh {L S A C Q P X : Usize} (tr : List (LEv S)) (s : Dns L S A C Q P X) : Prop :=
+def Fresh (tr : List (LEv S)) (s : Dns L S A C Q P X) : Prop :=
   ∀ h, (∀ p ∈ live s.lookups, p.request.handle ≠ h) → lastBegin tr h = none ∨ endedIn tr h = true
 
-theorem WFq.wf {L S A C Q P X : Usize} {tr : List (LEv S)} {s : Dns L S A C Q P X} (h : WFq tr s)
+theorem WFq.wf {tr : List (LEv S)} {s : Dns L S A C Q P X} (h : WFq tr s)
     (hd : Drained s) (hq : QHolds s) : WF tr s := by
   intro p hp
   obtain ⟨xs, hxs⟩ := hq
@@ -241,18 +243,18 @@ theorem WFq.wf {L S A C Q P X : Usize} {tr : List (LEv S)} {s : Dns L S A C Q P 
   unfold workOf at this
   simpa using this
 
-theorem endedIn_append_nb {S : Usize} (tr ev : List (LEv S)) (h : U64)
+theorem endedIn_append_nb (tr ev : List (LEv S)) (h : U64)
     (hev : ∀ e ∈ ev, e.begins h = false) (he : endedIn tr h = true) : endedIn (tr ++ ev) h = true := by
   unfold endedIn at he ⊢
   rw [lifeOf_append_nb _ _ _ hev, List.any_append, he, Bool.true_or]
 
-theorem endedIn_append_nb' {S : Usize} (tr ev : List (LEv S)) (h : U64)
+theorem endedIn_append_nb' (tr ev : List (LEv S)) (h : U64)
     (hev : ∀ e ∈ ev, e.begins h = false) (he : endedIn (tr ++ ev) h = false) : endedIn tr h = false := by
   cases hc : endedIn tr h
   · rfl
   · rw [endedIn_append_nb tr ev h hev hc] at he; cases he
 
-theorem spendsOf_nb {L S A C Q P X : Usize} (s s' : Dns L S A C Q P X) (hh : U64) :
+theorem spendsOf_nb (s s' : Dns L S A C Q P X) (hh : U64) :
     ∀ e ∈ spendsOf s s' ++ endsOf s s', e.begins hh = false := by
   intro e he
   rcases List.mem_append.mp he with he | he
@@ -265,7 +267,7 @@ theorem spendsOf_nb {L S A C Q P X : Usize} (s s' : Dns L S A C Q P X) (hh : U64
 
 /-- What a call that is not a drain keeps of the work and the ended lookups,
 from what its first events (`pre`) do. -/
-theorem wf_generic {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem wf_generic {m : Nat} {tr : List (LEv S)}
     (s s' : Dns L S A C Q P X) (pre : List (LEv S)) (h : K m tr s) (h' : K m (tr ++ (pre ++ spendsOf s s' ++
       endsOf s s')) s') (hw : WFq tr s) (hcfg : s'.config = s.config)
     (hpb : ∀ e ∈ pre, ∀ p ∈ live s.lookups, e.begins p.request.handle = false)
@@ -324,7 +326,7 @@ theorem wf_generic {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
 
 /-- No begin in the first events: every live lookup after the call was live
 before it. -/
-theorem live_of_nobegin {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem live_of_nobegin {m : Nat} {tr : List (LEv S)}
     (s s' : Dns L S A C Q P X) (pre : List (LEv S)) (hf : Fresh tr s)
     (h' : K m (tr ++ (pre ++ spendsOf s s' ++ endsOf s s')) s')
     (hpre : ∀ e ∈ pre, ∀ hh, e.begins hh = false) :
@@ -348,7 +350,7 @@ theorem live_of_nobegin {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
   · rw [h1] at hb; cases hb
   · rw [h1] at he'; cases he'
 
-theorem emit_works {S : Usize} (hh : U64) (x : Queued) (o : Output) (h : Queued.emit x = ok o)
+theorem emit_works (hh : U64) (x : Queued) (o : Output) (h : Queued.emit x = ok o)
     (t : U64) (pe : Option Dns.Endpoint) : LEv.worksFor hh (LEv.out t o pe : LEv S) = qIs hh x := by
   cases x with
   | Query h' r id q opt =>
@@ -360,7 +362,7 @@ theorem emit_works {S : Usize} (hh : U64) (x : Queued) (o : Output) (h : Queued.
 
 /-- RFC 1035 7.1: every call the stack makes keeps every live lookup's work
 accounted, and every lookup that is not live begun never or ended. -/
-theorem call_WF {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B) {m : Nat}
+theorem call_WF (inst : message.Octets B) {m : Nat}
     {tr : List (LEv S)} (s s' : Dns L S A C Q P X) (c : Call S B R) (a : Returned) (h : K m tr s)
     (hS : S.val ≤ 64) (hw : WFq tr s) (hf : Fresh tr s)
     (hk : K m (tr ++ eventsOf2 inst s c a s') s') (hnt : ∀ at_ r msg, c ≠ .take at_ r msg)
@@ -482,7 +484,7 @@ theorem call_WF {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B) {
 
 /-- `K`, the work accounted and the ended lookups hold of every state of a run
 the stack drives with a draining driver. -/
-theorem prefix_K {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
+theorem prefix_K (inst : message.Octets B)
     (cfg : Config P X) (s0 : Dns L S A C Q P X) (hnew : Dns.new L S A C Q cfg = ok (some s0))
     (st : Nat → Dns L S A C Q P X) (call : Nat → Call S B R) (ans : Nat → Returned)
     (hst : st 0 = s0) (n : Nat) (hcalls : ∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1)))
@@ -519,7 +521,7 @@ theorem prefix_K {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
 /-! ## The clauses -/
 
 /-- Every event a call shows carries the clock before the call. -/
-theorem events_time {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
+theorem events_time (inst : message.Octets B)
     (s s' : Dns L S A C Q P X) (c : Call S B R) (a : Returned) :
     ∀ e ∈ eventsOf2 inst s c a s', ∀ t, e.time? = some t → t = s.now.val := by
   have hsp : ∀ e ∈ spendsOf s s', ∀ t, e.time? = some t → t = s.now.val := by
@@ -571,7 +573,7 @@ theorem pairwise_of_all {α : Type} {R : α → α → Prop} :
       (ih (fun a ha b hb => h a (List.mem_cons_of_mem _ ha) b (List.mem_cons_of_mem _ hb)))
 
 /-- The events of one call keep time order: they all carry one clock. -/
-theorem events_pairwise {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
+theorem events_pairwise (inst : message.Octets B)
     (s s' : Dns L S A C Q P X) (c : Call S B R) (a : Returned) :
     (eventsOf2 inst s c a s').Pairwise
       (fun a b => ∀ ta tb, a.time? = some ta → b.time? = some tb → ta ≤ tb) := by
@@ -580,7 +582,7 @@ theorem events_pairwise {B : Type} {L S A C Q P X R : Usize} (inst : message.Oct
   rw [events_time inst s s' c a x hx ta hta, events_time inst s s' c a y hy tb htb]
 
 /-- A live row keeps `RowOk`. -/
-theorem live_rowOk {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem live_rowOk {cfg : Config P X} {d : List (U16 × U16)}
     {s : Dns L S A C Q P X} (hi : Inv cfg d s) (hsl : SlotsOk s.lookups) (p : Pending S A)
     (hp : p ∈ live s.lookups) : RowOk cfg p := by
   unfold live at hp
@@ -595,7 +597,7 @@ theorem live_rowOk {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × 
 /-- RFC 1035 4.2.1, 7.1 and 7.2, RFC 1123 6.1.3.3 (1), (2) and (5), RFC 6891
 6.2.2, RFC 2181 9, the clock and the question per handle, over every run: see
 the module comment. -/
-theorem resolver_lookups_meet_rfc {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
+theorem resolver_lookups_meet_rfc (inst : message.Octets B)
     (cfg : Config P X) (s0 : Dns L S A C Q P X) (hnew : Dns.new L S A C Q cfg = ok (some s0))
     (n : Nat) (st : Nat → Dns L S A C Q P X) (call : Nat → Call S B R) (ans : Nat → Returned)
     (hst : st 0 = s0) (hcalls : ∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1)))

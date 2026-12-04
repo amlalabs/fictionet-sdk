@@ -25,12 +25,14 @@ open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 namespace DnsResolverInv
 
+variable {B : Type} {L S A C Q P X R : Usize}
+
 /-- A lookup's record of transmissions within `work` in all and `retry` per
 server and transport (RFC 1035 7.1, RFC 1123 6.1.3.3 (1)). -/
 def RecordOk (work retry : Nat) (es : List Sent) : Prop :=
   es.length ≤ work ∧ ∀ j tcp, sendsIn es j tcp ≤ retry
 
-theorem recordOk_of_rowOk {S A P X : Usize} {cfg : Config P X} {p : Pending S A}
+theorem recordOk_of_rowOk {cfg : Config P X} {p : Pending S A}
     (h : RowOk cfg p) : RecordOk cfg.work_limit.val cfg.retry_limit.val (recordOf p) := by
   obtain ⟨-, -, -, -, hw, hj⟩ := h
   refine ⟨?_, fun j tcp => ?_⟩
@@ -43,7 +45,7 @@ theorem recordOk_of_rowOk {S A P X : Usize} {cfg : Config P X} {p : Pending S A}
 
 /-- RFC 1035 7.1 and RFC 1123 6.1.3.3 (1) over every run: see the module
 comment. -/
-theorem lookups_within_limits {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
+theorem lookups_within_limits (inst : message.Octets B)
     (cfg : Config P X) (s0 : Dns L S A C Q P X) (hnew : Dns.new L S A C Q cfg = ok (some s0))
     (n : Nat) (st : Nat → Dns L S A C Q P X) (call : Nat → Call S B R) (ans : Nat → Returned)
     (hst : st 0 = s0) (hcalls : ∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1)))

@@ -9,12 +9,14 @@ open DnsResolverInv DnsEngineCancel
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {L S A C Q P X : Usize}
+
 /-- What a tick keeps: `Inv2`, and a queue that holds a list. -/
-def K {L S A C Q P X : Usize} (m : Nat) (tr : List (LEv S)) (s : Dns L S A C Q P X) : Prop :=
+def K (m : Nat) (tr : List (LEv S)) (s : Dns L S A C Q P X) : Prop :=
   Inv2 m tr s ∧ QHolds s
 
 /-- A write of the row in a live slot that keeps what `Inv2` reads. -/
-theorem K.write {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem K.write {m : Nat} {tr : List (LEv S)}
     {s s' : Dns L S A C Q P X} (h : K m tr s) (at_ slot : Usize) (hp : LivePos s at_ slot)
     (hsL : slot.val < L.val) (p' : Pending S A)
     (hsame : SameRow (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) p')
@@ -46,7 +48,7 @@ theorem K.write {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     exact this
 
 /-- Queueing an output that is not a query keeps `K`. -/
-theorem K.enqueue {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem K.enqueue {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (x : Queued) (hx : isQuery x = false) (h : K m tr s)
     (hf : ∀ hh why, x = .Failed hh why → FailReason s.config tr hh why s.now.val :=
       by intro hh why he; cases he) :
@@ -75,7 +77,7 @@ theorem K.enqueue {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
       (QueueProofs.holds_unique _ _ _ hys hxs)), fun hh why hm => Or.inl (by
         rwa [QueueProofs.holds_unique _ _ _ hys hxs] at hm)⟩), _, hxs⟩
 
-theorem server_count_cnt {S : Usize} (r : Lookup S) (c : Usize) (h : lookup.server_count r = ok c) :
+theorem server_count_cnt (r : Lookup S) (c : Usize) (h : lookup.server_count r = ok c) :
     c.val = cntOf r := by
   unfold lookup.server_count at h
   unfold cntOf
@@ -86,7 +88,7 @@ theorem usize_add1 (a : Usize) (h : a.val + 1 ≤ Usize.max) :
   obtain ⟨z, hz, hzv⟩ := spec_ok (UScalar.add_spec (x := a) (y := 1#usize) (by scalar_tac))
   exact ⟨z, hz, by simpa using hzv⟩
 
-theorem server_count_ok {S : Usize} (r : Lookup S) :
+theorem server_count_ok (r : Lookup S) :
     ∃ c, lookup.server_count r = ok c ∧ c.val = cntOf r := by
   unfold lookup.server_count cntOf
   split
@@ -96,7 +98,7 @@ theorem server_count_ok {S : Usize} (r : Lookup S) :
 /-- `source_to_loop` from `source`, while nothing is found: a result below
 `found` is a source below `P` that fits, and the result is `found` exactly
 when no source from `source` on fits. -/
-theorem source_to_loop_spec {P : Usize} (a : Array Endpoint P) (found : Usize) (remote : Endpoint)
+theorem source_to_loop_spec (a : Array Endpoint P) (found : Usize) (remote : Endpoint)
     (wanted : Address) :
     ∀ (k : Nat) (source : Usize), source.val + k = found.val → ∀ r,
       tick.Config.source_to_loop a found remote wanted found source = ok r →
@@ -187,7 +189,7 @@ theorem source_to_loop_spec {P : Usize} (a : Array Endpoint P) (found : Usize) (
 
 /-- `source_to`: a source that fits, or the source count exactly when the
 server cannot be reached from this host (`Unreach`). -/
-theorem source_to_spec {S P X : Usize} (cfg : Config P X) (r : Lookup S) (j : Nat) (hj : j < S.val)
+theorem source_to_spec (cfg : Config P X) (r : Lookup S) (j : Nat) (hj : j < S.val)
     (v : Usize)
     (h : tick.Config.source_to cfg (r.servers.val[j]'(by rw [r.servers.property]; exact hj))
       (r.sources.val[j]'(by rw [r.sources.property]; exact hj)) = ok v) :
@@ -208,7 +210,7 @@ theorem source_to_spec {S P X : Usize} (cfg : Config P X) (r : Lookup S) (j : Na
 
 /-- `connection_remote` from `at_` with a found end kept: some end when a
 connection from `at_` on has the key. -/
-theorem connection_remote_loop_some {C : Usize} (conns : Array Connection C) (count : Usize)
+theorem connection_remote_loop_some (conns : Array Connection C) (count : Usize)
     (key : U64) :
     ∀ (n : Nat) (found : Option Endpoint) (at_ : Usize), count.val - at_.val = n →
       (found.isSome ∨ ∃ i, ∃ hi : i < C.val, at_.val ≤ i ∧ i < count.val ∧
@@ -260,7 +262,7 @@ theorem connection_remote_loop_some {C : Usize} (conns : Array Connection C) (co
         · exact Or.inr ⟨i, hi, by omega, h2, h3⟩
 
 /-- With one connection per key, a live connection's key names its remote end. -/
-theorem srcOf_conn {L S A C Q P X : Usize} (s : Dns L S A C Q P X)
+theorem srcOf_conn (s : Dns L S A C Q P X)
     (hk : (connsOf s).Pairwise (fun a b => a.key ≠ b.key)) (c : Connection) (hc : c ∈ connsOf s) :
     srcOf s (.Tcp c.key) = some (epOf c.remote) := by
   have hc' := hc
@@ -301,11 +303,11 @@ theorem srcOf_conn {L S A C Q P X : Usize} (s : Dns L S A C Q P X)
 /-- No query of a lookup is queued unless the lookup waits (`now < next`):
 what a tick keeps while it services the lookups one by one, from a queue
 with no query at its start. -/
-def QNext {L S A C Q P X : Usize} (s : Dns L S A C Q P X) : Prop :=
+def QNext (s : Dns L S A C Q P X) : Prop :=
   ∀ xs, QueueProofs.Holds s.output xs → ∀ p ∈ live s.lookups,
     (∃ r id q o, Queued.Query p.request.handle r id q o ∈ xs) → s.now.val < p.next.val
 
-theorem QNext.of_sub {L S A C Q P X : Usize} {s s' : Dns L S A C Q P X} (h : QNext s)
+theorem QNext.of_sub {s s' : Dns L S A C Q P X} (h : QNext s)
     (hsub : ∀ p ∈ live s'.lookups, p ∈ live s.lookups) (hnow : s'.now = s.now)
     (hq : QueriesFrom s s') : QNext s' := by
   intro ys hys p hp ⟨r, id, q, o, hm⟩
@@ -313,14 +315,14 @@ theorem QNext.of_sub {L S A C Q P X : Usize} {s s' : Dns L S A C Q P X} (h : QNe
   rw [hnow]
   exact h xs hxs p (hsub p hp) ⟨r, id, q, o, hin _ hm rfl⟩
 
-theorem QNext.same {L S A C Q P X : Usize} {s s' : Dns L S A C Q P X} (h : QNext s)
+theorem QNext.same {s s' : Dns L S A C Q P X} (h : QNext s)
     (hl : s'.lookups = s.lookups) (hnow : s'.now = s.now) (ho : s'.output = s.output) : QNext s' :=
   h.of_sub (fun p hp => by rw [hl] at hp; exact hp) hnow
     (fun ys hys => ⟨ys, by rw [← ho]; exact hys, fun _ hy _ => hy⟩)
 
 /-- A row in a live slot rewritten with the same request, waiting while the
 old one waited, keeps `QNext`. -/
-theorem QNext.write {L S A C Q P X : Usize} {s s' : Dns L S A C Q P X} (h : QNext s)
+theorem QNext.write {s s' : Dns L S A C Q P X} (h : QNext s)
     (hsl : SlotsOk s.lookups) (at_ slot : Usize) (hp : LivePos s at_ slot) (hsL : slot.val < L.val)
     (p' : Pending S A)
     (hl : s'.lookups = { s.lookups with rows := Aeneas.Std.Array.set s.lookups.rows slot p' })
@@ -349,7 +351,7 @@ theorem QNext.write {L S A C Q P X : Usize} {s s' : Dns L S A C Q P X} (h : QNex
     rw [hreq] at hm
     exact h ys hys _ (List.mem_of_getElem? hpl) hm
 
-theorem QNext.enqueue {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (x : Queued)
+theorem QNext.enqueue (s : Dns L S A C Q P X) (x : Queued)
     (hx : isQuery x = false) (h : QNext s) (hQ : QHolds s) : Ok (Dns.enqueue s x) QNext := by
   intro s' h'
   obtain ⟨xs, hxs⟩ := hQ
@@ -368,7 +370,7 @@ theorem QNext.enqueue {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (x : Queue
   · subst h3; rw [QueueProofs.holds_unique _ _ _ hys hxs] at hy; exact hy
 
 /-- `enqueue` of an output that is neither a query nor a failure keeps `K`. -/
-theorem K.enqueue_nf {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem K.enqueue_nf {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (x : Queued) (hx : isQuery x = false) (hnf : isFailed x = false)
     (h : K m tr s) : Ok (Dns.enqueue s x) (K m tr) :=
   K.enqueue s x hx h (fun hh why he => by subst he; cases hnf)
@@ -464,7 +466,7 @@ theorem remove_loop_filter {T K : Type} {N : Usize} (inst : table.Test K T) (tes
       rw [h1, h2]
 
 /-- No live connection with the key: no remote end for it. -/
-theorem srcOf_none {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (k : U64)
+theorem srcOf_none (s : Dns L S A C Q P X) (k : U64)
     (hno : ∀ c ∈ connsOf s, c.key ≠ k) : srcOf s (.Tcp k) = none := by
   obtain ⟨o, ho, hsome, -⟩ := DnsEngineTakeReplyServer.connection_remote_loop_spec s.connections
     s.connection_count k _ none 0#usize rfl
@@ -482,7 +484,7 @@ theorem srcOf_none {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (k : U64)
 
 /-- A state with other connections whose remote ends agree with the old ones
 on every queued query keeps `Inv2`. -/
-theorem Inv2.conns {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem Inv2.conns {m : Nat} {tr : List (LEv S)}
     {s : Dns L S A C Q P X} (h : Inv2 m tr s) (cc : Usize) (cs : Array Connection C)
     (hkeys : (connsOf { s with connection_count := cc, connections := cs }).Pairwise
       (fun a b => a.key ≠ b.key))
@@ -513,7 +515,7 @@ theorem keyIs_test (key : U64) (c : Connection) :
       ok (decide (c.key = key)) := rfl
 
 /-- `remove` of the connection `key`: the other live connections, in order. -/
-theorem remove_conns {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (key : U64) (cc : Usize)
+theorem remove_conns (s : Dns L S A C Q P X) (key : U64) (cc : Usize)
     (cs : Array Connection C)
     (h : table.remove Connection.Insts.CoreMarkerCopy
       table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection s.connections s.connection_count key =

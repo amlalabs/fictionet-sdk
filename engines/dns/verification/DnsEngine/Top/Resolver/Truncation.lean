@@ -22,9 +22,11 @@ open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 namespace DnsResolverInv
 
+variable {B : Type} {L S A C Q P X R : Usize}
+
 local macro "wire(" l:term ")" : term => `(List.map (fun b : Std.U8 => UInt8.ofBitVec b.bv) $l)
 
-theorem clear_queries_rows {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (slot : Usize) :
+theorem clear_queries_rows (s : Dns L S A C Q P X) (slot : Usize) :
     Ok (tick.Dns.clear_queries s slot) (fun s' => s'.lookups = s.lookups ∧ s'.now = s.now) := by
   intro s' h
   unfold tick.Dns.clear_queries at h
@@ -36,7 +38,7 @@ theorem clear_queries_rows {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (slot
     exact ⟨rfl, rfl⟩
   · rw [ok_eq_ok] at h; subst h; exact ⟨rfl, rfl⟩
 
-theorem restart_rows {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (slot : Usize) :
+theorem restart_rows (s : Dns L S A C Q P X) (slot : Usize) :
     Ok (retry.Dns.restart s slot) (fun s' => s'.now = s.now ∧
       s'.lookups.count = s.lookups.count ∧ ∀ p, s.lookups.rows.val[slot.val]? = some p →
         s'.lookups.rows.val[slot.val]? = some { p with attempt_count := 0#usize, next := s.now }) := by
@@ -53,7 +55,7 @@ theorem restart_rows {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (slot : Usi
   simp only [hrow, hn]
   exact DnsEngineTakeReplyRetry.set_get _ slot p _ hp1
 
-theorem spend_rows {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (slot : Usize) :
+theorem spend_rows (s : Dns L S A C Q P X) (slot : Usize) :
     Ok (retry.Dns.spend s slot) (fun s' => s'.now = s.now ∧
       s'.lookups.count = s.lookups.count ∧ ∀ p, s.lookups.rows.val[slot.val]? = some p →
         ∃ rem, s'.lookups.rows.val[slot.val]? = some { p with remaining := rem }) := by
@@ -78,7 +80,7 @@ theorem spend_rows {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (slot : Usize
 
 /-- `retry_tcp`: the row goes over TCP, with no transmissions outstanding,
 due now, with its request. -/
-theorem retry_tcp_rows {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (slot server : Usize) :
+theorem retry_tcp_rows (s : Dns L S A C Q P X) (slot server : Usize) :
     Ok (retry.Dns.retry_tcp s slot server) (fun s' => s'.lookups.count = s.lookups.count ∧
       ∀ p, s.lookups.rows.val[slot.val]? = some p →
         ∃ p', s'.lookups.rows.val[slot.val]? = some p' ∧ p'.request = p.request ∧
@@ -106,7 +108,7 @@ theorem retry_tcp_rows {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (slot ser
 reply's octets as the engine's message view reads them and `r` its decoding,
 whose additional section the view's rows locate (as
 `DnsEngineTakeReplyHeader.classify_header_spec` reads them). -/
-theorem truncated_replies_handled {B : Type} {L S A C Q P X R : Usize}
+theorem truncated_replies_handled
     (inst : message.Octets B)
     (n : Nat) (st : Nat → Dns L S A C Q P X) (call : Nat → Call S B R) (ans : Nat → Returned)
     (hcalls : ∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1)))

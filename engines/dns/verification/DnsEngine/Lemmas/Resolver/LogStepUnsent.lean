@@ -9,10 +9,12 @@ set_option linter.unusedTactic false
 open DnsResolverInv DnsEngineCancel
 open Classical
 
+variable {L S A C Q P X : Usize}
+
 /-- The general frame: the same slots, rows that keep what `Inv2` reads, the
 same clock, and a queue whose queries were all queued before and whose UDP
 queries are the same. -/
-theorem Inv2.general {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem Inv2.general {m : Nat} {tr : List (LEv S)}
     {s s' : Dns L S A C Q P X} (h : Inv2 m tr s) (hord : s'.lookups.order = s.lookups.order)
     (hcnt : s'.lookups.count = s.lookups.count) (hrows : RowsSame s.lookups.rows s'.lookups.rows)
     (hnow : s'.now = s.now)
@@ -211,16 +213,16 @@ theorem Inv2.general {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     have := h.armed xs hxs y hy j hj hjc t0 (by unfold recordOfServer; exact ht0)
     rw [hr.2.2.1]; exact this
 
-theorem RowsSame.refl {S A L : Usize} (rows : Array (Pending S A) L) : RowsSame rows rows :=
+theorem RowsSame.refl (rows : Array (Pending S A) L) : RowsSame rows rows :=
   fun _ _ => ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
 
-theorem RowsSame.trans {S A L : Usize} {a b c : Array (Pending S A) L} (h1 : RowsSame a b)
+theorem RowsSame.trans {a b c : Array (Pending S A) L} (h1 : RowsSame a b)
     (h2 : RowsSame b c) : RowsSame a c :=
   fun k hk => ⟨(h2 k hk).1.trans (h1 k hk).1, (h2 k hk).2.1.trans (h1 k hk).2.1,
     (h2 k hk).2.2.1.trans (h1 k hk).2.2.1, (h2 k hk).2.2.2.1.trans (h1 k hk).2.2.2.1,
     Nat.le_trans (h2 k hk).2.2.2.2 (h1 k hk).2.2.2.2⟩
 
-theorem RowsSame.set {S A L : Usize} (rows : Array (Pending S A) L) (slot : Usize)
+theorem RowsSame.set (rows : Array (Pending S A) L) (slot : Usize)
     (hsl : slot.val < L.val) (p' : Pending S A)
     (hp : SameRow (rows.val[slot.val]'(by rw [rows.property]; exact hsl)) p') :
     RowsSame rows (Aeneas.Std.Array.set rows slot p') := by
@@ -230,7 +232,7 @@ theorem RowsSame.set {S A L : Usize} (rows : Array (Pending S A) L) (slot : Usiz
   · rename_i he; subst he; exact hp
   · exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
 
-theorem lose_all_loop_same {L S A : Usize} (key now : U64) :
+theorem lose_all_loop_same (key now : U64) :
     ∀ (sl : slots.Slots (Pending S A) L) (at_ : Usize),
       Ok (lookup.lose_all_loop sl key now at_) (fun r => RowsSame sl.rows r.1 ∧
         r.2.1 = sl.order ∧ r.2.2 = sl.count) := by
@@ -291,7 +293,7 @@ theorem iteT {α : Sort _} {c : Prop} [Decidable c] {a b : α} (h : c) : (if c t
 theorem iteF {α : Sort _} {c : Prop} [Decidable c] {a b : α} (h : ¬ c) : (if c then a else b) = b :=
   ite_eq_right_of_eq_false _ _ (eq_false h)
 
-theorem live_rowOk' {S A L P X : Usize} {cfg : Config P X} {sl : slots.Slots (Pending S A) L}
+theorem live_rowOk' {cfg : Config P X} {sl : slots.Slots (Pending S A) L}
     (hok : RowsOk cfg sl.rows) (hsl : SlotsOk sl) (p : Pending S A) (hp : p ∈ live sl) :
     RowOk cfg p := by
   unfold live at hp
@@ -302,7 +304,7 @@ theorem live_rowOk' {S A L P X : Usize} {cfg : Config P X} {sl : slots.Slots (Pe
   cases hrow
   exact hok o.val hoL
 
-theorem RowGood.unsent {S A P X : Usize} {c : Config P X} {life : List (LEv S)} {p p' : Pending S A}
+theorem RowGood.unsent {c : Config P X} {life : List (LEv S)} {p p' : Pending S A}
     {server : Nat} (hu : Unsent p p' server) (hg : RowGood c life p) : RowGood c life p' := by
   obtain ⟨⟨sent, sc, ts, rfl⟩, hts⟩ := hu
   refine ⟨hg.removedOk, hg.unreach, fun k hk => ?_, hg.udpOnly, hg.attServers, hg.required, hg.asked,
@@ -325,14 +327,14 @@ theorem RowGood.unsent {S A P X : Usize} {c : Config P X} {life : List (LEv S)} 
     rw [iteF ht] at a3
     exact a3
 
-theorem sameRow_unsent {S A : Usize} {p p' : Pending S A} {server : Nat} (hu : Unsent p p' server) :
+theorem sameRow_unsent {p p' : Pending S A} {server : Nat} (hu : Unsent p p' server) :
     SameRow p p' := by
   obtain ⟨⟨sent, sc, ts, rfl⟩, -⟩ := hu
   exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
 
 /-- RFC 1035 7.1 (board decision, option (a)): `unsend` at the server
 `server_at` names takes one send off exactly the server at `remote`. -/
-theorem unsend_server_at {S A P X : Usize} {cfg : Config P X} (p p' : Pending S A) (remote : Endpoint)
+theorem unsend_server_at {cfg : Config P X} (p p' : Pending S A) (remote : Endpoint)
     (sv : Usize) (hsv : reply.server_at p remote = ok sv) (hok : RowOk cfg p)
     (hA : cfg.work_limit.val ≤ A.val) (hsrv : ServersOk p.request)
     (h : lookup.unsend p sv = ok p') :
@@ -370,7 +372,7 @@ theorem unsend_server_at {S A P X : Usize} {cfg : Config P X} (p p' : Pending S 
 /-- One output through `release_unsent`, position by position: a live row
 whose handle the output's TCP query on the connection carries gives that
 send back; every other row stays as it was. -/
-theorem unsend1_live {L S A C Q P X : Usize} (key : U64) (remote : Endpoint)
+theorem unsend1_live (key : U64) (remote : Endpoint)
     (sl sl1 : slots.Slots (Pending S A) L) (x : Queued)
     (h : Unsend1 (C := C) (Q := Q) (P := P) (X := X) key remote sl x sl1) (hsl : SlotsOk sl)
     (hd : (live sl).Pairwise (fun a b => a.request.handle ≠ b.request.handle)) :
@@ -461,7 +463,7 @@ theorem unsend1_live {L S A C Q P X : Usize} (key : U64) (remote : Endpoint)
 /-- The outputs `xs` through `release_unsent`: the table keeps its order,
 every row keeps what `Inv2` reads but its TCP counts, and each live row's TCP
 count to the server at `remote` goes down by its queries in `xs`. -/
-theorem unsends_live {L S A C Q P X : Usize} {cfg : Config P X} (key : U64) (remote : Endpoint)
+theorem unsends_live {cfg : Config P X} (key : U64) (remote : Endpoint)
     (hA : cfg.work_limit.val ≤ A.val) :
     ∀ (xs : List Queued) (sl sl' : slots.Slots (Pending S A) L),
       Unsends (C := C) (Q := Q) (P := P) (X := X) key remote sl xs sl' → SlotsOk sl →
@@ -580,7 +582,7 @@ theorem unsends_live {L S A C Q P X : Usize} {cfg : Config P X} (key : U64) (rem
 
 /-- `lose`: the transmissions on the connection leave the row; nothing that
 `RowGood` reads changes but those in flight, which only shrink. -/
-theorem lose_keep {S A : Usize} (p p' : Pending S A) (key now : U64) (h : lookup.lose p key now = ok p') :
+theorem lose_keep (p p' : Pending S A) (key now : U64) (h : lookup.lose p key now = ok p') :
     Keep p p' ∧ SameRow p p' := by
   unfold lookup.lose at h
   ok_simp h
@@ -595,7 +597,7 @@ theorem lose_keep {S A : Usize} (p p' : Pending S A) (key now : U64) (h : lookup
   · rw [ok_eq_ok] at h; subst h
     exact ⟨Keep.of, ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩⟩
 
-theorem lose_all_loop_keep {L S A : Usize} (key now : U64) :
+theorem lose_all_loop_keep (key now : U64) :
     ∀ (sl : slots.Slots (Pending S A) L) (at_ : Usize),
       Ok (lookup.lose_all_loop sl key now at_) (fun r => RowsSame sl.rows r.1 ∧
         r.2.1 = sl.order ∧ r.2.2 = sl.count ∧ ∀ k (hk : k < L.val),
@@ -644,7 +646,7 @@ theorem lose_all_loop_keep {L S A : Usize} (key now : U64) :
 
 /-- Same order and count: a live row at a position is the row in one slot of
 each table. -/
-theorem live_pos_slot {L S A : Usize} (sl sl' : slots.Slots (Pending S A) L) (hsl : SlotsOk sl)
+theorem live_pos_slot (sl sl' : slots.Slots (Pending S A) L) (hsl : SlotsOk sl)
     (hord : sl'.order = sl.order) (hcnt : sl'.count = sl.count) (i : Nat) (x : Pending S A)
     (hx : (live sl')[i]? = some x) :
     ∃ k, ∃ hk : k < L.val, (live sl)[i]? = some (sl.rows.val[k]'(by rw [sl.rows.property]; exact hk)) ∧
@@ -670,7 +672,7 @@ theorem live_pos_slot {L S A : Usize} (sl sl' : slots.Slots (Pending S A) L) (hs
   · cases hx
 
 /-- A query's count on a server, split into those on connection `key` and the rest. -/
-theorem countP_qTcp_split {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (key hh : U64)
+theorem countP_qTcp_split (s : Dns L S A C Q P X) (key hh : U64)
     (d : Dns.Endpoint) (xs : List Queued) :
     xs.countP (qTcpTo s hh d) = (xs.filter fun x => !usesKey key x).countP (qTcpTo s hh d) +
       (if srcOf s (.Tcp key) = some d then xs.countP (fun z => decide (onKey key z = some hh)) else 0) := by
@@ -707,12 +709,12 @@ theorem countP_qTcp_split {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (key h
       split <;> simp
 
 /-- The connection's remote end, as `srcOf` names it. -/
-theorem srcOf_remote {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (key : U64) (remote : Endpoint)
+theorem srcOf_remote (s : Dns L S A C Q P X) (key : U64) (remote : Endpoint)
     (h : reply.connection_remote s.connections s.connection_count key = ok (some remote)) :
     srcOf s (.Tcp key) = some (epOf remote) := by
   unfold srcOf; simp only [h, ofResult_ok]
 
-theorem srcOf_remote_none {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (key : U64)
+theorem srcOf_remote_none (s : Dns L S A C Q P X) (key : U64)
     (h : reply.connection_remote s.connections s.connection_count key = ok none) :
     srcOf s (.Tcp key) = none := by
   unfold srcOf; simp only [h, ofResult_ok]
@@ -721,7 +723,7 @@ theorem srcOf_remote_none {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (key :
 queue, and each gives its lookup back the TCP send it counted (board
 decision, option (a)); the lookups' transmissions on it leave their rows;
 the connection goes. -/
-theorem lose_connection_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem lose_connection_K {m : Nat} {tr : List (LEv S)}
     {cfg : Config P X} {d : List (U16 × U16)} (s : Dns L S A C Q P X) (key : U64) (hi : Inv cfg d s)
     (h : K m tr s) :
     Ok (Dns.lose_connection s key) (K m tr) := by

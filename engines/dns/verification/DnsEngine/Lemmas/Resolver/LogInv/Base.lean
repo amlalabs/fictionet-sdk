@@ -22,6 +22,8 @@ set_option linter.unusedTactic false
 
 open Classical
 
+variable {L S A C Q P X : Usize}
+
 /-! ## Lists -/
 
 theorem mem_eraseIdx_of_ne {α : Type} {l : List α} {i : Nat} {x : α} (hx : x ∈ l)
@@ -124,7 +126,7 @@ theorem qsends_snoc_nonquery (h : U64) (d : Dns.Endpoint) (now : Nat) (xs : List
   rw [List.filterMap_append]
   cases x <;> simp_all [isQuery, qsendOf]
 
-theorem countP_qTcp_drop {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (h hh : U64)
+theorem countP_qTcp_drop (s : Dns L S A C Q P X) (h hh : U64)
     (d : Dns.Endpoint) (xs : List Queued) (hne : hh ≠ h) :
     (xs.filter fun x => !queryOf x h).countP (qTcpTo s hh d) = xs.countP (qTcpTo s hh d) := by
   rw [List.countP_filter]
@@ -138,7 +140,7 @@ theorem countP_qTcp_drop {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (h hh :
     · cases r <;> simp [qTcpTo, queryOf, h1]
   | _ => simp [qTcpTo, queryOf]
 
-theorem countP_qTcp_nonquery {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (hh : U64)
+theorem countP_qTcp_nonquery (s : Dns L S A C Q P X) (hh : U64)
     (d : Dns.Endpoint) (zs : List Queued) (hz : ∀ z ∈ zs, isQuery z = false) :
     zs.countP (qTcpTo s hh d) = 0 := by
   rw [List.countP_eq_zero]
@@ -152,7 +154,7 @@ theorem countP_qTcp_nonquery {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (hh
 
 /-- `finish`: the lookup at position `at_` leaves the live rows, its queued
 queries leave the queue and its result is queued. -/
-theorem finish_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ : Usize) (why : Failure) (h : Inv2 m tr s)
     (hat : at_.val < s.lookups.count.val) (hQ : ∃ xs, QueueProofs.Holds s.output xs)
     (hwhy : ∀ p, (live s.lookups)[at_.val]? = some p →
@@ -382,11 +384,11 @@ theorem finish_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
 /-! ## A send -/
 
 /-- The keys and remote ends of a connection table. -/
-def connIds {C : Usize} (cs : Array Connection C) : List (U64 × Endpoint) :=
+def connIds (cs : Array Connection C) : List (U64 × Endpoint) :=
   cs.val.map fun c => (c.key, c.remote)
 
 /-- What `touch` leaves as it was. -/
-def TouchSame {L S A C Q P X : Usize} (s s' : Dns L S A C Q P X) : Prop :=
+def TouchSame (s s' : Dns L S A C Q P X) : Prop :=
   s'.lookups = s.lookups ∧ s'.output = s.output ∧ s'.now = s.now ∧ s'.draw = s.draw ∧
     s'.config = s.config ∧ s'.connection_count = s.connection_count ∧
     connIds s'.connections = connIds s.connections
@@ -397,7 +399,7 @@ theorem usize_succ_ok (a : Usize) (h : a.val + 1 ≤ Usize.max) :
   exact ⟨z, hz, by simpa using hzv⟩
 
 /-- `connection_remote` reads only the keys and remote ends. -/
-theorem connection_remote_loop_congr {C : Usize} (cs cs' : Array Connection C) (count : Usize)
+theorem connection_remote_loop_congr (cs cs' : Array Connection C) (count : Usize)
     (key : U64) (he : connIds cs' = connIds cs) :
     ∀ (n : Nat) (found : Option Endpoint) (at_ : Usize), count.val - at_.val = n →
       reply.connection_remote_loop cs' count key found at_ =
@@ -438,7 +440,7 @@ theorem connection_remote_loop_congr {C : Usize} (cs cs' : Array Connection C) (
       simp only [hat1, bind_ok]
       exact ih _ at1 (by omega)
 
-theorem srcOf_congr {L S A C Q P X : Usize} {s s' : Dns L S A C Q P X}
+theorem srcOf_congr {s s' : Dns L S A C Q P X}
     (hc : s'.connection_count = s.connection_count) (he : connIds s'.connections = connIds s.connections) :
     ∀ r, srcOf s' r = srcOf s r := by
   intro r
@@ -449,7 +451,7 @@ theorem srcOf_congr {L S A C Q P X : Usize} {s s' : Dns L S A C Q P X}
     rw [connection_remote_loop_congr s.connections s'.connections s.connection_count key he _ none
       0#usize rfl]
 
-theorem keys_congr {L S A C Q P X : Usize} {s s' : Dns L S A C Q P X}
+theorem keys_congr {s s' : Dns L S A C Q P X}
     (hc : s'.connection_count = s.connection_count) (he : connIds s'.connections = connIds s.connections)
     (h : (connsOf s).Pairwise (fun a b => a.key ≠ b.key)) :
     (connsOf s').Pairwise (fun a b => a.key ≠ b.key) := by
@@ -469,7 +471,7 @@ theorem keys_congr {L S A C Q P X : Usize} {s s' : Dns L S A C Q P X}
   rw [← List.pairwise_map (f := fun c : Connection => c.key)] at h ⊢
   rw [hm]; exact h
 
-theorem touch_loop_frame {L S A C Q P X : Usize} (key : U64) :
+theorem touch_loop_frame (key : U64) :
     ∀ (s : Dns L S A C Q P X) (at_ : Usize),
       Ok (tick.Dns.touch_loop s key at_)
         (fun r => ∃ s', TouchSame s s' ∧ r = loopFields' s') := by
@@ -515,7 +517,7 @@ theorem touch_loop_frame {L S A C Q P X : Usize} (key : U64) :
         exact ih _ at1 r h
     · rw [ok_eq_ok] at h; subst h; exact ⟨s, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
 
-theorem touch_frame {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (route : Route) :
+theorem touch_frame (s : Dns L S A C Q P X) (route : Route) :
     Ok (tick.Dns.touch s route) (TouchSame s) := by
   intro s' h'
   unfold tick.Dns.touch at h'
@@ -529,7 +531,7 @@ theorem touch_frame {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (route : Rou
     exact ⟨e1, e2, e3, e4, e5, by simp only; rw [hcc]; exact e6, e7⟩
 
 /-- `record` counts one more send to `server` over the lookup's transport. -/
-theorem record_udp {S A : Usize} (p p' : Pending S A) (server : Usize) (attempt : Attempt)
+theorem record_udp (p p' : Pending S A) (server : Usize) (attempt : Attempt)
     (delay : U64) (retry : U32) (all_in : Bool) (hs : server.val < S.val)
     (h : lookup.record p server attempt delay retry all_in = ok p') :
     ∀ j (hj : j < S.val), (p'.udp_sends.val[j]'(by rw [p'.udp_sends.property]; exact hj)).val =
@@ -548,7 +550,7 @@ theorem record_udp {S A : Usize} (p p' : Pending S A) (server : Usize) (attempt 
   simp only [e3, d1, hu1, htcp1]
 
 /-- `record` counts one more TCP send to `server` for a lookup over TCP. -/
-theorem record_tcp {S A : Usize} (p p' : Pending S A) (server : Usize) (attempt : Attempt)
+theorem record_tcp (p p' : Pending S A) (server : Usize) (attempt : Attempt)
     (delay : U64) (retry : U32) (all_in : Bool) (hs : server.val < S.val)
     (h : lookup.record p server attempt delay retry all_in = ok p') :
     ∀ j (hj : j < S.val), (p'.tcp_sends.val[j]'(by rw [p'.tcp_sends.property]; exact hj)).val =
@@ -567,7 +569,7 @@ theorem record_tcp {S A : Usize} (p p' : Pending S A) (server : Usize) (attempt 
   simp only [e3, d2, ht1, htcp1]
 
 /-- `record` uses one unit of the lookup's work. -/
-theorem record_remaining {S A : Usize} (p p' : Pending S A) (server : Usize) (attempt : Attempt)
+theorem record_remaining (p p' : Pending S A) (server : Usize) (attempt : Attempt)
     (delay : U64) (retry : U32) (all_in : Bool) (hs : server.val < S.val)
     (h : lookup.record p server attempt delay retry all_in = ok p') :
     p'.remaining.val + 1 = p.remaining.val := by

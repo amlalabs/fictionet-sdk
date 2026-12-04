@@ -8,10 +8,12 @@ set_option linter.unusedTactic false
 open DnsResolverInv DnsEngineCancel
 open Classical
 
+variable {L S A C Q P X : Usize}
+
 /-! ## The other inputs -/
 
 /-- A state with the same lookups, queue, clock and connections keeps `K`. -/
-theorem K.same {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)} {s s' : Dns L S A C Q P X}
+theorem K.same {m : Nat} {tr : List (LEv S)} {s s' : Dns L S A C Q P X}
     (h : K m tr s) (hl : s'.lookups = s.lookups) (ho : s'.output = s.output)
     (hn : s'.now = s.now) (hcfg : s'.config = s.config := by rfl)
     (hconn : s'.connections = s.connections ∧ s'.connection_count = s.connection_count :=
@@ -56,7 +58,7 @@ theorem any_loop_false {T K : Type} {N : Usize} (inst : table.Test K T) (rows : 
       · subst he; exact absurd (by scalar_tac) hN
       · exact ih a1 (by omega) h i hi (by omega) h2
 
-theorem remove_opening_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem remove_opening_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (loc remote : Endpoint) (h : K m tr s) :
     Ok (Dns.remove_opening s loc remote) (K m tr) := by
   intro s' h'
@@ -68,7 +70,7 @@ theorem remove_opening_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
 /-- RFC 7766 6: a connection key names one connection; an established notice
 for a live key is ignored (board ruling), so the live keys stay distinct, and
 every live connection keeps its remote end. -/
-theorem established_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem established_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (c : Connection) (h : K m tr s) :
     Ok (Dns.established s c) (K m tr) := by
   intro s' h'
@@ -126,7 +128,7 @@ theorem established_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     obtain ⟨rfl, rfl⟩ := hia
     exact h
 
-theorem abort_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem abort_K {m : Nat} {tr : List (LEv S)}
     {cfg : Config P X} {d : List (U16 × U16)} (s : Dns L S A C Q P X) (key : U64) (hi : Inv cfg d s)
     (h : K m tr s) :
     Ok (Dns.abort_connection s key) (K m tr) := by
@@ -140,7 +142,7 @@ theorem abort_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     exact K.enqueue_nf _ _ rfl rfl (lose_connection_K s key hi h s1 hs1) s' h'
   · rw [ok_eq_ok] at h'; subst h'; exact h
 
-theorem spend_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem spend_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ slot : Usize) (h : K m tr s) (hp : LivePos s at_ slot) :
     Ok (retry.Dns.spend s slot) (K m tr) := by
   intro s' h'
@@ -157,7 +159,7 @@ theorem spend_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     exact h.write at_ slot hp hsL _ ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
       (by rw [DnsEngineTakeReplyServer.set_same _ slot _ (List.getElem?_eq_getElem _)]) rfl rfl
 
-theorem reduce_udp_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem reduce_udp_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (handle : U64) (size : U16) (h : K m tr s) :
     Ok (Dns.reduce_udp s handle size) (K m tr) := by
   intro s' h'
@@ -187,7 +189,7 @@ theorem reduce_udp_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
 
 /-! ## A cancel -/
 
-theorem remove_handle_loop_slots {L S A : Usize} (handle : U64) :
+theorem remove_handle_loop_slots (handle : U64) :
     ∀ (sl : slots.Slots (Pending S A) L) (credits : U64) (at_ : Usize),
       Ok (lookup.remove_handle_loop sl handle credits at_)
         (fun r => SlotsOk sl → SlotsOk ({ rows := r.1, order := r.2.1, count := r.2.2.1 } :
@@ -267,7 +269,7 @@ theorem countP_filter_of {α : Type} (f g : α → Bool) (xs : List α)
     · rename_i hfy
       rw [h y (by simpa using hfy), ih]; simp
 
-theorem cancel_frame {L S A C Q P X : Usize} (s s' : Dns L S A C Q P X) (handle : U64)
+theorem cancel_frame (s s' : Dns L S A C Q P X) (handle : U64)
     (h : Dns.cancel s handle = ok s') :
     s'.now = s.now ∧ s'.config = s.config ∧ s'.connections = s.connections ∧
     s'.connection_count = s.connection_count ∧
@@ -294,7 +296,7 @@ theorem cancel_frame {L S A C Q P X : Usize} (s s' : Dns L S A C Q P X) (handle 
     rw [ok_eq_ok] at h; subst h
     exact ⟨rfl, rfl, rfl, rfl, at0, _, hres, rfl⟩
 
-theorem cancel_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem cancel_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (handle : U64) (h : K m tr s) :
     Ok (Dns.cancel s handle) (K m tr) := by
   intro s' h'

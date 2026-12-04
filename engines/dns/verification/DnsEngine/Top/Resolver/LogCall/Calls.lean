@@ -8,6 +8,8 @@ set_option linter.unusedTactic false
 open DnsResolverInv DnsEngineCancel
 open Classical
 
+variable {B : Type} {L S A C Q P X R : Usize}
+
 /-! ## Events that begin nothing, and the work a call spent -/
 
 theorem eq_of_pairwise_key {α β : Type} {f : α → β} {l : List α}
@@ -25,7 +27,7 @@ theorem eq_of_pairwise_key {α β : Type} {f : α → β} {l : List α}
       · subst hbx; exact absurd he.symm (hd.1 _ ha')
       · exact ih hd.2 ha' hb'
 
-theorem remOf_eq {L S A C Q P X : Usize} (s : Dns L S A C Q P X)
+theorem remOf_eq (s : Dns L S A C Q P X)
     (hd : (live s.lookups).Pairwise (fun a b => a.request.handle ≠ b.request.handle))
     (p : Pending S A) (hp : p ∈ live s.lookups) : remOf s p.request.handle = p.remaining.val := by
   unfold remOf
@@ -37,7 +39,7 @@ theorem remOf_eq {L S A C Q P X : Usize} (s : Dns L S A C Q P X)
   have hqh : q.request.handle = p.request.handle := by simpa using List.find?_some hq
   rw [eq_of_pairwise_key (f := fun a : Pending S A => a.request.handle) hd hqm hp hqh]
 
-theorem spends_works {L S A C Q P X : Usize} (s0 s : Dns L S A C Q P X) (hh : U64) :
+theorem spends_works (s0 s : Dns L S A C Q P X) (hh : U64) :
     ∀ (l : List (Pending S A)), l.Pairwise (fun a b => a.request.handle ≠ b.request.handle) →
     (l.flatMap fun p' =>
       if ∃ p ∈ live s0.lookups, p.request.handle = p'.request.handle then
@@ -82,7 +84,7 @@ theorem spends_works {L S A C Q P X : Usize} (s0 s : Dns L S A C Q P X) (hh : U6
         · exact absurd he hx
         · exact ⟨⟨p', hp', he⟩, h2⟩
 
-theorem spends_nb {L S A C Q P X : Usize} {d : Dns.Endpoint} (s0 s : Dns L S A C Q P X) (hh : U64) :
+theorem spends_nb {d : Dns.Endpoint} (s0 s : Dns L S A C Q P X) (hh : U64) :
     ∀ e ∈ spendsOf s0 s, e.begins hh = false ∧ bevOf hh d e = none ∧ e.time? = none ∧
       e.endsFor hh = false := by
   intro e he
@@ -95,7 +97,7 @@ theorem spends_nb {L S A C Q P X : Usize} {d : Dns.Endpoint} (s0 s : Dns L S A C
 
 /-- Events that carry no time, begin nothing, are no record entry and no
 work, and end no live lookup keep `K`. -/
-theorem K.tail {L S A C Q P X : Usize} {m : Nat} {tr ev : List (LEv S)} {s : Dns L S A C Q P X}
+theorem K.tail {m : Nat} {tr ev : List (LEv S)} {s : Dns L S A C Q P X}
     (h : K m tr s)
     (hev : ∀ e ∈ ev, e.time? = none ∧ (∀ hh, e.begins hh = false ∧ e.worksFor hh = false ∧
       ∀ d, bevOf hh d e = none) ∧ ∀ p ∈ live s.lookups, e.endsFor p.request.handle = false) :
@@ -141,7 +143,7 @@ theorem K.tail {L S A C Q P X : Usize} {m : Nat} {tr ev : List (LEv S)} {s : Dns
   · rw [hwork]; exact hi.worked ys hys p hp
   · rw [hwork]; exact hi.workCap ys hys hh hnl
 
-theorem K.ends {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)} {s0 s : Dns L S A C Q P X}
+theorem K.ends {m : Nat} {tr : List (LEv S)} {s0 s : Dns L S A C Q P X}
     (h : K m tr s) : K m (tr ++ endsOf s0 s) s := by
   refine K.tail h (fun e he => ?_)
   unfold endsOf at he
@@ -157,7 +159,7 @@ theorem K.ends {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)} {s0 s : Dns
 /-- The work a call spent, appended after its other events, keeps `K`, when
 those events began none of the lookups that lived through the call and
 count no work of theirs. -/
-theorem K.spends {L S A C Q P X : Usize} {m : Nat} {tr ev : List (LEv S)}
+theorem K.spends {m : Nat} {tr ev : List (LEv S)}
     {s0 s : Dns L S A C Q P X} (h0 : K m tr s0) (h : K m (tr ++ ev) s)
     (hev : ∀ hh, (∃ p ∈ live s0.lookups, p.request.handle = hh) → ∀ e ∈ ev,
       e.begins hh = false ∧ e.worksFor hh = false)
@@ -239,7 +241,7 @@ theorem K.spends {L S A C Q P X : Usize} {m : Nat} {tr ev : List (LEv S)}
 
 /-- An admitted request whose lookup does not live keeps `K`, with its begin
 event: no live lookup has its handle. -/
-theorem K.begin_dead {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem K.begin_dead {m : Nat} {tr : List (LEv S)}
     {s : Dns L S A C Q P X} (req : Lookup S) (h : K m tr s)
     (hfree : ∀ p ∈ live s.lookups, p.request.handle ≠ req.handle) :
     K m (tr ++ [.begin req]) s := by
@@ -327,13 +329,13 @@ theorem K.begin_dead {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     · exact Nat.zero_le _
     · exact hi.workCap xs hxs hh hnl
 
-theorem handle_used {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (req : Lookup S)
+theorem handle_used (s : Dns L S A C Q P X) (req : Lookup S)
     (h : ∃ p ∈ live s.lookups, p.request = req) : ∃ p ∈ live s.lookups, p.request.handle = req.handle := by
   obtain ⟨p, hp, rfl⟩ := h; exact ⟨p, hp, rfl⟩
 
 /-- A `Lookup` input keeps `K`, with the begin event when the engine admitted
 the request, and its end when its lookup does not live. -/
-theorem lookup_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem lookup_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (req : Lookup S) (out : Option Output) (s' : Dns L S A C Q P X)
     (h : K m tr s) (hS : S.val ≤ 64) (hl : Dns.lookup s req = ok (out, s')) :
     K m (tr ++ beginsOf s req s') s' := by
@@ -422,7 +424,7 @@ theorem lookup_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
 
 /-- The server a reply's route names, as `route_server` finds it: the
 endpoint the route came from. -/
-theorem route_server_src {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (hsl : SlotsOk s.lookups)
+theorem route_server_src (s : Dns L S A C Q P X) (hsl : SlotsOk s.lookups)
     (at_ : Usize) (hat : at_.val < s.lookups.count.val) (route : Route) (p : Pending S A)
     (hp : (live s.lookups)[at_.val]? = some p) (slot k : Usize)
     (hslot : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) s.lookups at_ = ok slot)
@@ -473,7 +475,7 @@ theorem route_server_src {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (hsl : 
 
 /-- A `Lookup` input: every live lookup after it was live before, or is the
 one it began, with all its work left. -/
-theorem lookup_live {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem lookup_live {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (req : Lookup S) (out : Option Output) (s' : Dns L S A C Q P X)
     (h : K m tr s) (hS : S.val ≤ 64) (hl : Dns.lookup s req = ok (out, s')) :
     s'.config = s.config ∧ ∀ p' ∈ live s'.lookups,
@@ -535,9 +537,9 @@ theorem lookup_live {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
       exact hsame s rfl rfl
 
 /-- The driver took every queued output: nothing is queued. -/
-def Drained {L S A C Q P X : Usize} (s : Dns L S A C Q P X) : Prop := s.output.len.val = 0
+def Drained (s : Dns L S A C Q P X) : Prop := s.output.len.val = 0
 
-theorem drained_noq {L S A C Q P X : Usize} {s : Dns L S A C Q P X} (h : Drained s) : NoQ s := by
+theorem drained_noq {s : Dns L S A C Q P X} (h : Drained s) : NoQ s := by
   intro xs hxs x hx
   have := hxs.1
   unfold Drained at h
@@ -548,7 +550,7 @@ theorem drained_noq {L S A C Q P X : Usize} {s : Dns L S A C Q P X} (h : Drained
 /-- Every call the stack makes (`Dns::step`, or a reply handed in through
 `reply_lookup` and `take_reply`) keeps `K`, with the events it shows, when a
 tick or a reply comes with nothing queued. -/
-theorem call_K {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B) {m : Nat}
+theorem call_K (inst : message.Octets B) {m : Nat}
     {tr : List (LEv S)} {cfg : Config P X} {d : List (U16 × U16)} (s s' : Dns L S A C Q P X)
     (c : Call S B R) (a : Returned) (hi : Inv cfg d s) (h : K m tr s)
     (hm : m ≤ cfg.udp_minimum.val) (hm0 : 0 < m) (htw : 0 < cfg.tcp_wait.val) (hL : L.val < 2 ^ 16)

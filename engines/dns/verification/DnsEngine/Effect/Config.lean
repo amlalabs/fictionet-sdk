@@ -26,6 +26,8 @@ namespace DnsEngineConfig
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {L S A C Q P X : Std.Usize}
+
 local macro "epOf(" e:term ")" : term =>
   `(Dns.Endpoint.mk
     ((($e).addr.val.take (if ($e).wide then 16 else 4)).map (fun b : Std.U8 => UInt8.ofBitVec b.bv))
@@ -255,7 +257,7 @@ theorem endpoint_same_addr_rfc (a b : Endpoint) :
 /-- RFC 5452 9.2: `Config::usable_port` accepts `port` iff it lies in
 `Dns.QueryPortRange` (53 or >= 1024) and is not excluded, so excluded ports are
 unavailable (`Dns.PortExclusionsUnavailable`). -/
-theorem usable_port_rfc {P X : Std.Usize} (cfg : Config P X) (port : Std.U16)
+theorem usable_port_rfc (cfg : Config P X) (port : Std.U16)
     (hx : cfg.excluded_count.val ≤ X.val) :
     ∃ r, Config.usable_port cfg port = ok r ∧
       (r = true ↔ Dns.QueryPortRange portOf(port) ∧
@@ -349,7 +351,7 @@ theorem usable_port_rfc {P X : Std.Usize} (cfg : Config P X) (port : Std.U16)
 /-- RFC 1035 4.2.1 and 7.2: `Config::udp_delay` computes `max(udp_minimum,
 predicted + (predicted + 1) / 2)`, meeting `Dns.Resolver.TimeoutOk` for every
 prediction below `CLOCK_LIMIT`. -/
-theorem udp_delay_rfc {P X : Std.Usize} (cfg : Config P X) (predicted : Std.U64)
+theorem udp_delay_rfc (cfg : Config P X) (predicted : Std.U64)
     (hp : predicted.val < CLOCK_LIMIT.val) :
     ∃ d, Config.udp_delay cfg predicted = ok d ∧
       Dns.Resolver.TimeoutOk cfg.udp_minimum.val predicted.val d.val := by
@@ -379,7 +381,7 @@ whenever `Dns::new` accepts a configuration, its retransmission minimum meets
 `MinIntervalOk`, its no-history RTT meets `NoHistoryRttOk`, its UDP payload
 offer is at least 512 octets, its work and retry limits are positive, and
 every configured source endpoint meets `Dns.Endpoint.Valid`. -/
-theorem new_config_rfc {L S A C Q P X : Std.Usize}
+theorem new_config_rfc
     (cfg : Config P X) (eng : Dns L S A C Q P X)
     (hnew : Dns.new L S A C Q cfg = ok (some eng)) :
     Dns.Resolver.MinIntervalOk .millisecond cfg.udp_minimum.val ∧

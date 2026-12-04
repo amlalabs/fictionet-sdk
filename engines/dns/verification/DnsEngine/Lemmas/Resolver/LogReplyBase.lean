@@ -18,17 +18,19 @@ open DnsResolverInv DnsEngineCancel
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {L S A C Q P X : Usize}
+
 /-- The queue holds some list. -/
-def QHolds {L S A C Q P X : Usize} (s : Dns L S A C Q P X) : Prop :=
+def QHolds (s : Dns L S A C Q P X) : Prop :=
   ∃ xs, QueueProofs.Holds s.output xs
 
 /-- What the reply step keeps: `Inv2`, nothing queued but outputs that are not
 queries, and a queue that holds a list. -/
-def J {L S A C Q P X : Usize} (m : Nat) (tr : List (LEv S)) (s : Dns L S A C Q P X) : Prop :=
+def J (m : Nat) (tr : List (LEv S)) (s : Dns L S A C Q P X) : Prop :=
   Inv2 m tr s ∧ NoQ s ∧ QHolds s
 
 /-- A write of the row in a live slot that keeps what `Inv2` reads. -/
-theorem J.write {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem J.write {m : Nat} {tr : List (LEv S)}
     {s s' : Dns L S A C Q P X} (h : J m tr s) (at_ slot : Usize)
     (hat : at_.val < s.lookups.count.val)
     (hslot : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) s.lookups at_ = ok slot)
@@ -62,7 +64,7 @@ theorem J.write {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     exact this
 
 /-- A write of the slot's row through `index_mut_usize`. -/
-theorem J.mut {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem J.mut {m : Nat} {tr : List (LEv S)}
     {s : Dns L S A C Q P X} (h : J m tr s) (at_ slot : Usize)
     (hat : at_.val < s.lookups.count.val)
     (hslot : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) s.lookups at_ = ok slot)
@@ -76,7 +78,7 @@ theorem J.mut {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
   obtain ⟨hsL, rfl, rfl⟩ := rows_index_mut _ _ _ _ hmut
   exact h.write at_ slot hat hslot hsL p' hsame rfl rfl rfl (hg := hg) (htcps := htcps)
 
-theorem spend_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem spend_J {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ slot : Usize) (h : J m tr s)
     (hat : at_.val < s.lookups.count.val)
     (hslot : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) s.lookups at_ = ok slot) :
@@ -96,11 +98,11 @@ theorem spend_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
       (by rw [DnsEngineTakeReplyServer.set_same _ slot _ (List.getElem?_eq_getElem _)]) rfl rfl
 
 /-- Every query in the new queue was in the old one. -/
-def QueriesFrom {L S A C Q P X : Usize} (s s' : Dns L S A C Q P X) : Prop :=
+def QueriesFrom (s s' : Dns L S A C Q P X) : Prop :=
   ∀ ys, QueueProofs.Holds s'.output ys → ∃ xs, QueueProofs.Holds s.output xs ∧
     ∀ y ∈ ys, isQuery y = true → y ∈ xs
 
-theorem QueriesFrom.noq {L S A C Q P X : Usize} {s s' : Dns L S A C Q P X} (h : QueriesFrom s s')
+theorem QueriesFrom.noq {s s' : Dns L S A C Q P X} (h : QueriesFrom s s')
     (hn : NoQ s) : NoQ s' := by
   intro ys hys y hy
   obtain ⟨xs, hxs, hin⟩ := h ys hys
@@ -110,7 +112,7 @@ theorem QueriesFrom.noq {L S A C Q P X : Usize} {s s' : Dns L S A C Q P X} (h : 
 
 /-- `finish`'s queue: the old one without the lookup's queries, then its
 result. -/
-theorem finish_queue {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (at_ : Usize) (why : Failure)
+theorem finish_queue (s : Dns L S A C Q P X) (at_ : Usize) (why : Failure)
     (hQ : QHolds s) :
     Ok (tick.Dns.finish s at_ why) (fun s' => s'.now = s.now ∧ QHolds s' ∧ QueriesFrom s s') := by
   intro s' h'
@@ -148,7 +150,7 @@ theorem finish_queue {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (at_ : Usiz
     exact ⟨rfl, ⟨xs, hxs⟩, fun ys hys => ⟨xs, hxs, fun y hy _ => by
       rw [QueueProofs.holds_unique _ _ _ hys hxs] at hy; exact hy⟩⟩
 
-theorem finish_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem finish_J {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ : Usize) (why : Failure) (h : J m tr s)
     (hat : at_.val < s.lookups.count.val)
     (hwhy : ∀ p, (live s.lookups)[at_.val]? = some p →
@@ -159,10 +161,10 @@ theorem finish_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
   exact ⟨finish_inv2 s at_ why h.1 hat h.2.2 hwhy s' h', hfrom.noq h.2.1, hq⟩
 
 /-- The queue holds a list whose items all meet `P`. -/
-def HoldsP {Q : Usize} (P : Queued → Prop) (q : fictionet_core.queue.Queue Queued Q) : Prop :=
+def HoldsP (P : Queued → Prop) (q : fictionet_core.queue.Queue Queued Q) : Prop :=
   ∃ xs, QueueProofs.Holds q xs ∧ ∀ x ∈ xs, P x
 
-theorem holdsP_pop {Q : Usize} {P : Queued → Prop} {q : fictionet_core.queue.Queue Queued Q}
+theorem holdsP_pop {P : Queued → Prop} {q : fictionet_core.queue.Queue Queued Q}
     (h : HoldsP P q) :
     Ok (fictionet_core.queue.Queue.pop q) fun r => HoldsP P r.2 ∧ ∀ x, r.1 = some x → P x := by
   obtain ⟨xs, hxs, hall⟩ := h
@@ -173,7 +175,7 @@ theorem holdsP_pop {Q : Usize} {P : Queued → Prop} {q : fictionet_core.queue.Q
   exact ⟨⟨xs.tail, hh, fun x hx => hall x (List.mem_of_mem_tail hx)⟩,
     fun x hx => hall x (List.mem_of_mem_head? hx)⟩
 
-theorem holdsP_push {Q : Usize} {P : Queued → Prop} {q : fictionet_core.queue.Queue Queued Q}
+theorem holdsP_push {P : Queued → Prop} {q : fictionet_core.queue.Queue Queued Q}
     (h : HoldsP P q) {x : Queued} (hx : P x) :
     Ok (fictionet_core.queue.Queue.push q x) fun r => HoldsP P r.2 := by
   obtain ⟨xs, hxs, hall⟩ := h
@@ -188,7 +190,7 @@ theorem holdsP_push {Q : Usize} {P : Queued → Prop} {q : fictionet_core.queue.
     · rw [List.mem_singleton] at hy; subst hy; exact hx
   · subst h'; exact ⟨xs, hxs, hall⟩
 
-theorem drop_where_loop_P {K : Type} {Q : Usize} (P : Queued → Prop) (inst : table.Test K Queued)
+theorem drop_where_loop_P {K : Type} (P : Queued → Prop) (inst : table.Test K Queued)
     (test : K) :
     ∀ (q : fictionet_core.queue.Queue Queued Q) (left : Usize),
       Ok (table.drop_where_loop inst q test left) (fun r => HoldsP P q → HoldsP P r) := by
@@ -213,7 +215,7 @@ theorem drop_where_loop_P {K : Type} {Q : Usize} (P : Queued → Prop) (inst : t
           exact holdsP_push hq1 (ho _ rfl) _ hpush
     · rw [ok_eq_ok] at h; subst h; exact hq
 
-theorem drop_where_P {K : Type} {Q : Usize} (P : Queued → Prop) (inst : table.Test K Queued)
+theorem drop_where_P {K : Type} (P : Queued → Prop) (inst : table.Test K Queued)
     (q : fictionet_core.queue.Queue Queued Q) (test : K) (hq : HoldsP P q) :
     Ok (table.drop_where inst q test) (HoldsP P) := by
   intro r h
@@ -222,22 +224,22 @@ theorem drop_where_P {K : Type} {Q : Usize} (P : Queued → Prop) (inst : table.
   obtain ⟨left, -, h⟩ := h
   exact drop_where_loop_P P inst test q left r h hq
 
-theorem noq_holdsP {L S A C Q P X : Usize} {s : Dns L S A C Q P X} (h : NoQ s) (hq : QHolds s) :
+theorem noq_holdsP {s : Dns L S A C Q P X} (h : NoQ s) (hq : QHolds s) :
     HoldsP (fun x => isQuery x = false) s.output := by
   obtain ⟨xs, hxs⟩ := hq
   exact ⟨xs, hxs, h xs hxs⟩
 
-theorem holdsP_noq {L S A C Q P X : Usize} {s : Dns L S A C Q P X}
+theorem holdsP_noq {s : Dns L S A C Q P X}
     (h : HoldsP (fun x => isQuery x = false) s.output) : NoQ s ∧ QHolds s := by
   obtain ⟨xs, hxs, hall⟩ := h
   exact ⟨fun ys hys => by rw [QueueProofs.holds_unique _ _ _ hys hxs]; exact hall, xs, hxs⟩
 
 /-- A queued output with no query: a failure with an allowed reason, or no
 failure. -/
-def FP {L S A C Q P X : Usize} (tr : List (LEv S)) (s : Dns L S A C Q P X) (x : Queued) : Prop :=
+def FP (tr : List (LEv S)) (s : Dns L S A C Q P X) (x : Queued) : Prop :=
   isQuery x = false ∧ ∀ hh why, x = .Failed hh why → FailReason s.config tr hh why s.now.val
 
-theorem noq_holdsFP {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)} {s : Dns L S A C Q P X}
+theorem noq_holdsFP {m : Nat} {tr : List (LEv S)} {s : Dns L S A C Q P X}
     (h : J m tr s) : HoldsP (FP tr s) s.output := by
   obtain ⟨xs, hxs⟩ := h.2.2
   exact ⟨xs, hxs, fun x hx => ⟨h.2.1 xs hxs x hx, fun hh why he => by
@@ -245,7 +247,7 @@ theorem noq_holdsFP {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)} {s : D
 
 /-- A state with no query queued, the same live rows and the same clock keeps
 `J`. -/
-theorem J.noq_frame {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem J.noq_frame {m : Nat} {tr : List (LEv S)}
     {s s' : Dns L S A C Q P X} (h : J m tr s) (hl : s'.lookups = s.lookups) (hnow : s'.now = s.now)
     (hq : HoldsP (FP tr s) s'.output)
     (hcfg : s'.config = s.config := by rfl)
@@ -266,7 +268,7 @@ theorem J.noq_frame {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
   · rw [hcfg, hnow]; exact (hall _ hm).2 hh why rfl
 
 /-- `clear_queries` with no query queued. -/
-theorem clear_queries_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem clear_queries_J {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (slot : Usize) (h : J m tr s) :
     Ok (tick.Dns.clear_queries s slot) (fun s' => J m tr s' ∧ s'.lookups = s.lookups ∧
       s'.now = s.now) := by
@@ -281,7 +283,7 @@ theorem clear_queries_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     exact ⟨h.noq_frame rfl rfl this, rfl, rfl⟩
   · rw [ok_eq_ok] at h'; subst h'; exact ⟨h, rfl, rfl⟩
 
-theorem restart_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem restart_J {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ slot : Usize) (h : J m tr s)
     (hat : at_.val < s.lookups.count.val)
     (hslot : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) s.lookups at_ = ok slot) :
@@ -306,16 +308,16 @@ theorem slot_congr {T : Type} {N : Usize} (inst : core.marker.Copy T) (sl sl' : 
   unfold slots.Slots.slot; rw [h]
 
 /-- The facts a live position keeps through row writes. -/
-def LivePos {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (at_ slot : Usize) : Prop :=
+def LivePos (s : Dns L S A C Q P X) (at_ slot : Usize) : Prop :=
   at_.val < s.lookups.count.val ∧
     slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) s.lookups at_ = ok slot
 
-theorem LivePos.congr {L S A C Q P X : Usize} {s s' : Dns L S A C Q P X} {at_ slot : Usize}
+theorem LivePos.congr {s s' : Dns L S A C Q P X} {at_ slot : Usize}
     (h : LivePos s at_ slot) (ho : s'.lookups.order = s.lookups.order)
     (hc : s'.lookups.count = s.lookups.count) : LivePos s' at_ slot :=
   ⟨by rw [hc]; exact h.1, by rw [slot_congr _ _ _ ho]; exact h.2⟩
 
-theorem spend_J' {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem spend_J' {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ slot : Usize) (h : J m tr s) (hp : LivePos s at_ slot) :
     Ok (retry.Dns.spend s slot) (fun s' => J m tr s' ∧ s'.lookups.order = s.lookups.order ∧
       s'.lookups.count = s.lookups.count) := by
@@ -329,7 +331,7 @@ theorem spend_J' {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
   · rw [ok_eq_ok] at h'; subst h'; exact ⟨rfl, rfl⟩
 
 /-- `finish` of a live position: one lookup fewer. -/
-theorem finish_count {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (at_ : Usize) (why : Failure)
+theorem finish_count (s : Dns L S A C Q P X) (at_ : Usize) (why : Failure)
     (hat : at_.val < s.lookups.count.val) (hsl : SlotsOk s.lookups) :
     Ok (tick.Dns.finish s at_ why) (fun s' => s'.lookups.count.val + 1 = s.lookups.count.val) := by
   intro s' h'
@@ -348,11 +350,11 @@ theorem finish_count {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (at_ : Usiz
   · exfalso; scalar_tac
 
 /-- The live row at list position `at_` has request `r`. -/
-def ReqAt {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (at_ : Usize) (r : Lookup S) : Prop :=
+def ReqAt (s : Dns L S A C Q P X) (at_ : Usize) (r : Lookup S) : Prop :=
   ∃ p, (live s.lookups)[at_.val]? = some p ∧ p.request = r
 
 /-- A row write at a live position keeps that position's request. -/
-theorem write_req {L S A C Q P X : Usize} {s s' : Dns L S A C Q P X} (hsl : SlotsOk s.lookups)
+theorem write_req {s s' : Dns L S A C Q P X} (hsl : SlotsOk s.lookups)
     (at_ slot : Usize) (hp : LivePos s at_ slot) (hsL : slot.val < L.val) (p' : Pending S A)
     (hsame : SameRow (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) p')
     (hl : s'.lookups = { s.lookups with rows := Aeneas.Std.Array.set s.lookups.rows slot p' })
@@ -370,7 +372,7 @@ theorem write_req {L S A C Q P X : Usize} {s s' : Dns L S A C Q P X} (hsl : Slot
   simp only [hp.1, ↓reduceIte] at this
   rw [this, List.getElem?_set_self (by rw [live_length _ hsl]; exact hp.1)]
 
-theorem spend_req {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (at_ slot : Usize)
+theorem spend_req (s : Dns L S A C Q P X) (at_ slot : Usize)
     (hsl : SlotsOk s.lookups) (hp : LivePos s at_ slot) (r : Lookup S) (hr : ReqAt s at_ r) :
     Ok (retry.Dns.spend s slot) (fun s' => ReqAt s' at_ r ∧ s'.now = s.now) := by
   intro s' h'
@@ -386,7 +388,7 @@ theorem spend_req {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (at_ slot : Us
   · rw [ok_eq_ok] at h'; subst h'
     exact ⟨write_req hsl at_ slot hp hsL _ ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩ rfl r hr, rfl⟩
 
-theorem restart_req {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (at_ slot : Usize)
+theorem restart_req (s : Dns L S A C Q P X) (at_ slot : Usize)
     (hsl : SlotsOk s.lookups) (hp : LivePos s at_ slot) (r : Lookup S) (hr : ReqAt s at_ r) :
     Ok (retry.Dns.restart s slot) (fun s' => ReqAt s' at_ r) := by
   intro s' h'
@@ -407,7 +409,7 @@ theorem restart_req {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (at_ slot : 
   exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
 
 /-- The live row at a live position. -/
-theorem livePos_row {L S A C Q P X : Usize} {s : Dns L S A C Q P X} (hsl : SlotsOk s.lookups)
+theorem livePos_row {s : Dns L S A C Q P X} (hsl : SlotsOk s.lookups)
     {at_ slot : Usize} (hp : LivePos s at_ slot) :
     ∃ hsL : slot.val < L.val, (live s.lookups)[at_.val]? =
       some (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) := by

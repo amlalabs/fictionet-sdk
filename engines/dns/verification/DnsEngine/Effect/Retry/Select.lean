@@ -35,6 +35,8 @@ namespace DnsEngineRetry
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {S A : Std.Usize}
+
 local macro "epOf(" e:term ")" : term =>
   `(Dns.Endpoint.mk
     ((($e).addr.val.take (if ($e).wide then 16 else 4)).map (fun b : Std.U8 => UInt8.ofBitVec b.bv))
@@ -67,7 +69,7 @@ private theorem usize_add_ok (a b : Std.Usize) (h : a.val + b.val ≤ Usize.max)
 
 /-! ## `lookup.valid` -/
 
-private theorem servers_valid_loop_sound {S : Std.Usize} (servers : Array Endpoint S)
+private theorem servers_valid_loop_sound (servers : Array Endpoint S)
     (count : Std.Usize) (_hc : count.val ≤ S.val) :
     ∀ (k : Nat) (at_ : Std.Usize), at_.val + k = count.val →
       lookup.servers_valid_loop servers count at_ = ok true →
@@ -107,7 +109,7 @@ private theorem servers_valid_loop_sound {S : Std.Usize} (servers : Array Endpoi
 only when its QNAME is `Dns.Name.Valid`, it is never AXFR (so
 `Dns.AxfrQueryTransportOk` holds even over UDP), it has at least one server,
 and every server meets `Dns.Endpoint.Valid`. -/
-theorem lookup_valid_rfc {S : Std.Usize} (req : Lookup S)
+theorem lookup_valid_rfc (req : Lookup S)
     (hok : lookup.valid req = ok true) :
     (∃ n : Dns.Name, Dns.Name.Valid n ∧
       (req.question.name.wire.val.take req.question.name.len.val).map
@@ -158,7 +160,7 @@ theorem lookup_valid_rfc {S : Std.Usize} (req : Lookup S)
 
 /-! ## `lookup.first_next` -> `Dns.Resolver.NextAddressRecommended` -/
 
-private theorem round_place_loop_spec {S A : Std.Usize} (p : Pending S A) (srv : Std.Usize)
+private theorem round_place_loop_spec (p : Pending S A) (srv : Std.Usize)
     (hrc : p.round_count.val ≤ S.val) :
     ∀ (k : Nat) (at_ : Std.Usize), at_.val + k = p.round_count.val →
       ∃ pos, lookup.round_place_loop p srv at_ = ok pos ∧
@@ -205,7 +207,7 @@ private theorem round_place_loop_spec {S A : Std.Usize} (p : Pending S A) (srv :
             exact absurd (UScalar.eq_of_val_eq (by rw [hcast, hv])) heq
           · exact ⟨j, hj, by simp at hat1v; omega, h2, hv⟩
 
-private theorem first_next_loop_sound {S A : Std.Usize} (p : Pending S A) (retry : Std.U32)
+private theorem first_next_loop_sound (p : Pending S A) (retry : Std.U32)
     (all_in : Bool) (count : Std.Usize) (_hc : count.val ≤ S.val) :
     ∀ (k : Nat) (srv : Std.Usize), srv.val + k = count.val →
       ∀ res, lookup.first_next_loop p.request p.current p.attempts p.attempt_count p.removed
@@ -237,7 +239,7 @@ private theorem first_next_loop_sound {S A : Std.Usize} (p : Pending S A) (retry
       obtain ⟨hge, hok⟩ := ih srv1 (by simp at hsrv1v; omega) res hres hlt
       exact ⟨by simp at hsrv1v; omega, hok⟩
 
-private theorem all_in_round_loop_sound {S A : Std.Usize} (p : Pending S A) (retry : Std.U32)
+private theorem all_in_round_loop_sound (p : Pending S A) (retry : Std.U32)
     (count : Std.Usize) (_hc : count.val ≤ S.val) :
     ∀ (k : Nat) (srv : Std.Usize), srv.val + k = count.val →
       lookup.all_in_round_loop p.request p.current p.attempts p.attempt_count p.removed
@@ -279,7 +281,7 @@ private theorem all_in_round_loop_sound {S A : Std.Usize} (p : Pending S A) (ret
 preference and `all_in` from `lookup::all_in_round`), that server's endpoint
 meets `Dns.Resolver.NextAddressRecommended`: it is in the eligible server list
 and has not been tried in this round unless every eligible server has been tried. -/
-theorem first_next_rfc {S A : Std.Usize} (p : Pending S A) (retry : Std.U32)
+theorem first_next_rfc (p : Pending S A) (retry : Std.U32)
     (all_in : Bool) (srv : Std.Usize)
     (hpref : p.preferred = none)
     (hrc : p.round_count.val ≤ S.val)
@@ -422,7 +424,7 @@ theorem route_same_total (r1 r2 : Route) : ∃ b, Route.same r1 r2 = ok b := by
   · exact ⟨false, by unfold Route.same Route.is_tcp; rfl⟩
   · exact ⟨_, by unfold Route.same Route.is_tcp; rfl⟩
 
-private theorem sole_send_loop_spec {S A : Std.Usize} (p : Pending S A) (route : Route)
+private theorem sole_send_loop_spec (p : Pending S A) (route : Route)
     (hac : p.attempt_count.val ≤ A.val) :
     ∀ (k : Nat) (at_ found : Std.Usize) (sent : Std.U64),
       at_.val + k = p.attempt_count.val →
@@ -542,7 +544,7 @@ private theorem sole_send_loop_spec {S A : Std.Usize} (p : Pending S A) (route :
 /-- RFC 1035 7.3: `rtt::sole_send` produces an RTT sample `now - sent` only
 when there is a single transmission on `route` (never from an ambiguous
 retransmission), meeting `Dns.Resolver.RttSampleOk`. -/
-theorem sole_send_rtt_rfc {S A : Std.Usize} (p : Pending S A) (route : Route)
+theorem sole_send_rtt_rfc (p : Pending S A) (route : Route)
     (now : Std.U64) (hac : p.attempt_count.val ≤ A.val) :
     ∃ opt, rtt.sole_send p route = ok opt ∧
       Dns.Resolver.RttSampleOk

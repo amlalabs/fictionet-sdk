@@ -21,6 +21,8 @@ namespace DnsEngineTakeReplyRtt
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {L S A C Q P X : Std.Usize}
+
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
@@ -183,7 +185,7 @@ theorem push_front_total {T : Type} {N : Std.Usize} (cp : core.marker.Copy T)
       hrows1, slots.shift_down, ho1, ho2, hc1]
 
 /-- `remember` always ends and changes only the RTT cache. -/
-theorem remember_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
+theorem remember_spec (self : Dns L S A C Q P X)
     (loc rem : Endpoint) (value : Std.U64)
     (hcnt : self.rtts.count.val ≤ 1024)
     (hent : ∀ v ∈ self.rtts.order.val, v.val < 1024) :
@@ -226,7 +228,7 @@ theorem remember_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
     simp only [hremall, bind_ok, bind_tc_ok, hfull, ↓reduceIte, hs3]
 
 /-- `remembered`: the value, when there is one, is a row's value. -/
-theorem remembered_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
+theorem remembered_spec (self : Dns L S A C Q P X)
     (loc rem : Endpoint) :
     ∃ o, rtt.Dns.remembered self loc rem = ok o ∧
       ∀ v, o = some v → ∃ x ∈ self.rtts.rows.val, x.value = v := by
@@ -264,7 +266,7 @@ theorem saturating_sub_val (a b : Std.U64) :
 /-- `recordRtt` always ends and changes nothing but the RTT cache; without a
 sample (a TCP reply, or not exactly one transmission on the route) it changes
 nothing. -/
-theorem record_rtt_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
+theorem record_rtt_spec (self : Dns L S A C Q P X)
     (slot : Std.Usize) (route : Route) (p : Pending S A)
     (hrow : self.lookups.rows.val[slot.val]? = some p) (hac : p.attempt_count.val ≤ A.val)
     (hnow : self.now.val < 2 ^ 63)

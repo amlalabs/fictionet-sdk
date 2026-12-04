@@ -18,9 +18,11 @@ open DnsResolverInv DnsEngineCancel
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {L S A C Q P X : Usize}
+
 /-- `arm_server`: over UDP, server `server`'s next-send time becomes the
 row's `next`; nothing else changes. -/
-theorem arm_server_spec {S A : Usize} (p p' : Pending S A) (server : Usize)
+theorem arm_server_spec (p p' : Pending S A) (server : Usize)
     (h : lookup.arm_server p server = ok p') :
     ∃ sn, p' = { p with server_next := sn } ∧
       (p.tcp = false → server.val < S.val → sn.val = p.server_next.val.set server.val p.next) ∧
@@ -48,12 +50,12 @@ theorem arm_server_spec {S A : Usize} (p p' : Pending S A) (server : Usize)
       exact ⟨p.server_next, rfl, by intro _ h2; exact absurd (by scalar_tac) hs, fun _ => rfl⟩
 
 /-- What `rotate` and `count_send` leave as it was. -/
-def Keeps {S A : Usize} (p p' : Pending S A) : Prop :=
+def Keeps (p p' : Pending S A) : Prop :=
   p'.request = p.request ∧ p'.current = p.current ∧ p'.server_next = p.server_next ∧
     p'.tcp = p.tcp ∧ p'.removed = p.removed ∧ p'.edns = p.edns ∧ p'.attempts = p.attempts ∧
     p'.attempt_count = p.attempt_count
 
-theorem rotate_keeps {S A : Usize} (p : Pending S A) (server : Usize) (retry : U32) (all_in : Bool) :
+theorem rotate_keeps (p : Pending S A) (server : Usize) (retry : U32) (all_in : Bool) :
     Ok (lookup.rotate p server retry all_in) (Keeps p) := by
   intro p1 h1
   unfold lookup.rotate at h1
@@ -70,7 +72,7 @@ theorem rotate_keeps {S A : Usize} (p : Pending S A) (server : Usize) (retry : U
     obtain ⟨b, -, h1⟩ := h1
     split at h1 <;> (rw [ok_eq_ok] at h1; subst h1; exact this)
 
-theorem count_send_keeps {S A : Usize} (p : Pending S A) (server : Usize) :
+theorem count_send_keeps (p : Pending S A) (server : Usize) :
     Ok (lookup.count_send p server) (Keeps p) := by
   intro p2 h2
   unfold lookup.count_send at h2
@@ -82,7 +84,7 @@ theorem count_send_keeps {S A : Usize} (p : Pending S A) (server : Usize) :
 
 /-- `record` keeps the row's request, current name and transport; over UDP
 the chosen server's next-send time becomes the send time plus `delay`. -/
-theorem record_log {S A : Usize} (p p' : Pending S A) (server : Usize) (attempt : Attempt)
+theorem record_log (p p' : Pending S A) (server : Usize) (attempt : Attempt)
     (delay : U64) (retry : U32) (all_in : Bool)
     (h : lookup.record p server attempt delay retry all_in = ok p') :
     p'.request = p.request ∧ p'.current = p.current ∧ p'.tcp = p.tcp ∧
@@ -111,7 +113,7 @@ theorem record_log {S A : Usize} (p p' : Pending S A) (server : Usize) (attempt 
 
 /-- `record` keeps the servers' marks and the extension, takes the preference
 away, and adds at most the new transmission to those in flight. -/
-theorem record_more {S A : Usize} (p p' : Pending S A) (server : Usize) (attempt : Attempt)
+theorem record_more (p p' : Pending S A) (server : Usize) (attempt : Attempt)
     (delay : U64) (retry : U32) (all_in : Bool)
     (h : lookup.record p server attempt delay retry all_in = ok p') :
     p'.removed = p.removed ∧ p'.edns = p.edns ∧ p'.preferred = none ∧
@@ -217,7 +219,7 @@ theorem remove_loop_sub {T K : Type} {N : Usize} (inst : table.Test K T) (test :
       exact ih rows kept a1 (by omega) (by omega) (fun i hi hai => hsame i hi (by omega)) hsub r hr
 
 /-- `ready`: the server's next-send time has come. -/
-theorem ready_le {S A : Usize} (p : Pending S A) (server : Usize) (now : U64)
+theorem ready_le (p : Pending S A) (server : Usize) (now : U64)
     (h : lookup.ready p server now = ok true) :
     ∃ hs : server.val < S.val,
       (p.server_next.val[server.val]'(by rw [p.server_next.property]; exact hs)).val ≤ now.val := by
@@ -235,7 +237,7 @@ theorem ready_le {S A : Usize} (p : Pending S A) (server : Usize) (now : U64)
     scalar_tac
 
 /-- The UDP retry wait is at least `udp_minimum`. -/
-theorem udp_delay_ge {P X : Usize} (cfg : Config P X) (predicted d : U64)
+theorem udp_delay_ge (cfg : Config P X) (predicted d : U64)
     (h : Config.udp_delay cfg predicted = ok d) : cfg.udp_minimum.val ≤ d.val := by
   unfold Config.udp_delay at h
   ok_simp h
@@ -249,7 +251,7 @@ theorem udp_delay_ge {P X : Usize} (cfg : Config P X) (predicted d : U64)
     scalar_tac
 
 /-- A UDP send's retry wait is at least `udp_minimum`. -/
-theorem route_delay_ge {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (loc rem : Endpoint)
+theorem route_delay_ge (s : Dns L S A C Q P X) (loc rem : Endpoint)
     (d : U64) (h : tick.Dns.route_delay s (.Udp loc rem) = ok d) :
     s.config.udp_minimum.val ≤ d.val := by
   unfold tick.Dns.route_delay at h
@@ -257,7 +259,7 @@ theorem route_delay_ge {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (loc rem 
   obtain ⟨pr, -, h⟩ := h
   exact udp_delay_ge _ _ _ h
 
-theorem udp_source_loop_rem {L S A C Q P X : Usize} (i : U64) (i1 i2 : Usize) (i3 : U64)
+theorem udp_source_loop_rem (i : U64) (i1 i2 : Usize) (i3 : U64)
     (o : Option (U16 × U16)) (o1 : Option U64) (q : fictionet_core.queue.Queue Queued Q)
     (c : Config P X) (a : Array (Pending S A) L) (a1 : Array U16 L) (i4 : Usize)
     (s : slots.Slots Rtt 1024#usize) (a2 : Array Connection C) (a3 : Array Open C)
@@ -294,7 +296,7 @@ theorem udp_source_loop_rem {L S A C Q P X : Usize} (i : U64) (i1 i2 : Usize) (i
     · rw [ok_eq_ok] at h; subst h; intro route hr; cases hr
 
 /-- A route `udp_source` gives goes to the server's endpoint. -/
-theorem udp_source_rem {L S A C Q P X : Usize} (self : Dns L S A C Q P X) (slot server : Usize)
+theorem udp_source_rem (self : Dns L S A C Q P X) (slot server : Usize)
     (id port : U16) :
     Ok (tick.Dns.udp_source self slot server id port)
       (fun r => ∀ route, r = some route → ∀ p, Array.index_usize self.lookups.rows slot = ok p →
@@ -312,7 +314,7 @@ theorem udp_source_rem {L S A C Q P X : Usize} (self : Dns L S A C Q P X) (slot 
       route hr
     exact ⟨loc, remote, hrem, hl⟩
 
-theorem udp_route_loop_rem {L S A C Q P X : Usize} (i : U64) (i1 i2 : Usize) (i3 : U64)
+theorem udp_route_loop_rem (i : U64) (i1 i2 : Usize) (i3 : U64)
     (o : Option (U16 × U16)) (o1 : Option U64) (q : fictionet_core.queue.Queue Queued Q)
     (i4 : U32) (i5 : U64) (i6 : U32) (i7 : U16) (i8 i9 retry : U32) (i10 i11 : U64)
     (a : Array Endpoint P) (i12 : Usize) (a1 : Array U16 X) (i13 : Usize) (a2 : Array Address P)
@@ -355,7 +357,7 @@ theorem udp_route_loop_rem {L S A C Q P X : Usize} (i : U64) (i1 i2 : Usize) (i3
     · rw [ok_eq_ok] at h; subst h; intro srv route hr; cases hr
 
 /-- `udp_route` picks a route to the chosen server's endpoint. -/
-theorem udp_route_rem {L S A C Q P X : Usize} (self : Dns L S A C Q P X) (slot : Usize)
+theorem udp_route_rem (self : Dns L S A C Q P X) (slot : Usize)
     (all_in : Bool) (id port : U16) :
     Ok (tick.Dns.udp_route self slot all_in id port)
       (fun r => ∀ srv route, r = some (srv, route) →

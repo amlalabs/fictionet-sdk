@@ -26,6 +26,8 @@ namespace DnsEngineReplyLookup
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {B : Type} {L S A C Q P X R : Std.Usize}
+
 local macro "epOf(" e:term ")" : term =>
   `(Dns.Endpoint.mk
     ((($e).addr.val.take (if ($e).wide then 16 else 4)).map (fun b : Std.U8 => UInt8.ofBitVec b.bv))
@@ -64,7 +66,7 @@ theorem octet2_spec (bytes : Slice Std.U8) (h2lt : 2 < bytes.val.length) :
   simp [hlt, Slice.index_usize, List.getElem?_eq_getElem (by simpa using h2lt)]
 
 /-- QR, as `Dns.decodeHeader` reads it: bit 7 of octet 2. -/
-theorem response_spec {B : Type} {R : Std.Usize} (octInst : message.Octets B)
+theorem response_spec (octInst : message.Octets B)
     (msg : message.Message B R) (bytes : Slice Std.U8) (r : Dns.Message)
     (hoct : octInst.octets msg.octets = ok bytes) (hlen : 12 ≤ bytes.length)
     (hdec : r.header = Dns.decodeHeader (wire(bytes.val))) :
@@ -88,7 +90,7 @@ theorem response_spec {B : Type} {R : Std.Usize} (octInst : message.Octets B)
     simp [h1, h2]
 
 /-- OPCODE, as `Dns.decodeHeader` reads it: bits 3 to 6 of octet 2. -/
-theorem opcode_spec {B : Type} {R : Std.Usize} (octInst : message.Octets B)
+theorem opcode_spec (octInst : message.Octets B)
     (msg : message.Message B R) (bytes : Slice Std.U8) (r : Dns.Message)
     (hoct : octInst.octets msg.octets = ok bytes) (hlen : 12 ≤ bytes.length)
     (hdec : r.header = Dns.decodeHeader (wire(bytes.val))) :
@@ -111,7 +113,7 @@ theorem opcode_spec {B : Type} {R : Std.Usize} (octInst : message.Octets B)
     simpa using h
 
 /-- ID, as `Dns.decodeHeader` reads it: octets 0 and 1. -/
-theorem id_spec {B : Type} {R : Std.Usize} (octInst : message.Octets B)
+theorem id_spec (octInst : message.Octets B)
     (msg : message.Message B R) (bytes : Slice Std.U8) (r : Dns.Message)
     (hoct : octInst.octets msg.octets = ok bytes) (hlen : 12 ≤ bytes.length)
     (hdec : r.header = Dns.decodeHeader (wire(bytes.val))) :
@@ -175,7 +177,7 @@ theorem any_loop_true {T K : Type} {N : Std.Usize} (inst : table.Test K T)
 
 /-- `reply::answered` holds only for a lookup within its deadline, with a
 transmission the test takes, whose question the reply fits. -/
-theorem answered_true {B : Type} {R S A : Std.Usize} (octInst : message.Octets B)
+theorem answered_true (octInst : message.Octets B)
     (p : Pending S A) (now : Std.U64) (route : Route) (msg : message.Message B R)
     (test : reply.Answers)
     (h : reply.answered octInst p now route msg test = ok true) :
@@ -200,7 +202,7 @@ theorem answered_true {B : Type} {R S A : Std.Usize} (octInst : message.Octets B
 
 /-- `reply::first_answered` returns a position below the count only where
 `reply::answered` holds for the lookup in that position's slot. -/
-theorem first_answered_loop_lt {B : Type} {R S A L : Std.Usize}
+theorem first_answered_loop_lt
     (octInst : message.Octets B) (lookups : slots.Slots (Pending S A) L) (now : Std.U64)
     (route : Route) (msg : message.Message B R) (test : reply.Answers) :
     ∀ (n : Nat) (at_ res : Std.Usize), lookups.count.val - at_.val ≤ n →
@@ -258,7 +260,7 @@ a standard query. A reply it matches to the lookup at position `at_` has QR
 set and OPCODE 0, and that lookup, in its slot, is within its deadline, has a
 transmission with the reply's ID that the reply answers (`reply::Answers`:
 route and size), and asks the reply's question (`reply::question_fits`). -/
-theorem reply_lookup_rfc {B : Type} {L S A C Q P X R : Std.Usize}
+theorem reply_lookup_rfc
     (octInst : message.Octets B) (self : Dns L S A C Q P X) (route : Route)
     (msg : message.Message B R) (bytes : Slice Std.U8) (r : Dns.Message)
     (hoct : octInst.octets msg.octets = ok bytes)
@@ -353,7 +355,7 @@ transmission sent (QR clear, its ID, the lookup's question `qq`) it meets
 `Dns.ResolverResponseMatches` (source against the query's destination,
 destination against the query's source, ID, QR, question) and
 `Dns.ResponseMatches`. -/
-theorem reply_lookup_udp_rfc {B : Type} {L S A C Q P X R : Std.Usize}
+theorem reply_lookup_udp_rfc
     (octInst : message.Octets B) (self : Dns L S A C Q P X) (rLocal rRemote : Endpoint)
     (msg : message.Message B R) (bytes : Slice Std.U8) (r : Dns.Message) (rq : Dns.Question)
     (hoct : octInst.octets msg.octets = ok bytes)

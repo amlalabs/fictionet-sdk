@@ -8,11 +8,13 @@ set_option linter.unusedTactic false
 open DnsResolverInv DnsEngineCancel
 open Classical
 
+variable {L S A C Q P X : Usize}
+
 /-- `send` from the live lookup at list position `at_`, to its server `srv`:
 the row records the send, and the query, for the lookup's handle and
 question, is queued. Over UDP the route goes to the server's endpoint, the
 server's own wait has passed and the retry wait is at least `m`. -/
-theorem send_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem send_inv2 {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ slot srv : Usize) (route : Route) (id : U16) (delay : U64)
     (all_in : Bool) (h : Inv2 m tr s) (hQ : ∃ xs, QueueProofs.Holds s.output xs)
     (hL : L.val < 2 ^ 16) (hat : at_.val < s.lookups.count.val)
@@ -580,7 +582,7 @@ theorem send_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
 
 /-- A live row replaced by one with the same request and current name keeps
 `Inv2` when its servers' next-send times keep the armed bound. -/
-theorem Inv2.setRow' {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem Inv2.setRow' {m : Nat} {tr : List (LEv S)}
     {s s' : Dns L S A C Q P X} (h : Inv2 m tr s) (hsl : SlotsOk s'.lookups) (j0 : Nat)
     (p p' : Pending S A) (hp : (live s.lookups)[j0]? = some p)
     (hreq : p'.request = p.request) (hcur : p'.current = p.current)
@@ -764,7 +766,7 @@ theorem qsends_noq (h : U64) (d : Dns.Endpoint) (now : Nat) (xs : List Queued)
 /-- `replied` for server `k` of the live lookup at position `at_`: with
 nothing queued and a reply from that server last in its record, its
 next-send time becomes the clock. -/
-theorem replied_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem replied_inv2 {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ slot k : Usize) (h : Inv2 m tr s) (hnq : NoQ s)
     (hat : at_.val < s.lookups.count.val)
     (hslot : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) s.lookups at_ = ok slot)

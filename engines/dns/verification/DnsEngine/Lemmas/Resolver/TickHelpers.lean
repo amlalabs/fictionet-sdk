@@ -16,9 +16,11 @@ namespace DnsResolverInv
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {L S A C Q P X : Usize}
+
 /-! ## Rows -/
 
-theorem rotate_same {S A : Usize} (p : Pending S A) (server : Usize) (retry : U32) (all_in : Bool) :
+theorem rotate_same (p : Pending S A) (server : Usize) (retry : U32) (all_in : Bool) :
     Ok (lookup.rotate p server retry all_in) (SameKey p) := by
   intro p' h
   unfold lookup.rotate at h
@@ -35,7 +37,7 @@ theorem rotate_same {S A : Usize} (p : Pending S A) (server : Usize) (retry : U3
     obtain ⟨b, -, h⟩ := h
     split at h <;> (rw [ok_eq_ok] at h; subst h; exact hp1)
 
-theorem count_send_same {S A : Usize} (p : Pending S A) (server : Usize) :
+theorem count_send_same (p : Pending S A) (server : Usize) :
     Ok (lookup.count_send p server) (SameKey p) := by
   intro p' h
   unfold lookup.count_send at h
@@ -49,12 +51,12 @@ theorem count_send_same {S A : Usize} (p : Pending S A) (server : Usize) :
       exact ⟨rfl, rfl, rfl⟩
   · rw [ok_eq_ok] at h; subst h; exact ⟨rfl, rfl, rfl⟩
 
-theorem SameKey.trans {S A : Usize} {p q r : Pending S A} (h1 : SameKey p q) (h2 : SameKey q r) :
+theorem SameKey.trans {p q r : Pending S A} (h1 : SameKey p q) (h2 : SameKey q r) :
     SameKey p r :=
   ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.trans h1.2.2⟩
 
 /-- `arm_server` writes only the row's `server_next`. -/
-theorem arm_server_frame {S A : Usize} (p : Pending S A) (server : Usize) :
+theorem arm_server_frame (p : Pending S A) (server : Usize) :
     Ok (lookup.arm_server p server) (fun p' => ∃ sn, p' = { p with server_next := sn }) := by
   intro p' h
   unfold lookup.arm_server at h
@@ -66,7 +68,7 @@ theorem arm_server_frame {S A : Usize} (p : Pending S A) (server : Usize) :
       exact ⟨a, rfl⟩
     · rw [ok_eq_ok] at h; subst h; exact ⟨p.server_next, rfl⟩
 
-theorem record_same {S A : Usize} (p : Pending S A) (server : Usize) (attempt : Attempt)
+theorem record_same (p : Pending S A) (server : Usize) (attempt : Attempt)
     (delay : U64) (retry : U32) (all_in : Bool) :
     Ok (lookup.record p server attempt delay retry all_in) (SameKey p) := by
   intro p' h
@@ -148,7 +150,7 @@ theorem sendsIn_snoc (es : List Sent) (e : Sent) (j : Nat) (tcp : Bool) :
       · exact Or.inl h1
     simp [List.filter_cons, this]
 
-theorem rotate_frame {S A : Usize} (p : Pending S A) (server : Usize) (retry : U32) (all_in : Bool) :
+theorem rotate_frame (p : Pending S A) (server : Usize) (retry : U32) (all_in : Bool) :
     Ok (lookup.rotate p server retry all_in) (fun p' => p'.sent = p.sent ∧
       p'.sent_count = p.sent_count ∧ p'.udp_sends = p.udp_sends ∧ p'.tcp_sends = p.tcp_sends ∧
       p'.remaining = p.remaining ∧ p'.tcp = p.tcp) := by
@@ -169,7 +171,7 @@ theorem rotate_frame {S A : Usize} (p : Pending S A) (server : Usize) (retry : U
     split at h <;> (rw [ok_eq_ok] at h; subst h; exact hp1)
 
 /-- `count_send`: one more send to `server` on the row's transport. -/
-theorem count_send_spec {S A : Usize} (p : Pending S A) (server : Usize) (hs : server.val < S.val)
+theorem count_send_spec (p : Pending S A) (server : Usize) (hs : server.val < S.val)
     (p' : Pending S A) (h : lookup.count_send p server = ok p') :
     p'.sent = p.sent ∧ p'.sent_count = p.sent_count ∧ p'.remaining = p.remaining ∧
       p'.tcp = p.tcp ∧ ∀ j (hj : j < S.val),
@@ -214,7 +216,7 @@ theorem count_send_spec {S A : Usize} (p : Pending S A) (server : Usize) (hs : s
 
 /-- A server `is_next` picks has had fewer than `retry_limit` sends on the
 row's transport (`lookup::eligible`). -/
-theorem is_next_elig {S A : Usize} (p : Pending S A) (server : Usize) (retry : U32) (all_in : Bool)
+theorem is_next_elig (p : Pending S A) (server : Usize) (retry : U32) (all_in : Bool)
     (h : lookup.is_next p server retry all_in = ok true) (hs : server.val < S.val) :
     (if p.tcp then (p.tcp_sends.val[server.val]'(by rw [p.tcp_sends.property]; exact hs)).val
       else (p.udp_sends.val[server.val]'(by rw [p.udp_sends.property]; exact hs)).val) <
@@ -258,7 +260,7 @@ theorem is_next_elig {S A : Usize} (p : Pending S A) (server : Usize) (retry : U
 `RowOk`: one more entry in its record, one less unit of work, and the
 counter of that server and transport one higher and still within
 `retry_limit`. -/
-theorem record_rowOk {S A P X : Usize} {cfg : Config P X} (p : Pending S A) (server : Usize)
+theorem record_rowOk {cfg : Config P X} (p : Pending S A) (server : Usize)
     (attempt : Attempt) (delay : U64) (retry : U32) (all_in : Bool) (hrow : RowOk cfg p)
     (hS : S.val ≤ 64) (hA : cfg.work_limit.val ≤ A.val) (hs : server.val < S.val)
     (helig : (if p.tcp then (p.tcp_sends.val[server.val]'(by rw [p.tcp_sends.property]; exact hs)).val
@@ -339,7 +341,7 @@ theorem record_rowOk {S A P X : Usize} {cfg : Config P X} (p : Pending S A) (ser
 
 /-! ## Finishing a lookup -/
 
-theorem clear_queries_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem clear_queries_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (slot : Usize) (h : Inv cfg d s) :
     Ok (tick.Dns.clear_queries s slot) (Inv cfg d) := by
   intro s' h'
@@ -364,7 +366,7 @@ theorem remove_at_rows {T : Type} {N : Usize} (inst : core.marker.Copy T) (s : s
       obtain ⟨_, -, _, -, _, -, _, -, _, -, rfl⟩ := h
       rfl
 
-theorem finish_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem finish_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (at_ : Usize) (why : Failure) (h : Inv cfg d s)
     (hwhy : why ≠ .NoData ∧ why ≠ .NameError) :
     Ok (tick.Dns.finish s at_ why) (Inv cfg d) := by
@@ -393,7 +395,7 @@ theorem edns_unavailable_ok :
   constructor <;> intro h <;> cases h
 
 
-theorem spend_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem spend_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (slot : Usize) (h : Inv cfg d s) :
     Ok (retry.Dns.spend s slot) (Inv cfg d) := by
   intro s' h'

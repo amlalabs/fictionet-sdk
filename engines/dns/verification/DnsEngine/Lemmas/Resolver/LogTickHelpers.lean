@@ -9,10 +9,12 @@ open DnsResolverInv DnsEngineCancel
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
-theorem K.of_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)} {s : Dns L S A C Q P X}
+variable {L S A C Q P X : Usize}
+
+theorem K.of_J {m : Nat} {tr : List (LEv S)} {s : Dns L S A C Q P X}
     (h : J m tr s) : K m tr s := ⟨h.1, h.2.2⟩
 
-theorem finish_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem finish_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ : Usize) (why : Failure) (h : K m tr s)
     (hat : at_.val < s.lookups.count.val)
     (hwhy : ∀ p, (live s.lookups)[at_.val]? = some p →
@@ -22,7 +24,7 @@ theorem finish_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
   exact ⟨finish_inv2 s at_ why h.1 hat h.2 hwhy s' h', (finish_queue s at_ why h.2 s' h').2.1⟩
 
 /-- `finish` only takes a lookup away. -/
-theorem finish_live_sub {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (at_ : Usize) (why : Failure)
+theorem finish_live_sub (s : Dns L S A C Q P X) (at_ : Usize) (why : Failure)
     (hsl : SlotsOk s.lookups) (hat : at_.val < s.lookups.count.val) :
     Ok (tick.Dns.finish s at_ why) (fun s' => (∀ p ∈ live s'.lookups, p ∈ live s.lookups) ∧
       s'.config = s.config ∧ s'.now = s.now) := by
@@ -42,7 +44,7 @@ theorem finish_live_sub {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (at_ : U
     exact List.mem_of_mem_eraseIdx hx
   · rw [ok_eq_ok] at h'; subst h'; exact ⟨fun x hx => hx, rfl, rfl⟩
 
-theorem FailReason.mono {S P X : Usize} {cfg : Config P X} {tr : List (LEv S)} {h : U64}
+theorem FailReason.mono {cfg : Config P X} {tr : List (LEv S)} {h : U64}
     {why : Failure} {n n' : Nat} (hr : FailReason cfg tr h why n) (hn : n ≤ n') :
     FailReason cfg tr h why n' := by
   rcases hr with hb | ⟨pre, hpre, req, hl, hok⟩
@@ -52,12 +54,12 @@ theorem FailReason.mono {S P X : Usize} {cfg : Config P X} {tr : List (LEv S)} {
 
 /-- What every lookup alive at a tick's start shows of its work: its queries
 the driver took, its other work and the work it has left reach the limit. -/
-def WF {L S A C Q P X : Usize} (tr : List (LEv S)) (s : Dns L S A C Q P X) : Prop :=
+def WF (tr : List (LEv S)) (s : Dns L S A C Q P X) : Prop :=
   ∀ p ∈ live s.lookups, s.config.work_limit.val ≤
     (lifeOf tr p.request.handle).countP (LEv.worksFor p.request.handle) + p.remaining.val
 
 /-- With no query queued, a later clock keeps `Inv2`. -/
-theorem Inv2.later {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem Inv2.later {m : Nat} {tr : List (LEv S)}
     {s : Dns L S A C Q P X} (h : Inv2 m tr s) (hn : NoQ s) (t : U64) (ht : s.now.val ≤ t.val) :
     Inv2 m tr { s with now := t } := by
   have hrec : ∀ xs, QueueProofs.Holds s.output xs → ∀ hh d,
@@ -81,7 +83,7 @@ theorem Inv2.later {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
   · simp only; rw [hrec xs hxs]; exact h.countedGe xs hxs p hp j hj hjc
   · exact (h.fails xs hxs hh why hm).mono ht
 
-theorem expire_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem expire_J {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ : Usize) (h : J m tr s) (hat : at_.val < s.lookups.count.val)
     (hW : WF tr s) :
     Ok (tick.Dns.expire s at_) (fun r => J m tr r.2 ∧ r.2.now = s.now ∧ WF tr r.2) := by
@@ -131,7 +133,7 @@ theorem expire_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
         omega
       · rw [ok_eq_ok] at h'; subst h'; exact ⟨h, rfl, hW⟩
 
-theorem advance_loop_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)} :
+theorem advance_loop_J {m : Nat} {tr : List (LEv S)} :
     ∀ (s : Dns L S A C Q P X) (at_ : Usize),
       Ok (tick.Dns.advance_loop s at_)
         (fun r => J m tr s → WF tr s →
@@ -158,7 +160,7 @@ theorem advance_loop_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)} :
     · rw [ok_eq_ok] at h; subst h; exact ⟨s, hs, rfl, hw, rfl⟩
 
 /-- `advance` from a state with no query queued. -/
-theorem advance_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem advance_J {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (elapsed : U64) (h : J m tr s) (hw : WF tr s) :
     Ok (tick.Dns.advance s elapsed) (fun s' => J m tr s' ∧ s.now.val ≤ s'.now.val) := by
   intro s' h'
@@ -179,7 +181,7 @@ theorem advance_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
 
 /-- `first_next_loop` from `srv`: a server below the count it gives is next,
 and when it gives the count no server from `srv` on is next. -/
-theorem first_next_loop_spec {S A : Usize} (p : Pending S A) (retry : U32) (all_in : Bool)
+theorem first_next_loop_spec (p : Pending S A) (retry : U32) (all_in : Bool)
     (count : Usize) :
     ∀ (k : Nat) (srv : Usize), srv.val + k = count.val →
       ∀ res, lookup.first_next_loop p.request p.current p.attempts p.attempt_count p.removed
@@ -219,7 +221,7 @@ theorem first_next_loop_spec {S A : Usize} (p : Pending S A) (retry : U32) (all_
 
 /-- `all_in_round_loop` from `srv` is false only for an eligible server from
 `srv` on that is not in the round. -/
-theorem all_in_round_loop_false {S A : Usize} (p : Pending S A) (retry : U32) (count : Usize) :
+theorem all_in_round_loop_false (p : Pending S A) (retry : U32) (count : Usize) :
     ∀ (k : Nat) (srv : Usize), srv.val + k = count.val →
       lookup.all_in_round_loop p.request p.current p.attempts p.attempt_count p.removed
         p.round p.round_count p.sent p.sent_count p.udp_sends p.tcp_sends p.next p.server_next
@@ -256,12 +258,12 @@ theorem all_in_round_loop_false {S A : Usize} (p : Pending S A) (retry : U32) (c
         obtain ⟨j, h1, h2, h3, h4⟩ := ih srv1 (by omega) h
         exact ⟨j, by omega, h2, h3, h4⟩
 
-theorem sentOn_eq {S A : Usize} (p : Pending S A) (j : Usize) (t : Bool) :
+theorem sentOn_eq (p : Pending S A) (j : Usize) (t : Bool) :
     DnsEngineRetry.sentOn p j t = sentAt p j.val t := rfl
 
 /-- RFC 1035 7.1: when `first_next` gives the server count, every server of
 the lookup is removed or has had the most queries allowed on its transport. -/
-theorem no_next_servers {S A P X : Usize} {cfg : Config P X} {life : List (LEv S)}
+theorem no_next_servers {cfg : Config P X} {life : List (LEv S)}
     (p : Pending S A) (hg : RowGood cfg life p) (all_in : Bool) (first : Usize)
     (hall : lookup.all_in_round p cfg.retry_limit = ok all_in)
     (hfirst : lookup.first_next p cfg.retry_limit all_in = ok first)
@@ -332,7 +334,7 @@ theorem fits_wide (frm remote : Endpoint) (wanted : Address) (h : tick.fits frm 
 
 /-- `source_for_loop` from `source`: below the source count when a source
 from `source` on is of the server's family. -/
-theorem source_for_loop_some {P X : Usize} (cfg : Config P X) (remote : Endpoint) :
+theorem source_for_loop_some (cfg : Config P X) (remote : Endpoint) :
     ∀ (k : Nat) (source : Usize), source.val + k = cfg.source_count.val →
       (∃ k', ∃ hk : k' < P.val, source.val ≤ k' ∧ k' < cfg.source_count.val ∧
         (cfg.sources.val[k']'(by rw [cfg.sources.property]; exact hk)).wide = remote.wide) →
@@ -377,7 +379,7 @@ theorem source_for_loop_some {P X : Usize} (cfg : Config P X) (remote : Endpoint
 
 /-- `udp_wait_loop` gives a time when it had one, or when a next server from
 `srv` on has a source of its family. -/
-theorem udp_wait_loop_some {S A P X : Usize} (p : Pending S A) (cfg : Config P X) (all_in : Bool)
+theorem udp_wait_loop_some (p : Pending S A) (cfg : Config P X) (all_in : Bool)
     (count : Usize) (hc : count.val ≤ S.val) :
     ∀ (k : Nat) (srv : Usize) (best : Option U64), srv.val + k = count.val →
       (best.isSome ∨ ∃ j : Usize, srv.val ≤ j.val ∧ j.val < count.val ∧
@@ -461,7 +463,7 @@ theorem udp_wait_loop_some {S A P X : Usize} (p : Pending S A) (cfg : Config P X
 
 /-- `open_choice_loop` gives `Wait` or `Open` when a next server from `srv` on
 can be reached from this host. -/
-theorem open_choice_loop_some {S A C P X : Usize} (p : Pending S A) (cfg : Config P X)
+theorem open_choice_loop_some (p : Pending S A) (cfg : Config P X)
     (opening : Array Open C) (opening_count : Usize) (all_in : Bool) (count : Usize)
     (hc : count.val ≤ S.val) :
     ∀ (k : Nat) (srv : Usize), srv.val + k = count.val →
@@ -554,7 +556,7 @@ theorem open_choice_loop_some {S A C P X : Usize} (p : Pending S A) (cfg : Confi
         exact ih srv1 (by omega) hw r h
 
 /-- `tcp_connection_loop` gives the key of a live client connection to `remote`. -/
-theorem tcp_connection_loop_key {L S A C Q P X : Usize} (self : Dns L S A C Q P X) (id : U16)
+theorem tcp_connection_loop_key (self : Dns L S A C Q P X) (id : U16)
     (remote : Endpoint) :
     ∀ (k : Nat) (at_ : Usize), at_.val + k = self.connection_count.val → ∀ key,
       tick.Dns.tcp_connection_loop self id remote at_ = ok (some key) →
@@ -608,7 +610,7 @@ theorem tcp_connection_loop_key {L S A C Q P X : Usize} (self : Dns L S A C Q P 
     · rw [ha1, bind_ok] at h
       exact ih a1 (by omega) key h
 
-theorem tcp_route_loop_conn {L S A C Q P X : Usize} (i : U64) (i1 i2 : Usize) (i3 : U64)
+theorem tcp_route_loop_conn (i : U64) (i1 i2 : Usize) (i3 : U64)
     (o : Option (U16 × U16)) (o1 : Option U64) (q : fictionet_core.queue.Queue Queued Q)
     (i4 : U32) (i5 : U64) (i6 : U32) (i7 : U16) (i8 i9 retry : U32) (i10 i11 : U64)
     (a : Array Endpoint P) (i12 : Usize) (a1 : Array U16 X) (i13 : Usize) (a2 : Array Address P)
@@ -675,7 +677,7 @@ theorem tcp_route_loop_conn {L S A C Q P X : Usize} (i : U64) (i1 i2 : Usize) (i
     · rw [ok_eq_ok] at h; subst h; intro srv key hr; cases hr
 
 /-- `tcp_route` picks a live client connection to the chosen server. -/
-theorem tcp_route_conn {L S A C Q P X : Usize} (self : Dns L S A C Q P X) (slot : Usize)
+theorem tcp_route_conn (self : Dns L S A C Q P X) (slot : Usize)
     (all_in : Bool) (id : U16) :
     Ok (tick.Dns.tcp_route self slot all_in id)
       (fun r => ∀ srv key, r = some (srv, key) → ∀ p, Array.index_usize self.lookups.rows slot = ok p →
@@ -690,7 +692,7 @@ theorem tcp_route_conn {L S A C Q P X : Usize} (self : Dns L S A C Q P X) (slot 
     0#usize r h
 
 /-- `udp_route` picks one of the lookup's servers whose wait has passed. -/
-theorem udp_route_cnt {L S A C Q P X : Usize} (self : Dns L S A C Q P X) (slot : Usize)
+theorem udp_route_cnt (self : Dns L S A C Q P X) (slot : Usize)
     (all_in : Bool) (id port : U16) :
     Ok (tick.Dns.udp_route self slot all_in id port)
       (fun r => ∀ srv route, r = some (srv, route) →

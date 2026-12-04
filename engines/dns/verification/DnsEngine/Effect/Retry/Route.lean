@@ -5,6 +5,8 @@ open Aeneas Aeneas.Std Result fictionet_engine_dns
 namespace DnsEngineRetry
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
+
+variable {L S A C Q P X : Std.Usize}
 local macro "epOf(" e:term ")" : term =>
   `(Dns.Endpoint.mk
     ((($e).addr.val.take (if ($e).wide then 16 else 4)).map (fun b : Std.U8 => UInt8.ofBitVec b.bv))
@@ -37,7 +39,7 @@ private theorem usize_add_ok (a b : Std.Usize) (h : a.val + b.val ≤ Usize.max)
 
 /-! ## `tick.Dns.udp_route` and `tick.Dns.expire` -/
 
-private theorem udp_source_loop_sound {L S A C Q P X : Std.Usize}
+private theorem udp_source_loop_sound
     (self : Dns L S A C Q P X) (id port : Std.U16) (remote : Endpoint) (wanted : Address) :
     ∀ (k : Nat) (src : Std.Usize), src.val + k = self.config.source_count.val →
       ∀ r, tick.Dns.udp_source_loop self.now self.connection_count self.opening_count
@@ -94,7 +96,7 @@ private theorem udp_source_loop_sound {L S A C Q P X : Std.Usize}
     · simp only [hP, ↓reduceIte, hsrc1, bind_ok] at hok
       exact ih src1 (by simp at hsrc1v; omega) r hok
 
-private theorem udp_route_loop_sound {L S A C Q P X : Std.Usize}
+private theorem udp_route_loop_sound
     (self : Dns L S A C Q P X) (slot : Std.Usize) (all_in : Bool) (id port : Std.U16)
     (count : Std.Usize) (hslot : slot.val < L.val) :
     ∀ (k : Nat) (srv : Std.Usize), srv.val + k = count.val →
@@ -165,7 +167,7 @@ private theorem udp_route_loop_sound {L S A C Q P X : Std.Usize}
 a UDP route, its source port lies in `Dns.QueryPortRange`, is not in the
 configured exclusions, has `Dns.Endpoint.SameFamily` with the server, and is
 fresh (`tick::Dns::fresh`) for `id`. -/
-theorem udp_route_rfc {L S A C Q P X : Std.Usize}
+theorem udp_route_rfc
     (self : Dns L S A C Q P X) (slot : Std.Usize) (all_in : Bool)
     (id port : Std.U16) (srv : Std.Usize) (route : Route)
     (hslot : slot.val < L.val)
@@ -209,7 +211,7 @@ transmission, while `self.now < row.next` (the reply to its last send is still i
 flight) and `self.now < row.request.deadline`, `tick::Dns::expire` returns
 `(false, self)` and waits for the in-flight reply instead of exhausting the
 lookup prematurely. -/
-theorem expire_waits_in_flight_rfc {L S A C Q P X : Std.Usize}
+theorem expire_waits_in_flight_rfc
     (self : Dns L S A C Q P X) (at_ : Std.Usize) (slot : Std.Usize)
     (lim : Dns.Resolver.RequestLimits)
     (hlim : lim.work = self.config.work_limit.val)
@@ -244,7 +246,7 @@ and finishes it with `Failure.Timeout` or `Failure.Exhausted` (the actual failur
 `why` passed to `tick::Dns::finish`), whose `Dns.Resolver.Result` meets
 `Dns.Resolver.RetryExhaustionOk` (for the engine's configured `work_limit` and
 `retry_limit`) and `Dns.Resolver.TemporaryFailureNotAbsence`. -/
-theorem expire_exhausted_rfc {L S A C Q P X : Std.Usize}
+theorem expire_exhausted_rfc
     (self : Dns L S A C Q P X) (at_ : Std.Usize) (slot : Std.Usize)
     (retries : Nat)
     (hwork_pos : 0 < self.config.work_limit.val)
@@ -291,7 +293,7 @@ theorem expire_exhausted_rfc {L S A C Q P X : Std.Usize}
     exact ⟨Nat.le_refl _, hret, fun _ _ => ⟨rfl, rfl⟩⟩
 
 /-- Server `j` is removed when bit `j` of the row's mask is set. -/
-theorem removed_spec {S A : Std.Usize} (p : Pending S A) (j : Std.Usize) :
+theorem removed_spec (p : Pending S A) (j : Std.Usize) :
     lookup.removed p j = ok (decide (j.val < 64 ∧ p.removed.val / 2 ^ j.val % 2 = 1)) := by
   unfold lookup.removed
   by_cases hj : j >= 64#usize
@@ -314,10 +316,10 @@ theorem removed_spec {S A : Std.Usize} (p : Pending S A) (j : Std.Usize) :
       simp [he, h, hjv]
 
 /-- The sends to server `j` a row counts on transport `tcp`: none past the table. -/
-def sentOn {S A : Std.Usize} (p : Pending S A) (j : Std.Usize) (tcp : Bool) : Nat :=
+def sentOn (p : Pending S A) (j : Std.Usize) (tcp : Bool) : Nat :=
   if tcp then (p.tcp_sends.val.getD j.val 0#u32).val else (p.udp_sends.val.getD j.val 0#u32).val
 
-theorem sends_spec {S A : Std.Usize} (p : Pending S A) (j : Std.Usize) (tcp : Bool) :
+theorem sends_spec (p : Pending S A) (j : Std.Usize) (tcp : Bool) :
     ∃ v, lookup.sends p j tcp = ok v ∧ v.val = sentOn p j tcp := by
   unfold lookup.sends sentOn
   by_cases hj : j >= S
@@ -338,7 +340,7 @@ theorem sends_spec {S A : Std.Usize} (p : Pending S A) (j : Std.Usize) (tcp : Bo
 
 /-- RFC 1035 7.1 (`eligibleServers`): server `j` is not removed and was sent
 to fewer than `retry` times on the row's transport. -/
-theorem eligible_spec {S A : Std.Usize} (p : Pending S A) (j : Std.Usize) (retry : Std.U32) :
+theorem eligible_spec (p : Pending S A) (j : Std.Usize) (retry : Std.U32) :
     lookup.eligible p j retry =
       ok (decide (¬ (j.val < 64 ∧ p.removed.val / 2 ^ j.val % 2 = 1) ∧
         sentOn p j p.tcp < retry.val)) := by
@@ -354,13 +356,13 @@ theorem eligible_spec {S A : Std.Usize} (p : Pending S A) (j : Std.Usize) (retry
 
 /-- The server a TCP retry waits for (`retryTcp`, board ruling (ii)): the one
 that truncated while it is eligible over TCP, otherwise none. -/
-def tcpPref {S A : Std.Usize} (p : Pending S A) (server : Std.Usize) (retry : Std.U32) : Option Std.U8 :=
+def tcpPref (p : Pending S A) (server : Std.Usize) (retry : Std.U32) : Option Std.U8 :=
   if ¬ (server.val < 64 ∧ p.removed.val / 2 ^ server.val % 2 = 1) ∧ sentOn p server true < retry.val
   then some (UScalar.cast .U8 server) else none
 
 /-- `retryTcp`, unfolded: after `restart`, the row goes over TCP and waits for
 `tcpPref`, and one unit of work is spent. -/
-theorem retry_tcp_eq {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X) (slot server : Std.Usize)
+theorem retry_tcp_eq (self : Dns L S A C Q P X) (slot server : Std.Usize)
     (hslot : slot.val < L.val) :
     retry.Dns.retry_tcp self slot server = (do
       let self1 ← retry.Dns.restart self slot
@@ -408,7 +410,7 @@ theorem retry_tcp_eq {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X) (slo
 `slot` to TCP (`row.tcp = true`), clearing in-flight UDP attempts and scheduling an
 immediate retry (`next = self.now`) on a TCP channel whose limit (`Dns.tcpMessageLimit`)
 satisfies `Dns.TcReplyHandling`. -/
-theorem retry_tcp_rfc {L S A C Q P X : Std.Usize}
+theorem retry_tcp_rfc
     (self : Dns L S A C Q P X) (slot server : Std.Usize)
     (self1 : Dns L S A C Q P X)
     (r : Dns.Message) (replyLimit : Nat)

@@ -32,6 +32,8 @@ open DnsResolverInv DnsEngineCancel
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {B : Type} {L S A C Q P X R : Usize}
+
 /-- What a reply's header shows, as the engine reads it: its full RCODE
 (RFC 6891 6.1.3), TC (RFC 1035 4.1.1), whether it came over TCP, and whether
 it carries OPT. -/
@@ -42,7 +44,7 @@ structure ReplyFacts where
   opt : Bool
 
 /-- The server a reply on `route` came from. -/
-noncomputable def srcOf {L S A C Q P X : Usize} (s : Dns L S A C Q P X) : Route → Option Dns.Endpoint
+noncomputable def srcOf (s : Dns L S A C Q P X) : Route → Option Dns.Endpoint
   | .Udp _ rem => some (epOf rem)
   | .Tcp key =>
     match Option.ofResult (reply.connection_remote s.connections s.connection_count key) with
@@ -50,7 +52,7 @@ noncomputable def srcOf {L S A C Q P X : Usize} (s : Dns L S A C Q P X) : Route 
     | _ => none
 
 /-- What a reply's header shows, as the engine reads it. -/
-noncomputable def factsOf {B : Type} {R : Usize} (inst : message.Octets B) (route : Route)
+noncomputable def factsOf (inst : message.Octets B) (route : Route)
     (msg : message.Message B R) : ReplyFacts :=
   ⟨match Option.ofResult (message.Message.full_rcode inst msg) with | some v => v.val | none => 0,
    match Option.ofResult (message.Message.truncated inst msg) with | some b => b | none => false,
@@ -70,7 +72,7 @@ inductive LEv (S : Usize) where
   | ended (handle : U64)
 
 /-- An event's time, if it has one. -/
-def LEv.time? {S : Usize} : LEv S → Option Nat
+def LEv.time? : LEv S → Option Nat
   | .begin _ => none
   | .out t _ _ => some t.val
   | .reply _ t _ _ => some t.val
@@ -78,25 +80,25 @@ def LEv.time? {S : Usize} : LEv S → Option Nat
   | .ended _ => none
 
 /-- Whether an event begins the lookup with handle `h`. -/
-def LEv.begins {S : Usize} (h : U64) : LEv S → Bool
+def LEv.begins (h : U64) : LEv S → Bool
   | .begin r => decide (r.handle = h)
   | _ => false
 
 /-- The life of the lookup with handle `h`: the events after its last begin. -/
-def lifeOf {S : Usize} (tr : List (LEv S)) (h : U64) : List (LEv S) :=
+def lifeOf (tr : List (LEv S)) (h : U64) : List (LEv S) :=
   (tr.reverse.takeWhile (fun e => !e.begins h)).reverse
 
 /-- Whether an event ends the lookup with handle `h`. -/
-def LEv.endsFor {S : Usize} (h : U64) : LEv S → Bool
+def LEv.endsFor (h : U64) : LEv S → Bool
   | .ended h' => decide (h' = h)
   | _ => false
 
 /-- Whether the run shows the end of the last lookup begun with handle `h`. -/
-def endedIn {S : Usize} (tr : List (LEv S)) (h : U64) : Bool :=
+def endedIn (tr : List (LEv S)) (h : U64) : Bool :=
   (lifeOf tr h).any (LEv.endsFor h)
 
 /-- The request of the last lookup begun with handle `h`. -/
-def lastBegin {S : Usize} (tr : List (LEv S)) (h : U64) : Option (Lookup S) :=
+def lastBegin (tr : List (LEv S)) (h : U64) : Option (Lookup S) :=
   tr.reverse.findSome? fun e => match e with
     | .begin r => if r.handle = h then some r else none
     | _ => none
@@ -108,7 +110,7 @@ inductive BEv where
   | reply
 
 /-- An event of the lookup `h` for server `d`. -/
-def bevOf {S : Usize} (h : U64) (d : Dns.Endpoint) : LEv S → Option BEv
+def bevOf (h : U64) (d : Dns.Endpoint) : LEv S → Option BEv
   | .out t (.Query h' (.Udp _ rem) _ _ _) _ => if h' = h ∧ epOf rem = d then some (.send t.val) else none
   | .reply h' _ src _ => if h' = h ∧ src = some d then some .reply else none
   | _ => none
@@ -120,7 +122,7 @@ def qsendOf (h : U64) (d : Dns.Endpoint) (now : Nat) : Queued → Option BEv
 
 /-- The UDP queries to server `d` of the lookup `h` that the run shows and
 that are queued, with the replies from `d` between them. -/
-def recordOfServer {S : Usize} (tr : List (LEv S)) (xs : List Queued) (now : Nat) (h : U64)
+def recordOfServer (tr : List (LEv S)) (xs : List Queued) (now : Nat) (h : U64)
     (d : Dns.Endpoint) : List BEv :=
   (lifeOf tr h).filterMap (bevOf h d) ++ xs.filterMap (qsendOf h d now)
 
@@ -156,7 +158,7 @@ query to one server address). -/
 def sendCount (es : List BEv) : Nat := es.countP BEv.isSend
 
 /-- Whether an event is a query of the lookup `h` the driver took. -/
-def LEv.queryOf {S : Usize} (h : U64) : LEv S → Bool
+def LEv.queryOf (h : U64) : LEv S → Bool
   | .out _ (.Query h' ..) _ => decide (h' = h)
   | _ => false
 
@@ -164,13 +166,13 @@ def LEv.queryOf {S : Usize} (h : U64) : LEv S → Bool
 is not a transmission (RFC 1035 7.1: a retransmission timeout, a TCP open, a
 server's removal, a retry without OPT or over TCP, a smaller EDNS offer, a
 query lost unsent with its connection). -/
-def LEv.isSpend {S : Usize} (h : U64) : LEv S → Bool
+def LEv.isSpend (h : U64) : LEv S → Bool
   | .spend h' => decide (h' = h)
   | _ => false
 
 /-- Whether an event is a unit of the lookup `h`'s work: a query the driver
 took, or work spent on another action. -/
-def LEv.worksFor {S : Usize} (h : U64) (e : LEv S) : Bool :=
+def LEv.worksFor (h : U64) (e : LEv S) : Bool :=
   e.queryOf h || e.isSpend h
 
 /-- Whether a queued output is a query of the lookup `h`. -/
@@ -180,14 +182,14 @@ def qIs (h : U64) : Queued → Bool
 
 /-- RFC 1035 7.1: the work of the lookup `h` the run shows (its transmissions
 and its other actions), and its transmissions still queued. -/
-def workOf {S : Usize} (tr : List (LEv S)) (xs : List Queued) (h : U64) : Nat :=
+def workOf (tr : List (LEv S)) (xs : List Queued) (h : U64) : Nat :=
   (lifeOf tr h).countP (LEv.worksFor h) + xs.countP (qIs h)
 
-theorem countP_query_le_works {S : Usize} (h : U64) (l : List (LEv S)) :
+theorem countP_query_le_works (h : U64) (l : List (LEv S)) :
     l.countP (LEv.queryOf h) ≤ l.countP (LEv.worksFor h) :=
   List.countP_mono_left (fun e _ he => by simp [LEv.worksFor, he])
 
-theorem countP_works_eq {S : Usize} (h : U64) (l : List (LEv S)) :
+theorem countP_works_eq (h : U64) (l : List (LEv S)) :
     l.countP (LEv.worksFor h) = l.countP (LEv.queryOf h) + l.countP (LEv.isSpend h) := by
   induction l with
   | nil => rfl
@@ -208,39 +210,39 @@ def isQuery : Queued → Bool
   | _ => false
 
 /-- The question a lookup's queries ask. -/
-def questionOf {S A : Usize} (p : Pending S A) : Question :=
+def questionOf (p : Pending S A) : Question :=
   { p.request.question with «name» := p.current }
 
 /-- How many servers a request gives. -/
-def cntOf {S : Usize} (r : Lookup S) : Nat :=
+def cntOf (r : Lookup S) : Nat :=
   min r.server_count.val S.val
 
 /-- A request's servers are distinct endpoints. -/
-def ServersOk {S : Usize} (r : Lookup S) : Prop :=
+def ServersOk (r : Lookup S) : Prop :=
   ∀ i j (hi : i < S.val) (hj : j < S.val), i < cntOf r → j < cntOf r →
     epOf (r.servers.val[i]'(by rw [r.servers.property]; exact hi)) =
       epOf (r.servers.val[j]'(by rw [r.servers.property]; exact hj)) → i = j
 
 /-- The server `j` of a request, as the spec's endpoint. -/
-def serverOf {S : Usize} (r : Lookup S) (j : Nat) (hj : j < S.val) : Dns.Endpoint :=
+def serverOf (r : Lookup S) (j : Nat) (hj : j < S.val) : Dns.Endpoint :=
   epOf (r.servers.val[j]'(by rw [r.servers.property]; exact hj))
 
 /-- The transmissions of a lookup in flight, oldest first. -/
-def attList {S A : Usize} (p : Pending S A) : List Attempt :=
+def attList (p : Pending S A) : List Attempt :=
   p.attempts.val.take p.attempt_count.val
 
 /-- Server `j` of row `p` is removed: bit `j` of its mask (`lookup::removed`). -/
-def RemovedBit {S A : Usize} (p : Pending S A) (j : Nat) : Prop :=
+def RemovedBit (p : Pending S A) (j : Nat) : Prop :=
   j < 64 ∧ p.removed.val / 2 ^ j % 2 = 1
 
 /-- The sends to server `j` a row counts on transport `tcp`. -/
-def sentAt {S A : Usize} (p : Pending S A) (j : Nat) (tcp : Bool) : Nat :=
+def sentAt (p : Pending S A) (j : Nat) (tcp : Bool) : Nat :=
   if tcp then (p.tcp_sends.val.getD j 0#u32).val else (p.udp_sends.val.getD j 0#u32).val
 
 /-- RFC 1122 3.3.4.3: server `j` of a request cannot be reached from this host:
 no configured source may send to it (of its family, and the address the
 request names for it when it names one; `tick::fits`). -/
-def Unreach {S P X : Usize} (cfg : Config P X) (r : Lookup S) (j : Nat) (hj : j < S.val) : Prop :=
+def Unreach (cfg : Config P X) (r : Lookup S) (j : Nat) (hj : j < S.val) : Prop :=
   ∀ k (hk : k < P.val), k < cfg.source_count.val →
     tick.fits (cfg.sources.val[k]'(by rw [cfg.sources.property]; exact hk))
       (r.servers.val[j]'(by rw [r.servers.property]; exact hj))
@@ -248,7 +250,7 @@ def Unreach {S P X : Usize} (cfg : Config P X) (r : Lookup S) (j : Nat) (hj : j 
 
 /-- RFC 1035 7.2: the run shows a reply to the lookup `h` from `d` with an
 error RCODE (neither NOERROR nor NXDOMAIN). -/
-def ErrFrom {S : Usize} (life : List (LEv S)) (h : U64) (d : Dns.Endpoint) : Prop :=
+def ErrFrom (life : List (LEv S)) (h : U64) (d : Dns.Endpoint) : Prop :=
   ∃ t fs, LEv.reply h t (some d) fs ∈ life ∧ fs.rcode ≠ 0 ∧ fs.rcode ≠ 3
 
 /-- What each live row keeps of its servers, transport and extension, given
@@ -258,7 +260,7 @@ a server a TCP retry waits for is eligible (RFC 2181 9, board ruling (ii));
 a lookup over UDP has only UDP transmissions in flight, and every UDP
 transmission goes to one of its servers; a lookup that requires EDNS keeps
 it (RFC 6891 6.2.2), and one with EDNS on asked for it. -/
-structure RowGood {S A P X : Usize} (cfg : Config P X) (life : List (LEv S)) (p : Pending S A) :
+structure RowGood (cfg : Config P X) (life : List (LEv S)) (p : Pending S A) :
     Prop where
   removedOk : ∀ j (hj : j < S.val), j < cntOf p.request → RemovedBit p j →
     Unreach cfg p.request j hj ∨ ErrFrom life p.request.handle (serverOf p.request j hj)
@@ -273,12 +275,12 @@ structure RowGood {S A P X : Usize} (cfg : Config P X) (life : List (LEv S)) (p 
   cntPos : 0 < cntOf p.request
 
 /-- Every query of the lookup `h` the run shows offered OPT. -/
-def OptAll {S : Usize} (life : List (LEv S)) (h : U64) : Prop :=
+def OptAll (life : List (LEv S)) (h : U64) : Prop :=
   ∀ t r id q opt pe, LEv.out t (.Query h r id q opt) pe ∈ life → opt.isSome
 
 /-- The TCP queries of the lookup `h` to `d` the run shows (their connection's
 remote end). -/
-def tcpSends {S : Usize} (life : List (LEv S)) (h : U64) (d : Dns.Endpoint) : Nat :=
+def tcpSends (life : List (LEv S)) (h : U64) (d : Dns.Endpoint) : Nat :=
   life.countP fun e => match e with
     | .out _ (.Query h' (.Tcp _) _ _ _) (some d') => decide (h' = h ∧ d' = d)
     | _ => false
@@ -293,7 +295,7 @@ answered with an error RCODE, or had the most queries allowed over UDP or
 over TCP. Truncated: a reply with TC came over TCP. No EDNS: the client
 required it, every query offered OPT, and a reply came with BADVERS or
 without OPT. Nothing else. -/
-def FailOk {S P X : Usize} (cfg : Config P X) (req : Lookup S) (life : List (LEv S))
+def FailOk (cfg : Config P X) (req : Lookup S) (life : List (LEv S))
     (why : Failure) (now : Nat) : Prop :=
   match why with
   | .Timeout => req.deadline.val ≤ now
@@ -310,23 +312,23 @@ def FailOk {S P X : Usize} (cfg : Config P X) (req : Lookup S) (life : List (LEv
 /-- A queued failure of the lookup `h`: a request the engine refused as
 invalid, or a lookup whose failure rests on an allowed reason, as the run
 showed it up to its end. -/
-def FailReason {S P X : Usize} (cfg : Config P X) (tr : List (LEv S)) (h : U64) (why : Failure)
+def FailReason (cfg : Config P X) (tr : List (LEv S)) (h : U64) (why : Failure)
     (now : Nat) : Prop :=
   why = .BadRequest ∨ ∃ pre, pre <+: tr ∧ ∃ req, lastBegin pre h = some req ∧
     FailOk cfg req (lifeOf pre h) why now
 
 /-- The live connections, in order. -/
-def connsOf {L S A C Q P X : Usize} (s : Dns L S A C Q P X) : List Connection :=
+def connsOf (s : Dns L S A C Q P X) : List Connection :=
   s.connections.val.take s.connection_count.val
 
 /-- A queued TCP query of the lookup `h` on a connection whose remote end is `d`. -/
-noncomputable def qTcpTo {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (h : U64) (d : Dns.Endpoint) :
+noncomputable def qTcpTo (s : Dns L S A C Q P X) (h : U64) (d : Dns.Endpoint) :
     Queued → Bool
   | .Query h' (.Tcp key) _ _ _ => decide (h' = h ∧ srcOf s (.Tcp key) = some d)
   | _ => false
 
 /-- What every state keeps of the lookups' lives, given the events `tr`. -/
-structure Inv2 {L S A C Q P X : Usize} (m : Nat) (tr : List (LEv S))
+structure Inv2 (m : Nat) (tr : List (LEv S))
     (s : Dns L S A C Q P X) : Prop where
   slots : SlotsOk s.lookups
   handles : (live s.lookups).Pairwise (fun a b => a.request.handle ≠ b.request.handle)
@@ -460,7 +462,7 @@ theorem qsends_filter (h : U64) (d : Dns.Endpoint) (now : Nat) (xs : List Queued
     | Query h' r id q opt => simp only [List.filter_cons, isQuery, ↓reduceIte, List.filterMap_cons]; rw [ih]
     | _ => simp only [List.filter_cons, isQuery, Bool.false_eq_true, ↓reduceIte, List.filterMap_cons, qsendOf]; exact ih
 
-theorem record_filter {S : Usize} (tr : List (LEv S)) (xs ys : List Queued) (now : Nat) (h : U64)
+theorem record_filter (tr : List (LEv S)) (xs ys : List Queued) (now : Nat) (h : U64)
     (d : Dns.Endpoint) (hq : ys.filter isQuery = xs.filter isQuery) :
     recordOfServer tr ys now h d = recordOfServer tr xs now h d := by
   unfold recordOfServer
@@ -482,11 +484,11 @@ theorem countP_qIs_filter (h : U64) (xs : List Queued) :
   | cons x xs ih =>
     cases x <;> simp [List.countP_cons, List.filter_cons, isQuery, qIs, ih]
 
-theorem workOf_filter {S : Usize} (tr : List (LEv S)) (xs ys : List Queued) (h : U64)
+theorem workOf_filter (tr : List (LEv S)) (xs ys : List Queued) (h : U64)
     (hq : ys.filter isQuery = xs.filter isQuery) : workOf tr ys h = workOf tr xs h := by
   unfold workOf; rw [countP_qIs_filter h ys, countP_qIs_filter h xs, hq]
 
-theorem countP_qTcp_filter {L S A C Q P X : Usize} (xs ys : List Queued)
+theorem countP_qTcp_filter (xs ys : List Queued)
     (s : Dns L S A C Q P X) (h : U64) (d : Dns.Endpoint)
     (hq : ys.filter isQuery = xs.filter isQuery) :
     ys.countP (qTcpTo s h d) = xs.countP (qTcpTo s h d) := by
@@ -501,7 +503,7 @@ theorem countP_qTcp_filter {L S A C Q P X : Usize} (xs ys : List Queued)
   rw [this ys, this xs, hq]
 
 /-- No query is queued. -/
-def NoQ {L S A C Q P X : Usize} (s : Dns L S A C Q P X) : Prop :=
+def NoQ (s : Dns L S A C Q P X) : Prop :=
   ∀ xs, QueueProofs.Holds s.output xs → ∀ x ∈ xs, isQuery x = false
 
 /-- Whether a queued output is a failure. -/
@@ -511,18 +513,18 @@ def isFailed : Queued → Bool
 
 /-- What a step keeps of the queue: the same queries, and each failure kept or
 one with an allowed reason. -/
-def QKeep {L S A C Q P X : Usize} (tr : List (LEv S)) (s s' : Dns L S A C Q P X) : Prop :=
+def QKeep (tr : List (LEv S)) (s s' : Dns L S A C Q P X) : Prop :=
   ∀ ys, QueueProofs.Holds s'.output ys →
     ∃ xs, QueueProofs.Holds s.output xs ∧ ys.filter isQuery = xs.filter isQuery ∧
       ∀ hh why, Queued.Failed hh why ∈ ys → Queued.Failed hh why ∈ xs ∨
         FailReason s'.config tr hh why s'.now.val
 
-theorem QKeep.same {L S A C Q P X : Usize} {tr : List (LEv S)} {s s' : Dns L S A C Q P X}
+theorem QKeep.same {tr : List (LEv S)} {s s' : Dns L S A C Q P X}
     (ho : s'.output = s.output) : QKeep tr s s' :=
   fun ys hys => ⟨ys, ho ▸ hys, rfl, fun _ _ hm => Or.inl hm⟩
 
 /-- A state with the same live rows, clock and queued queries keeps `Inv2`. -/
-theorem Inv2.frame {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem Inv2.frame {m : Nat} {tr : List (LEv S)}
     {s s' : Dns L S A C Q P X} (h : Inv2 m tr s) (hsl : SlotsOk s'.lookups)
     (hlive : live s'.lookups = live s.lookups) (hnow : s'.now = s.now)
     (hq : QKeep tr s s')
@@ -607,7 +609,7 @@ theorem sendCount_le_append (es fs : List BEv) : sendCount es ≤ sendCount (es 
   rw [sendCount_append]; omega
 
 /-- A live lookup's queries to any one endpoint are within `retry_limit`. -/
-theorem Inv2.live_capped {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem Inv2.live_capped {m : Nat} {tr : List (LEv S)}
     {s : Dns L S A C Q P X} (h : Inv2 m tr s) (xs : List Queued) (hxs : QueueProofs.Holds s.output xs)
     (p : Pending S A) (hp : p ∈ live s.lookups) (d : Dns.Endpoint) :
     sendCount (recordOfServer tr xs s.now.val p.request.handle d) ≤ s.config.retry_limit.val := by
@@ -618,7 +620,7 @@ theorem Inv2.live_capped {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     exact Nat.zero_le _
 
 /-- Rows that differ only in what `Inv2` does not read. -/
-def SameRow {S A : Usize} (p p' : Pending S A) : Prop :=
+def SameRow (p p' : Pending S A) : Prop :=
   p'.request = p.request ∧ p'.current = p.current ∧ p'.server_next = p.server_next ∧
     p'.udp_sends = p.udp_sends ∧ p'.remaining.val ≤ p.remaining.val
 
@@ -650,26 +652,26 @@ theorem set_mem_same {α : Type} {R : α → α → Prop} (hrefl : ∀ x, R x x)
 /-- What a rewritten row keeps of what `Inv2` reads beyond `SameRow`: its
 facts (`RowGood`), and, while a query is queued, its transport and a next
 time that moves back only for a lookup with a TCP transmission. -/
-def RowKeeps {L S A C Q P X : Usize} (tr : List (LEv S)) (s : Dns L S A C Q P X)
+def RowKeeps (tr : List (LEv S)) (s : Dns L S A C Q P X)
     (p p' : Pending S A) : Prop :=
   (RowGood s.config (lifeOf tr p.request.handle) p → RowGood s.config (lifeOf tr p.request.handle) p') ∧
   p'.tcp_sends = p.tcp_sends
 
 /-- A rewritten row with the same request, servers' marks, preference,
 transport, send counts and extension, and no new transmission. -/
-def Keep {S A : Usize} (p p' : Pending S A) : Prop :=
+def Keep (p p' : Pending S A) : Prop :=
   p'.request = p.request ∧ p'.removed = p.removed ∧ p'.preferred = p.preferred ∧ p'.tcp = p.tcp ∧
     p'.tcp_sends = p.tcp_sends ∧ p'.udp_sends = p.udp_sends ∧ p'.edns = p.edns ∧
     ∀ a ∈ attList p', a ∈ attList p
 
-theorem Keep.of {S A : Usize} {p p' : Pending S A} (h0 : p'.request = p.request := by rfl)
+theorem Keep.of {p p' : Pending S A} (h0 : p'.request = p.request := by rfl)
     (h1 : p'.removed = p.removed := by rfl) (h2 : p'.preferred = p.preferred := by rfl)
     (h3 : p'.tcp = p.tcp := by rfl) (h4 : p'.tcp_sends = p.tcp_sends := by rfl)
     (h5 : p'.udp_sends = p.udp_sends := by rfl) (h6 : p'.edns = p.edns := by rfl)
     (h7 : ∀ a ∈ attList p', a ∈ attList p := by intro a ha; exact ha) : Keep p p' :=
   ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩
 
-theorem RowGood.keep {S A P X : Usize} {c : Config P X} {life : List (LEv S)} {p p' : Pending S A}
+theorem RowGood.keep {c : Config P X} {life : List (LEv S)} {p p' : Pending S A}
     (hk : Keep p p') (hg : RowGood c life p) : RowGood c life p' := by
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩ := hk
   have hrb : ∀ j, RemovedBit p' j ↔ RemovedBit p j := fun j => by simp [RemovedBit, h1]
@@ -686,7 +688,7 @@ theorem RowGood.keep {S A P X : Usize} {c : Config P X} {life : List (LEv S)} {p
   · rw [h6]; exact hg.required (h0 ▸ hr)
   · rw [h0]; exact hg.asked (h6 ▸ he)
 
-theorem RowGood.life {S A P X : Usize} {c : Config P X} {life life' : List (LEv S)} {p : Pending S A}
+theorem RowGood.life {c : Config P X} {life life' : List (LEv S)} {p : Pending S A}
     (hl : ∀ e ∈ life, e ∈ life') (hg : RowGood c life p) : RowGood c life' p := by
   refine ⟨fun j hj hjc hr => ?_, hg.unreach, hg.pref, hg.udpOnly, hg.attServers, hg.required,
     hg.asked, hg.cntPos⟩
@@ -694,12 +696,12 @@ theorem RowGood.life {S A P X : Usize} {c : Config P X} {life life' : List (LEv 
   · exact Or.inl hu
   · exact Or.inr ⟨t, fs, hl _ hm, h1, h2⟩
 
-theorem RowKeeps.of_keep {L S A C Q P X : Usize} {tr : List (LEv S)} {s : Dns L S A C Q P X}
+theorem RowKeeps.of_keep {tr : List (LEv S)} {s : Dns L S A C Q P X}
     {p p' : Pending S A} (hk : Keep p p') : RowKeeps tr s p p' :=
   ⟨RowGood.keep hk, hk.2.2.2.2.1⟩
 
 /-- One live row replaced by one that keeps what `Inv2` reads keeps `Inv2`. -/
-theorem Inv2.setRow {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem Inv2.setRow {m : Nat} {tr : List (LEv S)}
     {s s' : Dns L S A C Q P X} (h : Inv2 m tr s) (hsl : SlotsOk s'.lookups) (j : Nat)
     (p' : Pending S A) (hp : ∀ p, (live s.lookups)[j]? = some p → SameRow p p' ∧ RowKeeps tr s p p')
     (hlive : live s'.lookups = (live s.lookups).set j p') (hnow : s'.now = s.now)

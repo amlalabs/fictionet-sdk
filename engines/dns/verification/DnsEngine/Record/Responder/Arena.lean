@@ -12,6 +12,8 @@ open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 namespace DnsResponderArena
 
+variable {M Z R B O S X : Type}
+
 /-- `as_mut` hands out what `as_ref` reads, and its write-back stores the slice
 written, for every value of the arena. -/
 def Lawful {A T : Type} (r : core.convert.AsRef A (Slice T)) (m : core.convert.AsMut A (Slice T)) :
@@ -20,7 +22,7 @@ def Lawful {A T : Type} (r : core.convert.AsRef A (Slice T)) (m : core.convert.A
     ∀ s' : Slice T, s'.length = s.length → r.as_ref (back s') = ok s'
 
 /-- Every arena of `MI` is lawful. -/
-def MemoryLawful {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X) : Prop :=
+def MemoryLawful (MI : responder.Memory M Z R B O S X) : Prop :=
   Lawful MI.coreconvertAsRefSelf_ZonesSliceZoneRowInst MI.coreconvertAsMutSelf_ZonesSliceZoneRowInst ∧
   Lawful MI.coreconvertAsRefSelf_RecordsSliceRecordRowInst
     MI.coreconvertAsMutSelf_RecordsSliceRecordRowInst ∧

@@ -26,6 +26,8 @@ namespace DnsResponderOverflow
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {M Z R B O S X : Type}
+
 -- An arena whose `as_mut` hands out what `as_ref` reads and whose write-back
 -- stores the slice written (`DnsResponderArena.Lawful`), spelled out so the
 -- accepted statement names only the spec and the translation.
@@ -109,7 +111,7 @@ theorem version_ok (o : responder.read.Opt) : ∃ v, responder.read.Opt.version 
 reply that has no question and no records (OPT when the query had one), whether
 the reader took the whole query or refused it, and before the EDNS version or
 the question is looked at. -/
-theorem answer_overflow_finish {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
+theorem answer_overflow_finish (MI : responder.Memory M Z R B O S X)
     (self : responder.Server M Z R B O S X) (on : responder.Transport) (query out : Slice U8)
     (ask : responder.Ask) (Q : responder.read.Query)
     (hlen : 12 ≤ query.val.length) (hqr : (query.val[2]'(by omega)).val < 128)
@@ -218,7 +220,7 @@ and it meets the sender rules. The server's arenas are lawful, as arrays, `Vec`
 and slices are, hold what `Server::new` gives them (a stage of at least one
 octet, at least one section row), and the output buffer holds at least 512
 octets. -/
-theorem answer_overflow_rfc {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
+theorem answer_overflow_rfc (MI : responder.Memory M Z R B O S X)
     (self : responder.Server M Z R B O S X) (on : responder.Transport) (query out : Slice U8)
     (ask : responder.Ask) (qm : Dns.Message)
     (hlaw :

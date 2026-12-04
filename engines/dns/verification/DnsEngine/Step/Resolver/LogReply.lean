@@ -7,7 +7,9 @@ set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 open DnsResolverInv DnsEngineCancel
 
-theorem retry_tcp_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+variable {B : Type} {L S A C Q P X R : Usize}
+
+theorem retry_tcp_J {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ slot server : Usize) (h : J m tr s) (hp : LivePos s at_ slot)
     (hS : S.val ≤ 64)
     (hsc : ∀ p, (live s.lookups)[at_.val]? = some p → server.val < cntOf p.request) :
@@ -55,7 +57,7 @@ theorem retry_tcp_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
 
 /-- A row `leave_round` returns keeps the request, the current name and the
 next-send times. -/
-theorem leave_round_keeps {S A : Usize} (p : Pending S A) (server : Usize) :
+theorem leave_round_keeps (p : Pending S A) (server : Usize) :
     Ok (lookup.leave_round p server) (fun p' => SameRow p p' ∧ Keep p p' ∧ p'.next = p.next) := by
   intro p' h
   unfold lookup.leave_round at h
@@ -67,7 +69,7 @@ theorem leave_round_keeps {S A : Usize} (p : Pending S A) (server : Usize) :
     exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩, Keep.of, rfl⟩
   · rw [ok_eq_ok] at h; subst h; exact ⟨⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩, Keep.of, rfl⟩
 
-theorem remove_server_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem remove_server_J {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ slot server : Usize) (h : J m tr s) (hp : LivePos s at_ slot)
     (hErr : ∀ p, (live s.lookups)[at_.val]? = some p → ∀ hk : server.val < S.val,
       server.val < cntOf p.request →
@@ -158,7 +160,7 @@ theorem remove_server_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
       rw [hc] at this
       omega
 
-theorem consume_attempt_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem consume_attempt_J {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ slot : Usize) (route : Route) (id : U16) (h : J m tr s)
     (hp : LivePos s at_ slot) :
     Ok (retry.Dns.consume_attempt s slot route id) (J m tr) := by
@@ -177,7 +179,7 @@ theorem consume_attempt_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     (hg := fun g => RowGood.keep (Keep.of (h7 := fun x hx => hsub x hx)) g)
   exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
 
-theorem server_fault_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem server_fault_J {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ slot server : Usize) (route : Route) (id : U16) (h : J m tr s)
     (hp : LivePos s at_ slot)
     (hErr : ∀ p, (live s.lookups)[at_.val]? = some p → ∀ hk : server.val < S.val,
@@ -194,7 +196,7 @@ theorem server_fault_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     exact consume_attempt_J s1 at_ slot route id h1 (hp.congr (ho1 hc) hc) s' h'
   · rw [ok_eq_ok] at h'; subst h'; exact h1
 
-theorem record_rtt_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem record_rtt_J {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (slot : Usize) (route : Route) (h : J m tr s) :
     Ok (rtt.Dns.record_rtt s slot route) (J m tr) := by
   intro s' h'
@@ -211,7 +213,7 @@ theorem record_rtt_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
   · rw [ok_eq_ok] at h'; subst h'; exact h
 
 /-- `retry_classic` keeps `J`, the live position and its request. -/
-theorem retry_classic_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem retry_classic_J {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ slot : Usize) (h : J m tr s) (hp : LivePos s at_ slot)
     (r : Lookup S) (hr : ReqAt s at_ r) (hopt : r.edns ≠ .Required) :
     Ok (retry.Dns.retry_classic s slot) (fun s' => J m tr s' ∧ LivePos s' at_ slot ∧
@@ -251,7 +253,7 @@ theorem retry_classic_J {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
 /-- What the reply step needs of the record: for the lookup the reply is for
 and the server the engine finds it came from, a reply from that server is
 the last event of that server's record. -/
-def ReplyLast {L S A C Q P X : Usize} (tr : List (LEv S)) (s : Dns L S A C Q P X) (at_ : Usize)
+def ReplyLast (tr : List (LEv S)) (s : Dns L S A C Q P X) (at_ : Usize)
     (route : Route) : Prop :=
   ∀ p, (live s.lookups)[at_.val]? = some p → ∀ slot k,
     slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) s.lookups at_ = ok slot →
@@ -263,7 +265,7 @@ def ReplyLast {L S A C Q P X : Usize} (tr : List (LEv S)) (s : Dns L S A C Q P X
 /-- What the header decides, as the run's reply facts show it: TC over TCP;
 an error RCODE other than NXDOMAIN; BADVERS, or no OPT with FORMERR, NOTIMP or
 EDNS required, to a lookup with EDNS on. -/
-theorem classify_facts {B : Type} {R S A : Usize} (inst : message.Octets B) (p : Pending S A)
+theorem classify_facts (inst : message.Octets B) (p : Pending S A)
     (route : Route) (msg : message.Message B R) (act : reply.HeaderAction)
     (h : reply.classify_header inst p route msg = ok act) :
     (act = .Truncated → (factsOf inst route msg).tc = true ∧ (factsOf inst route msg).tcp = true) ∧
@@ -334,7 +336,7 @@ theorem classify_facts {B : Type} {R S A : Usize} (inst : message.Octets B) (p :
 
 /-- A reply `reply_lookup` names a lookup for answers one of its transmissions
 on the reply's route: over UDP, one to the reply's source. -/
-theorem reply_lookup_att {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
+theorem reply_lookup_att (inst : message.Octets B)
     (s : Dns L S A C Q P X) (route : Route) (msg : message.Message B R) (at_ : Usize)
     (hsl : SlotsOk s.lookups)
     (h : reply.Dns.reply_lookup inst s route msg = ok at_) (hat : at_.val < s.lookups.count.val) :
@@ -394,7 +396,7 @@ theorem reply_lookup_att {B : Type} {L S A C Q P X R : Usize} (inst : message.Oc
 its lookup's record, keeps `J`; a failure it reports rests on the reply the run
 shows: TC over TCP (RFC 2181 9), BADVERS or no OPT where EDNS is required
 (RFC 6891 6.2.2), or no server left that did not fail (RFC 1035 7.2). -/
-theorem take_reply_J {B : Type} {L S A C Q P X R : Usize} {m : Nat} {tr : List (LEv S)}
+theorem take_reply_J {m : Nat} {tr : List (LEv S)}
     (inst : message.Octets B) (s : Dns L S A C Q P X) (at_ : Usize) (route : Route)
     (msg : message.Message B R) (h : J m tr s) (hrep : ReplyLast tr s at_ route)
     (hS : S.val ≤ 64)

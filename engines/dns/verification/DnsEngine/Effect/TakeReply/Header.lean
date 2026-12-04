@@ -26,6 +26,8 @@ namespace DnsEngineTakeReplyHeader
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {B : Type} {S A R : Std.Usize}
+
 local macro "wire(" l:term ")" : term => `(List.map (fun b : Std.U8 => UInt8.ofBitVec b.bv) $l)
 
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
@@ -38,7 +40,7 @@ private theorem usize_add_ok (a b : Std.Usize) (h : a.val + b.val ≤ Usize.max)
   exact ⟨z, hz, by simpa using hzv⟩
 
 /-- TC, as `Dns.decodeHeader` reads it: bit 1 of octet 2. -/
-theorem truncated_spec {B : Type} {R : Std.Usize} (octInst : message.Octets B)
+theorem truncated_spec (octInst : message.Octets B)
     (msg : message.Message B R) (bytes : Slice Std.U8) (r : Dns.Message)
     (hoct : octInst.octets msg.octets = ok bytes) (hlen : 12 ≤ bytes.length)
     (hdec : r.header = Dns.decodeHeader (wire(bytes.val))) :
@@ -70,7 +72,7 @@ theorem truncated_spec {B : Type} {R : Std.Usize} (octInst : message.Octets B)
 
 /-- The header RCODE, as `Dns.decodeHeader` reads it: the low four bits of
 octet 3. -/
-theorem rcode_spec {B : Type} {R : Std.Usize} (octInst : message.Octets B)
+theorem rcode_spec (octInst : message.Octets B)
     (msg : message.Message B R) (bytes : Slice Std.U8) (r : Dns.Message)
     (hoct : octInst.octets msg.octets = ok bytes) (hlen : 12 ≤ bytes.length)
     (hdec : r.header = Dns.decodeHeader (wire(bytes.val))) :
@@ -102,7 +104,7 @@ theorem opt_eq (m : Dns.Message) : m.opt? = m.additional.findSome? optOf := by
   congr 1
 
 /-- `opt_ttl`'s walk over the additional rows from position `base + k`. -/
-theorem opt_ttl_loop_spec {R : Std.Usize} (records : Array message.Record R) (base : Nat)
+theorem opt_ttl_loop_spec (records : Array message.Record R) (base : Nat)
     (adds : List Dns.AdditionalRecord) (hfit : base + adds.length ≤ R.val)
     (hrows : ∀ (k : Nat) (row : message.Record), k < adds.length →
       records.val[base + k]? = some row →
@@ -170,7 +172,7 @@ theorem opt_ttl_loop_spec {R : Std.Usize} (records : Array message.Record R) (ba
 
 /-- `opt_ttl` finds OPT exactly when the decoded message has one, and its
 TTL's high octet is that OPT's extended RCODE. -/
-theorem opt_ttl_spec {B : Type} {R : Std.Usize} (octInst : message.Octets B)
+theorem opt_ttl_spec (octInst : message.Octets B)
     (msg : message.Message B R) (r : Dns.Message)
     (hfit : msg.answers.val + msg.authorities.val + r.additional.length ≤ R.val)
     (hadds : msg.additionals.val = r.additional.length)
@@ -203,7 +205,7 @@ theorem opt_ttl_spec {B : Type} {R : Std.Usize} (octInst : message.Octets B)
 
 /-- The view of the decoded message `r` the engine's reads rely on: the
 additional rows are `r`'s additional records, OPT where `r` has OPT. -/
-theorem has_opt_spec {B : Type} {R : Std.Usize} (octInst : message.Octets B)
+theorem has_opt_spec (octInst : message.Octets B)
     (msg : message.Message B R) (r : Dns.Message)
     (hfit : msg.answers.val + msg.authorities.val + r.additional.length ≤ R.val)
     (hadds : msg.additionals.val = r.additional.length)
@@ -225,7 +227,7 @@ theorem has_opt_spec {B : Type} {R : Std.Usize} (octInst : message.Octets B)
     simp [ho, core.option.Option.is_some]
 
 /-- The 12-bit RCODE the engine reads is `Dns.Message.rcode` (RFC 6891 6.1.3). -/
-theorem full_rcode_spec {B : Type} {R : Std.Usize} (octInst : message.Octets B)
+theorem full_rcode_spec (octInst : message.Octets B)
     (msg : message.Message B R) (bytes : Slice Std.U8) (r : Dns.Message)
     (hoct : octInst.octets msg.octets = ok bytes) (hlen : 12 ≤ bytes.length)
     (hdec : r.header = Dns.decodeHeader (wire(bytes.val)))
@@ -278,7 +280,7 @@ truncated reply goes to TCP when it came over UDP and fails over TCP
 NOTIMP or where EDNS is required, is an extension failure (RFC 6891 6.1.3,
 6.2.2); any other RCODE but NOERROR and NXDOMAIN is a server fault; NOERROR
 and NXDOMAIN go on to the answer section. -/
-theorem classify_header_spec {B : Type} {R S A : Std.Usize} (octInst : message.Octets B)
+theorem classify_header_spec (octInst : message.Octets B)
     (p : Pending S A) (route : Route) (msg : message.Message B R) (bytes : Slice Std.U8)
     (r : Dns.Message)
     (hoct : octInst.octets msg.octets = ok bytes) (hlen : 12 ≤ bytes.length)

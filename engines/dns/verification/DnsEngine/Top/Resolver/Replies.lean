@@ -24,6 +24,8 @@ open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 namespace DnsResolverInv
 
+variable {B : Type} {L S A C Q P X R : Usize}
+
 local macro "wire(" l:term ")" : term => `(List.map (fun b : Std.U8 => UInt8.ofBitVec b.bv) $l)
 
 /-- The standard query carries its ID (RFC 1035 4.1.1). -/
@@ -34,7 +36,7 @@ theorem queryMessage_id (id : U16) (n : Dns.Name) (qtype qclass : U16) (opt : Op
   exact Nat.mod_eq_of_lt (by scalar_tac)
 
 /-- What the first `n` calls keep: the invariant, at every state of the run. -/
-theorem run_inv {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
+theorem run_inv (inst : message.Octets B)
     (cfg : Config P X) (s0 : Dns L S A C Q P X) (hnew : Dns.new L S A C Q cfg = ok (some s0))
     (st : Nat → Dns L S A C Q P X) (call : Nat → Call S B R) (ans : Nat → Returned)
     (hst : st 0 = s0) (n : Nat) (hcalls : ∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1))) :
@@ -44,7 +46,7 @@ theorem run_inv {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
 /-- RFC 5452 9.1 and RFC 1035 7.3 over every run: see the module comment.
 `bytes` are the reply's octets as the engine's message view reads them, `r`
 its decoding with the one question `rq` (where the view locates it). -/
-theorem replies_match_udp {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
+theorem replies_match_udp (inst : message.Octets B)
     (cfg : Config P X) (s0 : Dns L S A C Q P X) (hnew : Dns.new L S A C Q cfg = ok (some s0))
     (n : Nat) (st : Nat → Dns L S A C Q P X) (call : Nat → Call S B R) (ans : Nat → Returned)
     (hst : st 0 = s0) (hcalls : ∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1)))

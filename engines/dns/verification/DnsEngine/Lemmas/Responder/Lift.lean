@@ -26,6 +26,8 @@ namespace DnsResponderLift
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {M Z R B O S X : Type}
+
 private theorem bind_eq_ok {α β : Type _} {m : Result α} {f : α → Result β} {y : β}
     (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
   cases hm : m with
@@ -62,7 +64,7 @@ def AnswerServes (p : Dns.Run.Responder) (on : Dns.Transport) (q : Dns.Bytes)
         Dns.Run.ServedOk p ⟨on, src, dst, q, some (rs, rd, wireOf (out'.val.take len.val)), false⟩
 
 /-- The contracts with the UDP and TCP calls replaced by one answer. -/
-structure AnswerContracts {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X) where
+structure AnswerContracts (MI : responder.Memory M Z R B O S X) where
   /-- The invariant, for the configuration the server was made with. -/
   Good : responder.Config → responder.Server M Z R B O S X → Prop
   /-- `Server::new` establishes it. -/
@@ -86,7 +88,7 @@ structure AnswerContracts {M Z R B O S X : Type} (MI : responder.Memory M Z R B 
 /-- A successfully constructed responder owns the supplied arenas, with
 zero live rows and no served data. It keeps the arena views checked by
 the constructor for subsequent writes. -/
-theorem new_empty {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
+theorem new_empty (MI : responder.Memory M Z R B O S X)
     (config : responder.Config) (arenas : responder.Arenas M Z R B O S X)
     (s : responder.Server M Z R B O S X)
     (run : responder.Server.new MI config arenas = ok (some s)) :
@@ -189,7 +191,7 @@ theorem copy_prefix (x out : Slice U8) (source len offset : Usize) (copied : Boo
 
 /-- Appending octets preserves all record arenas and counts. Successful
 appends return the former end and move it by the number of copied octets. -/
-theorem append_frame {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
+theorem append_frame (MI : responder.Memory M Z R B O S X)
     (before after : responder.Server M Z R B O S X) (bytes : Slice U8)
     (outcome : core.result.Result Usize responder.Refusal)
     (run : responder.store.Server.append MI before bytes = ok (outcome, after)) :
@@ -220,7 +222,7 @@ theorem append_frame {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X
 
 /-! ## UDP -/
 
-theorem udp_of_answer {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
+theorem udp_of_answer {MI : responder.Memory M Z R B O S X}
     (A : AnswerContracts MI) (hlaw : DnsResponderArena.MemoryLawful MI)
     (config : responder.Config) (addresses : Slice Address) (s : responder.Server M Z R B O S X)
     (l r : Endpoint) (q out : Slice U8) (ask : responder.Ask) (a : Returned)
@@ -304,7 +306,7 @@ theorem deframe_take_frame (s : Dns.Bytes) (m rest : Dns.Bytes)
   · cases h
 
 /-- What a run of `serve`'s loop from `i`, `i1` shows. -/
-def LoopOk {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
+def LoopOk (MI : responder.Memory M Z R B O S X)
     (Good : responder.Config → responder.Server M Z R B O S X → Prop)
     (config : responder.Config) (addresses : Slice Address) (conn : Nat)
     (conns : Nat → Endpoint × Endpoint) (s : responder.Server M Z R B O S X)
@@ -338,7 +340,7 @@ theorem wireOf_length (a : List U8) : (wireOf a).length = a.length := by
   simp [wireOf]
 
 /-- The loop of `serve`, from any point where it has taken whole frames. -/
-theorem serve_loop_ok {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
+theorem serve_loop_ok {MI : responder.Memory M Z R B O S X}
     (A : AnswerContracts MI) (hlaw : DnsResponderArena.MemoryLawful MI)
     (config : responder.Config) (addresses : Slice Address) (conn : Nat)
     (conns : Nat → Endpoint × Endpoint) (stream : Slice U8) (ask : responder.Ask)
@@ -650,7 +652,7 @@ theorem serve_loop_ok {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S 
             · rw [← hd1]; exact hok x hx
 
 /-- `serve` on a whole call. -/
-theorem tcp_of_answer {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
+theorem tcp_of_answer {MI : responder.Memory M Z R B O S X}
     (A : AnswerContracts MI) (hlaw : DnsResponderArena.MemoryLawful MI)
     (config : responder.Config) (addresses : Slice Address) (s : responder.Server M Z R B O S X)
     (k : Nat) (stm out buf : Slice U8) (ask : responder.Ask) (a : Returned)
@@ -679,7 +681,7 @@ theorem tcp_of_answer {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S 
   | udp _ _ _ | zone _ | added _ => exact absurd hc (by simp [Called])
 
 /-- The contracts from the answer contract. -/
-def contracts_of {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
+def contracts_of {MI : responder.Memory M Z R B O S X}
     (A : AnswerContracts MI) : Contracts MI where
   Good := A.Good
   new := A.new
@@ -690,7 +692,7 @@ def contracts_of {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
     tcp_of_answer A hlaw config addresses s k st out buf ask a s' conns hg hf hc
 
 /-- The top statement from the answer contract. -/
-theorem meets_rfc_of_answer {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
+theorem meets_rfc_of_answer {MI : responder.Memory M Z R B O S X}
     (A : AnswerContracts MI) : MeetsRfc MI :=
   meets_rfc_of (contracts_of A)
 

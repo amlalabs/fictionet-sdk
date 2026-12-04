@@ -18,9 +18,11 @@ set_option linter.unusedTactic false
 
 open Classical
 
+variable {L S A C Q P X : Usize}
+
 /-! ## Valid requests have distinct servers -/
 
-theorem servers_valid_loop_distinct {S : Usize} (servers : Array Endpoint S) (count : Usize)
+theorem servers_valid_loop_distinct (servers : Array Endpoint S) (count : Usize)
     (hc : count.val ≤ S.val) :
     ∀ (k : Nat) (at_ : Usize), at_.val + k = count.val →
       lookup.servers_valid_loop servers count at_ = ok true →
@@ -67,7 +69,7 @@ theorem servers_valid_loop_distinct {S : Usize} (servers : Array Endpoint S) (co
     · rw [ok_eq_ok] at hv; cases hv
 
 /-- `lookup::valid` admits only requests with distinct servers. -/
-theorem valid_servers {S : Usize} (req : Lookup S) (hv : lookup.valid req = ok true) :
+theorem valid_servers (req : Lookup S) (hv : lookup.valid req = ok true) :
     ServersOk req := by
   intro i j hi hj hic hjc he
   unfold lookup.valid at hv
@@ -90,7 +92,7 @@ theorem valid_servers {S : Usize} (req : Lookup S) (hv : lookup.valid req = ok t
   · rw [ok_eq_ok] at hv; cases hv
 
 /-- A valid request gives a server. -/
-theorem valid_cnt {S : Usize} (req : Lookup S) (hv : lookup.valid req = ok true) : 0 < cntOf req := by
+theorem valid_cnt (req : Lookup S) (hv : lookup.valid req = ok true) : 0 < cntOf req := by
   unfold lookup.valid at hv
   obtain ⟨b, -, hv⟩ := DnsResolverInv.bind_eq_ok.mp hv
   split at hv
@@ -107,7 +109,7 @@ theorem valid_cnt {S : Usize} (req : Lookup S) (hv : lookup.valid req = ok true)
 
 /-- `unreachable_loop` from `server`: bit `j` is set exactly when it was, or
 `j` is a server from `server` on that cannot be reached from this host. -/
-theorem unreachable_loop_spec {S P X : Usize} (cfg : Config P X) (r : Lookup S) (count : Usize)
+theorem unreachable_loop_spec (cfg : Config P X) (r : Lookup S) (count : Usize)
     (hc : count.val ≤ S.val) :
     ∀ (k : Nat) (server : Usize) (mask : U64), server.val + k = count.val → ∀ res,
       tick.Config.unreachable_loop cfg r count mask server = ok res → ∀ j, j < 64 →
@@ -204,7 +206,7 @@ theorem unreachable_loop_spec {S P X : Usize} (cfg : Config P X) (r : Lookup S) 
 
 /-- RFC 1122 3.3.4.3: a begun lookup's removed servers are those that cannot
 be reached from this host. -/
-theorem unreachable_spec {S P X : Usize} (cfg : Config P X) (r : Lookup S) (u : U64)
+theorem unreachable_spec (cfg : Config P X) (r : Lookup S) (u : U64)
     (h : tick.Config.unreachable cfg r = ok u) (hS : S.val ≤ 64) :
     ∀ j (hj : j < S.val), j < cntOf r →
       ((j < 64 ∧ u.val / 2 ^ j % 2 = 1) ↔ Unreach cfg r j hj) := by
@@ -224,7 +226,7 @@ theorem unreachable_spec {S P X : Usize} (cfg : Config P X) (r : Lookup S) (u : 
 
 /-! ## Events -/
 
-theorem lifeOf_snoc {S : Usize} (tr : List (LEv S)) (e : LEv S) (h : U64) :
+theorem lifeOf_snoc (tr : List (LEv S)) (e : LEv S) (h : U64) :
     lifeOf (tr ++ [e]) h = if e.begins h then [] else lifeOf tr h ++ [e] := by
   unfold lifeOf
   rw [List.reverse_append, List.reverse_singleton, List.singleton_append, List.takeWhile_cons]
@@ -236,13 +238,13 @@ theorem lifeOf_snoc {S : Usize} (tr : List (LEv S)) (e : LEv S) (h : U64) :
     simp only [Bool.not_eq_true', Bool.not_eq_false] at hb
     simp [hb]
 
-theorem endedIn_snoc {S : Usize} (tr : List (LEv S)) (e : LEv S) (h : U64) :
+theorem endedIn_snoc (tr : List (LEv S)) (e : LEv S) (h : U64) :
     endedIn (tr ++ [e]) h = if e.begins h then false else (endedIn tr h || e.endsFor h) := by
   unfold endedIn
   rw [lifeOf_snoc]
   split <;> simp [List.any_append]
 
-theorem lastBegin_snoc {S : Usize} (tr : List (LEv S)) (e : LEv S) (h : U64) :
+theorem lastBegin_snoc (tr : List (LEv S)) (e : LEv S) (h : U64) :
     lastBegin (tr ++ [e]) h = match e with
       | .begin r => if r.handle = h then some r else lastBegin tr h
       | _ => lastBegin tr h := by
@@ -256,7 +258,7 @@ theorem lastBegin_snoc {S : Usize} (tr : List (LEv S)) (e : LEv S) (h : U64) :
   | ended hh => rfl
 
 /-- A lookup's handle is free when `handle_in_use` says so. -/
-theorem handle_free {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (handle : U64)
+theorem handle_free (s : Dns L S A C Q P X) (handle : U64)
     (hsl : SlotsOk s.lookups) (h : Dns.handle_in_use s handle = ok false) :
     ∀ p ∈ live s.lookups, p.request.handle ≠ handle := by
   unfold Dns.handle_in_use slots.Slots.any slots.Slots.find slots.Slots.find_from at h
@@ -276,7 +278,7 @@ theorem handle_free {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (handle : U6
   · exact hr3 i (by simp) (by omega) p hi
   · cases hi
 
-theorem FailReason.extend {S P X : Usize} {cfg : Config P X} {tr : List (LEv S)} {hh : U64}
+theorem FailReason.extend {cfg : Config P X} {tr : List (LEv S)} {hh : U64}
     {why : Failure} {n : Nat} (h : FailReason cfg tr hh why n) (ev : List (LEv S)) :
     FailReason cfg (tr ++ ev) hh why n := by
   rcases h with hb | ⟨pre, hpre, req, hl, hok⟩
@@ -284,7 +286,7 @@ theorem FailReason.extend {S P X : Usize} {cfg : Config P X} {tr : List (LEv S)}
   · exact Or.inr ⟨pre, hpre.trans (List.prefix_append tr ev), req, hl, hok⟩
 
 /-- A begun lookup's row holds its request. -/
-theorem begin_row {S A : Usize} (row : Pending S A) (req : Lookup S) (now : U64) (w : U32)
+theorem begin_row (row : Pending S A) (req : Lookup S) (now : U64) (w : U32)
     (u : U16) (un : U64) (p1 : Pending S A) (h : lookup.begin row req now w u un = ok p1) :
     p1.request = req ∧ p1.current = req.question.name ∧ p1.udp_sends = Array.repeat S 0#u32 ∧
       p1.remaining = w := by
@@ -297,7 +299,7 @@ theorem begin_row {S A : Usize} (row : Pending S A) (req : Lookup S) (now : U64)
     (obtain ⟨rfl, -⟩ := hem; cases req; simp_all)
 
 /-- A begun row: what `RowGood` reads of it. -/
-theorem begin_row2 {S A : Usize} (row : Pending S A) (req : Lookup S) (now : U64) (w : U32)
+theorem begin_row2 (row : Pending S A) (req : Lookup S) (now : U64) (w : U32)
     (u : U16) (un : U64) (p1 : Pending S A) (h : lookup.begin row req now w u un = ok p1) :
     p1.removed = un ∧ p1.preferred = none ∧ p1.attempt_count = 0#usize ∧
       p1.tcp_sends = Array.repeat S 0#u32 ∧ (req.edns = .Required → p1.edns = true) ∧
@@ -309,7 +311,7 @@ theorem begin_row2 {S A : Usize} (row : Pending S A) (req : Lookup S) (now : U64
   cases hr : req.edns <;> rw [hr] at hem <;> simp only [ok_eq_ok, Prod.mk.injEq] at hem <;>
     (obtain ⟨-, rfl⟩ := hem; simp)
 
-theorem begin_rowGood {S A P X : Usize} (cfg : Config P X) (life : List (LEv S)) (row : Pending S A)
+theorem begin_rowGood (cfg : Config P X) (life : List (LEv S)) (row : Pending S A)
     (req : Lookup S) (now : U64) (w : U32) (u : U16) (un : U64) (p1 : Pending S A)
     (h : lookup.begin row req now w u un = ok p1) (hun : tick.Config.unreachable cfg req = ok un)
     (hS : S.val ≤ 64) (hv : lookup.valid req = ok true) : RowGood cfg life p1 := by
@@ -334,7 +336,7 @@ theorem begin_rowGood {S A P X : Usize} (cfg : Config P X) (life : List (LEv S))
 
 /-- `begin` of a valid request with a free handle: either the table had no free
 slot and nothing changed, or the lookup is live and the run shows it begun. -/
-theorem begin_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (req : Lookup S) (h : K m tr s) (hv : lookup.valid req = ok true)
     (hfree : ∀ p ∈ live s.lookups, p.request.handle ≠ req.handle) (hS : S.val ≤ 64) :
     Ok (Dns.begin s req) (fun s' => (K m (tr ++ [.begin req]) s' ∧
@@ -653,7 +655,7 @@ theorem begin_inv2 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
 /-! ## Rows rewritten in place, queries dropped -/
 
 /-- Every row of the new table keeps what `Inv2` reads of the old one. -/
-def RowsSame {S A L : Usize} (rows rows' : Array (Pending S A) L) : Prop :=
+def RowsSame (rows rows' : Array (Pending S A) L) : Prop :=
   ∀ k (hk : k < L.val), SameRow (rows.val[k]'(by rw [rows.property]; exact hk))
     (rows'.val[k]'(by rw [rows'.property]; exact hk))
 

@@ -25,6 +25,8 @@ namespace DnsEngineCancel
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {L S A C Q P X : Std.Usize}
+
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
@@ -76,7 +78,7 @@ def rowAt {T : Type} {N : Std.Usize} (s : slots.Slots T N) (i : Nat) : Option T 
   | none => none
 
 /-- A lookup the cancel of `handle` keeps. -/
-def keeps {S A : Std.Usize} (handle : Std.U64) (p : Pending S A) : Bool :=
+def keeps (handle : Std.U64) (p : Pending S A) : Bool :=
   !decide (p.request.handle = handle)
 
 /-- Whether a queued output belongs to lookup `handle`: its queries and its
@@ -89,7 +91,7 @@ def ownedBy (q : Queued) (handle : Std.U64) : Bool :=
   | .Close _ => false
 
 /-- Every live lookup is kept when every live position holds a kept row. -/
-private theorem live_all_keep {S A L : Std.Usize} (s : slots.Slots (Pending S A) L)
+private theorem live_all_keep (s : slots.Slots (Pending S A) L)
     (handle : Std.U64)
     (hall : ∀ i, i < s.count.val → ∀ p, rowAt s i = some p → p.request.handle ≠ handle) :
     ∀ p ∈ live s, keeps handle p = true := by
@@ -121,7 +123,7 @@ private theorem rowAt_of_order {T : Type} {N : Std.Usize} (s s' : slots.Slots T 
 
 /-- `find_from_loop` from `at_` gives the first position from `at_` on whose
 row has `handle`, or the count: the rows it passes do not have it. -/
-theorem find_from_loop_handle {S A L : Std.Usize}
+theorem find_from_loop_handle
     (s : slots.Slots (Pending S A) L) (handle : Std.U64)
     (hcnt : s.count.val ≤ L.val) :
     ∀ (k : Nat) (at_ : Std.Usize), at_.val + k = s.count.val → ∀ r,
@@ -363,7 +365,7 @@ private theorem filter_filterMap_eraseIdx {α β : Type} (l : List α) (f : α �
 /-- The loop of `remove_handle`: from position `at_`, which holds a row with
 `handle` unless it is the count, with no such row before it, it removes every
 row with `handle` and keeps the others in order. -/
-private theorem remove_handle_loop_spec {S A L : Std.Usize} (handle : Std.U64) :
+private theorem remove_handle_loop_spec (handle : Std.U64) :
     ∀ (n : Nat) (s : slots.Slots (Pending S A) L) (credits : Std.U64) (at_ : Std.Usize),
       s.count.val ≤ n → s.count.val ≤ L.val → at_.val ≤ s.count.val →
       (∀ i, i < at_.val → ∀ p, rowAt s i = some p → p.request.handle ≠ handle) →
@@ -555,7 +557,7 @@ none had it, every queued output of `handle` (the result its ended lookup
 left) leaves the queue and the others stay in order. So no lookup is left to
 send for `handle` and none of its queries is still queued, and a live
 lookup's cancel never takes an earlier lookup's result. -/
-theorem cancel_retracts {L S A C Q P X : Std.Usize}
+theorem cancel_retracts
     (self self' : Dns L S A C Q P X) (handle : Std.U64) (outXs : List Queued)
     (hOut : QueueProofs.Holds self.output outXs)
     (hlcnt : self.lookups.count.val ≤ L.val)

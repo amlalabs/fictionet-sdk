@@ -6,7 +6,9 @@ namespace DnsResolverInv
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
-theorem expire_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+variable {L S A C Q P X : Usize}
+
+theorem expire_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (at_ : Usize) (h : Inv cfg d s) :
     Ok (tick.Dns.expire s at_) (fun r => Inv cfg d r.2) := by
   intro r h'
@@ -28,12 +30,12 @@ theorem expire_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × 
       · rw [ok_eq_ok] at h'; subst h'; exact h
 
 /-- The fields of a state, as the tick loops return them. -/
-def loopFields {L S A C Q P X : Usize} (s : Dns L S A C Q P X) :=
+def loopFields (s : Dns L S A C Q P X) :=
   (s.now, s.connection_count, s.opening_count, s.client_credits, s.draw, s.server_idle,
     s.output, s.config, s.lookups.rows, s.lookups.order, s.lookups.count, s.rtts,
     s.connections, s.opening)
 
-theorem advance_loop_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)} :
+theorem advance_loop_inv {cfg : Config P X} {d : List (U16 × U16)} :
     ∀ (s : Dns L S A C Q P X) (at_ : Usize),
       Ok (tick.Dns.advance_loop s at_)
         (fun r => Inv cfg d s → ∃ s', Inv cfg d s' ∧ r = loopFields s') := by
@@ -54,7 +56,7 @@ theorem advance_loop_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U
         exact ih s1 at1 r h hs1
     · rw [ok_eq_ok] at h; subst h; exact ⟨s, hs, rfl⟩
 
-theorem advance_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem advance_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (elapsed : U64) (h : Inv cfg d s) :
     Ok (tick.Dns.advance s elapsed) (Inv cfg d) := by
   intro s' h'
@@ -70,11 +72,11 @@ theorem advance_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 ×
 
 /-- The fields of a state, as the loops that keep the lookup table whole
 return them. -/
-def loopFields' {L S A C Q P X : Usize} (s : Dns L S A C Q P X) :=
+def loopFields' (s : Dns L S A C Q P X) :=
   (s.now, s.connection_count, s.opening_count, s.client_credits, s.draw, s.server_idle,
     s.output, s.config, s.lookups, s.rtts, s.connections, s.opening)
 
-theorem touch_loop_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem touch_loop_inv {cfg : Config P X} {d : List (U16 × U16)}
     (key : U64) :
     ∀ (s : Dns L S A C Q P X) (at_ : Usize),
       Ok (tick.Dns.touch_loop s key at_)
@@ -101,7 +103,7 @@ theorem touch_loop_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16
         exact ih _ at1 r h hs
     · rw [ok_eq_ok] at h; subst h; exact ⟨s, hs, rfl⟩
 
-theorem touch_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem touch_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (route : Route) (h : Inv cfg d s) :
     Ok (tick.Dns.touch s route) (Inv cfg d) := by
   intro s' h'
@@ -121,7 +123,7 @@ theorem nameOk_root : NameOk names.Name.ROOT :=
 
 /-- The question a row's query asks: its request's, with a valid name and no
 zone-transfer QTYPE. -/
-theorem question_ok {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem question_ok {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (slot : U16) (h : Inv cfg d s) :
     Ok (Dns.question s slot) (fun q => NameOk q.name ∧ q.qtype.val ≠ 252) := by
   intro q h'
@@ -136,7 +138,7 @@ theorem question_ok {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 ×
     obtain ⟨h1, h2, h3, -⟩ := rowsOk_get h.rows at_ hs
     exact ⟨by simp only; rw [h1]; exact h2, h3⟩
 
-theorem send_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem send_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (slot server : Usize) (route : Route) (id : U16) (delay : U64)
     (all_in : Bool) (h : Inv cfg d s) (hsrv : server.val < S.val)
     (hnext : ∀ p, Array.index_usize s.lookups.rows slot = ok p →
@@ -180,16 +182,16 @@ theorem send_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U1
 
 /-- A UDP route from source `j` of `sources` (one of the first `count`)
 with port `port`. -/
-def FromSources {P : Usize} (sources : Array Endpoint P) (count : Usize) (port : U16)
+def FromSources (sources : Array Endpoint P) (count : Usize) (port : U16)
     (r : Route) : Prop :=
   ∃ j, ∃ hj : j < P.val, j < count.val ∧ ∃ remote,
     r = .Udp { sources.val[j]'(by rw [sources.property]; exact hj) with port } remote
 
 /-- A UDP route from a configured source with port `port`. -/
-def FromSource {P X : Usize} (c : Config P X) (port : U16) (r : Route) : Prop :=
+def FromSource (c : Config P X) (port : U16) (r : Route) : Prop :=
   FromSources c.sources c.source_count port r
 
-theorem udp_source_loop_src {L S A C Q P X : Usize} (i : U64) (i1 i2 : Usize) (i3 : U64)
+theorem udp_source_loop_src (i : U64) (i1 i2 : Usize) (i3 : U64)
     (o : Option (U16 × U16)) (o1 : Option U64) (q : fictionet_core.queue.Queue Queued Q)
     (c : Config P X) (a : Array (Pending S A) L) (a1 : Array U16 L) (i4 : Usize)
     (s : slots.Slots Rtt 1024#usize) (a2 : Array Connection C) (a3 : Array Open C)
@@ -240,7 +242,7 @@ theorem udp_source_loop_src {L S A C Q P X : Usize} (i : U64) (i1 i2 : Usize) (i
         exact ih s1 r h
     · rw [ok_eq_ok] at h; subst h; intro route hr; cases hr
 
-theorem udp_source_src {L S A C Q P X : Usize} (self : Dns L S A C Q P X) (slot server : Usize)
+theorem udp_source_src (self : Dns L S A C Q P X) (slot server : Usize)
     (id port : U16) :
     Ok (tick.Dns.udp_source self slot server id port)
       (fun r => ∀ route, r = some route → FromSource self.config port route) := by
@@ -252,7 +254,7 @@ theorem udp_source_src {L S A C Q P X : Usize} (self : Dns L S A C Q P X) (slot 
     obtain ⟨p, -, remote, -, wanted, -, h⟩ := h
     exact udp_source_loop_src _ _ _ _ _ _ _ _ _ _ _ _ _ _ id port remote wanted _ r h
 
-theorem udp_route_loop_src {L S A C Q P X : Usize} (i : U64) (i1 i2 : Usize) (i3 : U64)
+theorem udp_route_loop_src (i : U64) (i1 i2 : Usize) (i3 : U64)
     (o : Option (U16 × U16)) (o1 : Option U64) (q : fictionet_core.queue.Queue Queued Q)
     (i4 : U32) (i5 : U64) (i6 : U32) (i7 : U16) (i8 i9 retry : U32) (i10 i11 : U64)
     (a : Array Endpoint P) (i12 : Usize) (a1 : Array U16 X) (i13 : Usize) (a2 : Array Address P)
@@ -293,7 +295,7 @@ theorem udp_route_loop_src {L S A C Q P X : Usize} (i : U64) (i1 i2 : Usize) (i3
         exact ih s1 r h
     · rw [ok_eq_ok] at h; subst h; intro srv route hr; cases hr
 
-theorem udp_route_src {L S A C Q P X : Usize} (self : Dns L S A C Q P X) (slot : Usize)
+theorem udp_route_src (self : Dns L S A C Q P X) (slot : Usize)
     (all_in : Bool) (id port : U16) :
     Ok (tick.Dns.udp_route self slot all_in id port)
       (fun r => ∀ srv route, r = some (srv, route) → FromSource self.config port route) := by
@@ -312,7 +314,7 @@ theorem udp_route_src {L S A C Q P X : Usize} (self : Dns L S A C Q P X) (slot :
         0#usize r h
   · rw [ok_eq_ok] at h; subst h; intro srv route hr; cases hr
 
-theorem udp_route_loop_next {L S A C Q P X : Usize} (i : U64) (i1 i2 : Usize) (i3 : U64)
+theorem udp_route_loop_next (i : U64) (i1 i2 : Usize) (i3 : U64)
     (o : Option (U16 × U16)) (o1 : Option U64) (q : fictionet_core.queue.Queue Queued Q)
     (i4 : U32) (i5 : U64) (i6 : U32) (i7 : U16) (i8 i9 retry : U32) (i10 i11 : U64)
     (a : Array Endpoint P) (i12 : Usize) (a1 : Array U16 X) (i13 : Usize) (a2 : Array Address P)
@@ -365,13 +367,13 @@ theorem udp_route_loop_next {L S A C Q P X : Usize} (i : U64) (i1 i2 : Usize) (i
         exact ih s1 r h
     · rw [ok_eq_ok] at h; subst h; intro srv route hr; cases hr
 
-theorem server_count_le {S : Usize} (l : Lookup S) (c : Usize) (h : lookup.server_count l = ok c) :
+theorem server_count_le (l : Lookup S) (c : Usize) (h : lookup.server_count l = ok c) :
     c.val ≤ S.val := by
   unfold lookup.server_count at h
   split at h <;> (rw [ok_eq_ok] at h; subst h; scalar_tac)
 
 /-- `udp_route` picks a server of the table that `is_next`. -/
-theorem udp_route_next {L S A C Q P X : Usize} (self : Dns L S A C Q P X) (slot : Usize)
+theorem udp_route_next (self : Dns L S A C Q P X) (slot : Usize)
     (all_in : Bool) (id port : U16) :
     Ok (tick.Dns.udp_route self slot all_in id port)
       (fun r => ∀ srv route, r = some (srv, route) → srv.val < S.val ∧
@@ -396,7 +398,7 @@ theorem udp_route_next {L S A C Q P X : Usize} (self : Dns L S A C Q P X) (slot 
       exact ⟨by omega, h2⟩
   · rw [ok_eq_ok] at h; subst h; intro srv route hr; cases hr
 
-theorem tcp_route_loop_next {L S A C Q P X : Usize} (i : U64) (i1 i2 : Usize) (i3 : U64)
+theorem tcp_route_loop_next (i : U64) (i1 i2 : Usize) (i3 : U64)
     (o : Option (U16 × U16)) (o1 : Option U64) (q : fictionet_core.queue.Queue Queued Q)
     (i4 : U32) (i5 : U64) (i6 : U32) (i7 : U16) (i8 i9 retry : U32) (i10 i11 : U64)
     (a : Array Endpoint P) (i12 : Usize) (a1 : Array U16 X) (i13 : Usize) (a2 : Array Address P)
@@ -449,7 +451,7 @@ theorem tcp_route_loop_next {L S A C Q P X : Usize} (i : U64) (i1 i2 : Usize) (i
     · rw [ok_eq_ok] at h; subst h; intro srv key hr; cases hr
 
 /-- `tcp_route` picks a server of the table that `is_next`. -/
-theorem tcp_route_next {L S A C Q P X : Usize} (self : Dns L S A C Q P X) (slot : Usize)
+theorem tcp_route_next (self : Dns L S A C Q P X) (slot : Usize)
     (all_in : Bool) (id : U16) :
     Ok (tick.Dns.tcp_route self slot all_in id)
       (fun r => ∀ srv key, r = some (srv, key) → srv.val < S.val ∧
@@ -463,7 +465,7 @@ theorem tcp_route_next {L S A C Q P X : Usize} (self : Dns L S A C Q P X) (slot 
     0#usize r h
 
 /-- What `udp_route` chose meets `send_inv`'s UDP premises. -/
-theorem udp_route_ok {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem udp_route_ok {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (slot : Usize) (hslot : slot.val < L.val) (all_in : Bool)
     (id port : U16) (h : Inv cfg d s) (hd : (id, port) ∈ d) (srv : Usize) (route : Route)
     (hr : tick.Dns.udp_route s slot all_in id port = ok (some (srv, route))) :
@@ -490,7 +492,7 @@ theorem udp_route_ok {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 �
       subst hcfg
       exact h.cfgOk.own j hj hjc
 
-theorem service_udp_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem service_udp_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (at_ slot : Usize) (all_in : Bool) (h : Inv cfg d s) :
     Ok (tick.Dns.service_udp s at_ slot all_in) (fun r => Inv cfg d r.2) := by
   intro r h'
@@ -530,7 +532,7 @@ theorem service_udp_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U1
         exact send_inv s slot srv route id delay all_in h hsrv (fun p hp => ⟨all_in, hnx p hp⟩)
           hdr hudp s1 hs1
 
-theorem start_open_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem start_open_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (slot : Usize) (loc remote : Endpoint) (h : Inv cfg d s) :
     Ok (tick.Dns.start_open s slot loc remote) (Inv cfg d) := by
   intro s' h'
@@ -554,7 +556,7 @@ theorem start_open_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16
   have hv := u32_pred hi1
   exact rowOk_of_same hrow ⟨rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl, rfl, by simp only; omega⟩
 
-theorem service_tcp_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem service_tcp_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (at_ slot : Usize) (all_in : Bool) (h : Inv cfg d s) :
     Ok (tick.Dns.service_tcp s at_ slot all_in) (fun r => Inv cfg d r.2) := by
   intro r h'
@@ -590,7 +592,7 @@ theorem service_tcp_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U1
       obtain ⟨s1, hs1, rfl⟩ := h'
       exact finish_inv s at_ _ h exhausted_ok s1 hs1
 
-theorem service_one_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem service_one_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (at_ : Usize) (h : Inv cfg d s) :
     Ok (tick.Dns.service_one s at_) (fun r => Inv cfg d r.2) := by
   intro r h'
@@ -617,7 +619,7 @@ theorem service_one_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U1
           · exact service_udp_inv s at_ slot all_in h r h'
       · rw [ok_eq_ok] at h'; subst h'; exact h
 
-theorem service_loop_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)} :
+theorem service_loop_inv {cfg : Config P X} {d : List (U16 × U16)} :
     ∀ (s : Dns L S A C Q P X) (at_ : Usize),
       Ok (tick.Dns.service_loop s at_)
         (fun r => Inv cfg d s → ∃ s', Inv cfg d s' ∧ r = loopFields s') := by
@@ -638,7 +640,7 @@ theorem service_loop_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U
         exact ih s1 at1 r h hs1
     · rw [ok_eq_ok] at h; subst h; exact ⟨s, hs, rfl⟩
 
-theorem service_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem service_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (h : Inv cfg d s) :
     Ok (tick.Dns.service s) (Inv cfg d) := by
   intro s' h'

@@ -17,15 +17,17 @@ namespace DnsResolverInv
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {L S A C Q P X : Usize}
+
 /-- An output `RunOk` allows: what `QueuedOk` says of the queued one. -/
-def OutOk {P X : Usize} (cfg : Config P X) (d : List (U16 × U16)) : Output → Prop
+def OutOk (cfg : Config P X) (d : List (U16 × U16)) : Output → Prop
   | .Query _ route id question opt => QueryOk cfg d route id question opt
   | .Failed _ why => why ≠ .NoData ∧ why ≠ .NameError
   | .Connect _ _ => True
   | .Close _ => True
 
 /-- The entropy draw an input hands over, if any. -/
-def drawsOf {S : Usize} : Input S → List (U16 × U16)
+def drawsOf : Input S → List (U16 × U16)
   | .Entropy id port => [(id, port)]
   | _ => []
 
@@ -33,7 +35,7 @@ def drawsOf {S : Usize} : Input S → List (U16 × U16)
 
 /-- RFC 1035 2.3.4, 4.2.1: a request `lookup::valid` accepts asks a valid
 name and no zone transfer. -/
-theorem valid_row {S : Usize} (req : Lookup S) (hv : lookup.valid req = ok true) :
+theorem valid_row (req : Lookup S) (hv : lookup.valid req = ok true) :
     NameOk req.question.name ∧ req.question.qtype.val ≠ 252 := by
   obtain ⟨hn, hax, -, -⟩ := DnsEngineRetry.lookup_valid_rfc req hv
   refine ⟨hn, fun h252 => ?_⟩
@@ -51,7 +53,7 @@ theorem take_free_rows {T : Type} {N : Usize} (inst : core.marker.Copy T) (s : s
     rfl
   · rw [ok_eq_ok] at h; subst h; rfl
 
-theorem begin_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem begin_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (req : Lookup S) (hv : lookup.valid req = ok true) (h : Inv cfg d s) :
     Ok (Dns.begin s req) (Inv cfg d) := by
   intro s' h'
@@ -76,7 +78,7 @@ theorem begin_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U
     exact h.rows' rfl rfl (by rw [hrows]; exact rowsOk_set h.rows slot hrow) rfl
   · rw [ok_eq_ok] at h'; subst h'; exact h
 
-theorem admit_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem admit_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (req : Lookup S) (h : Inv cfg d s) :
     Ok (Dns.admit s req) (Inv cfg d) := by
   intro s' h'
@@ -92,7 +94,7 @@ theorem admit_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U
   · exact enqueue_inv _ (Queued.Failed req.handle .BadRequest) h
       (by constructor <;> intro h <;> cases h) s' h'
 
-theorem lookup_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem lookup_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (req : Lookup S) (h : Inv cfg d s) :
     Ok (Dns.lookup s req) (fun r => Inv cfg d r.2 ∧ ∀ x, r.1 = some x → OutOk cfg d x) := by
   intro r h'
@@ -115,7 +117,7 @@ theorem lookup_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × 
 
 /-! ## Connections -/
 
-theorem remove_opening_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem remove_opening_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (loc remote : Endpoint) (h : Inv cfg d s) :
     Ok (Dns.remove_opening s loc remote) (Inv cfg d) := by
   intro s' h'
@@ -124,7 +126,7 @@ theorem remove_opening_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List 
   obtain ⟨i, a, -, rfl⟩ := h'
   exact h.same rfl rfl rfl rfl
 
-theorem established_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem established_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (c : Connection) (h : Inv cfg d s) :
     Ok (Dns.established s c) (Inv cfg d) := by
   intro s' h'
@@ -135,7 +137,7 @@ theorem established_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U1
   refine remove_opening_inv _ _ _ ?_ s' h'
   exact h.same rfl rfl rfl rfl
 
-theorem lose_same {S A : Usize} (p : Pending S A) (key now : U64) :
+theorem lose_same (p : Pending S A) (key now : U64) :
     Ok (lookup.lose p key now) (SameKey p) := by
   intro p' h
   unfold lookup.lose at h
@@ -147,7 +149,7 @@ theorem lose_same {S A : Usize} (p : Pending S A) (key now : U64) :
     exact ⟨rfl, rfl, rfl⟩
   · rw [ok_eq_ok] at h; subst h; exact ⟨rfl, rfl, rfl⟩
 
-theorem lose_count {S A : Usize} (p : Pending S A) (key now : U64) :
+theorem lose_count (p : Pending S A) (key now : U64) :
     Ok (lookup.lose p key now) (SameCount p) := by
   intro p' h
   unfold lookup.lose at h
@@ -159,7 +161,7 @@ theorem lose_count {S A : Usize} (p : Pending S A) (key now : U64) :
     exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
   · rw [ok_eq_ok] at h; subst h; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _⟩
 
-theorem lose_all_loop_rows {L S A P X : Usize} {cfg : Config P X} (key now : U64) :
+theorem lose_all_loop_rows {cfg : Config P X} (key now : U64) :
     ∀ (sl : slots.Slots (Pending S A) L) (at_ : Usize),
       Ok (lookup.lose_all_loop sl key now at_) (fun r => RowsOk cfg sl.rows → RowsOk cfg r.1) := by
   apply lookup.lose_all_loop.fixpoint_induct key now
@@ -189,7 +191,7 @@ theorem lose_all_loop_rows {L S A P X : Usize} {cfg : Config P X} (key now : U64
 
 
 /-- `Unsend1` keeps every row `RowOk` and the table's order and count. -/
-theorem unsend1_rows {L S A C Q P X : Usize} {cfg : Config P X} (key : U64) (remote : Endpoint) (hA : cfg.work_limit.val ≤ A.val)
+theorem unsend1_rows {cfg : Config P X} (key : U64) (remote : Endpoint) (hA : cfg.work_limit.val ≤ A.val)
     (sl : slots.Slots (Pending S A) L) (x : Queued) (sl' : slots.Slots (Pending S A) L)
     (h : Unsend1 (C := C) (Q := Q) (P := P) (X := X) key remote sl x sl') (hr : RowsOk cfg sl.rows) :
     RowsOk cfg sl'.rows ∧ sl'.order = sl.order ∧ sl'.count = sl.count := by
@@ -211,7 +213,7 @@ theorem unsend1_rows {L S A C Q P X : Usize} {cfg : Config P X} (key : U64) (rem
       · rw [ok_eq_ok] at ht; subst ht; exact ⟨hr, rfl, rfl⟩
     · rw [ok_eq_ok] at ht; subst ht; exact ⟨hr, rfl, rfl⟩
 
-theorem unsends_rows {L S A C Q P X : Usize} {cfg : Config P X} (key : U64) (remote : Endpoint) (hA : cfg.work_limit.val ≤ A.val) :
+theorem unsends_rows {cfg : Config P X} (key : U64) (remote : Endpoint) (hA : cfg.work_limit.val ≤ A.val) :
     ∀ (xs : List Queued) (sl sl' : slots.Slots (Pending S A) L), Unsends (C := C) (Q := Q) (P := P) (X := X) key remote sl xs sl' →
       RowsOk cfg sl.rows → RowsOk cfg sl'.rows ∧ sl'.order = sl.order ∧ sl'.count = sl.count := by
   intro xs
@@ -224,7 +226,7 @@ theorem unsends_rows {L S A C Q P X : Usize} {cfg : Config P X} (key : U64) (rem
     obtain ⟨r2, o2, c2⟩ := ih sl1 sl' h2 r1
     exact ⟨r2, o2.trans o1, c2.trans c1⟩
 
-theorem release_unsent_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem release_unsent_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (key : U64) (h : Inv cfg d s) :
     Ok (Dns.release_unsent s key) (Inv cfg d) := by
   intro s' h'
@@ -235,7 +237,7 @@ theorem release_unsent_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List 
       (unsends_rows key remote h.dims.2 xs _ _ hus h.rows).1, h.draw, h.dims⟩
 
 
-theorem lose_connection_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem lose_connection_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (key : U64) (h : Inv cfg d s) :
     Ok (Dns.lose_connection s key) (Inv cfg d) := by
   intro s' h'
@@ -249,7 +251,7 @@ theorem lose_connection_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List
   exact ⟨h1.config, h1.cfgOk, drop_where_good _ _ _ h1.queue q hq,
     lose_all_loop_rows key s1.now _ 0#usize _ hl h1.rows, h1.draw, h1.dims⟩
 
-theorem abort_connection_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem abort_connection_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (key : U64) (h : Inv cfg d s) :
     Ok (Dns.abort_connection s key) (Inv cfg d) := by
   intro s' h'
@@ -264,7 +266,7 @@ theorem abort_connection_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : Lis
 
 /-! ## The caller's other inputs -/
 
-theorem reduce_udp_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem reduce_udp_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (handle : U64) (size : U16) (h : Inv cfg d s) :
     Ok (Dns.reduce_udp s handle size) (Inv cfg d) := by
   intro s' h'
@@ -300,7 +302,7 @@ theorem reduce_udp_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16
     · rw [ok_eq_ok] at h'; subst h'; exact h
   · rw [ok_eq_ok] at h'; subst h'; exact h
 
-theorem remove_handle_loop_rows {L S A : Usize} (handle : U64) :
+theorem remove_handle_loop_rows (handle : U64) :
     ∀ (sl : slots.Slots (Pending S A) L) (credits : U64) (at_ : Usize),
       Ok (lookup.remove_handle_loop sl handle credits at_) (fun r => r.1 = sl.rows) := by
   apply lookup.remove_handle_loop.fixpoint_induct handle
@@ -316,7 +318,7 @@ theorem remove_handle_loop_rows {L S A : Usize} (handle : U64) :
       exact remove_at_rows _ sl at_ sl1 hsl1
     · rw [ok_eq_ok] at h; subst h; rfl
 
-theorem cancel_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem cancel_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (handle : U64) (h : Inv cfg d s) :
     Ok (Dns.cancel s handle) (Inv cfg d) := by
   intro s' h'

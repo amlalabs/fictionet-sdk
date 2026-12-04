@@ -27,6 +27,8 @@ namespace DnsResponderError
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {M Z R B O S X : Type}
+
 /-! ## The flag word -/
 
 /-- The flag word `flags` builds with AA and TC clear: QR, the query's OPCODE,
@@ -85,7 +87,7 @@ theorem flag_rcode (q r : Nat) : flagWord q r % 2 ^ 4 = r % 2 ^ 4 := by
   norm_num [low16]
 
 /-- `flags` with AA and TC clear is `flagWord`. -/
-theorem flags_spec {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
+theorem flags_spec (MI : responder.Memory M Z R B O S X)
     (Q : responder.read.Query) (reply : responder.write.Reply) (haa : reply.aa = false) :
     ∃ F, responder.write.Server.flags MI Q reply false = ok F ∧
       F.val = flagWord Q.flags.val reply.rcode.val := by
@@ -165,7 +167,6 @@ theorem limit_ge (on : responder.Transport) (Q : responder.read.Query) (own : St
 
 /-! ## The OPT record -/
 
-variable {M Z R B O S X : Type}
 
 /-- `stage` of the root octet at the front of an empty stage. -/
 theorem stage_root (MI : responder.Memory M Z R B O S X) (self : responder.Server M Z R B O S X)

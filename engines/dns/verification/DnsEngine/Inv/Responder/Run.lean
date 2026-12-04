@@ -39,6 +39,8 @@ namespace DnsResponderRun
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {M Z R B O S X : Type}
+
 /-! ## The spec's view of octets, endpoints and arenas -/
 
 /-- Translated octets as the spec's octets. -/
@@ -83,7 +85,7 @@ def rrOf (o : Dns.Bytes) (r : responder.RecordRow) : Option Dns.RR :=
 
 section View
 
-variable {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
+variable (MI : responder.Memory M Z R B O S X)
 
 /-- The zone rows in use. -/
 noncomputable def zoneRows (s : responder.Server M Z R B O S X) : List responder.ZoneRow :=
@@ -167,7 +169,7 @@ inductive Returned where
   | added (r : core.result.Result Unit responder.Refusal)
 
 /-- The call `c` from state `s` returned `a` and left the state `s'`. -/
-def Called {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
+def Called (MI : responder.Memory M Z R B O S X)
     (s : responder.Server M Z R B O S X) (c : Call) (a : Returned)
     (s' : responder.Server M Z R B O S X) : Prop :=
   match c, a with
@@ -255,7 +257,7 @@ noncomputable def dataAt (d : Nat → Dns.Run.ServedData) (ss : Nat → List Dns
 lawful arenas, every run of calls that fit (`CallFits`) serves queries that
 make a run `Dns.Run.ResponderRunOkOver` allows for `respOf`, each query
 judged with the data of the state it was served in. -/
-def MeetsRfc {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X) : Prop :=
+def MeetsRfc (MI : responder.Memory M Z R B O S X) : Prop :=
   DnsResponderArena.MemoryLawful MI →
   ∀ (config : responder.Config) (arenas : responder.Arenas M Z R B O S X)
     (s0 : responder.Server M Z R B O S X),
@@ -275,7 +277,7 @@ def MeetsRfc {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X) : Prop
 /-- The run's invariant: what `Server::new` establishes and every call keeps.
 `Good` is the invariant the contracts are proved with; the composition below
 needs only that it holds at every state and the configuration stays. -/
-structure Contracts {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X) where
+structure Contracts (MI : responder.Memory M Z R B O S X) where
   /-- The invariant, for the configuration the server was made with. -/
   Good : responder.Config → responder.Server M Z R B O S X → Prop
   /-- `Server::new` establishes it. -/
@@ -319,7 +321,7 @@ theorem flatten_range_succ {α : Type} (f : Nat → List α) (n : Nat) :
   simp [List.range_succ, List.flatten_append]
 
 /-- Every state of the run satisfies the invariant. -/
-theorem good_all {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X} (C : Contracts MI)
+theorem good_all {MI : responder.Memory M Z R B O S X} (C : Contracts MI)
     (hlaw : DnsResponderArena.MemoryLawful MI) (config : responder.Config)
     (addresses : Slice Address) (conns : Nat → Endpoint × Endpoint)
     (st : Nat → responder.Server M Z R B O S X)
@@ -462,7 +464,7 @@ theorem run_ok_of_facts (conns : Nat → Endpoint × Endpoint) (p : Dns.Run.Resp
     exact ⟨c, ⟨_, ⟨i, hi, rfl⟩, hk⟩, rfl⟩
 
 /-- The top theorem from the contracts. -/
-theorem meets_rfc_of {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
+theorem meets_rfc_of {MI : responder.Memory M Z R B O S X}
     (C : Contracts MI) : MeetsRfc MI := by
   intro hlaw config arenas s0 hnew addresses conns st call ans n hst hcalls hfits
   have hgood := good_all C hlaw config addresses conns st call ans n (hst ▸ C.new hlaw config arenas s0 hnew)

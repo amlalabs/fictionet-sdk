@@ -7,9 +7,11 @@ namespace DnsResolverInv
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {L S A C Q P X : Usize}
+
 /-! ## Closing idle connections -/
 
-theorem outstanding_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem outstanding_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (key : U64) (h : Inv cfg d s) :
     Ok (wake.Dns.outstanding s key) (fun r => Inv cfg d r.2) := by
   intro r h'
@@ -22,7 +24,7 @@ theorem outstanding_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U1
     obtain ⟨b1, q, hq, rfl⟩ := h'
     exact h.output rfl (queue_any_good _ _ _ h.queue _ hq) rfl rfl
 
-theorem close_if_idle_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem close_if_idle_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (at_ : Usize) (h : Inv cfg d s) :
     Ok (tick.Dns.close_if_idle s at_) (fun r => Inv cfg d r.2) := by
   intro r h'
@@ -51,7 +53,7 @@ theorem close_if_idle_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (
             exact hi1.same rfl rfl rfl rfl
           · rw [ok_eq_ok] at h'; subst h'; exact hi1
 
-theorem close_idle_loop_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)} :
+theorem close_idle_loop_inv {cfg : Config P X} {d : List (U16 × U16)} :
     ∀ (s : Dns L S A C Q P X) (at_ : Usize),
       Ok (tick.Dns.close_idle_loop s at_)
         (fun r => Inv cfg d s → ∃ s', Inv cfg d s' ∧ r = loopFields' s') := by
@@ -72,7 +74,7 @@ theorem close_idle_loop_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List
         exact ih s1 at1 r h hs1
     · rw [ok_eq_ok] at h; subst h; exact ⟨s, hs, rfl⟩
 
-theorem close_idle_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem close_idle_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (h : Inv cfg d s) :
     Ok (tick.Dns.close_idle s) (Inv cfg d) := by
   intro s' h'
@@ -85,7 +87,7 @@ theorem close_idle_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16
   exact hs2.same rfl rfl rfl rfl
 
 /-- `Transition.tick` keeps the invariant. -/
-theorem tick_inv {L S A C Q P X : Usize} {cfg : Config P X} {d : List (U16 × U16)}
+theorem tick_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (elapsed : U64) (h : Inv cfg d s) :
     Ok (tick.Dns.tick s elapsed) (Inv cfg d) := by
   intro s' h'

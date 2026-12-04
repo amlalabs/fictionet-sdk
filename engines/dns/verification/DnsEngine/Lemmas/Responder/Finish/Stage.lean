@@ -23,6 +23,8 @@ namespace DnsResponderFinish
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {M Z R B O S X : Type}
+
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
@@ -116,7 +118,7 @@ theorem flagsAT_lt (q r : Nat) (aa tc : Bool) : flagsAT q r aa tc < 2 ^ 16 := by
     (hb aa 1024 (by norm_num))) (hb tc 512 (by norm_num))) (Nat.and_lt_two_pow _ (by norm_num))
 
 /-- `flags` is `flagsAT`. -/
-theorem flags_gen {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
+theorem flags_gen (MI : responder.Memory M Z R B O S X)
     (Q : responder.read.Query) (reply : responder.write.Reply) (tc : Bool) :
     ∃ F, responder.write.Server.flags MI Q reply tc = ok F ∧
       F.val = flagsAT Q.flags.val reply.rcode.val reply.aa tc := by
@@ -132,7 +134,6 @@ def questionOf (reply : responder.write.Reply) : List fictionet_proto_dns.dns_me
     [(⟨⟨⟨0#usize, reply.qname_len⟩⟩, reply.qtype, reply.qclass⟩ : fictionet_proto_dns.dns_message.Question)]
   else []
 
-variable {M Z R B O S X : Type}
 
 /-- `emit` of a reply whose question and first `count` rows stand for the spec
 message `m` (with the stage's first `staged` octets as the names' and RDATA's

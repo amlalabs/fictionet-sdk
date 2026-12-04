@@ -9,6 +9,8 @@ namespace DnsResponderStore
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {M Z R B O S X : Type}
+
 private theorem bind_eq_ok {α β : Type _} {m : Result α} {f : α → Result β} {y : β}
     (h : (m >>= f) = ok y) : ∃ x, m = ok x ∧ f x = ok y := by
   cases hm : m with
@@ -26,7 +28,7 @@ private theorem bind_eq_ok {α β : Type _} {m : Result α} {f : α → Result �
 
 /-- Every store call of a run (`add_zone`, `add_record`, `block`) keeps the
 invariant. -/
-theorem called_good {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
+theorem called_good {MI : responder.Memory M Z R B O S X}
     (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
     {s s' : responder.Server M Z R B O S X} (hg : StoreGood MI config s) (c : Call) (a : Returned)
     (hc : Called MI s c a s') (hu : ∀ l r addrs q o k, c ≠ .udp l r addrs q o k)
@@ -45,7 +47,7 @@ theorem called_good {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X}
     exact block_good MI hlaw hg nm _ hc
 
 /-- `DnsResponderLift.AnswerContracts.store` for `StoreGood`. -/
-theorem store_good {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X} :
+theorem store_good {MI : responder.Memory M Z R B O S X} :
     DnsResponderArena.MemoryLawful MI → ∀ config s c a s',
       StoreGood MI config s →
       (∀ l r addrs q o k, c ≠ .udp l r addrs q o k) → (∀ k st o b a', c ≠ .tcp k st o b a') →
@@ -94,7 +96,7 @@ theorem store_good {M Z R B O S X : Type} {MI : responder.Memory M Z R B O S X} 
 
 /-- `Server::new` establishes the invariant: it checks the sizes, and a new
 server has no zone, record or blocked row. -/
-theorem new_good {M Z R B O S X : Type} (MI : responder.Memory M Z R B O S X)
+theorem new_good (MI : responder.Memory M Z R B O S X)
     (config : responder.Config) (arenas : responder.Arenas M Z R B O S X)
     (s : responder.Server M Z R B O S X)
     (h : responder.Server.new MI config arenas = ok (some s)) : StoreGood MI config s := by

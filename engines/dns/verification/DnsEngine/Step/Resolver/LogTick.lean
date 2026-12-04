@@ -9,7 +9,9 @@ open DnsResolverInv DnsEngineCancel
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
-theorem enqueue_qholds {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (x : Queued)
+variable {L S A C Q P X : Usize}
+
+theorem enqueue_qholds (s : Dns L S A C Q P X) (x : Queued)
     (h : QHolds s) : Ok (Dns.enqueue s x) QHolds := by
   intro s' h'
   obtain ⟨xs, hxs⟩ := h
@@ -23,7 +25,7 @@ theorem enqueue_qholds {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (x : Queu
   · exact ⟨_, h3⟩
   · subst h3; exact ⟨_, hxs⟩
 
-theorem send_qholds {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (slot srv : Usize)
+theorem send_qholds (s : Dns L S A C Q P X) (slot srv : Usize)
     (route : Route) (id : U16) (delay : U64) (all_in : Bool) (h : QHolds s) :
     Ok (tick.Dns.send s slot srv route id delay all_in) QHolds := by
   intro s' h'
@@ -38,12 +40,12 @@ theorem send_qholds {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (slot srv : 
     rw [e2]; exact h
   · rw [ok_eq_ok] at h'; subst h'; exact h
 
-theorem QNext.of_noq {L S A C Q P X : Usize} {s : Dns L S A C Q P X} (hn : NoQ s) : QNext s := by
+theorem QNext.of_noq {s : Dns L S A C Q P X} (hn : NoQ s) : QNext s := by
   intro xs hxs p _ ⟨r, id, q, o, hm⟩
   have := hn xs hxs _ hm
   simp [isQuery] at this
 
-theorem record_next {S A : Usize} (p p' : Pending S A) (server : Usize) (attempt : Attempt)
+theorem record_next (p p' : Pending S A) (server : Usize) (attempt : Attempt)
     (delay : U64) (retry : U32) (all_in : Bool)
     (h : lookup.record p server attempt delay retry all_in = ok p') :
     p'.next.val = attempt.sent.val + delay.val := by
@@ -59,7 +61,7 @@ theorem record_next {S A : Usize} (p p' : Pending S A) (server : Usize) (attempt
 
 /-- A row set in place at position `at_` of a list with distinct handles: a
 member is the new row, or an old one with another handle. -/
-theorem mem_set_other {S A : Usize} (l : List (Pending S A))
+theorem mem_set_other (l : List (Pending S A))
     (hd : l.Pairwise (fun a b => a.request.handle ≠ b.request.handle)) (at_ : Nat) (p v : Pending S A)
     (hpl : l[at_]? = some p) (y : Pending S A) (hy : y ∈ l.set at_ v) :
     y = v ∨ (y ∈ l ∧ y.request.handle ≠ p.request.handle) := by
@@ -79,7 +81,7 @@ theorem mem_set_other {S A : Usize} (l : List (Pending S A))
     exact this
 
 /-- `send` keeps `QNext`: the lookup it sends for waits for at least `delay`. -/
-theorem send_qnext {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem send_qnext {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ slot srv : Usize) (route : Route) (id : U16) (delay : U64)
     (all_in : Bool) (hi2 : Inv2 m tr s) (hQ : QHolds s) (hq : QNext s) (hp : LivePos s at_ slot)
     (hdel : 0 < delay.val) :
@@ -141,7 +143,7 @@ theorem send_qnext {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
       exact hq xs hxs y hy hys'
   · rw [ok_eq_ok] at h'; subst h'; exact hq
 
-theorem start_open_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem start_open_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ slot : Usize) (loc remote : Endpoint) (h : K m tr s)
     (hq : QNext s) (hp : LivePos s at_ slot) :
     Ok (tick.Dns.start_open s slot loc remote) (fun s' => K m tr s' ∧ QNext s') := by
@@ -167,7 +169,7 @@ theorem start_open_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
   · exact h.2
 
 /-- `Dns::room`: the queue has a place. -/
-theorem room_lt {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (h : Dns.room s = ok true) :
+theorem room_lt (s : Dns L S A C Q P X) (h : Dns.room s = ok true) :
     s.output.len.val < Q.val := by
   unfold Dns.room fictionet_core.queue.Queue.impl.len at h
   ok_simp h
@@ -180,7 +182,7 @@ theorem room_lt {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (h : Dns.room s 
   scalar_tac
 
 /-- A server `is_next` gives is not removed. -/
-theorem is_next_not_removed {S A : Usize} (p : Pending S A) (j : Usize) (retry : U32) (all_in : Bool)
+theorem is_next_not_removed (p : Pending S A) (j : Usize) (retry : U32) (all_in : Bool)
     (h : lookup.is_next p j retry all_in = ok true) : ¬ RemovedBit p j.val := by
   unfold lookup.is_next at h
   rw [DnsEngineRetry.eligible_spec, bind_ok] at h
@@ -192,7 +194,7 @@ theorem is_next_not_removed {S A : Usize} (p : Pending S A) (j : Usize) (retry :
   simp at h
 
 /-- A server that is not removed can be reached: some source fits it. -/
-theorem fits_of_not_removed {S A P X : Usize} {cfg : Config P X} {life : List (LEv S)}
+theorem fits_of_not_removed {cfg : Config P X} {life : List (LEv S)}
     (p : Pending S A) (hg : RowGood cfg life p) (j : Nat) (hj : j < S.val) (hjc : j < cntOf p.request)
     (hr : ¬ RemovedBit p j) :
     ∃ k, ∃ hk : k < P.val, k < cfg.source_count.val ∧
@@ -203,7 +205,7 @@ theorem fits_of_not_removed {S A P X : Usize} {cfg : Config P X} {life : List (L
   exact hr (hg.unreach j hj hjc (fun k hk hkc hf => hno ⟨k, hk, hkc, hf⟩))
 
 /-- RFC 1035 7.2: a due lookup with a next server: `udp_wait` gives a time. -/
-theorem udp_wait_some {S A P X : Usize} {life : List (LEv S)} (cfg : Config P X) (p : Pending S A)
+theorem udp_wait_some {life : List (LEv S)} (cfg : Config P X) (p : Pending S A)
     (hg : RowGood cfg life p) (all_in : Bool) (first : Usize)
     (hfirst : lookup.first_next p cfg.retry_limit all_in = ok first) (hlt : first.val < cntOf p.request)
     (w : Option U64) (hw : tick.udp_wait p cfg all_in = ok w) : w.isSome := by
@@ -226,7 +228,7 @@ theorem udp_wait_some {S A P X : Usize} {life : List (LEv S)} (cfg : Config P X)
 
 /-- RFC 7766 6.2.1: a due TCP lookup with a next server has an open to wait
 for or a source to open one from. -/
-theorem open_choice_some {S A C P X : Usize} {life : List (LEv S)} (cfg : Config P X)
+theorem open_choice_some {life : List (LEv S)} (cfg : Config P X)
     (p : Pending S A) (hg : RowGood cfg life p) (opening : Array Open C) (oc : Usize) (all_in : Bool)
     (first : Usize) (hfirst : lookup.first_next p cfg.retry_limit all_in = ok first)
     (hlt : first.val < cntOf p.request) (r : tick.OpenChoice)
@@ -249,7 +251,7 @@ theorem open_choice_some {S A C P X : Usize} {life : List (LEv S)} (cfg : Config
     exact hnr (hg.unreach first.val hfS (by omega) (h2.mp (by omega)))
   exact ⟨hlt', (h1 hlt').1⟩
 
-theorem service_udp_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem service_udp_K {m : Nat} {tr : List (LEv S)}
     {cfg : Config P X} {d : List (U16 × U16)} (s : Dns L S A C Q P X) (at_ slot : Usize)
     (all_in : Bool) (hi : Inv cfg d s) (h : K m tr s) (hq : QNext s) (hm : m ≤ cfg.udp_minimum.val)
     (hm0 : 0 < m) (hL : L.val < 2 ^ 16) (hp : LivePos s at_ slot)
@@ -319,7 +321,7 @@ theorem service_udp_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
           exact hrem.symm
         exact ⟨hcnt, htcp _ hp0, by rw [hrem']; rfl, hle, hm', helig⟩
 
-theorem service_tcp_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem service_tcp_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ slot : Usize) (all_in : Bool) (h : K m tr s) (hq : QNext s)
     (htw : 0 < s.config.tcp_wait.val) (hL : L.val < 2 ^ 16) (hp : LivePos s at_ slot)
     (htcp : ∀ p, Array.index_usize s.lookups.rows slot = ok p → p.tcp = true)
@@ -371,7 +373,7 @@ theorem service_tcp_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
 /-- The clause of `FailOk` for no servers, from a due lookup's row: what a
 removed server rests on, and the sends the run shows when the lookup has
 nothing queued. -/
-theorem no_servers_reason {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem no_servers_reason {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (h : K m tr s) (p : Pending S A) (hp : p ∈ live s.lookups)
     (hnoq : ∀ xs, QueueProofs.Holds s.output xs → ¬ ∃ r id q o, Queued.Query p.request.handle r id q o ∈ xs)
     (hall : ∀ j, j < cntOf p.request → RemovedBit p j ∨ s.config.retry_limit.val ≤ sentAt p j p.tcp) :
@@ -434,7 +436,7 @@ theorem no_servers_reason {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
       rw [hqt, Nat.add_zero] at h1
       omega
 
-theorem service_one_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem service_one_K {m : Nat} {tr : List (LEv S)}
     {cfg : Config P X} {d : List (U16 × U16)} (s : Dns L S A C Q P X) (at_ : Usize)
     (hi : Inv cfg d s) (h : K m tr s) (hq : QNext s) (hm : m ≤ cfg.udp_minimum.val) (hm0 : 0 < m)
     (htw : 0 < cfg.tcp_wait.val) (hL : L.val < 2 ^ 16) (hat : at_.val < s.lookups.count.val) :
@@ -500,7 +502,7 @@ theorem service_one_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
                 exact udp_wait_some _ _ hg _ first hfirst hlt' w hw) r h'
       · rw [ok_eq_ok] at h'; subst h'; exact ⟨h, hq⟩
 
-theorem service_loop_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem service_loop_K {m : Nat} {tr : List (LEv S)}
     {cfg : Config P X} {d : List (U16 × U16)} (hm : m ≤ cfg.udp_minimum.val) (hm0 : 0 < m)
     (htw : 0 < cfg.tcp_wait.val) (hL : L.val < 2 ^ 16) :
     ∀ (s : Dns L S A C Q P X) (at_ : Usize),
@@ -526,7 +528,7 @@ theorem service_loop_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
         exact ih s1 at1 r h hi1 hk1 hq1
     · rw [ok_eq_ok] at h; subst h; exact ⟨s, hi, hk, rfl⟩
 
-theorem service_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem service_K {m : Nat} {tr : List (LEv S)}
     {cfg : Config P X} {d : List (U16 × U16)} (s : Dns L S A C Q P X) (hi : Inv cfg d s)
     (h : K m tr s) (hq : QNext s) (hm : m ≤ cfg.udp_minimum.val) (hm0 : 0 < m)
     (htw : 0 < cfg.tcp_wait.val) (hL : L.val < 2 ^ 16) :
@@ -542,7 +544,7 @@ theorem service_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
 
 /-- `outstanding` puts the queue back as it was, and when it says no, no
 queued output writes on the connection. -/
-theorem outstanding_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem outstanding_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (key : U64) (h : K m tr s) :
     Ok (wake.Dns.outstanding s key) (fun r => K m tr r.2 ∧ r.2.lookups = s.lookups ∧
       r.2.now = s.now ∧ r.2.config = s.config ∧ r.2.connections = s.connections ∧
@@ -570,7 +572,7 @@ theorem outstanding_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     rw [List.any_eq_false] at hf
     simpa using hf x hx
 
-theorem close_if_idle_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem close_if_idle_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ : Usize) (h : K m tr s) :
     Ok (tick.Dns.close_if_idle s at_) (fun r => K m tr r.2 ∧ r.2.now = s.now) := by
   intro r h'
@@ -629,7 +631,7 @@ theorem close_if_idle_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
             exact hn1
           · rw [ok_eq_ok] at h'; subst h'; exact ⟨h1, hn1⟩
 
-theorem close_idle_loop_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)} :
+theorem close_idle_loop_K {m : Nat} {tr : List (LEv S)} :
     ∀ (s : Dns L S A C Q P X) (at_ : Usize),
       Ok (tick.Dns.close_idle_loop s at_)
         (fun r => K m tr s → ∃ s', K m tr s' ∧ r = loopFields' s') := by
@@ -650,7 +652,7 @@ theorem close_idle_loop_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)} 
         exact ih s1 at1 r h hs1
     · rw [ok_eq_ok] at h; subst h; exact ⟨s, hs, rfl⟩
 
-theorem close_idle_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem close_idle_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (h : K m tr s) : Ok (tick.Dns.close_idle s) (K m tr) := by
   intro s' h'
   unfold tick.Dns.close_idle at h'
@@ -663,7 +665,7 @@ theorem close_idle_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
 
 /-- A tick from a state with no query queued, whose lookups' work is all
 accounted (`WF`), keeps `Inv2`. -/
-theorem tick_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem tick_K {m : Nat} {tr : List (LEv S)}
     {cfg : Config P X} {d : List (U16 × U16)} (s : Dns L S A C Q P X) (elapsed : U64)
     (hi : Inv cfg d s) (h : J m tr s) (hw : WF tr s) (hm : m ≤ cfg.udp_minimum.val) (hm0 : 0 < m)
     (htw : 0 < cfg.tcp_wait.val) (hL : L.val < 2 ^ 16) :

@@ -28,6 +28,8 @@ namespace DnsEngineReply
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {B : Type} {S A R : Std.Usize}
+
 local macro "epOf(" e:term ")" : term =>
   `(Dns.Endpoint.mk
     ((($e).addr.val.take (if ($e).wide then 16 else 4)).map (fun b : Std.U8 => UInt8.ofBitVec b.bv))
@@ -174,7 +176,7 @@ over UDP it returns `HeaderAction.Tcp` (requerying over TCP, whose limit 65535
 exceeds every UDP limit < 65535), and on one that came over TCP it returns
 `HeaderAction.Truncated`, satisfying `Dns.TcReplyHandling` for the limit of the
 channel the reply came on. -/
-theorem classify_header_tc_rfc {B : Type} {R S A : Std.Usize}
+theorem classify_header_tc_rfc
     (octInst : message.Octets B) (p : Pending S A) (route : Route) (msg : message.Message B R)
     (bytes : Slice Std.U8) (r : Dns.Message) (replyLimit : Nat)
     (hoct : octInst.octets msg.octets = ok bytes)
@@ -233,7 +235,7 @@ theorem classify_header_tc_rfc {B : Type} {R S A : Std.Usize}
 /-- RFC 6891 6.2.2 (`EdnsFallbackRecommended`): when EDNS is required
 (`EdnsMode.Required`), `reply::edns_refused` flags a reply without OPT as an
 EDNS failure, so the engine refuses silent fallback without OPT. -/
-theorem edns_fallback_rfc {B : Type} {R S A : Std.Usize}
+theorem edns_fallback_rfc
     (octInst : message.Octets B) (p : Pending S A) (msg : message.Message B R)
     (rcode : Std.U16)
     (hedns : p.edns = true)
@@ -256,7 +258,7 @@ theorem edns_fallback_rfc {B : Type} {R S A : Std.Usize}
 (`QDCOUNT = 0`) is accepted by `reply::question_fits` over TCP (where RFC 7766
 7 requires question matching only "If the response contains a question section")
 and refused over UDP (where RFC 5452 9.1 requires matching the question section). -/
-theorem question_fits_empty_rfc {B : Type} {R S A : Std.Usize}
+theorem question_fits_empty_rfc
     (octInst : message.Octets B) (msg : message.Message B R)
     (route : Route) (p : Pending S A)
     (bytes : Slice Std.U8) (q r : Dns.Message)
@@ -485,7 +487,7 @@ private theorem name_flat_cons (l : Dns.Label) (ls : Dns.Name) :
     Dns.Name.flat (l :: ls) = l.length.toUInt8 :: (l ++ Dns.Name.flat ls) := by
   simp [Dns.Name.flat]
 
-private theorem name_is_loop_spec {B : Type} {R : Std.Usize}
+private theorem name_is_loop_spec
     (octInst : message.Octets B) (msg : message.Message B R)
     (bytes : Slice Std.U8) (nm : names.Name)
     (hoct : octInst.octets msg.octets = ok bytes)
@@ -800,7 +802,7 @@ with an uncompressed question name, `reply::question_fits` accepts the response 
 the response's question matches the pending lookup's question (`Dns.QuestionMatches`,
 hence `Dns.Pairwise₂ Dns.QuestionMatches [qq] [rq]`), checking QTYPE, QCLASS, and
 case-insensitive QNAME equivalence. -/
-theorem question_fits_one_rfc {B : Type} {R S A : Std.Usize}
+theorem question_fits_one_rfc
     (octInst : message.Octets B) (msg : message.Message B R)
     (route : Route) (p : Pending S A)
     (bytes : Slice Std.U8) (qq rq : Dns.Question)

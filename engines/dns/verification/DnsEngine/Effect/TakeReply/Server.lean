@@ -25,6 +25,8 @@ namespace DnsEngineTakeReplyServer
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {B : Type} {L S A C Q P X R : Std.Usize}
+
 local macro "epOf(" e:term ")" : term =>
   `(Dns.Endpoint.mk
     ((($e).addr.val.take (if ($e).wide then 16 else 4)).map (fun b : Std.U8 => UInt8.ofBitVec b.bv))
@@ -62,13 +64,13 @@ theorem endpoint_same_iff (x y : Endpoint) :
         exact absurd (UScalar.eq_of_val_eq hport) hp
 
 /-- The server count a lookup uses. -/
-theorem server_count_spec {S : Std.Usize} (l : Lookup S) :
+theorem server_count_spec (l : Lookup S) :
     lookup.server_count l = ok (if l.server_count < S then l.server_count else S) := by
   unfold lookup.server_count; split <;> rfl
 
 /-- `server_at_loop` from `server` on: the first index from there whose
 server equals `remote`, once none was found before. -/
-theorem server_at_loop_spec {S : Std.Usize} (l : Lookup S) (remote : Endpoint)
+theorem server_at_loop_spec (l : Lookup S) (remote : Endpoint)
     (count : Std.Usize) (hc : count.val ≤ S.val) :
     ∀ (n : Nat) (server : Std.Usize), count.val - server.val = n →
       ∃ k, reply.server_at_loop l remote count count server = ok k ∧
@@ -139,7 +141,7 @@ theorem server_at_loop_spec {S : Std.Usize} (l : Lookup S) (remote : Endpoint)
 
 /-- `server_at`: the first of the lookup's servers equal to `remote`, or the
 server count when none is. -/
-theorem server_at_spec {S A : Std.Usize} (p : Pending S A) (remote : Endpoint) :
+theorem server_at_spec (p : Pending S A) (remote : Endpoint) :
     ∃ k, reply.server_at p remote = ok k ∧
       (k = (if p.request.server_count < S then p.request.server_count else S) ∨
         k.val < (if p.request.server_count < S then p.request.server_count else S).val) ∧
@@ -163,7 +165,7 @@ theorem server_at_spec {S A : Std.Usize} (p : Pending S A) (remote : Endpoint) :
 
 /-- `connection_remote`: the remote end of a live connection with `key` (the
 last one, if several have it), or none when no live connection has it. -/
-theorem connection_remote_loop_spec {C : Std.Usize} (conns : Array Connection C)
+theorem connection_remote_loop_spec (conns : Array Connection C)
     (count : Std.Usize) (key : Std.U64) :
     ∀ (n : Nat) (found : Option Endpoint) (at_ : Std.Usize), count.val - at_.val = n →
       ∃ o, reply.connection_remote_loop conns count key found at_ = ok o ∧
@@ -219,7 +221,7 @@ over UDP the first server equal to the remote end; over TCP the first server
 equal to the remote end of a live connection with the route's key. When
 `peer` is that remote end (every live connection with the key has it), the
 server is the first configured server equal to `peer`. -/
-theorem route_server_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
+theorem route_server_spec (self : Dns L S A C Q P X)
     (slot : Std.Usize) (route : Route) (p : Pending S A) (peer : Endpoint)
     (hrow : self.lookups.rows.val[slot.val]? = some p)
     (hpeer : match route with
@@ -300,7 +302,7 @@ theorem route_server_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
 
 /-- The dispatch of `take_reply` on the lookup at position `at_` in slot
 `slot`, the reply's server `k` and the header's decision `act`. -/
-theorem take_reply_unfold {B : Type} {L S A C Q P X R : Std.Usize}
+theorem take_reply_unfold
     (octInst : message.Octets B) (self : Dns L S A C Q P X) (at_ slot k : Std.Usize)
     (route : Route) (msg : message.Message B R) (p : Pending S A) (act : reply.HeaderAction)
     (hat : at_.val < self.lookups.count.val)
@@ -330,7 +332,7 @@ theorem take_reply_unfold {B : Type} {L S A C Q P X R : Std.Usize}
   cases act <;> rfl
 
 /-- `again_over_tcp` at a server of the lookup: `retryTcp` there. -/
-theorem again_over_tcp_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
+theorem again_over_tcp_spec (self : Dns L S A C Q P X)
     (at_ slot k : Std.Usize) (p : Pending S A)
     (hrow : self.lookups.rows.val[slot.val]? = some p)
     (hk : k.val < (if p.request.server_count < S then p.request.server_count else S).val) :
@@ -344,7 +346,7 @@ theorem again_over_tcp_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P 
     ↓reduceIte]
 
 /-- Writing a row back as it is leaves the rows as they are. -/
-theorem set_same {S A L : Std.Usize} (rows : Aeneas.Std.Array (Pending S A) L) (slot : Std.Usize)
+theorem set_same (rows : Aeneas.Std.Array (Pending S A) L) (slot : Std.Usize)
     (p : Pending S A) (hrow : rows.val[slot.val]? = some p) :
     Aeneas.Std.Array.set rows slot p = rows := by
   apply Aeneas.Std.Array.ext
@@ -357,7 +359,7 @@ theorem set_same {S A L : Std.Usize} (rows : Aeneas.Std.Array (Pending S A) L) (
 /-- `replied` for server `k` of the row `p` in slot `slot`: the row's
 `server_next` at `k` becomes the clock when `k` is below `S`, and nothing
 else changes. -/
-theorem replied_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
+theorem replied_spec (self : Dns L S A C Q P X)
     (slot k : Std.Usize) (p : Pending S A) (hrow : self.lookups.rows.val[slot.val]? = some p) :
     ∃ sn, reply.Dns.replied self slot k = ok { self with
         lookups := { self.lookups with
@@ -384,7 +386,7 @@ theorem replied_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
 /-- `again_classic`: `retryClassic` when the lookup sent OPT and may go on
 without it, and the server `k` that replied may be asked at once
 (`replied`); otherwise the lookup ends (`EdnsUnavailable`). -/
-theorem again_classic_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
+theorem again_classic_spec (self : Dns L S A C Q P X)
     (at_ slot k : Std.Usize) (p : Pending S A)
     (hrow : self.lookups.rows.val[slot.val]? = some p) :
     (p.edns = true → p.request.edns = .Optional →
@@ -403,7 +405,7 @@ theorem again_classic_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X
 /-- `server_fault` for server `k`: with another live server, the server is
 removed and the answered transmission leaves the row, the lookup stays in
 the list; with none, the lookup ends with `NoServers`. -/
-theorem server_fault_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
+theorem server_fault_spec (self : Dns L S A C Q P X)
     (at_ slot k : Std.Usize) (route : Route) (id : Std.U16) (p : Pending S A)
     (xs : List Queued)
     (hslot : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) self.lookups at_ = ok slot)

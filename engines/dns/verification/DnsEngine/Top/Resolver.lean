@@ -26,11 +26,13 @@ namespace DnsResolverInv
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {B : Type} {L S A C Q P X R : Usize}
+
 /-! ## The constructor -/
 
 /-- RFC 1122 3.2.1.3 through `Config.Valid`: every source `tables_valid`
 accepts is on one of the host's unicast addresses. -/
-theorem tables_valid_own {P X : Usize} (cfg : Config P X) (hv : Config.tables_valid cfg = ok true)
+theorem tables_valid_own (cfg : Config P X) (hv : Config.tables_valid cfg = ok true)
     (hs : cfg.source_count.val ≤ P.val) (hu : cfg.unicast_count.val ≤ P.val) :
     ∀ i (hi : i < P.val), i < cfg.source_count.val →
       (epOf (cfg.sources.val[i]'(by rw [cfg.sources.property]; exact hi))).addr ∈ unicastOf cfg := by
@@ -90,7 +92,7 @@ theorem tables_valid_own {P X : Usize} (cfg : Config P X) (hv : Config.tables_va
       by_contra hn
       exact absurd (hiff.mpr ⟨i, hi, Nat.zero_le _, hic, hn⟩) (by rw [hfalse]; decide)
 
-theorem empty_row {S A P X : Usize} (cfg : Config P X) (p : Pending S A)
+theorem empty_row (cfg : Config P X) (p : Pending S A)
     (h : lookup.empty S A = ok p) : RowOk cfg p := by
   unfold lookup.empty at h
   rw [ok_eq_ok] at h
@@ -99,7 +101,7 @@ theorem empty_row {S A P X : Usize} (cfg : Config P X) (p : Pending S A)
   all_goals simp [recordOf, sendsIn]
 
 /-- `Dns::new` establishes the invariant, with no draws yet. -/
-theorem new_inv {L S A C Q P X : Usize} (cfg : Config P X) (s0 : Dns L S A C Q P X)
+theorem new_inv (cfg : Config P X) (s0 : Dns L S A C Q P X)
     (hnew : Dns.new L S A C Q cfg = ok (some s0)) : Inv cfg [] s0 := by
   have h512 := (DnsEngineConfig.new_config_rfc cfg s0 hnew).2.2.1
   have hnone : ∀ {α : Type} {x : α}, (ok (none : Option α) : Result _) ≠ ok (some x) :=
@@ -195,7 +197,7 @@ inductive Returned where
   | replied (at_ : Usize) (t : Option reply.Taken)
 
 /-- The call `c` from `s` returned `a` and left `s'`. -/
-def Called {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B) (s : Dns L S A C Q P X)
+def Called (inst : message.Octets B) (s : Dns L S A C Q P X)
     (c : Call S B R) (a : Returned) (s' : Dns L S A C Q P X) : Prop :=
   match c, a with
   | .step input, .stepped out => Dns.step s input = ok (out, s')
@@ -231,13 +233,13 @@ def eventOf : Output → DnsResolverRun.Event
 
 /-- What one call shows: the draw an entropy input hands over, or the output
 a call returned. -/
-def eventsOf {S : Usize} {B : Type} {R : Usize} : Call S B R → Returned → List DnsResolverRun.Event
+def eventsOf : Call S B R → Returned → List DnsResolverRun.Event
   | .step (.Entropy id port), _ => [.draw id port]
   | .step _, .stepped (some o) => [eventOf o]
   | _, _ => []
 
 /-- The draws the first `n` calls handed over. -/
-def drawsUpTo {S : Usize} {B : Type} {R : Usize} (call : Nat → Call S B R) (n : Nat) : List (U16 × U16) :=
+def drawsUpTo (call : Nat → Call S B R) (n : Nat) : List (U16 × U16) :=
   (List.range n).flatMap fun i =>
     match call i with
     | .step input => drawsOf input
@@ -245,13 +247,13 @@ def drawsUpTo {S : Usize} {B : Type} {R : Usize} (call : Nat → Call S B R) (n 
     | .reply _ _ => []
 
 /-- What the first `n` calls showed, in order. -/
-def traceOf {S : Usize} {B : Type} {R : Usize} (call : Nat → Call S B R) (ans : Nat → Returned) (n : Nat) :
+def traceOf (call : Nat → Call S B R) (ans : Nat → Returned) (n : Nat) :
     List DnsResolverRun.Event :=
   (List.range n).flatMap fun i => eventsOf (call i) (ans i)
 
 /-! ## From outputs to events -/
 
-theorem sent_ok {P X : Usize} {cfg : Config P X} (hc : CfgOk cfg) {d : List (U16 × U16)}
+theorem sent_ok {cfg : Config P X} (hc : CfgOk cfg) {d : List (U16 × U16)}
     {before : List DnsResolverRun.Event}
     (hd : ∀ id port, (id, port) ∈ d → DnsResolverRun.Event.draw id port ∈ before)
     (route : Route) (id : U16) (question : Question) (opt : Option U16)
@@ -281,7 +283,7 @@ theorem failed_ok (why : Failure) (h : why ≠ .NoData ∧ why ≠ .NameError) :
 
 /-! ## The whole run -/
 
-theorem drawsUpTo_succ {S : Usize} {B : Type} {R : Usize} (call : Nat → Call S B R) (n : Nat) :
+theorem drawsUpTo_succ (call : Nat → Call S B R) (n : Nat) :
     drawsUpTo call (n + 1) = drawsUpTo call n ++
       (match call n with
        | .step input => drawsOf input
@@ -289,11 +291,11 @@ theorem drawsUpTo_succ {S : Usize} {B : Type} {R : Usize} (call : Nat → Call S
        | .reply _ _ => []) := by
   simp [drawsUpTo, List.range_succ, List.flatMap_append]
 
-theorem traceOf_succ {S : Usize} {B : Type} {R : Usize} (call : Nat → Call S B R) (ans : Nat → Returned) (n : Nat) :
+theorem traceOf_succ (call : Nat → Call S B R) (ans : Nat → Returned) (n : Nat) :
     traceOf call ans (n + 1) = traceOf call ans n ++ eventsOf (call n) (ans n) := by
   simp [traceOf, List.range_succ, List.flatMap_append]
 
-theorem draws_in_trace {S : Usize} {B : Type} {R : Usize} (call : Nat → Call S B R) (ans : Nat → Returned) :
+theorem draws_in_trace (call : Nat → Call S B R) (ans : Nat → Returned) :
     ∀ n id port, (id, port) ∈ drawsUpTo call n →
       DnsResolverRun.Event.draw id port ∈ traceOf call ans n := by
   intro n
@@ -341,7 +343,7 @@ theorem runOk_append {h : DnsResolverRun.Host} {tr new : List DnsResolverRun.Eve
 
 /-- What the first `n` calls keep: the invariant with their draws, and a run
 `RunOk` allows. -/
-theorem prefix_ok {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
+theorem prefix_ok (inst : message.Octets B)
     (cfg : Config P X) (st : Nat → Dns L S A C Q P X) (call : Nat → Call S B R)
     (ans : Nat → Returned) (h0 : Inv cfg [] (st 0)) (n : Nat)
     (hcalls : ∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1))) :
@@ -429,7 +431,7 @@ theorem prefix_ok {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
 `DnsResolverRun.RunOk` allows for its host (RFC 1034 5.2.3; RFC 1035 2.3.4,
 3.1, 4.1, 4.1.1, 4.2.1; RFC 1122 3.2.1.3; RFC 5452 9.2; RFC 6891 6.1.2,
 6.2.3). -/
-theorem resolver_meets_rfc {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
+theorem resolver_meets_rfc (inst : message.Octets B)
     (cfg : Config P X) (s0 : Dns L S A C Q P X) (hnew : Dns.new L S A C Q cfg = ok (some s0))
     (n : Nat) (st : Nat → Dns L S A C Q P X) (call : Nat → Call S B R) (ans : Nat → Returned)
     (hst : st 0 = s0) (hcalls : ∀ i < n, Called inst (st i) (call i) (ans i) (st (i + 1))) :

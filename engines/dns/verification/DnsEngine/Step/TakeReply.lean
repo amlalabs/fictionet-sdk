@@ -40,6 +40,8 @@ namespace DnsEngineTakeReply
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {B : Type} {L S A C Q P X R : Std.Usize}
+
 local macro "wire(" l:term ")" : term => `(List.map (fun b : Std.U8 => UInt8.ofBitVec b.bv) $l)
 
 local macro "epOf(" e:term ")" : term =>
@@ -66,7 +68,7 @@ local macro "refusedOf(" q:term "," r:term ")" : term =>
   `(($q).edns = true ∧ ($r).opt? = none ∧
     (($r).rcode = 1 ∨ ($r).rcode = 4 ∨ ($q).request.edns = .Required))
 
-theorem live_all_removed {S : Std.Usize} (sv : Array Endpoint S) (cnt m : Nat)
+theorem live_all_removed (sv : Array Endpoint S) (cnt m : Nat)
     (h : ∀ j, j < cnt → j < 64 ∧ m / 2 ^ j % 2 = 1) :
     DnsEngineTakeReplyFault.live sv cnt m = [] := by
   unfold DnsEngineTakeReplyFault.live
@@ -87,7 +89,7 @@ lookup list within its table, the row's transmissions and round within
 theirs, at most 64 servers, the output queue a queue, the credits covering
 the row, the clock and the remembered RTTs below `2 ^ 63`, and the RTT
 table's order naming its rows. -/
-theorem take_reply_rfc {B : Type} {L S A C Q P X R : Std.Usize}
+theorem take_reply_rfc
     (octInst : message.Octets B) (self : Dns L S A C Q P X) (at_ : Std.Usize) (route : Route)
     (msg : message.Message B R) (bytes : Slice Std.U8) (r : Dns.Message)
     (slot : Std.Usize) (p : Pending S A) (peer : Endpoint) (xs : List Queued) (replyLimit : Nat)

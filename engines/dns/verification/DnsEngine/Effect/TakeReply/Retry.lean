@@ -23,11 +23,13 @@ namespace DnsEngineTakeReplyRetry
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 
+variable {L S A C Q P X : Std.Usize}
+
 private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
 
-theorem slot_lt {S A L : Std.Usize} (rows : Array (Pending S A) L) (slot : Std.Usize)
+theorem slot_lt (rows : Array (Pending S A) L) (slot : Std.Usize)
     (p : Pending S A) (hrow : rows.val[slot.val]? = some p) :
     slot.val < rows.val.length := by
   rcases Nat.lt_or_ge slot.val rows.val.length with h | h
@@ -35,28 +37,28 @@ theorem slot_lt {S A L : Std.Usize} (rows : Array (Pending S A) L) (slot : Std.U
   · rw [List.getElem?_eq_none h] at hrow; cases hrow
 
 /-- The row in slot `slot`, read with `index_usize`. -/
-theorem row_index {S A L : Std.Usize} (rows : Array (Pending S A) L) (slot : Std.Usize)
+theorem row_index (rows : Array (Pending S A) L) (slot : Std.Usize)
     (p : Pending S A) (hrow : rows.val[slot.val]? = some p) :
     slot.val < L.val ∧ Array.index_usize rows slot = ok p := by
   have hlt := slot_lt rows slot p hrow
   refine ⟨by rw [rows.property] at hlt; exact hlt, ?_⟩
   simp [Array.index_usize, Slice.index_usize, hrow]
 
-theorem set_get {S A L : Std.Usize} (rows : Array (Pending S A) L) (slot : Std.Usize)
+theorem set_get (rows : Array (Pending S A) L) (slot : Std.Usize)
     (p v : Pending S A) (hrow : rows.val[slot.val]? = some p) :
     (Aeneas.Std.Array.set rows slot v).val[slot.val]? = some v := by
   have hlt := slot_lt rows slot p hrow
   have hltL : slot.val < L.val := by rw [rows.property] at hlt; exact hlt
   simp [Aeneas.Std.Array.set_val_eq, List.getElem?_set, hlt, hltL]
 
-theorem set_set {S A L : Std.Usize} (rows : Array (Pending S A) L) (slot : Std.Usize)
+theorem set_set (rows : Array (Pending S A) L) (slot : Std.Usize)
     (v w : Pending S A) :
     Aeneas.Std.Array.set (Aeneas.Std.Array.set rows slot v) slot w =
       Aeneas.Std.Array.set rows slot w :=
   Aeneas.Std.Array.ext _ _ (by simp [Aeneas.Std.Array.set_val_eq])
 
 /-- Reading back the row just written. -/
-theorem index_set {S A L : Std.Usize} (rows : Array (Pending S A) L) (slot : Std.Usize)
+theorem index_set (rows : Array (Pending S A) L) (slot : Std.Usize)
     (v : Pending S A) (hsl : slot.val < L.val) :
     Array.index_usize (Aeneas.Std.Array.set rows slot v) slot = ok v := by
   have hlt : slot.val < rows.val.length := by rw [rows.property]; exact hsl
@@ -65,7 +67,7 @@ theorem index_set {S A L : Std.Usize} (rows : Array (Pending S A) L) (slot : Std
   simp [Array.index_usize, Slice.index_usize, Aeneas.Std.Array.set_val_eq, hget, hsl]
 
 /-- The queued queries of a lookup's transmissions: the test is total. -/
-theorem queued_test_total {S A : Std.Usize} (p : Pending S A) (hac : p.attempt_count.val ≤ A.val)
+theorem queued_test_total (p : Pending S A) (hac : p.attempt_count.val ≤ A.val)
     (x : Queued) : ∃ b, Pending.Insts.Fictionet_engine_dnsTableTestQueued.test p x = ok b := by
   cases x with
   | Query h route id q opt =>
@@ -93,7 +95,7 @@ theorem queued_test_total {S A : Std.Usize} (p : Pending S A) (hac : p.attempt_c
   | Failed h w => exact ⟨false, rfl⟩
 
 /-- `clearQueries`: only the output queue changes, and it stays a queue. -/
-theorem clear_queries_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
+theorem clear_queries_spec (self : Dns L S A C Q P X)
     (slot : Std.Usize) (p : Pending S A) (xs : List Queued)
     (hrow : self.lookups.rows.val[slot.val]? = some p) (hac : p.attempt_count.val ≤ A.val)
     (hout : QueueProofs.Holds self.output xs) :
@@ -120,7 +122,7 @@ theorem clear_queries_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X
     simp only [hidx, bind_ok, bind_tc_ok, hne, ↓reduceIte, hdrop]
 
 /-- `restart`: the row's transmissions are gone and it is due now. -/
-theorem restart_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
+theorem restart_spec (self : Dns L S A C Q P X)
     (slot : Std.Usize) (p : Pending S A) (xs : List Queued)
     (hrow : self.lookups.rows.val[slot.val]? = some p) (hac : p.attempt_count.val ≤ A.val)
     (hout : QueueProofs.Holds self.output xs) :
@@ -140,7 +142,7 @@ theorem restart_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
 
 /-- `spend`: one unit of the row's work and its two credits, when work is
 left; nothing otherwise. -/
-theorem spend_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
+theorem spend_spec (self : Dns L S A C Q P X)
     (slot : Std.Usize) (p : Pending S A)
     (hrow : self.lookups.rows.val[slot.val]? = some p)
     (hcred : 0 < p.remaining.val → 2 ≤ self.client_credits.val) :
@@ -196,7 +198,7 @@ theorem spend_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
 
 /-- `retryTcp`: the lookup asks again over TCP, now, at server `server` while
 it is eligible over TCP (`DnsEngineRetry.tcpPref`). -/
-theorem retry_tcp_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
+theorem retry_tcp_spec (self : Dns L S A C Q P X)
     (slot server : Std.Usize) (p : Pending S A) (xs : List Queued)
     (hrow : self.lookups.rows.val[slot.val]? = some p) (hac : p.attempt_count.val ≤ A.val)
     (hout : QueueProofs.Holds self.output xs)
@@ -239,7 +241,7 @@ theorem retry_tcp_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
     try rfl
 
 /-- `retryClassic`: the lookup asks again without OPT, in a new round, now. -/
-theorem retry_classic_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
+theorem retry_classic_spec (self : Dns L S A C Q P X)
     (slot : Std.Usize) (p : Pending S A) (xs : List Queued)
     (hrow : self.lookups.rows.val[slot.val]? = some p) (hac : p.attempt_count.val ≤ A.val)
     (hout : QueueProofs.Holds self.output xs)
@@ -280,7 +282,7 @@ theorem retry_classic_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X
 /-- `finish` of the lookup at list position `at_` in slot `slot`: it leaves
 the lookup list (the other positions keep their order), its credits go back,
 and the rows and the rest of the engine stay. -/
-theorem finish_spec {L S A C Q P X : Std.Usize} (self : Dns L S A C Q P X)
+theorem finish_spec (self : Dns L S A C Q P X)
     (at_ slot : Std.Usize) (why : Failure) (p : Pending S A) (xs : List Queued)
     (hslot : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) self.lookups at_ = ok slot)
     (hrow : self.lookups.rows.val[slot.val]? = some p)

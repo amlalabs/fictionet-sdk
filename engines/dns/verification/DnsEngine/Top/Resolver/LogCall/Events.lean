@@ -22,17 +22,19 @@ set_option linter.unusedTactic false
 
 open Classical
 
+variable {B : Type} {L S A C Q P X R : Usize}
+
 /-- The peer of a query the driver took: the UDP destination, or the remote
 end of the TCP connection it goes on. -/
-noncomputable def peerOf {L S A C Q P X : Usize} (s : Dns L S A C Q P X) : Output → Option Dns.Endpoint
+noncomputable def peerOf (s : Dns L S A C Q P X) : Output → Option Dns.Endpoint
   | .Query _ route _ _ _ => srcOf s route
   | _ => none
 
 /-- The queue's outputs, oldest first. -/
-noncomputable def qOf {Q : Usize} (q : fictionet_core.queue.Queue Queued Q) : List Queued :=
+noncomputable def qOf (q : fictionet_core.queue.Queue Queued Q) : List Queued :=
   if h : ∃ xs, QueueProofs.Holds q xs then Classical.choose h else []
 
-theorem qOf_eq {Q : Usize} {q : fictionet_core.queue.Queue Queued Q} {xs : List Queued}
+theorem qOf_eq {q : fictionet_core.queue.Queue Queued Q} {xs : List Queued}
     (h : QueueProofs.Holds q xs) : qOf q = xs := by
   unfold qOf
   split
@@ -42,38 +44,38 @@ theorem qOf_eq {Q : Usize} {q : fictionet_core.queue.Queue Queued Q} {xs : List 
     exact absurd ⟨xs, h⟩ hh
 
 /-- The work the lookup with handle `h` has left, or none. -/
-noncomputable def remOf {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (h : U64) : Nat :=
+noncomputable def remOf (s : Dns L S A C Q P X) (h : U64) : Nat :=
   match (live s.lookups).find? (fun p => decide (p.request.handle = h)) with
   | some p => p.remaining.val
   | none => 0
 
 /-- What the lookup `h` still holds of its work: its queries still queued and
 the work it has left. -/
-noncomputable def wst {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (h : U64) : Nat :=
+noncomputable def wst (s : Dns L S A C Q P X) (h : U64) : Nat :=
   (qOf s.output).countP (qIs h) + remOf s h
 
 /-- RFC 1035 7.1: the work each lookup that lived through a call spent in it
 on actions that are not transmissions, one event per unit. -/
-noncomputable def spendsOf {L S A C Q P X : Usize} (s s' : Dns L S A C Q P X) : List (LEv S) :=
+noncomputable def spendsOf (s s' : Dns L S A C Q P X) : List (LEv S) :=
   (live s'.lookups).flatMap fun p' =>
     if ∃ p ∈ live s.lookups, p.request.handle = p'.request.handle then
       List.replicate (wst s p'.request.handle - wst s' p'.request.handle) (.spend p'.request.handle)
     else []
 
 /-- The end of every lookup that lived at the start of a call and not at its end. -/
-noncomputable def endsOf {L S A C Q P X : Usize} (s s' : Dns L S A C Q P X) : List (LEv S) :=
+noncomputable def endsOf (s s' : Dns L S A C Q P X) : List (LEv S) :=
   (live s.lookups).filterMap fun p =>
     if ∃ p' ∈ live s'.lookups, p'.request.handle = p.request.handle then none
     else some (.ended p.request.handle)
 
 /-- A request the engine admits: room for it, and a valid request. -/
-def Admits {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (req : Lookup S) : Prop :=
+def Admits (s : Dns L S A C Q P X) (req : Lookup S) : Prop :=
   Dns.lookup_room s = ok true ∧ lookup.valid req = ok true
 
 /-- What a `Lookup` input shows: the begin of a request the engine admitted,
 and its end when its lookup did not live (it timed out at once, or no slot
 was free). -/
-noncomputable def beginsOf {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (req : Lookup S)
+noncomputable def beginsOf (s : Dns L S A C Q P X) (req : Lookup S)
     (s' : Dns L S A C Q P X) : List (LEv S) :=
   if ¬ (∃ p ∈ live s.lookups, p.request.handle = req.handle) ∧ Admits s req then
     .begin req :: (if ∃ p ∈ live s'.lookups, p.request.handle = req.handle then []
@@ -81,7 +83,7 @@ noncomputable def beginsOf {L S A C Q P X : Usize} (s : Dns L S A C Q P X) (req 
   else []
 
 /-- What one call shows of the lookups. -/
-noncomputable def eventsOf2 {B : Type} {L S A C Q P X R : Usize} (inst : message.Octets B)
+noncomputable def eventsOf2 (inst : message.Octets B)
     (s : Dns L S A C Q P X) (c : Call S B R) (a : Returned) (s' : Dns L S A C Q P X) : List (LEv S) :=
   match c, a with
   | .step (.Lookup req), _ =>
@@ -94,7 +96,7 @@ noncomputable def eventsOf2 {B : Type} {L S A C Q P X R : Usize} (inst : message
     | none => []) ++ spendsOf s s' ++ endsOf s s'
   | _, _ => spendsOf s s' ++ endsOf s s'
 
-theorem lifeOf_append_nb {S : Usize} (tr ev : List (LEv S)) (h : U64)
+theorem lifeOf_append_nb (tr ev : List (LEv S)) (h : U64)
     (hev : ∀ e ∈ ev, e.begins h = false) : lifeOf (tr ++ ev) h = lifeOf tr h ++ ev := by
   induction ev using List.reverseRecOn with
   | nil => simp
@@ -104,7 +106,7 @@ theorem lifeOf_append_nb {S : Usize} (tr ev : List (LEv S)) (h : U64)
         rw [hev e (List.mem_append_right _ (List.mem_singleton_self _))]; decide)),
       List.append_assoc]
 
-theorem lastBegin_append_nb {S : Usize} (tr ev : List (LEv S)) (h : U64)
+theorem lastBegin_append_nb (tr ev : List (LEv S)) (h : U64)
     (hev : ∀ e ∈ ev, e.begins h = false) : lastBegin (tr ++ ev) h = lastBegin tr h := by
   induction ev using List.reverseRecOn with
   | nil => simp
@@ -118,13 +120,13 @@ theorem lastBegin_append_nb {S : Usize} (tr ev : List (LEv S)) (h : U64)
     | _ => rfl
 
 /-- Whether an event is an output the driver took. -/
-def LEv.isOut {S : Usize} : LEv S → Bool
+def LEv.isOut : LEv S → Bool
   | .out .. => true
   | _ => false
 
 /-- Events with no output the driver took and no begin of a live lookup keep
 the facts `Inv2` holds for failure reasons. -/
-theorem Inv2.ext6 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem Inv2.ext6 {m : Nat} {tr : List (LEv S)}
     {s : Dns L S A C Q P X} (h : Inv2 m tr s) (ev : List (LEv S))
     (hnb : ∀ e ∈ ev, ∀ p ∈ live s.lookups, e.begins p.request.handle = false)
     (hno : ∀ e ∈ ev, e.isOut = false) :
@@ -192,7 +194,7 @@ theorem Inv2.ext6 {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     omega
 
 /-- A reply event keeps `Inv2` when nothing is queued. -/
-theorem Inv2.snoc_reply {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem Inv2.snoc_reply {m : Nat} {tr : List (LEv S)}
     {s : Dns L S A C Q P X} (h : Inv2 m tr s) (hn : NoQ s) (hh : U64) (src : Option Dns.Endpoint)
     (fs : ReplyFacts) :
     Inv2 m (tr ++ [.reply hh s.now src fs]) s := by
@@ -261,7 +263,7 @@ theorem Inv2.snoc_reply {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
       cases ht0
 
 /-- A `Drain` moves the queue's first output to the run's events, at the clock. -/
-theorem drain_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
+theorem drain_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (out : Option Output) (s' : Dns L S A C Q P X) (h : K m tr s)
     (hd : Dns.step s .Drain = ok (out, s')) :
     K m (tr ++ (match out with | some o => [LEv.out s.now o (peerOf s o)] | none => [])) s' := by
@@ -420,7 +422,7 @@ theorem drain_K {L S A C Q P X : Usize} {m : Nat} {tr : List (LEv S)}
     · simp only at ht0; rw [hrec ys hys] at ht0; exact h.1.armed _ hxs p hp j hj hjc t0 ht0
 
 /-- The reply's event makes it the last of its server's record. -/
-theorem replyLast_of_event {L S A C Q P X : Usize} (tr : List (LEv S)) (s : Dns L S A C Q P X)
+theorem replyLast_of_event (tr : List (LEv S)) (s : Dns L S A C Q P X)
     (hsl : SlotsOk s.lookups) (at_ : Usize) (route : Route) (p0 : Pending S A)
     (hp0 : (live s.lookups)[at_.val]? = some p0) (fs : ReplyFacts) :
     ReplyLast (tr ++ [.reply p0.request.handle s.now (srcOf s route) fs]) s at_ route := by
