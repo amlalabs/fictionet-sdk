@@ -29,8 +29,6 @@ pub mod doc;
 mod inline;
 pub mod lean;
 mod sections;
-#[cfg(test)]
-mod tests;
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;

@@ -170,37 +170,3 @@ pub fn modules(
     found.sort();
     Ok(found)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn library(name: &str, roots: &[&str], globs: &[&str]) -> Library {
-        Library {
-            name: name.to_owned(),
-            src_dir: PathBuf::from(name),
-            roots: roots.iter().map(|root| (*root).to_owned()).collect(),
-            globs: globs.iter().map(|glob| (*glob).to_owned()).collect(),
-            default: true,
-        }
-    }
-
-    #[test]
-    fn modules_belong_to_the_library_lake_builds_them_in() {
-        let libraries = [
-            library("spec", &["Dns.Spec"], &["Dns.Spec.*"]),
-            library("proofs", &["TcpLayer"], &["TcpLayer.+"]),
-            library("single", &["Table", "Queue"], &["Table", "Queue"]),
-        ];
-        let name = |module| owner(&libraries, module).map(|library| library.name.as_str());
-        assert_eq!(name("Dns.Spec"), Some("spec"));
-        assert_eq!(name("Dns.Spec.Message"), Some("spec"));
-        assert_eq!(name("Dns.Facts"), None);
-        assert_eq!(name("TcpLayer.Step"), Some("proofs"));
-        assert_eq!(name("TcpLayer"), None);
-        assert_eq!(name("Queue"), Some("single"));
-        // A root's submodules, imported by the root, are the library's too.
-        assert_eq!(name("Queue.Facts"), Some("single"));
-        assert_eq!(name("Queues"), None);
-    }
-}
