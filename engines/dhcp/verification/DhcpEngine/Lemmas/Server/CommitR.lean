@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Server.Request.B
+import DhcpEngine.Inv.Server.Frame
 
 /-! # A committed binding as the spec sees it
 
@@ -205,38 +206,40 @@ theorem commit_inv (s s2 : server.Server M B O D J) (hI : Inv inst s.config s) (
       keyAt s.config.pools.val y ≠ keyAt s.config.pools.val nb) :
     Inv inst s.config s2 := by
   have hnowOf : nowOf s2 = nowOf s := by unfold nowOf; rw [hnow]
-  have hdo : declinedOf inst s2 = declinedOf inst s := by
-    unfold declinedOf
-    rw [hdecl, hdl]
-  refine {
-    cfg := hc, sound := hI.sound, now := by rw [hnow]; exact hI.now,
-    blen := hblen, olen := holen, dlen := by rw [hdecl, hdl]; exact hI.dlen,
-    rows := ?_, offers := ?_, keys := ?_, offerAddrs := ?_, declAddrs := ?_, declTimes := ?_,
-    joined := by rw [hj]; exact hI.joined,
-    outsideMax := by rw [hm, hdecl]; exact hI.outsideMax,
-    outsideRows := by rw [hdo, hm]; exact hI.outsideRows }
-  · intro b hb
+  refine DhcpServerInvFrame.inv_frame inst hI
+    [.bindingsLen, .offersLen, .arenasBindings, .arenasOffers]
+    (by
+      intro p hp
+      cases p with
+      | nowMs => exact hnow
+      | declinedLen => exact hdl
+      | declinedOutsideMax => exact hm
+      | config => exact hc
+      | arenasDeclined => exact hdecl
+      | arenasJoined => exact hj
+      | _ => exact absurd (by decide) hp)
+    ?_
+  intro f hf
+  cases f with
+  | blen => exact hblen
+  | olen => exact holen
+  | rows =>
+    intro b hb
     rw [hnowOf]
     rcases written_mem hW b hb with h | h
     · subst h
       exact hrow
     · exact hI.rows b h
-  · intro o ho
+  | offers =>
+    intro o ho
     rw [hoffers] at ho
     exact hI.offers o (List.mem_of_mem_filter ho)
-  · exact written_pairwise (keyAt s.config.pools.val) hW hI.keys hnew
-  · rw [hoffers]
+  | keys => exact written_pairwise (keyAt s.config.pools.val) hW hI.keys hnew
+  | offerAddrs =>
+    dsimp only [DhcpServerInvFrame.Fld.holds]
+    rw [hoffers]
     exact hI.offerAddrs.filter q
-  · have : declinedOf inst s2 = declinedOf inst s := by
-      unfold declinedOf
-      rw [hdecl, hdl]
-    rw [this]
-    exact hI.declAddrs
-  · have : declinedOf inst s2 = declinedOf inst s := by
-      unfold declinedOf
-      rw [hdecl, hdl]
-    rw [this, hnowOf]
-    exact hI.declTimes
+  | _ => exact absurd hf (by decide)
 
 /-! ## Letting go of offers -/
 
@@ -262,40 +265,33 @@ theorem forget_inv (laws : Laws inst) (s s1 : server.Server M B O D J)
   have hm := hf.outside_max
   have holen := hf.offers_len_le
   have hoffers := hf.offers_eq
-  have hdo : declinedOf inst s1 = declinedOf inst s := by
-    unfold declinedOf
-    rw [hd, hdl]
-  have hrows : rowsOf inst s1 = rowsOf inst s := by
-    unfold rowsOf
-    rw [hb, hl]
-  have hnowOf : nowOf s1 = nowOf s := by unfold nowOf; rw [hnow]
-  refine ⟨{
-    cfg := hc, sound := hI.sound, now := by rw [hnow]; exact hI.now,
-    blen := by rw [hb, hl]; exact hI.blen, olen := holen,
-    dlen := by rw [hd, hdl]; exact hI.dlen,
-    rows := ?_, offers := ?_, keys := ?_, offerAddrs := ?_, declAddrs := ?_, declTimes := ?_,
-    joined := by rw [hj]; exact hI.joined,
-    outsideMax := by rw [hm, hd]; exact hI.outsideMax,
-    outsideRows := by rw [hdo, hm]; exact hI.outsideRows }, hnow,
+  refine ⟨DhcpServerInvFrame.inv_frame inst hI
+      [.offersLen, .arenasOffers]
+      (by
+        intro p hp
+        cases p with
+        | nowMs => exact hnow
+        | bindingsLen => exact hl
+        | declinedLen => exact hdl
+        | declinedOutsideMax => exact hm
+        | config => exact hc
+        | arenasBindings => exact hb
+        | arenasDeclined => exact hd
+        | arenasJoined => exact hj
+        | _ => exact absurd (by decide) hp)
+      (by
+        intro f hf
+        cases f with
+        | olen => exact holen
+        | offers =>
+          intro o ho
+          rw [hoffers] at ho
+          exact hI.offers o (List.mem_of_mem_filter ho)
+        | offerAddrs =>
+          dsimp only [DhcpServerInvFrame.Fld.holds]
+          rw [hoffers]
+          exact hI.offerAddrs.filter _
+        | _ => exact absurd hf (by decide)), hnow,
     same_leases inst s s1 hb hl hc hd hdl⟩
-  · rw [hrows, hnowOf]
-    exact hI.rows
-  · intro o ho
-    rw [hoffers] at ho
-    exact hI.offers o (List.mem_of_mem_filter ho)
-  · rw [hrows]
-    exact hI.keys
-  · rw [hoffers]
-    exact hI.offerAddrs.filter _
-  · have : declinedOf inst s1 = declinedOf inst s := by
-      unfold declinedOf
-      rw [hd, hdl]
-    rw [this]
-    exact hI.declAddrs
-  · have : declinedOf inst s1 = declinedOf inst s := by
-      unfold declinedOf
-      rw [hd, hdl]
-    rw [this, hnowOf]
-    exact hI.declTimes
 
 end DhcpServerCommitR

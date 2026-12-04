@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Server.Pools
+import DhcpEngine.Inv.Server.Frame
 
 /-! # The server's tables as the spec's database
 
@@ -587,14 +588,24 @@ theorem inv_update {inst : server.Memory M B O D J} {config : server.config.Conf
     Inv inst config s' := by
   have hn : nowOf s' = nowOf s := by simp [nowOf, hnow]
   have hkeys := hinv.keys
-  refine {
-    cfg := hcfg.trans hinv.cfg, sound := hinv.sound, now := hnow ▸ hinv.now,
-    blen := hblen, olen := holen, dlen := hdlen,
-    rows := ?_, offers := ?_, keys := ?_, offerAddrs := ?_, declAddrs := ?_, declTimes := ?_,
-    joined := by rw [hjoined]; exact hinv.joined,
-    outsideMax := by rw [hmax, harena]; exact hinv.outsideMax,
-    outsideRows := hout }
-  · intro b hb
+  refine DhcpServerInvFrame.inv_frame inst hinv
+    [.bindingsLen, .offersLen, .declinedLen, .arenasBindings, .arenasOffers, .arenasDeclined]
+    (by
+      intro p hp
+      cases p with
+      | nowMs => exact hnow
+      | declinedOutsideMax => exact hmax
+      | config => exact hcfg
+      | arenasJoined => exact hjoined
+      | _ => exact absurd (by decide) hp)
+    ?_
+  intro f hf
+  cases f with
+  | blen => exact hblen
+  | olen => exact holen
+  | dlen => exact hdlen
+  | rows =>
+    intro b hb
     rw [hn]
     rcases hrows with hr | ⟨j, hj, st, hr⟩
     · exact hinv.rows b (hr ▸ hb)
@@ -611,8 +622,12 @@ theorem inv_update {inst : server.Memory M B O D J} {config : server.config.Conf
             codes := h0.codes
             expiry := h0.expiry
             vendor := h0.vendor }
-  · rw [hoffers]; exact hinv.offers
-  · rcases hrows with hr | ⟨j, hj, st, hr⟩
+  | offers =>
+    dsimp only [DhcpServerInvFrame.Fld.holds]
+    rw [hoffers]; exact hinv.offers
+  | keys =>
+    dsimp only [DhcpServerInvFrame.Fld.holds]
+    rcases hrows with hr | ⟨j, hj, st, hr⟩
     · rw [hr]; exact hkeys
     · rw [hr]
       have hmap : ((rowsOf inst s).set j { (rowsOf inst s)[j] with state := st }).map
@@ -630,13 +645,24 @@ theorem inv_update {inst : server.Memory M B O D J} {config : server.config.Conf
       rw [← hmap] at h1
       exact (List.pairwise_map (f := fun b : server.Binding => scopedOf config.pools.val b.pool b.key)
         (R := (· ≠ ·))).mp h1
-  · rw [hoffers]; exact hinv.offerAddrs
-  · rcases hdecl with hd | ⟨a, t, -, hm⟩
+  | offerAddrs =>
+    dsimp only [DhcpServerInvFrame.Fld.holds]
+    rw [hoffers]; exact hinv.offerAddrs
+  | declAddrs =>
+    dsimp only [DhcpServerInvFrame.Fld.holds]
+    rcases hdecl with hd | ⟨a, t, -, hm⟩
     · rw [hd]; exact hinv.declAddrs
     · exact marked_pairwise hm hinv.declAddrs
-  · rw [hn]
+  | declTimes =>
+    dsimp only [DhcpServerInvFrame.Fld.holds]
+    rw [hn]
     rcases hdecl with hd | ⟨a, t, ht, hm⟩
     · rw [hd]; exact hinv.declTimes
     · exact marked_times hm hinv.declTimes ht
+  | outsideMax =>
+    dsimp only [DhcpServerInvFrame.Fld.holds]
+    rw [hmax, harena]; exact hinv.outsideMax
+  | outsideRows => exact hout
+  | _ => exact absurd hf (by decide)
 
 end DhcpServerTable

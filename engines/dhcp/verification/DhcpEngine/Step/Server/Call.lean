@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Server.ShouldR
+import DhcpEngine.Inv.Server.Frame
 
 /-! # One call of the server, from the method contracts
 
@@ -72,7 +73,9 @@ theorem inv_withJoined {inst : server.Memory M B O D J}
     (hinv : Inv inst config s)
     (hj : 196521 ≤ (viewOf inst.coreconvertAsRefSelf_JoinedSliceU8Inst t).length) :
     Inv inst config (withJoined s t) :=
-  { hinv with joined := hj }
+  DhcpServerInvFrame.inv_frame inst hinv [.arenasJoined]
+    (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
+    (by intro f hf; cases f <;> first | exact hj | exact absurd hf (by decide))
 
 /-- A method's answer from the state `receive` handed it is `receive`'s; the
 joined-value arena is no part of `Holds`. -/

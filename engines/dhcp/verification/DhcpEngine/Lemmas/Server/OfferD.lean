@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Server.TableD
+import DhcpEngine.Inv.Server.Frame
 
 /-! # Holding an offer keeps the invariant
 
@@ -211,24 +212,28 @@ theorem hold_spec (inst : server.Memory M B O D J)
       rw [hview', hview]
       exact hres
     refine {
-      inv := {
-        cfg := inv.cfg, sound := inv.sound, now := inv.now, blen := inv.blen, olen := ?_,
-        dlen := inv.dlen, rows := inv.rows, offers := ?_, keys := inv.keys, offerAddrs := ?_,
-        declAddrs := inv.declAddrs, declTimes := inv.declTimes, joined := inv.joined,
-        outsideMax := inv.outsideMax, outsideRows := inv.outsideRows
-      }
+      inv := DhcpServerInvFrame.inv_frame inst inv [.arenasOffers]
+        (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
+        (by
+          intro f hf
+          cases f with
+          | olen =>
+            show s.offers_len.val ≤
+              (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst (back rows')).length
+            rw [hview', hl', ← hview]; exact inv.olen
+          | offers =>
+            intro o ho
+            rw [hoffers] at ho
+            exact inv.offers o ho
+          | offerAddrs =>
+            show (offersOf inst { s with arenas := { s.arenas with offers := back rows' } }).Pairwise _
+            rw [hoffers]; exact inv.offerAddrs
+          | _ => exact absurd hf (by decide))
       now_ms := rfl
       same_leases := ⟨rfl, rfl, rfl⟩
       when_held := fun h => by cases h
       when_not_held := fun _ => hoffers
     }
-    · show s.offers_len.val ≤ (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst (back rows')).length
-      rw [hview', hl', ← hview]; exact inv.olen
-    · intro o ho
-      rw [hoffers] at ho
-      exact inv.offers o ho
-    · show (offersOf inst { s with arenas := { s.arenas with offers := back rows' } }).Pairwise _
-      rw [hoffers]; exact inv.offerAddrs
   | some n =>
     obtain ⟨hn, kept, hkept, ⟨hsub, hka⟩⟩ := hres
     simp only [Result.ok.injEq, Prod.mk.injEq] at h
@@ -247,31 +252,34 @@ theorem hold_spec (inst : server.Memory M B O D J)
       have := hka o ho
       simp [keptB, he] at this
     refine {
-      inv := {
-        cfg := inv.cfg, sound := inv.sound, now := inv.now, blen := inv.blen, olen := ?_,
-        dlen := inv.dlen, rows := inv.rows, offers := ?_, keys := inv.keys, offerAddrs := ?_,
-        declAddrs := inv.declAddrs, declTimes := inv.declTimes, joined := inv.joined,
-        outsideMax := inv.outsideMax, outsideRows := inv.outsideRows
-      }
+      inv := DhcpServerInvFrame.inv_frame inst inv [.offersLen, .arenasOffers]
+        (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
+        (by
+          intro f hf
+          cases f with
+          | olen =>
+            show n.val ≤ (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst (back rows')).length
+            rw [hview']; exact hn
+          | offers =>
+            intro o ho
+            rw [hoffers, List.mem_append, List.mem_singleton] at ho
+            rcases ho with ho | rfl
+            · exact hkept_ok o ho
+            · exact hok
+          | offerAddrs =>
+            show (offersOf inst
+              { s with offers_len := n, arenas := { s.arenas with offers := back rows' } }).Pairwise _
+            rw [hoffers, List.pairwise_append]
+            refine ⟨hkept_pw, List.pairwise_singleton _ _, fun x hx y hy => ?_⟩
+            rw [List.mem_singleton] at hy
+            subst hy
+            exact hka' x hx
+          | _ => exact absurd hf (by decide))
       now_ms := rfl
       same_leases := ⟨rfl, rfl, rfl⟩
       when_held := fun _ => ⟨?_, ?_⟩
       when_not_held := fun h => by cases h
     }
-    · show n.val ≤ (viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst (back rows')).length
-      rw [hview']; exact hn
-    · intro o ho
-      rw [hoffers, List.mem_append, List.mem_singleton] at ho
-      rcases ho with ho | rfl
-      · exact hkept_ok o ho
-      · exact hok
-    · show (offersOf inst
-        { s with offers_len := n, arenas := { s.arenas with offers := back rows' } }).Pairwise _
-      rw [hoffers, List.pairwise_append]
-      refine ⟨hkept_pw, List.pairwise_singleton _ _, fun x hx y hy => ?_⟩
-      rw [List.mem_singleton] at hy
-      subst hy
-      exact hka' x hx
     · rw [hoffers]; simp
     · intro o ho
       rw [hoffers, List.mem_append, List.mem_singleton] at ho

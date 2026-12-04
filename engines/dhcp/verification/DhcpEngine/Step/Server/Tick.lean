@@ -1,5 +1,6 @@
 import DhcpEngine.Effect.Server.Drop
 import DhcpEngine.Lemmas.Server.Step
+import DhcpEngine.Inv.Server.Frame
 
 /-! # `tick` is a `ServerTickStep`
 
@@ -206,29 +207,42 @@ theorem tick_contract (inst : server.Memory M B O D J) : TickContract inst := by
   have hopair : (offersOf inst s).Pairwise (fun a b => a.address ≠ b.address) := hinv.offerAddrs
   have hopair' : (offersOf inst s').Pairwise (fun a b => a.address ≠ b.address) := by
     rw [hoff]; exact hopair.sublist List.filter_sublist
-  refine ⟨{
-    cfg := hinv.cfg, sound := hinv.sound, now := by simp only [hs']; omega,
-    blen := hinv.blen, olen := ?olen, dlen := ?dlen,
-    rows := ?rows, offers := ?offers, keys := hinv.keys,
-    offerAddrs := hopair', declAddrs := hdpair', declTimes := ?dtimes,
-    joined := hinv.joined, outsideMax := ?omax, outsideRows := ?orows }, hmono, ?step, ?sub⟩
-  case olen => simp only [hs', hvo']; rw [hl', ← hvo]; have := hinv.olen; omega
-  case dlen => simp only [hs', hvd']; rw [hdl', ← hvd]; have := hinv.dlen; omega
-  case omax => simp only [hs', hvd']; rw [hdl', ← hvd]; exact hinv.outsideMax
-  case orows =>
-    rw [hdec]
-    exact le_trans List.filter_sublist.countP_le hinv.outsideRows
-  case rows =>
-    intro b hb
-    exact RowOk.mono (hinv.rows b hb) hmono
-  case offers =>
-    intro o ho
-    rw [hoff] at ho
-    exact hinv.offers o (List.mem_of_mem_filter ho)
-  case dtimes =>
-    intro d hd
-    rw [hdec] at hd
-    exact (hinv.declTimes d (List.mem_of_mem_filter hd)).trans hmono
+  refine ⟨DhcpServerInvFrame.inv_frame inst hinv
+      [.nowMs, .offersLen, .declinedLen, .arenasOffers, .arenasDeclined]
+      (by intro p hp; cases p <;> first | exact absurd (by decide) hp | rfl)
+      (by
+        intro f hf
+        cases f with
+        | now =>
+          dsimp only [DhcpServerInvFrame.Fld.holds]
+          simp only [hs']; omega
+        | olen =>
+          dsimp only [DhcpServerInvFrame.Fld.holds]
+          simp only [hs', hvo']; rw [hl', ← hvo]; have := hinv.olen; omega
+        | dlen =>
+          dsimp only [DhcpServerInvFrame.Fld.holds]
+          simp only [hs', hvd']; rw [hdl', ← hvd]; have := hinv.dlen; omega
+        | rows =>
+          intro b hb
+          exact RowOk.mono (hinv.rows b hb) hmono
+        | offers =>
+          intro o ho
+          rw [hoff] at ho
+          exact hinv.offers o (List.mem_of_mem_filter ho)
+        | offerAddrs => exact hopair'
+        | declAddrs => exact hdpair'
+        | declTimes =>
+          intro d hd
+          rw [hdec] at hd
+          exact (hinv.declTimes d (List.mem_of_mem_filter hd)).trans hmono
+        | outsideMax =>
+          dsimp only [DhcpServerInvFrame.Fld.holds]
+          simp only [hs', hvd']; rw [hdl', ← hvd]; exact hinv.outsideMax
+        | outsideRows =>
+          dsimp only [DhcpServerInvFrame.Fld.holds]
+          rw [hdec]
+          exact le_trans List.filter_sublist.countP_le hinv.outsideRows
+        | _ => exact absurd hf (by decide)), hmono, ?step, ?sub⟩
   case sub =>
     intro o ho
     rw [hoff] at ho
