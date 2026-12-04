@@ -148,7 +148,6 @@ def n1 : NegativeEntry := ⟨nxN, 1, .nameError, soaSent, [], [], 1010, 1310⟩
 
 /-! ## Facts about the run's octets -/
 
-set_option maxRecDepth 100000
 set_option linter.unusedSimpArgs false
 
 attribute [local simp] Message.records Message.additionalRRs Message.opt? Message.rcode isTsigOrSig0 Rcode.baseLimit RRType.isQueryOnly RRClass.any Rcode.formErr Rcode.badVers Rcode.noError Rcode.nxDomain Rcode.notImp StandardQuestionOverflow RRType.axfr Opt.dnssecOk RRType.a RRType.ns RRType.cname RRType.soa RRType.mx RRType.aaaa RRType.md RRType.mf RRType.mb RRType.mg RRType.mr RRType.any RRType.mailb RRType.maila Opcode.query

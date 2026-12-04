@@ -3,6 +3,10 @@ import Dns.Facts.DoNothing
 import Dns.Facts.Liveness
 import Dns.Facts.Roles
 
+-- The big TXT record keeps its two character-strings as `List.replicate`:
+-- simp does not write out their 510 octets.
+attribute [-simp] List.reduceReplicate
+
 section
 
 namespace Dns
@@ -15,7 +19,6 @@ end RRType
 namespace RRClass
 end RRClass
 section
-set_option maxRecDepth 8192
 def sampleQuery : Message := ⟨sampleHeader, [⟨[[97]], 1, 1⟩], [], [], []⟩
 def sampleNs : RR := ⟨[[116]], 2, 1, 60, .ns [[110]]⟩
 def sampleSoa : RR := ⟨[], 6, 1, 3600, .soa [[110]] [[114]] 1 60 30 3600 90⟩
@@ -47,7 +50,6 @@ def extensionPacket (type : Nat) (data : Bytes) (target : Nat) : Bytes :=
 
 end
 section RfcExamples
-set_option maxRecDepth 8192
 
 def compressionDiagram : Bytes :=
   List.replicate 20 0 ++ [1, 70, 3, 73, 83, 73, 4, 65, 82, 80, 65, 0] ++
@@ -152,7 +154,6 @@ def dead : FailureEntry := ⟨server2.addr, some wwwQ, 1030, 1330⟩
 /-- The retransmission intervals: 7.5 s doubling to a 250 s cap. -/
 def interval (k : Nat) : Nat := min (7500 * 2 ^ k) 250000
 
-set_option maxRecDepth 100000
 set_option linter.unusedSimpArgs false
 attribute [local simp] Message.records Message.additionalRRs Message.opt? Message.rcode isTsigOrSig0 Rcode.baseLimit RRType.isQueryOnly RRClass.any Rcode.formErr Rcode.badVers Rcode.noError Rcode.nxDomain Rcode.notImp StandardQuestionOverflow RRType.axfr Opt.dnssecOk RRType.a RRType.ns RRType.cname RRType.soa RRType.mx RRType.aaaa RRType.md RRType.mf RRType.mb RRType.mg RRType.mr RRType.any RRType.mailb RRType.maila Opcode.query
 /-- An `Encodes` from its three parts with the decoded message itself. -/
@@ -1248,7 +1249,6 @@ namespace Dns.AuditWitnesses
 
 open Dns.Run Dns.Resolver Dns.Satisfiable Dns.Encode
 
-set_option maxRecDepth 100000
 set_option linter.unusedSimpArgs false
 
 attribute [local simp] Message.records Message.additionalRRs Message.opt? Message.rcode isTsigOrSig0 Rcode.baseLimit RRType.isQueryOnly RRClass.any Rcode.formErr Rcode.badVers Rcode.noError Rcode.nxDomain Rcode.notImp StandardQuestionOverflow RRType.axfr Opt.dnssecOk RRType.a RRType.ns RRType.cname RRType.soa RRType.mx RRType.aaaa RRType.md RRType.mf RRType.mb RRType.mg RRType.mr RRType.any RRType.mailb RRType.maila Opcode.query
@@ -1808,16 +1808,14 @@ theorem mod01_neg_oversized_formerr :
     obtain ⟨-, -, -, hfe, -⟩ := h.2.2.2 server other (List.replicate 600 0) rfl
     obtain ⟨r, -, -, -, -, hlen, -⟩ := hfe e he
     have hrec : recoveredOpt true (b q3) = none := recOpt_q3
-    change (List.replicate 600 (0 : UInt8)).length ≤
-      match recoveredOpt true (b q3) with | some o => max 512 o.udpPayloadSize.val | none => 512 at hlen
-    rw [hrec] at hlen
+    simp only [show s3.on = .udp from rfl, show s3.query = b q3 from rfl,
+      show responder.opq = true from rfl, hrec, List.length_replicate] at hlen
     exact absurd hlen (by decide)
   · intro h
     obtain ⟨-, -, -, hfe, -⟩ := h.2.2 Roles.server3 other (List.replicate 600 0) rfl
     obtain ⟨r, -, -, -, hlen, -⟩ := hfe (by rw [show Roles.plainResponder.opq = false from rfl,
       show Roles.t2.query = b q3 from rfl, Roles.count_q3']; decide)
-    change (List.replicate 600 (0 : UInt8)).length ≤ 512 at hlen
-    exact absurd hlen (by decide)
+    simp [Roles.t2] at hlen
 
 /-! ## MOD-02: Class-specific `rdataFormat` & `SenderRules` for PX/SRV/SVCB/HTTPS -/
 
@@ -3215,7 +3213,6 @@ namespace Dns.AuditClaudeWitnesses
 
 open Dns Dns.Run Dns.Resolver Dns.Satisfiable Dns.Encode Dns.AuditWitnesses
 
-set_option maxRecDepth 100000
 set_option linter.unusedSimpArgs false
 
 attribute [local simp] Message.records Message.additionalRRs Message.opt? Message.rcode isTsigOrSig0 Rcode.baseLimit RRType.isQueryOnly RRClass.any Rcode.formErr Rcode.badVers Rcode.noError Rcode.nxDomain Rcode.notImp StandardQuestionOverflow RRType.axfr Opt.dnssecOk RRType.a RRType.ns RRType.cname RRType.soa RRType.mx RRType.aaaa RRType.md RRType.mf RRType.mb RRType.mg RRType.mr RRType.any RRType.mailb RRType.maila Opcode.query
@@ -3547,7 +3544,6 @@ namespace Dns.BackoffWitnesses
 
 open Dns.Run Dns.Resolver Dns.Satisfiable
 
-set_option maxRecDepth 100000
 
 /-- The backoff clause of `LookupOk` and `Liveness.PrefixOk`. -/
 def BackoffClause (p : Requestor) (l : Lookup) : Prop :=
@@ -3864,7 +3860,6 @@ section
 
 namespace Dns.ResponderWitnesses
 open Dns.Run Dns.Satisfiable Dns.Roles Dns.Encode
-set_option maxRecDepth 100000
 /-- An AXFR query for the world's zone. -/
 @[simp] def qAxfr : Message := ⟨hdr 20 false 0 false false 0, [⟨exN, 252, 1⟩], [], [], []⟩
 
@@ -4371,7 +4366,6 @@ namespace Dns.SoftErrorWitnesses
 
 open Dns.Run Dns.Resolver Dns.Satisfiable
 
-set_option maxRecDepth 100000
 
 /-- The soft-error clause of `LookupOk`. -/
 def SoftErrorClause (p : Requestor) (l : Lookup) : Prop :=

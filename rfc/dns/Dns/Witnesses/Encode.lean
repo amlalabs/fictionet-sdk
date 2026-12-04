@@ -12,7 +12,6 @@ end RRType
 namespace RRClass
 end RRClass
 section
-set_option maxRecDepth 8192
 /-- RFC 1035 4.1.1, RFC 6895 2: a query with the Z bit (header bit 9) set
 breaks the sender rules, with or without AD and CD. -/
 example : ∀ z : Fin 8, 4 ≤ z.val →
@@ -38,7 +37,6 @@ example : TerminalAnswer { sigQuery with question := [⟨[[97]], 255, 1⟩] }
 
 end
 section RfcExamples
-set_option maxRecDepth 8192
 end RfcExamples
 end Dns
 
@@ -48,7 +46,6 @@ section
 
 namespace Dns.ResponderWitnesses
 open Dns.Run Dns.Satisfiable Dns.Roles Dns.Encode
-set_option maxRecDepth 100000
 /-- RFC 1034 4.3.5: NOERROR with an empty answer is neither an error nor a
 transfer that starts with the zone's SOA, and fails `AxfrAnswerOk`. -/
 theorem axfr_empty : ¬ AxfrAnswerOk qAxfr rAxfrEmpty := by

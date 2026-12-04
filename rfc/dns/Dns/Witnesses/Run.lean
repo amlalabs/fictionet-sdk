@@ -4,7 +4,6 @@ section
 
 namespace Dns.BackoffWitnesses
 open Dns.Run Dns.Resolver Dns.Satisfiable
-set_option maxRecDepth 100000
 theorem resend_at : resend.udpSendsAt server = [0, 1] := by decide +kernel
 
 /-- And no lookup with that log meets `LookupOk`. -/
@@ -66,7 +65,6 @@ namespace Dns.ResponderWitnesses
 
 open Dns.Run Dns.Satisfiable Dns.Roles Dns.Encode
 
-set_option maxRecDepth 100000
 
 /-! ## A reply to every query -/
 

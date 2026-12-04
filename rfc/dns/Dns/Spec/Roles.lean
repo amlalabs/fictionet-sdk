@@ -34,7 +34,6 @@ namespace Dns.Roles
 
 open Dns.Run Dns.Resolver Dns.Satisfiable Dns.Encode
 
-set_option maxRecDepth 100000
 set_option linter.unusedSimpArgs false
 
 attribute [local simp] Message.records Message.additionalRRs Message.opt? Message.rcode isTsigOrSig0 Rcode.baseLimit RRType.isQueryOnly RRClass.any Rcode.formErr Rcode.badVers Rcode.noError Rcode.nxDomain Rcode.notImp StandardQuestionOverflow RRType.axfr Opt.dnssecOk RRType.a RRType.ns RRType.cname RRType.soa RRType.mx RRType.aaaa RRType.md RRType.mf RRType.mb RRType.mg RRType.mr RRType.any RRType.mailb RRType.maila Opcode.query

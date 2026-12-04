@@ -18415,7 +18415,6 @@ These examples check boundary distinctions, including recognizable OPT
 errors and a later pointer to an SRV target. -/
 
 section
-set_option maxRecDepth 8192
 end
 
 /-! ## RFC examples
@@ -18427,7 +18426,6 @@ diagram. The compression table is built by decoding each preceding field.
 -/
 
 section RfcExamples
-set_option maxRecDepth 8192
 end RfcExamples
 
 /-! ## TCP framing, OPT recovery and round trips

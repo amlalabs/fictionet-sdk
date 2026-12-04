@@ -4,7 +4,6 @@ section
 
 namespace Dns.SoftErrorWitnesses
 open Dns.Run Dns.Resolver Dns.Satisfiable
-set_option maxRecDepth 100000
 #print axioms workUsed_ok
 #print axioms l5_ok
 #print axioms pastDeadline_ok

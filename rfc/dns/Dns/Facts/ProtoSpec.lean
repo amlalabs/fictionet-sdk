@@ -792,7 +792,6 @@ theorem placesBinaryLabel_eq_false_of_valid {msg : Bytes} (h : Valid msg) :
   exact placesBinaryLabel_eq_false_of_decodeWith hm
 
 section
-set_option maxRecDepth 8192
 
 def sampleHeader : Header := ⟨0, false, 0, false, false, false, false, 0, 0⟩
 /-! RFC 9471 sections 3.1 and 3.2: one referral for `w.t` with the same
@@ -819,7 +818,6 @@ theorem glue_ns_required (glue : List RR) (tc : Bool) :
 
 end
 section RfcExamples
-set_option maxRecDepth 8192
 end RfcExamples
 /-- A single-frame read is the first step of the protocol deframer
 (RFC 1035 section 4.2.2, RFC 7766 section 8). -/

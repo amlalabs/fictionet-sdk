@@ -62,8 +62,10 @@ def responderRun : ResponderRun := ⟨[s1, s2, s3, s4, s5, s6, s7, s8], [(1, str
 def requestor : Requestor :=
   { opq := true, limits := limits, configured := false, learnedPayload := none, caching := true }
 
-set_option maxRecDepth 100000
 set_option linter.unusedSimpArgs false
+-- The big TXT record keeps its two character-strings as `List.replicate`:
+-- simp does not write out their 510 octets.
+attribute [-simp] List.reduceReplicate
 attribute [local simp] Message.records Message.additionalRRs Message.opt? Message.rcode isTsigOrSig0 Rcode.baseLimit RRType.isQueryOnly RRClass.any Rcode.formErr Rcode.badVers Rcode.noError Rcode.nxDomain Rcode.notImp StandardQuestionOverflow RRType.axfr Opt.dnssecOk RRType.a RRType.ns RRType.cname RRType.soa RRType.mx RRType.aaaa RRType.md RRType.mf RRType.mb RRType.mg RRType.mr RRType.any RRType.mailb RRType.maila Opcode.query
 /-- The TSIG/SIG(0)-last rule holds when no entry before the last is one. -/
 theorem tail_of_dropLast {α : Type} (l : List α) (p : α → Bool)
@@ -569,18 +571,18 @@ theorem recursion_r4 : RecursionResponseRules false false q4 r4 := by
   unfold RecursionResponseRules; decide
 
 theorem zoneAnswer_full5 : ZoneAnswerComplete zone 1 configured q5 full5 :=
-  zoneAnswer_of_no_cname rfl (by decide) (by decide) (by decide) (by decide)
+  zoneAnswer_of_no_cname rfl (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 theorem wildcard_full5 : ZoneWildcardRules zone 1 configured q5 full5 :=
-  wildcard_of rfl (by decide) (by decide) (by decide) (by decide)
+  wildcard_of rfl (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
-theorem negSoa_full5 : NegativeSoaTtl zone configured q5 full5 := negSoa_of_not (by decide)
-  (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) (by decide) c))
+theorem negSoa_full5 : NegativeSoaTtl zone configured q5 full5 := negSoa_of_not (by decide +kernel)
+  (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide +kernel) (by decide +kernel) c))
 
 theorem aaOnly_full5 : AaOnlyForServedZones [(zone, 1)] full5 := aaOnly_of (by decide) (by decide)
 
 theorem complete_full5 : AnswerRRSetsComplete configured q5 full5 := by
-  unfold AnswerRRSetsComplete; decide
+  unfold AnswerRRSetsComplete; decide +kernel
 
 theorem additional_full5 : AdditionalAddresses configured full5 := additional_of (by decide)
 
@@ -588,18 +590,18 @@ theorem recursion_full5 : RecursionResponseRules false false q5 full5 := by
   unfold RecursionResponseRules; decide
 
 theorem zoneAnswer_r6 : ZoneAnswerComplete zone 1 configured q6 r6 :=
-  zoneAnswer_of_no_cname rfl (by decide) (by decide) (by decide) (by decide)
+  zoneAnswer_of_no_cname rfl (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 theorem wildcard_r6 : ZoneWildcardRules zone 1 configured q6 r6 :=
-  wildcard_of rfl (by decide) (by decide) (by decide) (by decide)
+  wildcard_of rfl (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
-theorem negSoa_r6 : NegativeSoaTtl zone configured q6 r6 := negSoa_of_not (by decide)
-  (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide) (by decide) c))
+theorem negSoa_r6 : NegativeSoaTtl zone configured q6 r6 := negSoa_of_not (by decide +kernel)
+  (fun c => Or.inl (terminal_of rfl (List.mem_cons_self ..) rfl rfl rfl (by decide +kernel) (by decide +kernel) c))
 
 theorem aaOnly_r6 : AaOnlyForServedZones [(zone, 1)] r6 := aaOnly_of (by decide) (by decide)
 
 theorem complete_r6 : AnswerRRSetsComplete configured q6 r6 := by
-  unfold AnswerRRSetsComplete; decide
+  unfold AnswerRRSetsComplete; decide +kernel
 
 theorem additional_r6 : AdditionalAddresses configured r6 := additional_of (by decide)
 

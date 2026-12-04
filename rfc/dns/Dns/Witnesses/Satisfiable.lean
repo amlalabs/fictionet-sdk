@@ -4,7 +4,6 @@ section
 
 namespace Dns.Satisfiable
 open Dns.Encode Dns.Run Dns.Resolver
-set_option maxRecDepth 100000
 set_option linter.unusedSimpArgs false
 attribute [local simp] Message.records Message.additionalRRs Message.opt? Message.rcode isTsigOrSig0 Rcode.baseLimit RRType.isQueryOnly RRClass.any Rcode.formErr Rcode.badVers Rcode.noError Rcode.nxDomain Rcode.notImp StandardQuestionOverflow RRType.axfr Opt.dnssecOk RRType.a RRType.ns RRType.cname RRType.soa RRType.mx RRType.aaaa RRType.md RRType.mf RRType.mb RRType.mg RRType.mr RRType.any RRType.mailb RRType.maila Opcode.query
 theorem decT_r1 : decodeWith true (b r1) = .ok r1 := of_okIs (by decide +kernel)
@@ -66,7 +65,6 @@ section
 
 namespace Dns.ResponderWitnesses
 open Dns.Run Dns.Satisfiable Dns.Roles Dns.Encode
-set_option maxRecDepth 100000
 /-- RFC 8906 1 and RFC 1034 4.3.5: dropping an AXFR query that came over UDP
 fails `ServedOk`; it is answered, with an error. -/
 theorem silent_axfr_udp :

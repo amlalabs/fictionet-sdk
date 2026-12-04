@@ -4,7 +4,6 @@ section
 
 namespace Dns.ResponderWitnesses
 open Dns.Run Dns.Satisfiable Dns.Roles Dns.Encode
-set_option maxRecDepth 100000
 /-- RFC 6891 6.2.3 and 6.2.4, RFC 1035 4.1.1: a 1300-octet UDP reply from the
 capped server fails `ServedOk`, though the query offered 4096 octets. -/
 theorem capped_oversized :
@@ -18,7 +17,7 @@ theorem capped_oversized :
   rw [show ({ f2 with reply := some (server, fwdOut, List.replicate 1300 0) } : Served).on = .udp
     from rfl, capped_limit] at htr
   obtain ⟨-, -, -, -, -, hfits, -⟩ := htr
-  exact absurd hfits (by decide)
+  exact absurd hfits (by decide +kernel)
 
 /-- RFC 4034 5: a DS RR at the zone's own origin (the child side of the
 delegation above it) fails `ZoneStructure`. -/

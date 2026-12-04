@@ -2,6 +2,10 @@ import Dns.Witnesses.Fixtures
 import TcpProtoSpec
 import TimersSpec.TickRate
 
+-- The big TXT record keeps its two character-strings as `List.replicate`:
+-- simp does not write out their 510 octets.
+attribute [-simp] List.reduceReplicate
+
 set_option linter.unusedSimpArgs false
 
 section
@@ -16,7 +20,6 @@ end RRType
 namespace RRClass
 end RRClass
 section
-set_option maxRecDepth 8192
 /-- Octet 3 of the header is RA, Z, AD, CD and RCODE from the most
 significant bit (RFC 2535 6.1): 0x20 is AD, 0x10 is CD, 0x40 is Z. -/
 example : (decodeHeader [0, 0, 1, 0x20]).ad = true ∧ (decodeHeader [0, 0, 1, 0x20]).zBit = false ∧
@@ -381,7 +384,6 @@ example : Name.literalSpelling [1, 65, 0] 0 [[97]] = false := by decide +kernel
 
 end
 section RfcExamples
-set_option maxRecDepth 8192
 /-- RFC 1035 section 4.1.4: F.ISI.ARPA, FOO.F.ISI.ARPA, ARPA and root. -/
 example : (match (do
     let (a, ae, ta) ← decodeName compressionDiagram [] 93 20
@@ -474,9 +476,9 @@ example : Valid abcQuery ∧ ForwarderNoBinaryLabels (fun b => b = abcQuery) := 
   · have decodes : (match decode abcQuery with
         | .ok _ => true
         | .error _ => false) = true := by decide +kernel
-    split at decodes
-    · exact ⟨_, by assumption⟩
-    · cases decodes
+    cases hd : decode abcQuery with
+    | ok m => exact ⟨m, hd⟩
+    | error e => simp [hd] at decodes
   · intro b passed
     subst passed
     decide +kernel
@@ -605,7 +607,6 @@ section
 
 namespace Dns.Satisfiable
 open Dns.Encode Dns.Run Dns.Resolver
-set_option maxRecDepth 100000
 set_option linter.unusedSimpArgs false
 attribute [local simp] Message.records Message.additionalRRs Message.opt? Message.rcode isTsigOrSig0 Rcode.baseLimit RRType.isQueryOnly RRClass.any Rcode.formErr Rcode.badVers Rcode.noError Rcode.nxDomain Rcode.notImp StandardQuestionOverflow RRType.axfr Opt.dnssecOk RRType.a RRType.ns RRType.cname RRType.soa RRType.mx RRType.aaaa RRType.md RRType.mf RRType.mb RRType.mg RRType.mr RRType.any RRType.mailb RRType.maila Opcode.query
 theorem fromZone {r : Message} {qn : Question}
@@ -622,7 +623,6 @@ section
 
 namespace Dns.AuditWitnesses
 open Dns.Run Dns.Resolver Dns.Satisfiable Dns.Encode
-set_option maxRecDepth 100000
 set_option linter.unusedSimpArgs false
 attribute [local simp] Message.records Message.additionalRRs Message.opt? Message.rcode isTsigOrSig0 Rcode.baseLimit RRType.isQueryOnly RRClass.any Rcode.formErr Rcode.badVers Rcode.noError Rcode.nxDomain Rcode.notImp StandardQuestionOverflow RRType.axfr Opt.dnssecOk RRType.a RRType.ns RRType.cname RRType.soa RRType.mx RRType.aaaa RRType.md RRType.mf RRType.mb RRType.mg RRType.mr RRType.any RRType.mailb RRType.maila Opcode.query
 /-! ### A later DNAME overflow gives the chain's RCODE
@@ -643,7 +643,6 @@ section
 
 namespace Dns.ResponderWitnesses
 open Dns.Run Dns.Satisfiable Dns.Roles Dns.Encode
-set_option maxRecDepth 100000
 /-- The capped server answers the forwarder's query with a reply within 1232
 octets: `ServedOk` holds. -/
 theorem capped_served : ServedOk capped f2 := by
