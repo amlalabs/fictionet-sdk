@@ -23,6 +23,10 @@ import TcpLayer.Lemmas.Data.Runs.RunsInvDropLen
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Data.Runs.Mem.ArriveHoldEarlyBytesSpec.Count
+import TcpLayer.Lemmas.Data.Runs.Mem.ArriveHoldEarlyBytesSpec.Empty
+import TcpLayer.Lemmas.Data.Runs.Mem.ArriveHoldEarlyBytesSpec.Evict
+import TcpLayer.Lemmas.Data.Runs.Mem.ArriveHoldEarlyBytesSpec.Finish
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -103,6 +107,13 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
     rw [hlimv, hroomVal, hrmv]
     exact (Nat.min_le_left _ _).trans (Nat.min_le_right _ _)
   rw [hoff, bind_ok, hwin, bind_ok, hrm, bind_ok, hroom, bind_ok, hfin, bind_ok, hlim, bind_ok]
+  have limitFin : c.recv.next.val ≤ c.recv_cold.early_fin.val →
+      lim.val ≤ c.recv_cold.early_fin.val - c.recv.next.val := by
+    intro kept
+    have capVal : finCap.val = c.recv_cold.early_fin.val - c.recv.next.val := by
+      rw [hfinCapV, ite_eq_left_of_eq_true _ _ (eq_true kept)]
+    rw [hlimv, ← capVal]
+    exact Nat.min_le_right _ _
   by_cases hge : offset >= lim
   · simp only [hge, ↓reduceIte]
     refine ⟨{ c with incarnation.ack_owed := true }, rfl, rfl, Or.inl rfl,
@@ -111,254 +122,63 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
     dsimp only at hp ⊢; rw [ite_eq_left_of_eq_true _ _ (eq_true hp)]
   · have hlt : offset.val < lim.val := by have : ¬ lim.val ≤ offset.val := hge; omega
     simp only [hge, ↓reduceIte, lift, bind_ok]
-    obtain ⟨i1, hi1, hi1v, -⟩ := ok_of_spec (UScalar.sub_spec (x := lim) (y := offset) (by omega))
+    obtain ⟨i1, hi1, hi1v, -⟩ := ok_of_spec (UScalar.sub_spec (x := lim) (y := offset) (Nat.le_of_lt hlt))
     obtain ⟨cnt, hcnt, hcntv⟩ := min64_spec (UScalar.cast .U64 text) i1
-    have htext64 : (UScalar.cast .U64 text).val = text.val := cast_usize_u64 text
-    have countWindow : cnt.val ≤ min text.val (c.recv.edge.val - position.val) := by
-      rw [hcntv, htext64, hi1v, hoffv]
-      exact Nat.le_min.mpr ⟨Nat.min_le_left _ _, (Nat.min_le_right _ _).trans (by omega)⟩
-    have countFin : c.recv.next.val ≤ c.recv_cold.early_fin.val →
-        position.val + cnt.val ≤ c.recv_cold.early_fin.val := by
-      intro hk
-      rw [ite_eq_left_of_eq_true _ _ (eq_true hk)] at hfinCapV
-      have hl2 : lim.val ≤ finCap.val := by rw [hlimv]; exact Nat.min_le_right _ _
-      have hc2 : cnt.val ≤ i1.val := by rw [hcntv]; exact Nat.min_le_right _ _
-      omega
-    have hnb : Usize.numBits = UScalarTy.Usize.numBits := by simp [Usize.numBits, UScalarTy.numBits]
-    have hcnt_us : cnt.val ≤ Usize.max := by have := text.hBounds; rw [Usize.max_def, hnb]; omega
-    have hcnt_cast : (UScalar.cast .Usize cnt).val = cnt.val := cast_u64_usize cnt hcnt_us
-    have hoff_cast : (UScalar.cast .Usize offset).val = offset.val := cast_u64_usize offset (by have := hwf_buf.1; omega)
-    have hbytes_le : bytes.length ≤ Usize.max := by
-      have := (Slice.len bytes).hBounds; rw [Slice.len_val] at this; rw [Usize.max_def, hnb]; omega
-    obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.add_spec (x := position) (y := cnt) (by rw [u64_max_eq]; omega))
-    obtain ⟨i4, hi4, hi4v⟩ := ok_of_spec (UScalar.add_spec (x := at_) (y := UScalar.cast .Usize cnt) (by rw [usize_max_eq]; omega))
+    have count := arrive_hold_early_bytes_spec_count c (lwB.view c.recv_buffer.storage).length
+      at_ text bytes position offset lim cnt hoffv hlt limitWindow limitRoom limitFin
+      (by rw [hcntv, cast_usize_u64 text, hi1v]) hseg hpos_ge (by rw [← hhi_eq]; exact hhi_u64)
+      hwf_buf.1
+    obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec
+      (UScalar.add_spec (x := position) (y := cnt) (by rw [u64_max_eq]; have := count.end_u64; omega))
+    obtain ⟨i4, hi4, hi4v⟩ := ok_of_spec (UScalar.add_spec (x := at_) (y := UScalar.cast .Usize cnt)
+      (by rw [usize_max_eq, count.count_usize]; have := count.at_usize; omega))
+    have stopVal : i4.val = at_.val + cnt.val := by rw [hi4v, count.count_usize]
     obtain ⟨s, hs, hsv, hsl⟩ := ok_of_spec
       (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
-        { start := at_, «end» := i4 } bytes (by change at_.val ≤ i4.val; omega) (by dsimp only; omega))
+        { start := at_, «end» := i4 } bytes (by change at_.val ≤ i4.val; rw [stopVal]; exact Nat.le_add_right _ _)
+        (by dsimp only; rw [stopVal]; exact count.bytes_fit))
     dsimp only at hsv hsl
+    obtain ⟨sliceLen, sliceRead⟩ :=
+      arrive_hold_early_bytes_spec_slice bytes s at_ i4 cnt.val stopVal count.bytes_fit hsv hsl
+    have stopHigh : i2.val ≤ hi := by rw [hi2v, hhi_eq]; exact count.edge
     simp only [hi1, hcnt, lift, bind_ok]
-    have hs_get : ∀ j, j < cnt.val → s.val.getD j 0#u8 = bytes.val.getD (at_.val + j) 0#u8 := by
-      intro j hj
-      have hj_s : j < s.val.length := by show j < s.length; omega
-      have hj_b : at_.val + j < bytes.val.length := by show at_.val + j < bytes.length; omega
-      rw [List.getD_eq_getElem _ _ hj_s, List.getD_eq_getElem _ _ hj_b]
-      have hg : s.val[j]? = bytes.val[at_.val + j]? := by
-        rw [hsv]; simp only [List.slice, List.getElem?_take_of_lt (by omega : j < i4.val - at_.val), List.getElem?_drop]
-      rw [List.getElem?_eq_getElem hj_s, List.getElem?_eq_getElem hj_b] at hg
-      exact Option.some.inj hg
     by_cases hz : c.early.len = 0#usize
-    · simp only [hz, ↓reduceIte]
-      have hb0_nil : boardOf (lwE.view c.early.rows) c.early.len = [] := by rw [hz]; exact boardOf_zero
-      obtain ⟨o, r, hadd, hinv_r, hcap_r, hnone, hsome⟩ :=
-        runs_add_at_mem_spec lwE c.early position i2 lo hi hinv_early hlo (by omega)
-      obtain ⟨o', r', hadd', -, -, hidx_r, -⟩ :=
-        runs_add_at_idx_spec lwE c.early position i2 lo hi hinv_early hlo (by omega)
-      rw [hadd'] at hadd; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hadd)
-      simp only [hi2, hadd', bind_ok, uncurry_apply_pair]
-      cases o' with
-      | none =>
-        refine ⟨{ c with incarnation.ack_owed := true, early := r' }, rfl, rfl, Or.inl rfl,
-          (fun held hm => by simp [boardOf, hz] at hm),
-          hwf_buf, rfl, rfl, rfl, rfl, hinv_r, hcap_r,
-          fun p hp => Or.inl (by dsimp only at hp; rwa [hnone rfl, hz] at hp), fun p hp => ?_⟩
-        dsimp only at hp ⊢; rw [hnone rfl, hz] at hp; rw [ite_eq_left_of_eq_true _ _ (eq_true hp)]
-      | some idx =>
-        have hidx_len : idx.val < (lwE.view r'.rows).length := Nat.lt_of_lt_of_le (hidx_r idx rfl) hinv_r.len_le
-        obtain ⟨run, hrun, -⟩ := ok_of_spec (Slice.index_usize_spec (lwE.view r'.rows) idx hidx_len)
-        set c0 := { c with
-          incarnation.ack_owed := true
-          early := r'
-          incarnation.recv_cold := { c.recv_cold with early_last := idx } }
-        obtain ⟨c1, hc1, hc1eq⟩ := arrive_record_sack_recent_spec bR bM eR eM c0 run.start run.«end»
-        have hc1_buf : c1.recv_buffer = c.recv_buffer := by rw [hc1eq]
-        obtain ⟨r1, hr1, hr1_wf, hr1_cap, hr1_st, hr1_len, hr1_rb, -, hwr1, -⟩ :=
-          ringByteAt_write_at_spec lwB c1.recv_buffer (UScalar.cast .Usize offset) s
-            (by rw [hc1_buf]; exact hwf_buf) (by rw [hc1_buf]; omega)
-        set c2 := { c1 with recv_buffer := r1 }
-        obtain ⟨c', hc', hc'eq, -⟩ := refresh_cold_mask_spec bR bM eR eM c2
-        dsimp only [c2] at hc'
-        dsimp only [c0] at hc1
-        simp only [lwE.as_ref, hrun, hc1, hi4, lift, Slice.index_SliceIndexRangeUsizeSliceInst, hs, hr1, hc', bind_ok]
-        have hmem_r := hsome idx rfl
-        have hc1_early : c1.early = r' := by rw [hc1eq]
-        refine ⟨c', rfl, by rw [hc'eq]; dsimp only [c2]; rw [hc1eq],
-          Or.inl (by rw [hc'eq]; change c1.recv_cold.early_fin = _; rw [hc1eq]),
-          (fun held hm => by simp [boardOf, hz] at hm),
-          by rw [hc'eq]; exact hr1_wf, by rw [hc'eq]; rw [hr1_cap, hc1_buf],
-          by rw [hc'eq]; rw [hr1_st, hc1_buf], by rw [hc'eq]; rw [hr1_len, hc1_buf],
-          by rw [hc'eq]; rw [hr1_rb, hc1_buf],
-          by rw [hc'eq]; dsimp only [c2]; rw [hc1_early]; exact hinv_r,
-          by rw [hc'eq]; dsimp only [c2]; rw [hc1_early]; exact hcap_r, ?_, ?_⟩
-        · intro p hp
-          rw [hc'eq] at hp; dsimp only [c2] at hp; rw [hc1_early] at hp
-          rw [hmem_r p, hi2v, hz] at hp
-          exact hp.imp_right (fun h => ⟨h.1, by omega, fun hk => by have := countFin hk; omega⟩)
-        · intro p hp
-          rw [hc'eq] at hp ⊢; dsimp only [c2] at hp ⊢; rw [hc1_early] at hp
-          rw [hmem_r p, hb0_nil] at hp
-          rcases hp with hnil | ⟨hp1, hp2⟩
-          · exact False.elim (inBoard_nil p hnil)
-          · have hnot0 : ¬ inBoard (boardOf (lwE.view c.early.rows) 0#usize) p := by
-              rw [boardOf_zero]; exact inBoard_nil p
-            rw [ite_eq_right_of_eq_false _ _ (eq_false hnot0)]
-            have hidx : c.recv_buffer.len.val + (p - c.recv.next.val) =
-                c1.recv_buffer.len.val + (UScalar.cast .Usize offset).val + (p - position.val) := by
-              rw [hc1_buf]; omega
-            rw [hidx, hwr1 (p - position.val) (by omega), hs_get (p - position.val) (by omega)]
-    · simp only [hz, ↓reduceIte]
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true hz)]
+      exact arrive_hold_early_bytes_spec_empty lwB lwE c at_ text bytes position lo hi offset cnt i2 i4 s
+        count hpos_ge hwf_buf hinv_early hlo hhi_eq hi2 hi2v hi4 hs sliceLen sliceRead hz
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false hz)]
       have hlen_pos : 0 < c.early.len.val := by
         have h0v : (0#usize).val = 0 := rfl
         by_contra h0; apply hz; apply UScalar.eq_of_val_eq; omega
-      obtain ⟨c1, hc1, hc1eq, hwf1, hcap1, hst1, hlen1, hrb1, -, hbytes1⟩ :=
+      obtain ⟨c1, hc1, hc1eq, -⟩ :=
         arrive_write_uncovered_bytes_spec lwB lwE { c with incarnation.ack_owed := true } position s lo hi
           hwf_buf hinv_early hpos_ge
-            (by
-              change (position.val - c.recv.next.val) + s.length ≤
-                (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val
-              omega)
-            (by omega)
+          (by
+            change (position.val - c.recv.next.val) + s.length ≤
+              (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val
+            rw [sliceLen, ← count.offset_val]
+            exact count.room)
+          (by rw [sliceLen]; exact count.end_u64)
       have hc1_early : c1.early = c.early := by rw [hc1eq]
+      have hinv_c1 : RunsInv lwE c1.early lo hi := by rw [hc1_early]; exact hinv_early
       obtain ⟨o, r, hadd, hinv_r, hcap_r, hnone, hsome⟩ :=
-        runs_add_at_mem_spec lwE c1.early position i2 lo hi
-          (by rw [hc1_early]; exact hinv_early) hlo (by omega)
+        runs_add_at_mem_spec lwE c1.early position i2 lo hi hinv_c1 hlo stopHigh
       obtain ⟨o', r', hadd', -, -, hidx_r, hnone_len⟩ :=
-        runs_add_at_idx_spec lwE c1.early position i2 lo hi
-          (by rw [hc1_early]; exact hinv_early) hlo (by omega)
+        runs_add_at_idx_spec lwE c1.early position i2 lo hi hinv_c1 hlo stopHigh
       rw [hadd'] at hadd; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hadd)
-      have hfin_evict : ∀ (base : conn.Conn B E) (r1 : assemble.Runs E) (added : Option Usize),
-          base = { c1 with early := base.early, incarnation.recv_cold := base.recv_cold } →
-          base.recv_cold = { c1.recv_cold with early_fin := base.recv_cold.early_fin } →
-          (base.recv_cold.early_fin = c.recv_cold.early_fin ∨ base.recv_cold.early_fin = seq.FAR) →
-          RunsInv lwE r1 lo hi →
-          (lwE.view r1.rows).length = (lwE.view c.early.rows).length →
-          (∀ idx, added = some idx → idx.val < r1.len.val) →
-          (∀ p, inBoard (boardOf (lwE.view r1.rows) r1.len) p →
-            inBoard (boardOf (lwE.view c.early.rows) c.early.len) p ∨
-              (position.val ≤ p ∧ p < position.val + cnt.val)) →
-          (∀ held ∈ boardOf (lwE.view c.early.rows) c.early.len, held.2 = c.recv_cold.early_fin.val →
-            base.recv_cold.early_fin ≠ seq.FAR → ∀ p, held.1 ≤ p → p < held.2 →
-              inBoard (boardOf (lwE.view r1.rows) r1.len) p) →
-          ∃ c',
-            (match added with
-             | none => ok { base with early := r1 }
-             | some idx => do
-               let s1 ← eR.as_ref r1.rows
-               let run ← Slice.index_usize s1 idx
-               let self1 ← arrive.Conn.record_sack_recent bR bM eR eM
-                 { base with early := r1, incarnation.recv_cold := { base.recv_cold with early_last := idx } }
-                 run.start run.«end»
-               conn.Conn.refresh_cold_mask bR bM eR eM self1) = ok c' ∧
-            c' = { c with
-              incarnation.ack_owed := true, incarnation.cold_mask := c'.cold_mask,
-              incarnation.recv_cold := { c.recv_cold with
-                early_last := c'.recv_cold.early_last
-                sack_recent := c'.recv_cold.sack_recent
-                sack_recent_len := c'.recv_cold.sack_recent_len
-                early_fin := c'.recv_cold.early_fin },
-              recv_buffer := c'.recv_buffer, early := c'.early } ∧
-            (c'.recv_cold.early_fin = c.recv_cold.early_fin ∨ c'.recv_cold.early_fin = seq.FAR) ∧
-            (∀ held ∈ boardOf (lwE.view c.early.rows) c.early.len, held.2 = c.recv_cold.early_fin.val →
-              c'.recv_cold.early_fin ≠ seq.FAR → ∀ p, held.1 ≤ p → p < held.2 →
-                inBoard (boardOf (lwE.view c'.early.rows) c'.early.len) p) ∧
-            RingWf lwB c'.recv_buffer ∧
-            (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
-            c'.recv_buffer.start = c.recv_buffer.start ∧
-            c'.recv_buffer.len = c.recv_buffer.len ∧
-            ringBytes lwB c'.recv_buffer = ringBytes lwB c.recv_buffer ∧
-            RunsInv lwE c'.early lo hi ∧
-            (lwE.view c'.early.rows).length = (lwE.view c.early.rows).length ∧
-            (let b0 := boardOf (lwE.view c.early.rows) c.early.len
-             let b1 := boardOf (lwE.view c'.early.rows) c'.early.len
-             let cnt := min text.val (c.recv.edge.val - position.val)
-             (∀ p, inBoard b1 p → inBoard b0 p ∨ (position.val ≤ p ∧ p < position.val + cnt ∧
-         (c.recv.next.val ≤ c.recv_cold.early_fin.val → p < c.recv_cold.early_fin.val))) ∧
-             (∀ p, inBoard b1 p →
-               let k := c.recv_buffer.len.val + (p - c.recv.next.val)
-               ringByteAt lwB c'.recv_buffer k =
-                 if inBoard b0 p then ringByteAt lwB c.recv_buffer k
-                 else UInt8.ofNat (bytes.val.getD (at_.val + (p - position.val)) 0#u8).val)) := by
-        intro base r1 added hbase hcold marker hinv_r1 hcap_r1 hidx_r1 hsub_r1 hback_r1
-        have hbuf : base.recv_buffer = c1.recv_buffer := by rw [hbase]
-        have hsub_window (p : Nat) (hp : inBoard (boardOf (lwE.view r1.rows) r1.len) p) :
-            inBoard (boardOf (lwE.view c.early.rows) c.early.len) p ∨
-              (position.val ≤ p ∧ p < position.val + min text.val (c.recv.edge.val - position.val) ∧
-              (c.recv.next.val ≤ c.recv_cold.early_fin.val → p < c.recv_cold.early_fin.val)) :=
-          (hsub_r1 p hp).imp_right (fun h => ⟨h.1, by omega, fun hk => by have := countFin hk; omega⟩)
-        have hbytes_r1 : ∀ p, inBoard (boardOf (lwE.view r1.rows) r1.len) p →
-            let k := c.recv_buffer.len.val + (p - c.recv.next.val)
-            ringByteAt lwB c1.recv_buffer k =
-              if inBoard (boardOf (lwE.view c.early.rows) c.early.len) p
-              then ringByteAt lwB c.recv_buffer k
-              else UInt8.ofNat (bytes.val.getD (at_.val + (p - position.val)) 0#u8).val := by
-          intro p hp
-          have hp_w := hinv_r1.within
-          rcases hp with ⟨run0, hrun0, h1, h2⟩
-          have hb_r := hp_w run0 hrun0
-          have hk_lt : p - c.recv.next.val < (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by omega
-          have hby := hbytes1 (p - c.recv.next.val) hk_lt
-          dsimp only at hby
-          have hp_eq : c.recv.next.val + (p - c.recv.next.val) = p := by omega
-          rw [hp_eq] at hby
-          dsimp only
-          rw [hby]
-          by_cases hin0 : inBoard (boardOf (lwE.view c.early.rows) c.early.len) p
-          · have hf0 : ¬ (position.val ≤ p ∧ p < position.val + s.length ∧
-                ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) p) :=
-              fun h => h.2.2 hin0
-            rw [ite_eq_left_of_eq_true _ _ (eq_true hin0), ite_eq_right_of_eq_false _ _ (eq_false hf0)]
-          · rcases hsub_r1 p ⟨run0, hrun0, h1, h2⟩ with h0 | ⟨hp1, hp2⟩
-            · exact absurd h0 hin0
-            · have hcond : position.val ≤ p ∧ p < position.val + s.length ∧
-                  ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) p :=
-                ⟨hp1, by omega, hin0⟩
-              rw [ite_eq_right_of_eq_false _ _ (eq_false hin0), ite_eq_left_of_eq_true _ _ (eq_true hcond)]
-              rw [hs_get (p - position.val) (by omega)]
-        cases added with
-        | none =>
-          refine ⟨{ base with early := r1 }, rfl, ?_, marker, hback_r1, ?_, ?_, ?_, ?_, ?_,
-            hinv_r1, hcap_r1, hsub_window, ?_⟩
-          · rw [hbase, hcold, hc1eq]
-          · rw [hbuf]; exact hwf1
-          · rw [hbuf]; exact hcap1
-          · rw [hbuf]; exact hst1
-          · rw [hbuf]; exact hlen1
-          · rw [hbuf]; exact hrb1
-          · intro p hp
-            change ringByteAt lwB base.recv_buffer _ = _
-            rw [hbuf]
-            exact hbytes_r1 p hp
-        | some idx =>
-          have hidx_len : idx.val < (lwE.view r1.rows).length := Nat.lt_of_lt_of_le (hidx_r1 idx rfl) hinv_r1.len_le
-          obtain ⟨run, hrun, -⟩ := ok_of_spec (Slice.index_usize_spec (lwE.view r1.rows) idx hidx_len)
-          set c2 := { base with
-            early := r1
-            incarnation.recv_cold := { base.recv_cold with early_last := idx } }
-          obtain ⟨c3, hc3, hc3eq⟩ := arrive_record_sack_recent_spec bR bM eR eM c2 run.start run.«end»
-          obtain ⟨c', hc', hc'eq, -⟩ := refresh_cold_mask_spec bR bM eR eM c3
-          dsimp only [c2] at hc3
-          simp only [lwE.as_ref, hrun, hc3, hc', bind_ok]
-          refine ⟨c', rfl, by
-              rw [hc'eq, hc3eq]
-              dsimp only [c2]
-              rw [hbase, hcold, hc1eq],
-            by rw [hc'eq, hc3eq]; exact marker, by rw [hc'eq, hc3eq]; exact hback_r1,
-            by rw [hc'eq, hc3eq]; dsimp only [c2]; rw [hbuf]; exact hwf1, by rw [hc'eq, hc3eq]; dsimp only [c2]; rw [hbuf]; exact hcap1,
-            by rw [hc'eq, hc3eq]; dsimp only [c2]; rw [hbuf]; exact hst1, by rw [hc'eq, hc3eq]; dsimp only [c2]; rw [hbuf]; exact hlen1,
-            by rw [hc'eq, hc3eq]; dsimp only [c2]; rw [hbuf]; exact hrb1, by rw [hc'eq, hc3eq]; exact hinv_r1,
-            by rw [hc'eq, hc3eq]; exact hcap_r1, ?_, ?_⟩
-          · intro p hp; rw [hc'eq, hc3eq] at hp; exact hsub_window p hp
-          · intro p hp; rw [hc'eq, hc3eq] at hp ⊢; dsimp only [c2]; rw [hbuf]; exact hbytes_r1 p hp
+      have finish := arrive_hold_early_bytes_spec_finish lwB lwE c c1 at_ text bytes position lo hi
+        offset cnt s count hpos_ge hlo_ge hwin_le_rm hwf_buf hinv_early hhi_eq sliceLen sliceRead hc1
       simp only [hi4, Slice.index_SliceIndexRangeUsizeSliceInst, hs, hc1, hi2, hadd',
         bind_ok, uncurry_apply_pair]
       cases o' with
       | some idx =>
         simp only [bind_ok, uncurry_apply_pair]
-        refine hfin_evict c1 r' (some idx) rfl (by cases c1; rfl)
+        refine finish c1 r' (some idx) rfl (by cases c1; rfl)
           (Or.inl (by rw [hc1eq])) hinv_r (by rw [hcap_r, hc1_early]) hidx_r ?_ ?_
         · intro p hp
           have hm := (hsome idx rfl p).mp hp
           rw [hc1_early, hi2v] at hm
-          exact hm.imp_right (fun h => ⟨h.1, by omega⟩)
+          exact hm
         · intro held hm _ _ p h1 h2
           exact (hsome idx rfl p).mpr (Or.inl (by rw [hc1_early]; exact ⟨held, hm, h1, h2⟩))
       | none =>
@@ -384,72 +204,35 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
         change i4_sub.val + 1 = r'.len.val at hi4_v
         have hinv_drop : RunsInv lwE { r' with len := i4_sub } lo hi :=
           runsInv_drop_len lwE r' i4_sub lo hi hinv_r (by omega)
-        have hsub_drop : ∀ p, inBoard (boardOf (lwE.view r'.rows) i4_sub) p →
-            inBoard (boardOf (lwE.view c.early.rows) c.early.len) p := by
-          rintro p ⟨run0, hrun0, h1, h2⟩
-          rw [← hc1_early, ← hnone rfl]
-          refine ⟨run0, ?_, h1, h2⟩
-          simp only [boardOf, List.mem_map] at hrun0 ⊢
-          rcases hrun0 with ⟨x, hx, rfl⟩
-          refine ⟨x, ?_, rfl⟩
-          rw [List.mem_iff_getElem] at hx ⊢
-          rcases hx with ⟨j, hj, rfl⟩
-          simp only [List.length_take] at hj
-          refine ⟨j, by simp only [List.length_take]; omega, ?_⟩
-          simp only [List.getElem_take]
+        obtain ⟨hsub_drop, hback_last⟩ := arrive_hold_early_bytes_spec_evicted lwE c c1 r' removed i4_sub
+          hc1_early (hnone rfl) hinv_r.len_le hi4_v hremoved (by rw [hc1eq])
         -- The FIN's backing run is not the evicted one while the FIN stays kept.
         have hback_drop : ∀ held ∈ boardOf (lwE.view c.early.rows) c.early.len,
             held.2 = c.recv_cold.early_fin.val → ev.recv_cold.early_fin ≠ seq.FAR →
-            held ∈ boardOf (lwE.view r'.rows) i4_sub := by
-          intro held hm hend hne
-          rw [← hc1_early, ← hnone rfl] at hm
-          simp only [boardOf, List.mem_map] at hm ⊢
-          obtain ⟨x, hx, rfl⟩ := hm
-          refine ⟨x, ?_, rfl⟩
-          rw [List.mem_iff_getElem] at hx ⊢
-          obtain ⟨j, hj, rfl⟩ := hx
-          simp only [List.length_take] at hj
-          by_cases hjl : j = i4_sub.val
-          · exfalso
-            apply hne
-            obtain ⟨rem, hrem, hremv⟩ := ok_of_spec (Slice.index_usize_spec (lwE.view r'.rows) i4_sub
-              (by have := hinv_r.len_le; omega))
-            rw [hremoved] at hrem
-            obtain rfl := ok_inj hrem
-            have hfe : removed.«end» = c1.recv_cold.early_fin := by
-              apply UScalar.eq_of_val_eq
-              rw [hremv]
-              simp only [List.getElem_take] at hend
-              have hc1fin : c1.recv_cold.early_fin = c.recv_cold.early_fin := by rw [hc1eq]
-              rw [hc1fin, ← hend]
-              simp only [hjl]
-            rw [hev_eq]
-            simp only [hfe, ↓reduceIte]
-          · exact ⟨j, by simp only [List.length_take]; omega, by simp only [List.getElem_take]⟩
+            held ∈ boardOf (lwE.view r'.rows) i4_sub := fun held hm hend hne =>
+          hback_last held hm hend (fun same => hne (by rw [hev_eq]; simp only [same, ↓reduceIte]))
         obtain ⟨added1, r2, hadd2, hinv_r2, hcap_r2, hnone2, hsome2⟩ :=
-          runs_add_at_mem_spec lwE { r' with len := i4_sub } position i2 lo hi hinv_drop
-            hlo (by omega)
+          runs_add_at_mem_spec lwE { r' with len := i4_sub } position i2 lo hi hinv_drop hlo stopHigh
         obtain ⟨added1', r2', hadd2', -, -, hidx_r2, -⟩ :=
-          runs_add_at_idx_spec lwE { r' with len := i4_sub } position i2 lo hi hinv_drop
-            hlo (by omega)
+          runs_add_at_idx_spec lwE { r' with len := i4_sub } position i2 lo hi hinv_drop hlo stopHigh
         rw [hadd2'] at hadd2; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hadd2)
         simp only [hev, hev_early, hadd2', bind_ok, uncurry_apply_pair]
+        have sameLength : (lwE.view r2'.rows).length = (lwE.view c.early.rows).length := by
+          rw [hcap_r2]; show (lwE.view r'.rows).length = _; rw [hcap_r, hc1_early]
         cases added1' with
         | none =>
-          exact hfin_evict ev r2' none hev_frame hev_cold evictedMarker hinv_r2
-            (by rw [hcap_r2]; show (lwE.view r'.rows).length = _; rw [hcap_r, hc1_early]) hidx_r2
+          exact finish ev r2' none hev_frame hev_cold evictedMarker hinv_r2 sameLength hidx_r2
             (fun p hp => Or.inl (hsub_drop p (by rwa [hnone2 rfl] at hp)))
             (fun held hm hend hne p h1 h2 => by
               rw [hnone2 rfl]; exact ⟨held, hback_drop held hm hend hne, h1, h2⟩)
         | some idx =>
-          refine hfin_evict ev r2' (some idx) hev_frame hev_cold evictedMarker hinv_r2
-            (by rw [hcap_r2]; show (lwE.view r'.rows).length = _; rw [hcap_r, hc1_early]) hidx_r2 ?_
+          refine finish ev r2' (some idx) hev_frame hev_cold evictedMarker hinv_r2 sameLength hidx_r2 ?_
             (fun held hm hend hne p h1 h2 => (hsome2 idx rfl p).mpr
               (Or.inl ⟨held, hback_drop held hm hend hne, h1, h2⟩))
           intro p hp
           rcases (hsome2 idx rfl p).mp hp with hd | ⟨hp1, hp2⟩
           · exact Or.inl (hsub_drop p hd)
-          · exact Or.inr ⟨hp1, by omega⟩
+          · exact Or.inr ⟨hp1, by rw [← hi2v]; exact hp2⟩
 
 #print axioms arrive_hold_early_bytes_spec
 end TcpLayerTopDataRunsMem
