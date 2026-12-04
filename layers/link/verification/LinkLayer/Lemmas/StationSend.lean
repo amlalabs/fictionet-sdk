@@ -488,8 +488,6 @@ theorem wrap_eth (s : Link M A N O N6 R6 W) (now : U64) (rq : fictionet_interfac
   simp [hop, Std.bind_tc_ok, Std.bind_ok, Machines.call_time_eq]
   rfl
 
-end Memory
-
 /-- On the Ethernet medium, `wrap` at any time `now` for a unit to an IPv4
 next hop that `header` answered for writes the Ethernet header in front of
 the unit; `header` asks for at least 60 octets, and the frame, padded with
@@ -498,8 +496,7 @@ zero octets to that least length as core's join pads it, is one
 the cache entries live at the link's own time: the cache `v` that its
 neighbour arena holds, in any memory `mi`. The broadcast reading includes
 the link's configured directed broadcasts. -/
-theorem wrap_sends {M A N O N6 R6 W : Type} (mi : memory.Memory M A N O N6 R6 W)
-    (s : Link M A N O N6 R6 W) (v : Slice Neighbour)
+theorem wrap_sends (s : Link M A N O N6 R6 W) (v : Slice Neighbour)
     (hv : mi.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok v)
     (now : U64) (rq : fictionet_interface_packets.Frame Std.U32)
     (a : Std.Array U8 4#usize) (out : Slice U8) (st : Link.Arp.Station) (tbl : Link.Arp.Table)
@@ -614,6 +611,8 @@ theorem wrap_sends {M A N O N6 R6 W : Type} (mi : memory.Memory M A N O N6 R6 W)
         · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hd, List.length_replicate,
             Link.Eth.padLengthOk, Link.Eth.minFrameNoFcs, Link.Eth.Client.data]
           omega
+
+end Memory
 
 end LinkStationSend
 

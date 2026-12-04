@@ -85,10 +85,11 @@ theorem nd_has_tentative_loop_spec (owned : Slice nd.Own) (k : Usize)
           · subst hik; rw [ho_get] at ho'; cases ho'; rw [hst] at hst'; cases hst'
           · exact ⟨i, by omega, hi2, o', ho', hst'⟩
 
-theorem nd_has_tentative_spec (ndState : nd.Nd memory.Arrays (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
-      (Std.Array nd.Own 4#usize) (Std.Array nd.Neighbour6 8#usize)
-      (Std.Array nd.Router6 2#usize) (Std.Array Owed 8#usize))
-    (hlen : ndState.own_len.val ≤ 4) :
+section NdState
+
+variable (ndState : nd.Nd memory.Arrays (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize) (Std.Array nd.Own 4#usize) (Std.Array nd.Neighbour6 8#usize) (Std.Array nd.Router6 2#usize) (Std.Array Owed 8#usize))
+
+theorem nd_has_tentative_spec (hlen : ndState.own_len.val ≤ 4) :
     ∃ b, nd.Nd.has_tentative Mem ndState = ok b ∧
       (b = true ↔ ∃ i < ndState.own_len.val, ∃ o, ndState.own.val[i]? = some o ∧ o.state = .Tentative) := by
   unfold nd.Nd.has_tentative
@@ -191,9 +192,7 @@ theorem nd_place_loop_spec (addr : U128) (cache : Slice nd.Neighbour6) (k : Usiz
         · subst hjk; rw [hn_get] at hn'; cases hn'; exact heq
         · exact hprev j (by omega) hj2 n' hn'
 
-theorem nd_place_spec (ndState : nd.Nd memory.Arrays (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
-      (Std.Array nd.Own 4#usize) (Std.Array nd.Neighbour6 8#usize)
-      (Std.Array nd.Router6 2#usize) (Std.Array Owed 8#usize)) (addr : U128) :
+theorem nd_place_spec (addr : U128) :
     ∃ idx, nd.Nd.place Mem ndState addr = ok idx ∧
       idx.val ≤ 8 ∧
       (idx.val < 8 → addr ≠ 0#u128 ∧ ∃ n, ndState.cache.val[idx.val]? = some n ∧ n.address = addr) ∧
@@ -288,9 +287,7 @@ theorem resolution_failed6_lookup {c : _root_.Link.Calls.Config} {s : ArrayLink}
     obtain rfl := Option.some.inj selected
     exact ⟨_, by rw [same]; exact here, status, deadline⟩
 
-theorem nd_entry_spec (ndState : nd.Nd memory.Arrays (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
-      (Std.Array nd.Own 4#usize) (Std.Array nd.Neighbour6 8#usize)
-      (Std.Array nd.Router6 2#usize) (Std.Array Owed 8#usize)) (addr : U128) :
+theorem nd_entry_spec (addr : U128) :
     ∃ oe, nd.Nd.entry Mem ndState addr = ok oe ∧
       (∀ en, oe = some en → addr ≠ 0#u128 ∧
         ∃ i < 8, ∃ n, ndState.cache.val[i]? = some n ∧ n.address = addr ∧ n.entry = en ∧ n.failed = false) ∧
@@ -361,9 +358,7 @@ theorem nd_entry_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
     obtain ⟨-, i, hi, n, hn, hna, rfl, live⟩ := hsome en rfl
     simpa [live] using nd_model_read_at inv addr hnz hi hn hna
 
-theorem nd_resolved_spec (ndState : nd.Nd memory.Arrays (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
-      (Std.Array nd.Own 4#usize) (Std.Array nd.Neighbour6 8#usize)
-      (Std.Array nd.Router6 2#usize) (Std.Array Owed 8#usize)) (addr : U128) :
+theorem nd_resolved_spec (addr : U128) :
     ∃ om, nd.Nd.resolved Mem ndState addr = ok om ∧
       (∀ m, om = some m → ∃ en, nd.Nd.entry Mem ndState addr = ok (some en) ∧
         en.reach ≠ .Incomplete ∧ m = en.link) ∧
@@ -461,9 +456,7 @@ theorem nd_active_count_loop_spec (cache : Slice nd.Neighbour6) (cnt k : Usize)
         simp only [ha, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, hk1]
         exact hrec)
 
-theorem nd_active_count_spec (ndState : nd.Nd memory.Arrays (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
-      (Std.Array nd.Own 4#usize) (Std.Array nd.Neighbour6 8#usize)
-      (Std.Array nd.Router6 2#usize) (Std.Array Owed 8#usize)) :
+theorem nd_active_count_spec :
     ∃ cnt, nd.Nd.active_count Mem ndState = ok cnt ∧ cnt.val = liveActiveCount ndState.cache.val := by
   have hle8 : (ndState.cache.to_slice.val.drop 0).countP isActiveNb ≤ 8 := by
     have := List.countP_le_length (p := isActiveNb) (l := ndState.cache.val)
@@ -478,6 +471,8 @@ theorem nd_active_count_spec (ndState : nd.Nd memory.Arrays (Std.Array U32 4#usi
   · have h0 : (0#usize).val = 0 := rfl
     rw [h0, Nat.zero_add, Array.val_to_slice, List.drop_zero] at hcntv
     exact hcntv
+
+end NdState
 
 /-! ### `destination_v6_spec`, `stale_would_fill_active_spec`, `header_v6_spec` -/
 
@@ -638,7 +633,6 @@ theorem header_v6_read (s : ArrayLink) (rq : fictionet_interface_packets.Frame U
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
   rw [hhop]
   simp only [hbind3, hmed, bind_pair_ok, Bool.false_eq_true, ↓reduceIte, hs_eth]
-
 
 /-- A live cooldown causes the native header to refuse an unresolved IPv6
 next hop before checking for an assigned or tentative source. -/
