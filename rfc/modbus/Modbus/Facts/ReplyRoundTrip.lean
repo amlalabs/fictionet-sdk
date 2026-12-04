@@ -6,7 +6,6 @@ section
 namespace Modbus.RoundTrip
 open Modbus
 open scoped Modbus
-set_option maxRecDepth 100000
 theorem _root_.Modbus.CommEvent.ofByte?_toByte (e : CommEvent) : CommEvent.ofByte? e.toByte = some e := by
   cases e with
   | receive c o l b => cases c <;> cases o <;> cases l <;> cases b <;> rfl

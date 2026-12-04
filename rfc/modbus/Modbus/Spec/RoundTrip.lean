@@ -70,7 +70,6 @@ def writeSubSize (s : FileWriteSub) : Nat := 7 + 2 * s.data.length
 
 /-! ## Every request the decoder accepts is valid -/
 
-set_option maxRecDepth 100000
 end Modbus.RoundTrip
 
 end

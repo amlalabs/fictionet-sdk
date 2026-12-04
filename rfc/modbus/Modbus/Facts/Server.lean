@@ -157,7 +157,10 @@ theorem devIdReply_executes (m : DataModel) (code : ReadDevIdCode) (obj : Nat) (
     · simp only [Bool.and_eq_true, decide_eq_true_eq]
       rfl
 
-set_option maxRecDepth 100000
+/-- The demo's object order is the default, every identifier in turn. -/
+theorem demoData_objectOrder : demoData.objectOrder = List.range 256 := by
+  simp only [demoData]
+
 theorem demoData_wf : demoData.WellFormed where
   inputRegs := by intro a v h; simp only [demoData] at h; split at h <;> simp_all
   holdingRegs := by intro a v h; simp only [demoData] at h; split at h <;> simp_all
@@ -207,7 +210,7 @@ theorem demoData_wf : demoData.WellFormed where
       · split at h
         · subst_vars; decide
         · simp at h
-  objectOrderDistinct := List.nodup_range
+  objectOrderDistinct := demoData_objectOrder ▸ List.nodup_range
   objectOrderStart := rfl
   objectOrderComplete := by
     intro i h; simp only [demoData] at h

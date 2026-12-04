@@ -433,7 +433,6 @@ theorem encodeRequest_padding (q : Request) (hq : q.Valid) :
     omega
   | _ => exact other (by simp [Request.functionCode])
 
-set_option maxRecDepth 100000
 
 private theorem be16_lt (x y : Byte) : be16 x y < 65536 := by
   simpa using Wire.beNat_lt [x, y]

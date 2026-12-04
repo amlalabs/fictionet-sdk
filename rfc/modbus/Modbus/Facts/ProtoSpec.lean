@@ -14,7 +14,6 @@ theorem scanPrefix_work (n : Nat) (bs : Bytes) :
       | nil => simp [scanPrefix]
       | cons b bs => simpa only [scanPrefix, Nat.add_le_add_iff_right] using ih bs
 
-set_option maxRecDepth 100000
 /-! ## A connection's received bytes ([TCP] 3.1.2-3.1.3)
 
 The MBAP Length is the only message boundary on the TCP byte stream:

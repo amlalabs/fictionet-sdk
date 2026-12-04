@@ -4320,7 +4320,6 @@ def SocketOptionsRecommended (noDelay reuseAddress keepalive : Bool) : Prop :=
   noDelay = true ∧ reuseAddress = true ∧ keepalive = true
 
 
-set_option maxRecDepth 100000
 end Modbus
 
 end

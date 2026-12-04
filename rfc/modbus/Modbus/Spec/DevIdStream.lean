@@ -32,7 +32,6 @@ def streamStart (m : DataModel) (code : ReadDevIdCode) (obj : Nat) : Nat :=
 def remaining (m : DataModel) (code : ReadDevIdCode) (obj : Nat) : Nat :=
   (streamObjects m (min code.level m.conformity.level) (streamStart m code obj)).length
 
-set_option maxRecDepth 100000
 
 /-- A device with three basic identification objects of 100 bytes each:
 they do not fit one response. -/

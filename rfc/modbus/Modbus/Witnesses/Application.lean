@@ -3,7 +3,6 @@ import Modbus.Witnesses.Fixtures
 section
 
 namespace Modbus
-set_option maxRecDepth 100000
 
 -- [TCP] 4.4.1.3: gateway replies identify the requested serial device.
 example : clientReceive [⟨1, .readCoils 0 1, .gateway 7, 0, 0⟩]
@@ -95,7 +94,6 @@ section
 set_option autoImplicit false
 namespace Modbus.ClientWitness
 open Modbus Modbus.RoundTrip
-set_option maxRecDepth 100000
 /-! ## The do-nothing client does not meet the rules -/
 
 /-- A demand is answered: the request is sent, or the user application is
@@ -172,7 +170,6 @@ namespace Modbus.Witness
 
 open Modbus Modbus.RoundTrip Modbus.ClientWitness
 
-set_option maxRecDepth 100000
 
 theorem filter_append_server (q : TcpConnection → Bool) (l : List TcpConnection) (x : TcpConnection)
     (hx : q x = false) : (l ++ [x]).filter q = l.filter q := by

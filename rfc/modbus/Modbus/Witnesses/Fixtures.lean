@@ -5,7 +5,6 @@ section
 
 namespace Modbus
 scoped instance (n : Nat) : OfNat Byte n := ⟨Wire.byte n⟩
-set_option maxRecDepth 100000
 /- Modbus text (verbatim):
   None: this definition states no rule of the documents (example data of [APP] 6.21).
 -/
@@ -31,7 +30,6 @@ end
 section
 
 namespace Modbus
-set_option maxRecDepth 100000
 /- Modbus text (verbatim):
   None: this definition states no rule of the documents (example ADU of [TCP] 4.4.1.2).
 -/
@@ -1509,7 +1507,6 @@ theorem serverStep_silent {s s' : Server} {pdu : Bytes} (h : ServerStep s pdu s'
         · cases hx
         · exact Or.inr (Or.inr (Or.inr (by rw [execStep_silent he])))
 
-set_option maxRecDepth 100000
 def demoServer : Server where
   caps :=
     { supportsFunction := fun _ => true, supportsDiag := fun _ => true, supportsMei := fun _ => true,
@@ -1737,7 +1734,6 @@ namespace Modbus.ClientWitness
 
 open Modbus Modbus.RoundTrip
 
-set_option maxRecDepth 100000
 
 /-! ## What a positive Read Device Identification confirmation says -/
 
@@ -2662,7 +2658,6 @@ section
 set_option autoImplicit false
 namespace Modbus.Witness
 open Modbus Modbus.RoundTrip Modbus.ClientWitness
-set_option maxRecDepth 100000
 theorem exists_oldest : ∀ (l : List TcpConnection), l ≠ [] →
     ∃ o ∈ l, ∀ c ∈ l, o.openedAt ≤ c.openedAt
   | [], h => absurd rfl h
@@ -2963,7 +2958,7 @@ theorem modbus_satisfiable :
       ClientConnectionsMinimal (fun _ => 1) demoConnections ∧
       RebootSourcePortsFresh [1024] demoConnections := by
   refine ⟨demoServer_initial, fun pdu => serve_step _ pdu demoServer_initial.1,
-    fun a => serverAdu_total _ a demoServer_initial.1, rfl, newClient_initial,
+    fun a => serverAdu_total _ a demoServer_initial.1, by cbv, newClient_initial,
     fun ev hd => act_step _ ev (inv_initial newClient_initial) hd, rfl,
     by unfold ListeningPortsOk defaultServerPort; decide, demo_connections_ok, demo_pools_ok, ?_,
     by unfold IpConfigurationOk; decide, by unfold SocketBuffersOk; decide,

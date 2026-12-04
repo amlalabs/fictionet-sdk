@@ -106,7 +106,10 @@ theorem devId_stream_ends (m : DataModel) (code : ReadDevIdCode) (hw : m.WellFor
   have := hdec (remaining m code (obj 0) + 1) le_rfl
   omega
 
-set_option maxRecDepth 100000
+/-- The device keeps the demo's object order. -/
+theorem bigObjects_objectOrder : bigObjects.objectOrder = demoData.objectOrder := by
+  simp only [bigObjects]
+
 theorem bigObjects_wf : bigObjects.WellFormed where
   inputRegs := demoData_wf.inputRegs
   holdingRegs := demoData_wf.holdingRegs
@@ -152,8 +155,8 @@ theorem bigObjects_wf : bigObjects.WellFormed where
       · split at h
         · subst_vars; decide
         · simp at h
-  objectOrderDistinct := demoData_wf.objectOrderDistinct
-  objectOrderStart := demoData_wf.objectOrderStart
+  objectOrderDistinct := by rw [bigObjects_objectOrder]; exact demoData_wf.objectOrderDistinct
+  objectOrderStart := by rw [bigObjects_objectOrder]; exact demoData_wf.objectOrderStart
   objectOrderComplete := by
     intro i h; simp only [bigObjects] at h
     simp only [bigObjects, demoData, List.mem_range]

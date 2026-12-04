@@ -5,7 +5,6 @@ section
 
 namespace Modbus
 scoped instance (n : Nat) : OfNat Byte n := ⟨Wire.byte n⟩
-set_option maxRecDepth 100000
 
 -- [APP] 6.1: read coils 20-38
 example : decodeRequest [0x01, 0x00, 0x13, 0x00, 0x13] = .ok (.readCoils 19 19) := by rfl
@@ -31,7 +30,7 @@ example : decodeRequest [0x08, 0x00, 0x00, 0xA5] =
     .error (.illegalDiagnosticData .returnQueryData) := by rfl
 -- [APP] 6.9 and 6.10
 example : decodeResponse .getCommEventCounter [0x0B, 0xFF, 0xFF, 0x01, 0x08] =
-    .ok (.normal (.getCommEventCounter true 264)) := by rfl
+    .ok (.normal (.getCommEventCounter true 264)) := by cbv
 example : decodeResponse .getCommEventLog
     [0x0C, 0x08, 0x00, 0x00, 0x01, 0x08, 0x01, 0x21, 0x20, 0x00] =
     .ok (.normal (.getCommEventLog false 264 289
@@ -66,7 +65,7 @@ example : decodeRequest
 -- [APP] 6.18
 example : decodeResponse (.readFifoQueue 0x04DE)
     [0x18, 0x00, 0x06, 0x00, 0x02, 0x01, 0xB8, 0x12, 0x84] =
-    .ok (.normal (.readFifoQueue [440, 4740])) := by rfl
+    .ok (.normal (.readFifoQueue [440, 4740])) := by cbv
 -- [APP] 6.21: second transaction of the segmented example (with Number Of
 -- Objects corrected to 1, see the header)
 example : decodeResponse (.readDeviceIdentification .basic 2)
@@ -93,7 +92,7 @@ example : exceptionFcByte 0x00 = 0x80 := by rfl
 example : exceptionFcByte 0x03 = 0x83 := by rfl
 -- [TCP] figure 16: an MBAP Length of 1 is an MBAP error
 example : decodeFrame [0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0xFF] = .error (.lengthTooSmall 1) := by
-  rfl
+  cbv
 -- [APP] 7: exception response to a read coils request
 example : decodeResponse (.readCoils 0x04A1 1) [0x81, 0x02] = .ok (.exception 0x81 0x02) := by rfl
 -- [APP] 4.1: an exception PDU carries a code of the [APP] 7 table. Codes 00,
@@ -136,7 +135,7 @@ example : decodeResponse (.readDeviceIdentification .basic 0)
 -- [TCP] 4.4.1.2 example header: transaction 0x1501, length 6, unit 0xFF
 example : decodeFrame [0x15, 0x01, 0x00, 0x00, 0x00, 0x06, 0xFF, 0x03, 0x00, 0x04, 0x00, 0x01] =
     .adu { transactionId := 0x1501, protocolId := 0, unitId := 0xFF,
-           pdu := [0x03, 0x00, 0x04, 0x00, 0x01] } [] := by rfl
+           pdu := [0x03, 0x00, 0x04, 0x00, 0x01] } [] := by cbv
 
 -- [APP] 6.1: a zero-quantity request cannot authorize a response.
 example : decodeResponse (.readCoils 0 0) [1, 0] = .error .invalidRequest := by rfl
@@ -185,15 +184,15 @@ example : decodeResponse .readExceptionStatus [0x07, 0x6D] =
     .ok (.normal (.readExceptionStatus 0x6D)) := by rfl
 example : decodeResponse (.diagnostics (.returnQueryData [0xA5, 0x37]))
     [0x08, 0x00, 0x00, 0xA5, 0x37] =
-    .ok (.normal (.diagnostics (.returnQueryData [0xA5, 0x37]))) := by rfl
+    .ok (.normal (.diagnostics (.returnQueryData [0xA5, 0x37]))) := by cbv
 example : decodeRequest [0x0B] = .ok .getCommEventCounter := by rfl
 example : decodeRequest [0x0C] = .ok .getCommEventLog := by rfl
 -- APP 6.11-6.12: write responses echo the address and quantity.
 example : decodeResponse (.writeMultipleCoils 19 ((unpackBits [0xCD, 0x01]).take 10))
     [0x0F, 0x00, 0x13, 0x00, 0x0A] =
-    .ok (.normal (.writeMultipleCoils 19 10)) := by rfl
+    .ok (.normal (.writeMultipleCoils 19 10)) := by cbv
 example : decodeResponse (.writeMultipleRegisters 1 [10, 258]) [0x10, 0, 1, 0, 2] =
-    .ok (.normal (.writeMultipleRegisters 1 2)) := by rfl
+    .ok (.normal (.writeMultipleRegisters 1 2)) := by cbv
 example : decodeRequest [0x11] = .ok .reportServerId := by rfl
 -- APP 6.15-6.16: complete file-write and mask-write echoes.
 example : decodeResponse (.writeFileRecord [⟨6, 4, 7, [0x06AF, 0x04BE, 0x100D]⟩])
@@ -258,7 +257,7 @@ example : decodeResponse (.readDiscreteInputs 196 22) [2, 3, 0xAC, 0xDB, 0xF5] =
 example : decodeResponse (.writeSingleRegister 1 3) [6, 0, 1, 0, 4] =
     .error .echoMismatch := by rfl
 example : decodeFrame [0, 1, 0, 0, 0, 0xFF, 0xFF] =
-    .error (.lengthTooLarge 255) := by rfl
+    .error (.lengthTooLarge 255) := by cbv
 
 
 example : readStream [0x15, 0x01, 0x00, 0x00, 0x00, 0x06, 0xFF, 0x03, 0x00, 0x04, 0x00, 0x01,
@@ -287,7 +286,6 @@ end
 section
 
 namespace Modbus
-set_option maxRecDepth 100000
 example : DevIdContinuation
     (some ⟨.basic, 1, true, 2,
       [(0, "Company identification".toUTF8.data.toList.map (Wire.byte ∘ UInt8.toNat)),
@@ -303,10 +301,9 @@ section
 set_option autoImplicit false
 namespace Modbus.Witness
 open Modbus Modbus.RoundTrip
-set_option maxRecDepth 100000
 /-- It writes a register and the write is in the data ([APP] 6.6). -/
 example : (serve demoServer [0x06, 0x00, 0x02, 0x00, 0x07]).1.data.holdingRegisters 2 = some 7 := by
-  rfl
+  cbv
 
 end Modbus.Witness
 

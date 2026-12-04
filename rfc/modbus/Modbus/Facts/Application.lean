@@ -4,7 +4,6 @@ import Modbus.Spec.Application
 section
 
 namespace Modbus
-set_option maxRecDepth 100000
 /- Modbus text (verbatim):
   None: this definition states no rule of the documents (example state).
 -/

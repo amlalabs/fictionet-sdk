@@ -4520,7 +4520,6 @@ def devIdResponseSize (objs : List (Nat × Bytes)) : Nat :=
 
 /-! ## The documents' worked examples, as checks on the definitions -/
 
-set_option maxRecDepth 100000
 /-- Conversely, every ADU the stream reader returns is well formed and is
 exactly the bytes it consumed ([TCP] 3.1.2-3.1.3). -/
 theorem decodeFrame_adu {bs rest : Bytes} {a : Adu} (h : decodeFrame bs = .adu a rest) :

@@ -50,7 +50,6 @@ instance (m : DataModel) (req : Request) : Decidable (ValueOk m req) := by
 
 /-! ## A concrete device -/
 
-set_option maxRecDepth 100000
 
 /-- A small device: eight coils, inputs and registers, one file of four
 records, a FIFO queue, and the three basic identification objects. -/

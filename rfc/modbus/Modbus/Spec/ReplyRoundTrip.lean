@@ -18,7 +18,6 @@ namespace Modbus.RoundTrip
 open Modbus
 open scoped Modbus
 
-set_option maxRecDepth 100000
 
 /- Modbus text (verbatim):
   None: this definition states no rule of the documents (bytes of a file response group, helper of the round-trip proofs).
