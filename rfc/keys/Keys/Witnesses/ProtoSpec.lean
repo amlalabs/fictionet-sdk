@@ -1,4 +1,6 @@
 import Keys.Witnesses.Fixtures
+import Keys.Witnesses.ProtoSpec.Ed25519Key
+import Keys.Witnesses.ProtoSpec.Ed448Key
 
 section
 
@@ -100,7 +102,9 @@ example : ed25519Public
      0xD5, 0x4B, 0xFE, 0xD3, 0xC9, 0x64, 0x07, 0x3A,
      0x0E, 0xE1, 0x72, 0xF3, 0xDA, 0xA6, 0x23, 0x25,
      0xAF, 0x02, 0x1A, 0x68, 0xF7, 0x07, 0x51, 0x1A] := by
-  decide +kernel
+  rw [ed25519Public, protoSpec_witness_94_hash, protoSpec_witness_94_prune,
+    protoSpec_witness_94_mul_7]
+  exact protoSpec_witness_94_encode
 
 /-- RFC 7748 section 6.2: Alice's X448 public key, including the full
 fifty-six-octet scalar and output encoding. -/
@@ -138,7 +142,9 @@ example : ed448Public
      0xED, 0xF1, 0x24, 0x76, 0x9B, 0x46, 0xC7, 0x06,
      0x1B, 0xD6, 0x78, 0x3D, 0xF1, 0xE5, 0x0F, 0x6C,
      0xD1, 0xFA, 0x1A, 0xBE, 0xAF, 0xE8, 0x25, 0x61, 0x80] := by
-  decide +kernel
+  rw [ed448Public, protoSpec_witness_126_hash, protoSpec_witness_126_prune,
+    protoSpec_witness_126_mul_15]
+  exact protoSpec_witness_126_encode
 
 
 end Keys
