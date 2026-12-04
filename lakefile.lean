@@ -400,8 +400,8 @@ input_file layerTcpAcceptancePins where
 
 @[default_target] lean_lib layerUdp where
   srcDir := "layers/udp/verification"
-  roots := #[`UdpLayerRfc, `UdpLayerSend, `UdpLayerCalls, `UdpLayerTop, `UdpRing, `UdpQueue,
-    `UdpLayerSim]
+  roots := #[`UdpLayer]
+  globs := #[.submodules `UdpLayer]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file layerUdpAcceptancePins where

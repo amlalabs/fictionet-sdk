@@ -2,9 +2,8 @@ import FictionetLayerUdp
 import CodecMeaning.Copy
 import UdpDatagram
 import Udp.Facts.HostSpec
-import UdpLayerSend
-import UdpRing
-
+import UdpLayer.Lemmas.Send
+import UdpLayer.Lemmas.Ring
 /-! # The UDP layer against `rfc/udp`
 
 The top theorems of `layers/udp` (`fictionet-layer-udp`), each stated as the

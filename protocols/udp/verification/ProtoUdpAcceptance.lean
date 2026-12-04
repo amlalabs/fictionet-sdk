@@ -432,7 +432,7 @@ deployment (its corruption rate, its own integrity checks, keepalives,
 fallback), and over no datagram, octet, address or port. No function in the
 SDK computes or decides a `TunnelAssessment`, and the SDK has no tunnel
 protocol that uses zero UDP checksums: `layers/udp` enables no tunnel mode
-(`UdpLayerTop.lean`, `facts.sendTunnelPorts = Udp.noTunnelPorts`;
+(`UdpLayer/Top/CallForm.lean`, `facts.sendTunnelPorts = Udp.noTunnelPorts`;
 `UdpLayerRfc.no_tunnel`). On 2026-11-24 they moved, unchanged, to their own
 optional spec, `UdpTunnelExtSpec`, listed below as optional, not implemented.
 * `Udp.TunnelRequirements` (RFC 6936 section 5 items 3-5; RFC 8085 3.4.1):

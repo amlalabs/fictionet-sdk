@@ -1,5 +1,5 @@
-import UdpQueue
-import UdpLayerCalls
+import UdpLayer.Lemmas.Queue
+import UdpLayer.Lemmas.Calls
 import RfcFormUdp
 import RfcFormUdpReading
 import StorageLaws
