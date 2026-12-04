@@ -20,9 +20,6 @@ pub struct Comment {
     pub line: usize,
     /// The comment's text, line by line, without the comment markers.
     pub lines: Vec<String>,
-    /// Whether it is a module doc comment (`/-! ... -/`): it documents a
-    /// file or a section, not the declaration after it.
-    pub module_doc: bool,
 }
 
 /// How a quote was written.
@@ -121,7 +118,6 @@ fn line_comment(
         found.push(Comment {
             line,
             lines: vec![text],
-            module_doc: false,
         });
         return;
     }
@@ -138,7 +134,6 @@ fn line_comment(
         Comment {
             line,
             lines: vec![text],
-            module_doc: false,
         },
     ));
 }
@@ -227,7 +222,6 @@ impl Scan<'_> {
     fn block_comment(&mut self, source: &str) -> Comment {
         let line = self.line;
         self.at += 2;
-        let module_doc = self.bytes.get(self.at) == Some(&b'!');
         if matches!(self.bytes.get(self.at), Some(b'-' | b'!'))
             && self.bytes.get(self.at + 1) != Some(&b'/')
         {
@@ -257,7 +251,6 @@ impl Scan<'_> {
         Comment {
             line,
             lines: source[start..end].split('\n').map(str::to_owned).collect(),
-            module_doc,
         }
     }
 

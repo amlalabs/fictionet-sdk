@@ -115,7 +115,6 @@ require toolsAcceptance from "tools/lean/acceptance"
 require toolsLemmas from "tools/lean/lemmas"
 require toolsLint from "tools/lean/lint"
 require toolsRequirements from "tools/lean/requirements"
-require toolsReviewDoc from "tools/lean/review-doc"
 require wire from "wire/verification"
 require wireSpec from "wire/verification/spec"
 

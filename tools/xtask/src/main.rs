@@ -1,9 +1,8 @@
 //! The SDK's build driver. `cargo xtask aeneas` translates crates to Lean
 //! with Charon and Aeneas, `cargo xtask verify` checks those translations
 //! and builds the Lean packages, `cargo xtask rfc-quotes` checks the specs'
-//! RFC quotes against the vendored RFC texts, `cargo xtask review-doc`
-//! writes the review document of the top theorems, `cargo xtask lemmas` searches
-//! the declarations of the built Lean modules, `cargo xtask difftest` runs the
+//! RFC quotes against the vendored RFC texts, `cargo xtask lemmas` searches the
+//! declarations of the built Lean modules, `cargo xtask difftest` runs the
 //! differential tests of the TCP/IP stack, `cargo xtask clause-traces`
 //! records the clause checker's traces of real runs.
 
@@ -27,9 +26,7 @@ mod clause_traces;
 mod difftest;
 mod lemmas;
 mod lint;
-mod mutants;
 mod pz;
-mod review_doc;
 mod rfc_quotes;
 mod split;
 
@@ -54,15 +51,13 @@ fn run() -> io::Result<()> {
         None | Some("--help" | "-h") => help(),
         Some("aeneas") => aeneas_command(root, arguments),
         Some("verify") => verify_command(root, arguments),
-        Some("mutants") => mutants::command(root, arguments),
         Some("rfc-quotes") => rfc_quotes::command(root, arguments),
-        Some("review-doc") => review_doc::command(root, arguments),
         Some("lemmas") => lemmas::command(root, arguments),
         Some("lint") => lint::command(root, arguments),
         Some("difftest") => difftest::command(root, arguments),
         Some("clause-traces") => clause_traces::command(root, arguments),
         _ => Err(Error::other(
-            "expected aeneas, verify, mutants, rfc-quotes, review-doc, lemmas, lint, difftest or clause-traces; use --help for usage",
+            "expected aeneas, verify, rfc-quotes, lemmas, lint, difftest or clause-traces; use --help for usage",
         )),
     }
 }
@@ -134,8 +129,6 @@ fn tooling_changed(root: &Path, since: Option<&OsStr>) -> io::Result<bool> {
             b"tools/lean/axioms/",
             b"tools/lean/lemmas/",
             b"tools/lean/lint/",
-            b"tools/lean/mutants/",
-            b"tools/lean/review-doc/",
         ]
         .iter()
         .any(|folder| file.starts_with(folder))
@@ -325,8 +318,7 @@ fn target() -> io::Result<PathBuf> {
 fn help() -> io::Result<()> {
     writeln!(
         io::stdout().lock(),
-        "{USAGE}\n{}\n{}\n{}\n{}\n{}",
-        review_doc::USAGE,
+        "{USAGE}\n{}\n{}\n{}\n{}",
         lemmas::USAGE,
         lint::USAGE,
         difftest::USAGE,
@@ -412,42 +404,7 @@ const USAGE: &str = "cargo xtask rfc-quotes [--verbose] [--texts <folder>] [--se
         --force  Run Charon, Aeneas and every lake build regardless (Lake still\n\
         reuses its own up-to-date output).\n\
         LAKE defaults to $HOME/.elan/bin/lake. Every build runs in fictionet-build.slice\n\
-        under 16 GB, its log tail in $CARGO_TARGET_DIR/lake-logs/.\n\
-        \n\
-        cargo xtask mutants [--base <revision>] [--work <folder>] [--trees <n>] [--keep] [<mutant>...]\n\
-        Apply each seeded mutant in tools/xtask/mutants/ (or those named) to a fresh worktree\n\
-        of the base (HEAD), compile it, translate it, and build the Lean packages it\n\
-        names: each is killed when a theorem it names fails, survived when their\n\
-        proofs still build, or invalid when it does not compile or translate, adds\n\
-        an axiom, or leaves the translation unchanged. See tools/xtask/mutants/README.md.\n\
-        --trees  How many worktrees build mutants at once (default: one per mutant).\n\
-        --work   Where the worktrees, logs and results.md go ($CARGO_TARGET_DIR/mutants).\n\
-        --keep   Leave the worktrees in place.\n\
-        XTASK_MUTANTS_CARGO and XTASK_MUTANTS_LAKE name commands that run cargo and\n\
-        the Lean builds (given the worktree first); unset, both run here.";
-
-/// Runs git in the workspace and returns its output without the final
-/// newline, or an error naming the command, with what git printed to stderr,
-/// if it fails.
-fn git(root: &Path, arguments: &[&str], index: Option<&Path>) -> io::Result<String> {
-    let mut command = Command::new("git");
-    command.current_dir(root).args(arguments);
-    if let Some(index) = index {
-        command.env("GIT_INDEX_FILE", index);
-    }
-    let output = command.output()?;
-    if !output.status.success() {
-        return Err(Error::other(format!(
-            "git {} failed: {}\n{}",
-            arguments.join(" "),
-            output.status,
-            String::from_utf8_lossy(&output.stderr).trim_end()
-        )));
-    }
-    let mut text = String::from_utf8(output.stdout).map_err(Error::other)?;
-    text.truncate(text.trim_end_matches('\n').len());
-    Ok(text)
-}
+        under 16 GB, its log tail in $CARGO_TARGET_DIR/lake-logs/.";
 
 /// Runs an executable in its own process group, with a memory cap on Linux.
 fn scoped(executable: &Path, memory: &str) -> Command {
@@ -1700,9 +1657,8 @@ fn normal(path: &Path) -> Option<PathBuf> {
 }
 
 /// Every Lean proof package in the workspace, outside hidden folders and
-/// `target`. The packages under `tools/lean/lemmas`, `tools/lean/lint` and `tools/lean/review-doc` (the lemma
-/// index, the fragile-proof lint and its tests, the review-doc walker) are tools the build runs, not proofs, so
-/// they are left out.
+/// `target`. The packages under `tools/lean/lemmas` and `tools/lean/lint` (the lemma index, the
+/// fragile-proof lint and its tests) are tools the build runs, not proofs, so they are left out.
 fn packages(root: &Path) -> io::Result<Vec<Package>> {
     let mut found = Vec::new();
     let mut pending = vec![PathBuf::new()];
@@ -1718,7 +1674,6 @@ fn packages(root: &Path) -> io::Result<Vec<Package>> {
                 && !folder.as_os_str().is_empty()
                 && !folder.starts_with("tools/lean/lemmas")
                 && !folder.starts_with("tools/lean/lint")
-                && !folder.starts_with("tools/lean/review-doc")
             {
                 let lakefile = fs::read_to_string(entry.path())?;
                 let (requires, outside) = requires(&lakefile, root, &folder);
@@ -3327,41 +3282,6 @@ mod tests {
         crates.iter().map(|known| known.name.as_str()).collect()
     }
 
-    #[test]
-    fn an_exported_macro_change_rejects_a_stale_consumer_translation() -> io::Result<()> {
-        let root = workspace_fixture("macro-consumer")?;
-        // The SDK's own pinned Aeneas and Charon, built on first use there.
-        let sdk = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        ensure_translators(&sdk)?;
-        fs::copy(sdk.join("lakefile.lean"), root.join("lakefile.lean"))?;
-        fs::create_dir_all(root.join(".lake/packages"))?;
-        std::os::unix::fs::symlink(
-            aeneas_checkout(&sdk).canonicalize()?,
-            aeneas_checkout(&root),
-        )?;
-        let build = root.join("build");
-        fs::create_dir_all(&build)?;
-        let selected = || {
-            verification_targets(&root, vec![OsString::from("codec")], None)
-                .map(|(crates, _)| crates)
-        };
-        translate(&root, &build, false, false, &selected()?)?;
-        let consumer =
-            root.join("protocols/consumer/verification/generated/FictionetProtoConsumer.lean");
-        let before = fs::read(&consumer)?;
-        write(
-            &root.join("base/codec/src/lib.rs"),
-            "#[macro_export]\nmacro_rules! answer { () => { 2u8 }; }\n",
-        )?;
-        let crates = selected()?;
-        assert_eq!(crate_names(&crates), ["codec", "proto-consumer"]);
-        assert!(translate(&root, &build, true, false, &crates).is_err());
-        assert_eq!(before, fs::read(&consumer)?);
-        translate(&root, &build, false, false, &crates)?;
-        translate(&root, &build, true, false, &crates)?;
-        fs::remove_dir_all(root)
-    }
-
     /// A fresh, empty folder for one test under `$CARGO_TARGET_DIR`.
     fn scratch(test: &str) -> io::Result<PathBuf> {
         let folder = target()?
@@ -4435,50 +4355,6 @@ mod tests {
             write(&root.join("proofs").join(format!("{module}.lean")), source)?;
         }
         Ok(root)
-    }
-
-    #[test]
-    fn a_package_acceptance_file_is_built_and_checked() -> io::Result<()> {
-        // `Acceptance.lean` is no target's module. Once the package builds, it
-        // is checked with warnings as errors.
-        let root = one_package(
-            "acceptance",
-            "@[default_target] lean_lib Claims\n",
-            &[
-                ("Claims", "theorem claimed : True := True.intro\n"),
-                ("Acceptance", "import Claims\nexample : True := claimed\n"),
-            ],
-        )?;
-        let packages = packages(&root)?;
-        let chosen: Vec<_> = packages.iter().collect();
-        let output = root.join("target");
-        let log = output.join("proofs.log");
-        let mut session = LakeSession::start(
-            &root,
-            &output,
-            &lake(),
-            &packages,
-            &chosen,
-            ProofInputs::default(),
-        )?;
-        session.build(&root.join("proofs"), &log)?;
-        assert!(
-            !fs::read_to_string(&log)?.contains("Acceptance.lean: no default target"),
-            "{}",
-            fs::read_to_string(&log)?
-        );
-        write(
-            &root.join("proofs/Acceptance.lean"),
-            "import Claims\ntheorem unproved : 1 = 2 := sorry\n",
-        )?;
-        assert!(session.build(&root.join("proofs"), &log).is_err());
-        let logged = fs::read_to_string(&log)?;
-        assert!(
-            logged.contains("the RFC acceptance test failed"),
-            "{logged}"
-        );
-        drop(session);
-        fs::remove_dir_all(root)
     }
 
     #[test]

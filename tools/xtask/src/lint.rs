@@ -18,8 +18,6 @@ use std::thread;
 
 use serde::Deserialize;
 
-use crate::review_doc::packages::{modules, package_name};
-
 /// The text `--help` prints.
 pub const USAGE: &str = "cargo xtask lint sites [--jobs <n>] [--against <git ref>] <output folder>\n\
         Run the fragile-proof lint of tools/lean/lint over every built hand-written module of the\n\
@@ -713,4 +711,65 @@ fn surface(root: &Path, reference: &str, all: &[(String, Site)], out: &Path) -> 
         by_name.values().map(Vec::len).sum::<usize>(),
         touched.len()
     ))
+}
+
+/// The name a lakefile declares: `package <name>`.
+fn package_name(lakefile: &str) -> Option<String> {
+    lakefile.lines().find_map(|line| {
+        let mut words = line.split_whitespace();
+        (words.next() == Some("package"))
+            .then(|| words.next().map(str::to_owned))
+            .flatten()
+    })
+}
+
+/// The built hand-written modules of the package in `dir`: each `.lean`
+/// file under it (not in `.lake`, not the lakefile, not in a folder that is
+/// a package of its own) whose `.olean` its build wrote, without the
+/// generated translation (modules whose name starts with `Fictionet`).
+fn modules(dir: &Path) -> io::Result<Vec<String>> {
+    let mut out = Vec::new();
+    collect(dir, dir, &mut out)?;
+    out.sort();
+    Ok(out)
+}
+
+/// The modules under `folder` of the package in `dir`.
+fn collect(dir: &Path, folder: &Path, out: &mut Vec<String>) -> io::Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let path = entry?.path();
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if path.is_dir() {
+            if name.starts_with('.') || path.join("lakefile.lean").exists() {
+                continue;
+            }
+            collect(dir, &path, out)?;
+            continue;
+        }
+        if path.extension().is_none_or(|e| e != "lean") || name == "lakefile.lean" {
+            continue;
+        }
+        let Ok(relative) = path.strip_prefix(dir) else {
+            continue;
+        };
+        let module = relative
+            .with_extension("")
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join(".");
+        if module.starts_with("Fictionet") {
+            continue;
+        }
+        let olean = dir
+            .join(".lake/build/lib/lean")
+            .join(relative.with_extension("olean"));
+        if olean.exists() {
+            out.push(module);
+        }
+    }
+    Ok(())
 }
