@@ -236,46 +236,56 @@ theorem arrive_probe_due {mem : memory.Memory M Bf Rn Rw Ow}
 theorem call_refused_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now eff : U64) (c : fictionet_interface_streams.tcp.TcpHostCall) (data out : Slice U8)
+    (now eff : U64) (c : fictionet_interface_streams.tcp.TcpHostCall) (data : Slice U8)
     (te : fictionet_interface_streams.tcp.TcpError) (err : CallError)
     (hRel : TcpTopRel mem laws config key s l h)
     (heff : eff.val = max s.clock.val (callTime now))
-    (hcall : (tcpHostApi mem).call s now (c, data, out) = ok ((.Refused te, out), s'))
+    (hcall : (tcpHostApi mem).call s now (c, data) = ok ((.Refused te, []), s'))
     (heq : TcpRowsEquiv mem s' { s with clock := eff })
     (hmatch : tcpErrorMatches te err) :
-    CallObl mem laws config key s l h now (c, data, out) := by
+    CallObl mem laws config key s l h now (c, data) := by
   let t := (tcpHostForm config.receive_bytes key).clock l now
-  let ask : HostForm.Above := tcpReading.above (ups h) (.call (c, data, out))
+  let ask : HostForm.Above := tcpReading.above (ups h) (.call (c, data))
   let ev : CallsEv Msg := .hostRefused t ask err
   have hup_ev : List.Forall₂ tcpReading.up
-      (ups ([.above (.call (c, data, out)), .up (.answer (.Refused te, out))] : List LayerEv)) ev.up := by
+      (ups ([.above (.call (c, data)), .up (.answer (.Refused te, []))] : List LayerEv)) ev.up := by
     cases c <;>
       (simp only [ups, ev, ask, tcpReading, CallsEv.up];
        exact .cons (Or.inr ⟨_, err, hmatch, rfl⟩) .nil)
   obtain ⟨hRel1, hAt, hOT⟩ := step_noop_event
-    (xs := [.above (.call (c, data, out)), .up (.answer (.Refused te, out))])
+    (xs := [.above (.call (c, data)), .up (.answer (.Refused te, []))])
     now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h => by simp [ev] at h)
     (unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 (by simp [ev]))
     (by simp [ev, CallsEv.below, tookBelow])
     (by simp [ev, CallsEv.above, tookAbove, ask])
     hup_ev
     (by simp [ev, CallsEv.down, downs])
-  exact ⟨(.Refused te, out), s', [ev], hcall, tcpTopRel_of_rowsEquiv heq hRel1, hAt, hOT⟩
+  exact ⟨(.Refused te, []), s', [ev], hcall, tcpTopRel_of_rowsEquiv heq hRel1, hAt, hOT⟩
 
 /-- `CallObl` for `TcpHostCall.Status` when the slot is absent, has mismatched
 generation, or is `Closed`. -/
 theorem call_status_refused {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
+    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (hRel : TcpTopRel mem laws config key s l h)
     (href : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok none ∨
       ∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) ∧
         (row.generation ≠ nm.generation ∨ row.incarnation.state = .Closed)) :
-    CallObl mem laws config key s l h now (.Status nm, data, out) := by
+    CallObl mem laws config key s l h now (.Status nm, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  obtain ⟨ans, hans, hcases⟩ := host_status_spec laws.rows s1 nm
+  have hwf_s1 : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows nm.row = ok (some row) →
+      RingWf (bufLaw laws) row.send_buffer := by
+    intro row ho
+    obtain ⟨_, _, hrows0, _, _⟩ := hRel.witness
+    obtain ⟨n, hn, _⟩ := hrows0.count_ok
+    have hlt : nm.row.val < n.val := by
+      by_contra hge
+      have hnone := laws.rows.2.2.1 s.rows n nm.row hn (Nat.le_of_not_lt hge)
+      rw [ho] at hnone; cases ok_inj hnone
+    exact (hrows0.slot_wf nm.row row ⟨n, hn, hlt, ho⟩).send_ring
+  obtain ⟨ans, hans, hcases⟩ := host_status_spec laws s1 nm hwf_s1
   have hans_eq : ans = .Refused .ConnectionDoesNotExist := by
     rcases hcases with ⟨row, ho, hgen, hne, -⟩ | ⟨-, heq⟩
     · exfalso
@@ -287,13 +297,13 @@ theorem call_status_refused {mem : memory.Memory M Bf Rn Rw Ow}
         · exact hne hst
     · exact heq
   subst hans_eq
-  have hcall : (tcpHostApi mem).call s now (.Status nm, data, out) =
-      ok ((.Refused .ConnectionDoesNotExist, out), s1) :=
+  have hcall : (tcpHostApi mem).call s now (.Status nm, data) =
+      ok ((.Refused .ConnectionDoesNotExist, []), s1) :=
     tcpHostApi_call_eq (by
       unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [hs1, hans, bind_ok])
-  exact call_refused_of_rowsEquiv now eff (.Status nm) data out .ConnectionDoesNotExist
+  exact call_refused_of_rowsEquiv now eff (.Status nm) data .ConnectionDoesNotExist
     .connectionDoesNotExist hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
 /-- `CallObl` for `TcpHostCall.Set` when the slot is absent, has mismatched
@@ -302,26 +312,26 @@ theorem call_set_refused {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
-    (setting : fictionet_interface_streams.tcp.TcpSetting) (data out : Slice U8)
+    (setting : fictionet_interface_streams.tcp.TcpSetting) (data : Slice U8)
     (hRel : TcpTopRel mem laws config key s l h)
     (href : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok none ∨
       ∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) ∧
         (row.generation ≠ nm.generation ∨ row.incarnation.state = .Closed)) :
-    CallObl mem laws config key s l h now (.Set nm setting, data, out) := by
+    CallObl mem laws config key s l h now (.Set nm setting, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s1.rows nm.row
   cases o with
   | none =>
     have hb := laws.rows.2.2.2 s1.rows nm.row back hmut
-    have hcall : (tcpHostApi mem).call s now (.Set nm setting, data, out) =
-        ok ((.Refused .ConnectionDoesNotExist, out), s1) :=
+    have hcall : (tcpHostApi mem).call s now (.Set nm setting, data) =
+        ok ((.Refused .ConnectionDoesNotExist, []), s1) :=
       tcpHostApi_call_eq (by
         unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
         have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
         rw [hs1]
         simp only [Tcp.host_set, hmut, bind_ok, uncurry_apply_pair, hb])
-    exact call_refused_of_rowsEquiv now eff (.Set nm setting) data out .ConnectionDoesNotExist
+    exact call_refused_of_rowsEquiv now eff (.Set nm setting) data .ConnectionDoesNotExist
       .connectionDoesNotExist hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
   | some row =>
     have hbad : row.generation ≠ nm.generation ∨ row.incarnation.state = .Closed := by
@@ -342,12 +352,12 @@ theorem call_set_refused {mem : memory.Memory M Bf Rn Rw Ow}
           · exact h
           · rw [hst] at h; cases h
         simp only [bind_ok, Bool.false_or, bne_iff_ne, hg, ne_eq, not_false_eq_true, decide_true, ↓reduceIte]
-    have hcall : (tcpHostApi mem).call s now (.Set nm setting, data, out) =
-        ok ((.Refused .ConnectionDoesNotExist, out), { s1 with rows := back (some row) }) :=
+    have hcall : (tcpHostApi mem).call s now (.Set nm setting, data) =
+        ok ((.Refused .ConnectionDoesNotExist, []), { s1 with rows := back (some row) }) :=
       tcpHostApi_call_eq (by
         unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
         have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
-        rw [hs1, hset, bind_ok]; simp only [uncurry_apply_pair])
+        rw [hs1, hset])
     obtain ⟨hcnt', hrow'⟩ := laws.rows.2.1 s1.rows nm.row row back hmut row
     have heq : TcpRowsEquiv mem { s1 with rows := back (some row) } s1 := by
       refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_⟩
@@ -355,7 +365,7 @@ theorem call_set_refused {mem : memory.Memory M Bf Rn Rw Ow}
       by_cases hjn : j = nm.row
       · subst hjn; simp [ho]
       · simp [hjn]
-    exact call_refused_of_rowsEquiv now eff (.Set nm setting) data out .ConnectionDoesNotExist
+    exact call_refused_of_rowsEquiv now eff (.Set nm setting) data .ConnectionDoesNotExist
       .connectionDoesNotExist hRel heff hcall heq trivial
 
 /-! ## Native settings and unchanged row fields -/

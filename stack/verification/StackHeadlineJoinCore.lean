@@ -1,3 +1,4 @@
+import RfcFormTcpInPlace
 import LayerJoin
 import FictionetLayerLink
 import RfcFormLinkReading
@@ -368,11 +369,9 @@ abbrev udpApi {X M P R AD : Type}
 abbrev tcpHostApi {M Bf Rn Rw Ow : Type}
     (mem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow) :
     Api (fictionet_layer_tcp.Tcp M Bf Rn Rw Ow)
-      (fictionet_interface_streams.tcp.TcpHostCall × Slice U8 × Slice U8)
-      (fictionet_interface_streams.tcp.TcpHostAnswer × Slice U8) :=
-  { call := fun s now q => do
-      let (ans, s', out') ← fictionet_layer_tcp.Tcp.host_call mem s now q.1 q.2.1 q.2.2
-      ok ((ans, out'), s')
+      (fictionet_interface_streams.tcp.TcpHostCall × Slice U8)
+      (fictionet_interface_streams.tcp.TcpHostAnswer × List U8) :=
+  { call := fun s now q => TcpProtoSpec.HostCalls.inPlaceCall mem s now q
     admits := fun _ _ => True }
 
 unseal fictionet_layer_udp.memory.ADDRESSES in

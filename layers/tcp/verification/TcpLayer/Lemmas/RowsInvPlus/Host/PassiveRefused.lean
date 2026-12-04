@@ -55,19 +55,19 @@ theorem call_open_passive_refused_port_in_use_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (cb : conn.Bound)
-    (data out : Slice U8) (c : conn.Conn Bf Rn)
+    (data : Slice U8) (c : conn.Conn Bf Rn)
     (H : TcpTopInvPlus mem laws config key s l h)
     (hcb : bound_of bound = ok cb)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows row = ok (some c))
     (hconf : Tcp.listen_conflicts mem s row lp cb = ok true) :
-    CallOblPlus mem laws config key s l h now (.OpenPassive row lp bound, data, out) := by
+    CallOblPlus mem laws config key s l h now (.OpenPassive row lp bound, data) := by
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hconf1 : Tcp.listen_conflicts mem s1 row lp cb = ok true := by simpa [Tcp.listen_conflicts, s1] using hconf
-  have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data, out) =
-      ok ((.Refused .PortInUse, out), s1) :=
+  have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data) =
+      ok ((.Refused .PortInUse, []), s1) :=
     TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
       unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
@@ -230,7 +230,7 @@ theorem call_open_passive_refused_port_in_use_plus
   have hrep_eq : pendingReports (l ++ [ev]) = pendingReports l := by
     unfold pendingReports; rw [pendingReportsFrom_append]; cases pendingReportsFrom [] l <;> rfl
   have hKept' : Kept r tcpReading (l ++ [ev])
-      (h ++ [.above (.call (.OpenPassive row lp bound, data, out)), .up (.answer (.Refused .PortInUse, out))]) := by
+      (h ++ [.above (.call (.OpenPassive row lp bound, data)), .up (.answer (.Refused .PortInUse, []))]) := by
     have kb : l.flatMap CallsEv.below = tookBelow tcpReading [] h := H.kept.below
     have ka : l.flatMap CallsEv.above = tookAbove tcpReading [] h := H.kept.above
     refine ⟨⟨⟨cs, hR'⟩, by rw [howed_eq]; exact H.kept.allowed.2.1,
@@ -238,21 +238,21 @@ theorem call_open_passive_refused_port_in_use_plus
       unmatchedIcmpOk_append H.kept.allowed.2.2.2.2.1 (by simp [ev]),
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩, ?_, ?_, ?_, ?_⟩
     · show (l ++ [ev]).flatMap CallsEv.below =
-        tookBelow tcpReading [] (h ++ [.above (.call (.OpenPassive row lp bound, data, out)), .up (.answer (.Refused .PortInUse, out))])
+        tookBelow tcpReading [] (h ++ [.above (.call (.OpenPassive row lp bound, data)), .up (.answer (.Refused .PortInUse, []))])
       rw [List.flatMap_append, kb, tookBelow_append, List.nil_append]
       simp [ev, he, CallsEv.below, HostEv.below, tookBelow]
     · show (l ++ [ev]).flatMap CallsEv.above =
-        tookAbove tcpReading [] (h ++ [.above (.call (.OpenPassive row lp bound, data, out)), .up (.answer (.Refused .PortInUse, out))])
+        tookAbove tcpReading [] (h ++ [.above (.call (.OpenPassive row lp bound, data)), .up (.answer (.Refused .PortInUse, []))])
       rw [List.flatMap_append, ka, tookAbove_append, List.nil_append]
       simp [ev, he, aw, CallsEv.above, HostEv.above, tookAbove, tcpReading]
     · show List.Forall₂ tcpReading.up
-        (ups (h ++ [.above (.call (.OpenPassive row lp bound, data, out)), .up (.answer (.Refused .PortInUse, out))]))
+        (ups (h ++ [.above (.call (.OpenPassive row lp bound, data)), .up (.answer (.Refused .PortInUse, []))]))
         ((l ++ [ev]).flatMap CallsEv.up)
       rw [ups_append, List.flatMap_append]
       exact TcpLayerTopHandshakeSpecs.forall₂_append H.kept.up
         (by simp only [ups, ev, he, CallsEv.up, HostEv.up, List.flatMap_singleton]; exact .cons (Or.inl ⟨.portInUse, trivial, rfl⟩) .nil)
     · show List.Forall₂ tcpReading.down
-        (downs (h ++ [.above (.call (.OpenPassive row lp bound, data, out)), .up (.answer (.Refused .PortInUse, out))]))
+        (downs (h ++ [.above (.call (.OpenPassive row lp bound, data)), .up (.answer (.Refused .PortInUse, []))]))
         ((l ++ [ev]).flatMap CallsEv.down)
       rw [downs_append, List.flatMap_append]
       exact TcpLayerTopHandshakeSpecs.forall₂_append H.kept.down (by simp [downs, ev, he, CallsEv.down, HostEv.down])
@@ -326,7 +326,7 @@ theorem call_open_passive_refused_port_in_use_plus
       advice_owed_sound := H.host_queue.advice_owed_sound,
       pending_reports_match := by rw [hrep_eq]; exact H.host_queue.pending_reports_match }
   have hPlus' : TcpTopInvPlus mem laws config key s1 (l ++ [ev])
-      (h ++ [.above (.call (.OpenPassive row lp bound, data, out)), .up (.answer (.Refused .PortInUse, out))]) :=
+      (h ++ [.above (.call (.OpenPassive row lp bound, data)), .up (.answer (.Refused .PortInUse, []))]) :=
     ⟨hKept', hClock', hQueue', ⟨cs, hR', ⟨hRows', hRec⟩,
       { rto_floor := fun j r0 c0 ha => hNB.rto_floor j r0 c0 (hact_mp j r0 c0 ha),
         persist_floor := fun j r0 c0 ha => hNB.persist_floor j r0 c0 (hact_mp j r0 c0 ha),
@@ -398,7 +398,7 @@ theorem call_open_passive_refused_port_in_use_plus
     · intro n hn c0 hc0 hna
       exact Or.inl ⟨by rwa [hnames] at hn, hc0, fun ⟨j, r0, h1, h2, h3, h4⟩ => hna ⟨j, r0, h1, h2, h3, hrm_mp _ _ _ h4⟩⟩
     · exact hKept'.allowed.2.2.2.2.1
-  exact ⟨(.Refused .PortInUse, out), s1, [ev], hcall, hPlus',
+  exact ⟨(.Refused .PortInUse, []), s1, [ev], hcall, hPlus',
     fun e hm t' ht' => by rw [List.mem_singleton] at hm; subst hm; simp [r, Rfc.time, tcpHostForm, HostCalls.form, ev, he, CallsEv.time, HostEv.time] at ht'; exact ht'.symm,
     hOT_ev⟩
 

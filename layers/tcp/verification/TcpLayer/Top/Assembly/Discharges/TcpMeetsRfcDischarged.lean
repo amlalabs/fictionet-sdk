@@ -263,13 +263,28 @@ theorem tcp_meets_rfc_discharged
       MeetsRfc
         (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
           mem)
-        ({ call := fun s now q => do
-             let (ans, s', out') ← Tcp.host_call mem s now q.1 q.2.1 q.2.2
-             ok ((ans, out'), s')
+        ({ call := fun s now q =>
+             match q.1 with
+             | .SendWritten nm _ urgent => do
+               let (room, back) ← stream.Tcp.send_room mem s nm
+               let s₁ := match room with
+                 | none => back none
+                 | some (a, b) =>
+                   back (some (TcpProtoSpec.HostCalls.writtenOver a q.2.val,
+                     TcpProtoSpec.HostCalls.writtenOver b (q.2.val.drop a.val.length)))
+               let (ans, s') ← Tcp.host_call mem s₁ now (.SendWritten nm (Slice.len q.2) urgent)
+               ok ((ans, []), s')
+             | .ReceiveRead nm count => do
+               let (a, b) ← stream.Tcp.readable mem s nm
+               let (ans, s') ← Tcp.host_call mem s now (.ReceiveRead nm count)
+               ok ((ans, a.val ++ b.val), s')
+             | c => do
+               let (ans, s') ← Tcp.host_call mem s now c
+               ok ((ans, []), s')
            admits := fun _ _ => True } :
           Api (Tcp M Bf Rn Rw Ow)
-            (fictionet_interface_streams.tcp.TcpHostCall × Slice U8 × Slice U8)
-            (fictionet_interface_streams.tcp.TcpHostAnswer × Slice U8))
+            (fictionet_interface_streams.tcp.TcpHostCall × Slice U8)
+            (fictionet_interface_streams.tcp.TcpHostAnswer × List U8))
         (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key)
         TcpProtoSpec.HostCalls.tcpReading
         TcpProtoSpec.maxIpPayload

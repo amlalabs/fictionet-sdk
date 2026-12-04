@@ -1,3 +1,4 @@
+import RfcFormTcpInPlace
 import FictionetStack
 import NetFacade
 import NetInstallRoutes
@@ -1465,11 +1466,9 @@ abbrev netTcpTakes {M Bf Rn Rw Ow : Type}
 def netTcpOpenApi {M Bf Rn Rw Ow : Type}
     (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow) :
     Machines.Calls.Api (fictionet_layer_tcp.Tcp M Bf Rn Rw Ow)
-      (fictionet_interface_streams.tcp.TcpHostCall × Slice U8 × Slice U8)
-      (fictionet_interface_streams.tcp.TcpHostAnswer × Slice U8) where
-  call := fun s now q => do
-    let (ans, s', out') ← fictionet_layer_tcp.Tcp.host_call tmem s now q.1 q.2.1 q.2.2
-    ok ((ans, out'), s')
+      (fictionet_interface_streams.tcp.TcpHostCall × Slice U8)
+      (fictionet_interface_streams.tcp.TcpHostAnswer × List U8) where
+  call := fun s now q => TcpProtoSpec.HostCalls.inPlaceCall tmem s now q
   admits := fun _ _ => True
 
 abbrev netUdpTakes {UX UM UP UR UAD : Type}

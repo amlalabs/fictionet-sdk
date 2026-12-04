@@ -40,12 +40,12 @@ theorem call_receive
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
-    (data out : Slice U8)
+    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
+    (data : Slice U8)
     (hrel : TcpTopRel mem laws config key s l h) :
-    CallObl mem laws config key s l h now (.Receive nm, data, out) := by
+    CallObl mem laws config key s l h now (.ReceiveRead nm count, data) := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
-  exact (call_receive_records now nm data out hrel hreads hrows hnb hdue).toCallObl
+  exact (call_receive_records now nm count data hrel hreads hrows hnb hdue).toCallObl
 
 #print axioms call_receive
 end TcpLayerTopDataRecv

@@ -60,20 +60,20 @@ theorem call_open_passive_refused_port_in_use
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (cb : conn.Bound)
-    (data out : Slice U8) (c : conn.Conn Bf Rn)
+    (data : Slice U8) (c : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key s l h)
     (hcb : bound_of bound = ok cb)
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows row = ok (some c))
     (hconf : Tcp.listen_conflicts mem s row lp cb = ok true) :
-    CallObl mem laws config key s l h now (.OpenPassive row lp bound, data, out) := by
+    CallObl mem laws config key s l h now (.OpenPassive row lp bound, data) := by
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hconf1 : Tcp.listen_conflicts mem s1 row lp cb = ok true := by
     simpa [Tcp.listen_conflicts, s1] using hconf
-  have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data, out) =
-      ok ((.Refused .PortInUse, out), s1) :=
+  have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data) =
+      ok ((.Refused .PortInUse, []), s1) :=
     tcpHostApi_call_eq (by
       unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
@@ -83,8 +83,8 @@ theorem call_open_passive_refused_port_in_use
   let aw : Lookup.Awaits AddressesRoutes.Address := ⟨tcpBoundAddr bound, UInt16.ofNat lp.val, none⟩
   let he : HostEv Msg := .refused t aw (tcpBoundAddr bound) .portInUse
   let ev : CallsEv Msg := .host he
-  let xs : List LayerEv := [.above (.call (.OpenPassive row lp bound, data, out)),
-    .up (.answer (.Refused .PortInUse, out))]
+  let xs : List LayerEv := [.above (.call (.OpenPassive row lp bound, data)),
+    .up (.answer (.Refused .PortInUse, []))]
   have hnc : ∀ nm x, he ≠ .conn nm x := fun _ _ hc => by simp [he] at hc
   have hthl : toHostLog (l ++ [ev]) = toHostLog l ++ [he] := by rw [toHostLog_append]; rfl
   have hnames : names (toHostLog (l ++ [ev])) = names (toHostLog l) := by
@@ -438,6 +438,6 @@ theorem call_open_passive_refused_port_in_use
     · intro n hn c0 hc0 hna
       exact Or.inl ⟨by rwa [hnames] at hn, hc0, fun ho => hna (hown_mpr n c0 ho)⟩
     · exact hRel'.kept.allowed.2.2.2.2.1
-  exact ⟨(.Refused .PortInUse, out), s1, [ev], hcall, hRel', hAt, hOT⟩
+  exact ⟨(.Refused .PortInUse, []), s1, [ev], hcall, hRel', hAt, hOT⟩
 
 end TcpLayerTopHandshakeOpen

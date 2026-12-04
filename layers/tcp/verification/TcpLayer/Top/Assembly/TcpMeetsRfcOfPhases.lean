@@ -43,21 +43,21 @@ structure Phase1Handshake (mem : memory.Memory M Bf Rn Rw Ow)
     ArriveObl mem laws config key s l h now b
   call_open_active : ∀ {s l h} (now : U64) (row : Usize)
       (la : fictionet_core.addresses.Address) (lp : U16)
-      (ra : fictionet_core.addresses.Address) (rp : U16) (data out : Slice U8),
+      (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8),
     TcpTopRel mem laws config key s l h →
-    CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out)
+    CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data)
   call_open_passive : ∀ {s l h} (now : U64) (row : Usize) (lp : U16)
-      (bound : fictionet_interface_streams.tcp.TcpBound) (data out : Slice U8),
+      (bound : fictionet_interface_streams.tcp.TcpBound) (data : Slice U8),
     TcpTopRel mem laws config key s l h →
-    CallObl mem laws config key s l h now (.OpenPassive row lp bound, data, out)
+    CallObl mem laws config key s l h now (.OpenPassive row lp bound, data)
   call_status : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
-      (data out : Slice U8),
+      (data : Slice U8),
     TcpTopRel mem laws config key s l h →
-    CallObl mem laws config key s l h now (.Status nm, data, out)
+    CallObl mem laws config key s l h now (.Status nm, data)
   call_set : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
-      (setting : fictionet_interface_streams.tcp.TcpSetting) (data out : Slice U8),
+      (setting : fictionet_interface_streams.tcp.TcpSetting) (data : Slice U8),
     TcpTopRel mem laws config key s l h →
-    CallObl mem laws config key s l h now (.Set nm setting, data, out)
+    CallObl mem laws config key s l h now (.Set nm setting, data)
 
 /-- **Phase 4 (`Timers` — Claude Worker 2):**
 `Layer.prepare` (`emit`, `unsent`, `deferred`, and quiet `none` with `CleanAt`,
@@ -163,13 +163,28 @@ theorem tcp_meets_rfc_of_phases
       MeetsRfc
         (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
           mem)
-        ({ call := fun s now q => do
-             let (ans, s', out') ← Tcp.host_call mem s now q.1 q.2.1 q.2.2
-             ok ((ans, out'), s')
+        ({ call := fun s now q =>
+             match q.1 with
+             | .SendWritten nm _ urgent => do
+               let (room, back) ← stream.Tcp.send_room mem s nm
+               let s₁ := match room with
+                 | none => back none
+                 | some (a, b) =>
+                   back (some (TcpProtoSpec.HostCalls.writtenOver a q.2.val,
+                     TcpProtoSpec.HostCalls.writtenOver b (q.2.val.drop a.val.length)))
+               let (ans, s') ← Tcp.host_call mem s₁ now (.SendWritten nm (Slice.len q.2) urgent)
+               ok ((ans, []), s')
+             | .ReceiveRead nm count => do
+               let (a, b) ← stream.Tcp.readable mem s nm
+               let (ans, s') ← Tcp.host_call mem s now (.ReceiveRead nm count)
+               ok ((ans, a.val ++ b.val), s')
+             | c => do
+               let (ans, s') ← Tcp.host_call mem s now c
+               ok ((ans, []), s')
            admits := fun _ _ => True } :
           Api (Tcp M Bf Rn Rw Ow)
-            (fictionet_interface_streams.tcp.TcpHostCall × Slice U8 × Slice U8)
-            (fictionet_interface_streams.tcp.TcpHostAnswer × Slice U8))
+            (fictionet_interface_streams.tcp.TcpHostCall × Slice U8)
+            (fictionet_interface_streams.tcp.TcpHostAnswer × List U8))
         (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key)
         TcpProtoSpec.HostCalls.tcpReading
         TcpProtoSpec.maxIpPayload
@@ -193,16 +208,16 @@ theorem tcp_meets_rfc_of_phases
         · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
         · exact ⟨a, s', ha, hh, Or.inr h2⟩
       call := fun now q _ hRel => by
-        rcases q with ⟨c, data, out⟩
+        rcases q with ⟨c, data⟩
         cases c with
-        | OpenActive row la lp ra rp => exact p1.call_open_active now row la lp ra rp data out hRel
-        | OpenPassive row lp bound => exact p1.call_open_passive now row lp bound data out hRel
-        | Send nm urgent => exact p2.call_send now nm urgent data out hRel
-        | Receive nm => exact p2.call_receive now nm data out hRel
-        | Close nm => exact p3.call_close now nm data out hRel
-        | Abort nm => exact p3.call_abort now nm data out hRel
-        | Status nm => exact p1.call_status now nm data out hRel
-        | Set nm setting => exact p1.call_set now nm setting data out hRel
+        | OpenActive row la lp ra rp => exact p1.call_open_active now row la lp ra rp data hRel
+        | OpenPassive row lp bound => exact p1.call_open_passive now row lp bound data hRel
+        | SendWritten nm count urgent => exact p2.call_send now nm count urgent data hRel
+        | ReceiveRead nm count => exact p2.call_receive now nm count data hRel
+        | Close nm => exact p3.call_close now nm data hRel
+        | Abort nm => exact p3.call_abort now nm data hRel
+        | Status nm => exact p1.call_status now nm data hRel
+        | Set nm setting => exact p1.call_set now nm setting data hRel
       pull := fun now hRel => p3.pull_step now hRel
       header := fun rq _ => nomatch rq
       want := fun _ rq _ => nomatch rq

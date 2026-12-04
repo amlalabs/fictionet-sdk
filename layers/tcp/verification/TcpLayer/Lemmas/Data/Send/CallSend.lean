@@ -40,12 +40,12 @@ theorem call_send
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
-    (urgent : Bool) (data out : Slice U8)
+    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
+    (urgent : Bool) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key s l h) :
-    CallObl mem laws config key s l h now (.Send nm urgent, data, out) := by
+    CallObl mem laws config key s l h now (.SendWritten nm count urgent, data) := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
-  exact (call_send_records now nm urgent data out hrel hreads hrows hnb hdue).toCallObl
+  exact (call_send_records now nm count urgent data hrel hreads hrows hnb hdue).toCallObl
 
 #print axioms call_send
 end TcpLayerTopDataSend

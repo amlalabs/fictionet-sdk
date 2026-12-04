@@ -64,45 +64,45 @@ theorem call_open_active_impl {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize)
     (la : fictionet_core.addresses.Address) (lp : U16)
-    (ra : fictionet_core.addresses.Address) (rp : U16) (data out : Slice U8)
+    (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
     (hRel : TcpTopRel mem laws config key s l h) :
-    CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out) := by
+    CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data) := by
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
   obtain ⟨onet, hnet⟩ := network_of_spec la ra
   cases onet with
-  | none => exact call_open_active_refused_invalid_remote now row la lp ra rp data out hRel hnet
+  | none => exact call_open_active_refused_invalid_remote now row la lp ra rp data hRel hnet
   | some net =>
     let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
     obtain ⟨o, _, ho, -⟩ := laws.rows.1 s.rows row
     cases o with
-    | none => exact call_open_active_refused_no_slot now row la lp ra rp data out net hRel hnet ho
+    | none => exact call_open_active_refused_no_slot now row la lp ra rp data net hRel hnet ho
     | some c =>
       obtain ⟨cs, -, hrows, -, -⟩ := hRel.witness
       obtain ⟨n_cnt, hcnt_s, -⟩ := hrows.count_ok
       obtain ⟨bconf, hconf, -⟩ := connect_conflicts_spec laws.rows s n_cnt hcnt_s row ends
       cases bconf with
       | true =>
-        exact call_open_active_refused_conflicts now row la lp ra rp data out net c hRel hnet ho hconf
+        exact call_open_active_refused_conflicts now row la lp ra rp data net c hRel hnet ho hconf
       | false =>
         by_cases hlis : c.state = .Listen
-        · exact call_open_active_refused_listen now row la lp ra rp data out net c hRel hnet ho hconf hlis
+        · exact call_open_active_refused_listen now row la lp ra rp data net c hRel hnet ho hconf hlis
         · obtain ⟨oref, href, href_ne⟩ := open_active_refusal_spec c ends
           cases oref with
           | some e =>
-            exact call_open_active_refused_conn now row la lp ra rp data out net c e hRel hnet ho hconf hlis href (href_ne e rfl)
+            exact call_open_active_refused_conn now row la lp ra rp data net c e hRel hnet ho hconf hlis href (href_ne e rfl)
           | none =>
             have hcl : c.state = .Closed :=
               (open_active_refusal_none_facts c ends href).1.resolve_right hlis
             obtain ⟨breus, hreus, hreus_iff⟩ := row_reusable_spec laws s row
             cases breus with
             | false =>
-              exact call_open_active_refused_not_reusable now row la lp ra rp data out net c hRel hnet ho hconf hlis href hreus
+              exact call_open_active_refused_not_reusable now row la lp ra rp data net c hRel hnet ho hconf hlis href hreus
             | true =>
               obtain ⟨bowed, howed⟩ := owed_matches_ends_spec laws s ends hRel.clock_inv.owed_cap_ok
               cases bowed with
               | true =>
-                exact call_open_active_refused_owed_matches now row la lp ra rp data out net c hRel hnet ho hconf hlis href hreus howed
+                exact call_open_active_refused_owed_matches now row la lp ra rp data net c hRel hnet ho hconf hlis href hreus howed
               | false =>
                 obtain ⟨c0, hc0, hgen, hrep0, hrst_cap⟩ := hreus_iff.mp rfl
                 rw [ho] at hc0; obtain rfl := Option.some.inj (ok_inj hc0)
@@ -123,7 +123,7 @@ theorem call_open_active_impl {mem : memory.Memory M Bf Rn Rw Ow}
                   rw [← show c.incarnation.state = .Closed from hcl]
                 cases hrst : c.reset with
                 | None =>
-                  exact call_open_active_fresh now row la lp ra rp data out net c hRel
+                  exact call_open_active_fresh now row la lp ra rp data net c hRel
                     hnet hslot hcl hrst hgen hrep0 hconf href howed
                 | Owed ends_o sq tos hop ts_p ts_v ts_e =>
                   have hcap : s.owed_len.val < ((owedLaw laws).view s.owed).length :=
@@ -155,7 +155,7 @@ theorem call_open_active_impl {mem : memory.Memory M Bf Rn Rw Ow}
                   have hts_sync :
                       ts_off.val = (tcpTsOffset key (netOf net) (UInt16.ofNat lp.val) (UInt16.ofNat rp.val)) % 4294967296 := by
                     rw [hRel_fl.clock_inv.key_eq] at hts_val; dsimp only [ends] at hts_val; cases net <;> exact hts_val
-                  obtain ⟨row', back, ev, hmut, hoa, hev_t, hRel'', hfw⟩ := step_fresh_open_active now eff row la lp ra rp net data out row_fl
+                  obtain ⟨row', back, ev, hmut, hoa, hev_t, hRel'', hfw⟩ := step_fresh_open_active now eff row la lp ra rp net data row_fl
                     hRel_fl heff_fl (by rw [hs_fl_eq]; exact tcpRowsEquiv_refl mem s_fl)
                     hnet hslot_fl rfl rfl hgen hrep0 hconf_fl href_fl ts_off hts_sync
                   let row'' : conn.Conn Bf Rn := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
@@ -165,8 +165,8 @@ theorem call_open_active_impl {mem : memory.Memory M Bf Rn Rw Ow}
                     change max (callTime now) (r.latest (l ++ [ev_fl])) = max (callTime now) (r.latest l)
                     rw [hlat_fl]; change max (callTime now) (max (callTime now) (r.latest l)) = max (callTime now) (r.latest l); omega
                   rw [hclk_eq_fl] at hev_t hfw
-                  have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data, out) =
-                      ok ((.Named { row := row, generation := row''.generation }, out), s'') :=
+                  have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
+                      ok ((.Named { row := row, generation := row''.generation }, []), s'') :=
                     tcpHostApi_call_eq (by
                       unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
                       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
@@ -189,8 +189,8 @@ theorem call_open_active_impl {mem : memory.Memory M Bf Rn Rw Ow}
                       simp only [bind_ok, uncurry_apply_pair]
                       rfl)
                   have hRel_comb : TcpTopRel mem laws config key s'' (l ++ [ev_fl, ev])
-                      (h ++ [.above (.call (.OpenActive row la lp ra rp, data, out)),
-                             .up (.answer (.Named { row := row, generation := row''.generation }, out))]) := by
+                      (h ++ [.above (.call (.OpenActive row la lp ra rp, data)),
+                             .up (.answer (.Named { row := row, generation := row''.generation }, []))]) := by
                     simpa [List.append_assoc] using hRel''
                   have hAt : r.At t [ev_fl, ev] := fun e he' t' ht' => by
                     simp only [List.mem_cons, List.not_mem_nil, or_false] at he'
@@ -199,6 +199,6 @@ theorem call_open_active_impl {mem : memory.Memory M Bf Rn Rw Ow}
                     · change e.time = some t' at ht'; rw [hev_t] at ht'; exact (Option.some.inj ht').symm
                   have hOT : OnTime r l [ev_fl, ev] t t := fun recoverable => by
                     simpa [List.append_assoc] using hfw (hOT_fl recoverable)
-                  exact ⟨(.Named { row := row, generation := row''.generation }, out), s'', [ev_fl, ev], hcall, hRel_comb, hAt, hOT⟩
+                  exact ⟨(.Named { row := row, generation := row''.generation }, []), s'', [ev_fl, ev], hcall, hRel_comb, hAt, hOT⟩
 
 end TcpLayerTopHandshakeOpen

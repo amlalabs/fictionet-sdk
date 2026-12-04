@@ -1,4 +1,5 @@
 import RfcFormTcpReading
+import RfcFormTcpInPlace
 import RfcFormTcpHeldReadings
 import TcpProtoSpec.WireRoundTrip
 import StorageLaws
@@ -41,8 +42,8 @@ abbrev Ur := fictionet_interface_streams.tcp.TcpError
 abbrev Rd := fictionet_interface_datagrams.IpSend U32 Unit
 abbrev Nr := fictionet_interface_datagrams.SendRefusal
 
-abbrev HostQ := fictionet_interface_streams.tcp.TcpHostCall × Slice U8 × Slice U8
-abbrev HostA := fictionet_interface_streams.tcp.TcpHostAnswer × Slice U8
+abbrev HostQ := fictionet_interface_streams.tcp.TcpHostCall × Slice U8
+abbrev HostA := fictionet_interface_streams.tcp.TcpHostAnswer × List U8
 
 abbrev LayerEv :=
   Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf HostQ HostA Nr
@@ -54,13 +55,27 @@ abbrev tcpTakes (mem : memory.Memory M Bf Rn Rw Ow) :=
   Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
     mem
 
-/-- The unified host API (`Api.admits := True`, running translated `Tcp.host_call`). -/
+/-- The unified host API (`Api.admits := True`): the in-place caller's call
+(`TcpProtoSpec.HostCalls.inPlaceCall`) over translated `Tcp.host_call`. -/
 def tcpHostApi (mem : memory.Memory M Bf Rn Rw Ow) :
     Api (Tcp M Bf Rn Rw Ow) HostQ HostA where
-  call := fun s now q => do
-    let (ans, s', out') ← Tcp.host_call mem s now q.1 q.2.1 q.2.2
-    ok ((ans, out'), s')
+  call := fun s now q => TcpProtoSpec.HostCalls.inPlaceCall mem s now q
   admits := fun _ _ => True
+
+/-- A host call that moves no octets: neither SEND nor RECEIVE. -/
+def MovesNoOctets : fictionet_interface_streams.tcp.TcpHostCall → Prop
+  | .SendWritten .. => False
+  | .ReceiveRead .. => False
+  | _ => True
+
+/-- A call that moves no octets is the host call as it is, with no octets in the answer. -/
+theorem tcpHostApi_call_other (mem : memory.Memory M Bf Rn Rw Ow) {s : Tcp M Bf Rn Rw Ow}
+    {now : U64} {c : fictionet_interface_streams.tcp.TcpHostCall} {data : Slice U8}
+    (hc : MovesNoOctets c) :
+    (tcpHostApi mem).call s now (c, data) = (do
+      let (ans, s') ← Tcp.host_call mem s now c
+      ok ((ans, []), s')) := by
+  cases c <;> simp_all [MovesNoOctets, tcpHostApi, inPlaceCall]
 
 /-! ## Bundled storage laws (`StorageLaws` only — Check B1 compatible) -/
 

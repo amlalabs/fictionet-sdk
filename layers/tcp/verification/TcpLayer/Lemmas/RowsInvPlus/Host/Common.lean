@@ -331,24 +331,24 @@ theorem slotSome_iff_of_rows {s s' : Tcp M Bf Rn Rw Ow}
 `es = [.hostRefused t ask err]`) directly to `CallOblPlus`. -/
 theorem callOblPlus_of_refused_rowsEquiv
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now eff : U64) (c : fictionet_interface_streams.tcp.TcpHostCall) (data out : Slice U8)
+    (now eff : U64) (c : fictionet_interface_streams.tcp.TcpHostCall) (data : Slice U8)
     (te : fictionet_interface_streams.tcp.TcpError) (err : CallError)
     (H : TcpTopInvPlus mem laws config key s l h)
     (heff : eff.val = max s.clock.val (callTime now))
-    (hcall : (tcpHostApi mem).call s now (c, data, out) = ok ((.Refused te, out), s'))
+    (hcall : (tcpHostApi mem).call s now (c, data) = ok ((.Refused te, []), s'))
     (heq : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s' { s with clock := eff })
     (hmatch : tcpErrorMatches te err) :
-    CallOblPlus mem laws config key s l h now (c, data, out) := by
+    CallOblPlus mem laws config key s l h now (c, data) := by
   let t := (tcpHostForm config.receive_bytes key).clock l now
-  let ask : HostForm.Above := tcpReading.above (ups h) (.call (c, data, out))
+  let ask : HostForm.Above := tcpReading.above (ups h) (.call (c, data))
   let ev : CallsEv Msg := .hostRefused t ask err
   have hup_ev : List.Forall₂ tcpReading.up
-      (ups ([.above (.call (c, data, out)), .up (.answer (.Refused te, out))] : List LayerEv)) ev.up := by
+      (ups ([.above (.call (c, data)), .up (.answer (.Refused te, []))] : List LayerEv)) ev.up := by
     cases c <;>
       (simp only [ups, ev, ask, tcpReading, CallsEv.up];
        exact .cons (Or.inr ⟨_, err, hmatch, rfl⟩) .nil)
   obtain ⟨hRel1, hAt, hOT⟩ := TcpLayerTopHandshakeSpecs.step_noop_event
-    (xs := [.above (.call (c, data, out)), .up (.answer (.Refused te, out))])
+    (xs := [.above (.call (c, data)), .up (.answer (.Refused te, []))])
     now eff ev H.toRel heff rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h0 => by simp [ev] at h0)
     (unmatchedIcmpOk_append H.toRel.kept.allowed.2.2.2.2.1 (by simp [ev]))
     (by simp [ev, CallsEv.below, tookBelow])
@@ -369,7 +369,7 @@ theorem callOblPlus_of_refused_rowsEquiv
         ((tcpHostForm config.receive_bytes key).latest l) :=
     TcpLayerTopCloseLog.recoverable_drop_neutral config.receive_bytes key hneu
       (fun _ _ h0 => nomatch h0) hlatle
-  refine ⟨(.Refused te, out), s', [ev], hcall, ?_, hAt, hOT⟩
+  refine ⟨(.Refused te, []), s', [ev], hcall, ?_, hAt, hOT⟩
   exact tcpTopInvPlus_of_same_rows_same_hostLog H hRel'
     heq.2.2.2.2.2.2.2.2.2.2.2.2.1
     (slotSome_iff_of_rows heq.2.2.2.2.2.2.2.2.2.2.2.2.1 heq.2.2.2.2.2.2.2.2.2.2.2.2.2)

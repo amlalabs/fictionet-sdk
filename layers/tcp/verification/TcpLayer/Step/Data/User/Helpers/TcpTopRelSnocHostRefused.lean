@@ -51,7 +51,7 @@ theorem tcpTopRel_snoc_hostRefused
     (hrel : TcpTopRel mem laws config key s l h)
     (now now1 : U64) (q : HostQ)
     (err : fictionet_interface_streams.tcp.TcpError) (why : CallError)
-    (out' : Slice U8) (nm : Nat)
+    (out' : List U8) (nm : Nat)
     (hnow1 : now1.val = max (callTime now) s.clock.val)
     (herr : tcpErrorMatches err why)
     (hask_call : ∃ c, tcpReading.above (ups h) (.call q) = .call nm c)

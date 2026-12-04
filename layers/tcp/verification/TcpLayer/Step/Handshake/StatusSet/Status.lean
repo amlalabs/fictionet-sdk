@@ -54,14 +54,24 @@ variable {M Bf Rn Rw Ow : Type}
 theorem call_status_impl {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
+    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (hRel : TcpTopRel mem laws config key s l h)
 :
-    CallObl mem laws config key s l h now (.Status nm, data, out) := by
+    CallObl mem laws config key s l h now (.Status nm, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  obtain ⟨ans, hans, hcases⟩ := host_status_spec laws.rows s1 nm
-  rcases hcases with ⟨row, ho, hgen, hne_cl, st, _, rfl⟩ | ⟨href, _⟩
+  have hwf_s1 : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s1.rows nm.row = ok (some row) →
+      RingWf (bufLaw laws) row.send_buffer := by
+    intro row ho
+    obtain ⟨_, _, hrows0, _, _⟩ := hRel.witness
+    obtain ⟨n, hn, _⟩ := hrows0.count_ok
+    have hlt : nm.row.val < n.val := by
+      by_contra hge
+      have hnone := laws.rows.2.2.1 s.rows n nm.row hn (Nat.le_of_not_lt hge)
+      rw [ho] at hnone; cases ok_inj hnone
+    exact (hrows0.slot_wf nm.row row ⟨n, hn, hlt, ho⟩).send_ring
+  obtain ⟨ans, hans, hcases⟩ := host_status_spec laws s1 nm hwf_s1
+  rcases hcases with ⟨row, ho, hgen, hne_cl, st, _, status, _, rfl⟩ | ⟨href, _⟩
   · obtain ⟨cs, _, hrows, hnb, _⟩ := hRel.witness
     obtain ⟨n, hn, _⟩ := hrows.count_ok
     have hlt : nm.row.val < n.val := by
@@ -72,8 +82,8 @@ theorem call_status_impl {mem : memory.Memory M Bf Rn Rw Ow}
     have hwf_i := hrows.slot_wf nm.row row hslot
     have hnm_eq : slotRecordId nm.row row = tcpNameId nm := by
       unfold slotRecordId; rw [hgen]
-    have hcall : (tcpHostApi mem).call s now (.Status nm, data, out) =
-        ok ((.Status st, out), s1) :=
+    have hcall : (tcpHostApi mem).call s now (.Status nm, data) =
+        ok ((.Status status, []), s1) :=
       tcpHostApi_call_eq (by
         unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
         have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
@@ -108,7 +118,7 @@ theorem call_status_impl {mem : memory.Memory M Bf Rn Rw Ow}
         syn_opts_ok := fun _ => ⟨rfl, rfl⟩,
         retrans_r2_syn := rfl }
     obtain ⟨hRel', hAt, hOT⟩ := step_status_or_setting_conn (s' := s1)
-      (xs := [.above (.call (.Status nm, data, out)), .up (.answer (.Status st, out))])
+      (xs := [.above (.call (.Status nm, data)), .up (.answer (.Status status, []))])
       now eff nm.row row row .status hRel heff hslot hne_cl
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl
@@ -132,7 +142,7 @@ theorem call_status_impl {mem : memory.Memory M Bf Rn Rw Ow}
       (by simp [tookAbove, tcpReading, hnm_eq, UserCall.toAsk])
       (by simp only [ups, HostEv.up, Tagged.up, TcpProtoSpec.Ev.up, tcpReading]; exact .cons ⟨_, rfl⟩ .nil)
       (by simp [downs])
-    exact ⟨(.Status st, out), s1, _, hcall, hRel', hAt, hOT⟩
-  · exact call_status_refused now nm data out hRel href
+    exact ⟨(.Status status, []), s1, _, hcall, hRel', hAt, hOT⟩
+  · exact call_status_refused now nm data hRel href
 
 end TcpLayerTopHandshakeStatusSet

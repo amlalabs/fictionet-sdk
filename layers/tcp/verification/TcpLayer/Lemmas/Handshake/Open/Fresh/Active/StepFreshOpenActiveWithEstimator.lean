@@ -79,7 +79,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
     (now eff : U64) (at_ : Usize)
     (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16)
-    (net : fictionet_proto_tcp.segment.Network) (data out : Slice U8) (row : conn.Conn Bf Rn)
+    (net : fictionet_proto_tcp.segment.Network) (data : Slice U8) (row : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key s l h)
     (heff : eff.val = max s.clock.val (callTime now))
     (heq_in : TcpRowsEquiv mem s_in { s with clock := eff })
@@ -106,8 +106,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       TcpTopRel mem laws config key
         { s_in with rows := back (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }) }
         (l ++ [ev])
-        (h ++ [.above (.call (.OpenActive at_ la lp ra rp, data, out)),
-               .up (.answer (.Named { row := at_, generation := row'.generation }, out))]) ∧
+        (h ++ [.above (.call (.OpenActive at_ la lp ra rp, data)),
+               .up (.answer (.Named { row := at_, generation := row'.generation }, []))]) ∧
       OnTime r l [ev] t t) ∧
       ev = .host (.conn (slotRecordId at_ row')
         ⟨none, some (.active (UInt16.ofNat lp.val) ⟨tcpToAddr ra, UInt16.ofNat rp.val⟩),
@@ -168,8 +168,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
   let tg : Tagged Msg := ⟨none, some op, .entry (.user t uc)⟩
   let he : HostEv Msg := .conn nm tg
   let ev : CallsEv Msg := .host he
-  let xs : List LayerEv := [.above (.call (.OpenActive at_ la lp ra rp, data, out)),
-    .up (.answer (.Named { row := at_, generation := row'.generation }, out))]
+  let xs : List LayerEv := [.above (.call (.OpenActive at_ la lp ra rp, data)),
+    .up (.answer (.Named { row := at_, generation := row'.generation }, []))]
   let inc : Inc Msg :=
     { start := .fresh, carried := [], own := [.entry (.user t uc)],
       agreed := defaultAgreed, pair := endsToPair ends }
@@ -324,7 +324,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       rw [ups_append, List.flatMap_append]
       refine forall₂_append hRel.kept.up ?_
       change List.Forall₂ tcpReading.up
-        [Told.answer (.Named { row := at_, generation := row'.generation }, out)]
+        [Told.answer (.Named { row := at_, generation := row'.generation }, [])]
         [Up.named (tcpNameId { row := at_, generation := row'.generation })]
       exact List.Forall₂.cons rfl List.Forall₂.nil
     · show List.Forall₂ tcpReading.down (downs (h ++ xs)) ((l ++ [ev]).flatMap CallsEv.down)

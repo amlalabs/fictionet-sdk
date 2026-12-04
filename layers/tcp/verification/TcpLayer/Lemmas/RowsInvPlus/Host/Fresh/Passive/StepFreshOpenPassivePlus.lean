@@ -68,7 +68,7 @@ theorem step_fresh_open_passive_plus
     {s s_in : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (at_ : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (cb : conn.Bound)
-    (data out : Slice U8) (row : conn.Conn Bf Rn)
+    (data : Slice U8) (row : conn.Conn Bf Rn)
     (H : TcpTopInvPlus mem laws config key s l h)
     (heff : eff.val = max s.clock.val (callTime now))
     (heq_in : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s_in { s with clock := eff })
@@ -89,8 +89,8 @@ theorem step_fresh_open_passive_plus
         row lp cb = ok (.Ok (), row') ∧
       ev.time = some t ∧
       TcpTopInvPlus mem laws config key { s_in with rows := back (some row') } (l ++ [ev])
-        (h ++ [.above (.call (.OpenPassive at_ lp bound, data, out)),
-               .up (.answer (.Named { row := at_, generation := row'.generation }, out))]) ∧
+        (h ++ [.above (.call (.OpenPassive at_ lp bound, data)),
+               .up (.answer (.Named { row := at_, generation := row'.generation }, []))]) ∧
       OnTime r l [ev] t t := by
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
@@ -121,8 +121,8 @@ theorem step_fresh_open_passive_plus
   let tg : Tagged Msg := ⟨none, some (.passive aw), .entry (.user t (.openPassive la))⟩
   let he : HostEv Msg := .conn nm tg
   let ev : CallsEv Msg := .host he
-  let xs : List LayerEv := [.above (.call (.OpenPassive at_ lp bound, data, out)),
-    .up (.answer (.Named { row := at_, generation := row'.generation }, out))]
+  let xs : List LayerEv := [.above (.call (.OpenPassive at_ lp bound, data)),
+    .up (.answer (.Named { row := at_, generation := row'.generation }, []))]
   let inc : Inc Msg :=
     { start := .fresh, carried := [], own := [.entry (.user t (.openPassive la))],
       agreed := TcpLayerTopHandshakeOpen.defaultAgreed,
@@ -207,7 +207,7 @@ theorem step_fresh_open_passive_plus
       rw [ups_append, List.flatMap_append]
       refine TcpLayerTopHandshakeSpecs.forall₂_append H.kept.up ?_
       change List.Forall₂ tcpReading.up
-        [Told.answer (.Named { row := at_, generation := row'.generation }, out)]
+        [Told.answer (.Named { row := at_, generation := row'.generation }, [])]
         [Up.named (tcpNameId { row := at_, generation := row'.generation })]
       exact List.Forall₂.cons rfl List.Forall₂.nil
     · show List.Forall₂ tcpReading.down (downs (h ++ xs)) ((l ++ [ev]).flatMap CallsEv.down)

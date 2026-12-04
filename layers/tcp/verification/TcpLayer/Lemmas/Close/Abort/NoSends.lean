@@ -60,7 +60,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 theorem call_abort_no_sends
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
+    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key s l h)
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -77,8 +77,8 @@ theorem call_abort_no_sends
       ∀ j, mem.fictionet_corelayerRowsSelf_RowsConnInst.row t_rows j =
         if j = nm.row then ok (some r1) else mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j)
     (hb : b = (r1.reports.pending || s.reports_owed))
-    (hcall : (tcpHostApi mem).call s now (.Abort nm, data, out) =
-      ok ((.Taken, out), { s with clock := now1, rows := t_rows, reports_owed := b }))
+    (hcall : (tcpHostApi mem).call s now (.Abort nm, data) =
+      ok ((.Taken, []), { s with clock := now1, rows := t_rows, reports_owed := b }))
     (hgen1 : r1.generation = r.generation)
     (hst1 : r1.state = .Closed)
     (htim1 : r1.timers = conn.Timers.NONE)
@@ -96,7 +96,7 @@ theorem call_abort_no_sends
     (hcm_r1 : ColdMaskSound r1)
     (hwf_r1 : ∀ cs' l', SlotWf laws config cs' l' nm.row r1)
     (habS : ¬ TcpLayerTopCloseSpec.AbortSends r.state) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Abort nm, data, out) := by
+    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Abort nm, data) := by
   have hc := hrel.clock_inv
   have hq := hrel.host_queue
   have hslI : SlotSome mem s nm.row r := slot_of_row hrel hrow
@@ -339,7 +339,7 @@ theorem call_abort_no_sends
       simpa using this
     simpa [es, List.append_assoc] using h2
   have hkept' : Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ es)
-      (h ++ [.above (.call (.Abort nm, data, out)), .up (.answer (.Taken, out))]) := by
+      (h ++ [.above (.call (.Abort nm, data)), .up (.answer (.Taken, []))]) := by
     obtain ⟨⟨-, -, -, -, hicmp_k, -⟩, hbe, hab_k, hu, hd⟩ := hrel.kept
     refine ⟨⟨⟨cs', hR2⟩, ⟨_, host'⟩, ⟨_, hprs'⟩, hnd_es,
       unmatchedIcmpOk_append hicmp_k (by simp [es]),
@@ -348,14 +348,14 @@ theorem call_abort_no_sends
       simp [tookBelow, es, tcpHostForm, HostCalls.form, CallsEv.below, HostEv.below, Tagged.below, x1, x2, e1, e2, TcpProtoSpec.Ev.below]
     · rw [List.flatMap_append, hab_k, tookAbove_append]
       simp [tookAbove, es, tcpHostForm, HostCalls.form, CallsEv.above, HostEv.above, Tagged.above, x1, x2, e1, e2, TcpProtoSpec.Ev.above, UserCall.toAsk, tcpReading, hnm_eq]
-    · have hups : ups (h ++ [.above (.call (.Abort nm, data, out)), .up (.answer (.Taken, out))]) =
-          ups h ++ [.answer (.Taken, out)] := by simp only [ups, List.filterMap_append]; rfl
+    · have hups : ups (h ++ [.above (.call (.Abort nm, data)), .up (.answer (.Taken, []))]) =
+          ups h ++ [.answer (.Taken, [])] := by simp only [ups, List.filterMap_append]; rfl
       have hmade : (tcpHostForm config.receive_bytes key).madeUp (l ++ es) =
           (tcpHostForm config.receive_bytes key).madeUp l ++ [.user nmId .taken] := by
         unfold Machines.Rfc.madeUp; rw [List.flatMap_append]
         simp [es, tcpHostForm, HostCalls.form, CallsEv.up, HostEv.up, Tagged.up, x1, x2, e1, e2, TcpProtoSpec.Ev.isOpen, TcpProtoSpec.Ev.up]
       rw [hups, hmade]; exact forall₂_append hu (.cons ⟨nmId, rfl⟩ .nil)
-    · have hdowns : downs (h ++ [.above (.call (.Abort nm, data, out)), .up (.answer (.Taken, out))]) = downs h := by
+    · have hdowns : downs (h ++ [.above (.call (.Abort nm, data)), .up (.answer (.Taken, []))]) = downs h := by
         simp only [downs, List.filterMap_append]; simp [Ev.asDown]
       have hmade : (tcpHostForm config.receive_bytes key).madeDown (l ++ es) =
           (tcpHostForm config.receive_bytes key).madeDown l := by
@@ -751,7 +751,7 @@ theorem call_abort_no_sends
           obtain ⟨h1, h2⟩ := hdue.pending_report_pullable j r' c (hactBack j r' c hact).2 hnp
           exact ⟨h1, by rw [show s'.reports_owed = b from rfl, hb_eq]; exact h2⟩ }
   have hrel' : TcpTopRel mem laws config key s' (l ++ es)
-      (h ++ [.above (.call (.Abort nm, data, out)), .up (.answer (.Taken, out))]) := by
+      (h ++ [.above (.call (.Abort nm, data)), .up (.answer (.Taken, []))]) := by
     refine
       { kept := hkept'
         clock_inv := hclk'
@@ -788,7 +788,7 @@ theorem call_abort_no_sends
     exact TcpLayerTopRowsInvPlus.recordsInv_gone (row' := r1) hrec hcnt1
       (fun j hj => (hrowsI j).trans (ite_eq_right hj)) hslI
       ((hrowsI nm.row).trans (ite_eq_left rfl)) (by rw [hst1]; exact id) hcs'_ne
-  refine ⟨(.Taken, out), s', es, hcall, hrel', ?_, ?_, cs', hR2, hrows', hnbdue.1, hnbdue.2, hrecs⟩
+  refine ⟨(.Taken, []), s', es, hcall, hrel', ?_, ?_, cs', hR2, hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     simp only [es, List.mem_cons, List.not_mem_nil, or_false] at he
     rcases he with rfl | rfl <;> (cases ht0; rfl)

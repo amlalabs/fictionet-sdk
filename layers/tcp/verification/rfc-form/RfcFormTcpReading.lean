@@ -215,12 +215,12 @@ def tcpReading :
         (fictionet_interface_streams.Notice
           fictionet_interface_streams.tcp.TcpRowReport
           fictionet_interface_streams.tcp.TcpError)
-        (fictionet_interface_streams.tcp.TcpHostAnswer × Slice U8)
+        (fictionet_interface_streams.tcp.TcpHostAnswer × List U8)
         fictionet_interface_datagrams.SendRefusal)
       (Asked
         fictionet_core.layer.NoUnit
         fictionet_interface_streams.tcp.TcpError
-        (fictionet_interface_streams.tcp.TcpHostCall × Slice U8 × Slice U8))
+        (fictionet_interface_streams.tcp.TcpHostCall × Slice U8))
       (Item
         (fictionet_interface_datagrams.IpSend U32 Unit)
         (fictionet_interface_datagrams.PortUnreachable
@@ -293,7 +293,7 @@ def tcpReading :
     match w with
     | .unit rq _ => nomatch rq
     | .request rq => nomatch rq
-    | .call (c, data, _) =>
+    | .call (c, data) =>
         match c with
         | .OpenActive _ la lp ra rp =>
             .opens (.active (UInt16.ofNat lp.val) ⟨tcpToAddr ra, UInt16.ofNat rp.val⟩)
@@ -301,9 +301,9 @@ def tcpReading :
         | .OpenPassive _ lp bound =>
             .opens (.passive ⟨tcpBoundAddr bound, UInt16.ofNat lp.val, none⟩)
               (.openPassive (tcpBoundAddr bound))
-        | .Send nm urgent =>
+        | .SendWritten nm _ urgent =>
             .call (tcpNameId nm) (.send (tcpOcts data.val) urgent false)
-        | .Receive nm => .call (tcpNameId nm) .receive
+        | .ReceiveRead nm _ => .call (tcpNameId nm) .receive
         | .Close nm => .call (tcpNameId nm) .close
         | .Abort nm => .call (tcpNameId nm) .abort
         | .Status nm => .call (tcpNameId nm) .status
@@ -319,7 +319,7 @@ def tcpReading :
     | .answer (.Named nm, _) => u = .named (tcpNameId nm)
     | .answer (.Taken, _) => ∃ nm, u = .user nm .taken
     | .answer (.Received n, out) =>
-        ∃ nm, u = .user nm (.data (tcpOcts (out.val.take n.val)))
+        ∃ nm, u = .user nm (.data (tcpOcts (out.take n.val)))
     | .answer (.Status _, _) => ∃ nm, u = .user nm .status
     | .answer (.Refused e, _) =>
         (∃ why, tcpOpenRefusalMatches e why ∧ u = .openRefused why) ∨
@@ -487,8 +487,8 @@ theorem tookAbove_activeOpen_local
       fictionet_core.layer.NoUnit fictionet_interface_streams.tcp.TcpError
       (fictionet_interface_datagrams.IpSend U32 Unit)
       (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8)))
-      (fictionet_interface_streams.tcp.TcpHostCall × Slice U8 × Slice U8)
-      (fictionet_interface_streams.tcp.TcpHostAnswer × Slice U8) fictionet_interface_datagrams.SendRefusal)}
+      (fictionet_interface_streams.tcp.TcpHostCall × Slice U8)
+      (fictionet_interface_streams.tcp.TcpHostAnswer × List U8) fictionet_interface_datagrams.SendRefusal)}
     {op : Opens} {la : Option HostForm.Address} {b : Bool} {r : Option (List Nat)}
     (call : Above.opens op (.openActive la b r) ∈ tookAbove tcpReading done h) :
     ∃ a, la = some a := by

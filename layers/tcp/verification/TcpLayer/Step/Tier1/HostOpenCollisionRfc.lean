@@ -180,18 +180,22 @@ theorem upward_reports_and_urgent_rfc {Message : Type}
   and `SYN-RECEIVED` rows NEVER conflict with a passive OPEN) and returns
   `bounds_overlap row.bound bound` iff `row.incarnation.state = .Listen ∧
   row.incarnation.ends.local_port = port`.
-- `Tcp.listen` refuses with `CallError.PortInUse` when `listen_conflicts = true`,
-  and whenever `Tcp.listen` refuses with `PortInUse` there exists another row
+- a passive OPEN (`Tcp.host_open_passive`) on an existing row refuses with
+  `PortInUse` when `listen_conflicts = true`, and then there exists another row
   in `State.Listen` (never `SynSent`/`SynReceived`) on `port` with overlapping
   `bound`; conversely, if no other row is in `State.Listen`, `listen_conflicts`
-  is `false` and `Tcp.listen` never refuses with `PortInUse`.
-- `Tcp.connect` refuses with `CallError.ConnectionAlreadyExists`
+  is `false`.
+- an active OPEN (`Tcp.host_open_active`) on an existing row refuses with
+  `ConnectionAlreadyExists`
   (`TcpProtoSpec.CallError.connectionAlreadyExists`) whenever another live
   (non-`Closed`, non-`Listen`) row holds the exact same 4-tuple `ends`. -/
 theorem host_open_collision_rfc
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (count : Usize)
     (hcnt : mem.fictionet_corelayerRowsSelf_RowsConnInst.count s.rows = ok count)
-    (atIdx : Usize) (port : U16) (bound : conn.Bound) (ends : conn.Ends) (now : U64)
+    (atIdx : Usize) (port : U16) (tbound : fictionet_interface_streams.tcp.TcpBound)
+    (bound : conn.Bound) (hbound : bound_of tbound = ok bound)
+    (la ra : fictionet_core.addresses.Address) (ends : conn.Ends)
+    (hnet : network_of la ra = ok (some ends.network)) (now : U64)
     (rowAt : conn.Conn Bf Rn)
     (hat : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows atIdx = ok (some rowAt)) :
     (∀ (r : conn.Conn Bf Rn),
@@ -199,7 +203,7 @@ theorem host_open_collision_rfc
       (r.incarnation.state = .Listen → r.incarnation.ends.local_port = port →
         row_listen_conflicts r port bound = bounds_overlap r.bound bound)) ∧
     (Tcp.listen_conflicts mem s atIdx port bound = ok true →
-      Tcp.listen mem s atIdx port bound = ok (.Err .PortInUse, s) ∧
+      Tcp.host_open_passive mem s atIdx port tbound = ok (.Refused .PortInUse, s) ∧
       ∃ j : Usize, j.val < count.val ∧ j ≠ atIdx ∧
         ∃ r : conn.Conn Bf Rn,
           mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some r) ∧
@@ -216,15 +220,16 @@ theorem host_open_collision_rfc
           mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows j = ok (some r) ∧
           r.incarnation.state ≠ .Closed ∧ r.incarnation.state ≠ .Listen ∧ r.incarnation.ends = ends) →
       Tcp.connect_conflicts mem s atIdx ends = ok true ∧
-      Tcp.connect mem s atIdx ends now = ok (.Err .ConnectionAlreadyExists, s) ∧
+      Tcp.host_open_active mem s now atIdx la ends.local_port ra ends.remote_port =
+        ok (.Refused .ConnectionAlreadyExists, s) ∧
       (TcpProtoSpec.CallError.connectionAlreadyExists =
         TcpProtoSpec.CallError.connectionAlreadyExists)) := by
   refine ⟨fun r => ⟨(row_listen_conflicts_rfc r port bound).1,
     (row_listen_conflicts_rfc r port bound).2.1⟩, ?_, ?_, ?_⟩
   · intro hconf
-    have hlis : Tcp.listen mem s atIdx port bound = ok (.Err .PortInUse, s) := by
-      unfold Tcp.listen
-      rw [hat, bind_ok]
+    have hlis : Tcp.host_open_passive mem s atIdx port tbound = ok (.Refused .PortInUse, s) := by
+      unfold Tcp.host_open_passive
+      rw [hbound, bind_ok, hat, bind_ok]
       simp only [core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
       rw [hconf, bind_ok]
       simp
@@ -253,8 +258,11 @@ theorem host_open_collision_rfc
         obtain ⟨j, hjc, hjs, r, hr, h1, h2, h3⟩ := hex
         exact ⟨j, Nat.zero_le _, hjc, hjs, r, hr, h1, h2, h3⟩
       rw [hb, hbt]
-    have hconn : Tcp.connect mem s atIdx ends now = ok (.Err .ConnectionAlreadyExists, s) := by
-      unfold Tcp.connect
+    have hconn : Tcp.host_open_active mem s now atIdx la ends.local_port ra ends.remote_port =
+        ok (.Refused .ConnectionAlreadyExists, s) := by
+      unfold Tcp.host_open_active
+      rw [hnet, bind_ok]
+      simp only
       rw [hat, bind_ok]
       simp only [core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
       rw [hcc, bind_ok]

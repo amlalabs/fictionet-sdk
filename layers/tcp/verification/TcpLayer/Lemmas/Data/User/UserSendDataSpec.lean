@@ -488,12 +488,48 @@ theorem user_send_past_limit_spec {B E : Type}
   rw [h4]
   omega
 
-theorem user_send_data_spec {B E : Type}
+/-- `Ring::commit` of at most the room: the octets held grow by `count`, the storage and
+the start stay. -/
+theorem ring_commit_spec {B : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    (lw : PoolProofs.Lawful bR bM) (r : ring.Ring B) (count : Usize) (hwf : RingWf lw r)
+    (hle : count.val ≤ (lw.view r.storage).length - r.len.val) :
+    ∃ r', ring.Ring.commit bR bM r count = ok r' ∧
+      r' = { r with len := r'.len } ∧ r'.len.val = r.len.val + count.val ∧ RingWf lw r' := by
+  unfold ring.Ring.commit
+  rw [lw.as_ref, bind_ok]
+  obtain ⟨hcap, hlen, hpos, hzero⟩ := hwf
+  obtain ⟨rm, hrm, hrmv, -⟩ := ok_of_spec
+    (UScalar.sub_spec (x := Slice.len (lw.view r.storage)) (y := r.len)
+      (by rw [Slice.len_val]; exact hlen))
+  rw [Slice.len_val] at hrmv
+  have hcnt : (if count < rm then ok count else ok rm : Result Usize) = ok count := by
+    by_cases h : count < rm
+    · simp [h]
+    · have : rm.val ≤ count.val := Nat.le_of_not_lt h
+      have heq : rm = count := UScalar.eq_of_val_eq (by omega)
+      simp [h, heq]
+  obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
+    (UScalar.add_spec (x := r.len) (y := count) (by rw [usize_max_eq]; omega))
+  dsimp only
+  rw [hrm, bind_ok, hcnt, bind_ok, hi1, bind_ok]
+  refine ⟨{ r with len := i1 }, rfl, rfl, by omega, hcap,
+    by show i1.val ≤ (lw.view r.storage).length; omega,
+    fun h => hpos h, fun h => ⟨(hzero h).1, by
+      have h' : (lw.view r.storage).length = 0 := h
+      have := (hzero h').2
+      show i1.val = 0
+      omega⟩⟩
+
+/-- SEND in place (`Conn::send_written_urgent`): refused as `send_refusal`, `send_past_limit`
+or a room smaller than `count` says, with the row unchanged; taken, it holds `count` more
+octets of the same storage from the same start and marks the row as owing output. -/
+theorem user_send_written_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) (data : Slice U8) (urgent : Bool)
+    (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) (count : Usize) (urgent : Bool)
     (hwf : RingWf lw c.send_buffer) :
-    ∃ res c', user.Conn.send_data bR bM eR eM c data urgent = ok (res, c') ∧
+    ∃ res c', user.Conn.send_written_urgent bR bM eR eM c count urgent = ok (res, c') ∧
       RingWf lw c'.send_buffer ∧
       (lw.view c'.send_buffer.storage).length = (lw.view c.send_buffer.storage).length ∧
       (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
@@ -507,10 +543,10 @@ theorem user_send_data_spec {B E : Type}
           e = .InsufficientResources ∧
           (seq.LIMIT.val ≤ c.incarnation.send.una.val + (lw.view c.send_buffer.storage).length + 4 +
               seq.CYCLE.val ∨
-            (lw.view c.send_buffer.storage).length - c.send_buffer.len.val < data.length)))) ∧
+            (lw.view c.send_buffer.storage).length - c.send_buffer.len.val < count.val)))) ∧
       (res = .Ok () →
         user.Conn.send_refusal c = ok none ∧
-        data.length ≤ (lw.view c.send_buffer.storage).length - c.send_buffer.len.val ∧
+        count.val ≤ (lw.view c.send_buffer.storage).length - c.send_buffer.len.val ∧
         c.incarnation.send.una.val + (lw.view c.send_buffer.storage).length + 4 + seq.CYCLE.val <
           seq.LIMIT.val ∧
         c' = { c with
@@ -520,9 +556,8 @@ theorem user_send_data_spec {B E : Type}
             urgent := c'.incarnation.send_cold.urgent
             urgent_active := c'.incarnation.send_cold.urgent_active }
           incarnation.cold_mask := c'.incarnation.cold_mask } ∧
-        c'.send_buffer.start = c.send_buffer.start ∧
-        c'.send_buffer.len.val = c.send_buffer.len.val + data.length ∧
-        ringBytes lw c'.send_buffer = ringBytes lw c.send_buffer ++ data.val ∧
+        c'.send_buffer = { c.send_buffer with len := c'.send_buffer.len } ∧
+        c'.send_buffer.len.val = c.send_buffer.len.val + count.val ∧
         (urgent = false → c'.incarnation.send_cold = c.incarnation.send_cold ∧ c'.incarnation.cold_mask = c.incarnation.cold_mask) ∧
         (urgent = true →
           c'.incarnation.send_cold.urgent_active = decide (0 < c'.send_buffer.len.val) ∧
@@ -531,7 +566,7 @@ theorem user_send_data_spec {B E : Type}
               (if c.incarnation.send.una >= core.num.U64.saturating_add c.incarnation.send.iss 1#u64
                then c.incarnation.send.una else core.num.U64.saturating_add c.incarnation.send.iss 1#u64)
               (UScalar.cast .U64 c'.send_buffer.len))) := by
-  unfold user.Conn.send_data
+  unfold user.Conn.send_written_urgent
   obtain ⟨o, ho, -, -, -, -⟩ := user_send_refusal_spec c
   rw [ho, bind_ok]
   cases o with
@@ -555,31 +590,28 @@ theorem user_send_data_spec {B E : Type}
     simp only [Bool.false_eq_true, ↓reduceIte]
     obtain ⟨rm, hrm, hrmv⟩ := ring_room_spec lw c.send_buffer hwf
     rw [hrm, bind_ok]
-    by_cases hgt : Slice.len data > rm
-    · have hgtv : (lw.view c.send_buffer.storage).length - c.send_buffer.len.val < data.length := by
-        have : rm.val < (Slice.len data).val := hgt
-        rw [Slice.len_val, hrmv] at this; exact this
+    by_cases hgt : count > rm
+    · have hgtv : (lw.view c.send_buffer.storage).length - c.send_buffer.len.val < count.val := by
+        have : rm.val < count.val := hgt
+        rw [hrmv] at this; exact this
       simp only [hgt, ↓reduceIte]
       refine ⟨.Err .InsufficientResources, c, rfl, hwf, rfl, rfl, rfl,
         fun e' he' => ⟨rfl, Or.inr ⟨trivial, by cases he'; rfl, Or.inr hgtv⟩⟩,
         fun hok => by cases hok⟩
-    · have hle : data.length ≤ (lw.view c.send_buffer.storage).length - c.send_buffer.len.val := by
-        have : ¬ rm.val < (Slice.len data).val := hgt
-        rw [Slice.len_val, hrmv] at this; omega
+    · have hle : count.val ≤ (lw.view c.send_buffer.storage).length - c.send_buffer.len.val := by
+        have : ¬ rm.val < count.val := hgt
+        rw [hrmv] at this; omega
       simp only [hgt, ↓reduceIte]
-      obtain ⟨taken, r', hwr, hwf', hcap', htakv, hst', hlen', hrb', -⟩ :=
-        ring_write_spec lw c.send_buffer data hwf
-      have htak_eq : taken.val = data.length := by omega
-      have htake_all : data.val.take taken.val = data.val :=
-        List.take_of_length_le (Nat.le_of_eq htak_eq.symm)
-      simp only [hwr, bind_ok, uncurry_apply_pair]
+      obtain ⟨r', hcm, hr'eq, hlen', hwf'⟩ := ring_commit_spec lw c.send_buffer count hwf hle
+      have hcap' : (lw.view r'.storage).length = (lw.view c.send_buffer.storage).length := by
+        rw [hr'eq]
+      simp only [hcm, bind_ok]
       cases urgent with
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
         refine ⟨.Ok (), { c with owes := true, send_buffer := r' }, rfl,
           hwf', hcap', rfl, rfl, (fun _ h => by cases h), fun _ => ?_⟩
-        refine ⟨trivial, hle, hlim, rfl, hst', by show r'.len.val = c.send_buffer.len.val + data.length; omega,
-          by rw [hrb', htake_all], fun _ => ⟨rfl, rfl⟩, (fun h => by cases h)⟩
+        exact ⟨trivial, hle, hlim, rfl, hr'eq, hlen', fun _ => ⟨rfl, rfl⟩, (fun h => by cases h)⟩
       | true =>
         simp only [↓reduceIte, lift, bind_ok]
         set i2 := core.num.U64.saturating_add c.incarnation.send.iss 1#u64
@@ -598,11 +630,10 @@ theorem user_send_data_spec {B E : Type}
         rw [hts, bind_ok, hc1, bind_ok]
         refine ⟨.Ok (), c1, rfl, by rw [hc1eq]; exact hwf', by rw [hc1eq]; exact hcap', hdef1,
           (have h := refresh_cold_mask_lim bR bM eR eM _ c1 hc1; h), (fun _ h => by cases h), fun _ => ?_⟩
-        refine ⟨trivial, hle, hlim, ?_, ?_, ?_, ?_, (fun h => by cases h), fun _ => ?_⟩
+        refine ⟨trivial, hle, hlim, ?_, ?_, ?_, (fun h => by cases h), fun _ => ?_⟩
         · rw [hc1eq]
-        · rw [hc1eq]; exact hst'
-        · rw [hc1eq]; show r'.len.val = c.send_buffer.len.val + data.length; omega
-        · rw [hc1eq, hrb', htake_all]
+        · rw [hc1eq]; exact hr'eq
+        · rw [hc1eq]; exact hlen'
         · rw [hc1eq]; exact ⟨by show decide ((0#usize).val < r'.len.val) = decide (0 < r'.len.val); rfl, by rw [← hts_val]⟩
 
 #print axioms min64_spec
@@ -616,7 +647,8 @@ theorem user_send_data_spec {B E : Type}
 #print axioms user_receive_spec
 #print axioms user_consume_cold_spec
 #print axioms user_send_refusal_spec
-#print axioms user_send_data_spec
+#print axioms ring_commit_spec
+#print axioms user_send_written_spec
 /-! ## Companion `ColdMaskSound`, `recv_cold`, and `Tcp.step_clock` specs -/
 
 theorem refresh_cold_mask_sound {B E : Type}
@@ -645,16 +677,16 @@ theorem user_consume_cold_sound {B E : Type}
     obtain rfl := ok_inj h
     exact hcm
 
-theorem user_send_data_cold_sound {B E : Type}
+theorem user_send_written_cold_sound {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful bR bM) (c c' : conn.Conn B E) (data : Slice U8) (urgent : Bool)
+    (lw : PoolProofs.Lawful bR bM) (c c' : conn.Conn B E) (count : Usize) (urgent : Bool)
     (res : core.result.Result Unit user.CallError)
     (_hwf : RingWf lw c.send_buffer)
-    (h : user.Conn.send_data bR bM eR eM c data urgent = ok (res, c'))
+    (h : user.Conn.send_written_urgent bR bM eR eM c count urgent = ok (res, c'))
     (hcm : ColdMaskSound c) :
     ColdMaskSound c' := by
-  unfold user.Conn.send_data at h
+  unfold user.Conn.send_written_urgent at h
   obtain ⟨o, ho, h⟩ := bind_ok_inv h
   cases o with
   | some e =>
@@ -669,8 +701,7 @@ theorem user_send_data_cold_sound {B E : Type}
     split at h
     · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
       exact hcm
-    · obtain ⟨⟨_, r'⟩, -, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
+    · obtain ⟨r', -, h⟩ := bind_ok_inv h
       cases urgent with
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -685,6 +716,6 @@ theorem user_send_data_cold_sound {B E : Type}
 
 #print axioms refresh_cold_mask_sound
 #print axioms user_consume_cold_sound
-#print axioms user_send_data_cold_sound
+#print axioms user_send_written_cold_sound
 
 end TcpLayerTopDataUser

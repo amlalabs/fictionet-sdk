@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Row.Unsent.LinkMtuZero.HostLinkMtuZeroChooseLen
 import TcpLayer.Lemmas.Timers.RowUnsent.Cond.SentCorePreservedUnsentAfterSent
+import TcpLayer.Lemmas.Data.Send.SendRoomSpec
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -206,58 +207,27 @@ theorem hostLinkMtuZero_host_open_passive
 theorem hostLinkMtuZero_host_call
     (mem : memory.Memory M Bf Rn Rw Ow) {s s' : Tcp M Bf Rn Rw Ow}
     {now : U64} {call : fictionet_interface_streams.tcp.TcpHostCall}
-    {data out out' : Slice U8} {ans : fictionet_interface_streams.tcp.TcpHostAnswer}
+    {ans : fictionet_interface_streams.tcp.TcpHostAnswer}
     (hz : HostLinkMtuZero s)
-    (h : Tcp.host_call mem s now call data out = ok (ans, s', out')) :
+    (h : Tcp.host_call mem s now call = ok (ans, s')) :
     HostLinkMtuZero s' := by
   unfold Tcp.host_call at h
   obtain ⟨⟨now1, self1⟩, hclk, h⟩ := bind_ok_inv h
   have hz1 := hostLinkMtuZero_step_clock mem hz hclk
   simp only [uncurry_apply_pair] at h
   cases call with
-  | OpenActive row la lp ra rp =>
-    obtain ⟨⟨_, self2⟩, hc, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
-    obtain ⟨hs, _⟩ := Prod.mk.inj hs; subst hs
-    exact hostLinkMtuZero_host_open_active mem hz1 hc
-  | OpenPassive row lp bound =>
-    obtain ⟨⟨_, self2⟩, hc, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
-    obtain ⟨hs, _⟩ := Prod.mk.inj hs; subst hs
-    exact hostLinkMtuZero_host_open_passive mem hz1 hc
-  | Send nm urgent =>
-    obtain ⟨⟨_, self2⟩, hc, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
-    obtain ⟨hs, _⟩ := Prod.mk.inj hs; subst hs
-    exact hostLinkMtuZero_host_send mem hz1 hc
-  | Receive nm =>
-    exact hostLinkMtuZero_host_receive mem hz1 h
-  | Close nm =>
-    obtain ⟨⟨_, self2⟩, hc, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
-    obtain ⟨hs, _⟩ := Prod.mk.inj hs; subst hs
-    exact hostLinkMtuZero_host_close mem hz1 hc
-  | Abort nm =>
-    obtain ⟨⟨_, self2⟩, hc, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
-    obtain ⟨hs, _⟩ := Prod.mk.inj hs; subst hs
-    exact hostLinkMtuZero_host_abort mem hz1 hc
+  | OpenActive row la lp ra rp => exact hostLinkMtuZero_host_open_active mem hz1 h
+  | OpenPassive row lp bound => exact hostLinkMtuZero_host_open_passive mem hz1 h
+  | SendWritten nm count urgent => exact hostLinkMtuZero_host_send mem hz1 h
+  | ReceiveRead nm count => exact hostLinkMtuZero_host_receive mem hz1 h
+  | Close nm => exact hostLinkMtuZero_host_close mem hz1 h
+  | Abort nm => exact hostLinkMtuZero_host_abort mem hz1 h
   | Status _ =>
     obtain ⟨_, _, h⟩ := bind_ok_inv h
     obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
-    obtain ⟨hs, _⟩ := Prod.mk.inj hs; subst hs
+    subst hs
     exact hz1
-  | Set nm setting =>
-    obtain ⟨⟨_, self2⟩, hc, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
-    obtain ⟨hs, _⟩ := Prod.mk.inj hs; subst hs
-    exact hostLinkMtuZero_host_set mem hz1 hc
+  | Set nm setting => exact hostLinkMtuZero_host_set mem hz1 h
 
 theorem hostLinkMtuZero_api_call
     (mem : memory.Memory M Bf Rn Rw Ow) {s s' : Tcp M Bf Rn Rw Ow}
@@ -265,13 +235,40 @@ theorem hostLinkMtuZero_api_call
     (hz : HostLinkMtuZero s)
     (h : (tcpHostApi mem).call s now q = ok (ans, s')) :
     HostLinkMtuZero s' := by
-  unfold tcpHostApi at h
-  dsimp only at h
-  obtain ⟨⟨_, self1, _⟩, hc, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
-  subst hs
-  exact hostLinkMtuZero_host_call mem hz hc
+  rcases q with ⟨c, d⟩
+  unfold tcpHostApi TcpProtoSpec.HostCalls.inPlaceCall at h
+  cases c with
+  | SendWritten nm k u =>
+    dsimp only at h
+    obtain ⟨⟨room, back⟩, hsr, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    obtain ⟨⟨_, s2⟩, hc, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
+    subst hs
+    refine hostLinkMtuZero_host_call mem ?_ hc
+    have hb := TcpLayerTopDataSendRoom.send_room_back_rows mem s nm hsr
+    cases room with
+    | none => rw [hb]; exact hz
+    | some p =>
+      rcases p with ⟨a, b⟩
+      dsimp only
+      rw [hb]; exact hz
+  | ReceiveRead nm k =>
+    dsimp only at h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨_, s2⟩, hc, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
+    subst hs
+    exact hostLinkMtuZero_host_call mem hz hc
+  | _ =>
+    dsimp only at h
+    obtain ⟨⟨_, s2⟩, hc, h⟩ := bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
+    subst hs
+    exact hostLinkMtuZero_host_call mem hz hc
 
 theorem hostLinkMtuZero_take_general
     (mem : memory.Memory M Bf Rn Rw Ow) {s s' : Tcp M Bf Rn Rw Ow}

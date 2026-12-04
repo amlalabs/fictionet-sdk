@@ -1370,37 +1370,7 @@ theorem lt_10000 : congestion.loss_threshold 10000#u64 1460#u64 = ok 5000#u64 :=
     decide)
   (pin := 15389946443148664677)
 
-/-! ## Host API, ingress dispatch, and reset egress (`TcpLayerCalls`) -/
-
-def missingName : Name := { row := 1#usize, generation := 0#u64 }
-
-theorem missing_row :
-    testMem.fictionet_corelayerRowsSelf_RowsConnInst.row testHost.rows 1#usize = ok none := by
-  simp [testMem, sliceRows, testHost, sl1]
-
-theorem missing_row_mut :
-    testMem.fictionet_corelayerRowsSelf_RowsConnInst.row_mut testHost.rows 1#usize =
-      ok (none, fun _ => testHost.rows) := by
-  simp [testMem, sliceRows, testHost, sl1]
-
-theorem call_missing :
-    Tcp.call testMem testHost 0#u64 missingName .Close =
-      ok (.Gone .ConnectionDoesNotExist, testHost) := by
-  unfold Tcp.call
-  simp only [TcpLayerStepClock.step_clock_at_clock testMem (show testHost.clock = 0#u64 from rfl),
-    bind_ok, missingName, missing_row_mut, uncurry_apply_pair]
-
-theorem connect_missing :
-    Tcp.connect testMem testHost 1#usize groupEnds 0#u64 =
-      ok (.Err .InsufficientResources, testHost) := by
-  unfold Tcp.connect
-  simp [missing_row, core.option.Option.is_none]
-
-theorem listen_missing :
-    Tcp.listen testMem testHost 1#usize 80#u16 .Any =
-      ok (.Err .InsufficientResources, testHost) := by
-  unfold Tcp.listen
-  simp [missing_row, core.option.Option.is_none]
+/-! ## Ingress dispatch and reset egress (`TcpLayerCalls`) -/
 
 theorem take_empty_dropped :
     Tcp.take testMem testHost v4 (sl []) .Taken 0#u64 = ok (.Dropped, testHost) := by
@@ -1409,46 +1379,6 @@ theorem take_empty_dropped :
 
 theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by
   simp [syns_of, plainDatagram]
-
-#rfc_acceptance TcpLayerCalls.call_rfc
-  (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, Unit, testMem,
-    testHost, testHost, 0#u64, missingName, .Close, .Gone .ConnectionDoesNotExist,
-    .ipv4 0 0, testAgreed, [], 0, [], none, fun _ => testHost.rows, missing_row_mut, call_missing, trivial⟩)
-  (mutant Tcp.call := fun _ s _ _ _ => ok (.Taken, s))
-  (refutes := fun claim => by
-    have h := (claim (mem := testMem) testHost testHost 0#u64 missingName .Close .Taken
-      (.ipv4 0 0) testAgreed ([] : List (TcpProtoSpec.Entry Unit)) 0 [] none (fun _ => testHost.rows)
-      missing_row_mut rfl).1 rfl
-    exact absurd h (by simp))
-  (pin := 7156681920789573834)
-
-#rfc_acceptance TcpLayerCalls.connect_rfc
-  (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, Unit, testMem,
-    testHost, testHost, 1#usize, groupEnds, 0#u64, .Err .InsufficientResources,
-    .ipv4 1 3758096385, testAgreed, [], 0, none, none, fun _ => testHost.rows,
-    missing_row, missing_row_mut, connect_missing, no_refusals _ _, trivial⟩)
-  (mutant Tcp.connect := fun _ s _ _ _ => ok (.Ok { row := 0#usize, generation := 0#u64 }, s))
-  (refutes := fun claim => by
-    have h := (claim (mem := testMem) testHost testHost 1#usize groupEnds 0#u64
-      (.Ok { row := 0#usize, generation := 0#u64 }) (.ipv4 1 3758096385) testAgreed
-      ([] : List (TcpProtoSpec.Entry Unit)) 0 none none (fun _ => testHost.rows)
-      missing_row missing_row_mut rfl (no_refusals _ _)).1 rfl
-    exact absurd h.1 (by simp))
-  (pin := 16214615030470986961)
-
-#rfc_acceptance TcpLayerCalls.listen_call_rfc
-  (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, Unit, testMem,
-    testHost, testHost, 1#usize, 80#u16, .Any, .Err .InsufficientResources,
-    .ipv4 0 0, testAgreed, [], 0, none, none, fun _ => testHost.rows,
-    missing_row, missing_row_mut, listen_missing, no_refusals _ _, trivial⟩)
-  (mutant Tcp.listen := fun _ s _ _ _ => ok (.Ok { row := 0#usize, generation := 0#u64 }, s))
-  (refutes := fun claim => by
-    have h := (claim (mem := testMem) testHost testHost 1#usize 80#u16 .Any
-      (.Ok { row := 0#usize, generation := 0#u64 }) (.ipv4 0 0) testAgreed
-      ([] : List (TcpProtoSpec.Entry Unit)) 0 none none (fun _ => testHost.rows)
-      missing_row missing_row_mut rfl (no_refusals _ _)).1 rfl
-    exact absurd h.1 (by simp))
-  (pin := 10188957853527202100)
 
 theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
     (∃ pc, fictionet_proto_tcp.segment.pseudo_const r.ends.network = ok pc ∧
@@ -2988,12 +2918,16 @@ theorem soft_icmp_error_wit :
 
 #rfc_acceptance TcpLayerTier1.host_open_collision_rfc
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
-    testHost, 1#usize, testHost_count, 0#usize, 80#u16, .Any, groupEnds, 0#u64, row,
+    testHost, 1#usize, testHost_count, 0#usize, 80#u16, .Any, .Any, rfl,
+    .V4 (core.num.U32.to_be_bytes 1#u32), .V4 (core.num.U32.to_be_bytes 3758096385#u32), groupEnds,
+    by simp [network_of, groupEnds, lift, AddressOctets.u32_from_to], 0#u64, row,
     by simp [testMem, sliceRows, testHost, sl1], trivial⟩)
   (mutant row_listen_conflicts := fun r port _ => ok (r.incarnation.ends.local_port == port))
   (refutes := fun claim => by
-    have h := ((claim testMem testHost 1#usize testHost_count 0#usize 80#u16 .Any groupEnds 0#u64
-      row (by simp [testMem, sliceRows, testHost, sl1])).1
+    have h := ((claim testMem testHost 1#usize testHost_count 0#usize 80#u16 .Any .Any rfl
+      (.V4 (core.num.U32.to_be_bytes 1#u32)) (.V4 (core.num.U32.to_be_bytes 3758096385#u32)) groupEnds
+      (by simp [network_of, groupEnds, lift, AddressOctets.u32_from_to]) 0#u64 row
+      (by simp [testMem, sliceRows, testHost, sl1])).1
       { row with
         incarnation :=
           { row.incarnation with

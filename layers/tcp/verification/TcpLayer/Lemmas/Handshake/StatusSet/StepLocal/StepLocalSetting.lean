@@ -59,7 +59,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (nm : fictionet_interface_streams.tcp.TcpName)
-    (setting : fictionet_interface_streams.tcp.TcpSetting) (data out : Slice U8)
+    (setting : fictionet_interface_streams.tcp.TcpSetting) (data : Slice U8)
     (row row' : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key s l h)
     (heff : eff.val = max s.clock.val (callTime now))
@@ -93,13 +93,13 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev : CallsEv Msg := .localSetting t (tcpNameId nm)
-    let xs : List LayerEv := [.above (.call (.Set nm setting, data, out)), .up (.answer (.Taken, out))]
+    let xs : List LayerEv := [.above (.call (.Set nm setting, data)), .up (.answer (.Taken, []))]
     TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ xs) ∧
     r.At t [ev] ∧ OnTime r l [ev] t t := by
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
   let ev : CallsEv Msg := .localSetting t (tcpNameId nm)
-  let xs : List LayerEv := [.above (.call (.Set nm setting, data, out)), .up (.answer (.Taken, out))]
+  let xs : List LayerEv := [.above (.call (.Set nm setting, data)), .up (.answer (.Taken, []))]
   have hpres := hwf.preserves
   have htw_far : row'.tw_at_far = row.tw_at_far := hpres.tw_at_far
   obtain ⟨hf_o, hf_os, hf_ol, hf_k, hf_t, hf_p, hf_b, hf_rep, hf_adv, hf_dm, hf_da, hf_clk⟩ := hfields

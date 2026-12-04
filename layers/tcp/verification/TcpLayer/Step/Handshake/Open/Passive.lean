@@ -61,32 +61,32 @@ theorem call_open_passive_impl {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (lp : U16)
-    (bound : fictionet_interface_streams.tcp.TcpBound) (data out : Slice U8)
+    (bound : fictionet_interface_streams.tcp.TcpBound) (data : Slice U8)
     (hRel : TcpTopRel mem laws config key s l h) :
-    CallObl mem laws config key s l h now (.OpenPassive row lp bound, data, out) := by
+    CallObl mem laws config key s l h now (.OpenPassive row lp bound, data) := by
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
   obtain ⟨cb, hcb, -⟩ := bound_of_spec bound
   obtain ⟨o, _, ho, -⟩ := laws.rows.1 s.rows row
   cases o with
-  | none => exact call_open_passive_refused_no_slot now row lp bound data out hRel ho
+  | none => exact call_open_passive_refused_no_slot now row lp bound data hRel ho
   | some c =>
     obtain ⟨cs, -, hrows, -, -⟩ := hRel.witness
     obtain ⟨n_cnt, hcnt_s, -⟩ := hrows.count_ok
     obtain ⟨bconf, hconf, -⟩ := listen_conflicts_spec laws.rows s n_cnt hcnt_s row lp cb
     cases bconf with
-    | true => exact call_open_passive_refused_port_in_use now row lp bound cb data out c hRel hcb ho hconf
+    | true => exact call_open_passive_refused_port_in_use now row lp bound cb data c hRel hcb ho hconf
     | false =>
       obtain ⟨oref, href, href_cl, href_ne⟩ := open_passive_refusal_spec c
       cases oref with
       | some e =>
-        exact call_open_passive_refused_conn now row lp bound cb data out c e hRel hcb ho hconf href (href_ne e rfl)
+        exact call_open_passive_refused_conn now row lp bound cb data c e hRel hcb ho hconf href (href_ne e rfl)
       | none =>
         have hcl : c.state = .Closed := href_cl rfl
         obtain ⟨breus, hreus, hreus_iff⟩ := row_reusable_spec laws s row
         cases breus with
         | false =>
-          exact call_open_passive_refused_not_reusable now row lp bound cb data out c hRel hcb ho hconf href hreus
+          exact call_open_passive_refused_not_reusable now row lp bound cb data c hRel hcb ho hconf href hreus
         | true =>
           obtain ⟨c0, hc0, hgen, hrep0, hrst_cap⟩ := hreus_iff.mp rfl
           rw [ho] at hc0; obtain rfl := Option.some.inj (ok_inj hc0)
@@ -103,7 +103,7 @@ theorem call_open_passive_impl {mem : memory.Memory M Bf Rn Rw Ow}
             simpa [Tcp.row_reusable, s1] using hreus
           cases hrst : c.reset with
           | None =>
-            exact call_open_passive_fresh now row lp bound cb data out c hRel
+            exact call_open_passive_fresh now row lp bound cb data c hRel
               hcb hslot hcl hrst hgen hrep0 hconf
           | Owed ends sq tos hop ts_p ts_v ts_e =>
             have hcap : s.owed_len.val < ((owedLaw laws).view s.owed).length :=
@@ -128,7 +128,7 @@ theorem call_open_passive_impl {mem : memory.Memory M Bf Rn Rw Ow}
                 exact absurd (hbc0_iff.mpr ⟨j, rj, hjr, ⟨n2, hn2, hj_lt, hrj⟩, hjl, hjp, hov⟩) (by decide)
             have hs_fl_eq : ({ s_fl with clock := eff } : Tcp M Bf Rn Rw Ow) = s_fl := by
               cases s_fl; simp at hfl_clk; subst hfl_clk; rfl
-            obtain ⟨row', back, ev, hmut, hop2, hev_t, hRel', hfw⟩ := step_fresh_open_passive now eff row lp bound cb data out row_fl
+            obtain ⟨row', back, ev, hmut, hop2, hev_t, hRel', hfw⟩ := step_fresh_open_passive now eff row lp bound cb data row_fl
               hRel_fl heff_fl (by rw [hs_fl_eq]; exact tcpRowsEquiv_refl mem s_fl)
               hcb hslot_fl rfl rfl hgen hrep0 hconf_fl
             let s' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row') }
@@ -137,8 +137,8 @@ theorem call_open_passive_impl {mem : memory.Memory M Bf Rn Rw Ow}
               change max (callTime now) (r.latest (l ++ [ev_fl])) = max (callTime now) (r.latest l)
               rw [hlat_fl]; change max (callTime now) (max (callTime now) (r.latest l)) = max (callTime now) (r.latest l); omega
             rw [hclk_eq_fl] at hev_t hfw
-            have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data, out) =
-                ok ((.Named { row := row, generation := row'.generation }, out), s') :=
+            have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data) =
+                ok ((.Named { row := row, generation := row'.generation }, []), s') :=
               tcpHostApi_call_eq (by
                 unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
                 have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
@@ -148,8 +148,8 @@ theorem call_open_passive_impl {mem : memory.Memory M Bf Rn Rw Ow}
                   core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
                 rfl)
             have hRel_comb : TcpTopRel mem laws config key s' (l ++ [ev_fl, ev])
-                (h ++ [.above (.call (.OpenPassive row lp bound, data, out)),
-                       .up (.answer (.Named { row := row, generation := row'.generation }, out))]) := by
+                (h ++ [.above (.call (.OpenPassive row lp bound, data)),
+                       .up (.answer (.Named { row := row, generation := row'.generation }, []))]) := by
               simpa [List.append_assoc] using hRel'
             have hAt : r.At t [ev_fl, ev] := fun e he' t' ht' => by
               simp only [List.mem_cons, List.not_mem_nil, or_false] at he'
@@ -158,6 +158,6 @@ theorem call_open_passive_impl {mem : memory.Memory M Bf Rn Rw Ow}
               · change e.time = some t' at ht'; rw [hev_t] at ht'; exact (Option.some.inj ht').symm
             have hOT : OnTime r l [ev_fl, ev] t t := fun recoverable => by
               simpa [List.append_assoc] using hfw (hOT_fl recoverable)
-            exact ⟨(.Named { row := row, generation := row'.generation }, out), s', [ev_fl, ev], hcall, hRel_comb, hAt, hOT⟩
+            exact ⟨(.Named { row := row, generation := row'.generation }, []), s', [ev_fl, ev], hcall, hRel_comb, hAt, hOT⟩
 
 end TcpLayerTopHandshakeOpen

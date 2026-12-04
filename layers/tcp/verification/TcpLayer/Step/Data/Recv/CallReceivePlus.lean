@@ -39,12 +39,12 @@ theorem call_receive_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
-    (data out : Slice U8)
+    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
+    (data : Slice U8)
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h) :
-    TcpLayerTopRowsInvPlus.CallOblPlus mem laws config key s l h now (.Receive nm, data, out) :=
+    TcpLayerTopRowsInvPlus.CallOblPlus mem laws config key s l h now (.ReceiveRead nm count, data) :=
   TcpLayerTopRowsInvPlus.callOblPlus_of_records H (fun _ reads rows notBefore due =>
-    call_receive_records now nm data out H.toRel reads rows notBefore due)
+    call_receive_records now nm count data H.toRel reads rows notBefore due)
 
 #print axioms call_receive_plus
 

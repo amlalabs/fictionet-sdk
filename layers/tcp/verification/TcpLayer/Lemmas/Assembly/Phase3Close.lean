@@ -145,14 +145,14 @@ structure Phase2Data (mem : memory.Memory M Bf Rn Rw Ow)
     TcpTopRel mem laws config key s l h →
     IsPhase2Arrival mem s b →
     ArriveObl mem laws config key s l h now b
-  call_send : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
-      (urgent : Bool) (data out : Slice U8),
+  call_send : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
+      (urgent : Bool) (data : Slice U8),
     TcpTopRel mem laws config key s l h →
-    CallObl mem laws config key s l h now (.Send nm urgent, data, out)
-  call_receive : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
-      (data out : Slice U8),
+    CallObl mem laws config key s l h now (.SendWritten nm count urgent, data)
+  call_receive : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
+      (data : Slice U8),
     TcpTopRel mem laws config key s l h →
-    CallObl mem laws config key s l h now (.Receive nm, data, out)
+    CallObl mem laws config key s l h now (.ReceiveRead nm count, data)
 
 /-- **Phase 3 (`Close` — Claude Worker 1):**
 Closing-state & incoming-`<FIN>` arrivals (`IsPhase3Arrival`), `Close` and
@@ -165,13 +165,13 @@ structure Phase3Close (mem : memory.Memory M Bf Rn Rw Ow)
     IsPhase3Arrival mem s b →
     ArriveObl mem laws config key s l h now b
   call_close : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
-      (data out : Slice U8),
+      (data : Slice U8),
     TcpTopRel mem laws config key s l h →
-    CallObl mem laws config key s l h now (.Close nm, data, out)
+    CallObl mem laws config key s l h now (.Close nm, data)
   call_abort : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
-      (data out : Slice U8),
+      (data : Slice U8),
     TcpTopRel mem laws config key s l h →
-    CallObl mem laws config key s l h now (.Abort nm, data, out)
+    CallObl mem laws config key s l h now (.Abort nm, data)
   pull_step : ∀ {s l h} (now : U64),
     TcpTopRel mem laws config key s l h →
     let m := tcpTakes mem

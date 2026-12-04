@@ -473,19 +473,52 @@ theorem owed_matches_ends_spec {mem : memory.Memory M Bf Rn Rw Ow}
       (Slice.len_val places) (by rw [Slice.len_val]; exact hcap_ok) hlim_le
       lim.val at0 0#usize (by simp) hat0_lt
 
+/-- STATUS of a row (`tcp_status_of`): `None` in CLOSED; otherwise the row's state, its
+octets and its sockets. -/
+theorem tcp_status_of_spec {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+    (row : conn.Conn Bf Rn) (hwf : RingWf (bufLaw laws) row.send_buffer) :
+    ∃ o, tcp_status_of mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst row = ok o ∧
+      (row.incarnation.state = .Closed → o = none) ∧
+      (row.incarnation.state ≠ .Closed → ∃ st, tcp_state_of row.incarnation.state = ok (some st) ∧
+        ∃ status, o = some status ∧ status.state = st) := by
+  have hroom : ∃ rm, ring.Ring.room mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst row.send_buffer = ok rm := by
+    unfold ring.Ring.room
+    rw [(bufLaw laws).as_ref, bind_ok]
+    obtain ⟨rm, hrm, -, -⟩ := ok_of_spec
+      (UScalar.sub_spec (x := Slice.len ((bufLaw laws).view row.send_buffer.storage))
+        (y := row.send_buffer.len) (by rw [Slice.len_val]; exact hwf.2.1))
+    exact ⟨rm, hrm⟩
+  obtain ⟨rm, hrm⟩ := hroom
+  have haddr : ∃ la ra, addresses_of row.incarnation.ends.network = ok (la, ra) := by
+    cases row.incarnation.ends.network <;>
+      simp [addresses_of, fictionet_core.addresses.Address.v4, fictionet_core.addresses.Address.v6, lift]
+  obtain ⟨la, ra, haddr⟩ := haddr
+  unfold tcp_status_of
+  cases hst : row.incarnation.state with
+  | Closed => exact ⟨none, by simp [tcp_state_of, hst], fun _ => rfl, fun h => absurd rfl h⟩
+  | _ =>
+    cases hfin : row.incarnation.send.fin <;>
+      simp only [tcp_state_of, hst, hfin, bind_ok, haddr, hrm, uncurry_apply_pair] <;>
+      exact ⟨_, rfl, (fun h => by cases h), (fun _ => ⟨_, rfl, _, rfl, rfl⟩)⟩
+
 theorem host_status_spec {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsConnInst)
-    (s : Tcp M Bf Rn Rw Ow) (nm : fictionet_interface_streams.tcp.TcpName) :
+    (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow) (nm : fictionet_interface_streams.tcp.TcpName)
+    (hwf : ∀ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) →
+      RingWf (bufLaw laws) row.send_buffer) :
     ∃ ans, Tcp.host_status mem s nm = ok ans ∧
       ((∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) ∧
           row.generation = nm.generation ∧ row.incarnation.state ≠ .Closed ∧
-          ∃ st, tcp_state_of row.incarnation.state = ok (some st) ∧ ans = .Status st) ∨
+          ∃ st, tcp_state_of row.incarnation.state = ok (some st) ∧
+            ∃ status, status.state = st ∧ ans = .Status status) ∨
        ((mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok none ∨
           ∃ row, mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows nm.row = ok (some row) ∧
             (row.generation ≠ nm.generation ∨ row.incarnation.state = .Closed)) ∧
         ans = .Refused .ConnectionDoesNotExist)) := by
   unfold Tcp.host_status
-  obtain ⟨o, _, ho, -⟩ := hRows.1 s.rows nm.row
+  obtain ⟨o, _, ho, -⟩ := laws.rows.1 s.rows nm.row
   cases o with
   | none =>
     exact ⟨.Refused .ConnectionDoesNotExist, by rw [ho, bind_ok], Or.inr ⟨Or.inl ho, rfl⟩⟩
@@ -496,40 +529,15 @@ theorem host_status_spec {mem : memory.Memory M Bf Rn Rw Ow}
         Or.inr ⟨Or.inr ⟨row, ho, Or.inl hne'⟩, rfl⟩⟩
     · have heq : row.generation = nm.generation :=
         UScalar.eq_of_val_eq (by simpa [bne_iff_ne] using hne)
-      cases hst : row.incarnation.state with
-      | Closed =>
-        exact ⟨.Refused .ConnectionDoesNotExist, by rw [ho, bind_ok]; simp [hne, tcp_state_of, hst],
+      have hne_f : (row.generation != nm.generation) = false := by simp [heq]
+      obtain ⟨os, hos, hcl, hlive⟩ := tcp_status_of_spec laws row (hwf row ho)
+      by_cases hst : row.incarnation.state = .Closed
+      · rw [hcl hst] at hos
+        exact ⟨.Refused .ConnectionDoesNotExist, by rw [ho, bind_ok]; simp [hne_f, hos],
           Or.inr ⟨Or.inr ⟨row, ho, Or.inr hst⟩, rfl⟩⟩
-      | Listen =>
-        exact ⟨.Status .Listen, by rw [ho, bind_ok]; simp [hne, tcp_state_of, hst],
-          Or.inl ⟨row, ho, heq, by simp [hst], .Listen, by simp [tcp_state_of, hst], rfl⟩⟩
-      | SynSent =>
-        exact ⟨.Status .SynSent, by rw [ho, bind_ok]; simp [hne, tcp_state_of, hst],
-          Or.inl ⟨row, ho, heq, by simp [hst], .SynSent, by simp [tcp_state_of, hst], rfl⟩⟩
-      | SynReceived =>
-        exact ⟨.Status .SynReceived, by rw [ho, bind_ok]; simp [hne, tcp_state_of, hst],
-          Or.inl ⟨row, ho, heq, by simp [hst], .SynReceived, by simp [tcp_state_of, hst], rfl⟩⟩
-      | Established =>
-        exact ⟨.Status .Established, by rw [ho, bind_ok]; simp [hne, tcp_state_of, hst],
-          Or.inl ⟨row, ho, heq, by simp [hst], .Established, by simp [tcp_state_of, hst], rfl⟩⟩
-      | FinWait1 =>
-        exact ⟨.Status .FinWait1, by rw [ho, bind_ok]; simp [hne, tcp_state_of, hst],
-          Or.inl ⟨row, ho, heq, by simp [hst], .FinWait1, by simp [tcp_state_of, hst], rfl⟩⟩
-      | FinWait2 =>
-        exact ⟨.Status .FinWait2, by rw [ho, bind_ok]; simp [hne, tcp_state_of, hst],
-          Or.inl ⟨row, ho, heq, by simp [hst], .FinWait2, by simp [tcp_state_of, hst], rfl⟩⟩
-      | CloseWait =>
-        exact ⟨.Status .CloseWait, by rw [ho, bind_ok]; simp [hne, tcp_state_of, hst],
-          Or.inl ⟨row, ho, heq, by simp [hst], .CloseWait, by simp [tcp_state_of, hst], rfl⟩⟩
-      | Closing =>
-        exact ⟨.Status .Closing, by rw [ho, bind_ok]; simp [hne, tcp_state_of, hst],
-          Or.inl ⟨row, ho, heq, by simp [hst], .Closing, by simp [tcp_state_of, hst], rfl⟩⟩
-      | LastAck =>
-        exact ⟨.Status .LastAck, by rw [ho, bind_ok]; simp [hne, tcp_state_of, hst],
-          Or.inl ⟨row, ho, heq, by simp [hst], .LastAck, by simp [tcp_state_of, hst], rfl⟩⟩
-      | TimeWait =>
-        exact ⟨.Status .TimeWait, by rw [ho, bind_ok]; simp [hne, tcp_state_of, hst],
-          Or.inl ⟨row, ho, heq, by simp [hst], .TimeWait, by simp [tcp_state_of, hst], rfl⟩⟩
+      · obtain ⟨st, hst_eq, status, rfl, hstate⟩ := hlive hst
+        exact ⟨.Status status, by rw [ho, bind_ok]; simp [hne_f, hos],
+          Or.inl ⟨row, ho, heq, hst, st, hst_eq, status, hstate, rfl⟩⟩
 
 /-! ## Reusable no-op `CallsEv` steppers (`unmatchedPath`, `unmatchedIcmp`, `hostRefused`, `localSetting`) -/
 

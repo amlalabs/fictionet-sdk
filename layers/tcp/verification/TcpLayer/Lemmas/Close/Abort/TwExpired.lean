@@ -68,7 +68,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `ConnectionDoesNotExist`. -/
 theorem call_abort_tw_expired
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
+    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key s l h)
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -80,8 +80,8 @@ theorem call_abort_tw_expired
     {now1 : U64}
     (hnow1 : now1.val = max s.clock.val (callTime now))
     {t_rows : Rw}
-    (hcall : (tcpHostApi mem).call s now (.Abort nm, data, out) =
-      ok ((.Refused .ConnectionDoesNotExist, out),
+    (hcall : (tcpHostApi mem).call s now (.Abort nm, data) =
+      ok ((.Refused .ConnectionDoesNotExist, []),
         { s with clock := now1, rows := t_rows, reports_owed := true }))
     (htw_st : r.state = conn.State.TimeWait)
     (htw_cond : (r.timers.time_wait.val < seq.FAR.val ∧ r.timers.time_wait.val ≤ now1.val) ∨
@@ -90,7 +90,7 @@ theorem call_abort_tw_expired
       (TcpLayerTopCloseSpec.closedRow
         { { r with now := if r.now.val < now1.val then now1 else r.now } with
           reports := { r.reports with close := conn.CloseReport.Normal, pending := true } })) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Abort nm, data, out) := by
+    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Abort nm, data) := by
   have hle : s.clock.val ≤ now1.val := by omega
   have hne_cl : r.state ≠ conn.State.Closed := by rw [htw_st]; simp
   have hft : HasFourTuple r.state := by simp [HasFourTuple, htw_st]
@@ -344,8 +344,8 @@ theorem call_abort_tw_expired
       rcases h0 with rfl | rfl <;>
         (simp [x1, x2, e1, e2, HostEv.time, Ev.time, Entry.time, Event.time] at hta; omega)
   have hkept' : Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ es)
-      (h ++ [.above (.call (.Abort nm, data, out)),
-             .up (.answer (.Refused .ConnectionDoesNotExist, out))]) := by
+      (h ++ [.above (.call (.Abort nm, data)),
+             .up (.answer (.Refused .ConnectionDoesNotExist, []))]) := by
     obtain ⟨⟨-, -, -, -, hicmp_k, -⟩, hbe, hab_k, hu, hd⟩ := hrel.kept
     refine ⟨⟨⟨cs', hR2⟩, ⟨ost, host'⟩, ⟨_, hprs'⟩, hnd_es,
       unmatchedIcmpOk_append hicmp_k (by simp [es]),
@@ -356,17 +356,17 @@ theorem call_abort_tw_expired
     · rw [List.flatMap_append, hab_k, tookAbove_append]
       simp [tookAbove, es, tcpHostForm, HostCalls.form, CallsEv.above, HostEv.above, Tagged.above,
         x1, e1, TcpProtoSpec.Ev.above, tcpReading, hnm_eq]
-    · have hups : ups (h ++ [.above (.call (.Abort nm, data, out)),
-            .up (.answer (.Refused .ConnectionDoesNotExist, out))]) =
-          ups h ++ [.answer (.Refused .ConnectionDoesNotExist, out)] := by
+    · have hups : ups (h ++ [.above (.call (.Abort nm, data)),
+            .up (.answer (.Refused .ConnectionDoesNotExist, []))]) =
+          ups h ++ [.answer (.Refused .ConnectionDoesNotExist, [])] := by
         simp only [ups, List.filterMap_append]; rfl
       have hmade : (tcpHostForm config.receive_bytes key).madeUp (l ++ es) =
           (tcpHostForm config.receive_bytes key).madeUp l ++ [.user nmId (.refused .connectionDoesNotExist)] := by
         unfold Machines.Rfc.madeUp; rw [List.flatMap_append]; rfl
       rw [hups, hmade]
       exact forall₂_append hu (.cons (Or.inr ⟨nmId, .connectionDoesNotExist, trivial, rfl⟩) .nil)
-    · have hdowns : downs (h ++ [.above (.call (.Abort nm, data, out)),
-            .up (.answer (.Refused .ConnectionDoesNotExist, out))]) = downs h := by
+    · have hdowns : downs (h ++ [.above (.call (.Abort nm, data)),
+            .up (.answer (.Refused .ConnectionDoesNotExist, []))]) = downs h := by
         simp only [downs, List.filterMap_append]; simp [Ev.asDown]
       have hmade : (tcpHostForm config.receive_bytes key).madeDown (l ++ es) =
           (tcpHostForm config.receive_bytes key).madeDown l := by
@@ -792,8 +792,8 @@ theorem call_abort_tw_expired
           obtain ⟨h1, _⟩ := hdue.pending_report_pullable j r' c (hactBack j r' c hact).2 hnp
           exact ⟨h1, rfl⟩ }
   have hrel' : TcpTopRel mem laws config key s' (l ++ es)
-      (h ++ [.above (.call (.Abort nm, data, out)),
-             .up (.answer (.Refused .ConnectionDoesNotExist, out))]) := by
+      (h ++ [.above (.call (.Abort nm, data)),
+             .up (.answer (.Refused .ConnectionDoesNotExist, []))]) := by
     refine
       { kept := hkept'
         clock_inv := hclk'
@@ -830,7 +830,7 @@ theorem call_abort_tw_expired
     exact TcpLayerTopRowsInvPlus.recordsInv_gone (row' := r1) hrec hcnt1
       (fun j hj => (hrowsI j).trans (ite_eq_right hj)) hslI
       ((hrowsI nm.row).trans (ite_eq_left rfl)) (by rw [hst1]; exact id) hcs'_ne
-  refine ⟨(.Refused .ConnectionDoesNotExist, out), s', es, hcall, hrel', ?_, ?_, cs', hR2, hrows', hnbdue.1, hnbdue.2, hrecs⟩
+  refine ⟨(.Refused .ConnectionDoesNotExist, []), s', es, hcall, hrel', ?_, ?_, cs', hR2, hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     simp only [es, List.mem_cons, List.not_mem_nil, or_false] at he
     rcases he with rfl | rfl | rfl <;> (cases ht0; rfl)

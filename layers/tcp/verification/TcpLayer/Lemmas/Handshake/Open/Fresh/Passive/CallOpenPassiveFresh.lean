@@ -54,13 +54,13 @@ theorem call_open_passive_fresh
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (at_ : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (cb : conn.Bound)
-    (data out : Slice U8) (row : conn.Conn Bf Rn)
+    (data : Slice U8) (row : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key s l h)
     (hcb : bound_of bound = ok cb) (hslot : SlotSome mem s at_ row)
     (hcl : row.state = .Closed) (hrst : row.reset = conn.Reset.None)
     (hgen : row.generation ≠ core.num.U64.MAX) (hrep : row.reports.pending = false)
     (hconf : Tcp.listen_conflicts mem s at_ lp cb = ok false) :
-    CallObl mem laws config key s l h now (.OpenPassive at_ lp bound, data, out) := by
+    CallObl mem laws config key s l h now (.OpenPassive at_ lp bound, data) := by
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
   have read : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows at_ = ok (some row) := by
@@ -85,11 +85,11 @@ theorem call_open_passive_fresh
   obtain ⟨flushed, flush, equivalent⟩ := flush_row_reset_none_spec laws.rows s1 at_
     (Or.inr ⟨row, read, hrst⟩)
   obtain ⟨row', back, ev, mutable, opened, atClock, related, forward⟩ :=
-    step_fresh_open_passive now eff at_ lp bound cb data out row hRel
+    step_fresh_open_passive now eff at_ lp bound cb data row hRel
       effective equivalent hcb hslot hcl hrst hgen hrep hconf
   let final : Tcp M Bf Rn Rw Ow := { flushed with rows := back (some row') }
-  have call : (tcpHostApi mem).call s now (.OpenPassive at_ lp bound, data, out) =
-      ok ((.Named { row := at_, generation := row'.generation }, out), final) :=
+  have call : (tcpHostApi mem).call s now (.OpenPassive at_ lp bound, data) =
+      ok ((.Named { row := at_, generation := row'.generation }, []), final) :=
     tcpHostApi_call_eq (by
       unfold Tcp.host_call
       rw [clock, bind_ok]
@@ -101,7 +101,7 @@ theorem call_open_passive_fresh
         bind_ok, uncurry_apply_pair, core.option.Option.is_none, Option.isNone,
         Bool.false_eq_true, ↓reduceIte]
       rfl)
-  refine ⟨(.Named { row := at_, generation := row'.generation }, out), final,
+  refine ⟨(.Named { row := at_, generation := row'.generation }, []), final,
     [ev], call, related, ?_, forward⟩
   intro e member t' time
   obtain rfl := List.mem_singleton.mp member

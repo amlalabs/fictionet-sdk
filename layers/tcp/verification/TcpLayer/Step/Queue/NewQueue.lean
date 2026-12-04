@@ -535,25 +535,6 @@ theorem arrive_queue (s : Tcp M Bf Rn Rw Ow) (now : U64)
     have e := (Prod.mk.inj (ok_inj h)).2; subst e
     exact step_clock_queue lw _ _ _ _ hq hsc
 
-theorem call_queue (s : Tcp M Bf Rn Rw Ow) (now : U64) (nm : Name)
-    (c : fictionet_interface_streams.Call SendParams) x s'
-    (hq : HostOk lw s) (h : Tcp.call mem s now nm c = ok (x, s')) : HostOk lw s' := by
-  unfold Tcp.call at h
-  obtain ⟨⟨_, s0⟩, hsc, h⟩ := bind_ok_inv h
-  simp only [uncurry] at h
-  have hq := step_clock_queue lw s s0 _ _ hq hsc
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry] at h
-  split at h
-  · finp
-  · split at h
-    · finp
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-      simp only [uncurry] at h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      split at h <;> finp
-
 theorem flush_row_reset_queue (s s' : Tcp M Bf Rn Rw Ow) (at' : Usize)
     (hq : HostOk lw s) (h : Tcp.flush_row_reset mem s at' = ok s') : HostOk lw s' := by
   unfold Tcp.flush_row_reset at h
@@ -567,46 +548,6 @@ theorem flush_row_reset_queue (s s' : Tcp M Bf Rn Rw Ow) (at' : Usize)
       simp only [uncurry] at h
       obtain ⟨_, _, h⟩ := bind_ok_inv h
       exact owe_with_ts_queue lw _ s' _ _ _ _ _ _ _ h hq
-
-theorem connect_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (ends : conn.Ends) (now : U64) x s'
-    (hq : HostOk lw s) (h : Tcp.connect mem s at' ends now = ok (x, s')) : HostOk lw s' := by
-  unfold Tcp.connect at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  dsimp only at h
-  split at h
-  · finp
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · finp
-    · obtain ⟨⟨_, s0⟩, hsc, h⟩ := bind_ok_inv h
-      simp only [uncurry] at h
-      have hq := step_clock_queue lw s s0 _ _ hq hsc
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-      simp only [uncurry] at h
-      split at h
-      · finp
-      · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-        simp only [uncurry] at h
-        split at h <;> finp
-
-theorem listen_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (port : U16) (bound : conn.Bound) x s'
-    (hq : HostOk lw s) (h : Tcp.listen mem s at' port bound = ok (x, s')) : HostOk lw s' := by
-  unfold Tcp.listen at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  dsimp only at h
-  split at h
-  · finp
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · finp
-    · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-      simp only [uncurry] at h
-      split at h
-      · finp
-      · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-        simp only [uncurry] at h
-        split at h <;> finp
 
 theorem new_queue (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s : Tcp M Bf Rn Rw Ow)

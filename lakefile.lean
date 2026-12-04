@@ -347,7 +347,7 @@ input_file layerTcpAcceptancePins where
 @[default_target] lean_lib layerTcpRfcForm where
   srcDir := "layers/tcp/verification/rfc-form"
   roots := #[`IpHostPmtuWitnesses, `RfcFormTcp, `RfcFormTcpHost, `RfcFormTcpCalls, `RfcFormTcpUniq,
-    `RfcFormTcpReading, `RfcFormTcpHeldReadings, `RfcFormTcpR3Witnesses]
+    `RfcFormTcpReading, `RfcFormTcpHeldReadings, `RfcFormTcpR3Witnesses, `RfcFormTcpInPlace]
   leanOptions := #[⟨`autoImplicit, false⟩]
 
 @[default_target] lean_lib FictionetLayerUdp where

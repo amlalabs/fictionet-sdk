@@ -78,7 +78,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 theorem call_close_sync
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
+    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key s l h)
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -90,7 +90,7 @@ theorem call_close_sync
     (hfin_none : r.send.fin = conn.Fin.None)
     (hsync_st : r.state = conn.State.SynReceived ∨ r.state = conn.State.Established ∨
       r.state = conn.State.CloseWait) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Close nm, data, out) := by
+    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Close nm, data) := by
   have hne_cl : r.state ≠ conn.State.Closed := by
     rcases hsync_st with hst | hst | hst <;> simp [hst]
   have hc := hrel.clock_inv
@@ -114,7 +114,7 @@ theorem call_close_sync
   have hle : s.clock.val ≤ now1.val := by omega
   obtain ⟨ans, t_rows, b, hcl_host, o, hrow', -, -, hmat⟩ :=
     TcpLayerTopCloseSpec.host_close_spec mem laws.rows { s with clock := now1 } now1 nm
-  have hcall := api_close s now nm data out hsc hcl_host
+  have hcall := api_close s now nm data hsc hcl_host
   rw [hrow] at hrow'
   obtain rfl : o = some r := Result.ok_injective hrow'.symm
   obtain ⟨res, r1, hc_cl, hset, hb, hok_ans, -⟩ := hmat r rfl hgen
@@ -337,7 +337,7 @@ theorem call_close_sync
       (fun _ h => by cases h)
     simpa [es] using this
   have hkept' : Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ es)
-      (h ++ [.above (.call (.Close nm, data, out)), .up (.answer (.Taken, out))]) := by
+      (h ++ [.above (.call (.Close nm, data)), .up (.answer (.Taken, []))]) := by
     obtain ⟨⟨_, _, _, _, hicmp, _⟩, hbe, hab_k, hu, hd⟩ := hrel.kept
     refine ⟨⟨⟨cs', hR1⟩, ⟨_, host'⟩, ⟨_, hprs'⟩, hnd_es,
       unmatchedIcmpOk_append hicmp (by simp [es]),
@@ -346,14 +346,14 @@ theorem call_close_sync
       simp [tookBelow, es, tcpHostForm, HostCalls.form, CallsEv.below, HostEv.below, Tagged.below, x1, e1, TcpProtoSpec.Ev.below]
     · rw [List.flatMap_append, hab_k, tookAbove_append]
       simp [tookAbove, es, tcpHostForm, HostCalls.form, CallsEv.above, HostEv.above, Tagged.above, x1, e1, TcpProtoSpec.Ev.above, UserCall.toAsk, tcpReading, hnm_eq]
-    · have hups : ups (h ++ [.above (.call (.Close nm, data, out)), .up (.answer (.Taken, out))]) =
-          ups h ++ [.answer (.Taken, out)] := by simp only [ups, List.filterMap_append]; rfl
+    · have hups : ups (h ++ [.above (.call (.Close nm, data)), .up (.answer (.Taken, []))]) =
+          ups h ++ [.answer (.Taken, [])] := by simp only [ups, List.filterMap_append]; rfl
       have hmade : (tcpHostForm config.receive_bytes key).madeUp (l ++ es) =
           (tcpHostForm config.receive_bytes key).madeUp l ++ [.user nmId .taken] := by
         unfold Machines.Rfc.madeUp; rw [List.flatMap_append]
         simp [es, tcpHostForm, HostCalls.form, CallsEv.up, HostEv.up, Tagged.up, x1, e1, TcpProtoSpec.Ev.isOpen, TcpProtoSpec.Ev.up]
       rw [hups, hmade]; exact forall₂_append hu (.cons ⟨nmId, rfl⟩ .nil)
-    · have hdowns : downs (h ++ [.above (.call (.Close nm, data, out)), .up (.answer (.Taken, out))]) = downs h := by
+    · have hdowns : downs (h ++ [.above (.call (.Close nm, data)), .up (.answer (.Taken, []))]) = downs h := by
         simp only [downs, List.filterMap_append]; simp [Ev.asDown]
       have hmade : (tcpHostForm config.receive_bytes key).madeDown (l ++ es) =
           (tcpHostForm config.receive_bytes key).madeDown l := by
@@ -1736,7 +1736,7 @@ theorem call_close_sync
           · obtain ⟨h1, h2⟩ := hdue.pending_report_pullable j r' c ha0 hnp
             exact ⟨h1, by rw [show s'.reports_owed = b from rfl, hb_eq]; exact h2⟩ }
   have hrel' : TcpTopRel mem laws config key s' (l ++ es)
-      (h ++ [.above (.call (.Close nm, data, out)), .up (.answer (.Taken, out))]) := by
+      (h ++ [.above (.call (.Close nm, data)), .up (.answer (.Taken, []))]) := by
     refine
       { kept := hkept'
         clock_inv := hclk'
@@ -1810,7 +1810,7 @@ theorem call_close_sync
               e | e | e | e <;> rw [hest] at e <;> cases e)
           rfl htm_rto hfin_none rfl rfl
           (hrows.est_recv_fin nm.row r hslI) rfl)
-  refine ⟨(.Taken, out), s', es, hcall, hrel', ?_, ?_, cs', hR1, hrows', hnbdue.1, hnbdue.2, hrecs⟩
+  refine ⟨(.Taken, []), s', es, hcall, hrel', ?_, ?_, cs', hR1, hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     rw [List.mem_singleton] at he; subst he; cases ht0; rfl
   · have hid1_eq : slotRecordId nm.row r1 = slotRecordId nm.row r := by

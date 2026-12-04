@@ -89,9 +89,9 @@ theorem mem_tookAbove {B U W D Bl Ab Rq Ur Rd Rf Q A N : Type}
 /-- The reading's OPEN calls give an active OPEN a local address and no route. -/
 theorem tcpReading_above_openActive {d : List (Told (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport
         fictionet_interface_streams.tcp.TcpError)
-      (fictionet_interface_streams.tcp.TcpHostAnswer × Slice U8) fictionet_interface_datagrams.SendRefusal)}
+      (fictionet_interface_streams.tcp.TcpHostAnswer × List U8) fictionet_interface_datagrams.SendRefusal)}
     {w : Asked fictionet_core.layer.NoUnit fictionet_interface_streams.tcp.TcpError
-      (fictionet_interface_streams.tcp.TcpHostCall × Slice U8 × Slice U8)}
+      (fictionet_interface_streams.tcp.TcpHostCall × Slice U8)}
     {la : Option AddressesRoutes.Address} {rb : Bool} {r : Option (List Nat)}
     (h : (∃ o, tcpReading.above d w = .opens o (.openActive la rb r)) ∨
       ∃ nm, tcpReading.above d w = .call nm (.openActive la rb r)) :

@@ -41,11 +41,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- **Phase 3, Field 3 (`call_abort`).** -/
 theorem call_abort
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data out : Slice U8)
+    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key s l h) :
-    CallObl mem laws config key s l h now (.Abort nm, data, out) := by
+    CallObl mem laws config key s l h now (.Abort nm, data) := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
-  exact (call_abort_records now nm data out hrel hreads hrows hnb hdue).toCallObl
+  exact (call_abort_records now nm data hrel hreads hrows hnb hdue).toCallObl
 
 end main
 

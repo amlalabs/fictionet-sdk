@@ -57,17 +57,17 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
-    (setting : fictionet_interface_streams.tcp.TcpSetting) (data out : Slice U8)
+    (setting : fictionet_interface_streams.tcp.TcpSetting) (data : Slice U8)
     (hRel : TcpTopRel mem laws config key s l h)
 :
-    CallObl mem laws config key s l h now (.Set nm setting, data, out) := by
+    CallObl mem laws config key s l h now (.Set nm setting, data) := by
   obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s.rows nm.row
   cases o with
   | none =>
-    exact call_set_refused now nm setting data out hRel (Or.inl ho)
+    exact call_set_refused now nm setting data hRel (Or.inl ho)
   | some row =>
     by_cases hbad : row.generation ≠ nm.generation ∨ row.state = .Closed
-    · exact call_set_refused now nm setting data out hRel (Or.inr ⟨row, ho, hbad⟩)
+    · exact call_set_refused now nm setting data hRel (Or.inr ⟨row, ho, hbad⟩)
     · push Not at hbad
       obtain ⟨hgen, hne_cl⟩ := hbad
       obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
@@ -139,12 +139,12 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
         | Listen | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
           simp only [hst, bind_ok, hne_gen, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
           simp only [hi_now_eq, bind_ok, show ({ row with now := i_now } : conn.Conn Bf Rn) = row_now from rfl, happly]
-      have hcall : (tcpHostApi mem).call s now (.Set nm setting, data, out) =
-          ok ((.Taken, out), { s1 with rows := back (some row1) }) :=
+      have hcall : (tcpHostApi mem).call s now (.Set nm setting, data) =
+          ok ((.Taken, []), { s1 with rows := back (some row1) }) :=
         tcpHostApi_call_eq (by
           unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
           have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
-          rw [hs1, hset_res, bind_ok]; simp only [uncurry_apply_pair])
+          rw [hs1, hset_res])
       obtain ⟨hcnt', hrow'⟩ := laws.rows.2.1 s.rows nm.row row back hmut row1
       have hrow1_now : row1.now = i_now := hwf1.preserves.now
       have hnm_eq : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [hgen]
@@ -160,11 +160,11 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
           (∀ (tr : List (Entry Msg)),
             SettingsMatch tr row →
             SettingsMatch (tr ++ [.user ((tcpHostForm config.receive_bytes key).clock l now) uc]) row1) →
-          CallObl mem laws config key s l h now (.Set nm setting, data, out) := by
+          CallObl mem laws config key s l h now (.Set nm setting, data) := by
         intro uc huc hne_stat htoask hsyn
         obtain ⟨hRel', hAt, hOT⟩ := step_status_or_setting_conn
           (s' := { s1 with rows := back (some row1) })
-          (xs := [.above (.call (.Set nm setting, data, out)), .up (.answer (.Taken, out))])
+          (xs := [.above (.call (.Set nm setting, data)), .up (.answer (.Taken, []))])
           now eff nm.row row row1 uc hRel heff hslot hne_cl
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
           hcnt' hrow' hstep1
@@ -183,7 +183,7 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
             simp only [ups, tcpReading]
             exact .cons ⟨_, rfl⟩ .nil)
           (by simp [downs])
-        exact ⟨(.Taken, out), { s1 with rows := back (some row1) }, _, hcall, hRel', hAt, hOT⟩
+        exact ⟨(.Taken, []), { s1 with rows := back (some row1) }, _, hcall, hRel', hAt, hOT⟩
       have hdispatch_typed (uc : UserCall)
           (other : match uc with
             | .setTimestampOffer _ | .setEcnOffer _ | .setAckDelay _
@@ -194,7 +194,7 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
             row1.settings.r2_ms = row.settings.r2_ms ∧ row1.user_timeout_ms = row.user_timeout_ms ∧
             row1.keep_alive_ms = row.keep_alive_ms ∧ row1.settings.reports = row.settings.reports ∧
             row1.tos = row.tos ∧ row1.hop_limit = row.hop_limit) :
-          CallObl mem laws config key s l h now (.Set nm setting, data, out) := by
+          CallObl mem laws config key s l h now (.Set nm setting, data) := by
         apply hdispatch_rfc uc
         · cases uc <;> first | contradiction | trivial
         · cases uc <;> first | contradiction | exact fun eq => nomatch eq
@@ -216,17 +216,17 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
            row1.idle = row.idle ∧ row1.last_heard = row.last_heard ∧
            row1.keep_alive_from = row.keep_alive_from ∧ row1.outstanding_since = row.outstanding_since ∧
            row1.probes_unanswered = row.probes_unanswered ∧ row1.retrans.r1_advised = row.retrans.r1_advised) →
-          CallObl mem laws config key s l h now (.Set nm setting, data, out) := by
+          CallObl mem laws config key s l h now (.Set nm setting, data) := by
         intro hask hleq
         obtain ⟨hRel', hAt, hOT⟩ := step_local_setting
           (s' := { s1 with rows := back (some row1) })
-          now eff nm setting data out row row1
+          now eff nm setting data row row1
           hRel heff hslot hgen hne_cl
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
           hcnt' hrow' (by simpa [row_now, hrow1_now] using hwf1)
           (by rw [hrow1_now]; exact hnow_ge) (by rw [hrow1_now]; exact hnow_le)
           hask hleq hr2s_fix (settingReadsStep_local hreads1 hask)
-        exact ⟨(.Taken, out), { s1 with rows := back (some row1) }, _, hcall, hRel', hAt, hOT⟩
+        exact ⟨(.Taken, []), { s1 with rows := back (some row1) }, _, hcall, hRel', hAt, hOT⟩
       have hfar_val : seq.FAR.val = U64.max := by simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
       cases setting with
       | Nagle on =>

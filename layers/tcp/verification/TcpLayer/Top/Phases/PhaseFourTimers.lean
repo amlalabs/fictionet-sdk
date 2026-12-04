@@ -57,17 +57,17 @@ def OpenActive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
   ∀ {s l h} (now : U64) (row : Usize)
     (la : fictionet_core.addresses.Address) (lp : U16)
-    (ra : fictionet_core.addresses.Address) (rp : U16) (data out : Slice U8),
+    (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8),
     TcpTopRel mem laws config key s l h →
-    CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out)
+    CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data)
 
 /-- The `OpenPassive` call. -/
 def OpenPassive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
   ∀ {s l h} (now : U64) (row : Usize) (lp : U16)
-    (bound : fictionet_interface_streams.tcp.TcpBound) (data out : Slice U8),
+    (bound : fictionet_interface_streams.tcp.TcpBound) (data : Slice U8),
     TcpTopRel mem laws config key s l h →
-    CallObl mem laws config key s l h now (.OpenPassive row lp bound, data, out)
+    CallObl mem laws config key s l h now (.OpenPassive row lp bound, data)
 
 /-- Phase 1 from its ICMP arrivals, its transport arrivals and the two open
 calls. `ProbeDue`, `Status` and `Set` come from their checked producers. -/
@@ -86,10 +86,10 @@ theorem phase_one_handshake
       | Transport proto dg => exact handshakeTransport now proto dg rel phase
   call_open_active := openActive
   call_open_passive := openPassive
-  call_status := fun now nm data out rel =>
-    TcpLayerTopHandshakeStatusSet.call_status_impl now nm data out rel
-  call_set := fun now nm setting data out rel =>
-    TcpLayerTopHandshakeStatusSet.call_set_impl now nm setting data out rel
+  call_status := fun now nm data rel =>
+    TcpLayerTopHandshakeStatusSet.call_status_impl now nm data rel
+  call_set := fun now nm setting data rel =>
+    TcpLayerTopHandshakeStatusSet.call_set_impl now nm setting data rel
 
 /-- Phase 2 from its arrivals. `Send` and `Receive` come from their checked
 producers. -/

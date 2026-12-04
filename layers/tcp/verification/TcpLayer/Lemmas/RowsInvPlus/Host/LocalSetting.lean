@@ -51,7 +51,7 @@ when `row' = { row with now := row'.now }` (covers both `R1Ms` and `HopLimit (Se
 theorem step_local_setting_bump_plus
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (nm : fictionet_interface_streams.tcp.TcpName)
-    (setting : fictionet_interface_streams.tcp.TcpSetting) (data out : Slice U8)
+    (setting : fictionet_interface_streams.tcp.TcpSetting) (data : Slice U8)
     (row : conn.Conn Bf Rn) (i_now : U64)
     (H : TcpTopInvPlus mem laws config key s l h)
     (heff : eff.val = max s.clock.val (callTime now))
@@ -74,15 +74,15 @@ theorem step_local_setting_bump_plus
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev : CallsEv Msg := .localSetting t (tcpNameId nm)
-    let xs : List LayerEv := [.above (.call (.Set nm setting, data, out)), .up (.answer (.Taken, out))]
+    let xs : List LayerEv := [.above (.call (.Set nm setting, data)), .up (.answer (.Taken, []))]
     TcpTopInvPlus mem laws config key s' (l ++ [ev]) (h ++ xs) ∧
     r.At t [ev] ∧ OnTime r l [ev] t t := by
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
   let ev : CallsEv Msg := .localSetting t (tcpNameId nm)
-  let xs : List LayerEv := [.above (.call (.Set nm setting, data, out)), .up (.answer (.Taken, out))]
+  let xs : List LayerEv := [.above (.call (.Set nm setting, data)), .up (.answer (.Taken, []))]
   obtain ⟨hRel', hAt, hOT⟩ := TcpLayerTopHandshakeStatusSet.step_local_setting
-    now eff nm setting data out row { row with now := i_now } H.toRel heff hslot hgen hne_cl
+    now eff nm setting data row { row with now := i_now } H.toRel heff hslot hgen hne_cl
     hfields hcnt_eq hrow_eq hwf hnow_ge hnow_le hask
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl ⟨rfl, rfl, rfl⟩
   refine ⟨?_, hAt, hOT⟩

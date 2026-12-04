@@ -257,7 +257,7 @@ theorem kept_snoc_hostRefused {receiveBytes : Usize} {key : Std.Array U8 32#usiz
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (hk : Kept (tcpHostForm receiveBytes key) tcpReading l h)
     (now : U64) (q : HostQ) (err : fictionet_interface_streams.tcp.TcpError)
-    (why : CallError) (out' : Slice U8) (nm : Nat)
+    (why : CallError) (out' : List U8) (nm : Nat)
     (herr : tcpErrorMatches err why)
     (hask_call : ∃ c, tcpReading.above (ups h) (.call q) = .call nm c) :
     let t := (tcpHostForm receiveBytes key).clock l now
@@ -302,7 +302,7 @@ theorem kept_snoc_call_refused {receiveBytes : Usize} {key : Std.Array U8 32#usi
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (hk : Kept (tcpHostForm receiveBytes key) tcpReading l h)
     (t : Nat) (q : HostQ) (nm : Nat) (call : UserCall)
-    (err : fictionet_interface_streams.tcp.TcpError) (why : CallError) (out' : Slice U8)
+    (err : fictionet_interface_streams.tcp.TcpError) (why : CallError) (out' : List U8)
     (herr : tcpErrorMatches err why)
     (hask : tcpReading.above (ups h) (.call q) = .call nm call.toAsk)
     (hallowed : (tcpHostForm receiveBytes key).Allowed
@@ -333,13 +333,13 @@ theorem kept_snoc_call_refused {receiveBytes : Usize} {key : Std.Array U8 32#usi
 theorem kept_snoc_call_send {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (hk : Kept (tcpHostForm receiveBytes key) tcpReading l h)
-    (t : Nat) (nm : fictionet_interface_streams.tcp.TcpName) (urgent : Bool)
-    (data out out' : Slice U8)
+    (t : Nat) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize) (urgent : Bool)
+    (data : Slice U8) (out' : List U8)
     (hallowed : (tcpHostForm receiveBytes key).Allowed
       (l ++ [.host (.conn (tcpNameId nm) ⟨none, none, .entry (.user t (.send (tcpOcts data.val) urgent false))⟩)])) :
     let ev : CallsEv Msg := .host (.conn (tcpNameId nm) ⟨none, none, .entry (.user t (.send (tcpOcts data.val) urgent false))⟩)
     Kept (tcpHostForm receiveBytes key) tcpReading (l ++ [ev])
-      (h ++ [.above (.call (.Send nm urgent, data, out)), .up (.answer (.Taken, out'))]) ∧
+      (h ++ [.above (.call (.SendWritten nm count urgent, data)), .up (.answer (.Taken, out'))]) ∧
     (tcpHostForm receiveBytes key).At t [ev] := by
   intro ev
   refine ⟨kept_step hk hallowed ?_ ?_ ?_ ?_, ?_⟩
@@ -363,13 +363,13 @@ theorem kept_snoc_call_send {receiveBytes : Usize} {key : Std.Array U8 32#usize}
 theorem kept_snoc_call_receive {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (hk : Kept (tcpHostForm receiveBytes key) tcpReading l h)
-    (t : Nat) (nm : fictionet_interface_streams.tcp.TcpName)
-    (data out out' : Slice U8) (n : Usize)
+    (t : Nat) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
+    (data : Slice U8) (out' : List U8) (n : Usize)
     (hallowed : (tcpHostForm receiveBytes key).Allowed
-      (l ++ [.host (.conn (tcpNameId nm) ⟨none, none, .entry (.user t (.receive (tcpOcts (out'.val.take n.val))))⟩)])) :
-    let ev : CallsEv Msg := .host (.conn (tcpNameId nm) ⟨none, none, .entry (.user t (.receive (tcpOcts (out'.val.take n.val))))⟩)
+      (l ++ [.host (.conn (tcpNameId nm) ⟨none, none, .entry (.user t (.receive (tcpOcts (out'.take n.val))))⟩)])) :
+    let ev : CallsEv Msg := .host (.conn (tcpNameId nm) ⟨none, none, .entry (.user t (.receive (tcpOcts (out'.take n.val))))⟩)
     Kept (tcpHostForm receiveBytes key) tcpReading (l ++ [ev])
-      (h ++ [.above (.call (.Receive nm, data, out)), .up (.answer (.Received n, out'))]) ∧
+      (h ++ [.above (.call (.ReceiveRead nm count, data)), .up (.answer (.Received n, out'))]) ∧
     (tcpHostForm receiveBytes key).At t [ev] := by
   intro ev
   refine ⟨kept_step hk hallowed ?_ ?_ ?_ ?_, ?_⟩

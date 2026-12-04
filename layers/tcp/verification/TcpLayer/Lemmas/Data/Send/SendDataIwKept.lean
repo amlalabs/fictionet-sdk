@@ -38,7 +38,7 @@ namespace TcpLayerTopDataSend
 
 Proves `Phase2Data.call_send`: for every state `(s, l, h)` satisfying
 `TcpTopRel`, every timestamp `now`, every handle `nm`, `urgent`, `data`, `out`,
-`tcpHostApi.call s now (.Send nm urgent, data, out)` succeeds and preserves
+`tcpHostApi.call s now (.SendWritten nm count urgent, data)` succeeds and preserves
 `TcpTopRel`, `At`, and `OnTime`:
 * Missing slot / stale generation / `Closed`: logs `.hostRefused t ask .connectionDoesNotExist`.
 * Live row refusal (`RemoteSocketUnspecified` on `Listen`, `ConnectionClosing`
@@ -483,14 +483,14 @@ theorem ackedStreamOffset_eq_of_finSent {B E : Type}
 
 /-- A SEND keeps the initial window's bit: the urgent path's `refresh_cold_mask` keeps
 `COLD_IW`, the plain path keeps the mask. -/
-theorem send_data_iw_kept {B E : Type}
+theorem send_written_iw_kept {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful bR bM) (c c' : conn.Conn B E) (data : Slice U8) (urgent : Bool)
+    (lw : PoolProofs.Lawful bR bM) (c c' : conn.Conn B E) (count : Usize) (urgent : Bool)
     (res : core.result.Result Unit user.CallError) (hwf : RingWf lw c.send_buffer)
-    (h : user.Conn.send_data bR bM eR eM c data urgent = ok (res, c')) :
+    (h : user.Conn.send_written_urgent bR bM eR eM c count urgent = ok (res, c')) :
     (c'.cold_mask.val &&& conn.COLD_IW.val) = (c.cold_mask.val &&& conn.COLD_IW.val) := by
-  unfold user.Conn.send_data at h
+  unfold user.Conn.send_written_urgent at h
   obtain ⟨o, ho, -, -, -, -⟩ := user_send_refusal_spec c
   rw [ho, bind_ok] at h
   cases o with
@@ -504,11 +504,10 @@ theorem send_data_iw_kept {B E : Type}
     simp only [Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨rm, hrm, -⟩ := ring_room_spec lw c.send_buffer hwf
     rw [hrm, bind_ok] at h
-    by_cases hgt : Slice.len data > rm
+    by_cases hgt : count > rm
     · simp only [hgt, ↓reduceIte] at h; rw [(Prod.mk.inj (TcpLayerArrive.ok_inj h)).2.symm]
     simp only [hgt, ↓reduceIte] at h
-    obtain ⟨taken, r', hwr, -⟩ := ring_write_spec lw c.send_buffer data hwf
-    simp only [hwr, bind_ok, uncurry_apply_pair] at h
+    obtain ⟨r', hcm, h⟩ := TcpLayerArrive.bind_ok_inv h
     cases urgent with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h; rw [(Prod.mk.inj (TcpLayerArrive.ok_inj h)).2.symm]

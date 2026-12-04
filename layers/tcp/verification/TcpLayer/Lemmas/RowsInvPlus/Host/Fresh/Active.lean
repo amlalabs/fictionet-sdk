@@ -60,7 +60,7 @@ theorem step_fresh_open_active_plus
     (now eff : U64) (at_ : Usize)
     (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16)
-    (net : fictionet_proto_tcp.segment.Network) (data out : Slice U8) (row : conn.Conn Bf Rn)
+    (net : fictionet_proto_tcp.segment.Network) (data : Slice U8) (row : conn.Conn Bf Rn)
     (H : TcpTopInvPlus mem laws config key s l h)
     (heff : eff.val = max s.clock.val (callTime now))
     (heq_in : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s_in { s with clock := eff })
@@ -87,15 +87,15 @@ theorem step_fresh_open_active_plus
       TcpTopInvPlus mem laws config key
         { s_in with rows := back (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }) }
         (l ++ [ev])
-        (h ++ [.above (.call (.OpenActive at_ la lp ra rp, data, out)),
-               .up (.answer (.Named { row := at_, generation := row'.generation }, out))]) ∧
+        (h ++ [.above (.call (.OpenActive at_ la lp ra rp, data)),
+               .up (.answer (.Named { row := at_, generation := row'.generation }, []))]) ∧
       OnTime r l [ev] t t := by
   let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
   obtain ⟨row', back, ev, ⟨hmut, hoa, hev_t, hRel', hOT⟩, hev_eq, -, -⟩ :=
     TcpLayerTopHandshakeOpen.step_fresh_open_active_with_estimator now eff at_ la lp ra rp net
-      data out row H.toRel heff heq_in hnet hslot hcl hrst hgen hrep0 hconf href ts_off hts_sync
+      data row H.toRel heff heq_in hnet hslot hcl hrst hgen hrep0 hconf href ts_off hts_sync
   let row'' : conn.Conn Bf Rn := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
   let s' : Tcp M Bf Rn Rw Ow := { s_in with rows := back (some row'') }
   let nm' : Nat := slotRecordId at_ row'
@@ -128,8 +128,8 @@ theorem step_fresh_open_active_plus
     change s.clock.val ≤ s_in.clock.val; rw [hi_clk]; change s.clock.val ≤ eff.val; rw [heff]; exact Nat.le_max_left _ _
   rw [hev_eq] at hRel'
   have hPlus' : TcpTopInvPlus mem laws config key s' (l ++ [.host (.conn nm' tg)])
-      (h ++ [.above (.call (.OpenActive at_ la lp ra rp, data, out)),
-             .up (.answer (.Named { row := at_, generation := row'.generation }, out))]) := by
+      (h ++ [.above (.call (.OpenActive at_ la lp ra rp, data)),
+             .up (.answer (.Named { row := at_, generation := row'.generation }, []))]) := by
     refine tcpTopInvPlus_of_fresh_open_splice H hRel' hslot hcl hcnt' hrow' rfl hfresh hclk_le
       (fun n hne => TcpLayerTopHandshakeHostLog.awaitsAt_snoc_ne (Ne.symm hne) (toHostLog l) tg) ?_
     intro cs cs_rel' hR hRows hR_rel' hRows_rel'
@@ -281,7 +281,7 @@ theorem call_open_active_fresh_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize)
     (la : fictionet_core.addresses.Address) (lp : U16)
-    (ra : fictionet_core.addresses.Address) (rp : U16) (data out : Slice U8)
+    (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
     (net : fictionet_proto_tcp.segment.Network) (c : conn.Conn Bf Rn)
     (H : TcpTopInvPlus mem laws config key s l h)
     (hnet : network_of la ra = ok (some net))
@@ -291,7 +291,7 @@ theorem call_open_active_fresh_plus
     (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok false)
     (href : user.Conn.open_active_refusal c { network := net, local_port := lp, remote_port := rp } = ok none)
     (howed : Tcp.owed_matches_ends mem s { network := net, local_port := lp, remote_port := rp } = ok false) :
-    CallOblPlus mem laws config key s l h now (.OpenActive row la lp ra rp, data, out) := by
+    CallOblPlus mem laws config key s l h now (.OpenActive row la lp ra rp, data) := by
   let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
@@ -314,12 +314,12 @@ theorem call_open_active_fresh_plus
       ts_off.val = (tcpTsOffset key (TcpLayerTopHandshakeArriveBase.netOf net) (UInt16.ofNat lp.val) (UInt16.ofNat rp.val)) % 4294967296 := by
     rw [hkey_fl] at hts_val; dsimp only [ends] at hts_val; cases net <;> exact hts_val
   obtain ⟨row', back, ev, hmut, hoa, hev_t, hPlus'', hforward⟩ :=
-    step_fresh_open_active_plus now eff row la lp ra rp net data out c
+    step_fresh_open_active_plus now eff row la lp ra rp net data c
       H heff heq_fl hnet hslot hcl hrst hgen hrep0 hconf href ts_off hts_sync
   let row'' : conn.Conn Bf Rn := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
   let s'' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row'') }
-  have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data, out) =
-      ok ((.Named { row := row, generation := row''.generation }, out), s'') :=
+  have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
+      ok ((.Named { row := row, generation := row''.generation }, []), s'') :=
     TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
       unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
@@ -343,7 +343,7 @@ theorem call_open_active_fresh_plus
   have hAt : r.At t [ev] := fun e he' t' ht' => by
     rw [List.mem_singleton] at he'; subst he'
     change e.time = some t' at ht'; rw [hev_t] at ht'; exact (Option.some.inj ht').symm
-  exact ⟨(.Named { row := row, generation := row''.generation }, out), s'', [ev],
+  exact ⟨(.Named { row := row, generation := row''.generation }, []), s'', [ev],
     hcall, hPlus'', hAt, hforward⟩
 
 end OpenCalls

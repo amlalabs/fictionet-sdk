@@ -56,7 +56,7 @@ theorem step_fresh_open_active {mem : memory.Memory M Bf Rn Rw Ow}
     (now eff : U64) (at_ : Usize)
     (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16)
-    (net : fictionet_proto_tcp.segment.Network) (data out : Slice U8) (row : conn.Conn Bf Rn)
+    (net : fictionet_proto_tcp.segment.Network) (data : Slice U8) (row : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key s l h)
     (heff : eff.val = max s.clock.val (callTime now))
     (heq_in : TcpRowsEquiv mem s_in { s with clock := eff })
@@ -83,11 +83,11 @@ theorem step_fresh_open_active {mem : memory.Memory M Bf Rn Rw Ow}
       TcpTopRel mem laws config key
         { s_in with rows := back (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }) }
         (l ++ [ev])
-        (h ++ [.above (.call (.OpenActive at_ la lp ra rp, data, out)),
-               .up (.answer (.Named { row := at_, generation := row'.generation }, out))]) ∧
+        (h ++ [.above (.call (.OpenActive at_ la lp ra rp, data)),
+               .up (.answer (.Named { row := at_, generation := row'.generation }, []))]) ∧
       OnTime r l [ev] t t := by
   obtain ⟨result, back, event, facts, _⟩ := step_fresh_open_active_with_estimator
-    now eff at_ la lp ra rp net data out row hRel heff heq_in hnet hslot hcl hrst
+    now eff at_ la lp ra rp net data row hRel heff heq_in hnet hslot hcl hrst
     hgen hrep0 hconf href ts_off hts_sync
   exact ⟨result, back, event, facts⟩
 
@@ -101,7 +101,7 @@ theorem call_open_active_fresh
     (now : U64) (row : Usize)
     (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16)
-    (data out : Slice U8) (net : fictionet_proto_tcp.segment.Network) (c : conn.Conn Bf Rn)
+    (data : Slice U8) (net : fictionet_proto_tcp.segment.Network) (c : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key s l h)
     (hnet : network_of la ra = ok (some net)) (hslot : SlotSome mem s row c)
     (hcl : c.state = .Closed) (hrst : c.reset = conn.Reset.None)
@@ -112,7 +112,7 @@ theorem call_open_active_fresh
       { network := net, local_port := lp, remote_port := rp } = ok none)
     (howed : Tcp.owed_matches_ends mem s
       { network := net, local_port := lp, remote_port := rp } = ok false) :
-    CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out) := by
+    CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data) := by
   let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
@@ -139,12 +139,12 @@ theorem call_open_active_fresh
       ts_off.val = (tcpTsOffset key (netOf net) (UInt16.ofNat lp.val) (UInt16.ofNat rp.val)) % 4294967296 := by
     have hkey_fl : s_fl.key = key := heq_fl.2.2.2.1.trans hRel.clock_inv.key_eq
     rw [hkey_fl] at hts_val; dsimp only [ends] at hts_val; cases net <;> exact hts_val
-  obtain ⟨row', back, ev, hmut, hoa, hev_t, hRel'', hforward⟩ := step_fresh_open_active now eff row la lp ra rp net data out c
+  obtain ⟨row', back, ev, hmut, hoa, hev_t, hRel'', hforward⟩ := step_fresh_open_active now eff row la lp ra rp net data c
     hRel heff heq_fl hnet hslot hcl hrst hgen hrep0 hconf href ts_off hts_sync
   let row'' : conn.Conn Bf Rn := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
   let s'' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row'') }
-  have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data, out) =
-      ok ((.Named { row := row, generation := row''.generation }, out), s'') :=
+  have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
+      ok ((.Named { row := row, generation := row''.generation }, []), s'') :=
     tcpHostApi_call_eq (by
       unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
@@ -171,7 +171,7 @@ theorem call_open_active_fresh
     change e.time = some t' at ht'; rw [hev_t] at ht'; exact (Option.some.inj ht').symm
   have hlat' : r.latest (l ++ [ev]) = t := latest_append_eq_clock l ev now hev_t
   have hOT : OnTime r l [ev] t t := hforward
-  exact ⟨(.Named { row := row, generation := row''.generation }, out), s'', [ev], hcall, hRel'', hAt, hOT⟩
+  exact ⟨(.Named { row := row, generation := row''.generation }, []), s'', [ev], hcall, hRel'', hAt, hOT⟩
 
 #print axioms call_open_active_fresh
 

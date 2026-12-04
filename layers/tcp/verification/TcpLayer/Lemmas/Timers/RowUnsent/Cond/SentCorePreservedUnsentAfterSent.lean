@@ -292,10 +292,10 @@ theorem hostLinkMtuZero_flush_row_reset
 theorem hostLinkMtuZero_host_send
     (mem : memory.Memory M Bf Rn Rw Ow) {s s' : Tcp M Bf Rn Rw Ow}
     {now : U64} {nm : fictionet_interface_streams.tcp.TcpName}
-    {data : Slice U8} {urgent : Bool}
+    {count : Usize} {urgent : Bool}
     {ans : fictionet_interface_streams.tcp.TcpHostAnswer}
     (hz : HostLinkMtuZero s)
-    (h : Tcp.host_send mem s now nm data urgent = ok (ans, s')) :
+    (h : Tcp.host_send mem s now nm count urgent = ok (ans, s')) :
     HostLinkMtuZero s' := by
   unfold Tcp.host_send at h
   obtain ⟨⟨o, _⟩, _, h⟩ := bind_ok_inv h
@@ -320,39 +320,31 @@ theorem hostLinkMtuZero_host_send
 theorem hostLinkMtuZero_host_receive
     (mem : memory.Memory M Bf Rn Rw Ow) {s s' : Tcp M Bf Rn Rw Ow}
     {now : U64} {nm : fictionet_interface_streams.tcp.TcpName}
-    {out out' : Slice U8} {ans : fictionet_interface_streams.tcp.TcpHostAnswer}
+    {count : Usize} {ans : fictionet_interface_streams.tcp.TcpHostAnswer}
     (hz : HostLinkMtuZero s)
-    (h : Tcp.host_receive mem s now nm out = ok (ans, s', out')) :
+    (h : Tcp.host_receive mem s now nm count = ok (ans, s')) :
     HostLinkMtuZero s' := by
   unfold Tcp.host_receive at h
   obtain ⟨⟨o, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   cases o with
   | none =>
-    obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
-    obtain ⟨hs, _⟩ := Prod.mk.inj hs; subst hs; exact hz
+    obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h); subst hs; exact hz
   | some _ =>
     dsimp only at h
     split at h
-    · obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
-      obtain ⟨hs, _⟩ := Prod.mk.inj hs; subst hs; exact hz
+    · obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h); subst hs; exact hz
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨r, _, h⟩ := bind_ok_inv h
       cases r with
       | Ready =>
         obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-        simp only [uncurry_apply_pair] at h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
-        obtain ⟨hs, _⟩ := Prod.mk.inj hs; subst hs; exact hz
+        obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h); subst hs; exact hz
       | Closing =>
-        obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
-        obtain ⟨hs, _⟩ := Prod.mk.inj hs; subst hs; exact hz
+        obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h); subst hs; exact hz
       | DoesNotExist =>
-        obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h)
-        obtain ⟨hs, _⟩ := Prod.mk.inj hs; subst hs; exact hz
+        obtain ⟨_, hs⟩ := Prod.mk.inj (ok_inj h); subst hs; exact hz
 
 theorem hostLinkMtuZero_host_close
     (mem : memory.Memory M Bf Rn Rw Ow) {s s' : Tcp M Bf Rn Rw Ow}

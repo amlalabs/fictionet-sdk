@@ -47,8 +47,7 @@ changes its state keeps it.
   `unsent_chosen_queue`, `deferred_chosen_queue` (`emit`, `unsent` and
   `deferred`); `offer_reset_queue`, `offer_queue`, `clear_deferred_queue`,
   `choose_len_loop_queue`, `choose_queue` (`prepare`);
-  `take_queue`, `report_queue`, `arrive_queue` (`arrive`); `call_queue`,
-  `connect_queue`, `listen_queue` (the API). -/
+  `take_queue`, `report_queue`, `arrive_queue` (`arrive`). -/
 
 -- Close a leaf whose state is the host `hq` is about, with only its rows,
 -- turn, built segment or choice changed: `finp` for `h : ok r = ok (_, s')`,

@@ -754,13 +754,28 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
       MeetsRfc
         (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
           mem)
-        ({ call := fun s now q => do
-             let (ans, s', out') ← Tcp.host_call mem s now q.1 q.2.1 q.2.2
-             ok ((ans, out'), s')
+        ({ call := fun s now q =>
+             match q.1 with
+             | .SendWritten nm _ urgent => do
+               let (room, back) ← stream.Tcp.send_room mem s nm
+               let s₁ := match room with
+                 | none => back none
+                 | some (a, b) =>
+                   back (some (TcpProtoSpec.HostCalls.writtenOver a q.2.val,
+                     TcpProtoSpec.HostCalls.writtenOver b (q.2.val.drop a.val.length)))
+               let (ans, s') ← Tcp.host_call mem s₁ now (.SendWritten nm (Slice.len q.2) urgent)
+               ok ((ans, []), s')
+             | .ReceiveRead nm count => do
+               let (a, b) ← stream.Tcp.readable mem s nm
+               let (ans, s') ← Tcp.host_call mem s now (.ReceiveRead nm count)
+               ok ((ans, a.val ++ b.val), s')
+             | c => do
+               let (ans, s') ← Tcp.host_call mem s now c
+               ok ((ans, []), s')
            admits := fun _ _ => True } :
           Api (Tcp M Bf Rn Rw Ow)
-            (fictionet_interface_streams.tcp.TcpHostCall × Slice U8 × Slice U8)
-            (fictionet_interface_streams.tcp.TcpHostAnswer × Slice U8))
+            (fictionet_interface_streams.tcp.TcpHostCall × Slice U8)
+            (fictionet_interface_streams.tcp.TcpHostAnswer × List U8))
         (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key)
         TcpProtoSpec.HostCalls.tcpReading
         TcpProtoSpec.maxIpPayload
@@ -786,24 +801,24 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
         · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
         · exact ⟨a, s', ha, hh, Or.inr h2⟩)
       (fun now q hRel _ => by
-        rcases q with ⟨c, data, out⟩
+        rcases q with ⟨c, data⟩
         cases c with
         | OpenActive row la lp ra rp =>
-          exact TcpLayerTopRowsInvPlusHost.call_open_active_plus now row la lp ra rp data out hRel
+          exact TcpLayerTopRowsInvPlusHost.call_open_active_plus now row la lp ra rp data hRel
         | OpenPassive row lp bound =>
-          exact TcpLayerTopRowsInvPlusHost.call_open_passive_plus now row lp bound data out hRel
-        | Send nm urgent =>
-          exact TcpLayerTopDataSend.call_send_plus now nm urgent data out hRel
-        | Receive nm =>
-          exact TcpLayerTopDataRecv.call_receive_plus now nm data out hRel
+          exact TcpLayerTopRowsInvPlusHost.call_open_passive_plus now row lp bound data hRel
+        | SendWritten nm count urgent =>
+          exact TcpLayerTopDataSend.call_send_plus now nm count urgent data hRel
+        | ReceiveRead nm count =>
+          exact TcpLayerTopDataRecv.call_receive_plus now nm count data hRel
         | Close nm =>
-          exact TcpLayerTopCloseCall.call_close_plus now nm data out hRel
+          exact TcpLayerTopCloseCall.call_close_plus now nm data hRel
         | Abort nm =>
-          exact TcpLayerTopCloseAbort.call_abort_plus now nm data out hRel
+          exact TcpLayerTopCloseAbort.call_abort_plus now nm data hRel
         | Status nm =>
-          exact TcpLayerTopRowsInvPlusHost.call_status_plus now nm data out hRel
+          exact TcpLayerTopRowsInvPlusHost.call_status_plus now nm data hRel
         | Set nm setting =>
-          exact TcpLayerTopRowsInvPlusHost.call_set_plus now nm setting data out hRel)
+          exact TcpLayerTopRowsInvPlusHost.call_set_plus now nm setting data hRel)
       (fun now hRel _ => TcpLayerTopRowsInvPlusHost.pull_step_plus now hRel)
       (fun now hRel _ => p4Hz.prepare_step now hRel)
       (fun hRel _ => p4Hz.unblocked_step hRel)

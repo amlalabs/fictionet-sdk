@@ -142,99 +142,99 @@ theorem call_open_active_refused_invalid_remote {mem : memory.Memory M Bf Rn Rw 
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
-    (ra : fictionet_core.addresses.Address) (rp : U16) (data out : Slice U8)
+    (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
     (hRel : TcpTopRel mem laws config key s l h)
     (hnet : network_of la ra = ok none) :
-    CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out) := by
+    CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data, out) =
-      ok ((.Refused .InvalidRemote, out), s1) :=
+  have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
+      ok ((.Refused .InvalidRemote, []), s1) :=
     tcpHostApi_call_eq (by
       unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [hs1]
       simp only [Tcp.host_open_active, hnet, bind_ok, uncurry_apply_pair])
-  exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data out .InvalidRemote
+  exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data .InvalidRemote
     .invalidRemote hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
 theorem call_open_active_refused_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
-    (ra : fictionet_core.addresses.Address) (rp : U16) (data out : Slice U8)
+    (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
     (net : fictionet_proto_tcp.segment.Network)
     (hRel : TcpTopRel mem laws config key s l h)
     (hnet : network_of la ra = ok (some net))
     (hnone : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows row = ok none) :
-    CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out) := by
+    CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
-  have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data, out) =
-      ok ((.Refused .InsufficientResources, out), s1) :=
+  have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
+      ok ((.Refused .InsufficientResources, []), s1) :=
     tcpHostApi_call_eq (by
       unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [hs1]
       simp only [Tcp.host_open_active, hrows, hnet, hnone, bind_ok, uncurry_apply_pair,
         core.option.Option.is_none, Option.isNone, ↓reduceIte])
-  exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data out .InsufficientResources
+  exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data .InsufficientResources
     .insufficientResources hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
 theorem call_open_active_refused_conflicts {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
-    (ra : fictionet_core.addresses.Address) (rp : U16) (data out : Slice U8)
+    (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
     (net : fictionet_proto_tcp.segment.Network) (c : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key s l h)
     (hnet : network_of la ra = ok (some net))
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows row = ok (some c))
     (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok true) :
-    CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out) := by
+    CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
   have hconf1 : Tcp.connect_conflicts mem s1 row { network := net, local_port := lp, remote_port := rp } = ok true := by
     simpa [Tcp.connect_conflicts, s1] using hconf
-  have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data, out) =
-      ok ((.Refused .ConnectionAlreadyExists, out), s1) :=
+  have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
+      ok ((.Refused .ConnectionAlreadyExists, []), s1) :=
     tcpHostApi_call_eq (by
       unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [hs1]
       simp only [Tcp.host_open_active, hrows, hnet, hrow, hconf1, bind_ok, uncurry_apply_pair,
         core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
-  exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data out .ConnectionAlreadyExists
+  exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data .ConnectionAlreadyExists
     .connectionAlreadyExists hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
 theorem call_open_active_refused_listen {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
-    (ra : fictionet_core.addresses.Address) (rp : U16) (data out : Slice U8)
+    (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
     (net : fictionet_proto_tcp.segment.Network) (c : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key s l h)
     (hnet : network_of la ra = ok (some net))
     (hrow : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows row = ok (some c))
     (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok false)
     (hlis : c.state = .Listen) :
-    CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data, out) := by
+    CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
   have hconf1 : Tcp.connect_conflicts mem s1 row { network := net, local_port := lp, remote_port := rp } = ok false := by
     simpa [Tcp.connect_conflicts, s1] using hconf
-  have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data, out) =
-      ok ((.Refused .InsufficientResources, out), s1) :=
+  have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
+      ok ((.Refused .InsufficientResources, []), s1) :=
     tcpHostApi_call_eq (by
       unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [hs1]
       simp only [Tcp.host_open_active, hrows, hnet, hrow, hconf1, hlis, bind_ok, uncurry_apply_pair,
         core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
-  exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data out .InsufficientResources
+  exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data .InsufficientResources
     .insufficientResources hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
 /-! ## `CallObl` discharges for all non-`PortInUse` refusal branches of `OpenPassive` -/
@@ -243,23 +243,23 @@ theorem call_open_passive_refused_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (lp : U16)
-    (bound : fictionet_interface_streams.tcp.TcpBound) (data out : Slice U8)
+    (bound : fictionet_interface_streams.tcp.TcpBound) (data : Slice U8)
     (hRel : TcpTopRel mem laws config key s l h)
     (hnone : mem.fictionet_corelayerRowsSelf_RowsConnInst.row s.rows row = ok none) :
-    CallObl mem laws config key s l h now (.OpenPassive row lp bound, data, out) := by
+    CallObl mem laws config key s l h now (.OpenPassive row lp bound, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
   obtain ⟨cb, hcb, -⟩ := bound_of_spec bound
-  have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data, out) =
-      ok ((.Refused .InsufficientResources, out), s1) :=
+  have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data) =
+      ok ((.Refused .InsufficientResources, []), s1) :=
     tcpHostApi_call_eq (by
       unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [hs1]
       simp only [Tcp.host_open_passive, hrows, hcb, hnone, bind_ok, uncurry_apply_pair,
         core.option.Option.is_none, Option.isNone, ↓reduceIte])
-  exact call_refused_of_rowsEquiv now eff (.OpenPassive row lp bound) data out .InsufficientResources
+  exact call_refused_of_rowsEquiv now eff (.OpenPassive row lp bound) data .InsufficientResources
     .insufficientResources hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
 /-! ## General stepper for non-`.conn`, non-reply `HostEv` (`.discarded`, `.ignored`, `.refused`) -/

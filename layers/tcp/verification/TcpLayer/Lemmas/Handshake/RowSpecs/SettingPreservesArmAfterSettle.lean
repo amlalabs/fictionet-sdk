@@ -404,10 +404,11 @@ theorem tcpRowsEquiv_refl (mem : memory.Memory M Bf Rn Rw Ow)
 
 theorem tcpHostApi_call_eq {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {c : fictionet_interface_streams.tcp.TcpHostCall}
-    {data out out' : Slice U8} {ans : fictionet_interface_streams.tcp.TcpHostAnswer}
-    (h : Tcp.host_call mem s now c data out = ok (ans, s', out')) :
-    (tcpHostApi mem).call s now (c, data, out) = ok ((ans, out'), s') := by
-  simp [tcpHostApi, h]
+    {data : Slice U8} {ans : fictionet_interface_streams.tcp.TcpHostAnswer}
+    (h : Tcp.host_call mem s now c = ok (ans, s'))
+    (hc : MovesNoOctets c := by trivial) :
+    (tcpHostApi mem).call s now (c, data) = ok ((ans, []), s') := by
+  rw [tcpHostApi_call_other mem hc, h, bind_ok]; rfl
 
 /-- ACK delay is capped at 200 ms and lives in the persistent settings. -/
 theorem apply_setting_ackDelay_readback {B E : Type}
