@@ -1,10 +1,13 @@
 import UdpLayer.Lemmas.Sim.Ready
 import UdpLayer.Lemmas.Sim.Rel
 
-/-! # Emit: the send handed to IP
+/-! # Emit and unsent: the send handed to IP
 
-`sendable_ipSend` and `sendOf_sendAllowed`: the SEND `emit` asks IP for is
-the one `rfc/udp`'s send rule allows. -/
+`sendable_ipSend`: a sendable entry, with any valid computed-checksum encoding
+of its datagram, is a send `rfc/udp`'s `SendAllowed` allows, and matches
+`downRel` both for `emit` and for `unsent`; `sendOf_sendAllowed`: every entry
+that fits is an allowed IP send, or, from 0.0.0.0 once its port no longer
+holds the bootstrap permission, a `SourceNotLocal` refusal. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpQueue
 open Machines Machines.Calls
