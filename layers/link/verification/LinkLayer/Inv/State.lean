@@ -3,8 +3,8 @@ import CallTime
 import RfcFormLinkCalls
 import RfcFormLinkReading
 import LayerRfc
-import LinkStationSend
-import LinkNdHostRfc
+import LinkLayer.Lemmas.StationSend
+import LinkLayer.Lemmas.Nd.HostRfc
 import LinkRfc
 
 /-! # Link layer verification: state invariant, readings, and low-level helpers

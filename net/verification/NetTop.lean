@@ -1,5 +1,5 @@
 import NetTopCore
-import LinkLayerNdBridge
+import LinkLayer.Top.Nd.Bridge
 
 /-! # Top-level `fictionet-net` stack theorems (`net_meets_rfc`, `net_on_time`)
 

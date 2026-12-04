@@ -1,6 +1,6 @@
-import LinkLayerState
-import LinkLayerReceive
-import LinkLayerArp
+import LinkLayer.Inv.State
+import LinkLayer.Lemmas.Receive
+import LinkLayer.Step.Arp
 import LinkRfc
 
 /-! # Ethernet frame reception (`arrive`) and trivial `Takes`/`Layer`/`Holds` specs

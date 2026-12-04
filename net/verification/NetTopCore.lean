@@ -1,7 +1,7 @@
 import FictionetStack
 import NetFacade
 import StackForm
-import LinkLayerState
+import LinkLayer.Inv.State
 import IpLayerPads
 import IpLayerTop
 import UdpLayerTop

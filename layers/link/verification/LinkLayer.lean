@@ -1,0 +1,7 @@
+import LinkLayer.Top.Nd.Bridge
+
+/-! # The link layer's proofs
+
+The top theorem, `LinkLayerNdBridge.link_meets_rfc`: `Link<Arrays>` meets
+`rfc/link`'s `Link.Calls.rfc`. The proofs are under `LinkLayer/`, in the six
+directories `Record/`, `Effect/`, `Inv/`, `Lemmas/`, `Step/` and `Top/`. -/

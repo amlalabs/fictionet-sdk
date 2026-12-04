@@ -1,9 +1,9 @@
-import LinkLayerState
-import LinkLayerReceive
-import LinkLayerArp
-import LinkLayerNdWire
-import LinkLayerNdCore
-import LinkLayerProgress
+import LinkLayer.Inv.State
+import LinkLayer.Lemmas.Receive
+import LinkLayer.Step.Arp
+import LinkLayer.Step.Nd.Wire
+import LinkLayer.Step.Nd.Core
+import LinkLayer.Lemmas.Progress
 
 /-! # Progress rank, quiet non-overdue, and wake-step progress for `Link<Arrays>`
 

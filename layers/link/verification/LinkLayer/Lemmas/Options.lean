@@ -1,5 +1,5 @@
 import FictionetLayerLink
-import LinkStationSend
+import LinkLayer.Lemmas.StationSend
 import Link.Facts.Core
 
 /-! # `ndwire::options_skip` against `Link.Nd.optionsSkip`

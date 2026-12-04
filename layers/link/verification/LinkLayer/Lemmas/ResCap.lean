@@ -1,8 +1,8 @@
-import LinkLayerState
-import LinkLayerArp
-import LinkLayerNdWire
-import LinkLayerNdCore
-import LinkStationSend
+import LinkLayer.Inv.State
+import LinkLayer.Step.Arp
+import LinkLayer.Step.Nd.Wire
+import LinkLayer.Step.Nd.Core
+import LinkLayer.Lemmas.StationSend
 
 /-! # Pure `ResolutionCapacity` Preservation Across Native `Link` Operations
 

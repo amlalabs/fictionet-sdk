@@ -1,8 +1,8 @@
-import LinkLayerState
-import LinkLayerReceive
-import LinkLayerArp
-import LinkStationSend
-import LinkNdHostRfc
+import LinkLayer.Inv.State
+import LinkLayer.Lemmas.Receive
+import LinkLayer.Step.Arp
+import LinkLayer.Lemmas.StationSend
+import LinkLayer.Lemmas.Nd.HostRfc
 import LinkRfc
 
 /-! # Link layer ND wire encoding, on-demand ND emission, and IPv6 send path

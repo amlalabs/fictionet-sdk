@@ -1,7 +1,7 @@
-import LinkLayerState
-import LinkLayerReceive
-import LinkLayerArp
-import LinkNdHostRfc
+import LinkLayer.Inv.State
+import LinkLayer.Lemmas.Receive
+import LinkLayer.Step.Arp
+import LinkLayer.Lemmas.Nd.HostRfc
 import LinkRfc
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`

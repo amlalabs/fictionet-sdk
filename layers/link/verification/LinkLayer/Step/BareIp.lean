@@ -1,9 +1,9 @@
-import LinkLayerState
-import LinkLayerArp
-import LinkLayerNdCore
-import LinkLayerNdWire
-import LinkLayerProgress
-import LinkStationSend
+import LinkLayer.Inv.State
+import LinkLayer.Step.Arp
+import LinkLayer.Step.Nd.Core
+import LinkLayer.Step.Nd.Wire
+import LinkLayer.Lemmas.Progress
+import LinkLayer.Lemmas.StationSend
 import RfcFormLinkCalls
 import RfcFormLinkReading
 import LayerRfc

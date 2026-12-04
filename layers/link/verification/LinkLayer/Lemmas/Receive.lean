@@ -1,5 +1,5 @@
-import LinkLayerState
-import LinkLayerOptions
+import LinkLayer.Inv.State
+import LinkLayer.Lemmas.Options
 import LinkNdControl
 import CodecMeaning.DriverWork
 

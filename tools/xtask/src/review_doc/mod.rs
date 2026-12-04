@@ -43,7 +43,7 @@ const ROOTS: [(&str, &str, &str, &str); 5] = [
     (
         "Link",
         "link",
-        "LinkLayerNdBridge",
+        "LinkLayer.Top.Nd.Bridge",
         "LinkLayerNdBridge.link_meets_rfc",
     ),
     ("IP", "ip", "IpLayerTop", "IpLayerTop.ip_meets_rfc"),

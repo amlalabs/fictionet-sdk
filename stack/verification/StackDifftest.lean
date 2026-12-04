@@ -4,9 +4,9 @@ import Link.Facts.NdHost
 import Ip.Facts.ProtoSpec
 import IpLayerDropTo
 import IpLayerPrepare
-import LinkLayerState
-import LinkLayerNdCore
-import LinkLayerNdBridge
+import LinkLayer.Inv.State
+import LinkLayer.Step.Nd.Core
+import LinkLayer.Top.Nd.Bridge
 import TcpProtoSpec
 
 /-! # Stack differential-testing fix proofs

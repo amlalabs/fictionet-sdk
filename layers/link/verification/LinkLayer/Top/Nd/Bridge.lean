@@ -1,7 +1,7 @@
-import LinkLayerTop
-import LinkLayerWakeProgress
-import LinkLayerNdBridgeOps
-import LinkLayerNdBridgeArrive
+import LinkLayer.Top.Deps
+import LinkLayer.Lemmas.WakeProgress
+import LinkLayer.Step.Nd.Bridge.Ops
+import LinkLayer.Step.Nd.Bridge.Arrive
 import RfcFormLinkReading
 
 /-! # The link layer's top theorem, unconditional

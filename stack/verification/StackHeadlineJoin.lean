@@ -1,5 +1,5 @@
 import StackHeadlineJoinCore
-import LinkLayerNdBridge
+import LinkLayer.Top.Nd.Bridge
 
 /-! # Headline whole-stack join over all four real layer theorems
 

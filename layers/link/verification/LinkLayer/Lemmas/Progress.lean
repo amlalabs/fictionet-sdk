@@ -1,6 +1,6 @@
-import LinkLayerState
-import LinkLayerArp
-import LinkLayerNdCore
+import LinkLayer.Inv.State
+import LinkLayer.Step.Arp
+import LinkLayer.Step.Nd.Core
 import RfcFormLinkCalls
 import LayerRfc
 
@@ -5300,7 +5300,7 @@ theorem onTime_of_not_overdue {c : _root_.Link.Calls.Config} {s' : ArrayLink}
     Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es t t' :=
   fun _ => not_overdue_recoverable hrun inv' hnm hnod hclk hperm hnodrop
 
-/-- General `OnTime` helper for `LinkLayerTop.lean`: discharges `OnTime` by assuming pre-step
+/-- General `OnTime` helper for `LinkLayer/Top/Deps.lean`: discharges `OnTime` by assuming pre-step
 recoverability (`missedDeadline = false`, `¬ Overdue c t'`, and `dropped = []`) and showing the
 post-step state preserves them at `t`. -/
 theorem onTime_of_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLink}

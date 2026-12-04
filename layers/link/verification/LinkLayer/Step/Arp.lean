@@ -1,5 +1,5 @@
-import LinkLayerState
-import LinkLayerReceive
+import LinkLayer.Inv.State
+import LinkLayer.Lemmas.Receive
 import LinkRfc
 
 /-! # ARP, IPv4 address management, and IPv4 send/receive proofs for `Link`

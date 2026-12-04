@@ -1,7 +1,7 @@
 import RfcAcceptance
-import LinkStationSend
-import LinkNdHostRfc
-import LinkLayerNdBridge
+import LinkLayer.Lemmas.StationSend
+import LinkLayer.Lemmas.Nd.HostRfc
+import LinkLayer.Top.Nd.Bridge
 import RfcFormLinkClassWitnesses
 
 /-! # RFC acceptance: the link layer
@@ -437,7 +437,7 @@ unfold, so none is covered here: `EncodesInEthernet`, `EthFrameOk` and
 `Ipv6PacketMatches` by every NA, NS and RS the layer sends
 (`LinkLayerProgress.build_*_encodes`, `LinkLayerNdWire.sender_wellFormed`),
 `Ipv6Encodes` by IP's IPv6 sends, `ReceivesInEthernet` through
-`LinkLayerReceive.lean`. `Recommended` (the sender's SHOULDs) has no theorem
+`LinkLayer/Lemmas/Receive.lean`. `Recommended` (the sender's SHOULDs) has no theorem
 yet. `ProtectedRedirectMaximal` and `SameEnvelope` are about a Redirect under
 ESP, which the layer never sends. -/
 #rfc_coverage (spec := Link.Spec.Core)

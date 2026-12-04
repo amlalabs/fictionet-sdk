@@ -1,8 +1,8 @@
-import LinkLayerState
-import LinkLayerReceive
-import LinkLayerArp
-import LinkLayerNdCore
-import LinkNdHostRfc
+import LinkLayer.Inv.State
+import LinkLayer.Lemmas.Receive
+import LinkLayer.Step.Arp
+import LinkLayer.Step.Nd.Core
+import LinkLayer.Lemmas.Nd.HostRfc
 import LinkRfc
 
 /-! # Link layer Neighbor Discovery receive path
