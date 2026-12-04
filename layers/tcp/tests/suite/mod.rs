@@ -33,6 +33,7 @@ mod hostile_peer_options;
 mod icmp_paths;
 mod idle_restart_after_trigger;
 mod idle_restart_ecn;
+mod in_place_calls;
 mod isn_due_passive;
 mod karn_same_ms_wrap;
 mod keep_alive_toggle_gap;
