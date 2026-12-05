@@ -19,9 +19,10 @@
 //!   library loads fails a raised limit, and a `sorry` is a warning, which
 //!   fails the build), the checks of the Lean sources (`sources`), and, once
 //!   the build passes, the environment linters (no `axiom` declaration,
-//!   nothing resting on the compiler), the fragile-proof lint over every
-//!   hand-written library (`lint-sites`: its refused sites per library, failing
-//!   only for a library whose `weak.fragile.enabled` is on) and the lint's tests.
+//!   nothing resting on the compiler) and the fragile-proof lint's tests. The
+//!   lint's refused sites fail `lake build` itself, in every library whose
+//!   `weak.fragile.enabled` is on; `cargo xtask lint-report` counts them in
+//!   every library.
 //!
 //! Each check's whole output goes to `$CARGO_TARGET_DIR/verify/<check>.log`,
 //! a line is printed as each finishes (with the lines that say why, if it
@@ -61,10 +62,10 @@ pub const USAGE: &str = "cargo xtask verify\n\
         library or a program, generated headers only on translations, every hand-written library\n\
         loading the lint plugin, generated libraries holding only translations); then, once the\n\
         build passes, Batteries' #lint with the environment linters noAxiom and noCompilerTrust\n\
-        (tools/lean/envlint) over every hand-written library, the fragile-proof lint over every\n\
-        hand-written library (lint-sites: refused sites per library in its log, failing only for a\n\
-        library whose weak.fragile.enabled is on), and the fragile-proof lint's tests\n\
-        (cargo xtask lint test). Any failure fails\n\
+        (tools/lean/envlint) over every hand-written library, and the fragile-proof lint's tests\n\
+        (cargo xtask lint test). The fragile-proof lint's refused sites fail lake build in every\n\
+        library whose weak.fragile.enabled is on; cargo xtask lint-report counts them in every\n\
+        library. Any failure fails\n\
         it. The differential tests are not part of it: run cargo xtask difftest by hand.\n\
         Logs: $CARGO_TARGET_DIR/verify/<check>.log; the record of the run:\n\
         $CARGO_TARGET_DIR/verify/summary.json. Clippy, doc and aeneas build in their\n\

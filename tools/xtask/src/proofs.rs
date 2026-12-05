@@ -64,24 +64,6 @@ impl Lean<'_> {
         outcome
     }
 
-    /// The `lint-sites` check (`lint::check`), once the build passed.
-    fn lint_sites(&self, build_passed: bool) -> Outcome {
-        const WHAT: &str = "the fragile-proof lint over every hand-written library";
-        if !build_passed {
-            return self.not_run(
-                "lint-sites",
-                WHAT,
-                "it lints what lake build builds, and lake build failed",
-            );
-        }
-        self.finish(run_here(
-            "lint-sites",
-            WHAT,
-            &self.log("lint-sites"),
-            |log| crate::lint::check(self.root, &self.folder.join("lint-sites"), log),
-        ))
-    }
-
     fn log(&self, name: &str) -> PathBuf {
         self.folder.join(format!("{name}.log"))
     }
@@ -274,30 +256,20 @@ pub fn check(
         (build.join().expect("the Lake build panicked"), sources)
     });
     let build_passed = build.passed();
-    // The environment linters and the fragile-proof lint over every
-    // hand-written library (counts per library every run, failing only where
-    // a library's switch is on) run side by side once the build passes.
-    let (env_lint, lint_sites) = thread::scope(|scope| {
-        let lint_sites = scope.spawn(|| lean.lint_sites(build_passed));
-        let env_lint = match (&environment, build_passed) {
-            (Ok(environment), true) => lean.env_lint(environment),
-            (Err(why), _) => lean.not_run(
-                "lean-env-lint",
-                "#lint over the hand-written libraries",
-                why,
-            ),
-            (_, false) => lean.not_run(
-                "lean-env-lint",
-                "#lint over the hand-written libraries",
-                "it lints what lake build builds, and lake build failed",
-            ),
-        };
-        (
-            env_lint,
-            lint_sites.join().expect("the lint sites check panicked"),
-        )
-    });
-    let mut outcomes = vec![plugin, metadata, build, sources, env_lint, lint_sites];
+    let env_lint = match (&environment, build_passed) {
+        (Ok(environment), true) => lean.env_lint(environment),
+        (Err(why), _) => lean.not_run(
+            "lean-env-lint",
+            "#lint over the hand-written libraries",
+            why,
+        ),
+        (_, false) => lean.not_run(
+            "lean-env-lint",
+            "#lint over the hand-written libraries",
+            "it lints what lake build builds, and lake build failed",
+        ),
+    };
+    let mut outcomes = vec![plugin, metadata, build, sources, env_lint];
     if root.join(crate::lint::TESTS).is_dir() {
         outcomes.push(if build_passed {
             lean.finish(run_here(

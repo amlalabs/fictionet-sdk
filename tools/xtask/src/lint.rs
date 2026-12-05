@@ -503,7 +503,38 @@ fn sites(root: &Path, out: &Path, against: Option<&str>, jobs: usize) -> io::Res
     Ok(())
 }
 
-/// `cargo xtask verify`'s `lint-sites` check: the lint over every built
+/// The text `--help` of `cargo xtask lint-report` prints.
+pub const REPORT_USAGE: &str = "cargo xtask lint-report\n\
+        Run the fragile-proof lint over every built hand-written module and print, per library,\n\
+        the sites it refuses, the strict ones among them, the library's switch\n\
+        (weak.fragile.enabled, weak.fragile.strict) and how many of them the switch makes errors,\n\
+        then the counts per rule; it fails if there are any errors. The sites go to\n\
+        $CARGO_TARGET_DIR/lint-report. The tree must be built (lake build). For the audit and by\n\
+        hand: lake build already fails on every one of those errors.";
+
+/// `cargo xtask lint-report`, with the arguments after the subcommand.
+pub fn report_command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Result<()> {
+    if let Some(argument) = arguments.into_iter().next() {
+        return match argument.to_str() {
+            Some("--help" | "-h") => writeln!(io::stdout().lock(), "{REPORT_USAGE}"),
+            _ => Err(Error::other(format!(
+                "cargo xtask lint-report takes no arguments, not {}",
+                argument.to_string_lossy()
+            ))),
+        };
+    }
+    let out = crate::target()?.join("lint-report");
+    let (passed, _) = check(root, &out, &mut io::stdout().lock())?;
+    if passed {
+        Ok(())
+    } else {
+        Err(Error::other(
+            "lint-report: refused sites in libraries whose lint switch is on",
+        ))
+    }
+}
+
+/// `cargo xtask lint-report`: the lint over every built
 /// hand-written module (its sites in `out`), and to `log`, per library, the
 /// sites it refuses, its strict ones among them, whether its switch is on
 /// (`weak.fragile.enabled`, and `weak.fragile.strict`), and how many of them
