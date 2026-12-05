@@ -297,9 +297,13 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
   rw [← hack'] at inside
   have range : c.send.una.val - c.send.max_window.val ≤ c.send.una.val ∧
       c.send.una.val ≤ c.send.max.val := ⟨Nat.sub_le _ _, env.una_le_max⟩
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, una2, max2, -, -, -, -, ends2, agr2,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, has2, last2, -⟩ := inside range
+  have inRangeFacts := inside range
+  have una2 := inRangeFacts.una_after
+  have max2 := inRangeFacts.max_kept
+  have ends2 := inRangeFacts.ends_kept
+  have agr2 := inRangeFacts.agreed_kept
+  have has2 := inRangeFacts.has_rx_ack_window
+  have last2 := inRangeFacts.last_rx_ack_window
   simp only [lt_self_iff_false, ↓reduceIte] at una2
   -- the ACK check's row is in fast recovery (the entry), and the arrival is no third duplicate
   have hnfirst : ¬ (arv.segment.header.ack = UInt32.ofNat c.send.una.val ∧ SameAckFirst c sg) :=

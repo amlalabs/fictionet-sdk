@@ -239,9 +239,8 @@ theorem entry_state_kept (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, hfa⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have hfa := inRangeFacts.fin_transition
   cases hf : c.send.fin with
   | Sent at' =>
     have hnot : ¬ ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val) := by

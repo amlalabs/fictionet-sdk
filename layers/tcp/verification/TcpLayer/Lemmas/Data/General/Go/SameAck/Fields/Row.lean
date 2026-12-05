@@ -297,9 +297,12 @@ theorem same_ack_ecn_row_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     have dropped : arrive.Step.Go = .Drop := (outside (by omega)).1
     cases dropped
   have noAdvance : ¬ c.send.una.val < position.val := Nat.not_lt.mpr unadvanced
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, una2, max2, -, -, -, -, -, agr2,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, ece2, -, -, afterFin⟩ := inside range
+  have inRangeFacts := inside range
+  have una2 := inRangeFacts.una_after
+  have max2 := inRangeFacts.max_kept
+  have agr2 := inRangeFacts.agreed_kept
+  have ece2 := inRangeFacts.ece_owed_kept
+  have afterFin := inRangeFacts.fin_transition
   have finKept : c2.send.fin = c.send.fin := by
     have notClosing : c.state ≠ .Closing := by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h
     have notLast : c.state ≠ .LastAck := by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h
@@ -655,7 +658,7 @@ theorem same_ack_iss_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     by_contra wrong
     have dropped : arrive.Step.Go = .Drop := (outside (by omega)).1
     cases dropped
-  obtain ⟨-, -, -, -, -, -, -, -, -, iss2, -⟩ := inside range
+  have iss2 := (inside range).iss_kept
   rw [vsend, iss2]
 
 #print axioms same_ack_iss_kept

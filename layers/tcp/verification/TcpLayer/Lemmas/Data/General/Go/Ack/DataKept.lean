@@ -92,7 +92,11 @@ theorem ack_ackData_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     by_contra wrong
     have dropped : arrive.Step.Go = .Drop := (outside (by omega)).1
     cases dropped
-  obtain ⟨-, -, -, -, -, -, -, -, -, iss2, una2, max2, next2, -⟩ := inside range
+  have inRangeFacts := inside range
+  have iss2 := inRangeFacts.iss_kept
+  have una2 := inRangeFacts.una_after
+  have max2 := inRangeFacts.max_kept
+  have next2 := inRangeFacts.next_after
   have unadvanced : ¬ c.send.una.val < ack.val := by
     rw [owed.2.1]; exact Nat.not_lt.mpr range.2
   simp only [unadvanced, ↓reduceIte] at una2 next2

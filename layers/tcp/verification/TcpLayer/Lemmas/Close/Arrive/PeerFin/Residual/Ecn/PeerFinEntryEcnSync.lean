@@ -177,9 +177,12 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
     by_contra hn
     have h1 := (outside (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, iss2, una2, max2, -, -, -, -, -, agr2, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    a_fa⟩ := inside range
+  have inRangeFacts := inside range
+  have iss2 := inRangeFacts.iss_kept
+  have una2 := inRangeFacts.una_after
+  have max2 := inRangeFacts.max_kept
+  have agr2 := inRangeFacts.agreed_kept
+  have a_fa := inRangeFacts.fin_transition
   have una2' : c2.send.una = ack := by rw [una2]; simp [hadv]
   -- The ACK check keeps the FIN state (CLOSING to TIME-WAIT included; the ACK of our FIN in
   -- LAST-ACK is a `Drop`, not `Go`).

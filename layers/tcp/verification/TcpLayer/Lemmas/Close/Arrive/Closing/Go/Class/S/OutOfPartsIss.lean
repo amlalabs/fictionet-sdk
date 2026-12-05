@@ -472,10 +472,10 @@ theorem adv_tail_iss (H : CTX) (hui : c.send.una = c.send.iss)
   obtain rfl := TcpLayerArrive.ok_inj hl0
   have hrng : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hn; cases (ho0 (by omega)).1
-  have iss2 : c2.send.iss = c.send.iss := (hi0 hrng).2.2.2.2.2.2.2.2.2.1
+  have iss2 : c2.send.iss = c.send.iss := (hi0 hrng).iss_kept
   have una2 : c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una) :=
-    (hi0 hrng).2.2.2.2.2.2.2.2.2.2.1
-  have max2 : c2.send.max = c.send.max := (hi0 hrng).2.2.2.2.2.2.2.2.2.2.2.1
+    (hi0 hrng).una_after
+  have max2 : c2.send.max = c.send.max := (hi0 hrng).max_kept
   have hc'una : c'.send.una = ack := by rw [hsend', una2]; simp [hadv]
   have hc'im : c'.send.iss.val < c'.send.max.val := by
     rw [hsend', iss2, max2]

@@ -577,10 +577,13 @@ theorem open_data_ack_go_fields
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective hrun')
   rw [hlift] at hlift'
   obtain rfl := Result.ok_injective hlift'
-  obtain ⟨_, _, _, _, _, _, _, _, _, issRead, unaRead, maxRead, _, _, recvRead, clockRead,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, transition⟩ := inside hrange
+  have inRangeFacts := inside hrange
+  have issRead := inRangeFacts.iss_kept
+  have unaRead := inRangeFacts.una_after
+  have maxRead := inRangeFacts.max_kept
+  have recvRead := inRangeFacts.recv_kept
+  have clockRead := inRangeFacts.clock_kept
+  have transition := inRangeFacts.fin_transition
   dsimp only at transition
   cases fin : (match c.send.fin with
     | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)

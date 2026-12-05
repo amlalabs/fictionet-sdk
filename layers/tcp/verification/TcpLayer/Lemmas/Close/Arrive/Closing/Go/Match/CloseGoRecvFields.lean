@@ -182,9 +182,24 @@ theorem close_go_keep_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, a_una, -, -, -, -, a_now, a_ends, a_agreed, -, -, a_nagle,
-    a_idle, -, -, -, -, a_opened, -, -, -, -, a_kam, a_utm, -, -, -, a_gen, a_tos, a_hop, -, a_rc, -,
-    -, a_settings, -, -, -, -, -, -, -, -, -, -, -, a_has, a_last, a_fa⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have a_una := inRangeFacts.una_after
+  have a_now := inRangeFacts.clock_kept
+  have a_ends := inRangeFacts.ends_kept
+  have a_agreed := inRangeFacts.agreed_kept
+  have a_nagle := inRangeFacts.nagle_kept
+  have a_idle := inRangeFacts.idle_kept
+  have a_opened := inRangeFacts.opened_kept
+  have a_kam := inRangeFacts.keep_alive_ms_kept
+  have a_utm := inRangeFacts.user_timeout_ms_kept
+  have a_gen := inRangeFacts.generation_kept
+  have a_tos := inRangeFacts.tos_kept
+  have a_hop := inRangeFacts.hop_limit_kept
+  have a_rc := inRangeFacts.recv_cold_kept
+  have a_settings := inRangeFacts.settings_kept
+  have a_has := inRangeFacts.has_rx_ack_window
+  have a_last := inRangeFacts.last_rx_ack_window
+  have a_fa := inRangeFacts.fin_transition
   have a_fin : c2.send.fin = c.send.fin ∧ (c2.state ≠ .TimeWait → c2.state = c.state) ∧
       (c2.state = .TimeWait → c.state = .Closing) ∧
       (∀ at' : U64, c.send.fin = .Sent at' →
@@ -630,7 +645,11 @@ theorem go_snd_sync_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     have hoor : ack.val < c.send.una.val - c.send.max_window.val ∨ c.send.max.val < ack.val := by
       omega
     exact absurd (hout hoor).1 (by intro h; cases h)
-  obtain ⟨-, -, -, -, -, -, -, -, -, h2iss, h2una, h2max, -, h2mw, -⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have h2iss := inRangeFacts.iss_kept
+  have h2una := inRangeFacts.una_after
+  have h2max := inRangeFacts.max_kept
+  have h2mw := inRangeFacts.max_window_after
   have hadv' : c.send.una.val < ack.val := by
     have hu : c'.send.una.val = (if c.send.una.val < ack.val then ack else c.send.una).val := by
       rw [hsend, h2una]

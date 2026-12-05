@@ -306,7 +306,7 @@ theorem go_ack_now (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR e
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hnow2, -⟩ := hin hrange
+  have hnow2 := (hin hrange).clock_kept
   exact hnow2
 
 /-- The text stage of the receive tail (`arrive_text` on the row `c5` the
@@ -529,9 +529,15 @@ theorem go_slice_ts_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, h2now, -, h2agr, -, -, -, -, h2rec,
-    h2las, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2rc, -, -, -, -, -, -, -, -, -,
-    h2tsat, h2tsb, -⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have h2recv := inRangeFacts.recv_kept
+  have h2now := inRangeFacts.clock_kept
+  have h2agr := inRangeFacts.agreed_kept
+  have h2rec := inRangeFacts.ts_recent_kept
+  have h2las := inRangeFacts.last_ack_sent_kept
+  have h2rc := inRangeFacts.recv_cold_kept
+  have h2tsat := inRangeFacts.ts_bytes_at_kept
+  have h2tsb := inRangeFacts.ts_bytes_kept
   -- `heard` keeps them.
   obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec iR iM eR eM c2 c2.now
   rw [hc3] at hc3'

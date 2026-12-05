@@ -162,10 +162,15 @@ theorem peerFin_go_host {B E : Type}
     by_contra hn
     have bad := (outside (by omega)).1
     cases bad
-  obtain ⟨_, ackDeferred, _, _, _, _, _, _, _, _, _, _, _, _, ackRecv, ackNow, ackEnds,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ackGeneration,
-    _, _, _, ackCold, _, _, _, _, _, _, ackAdvice,
-    _, _, _, _, _, _, _, _, _, after⟩ := inside hrange
+  have inRangeFacts := inside hrange
+  have ackDeferred := inRangeFacts.deferred_mask
+  have ackRecv := inRangeFacts.recv_kept
+  have ackNow := inRangeFacts.clock_kept
+  have ackEnds := inRangeFacts.ends_kept
+  have ackGeneration := inRangeFacts.generation_kept
+  have ackCold := inRangeFacts.recv_cold_kept
+  have ackAdvice := inRangeFacts.negative_advice_kept
+  have after := inRangeFacts.fin_transition
   have notClosing : c.state ≠ .Closing := by
     intro hc; rw [hc] at hopen; exact hopen
   have notLastAck : c.state ≠ .LastAck := by

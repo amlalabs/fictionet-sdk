@@ -576,9 +576,11 @@ theorem peerFin_finWait1_in_order_state_sync
   rw [hgo] at hstep'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   rw [hlift] at hlift'; obtain rfl := TcpLayerArrive.ok_inj hlift'
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := ⟨hlo, hhi⟩
-  obtain ⟨-, -, -, -, -, -, -, -, -, hiss2, huna2, hmax2, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfin_cases⟩ :=
-    hin2' hrange
+  have inRangeFacts := hin2' hrange
+  have hiss2 := inRangeFacts.iss_kept
+  have huna2 := inRangeFacts.una_after
+  have hmax2 := inRangeFacts.max_kept
+  have hfin_cases := inRangeFacts.fin_transition
   have hfin_eq2 : c2.send.fin = c.send.fin := by
     refine peerFin_bool_cases (b := match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)

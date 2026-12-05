@@ -219,7 +219,10 @@ theorem peerFin_send_buf_and_sent_before {s : Tcp M Bf Rn Rw Ow} {cs : Nat → L
   rw [hgo] at hstep'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hn; cases (hout (by omega)).1
-  obtain ⟨-, -, -, -, -, -, -, -, -, h2iss, h2una, h2max, -⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have h2iss := inRangeFacts.iss_kept
+  have h2una := inRangeFacts.una_after
+  have h2max := inRangeFacts.max_kept
   obtain ⟨-, -, hadvbuf, hnoadv⟩ := hwinp hrange
   have hiss' : c'.send.iss = c.send.iss := by rw [htk.send]; exact h2iss
   have hmax' : c'.send.max = c.send.max := by rw [htk.send]; exact h2max

@@ -199,9 +199,16 @@ theorem close_go_row_clauses {mem : memory.Memory M Bf Rn Rw Ow}
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, hcfg2, -, -, -, -, hiss2, huna2, -, -, -, -, -, hends2, hagr2,
-    -, -, -, -, -, -, -, -, -, -, -, -, hreset2, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, hr2s2, -, -, -, -, -, -, htso2, -, -, -, -, hfa⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have hcfg2 := inRangeFacts.rtt_config_kept
+  have hiss2 := inRangeFacts.iss_kept
+  have huna2 := inRangeFacts.una_after
+  have hends2 := inRangeFacts.ends_kept
+  have hagr2 := inRangeFacts.agreed_kept
+  have hreset2 := inRangeFacts.reset_kept
+  have hr2s2 := inRangeFacts.r2_syn_ms_kept
+  have htso2 := inRangeFacts.ts_bytes_offset_kept
+  have hfa := inRangeFacts.fin_transition
   have hfa2 : (c2.state = c.state ∨ c2.state = .TimeWait) ∧ c2.reports = c.reports ∧
       c2.send.fin = c.send.fin := by
     refine bool_cases (b := match c.send.fin with
@@ -391,9 +398,9 @@ theorem closeWait_go_ready (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     by_contra hn
     have h1 := (hout2 (by omega)).1
     cases h1
-  obtain ⟨-, hdef2, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfa⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have hdef2 := inRangeFacts.deferred_mask
+  have hfa := inRangeFacts.fin_transition
   -- Outside FIN-WAIT-1, CLOSING and LAST-ACK the ACK check keeps the state and `owes`.
   have hfa2 : c2.state = c.state ∧ c2.owes = c.owes ∧ c2.reports = c.reports := by
     refine bool_cases (b := match c.send.fin with

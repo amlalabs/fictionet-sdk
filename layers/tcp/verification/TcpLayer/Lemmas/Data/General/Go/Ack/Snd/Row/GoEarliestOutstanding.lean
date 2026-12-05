@@ -150,7 +150,11 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     have hoor : ack.val < c.send.una.val - c.send.max_window.val ∨ c.send.max.val < ack.val := by
       omega
     exact absurd (hout hoor).1 (by intro h; cases h)
-  obtain ⟨-, -, -, -, -, -, -, -, -, h2iss, h2una, h2max, -, h2mw, -, -⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have h2iss := inRangeFacts.iss_kept
+  have h2una := inRangeFacts.una_after
+  have h2max := inRangeFacts.max_kept
+  have h2mw := inRangeFacts.max_window_after
   obtain ⟨hupd0, hbelow, -, -⟩ := hwinp hrange
   -- SEG.SEQ lifted against RCV.NXT.
   have hR2 : c.recv.next.val < 2 ^ 62 := by have := env.next_lim; rw [hlim] at this; exact this
@@ -310,8 +314,11 @@ theorem go_ack_sender_log
     have bad := (outside (by omega :
       ack.val < c.send.una.val - c.send.max_window.val ∨ c.send.max.val < ack.val)).1
     cases bad
-  obtain ⟨_, _, _, _, _, _, _, _, _, iss, una, max,
-    _, _, _, _, _, _, _, _, _, _, _, _, lastSend, _⟩ := inside inRange
+  have inRangeFacts := inside inRange
+  have iss := inRangeFacts.iss_kept
+  have una := inRangeFacts.una_after
+  have max := inRangeFacts.max_kept
+  have lastSend := inRangeFacts.last_send_kept
   have unaBound : c.send.una.val < 2 ^ 62 := by
     rw [show seq.LIMIT.val = 2 ^ 62 by unfold seq.LIMIT; decide] at unaLimit
     exact unaLimit

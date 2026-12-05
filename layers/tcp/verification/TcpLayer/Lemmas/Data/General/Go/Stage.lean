@@ -157,10 +157,24 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, hdef2, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, hnow2, hends2, hagr2, -, -,
-    _, -, -, -, -, -, h_opened2, -, -, -, hreset2, _, _, -, -, -, hgen2,
-    _, _, -, hrc2, _, -, hsettings2, hr2_2,
-    hr2s_2, -, hadv2, -, -, -, -, htso2, -, -, hhas2, hwindow2, hfa⟩ := hin hrange
+  have inRangeFacts := hin hrange
+  have hdef2 := inRangeFacts.deferred_mask
+  have hrecv2 := inRangeFacts.recv_kept
+  have hnow2 := inRangeFacts.clock_kept
+  have hends2 := inRangeFacts.ends_kept
+  have hagr2 := inRangeFacts.agreed_kept
+  have h_opened2 := inRangeFacts.opened_kept
+  have hreset2 := inRangeFacts.reset_kept
+  have hgen2 := inRangeFacts.generation_kept
+  have hrc2 := inRangeFacts.recv_cold_kept
+  have hsettings2 := inRangeFacts.settings_kept
+  have hr2_2 := inRangeFacts.r2_ms_kept
+  have hr2s_2 := inRangeFacts.r2_syn_ms_kept
+  have hadv2 := inRangeFacts.negative_advice_kept
+  have htso2 := inRangeFacts.ts_bytes_offset_kept
+  have hhas2 := inRangeFacts.has_rx_ack_window
+  have hwindow2 := inRangeFacts.last_rx_ack_window
+  have hfa := inRangeFacts.fin_transition
   have hfa' : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c2.state ∧
       c2.reports = c.reports ∧ c2.owes = c.owes :=
     bool_cases (fun h => ⟨Or.inl (hfa.1 h).2.1, (hfa.1 h).2.2.2.2.1, (hfa.1 h).2.2.1⟩) (fun h => by
@@ -313,7 +327,7 @@ theorem go_stage_rx_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       by_contra hn
       have h1 := (hout (by omega)).1
       cases h1
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, -⟩ := hin hrange
+    have hrecv2 := (hin hrange).recv_kept
     have hlim : c3.incarnation.recv.next.val < seq.LIMIT.val := by
       have hr : c3.recv = c.recv := by rw [hc3eq]; exact hrecv2
       change c3.recv.next.val < seq.LIMIT.val
@@ -550,9 +564,9 @@ theorem go_stage_mask (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  have h2mask := (hin hrange).1
+  have h2mask := (hin hrange).cold_mask_sound
   have h2recv : c2.recv = c.recv :=
-    TcpLayerTopCloseArriveAckSyncSpec.AckInRange.recv_eq _ _ _ _ (hin hrange)
+    (hin hrange).recv_kept
   obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec iR iM eR eM c2 c2.now
   rw [hc3] at hc3'
   obtain rfl := TcpLayerArrive.ok_inj hc3'
@@ -623,7 +637,7 @@ theorem go_stage_mask_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  have h2mask := (hin hrange).1
+  have h2mask := (hin hrange).cold_mask_sound
   obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec iR iM eR eM c2 c2.now
   rw [hc3] at hc3'
   obtain rfl := TcpLayerArrive.ok_inj hc3'

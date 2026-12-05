@@ -516,7 +516,7 @@ theorem ack_next :
   rw [hack] at hstep'
   obtain ⟨-, e2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst e2
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hnext, -⟩ := hin ⟨lo, hi⟩
+  have hnext := (hin ⟨lo, hi⟩).next_after
   rw [hnext, una]
   split_ifs with h1 h2 <;> simp only [UScalar.lt_equiv] at * <;> omega
 
@@ -559,7 +559,7 @@ theorem ack_timeout_cursor (hto : c2.congestion.recovery = .Timeout) :
   rw [hack] at hstep'
   obtain ⟨-, e2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   subst e2
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hnext, -⟩ := hin ⟨lo, hi⟩
+  have hnext := (hin ⟨lo, hi⟩).next_after
   rw [ite_eq_right notAdv] at hnext
   obtain ⟨step, c3, run, frame⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_nonadvancing_resend_spec _ _ _ _

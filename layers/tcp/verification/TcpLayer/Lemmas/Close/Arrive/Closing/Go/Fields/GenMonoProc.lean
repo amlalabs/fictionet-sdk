@@ -165,7 +165,11 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     have hoor : ack.val < c.send.una.val - c.send.max_window.val ∨ c.send.max.val < ack.val := by
       omega
     exact absurd (hout hoor).1 (by intro h; cases h)
-  obtain ⟨-, -, -, -, -, -, -, -, -, h2iss, h2una, h2max, -, h2mw, -, -⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have h2iss := inRangeFacts.iss_kept
+  have h2una := inRangeFacts.una_after
+  have h2max := inRangeFacts.max_kept
+  have h2mw := inRangeFacts.max_window_after
   obtain ⟨hupd0, hbelow, -, -⟩ := hwinp hrange
   -- Our SYN is acknowledged, or SND.UNA stays: the ACK is not above it.
   have hnadv : c.send.iss.val < c.send.una.val ∨ ¬ c.send.una.val < ack.val := by
@@ -304,10 +308,12 @@ theorem close_go_send_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, hiss2, huna2, hmax2, -⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have hiss2 := inRangeFacts.iss_kept
+  have huna2 := inRangeFacts.una_after
+  have hmax2 := inRangeFacts.max_kept
   have hgen2 : c2.generation = c.generation := by
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-      -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hg, -⟩ := hin2 hrange
+    have hg := (hin2 hrange).generation_kept
     exact hg
   have hsend : c'.send = c2.send := k_send
   have hgen : c'.generation = c2.generation := by rw [hshape]

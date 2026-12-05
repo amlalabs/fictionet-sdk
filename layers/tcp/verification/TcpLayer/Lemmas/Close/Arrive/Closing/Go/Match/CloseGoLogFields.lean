@@ -565,7 +565,10 @@ theorem close_go_send_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, h2iss, h2una, h2max, -⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have h2iss := inRangeFacts.iss_kept
+  have h2una := inRangeFacts.una_after
+  have h2max := inRangeFacts.max_kept
   obtain ⟨-, -, hadvbuf, hnoadv⟩ := hwinp hrange
   have huna' : c'.send.una.val = if c.send.una.val < ack.val then ack.val else c.send.una.val := by
     rw [hsend, h2una]; split <;> rfl
@@ -660,7 +663,8 @@ theorem close_ack_stage_owed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, a_fa⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have a_fa := inRangeFacts.fin_transition
   obtain ⟨step3, c3, r, hrun3, -, -, -, r_owed, -, -, -, r_ack, -, -, -, -, -, -, -, hfa⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_stage_detail_spec _ _ _ _ lwB lwE c sg sack
       sack_len ack hlift hrange env.state env.cold env.send_buf env.sacked env.iss_lo

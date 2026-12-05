@@ -311,9 +311,11 @@ theorem ack_rtoArmed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, a_una, a_max, -, -, -, a_now, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    a_fa⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have a_una := inRangeFacts.una_after
+  have a_max := inRangeFacts.max_kept
+  have a_now := inRangeFacts.clock_kept
+  have a_fa := inRangeFacts.fin_transition
   by_cases hadv : c.send.una.val < ack.val
   · -- An ACK of new data: armed short of SND.MAX, nothing outstanding at it.
     have hu2 : c2.send.una = ack := by rw [a_una]; simp [hadv]

@@ -446,8 +446,9 @@ theorem peerFin_in_order_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
     rw [hgo] at hst'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hst')
     have hr : c.send.una.val - c.send.max_window.val ≤ ack'.val ∧ ack'.val ≤ c.send.max.val := by
       by_contra hn; cases (hout' (by omega)).1
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hidle2, -, -, -, -, -, -,
-      hpr2, -⟩ := hin2' hr
+    have inRangeFacts := hin2' hr
+    have hidle2 := inRangeFacts.idle_kept
+    have hpr2 := inRangeFacts.probes_unanswered_kept
     obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec _ _ _ _ c2 c2.now
     rw [hc3] at hc3'; obtain rfl := TcpLayerArrive.ok_inj hc3'
     have h4pr : c4.probes_unanswered = c3.probes_unanswered := by

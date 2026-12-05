@@ -235,7 +235,7 @@ theorem peerFin_cubic_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     rw [lifted] at hl0
     obtain rfl := TcpLayerArrive.ok_inj hl0
     have una2 : c2.send.una = ack := by
-      rw [(hi0 ⟨low, within⟩).2.2.2.2.2.2.2.2.2.2.1]; simp [advances]
+      rw [(hi0 ⟨low, within⟩).una_after]; simp [advances]
     have unaC : c'.send.una = ack := by
       rw [show c'.send = c2.send from htk.send]; exact una2
     have sum (fast : c.congestion.recovery = .Fast) :
@@ -354,7 +354,7 @@ theorem peerFin_ecn_hold_clock {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     rw [hgo] at hstep'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
     have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
       by_contra hn; cases (hout (by omega)).1
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hnow2, -⟩ := hin2 hrange
+    have hnow2 := (hin2 hrange).clock_kept
     have hst2 := (open_data_ack_go_fields hst (slotWf_of_rowsInv hRows hslot)
       (hRows.cold_mask_sound _ _ hslot) hlift' hrange hgo).state_after
     have hc2_ne : c2.state ≠ .Closed ∧ c2.state ≠ .TimeWait := by
@@ -544,9 +544,11 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   rw [hgo] at hstep'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hn; cases (hout (by omega)).1
-  obtain ⟨-, -, -, -, hcfg2, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, hreset2, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hr2s2, -, -, -, -, -, -, htso2, -, -, -,
-    -, -⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have hcfg2 := inRangeFacts.rtt_config_kept
+  have hreset2 := inRangeFacts.reset_kept
+  have hr2s2 := inRangeFacts.r2_syn_ms_kept
+  have htso2 := inRangeFacts.ts_bytes_offset_kept
   have hrest_log : toHostLog rest =
       es.map fun e => HostEv.conn (slotRecordId at_ c) (TcpLayerTopDataGeneralGoReads.reactTag e) := by
     have hr := TcpLayerTopDataGeneralGoAdvReact.toHostLog_advRest (slotRecordId at_ c) x.t optRtt

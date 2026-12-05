@@ -226,9 +226,13 @@ theorem nonadv_cong_rq (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     by_contra wrong
     have dropped : arrive.Step.Go = .Drop := (outside (by omega)).1
     cases dropped
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, una2, max2, -, -, -, -, ends2, agr2,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, has2, last2, -⟩ := inside range
+  have inRangeFacts := inside range
+  have una2 := inRangeFacts.una_after
+  have max2 := inRangeFacts.max_kept
+  have ends2 := inRangeFacts.ends_kept
+  have agr2 := inRangeFacts.agreed_kept
+  have has2 := inRangeFacts.has_rx_ack_window
+  have last2 := inRangeFacts.last_rx_ack_window
   simp only [hnadv, ↓reduceIte] at una2
   -- the duplicate count and the recovery point (`same_ack_quiet_cong`), round_end and the cold
   -- send fields (`same_ack_round_cold`)
@@ -645,9 +649,13 @@ theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
   rw [← hack'] at inside
   have range : c.send.una.val - c.send.max_window.val ≤ c.send.una.val ∧
       c.send.una.val ≤ c.send.max.val := ⟨Nat.sub_le _ _, H.env.una_le_max⟩
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, una2, max2, -, -, -, -, ends2, agr2,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, has2, last2, -⟩ := inside range
+  have inRangeFacts := inside range
+  have una2 := inRangeFacts.una_after
+  have max2 := inRangeFacts.max_kept
+  have ends2 := inRangeFacts.ends_kept
+  have agr2 := inRangeFacts.agreed_kept
+  have has2 := inRangeFacts.has_rx_ack_window
+  have last2 := inRangeFacts.last_rx_ack_window
   simp only [lt_self_iff_false, ↓reduceIte] at una2
   -- the duplicate stage: fast recovery entered at SND.MAX - 1 with the loss flight
   have hcwfin : c.state = .CloseWait → ∀ at' : U64, c.send.fin ≠ .Sent at' := by

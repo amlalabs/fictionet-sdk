@@ -171,9 +171,26 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo'.symm.trans run'))
   subst sameNext
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, hnow2, hends2, hagr2, -, -, hnagle2,
-    hidle2, -, -, -, -, hopened2, hisn2, -, -, -, hkam2, hutm2, -, -, -, hgen2, htos2, hhop2, -, -, -,
-    -, hset2, -, -, hps2, hnao2, -, -, -, -, -, -, -, hhas2, hlast2, afterAck⟩ := core
+  have inRangeFacts := core
+  have hrecv2 := inRangeFacts.recv_kept
+  have hnow2 := inRangeFacts.clock_kept
+  have hends2 := inRangeFacts.ends_kept
+  have hagr2 := inRangeFacts.agreed_kept
+  have hnagle2 := inRangeFacts.nagle_kept
+  have hidle2 := inRangeFacts.idle_kept
+  have hopened2 := inRangeFacts.opened_kept
+  have hisn2 := inRangeFacts.isn_kept
+  have hkam2 := inRangeFacts.keep_alive_ms_kept
+  have hutm2 := inRangeFacts.user_timeout_ms_kept
+  have hgen2 := inRangeFacts.generation_kept
+  have htos2 := inRangeFacts.tos_kept
+  have hhop2 := inRangeFacts.hop_limit_kept
+  have hset2 := inRangeFacts.settings_kept
+  have hps2 := inRangeFacts.probe_seen_kept
+  have hnao2 := inRangeFacts.negative_advice_kept
+  have hhas2 := inRangeFacts.has_rx_ack_window
+  have hlast2 := inRangeFacts.last_rx_ack_window
+  have afterAck := inRangeFacts.fin_transition
   dsimp only at afterAck
   -- The ACK stage keeps our FIN, and leaves FIN-WAIT-2 only from FIN-WAIT-1.
   have hfin2 : c2.send.fin = c.send.fin ∧

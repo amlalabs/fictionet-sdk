@@ -224,8 +224,7 @@ theorem advKept_ack_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       obtain ⟨-, hc2'⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun')
       rw [hlift] at hlift'
       obtain rfl := TcpLayerArrive.ok_inj hlift'
-      obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, a_idle, -⟩ :=
-        hin' hir
+      have a_idle := (hin' hir).idle_kept
       subst hc' hc2'
       obtain ⟨-, hoff, hon⟩ := fa.2.1 hfa h1
       cases hid : r.idle with
@@ -271,9 +270,8 @@ theorem ack_go_state (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hn
     cases (hout' (by omega)).1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, afterFin⟩ :=
-    hin' hrange
+  have inRangeFacts := hin' hrange
+  have afterFin := inRangeFacts.fin_transition
   exact (takesText_after_ack (ack := ack) hest afterFin).2.1
 
 /-- `ack_go_state` as a state move, without naming the ACK. -/

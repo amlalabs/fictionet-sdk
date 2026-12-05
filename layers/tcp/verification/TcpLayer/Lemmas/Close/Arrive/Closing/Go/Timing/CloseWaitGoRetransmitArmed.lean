@@ -130,7 +130,10 @@ theorem closeWait_go_rto_armed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, a_una, a_max, -, -, -, a_now, -⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have a_una := inRangeFacts.una_after
+  have a_max := inRangeFacts.max_kept
+  have a_now := inRangeFacts.clock_kept
   have hfw1 : c.state ≠ .FinWait1 := by rw [hcw]; intro h; cases h
   have hcl : c.state ≠ .Closing := by rw [hcw]; intro h; cases h
   have hla : c.state ≠ .LastAck := by rw [hcw]; intro h; cases h
@@ -241,7 +244,10 @@ theorem closeWait_go_retransmit_armed (lwB : PoolProofs.Lawful iR iM)
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, a_una, a_max, -, -, -, a_now, -⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have a_una := inRangeFacts.una_after
+  have a_max := inRangeFacts.max_kept
+  have a_now := inRangeFacts.clock_kept
   have hfw1 : c.state ≠ .FinWait1 := by rw [hcw]; intro h; cases h
   have hcl : c.state ≠ .Closing := by rw [hcw]; intro h; cases h
   have hla : c.state ≠ .LastAck := by rw [hcw]; intro h; cases h

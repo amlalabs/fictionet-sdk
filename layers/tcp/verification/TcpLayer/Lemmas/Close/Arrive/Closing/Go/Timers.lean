@@ -246,9 +246,18 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, hiss2, huna2, -, hnxt2, -, -, hnow2, -, hagr2,
-    -, -, -, hidle2, -, -, -, -, -, -, -, -, -, hkam2, hutm2, hlh2, hkaf2, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfa⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have hiss2 := inRangeFacts.iss_kept
+  have huna2 := inRangeFacts.una_after
+  have hnxt2 := inRangeFacts.next_after
+  have hnow2 := inRangeFacts.clock_kept
+  have hagr2 := inRangeFacts.agreed_kept
+  have hidle2 := inRangeFacts.idle_kept
+  have hkam2 := inRangeFacts.keep_alive_ms_kept
+  have hutm2 := inRangeFacts.user_timeout_ms_kept
+  have hlh2 := inRangeFacts.last_heard_kept
+  have hkaf2 := inRangeFacts.keep_alive_from_kept
+  have hfa := inRangeFacts.fin_transition
   -- The ACK stage's row `r`.
   obtain ⟨step3, c3, r, hrun3, r_st, r_now, -, -, -, -, r_kao, -, r_pers, r_tw, r_same, -, r_obs,
       r_held, r_adv, r_after⟩ :=

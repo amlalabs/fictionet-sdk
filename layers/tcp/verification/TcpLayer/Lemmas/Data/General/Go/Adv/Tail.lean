@@ -191,9 +191,9 @@ theorem go_tail_keep {B E : Type}
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  have h2mask := (hin hrange).1
+  have h2mask := (hin hrange).cold_mask_sound
   have h2recv : c2.recv = c.recv :=
-    TcpLayerTopCloseArriveAckSyncSpec.AckInRange.recv_eq _ _ _ _ (hin hrange)
+    (hin hrange).recv_kept
   -- `heard`.
   obtain ⟨c3', hc3', hc3eq, h3rt, -, h3tw, h3per, h3wake⟩ :=
     TcpLayerTopDataArriveAck.alive_heard_wake_spec iR iM eR eM c2 c2.now

@@ -241,8 +241,9 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo'.symm.trans run'))
   subst sameNext
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, -, -, -, -, -, -, -, -, -, hls2, -⟩ :=
-    core
+  have inRangeFacts := core
+  have hrecv2 := inRangeFacts.recv_kept
+  have hls2 := inRangeFacts.last_send_kept
   -- a full ACK without the ECN timer hold leaves the retransmission timer off, and an ACK
   -- leaving a zero window clears the probe clock
   obtain ⟨zero2, far2'⟩ :=

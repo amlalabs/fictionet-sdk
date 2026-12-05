@@ -172,9 +172,14 @@ theorem ack_keeps (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM
     have hoor : ack.val < c.send.una.val - c.send.max_window.val ∨ c.send.max.val < ack.val := by
       omega
     exact absurd (hout hoor).1 (by intro h; cases h)
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, hu, -, -, -, -, hnow, -, -, -, -, -, hidle, -, -, -, -,
-    -, -, hpu, -, -, -, -, -, -, -, -, -, -, hch, -, -, -, -, -, -, hps, -, -, -, -, -, -, -,
-    hece, -⟩ := hin hrange
+  have inRangeFacts := hin hrange
+  have hu := inRangeFacts.una_after
+  have hnow := inRangeFacts.clock_kept
+  have hidle := inRangeFacts.idle_kept
+  have hpu := inRangeFacts.probes_unanswered_kept
+  have hch := inRangeFacts.challenge_kept
+  have hps := inRangeFacts.probe_seen_kept
+  have hece := inRangeFacts.ece_owed_kept
   refine ⟨hpu, hidle, hnow, hch, hps, hece, ?_, hans⟩
   rw [hu]
   by_cases h : c.send.una.val < ack.val
@@ -469,7 +474,7 @@ theorem ack_buffer_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, a_una, -⟩ := hin2 hrange
+  have a_una := (hin2 hrange).una_after
   obtain ⟨_, _, drop, keep⟩ := hwin hrange
   by_cases advances : c.send.una.val < ack.val
   · refine ⟨by rw [(drop advances).1]; exact Nat.sub_le _ _, fun una => ?_⟩

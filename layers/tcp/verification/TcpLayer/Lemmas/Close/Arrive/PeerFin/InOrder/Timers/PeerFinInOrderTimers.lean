@@ -422,8 +422,11 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
     rw [hgo] at hst'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hst')
     have hr : c.send.una.val - c.send.max_window.val ≤ ack'.val ∧ ack'.val ≤ c.send.max.val := by
       by_contra hn; cases (hout' (by omega)).1
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hn2, -, -, -, -, -, hop2, -,
-      -, -, -, -, -, -, -, -, -, htos2, hhop2, -⟩ := hin2' hr
+    have inRangeFacts := hin2' hr
+    have hn2 := inRangeFacts.nagle_kept
+    have hop2 := inRangeFacts.opened_kept
+    have htos2 := inRangeFacts.tos_kept
+    have hhop2 := inRangeFacts.hop_limit_kept
     rw [hc'eq]
     exact ⟨by change c6.nagle = _; rw [hkeep56.kept.nagle, hc5shape]; exact hn2,
       by change c6.opened = _; rw [hkeep56.kept.opened, hc5shape]; exact hop2,

@@ -184,7 +184,11 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     by_contra hn
     have h1 := (outside (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, iss2, una2, max2, -, -, -, -, -, agr2, -⟩ := inside range
+  have inRangeFacts := inside range
+  have iss2 := inRangeFacts.iss_kept
+  have una2 := inRangeFacts.una_after
+  have max2 := inRangeFacts.max_kept
+  have agr2 := inRangeFacts.agreed_kept
   have una2' : c2.send.una = ack := by rw [una2]; simp [hadv]
   -- the ACK check's ECN state and retransmission timer
   obtain ⟨w1, w2, w3, w4, w7, timing, -⟩ :=

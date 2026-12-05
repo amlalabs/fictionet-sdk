@@ -1229,7 +1229,7 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
             env.cong env.rtt_valid env.rtt_bounded hfl
         rw [hgo] at hstep'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
         rw [hlift] at hlift'; obtain rfl := TcpLayerArrive.ok_inj hlift'
-        obtain ⟨-, -, -, -, -, -, -, -, -, -, huna2, -⟩ := hin2' hrange
+        have huna2 := (hin2' hrange).una_after
         rw [htk.send, huna2]; simp [hadv]
       -- retransmission state: the same-ACK walk
       have hret : Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs)

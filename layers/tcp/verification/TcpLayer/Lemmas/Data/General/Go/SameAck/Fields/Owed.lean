@@ -165,7 +165,9 @@ theorem same_ack_owed_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     by_contra wrong
     have dropped : arrive.Step.Go = .Drop := (outside (by omega)).1
     cases dropped
-  obtain ⟨-, -, -, -, -, -, -, -, -, iss2, -, -, next2, -⟩ := inside range
+  have inRangeFacts := inside range
+  have iss2 := inRangeFacts.iss_kept
+  have next2 := inRangeFacts.next_after
   simp only [Nat.not_lt.mpr unadvanced, ↓reduceIte] at next2
   dsimp only [Fld.holds]
   intro _ r hr

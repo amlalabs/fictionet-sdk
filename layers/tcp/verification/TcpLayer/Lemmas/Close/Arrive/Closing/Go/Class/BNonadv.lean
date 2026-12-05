@@ -432,9 +432,13 @@ theorem classB_nonadv_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     by_contra wrong
     have dropped : arrive.Step.Go = .Drop := (outside (by omega)).1
     cases dropped
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, una2, max2, -, -, -, -, ends2, agr2,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, has2, last2, -⟩ := inside range
+  have inRangeFacts := inside range
+  have una2 := inRangeFacts.una_after
+  have max2 := inRangeFacts.max_kept
+  have ends2 := inRangeFacts.ends_kept
+  have agr2 := inRangeFacts.agreed_kept
+  have has2 := inRangeFacts.has_rx_ack_window
+  have last2 := inRangeFacts.last_rx_ack_window
   simp only [hnadv, ↓reduceIte] at una2
   -- the duplicate count and the recovery point (`same_ack_quiet_cong`), round_end and the cold
   -- send fields (`same_ack_round_cold`)

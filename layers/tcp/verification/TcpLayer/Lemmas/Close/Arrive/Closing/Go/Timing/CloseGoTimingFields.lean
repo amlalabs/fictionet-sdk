@@ -180,9 +180,12 @@ theorem close_go_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, a_una, -, -, -, -, a_now, -, a_agreed, -, -, -,
-    a_idle, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, a_fa⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have a_una := inRangeFacts.una_after
+  have a_now := inRangeFacts.clock_kept
+  have a_agreed := inRangeFacts.agreed_kept
+  have a_idle := inRangeFacts.idle_kept
+  have a_fa := inRangeFacts.fin_transition
   obtain ⟨step3, c3, r, hrun3, -, -, -, -, -, -, -, -, -, -, r_same, r_dup, r_obs, -, r_adv,
       r_after⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_stage_detail_spec _ _ _ _
@@ -365,9 +368,11 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     by_contra hn
     have h1 := (outside (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, una2, max2, -, -, -, -, -, agr2,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, ece2, -, -, -⟩ := inside range
+  have inRangeFacts := inside range
+  have una2 := inRangeFacts.una_after
+  have max2 := inRangeFacts.max_kept
+  have agr2 := inRangeFacts.agreed_kept
+  have ece2 := inRangeFacts.ece_owed_kept
   have hu2 : c2.send.una = c.send.una := by
     rw [una2]
     split
@@ -696,9 +701,11 @@ theorem closing_go_retransmit_armed (lwB : PoolProofs.Lawful iR iM)
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, a_una, a_max, -, -, -, a_now, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, hfa⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have a_una := inRangeFacts.una_after
+  have a_max := inRangeFacts.max_kept
+  have a_now := inRangeFacts.clock_kept
+  have hfa := inRangeFacts.fin_transition
   have hu2max : c2.send.una.val < c.send.max.val := by
     have e1 : c'.send.una = c2.send.una := by rw [k_send]
     have e2 : c'.send.max = c.send.max := by rw [k_send]; exact a_max

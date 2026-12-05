@@ -388,12 +388,10 @@ theorem synRecv_go_floor {M B E Rw Ow : Type}
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo'.symm.trans run'))
   have afterAck := core
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -⟩ := core
+  have hrecv2 := (core).recv_kept
   have h2 : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2 := by
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-      -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, aa⟩ :=
-      afterAck
+    have inRangeFacts := afterAck
+    have aa := inRangeFacts.fin_transition
     dsimp only at aa
     rw [sameNext]
     cases done : (match opened.send.fin with

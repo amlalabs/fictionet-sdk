@@ -195,9 +195,20 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hr
     cases (hout (by omega)).1
-  obtain ⟨-, -, -, -, h2rtt, -, -, -, -, h2iss, h2una, h2max, h2next, -, h2recv, h2now, -, -, -,
-    -, -, h2idle, -, -, -, -, -, -, -, -, -, h2kam, h2utm, h2lh, h2kaf, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2fa⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have h2rtt := inRangeFacts.rtt_config_kept
+  have h2iss := inRangeFacts.iss_kept
+  have h2una := inRangeFacts.una_after
+  have h2max := inRangeFacts.max_kept
+  have h2next := inRangeFacts.next_after
+  have h2recv := inRangeFacts.recv_kept
+  have h2now := inRangeFacts.clock_kept
+  have h2idle := inRangeFacts.idle_kept
+  have h2kam := inRangeFacts.keep_alive_ms_kept
+  have h2utm := inRangeFacts.user_timeout_ms_kept
+  have h2lh := inRangeFacts.last_heard_kept
+  have h2kaf := inRangeFacts.keep_alive_from_kept
+  have h2fa := inRangeFacts.fin_transition
   have hnlt : ¬ c.send.una.val < ack.val := by omega
   have h2una' : c2.send.una = c.send.una := by rw [h2una]; simp [hnlt]
   have h2next' : c2.send.next = c.send.next := by rw [h2next]; simp [hnlt]

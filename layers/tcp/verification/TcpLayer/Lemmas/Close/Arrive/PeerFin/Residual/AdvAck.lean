@@ -185,8 +185,9 @@ theorem peerFin_est_adv_ack_stage {c c2 : conn.Conn Bf Rn}
       env.cong env.rtt_valid env.rtt_bounded hfl
   rw [hgo] at hstep'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   rw [hlift] at hlift'; obtain rfl := TcpLayerArrive.ok_inj hlift'
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, huna2, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hurg2, -⟩ := hin2' hrange
+  have inRangeFacts := hin2' hrange
+  have huna2 := inRangeFacts.una_after
+  have hurg2 := inRangeFacts.urgent_send_kept
   refine ⟨by rw [huna2]; simp [hadv], hurg2, ?_, ?_, by rw [hk_cold]; exact r_uact,
     by rw [hk_send, hk_retrans]; exact r_probe, fun hsa => ?_⟩
   · rw [hk_rt, hk_conn]

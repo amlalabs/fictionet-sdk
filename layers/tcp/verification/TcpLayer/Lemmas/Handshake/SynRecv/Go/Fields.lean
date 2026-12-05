@@ -183,13 +183,16 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
   obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo.symm.trans run'))
   have afterAck := core
   have hcms2 : ColdMaskSound c2 := by rw [sameNext]; exact core.1
-  obtain ⟨-, -, -, -, -, -, -, -, -, hiss2, huna2, hmax2, -, -, hrecv2, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hgen2, -⟩ := core
+  have inRangeFacts := core
+  have hiss2 := inRangeFacts.iss_kept
+  have huna2 := inRangeFacts.una_after
+  have hmax2 := inRangeFacts.max_kept
+  have hrecv2 := inRangeFacts.recv_kept
+  have hgen2 := inRangeFacts.generation_kept
   -- `c2` is `next'`: its state.
   have h2 : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2 := by
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-      -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, aa⟩ :=
-      afterAck
+    have inRangeFacts := afterAck
+    have aa := inRangeFacts.fin_transition
     dsimp only at aa
     rw [sameNext]
     cases done : (match opened.send.fin with

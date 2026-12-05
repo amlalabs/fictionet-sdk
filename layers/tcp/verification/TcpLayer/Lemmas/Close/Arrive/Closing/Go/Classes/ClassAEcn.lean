@@ -256,10 +256,10 @@ theorem adv_tail (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   obtain rfl := TcpLayerArrive.ok_inj hl0
   have hrng : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hn; cases (ho0 (by omega)).1
-  have iss2 : c2.send.iss = c.send.iss := (hi0 hrng).2.2.2.2.2.2.2.2.2.1
+  have iss2 : c2.send.iss = c.send.iss := (hi0 hrng).iss_kept
   have una2 : c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una) :=
-    (hi0 hrng).2.2.2.2.2.2.2.2.2.2.1
-  have max2 : c2.send.max = c.send.max := (hi0 hrng).2.2.2.2.2.2.2.2.2.2.2.1
+    (hi0 hrng).una_after
+  have max2 : c2.send.max = c.send.max := (hi0 hrng).max_kept
   have hc'una : c'.send.una = ack := by rw [hsend', una2]; simp [hadv]
   have hc'im : c'.send.iss.val < c'.send.max.val := by
     rw [hsend', iss2, max2]; exact Nat.lt_of_lt_of_le hiu H.env.una_le_max
@@ -663,9 +663,13 @@ theorem classE3_sack_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c
   rw [← hack'] at inside
   have range : c.send.una.val - c.send.max_window.val ≤ c.send.una.val ∧
       c.send.una.val ≤ c.send.max.val := ⟨Nat.sub_le _ _, H.env.una_le_max⟩
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, una2, max2, -, -, -, -, ends2, agr2,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, has2, last2, -⟩ := inside range
+  have inRangeFacts := inside range
+  have una2 := inRangeFacts.una_after
+  have max2 := inRangeFacts.max_kept
+  have ends2 := inRangeFacts.ends_kept
+  have agr2 := inRangeFacts.agreed_kept
+  have has2 := inRangeFacts.has_rx_ack_window
+  have last2 := inRangeFacts.last_rx_ack_window
   simp only [lt_self_iff_false, ↓reduceIte] at una2
   -- a duplicate ACK of RFC 5681 exactly when duplicate-shaped
   have hdupiff : isDuplicateAck inc.agreed inc.proto X = true ↔

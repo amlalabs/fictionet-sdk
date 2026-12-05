@@ -310,9 +310,11 @@ theorem adv_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     by_contra hn
     have h1 := (outside (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, una2, max2, -, -, -, -, -, agr2, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    a_fa⟩ := inside range
+  have inRangeFacts := inside range
+  have una2 := inRangeFacts.una_after
+  have max2 := inRangeFacts.max_kept
+  have agr2 := inRangeFacts.agreed_kept
+  have a_fa := inRangeFacts.fin_transition
   have fin2 : c2.send.fin = c.send.fin := by
     obtain ⟨hF, hT⟩ := a_fa
     have hne1 : c.state ≠ .FinWait1 := by rw [hest]; intro hh; cases hh

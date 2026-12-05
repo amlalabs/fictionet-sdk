@@ -174,9 +174,10 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -, -, -, -, -, -, -, -, -, -, h2delay, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    hfa⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have h2recv := inRangeFacts.recv_kept
+  have h2delay := inRangeFacts.ack_delay_kept
+  have hfa := inRangeFacts.fin_transition
   have h2ack : c2.ack_owed = c.ack_owed :=
     (TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack) hest hfa).2.2.2.1
   -- `heard`, `note_timestamp` and the ECN steps keep the delayed-ACK bookkeeping.

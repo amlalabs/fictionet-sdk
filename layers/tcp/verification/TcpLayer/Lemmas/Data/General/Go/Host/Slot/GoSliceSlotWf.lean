@@ -177,10 +177,27 @@ theorem go_ack_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, cg2, bounded, rttConfig, ring, sendCapacity, sk2, skl2, iss, una, maxSeq, nextSeq, mw2, -, -, f_ends, -, f_tbs, f_tml, -, -,
-    -, -, -, ad2, -, isn2, -, -, -, -, -, -, -, -, -, -, -, ch2, -⟩ := hin2 hrange
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, afterFin⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have cg2 := inRangeFacts.congestion_wf
+  have bounded := inRangeFacts.rtt_bounded
+  have rttConfig := inRangeFacts.rtt_config_kept
+  have ring := inRangeFacts.send_ring
+  have sendCapacity := inRangeFacts.send_storage_length
+  have sk2 := inRangeFacts.sacked_runs
+  have skl2 := inRangeFacts.sack_storage_length
+  have iss := inRangeFacts.iss_kept
+  have una := inRangeFacts.una_after
+  have maxSeq := inRangeFacts.max_kept
+  have nextSeq := inRangeFacts.next_after
+  have mw2 := inRangeFacts.max_window_after
+  have f_ends := inRangeFacts.ends_kept
+  have f_tbs := inRangeFacts.tx_base_sum_kept
+  have f_tml := inRangeFacts.tx_max_len_kept
+  have ad2 := inRangeFacts.ack_delay_kept
+  have isn2 := inRangeFacts.isn_kept
+  have ch2 := inRangeFacts.challenge_kept
+  have inRangeFacts := hin2 hrange
+  have afterFin := inRangeFacts.fin_transition
   have finKept : c2.send.fin = c.send.fin := by
     exact (TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack) hest
       afterFin).2.2.2.2.2.1
@@ -234,8 +251,8 @@ theorem go_ack_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
     rw [e_sk, e_send]; exact sk2
   have r_ad : c'.ack_delay_ms.val ≤ 200 := by rw [e_ad, ad2]; exact hwf.ack_delay_le
   have r_ch : c'.challenge.count.val ≤ c'.settings.challenge_limit.val := by
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-      -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, settings, -⟩ := hin2 hrange
+    have inRangeFacts := hin2 hrange
+    have settings := inRangeFacts.settings_kept
     rw [e_ch, e_limit, ch2, settings]
     exact hwf.challenge_le
   have r_tx : TxChecksumAndMtuOk c' := by

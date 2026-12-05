@@ -104,9 +104,13 @@ theorem advancing_ack_send_readback {B E : Type}
     by_contra wrong
     have dropped : arrive.Step.Go = .Drop := (outside (by omega)).1
     cases dropped
-  obtain ⟨-, -, -, -, -, -, -, -, -, iss, una, maxSeq, _, _, _, afterNow, _, afterAgreed, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterFin⟩ :=
-    inside inRange
+  have inRangeFacts := inside inRange
+  have iss := inRangeFacts.iss_kept
+  have una := inRangeFacts.una_after
+  have maxSeq := inRangeFacts.max_kept
+  have afterNow := inRangeFacts.clock_kept
+  have afterAgreed := inRangeFacts.agreed_kept
+  have afterFin := inRangeFacts.fin_transition
   have phase : after.send.fin = c.send.fin ∧
       after.state = TcpLayerTopDataGeneralGoTakesText.ackedState c ack := by
     have result := TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack)

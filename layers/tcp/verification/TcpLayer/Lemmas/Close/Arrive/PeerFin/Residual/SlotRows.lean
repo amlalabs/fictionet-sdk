@@ -253,10 +253,28 @@ theorem peerFin_slot_rows {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} 
   subst hs1 hs2
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hn; cases (hout (by omega)).1
-  obtain ⟨-, -, a_cong, a_rb, a_rcfg, a_ring, a_slen, a_sack, a_klen, a_iss, a_una, a_max, a_next,
-    a_mw, -, -, a_ends, a_agr, a_sum, a_len, -, -, -, -, -, a_ad, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, a_ch, -, -, -, a_settings, -, -, -, -, -, -, -, -, -, -, -, a_has, a_last, -⟩ :=
-    hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have a_cong := inRangeFacts.congestion_wf
+  have a_rb := inRangeFacts.rtt_bounded
+  have a_rcfg := inRangeFacts.rtt_config_kept
+  have a_ring := inRangeFacts.send_ring
+  have a_slen := inRangeFacts.send_storage_length
+  have a_sack := inRangeFacts.sacked_runs
+  have a_klen := inRangeFacts.sack_storage_length
+  have a_iss := inRangeFacts.iss_kept
+  have a_una := inRangeFacts.una_after
+  have a_max := inRangeFacts.max_kept
+  have a_next := inRangeFacts.next_after
+  have a_mw := inRangeFacts.max_window_after
+  have a_ends := inRangeFacts.ends_kept
+  have a_agr := inRangeFacts.agreed_kept
+  have a_sum := inRangeFacts.tx_base_sum_kept
+  have a_len := inRangeFacts.tx_max_len_kept
+  have a_ad := inRangeFacts.ack_delay_kept
+  have a_ch := inRangeFacts.challenge_kept
+  have a_settings := inRangeFacts.settings_kept
+  have a_has := inRangeFacts.has_rx_ack_window
+  have a_last := inRangeFacts.last_rx_ack_window
   obtain ⟨hw1, hw2, -, -⟩ := hwinp hrange
   have hw_lt : sg.window.val < 65536 := by have := sg.window.hBounds; simpa using this
   have hp : 2 ^ c.agreed.send_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by decide) env.send_shift
@@ -357,8 +375,12 @@ theorem peerFin_send_max_le_buf_and_fin_wf {s : Tcp M Bf Rn Rw Ow} {cs : Nat →
   subst hs1 hs2
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hn; cases (hout (by omega)).1
-  obtain ⟨-, -, -, -, -, -, -, -, -, h2iss, h2una, h2max, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, h2isn, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfa⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have h2iss := inRangeFacts.iss_kept
+  have h2una := inRangeFacts.una_after
+  have h2max := inRangeFacts.max_kept
+  have h2isn := inRangeFacts.isn_kept
+  have hfa := inRangeFacts.fin_transition
   obtain ⟨-, -, hadvbuf, hnoadv⟩ := hwinp hrange
   have hfin2 : c2.send.fin = c.send.fin := by
     refine bool_cases (b := match c.send.fin with

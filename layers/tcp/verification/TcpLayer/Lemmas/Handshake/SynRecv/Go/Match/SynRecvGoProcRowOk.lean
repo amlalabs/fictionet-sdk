@@ -242,8 +242,19 @@ theorem synRecv_go_ack_send {M B E Rw Ow : Type}
       mask sendRing board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo.symm.trans run'))
-  obtain ⟨-, -, -, -, -, -, -, -, -, hiss2, huna2, hmax2, -, hmw2, hrecv2, hnow2, -, hagr2, -, -, -, -, hrec2,
-    hlas2, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hrc2, -, -, -, -, -, -, -, -, -, htsat2, htsb2, -⟩ := core
+  have inRangeFacts := core
+  have hiss2 := inRangeFacts.iss_kept
+  have huna2 := inRangeFacts.una_after
+  have hmax2 := inRangeFacts.max_kept
+  have hmw2 := inRangeFacts.max_window_after
+  have hrecv2 := inRangeFacts.recv_kept
+  have hnow2 := inRangeFacts.clock_kept
+  have hagr2 := inRangeFacts.agreed_kept
+  have hrec2 := inRangeFacts.ts_recent_kept
+  have hlas2 := inRangeFacts.last_ack_sent_kept
+  have hrc2 := inRangeFacts.recv_cold_kept
+  have htsat2 := inRangeFacts.ts_bytes_at_kept
+  have htsb2 := inRangeFacts.ts_bytes_kept
   -- `take_window` on the opened row: its SND.WL1 and SND.WL2 already name this segment.
   obtain ⟨pos, hpos, hT, hF⟩ := window.1 (Nat.le_of_lt advancing)
   have hpw : pos = wl1 := by
@@ -1941,8 +1952,8 @@ theorem synRecv_go_ack_urgent {M Rw Ow : Type}
       mask sendRing board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo.symm.trans run'))
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hurg, -⟩ := core
+  have inRangeFacts := core
+  have hurg := inRangeFacts.urgent_send_kept
   obtain ⟨step3, c3', r, hrun3, -, -, -, -, -, -, -, -, -, -, -, -, -, -, r_timers, r_after⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.accept_ack_stage_detail_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -2388,9 +2399,30 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
       mask sendRing board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨-, same7⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (run7.symm.trans run'))
-  obtain ⟨mask2, def2, cong2, rtt2, rcfg2, ring2, slen2, sack2, klen2, iss2, una2, max2, next2, mw2, -, now2,
-    ends2, -, sum2, len2, -, idle2, -, -, -, ad2, -, -, pu2, -, -, -, -, -, -, -, -, -, -, ch2, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, afterAck⟩ := core
+  have inRangeFacts := core
+  have mask2 := inRangeFacts.cold_mask_sound
+  have def2 := inRangeFacts.deferred_mask
+  have cong2 := inRangeFacts.congestion_wf
+  have rtt2 := inRangeFacts.rtt_bounded
+  have rcfg2 := inRangeFacts.rtt_config_kept
+  have ring2 := inRangeFacts.send_ring
+  have slen2 := inRangeFacts.send_storage_length
+  have sack2 := inRangeFacts.sacked_runs
+  have klen2 := inRangeFacts.sack_storage_length
+  have iss2 := inRangeFacts.iss_kept
+  have una2 := inRangeFacts.una_after
+  have max2 := inRangeFacts.max_kept
+  have next2 := inRangeFacts.next_after
+  have mw2 := inRangeFacts.max_window_after
+  have now2 := inRangeFacts.clock_kept
+  have ends2 := inRangeFacts.ends_kept
+  have sum2 := inRangeFacts.tx_base_sum_kept
+  have len2 := inRangeFacts.tx_max_len_kept
+  have idle2 := inRangeFacts.idle_kept
+  have ad2 := inRangeFacts.ack_delay_kept
+  have pu2 := inRangeFacts.probes_unanswered_kept
+  have ch2 := inRangeFacts.challenge_kept
+  have afterAck := inRangeFacts.fin_transition
   dsimp only at afterAck
   -- The Karn marker after the ACK: active only if active before and not covered.
   have karnA := TcpLayerTopCloseArriveAckSyncSpec.accept_ack_advancing_karn_spec

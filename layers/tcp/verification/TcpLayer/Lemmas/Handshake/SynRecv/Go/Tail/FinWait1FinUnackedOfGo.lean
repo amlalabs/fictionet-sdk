@@ -492,9 +492,9 @@ theorem finWait1_fin_unacked_after_ack (lwB : PoolProofs.Lawful iR iM)
     have hoor : ack.val < c.send.una.val - c.send.max_window.val ∨ c.send.max.val < ack.val := by
       omega
     exact absurd (hout hoor).1 (by intro h; cases h)
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, h2una, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfa⟩ :=
-    hin hrange
+  have inRangeFacts := hin hrange
+  have h2una := inRangeFacts.una_after
+  have hfa := inRangeFacts.fin_transition
   obtain ⟨hF, hT⟩ := hfa
   cases hcf : c.send.fin with
   | None =>
@@ -750,10 +750,9 @@ theorem synRecv_ack_row {M B E Rw Ow : Type}
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (run.symm.trans run'))
   rw [sameNext]
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hrecv, _,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, afterAck⟩ := core
+  have inRangeFacts := core
+  have hrecv := inRangeFacts.recv_kept
+  have afterAck := inRangeFacts.fin_transition
   dsimp only at afterAck
   refine ⟨hrecv, ?_⟩
   cases done : (match opened.send.fin with

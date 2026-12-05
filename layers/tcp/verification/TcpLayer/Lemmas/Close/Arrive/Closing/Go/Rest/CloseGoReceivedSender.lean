@@ -308,7 +308,10 @@ theorem close_go_send_after (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, h2iss, h2una, h2max, -⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have h2iss := inRangeFacts.iss_kept
+  have h2una := inRangeFacts.una_after
+  have h2max := inRangeFacts.max_kept
   obtain ⟨-, -, hadvbuf, hnoadv⟩ := hwinp hrange
   refine ⟨ack, hrange.2, by rw [hsend]; exact h2iss, by rw [hsend]; exact h2max,
     by rw [hsend, h2una]; split <;> rfl, ?_, lifted⟩
@@ -558,9 +561,24 @@ theorem close_go_slot_rows {mem : memory.Memory M Bf Rn Rw Ow}
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, a_cong, a_rb, a_rcfg, a_ring, a_slen, a_sack, a_klen, -, a_una, a_max, a_next, a_mw, -, -,
-    a_ends, -, a_sum, a_len, -, -, -, -, -, a_ad, -, -, -, -, -, -, -, -, -, -, -, -, -, a_ch, -,
-    -, -, a_settings, -, -, -, -, -, -, -, -, -, -, -, -, -, -⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have a_cong := inRangeFacts.congestion_wf
+  have a_rb := inRangeFacts.rtt_bounded
+  have a_rcfg := inRangeFacts.rtt_config_kept
+  have a_ring := inRangeFacts.send_ring
+  have a_slen := inRangeFacts.send_storage_length
+  have a_sack := inRangeFacts.sacked_runs
+  have a_klen := inRangeFacts.sack_storage_length
+  have a_una := inRangeFacts.una_after
+  have a_max := inRangeFacts.max_kept
+  have a_next := inRangeFacts.next_after
+  have a_mw := inRangeFacts.max_window_after
+  have a_ends := inRangeFacts.ends_kept
+  have a_sum := inRangeFacts.tx_base_sum_kept
+  have a_len := inRangeFacts.tx_max_len_kept
+  have a_ad := inRangeFacts.ack_delay_kept
+  have a_ch := inRangeFacts.challenge_kept
+  have a_settings := inRangeFacts.settings_kept
   have e_sb : c'.send_buffer = c2.send_buffer := by rw [hshape]
   have e_sk : c'.sacked = c2.sacked := by rw [hshape]
   have e_ad : c'.ack_delay_ms = c2.ack_delay_ms := by rw [hshape]

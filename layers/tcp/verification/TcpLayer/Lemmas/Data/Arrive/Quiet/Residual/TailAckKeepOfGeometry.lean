@@ -229,7 +229,7 @@ theorem adv_post_una_any
   have hrng : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hn; cases (ho0 (by omega)).1
   have una2 : c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una) :=
-    (hi0 hrng).2.2.2.2.2.2.2.2.2.2.1
+    (hi0 hrng).una_after
   have hc'una : c'.send.una = ack := by rw [htailSend, una2]; simp [hadv]
   intro ceHon q
   let xq := openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)

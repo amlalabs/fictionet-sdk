@@ -206,7 +206,7 @@ theorem est_adv_karn_covered {c c2 c' : conn.Conn Bf Rn}
     have hrng : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
       by_contra hn; cases (hout (by omega)).1
     have hagr2 : c2.agreed = c.agreed :=
-      TcpLayerTopCloseArriveAckSyncSpec.AckInRange.agreed_eq _ _ _ _ (hin hrng)
+      (hin hrng).agreed_kept
     rw [tagr, hagr2] at hoff'
     exact hoff'
   by_contra hlt
@@ -466,7 +466,7 @@ theorem est_adv_rto_hold {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   rw [hlift] at hlift'
   obtain rfl := TcpLayerArrive.ok_inj hlift'
   have a_now : c2.now = c.now :=
-    TcpLayerTopCloseArriveAckSyncSpec.AckInRange.now_eq _ _ _ _ (hin hrange)
+    (hin hrange).clock_kept
   obtain ⟨-, t_rtt, -⟩ :=
     TcpLayerTopDataGeneralGoHost.go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws)
       env hm hwf.recv_ring hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin
@@ -558,7 +558,7 @@ theorem est_tail_alive_fields {B E : Type}
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hn; cases (hout (by omega)).1
   have h2recv : c2.recv = c.recv :=
-    TcpLayerTopCloseArriveAckSyncSpec.AckInRange.recv_eq _ _ _ _ (hin2 hrange)
+    (hin2 hrange).recv_kept
   obtain ⟨c3', hc3', hc3eq, -, -, -, -, -⟩ :=
     TcpLayerTopDataArriveAck.alive_heard_wake_spec iR iM eR eM c2 c2.now
   rw [hc3] at hc3'

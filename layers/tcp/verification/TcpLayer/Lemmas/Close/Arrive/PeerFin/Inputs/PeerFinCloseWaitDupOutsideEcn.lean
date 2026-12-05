@@ -631,9 +631,13 @@ theorem peerFin_nonAdv_ack_row
     rw [TcpLayerArrive.ok_inj hlift0]; exact hlo0
   rw [hlift] at liftAck
   obtain rfl := TcpLayerArrive.ok_inj liftAck
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, una2, max2, -, -, -, -, ends2, agr2,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, has2, last2, -⟩ := inside ⟨hlo, Nat.le_trans hle env.una_le_max⟩
+  have inRangeFacts := inside ⟨hlo, Nat.le_trans hle env.una_le_max⟩
+  have una2 := inRangeFacts.una_after
+  have max2 := inRangeFacts.max_kept
+  have ends2 := inRangeFacts.ends_kept
+  have agr2 := inRangeFacts.agreed_kept
+  have has2 := inRangeFacts.has_rx_ack_window
+  have last2 := inRangeFacts.last_rx_ack_window
   rw [ite_eq_right (Nat.not_lt.mpr hle)] at una2
   exact ⟨una2, max2, ends2, agr2, has2, last2⟩
 

@@ -275,9 +275,9 @@ theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf
   rw [hlift] at hl0
   obtain rfl := TcpLayerArrive.ok_inj hl0
   have k_iss : c'.send.iss = c.send.iss := by
-    rw [htk.send]; exact (hi0 ⟨hlo0, hhi0⟩).2.2.2.2.2.2.2.2.2.1
+    rw [htk.send]; exact (hi0 ⟨hlo0, hhi0⟩).iss_kept
   have k_max : c'.send.max = c.send.max := by
-    rw [htk.send]; exact (hi0 ⟨hlo0, hhi0⟩).2.2.2.2.2.2.2.2.2.2.2.1
+    rw [htk.send]; exact (hi0 ⟨hlo0, hhi0⟩).max_kept
   have hsnd1 := TcpLayerTopCloseArriveClosingGoMatch.go_snd_sync_syn (bufLaw laws) (runsLaw laws)
     (l' := l) (nm' := slotRecordId at_ c) (x := x) (m := m) (es := []) env hmatch0 hft hui
     hiss_max hshift hseg hsyn hack rfl rfl hgo htk.send (fun _ h0 => nomatch h0)

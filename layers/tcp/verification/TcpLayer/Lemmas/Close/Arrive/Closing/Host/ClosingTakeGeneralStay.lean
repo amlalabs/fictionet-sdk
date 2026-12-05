@@ -158,9 +158,10 @@ theorem closing_arrive_row_timeWait
       env.cong env.rtt_valid env.rtt_bounded hflight
   rw [hlift] at hlift'
   obtain rfl := ok_inj hlift'
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h15, h16, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, h58⟩ := hinr hin
+  have inRangeFacts := hinr hin
+  have h15 := inRangeFacts.recv_kept
+  have h16 := inRangeFacts.clock_kept
+  have h58 := inRangeFacts.fin_transition
   obtain ⟨at', hsent, hat'⟩ := hfin
   obtain ⟨hgo, htwst, -, -, -, -, -, -, -, -, -, -, htwv, -, -, -, hfar⟩ :=
     (h58.2 (by simp only [hsent]; exact decide_eq_true hat')).2.1 hcl
@@ -395,9 +396,9 @@ theorem closing_arrive_row_stay
       env.cong env.rtt_valid env.rtt_bounded hflight
   rw [hlift] at hlift'
   obtain rfl := ok_inj hlift'
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h15, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, h58⟩ := hinr hin
+  have inRangeFacts := hinr hin
+  have h15 := inRangeFacts.recv_kept
+  have h58 := inRangeFacts.fin_transition
   obtain ⟨hgo, hst2, -⟩ : step = .Go ∧ ackRow.state = row.state ∧ _ := by
     cases hf : row.send.fin with
     | Sent at' =>

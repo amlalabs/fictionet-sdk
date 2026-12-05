@@ -169,9 +169,15 @@ theorem peerFin_ts_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   rw [hgo] at hstep'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hn; cases (hout (by omega)).1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, h2now, -, h2agr, -, -, -, -, h2rec,
-    h2las, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2rc, -, -, -, -, -, -, -, -, -,
-    h2tsat, h2tsb, -⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have h2recv := inRangeFacts.recv_kept
+  have h2now := inRangeFacts.clock_kept
+  have h2agr := inRangeFacts.agreed_kept
+  have h2rec := inRangeFacts.ts_recent_kept
+  have h2las := inRangeFacts.last_ack_sent_kept
+  have h2rc := inRangeFacts.recv_cold_kept
+  have h2tsat := inRangeFacts.ts_bytes_at_kept
+  have h2tsb := inRangeFacts.ts_bytes_kept
   obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec _ _ _ _ c2 c2.now
   rw [hc3] at hc3'; obtain rfl := TcpLayerArrive.ok_inj hc3'
   have h3rec : c3.ts_recent = c.ts_recent := by rw [hc3eq]; exact h2rec
@@ -323,9 +329,15 @@ theorem peerFin_ts_sync_outside
   rw [hgo] at hstep'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hn; cases (hout (by omega)).1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, h2now, -, h2agr, -, -, -, -, h2rec,
-    h2las, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2rc, -, -, -, -, -, -, -, -, -,
-    h2tsat, h2tsb, -⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have h2recv := inRangeFacts.recv_kept
+  have h2now := inRangeFacts.clock_kept
+  have h2agr := inRangeFacts.agreed_kept
+  have h2rec := inRangeFacts.ts_recent_kept
+  have h2las := inRangeFacts.last_ack_sent_kept
+  have h2rc := inRangeFacts.recv_cold_kept
+  have h2tsat := inRangeFacts.ts_bytes_at_kept
+  have h2tsb := inRangeFacts.ts_bytes_kept
   obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec _ _ _ _ c2 c2.now
   rw [hc3] at hc3'; obtain rfl := TcpLayerArrive.ok_inj hc3'
   have h3rec : c3.ts_recent = c.ts_recent := by rw [hc3eq]; exact h2rec

@@ -617,9 +617,32 @@ theorem arrive_ack_with_open_spec {B E : Type}
       fun _ => rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl⟩
   · have hin : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
       simp only [not_or, Nat.not_lt] at hout; exact hout
-    obtain ⟨i1, i2, i3, i4, i5, i6, i7, i8, i9, i10, i11, i12, i13, i14, i15, i16, i17, i18, i19, i20,
-      -, -, i23, i24, -, -, -, -, -, -, i31, -, -, -, -, -, i37, -, -, -, -, -, -, -, -, -, -, -,
-      -, -, -, -, -, -, -, -, -, i58⟩ := inside hin
+    have inRangeFacts := inside hin
+    have i1 := inRangeFacts.cold_mask_sound
+    have i2 := inRangeFacts.deferred_mask
+    have i3 := inRangeFacts.congestion_wf
+    have i4 := inRangeFacts.rtt_bounded
+    have i5 := inRangeFacts.rtt_config_kept
+    have i6 := inRangeFacts.send_ring
+    have i7 := inRangeFacts.send_storage_length
+    have i8 := inRangeFacts.sacked_runs
+    have i9 := inRangeFacts.sack_storage_length
+    have i10 := inRangeFacts.iss_kept
+    have i11 := inRangeFacts.una_after
+    have i12 := inRangeFacts.max_kept
+    have i13 := inRangeFacts.next_after
+    have i14 := inRangeFacts.max_window_after
+    have i15 := inRangeFacts.recv_kept
+    have i16 := inRangeFacts.clock_kept
+    have i17 := inRangeFacts.ends_kept
+    have i18 := inRangeFacts.agreed_kept
+    have i19 := inRangeFacts.tx_base_sum_kept
+    have i20 := inRangeFacts.tx_max_len_kept
+    have i23 := inRangeFacts.ts_recent_kept
+    have i24 := inRangeFacts.last_ack_sent_kept
+    have i31 := inRangeFacts.reset_kept
+    have i37 := inRangeFacts.generation_kept
+    have i58 := inRangeFacts.fin_transition
     have hfinal : step = .Go ∧
         (c'.incarnation.state = c.incarnation.state ∨
           (c.incarnation.state = .FinWait1 ∧ c'.incarnation.state = .FinWait2)) ∧

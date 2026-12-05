@@ -195,9 +195,10 @@ theorem close_go_urgent_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, a_una, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, a_urg, -, -, -, -, -, -, -, -,
-    a_fa⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have a_una := inRangeFacts.una_after
+  have a_urg := inRangeFacts.urgent_send_kept
+  have a_fa := inRangeFacts.fin_transition
   obtain ⟨step3, c3, r, hrun3, -, -, -, -, -, -, -, -, -, -, r_non, -, -, -, r_adv, r_fa⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_stage_detail_spec _ _ _ _ lwB lwE c sg sack
       sack_len ack hlift hrange env.state env.cold env.send_buf env.sacked env.iss_lo

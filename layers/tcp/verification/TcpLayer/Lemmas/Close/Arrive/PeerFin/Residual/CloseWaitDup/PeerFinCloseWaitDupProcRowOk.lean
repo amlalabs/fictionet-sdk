@@ -573,7 +573,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         env.cong env.rtt_valid env.rtt_bounded hfl
     rw [hgo] at hstep'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
     rw [hlift] at hlift'; obtain rfl := TcpLayerArrive.ok_inj hlift'
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, huna2, -⟩ := hin2' hrange
+    have huna2 := (hin2' hrange).una_after
     rw [htk.send, huna2]; simp [hadv]
   -- `retrans_sync`: on an ACK of new data as on ESTABLISHED (`advancing_ack_retrans_sync` from
   -- the ACK stage's restarted stall); on an ACK of nothing new the shared same-ACK walk

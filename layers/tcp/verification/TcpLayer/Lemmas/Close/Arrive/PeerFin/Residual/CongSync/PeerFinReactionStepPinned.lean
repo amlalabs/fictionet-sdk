@@ -454,7 +454,10 @@ theorem peerFin_est_bare_adv_reaction_step
   subst sameStep sameRow
   rw [hlift] at liftAck
   obtain rfl := TcpLayerArrive.ok_inj liftAck
-  obtain ⟨-, -, -, -, -, -, -, -, -, iss2, una2, max2, -⟩ := inside ⟨by omega, hle⟩
+  have inRangeFacts := inside ⟨by omega, hle⟩
+  have iss2 := inRangeFacts.iss_kept
+  have una2 := inRangeFacts.una_after
+  have max2 := inRangeFacts.max_kept
   have una2' : c2.send.una = ack := by rw [una2]; simp [hadv]
   have hua : c'.send.una = ack := by rw [htkS, una2']
   have hc'im : c'.send.iss.val < c'.send.max.val := by

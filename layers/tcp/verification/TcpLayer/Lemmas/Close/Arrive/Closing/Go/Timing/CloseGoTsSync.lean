@@ -191,7 +191,7 @@ theorem close_go_ecn_hold_clock (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
   have hntw : c.state ≠ .TimeWait := by
     rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hnow2 : c2.now = c.now := by
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, a_now, -⟩ := hin2 hrange
+    have a_now := (hin2 hrange).clock_kept
     exact a_now
   exact TcpLayerTopDataGeneralGo.ack_hold_source_at_host hsource hprior hft hntw hrto hrto' hclk
     hnow (by rw [k_now, hnow2]; exact hnow)
@@ -383,9 +383,15 @@ theorem close_go_ts_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, h2now, -, h2agr, -, -, -, -, h2rec,
-    h2las, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2rc, -, -, -, -, -, -, -, -, -,
-    h2tsat, h2tsb, -⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have h2recv := inRangeFacts.recv_kept
+  have h2now := inRangeFacts.clock_kept
+  have h2agr := inRangeFacts.agreed_kept
+  have h2rec := inRangeFacts.ts_recent_kept
+  have h2las := inRangeFacts.last_ack_sent_kept
+  have h2rc := inRangeFacts.recv_cold_kept
+  have h2tsat := inRangeFacts.ts_bytes_at_kept
+  have h2tsb := inRangeFacts.ts_bytes_kept
   -- `heard` keeps them.
   obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec iR iM eR eM c2 c2.now
   rw [hc3] at hc3'

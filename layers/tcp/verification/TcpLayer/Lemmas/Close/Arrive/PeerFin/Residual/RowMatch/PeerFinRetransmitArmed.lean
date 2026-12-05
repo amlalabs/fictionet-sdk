@@ -134,9 +134,11 @@ theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
   rw [hgo] at hstep'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hn; cases (hout (by omega)).1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, a_una, a_max, -, -, -, a_now, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    hfa⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have a_una := inRangeFacts.una_after
+  have a_max := inRangeFacts.max_kept
+  have a_now := inRangeFacts.clock_kept
+  have hfa := inRangeFacts.fin_transition
   have hst2 := (open_data_ack_go_fields hst (slotWf_of_rowsInv hRows hslot)
     (hRows.cold_mask_sound _ _ hslot) hlift' hrange hgo).state_after
   have hc2_ne : c2.state ≠ .Closed ∧ c2.state ≠ .TimeWait := by

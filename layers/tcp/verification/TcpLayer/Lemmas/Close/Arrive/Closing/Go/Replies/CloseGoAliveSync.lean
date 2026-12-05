@@ -184,9 +184,11 @@ theorem close_go_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, a_now, -, -, -, -, -, a_idle, -, -, -, -,
-    -, -, a_pu, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, a_fa⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have a_now := inRangeFacts.clock_kept
+  have a_idle := inRangeFacts.idle_kept
+  have a_pu := inRangeFacts.probes_unanswered_kept
+  have a_fa := inRangeFacts.fin_transition
   have a_owed : c2.ack_owed = c.ack_owed := by
     obtain ⟨hF, hT⟩ := a_fa
     cases hfa : (match c.send.fin with

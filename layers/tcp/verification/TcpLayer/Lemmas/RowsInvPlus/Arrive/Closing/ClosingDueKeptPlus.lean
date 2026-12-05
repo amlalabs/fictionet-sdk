@@ -751,9 +751,8 @@ theorem closing_due_kept_plus
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective hgo')
       rw [hlift] at hlift'
       obtain rfl := Result.ok_injective hlift'
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, afterFin⟩ := inside ⟨hlo, hhi⟩
+      have inRangeFacts := inside ⟨hlo, hhi⟩
+      have afterFin := inRangeFacts.fin_transition
       by_cases finished : (match cT0.send.fin with
         | .Sent at' => decide ((if cT0.send.una.val < ack.val then ack.val else cT0.send.una.val) > at'.val)
         | _ => false) = true

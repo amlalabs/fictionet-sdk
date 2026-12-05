@@ -530,11 +530,10 @@ theorem close_tail_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  have h2mask : ColdMaskSound c2 := (hin2 hrange).1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, hfa⟩ := hin2 hrange
+  have h2mask : ColdMaskSound c2 := (hin2 hrange).cold_mask_sound
+  have inRangeFacts := hin2 hrange
+  have hrecv2 := inRangeFacts.recv_kept
+  have hfa := inRangeFacts.fin_transition
   have hst2 : c2.state = .Closing ∨ c2.state = .LastAck ∨ c2.state = .TimeWait := by
     refine bool_cases (b := match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)

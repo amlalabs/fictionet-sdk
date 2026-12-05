@@ -498,7 +498,8 @@ theorem adv_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
   rw [hlift] at liftAck
   have hack' : ack = ack' := TcpLayerArrive.ok_inj liftAck
   subst hack'
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, alg3, -⟩ := inside ⟨by omega, hle⟩
+  have inRangeFacts := inside ⟨by omega, hle⟩
+  have alg3 := inRangeFacts.algorithm_kept
   have halg2 : c2.settings.algorithm = c.settings.algorithm := by rw [sameRow]; exact alg3
   -- the row the SACK entry ran on: its values are the burst's congestion record
   obtain ⟨-, hmss2, -, -, -, hcov, hackmax, -, -, hFast, hOpen, -, xr, xuna, xmax, -, xmss, sec,

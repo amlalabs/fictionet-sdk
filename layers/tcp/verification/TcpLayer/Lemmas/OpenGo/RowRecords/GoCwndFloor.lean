@@ -247,7 +247,9 @@ theorem go_fw1SynCong
     have hoor : ack.val < c.send.una.val - c.send.max_window.val ∨ c.send.max.val < ack.val := by
       omega
     exact absurd (hout' hoor).1 (by intro h; cases h)
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, hunaEq, -, hnextEq, -⟩ := hin hrange
+  have inRangeFacts := hin hrange
+  have hunaEq := inRangeFacts.una_after
+  have hnextEq := inRangeFacts.next_after
   have hnadv : ¬ c.send.una.val < ack.val := by
     intro hlt
     simp only [hlt, ↓reduceIte] at hunaEq

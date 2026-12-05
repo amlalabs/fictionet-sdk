@@ -151,7 +151,12 @@ theorem nonAdv_rto_last_karn_urgent_unest {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
   rw [hlift] at hlift'; obtain rfl := TcpLayerArrive.ok_inj hlift'
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hn; cases (hout (by omega)).1
-  obtain ⟨-, -, -, -, -, -, -, -, -, hiss2, huna2, hmax2, -, -, -, -, -, hagr2, -, -, -, hidle2, -⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have hiss2 := inRangeFacts.iss_kept
+  have huna2 := inRangeFacts.una_after
+  have hmax2 := inRangeFacts.max_kept
+  have hagr2 := inRangeFacts.agreed_kept
+  have hidle2 := inRangeFacts.idle_kept
   have hnonadv_c2 := peerFin_nonAdv_c2_kept (mem := mem) (laws := laws) hst env hseg hfin hgo hlift hnadv
   have hrtt' : c'.rtt = c.rtt := by rw [htk.rtt]; exact hnonadv_c2.1
   have hurgs' : c'.send_cold.urgent = c.send_cold.urgent ∧

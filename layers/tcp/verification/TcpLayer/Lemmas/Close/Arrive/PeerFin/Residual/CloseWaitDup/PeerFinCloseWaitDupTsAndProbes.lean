@@ -203,8 +203,9 @@ theorem peerFin_closeWait_dup_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
   rw [hgo] at hst'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hst')
   have hr : c.send.una.val - c.send.max_window.val ≤ ack'.val ∧ ack'.val ≤ c.send.max.val := by
     by_contra hn; cases (hout' (by omega)).1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hidle2, -, -, -, -, -, -,
-    hpr2, -⟩ := hin2' hr
+  have inRangeFacts := hin2' hr
+  have hidle2 := inRangeFacts.idle_kept
+  have hpr2 := inRangeFacts.probes_unanswered_kept
   have hkeep_text : ∀ c5 c6 : conn.Conn Bf Rn,
       c5.state = c2.state → c5.recv = c.recv →
       arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst

@@ -528,9 +528,8 @@ theorem ack_fin : c2.send.fin = c.send.fin := by
     by_contra hn
     have h1 := (hout' (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, a_fa⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have a_fa := inRangeFacts.fin_transition
   obtain ⟨hF, hT⟩ := a_fa
   cases hfa : (match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)

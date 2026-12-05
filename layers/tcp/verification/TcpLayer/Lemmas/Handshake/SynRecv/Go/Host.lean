@@ -179,10 +179,16 @@ theorem synRecv_ack_go {M B E Rw Ow : Type}
     TcpLayerTopHandshakeSynRecvProcGo.accept_ack_synAcked_go (mem := mem) c state wf sg sack
       sack_len w mw wl1 ack cm advancing ackMax mask run'
   subst goStep
-  obtain ⟨sound2, deferred2, -, -, -, -, -, -, -, -, -, -, -, -, recv2, now2, ends2,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, gen2,
-    -, -, -, cold2, -, -, -, -, -, -, advice2,
-    -, -, -, -, -, -, -, -, -, afterAck⟩ := core
+  have inRangeFacts := core
+  have sound2 := inRangeFacts.cold_mask_sound
+  have deferred2 := inRangeFacts.deferred_mask
+  have recv2 := inRangeFacts.recv_kept
+  have now2 := inRangeFacts.clock_kept
+  have ends2 := inRangeFacts.ends_kept
+  have gen2 := inRangeFacts.generation_kept
+  have cold2 := inRangeFacts.recv_cold_kept
+  have advice2 := inRangeFacts.negative_advice_kept
+  have afterAck := inRangeFacts.fin_transition
   dsimp only at afterAck
   have state2 : next'.state = .Established ∨ next'.state = .FinWait1 ∨
       next'.state = .FinWait2 := by

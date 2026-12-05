@@ -264,8 +264,10 @@ theorem ack_stage_established_timer
   rw [lifted] at ackLift
   obtain rfl := TcpLayerArrive.ok_inj ackLift
   have range : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by omega
-  obtain ⟨afterSound, _, _, _, _, _, _, _, _, _, _, _, _, _, afterRecv,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, transitions⟩ := inside range
+  have inRangeFacts := inside range
+  have afterSound := inRangeFacts.cold_mask_sound
+  have afterRecv := inRangeFacts.recv_kept
+  have transitions := inRangeFacts.fin_transition
   have afterState : afterAck.state = .Established := by
     let done : Bool := match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)

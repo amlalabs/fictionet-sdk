@@ -178,10 +178,14 @@ theorem close_go_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, hdef2, -, -, -, -, -, -, -, -, -, -, -, -, hrecv2, hnow2, hends2, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hgen2,
-    -, -, -, -, -, -, -, -,
-    -, -, hadv2, -, -, -, -, -, -, -, -, -, hfa⟩ := hin hrange
+  have inRangeFacts := hin hrange
+  have hdef2 := inRangeFacts.deferred_mask
+  have hrecv2 := inRangeFacts.recv_kept
+  have hnow2 := inRangeFacts.clock_kept
+  have hends2 := inRangeFacts.ends_kept
+  have hgen2 := inRangeFacts.generation_kept
+  have hadv2 := inRangeFacts.negative_advice_kept
+  have hfa := inRangeFacts.fin_transition
   -- The ACK check keeps the state, or takes CLOSING to TIME-WAIT; it keeps the reports.
   have hfa' : (c2.state = .CloseWait ∨ c2.state = .Closing ∨ c2.state = .LastAck ∨
       c2.state = .TimeWait) ∧ c2.reports = c.reports := by
@@ -267,7 +271,9 @@ theorem close_go_una_agreed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, a_una, -, -, -, -, -, -, a_agreed, -⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have a_una := inRangeFacts.una_after
+  have a_agreed := inRangeFacts.agreed_kept
   refine ⟨ack, hlift, ?_, t_agr.trans a_agreed⟩
   rw [show c'.send.una = c2.send.una from congrArg (·.una) t_send]
   exact a_una

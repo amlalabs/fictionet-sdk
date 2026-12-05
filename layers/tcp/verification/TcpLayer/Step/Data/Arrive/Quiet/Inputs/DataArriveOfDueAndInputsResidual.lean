@@ -343,10 +343,10 @@ theorem est_adv_reno_reaction_ok {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
       hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest)
       hrfin (Or.inl hnoKept) hfin hverd hbytes
   have hft' : HasFourTuple c'.state := by rw [t_st]; exact ((TcpLayerTopDataGeneralGoTakesText.ack_go_move (bufLaw laws) (runsLaw laws) env (Or.inl hest) hgo).takesText (Or.inl hest)).hasFourTuple
-  have iss2 : c2.send.iss = c.send.iss := (hi0 hrng).2.2.2.2.2.2.2.2.2.1
+  have iss2 : c2.send.iss = c.send.iss := (hi0 hrng).iss_kept
   have una2 : c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una) :=
-    (hi0 hrng).2.2.2.2.2.2.2.2.2.2.1
-  have max2 : c2.send.max = c.send.max := (hi0 hrng).2.2.2.2.2.2.2.2.2.2.2.1
+    (hi0 hrng).una_after
+  have max2 : c2.send.max = c.send.max := (hi0 hrng).max_kept
   have hc'una : c'.send.una = ack := by
     rw [view.2.1, una2]; simp [hadv]
   have hc'im : c'.send.iss.val < c'.send.max.val := by
@@ -579,10 +579,10 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       env.cong env.rtt_valid env.rtt_bounded hfl
   rw [hgo] at hs0; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hs0)
   rw [hlift] at hl0; obtain rfl := TcpLayerArrive.ok_inj hl0
-  have iss2 : c2.send.iss = c.send.iss := (hi0 ⟨hlo, hhi⟩).2.2.2.2.2.2.2.2.2.1
+  have iss2 : c2.send.iss = c.send.iss := (hi0 ⟨hlo, hhi⟩).iss_kept
   have una2 : c2.send.una = ack := by
-    rw [(hi0 ⟨hlo, hhi⟩).2.2.2.2.2.2.2.2.2.2.1]; simp [hadv]
-  have max2 : c2.send.max = c.send.max := (hi0 ⟨hlo, hhi⟩).2.2.2.2.2.2.2.2.2.2.2.1
+    rw [(hi0 ⟨hlo, hhi⟩).una_after]; simp [hadv]
+  have max2 : c2.send.max = c.send.max := (hi0 ⟨hlo, hhi⟩).max_kept
   have hc'una : c'.send.una = ack := by rw [view.2.1]; exact una2
   have hc'im : c'.send.iss.val < c'.send.max.val := by
     rw [view.2.1, iss2, max2]; exact Nat.lt_of_lt_of_le hiu env.una_le_max

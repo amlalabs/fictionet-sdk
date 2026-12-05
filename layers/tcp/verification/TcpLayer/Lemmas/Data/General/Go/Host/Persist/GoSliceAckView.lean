@@ -97,9 +97,21 @@ theorem go_ack_persist_wake {B E : Type}
     by_contra wrong
     have impossible := (outside (by omega)).1
     cases impossible
-  obtain ⟨-, -, -, -, configAck, -, -, -, -, -, una, -, next, -, -, now, -, agreed, -, -, -, idle,
-    -, -, -, -, -, -, -, -, -, keepAlive, timeout, heard, keepClock, -, -, -, -, -, -, -, -, -, -, -, -, -, urgent, -,
-    -, -, -, -, -, hasAckWindow, lastAckWindow, afterFin⟩ := inside range
+  have inRangeFacts := inside range
+  have configAck := inRangeFacts.rtt_config_kept
+  have una := inRangeFacts.una_after
+  have next := inRangeFacts.next_after
+  have now := inRangeFacts.clock_kept
+  have agreed := inRangeFacts.agreed_kept
+  have idle := inRangeFacts.idle_kept
+  have keepAlive := inRangeFacts.keep_alive_ms_kept
+  have timeout := inRangeFacts.user_timeout_ms_kept
+  have heard := inRangeFacts.last_heard_kept
+  have keepClock := inRangeFacts.keep_alive_from_kept
+  have urgent := inRangeFacts.urgent_send_kept
+  have hasAckWindow := inRangeFacts.has_rx_ack_window
+  have lastAckWindow := inRangeFacts.last_rx_ack_window
+  have afterFin := inRangeFacts.fin_transition
   have notClosing : c.state ≠ .Closing := by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h
   have notLast : c.state ≠ .LastAck := by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h
   obtain ⟨timeWaitAck, farAck, wake⟩ := timeWait notClosing notLast

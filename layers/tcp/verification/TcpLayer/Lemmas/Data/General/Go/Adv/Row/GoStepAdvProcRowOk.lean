@@ -286,9 +286,18 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, -, -, -, -, -, -, -, -, a_iss, a_una, a_max, -, -, -, a_now, -, -, -, -, -, a_idle,
-    -, -, -, -, -, -, -, -, -, a_kam, a_utm, a_lh, a_kaf, -, -, -, -, -, -, -, -, -, -, -, -, -, a_urg,
-    -, -, -, -, -, -, -, -, a_fa⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have a_iss := inRangeFacts.iss_kept
+  have a_una := inRangeFacts.una_after
+  have a_max := inRangeFacts.max_kept
+  have a_now := inRangeFacts.clock_kept
+  have a_idle := inRangeFacts.idle_kept
+  have a_kam := inRangeFacts.keep_alive_ms_kept
+  have a_utm := inRangeFacts.user_timeout_ms_kept
+  have a_lh := inRangeFacts.last_heard_kept
+  have a_kaf := inRangeFacts.keep_alive_from_kept
+  have a_urg := inRangeFacts.urgent_send_kept
+  have a_fa := inRangeFacts.fin_transition
   have a_after := TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack)
     hest.takesText a_fa
   have a_kao : c2.keep_alive_owed = c.keep_alive_owed := a_after.2.2.2.2.2.2

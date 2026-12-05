@@ -172,9 +172,20 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
   subst hs1 hs2
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hn; cases (hout (by omega)).1
-  obtain ⟨hcms2, -, -, -, -, -, -, -, -, hiss2, huna2, -, hnxt2, -, -, hnow2, -, hagr2,
-    -, -, -, hidle2, -, -, -, -, -, -, hpr2, -, -, hkam2, hutm2, hlh2, hkaf2, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hfa_tot⟩ := hin2 hrange
+  have inRangeFacts := hin2 hrange
+  have hcms2 := inRangeFacts.cold_mask_sound
+  have hiss2 := inRangeFacts.iss_kept
+  have huna2 := inRangeFacts.una_after
+  have hnxt2 := inRangeFacts.next_after
+  have hnow2 := inRangeFacts.clock_kept
+  have hagr2 := inRangeFacts.agreed_kept
+  have hidle2 := inRangeFacts.idle_kept
+  have hpr2 := inRangeFacts.probes_unanswered_kept
+  have hkam2 := inRangeFacts.keep_alive_ms_kept
+  have hutm2 := inRangeFacts.user_timeout_ms_kept
+  have hlh2 := inRangeFacts.last_heard_kept
+  have hkaf2 := inRangeFacts.keep_alive_from_kept
+  have hfa_tot := inRangeFacts.fin_transition
   obtain ⟨old_tw, old_far⟩ := hNB.time_wait_only at_ c hslot hntw
   -- Handle `FinWait2` directly via `arrive_ack_with_sync_total_detail_spec` (`¬ c.send.una < ack`!).
   by_cases hfw2 : c.state = .FinWait2
@@ -635,8 +646,11 @@ theorem peerFin_closeWait_dup_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
     rw [hgo] at hst'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hst')
     have hr : c.send.una.val - c.send.max_window.val ≤ ack'.val ∧ ack'.val ≤ c.send.max.val := by
       by_contra hn; cases (hout' (by omega)).1
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hn2, -, -, -, -, -, hop2, -,
-      -, -, -, -, -, -, -, -, -, htos2, hhop2, -⟩ := hin2' hr
+    have inRangeFacts := hin2' hr
+    have hn2 := inRangeFacts.nagle_kept
+    have hop2 := inRangeFacts.opened_kept
+    have htos2 := inRangeFacts.tos_kept
+    have hhop2 := inRangeFacts.hop_limit_kept
     rw [hc'eq]
     exact ⟨by change c5.nagle = _; rw [hc5shape]; exact hn2,
       by change c5.opened = _; rw [hc5shape]; exact hop2,

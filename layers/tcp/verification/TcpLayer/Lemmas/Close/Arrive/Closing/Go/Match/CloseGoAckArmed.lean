@@ -122,7 +122,7 @@ theorem close_go_ack_armed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     by_contra hn
     have h1 := (hout (by omega)).1
     cases h1
-  obtain ⟨-, hdef2, -⟩ := hin2 hrange
+  have hdef2 := (hin2 hrange).deferred_mask
   -- The ACK stage keeps the ACK owed, and the delayed-ACK timer unless it enters TIME-WAIT.
   have c2_owed := close_ack_stage_owed lwB lwE env hm hst hrfin hseg hrst hsyn hack hverd hgo hrun
   have hdef' : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =

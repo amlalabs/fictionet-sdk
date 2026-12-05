@@ -433,9 +433,17 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
         mask sendRing board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
         (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
     obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo.symm.trans run'))
-    obtain ⟨-, -, -, -, hcfg2, -, -, -, -, hiss2, huna2, -, -, -, hrecv2, -, hends2, hagr2,
-      -, -, -, -, -, -, -, -, -, -, -, -, hreset2, -, -, -, -, -, -,
-      -, -, -, -, -, -, -, -, hr2s2, -, -, -, -, -, -, htso2, -, -, -, -, afterAck⟩ := core
+    have inRangeFacts := core
+    have hcfg2 := inRangeFacts.rtt_config_kept
+    have hiss2 := inRangeFacts.iss_kept
+    have huna2 := inRangeFacts.una_after
+    have hrecv2 := inRangeFacts.recv_kept
+    have hends2 := inRangeFacts.ends_kept
+    have hagr2 := inRangeFacts.agreed_kept
+    have hreset2 := inRangeFacts.reset_kept
+    have hr2s2 := inRangeFacts.r2_syn_ms_kept
+    have htso2 := inRangeFacts.ts_bytes_offset_kept
+    have afterAck := inRangeFacts.fin_transition
     dsimp only at afterAck
     -- `c2` is `next'`: its state, FIN and reports.
     have h2 : (c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2) ∧

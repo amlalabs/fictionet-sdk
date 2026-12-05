@@ -103,9 +103,28 @@ private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨rfl, rfl⟩ := ok_pair_inj hrun'
   rw [hlift] at hlift'
   obtain rfl := TcpLayerArrive.ok_inj hlift'
-  obtain ⟨h1, h2, -, -, h5, h6, h7, h8, h9, -, h11, -, -, -, h15, h16, -, -, -, -, -, h22, -, -,
-    -, h26, -, -, -, -, h31, h32, h33, -, -, -, h37, -, -, h40, -, -, -, h44, -, h46, -, h48,
-    -, -, -, -, -, -, -, -, -, h58⟩ := hinr hin
+  have inRangeFacts := hinr hin
+  have h1 := inRangeFacts.cold_mask_sound
+  have h2 := inRangeFacts.deferred_mask
+  have h5 := inRangeFacts.rtt_config_kept
+  have h6 := inRangeFacts.send_ring
+  have h7 := inRangeFacts.send_storage_length
+  have h8 := inRangeFacts.sacked_runs
+  have h9 := inRangeFacts.sack_storage_length
+  have h11 := inRangeFacts.una_after
+  have h15 := inRangeFacts.recv_kept
+  have h16 := inRangeFacts.clock_kept
+  have h22 := inRangeFacts.idle_kept
+  have h26 := inRangeFacts.ack_delay_kept
+  have h31 := inRangeFacts.reset_kept
+  have h32 := inRangeFacts.keep_alive_ms_kept
+  have h33 := inRangeFacts.user_timeout_ms_kept
+  have h37 := inRangeFacts.generation_kept
+  have h40 := inRangeFacts.challenge_kept
+  have h44 := inRangeFacts.settings_kept
+  have h46 := inRangeFacts.r2_syn_ms_kept
+  have h48 := inRangeFacts.negative_advice_kept
+  have h58 := inRangeFacts.fin_transition
   -- `after_ack` did not answer `Go`: our FIN is acknowledged.
   have hfa : ∃ at' : U64, c.send.fin = conn.Fin.Sent at' ∧
       at'.val < (if c.send.una.val < ack.val then ack.val else c.send.una.val) := by

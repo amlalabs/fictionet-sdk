@@ -136,7 +136,7 @@ theorem same_ack_retransmit_tail {B E : Type}
     by_contra wrong
     have impossible := (outside (by omega)).1
     cases impossible
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, una, _⟩ := inside range
+  have una := (inside range).una_after
   have notAdvancing : ¬ c.send.una.val < ack.val := by
     intro advancing
     have moved : c2.send.una = ack := by rw [una]; simp only [advancing, ↓reduceIte]

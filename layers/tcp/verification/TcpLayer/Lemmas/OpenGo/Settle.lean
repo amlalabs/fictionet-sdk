@@ -249,7 +249,7 @@ theorem open_go_una_agreed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     by_contra hn
     have bad := (outside (by omega)).1
     cases bad
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, ackUna, -⟩ := inside hrange
+  have ackUna := (inside hrange).una_after
   obtain ⟨-, ackRecv, -, ackAgreed, -, -, -, -, ackState⟩ :=
     TcpLayerTopOpenGoTail.ack_go_facts lwB lwE env go
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, -, -, -, hc3, hc4a, hc4b, hc5a, hc5b, hc6, hcl, htail⟩ :=

@@ -210,10 +210,9 @@ theorem ack_go_fin_una
   have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
     by_contra hn
     cases (hout' (by omega)).1
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, una, -⟩ := hin' hrange
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, afterFin⟩ :=
-    hin' hrange
+  have una := (hin' hrange).una_after
+  have inRangeFacts := hin' hrange
+  have afterFin := inRangeFacts.fin_transition
   obtain ⟨-, st, -, -, -, fin, -⟩ :=
     TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack) hest afterFin
   exact ⟨fin, una, st⟩

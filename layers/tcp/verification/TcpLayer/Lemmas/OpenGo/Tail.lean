@@ -186,9 +186,16 @@ theorem ack_go_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     have hoor : ack.val < c.send.una.val - c.send.max_window.val ∨ c.send.max.val < ack.val := by
       omega
     exact absurd (hout hoor).1 (by intro h; cases h)
-  obtain ⟨hcms, -, -, -, -, -, -, -, -, hiss, -, hmax, -, -, hrecv, -, -, hagreed, -, -, -, -, -,
-    -, hlast, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hrcold, -, -, -, -, -, -, -, -, hpath, -,
-    -, -, -, -, -, -, transition⟩ := hin hrange
+  have inRangeFacts := hin hrange
+  have hcms := inRangeFacts.cold_mask_sound
+  have hiss := inRangeFacts.iss_kept
+  have hmax := inRangeFacts.max_kept
+  have hrecv := inRangeFacts.recv_kept
+  have hagreed := inRangeFacts.agreed_kept
+  have hlast := inRangeFacts.last_send_kept
+  have hrcold := inRangeFacts.recv_cold_kept
+  have hpath := inRangeFacts.path_mss_kept
+  have transition := inRangeFacts.fin_transition
   refine ⟨hcms, hrecv, hrcold, hagreed, hlast, hpath, hiss, hmax, ?_⟩
   try dsimp only at transition
   cases fin : (match c.send.fin with
@@ -233,8 +240,10 @@ theorem ack_go_settings_next (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     have hoor : ack.val < c.send.una.val - c.send.max_window.val ∨ c.send.max.val < ack.val := by
       omega
     exact absurd (hout hoor).1 (by intro h; cases h)
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, huna, -, hnext, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hset, -⟩ := hin hrange
+  have inRangeFacts := hin hrange
+  have huna := inRangeFacts.una_after
+  have hnext := inRangeFacts.next_after
+  have hset := inRangeFacts.settings_kept
   refine ⟨hset, fun same => ?_⟩
   rw [hnext]
   by_cases adv : c.send.una.val < ack.val

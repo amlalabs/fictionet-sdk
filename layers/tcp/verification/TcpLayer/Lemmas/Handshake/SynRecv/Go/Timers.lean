@@ -269,7 +269,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
       · exact Or.inl e
       · exact Or.inr (Or.inl f)
     -- The frame of the ACK stage.
-    obtain ⟨step', next', run', core, -⟩ :=
+    obtain ⟨step', next', run', inRangeFacts, -⟩ :=
       TcpLayerTopCloseArriveAckSyncSpec.accept_ack_sync_retransmit_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -278,9 +278,17 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
         (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
     obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo.symm.trans run'))
     subst sameNext
-    obtain ⟨-, -, -, -, -, -, -, -, -, hiss2, huna2, -, hnxt2, -, hrecv2, hnow2, -, hagr2,
-      -, -, -, hidle2, -, -, -, -, -, -, -, -, -, hkam2, hutm2, hlh2, hkaf2, -, -,
-      -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -⟩ := core
+    have hiss2 := inRangeFacts.iss_kept
+    have huna2 := inRangeFacts.una_after
+    have hnxt2 := inRangeFacts.next_after
+    have hrecv2 := inRangeFacts.recv_kept
+    have hnow2 := inRangeFacts.clock_kept
+    have hagr2 := inRangeFacts.agreed_kept
+    have hidle2 := inRangeFacts.idle_kept
+    have hkam2 := inRangeFacts.keep_alive_ms_kept
+    have hutm2 := inRangeFacts.user_timeout_ms_kept
+    have hlh2 := inRangeFacts.last_heard_kept
+    have hkaf2 := inRangeFacts.keep_alive_from_kept
     -- The ACK stage's row `r`.
     obtain ⟨step3, c3', r, hrun3, r_st, r_now, -, -, -, -, r_kao, -, r_pers, r_tw, -, -, r_obs,
         r_held, r_adv, r_after⟩ :=

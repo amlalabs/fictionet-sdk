@@ -207,7 +207,8 @@ theorem accept_ack_synAcked_go {M B E Rw Ow : Type}
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨sameStep, -⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (run.symm.trans run'))
   subst sameStep
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterAck⟩ := core
+  have inRangeFacts := core
+  have afterAck := inRangeFacts.fin_transition
   dsimp only at afterAck
   cases done : (match opened.send.fin with
       | .Sent at' => decide ((if opened.send.una.val < ack.val then ack.val else opened.send.una.val) > at'.val)

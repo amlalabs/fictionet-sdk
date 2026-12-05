@@ -311,10 +311,17 @@ theorem advancing_ack_text_stage {B E : Type}
   rw [liftAck] at lifted
   obtain rfl := TcpLayerArrive.ok_inj lifted
   have lower := (Nat.sub_le c.send.una.val c.send.max_window.val).trans advancing.le
-  obtain ⟨mask, ackDeferred, _, _, _, _, _, _, _, _, una, _, _, _, recv, ackNow, ackEnds, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, ackGeneration, _, _, _, cold, _, _, _, _, _, _, ackAdvice,
-    _, _, _, _, _, _, _, _, _, after⟩ :=
-    inside ⟨lower, sent⟩
+  have inRangeFacts := inside ⟨lower, sent⟩
+  have mask := inRangeFacts.cold_mask_sound
+  have ackDeferred := inRangeFacts.deferred_mask
+  have una := inRangeFacts.una_after
+  have recv := inRangeFacts.recv_kept
+  have ackNow := inRangeFacts.clock_kept
+  have ackEnds := inRangeFacts.ends_kept
+  have ackGeneration := inRangeFacts.generation_kept
+  have cold := inRangeFacts.recv_cold_kept
+  have ackAdvice := inRangeFacts.negative_advice_kept
+  have after := inRangeFacts.fin_transition
   obtain ⟨state, ackReports⟩ : c2.state = .Established ∧ c2.reports = c.reports := by
     have notFinWait : c.state ≠ .FinWait1 := by rw [established]; intro h; cases h
     have notClosing : c.state ≠ .Closing := by rw [established]; intro h; cases h

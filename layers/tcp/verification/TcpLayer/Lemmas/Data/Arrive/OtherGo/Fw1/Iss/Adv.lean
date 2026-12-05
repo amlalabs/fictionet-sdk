@@ -218,10 +218,10 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hs0)
   rw [hlift] at hl0
   obtain rfl := TcpLayerArrive.ok_inj hl0
-  have iss2 : c2.send.iss = c.send.iss := (hi0 ⟨hlo, hhi⟩).2.2.2.2.2.2.2.2.2.1
+  have iss2 : c2.send.iss = c.send.iss := (hi0 ⟨hlo, hhi⟩).iss_kept
   have una2 : c2.send.una = ack := by
-    rw [(hi0 ⟨hlo, hhi⟩).2.2.2.2.2.2.2.2.2.2.1]; simp [hadv]
-  have max2 : c2.send.max = c.send.max := (hi0 ⟨hlo, hhi⟩).2.2.2.2.2.2.2.2.2.2.2.1
+    rw [(hi0 ⟨hlo, hhi⟩).una_after]; simp [hadv]
+  have max2 : c2.send.max = c.send.max := (hi0 ⟨hlo, hhi⟩).max_kept
   obtain ⟨t_rt, -, -, -, t_send, t_now, t_st, t_rtt, -, t_retrans, -, -, -, -, -, t_agr, t_cold,
     t_view, t_karn, -, -, -, -, t_has, t_last⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring

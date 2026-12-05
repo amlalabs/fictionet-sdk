@@ -192,7 +192,7 @@ theorem go_slice_ecn_tail
     have h1 := (hout (by omega)).1
     cases h1
   have h2recv : c2.recv = c.recv :=
-    TcpLayerTopCloseArriveAckSyncSpec.AckInRange.recv_eq _ _ _ _ (hin hrange)
+    (hin hrange).recv_kept
   -- `heard`.
   obtain ⟨c3', hc3', hc3eq, -⟩ :=
     TcpLayerTopDataArriveAck.alive_heard_spec iR iM eR eM c2 c2.now

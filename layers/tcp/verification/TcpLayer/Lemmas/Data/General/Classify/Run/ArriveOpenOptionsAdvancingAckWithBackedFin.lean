@@ -467,9 +467,10 @@ theorem established_advancing_ack_go
   rw [lift] at read
   obtain rfl := TcpLayerArrive.ok_inj read
   have lower := (Nat.sub_le c.send.una.val c.send.max_window.val).trans advancing.le
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, una, _, _, _, recv, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, after⟩ := inside ⟨lower, sent⟩
+  have inRangeFacts := inside ⟨lower, sent⟩
+  have una := inRangeFacts.una_after
+  have recv := inRangeFacts.recv_kept
+  have after := inRangeFacts.fin_transition
   have goAndState : step = .Go ∧ afterAck.state = c.state := by
     by_cases finished : (match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)

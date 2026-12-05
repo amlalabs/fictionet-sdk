@@ -331,8 +331,8 @@ theorem synRecv_go_path_mss_any
         mask sendRing board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
         (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
     obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo'.symm.trans run'))
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-      -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hpm, -⟩ := core
+    have inRangeFacts := core
+    have hpm := inRangeFacts.path_mss_kept
     rw [sameNext]
     exact hpm
   -- The receive tail, with or without <FIN>, keeps the send-side cold state
