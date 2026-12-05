@@ -24,4 +24,24 @@ namespace fictionet_interface_byte_stream
 structure Failure where
   code : Std.U64
 
+/-- [fictionet_interface_byte_stream::{impl core::clone::Clone for fictionet_interface_byte_stream::Failure}::clone]:
+    Source: 'interfaces/byte-stream/src/lib.rs'
+    Visibility: public -/
+def Failure.Insts.CoreCloneClone.clone (self : Failure) : Result Failure := do
+  ok self
+
+/-- Trait implementation: [fictionet_interface_byte_stream::{impl core::clone::Clone for fictionet_interface_byte_stream::Failure}]
+    Source: 'interfaces/byte-stream/src/lib.rs' -/
+@[reducible]
+def Failure.Insts.CoreCloneClone : core.clone.Clone Failure := {
+  clone := Failure.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_interface_byte_stream::{impl core::marker::Copy for fictionet_interface_byte_stream::Failure}]
+    Source: 'interfaces/byte-stream/src/lib.rs' -/
+@[reducible]
+def Failure.Insts.CoreMarkerCopy : core.marker.Copy Failure := {
+  cloneInst := Failure.Insts.CoreCloneClone
+}
+
 end fictionet_interface_byte_stream

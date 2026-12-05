@@ -1,5 +1,6 @@
 //! TCP, UDP, `DHCPv4`, and DNS sockets, as smoltcp's `socket` module has them.
 
+pub mod byte_stream;
 #[cfg(feature = "socket-dhcpv4")]
 pub mod dhcpv4;
 #[cfg(feature = "socket-dhcpv4")]

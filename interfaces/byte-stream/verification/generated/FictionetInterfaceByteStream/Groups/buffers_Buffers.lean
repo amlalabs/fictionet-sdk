@@ -32,4 +32,130 @@ structure buffers.Buffers (B : Type _) (SLOTS : Std.Usize) where
   backing : Std.Usize
   charged : Std.Usize
 
+/-- [fictionet_interface_byte_stream::buffers::{fictionet_interface_byte_stream::buffers::Buffers<B, SLOTS>}::new]:
+    Source: 'interfaces/byte-stream/src/buffers.rs'
+    Visibility: public -/
+def buffers.Buffers.new
+  {B : Type _} (SLOTS : Std.Usize) (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (capacity : Std.Usize)
+  (segment : Std.Usize) (backing : Std.Usize) :
+  Result (Option (buffers.Buffers B SLOTS))
+  := do
+  if ((SLOTS = 0#usize) || (segment = 0#usize)) || (segment > capacity)
+  then ok none
+  else
+    let q ←
+      fictionet_core.queue.Queue.new (fictionet_core.byte_stream.octets.Octets
+        B) SLOTS
+    ok (some { queue := q, capacity, segment, backing, charged := 0#usize })
+
+/-- [fictionet_interface_byte_stream::buffers::{fictionet_interface_byte_stream::buffers::Buffers<B, SLOTS>}::room]:
+    Source: 'interfaces/byte-stream/src/buffers.rs'
+    Visibility: public -/
+def buffers.Buffers.room
+  {B : Type _} {SLOTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (self : buffers.Buffers B SLOTS) :
+  Result Bool
+  := do
+  let i ← fictionet_core.queue.Queue.impl.len self.queue
+  let i1 ← self.capacity - self.segment
+  ok ((i < SLOTS) && (self.charged <= i1))
+
+/-- [fictionet_interface_byte_stream::buffers::{fictionet_interface_byte_stream::buffers::Buffers<B, SLOTS>}::len]:
+    Source: 'interfaces/byte-stream/src/buffers.rs'
+    Visibility: public -/
+def buffers.Buffers.len
+  {B : Type _} {SLOTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (self : buffers.Buffers B SLOTS) :
+  Result Std.Usize
+  := do
+  fictionet_core.queue.Queue.impl.len self.queue
+
+/-- [fictionet_interface_byte_stream::buffers::{fictionet_interface_byte_stream::buffers::Buffers<B, SLOTS>}::is_empty]:
+    Source: 'interfaces/byte-stream/src/buffers.rs'
+    Visibility: public -/
+def buffers.Buffers.is_empty
+  {B : Type _} {SLOTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (self : buffers.Buffers B SLOTS) :
+  Result Bool
+  := do
+  fictionet_core.queue.Queue.is_empty self.queue
+
+/-- [fictionet_interface_byte_stream::buffers::{fictionet_interface_byte_stream::buffers::Buffers<B, SLOTS>}::charged]:
+    Source: 'interfaces/byte-stream/src/buffers.rs'
+    Visibility: public -/
+def buffers.Buffers.impl.charged
+  {B : Type _} {SLOTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (self : buffers.Buffers B SLOTS) :
+  Result Std.Usize
+  := do
+  ok self.charged
+
+/-- [fictionet_interface_byte_stream::buffers::{fictionet_interface_byte_stream::buffers::Buffers<B, SLOTS>}::segment_limit]:
+    Source: 'interfaces/byte-stream/src/buffers.rs'
+    Visibility: public -/
+def buffers.Buffers.segment_limit
+  {B : Type _} {SLOTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (self : buffers.Buffers B SLOTS) :
+  Result Std.Usize
+  := do
+  ok self.segment
+
+/-- [fictionet_interface_byte_stream::buffers::{fictionet_interface_byte_stream::buffers::Buffers<B, SLOTS>}::push]:
+    Source: 'interfaces/byte-stream/src/buffers.rs'
+    Visibility: public -/
+def buffers.Buffers.push
+  {B : Type _} {SLOTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (self : buffers.Buffers B SLOTS)
+  (span : fictionet_core.byte_stream.octets.Octets B) :
+  Result ((core.result.Result Unit (fictionet_core.byte_stream.octets.Octets
+    B)) × (buffers.Buffers B SLOTS))
+  := do
+  let size ←
+    fictionet_core.byte_stream.octets.Octets.len coreconvertAsRefBSliceU8Inst
+      span
+  let i ←
+    fictionet_core.byte_stream.octets.Octets.backing_len
+      coreconvertAsRefBSliceU8Inst span
+  let i1 ← self.capacity - self.charged
+  if (((size = 0#usize) || (size > self.segment)) || (i > self.backing)) ||
+    (size > i1)
+  then ok (core.result.Result.Err span, self)
+  else
+    let (r, q) ← fictionet_core.queue.Queue.push self.queue span
+    match r with
+    | core.result.Result.Ok _ =>
+      let i2 ← self.charged + size
+      ok (core.result.Result.Ok (), { self with queue := q, charged := i2 })
+    | core.result.Result.Err _ => ok (r, { self with queue := q })
+
+/-- [fictionet_interface_byte_stream::buffers::{fictionet_interface_byte_stream::buffers::Buffers<B, SLOTS>}::front]:
+    Source: 'interfaces/byte-stream/src/buffers.rs'
+    Visibility: public -/
+def buffers.Buffers.front
+  {B : Type _} {SLOTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (self : buffers.Buffers B SLOTS) :
+  Result (Option (fictionet_core.byte_stream.octets.Octets B))
+  := do
+  fictionet_core.queue.Queue.front self.queue
+
+/-- [fictionet_interface_byte_stream::buffers::{fictionet_interface_byte_stream::buffers::Buffers<B, SLOTS>}::pop]:
+    Source: 'interfaces/byte-stream/src/buffers.rs'
+    Visibility: public -/
+def buffers.Buffers.pop
+  {B : Type _} {SLOTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (self : buffers.Buffers B SLOTS) :
+  Result ((Option (fictionet_core.byte_stream.octets.Octets B)) ×
+    (buffers.Buffers B SLOTS))
+  := do
+  let (o, q) ← fictionet_core.queue.Queue.pop self.queue
+  match o with
+  | none => ok (none, { self with queue := q })
+  | some span =>
+    let i ←
+      fictionet_core.byte_stream.octets.Octets.len coreconvertAsRefBSliceU8Inst
+        span
+    let i1 ← self.charged - i
+    ok (o, { self with queue := q, charged := i1 })
+
 end fictionet_interface_byte_stream

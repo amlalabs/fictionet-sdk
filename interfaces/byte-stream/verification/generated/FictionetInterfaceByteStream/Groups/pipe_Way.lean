@@ -27,4 +27,56 @@ structure pipe.Way (B : Type _) (N : Std.Usize) where
   ended : Bool
   finished : Bool
 
+/-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Way<B, N>}::new]:
+    Source: 'interfaces/byte-stream/src/pipe.rs' -/
+def pipe.Way.new
+  {B : Type _} (N : Std.Usize) (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (capacity : Std.Usize)
+  (segment : Std.Usize) (backing : Std.Usize) :
+  Result (Option (pipe.Way B N))
+  := do
+  let o ←
+    buffers.Buffers.new N coreconvertAsRefBSliceU8Inst capacity segment backing
+  match o with
+  | none => ok none
+  | some writes =>
+    ok (some { writes, sealed := false, ended := false, finished := false })
+
+/-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Way<B, N>}::clear]: loop body 0:
+    Source: 'interfaces/byte-stream/src/pipe.rs' -/
+@[rust_loop_body]
+def pipe.Way.clear_loop.body
+  {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (self : pipe.Way B N) :
+  Result (ControlFlow (pipe.Way B N) ((buffers.Buffers B N) × Bool × Bool ×
+    Bool))
+  := do
+  let (o, b) ← buffers.Buffers.pop coreconvertAsRefBSliceU8Inst self.writes
+  let b1 := core.option.Option.is_some o
+  if b1
+  then ok (cont { self with writes := b })
+  else ok (done (b, self.sealed, self.ended, self.finished))
+
+/-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Way<B, N>}::clear]: loop 0:
+    Source: 'interfaces/byte-stream/src/pipe.rs' -/
+@[rust_loop]
+def pipe.Way.clear_loop
+  {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (self : pipe.Way B N) :
+  Result ((buffers.Buffers B N) × Bool × Bool × Bool)
+  := do
+  loop
+    (fun self1 => pipe.Way.clear_loop.body coreconvertAsRefBSliceU8Inst self1)
+    self
+
+/-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Way<B, N>}::clear]:
+    Source: 'interfaces/byte-stream/src/pipe.rs' -/
+def pipe.Way.clear
+  {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (self : pipe.Way B N) :
+  Result (pipe.Way B N)
+  := do
+  let (b, b1, b2, b3) ← pipe.Way.clear_loop coreconvertAsRefBSliceU8Inst self
+  ok { writes := b, sealed := b1, ended := b2, finished := b3 }
+
 end fictionet_interface_byte_stream

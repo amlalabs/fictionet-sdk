@@ -30,4 +30,25 @@ inductive pipe.Give where
 | Data : pipe.Give
 | End : pipe.Give
 
+/-- [fictionet_interface_byte_stream::pipe::{impl core::clone::Clone for fictionet_interface_byte_stream::pipe::Give}::clone]:
+    Source: 'interfaces/byte-stream/src/pipe.rs'
+    Visibility: public -/
+def pipe.Give.Insts.CoreCloneClone.clone
+  (self : pipe.Give) : Result pipe.Give := do
+  ok self
+
+/-- Trait implementation: [fictionet_interface_byte_stream::pipe::{impl core::clone::Clone for fictionet_interface_byte_stream::pipe::Give}]
+    Source: 'interfaces/byte-stream/src/pipe.rs' -/
+@[reducible]
+def pipe.Give.Insts.CoreCloneClone : core.clone.Clone pipe.Give := {
+  clone := pipe.Give.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_interface_byte_stream::pipe::{impl core::marker::Copy for fictionet_interface_byte_stream::pipe::Give}]
+    Source: 'interfaces/byte-stream/src/pipe.rs' -/
+@[reducible]
+def pipe.Give.Insts.CoreMarkerCopy : core.marker.Copy pipe.Give := {
+  cloneInst := pipe.Give.Insts.CoreCloneClone
+}
+
 end fictionet_interface_byte_stream

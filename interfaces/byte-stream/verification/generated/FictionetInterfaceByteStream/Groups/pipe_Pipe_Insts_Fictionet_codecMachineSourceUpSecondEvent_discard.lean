@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetInterfaceByteStream.Groups.pipe_Pipe
-public import FictionetInterfaceByteStream.Groups.pipe_Pipe_give
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

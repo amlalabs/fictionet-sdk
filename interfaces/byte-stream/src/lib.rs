@@ -18,13 +18,15 @@
 //! every layer moves.
 //!
 //! [`pipe`] is a provider of this interface on both ends: a bounded duplex
-//! pipe, proved in `verification` against `ByteStream`.
+//! pipe, proved in `verification` against `ByteStream`. [`socket`] adapts one
+//! TCP socket facade to the same interface.
 
 #[cfg(test)]
 extern crate alloc;
 
 mod buffers;
 pub mod pipe;
+pub mod socket;
 
 pub use buffers::Buffers;
 pub use fictionet_core::byte_stream::octets::{Octets, SHORT, Short};

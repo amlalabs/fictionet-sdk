@@ -2,12 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
-public import FictionetInterfaceByteStream.Groups.buffers_Buffers_front
+public import FictionetInterfaceByteStream.Groups.buffers_Buffers
 public import FictionetInterfaceByteStream.Groups.ReceiveEnd
 public import FictionetInterfaceByteStream.Groups.Event
 public import FictionetInterfaceByteStream.Groups.pipe_Give
 public import FictionetInterfaceByteStream.Groups.pipe_Ends
-public import FictionetInterfaceByteStream.Groups.pipe_Ends_choose
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

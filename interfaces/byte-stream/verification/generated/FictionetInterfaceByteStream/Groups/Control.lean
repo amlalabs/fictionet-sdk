@@ -27,4 +27,24 @@ inductive Control where
 | Close : Control
 | Abort : Control
 
+/-- [fictionet_interface_byte_stream::{impl core::clone::Clone for fictionet_interface_byte_stream::Control}::clone]:
+    Source: 'interfaces/byte-stream/src/lib.rs'
+    Visibility: public -/
+def Control.Insts.CoreCloneClone.clone (self : Control) : Result Control := do
+  ok self
+
+/-- Trait implementation: [fictionet_interface_byte_stream::{impl core::clone::Clone for fictionet_interface_byte_stream::Control}]
+    Source: 'interfaces/byte-stream/src/lib.rs' -/
+@[reducible]
+def Control.Insts.CoreCloneClone : core.clone.Clone Control := {
+  clone := Control.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_interface_byte_stream::{impl core::marker::Copy for fictionet_interface_byte_stream::Control}]
+    Source: 'interfaces/byte-stream/src/lib.rs' -/
+@[reducible]
+def Control.Insts.CoreMarkerCopy : core.marker.Copy Control := {
+  cloneInst := Control.Insts.CoreCloneClone
+}
+
 end fictionet_interface_byte_stream
