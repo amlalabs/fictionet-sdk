@@ -786,6 +786,7 @@ input_file protoJsonAcceptancePins where
   srcDir := "protocols/keys/verification"
   roots := #[`KeysProofs]
   globs := #[.submodules `KeysProofs]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoKeysAcceptancePins where

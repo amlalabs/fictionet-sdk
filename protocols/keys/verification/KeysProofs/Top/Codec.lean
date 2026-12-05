@@ -1,7 +1,8 @@
 import Asn1Proofs.Lemmas.Codec
-import FictionetProtoKeys.Groups.keys_Kind_tag
+import KeysProofs.Effect.Constants
 
 open Aeneas Aeneas.Std Result fictionet_proto_asn1 fictionet_proto_keys
+open KeysProofs.Effect
 
 namespace KeysCodec
 
@@ -28,7 +29,7 @@ private def wireTag (id : Asn1Spec.Tag × Bool) : asn1.Tag :=
     | .application => asn1.Class.Application
     | .contextSpecific => asn1.Class.ContextSpecific
     | .private => asn1.Class.Private
-  ⟨cls, id.2, ⟨BitVec.ofNat 32 id.1.number⟩⟩
+  asn1.Tag.mk cls id.2 ⟨BitVec.ofNat 32 id.1.number⟩
 
 /-- The translated key parser requests the ASN.1 identifier of every
 schema field. Open values do not impose an identifier. -/
@@ -36,10 +37,8 @@ theorem identifier_spec (kind : keys.Kind) :
     ∃ t, keys.Kind.tag kind = ok t ∧
       t.map (fun t => (Asn1Codec.tag t, t.constructed)) = identifier kind := by
   refine ⟨(identifier kind).map wireTag, ?_, ?_⟩
-  · cases kind <;>
-      simp only [keys.Kind.tag, asn1.Tag.SEQUENCE, asn1.Tag.SET, asn1.Tag.INTEGER,
-        asn1.Tag.OCTET_STRING, asn1.Tag.OID, asn1.Tag.NULL, asn1.Tag.BIT_STRING,
-        asn1.Tag.context, asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok] <;> rfl
+  · rw [kind_tag_effect]
+    cases kind <;> rfl
   · cases kind <;> rfl
 
 /-- All explicitly typed key fields use short identifiers. The translated
@@ -48,7 +47,7 @@ required identifier for every such field. -/
 theorem identifier_round_trip {kind : keys.Kind} {t : asn1.Tag}
     (h : keys.Kind.tag kind = ok (some t)) (length : fictionet_codec.ber.Extent)
     (rest : Asn1Spec.Bytes) :
-    ∃ b : U8, asn1.Header.first_octet ⟨t, length⟩ = ok b ∧
+    ∃ b : U8, asn1.Header.first_octet (asn1.Header.mk t length) = ok b ∧
       Asn1Spec.readIdentifier (UInt8.ofNat b.val :: rest) =
         .ok (Asn1Codec.tag t, t.constructed, rest) ∧
       identifier kind = some (Asn1Codec.tag t, t.constructed) := by
@@ -64,7 +63,7 @@ theorem identifier_round_trip {kind : keys.Kind} {t : asn1.Tag}
          change t.number.val = _ at hn
          simp only [Asn1Spec.Tag.univ] at hn
          omega)
-  obtain ⟨b, hb, hr⟩ := Asn1Codec.short_identifier_round_trip ⟨t, length⟩ hshort rest
+  obtain ⟨b, hb, hr⟩ := Asn1Codec.short_identifier_round_trip (asn1.Header.mk t length) hshort rest
   exact ⟨b, hb, hr, hid.symm⟩
 
 end KeysCodec

@@ -1,5 +1,4 @@
-import Library
-import FictionetProtoKeys
+import KeysProofs.Effect.Frame
 import Keys.Spec.ProtoSpec
 import Asn1.Facts.ProtoSpec
 import Keys.Facts.Core
@@ -17,6 +16,7 @@ decide against `rfc/keys` (`Keys`) and `rfc/asn1` (`Asn1Spec`).
 -/
 
 open Aeneas Aeneas.Std Result fictionet_proto_keys
+open KeysProofs.Effect
 
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
@@ -25,104 +25,7 @@ set_option linter.deprecated false
 
 namespace KeysChecks
 
-deriving instance DecidableEq for keys.Kind
-
 /-! ## Reading contents octets -/
-
-/-- The big-endian value of an identifier's contents as the parser keeps
-it: `none` once it no longer fits in 128 bits. -/
-def accNat (o : Option Nat) (b : Nat) : Option Nat :=
-  match o with
-  | none => none
-  | some v => if v * 256 + b < 2 ^ 128 then some (v * 256 + b) else none
-
-/-- `accNat` over a list of octets, from zero. -/
-def accList (c : List U8) : Option Nat := c.foldl (fun o b => accNat o b.val) (some 0)
-
-theorem oid_step_spec (o : Option U128) (b : U8) :
-    ∃ o', keys.oid_step o b = ok o' ∧ o'.map (·.val) = accNat (o.map (·.val)) b.val := by
-  cases o with
-  | none => exact ⟨none, by simp [keys.oid_step], by simp [accNat]⟩
-  | some v =>
-    have hmax : U128.max = 2 ^ 128 - 1 := by simp [U128.max_eq]
-    have hb : b.val < 256 := b.bv.isLt
-    have hcast : (UScalar.cast .U128 b).val = b.val := by
-      simp [UScalar.cast_val_eq, UScalarTy.numBits]
-      omega
-    have hmul := U128.checked_mul_bv_spec v 256#u128
-    cases hm : U128.checked_mul v 256#u128 with
-    | none =>
-      rw [hm] at hmul
-      simp at hmul
-      refine ⟨none, by simp [keys.oid_step, lift, hm], ?_⟩
-      simp only [Option.map, accNat]
-      split
-      · rename_i h
-        exact absurd h (by omega)
-      · rfl
-    | some s =>
-      rw [hm] at hmul
-      have hs : s.val = v.val * 256 := by simpa using hmul.2.1
-      have hadd := U128.checked_add_bv_spec s (UScalar.cast .U128 b)
-      cases ha : U128.checked_add s (UScalar.cast .U128 b) with
-      | none =>
-        rw [ha] at hadd
-        simp at hadd
-        refine ⟨none, by simp [keys.oid_step, lift, hm, ha], ?_⟩
-        simp only [Option.map, accNat]
-        split
-        · rename_i h
-          exact absurd h (by omega)
-        · rfl
-      | some w =>
-        rw [ha] at hadd
-        have hw : w.val = s.val + (UScalar.cast .U128 b).val := by simpa using hadd.2.1
-        refine ⟨some w, by simp [keys.oid_step, lift, hm, ha], ?_⟩
-        simp only [Option.map, accNat]
-        split
-        · simp only [Option.some.injEq]
-          omega
-        · rename_i h
-          exact absurd (by omega) h
-
-theorem kind_eq_integer (a : keys.Kind) :
-    keys.Kind.Insts.CoreCmpPartialEqKind.eq a .Integer = ok (decide (a = .Integer)) := by
-  cases a <;> simp [keys.Kind.Insts.CoreCmpPartialEqKind.eq, keys.Kind.read_discriminant]
-
-theorem kind_eq_oid (a : keys.Kind) :
-    keys.Kind.Insts.CoreCmpPartialEqKind.eq a .Oid = ok (decide (a = .Oid)) := by
-  cases a <;> simp [keys.Kind.Insts.CoreCmpPartialEqKind.eq, keys.Kind.read_discriminant]
-
-/-- One contents octet. -/
-theorem advance_byte_spec (f : keys.Frame) (b : U8) (h : f.length.val < Usize.max) :
-    ∃ n : Usize, ∃ o : Option U128, n.val = f.length.val + 1 ∧
-      o.map (·.val) = (if f.kind = .Oid then accNat (f.oid.map (·.val)) b.val
-        else f.oid.map (·.val)) ∧
-      keys.Frame.advance_byte f b = ok (.Ok (),
-        { f with first := if f.length = 0#usize then b else f.first,
-                 second := if f.length = 1#usize then b else f.second,
-                 nonzero := if f.kind = .Integer then (f.nonzero || b != 0#u8) else f.nonzero,
-                 length := n, oid := o }) := by
-  have hadd := Usize.checked_add_bv_spec f.length 1#usize
-  obtain ⟨n, hn, hv⟩ : ∃ n : Usize, Usize.checked_add f.length 1#usize = some n ∧
-      n.val = f.length.val + 1 := by
-    split at hadd
-    · rename_i z hz
-      exact ⟨z, hz, by simpa using hadd.2.1⟩
-    · simp at hadd
-      omega
-  obtain ⟨o', ho', hov⟩ := oid_step_spec f.oid b
-  by_cases hk : f.kind = .Oid
-  · refine ⟨n, o', hv, by simp [hk, hov], ?_⟩
-    simp only [keys.Frame.advance_byte, kind_eq_integer, kind_eq_oid, hk, ho', lift, hn,
-      core.option.Option.ok_or, Library.result_branch_ok, bind_ok, decide_true, decide_false,
-      reduceCtorEq, ↓reduceIte]
-    split_ifs <;> simp_all
-  · refine ⟨n, f.oid, hv, by simp [hk], ?_⟩
-    simp only [keys.Frame.advance_byte, kind_eq_integer, kind_eq_oid, hk, lift, hn,
-      core.option.Option.ok_or, Library.result_branch_ok, bind_ok, decide_false,
-      ↓reduceIte]
-    split_ifs <;> simp_all
 
 /-- What the parser's frame holds after reading the octets `c` of a value
 of kind `kind`, from a fresh frame. -/
@@ -150,19 +53,19 @@ def feedStep (f : keys.Frame) (b : U8) : Result keys.Frame := do
 
 theorem read_nil (kind : keys.Kind) (slot : Usize) :
     ∃ f, keys.Frame.new kind slot = ok f ∧ Read kind slot [] f := by
-  refine ⟨_, rfl, ?_⟩
-  constructor <;> first | rfl | simp [accList]
+  refine ⟨fresh kind slot, frame_new_effect kind slot, ?_⟩
+  constructor <;> first | rfl | simp [fresh, accList]
 
 theorem read_snoc {kind : keys.Kind} {slot : Usize} {pre : List U8} {f : keys.Frame}
     (h : Read kind slot pre f) (b : U8) (hl : pre.length < Usize.max) :
     ∃ f', feedStep f b = ok f' ∧ Read kind slot (pre ++ [b]) f' := by
-  obtain ⟨n, o, hn, ho, hstep⟩ := advance_byte_spec f b (by rw [h.length]; exact hl)
+  obtain ⟨ab⟩ := advance_byte_effect f b (by rw [h.length]; exact hl)
   let f' : keys.Frame :=
     { f with result := .Ok (), first := if f.length = 0#usize then b else f.first,
              second := if f.length = 1#usize then b else f.second,
              nonzero := if f.kind = .Integer then (f.nonzero || b != 0#u8) else f.nonzero,
-             length := n, oid := o }
-  refine ⟨f', by simp [feedStep, hstep, f'], ?_⟩
+             length := ab.n, oid := ab.o }
+  refine ⟨f', by simp [feedStep, ab.call, f'], ?_⟩
   have hlen := h.length
   constructor
   · exact h.kind
@@ -174,51 +77,39 @@ theorem read_snoc {kind : keys.Kind} {slot : Usize} {pre : List U8} {f : keys.Fr
   · exact h.algorithm
   · exact h.curve_len
   · exact h.key_len
-  · show n.val = (pre ++ [b]).length
-    simp [hn, hlen]
+  · show ab.n.val = (pre ++ [b]).length
+    simp [ab.lenEq, hlen]
   · show (if f.length = 0#usize then b else f.first) = (pre ++ [b]).headD 0#u8
     rw [h.first]
     by_cases hp : pre = []
-    · subst hp
-      simp at hlen
-      have : f.length = 0#usize := by
-        apply UScalar.eq_of_val_eq; simpa using hlen
+    · subst hp; simp at hlen
+      have : f.length = 0#usize := UScalar.eq_of_val_eq (by simpa using hlen)
       simp [this]
-    · have : f.length ≠ 0#usize := by
-        intro he
-        have := congrArg UScalar.val he
-        simp [hlen] at this
-        exact hp this
+    · have : f.length ≠ 0#usize := fun he => by
+        have := congrArg UScalar.val he; simp [hlen] at this; exact hp this
       obtain ⟨x, xs, rfl⟩ := List.exists_cons_of_ne_nil hp
       simp [this]
   · show (if f.length = 1#usize then b else f.second) = ((pre ++ [b]).drop 1).headD 0#u8
     rw [h.second]
     match pre, hlen with
     | [], hlen =>
-      have : f.length ≠ 1#usize := by
-        intro he; have := congrArg UScalar.val he; simp [hlen] at this
+      have : f.length ≠ 1#usize := fun he => by have := congrArg UScalar.val he; simp [hlen] at this
       simp [this]
     | [x], hlen =>
-      have : f.length = 1#usize := by
-        apply UScalar.eq_of_val_eq; simpa using hlen
+      have : f.length = 1#usize := UScalar.eq_of_val_eq (by simpa using hlen)
       simp [this]
     | x :: y :: ys, hlen =>
-      have : f.length ≠ 1#usize := by
-        intro he; have := congrArg UScalar.val he; simp [hlen] at this
+      have : f.length ≠ 1#usize := fun he => by have := congrArg UScalar.val he; simp [hlen] at this
       simp [this]
   · show (if f.kind = .Integer then (f.nonzero || b != 0#u8) else f.nonzero) =
       (decide (kind = .Integer) && (pre ++ [b]).any (· != 0#u8))
     rw [h.nonzero, h.kind]
     by_cases hk : kind = .Integer <;> simp [hk, List.any_append]
-  · show o.map (·.val) = if kind = .Oid then accList (pre ++ [b]) else some 0
-    rw [ho, h.kind]
+  · show ab.o.map (·.val) = if kind = .Oid then accList (pre ++ [b]) else some 0
+    rw [ab.oidEq, h.kind]
     by_cases hk : kind = .Oid
-    · simp only [hk, ite_true]
-      rw [h.oid]
-      simp [hk, accList, List.foldl_append]
-    · simp only [hk, ite_false]
-      rw [h.oid]
-      simp [hk]
+    · simp only [hk, ite_true]; rw [h.oid]; simp [hk, accList, List.foldl_append]
+    · simp only [hk, ite_false]; rw [h.oid]; simp [hk]
 
 theorem read_all {kind : keys.Kind} {slot : Usize} :
     ∀ (c pre : List U8) (f : keys.Frame), Read kind slot pre f →
@@ -239,50 +130,7 @@ theorem read (kind : keys.Kind) (slot : Usize) (c : List U8) (hl : c.length ≤ 
   obtain ⟨f, hf, hr⟩ := read_all c [] f0 hr0 (by simpa using hl)
   exact ⟨f, by simp [h0, hf], by simpa using hr⟩
 
-/-! ## The algorithm codes -/
-
-theorem alg_RSA : keys.alg.RSA = 1#u8 := by unfold keys.alg.RSA; rfl
-theorem alg_EC : keys.alg.EC = 2#u8 := by unfold keys.alg.EC; rfl
-theorem alg_ED25519 : keys.alg.ED25519 = 3#u8 := by unfold keys.alg.ED25519; rfl
-theorem alg_X25519 : keys.alg.X25519 = 4#u8 := by unfold keys.alg.X25519; rfl
-theorem alg_X448 : keys.alg.X448 = 5#u8 := by unfold keys.alg.X448; rfl
-theorem alg_ED448 : keys.alg.ED448 = 6#u8 := by unfold keys.alg.ED448; rfl
-
-/-- Reduce a `match` on a scalar literal: the arms whose pattern differs
-are refuted by evaluation. -/
-macro "match_lit" : tactic => `(tactic| (split <;> first
-  | rfl
-  | (rename_i h; exact absurd h (by decide))
-  | (rename_i h _; exact absurd h (by decide))
-  | (rename_i h _ _; exact absurd h (by decide))
-  | (rename_i h _ _ _; exact absurd h (by decide))
-  | simp))
-
-/-- The key length of each algorithm code: 0 for RSA and the EC algorithms. -/
-theorem curve_key_length_1 : keys.curve_key_length 1#u8 = ok 0#usize := by
-  unfold keys.curve_key_length; match_lit
-theorem curve_key_length_2 : keys.curve_key_length 2#u8 = ok 0#usize := by
-  unfold keys.curve_key_length; match_lit
-theorem curve_key_length_3 : keys.curve_key_length 3#u8 = ok 32#usize := by
-  unfold keys.curve_key_length; match_lit
-theorem curve_key_length_4 : keys.curve_key_length 4#u8 = ok 32#usize := by
-  unfold keys.curve_key_length; match_lit
-theorem curve_key_length_5 : keys.curve_key_length 5#u8 = ok 56#usize := by
-  unfold keys.curve_key_length; match_lit
-theorem curve_key_length_6 : keys.curve_key_length 6#u8 = ok 57#usize := by
-  unfold keys.curve_key_length; match_lit
-
-theorem kind_curve_key_length (k : keys.Kind) :
-    keys.Kind.curve_key_length k = ok (match k with
-      | .Ed25519PrivateKey => 32#usize | .X25519PrivateKey => 32#usize
-      | .X448PrivateKey => 56#usize | .Ed448PrivateKey => 57#usize | _ => 0#usize) := by
-  cases k <;> simp [keys.Kind.curve_key_length, curve_key_length_3, curve_key_length_4,
-    curve_key_length_5, curve_key_length_6, alg_ED25519, alg_X25519, alg_X448, alg_ED448]
-
 /-! ## RFC 8410 Section 7: the Ed25519 private key -/
-
-/-- The octet of the translation for an octet of the spec. -/
-abbrev octet (b : UInt8) : U8 := ⟨b.toBitVec⟩
 
 /-- RFC 8410 Section 7: `CurvePrivateKey ::= OCTET STRING`, which for
 Ed25519 holds the 32-octet seed. The translated parser, reading the
@@ -306,51 +154,32 @@ theorem ed25519_private_key_rfc (c : Asn1Spec.Bytes) (slot : Usize)
   refine ⟨f, hf, ?_⟩
   have hlen : f.length.val = c.length := by simpa using hr.length
   have hmust : ∀ e, Keys.CurveKeyMust .ed25519 c e ↔ e = .privateKeyLength ∧ c.length ≠ 32 := by
-    intro e
-    cases e <;> simp [Keys.CurveKeyMust, Keys.CurveAlg.keyLength]
-  have hfin : keys.Frame.finish f =
-      ok (if c.length ≠ 32 then .Err .Length else .Ok ()) := by
-    simp only [keys.Frame.finish, hr.kind, kind_curve_key_length, bind_ok]
-    by_cases hc : c.length = 32
-    · have : f.length = 32#usize := by apply UScalar.eq_of_val_eq; simpa [hc] using hlen
-      simp [this, hc]
-    · have : f.length ≠ 32#usize := by
-        intro he; have := congrArg UScalar.val he; simp [hlen] at this; exact hc this
-      simp [this, hc]
+    intro e; cases e <;> simp [Keys.CurveKeyMust, Keys.CurveAlg.keyLength]
+  have hfin := finish_curve_effect f (Or.inl hr.kind)
+  simp only [hr.kind, hlen] at hfin
   rw [hfin]
-  by_cases hc : c.length = 32
-  · simp [hc, hmust]
-  · simp [hc, hmust]
+  by_cases hc : c.length = 32 <;> simp [hc, hmust]
 
 /-! ## Identifiers -/
 
-theorem usize_max_ge' : 4294967295 ≤ Usize.max := by
-  have h := Usize.max_succ_eq_pow
-  rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] at h <;> omega
-
 /-- The big-endian value of octets from a running value `a`. -/
 def be (a : Nat) (c : List UInt8) : Nat := c.foldl (fun acc b => acc * 256 + b.toNat) a
-
-theorem octet_val (b : UInt8) : (octet b).val = b.toNat := rfl
 
 theorem be_ge (a : Nat) : ∀ c : List UInt8, a ≤ be a c
   | [] => le_refl _
   | b :: c => by
     have := be_ge (a * 256 + b.toNat) c
-    simp only [be, List.foldl] at this ⊢
-    omega
+    simp only [be, List.foldl] at this ⊢; omega
 
 theorem be_none : ∀ c : List UInt8,
     c.foldl (fun o b => accNat o (octet b).val) none = none
   | [] => rfl
-  | b :: c => by simpa [accNat] using be_none c
+  | _ :: c => by simpa [accNat] using be_none c
 
 theorem acc_be : ∀ (c : List UInt8) (a : Nat), a < 2 ^ 128 →
     c.foldl (fun o b => accNat o (octet b).val) (some a) =
       if be a c < 2 ^ 128 then some (be a c) else none
-  | [], a, h => by
-    simp only [List.foldl, be]
-    exact (if_pos h).symm
+  | [], a, h => by simp only [List.foldl, be]; exact (if_pos h).symm
   | b :: c, a, h => by
     rw [List.foldl_cons]
     have hstep : accNat (some a) (octet b).val =
@@ -358,8 +187,7 @@ theorem acc_be : ∀ (c : List UInt8) (a : Nat), a < 2 ^ 128 →
     have hbe : be a (b :: c) = be (a * 256 + b.toNat) c := rfl
     rw [hstep, hbe]
     by_cases hb : a * 256 + b.toNat < 2 ^ 128
-    · rw [if_pos hb]
-      exact acc_be c _ hb
+    · rw [if_pos hb]; exact acc_be c _ hb
     · rw [if_neg hb, be_none]
       have := be_ge (a * 256 + b.toNat) c
       rw [if_neg (by omega)]
@@ -368,8 +196,7 @@ theorem accList_be (c : List UInt8) :
     accList (c.map octet) = if Asn1Spec.bigEndian c < 2 ^ 128 then some (Asn1Spec.bigEndian c)
       else none := by
   have := acc_be c 0 (by decide)
-  simp only [accList, List.foldl_map]
-  exact this
+  simp only [accList, List.foldl_map]; exact this
 
 theorem be_lt (a : Nat) : ∀ c : List UInt8, be a c < (a + 1) * 256 ^ c.length
   | [] => by simp [be]
@@ -383,91 +210,26 @@ theorem be_lt (a : Nat) : ∀ c : List UInt8, be a c < (a + 1) * 256 ^ c.length
       _ = (a + 1) * 256 ^ (b :: c).length := by simp [pow_succ]; ring
 
 theorem be_snoc (a : Nat) (c : List UInt8) (b : UInt8) :
-    be a (c ++ [b]) = be a c * 256 + b.toNat := by
-  simp [be, List.foldl_append]
+    be a (c ++ [b]) = be a c * 256 + b.toNat := by simp [be, List.foldl_append]
 
 theorem be_inj : ∀ (c d : List UInt8), c.length = d.length → be 0 c = be 0 d → c = d := by
   intro c
   induction c using List.reverseRecOn with
   | nil =>
     intro d hl _
-    cases d with
-    | nil => rfl
-    | cons _ _ => simp at hl
+    cases d with | nil => rfl | cons _ _ => simp at hl
   | append_singleton c x ih =>
     intro d hl he
     induction d using List.reverseRecOn with
     | nil => simp at hl
     | append_singleton d y _ =>
       rw [be_snoc, be_snoc] at he
-      have hx := x.toNat_lt
-      have hy := y.toNat_lt
+      have hx := x.toNat_lt; have hy := y.toNat_lt
       have h1 : be 0 c = be 0 d := by omega
       have h2 : x.toNat = y.toNat := by omega
       have hcd := ih d (by simpa using hl) h1
       subst hcd
-      have : x = y := UInt8.toNat_inj.mp h2
-      rw [this]
-
-/-- The identifier comparison, as a loop from position `i`. -/
-theorem is_oid_loop_spec (f : keys.Frame) (e : Slice U8) :
-    ∀ (k : Nat) (acc : Option U128) (i : Usize), e.val.length - i.val = k →
-      i.val ≤ e.val.length →
-      ∃ b, keys.Frame.is_oid_loop f e acc i = ok b ∧
-        (b = true ↔ f.length.val = e.val.length ∧ ∃ v, f.oid.map (·.val) = some v ∧
-          (e.val.drop i.val).foldl (fun o b => accNat o b.val) (acc.map (·.val)) = some v) := by
-  intro k
-  induction k with
-  | zero =>
-    intro acc i hk hle
-    have hi : i.val = e.val.length := by omega
-    rw [keys.Frame.is_oid_loop]
-    have hnlt : ¬ (i < Slice.len e) := by
-      intro h; have : i.val < (Slice.len e).val := h; simp at this; omega
-    simp only [hnlt, ↓reduceIte, hi, List.drop_length, List.foldl_nil]
-    by_cases hl : f.length.val = e.val.length
-    · have hlen : ¬ (f.length != Slice.len e) = true := by
-        simp only [bne_iff_ne, ne_eq, not_not]
-        apply UScalar.eq_of_val_eq; simp [hl]
-      simp only [hlen, Bool.false_eq_true, ↓reduceIte]
-      cases ho : f.oid with
-      | none => exact ⟨false, by simp, by simp⟩
-      | some r =>
-        cases acc with
-        | none => exact ⟨false, by simp, by simp⟩
-        | some w =>
-          refine ⟨decide (r = w), by simp, ?_⟩
-          simp only [decide_eq_true_eq, Option.map_some, Option.some.injEq, hl, true_and]
-          constructor
-          · rintro rfl; exact ⟨_, rfl, rfl⟩
-          · rintro ⟨v, rfl, h⟩; exact UScalar.eq_of_val_eq h.symm
-    · have hlen : (f.length != Slice.len e) = true := by
-        simp only [bne_iff_ne, ne_eq]
-        intro he; apply hl; have := congrArg UScalar.val he; simpa using this
-      simp only [hlen, ↓reduceIte]
-      exact ⟨false, rfl, by simp [hl]⟩
-  | succ k ih =>
-    intro acc i hk hle
-    have hi : i.val < e.val.length := by omega
-    rw [keys.Frame.is_oid_loop]
-    have hlt : i < Slice.len e := by
-      have : i.val < (Slice.len e).val := by simp; omega
-      exact this
-    have hget : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8) e i =
-        ok (some e.val[i.val]) := by
-      simp [core.slice.Slice.get, core.slice.index.SliceIndexUsizeSlice,
-        Slice.getElem?_Usize_eq, hi]; rfl
-    obtain ⟨o', ho', hov⟩ := oid_step_spec acc e.val[i.val]
-    obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec
-      (Usize.add_spec (x := i) (y := 1#usize) (by have := e.property; scalar_tac))
-    have hi1v' : i1.val = i.val + 1 := by scalar_tac
-    simp only [hlt, ↓reduceIte, hget, ho', hi1, bind_ok]
-    obtain ⟨b, hb, hbv⟩ := ih o' i1 (by omega) (by omega)
-    refine ⟨b, hb, ?_⟩
-    rw [hbv]
-    have hdrop : e.val.drop i.val = e.val[i.val] :: e.val.drop i1.val := by
-      rw [hi1v']; exact List.drop_eq_getElem_cons hi
-    rw [hdrop, List.foldl_cons, hov]
+      rw [UInt8.toNat_inj.mp h2]
 
 /-- After the contents `c` of an OBJECT IDENTIFIER, the frame's comparison
 with an identifier `d` of at most 16 octets is the equality of the octets. -/
@@ -475,30 +237,21 @@ theorem is_oid_read {slot : Usize} {c : List UInt8} {f : keys.Frame}
     (hr : Read .Oid slot (c.map octet) f) (e : Slice U8) (d : List UInt8)
     (he : e.val = d.map octet) (hd : d.length ≤ 16) :
     keys.Frame.is_oid f e = ok (decide (c = d)) := by
-  obtain ⟨b, hb, hbv⟩ := is_oid_loop_spec f e _ (some 0#u128) 0#usize rfl (by simp)
-  simp only [keys.Frame.is_oid, hb]
-  congr 1
+  obtain ⟨b, hb, hbv⟩ := is_oid_effect f e
+  rw [hb]; congr 1
   have hlen : f.length.val = c.length := by simpa using hr.length
   have hoid : f.oid.map (·.val) = accList (c.map octet) := by simpa using hr.oid
-  have hacc : (e.val.drop (0#usize).val).foldl (fun o b => accNat o b.val) ((some 0#u128).map (·.val)) =
-      accList (d.map octet) := by
-    simp [accList, he]
-  rw [hacc, hoid, he, accList_be, accList_be] at hbv
+  rw [hoid, he, accList_be, accList_be] at hbv
   have hdl : Asn1Spec.bigEndian d < 2 ^ 128 := by
     have := be_lt 0 d
     have : (256 : Nat) ^ d.length ≤ 256 ^ 16 := Nat.pow_le_pow_right (by decide) hd
     have h16 : (256 : Nat) ^ 16 = 2 ^ 128 := by norm_num
-    simp only [Asn1Spec.bigEndian] at *
-    unfold be at *
-    omega
+    simp only [Asn1Spec.bigEndian] at *; unfold be at *; omega
   have hbe : ∀ x : List UInt8, Asn1Spec.bigEndian x = be 0 x := fun _ => rfl
   rw [if_pos hdl] at hbv
   by_cases hcd : c = d
-  · subst hcd
-    simp only [decide_true]
-    apply hbv.mpr
-    refine ⟨by simp [hlen], _, ?_, rfl⟩
-    rw [if_pos hdl]
+  · subst hcd; simp only [decide_true]
+    apply hbv.mpr; refine ⟨by simp [hlen], _, ?_, rfl⟩; rw [if_pos hdl]
   · simp only [hcd, decide_false]
     cases b with
     | false => rfl
@@ -509,21 +262,23 @@ theorem is_oid_read {slot : Usize} {c : List UInt8} {f : keys.Frame}
       have hv'' := Option.some.inj hv'
       split at hv
       · have := Option.some.inj hv
-        apply hcd
-        apply be_inj c d (by omega)
-        rw [← hbe, ← hbe]; omega
+        apply hcd; apply be_inj c d (by omega); rw [← hbe, ← hbe]; omega
       · simp at hv
-
-/-- The octets of a translated slice constant. -/
-abbrev octets (e : Slice U8) : List UInt8 := e.val.map (fun b => UInt8.ofNat b.val)
 
 /-! ## RFC 5480 Section 2.1.1.1: the named curves -/
 
-/-- RFC 5480 Section 2.1.1.1: secp256r1 and secp384r1 by their OBJECT
-IDENTIFIER. After the contents `c` of an identifier, read as the parser
-reads them, the translated comparison with the crate's two curve
-identifiers matches exactly the ECParameters that `Keys.curveOfParams`
-names P-256 and P-384. -/
+theorem curveOfParams_prim_tag {t : Asn1Spec.Tag} {c : List UInt8} {curve : Keys.Curve}
+    (h : Keys.curveOfParams (some (.prim t c)) = some curve) :
+    t = ⟨.universal, 6⟩ ∧ Asn1Spec.OidContent c curve.oid.arcs := by
+  cases Keys.curveOfParams_some h with
+  | intro p hp =>
+    have hpeq := hp.1
+    cases hpeq
+    cases hp.2.2 with
+    | intro cc hcc =>
+      cases hcc.1
+      exact ⟨rfl, hcc.2⟩
+
 theorem named_curve_rfc (c : Asn1Spec.Bytes) (slot : Usize) (hl : c.length ≤ Usize.max) :
     ∃ f, (do
         let f ← keys.Frame.new .Oid slot
@@ -537,54 +292,30 @@ theorem named_curve_rfc (c : Asn1Spec.Bytes) (slot : Usize) (hl : c.length ≤ U
         Keys.curveOfParams (some (.prim ⟨.universal, 6⟩ c)) = some .p384) := by
   obtain ⟨f, hf, hr⟩ := read .Oid slot (c.map octet) (by simpa using hl)
   refine ⟨f, hf, ?_, ?_⟩
-  · rw [is_oid_read hr _ [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07] (by simp only [fictionet_proto_x509.x509.oid.PRIME256V1, fictionet_proto_x509.x509.oid.SECP384R1, fictionet_proto_x509.x509.oid.RSA_ENCRYPTION, fictionet_proto_x509.x509.oid.EC_PUBLIC_KEY, fictionet_proto_x509.x509.EC_PUBLIC_KEY_BYTES, fictionet_proto_x509.x509.oid.ED25519, fictionet_proto_x509.x509.ED25519_BYTES]; decide) (by decide)]
-    have : Keys.curveOfParams (some (.prim ⟨.universal, 6⟩ c)) = some .p256 ↔
-        c = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07] := by
+  · rw [is_oid_read hr _ kP256 oid_PRIME256V1_val (by decide)]
+    have : Keys.curveOfParams (some (.prim ⟨.universal, 6⟩ c)) = some .p256 ↔ c = kP256 := by
       constructor
       · intro h
-        obtain ⟨p, hp, ho⟩ := Keys.curveOfParams_some h
-        cases hp
-        obtain ⟨-, cc, he, hc⟩ := ho
-        cases he
-        rw [Keys.oidContent_canonical hc]
-        decide +kernel
-      · rintro rfl
-        decide +kernel
+        rw [Keys.oidContent_canonical (curveOfParams_prim_tag h).2]; decide +kernel
+      · rintro rfl; decide +kernel
     simp [this]
-  · rw [is_oid_read hr _ [0x2b, 0x81, 0x04, 0x00, 0x22] (by simp only [fictionet_proto_x509.x509.oid.PRIME256V1, fictionet_proto_x509.x509.oid.SECP384R1, fictionet_proto_x509.x509.oid.RSA_ENCRYPTION, fictionet_proto_x509.x509.oid.EC_PUBLIC_KEY, fictionet_proto_x509.x509.EC_PUBLIC_KEY_BYTES, fictionet_proto_x509.x509.oid.ED25519, fictionet_proto_x509.x509.ED25519_BYTES]; decide) (by decide)]
-    have : Keys.curveOfParams (some (.prim ⟨.universal, 6⟩ c)) = some .p384 ↔
-        c = [0x2b, 0x81, 0x04, 0x00, 0x22] := by
+  · rw [is_oid_read hr _ kP384 oid_SECP384R1_val (by decide)]
+    have : Keys.curveOfParams (some (.prim ⟨.universal, 6⟩ c)) = some .p384 ↔ c = kP384 := by
       constructor
       · intro h
-        obtain ⟨p, hp, ho⟩ := Keys.curveOfParams_some h
-        cases hp
-        obtain ⟨-, cc, he, hc⟩ := ho
-        cases he
-        rw [Keys.oidContent_canonical hc]
-        decide +kernel
-      · rintro rfl
-        decide +kernel
+        rw [Keys.oidContent_canonical (curveOfParams_prim_tag h).2]; decide +kernel
+      · rintro rfl; decide +kernel
     simp [this]
 
 /-! ## RFC 8017 A.1, RFC 5480 Section 2.1.1, RFC 8410 Section 3: the algorithms -/
 
-/-- An identifier whose contents are `d` is the one whose arcs `d` encodes. -/
 theorem oid_of_content {c : List UInt8} {o : Asn1Spec.Oid}
     (ho : Asn1Spec.OidNode (.prim (Asn1Spec.Tag.univ 6) c) o) (o' : Asn1Spec.Oid)
     (hv : o'.valid) : c = o'.content ↔ o = o' := by
   constructor
-  · rintro rfl
-    exact Keys.oidNode_fun ho ⟨hv, _, rfl, Keys.oidContent_content o' hv⟩
-  · rintro rfl
-    obtain ⟨-, cc, he, hc⟩ := ho
-    cases he
-    exact Keys.oidContent_canonical hc
+  · rintro rfl; exact Keys.oidNode_fun ho ⟨hv, _, rfl, Keys.oidContent_content o' hv⟩
+  · rintro rfl; obtain ⟨-, cc, he, hc⟩ := ho; cases he; exact Keys.oidContent_canonical hc
 
-/-- RFC 8017 A.1 (rsaEncryption), RFC 5480 Section 2.1.1 (id-ecPublicKey)
-and RFC 8410 Section 3 (id-Ed25519). After the contents `c` of the
-algorithm OBJECT IDENTIFIER `o`, read as the parser reads them, the
-translated comparisons with the crate's three algorithm identifiers match
-exactly the identifiers `Keys.classify` puts in those classes. -/
 theorem algorithm_rfc (c : Asn1Spec.Bytes) (o : Asn1Spec.Oid) (slot : Usize)
     (hl : c.length ≤ Usize.max) (ho : Asn1Spec.OidNode (.prim (Asn1Spec.Tag.univ 6) c) o) :
     ∃ f, (do
@@ -600,26 +331,25 @@ theorem algorithm_rfc (c : Asn1Spec.Bytes) (o : Asn1Spec.Oid) (slot : Usize)
       (keys.Frame.is_oid f fictionet_proto_x509.x509.oid.ED25519 = ok true ↔
         Keys.classify o = .curve .ed25519) := by
   obtain ⟨f, hf, hr⟩ := read .Oid slot (c.map octet) (by simpa using hl)
-  refine ⟨f, hf, ?_, ?_, ?_⟩
-  · rw [is_oid_read hr _ [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01] (by simp only [fictionet_proto_x509.x509.oid.PRIME256V1, fictionet_proto_x509.x509.oid.SECP384R1, fictionet_proto_x509.x509.oid.RSA_ENCRYPTION, fictionet_proto_x509.x509.oid.EC_PUBLIC_KEY, fictionet_proto_x509.x509.EC_PUBLIC_KEY_BYTES, fictionet_proto_x509.x509.oid.ED25519, fictionet_proto_x509.x509.ED25519_BYTES]; decide) (by decide)]
+  exists f
+  refine ⟨hf, ?_, ?_, ?_⟩
+  · rw [is_oid_read hr _ kRsa oid_RSA_ENCRYPTION_val (by decide)]
     have hc := oid_of_content ho Keys.oidRsaEncryption (by simp [Keys.oidRsaEncryption, Asn1Spec.Oid.valid])
-    have hcontent : Keys.oidRsaEncryption.content =
-        [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01] := by decide +kernel
+    have hcontent : Keys.oidRsaEncryption.content = kRsa := by decide +kernel
     rw [hcontent] at hc
     have hcl : Keys.classify o = .rsa ↔ o = Keys.oidRsaEncryption := by
       unfold Keys.classify; split_ifs <;> simp_all
     simp [hc, hcl]
-  · rw [is_oid_read hr _ [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01] (by simp only [fictionet_proto_x509.x509.oid.PRIME256V1, fictionet_proto_x509.x509.oid.SECP384R1, fictionet_proto_x509.x509.oid.RSA_ENCRYPTION, fictionet_proto_x509.x509.oid.EC_PUBLIC_KEY, fictionet_proto_x509.x509.EC_PUBLIC_KEY_BYTES, fictionet_proto_x509.x509.oid.ED25519, fictionet_proto_x509.x509.ED25519_BYTES]; decide) (by decide)]
+  · rw [is_oid_read hr _ kEc oid_EC_PUBLIC_KEY_val (by decide)]
     have hc := oid_of_content ho Keys.oidEcPublicKey (by simp [Keys.oidEcPublicKey, Asn1Spec.Oid.valid])
-    have hcontent : Keys.oidEcPublicKey.content = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01] := by
-      decide +kernel
+    have hcontent : Keys.oidEcPublicKey.content = kEc := by decide +kernel
     rw [hcontent] at hc
     have hcl : Keys.classify o = .ec .ecPublicKey ↔ o = Keys.oidEcPublicKey := by
       unfold Keys.classify; split_ifs <;> simp_all <;> decide
     simp [hc, hcl]
-  · rw [is_oid_read hr _ [0x2b, 0x65, 0x70] (by simp only [fictionet_proto_x509.x509.oid.PRIME256V1, fictionet_proto_x509.x509.oid.SECP384R1, fictionet_proto_x509.x509.oid.RSA_ENCRYPTION, fictionet_proto_x509.x509.oid.EC_PUBLIC_KEY, fictionet_proto_x509.x509.EC_PUBLIC_KEY_BYTES, fictionet_proto_x509.x509.oid.ED25519, fictionet_proto_x509.x509.ED25519_BYTES]; decide) (by decide)]
+  · rw [is_oid_read hr _ kEd25519 oid_ED25519_val (by decide)]
     have hc := oid_of_content ho Keys.oidEd25519 (by simp [Keys.oidEd25519, Asn1Spec.Oid.valid])
-    have hcontent : Keys.oidEd25519.content = [0x2b, 0x65, 0x70] := by decide +kernel
+    have hcontent : Keys.oidEd25519.content = kEd25519 := by decide +kernel
     rw [hcontent] at hc
     have hcl : Keys.classify o = .curve .ed25519 ↔ o = Keys.oidEd25519 := by
       unfold Keys.classify; split_ifs <;> simp_all <;> decide
@@ -627,80 +357,29 @@ theorem algorithm_rfc (c : Asn1Spec.Bytes) (o : Asn1Spec.Oid) (slot : Usize)
 
 /-! ## RFC 5480 Section 2.2: the EC public key -/
 
+/-- Named view of `Asn1Spec.BitStringContent false bc bits`. -/
+structure BitStringParts (bc : List UInt8) (bits : List Bool) where
+  unused : UInt8
+  rest : List UInt8
+  eq : bc = unused :: rest
+  unusedLe : unused.toNat ≤ 7
+  emptyZero : rest = [] → unused.toNat = 0
+  bitsEq : bits = (rest.flatMap Asn1Spec.octetBits).take (8 * rest.length - unused.toNat)
 
-theorem add2 (w : Usize) (hw : w.val ≤ 10000) :
-    ∃ z : Usize, Usize.checked_add w 2#usize = some z ∧ z.val = w.val + 2 := by
-  have h := Usize.checked_add_bv_spec w 2#usize
-  have := usize_max_ge'
-  split at h
-  · rename_i z hz
-    exact ⟨z, hz, by simpa using h.2.1⟩
-  · simp at h
-    omega
-
-theorem point_length_other (w : Usize) (x : U8) (h2 : x ≠ 2#u8) (h3 : x ≠ 3#u8)
-    (h4 : x ≠ 4#u8) : keys.point_length w x = ok (.Err .Bits) := by
-  unfold keys.point_length
-  split
-  · exact absurd rfl h2
-  · exact absurd rfl h3
-  · exact absurd rfl h4
-  · rfl
-
-theorem point_length_spec (w : Usize) (x : U8) (hw : w.val ≤ 1000) :
-    ∃ r, keys.point_length w x = ok r ∧ ∀ n : Usize, r = .Ok n ↔
-      (((x.val = 2 ∨ x.val = 3) ∧ n.val = w.val + 2) ∨ (x.val = 4 ∧ n.val = 2 * w.val + 2)) := by
-  have := usize_max_ge'
-  by_cases h2 : x = 2#u8
-  · subst h2
-    obtain ⟨z, hz, hzv⟩ := add2 w (by omega)
-    refine ⟨.Ok z, by simp only [keys.point_length, lift, hz, bind_ok]; match_lit, fun n => ?_⟩
-    have hx : (2#u8).val = 2 := rfl
-    rw [hx]
-    constructor
-    · intro he; cases he; left; exact ⟨Or.inl rfl, hzv⟩
-    · rintro (⟨-, hn⟩ | ⟨hx4, -⟩)
-      · have : z = n := UScalar.eq_of_val_eq (by omega)
-        rw [this]
-      · omega
-  by_cases h3 : x = 3#u8
-  · subst h3
-    obtain ⟨z, hz, hzv⟩ := add2 w (by omega)
-    refine ⟨.Ok z, by simp only [keys.point_length, lift, hz, bind_ok]; match_lit, fun n => ?_⟩
-    have hx : (3#u8).val = 3 := rfl
-    rw [hx]
-    constructor
-    · intro he; cases he; left; exact ⟨Or.inr rfl, hzv⟩
-    · rintro (⟨-, hn⟩ | ⟨hx4, -⟩)
-      · have : z = n := UScalar.eq_of_val_eq (by omega)
-        rw [this]
-      · omega
-  by_cases h4 : x = 4#u8
-  · subst h4
-    have hm := Usize.checked_mul_bv_spec w 2#usize
-    obtain ⟨m, hm', hmv⟩ : ∃ m : Usize, Usize.checked_mul w 2#usize = some m ∧
-        m.val = w.val * 2 := by
-      split at hm
-      · rename_i z hz
-        exact ⟨z, hz, by simpa using hm.2.1⟩
-      · simp at hm
-        omega
-    obtain ⟨z, hz, hzv⟩ := add2 m (by omega)
-    refine ⟨.Ok z, by simp only [keys.point_length, lift, hm', hz, bind_ok]; match_lit, fun n => ?_⟩
-    have hx : (4#u8).val = 4 := rfl
-    rw [hx]
-    constructor
-    · intro he; cases he; right; exact ⟨rfl, by omega⟩
-    · rintro (⟨hx23, -⟩ | ⟨-, hn⟩)
-      · omega
-      · have : z = n := UScalar.eq_of_val_eq (by omega)
-        rw [this]
-  refine ⟨.Err .Bits, point_length_other w x h2 h3 h4, fun n => ?_⟩
-  simp only [reduceCtorEq, false_iff]
-  have n2 : x.val ≠ 2 := fun he => h2 (UScalar.eq_of_val_eq (by rw [he]; rfl))
-  have n3 : x.val ≠ 3 := fun he => h3 (UScalar.eq_of_val_eq (by rw [he]; rfl))
-  have n4 : x.val ≠ 4 := fun he => h4 (UScalar.eq_of_val_eq (by rw [he]; rfl))
-  omega
+theorem unpack_bitString {bc : List UInt8} {bits : List Bool}
+    (hc : Asn1Spec.BitStringContent false bc bits) : Nonempty (BitStringParts bc bits) := by
+  cases hc with
+  | intro u hu =>
+    cases hu with
+    | intro rest h =>
+      exact ⟨{
+        unused := u
+        rest := rest
+        eq := by tauto
+        unusedLe := by tauto
+        emptyZero := by tauto
+        bitsEq := by tauto
+      }⟩
 
 /-- The bits of whole octets read back as the octets. -/
 theorem bitsToBytes_octets : ∀ l : List UInt8, Keys.bitsToBytes (l.flatMap Asn1Spec.octetBits) = l
@@ -721,7 +400,7 @@ theorem bitsToBytes_octets : ∀ l : List UInt8, Keys.bitsToBytes (l.flatMap Asn
 theorem octetBits_length (l : List UInt8) : (l.flatMap Asn1Spec.octetBits).length = 8 * l.length := by
   induction l with
   | nil => rfl
-  | cons b l ih => simp [List.flatMap_cons, Asn1Spec.octetBits, ih]; ring
+  | cons _ _ ih => simp [List.flatMap_cons, Asn1Spec.octetBits, ih]; ring
 
 /-- The BIT STRING check of `Frame::finish` on contents `u :: rest`: at
 least one octet after the unused-bits octet, and no unused bits. -/
@@ -730,30 +409,13 @@ theorem bits_fin {knd : keys.Kind} {slot : Usize} {u : UInt8} {rest : List UInt8
     keys.Frame.finish f = ok (if rest = [] ∨ u.toNat ≠ 0 then .Err .Bits else .Ok ()) := by
   have hlen : f.length.val = rest.length + 1 := by simpa using hr.length
   have hfirst : f.first = octet u := by simpa using hr.first
-  have hk' := hr.kind
-  rcases hk with rfl | rfl
-  all_goals
-    simp only [keys.Frame.finish, hk']
-    by_cases hr0 : rest = []
-    · have : f.length < 2#usize := by
-        show f.length.val < 2
-        rw [hlen, hr0]; simp
-      simp [this, hr0]
-    · have : ¬ f.length < 2#usize := by
-        show ¬ f.length.val < 2
-        rw [hlen]
-        cases rest with
-        | nil => exact absurd rfl hr0
-        | cons _ _ => simp
-      simp only [this, ↓reduceIte, hr0, false_or]
-      by_cases hu : u.toNat = 0
-      · have : f.first = 0#u8 := by
-          rw [hfirst]; apply UScalar.eq_of_val_eq; rw [octet_val]; simpa using hu
-        simp [this, hu]
-      · have : f.first ≠ 0#u8 := by
-          rw [hfirst]; intro he; apply hu; have := congrArg UScalar.val he
-          rw [octet_val] at this; simpa using this
-        simp [this, hu]
+  have hfin := finish_bits_effect f (by rw [hr.kind]; exact hk)
+  rw [hfin, hlen, hfirst, octet_val]
+  by_cases hr0 : rest = []
+  · simp [hr0]
+  · have hge : 1 ≤ rest.length := by cases rest with | nil => exact absurd rfl hr0 | cons _ _ => simp
+    have hnotlt : ¬ (rest.length + 1 < 2) := by omega
+    simp [hr0, hnotlt]
 
 /-- The EC point checks on the frame of a BIT STRING whose DER contents
 `bc` hold `bits`. -/
@@ -764,7 +426,7 @@ theorem point_core {knd : keys.Kind} {slot : Usize} {bc : List UInt8} {bits : Li
     (keys.Frame.finish f = ok (.Ok ()) ∧ keys.point_length w f.second = ok (.Ok f.length)) ↔
       ∀ e, ¬ Keys.EcPublicMust (some curve) bits e := by
   have hfb : curve.fieldBytes ≤ 66 := by cases curve <;> decide
-  obtain ⟨r, hpl, hrv⟩ := point_length_spec w f.second (by omega)
+  obtain ⟨r, hpl, hrv⟩ := point_length_effect w f.second (by omega)
   have hmust : (∀ e, ¬ Keys.EcPublicMust (some curve) bits e) ↔
       Keys.EcPointPrefixOk bits ∧ Keys.EcPointLengthOk curve bits := by
     constructor
@@ -775,42 +437,39 @@ theorem point_core {knd : keys.Kind} {slot : Usize} {bc : List UInt8} {bits : Li
     · rintro ⟨hp, hlk⟩ e
       cases e <;> simp [Keys.EcPublicMust, hp, hlk]
   rw [hmust, hpl]
-  obtain ⟨u, rest, rfl, hu7, hu0, -, hbits, -⟩ := hc
-  have hlen : f.length.val = rest.length + 1 := by simpa using hr.length
-  have hsecond : f.second = (rest.map octet).headD 0#u8 := by simpa using hr.second
-  rw [bits_fin hk hr]
-  by_cases hr0 : rest = []
-  · subst hr0
-    simp only [true_or, ↓reduceIte]
+  obtain ⟨bs⟩ := unpack_bitString hc
+  have hr' : Read knd slot ((bs.unused :: bs.rest).map octet) f := by rw [← bs.eq]; exact hr
+  have hlen : f.length.val = bs.rest.length + 1 := by simpa using hr'.length
+  have hsecond : f.second = (bs.rest.map octet).headD 0#u8 := by simpa using hr'.second
+  rw [bits_fin hk hr']
+  by_cases hr0 : bs.rest = []
+  · simp only [hr0, true_or, ↓reduceIte]
     constructor
-    · rintro ⟨h, -⟩
-      simp at h
-    · rintro ⟨hp, -⟩
-      exfalso
-      obtain ⟨-, x, xs, hx, -⟩ := hp
-      have hu' := hu0 rfl
-      rw [hbits] at hx
+    · rintro ⟨h, -⟩; simp at h
+    · rintro ⟨hp, -⟩; exfalso
+      obtain ⟨x, xs, hx, -⟩ := hp.2
+      have hu' := bs.emptyZero hr0
+      rw [bs.bitsEq, hr0] at hx
       simp [Keys.bitsToBytes] at hx
-  · by_cases hu : u.toNat = 0
-    · have hcond : ¬ (rest = [] ∨ u.toNat ≠ 0) := by simp [hr0, hu]
+  · by_cases hu : bs.unused.toNat = 0
+    · have hcond : ¬ (bs.rest = [] ∨ bs.unused.toNat ≠ 0) := by simp [hr0, hu]
       simp only [hcond, ↓reduceIte, true_and, Result.ok.injEq]
       rw [hrv f.length]
-      have hbits' : bits = rest.flatMap Asn1Spec.octetBits := by
-        rw [hbits, hu, Nat.sub_zero, ← octetBits_length]; exact List.take_length
-      obtain ⟨x, xs, rfl⟩ := List.exists_cons_of_ne_nil hr0
-      have hbb : Keys.bitsToBytes bits = x :: xs := by rw [hbits', bitsToBytes_octets]
+      have hbits' : bits = bs.rest.flatMap Asn1Spec.octetBits :=
+        bs.bitsEq.trans (by rw [hu, Nat.sub_zero, ← octetBits_length]; exact List.take_length)
+      obtain ⟨x, xs, hrest⟩ := List.exists_cons_of_ne_nil hr0
+      have hbb : Keys.bitsToBytes bits = x :: xs := by rw [hbits', hrest, bitsToBytes_octets]
       have hbl : bits.length % 8 = 0 := by rw [hbits', octetBits_length]; omega
-      have hsec : f.second.val = x.toNat := by rw [hsecond]; rfl
+      have hsec : f.second.val = x.toNat := by rw [hsecond, hrest]; rfl
       have hP : Keys.EcPointPrefixOk bits ↔ (x = 2 ∨ x = 3 ∨ x = 4) := by
         unfold Keys.EcPointPrefixOk
         rw [hbb]
         constructor
-        · rintro ⟨-, a, r, h, hx⟩
-          injection h with h1 h2
-          subst h1
-          exact hx
+        · intro hp
+          obtain ⟨a, r, h, hx⟩ := hp.2
+          injection h with h1 h2; subst h1; exact hx
         · intro hx
-          exact ⟨hbl, x, xs, rfl, hx⟩
+          exact And.intro hbl ⟨x, xs, rfl, hx⟩
       have hL : Keys.EcPointLengthOk curve bits ↔
           ((x = 4 ∧ xs.length = 2 * curve.fieldBytes) ∨
             ((x = 2 ∨ x = 3) ∧ xs.length = curve.fieldBytes)) := by
@@ -818,44 +477,29 @@ theorem point_core {knd : keys.Kind} {slot : Usize} {bc : List UInt8} {bits : Li
         rw [hbb]
         constructor
         · rintro ⟨a, r, h, hx⟩
-          injection h with h1 h2
-          subst h1
-          subst h2
-          exact hx
+          injection h with h1 h2; subst h1; subst h2; exact hx
         · intro hx
           exact ⟨x, xs, rfl, hx⟩
-      rw [hP, hL, hsec, hlen, hw]
+      rw [hP, hL, hsec, hlen, hrest, hw]
       have e2 : x = 2 ↔ x.toNat = 2 := ⟨by rintro rfl; rfl, fun h => UInt8.toNat_inj.mp h⟩
       have e3 : x = 3 ↔ x.toNat = 3 := ⟨by rintro rfl; rfl, fun h => UInt8.toNat_inj.mp h⟩
       have e4 : x = 4 ↔ x.toNat = 4 := ⟨by rintro rfl; rfl, fun h => UInt8.toNat_inj.mp h⟩
       rw [e2, e3, e4]
       simp only [List.length_cons]
       omega
-    · have hcond : rest = [] ∨ u.toNat ≠ 0 := Or.inr hu
+    · have hcond : bs.rest = [] ∨ bs.unused.toNat ≠ 0 := Or.inr hu
       simp only [hcond, ↓reduceIte]
       constructor
-      · rintro ⟨h, -⟩
-        simp at h
-      · rintro ⟨hp, -⟩
-        exfalso
+      · rintro ⟨h, -⟩; simp at h
+      · rintro ⟨hp, -⟩; exfalso
         obtain ⟨hl8, -⟩ := hp
-        rw [hbits, List.length_take, octetBits_length] at hl8
-        have hrl : rest.length ≥ 1 := by
-          cases rest with
-          | nil => exact absurd rfl hr0
-          | cons _ _ => simp
-        have := u.toNat_lt
+        rw [bs.bitsEq, List.length_take, octetBits_length] at hl8
+        have hrl : bs.rest.length ≥ 1 := by
+          cases h : bs.rest with | nil => exact absurd h hr0 | cons _ _ => simp
+        have := bs.unused.toNat_lt
+        have := bs.unusedLe
         omega
 
-/-- RFC 5480 Section 2.2 and RFC 5915 Section 3: the publicKey of an
-ECPrivateKey is the ECPoint as a BIT STRING; its first octet is 2, 3 or 4
-and its length is that of a point on the key's curve. For the DER BIT
-STRING contents `bc` holding the bits `bits`, read as the parser reads
-them, the translated checks (the BIT STRING check of `Frame::finish`, then
-`point_length` on the curve's coordinate width and the point's first
-octet, against the contents length, as `Get::finish_close` applies them)
-accept exactly when `bits` break no MUST rule of `Keys.EcPublicMust` on
-that curve. -/
 theorem ec_point_rfc (bc : Asn1Spec.Bytes) (bits : List Bool) (curve : Keys.Curve) (w : Usize)
     (slot : Usize) (hl : bc.length ≤ Usize.max) (hw : w.val = curve.fieldBytes)
     (hb : Asn1Spec.BitStr .der .universal 3 (.prim ⟨.universal, 3⟩ bc) bits) :
@@ -872,11 +516,6 @@ theorem ec_point_rfc (bc : Asn1Spec.Bytes) (bits : List Bool) (curve : Keys.Curv
   cases hb with
   | prim hc => exact point_core (Or.inl rfl) hr hc curve w hw
 
-/-- RFC 5480 Section 2.2: a compressed point (first octet 0x02 or 0x03,
-`EcPointCompressed`) of the curve's length is accepted. The RFC says an
-implementation MAY support the compressed form; this theorem states the
-translated checks take that option for every well-formed compressed point,
-for the BIT STRING contents `bc` holding `bits`, as `ec_point_rfc` reads them. -/
 theorem ec_point_compressed_rfc (bc : Asn1Spec.Bytes) (bits : List Bool) (curve : Keys.Curve)
     (w : Usize) (slot : Usize) (hl : bc.length ≤ Usize.max) (hw : w.val = curve.fieldBytes)
     (hb : Asn1Spec.BitStr .der .universal 3 (.prim ⟨.universal, 3⟩ bc) bits)
@@ -893,34 +532,12 @@ theorem ec_point_compressed_rfc (bc : Asn1Spec.Bytes) (bits : List Bool) (curve 
   refine ⟨f, hf, ?_⟩
   have hp : Keys.EcPointPrefixOk bits := by
     obtain ⟨x, rest, hx, hx23⟩ := hcomp
-    exact ⟨hbl, x, rest, hx, by rcases hx23 with h | h <;> simp [h]⟩
+    exact And.intro hbl ⟨x, rest, hx, by rcases hx23 with h | h <;> simp [h]⟩
   have hmust : ∀ e, ¬ Keys.EcPublicMust (some curve) bits e := by
-    intro e
-    cases e <;> simp [Keys.EcPublicMust, hp, hlk]
+    intro e; cases e <;> simp [Keys.EcPublicMust, hp, hlk]
   cases hb with
   | prim hc => exact (point_core (Or.inl rfl) hr hc curve w hw).mpr hmust
 
-theorem public_key_check_ec (w len : Usize) (x : U8) (hw : w.val ≤ 1000) :
-    keys.public_key_check 2#u8 w len x = ok (.Ok ()) ↔ keys.point_length w x = ok (.Ok len) := by
-  obtain ⟨r, hp, -⟩ := point_length_spec w x hw
-  simp only [keys.public_key_check, alg_EC, ↓reduceIte, hp, bind_ok]
-  cases r with
-  | Ok wanted =>
-    by_cases hw : len = wanted
-    · subst hw
-      simp
-    · have hw' : wanted ≠ len := Ne.symm hw
-      simp [hw, hw']
-  | Err e => simp
-
-/-- RFC 5958 Section 2 with RFC 5480 Section 2.2: the publicKey of a
-OneAsymmetricKey whose algorithm is id-ecPublicKey is the ECPoint of the
-key, on the curve its parameters name (`[1] PublicKey`, a BIT STRING with
-an IMPLICIT tag). For the DER contents `bc` holding the bits `bits`, read
-as the parser reads them, the translated checks (the BIT STRING check of
-`Frame::finish`, then `public_key_check` for id-ecPublicKey on the curve's
-coordinate width, as `Get::finish_close` applies it) accept exactly when
-`bits` break no MUST rule of `Keys.EcPublicMust` on that curve. -/
 theorem ec_public_key_rfc (bc : Asn1Spec.Bytes) (bits : List Bool) (curve : Keys.Curve) (w : Usize)
     (slot : Usize) (hl : bc.length ≤ Usize.max) (hw : w.val = curve.fieldBytes)
     (hb : Asn1Spec.BitStr .der .contextSpecific 1 (.prim ⟨.contextSpecific, 1⟩ bc) bits) :
@@ -936,34 +553,15 @@ theorem ec_public_key_rfc (bc : Asn1Spec.Bytes) (bits : List Bool) (curve : Keys
   obtain ⟨f, hf, hr⟩ := read .ImplicitBits slot (bc.map octet) (by simpa using hl)
   refine ⟨f, hf, ?_⟩
   have hfb : curve.fieldBytes ≤ 66 := by cases curve <;> decide
-  rw [public_key_check_ec _ _ _ (by omega)]
+  rw [public_key_check_ec_effect _ _ _ (by omega)]
   cases hb with
   | prim hc => exact point_core (Or.inr rfl) hr hc curve w hw
 
 theorem public_key_check_ed25519 (w len : Usize) (x : U8) :
     keys.public_key_check 3#u8 w len x = ok (.Ok ()) ↔ len.val = 33 := by
-  have h3 : keys.public_key_check 3#u8 w len x =
-      (if len != 33#usize then ok (.Err .Length) else ok (.Ok ())) := by
-    have h33 : (32#usize + 1#usize : Result Usize) = ok 33#usize := by
-      obtain ⟨z, hz, hzv⟩ := Library.ok_of_spec
-        (Usize.add_spec (x := 32#usize) (y := 1#usize) (by have := usize_max_ge'; simp; omega))
-      rw [hz]; congr 1; apply UScalar.eq_of_val_eq; simpa using hzv
-    simp [keys.public_key_check, alg_EC, curve_key_length_3, h33]
-  rw [h3]
-  by_cases h : len = 33#usize
-  · subst h
-    simp
-  · have : len.val ≠ 33 := by
-      intro he; apply h; apply UScalar.eq_of_val_eq; simpa using he
-    simp [h, this]
+  rw [public_key_check_curve_effect 3#u8 w len x (by decide)]
+  by_cases h : len.val = 33 <;> simp [h]
 
-/-- RFC 8410 Section 7: the publicKey of a OneAsymmetricKey whose algorithm
-is id-Ed25519 is the 32-octet public key (`[1] PublicKey`, a BIT STRING
-with an IMPLICIT tag). For the DER contents `bc` holding the bits `bits`,
-read as the parser reads them, the translated checks (the BIT STRING check
-of `Frame::finish`, then `public_key_check` for id-Ed25519, as
-`Get::finish_close` applies it) accept exactly when `bits` break no MUST
-rule of `Keys.CurvePublicMust .ed25519`. -/
 theorem ed25519_public_key_rfc (bc : Asn1Spec.Bytes) (bits : List Bool) (w : Usize)
     (slot : Usize) (hl : bc.length ≤ Usize.max)
     (hb : Asn1Spec.BitStr .der .contextSpecific 1 (.prim ⟨.contextSpecific, 1⟩ bc) bits) :
@@ -985,36 +583,35 @@ theorem ed25519_public_key_rfc (bc : Asn1Spec.Bytes) (bits : List Bool) (w : Usi
       have := h .publicKeyFormat
       simp only [Keys.CurvePublicMust, Keys.CurveAlg.publicKeyLength, ne_eq, not_not] at this
       omega
-    · intro h e
-      cases e <;> simp [Keys.CurvePublicMust, Keys.CurveAlg.publicKeyLength, h]
+    · intro h e; cases e <;> simp [Keys.CurvePublicMust, Keys.CurveAlg.publicKeyLength, h]
   rw [hmust]
   cases hb with
   | prim hc =>
-  obtain ⟨u, rest, rfl, hu7, hu0, -, hbits, -⟩ := hc
-  have hlen : f.length.val = rest.length + 1 := by simpa using hr.length
-  rw [bits_fin (Or.inr rfl) hr, hlen, hbits, List.length_take, octetBits_length]
-  have := u.toNat_lt
-  by_cases hr0 : rest = []
-  · subst hr0
-    simp
-  · have hrl : rest.length ≥ 1 := by
-      cases rest with
-      | nil => exact absurd rfl hr0
-      | cons _ _ => simp
-    by_cases hu : u.toNat = 0
-    · simp only [hr0, hu, ne_eq, not_true_eq_false, or_self, ↓reduceIte, true_and]
-      omega
+  obtain ⟨bs⟩ := unpack_bitString hc
+  have hr' : Read .ImplicitBits slot ((bs.unused :: bs.rest).map octet) f := by rw [← bs.eq]; exact hr
+  have hlen : f.length.val = bs.rest.length + 1 := by simpa using hr'.length
+  have hbitsLen : bits.length = min (8 * bs.rest.length - bs.unused.toNat) (8 * bs.rest.length) := by
+    have h := congrArg List.length bs.bitsEq
+    rw [List.length_take, octetBits_length] at h
+    exact h
+  rw [bits_fin (Or.inr rfl) hr', hlen, hbitsLen]
+  have := bs.unused.toNat_lt
+  have := bs.unusedLe
+  by_cases hr0 : bs.rest = []
+  · rw [hr0]; simp
+  · have hrl : bs.rest.length ≥ 1 := by
+      cases h : bs.rest with | nil => exact absurd h hr0 | cons _ _ => simp
+    by_cases hu : bs.unused.toNat = 0
+    · simp only [hr0, hu, ne_eq, not_true_eq_false, or_self, ↓reduceIte, true_and]; omega
     · simp only [hr0, hu, ne_eq, not_false_eq_true, or_true, ↓reduceIte, Result.ok.injEq,
         reduceCtorEq, false_and, false_iff]
-      generalize rest.length = R at hrl ⊢
-      generalize u.toNat = U at hu hu7 ⊢
+      generalize bs.rest.length = R at hrl ⊢
+      generalize bs.unused.toNat = U at hu ‹bs.unused.toNat ≤ 7› ⊢
       rw [Nat.min_def]
       split <;> omega
 
 /-! ## RFC 8017 Appendix A.1.2: the RSA private key versions -/
 
-/-- X.690 8.3: a minimal INTEGER encoding of 0 or 1 is the single octet
-0 or 1. -/
 theorem version_contents {c : List UInt8} (hc : Asn1Spec.IntegerContentOk c) :
     (Asn1Spec.twosComplement c = 0 ∨ Asn1Spec.twosComplement c = 1) ↔
       ∃ a, c = [a] ∧ a.toNat ≤ 1 := by
@@ -1024,13 +621,10 @@ theorem version_contents {c : List UInt8} (hc : Asn1Spec.IntegerContentOk c) :
     have ha := a.toNat_lt
     simp only [Asn1Spec.twosComplement, Asn1Spec.bigEndian, List.foldl, List.length_singleton,
       List.cons.injEq, and_true, exists_eq_left']
-    by_cases h : a.toNat ≥ 128
-    · simp only [h, ↓reduceIte]; omega
-    · simp only [h, ↓reduceIte]; omega
+    by_cases h : a.toNat ≥ 128 <;> (simp only [h, ↓reduceIte]; omega)
   | a :: b :: rest, _, hmin =>
     have hm := hmin a b rest rfl
-    have ha := a.toNat_lt
-    have hb := b.toNat_lt
+    have ha := a.toNat_lt; have hb := b.toNat_lt
     have hge := be_ge (a.toNat * 256 + b.toNat) rest
     have hlt := be_lt 0 (a :: b :: rest)
     have hbe : Asn1Spec.bigEndian (a :: b :: rest) = be (a.toNat * 256 + b.toNat) rest := by
@@ -1047,21 +641,14 @@ theorem version_contents {c : List UInt8} (hc : Asn1Spec.IntegerContentOk c) :
     rw [hbe0] at hlt
     generalize 256 ^ (a :: b :: rest).length = P at hlt hcast
     generalize be (a.toNat * 256 + b.toNat) rest = V at hge hlt ⊢
-    by_cases h : a.toNat ≥ 128
-    · simp only [h, ↓reduceIte, hcast]
-      omega
-    · simp only [h, ↓reduceIte]
-      omega
+    by_cases h : a.toNat ≥ 128 <;> (simp only [h, ↓reduceIte, hcast]; omega)
 
 /-! ## RFC 5958 Section 2: the OneAsymmetricKey version -/
 
-/-- A `versionMismatch` in `Keys.OakMust` is only the RFC 5958 Section 2
-rule: version v1 with a publicKey. -/
 theorem oak_version_mismatch (r : Asn1Spec.Rules) (k : Keys.RawOak) :
     Keys.OakMust r k .versionMismatch ↔ k.version = 0 ∧ k.publicKey ≠ none := by
   unfold Keys.OakMust
-  have halg : ¬ Keys.AlgMust r k.privateKeyAlgorithm .versionMismatch := by
-    simp [Keys.AlgMust]
+  have halg : ¬ Keys.AlgMust r k.privateKeyAlgorithm .versionMismatch := by simp [Keys.AlgMust]
   cases hc : Keys.classify k.privateKeyAlgorithm.algorithm <;>
     simp [halg, Keys.LayerMust, Keys.RsaKeyMust, Keys.EcKeyMust, Keys.EcPublicMust,
       Keys.CurveKeyMust, Keys.CurvePublicMust]
