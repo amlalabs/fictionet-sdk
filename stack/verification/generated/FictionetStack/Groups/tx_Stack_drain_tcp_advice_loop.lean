@@ -69,7 +69,7 @@ def tx.Stack.drain_tcp_advice
     Clause0_Rows Clause0_Owed))
   := do
   let i ←
-    fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count
+    fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
       tcp.rows
   let limit ← lift (core.num.Usize.saturating_add i 1#usize)
   tx.Stack.drain_tcp_advice_loop fictionet_layer_tcpmemoryMemoryInst self tcp
