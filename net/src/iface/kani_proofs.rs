@@ -1,5 +1,6 @@
 //! Kani bounded model-checking proofs for the `net/` storage & socket-set
-//! facade (obligations O1 and O2 of the stack acceptance proposal).
+//! facade: the storage laws of its rows (O1) and stable socket handles
+//! (O2).
 //!
 //! Verifies:
 //! - O1: `SocketRows`, `UdpRowsMut`, and `UdpRowsRef` obey `Rows` lawfulness

@@ -4530,7 +4530,7 @@ mod tests {
         Ok(())
     }
 
-    /// The review's case: two owners of equal length, then a third owner
+    /// Two owners of equal length, then a third owner
     /// pointing to the first. Supplying the first two in swapped order must
     /// not move the third record to the other owner, and a CNAME's embedded
     /// name pointing to the second must keep naming it.

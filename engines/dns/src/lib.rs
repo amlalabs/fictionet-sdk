@@ -382,7 +382,7 @@ pub enum Input<const S: usize> {
     Drain,
     /// Time moves on by `elapsed_ms` milliseconds (`Transition.tick`). The
     /// engine refuses, with no effect, a tick that would carry its clock to
-    /// `CLOCK_LIMIT` (owner decision 1: fail closed past the machine limit).
+    /// `CLOCK_LIMIT` (it fails closed past the machine limit).
     Tick {
         elapsed_ms: u64,
     },

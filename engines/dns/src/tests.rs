@@ -2144,8 +2144,8 @@ fn a_cancel_keeps_an_earlier_lookups_result() {
     ));
 }
 
-/// Board ruling (a): a server with no source address of its family is
-/// not a next server; it is skipped in the round like a removed one.
+/// A server with no source address of its family is not a next server; it
+/// is skipped in the round like a removed one.
 /// Servers A (IPv4) and B (IPv6) on an IPv4-only host: the lookup retries
 /// A until A's retry limit instead of failing after one transmission, and
 /// fails only when no server can be sent to.
@@ -2185,7 +2185,7 @@ fn a_server_this_host_cannot_reach_is_skipped_in_the_round() {
     assert!(engine.step(Input::Drain).is_none());
 }
 
-/// Board ruling (b): BADVERS to a query without OPT is a server fault
+/// BADVERS to a query without OPT is a server fault
 /// (RFC 1035 section 7.2): that server is removed like for any other
 /// error RCODE and the lookup goes on to the next server; only a lookup
 /// that requires EDNS fails for it.
@@ -2229,7 +2229,7 @@ fn badvers_to_a_query_without_opt_removes_the_server() {
     assert_eq!(one_query_to(&mut engine), (1, None));
 }
 
-/// Board ruling (i): a server whose request names a source address this
+/// A server whose request names a source address this
 /// host does not hold cannot be reached from this host, like a server of a
 /// family it has no source of: it starts removed, and a lookup with no
 /// other server ends with no servers left, over UDP and over TCP, never
@@ -2256,7 +2256,7 @@ fn a_named_source_this_host_does_not_hold_leaves_no_server() {
     }
 }
 
-/// Board ruling (ii): a truncated reply from a server already removed
+/// A truncated reply from a server already removed
 /// (after its SERVFAIL) does not make the TCP retry wait for that server:
 /// the retry goes to a server that is not removed, here server 1.
 #[test]
