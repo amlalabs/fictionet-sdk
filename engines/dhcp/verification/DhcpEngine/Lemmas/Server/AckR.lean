@@ -4,6 +4,7 @@ import DhcpEngine.Lemmas.Server.Answered
 import DhcpEngine.Lemmas.Server.OutLen
 import DhcpEngine.Effect.Server.Top.ParamsEmpty
 import DhcpEngine.Effect.Server.Request.RequestAddress
+import DhcpEngine.Effect.Server.Acknowledge.Acked
 
 /-! # A DHCPACK to a DHCPREQUEST commits the binding
 
@@ -281,7 +282,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
           | none =>
             have h' : (ok (none, s, out1) : Result _) = ok (o, s', out') := h
             simp only [ok.injEq, Prod.mk.injEq] at h'
-            unfold server.acknowledge.acked at hacked
+            rw [DhcpServerAck.acked_eq] at hacked
             have hl := DhcpServerOutLen.grant_len
               ({ sound := hRP.sound, pool := hRP.pool, req := hRP.req, key := hRP.key,
                  keyLen := hRP.keyLen, requests := hRP.requests, room := hRP.room } :
@@ -291,7 +292,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
           | some res =>
             obtain ⟨len, dest, recorded⟩ := res
             -- the reply
-            unfold server.acknowledge.acked at hacked
+            rw [DhcpServerAck.acked_eq] at hacked
             have hgf : GrantFacts s.config m rx (dbOf inst s) .Ack a lease out len dest recorded
                 out1 :=
               hg _ m rx (dbOf inst s) .Ack a lease out len dest recorded out1 hacked hRP hprmdb

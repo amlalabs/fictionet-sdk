@@ -3,6 +3,7 @@ import DhcpEngine.Lemmas.Server.TableD
 import DhcpEngine.Effect.Server.Top.KeyBytesMax
 import DhcpEngine.Effect.Server.Table.OfferOf
 import DhcpEngine.Effect.Server.Notice.Owns
+import DhcpEngine.Effect.Server.Notice.OfferedTo
 import DhcpEngine.Effect.Server.Acknowledge.LiveBinding
 
 /-! # Whether an address is the client's (`Server::owns`)
@@ -90,11 +91,11 @@ theorem offered_to_spec {inst : server.Memory M B O D J}
   have hmemo : ∀ o', o1.bind (fun p => so.val[p.val]?) = some o' → o' ∈ offersOf inst s := by
     intro o' h
     exact List.mem_of_find?_eq_some (by rw [hfd]; exact h)
-  unfold server.notice.Server.offered_to
-  rw [hinv.cfg, hx, bind_ok, ho, bind_ok, hoff, key_scoped, ← hxn]
+  have ho' : server.config.pool_of s.config.pools x = ok o := by rw [hinv.cfg]; exact ho
+  rw [hoff, key_scoped, ← hxn]
   cases o with
   | none =>
-    refine ⟨false, rfl, ?_⟩
+    refine ⟨false, offered_to_none inst s r iface a hx ho', ?_⟩
     rw [subnetOf_of_poolAt_none hpo]
     simp only [Bool.false_eq_true, false_iff]
     intro h
@@ -107,11 +108,9 @@ theorem offered_to_spec {inst : server.Memory M B O D J}
     obtain ⟨hp, hpp⟩ := hpo
     rw [subnetOf_of_poolAt hpp]
     have hkmax : server.KEY_BYTES_MAX = 255#usize := DhcpServerEffect.KEY_BYTES_MAX_eq
-    rw [hkmax]
     by_cases hlong : r.client_id.length > 255#usize
     · have hl : 255 < r.client_id.length.val := hlong
-      simp only [hlong, ↓reduceIte]
-      refine ⟨false, rfl, ?_⟩
+      refine ⟨false, offered_to_long inst s r iface a hx ho' (by rw [hkmax]; exact hlong), ?_⟩
       have hpres : r.client_id.present = true := by
         cases hpc : r.client_id.present
         · have := req.clientIdAbsent hpc; omega
@@ -127,24 +126,23 @@ theorem offered_to_spec {inst : server.Memory M B O D J}
       obtain ⟨o', hfo, hscope⟩ := Option.map_eq_some_iff.mp h
       rw [hkey] at hscope
       exact scopedOf_ne_long _ _ _ (hinv.offers o' (hmemo o' hfo)).key _ _ hy hscope
-    · simp only [hlong, ↓reduceIte]
+    · have hshort : ¬ r.client_id.length > server.KEY_BYTES_MAX := by rw [hkmax]; exact hlong
       obtain ⟨jsl, back2, hjsl, ⟨-, -⟩⟩ := laws.joined s.arenas.joined
       have hjv : jsl.val = joinedOf inst s := (joinedOf_of hjsl).symm
       obtain ⟨k, hk, hkm, hkl⟩ :=
         hkf jsl hjv (by have : ¬ 255 < r.client_id.length.val := hlong; omega)
-      rw [hjsl, bind_ok, hk, bind_ok, hso, bind_ok, ho1, bind_ok, ← hkm]
+      rw [← hkm]
       cases o1 with
       | none =>
-        refine ⟨false, rfl, ?_⟩
+        refine ⟨false, offered_to_no_offer inst s r iface a hx ho' hshort hjsl hk hso ho1, ?_⟩
         simp
       | some i =>
         obtain ⟨-, hin, hil, ⟨-, -⟩⟩ := hf
         have hmem : so.val[i.val] ∈ offersOf inst s := hmemo _ (by simp [List.getElem?_eq_getElem hil])
         have hok := (hinv.offers _ hmem).key
         have hbp := (hinv.offers _ hmem).pool
-        dsimp only
-        rw [index_ok so i hil, bind_ok, same_key_spec _ _ hok hkl, bind_ok]
-        refine ⟨_, rfl, ?_⟩
+        refine ⟨_, offered_to_offer inst s r iface a hx ho' hshort hjsl hk hso ho1
+          (index_ok so i hil) (same_key_spec _ _ hok hkl), ?_⟩
         simp only [Option.bind_some, List.getElem?_eq_getElem hil, Option.map_some,
           Option.some.injEq]
         rw [scopedOf_offer_iff hinv.sound hbp hp k]

@@ -2,6 +2,7 @@ import DhcpEngine.Lemmas.Server.ShouldR
 import DhcpEngine.Lemmas.Server.Table
 import DhcpEngine.Effect.Server.Top.KeyBytesMax
 import DhcpEngine.Effect.Server.Notice.Named
+import DhcpEngine.Effect.Server.Notice.ClientRow
 
 /-! # The client's row in a DHCPDECLINE or DHCPRELEASE
 
@@ -80,12 +81,11 @@ theorem client_row_spec {inst : server.Memory M B O D J}
             some (bindingOf (rowsOf inst s)[j.val]) := by
   obtain ⟨x, hx, hxn⟩ := net_of_spec req iface
   obtain ⟨o, ho, hpo⟩ := pool_of_spec config.pools x
-  unfold server.notice.Server.client_row
-  rw [hinv.cfg, hx, bind_ok, ho, bind_ok]
+  have ho' : server.config.pool_of s.config.pools x = ok o := by rw [hinv.cfg]; exact ho
   rw [key_scoped, ← hxn]
   cases o with
   | none =>
-    refine ⟨none, rfl, ?_⟩
+    refine ⟨none, client_row_none inst s r iface hx ho', ?_⟩
     rw [subnetOf_of_poolAt_none hpo, dbOf_binding, hinv.cfg]
     unfold bindingIn
     rw [Option.map_eq_none_iff, List.find?_eq_none]
@@ -99,11 +99,9 @@ theorem client_row_spec {inst : server.Memory M B O D J}
     obtain ⟨hp, hpp⟩ := hpo
     rw [subnetOf_of_poolAt hpp]
     have hkmax : server.KEY_BYTES_MAX = 255#usize := DhcpServerEffect.KEY_BYTES_MAX_eq
-    rw [hkmax]
     by_cases hlong : r.client_id.length > 255#usize
     · have hl : 255 < r.client_id.length.val := hlong
-      simp only [hlong, ↓reduceIte]
-      refine ⟨none, rfl, ?_⟩
+      refine ⟨none, client_row_long inst s r iface hx ho' (by rw [hkmax]; exact hlong), ?_⟩
       have hpres : r.client_id.present = true := by
         cases hpc : r.client_id.present
         · have := req.clientIdAbsent hpc; omega
@@ -115,15 +113,14 @@ theorem client_row_spec {inst : server.Memory M B O D J}
       have := req.clientIdIn
       simp [octs, valueOf]
       omega
-    · simp only [hlong, ↓reduceIte]
-      obtain ⟨jsl, back, hjsl, ⟨-, -⟩⟩ := laws.joined s.arenas.joined
+    · obtain ⟨jsl, back, hjsl, ⟨-, -⟩⟩ := laws.joined s.arenas.joined
       have hjv : jsl.val = joinedOf inst s := (joinedOf_of hjsl).symm
       obtain ⟨k, hk, hkm, hkl⟩ := hkf jsl hjv (by have : ¬ 255 < r.client_id.length.val := hlong; omega)
-      rw [hjsl, bind_ok, hk, bind_ok, ← hkm]
+      rw [← hkm]
       obtain ⟨sb, back, hsb, ⟨-, -, -⟩⟩ := lawful_view laws.bindings s.arenas.bindings
-      obtain ⟨o', ho', hdb⟩ := binding_for_db hinv hsb hp k hkl
-      simp only [hsb, ho', bind_ok]
-      exact ⟨o', rfl, hdb⟩
+      obtain ⟨o', hbo, hdb⟩ := binding_for_db hinv hsb hp k hkl
+      exact ⟨o', (client_row_find inst s r iface hx ho' (by rw [hkmax]; exact hlong) hjsl hk
+        hsb).trans hbo, hdb⟩
 
 /-- `row` reads row `j` of the bindings arena. -/
 theorem row_eq {inst : server.Memory M B O D J} {sb : Slice server.Binding}

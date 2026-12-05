@@ -6,6 +6,8 @@ import DhcpEngine.Lemmas.Server.ShouldR
 import DhcpEngine.Lemmas.Server.Grant.Reply
 import DhcpEngine.Effect.Server.Request.RequestAddress
 import DhcpEngine.Effect.Values.DurLe
+import DhcpEngine.Effect.Server.Acknowledge.Acked
+import DhcpEngine.Effect.Server.Acknowledge.OwnedElsewhere
 
 set_option linter.unusedSimpArgs false
 
@@ -108,10 +110,8 @@ theorem may_acknowledge_total (laws : Laws inst) (config : server.config.Config)
 
 theorem owned_elsewhere_total (c : server.config.Config) (b : server.Binding) (n : U64) :
     ∃ x, server.acknowledge.owned_elsewhere c b n = ok x := by
-  unfold server.acknowledge.owned_elsewhere
   obtain ⟨a, ha⟩ := authority_total c b.address
-  simp only [active_spec, ha, bind_ok]
-  cases b.state <;> simp only [bind_ok] <;> exact ⟨_, rfl⟩
+  exact ⟨_, DhcpServerAck.owned_elsewhere_eq c b n (active_spec b n) ha⟩
 
 theorem notion_wrong_total (laws : Laws inst) (config : server.config.Config)
     (s : server.Server M B O D J) (inv : Inv inst config s) (p : Usize)
@@ -308,7 +308,7 @@ theorem acknowledge_total (laws : Laws inst) (s : server.Server M B O D J)
           simp only
           obtain ⟨rprm⟩ := params_of_spec inst s.config s laws inv row hrowl
           rw [rprm.result, bind_ok, hj, bind_ok]
-          simp only [server.acknowledge.acked]
+          rw [DhcpServerAck.acked_eq]
           -- the selection context the code builds
           generalize hG : server.receive.grant _ .Ack a lease out = G
           obtain ⟨ctx, hG, hcx⟩ : ∃ ctx : server.select.Context,
