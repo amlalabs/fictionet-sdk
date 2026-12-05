@@ -3,6 +3,11 @@ import DhcpEngine.Effect.Client.Probe
 import DhcpEngine.Effect.Client.Receive
 import DhcpEngine.Effect.Client.Tick
 import DhcpEngine.Effect.Client.PumpLoop
+import DhcpEngine.Effect.Client.Step
+import DhcpEngine.Effect.Client.ReceiveStep
+import DhcpEngine.Effect.Client.DrainStep
+import DhcpEngine.Effect.Client.Drain
+import DhcpEngine.Effect.Queue.Pop
 import DhcpEngine.Effect.Client.Apply
 import DhcpEngine.Lemmas.Client.Stage
 import DhcpEngine.Effect.Client.FireTimer
@@ -13,7 +18,7 @@ Per-function `*_spec` lemmas for the entry points of `Client.step`
 (`engines/dhcp/src/lib.rs`): `Client.fire` answers false only with the
 client unchanged and true only with a timer due (`fire_false_spec`,
 `fire_true_spec`); the pump's loop runs the rounds `Pumped` names
-(`pump_loop_spec`, `pump_spec`); and each kind of call either does nothing
+(`pumped_of_run`, `pump_spec`); and each kind of call either does nothing
 (`Untaken`) or runs its own stage, with the checks it passed, then the pump
 (`CallSpec`, `step_spec`). `CallSpec` implies `StagesOf`
 (`callSpec_stagesOf`). -/
@@ -67,44 +72,44 @@ theorem fire_true_spec (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
     ∃ t, Client.timer asRef cl inst c = ok (some t) := by
   exact DhcpClientStart.fire_true asRef cl inst EInst entropy c c₁ h
 
-/-- The pump's loop with nothing left to run. -/
-theorem pump_loop_zero (entropy : E) (c : Client B M V D W S OFFERS OUT) :
-    Client.pump_loop asRef cl inst EInst c entropy 0#u8 = ok c :=
-  (DhcpEffect.pump_loop_effect asRef cl inst EInst c entropy 0#u8 c).mpr (.spent (by decide))
-
-/-- The pump's loop with `k` rounds left runs the rounds `Pumped` names. -/
-theorem pump_loop_spec (entropy : E) :
+/-- A run of the pump's loop with `k` rounds left runs the rounds `Pumped`
+names. -/
+theorem pumped_of_run (entropy : E) :
     ∀ (k : Nat) (r : U8) (c c' : Client B M V D W S OFFERS OUT), r.val = k →
-      Client.pump_loop asRef cl inst EInst c entropy r = ok c' →
+      DhcpEffect.PumpLoopRun asRef cl inst EInst entropy c r c' →
       ∃ rest, Pumped asRef cl inst EInst entropy k c c' rest
-  | 0, r, c, c', hr, h => by
-    have hr0 : r = 0#u8 := UScalar.eq_of_val_eq (by rw [hr]; rfl)
-    rw [hr0, pump_loop_zero] at h
-    rw [Result.ok.injEq] at h; subst h
-    exact ⟨[], .spent c⟩
-  | k + 1, r, c, c', hr, h => by
+  | 0, r, c, c', hr, run => by
+    have hn : ¬ r > 0#u8 := by
+      intro hg
+      have := (UScalar.lt_equiv _ _).1 hg
+      have h0 : (0#u8).val = 0 := rfl
+      omega
+    cases run with
+    | spent _ => exact ⟨[], .spent c⟩
+    | idle hg _ _ => exact absurd hg hn
+    | fired hg _ _ _ => exact absurd hg hn
+  | k + 1, r, c, c', hr, run => by
     have hgt : r > 0#u8 := (UScalar.lt_equiv _ _).2 (by rw [hr]; simp)
-    cases (DhcpEffect.pump_loop_effect asRef cl inst EInst c entropy r c').mp h with
+    cases run with
     | spent hn => exact absurd hgt hn
     | idle hg hf rest =>
       have hc₁ := fire_false_spec asRef cl inst EInst entropy c _ hf
       subst hc₁
-      have h0 := (DhcpEffect.pump_loop_effect asRef cl inst EInst _ entropy 0#u8 c').mpr rest
-      rw [pump_loop_zero, Result.ok.injEq] at h0
-      subst h0
-      exact ⟨[], .idle k _ hf⟩
+      cases rest with
+      | spent _ => exact ⟨[], .idle k _ hf⟩
+      | idle h0 _ _ => exact absurd h0 (by decide)
+      | fired h0 _ _ _ => exact absurd h0 (by decide)
     | fired hg hf hs rest =>
-      have h' := (DhcpEffect.pump_loop_effect asRef cl inst EInst _ entropy _ c').mpr rest
-      obtain ⟨rest', hp⟩ := pump_loop_spec entropy k _ _ c' (by omega) h'
+      obtain ⟨rest', hp⟩ := pumped_of_run entropy k _ _ c' (by omega) rest
       obtain ⟨t, ht⟩ := fire_true_spec asRef cl inst EInst entropy c _ hf
       exact ⟨_, .fired k c _ c' rest' t ht hf hp⟩
 
 /-- `Client.pump` runs at most three rounds (`Pumped` with fuel 3). -/
 theorem pump_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT)
     (h : Client.pump asRef cl inst EInst c entropy = ok c') :
-    ∃ rest, Pumped asRef cl inst EInst entropy 3 c c' rest := by
-  rw [DhcpEffect.pump_eq] at h
-  exact pump_loop_spec asRef cl inst EInst entropy 3 3#u8 c c' rfl h
+    ∃ rest, Pumped asRef cl inst EInst entropy 3 c c' rest :=
+  pumped_of_run asRef cl inst EInst entropy 3 3#u8 c c' rfl
+    ((DhcpEffect.pump_effect asRef cl inst EInst c entropy c').mp h)
 
 /-- A call, with the checks its own stage passed: it did nothing
 (`Untaken`), or it ran its own stage and then the pump. -/
@@ -302,9 +307,10 @@ theorem pop_none_spec {T : Type} {N : Usize} (q q' : fictionet_core.queue.Queue 
     | cons x _ => simp at hp
   subst hxs
   have hz : q.len = 0#usize := UScalar.eq_of_val_eq (by rw [hq.1]; rfl)
-  unfold fictionet_core.queue.Queue.pop at h
-  simp only [hz, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
-  exact h.2.symm
+  cases (DhcpEffect.pop_effect q (none, q')).mp h with
+  | empty _ => rfl
+  | outside _ _ => rfl
+  | taken hl _ _ _ _ => exact absurd hz hl
 
 /-- `Client.drain`: nothing taken with the client unchanged, or an output
 taken, then the pump. -/
@@ -318,30 +324,13 @@ theorem drain_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT)
         ok ra ∧
       Client.pump asRef cl inst EInst { c with outputs := q, release_ahead := ra } entropy =
         ok c') := by
-  unfold Client.drain at h
-  obtain ⟨w, -, h⟩ := bind_eq_ok _ _ _ h
-  cases w with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
+  cases (DhcpEffect.drain_effect asRef cl inst EInst c entropy (out, c')).mp h with
+  | outside _ => exact Or.inl ⟨rfl, rfl⟩
+  | empty _ hp =>
+    have hq' := pop_none_spec c.outputs _ _ hq hp
+    subst hq'
     exact Or.inl ⟨rfl, rfl⟩
-  | true =>
-    rw [ite_eq_left_of_eq_true _ _ (eq_self true)] at h
-    obtain ⟨⟨o, q⟩, hpop, h⟩ := bind_eq_ok _ _ _ h
-    rw [uncurry_apply_pair] at h
-    cases o with
-    | none =>
-      simp only [Result.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      have hq' := pop_none_spec c.outputs q _ hq hpop
-      subst hq'
-      exact Or.inl ⟨rfl, rfl⟩
-    | some x =>
-      obtain ⟨ra, hra, h⟩ := bind_eq_ok _ _ _ h
-      obtain ⟨c₁, hp, h⟩ := bind_eq_ok _ _ _ h
-      simp only [Result.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      exact Or.inr ⟨x, q, ra, ⟨rfl, hpop, hra, hp⟩⟩
+  | taken _ hp hra hpump => exact Or.inr ⟨_, _, _, rfl, hp, hra, hpump⟩
 
 /-- Every call of `Client.step` from a client whose queue holds its items
 has a `CallSpec` cut. -/
@@ -349,143 +338,79 @@ theorem step_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT) (a : Acti
     (o : Observation B) (hq : QueueProofs.Holds c.outputs (itemsOf c.outputs))
     (h : Client.step asRef cl inst EInst c entropy a = ok (o, c')) :
     ∃ ss, CallSpec asRef cl inst EInst entropy c a o c' ss := by
-  cases a with
-  | Tick ms =>
-    simp only [Client.step] at h
-    obtain ⟨⟨b, c₁⟩, ht, h⟩ := bind_eq_ok _ _ _ h
-    rw [uncurry_apply_pair] at h
-    rcases tick_spec asRef cl inst EInst entropy c c₁ ms b ht with
-      ⟨hb, hc₁⟩ | ⟨hb, hw, n, ⟨hn, hle, hp⟩⟩
-    · subst hb
-      subst c₁
-      simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨ho, hc'⟩ := h
-      subst o
-      subst c'
-      exact ⟨[], Or.inl ⟨by simp [Untaken], rfl, rfl⟩⟩
-    · subst hb
-      rw [ite_eq_left_of_eq_true _ _ (eq_self true), Result.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨ho, hc'⟩ := h
-      subst o
-      subst c'
-      obtain ⟨rest, hpump⟩ := pump_spec asRef cl inst EInst entropy _ _ hp
+  cases (DhcpEffect.step_effect asRef cl inst EInst c entropy a (o, c')).mp h with
+  | ticked ht =>
+    rcases tick_spec asRef cl inst EInst entropy c _ _ _ ht with ⟨hb, -⟩ | ⟨-, hw, n, hn, hle, hp⟩
+    · cases hb
+    · obtain ⟨rest, hpump⟩ := pump_spec asRef cl inst EInst entropy _ _ hp
       exact ⟨_, Or.inr ⟨rfl, hw, n, ⟨rest, hn, hle, ⟨hpump, rfl⟩⟩⟩⟩
-  | Receive m =>
-    simp only [Client.step] at h
-    unfold Client.receive_step at h
-    obtain ⟨w, -, h⟩ := bind_eq_ok _ _ _ h
-    cases w with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨ho, hc'⟩ := h
-      subst o
-      subst c'
+  | tick_refused ht =>
+    rcases tick_spec asRef cl inst EInst entropy c _ _ _ ht with ⟨-, hc⟩ | ⟨hb, -⟩
+    · subst hc
       exact ⟨[], Or.inl ⟨by simp [Untaken], rfl, rfl⟩⟩
-    | true =>
-      rw [ite_eq_left_of_eq_true _ _ (eq_self true)] at h
-      obtain ⟨⟨back, c₁⟩, hr, h⟩ := bind_eq_ok _ _ _ h
-      rw [uncurry_apply_pair] at h
-      rcases receive_spec asRef cl inst EInst entropy c c₁ m back hr with
-        ⟨hb, hc₁⟩ | ⟨hb, hw, hroom, ⟨c₂, hi, hp⟩⟩
-      · subst c₁
-        cases back with
-        | none => simp at hb
-        | some x =>
-          simp only [Result.ok.injEq, Prod.mk.injEq] at h
-          obtain ⟨ho, hc'⟩ := h
-          subst o
-          subst c'
-          exact ⟨[], Or.inl ⟨by simp [Untaken], rfl, rfl⟩⟩
-      · subst hb
-        simp only [Result.ok.injEq, Prod.mk.injEq] at h
-        obtain ⟨ho, hc'⟩ := h
-        subst o
-        subst c'
-        obtain ⟨rest, hpump⟩ := pump_spec asRef cl inst EInst entropy _ _ hp
+    · cases hb
+  | received hr =>
+    cases (DhcpEffect.receive_step_effect asRef cl inst EInst c entropy _ _).mp hr with
+    | refused _ => exact ⟨[], Or.inl ⟨by simp [Untaken], rfl, rfl⟩⟩
+    | consumed _ hrc =>
+      rcases receive_spec asRef cl inst EInst entropy c _ _ _ hrc with
+        ⟨hb, -⟩ | ⟨-, hw, hroom, c₂, hi, hp⟩
+      · simp at hb
+      · obtain ⟨rest, hpump⟩ := pump_spec asRef cl inst EInst entropy _ _ hp
         exact ⟨_, Or.inr ⟨rfl, hw, hroom, ⟨c₂, rest, hi, ⟨hpump, rfl⟩⟩⟩⟩
-  | Probe addr r =>
-    simp only [Client.step] at h
-    obtain ⟨⟨ans, c₁⟩, hp, h⟩ := bind_eq_ok _ _ _ h
-    rw [uncurry_apply_pair] at h
-    rcases probe_spec asRef cl inst EInst entropy c c₁ addr r ans hp with
-      ⟨hne, hc₁⟩ | ⟨hnot, hc₁⟩ | ⟨hans, hw, hroom, ⟨hl, c₂, hr, hpump⟩⟩
-    · subst c₁
-      cases ans with
-      | Consumed => exact absurd rfl hne
-      | Busy =>
-        simp only [Result.ok.injEq, Prod.mk.injEq] at h
-        obtain ⟨ho, hc'⟩ := h
-        subst o
-        subst c'
+    | blocked _ hrc =>
+      rcases receive_spec asRef cl inst EInst entropy c _ _ _ hrc with ⟨-, hc⟩ | ⟨hb, -⟩
+      · subst hc
         exact ⟨[], Or.inl ⟨by simp [Untaken], rfl, rfl⟩⟩
-      | Refused =>
-        simp only [Result.ok.injEq, Prod.mk.injEq] at h
-        obtain ⟨ho, hc'⟩ := h
-        subst o
-        subst c'
-        exact ⟨[], Or.inl ⟨by simp [Untaken], rfl, rfl⟩⟩
-    · subst c₁
-      have hu : ∀ o', Untaken c (.Probe addr r) o' := fun _ => Or.inr hnot
-      cases ans <;> simp only [Result.ok.injEq, Prod.mk.injEq] at h <;>
-        exact ⟨[], Or.inl ⟨hu _, rfl, h.2.symm⟩⟩
-    · subst hans
-      simp only [Result.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨ho, hc'⟩ := h
-      subst o
-      subst c'
-      obtain ⟨rest, hpp⟩ := pump_spec asRef cl inst EInst entropy _ _ hpump
+      · cases hb
+  | probed hp =>
+    rcases probe_spec asRef cl inst EInst entropy c _ _ _ _ hp with
+      ⟨hne, -⟩ | ⟨hnot, hc⟩ | ⟨-, hw, hroom, hl, c₂, hr, hpump⟩
+    · exact absurd rfl hne
+    · subst hc
+      exact ⟨[], Or.inl ⟨Or.inr hnot, rfl, rfl⟩⟩
+    · obtain ⟨rest, hpp⟩ := pump_spec asRef cl inst EInst entropy _ _ hpump
       exact ⟨_, Or.inr ⟨rfl, hw, hroom, ⟨hl, c₂, rest, ⟨hr, hpp, rfl⟩⟩⟩⟩
-  | Command cmd =>
-    simp only [Client.step] at h
-    obtain ⟨⟨ans, c₁⟩, hc, h⟩ := bind_eq_ok _ _ _ h
-    rw [uncurry_apply_pair] at h
-    rcases command_spec asRef cl inst EInst entropy c c₁ cmd ans hc with
-      ⟨hne, hc₁⟩ | ⟨hans, hw, hroom, ⟨c₂, happ, hp⟩⟩
-    · subst c₁
-      cases ans with
-      | Consumed => exact absurd rfl hne
-      | Busy =>
-        simp only [Result.ok.injEq, Prod.mk.injEq] at h
-        obtain ⟨ho, hc'⟩ := h
-        subst o
-        subst c'
-        exact ⟨[], Or.inl ⟨by simp [Untaken], rfl, rfl⟩⟩
-      | Refused =>
-        simp only [Result.ok.injEq, Prod.mk.injEq] at h
-        obtain ⟨ho, hc'⟩ := h
-        subst o
-        subst c'
-        exact ⟨[], Or.inl ⟨by simp [Untaken], rfl, rfl⟩⟩
-    · subst hans
-      simp only [Result.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨ho, hc'⟩ := h
-      subst o
-      subst c'
-      obtain ⟨rest, hpump⟩ := pump_spec asRef cl inst EInst entropy _ _ hp
+  | probe_busy hp =>
+    rcases probe_spec asRef cl inst EInst entropy c _ _ _ _ hp with
+      ⟨-, hc⟩ | ⟨hnot, hc⟩ | ⟨hans, -⟩
+    · subst hc
+      exact ⟨[], Or.inl ⟨by simp [Untaken], rfl, rfl⟩⟩
+    · subst hc
+      exact ⟨[], Or.inl ⟨Or.inr hnot, rfl, rfl⟩⟩
+    · cases hans
+  | probe_refused hp =>
+    rcases probe_spec asRef cl inst EInst entropy c _ _ _ _ hp with
+      ⟨-, hc⟩ | ⟨hnot, hc⟩ | ⟨hans, -⟩
+    · subst hc
+      exact ⟨[], Or.inl ⟨by simp [Untaken], rfl, rfl⟩⟩
+    · subst hc
+      exact ⟨[], Or.inl ⟨Or.inr hnot, rfl, rfl⟩⟩
+    · cases hans
+  | commanded hc =>
+    rcases command_spec asRef cl inst EInst entropy c _ _ _ hc with
+      ⟨hne, -⟩ | ⟨-, hw, hroom, c₂, happ, hp⟩
+    · exact absurd rfl hne
+    · obtain ⟨rest, hpump⟩ := pump_spec asRef cl inst EInst entropy _ _ hp
       exact ⟨_, Or.inr ⟨rfl, hw, hroom, ⟨c₂, rest, happ, ⟨hpump, rfl⟩⟩⟩⟩
-  | Drain =>
-    simp only [Client.step] at h
-    unfold Client.drain_step at h
-    obtain ⟨w, hw, h⟩ := bind_eq_ok _ _ _ h
-    cases w with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨ho, hc'⟩ := h
-      subst o
-      subst c'
-      exact ⟨[], Or.inl ⟨Or.inr rfl, rfl, rfl⟩⟩
-    | true =>
-      rw [ite_eq_left_of_eq_true _ _ (eq_self true)] at h
-      obtain ⟨⟨out, c₁⟩, hd, h⟩ := bind_eq_ok _ _ _ h
-      rw [uncurry_apply_pair] at h
-      simp only [Result.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨ho, hc'⟩ := h
-      subst o
-      subst c'
-      rcases drain_spec asRef cl inst EInst entropy c c₁ out hq hd with
-        ⟨hout, hc₁⟩ | ⟨x, q, ra, ⟨hout, hpop, hra, hp⟩⟩
+  | command_busy hc =>
+    rcases command_spec asRef cl inst EInst entropy c _ _ _ hc with ⟨-, hc'⟩ | ⟨hans, -⟩
+    · subst hc'
+      exact ⟨[], Or.inl ⟨by simp [Untaken], rfl, rfl⟩⟩
+    · cases hans
+  | command_refused hc =>
+    rcases command_spec asRef cl inst EInst entropy c _ _ _ hc with ⟨-, hc'⟩ | ⟨hans, -⟩
+    · subst hc'
+      exact ⟨[], Or.inl ⟨by simp [Untaken], rfl, rfl⟩⟩
+    · cases hans
+  | drained hd =>
+    cases (DhcpEffect.drain_step_effect asRef cl inst EInst c entropy _).mp hd with
+    | refused hw => exact ⟨[], Or.inl ⟨Or.inr rfl, rfl, rfl⟩⟩
+    | drained hw hdr =>
+      rcases drain_spec asRef cl inst EInst entropy c _ _ hq hdr with
+        ⟨hout, hc₁⟩ | ⟨x, q, ra, hout, hpop, hra, hp⟩
       · subst hout
-        subst c₁
+        subst hc₁
         exact ⟨[], Or.inl ⟨Or.inl rfl, rfl, rfl⟩⟩
       · subst hout
         obtain ⟨rest, hpump⟩ := pump_spec asRef cl inst EInst entropy _ _ hp
