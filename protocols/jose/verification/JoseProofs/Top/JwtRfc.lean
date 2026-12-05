@@ -1,5 +1,6 @@
 module
 
+public import JoseProofs.Effect.Jwt
 public import JoseProofs.Top.VerifyRfc
 public import JoseProofs.Top.ClaimsRfc
 
@@ -26,23 +27,9 @@ statement by the RFC operations they implement, as in `JoseVerifyRfc` and
 
 @[expose] public section
 
-open Aeneas Aeneas.Std Result Wire fictionet_proto_jose JoseProtoSpec JoseCodec JoseJwkRfc
-  JoseProtoSpec.Satisfiable
+open Aeneas Aeneas.Std Result Wire fictionet_proto_jose
 
 namespace JoseJwtRfc
-
-/-- A prefix the translated range index returns. -/
-theorem index_to_ok {s x : Slice U8} {e : Usize}
-    (h : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) s ⟨e⟩ = ok x) :
-    e.val ≤ s.val.length ∧ x.val = s.val.take e.val := by
-  rw [Slice.index_SliceIndexRangeToUsizeSliceInst] at h
-  unfold core.slice.index.SliceIndexRangeToUsizeSlice.index at h
-  split at h
-  · rename_i fits
-    simp only [ok.injEq] at h
-    subst h
-    exact ⟨fits, by simp [List.slice]⟩
-  · simp at h
 
 /-- RFC 7519 §7.2 (erratum 8225), RFC 7515 §§5.2 and 7.1, RFC 4648 §§3.5 and
 5, RFC 8259, RFC 8032 §5.1.7, RFC 3986 §3. For a base64url decoder that
@@ -121,81 +108,8 @@ theorem verify_compact_jwt_rfc {B P O V : Type} (impl : compact.Base64Url B)
           equation key.val wire.val payload.val ∧
         parser.object payload final.json_limits = ok (.Ok doc) ∧
         JoseProtoSpec.JoseObject payload.val members ∧ JoseProtoSpec.ClaimsGrammar members claims ∧
-        jwt.parse_claims parser.JsonObjectInst doc payload = ok (.Ok verified.claims) := by
-  have headerParses : ∀ (bytes : Slice U8) (limits : fictionet_proto_json.Limits) (doc : O),
-      parser.object bytes limits = ok (.Ok doc) →
-      ∃ (members : JoseProtoSpec.Object) (value : Usize → JoseProtoSpec.Value),
-        JoseProtoSpec.JoseObject bytes.val members ∧ JoseProtoSpec.NamesUnique members ∧
-        (∀ fieldName : Slice U8, ∃ found : Option Usize,
-          parser.JsonObjectInst.member doc bytes fieldName = ok found ∧
-            found.map value = JoseProtoSpec.lookup fieldName.val members) ∧
-        (∀ (i : Usize) (query : Slice U8), parser.JsonObjectInst.string_eq doc bytes i query =
-          ok (decide (value i = .text query.val))) := by
-    intro bytes limits doc h
-    obtain ⟨members, value, handle, _, object, unique, member, found, _, _, _, string, _⟩ :=
-      parses bytes limits doc h
-    exact ⟨members, value, object, unique, fun f => ⟨_, member f, found _⟩, string⟩
-  unfold jwt.verify_compact_jwt at accepted
-  obtain ⟨⟨r, ws1, back1⟩, compactRun, h⟩ := bind_inv accepted
-  cases r with
-  | Err e =>
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at h
-  | Ok n =>
-  have compactValid := JoseVerifyRfc.verify_compact_rfc impl parser verifier equation decodes
-    progress decodesOnly headerParses verifies wire expected key workspace n ws1 back1 compactRun
-    critical
-  obtain ⟨hd, p, s, members, onWire, _, object, unique, grammar, valid, payloadMeaning, _, _, _⟩ :=
-    JoseVerifyRfc.verify_compact_facts impl parser verifier equation decodes progress decodesOnly
-      headerParses verifies wire expected key workspace n ws1 back1 compactRun
-  replace h := JoseClaimsRfc.continue_inv h
-  simp only at h
-  obtain ⟨payload, payloadRun, h⟩ := bind_inv h
-  obtain ⟨_, payloadVal⟩ := index_to_ok payloadRun
-  have payloadTaken := payloadVal
-  rw [payloadMeaning] at payloadVal
-  obtain ⟨doc, docRun, h⟩ := bind_inv h
-  cases doc with
-  | Err e =>
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at h
-  | Ok doc =>
-  obtain ⟨claimMembers, value, handle, range, claimsObject, claimsUnique, member, found, kind,
-    strings, span, string, hasString, copies, elements, orders⟩ :=
-    parses payload ws1.json_limits doc docRun
-  have claimsObjectPayload := claimsObject
-  rw [payloadVal] at claimsObject
-  replace h := JoseClaimsRfc.continue_inv h
-  simp only at h
-  obtain ⟨⟨r2, text2⟩, claimsRun, h⟩ := bind_inv h
-  cases r2 with
-  | Err e =>
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at h
-  | Ok checked =>
-  obtain ⟨claims, claimsGrammar, claimsValid⟩ := JoseClaimsRfc.validate_claims_leeway_rfc
-    parser.JsonObjectInst doc payload claimMembers value handle range claimsUnique member found
-    kind strings span string hasString copies elements orders recipient ws1.text checked text2
-    claimsRun
-  have parsedClaims := JoseClaimsRfc.validate_claims_parsed parser.JsonObjectInst doc payload
-    recipient ws1.text checked text2 claimsRun
-  replace h := JoseClaimsRfc.continue_inv h
-  simp only [ok.injEq, Prod.mk.injEq, core.result.Result.Ok.injEq] at h
-  obtain ⟨verifiedIs, finalIs, _⟩ := h
-  subst verifiedIs finalIs
-  obtain ⟨u, ne, alg, typ, crit, b64, cty⟩ := grammar
-  refine ⟨claims, ?_, payload, doc, claimMembers, payloadTaken, by rw [payloadTaken]; exact compactValid,
-    docRun, claimsObjectPayload, claimsGrammar, parsedClaims⟩
-  unfold JoseProtoSpec.RfcEd25519SignedJwtValidation JoseProtoSpec.ed25519FullyValidate
-  refine ⟨p, claimMembers, claimMembers, ?_, claimsObject,
-    profile_resolves_unique claimsUnique, claimsGrammar, claimsValid⟩
-  refine ⟨base64url hd, base64url p, base64url s, hd, s, members, members, base64url_no_dot hd,
-    base64url_no_dot p, base64url_no_dot s, ?_, decode64_base64url hd, object,
-    profile_resolves_unique unique, header_refines ⟨u, ne, alg, typ, crit, b64, cty⟩, ?_,
-    decode64_base64url p, decode64_base64url s, by simp [DirectJwtContent, cty], Or.inl b64, alg, ?_⟩
-  · rw [onWire]
-    simp [compact, signingInput]
-  · cases critical <;> simp [CriticalChoice.Holds, CriticalProducer, crit]
-  · simpa [signingInput] using valid
+        jwt.parse_claims parser.JsonObjectInst doc payload = ok (.Ok verified.claims) :=
+  verify_compact_jwt_effect impl parser verifier equation decodes progress decodesOnly parses
+    verifies wire expected key recipient workspace verified final back accepted critical
 
 end JoseJwtRfc

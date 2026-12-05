@@ -1,8 +1,7 @@
 module
 
-public import FictionetProtoHpack
+public import HpackProofs.Effect.Integer
 public import HpackReference
-public import PrefixIntProofs.Lemmas.Reader
 
 @[expose] public section
 
@@ -27,59 +26,6 @@ namespace HpackRefines
 /-- The octets a translated byte list holds. -/
 def octs (l : List U8) : List UInt8 := l.map oct
 
-/-- The prefix-int reader loop over the block, as the codec's `feed`. -/
-theorem read_integer_loop_feed (block : Slice U8) :
-    ∀ (k : Nat) (s : fictionet_proto_prefix_int.prefix_int.Integer) (pos : Usize),
-      pos.val ≤ block.val.length → block.val.length - pos.val = k →
-      ∃ pos', decoder.read_integer_loop block s pos =
-          ok ((feed fullF byteF s (block.val.drop pos.val)).1, pos') ∧
-        block.val.drop pos'.val = (feed fullF byteF s (block.val.drop pos.val)).2 ∧
-        pos.val ≤ pos'.val ∧ pos'.val ≤ block.val.length := by
-  intro k
-  induction k with
-  | zero =>
-    intro s pos hle hk
-    have hd : block.val.drop pos.val = [] := List.drop_eq_nil_of_le (by omega)
-    refine ⟨pos, ?_, ?_, Nat.le_refl _, hle⟩
-    · rw [decoder.read_integer_loop]
-      have : ¬ pos < Slice.len block := by
-        intro h
-        have := (UScalar.lt_equiv _ _).mp h
-        simp at this
-        omega
-      simp only [this, ↓reduceIte, hd, feed]
-    · simp [hd, feed]
-  | succ k ih =>
-    intro s pos hle hk
-    have hlt : pos.val < block.val.length := by omega
-    have hlt' : pos < Slice.len block := by
-      apply (UScalar.lt_equiv _ _).mpr
-      simpa [Slice.len_val] using hlt
-    rw [decoder.read_integer_loop]
-    simp only [hlt', ↓reduceIte, full_eq', bind_ok]
-    have hdrop := List.drop_eq_getElem_cons hlt
-    by_cases hf : fullF s = true
-    · simp only [hf, ↓reduceIte]
-      refine ⟨pos, ?_, ?_, Nat.le_refl _, hle⟩
-      · rw [feed_full fullF byteF s _ hf]
-      · rw [feed_full fullF byteF s _ hf]
-    · have hf' : fullF s = false := by simpa using hf
-      simp only [hf', Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨x, hx, hxv⟩ := ok_of_spec (Slice.index_usize_spec block pos (by simpa using hlt))
-      obtain ⟨t1, ht1, ht1v⟩ := ok_of_spec (Usize.add_spec (x := pos) (y := 1#usize)
-        (by have := block.property; scalar_tac))
-      have h1 : (1#usize).val = 1 := rfl
-      rw [h1] at ht1v
-      simp only [hx, bind_ok, byte_eq' s x, ht1]
-      obtain ⟨pos', hloop, hrest, h1, h2⟩ := ih (byteF s x) t1 (by omega) (by omega)
-      have hfeed : feed fullF byteF s (block.val.drop pos.val) =
-          feed fullF byteF (byteF s x) (block.val.drop t1.val) := by
-        rw [hdrop, ht1v, ← hxv]
-        simp only [feed, hf', Bool.false_eq_true, ↓reduceIte]
-      refine ⟨pos', ?_, ?_, by omega, h2⟩
-      · rw [hfeed]; exact hloop
-      · rw [hfeed]; exact hrest
-
 /-- `readInt` from the prefix-int outcome, read through `outcome`. -/
 theorem readInt_of_outcome (L : Hpack.Limits) (u : Hpack.IntUse) (N : PrefixInt.PrefixSize)
     (input : List UInt8) (o : PrefixInt.Outcome)
@@ -90,28 +36,32 @@ theorem readInt_of_outcome (L : Hpack.Limits) (u : Hpack.IntUse) (N : PrefixInt.
       | _ => none :=
   Hpack.Reference.readInt_eq_outcome L u N input o must
 
-/-- `read_integer` after its loop: the reader's `next`, read as the result. -/
-theorem read_integer_after (block : Slice U8) (here : Usize) (p : U8) (bound : decoder.Bound)
-    (s0 s1 : fictionet_proto_prefix_int.prefix_int.Integer) (pos : Usize)
-    (h0 : fictionet_proto_prefix_int.prefix_int.Integer.with_limits p bound.value_max bound.octets_max = ok s0)
-    (hloop : decoder.read_integer_loop block s0 here = ok (s1, pos)) :
-    decoder.read_integer block here p bound = (do
-      let (o, _) ← fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next s1
-      match o with
-      | none => ok (core.result.Result.Err decoder.DecodeError.Compression)
-      | some r =>
-        match r with
-        | core.result.Result.Ok f =>
-          match f with
-          | fictionet_codec.parse.Fed.More _ => ok (core.result.Result.Err decoder.DecodeError.Compression)
-          | fictionet_codec.parse.Fed.Last value => ok (core.result.Result.Ok (value, pos))
-        | core.result.Result.Err _ => ok (core.result.Result.Err decoder.DecodeError.Compression)) := by
-  unfold decoder.read_integer
-  rw [h0]
-  simp only [bind_ok]
-  rw [hloop]
-  simp only [bind_ok]
-  rfl
+/-- Named unpack of `PrefixIntRefines.decode_from`. -/
+private structure DecodeFromOut (N : PrefixInt.PrefixSize) (vmax : U64) (omax : Usize)
+    (s0 : fictionet_proto_prefix_int.prefix_int.Integer) (bytes : List U8) where
+  o : Option (core.result.Result (fictionet_codec.parse.Fed U64)
+    fictionet_proto_prefix_int.prefix_int.Error)
+  s2 : fictionet_proto_prefix_int.prefix_int.Integer
+  next_eq : fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next
+    (feed fullF byteF s0 bytes).1 = ok (o, s2)
+  out : PrefixInt.Outcome
+  outcome_eq : outcome o (bytes.length - (feed fullF byteF s0 bytes).2.length) = some out
+  must : PrefixInt.DecoderMust N (lim vmax omax) (bytes.map oct) out
+
+private theorem decode_from_out (N : PrefixInt.PrefixSize) (p : U8) (hp : p.val = N.n)
+    (vmax : U64) (omax : Usize)
+    (s0 : fictionet_proto_prefix_int.prefix_int.Integer) (hinv : PrefixIntRefines.Inv N p vmax omax s0 [])
+    (bytes : List U8) : Nonempty (DecodeFromOut N vmax omax s0 bytes) := by
+  have h := decode_from N p hp vmax omax s0 hinv bytes
+  repeat (first | casesm* _ ∧ _ | casesm* ∃ _, _)
+  exact ⟨{
+    o := _
+    s2 := _
+    next_eq := by assumption
+    out := _
+    outcome_eq := by assumption
+    must := by assumption
+  }⟩
 
 /-- What `read_integer` returns, against `readInt`: the integer at `at`
 and the position after it, or the decoding error exactly when `readInt`
@@ -130,36 +80,48 @@ theorem read_integer_spec (L : Hpack.Limits) (u : Hpack.IntUse) (block : Slice U
       | .Err e =>
         e = .Compression ∧ Hpack.Reference.readInt L u N.n (octs (block.val.drop here.val)) = none := by
   obtain ⟨s0, h0, hinv⟩ := with_limits_spec N p hp bound.value_max bound.octets_max
-  obtain ⟨pos', hloop, hrest, hle, hlen⟩ :=
-    read_integer_loop_feed block _ s0 here hat rfl
-  obtain ⟨_, o, s2, hnext, out, hout, must⟩ := decode_from N p hp bound.value_max bound.octets_max
+  obtain ⟨rl⟩ := read_integer_loop_feed block _ s0 here hat rfl
+  obtain ⟨df⟩ := decode_from_out N p hp bound.value_max bound.octets_max
     s0 hinv (block.val.drop here.val)
   have hb : lim bound.value_max bound.octets_max = Hpack.Reference.bound L u := by
     simp only [lim, Hpack.Reference.bound, hv, ho]
-  rw [hb] at must
-  have read := readInt_of_outcome L u N _ out must
+  have hmust := df.must
+  rw [hb] at hmust
+  have read_eq (out' : PrefixInt.Outcome) (heq : out' = df.out) :
+      Hpack.Reference.readInt L u N.n (List.map oct (block.val.drop here.val)) =
+        match out' with
+        | .value v k => some (v, (List.map oct (block.val.drop here.val)).drop k)
+        | .needMore => none
+        | .decodingError => none := by
+    have h' : PrefixInt.DecoderMust N (Hpack.Reference.bound L u)
+        (List.map oct (block.val.drop here.val)) out' := heq ▸ hmust
+    have hr := readInt_of_outcome L u N _ out' h'
+    cases out' <;> simpa using hr
   have used : (block.val.drop here.val).length -
-      (feed fullF byteF s0 (block.val.drop here.val)).2.length = pos'.val - here.val := by
-    rw [← hrest]
+      (feed fullF byteF s0 (block.val.drop here.val)).2.length = rl.pos'.val - here.val := by
+    rw [← rl.rest_eq]
     simp only [List.length_drop]
-    omega
+    have := rl.pos_le; have := rl.pos'_le; omega
+  have hout := df.outcome_eq
   rw [used] at hout
-  rw [read_integer_after block here p bound s0 _ pos' h0 hloop, hnext]
+  rw [read_integer_after block here p bound s0 _ rl.pos' h0 rl.loop_eq, df.next_eq]
   simp only [bind_ok]
   unfold outcome at hout
-  cases o with
+  cases hdo : df.o with
   | none =>
+    rw [hdo] at hout
     simp only [Option.some.injEq] at hout
-    subst hout
+    have read := read_eq .needMore hout
     refine ⟨.Err .Compression, rfl, rfl, ?_⟩
     simpa [octs] using read
   | some r =>
+    rw [hdo] at hout
     cases r with
     | Err e =>
       cases e with
       | Overflow =>
         simp only [Option.some.injEq] at hout
-        subst hout
+        have read := read_eq .decodingError hout
         refine ⟨.Err .Compression, rfl, rfl, ?_⟩
         simpa [octs] using read
       | _ => simp at hout
@@ -168,15 +130,16 @@ theorem read_integer_spec (L : Hpack.Limits) (u : Hpack.IntUse) (block : Slice U
       | More v => simp at hout
       | Last v =>
         simp only [Option.some.injEq] at hout
-        subst hout
+        have read := read_eq (.value v.val (rl.pos'.val - here.val)) hout
         simp only at read
-        have after : ((block.val.drop here.val).map oct).drop (pos'.val - here.val) =
-            octs (block.val.drop pos'.val) := by
+        have after : ((block.val.drop here.val).map oct).drop (rl.pos'.val - here.val) =
+            octs (block.val.drop rl.pos'.val) := by
           simp only [octs, ← List.map_drop, List.drop_drop]
           congr 2
-          omega
+          have := rl.pos_le; omega
         rw [after] at read
-        refine ⟨.Ok (v, pos'), rfl, read, ?_, hlen⟩
+        exists .Ok (v, rl.pos')
+        refine ⟨rfl, read, ?_, rl.pos'_le⟩
         have shorter := Hpack.Reference.readInt_consumes L u N read
         simp only [octs, List.length_map, List.length_drop] at shorter
         omega

@@ -10,10 +10,7 @@ set_option autoImplicit false
 
 From `Decoder::new` on arrays and `Fields::with_budget`, each block of the Appendix C
 sequences is decoded by the translated `Decoder::decode`, with the fields
-and the context (`ctxOf`) after each block. The fields and contexts are what
-`Hpack.Reference.decode` gives, computed with `decide`; `decode_block`
-carries them to the translated decoder. Rejected blocks are rejected
-(`decode_rejects`). Nothing imports this module. -/
+and the context (`ctxOf`) after each block. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_hpack
@@ -38,24 +35,44 @@ theorem octs_blockOf (l : List Nat) (h : l.length ≤ 4096) :
 def wideL : Hpack.Limits := ⟨fun _ => 18446744073709551615, fun _ => 11⟩
 
 theorem wide_spec : ∃ w, decoder.Limits.wide = ok w ∧ limitsOf w = wideL := by
-  refine ⟨_, rfl, ?_⟩
+  obtain ⟨lw⟩ := limits_wide_spec
+  refine ⟨lw.limits, lw.eq, ?_⟩
+  have heq := lw.eq
   simp only [limitsOf, wideL, Hpack.Limits.mk.injEq]
-  constructor <;> funext u <;> cases u <;> rfl
+  constructor <;> funext u <;> cases u <;>
+    (first | exact lw.field_val | exact lw.field_oct | exact lw.name_oct |
+      (have : lw.limits = decoder.Limits.mk
+          (decoder.Bound.mk core.num.U64.MAX 11#usize)
+          (decoder.Bound.mk core.num.U64.MAX 11#usize)
+          (decoder.Bound.mk core.num.U64.MAX 11#usize)
+          (decoder.Bound.mk core.num.U64.MAX 11#usize) := by
+        exact Result.ok_injective heq.symm
+       rw [this]; rfl))
 
 def field (nm value : String) : Hpack.Field := ⟨Hpack.ascii nm, Hpack.ascii value⟩
 def decoded (nm value : String) : Hpack.Decoded := ⟨field nm value, false⟩
 
-
 /-! ## The chain -/
+
+/-- Named result of `start`. -/
+structure StartOut (octets : O) (rows : R) (limit budget : Usize) where
+  limits : fictionet_proto_hpack.decoder.Limits
+  decoder : fictionet_proto_hpack.decoder.Decoder O R
+  out : fictionet_proto_hpack.decoder.Fields
+  wide_eq : fictionet_proto_hpack.decoder.Limits.wide = ok limits
+  new_eq : fictionet_proto_hpack.decoder.Decoder.new so.r so.m sr.r sr.m octets rows limit limits = ok (some decoder)
+  budget_eq : fictionet_proto_hpack.decoder.Fields.with_budget budget = ok out
+  decoder_holds : DecoderHolds decoder
+  out_holds : FieldsHolds out
+  ctx_eq : ctxOf decoder = Hpack.Ctx.initial limit.val
+  limits_eq : limitsOf decoder.limits = wideL
+  out_budget : out.budget = budget
 
 /-- A fresh decoder on `octets` and `rows` with the wide limits, and an arena. -/
 theorem start (octets : O) (rows : R) (limit budget : Usize)
     (hrows : (sr.view rows).length = (so.view octets).length / 32 + 1)
     (h : limit.val ≤ (so.view octets).length) :
-    ∃ w d out, decoder.Limits.wide = ok w ∧
-      decoder.Decoder.new so.r so.m sr.r sr.m octets rows limit w = ok (some d) ∧
-      decoder.Fields.with_budget budget = ok out ∧ DecoderHolds d ∧ FieldsHolds out ∧
-      ctxOf d = Hpack.Ctx.initial limit.val ∧ limitsOf d.limits = wideL ∧ out.budget = budget := by
+    Nonempty (StartOut octets rows limit budget) := by
   obtain ⟨w, hw, hwl⟩ := wide_spec
   obtain ⟨o, hn, hiff, hall⟩ := new_spec octets rows limit w
   have hone : 1 ≤ w.name_index.octets_max.val := by
@@ -65,8 +82,26 @@ theorem start (octets : O) (rows : R) (limit budget : Usize)
   | none => have := hiff.mpr ⟨hrows, h, hone⟩; simp at this
   | some d =>
     obtain ⟨hc, hd, hl, -⟩ := hall d rfl
-    obtain ⟨out, hb, ha, hbo, -⟩ := with_budget_spec budget
-    exact ⟨w, d, out, hw, hn, hb, hd, ha.holds, hc, by rw [hl, hwl], hbo⟩
+    obtain ⟨wb⟩ := with_budget_spec budget
+    exact ⟨{
+      limits := w, decoder := d, out := wb.fields, wide_eq := hw, new_eq := hn
+      budget_eq := wb.eq, decoder_holds := hd, out_holds := wb.arena.holds
+      ctx_eq := hc, limits_eq := by rw [hl, hwl], out_budget := wb.budget_eq
+    }⟩
+
+/-- Named result of `next_block`. -/
+structure NextBlockOut (d : decoder.Decoder O R) (out : decoder.Fields)
+    (l : List Nat) (h : l.length ≤ 4096) (hs : List Hpack.Decoded) (c' : Hpack.Ctx) where
+  decoder' : decoder.Decoder O R
+  out' : decoder.Fields
+  decode_eq : decoder.Decoder.decode so.r so.m sr.r sr.m d (blockOf l h) out =
+    ok (.Ok (), decoder', out')
+  fields_eq : fieldsOf out' = hs
+  ctx_eq : ctxOf decoder' = c'
+  decoder_holds : DecoderHolds decoder'
+  out_holds : FieldsHolds out'
+  limits_eq : limitsOf decoder'.limits = wideL
+  budget_eq : out'.budget = out.budget
 
 /-- The next block of a sequence: what the reference decoder gives. -/
 theorem next_block (d : decoder.Decoder O R) (out : decoder.Fields) (hd : DecoderHolds d)
@@ -75,20 +110,20 @@ theorem next_block (d : decoder.Decoder O R) (out : decoder.Fields) (hd : Decode
     (href : Hpack.Reference.decode wideL (ctxOf d) (l.map fun n => UInt8.ofNat (n % 256)) =
       some (hs, c'))
     (fits : charge hs ≤ out.budget.val) :
-    ∃ d' out', decoder.Decoder.decode so.r so.m sr.r sr.m d (blockOf l h) out =
-      ok (.Ok (), d', out') ∧
-      fieldsOf out' = hs ∧ ctxOf d' = c' ∧ DecoderHolds d' ∧ FieldsHolds out' ∧
-      limitsOf d'.limits = wideL ∧ out'.budget = out.budget := by
-  obtain ⟨d', out', hdec, hf, hc, hd', hl, ho', hb⟩ := decode_block d hd (blockOf l h) out ho hs c'
+    Nonempty (NextBlockOut d out l h hs c') := by
+  obtain ⟨db⟩ := decode_block d hd (blockOf l h) out ho hs c'
     (by rw [hL, octs_blockOf]; exact href) fits
-  exact ⟨d', out', hdec, hf, hc, hd', ho', by rw [hl, hL], hb⟩
+  exact ⟨{
+    decoder' := db.decoder', out' := db.out', decode_eq := db.eq
+    fields_eq := db.fields_eq, ctx_eq := db.ctx_eq
+    decoder_holds := db.decoder_holds, out_holds := db.out_holds
+    limits_eq := by rw [db.limits_eq, hL], budget_eq := db.budget_eq
+  }⟩
 
 /-! ## The table's memory: arrays -/
 
-/-- 4096 octets, and the 129 rows `layout` gives for them. -/
 def octets4096 : Array U8 4096#usize := Array.repeat 4096#usize 0#u8
 def rows4096 : Array table.Row 129#usize := Array.repeat 129#usize emptyRow
-/-- 256 octets, and the 9 rows `layout` gives for them. -/
 def octets256 : Array U8 256#usize := Array.repeat 256#usize 0#u8
 def rows256 : Array table.Row 9#usize := Array.repeat 9#usize emptyRow
 
@@ -168,16 +203,23 @@ theorem requests (b1 b2 b3 : List Nat) (h1 : b1.length ≤ 4096) (h2 : b2.length
     (r3 : Hpack.Reference.decode wideL ctx2 (b3.map fun n => UInt8.ofNat (n % 256)) =
       some (fields3, ctx3)) :
     Requests b1 b2 b3 h1 h2 h3 := by
-  obtain ⟨w, d₀, out₀, hw, hn, hb, hd, ho, hc, hl, hbo⟩ := start octets4096 rows4096
-    4096#usize 4096#usize rows4096_length (by simp only [Store.array_length]; exact Nat.le_refl _)
-  have hb0 : out₀.budget.val = 4096 := by rw [hbo]; rfl
-  obtain ⟨d₁, out₁, e1, f1, c1, hd1, ho1, hl1, hb1⟩ := next_block d₀ out₀ hd ho hl b1 h1 _ _
-    (by rw [hc]; exact r1) (by rw [hb0]; decide)
-  obtain ⟨d₂, out₂, e2, f2, c2, hd2, ho2, hl2, hb2⟩ := next_block d₁ out₁ hd1 ho1 hl1 b2 h2 _ _
-    (by rw [c1]; exact r2) (by rw [hb1, hb0]; decide)
-  obtain ⟨d₃, out₃, e3, f3, c3, -, -, -, -⟩ := next_block d₂ out₂ hd2 ho2 hl2 b3 h3 _ _
-    (by rw [c2]; exact r3) (by rw [hb2, hb1, hb0]; decide)
-  exact ⟨w, d₀, out₀, hw, hn, hb, d₁, out₁, e1, f1, c1, d₂, out₂, e2, f2, c2, d₃, out₃, e3, f3, c3⟩
+  obtain ⟨st⟩ := start octets4096 rows4096 4096#usize 4096#usize rows4096_length
+    (by simp only [Store.array_length]; exact Nat.le_refl _)
+  have hb0 : st.out.budget.val = 4096 := by rw [st.out_budget]; rfl
+  obtain ⟨n1⟩ := next_block st.decoder st.out st.decoder_holds st.out_holds st.limits_eq b1 h1 _ _
+    (by rw [st.ctx_eq]; exact r1) (by rw [hb0]; decide)
+  obtain ⟨n2⟩ := next_block n1.decoder' n1.out' n1.decoder_holds n1.out_holds n1.limits_eq b2 h2 _ _
+    (by rw [n1.ctx_eq]; exact r2) (by rw [n1.budget_eq, hb0]; decide)
+  obtain ⟨n3⟩ := next_block n2.decoder' n2.out' n2.decoder_holds n2.out_holds n2.limits_eq b3 h3 _ _
+    (by rw [n2.ctx_eq]; exact r3) (by rw [n2.budget_eq, n1.budget_eq, hb0]; decide)
+  exists st.limits, st.decoder, st.out
+  refine ⟨st.wide_eq, st.new_eq, st.budget_eq, ?_⟩
+  exists n1.decoder', n1.out'
+  refine ⟨n1.decode_eq, n1.fields_eq, n1.ctx_eq, ?_⟩
+  exists n2.decoder', n2.out'
+  refine ⟨n2.decode_eq, n2.fields_eq, n2.ctx_eq, ?_⟩
+  exists n3.decoder', n3.out'
+  exact ⟨n3.decode_eq, n3.fields_eq, n3.ctx_eq⟩
 
 /-- RFC 7541 Appendix C.3: requests without Huffman coding. -/
 theorem appendix_c3 : Requests c31 c32 c33 (by decide) (by decide) (by decide) :=
@@ -272,19 +314,25 @@ theorem responses (b1 b2 b3 : List Nat) (h1 : b1.length ≤ 4096) (h2 : b2.lengt
     (r3 : Hpack.Reference.decode wideL rctx2 (b3.map fun n => UInt8.ofNat (n % 256)) =
       some (response3, rctx3)) :
     Responses b1 b2 b3 h1 h2 h3 := by
-  obtain ⟨w, d₀, out₀, hw, hn, hb, hd, ho, hc, hl, hbo⟩ := start octets256 rows256
-    256#usize 4096#usize rows256_length (by simp only [Store.array_length]; exact Nat.le_refl _)
-  have hb0 : out₀.budget.val = 4096 := by rw [hbo]; rfl
-  obtain ⟨d₁, out₁, e1, f1, c1, hd1, ho1, hl1, hb1⟩ := next_block d₀ out₀ hd ho hl b1 h1 _ _
-    (by rw [hc]; exact r1) (by rw [hb0]; decide)
-  obtain ⟨d₂, out₂, e2, f2, c2, hd2, ho2, hl2, hb2⟩ := next_block d₁ out₁ hd1 ho1 hl1 b2 h2 _ _
-    (by rw [c1]; exact r2) (by rw [hb1, hb0]; decide)
-  obtain ⟨d₃, out₃, e3, f3, c3, -, -, -, -⟩ := next_block d₂ out₂ hd2 ho2 hl2 b3 h3 _ _
-    (by rw [c2]; exact r3) (by rw [hb2, hb1, hb0]; decide)
-  exact ⟨w, d₀, out₀, hw, hn, hb, d₁, out₁, e1, f1, c1, d₂, out₂, e2, f2, c2, d₃, out₃, e3, f3, c3⟩
+  obtain ⟨st⟩ := start octets256 rows256 256#usize 4096#usize rows256_length
+    (by simp only [Store.array_length]; exact Nat.le_refl _)
+  have hb0 : st.out.budget.val = 4096 := by rw [st.out_budget]; rfl
+  obtain ⟨n1⟩ := next_block st.decoder st.out st.decoder_holds st.out_holds st.limits_eq b1 h1 _ _
+    (by rw [st.ctx_eq]; exact r1) (by rw [hb0]; decide)
+  obtain ⟨n2⟩ := next_block n1.decoder' n1.out' n1.decoder_holds n1.out_holds n1.limits_eq b2 h2 _ _
+    (by rw [n1.ctx_eq]; exact r2) (by rw [n1.budget_eq, hb0]; decide)
+  obtain ⟨n3⟩ := next_block n2.decoder' n2.out' n2.decoder_holds n2.out_holds n2.limits_eq b3 h3 _ _
+    (by rw [n2.ctx_eq]; exact r3) (by rw [n2.budget_eq, n1.budget_eq, hb0]; decide)
+  exists st.limits, st.decoder, st.out
+  refine ⟨st.wide_eq, st.new_eq, st.budget_eq, ?_⟩
+  exists n1.decoder', n1.out'
+  refine ⟨n1.decode_eq, n1.fields_eq, n1.ctx_eq, ?_⟩
+  exists n2.decoder', n2.out'
+  refine ⟨n2.decode_eq, n2.fields_eq, n2.ctx_eq, ?_⟩
+  exists n3.decoder', n3.out'
+  exact ⟨n3.decode_eq, n3.fields_eq, n3.ctx_eq⟩
 
-/-- RFC 7541 Appendix C.5: responses without Huffman coding; insertions
-evict the oldest entries. -/
+/-- RFC 7541 Appendix C.5: responses without Huffman coding. -/
 theorem appendix_c5 : Responses c51 c52 c53 (by decide) (by decide) (by decide) :=
   responses _ _ _ _ _ _ ref51 ref52 ref53
 
@@ -294,8 +342,7 @@ theorem appendix_c6 : Responses c61 c62 c63 (by decide) (by decide) (by decide) 
 
 /-! ## Rejected blocks -/
 
-/-- A block the reference decoder rejects, on a fresh decoder (limit 4096,
-the wide limits, a 4096-octet arena), is rejected by the translated one. -/
+/-- A block the reference decoder rejects, on a fresh decoder. -/
 def Rejected (l : List Nat) (h : l.length ≤ 4096) : Prop :=
   ∃ w d out, decoder.Limits.wide = ok w ∧
     decoder.Decoder.new (Store.r (S := Array U8 4096#usize)) (Store.m (S := Array U8 4096#usize))
@@ -308,26 +355,21 @@ def Rejected (l : List Nat) (h : l.length ≤ 4096) : Prop :=
 theorem rejected (l : List Nat) (h : l.length ≤ 4096)
     (r : Hpack.Reference.decode wideL (Hpack.Ctx.initial 4096)
       (l.map fun n => UInt8.ofNat (n % 256)) = none) : Rejected l h := by
-  obtain ⟨w, d, out, hw, hn, hb, hd, ho, hc, hl, -⟩ := start octets4096 rows4096
-    4096#usize 4096#usize rows4096_length (by simp only [Store.array_length]; exact Nat.le_refl _)
-  exact ⟨w, d, out, hw, hn, hb, decode_rejects d hd _ out ho (by rw [hl, hc, octs_blockOf]; exact r)⟩
+  obtain ⟨st⟩ := start octets4096 rows4096 4096#usize 4096#usize rows4096_length
+    (by simp only [Store.array_length]; exact Nat.le_refl _)
+  exists st.limits, st.decoder, st.out
+  exact ⟨st.wide_eq, st.new_eq, st.budget_eq,
+    decode_rejects st.decoder st.decoder_holds _ st.out st.out_holds
+      (by rw [st.limits_eq, st.ctx_eq, octs_blockOf]; exact r)⟩
 
-/-- Section 2.3.3: index 62 with an empty dynamic table. -/
 theorem reject_index : Hpack.Reference.decode wideL (Hpack.Ctx.initial 4096)
     ([0xbe].map fun n => UInt8.ofNat (n % 256)) = none := by decide +kernel
-
-/-- Section 5.2: EOS in Huffman-coded data (a new name of 30 one bits and
-padding). -/
 theorem reject_eos : Hpack.Reference.decode wideL (Hpack.Ctx.initial 4096)
     ([0x00, 0x84, 0xff, 0xff, 0xff, 0xff, 0x81, 0x00].map fun n => UInt8.ofNat (n % 256)) =
     none := by decide +kernel
-
-/-- Section 5.1: an integer past 2^64 under `Limits::wide()`. -/
 theorem reject_overflow : Hpack.Reference.decode wideL (Hpack.Ctx.initial 4096)
     ([0xff, 0x80, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f].map
       fun n => UInt8.ofNat (n % 256)) = none := by decide +kernel
-
-/-- Section 6.3: a size update to 4097 with the limit 4096. -/
 theorem reject_size_update : Hpack.Reference.decode wideL (Hpack.Ctx.initial 4096)
     ([0x3f, 0xe2, 0x1f].map fun n => UInt8.ofNat (n % 256)) = none := by decide +kernel
 

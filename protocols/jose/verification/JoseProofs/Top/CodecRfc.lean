@@ -1,9 +1,8 @@
 module
 
-public import JoseProofs.Lemmas.CompactDecode
+public import JoseProofs.Effect.CompactDecode
 public import Jose.Facts.Base64
 public import Jose.Spec.Rfc
-public import Jose.Facts.Base64
 
 /-!
 # The translated compact JWS codec meets RFC 7515
@@ -82,8 +81,8 @@ theorem framing_decompose {w : Bytes} {a b : Nat} (hf : Framing w a b) :
   have halt : a < w.length := by omega
   have wa : w[a]? = some JoseProtoSpec.dot := fa.2.2.2 halt
   have wb : w[b]? = some JoseProtoSpec.dot := fb.2.2.2 hblt
-  refine ⟨w.take a, (w.drop (a + 1)).take (b - (a + 1)), w.drop (b + 1), ?_, ?_, no_dot_take fb,
-    no_dot_drop fs, by simp; omega, by simp; omega⟩
+  exists w.take a, (w.drop (a + 1)).take (b - (a + 1)), w.drop (b + 1)
+  refine ⟨?_, ?_, no_dot_take fb, ?_⟩
   · have e1 := split_at w a _ wa
     have wb' : (w.drop (a + 1))[b - (a + 1)]? = some JoseProtoSpec.dot := by
       rw [List.getElem?_drop, show a + 1 + (b - (a + 1)) = b by omega]
@@ -94,19 +93,27 @@ theorem framing_decompose {w : Bytes} {a b : Nat} (hf : Framing w a b) :
     simp
   · have := no_dot_take fa
     simpa using this
+  · exact ⟨no_dot_drop fs, by simp; omega, by simp; omega⟩
 
 /-- RFC 7515 7.1 and 5.2 step 1: the translated framing accepts exactly the
 wires made of three period-free segments joined by two periods, and
 returns the positions of the two periods. -/
 theorem split_rfc (wire : Slice U8) (first second : Usize) :
-    compact.Compact.split wire = ok (.Ok ⟨first, second⟩) ↔
+    compact.Compact.split wire = ok (.Ok (compact.Compact.mk first second)) ↔
       ∃ h p s, wire.val = h ++ [JoseProtoSpec.dot] ++ p ++ [JoseProtoSpec.dot] ++ s ∧
         JoseProtoSpec.dot ∉ h ∧ JoseProtoSpec.dot ∉ p ∧ JoseProtoSpec.dot ∉ s ∧
         first.val = h.length ∧ second.val = h.length + 1 + p.length := by
   rw [translated_split_iff]
   constructor
   · exact framing_decompose
-  · rintro ⟨h, p, s, hw, nh, np, ns, hf, hs⟩
+  · rintro ⟨h, p, s, hbody⟩
+    casesm* _ ∧ _
+    have hw : wire.val = h ++ [JoseProtoSpec.dot] ++ p ++ [JoseProtoSpec.dot] ++ s := by assumption
+    have nh : JoseProtoSpec.dot ∉ h := by assumption
+    have np : JoseProtoSpec.dot ∉ p := by assumption
+    have ns : JoseProtoSpec.dot ∉ s := by assumption
+    have hf : first.val = h.length := by assumption
+    have hs : second.val = h.length + 1 + p.length := by assumption
     rw [hw, hf, hs]
     exact framing_of_parts h p s nh np ns
 
@@ -126,10 +133,10 @@ theorem encode_jws_rfc {B : Type} (impl : compact.Base64Url B)
     ∃ stop final, compact.encode_jws impl header payload signature output = ok (.Ok stop, final) ∧
       final.val.take stop.val =
         JoseProtoSpec.compact JoseProtoSpec.base64url header.val payload.val signature.val := by
-  obtain ⟨stop, final, run, hstop, hfinal, _⟩ :=
+  obtain ⟨ec⟩ :=
     translated_encode_compact impl JoseProtoSpec.base64url encodes header payload output signature cap
-  refine ⟨stop, final, run, ?_⟩
-  rw [hfinal, hstop, List.take_left]
+  refine ⟨ec.stop, ec.final, ec.run, ?_⟩
+  rw [ec.finalEq, ec.stopEq, List.take_left]
 
 /-- RFC 7515 5.1, 7.1, 2; RFC 8037 3.1.1; RFC 4648 5. With an `encode` that
 writes `JoseProtoSpec.base64url`, a protected header that meets RFC 7515
@@ -157,7 +164,8 @@ theorem encode_jws_creation_rfc {B : Type} (impl : compact.Base64Url B)
       JoseProtoSpec.CompactCreation reserved privateKey header.val payload.val
         (final.val.take stop.val) := by
   obtain ⟨stop, final, run, wrote⟩ := encode_jws_rfc impl encodes header payload output signature cap
-  exact ⟨stop, final, run, ⟨protectedHeader, by rw [wrote, signed]⟩⟩
+  refine ⟨stop, final, run, ?_⟩
+  exact ⟨protectedHeader, by rw [wrote, signed]⟩
 
 /-- RFC 7515 5.2, 7.1, 2; RFC 4648 5. With a `decode` that inverts
 `JoseProtoSpec.base64url`, the translated `decode_jws` reads the compact
@@ -182,12 +190,14 @@ theorem decode_jws_rfc {B : Type} (impl : compact.Base64Url B)
       decoded.signature.val = rawSignature ∧
       wire.val.take decoded.signing_end.val =
         JoseProtoSpec.signingInput JoseProtoSpec.base64url rawHeader rawPayload := by
-  obtain ⟨decoded, header', payload', run, hh, hp, hs, hsig, hhv, hpv, _, _⟩ :=
+  obtain ⟨res⟩ :=
     translated_decode_compact impl JoseProtoSpec.base64url decodes JoseProtoSpec.base64url_no_dot
       rawHeader rawPayload rawSignature wire header payload onWire signatureSize headerFits
       payloadFits
-  refine ⟨decoded, header', payload', run, ?_, ?_, hs, hsig⟩
-  · rw [hhv, hh, List.take_left]
-  · rw [hpv, hp, List.take_left]
+  exists res.decoded, res.header', res.payload'
+  refine ⟨res.run, ?_, ?_, ?_⟩
+  · rw [res.headerOut, res.headerLen, List.take_left]
+  · rw [res.payloadOut, res.payloadLen, List.take_left]
+  · exact ⟨res.sigVal, res.signing⟩
 
 end JoseCodecRfc

@@ -1,4 +1,4 @@
-import QuicProofs.Lemmas.PacketFacts
+import QuicProofs.Effect.PacketRead
 
 /-! # QUIC packets against the QUIC RFC spec
 
@@ -83,8 +83,8 @@ theorem packet_read_rfc (bytes : Slice U8) (cidLen : Usize) :
     refine ⟨hle, ?_⟩
     cases p with
     | OtherVersion bits header data =>
-      obtain ⟨h0, hk, hb, -, hp⟩ := hm
-      exact ⟨h0, fun e => hk (Or.inl e), fun e => hk (Or.inr e), hb, hp⟩
+      refine ⟨hm.ver_ne_zero, fun e => hm.not_known (Or.inl e), ?_⟩
+      exact ⟨fun e => hm.not_known (Or.inr e), hm.bits_lt, hm.prefix_ok⟩
     | _ => exact hm
   · trivial
 

@@ -39,28 +39,6 @@ variable {O R S H LO LL : Type} [so : HpackRefines.Store O U8]
   [ll : HpackRefines.Store LL decoder.Line]
 set_option linter.unusedSectionVars false
 
-/-- `Lines::new` on octets and rows of the length `lines_layout` gives for
-them: an arena whose budget is the octets' length. -/
-theorem lines_new_spec (octets : LO) (rows : LL)
-    (hrows : (ll.view rows).length = (lo.view octets).length / 32) :
-    ∃ o, decoder.Lines.new lo.r lo.m ll.r ll.m octets rows = ok (some o) ∧ Storage o ∧
-      o.budget.val = (lo.view octets).length := by
-  unfold decoder.Lines.new decoder.lines_layout
-  simp only [lo.as_ref, ll.as_ref, bind_ok]
-  obtain ⟨q, hq, hqv⟩ := ok_of_spec (Usize.div_spec (Slice.len (lo.view octets))
-    (y := decoder.OVERHEAD) (by rw [overhead_val]; decide))
-  simp only [hq, bind_ok]
-  have hsame : ¬ (Slice.len (ll.view rows) != q) = true := by
-    simp only [bne_iff_ne, ne_eq, Decidable.not_not]
-    apply UScalar.eq_of_val_eq
-    rw [Slice.len_val, hrows, hqv, Slice.len_val, overhead_val]
-  simp only [hsame, Bool.false_eq_true, ↓reduceIte]
-  refine ⟨_, rfl, ⟨?_, ?_⟩, Slice.len_val _⟩
-  · show (lo.view octets).length = (Slice.len (lo.view octets)).val
-    rw [Slice.len_val]
-  · show (ll.view rows).length = (Slice.len (lo.view octets)).val / 32
-    rw [Slice.len_val, hrows]
-
 /-- The lines an arena holds, read out of its rows and octets. -/
 theorem lines_readout (o : decoder.Lines LO LL) (ls : List Qpack.FieldLine) (h : LinesHolds o ls) :
     ((ll.view o.rows).val.take o.count.val).map (fun row =>
@@ -72,28 +50,33 @@ theorem lines_readout (o : decoder.Lines LO LL) (ls : List Qpack.FieldLine) (h :
   rw [List.getElem?_map, List.getElem?_take, h.count]
   by_cases hi : i < ls.length
   · simp only [hi, ↓reduceIte]
-    obtain ⟨row, hrow, -, hn, hv, hnever, hoct⟩ := h.rows i ls[i] (List.getElem?_eq_getElem hi)
+    obtain ⟨hr⟩ := h.rows i ls[i] (List.getElem?_eq_getElem hi)
+    have hrow := hr.atIndex
+    have hn := hr.nameLen
+    have hv := hr.valueLen
+    have hnever := hr.never
+    have hoct := hr.octets
     rw [hrow, List.getElem?_eq_getElem hi]
     simp only [Option.map_some, Option.some.injEq]
-    have e1 : (((lo.view o.octets).val.drop row.start.val).take row.name.val).map oct = ls[i].name := by
-      have h1 := congrArg (List.take row.name.val) hoct
+    have e1 : (((lo.view o.octets).val.drop hr.row.start.val).take hr.row.name.val).map oct = ls[i].name := by
+      have h1 := congrArg (List.take hr.row.name.val) hoct
       simp only [octs, ← List.map_take, List.take_take] at h1
       rw [Nat.min_eq_left (by omega), hn] at h1
       rw [hn, h1]; simp
-    have e2 : (((lo.view o.octets).val.drop (row.start.val + row.name.val)).take row.value.val).map oct =
+    have e2 : (((lo.view o.octets).val.drop (hr.row.start.val + hr.row.name.val)).take hr.row.value.val).map oct =
         ls[i].value := by
-      have h1 := congrArg (List.drop row.name.val) hoct
+      have h1 := congrArg (List.drop hr.row.name.val) hoct
       simp only [octs, ← List.map_drop] at h1
       rw [hn] at h1
-      have h2 : (((lo.view o.octets).val.drop row.start.val).take (ls[i].name.length + row.value.val)).drop
-          ls[i].name.length = ((lo.view o.octets).val.drop (row.start.val + ls[i].name.length)).take
-          row.value.val := by
+      have h2 : (((lo.view o.octets).val.drop hr.row.start.val).take (ls[i].name.length + hr.row.value.val)).drop
+          ls[i].name.length = ((lo.view o.octets).val.drop (hr.row.start.val + ls[i].name.length)).take
+          hr.row.value.val := by
         rw [List.drop_take, List.drop_drop, Nat.add_sub_cancel_left]
       rw [h2] at h1
       rw [hn, h1]; simp
-    change (⟨(((lo.view o.octets).val.drop row.start.val).take row.name.val).map oct,
-      (((lo.view o.octets).val.drop (row.start.val + row.name.val)).take row.value.val).map oct,
-      row.never⟩ : Qpack.FieldLine) = ls[i]
+    change (⟨(((lo.view o.octets).val.drop hr.row.start.val).take hr.row.name.val).map oct,
+      (((lo.view o.octets).val.drop (hr.row.start.val + hr.row.name.val)).take hr.row.value.val).map oct,
+      hr.row.never⟩ : Qpack.FieldLine) = ls[i]
     rw [e1, e2, hnever]
   · simp only [hi, ↓reduceIte]
     rw [List.getElem?_eq_none (by omega)]
@@ -109,11 +92,12 @@ theorem scopeError_eq (s : decoder.Scope) :
 
 theorem abandon_limits (d d' : decoder.Decoder O R S H) (h : HeldOk d) (stream : U64)
     (ha : decoder.Decoder.abandon so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m d stream = ok d') : d'.limits = d.limits ∧ d'.excess = d.excess := by
-  obtain ⟨d2, h2, -, -, -, hsame⟩ := abandon_spec d h stream
+  obtain ⟨ab⟩ := abandon_spec d h stream
+  have h2 := ab.eq
   rw [ha, ok.injEq] at h2
   subst h2
-  have h1 := congrArg decoder.Decoder.limits hsame
-  have h2 := congrArg decoder.Decoder.excess hsame
+  have h1 := congrArg decoder.Decoder.limits ab.same
+  have h2 := congrArg decoder.Decoder.excess ab.same
   exact ⟨h1, h2⟩
 
 /-- `TooLarge`: a decoding of the section, if any, has lines over the budget. -/
@@ -259,60 +243,75 @@ theorem decoder_rfc {O R S H LO LL : Type}
       (∀ d st, Rel d st → ∀ stream : U64, ∃ d',
         decoder.Decoder.abandon rO mO rR mR rS mS rH mH d stream = ok d' ∧
         Rel d' (st.onAbandon stream.val)) := by
-  let so : HpackRefines.Store O U8 := ⟨rO, mO, vO, hrO, hmO⟩
-  let sr : HpackRefines.Store R fictionet_proto_hpack.table.Row := ⟨rR, mR, vR, hrR, hmR⟩
-  let ss : HpackRefines.Store S U8 := ⟨rS, mS, vS, hrS, hmS⟩
-  let sh : HpackRefines.Store H decoder.Held := ⟨rH, mH, vH, hrH, hmH⟩
-  let lo : HpackRefines.Store LO U8 := ⟨rLO, mLO, vLO, hrLO, hmLO⟩
-  let ll : HpackRefines.Store LL decoder.Line := ⟨rLL, mLL, vLL, hrLL, hmLL⟩
-  refine ⟨fun d st => DecoderHolds d st ∧ d.limits = L ∧ d.excess = x, Storage, ?_, ?_, ?_, ?_, ?_⟩
+  let so : HpackRefines.Store O U8 := { r := rO, m := mO, view := vO, as_ref := hrO, as_mut := hmO }
+  let sr : HpackRefines.Store R fictionet_proto_hpack.table.Row :=
+    { r := rR, m := mR, view := vR, as_ref := hrR, as_mut := hmR }
+  let ss : HpackRefines.Store S U8 := { r := rS, m := mS, view := vS, as_ref := hrS, as_mut := hmS }
+  let sh : HpackRefines.Store H decoder.Held :=
+    { r := rH, m := mH, view := vH, as_ref := hrH, as_mut := hmH }
+  let lo : HpackRefines.Store LO U8 := { r := rLO, m := mLO, view := vLO, as_ref := hrLO, as_mut := hmLO }
+  let ll : HpackRefines.Store LL decoder.Line :=
+    { r := rLL, m := mLL, view := vLL, as_ref := hrLL, as_mut := hmLL }
+  exists (fun d st => DecoderHolds d st ∧ d.limits = L ∧ d.excess = x), Storage
+  refine ⟨?_, ?_, ?_, ?_⟩
   · obtain ⟨r, hr, hm⟩ := new_spec octets ring scratch held blocked L x hring hscratch hheld
     cases r with
     | none => exact absurd hL hm
     | some d =>
       obtain ⟨hl, hx, -, hd⟩ := hm
-      exact ⟨d, hr, hd, hl, hx⟩
+      refine ⟨d, hr, ?_⟩
+      exact ⟨hd, hl, hx⟩
   · intro lines rows hrows
     obtain ⟨o, ho, hs, hb⟩ := lines_new_spec lines rows hrows
     exact ⟨o, ho, hs, hb⟩
   · rintro d st ⟨hd, hl, hx⟩ bytes hb hcount
-    obtain ⟨r, d', he, hl', hx', hres⟩ := encoder_stream_spec d st hd bytes hb hcount
+    obtain ⟨r, d', he, hrest⟩ := encoder_stream_spec d st hd bytes hb hcount
+    have hl' := hrest.1
+    have hx' := hrest.2.1
+    have hres := hrest.2.2
     refine ⟨r, d', he, ?_⟩
     simp only [limsOf, hl] at hres
     rcases r with n | e
     · obtain ⟨t, applied, hp, hd'⟩ := hres
-      exact ⟨t, applied, hp, hd', hl'.trans hl, hx'.trans hx⟩
+      exists t, applied
+      exact ⟨hp, hd', hl'.trans hl, hx'.trans hx⟩
     · exact hres
-  · rintro d st ⟨hd, hl, hx⟩ stream sec hb out hs
-    obtain ⟨o, d', out', hdec, ⟨hl', hx'⟩, hbud, ls, hls, hout, hstate⟩ :=
-      decode_section_spec d st hd stream sec out hb hs
-    refine ⟨o, d', out', hdec, hls.storage, hbud, ?_⟩
-    have hread := lines_readout out' ls hls
-    simp only [limsOf] at hout
-    rw [hl, hx, policyOf_eq] at hout
-    have hR : DecoderHolds d' st → (DecoderHolds d' st ∧ d'.limits = L ∧ d'.excess = x) :=
-      fun h => ⟨h, hl'.trans hl, hx'.trans hx⟩
-    rcases o with ⟨ric, base, here⟩ | ric | s | _ | _
-    · refine ⟨hout, ?_, hl'.trans hl, hx'.trans hx⟩
-      exact hstate
-    · erw [hread]
-      exact ⟨hout.1, hstate, hl'.trans hl, hx'.trans hx⟩
-    · refine ⟨?_, hstate, hl'.trans hl, hx'.trans hx⟩
-      rw [← scopeError_eq]
-      exact hout
-    · obtain ⟨ric, base, here, hsec, hxs, -⟩ := hout
-      simp only [SectionState, specOutcome] at hstate
-      subst hstate
-      exact ⟨fun r ls' h =>
-          tooLarge_over _ _ st stream.val _ out.budget.val ric base here hsec hxs r ls' h,
-        hd, hl, hx⟩
-    · obtain ⟨hblk, hfull⟩ := hout
-      simp only [SectionState, specOutcome] at hstate
-      subst hstate
-      exact ⟨hblk, hfull, hd, hl, hx⟩
-  · rintro d st ⟨hd, hl, hx⟩ stream
-    obtain ⟨d', ha, hd'⟩ := abandon_holds d st hd stream
-    obtain ⟨hl', hx'⟩ := abandon_limits d d' hd.held stream ha
-    exact ⟨d', ha, hd', hl'.trans hl, hx'.trans hx⟩
+  · refine ⟨?_, ?_⟩
+    · rintro d st ⟨hd, hl, hx⟩ stream sec hb out hs
+      obtain ⟨o, d', out', hrest⟩ := decode_section_spec d st hd stream sec out hb hs
+      have hdec := hrest.1
+      have hl' := hrest.2.1.1
+      have hx' := hrest.2.1.2
+      have hbud := hrest.2.2.1
+      obtain ⟨ls, hls, hout, hstate⟩ := hrest.2.2.2
+      exists o, d', out'
+      refine ⟨hdec, hls.storage, hbud, ?_⟩
+      have hread := lines_readout out' ls hls
+      simp only [limsOf] at hout
+      rw [hl, hx, policyOf_eq] at hout
+      rcases o with ⟨ric, base, here⟩ | ric | s | _ | _
+      · refine ⟨hout, ?_, hl'.trans hl, hx'.trans hx⟩
+        exact hstate
+      · erw [hread]
+        exact ⟨hout.1, hstate, hl'.trans hl, hx'.trans hx⟩
+      · refine ⟨?_, hstate, hl'.trans hl, hx'.trans hx⟩
+        rw [← scopeError_eq]
+        exact hout
+      · obtain ⟨tl⟩ := hout
+        simp only [SectionState, specOutcome] at hstate
+        subst hstate
+        exact ⟨fun r ls' h =>
+            tooLarge_over _ _ st stream.val _ out.budget.val tl.ric tl.base tl.here tl.decodeEq tl.exceeds r ls' h,
+          hd, hl, hx⟩
+      · obtain ⟨hblk, hfull⟩ := hout
+        simp only [SectionState, specOutcome] at hstate
+        subst hstate
+        refine ⟨hblk, hfull, ?_⟩
+        exact ⟨hd, hl, hx⟩
+    · rintro d st ⟨hd, hl, hx⟩ stream
+      obtain ⟨d', ha, hd'⟩ := abandon_holds d st hd stream
+      obtain ⟨hl', hx'⟩ := abandon_limits d d' hd.held stream ha
+      refine ⟨d', ha, ?_⟩
+      exact ⟨hd', hl'.trans hl, hx'.trans hx⟩
 
 end QpackRefines

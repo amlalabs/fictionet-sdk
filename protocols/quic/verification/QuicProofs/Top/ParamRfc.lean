@@ -1,4 +1,4 @@
-import QuicProofs.Lemmas.ParamFacts
+import QuicProofs.Effect.ParamFacts
 
 /-! # QUIC transport parameters against the QUIC RFC spec
 
@@ -43,8 +43,8 @@ theorem param_read_rfc (r : quic.wire.Reader) (h1 : r.at.val ≤ r.end.val)
             match p.value with
             | .Number n => QuicSpec.IntegerValue n.value.val V
             | .Preferred a => QuicSpec.PreferredAddressEnc
-                ⟨octs a.ipv4.val, a.ipv4_port.val, octs a.ipv6.val, a.ipv6_port.val,
-                  span r.bytes a.connection_id, octs a.reset_token.val⟩ V
+                (QuicSpec.PreferredAddress.mk (octs a.ipv4.val) a.ipv4_port.val (octs a.ipv6.val)
+                  a.ipv6_port.val (span r.bytes a.connection_id) (octs a.reset_token.val)) V
             | .Bytes sp => V = span r.bytes sp
       | .Err _ => True ⦄ := by
   have h : QuicReaderFacts.Ok' r := ⟨h1, h2⟩
@@ -53,13 +53,14 @@ theorem param_read_rfc (r : quic.wire.Reader) (h1 : r.at.val ≤ r.end.val)
   cases res with
   | Err e => trivial
   | Ok p =>
-    obtain ⟨c, V, t, enc, m⟩ := hres
-    have hc := QuicFrameFacts.took_bytes h t
-    obtain ⟨hb, he, ha, hle, -⟩ := t
-    have hlen : r'.at.val - r.at.val = c.length := by omega
-    refine ⟨hb, he, by omega, hle, V, ?_, ?_⟩
+    obtain ⟨c, V, hp⟩ := hres
+    have hc := QuicFrameFacts.took_bytes h hp.took
+    have hlen : r'.at.val - r.at.val = c.length := by have := hp.took.at_eq; omega
+    refine ⟨hp.took.bytes, hp.took.end_eq, by have := hp.took.at_eq; omega, ?_⟩
+    refine ⟨hp.took.at_le, V, ?_, ?_⟩
     · rw [hlen, ← hc]
-      exact enc
-    · cases hv : p.value <;> rw [hv] at m <;> exact m
+      exact hp.enc
+    · have hm := hp.meaning
+      cases hv : p.value <;> rw [hv] at hm <;> exact hm
 
 end QuicParamRfc

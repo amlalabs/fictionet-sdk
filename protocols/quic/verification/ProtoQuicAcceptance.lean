@@ -41,10 +41,10 @@ def sl (l : List U8) (h : l.length ≤ 4294967295 := by decide) : Slice U8 :=
 
 /-- A reader over the one octet 0x25, the one-octet encoding of 37
 (RFC 9000 Appendix A.1). -/
-def r37 : quic.wire.Reader := { bytes := sl [37#u8], «at» := 0#usize, «end» := 1#usize }
+def r37 : quic.wire.Reader := quic.wire.Reader.mk (sl [37#u8]) 0#usize 1#usize
 
 /-- A reader over nothing. -/
-def r0 : quic.wire.Reader := { bytes := sl [], «at» := 0#usize, «end» := 0#usize }
+def r0 : quic.wire.Reader := quic.wire.Reader.mk (sl []) 0#usize 0#usize
 
 #rfc_acceptance QuicCodecRfc.varint_read_rfc
   (witness := ⟨r0, by simp [r0], by simp [r0, sl, Slice.length], trivial⟩)
@@ -52,7 +52,7 @@ def r0 : quic.wire.Reader := { bytes := sl [], «at» := 0#usize, «end» := 0#u
   (refutes := fun claim => by
     have h := claim r37 (by simp [r37]) (by simp [r37, sl, Slice.length])
     rw [spec_ok] at h
-    obtain ⟨-, -, -, -, hd⟩ := h
+    obtain ⟨_, hd⟩ := h.2.2.2
     simp [r37, sl, Wire.Varint.decode, Wire.Varint.width, Wire.Octet.toByte] at hd
     revert hd
     decide)
@@ -60,7 +60,7 @@ def r0 : quic.wire.Reader := { bytes := sl [], «at» := 0#usize, «end» := 0#u
 
 #rfc_acceptance QuicCodecRfc.varint_new_rfc
   (witness := ⟨0#u64, trivial⟩)
-  (mutant quic.varint.VarInt.new := fun x => ok (.Ok ⟨x, 8#u8⟩))
+  (mutant quic.varint.VarInt.new := fun x => ok (.Ok (quic.varint.VarInt.mk x 8#u8)))
   (refutes := fun claim => by
     have h := claim 0#u64
     rw [spec_ok] at h
@@ -68,7 +68,7 @@ def r0 : quic.wire.Reader := { bytes := sl [], «at» := 0#usize, «end» := 0#u
   (pin := 15311955603358901199)
 
 /-- A reader over the one octet 0x01, a PING frame (RFC 9000 section 19.2). -/
-def rPing : quic.wire.Reader := { bytes := sl [1#u8], «at» := 0#usize, «end» := 1#usize }
+def rPing : quic.wire.Reader := quic.wire.Reader.mk (sl [1#u8]) 0#usize 1#usize
 
 #rfc_acceptance QuicFrameRfc.frame_read_rfc
   (witness := ⟨r0, by simp [r0], by simp [r0, sl, Slice.length], trivial⟩)
@@ -77,23 +77,26 @@ def rPing : quic.wire.Reader := { bytes := sl [1#u8], «at» := 0#usize, «end»
   (refutes := fun claim => by
     have h := claim rPing (by simp [rPing]) (by simp [rPing, sl, Slice.length])
     rw [spec_ok] at h
-    obtain ⟨-, -, -, -, F, ⟨t, tb, body, hbs, ⟨k, hk, -⟩, -⟩, -⟩ := h
+    obtain ⟨_, F, hfw, -⟩ := h.2.2.2
+    obtain ⟨t, tb, body, hrest⟩ := hfw
+    have hbs := hrest.1
+    obtain ⟨k, hk, -⟩ := hrest.2.1
     simp at hbs
     rw [hbs.1] at hk
     simp at hk)
   (pin := 2444597841437773394)
 
 /-- A writer with room for one octet. -/
-def w1 : quic.wire.Writer := { out := sl [0#u8], «at» := 0#usize }
+def w1 : quic.wire.Writer := quic.wire.Writer.mk (sl [0#u8]) 0#usize
 
 /-- A writer with no room. -/
-def w0 : quic.wire.Writer := { out := sl [], «at» := 0#usize }
+def w0 : quic.wire.Writer := quic.wire.Writer.mk (sl []) 0#usize
 
 #rfc_acceptance QuicWriterRfc.varint_write_rfc
-  (witness := ⟨w0, ⟨0#u64, 1#u8⟩, by simp [w0, sl, Slice.length], trivial⟩)
+  (witness := ⟨w0, quic.varint.VarInt.mk 0#u64 1#u8, by simp [w0, sl, Slice.length], trivial⟩)
   (mutant quic.wire.Writer.varint := fun w _ => ok (.Err (.Shape .Size), w, fun x => x))
   (refutes := fun claim => by
-    have h := claim w1 ⟨37#u64, 1#u8⟩ (by simp [w1, sl, Slice.length])
+    have h := claim w1 (quic.varint.VarInt.mk 37#u64 1#u8) (by simp [w1, sl, Slice.length])
     rw [spec_ok] at h
     obtain ⟨-, -, hor⟩ := h
     rcases hor with h | h
@@ -104,18 +107,45 @@ def w0 : quic.wire.Writer := { out := sl [], «at» := 0#usize }
 #rfc_acceptance QuicParamRfc.param_read_rfc
   (witness := ⟨r0, by simp [r0], by simp [r0, sl, Slice.length], trivial⟩)
   (mutant quic.TransportParameter.Insts.Fictionet_proto_quicQuicWireWire.read_from :=
-    fun r => ok (.Ok ⟨⟨0#u64, 1#u8⟩, 1#u8, .Bytes ⟨0#usize, 0#usize⟩⟩, r))
+    fun r => ok (.Ok (quic.TransportParameter.mk (quic.varint.VarInt.mk 0#u64 1#u8) 1#u8
+      (.Bytes (fictionet_codec.parse.Span.mk 0#usize 0#usize))), r))
   (refutes := fun claim => by
     have h := claim r0 (by simp [r0]) (by simp [r0, sl, Slice.length])
     rw [spec_ok] at h
-    obtain ⟨-, -, -, -, V, hd, -⟩ := h
+    obtain ⟨_, V, hd, -⟩ := h.2.2.2
     have := QuicSpec.parameter_nonempty hd
     simp at this)
   (pin := 6615487997876056169)
 
 /-- A reader over the one octet 0x1f, a Frame Type RFC 9000 does not define
 (12.4, Table 3: types 0x00 to 0x1e). -/
-def r31 : quic.wire.Reader := { bytes := sl [31#u8], «at» := 0#usize, «end» := 1#usize }
+def r31 : quic.wire.Reader := quic.wire.Reader.mk (sl [31#u8]) 0#usize 1#usize
+
+/-- Named unpacking of a frame prefix on the wire (`NoFrameAt` negation). -/
+private structure FrameAtHead (bs : QuicSpec.Bytes) where
+  f : QuicSpec.Frame
+  enc : QuicSpec.Bytes
+  rest : QuicSpec.Bytes
+  eq : bs = enc ++ rest
+  t : Nat
+  tb : QuicSpec.Bytes
+  body : QuicSpec.Bytes
+  encEq : enc = tb ++ body
+  tEnc : QuicSpec.VarintEnc t tb
+  bodyEnc : QuicSpec.BodyEnc (rest = []) f t body
+
+private theorem frameAtHead_of {bs : QuicSpec.Bytes}
+    (h : ∃ f m enc rest, bs = enc ++ rest ∧ QuicSpec.FrameWire (rest = []) f m enc) :
+    Nonempty (FrameAtHead bs) := by
+  unfold QuicSpec.FrameWire at h
+  casesm* ∃ _, _
+  casesm* _ ∧ _
+  casesm* ∃ _, _
+  casesm* _ ∧ _
+  exact ⟨{
+    f := _, enc := _, rest := _, eq := (by assumption), t := _, tb := _, body := _,
+    encEq := (by assumption), tEnc := (by assumption), bodyEnc := (by assumption)
+  }⟩
 
 /-- No frame starts with the type 0x1f. -/
 theorem none31 : QuicSpec.NoFrameAt
@@ -126,12 +156,18 @@ theorem none31 : QuicSpec.NoFrameAt
     simp [r31, sl]
   rw [hw]
   refine ⟨by simp, ?_⟩
-  rintro ⟨f, m, enc, rest, heq, t, tb, body, rfl, ⟨k, hk, hv, hval⟩, -, hb⟩
+  intro houter
+  obtain ⟨fh⟩ := frameAtHead_of houter
+  have heq := fh.eq
+  rw [fh.encEq] at heq
+  obtain ⟨k, hk, hv, hval⟩ := fh.tEnc
+  have hb := fh.bodyEnc
   have hlen := congrArg List.length heq
   simp only [List.length_append, List.length_cons, List.length_nil] at hlen
   have hk1 : 2 ^ k.val ≥ 1 := Nat.one_le_two_pow
-  have htb : tb.length = 1 := by omega
-  obtain ⟨x, rfl⟩ : ∃ x, tb = [x] := List.length_eq_one_iff.mp htb
+  have htb : fh.tb.length = 1 := by omega
+  obtain ⟨x, htb_eq⟩ : ∃ x, fh.tb = [x] := List.length_eq_one_iff.mp htb
+  rw [htb_eq] at heq hk hval
   simp only [List.cons_append, List.nil_append] at heq
   have hx : x = 31 := (List.cons.inj heq).1.symm
   have hk0 : k.val = 0 := by
@@ -139,15 +175,16 @@ theorem none31 : QuicSpec.NoFrameAt
     exact Nat.pow_eq_one.mp this |>.resolve_left (by decide)
   subst hx
   have h31 : Wire.Varint.value ([31] : List UInt8) = 31 := by decide
-  have ht : t = 31 := by
+  have ht : fh.t = 31 := by
     rw [h31, hk0] at hval
     simpa using hval.symm
-  subst ht
+  rw [ht] at hb
   have := QuicSpec.WireProofs.body_kind hb
+  generalize fh.f = f at this
   cases f <;> simp [QuicSpec.WireProofs.frameKind, QuicSpec.WireProofs.kindOfType] at this
 
 #rfc_acceptance QuicFrameReject.frame_read_rejects_rfc
-  (witness := ⟨r31, by simp [r31], by simp [r31, sl, Slice.length], none31, trivial⟩)
+  (witness := by exists r31, (by simp [r31]), (by simp [r31, sl, Slice.length]), none31)
   (mutant quic.Frame.Insts.Fictionet_proto_quicQuicWireWire.read_from :=
     fun r => ok (.Ok .Ping, r))
   (refutes := fun claim => by
@@ -167,24 +204,28 @@ theorem none31 : QuicSpec.NoFrameAt
       decide
     rw [hf] at h
     obtain ⟨x, hx, -⟩ := h
-    simp [quic.varint.Integer.EMPTY] at hx)
+    rw [QuicIntegerEffect.integer_empty_out] at hx
+    cases hx)
   (pin := 1138058621440680165)
 
 #rfc_acceptance QuicPacketRfc.packet_read_rfc
   (witness := ⟨sl [], 0#usize, trivial⟩)
   (mutant quic.Packet.read := fun _ _ =>
-    ok (.Ok (.Short false false ⟨0#usize, 0#usize⟩ ⟨0#u32, 1#u8⟩ ⟨0#usize, 0#usize⟩, 0#usize)))
+    ok (.Ok (.Short false false (fictionet_codec.parse.Span.mk 0#usize 0#usize)
+      (quic.PacketNumber.mk 0#u32 1#u8) (fictionet_codec.parse.Span.mk 0#usize 0#usize), 0#usize)))
   (refutes := fun claim => by
     have h := claim (sl []) 0#usize
     rw [spec_ok] at h
-    obtain ⟨-, pnOff, -, -, -, -, -, -, hp, -, -⟩ := h
+    obtain ⟨-, pnOff, himg⟩ := h
+    have hp := (QuicPacketSplit.unpack_shortImg himg).hpl
     simp at hp)
   (pin := 15205324930148100278)
 
 #rfc_acceptance QuicPacketSplit.packet_split_rfc
   (witness := ⟨sl [], 0#usize, trivial⟩)
   (mutant quic.Packet.read := fun _ _ =>
-    ok (.Ok (.Short false false ⟨0#usize, 0#usize⟩ ⟨0#u32, 1#u8⟩ ⟨0#usize, 0#usize⟩, 0#usize)))
+    ok (.Ok (.Short false false (fictionet_codec.parse.Span.mk 0#usize 0#usize)
+      (quic.PacketNumber.mk 0#u32 1#u8) (fictionet_codec.parse.Span.mk 0#usize 0#usize), 0#usize)))
   (refutes := fun claim => by
     have h := claim (sl [64#u8]) 0#usize
     rw [spec_ok] at h
@@ -193,17 +234,21 @@ theorem none31 : QuicSpec.NoFrameAt
       decide
     have hnl : ¬ QuicSpec.IsLong (List.map (fun b : U8 => (⟨b.bv⟩ : UInt8)) (sl [64#u8]).val) := by
       unfold QuicSpec.IsLong; rw [hb]; decide
-    rcases hf with ⟨-, hp, -⟩ | ⟨hl, -⟩ | ⟨_, _, _, _, _, _, _, _, hl, -⟩
+    rcases hf with ⟨-, hp, -⟩ | ⟨hl, -⟩ | hlong
     · simp [sl] at hp
     · exact hnl hl
-    · exact hnl hl)
+    · casesm* ∃ _, _
+      casesm* _ ∧ _
+      exact hnl (by assumption))
   (pin := 27812228452081740)
 
 #rfc_acceptance QuicPacketSplit.vn_decode_rfc
   (witness := ⟨sl [], 0#usize, trivial⟩)
   (mutant quic.Packet.read := fun _ _ =>
-    ok (.Ok (.VersionNegotiation 0#u8 ⟨0#u32, ⟨0#usize, 0#usize⟩, ⟨0#usize, 0#usize⟩⟩
-      ⟨⟨0#usize, 0#usize⟩, 0#usize, ()⟩, 0#usize)))
+    ok (.Ok (.VersionNegotiation 0#u8
+      (quic.LongFields.mk 0#u32 (fictionet_codec.parse.Span.mk 0#usize 0#usize)
+        (fictionet_codec.parse.Span.mk 0#usize 0#usize))
+      (quic.wire.List.mk (fictionet_codec.parse.Span.mk 0#usize 0#usize) 0#usize ()), 0#usize)))
   (refutes := fun claim => by
     have h := claim (sl []) 0#usize
     rw [spec_ok] at h
@@ -215,7 +260,8 @@ theorem none31 : QuicSpec.NoFrameAt
 #rfc_acceptance QuicPacketBits.packet_bits_rfc
   (witness := ⟨sl [], 0#usize, trivial⟩)
   (mutant quic.Packet.read := fun _ _ =>
-    ok (.Ok (.Short false false ⟨0#usize, 0#usize⟩ ⟨0#u32, 1#u8⟩ ⟨0#usize, 0#usize⟩, 0#usize)))
+    ok (.Ok (.Short false false (fictionet_codec.parse.Span.mk 0#usize 0#usize)
+      (quic.PacketNumber.mk 0#u32 1#u8) (fictionet_codec.parse.Span.mk 0#usize 0#usize), 0#usize)))
   (refutes := fun claim => by
     have h := claim (sl []) 0#usize
     rw [spec_ok] at h
@@ -227,7 +273,8 @@ theorem none31 : QuicSpec.NoFrameAt
 #rfc_acceptance QuicPacketBits.packet_pn_rfc
   (witness := ⟨sl [], 0#usize, trivial⟩)
   (mutant quic.Packet.read := fun _ _ =>
-    ok (.Ok (.Short false false ⟨0#usize, 0#usize⟩ ⟨0#u32, 1#u8⟩ ⟨0#usize, 0#usize⟩, 0#usize)))
+    ok (.Ok (.Short false false (fictionet_codec.parse.Span.mk 0#usize 0#usize)
+      (quic.PacketNumber.mk 0#u32 1#u8) (fictionet_codec.parse.Span.mk 0#usize 0#usize), 0#usize)))
   (refutes := fun claim => by
     have h := claim (sl []) 0#usize
     rw [spec_ok] at h
@@ -243,23 +290,28 @@ theorem none31 : QuicSpec.NoFrameAt
   (refutes := fun claim => by
     have h := claim rPing (by simp [rPing]) (by simp [rPing, sl, Slice.length])
     rw [spec_ok] at h
-    obtain ⟨F, ⟨t, tb, body, hbs, ⟨k, hk, -⟩, -⟩, -⟩ := h
+    obtain ⟨F, hfw, -⟩ := h
+    obtain ⟨t, tb, body, hrest⟩ := hfw
+    have hbs := hrest.1
+    obtain ⟨k, hk, -⟩ := hrest.2.1
     simp at hbs
     rw [hbs.1] at hk
     simp at hk)
   (pin := 9662134505764760785)
 
 #rfc_acceptance QuicFrameWriteRfc.frame_write_rfc
-  (witness := ⟨.Ping, sl [], w0, by simp [w0, sl, Slice.length], trivial⟩)
+  (witness := by exists .Ping, sl [], w0, (by simp [w0, sl, Slice.length]))
   (mutant quic.Frame.Insts.Fictionet_proto_quicQuicWireWire.write_to :=
     fun _ _ w => ok (.Ok (), w, fun x => x))
   (refutes := fun claim => by
     have h := claim .Ping (sl []) w1 (by simp [w1, sl, Slice.length])
     rw [spec_ok] at h
-    obtain ⟨-, -, -, -, F, hF, -⟩ := h
+    obtain ⟨_, F, hF, -⟩ := h.2.2.2
     have he := hF True trivial
     unfold QuicSpec.FrameEnc QuicSpec.FrameWire at he
-    obtain ⟨t, tb, body, hbs, ⟨k, hk, -⟩, -⟩ := he
+    obtain ⟨t, tb, body, hrest⟩ := he
+    have hbs := hrest.1
+    obtain ⟨k, hk, -⟩ := hrest.2.1
     simp at hbs
     rw [hbs.1] at hk
     simp at hk)
@@ -271,15 +323,17 @@ theorem none31 : QuicSpec.NoFrameAt
   (refutes := fun claim => by
     have h := claim [37#u8]
     simp only [List.foldlM, pure_tc_eq, bind_tc_ok, spec_ok] at h
-    simp only [quic.varint.Integer.EMPTY] at h
+    rw [QuicIntegerEffect.integer_empty_out] at h
     exact absurd h.1 (by decide))
   (pin := 7772335363602710675)
 
 #rfc_acceptance QuicPacketBits.packet_version_rfc
   (witness := ⟨sl [], 0#usize, trivial⟩)
   (mutant quic.Packet.read := fun _ _ =>
-    ok (.Ok (.OtherVersion 0#u8 ⟨0#u32, ⟨0#usize, 0#usize⟩, ⟨0#usize, 0#usize⟩⟩
-      ⟨0#usize, 0#usize⟩, 0#usize)))
+    ok (.Ok (.OtherVersion 0#u8
+      (quic.LongFields.mk 0#u32 (fictionet_codec.parse.Span.mk 0#usize 0#usize)
+        (fictionet_codec.parse.Span.mk 0#usize 0#usize))
+      (fictionet_codec.parse.Span.mk 0#usize 0#usize), 0#usize)))
   (refutes := fun claim => by
     have h := claim (sl []) 0#usize
     rw [spec_ok] at h
@@ -301,16 +355,19 @@ theorem varints_ne {vs : List Nat} {bs : QuicSpec.Bytes} (h : QuicSpec.VarintsEn
     omega
 
 /-- An opaque transport parameter with ID 0 and nothing in its value. -/
-def p0 : quic.TransportParameter := ⟨⟨0#u64, 1#u8⟩, 1#u8, .Bytes ⟨0#usize, 0#usize⟩⟩
+def p0 : quic.TransportParameter :=
+  quic.TransportParameter.mk (quic.varint.VarInt.mk 0#u64 1#u8) 1#u8
+    (.Bytes (fictionet_codec.parse.Span.mk 0#usize 0#usize))
 
 #rfc_acceptance QuicParamWriteRfc.param_write_rfc
-  (witness := ⟨p0, sl [], w0, by simp [w0, sl, Slice.length], trivial⟩)
+  (witness := by exists p0, sl [], w0, (by simp [w0, sl, Slice.length]))
   (mutant quic.TransportParameter.Insts.Fictionet_proto_quicQuicWireWire.write_to :=
     fun _ _ w => ok (.Ok (), w, fun x => x))
   (refutes := fun claim => by
     have h := claim p0 (sl []) w1 (by simp [w1, sl, Slice.length])
     rw [spec_ok] at h
-    obtain ⟨-, -, -, -, V, ⟨hd, hvs, heq⟩, -⟩ := h
+    obtain ⟨_, V, hp, -⟩ := h.2.2.2
+    obtain ⟨hd, hvs, heq⟩ := hp
     have hn := varints_ne hvs (by simp)
     simp at heq
     exact hn heq.1)
@@ -321,30 +378,31 @@ def p0 : quic.TransportParameter := ⟨⟨0#u64, 1#u8⟩, 1#u8, .Bytes ⟨0#usiz
 open QuicSpec.Recovery
 
 /-- A path with no sample and no backoff. -/
-def q0 : rtt.Quic := ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u8⟩
+def q0 : rtt.Quic := rtt.Quic.mk false 0#u64 0#u64 0#u64 0#u64 0#u8
 
 /-- 333 ms initial RTT, 1 ms granularity (RFC 9002 6.2.2 and 6.1.2). -/
-def c0 : rtt.Config := ⟨333#u64, 1#u64⟩
+def c0 : rtt.Config := rtt.Config.mk 333#u64 1#u64
 
 /-- Neither optional ACK-delay policy. -/
-def pol0 : rtt.Choice := ⟨false, false⟩
+def pol0 : rtt.Choice := rtt.Choice.mk false false
 
 /-- No sent packets. -/
-def newly0 : fictionet_core.table.Table U64 rtt.Packet 0#usize := ⟨Array.from [] (by simp)⟩
+def newly0 : fictionet_core.table.Table U64 rtt.Packet 0#usize :=
+  fictionet_core.table.Table.mk (Array.from [] (by simp))
 
 /-- An ACK that newly acknowledges nothing. -/
 def ack0 : rtt.Ack 0#usize :=
-  { space := .Handshake, path := 0#u64, largest := 0#u64, newly := newly0, received_at := 0#u64,
-    processed_at := 0#u64, keys := .Available, confirmation := .Unconfirmed, delay := 0#u128,
-    max_ack_delay := 0#u64, role := .Server, peer_validation := .Pending }
+  rtt.Ack.mk .Handshake 0#u64 0#u64 newly0 0#u64 0#u64 .Available .Unconfirmed 0#u128 0#u64
+    .Server .Pending
 
 /-- No space with ack-eliciting packets in flight. -/
-def cand0 : fictionet_core.table.Table rtt.Space U64 3#usize := ⟨Array.from [none, none, none] (by simp)⟩
+def cand0 : fictionet_core.table.Table rtt.Space U64 3#usize :=
+  fictionet_core.table.Table.mk (Array.from [none, none, none] (by simp))
 
 #rfc_acceptance QuicRttRfc.rtt_sample_rfc
   (witness := by
     obtain ⟨v, hv, -⟩ := TableProofs.ok_of_spec (QuicRttAck.stats_spec ack0)
-    exact ⟨0#usize, ack0, v, hv, trivial⟩)
+    exists 0#usize, ack0, v, hv)
   (mutant rtt.sample := fun _ _ => ok (some 0#u64))
   (refutes := fun claim => by
     obtain ⟨v, hv, -⟩ := TableProofs.ok_of_spec (QuicRttAck.stats_spec ack0)
@@ -355,7 +413,7 @@ def cand0 : fictionet_core.table.Table rtt.Space U64 3#usize := ⟨Array.from [n
   (pin := 8297315900108292814)
 
 #rfc_acceptance QuicRttRfc.rtt_min_rfc
-  (witness := ⟨q0, pol0, .Initial, false, 0#u64, 0#u128, 0#u64, trivial⟩)
+  (witness := by exists q0, pol0, .Initial, false, 0#u64, 0#u128, 0#u64)
   (mutant rtt.Quic.update := fun b _ _ _ s _ _ => ok { b with latest := s, sampled := true })
   (refutes := fun claim => by
     have h := claim q0 pol0 .Initial false 5#u64 0#u128 0#u64
@@ -365,7 +423,7 @@ def cand0 : fictionet_core.table.Table rtt.Space U64 3#usize := ⟨Array.from [n
   (pin := 11473314171751176772)
 
 #rfc_acceptance QuicRttRfc.adjusted_rtt_rfc
-  (witness := ⟨0#u64, 0#u64, 0#u128, Nat.le_refl _, trivial⟩)
+  (witness := by exists 0#u64, 0#u64, 0#u128, Nat.le_refl _)
   (mutant rtt.adjusted_value := fun v _ _ => ok v)
   (refutes := fun claim => by
     have h := claim 5#u64 5#u64 1#u128 (Nat.le_refl _)
@@ -375,7 +433,7 @@ def cand0 : fictionet_core.table.Table rtt.Space U64 3#usize := ⟨Array.from [n
   (pin := 1215418565014061119)
 
 #rfc_acceptance QuicRttRfc.ack_delay_used_rfc
-  (witness := ⟨pol0, .Initial, false, 0#u128, 0#u64, trivial⟩)
+  (witness := by exists pol0, .Initial, false, 0#u128, 0#u64)
   (mutant rtt.used_delay := fun _ _ _ _ _ => ok 1#u128)
   (refutes := fun claim => by
     have h := claim pol0 .Handshake true 0#u128 0#u64
@@ -394,7 +452,8 @@ def cand0 : fictionet_core.table.Table rtt.Space U64 3#usize := ⟨Array.from [n
   (pin := 14637098381679244292)
 
 #rfc_acceptance QuicRttRfc.pto_rfc
-  (witness := ⟨q0, c0, .Initial, false, 0#u64, 10#u64, 0#u64, by simp [c0], (fun h => by cases h), trivial⟩)
+  (witness := by
+    exists q0, c0, .Initial, false, 0#u64, 10#u64, 0#u64, (by simp [c0]), (fun h => by cases h))
   (mutant rtt.Quic.pto := fun _ _ _ _ _ _ s => ok (.Deadline s))
   (refutes := fun claim => by
     have h := claim q0 c0 .Initial false 0#u64 10#u64 0#u64 (by simp [c0]) (fun h => by cases h)
@@ -414,7 +473,7 @@ def cand0 : fictionet_core.table.Table rtt.Space U64 3#usize := ⟨Array.from [n
   (pin := 16204116786262857400)
 
 #rfc_acceptance QuicRttRfc.pto_arm_rfc
-  (witness := ⟨q0, c0, false, 0#u64, none, cand0, 10#u64, by simp [c0], trivial⟩)
+  (witness := by exists q0, c0, false, 0#u64, none, cand0, 10#u64, (by simp [c0]))
   (mutant rtt.Quic.arm := fun _ _ _ _ _ _ _ => ok (some (.Lifetime 0#u64)))
   (refutes := fun claim => by
     have h := claim q0 c0 false 0#u64 (some 0#u64) cand0 10#u64 (by simp [c0])
@@ -425,11 +484,11 @@ def cand0 : fictionet_core.table.Table rtt.Space U64 3#usize := ⟨Array.from [n
 
 #rfc_acceptance QuicRttRfc.initial_rtt_rfc
   (witness := trivial)
-  (mutant rtt.Config.new := fun _ g => ok (some ⟨100#u64, g⟩))
+  (mutant rtt.Config.new := fun _ g => ok (some (rtt.Config.mk 100#u64 g)))
   (refutes := fun claim => by
     have h := claim.2 5#u64 1#u64
     rw [spec_ok] at h
-    have m := h ⟨100#u64, 1#u64⟩ rfl
+    have m := h (rtt.Config.mk 100#u64 1#u64) rfl
     simp [InitialRttRecommended] at m)
   (pin := 16617928760309893019)
 

@@ -17,6 +17,18 @@ open Http3Rfc.Pair Http3Rfc.Settings Http3Rfc.Kinds
 
 namespace Http3Rfc.Frame
 
+/-- A whole payload accepted by `body_run`. -/
+structure BodyDoneOk (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl l : List U8) where
+  frame : http3.Frame
+  out_eq : s.out = some (.Ok (.Last frame))
+  used_eq : s.used.val = hdr.length + H.length.value.val
+  spans_within : H.kind.value.val ≠ 984832 → H.kind.value.val ≠ 984833 →
+    SpansWithin frame (hdr.length + H.length.value.val)
+  accepted : Accepted (hdr ++ (pl ++ l.take (H.length.value.val - pl.length))) H.kind.value.val
+    (octs (pl ++ l.take (H.length.value.val - pl.length))) frame
+  pri_ok : PriOk (hdr ++ (pl ++ l.take (H.length.value.val - pl.length))) H.kind.value.val
+    (octs (pl ++ l.take (H.length.value.val - pl.length))) frame
+
 /-- What the reader has done after the octets `l` of a payload of which it
 had read `pl`. -/
 def BodyOut (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl l : List U8) : Prop :=
@@ -27,13 +39,7 @@ def BodyOut (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl l : List U8) :
     s.at = .Done ∧
     ((∃ e, s.out = some (.Err e) ∧
         Refused H.kind.value.val (octs (pl ++ l.take (H.length.value.val - pl.length)))) ∨
-     (∃ f, s.out = some (.Ok (.Last f)) ∧ s.used.val = hdr.length + H.length.value.val ∧
-        (H.kind.value.val ≠ 984832 → H.kind.value.val ≠ 984833 →
-          SpansWithin f (hdr.length + H.length.value.val)) ∧
-        Accepted (hdr ++ (pl ++ l.take (H.length.value.val - pl.length))) H.kind.value.val
-          (octs (pl ++ l.take (H.length.value.val - pl.length))) f ∧
-        PriOk (hdr ++ (pl ++ l.take (H.length.value.val - pl.length))) H.kind.value.val
-          (octs (pl ++ l.take (H.length.value.val - pl.length))) f))
+     Nonempty (BodyDoneOk s H hdr pl l))
 
 theorem body_run (H : http3.FrameHeader) (hdr : List U8) (l : List U8) :
     ∀ (pl : List U8) (s : http3.ReadFrame), Body s H hdr pl →
@@ -52,8 +58,9 @@ theorem body_run (H : http3.FrameHeader) (hdr : List U8) (l : List U8) :
     have hshort := hb.short
     obtain ⟨s1, h1, hn⟩ := body_step s H hdr pl hb (by rw [hb.used]; simp at hroom; omega) c
     rw [foldlM_step _ s s1 c l h1]
-    rcases hn with ⟨hlt, hb1⟩ | ⟨hd, herr, href⟩ | ⟨hlast, hd, f, hout, hused, hspan, hacc, hpo⟩
-    · obtain ⟨s', h', ho⟩ := ih (pl ++ [c]) s1 hb1 (by simp at hroom ⊢; omega)
+    cases hn with
+    | cont hlt hb1 =>
+      obtain ⟨s', h', ho⟩ := ih (pl ++ [c]) s1 hb1 (by simp at hroom ⊢; omega)
       refine ⟨s', h', ?_⟩
       have hlen : (pl ++ [c]).length + l.length = pl.length + (c :: l).length := by simp; omega
       have htake : pl ++ [c] ++ l.take (H.length.value.val - (pl ++ [c]).length) =
@@ -64,11 +71,30 @@ theorem body_run (H : http3.FrameHeader) (hdr : List U8) (l : List U8) :
         rw [hk, hk', List.take_succ_cons]
         simp
       unfold BodyOut at ho ⊢
-      rw [hlen, htake] at ho
-      rw [show hdr.length + (pl ++ [c]).length + l.length = hdr.length + pl.length + (c :: l).length by
-        simp; omega] at ho
-      exact ho
-    · refine ⟨s1, foldlM_stays _ s1 (byte_done s1 hd) l, ?_⟩
+      rw [hlen] at ho
+      by_cases hlt' : pl.length + (c :: l).length < H.length.value.val
+      · simp only [hlt', ↓reduceIte] at ho ⊢
+        rcases ho with ⟨ho1, ho2, ho3⟩ | ho2
+        · left
+          refine ⟨ho1, ho2, ?_⟩
+          rw [ho3]; simp; omega
+        · exact Or.inr ho2
+      · simp only [hlt', ↓reduceIte] at ho ⊢
+        obtain ⟨hd', hres⟩ := ho
+        refine ⟨hd', ?_⟩
+        rcases hres with ⟨e, he, href⟩ | bd
+        · exact Or.inl ⟨e, he, by rwa [htake] at href⟩
+        · obtain ⟨bd⟩ := bd
+          refine Or.inr ⟨{
+            frame := bd.frame
+            out_eq := bd.out_eq
+            used_eq := bd.used_eq
+            spans_within := bd.spans_within
+            accepted := by rw [← htake]; exact bd.accepted
+            pri_ok := by rw [← htake]; exact bd.pri_ok
+          }⟩
+    | err hd herr href =>
+      refine ⟨s1, foldlM_stays _ s1 (byte_done s1 hd) l, ?_⟩
       unfold BodyOut
       split
       · exact Or.inr ⟨hd, herr⟩
@@ -84,14 +110,22 @@ theorem body_run (H : http3.FrameHeader) (hdr : List U8) (l : List U8) :
           simp at hge
           omega)
         simpa using this
-    · refine ⟨s1, foldlM_stays _ s1 (byte_done s1 hd) l, ?_⟩
+    | done bf =>
+      refine ⟨s1, foldlM_stays _ s1 (byte_done s1 bf.at_done) l, ?_⟩
       unfold BodyOut
+      have hlast := bf.last_eq
       have hnlt : ¬ pl.length + (c :: l).length < H.length.value.val := by simp; omega
       simp only [hnlt, ↓reduceIte]
       have htk : (c :: l).take (H.length.value.val - pl.length) = [c] := by
         rw [show H.length.value.val - pl.length = 0 + 1 by omega, List.take_succ_cons]; simp
-      rw [htk]
-      exact ⟨hd, Or.inr ⟨f, hout, hused, hspan, hacc, hpo⟩⟩
+      refine ⟨bf.at_done, Or.inr ⟨{
+        frame := bf.frame
+        out_eq := bf.out_eq
+        used_eq := bf.used_eq
+        spans_within := bf.spans_within
+        accepted := by rw [htk]; exact bf.accepted
+        pri_ok := by rw [htk]; exact bf.pri_ok
+      }⟩⟩
 
 #print axioms Http3Rfc.Frame.body_run
 

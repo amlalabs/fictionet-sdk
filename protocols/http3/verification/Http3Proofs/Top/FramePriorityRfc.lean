@@ -2,26 +2,7 @@ import Http3Proofs.Top.FramesRfc
 
 set_option autoImplicit false
 
-/-! # The frame reader on `PRIORITY_UPDATE` types (RFC 9114 sections 7.1, 7.2.8, 9)
-
-This crate reads a frame of type 0xf0700 or 0xf0701 as RFC 9218's
-`PRIORITY_UPDATE`. RFC 9114 reads it as an extension frame (section 9): an
-`unknown` frame of its payload's octets, with no error (`checkPayload`).
-`frame_rfc` and `frames_rfc` claim nothing of these two types; the
-theorems here do.
-
-`frame_priority_rfc`: after any octets whose first frame (`splitFrame`) is
-of one of these types and whole, the frame reader has decided: it refuses
-the frame, or it gives a frame of that type and length, leaves the octets
-after the frame unread, and splits the payload into the element ID's
-integer and the octets after it (`decodeVarint`). `frames_priority_rfc`
-states the same after `ReadFrame::reset`, from any reader state, against
-`splitFrames`: the octets left unread split as the rest of the frames.
-
-A refusal is RFC 9218's (an element ID that is not a request stream's, a
-priority field value of other than printable ASCII, or of more than 4096
-octets), a rule set no spec in `rfc/` holds: the theorems claim nothing of
-when the reader refuses. -/
+/-! # The frame reader on `PRIORITY_UPDATE` types (RFC 9114 sections 7.1, 7.2.8, 9) -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_quic fictionet_proto_http3
@@ -49,10 +30,7 @@ theorem priority_claim (input : List U8) (s : http3.ReadFrame) (hc : Frame.Frame
 
 /-- RFC 9114 sections 7.1, 7.2.8 and 9. After any octets (fewer than
 `usize::MAX`) whose first frame is whole and of type 0xf0700 or 0xf0701,
-the frame reader's output `o` is a refusal, or the frame: of that type and
-length, the octets after it left unread, and the payload, which the spec
-reads with no error as an `unknown` frame, split into the element ID's
-integer and the octets of the value's span. -/
+the frame reader's output `o` is a refusal, or the frame. -/
 theorem frame_priority_rfc (input : List U8) (hlen : input.length < Usize.max) :
     ∃ s o s', (do
         let p ← http3.Frame.parser
@@ -71,22 +49,23 @@ theorem frame_priority_rfc (input : List U8) (hlen : input.length < Usize.max) :
             Http3Spec.decodeVarint r.payload = some (p.element.value.val, SEG input, p.value) := by
   obtain ⟨s0, hs0, hat⟩ := Frame.parser_at
   obtain ⟨s, hrun, hc⟩ := Frame.head_run input [] s0 hat (by simpa using hlen)
-  refine ⟨s, s.out, { s with out := none }, by rw [hs0, bind_ok]; exact hrun, rfl, ?_⟩
+  exists s, s.out, { s with out := none }
+  refine ⟨by rw [hs0, bind_ok]; exact hrun, Frame.next_eq s, ?_⟩
   intro r rest hsplit hpri
   rw [List.nil_append] at hc
-  rcases priority_claim input s hc r rest hsplit hpri with he | ⟨f, hf, hrest, hk, hl, p, hp, -, hd⟩
+  rcases priority_claim input s hc r rest hsplit hpri with he | ⟨f, hf, hrest, ⟨pm⟩⟩
   · exact Or.inl he
-  · have hck := Frame.check_priority r.type r.payload hpri
-    exact Or.inr ⟨f, hf, hrest, hck, hk, hl, p, hp, hd⟩
+  · right
+    exists f
+    refine ⟨hf, hrest, Frame.check_priority r.type r.payload hpri, ?_⟩
+    refine ⟨pm.kind_eq, pm.len_eq, ?_⟩
+    exists pm.update
+    exact ⟨pm.payload_eq, pm.decode_eq⟩
 
 /-- RFC 9114 sections 7.1, 7.2.8 and 9. After `ReadFrame::reset`, from any
 reader state `s0`, and then any octets (fewer than `usize::MAX`) whose
 first frame in the spec's split (`splitFrames`) is of type 0xf0700 or
-0xf0701, the frame reader's output `o` is a refusal, or the frame: of that
-type and length, the octets after it left unread, whose split is the rest
-of the frames and the same trailing octets, and the payload, which the spec
-reads with no error as an `unknown` frame, split into the element ID's
-integer and the octets of the value's span. -/
+0xf0701, the frame reader's output `o` is a refusal, or the frame. -/
 theorem frames_priority_rfc (s0 : http3.ReadFrame) (input : List U8)
     (hlen : input.length < Usize.max) :
     ∃ s o s', (do
@@ -106,7 +85,8 @@ theorem frames_priority_rfc (s0 : http3.ReadFrame) (input : List U8)
             Http3Spec.decodeVarint r.payload = some (p.element.value.val, SEG input, p.value) := by
   obtain ⟨p0, hp0, hat⟩ := Frame.reset_at s0
   obtain ⟨s, hrun, hc⟩ := Frame.head_run input [] p0 hat (by simpa using hlen)
-  refine ⟨s, s.out, { s with out := none }, by rw [hp0, bind_ok]; exact hrun, rfl, ?_⟩
+  exists s, s.out, { s with out := none }
+  refine ⟨by rw [hp0, bind_ok]; exact hrun, Frame.next_eq s, ?_⟩
   intro r fs left hsplits hpri
   rw [List.nil_append] at hc
   rcases hsp : Http3Spec.splitFrame (octs input) with _ | ⟨r', rest⟩
@@ -117,12 +97,15 @@ theorem frames_priority_rfc (s0 : http3.ReadFrame) (input : List U8)
     rw [show (OCTS input) = octs input from rfl, hsome] at hsplits
     simp only [Prod.mk.injEq, List.cons.injEq] at hsplits
     obtain ⟨⟨rfl, hfs⟩, hleft⟩ := hsplits
-    rcases priority_claim input s hc r' rest hsp hpri with he | ⟨f, hf, hrest, hk, hl, p, hp, -, hd⟩
+    rcases priority_claim input s hc r' rest hsp hpri with he | ⟨f, hf, hrest, ⟨pm⟩⟩
     · exact Or.inl he
-    · have hck := Frame.check_priority r'.type r'.payload hpri
-      refine Or.inr ⟨f, hf, ?_, hck, hk, hl, p, hp, hd⟩
-      rw [show (OCTS (input.drop s.used.val)) = octs (input.drop s.used.val) from rfl, hrest,
-        ← hfs, ← hleft]
+    · right
+      exists f
+      refine ⟨hf, by rw [show (OCTS (input.drop s.used.val)) = octs (input.drop s.used.val) from rfl,
+        hrest, ← hfs, ← hleft], Frame.check_priority r'.type r'.payload hpri, ?_⟩
+      refine ⟨pm.kind_eq, pm.len_eq, ?_⟩
+      exists pm.update
+      exact ⟨pm.payload_eq, pm.decode_eq⟩
 
 #print axioms Http3Rfc.frame_priority_rfc
 #print axioms Http3Rfc.frames_priority_rfc

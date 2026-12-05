@@ -2,10 +2,10 @@ import Http3Proofs.Lemmas.Settings
 
 set_option autoImplicit false
 
-/-! # The frame type dispatches of `http3.rs`
+/-! # Pure frame-type classifications and helpers (RFC 9114 section 7)
 
-Each function of the frame reader that branches on the frame type, in
-closed form over the type's value. -/
+The translated function effect lemmas for `local_limit`, `allowed_length`,
+`MAX_PRIORITY_BYTES`, and `FrameAt.eq` live in `Http3Proofs/Effect/Kinds.lean`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_quic fictionet_proto_http3 Wire
@@ -22,47 +22,28 @@ def IdType (t : Nat) : Prop := t = 3 ∨ t = 5 ∨ t = 7 ∨ t = 13 ∨ t = 9848
 
 instance (t : Nat) : Decidable (IdType t) := by unfold IdType; infer_instance
 
-theorem max_priority : http3.MAX_PRIORITY_BYTES = 4096#usize := by
-  unfold http3.MAX_PRIORITY_BYTES; rfl
+/-- Types whose payload is one integer: `CANCEL_PUSH`, `GOAWAY`, `MAX_PUSH_ID`. -/
+def OneInt (t : Nat) : Prop := t = 3 ∨ t = 7 ∨ t = 13
 
-theorem v2048 : (2048#usize).val = 2048 := by scalar_tac
+instance (t : Nat) : Decidable (OneInt t) := by unfold OneInt; infer_instance
 
-theorem v4096 : (4096#usize).val = 4096 := by scalar_tac
+/-- A type this document does not define and that is not reserved by
+HTTP/2 or RFC 9218's `PRIORITY_UPDATE`. -/
+def Unknown (t : Nat) : Prop := 9 < t ∧ t ≠ 13 ∧ t ≠ 984832 ∧ t ≠ 984833
 
-theorem cast_2048 : (UScalar.cast UScalarTy.U64 2048#usize).val = 2048 := by
-  rw [UScalar.cast_val_mod_pow_of_inBounds_eq _ _ (by rw [v2048]; decide), v2048]
+/-- The payload the reader keeps no room for (section 7.2.4.1 leaves the
+size of SETTINGS to the receiver; RFC 9218 bounds `PRIORITY_UPDATE`). -/
+def OverLimit (t len : Nat) : Prop :=
+  (t = 4 ∧ 2048 < len) ∨ ((t = 984832 ∨ t = 984833) ∧ 4104 < len)
 
-theorem cast_4096 : (UScalar.cast UScalarTy.U64 4096#usize).val = 4096 := by
-  rw [UScalar.cast_val_mod_pow_of_inBounds_eq _ _ (by rw [v4096]; decide), v4096]
+instance (t len : Nat) : Decidable (OverLimit t len) := by unfold OverLimit; infer_instance
 
-theorem add_4104 : ∃ l : U64, UScalar.cast UScalarTy.U64 4096#usize + 8#u64 = ok l ∧ l.val = 4104 := by
-  obtain ⟨l, hl, hlv⟩ := Library.ok_of_spec (U64.add_spec (x := UScalar.cast UScalarTy.U64 4096#usize)
-    (y := 8#u64) (by rw [cast_4096]; scalar_tac))
-  exact ⟨l, hl, by rw [hlv, cast_4096]; rfl⟩
-
-/-- The largest payload the reader keeps of a type: 2048 octets of SETTINGS,
-4104 of a `PRIORITY_UPDATE`, no limit for any other type. -/
-theorem local_limit_eq (k : U64) :
-    ∃ o, http3.local_limit k = ok o ∧
-      (k.val = 4 → ∃ l : U64, o = some l ∧ l.val = 2048) ∧
-      (k.val = 984832 ∨ k.val = 984833 → ∃ l : U64, o = some l ∧ l.val = 4104) ∧
-      (k.val ≠ 4 → k.val ≠ 984832 → k.val ≠ 984833 → o = none) := by
-  unfold http3.local_limit
-  split
-  · refine ⟨_, by simp only [Settings.max_bytes, bind_ok, lift], fun _ => ⟨_, rfl, cast_2048⟩,
-      fun h => by rcases h with h | h <;> exact absurd h (by decide),
-      fun h => absurd rfl h⟩
-  · obtain ⟨l, hl, hlv⟩ := add_4104
-    refine ⟨_, by simp only [lift, bind_ok, max_priority, hl], fun h => absurd h (by decide),
-      fun _ => ⟨l, rfl, hlv⟩, fun _ h => absurd rfl h⟩
-  · obtain ⟨l, hl, hlv⟩ := add_4104
-    refine ⟨_, by simp only [lift, bind_ok, max_priority, hl], fun h => absurd h (by decide),
-      fun _ => ⟨l, rfl, hlv⟩, fun _ _ h => absurd rfl h⟩
-  · rename_i h4 h1 h2
-    have e4 : k.val ≠ 4 := fun e => h4 (UScalar.eq_of_val_eq (by rw [e]; rfl))
-    have e1 : k.val ≠ 984832 := fun e => h1 (UScalar.eq_of_val_eq (by rw [e]; rfl))
-    have e2 : k.val ≠ 984833 := fun e => h2 (UScalar.eq_of_val_eq (by rw [e]; rfl))
-    exact ⟨none, rfl, fun h => absurd h e4, fun h => by rcases h with h | h <;> contradiction,
-      fun _ _ _ => rfl⟩
+/-- Closed form of `http3.local_limit k`. -/
+structure LocalLimitResult (k : U64) where
+  opt : Option U64
+  eq : http3.local_limit k = ok opt
+  on_settings : k.val = 4 → ∃ l : U64, opt = some l ∧ l.val = 2048
+  on_priority : k.val = 984832 ∨ k.val = 984833 → ∃ l : U64, opt = some l ∧ l.val = 4104
+  on_other : k.val ≠ 4 → k.val ≠ 984832 → k.val ≠ 984833 → opt = none
 
 end Http3Rfc.Kinds

@@ -50,12 +50,13 @@ its 128 rows. -/
 
 def exOctets : Array U8 0#usize := Array.repeat 0#usize 0#u8
 def exRing : Array fictionet_proto_hpack.table.Row 1#usize :=
-  Array.repeat 1#usize ⟨0#usize, 0#usize, 0#usize⟩
+  Array.repeat 1#usize (fictionet_proto_hpack.table.Row.mk 0#usize 0#usize 0#usize)
 def exScratch : Array U8 0#usize := Array.repeat 0#usize 0#u8
-def exHeld : Array decoder.Held 8#usize := Array.repeat 8#usize ⟨0#u64, 0#u64, 0#u64⟩
+def exHeld : Array decoder.Held 8#usize :=
+  Array.repeat 8#usize (decoder.Held.mk 0#u64 0#u64 0#u64)
 def exLines : Array U8 4096#usize := Array.repeat 4096#usize 0#u8
 def exRows : Array decoder.Line 128#usize :=
-  Array.repeat 128#usize ⟨0#usize, 0#usize, 0#usize, false⟩
+  Array.repeat 128#usize (decoder.Line.mk 0#usize 0#usize 0#usize false)
 
 abbrev aO := HpackRefines.Store.array U8 0#usize
 abbrev aR := HpackRefines.Store.array fictionet_proto_hpack.table.Row 1#usize
@@ -78,25 +79,31 @@ theorem exL : 9 ≤ lim.octets_max.val ∧ lim.octets_max.val + 2 ≤ Usize.max 
   have := usize_big; simp [lim]; omega
 
 #rfc_acceptance decoder_rfc
-  (witness := ⟨Array U8 0#usize, Array fictionet_proto_hpack.table.Row 1#usize, Array U8 0#usize,
-    Array decoder.Held 8#usize, Array U8 4096#usize, Array decoder.Line 128#usize,
-    aO.r, aO.m, aO.view, aO.as_ref, aO.as_mut, aR.r, aR.m, aR.view, aR.as_ref, aR.as_mut,
-    aS.r, aS.m, aS.view, aS.as_ref, aS.as_mut, aH.r, aH.m, aH.view, aH.as_ref, aH.as_mut,
-    aLO.r, aLO.m, aLO.view, aLO.as_ref, aLO.as_mut, aLL.r, aLL.m, aLL.view, aLL.as_ref, aLL.as_mut,
-    exOctets, exRing, exScratch, exHeld, 0#usize, lim, .Reject, exRing_length, exScratch_length,
-    exHeld_length, exL, trivial⟩)
+  (witness := by
+    exists Array U8 0#usize, Array fictionet_proto_hpack.table.Row 1#usize, Array U8 0#usize,
+      Array decoder.Held 8#usize, Array U8 4096#usize, Array decoder.Line 128#usize,
+      aO.r, aO.m, aO.view, aO.as_ref, aO.as_mut, aR.r, aR.m, aR.view, aR.as_ref, aR.as_mut,
+      aS.r, aS.m, aS.view, aS.as_ref, aS.as_mut, aH.r, aH.m, aH.view, aH.as_ref, aH.as_mut,
+      aLO.r, aLO.m, aLO.view, aLO.as_ref, aLO.as_mut, aLL.r, aLL.m, aLL.view, aLL.as_ref, aLL.as_mut,
+      exOctets, exRing, exScratch, exHeld, 0#usize, lim, .Reject, exRing_length, exScratch_length,
+      exHeld_length, exL)
   (mutant decoder.Decoder.decode_section :=
     fun _ _ _ _ _ _ _ _ _ _ _ _ d _ _ out => ok (.Failed .Connection, d, out))
   (refutes := fun claim => by
-    obtain ⟨R, F, ⟨d, -, hR⟩, hwb, -, hdec, -⟩ :=
+    obtain ⟨_, _, hrest⟩ :=
       claim aO.r aO.m aO.view aO.as_ref aO.as_mut aR.r aR.m aR.view aR.as_ref aR.as_mut
         aS.r aS.m aS.view aS.as_ref aS.as_mut aH.r aH.m aH.view aH.as_ref aH.as_mut
         aLO.r aLO.m aLO.view aLO.as_ref aLO.as_mut aLL.r aLL.m aLL.view aLL.as_ref aLL.as_mut
         exOctets exRing exScratch exHeld 0#usize lim .Reject exRing_length exScratch_length
         exHeld_length exL
+    have hwb := hrest.2.1
+    have htail := hrest.2.2
+    have hdec := htail.2.1
+    obtain ⟨d, -, hR⟩ := hrest.1
     obtain ⟨out, -, hF, -⟩ := hwb exLines exRows exRows_length
-    obtain ⟨o, d', out', h, -, -, hm⟩ :=
-      hdec d _ hR 0#u64 b1 (small_wire _ _ (by decide)) out hF
+    obtain ⟨o, d', out', hds⟩ := hdec d _ hR 0#u64 b1 (small_wire _ _ (by decide)) out hF
+    have h := hds.1
+    have hm := hds.2.2.2
     simp only [ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, -, -⟩ := h
     rw [exOctets_length] at hm
@@ -115,8 +122,9 @@ theorem here_zero (x : U8) : (0#usize).val < (wire [x] (one_octet x)).val.length
   rw [wire_length]; simp
 
 #rfc_acceptance read_representation_rfc
-  (witness := ⟨lim, lim_valid, wire [0xC1#u8] (one_octet _), small_wire _ _ (by decide), 0#usize,
-    here_zero _, trivial⟩)
+  (witness := by
+    exists lim, lim_valid, wire [0xC1#u8] (one_octet _), small_wire _ _ (by decide), 0#usize,
+      here_zero _)
   (mutant decoder.read_representation := fun _ _ _ => ok (.Err .Truncated))
   (refutes := fun claim => by
     obtain ⟨r, hr, hm⟩ := claim lim lim_valid (wire [0xC1#u8] (one_octet _))
@@ -128,8 +136,9 @@ theorem here_zero (x : U8) : (0#usize).val < (wire [x] (one_octet x)).val.length
   (pin := 5662522729284114270)
 
 #rfc_acceptance read_instruction_rfc
-  (witness := ⟨lim, lim_valid, wire [0x20#u8] (one_octet _), small_wire _ _ (by decide), 0#usize,
-    here_zero _, trivial⟩)
+  (witness := by
+    exists lim, lim_valid, wire [0x20#u8] (one_octet _), small_wire _ _ (by decide), 0#usize,
+      here_zero _)
   (mutant decoder.read_instruction := fun _ _ _ => ok (.Err .Truncated))
   (refutes := fun claim => by
     obtain ⟨r, hr, hm⟩ := claim lim lim_valid (wire [0x20#u8] (one_octet _))
@@ -141,7 +150,8 @@ theorem here_zero (x : U8) : (0#usize).val < (wire [x] (one_octet x)).val.length
   (pin := 8315642933184068090)
 
 #rfc_acceptance read_feedback_rfc
-  (witness := ⟨lim, lim_valid, wire [0x80#u8] (one_octet _), 0#usize, here_zero _, trivial⟩)
+  (witness := by
+    exists lim, lim_valid, wire [0x80#u8] (one_octet _), 0#usize, here_zero _)
   (mutant decoder.read_feedback := fun _ _ _ => ok (.Err .Truncated))
   (refutes := fun claim => by
     obtain ⟨r, hr, hm⟩ := claim lim lim_valid (wire [0x80#u8] (one_octet _)) 0#usize (here_zero _)
@@ -154,7 +164,8 @@ theorem here_zero (x : U8) : (0#usize).val < (wire [x] (one_octet x)).val.length
 /-! ## The prefix arithmetic of `qpack.rs` (Sections 4.5.1.1 and 4.5.1.2) -/
 
 #rfc_acceptance QpackProtoRefines.required_insert_count_spec
-  (witness := ⟨0#u64, 0#u64, 0#u64, 0, by decide, by scalar_tac, trivial⟩)
+  (witness := by
+    exists 0#u64, 0#u64, 0#u64, 0, (by decide), (by scalar_tac))
   (mutant qpack.required_insert_count := fun _ _ _ => ok (.Err .InsertCount))
   (refutes := fun claim => by
     obtain ⟨r, hr, hm⟩ := claim 0#u64 0#u64 0#u64 0 (by decide) (by scalar_tac)
@@ -164,7 +175,8 @@ theorem here_zero (x : U8) : (0#usize).val < (wire [x] (one_octet x)).val.length
   (pin := 3635018355667212432)
 
 #rfc_acceptance QpackProtoRefines.base_of_spec
-  (witness := ⟨0#u64, 0#u64, false, by scalar_tac, trivial⟩)
+  (witness := by
+    exists 0#u64, 0#u64, false, (by scalar_tac))
   (mutant qpack.base_of := fun _ _ _ => ok (.Err .Base))
   (refutes := fun claim => by
     obtain ⟨r, hr, hm⟩ := claim 0#u64 0#u64 false (by scalar_tac)
@@ -194,7 +206,8 @@ open QpackEmitters in
 
 open QpackEmitters in
 #rfc_acceptance encoder_instruction_emit_rfc
-  (witness := ⟨.SetCapacity 0#u64, wire [] empty_wire, false, empty_room, trivial, trivial⟩)
+  (witness := by
+    exists .SetCapacity 0#u64, wire [] empty_wire, false, empty_room, trivial)
   (mutant qpack.EncoderInstruction.emitter := fun _ _ _ => ok (.Err .Text))
   (refutes := fun claim => by
     obtain ⟨put, hput, -⟩ := claim (.SetCapacity 0#u64) (wire [] empty_wire) false empty_room trivial
@@ -203,7 +216,8 @@ open QpackEmitters in
 
 open QpackEmitters in
 #rfc_acceptance section_emit_rfc
-  (witness := ⟨.Indexed true 1#u64, wire [] empty_wire, false, empty_room, trivial, trivial⟩)
+  (witness := by
+    exists .Indexed true 1#u64, wire [] empty_wire, false, empty_room, trivial)
   (mutant qpack.Section.emitter := fun _ _ _ => ok (.Err .Text))
   (refutes := fun claim => by
     obtain ⟨put, hput, -⟩ := claim (.Indexed true 1#u64) (wire [] empty_wire) false empty_room trivial
@@ -212,21 +226,24 @@ open QpackEmitters in
 
 open QpackEmitters in
 #rfc_acceptance prefix_emit_rfc
-  (witness := ⟨0, 0#u64, by decide, ⟨0#u64, 0#u64⟩, Or.inl rfl, wire [] empty_wire, false, trivial⟩)
+  (witness := by
+    exists 0, 0#u64, (by decide), qpack.Base.mk 0#u64 0#u64, Or.inl rfl, wire [] empty_wire, false)
   (mutant qpack.Prefix.of := fun _ _ => ok (.Err .InsertCount))
   (refutes := fun claim => by
-    obtain ⟨p, hp, -⟩ := claim 0 0#u64 (by decide) ⟨0#u64, 0#u64⟩ (Or.inl rfl) (wire [] empty_wire) false
+    obtain ⟨p, hp, -⟩ := claim 0 0#u64 (by decide) (qpack.Base.mk 0#u64 0#u64) (Or.inl rfl)
+      (wire [] empty_wire) false
     simp at hp)
   (pin := 6995964039582274149)
 
 open QpackEmitters in
 #rfc_acceptance section_octets_rfc
-  (witness := ⟨0, 0#u64, by decide, ⟨0#u64, 0#u64⟩, Or.inl rfl, wire [] empty_wire, false, empty_room,
-    [], (fun _ h => by cases h), trivial⟩)
+  (witness := by
+    exists 0, 0#u64, (by decide), qpack.Base.mk 0#u64 0#u64, Or.inl rfl, wire [] empty_wire, false,
+      empty_room, [], (fun _ h => by cases h))
   (mutant qpack.Prefix.of := fun _ _ => ok (.Err .InsertCount))
   (refutes := fun claim => by
-    obtain ⟨p, hp, -⟩ := claim 0 0#u64 (by decide) ⟨0#u64, 0#u64⟩ (Or.inl rfl) (wire [] empty_wire) false
-      empty_room [] (fun _ h => by cases h)
+    obtain ⟨p, hp, -⟩ := claim 0 0#u64 (by decide) (qpack.Base.mk 0#u64 0#u64) (Or.inl rfl)
+      (wire [] empty_wire) false empty_room [] (fun _ h => by cases h)
     simp at hp)
   (pin := 1536084883942900748)
 
@@ -236,25 +253,31 @@ The refutation is the decoder that fails every section as a connection
 error, on Appendix B.1, which decodes: no error is allowed for it. -/
 
 #rfc_acceptance decoder_errors_rfc
-  (witness := ⟨Array U8 0#usize, Array fictionet_proto_hpack.table.Row 1#usize, Array U8 0#usize,
-    Array decoder.Held 8#usize, Array U8 4096#usize, Array decoder.Line 128#usize,
-    aO.r, aO.m, aO.view, aO.as_ref, aO.as_mut, aR.r, aR.m, aR.view, aR.as_ref, aR.as_mut,
-    aS.r, aS.m, aS.view, aS.as_ref, aS.as_mut, aH.r, aH.m, aH.view, aH.as_ref, aH.as_mut,
-    aLO.r, aLO.m, aLO.view, aLO.as_ref, aLO.as_mut, aLL.r, aLL.m, aLL.view, aLL.as_ref, aLL.as_mut,
-    exOctets, exRing, exScratch, exHeld, 0#usize, lim, .Reject, exRing_length, exScratch_length,
-    exHeld_length, exL, trivial⟩)
+  (witness := by
+    exists Array U8 0#usize, Array fictionet_proto_hpack.table.Row 1#usize, Array U8 0#usize,
+      Array decoder.Held 8#usize, Array U8 4096#usize, Array decoder.Line 128#usize,
+      aO.r, aO.m, aO.view, aO.as_ref, aO.as_mut, aR.r, aR.m, aR.view, aR.as_ref, aR.as_mut,
+      aS.r, aS.m, aS.view, aS.as_ref, aS.as_mut, aH.r, aH.m, aH.view, aH.as_ref, aH.as_mut,
+      aLO.r, aLO.m, aLO.view, aLO.as_ref, aLO.as_mut, aLL.r, aLL.m, aLL.view, aLL.as_ref, aLL.as_mut,
+      exOctets, exRing, exScratch, exHeld, 0#usize, lim, .Reject, exRing_length, exScratch_length,
+      exHeld_length, exL)
   (mutant decoder.Decoder.decode_section :=
     fun _ _ _ _ _ _ _ _ _ _ _ _ d _ _ out => ok (.Failed .Connection, d, out))
   (refutes := fun claim => by
-    obtain ⟨R, F, ⟨d, -, hR⟩, hwb, -, hdec, -⟩ :=
+    obtain ⟨_, _, hrest⟩ :=
       claim aO.r aO.m aO.view aO.as_ref aO.as_mut aR.r aR.m aR.view aR.as_ref aR.as_mut
         aS.r aS.m aS.view aS.as_ref aS.as_mut aH.r aH.m aH.view aH.as_ref aH.as_mut
         aLO.r aLO.m aLO.view aLO.as_ref aLO.as_mut aLL.r aLL.m aLL.view aLL.as_ref aLL.as_mut
         exOctets exRing exScratch exHeld 0#usize lim .Reject exRing_length exScratch_length
         exHeld_length exL
+    have hwb := hrest.2.1
+    have htail := hrest.2.2
+    have hdec := htail.2.1
+    obtain ⟨d, -, hR⟩ := hrest.1
     obtain ⟨out, -, hF⟩ := hwb exLines exRows exRows_length
-    obtain ⟨o, d', out', h, -, -, hall⟩ :=
-      hdec d _ hR 0#u64 b1 (small_wire _ _ (by decide)) out hF
+    obtain ⟨o, d', out', hds⟩ := hdec d _ hR 0#u64 b1 (small_wire _ _ (by decide)) out hF
+    have h := hds.1
+    have hall := hds.2.2.2
     simp only [ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, -, -⟩ := h
     rw [exOctets_length] at hall

@@ -90,20 +90,26 @@ theorem frame_fields_rfc (r : quic.wire.Reader) (h1 : r.at.val ≤ r.end.val)
                 F = .connectionCloseApp x.error_code.value.val (span r.bytes x.reason.data)
             | .HandshakeDone => F = .handshakeDone
       | .Err _ => True ⦄ := by
-  apply spec_mono (QuicFrameRfc.frame_read_rfc r h1 h2)
+  have h : QuicReaderFacts.Ok' r := ⟨h1, h2⟩
+  apply spec_mono (QuicFrameFacts.frame_took r h)
   rintro ⟨res, r'⟩ hres
   cases res with
   | Err e => trivial
   | Ok f =>
-    obtain ⟨-, -, -, -, F, fw, m⟩ := hres
+    obtain ⟨c, F, hfo⟩ := hres
+    have hc := QuicFrameFacts.took_bytes h hfo.took
+    have hlen : r'.at.val - r.at.val = c.length := by have := hfo.took.at_eq; omega
+    have fw : QuicSpec.FrameWire (r'.at.val = r.end.val) F true
+        (octs ((r.bytes.val.drop r.at.val).take (r'.at.val - r.at.val))) := by
+      rw [hlen, ← hc]; exact hfo.wire
     refine ⟨F, fw, QuicSpec.WireProofs.frame_wire_fields fw, ?_⟩
     cases f with
     | Ack a =>
-      obtain ⟨rs, h1, h2, h3, -⟩ := m
-      exact ⟨rs, h1, h2, h3⟩
+      obtain ⟨rs, hm⟩ := hfo.meaning
+      exact ⟨rs, hm.1, hm.2.1, hm.2.2.1⟩
     | AckEcn a =>
-      obtain ⟨rs, h1, h2, h3, -⟩ := m
-      exact ⟨rs, h1, h2, h3⟩
-    | _ => exact m
+      obtain ⟨rs, hm⟩ := hfo.meaning
+      exact ⟨rs, hm.1, hm.2.1, hm.2.2.1⟩
+    | _ => exact hfo.meaning
 
 end QuicFrameFields

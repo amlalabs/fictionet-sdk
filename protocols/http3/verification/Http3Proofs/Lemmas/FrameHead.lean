@@ -32,67 +32,38 @@ def FrameClaim (input : List U8) (s : http3.ReadFrame) : Prop :=
       ∃ f, s.out = some (.Ok (.Last f)) ∧ octs (input.drop s.used.val) = rest ∧
         PriMeans input r.type r.payload f)
 
+/-- Second-varint phase of a frame header reader. -/
+structure HeadSecond (rp : http3.ReadPair http3.FrameHeader) (p : List U8) where
+  x : quic.varint.VarInt
+  a : List U8
+  q : List U8
+  split : p = a ++ q
+  not_reserved : Http3Spec.isReservedH2FrameType x.value.val = false
+  second : PairSecond rp x a q
+
 /-- Reading a frame header: `p` is its octets so far. -/
 structure HeadAt (s : http3.ReadFrame) (p : List U8) : Prop where
   at_ : s.at = .Header
   out : s.out = none
   used : s.used.val = p.length
-  head : PairFirst s.head p ∨ ∃ x a q, p = a ++ q ∧
-    Http3Spec.isReservedH2FrameType x.value.val = false ∧ PairSecond s.head x a q
+  head : PairFirst s.head p ∨ Nonempty (HeadSecond s.head p)
   int : IntOn s.integer []
   set : SetAt s.settings [] [] []
-
-theorem clear_head (rp : http3.ReadPair http3.FrameHeader) (h : rp.out = none) :
-    { rp with out := none } = rp := by
-  cases rp; simp_all
-
-/-- A header octet the header reader keeps. -/
-theorem head_none (s : http3.ReadFrame) (c : U8) (u : Usize)
-    (hu : Usize.checked_add s.used 1#usize = some u) (ha : s.at = .Header) (ho : s.out = none)
-    (rp : http3.ReadPair http3.FrameHeader) (hrp : pairByte FPI s.head c = ok rp)
-    (hout : rp.out = none) :
-    frByte s c = ok { s with head := rp, used := u } := by
-  simp only [pairByte] at hrp
-  simp only [frByte, http3.ReadFrame.Insts.Fictionet_codecParseBytewise.byte,
-    full_open s (by simp [ha]) ho, Bool.false_eq_true, ↓reduceIte, bind_ok,
-    http3.ReadFrame.advance_byte, lift, hu, core.option.Option.ok_or, Library.result_branch_ok,
-    at_eq, ha, decide_true, hrp, Pair.next_eq, uncurry_apply_pair, hout, found_none,
-    clear_head rp hout, settle_none]
-
-/-- A header octet the header reader refuses. -/
-theorem head_err (s : http3.ReadFrame) (c : U8) (u : Usize)
-    (hu : Usize.checked_add s.used 1#usize = some u) (ha : s.at = .Header) (ho : s.out = none)
-    (rp : http3.ReadPair http3.FrameHeader) (hrp : pairByte FPI s.head c = ok rp)
-    (e : http3.Error) (hout : rp.out = some (.Err e)) :
-    frByte s c = ok { s with head := { rp with out := none }, used := u, «at» := .Done, out := some (.Err e) } := by
-  simp only [pairByte] at hrp
-  simp only [frByte, http3.ReadFrame.Insts.Fictionet_codecParseBytewise.byte,
-    full_open s (by simp [ha]) ho, Bool.false_eq_true, ↓reduceIte, bind_ok,
-    http3.ReadFrame.advance_byte, lift, hu, core.option.Option.ok_or, Library.result_branch_ok,
-    at_eq, ha, decide_true, hrp, Pair.next_eq, uncurry_apply_pair, hout, found_err,
-    Library.result_branch_err, Library.result_residual_same, settle_err]
-
-/-- The last header octet: `begin`. -/
-theorem head_hdr (s : http3.ReadFrame) (c : U8) (u : Usize)
-    (hu : Usize.checked_add s.used 1#usize = some u) (ha : s.at = .Header) (ho : s.out = none)
-    (rp : http3.ReadPair http3.FrameHeader) (hrp : pairByte FPI s.head c = ok rp)
-    (H : http3.FrameHeader) (hout : rp.out = some (.Ok (.Last H))) :
-    frByte s c = (do
-      let (o, s2) ← http3.ReadFrame.begin { s with head := { rp with out := none }, used := u } H
-      http3.ReadFrame.settle s2 o) := by
-  simp only [pairByte] at hrp
-  simp only [frByte, http3.ReadFrame.Insts.Fictionet_codecParseBytewise.byte,
-    full_open s (by simp [ha]) ho, Bool.false_eq_true, ↓reduceIte, bind_ok,
-    http3.ReadFrame.advance_byte, lift, hu, core.option.Option.ok_or, Library.result_branch_ok,
-    at_eq, ha, decide_true, hrp, Pair.next_eq, uncurry_apply_pair, hout, found_last]
-
 
 theorem accepted_append (x more : List U8) (t : Nat) (P : Http3Spec.Bytes) (f : http3.Frame)
     (hs : t ≠ 984832 → t ≠ 984833 → SpansWithin f x.length) (h : Accepted x t P f) :
     Accepted (x ++ more) t P f := by
   intro h1 h2
-  obtain ⟨hm, hy, hk, hl, F, hF, hM⟩ := h h1 h2
-  exact ⟨hm, hy, hk, hl, F, hF, means_append x more f F P (hs h1 h2) hM⟩
+  obtain ⟨ad⟩ := h h1 h2
+  exact ⟨{
+    must_nil := ad.must_nil
+    may_nil := ad.may_nil
+    kind_eq := ad.kind_eq
+    len_eq := ad.len_eq
+    spec_frame := ad.spec_frame
+    frame_eq := ad.frame_eq
+    means := means_append x more f ad.spec_frame P (hs h1 h2) ad.means
+  }⟩
 
 theorem octs_take (l : List U8) (n : Nat) : octs (l.take n) = (octs l).take n := List.map_take ..
 
@@ -125,6 +96,17 @@ theorem claim_refused (hdr l : List U8) (s : http3.ReadFrame)
     simp only [he]
     exact hr r rest hsplit
 
+/-- Outcome after a complete frame header has been settled and the remaining octets run. -/
+structure AfterHeaderOut (s : http3.ReadFrame) (u : Usize) (rp : http3.ReadPair http3.FrameHeader)
+    (H : http3.FrameHeader) (hdr l : List U8) where
+  s1 : http3.ReadFrame
+  begin_eq : (do
+      let (o, s2) ← http3.ReadFrame.begin { s with head := { rp with out := none }, used := u } H
+      http3.ReadFrame.settle s2 o) = ok s1
+  s' : http3.ReadFrame
+  run_eq : l.foldlM frByte s1 = ok s'
+  claim : FrameClaim (hdr ++ l) s'
+
 /-- What follows a whole frame header that the header reader passes. -/
 theorem after_header (s : http3.ReadFrame) (hint : IntOn s.integer []) (hset : SetAt s.settings [] [] [])
     (ho : s.out = none) (u : Usize) (rp : http3.ReadPair http3.FrameHeader) (hdr a b : List U8)
@@ -134,10 +116,7 @@ theorem after_header (s : http3.ReadFrame) (hint : IntOn s.integer []) (hset : S
     (hnr : Http3Spec.isReservedH2FrameType H.kind.value.val = false)
     (hlen : OneInt H.kind.value.val → 1 ≤ H.length.value.val ∧ H.length.value.val ≤ 8)
     (l : List U8) (hroom : (hdr ++ l).length < Usize.max) :
-    ∃ s1, (do
-        let (o, s2) ← http3.ReadFrame.begin { s with head := { rp with out := none }, used := u } H
-        http3.ReadFrame.settle s2 o) = ok s1 ∧
-      ∃ s', l.foldlM frByte s1 = ok s' ∧ FrameClaim (hdr ++ l) s' := by
+    Nonempty (AfterHeaderOut s u rp H hdr l) := by
   have hsplit := split_header a b l H.kind.value.val H.length.value.val ha hb
   rw [← hab] at hsplit
   have hane : a ≠ [] := by
@@ -146,9 +125,15 @@ theorem after_header (s : http3.ReadFrame) (hint : IntOn s.integer []) (hset : S
     rw [hab]; simp; have := List.length_pos_iff.mpr hane; omega
   obtain ⟨b1, b2, b3, b4⟩ := begin_eq { s with head := { rp with out := none }, used := u } H
   by_cases hov : OverLimit H.kind.value.val H.length.value.val
-  · rw [b1 hov]
-    simp only [bind_ok, uncurry_apply_pair, settle_err]
-    refine ⟨_, rfl, _, foldlM_stays _ _ (byte_done _ rfl) l, claim_refused _ _ _ ⟨_, rfl⟩ ?_⟩
+  · have ⟨s1, hbeg, hdone, hout⟩ : ∃ s1, (do
+        let (o, s2) ← http3.ReadFrame.begin { s with head := { rp with out := none }, used := u } H
+        http3.ReadFrame.settle s2 o) = ok s1 ∧ s1.at = .Done ∧ s1.out = some (.Err .Limit) := by
+      rw [b1 hov]
+      simp only [bind_ok, uncurry_apply_pair, settle_err]
+      exact ⟨_, rfl, rfl, rfl⟩
+    refine ⟨{
+      s1 := s1, begin_eq := hbeg, s' := s1, run_eq := foldlM_stays _ _ (byte_done _ hdone) l,
+      claim := claim_refused _ _ _ ⟨_, hout⟩ ?_ }⟩
     intro r rest hs
     rw [hsplit] at hs
     split at hs
@@ -160,9 +145,15 @@ theorem after_header (s : http3.ReadFrame) (hint : IntOn s.integer []) (hset : S
       · exact refused_priority _ _ hp
   by_cases hz : H.length.value.val = 0
   · by_cases hid : IdType H.kind.value.val
-    · rw [b3 hov hz hid]
-      simp only [bind_ok, uncurry_apply_pair, settle_err]
-      refine ⟨_, rfl, _, foldlM_stays _ _ (byte_done _ rfl) l, claim_refused _ _ _ ⟨_, rfl⟩ ?_⟩
+    · have ⟨s1, hbeg, hdone, hout⟩ : ∃ s1, (do
+          let (o, s2) ← http3.ReadFrame.begin { s with head := { rp with out := none }, used := u } H
+          http3.ReadFrame.settle s2 o) = ok s1 ∧ s1.at = .Done ∧ s1.out = some (.Err .Length) := by
+        rw [b3 hov hz hid]
+        simp only [bind_ok, uncurry_apply_pair, settle_err]
+        exact ⟨_, rfl, rfl, rfl⟩
+      refine ⟨{
+        s1 := s1, begin_eq := hbeg, s' := s1, run_eq := foldlM_stays _ _ (byte_done _ hdone) l,
+        claim := claim_refused _ _ _ ⟨_, hout⟩ ?_ }⟩
       intro r rest hs
       rw [hsplit, hz] at hs
       simp only [Nat.not_lt_zero, ↓reduceIte, List.take_zero, Option.some.injEq,
@@ -172,77 +163,145 @@ theorem after_header (s : http3.ReadFrame) (hint : IntOn s.integer []) (hset : S
       · have := (hlen hone).1; omega
       · rw [h5]; exact refused_push _ rfl
       · exact refused_priority _ _ hp
-    · rw [b4 hov hz hid]
-      have hcls : H.kind.value.val = 4 ∨ H.kind.value.val = 0 ∨ H.kind.value.val = 1 ∨
+    · have hcls : H.kind.value.val = 4 ∨ H.kind.value.val = 0 ∨ H.kind.value.val = 1 ∨
           Unknown H.kind.value.val := by
         by_cases h4 : H.kind.value.val = 4
         · exact Or.inl h4
         · exact Or.inr (bytes_class _ hid h4 hnr)
-      have hsp0 : http3.ReadFrame.settle = http3.ReadFrame.settle := rfl
       rcases hcls with h4 | hspan
       · have hk : (begun { s with head := { rp with out := none }, used := u } H).header.kind.value.val = 4 := by
           simp [begun, h4]
         have hov2 : (begun { s with head := { rp with out := none }, used := u } H).body.val +
             (begun { s with head := { rp with out := none }, used := u } H).settings.used.val ≤ Usize.max := by
           simp only [begun, hset.used]; simp at hroom; simp; omega
-        obtain ⟨sp, hsp1, hsp2, S', hf, hS', hS'u⟩ :=
+        obtain ⟨sf⟩ :=
           finish_settings_whole _ hk [] [] (by simpa [begun] using hset) hov2
-        rw [hf]
-        simp only [bind_ok, uncurry_apply_pair, settle_some]
-        refine ⟨_, rfl, _, foldlM_stays _ _ (byte_done _ rfl) l, ?_⟩
+        let s1 : http3.ReadFrame := { sf.S' with
+          «at» := .Done
+          out := some (.Ok (.Last { http3.Frame.EMPTY with
+            header := (begun { s with head := { rp with out := none }, used := u } H).header
+            payload := .Settings { http3.Settings.EMPTY with entries := { http3.SettingList.EMPTY with
+              span := sf.sp
+              count := (begun { s with head := { rp with out := none }, used := u } H).settings.count } } })) }
+        have hbeg : (do
+            let (o, s2) ← http3.ReadFrame.begin { s with head := { rp with out := none }, used := u } H
+            http3.ReadFrame.settle s2 o) = ok s1 := by
+          rw [b4 hov hz hid, sf.fin_eq]
+          simp only [bind_ok, uncurry_apply_pair, settle_some]
+          rfl
+        refine ⟨{
+          s1 := s1, begin_eq := hbeg, s' := s1, run_eq := foldlM_stays _ _ (byte_done _ rfl) l,
+          claim := ?_ }⟩
         unfold FrameClaim
         rw [hsplit, hz]
-        simp only [Nat.not_lt_zero, ↓reduceIte, List.take_zero, List.drop_zero]
-        refine ⟨fun _ _ => ⟨by simp [hS'u, begun, hu], fun _ _ => ?_⟩,
+        simp only [Nat.not_lt_zero, ↓reduceIte, List.take_zero, List.drop_zero, s1]
+        refine ⟨fun _ _ => ⟨by simp [sf.used_eq, begun, hu], fun _ _ => ?_⟩,
           fun hp => absurd hp (by omega)⟩
         have hset0 := set_end_whole _ [] [] hset
-        rw [h4, check_settings _ [] (by simpa using hset0.2) (by simp) (by simp)]
-        refine ⟨rfl, rfl, by simp [begun, h4], by simp [begun, hz], _, rfl, ?_, by simp [begun, hset.count]⟩
-        simp only [seg, begun] at hsp1 hsp2 ⊢
-        rw [hsp2, hsp1, hset.used]
-        simp
+        rw [h4]
+        have hchk := check_settings _ [] (by simpa using hset0.2) (by simp) (by simp)
+        exact ⟨{
+          must_nil := by simp only [octs, List.map_nil]; rw [hchk]
+          may_nil := by simp only [octs, List.map_nil]; rw [hchk]
+          kind_eq := by simp [begun, h4]
+          len_eq := by simp [begun, hz]
+          spec_frame := .settings []
+          frame_eq := by simp only [octs, List.map_nil]; rw [hchk]
+          means := by
+            simp only [Means]
+            refine ⟨?_, by simp [begun, hset.count]⟩
+            have h1 := sf.start_eq
+            have h2 := sf.end_eq
+            simp only [seg, begun] at h1 h2 ⊢
+            rw [h2, h1, hset.used]
+            simp
+        }⟩
       · have hk : (begun { s with head := { rp with out := none }, used := u } H).header.kind.value.val = 0 ∨
             (begun { s with head := { rp with out := none }, used := u } H).header.kind.value.val = 1 ∨
             Unknown (begun { s with head := { rp with out := none }, used := u } H).header.kind.value.val := by
           simpa [begun] using hspan
-        rw [finish_spanned _ hk]
-        simp only [bind_ok, uncurry_apply_pair, settle_some]
-        refine ⟨_, rfl, _, foldlM_stays _ _ (byte_done _ rfl) l, ?_⟩
+        let sB := begun { s with head := { rp with out := none }, used := u } H
+        let s1 : http3.ReadFrame := { sB with
+          «at» := .Done
+          out := some (.Ok (.Last { http3.Frame.EMPTY with
+            header := sB.header
+            payload := spanned sB.header.kind.value.val
+              { fictionet_codec.parse.Span.EMPTY with start := sB.start, «end» := sB.used } })) }
+        have hbeg : (do
+            let (o, s2) ← http3.ReadFrame.begin { s with head := { rp with out := none }, used := u } H
+            http3.ReadFrame.settle s2 o) = ok s1 := by
+          rw [b4 hov hz hid, finish_spanned _ hk]
+          simp only [bind_ok, uncurry_apply_pair, settle_some]
+          rfl
+        refine ⟨{
+          s1 := s1, begin_eq := hbeg, s' := s1, run_eq := foldlM_stays _ _ (byte_done _ rfl) l,
+          claim := ?_ }⟩
         unfold FrameClaim
         rw [hsplit, hz]
-        simp only [Nat.not_lt_zero, ↓reduceIte, List.take_zero, List.drop_zero]
+        simp only [Nat.not_lt_zero, ↓reduceIte, List.take_zero, List.drop_zero, s1, sB]
         have hnp : H.kind.value.val ≠ 984832 ∧ H.kind.value.val ≠ 984833 := by
           rcases hspan with h | h | ⟨-, -, h1, h2⟩ <;> omega
         refine ⟨fun _ _ => ⟨by simp [begun, hu], fun _ _ => ?_⟩, fun hp => absurd hp (by omega)⟩
-        have hseg : seg (hdr ++ l) ⟨u, u⟩ = [] := by simp [seg]
+        have hseg : seg (hdr ++ l) { fictionet_codec.parse.Span.EMPTY with start := u, «end» := u } = [] := by
+          simp [seg]
         rcases hspan with h0 | h1 | hun
-        · rw [h0, check_data]
-          refine ⟨rfl, rfl, by simp [begun, h0], by simp [begun, hz], _, rfl, ?_⟩
-          simp only [Means, begun, spanned, h0, ↓reduceIte]
-          exact hseg.symm
-        · rw [h1, check_headers]
-          refine ⟨rfl, rfl, by simp [begun, h1], by simp [begun, hz], _, rfl, ?_⟩
-          simp only [Means, begun, spanned, h1, ↓reduceIte]
-          exact hseg.symm
-        · rw [check_unknown _ _ hun]
+        · rw [h0]
+          exact ⟨{
+            must_nil := by simp only [octs, List.map_nil]; rw [check_data]
+            may_nil := by simp only [octs, List.map_nil]; rw [check_data]
+            kind_eq := by simp [begun, h0]
+            len_eq := by simp [begun, hz]
+            spec_frame := .data []
+            frame_eq := by simp only [octs, List.map_nil]; rw [check_data]
+            means := by simp only [Means, begun, spanned, h0, ↓reduceIte]; exact hseg.symm
+          }⟩
+        · rw [h1]
+          exact ⟨{
+            must_nil := by simp only [octs, List.map_nil]; rw [check_headers]
+            may_nil := by simp only [octs, List.map_nil]; rw [check_headers]
+            kind_eq := by simp [begun, h1]
+            len_eq := by simp [begun, hz]
+            spec_frame := .headers []
+            frame_eq := by simp only [octs, List.map_nil]; rw [check_headers]
+            means := by simp only [Means, begun, spanned, h1, ↓reduceIte]; exact hseg.symm
+          }⟩
+        · have hchk := check_unknown H.kind.value.val [] hun
           have h0 : H.kind.value.val ≠ 0 := by have := hun.1; omega
           have h1 : H.kind.value.val ≠ 1 := by have := hun.1; omega
-          refine ⟨rfl, rfl, by simp [begun], by simp [begun, hz], _, rfl, ?_⟩
-          simp only [Means, begun, spanned, h0, h1, ↓reduceIte]
-          exact hseg.symm
-  · rw [b2 hov hz]
-    simp only [bind_ok, uncurry_apply_pair, settle_none]
-    have hbody : Body (begun { s with head := { rp with out := none }, used := u } H) H hdr [] := by
-      refine ⟨rfl, by simp [begun, hu], by simp [begun, hu], by simp [begun], by simp; omega, ho,
-        hnr, hlen, fun h4 => ?_, ?_⟩
-      · simp [OverLimit, h4] at hov; omega
-      · by_cases hid : IdType H.kind.value.val
+          exact ⟨{
+            must_nil := by simp only [octs, List.map_nil]; rw [hchk]
+            may_nil := by simp only [octs, List.map_nil]; rw [hchk]
+            kind_eq := by simp [begun]
+            len_eq := by simp [begun, hz]
+            spec_frame := .unknown H.kind.value.val []
+            frame_eq := by simp only [octs, List.map_nil]; rw [hchk]
+            means := by simp only [Means, begun, spanned, h0, h1, ↓reduceIte]; exact hseg.symm
+          }⟩
+  · have hbeg : (do
+        let (o, s2) ← http3.ReadFrame.begin { s with head := { rp with out := none }, used := u } H
+        http3.ReadFrame.settle s2 o) =
+        ok (begun { s with head := { rp with out := none }, used := u } H) := by
+      rw [b2 hov hz]
+      simp only [bind_ok, uncurry_apply_pair, settle_none]
+    have hbody : Body (begun { s with head := { rp with out := none }, used := u } H) H hdr [] := {
+      header := rfl
+      used := by simp [begun, hu]
+      body := by simp [begun, hu]
+      left := by simp [begun]
+      short := by simp; omega
+      out := ho
+      notres := hnr
+      lenok := hlen
+      setlim := fun h4 => by simp [OverLimit, h4] at hov; omega
+      phase := by
+        by_cases hid : IdType H.kind.value.val
         · exact .id (by simp [begun, atOf, hid]) hid hint (by simp [begun, hu])
         · by_cases h4 : H.kind.value.val = 4
           · exact .settings (by simp [begun, atOf, h4]; decide) h4 [] [] [] rfl hset
           · exact .bytes (by simp [begun, atOf, hid, h4]) hid h4 (by simp [begun, hu])
+    }
     obtain ⟨s', hrun, hout⟩ := body_run H hdr l [] _ hbody (by simp at hroom ⊢; omega)
-    refine ⟨_, rfl, s', hrun, ?_⟩
+    refine ⟨{ s1 := _, begin_eq := hbeg, s' := s', run_eq := hrun, claim := ?_ }⟩
     unfold FrameClaim
     rw [hsplit]
     unfold BodyOut at hout
@@ -253,38 +312,40 @@ theorem after_header (s : http3.ReadFrame) (hint : IntOn s.integer []) (hset : S
       · exact ⟨fun v h => (by rw [hno] at h; cases h), fun _ _ => ⟨hnd, by omega⟩⟩
       · exact ⟨fun v h => (by rw [he] at h; cases h), fun _ h => (by rw [he] at h; cases h)⟩
     · simp only [hlt, ↓reduceIte] at hout ⊢
-      obtain ⟨hd, ⟨e, he, href⟩ | ⟨f, hf, hus, hspan, hacc, hpo⟩⟩ := hout
+      obtain ⟨hd, ⟨e, he, href⟩ | hbd⟩ := hout
       · exact ⟨fun _ _ => by simp only [he]; exact href, fun _ => Or.inl ⟨e, he⟩⟩
-      refine ⟨fun h1 h2 => ?_, fun hp => Or.inr ⟨f, hf, ?_, ?_⟩⟩
-      · simp only [hf]
+      cases hbd with
+      | intro bd =>
+      refine ⟨fun h1 h2 => ?_, fun hp => Or.inr ⟨bd.frame, bd.out_eq, ?_, ?_⟩⟩
+      · simp only [bd.out_eq]
         refine ⟨?_, ?_⟩
-        · rw [hus, ← List.take_append_drop H.length.value.val l]
+        · rw [bd.used_eq, ← List.take_append_drop H.length.value.val l]
           rw [← List.append_assoc, List.drop_left' (by simp; omega)]
           simp [List.map_drop]
-        · have := accepted_append (hdr ++ l.take H.length.value.val) (l.drop H.length.value.val) _ _ f
+        · have := accepted_append (hdr ++ l.take H.length.value.val) (l.drop H.length.value.val) _ _ bd.frame
             (fun h1 h2 => by
               rw [show (hdr ++ l.take H.length.value.val).length = hdr.length + H.length.value.val by
                 simp; omega]
-              exact hspan h1 h2) hacc
+              exact bd.spans_within h1 h2) (by simpa using bd.accepted)
           rw [List.append_assoc, List.take_append_drop] at this
-          exact this
-      · rw [hus, ← List.take_append_drop H.length.value.val l]
+          simpa [octs, List.map_take] using this
+      · rw [bd.used_eq, ← List.take_append_drop H.length.value.val l]
         rw [← List.append_assoc, List.drop_left' (by simp; omega)]
         simp [List.map_drop]
-      · have := priMeans_append (hdr ++ l.take H.length.value.val) (l.drop H.length.value.val) _ _ f
-          (hpo hp)
+      · have := priMeans_append (hdr ++ l.take H.length.value.val) (l.drop H.length.value.val) _ _ bd.frame
+          (by simpa using bd.pri_ok hp)
         rw [List.append_assoc, List.take_append_drop] at this
-        exact this
-
+        simpa [octs, List.map_take] using this
 
 theorem head_short (s : http3.ReadFrame) (p : List U8) (hs : HeadAt s p) :
     Http3Spec.splitFrame (octs p) = none ∧ p.length < 16 := by
-  rcases hs.head with hA | ⟨x, a, q, hpq, -, hB⟩
+  rcases hs.head with hA | hsec
   · exact ⟨split_cut_type p (intOn_short hA.int).1, by have := (intOn_short hA.int).2; omega⟩
-  · refine ⟨by rw [hpq]; exact split_cut_length a q _ hB.dec (intOn_short hB.int).1, ?_⟩
-    have := (intOn_short hB.int).2
-    have := Pair.dec_length a _ hB.dec
-    rw [hpq]; simp; omega
+  · obtain ⟨hsec⟩ := hsec
+    refine ⟨by rw [hsec.split]; exact split_cut_length hsec.a hsec.q _ hsec.second.dec (intOn_short hsec.second.int).1, ?_⟩
+    have := (intOn_short hsec.second.int).2
+    have := Pair.dec_length hsec.a _ hsec.second.dec
+    rw [hsec.split]; simp; omega
 
 /-- The frame reader after any octets, from a header it has started. -/
 theorem head_run (l : List U8) : ∀ (p : List U8) (s : http3.ReadFrame), HeadAt s p →
@@ -304,77 +365,110 @@ theorem head_run (l : List U8) : ∀ (p : List U8) (s : http3.ReadFrame), HeadAt
     have hp16 := (head_short s p hs).2
     obtain ⟨u, hu, huv⟩ := usize_succ s.used (by rw [hs.used]; simp at hroom; omega)
     have hq : p ++ c :: l = p ++ [c] ++ l := by simp
-    rcases hs.head with hA | ⟨x, a, q, hpq, hxr, hB⟩
+    rcases hs.head with hA | hsec
     · obtain ⟨rp, hrp, hn⟩ := first_step FPI s.head p hA c first_total
-      rcases hn with hA1 | ⟨x, hdec, hw, ⟨hfx, hB1⟩ | ⟨e, hfx, hd, hout⟩⟩
+      rcases hn with hA1 | fd
       · have h1 := head_none s c u hu hs.at_ hs.out rp hrp hA1.out
         rw [foldlM_step _ s _ c l h1, hq]
-        exact ih (p ++ [c]) _ ⟨hs.at_, hs.out, by simp [huv, hs.used], Or.inl hA1, hs.int, hs.set⟩
-          (by simpa using hroom)
+        exact ih (p ++ [c]) _ {
+          at_ := hs.at_, out := hs.out, used := by simp [huv, hs.used],
+          head := Or.inl hA1, int := hs.int, set := hs.set
+        } (by simpa using hroom)
+      · obtain ⟨fd⟩ := fd
+        rcases fd.outcome with ⟨hfx, hB1⟩ | ⟨e, hfx, hd, hout⟩
+        · have h1 := head_none s c u hu hs.at_ hs.out rp hrp hB1.out
+          rw [foldlM_step _ s _ c l h1, hq]
+          have hxr : Http3Spec.isReservedH2FrameType fd.x.value.val = false := by
+            rw [header_first] at hfx
+            by_contra hn
+            simp only [Bool.not_eq_false] at hn
+            simp [hn] at hfx
+          exact ih (p ++ [c]) _ {
+            at_ := hs.at_, out := hs.out, used := by simp [huv, hs.used],
+            head := Or.inr ⟨{
+              x := fd.x, a := p ++ [c], q := [], split := by simp,
+              not_reserved := hxr, second := hB1 }⟩,
+            int := hs.int, set := hs.set
+          } (by simpa using hroom)
+        · have h1 := head_err s c u hu hs.at_ hs.out rp hrp e hout
+          rw [foldlM_step _ s _ c l h1, foldlM_stays _ _ (byte_done _ rfl) l, hq]
+          refine ⟨_, rfl, claim_refused _ _ _ ⟨_, rfl⟩ fun r rest hsplit => ?_⟩
+          have hres : Http3Spec.isReservedH2FrameType fd.x.value.val = true := by
+            rw [header_first] at hfx
+            by_contra hn
+            simp [hn] at hfx
+          rw [split_type _ _ _ fd.dec r rest hsplit]
+          exact refused_reserved _ _ hres
+    · obtain ⟨hsec⟩ := hsec
+      obtain ⟨rp, hrp, hn⟩ := second_step FPI s.head hsec.x hsec.a hsec.q hsec.second c second_total of_total
+      rcases hn with hB1 | sd
       · have h1 := head_none s c u hu hs.at_ hs.out rp hrp hB1.out
         rw [foldlM_step _ s _ c l h1, hq]
-        have hxr : Http3Spec.isReservedH2FrameType x.value.val = false := by
-          rw [header_first] at hfx
-          by_contra hn
-          simp only [Bool.not_eq_false] at hn
-          simp [hn] at hfx
-        exact ih (p ++ [c]) _ ⟨hs.at_, hs.out, by simp [huv, hs.used],
-          Or.inr ⟨x, p ++ [c], [], by simp, hxr, hB1⟩, hs.int, hs.set⟩ (by simpa using hroom)
-      · have h1 := head_err s c u hu hs.at_ hs.out rp hrp e hout
-        rw [foldlM_step _ s _ c l h1, foldlM_stays _ _ (byte_done _ rfl) l, hq]
-        refine ⟨_, rfl, claim_refused _ _ _ ⟨_, rfl⟩ fun r rest hsplit => ?_⟩
-        have hres : Http3Spec.isReservedH2FrameType x.value.val = true := by
-          rw [header_first] at hfx
-          by_contra hn
-          simp [hn] at hfx
-        rw [split_type _ _ _ hdec r rest hsplit]
-        exact refused_reserved _ _ hres
-    · obtain ⟨rp, hrp, hn⟩ := second_step FPI s.head x a q hB c second_total of_total
-      rcases hn with hB1 | ⟨y, hdec, hw, hd, hused, ⟨hsy, t, ht, hout⟩ | ⟨e, hsy, hout⟩⟩
-      · have h1 := head_none s c u hu hs.at_ hs.out rp hrp hB1.out
-        rw [foldlM_step _ s _ c l h1, hq]
-        exact ih (p ++ [c]) _ ⟨hs.at_, hs.out, by simp [huv, hs.used],
-          Or.inr ⟨x, a, q ++ [c], by simp [hpq], hxr, hB1⟩, hs.int, hs.set⟩ (by simpa using hroom)
-      · rw [header_of, ok.injEq] at ht
-        subst ht
-        have hlen : OneInt x.value.val → 1 ≤ y.value.val ∧ y.value.val ≤ 8 := by
-          rw [header_second] at hsy
-          intro ho
-          by_contra hn
-          simp [ho, hn] at hsy
-        have h1 := head_hdr s c u hu hs.at_ hs.out rp hrp ⟨x, y⟩ hout
-        obtain ⟨s1, hs1, s', hrun, hclaim⟩ := after_header s hs.int hs.set hs.out u rp (p ++ [c])
-          a (q ++ [c]) (by simp [huv, hs.used]) (by simp [hpq]) ⟨x, y⟩ hB.dec hdec hxr hlen l
-          (by simpa using hroom)
-        rw [foldlM_step _ s _ c l (h1.trans hs1), hq]
-        exact ⟨s', hrun, hclaim⟩
-      · have h1 := head_err s c u hu hs.at_ hs.out rp hrp e hout
-        rw [foldlM_step _ s _ c l h1, foldlM_stays _ _ (byte_done _ rfl) l, hq]
-        refine ⟨_, rfl, claim_refused _ _ _ ⟨_, rfl⟩ fun r rest hsplit => ?_⟩
-        have hbad : OneInt x.value.val ∧ ¬ (1 ≤ y.value.val ∧ y.value.val ≤ 8) := by
-          rw [header_second] at hsy
-          by_contra hn
-          simp only [hn, ↓reduceIte, ok.injEq] at hsy
-          cases hsy
-        have hpc : p ++ [c] = a ++ (q ++ [c]) := by simp [hpq]
-        rw [hpc, split_header a (q ++ [c]) l x.value.val y.value.val hB.dec hdec] at hsplit
-        split at hsplit
-        · cases hsplit
-        · simp only [Option.some.injEq, Prod.mk.injEq] at hsplit
-          rw [← hsplit.1]
-          apply refused_one _ _ hbad.1
-          apply exactly_none_of_length
-          rename_i hge
-          simp only [List.length_take]
-          omega
+        exact ih (p ++ [c]) _ {
+          at_ := hs.at_, out := hs.out, used := by simp [huv, hs.used],
+          head := Or.inr ⟨{
+            x := hsec.x, a := hsec.a, q := hsec.q ++ [c], split := by simp [hsec.split],
+            not_reserved := hsec.not_reserved, second := hB1 }⟩,
+          int := hs.int, set := hs.set
+        } (by simpa using hroom)
+      · obtain ⟨sd⟩ := sd
+        rcases sd.outcome with ⟨hsy, t, ht, hout⟩ | ⟨e, hsy, hout⟩
+        · rw [header_of, ok.injEq] at ht
+          subst ht
+          have hlen : OneInt hsec.x.value.val → 1 ≤ sd.y.value.val ∧ sd.y.value.val ≤ 8 := by
+            rw [header_second] at hsy
+            intro ho
+            by_contra hn
+            simp [ho, hn] at hsy
+          let hdrVal : http3.FrameHeader := { http3.FrameHeader.EMPTY with kind := hsec.x, length := sd.y }
+          have h1 := head_hdr s c u hu hs.at_ hs.out rp hrp hdrVal hout
+          obtain ⟨ah⟩ := after_header s hs.int hs.set hs.out u rp (p ++ [c])
+            hsec.a (hsec.q ++ [c]) (by simp [huv, hs.used]) (by simp [hsec.split]) hdrVal
+            hsec.second.dec sd.dec hsec.not_reserved hlen l (by simpa using hroom)
+          rw [foldlM_step _ s _ c l (h1.trans ah.begin_eq), hq]
+          exact ⟨ah.s', ah.run_eq, ah.claim⟩
+        · have h1 := head_err s c u hu hs.at_ hs.out rp hrp e hout
+          rw [foldlM_step _ s _ c l h1, foldlM_stays _ _ (byte_done _ rfl) l, hq]
+          refine ⟨_, rfl, claim_refused _ _ _ ⟨_, rfl⟩ fun r rest hsplit => ?_⟩
+          have hbad : OneInt hsec.x.value.val ∧ ¬ (1 ≤ sd.y.value.val ∧ sd.y.value.val ≤ 8) := by
+            rw [header_second] at hsy
+            by_contra hn
+            simp only [hn, ↓reduceIte, ok.injEq] at hsy
+            cases hsy
+          have hpc : p ++ [c] = hsec.a ++ (hsec.q ++ [c]) := by simp [hsec.split]
+          rw [hpc, split_header hsec.a (hsec.q ++ [c]) l hsec.x.value.val sd.y.value.val
+            hsec.second.dec sd.dec] at hsplit
+          split at hsplit
+          · cases hsplit
+          · simp only [Option.some.injEq, Prod.mk.injEq] at hsplit
+            rw [← hsplit.1]
+            apply refused_one _ _ hbad.1
+            apply exactly_none_of_length
+            rename_i hge
+            simp only [List.length_take]
+            omega
+
+theorem headAt_of_fresh {s : http3.ReadFrame} (hf : FrameFresh s) : HeadAt s [] :=
+  {
+    at_ := hf.at_header
+    out := hf.out_none
+    used := hf.used_zero
+    head := Or.inl hf.head_first
+    int := hf.int_fresh
+    set := setAt_of_fresh hf.set_fresh
+  }
 
 /-- The reader `Frame::parser()` gives is at the start of a header. -/
 theorem parser_at : ∃ s, http3.Frame.parser = ok s ∧ HeadAt s [] := by
-  obtain ⟨rp, hrp, hf⟩ := new_first FPI
-  obtain ⟨rs, hrs, hset⟩ := Settings.parser_at
-  refine ⟨{ head := rp, header := http3.FrameHeader.EMPTY, integer := quic.varint.Integer.EMPTY, id := quic.varint.VarInt.EMPTY, settings := rs, «at» := .Header, used := 0#usize, body := 0#usize, start := 0#usize, left := 0#u64, out := none },
-    ?_, ⟨rfl, rfl, rfl, Or.inl hf, empty_on, hset⟩⟩
-  simp only [http3.Frame.parser, http3.FrameHeader.parser, hrp, default_eq, hrs, bind_ok]
+  obtain ⟨s, hs, hf⟩ := frame_parser_eff
+  exact ⟨s, hs, headAt_of_fresh hf⟩
+
+/-- `ReadFrame::reset` gives a reader at the start of a frame header, from any state. -/
+theorem reset_at (s : http3.ReadFrame) :
+    ∃ s0, http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.reset s = ok s0 ∧
+      HeadAt s0 [] := by
+  obtain ⟨s0, hs0, hf⟩ := frame_reset_eff s
+  exact ⟨s0, hs0, headAt_of_fresh hf⟩
 
 #print axioms Http3Rfc.Frame.head_run
 

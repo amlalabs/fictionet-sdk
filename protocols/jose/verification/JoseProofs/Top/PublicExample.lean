@@ -6,7 +6,6 @@ public import JsonProofs.Top.JsonRfc
 import all Jose.Witnesses.Fixtures
 import all Jose.Spec.Rfc
 import all Jose.Facts.Base64
-import all Jose.Facts.Base64
 import all JsonProtoSpec.Base64
 import all Jose.Facts.ProtoSpec
 import all JsonProtoSpec.Rfc
@@ -34,7 +33,8 @@ namespace JosePublicExample
 def values : Usize := 128#usize
 
 /-- JSON limits the examples fit. -/
-def limitsJ : fictionet_proto_json.Limits := ⟨128#usize, 4#usize, 128#usize, 128#usize⟩
+def limitsJ : fictionet_proto_json.Limits :=
+  fictionet_proto_json.Limits.mk 128#usize 4#usize 128#usize 128#usize
 
 /-- The scalars of a string as RFC 8259 string atoms. -/
 def atoms (s : String) : List StringAtom := s.toList.map .scalar
@@ -77,8 +77,12 @@ theorem object_parses (bytes : Slice U8) (fields : List (List StringAtom × RfcV
 theorem header_ijson :
     Rfc.IJsonText (JoseProtoSpec.toByteArray JoseVerifyExample.header)
       (.object JoseVerifyExample.headerFields) := by
-  refine ⟨⟨"{\"alg\":\"Ed25519\",\"typ\":\"JWT\"}", JoseVerifyExample.headerTokens, by decide +kernel,
-    by decide +kernel, ⟨_, .object (.firstMember .string (.moreMembers .string .closeMembers))⟩⟩, ?_⟩
+  have htext : Rfc.JsonText (JoseProtoSpec.toByteArray JoseVerifyExample.header)
+      (.object JoseVerifyExample.headerFields) := by
+    exists "{\"alg\":\"Ed25519\",\"typ\":\"JWT\"}", JoseVerifyExample.headerTokens
+    exact ⟨by decide +kernel, by decide +kernel,
+      ⟨_, .object (.firstMember .string (.moreMembers .string .closeMembers))⟩⟩
+  refine ⟨htext, ?_⟩
   have members : Rfc.IJsonMembers JoseVerifyExample.headerFields ["alg".toList, "typ".toList] :=
     .cons ⟨by decide, by unfold Rfc.InteroperableScalar; decide⟩
       (.elementString (scalars := "Ed25519".toList) ⟨by decide, by unfold Rfc.InteroperableScalar; decide⟩)
@@ -119,9 +123,11 @@ theorem header_within (bytes : Slice U8) (hb : bytes.val = JoseVerifyExample.hea
         (by decide))
 
 /-- The empty claims set, as RFC 8259 reads it. -/
-theorem claims_ijson : Rfc.IJsonText (JoseProtoSpec.toByteArray JoseVerifyExample.claims) (.object []) :=
-  ⟨⟨"{}", [.leftBrace, .rightBrace], by decide +kernel, by decide +kernel, ⟨_, .object .emptyMembers⟩⟩,
-    .object .nil (by decide)⟩
+theorem claims_ijson : Rfc.IJsonText (JoseProtoSpec.toByteArray JoseVerifyExample.claims) (.object []) := by
+  have htext : Rfc.JsonText (JoseProtoSpec.toByteArray JoseVerifyExample.claims) (.object []) := by
+    exists "{}", [.leftBrace, .rightBrace]
+    exact ⟨by decide +kernel, by decide +kernel, ⟨_, .object .emptyMembers⟩⟩
+  exact ⟨htext, .object .nil (by decide)⟩
 
 theorem claims_within (bytes : Slice U8) (hb : bytes.val = JoseVerifyExample.claims) :
     Within bytes (.object []) := by
@@ -162,7 +168,7 @@ def buffer : Slice U8 := Slice.from (List.replicate 100 0#u8) (by
   simp; omega)
 
 /-- Buffers and JSON limits for the examples. -/
-def exWorkspace : jwt.Workspace := ⟨buffer, buffer, buffer, limitsJ⟩
+def exWorkspace : jwt.Workspace := jwt.Workspace.mk buffer buffer buffer limitsJ
 
 /-- The example JWS. -/
 def jwsWire : Bytes := JoseProtoSpec.compact JoseProtoSpec.base64url JoseVerifyExample.header
@@ -184,11 +190,13 @@ theorem header_accepted (bytes : Slice U8) (hb : bytes.val = JoseVerifyExample.h
   obtain ⟨doc, run⟩ := object_parses bytes JoseVerifyExample.headerFields (by rw [hb]; exact header_ijson)
     (header_within bytes hb) (by rw [hb]; decide)
   refine ⟨doc, run, ?_⟩
-  obtain ⟨members, value, object, unique, member, string⟩ :=
-    JosePublicRfc.header_parses bytes limitsJ doc run
+  obtain ⟨hp⟩ := JoseVerifyEffect.headerParsed_of (JosePublicRfc.header_parses bytes limitsJ doc run)
+  have object := hp.object
   rw [hb] at object
   have same := JoseIndexedMeaning.jose_object_unique object JoseVerifyExample.header_object
-  subst same
+  have unique := hp.unique
+  have member := hp.member
+  rw [same] at unique member
   have alg : JoseProtoSpec.lookup (JoseProtoSpec.utf8 "alg") JoseVerifyExample.members =
       some (.text (JoseProtoSpec.utf8 "Ed25519")) := by decide
   have crit : JoseProtoSpec.lookup (JoseProtoSpec.utf8 "crit") JoseVerifyExample.members = none := by
@@ -196,16 +204,17 @@ theorem header_accepted (bytes : Slice U8) (hb : bytes.val = JoseVerifyExample.h
   have noCty : JoseProtoSpec.lookup (JoseProtoSpec.utf8 "cty") JoseVerifyExample.members = none := by
     decide
   refine (JoseFieldsRfc.check_header_rfc (parser values).JsonObjectInst doc bytes exTyp
-    JoseVerifyExample.members value unique member string).mpr
-    ⟨⟨unique, ⟨_, alg, rfl⟩, by simp [JoseProtoSpec.CriticalRecipient, crit]⟩, fun critical => ?_,
-      Or.inl (by decide), by decide, by decide, crit, by decide,
-      by simp [JoseProtoSpec.DirectJwtContent, noCty], noCty⟩
-  cases critical <;> simp [JoseProtoSpec.CriticalChoice.Holds, JoseProtoSpec.CriticalProducer, crit]
+    JoseVerifyExample.members hp.value unique member hp.string).mpr ?_
+  refine ⟨⟨unique, ⟨_, alg, rfl⟩, by simp [JoseProtoSpec.CriticalRecipient, crit]⟩, fun critical => ?_,
+    Or.inl (by decide), ?_⟩
+  · cases critical <;> simp [JoseProtoSpec.CriticalChoice.Holds, JoseProtoSpec.CriticalProducer, crit]
+  · refine ⟨by decide, by decide, crit, ?_⟩
+    exact ⟨by decide, by simp [JoseProtoSpec.DirectJwtContent, noCty], noCty⟩
 
 /-- The shipped `verify_jws` accepts the example JWS. -/
 theorem jws_accepted : ∃ n final back,
     jwt.verify_jws values exVerifier jwsSlice exTyp exKey exWorkspace = ok (.Ok n, final, back) := by
-  obtain ⟨n, final, back, run⟩ := JoseVerifyRfc.verify_compact_accepts JoseBase64Instance.codec
+  obtain ⟨n, final, back1, run⟩ := JoseVerifyRfc.verify_compact_accepts JoseBase64Instance.codec
     (parser values) exVerifier .cofactored JoseBase64Instance.decodes ex_verifies
     JoseVerifyExample.header JoseProtoSpec.Satisfiable.payload JoseVerifyExample.signature jwsSlice
     exTyp exKey exWorkspace (by simp [jwsSlice, jwsWire]) JoseVerifyExample.signature_length
@@ -216,30 +225,19 @@ theorem jws_accepted : ∃ n final back,
       have : JoseProtoSpec.Satisfiable.payload.length = 26 := by decide
       simp [exWorkspace, buffer]; omega)
     header_accepted JoseVerifyExample.signature_valid
-  refine ⟨n, final, fun w => { back w with json_limits := exWorkspace.json_limits }, ?_⟩
-  unfold jwt.verify_jws
-  rw [run]
-  simp
+  obtain ⟨back, hrun⟩ := JoseCodec.verify_jws_of_compact values exVerifier jwsSlice exTyp exKey
+    exWorkspace (.Ok n) final back1 run
+  exact ⟨n, final, back, hrun⟩
 
 /-- The claims record with no claim present. -/
-def noClaims : jwt.RegisteredClaims := ⟨none, none, none, none, none, none, none⟩
-
-/-- A claims object with no member passes every claim check. -/
-theorem validate_claims_empty {J : Type} (jsonImpl : json.JsonObject J) (doc : J) (source : Slice U8)
-    (member : ∀ fieldName : Slice U8, jsonImpl.member doc source fieldName = ok none)
-    (parsed : jwt.parse_claims jsonImpl doc source = ok (.Ok noClaims)) (recipient : jwt.Recipient)
-    (text : Slice U8) :
-    jwt.validate_claims jsonImpl doc source recipient text = ok (.Ok noClaims, text) := by
-  unfold jwt.validate_claims
-  rw [parsed]
-  unfold jwt.claim_uri jwt.audience_uris jwt.check_audience jwt.check_dates
-  simp [member, core.result.Result.Insts.CoreOpsTry.branch, lift]
+def noClaims : jwt.RegisteredClaims :=
+  jwt.RegisteredClaims.mk none none none none none none none
 
 /-- An empty slice. -/
 def emptySlice : Slice U8 := Slice.from [] (by simp)
 
 /-- A recipient at time 1. -/
-def exRecipient : jwt.Recipient := ⟨emptySlice, 1#u64⟩
+def exRecipient : jwt.Recipient := jwt.Recipient.mk emptySlice 1#u64
 
 /-- The example JWT. -/
 def jwtWire : Bytes := JoseProtoSpec.compact JoseProtoSpec.base64url JoseVerifyExample.header
@@ -264,26 +262,23 @@ theorem claims_accepted (payload : Slice U8) (hp : payload.val = JoseVerifyExamp
   obtain ⟨doc, run⟩ := object_parses payload [] (by rw [hp]; exact claims_ijson)
     (claims_within payload hp) (by rw [hp]; decide)
   refine ⟨doc, run, ?_⟩
-  obtain ⟨members, value, handle, range, object, unique, member, found, kind, strings, span, _⟩ :=
-    indexed_parses payload limitsJ doc run
+  obtain ⟨ip⟩ := indexed_parses payload limitsJ doc run
+  have object := ip.object
   rw [hp] at object
   have same := JoseIndexedMeaning.jose_object_unique object JoseVerifyExample.claims_object
-  subst same
-  have absent : ∀ f, handle f = none := by
+  have absent : ∀ f, ip.handle f = none := by
     intro f
-    have := found f
-    simp only [JoseProtoSpec.lookup, List.find?_nil, Option.map_none, Option.map_eq_none_iff] at this
-    exact this
+    have hf := ip.found f
+    rw [same] at hf
+    simp only [JoseProtoSpec.lookup, List.find?_nil, Option.map_none, Option.map_eq_none_iff] at hf
+    exact hf
   have memberNone : ∀ fieldName : Slice U8,
       (parser values).JsonObjectInst.member doc payload fieldName = ok none := by
     intro fieldName
-    rw [member, absent]
+    rw [ip.member, absent]
   have parsed : jwt.parse_claims (parser values).JsonObjectInst doc payload = ok (.Ok noClaims) :=
-    (JoseFieldsRfc.parse_claims_rfc (parser values).JsonObjectInst doc payload [] value handle range
-      unique member found kind strings span noClaims).mpr
-      ⟨by simp [noClaims, absent], ⟨none, none, none, none, none, none, none⟩,
-        by simp [JoseProtoSpec.NamesUnique], rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  exact validate_claims_empty _ doc payload memberNone parsed exRecipient text
+    JoseFieldsEffect.parse_claims_none (parser values).JsonObjectInst doc payload memberNone
+  exact JoseClaimsRfc.validate_claims_empty _ doc payload memberNone parsed exRecipient text
 
 /-- The shipped `verify_jwt` accepts the example JWT. -/
 theorem jwt_accepted : ∃ verified final back,
@@ -301,11 +296,12 @@ theorem jwt_accepted : ∃ verified final back,
       have : JoseVerifyExample.claims.length = 2 := by decide
       simp [exWorkspace, buffer]; omega)
     header_accepted JoseVerifyExample.jwt_signature_valid
-  obtain ⟨hd, p, s, _, spelled, _, _, _, _, _, payloadMeaning, nLen, limits, _⟩ :=
+  obtain ⟨vf⟩ :=
     JoseVerifyRfc.verify_compact_facts JoseBase64Instance.codec (parser values) exVerifier .cofactored
       JoseBase64Instance.decodes JoseBase64Instance.progress JoseBase64Instance.decodes_only
       JosePublicRfc.header_parses ex_verifies jwtSlice exTyp exKey exWorkspace n final back run
-  have sameP : p = JoseVerifyExample.claims := by
+  have sameP : vf.p = JoseVerifyExample.claims := by
+    have spelled := vf.onWire
     rw [onWire, jwtWire] at spelled
     unfold JoseProtoSpec.compact JoseProtoSpec.signingInput at spelled
     obtain ⟨_, encodedP, _⟩ := JoseProtoSpec.Satisfiable.compact_split_unique
@@ -314,8 +310,11 @@ theorem jwt_accepted : ∃ verified final back,
     have left := JoseProtoSpec.Satisfiable.decode64_base64url JoseVerifyExample.claims
     rw [encodedP] at left
     exact (JoseProtoSpec.Satisfiable.decode64_functional
-      (JoseProtoSpec.Satisfiable.decode64_base64url p) left)
-  subst sameP
+      (JoseProtoSpec.Satisfiable.decode64_base64url vf.p) left)
+  have payloadMeaning : final.payload.val.take n.val = JoseVerifyExample.claims := by
+    rw [vf.payloadMeaning, sameP]
+  have nLen : n.val = JoseVerifyExample.claims.length := by
+    rw [vf.payloadLen, sameP]
   have fits : n.val ≤ final.payload.val.length := by
     by_contra long
     rw [List.take_of_length_le (by omega)] at payloadMeaning
@@ -328,71 +327,20 @@ theorem jwt_accepted : ∃ verified final back,
     simp [List.slice, payloadMeaning]
   obtain ⟨doc, parsed, valid⟩ := claims_accepted payload payloadIs final.text
   replace parsed : (parser values).object payload final.json_limits = ok (.Ok doc) := by
-    rw [limits]
+    rw [vf.limits]
     exact parsed
-  have parsed' : indexed.IndexedParser.Insts.Fictionet_proto_joseJsonParseObjectIndexedObject.object
-      values payload final.json_limits = ok (.Ok doc) := parsed
-  have valid' : jwt.validate_claims (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject values)
-      doc payload exRecipient final.text = ok (.Ok noClaims, final.text) := valid
-  refine ⟨⟨n, noClaims⟩, ?_⟩
-  unfold jwt.verify_jwt jwt.verify_compact_jwt
-  rw [run]
-  simp [core.result.Result.Insts.CoreOpsTry.branch, Slice.index_SliceIndexRangeToUsizeSliceInst,
-    payloadRun, parsed', valid']
+  obtain ⟨final', back1, hcompactJwt⟩ := JoseJwtRfc.verify_compact_jwt_of_parts
+    JoseBase64Instance.codec (parser values) exVerifier jwtSlice exTyp exKey exRecipient exWorkspace
+    n final back payload doc noClaims final.text run payloadRun parsed valid
+  obtain ⟨back', hjwt⟩ := JosePublicEffect.verify_jwt_of_compact_jwt values exVerifier jwtSlice
+    exTyp exKey exRecipient exWorkspace (jwt.VerifiedJwt.mk n noClaims) final' back1 hcompactJwt
+  exact ⟨jwt.VerifiedJwt.mk n noClaims, final', back', hjwt⟩
 
 section JwkReaders
 
 variable {J : Type} (jsonImpl : json.JsonObject J) (doc : J) (source : Slice U8)
   (members : JoseProtoSpec.Object) (value : Usize → JoseProtoSpec.Value)
   (handle : Bytes → Option Usize)
-
-/-- `decode_key` reads a 32-octet key whose base64url a string value holds,
-when `copy_text` copies strings that fit. -/
-theorem decode_key_accepts
-    (copies : ∀ (i : Usize) (output final : Slice U8) (n : Usize),
-      jsonImpl.copy_text doc source i output = ok (.Ok n, final) →
-      final.length = output.length ∧ n.val ≤ output.length ∧ value i = .text (final.val.take n.val))
-    (copyOk : ∀ (i : Usize) (t : Bytes) (output : Slice U8), value i = .text t →
-      t.length ≤ output.val.length → ∃ n final, jsonImpl.copy_text doc source i output = ok (.Ok n, final))
-    (i : Usize) (pk : Bytes) (pkLen : pk.length = 32)
-    (spelled : value i = .text (JoseProtoSpec.base64url pk)) :
-    ∃ k, jwk.decode_key JoseBase64Instance.codec jsonImpl doc source i = ok (.Ok k) := by
-  have xLen := JoseProtoSpec.base64url_key_length pk pkLen
-  let text0 := Array.to_slice (Array.repeat 43#usize 0#u8)
-  have text0Len : text0.val.length = 43 := by simp [text0, Array.to_slice]
-  obtain ⟨n, out, copyRun⟩ := copyOk i _ text0 spelled (by omega)
-  obtain ⟨outLen, nLe, vOut⟩ := copies i text0 out n copyRun
-  rw [spelled] at vOut
-  simp only [JoseProtoSpec.Value.text.injEq] at vOut
-  have outLen' : out.val.length = 43 := by simp only [Slice.length] at outLen; omega
-  have nVal : n.val = 43 := by
-    have := congrArg List.length vOut
-    simp only [List.length_take] at this
-    have small : text0.length = 43 := text0Len
-    omega
-  have outExact : out.val = JoseProtoSpec.base64url pk := by
-    rw [vOut, List.take_of_length_le (by omega)]
-  have nEq : n = jwk.ENCODED_KEY_BYTES := by
-    apply UScalar.eq_of_val_eq
-    rw [nVal]
-    simp [jwk.ENCODED_KEY_BYTES]
-  let key32 := Array.to_slice (Array.repeat 32#usize 0#u8)
-  have outSize : out.val.length = (43#usize : Usize).val := by rw [outLen']; rfl
-  obtain ⟨m, out2, decodeRun, mv, _⟩ := JoseBase64Instance.decodes
-    (Array.to_slice (Array.from_slice (Array.repeat 43#usize 0#u8) out)) pk key32
-    (by simp [Array.to_slice, Array.from_slice_val _ _ outSize, outExact])
-    (by simp [key32, Array.to_slice, pkLen])
-  have mEq : m = jwk.PUBLIC_KEY_BYTES := by
-    apply UScalar.eq_of_val_eq
-    rw [mv, pkLen]
-    simp [jwk.PUBLIC_KEY_BYTES]
-  have decodeRun' : indexed.JsonBase64.Insts.Fictionet_proto_joseCompactBase64Url.decode
-      (Array.to_slice (Array.from_slice (Array.repeat 43#usize 0#u8) out))
-      (Array.to_slice (Array.repeat 32#usize 0#u8)) = ok (.Ok m, out2) := decodeRun
-  refine ⟨Array.from_slice (Array.repeat 32#usize 0#u8) out2, ?_⟩
-  unfold jwk.decode_key
-  simp [lift, Array.to_slice_mut, text0, copyRun, nEq, decodeRun', mEq,
-    core.result.Result.Insts.CoreOpsTry.branch]
 
 private theorem handle_some {f : Bytes} {v : JoseProtoSpec.Value}
     (found : (handle f).map value = some v) : ∃ i, handle f = some i ∧ value i = v := by
@@ -429,22 +377,11 @@ theorem jwk_readers_accept
   obtain ⟨ik, hK, vK⟩ := handle_some value handle (by rw [found]; exact kty)
   obtain ⟨ic, hC, vC⟩ := handle_some value handle (by rw [found]; exact crv)
   obtain ⟨ix, hX, vX⟩ := handle_some value handle (by rw [found]; exact x)
-  obtain ⟨k, keyRun⟩ := decode_key_accepts jsonImpl doc source value copies copyOk ix pk pkLen vX
-  constructor
-  · refine ⟨⟨⟨k⟩, none⟩, ?_⟩
-    unfold jwk.key_members jwk.public_members jwk.key_use json.member_eq
-    simp only [member, string, lift, bind_ok, JoseJwkRfc.literal_use, JoseJwkRfc.literal_alg,
-      JoseJwkRfc.literal_ed25519, JoseJwkRfc.literal_kty, JoseJwkRfc.literal_okp,
-      JoseJwkRfc.literal_crv, JoseJwkRfc.literal_x, JoseJwkRfc.literal_d, hUse, hA, hK, hC, hX, hD,
-      vA, vK, vC, core.result.Result.Insts.CoreOpsTry.branch, decide_true, ↓reduceIte]
-    simp [keyRun]
-  · refine ⟨⟨k⟩, ?_⟩
-    unfold jwk.public_key_members jwk.public_members jwk.key_use json.member_eq
-    simp only [member, string, lift, bind_ok, JoseJwkRfc.literal_use, JoseJwkRfc.literal_alg,
-      JoseJwkRfc.literal_ed25519, JoseJwkRfc.literal_kty, JoseJwkRfc.literal_okp,
-      JoseJwkRfc.literal_crv, JoseJwkRfc.literal_x, JoseJwkRfc.literal_d, hUse, hA, hK, hC, hX, hD,
-      vA, vK, vC, core.result.Result.Insts.CoreOpsTry.branch, decide_true, ↓reduceIte]
-    simp [keyRun]
+  obtain ⟨k, keyRun, _⟩ := JoseJwkRfc.decode_key_accepts JoseBase64Instance.codec jsonImpl doc
+    source value JoseBase64Instance.decodes copies copyOk ix pk pkLen vX
+  obtain ⟨hKey, hPub⟩ := JoseJwkRfc.jwk_readers_accept_effect JoseBase64Instance.codec jsonImpl doc
+    source value handle member string ia ik ic ix k hUse hD hA vA hK vK hC vC hX keyRun
+  exact ⟨⟨jwk.Jwk.mk (jwk.PublicJwk.mk k) none, hKey⟩, ⟨jwk.PublicJwk.mk k, hPub⟩⟩
 
 end JwkReaders
 
@@ -477,8 +414,9 @@ def jwkMembers : JoseProtoSpec.Object :=
     (JoseProtoSpec.utf8 "alg", .text (JoseProtoSpec.utf8 "Ed25519")),
     (JoseProtoSpec.utf8 "x", .text (JoseProtoSpec.utf8 xString))]
 
-theorem jwk_text : Rfc.JsonText (JoseProtoSpec.toByteArray jwkText) (.object jwkFields) :=
-  ⟨jwkString, jwkTokens, by decide +kernel, by decide +kernel,
+theorem jwk_text : Rfc.JsonText (JoseProtoSpec.toByteArray jwkText) (.object jwkFields) := by
+  exists jwkString, jwkTokens
+  exact ⟨by decide +kernel, by decide +kernel,
     ⟨_, .object (.firstMember .string (.moreMembers .string (.moreMembers .string
       (.moreMembers .string .closeMembers))))⟩⟩
 
@@ -545,39 +483,32 @@ theorem jwk_accepted : (∃ key, jwk.decode_jwk values jwkSlice limitsJ = ok (.O
   have hb : jwkSlice.val = jwkText := by simp [jwkSlice]
   obtain ⟨doc, run⟩ := object_parses jwkSlice jwkFields (by rw [hb]; exact jwk_ijson)
     (jwk_within jwkSlice hb) (by rw [hb, jwk_length]; decide)
-  obtain ⟨members, value, handle, object, _, member, found, string, copies, copyOk⟩ :=
-    indexed_jwk jwkSlice limitsJ doc run
+  obtain ⟨ij⟩ := indexed_jwk jwkSlice limitsJ doc run
+  have object := ij.object
   rw [hb] at object
   have same := JoseIndexedMeaning.jose_object_unique object jwk_object
-  subst same
+  have found' : ∀ fieldName : Bytes, (ij.handle fieldName).map ij.value =
+      JoseProtoSpec.lookup fieldName jwkMembers := by
+    intro f; rw [← same]; exact ij.found f
   obtain ⟨⟨k1, run1⟩, ⟨k2, run2⟩⟩ := jwk_readers_accept (parser values).JsonObjectInst doc jwkSlice
-    jwkMembers value handle member found string copies copyOk JoseProtoSpec.Satisfiable.publicKey
-    JoseVerifyExample.public_key_length (by decide) (by decide) (by decide) (by decide)
-    (by rw [← x_spelled]; decide) (by decide)
-  have run' : indexed.object values jwkSlice limitsJ = ok (.Ok doc) := run
-  have run1' : jwk.key_members JoseBase64Instance.codec
-      (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject values) doc jwkSlice =
-      ok (.Ok k1) := run1
-  have run2' : jwk.public_key_members JoseBase64Instance.codec
-      (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject values) doc jwkSlice =
-      ok (.Ok k2) := run2
+    jwkMembers ij.value ij.handle ij.member found' ij.stringEq ij.copyText ij.copyComplete
+    JoseProtoSpec.Satisfiable.publicKey JoseVerifyExample.public_key_length (by decide) (by decide)
+    (by decide) (by decide) (by rw [← x_spelled]; decide) (by decide)
   constructor
-  · refine ⟨k1, ?_⟩
-    unfold jwk.decode_jwk
-    simp [run', core.result.Result.Insts.CoreOpsTry.branch, run1']
-  · refine ⟨k2, ?_⟩
-    unfold jwk.decode_public_jwk
-    simp [run', core.result.Result.Insts.CoreOpsTry.branch, run2']
+  · exact ⟨k1, JosePublicEffect.decode_jwk_of_parts values jwkSlice limitsJ doc k1 run run1⟩
+  · exact ⟨k2, JosePublicEffect.decode_public_jwk_of_parts values jwkSlice limitsJ doc k2 run run2⟩
 
 /-- No JSON object is spelled by no octets. -/
 theorem no_empty_object (members : JoseProtoSpec.Object) : ¬ JoseProtoSpec.JoseObject [] members := by
-  rintro ⟨fields, ⟨text, tokens, utf8, lexed, work, reads⟩, _⟩
+  rintro ⟨fields, htext, _⟩
+  obtain ⟨tp⟩ := JoseIndexedMeaning.jsonTextParts_of htext
   have known : String.fromUTF8? (JoseProtoSpec.toByteArray []) = some "" := by decide
-  have same := Option.some.inj (utf8.symm.trans known)
-  subst same
+  have same := Option.some.inj (tp.utf8.symm.trans known)
+  have lexed := tp.lexed
+  rw [same] at lexed
   have empty : rfcTokens "".toList = some [] := by decide
-  rw [empty] at lexed
-  cases lexed
-  cases reads
+  have htok : tp.tokens = [] := Option.some.inj (lexed.symm.trans empty)
+  obtain ⟨_, hr⟩ := htok ▸ tp.reads
+  cases hr
 
 end JosePublicExample

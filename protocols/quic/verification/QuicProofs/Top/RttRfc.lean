@@ -1,5 +1,5 @@
-import QuicProofs.Lemmas.RttAck
-import QuicProofs.Lemmas.RttTimers
+import QuicProofs.Effect.RttAck
+import QuicProofs.Effect.RttTimers
 import Quic.Spec.Recovery
 import Quic.Facts.Core
 
@@ -71,12 +71,17 @@ private theorem highest_mem (packets : List RttSpec.Quic.Packet) (best : Option 
         · exact Or.inr fromStep
         · exact Or.inl (by rw [← Option.some_inj.mp fromStep]; exact List.mem_cons_self)
 
+private structure ModelSampleHit (ack : RttSpec.Quic.Ack) (value : Nat)
+    (p : RttSpec.Quic.Packet) : Prop where
+  member : p ∈ ack.newly
+  numbered : p.number = ack.largest
+  sent_le : p.sentAt ≤ ack.receivedAt
+  recv_le : ack.receivedAt ≤ ack.processedAt
+  value_eq : value = (if !ack.confirmed && ack.delayedForKeys then ack.receivedAt else ack.processedAt) - p.sentAt
+
 private theorem model_sample_some (ack : RttSpec.Quic.Ack) (value : Nat)
     (taken : RttSpec.Quic.sample ack = some value) :
-    ack.newly.any (·.eliciting) = true ∧
-    ∃ p ∈ ack.newly, p.number = ack.largest ∧ p.sentAt ≤ ack.receivedAt ∧
-      ack.receivedAt ≤ ack.processedAt ∧
-      value = (if !ack.confirmed && ack.delayedForKeys then ack.receivedAt else ack.processedAt) - p.sentAt := by
+    ack.newly.any (·.eliciting) = true ∧ ∃ p, ModelSampleHit ack value p := by
   rw [QuicRttFacts.sample_form] at taken
   split at taken
   · simp at taken
@@ -101,7 +106,7 @@ private theorem model_sample_some (ack : RttSpec.Quic.Ack) (value : Nat)
     split at taken
     · simp at taken
     rename_i sentBefore
-    refine ⟨p, member, by simpa using numbered, by omega, by omega, ?_⟩
+    refine ⟨p, ModelSampleHit.mk member (by simpa using numbered) (by omega) (by omega) ?_⟩
     split at taken <;> rename_i delayed
     · simp only [Option.some_inj] at taken
       simp [delayed, taken]
@@ -154,7 +159,7 @@ packet's send time: the ACK's arrival time when processing waited for keys
 before the handshake was confirmed (5.3), else when it was processed. -/
 theorem rtt_sample_rfc {N : Usize} (ack : rtt.Ack N) (acknowledged : rtt.Acknowledged)
     (folded : table.Table.fold rtt.Newly.Insts.Fictionet_coreTableFoldU64PacketAcknowledged
-      ack.newly () ⟨false, none⟩ = ok acknowledged) :
+      ack.newly () (rtt.Acknowledged.mk false none) = ok acknowledged) :
     rtt.sample ack acknowledged ⦃ result =>
       ∀ value, result = some value →
         RttSampleOk (ack.newly.rows.val.any fun row => row.any fun entry => entry.2.eliciting) true ∧
@@ -175,8 +180,12 @@ theorem rtt_sample_rfc {N : Usize} (ack : rtt.Ack N) (acknowledged : rtt.Acknowl
   have taken : RttSpec.Quic.sample (QuicRttAck.observation ack) = some value.val := by
     rw [← hrv]
     rfl
-  obtain ⟨eliciting, p, member, numbered, sentBefore, ordered, hvalue⟩ :=
-    model_sample_some _ _ taken
+  obtain ⟨eliciting, p, hhit⟩ := model_sample_some _ _ taken
+  have member := hhit.member
+  have numbered := hhit.numbered
+  have sentBefore := hhit.sent_le
+  have ordered := hhit.recv_le
+  have hvalue := hhit.value_eq
   simp only [QuicRttAck.observation] at eliciting member numbered sentBefore ordered hvalue
   rw [rows_any_eliciting] at eliciting
   obtain ⟨key, record, inRows, hp⟩ := mem_rows _ p member
@@ -184,9 +193,10 @@ theorem rtt_sample_rfc {N : Usize} (ack : rtt.Ack N) (acknowledged : rtt.Acknowl
   simp only [QuicRttProofs.packet] at numbered sentBefore hvalue
   have sameKey : key = ack.largest := (UScalar.eq_equiv key ack.largest).mpr numbered
   subst sameKey
-  refine ⟨fun _ => eliciting, fun _ => ?_, record, inRows, ?_⟩
+  refine ⟨fun _ => eliciting, fun _ => ?_, ?_⟩
   · exact List.any_eq_true.mpr ⟨some (ack.largest, record), inRows, by simp⟩
-  · have processedBefore : record.sent_at.val ≤ ack.processed_at.val := Nat.le_trans sentBefore ordered
+  · refine ⟨record, inRows, ?_⟩
+    have processedBefore : record.sent_at.val ≤ ack.processed_at.val := Nat.le_trans sentBefore ordered
     cases hc : ack.confirmation <;> cases hk : ack.keys <;>
       simp only [hc, hk, QuicRttAck.confirmationView, QuicRttAck.keysView, Bool.not_false,
         Bool.not_true, Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hvalue ⊢ <;>
@@ -276,7 +286,12 @@ established." -/
 theorem min_rtt_reset_rfc (before : rtt.Quic) (newest : U64) :
     rtt.Quic.refresh_minimum before newest ⦃ after =>
       MinRttAfterPersistentCongestion (newest.val : Rat) (after.minimum.val : Rat) ⦄ := by
-  simp [rtt.Quic.refresh_minimum, spec_ok, MinRttAfterPersistentCongestion]
+  apply spec_mono (QuicRttProofs.refresh_spec before newest)
+  intro after ha
+  have hmin := congrArg RttSpec.Quic.State.minimum ha
+  simp only [QuicRttProofs.state, RttSpec.Quic.refreshMinimum] at hmin
+  simp only [MinRttAfterPersistentCongestion]
+  exact_mod_cast hmin
 
 /-! ## The probe timeout (RFC 9002 6.2) -/
 
@@ -592,8 +607,19 @@ theorem initial_rtt_rfc :
     (∀ (resumed granularity : U64), rtt.Config.new resumed granularity ⦃ made =>
       ∀ cfg, made = some cfg → InitialRttRecommended (some (resumed.val : Rat)) (cfg.initial_rtt.val : Rat) ⦄) := by
   refine ⟨?_, fun resumed granularity => ?_⟩
-  · simp [rtt.Config.Insts.CoreDefaultDefault.default, spec_ok, InitialRttRecommended]
-  · unfold rtt.Config.new
-    split <;> simp [spec_ok, InitialRttRecommended]
+  · apply spec_mono QuicRttProofs.config_default_spec
+    intro cfg hcfg
+    have hi := congrArg RttSpec.Quic.Config.initialRtt hcfg
+    simp only [QuicRttProofs.config] at hi
+    exact Or.inr ⟨rfl, by exact_mod_cast hi⟩
+  · apply spec_mono (QuicRttProofs.config_new_spec resumed granularity)
+    intro made hmade cfg hc
+    subst hc
+    split at hmade
+    · simp at hmade
+    · simp only [Option.map_some, Option.some_inj] at hmade
+      have hi := congrArg RttSpec.Quic.Config.initialRtt hmade
+      simp only [QuicRttProofs.config] at hi
+      exact Or.inl (by congr 1; exact_mod_cast hi.symm)
 
 end QuicRttRfc

@@ -1,4 +1,5 @@
-import Http3Proofs.Lemmas.Integer
+import Http3Proofs.Effect.Integer
+import Http3Proofs.Effect.Constants
 
 set_option autoImplicit false
 
@@ -6,8 +7,7 @@ set_option autoImplicit false
 
 * `IntOn s p`: the integer reader `s` holds the octets `p` of an integer
   that is not complete (none, when `p` is empty); `int_step` is one octet.
-* `found`, `checked_add` and the `?` of `Result`, evaluated.
-* `foldlM_stays`: a reader that is full ignores the octets after. -/
+* `checked_add` and `foldlM` helpers. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_quic fictionet_proto_http3 Wire
@@ -36,47 +36,52 @@ theorem intOn_short {s : quic.varint.Integer} {p : List U8} (h : IntOn s p) :
 
 theorem empty_on : IntOn quic.varint.Integer.EMPTY [] := empty_fresh
 
+/-- A completed variable-length integer step from `int_step`. -/
+structure IntStepDone (s' : quic.varint.Integer) (p : List U8) (c : U8) where
+  varint : quic.varint.VarInt
+  out_eq : s'.out = some (.Ok (.Last varint))
+  dec_eq : Wire.Varint.decode (octs (p ++ [c])) = some (varint.value.val, [])
+  width_eq : varint.width.val = (p ++ [c]).length
+
 /-- One octet more: the integer is still not whole, or it is whole and given,
 with the value and width `decode` reads. -/
 theorem int_step (s : quic.varint.Integer) (p : List U8) (hs : IntOn s p) (c : U8) :
     ∃ s', quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte s c = ok s' ∧
-      ((IntOn s' (p ++ [c]) ∧ s'.out = none) ∨
-       (∃ v : quic.varint.VarInt, s'.out = some (.Ok (.Last v)) ∧
-          Wire.Varint.decode (octs (p ++ [c])) = some (v.value.val, []) ∧
-          v.width.val = (p ++ [c]).length)) := by
+      ((IntOn s' (p ++ [c]) ∧ s'.out = none) ∨ Nonempty (IntStepDone s' p c)) := by
   cases p with
   | nil =>
     obtain ⟨s', h, hn⟩ := byte_fresh s hs c
     refine ⟨s', h, ?_⟩
-    rcases hn with ⟨hw, v, hout, hv, hwv⟩ | hat
+    rcases hn with ⟨hd⟩ | hat
     · right
-      refine ⟨v, hout, ?_, ?_⟩
-      · have := decode_whole c [] [] hw
-        simpa [hv] using this
-      · simp [hwv, ← hw]
+      obtain ⟨hd⟩ := hd
+      exact ⟨{
+        varint := hd.varint
+        out_eq := hd.out_eq
+        dec_eq := by
+          have := decode_whole c [] [] hd.width_eq
+          simpa [hd.val_eq] using this
+        width_eq := by simp [hd.varint_width, ← hd.width_eq]
+      }⟩
     · exact Or.inl ⟨hat, hat.out⟩
   | cons b t =>
     obtain ⟨s', h, hn⟩ := byte_more s b t hs c
     refine ⟨s', h, ?_⟩
-    rcases hn with ⟨hw, v, hout, hv, hwv⟩ | hat
+    rcases hn with ⟨hd⟩ | hat
     · right
-      refine ⟨v, hout, ?_, ?_⟩
-      · have := decode_whole b (t ++ [c]) [] hw
-        simpa [hv] using this
-      · simp [hwv, ← hw]
+      obtain ⟨hd⟩ := hd
+      exact ⟨{
+        varint := hd.varint
+        out_eq := hd.out_eq
+        dec_eq := by
+          have := decode_whole b (t ++ [c]) [] hd.width_eq
+          simpa [hd.val_eq] using this
+        width_eq := by simp [hd.varint_width, ← hd.width_eq]
+      }⟩
     · exact Or.inl ⟨hat, hat.out⟩
 
 theorem clear_out (i : quic.varint.Integer) (h : i.out = none) : { i with out := none } = i := by
   cases i; simp_all
-
-theorem found_none {T E : Type} : http3.found (T := T) (E := E) none = ok (.Ok none) := rfl
-
-theorem found_last {T E : Type} (v : T) :
-    http3.found (E := E) (some (.Ok (.Last v))) = ok (.Ok (some v)) := by
-  simp [http3.found, fictionet_codec.parse.Fed.found]
-
-theorem found_err {T E : Type} (e : E) :
-    http3.found (T := T) (some (.Err e)) = ok (.Err e) := rfl
 
 theorem usize_succ (n : Usize) (h : n.val < Usize.max) :
     ∃ m : Usize, Usize.checked_add n 1#usize = some m ∧ m.val = n.val + 1 := by

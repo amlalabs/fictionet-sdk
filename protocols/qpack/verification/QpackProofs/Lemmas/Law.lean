@@ -1,7 +1,7 @@
 module
 
-public import QpackProofs.Lemmas.Resume
-public import QpackProofs.Lemmas.EncoderStream
+public import QpackProofs.Effect.Resume
+public import QpackProofs.Effect.EncoderStream
 
 @[expose] public section
 

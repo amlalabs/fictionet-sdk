@@ -1,4 +1,4 @@
-import QuicProofs.Lemmas.ReaderFacts
+import QuicProofs.Effect.CodecRfc
 
 /-! # The QUIC codec against the QUIC RFC spec
 
@@ -61,17 +61,19 @@ theorem varint_read_rfc (r : quic.wire.Reader) (h1 : r.at.val ≤ r.end.val)
   cases res with
   | Err e =>
     obtain ⟨he, hd, hr⟩ := hres
-    refine ⟨by rw [hr], by rw [hr], he, by rw [hr], ?_⟩
+    refine ⟨by rw [hr], by rw [hr], ?_⟩
+    refine ⟨he, by rw [hr], ?_⟩
     have := decode_octs (window r)
     rw [hd] at this
     exact this
   | Ok v =>
-    obtain ⟨⟨hb, he, ha, hae⟩, hd⟩ := hres
+    obtain ⟨hadv, hd⟩ := hres
     have hdo := decode_octs (window r)
     rw [hd] at hdo
     simp only [Option.map_some] at hdo
-    have hw' : window r' = (window r).drop v.width.val := window_adv ⟨hb, he, ha, hae⟩
-    refine ⟨hb, he, ha, ?_, ?_⟩
+    have hw' : window r' = (window r).drop v.width.val := window_adv hadv
+    refine ⟨hadv.bytes, hadv.end_eq, ?_⟩
+    refine ⟨hadv.at_eq, ?_, ?_⟩
     · obtain ⟨c, hc, henc⟩ := Wire.Varint.decode_encodes hdo
       have hsplit : octs (window r) = octs ((window r).take v.width.val) ++ octs (window r') := by
         rw [hw', ← List.map_append, List.take_append_drop]
@@ -81,10 +83,12 @@ theorem varint_read_rfc (r : quic.wire.Reader) (h1 : r.at.val ≤ r.end.val)
       have htake : (window r).take v.width.val = (r.bytes.val.drop r.at.val).take v.width.val := by
         simp only [window, List.take_take]
         congr 1
+        have := hadv.at_le
+        have := hadv.at_eq
         omega
       rw [← htake, hc']
       exact henc
-    · simp only [window, hb, he] at hdo
+    · simp only [window, hadv.bytes, hadv.end_eq] at hdo
       exact hdo
 
 
@@ -92,43 +96,7 @@ theorem varint_new_rfc (x : U64) :
     quic.varint.VarInt.new x ⦃ res =>
       match res with
       | .Ok v => v.value = x ∧ v.width.val = QuicSpec.varintMinLen x.val
-      | .Err e => e = .Size ∧ QuicSpec.varintMax < x.val ⦄ := by
-  unfold quic.varint.VarInt.new quic.varint.varint_len
-  have h0 : (0#u64 ≤ x) := by scalar_tac
-  simp only [h0, ↓reduceIte]
-  by_cases a1 : x.val ≤ 63
-  · have : x ≤ 63#u64 := by scalar_tac
-    simp [this, core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch, lift,
-      QuicSpec.varintMinLen, Wire.Varint.minWidth, Wire.Varint.minTag]
-    omega
-  · have : ¬ x ≤ 63#u64 := by scalar_tac
-    have h64 : 64#u64 ≤ x := by scalar_tac
-    simp only [this, h64, ↓reduceIte]
-    by_cases a2 : x.val ≤ 16383
-    · have : x ≤ 16383#u64 := by scalar_tac
-      simp [this, core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch, lift,
-        QuicSpec.varintMinLen, Wire.Varint.minWidth, Wire.Varint.minTag]
-      split_ifs <;> omega
-    · have : ¬ x ≤ 16383#u64 := by scalar_tac
-      have h2 : 16384#u64 ≤ x := by scalar_tac
-      simp only [this, h2, ↓reduceIte]
-      by_cases a3 : x.val ≤ 1073741823
-      · have : x ≤ 1073741823#u64 := by scalar_tac
-        simp [this, core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch, lift,
-          QuicSpec.varintMinLen, Wire.Varint.minWidth, Wire.Varint.minTag]
-        split_ifs <;> omega
-      · have : ¬ x ≤ 1073741823#u64 := by scalar_tac
-        have h3 : 1073741824#u64 ≤ x := by scalar_tac
-        simp only [this, h3, ↓reduceIte]
-        by_cases a4 : x.val ≤ 4611686018427387903
-        · have : x ≤ 4611686018427387903#u64 := by scalar_tac
-          simp [this, core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch, lift,
-            QuicSpec.varintMinLen, Wire.Varint.minWidth, Wire.Varint.minTag]
-          split_ifs <;> omega
-        · have : ¬ x ≤ 4611686018427387903#u64 := by scalar_tac
-          simp [this, core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch,
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-            core.convert.FromSame.from, QuicSpec.varintMax, Wire.Varint.max]
-          omega
+      | .Err e => e = .Size ∧ QuicSpec.varintMax < x.val ⦄ :=
+  QuicCodecEffect.varint_new_spec x
 
 end QuicCodecRfc

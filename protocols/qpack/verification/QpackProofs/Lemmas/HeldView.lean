@@ -46,18 +46,10 @@ theorem HeldMatch.length {rs bs} (h : HeldMatch rs bs) : rs.length = bs.length :
   have := congrArg List.length h
   simpa using this
 
-theorem HeldMatch.cases {rs : List decoder.Held} {bs : List Qpack.BlockedSection}
-    (h : HeldMatch rs bs) :
-    (rs = [] ∧ bs = []) ∨ ∃ r rs' b bs', rs = r :: rs' ∧ bs = b :: bs' := by
-  cases rs with
-  | nil =>
-    cases bs with
-    | nil => exact Or.inl ⟨rfl, rfl⟩
-    | cons b bs => simp [HeldMatch] at h
-  | cons r rs =>
-    cases bs with
-    | nil => simp [HeldMatch] at h
-    | cons b bs => exact Or.inr ⟨r, rs, b, bs, rfl, rfl⟩
+theorem HeldMatch.nil_iff {bs : List Qpack.BlockedSection} (h : HeldMatch [] bs) : bs = [] := by
+  cases bs with
+  | nil => rfl
+  | cons _ _ => simp [HeldMatch] at h
 
 theorem HeldMatch.append {rs bs r b} (h : HeldMatch rs bs)
     (hr : heldView r = blockedView b) : HeldMatch (rs ++ [r]) (bs ++ [b]) := by
@@ -84,13 +76,12 @@ theorem filter_match {rs bs} (h : HeldMatch rs bs) (ic : Nat) :
       (bs.filter fun b => decide (b.ric > ic)) := by
   induction rs generalizing bs with
   | nil =>
-    rcases h.cases with ⟨_, rfl⟩ | ⟨_, _, _, _, h1, _⟩
-    · rfl
-    · cases h1
+    rw [h.nil_iff]
+    rfl
   | cons r rs ih =>
-    rcases h.cases with ⟨h1, _⟩ | ⟨r', rs', b, bs', h1, rfl⟩
-    · cases h1
-    · cases h1
+    cases bs with
+    | nil => simp [HeldMatch] at h
+    | cons b bs =>
       obtain ⟨hs, hreq, hb, rest⟩ := h.cons
       simp only [List.filter_cons, hreq]
       split
@@ -122,13 +113,12 @@ theorem unblocked_iff {rs bs} (h : HeldMatch rs bs) (stream : U64) (ic : Nat) :
       (rs.any fun r => r.stream = stream && decide (r.required.val > ic)) = false := by
   induction rs generalizing bs with
   | nil =>
-    rcases h.cases with ⟨_, rfl⟩ | ⟨_, _, _, _, h1, _⟩
-    · simp
-    · cases h1
+    rw [h.nil_iff]
+    simp
   | cons r rs ih =>
-    rcases h.cases with ⟨h1, _⟩ | ⟨r', rs', b, bs', h1, rfl⟩
-    · cases h1
-    · cases h1
+    cases bs with
+    | nil => simp [HeldMatch] at h
+    | cons b bs =>
       obtain ⟨hs, hreq, _, rest⟩ := h.cons
       simp only [List.all_cons, List.any_cons, Bool.and_eq_true, Bool.or_eq_false_iff]
       rw [ih rest]
@@ -146,13 +136,12 @@ theorem findIdx_eq {rs bs} (h : HeldMatch rs bs) (stream : U64) :
     (rs.findIdx fun r => r.stream = stream) = bs.findIdx (·.streamId == stream.val) := by
   induction rs generalizing bs with
   | nil =>
-    rcases h.cases with ⟨_, rfl⟩ | ⟨_, _, _, _, h1, _⟩
-    · rfl
-    · cases h1
+    rw [h.nil_iff]
+    rfl
   | cons r rs ih =>
-    rcases h.cases with ⟨h1, _⟩ | ⟨r', rs', b, bs', h1, rfl⟩
-    · cases h1
-    · cases h1
+    cases bs with
+    | nil => simp [HeldMatch] at h
+    | cons b bs =>
       obtain ⟨hs, _, _, rest⟩ := h.cons
       simp only [List.findIdx_cons]
       have e : decide (r.stream = stream) = (b.streamId == stream.val) := by
@@ -163,33 +152,48 @@ theorem findIdx_eq {rs bs} (h : HeldMatch rs bs) (stream : U64) :
           simp [hst, this]
       rw [e, ih rest]
 
+/-- Named result of `find_eq`. -/
+structure FindHeldOut (rs : List decoder.Held) (bs : List Qpack.BlockedSection)
+    (stream : U64) (i : Nat) where
+  row : decoder.Held
+  blocked : Qpack.BlockedSection
+  rowEq : rs[i]? = some row
+  findEq : bs.find? (·.streamId == stream.val) = some blocked
+  viewEq : heldView row = blockedView blocked
+
 theorem find_eq {rs bs} (h : HeldMatch rs bs) (stream : U64) (i : Nat)
     (hi : i = rs.findIdx fun r => r.stream = stream) (lt : i < rs.length) :
-    ∃ r b, rs[i]? = some r ∧ bs.find? (·.streamId == stream.val) = some b ∧
-      heldView r = blockedView b := by
+    Nonempty (FindHeldOut rs bs stream i) := by
   induction rs generalizing bs i with
   | nil => simp at lt
   | cons r rs ih =>
-    rcases h.cases with ⟨h1, _⟩ | ⟨r', rs', b, bs', h1, rfl⟩
-    · cases h1
-    · cases h1
+    cases bs with
+    | nil => simp [HeldMatch] at h
+    | cons b bs =>
       obtain ⟨hs, hreq, hb, rest⟩ := h.cons
       by_cases hst : r.stream = stream
       · have hbs : (b.streamId == stream.val) = true := by simp [← hs, hst]
         simp only [List.findIdx_cons, hst, decide_true, ↓reduceIte] at hi
         subst hi
-        refine ⟨r, b, rfl, ?_, ?_⟩
-        · simp [hbs]
-        · simp [heldView, blockedView, hs, hreq, hb]
+        exact ⟨{
+          row := r, blocked := b
+          rowEq := rfl
+          findEq := by simp [hbs]
+          viewEq := by simp [heldView, blockedView, hs, hreq, hb]
+        }⟩
       · have hbs : (b.streamId == stream.val) = false := by
           have : r.stream.val ≠ stream.val := fun x => hst (UScalar.val_eq_imp _ _ x)
           simp [← hs, this]
         simp only [List.findIdx_cons, hst, decide_false, Bool.false_eq_true, ↓reduceIte] at hi
         subst hi
         simp only [List.length_cons] at lt
-        obtain ⟨r1, b1, h1, h2, h3⟩ := ih rest _ rfl (by omega)
-        refine ⟨r1, b1, by simpa using h1, ?_, h3⟩
-        simp [hbs, h2]
+        obtain ⟨fo⟩ := ih rest _ rfl (by omega)
+        exact ⟨{
+          row := fo.row, blocked := fo.blocked
+          rowEq := by simpa using fo.rowEq
+          findEq := by simp [hbs, fo.findEq]
+          viewEq := fo.viewEq
+        }⟩
 
 theorem eraseIdx_match {rs bs} (h : HeldMatch rs bs) (stream : U64)
     (hi : (rs.findIdx fun r => r.stream = stream) < rs.length) :
@@ -198,9 +202,9 @@ theorem eraseIdx_match {rs bs} (h : HeldMatch rs bs) (stream : U64)
   induction rs generalizing bs with
   | nil => simp at hi
   | cons r rs ih =>
-    rcases h.cases with ⟨h1, _⟩ | ⟨r', rs', b, bs', h1, rfl⟩
-    · cases h1
-    · cases h1
+    cases bs with
+    | nil => simp [HeldMatch] at h
+    | cons b bs =>
       obtain ⟨hs, _, _, rest⟩ := h.cons
       by_cases hst : r.stream = stream
       · have hbs : (b.streamId == stream.val) = true := by simp [← hs, hst]
@@ -222,13 +226,12 @@ theorem filter_stream_match {rs bs} (h : HeldMatch rs bs) (stream : U64) :
     HeldMatch (rs.filter fun r => r.stream != stream) (bs.filter (·.streamId != stream.val)) := by
   induction rs generalizing bs with
   | nil =>
-    rcases h.cases with ⟨_, rfl⟩ | ⟨_, _, _, _, h1, _⟩
-    · rfl
-    · cases h1
+    rw [h.nil_iff]
+    rfl
   | cons r rs ih =>
-    rcases h.cases with ⟨h1, _⟩ | ⟨r', rs', b, bs', h1, rfl⟩
-    · cases h1
-    · cases h1
+    cases bs with
+    | nil => simp [HeldMatch] at h
+    | cons b bs =>
       obtain ⟨hs, _, _, rest⟩ := h.cons
       have e : (r.stream != stream) = (b.streamId != stream.val) := by
         rw [← hs]

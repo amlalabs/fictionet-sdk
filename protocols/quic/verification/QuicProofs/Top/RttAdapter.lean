@@ -1,7 +1,7 @@
 module
 
-public import QuicProofs.Lemmas.RttAck
-public import QuicProofs.Lemmas.RttTimers
+public import QuicProofs.Effect.RttAck
+public import QuicProofs.Effect.RttTimers
 public import RttAdapter
 
 @[expose] public section
@@ -12,11 +12,11 @@ open fictionet_core QuicRttProofs RttAdapter
 namespace QuicRttAdapter
 
 def encodeConfig (cfg : RttSpec.Quic.Config) : fictionet_proto_quic.rtt.Config :=
-  ⟨word .U64 cfg.initialRtt, word .U64 cfg.granularity⟩
+  fictionet_proto_quic.rtt.Config.mk (word .U64 cfg.initialRtt) (word .U64 cfg.granularity)
 
 def encodeState (before : RttSpec.Quic.State) : fictionet_proto_quic.rtt.Quic :=
-  ⟨before.sampled, word .U64 before.latest, word .U64 before.minimum,
-    word .U64 before.smoothed, word .U64 before.variation, word .U8 before.count⟩
+  fictionet_proto_quic.rtt.Quic.mk before.sampled (word .U64 before.latest) (word .U64 before.minimum)
+    (word .U64 before.smoothed) (word .U64 before.variation) (word .U8 before.count)
 
 def encodeSpace : RttSpec.Quic.Space → fictionet_proto_quic.rtt.Space
   | .initial => .Initial
@@ -24,10 +24,11 @@ def encodeSpace : RttSpec.Quic.Space → fictionet_proto_quic.rtt.Space
   | .application => .Application
 
 def encodeChoice (policies : RttSpec.Quic.Choice) : fictionet_proto_quic.rtt.Choice :=
-  ⟨policies.ignoreInitialDelay, policies.skipUndercut⟩
+  fictionet_proto_quic.rtt.Choice.mk policies.ignoreInitialDelay policies.skipUndercut
 
 def encodePacket (record : RttSpec.Quic.Packet) : U64 × fictionet_proto_quic.rtt.Packet :=
-  ⟨word .U64 record.number, ⟨word .U64 record.path, word .U64 record.sentAt, record.eliciting⟩⟩
+  (word .U64 record.number,
+    fictionet_proto_quic.rtt.Packet.mk (word .U64 record.path) (word .U64 record.sentAt) record.eliciting)
 
 def encodeKeys : Bool → fictionet_proto_quic.rtt.Keys
   | false => .Available
@@ -62,21 +63,21 @@ theorem peer_validation_roundtrip (validated : Bool) :
 def encodeAck (ack : RttSpec.Quic.Ack) : Option (Σ N : Usize, fictionet_proto_quic.rtt.Ack N) :=
   match encodeRows (ack.newly.map encodePacket) with
   | some ⟨_, newly⟩ =>
-    some ⟨_, ⟨encodeSpace ack.space, word .U64 ack.path, word .U64 ack.largest,
-      newly, word .U64 ack.receivedAt, word .U64 ack.processedAt,
-      encodeKeys ack.delayedForKeys, encodeConfirmation ack.confirmed, word .U128 ack.delay,
-      word .U64 ack.maxAckDelay, encodeRole ack.client, encodePeerValidation ack.peerValidated⟩⟩
+    some ⟨_, fictionet_proto_quic.rtt.Ack.mk (encodeSpace ack.space) (word .U64 ack.path)
+      (word .U64 ack.largest) newly (word .U64 ack.receivedAt) (word .U64 ack.processedAt)
+      (encodeKeys ack.delayedForKeys) (encodeConfirmation ack.confirmed) (word .U128 ack.delay)
+      (word .U64 ack.maxAckDelay) (encodeRole ack.client) (encodePeerValidation ack.peerValidated)⟩
   | none => none
 
 def encodeCandidates (candidates : List RttSpec.Quic.TimerCandidate) :
     Option (table.Table fictionet_proto_quic.rtt.Space U64 3#usize) :=
   if fits : candidates.length ≤ 3 then
-    some { rows := Aeneas.Std.Array.from (
+    some (table.Table.mk (Aeneas.Std.Array.from (
       candidates.map (fun candidate => some (encodeSpace candidate.space, word .U64 candidate.lastSent)) ++
         List.replicate (3-candidates.length) none) (by
           simp only [List.length_append, List.length_map, List.length_replicate]
           change candidates.length + (3-candidates.length) = 3
-          omega) }
+          omega)))
   else none
 
 def implementation : RttSpec.QuicImplementation where
@@ -113,7 +114,7 @@ theorem config_roundtrip (cfg : RttSpec.Quic.Config)
 
 theorem state_roundtrip (before : RttSpec.Quic.State) (bounded : before.Bounded) :
     state (encodeState before) = before := by
-  rcases bounded with ⟨latest, minimum, smoothed, variation, count⟩
+  simp only [RttSpec.Quic.State.Bounded] at bounded
   have countFits : before.count < 2^8 := by omega
   cases before
   simp_all [encodeState, state, word_val, RttSpec.clockLimit, Nat.mod_eq_of_lt]
@@ -150,14 +151,17 @@ private theorem packets_roundtrip {N : Usize} (source : List RttSpec.Quic.Packet
 
 theorem ack_encoding (ack : RttSpec.Quic.Ack) (fits : ack.Representable) :
     ∃ N view, encodeAck ack = some ⟨N, view⟩ ∧ QuicRttAck.observation view = ack := by
-  rcases fits with ⟨path, largest, received, processed, delay, cap, newlyLength, newlyFits⟩
+  simp only [RttSpec.Quic.Ack.Representable] at fits
+  have newlyLength : ack.newly.length < RttSpec.bufferLimit := by simp_all only
+  have newlyFits : ∀ p ∈ ack.newly, p.number < RttSpec.clockLimit ∧
+      p.path < RttSpec.clockLimit ∧ p.sentAt < RttSpec.clockLimit := by simp_all
   obtain ⟨N, newly, hn, hnv⟩ := rows_encoding (ack.newly.map encodePacket)
     (by simpa only [List.length_map] using newlyLength)
   let view : fictionet_proto_quic.rtt.Ack N :=
-    ⟨encodeSpace ack.space, word .U64 ack.path, word .U64 ack.largest, newly,
-      word .U64 ack.receivedAt, word .U64 ack.processedAt, encodeKeys ack.delayedForKeys,
-      encodeConfirmation ack.confirmed, word .U128 ack.delay, word .U64 ack.maxAckDelay,
-      encodeRole ack.client, encodePeerValidation ack.peerValidated⟩
+    fictionet_proto_quic.rtt.Ack.mk (encodeSpace ack.space) (word .U64 ack.path)
+      (word .U64 ack.largest) newly (word .U64 ack.receivedAt) (word .U64 ack.processedAt)
+      (encodeKeys ack.delayedForKeys) (encodeConfirmation ack.confirmed) (word .U128 ack.delay)
+      (word .U64 ack.maxAckDelay) (encodeRole ack.client) (encodePeerValidation ack.peerValidated)
   refine ⟨N, view, ?_, ?_⟩
   · simp only [encodeAck, hn, view]
   · have newlyRound := packets_roundtrip ack.newly newly hnv newlyFits

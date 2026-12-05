@@ -209,16 +209,29 @@ theorem conv_unique {members : List (List Char × JsonProtoSpec.Value)}
   rw [names]
   exact distinct.map textOfChars_injective
 
+/-- Named unpacking of `Rfc.JsonText`. -/
+structure JsonTextParts (wire : ByteArray) (v : RfcValue) where
+  text : String
+  tokens : List RfcToken
+  utf8 : String.fromUTF8? wire = some text
+  lexed : rfcTokens text.toList = some tokens
+  reads : DocumentOf tokens v
+
+theorem jsonTextParts_of {wire : ByteArray} {v : RfcValue} (h : Rfc.JsonText wire v) :
+    Nonempty (JsonTextParts wire v) := by
+  unfold Rfc.JsonText at h
+  casesm* ∃ _, _
+  casesm* _ ∧ _
+  exact ⟨{ text := _, tokens := _, utf8 := by assumption, lexed := by assumption, reads := by assumption }⟩
+
 /-- RFC 8259 reads one value from a JSON text. -/
 theorem json_text_unique {wire : ByteArray} {left right : RfcValue} (l : Rfc.JsonText wire left)
     (r : Rfc.JsonText wire right) : left = right := by
-  obtain ⟨t1, k1, u1, x1, d1⟩ := l
-  obtain ⟨t2, k2, u2, x2, d2⟩ := r
-  rw [u1] at u2
-  cases u2
-  rw [x1] at x2
-  cases x2
-  exact document_unique d1 d2
+  obtain ⟨p1⟩ := jsonTextParts_of l
+  obtain ⟨p2⟩ := jsonTextParts_of r
+  have ht : p1.text = p2.text := Option.some.inj (p1.utf8.symm.trans p2.utf8)
+  have hx : p1.tokens = p2.tokens := Option.some.inj ((ht ▸ p1.lexed).symm.trans p2.lexed)
+  exact document_unique (hx ▸ p1.reads) p2.reads
 
 /-- A JSON object text has one member list. -/
 theorem jose_object_unique {wire : Bytes} {left right : JoseProtoSpec.Object}

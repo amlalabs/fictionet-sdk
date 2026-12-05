@@ -58,47 +58,48 @@ theorem varint_write_rfc (w : quic.wire.Writer) (v : quic.varint.VarInt)
     refine ⟨he, hw', ?_⟩
     rcases hor with hno | hroom
     · left
-      rintro ⟨bs, hl, k, hk, hv, -⟩
-      exact hno ⟨k, by rw [← hl, hk], hv⟩
+      intro h
+      obtain ⟨bs, hl, k, hrest⟩ := h
+      exact hno ⟨k, by rw [← hl, hrest.1], hrest.2.1⟩
     · exact Or.inr hroom
   | Ok u =>
-    obtain ⟨k, hk, hv, hroom, ha, hout⟩ := hres
+    obtain ⟨k, hvw⟩ := hres
     have hlen := QuicWriterFacts.beBytes_length v.width.val
       (k.val * 2 ^ (8 * 2 ^ k.val - 2) + v.value.val)
     have hfit : w.at.val + (Wire.beBytes v.width.val
         (k.val * 2 ^ (8 * 2 ^ k.val - 2) + v.value.val)).length ≤ w.out.val.length := by
-      rw [hlen]; simp only [Slice.length] at hroom hw; omega
+      rw [hlen]; have := hvw.room; simp only [Slice.length] at this hw; omega
     have hat : w.at.val ≤ w.out.val.length := by simp only [Slice.length] at hw; exact hw
     have hwritten : (w'.out.val.drop w.at.val).take v.width.val =
         Wire.beBytes v.width.val (k.val * 2 ^ (8 * 2 ^ k.val - 2) + v.value.val) := by
       have := QuicWriterFacts.put_written w.out.val w.at.val
         (Wire.beBytes v.width.val (k.val * 2 ^ (8 * 2 ^ k.val - 2) + v.value.val)) hat
       rw [hlen] at this
-      rw [hout]
+      rw [hvw.out_eq]
       exact this
     have henc : QuicSpec.VarintEnc v.value.val
         (octs ((w'.out.val.drop w.at.val).take v.width.val)) := by
       rw [hwritten]
-      refine ⟨k, by rw [List.length_map, hlen, hk], hv, ?_⟩
-      rw [value_beBytes _ _ (by rw [hk]; exact tag_lt k _ hv)]
-    refine ⟨ha, ?_, ?_, ?_, henc, ?_⟩
-    · rw [hout, QuicWriterFacts.put_length _ _ _ hfit]
-    · rw [hout, QuicWriterFacts.put_prefix _ _ _ hat]
+      refine ⟨k, by rw [List.length_map, hlen, hvw.width_eq], hvw.val_lt, ?_⟩
+      rw [value_beBytes _ _ (by rw [hvw.width_eq]; exact tag_lt k _ hvw.val_lt)]
+    refine ⟨hvw.at_eq, by rw [hvw.out_eq, QuicWriterFacts.put_length _ _ _ hfit], ?_⟩
+    refine ⟨by rw [hvw.out_eq, QuicWriterFacts.put_prefix _ _ _ hat], ?_, ?_⟩
     · have := QuicWriterFacts.put_suffix w.out.val w.at.val
         (Wire.beBytes v.width.val (k.val * 2 ^ (8 * 2 ^ k.val - 2) + v.value.val)) hat
       rw [hlen] at this
-      rw [hout, ha]
+      rw [hvw.out_eq, hvw.at_eq]
       exact this
-    · intro hmin
+    · refine ⟨henc, ?_⟩
+      intro hmin
       have hlenw : (octs ((w'.out.val.drop w.at.val).take v.width.val)).length =
           QuicSpec.varintMinLen v.value.val := by
         rw [hwritten, List.length_map, hlen, hmin]
       refine ⟨⟨henc, hlenw⟩, ?_⟩
       have hkm : k.val = Wire.Varint.minTag v.value.val := by
         have : 2 ^ k.val = 2 ^ Wire.Varint.minTag v.value.val := by
-          rw [← hk, hmin]; rfl
+          rw [← hvw.width_eq, hmin]; rfl
         exact Nat.pow_right_injective (le_refl 2) this
-      rw [hwritten, Wire.Varint.write, ← hkm, ← hk]
+      rw [hwritten, Wire.Varint.write, ← hkm, ← hvw.width_eq]
       rfl
 
 end QuicWriterRfc

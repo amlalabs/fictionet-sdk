@@ -1,4 +1,4 @@
-import QuicProofs.Lemmas.FrameFacts
+import QuicProofs.Effect.FrameRead
 
 /-! # QUIC frames the RFC spec rules out are refused
 
@@ -44,18 +44,18 @@ theorem frame_read_rejects_rfc (r : quic.wire.Reader) (h1 : r.at.val ≤ r.end.v
   | Err e => exact ⟨e, rfl⟩
   | Ok f =>
     exfalso
-    obtain ⟨c, F, t, fw, -⟩ := hres
-    have hok' := took_ok h t
-    obtain ⟨hb, he, ha, hle, hw⟩ := t
+    obtain ⟨c, F, hfo⟩ := hres
+    have hok' := took_ok h hfo.took
     apply none.2
-    refine ⟨F, true, octs c, octs (window r'), ?_, ?_⟩
+    exists F, true, octs c, octs (window r')
+    refine ⟨?_, ?_⟩
     · show octs (window r) = _
-      rw [hw, List.map_append]
+      rw [hfo.took.window_eq, List.map_append]
     · have hiff : (r'.at.val = r.end.val) = (octs (window r') = []) := by
         apply propext
-        rw [← he]
+        rw [← hfo.took.end_eq]
         exact at_end_iff r' hok'
       rw [← hiff]
-      exact fw
+      exact hfo.wire
 
 end QuicFrameReject

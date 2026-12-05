@@ -36,7 +36,7 @@ theorem usize_big : 2 ^ 32 - 1 ≤ Usize.max := by
 
 /-- The decoder's limits in the examples: nine continuation octets, strings
 up to 4096 octets. -/
-def lim : decoder.Limits := ⟨9#usize, 4096#u64⟩
+def lim : decoder.Limits := decoder.Limits.mk 9#usize 4096#u64
 
 theorem lim_valid : Valid lim := by
   refine ⟨by decide, ?_⟩
@@ -48,16 +48,24 @@ theorem lim_valid : Valid lim := by
 def wire (l : List U8) (h : l.length ≤ 2 ^ 32 - 1) : Slice U8 :=
   Slice.from l (by have := usize_big; omega)
 
-
 /-! ## From the law to outcomes -/
+
+/-- First representation that parses and resolves during an `Exceeds` witness. -/
+structure ExceedsFirst (lim : Qpack.Limits) (t : Qpack.DynTable) (ric base : Nat)
+    (bytes : Qpack.Bytes) where
+  rep : Qpack.Rep
+  rest : Qpack.Bytes
+  line : Qpack.FieldLine
+  abs : Option Nat
+  parses : Qpack.parseRep lim bytes = .ok (rep, rest)
+  resolves : Qpack.resolveRep t ric base rep = .ok (line, abs)
 
 theorem exceeds_first {lim : Qpack.Limits} {t : Qpack.DynTable} {ric base budget : Nat}
     {bytes : Qpack.Bytes} (h : Exceeds lim t ric base budget bytes) :
-    ∃ rep rest line a, Qpack.parseRep lim bytes = .ok (rep, rest) ∧
-      Qpack.resolveRep t ric base rep = .ok (line, a) := by
+    Nonempty (ExceedsFirst lim t ric base bytes) := by
   cases h with
-  | here hp hr _ => exact ⟨_, _, _, _, hp, hr⟩
-  | next hp hr _ _ => exact ⟨_, _, _, _, hp, hr⟩
+  | here hp hr _ => exact ⟨{ rep := _, rest := _, line := _, abs := _, parses := hp, resolves := hr }⟩
+  | next hp hr _ _ => exact ⟨{ rep := _, rest := _, line := _, abs := _, parses := hp, resolves := hr }⟩
 
 theorem decodeBody_lines {lim : Qpack.Limits} {pol : Qpack.DecoderPolicy} {t : Qpack.DynTable}
     {ric base : Nat} {bytes : Qpack.Bytes} {req : Bool} {r : Nat} {L : List Qpack.FieldLine}
@@ -71,6 +79,22 @@ theorem decodeBody_lines {lim : Qpack.Limits} {pol : Qpack.DecoderPolicy} {t : Q
     · cases h
     · cases h; exact ⟨need, hl⟩
 
+/-- Result of decoding a section the spec decodes. -/
+structure DecodedStep (d : decoder.Decoder O R S H) (st : Qpack.DecoderState)
+    (stream : U64) (sec : Slice U8) (out : decoder.Lines LO LL)
+    (ric : Nat) (L : List Qpack.FieldLine) where
+  r : U64
+  d' : decoder.Decoder O R S H
+  out' : decoder.Lines LO LL
+  eq : decoder.Decoder.decode_section so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m lo.r lo.m ll.r ll.m
+    d stream sec out = ok (.Decoded r, d', out')
+  limits : d'.limits = d.limits
+  excess : d'.excess = d.excess
+  budget : out'.budget = out.budget
+  ricEq : r.val = ric
+  lines : LinesHolds out' L
+  holds : DecoderHolds d' (st.afterSection stream.val (.decoded ric L))
+
 /-- A section the spec decodes, into lines that fit the arena, the
 translated decoder decodes into the same lines, ending in the spec's state. -/
 theorem decoded_of_spec (d : decoder.Decoder O R S H) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
@@ -79,10 +103,14 @@ theorem decoded_of_spec (d : decoder.Decoder O R S H) (st : Qpack.DecoderState) 
     (hspec : Qpack.decodeSection (limitsOf d.limits) (policyOf d.excess) st stream.val (octs sec.val) =
       .decoded ric L)
     (fits : linesSize L ≤ out.budget.val) :
-    ∃ r d' out', decoder.Decoder.decode_section so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m lo.r lo.m ll.r ll.m d stream sec out = ok (.Decoded r, d', out') ∧
-      d'.limits = d.limits ∧ d'.excess = d.excess ∧ out'.budget = out.budget ∧
-      r.val = ric ∧ LinesHolds out' L ∧ DecoderHolds d' (st.afterSection stream.val (.decoded ric L)) := by
-  obtain ⟨o, d', out', h, hlx, hbud, ls, hls, hso, hst⟩ := decode_law d st hd stream sec hb out hs
+    Nonempty (DecodedStep d st stream sec out ric L) := by
+  obtain ⟨o, d', out', hrest⟩ := decode_law d st hd stream sec hb out hs
+  have h := hrest.1
+  have hl' := hrest.2.1.1
+  have hx' := hrest.2.1.2
+  have htail := hrest.2.2
+  have hbud := htail.1
+  obtain ⟨ls, hls, hso, hst⟩ := htail.2
   cases o with
   | Blocked a b c => simp only [SectionOutcome] at hso; rw [hspec] at hso; cases hso
   | Decoded r =>
@@ -90,16 +118,34 @@ theorem decoded_of_spec (d : decoder.Decoder O R S H) (st : Qpack.DecoderState) 
     rw [hspec] at hso
     injection hso with h1 h2
     subst h2
-    refine ⟨r, d', out', h, hlx.1, hlx.2, hbud, h1.symm, hls, ?_⟩
-    rw [h1]; exact hst
+    exact ⟨{
+      r := r, d' := d', out' := out', eq := h, limits := hl', excess := hx',
+      budget := hbud, ricEq := h1.symm, lines := hls, holds := by rw [h1]; exact hst }⟩
   | Failed s => simp only [SectionOutcome] at hso; rw [hspec] at hso; cases hso
   | TooLarge =>
-    obtain ⟨r, b, here, hdb, hx, -⟩ := hso
+    obtain ⟨tl⟩ := hso
+    have hdb := tl.decodeEq
     rw [hspec] at hdb
     obtain ⟨need, hl⟩ := decodeBody_lines hdb.symm
-    have := exceeds_size hl hx
+    have := exceeds_size hl tl.exceeds
     omega
   | Full => obtain ⟨⟨b, hb2⟩, -⟩ := hso; rw [hspec] at hb2; cases hb2
+
+/-- Result of decoding a section the spec holds as blocked. -/
+structure BlockedStep (d : decoder.Decoder O R S H) (st : Qpack.DecoderState)
+    (stream : U64) (sec : Slice U8) (out : decoder.Lines LO LL)
+    (b : Qpack.BlockedSection) where
+  r : U64
+  base : U64
+  here : Usize
+  d' : decoder.Decoder O R S H
+  out' : decoder.Lines LO LL
+  eq : decoder.Decoder.decode_section so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m lo.r lo.m ll.r ll.m
+    d stream sec out = ok (.Blocked r base here, d', out')
+  limits : d'.limits = d.limits
+  excess : d'.excess = d.excess
+  blockedEq : b = ⟨stream.val, r.val, base.val, (octs sec.val).drop here.val⟩
+  holds : DecoderHolds d' (st.afterSection stream.val (.blocked b))
 
 /-- A section the spec holds, the translated decoder holds, when it has room. -/
 theorem blocked_of_spec (d : decoder.Decoder O R S H) (st : Qpack.DecoderState) (hd : DecoderHolds d st)
@@ -108,28 +154,44 @@ theorem blocked_of_spec (d : decoder.Decoder O R S H) (st : Qpack.DecoderState) 
     (hspec : Qpack.decodeSection (limitsOf d.limits) (policyOf d.excess) st stream.val (octs sec.val) =
       .blocked b)
     (room : st.blocked.length < (sh.view d.held).length) :
-    ∃ r base here d' out', decoder.Decoder.decode_section so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m lo.r lo.m ll.r ll.m d stream sec out =
-        ok (.Blocked r base here, d', out') ∧
-      d'.limits = d.limits ∧ d'.excess = d.excess ∧
-      b = ⟨stream.val, r.val, base.val, (octs sec.val).drop here.val⟩ ∧
-      DecoderHolds d' (st.afterSection stream.val (.blocked b)) := by
-  obtain ⟨o, d', out', h, hlx, -, ls, hls, hso, hst⟩ := decode_law d st hd stream sec hb out hs
+    Nonempty (BlockedStep d st stream sec out b) := by
+  obtain ⟨o, d', out', hrest⟩ := decode_law d st hd stream sec hb out hs
+  have h := hrest.1
+  have hl' := hrest.2.1.1
+  have hx' := hrest.2.1.2
+  obtain ⟨_, _, hso, hst⟩ := hrest.2.2.2
   cases o with
   | Blocked r base here =>
     simp only [SectionOutcome] at hso; rw [hspec] at hso
     injection hso with h1
     subst h1
-    exact ⟨r, base, here, d', out', h, hlx.1, hlx.2, rfl, hst⟩
+    exact ⟨{
+      r := r, base := base, here := here, d' := d', out' := out', eq := h,
+      limits := hl', excess := hx', blockedEq := rfl, holds := hst }⟩
   | Decoded r => obtain ⟨hso, -⟩ := hso; rw [hspec] at hso; cases hso
   | Failed s => simp only [SectionOutcome] at hso; rw [hspec] at hso; cases hso
   | TooLarge =>
-    obtain ⟨r, b2, here, hdb, -, -⟩ := hso
+    obtain ⟨tl⟩ := hso
+    have hdb := tl.decodeEq
     rw [hspec] at hdb
     simp only [Qpack.decodeBody] at hdb
     split at hdb
     · cases hdb
     · split at hdb <;> cases hdb
   | Full => obtain ⟨-, hfull⟩ := hso; omega
+
+/-- Result of decoding a section the spec rejects. -/
+structure FailedStep (d : decoder.Decoder O R S H) (st : Qpack.DecoderState)
+    (stream : U64) (sec : Slice U8) (out : decoder.Lines LO LL) (e : Qpack.QpackError) where
+  s : decoder.Scope
+  d' : decoder.Decoder O R S H
+  out' : decoder.Lines LO LL
+  eq : decoder.Decoder.decode_section so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m lo.r lo.m ll.r ll.m
+    d stream sec out = ok (.Failed s, d', out')
+  limits : d'.limits = d.limits
+  excess : d'.excess = d.excess
+  scope : scopeError s = e
+  holds : DecoderHolds d' st
 
 /-- A section the spec rejects with a fault the representations cannot
 overrun first, the translated decoder rejects with the same error. -/
@@ -141,21 +203,37 @@ theorem failed_of_spec (d : decoder.Decoder O R S H) (st : Qpack.DecoderState) (
     (first : ∀ ric base here, PrefixRead (limitsOf d.limits) st (octs sec.val) ric base here →
       ∀ rep rest, Qpack.parseRep (limitsOf d.limits) ((octs sec.val).drop here) = .ok (rep, rest) →
         ∀ line a, Qpack.resolveRep st.table ric base rep ≠ .ok (line, a)) :
-    ∃ s d' out', decoder.Decoder.decode_section so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m lo.r lo.m ll.r ll.m d stream sec out = ok (.Failed s, d', out') ∧
-      d'.limits = d.limits ∧ d'.excess = d.excess ∧ scopeError s = e ∧ DecoderHolds d' st := by
-  obtain ⟨o, d', out', h, hlx, -, ls, hls, hso, hst⟩ := decode_law d st hd stream sec hb out hs
+    Nonempty (FailedStep d st stream sec out e) := by
+  obtain ⟨o, d', out', hrest⟩ := decode_law d st hd stream sec hb out hs
+  have h := hrest.1
+  have hl' := hrest.2.1.1
+  have hx' := hrest.2.1.2
+  obtain ⟨_, _, hso, hst⟩ := hrest.2.2.2
   cases o with
   | Blocked r base here => simp only [SectionOutcome] at hso; rw [hspec] at hso; cases hso
   | Decoded r => obtain ⟨hso, -⟩ := hso; rw [hspec] at hso; cases hso
   | Failed s =>
     simp only [SectionOutcome] at hso; rw [hspec] at hso
     injection hso with h1
-    exact ⟨s, d', out', h, hlx.1, hlx.2, h1.symm, hst⟩
+    exact ⟨{
+      s := s, d' := d', out' := out', eq := h, limits := hl', excess := hx',
+      scope := h1.symm, holds := hst }⟩
   | TooLarge =>
-    obtain ⟨r, b2, here, -, hx, hpre⟩ := hso
-    obtain ⟨rep, rest, line, a, hp, hr⟩ := exceeds_first hx
-    exact absurd hr (first r b2 here hpre rep rest hp line a)
+    obtain ⟨tl⟩ := hso
+    obtain ⟨ef⟩ := exceeds_first tl.exceeds
+    exact absurd ef.resolves (first tl.ric tl.base tl.here tl.prefixRead ef.rep ef.rest ef.parses ef.line ef.abs)
   | Full => obtain ⟨⟨b, hb2⟩, -⟩ := hso; rw [hspec] at hb2; cases hb2
+
+/-- Result of applying a complete encoder stream chunk. -/
+structure StreamStep (d : decoder.Decoder O R S H) (st : Qpack.DecoderState)
+    (bytes : Slice U8) (t : Qpack.DynTable) where
+  n : Usize
+  d' : decoder.Decoder O R S H
+  eq : decoder.Decoder.encoder_stream so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m d bytes = ok (.Ok n, d')
+  limits : d'.limits = d.limits
+  excess : d'.excess = d.excess
+  consumed : bytes.val.length ≤ n.val
+  holds : DecoderHolds d' (withTable st t)
 
 /-- The encoder stream the spec applies whole, the translated decoder
 applies whole, into the spec's table. -/
@@ -165,10 +243,11 @@ theorem stream_of_spec (d : decoder.Decoder O R S H) (st : Qpack.DecoderState) (
     (t : Qpack.DynTable) (applied : List Qpack.EncoderInstr)
     (hspec : Qpack.processEncoderStream (limitsOf d.limits) st.maxTableCapacity st.table
       (octs bytes.val) = .ok t applied []) :
-    ∃ n d', decoder.Decoder.encoder_stream so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m d bytes = ok (.Ok n, d') ∧
-      d'.limits = d.limits ∧ d'.excess = d.excess ∧
-      bytes.val.length ≤ n.val ∧ DecoderHolds d' (withTable st t) := by
-  obtain ⟨r, d', h, hl, hx, hv⟩ := encoder_stream_spec d st hd bytes hb hcount
+    Nonempty (StreamStep d st bytes t) := by
+  have hes := encoder_stream_spec d st hd bytes hb hcount
+  casesm* ∃ _, _
+  casesm* _ ∧ _
+  rename_i r d' h hl hx hv
   cases r with
   | Ok n =>
     obtain ⟨t', ap, hp, hh⟩ := hv
@@ -177,7 +256,9 @@ theorem stream_of_spec (d : decoder.Decoder O R S H) (st : Qpack.DecoderState) (
     subst h1
     have : (bytes.val.drop n.val).length = 0 := by
       have := congrArg List.length h3; simpa [octs] using this.symm
-    exact ⟨n, d', h, hl, hx, by simp at this; omega, hh⟩
+    exact ⟨{
+      n := n, d' := d', eq := h, limits := hl, excess := hx,
+      consumed := by simp at this; omega, holds := hh }⟩
   | Err x => simp only at hv; rw [hspec] at hv; cases hv
 
 /-- The encoder stream the spec rejects, the translated decoder rejects. -/
@@ -187,11 +268,13 @@ theorem stream_error_of_spec (d : decoder.Decoder O R S H) (st : Qpack.DecoderSt
     (hspec : Qpack.processEncoderStream (limitsOf d.limits) st.maxTableCapacity st.table
       (octs bytes.val) = .error e) :
     ∃ d' x, decoder.Decoder.encoder_stream so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m d bytes = ok (.Err x, d') := by
-  obtain ⟨r, d', h, hl, hx, hv⟩ := encoder_stream_spec d st hd bytes hb hcount
+  have hes := encoder_stream_spec d st hd bytes hb hcount
+  casesm* ∃ _, _
+  casesm* _ ∧ _
+  rename_i r d' h _ _ hv
   cases r with
   | Ok n => obtain ⟨t', ap, hp, -⟩ := hv; rw [hspec] at hp; cases hp
   | Err x => exact ⟨d', x, h⟩
-
 
 /-! ## The decoder and the arena the examples start from -/
 
@@ -202,12 +285,20 @@ def Memory (cap : Nat) (octets : O) (ring : R) (scratch : S) (held : H) : Prop :
   (so.view octets).length = cap ∧ (sr.view ring).length = cap / 32 + 1 ∧
     (ss.view scratch).length = cap ∧ (sh.view held).length = 8
 
+/-- A fresh decoder constructed with the examples' limits. -/
+structure StartDecoder (cap : Nat) (octets : O) (ring : R) (scratch : S) (held : H)
+    (blocked : Usize) where
+  d : decoder.Decoder O R S H
+  eq : decoder.Decoder.new so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m octets ring scratch held
+    blocked lim .Reject = ok (some d)
+  limits : d.limits = lim
+  excess : d.excess = .Reject
+  heldLen : (sh.view d.held).length = 8
+  holds : DecoderHolds d (Qpack.DecoderState.initial cap blocked.val)
+
 theorem start (cap : Nat) (octets : O) (ring : R) (scratch : S) (held : H) (blocked : Usize)
     (hm : Memory cap octets ring scratch held) :
-    ∃ d, decoder.Decoder.new so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m octets ring scratch held
-        blocked lim .Reject = ok (some d) ∧ d.limits = lim ∧
-      d.excess = .Reject ∧ (sh.view d.held).length = 8 ∧
-      DecoderHolds d (Qpack.DecoderState.initial cap blocked.val) := by
+    Nonempty (StartDecoder cap octets ring scratch held blocked) := by
   have := usize_big
   obtain ⟨h1, h2, h3, h4⟩ := hm
   obtain ⟨r, h, hr⟩ := new_spec octets ring scratch held blocked lim .Reject (by rw [h2, h1])
@@ -217,7 +308,7 @@ theorem start (cap : Nat) (octets : O) (ring : R) (scratch : S) (held : H) (bloc
   | some d =>
     obtain ⟨hl, hx, hh, hd⟩ := hr
     rw [h1] at hd
-    exact ⟨d, h, hl, hx, by rw [hh, h4], hd⟩
+    exact ⟨{ d := d, eq := h, limits := hl, excess := hx, heldLen := by rw [hh, h4], holds := hd }⟩
 
 /-- An arena of 4096 octets and its 128 rows. -/
 theorem lines_start (lines : LO) (rows : LL) (h1 : (lo.view lines).length = 4096)
@@ -261,13 +352,15 @@ theorem b1_witness (octets : O) (ring : R) (scratch : S) (held : H) (lines : LO)
       r.val = 0 ∧ LinesHolds out' [⟨Qpack.ascii ":path", Qpack.ascii "/index.html", false⟩] ∧
       DecoderHolds d' ((Qpack.DecoderState.initial 0 0).afterSection 0
         (.decoded 0 [⟨Qpack.ascii ":path", Qpack.ascii "/index.html", false⟩])) := by
-  obtain ⟨d, hn, hl, hx, -, hd⟩ := start 0 octets ring scratch held 0#usize hm
+  obtain ⟨st⟩ := start 0 octets ring scratch held 0#usize hm
   obtain ⟨out, ho, hs, hb⟩ := lines_start lines rows hl1 hl2
-  obtain ⟨r, d', out', h, -, -, -, hr, hls, hd'⟩ := decoded_of_spec d _ hd 0#u64 b1
-    (small_wire _ _ (by decide)) out hs 0 _ (by rw [hl, hx]; exact b1_spec)
+  obtain ⟨s1⟩ := decoded_of_spec st.d _ st.holds 0#u64 b1
+    (small_wire _ _ (by decide)) out hs 0 _ (by rw [st.limits, st.excess]; exact b1_spec)
     (by rw [hb]; decide)
-  exact ⟨d, out, hn, ho, r, d', out', h, hr, hls, hd'⟩
-
+  exists st.d, out
+  refine ⟨st.eq, ho, ?_⟩
+  exists s1.r, s1.d', s1.out'
+  exact ⟨s1.eq, s1.ricEq, s1.lines, s1.holds⟩
 
 /-! ## Appendix B.2 to B.5: the dynamic table -/
 
@@ -331,7 +424,6 @@ theorem b5_enc_spec : Qpack.processEncoderStream (limitsOf lim) 220 Qpack.b4Tabl
     .ok Qpack.b5Table [.insertNameRef (.dynamic 1) (Qpack.ascii "custom-value2")] [] := by
   rw [b5Enc, wire_octs]; decide +kernel
 
-
 /-- Appendix B.2 to B.5 on the translated decoder, from `Decoder::new` with a
 maximum table capacity of 220: each encoder stream chunk is applied whole and
 leaves the dynamic table of the RFC's figure (`b2Table` to `b5Table`, the
@@ -356,39 +448,47 @@ theorem appendix_b_witness (octets : O) (ring : R) (scratch : S) (held : H) (lin
         ok (.Decoded r5, d5, out5) ∧ r5.val = 4 ∧ LinesHolds out5 b4Lines ∧ DecoderHolds d5 s5 ∧
     ∃ n6 d6, decoder.Decoder.encoder_stream so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m d5 b5Enc = ok (.Ok n6, d6) ∧
       b5EncBytes.length ≤ n6.val ∧ DecoderHolds d6 (withTable s5 Qpack.b5Table) := by
-  obtain ⟨d0, hn, hl0, hx0, -, hd0⟩ := start 220 octets ring scratch held 0#usize hm
+  obtain ⟨st0⟩ := start 220 octets ring scratch held 0#usize hm
   obtain ⟨out, ho, hs, hb⟩ := lines_start lines rows hl1 hl2
-  refine ⟨d0, out, hn, ho, ?_⟩
-  obtain ⟨n1, d1, h1, hl1, hx1, hn1, hd1⟩ := stream_of_spec d0 _ hd0 b2Enc
+  obtain ⟨e1⟩ := stream_of_spec st0.d _ st0.holds b2Enc
     (small_wire _ _ (by decide)) (by simp only [b2Enc, wire_length]; decide) Qpack.b2Table _
-    (by rw [hl0]; exact b2_enc_spec)
-  simp only [b2Enc, wire_length] at hn1
-  refine ⟨n1, d1, h1, hn1, hd1, ?_⟩
-  obtain ⟨r2, d2, out2, h2, hl2, hx2, hb2, hr2, hls2, hd2⟩ := decoded_of_spec d1 _ hd1 4#u64 b2Sec
+    (by rw [st0.limits]; exact b2_enc_spec)
+  have hn1 := e1.consumed; simp only [b2Enc, wire_length] at hn1
+  obtain ⟨d2s⟩ := decoded_of_spec e1.d' _ e1.holds 4#u64 b2Sec
     (small_wire _ _ (by decide)) out hs 2 b2Lines
-    (by rw [hl1, hl0, hx1, hx0]; exact b2_sec_spec) (by rw [hb]; decide)
-  refine ⟨r2, d2, out2, h2, hr2, hls2, hd2, ?_⟩
-  obtain ⟨n3, d3, h3, hl3, hx3, hn3, hd3⟩ := stream_of_spec d2 _ hd2 b3Enc
+    (by rw [e1.limits, st0.limits, e1.excess, st0.excess]; exact b2_sec_spec) (by rw [hb]; decide)
+  obtain ⟨e3⟩ := stream_of_spec d2s.d' _ d2s.holds b3Enc
     (small_wire _ _ (by decide)) (by simp only [b3Enc, wire_length]; decide) Qpack.b3Table _
-    (by rw [hl2, hl1, hl0]; exact b3_enc_spec)
-  simp only [b3Enc, wire_length] at hn3
-  refine ⟨n3, d3, h3, hn3, hd3, ?_⟩
-  obtain ⟨n4, d4, h4, hl4, hx4, hn4, hd4⟩ := stream_of_spec d3 _ hd3 b4Enc
+    (by rw [d2s.limits, e1.limits, st0.limits]; exact b3_enc_spec)
+  have hn3 := e3.consumed; simp only [b3Enc, wire_length] at hn3
+  obtain ⟨e4⟩ := stream_of_spec e3.d' _ e3.holds b4Enc
     (small_wire _ _ (by decide)) (by simp only [b4Enc, wire_length]; decide) Qpack.b4Table _
-    (by rw [hl3, hl2, hl1, hl0]; exact b4_enc_spec)
-  simp only [b4Enc, wire_length] at hn4
-  refine ⟨n4, d4, h4, hn4, hd4, ?_⟩
-  obtain ⟨r5, d5, out5, h5, hl5, hx5, -, hr5, hls5, hd5⟩ := decoded_of_spec d4 _ hd4 8#u64 b4Sec
-    (small_wire _ _ (by decide)) out2 hls2.storage 4 b4Lines
-    (by rw [hl4, hl3, hl2, hl1, hl0, hx4, hx3, hx2, hx1, hx0]; exact b4_sec_spec)
-    (by rw [hb2, hb]; decide)
-  refine ⟨r5, d5, out5, h5, hr5, hls5, hd5, ?_⟩
-  obtain ⟨n6, d6, h6, -, -, hn6, hd6⟩ := stream_of_spec d5 _ hd5 b5Enc
+    (by rw [e3.limits, d2s.limits, e1.limits, st0.limits]; exact b4_enc_spec)
+  have hn4 := e4.consumed; simp only [b4Enc, wire_length] at hn4
+  obtain ⟨d5s⟩ := decoded_of_spec e4.d' _ e4.holds 8#u64 b4Sec
+    (small_wire _ _ (by decide)) d2s.out' d2s.lines.storage 4 b4Lines
+    (by rw [e4.limits, e3.limits, d2s.limits, e1.limits, st0.limits, e4.excess, e3.excess, d2s.excess, e1.excess, st0.excess]; exact b4_sec_spec)
+    (by rw [d2s.budget, hb]; decide)
+  obtain ⟨e6⟩ := stream_of_spec d5s.d' _ d5s.holds b5Enc
     (small_wire _ _ (by decide)) (by simp only [b5Enc, wire_length]; decide) Qpack.b5Table _
-    (by rw [hl5, hl4, hl3, hl2, hl1, hl0]; exact b5_enc_spec)
-  simp only [b5Enc, wire_length] at hn6
-  exact ⟨n6, d6, h6, hn6, hd6⟩
-
+    (by rw [d5s.limits, e4.limits, e3.limits, d2s.limits, e1.limits, st0.limits]; exact b5_enc_spec)
+  have hn6 := e6.consumed; simp only [b5Enc, wire_length] at hn6
+  exists st0.d, out
+  refine ⟨st0.eq, ho, ?_⟩
+  exists e1.n, e1.d'
+  refine ⟨e1.eq, hn1, e1.holds, ?_⟩
+  exists d2s.r, d2s.d', d2s.out'
+  refine ⟨d2s.eq, d2s.ricEq, d2s.lines, ?_⟩
+  refine ⟨d2s.holds, ?_⟩
+  exists e3.n, e3.d'
+  refine ⟨e3.eq, hn3, e3.holds, ?_⟩
+  exists e4.n, e4.d'
+  refine ⟨e4.eq, hn4, e4.holds, ?_⟩
+  exists d5s.r, d5s.d', d5s.out'
+  refine ⟨d5s.eq, d5s.ricEq, d5s.lines, ?_⟩
+  refine ⟨d5s.holds, ?_⟩
+  exists e6.n, e6.d'
+  exact ⟨e6.eq, hn6, e6.holds⟩
 
 /-! ## Rejected sections and instructions -/
 
@@ -409,9 +509,8 @@ def prefixOf (lim : Qpack.Limits) (st : Qpack.DecoderState) : Qpack.Bytes → Op
 theorem prefixOf_of {lim : Qpack.Limits} {st : Qpack.DecoderState} {bytes : Qpack.Bytes}
     {ric base here : Nat} (h : PrefixRead lim st bytes ric base here) :
     prefixOf lim st bytes = some (ric, base, bytes.drop here) := by
-  obtain ⟨b0, r0, enc, b1, r2, delta, hb, h1, h2, h3, h4⟩ := h
-  rw [hb] at h3 ⊢
-  simp only [prefixOf, h1, h2, h3, h4, Option.map_some]
+  conv_lhs => rw [h.split]
+  simp only [prefixOf, h.readRic, h.decRic, h.readDelta, h.decBase, Option.map_some]
 
 /-- The first representation after a prefix fails to parse or to resolve. -/
 theorem first_of (lim : Qpack.Limits) (st : Qpack.DecoderState) (bytes : Qpack.Bytes)
@@ -422,7 +521,6 @@ theorem first_of (lim : Qpack.Limits) (st : Qpack.DecoderState) (bytes : Qpack.B
       ∀ rep rest, Qpack.parseRep lim (bytes.drop here) = .ok (rep, rest) →
         ∀ line a, Qpack.resolveRep st.table ric base rep ≠ .ok (line, a) :=
   fun ric base _ hp => h ric base _ (prefixOf_of hp)
-
 
 /-- An index past the table: after B.2, Required Insert Count 2, Base 2,
 relative index 2 names absolute index -1 (RFC 9204 3.2.5). -/
@@ -435,7 +533,7 @@ theorem past_witness (d : decoder.Decoder O R S H) (hd : DecoderHolds d (withTab
       scopeError s = Qpack.dfEither := by
   have hspec : Qpack.decodeSection (limitsOf lim) (policyOf .Reject) (withTable s0 Qpack.b2Table) 0
       (octs past.val) = .error Qpack.dfEither := by rw [past, wire_octs]; decide +kernel
-  obtain ⟨s, d', out', h, -, -, hs2, -⟩ := failed_of_spec d (withTable s0 Qpack.b2Table) hd 0#u64 past
+  obtain ⟨fs⟩ := failed_of_spec d (withTable s0 Qpack.b2Table) hd 0#u64 past
     (small_wire _ _ (by decide)) out hs Qpack.dfEither (by rw [hl, hx]; exact hspec)
     (by
       rw [hl]
@@ -452,7 +550,8 @@ theorem past_witness (d : decoder.Decoder O R S H) (hd : DecoderHolds d (withTab
       have hc3 : Qpack.resolveRep (withTable s0 Qpack.b2Table).table 2 2 (.indexed (.relative 2)) =
           .error Qpack.dfEither := by rfl
       rw [hc3]; intro h; cases h)
-  exact ⟨s, d', out', h, hs2⟩
+  exists fs.s, fs.d', fs.out'
+  exact ⟨fs.eq, fs.scope⟩
 
 /-- Huffman data that decodes to EOS (RFC 7541 5.2): `:path` with a value of
 four octets of ones. -/
@@ -481,13 +580,13 @@ theorem fresh_rejections (octets : O) (ring : R) (scratch : S) (held : H)
         scopeError s = ⟨.decompressionFailed, .stream⟩) ∧
       (∃ s d' out', decoder.Decoder.decode_section so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m lo.r lo.m ll.r ll.m d 0#u64 ricHigh out = ok (.Failed s, d', out') ∧
         scopeError s = Qpack.dfConnection) := by
-  obtain ⟨d, hn, hl, hx, -, hd⟩ := start 220 octets ring scratch held 0#usize hm
-  refine ⟨d, hn, fun out hs => ⟨?_, ?_, ?_⟩⟩
-  · obtain ⟨s, d', out', h, -, -, hs2, -⟩ := failed_of_spec d _ hd 0#u64 eos
+  obtain ⟨st⟩ := start 220 octets ring scratch held 0#usize hm
+  refine ⟨st.d, st.eq, fun out hs => ⟨?_, ?_, ?_⟩⟩
+  · obtain ⟨fs⟩ := failed_of_spec st.d _ st.holds 0#u64 eos
       (small_wire _ _ (by decide)) out hs Qpack.dfEither
-      (by rw [hl, hx, eos, wire_octs]; decide +kernel)
+      (by rw [st.limits, st.excess, eos, wire_octs]; decide +kernel)
       (by
-        rw [hl]
+        rw [st.limits]
         apply first_of
         intro ric base rest hp rep rest2 hr
         have hc : prefixOf (limitsOf lim) (Qpack.DecoderState.initial 220 (0#usize).val) (octs eos.val) =
@@ -498,12 +597,13 @@ theorem fresh_rejections (octets : O) (ring : R) (scratch : S) (held : H)
         have hc2 : (Qpack.parseRep (limitsOf lim) [0x51, 0x84, 0xff, 0xff, 0xff, 0xff]).toOption =
             none := by decide +kernel
         rw [hr] at hc2; cases hc2)
-    exact ⟨s, d', out', h, hs2⟩
-  · obtain ⟨s, d', out', h, -, -, hs2, -⟩ := failed_of_spec d _ hd 0#u64 big
+    exists fs.s, fs.d', fs.out'
+    exact ⟨fs.eq, fs.scope⟩
+  · obtain ⟨fs⟩ := failed_of_spec st.d _ st.holds 0#u64 big
       (small_wire _ _ (by decide)) out hs ⟨.decompressionFailed, .stream⟩
-      (by rw [hl, hx, big, wire_octs]; decide +kernel)
+      (by rw [st.limits, st.excess, big, wire_octs]; decide +kernel)
       (by
-        rw [hl]
+        rw [st.limits]
         apply first_of
         intro ric base rest hp rep rest2 hr
         have hc : prefixOf (limitsOf lim) (Qpack.DecoderState.initial 220 (0#usize).val) (octs big.val) =
@@ -516,18 +616,20 @@ theorem fresh_rejections (octets : O) (ring : R) (scratch : S) (held : H)
             [0xff, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01]).toOption = none := by
           decide +kernel
         rw [hr] at hc2; cases hc2)
-    exact ⟨s, d', out', h, hs2⟩
-  · obtain ⟨s, d', out', h, -, -, hs2, -⟩ := failed_of_spec d _ hd 0#u64 ricHigh
+    exists fs.s, fs.d', fs.out'
+    exact ⟨fs.eq, fs.scope⟩
+  · obtain ⟨fs⟩ := failed_of_spec st.d _ st.holds 0#u64 ricHigh
       (small_wire _ _ (by decide)) out hs Qpack.dfConnection
-      (by rw [hl, hx, ricHigh, wire_octs]; decide +kernel)
+      (by rw [st.limits, st.excess, ricHigh, wire_octs]; decide +kernel)
       (by
-        rw [hl]
+        rw [st.limits]
         apply first_of
         intro ric base rest hp
         have hc : prefixOf (limitsOf lim) (Qpack.DecoderState.initial 220 (0#usize).val) (octs ricHigh.val) =
             none := by rw [ricHigh, wire_octs]; decide +kernel
         rw [hc] at hp; cases hp)
-    exact ⟨s, d', out', h, hs2⟩
+    exists fs.s, fs.d', fs.out'
+    exact ⟨fs.eq, fs.scope⟩
 
 /-- A capacity above the maximum (RFC 9204 4.3.1): Set Dynamic Table Capacity
 220 to a decoder that advertised 100. -/
@@ -539,10 +641,10 @@ theorem capacity_witness (octets : O) (ring : R) (scratch : S) (held : H)
     ∃ d, decoder.Decoder.new so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m octets ring scratch held
         0#usize lim .Reject = ok (some d) ∧
       ∃ d' x, decoder.Decoder.encoder_stream so.r so.m sr.r sr.m ss.r ss.m sh.r sh.m d cap = ok (.Err x, d') := by
-  obtain ⟨d, hn, hl, -, -, hd⟩ := start 100 octets ring scratch held 0#usize hm
-  refine ⟨d, hn, ?_⟩
-  exact stream_error_of_spec d _ hd cap (small_wire _ _ (by decide))
+  obtain ⟨st⟩ := start 100 octets ring scratch held 0#usize hm
+  refine ⟨st.d, st.eq, ?_⟩
+  exact stream_error_of_spec st.d _ st.holds cap (small_wire _ _ (by decide))
     (by simp only [cap, wire_length]; decide) Qpack.encoderStreamError
-    (by rw [hl, cap, wire_octs]; decide +kernel)
+    (by rw [st.limits, cap, wire_octs]; decide +kernel)
 
 end QpackWitnesses

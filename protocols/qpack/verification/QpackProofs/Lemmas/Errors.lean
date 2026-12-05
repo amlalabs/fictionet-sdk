@@ -90,10 +90,17 @@ theorem decoder_errors_rfc {O R S H LO LL : Type}
       (∀ d st, Rel d st → ∀ stream : U64, ∃ d',
         decoder.Decoder.abandon rO mO rR mR rS mS rH mH d stream = ok d' ∧
         ∃ st', Rel d' st') := by
-  obtain ⟨Rel, F, hinit, hbud, henc, hdec, hab⟩ := decoder_rfc rO mO vO hrO hmO rR mR vR hrR hmR
+  obtain ⟨Rel, F, hrest⟩ := decoder_rfc rO mO vO hrO hmO rR mR vR hrR hmR
     rS mS vS hrS hmS rH mH vH hrH hmH rLO mLO vLO hrLO hmLO rLL mLL vLL hrLL hmLL octets ring
     scratch held blocked L x hring hscratch hheld hL
-  refine ⟨Rel, F, hinit, fun lines rows hrows => ?_, ?_, ?_, ?_⟩
+  have hinit := hrest.1
+  have hbud := hrest.2.1
+  have htail := hrest.2.2
+  have henc := htail.1
+  have hdec := htail.2.1
+  have hab := htail.2.2
+  exists Rel, F
+  refine ⟨hinit, fun lines rows hrows => ?_, ?_, ?_⟩
   · obtain ⟨o, h1, h2, -⟩ := hbud lines rows hrows
     exact ⟨o, h1, h2⟩
   · intro d st hR bytes hb hc
@@ -102,31 +109,36 @@ theorem decoder_errors_rfc {O R S H LO LL : Type}
     subst hn
     obtain ⟨t, -, -, hR'⟩ := hm
     exact ⟨_, hR'⟩
-  · intro d st hR stream sec hb out hF
-    obtain ⟨o, d', out', hd, hF', -, hm⟩ := hdec d st hR stream sec hb out hF
-    refine ⟨o, d', out', hd, hF', ?_, ?_⟩
-    · rcases o with ⟨ric, base, here⟩ | ric | s | _ | _
-      · exact ⟨_, hm.2⟩
-      · exact ⟨_, hm.2⟩
-      · exact ⟨_, hm.2⟩
-      · exact ⟨_, hm.2⟩
-      · exact ⟨_, hm.2.2⟩
-    · intro s hs actual hcode hne hconn
-      rcases o with ⟨ric, base, here⟩ | ric | s' | _ | _
-      · cases hs
-      · cases hs
-      · cases hs
-        refine ⟨_, hm.1, ?_⟩
-        obtain ⟨code, scope⟩ := actual
-        simp only at hcode hne hconn
-        subst hcode
-        cases s <;> cases scope <;>
-          simp_all [Qpack.QpackError.allows, Qpack.dfConnection, Qpack.dfEither]
-      · cases hs
-      · cases hs
-  · intro d st hR stream
-    obtain ⟨d', ha, hR'⟩ := hab d st hR stream
-    exact ⟨d', ha, _, hR'⟩
+  · refine ⟨?_, ?_⟩
+    · intro d st hR stream sec hb out hF
+      obtain ⟨o, d', out', hrest⟩ := hdec d st hR stream sec hb out hF
+      have hd := hrest.1
+      have hF' := hrest.2.1
+      have hm := hrest.2.2.2
+      exists o, d', out'
+      refine ⟨hd, hF', ?_, ?_⟩
+      · rcases o with ⟨ric, base, here⟩ | ric | s | _ | _
+        · exact ⟨_, hm.2⟩
+        · exact ⟨_, hm.2⟩
+        · exact ⟨_, hm.2⟩
+        · exact ⟨_, hm.2⟩
+        · exact ⟨_, hm.2.2⟩
+      · intro s hs actual hcode hne hconn
+        rcases o with ⟨ric, base, here⟩ | ric | s' | _ | _
+        · cases hs
+        · cases hs
+        · cases hs
+          refine ⟨_, hm.1, ?_⟩
+          obtain ⟨code, scope⟩ := actual
+          simp only at hcode hne hconn
+          subst hcode
+          cases s <;> cases scope <;>
+            simp_all [Qpack.QpackError.allows, Qpack.dfConnection, Qpack.dfEither]
+        · cases hs
+        · cases hs
+    · intro d st hR stream
+      obtain ⟨d', ha, hR'⟩ := hab d st hR stream
+      exact ⟨d', ha, _, hR'⟩
 
 #print axioms decoder_errors_rfc
 

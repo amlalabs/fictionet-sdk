@@ -1,4 +1,4 @@
-import QuicProofs.Lemmas.FrameFacts
+import QuicProofs.Effect.FrameRead
 
 /-! # QUIC frames against the QUIC RFC spec
 
@@ -102,13 +102,13 @@ theorem frame_read_rfc (r : quic.wire.Reader) (h1 : r.at.val ≤ r.end.val)
   cases res with
   | Err e => trivial
   | Ok f =>
-    obtain ⟨c, F, t, fw, m⟩ := hres
-    have hc := QuicFrameFacts.took_bytes h t
-    obtain ⟨hb, he, ha, hle, -⟩ := t
-    have hlen : r'.at.val - r.at.val = c.length := by omega
-    refine ⟨hb, he, by omega, hle, F, ?_, ?_⟩
+    obtain ⟨c, F, hfo⟩ := hres
+    have hc := QuicFrameFacts.took_bytes h hfo.took
+    have hlen : r'.at.val - r.at.val = c.length := by have := hfo.took.at_eq; omega
+    refine ⟨hfo.took.bytes, hfo.took.end_eq, by have := hfo.took.at_eq; omega, ?_⟩
+    refine ⟨hfo.took.at_le, F, ?_, ?_⟩
     · rw [hlen, ← hc]
-      exact fw
-    · cases f <;> exact m
+      exact hfo.wire
+    · cases f <;> exact hfo.meaning
 
 end QuicFrameRfc

@@ -559,6 +559,7 @@ input_file protoDomainNamesAcceptancePins where
   roots := #[`HpackProofs]
   globs := #[.submodules `HpackProofs]
   plugins := #[`@fictionet/FragileLint:shared]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
 
 input_file protoHpackAcceptancePins where
   path := "protocols/hpack/verification/ProtoHpackAcceptance.pins"
@@ -569,6 +570,7 @@ input_file protoHpackAcceptancePins where
   roots := #[`ProtoHpackAcceptance]
   needs := #[libraries, protoHpackAcceptancePins]
   plugins := #[`@fictionet/FragileLint:shared]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
 
 @[default_target] lean_lib FictionetProtoHttp1 where
   srcDir := "protocols/http1/verification/generated"
@@ -661,6 +663,7 @@ input_file protoHttp2AcceptancePins where
   roots := #[`Http3Proofs]
   globs := #[.submodules `Http3Proofs]
   plugins := #[`@fictionet/FragileLint:shared]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
 
 input_file protoHttp3AcceptancePins where
   path := "protocols/http3/verification/ProtoHttp3Acceptance.pins"
@@ -671,6 +674,7 @@ input_file protoHttp3AcceptancePins where
   roots := #[`ProtoHttp3Acceptance]
   needs := #[libraries, protoHttp3AcceptancePins]
   plugins := #[`@fictionet/FragileLint:shared]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
 
 @[default_target] lean_lib FictionetProtoHttpsig where
   srcDir := "protocols/httpsig/verification/generated"
@@ -751,6 +755,7 @@ input_file protoIpAcceptancePins where
   roots := #[`JoseProofs]
   globs := #[.submodules `JoseProofs]
   plugins := #[`@fictionet/FragileLint:shared]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
 
 input_file protoJoseAcceptancePins where
   path := "protocols/jose/verification/ProtoJoseAcceptance.pins"
@@ -761,6 +766,7 @@ input_file protoJoseAcceptancePins where
   roots := #[`ProtoJoseAcceptance]
   needs := #[libraries, protoJoseAcceptancePins]
   plugins := #[`@fictionet/FragileLint:shared]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
 
 @[default_target] lean_lib FictionetProtoJson where
   srcDir := "protocols/json/verification/generated"
@@ -905,6 +911,7 @@ input_file protoPrefixIntAcceptancePins where
   roots := #[`QpackProofs]
   globs := #[.submodules `QpackProofs]
   plugins := #[`@fictionet/FragileLint:shared]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
 
 input_file protoQpackAcceptancePins where
   path := "protocols/qpack/verification/ProtoQpackAcceptance.pins"
@@ -915,6 +922,7 @@ input_file protoQpackAcceptancePins where
   roots := #[`ProtoQpackAcceptance]
   needs := #[libraries, protoQpackAcceptancePins]
   plugins := #[`@fictionet/FragileLint:shared]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
 
 @[default_target] lean_lib FictionetProtoQuic where
   srcDir := "protocols/quic/verification/generated"
@@ -928,6 +936,7 @@ input_file protoQpackAcceptancePins where
   roots := #[`QuicProofs]
   globs := #[.submodules `QuicProofs]
   plugins := #[`@fictionet/FragileLint:shared]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
 
 input_file protoQuicAcceptancePins where
   path := "protocols/quic/verification/ProtoQuicAcceptance.pins"
@@ -938,6 +947,7 @@ input_file protoQuicAcceptancePins where
   roots := #[`ProtoQuicAcceptance]
   needs := #[libraries, protoQuicAcceptancePins]
   plugins := #[`@fictionet/FragileLint:shared]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
 
 @[default_target] lean_lib FictionetProtoSsh where
   srcDir := "protocols/ssh/verification/generated"

@@ -1,4 +1,6 @@
-import Http3Proofs.Lemmas.FramePayload
+import Http3Proofs.Effect.ReadFrameFinish
+import Http3Proofs.Effect.ReadFramePayload
+import Http3Proofs.Effect.ReadFrameByte
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -6,24 +8,11 @@ set_option linter.unusedSimpArgs false
 /-! # What the spec reads from a frame's octets (RFC 9114 sections 7.1, 7.2)
 
 `splitFrame` on the octets of a header and what follows it, and
-`checkPayload` by type, stated for the proof of the frame reader:
-
-* `Refused t P`: the spec reads a frame of type `t` with payload `P` with an
-  error required or permitted, or the reader keeps no room for its payload
-  (SETTINGS over 2048 octets or 128 parameters) or RFC 9220 refuses it
-  (`SETTINGS_ENABLE_CONNECT_PROTOCOL` above 1). It claims nothing of RFC
-  9218's `PRIORITY_UPDATE` (0xf0700, 0xf0701), whose refusals are RFC
-  9218's.
-* `Accepted input t P f`: the spec reads the frame with no error, and `f`
-  is its meaning, its spans counting in `input`; for a type other than
-  `PRIORITY_UPDATE`'s.
-* `PriMeans input t P f`: for a `PRIORITY_UPDATE` type, `f` is the frame,
-  of type `t` and payload `P`, which the spec reads as an `unknown` frame
-  (`check_priority`), split at its element ID. -/
+`checkPayload` by type, stated for the proof of the frame reader. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_quic fictionet_proto_http3 Wire
-open Http3Spec
+open Http3Spec Http3Rfc.Kinds
 
 namespace Http3Rfc.Frame
 
@@ -53,12 +42,19 @@ def Refused (t : Nat) (P : Http3Spec.Bytes) : Prop :=
     (t = FrameType.settings ∧ (2048 < P.length ∨ 128 < (settingsParams P).1.length ∨
       ∃ st ∈ (settingsParams P).1, st.id = 8 ∧ 1 < st.value))
 
+/-- Named record of a spec-accepted frame and its meaning. -/
+structure AcceptedData (input : List U8) (t : Nat) (P : Http3Spec.Bytes) (f : http3.Frame) where
+  must_nil : (checkPayload ⟨t, P⟩).must = []
+  may_nil : (checkPayload ⟨t, P⟩).may = []
+  kind_eq : f.header.kind.value.val = t
+  len_eq : f.header.length.value.val = P.length
+  spec_frame : Http3Spec.Frame
+  frame_eq : (checkPayload ⟨t, P⟩).frame = some spec_frame
+  means : Means input f spec_frame P
+
 /-- The spec reads the frame with no error, and `f` is its meaning. -/
 def Accepted (input : List U8) (t : Nat) (P : Http3Spec.Bytes) (f : http3.Frame) : Prop :=
-  t ≠ 984832 → t ≠ 984833 →
-    (checkPayload ⟨t, P⟩).must = [] ∧ (checkPayload ⟨t, P⟩).may = [] ∧
-    f.header.kind.value.val = t ∧ f.header.length.value.val = P.length ∧
-    ∃ F, (checkPayload ⟨t, P⟩).frame = some F ∧ Means input f F P
+  t ≠ 984832 → t ≠ 984833 → Nonempty (AcceptedData input t P f)
 
 theorem seg_append (input more : List U8) (sp : fictionet_codec.parse.Span)
     (h : sp.end.val ≤ input.length) : seg (input ++ more) sp = seg input sp := by
@@ -89,16 +85,18 @@ theorem means_append (input more : List U8) (f : http3.Frame) (F : Http3Spec.Fra
       | exact h
       | (rw [seg_append _ _ _ hend]; exact h)
 
-/-- A `PRIORITY_UPDATE` frame `f` (RFC 9218) of type `t` and payload `P`, as
-RFC 9114 reads it: a frame whose payload is its octets `P`. `f` holds the
-frame's header and splits `P` into the element ID's integer and the octets
-after it, its span counting in `input`. -/
+/-- Named record of a `PRIORITY_UPDATE` frame read by the parser. -/
+structure PriMeansData (input : List U8) (t : Nat) (P : Http3Spec.Bytes) (f : http3.Frame) where
+  kind_eq : f.header.kind.value.val = t
+  len_eq : f.header.length.value.val = P.length
+  update : http3.PriorityUpdate
+  payload_eq : f.payload = .PriorityUpdateRequest update ∨ f.payload = .PriorityUpdatePush update
+  end_le : update.value.end.val ≤ input.length
+  decode_eq : decodeVarint P = some (update.element.value.val, seg input update.value)
+
+/-- A `PRIORITY_UPDATE` frame `f` (RFC 9218) of type `t` and payload `P`. -/
 def PriMeans (input : List U8) (t : Nat) (P : Http3Spec.Bytes) (f : http3.Frame) : Prop :=
-  f.header.kind.value.val = t ∧ f.header.length.value.val = P.length ∧
-  ∃ p : http3.PriorityUpdate,
-    (f.payload = .PriorityUpdateRequest p ∨ f.payload = .PriorityUpdatePush p) ∧
-    p.value.end.val ≤ input.length ∧
-    decodeVarint P = some (p.element.value.val, seg input p.value)
+  Nonempty (PriMeansData input t P f)
 
 /-- For a `PRIORITY_UPDATE` type, the frame is read as `PriMeans` states. -/
 def PriOk (input : List U8) (t : Nat) (P : Http3Spec.Bytes) (f : http3.Frame) : Prop :=
@@ -110,10 +108,15 @@ theorem priOk_of_ne (input : List U8) (t : Nat) (P : Http3Spec.Bytes) (f : http3
 
 theorem priMeans_append (input more : List U8) (t : Nat) (P : Http3Spec.Bytes) (f : http3.Frame)
     (h : PriMeans input t P f) : PriMeans (input ++ more) t P f := by
-  obtain ⟨hk, hl, p, hp, hend, hd⟩ := h
-  refine ⟨hk, hl, p, hp, by simp; omega, ?_⟩
-  rw [seg_append _ _ _ hend]
-  exact hd
+  obtain ⟨pm⟩ := h
+  exact ⟨{
+    kind_eq := pm.kind_eq
+    len_eq := pm.len_eq
+    update := pm.update
+    payload_eq := pm.payload_eq
+    end_le := by simp; have := pm.end_le; omega
+    decode_eq := by rw [seg_append _ _ _ pm.end_le]; exact pm.decode_eq
+  }⟩
 
 /-- RFC 9114 reads a frame of a `PRIORITY_UPDATE` type as an extension
 frame: no error, an `unknown` frame of its octets (sections 7.2.8, 9). -/
@@ -166,13 +169,8 @@ theorem check_reserved (t : Nat) (P : Http3Spec.Bytes) (h : isReservedH2FrameTyp
 theorem refused_reserved (t : Nat) (P : Http3Spec.Bytes) (h : isReservedH2FrameType t = true) :
     Refused t P := fun _ _ => Or.inl (check_reserved t P h)
 
-theorem oneInt_ne (t : Nat) (h : Frame.OneInt t) :
-    isReservedH2FrameType t = false ∧ t ≠ FrameType.data ∧ t ≠ FrameType.headers ∧
-      t ≠ FrameType.settings ∧ t ≠ FrameType.pushPromise := by
-  rcases h with h | h | h <;> subst h <;> decide
-
 /-- A payload of one integer that is not exactly one integer. -/
-theorem refused_one (t : Nat) (P : Http3Spec.Bytes) (ht : Frame.OneInt t) (h : exactlyOneVarint P = none) :
+theorem refused_one (t : Nat) (P : Http3Spec.Bytes) (ht : OneInt t) (h : exactlyOneVarint P = none) :
     Refused t P := by
   intro _ _
   left
@@ -210,11 +208,11 @@ theorem exactly_none_of_length (P : List U8) (h : P.length = 0 ∨ 8 < P.length)
   unfold exactlyOneVarint
   split
   · rename_i v heq
-    obtain ⟨b, t, rest, hl, hw, -, hr⟩ := decode_cases P v [] heq
-    have := widthOf_le b
-    cases rest with
-    | nil => rw [hl] at h; simp at h; omega
-    | cons _ _ => simp at hr
+    obtain ⟨d⟩ := decode_cases P v [] heq
+    have := widthOf_le d.head
+    cases hr : d.rest with
+    | nil => rw [d.list_eq, hr] at h; simp at h; have := d.width_eq; omega
+    | cons _ _ => have hre := d.rest_eq; rw [hr] at hre; simp at hre
   · rfl
 
 /-- What the settings reader refuses, the spec refuses (or this reader or
@@ -240,11 +238,11 @@ theorem refused_settings (P : Http3Spec.Bytes) (h : SettingsSpec.Bad P) : Refuse
   · subst h; left; simp
   · left; cases okb <;> simp [h]
   · right; left; cases okb <;> simp [h]
-  · right; right; exact ⟨rfl, Or.inr (Or.inl h)⟩
-  · right; right; exact ⟨rfl, Or.inr (Or.inr h)⟩
+  · right; right; refine ⟨rfl, ?_⟩; right; left; exact h
+  · right; right; refine ⟨rfl, ?_⟩; right; right; exact h
 
 /-- A SETTINGS payload over the 2048 octets the reader keeps. -/
-theorem refused_settings_long (P : Http3Spec.Bytes) (h : 2048 < P.length) : Refused 4 P :=
-  fun _ _ => Or.inr (Or.inr ⟨rfl, Or.inl h⟩)
+theorem refused_settings_long (P : Http3Spec.Bytes) (h : 2048 < P.length) : Refused 4 P := by
+  intro _ _; right; right; exact ⟨rfl, Or.inl h⟩
 
 end Http3Rfc.Frame

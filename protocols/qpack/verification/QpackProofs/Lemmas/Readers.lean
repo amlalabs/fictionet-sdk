@@ -1,6 +1,6 @@
 module
 
-public import QpackProofs.Lemmas.Read
+public import QpackProofs.Effect.Read
 
 @[expose] public section
 
@@ -76,18 +76,22 @@ theorem read_representation_rfc (L : decoder.Limits)
   obtain ⟨r, hr, hres⟩ := read_representation_spec L hL block hb here hat
   refine ⟨r, hr, ?_⟩
   rcases r with ⟨rep, next⟩ | f
-  · obtain ⟨spec, hp, hh, hlt, hle⟩ := hres
-    refine ⟨spec, hp, ?_, hlt, hle, fun hend => ⟨limitsOf L, ?_⟩⟩
-    · cases rep with
+  · obtain ⟨rok⟩ := hres
+    exists rok.spec
+    refine ⟨rok.parses, ?_, rok.lt, ?_⟩
+    · have hh := rok.holds
+      cases rep with
       | Indexed r => exact hh
       | NameReference never nm value =>
         obtain ⟨v, hv, he⟩ := hh
         exact ⟨v, (textHolds_iff _ _ _).mp hv, he⟩
       | Literal never nm value =>
-        obtain ⟨n, v, hn, hv, he⟩ := hh
-        exact ⟨n, v, (textHolds_iff _ _ _).mp hn, (textHolds_iff _ _ _).mp hv, he⟩
-    · have hnil : block.val.drop next.val = [] := List.drop_eq_nil_of_le (by omega)
-      have := hp
+        obtain ⟨lp⟩ := hh
+        exists lp.nameBytes, lp.value
+        exact ⟨(textHolds_iff _ _ _).mp lp.nameHolds, (textHolds_iff _ _ _).mp lp.valueHolds, lp.specEq⟩
+    · refine ⟨rok.le, fun hend => ⟨limitsOf L, ?_⟩⟩
+      have hnil : block.val.drop next.val = [] := List.drop_eq_nil_of_le (by omega)
+      have := rok.parses
       rw [hnil] at this
       exact this
   · cases f <;> exact hres
@@ -117,19 +121,23 @@ theorem read_instruction_rfc (L : decoder.Limits)
   obtain ⟨r, hr, hres⟩ := read_instruction_spec L hL block hb here hat
   refine ⟨r, hr, ?_⟩
   rcases r with ⟨i, next⟩ | f
-  · obtain ⟨spec, hp, hh, hlt, hle⟩ := hres
-    refine ⟨spec, hp, ?_, hlt, hle, fun hend => ⟨limitsOf L, ?_⟩⟩
-    · cases i with
+  · obtain ⟨iok⟩ := hres
+    exists iok.spec
+    refine ⟨iok.parses, ?_, iok.lt, ?_⟩
+    · have hh := iok.holds
+      cases i with
       | SetCapacity c => exact hh
       | InsertNameRef nm value =>
         obtain ⟨v, hv, he⟩ := hh
         exact ⟨v, (textHolds_iff _ _ _).mp hv, he⟩
       | InsertLiteral nm value =>
-        obtain ⟨n, v, hn, hv, he⟩ := hh
-        exact ⟨n, v, (textHolds_iff _ _ _).mp hn, (textHolds_iff _ _ _).mp hv, he⟩
+        obtain ⟨lp⟩ := hh
+        exists lp.nameBytes, lp.value
+        exact ⟨(textHolds_iff _ _ _).mp lp.nameHolds, (textHolds_iff _ _ _).mp lp.valueHolds, lp.specEq⟩
       | Duplicate r => exact hh
-    · have hnil : block.val.drop next.val = [] := List.drop_eq_nil_of_le (by omega)
-      have := hp
+    · refine ⟨iok.le, fun hend => ⟨limitsOf L, ?_⟩⟩
+      have hnil : block.val.drop next.val = [] := List.drop_eq_nil_of_le (by omega)
+      have := iok.parses
       rw [hnil] at this
       exact this
   · cases f <;> exact hres

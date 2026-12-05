@@ -6,22 +6,7 @@ set_option autoImplicit false
 
 `frame_rfc`: after any octets, `Frame::parser()` given them one at a time
 (`Bytewise::byte`) has the outcome the spec's reading of a stream
-(`splitFrame`, then `checkPayload`) gives them:
-
-* while the octets end inside the frame, it gives no frame, and at a clean
-  end of the stream (`Parse::end`) it refuses the truncated frame (section
-  7.1);
-* once the frame is whole, it gives the frame `checkPayload` reads with no
-  error required or permitted, its meaning `F` and the octets after it left
-  unread, or it refuses the frame, and then the spec requires or permits an
-  error for it, or the frame is a SETTINGS frame of more than the 2048
-  octets or 128 parameters this reader keeps, or one with
-  `SETTINGS_ENABLE_CONNECT_PROTOCOL` above 1, which RFC 9220 section 3
-  forbids.
-
-RFC 9218's `PRIORITY_UPDATE` frames (types 0xf0700 and 0xf0701), which the
-reader reads by RFC 9218, are outside the HTTP/3 spec, which reads them as
-unknown frames: the theorem claims nothing of them. -/
+(`splitFrame`, then `checkPayload`) gives them. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_quic fictionet_proto_http3
@@ -35,14 +20,6 @@ local notation "OCTS" l => List.map (fun b : U8 => UInt8.ofBitVec (UScalar.bv b)
 local notation "SEG" input "," sp => List.map (fun b : U8 => UInt8.ofBitVec (UScalar.bv b))
   (List.take (UScalar.val (fictionet_codec.parse.Span.end sp) - UScalar.val (fictionet_codec.parse.Span.start sp))
     (List.drop (UScalar.val (fictionet_codec.parse.Span.start sp)) input))
-
-theorem end_cut (s : http3.ReadFrame) (ha : s.at ≠ .Done) (hu : s.used.val ≠ 0) :
-    ∃ e s', http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.end s = ok (.Err e, s') := by
-  have hu' : ¬ s.used = 0#usize := fun e => hu (by rw [e]; rfl)
-  refine ⟨.Shape .Cut, s, ?_⟩
-  simp only [http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.end, Frame.at_eq, ha,
-    decide_false, Bool.false_eq_true, ↓reduceIte, hu', core.convert.IntoFrom.into,
-    http3.Error.Insts.CoreConvertFromFlaw.from, bind_ok]
 
 /-- RFC 9114 sections 7.1, 7.2, 7.2.4 and 7.2.4.1. After any octets (fewer
 than `usize::MAX`), the frame reader's output `o` is the outcome of the
@@ -88,7 +65,8 @@ theorem frame_rfc (input : List U8) (hlen : input.length < Usize.max) :
         | _ => False := by
   obtain ⟨s0, hs0, hat⟩ := Frame.parser_at
   obtain ⟨s, hrun, hc⟩ := Frame.head_run input [] s0 hat (by simpa using hlen)
-  refine ⟨s, s.out, { s with out := none }, by rw [hs0, bind_ok]; exact hrun, rfl, ?_⟩
+  exists s, s.out, { s with out := none }
+  refine ⟨by rw [hs0, bind_ok]; exact hrun, Frame.next_eq s, ?_⟩
   rw [List.nil_append] at hc
   unfold Frame.FrameClaim at hc
   split at hc
@@ -97,7 +75,7 @@ theorem frame_rfc (input : List U8) (hlen : input.length < Usize.max) :
     obtain ⟨hno, hend⟩ := hc
     exact ⟨hno, fun hne ho => by
       obtain ⟨ha, hu⟩ := hend hne ho
-      exact end_cut s ha hu⟩
+      exact Frame.end_cut s ha hu⟩
   · rename_i r rest hsplit
     rw [hsplit]
     intro h1 h2
@@ -107,12 +85,16 @@ theorem frame_rfc (input : List U8) (hlen : input.length < Usize.max) :
     · rcases fed with f | f
       · simp only [ho] at hc
       · simp only [ho] at hc
-        obtain ⟨hrest, hacc⟩ := hc
-        obtain ⟨hm, hy, hk, hl, F, hF, hM⟩ := hacc h1 h2
-        refine ⟨hrest, hm, hy, hk, hl, F, hF, ?_⟩
+        obtain ⟨ad⟩ := hc.2 h1 h2
+        refine ⟨hc.1, ad.must_nil, ad.may_nil, ?_⟩
+        refine ⟨ad.kind_eq, ad.len_eq, ?_⟩
+        exists ad.spec_frame
+        refine ⟨ad.frame_eq, ?_⟩
+        have hM := ad.means
         unfold Frame.Means Frame.seg at hM
         rcases f with ⟨hd, pl⟩
-        cases pl <;> cases F <;> simp only at hM ⊢ <;> exact hM
+        generalize ad.spec_frame = sf at hM ⊢
+        cases pl <;> cases sf <;> exact hM
     · simp only [ho] at hc
       exact hc h1 h2
 

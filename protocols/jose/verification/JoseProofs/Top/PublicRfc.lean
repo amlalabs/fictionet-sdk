@@ -1,7 +1,6 @@
 module
 
-public import JoseProofs.Lemmas.IndexedParser
-public import JoseProofs.Lemmas.Base64Instance
+public import JoseProofs.Effect.Public
 public import JoseProofs.Top.JwtRfc
 
 /-!
@@ -44,9 +43,50 @@ theorem header_parses {VALUES : Usize} (bytes : Slice U8) (limits : fictionet_pr
           found.map value = JoseProtoSpec.lookup fieldName.val members) ∧
       (∀ (i : Usize) (query : Slice U8), (parser VALUES).JsonObjectInst.string_eq doc bytes i query =
         ok (decide (value i = .text query.val))) := by
-  obtain ⟨members, value, handle, _, object, unique, member, found, _, _, _, string, _⟩ :=
-    indexed_parses bytes limits doc parsed
-  exact ⟨members, value, object, unique, fun f => ⟨_, member f, found _⟩, string⟩
+  obtain ⟨ip⟩ := indexed_parses bytes limits doc parsed
+  exists ip.members, ip.value
+  exact ⟨ip.object, ip.unique, fun f => ⟨_, ip.member f, ip.found _⟩, ip.stringEq⟩
+
+/-- Existential form of `indexed_parses` for `verify_compact_jwt_rfc`. -/
+private theorem indexed_parses_exists {VALUES : Usize} (bytes : Slice U8)
+    (limits : fictionet_proto_json.Limits) (doc : indexed.IndexedObject VALUES)
+    (parsed : (parser VALUES).object bytes limits = ok (.Ok doc)) :
+    ∃ (members : JoseProtoSpec.Object) (value : Usize → JoseProtoSpec.Value)
+      (handle : Bytes → Option Usize) (range : Usize → json.Span),
+      JoseProtoSpec.JoseObject bytes.val members ∧ JoseProtoSpec.NamesUnique members ∧
+      (∀ fieldName : Slice U8,
+        (parser VALUES).JsonObjectInst.member doc bytes fieldName = ok (handle fieldName.val)) ∧
+      (∀ fieldName : Bytes, (handle fieldName).map value = JoseProtoSpec.lookup fieldName members) ∧
+      (∀ i, ∃ k : json.Kind, (parser VALUES).JsonObjectInst.kind doc i = ok k ∧
+        match value i with
+        | .text _ => k = .String
+        | .number _ => k = .Number
+        | .texts _ => k = .Array
+        | .bool _ => k ≠ .String ∧ k ≠ .Number
+        | .other => k ≠ .String ∧ k ≠ .Number) ∧
+      (∀ i, (parser VALUES).JsonObjectInst.kind doc i = ok .Array →
+        (parser VALUES).JsonObjectInst.strings doc i =
+          ok (match value i with | .texts _ => true | _ => false)) ∧
+      (∀ i, (parser VALUES).JsonObjectInst.span doc i = ok (range i)) ∧
+      (∀ (i : Usize) (query : Slice U8), (parser VALUES).JsonObjectInst.string_eq doc bytes i query =
+        ok (decide (value i = .text query.val))) ∧
+      (∀ (i : Usize) (query : Slice U8) (ss : List Bytes), value i = .texts ss →
+        (parser VALUES).JsonObjectInst.has_string doc bytes i query = ok true → query.val ∈ ss) ∧
+      (∀ (i : Usize) (output final : Slice U8) (n : Usize),
+        (parser VALUES).JsonObjectInst.copy_text doc bytes i output = ok (.Ok n, final) →
+        final.length = output.length ∧ n.val ≤ output.length ∧
+          value i = .text (final.val.take n.val)) ∧
+      (∀ i ss, value i = .texts ss → ∀ k : Usize, ∃ r,
+        (parser VALUES).JsonObjectInst.element doc i k = ok r ∧ r.map value = (ss[k.val]?).map .text) ∧
+      (∀ (i : Usize) (q : Rat) (now : U64), value i = .number q →
+        (parser VALUES).JsonObjectInst.number_order doc bytes i now =
+          ok (.Ok (if q < now.val then .Less else if q = now.val then .Equal else .Greater))) := by
+  obtain ⟨ip⟩ := indexed_parses bytes limits doc parsed
+  exists ip.members, ip.value, ip.handle, ip.range
+  refine ⟨ip.object, ip.unique, ip.member, ?_⟩
+  refine ⟨ip.found, ip.kind, ip.strings, ?_⟩
+  refine ⟨ip.span, ip.stringEq, ip.hasString, ?_⟩
+  exact ⟨ip.copyText, ip.element, ip.numberOrder⟩
 
 /-- RFC 7515 §5.2 and §7.1; RFC 4648 §§3.5 and 5; RFC 8259; RFC 9864 §2.2;
 RFC 8032 §5.1.7. For an Ed25519 verifier that returns the RFC 8032 verdict,
@@ -65,13 +105,11 @@ theorem verify_jws_rfc {V : Type} (VALUES : Usize) (verifier : jwt.VerifyEd25519
     (critical : JoseProtoSpec.CriticalChoice) :
     JoseProtoSpec.RfcEd25519CompactValidation .reject .reject (fun _ => False) critical equation
       key.val wire.val (final.payload.val.take n.val) := by
-  unfold jwt.verify_jws at accepted
-  obtain ⟨⟨r, ws1, back1⟩, run, rest⟩ := JoseIndexedObject.bind_inv accepted
-  simp at rest
-  obtain ⟨rfl, rfl, _⟩ := rest
+  obtain ⟨back1, run⟩ := JoseCodec.verify_jws_inv VALUES verifier wire expected key workspace n
+    final back accepted
   exact JoseVerifyRfc.verify_compact_rfc JoseBase64Instance.codec (parser VALUES) verifier equation
     JoseBase64Instance.decodes JoseBase64Instance.progress JoseBase64Instance.decodes_only
-    header_parses verifies wire expected key workspace n ws1 back1 run critical
+    header_parses verifies wire expected key workspace n final back1 run critical
 
 /-- RFC 7519 §7.2 (erratum 8225), RFC 7515 §§5.2 and 7.1, RFC 4648 §§3.5 and
 5, RFC 8259, RFC 9864 §2.2, RFC 8032 §5.1.7, RFC 3986 §3. For an Ed25519
@@ -105,13 +143,12 @@ theorem verify_jwt_rfc {V : Type} (VALUES : Usize) (verifier : jwt.VerifyEd25519
         JoseProtoSpec.JoseObject payload.val members ∧ JoseProtoSpec.ClaimsGrammar members claims ∧
         jwt.parse_claims (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject VALUES) doc
           payload = ok (.Ok verified.claims) := by
-  unfold jwt.verify_jwt at accepted
-  obtain ⟨⟨r, ws1, back1⟩, run, rest⟩ := JoseIndexedObject.bind_inv accepted
-  simp at rest
-  obtain ⟨rfl, rfl, _⟩ := rest
+  obtain ⟨back1, run⟩ := JosePublicEffect.verify_jwt_inv VALUES verifier wire expected key recipient
+    workspace verified final back accepted
   exact JoseJwtRfc.verify_compact_jwt_rfc JoseBase64Instance.codec (parser VALUES) verifier equation
     JoseBase64Instance.decodes JoseBase64Instance.progress JoseBase64Instance.decodes_only
-    indexed_parses verifies wire expected key recipient workspace verified ws1 back1 run critical
+    indexed_parses_exists verifies wire expected key recipient workspace verified final back1 run
+    critical
 
 /-- RFC 7517 §§4 and 4.3, RFC 8037 §2, RFC 7515 §2, RFC 8259. Every key the
 shipped `decode_jwk` returns is read from the RFC 8259 object of its input,
@@ -122,19 +159,12 @@ theorem decode_jwk_rfc (VALUES : Usize) (source : Slice U8) (limits : fictionet_
     (key : jwk.Jwk) (accepted : jwk.decode_jwk VALUES source limits = ok (.Ok key)) :
     ∃ members, JoseProtoSpec.JoseObject source.val members ∧
       JoseProtoSpec.RfcJwkValidation .reject members key.public.x.val (key.d.map (·.val)) := by
-  unfold jwk.decode_jwk at accepted
-  obtain ⟨r, run, rest⟩ := JoseIndexedObject.bind_inv accepted
-  cases r with
-  | Err e =>
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at rest
-  | Ok doc =>
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at rest
-  obtain ⟨members, value, handle, _, object, unique, member, found, _, _, _, string, _, copies, _⟩ :=
-    indexed_parses source limits doc run
-  exact ⟨members, object, JoseJwkRfc.key_members_rfc JoseBase64Instance.codec
-    (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject VALUES) doc source members value
-    handle unique member found string copies JoseBase64Instance.decodes_only key rest⟩
+  obtain ⟨doc, run, rest⟩ := JosePublicEffect.decode_jwk_inv VALUES source limits key accepted
+  obtain ⟨ip⟩ := indexed_parses source limits doc run
+  exact ⟨ip.members, ip.object, JoseJwkRfc.key_members_rfc JoseBase64Instance.codec
+    (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject VALUES) doc source ip.members
+    ip.value ip.handle ip.unique ip.member ip.found ip.stringEq ip.copyText
+    JoseBase64Instance.decodes_only key rest⟩
 
 /-- RFC 7517 §§4 and 4.3, RFC 8037 §2, RFC 7515 §2, RFC 8259. Every key the
 shipped `decode_public_jwk` returns is read from the RFC 8259 object of its
@@ -145,18 +175,11 @@ theorem decode_public_jwk_rfc (VALUES : Usize) (source : Slice U8)
     (accepted : jwk.decode_public_jwk VALUES source limits = ok (.Ok key)) :
     ∃ members, JoseProtoSpec.JoseObject source.val members ∧
       JoseProtoSpec.RfcJwkValidation .reject members key.x.val none := by
-  unfold jwk.decode_public_jwk at accepted
-  obtain ⟨r, run, rest⟩ := JoseIndexedObject.bind_inv accepted
-  cases r with
-  | Err e =>
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at rest
-  | Ok doc =>
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at rest
-  obtain ⟨members, value, handle, _, object, unique, member, found, _, _, _, string, _, copies, _⟩ :=
-    indexed_parses source limits doc run
-  exact ⟨members, object, JoseJwkRfc.public_key_members_rfc JoseBase64Instance.codec
-    (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject VALUES) doc source members value
-    handle unique member found string copies JoseBase64Instance.decodes_only key rest⟩
+  obtain ⟨doc, run, rest⟩ := JosePublicEffect.decode_public_jwk_inv VALUES source limits key accepted
+  obtain ⟨ip⟩ := indexed_parses source limits doc run
+  exact ⟨ip.members, ip.object, JoseJwkRfc.public_key_members_rfc JoseBase64Instance.codec
+    (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject VALUES) doc source ip.members
+    ip.value ip.handle ip.unique ip.member ip.found ip.stringEq ip.copyText
+    JoseBase64Instance.decodes_only key rest⟩
 
 end JosePublicRfc

@@ -9,18 +9,7 @@ set_option autoImplicit false
 /-! # The top theorem, stated against the RFC spec alone
 
 `decoder_rfc` names only translated functions and the definitions of
-`HpackProtoSpec` and `HpackDecodeSpec` (RFC 7541 Sections 2 to 6). It is a
-simulation: some relation `R` between translated decoders and the spec's
-decoding contexts holds of the decoder `Decoder::new` makes and the spec's
-initial context, survives every change of the protocol's limit
-(`set_limit`, `Ctx.setLimit`), and from any related pair every block
-decodes as the spec allows, leaving a related pair. So over any sequence of
-blocks and limit changes the decoder does what the spec says, from the
-initial context. The table's octets and rows are any memory the caller
-provides whose `AsRef` and `AsMut` show and store one slice (as arrays do),
-with as many rows as `layout` gives for the octets. The arena is likewise
-any value `F` holds of, made by `Fields::with_budget`. The decoder's integer limits, the octets, and the
-fields read out of the arena are written in the statement. -/
+`HpackProtoSpec` and `HpackDecodeSpec` (RFC 7541 Sections 2 to 6). -/
 
 open Aeneas Aeneas.Std Result
 open Library
@@ -28,26 +17,6 @@ open fictionet_proto_hpack
 open PrefixIntRefines (oct)
 
 namespace HpackRefines
-
-section
-variable {O R : Type} [so : Store O U8] [sr : Store R table.Row]
-
-theorem set_limit_limits (d : decoder.Decoder O R) (limit : Usize) (b : Bool)
-    (d' : decoder.Decoder O R)
-    (h : decoder.Decoder.set_limit so.r so.m sr.r sr.m d limit = ok (b, d')) :
-    d'.limits = d.limits := by
-  unfold decoder.Decoder.set_limit table.Table.room at h
-  simp only [so.as_ref, bind_ok] at h
-  split at h
-  · simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-  · split at h
-    · obtain ⟨m, hm⟩ : ∃ m, decoder.lower d.pending_min limit = ok m := by
-        unfold decoder.lower; split <;> (try split) <;> exact ⟨_, rfl⟩
-      rw [hm, bind_ok] at h
-      simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-    · simp only [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-
-end
 
 /-- RFC 7541 Sections 2 to 6: the decoder, over any sequence of blocks and
 limit changes, decodes as `Hpack.Decodes` (strict) says from the initial
@@ -121,39 +90,45 @@ theorem decoder_rfc {O R : Type}
           limits.max_size.octets_max.val u⟩ := by
     unfold limitsOf
     congr 1 <;> funext u <;> cases u <;> rfl
-  let so : Store O U8 := ⟨rO, mO, vO, hrO, hmO⟩
-  let sr : Store R table.Row := ⟨rR, mR, vR, hrR, hmR⟩
-  refine ⟨fun d c => DecoderHolds d ∧ ctxOf d = c ∧ d.limits = limits, FieldsHolds,
-    ?_, ?_, ?_, ?_⟩
+  let so : Store O U8 := { r := rO, m := mO, view := vO, as_ref := hrO, as_mut := hmO }
+  let sr : Store R table.Row := { r := rR, m := mR, view := vR, as_ref := hrR, as_mut := hmR }
+  exists (fun d c => DecoderHolds d ∧ ctxOf d = c ∧ d.limits = limits), FieldsHolds
+  refine ⟨?_, ?_, ?_, ?_⟩
   · obtain ⟨o, ho, hsome, hall⟩ := new_spec octets rows limit limits
     cases o with
     | none => have := hsome.mpr ⟨hrows, hroom, hone⟩; simp at this
     | some d =>
       obtain ⟨hc, hd, hl, -⟩ := hall d rfl
-      exact ⟨d, ho, hd, hc, hl⟩
+      refine ⟨d, ?_⟩
+      exact ⟨ho, hd, hc, hl⟩
   · intro budget
-    obtain ⟨f, hf, ha, hb, hfo⟩ := with_budget_spec budget
-    exact ⟨f, hf, ⟨[], by rw [hfo]; exact ha⟩, hb⟩
+    obtain ⟨wb⟩ := with_budget_spec budget
+    exact ⟨wb.fields, wb.eq, ⟨[], by rw [wb.fields_eq]; exact wb.arena⟩, wb.budget_eq⟩
   · rintro d c ⟨hd, rfl, hl⟩ newLimit
-    obtain ⟨b, d', hs, -, htrue, hfalse⟩ := set_limit_spec d hd newLimit
-    have hl' := set_limit_limits d newLimit b d' hs
-    refine ⟨b, d', hs, fun hb => ?_, fun hb => ?_⟩
-    · obtain ⟨hc, hd'⟩ := htrue hb
-      exact ⟨hd', hc, hl'.trans hl⟩
-    · obtain rfl := hfalse hb
+    obtain ⟨sl⟩ := set_limit_spec d hd newLimit
+    exists sl.changed, sl.decoder'
+    refine ⟨sl.eq, fun hb => ?_, fun hb => ?_⟩
+    · obtain ⟨hc, hd'⟩ := sl.on_true hb
+      exact ⟨hd', hc, sl.limits_eq.trans hl⟩
+    · obtain hEq := sl.on_false hb
+      rw [hEq]
       exact ⟨hd, rfl, hl⟩
   · rintro d c ⟨hd, rfl, hl⟩ block out ho
-    obtain ⟨r, d', out', hdec, hh, hb, hres, hlim⟩ := decode_spec d hd block out ho
-    obtain ⟨r2, d2, out2, hdec2, -, -, hlaw⟩ := decode_law d hd block out ho
-    rw [hdec, ok.injEq] at hdec2
-    simp only [Prod.mk.injEq] at hdec2
-    obtain ⟨rfl, rfl, rfl⟩ := hdec2
-    refine ⟨r, d', out', hdec, hh, hb, ?_⟩
+    obtain ⟨dl⟩ := decode_law d hd block out ho
+    exists dl.res, dl.decoder', dl.out'
+    refine ⟨dl.eq, dl.holds, dl.budget_eq, ?_⟩
+    have hlaw := dl.law
+    unfold DecodeLawResult at hlaw
     rw [hl, hL] at hlaw
-    rcases r with ⟨⟩ | e
-    · obtain ⟨hdecodes, hd', -⟩ := hlaw
-      exact ⟨ctxOf d', ⟨hd', rfl, (hlim rfl).trans hl⟩, hdecodes⟩
-    · cases e with
+    cases hrr : dl.res with
+    | Ok u =>
+      cases u
+      rw [hrr] at hlaw
+      obtain ⟨hdecodes, hd', -⟩ := hlaw
+      exact ⟨ctxOf dl.decoder', ⟨hd', rfl, (dl.limits_ok hrr).trans hl⟩, hdecodes⟩
+    | Err e =>
+      rw [hrr] at hlaw
+      cases e with
       | Compression => exact hlaw
       | TooLarge => exact hlaw
 

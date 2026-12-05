@@ -36,8 +36,31 @@ theorem lastMembers_unique (members : Object) : NamesUnique (lastMembers members
 
 theorem readHeader_iff (expected : Bytes) (members : Object) (typ : Bytes) :
     readHeader expected members = some typ ↔ HeaderGrammar expected members ∧ typ = expected := by
-  unfold readHeader HeaderGrammar EncodedPayload NamesUnique
-  split <;> rename_i h <;> simp [h, eq_comm]
+  constructor
+  · intro h
+    unfold readHeader at h
+    split at h
+    · rename_i hc
+      cases h
+      have h1 := hc.1
+      have h2 := hc.2.1
+      have h3 := hc.2.2.1
+      have hr := hc.2.2.2
+      exact ⟨{
+        unique := h1
+        nonempty := h2
+        alg := h3
+        typ := hr.1
+        crit := hr.2.1
+        encoded := hr.2.2.1
+        cty := hr.2.2.2
+      }, rfl⟩
+    · cases h
+  · rintro ⟨hg, rfl⟩
+    unfold readHeader
+    rw [ite_eq_left (by
+      refine ⟨hg.unique, hg.nonempty, hg.alg, ?_⟩
+      exact ⟨hg.typ, hg.crit, hg.encoded, hg.cty⟩)]
 
 theorem header_unambiguous {expected : Bytes} {members : Object} {a b : Bytes}
     (ha : readHeader expected members = some a) (hb : readHeader expected members = some b) :
@@ -69,26 +92,27 @@ theorem readOptional_iff {α : Type} (view : Value → Option α)
 
 theorem readClaims_iff (members : Object) (claims : Claims) :
     readClaims members = some claims ↔ ClaimsGrammar members claims := by
-  obtain ⟨iss, sub, aud, exp, nbf, iat, jti⟩ := claims
-  unfold readClaims ClaimsGrammar NamesUnique
-  split <;> rename_i h
-  · simp [h]
-  · simp only [not_not.mp h, true_and]
-    simp only [← readOptional_iff]
-    generalize readOptional TextValue (lookup (utf8 "iss") members) = readIss
-    generalize readOptional TextValue (lookup (utf8 "sub") members) = readSub
-    generalize readOptional AudienceValue (lookup (utf8 "aud") members) = readAud
-    generalize readOptional NumberValue (lookup (utf8 "exp") members) = readExp
-    generalize readOptional NumberValue (lookup (utf8 "nbf") members) = readNbf
-    generalize readOptional NumberValue (lookup (utf8 "iat") members) = readIat
-    generalize readOptional TextValue (lookup (utf8 "jti") members) = readJti
-    cases readIss <;> simp
-    cases readSub <;> simp
-    cases readAud <;> simp
-    cases readExp <;> simp
-    cases readNbf <;> simp
-    cases readIat <;> simp
-    cases readJti <;> simp [Claims.mk.injEq]
+  cases claims with
+  | mk iss sub aud exp nbf iat jti =>
+    unfold readClaims ClaimsGrammar NamesUnique
+    split <;> rename_i h
+    · simp [h]
+    · simp only [not_not.mp h, true_and]
+      simp only [← readOptional_iff]
+      generalize readOptional TextValue (lookup (utf8 "iss") members) = readIss
+      generalize readOptional TextValue (lookup (utf8 "sub") members) = readSub
+      generalize readOptional AudienceValue (lookup (utf8 "aud") members) = readAud
+      generalize readOptional NumberValue (lookup (utf8 "exp") members) = readExp
+      generalize readOptional NumberValue (lookup (utf8 "nbf") members) = readNbf
+      generalize readOptional NumberValue (lookup (utf8 "iat") members) = readIat
+      generalize readOptional TextValue (lookup (utf8 "jti") members) = readJti
+      cases readIss <;> simp
+      cases readSub <;> simp
+      cases readAud <;> simp
+      cases readExp <;> simp
+      cases readNbf <;> simp
+      cases readIat <;> simp
+      cases readJti <;> simp [Claims.mk.injEq]
 
 theorem claims_unambiguous {members : Object} {a b : Claims}
     (ha : ClaimsGrammar members a) (hb : ClaimsGrammar members b) : a = b :=
@@ -117,11 +141,10 @@ hash input, including when the object also carries a private seed. -/
 theorem thumbprint_input_uses_public_members (encode64 : Bytes → Bytes) (key : Bytes)
     (members : Object) (seed : Option Bytes) (h : JwkGrammar encode64 members key seed) :
     thumbprintInputFromMembers members = some (thumbprintInput encode64 key) := by
-  obtain ⟨_, kty, crv, _, _, x, _⟩ := h
   have fixedMembers : utf8 "{\"crv\":\"" ++ utf8 "Ed25519" ++ utf8 "\",\"kty\":\"" ++
       utf8 "OKP" ++ utf8 "\",\"x\":\"" = utf8 "{\"crv\":\"Ed25519\",\"kty\":\"OKP\",\"x\":\"" := by decide
   unfold thumbprintInputFromMembers thumbprintInput
-  rw [kty, crv, x]
+  rw [h.kty, h.crv, h.x]
   change some (_ ++ encode64 key ++ utf8 "\"}") = _
   rw [fixedMembers]
 

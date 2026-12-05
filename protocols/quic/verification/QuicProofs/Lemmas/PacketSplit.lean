@@ -1,4 +1,4 @@
-import QuicProofs.Lemmas.PacketFacts
+import QuicProofs.Effect.PacketRead
 
 /-! # Splitting a datagram: the first packet
 
@@ -32,6 +32,192 @@ local notation:max "span " bs:max sp:max => List.map (fun b : U8 => (⟨b.bv⟩ 
   (List.take (UScalar.val (fictionet_codec.parse.Span.«end» sp) -
       UScalar.val (fictionet_codec.parse.Span.start sp))
     (List.drop (UScalar.val (fictionet_codec.parse.Span.start sp)) (Slice.val bs)))
+
+/-! ## Named views of the spec's packet-image predicates -/
+
+structure LongPnProps (v : QuicSpec.Version) (t : QuicSpec.LongType) (r : Nat)
+    (dcid scid ts : QuicSpec.Bytes) (pnLen pn : Nat) (payload bs : QuicSpec.Bytes)
+    (pnOff : Nat) (lenEnc : QuicSpec.Bytes) : Prop where
+  hr : r < 4
+  hp1 : 1 ≤ pnLen
+  hp4 : pnLen ≤ 4
+  hpn : pn < 2 ^ (8 * pnLen)
+  hd : dcid.length ≤ 20
+  hs : scid.length ≤ 20
+  hpl : 1 ≤ payload.length
+  henc : QuicSpec.VarintEnc (pnLen + payload.length) lenEnc
+  hoff : pnOff = ([UInt8.ofNat (0xC0 + 16 * t.bits v + 4 * r + (pnLen - 1))] ++
+    QuicSpec.beBytes 4 v.wire ++ [UInt8.ofNat dcid.length] ++ dcid ++
+    [UInt8.ofNat scid.length] ++ scid ++ ts ++ lenEnc).length
+  himg : bs = ([UInt8.ofNat (0xC0 + 16 * t.bits v + 4 * r + (pnLen - 1))] ++
+    QuicSpec.beBytes 4 v.wire ++ [UInt8.ofNat dcid.length] ++ dcid ++
+    [UInt8.ofNat scid.length] ++ scid ++ ts ++ lenEnc) ++
+    QuicSpec.beBytes pnLen pn ++ payload
+
+theorem unpack_longPn {v : QuicSpec.Version} {t : QuicSpec.LongType} {r : Nat}
+    {dcid scid ts : QuicSpec.Bytes} {pnLen pn : Nat} {payload bs : QuicSpec.Bytes} {pnOff : Nat}
+    (h : QuicSpec.LongPnImage v t r dcid scid ts pnLen pn payload bs pnOff) :
+    ∃ lenEnc, LongPnProps v t r dcid scid ts pnLen pn payload bs pnOff lenEnc := by
+  unfold QuicSpec.LongPnImage at h
+  have hr : r < 4 := by simp_all only
+  have hp1 : 1 ≤ pnLen := by simp_all only
+  have hp4 : pnLen ≤ 4 := by simp_all only
+  have hpn : pn < 2 ^ (8 * pnLen) := by simp_all only
+  have hd : dcid.length ≤ 20 := by simp_all only
+  have hs : scid.length ≤ 20 := by simp_all only
+  have hpl : 1 ≤ payload.length := by simp_all only
+  have hex : ∃ lenEnc, QuicSpec.VarintEnc (pnLen + payload.length) lenEnc ∧
+      let hdr : QuicSpec.Bytes :=
+        [UInt8.ofNat (0xC0 + 16 * t.bits v + 4 * r + (pnLen - 1))] ++
+        QuicSpec.beBytes 4 v.wire ++ [UInt8.ofNat dcid.length] ++ dcid ++
+        [UInt8.ofNat scid.length] ++ scid ++ ts ++ lenEnc
+      pnOff = hdr.length ∧ bs = hdr ++ QuicSpec.beBytes pnLen pn ++ payload := by
+    simp_all only
+  obtain ⟨lenEnc, henc, hoff, himg⟩ := hex
+  exact ⟨lenEnc, LongPnProps.mk hr hp1 hp4 hpn hd hs hpl henc hoff himg⟩
+
+structure ShortImgProps (cidLen : Nat) (spin kp : Bool) (r : Nat) (dcid : QuicSpec.Bytes)
+    (pnLen pn : Nat) (payload bs : QuicSpec.Bytes) (pnOff : Nat) : Prop where
+  hr : r < 4
+  hp1 : 1 ≤ pnLen
+  hp4 : pnLen ≤ 4
+  hpn : pn < 2 ^ (8 * pnLen)
+  hdl : dcid.length = cidLen
+  hd20 : dcid.length ≤ 20
+  hpl : 1 ≤ payload.length
+  hoff : pnOff = 1 + dcid.length
+  himg : bs = [UInt8.ofNat (0x40 + 0x20 * spin.toNat + 8 * r + 4 * kp.toNat + (pnLen - 1))] ++
+    dcid ++ QuicSpec.beBytes pnLen pn ++ payload
+
+theorem unpack_shortImg {cidLen : Nat} {spin kp : Bool} {r : Nat} {dcid : QuicSpec.Bytes}
+    {pnLen pn : Nat} {payload bs : QuicSpec.Bytes} {pnOff : Nat}
+    (h : QuicSpec.PacketImage cidLen (.oneRtt spin r kp dcid pnLen pn payload) bs pnOff) :
+    ShortImgProps cidLen spin kp r dcid pnLen pn payload bs pnOff := by
+  unfold QuicSpec.PacketImage at h
+  dsimp only at h
+  casesm* _ ∧ _
+  exact ShortImgProps.mk (by assumption) (by assumption) (by assumption)
+    (by assumption) (by assumption) (by assumption) (by assumption)
+    (by assumption) (by assumption)
+
+structure VnImgProps (unused : Nat) (dcid scid : QuicSpec.Bytes) (vs : List Nat)
+    (bs : QuicSpec.Bytes) (pnOff : Nat) : Prop where
+  hu : unused < 128
+  hd255 : dcid.length ≤ 255
+  hs255 : scid.length ≤ 255
+  hvlt : ∀ x ∈ vs, x < 2 ^ 32
+  hoff : pnOff = 0
+  himg : bs = [UInt8.ofNat (0x80 + unused)] ++ QuicSpec.beBytes 4 0 ++
+    [UInt8.ofNat dcid.length] ++ dcid ++ [UInt8.ofNat scid.length] ++ scid ++
+    vs.flatMap (QuicSpec.beBytes 4)
+
+theorem unpack_vnImg {cidLen unused : Nat} {dcid scid : QuicSpec.Bytes} {vs : List Nat}
+    {bs : QuicSpec.Bytes} {pnOff : Nat}
+    (h : QuicSpec.PacketImage cidLen (.versionNegotiation unused dcid scid vs) bs pnOff) :
+    VnImgProps unused dcid scid vs bs pnOff := by
+  unfold QuicSpec.PacketImage at h
+  dsimp only at h
+  casesm* _ ∧ _
+  exact VnImgProps.mk (by assumption) (by assumption) (by assumption)
+    (by assumption) (by assumption) (by assumption)
+
+structure RetryImgProps (v : QuicSpec.Version) (unused : Nat)
+    (dcid scid token tag bs : QuicSpec.Bytes) (pnOff : Nat) : Prop where
+  hu : unused < 16
+  hd20 : dcid.length ≤ 20
+  hs20 : scid.length ≤ 20
+  htag : tag.length = 16
+  hoff : pnOff = 0
+  himg : bs = QuicSpec.retryWithoutTag v unused dcid scid token ++ tag
+
+theorem unpack_retryImg {cidLen unused : Nat} {v : QuicSpec.Version}
+    {dcid scid token tag bs : QuicSpec.Bytes} {pnOff : Nat}
+    (h : QuicSpec.PacketImage cidLen (.retry v unused dcid scid token tag) bs pnOff) :
+    RetryImgProps v unused dcid scid token tag bs pnOff := by
+  unfold QuicSpec.PacketImage at h
+  dsimp only at h
+  casesm* _ ∧ _
+  exact RetryImgProps.mk (by assumption) (by assumption) (by assumption)
+    (by assumption) (by assumption) (by assumption)
+
+structure LongPrefixProps (bs : QuicSpec.Bytes) (ver : Nat) (dcid scid rest : QuicSpec.Bytes)
+    (b0 : UInt8) : Prop where
+  hbs : bs = [b0] ++ QuicSpec.beBytes 4 ver ++ [UInt8.ofNat dcid.length] ++ dcid ++
+    [UInt8.ofNat scid.length] ++ scid ++ rest
+  hd : dcid.length ≤ 255
+  hs : scid.length ≤ 255
+  hv : ver < 2 ^ 32
+
+theorem unpack_longPrefix {bs : QuicSpec.Bytes} {ver : Nat} {dcid scid rest : QuicSpec.Bytes}
+    (h : QuicSpec.LongPrefix bs ver dcid scid rest) :
+    ∃ b0, LongPrefixProps bs ver dcid scid rest b0 := by
+  obtain ⟨b0, hb⟩ := h
+  exact ⟨b0, LongPrefixProps.mk hb.1 hb.2.1 hb.2.2.1 hb.2.2.2⟩
+
+theorem mk_longPrefix {bs : QuicSpec.Bytes} {ver : Nat} {dcid scid rest : QuicSpec.Bytes}
+    (b0 : UInt8)
+    (hbs : bs = [b0] ++ QuicSpec.beBytes 4 ver ++ [UInt8.ofNat dcid.length] ++ dcid ++
+      [UInt8.ofNat scid.length] ++ scid ++ rest)
+    (hd : dcid.length ≤ 255) (hs : scid.length ≤ 255) (hv : ver < 2 ^ 32) :
+    QuicSpec.LongPrefix bs ver dcid scid rest := by
+  refine ⟨b0, ?_⟩
+  exact ⟨hbs, hd, hs, hv⟩
+
+/-- Named unpacking of an Initial packet's `PacketMeaning`. -/
+structure InitialImageParts (bs : Slice U8) (cidLen : Nat) (img : QuicSpec.Bytes)
+    (h : quic.LongFields) (token : quic.wire.Octets) (number : quic.PacketNumber)
+    (payload : fictionet_codec.parse.Span) where
+  v : QuicSpec.Version
+  wireEq : v.wire = h.version.val
+  pnOff : Nat
+  tl : QuicSpec.Bytes
+  tlEnc : QuicSpec.VarintEnc (octs (spanBytes bs token.data)).length tl
+  longImg : QuicSpec.LongPnImage v .initial 0 (octs (spanBytes bs h.dcid))
+    (octs (spanBytes bs h.scid)) (tl ++ octs (spanBytes bs token.data))
+    number.len.val number.value.val (octs (spanBytes bs payload)) img pnOff
+
+theorem unpack_initialImg {bs : Slice U8} {cidLen : Nat} {img : QuicSpec.Bytes}
+    {h : quic.LongFields} {token : quic.wire.Octets} {l : quic.varint.VarInt}
+    {number : quic.PacketNumber} {payload : fictionet_codec.parse.Span}
+    (hm : PacketMeaning bs cidLen img (.Initial h token l number payload)) :
+    Nonempty (InitialImageParts bs cidLen img h token number payload) := by
+  unfold PacketMeaning QuicSpec.PacketImage at hm
+  dsimp only at hm
+  casesm* ∃ _, _
+  casesm* _ ∧ _
+  casesm* ∃ _, _
+  casesm* _ ∧ _
+  exact ⟨{
+    v := _, wireEq := by assumption, pnOff := _, tl := _,
+    tlEnc := by assumption, longImg := by assumption }⟩
+
+theorem mk_initialToken {tl token : QuicSpec.Bytes} (htl : QuicSpec.VarintEnc token.length tl) :
+    (if QuicSpec.LongType.initial = .initial then
+        ∃ tl' tlen tok, QuicSpec.VarintEnc tlen tl' ∧ tok.length = tlen ∧
+          tl ++ token = tl' ++ tok
+      else tl ++ token = []) := by
+  simp only [↓reduceIte]
+  exists tl, token.length, token
+
+private theorem mk_firstPacket_long {bs pkt rest : QuicSpec.Bytes}
+    (v : QuicSpec.Version) (dcid scid after hdrRest lenEnc : QuicSpec.Bytes) (len : Nat)
+    (body : QuicSpec.Bytes)
+    (hlong : QuicSpec.IsLong bs)
+    (hver : QuicSpec.Version.ofWire? (QuicSpec.longVersion bs) = some v)
+    (ht : QuicSpec.LongType.ofBits v ((QuicSpec.byte0 bs / 16) % 4) ≠ .retry)
+    (hpre : QuicSpec.LongPrefix bs v.wire dcid scid after)
+    (htok : if QuicSpec.LongType.ofBits v ((QuicSpec.byte0 bs / 16) % 4) = .initial then
+        ∃ tl tlen token, QuicSpec.VarintEnc tlen tl ∧ token.length = tlen ∧
+          after = tl ++ token ++ hdrRest
+      else after = hdrRest)
+    (hhdr : hdrRest = lenEnc ++ body)
+    (henc : QuicSpec.VarintEnc len lenEnc)
+    (hle : len ≤ body.length)
+    (hpkt : pkt = bs.take (bs.length - body.length + len))
+    (hrest : rest = body.drop len) :
+    QuicSpec.FirstPacket bs pkt rest := by
+  right; right
+  exists v, dcid, scid, after, hdrRest, lenEnc, len, body
 
 /-! ## The spec's header fields of laid-out packets -/
 
@@ -72,8 +258,8 @@ theorem wire_lt (v : QuicSpec.Version) : v.wire < 2 ^ 32 := by cases v <;> decid
 theorem longPrefix_app {bs : QuicSpec.Bytes} {ver : Nat} {dcid scid rest : QuicSpec.Bytes}
     (h : QuicSpec.LongPrefix bs ver dcid scid rest) (more : QuicSpec.Bytes) :
     QuicSpec.LongPrefix (bs ++ more) ver dcid scid (rest ++ more) := by
-  obtain ⟨b0, rfl, h1, h2, h3⟩ := h
-  exact ⟨b0, by simp [List.append_assoc], h1, h2, h3⟩
+  obtain ⟨b0, hp⟩ := unpack_longPrefix h
+  exact mk_longPrefix b0 (by rw [hp.hbs]; simp [List.append_assoc]) hp.hd hp.hs hp.hv
 
 /-- The first octet of a long header packet with a packet number. -/
 theorem pn_byte0 (v : QuicSpec.Version) (t : QuicSpec.LongType) (r pnLen : Nat) (hr : r < 4)
@@ -104,8 +290,9 @@ theorem first_of_long {v : QuicSpec.Version} {t : QuicSpec.LongType} {r : Nat}
     (more : QuicSpec.Bytes) :
     QuicSpec.FirstPacket (img ++ more) img more ∧ QuicSpec.IsLong (img ++ more) ∧
       ∃ rest, QuicSpec.LongPrefix (img ++ more) v.wire dcid scid rest := by
-  obtain ⟨hr, hp1, hp4, hpn, hd, hs, hpl, lenEnc, henc, hoff, himg⟩ := h
-  have hb0 := pn_byte0 v t r pnLen hr hp1 hp4
+  obtain ⟨lenEnc, lp⟩ := unpack_longPn h
+  have himg := lp.himg
+  have hb0 := pn_byte0 v t r pnLen lp.hr lp.hp1 lp.hp4
   have hbl := bits_lt v t
   generalize hB0 : UInt8.ofNat (0xC0 + 16 * t.bits v + 4 * r + (pnLen - 1)) = b0 at himg hb0
   have hbs : img ++ more = [b0] ++ QuicSpec.beBytes 4 v.wire ++ ([UInt8.ofNat dcid.length] ++ dcid ++
@@ -116,14 +303,15 @@ theorem first_of_long {v : QuicSpec.Version} {t : QuicSpec.LongType} {r : Nat}
     rw [hbs, longVersion_app _ _ (wire_lt v)]
   have hpre : QuicSpec.LongPrefix (img ++ more) v.wire dcid scid
       (ts ++ (lenEnc ++ (QuicSpec.beBytes pnLen pn ++ payload ++ more))) :=
-    ⟨b0, by rw [hbs]; simp [List.append_assoc], by omega, by omega, wire_lt v⟩
+    mk_longPrefix b0 (by rw [hbs]; simp [List.append_assoc])
+      (by have := lp.hd; omega) (by have := lp.hs; omega) (wire_lt v)
   have hbyte : QuicSpec.byte0 (img ++ more) = 0xC0 + 16 * t.bits v + 4 * r + (pnLen - 1) := by
     rw [hbs, List.append_assoc, byte0_app, hb0]
   have hlong : QuicSpec.IsLong (img ++ more) := by
+    have := lp.hr; have := lp.hp1; have := lp.hp4; have := bits_lt v t
     unfold QuicSpec.IsLong; rw [hbyte]; omega
-  have hbits : QuicSpec.byte0 (img ++ more) / 16 % 4 = t.bits v := by rw [hbyte]; omega
-  refine ⟨Or.inr (Or.inr ?_), hlong, _, hpre⟩
-  rw [hlv, hbits, ofWire_wire]
+  have hbits : QuicSpec.byte0 (img ++ more) / 16 % 4 = t.bits v := by
+    have := lp.hr; have := lp.hp1; have := lp.hp4; rw [hbyte]; omega
   have hsplit := take_drop_split ([b0] ++ QuicSpec.beBytes 4 v.wire ++ [UInt8.ofNat dcid.length] ++
       dcid ++ [UInt8.ofNat scid.length] ++ scid ++ ts ++ lenEnc) (QuicSpec.beBytes pnLen pn ++ payload)
     more (pnLen + payload.length) (by simp [beBytes_len])
@@ -131,20 +319,23 @@ theorem first_of_long {v : QuicSpec.Version} {t : QuicSpec.LongType} {r : Nat}
       dcid ++ [UInt8.ofNat scid.length] ++ scid ++ ts ++ lenEnc ++
       (QuicSpec.beBytes pnLen pn ++ payload) := by
     rw [himg]; simp [List.append_assoc]
-  refine ⟨v, dcid, scid, ts ++ (lenEnc ++ (QuicSpec.beBytes pnLen pn ++ payload ++ more)),
-    lenEnc ++ (QuicSpec.beBytes pnLen pn ++ payload ++ more), lenEnc, pnLen + payload.length,
-    QuicSpec.beBytes pnLen pn ++ payload ++ more, hlong, rfl, by rw [ofBits_bits]; exact ht, hpre,
-    ?_, rfl, henc, ?_, ?_, ?_⟩
-  · rw [ofBits_bits]
+  refine ⟨?_, hlong, _, hpre⟩
+  refine mk_firstPacket_long v dcid scid
+    (ts ++ (lenEnc ++ (QuicSpec.beBytes pnLen pn ++ payload ++ more)))
+    (lenEnc ++ (QuicSpec.beBytes pnLen pn ++ payload ++ more))
+    lenEnc (pnLen + payload.length) (QuicSpec.beBytes pnLen pn ++ payload ++ more)
+    hlong (by rw [hlv, ofWire_wire]) (by rw [hbits, ofBits_bits]; exact ht) hpre
+    ?_ rfl lp.henc (by simp [beBytes_len]) ?_ ?_
+  · rw [hbits, ofBits_bits]
     split
     · rename_i hi
       simp only [hi, ↓reduceIte] at hts
-      obtain ⟨tl, tlen, token, h1, h2, h3⟩ := hts
-      exact ⟨tl, tlen, token, h1, h2, by rw [h3]⟩
+      obtain ⟨tl, tlen, token, hrest⟩ := hts
+      exists tl, tlen, token
+      exact ⟨hrest.1, hrest.2.1, by rw [hrest.2.2]⟩
     · rename_i hi
       simp only [hi, ↓reduceIte] at hts
       rw [hts]; rfl
-  · simp [beBytes_len]
   · rw [himg']
     have := hsplit.1
     simp only [List.append_assoc] at this ⊢
@@ -155,13 +346,15 @@ theorem first_of_long {v : QuicSpec.Version} {t : QuicSpec.LongType} {r : Nat}
 
 theorem longVersion_of_prefix {bs : QuicSpec.Bytes} {ver : Nat} {d s r : QuicSpec.Bytes}
     (h : QuicSpec.LongPrefix bs ver d s r) : QuicSpec.longVersion bs = ver := by
-  obtain ⟨b0, rfl, -, -, hv⟩ := h
+  obtain ⟨b0, hp⟩ := unpack_longPrefix h
+  rw [hp.hbs]
   simp only [List.append_assoc]
-  rw [← List.append_assoc [b0], longVersion_app _ _ hv]
+  rw [← List.append_assoc [b0], longVersion_app _ _ hp.hv]
 
 theorem byte0_of_prefix {bs : QuicSpec.Bytes} {ver : Nat} {d s r : QuicSpec.Bytes}
     (h : QuicSpec.LongPrefix bs ver d s r) : ∃ b0 rest, bs = b0 :: rest ∧ QuicSpec.byte0 bs = b0.toNat := by
-  obtain ⟨b0, rfl, -, -, -⟩ := h
+  obtain ⟨b0, hp⟩ := unpack_longPrefix h
+  rw [hp.hbs]
   refine ⟨b0, QuicSpec.beBytes 4 ver ++ [UInt8.ofNat d.length] ++ d ++ [UInt8.ofNat s.length] ++ s ++ r,
     by simp [List.append_assoc], ?_⟩
   simp only [List.append_assoc]
@@ -201,70 +394,87 @@ theorem packet_split_rfc (bytes : Slice U8) (cidLen : Usize) :
     | Short spin kp dcid number payload =>
       dsimp only
       obtain ⟨ht, hd⟩ := whole trivial
-      obtain ⟨pnOff, hr, hp1, hp4, hpn, hdl, hd20, hpl, hoff, himg⟩ := hm
+      obtain ⟨pnOff, himg_raw⟩ := hm
+      have sp := unpack_shortImg himg_raw
+      have himg := sp.himg
       rw [ht] at himg
       have hb0 : QuicSpec.byte0 (octs bytes.val) = 0x40 + 0x20 * spin.toNat + 8 * 0 +
           4 * kp.toNat + (number.len.val - 1) := by
         rw [himg, List.append_assoc, List.append_assoc, byte0_app, ofNat_toNat]
+        have := sp.hp1; have := sp.hp4
         cases spin <;> cases kp <;> (simp; try omega)
       have hnl : ¬ QuicSpec.IsLong (octs bytes.val) := by
-        unfold QuicSpec.IsLong; rw [hb0]; cases spin <;> cases kp <;> (simp; try omega)
+        unfold QuicSpec.IsLong; rw [hb0]; have := sp.hp1; have := sp.hp4
+        cases spin <;> cases kp <;> (simp; try omega)
       refine ⟨Or.inl ⟨hnl, by rw [ht], by rw [hd]; rfl⟩, Or.inr ⟨hnl, ?_, ?_⟩⟩
-      · rw [himg]; simp only [List.length_append, List.length_singleton, beBytes_len]; omega
+      · rw [himg]; simp only [List.length_append, List.length_singleton, beBytes_len]
+        have := sp.hdl; omega
       · rw [himg, List.append_assoc, List.append_assoc, List.singleton_append, List.drop_succ_cons,
-          List.drop_zero, ← hdl, List.take_left' rfl]
+          List.drop_zero, ← sp.hdl, List.take_left' rfl]
         rfl
     | VersionNegotiation unused h versions =>
       dsimp only
       obtain ⟨ht, hd⟩ := whole trivial
-      obtain ⟨hv0, vs, -, hu, hd255, hs255, -, -, himg⟩ := hm
+      obtain ⟨hv0, vs, -, himg_raw⟩ := hm
+      have vp := unpack_vnImg himg_raw
+      have himg := vp.himg
       rw [ht] at himg
       have hb0 : QuicSpec.byte0 (octs bytes.val) = 0x80 + unused.val := by
-        rw [himg]; simp only [List.append_assoc]; rw [byte0_app, ofNat_toNat _ (by omega)]
-      have hlong : QuicSpec.IsLong (octs bytes.val) := by unfold QuicSpec.IsLong; rw [hb0]; omega
+        rw [himg]; simp only [List.append_assoc]; rw [byte0_app, ofNat_toNat _ (by have := vp.hu; omega)]
+      have hlong : QuicSpec.IsLong (octs bytes.val) := by
+        have := vp.hu; unfold QuicSpec.IsLong; rw [hb0]; omega
       have hpre : QuicSpec.LongPrefix (octs bytes.val) 0 (span bytes h.dcid) (span bytes h.scid)
           (vs.flatMap (QuicSpec.beBytes 4)) :=
-        ⟨UInt8.ofNat (0x80 + unused.val), by rw [himg]; rfl, hd255, hs255, by decide⟩
+        mk_longPrefix (UInt8.ofNat (0x80 + unused.val)) (by rw [himg]; rfl) vp.hd255 vp.hs255 (by decide)
       have hlv := longVersion_of_prefix hpre
-      refine ⟨Or.inr (Or.inl ⟨hlong, Or.inl (by rw [hlv]; rfl), by rw [ht], by rw [hd]; rfl⟩),
-        Or.inl ⟨hlong, _, _, by rw [hlv]; exact hpre⟩⟩
+      refine ⟨?_, Or.inl ⟨hlong, _, _, by rw [hlv]; exact hpre⟩⟩
+      right; left
+      exact ⟨hlong, Or.inl (by rw [hlv]; rfl), by rw [ht], by rw [hd]; rfl⟩
     | OtherVersion bits h data =>
       dsimp only
       obtain ⟨ht, hd⟩ := whole trivial
-      obtain ⟨hv0, hk, hb, hb0, hp⟩ := hm
+      have hb0 := hm.byte0_eq
+      have hp := hm.prefix_ok
       rw [ht] at hb0 hp
-      have hlong : QuicSpec.IsLong (octs bytes.val) := by unfold QuicSpec.IsLong; rw [hb0]; omega
+      have hlong : QuicSpec.IsLong (octs bytes.val) := by
+        have := hm.bits_lt; unfold QuicSpec.IsLong; rw [hb0]; omega
       have hlv := longVersion_of_prefix hp
-      refine ⟨Or.inr (Or.inl ⟨hlong, Or.inl ?_, by rw [ht], by rw [hd]; rfl⟩),
-        Or.inl ⟨hlong, _, _, by rw [hlv]; exact hp⟩⟩
+      refine ⟨?_, Or.inl ⟨hlong, _, _, by rw [hlv]; exact hp⟩⟩
+      right; left
+      refine ⟨hlong, Or.inl ?_, by rw [ht], by rw [hd]; rfl⟩
       rw [hlv]
-      exact ofWire_none _ (fun e => hk (Or.inl e)) (fun e => hk (Or.inr e))
+      exact ofWire_none _ (fun e => hm.not_known (Or.inl e)) (fun e => hm.not_known (Or.inr e))
     | Retry unused h token tag =>
       dsimp only
       obtain ⟨ht, hd⟩ := whole trivial
-      obtain ⟨v, hvw, hu, hd20, hs20, -, -, himg⟩ := hm
+      obtain ⟨v, hvw, himg_raw⟩ := hm
+      have rp := unpack_retryImg himg_raw
+      have himg := rp.himg
       rw [ht] at himg
       unfold QuicSpec.retryWithoutTag at himg
       have hbl := bits_lt v .retry
       have hb0 : QuicSpec.byte0 (octs bytes.val) = 0xC0 + 16 * QuicSpec.LongType.bits v .retry +
           unused.val := by
-        rw [himg]; simp only [List.append_assoc]; rw [byte0_app, ofNat_toNat _ (by omega)]
-      have hlong : QuicSpec.IsLong (octs bytes.val) := by unfold QuicSpec.IsLong; rw [hb0]; omega
+        rw [himg]; simp only [List.append_assoc]; rw [byte0_app, ofNat_toNat _ (by have := rp.hu; omega)]
+      have hlong : QuicSpec.IsLong (octs bytes.val) := by
+        have := rp.hu; unfold QuicSpec.IsLong; rw [hb0]; omega
       have hpre : QuicSpec.LongPrefix (octs bytes.val) v.wire (span bytes h.dcid)
           (span bytes h.scid) (span bytes token ++ span bytes tag) :=
-        ⟨UInt8.ofNat (0xC0 + 16 * QuicSpec.LongType.bits v .retry + unused.val),
-          by rw [himg]; simp only [List.append_assoc]; rfl,
-          le_trans hd20 (by norm_num), le_trans hs20 (by norm_num), wire_lt v⟩
+        mk_longPrefix (UInt8.ofNat (0xC0 + 16 * QuicSpec.LongType.bits v .retry + unused.val))
+          (by rw [himg]; simp only [List.append_assoc]; rfl)
+          (le_trans rp.hd20 (by norm_num)) (le_trans rp.hs20 (by norm_num)) (wire_lt v)
       have hlv := longVersion_of_prefix hpre
       have hbits : QuicSpec.byte0 (octs bytes.val) / 16 % 4 = QuicSpec.LongType.bits v .retry := by
-        rw [hb0]; omega
-      refine ⟨Or.inr (Or.inl ⟨hlong, Or.inr ⟨v, by rw [hlv, ofWire_wire], by rw [hbits,
-        ofBits_bits]⟩, by rw [ht], by rw [hd]; rfl⟩), Or.inl ⟨hlong, _, _, by rw [hlv]; exact hpre⟩⟩
+        have := rp.hu; rw [hb0]; omega
+      refine ⟨?_, Or.inl ⟨hlong, _, _, by rw [hlv]; exact hpre⟩⟩
+      right; left
+      exact ⟨hlong, Or.inr ⟨v, by rw [hlv, ofWire_wire], by rw [hbits, ofBits_bits]⟩,
+        by rw [ht], by rw [hd]; rfl⟩
     | Initial h token l number payload =>
       dsimp only
-      obtain ⟨v, hvw, pnOff, tl, htl, hlp⟩ := hm
-      obtain ⟨hf, hlong, rest, hpre⟩ := first_of_long hlp (by decide)
-        (by simp only [↓reduceIte]; exact ⟨tl, _, _, htl, rfl, rfl⟩) (octs (bytes.val.drop n.val))
+      obtain ⟨im⟩ := unpack_initialImg hm
+      obtain ⟨hf, hlong, rest, hpre⟩ := first_of_long im.longImg (by decide)
+        (mk_initialToken im.tlEnc) (octs (bytes.val.drop n.val))
       rw [← hsplit] at hf hlong hpre
       have hlv := longVersion_of_prefix hpre
       exact ⟨hf, Or.inl ⟨hlong, _, _, by rw [hlv]; exact hpre⟩⟩
@@ -305,14 +515,14 @@ theorem vn_decode_rfc (bytes : Slice U8) (cidLen : Usize) :
       have ht : bytes.val.take n.val = bytes.val := List.take_of_length_le (by rw [hunb trivial])
       obtain ⟨hv0, vs, hvl, himg⟩ := hm
       rw [ht] at himg
-      obtain ⟨hu, hd255, hs255, hvlt, -, heq⟩ := himg
+      have vp := unpack_vnImg himg
       have hb0 : QuicSpec.byte0 (octs bytes.val) = 0x80 + unused.val := by
-        rw [heq]; simp only [List.append_assoc]; rw [byte0_app, ofNat_toNat _ (by omega)]
+        rw [vp.himg]; simp only [List.append_assoc]; rw [byte0_app, ofNat_toNat _ (by have := vp.hu; omega)]
       have hpre : QuicSpec.LongPrefix (octs bytes.val) 0 (span bytes h.dcid) (span bytes h.scid)
           (vs.flatMap (QuicSpec.beBytes 4)) :=
-        ⟨UInt8.ofNat (0x80 + unused.val), by rw [heq]; rfl, hd255, hs255, by decide⟩
-      refine ⟨vs, hvl, by unfold QuicSpec.IsLong; rw [hb0]; omega, longVersion_of_prefix hpre, ?_⟩
-      exact ⟨hu, hd255, hs255, hvlt, rfl, heq⟩
+        mk_longPrefix (UInt8.ofNat (0x80 + unused.val)) (by rw [vp.himg]; rfl) vp.hd255 vp.hs255 (by decide)
+      refine ⟨vs, hvl, ?_⟩
+      exact ⟨by have := vp.hu; unfold QuicSpec.IsLong; rw [hb0]; omega, longVersion_of_prefix hpre, himg⟩
     | _ => trivial
   · trivial
 

@@ -47,18 +47,25 @@ structure Body (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8) 
   setlim : H.kind.value.val = 4 → H.length.value.val ≤ 2048
   phase : Phase s H.kind.value.val hdr pl
 
+/-- A completed payload step after the last octet `c`. -/
+structure BodyFinished (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8) (c : U8) where
+  last_eq : pl.length + 1 = H.length.value.val
+  at_done : s.at = .Done
+  frame : http3.Frame
+  out_eq : s.out = some (.Ok (.Last frame))
+  used_eq : s.used.val = hdr.length + H.length.value.val
+  spans_within : H.kind.value.val ≠ 984832 → H.kind.value.val ≠ 984833 →
+    SpansWithin frame (hdr.length + H.length.value.val)
+  accepted : Accepted (hdr ++ (pl ++ [c])) H.kind.value.val (octs (pl ++ [c])) frame
+  pri_ok : PriOk (hdr ++ (pl ++ [c])) H.kind.value.val (octs (pl ++ [c])) frame
+
 /-- After one more octet `c` of the payload. -/
-def BodyNext (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8) (c : U8) : Prop :=
-  (pl.length + 1 < H.length.value.val ∧ Body s H hdr (pl ++ [c])) ∨
-  (s.at = .Done ∧ (∃ e, s.out = some (.Err e)) ∧
-    ∀ more : List U8, (pl ++ [c] ++ more).length = H.length.value.val →
-      Refused H.kind.value.val (octs (pl ++ [c] ++ more))) ∨
-  (pl.length + 1 = H.length.value.val ∧ s.at = .Done ∧ ∃ f, s.out = some (.Ok (.Last f)) ∧
-    s.used.val = hdr.length + H.length.value.val ∧
-    (H.kind.value.val ≠ 984832 → H.kind.value.val ≠ 984833 →
-      SpansWithin f (hdr.length + H.length.value.val)) ∧
-    Accepted (hdr ++ (pl ++ [c])) H.kind.value.val (octs (pl ++ [c])) f ∧
-    PriOk (hdr ++ (pl ++ [c])) H.kind.value.val (octs (pl ++ [c])) f)
+inductive BodyNext (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8) (c : U8) : Prop where
+  | cont (hlt : pl.length + 1 < H.length.value.val) (body : Body s H hdr (pl ++ [c]))
+  | err (at_done : s.at = .Done) (out_err : ∃ e, s.out = some (.Err e))
+      (refused : ∀ more : List U8, (pl ++ [c] ++ more).length = H.length.value.val →
+        Refused H.kind.value.val (octs (pl ++ [c] ++ more)))
+  | done (fin : BodyFinished s H hdr pl c)
 
 theorem phase_at (s : http3.ReadFrame) (t : Nat) (hdr pl : List U8) (h : Phase s t hdr pl) :
     s.at ≠ .Header ∧ s.at ≠ .Done := by
@@ -70,41 +77,6 @@ theorem u64_pred (x : U64) (h : 0 < x.val) :
   split at hc
   · rename_i y hy; exact ⟨y, hy, by rw [hc.2.1]; rfl⟩
   · have : (1#u64).val = 1 := rfl; omega
-
-/-- One payload octet: `payload_byte`, then `finish_byte` unless refused,
-then `settle`. -/
-theorem byte_body (s : http3.ReadFrame) (c : U8) (u : Usize)
-    (hu : Usize.checked_add s.used 1#usize = some u) (l : U64)
-    (hl : U64.checked_sub s.left 1#u64 = some l) (ha : s.at ≠ .Header) (hd : s.at ≠ .Done)
-    (ho : s.out = none) (r : core.result.Result Unit http3.Error) (s1 : http3.ReadFrame)
-    (hp : http3.ReadFrame.payload_byte { s with used := u, left := l } c = ok (r, s1)) :
-    frByte s c = (match r with
-      | .Ok () => do
-        let (o, s2) ← http3.ReadFrame.finish_byte s1
-        http3.ReadFrame.settle s2 o
-      | .Err e => http3.ReadFrame.settle s1 (.Err e)) := by
-  have hha : decide (s.at = .Header) = false := by simp [ha]
-  simp only [frByte, http3.ReadFrame.Insts.Fictionet_codecParseBytewise.byte, full_open s hd ho,
-    Bool.false_eq_true, ↓reduceIte, bind_ok, http3.ReadFrame.advance_byte, lift, hu,
-    core.option.Option.ok_or, Library.result_branch_ok, at_eq, hha, hl, hp, uncurry_apply_pair]
-  cases r with
-  | Ok u => cases u; simp only [Library.result_branch_ok, bind_ok]
-  | Err e => simp only [Library.result_branch_err, bind_ok, Library.result_residual_same, uncurry_apply_pair]
-
-theorem finish_byte_more (s : http3.ReadFrame) (h : s.left.val ≠ 0) :
-    http3.ReadFrame.finish_byte s = ok (.Ok none, s) := by
-  have : ¬ s.left = 0#u64 := fun e => h (by rw [e]; rfl)
-  simp [http3.ReadFrame.finish_byte, this]
-
-theorem finish_byte_last (s : http3.ReadFrame) (h : s.left.val = 0) :
-    http3.ReadFrame.finish_byte s = (do
-      let (r, s1) ← http3.ReadFrame.finish s
-      match r with
-      | .Ok v => ok (.Ok (some v), s1)
-      | .Err e => ok (.Err e, s1)) := by
-  have : s.left = 0#u64 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-  simp only [http3.ReadFrame.finish_byte, this, ↓reduceIte]
-  rfl
 
 theorem seg_payload (hdr P : List U8) (sp : fictionet_codec.parse.Span) (h1 : sp.start.val = hdr.length)
     (h2 : sp.end.val = hdr.length + P.length) : seg (hdr ++ P) sp = octs P := by
@@ -205,35 +177,70 @@ theorem step_bytes (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List 
       simp only [hb.header]; exact hcls
     rw [finish_spanned _ hcls'] at hbyte
     simp only [bind_ok, uncurry_apply_pair, settle_some] at hbyte
-    refine ⟨_, hbyte, Or.inr (Or.inr ⟨hlast, rfl, _, rfl, by simp [huv, hb.used]; omega, ?_, ?_,
-      priOk_of_ne _ _ _ _ hnp.1 hnp.2⟩)⟩
-    · intro _ _
-      simp only [SpansWithin, hb.header, spanned]
-      split_ifs <;> simp [huv, hb.used] <;> omega
-    · intro _ _
-      have hseg : seg (hdr ++ (pl ++ [c])) ⟨s.start, u⟩ = octs (pl ++ [c]) :=
-        seg_payload _ _ _ hstart (by simp [huv, hb.used]; omega)
-      rcases hcls with h0 | h1 | hu'
-      · rw [h0, check_data]
-        refine ⟨rfl, rfl, by simp [hb.header, h0], by simp [hb.header, ← hlast], _, rfl, ?_⟩
-        simp only [Means, hb.header, spanned, h0, ↓reduceIte]
-        exact hseg.symm
-      · rw [h1, check_headers]
-        refine ⟨rfl, rfl, by simp [hb.header, h1], by simp [hb.header, ← hlast], _, rfl, ?_⟩
-        simp only [Means, hb.header, spanned, h1, ↓reduceIte]
-        exact hseg.symm
-      · rw [check_unknown _ _ hu']
-        have h0 : H.kind.value.val ≠ 0 := by have := hu'.1; omega
-        have h1 : H.kind.value.val ≠ 1 := by have := hu'.1; omega
-        refine ⟨rfl, rfl, by simp [hb.header], by simp [hb.header, ← hlast], _, rfl, ?_⟩
-        simp only [Means, hb.header, spanned, h0, h1, ↓reduceIte]
-        exact hseg.symm
+    refine ⟨_, hbyte, .done {
+      last_eq := hlast
+      at_done := rfl
+      frame := _
+      out_eq := rfl
+      used_eq := by simp [huv, hb.used]; omega
+      spans_within := fun _ _ => by
+        simp only [SpansWithin, hb.header, spanned]
+        split_ifs <;> simp [huv, hb.used] <;> omega
+      accepted := fun _ _ => ?_
+      pri_ok := priOk_of_ne _ _ _ _ hnp.1 hnp.2
+    }⟩
+    have hseg : seg (hdr ++ (pl ++ [c]))
+        { fictionet_codec.parse.Span.EMPTY with start := s.start, «end» := u } =
+        octs (pl ++ [c]) :=
+      seg_payload _ _ _ hstart (by simp [huv, hb.used]; omega)
+    rcases hcls with h0 | h1 | hu'
+    · rw [h0]
+      exact ⟨{
+        must_nil := by rw [check_data]
+        may_nil := by rw [check_data]
+        kind_eq := by simp [hb.header, h0]
+        len_eq := by simp [hb.header, ← hlast]
+        spec_frame := .data (octs (pl ++ [c]))
+        frame_eq := by rw [check_data]
+        means := by simp only [Means, hb.header, spanned, h0, ↓reduceIte]; exact hseg.symm
+      }⟩
+    · rw [h1]
+      exact ⟨{
+        must_nil := by rw [check_headers]
+        may_nil := by rw [check_headers]
+        kind_eq := by simp [hb.header, h1]
+        len_eq := by simp [hb.header, ← hlast]
+        spec_frame := .headers (octs (pl ++ [c]))
+        frame_eq := by rw [check_headers]
+        means := by simp only [Means, hb.header, spanned, h1, ↓reduceIte]; exact hseg.symm
+      }⟩
+    · have hchk := check_unknown H.kind.value.val (octs (pl ++ [c])) hu'
+      have h0 : H.kind.value.val ≠ 0 := by have := hu'.1; omega
+      have h1 : H.kind.value.val ≠ 1 := by have := hu'.1; omega
+      exact ⟨{
+        must_nil := by rw [hchk]
+        may_nil := by rw [hchk]
+        kind_eq := by simp [hb.header]
+        len_eq := by simp [hb.header, ← hlast]
+        spec_frame := .unknown H.kind.value.val (octs (pl ++ [c]))
+        frame_eq := by rw [hchk]
+        means := by simp only [Means, hb.header, spanned, h0, h1, ↓reduceIte]; exact hseg.symm
+      }⟩
   · have hl0 : l.val ≠ 0 := by have := hb.left; have := hb.short; omega
     rw [finish_byte_more _ (by simp [hl0])] at hbyte
     simp only [bind_ok, uncurry_apply_pair, settle_none] at hbyte
-    refine ⟨_, hbyte, Or.inl ⟨by omega, ⟨hb.header, by simp [huv, hb.used]; omega, hb.body,
-      by simp [hlv]; have := hb.left; omega, by simp; omega, hb.out, hb.notres, hb.lenok, hb.setlim,
-      .bytes hat ht h4 hstart⟩⟩⟩
+    refine ⟨_, hbyte, .cont (by omega) {
+      header := hb.header
+      used := by simp [huv, hb.used]; omega
+      body := hb.body
+      left := by simp [hlv]; have := hb.left; omega
+      short := by simp; omega
+      out := hb.out
+      notres := hb.notres
+      lenok := hb.lenok
+      setlim := hb.setlim
+      phase := .bytes hat ht h4 hstart
+    }⟩
 
 /-- Refusal claims nothing of `PRIORITY_UPDATE` (RFC 9218). -/
 theorem refused_priority (t : Nat) (P : Http3Spec.Bytes) (h : t = 984832 ∨ t = 984833) :
@@ -268,26 +275,56 @@ theorem step_after (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List 
     by_cases hlast : pl.length + 1 = H.length.value.val
     · have hl0 : l.val = 0 := by omega
       rw [finish_byte_last _ (by simp [hl0])] at hbyte
-      rw [finish_push _ (by simp [hb.header, h5])] at hbyte
+      obtain ⟨pf⟩ := finish_push { s with used := u, left := l } (by simp [hb.header, h5])
+      rw [pf.fin_eq] at hbyte
       simp only [bind_ok, uncurry_apply_pair, settle_some] at hbyte
-      refine ⟨_, hbyte, Or.inr (Or.inr ⟨hlast, rfl, _, rfl, by simp [huv]; omega,
-        fun _ _ => by simp [SpansWithin, huv]; omega, fun _ _ => ?_,
-        priOk_of_ne _ _ _ _ (by rw [h5]; decide) (by rw [h5]; decide)⟩)⟩
+      refine ⟨_, hbyte, .done {
+        last_eq := hlast
+        at_done := rfl
+        frame := pf.frame
+        out_eq := rfl
+        used_eq := by simp [huv]; omega
+        spans_within := fun _ _ => by
+          simp only [SpansWithin, pf.payload_eq, pf.end_eq]
+          simp [huv]; omega
+        accepted := fun _ _ => ?_
+        pri_ok := priOk_of_ne _ _ _ _ (by rw [h5]; decide) (by rw [h5]; decide)
+      }⟩
       have hd2 := Wire.Varint.decode_append hdec (octs (rest ++ [c]))
       rw [List.nil_append, ← octs_append, ← List.append_assoc, ← hpl] at hd2
-      rw [h5, check_push _ _ _ hd2]
-      refine ⟨rfl, rfl, by simp [hb.header, h5], by simp [hb.header, ← hlast], _, rfl, ?_⟩
-      refine ⟨rfl, ?_⟩
-      have := seg_payload (hdr ++ a) (rest ++ [c]) ⟨s.start, u⟩ (by simp [hstart])
-        (by simp [huv, hpl] at *; omega)
-      rw [show hdr ++ (pl ++ [c]) = hdr ++ a ++ (rest ++ [c]) by simp [hpl]]
-      exact this.symm
+      rw [h5]
+      have hchk := check_push _ _ _ hd2
+      exact ⟨{
+        must_nil := by rw [hchk]
+        may_nil := by rw [hchk]
+        kind_eq := by rw [pf.header_eq]; simp [hb.header, h5]
+        len_eq := by rw [pf.header_eq]; simp [hb.header, ← hlast]
+        spec_frame := .pushPromise s.id.value.val (octs (rest ++ [c]))
+        frame_eq := by rw [hchk]
+        means := by
+          simp only [Means, pf.payload_eq, pf.id_eq]
+          refine ⟨trivial, ?_⟩
+          have := seg_payload (hdr ++ a) (rest ++ [c]) pf.pp.field_section
+            (by rw [pf.start_eq]; simp [hstart])
+            (by rw [pf.end_eq]; simp [huv, hpl] at *; omega)
+          rw [show hdr ++ (pl ++ [c]) = hdr ++ a ++ (rest ++ [c]) by simp [hpl]]
+          exact this.symm
+      }⟩
     · have hl0 : l.val ≠ 0 := by omega
       rw [finish_byte_more _ (by simp [hl0])] at hbyte
       simp only [bind_ok, uncurry_apply_pair, settle_none] at hbyte
-      refine ⟨_, hbyte, Or.inl ⟨by omega, ⟨hb.header, by simp [huv]; omega, hb.body,
-        by simp [hlv]; omega, by simp; omega, hb.out, hb.notres, hb.lenok, hb.setlim,
-        .after (by simp [hat]) (Or.inl h5) a (rest ++ [c]) (by simp [hpl]) hdec hstart⟩⟩⟩
+      refine ⟨_, hbyte, .cont (by omega) {
+        header := hb.header
+        used := by simp [huv]; omega
+        body := hb.body
+        left := by simp [hlv]; omega
+        short := by simp; omega
+        out := hb.out
+        notres := hb.notres
+        lenok := hb.lenok
+        setlim := hb.setlim
+        phase := .after (by simp [hat]) (Or.inl h5) a (rest ++ [c]) (by simp [hpl]) hdec hstart
+      }⟩
   · obtain ⟨r, hp⟩ := pb_bytes_priority { s with used := u, left := l } c (by simp [hat])
     have hbyte := byte_body s c u hu l hl (by simp [hat]) (by simp [hat]) hb.out _ _ hp
     have hpri' : ({ s with used := u, left := l } : http3.ReadFrame).header.kind.value.val = 984832 ∨
@@ -296,7 +333,7 @@ theorem step_after (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List 
     cases r with
     | Err e =>
       simp only [settle_err] at hbyte
-      exact ⟨_, hbyte, Or.inr (Or.inl ⟨rfl, ⟨e, rfl⟩, fun _ _ => refused_priority _ _ hpri⟩)⟩
+      exact ⟨_, hbyte, .err rfl ⟨e, rfl⟩ (fun _ _ => refused_priority _ _ hpri)⟩
     | Ok uu =>
       cases uu
       simp only at hbyte
@@ -308,31 +345,51 @@ theorem step_after (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List 
         cases r2 with
         | Ok f =>
           simp only [bind_ok, uncurry_apply_pair, settle_some] at hbyte
-          refine ⟨_, hbyte, Or.inr (Or.inr ⟨hlast, rfl, f, rfl, ?_,
-            fun h1 h2 => by rcases hpri with h | h <;> contradiction,
-            accepted_priority _ _ _ _ hpri, fun _ => ?_⟩)⟩
-          · simp only [hS2, huv]; omega
-          · obtain ⟨hfh, p, hpf, hpe, hpv⟩ := finish_priority_out _ hpri' f S2 hf
-            simp only [hb.header] at hfh
-            have hd2 := Wire.Varint.decode_append hdec (octs (rest ++ [c]))
-            rw [List.nil_append, ← octs_append, ← List.append_assoc, ← hpl] at hd2
-            have hsg := seg_payload (hdr ++ a) (rest ++ [c]) ⟨s.start, u⟩ (by simp [hstart])
-              (by simp [huv, hpl] at *; omega)
-            rw [show hdr ++ a ++ (rest ++ [c]) = hdr ++ (pl ++ [c]) by simp [hpl]] at hsg
-            refine ⟨by rw [hfh], by rw [hfh]; simp [← hlast], p, hpf, ?_, ?_⟩
-            · rw [hpv]; simp [huv, hb.used] <;> omega
-            · rw [hpe, hpv]
-              rw [hsg]
-              exact hd2
+          refine ⟨_, hbyte, .done {
+            last_eq := hlast
+            at_done := rfl
+            frame := f
+            out_eq := rfl
+            used_eq := by simp only [hS2, huv]; omega
+            spans_within := fun h1 h2 => by rcases hpri with h | h <;> contradiction
+            accepted := accepted_priority _ _ _ _ hpri
+            pri_ok := fun _ => ?_
+          }⟩
+          obtain ⟨po⟩ := finish_priority_out _ hpri' f S2 hf
+          have hfh := po.header_eq
+          simp only [hb.header] at hfh
+          have hd2 := Wire.Varint.decode_append hdec (octs (rest ++ [c]))
+          rw [List.nil_append, ← octs_append, ← List.append_assoc, ← hpl] at hd2
+          have hsg := seg_payload (hdr ++ a) (rest ++ [c]) po.update.value
+            (by rw [po.start_eq]; simp [hstart])
+            (by rw [po.end_eq]; simp [huv, hpl] at *; omega)
+          rw [show hdr ++ a ++ (rest ++ [c]) = hdr ++ (pl ++ [c]) by simp [hpl]] at hsg
+          exact ⟨{
+            kind_eq := by rw [hfh]
+            len_eq := by rw [hfh]; simp [← hlast]
+            update := po.update
+            payload_eq := po.payload_eq
+            end_le := by rw [po.end_eq]; simp [huv, hb.used]
+            decode_eq := by rw [po.element_eq, hsg]; exact hd2
+          }⟩
         | Err e =>
           simp only [bind_ok, uncurry_apply_pair, settle_err] at hbyte
-          exact ⟨_, hbyte, Or.inr (Or.inl ⟨rfl, ⟨e, rfl⟩, fun _ _ => refused_priority _ _ hpri⟩)⟩
+          exact ⟨_, hbyte, .err rfl ⟨e, rfl⟩ (fun _ _ => refused_priority _ _ hpri)⟩
       · have hl0 : l.val ≠ 0 := by omega
         rw [finish_byte_more _ (by simp [hl0])] at hbyte
         simp only [bind_ok, uncurry_apply_pair, settle_none] at hbyte
-        refine ⟨_, hbyte, Or.inl ⟨by omega, ⟨hb.header, by simp [huv]; omega, hb.body,
-          by simp [hlv]; omega, by simp; omega, hb.out, hb.notres, hb.lenok, hb.setlim,
-          .after (by simp [hat]) (Or.inr hpri) a (rest ++ [c]) (by simp [hpl]) hdec hstart⟩⟩⟩
+        refine ⟨_, hbyte, .cont (by omega) {
+          header := hb.header
+          used := by simp [huv]; omega
+          body := hb.body
+          left := by simp [hlv]; omega
+          short := by simp; omega
+          out := hb.out
+          notres := hb.notres
+          lenok := hb.lenok
+          setlim := hb.setlim
+          phase := .after (by simp [hat]) (Or.inr hpri) a (rest ++ [c]) (by simp [hpl]) hdec hstart
+        }⟩
 
 /-- A payload that ends inside its leading integer. -/
 theorem refused_cut_id (t : Nat) (ht : IdType t) (P : List U8)
@@ -340,8 +397,8 @@ theorem refused_cut_id (t : Nat) (ht : IdType t) (P : List U8)
   rcases ht with h | h | h | h | h | h
   · subst h; exact refused_one 3 _ (Or.inl rfl) (exactly_none_of_short P hP)
   · subst h; exact refused_push _ hP
-  · subst h; exact refused_one 7 _ (Or.inr (Or.inl rfl)) (exactly_none_of_short P hP)
-  · subst h; exact refused_one 13 _ (Or.inr (Or.inr rfl)) (exactly_none_of_short P hP)
+  · subst h; exact refused_one 7 _ (by simp [OneInt]) (exactly_none_of_short P hP)
+  · subst h; exact refused_one 13 _ (by simp [OneInt]) (exactly_none_of_short P hP)
   · exact refused_priority _ _ (Or.inl h)
   · exact refused_priority _ _ (Or.inr h)
 
@@ -368,7 +425,7 @@ theorem step_id (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8)
   have hSi : quic.varint.Integer.Insts.Fictionet_codecParseBytewise.byte
       ({ s with used := u, left := l } : http3.ReadFrame).integer c = ok i := hi
   have hSat : ({ s with used := u, left := l } : http3.ReadFrame).at = .Id := by simp [hat]
-  rcases hn with ⟨hon, hout⟩ | ⟨v, hout, hdec, hw⟩
+  rcases hn with ⟨hon, hout⟩ | ⟨idn⟩
   · have hp := pb_id_more _ c hSat i hSi hout
     by_cases hlast : pl.length + 1 = H.length.value.val
     · have hl0 : l.val = 0 := by omega
@@ -377,7 +434,7 @@ theorem step_id (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8)
         rw [hp]; simp [hl0]
       have hbyte := byte_body s c u hu l hl (by simp [hat]) (by simp [hat]) hb.out _ _ hp'
       simp only [settle_err] at hbyte
-      refine ⟨_, hbyte, Or.inr (Or.inl ⟨rfl, ⟨_, rfl⟩, fun more hm => ?_⟩)⟩
+      refine ⟨_, hbyte, .err rfl ⟨_, rfl⟩ (fun more hm => ?_)⟩
       have hm0 : more = [] := by
         apply List.eq_nil_of_length_eq_zero; simp at hm; omega
       subst hm0
@@ -390,10 +447,23 @@ theorem step_id (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8)
       have hbyte := byte_body s c u hu l hl (by simp [hat]) (by simp [hat]) hb.out _ _ hp'
       rw [finish_byte_more _ (by simp [hl0])] at hbyte
       simp only [bind_ok, uncurry_apply_pair, settle_none] at hbyte
-      refine ⟨_, hbyte, Or.inl ⟨by omega, ⟨hb.header, by simp [huv]; omega, hb.body,
-        by simp [hlv]; omega, by simp; omega, hb.out, hb.notres, hb.lenok, hb.setlim,
-        .id (by simp [hat]) ht hon hstart⟩⟩⟩
-  · rcases oneInt_cases _ ht with hone | h5 | hpri
+      refine ⟨_, hbyte, .cont (by omega) {
+        header := hb.header
+        used := by simp [huv]; omega
+        body := hb.body
+        left := by simp [hlv]; omega
+        short := by simp; omega
+        out := hb.out
+        notres := hb.notres
+        lenok := hb.lenok
+        setlim := hb.setlim
+        phase := .id (by simp [hat]) ht hon hstart
+      }⟩
+  · obtain ⟨idn⟩ := idn
+    let v := idn.varint
+    have hout := idn.out_eq
+    have hdec := idn.dec_eq
+    rcases oneInt_cases _ ht with hone | h5 | hpri
     · have hone' : OneInt ({ s with used := u, left := l } : http3.ReadFrame).header.kind.value.val := by
         simp only [hb.header]; exact hone
       have hp := pb_id_one _ c hSat i hSi v hout hone'
@@ -406,21 +476,36 @@ theorem step_id (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8)
         rw [finish_byte_last _ (by simp [hl0])] at hbyte
         rw [finish_one _ (by simp [hb.header]; exact hone)] at hbyte
         simp only [bind_ok, uncurry_apply_pair, settle_some] at hbyte
-        refine ⟨_, hbyte, Or.inr (Or.inr ⟨hlast, rfl, _, rfl, by simp [huv]; omega,
-          fun _ _ => by simp only [SpansWithin, oneInt, hb.header]; split_ifs <;> trivial,
-          fun _ _ => ?_, priOk_of_ne _ _ _ _ (by rcases hone with h | h | h <;> omega)
-            (by rcases hone with h | h | h <;> omega)⟩)⟩
-        rw [check_one _ _ hone _ (exactly_of_dec _ _ hdec)]
-        refine ⟨rfl, rfl, by simp [hb.header], by simp [hb.header, ← hlast], _, rfl, ?_⟩
-        simp only [Means, hb.header, oneInt, oneIntF]
-        rcases hone with h | h | h <;> simp [h]
+        refine ⟨_, hbyte, .done {
+          last_eq := hlast
+          at_done := rfl
+          frame := _
+          out_eq := rfl
+          used_eq := by simp [huv]; omega
+          spans_within := fun _ _ => by simp only [SpansWithin, oneInt, hb.header]; split_ifs <;> trivial
+          accepted := fun _ _ => ?_
+          pri_ok := priOk_of_ne _ _ _ _ (by rcases hone with h | h | h <;> omega)
+            (by rcases hone with h | h | h <;> omega)
+        }⟩
+        have hchk := check_one _ _ hone _ (exactly_of_dec _ _ hdec)
+        exact ⟨{
+          must_nil := by rw [hchk]
+          may_nil := by rw [hchk]
+          kind_eq := by simp [hb.header]
+          len_eq := by simp [hb.header, ← hlast]
+          spec_frame := oneIntF H.kind.value.val v.value.val
+          frame_eq := by rw [hchk]
+          means := by
+            simp only [Means, hb.header, oneInt, oneIntF]
+            rcases hone with h | h | h <;> simp [h]
+        }⟩
       · have hl0 : l.val ≠ 0 := by omega
         have hp' : http3.ReadFrame.payload_byte { s with used := u, left := l } c =
             ok (.Err .Length, { s with used := u, left := l, integer := { i with out := none }, id := v, start := u }) := by
           rw [hp]; simp [hl0]
         have hbyte := byte_body s c u hu l hl (by simp [hat]) (by simp [hat]) hb.out _ _ hp'
         simp only [settle_err] at hbyte
-        refine ⟨_, hbyte, Or.inr (Or.inl ⟨rfl, ⟨_, rfl⟩, fun more hm => ?_⟩)⟩
+        refine ⟨_, hbyte, .err rfl ⟨_, rfl⟩ (fun more hm => ?_)⟩
         have hm0 : more ≠ [] := by
           intro e; subst e; simp at hm; omega
         exact refused_one _ _ hone (exactly_none_of_more _ _ _ hdec hm0)
@@ -431,22 +516,51 @@ theorem step_id (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8)
       by_cases hlast : pl.length + 1 = H.length.value.val
       · have hl0 : l.val = 0 := by omega
         rw [finish_byte_last _ (by simp [hl0])] at hbyte
-        rw [finish_push _ (by simp [hb.header]; exact h5)] at hbyte
+        obtain ⟨pf⟩ := finish_push
+          { s with used := u, left := l, integer := { i with out := none }, id := v, «at» := .Bytes, start := u }
+          (by simp [hb.header]; exact h5)
+        rw [pf.fin_eq] at hbyte
         simp only [bind_ok, uncurry_apply_pair, settle_some] at hbyte
-        refine ⟨_, hbyte, Or.inr (Or.inr ⟨hlast, rfl, _, rfl, by simp [huv]; omega,
-          fun _ _ => by simp [SpansWithin, huv]; omega, fun _ _ => ?_,
-          priOk_of_ne _ _ _ _ (by rw [h5]; decide) (by rw [h5]; decide)⟩)⟩
+        refine ⟨_, hbyte, .done {
+          last_eq := hlast
+          at_done := rfl
+          frame := pf.frame
+          out_eq := rfl
+          used_eq := by simp [huv]; omega
+          spans_within := fun _ _ => by simp only [SpansWithin, pf.payload_eq, pf.end_eq]; simp [huv]; omega
+          accepted := fun _ _ => ?_
+          pri_ok := priOk_of_ne _ _ _ _ (by rw [h5]; decide) (by rw [h5]; decide)
+        }⟩
         have hd2 : Http3Spec.decodeVarint (octs (pl ++ [c])) = some (v.value.val, []) := hdec
-        rw [h5, check_push _ _ _ hd2]
-        refine ⟨rfl, rfl, by simp [hb.header, h5], by simp [hb.header, ← hlast], _, rfl, ?_⟩
-        refine ⟨rfl, ?_⟩
-        simp [seg]
+        rw [h5]
+        have hchk := check_push _ _ _ hd2
+        exact ⟨{
+          must_nil := by rw [hchk]
+          may_nil := by rw [hchk]
+          kind_eq := by rw [pf.header_eq]; simp [hb.header, h5]
+          len_eq := by rw [pf.header_eq]; simp [hb.header, ← hlast]
+          spec_frame := .pushPromise v.value.val []
+          frame_eq := by rw [hchk]
+          means := by
+            simp only [Means, pf.payload_eq, pf.id_eq]
+            refine ⟨trivial, ?_⟩
+            simp [seg, pf.start_eq, pf.end_eq]
+        }⟩
       · have hl0 : l.val ≠ 0 := by omega
         rw [finish_byte_more _ (by simp [hl0])] at hbyte
         simp only [bind_ok, uncurry_apply_pair, settle_none] at hbyte
-        refine ⟨_, hbyte, Or.inl ⟨by omega, ⟨hb.header, by simp [huv]; omega, hb.body,
-          by simp [hlv]; omega, by simp; omega, hb.out, hb.notres, hb.lenok, hb.setlim,
-          .after rfl (Or.inl h5) (pl ++ [c]) [] (by simp) hdec (by simp [huv]; omega)⟩⟩⟩
+        refine ⟨_, hbyte, .cont (by omega) {
+          header := hb.header
+          used := by simp [huv]; omega
+          body := hb.body
+          left := by simp [hlv]; omega
+          short := by simp; omega
+          out := hb.out
+          notres := hb.notres
+          lenok := hb.lenok
+          setlim := hb.setlim
+          phase := .after rfl (Or.inl h5) (pl ++ [c]) [] (by simp) hdec (by simp [huv]; omega)
+        }⟩
     · have hpri' : ({ s with used := u, left := l } : http3.ReadFrame).header.kind.value.val = 984832 ∨
           ({ s with used := u, left := l } : http3.ReadFrame).header.kind.value.val = 984833 := by
         simp only [hb.header]; exact hpri
@@ -455,7 +569,7 @@ theorem step_id (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8)
       cases r with
       | Err e =>
         simp only [settle_err] at hbyte
-        exact ⟨_, hbyte, Or.inr (Or.inl ⟨rfl, ⟨e, rfl⟩, fun _ _ => refused_priority _ _ hpri⟩)⟩
+        exact ⟨_, hbyte, .err rfl ⟨e, rfl⟩ (fun _ _ => refused_priority _ _ hpri)⟩
       | Ok uu =>
         cases uu
         have hS'eq := hS' rfl
@@ -472,28 +586,46 @@ theorem step_id (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8)
           cases r2 with
           | Ok f =>
             simp only [bind_ok, uncurry_apply_pair, settle_some] at hbyte
-            refine ⟨_, hbyte, Or.inr (Or.inr ⟨hlast, rfl, f, rfl, ?_,
-              fun h1 h2 => by rcases hpri with h | h <;> contradiction,
-              accepted_priority _ _ _ _ hpri, fun _ => ?_⟩)⟩
-            · simp only [hS2, huv]; omega
-            · obtain ⟨hfh, p, hpf, hpe, hpv⟩ := finish_priority_out _ hpri'' f S2 hf
-              simp only [hb.header] at hfh
-              have hd2 : Http3Spec.decodeVarint (octs (pl ++ [c])) = some (v.value.val, []) := hdec
-              refine ⟨by rw [hfh], by rw [hfh]; simp [← hlast], p, hpf, ?_, ?_⟩
-              · rw [hpv]; simp [huv, hb.used] <;> omega
-              · rw [hpe, hpv]
-                simpa [seg] using hd2
+            refine ⟨_, hbyte, .done {
+              last_eq := hlast
+              at_done := rfl
+              frame := f
+              out_eq := rfl
+              used_eq := by simp only [hS2, huv]; omega
+              spans_within := fun h1 h2 => by rcases hpri with h | h <;> contradiction
+              accepted := accepted_priority _ _ _ _ hpri
+              pri_ok := fun _ => ?_
+            }⟩
+            obtain ⟨po⟩ := finish_priority_out _ hpri'' f S2 hf
+            have hfh := po.header_eq
+            simp only [hb.header] at hfh
+            have hd2 : Http3Spec.decodeVarint (octs (pl ++ [c])) = some (v.value.val, []) := hdec
+            exact ⟨{
+              kind_eq := by rw [hfh]
+              len_eq := by rw [hfh]; simp [← hlast]
+              update := po.update
+              payload_eq := po.payload_eq
+              end_le := by rw [po.end_eq]; simp [huv, hb.used]
+              decode_eq := by rw [po.element_eq]; simpa [seg, po.start_eq, po.end_eq] using hd2
+            }⟩
           | Err e =>
             simp only [bind_ok, uncurry_apply_pair, settle_err] at hbyte
-            exact ⟨_, hbyte, Or.inr (Or.inl ⟨rfl, ⟨e, rfl⟩, fun _ _ => refused_priority _ _ hpri⟩)⟩
+            exact ⟨_, hbyte, .err rfl ⟨e, rfl⟩ (fun _ _ => refused_priority _ _ hpri)⟩
         · have hl0 : l.val ≠ 0 := by omega
           rw [finish_byte_more _ (by simp [hl0])] at hbyte
           simp only [bind_ok, uncurry_apply_pair, settle_none] at hbyte
-          refine ⟨_, hbyte, Or.inl ⟨by omega, ⟨hb.header, by simp [huv]; omega, hb.body,
-            by simp [hlv]; omega, by simp; omega, hb.out, hb.notres, hb.lenok, hb.setlim,
-            .after rfl (Or.inr hpri) (pl ++ [c]) [] (by simp) hdec (by simp [huv]; omega)⟩⟩⟩
-
-
+          refine ⟨_, hbyte, .cont (by omega) {
+            header := hb.header
+            used := by simp [huv]; omega
+            body := hb.body
+            left := by simp [hlv]; omega
+            short := by simp; omega
+            out := hb.out
+            notres := hb.notres
+            lenok := hb.lenok
+            setlim := hb.setlim
+            phase := .after rfl (Or.inr hpri) (pl ++ [c]) [] (by simp) hdec (by simp [huv]; omega)
+          }⟩
 
 /-- One octet of a SETTINGS payload. -/
 theorem step_settings (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : List U8)
@@ -515,14 +647,15 @@ theorem step_settings (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : Li
   have hpb := pb_settings { s with used := u, left := l } c hSat rs hrs
   have hk4 : ({ s with used := u, left := l, settings := rs } : http3.ReadFrame).header.kind.value.val = 4 := by
     simp [hb.header, ht]
-  rcases hn with hA | ⟨st, hB⟩ | ⟨hd, ⟨err, hout⟩, hbad⟩
-  · have hbyte := byte_body s c u hu l hl (by simp [hat]) (by simp [hat]) hb.out _ _ (hpb.1 hA.out)
+  cases hn with
+  | cont hA =>
+    have hbyte := byte_body s c u hu l hl (by simp [hat]) (by simp [hat]) hb.out _ _ (hpb.1 hA.out)
     by_cases hlast : pl.length + 1 = H.length.value.val
     · have hl0 : l.val = 0 := by omega
       rw [finish_byte_last _ (by simp [hl0])] at hbyte
       rw [finish_settings_cut _ hk4 ps e (r ++ [c]) hA (by simp)] at hbyte
       simp only [bind_ok, uncurry_apply_pair, settle_err] at hbyte
-      refine ⟨_, hbyte, Or.inr (Or.inl ⟨rfl, ⟨_, rfl⟩, fun more hm => ?_⟩)⟩
+      refine ⟨_, hbyte, .err rfl ⟨_, rfl⟩ (fun more hm => ?_)⟩
       have hm0 : more = [] := by
         apply List.eq_nil_of_length_eq_zero; simp at hm; omega
       subst hm0
@@ -534,10 +667,20 @@ theorem step_settings (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : Li
     · have hl0 : l.val ≠ 0 := by omega
       rw [finish_byte_more _ (by simp [hl0])] at hbyte
       simp only [bind_ok, uncurry_apply_pair, settle_none] at hbyte
-      refine ⟨_, hbyte, Or.inl ⟨by omega, ⟨hb.header, by simp [huv]; omega, hb.body,
-        by simp [hlv]; omega, by simp; omega, hb.out, hb.notres, hb.lenok, hb.setlim,
-        .settings (by simp [hat]) ht ps e (r ++ [c]) (by simp [hpl]) hA⟩⟩⟩
-  · have hbyte := byte_body s c u hu l hl (by simp [hat]) (by simp [hat]) hb.out _ _ (hpb.1 hB.out)
+      refine ⟨_, hbyte, .cont (by omega) {
+        header := hb.header
+        used := by simp [huv]; omega
+        body := hb.body
+        left := by simp [hlv]; omega
+        short := by simp; omega
+        out := hb.out
+        notres := hb.notres
+        lenok := hb.lenok
+        setlim := hb.setlim
+        phase := .settings (by simp [hat]) ht ps e (r ++ [c]) (by simp [hpl]) hA
+      }⟩
+  | entry st hB =>
+    have hbyte := byte_body s c u hu l hl (by simp [hat]) (by simp [hat]) hb.out _ _ (hpb.1 hB.out)
     by_cases hlast : pl.length + 1 = H.length.value.val
     · have hl0 : l.val = 0 := by omega
       rw [finish_byte_last _ (by simp [hl0])] at hbyte
@@ -547,32 +690,61 @@ theorem step_settings (s : http3.ReadFrame) (H : http3.FrameHeader) (hdr pl : Li
         simp only [hb.body, hrsu]
         simp [hpl] at hused ⊢
         omega
-      obtain ⟨sp, hsp1, hsp2, S', hf, hS', hS'u⟩ := finish_settings_whole _ hk4 _ _ hB hov
-      rw [hf] at hbyte
+      obtain ⟨sf⟩ := finish_settings_whole _ hk4 _ _ hB hov
+      rw [sf.fin_eq] at hbyte
       simp only [bind_ok, uncurry_apply_pair, settle_some] at hbyte
       have hplc : pl ++ [c] = e ++ r ++ [c] := by simp [hpl]
-      refine ⟨_, hbyte, Or.inr (Or.inr ⟨hlast, rfl, _, rfl, by simp [hS'u, huv]; omega,
-        fun _ _ => ?_, fun _ _ => ?_, priOk_of_ne _ _ _ _ (by rw [ht]; decide) (by rw [ht]; decide)⟩)⟩
-      · simp only [SpansWithin]
-        rw [hsp2]; simp only [hrsu, hb.body]
-        simp [hpl] at hlast ⊢; omega
-      · obtain ⟨hend, hparams⟩ := set_end_whole rs (ps ++ [st]) (e ++ r ++ [c]) hB
-        rw [hplc, ht, check_settings _ _ hparams (fun st h => (hB.valid st h).1) hB.nodup]
-        refine ⟨rfl, rfl, by simp [hb.header, ht], by simp [hb.header, ← hlast, hplc, hpl]; omega, _, rfl, ?_⟩
-        refine ⟨?_, by rw [hB.count]⟩
-        rw [← hplc]
-        apply seg_payload
-        · simp [hsp1, hb.body]
-        · rw [hsp2, hrsu, hb.body, hplc]; simp; omega
+      refine ⟨_, hbyte, .done {
+        last_eq := hlast
+        at_done := rfl
+        frame := _
+        out_eq := rfl
+        used_eq := by simp [sf.used_eq, huv]; omega
+        spans_within := fun _ _ => by
+          simp only [SpansWithin]
+          rw [sf.end_eq]; simp only [hrsu, hb.body]
+          simp [hpl] at hlast ⊢; omega
+        accepted := fun _ _ => ?_
+        pri_ok := priOk_of_ne _ _ _ _ (by rw [ht]; decide) (by rw [ht]; decide)
+      }⟩
+      obtain ⟨hend, hparams⟩ := set_end_whole rs (ps ++ [st]) (e ++ r ++ [c]) hB
+      rw [hplc, ht]
+      have hchk := check_settings _ _ hparams (fun st h => (hB.valid st h).1) hB.nodup
+      exact ⟨{
+        must_nil := by rw [hchk]
+        may_nil := by rw [hchk]
+        kind_eq := by simp [hb.header, ht]
+        len_eq := by simp [hb.header, ← hlast, hplc, hpl]; omega
+        spec_frame := .settings (ps ++ [st])
+        frame_eq := by rw [hchk]
+        means := by
+          simp only [Means]
+          refine ⟨?_, by rw [hB.count]⟩
+          rw [← hplc]
+          apply seg_payload
+          · simp [sf.start_eq, hb.body]
+          · rw [sf.end_eq, hrsu, hb.body, hplc]; simp; omega
+      }⟩
     · have hl0 : l.val ≠ 0 := by omega
       rw [finish_byte_more _ (by simp [hl0])] at hbyte
       simp only [bind_ok, uncurry_apply_pair, settle_none] at hbyte
-      refine ⟨_, hbyte, Or.inl ⟨by omega, ⟨hb.header, by simp [huv]; omega, hb.body,
-        by simp [hlv]; omega, by simp; omega, hb.out, hb.notres, hb.lenok, hb.setlim,
-        .settings (by simp [hat]) ht (ps ++ [st]) (e ++ r ++ [c]) [] (by simp [hpl]) hB⟩⟩⟩
-  · have hbyte := byte_body s c u hu l hl (by simp [hat]) (by simp [hat]) hb.out _ _ (hpb.2 err hout)
+      refine ⟨_, hbyte, .cont (by omega) {
+        header := hb.header
+        used := by simp [huv]; omega
+        body := hb.body
+        left := by simp [hlv]; omega
+        short := by simp; omega
+        out := hb.out
+        notres := hb.notres
+        lenok := hb.lenok
+        setlim := hb.setlim
+        phase := .settings (by simp [hat]) ht (ps ++ [st]) (e ++ r ++ [c]) [] (by simp [hpl]) hB
+      }⟩
+  | err hd herr hbad =>
+    obtain ⟨err, hout⟩ := herr
+    have hbyte := byte_body s c u hu l hl (by simp [hat]) (by simp [hat]) hb.out _ _ (hpb.2 err hout)
     simp only [settle_err] at hbyte
-    refine ⟨_, hbyte, Or.inr (Or.inl ⟨rfl, ⟨_, rfl⟩, fun more _ => ?_⟩)⟩
+    refine ⟨_, hbyte, .err rfl ⟨_, rfl⟩ (fun more _ => ?_)⟩
     rw [ht]
     apply refused_settings
     have := hbad more

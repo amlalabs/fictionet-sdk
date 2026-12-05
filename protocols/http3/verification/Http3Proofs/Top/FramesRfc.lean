@@ -9,33 +9,13 @@ A stream's frame octets are read one frame at a time: the frame reader,
 `ReadFrame::reset` after each frame, is given the octets the last frame
 left unread. `frames_rfc`: after `reset`, from any reader state, the frame
 reader reads the first frame of the spec's split of the octets
-(`splitFrames`) as `frame_rfc` states, and leaves unread the octets whose
-split is the rest of the frames and the same trailing partial frame. At a
-clean end inside a truncated frame it refuses the frame (section 7.1). So
-reading frame after frame with `reset` reads exactly the frames of
-`splitFrames`, in order. -/
+(`splitFrames`) as `frame_rfc` states. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_quic fictionet_proto_http3 Wire
 open Http3Rfc.Pair Http3Rfc.Settings Http3Rfc.Kinds
 
 namespace Http3Rfc
-
-namespace Frame
-
-/-- `ReadFrame::reset` gives a reader at the start of a frame header, from
-any state. -/
-theorem reset_at (s : http3.ReadFrame) :
-    ∃ s0, http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.reset s = ok s0 ∧
-      HeadAt s0 [] := by
-  obtain ⟨rp, hrp, hf⟩ := new_first FPI
-  obtain ⟨rs, hrs, hset⟩ := Settings.reset_at s.settings
-  refine ⟨{ head := rp, header := http3.FrameHeader.EMPTY, integer := quic.varint.Integer.EMPTY, id := quic.varint.VarInt.EMPTY, settings := rs, «at» := .Header, used := 0#usize, body := 0#usize, start := 0#usize, left := 0#u64, out := none },
-    ?_, ⟨rfl, rfl, rfl, Or.inl hf, empty_on, hset⟩⟩
-  simp only [http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.reset,
-    http3.FrameHeader.parser, hrp, default_eq, hrs, bind_ok]
-
-end Frame
 
 namespace Frames
 
@@ -98,14 +78,7 @@ local notation "SEG" input "," sp => List.map (fun b : U8 => UInt8.ofBitVec (USc
 
 /-- RFC 9114 section 7.1. After `ReadFrame::reset`, from any reader state
 `s0`, and then any octets (fewer than `usize::MAX`), the frame reader's
-output `o` is the first frame of the spec's split of them (`splitFrames`):
-while they hold no whole frame, no frame, and a refusal at a clean end of
-the stream (a truncated last frame); else, for a frame of a type other
-than RFC 9218's, the frame the spec reads with no error, with the octets
-after it left unread, whose split is the rest of the frames and the same
-trailing octets, or a refusal of one for which the spec requires or
-permits an error, or one this reader keeps no room for, or one RFC 9220
-refuses. -/
+output `o` is the first frame of the spec's split of them (`splitFrames`). -/
 theorem frames_rfc (s0 : http3.ReadFrame) (input : List U8) (hlen : input.length < Usize.max) :
     ∃ s o s', (do
         let p ← http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.reset s0
@@ -142,7 +115,8 @@ theorem frames_rfc (s0 : http3.ReadFrame) (input : List U8) (hlen : input.length
         | _ => False := by
   obtain ⟨p0, hp0, hat⟩ := Frame.reset_at s0
   obtain ⟨s, hrun, hc⟩ := Frame.head_run input [] p0 hat (by simpa using hlen)
-  refine ⟨s, s.out, { s with out := none }, by rw [hp0, bind_ok]; exact hrun, rfl, ?_⟩
+  exists s, s.out, { s with out := none }
+  refine ⟨by rw [hp0, bind_ok]; exact hrun, Frame.next_eq s, ?_⟩
   rw [List.nil_append] at hc
   unfold Frame.FrameClaim at hc
   split at hc
@@ -151,7 +125,7 @@ theorem frames_rfc (s0 : http3.ReadFrame) (input : List U8) (hlen : input.length
     obtain ⟨hno, hend⟩ := hc
     exact ⟨hno, fun hne ho => by
       obtain ⟨ha, hu⟩ := hend hne ho
-      exact end_cut s ha hu⟩
+      exact Frame.end_cut s ha hu⟩
   · rename_i r rest hsplit
     rw [Frames.splitFrames_some _ _ _ hsplit]
     intro h1 h2
@@ -161,13 +135,17 @@ theorem frames_rfc (s0 : http3.ReadFrame) (input : List U8) (hlen : input.length
     · rcases fed with f | f
       · simp only [ho] at hc
       · simp only [ho] at hc
-        obtain ⟨hrest, hacc⟩ := hc
-        obtain ⟨hm, hy, hk, hl, F, hF, hM⟩ := hacc h1 h2
+        obtain ⟨ad⟩ := hc.2 h1 h2
         refine ⟨by rw [show (OCTS (input.drop s.used.val)) = octs (input.drop s.used.val) from rfl,
-          hrest], hm, hy, hk, hl, F, hF, ?_⟩
+          hc.1], ad.must_nil, ad.may_nil, ?_⟩
+        refine ⟨ad.kind_eq, ad.len_eq, ?_⟩
+        exists ad.spec_frame
+        refine ⟨ad.frame_eq, ?_⟩
+        have hM := ad.means
         unfold Frame.Means Frame.seg at hM
         rcases f with ⟨hd, pl⟩
-        cases pl <;> cases F <;> simp only at hM ⊢ <;> exact hM
+        generalize ad.spec_frame = sf at hM ⊢
+        cases pl <;> cases sf <;> exact hM
     · simp only [ho] at hc
       exact hc h1 h2
 

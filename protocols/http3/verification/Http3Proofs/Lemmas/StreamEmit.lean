@@ -1,4 +1,4 @@
-import Http3Proofs.Lemmas.PutInt
+import Http3Proofs.Effect.StreamHeaderEmit
 import Http3.Facts.ProtoSpec
 
 set_option autoImplicit false
@@ -6,15 +6,7 @@ set_option linter.unusedSimpArgs false
 
 /-! # Writing a unidirectional stream header (RFC 9114 sections 6.2, 6.2.2, 6.2.3)
 
-`StreamHeader::emitter` against `Http3Spec.EncodesUniHeader`:
-
-* `stream_header_emit_rfc`: for a header whose integers each fit their
-  width, with a push ID exactly when its type is the push stream type,
-  the emitter writes, in one call with room for it, an encoding of the
-  stream header the spec gives that type (control, push with its push ID,
-  QPACK encoder or decoder, reserved, or unknown) and says it is done.
-* `stream_header_emit_refuses`: a push ID on any type but push, or none on
-  push, is refused. -/
+`StreamHeader::emitter` against `Http3Spec.EncodesUniHeader`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_quic fictionet_proto_http3 Wire
@@ -28,11 +20,21 @@ theorem kind_writes (p : quic.varint.PutInteger) (W : Wire.Bytes)
   refine CodecMeaning.writes_of_step (fun e W => ∃ p, e = .Kind p ∧
     CodecMeaning.Writes quic.varint.PutInteger.Insts.Fictionet_codecEmitEmit p W) ?_ ⟨p, rfl, h⟩
   rintro e W ⟨p, rfl, hp⟩ out
-  obtain ⟨n, done, e', out', h1, h2, h3, h4, h5⟩ := hp.step out
-  refine ⟨n, done, .Kind e', out', ?_, h2, h3, h4, ⟨e', rfl, h5⟩⟩
-  simp only [http3.PutStreamHeader.Insts.Fictionet_codecEmitEmit.emit]
-  rw [show quic.varint.PutInteger.Insts.Fictionet_codecEmitEmit.emit p out = _ from h1]
-  simp only [bind_ok, uncurry_apply_pair]
+  obtain ⟨st⟩ := emit_step_of hp out
+  refine emit_step_mk (I := http3.PutStreamHeader.Insts.Fictionet_codecEmitEmit)
+    (R := fun e W => ∃ p, e = .Kind p ∧
+      CodecMeaning.Writes quic.varint.PutInteger.Insts.Fictionet_codecEmitEmit p W) ?_
+  exact {
+    n := st.n
+    done := st.done
+    e' := http3.PutStreamHeader.Kind st.e'
+    out' := st.out'
+    emitted := putStreamHeader_emit_kind p st.e' out st.out' st.n st.done st.emitted
+    len_eq := st.len_eq
+    out_eq := st.out_eq
+    done_iff := st.done_iff
+    cont := ⟨st.e', rfl, st.cont⟩
+  }
 
 theorem push_writes (s : fictionet_codec.parse.Seq quic.varint.PutInteger quic.varint.PutInteger)
     (W : Wire.Bytes)
@@ -45,38 +47,77 @@ theorem push_writes (s : fictionet_codec.parse.Seq quic.varint.PutInteger quic.v
       quic.varint.PutInteger.Insts.Fictionet_codecEmitEmit
       quic.varint.PutInteger.Insts.Fictionet_codecEmitEmit) s W) ?_ ⟨s, rfl, h⟩
   rintro e W ⟨s, rfl, hs⟩ out
-  obtain ⟨n, done, e', out', h1, h2, h3, h4, h5⟩ := hs.step out
-  refine ⟨n, done, .Push e', out', ?_, h2, h3, h4, ⟨e', rfl, h5⟩⟩
-  simp only [http3.PutStreamHeader.Insts.Fictionet_codecEmitEmit.emit]
-  rw [show fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit.emit _ _ s out = _ from h1]
-  simp only [bind_ok, uncurry_apply_pair]
+  obtain ⟨st⟩ := emit_step_of hs out
+  refine emit_step_mk (I := http3.PutStreamHeader.Insts.Fictionet_codecEmitEmit)
+    (R := fun e W => ∃ s, e = .Push s ∧
+      CodecMeaning.Writes (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit
+        quic.varint.PutInteger.Insts.Fictionet_codecEmitEmit
+        quic.varint.PutInteger.Insts.Fictionet_codecEmitEmit) s W) ?_
+  exact {
+    n := st.n
+    done := st.done
+    e' := http3.PutStreamHeader.Push st.e'
+    out' := st.out'
+    emitted := putStreamHeader_emit_push s st.e' out st.out' st.n st.done st.emitted
+    len_eq := st.len_eq
+    out_eq := st.out_eq
+    done_iff := st.done_iff
+    cont := ⟨st.e', rfl, st.cont⟩
+  }
+
+/-- Result of emitting a complete byte sequence in one call with enough room. -/
+structure EmitWhole {S : Type} (I : fictionet_codec.emit.Emit S) (e : S) (W : Wire.Bytes)
+    (out : Slice U8) where
+  n : Usize
+  e' : S
+  out' : Slice U8
+  emitted : I.emit e out = ok ((n, true), e', out')
+  len_eq : n.val = W.length
+  out_len : out'.val.length = out.val.length
+  take_eq : out'.val.take n.val = W
 
 /-- One call with room for all of `W` writes `W` and says it is done. -/
 theorem whole {S : Type} {I : fictionet_codec.emit.Emit S} {e : S} {W : Wire.Bytes}
     (h : CodecMeaning.Writes I e W) (out : Slice U8) (hroom : W.length ≤ out.val.length) :
-    ∃ (n : Usize) (e' : S) (out' : Slice U8), I.emit e out = ok ((n, true), e', out') ∧
-      n.val = W.length ∧ out'.val.length = out.val.length ∧ out'.val.take n.val = W := by
-  obtain ⟨n, done, e', out', h1, h2, h3, h4, -⟩ := h.step out
-  have hn : n.val = W.length := by rw [h2]; omega
-  have hd : done = true := h4.mpr hn
-  subst hd
-  refine ⟨n, e', out', h1, hn, ?_, ?_⟩
-  · rw [h3, hn]; simp; omega
-  · rw [h3, hn, List.take_left' (by simp)]
-    simp
+    Nonempty (EmitWhole I e W out) := by
+  obtain ⟨st⟩ := emit_step_of h out
+  have hn : st.n.val = W.length := by rw [st.len_eq]; omega
+  have hd : st.done = true := st.done_iff.mpr hn
+  exact ⟨{
+    n := st.n
+    e' := st.e'
+    out' := st.out'
+    emitted := by rw [← hd]; exact st.emitted
+    len_eq := hn
+    out_len := by rw [st.out_eq, hn]; simp; omega
+    take_eq := by rw [st.out_eq, hn, List.take_left' (by simp)]; simp
+  }⟩
+
+/-- Result of `VarInt::emitter` on a valid variable-length integer. -/
+structure IntWritesResult (v : quic.varint.VarInt) where
+  p : quic.varint.PutInteger
+  bytes : Wire.Bytes
+  emitted : quic.varint.VarInt.emitter v = ok (.Ok p)
+  writes : CodecMeaning.Writes quic.varint.PutInteger.Insts.Fictionet_codecEmitEmit p bytes
+  len_eq : bytes.length = v.width.val
+  encodes : Http3Spec.VarintEncoding v.value.val (octs bytes)
 
 /-- The integer's encoding in its width, when the width holds it. -/
 theorem int_writes (v : quic.varint.VarInt)
     (hv : ∃ k : Fin 4, v.width.val = 2 ^ k.val ∧ v.value.val < 2 ^ (8 * 2 ^ k.val - 2)) :
-    ∃ p W, quic.varint.VarInt.emitter v = ok (.Ok p) ∧
-      CodecMeaning.Writes quic.varint.PutInteger.Insts.Fictionet_codecEmitEmit p W ∧
-      W.length = v.width.val ∧ Http3Spec.VarintEncoding v.value.val (octs W) := by
+    Nonempty (IntWritesResult v) := by
   obtain ⟨k, hw, hlt⟩ := hv
   obtain ⟨p, hp, hat⟩ := emitter_ok v k hw hlt
   have hput := put_writes p _ _ hat
   rw [hw] at hput
-  exact ⟨p, encOf k.val v.value.val, hp, hput, by simp [encOf, hw],
-    encOf_encodes k v.value.val hlt⟩
+  exact ⟨{
+    p := p
+    bytes := encOf k.val v.value.val
+    emitted := hp
+    writes := hput
+    len_eq := by simp [encOf, hw]
+    encodes := encOf_encodes k v.value.val hlt
+  }⟩
 
 end Http3Rfc.StreamEmit
 
@@ -114,58 +155,61 @@ theorem stream_header_emit_rfc (h : http3.StreamHeader)
                 else if Http3Spec.isGrease h.kind.value.val then .reserved h.kind.value.val
                 else .unknown h.kind.value.val)
             (OCTS (out'.val.take n.val)) := by
-  obtain ⟨pk, Wk, hek, hwk, hlk, hvk⟩ := StreamEmit.int_writes h.kind hk
+  obtain ⟨iw⟩ := StreamEmit.int_writes h.kind hk
   rcases hpid : h.push_id with _ | id
   · have h1 : ¬ h.kind.value = 1#u64 := by
       intro e
       have := hc.mp (by rw [e]; rfl)
       rw [hpid] at this; cases this
     have h1v : h.kind.value.val ≠ 1 := fun e => h1 (UScalar.eq_of_val_eq (by rw [e]; rfl))
-    refine ⟨.Kind pk, ?_, fun out hroom => ?_⟩
-    · simp only [http3.StreamHeader.emitter, hpid, h1, ↓reduceIte, hek, bind_ok,
-        Library.result_branch_ok]
-    · simp only [Nat.add_zero] at hroom ⊢
-      obtain ⟨n, e', out', h1', hn, hl, ht⟩ := StreamEmit.whole (StreamEmit.kind_writes pk Wk hwk)
-        out (by rw [hlk]; exact hroom)
-      refine ⟨n, e', out', h1', by rw [hn, hlk], hl, ?_⟩
-      rw [ht]
-      simp only [Http3Spec.StreamType.control, Http3Spec.StreamType.qpackEncoder,
+    refine ⟨.Kind iw.p, StreamEmit.streamHeader_emitter_none h hpid h1 iw.p iw.emitted,
+      fun out hroom => ?_⟩
+    simp only [Nat.add_zero] at hroom ⊢
+    obtain ⟨w⟩ := StreamEmit.whole (StreamEmit.kind_writes iw.p iw.bytes iw.writes)
+      out (by rw [iw.len_eq]; exact hroom)
+    exists w.n, w.e', w.out'
+    refine ⟨w.emitted, by rw [w.len_eq, iw.len_eq], w.out_len, ?_⟩
+    rw [w.take_eq]
+    have hvk := iw.encodes
+    simp only [Http3Spec.StreamType.control, Http3Spec.StreamType.qpackEncoder,
+      Http3Spec.StreamType.qpackDecoder]
+    by_cases h0 : h.kind.value.val = 0
+    · simp only [h0, ↓reduceIte, Http3Spec.EncodesUniHeader, Http3Spec.StreamType.control]
+      rw [h0] at hvk; exact hvk
+    by_cases h2 : h.kind.value.val = 2
+    · simp only [h0, h2, ↓reduceIte, Http3Spec.EncodesUniHeader, Http3Spec.StreamType.qpackEncoder]
+      rw [h2] at hvk; exact hvk
+    by_cases h3 : h.kind.value.val = 3
+    · simp only [h0, h2, h3, ↓reduceIte, Http3Spec.EncodesUniHeader,
         Http3Spec.StreamType.qpackDecoder]
-      by_cases h0 : h.kind.value.val = 0
-      · simp only [h0, ↓reduceIte, Http3Spec.EncodesUniHeader, Http3Spec.StreamType.control]
-        rw [h0] at hvk; exact hvk
-      by_cases h2 : h.kind.value.val = 2
-      · simp only [h0, h2, ↓reduceIte, Http3Spec.EncodesUniHeader, Http3Spec.StreamType.qpackEncoder]
-        rw [h2] at hvk; exact hvk
-      by_cases h3 : h.kind.value.val = 3
-      · simp only [h0, h2, h3, ↓reduceIte, Http3Spec.EncodesUniHeader,
-          Http3Spec.StreamType.qpackDecoder]
-        rw [h3] at hvk; exact hvk
-      by_cases hg : Http3Spec.isGrease h.kind.value.val = true
-      · simp only [h0, h2, h3, hg, ↓reduceIte, Http3Spec.EncodesUniHeader]
-        exact ⟨trivial, hvk⟩
-      · simp only [h0, h2, h3, hg, Bool.false_eq_true, ↓reduceIte, Http3Spec.EncodesUniHeader,
-          Http3Spec.StreamType.control, Http3Spec.StreamType.push, Http3Spec.StreamType.qpackEncoder,
-          Http3Spec.StreamType.qpackDecoder]
-        exact ⟨h0, h1v, h2, h3, hvk⟩
+      rw [h3] at hvk; exact hvk
+    by_cases hg : Http3Spec.isGrease h.kind.value.val = true
+    · simp only [h0, h2, h3, hg, ↓reduceIte, Http3Spec.EncodesUniHeader]
+      exact ⟨trivial, hvk⟩
+    · simp only [h0, h2, h3, hg, Bool.false_eq_true, ↓reduceIte, Http3Spec.EncodesUniHeader,
+        Http3Spec.StreamType.control, Http3Spec.StreamType.push, Http3Spec.StreamType.qpackEncoder,
+        Http3Spec.StreamType.qpackDecoder]
+      refine ⟨h0, h1v, h2, ?_⟩
+      exact ⟨h3, hvk⟩
   · have h1v : h.kind.value.val = 1 := hc.mpr (by rw [hpid]; rfl)
     have h1 : h.kind.value = 1#u64 := UScalar.eq_of_val_eq (by rw [h1v]; rfl)
-    obtain ⟨pi, Wi, hei, hwi, hli, hvi⟩ := StreamEmit.int_writes id (hp id hpid)
-    let s : fictionet_codec.parse.Seq quic.varint.PutInteger quic.varint.PutInteger :=
-      { first := pk, second := pi, on_second := false, given := false, ended := false }
-    have hs : fictionet_codec.parse.Seq.new pk pi = ok s := rfl
-    refine ⟨.Push s, ?_, fun out hroom => ?_⟩
-    · simp only [http3.StreamHeader.emitter, hpid, h1, ↓reduceIte, hek, hei, bind_ok,
-        Library.result_branch_ok, hs]
-    · simp only at hroom ⊢
-      obtain ⟨n, e', out', h1', hn, hl, ht⟩ := StreamEmit.whole
-        (StreamEmit.push_writes s (Wk ++ Wi) (CodecMeaning.seq_writes _ _ hwk hwi s hs))
-        out (by simp [hlk, hli]; exact hroom)
-      refine ⟨n, e', out', h1', by rw [hn]; simp [hlk, hli], hl, ?_⟩
-      rw [ht]
-      refine ⟨octs Wk, octs Wi, ?_, hvi, by simp⟩
-      rw [h1v] at hvk
-      exact hvk
+    obtain ⟨ii⟩ := StreamEmit.int_writes id (hp id hpid)
+    obtain ⟨s, hs, -, -⟩ := seq_new_spec iw.p ii.p
+    refine ⟨.Push s, StreamEmit.streamHeader_emitter_some h id hpid h1 iw.p ii.p iw.emitted
+      ii.emitted s hs, fun out hroom => ?_⟩
+    simp only at hroom ⊢
+    obtain ⟨w⟩ := StreamEmit.whole
+      (StreamEmit.push_writes s (iw.bytes ++ ii.bytes)
+        (CodecMeaning.seq_writes _ _ iw.writes ii.writes s hs))
+      out (by simp [iw.len_eq, ii.len_eq]; exact hroom)
+    exists w.n, w.e', w.out'
+    refine ⟨w.emitted, by rw [w.len_eq]; simp [iw.len_eq, ii.len_eq], w.out_len, ?_⟩
+    rw [w.take_eq]
+    exists octs iw.bytes, octs ii.bytes
+    refine ⟨?_, ii.encodes, by simp⟩
+    have hvk := iw.encodes
+    rw [h1v] at hvk
+    exact hvk
 
 /-- Section 6.2.2: only a push stream carries a push ID, and it always
 does: a header with a push ID on another type, or none on the push type,
@@ -177,11 +221,11 @@ theorem stream_header_emit_refuses (h : http3.StreamHeader)
   · have h1v : h.kind.value.val = 1 := by
       by_contra hn; rw [hpid] at hc; simp [Http3Spec.StreamType.push, hn] at hc
     have h1 : h.kind.value = 1#u64 := UScalar.eq_of_val_eq (by rw [h1v]; rfl)
-    simp only [http3.StreamHeader.emitter, hpid, h1, ↓reduceIte]
+    exact StreamEmit.streamHeader_emitter_err_none h hpid h1
   · have h1v : h.kind.value.val ≠ 1 := by
       intro e; rw [hpid] at hc; simp [Http3Spec.StreamType.push, e] at hc
     have h1 : ¬ h.kind.value = 1#u64 := fun e => h1v (by rw [e]; rfl)
-    simp only [http3.StreamHeader.emitter, hpid, h1, ↓reduceIte]
+    exact StreamEmit.streamHeader_emitter_err_some h id hpid h1
 
 #print axioms Http3Rfc.stream_header_emit_rfc
 

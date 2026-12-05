@@ -60,19 +60,23 @@ type 0x00, which the spec reads as a whole header. -/
   (witness := ⟨[], trivial⟩)
   (mutant http3.ReadStreamHeader.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
   (refutes := fun claim => by
-    obtain ⟨s, o, s', hrun, hnext, hm⟩ := claim [0#u8]
+    obtain ⟨s, o, _, hrest⟩ := claim [0#u8]
+    have hrun := hrest.1
+    have hnext := hrest.2.1
+    have hm := hrest.2.2
     have hdec : Http3Spec.decodeVarint
         (List.map (fun b : U8 => UInt8.ofBitVec (UScalar.bv b)) [0#u8]) = some (0, []) := by
       decide
     rw [hdec] at hm
     have hs : s.out = none := by
-      unfold http3.StreamHeader.parser http3.ReadStreamHeader.EMPTY at hrun
-      simp [Http3Rfc.parser_eq, List.foldlM_cons] at hrun
-      subst hrun
-      rfl
+      obtain ⟨s0, hs0, hat⟩ := Http3Rfc.StreamHeader.parser_at
+      rw [hs0] at hrun
+      simp [List.foldlM_cons] at hrun
+      rw [← hrun]
+      exact hat.out
     have ho : o = none := by
-      simp [http3.ReadStreamHeader.Insts.Fictionet_codecMachineSourceResultFedStreamHeaderFlaw.next,
-        hs] at hnext
+      rw [Http3Rfc.StreamHeader.sh_next_eq, hs] at hnext
+      simp only [ok.injEq, Prod.mk.injEq] at hnext
       exact hnext.1.symm
     simp only [Http3Spec.StreamType.push, show ¬ (0 : Nat) = 1 by decide, ↓reduceIte] at hm
     obtain ⟨h, hoh, -⟩ := hm
@@ -90,8 +94,10 @@ claim needs an output for it, and that reader gives none. -/
   (witness := ⟨[], by have := Http3Rfc.usize_big; simp; omega, trivial⟩)
   (mutant http3.ReadFrame.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
   (refutes := fun claim => by
-    obtain ⟨s, o, s', hrun, hnext, hm⟩ :=
-      claim [0#u8, 0#u8] (by have := Http3Rfc.usize_big; simp; omega)
+    obtain ⟨s, o, _, hrest⟩ := claim [0#u8, 0#u8] (by have := Http3Rfc.usize_big; simp; omega)
+    have hrun := hrest.1
+    have hnext := hrest.2.1
+    have hm := hrest.2.2
     have hsplit : Http3Spec.splitFrame
         (List.map (fun b : U8 => UInt8.ofBitVec (UScalar.bv b)) [0#u8, 0#u8]) =
         some (⟨0, []⟩, []) := by decide
@@ -100,12 +106,13 @@ claim needs an output for it, and that reader gives none. -/
       obtain ⟨s0, hs0, hat⟩ := Http3Rfc.Frame.parser_at
       rw [hs0] at hrun
       simp [List.foldlM_cons] at hrun
-      subst hrun
+      rw [← hrun]
       exact hat.out
     have ho : o = none := by
-      simp [http3.ReadFrame.Insts.Fictionet_codecMachineSourceResultFedFrameError.next, hs] at hnext
+      rw [Http3Rfc.Frame.next_eq, hs] at hnext
+      simp only [ok.injEq, Prod.mk.injEq] at hnext
       exact hnext.1.symm
-    subst ho
+    rw [ho] at hm
     exact hm (by decide) (by decide))
   (pin := 3493369643957430091)
 
@@ -122,8 +129,10 @@ whole of the stream's split. -/
   (mutant http3.ReadFrame.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
   (refutes := fun claim => by
     obtain ⟨s0, -, -⟩ := Http3Rfc.Frame.parser_at
-    obtain ⟨s, o, s', hrun, hnext, hm⟩ :=
-      claim s0 [0#u8, 0#u8] (by have := Http3Rfc.usize_big; simp; omega)
+    obtain ⟨s, o, _, hrest⟩ := claim s0 [0#u8, 0#u8] (by have := Http3Rfc.usize_big; simp; omega)
+    have hrun := hrest.1
+    have hnext := hrest.2.1
+    have hm := hrest.2.2
     have hsplit : Http3Spec.splitFrames
         (List.map (fun b : U8 => UInt8.ofBitVec (UScalar.bv b)) [0#u8, 0#u8]) =
         ([⟨0, []⟩], []) := by decide
@@ -132,12 +141,13 @@ whole of the stream's split. -/
       obtain ⟨p0, hp0, hat⟩ := Http3Rfc.Frame.reset_at s0
       rw [hp0] at hrun
       simp [List.foldlM_cons] at hrun
-      subst hrun
+      rw [← hrun]
       exact hat.out
     have ho : o = none := by
-      simp [http3.ReadFrame.Insts.Fictionet_codecMachineSourceResultFedFrameError.next, hs] at hnext
+      rw [Http3Rfc.Frame.next_eq, hs] at hnext
+      simp only [ok.injEq, Prod.mk.injEq] at hnext
       exact hnext.1.symm
-    subst ho
+    rw [ho] at hm
     exact hm (by decide) (by decide))
   (pin := 14286512704211437538)
 
@@ -158,18 +168,22 @@ theorem priorityFrame_split : Http3Spec.splitFrame
   (witness := ⟨[], by have := Http3Rfc.usize_big; simp; omega, trivial⟩)
   (mutant http3.ReadFrame.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
   (refutes := fun claim => by
-    obtain ⟨s, o, s', hrun, hnext, hm⟩ :=
+    obtain ⟨s, o, _, hrest⟩ :=
       claim priorityFrame (by have := Http3Rfc.usize_big; simp [priorityFrame]; omega)
+    have hrun := hrest.1
+    have hnext := hrest.2.1
+    have hm := hrest.2.2
     have hs : s.out = none := by
       obtain ⟨s0, hs0, hat⟩ := Http3Rfc.Frame.parser_at
       rw [hs0] at hrun
       simp [priorityFrame, List.foldlM_cons] at hrun
-      subst hrun
+      rw [← hrun]
       exact hat.out
     have ho : o = none := by
-      simp [http3.ReadFrame.Insts.Fictionet_codecMachineSourceResultFedFrameError.next, hs] at hnext
+      rw [Http3Rfc.Frame.next_eq, hs] at hnext
+      simp only [ok.injEq, Prod.mk.injEq] at hnext
       exact hnext.1.symm
-    subst ho
+    rw [ho] at hm
     rcases hm _ _ priorityFrame_split (Or.inl rfl) with ⟨e, he⟩ | ⟨f, hf, -⟩
     · cases he
     · cases hf)
@@ -182,8 +196,11 @@ theorem priorityFrame_split : Http3Spec.splitFrame
   (mutant http3.ReadFrame.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
   (refutes := fun claim => by
     obtain ⟨s0, -, -⟩ := Http3Rfc.Frame.parser_at
-    obtain ⟨s, o, s', hrun, hnext, hm⟩ :=
+    obtain ⟨s, o, _, hrest⟩ :=
       claim s0 priorityFrame (by have := Http3Rfc.usize_big; simp [priorityFrame]; omega)
+    have hrun := hrest.1
+    have hnext := hrest.2.1
+    have hm := hrest.2.2
     have hsplit : Http3Spec.splitFrames
         (List.map (fun b : U8 => UInt8.ofBitVec (UScalar.bv b)) priorityFrame) =
         ([⟨984832, [0]⟩], []) := by decide
@@ -191,12 +208,13 @@ theorem priorityFrame_split : Http3Spec.splitFrame
       obtain ⟨p0, hp0, hat⟩ := Http3Rfc.Frame.reset_at s0
       rw [hp0] at hrun
       simp [priorityFrame, List.foldlM_cons] at hrun
-      subst hrun
+      rw [← hrun]
       exact hat.out
     have ho : o = none := by
-      simp [http3.ReadFrame.Insts.Fictionet_codecMachineSourceResultFedFrameError.next, hs] at hnext
+      rw [Http3Rfc.Frame.next_eq, hs] at hnext
+      simp only [ok.injEq, Prod.mk.injEq] at hnext
       exact hnext.1.symm
-    subst ho
+    rw [ho] at hm
     rcases hm _ _ _ hsplit (Or.inl rfl) with ⟨e, he⟩ | ⟨f, hf, -⟩
     · cases he
     · cases hf)
@@ -209,11 +227,13 @@ first refutation is an emitter that refuses every header; the second one
 that accepts every header, on the push type without a push ID. -/
 
 /-- The control stream header, type 0 in one octet. -/
-def control : http3.StreamHeader := ⟨⟨0#u64, 1#u8⟩, none⟩
+def control : http3.StreamHeader :=
+  http3.StreamHeader.mk (fictionet_proto_quic.quic.varint.VarInt.mk 0#u64 1#u8) none
 
 #rfc_acceptance Http3Rfc.stream_header_emit_rfc
-  (witness := ⟨control, ⟨0, by decide, by decide⟩, (fun _ h => nomatch h),
-    (by simp [control, Http3Spec.StreamType.push]), trivial⟩)
+  (witness := by
+    exists control, ⟨0, by decide, by decide⟩, (fun _ h => nomatch h),
+      (by simp [control, Http3Spec.StreamType.push]))
   (mutant http3.StreamHeader.emitter := fun _ => ok (.Err .Size))
   (refutes := fun claim => by
     obtain ⟨put, hput, -⟩ := claim control ⟨0, by decide, by decide⟩ (fun _ h => nomatch h)
@@ -222,14 +242,23 @@ def control : http3.StreamHeader := ⟨⟨0#u64, 1#u8⟩, none⟩
   (pin := 958979413150527458)
 
 /-- The push stream type, 0x01, with no push ID. -/
-def pushBare : http3.StreamHeader := ⟨⟨1#u64, 1#u8⟩, none⟩
+def pushBare : http3.StreamHeader :=
+  http3.StreamHeader.mk (fictionet_proto_quic.quic.varint.VarInt.mk 1#u64 1#u8) none
 
 #rfc_acceptance Http3Rfc.stream_header_emit_refuses
   (witness := ⟨pushBare, by simp [pushBare, Http3Spec.StreamType.push], trivial⟩)
-  (mutant http3.StreamHeader.emitter := fun _ => ok (.Ok (.Kind ⟨0#u64, 0#u8⟩)))
+  (mutant http3.StreamHeader.emitter := fun _ => do
+    let r ← fictionet_proto_quic.quic.varint.VarInt.emitter
+      (fictionet_proto_quic.quic.varint.VarInt.mk 0#u64 1#u8)
+    match r with
+    | .Ok p => ok (.Ok (.Kind p))
+    | .Err _ => ok (.Err .Size))
   (refutes := fun claim => by
-    have := claim pushBare (by simp [pushBare, Http3Spec.StreamType.push])
-    simp at this)
+    have h := claim pushBare (by simp [pushBare, Http3Spec.StreamType.push])
+    obtain ⟨p, hp, -⟩ := Http3Rfc.PutInt.emitter_ok
+      (fictionet_proto_quic.quic.varint.VarInt.mk 0#u64 1#u8) 0 (by decide) (by decide)
+    rw [hp] at h
+    simp at h)
   (pin := 3746525188991235129)
 
 /-! ## Writing a frame (Sections 7.1, 7.2, 7.2.4, 7.2.8)
@@ -239,28 +268,39 @@ each, over no octets. The refutation is an emitter that refuses every
 frame, on that frame. -/
 
 /-- An empty DATA frame: type 0 and length 0 in one octet each. -/
-def emptyData : http3.Frame := ⟨⟨⟨0#u64, 1#u8⟩, ⟨0#u64, 1#u8⟩⟩, .Data ⟨0#usize, 0#usize⟩⟩
+def emptyData : http3.Frame :=
+  http3.Frame.mk
+    (http3.FrameHeader.mk
+      (fictionet_proto_quic.quic.varint.VarInt.mk 0#u64 1#u8)
+      (fictionet_proto_quic.quic.varint.VarInt.mk 0#u64 1#u8))
+    (.Data (fictionet_codec.parse.Span.mk 0#usize 0#usize))
 
 /-- No octets. -/
 def noBytes : Slice U8 := Slice.new U8
 
-theorem emptyData_send : Http3Spec.SendableFrame (.data []) :=
-  ⟨⟨[0, 0], [0], [0], [], by decide, rfl, by decide, rfl⟩, trivial⟩
+theorem emptyData_send : Http3Spec.SendableFrame (.data []) := by
+  refine ⟨?_, trivial⟩
+  exists [0, 0], [0], [0], []
 
 theorem emptyData_type : emptyData.header.kind.value.val = (Http3Spec.Frame.data []).type := rfl
 
 theorem emptyData_pri : (Http3Spec.Frame.data []).type ≠ 984832 ∧
     (Http3Spec.Frame.data []).type ≠ 984833 := by decide
 
+theorem emptyData_max : emptyData.header.length.value.val ≤ Usize.max := by
+  have := Http3Rfc.usize_big
+  show (0 : Nat) ≤ Usize.max
+  omega
 
 #rfc_acceptance Http3Rfc.frame_emit_rfc
-  (witness := ⟨emptyData, noBytes, .data [], emptyData_send, emptyData_type, emptyData_pri,
-    ⟨0, by decide, by decide⟩, ⟨0, by decide, by decide⟩, by simp [emptyData],
-    ⟨by decide, by decide, rfl, rfl⟩, trivial⟩)
+  (witness := by
+    exists emptyData, noBytes, .data [], emptyData_send, emptyData_type, emptyData_pri,
+      ⟨0, by decide, by decide⟩, ⟨0, by decide, by decide⟩, emptyData_max,
+      ⟨by decide, by decide, rfl, rfl⟩)
   (mutant http3.Frame.emitter := fun _ _ => ok (.Err .Length))
   (refutes := fun claim => by
     obtain ⟨put, hput, -⟩ := claim emptyData noBytes (.data []) emptyData_send emptyData_type
-      emptyData_pri ⟨0, by decide, by decide⟩ ⟨0, by decide, by decide⟩ (by simp [emptyData])
+      emptyData_pri ⟨0, by decide, by decide⟩ ⟨0, by decide, by decide⟩ emptyData_max
       ⟨by decide, by decide, rfl, rfl⟩
     simp at hput)
   (pin := 4574791803494213656)
@@ -278,62 +318,87 @@ theorem noBytes_len : (noBytes.val.length : Int) ≤ Isize.max := by
   omega
 
 /-- A DATA header that says one octet follows. -/
-def dataOne : http3.FrameHeader := ⟨⟨0#u64, 1#u8⟩, ⟨1#u64, 1#u8⟩⟩
+def dataOne : http3.FrameHeader :=
+  http3.FrameHeader.mk
+    (fictionet_proto_quic.quic.varint.VarInt.mk 0#u64 1#u8)
+    (fictionet_proto_quic.quic.varint.VarInt.mk 1#u64 1#u8)
+
+/-- Named unpack of a single frame-emit call from `frame_emit_sound`. -/
+private structure EmitCallOut
+    (put : fictionet_codec.parse.Seq
+      (fictionet_codec.parse.Seq fictionet_proto_quic.quic.varint.PutInteger
+        fictionet_proto_quic.quic.varint.PutInteger) http3.PutPayload)
+    (out : Slice U8) (len : Nat) where
+  n : Usize
+  put' : fictionet_codec.parse.Seq
+    (fictionet_codec.parse.Seq fictionet_proto_quic.quic.varint.PutInteger
+      fictionet_proto_quic.quic.varint.PutInteger) http3.PutPayload
+  out' : Slice U8
+  emitted : Http3Rfc.FrameEmit.FI.emit put out = ok ((n, true), put', out')
+  len_eq : n.val = len
+
+private theorem emit_call_of
+    {put : fictionet_codec.parse.Seq
+      (fictionet_codec.parse.Seq fictionet_proto_quic.quic.varint.PutInteger
+        fictionet_proto_quic.quic.varint.PutInteger) http3.PutPayload}
+    {out : Slice U8} {len : Nat} {P : Usize → Slice U8 → Prop}
+    (h : ∃ (n : Usize) (put' : fictionet_codec.parse.Seq
+        (fictionet_codec.parse.Seq fictionet_proto_quic.quic.varint.PutInteger
+          fictionet_proto_quic.quic.varint.PutInteger) http3.PutPayload)
+      (out' : Slice U8),
+      Http3Rfc.FrameEmit.FI.emit put out = ok ((n, true), put', out') ∧
+      n.val = len ∧ P n out') :
+    Nonempty (EmitCallOut put out len) := by
+  casesm* ∃ _, _
+  casesm* _ ∧ _
+  exact ⟨{
+    n := _
+    put' := _
+    out' := _
+    emitted := by assumption
+    len_eq := by assumption
+  }⟩
 
 #rfc_acceptance Http3Rfc.FrameEmitSound.frame_emit_sound
   (witness := by
     obtain ⟨put, hput, -⟩ := Http3Rfc.frame_emit_rfc emptyData noBytes (.data []) emptyData_send
       emptyData_type emptyData_pri ⟨0, by decide, by decide⟩ ⟨0, by decide, by decide⟩
-      (by simp [emptyData]) ⟨by decide, by decide, rfl, rfl⟩
-    exact ⟨emptyData, noBytes, put, noBytes_len, hput, trivial⟩)
+      emptyData_max ⟨by decide, by decide, rfl, rfl⟩
+    exists emptyData, noBytes, put, noBytes_len, hput)
   (mutant http3.Frame.emitter := fun f _ => do
     let r ← http3.FrameHeader.emitter f.header
     match r with
-    | .Ok s => ok (.Ok ⟨s, .Bytes ⟨noBytes⟩, false, false, false⟩)
+    | .Ok s => do
+      let pb ← fictionet_codec.emit.PutBytes.new noBytes
+      let q ← fictionet_codec.parse.Seq.new s (.Bytes pb)
+      ok (.Ok q)
     | .Err e => ok (.Err e))
   (refutes := fun claim => by
-    obtain ⟨s, Wk, Wl, hes, hh, hlk, hll, -, -⟩ := Http3Rfc.FrameEmit.header_emit dataOne
-      (by decide) (by intro h; simp [Http3Rfc.Frame.OneInt, dataOne] at h)
+    obtain ⟨he⟩ := Http3Rfc.FrameEmit.header_emit dataOne
+      (by decide) (by intro h; simp [Http3Rfc.Kinds.OneInt, dataOne] at h)
       ⟨0, by decide, by decide⟩ ⟨0, by decide, by decide⟩
-    obtain ⟨F, -, -, hrun⟩ := claim ⟨dataOne, .Data ⟨0#usize, 0#usize⟩⟩ noBytes
-      ⟨s, .Bytes ⟨noBytes⟩, false, false, false⟩ noBytes_len (by simp [hes])
+    obtain ⟨pb, hpb, -⟩ := Http3Rfc.putBytes_new_spec noBytes
+    obtain ⟨q, hq, -, -⟩ := Http3Rfc.seq_new_spec he.s (http3.PutPayload.Bytes pb)
+    obtain ⟨F, -, -, hrun⟩ := claim
+      (http3.Frame.mk dataOne (.Data (fictionet_codec.parse.Span.mk 0#usize 0#usize)))
+      noBytes q noBytes_len (by simp [he.emitted, hpb, hq])
     let out : Slice U8 := Slice.from [0#u8, 0#u8, 0#u8] (by have := Http3Rfc.usize_big; simp; omega)
-    obtain ⟨n, put', out', hemit, hn, -, -⟩ := hrun out (by simp [dataOne, out, Slice.from_val])
-    obtain ⟨n0, put0, out0, hemit0, hn0, -, -⟩ := Http3Rfc.FrameEmit.frame_whole s
-      (.Bytes ⟨noBytes⟩) (Wk ++ Wl) noBytes.val hh (Http3Rfc.FrameEmit.bytes_put noBytes) out
-      (by simp [hlk, hll, dataOne, out, Slice.from_val, show noBytes.val = [] from rfl])
-    rw [hemit0] at hemit
+    obtain ⟨ec⟩ := emit_call_of (hrun out (by simp [dataOne, out, Slice.from_val]))
+    obtain ⟨w0⟩ := Http3Rfc.FrameEmit.frame_whole he.s (.Bytes pb) (he.Wk ++ he.Wl) noBytes.val
+      he.writes (Http3Rfc.FrameEmit.bytes_put noBytes pb hpb) q hq out
+      (by simp [he.kind_len, he.len_len, dataOne, out, Slice.from_val,
+        show noBytes.val = [] from rfl])
+    have hemit := ec.emitted
+    rw [w0.emitted] at hemit
     simp only [ok.injEq, Prod.mk.injEq] at hemit
+    have hn := ec.len_eq
+    have hn0 := w0.len_eq
     rw [← hemit.1.1] at hn
-    simp [hlk, hll, dataOne, show noBytes.val = [] from rfl] at hn hn0
+    simp [he.kind_len, he.len_len, dataOne, show noBytes.val = [] from rfl] at hn hn0
     omega)
   (pin := 3206128546546009410)
 
-/-! ## Coverage
-
-The writer: `frame_emit_sound` covers every frame `Frame::emitter` takes,
-RFC 9218's `PRIORITY_UPDATE` (0xf0700, 0xf0701) included, which RFC 9114
-reads as an extension frame (`unknown`, section 9); `frame_emit_rfc`, the
-converse, claims nothing of those two types.
-
-The reader: `frame_rfc` and `frames_rfc` cover `splitFrame`, `splitFrames`
-and `checkPayload` for every type but 0xf0700 and 0xf0701, which this crate
-reads by RFC 9218. For those two, `frame_priority_rfc` and
-`frames_priority_rfc` cover the same rules: the frame is consumed exactly
-as `splitFrame` and `splitFrames` cut it, and when the reader gives it, it
-is the `unknown` frame `checkPayload` reads, its payload split at the
-element ID's integer (`decodeVarint`). When the reader refuses one is
-RFC 9218's rule (element ID, printable ASCII, 4096 octets), which no spec
-in `rfc/` holds, so no theorem claims it.
-
-Rules still not covered, and why:
-
-* `H3Error.code`: the crate holds the codes only as the constants of
-  `error_code`, and no function of it maps an outcome to a code.
-  `error_codes_rfc` proves each constant is its `H3Error.code`, but the
-  test counts only statements about a translated function.
-* `CanSendCode`, `NoErrorCodeChoice`: which error code an endpoint sends is
-  the endpoint's choice; the crate has no code that chooses one. -/
+/-! ## Coverage -/
 
 #rfc_coverage (spec := Http3.Spec.ProtoSpec)
   Http3Spec.decodeVarint => Http3Rfc.stream_header_rfc

@@ -54,9 +54,11 @@ def headerTokens : List RfcToken :=
 /-- RFC 7515 §5.2 step 3: the header is a UTF-8 JSON object with these
 members. -/
 theorem header_object : JoseObject header members := by
-  refine ⟨headerFields, ⟨"{\"alg\":\"Ed25519\",\"typ\":\"JWT\"}", headerTokens, by decide +kernel,
-    by decide +kernel, ⟨_, .object (.firstMember .string (.moreMembers .string .closeMembers))⟩⟩,
-    by decide +kernel⟩
+  have htext : JsonProtoSpec.Rfc.JsonText (toByteArray header) (.object headerFields) := by
+    exists "{\"alg\":\"Ed25519\",\"typ\":\"JWT\"}", headerTokens
+    exact ⟨by decide +kernel, by decide +kernel,
+      ⟨_, .object (.firstMember .string (.moreMembers .string .closeMembers))⟩⟩
+  exact ⟨headerFields, htext, by decide +kernel⟩
 
 /-- The signature of the RFC 8037 A.1 key over the signing input. -/
 def signature : Bytes := CryptoSpec.hex ("9ce7908edd430317c243171953c93f15c98c01a624455701a83a6fb7b559f320" ++
@@ -77,8 +79,10 @@ def claims : Bytes := utf8 "{}"
 
 /-- RFC 7519 §7.2 step 9: the claims are a UTF-8 JSON object with no members. -/
 theorem claims_object : JoseObject claims [] := by
-  refine ⟨[], ⟨"{}", [.leftBrace, .rightBrace], by decide +kernel, by decide +kernel,
-    ⟨_, .object .emptyMembers⟩⟩, by decide +kernel⟩
+  have htext : JsonProtoSpec.Rfc.JsonText (toByteArray claims) (.object []) := by
+    exists "{}", [.leftBrace, .rightBrace]
+    exact ⟨by decide +kernel, by decide +kernel, ⟨_, .object .emptyMembers⟩⟩
+  exact ⟨[], htext, by decide +kernel⟩
 
 /-- The signature of the RFC 8037 A.1 key over the JWT's signing input. -/
 def jwtSignature : Bytes := CryptoSpec.hex ("c311f64d04f611783422f262ce0dc887bb8403aa4e697b71ecad2ffaedce8c24" ++
