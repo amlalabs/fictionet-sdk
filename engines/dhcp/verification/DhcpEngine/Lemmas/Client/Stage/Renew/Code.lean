@@ -1,4 +1,5 @@
 import DhcpEngine.Effect.Client.Fire
+import DhcpEngine.Effect.Client.ScheduleRenewal
 import DhcpEngine.Effect.Client.NewTransaction
 import DhcpEngine.Lemmas.Client.Stage.Renew.Timer
 
@@ -61,14 +62,8 @@ theorem new_transaction_inv (entropy : E) (c c' : Client B M V D W S OFFERS OUT)
 theorem schedule_renewal_inv (c c' : Client B M V D W S OFFERS OUT) (t : Option U64)
     (h : Client.schedule_renewal asRef cl inst c t = ok c') :
     ∃ n, c' = { c with next_at := n } := by
-  unfold Client.schedule_renewal at h
-  cases t with
-  | none => exact ⟨none, (ok_inj h).symm⟩
-  | some t =>
-    obtain ⟨half, -, h⟩ := bind_eq_ok _ _ _ h
-    obtain ⟨wait, -, h⟩ := bind_eq_ok _ _ _ h
-    obtain ⟨i, -, h⟩ := bind_eq_ok _ _ _ h
-    exact ⟨some i, (ok_inj h).symm⟩
+  obtain ⟨na, e, -⟩ := DhcpEffect.schedule_renewal_reads asRef cl inst h
+  exact ⟨na, e⟩
 
 /-- `Client.emit` of a message other than a DHCPDISCOVER read back from its
 answer: the message queued, nothing else changed. -/

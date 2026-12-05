@@ -189,3 +189,57 @@ theorem timer_split (c : Client B M V D W S OFFERS OUT) (r : Option Timer)
 end Moved_4556
 
 end DhcpClientStageRenew
+
+namespace DhcpClientView
+
+section Moved_410
+
+variable {B M V D W S : Type} {OFFERS OUT : Usize}
+  (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+  (inst : Memory M V D W S)
+
+/-- No timer is due for a client with no lease, no lease under check, not
+collecting offers, whose retransmission moment (if any) is ahead. -/
+theorem timer_none_of (c : Client B M V D W S OFFERS OUT)
+    (hl : c.lease = none) (hc : c.candidate = none) (hp : c.phase ≠ .Selecting)
+    (hn : ∀ t, c.next_at = some t → c.now.val < t.val) :
+    Client.timer asRef cl inst c = ok none := by
+  have hr : reached c.now c.next_at = ok false := by
+    rw [DhcpClientTimers.reached_eq]
+    cases h : c.next_at with
+    | none => rfl
+    | some t =>
+      have := hn t h
+      have hnle : ¬ (t ≤ c.now) := fun h' => by
+        have := (UScalar.le_equiv _ _).1 h'; omega
+      simp [DhcpClientTimers.rch, hnle]
+  unfold Client.timer Client.timer_after_expiry
+  simp only [hl, hc, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+  cases hph : c.phase <;> simp_all
+
+end Moved_410
+
+end DhcpClientView
+
+namespace DhcpClientView
+
+section Moved_7599
+
+variable {B M V D W S : Type} {OFFERS OUT : Usize}
+  (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+  (inst : Memory M V D W S)
+
+/-- A stopped client with no lease, no lease under check and nothing to
+retransmit has no timer due. -/
+theorem stopped_timer_none (c : Client B M V D W S OFFERS OUT) (hp : c.phase = .Stopped)
+    (hl : c.lease = none) (hc : c.candidate = none) (hn : c.next_at = none) :
+    Client.timer asRef cl inst c = ok none := by
+  unfold Client.timer Client.timer_after_expiry
+  rw [hl, hc]; dsimp only
+  rw [hp]; dsimp only
+  rw [DhcpClientTimers.reached_eq, hn]
+  simp [DhcpClientTimers.rch]
+
+end Moved_7599
+
+end DhcpClientView

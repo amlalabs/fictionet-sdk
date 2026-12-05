@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Client.Cmd.Apply
+import DhcpEngine.Effect.Client.ScheduleRenewal
 import DhcpEngine.Effect.Client.NewTransaction
 
 /-! # The commands that send
@@ -119,18 +120,8 @@ retransmission moment. -/
 theorem schedule_renewal_of_ok (c c₁ : Client B M V D W S OFFERS OUT) (tg : Option U64)
     (h : Client.schedule_renewal asRef cl inst c tg = ok c₁) :
     ∃ nt, c₁ = { c with next_at := nt } := by
-  unfold Client.schedule_renewal at h
-  cases tg with
-  | none =>
-    simp only [Result.ok.injEq] at h
-    exact ⟨none, h.symm⟩
-  | some t =>
-    simp only at h
-    obtain ⟨half, -, h⟩ := bind_ok_inv _ _ _ h
-    obtain ⟨w, -, h⟩ := bind_ok_inv _ _ _ h
-    obtain ⟨i, -, h⟩ := bind_ok_inv _ _ _ h
-    simp only [Result.ok.injEq] at h
-    exact ⟨some i, h.symm⟩
+  obtain ⟨na, e, -⟩ := DhcpEffect.schedule_renewal_reads asRef cl inst h
+  exact ⟨na, e⟩
 
 /-- Result of `Client.begin_renewal` from BOUND: picked xid, emitted message,
 updated queue, next timer, and xid rule. -/

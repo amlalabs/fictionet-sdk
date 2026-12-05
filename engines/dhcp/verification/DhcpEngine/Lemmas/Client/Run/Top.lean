@@ -441,17 +441,6 @@ theorem new_spec (config : ClientConfig) (arenas : Arenas M V D W S)
   }
 
 
-/-- A stopped client with no lease, no lease under check and nothing to
-retransmit has no timer due. -/
-theorem stopped_timer_none (c : Client B M V D W S OFFERS OUT) (hp : c.phase = .Stopped)
-    (hl : c.lease = none) (hc : c.candidate = none) (hn : c.next_at = none) :
-    Client.timer asRef cl inst c = ok none := by
-  unfold Client.timer Client.timer_after_expiry
-  rw [hl, hc]; dsimp only
-  rw [hp]; dsimp only
-  rw [DhcpEngineClient.reached_spec, hn]
-  simp
-
 /-- A queue that holds nothing has no items. -/
 theorem itemsOf_empty {T : Type} {N : Usize} (q : fictionet_core.queue.Queue T N)
     (h : QueueProofs.Holds q []) : itemsOf q = [] := by

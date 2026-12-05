@@ -1,4 +1,9 @@
 import DhcpEngine.Lemmas.Client.TimerOf
+import DhcpEngine.Effect.Client.BeginRenewal
+import DhcpEngine.Effect.Client.Expire
+import DhcpEngine.Effect.Client.Notice
+import DhcpEngine.Effect.Client.Push
+import DhcpEngine.Effect.Client.ScheduleRenewal
 import DhcpEngine.Effect.Client.FireOrdinary
 import DhcpEngine.Effect.Client.NewTransaction
 
@@ -47,15 +52,12 @@ theorem retry_center_ge (a i : U64) (h : retry_center a = ok i) : 4000 ≤ i.val
 
 theorem push_post (c c₁ : Client B M V D W S OFFERS OUT) (item : Output B)
     (h : Client.push asRef cl inst c item = ok c₁) : ∃ q, c₁ = { c with outputs := q } := by
-  unfold Client.push at h
-  obtain ⟨⟨r, q⟩, -, h⟩ := bind_ok_inv _ _ _ h
-  rw [uncurry_apply_pair] at h
-  simp only [Result.ok.injEq] at h
-  exact ⟨q, h.symm⟩
+  obtain ⟨-, q, -, rfl⟩ := (DhcpEffect.push_effect asRef cl inst c item c₁).mp h
+  exact ⟨q, rfl⟩
 
 theorem notice_post (c c₁ : Client B M V D W S OFFERS OUT) (n : Notice B)
     (h : Client.notice asRef cl inst c n = ok c₁) : ∃ q, c₁ = { c with outputs := q } := by
-  unfold Client.notice at h
+  rw [DhcpEffect.notice_eq] at h
   exact push_post asRef cl inst c c₁ _ h
 
 theorem emit_post (c c₁ : Client B M V D W S OFFERS OUT) (k : Kind)
@@ -109,8 +111,8 @@ theorem restart_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (d :
 theorem expire_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (a : U32)
     (h : Client.expire asRef cl inst EInst c entropy a = ok c₁) :
     RestartPost c c₁ := by
-  unfold Client.expire at h
-  obtain ⟨c₂, hc₂, h⟩ := bind_ok_inv _ _ _ h
+  obtain ⟨c₂, hc₂, h⟩ :=
+    (DhcpEffect.expire_effect asRef cl inst EInst _ _ _ _).mp h
   obtain ⟨q, rfl⟩ := notice_post asRef cl inst _ c₂ _ hc₂
   have hr := restart_post asRef cl inst EInst _ c₁ entropy _ h
   exact {
@@ -141,30 +143,11 @@ theorem schedule_retry_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : 
 theorem schedule_renewal_post (c c₁ : Client B M V D W S OFFERS OUT) (tg : Option U64)
     (h : Client.schedule_renewal asRef cl inst c tg = ok c₁) :
     ∃ na, c₁ = { c with next_at := na } ∧ rch c.now na = false := by
-  unfold Client.schedule_renewal at h
-  cases tg with
-  | none =>
-    simp only [Result.ok.injEq] at h
-    exact ⟨none, h.symm, rfl⟩
-  | some t =>
-    obtain ⟨half, -, h⟩ := bind_ok_inv _ _ _ h
-    obtain ⟨w, hw, h⟩ := bind_ok_inv _ _ _ h
-    obtain ⟨i, hi, h⟩ := bind_ok_inv _ _ _ h
-    simp only [Result.ok.injEq] at h
-    refine ⟨some i, h.symm, rch_some_false _ _ ?_⟩
-    have h1 := add_ok hi
-    have h6 : (60000#u64).val = 60000 := rfl
-    have hw' : 60000 ≤ w.val := by
-      split at hw
-      · rename_i hge
-        simp only [Result.ok.injEq] at hw
-        subst hw
-        have := (UScalar.le_equiv _ _).1 hge
-        omega
-      · simp only [Result.ok.injEq] at hw
-        subst hw
-        omega
-    omega
+  obtain ⟨na, e, hna⟩ := DhcpEffect.schedule_renewal_reads asRef cl inst h
+  refine ⟨na, e, ?_⟩
+  cases na with
+  | none => rfl
+  | some i => exact rch_some_false _ _ (by have := hna i rfl; omega)
 
 theorem select_xid_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (x : U32)
     (h : Client.select_xid asRef cl inst EInst c entropy = ok (x, c₁)) :
@@ -190,32 +173,30 @@ structure BeginRenewalPost (c c₁ : Client B M V D W S OFFERS OUT) (rb : Bool) 
 
 /-- The fields the timers read after `Client.begin_renewal`. -/
 theorem begin_renewal_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (rb : Bool)
-    (l : Lease B) (hl : c.lease = some l)
+    (l : Lease B) (_hl : c.lease = some l)
     (h : Client.begin_renewal asRef cl inst EInst c entropy rb = ok c₁) :
     BeginRenewalPost c c₁ rb := by
-  unfold Client.begin_renewal at h
-  simp only [hl, bind_ok, uncurry] at h
-  obtain ⟨ks, -, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨st, hst, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨p, hp, h⟩ := bind_ok_inv _ _ _ h
+  rw [DhcpEffect.begin_renewal_eq] at h
   obtain ⟨c₂, hc₂, h⟩ := bind_ok_inv _ _ _ h
   obtain ⟨x, ei, rfl⟩ := new_transaction_post asRef cl inst EInst _ c₂ entropy hc₂
-  have hst' : st = c.started_at ∨ st = c.now := by
-    split at hst <;> simp only [Result.ok.injEq] at hst <;> simp [← hst]
-  have hp' : p = (if rb then Phase.Rebinding else Phase.Renewing) := by
-    split at hp <;> simp only [Result.ok.injEq] at hp <;> simp_all
-  split at h <;>
-    (obtain ⟨c₃, hc₃, h⟩ := bind_ok_inv _ _ _ h
-     obtain ⟨ds, q, rfl⟩ := emit_post asRef cl inst _ c₃ _ hc₃
-     obtain ⟨na, rfl, hna⟩ := schedule_renewal_post asRef cl inst _ c₁ _ h
-     exact {
-       phase := hp'
-       lease := hl.symm
-       candidate := rfl
-       now := rfl
-       started_at := hst'
-       next_at_unreached := hna
-     })
+  obtain ⟨c₃, hc₃, h⟩ := bind_ok_inv _ _ _ h
+  obtain ⟨ds, q, rfl⟩ := emit_post asRef cl inst _ c₃ _ hc₃
+  obtain ⟨na, rfl, hna⟩ := schedule_renewal_post asRef cl inst _ c₁ _ h
+  exact {
+    phase := rfl
+    lease := rfl
+    candidate := rfl
+    now := rfl
+    started_at := by
+      show DhcpEffect.renewStart c rb = c.started_at ∨ DhcpEffect.renewStart c rb = c.now
+      unfold DhcpEffect.renewStart
+      split
+      · cases rb
+        · exact Or.inr rfl
+        · exact Or.inl rfl
+      · exact Or.inr rfl
+    next_at_unreached := hna
+  }
 
 /-- Timer-relevant fields after `Client.choose`. -/
 structure ChoosePost (c c₁ : Client B M V D W S OFFERS OUT) : Prop where

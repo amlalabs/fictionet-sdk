@@ -56,25 +56,6 @@ theorem room_of_ok (c : Client B M V D W S OFFERS OUT) (xs : List (Output B))
     xs.length + 6 ≤ OUT.val := by
   exact DhcpEffect.output_room_room asRef cl inst hq h
 
-/-- No timer is due for a client with no lease, no lease under check, not
-collecting offers, whose retransmission moment (if any) is ahead. -/
-theorem timer_none_of (c : Client B M V D W S OFFERS OUT)
-    (hl : c.lease = none) (hc : c.candidate = none) (hp : c.phase ≠ .Selecting)
-    (hn : ∀ t, c.next_at = some t → c.now.val < t.val) :
-    Client.timer asRef cl inst c = ok none := by
-  have hr : reached c.now c.next_at = ok false := by
-    rw [DhcpEngineClient.reached_spec]
-    cases h : c.next_at with
-    | none => rfl
-    | some t =>
-      have := hn t h
-      have hnle : ¬ (t ≤ c.now) := fun h' => by
-        have := (UScalar.le_equiv _ _).1 h'; omega
-      simp [hnle]
-  unfold Client.timer Client.timer_after_expiry
-  simp only [hl, hc, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-  cases hph : c.phase <;> simp_all
-
 /-- A client with no timer due is quiet, and so settles. -/
 theorem quiet_of_timer_none (entropy : E) (c : Client B M V D W S OFFERS OUT)
     (h : Client.timer asRef cl inst c = ok none) : Quiet asRef cl inst EInst entropy c :=

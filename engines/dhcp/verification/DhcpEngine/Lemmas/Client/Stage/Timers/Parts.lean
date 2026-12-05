@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Client.Settle
+import DhcpEngine.Effect.Client.Expire
 import DhcpEngine.Inv.Client.Frame
 
 /-! # Pieces of the clock, drain and expiry stages
@@ -102,8 +103,8 @@ theorem expire_parts (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (a :
     (h : Client.expire asRef cl inst EInst c entropy a = ok c₁) :
     ∃ c₂, Client.notice asRef cl inst { c with previous_address := some a } (Notice.StopAddress a) =
         ok c₂ ∧ Client.restart asRef cl inst EInst c₂ entropy 0#u64 = ok c₁ := by
-  unfold Client.expire at h
-  obtain ⟨c₂, hc₂, h⟩ := bind_ok_inv _ _ _ h
+  obtain ⟨c₂, hc₂, h⟩ :=
+    (DhcpEffect.expire_effect asRef cl inst EInst _ _ _ _).mp h
   exact ⟨c₂, hc₂, h⟩
 
 /-- A due expiry: the lease's expiry has come. -/

@@ -1,4 +1,6 @@
 import DhcpEngine.Lemmas.Client.Stage.Recv.Conf
+import DhcpEngine.Effect.Client.Notice
+import DhcpEngine.Effect.Client.Expire
 
 /-! # A DHCPACK or DHCPNAK: what the client does with it
 
@@ -54,7 +56,7 @@ theorem notice_frame {c c' : Client B M V D W S OFFERS OUT} {n : Notice B}
     (hp : Client.notice asRef cl inst c n = ok c') {xs : List (Output B)}
     (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val) :
     ∃ q, c' = { c with outputs := q } ∧ QueueProofs.Holds q (xs ++ [.Notice n]) := by
-  unfold Client.notice at hp
+  rw [DhcpEffect.notice_eq] at hp
   exact push_frame asRef cl inst hp hq hroom
 
 /-- Frame result for `Client.vendor_notices`: updates only scratch and queues at
@@ -164,8 +166,8 @@ theorem expire_frame {c c' : Client B M V D W S OFFERS OUT} {entropy : E} {addre
     ∃ q, QueueProofs.Holds q (xs ++ [.Notice (.StopAddress address)]) ∧
       Client.restart asRef cl inst EInst { c with previous_address := some address, outputs := q }
         entropy 0#u64 = ok c' := by
-  unfold Client.expire at he
-  obtain ⟨c1, hn, he⟩ := bind_eq_ok _ _ _ he
+  obtain ⟨c1, hn, he⟩ :=
+    (DhcpEffect.expire_effect asRef cl inst EInst _ _ _ _).mp he
   obtain ⟨q, rfl, hq'⟩ := notice_frame asRef cl inst hn hq hroom
   exact ⟨q, hq', he⟩
 
