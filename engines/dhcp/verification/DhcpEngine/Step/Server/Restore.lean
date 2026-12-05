@@ -12,6 +12,7 @@ import DhcpEngine.Lemmas.Server.Vendor
 import DhcpEngine.Lemmas.Server.Count
 import DhcpEngine.Effect.Server.Config.OnPool
 import DhcpEngine.Effect.Server.Request.JoinedBytes
+import DhcpEngine.Effect.Server.Top.New
 
 /-! # `Server::new` establishes the invariant
 
@@ -150,29 +151,18 @@ theorem declined_sound_ok (rows : Slice server.Declined) (len : Usize) (now : U6
 
 theorem new_contract (inst : server.Memory M B O D J) : NewContract inst := by
   intro _laws config arenas now restored s0 h
-  unfold server.Server.new at h
-  rw [DhcpEngineClient.limit_eq, bind_ok] at h
+  cases (DhcpServerNew.new_effect inst config arenas now restored _).mp h with
+  | @made sj sd inside i3 z sb outside hgt hb hsj hjl hsd hin hlt hi3 hz hsb hb1 hb2 hout hgt2 =>
+    ?_
   have hl : (4611686018427387904#u64).val = 2 ^ 62 := DhcpEngineClient.limit_val
-  split_ifs at h with hgt
-  · simp at h
   have hnow : now.val ≤ 2 ^ 62 := by have := val_le_of_not_lt hgt; omega
-  obtain ⟨b, hb, h⟩ := bind_ok_inv h
-  cases b with
-  | false => simp at h
-  | true =>
-  simp only [↓reduceIte] at h
   -- the joined-value arena
-  obtain ⟨sj, hsj, h⟩ := bind_ok_inv h
   have hjb : server.request.JOINED_BYTES.val = 196521 := DhcpServerEffect.JOINED_BYTES_val
-  split_ifs at h with hjl
-  · simp at h
   have hjlen : 196521 ≤ sj.val.length := by
     have := val_le_of_not_lt hjl
     rw [hjb] at this
     simpa using this
   -- the declined arena: a row per pool address and the rows outside
-  obtain ⟨sd, hsd, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
   have hrowsv : (UScalar.cast .U64 (Slice.len sd) : U64).val = sd.val.length := by
     rw [UScalar.cast_val_eq]
     apply Nat.mod_eq_of_lt
@@ -182,15 +172,15 @@ theorem new_contract (inst : server.Memory M B O D J) : NewContract inst := by
       rcases System.Platform.numBits_eq with h | h <;> simp [h]
     simp only [Slice.len, UScalarTy.numBits, Usize.ofNatCore, UScalar.val]
     omega
-  obtain ⟨inside, hin, hinv⟩ := DhcpServerEffect.pool_addresses_spec config.pools
-  rw [hin, bind_ok] at h
-  split_ifs at h with hlt
-  · simp at h
+  obtain ⟨inside', hin', hinv⟩ := DhcpServerEffect.pool_addresses_spec config.pools
+  have e := DhcpServerEffect.ok_inj (hin.symm.trans hin')
+  subst e
   have hle : inside.val ≤ sd.val.length := by
     have := val_le_of_not_lt hlt; rw [hrowsv] at this; exact this
-  obtain ⟨i3, hi3, hi3v⟩ := Library.ok_of_spec
+  obtain ⟨i3', hi3', hi3v⟩ := Library.ok_of_spec
     (U64.sub_spec (x := UScalar.cast .U64 (Slice.len sd)) (y := inside) (by rw [hrowsv]; exact hle))
-  rw [hi3, bind_ok] at h
+  have e := DhcpServerEffect.ok_inj (hi3.symm.trans hi3')
+  subst e
   have hi3v' : i3.val = sd.val.length - inside.val := by rw [hi3v.1, hrowsv]
   have hmaxv : (UScalar.cast .Usize i3 : Usize).val = sd.val.length - poolCount config.pools.val := by
     rw [UScalar.cast_val_eq, hi3v', hinv]
@@ -198,29 +188,14 @@ theorem new_contract (inst : server.Memory M B O D J) : NewContract inst := by
     have := sd.property
     simp [UScalarTy.numBits] at *
     scalar_tac
-  obtain ⟨ns, hns, h⟩ := bind_ok_inv h
-  obtain ⟨z, hz, hzv⟩ := Library.ok_of_spec (U64.div_spec now (y := 1000#u64) (by simp))
-  rw [hz, Result.ok.injEq] at hns
-  subst hns
-  obtain ⟨sb, hsb, h⟩ := bind_ok_inv h
-  obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
-  cases b1 with
-  | false => simp at h
-  | true =>
-  simp only [↓reduceIte] at h
-  obtain ⟨b2, hb2, h⟩ := bind_ok_inv h
-  cases b2 with
-  | false => simp at h
-  | true =>
-  simp only [↓reduceIte] at h
+  obtain ⟨z', hz', hzv⟩ := Library.ok_of_spec (U64.div_spec now (y := 1000#u64) (by simp))
+  have e := DhcpServerEffect.ok_inj (hz.symm.trans hz')
+  subst e
   have hdlen0 := declined_sound_len sd restored.declined z hb2
-  obtain ⟨outside, hout, houtv⟩ :=
+  obtain ⟨outside', hout', houtv⟩ :=
     DhcpServerCount.outside_rows_spec sd restored.declined config.pools hdlen0
-  rw [hout, bind_ok] at h
-  split_ifs at h with hgt2
-  · simp at h
-  simp only [Result.ok.injEq, Option.some.injEq] at h
-  subst h
+  have e := DhcpServerEffect.ok_inj (hout.symm.trans hout')
+  subst e
   have houtle : outside.val ≤ (UScalar.cast .Usize i3 : Usize).val := val_le_of_not_lt hgt2
   have hvb := viewOf_of _ _ _ hsb
   have hvd := viewOf_of _ _ _ hsd
@@ -303,42 +278,7 @@ theorem new_offers (inst : server.Memory M B O D J) (config : server.config.Conf
     (s0 : server.Server M B O D J)
     (h : server.Server.new inst config arenas now restored = ok (some s0)) :
     offersOf inst s0 = [] := by
-  unfold server.Server.new at h
-  rw [DhcpEngineClient.limit_eq, bind_ok] at h
-  split_ifs at h with hgt
-  · simp at h
-  obtain ⟨b, -, h⟩ := bind_ok_inv h
-  cases b with
-  | false => simp at h
-  | true =>
-  simp only [↓reduceIte] at h
-  obtain ⟨sj, -, h⟩ := bind_ok_inv h
-  split_ifs at h with hjl
-  · simp at h
-  obtain ⟨sd, -, h⟩ := bind_ok_inv h
-  obtain ⟨rows, -, h⟩ := bind_ok_inv h
-  obtain ⟨inside, -, h⟩ := bind_ok_inv h
-  split_ifs at h with hlt
-  · simp at h
-  obtain ⟨i3, -, h⟩ := bind_ok_inv h
-  obtain ⟨omax, -, h⟩ := bind_ok_inv h
-  obtain ⟨ns, -, h⟩ := bind_ok_inv h
-  obtain ⟨sb, -, h⟩ := bind_ok_inv h
-  obtain ⟨b1, -, h⟩ := bind_ok_inv h
-  cases b1 with
-  | false => simp at h
-  | true =>
-  simp only [↓reduceIte] at h
-  obtain ⟨b2, -, h⟩ := bind_ok_inv h
-  cases b2 with
-  | false => simp at h
-  | true =>
-  simp only [↓reduceIte] at h
-  obtain ⟨outside, -, h⟩ := bind_ok_inv h
-  split_ifs at h with hgt2
-  · simp at h
-  simp only [Result.ok.injEq, Option.some.injEq] at h
-  subst h
-  simp [offersOf]
+  cases (DhcpServerNew.new_effect inst config arenas now restored _).mp h with
+  | made => simp [offersOf]
 
 end DhcpServerRestore

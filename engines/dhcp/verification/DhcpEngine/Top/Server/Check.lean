@@ -2,6 +2,7 @@ import DhcpEngine.Top.Server.Rfc
 import DhcpEngine.Lemmas.Server.Budget
 import DhcpEngine.Lemmas.Server.Count
 import DhcpEngine.Record.Build
+import DhcpEngine.Effect.Server.Top.New
 import DhcpEngine.Effect.Server.Config.BootSound
 import DhcpEngine.Effect.Server.Config.ClassesSound
 import DhcpEngine.Effect.Server.Config.ClassesVendor
@@ -473,12 +474,14 @@ theorem declined_ok : server.table.declined_sound decl0 0#usize 1#u64 = ok true 
 /-- `Server::new` accepts the configuration, the arenas and the restored
 binding at one second. -/
 theorem new_ok : server.Server.new mem cfg arenas0 1000#u64 restored0 = ok (some s0) := by
-  unfold server.Server.new
-  simp +decide only [DhcpEngineClient.limit_eq, bind_ok, ↓reduceIte, sound_ok,
-    u64_div 1000#u64 1000#u64 1#u64 (by decide) rfl, mem, arenas0, restored0, DhcpBuild.restored, bindings_ok,
-    declined_ok, joined0_len, joined_bytes, decl0_len, lift, rows_cast, pool_addresses_ok,
-    u64_sub 101#u64 101#u64 0#u64 (by decide) (by decide), outside_cast, outside_ok,
-    show (cfg.pools = pools0) from rfl]
+  rw [(DhcpServerNew.new_effect mem cfg arenas0 1000#u64 restored0 _).mpr
+    (DhcpServerNew.NewRun.made (sj := joined0) (sd := decl0) (inside := 101#u64)
+      (left := 0#u64) (secs := 1#u64) (sb := rows0) (outside := 0#usize)
+      (by scalar_tac) sound_ok rfl (by rw [joined0_len, joined_bytes]; scalar_tac) rfl
+      pool_addresses_ok (by rw [decl0_len, rows_cast]; scalar_tac)
+      (by rw [decl0_len, rows_cast]; exact u64_sub 101#u64 101#u64 0#u64 (by decide) (by decide))
+      (u64_div 1000#u64 1000#u64 1#u64 (by decide) rfl) rfl bindings_ok declined_ok outside_ok
+      (by rw [outside_cast]; scalar_tac)), outside_cast]
   rfl
 
 /-! ## A tick of the real server -/
