@@ -89,7 +89,7 @@ theorem first_acceptable_spec (c : Client B M V D W S OFFERS OUT) (r : Usize)
 same octets. -/
 theorem built_copy (m : Received B) (b' : B) (hB : Built asRef m)
     (hl : asRef.as_ref b' = asRef.as_ref m.payload) :
-    Built asRef { payload := b', reading := m.reading } := by
+    Built asRef { m with payload := b' } := by
   obtain ⟨p, hp⟩ := hB
   refine ⟨b', ?_⟩
   unfold Received.new at hp ⊢
@@ -110,9 +110,9 @@ theorem built_copy (m : Received B) (b' : B) (hB : Built asRef m)
 
 /-- The RFC reads a message from its payload's octets. -/
 theorem msgOf_copy (m : Received B) (b' : B) (hl : asRef.as_ref b' = asRef.as_ref m.payload) :
-    msgOf asRef { payload := b', reading := m.reading } = msgOf asRef m := by
+    msgOf asRef { m with payload := b' } = msgOf asRef m := by
   unfold msgOf
-  rw [show asRef.as_ref ({ payload := b', reading := m.reading } : Received B).payload =
+  rw [show asRef.as_ref ({ m with payload := b' } : Received B).payload =
     asRef.as_ref m.payload from hl]
 
 /-- A clone of a held offer (`CloneLaw`) is the same offer to the RFC and to

@@ -104,17 +104,21 @@ theorem acceptable_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D W S 
       obtain ⟨s1, -, hp⟩ := bind_eq_ok _ _ _ hp
       exact acceptable_loop_frame asRef cl inst hlaw _ _ _ c c' true b 0#usize rfl h hp
 
-/-- Result of `Client.collect`: writes the offer to row `offer_count`, increments
+/-- Result of `Client.collect`: writes the offer it makes (the message, its
+server and whether it is acceptable) to row `offer_count`, increments
 `offer_count`, and starts or keeps the collection window. -/
 structure CollectFrame (c c' : Client B M V D W S OFFERS OUT) (m : Received B)
     (server : U32) (acc : Bool) where
   offers : Array (Option (Offer B)) OFFERS
   offer_count : Usize
   choose_at : Option U64
+  offer : Offer B
   client_eq : c' = { c with choose_at := choose_at, offer_count := offer_count, offers := offers }
   count_val : offer_count.val = c.offer_count.val + 1
-  offers_val : offers.val = c.offers.val.set c.offer_count.val
-    (some { message := m, server, acceptable := acc })
+  offers_val : offers.val = c.offers.val.set c.offer_count.val (some offer)
+  offer_message : offer.message = m
+  offer_server : offer.server = server
+  offer_acceptable : offer.acceptable = acc
   choose_some : choose_at.isSome = true
   choose_kept : c.choose_at.isSome = true → choose_at = c.choose_at
 
@@ -133,15 +137,23 @@ theorem collect_frame {c c' : Client B M V D W S OFFERS OUT} {m : Received B} {s
     (Array.index_mut_usize_spec c.offers c.offer_count hlen)
   have hlen' : c.offer_count.val < (back o).length := by
     rw [hback]; simp [Array.length]; omega
-  obtain ⟨a2, hup, ha2⟩ := Library.ok_of_spec
-    (Array.update_spec (back o) c.offer_count (some { message := m, server, acceptable := acc }) hlen')
+  have hset : ∀ v a', Array.update (back o) c.offer_count v = ok a' →
+      a'.val = c.offers.val.set c.offer_count.val v := by
+    intro v a' h
+    obtain ⟨a'', h', hv⟩ := Library.ok_of_spec (Array.update_spec (back o) c.offer_count v hlen')
+    rw [h', Result.ok.injEq] at h
+    subst h
+    rw [hv, hback, ho]
+    simp
   obtain ⟨k, hk, hkv⟩ := Library.ok_of_spec (Usize.add_spec (x := c.offer_count) (y := 1#usize)
     (by scalar_tac))
-  simp only [hlt, ↓reduceIte, hidx, bind_ok, hup, hk, uncurry_apply_pair] at hc
-  have ha2v : a2.val = c.offers.val.set c.offer_count.val
-      (some { message := m, server, acceptable := acc }) := by
-    rw [ha2, hback, ho]
-    simp
+  simp only [hlt, ↓reduceIte, hidx, bind_ok] at hc
+  obtain ⟨⟨i, a⟩, hia, hc⟩ := bind_eq_ok _ _ _ hc
+  obtain ⟨a2, hup, hia⟩ := bind_eq_ok _ _ _ hia
+  rw [hk, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hia
+  obtain ⟨rfl, rfl⟩ := hia
+  simp only [uncurry_apply_pair] at hc
+  have ha2v := hset _ _ hup
   have h1 : (1#usize).val = 1 := rfl
   cases hch : c.choose_at with
   | none =>
@@ -150,16 +162,18 @@ theorem collect_frame {c c' : Client B M V D W S OFFERS OUT} {m : Received B} {s
     obtain ⟨t, ht, hc⟩ := bind_eq_ok _ _ _ hc
     rw [Result.ok.injEq] at hc
     exact ⟨{
-      offers := a2, offer_count := k, choose_at := some t,
+      offers := a2, offer_count := k, choose_at := some t, offer := _,
       client_eq := hc.symm, count_val := by omega, offers_val := ha2v,
+      offer_message := rfl, offer_server := rfl, offer_acceptable := rfl,
       choose_some := rfl, choose_kept := fun h => by simp [hch] at h
     }⟩
   | some x =>
     rw [hch] at hc
     simp only [Result.ok.injEq] at hc
     exact ⟨{
-      offers := a2, offer_count := k, choose_at := some x,
+      offers := a2, offer_count := k, choose_at := some x, offer := _,
       client_eq := by rw [← hc, ← hch], count_val := by omega, offers_val := ha2v,
+      offer_message := rfl, offer_server := rfl, offer_acceptable := rfl,
       choose_some := rfl, choose_kept := fun _ => hch.symm
     }⟩
 

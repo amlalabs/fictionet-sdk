@@ -1,11 +1,13 @@
 import DhcpEngine.Effect.Client.Encode.Pairs
+import FictionetEngineDhcp.Groups.server_select_Draft
 
 /-! # The octets of a client send conform
 
 `DhcpEncode.conforms_of_encoded_areas` proves a message conforms from an
 option list held as `OptionEntry` rows over a values buffer. A client send
-writes its options from the configuration instead, so `entriesOf P` and
-`valuesOf P` hold the send's (code, value) pairs `P` in that form.
+writes its options from the configuration instead, so `entriesFrom e0 0 P` and
+`valuesOf P` hold the send's (code, value) pairs `P` in that form, each row
+written over a row `e0` the code made.
 `conforms_of_pairs`: octets that hold the header, the instances of `P`,
 'end' and pad octets are a `Conforms` encoding of `pairsMessage`, the
 message of the fixed fields and the values of `P`. -/
@@ -19,12 +21,13 @@ namespace DhcpClientEncode
 /-- The value octets of the pairs `P`, one after another. -/
 def valuesOf (P : List (UInt8 × Dhcp.Bytes)) : List U8 := P.flatMap (fun p => p.2.map toW)
 
-/-- The rows of the pairs `P`, their values from offset `st` on. -/
-def entriesFrom : Nat → List (UInt8 × Dhcp.Bytes) → List dhcp.OptionEntry
+/-- The rows of the pairs `P`, their values from offset `st` on, each written
+over the row `e0`. -/
+def entriesFrom (e0 : dhcp.OptionEntry) : Nat → List (UInt8 × Dhcp.Bytes) → List dhcp.OptionEntry
   | _, [] => []
   | st, p :: r =>
-    { code := toW p.1, start := DhcpArea.Usn st, len := DhcpArea.Usn p.2.length } ::
-      entriesFrom (st + p.2.length) r
+    { e0 with code := toW p.1, start := DhcpArea.Usn st, len := DhcpArea.Usn p.2.length } ::
+      entriesFrom e0 (st + p.2.length) r
 
 theorem valuesOf_length (P : List (UInt8 × Dhcp.Bytes)) :
     (valuesOf P).length = (P.map (fun p => p.2.length)).sum := by
@@ -35,24 +38,25 @@ theorem valuesOf_length (P : List (UInt8 × Dhcp.Bytes)) :
       List.sum_cons] at ih ⊢
     omega
 
-/-- Properties of the option rows `entriesFrom st P` over buffer `V`. -/
-structure EntriesFromFacts (V : Slice U8) (P : List (UInt8 × Dhcp.Bytes)) (st : Nat) : Prop where
-  entry_mem : ∀ e ∈ entriesFrom st P, e.start.val + e.len.val ≤ V.val.length ∧
+/-- Properties of the option rows `entriesFrom e0 st P` over buffer `V`. -/
+structure EntriesFromFacts (e0 : dhcp.OptionEntry) (V : Slice U8) (P : List (UInt8 × Dhcp.Bytes))
+    (st : Nat) : Prop where
+  entry_mem : ∀ e ∈ entriesFrom e0 st P, e.start.val + e.len.val ≤ V.val.length ∧
     ∃ p ∈ P, e.code = toW p.1 ∧ entryBytes e V = p.2
-  pair_mem : ∀ p ∈ P, ∃ e ∈ entriesFrom st P, e.code = toW p.1 ∧ entryBytes e V = p.2
-  codes : (entriesFrom st P).map (·.code) = P.map (fun p => toW p.1)
-  direct_insts : directInsts (entriesFrom st P) V = P.flatMap (fun p => chunksInsts p.1 p.2)
-  cost_sum : ((entriesFrom st P).map (fun e => minTlvCost e.len.val)).sum =
+  pair_mem : ∀ p ∈ P, ∃ e ∈ entriesFrom e0 st P, e.code = toW p.1 ∧ entryBytes e V = p.2
+  codes : (entriesFrom e0 st P).map (·.code) = P.map (fun p => toW p.1)
+  direct_insts : directInsts (entriesFrom e0 st P) V = P.flatMap (fun p => chunksInsts p.1 p.2)
+  cost_sum : ((entriesFrom e0 st P).map (fun e => minTlvCost e.len.val)).sum =
     (P.map (fun p => minTlvCost p.2.length)).sum
-  find_bytes : ∀ c, ((entriesFrom st P).find? (fun e => ofW e.code == c)).map
+  find_bytes : ∀ c, ((entriesFrom e0 st P).find? (fun e => ofW e.code == c)).map
     (fun e => entryBytes e V) = (P.find? (fun p => p.1 == c)).map (·.2)
 
 /-- What the rows from `st` on say, when the buffer `V` holds their values
 there. -/
-theorem entriesFrom_facts (V : Slice U8) :
+theorem entriesFrom_facts (e0 : dhcp.OptionEntry) (V : Slice U8) :
     ∀ (P : List (UInt8 × Dhcp.Bytes)) (st : Nat),
       V.val.drop st = valuesOf P → st ≤ V.val.length → st + (valuesOf P).length < 2 ^ 16 →
-      EntriesFromFacts V P st := by
+      EntriesFromFacts e0 V P st := by
   intro P
   induction P with
   | nil =>
@@ -79,15 +83,15 @@ theorem entriesFrom_facts (V : Slice U8) :
     have hih := ih (st + p.2.length) hd' (by omega) (by omega)
     have hs : (DhcpArea.Usn st).val = st := DhcpArea.Usn_val_lt st (by omega)
     have hl : (DhcpArea.Usn p.2.length).val = p.2.length := DhcpArea.Usn_val_lt _ (by omega)
-    set e0 : dhcp.OptionEntry :=
-      { code := toW p.1, start := DhcpArea.Usn st, len := DhcpArea.Usn p.2.length } with he0
-    have hbytes : entryBytes e0 V = p.2 := by
-      simp only [entryBytes, he0, hs, hl, List.slice]
+    set e1 : dhcp.OptionEntry :=
+      { e0 with code := toW p.1, start := DhcpArea.Usn st, len := DhcpArea.Usn p.2.length } with he1
+    have hbytes : entryBytes e1 V = p.2 := by
+      simp only [entryBytes, he1, hs, hl, List.slice]
       rw [hd, Nat.add_sub_cancel_left]
       simp [valuesOf, List.take_left', Function.comp_def]
-    have hbound : e0.start.val + e0.len.val ≤ V.val.length := by
-      simp only [he0, hs, hl]; omega
-    have hcons : entriesFrom st (p :: r) = e0 :: entriesFrom (st + p.2.length) r := rfl
+    have hbound : e1.start.val + e1.len.val ≤ V.val.length := by
+      simp only [he1, hs, hl]; omega
+    have hcons : entriesFrom e0 st (p :: r) = e1 :: entriesFrom e0 (st + p.2.length) r := rfl
     refine {
       entry_mem := by
         rw [hcons]
@@ -100,33 +104,33 @@ theorem entriesFrom_facts (V : Slice U8) :
         rw [hcons]
         intro q hq
         rcases List.mem_cons.mp hq with rfl | hq
-        · exact ⟨e0, List.mem_cons_self, rfl, hbytes⟩
+        · exact ⟨e1, List.mem_cons_self, rfl, hbytes⟩
         · obtain ⟨e, he, h1, h2⟩ := hih.pair_mem q hq
           exact ⟨e, List.mem_cons_of_mem _ he, h1, h2⟩
-      codes := by rw [hcons]; simp [hih.codes, he0]
+      codes := by rw [hcons]; simp [hih.codes, he1]
       direct_insts := by
         rw [hcons]
-        have : directInsts (e0 :: entriesFrom (st + p.2.length) r) V =
-            chunksInsts (ofW e0.code) (entryBytes e0 V) ++
-              directInsts (entriesFrom (st + p.2.length) r) V := rfl
+        have : directInsts (e1 :: entriesFrom e0 (st + p.2.length) r) V =
+            chunksInsts (ofW e1.code) (entryBytes e1 V) ++
+              directInsts (entriesFrom e0 (st + p.2.length) r) V := rfl
         rw [this, hih.direct_insts, hbytes]
-        simp [he0]
-      cost_sum := by rw [hcons]; simp [hih.cost_sum, he0, hl]
+        simp [he1]
+      cost_sum := by rw [hcons]; simp [hih.cost_sum, he1, hl]
       find_bytes := by
         rw [hcons]
         intro c
         rw [List.find?_cons, List.find?_cons]
-        have hc : ofW e0.code = p.1 := by simp [he0]
+        have hc : ofW e1.code = p.1 := by simp [he1]
         rw [hc]
         split
         · simp [hbytes]
         · exact hih.find_bytes c
     }
 
-theorem entriesFrom_length : ∀ (P : List (UInt8 × Dhcp.Bytes)) (st : Nat),
-    (entriesFrom st P).length = P.length
+theorem entriesFrom_length (e0 : dhcp.OptionEntry) : ∀ (P : List (UInt8 × Dhcp.Bytes)) (st : Nat),
+    (entriesFrom e0 st P).length = P.length
   | [], _ => rfl
-  | _ :: r, st => by simp [entriesFrom, entriesFrom_length r]
+  | _ :: r, st => by simp [entriesFrom, entriesFrom_length e0 r]
 
 /-- The instances of the pairs, written, are the pairs' option octets. -/
 theorem flatMap_chunks (P : List (UInt8 × Dhcp.Bytes)) :
@@ -248,11 +252,16 @@ theorem encoded_conforms (s : Send) (cfg : ClientConfig) (values out : Slice U8)
     exact le_trans (sum_length_le_cost P) hcost
   obtain ⟨V, hV⟩ : ∃ V : Slice U8, V.val = valuesOf P :=
     ⟨Slice.from (valuesOf P) (by have := hvl; scalar_tac), Slice.from_val _ _⟩
-  have hOl : (entriesFrom 0 P).length ≤ 9 := by
+  -- A row the code made (the first row of `Draft::new`), for the rows to be
+  -- written over.
+  obtain ⟨d, -⟩ : ∃ d, server.select.Draft.new = ok d := ⟨_, rfl⟩
+  have hd0 : d.entries.val.length = 160 := d.entries.property
+  let e0 := d.entries.val[0]'(by omega)
+  have hOl : (entriesFrom e0 0 P).length ≤ 9 := by
     rw [entriesFrom_length]; exact pairsOf_length s cfg values.val
-  obtain ⟨O, hO⟩ : ∃ O : Slice dhcp.OptionEntry, O.val = entriesFrom 0 P :=
-    ⟨Slice.from (entriesFrom 0 P) (by have := hOl; scalar_tac), Slice.from_val _ _⟩
-  have hef := entriesFrom_facts V P 0 (by rw [List.drop_zero, hV]) (Nat.zero_le _) (by omega)
+  obtain ⟨O, hO⟩ : ∃ O : Slice dhcp.OptionEntry, O.val = entriesFrom e0 0 P :=
+    ⟨Slice.from (entriesFrom e0 0 P) (by have := hOl; scalar_tac), Slice.from_val _ _⟩
+  have hef := entriesFrom_facts e0 V P 0 (by rw [List.drop_zero, hV]) (Nat.zero_le _) (by omega)
   have f1 := hef.entry_mem
   have f3 := hef.codes
   have f4 := hef.direct_insts

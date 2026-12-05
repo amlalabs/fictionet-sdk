@@ -135,7 +135,7 @@ theorem received_new_spec {B : Type _}
     cases ok? with
     | true =>
       simp only [↓reduceIte]
-      refine ⟨some { payload, reading := m }, rfl, rfl, ⟨rfl, rd, hrd, ⟨hdirIff.mp rfl,
+      refine ⟨_, rfl, rfl, ⟨rfl, rd, hrd, ⟨hdirIff.mp rfl,
         hov, hmt, ⟨hop, hht, hhl, ⟨hho, hxid, hsecs, ⟨hbc, hrf, hci, ⟨hyi, hsi, hgi⟩⟩⟩⟩⟩⟩⟩
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte]

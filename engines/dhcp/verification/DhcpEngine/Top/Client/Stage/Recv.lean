@@ -331,18 +331,20 @@ theorem accept_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8}
     set ns1 := rv.added
     rw [hc4] at h
     obtain ⟨aw, haw, h⟩ := bind_eq_ok _ _ _ h
-    have hlease : DhcpEngineClient.leaseOf
-        ({ configuration := conf, server := fz.server, origin := c.request_at, t1 := fz.t1, t2 := fz.t2, expires := fz.expires } : Lease B) =
-        DhcpEngineValues.leaseOf m.reading.header.yiaddr fz := by
-      simp [DhcpEngineClient.leaseOf, DhcpEngineValues.leaseOf, haddr]
-    have hlo' : (stateOf asRef inst c g).LeaseOf (msgOf asRef m)
-        (DhcpEngineClient.leaseOf ({ configuration := conf, server := fz.server, origin := c.request_at, t1 := fz.t1, t2 := fz.t2, expires := fz.expires } : Lease B)) := by
-      rw [hlease]; exact ⟨hfrom', hreq⟩
-    have hx' : Dhcp.ltT (some c.now.val) (DhcpEngineClient.leaseOf
-        ({ configuration := conf, server := fz.server, origin := c.request_at, t1 := fz.t1, t2 := fz.t2, expires := fz.expires } : Lease B)).expiry = true := by
-      simp only [DhcpEngineClient.leaseOf, hfexp]; exact hlive
-    have htimes : TimesOk ({ configuration := conf, server := fz.server, origin := c.request_at, t1 := fz.t1, t2 := fz.t2, expires := fz.expires } : Lease B) := by
-      unfold TimesOk; simpa [DhcpEngineClient.leaseOf] using hfok
+    -- The lease the code makes: the configuration, the fuzzed times and the
+    -- request's moment.
+    have hlf : ∀ l : Lease B, l.configuration = conf → l.server = fz.server →
+        l.origin = c.request_at → l.t1 = fz.t1 → l.t2 = fz.t2 → l.expires = fz.expires →
+        (stateOf asRef inst c g).LeaseOf (msgOf asRef m) (DhcpEngineClient.leaseOf l) ∧
+          Dhcp.ltT (some c.now.val) (DhcpEngineClient.leaseOf l).expiry = true ∧ TimesOk l := by
+      intro l hlc hls hlo hl1 hl2 hle
+      have hlease : DhcpEngineClient.leaseOf l =
+          DhcpEngineValues.leaseOf m.reading.header.yiaddr fz := by
+        simp [DhcpEngineClient.leaseOf, DhcpEngineValues.leaseOf, haddr, hlc, hls, hl1, hl2, hle]
+      refine ⟨?_, ?_, ?_⟩
+      · rw [hlease]; exact ⟨hfrom', hreq⟩
+      · simp only [DhcpEngineClient.leaseOf, hle, hfexp]; exact hlive
+      · unfold TimesOk; simpa [DhcpEngineClient.leaseOf, hlc, hls, hlo, hl1, hl2, hle] using hfok
     have hhost : Dhcp.hostAddress (ofU32 fz.server) = true := by
       obtain ⟨-, -, -, hrest⟩ := hfrom
       obtain ⟨-, -, hsrv_host⟩ := hrest
@@ -362,24 +364,32 @@ theorem accept_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8}
       subst haw <;> simp only [Bool.false_eq_true, ↓reduceIte] at h
     · obtain ⟨q2, rfl, hq2⟩ := hold_candidate_frame asRef cl inst h hq1 (by have := hpre.room; simp only [List.length_append]; omega)
       rw [List.append_assoc] at hq2
-      exact recv_check asRef cl inst EInst c g T m idx scr4 i1 _ q2 _ hpre hfl4 (Or.inl hp) hcn
-        hm hack hlo' hx' htimes hhost he hq2 (by simp; omega) hnot2
+      refine recv_check asRef cl inst EInst c g T m idx scr4 i1 _ q2 _ hpre hfl4 (Or.inl hp) hcn
+        hm hack (by exact (hlf _ rfl rfl rfl rfl rfl rfl).1)
+        (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.1) (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.2)
+        hhost he hq2 (by simp; omega) hnot2
     · obtain ⟨q2, rfl, hq2⟩ := hold_candidate_frame asRef cl inst h hq1 (by have := hpre.room; simp only [List.length_append]; omega)
       rw [List.append_assoc] at hq2
-      exact recv_check asRef cl inst EInst c g T m idx scr4 i1 _ q2 _ hpre hfl4 (Or.inr hp) hcn
-        hm hack hlo' hx' htimes hhost he hq2 (by simp; omega) hnot2
+      refine recv_check asRef cl inst EInst c g T m idx scr4 i1 _ q2 _ hpre hfl4 (Or.inr hp) hcn
+        hm hack (by exact (hlf _ rfl rfl rfl rfl rfl rfl).1)
+        (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.1) (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.2)
+        hhost he hq2 (by simp; omega) hnot2
     · obtain ⟨q2, n, rfl, hq2⟩ := bind_ack_frame asRef cl inst h hq1 (by have := hpre.room; simp only [List.length_append]; omega)
       rw [List.append_assoc] at hq2
-      exact recv_reacquire asRef cl inst EInst c g T m idx scr4 i1 _ q2 _ hpre hfl4 (Or.inl hp) hcn
-        hm hack hlo' hx' htimes hhost he hq2 (by simp; omega)
+      refine recv_reacquire asRef cl inst EInst c g T m idx scr4 i1 _ q2 _ hpre hfl4 (Or.inl hp) hcn
+        hm hack (by exact (hlf _ rfl rfl rfl rfl rfl rfl).1)
+        (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.1) (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.2)
+        hhost he hq2 (by simp; omega)
         (by intro o ho; simp only [List.mem_append, List.mem_singleton] at ho
             rcases ho with ho | ho
             · exact hnot1 o ho
             · subst ho; trivial)
     · obtain ⟨q2, n, rfl, hq2⟩ := bind_ack_frame asRef cl inst h hq1 (by have := hpre.room; simp only [List.length_append]; omega)
       rw [List.append_assoc] at hq2
-      exact recv_reacquire asRef cl inst EInst c g T m idx scr4 i1 _ q2 _ hpre hfl4 (Or.inr hp) hcn
-        hm hack hlo' hx' htimes hhost he hq2 (by simp; omega)
+      refine recv_reacquire asRef cl inst EInst c g T m idx scr4 i1 _ q2 _ hpre hfl4 (Or.inr hp) hcn
+        hm hack (by exact (hlf _ rfl rfl rfl rfl rfl rfl).1)
+        (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.1) (by exact (hlf _ rfl rfl rfl rfl rfl rfl).2.2)
+        hhost he hq2 (by simp; omega)
         (by intro o ho; simp only [List.mem_append, List.mem_singleton] at ho
             rcases ho with ho | ho
             · exact hnot1 o ho
@@ -606,10 +616,10 @@ theorem selecting_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice 
         rw [rc.client_eq]
         have hsel : Dhcp.selectableOffer (msgOf asRef m) :=
           ⟨by rw [hmt, hk]; rfl, by rw [hsid]; rfl, by rw [hmy]; exact hh⟩
-        exact recv_collect asRef cl inst EInst c g T m idx scr4 s1 acc rc.offer_count rc.offers
-          rc.choose_at hpre hix4.scratch hp hcount
+        exact recv_collect asRef cl inst EInst c g T m idx scr4 s1 rc.offer_count rc.offers
+          rc.choose_at rc.offer hpre hix4.scratch hp hcount
           (matches_of asRef inst c g m hpre.built hx (by rw [hk]; rfl) hid) hsel hx hsid hmx
-          hmy rc.count_val rc.offers_val
+          hmy rc.count_val rc.offer_message rc.offer_server rc.offers_val
 
 /-- The receive stage meets its contract. -/
 theorem receive_ok : ReceiveOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EInst := by

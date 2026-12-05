@@ -71,15 +71,16 @@ theorem built_facts {m : Received B} (h : Built asRef m) :
     cases b with
     | false => simp at hp
     | true =>
-      have hm : (some { payload := p, reading := rd0 } : Option (Received B)) = some m :=
-        Eq.mp Result.ok.injEq (by simpa using hp)
-      cases hm
-      obtain ⟨r', hr', hv⟩ := DhcpEngineValues.received_new_spec asRef p sl hsl
+      simp only [↓reduceIte, Result.ok.injEq, Option.some.injEq] at hp
+      have hpay : m.payload = p := by subst hp; rfl
+      have hread : m.reading = rd0 := by subst hp; rfl
+      subst hpay hread
+      obtain ⟨r', hr', hv⟩ := DhcpEngineValues.received_new_spec asRef m.payload sl hsl
       rw [hp0, Result.ok.injEq] at hr'
       subst hr'
       obtain ⟨-, hdec, rd, ⟨hrd, -, -, ⟨hmt, hop, -, ⟨-, -, hxid, ⟨-, -, -, ⟨-, hyi, -, -⟩⟩⟩⟩⟩⟩ := hv
       have hrd' : Dhcp.decode (ofBytes sl.val) = .ok rd := hrd
-      have hmsg : msgOf asRef ({ payload := p, reading := rd0 } : Received B) = rd.msg := by
+      have hmsg : msgOf asRef m = rd.msg := by
         unfold msgOf
         rw [hsl]
         simp only [Result.match.ok, hrd']
@@ -87,17 +88,17 @@ theorem built_facts {m : Received B} (h : Built asRef m) :
         payload_slice := sl
         as_ref := hsl
         decode := hdec
-        msg_type := by rw [hmsg, hmt]; cases rd0.kind <;> rfl
+        msg_type := by rw [hmsg, hmt]; cases m.reading.kind <;> rfl
         xid := by rw [hmsg, hxid]
         yiaddr := by rw [hmsg, hyi]
         server_op := fun hk => by
           rw [hmsg, hop]
           unfold dhcp.Message.direction_ok at hb
-          have hfc : dhcp.MessageType.from_client rd0.kind = ok false := by
+          have hfc : dhcp.MessageType.from_client m.reading.kind = ok false := by
             revert hk
-            cases rd0.kind <;> simp [fromServer, dhcp.MessageType.from_client]
+            cases m.reading.kind <;> simp [fromServer, dhcp.MessageType.from_client]
           rw [hfc, bind_ok, Result.ok.injEq] at hb
-          have hne : ¬ rd0.header.op = 1#u8 := by simpa using hb
+          have hne : ¬ m.reading.header.op = 1#u8 := by simpa using hb
           simp [hne]
       }⟩
 

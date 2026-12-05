@@ -18,8 +18,8 @@ variable {B M V D W S E : Type} {OFFERS OUT : Usize}
 theorem recv_collect {config : ClientConfig} {vals : Slice U8} {entropy : E}
     (c : Client B M V D W S OFFERS OUT) (g : Ghost)
     (T : List (Dhcp.ClientRunStep × Stage (Client B M V D W S OFFERS OUT))) (m : Received B)
-    (i : dhcp.Index) (scr : S) (server : U32) (acc : Bool) (k : Usize)
-    (a : Std.Array (Option (Offer B)) OFFERS) (ch : Option U64)
+    (i : dhcp.Index) (scr : S) (server : U32) (k : Usize)
+    (a : Std.Array (Option (Offer B)) OFFERS) (ch : Option U64) (o : Offer B)
     (hpre : Pre asRef inst EInst config vals entropy c g T m) (hfl : Floor inst scr)
     (hp : c.phase = .Selecting) (hcount : c.offer_count.val < OFFERS.val)
     (hm : (stateOf asRef inst c g).matches (msgOf asRef m))
@@ -28,8 +28,8 @@ theorem recv_collect {config : ClientConfig} {vals : Slice U8} {entropy : E}
     (hsrv : (msgOf asRef m).serverId = some (ofU32 server))
     (hmx : (msgOf asRef m).xid = ofU32 m.reading.header.xid)
     (hmy : (msgOf asRef m).yiaddr = ofU32 m.reading.header.yiaddr)
-    (hk : k.val = c.offer_count.val + 1)
-    (ha : a.val = c.offers.val.set c.offer_count.val (some { message := m, server, acceptable := acc })) :
+    (hk : k.val = c.offer_count.val + 1) (hom : o.message = m) (hos : o.server = server)
+    (ha : a.val = c.offers.val.set c.offer_count.val (some o)) :
     StageConcl asRef inst EInst config vals entropy g T
         ⟨c, some (.recv (msgOf asRef m) false c.now.val),
           { reread c i scr with choose_at := ch, offer_count := k, offers := a }⟩ ∧
@@ -46,7 +46,8 @@ theorem recv_collect {config : ClientConfig} {vals : Slice U8} {entropy : E}
     unfold offersOf
     show ((a.val.take k.val).filterMap id).map _ = _
     rw [ha, hk, take_set_succ _ _ _ hlen, List.filterMap_append, List.map_append]
-    rfl
+    show _ ++ [msgOf asRef o.message] = _
+    rw [hom]
   have hg : ghostNext g s (.recv msg false c.now.val) c₁ [] = g := by
     apply ghost_recv_keep
     rintro ⟨h1, -, -⟩
@@ -77,11 +78,14 @@ theorem recv_collect {config : ClientConfig} {vals : Slice U8} {entropy : E}
           rw [ha]
           by_cases hjc : j = c.offer_count.val
           · subst hjc
-            refine ⟨{ message := m, server, acceptable := acc }, ?_, ⟨hpre.built, ?_, ?_, ?_⟩, ⟨hsel, hxid⟩⟩
+            refine ⟨o, ?_, ⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_⟩⟩
             · simp [List.getElem?_set_self hlen]
-            · exact hmx
-            · exact hmy
-            · exact hsrv
+            · rw [hom]; exact hpre.built
+            · rw [hom]; exact hmx
+            · rw [hom]; exact hmy
+            · rw [hom, hos]; exact hsrv
+            · rw [hom]; exact hsel
+            · rw [hom]; exact hxid
           · have hj' : j < c.offer_count.val := by
               have : j < k.val := hj
               omega

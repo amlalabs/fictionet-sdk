@@ -80,7 +80,7 @@ private theorem elapsed_irrel
 /-! ## Outgoing message builder (`Client.message`) -/
 
 /-- `Client.message` always succeeds for any client state and `Kind`, producing
-the exact fields of `expectedSend`. -/
+a send with exactly the fields `expectedSend` fixes. -/
 theorem message_spec
      {OFFERS OUT : Usize}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice U8))
@@ -90,10 +90,14 @@ theorem message_spec
       Client.elapsed coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self = ok secs ∧
       Client.message coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind = ok send ∧
       (secs.val = 0 ∨ secs.val = (self.now.val - self.started_at.val) / 1000) ∧
-      send = expectedSend self secs kind := by
+      send = expectedSend self secs send kind := by
   obtain ⟨secs, hsecs, hsecs_val, -⟩ :=
     elapsed_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self
-  refine ⟨secs, expectedSend self secs kind, hsecs, ⟨?_, hsecs_val, rfl⟩⟩
+  suffices h : ∃ send,
+      Client.message coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind = ok send ∧
+      send = expectedSend self secs send kind by
+    obtain ⟨send, h1, h2⟩ := h
+    exact ⟨secs, send, hsecs, ⟨h1, hsecs_val, h2⟩⟩
   unfold Client.message
   dsimp only
   have hel : ∀ (s' : Client B M V D W S OFFERS OUT), s'.now = self.now → s'.started_at = self.started_at →
@@ -218,11 +222,11 @@ theorem message_client_send_must
     message_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind
   rw [hmsg', Result.ok.injEq] at hmsg
   subst hmsg
-  subst hsend_eq
+  rw [hsend_eq]
   obtain ⟨hhlen, hhwAddr⟩ := sendToMessage_hwAddr self.config vals _
-  have hmt := sendToMessage_msgType self.config vals (expectedSend self secs kind)
-  have hsid := sendToMessage_serverId self.config vals (expectedSend self secs kind)
-  have hrip := sendToMessage_requestedIp self.config vals (expectedSend self secs kind)
+  have hmt := sendToMessage_msgType self.config vals (expectedSend self secs send' kind)
+  have hsid := sendToMessage_serverId self.config vals (expectedSend self secs send' kind)
+  have hrip := sendToMessage_requestedIp self.config vals (expectedSend self secs send' kind)
   cases kind with
   | Discover =>
     refine ⟨rfl, rfl, hhlen, ⟨hhwAddr, rfl, rfl, ⟨rfl, rfl, rfl, ⟨rfl, hmt, ?_, trivial⟩⟩⟩⟩
@@ -359,7 +363,7 @@ theorem message_client_dest_ok
     message_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind
   rw [hmsg', Result.ok.injEq] at hmsg
   subst hmsg
-  subst hsend_eq
+  rw [hsend_eq]
   cases kind with
   | Discover =>
     refine ⟨rfl, rfl, knownDest_ok self.known_tried self.config.known_server hknown, rfl⟩
@@ -403,7 +407,7 @@ theorem message_client_send_should
     message_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind
   rw [hmsg', Result.ok.injEq] at hmsg
   subst hmsg
-  subst hsend_eq
+  rw [hsend_eq]
   have hbcast_eq :
       ((!self.config.can_receive_unconfigured_unicast) ||
         decide (self.config.hlen = 0#u8)) =
@@ -508,7 +512,7 @@ theorem message_vendor_class_should
     message_spec coreconvertAsRefBSliceU8Inst corecloneCloneInst inst self kind
   rw [hmsg', Result.ok.injEq] at hmsg
   subst hmsg
-  subst hsend_eq
+  rw [hsend_eq]
   cases kind <;> intro hdr
   all_goals first
     | rfl

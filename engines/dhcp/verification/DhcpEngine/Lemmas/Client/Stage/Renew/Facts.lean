@@ -46,7 +46,7 @@ theorem sendsOk_of_accepted (config : ClientConfig) (vals : Slice U8)
 seconds. -/
 theorem message_eq (c : Client B M V D W S OFFERS OUT) (kind : Kind) (send : Send)
     (h : Client.message asRef cl inst c kind = ok send) :
-    ∃ secs : U16, send = DhcpEngineSend.expectedSend c secs kind ∧
+    ∃ secs : U16, send = DhcpEngineSend.expectedSend c secs send kind ∧
       (secs.val = 0 ∨ secs.val = (c.now.val - c.started_at.val) / 1000) := by
   obtain ⟨secs, send', -, ⟨hm, hs, he⟩⟩ := DhcpEngineSend.message_spec asRef cl inst c kind
   rw [hm] at h

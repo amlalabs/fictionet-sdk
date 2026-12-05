@@ -228,7 +228,8 @@ private theorem target_min_eq (k : Nat) :
 
 /-- `Client.schedule_retry` and `Client.new_transaction` (under `XidPolicy.Random`)
 jointly satisfy RFC 2131 §4.1 `Dhcp.ClientRandomMust` (`Dhcp.BackoffMust` and
-`Dhcp.XidMapMust`) when driven by a uniform 32-bit entropy source. -/
+`Dhcp.XidMapMust`) when driven by a uniform 32-bit entropy source `ent`: its
+`word` is the drawn word, its `bounded` 1000 or 2000 by the word's parity. -/
 theorem client_random_must_spec
      {OFFERS OUT : Usize}
     (asRef : core.convert.AsRef B (Slice U8))
@@ -236,11 +237,9 @@ theorem client_random_must_spec
     (self : Client B M V D W S OFFERS OUT)
     (hnow : self.now.val ≤ 2 ^ 62)
     (hent : self.entropy_index.val ≤ 2 ^ 62)
-    (hpol : self.config.transaction_identifiers = XidPolicy.Random) :
-    let ent : Entropy UInt32 :=
-      { word := fun (w : UInt32) _ => ok (⟨w.toBitVec⟩ : U32)
-        bounded := fun (w : UInt32) _ _ =>
-          ok (if w.toNat % 2 = 0 then 1000#u64 else 2000#u64) }
+    (hpol : self.config.transaction_identifiers = XidPolicy.Random)
+    (ent : Entropy UInt32) (hword : ∀ w i, ent.word w i = ok (⟨w.toBitVec⟩ : U32))
+    (hbounded : ∀ w i b, ent.bounded w i b = ok (if w.toNat % 2 = 0 then 1000#u64 else 2000#u64)) :
     ∃ (pol : Dhcp.Backoff) (xidOf : UInt32 → UInt32),
       (∀ k w, ∃ s' t,
         Client.schedule_retry asRef cl inst ent
@@ -252,7 +251,6 @@ theorem client_random_must_spec
         Client.new_transaction asRef cl inst ent self w = ok s' ∧
         u32Of s'.xid = xidOf w) ∧
       Dhcp.ClientRandomMust pol xidOf := by
-  intro ent
   let pol : Dhcp.Backoff := fun k w => 4000 * 2 ^ (min k 4) + 1000 * (w.toNat % 2)
   let xidOf : UInt32 → UInt32 := id
   have htr_aux : ∀ m ≤ 4,
@@ -270,7 +268,7 @@ theorem client_random_must_spec
       t.val - self.now.val = pol k w := by
     intro k w
     have hdraw : ent.bounded w self.entropy_index 2000#u64 =
-        ok (if w.toNat % 2 = 0 then 1000#u64 else 2000#u64) := rfl
+        ok (if w.toNat % 2 = 0 then 1000#u64 else 2000#u64) := hbounded _ _ _
     obtain ⟨s', t, hs', ⟨ht, hdiff⟩⟩ :=
       schedule_retry_exact asRef cl inst ent
         { self with tries := match min k 4 with
@@ -303,7 +301,7 @@ theorem client_random_must_spec
     rw [hpol]
     simp only [bind_ok]
     obtain ⟨i1, hi1, -⟩ := u64_add_ok self.entropy_index 1#u64 (by scalar_tac)
-    have hword : ent.word w self.entropy_index = ok (⟨w.toBitVec⟩ : U32) := rfl
+    have hword : ent.word w self.entropy_index = ok (⟨w.toBitVec⟩ : U32) := hword _ _
     simp only [hword, bind_ok, uncurry, hi1]
     refine ⟨_, rfl, ?_⟩
     apply UInt32.eq_of_toBitVec_eq

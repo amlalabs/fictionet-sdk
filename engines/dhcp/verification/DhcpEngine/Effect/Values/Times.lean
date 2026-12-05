@@ -309,11 +309,11 @@ theorem times_spec {OFFERS OUT : Usize}
                   (rel_end.map UScalar.val) ∧ r1 = rel_end ∧ r2 = rel_end) := lr.ordered
           rw [hrel_end, bind_ok, hg1, bind_ok, hg2, bind_ok, hd1, bind_ok, hd2, bind_ok, hlts,
             bind_ok]
-          change ∃ r, (do
+          show ∃ r, (do
               let o4 ← after self.request_at r1
               let o5 ← after self.request_at r2
               let o6 ← after self.request_at rel_end
-              ok (some ({ server := s, t1 := o4, t2 := o5, expires := o6 } : Times))) = ok r ∧ _
+              ok (some (_ : Times))) = ok r ∧ _
           -- Every relative moment is at most 1000 * 4294967295.
           have hrel_end_le : ∀ t, rel_end = some t → t.val ≤ 1000 * 4294967295 := by
             intro t ht
@@ -365,7 +365,7 @@ theorem times_spec {OFFERS OUT : Usize}
               | .seconds n => some (req + 1000 * n)
               | .infinity => none := by
             rw [hrel_endv]; cases d <;> simp [specDuration]
-          refine ⟨some { server := s, t1 := t1, t2 := t2, expires := te }, rfl, ?_, ⟨?_, ?_, ?_, ?_⟩⟩
+          refine ⟨_, rfl, ?_, ⟨?_, ?_, ?_, ?_⟩⟩
           · -- LeaseFrom
             refine ⟨hyi, hsid.symm, hus, ⟨?_, ⟨specDuration d, hlt51.symm, ?_, ⟨?_, ?_⟩⟩, ?_⟩⟩
             · simp only [leaseOf]
@@ -677,8 +677,8 @@ theorem fuzz_spec {OFFERS OUT : Usize}
               (match facts.rebinding with
                | none => do
                  let new_t2 ← b + f
-                 ok ({ server := times.server, t1 := some a', t2 := some new_t2, expires := some c } : Times)
-               | some _ => ok ({ server := times.server, t1 := some a', t2 := some b, expires := some c } : Times)) := by
+                 ok { times with t1 := some a', t2 := some new_t2, expires := some c }
+               | some _ => ok { times with t1 := some a', t2 := some b, expires := some c }) := by
             unfold Client.fuzz
             rw [ht1, ht2, hexp]
             simp only [hba, hcb, ↓reduceIte]
@@ -691,7 +691,7 @@ theorem fuzz_spec {OFFERS OUT : Usize}
             obtain ⟨b', hb', hb'v⟩ := Library.ok_of_spec
               (U64.add_spec (x := b) (y := f) (by scalar_tac))
             refine ⟨{
-              fuzzed := { server := times.server, t1 := some a', t2 := some b', expires := some c }
+              fuzzed := { times with t1 := some a', t2 := some b', expires := some c }
               result := by rw [hprefix, hreb, hb', bind_ok]
               server := rfl
               expires := hexp.symm
@@ -719,7 +719,7 @@ theorem fuzz_spec {OFFERS OUT : Usize}
             }⟩
           | some _ =>
             refine ⟨{
-              fuzzed := { server := times.server, t1 := some a', t2 := some b, expires := some c }
+              fuzzed := { times with t1 := some a', t2 := some b, expires := some c }
               result := by rw [hprefix, hreb]
               server := rfl
               expires := hexp.symm

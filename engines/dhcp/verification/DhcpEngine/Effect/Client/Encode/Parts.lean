@@ -362,52 +362,31 @@ theorem fixed_spec (s : Send) (cfg : ClientConfig) :
     rw [h1, hrep, setSlice_eq_append _ _ _ (by simp; omega), ← hhwv, List.take_zero,
       List.nil_append, List.drop_replicate]
     simp
-  have hrun : Send.fixed s cfg = ok {
-      header := {
-        op := 1#u8
-        htype := cfg.htype
-        hlen := UScalar.cast .U8 (Slice.len hw)
-        hops := 0#u8
-        xid := s.xid
-        secs := s.secs
-        flags := if s.broadcast then 32768#u16 else 0#u16
-        ciaddr := s.ciaddr
-        yiaddr := 0#u32
-        siaddr := 0#u32
-        giaddr := 0#u32 }
-      chaddr := back hw
-      overload := .None } := by
+  obtain ⟨fx, hrun⟩ : ∃ fx, Send.fixed s cfg = ok fx := by
     unfold Send.fixed
     rw [hhw, bind_ok]
     dsimp only
     rw [ht, bind_ok₂, copy_from_slice_ok t hw htlen, bind_ok]
     simp only [lift, bind_ok]
-    cases s.broadcast <;> simp
+    split <;> exact ⟨_, rfl⟩
+  have hcode := hrun
+  unfold Send.fixed at hcode
+  rw [hhw, bind_ok] at hcode
+  dsimp only at hcode
+  rw [ht, bind_ok₂, copy_from_slice_ok t hw htlen, bind_ok] at hcode
+  simp only [lift, bind_ok] at hcode
+  split at hcode <;> rename_i hb <;> rw [Result.ok.injEq] at hcode <;> subst hcode <;>
   exact ⟨{
-    fixed := {
-      header := {
-        op := 1#u8
-        htype := cfg.htype
-        hlen := UScalar.cast .U8 (Slice.len hw)
-        hops := 0#u8
-        xid := s.xid
-        secs := s.secs
-        flags := if s.broadcast then 32768#u16 else 0#u16
-        ciaddr := s.ciaddr
-        yiaddr := 0#u32
-        siaddr := 0#u32
-        giaddr := 0#u32 }
-      chaddr := back hw
-      overload := .None }
+    fixed := _
     result := hrun
     overload := rfl
     op := rfl
     htype := rfl
-    hlen := by rw [hcast, hhwv]
+    hlen := by show (UScalar.cast .U8 (Slice.len hw)).val = _; rw [hcast, hhwv]
     hops := rfl
     xid := rfl
     secs := rfl
-    flags := by cases s.broadcast <;> rfl
+    flags := by split <;> first | rfl | simp_all
     ciaddr := rfl
     yiaddr := rfl
     siaddr := rfl

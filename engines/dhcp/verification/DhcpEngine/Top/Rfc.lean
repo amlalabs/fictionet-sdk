@@ -497,8 +497,10 @@ theorem client_random_must_rfc (OFFERS OUT : Usize)
       (∀ w, ∃ s',
         Client.new_transaction asRef cl inst ent self w = ok s' ∧
         u32Of s'.xid = xidOf w) ∧
-      Dhcp.ClientRandomMust pol xidOf :=
-  DhcpEngineSend.client_random_must_spec asRef cl inst self hnow hent hpol
+      Dhcp.ClientRandomMust pol xidOf := by
+  intro ent
+  exact DhcpEngineSend.client_random_must_spec asRef cl inst self hnow hent hpol ent
+    (fun _ _ => rfl) (fun _ _ _ => rfl)
 
 /-- `Client.schedule_renewal` obeys RFC 2131 §4.4.5 `Dhcp.RenewWaitShould`. -/
 theorem client_renewal_wait_rfc (OFFERS OUT : Usize)

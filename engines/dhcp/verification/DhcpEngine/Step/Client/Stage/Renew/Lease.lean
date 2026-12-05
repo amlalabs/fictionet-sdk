@@ -59,7 +59,7 @@ theorem renew_ok :
       rcases this with h | h <;> cases h
   have hvals := valsOf_eq inst c vals hinv.values
   obtain ⟨secs, hsend, hsecs⟩ := message_eq asRef cl inst _ _ _ hm
-  have hsecs0 : secs.val = 0 := by rcases hsecs with h | h <;> simp_all
+  have hsecs0 : secs.val = 0 := by clear hsend; rcases hsecs with h | h <;> simp_all
   have hsends := sendsIn_one c c₁ (itemsOf c.outputs) send hinv.queue hq₁
   have hev : eventOf asRef cl inst c .Renew = some (.timeT1 c.now.val) := rfl
   rw [hev]

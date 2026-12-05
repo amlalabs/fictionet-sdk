@@ -172,12 +172,16 @@ def needsBroadcastFor (cfg : ClientConfig) : Kind → Bool
     !cfg.can_receive_unconfigured_unicast || cfg.hlen == 0#u8
   | .Renew .. | .Rebind _ | .Inform _ | .Decline .. | .Release .. => false
 
-/-- Exact `Send` structure produced by `Client.message` given elapsed `secs`. -/
+/-- The fields `Client.message` fixes, given elapsed `secs`, written over
+the send `_s`: a send `s` the code made has these fields exactly when
+`s = expectedSend self secs s kind`. Today they are all of `Send`'s fields,
+so nothing of `_s` is read; a field Rust adds comes from `_s`. -/
 def expectedSend {OFFERS OUT : Usize}
-    (self : Client B M V D W S OFFERS OUT) (secs : U16) : Kind → Send
+    (self : Client B M V D W S OFFERS OUT) (secs : U16) (_s : Send) : Kind → Send
   | .Discover =>
     let dst := knownDest self.known_tried self.config.known_server
-    { kind := .Discover
+    { _s with
+      kind := .Discover
       xid := self.xid
       secs := secs
       broadcast := (!self.config.can_receive_unconfigured_unicast) ||
@@ -194,7 +198,8 @@ def expectedSend {OFFERS OUT : Usize}
       link_broadcast := decide (dst = BROADCAST) }
   | .Select xid server address =>
     let dst := selectDest self.tries self.known_tried self.discover_destination
-    { kind := .Request
+    { _s with
+      kind := .Request
       xid := if self.tries = 1#u64 then xid else self.xid
       secs := self.discover_secs
       broadcast := (!self.config.can_receive_unconfigured_unicast) ||
@@ -211,7 +216,8 @@ def expectedSend {OFFERS OUT : Usize}
       link_broadcast := decide (dst = BROADCAST) }
   | .Reboot address =>
     let dst := knownDest self.known_tried self.config.known_server
-    { kind := .Request
+    { _s with
+      kind := .Request
       xid := self.xid
       secs := secs
       broadcast := (!self.config.can_receive_unconfigured_unicast) ||
@@ -227,7 +233,8 @@ def expectedSend {OFFERS OUT : Usize}
       destination := dst
       link_broadcast := decide (dst = BROADCAST) }
   | .Renew address server =>
-    { kind := .Request
+    { _s with
+      kind := .Request
       xid := self.xid
       secs := secs
       broadcast := false
@@ -242,7 +249,8 @@ def expectedSend {OFFERS OUT : Usize}
       destination := server
       link_broadcast := decide (server = BROADCAST) }
   | .Rebind address =>
-    { kind := .Request
+    { _s with
+      kind := .Request
       xid := self.xid
       secs := secs
       broadcast := false
@@ -258,7 +266,8 @@ def expectedSend {OFFERS OUT : Usize}
       link_broadcast := true }
   | .Inform address =>
     let dst := knownDest self.known_tried self.config.known_server
-    { kind := .Inform
+    { _s with
+      kind := .Inform
       xid := self.xid
       secs := secs
       broadcast := false
@@ -273,7 +282,8 @@ def expectedSend {OFFERS OUT : Usize}
       destination := dst
       link_broadcast := decide (dst = BROADCAST) }
   | .Decline address server =>
-    { kind := .Decline
+    { _s with
+      kind := .Decline
       xid := self.xid
       secs := 0#u16
       broadcast := false
@@ -288,7 +298,8 @@ def expectedSend {OFFERS OUT : Usize}
       destination := BROADCAST
       link_broadcast := true }
   | .Release address server =>
-    { kind := .Release
+    { _s with
+      kind := .Release
       xid := self.xid
       secs := 0#u16
       broadcast := false
