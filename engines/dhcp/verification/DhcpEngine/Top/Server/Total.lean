@@ -4,6 +4,7 @@ import DhcpEngine.Step.Server.Total.Discover
 import DhcpEngine.Step.Server.Total.Request
 import DhcpEngine.Step.Server.Total.Notice
 import DhcpEngine.Effect.Server.Budget.ReplyBytesMax
+import DhcpEngine.Effect.Server.Top.Receive
 
 /-! # The server never panics
 
@@ -52,10 +53,8 @@ theorem receive_total (inst : server.Memory M B O D J) (laws : Laws inst)
     (config : server.config.Config) (s : server.Server M B O D J) (hinv : Inv inst config s)
     (payload : Slice U8) (iface : U32) (out : Slice U8) :
     ∃ x, server.Server.receive inst s payload iface out = ok x := by
-  unfold server.Server.receive
-  by_cases hlen : out.len < server.budget.REPLY_BYTES_MAX
-  · simp only [hlen, ↓reduceIte]; exact ⟨_, rfl⟩
-  simp only [hlen, ↓reduceIte]
+  by_cases hlen : Slice.len out < server.budget.REPLY_BYTES_MAX
+  · exact ⟨_, (DhcpServerReceive.receive_effect inst s payload iface out _).2 (.short hlen)⟩
   have hroom : 548 ≤ out.val.length := by
     simp only [DhcpServerEffect.REPLY_BYTES_MAX_eq, Slice.len] at hlen
     scalar_tac
@@ -65,9 +64,9 @@ theorem receive_total (inst : server.Memory M B O D J) (laws : Laws inst)
     simp only [viewOf, hsl, Result.match.ok] at this
     exact this
   obtain ⟨⟨v, a'⟩, hrd⟩ := read_total payload sl hsll
-  simp only [hmut, bind_ok, uncurry, hrd]
+  have run := DhcpServerReceive.receive_effect inst s payload iface out
   cases v with
-  | none => exact ⟨_, rfl⟩
+  | none => exact ⟨_, (run _).2 (.unread hlen hmut hrd)⟩
   | some r =>
     obtain ⟨hal, hreq, hkey, hreqs⟩ := DhcpServerRead.read_contract payload sl _ a' hsll hrd
     have hview : viewOf inst.coreconvertAsRefSelf_JoinedSliceU8Inst (back a') = a'.val := by
@@ -79,29 +78,27 @@ theorem receive_total (inst : server.Memory M B O D J) (laws : Laws inst)
         (msgOf (octs payload.val)) out :=
       { laws := laws, inv := hinv1, req := hj1 ▸ hreq, out_len := hroom,
         key_facts := hj1 ▸ hkey, reqs_facts := hj1 ▸ hreqs }
-    simp only
     cases hk : r.kind with
     | Discover =>
-      exact DhcpServerTotalDiscover.discover_total inst config _ r _ iface out prem
+      obtain ⟨x, hc⟩ := DhcpServerTotalDiscover.discover_total inst config _ r _ iface out prem
+      exact ⟨_, (run _).2 (.discover hlen hmut hrd hk hc)⟩
     | Request =>
-      exact DhcpServerTotalRequest.request_total inst config _ r _ iface out prem hk
+      obtain ⟨x, hc⟩ := DhcpServerTotalRequest.request_total inst config _ r _ iface out prem hk
+      exact ⟨_, (run _).2 (.request hlen hmut hrd hk hc)⟩
     | Decline =>
       obtain ⟨⟨o1, x1⟩, hc⟩ := DhcpServerTotalNotice.decline_total inst laws config _ hinv1 r _
         iface prem.req prem.key_facts
-      rw [hc, DhcpServerDraft.bind_ok₂]
-      exact ⟨_, rfl⟩
+      exact ⟨_, (run _).2 (.decline hlen hmut hrd hk hc)⟩
     | Release =>
       obtain ⟨⟨o1, x1⟩, hc⟩ := DhcpServerTotalNotice.release_total inst laws config _ hinv1 r _
         iface prem.req prem.key_facts
-      rw [hc, DhcpServerDraft.bind_ok₂]
-      exact ⟨_, rfl⟩
+      exact ⟨_, (run _).2 (.release hlen hmut hrd hk hc)⟩
     | Inform =>
       obtain ⟨⟨o1, x1⟩, hc⟩ := DhcpServerTotalNotice.inform_total inst config _ r _ out prem
-      rw [hc, DhcpServerDraft.bind_ok₂]
-      exact ⟨_, rfl⟩
-    | Offer => exact ⟨_, rfl⟩
-    | Ack => exact ⟨_, rfl⟩
-    | Nak => exact ⟨_, rfl⟩
+      exact ⟨_, (run _).2 (.inform hlen hmut hrd hk hc)⟩
+    | Offer => exact ⟨_, (run _).2 (.silent hlen hmut hrd (Or.inl hk))⟩
+    | Ack => exact ⟨_, (run _).2 (.silent hlen hmut hrd (Or.inr (Or.inl hk)))⟩
+    | Nak => exact ⟨_, (run _).2 (.silent hlen hmut hrd (Or.inr (Or.inr hk)))⟩
 
 /-- Every call from every invariant state returns. -/
 theorem call_total (inst : server.Memory M B O D J) (laws : Laws inst)

@@ -1,6 +1,7 @@
 import DhcpEngine.Lemmas.Server.ShouldR
 import DhcpEngine.Inv.Server.Frame
 import DhcpEngine.Effect.Server.Budget.ReplyBytesMax
+import DhcpEngine.Effect.Server.Top.Receive
 
 /-! # One call of the server, from the method contracts
 
@@ -120,91 +121,78 @@ theorem receive_answers {inst : server.Memory M B O D J}
       Holds inst config s (msgOf (octs payload.val)) iface o1 s1 out1 :=
     fun o1 s1 out1 hr ho => DhcpServerShouldR.holds_none inst config s _ iface o1 s1 out1 hr
       (fun _ h => ho ▸ h)
-  unfold server.Server.receive at h
-  by_cases hlen : out.len < server.budget.REPLY_BYTES_MAX
-  · simp only [hlen, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, rfl⟩ := h
+  -- what every run past the length check has: the joined arena read, the
+  -- invariant kept, and for a request the premises of its method
+  have hroom : ¬ Slice.len out < server.budget.REPLY_BYTES_MAX →
+      548 ≤ out.val.length := fun hlen => by
+    simp only [DhcpServerEffect.REPLY_BYTES_MAX_eq, Slice.len] at hlen
+    scalar_tac
+  have joined : ∀ {sl a1 : Slice U8} {back : Slice U8 → J} {v : Option server.request.Request},
+      inst.coreconvertAsMutSelf_JoinedSliceU8Inst.as_mut s.arenas.joined = ok (sl, back) →
+      server.request.Request.read payload sl = ok (v, a1) →
+      Inv inst config (withJoined s (back a1)) ∧
+        joinedOf inst (withJoined s (back a1)) = a1.val ∧
+        match v with
+        | some r => ReqOf r (msgOf (octs payload.val)) a1.val ∧
+            KeyFacts r (msgOf (octs payload.val)) a1.val ∧
+            ReqsFacts r (msgOf (octs payload.val)) a1.val
+        | none => (∃ e, Dhcp.decode (octs payload.val) = .error e) ∨
+            ∃ rd, Dhcp.decode (octs payload.val) = .ok rd ∧
+              Dhcp.Deviation.opMismatch ∈ rd.deviations := by
+    intro sl a1 back v hmut' hrd
+    obtain ⟨sl0, back0, hsl, ⟨hmut, hback⟩⟩ := laws.joined s.arenas.joined
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (DhcpServerEffect.ok_inj (hmut.symm.trans hmut'))
+    have hsll : 196521 ≤ sl0.val.length := by
+      have := hinv.joined
+      simp only [viewOf, hsl, Result.match.ok] at this
+      exact this
+    obtain ⟨hal, hv⟩ := hr payload sl0 v a1 hsll hrd
+    have hview : viewOf inst.coreconvertAsRefSelf_JoinedSliceU8Inst (back0 a1) = a1.val := by
+      simp only [viewOf, hback a1 (by simp [Slice.length, hal]), Result.match.ok]
+    exact ⟨inv_withJoined (back0 a1) hinv (by rw [hview]; omega), hview, hv⟩
+  have prem : ∀ {sl a1 : Slice U8} {back : Slice U8 → J} {r : server.request.Request},
+      ¬ Slice.len out < server.budget.REPLY_BYTES_MAX →
+      inst.coreconvertAsMutSelf_JoinedSliceU8Inst.as_mut s.arenas.joined = ok (sl, back) →
+      server.request.Request.read payload sl = ok (some r, a1) →
+      Premises inst config (withJoined s (back a1)) r (msgOf (octs payload.val)) out := by
+    intro sl a1 back r hlen hmut hrd
+    obtain ⟨hinv1, hj1, hv⟩ := joined hmut hrd
+    obtain ⟨hreq, hkey, hreqs⟩ := hv
+    exact {
+      laws := laws
+      inv := hinv1
+      req := hj1 ▸ hreq
+      out_len := hroom hlen
+      key_facts := hj1 ▸ hkey
+      reqs_facts := hj1 ▸ hreqs }
+  cases (DhcpServerReceive.receive_effect inst s payload iface out _).mp h with
+  | short hlen =>
     have hshort : out.val.length < 548 := by
       simp only [DhcpServerEffect.REPLY_BYTES_MAX_eq, Slice.len] at hlen
       scalar_tac
     exact ⟨⟨hinv, rfl, fun _ => ⟨rfl, Or.inl hshort⟩, fun h => absurd rfl h⟩,
       hnone _ _ _ rfl rfl⟩
-  · simp only [hlen, ↓reduceIte] at h
-    have hroom : 548 ≤ out.val.length := by
-      simp only [DhcpServerEffect.REPLY_BYTES_MAX_eq, Slice.len] at hlen
-      scalar_tac
-    obtain ⟨sl, back, hsl, ⟨hmut, hback⟩⟩ := laws.joined s.arenas.joined
-    have hsll : 196521 ≤ sl.val.length := by
-      have := hinv.joined
-      simp only [viewOf, hsl, Result.match.ok] at this
-      exact this
-    simp only [hmut, bind_ok, uncurry] at h
-    obtain ⟨⟨v, a'⟩, hrd, h⟩ := DhcpEncode.bind_eq_ok h
-    try simp only [uncurry] at h
-    obtain ⟨hal, hv⟩ := hr payload sl v a' hsll hrd
-    have hview : viewOf inst.coreconvertAsRefSelf_JoinedSliceU8Inst (back a') = a'.val := by
-      simp only [viewOf, hback a' (by simp [Slice.length, hal]), Result.match.ok]
-    have hinv1 : Inv inst config (withJoined s (back a')) :=
-      inv_withJoined (back a') hinv (by rw [hview]; omega)
-    cases v with
-      | none =>
-        simp only [Result.ok.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl, rfl⟩ := h
-        refine ⟨⟨hinv1, rfl, fun _ => ⟨rfl, ?_⟩, fun h => absurd rfl h⟩, hnone _ _ _ rfl rfl⟩
-        rcases hv with hv | hv
-        · exact Or.inr (Or.inl hv)
-        · exact Or.inr (Or.inr (Or.inl hv))
-      | some r =>
-        obtain ⟨hreq, hkey, hreqs⟩ := hv
-        have hj1 : joinedOf inst (withJoined s (back a')) = a'.val := hview
-        have prem : Premises inst config (withJoined s (back a')) r (msgOf (octs payload.val))
-            out :=
-          { laws := laws, inv := hinv1, req := hj1 ▸ hreq, out_len := hroom,
-            key_facts := hj1 ▸ hkey, reqs_facts := hj1 ▸ hreqs }
-        simp only at h
-        cases hk : r.kind with
-        | Discover =>
-          rw [hk] at h
-          exact recv_of_answers (hd config _ r _ iface out o s' out' prem hk h)
-        | Request =>
-          rw [hk] at h
-          exact recv_of_answers (hq config _ r _ iface out o s' out' prem hk h)
-        | Decline =>
-          rw [hk] at h
-          obtain ⟨⟨o1, x1⟩, hc, h⟩ := DhcpEncode.bind_eq_ok h
-          change ok (o1, x1, out) = ok (o, s', out') at h
-          simp only [ok.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact recv_of_answers (hl config _ r _ iface out o1 x1 prem hk hc)
-        | Release =>
-          rw [hk] at h
-          obtain ⟨⟨o1, x1⟩, hc, h⟩ := DhcpEncode.bind_eq_ok h
-          change ok (o1, x1, out) = ok (o, s', out') at h
-          simp only [ok.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact recv_of_answers (he config _ r _ iface out o1 x1 prem hk hc)
-        | Inform =>
-          rw [hk] at h
-          obtain ⟨⟨o1, x1⟩, hc, h⟩ := DhcpEncode.bind_eq_ok h
-          change ok (o1, withJoined s (back a'), x1) = ok (o, s', out') at h
-          simp only [ok.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact recv_of_answers (hi config _ r _ iface out o1 x1 prem hk hc)
-        | Offer =>
-          rw [hk] at h
-          simp only [ok.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact silent_recv _ payload iface out hinv1 (op_of_reply_kind hreq (by rw [hk]; rfl))
-        | Ack =>
-          rw [hk] at h
-          simp only [ok.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact silent_recv _ payload iface out hinv1 (op_of_reply_kind hreq (by rw [hk]; rfl))
-        | Nak =>
-          rw [hk] at h
-          simp only [ok.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl, rfl⟩ := h
-          exact silent_recv _ payload iface out hinv1 (op_of_reply_kind hreq (by rw [hk]; rfl))
+  | unread hlen hmut hrd =>
+    obtain ⟨hinv1, -, hv⟩ := joined hmut hrd
+    refine ⟨⟨hinv1, rfl, fun _ => ⟨rfl, ?_⟩, fun h => absurd rfl h⟩, hnone _ _ _ rfl rfl⟩
+    rcases hv with hv | hv
+    · exact Or.inr (Or.inl hv)
+    · exact Or.inr (Or.inr (Or.inl hv))
+  | discover hlen hmut hrd hk hc =>
+    exact recv_of_answers (hd config _ _ _ iface out _ _ _ (prem hlen hmut hrd) hk hc)
+  | request hlen hmut hrd hk hc =>
+    exact recv_of_answers (hq config _ _ _ iface out _ _ _ (prem hlen hmut hrd) hk hc)
+  | decline hlen hmut hrd hk hc =>
+    exact recv_of_answers (hl config _ _ _ iface out _ _ (prem hlen hmut hrd) hk hc)
+  | release hlen hmut hrd hk hc =>
+    exact recv_of_answers (he config _ _ _ iface out _ _ (prem hlen hmut hrd) hk hc)
+  | inform hlen hmut hrd hk hc =>
+    exact recv_of_answers (hi config _ _ _ iface out _ _ (prem hlen hmut hrd) hk hc)
+  | silent hlen hmut hrd hk =>
+    obtain ⟨hinv1, -, hv⟩ := joined hmut hrd
+    obtain ⟨hreq, -, -⟩ := hv
+    exact silent_recv _ payload iface out hinv1 (op_of_reply_kind hreq (by
+      rcases hk with hk | hk | hk <;> rw [hk] <;> rfl))
 
 /-- A `receive` that answers as `RecvAnswers` says is `CallOk`. -/
 theorem call_ok_of_answers (inst : server.Memory M B O D J)
