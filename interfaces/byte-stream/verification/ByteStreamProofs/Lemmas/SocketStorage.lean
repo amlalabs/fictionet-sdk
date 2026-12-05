@@ -2,7 +2,7 @@ module
 
 public import ByteStreamProofs.Lemmas.Buffers
 public import ByteStream
-public import ByteStreamProofs.Effect.Socket.Support
+public import ByteStreamProofs.Effect.Socket.ResultBind
 public import ByteStreamProofs.Effect.Socket.WayClear
 public import ByteStreamProofs.Effect.Socket.WayNew
 public import ByteStreamProofs.Effect.Socket.StateNew

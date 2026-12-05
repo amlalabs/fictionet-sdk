@@ -1,6 +1,6 @@
 module
 
-public import ByteStreamProofs.Effect.Socket.Support
+public import ByteStreamProofs.Effect.Socket.ResultBind
 
 @[expose] public section
 

@@ -4,6 +4,10 @@ public import ByteStreamProofs.Lemmas.Buffers
 public import FictionetCore
 public import FictionetInterfaceByteStream
 
+/-! Small facts the socket effect lemmas share: taking apart a `bind` whose
+result is `ok` (for one value and for tuples), `if` on a known condition, and
+`Usize` subtraction by one. -/
+
 @[expose] public section
 
 open Aeneas Aeneas.Std Result

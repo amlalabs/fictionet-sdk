@@ -239,7 +239,7 @@ section Loops
 
 variable {C : Type} (CI : ascii.Class C) (pc : U8 → Bool)
 
-theorem l0_stop (bytes : Slice U8) (n : Usize) (found : Bool) :
+theorem leading_loop0_stop (bytes : Slice U8) (n : Usize) (found : Bool) :
     ascii.leading_loop0 CI bytes n false found = ok (n, found) := by
   rw [ascii.leading_loop0]
   rfl
@@ -257,7 +257,7 @@ theorem loop0_spec (hC : ∀ b, CI.has b = ok (pc b)) (bytes : Slice U8) (n : Us
   induction k using Nat.strong_induction_on generalizing n whole found with
   | _ k ih =>
     cases whole with
-    | false => exact ⟨n, found, l0_stop CI bytes n found, hn, hinv, hf⟩
+    | false => exact ⟨n, found, leading_loop0_stop CI bytes n found, hn, hinv, hf⟩
     | true =>
       have hfound : found = false := hw rfl
       subst hfound
@@ -294,7 +294,7 @@ theorem loop0_spec (hC : ∀ b, CI.has b = ok (pc b)) (bytes : Slice U8) (n : Us
             exact cnt_drop_cnt pc _
           refine ⟨core.num.Usize.wrapping_add n c, true, ?_, by omega, ?_, ?_⟩
           · rw [ascii.leading_loop0]
-            simpa [hc, lift, hne] using l0_stop CI bytes
+            simpa [hc, lift, hne] using leading_loop0_stop CI bytes
               (core.num.Usize.wrapping_add n c) true
           · rw [hv, hzero, hinv, hstop, ← hcv]
             omega
@@ -303,16 +303,16 @@ theorem loop0_spec (hC : ∀ b, CI.has b = ok (pc b)) (bytes : Slice U8) (n : Us
             exact hzero
       · refine ⟨n, false, ?_, hn, hinv, fun h => by simp at h⟩
         rw [ascii.leading_loop0]
-        simpa [wide_none CI bytes n (by omega)] using l0_stop CI bytes n false
+        simpa [wide_none CI bytes n (by omega)] using leading_loop0_stop CI bytes n false
 
 
 
-theorem l1_stop (bytes : Slice U8) (n : Usize) :
+theorem leading_loop1_stop (bytes : Slice U8) (n : Usize) :
     ascii.leading_loop1 CI bytes n false = ok n := by
   rw [ascii.leading_loop1]
   rfl
 
-theorem l1_body (hC : ∀ b, CI.has b = ok (pc b)) (bytes : Slice U8) (n : Usize) :
+theorem leading_loop1_body (hC : ∀ b, CI.has b = ok (pc b)) (bytes : Slice U8) (n : Usize) :
     ascii.leading_loop1 CI bytes n true =
       (match bytes.val[n.val]? with
       | none => ascii.leading_loop1 CI bytes n false
@@ -335,7 +335,7 @@ theorem loop1_spec (hC : ∀ b, CI.has b = ok (pc b)) (bytes : Slice U8) (n : Us
   induction k using Nat.strong_induction_on generalizing n going with
   | _ k ih =>
     cases going with
-    | false => exact ⟨n, l1_stop CI bytes n, by rw [hinv, hg rfl]; omega⟩
+    | false => exact ⟨n, leading_loop1_stop CI bytes n, by rw [hinv, hg rfl]; omega⟩
     | true =>
       have hmax : bytes.val.length ≤ Usize.max := by scalar_tac
       by_cases hlt : n.val < bytes.val.length
@@ -351,19 +351,19 @@ theorem loop1_spec (hC : ∀ b, CI.has b = ok (pc b)) (bytes : Slice U8) (n : Us
             (by rw [hv, hinv, hdrop, cnt_cons]; simp only [hb, ↓reduceIte]; omega)
             (fun h => by simp at h) (by omega)
           refine ⟨m, ?_, hmv⟩
-          rw [l1_body CI pc hC]
+          rw [leading_loop1_body CI pc hC]
           simpa [hget, hb] using hm
         · refine ⟨n, ?_, ?_⟩
-          · rw [l1_body CI pc hC]
-            simpa [hget, hb] using l1_stop CI bytes n
+          · rw [leading_loop1_body CI pc hC]
+            simpa [hget, hb] using leading_loop1_stop CI bytes n
           · rw [hinv, hdrop, cnt_cons]
             simp [hb]
       · have hget : bytes.val[n.val]? = none := by
           simp only [List.getElem?_eq_none_iff]
           omega
         refine ⟨n, ?_, ?_⟩
-        · rw [l1_body CI pc hC]
-          simpa [hget] using l1_stop CI bytes n
+        · rw [leading_loop1_body CI pc hC]
+          simpa [hget] using leading_loop1_stop CI bytes n
         · have : bytes.val.drop n.val = [] := by
             simp only [List.drop_eq_nil_iff]
             omega

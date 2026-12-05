@@ -71,13 +71,13 @@ theorem shortScan_refines {C : Type} (CI : ascii.Class C) (pc : U8 → Bool)
   induction trace generalizing index with
   | stop pos stopped =>
     refine ⟨index, ?_, position⟩
-    rw [l1_body CI pc classResult]
+    rw [leading_loop1_body CI pc classResult]
     cases present : bytes.val[index.val]? with
-    | none => exact l1_stop CI bytes index
+    | none => exact leading_loop1_stop CI bytes index
     | some byte =>
       have outside : pc byte = false := by simpa only [← position, present] using stopped
       simp only [outside, Bool.false_eq_true, ↓reduceIte]
-      exact l1_stop CI bytes index
+      exact leading_loop1_stop CI bytes index
   | @step pos result cost byte present accepted tail ih =>
     obtain ⟨valid, _⟩ := List.getElem?_eq_some_iff.mp present
     have limit : bytes.val.length ≤ Usize.max := by scalar_tac
@@ -86,7 +86,7 @@ theorem shortScan_refines {C : Type} (CI : ascii.Class C) (pc : U8 → Bool)
       simp [position]
     obtain ⟨last, translated, value⟩ := ih _ nextPosition
     refine ⟨last, ?_, value⟩
-    rw [l1_body CI pc classResult]
+    rw [leading_loop1_body CI pc classResult]
     simpa only [position, present, accepted, ↓reduceIte] using translated
 
 /-- The translated short scanner has at most one probe/class invocation per
@@ -310,7 +310,7 @@ theorem wideScan_refines {C : Type} (CI : ascii.Class C) (pc : U8 → Bool)
     have window := wide_none CI bytes index (by omega)
     refine ⟨index, ?_, position⟩
     rw [ascii.leading_loop0]
-    simpa [window] using l0_stop CI bytes index false
+    simpa [window] using leading_loop0_stop CI bytes index false
   | @shortWindow pos count fits counted incomplete =>
     obtain ⟨taken, window, value⟩ := wide_some CI pc classResult bytes index (by omega)
     have takenValue : taken.val = count := by simpa only [position, counted] using value
@@ -324,7 +324,7 @@ theorem wideScan_refines {C : Type} (CI : ascii.Class C) (pc : U8 → Bool)
       omega
     refine ⟨core.num.Usize.wrapping_add index taken, ?_, advanced⟩
     rw [ascii.leading_loop0]
-    simpa [window, lift, notFull] using l0_stop CI bytes
+    simpa [window, lift, notFull] using leading_loop0_stop CI bytes
       (core.num.Usize.wrapping_add index taken) true
   | @whole pos result cost found fits counted tail ih =>
     obtain ⟨taken, window, value⟩ := wide_some CI pc classResult bytes index (by omega)
@@ -383,7 +383,7 @@ theorem leading_work {C : Type} (CI : ascii.Class C) (pc : U8 → Bool)
       rw [translated]
       simp only [bind_ok]
       change ascii.leading_loop1 CI bytes index false = ok index
-      exact l1_stop CI bytes index
+      exact leading_loop1_stop CI bytes index
     · exact .found (by simpa only [position] using wide)
     · exact leadingRun_bound (.found (by simpa only [position] using wide))
   | false =>
