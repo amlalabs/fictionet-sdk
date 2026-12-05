@@ -29,9 +29,12 @@ pub const USAGE: &str = "cargo xtask land\n\
         each only if it has not moved since it was read; if either moved, rebase and verify\n\
         again. A failed check lands nothing and leaves the worktree on the rebased commits; a\n\
         rebase conflict lands nothing and leaves the worktree as it was. It never pushes. The\n\
-        worktree must have no uncommitted changes to tracked files. Verify runs here, or, when XTASK_REMOTE names a program, as\n\
-        `$XTASK_REMOTE <worktree> cargo xtask verify`, which runs it for the worktree's commit\n\
-        on the build machine (the build server's wrapper sets it).\n\
+        worktree must have no uncommitted changes to tracked files. Verify runs on the exact commit\n\
+        that lands, in a checkout of the lander's own (land-slot-<n>, under slots/ beside the\n\
+        requests, or target/land-slots), never in a lane's worktree, and the commit lands only if\n\
+        that checkout is still at it, unchanged, when verify ends. Verify runs here, or, when\n\
+        XTASK_REMOTE names a program, as `$XTASK_REMOTE <checkout> cargo xtask verify`, which runs\n\
+        it for the checkout's commit on the build machine (the build server's wrapper sets it).\n\
         \n\
         Queued: when LAND_REQUEST names a request file (three lines: the worktree, its HEAD,\n\
         the pid that waits for the answer), the worktree to land is the request's, and the\n\
@@ -332,7 +335,11 @@ fn round(
         short(&base),
         heads.join(", ")
     ))?;
-    let verdicts = verify_all(batch, &chain, logs)?;
+    let slots = logs.map_or_else(
+        || root.join("target/land-slots"),
+        |logs| logs.with_file_name("slots"),
+    );
+    let verdicts = verify_all(root, &slots, &chain, logs)?;
     let passed = verdicts
         .iter()
         .take_while(|verdict| verdict.is_ok())
@@ -409,20 +416,78 @@ fn stack(
 
 /// Verifies every stacked commit of `chain` at the same time.
 fn verify_all(
-    batch: &[Request],
+    root: &Path,
+    slots: &Path,
     chain: &[(usize, String)],
     logs: Option<&Path>,
 ) -> io::Result<Vec<Result<(), String>>> {
+    let mut checkouts = Vec::new();
+    for (number, (_, head)) in chain.iter().enumerate() {
+        let slot = slots.join(format!("land-slot-{}", number + 1));
+        checkout(root, &slot, head)?;
+        checkouts.push((slot, head));
+    }
     let results: Vec<io::Result<Result<(), String>>> = thread::scope(|scope| {
         let mut runs = Vec::new();
-        for (index, head) in chain {
-            runs.push(scope.spawn(move || verify(&batch[*index].worktree, head, logs)));
+        for (slot, head) in &checkouts {
+            runs.push(scope.spawn(move || {
+                let verdict = verify(slot, head, logs)?;
+                at(slot, head).map_err(|changed| {
+                    Error::other(format!("{changed} while it was verified; nothing landed"))
+                })?;
+                Ok(verdict)
+            }));
         }
         runs.into_iter()
             .map(|run| run.join().expect("a verify thread panicked"))
             .collect()
     });
     results.into_iter().collect()
+}
+
+/// Puts the lander's own checkout `slot` (made if missing) at exactly
+/// `head`, the commit to verify: never a lane's worktree, which its lane may
+/// change while verify runs.
+fn checkout(root: &Path, slot: &Path, head: &str) -> io::Result<()> {
+    if slot.join(".git").exists() {
+        git(slot, &["reset", "--quiet", "--hard", head])?;
+    } else {
+        fs::create_dir_all(slot.parent().unwrap_or(slot))?;
+        let _ = git(root, &["worktree", "prune"]);
+        git(
+            root,
+            &[
+                "worktree",
+                "add",
+                "--quiet",
+                "--detach",
+                &slot.to_string_lossy(),
+                head,
+            ],
+        )?;
+    }
+    at(slot, head).map_err(Error::other)
+}
+
+/// Whether the checkout `slot` is at `head` with no changes to tracked
+/// files; if not, what differs.
+fn at(slot: &Path, head: &str) -> Result<(), String> {
+    let now = git(slot, &["rev-parse", "HEAD"]).map_err(|error| error.to_string())?;
+    if now != head {
+        return Err(format!(
+            "{} is at {}, not {}",
+            slot.display(),
+            short(&now),
+            short(head)
+        ));
+    }
+    let changes = git(slot, &["status", "--porcelain", "--untracked-files=no"])
+        .map_err(|error| error.to_string())?;
+    if changes.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("{} has changes:\n{changes}", slot.display()))
+    }
 }
 
 /// Puts the worktrees of `chain` back where they asked to land from.
