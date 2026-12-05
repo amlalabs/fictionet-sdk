@@ -45,7 +45,8 @@ pub const USAGE: &str = "cargo xtask land\n\
         verify failed, with the log of that verify (in logs/ beside the requests). The requests\n\
         after it wait for the next round. A request for the same worktree and HEAD as an\n\
         earlier waiting one is not landed again: it gets that one's answer. Requests whose\n\
-        waiting pid has exited are dropped.";
+        waiting pid has exited are dropped; one that does not read as a request is set aside\n\
+        as <request>.bad and reported (and appended to the board LAND_BOARD names, under its .lock).";
 
 /// The branches a landing moves.
 const CANDIDATE: &str = "refs/heads/rel/main-candidate";
@@ -223,14 +224,12 @@ fn waiting(queue: &Path) -> io::Result<Vec<Request>> {
     files.sort();
     let mut batch = Vec::new();
     for file in files {
-        let text = fs::read_to_string(&file)?;
+        let text = fs::read_to_string(&file).unwrap_or_default();
         let mut lines = text.lines();
         let (Some(worktree), Some(head), Some(pid)) = (lines.next(), lines.next(), lines.next())
         else {
-            return Err(Error::other(format!(
-                "{}: expected the worktree, its HEAD and the waiting pid",
-                file.display()
-            )));
+            skip(&file)?;
+            continue;
         };
         if !Path::new("/proc").join(pid).exists() {
             say(&format!(
@@ -247,6 +246,30 @@ fn waiting(queue: &Path) -> io::Result<Vec<Request>> {
         });
     }
     Ok(batch)
+}
+
+/// Sets aside a request file that does not read as one (`<file>.bad`), and
+/// says so here and on the board (`LAND_BOARD`), so it holds up no one else.
+fn skip(file: &Path) -> io::Result<()> {
+    let bad = file.with_extension("bad");
+    fs::rename(file, &bad)?;
+    let line = format!(
+        "{} is not a request (the worktree, its HEAD and the waiting pid, one a line); set aside as {}",
+        file.display(),
+        bad.display()
+    );
+    say(&line)?;
+    if let Some(board) = env::var_os("LAND_BOARD").filter(|value| !value.is_empty()) {
+        let board = PathBuf::from(board);
+        let lock = fs::File::create(board.with_extension("lock"))?;
+        lock.lock()?;
+        fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(&board)?
+            .write_all(format!("\n[LANDER] TYPE: LAND_BAD_REQUEST\n{line}\n").as_bytes())?;
+    }
+    Ok(())
 }
 
 /// One round over `batch`: answers the requests it lands or fails; the
