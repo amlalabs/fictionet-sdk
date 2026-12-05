@@ -54,7 +54,7 @@ list where the behavior differs from smoltcp.
 | `socket-dhcpv4` | yes | Adds the DHCPv4 client and server sockets. |
 | `socket-dns` | yes | Adds the DNS client and server sockets. |
 | `small` | no | Makes the code smaller by inlining less. |
-| `trace` | no | For testing only: records every call into TCP to the folder `CLAUSE_TRACE_DIR` names. |
+| `trace` | no | For testing only, never for a host carrying real traffic: records every call into TCP to the folder `CLAUSE_TRACE_DIR` names, including the ISN key so the trace can be replayed exactly. |
 
 ### Embedded use
 

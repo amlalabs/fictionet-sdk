@@ -34,8 +34,10 @@ socket-tcp-cubic = ["fictionet-layer-tcp/cubic", "fictionet-stack/cubic"]
 # whose buffers the set allocates.
 socket-dns = ["alloc", "dep:fictionet-engine-dns", "dep:fictionet-proto-dns"]
 # The clause checker's recorder of the TCP layer (layers/tcp/src/trace.rs):
-# the socket set's host and its rows recorded as `fictionet-layer-tcp`'s
-# feature `trace` says. Off by default.
+# the socket set's host and its rows recorded to CLAUSE_TRACE_DIR as
+# `fictionet-layer-tcp`'s feature `trace` says. A trace holds the ISN key
+# so it can be replayed exactly; this feature is for testing only, never
+# for a host carrying real traffic. Off by default.
 trace = ["fictionet-layer-tcp/trace"]
 
 [dependencies]

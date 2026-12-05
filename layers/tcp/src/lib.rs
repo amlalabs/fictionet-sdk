@@ -12,6 +12,11 @@
 //! packet, its text copied from the send buffer and summed into the
 //! checksum in one pass. The user's calls read and write the buffers in
 //! place.
+//!
+//! With the optional `trace` feature enabled and `CLAUSE_TRACE_DIR` set,
+//! each host writes a trace of its calls to that directory. The trace
+//! includes the host's ISN key so it can be replayed exactly; `trace` is
+//! for testing only, never for a host carrying real traffic.
 
 mod alive;
 mod arrive;

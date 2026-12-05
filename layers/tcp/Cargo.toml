@@ -20,8 +20,10 @@ workspace = true
 cubic = []
 default = ["cubic"]
 # The clause checker's recorder (`trace`, see src/trace.rs): every call on
-# a host's entry points written to CLAUSE_TRACE_DIR. Off, the source the
-# compiler and the translation read is unchanged.
+# a host's entry points written to CLAUSE_TRACE_DIR. A trace holds the
+# host's ISN key so it can be replayed exactly; this feature is for
+# testing only, never for a host carrying real traffic. Off, the source
+# the compiler and the translation read is unchanged.
 trace = ["dep:fictionet-layer-tcp-trace-derive"]
 # Inline hints stop forcing inlining, for the smallest code.
 small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-interface-datagrams/small", "fictionet-interface-streams/small", "fictionet-proto-tcp/small"]
