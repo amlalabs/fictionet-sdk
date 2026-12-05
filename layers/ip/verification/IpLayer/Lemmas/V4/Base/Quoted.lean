@@ -16,6 +16,26 @@ namespace IpLayerV4
 variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
+/-- What `v4.acquired` does with a datagram taken while acquiring an address: its run, the
+receive event `u` it refines, and its arrival `a`. -/
+structure AcquiredPost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (acquiring : Bool) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (a : fictionet_core.layer.Arrival
+      (fictionet_interface_datagrams.Up
+        (fictionet_interface_datagrams.Datagram (Slice U8))
+        (fictionet_interface_datagrams.Errored (Slice U8)))
+      fictionet_interface_packets.Taken)
+    (u : FictionetSpec.Ip.Host.Upward) : Prop where
+  run : v4.acquired mem host link p = ok a
+  recv : Recv4WithAcquiring (hostOf c e4 e6 g4 g6) acquiring (wire p.val) (castOf link) u true
+  outcome : (a = .Done ∧ u = .none) ∨
+        ∃ up, a = .Up up ∧ ReadUp4 up (.upward u) ∧
+          ∀ pr dg, up = .Upward (.Transport pr dg) →
+            0 < dg.packet.length ∧ byteAt (wire dg.packet.val) 0 / 16 = 4
+
 /-- An unaddressed IPv4 datagram reaches only the acquisition receiver. The
 fallback leaves the host untouched and reports the formal receive result. -/
 theorem acquired_spec
@@ -31,12 +51,7 @@ theorem acquired_spec
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (taken : v4.taken p = ok (some h))
     (ordinary : ¬ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)) :
-    ∃ a u, v4.acquired mem host link p = ok a ∧
-      Recv4WithAcquiring (hostOf c e4 e6 g4 g6) acquiring (wire p.val) (castOf link) u true ∧
-      ((a = .Done ∧ u = .none) ∨
-        ∃ up, a = .Up up ∧ ReadUp4 up (.upward u) ∧
-          ∀ pr dg, up = .Upward (.Transport pr dg) →
-            0 < dg.packet.length ∧ byteAt (wire dg.packet.val) 0 / 16 = 4) := by
+    ∃ a u, AcquiredPost mem host c e4 e6 g4 g6 acquiring link p a u := by
   obtain ⟨r, run, valid⟩ := ok_of_spec (taken_spec p)
   rw [taken, Result.ok.injEq] at run
   subst r
@@ -52,7 +67,9 @@ theorem acquired_spec
   obtain ⟨yes, ran, accepted⟩ := ok_of_spec accept
   cases yes with
   | false =>
-    refine ⟨.Done, .none, ?_, ⟨ordinaryDrop, fun accepts => ?_⟩, Or.inl ⟨rfl, rfl⟩⟩
+    refine ⟨.Done, .none, {
+      run := ?_, recv := ⟨ordinaryDrop, fun accepts => ?_⟩,
+      outcome := Or.inl ⟨rfl, rfl⟩ }⟩
     · simp [v4.acquired, taken, ran, bind_ok]
     · exact Bool.false_ne_true (accepted.mpr accepts.1)
   | true =>
@@ -111,9 +128,10 @@ theorem acquired_spec
       interfaces hw pktWire headerLen totalLen (by simp [dstB, notZero]) srcB
     have upper : cfg.upper4 17 = true := rfl
     let received := { received4 cfg w (castOf link) none interfaces with replyAllowed := false }
-    refine ⟨.Up (.Upward (.Transport h.protocol dg)), .transport 17 received, ?_,
-      Or.inr ⟨⟨takes, upper⟩, rfl, interfaces, ifaceOk, rfl⟩,
-      Or.inr ⟨_, rfl, ⟨udp, dgRead⟩, ?_⟩⟩
+    refine ⟨.Up (.Upward (.Transport h.protocol dg)), .transport 17 received, {
+      run := ?_,
+      recv := Or.inr ⟨⟨takes, upper⟩, rfl, interfaces, ifaceOk, rfl⟩,
+      outcome := Or.inr ⟨_, rfl, ⟨udp, dgRead⟩, ?_⟩ }⟩
     · unfold v4.acquired
       simp only [taken, bind_ok, ran, Bool.true_eq, ↓reduceIte]
       rw [pktRun, bind_ok, dgRun, bind_ok]
@@ -128,6 +146,27 @@ theorem acquired_spec
       unfold datagram4 byteAt
       rw [List.getElem?_take_of_lt (by omega)]
       exact hw.2.1
+
+/-- What `v4.arrive` does with a datagram addressed to no one here: its run, the step of the
+whole host it refines (receiving `u`), and its arrival `a`. -/
+structure UnaddressedArrivePost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (now : U64) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (a : fictionet_core.layer.Arrival
+      (fictionet_interface_datagrams.Up
+        (fictionet_interface_datagrams.Datagram (Slice U8))
+        (fictionet_interface_datagrams.Errored (Slice U8)))
+      fictionet_interface_packets.Taken)
+    (u : FictionetSpec.Ip.Host.Upward) : Prop where
+  run : v4.arrive mem s now link p = ok (a, s)
+  step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
+        (.recv4 (wire p.val) (castOf link) u) q
+  outcome : (a = .Done ∧ u = .none) ∨
+        ∃ up, a = .Up up ∧ ReadUp4 up (.upward u) ∧
+          ∀ pr dg, up = .Upward (.Transport pr dg) →
+            0 < dg.packet.length ∧ byteAt (wire dg.packet.val) 0 / 16 = 4
 
 /-- IPv4 arrival leaves the state in place on the acquisition fallback and
 logs its ordinary receive event. -/
@@ -145,13 +184,7 @@ theorem unaddressed4_arrive_spec
     (taken : v4.taken p = ok (some h))
     (addressed : v4.Host.addressed4 mem s.host h.source h.destination link = ok .Not)
     (ordinary : ¬ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)) :
-    ∃ a u, v4.arrive mem s now link p = ok (a, s) ∧
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
-        (.recv4 (wire p.val) (castOf link) u) q ∧
-      ((a = .Done ∧ u = .none) ∨
-        ∃ up, a = .Up up ∧ ReadUp4 up (.upward u) ∧
-          ∀ pr dg, up = .Upward (.Transport pr dg) →
-            0 < dg.packet.length ∧ byteAt (wire dg.packet.val) 0 / 16 = 4) := by
+    ∃ a u, UnaddressedArrivePost mem s q c e4 e6 g4 g6 now link p a u := by
   let cfg := hostOf c e4 e6 g4 g6
   let w := wire p.val
   have receiveStep (u : FictionetSpec.Ip.Host.Upward)
@@ -165,22 +198,45 @@ theorem unaddressed4_arrive_spec
     have recv : Recv4WithAcquiring cfg q.acquiring4 w (castOf link) .none true := by
       rw [modeOff, recv4WithAcquiring_disabled]
       exact fun regular => ordinary regular.1.2.2.1
-    refine ⟨.Done, .none, ?_, receiveStep .none recv, Or.inl ⟨rfl, rfl⟩⟩
+    refine ⟨.Done, .none, { run := ?_, step := receiveStep .none recv, outcome := Or.inl ⟨rfl, rfl⟩ }⟩
     have unchanged : { s.host with acquiring4 := .No } = s.host := by rw [← flag]
     unfold v4.arrive
     simp only [taken, addressed, flag, bind_ok, Bool.true_eq, ↓reduceIte]
     change ok (fictionet_core.layer.Arrival.Done, { s with host := { s.host with acquiring4 := .No } }) = _
     rw [unchanged]
   | OnLink =>
-    obtain ⟨a, u, run, recv, result⟩ := acquired_spec mem s.host h c e4 e6 g4 g6
+    obtain ⟨a, u, acquired⟩ := acquired_spec mem s.host h c e4 e6 g4 g6
       addresses read fits list q.acquiring4 mode link p taken ordinary
-    refine ⟨a, u, ?_, receiveStep u recv, result⟩
+    have run := acquired.run
+    refine ⟨a, u, { run := ?_, step := receiveStep u acquired.recv, outcome := acquired.outcome }⟩
     have unchanged : { s.host with acquiring4 := .OnLink } = s.host := by rw [← flag]
     unfold v4.arrive
     simp only [taken, addressed, flag, bind_ok, Bool.true_eq, ↓reduceIte]
     change (v4.acquired mem { s.host with acquiring4 := .OnLink } link p >>= fun a' =>
       ok (a', { s with host := { s.host with acquiring4 := .OnLink } })) = _
     rw [unchanged, run, bind_tc_ok]
+
+/-- How the datagram `dg` handed up reads: the `received4` record of `w` for some specific
+destination and interface list. -/
+structure Received4Read (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32)
+    (g6 : List U128) (w : List UInt8) (link : fictionet_interface_packets.LinkCast)
+    (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (spec : Option (List UInt8))
+    (interfaces : List (List UInt8)) : Prop where
+  spec_dest : SpecDest (hostOf c e4 e6 g4 g6) false (destination4 w) spec
+  interface_addresses : InterfaceAddresses (hostOf c e4 e6 g4 g6) false interfaces
+  read : ReadDatagram4 dg (received4 (hostOf c e4 e6 g4 g6) w (castOf link) spec interfaces)
+
+/-- What `v4.datagram` builds for a whole IPv4 datagram `w` handed up in `pkt`. -/
+structure Datagram4Post
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)
+    (link : fictionet_interface_packets.LinkCast) (pkt : Slice U8) (w : List UInt8)
+    (dg : fictionet_interface_datagrams.Datagram (Slice U8)) : Prop where
+  run : v4.datagram mem host h cast link pkt = ok dg
+  packet_eq : dg.packet = pkt
+  link_eq : dg.link = link
+  received : ∃ spec interfaces, Received4Read c e4 e6 g4 g6 w link dg spec interfaces
 
 theorem datagram_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -199,19 +255,22 @@ theorem datagram_spec
     (haddr : Addressed4 (hostOf c e4 e6 g4 g6) w (castOf link))
     (hours : cast = .Ours ↔ Addressed4 (hostOf c e4 e6 g4 g6) w (castOf link) ∧ IsLocal4 e4 h.destination ∧ link ≠ .Broadcast)
     (hbc : cast = .Broadcast ↔ Addressed4 (hostOf c e4 e6 g4 g6) w (castOf link) ∧ IsBcast4 e4 h.destination ∧ ¬ IsLocal4 e4 h.destination) :
-    ∃ dg, v4.datagram mem host h cast link pkt = ok dg ∧
-      dg.packet = pkt ∧ dg.link = link ∧
-      ∃ spec interfaces, SpecDest (hostOf c e4 e6 g4 g6) false (destination4 w) spec ∧
-        InterfaceAddresses (hostOf c e4 e6 g4 g6) false interfaces ∧
-        ReadDatagram4 dg (received4 (hostOf c e4 e6 g4 g6) w (castOf link) spec interfaces) := by
+    ∃ dg, Datagram4Post mem c e4 e6 g4 g6 host h cast link pkt w dg := by
   have hdir_nm : ∀ e ∈ e4, e.«prefix».val < 31 → (directed e).toNat ≠ 4294967295 :=
-    fun e he hp => (hok.2.2.2.2.2.1 e he).2.2.2.2.1 hp
+    fun e he hp => (hok.addrs4_ok e he).2.2.2.2.1 hp
   have hgroup4_mc : ∀ d, IsGroup4 g4 d → d.val / 2 ^ 28 = 14 := by
     intro d hd; rcases hd with h1 | h2
     · omega
-    · exact (hok.2.2.2.2.2.2.2.1 d h2).1
-  obtain ⟨hsrc_w, hdst_w, hpay_w, hopt_w, htos_w, hhl_u32, htl_u32⟩ :=
+    · exact (hok.groups4_ok d h2).1
+  have readback :=
     datagram4_readback_fields w hw h hhl htl
+  have hsrc_w := readback.source_bytes
+  have hdst_w := readback.destination_bytes
+  have hpay_w := readback.payload
+  have hopt_w := readback.options
+  have htos_w := readback.tos
+  have hhl_u32 := readback.header_len
+  have htl_u32 := readback.total_len
   have htl_le : v4TotalLength w ≤ w.length := hw.2.2.2.2.1
   have h20_le : 20 ≤ v4TotalLength w := by have := hw.2.2.1; have := hw.2.2.2.1; omega
   have hhl_le : v4HeaderLen w ≤ v4TotalLength w := hw.2.2.2.1
@@ -428,7 +487,10 @@ theorem datagram_spec
       specific := sp, link := link, reply_allowed := mr,
       directed_broadcast := (isBc && (h.destination != core.num.U32.MAX)),
       source_directed_broadcast := false, from_outside := true, source_anycast := false }
-  refine ⟨dg, ?_, rfl, rfl, specOf (destination4 w) sp, e4.map (fun e => natBytes 4 e.address.val), hspec_ok, hifaces, ?_⟩
+  refine ⟨dg, {
+    run := ?_, packet_eq := rfl, link_eq := rfl, received :=
+    ⟨specOf (destination4 w) sp, e4.map (fun e => natBytes 4 e.address.val),
+      { spec_dest := hspec_ok, interface_addresses := hifaces, read := ?_ }⟩ }⟩
   · unfold v4.datagram
     cases cast with
     | Not => exact absurd rfl hcast_ne
@@ -615,7 +677,7 @@ theorem quoted_spec
   have hgroup4_mc : ∀ x, IsGroup4 g4 x → x.val / 2 ^ 28 = 14 := by
     intro x hx; rcases hx with h1 | h2
     · omega
-    · exact (hok.2.2.2.2.2.2.2.1 x h2).1
+    · exact (hok.groups4_ok x h2).1
   have hdl : d.length = w.length := by rw [hw_eq, wire_length]
   have hhl_tl : v4HeaderLen w ≤ v4TotalLength w := hw.2.2.2.1
   have htl_d : v4TotalLength w ≤ w.length := hw.2.2.2.2.1

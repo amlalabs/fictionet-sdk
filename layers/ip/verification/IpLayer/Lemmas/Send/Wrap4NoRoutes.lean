@@ -13,6 +13,26 @@ namespace IpLayerSend
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
+/-- `ipv6.write` of the request's header into `out` gives `out'`, whose header carries the request's
+addresses, traffic class and next header, with the payload after it, and is the frame the spec builds. -/
+structure Ipv6BuiltOfWrite (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (g4 : List U32) (g6 : List U128)
+    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (s d : Std.Array U8 16#usize)
+    (nh : U128) (out out' : Slice U8) : Prop where
+  write_eq : fictionet_proto_ip.ipv6.write out
+      { traffic_class := rq.tos, flow_label := 0#u32, next_header := rq.protocol,
+        hop_limit := rq.hop_limit.getD c.hop_limit,
+        source := core.num.U128.from_be_bytes s, destination := core.num.U128.from_be_bytes d } =
+      ok (true, out')
+  length_eq : out'.length = out.length
+  drop_eq : out'.val.drop 40 = out.val.drop 40
+  source_eq : source6 (wire out'.val) = wire s.val
+  destination_eq : destination6 (wire out'.val) = wire d.val
+  traffic_class_eq : trafficClass6 (wire out'.val) = rq.tos.val
+  next_header_eq : v6NextHeader (wire out'.val) = rq.protocol.val
+  built : Ipv6Built (hostOf c e4 e6 g4 g6) (sendOf rq (wire (out.val.drop 40)))
+    ⟨natBytes 16 nh.val, wire out'.val, rq.tos.val⟩
+
 /-- `ipv6::write` produces an `Ipv6Built` frame when the header checks pass. -/
 theorem ipv6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
@@ -32,20 +52,7 @@ theorem ipv6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (hs_ok : ((core.num.U128.from_be_bytes s).val = 0 ∧ Initialization6Send (sendOf rq []) = true) ∨
       ((core.num.U128.from_be_bytes s).val ≠ 0 ∧
         e6.any (fun e => e.address == core.num.U128.from_be_bytes s) = true)) :
-    ∃ out',
-      fictionet_proto_ip.ipv6.write out
-        { traffic_class := rq.tos, flow_label := 0#u32, next_header := rq.protocol,
-          hop_limit := rq.hop_limit.getD c.hop_limit,
-          source := core.num.U128.from_be_bytes s, destination := core.num.U128.from_be_bytes d } =
-        ok (true, out') ∧
-      out'.length = out.length ∧
-      out'.val.drop 40 = out.val.drop 40 ∧
-      source6 (wire out'.val) = wire s.val ∧
-      destination6 (wire out'.val) = wire d.val ∧
-      trafficClass6 (wire out'.val) = rq.tos.val ∧
-      v6NextHeader (wire out'.val) = rq.protocol.val ∧
-      Ipv6Built (hostOf c e4 e6 g4 g6) (sendOf rq (wire (out.val.drop 40)))
-        ⟨natBytes 16 nh.val, wire out'.val, rq.tos.val⟩ := by
+    ∃ out', Ipv6BuiltOfWrite c e4 e6 g4 g6 rq s d nh out out' := by
   let h : fictionet_proto_ip.ipv6.Outgoing :=
     { traffic_class := rq.tos, flow_label := 0#u32, next_header := rq.protocol,
       hop_limit := rq.hop_limit.getD c.hop_limit,
@@ -190,7 +197,21 @@ theorem ipv6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
       by simp [sendOf, RfcFormIpReading.ipSendOf, pkhl, hhl_eq],
       by simp [sendOf, RfcFormIpReading.ipSendOf, pkbody, wire_eq],
       by simp [sendOf, RfcFormIpReading.ipSendOf]⟩
-  exact ⟨out', hw, hlen', hdrop_u8, hsrc6_eq, hdst6_eq, htc6_eq, hnh6_eq, hbuilt⟩
+  exact ⟨out',
+    { write_eq := hw, length_eq := hlen', drop_eq := hdrop_u8, source_eq := hsrc6_eq,
+      destination_eq := hdst6_eq, traffic_class_eq := htc6_eq, next_header_eq := hnh6_eq, built := hbuilt }⟩
+
+/-- `u` is an upper-layer protocol at offset `off`, at least `lo`: not an extension header (Hop-by-Hop 0,
+Routing 43, Fragment 44, Destination Options 60), not IPsec (ESP 50, AH 51), not No Next Header (59). -/
+structure UpperTail (lo u off : Nat) : Prop where
+  off_ge : lo ≤ off
+  ne_hop_by_hop : u ≠ 0
+  ne_routing : u ≠ 43
+  ne_fragment : u ≠ 44
+  ne_esp : u ≠ 50
+  ne_auth : u ≠ 51
+  ne_no_next : u ≠ 59
+  ne_destination : u ≠ 60
 
 /-- No IPv6 packet with `Ipv6Encodes` can have an extension header, No Next Header,
 or IPsec protocol as its `.upper` tail, and the upper-layer offset is at least `pos`. -/
@@ -198,7 +219,7 @@ private theorem walkChain_upper_props (cfg : Ipv6Config) (pl base : Nat) :
     ∀ (n : Nat) (l : Bytes), l.length ≤ n →
       ∀ (nh nhPos : Nat) (fromH : Bool) (pos u off : Nat),
       (walkChain cfg pl nh nhPos fromH pos l base).result = .ok (.upper u off) →
-      pos ≤ off ∧ u ≠ 0 ∧ u ≠ 43 ∧ u ≠ 44 ∧ u ≠ 50 ∧ u ≠ 51 ∧ u ≠ 59 ∧ u ≠ 60 := by
+      UpperTail pos u off := by
   intro n
   induction n with
   | zero =>
@@ -230,7 +251,9 @@ private theorem walkChain_upper_props (cfg : Ipv6Config) (pl base : Nat) :
     split_ifs at hw
     · simp only [Except.ok.injEq, Ipv6Tail.upper.injEq] at hw
       obtain ⟨rfl, rfl⟩ := hw
-      refine ⟨le_refl _, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      refine {
+          off_ge := le_refl _, ne_hop_by_hop := ?_, ne_routing := ?_, ne_fragment := ?_, ne_esp := ?_,
+          ne_auth := ?_, ne_no_next := ?_, ne_destination := ?_ } <;>
         simp_all [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, nhAuth]
   | succ n ih =>
     intro l hlen nh nhPos fromH pos u off hw
@@ -253,7 +276,7 @@ private theorem walkChain_upper_props (cfg : Ipv6Config) (pl base : Nat) :
           split_ifs at hw
           have hrec := ih (l.drop (8 + 8 * byteAt l 1)) (by simp [List.length_drop]; omega)
             (byteAt l 0) pos false (pos + (8 + 8 * byteAt l 1)) u off hw
-          omega
+          exact { hrec with off_ge := by have := hrec.off_ge; omega }
         · simp only [hrt, ↓reduceIte] at hw
           cases hwo : (walkOptions cfg (decide (nh = nhHopByHop)) pos base (pos + 2)
               (slice l 2 (8 + 8 * byteAt l 1 - 2))).stop with
@@ -262,7 +285,7 @@ private theorem walkChain_upper_props (cfg : Ipv6Config) (pl base : Nat) :
             simp only [hwo] at hw
             have hrec := ih (l.drop (8 + 8 * byteAt l 1)) (by simp [List.length_drop]; omega)
               (byteAt l 0) pos false (pos + (8 + 8 * byteAt l 1)) u off hw
-            omega
+            exact { hrec with off_ge := by have := hrec.off_ge; omega }
       · simp only [hsz, ↓reduceDIte] at hw; cases hw
     simp only [hext, ↓reduceIte] at hw
     by_cases hfrag : nh = nhFragment
@@ -280,7 +303,7 @@ private theorem walkChain_upper_props (cfg : Ipv6Config) (pl base : Nat) :
       · simp only [hf2] at hw
         have hrec := ih (l.drop 8) (by simp [List.length_drop]; omega)
           (byteAt l 0) pos false (pos + 8) u off hw
-        omega
+        exact { hrec with off_ge := by have := hrec.off_ge; omega }
       · simp only [hf2, ↓reduceIte] at hw
         by_cases herrs :
             ((if be16 l 2 % 2 = 1 ∧ (l.length - 8) % 8 ≠ 0 then [Ipv6Error.fragmentMisaligned] else []) ++
@@ -301,12 +324,14 @@ private theorem walkChain_upper_props (cfg : Ipv6Config) (pl base : Nat) :
     split_ifs at hw
     · simp only [Except.ok.injEq, Ipv6Tail.upper.injEq] at hw
       obtain ⟨rfl, rfl⟩ := hw
-      refine ⟨le_refl _, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      refine {
+          off_ge := le_refl _, ne_hop_by_hop := ?_, ne_routing := ?_, ne_fragment := ?_, ne_esp := ?_,
+          ne_auth := ?_, ne_no_next := ?_, ne_destination := ?_ } <;>
         simp_all [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, nhAuth]
 
 theorem ipv6_encodes_tail_props (cfg : Ipv6Config) (pk : Ipv6Packet) (b : Bytes) (u off : Nat)
     (henc : Ipv6Encodes cfg pk b) (htail : pk.tail = .upper u off) :
-    40 ≤ off ∧ u ≠ 0 ∧ u ≠ 43 ∧ u ≠ 44 ∧ u ≠ 50 ∧ u ≠ 51 ∧ u ≠ 59 ∧ u ≠ 60 := by
+    UpperTail 40 u off := by
   have hmean := henc.2.2.1
   unfold ipv6Meaning at hmean
   by_cases hcond : b.length ≥ 40 ∧ b.length ≥ 40 + v6PacketPayloadLength b ∧ v6Version b = 6
@@ -332,6 +357,53 @@ theorem chainHasFragment_nonext (nh : Nat) (b : Bytes)
 
 /-! ## `wrap` helpers for IPv4 (with `cache_hop4` & optional redirect eviction) and IPv6 -/
 
+/-- `wrap` of an IPv4 request on a host with no static routes: it writes the header into `out` and keeps
+every host field but the clock, the cached first hop and the redirect flag, which keeps its cached
+first hop correct and drops a redirect only when nothing is owed and the request is not the
+redirected one. -/
+structure Wrapped4
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (sa da : Std.Array U8 4#usize) (now : U64) (out out' : Slice U8)
+    (host_new : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  wrap_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem s now rq out =
+    ok ({ s with host := host_new }, out')
+  routes4_len : host_new.routes4_len = s.host.routes4_len
+  routes6_len : host_new.routes6_len = s.host.routes6_len
+  config : host_new.config = s.host.config
+  payload_max : host_new.payload_max = s.host.payload_max
+  pmtu6 : host_new.pmtu6 = s.host.pmtu6
+  link_mtu6 : host_new.link_mtu6 = s.host.link_mtu6
+  pmtu4 : host_new.pmtu4 = s.host.pmtu4
+  acquiring4 : host_new.acquiring4 = s.host.acquiring4
+  v4 : host_new.v4 = s.host.v4
+  v4_len : host_new.v4_len = s.host.v4_len
+  v6 : host_new.v6 = s.host.v6
+  v6_len : host_new.v6_len = s.host.v6_len
+  groups4 : host_new.groups4 = s.host.groups4
+  groups4_len : host_new.groups4_len = s.host.groups4_len
+  groups6 : host_new.groups6 = s.host.groups6
+  groups6_len : host_new.groups6_len = s.host.groups6_len
+  last6 : host_new.last6 = s.host.last6
+  icmp : host_new.icmp = s.host.icmp
+  limit : host_new.limit = s.host.limit
+  limit4 : host_new.limit4 = s.host.limit4
+  now_val : host_new.now.val = max (min now.val (U64.max - 1)) s.host.now.val
+  /-- `IpInv0.last4` for the new host. -/
+  last4 : ∀ d' nh', host_new.last4 = (d', some nh') →
+    host_new.redirect4_set = false ∧
+    ∀ src' tos', src'.val / 2 ^ 24 ≠ 0 → e4.any (fun e => decide (e.address = src')) = true →
+      hop4For c e4 none src' d' tos' = some nh'
+  /-- `IpInv0.last4Redir` for the new host. -/
+  last4_redir : host_new.redirect4_set = true → host_new.last4 = (0#u32, none)
+  /-- The redirect is kept, or dropped with nothing owed and the request not the redirected one. -/
+  redir : redirOf host_new = redirOf s.host ∨
+    (∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧
+      redirOf host_new = none ∧ q.owed = [] ∧
+      ¬ (rs = core.num.U32.from_be_bytes sa ∧ rd = core.num.U32.from_be_bytes da ∧ rt = rq.tos))
+
 theorem wrap4_no_routes
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
@@ -353,30 +425,7 @@ theorem wrap4_no_routes
           protocol := rq.protocol, source := core.num.U32.from_be_bytes sa,
           destination := core.num.U32.from_be_bytes da } = ok (true, out')) :
     ∃ host_new : Host M A4 A6 R4 R6 Sl Re Ms Mb,
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem s now rq out =
-        ok ({ s with host := host_new }, out') ∧
-      host_new.routes4_len = s.host.routes4_len ∧
-      host_new.routes6_len = s.host.routes6_len ∧
-      host_new.config = s.host.config ∧
-      host_new.payload_max = s.host.payload_max ∧ host_new.pmtu6 = s.host.pmtu6 ∧
-      host_new.link_mtu6 = s.host.link_mtu6 ∧
-      host_new.pmtu4 = s.host.pmtu4 ∧ host_new.acquiring4 = s.host.acquiring4 ∧
-      host_new.v4 = s.host.v4 ∧ host_new.v4_len = s.host.v4_len ∧
-      host_new.v6 = s.host.v6 ∧ host_new.v6_len = s.host.v6_len ∧
-      host_new.groups4 = s.host.groups4 ∧ host_new.groups4_len = s.host.groups4_len ∧
-      host_new.groups6 = s.host.groups6 ∧ host_new.groups6_len = s.host.groups6_len ∧
-      host_new.last6 = s.host.last6 ∧ host_new.icmp = s.host.icmp ∧
-      host_new.limit = s.host.limit ∧ host_new.limit4 = s.host.limit4 ∧
-      host_new.now.val = max (min now.val (U64.max - 1)) s.host.now.val ∧
-      (∀ d' nh', host_new.last4 = (d', some nh') →
-        host_new.redirect4_set = false ∧
-        ∀ src' tos', src'.val / 2 ^ 24 ≠ 0 → e4.any (fun e => decide (e.address = src')) = true →
-          hop4For c e4 none src' d' tos' = some nh') ∧
-      (host_new.redirect4_set = true → host_new.last4 = (0#u32, none)) ∧
-      (redirOf host_new = redirOf s.host ∨
-        (∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧
-          redirOf host_new = none ∧ q.owed = [] ∧
-          ¬ (rs = core.num.U32.from_be_bytes sa ∧ rd = core.num.U32.from_be_bytes da ∧ rt = rq.tos))) := by
+      Wrapped4 mem c e4 s q rq sa da now out out' host_new := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   have hcfg := hinv.cfgEq
   set src32 := core.num.U32.from_be_bytes sa
@@ -513,8 +562,12 @@ theorem wrap4_no_routes
         rcases hsrc_ok with ⟨hz, _⟩ | ⟨_, hh⟩
         · exact absurd hz hsrc_nz
         · exact hh
-      refine ⟨host_new, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, heff_ge,
-        ?_, ?_, ?_⟩
+      refine ⟨host_new, {
+        wrap_eq := ?_, routes4_len := rfl, routes6_len := rfl, config := rfl, payload_max := rfl,
+        pmtu6 := rfl, link_mtu6 := rfl, pmtu4 := rfl, acquiring4 := rfl, v4 := rfl, v4_len := rfl,
+        v6 := rfl, v6_len := rfl, groups4 := rfl, groups4_len := rfl, groups6 := rfl,
+        groups6_len := rfl, last6 := rfl, icmp := rfl, limit := rfl, limit4 := rfl, now_val := heff_ge,
+        last4 := ?_, last4_redir := ?_, redir := ?_ }⟩
       · rw [hstep0, hne_l]; simp only [↓reduceIte]; rw [hcache_ok, bind_ok]
         change (fictionet_proto_ip.ipv4.write out
           { tos := rq.tos, identification := 0#u16, dont_fragment := true,
@@ -559,8 +612,12 @@ theorem wrap4_no_routes
           have : cond = false := Bool.eq_false_iff.mpr hcond
           simpa [cond, hBase, Bool.not_eq_true'] using this
         rw [hcond_f]; simp only [Bool.false_eq_true, ↓reduceIte]
-      refine ⟨host_new, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, heff_ge,
-        ?_, ?_, ?_⟩
+      refine ⟨host_new, {
+        wrap_eq := ?_, routes4_len := rfl, routes6_len := rfl, config := rfl, payload_max := rfl,
+        pmtu6 := rfl, link_mtu6 := rfl, pmtu4 := rfl, acquiring4 := rfl, v4 := rfl, v4_len := rfl,
+        v6 := rfl, v6_len := rfl, groups4 := rfl, groups4_len := rfl, groups6 := rfl,
+        groups6_len := rfl, last6 := rfl, icmp := rfl, limit := rfl, limit4 := rfl, now_val := heff_ge,
+        last4 := ?_, last4_redir := ?_, redir := ?_ }⟩
       · rw [hstep0, hne_l]; simp only [↓reduceIte]; rw [hcache_ok, bind_ok]
         change (fictionet_proto_ip.ipv4.write out
           { tos := rq.tos, identification := 0#u16, dont_fragment := true,
@@ -575,14 +632,34 @@ theorem wrap4_no_routes
           exact ⟨s.host.redirect4_src, s.host.redirect4_dst, s.host.redirect4_tos, s.host.redirect4_gw,
             by simp [redirOf, hset], by simp [redirOf, host_new, hbf], hqz, hnm⟩
   · -- `last4.1 == dst32`: `cache_hop4` does not run (`host_new = hBase`)
-    refine ⟨hBase, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, heff_ge,
-      hinv.last4, hinv.last4Redir, Or.inl rfl⟩
+    refine ⟨hBase, {
+        wrap_eq := ?_, routes4_len := rfl, routes6_len := rfl, config := rfl, payload_max := rfl,
+        pmtu6 := rfl, link_mtu6 := rfl, pmtu4 := rfl, acquiring4 := rfl, v4 := rfl, v4_len := rfl,
+        v6 := rfl, v6_len := rfl, groups4 := rfl, groups4_len := rfl, groups6 := rfl,
+        groups6_len := rfl, last6 := rfl, icmp := rfl, limit := rfl, limit4 := rfl, now_val := heff_ge,
+        last4 := hinv.last4, last4_redir := hinv.last4Redir, redir := Or.inl rfl }⟩
     rw [hstep0, ite_eq_right_iff.mpr (fun h => absurd h hne_l), bind_ok]
     change (fictionet_proto_ip.ipv4.write out
       { tos := rq.tos, identification := 0#u16, dont_fragment := true,
         ttl := rq.hop_limit.getD c.hop_limit, protocol := rq.protocol,
         source := src32, destination := dst32 } >>= fun (_, out1) => ok ({ s with host := hBase }, out1)) = _
     rw [hw, bind_tc_ok]
+
+/-- `wrap` of an IPv6 request on a host with no static routes: it writes the header into `out` and
+changes only the clock, to `eff`, and the cached first hop, to `last6_new`, which stays correct. -/
+structure Wrapped6
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e6 : List Cidr6)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
+    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (now : U64) (out out' : Slice U8)
+    (eff : U64) (last6_new : U128 × U128 × Option U128) : Prop where
+  wrap_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem s now rq out =
+    ok ({ s with host := { s.host with now := eff, last6 := last6_new } }, out')
+  now_val : eff.val = max (min now.val (U64.max - 1)) s.host.now.val
+  /-- `IpInv0.last6` for the new cached first hop. -/
+  last6 : ∀ src' dst' nh', last6_new = (src', dst', some nh') →
+    e6.any (fun e => decide (e.address = src')) = true ∧
+    hop6Of c.gateway6 e6 dst' = some nh'
 
 theorem wrap6_no_routes
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -598,12 +675,7 @@ theorem wrap6_no_routes
           hop_limit := rq.hop_limit.getD c.hop_limit, source := core.num.U128.from_be_bytes sa,
           destination := core.num.U128.from_be_bytes da } = ok (true, out')) :
     ∃ (eff : U64) (last6_new : U128 × U128 × Option U128),
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem s now rq out =
-        ok ({ s with host := { s.host with now := eff, last6 := last6_new } }, out') ∧
-      eff.val = max (min now.val (U64.max - 1)) s.host.now.val ∧
-      (∀ src' dst' nh', last6_new = (src', dst', some nh') →
-        e6.any (fun e => decide (e.address = src')) = true ∧
-        hop6Of c.gateway6 e6 dst' = some nh') := by
+      Wrapped6 mem c e6 s rq now out out' eff last6_new := by
   obtain ⟨s6, hs6, hs6le, hs6eq⟩ := hinv.addr6
   have hcfg := hinv.cfgEq
   have hr6_0 : ¬ (s.host.routes6_len > 0#usize) := by rw [hinv.defaults.2.2]; scalar_tac
@@ -640,7 +712,7 @@ theorem wrap6_no_routes
       · have hhf : e6.any (fun e => decide (e.address = src128)) = false := Bool.eq_false_iff.mpr hheld'
         rw [hhf] at hnh'; simp at hnh'
     · exact ⟨hBase.last6, by simp [hne_l], hinv.last6⟩
-  refine ⟨eff, last6_new, ?_, heff_ge, hlast6_inv⟩
+  refine ⟨eff, last6_new, { wrap_eq := ?_, now_val := heff_ge, last6 := hlast6_inv }⟩
   have hne6 : (s.host.routes6_len != 0#usize) = false := by rw [hinv.defaults.2.2]; rfl
   have hwrap6 : wrap6 mem hBase rq.tos rq.protocol (rq.hop_limit.getD c.hop_limit) sa da out =
       ok ({ hBase with last6 := last6_new }, out') := by
@@ -708,16 +780,19 @@ theorem wrap6_no_routes
 
 /-! ## Master UNCONDITIONAL specification for `Ip.header`, `Ip.want`, and `Ip.wrap` -/
 
-/-- Shared specification predicate for `Ip.header`, `Ip.want`, and `Ip.wrap`. -/
-def HeaderSpecProp
+set_option linter.unusedVariables false in
+/-- What `Ip.header` answers on the request `rq`, `o`, and what `Ip.want` and `Ip.wrap` then do. -/
+structure HeaderSpecFor
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) : Prop :=
-  ∃ o,
-    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem s rq = ok o ∧
-    (∀ hd, o = .Now hd →
+    (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (o : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
+      fictionet_interface_datagrams.SendRefusal) : Prop where
+  header_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem s rq = ok o
+  /-- `Sending.Now hd`: the header fits the link, and the wrapped request is sent or refused as the spec does. -/
+  now : ∀ hd, o = .Now hd →
       hd.len.val ≤ c.mtu.val ∧ hd.least.val = 0 ∧
       hd.requested.bytes.val = hd.len.val + rq.payload.val ∧
       (∀ (now : U64) (t : Nat) (out : Slice U8),
@@ -747,20 +822,31 @@ def HeaderSpecProp
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [.refused (sendRefusalOf why)] ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e =
           [.request (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = none)) ∧
-    (o = .Later → ∀ (now : U64) s',
+        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = none)
+  /-- `Sending.Later`: `want` asks for a wake-up the host will give. -/
+  later : o = .Later → ∀ (now : U64) s',
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem s now rq = ok s' →
       (s'.host.want_wake = 0#u64 ∨
         (s'.host.want_wake ≠ core.num.U64.MAX ∧ max (min now.val (U64.max - 1)) s.host.now.val < s'.host.want_wake.val)) ∧
       ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s' = ok w ∧
-        w.val ≠ U64.max) ∧
-    (∀ f, o = .Never f → ∀ t : Nat,
+        w.val ≠ U64.max
+  /-- `Sending.Never f`: the spec refuses the request with `f`. -/
+  never : ∀ f, o = .Never f → ∀ t : Nat,
       ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [] ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e =
           [.send (sendOf rq (List.replicate rq.payload.val 0))] ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [.refused (sendRefusalOf f)] ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = none)
+        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = none
+
+/-- Shared specification predicate for `Ip.header`, `Ip.want`, and `Ip.wrap`. -/
+def HeaderSpecProp
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (rq : fictionet_interface_datagrams.IpSend U32 Unit) : Prop :=
+  ∃ o, HeaderSpecFor mem c e4 e6 g4 g6 s q rq o
 
 end IpLayerSend

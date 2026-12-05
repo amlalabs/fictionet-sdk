@@ -50,6 +50,27 @@ theorem quote4 : (payload4 errorDatagram4).drop 8 =
     original4 ++ List.replicate 100 0 ++ extensionStructure := by
   decide +kernel
 
+/-- What `v4.quoted` gives on `errorDatagram4`: the error for protocol 17 (`pr8`) with the errored datagram
+`te`, read as the record `r` (`error4`, its destination read as `spec`), whose original header is the
+quoted IPv4 header and whose quoted octets start with the UDP header. -/
+structure V4TimeExceededExt
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h : fictionet_proto_ip.ipv4.Header) (arrived : v4.Arrived) (d : Slice U8) : Type where
+  pr8 : U8
+  te : fictionet_interface_datagrams.Errored (Slice U8)
+  spec : Option (List UInt8)
+  r : FictionetSpec.Ip.Host.Error
+  protocol_val : pr8.val = 17
+  quoted_eq : v4.quoted mem host h arrived d = ok (some (.Upward (.Error pr8 te)))
+  read : ReadError4 te r
+  dest : SpecDest (hostOf c e4 e6 g4 g6) false (destination4 errorDatagram4) spec
+  record_eq : r = error4 errorDatagram4 spec (original4 ++ List.replicate 100 0 ++ extensionStructure)
+  record_protocol : r.protocol = 17
+  original_header : r.originalHeader = original4.take 20
+  udp_header : r.quoted.take 8 = udpHeader4
+
 /-- RFC 1122 3.2.2 with RFC 4884: on any host whose configuration accepts the
 datagram (the hypotheses are those of `quoted_spec`), `v4.quoted` on
 `errorDatagram4` hands the error up for protocol 17 with the record
@@ -76,11 +97,7 @@ theorem v4_quoted_time_exceeded_ext
     (hbc : arrived.cast = .Broadcast ↔
       Addressed4 (hostOf c e4 e6 g4 g6) errorDatagram4 (castOf arrived.link) ∧
         IsBcast4 e4 h.destination ∧ ¬ IsLocal4 e4 h.destination) :
-    ∃ pr8 te spec r, pr8.val = 17 ∧
-      v4.quoted mem host h arrived d = ok (some (.Upward (.Error pr8 te))) ∧
-      ReadError4 te r ∧ SpecDest (hostOf c e4 e6 g4 g6) false (destination4 errorDatagram4) spec ∧
-      r = error4 errorDatagram4 spec (original4 ++ List.replicate 100 0 ++ extensionStructure) ∧
-      r.protocol = 17 ∧ r.originalHeader = original4.take 20 ∧ r.quoted.take 8 = udpHeader4 := by
+    Nonempty (V4TimeExceededExt mem c e4 e6 g4 g6 host h arrived d) := by
   have hw : WellFormed4 errorDatagram4 := by
     unfold WellFormed4 ChecksumVerifies; decide +kernel
   have h8 : 8 ≤ (payload4 errorDatagram4).length := by decide +kernel
@@ -103,7 +120,10 @@ theorem v4_quoted_time_exceeded_ext
     rw [hp, Option.some.injEq] at hpr
     subst hpr
     obtain ⟨hv, hre⟩ := hread
-    refine ⟨pr8, te, spec, _, hpr8, hou, hre, hspec, rfl, ?_, ?_, ?_⟩ <;>
+    refine ⟨{
+      pr8 := pr8, te := te, spec := spec, r := _, protocol_val := hpr8, quoted_eq := hou,
+      read := hre, dest := hspec, record_eq := rfl, record_protocol := ?_, original_header := ?_,
+      udp_header := ?_ }⟩ <;>
       simp only [error4] <;> decide +kernel
 
 /-- The invoking packet of `timeExceeded6`, the octets after its 8-octet
@@ -111,6 +131,20 @@ header. -/
 theorem quote6 : (slice errorPacket6 40 (limit6 errorPacket6 - 40)).drop 8 =
     original6 ++ List.replicate 80 0 ++ extensionStructure := by
   decide +kernel
+
+/-- What `v6.quoted` gives on `errorPacket6`: the record handed up `u`, read as the error for protocol 17
+with the record `r`, whose original header is the quoted IPv6 header and whose quoted octets start with
+the UDP header. -/
+structure V6TimeExceededExt (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (d : Slice U8)
+    (u : fictionet_interface_datagrams.Up
+      (fictionet_interface_datagrams.Datagram (Slice U8))
+      (fictionet_interface_datagrams.Errored (Slice U8)))
+    (r : FictionetSpec.Ip.Host.Error) : Prop where
+  quoted_eq : v6.quoted h at_ false d = ok (some u)
+  read : ReadUp6 u (.upward (.error 17 r))
+  record_protocol : r.protocol = 17
+  original_header : r.originalHeader = original6.take 40
+  udp_header : r.quoted.take 8 = udpHeader6
 
 /-- RFC 4443 2.4 (d) with RFC 4884: for the `ICMPv6` header at offset 40 of
 `errorPacket6` (as the decoder finds it: `h.end` is the packet's end),
@@ -121,8 +155,7 @@ theorem v6_quoted_time_exceeded_ext (h : fictionet_proto_ip.ipv6.Packet) (at_ : 
     (d : Slice U8) (hd : wire d.val = errorPacket6) (hat : at_.val = 40)
     (hsrc : h.source.val = v6Src errorPacket6) (hdst : h.destination.val = v6Dst errorPacket6)
     (hend : h.end.val = 188) :
-    ∃ u r, v6.quoted h at_ false d = ok (some u) ∧ ReadUp6 u (.upward (.error 17 r)) ∧
-      r.protocol = 17 ∧ r.originalHeader = original6.take 40 ∧ r.quoted.take 8 = udpHeader6 := by
+    ∃ u r, V6TimeExceededExt h at_ d u r := by
   have hdl : d.length = 188 := by
     have := congrArg List.length hd
     simp only [wire, List.length_map] at this
@@ -153,6 +186,8 @@ theorem v6_quoted_time_exceeded_ext (h : fictionet_proto_ip.ipv6.Packet) (at_ : 
     obtain ⟨pr, up, -, -, hc, -, -, -, -, -, hread⟩ := hm
     rw [hcu, Option.some.injEq, Prod.mk.injEq] at hc
     obtain ⟨rfl, rfl⟩ := hc
-    refine ⟨u, _, hou, hread, ?_, ?_, ?_⟩ <;> simp only [error6] <;> decide +kernel
+    refine ⟨u, _, {
+      quoted_eq := hou, read := hread, record_protocol := ?_, original_header := ?_,
+      udp_header := ?_ }⟩ <;> simp only [error6] <;> decide +kernel
 
 end IpLayerIcmpExt

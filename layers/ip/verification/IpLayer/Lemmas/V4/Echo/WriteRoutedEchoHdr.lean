@@ -133,6 +133,35 @@ private def writeRoutedEchoHdrK {α : Type} (out3 : Slice U8) (hdr_len i total :
   let s29 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s27 s28
   cont (index_mut_back10 s29)
 
+/-- The IPv4 header with a return source route that `writeRoutedEchoHdrK` writes over `out3`,
+leaving `out18`, which encodes the datagram `dg` carrying the ICMP message `s6`. -/
+private structure RoutedEchoHdr (out3 : Slice U8) (hl_u i_c4 totU : Usize)
+    (hop_limit : U8) (from_ : U32) (route : v4.ReturnRoute) (s6 : Slice U8)
+    (out18 : Slice U8) (dg : Ipv4Datagram) : Prop where
+  writes : (∀ {α : Type} (cont : Slice U8 → Result α),
+    writeRoutedEchoHdrK out3 hl_u i_c4 totU hop_limit from_ route cont = cont out18)
+  bytes_length : out18.length = totU.val
+  encodes : Ipv4Encodes dg (wire out18.val)
+  meaning : ipv4Meaning (wire out18.val) false true = some dg
+  header_ihl : dg.header.ihl.toNat = hl_u.val / 4
+  header_total_length : dg.header.totalLength.toNat = totU.val
+  header_tos : dg.header.tos.toNat = 0
+  header_df : dg.header.df = true
+  header_mf : dg.header.mf = false
+  header_fragment_offset : dg.header.fragmentOffset.toNat = 0
+  header_ttl : dg.header.ttl.toNat = hop_limit.val
+  header_protocol : dg.header.protocol.toNat = 1
+  header_src : dg.header.src = from_.bv
+  header_dst : dg.header.dst = route.dst.bv
+  payload : dg.payload = wire s6.val
+  route_option : (if route.opt_kind = 131#u8
+      then Ipv4Option.looseSourceRoute 4 ((route.hops.val.take route.count.val).map UScalar.bv)
+      else Ipv4Option.strictSourceRoute 4 ((route.hops.val.take route.count.val).map UScalar.bv)) ∈ dg.header.options
+  first_byte : byteAt (wire out18.val) 0 = 64 + hl_u.val / 4
+  source_bytes : source4 (wire out18.val) = natBytes 4 from_.val
+  destination_bytes : destination4 (wire out18.val) = natBytes 4 route.dst.val
+  tos_byte : v4Tos (wire out18.val) = 0
+
 private theorem writeRoutedEchoHdr_spec (out3 : Slice U8) (hl_u i_c4 totU : Usize)
     (hop_limit : U8) (from_ : U32) (route : v4.ReturnRoute) (s6 : Slice U8)
     (hk_sr : route.opt_kind = 131#u8 ∨ route.opt_kind = 137#u8)
@@ -144,25 +173,7 @@ private theorem writeRoutedEchoHdr_spec (out3 : Slice U8) (hl_u i_c4 totU : Usiz
     (htot_eq : totU.val = hl_u.val + s6.length)
     (htot_le : totU.val ≤ 65535)
     (hout3_drop_hl : out3.val.drop hl_u.val = s6.val) :
-    ∃ out18 dg, (∀ {α : Type} (cont : Slice U8 → Result α),
-        writeRoutedEchoHdrK out3 hl_u i_c4 totU hop_limit from_ route cont = cont out18) ∧
-      out18.length = totU.val ∧
-      Ipv4Encodes dg (wire out18.val) ∧
-      ipv4Meaning (wire out18.val) false true = some dg ∧
-      dg.header.ihl.toNat = hl_u.val / 4 ∧
-      dg.header.totalLength.toNat = totU.val ∧
-      dg.header.tos.toNat = 0 ∧ dg.header.df = true ∧ dg.header.mf = false ∧
-      dg.header.fragmentOffset.toNat = 0 ∧
-      dg.header.ttl.toNat = hop_limit.val ∧ dg.header.protocol.toNat = 1 ∧
-      dg.header.src = from_.bv ∧ dg.header.dst = route.dst.bv ∧
-      dg.payload = wire s6.val ∧
-      (if route.opt_kind = 131#u8
-       then Ipv4Option.looseSourceRoute 4 ((route.hops.val.take route.count.val).map UScalar.bv)
-       else Ipv4Option.strictSourceRoute 4 ((route.hops.val.take route.count.val).map UScalar.bv)) ∈ dg.header.options ∧
-      byteAt (wire out18.val) 0 = 64 + hl_u.val / 4 ∧
-      source4 (wire out18.val) = natBytes 4 from_.val ∧
-      destination4 (wire out18.val) = natBytes 4 route.dst.val ∧
-      v4Tos (wire out18.val) = 0 := by
+    ∃ out18 dg, RoutedEchoHdr out3 hl_u i_c4 totU hop_limit from_ route s6 out18 dg := by
   have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
   let hdr_len := 20 + (4 + route.count.val * 4)
   have hhl_eq' : hl_u.val = hdr_len := hhl_eq
@@ -354,7 +365,7 @@ private theorem writeRoutedEchoHdr_spec (out3 : Slice U8) (hl_u i_c4 totU : Usiz
     rw [Ipv4Write.setSlice_wr _ _ _ (by simp [hH0_len]; dsimp only [hdr_len]; omega)]
     simp only [H0, H1, Ipv4Encode.hdrList, List.cons_append, List.nil_append, Ipv4Write.wr]
     rfl
-  obtain ⟨dg, henc4, hmean_f, hihl4, htl4, htos4, _, hdf4, hmf4, hfo4, httl4, hpr4, hsrc4, hdst4, hpay4, hopt_mem⟩ :=
+  obtain ⟨dg, hroute_enc⟩ :=
     routeOpts_frame_and_encodes route.opt_kind hk_sr hops_l (by rw [hhops_len]; exact hcnt_pos)
       (by rw [hhops_len]; exact hcnt_le9) z0 z2 z3 hop_limit c0 c1
       (core.num.U32.to_be_bytes from_).val (core.num.U32.to_be_bytes route.dst).val s6.val
@@ -362,6 +373,20 @@ private theorem writeRoutedEchoHdr_spec (out3 : Slice U8) (hl_u i_c4 totU : Usiz
       (by simp only [z2, z3, Wire.byte_val, hOlen]; show totU.val / 256 % 256 * 256 + totU.val % 256 = 20 + (4 + route.count.val * 4) + s6.length
           dsimp only [hdr_len] at hhl_eq'; omega)
       (by simp only [c0, c1, Wire.byte_val]; have := u16_lt csum; rw [← hcsum_v]; omega)
+  have henc4 := hroute_enc.encodes
+  have hmean_f := hroute_enc.meaning
+  have hihl4 := hroute_enc.header_ihl
+  have htl4 := hroute_enc.header_total_length
+  have htos4 := hroute_enc.header_tos
+  have hdf4 := hroute_enc.header_df
+  have hmf4 := hroute_enc.header_mf
+  have hfo4 := hroute_enc.header_fragment_offset
+  have httl4 := hroute_enc.header_ttl
+  have hpr4 := hroute_enc.header_protocol
+  have hsrc4 := hroute_enc.header_src
+  have hdst4 := hroute_enc.header_dst
+  have hpay4 := hroute_enc.payload
+  have hopt_mem := hroute_enc.route_option
   have hwire18 : wire out18.val = wire H1 ++ wire s6.val := by rw [hout18_eq, wire_append]
   rw [← hwire18] at henc4 hmean_f
   have hbe_from : beNat (wire (core.num.U32.to_be_bytes from_).val) 0 4 = from_.val := by
@@ -446,12 +471,27 @@ private theorem writeRoutedEchoHdr_spec (out3 : Slice U8) (hl_u i_c4 totU : Usiz
     exact u32_to_be_bytes_wire route.dst
   have htos_w : v4Tos (wire out18.val) = 0 := by
     rw [hout18_eq]; simp [H1, Ipv4Encode.hdrList, v4Tos, byteAt, wire]
-  exact ⟨out18, dg, hrun, hlen18.trans hlen17, henc4, hmean_f, by rw [hihl4, hOlen, hhl_eq'],
-    by rw [htl4, hOlen]; show 20 + (4 + route.count.val * 4) + s6.length = totU.val; omega,
-    htos4, hdf4, hmf4, hfo4, httl4, hpr4,
-    BitVec.eq_of_toNat_eq (by rw [hsrc4, hbe_from]; rfl),
-    BitVec.eq_of_toNat_eq (by rw [hdst4, hbe_dst]; rfl),
-    hpay4, hopt_mem, hb0, hsrc_w, hdst_w, htos_w⟩
+  exact ⟨out18, dg, {
+    writes := hrun,
+    bytes_length := hlen18.trans hlen17,
+    encodes := henc4,
+    meaning := hmean_f,
+    header_ihl := by rw [hihl4, hOlen, hhl_eq'],
+    header_total_length := by rw [htl4, hOlen]; show 20 + (4 + route.count.val * 4) + s6.length = totU.val; omega,
+    header_tos := htos4,
+    header_df := hdf4,
+    header_mf := hmf4,
+    header_fragment_offset := hfo4,
+    header_ttl := httl4,
+    header_protocol := hpr4,
+    header_src := BitVec.eq_of_toNat_eq (by rw [hsrc4, hbe_from]; rfl),
+    header_dst := BitVec.eq_of_toNat_eq (by rw [hdst4, hbe_dst]; rfl),
+    payload := hpay4,
+    route_option := hopt_mem,
+    first_byte := hb0,
+    source_bytes := hsrc_w,
+    destination_bytes := hdst_w,
+    tos_byte := htos_w }⟩
 
 private theorem echo_nibble4 (hl c : Nat) (h : hl = 20 + (4 + c * 4)) (hc : c ≤ 9) :
     (64 + hl / 4) / 16 = 4 := by omega
@@ -579,6 +619,39 @@ private theorem send_echo_with_route_push_run
     refine step_bind hpush ?_
     rw [← hpm]
 
+/-- What `v4.send_echo_with_route` does: an ICMPv4 Echo Reply to `route.dst` through the reversed
+source route, with an IP header of `hdr_len` octets and at most `room` octets of data. -/
+structure RouteEchoPost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (from_ : U32) (route : v4.ReturnRoute) (request : fictionet_proto_ip.icmp.Echo) (data : Slice U8)
+    (hdr_len room : Nat) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  run : v4.send_echo_with_route mem s.host from_ route request data = ok h'
+  limit_last : h'.limit.last = s.host.limit.last
+  now_kept : h'.now = s.host.now
+  outcome : (hop4For c e4 (redirOf s.host) from_ route.dst 0#u8 = none ∧ h' = s.host) ∨
+   (s.host.icmp.len.val = s.host.icmp.count.val ∧ h' = s.host) ∨
+   (∃ nh f out pay_w,
+      hop4For c e4 (redirOf s.host) from_ route.dst 0#u8 = some nh ∧
+      f.bytes.length ≤ c.mtu.val ∧
+      f.nextHop = natBytes 4 nh.val ∧
+      Carries4 out f ∧ Ipv4Whole out ∧
+      out.header.ihl.toNat = hdr_len / 4 ∧
+      out.header.tos.toNat = 0 ∧
+      out.header.totalLength.toNat = hdr_len + 8 + pay_w.length ∧
+      out.header.ttl.toNat = c.hop_limit.val ∧
+      out.header.protocol.toNat = 1 ∧
+      out.header.src = from_.bv ∧ out.header.dst = route.dst.bv ∧
+      Icmp4Encodes (.echoReply 0 request.identifier.bv request.sequence.bv pay_w) out.payload ∧
+      (if data.length ≤ room then pay_w = wire data.val
+       else pay_w <+: wire data.val ∧ pay_w.length = room) ∧
+      (if route.opt_kind = 131#u8
+       then Ipv4Option.looseSourceRoute 4 ((route.hops.val.take route.count.val).map UScalar.bv)
+       else Ipv4Option.strictSourceRoute 4 ((route.hops.val.take route.count.val).map UScalar.bv)) ∈ out.header.options ∧
+      OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f ∧
+      IpInv mem c e4 e6 g4 g6 { s with host := h' } (q.owe q.paths (some f)))
+
 theorem send_echo_with_route_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
@@ -591,29 +664,7 @@ theorem send_echo_with_route_spec
     (request : fictionet_proto_ip.icmp.Echo) (data : Slice U8) :
     let hdr_len := 20 + (4 + route.count.val * 4)
     let room := c.mtu.val - hdr_len - 8
-    ∃ h', v4.send_echo_with_route mem s.host from_ route request data = ok h' ∧
-      h'.limit.last = s.host.limit.last ∧ h'.now = s.host.now ∧
-      ((hop4For c e4 (redirOf s.host) from_ route.dst 0#u8 = none ∧ h' = s.host) ∨
-       (s.host.icmp.len.val = s.host.icmp.count.val ∧ h' = s.host) ∨
-       (∃ nh f out pay_w,
-          hop4For c e4 (redirOf s.host) from_ route.dst 0#u8 = some nh ∧
-          f.bytes.length ≤ c.mtu.val ∧
-          f.nextHop = natBytes 4 nh.val ∧
-          Carries4 out f ∧ Ipv4Whole out ∧
-          out.header.ihl.toNat = hdr_len / 4 ∧
-          out.header.tos.toNat = 0 ∧
-          out.header.totalLength.toNat = hdr_len + 8 + pay_w.length ∧
-          out.header.ttl.toNat = c.hop_limit.val ∧
-          out.header.protocol.toNat = 1 ∧
-          out.header.src = from_.bv ∧ out.header.dst = route.dst.bv ∧
-          Icmp4Encodes (.echoReply 0 request.identifier.bv request.sequence.bv pay_w) out.payload ∧
-          (if data.length ≤ room then pay_w = wire data.val
-           else pay_w <+: wire data.val ∧ pay_w.length = room) ∧
-          (if route.opt_kind = 131#u8
-           then Ipv4Option.looseSourceRoute 4 ((route.hops.val.take route.count.val).map UScalar.bv)
-           else Ipv4Option.strictSourceRoute 4 ((route.hops.val.take route.count.val).map UScalar.bv)) ∈ out.header.options ∧
-          OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f ∧
-          IpInv mem c e4 e6 g4 g6 { s with host := h' } (q.owe q.paths (some f)))) := by
+    ∃ h', RouteEchoPost mem c e4 e6 g4 g6 s q from_ route request data hdr_len room h' := by
   intro hdr_len room
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   have hmtu := hostOf_mtu4_ge_576 hinv.cfgOk
@@ -630,7 +681,11 @@ theorem send_echo_with_route_spec
   cases hhop_case : hop4For c e4 (redirOf s.host) from_ route.dst 0#u8 with
   | none =>
     rw [hhop_case] at hohop_eq; subst hohop_eq
-    refine ⟨s.host, ?_, rfl, rfl, Or.inl ⟨rfl, rfl⟩⟩
+    refine ⟨s.host, {
+      run := ?_,
+      limit_last := rfl,
+      now_kept := rfl,
+      outcome := Or.inl ⟨hhop_case, rfl⟩ }⟩
     unfold v4.send_echo_with_route
     simp only [hi_c4, hopt_len, hhl_u, hohop, bind_ok]; rfl
   | some nh =>
@@ -695,13 +750,19 @@ theorem send_echo_with_route_spec
     by_cases hfull : s.host.icmp.len.val = s.host.icmp.count.val
     · obtain ⟨slot_back, hslot_op, hback_eq⟩ :=
         IpLayerQueue.slot_full mem s.host.icmp q.owed hinv.owed hinv.icmpCountHalf hfull
-      refine ⟨s.host, ?_, rfl, rfl, Or.inr (Or.inl ⟨hfull, rfl⟩)⟩
+      refine ⟨s.host, {
+        run := ?_,
+        limit_last := rfl,
+        now_kept := rfl,
+        outcome := Or.inr (Or.inl ⟨hfull, rfl⟩) }⟩
       rw [send_echo_with_route_full_run mem s.host from_ route request data hi_c4 hopt_len hhl_u hohop
         hmtu_cap hcap_op hhl8 hnot_lt_hl8 hi4 hroomU hpay_op htotU hslot_op, hback_eq]
     · have hlt_cnt : s.host.icmp.len.val < s.host.icmp.count.val := by
         have := hinv.owed.2.2.1; omega
-      obtain ⟨place, slot_back, hslot_op, hplen, hback_all⟩ :=
+      obtain ⟨place, slot_back, hslotPost⟩ :=
         IpLayerQueue.slot_push mem hinv.memLaws s.host.icmp q.owed hinv.owed hinv.icmpCountHalf hlt_cnt
+      have hslot_op := hslotPost.run; have hplen := hslotPost.slot_length
+      have hback_all := hslotPost.write_back
       have hnot_gt_pl : ¬ (totU > Slice.len place) := by
         show ¬ (totU.val > place.length); omega
       obtain ⟨⟨out0, back0⟩, hmut0, _, hout0_len, hback0⟩ := ok_of_spec (show
@@ -790,12 +851,30 @@ theorem send_echo_with_route_spec
           show s6.length = _; rw [hlen6, hs2_len_eq, htot_eq, hhl_eq]; omega
         have h2 : out2.val.length = totU.val := hout2_len
         rw [drop_setSlice_same _ _ _ (by omega), List.drop_eq_nil_of_le (by omega), List.append_nil]
-      obtain ⟨out18, dg, hhdr_run, hlen18, henc4, hmean_f, hihl4, htl4, htos4, hdf4, hmf4, hfo4,
-          httl4, hpr4, hsrc4, hdst4, hpay4, hopt_mem, hb0_18, hsrc_18, hdst_18, htos_18⟩ :=
+      obtain ⟨out18, dg, hhdr⟩ :=
         writeRoutedEchoHdr_spec out3 hl_u i_c4 totU s.host.config.hop_limit from_ route s6
           hk_sr hcnt_pos hcnt_le9 hi_c4 hi_c4v hhl_eq hout3_len
           (by rw [hlen6, hs2_len_eq, htot_eq, hhl_eq]; omega)
           (by have := (hostOf_mtu4_ge_576 hinv.cfgOk).2; omega) hout3_drop_hl
+      have hlen18 := hhdr.bytes_length
+      have henc4 := hhdr.encodes
+      have hmean_f := hhdr.meaning
+      have hihl4 := hhdr.header_ihl
+      have htl4 := hhdr.header_total_length
+      have htos4 := hhdr.header_tos
+      have hdf4 := hhdr.header_df
+      have hmf4 := hhdr.header_mf
+      have hfo4 := hhdr.header_fragment_offset
+      have httl4 := hhdr.header_ttl
+      have hpr4 := hhdr.header_protocol
+      have hsrc4 := hhdr.header_src
+      have hdst4 := hhdr.header_dst
+      have hpay4 := hhdr.payload
+      have hopt_mem := hhdr.route_option
+      have hb0_18 := hhdr.first_byte
+      have hsrc_18 := hhdr.source_bytes
+      have hdst_18 := hhdr.destination_bytes
+      have htos_18 := hhdr.tos_byte
       -- Push onto `host.icmp`:
       let place1 := back0 out18
       have hplace1_len : place1.length = s.host.icmp.size.val := by
@@ -815,7 +894,7 @@ theorem send_echo_with_route_spec
           ok { s.host with icmp := icmp' } :=
         send_echo_with_route_push_run mem s.host from_ route request data hi_c4 hopt_len hhl_u hohop
           hmtu_cap hcap_op hhl8 hnot_lt_hl8 hi4 hroomU hpay_op htotU hslot_op hnot_gt_pl hmut0 hmut1
-          hcopy1 hmut2 hiw hnw8 hmut3 hseal_s5 hhdr_run hpush
+          hcopy1 hmut2 hiw hnw8 hmut3 hseal_s5 hhdr.writes hpush
       have hf_eq : (⟨addrOf (.V4 (core.num.U32.to_be_bytes nh)), wire (place1.val.take totU.val), 0⟩ : StackBoundary.Frame) =
           ⟨natBytes 4 nh.val, wire out18.val, 0⟩ := by
         simp [addrOf, u32_to_be_bytes_wire, hplace1_take]
@@ -823,7 +902,7 @@ theorem send_echo_with_route_spec
       have hd8 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) s2.val).drop 8 = wire pay.val := by
         rw [← List.map_drop, hs2_drop8]; rfl
       clear hmut0 hback0 hmut1 hback1 hcopy1 hmut2 hback2 hiw hseal hmut3 hback3 hseal_s5
-        hhdr_run hpush hslot_op hback_all hplace1_len hplace1_take hf_eq hwrite_ok
+        hhdr hpush hslot_op hback_all hplace1_len hplace1_take hf_eq hwrite_ok
         hs5_is_s3 hs5_v hs2_v hout1_drop_hl8 hs2_drop8 hsp_eq_pay hout3_drop_hl
       let f : StackBoundary.Frame := ⟨natBytes 4 nh.val, wire out18.val, 0⟩
       have hf_len : f.bytes.length = totU.val := by dsimp only [f]; rw [wire_length]; exact hlen18
@@ -863,10 +942,14 @@ theorem send_echo_with_route_spec
         have hbv16 : ∀ u : U16, BitVec.ofNat 16 u.val = u.bv := fun u =>
           BitVec.eq_of_toNat_eq (by simp [Nat.mod_eq_of_lt (u16_lt u)])
         simpa [wire, hd8, hbv16] using henc_i
-      refine ⟨{ s.host with icmp := icmp' }, hrun_eq, rfl, rfl, Or.inr (Or.inr ⟨nh, f, dg, wire pay.val, rfl,
-        hf_len.le.trans htot_le_mtu, rfl, ⟨henc4, by rw [htos4]⟩, ⟨hfo4, hmf4⟩, by rw [hihl4, hhl_eq],
-        htos4, by rw [htl4, htot_eq, wire_length],
-        by rw [httl4, hinv.cfgEq], hpr4, hsrc4, hdst4,
-        hx_enc, by simpa [wire_length] using hpay_rel, hopt_mem, howed_f, hinv'⟩)⟩
+      refine ⟨{ s.host with icmp := icmp' }, {
+        run := hrun_eq,
+        limit_last := rfl,
+        now_kept := rfl,
+        outcome := Or.inr (Or.inr ⟨nh, f, dg, wire pay.val, hhop_case,
+          hf_len.le.trans htot_le_mtu, rfl, ⟨henc4, by rw [htos4]⟩, ⟨hfo4, hmf4⟩, by rw [hihl4, hhl_eq],
+          htos4, by rw [htl4, htot_eq, wire_length],
+          by rw [httl4, hinv.cfgEq], hpr4, hsrc4, hdst4,
+          hx_enc, by simpa [wire_length] using hpay_rel, hopt_mem, howed_f, hinv'⟩) }⟩
 
 end IpLayerV4

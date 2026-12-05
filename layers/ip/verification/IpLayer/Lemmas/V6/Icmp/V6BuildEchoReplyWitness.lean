@@ -423,6 +423,25 @@ private theorem beNat_append_right (a b : Bytes) (off len : Nat) (h : a.length �
   unfold byteAt; rw [List.getElem?_append_right (by omega)]
   rw [show off + k - a.length = off - a.length + k by omega]
 
+/-- An IPv6 Echo Reply `out` from `from_` to `to_` carrying `pay`, whose packet is
+`pk` with the ICMPv6 message at `off`. -/
+structure EchoReplyBuilt (hop_limit : U8) (to_ from_ : U128)
+    (req : fictionet_proto_ip.icmp.Echo) (pay : Slice U8)
+    (out : Bytes) (pk : Ipv6Packet) (off : Nat) : Prop where
+  length_ge : 48 + pay.length ≤ out.length
+  version : v6Version out = 6
+  source : v6Src out = from_.val
+  destination : v6Dst out = to_.val
+  traffic_class : trafficClass6 out = 0
+  encodes : (∀ cfg6 : Ipv6Config, Ipv6Encodes cfg6 pk out)
+  pk_traffic_class : pk.header.trafficClass = 0
+  pk_flow_label : pk.header.flowLabel = 0
+  pk_hop_limit : pk.header.hopLimit.toNat = hop_limit.val
+  pk_source : pk.header.src = from_.bv
+  pk_destination : pk.header.dst = to_.bv
+  pk_tail : pk.tail = .upper nhIcmpv6 off
+  icmp_encodes : Icmp6Encodes from_.bv to_.bv (.echoReply 0 req.identifier.bv req.sequence.bv (wire pay.val)) pk.body
+
 /-- Pure wire-packet witness for an IPv6 Echo Reply with arbitrary payload `pay`
 fitting in a 32-bit IPv6 packet (`16 + pay.length < 2^32` and `8 + pay.length ≤ Usize.max`).
 Uses a standard 40-byte header when `8 + pay.length ≤ 65535`, and a 40-byte header +
@@ -431,16 +450,7 @@ theorem v6_build_echo_reply_witness (hop_limit : U8) (to_ from_ : U128)
     (req : fictionet_proto_ip.icmp.Echo) (pay : Slice U8)
     (hpay_u : 8 + pay.length ≤ Usize.max)
     (hpay_32 : 16 + pay.length < 2 ^ 32) :
-    ∃ (out : Bytes) (pk : Ipv6Packet) (off : Nat),
-      48 + pay.length ≤ out.length ∧
-      v6Version out = 6 ∧ v6Src out = from_.val ∧ v6Dst out = to_.val ∧
-      trafficClass6 out = 0 ∧
-      (∀ cfg6 : Ipv6Config, Ipv6Encodes cfg6 pk out) ∧
-      pk.header.trafficClass = 0 ∧ pk.header.flowLabel = 0 ∧
-      pk.header.hopLimit.toNat = hop_limit.val ∧
-      pk.header.src = from_.bv ∧ pk.header.dst = to_.bv ∧
-      pk.tail = .upper nhIcmpv6 off ∧
-      Icmp6Encodes from_.bv to_.bv (.echoReply 0 req.identifier.bv req.sequence.bv (wire pay.val)) pk.body := by
+    ∃ (out : Bytes) (pk : Ipv6Packet) (off : Nat), EchoReplyBuilt hop_limit to_ from_ req pay out pk off := by
   let s9 : Slice U8 := Slice.from (List.replicate 8 0#u8 ++ pay.val)
     (by simp only [List.length_append, List.length_replicate]; exact hpay_u)
   have hs9_len : s9.length = 8 + pay.length := by simp [s9, Slice.length]; omega
@@ -579,8 +589,20 @@ theorem v6_build_echo_reply_witness (hop_limit : U8) (to_ from_ : U128)
       have h0 : byteAt (wire out6.val) 0 < 256 := by unfold byteAt; cases (wire out6.val)[0]? with | none => simp | some x => simpa using x.toNat_lt
       have h1 : byteAt (wire out6.val) 1 < 256 := by unfold byteAt; cases (wire out6.val)[1]? with | none => simp | some x => simpa using x.toNat_lt
       omega
-    exact ⟨wire out6.val, pk, 40, by rw [wire_length]; show 48 + pay.length ≤ out6.length; omega,
-      hv6_f, hsrc_f, hdst_f, htc0, henc_all, h1, h2, h3, h4, h5, h7, by rw [hbody]; exact hx_enc⟩
+    exact ⟨wire out6.val, pk, 40,
+      { length_ge := by rw [wire_length]; show 48 + pay.length ≤ out6.length; omega
+        version := hv6_f
+        source := hsrc_f
+        destination := hdst_f
+        traffic_class := htc0
+        encodes := henc_all
+        pk_traffic_class := h1
+        pk_flow_label := h2
+        pk_hop_limit := h3
+        pk_source := h4
+        pk_destination := h5
+        pk_tail := h7
+        icmp_encodes := by rw [hbody]; exact hx_enc }⟩
   · -- Jumbogram Echo Reply (`65535 < 8 + pay.length`, `16 + pay.length < 2^32`):
     -- 40-byte fixed header (`payload_len = 0, next_header = 0`) + 8-byte HBH Jumbo Payload option + `body`:
     let L : Nat := 16 + pay.length
@@ -762,7 +784,19 @@ theorem v6_build_echo_reply_witness (hop_limit : U8) (to_ from_ : U128)
       · intro off ht; simp [pk] at ht
       · intro off ht; simp [pk] at ht
       · intro e he o m i hfr; simp [pk] at he; subst he; cases hfr
-    exact ⟨out, pk, 48, by rw [hout_len]; omega, hv6_o, hsrc_o, hdst_o, htc6_o, henc_all,
-      rfl, rfl, by simp [pk, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u8_lt hop_limit)], rfl, rfl, rfl, hx_enc⟩
+    exact ⟨out, pk, 48,
+      { length_ge := by rw [hout_len]; omega
+        version := hv6_o
+        source := hsrc_o
+        destination := hdst_o
+        traffic_class := htc6_o
+        encodes := henc_all
+        pk_traffic_class := rfl
+        pk_flow_label := rfl
+        pk_hop_limit := by simp [pk, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u8_lt hop_limit)]
+        pk_source := rfl
+        pk_destination := rfl
+        pk_tail := rfl
+        icmp_encodes := hx_enc }⟩
 
 end IpLayerV6

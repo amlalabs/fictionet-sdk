@@ -1,0 +1,278 @@
+import RfcFormIpHost
+
+/-! # Named views of `Whole.Step`: IPv4 reassembly events
+
+One view per clause of `Whole.Step` for `frag4`, `completeReasm4`,
+`completeReasmIcmp4`, `dropReasm4` and `expireReasm4`: `Step<Event>Facts`,
+with `step_<event>_facts` and `Step<Event>Facts.step`. Each view is a
+structure with one named field per conjunct of the spec's definition, in the
+spec's order and with the spec's text, and the two theorems between them;
+proofs read the facts by name. -/
+
+set_option autoImplicit false
+
+open Machines
+
+namespace FictionetSpec.Ip.Host.Whole
+
+open FictionetSpec.Ip (Ipv4Datagram Icmp4Action Icmp6Action Icmp4ErrorContext Ipv4Arrival
+  Ipv6Arrival Icmp4ErrorResponse Icmp6ReportFor Icmp6RejectionReport Icmp4AllowedAction
+  Icmp6AllowedAction Icmp4Cause Icmp6Cause Ipv4Encodes Ipv6Encodes Ipv6Error ipv4Meaning
+  icmp4Meaning Ipv4IdentificationUnique Ipv6IdentificationUnique Ipv6Split
+  Ipv6Fragmentation Ipv6Parts natBytes)
+
+/-- The facts of a `frag4` step (RFC 791 3.2, RFC 1122 3.3.2), by name. -/
+structure StepFrag4Facts (cfg : HostConfig) (ch : Choices) (q : State) (now : Nat)
+    (p : List UInt8) (link : StackBoundary.LinkCast) (q' : State) (r' : Reassembly) : Prop where
+  held_none : q.held = none
+  well_formed : WellFormed4 p
+  clean : Clean4 p ch.timestampOption
+  addressed : Addressed4 cfg p link
+  not_whole : ¬ Whole4 p
+  aligned :
+    let g := piece4 p
+    Aligned g
+  entry :
+    let k := Host.key4 p
+    let g := piece4 p
+    let z := zeroIf4 cfg p link g
+    (((∀ r, (k, r) ∉ q.reasm) ∧
+      r' = { first := now, fragments := [g], last := if g.more then none else some g.finish,
+             zero := z, abandoned := false }) ∨
+     (∃ r, (k, r) ∈ q.reasm ∧ now < r.first + timeout cfg k ∧
+      r' = { r with fragments := r.fragments ++ [g],
+                    last := if g.more then r.last else some g.finish,
+                    zero := match r.zero with | some z0 => some z0 | none => z }))
+  next_state :
+    let k := Host.key4 p
+    let rest := q.reasm.filter (fun e => decide (e.1 ≠ k))
+    (((¬ ∃ n z', Finished r' n z') ∧ q' = { q with reasm := rest ++ [(k, r')] }) ∨
+     ((∃ n z', Finished r' n z') ∧
+      q' = { q with reasm := rest ++ [(k, r')], held := some k }))
+
+/-- `Step` on `.frag4`, read by name. -/
+theorem step_frag4_facts {cfg : HostConfig} {ch : Choices} {q : State} {now : Nat}
+    {p : List UInt8} {link : StackBoundary.LinkCast} {q' : State}
+    (hview : Step cfg ch q (.frag4 now p link) q') :
+    ∃ (r' : Reassembly), StepFrag4Facts cfg ch q now p link q' r' := by
+  obtain ⟨x_held_none, x_well_formed, x_clean, x_addressed, x_not_whole, x_aligned, x_r', x_entry,
+      x_next_state⟩ := hview
+  exact ⟨x_r', x_held_none, x_well_formed, x_clean, x_addressed, x_not_whole, x_aligned, x_entry,
+      x_next_state⟩
+
+/-- `Step` on `.frag4`, from its named facts. -/
+theorem StepFrag4Facts.step {cfg : HostConfig} {ch : Choices} {q : State} {now : Nat}
+    {p : List UInt8} {link : StackBoundary.LinkCast} {q' : State} {r' : Reassembly}
+    (hview : StepFrag4Facts cfg ch q now p link q' r') :
+    Step cfg ch q (.frag4 now p link) q' := by
+  obtain ⟨x_held_none, x_well_formed, x_clean, x_addressed, x_not_whole, x_aligned, x_entry,
+      x_next_state⟩ := hview
+  exact ⟨x_held_none, x_well_formed, x_clean, x_addressed, x_not_whole, x_aligned, r', x_entry,
+      x_next_state⟩
+
+/-- The facts of a `completeReasm4` step (RFC 1122 3.3.2, RFC 3168 5.3), with its witnesses, by name. -/
+structure StepCompleteReasm4Facts (cfg : HostConfig) (ch : Choices) (q : State) (k : Key)
+    (full : List UInt8) (link : StackBoundary.LinkCast) (out : Upward) (q' : State) : Type where
+  r : Reassembly
+  n : Nat
+  z : Zero
+  body : List UInt8
+  code : Nat
+  mem : (k, r) ∈ q.reasm
+  key_v4 : (∃ s d pr i, k = .v4 s d pr i)
+  finished : Finished r n z
+  fits : z.header.length + n ≤ limit4 cfg
+  reassembles : Reassembles r.fragments n body
+  ecn : ReassemblyEcn r.fragments code
+  full_eq : full = reassembledEcn4 z.header n code ++ body
+  link_group : (link != .unicast) = z.linkGroup
+  recv : Recv4 cfg full link out ch.timestampOption
+  not_accepted_icmp : ¬ (FictionetSpec.Ip.v4Protocol full = 1 ∧ Accepted4 cfg full link ch.timestampOption)
+  state_eq : q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
+                           held := if q.held = some k then none else q.held }
+
+/-- `Step` on `.completeReasm4`, read by name. -/
+theorem step_complete_reasm4_facts {cfg : HostConfig} {ch : Choices} {q : State} {k : Key}
+    {full : List UInt8} {link : StackBoundary.LinkCast} {out : Upward} {q' : State}
+    (hview : Step cfg ch q (.completeReasm4 k full link out) q') :
+    Nonempty (StepCompleteReasm4Facts cfg ch q k full link out q') := by
+  obtain ⟨x_r, x_n, x_z, x_body, x_code, x_mem, x_key_v4, x_finished, x_fits, x_reassembles, x_ecn,
+      x_full_eq, x_link_group, x_recv, x_not_accepted_icmp, x_state_eq⟩ := hview
+  exact ⟨{
+    r := x_r
+    n := x_n
+    z := x_z
+    body := x_body
+    code := x_code
+    mem := x_mem
+    key_v4 := x_key_v4
+    finished := x_finished
+    fits := x_fits
+    reassembles := x_reassembles
+    ecn := x_ecn
+    full_eq := x_full_eq
+    link_group := x_link_group
+    recv := x_recv
+    not_accepted_icmp := x_not_accepted_icmp
+    state_eq := x_state_eq }⟩
+
+/-- `Step` on `.completeReasm4`, from its named facts. -/
+theorem StepCompleteReasm4Facts.step {cfg : HostConfig} {ch : Choices} {q : State} {k : Key}
+    {full : List UInt8} {link : StackBoundary.LinkCast} {out : Upward} {q' : State}
+    (hview : StepCompleteReasm4Facts cfg ch q k full link out q') :
+    Step cfg ch q (.completeReasm4 k full link out) q' := by
+  obtain ⟨x_r, x_n, x_z, x_body, x_code, x_mem, x_key_v4, x_finished, x_fits, x_reassembles, x_ecn,
+      x_full_eq, x_link_group, x_recv, x_not_accepted_icmp, x_state_eq⟩ := hview
+  exact ⟨x_r, x_n, x_z, x_body, x_code, x_mem, x_key_v4, x_finished, x_fits, x_reassembles, x_ecn,
+      x_full_eq, x_link_group, x_recv, x_not_accepted_icmp, x_state_eq⟩
+
+/-- The facts of a `completeReasmIcmp4` step (RFC 1122 3.3.2, 3.2.2), with its witnesses, by name. -/
+structure StepCompleteReasmIcmp4Facts (cfg : HostConfig) (ch : Choices) (q : State) (now : Nat)
+    (k : Key) (full : List UInt8) (link : StackBoundary.LinkCast) (out : Upward)
+    (act : Icmp4Action) (owe : List StackBoundary.Frame) (q' : State) : Type where
+  r : Reassembly
+  n : Nat
+  z : Zero
+  body : List UInt8
+  code : Nat
+  mem : (k, r) ∈ q.reasm
+  key_v4 : (∃ s d pr i, k = .v4 s d pr i)
+  finished : Finished r n z
+  fits : z.header.length + n ≤ limit4 cfg
+  reassembles : Reassembles r.fragments n body
+  ecn : ReassemblyEcn r.fragments code
+  full_eq : full = reassembledEcn4 z.header n code ++ body
+  link_group : (link != .unicast) = z.linkGroup
+  icmp_protocol : FictionetSpec.Ip.v4Protocol full = 1
+  accepted : Accepted4 cfg full link ch.timestampOption
+  recv_icmp : RecvIcmp4 cfg full link out ch.timestampOption
+  paths : HostPaths
+  owed' : List StackBoundary.Frame
+  answer : Answer4 cfg ch now q.paths full link act owe paths
+  rerouted : Rerouted cfg paths q.owed owed'
+  state_eq : q' = { q with paths := paths, owed := owed' ++ owe,
+                           pmtu4 := q.pmtu4.observeIcmp cfg full link,
+                           reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
+                           held := if q.held = some k then none else q.held }
+
+/-- `Step` on `.completeReasmIcmp4`, read by name. -/
+theorem step_complete_reasm_icmp4_facts {cfg : HostConfig} {ch : Choices} {q : State} {now : Nat}
+    {k : Key} {full : List UInt8} {link : StackBoundary.LinkCast} {out : Upward}
+    {act : Icmp4Action} {owe : List StackBoundary.Frame} {q' : State}
+    (hview : Step cfg ch q (.completeReasmIcmp4 now k full link out act owe) q') :
+    Nonempty (StepCompleteReasmIcmp4Facts cfg ch q now k full link out act owe q') := by
+  obtain ⟨x_r, x_n, x_z, x_body, x_code, x_mem, x_key_v4, x_finished, x_fits, x_reassembles, x_ecn,
+      x_full_eq, x_link_group, x_icmp_protocol, x_accepted, x_recv_icmp, x_paths, x_owed',
+      x_answer, x_rerouted, x_state_eq⟩ := hview
+  exact ⟨{
+    r := x_r
+    n := x_n
+    z := x_z
+    body := x_body
+    code := x_code
+    mem := x_mem
+    key_v4 := x_key_v4
+    finished := x_finished
+    fits := x_fits
+    reassembles := x_reassembles
+    ecn := x_ecn
+    full_eq := x_full_eq
+    link_group := x_link_group
+    icmp_protocol := x_icmp_protocol
+    accepted := x_accepted
+    recv_icmp := x_recv_icmp
+    paths := x_paths
+    owed' := x_owed'
+    answer := x_answer
+    rerouted := x_rerouted
+    state_eq := x_state_eq }⟩
+
+/-- `Step` on `.completeReasmIcmp4`, from its named facts. -/
+theorem StepCompleteReasmIcmp4Facts.step {cfg : HostConfig} {ch : Choices} {q : State} {now : Nat}
+    {k : Key} {full : List UInt8} {link : StackBoundary.LinkCast} {out : Upward}
+    {act : Icmp4Action} {owe : List StackBoundary.Frame} {q' : State}
+    (hview : StepCompleteReasmIcmp4Facts cfg ch q now k full link out act owe q') :
+    Step cfg ch q (.completeReasmIcmp4 now k full link out act owe) q' := by
+  obtain ⟨x_r, x_n, x_z, x_body, x_code, x_mem, x_key_v4, x_finished, x_fits, x_reassembles, x_ecn,
+      x_full_eq, x_link_group, x_icmp_protocol, x_accepted, x_recv_icmp, x_paths, x_owed',
+      x_answer, x_rerouted, x_state_eq⟩ := hview
+  exact ⟨x_r, x_n, x_z, x_body, x_code, x_mem, x_key_v4, x_finished, x_fits, x_reassembles, x_ecn,
+      x_full_eq, x_link_group, x_icmp_protocol, x_accepted, x_recv_icmp, x_paths, x_owed',
+      x_answer, x_rerouted, x_state_eq⟩
+
+/-- The facts of a `dropReasm4` step (RFC 1122 3.3.2, RFC 3168 5.3), by name. -/
+structure StepDropReasm4Facts (cfg : HostConfig) (q : State) (k : Key) (q' : State)
+    (r : Reassembly) : Prop where
+  mem : (k, r) ∈ q.reasm
+  key_v4 : (∃ s d pr i, k = .v4 s d pr i)
+  reason : ((∃ n z, Finished r n z ∧
+               (limit4 cfg < z.header.length + n ∨
+                (q.ring ≤ q.owed.length ∧ z.header.length + n ≤ limit4 cfg ∧
+                 ∃ body code, Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
+                   FictionetSpec.Ip.v4Protocol (reassembledEcn4 z.header n code ++ body) = 1))) ∨
+            (¬ ∃ code, ReassemblyEcn r.fragments code) ∨
+            (∃ g ∈ r.fragments, ∃ n, r.last = some n ∧ n < g.finish) ∨
+            (∃ f ∈ r.fragments, f.more = false ∧ ∃ g ∈ r.fragments, f.finish < g.finish))
+  state_eq : q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
+                           held := if q.held = some k then none else q.held }
+
+/-- `Step` on `.dropReasm4`, read by name. -/
+theorem step_drop_reasm4_facts {cfg : HostConfig} {ch : Choices} {q : State} {k : Key} {q' : State}
+    (hview : Step cfg ch q (.dropReasm4 k) q') :
+    ∃ (r : Reassembly), StepDropReasm4Facts cfg q k q' r := by
+  obtain ⟨x_r, x_mem, x_key_v4, x_reason, x_state_eq⟩ := hview
+  exact ⟨x_r, x_mem, x_key_v4, x_reason, x_state_eq⟩
+
+/-- `Step` on `.dropReasm4`, from its named facts. -/
+theorem StepDropReasm4Facts.step {cfg : HostConfig} {ch : Choices} {q : State} {k : Key}
+    {q' : State} {r : Reassembly}
+    (hview : StepDropReasm4Facts cfg q k q' r) :
+    Step cfg ch q (.dropReasm4 k) q' := by
+  obtain ⟨x_mem, x_key_v4, x_reason, x_state_eq⟩ := hview
+  exact ⟨r, x_mem, x_key_v4, x_reason, x_state_eq⟩
+
+/-- The facts of an `expireReasm4` step (RFC 1122 3.3.2, RFC 792), by name. -/
+structure StepExpireReasm4Facts (cfg : HostConfig) (q : State) (now : Nat) (k : Key)
+    (owe : List StackBoundary.Frame) (q' : State) (r : Reassembly) : Prop where
+  mem : (k, r) ∈ q.reasm
+  key_v4 : (∃ s d p i, k = .v4 s d p i)
+  timed_out : r.first + timeout cfg k ≤ now
+  unfinished : (¬ ∃ n z, Finished r n z)
+  reply : ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ q.ring ≤ q.owed.length ∨
+              ∃ z, r.zero = some z ∧
+                (FictionetSpec.Ip.Icmp4ErrorSuppressed false
+                  (fun a => cfg.broadcast4 (natBytes 4 a.toNat) = true)
+                  ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
+                    broadcastTo4 cfg (destination4 z.header)⟩ ∨
+                 (hostAddresses cfg).directedBroadcast (addr4 (destination4 z.header)) ∨
+                 (∀ out x, Icmp4ErrorResponse (errorContext4 cfg cfg.upper4)
+                    ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
+                      broadcastTo4 cfg (destination4 z.header)⟩
+                    .reassemblyTimeout out x →
+                    ¬ ∃ hop, FirstHop cfg q.paths (key4Datagram out) hop)))) ∨
+           (owe ≠ [] ∧ ∃ z out x, r.zero = some z ∧ r.abandoned = false ∧
+              Carries4Reply (min cfg.mtu4 (q.paths.sendLimit cfg (key4Datagram out))) out owe ∧
+              Icmp4ErrorResponse (errorContext4 cfg cfg.upper4)
+                ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
+                  broadcastTo4 cfg (destination4 z.header)⟩
+                .reassemblyTimeout out x))
+  state_eq : q' = { q with owed := q.owed ++ owe, reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)),
+                           held := if q.held = some k then none else q.held }
+
+/-- `Step` on `.expireReasm4`, read by name. -/
+theorem step_expire_reasm4_facts {cfg : HostConfig} {ch : Choices} {q : State} {now : Nat}
+    {k : Key} {owe : List StackBoundary.Frame} {q' : State}
+    (hview : Step cfg ch q (.expireReasm4 now k owe) q') :
+    ∃ (r : Reassembly), StepExpireReasm4Facts cfg q now k owe q' r := by
+  obtain ⟨x_r, x_mem, x_key_v4, x_timed_out, x_unfinished, x_reply, x_state_eq⟩ := hview
+  exact ⟨x_r, x_mem, x_key_v4, x_timed_out, x_unfinished, x_reply, x_state_eq⟩
+
+/-- `Step` on `.expireReasm4`, from its named facts. -/
+theorem StepExpireReasm4Facts.step {cfg : HostConfig} {ch : Choices} {q : State} {now : Nat}
+    {k : Key} {owe : List StackBoundary.Frame} {q' : State} {r : Reassembly}
+    (hview : StepExpireReasm4Facts cfg q now k owe q' r) :
+    Step cfg ch q (.expireReasm4 now k owe) q' := by
+  obtain ⟨x_mem, x_key_v4, x_timed_out, x_unfinished, x_reply, x_state_eq⟩ := hview
+  exact ⟨r, x_mem, x_key_v4, x_timed_out, x_unfinished, x_reply, x_state_eq⟩
+
+end FictionetSpec.Ip.Host.Whole

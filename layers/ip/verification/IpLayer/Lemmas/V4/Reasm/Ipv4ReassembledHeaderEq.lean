@@ -22,6 +22,22 @@ private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Re
 
 /-! ## Direct RFC reassembly delivery (`reasm_hold_unit`, `reasm4_delivers_rfc`) -/
 
+/-- What `reasm.Reassembly.hold` does to slot `idx` holding the reassembled `unit`: the
+reassembly `r'` after it, with slots `ss'`, keeps the slot's key, cast, and unit. -/
+structure HoldUnitPost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize) (unit : Slice U8)
+    (ss : Slice reasm.Slot) (hvl : idx.val < ss.val.length)
+    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (ss' : Slice reasm.Slot)
+    (hvl' : idx.val < ss'.val.length) : Prop where
+  run : reasm.Reassembly.hold mem r idx = ok r'
+  count : r'.count = r.count
+  holding : r'.holding = idx
+  slots_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss'
+  key : (ss'.val[idx.val]'hvl').key = (ss.val[idx.val]'hvl).key
+  cast : (ss'.val[idx.val]'hvl').cast = (ss.val[idx.val]'hvl).cast
+  unit_kept : reasm.Reassembly.unit mem r' idx = ok unit
+
 /-- Holding slot `idx` when no slot is currently held (`r.holding = r.count`) marks
 slot `idx` as `.Held` without altering its key, cast, header/total lengths, or data bytes,
 so `reasm.Reassembly.unit` returns the exact same slice. -/
@@ -37,14 +53,7 @@ theorem reasm_hold_unit
     (hcnt_le : r.count.val ≤ ss.length)
     (hvl : idx.val < ss.val.length)
     (hunit : reasm.Reassembly.unit mem r idx = ok unit) :
-    ∃ r' ss', ∃ (hvl' : idx.val < ss'.val.length),
-      reasm.Reassembly.hold mem r idx = ok r' ∧
-      r'.count = r.count ∧
-      r'.holding = idx ∧
-      mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss' ∧
-      (ss'.val[idx.val]'hvl').key = (ss.val[idx.val]'hvl).key ∧
-      (ss'.val[idx.val]'hvl').cast = (ss.val[idx.val]'hvl).cast ∧
-      reasm.Reassembly.unit mem r' idx = ok unit := by
+    ∃ r' ss', ∃ (hvl' : idx.val < ss'.val.length), HoldUnitPost mem r idx unit ss hvl r' ss' hvl' := by
   have hnotlt : ¬ (r.holding < r.count) := by
     rw [hhold]; intro h; have : r.count.val < r.count.val := h; omega
   obtain ⟨sm, backS, hrefS, hmutS, hbackS⟩ := hSl r.slots
@@ -80,8 +89,14 @@ theorem reasm_hold_unit
     rw [← hunit]
     unfold reasm.Reassembly.unit reasm.Reassembly.base
     simp only [ht_ref, hss, bind_ok, hidx_new, hidx_old]
-  refine ⟨{ r with slots := t, holding := idx, earliest := e }, ss', hvl',
-    hhold_ok, rfl, rfl, ht_ref, ?_, ?_, hunit'⟩
+  refine ⟨{ r with slots := t, holding := idx, earliest := e }, ss', hvl', {
+    run := hhold_ok,
+    count := rfl,
+    holding := rfl,
+    slots_ref := ht_ref,
+    key := ?_,
+    cast := ?_,
+    unit_kept := hunit' }⟩
   · rw [hss'_at, hsl0]
   · rw [hss'_at, hsl0]
 

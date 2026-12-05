@@ -188,14 +188,16 @@ theorem select_source6_rfc (s : Slice Cidr6) (len : Usize) (dst : U128) :
 
 private def toCand4 (c : Cidr4) : Ip4Candidate := ⟨c.address.bv, c.«prefix».val⟩
 
-private def Sel4Inv (cs : List Ip4Candidate) (dst : BitVec 32)
-    (fv : Bool) (fa : U32) (m : Bool) (bp : U8) (ba : U32) : Prop :=
-  (∀ c ∈ cs, validUnicast4 c.address → c.address ≠ dst) ∧
-  (fv = false → ∀ c ∈ cs, ¬ validUnicast4 c.address) ∧
-  (fv = true → ∃ c ∈ cs, validUnicast4 c.address ∧ c.address = fa.bv) ∧
-  (m = false → ∀ c ∈ cs, ¬ ip4PrefixMatches dst c) ∧
-  (m = true → ∃ c ∈ cs, ip4PrefixMatches dst c ∧ c.address = ba.bv ∧
-    c.prefixLen = bp.val ∧ ∀ c' ∈ cs, ip4PrefixMatches dst c' → c'.prefixLen ≤ bp.val)
+/-- The loop of `select_source4` after the candidates `cs`: none valid is the destination, `fa` is the first
+valid one (`fv`), and `ba` the longest-prefix match with prefix `bp` (`m`). -/
+private structure Sel4Inv (cs : List Ip4Candidate) (dst : BitVec 32)
+    (fv : Bool) (fa : U32) (m : Bool) (bp : U8) (ba : U32) : Prop where
+  not_dst : ∀ c ∈ cs, validUnicast4 c.address → c.address ≠ dst
+  none_valid : fv = false → ∀ c ∈ cs, ¬ validUnicast4 c.address
+  first_valid : fv = true → ∃ c ∈ cs, validUnicast4 c.address ∧ c.address = fa.bv
+  none_match : m = false → ∀ c ∈ cs, ¬ ip4PrefixMatches dst c
+  best_match : m = true → ∃ c ∈ cs, ip4PrefixMatches dst c ∧ c.address = ba.bv ∧
+    c.prefixLen = bp.val ∧ ∀ c' ∈ cs, ip4PrefixMatches dst c' → c'.prefixLen ≤ bp.val
 
 private theorem select_source4_loop_spec (s : Slice Cidr4) (dst : U32)
     (lim : Usize) (hlim : lim.val ≤ s.length) :
@@ -214,7 +216,11 @@ private theorem select_source4_loop_spec (s : Slice Cidr4) (dst : U32)
     have hkeq : k.val = lim.val := by omega
     simp only [hge, ↓reduceIte]
     rw [← hkeq]
-    obtain ⟨hnoeq, hfv0, hfv1, hm0, hm1⟩ := hinv
+    have hnoeq := hinv.not_dst
+    have hfv0 := hinv.none_valid
+    have hfv1 := hinv.first_valid
+    have hm0 := hinv.none_match
+    have hm1 := hinv.best_match
     cases m with
     | true =>
       simp only [↓reduceIte, WP.spec_ok, SourceSelect4]
@@ -281,14 +287,14 @@ private theorem select_source4_loop_spec (s : Slice Cidr4) (dst : U32)
               exact ⟨fun h => Bool.noConfusion h, fun _ => ⟨toCand4 cand, by simp, huni, rfl⟩⟩
             | true =>
               dsimp only [fv1, fa1]
-              obtain ⟨c0, hc0, hcv0, hca0⟩ := hinv.2.2.1 rfl
+              obtain ⟨c0, hc0, hcv0, hca0⟩ := hinv.first_valid rfl
               exact ⟨fun h => Bool.noConfusion h, fun _ => ⟨c0, List.mem_append_left _ hc0, hcv0, hca0⟩⟩
           have hnoeq1 : ∀ c ∈ (s.val.take (k.val + 1)).map toCand4, validUnicast4 c.address → c.address ≠ dst.bv := by
             rw [htake_succ]
             intro c hc hcv
             simp only [List.mem_append, List.mem_singleton] at hc
             rcases hc with hprev | rfl
-            · exact hinv.1 c hprev hcv
+            · exact hinv.not_dst c hprev hcv
             · exact hne_bv
           have hm_step :
               (if cand.prefix <= 32#u8 then do
@@ -328,14 +334,14 @@ private theorem select_source4_loop_spec (s : Slice Cidr4) (dst : U32)
                   simp only [List.mem_append, List.mem_singleton] at hc'
                   rcases hc' with hprev | rfl
                   · cases m with
-                    | false => exact absurd hcm' (hinv.2.2.2.1 rfl c' hprev)
+                    | false => exact absurd hcm' (hinv.none_match rfl c' hprev)
                     | true =>
                       have hgt : bp.val < cand.«prefix».val := by
                         simp only [Bool.or_eq_true, decide_eq_true_eq] at hbetter
                         rcases hbetter with hnf | hgt'
                         · exact absurd trivial hnf
                         · scalar_tac
-                      obtain ⟨_, _, _, _, _, hmax⟩ := hinv.2.2.2.2 rfl
+                      obtain ⟨_, _, _, _, _, hmax⟩ := hinv.best_match rfl
                       have := hmax c' hprev hcm'
                       omega
                   · exact le_refl _
@@ -349,7 +355,7 @@ private theorem select_source4_loop_spec (s : Slice Cidr4) (dst : U32)
                     simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hbetter
                     scalar_tac
                   refine ⟨fun hf => Bool.noConfusion (hmt.symm.trans hf), fun _ => ?_⟩
-                  obtain ⟨c0, hc0, hm0, hca0, hcp0, hmax0⟩ := hinv.2.2.2.2 hmt
+                  obtain ⟨c0, hc0, hm0, hca0, hcp0, hmax0⟩ := hinv.best_match hmt
                   refine ⟨c0, List.mem_append_left _ hc0, hm0, hca0, hcp0, ?_⟩
                   intro c' hc' hm'
                   simp only [List.mem_append, List.mem_singleton] at hc'
@@ -362,9 +368,9 @@ private theorem select_source4_loop_spec (s : Slice Cidr4) (dst : U32)
                 refine ⟨fun hf c' hc' => ?_, fun ht => ?_⟩
                 · simp only [List.mem_append, List.mem_singleton] at hc'
                   rcases hc' with hprev | rfl
-                  · exact hinv.2.2.2.1 hf c' hprev
+                  · exact hinv.none_match hf c' hprev
                   · exact hncm
-                · obtain ⟨c0, hc0, hm0, hca0, hcp0, hmax0⟩ := hinv.2.2.2.2 ht
+                · obtain ⟨c0, hc0, hm0, hca0, hcp0, hmax0⟩ := hinv.best_match ht
                   refine ⟨c0, List.mem_append_left _ hc0, hm0, hca0, hcp0, ?_⟩
                   intro c' hc' hm'
                   simp only [List.mem_append, List.mem_singleton] at hc'
@@ -377,9 +383,9 @@ private theorem select_source4_loop_spec (s : Slice Cidr4) (dst : U32)
               refine ⟨fun hf c' hc' => ?_, fun ht => ?_⟩
               · simp only [List.mem_append, List.mem_singleton] at hc'
                 rcases hc' with hprev | rfl
-                · exact hinv.2.2.2.1 hf c' hprev
+                · exact hinv.none_match hf c' hprev
                 · exact hncm
-              · obtain ⟨c0, hc0, hm0, hca0, hcp0, hmax0⟩ := hinv.2.2.2.2 ht
+              · obtain ⟨c0, hc0, hm0, hca0, hcp0, hmax0⟩ := hinv.best_match ht
                 refine ⟨c0, List.mem_append_left _ hc0, hm0, hca0, hcp0, ?_⟩
                 intro c' hc' hm'
                 simp only [List.mem_append, List.mem_singleton] at hc'
@@ -390,34 +396,36 @@ private theorem select_source4_loop_spec (s : Slice Cidr4) (dst : U32)
           step as ⟨k1, hk1⟩
           have hinv1 : Sel4Inv ((s.val.take k1.val).map toCand4) dst.bv fv1 fa1 m1 bp1 ba1 := by
             rw [hk1]
-            exact ⟨hnoeq1, hfv1_inv.1, hfv1_inv.2, hst1, hst2⟩
+            exact {
+              not_dst := hnoeq1, none_valid := hfv1_inv.1, first_valid := hfv1_inv.2, none_match := hst1,
+              best_match := hst2 }
           exact ih k1 fv1 fa1 m1 bp1 ba1 (by omega) (by omega) hinv1
       · have hnuni : ¬ validUnicast4 cand.address.bv := fun h => hbut (hbu.mpr h)
         simp only [hbut, Bool.false_eq_true, ↓reduceIte]
         step as ⟨k1, hk1⟩
         have hinv1 : Sel4Inv ((s.val.take k1.val).map toCand4) dst.bv fv fa m bp ba := by
           rw [hk1, htake_succ]
-          refine ⟨?_, ?_, ?_, ?_, ?_⟩
+          refine { not_dst := ?_, none_valid := ?_, first_valid := ?_, none_match := ?_, best_match := ?_ }
           · intro c hc hcv
             simp only [List.mem_append, List.mem_singleton] at hc
             rcases hc with hprev | rfl
-            · exact hinv.1 c hprev hcv
+            · exact hinv.not_dst c hprev hcv
             · exact absurd hcv hnuni
           · intro hf c hc
             simp only [List.mem_append, List.mem_singleton] at hc
             rcases hc with hprev | rfl
-            · exact hinv.2.1 hf c hprev
+            · exact hinv.none_valid hf c hprev
             · exact hnuni
           · intro ht
-            obtain ⟨c0, hc0, hcv0, hca0⟩ := hinv.2.2.1 ht
+            obtain ⟨c0, hc0, hcv0, hca0⟩ := hinv.first_valid ht
             exact ⟨c0, List.mem_append_left _ hc0, hcv0, hca0⟩
           · intro hf c hc
             simp only [List.mem_append, List.mem_singleton] at hc
             rcases hc with hprev | rfl
-            · exact hinv.2.2.2.1 hf c hprev
+            · exact hinv.none_match hf c hprev
             · exact fun h => hnuni h.1
           · intro ht
-            obtain ⟨c0, hc0, hm0, hca0, hcp0, hmax0⟩ := hinv.2.2.2.2 ht
+            obtain ⟨c0, hc0, hm0, hca0, hcp0, hmax0⟩ := hinv.best_match ht
             refine ⟨c0, List.mem_append_left _ hc0, hm0, hca0, hcp0, ?_⟩
             intro c' hc' hm'
             simp only [List.mem_append, List.mem_singleton] at hc'
@@ -428,7 +436,11 @@ private theorem select_source4_loop_spec (s : Slice Cidr4) (dst : U32)
     · have hkeq : k.val = lim.val := by scalar_tac
       simp only [hlt, ↓reduceIte]
       rw [← hkeq]
-      obtain ⟨hnoeq, hfv0, hfv1, hm0, hm1⟩ := hinv
+      have hnoeq := hinv.not_dst
+      have hfv0 := hinv.none_valid
+      have hfv1 := hinv.first_valid
+      have hm0 := hinv.none_match
+      have hm1 := hinv.best_match
       cases m with
       | true =>
         simp only [↓reduceIte, WP.spec_ok, SourceSelect4]
@@ -476,8 +488,9 @@ theorem select_source4_rfc (s : Slice Cidr4) (len : Usize) (dst : U32) :
     have hlim_step : (if len < Slice.len s then ok len else ok (Slice.len s)) ⦃ r => r = lim ⦄ := by
       dsimp only [lim]; split_ifs <;> simp [WP.spec_ok]
     step with hlim_step as ⟨lim', hlim'⟩
-    have hinit : Sel4Inv ((s.val.take (0#usize).val).map toCand4) dst.bv false 0#u32 false 0#u8 0#u32 := by
-      simp [Sel4Inv]
+    have hinit : Sel4Inv ((s.val.take (0#usize).val).map toCand4) dst.bv false 0#u32 false 0#u8 0#u32 :=
+      { not_dst := by simp, none_valid := by simp, first_valid := by simp, none_match := by simp,
+        best_match := by simp }
     have hlim'_le : lim'.val ≤ s.length := by rw [hlim']; exact hlim_le
     have hlim'_eq : lim' = lim := hlim'
     rw [← htake_eq, ← hlim'_eq]

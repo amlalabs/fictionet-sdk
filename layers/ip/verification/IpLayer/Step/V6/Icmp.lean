@@ -19,6 +19,23 @@ open scoped Classical
 
 /-! ## `v6.refused` (100% unconditional transport refusal) -/
 
+/-- What `v6.refused` gives when the stack hands back an IPv6 datagram no
+upper layer took: the host `h'`, the error owed, if any, and the state `q'`. -/
+structure V6RefusedPost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused)
+    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (owe : Option StackBoundary.Frame) (q' : Whole.State) : Prop where
+  refused_ok : v6.refused mem s.host now cast p why = ok h'
+  /-- The hand-back step. The match does not generalize over `refused_ok`. -/
+  step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
+        (.handBack6 now.val (wire p.val) (IpLayerV4.castOf cast)
+          (match (generalizing := false) why with | .Protocol => .noTransport | .Port => .noPort) owe) q'
+  inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } q'
+  core : HostSameCore s.host h'
+  sent4 : q'.sent4 = q.sent4
+
 theorem v6_refused_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
@@ -28,14 +45,7 @@ theorem v6_refused_spec
     (hnow_eq : now.val = s.host.now.val)
     (hacc0 : ∃ pr0 pos0, Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) pr0 pos0)
     (hlim32 : limit6 (wire p.val) ≤ U32.max) :
-    ∃ h' owe q',
-      v6.refused mem s.host now cast p why = ok h' ∧
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
-        (.handBack6 now.val (wire p.val) (IpLayerV4.castOf cast)
-          (match why with | .Protocol => .noTransport | .Port => .noPort) owe) q' ∧
-      IpInv mem c e4 e6 g4 g6 { s with host := h' } q' ∧
-      HostSameCore s.host h' ∧
-      q'.sent4 = q.sent4 := by
+    ∃ h' owe q', V6RefusedPost mem c e4 e6 g4 g6 s q now cast p why h' owe q' := by
   obtain ⟨pr0, pos0, hacc0⟩ := hacc0
   have hmono_ms : s.host.limit.last.val ≤ now.val := by rw [hnow_eq]; exact hinv.limitNow.1
   have hmono : s.host.limit.last.val / 100 ≤ now.val / 100 := Nat.div_le_div_right hmono_ms
@@ -44,17 +54,13 @@ theorem v6_refused_spec
   let hb : HandBack := match why with | .Protocol => .noTransport | .Port => .noPort
   have hpast_le : ∀ t ∈ q.errors6.map (· / 100), t ≤ now.val / 100 := by
     intro t ht; simp only [List.mem_map] at ht; obtain ⟨x, hx, rfl⟩ := ht
-    exact le_trans (hinv.limit.2.1 x hx) hmono
-  have hrl_past : Icmp6RateLimited 9 1 (q.errors6.map (· / 100)) := hinv.limit.2.2.1
+    exact le_trans (hinv.limit.past_le_last x hx) hmono
+  have hrl_past : Icmp6RateLimited 9 1 (q.errors6.map (· / 100)) := hinv.limit.rate_limited
   have hnone_ok : ∀ (h' : _) (hrf : v6.refused mem s.host now cast p why = ok h')
       (hcore' : HostSameCore s.host h') (hlast : h'.limit.last.val ≤ max s.host.limit.last.val now.val)
       (howes' : Owes mem h'.icmp q.owed) (hcnt' : h'.icmp.count = s.host.icmp.count) (hsz' : h'.icmp.size = s.host.icmp.size)
       (hlim' : LimitInv h'.limit q.errors6),
-      ∃ h'_ owe q', v6.refused mem s.host now cast p why = ok h'_ ∧
-        Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
-          (.handBack6 now.val (wire p.val) (IpLayerV4.castOf cast) hb owe) q' ∧
-        IpInv mem c e4 e6 g4 g6 { s with host := h'_ } q' ∧
-        HostSameCore s.host h'_ ∧ q'.sent4 = q.sent4 := by
+      ∃ h'_ owe q', V6RefusedPost mem c e4 e6 g4 g6 s q now cast p why h'_ owe q' := by
     intro h' hrf hcore' hlast howes' hcnt' hsz' hlim'
     have hhb : HandBack6 (hostOf c e4 e6 g4 g6) ipChoices now.val q.errors6 (wire p.val)
         (IpLayerV4.castOf cast != .unicast) hb none := by
@@ -75,7 +81,12 @@ theorem v6_refused_spec
       rw [hcore'.now_eq]; omega
     have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl howes' hcnt' hsz'
       (by rw [hostSameCore_redirOf hcore']; exact hinv.owedOk) hlim' hlimNow'
-    exact ⟨h', none, q, hrf, hstep, hinv', hcore', rfl⟩
+    exact ⟨h', none, q,
+      { refused_ok := hrf
+        step := hstep
+        inv := hinv'
+        core := hcore'
+        sent4 := rfl }⟩
   obtain ⟨dec, hdec_ok, hdec_spec⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode p)
   cases dec with
   | Err _ =>
@@ -143,7 +154,7 @@ theorem v6_refused_spec
             rw [hw] at hmean; simp only [Option.some.injEq] at hmean
             have ht : m.tail = t := by rw [← hmean]
             rw [← ht, hmtail, htl]
-        have hwf_eq := (walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) hcond.1 hfitp hno_mj).1 pr.val at_.val hcw_ok
+        have hwf_eq := (walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) hcond.1 hfitp hno_mj).upper pr.val at_.val hcw_ok
         have hacc : Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) pr.val at_.val := ⟨hacc0.1, hacc0.2.1, hwf_eq⟩
         obtain ⟨hdst_nl, hdst_nsc0, hdest_node⟩ := addressed6_dst_props c e4 e6 g4 g6 hinv.cfgOk (wire p.val) hcond.1 hacc0.2.1
         obtain ⟨inv, hinv_ok, hinv_v, hinv_l⟩ :=
@@ -158,9 +169,12 @@ theorem v6_refused_spec
         have hinv_w : wire inv.val = (wire p.val).take (v6ErrorInspectLength (wire p.val)) := by
           rw [hinv_v, hinsp_eq]; unfold List.slice; rw [List.drop_zero, Nat.sub_zero, wire_take]
         have hinv_40 : 40 ≤ inv.length := by rw [hinv_l, hend_eq']; omega
-        obtain ⟨hinv_v6, hinv_src, hinv_dst, _, _⟩ :=
+        have hfix :=
           v6_fixed_header_prefix (wire p.val) (v6ErrorInspectLength (wire p.val)) (by rw [hinsp_eq, hend_eq']; omega)
             (by rw [hinsp_eq]; simpa [wire_length] using hend_le)
+        have hinv_v6 := hfix.version
+        have hinv_src := hfix.source
+        have hinv_dst := hfix.destination
         rw [← hinv_w] at hinv_v6 hinv_src hinv_dst
         let err_msg : fictionet_proto_ip.icmp.Message :=
           Refused.casesOn why (.V6ParameterProblem 1#u8 (UScalar.cast .U32 h.field)) (.V6DestinationUnreachable 4#u8)
@@ -259,7 +273,12 @@ theorem v6_refused_spec
                 (fun h => by cases h), (fun _ => ⟨h.field.val, rfl⟩),
                 ⟨by decide, by decide, hpast_le, hrl_past, by simpa [ipChoices, RfcFormIpReading.ipHostChoices, List.map_append] using hrl', hresp⟩,
                 rfl, by rw [hftos, hftc]⟩
-            exact ⟨h', some f, q', href_eq, ⟨Or.inl hhb, rfl⟩, hinv', hcore', rfl⟩
+            exact ⟨h', some f, q',
+              { refused_ok := href_eq
+                step := ⟨Or.inl hhb, rfl⟩
+                inv := hinv'
+                core := hcore'
+                sent4 := rfl }⟩
           | Port =>
             dsimp only [err_msg] at hx_eq
             have hmean_host := ipv6Meaning_hostOf c e4 e6 g4 g6 (wire p.val)
@@ -279,6 +298,11 @@ theorem v6_refused_spec
                 (fun _ => rfl), (fun h => by cases h),
                 ⟨by decide, by decide, hpast_le, hrl_past, by simpa [ipChoices, RfcFormIpReading.ipHostChoices, List.map_append] using hrl', hresp⟩,
                 rfl, by rw [hftos, hftc]⟩
-            exact ⟨h', some f, q', href_eq, ⟨Or.inl hhb, rfl⟩, hinv', hcore', rfl⟩
+            exact ⟨h', some f, q',
+              { refused_ok := href_eq
+                step := ⟨Or.inl hhb, rfl⟩
+                inv := hinv'
+                core := hcore'
+                sent4 := rfl }⟩
 
 end IpLayerV6

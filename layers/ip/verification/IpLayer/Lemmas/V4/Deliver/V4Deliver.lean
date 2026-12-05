@@ -2,6 +2,7 @@ import IpLayer.Lemmas.FrontFitting
 import IpLayer.Lemmas.V4.Base.Quoted
 import IpLayer.Lemmas.V4.Deliver.HandleRedirect
 import IpLayer.Lemmas.V4.Echo.V4Echo
+import IpLayer.Lemmas.V4.Deliver.V4DeliverPost
 
 /-! # IP layer proofs: V4 Deliver
 
@@ -135,37 +136,7 @@ theorem v4_deliver_spec
     (hours : cast = .Ours ↔ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) ∧ IsLocal4 e4 h.destination ∧ link ≠ .Broadcast)
     (hbc : cast = .Broadcast ↔ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) ∧ IsBcast4 e4 h.destination ∧ ¬ IsLocal4 e4 h.destination)
     (hmc : cast = .Multicast ↔ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) ∧ h.destination.val / 2 ^ 28 = 14 ∧ IsGroup4 g4 h.destination ∧ ¬ IsLocal4 e4 h.destination ∧ ¬ IsBcast4 e4 h.destination) :
-    ∃ a h', v4.deliver mem s.host now h { cast := cast, link := link } p = ok (a, h') ∧
-      (match a with | .Refused _ | .Held => False | _ => True) ∧
-      ∃ (ds : List StackBoundary.Frame) (q0 : Whole.State),
-      Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
-        (ds.map (Whole.Ev.outTooBig t)) q0 ∧
-      q0 = { q with owed := q0.owed } ∧
-      (ds ≠ [] → h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val) ∧
-      (∃ h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb,
-        IpInv mem c e4 e6 g4 g6 { s with host := h1 } q0 ∧ h1.limit.last = s.host.limit.last ∧
-        (ds = [] → h1 = s.host) ∧ (ds ≠ [] → h1.now.val = max (min now.val (U64.max - 1)) s.host.now.val)) ∧
-      ((∃ e q',
-          Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 e q' ∧
-          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [.input (.ipv4 (wire p.val) (castOf link))] ∧
-          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e = [] ∧
-          (match a with
-           | .Done => (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = []
-           | .Up u => ∃ u', (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [u'] ∧ ReadUp4 u u' ∧
-               (∀ pr d, u = .Upward (.Transport pr d) → 0 < d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 4)
-           | _ => False) ∧
-          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
-          (((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = none ∧ h'.now = s.host.now) ∨
-           ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some t ∧
-             h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val)) ∧
-          IpInv mem c e4 e6 g4 g6 { s with host := h' } q' ∧
-          h'.limit.last = s.host.limit.last ∧
-          q'.sent4 = q.sent4 ∧
-          q'.errors6 = q.errors6) ∨
-       (a = .Done ∧ h'.limit.last = s.host.limit.last ∧ v4Protocol (wire p.val) = 1 ∧
-         q.owed.dropWhile (IpLayerFrontFitting.outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths) ≠ [] ∧
-         IpInv mem c e4 e6 g4 g6 { s with host := h' } q0 ∧
-         (ds = [] → h' = s.host))) := by
+    ∃ a h', V4DeliverPost mem c e4 e6 g4 g6 s q now t link p h cast a h' := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   have hacc : Accepted4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) := ⟨hwf, hwh, haddr, hclean⟩
   have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
@@ -173,7 +144,9 @@ theorem v4_deliver_spec
   by_cases hp1 : h.protocol = 1#u8
   · -- ICMPv4 path (`v4.icmp`)!
     have hp1v : v4Protocol (wire p.val) = 1 := by rw [← hpr, hp1]; rfl
-    obtain ⟨eff, host1, htick, heff_val, hhost1_eq⟩ := host_tick_val mem s.host now
+    obtain ⟨eff, host1, htickPost⟩ := host_tick_val mem s.host now
+    have htick := htickPost.run; have heff_val := htickPost.eff_val
+    have hhost1_eq := htickPost.host_eq
     have heff_ge : s.host.now.val ≤ eff.val := by rw [heff_val]; exact Nat.le_max_left _ _
     have hnow1_max : host1.now.val = max (min now.val (U64.max - 1)) s.host.now.val := by
       rw [hhost1_eq, heff_val]; omega
@@ -355,7 +328,15 @@ theorem v4_deliver_spec
           have csumOk : csum = 0#u16 := UScalar.eq_of_val_eq (hcsum_cv.mpr valid)
           simp [notShort, csumOk] at hbad
         · rfl
-      refine ⟨.Done, host1, by rw [hdeliv_prefix, hbad]; simp only [↓reduceIte], trivial, [], q, .nil rfl, rfl, (fun h => absurd rfl h), ⟨s.host, hinv, rfl, (fun _ => rfl), (fun h => absurd rfl h)⟩, Or.inl ?_⟩
+      refine ⟨.Done, host1, {
+        run := by rw [hdeliv_prefix, hbad]; simp only [↓reduceIte],
+        not_refused := trivial,
+        settle := ⟨[], q, {
+          runs := .nil rfl,
+          q0_eq := rfl,
+          now_ticked := (fun h => absurd rfl h),
+          host := ⟨s.host, hinv, rfl, (fun _ => rfl), (fun h => absurd rfl h)⟩,
+          outcome := Or.inl ?_ }⟩ }⟩
       refine ⟨.icmp4 t (wire p.val) (castOf link) .none .discard [], q,
         ⟨hp1v, hacc, fun h => hnia h.1, q.paths, q.owed,
           ⟨fun h => absurd h hnia, fun _ => ⟨rfl, rfl, rfl⟩⟩, rerouted_refl _ _ _, by rw [hnolearn]; cases q; simp⟩,
@@ -437,17 +418,23 @@ theorem v4_deliver_spec
                 IpInv mem c e4 e6 g4 g6 { s with host := h' } { qx with owed := qx.owed ++ owe } ∧
                 h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val ∧ h'.limit.last = hx.limit.last := by
             intro hx qx hinvx hlenx hcntx hge hle
-            obtain ⟨effx, hx1, htickx, heffx, hhx1⟩ := host_tick_val mem hx now
+            obtain ⟨effx, hx1, htickPost⟩ := host_tick_val mem hx now
+            have htickx := htickPost.run; have heffx := htickPost.eff_val
+            have hhx1 := htickPost.host_eq
             subst hhx1
             have heffx' : effx.val = max (min now.val (U64.max - 1)) s.host.now.val := by rw [heffx]; omega
             have hinvx1 : IpInv mem c e4 e6 g4 g6 { s with host := { hx with now := effx } } qx :=
               ipInv_with_now hinvx effx (by rw [heffx]; exact Nat.le_max_left _ _)
                 (by have : hx.now.val < U64.max := hinvx.limitNow.2; omega)
-            obtain ⟨h', hecho, hlim', hnow', hres⟩ :=
+            obtain ⟨h', hecho_post⟩ :=
               v4_echo_spec mem c e4 e6 g4 g6 { s with host := { hx with now := effx } } qx hinvx1
                 (by show 0 < hx.icmp.count.val; rw [hcntx]; exact hcnt_pos) h { identifier := idU, sequence := sqU } p
                 (wire p.val) rfl hwf hwh hclean hp1v (castOf link) hnl_c haddr hloc_d
                 hhl htl hsrc hdst d_m hdm hdm_pay h8 hcv ht8 hc0 hmean_echo t
+            have hecho := hecho_post.run
+            have hlim' := hecho_post.limit_last
+            have hnow' := hecho_post.now_kept
+            have hres := hecho_post.outcome
             rcases hres with ⟨hpos, _⟩ | ⟨act, owe, hans, hinv'⟩
             · exfalso
               have h1 : hx.icmp.len.val = hx.icmp.count.val := hpos
@@ -457,8 +444,11 @@ theorem v4_deliver_spec
               refine (htick_bindx hx effx _ htickx hinvx.defaults.2.1).trans ?_
               simp only [bind_ok, hi2, hi3, hi5, hi6, lift, idU, sqU, hecho]
           by_cases hicmp_pos : s.host.icmp.len > 0#usize
-          · obtain ⟨i', n', q0, ds, hsettle, hft, hnnil, hncons, hinv0⟩ :=
+          · obtain ⟨i', n', q0, ds, hsettlePost⟩ :=
               IpLayerFrontFitting.settle_owed_spec mem c e4 e6 g4 g6 s q now t hinv
+            have hsettle := hsettlePost.run; have hft := hsettlePost.fitted
+            have hnnil := hsettlePost.none_dropped; have hncons := hsettlePost.now_eq
+            have hinv0 := hsettlePost.inv
             have hdeliv_settle : v4.deliver mem s.host now h { cast := cast, link := link } p =
                 (if i'.len > 0#usize then ok (fictionet_core.layer.Arrival.Done, { s.host with icmp := i', now := n' })
                  else echoK { s.host with icmp := i', now := n' }) := by
@@ -475,8 +465,15 @@ theorem v4_deliver_spec
               · rw [hncons hd]
             have hq0 := hft.stateEq
             by_cases hpos1 : i'.len > 0#usize
-            · refine ⟨.Done, { s.host with icmp := i', now := n' }, by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte], trivial, ds, q0, hft.runs, hq0,
-                hncons, ⟨{ s.host with icmp := i', now := n' }, hinv0, rfl, (fun hd => by rw [hft.same hd, hnnil hd]), hncons⟩, Or.inr ⟨rfl, rfl, hp1v, ?_, hinv0, fun hd => by rw [hft.same hd, hnnil hd]⟩⟩
+            · refine ⟨.Done, { s.host with icmp := i', now := n' }, {
+                run := by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte],
+                not_refused := trivial,
+                settle := ⟨ds, q0, {
+                  runs := hft.runs,
+                  q0_eq := hq0,
+                  now_ticked := hncons,
+                  host := ⟨{ s.host with icmp := i', now := n' }, hinv0, rfl, (fun hd => by rw [hft.same hd, hnnil hd]), hncons⟩,
+                  outcome := Or.inr ⟨rfl, rfl, hp1v, ?_, hinv0, fun hd => by rw [hft.same hd, hnnil hd]⟩ }⟩ }⟩
               rw [← hft.rest]; intro hnil
               have h1 := hinv0.owed.2.2.2.2.2.1
               rw [hnil] at h1
@@ -487,9 +484,15 @@ theorem v4_deliver_spec
                 omega
               obtain ⟨h', act, owe, hk, hans, hinv', hnow', hlim'⟩ :=
                 hecho_from { s.host with icmp := i', now := n' } q0 hinv0 hlen0 hft.count hn_ge hn_le
-              refine ⟨.Done, h', by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte]; exact hk, trivial, ds, q0,
-                hft.runs, hq0, fun _ => hnow',
-                ⟨{ s.host with icmp := i', now := n' }, hinv0, rfl, (fun hd => by rw [hft.same hd, hnnil hd]), hncons⟩, Or.inl ?_⟩
+              refine ⟨.Done, h', {
+                run := by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte]; exact hk,
+                not_refused := trivial,
+                settle := ⟨ds, q0, {
+                  runs := hft.runs,
+                  q0_eq := hq0,
+                  now_ticked := fun _ => hnow',
+                  host := ⟨{ s.host with icmp := i', now := n' }, hinv0, rfl, (fun hd => by rw [hft.same hd, hnnil hd]), hncons⟩,
+                  outcome := Or.inl ?_ }⟩ }⟩
               refine ⟨.icmp4 t (wire p.val) (castOf link) .none act owe, { q0 with owed := q0.owed ++ owe },
                 ⟨hp1v, hacc, hri_none, q0.paths, q0.owed, hans, rerouted_refl _ _ _, by rw [hnolearn]⟩,
                 rfl, rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩, hinv', hlim', by rw [hq0], by rw [hq0]⟩
@@ -501,7 +504,15 @@ theorem v4_deliver_spec
               rw [hkind_op, bind_ok, hcode_op, bind_ok, hcast_ours]
               simp only [hk8, ↓reduceIte, bind_ok, hc0_u, decide_true, Bool.true_and, hicmp_pos]
               exact hk
-            refine ⟨.Done, h', hdeliv_ok, trivial, [], q, .nil rfl, rfl, (fun h => absurd rfl h), ⟨s.host, hinv, rfl, (fun _ => rfl), (fun h => absurd rfl h)⟩, Or.inl ?_⟩
+            refine ⟨.Done, h', {
+              run := hdeliv_ok,
+              not_refused := trivial,
+              settle := ⟨[], q, {
+                runs := .nil rfl,
+                q0_eq := rfl,
+                now_ticked := (fun h => absurd rfl h),
+                host := ⟨s.host, hinv, rfl, (fun _ => rfl), (fun h => absurd rfl h)⟩,
+                outcome := Or.inl ?_ }⟩ }⟩
             refine ⟨.icmp4 t (wire p.val) (castOf link) .none act owe, { q with owed := q.owed ++ owe },
               ⟨hp1v, hacc, hri_none, q.paths, q.owed, hans, rerouted_refl _ _ _, by rw [hnolearn]⟩,
               rfl, rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩, hinv', hlim', rfl, rfl⟩
@@ -558,7 +569,15 @@ theorem v4_deliver_spec
               rw [hdm_pay]; unfold Icmp4HasError icmpType icmpCode icmp4CodeZeroTypes
               rw [ht8, hbt1]
               refine ⟨by omega, by decide, fun e => hc0_u (UScalar.eq_of_val_eq e)⟩
-          refine ⟨.Done, host1, hdeliv_ok, trivial, [], q, .nil rfl, rfl, (fun h => absurd rfl h), ⟨s.host, hinv, rfl, (fun _ => rfl), (fun h => absurd rfl h)⟩, Or.inl ?_⟩
+          refine ⟨.Done, host1, {
+            run := hdeliv_ok,
+            not_refused := trivial,
+            settle := ⟨[], q, {
+              runs := .nil rfl,
+              q0_eq := rfl,
+              now_ticked := (fun h => absurd rfl h),
+              host := ⟨s.host, hinv, rfl, (fun _ => rfl), (fun h => absurd rfl h)⟩,
+              outcome := Or.inl ?_ }⟩ }⟩
           refine ⟨.icmp4 t (wire p.val) (castOf link) .none .discard [], q,
             ⟨hp1v, hacc, hri_none, q.paths, q.owed, hans, rerouted_refl _ _ _, by rw [hnolearn]; cases q; simp⟩,
             rfl, rfl, rfl, rfl, Or.inr ⟨rfl, hnow1_max⟩, hinv1, hlim1_eq, rfl, rfl⟩
@@ -579,23 +598,35 @@ theorem v4_deliver_spec
                 IpInv mem c e4 e6 g4 g6 { s with host := h' } { qx with paths := st', owed := owed' } ∧
                 h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val ∧ h'.limit.last = hx.limit.last := by
             intro hx qx hinvx hge hle
-            obtain ⟨effx, hx1, htickx, heffx, hhx1⟩ := host_tick_val mem hx now
+            obtain ⟨effx, hx1, htickPost⟩ := host_tick_val mem hx now
+            have htickx := htickPost.run; have heffx := htickPost.eff_val
+            have hhx1 := htickPost.host_eq
             subst hhx1
             have heffx' : effx.val = max (min now.val (U64.max - 1)) s.host.now.val := by rw [heffx]; omega
             have hinvx1 : IpInv mem c e4 e6 g4 g6 { s with host := { hx with now := effx } } qx :=
               ipInv_with_now hinvx effx (by rw [heffx]; exact Nat.le_max_left _ _)
                 (by have : hx.now.val < U64.max := hinvx.limitNow.2; omega)
-            obtain ⟨h', hred_run, hred_res⟩ :=
+            obtain ⟨h', hred⟩ :=
               handle_redirect_spec mem c e4 e6 g4 g6 { s with host := { hx with now := effx } } qx hinvx1
                 (wire p.val) hwf hwh hclean hp1v (castOf link) haddr d_m hdm hdm_pay
                 h.source hsrc msg hmsg_w h8m hcv ht5 t
-            obtain ⟨act, st', owed', hans, hrer, hinv', hlim', hnow'⟩ := hred_res
+            have hred_run := hred.run
+            have hred_res := hred.reply
+            obtain ⟨act, st', owed', hreply⟩ := hred_res
+            have hans := hreply.answer
+            have hrer := hreply.rerouted
+            have hinv' := hreply.inv
+            have hlim' := hreply.limit_last
+            have hnow' := hreply.now_kept
             refine ⟨h', act, st', owed', ?_, hans, hrer, hinv', by rw [hnow']; exact heffx', hlim'⟩
             refine (htick_bindx hx effx _ htickx hinvx.defaults.2.1).trans ?_
             simp only [hred_run, bind_ok]
           by_cases hicmp_pos : s.host.icmp.len > 0#usize
-          · obtain ⟨i', n', q0, ds, hsettle, hft, hnnil, hncons, hinv0⟩ :=
+          · obtain ⟨i', n', q0, ds, hsettlePost⟩ :=
               IpLayerFrontFitting.settle_owed_spec mem c e4 e6 g4 g6 s q now t hinv
+            have hsettle := hsettlePost.run; have hft := hsettlePost.fitted
+            have hnnil := hsettlePost.none_dropped; have hncons := hsettlePost.now_eq
+            have hinv0 := hsettlePost.inv
             have hdeliv_settle : v4.deliver mem s.host now h { cast := cast, link := link } p =
                 (if i'.len > 0#usize then ok (fictionet_core.layer.Arrival.Done, { s.host with icmp := i', now := n' })
                  else redirK { s.host with icmp := i', now := n' }) := by
@@ -613,8 +644,15 @@ theorem v4_deliver_spec
               · rw [hncons hd]
             have hq0 := hft.stateEq
             by_cases hpos1 : i'.len > 0#usize
-            · refine ⟨.Done, { s.host with icmp := i', now := n' }, by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte], trivial, ds, q0, hft.runs, hq0,
-                hncons, ⟨{ s.host with icmp := i', now := n' }, hinv0, rfl, (fun hd => by rw [hft.same hd, hnnil hd]), hncons⟩, Or.inr ⟨rfl, rfl, hp1v, ?_, hinv0, fun hd => by rw [hft.same hd, hnnil hd]⟩⟩
+            · refine ⟨.Done, { s.host with icmp := i', now := n' }, {
+                run := by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte],
+                not_refused := trivial,
+                settle := ⟨ds, q0, {
+                  runs := hft.runs,
+                  q0_eq := hq0,
+                  now_ticked := hncons,
+                  host := ⟨{ s.host with icmp := i', now := n' }, hinv0, rfl, (fun hd => by rw [hft.same hd, hnnil hd]), hncons⟩,
+                  outcome := Or.inr ⟨rfl, rfl, hp1v, ?_, hinv0, fun hd => by rw [hft.same hd, hnnil hd]⟩ }⟩ }⟩
               rw [← hft.rest]; intro hnil
               have h1 := hinv0.owed.2.2.2.2.2.1
               rw [hnil] at h1
@@ -622,9 +660,15 @@ theorem v4_deliver_spec
               simp only [List.length_nil] at h1; omega
             · obtain ⟨h', act, st', owed', hk, hans, hrer, hinv', hnow', hlim'⟩ :=
                 hredir_from { s.host with icmp := i', now := n' } q0 hinv0 hn_ge hn_le
-              refine ⟨.Done, h', by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte]; exact hk, trivial, ds, q0,
-                hft.runs, hq0, fun _ => hnow',
-                ⟨{ s.host with icmp := i', now := n' }, hinv0, rfl, (fun hd => by rw [hft.same hd, hnnil hd]), hncons⟩, Or.inl ?_⟩
+              refine ⟨.Done, h', {
+                run := by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte]; exact hk,
+                not_refused := trivial,
+                settle := ⟨ds, q0, {
+                  runs := hft.runs,
+                  q0_eq := hq0,
+                  now_ticked := fun _ => hnow',
+                  host := ⟨{ s.host with icmp := i', now := n' }, hinv0, rfl, (fun hd => by rw [hft.same hd, hnnil hd]), hncons⟩,
+                  outcome := Or.inl ?_ }⟩ }⟩
               refine ⟨.icmp4 t (wire p.val) (castOf link) .none act [], { q0 with paths := st', owed := owed' },
                 ⟨hp1v, hacc, hri_none, st', owed', hans, hrer, by simp [hnolearn]⟩,
                 rfl, rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩, hinv', hlim', by rw [hq0], by rw [hq0]⟩
@@ -636,7 +680,15 @@ theorem v4_deliver_spec
               simp only [hk8, ↓reduceIte]
               simp only [hk5, ↓reduceIte, hicmp_pos]
               exact hk
-            refine ⟨.Done, h', hdeliv_ok, trivial, [], q, .nil rfl, rfl, (fun h => absurd rfl h), ⟨s.host, hinv, rfl, (fun _ => rfl), (fun h => absurd rfl h)⟩, Or.inl ?_⟩
+            refine ⟨.Done, h', {
+              run := hdeliv_ok,
+              not_refused := trivial,
+              settle := ⟨[], q, {
+                runs := .nil rfl,
+                q0_eq := rfl,
+                now_ticked := (fun h => absurd rfl h),
+                host := ⟨s.host, hinv, rfl, (fun _ => rfl), (fun h => absurd rfl h)⟩,
+                outcome := Or.inl ?_ }⟩ }⟩
             refine ⟨.icmp4 t (wire p.val) (castOf link) .none act [], { q with paths := st', owed := owed' },
               ⟨hp1v, hacc, hri_none, st', owed', hans, hrer, by simp [hnolearn]⟩,
               rfl, rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩, hinv', hlim', rfl, rfl⟩
@@ -672,7 +724,7 @@ theorem v4_deliver_spec
               exact ⟨fun v => UScalar.eq_of_val_eq v, fun v => congrArg UScalar.val v⟩
             have mtuFloor : 68 ≤ cfg.mtu4 := by
               change 68 ≤ c.mtu.val
-              have bound := hinv.cfgOk.1
+              have bound := hinv.cfgOk.mtu_ge
               split at bound <;> omega
             obtain ⟨slots, selected, learned, floor⟩ : ∃ slots : Std.Array PathMtu4 61#usize,
                 (if kind = 3#u8 then
@@ -693,7 +745,7 @@ theorem v4_deliver_spec
               by_cases enable : kind = 3#u8 ∧ code = 4#u8 ∧ cast = .Ours
               · obtain ⟨slots, native, cache, floor⟩ :=
                   fragmentation_needed_observed mem host1 h.destination msg h8m cfg.mtu4 mtuFloor
-                    hinv.cfgOk.2.1 hinv1.pmax.1 hinv1.pmtu4.2
+                    hinv.cfgOk.mtu_le hinv1.pmax.1 hinv1.pmtu4.2
                 refine ⟨slots, ?_, ?_, floor⟩
                 · simp only [enable.1, enable.2.1, enable.2.2, ↓reduceIte, bind_ok, native]
                   change (do
@@ -750,7 +802,15 @@ theorem v4_deliver_spec
                 rw [heq4_some, Option.some.injEq] at heq4; subst heq4
                 have hpr1 : pr0 = 1 := hq_out pr0 hqp0
                 simp [hostOf, RfcFormIpReading.ipHostOf, hpr1] at hup0
-              refine ⟨.Done, host2, hdeliv_ok, trivial, [], q, .nil rfl, rfl, (fun h => absurd rfl h), ⟨s.host, hinv, rfl, (fun _ => rfl), (fun h => absurd rfl h)⟩, Or.inl ?_⟩
+              refine ⟨.Done, host2, {
+                run := hdeliv_ok,
+                not_refused := trivial,
+                settle := ⟨[], q, {
+                  runs := .nil rfl,
+                  q0_eq := rfl,
+                  now_ticked := (fun h => absurd rfl h),
+                  host := ⟨s.host, hinv, rfl, (fun _ => rfl), (fun h => absurd rfl h)⟩,
+                  outcome := Or.inl ?_ }⟩ }⟩
               refine ⟨.icmp4 t (wire p.val) (castOf link) .none act [], q2,
                 ⟨hp1v, hacc, hri_none, q.paths, q.owed, hans, rerouted_refl _ _ _, by simp [q2, received, cfg, packet]⟩,
                 rfl, rfl, rfl, rfl, Or.inr ⟨rfl, hnow1_max⟩, hinv2, hlim1_eq, rfl, rfl⟩
@@ -775,7 +835,15 @@ theorem v4_deliver_spec
                   (.error pr (error4 (wire p.val) spec_e ((payload4 (wire p.val)).drop 8))) :=
                 ⟨hia, by simp [hostOf, RfcFormIpReading.ipHostOf, hpr_ne1], (payload4 (wire p.val)).drop 8,
                   heq4_some, hqp, spec_e, hsp_e, rfl⟩
-              refine ⟨.Up u, host2, hdeliv_ok, trivial, [], q, .nil rfl, rfl, (fun h => absurd rfl h), ⟨s.host, hinv, rfl, (fun _ => rfl), (fun h => absurd rfl h)⟩, Or.inl ?_⟩
+              refine ⟨.Up u, host2, {
+                run := hdeliv_ok,
+                not_refused := trivial,
+                settle := ⟨[], q, {
+                  runs := .nil rfl,
+                  q0_eq := rfl,
+                  now_ticked := (fun h => absurd rfl h),
+                  host := ⟨s.host, hinv, rfl, (fun _ => rfl), (fun h => absurd rfl h)⟩,
+                  outcome := Or.inl ?_ }⟩ }⟩
               refine ⟨.icmp4 t (wire p.val) (castOf link)
                   (.error pr (error4 (wire p.val) spec_e ((payload4 (wire p.val)).drop 8))) act [], q2,
                 ⟨hp1v, hacc, hri_err, q.paths, q.owed, hans, rerouted_refl _ _ _, by simp [q2, received, cfg, packet]⟩,
@@ -859,7 +927,15 @@ theorem v4_deliver_spec
                         ⟨hown_c, hdst_c, hx, rfl⟩, rfl, rfl⟩, fun h => absurd h herr⟩, fun h => absurd hia h⟩⟩
               · exact ⟨.discard, ⟨fun h => absurd h hia, fun _ => ⟨rfl, rfl, rfl⟩⟩⟩
             obtain ⟨act, hans⟩ := hans
-            refine ⟨.Done, host1, hdeliv_ok, trivial, [], q, .nil rfl, rfl, (fun h => absurd rfl h), ⟨s.host, hinv, rfl, (fun _ => rfl), (fun h => absurd rfl h)⟩, Or.inl ?_⟩
+            refine ⟨.Done, host1, {
+              run := hdeliv_ok,
+              not_refused := trivial,
+              settle := ⟨[], q, {
+                runs := .nil rfl,
+                q0_eq := rfl,
+                now_ticked := (fun h => absurd rfl h),
+                host := ⟨s.host, hinv, rfl, (fun _ => rfl), (fun h => absurd rfl h)⟩,
+                outcome := Or.inl ?_ }⟩ }⟩
             refine ⟨.icmp4 t (wire p.val) (castOf link) .none act [], q,
               ⟨hp1v, hacc, hri_none, q.paths, q.owed, hans, rerouted_refl _ _ _, by rw [pmtu4_no_observe_of_type _ _ _ _ hne3v]; cases q; simp⟩,
               rfl, rfl, rfl, rfl, Or.inr ⟨rfl, hnow1_max⟩, hinv1, hlim1_eq, rfl, rfl⟩
@@ -871,13 +947,27 @@ theorem v4_deliver_spec
       step as ⟨sl, hsl, hsll⟩; exact ⟨hsl, hsll⟩)
     have hpkt_w : wire pkt.val = datagram4 (wire p.val) := by
       rw [hpkt_eq, htl]; unfold datagram4; simp [List.slice, wire_take]
-    obtain ⟨dg, hdg, hdg_pkt, _, spec_d, ifaces, hsp_d, hif_d, hrdg⟩ :=
+    obtain ⟨dg, hdgp⟩ :=
       datagram_spec mem c e4 e6 g4 g6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq h cast link pkt
         (wire p.val) hwf hwh hp1v hpkt_w hhl htl hsrc hdst hcast_ne hcast_acq haddr hours hbc
+    have hdg := hdgp.run
+    have hdg_pkt := hdgp.packet_eq
+    obtain ⟨spec_d, ifaces, hrecv⟩ := hdgp.received
+    have hsp_d := hrecv.spec_dest
+    have hif_d := hrecv.interface_addresses
+    have hrdg := hrecv.read
     have hdeliv_ok : v4.deliver mem s.host now h { cast := cast, link := link } p =
         ok (.Up (.Upward (.Transport h.protocol dg)), s.host) := by
       unfold v4.deliver; simp only [hicmp_n, hp1, ↓reduceIte, hpkt_op, bind_ok, hdg]
-    refine ⟨.Up (.Upward (.Transport h.protocol dg)), s.host, hdeliv_ok, trivial, [], q, .nil rfl, rfl, (fun h => absurd rfl h), ⟨s.host, hinv, rfl, (fun _ => rfl), (fun h => absurd rfl h)⟩, Or.inl ?_⟩
+    refine ⟨.Up (.Upward (.Transport h.protocol dg)), s.host, {
+      run := hdeliv_ok,
+      not_refused := trivial,
+      settle := ⟨[], q, {
+        runs := .nil rfl,
+        q0_eq := rfl,
+        now_ticked := (fun h => absurd rfl h),
+        host := ⟨s.host, hinv, rfl, (fun _ => rfl), (fun h => absurd rfl h)⟩,
+        outcome := Or.inl ?_ }⟩ }⟩
     refine ⟨.recv4 (wire p.val) (castOf link) (.transport (v4Protocol (wire p.val))
         (received4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) spec_d ifaces)), q,
       ⟨Or.inl ⟨hacc, rfl, hp1v, by simp [hostOf, RfcFormIpReading.ipHostOf, hp1v], spec_d, ifaces, hsp_d, hif_d, rfl⟩,

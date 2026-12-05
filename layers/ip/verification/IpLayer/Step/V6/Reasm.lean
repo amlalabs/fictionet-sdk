@@ -65,20 +65,20 @@ theorem v6_timed_out_spec
       (ss.val[atIdx.val]'hvl) k r)
     (hexp : r.first + timeout (hostOf c e4 e6 g4 g6) k ≤ now.val)
     (hunf : ¬ ∃ n z, Finished r n z) :
-    ∃ h' owe, v6.timed_out mem s.host s.reasm atIdx now = ok h' ∧
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm6 now.val k owe)
-        { q.owe q.paths owe with
-          reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)),
-          errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList } ∧
-      IpInv mem c e4 e6 g4 g6 { s with host := h' }
-        { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList } ∧
-      HostSameCore s.host h' ∧
-      h'.icmp.len.val ≤ s.host.icmp.len.val + 1 ∧
-      (∀ f, owe = some f → f.bytes.length ≤ 1280) :=
+    ∃ h' owe, V6TimedOutPost mem c e4 e6 g4 g6 s q atIdx now k h' owe :=
   v6_timed_out_stored_spec mem c e4 e6 g4 g6 s q hinv (hostOf c e4 e6 g4 g6) rfl hinv6
     atIdx now hnow_eq hat ss bs hss hbs hvl hgath hhead_pos hv6_sl k r hmem hmatch hexp hunf
 
 #print axioms v6_timed_out_spec
+
+/-- What `ipv6.rejoin` writes: the datagram `rebuildEcn6` rebuilds, addressed to the host. -/
+structure RejoinPost (cfg : HostConfig) (unit : Slice U8) (field : Usize) (next ecn : U8) (body : Bytes)
+    (z : FictionetSpec.Ip.Host.Zero) (unit1 : Slice U8) : Prop where
+  rejoin_ok : fictionet_proto_ip.ipv6.rejoin unit field next ecn = ok (true, unit1)
+  length : unit1.length = unit.length
+  wire_eq : wire unit1.val = rebuildEcn6 z body ecn.val
+  addressed : Addressed6 cfg (wire unit1.val)
+  payload_length : v6PayloadLength (wire unit1.val) = unit1.length - 40
 
 theorem ipv6_rejoin_eq_rebuildEcn6 (cfg : HostConfig) (unit : Slice U8) (field : Usize) (next ecn : U8)
     (hdrRaw body : Bytes) (z : FictionetSpec.Ip.Host.Zero)
@@ -88,18 +88,14 @@ theorem ipv6_rejoin_eq_rebuildEcn6 (cfg : HostConfig) (unit : Slice U8) (field :
     (hzok : V6ZeroOk cfg z)
     (hecn : ecn.val < 4)
     (hfit : unit.length - 40 ≤ 65535) :
-    ∃ unit1, fictionet_proto_ip.ipv6.rejoin unit field next ecn = ok (true, unit1) ∧
-      unit1.length = unit.length ∧
-      wire unit1.val = rebuildEcn6 z body ecn.val ∧
-      Addressed6 cfg (wire unit1.val) ∧
-      v6PayloadLength (wire unit1.val) = unit1.length - 40 := by
-  obtain ⟨unit1, run, length, bytes, source, destination, payload⟩ :=
+    ∃ unit1, RejoinPost cfg unit field next ecn body z unit1 := by
+  obtain ⟨unit1, hrej⟩ :=
     ipv6_rejoin_eq_rebuildEcn6_static unit field next ecn hdrRaw body z hunit hzh hfield
       hzok.head40 hzok.fieldPos hecn hfit
-  refine ⟨unit1, run, length, bytes, ?_, payload⟩
+  refine ⟨unit1, { hrej with addressed := ?_ }⟩
   have admitted := hzok.headerAddr
   unfold Addressed6 at admitted ⊢
-  rw [source, destination]
+  rw [hrej.source, hrej.destination]
   exact admitted
 
 #print axioms ipv6_rejoin_eq_rebuildEcn6
@@ -339,10 +335,17 @@ theorem reasm6_delivers_internal
             unfold limit6 payloadLength6
             rw [hpl_pkt, hfull_eq, List.length_append, hhdr_len, hbody_len]; omega
           rw [hlim_eq, List.take_length] at hdg_w
-          obtain ⟨r1, ss1, hvl1', hhold_ok, hcnt1, hholding1, hss1, hk1, hcast1, hunit1⟩ :=
+          obtain ⟨r1, ss1, hvl1', hhold⟩ :=
             reasm_hold_unit mem r_mut atIdx unit1 hSl (by rw [hcnt_m]; exact hat)
               (by rw [hhold_m, hcnt_m]; exact hhold_none) ss (by rw [hslots_m]; exact hss)
               (by rw [hcnt_m]; exact hcnt_le) hvl hunit_m
+          have hhold_ok := hhold.run
+          have hcnt1 := hhold.count
+          have hholding1 := hhold.holding
+          have hss1 := hhold.slots_ref
+          have hk1 := hhold.key
+          have hcast1 := hhold.cast
+          have hunit1 := hhold.unit_kept
           have hrun : v6.reassembled mem s now atIdx = ok (.Held, { s with reasm := r1 }) := by
             unfold v6.reassembled
             refine v6_step_bind hslot (v6_step_bind humut (v6_step_bind hecn0_ok (v6_step_bind hcode_ok (v6_step_bind hrej_ok ?_))))
@@ -415,20 +418,7 @@ theorem v6_reassembled_spec
     (hfin : Finished r (ss.val[atIdx.val]'hvl).total.val z)
     (hreasm : Reassembles r.fragments (ss.val[atIdx.val]'hvl).total.val
       (wire (slotDataBytes bs s.reasm.data_max.val atIdx.val (ss.val[atIdx.val]'hvl).total.val))) :
-    ∃ a s', v6.reassembled mem s now atIdx = ok (a, s') ∧
-      HostSameCore s.host { s'.host with pmtu6 := s.host.pmtu6 } ∧
-      ((a = .Held ∧ Nonempty (V6HeldData mem c e4 e6 g4 g6 s' { q with held := some k })) ∨
-       (a = .Done ∧ ∃ ev q',
-         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { q with held := some k } ev q' ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [] ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = [] ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = [] ∧
-         ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = none ∨
-          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some now.val) ∧
-         IpInv mem c e4 e6 g4 g6 s' q' ∧
-         ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧
-         q'.sent4 = q.sent4)) := by
+    ∃ a s', V6ReassembledStoredPost mem c e4 e6 g4 g6 s q (hostOf c e4 e6 g4 g6) now atIdx k a s' := by
   have keyV6 : ∃ source destination ident, k = .v6 source destination ident := by
     have keyed := hmatch.keyEq
     unfold keyOf at keyed

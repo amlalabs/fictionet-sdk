@@ -307,7 +307,7 @@ theorem header_spec_v4
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (da : Std.Array U8 4#usize)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (hdst_eq : rq.destination = .V4 da) :
     HeaderSpecProp mem c e4 e6 g4 g6 s q rq := by
-  unfold HeaderSpecProp Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+  unfold HeaderSpecProp
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   obtain ⟨hmtu_lo, hmtu_hi⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
   have hcfg := hinv.cfgEq
@@ -332,7 +332,7 @@ theorem header_spec_v4
   | V6 sa =>
     have hhf : Host.header_for mem s.host rq = ok (.Never .Arguments) := by
       unfold Host.header_for; simp [hdst_eq, hsrc_eq]
-    refine ⟨.Never .Arguments, hhf, (fun _ h => by cases h), (fun h => by cases h), ?_⟩
+    refine ⟨.Never .Arguments, { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
     intro f hf; injection hf with hf; subst hf
     exact mkNever4Arg (fun ⟨_, hb⟩ => by
       have hlen := hb.2.1
@@ -386,7 +386,7 @@ theorem header_spec_v4
     by_cases httl0 : ttl = 0#u8
     · have hhf : Host.header_for mem s.host rq = ok (.Never .Arguments) := by
         rw [hhf_v4]; simp only [httl0, ↓reduceIte]
-      refine ⟨.Never .Arguments, hhf, (fun _ h => by cases h), (fun h => by cases h), ?_⟩
+      refine ⟨.Never .Arguments, { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
       intro f hf; injection hf with hf; subst hf
       exact mkNever4Arg (fun ⟨dg, hb⟩ => by
         have httl_v : dg.header.ttl.toNat = 0 := by
@@ -416,8 +416,7 @@ theorem header_spec_v4
            (src32.val / 2 ^ 24 ≠ 0 ∧ e4.any (fun e => e.address == src32) = true)) →
           hopAct = ok ((hop4For c e4 (redirOf s.host) src32 dst32 rq.tos).map
             (fun y => .V4 (core.num.U32.to_be_bytes y))) →
-          ∃ o : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
-              fictionet_interface_datagrams.SendRefusal,
+          Host.header_for mem s.host rq =
             (do
               let i1 ← dst32 >>> 24#i32
               if (decide (i1 = 0#u32) || decide (i1 = 127#u32)) = true then ok (.Never .Arguments)
@@ -430,51 +429,14 @@ theorem header_spec_v4
                   else do
                     let i2 ← fictionet_interface_datagrams.length v4.HEADER
                     let i3 ← i2 + rq.payload
-                    ok (.Now ⟨v4.HEADER, ⟨next_hop, i3, rq.tos⟩, 0#usize⟩)) = ok o ∧
-            (∀ hd, o = .Now hd →
-              hd.len.val ≤ c.mtu.val ∧ hd.least.val = 0 ∧
-              hd.requested.bytes.val = hd.len.val + rq.payload.val ∧
-              (∀ (now : U64) (t : Nat) (out : Slice U8),
-                out.length = hd.len.val + rq.payload.val →
-                ∃ s' out' e q',
-                  Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem s now rq out = ok (s', out') ∧
-                  out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
-                  Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q' ∧
-                  (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [] ∧
-                  (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e = [.send (sendOf rq (wire (out.val.drop hd.len.val)))] ∧
-                  (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [] ∧
-                  (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [.frame ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩] ∧
-                  (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some t ∧
-                  s'.host.now.val = max (min now.val (U64.max - 1)) s.host.now.val ∧
-                  s'.host.icmp.count = s.host.icmp.count ∧
-                  s'.reasm = s.reasm ∧ q'.reasm = q.reasm ∧
-                  IpInv mem c e4 e6 g4 g6 s' q') ∧
-              (∀ (t : Nat) (why : fictionet_interface_datagrams.SendRefusal),
-                ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧
-                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [.unsent (sendRefusalOf why)] ∧
-                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e = [.send (sendOf rq (List.replicate rq.payload.val 0))] ∧
-                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [.refused (sendRefusalOf why)] ∧
-                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e =
-                  [.request (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val] ∧
-                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = none)) ∧
-            (o = .Later → ∀ (now : U64) s',
-              Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem s now rq = ok s' →
-              (s'.host.want_wake = 0#u64 ∨
-                (s'.host.want_wake ≠ core.num.U64.MAX ∧ max (min now.val (U64.max - 1)) s.host.now.val < s'.host.want_wake.val)) ∧
-              ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s' = ok w ∧
-                w.val ≠ U64.max) ∧
-            (∀ f, o = .Never f → ∀ t : Nat,
-              ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧
-                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [] ∧
-                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e = [.send (sendOf rq (List.replicate rq.payload.val 0))] ∧
-                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [.refused (sendRefusalOf f)] ∧
-                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
-                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = none) := by
-        intro hopAct hsrc_ok hhopAct
+                    ok (.Now ⟨v4.HEADER, ⟨next_hop, i3, rq.tos⟩, 0#usize⟩)) →
+          HeaderSpecProp mem c e4 e6 g4 g6 s q rq := by
+        intro hopAct hsrc_ok hhopAct hdo
         by_cases hdst0 : dst32.val / 2 ^ 24 = 0
         · have heq0 : d24 = 0#u32 := UScalar.eq_of_val_eq (by rw [hd24v, hdst0]; rfl)
-          refine ⟨.Never .Arguments, by rw [hd24]; simp only [bind_ok, heq0, decide_true, Bool.true_or, ↓reduceIte],
-            (fun _ h => by cases h), (fun h => by cases h), ?_⟩
+          refine ⟨.Never .Arguments, {
+            header_eq := hdo.trans (by rw [hd24]; simp only [bind_ok, heq0, decide_true, Bool.true_or, ↓reduceIte]),
+            now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
           intro f hf; injection hf with hf; subst hf
           exact mkNever4Arg (fun ⟨dg, hb⟩ => by
             have hdg_dst : dg.header.dst.toNat = dst32.val := by
@@ -490,10 +452,11 @@ theorem header_spec_v4
           by_cases hdst_lb : dst32.val / 2 ^ 24 = 127
           · have heq127 : d24 = 127#u32 := UScalar.eq_of_val_eq (by rw [hd24v, hdst_lb]; rfl)
             have h1270 : ¬ (127#u32 = 0#u32) := by decide
-            refine ⟨.Never .Arguments, by
-                rw [hd24]; simp only [bind_ok, heq127, h1270, decide_false, decide_true,
-                  Bool.false_or, ↓reduceIte],
-              (fun _ h => by cases h), (fun h => by cases h), ?_⟩
+            refine ⟨.Never .Arguments, {
+                header_eq := hdo.trans (by
+                  rw [hd24]; simp only [bind_ok, heq127, h1270, decide_false, decide_true,
+                  Bool.false_or, ↓reduceIte]),
+                now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
             intro f hf; injection hf with hf; subst hf
             exact mkNever4Arg (fun ⟨dg, hb⟩ => by
               have hdg_dst : dg.header.dst.toNat = dst32.val := by
@@ -512,10 +475,11 @@ theorem header_spec_v4
           | none =>
             rw [hhop_case] at hhopAct hfh4
             simp only [Option.map_none] at hhopAct
-            refine ⟨.Never .NoRoute, by
-              rw [hd24]; simp only [bind_ok, hne0, hne127, decide_false, Bool.or_self,
-                Bool.false_eq_true, ↓reduceIte]; rw [hhopAct]; simp only [bind_ok],
-              (fun _ h => by cases h), (fun h => by cases h), ?_⟩
+            refine ⟨.Never .NoRoute, {
+              header_eq := hdo.trans (by
+                rw [hd24]; simp only [bind_ok, hne0, hne127, decide_false, Bool.or_self,
+                Bool.false_eq_true, ↓reduceIte]; rw [hhopAct]; simp only [bind_ok]),
+              now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
             intro f hf t; injection hf with hf; subst hf
             have hno : ¬ ∃ nh, FirstHop (hostOf c e4 e6 g4 g6) q.paths
                 (sendKey (sendOf rq (List.replicate rq.payload.val 0))) nh := by
@@ -532,10 +496,11 @@ theorem header_spec_v4
             obtain ⟨hfh_nh, paths', hcache', hpaths'⟩ := hfh4
             by_cases hbig : rq.payload > most4
             · have hgt : most4.val < rq.payload.val := by scalar_tac
-              refine ⟨.Never .TooLarge, by
-                rw [hd24]; simp only [bind_ok, hne0, hne127, decide_false, Bool.or_self,
-                  Bool.false_eq_true, ↓reduceIte]; rw [hhopAct]; simp only [bind_ok, hbig, ↓reduceIte],
-                (fun _ h => by cases h), (fun h => by cases h), ?_⟩
+              refine ⟨.Never .TooLarge, {
+                header_eq := hdo.trans (by
+                  rw [hd24]; simp only [bind_ok, hne0, hne127, decide_false, Bool.or_self,
+                  Bool.false_eq_true, ↓reduceIte]; rw [hhopAct]; simp only [bind_ok, hbig, ↓reduceIte]),
+                now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
               intro f hf t; injection hf with hf; subst hf
               have hfh_key : FirstHop (hostOf c e4 e6 g4 g6) q.paths
                   (sendKey (sendOf rq (List.replicate rq.payload.val 0))) (natBytes 4 nh.val) := by
@@ -584,11 +549,12 @@ theorem header_spec_v4
                     change 65535 ≤ Usize.max at h65u
                     omega
                   let buf := mkBuf 20 (List.replicate rq.payload.val 0) hbuf_max
-                  obtain ⟨_, dg, _, _, _, _, _, _, _, hbuilt_buf⟩ :=
+                  obtain ⟨_, dg, hwb⟩ :=
                     ipv4_built_of_write c e4 e6 g4 g6 hinv.cfgOk rq sa da buf 0 hsrc_eq hdst_eq
                       (by rw [mkBuf_length, List.length_replicate]; omega)
                       (by rw [mkBuf_length, List.length_replicate]; omega)
                       httl_nz hsrc_ok hdst0 hdst_nlb
+                  have hbuilt_buf := hwb.built
                   have hdrop_buf : wire (buf.val.drop 20) = List.replicate rq.payload.val 0 := by
                     rw [wire_drop]; exact mkBuf_drop 20 _ _
                   rw [hdrop_buf] at hbuilt_buf
@@ -603,11 +569,12 @@ theorem header_spec_v4
                     change 20 ≤ Usize.max at h20u
                     simpa using h20u
                   let buf := mkBuf 20 [] hbuf_max
-                  obtain ⟨_, dg, _, _, _, _, _, _, _, hbuilt_buf⟩ :=
+                  obtain ⟨_, dg, hwb⟩ :=
                     ipv4_built_of_write c e4 e6 g4 g6 hinv.cfgOk rq sa da buf 0 hsrc_eq hdst_eq
                       (by rw [mkBuf_length]; simp)
                       (by rw [mkBuf_length]; simp)
                       httl_nz hsrc_ok hdst0 hdst_nlb
+                  have hbuilt_buf := hwb.built
                   have hdrop_buf : wire (buf.val.drop 20) = [] := by
                     rw [wire_drop]; exact mkBuf_drop 20 [] hbuf_max
                   rw [hdrop_buf] at hbuilt_buf
@@ -649,21 +616,21 @@ theorem header_spec_v4
                 rw [hd24]; simp only [hne0, hne127, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
                   bind_ok]
                 rw [hhopAct]; simp only [bind_ok, hbig, ↓reduceIte, hhdr4, hlu, hadd, hd]
-              refine ⟨.Now hd, hres, ?_, (fun h => by cases h), (fun _ h => by cases h)⟩
+              refine ⟨.Now hd, {
+                header_eq := hdo.trans hres, now := ?_, later := (fun h => by cases h),
+                never := fun _ h => by cases h }⟩
               intro hd' heq; injection heq with heq; subst heq
               refine ⟨by simp [hd]; omega, rfl, by simp [hd, bytes4], ?_, ?_⟩
               · intro now t out hout_len
                 have hout_val : out.length = 20 + rq.payload.val := by simpa [hd] using hout_len
                 have h20 : 20 ≤ out.length := by omega
                 have hle_mtu : out.length ≤ c.mtu.val := by omega
-                obtain ⟨out', dg, hw, hlen', hdrop', henc, htot, htos, hdg_at, hbuilt⟩ :=
+                obtain ⟨out', dg, hwb⟩ :=
                   ipv4_built_of_write c e4 e6 g4 g6 hinv.cfgOk rq sa da out 0
                     hsrc_eq hdst_eq h20 (by omega) httl_nz hsrc_ok hdst0 hdst_nlb
-                obtain ⟨host_new, hwrap, hhost_r4, hhost_r6, hcfg', hpmax', hpmtu', hlinkMtu', hpmtu4', hacquiring', hv4', hv4l',
-                  hv6', hv6l', hg4', hg4l', hg6', hg6l', hl6', hicmp', hlim', hlim4', hnow_ge,
-                  hlast4', hlast4Redir', hredir_case⟩ :=
+                obtain ⟨host_new, hw4⟩ :=
                   wrap4_no_routes mem c e4 e6 g4 g6 s q rq sa da now out out' hinv
-                    hsrc_eq hdst_eq hsrc_ok hdst0 hw
+                    hsrc_eq hdst_eq hsrc_ok hdst0 hwb.write_eq
                 -- Choose `paths_fin` matching `redirOf host_new` (keeping or evicting redirect)!
                 obtain ⟨paths_fin, hcache_fin, hpaths_fin, howedOk_fin⟩ :
                     ∃ paths_fin,
@@ -672,7 +639,7 @@ theorem header_spec_v4
                         (natBytes 4 nh.val) paths_fin ∧
                       PathsInv c (redirOf host_new) paths_fin ∧
                       ∀ f ∈ q.owed, OwedFrameOk c e4 e6 g4 g6 (redirOf host_new) f := by
-                  rcases hredir_case with hsame | ⟨rs, rd, rt, rg, hred_was, hred_now, hqnil, hne_r⟩
+                  rcases hw4.redir with hsame | ⟨rs, rd, rt, rg, hred_was, hred_now, hqnil, hne_r⟩
                   · exact ⟨paths', hcache', by rw [hsame]; exact hpaths',
                       fun f hf => by rw [hsame]; exact hinv.owedOk f hf⟩
                   · have hp_was : PathsInv c (some (rs, rd, rt, rg)) q.paths := by
@@ -695,79 +662,79 @@ theorem header_spec_v4
                     RfcFormIpReading.ipAddrOf, ipWire_eq_wire, src32, dst32, ← u32_from_be_bytes_wire]
                 have hsendable : Ipv4Sendable (hostOf c e4 e6 g4 g6) q.paths 0
                     (sendOf rq (wire (out.val.drop 20))) (natBytes 4 nh.val) dg paths_fin :=
-                  ⟨hbuilt, hkey_eq ▸ hfh_nh, hkey_eq ▸ hcache_fin, fun h => by simp [hostOf, RfcFormIpReading.ipHostOf] at h⟩
+                  ⟨hwb.built, hkey_eq ▸ hfh_nh, hkey_eq ▸ hcache_fin, fun h => by simp [hostOf, RfcFormIpReading.ipHostOf] at h⟩
                 have hfit : dg.header.totalLength.toNat ≤
                     Whole.sendLimit4 (hostOf c e4 e6 g4 g6) q.paths q.pmtu4 (sendOf rq (wire (out.val.drop 20))) := by
-                  rw [currentLimit, htot, hout_val]
+                  rw [currentLimit, hwb.total_length, hout_val]
                   have payloadFits : rq.payload.val ≤ most4.val := by scalar_tac
                   omega
                 have huniq' : Ipv4IdentificationUnique (hostOf c e4 e6 g4 g6).mdl (q.sent4 ++ [(t, dg)]) :=
-                  id_unique_append_atomic _ t (hostOf_mdl_pos c e4 e6 g4 g6) q.sent4 dg hinv.sent4Atomic hdg_at
+                  id_unique_append_atomic _ t (hostOf_mdl_pos c e4 e6 g4 g6) q.sent4 dg hinv.sent4Atomic hwb.atomic
                 let q' : Whole.State := { q with paths := paths_fin, sent4 := q.sent4 ++ [(t, dg)] }
                 have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
                     (.send4 t 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent) q' := by
                   refine ⟨(by intro h; cases h), paths_fin, ⟨dg, hsendable, Or.inl ⟨hfit, rfl⟩⟩,
                     ⟨rfl, by simp only [List.zip_cons_cons, List.zip_nil_right, List.mem_singleton, forall_eq]
-                             exact ⟨hnh_eq, henc, by simp [fr, hostOf, RfcFormIpReading.ipHostOf, hlen', hle_mtu],
-                               by simp [fr, hd, htos]⟩⟩,
+                             exact ⟨hnh_eq, hwb.encodes, by simp [fr, hostOf, RfcFormIpReading.ipHostOf, hwb.length_eq, hle_mtu],
+                               by simp [fr, hd, hwb.tos_eq]⟩⟩,
                     rfl, huniq', rfl⟩
                 have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
-                  { memLaws := hinv.memLaws, cfgEq := hcfg'.trans hinv.cfgEq, cfgOk := hinv.cfgOk,
+                  { hinv with
+                    cfgEq := hw4.config.trans hinv.cfgEq,
                     pmax := by
-                      simpa only [s', hpmax', IpLayerPmtu.hostMtu6, hlinkMtu', hcfg',
+                      simpa only [s', hw4.payload_max, IpLayerPmtu.hostMtu6, hw4.link_mtu6, hw4.config,
                         q', Whole.State.cfg6, HostConfig.withLinkMtu6] using hinv.pmax,
                     addr4 := by
                       obtain ⟨s4', hs4', hle4', heq4'⟩ := hinv.addr4
-                      exact ⟨s4', by simp only [s', hv4']; exact hs4',
-                        by simp only [s', hv4l']; exact hle4', by simp only [s', hv4l']; exact heq4'⟩,
+                      exact ⟨s4', by simp only [s', hw4.v4]; exact hs4',
+                        by simp only [s', hw4.v4_len]; exact hle4', by simp only [s', hw4.v4_len]; exact heq4'⟩,
                     addr6 := by
                       obtain ⟨s6', hs6', hle6', heq6'⟩ := hinv.addr6
-                      exact ⟨s6', by simp only [s', hv6']; exact hs6',
-                        by simp only [s', hv6l']; exact hle6', by simp only [s', hv6l']; exact heq6'⟩,
-                    groups4 := by simp only [s', hg4', hg4l']; exact hinv.groups4,
-                    groups6 := by simp only [s', hg6', hg6l']; exact hinv.groups6,
-                    last4 := hlast4', last4Redir := hlast4Redir',
-                    last6 := by simp only [s', hl6']; exact hinv.last6,
-                    reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok,
-                    owed := by simp only [s', hicmp']; exact hinv.owed,
-                    icmpCountHalf := by simp only [s', hicmp']; exact hinv.icmpCountHalf,
-                    icmpSize := by simp only [s', hicmp']; exact hinv.icmpSize,
+                      exact ⟨s6', by simp only [s', hw4.v6]; exact hs6',
+                        by simp only [s', hw4.v6_len]; exact hle6', by simp only [s', hw4.v6_len]; exact heq6'⟩,
+                    groups4 := by simp only [s', hw4.groups4, hw4.groups4_len]; exact hinv.groups4,
+                    groups6 := by simp only [s', hw4.groups6, hw4.groups6_len]; exact hinv.groups6,
+                    last4 := hw4.last4, last4Redir := hw4.last4_redir,
+                    last6 := by simp only [s', hw4.last6]; exact hinv.last6,
+                    owed := by simp only [s', hw4.icmp]; exact hinv.owed,
+                    icmpCountHalf := by simp only [s', hw4.icmp]; exact hinv.icmpCountHalf,
+                    icmpSize := by simp only [s', hw4.icmp]; exact hinv.icmpSize,
                     owedOk := howedOk_fin,
-                    limit := by simp only [s', hlim']; exact hinv.limit,
-                    limit4 := by simp only [s', hlim4']; exact hinv.limit4,
-                    limitNow := ⟨by simp only [s', hlim']; have := hinv.limitNow.1; omega,
-                      by simp only [s']; have := hinv.limitNow.2; omega⟩,
+                    limit := by simp only [s', hw4.limit]; exact hinv.limit,
+                    limit4 := by simp only [s', hw4.limit4]; exact hinv.limit4,
+                    limitNow := ⟨by
+                        simp only [s', hw4.limit]; have := hinv.limitNow.1; have := hw4.now_val; omega,
+                      by simp only [s']; have := hinv.limitNow.2; have := hw4.now_val; omega⟩,
                     paths := hpaths_fin,
                     sent4Atomic := fun p hp => by
                       simp only [q', List.mem_append, List.mem_singleton] at hp
                       rcases hp with hm | rfl
                       · exact hinv.sent4Atomic p hm
-                      · exact hdg_at,
-                   
-                    heldNone := hinv.heldNone, holdNone := hinv.holdNone,
-                    defaults := ⟨hinv.defaults.1, by simp only [s', hhost_r4]; exact hinv.defaults.2.1,
-                      by simp only [s', hhost_r6]; exact hinv.defaults.2.2⟩,
-                    frozen := hinv.frozen_of rfl rfl rfl (by simp only [s', hicmp']) rfl,
-                    sound := hinv.sound, v4Live := hinv.v4Live,
+                      · exact hwb.atomic,
+                    defaults := ⟨hinv.defaults.1, by simp only [s', hw4.routes4_len]; exact hinv.defaults.2.1,
+                      by simp only [s', hw4.routes6_len]; exact hinv.defaults.2.2⟩,
+                    frozen := hinv.frozen_of rfl rfl rfl (by simp only [s', hw4.icmp]) rfl,
                     pmtu := by
-                      simp only [s', q', hpmtu']
+                      simp only [s', q', hw4.pmtu6]
                       exact ⟨hcache_fin.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩,
                     pmtu4 := by
-                      simpa only [s', q', hpmtu4'] using hinv.pmtu4
-                    acquiring4 := by simpa only [s', q', hacquiring'] using hinv.acquiring4 }
+                      simpa only [s', q', hw4.pmtu4] using hinv.pmtu4
+                    acquiring4 := by simpa only [s', q', hw4.acquiring4] using hinv.acquiring4 }
                 exact ⟨s', out', .send4 t 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent,
-                  q', hwrap, hlen', hdrop', hstep, rfl, rfl, rfl, rfl, rfl, hnow_ge, by simp [s', hicmp'], rfl, rfl, hinv'⟩
+                  q', hw4.wrap_eq, hwb.length_eq, hwb.drop_eq, hstep, rfl, rfl, rfl, rfl, rfl, hw4.now_val, by simp [s', hw4.icmp], rfl, rfl, hinv'⟩
               · have hbuf_max : 20 + (List.replicate rq.payload.val (0 : UInt8)).length ≤ Usize.max := by
                   rw [List.length_replicate]
                   have h65u : (65535#usize : Usize).val ≤ Usize.max := by scalar_tac
                   change 65535 ≤ Usize.max at h65u
                   omega
                 let buf := mkBuf 20 (List.replicate rq.payload.val 0) hbuf_max
-                obtain ⟨_, dg, _, _, _, _, htot, _, _, hbuilt_buf⟩ :=
+                obtain ⟨_, dg, hwb⟩ :=
                   ipv4_built_of_write c e4 e6 g4 g6 hinv.cfgOk rq sa da buf 0 hsrc_eq hdst_eq
                     (by rw [mkBuf_length, List.length_replicate]; omega)
                     (by rw [mkBuf_length, List.length_replicate]; omega)
                     httl_nz hsrc_ok hdst0 hdst_nlb
+                have htot := hwb.total_length
+                have hbuilt_buf := hwb.built
                 have hdrop_buf : wire (buf.val.drop 20) = List.replicate rq.payload.val 0 := by
                   rw [wire_drop]; exact mkBuf_drop 20 _ _
                 rw [hdrop_buf] at hbuilt_buf
@@ -800,12 +767,11 @@ theorem header_spec_v4
             simp only [boot4, Bool.and_eq_true, decide_eq_true_eq] at hinit
             obtain ⟨⟨⟨hi, hp⟩, hs⟩, hd⟩ := hinit
             refine ⟨hi, by rw [hp]; unfold UDP; rfl, by rw [hs]; rfl, by rw [hd]; rfl⟩
-          obtain ⟨o, ho, hrest⟩ := hbody4 _ (Or.inl ⟨hs0, hboot⟩) hnh4_spec
-          refine ⟨o, ?_, hrest⟩
-          rw [hhf_v4]; simp only [httl0, ↓reduceIte, hs24, bind_ok, heq0, hinit]; exact ho
+          refine hbody4 _ (Or.inl ⟨hs0, hboot⟩) hnh4_spec ?_
+          rw [hhf_v4]; simp only [httl0, ↓reduceIte, hs24, bind_ok, heq0, hinit]
         · have hhf : Host.header_for mem s.host rq = ok (.Never .Arguments) := by
             rw [hhf_v4]; simp only [httl0, ↓reduceIte, hs24, bind_ok, heq0, hinit, Bool.false_eq_true]
-          refine ⟨.Never .Arguments, hhf, (fun _ h => by cases h), (fun h => by cases h), ?_⟩
+          refine ⟨.Never .Arguments, { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
           intro f hf; injection hf with hf; subst hf
           exact mkNever4Arg (fun ⟨dg, hb⟩ => by
             have hdg_src : dg.header.src.toNat = src32.val := by
@@ -857,16 +823,15 @@ theorem header_spec_v4
                 rw [hred_none, hhop_eq src32 rq.tos hs0 hheld_dec]
                 simp only [↓reduceIte, (addrOf_v4 nh0).1, bind_ok, Option.map_some]
               · simp only [hhit, ↓reduceIte]; exact hnh4_spec
-          obtain ⟨o, ho, hrest⟩ := hbody4 _ (Or.inr ⟨hs0, hheld⟩) hcache_or_nh
-          refine ⟨o, ?_, hrest⟩
-          rw [hhf_v4]; simp only [httl0, ↓reduceIte, hs24, bind_ok, hne0, hholds4, hheld]; exact ho
+          refine hbody4 _ (Or.inr ⟨hs0, hheld⟩) hcache_or_nh ?_
+          rw [hhf_v4]; simp only [httl0, ↓reduceIte, hs24, bind_ok, hne0, hholds4, hheld]
         · have hheld_f : e4.any (fun e => e.address == src32) = false :=
             Bool.eq_false_iff.mpr hheld
           have hhf : Host.header_for mem s.host rq = ok (.Never .Arguments) := by
             rw [hhf_v4]
             simp only [httl0, ↓reduceIte, hs24, bind_ok, hne0, hholds4, hheld_f, Bool.false_eq_true,
               IpLayerAnyIpOff.any_ip_ours4_off mem s.host src32 (by rw [hcfg]; exact hinv.defaults.1)]
-          refine ⟨.Never .Arguments, hhf, (fun _ h => by cases h), (fun h => by cases h), ?_⟩
+          refine ⟨.Never .Arguments, { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
           intro f hf; injection hf with hf; subst hf
           exact mkNever4Arg (fun ⟨dg, hb⟩ => by
             have hdg_src : dg.header.src.toNat = src32.val := by
@@ -890,7 +855,7 @@ theorem ipv6_built_bytes_ge (cfg : HostConfig) (req : Send) (fr : StackBoundary.
   have hmean := henc'.2.2.1
   have hbl := henc'.2.1
   have hoff_ge : 40 ≤ off :=
-    (ipv6_encodes_tail_props _ pk fr.bytes req.protocol off henc' htail').1
+    (ipv6_encodes_tail_props _ pk fr.bytes req.protocol off henc' htail').off_ge
   have hbody_le : pk.body.length ≤ fr.bytes.length - off := by
     unfold ipv6Meaning at hmean
     have hcond : fr.bytes.length ≥ 40 ∧ fr.bytes.length ≥ 40 + v6PacketPayloadLength fr.bytes ∧

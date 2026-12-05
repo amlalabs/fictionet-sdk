@@ -21,20 +21,29 @@ private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Re
     (hx : x = ok a) (hf : f a = r) : (do let y ← x; f y) = r := by
   rw [hx, bind_ok, hf]
 
+/-- What `v4.released` does with the held datagram of `hd`: its path MTU cache `slots` after the
+release observes the datagram when it is ICMP and is unchanged otherwise. -/
+structure ReleasedCache4
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
+    (hd : V4HeldData mem c e4 e6 g4 g6 s q) (slots : Std.Array PathMtu4 61#usize) : Prop where
+  run : v4.released mem s.host hd.cast hd.unit = ok { s.host with pmtu4 := slots }
+  cache : IpLayerPmtu.ipv4CacheOf slots =
+        (if v4Protocol (wire hd.unit.val) = 1 then
+          q.pmtu4.observeIcmp (hostOf c e4 e6 g4 g6) (wire hd.unit.val) (castOf hd.cast)
+         else q.pmtu4)
+  /-- Every set path MTU is at least the IPv4 minimum of 68 octets. -/
+  floor : ∀ row ∈ slots.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val
+  unchanged : v4Protocol (wire hd.unit.val) ≠ 1 → slots = s.host.pmtu4
+
 /-- The held IPv4 release changes only the observed cache, and only for ICMP. -/
 theorem V4HeldData.released_cache
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
     (hd : V4HeldData mem c e4 e6 g4 g6 s q) :
-    ∃ slots : Std.Array PathMtu4 61#usize,
-      v4.released mem s.host hd.cast hd.unit = ok { s.host with pmtu4 := slots } ∧
-      IpLayerPmtu.ipv4CacheOf slots =
-        (if v4Protocol (wire hd.unit.val) = 1 then
-          q.pmtu4.observeIcmp (hostOf c e4 e6 g4 g6) (wire hd.unit.val) (castOf hd.cast)
-         else q.pmtu4) ∧
-      (∀ row ∈ slots.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val) ∧
-      (v4Protocol (wire hd.unit.val) ≠ 1 → slots = s.host.pmtu4) := by
+    ∃ slots : Std.Array PathMtu4 61#usize, ReleasedCache4 hd slots := by
   let cfg := hostOf c e4 e6 g4 g6
   let packet := wire hd.unit.val
   let link := hd.cast
@@ -107,13 +116,17 @@ theorem V4HeldData.released_cache
         have localLink := linkEq.mpr (ours.mp hOurs).2.2
         have mtuFloor : 68 ≤ cfg.mtu4 := by
           change 68 ≤ c.mtu.val
-          have bound := hd.hostInv.cfgOk.1
+          have bound := hd.hostInv.cfgOk.mtu_ge
           split at bound <;> omega
         by_cases enable : kind = 3#u8 ∧ code = 4#u8
         · obtain ⟨slots, run, read, floor⟩ :=
             fragmentation_needed_observed mem s.host h.destination msg longMsg cfg.mtu4 mtuFloor
-              hd.hostInv.cfgOk.2.1 hd.hostInv.pmax.1 hd.hostInv.pmtu4.2
-          refine ⟨slots, ?_, ?_, floor, fun no => False.elim (no hp)⟩
+              hd.hostInv.cfgOk.mtu_le hd.hostInv.pmax.1 hd.hostInv.pmtu4.2
+          refine ⟨slots, {
+            run := ?_,
+            cache := ?_,
+            floor := floor,
+            unchanged := fun no => False.elim (no hp) }⟩
           · unfold v4.released
             simp only [taken, bind_ok, hp', bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
               addressed, hOurs, msgRun, minMsg, readCsum, csumZero, readKind, enable.1,
@@ -123,7 +136,11 @@ theorem V4HeldData.released_cache
             have codeFour : icmpCode (payload4 packet) = 4 := codeV.trans (congrArg UScalar.val enable.2)
             change _ = q.pmtu4.observeIcmp cfg packet (castOf link)
             simp [Pmtu4Cache.observeIcmp, localHost, localLink, checkedSum, typeThree, codeFour]
-        · refine ⟨s.host.pmtu4, ?_, ?_, hd.hostInv.pmtu4.2, fun _ => rfl⟩
+        · refine ⟨s.host.pmtu4, {
+            run := ?_,
+            cache := ?_,
+            floor := hd.hostInv.pmtu4.2,
+            unchanged := fun _ => rfl }⟩
           · unfold v4.released
             by_cases k : kind = 3#u8
             · have nc : code ≠ 4#u8 := fun hc => enable ⟨k, hc⟩
@@ -140,7 +157,11 @@ theorem V4HeldData.released_cache
               exact False.elim (enable ⟨UScalar.eq_of_val_eq (kindV.symm.trans qualifies.2.2.2.1),
                 UScalar.eq_of_val_eq (codeV.symm.trans qualifies.2.2.2.2.1)⟩)
             · exact preCache.symm
-      · refine ⟨s.host.pmtu4, ?_, ?_, hd.hostInv.pmtu4.2, fun _ => rfl⟩
+      · refine ⟨s.host.pmtu4, {
+          run := ?_,
+          cache := ?_,
+          floor := hd.hostInv.pmtu4.2,
+          unchanged := fun _ => rfl }⟩
         · unfold v4.released
           simp only [taken, bind_ok, hp', bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
             addressed]
@@ -155,8 +176,11 @@ theorem V4HeldData.released_cache
           · exact preCache.symm
     · have hp' : h.protocol ≠ v4.ICMP := by
         intro e; apply hp; rw [← protocol, e, hicmp]; rfl
-      refine ⟨s.host.pmtu4, ?_, by rw [ite_eq_right hp]; exact preCache.symm,
-        hd.hostInv.pmtu4.2, fun _ => rfl⟩
+      refine ⟨s.host.pmtu4, {
+        run := ?_,
+        cache := by rw [ite_eq_right hp]; exact preCache.symm,
+        floor := hd.hostInv.pmtu4.2,
+        unchanged := fun _ => rfl }⟩
       unfold v4.released
       have notIcmp : (h.protocol != v4.ICMP) = true := bne_iff_ne.mpr hp'
       simp only [taken, bind_ok, notIcmp, ↓reduceIte]
@@ -182,6 +206,23 @@ theorem V4HeldData.released_step
       · simp [releasedState, notIcmp]
       · exact False.elim (ineligible ⟨accepted.1, icmp⟩)
 
+/-- The step `ev` of the whole host that passing up the held datagram of `hd` refines, handing up
+`u` at `now`; `r` is the whole host. -/
+structure CompletedStep4
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
+    (hd : V4HeldData mem c e4 e6 g4 g6 s q) (now : Nat)
+    (r : Machines.Rfc Whole.Ev Whole.Below Whole.Up Whole.FromTransport Whole.Down)
+    (ev : Whole.Ev) (u : Whole.Up) : Prop where
+  step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev hd.releasedState
+  below : r.below ev = []
+  above : r.above ev = []
+  up : r.up ev = [u]
+  down : r.down ev = []
+  time : r.time ev = none ∨ r.time ev = some now
+  read : ReadUp4 hd.u u
+
 /-- Passing up the held record observes the same notice at completion. -/
 theorem V4HeldData.completed_step
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb}
@@ -189,19 +230,29 @@ theorem V4HeldData.completed_step
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb} {q : Whole.State}
     (hd : V4HeldData mem c e4 e6 g4 g6 s q) (now : Nat) :
     let r := Whole.whole (hostOf c e4 e6 g4 g6) ipChoices
-    ∃ ev u, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev hd.releasedState ∧
-      r.below ev = [] ∧ r.above ev = [] ∧ r.up ev = [u] ∧ r.down ev = [] ∧
-      (r.time ev = none ∨ r.time ev = some now) ∧ ReadUp4 hd.u u := by
+    ∃ ev u, CompletedStep4 hd now r ev u := by
   rcases hd.outcome with ⟨notIcmp, out, received, pr, d, rfl, up⟩ |
     ⟨icmp, accepted, out, received, ⟨pr, e, rfl, up⟩, answer⟩
-  · refine ⟨.completeReasm4 hd.k (wire hd.unit.val) (castOf hd.cast) (.transport pr d),
-      .upward (.transport pr d), ?_, rfl, rfl, rfl, rfl, Or.inl rfl, up⟩
+  · refine ⟨.completeReasm4 hd.k (wire hd.unit.val) (castOf hd.cast) (.transport pr d), .upward (.transport pr d), {
+      step := ?_,
+      below := rfl,
+      above := rfl,
+      up := rfl,
+      down := rfl,
+      time := Or.inl rfl,
+      read := up }⟩
     exact ⟨hd.r, hd.n, hd.z, hd.body, hd.code, hd.memQ, hd.kV4, hd.finished, hd.fitLimit,
       hd.reasmBody, hd.reasmEcn, hd.fullEq, hd.linkEq, received, fun h => notIcmp h.1,
       by simp [releasedState, hd.heldEq, notIcmp]⟩
   · obtain ⟨act, response⟩ := answer now q.paths
-    refine ⟨.completeReasmIcmp4 now hd.k (wire hd.unit.val) (castOf hd.cast) (.error pr e) act [],
-      .upward (.error pr e), ?_, rfl, rfl, rfl, rfl, Or.inr rfl, up⟩
+    refine ⟨.completeReasmIcmp4 now hd.k (wire hd.unit.val) (castOf hd.cast) (.error pr e) act [], .upward (.error pr e), {
+      step := ?_,
+      below := rfl,
+      above := rfl,
+      up := rfl,
+      down := rfl,
+      time := Or.inr rfl,
+      read := up }⟩
     exact ⟨hd.r, hd.n, hd.z, hd.body, hd.code, hd.memQ, hd.kV4, hd.finished, hd.fitLimit,
       hd.reasmBody, hd.reasmEcn, hd.fullEq, hd.linkEq, icmp, accepted.1, received,
       q.paths, q.owed, response, rerouted_refl _ _ _, by simp [releasedState, hd.heldEq, icmp]⟩
@@ -321,15 +372,20 @@ theorem reasm4_delivers_internal
     exact List.mem_map.mpr ⟨first, hfirst_in, rfl⟩
   obtain ⟨ecn, hecn_op, hecn_rfc⟩ := ecn_rfc (fs.map (fun f => f.header.tos.toNat % 4))
     sl.ecn b1 hecn_fold hfirst_in_ecn hecn_nomix
-  have hmax65 : unit.length ≤ 65535 := by have := hok.2.1; omega
-  obtain ⟨unit1, hrej, hlen1, hfull_eq, hwhole1, htl1⟩ :=
+  have hmax65 : unit.length ≤ 65535 := by have := hok.mtu_le; omega
+  obtain ⟨unit1, hrejoin⟩ :=
     ipv4_rejoin_eq_reassembledEcn4 unit sl.head ecn hdr body hunit_app hhdr_len h20 h60
       hmax65 hecn_rfc.1
+  have hrej := hrejoin.run
+  have hlen1 := hrejoin.length_eq
+  have hfull_eq := hrejoin.bytes
+  have hwhole1 := hrejoin.whole
+  have htl1 := hrejoin.total_len
   rw [hbody_len] at hfull_eq
   let r_mut := backU unit1
   obtain ⟨hslots_m, hcnt_m, _, hhold_m, hunit_m⟩ := hbackU unit1 hlen1
   obtain ⟨ou, hheld_op, hheld_post⟩ :=
-    v4_held_spec mem c e4 e6 g4 g6 s.host hcfg hok hok.2.2.2.2.1 s4 hs4 hs4le hs4eq
+    v4_held_spec mem c e4 e6 g4 g6 s.host hcfg hok hok.any_ip_off s4 hs4 hs4le hs4eq
       hg4le hg4eq sl.cast unit1 hwhole1
   obtain ⟨hacc1, hpr1_ne1, hup4⟩ := hdeliver ecn.val hecn_rfc.1
   rw [← hfull_eq] at hacc1 hpr1_ne1 hup4
@@ -353,10 +409,17 @@ theorem reasm4_delivers_internal
             have hwl : (wire unit1.val).length = unit1.length := by simp [Slice.length]
             rw [htl1, ← hwl, List.take_length]
           rw [hdat4_u1] at hdg_w
-          obtain ⟨r1, ss1, hvl1', hhold_ok, hcnt1, hholding1, hss1, hk1, hcast1, hunit1⟩ :=
+          obtain ⟨r1, ss1, hvl1', hhold⟩ :=
             reasm_hold_unit mem r_mut atIdx unit1 hSl (by rw [hcnt_m]; exact hat)
               (by rw [hhold_m, hcnt_m]; exact hhold_none) ss (by rw [hslots_m]; exact hss)
               (by rw [hcnt_m]; exact hcnt_le) hvl hunit_m
+          have hhold_ok := hhold.run
+          have hcnt1 := hhold.count
+          have hholding1 := hhold.holding
+          have hss1 := hhold.slots_ref
+          have hk1 := hhold.key
+          have hcast1 := hhold.cast
+          have hunit1 := hhold.unit_kept
           have hrun : v4.reassembled mem s now atIdx = ok (.Held, { s with reasm := r1 }) := by
             unfold v4.reassembled
             refine step_bind hslot (step_bind humut ?_)
@@ -387,7 +450,7 @@ theorem reasm4_delivers_internal
           rw [hfull_eq] at hdm
           obtain ⟨hd_mod, hd_div, hd_hdr, hd_pay⟩ :=
             ipv4_reassembled_header_eq hdr body ecn.val first d (by omega) (by omega)
-              (by have := hok.2.1; omega) hecn_rfc.1 hihl hfirst_m (by rw [hbody_len]; exact hdm)
+              (by have := hok.mtu_le; omega) hecn_rfc.1 hihl hfirst_m (by rw [hbody_len]; exact hdm)
           have hihl_first_nat : first.header.ihl.toNat * 4 = hdr.length := by
             have hm := hfirst_m; unfold ipv4Meaning at hm; dsimp only at hm
             split at hm; swap; · cases hm
@@ -404,7 +467,7 @@ theorem reasm4_delivers_internal
           refine ⟨{ s with reasm := r1 }, pr, dg, d, hrun, hheld_top, by rw [hdg_w, hfull_eq]; exact hdm, ?_⟩
           refine ⟨hfs_valid, sl.total.val, first, last, hfs_same, hfirst_in, hfirst0, hlast_in, hlast_mf, hlast_end,
             fun k hk => let ⟨f, hf, h1, h2, _⟩ := hbody_cov k hk; ⟨f, hf, h1, h2⟩,
-            by have := hok.2.1; omega, by rw [hd_mod]; exact hecn_rfc, hd_div, by rw [← hbody_len]; exact hd_hdr,
+            by have := hok.mtu_le; omega, by rw [hd_mod]; exact hecn_rfc, hd_div, by rw [← hbody_len]; exact hd_hdr,
             by rw [hd_pay, hbody_len], fun k hk => by rw [hd_pay]; exact hbody_cov k hk⟩
     · exact absurd hp1 hpr1_ne1
 

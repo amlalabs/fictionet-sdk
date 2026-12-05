@@ -633,14 +633,14 @@ theorem reasm_not_acc_of_decode_err (c : Config) (e4 : List Cidr4) (e6 : List Ci
         (rw [ho] at hwalk_u; cases hwalk_u)
   have hto_wf := walkChain_to_walkFrom c e4 e6 g4 g6 b h40w hfitw hno_mj
   cases hcw : (ipv6Walk Ipv6Walk.C b).result with
-  | error errs => exact hto_wf.2.2.2.2 errs hcw pr pos hwf_u
+  | error errs => exact hto_wf.error errs hcw pr pos hwf_u
   | ok tl =>
     cases tl with
     | ipsec pr' at' =>
-      obtain ⟨h5051, hwk⟩ := hto_wf.2.1 pr' at' hcw
+      obtain ⟨h5051, hwk⟩ := hto_wf.ipsec pr' at' hcw
       rw [hwk] at hwf_u; injection hwf_u with h1 _; rw [← h1]; exact h5051
-    | noNext at' => have hwk := hto_wf.2.2.1 at' hcw; rw [hwk] at hwf_u; cases hwf_u
-    | fragmentData at' => obtain ⟨_, _, hwk⟩ := hto_wf.2.2.2.1 at' hcw; rw [hwk] at hwf_u; cases hwf_u
+    | noNext at' => have hwk := hto_wf.no_next at' hcw; rw [hwk] at hwf_u; cases hwf_u
+    | fragmentData at' => obtain ⟨_, _, hwk⟩ := hto_wf.fragment at' hcw; rw [hwk] at hwf_u; cases hwf_u
     | upper pr' at' =>
       exfalso
       rcases hrest with hearly | ⟨_, hwalk_e⟩

@@ -18,18 +18,22 @@ open scoped Classical
 
 /-! ## `v4.refused` refinement (100% unconditional, zero `Refused4Ok`) -/
 
+/-- What `datagram4 w` (the datagram cut to its total length) keeps of `w`. -/
+structure Datagram4HeaderEq (w : List UInt8) : Prop where
+  length_eq : (datagram4 w).length = v4TotalLength w
+  well_formed : WellFormed4 (datagram4 w)
+  clean : Clean4 w → Clean4 (datagram4 w)
+  header_len : v4HeaderLen (datagram4 w) = v4HeaderLen w
+  total_len : v4TotalLength (datagram4 w) = v4TotalLength w
+  protocol : v4Protocol (datagram4 w) = v4Protocol w
+  fragment_offset : v4FragmentOffset (datagram4 w) = v4FragmentOffset w
+  src : v4Src (datagram4 w) = v4Src w
+  dst : v4Dst (datagram4 w) = v4Dst w
+  source_bytes : source4 (datagram4 w) = source4 w
+  destination_bytes : destination4 (datagram4 w) = destination4 w
+
 theorem datagram4_header_eq (w : List UInt8) (hw : WellFormed4 w) :
-    (datagram4 w).length = v4TotalLength w ∧
-    WellFormed4 (datagram4 w) ∧
-    (Clean4 w → Clean4 (datagram4 w)) ∧
-    v4HeaderLen (datagram4 w) = v4HeaderLen w ∧
-    v4TotalLength (datagram4 w) = v4TotalLength w ∧
-    v4Protocol (datagram4 w) = v4Protocol w ∧
-    v4FragmentOffset (datagram4 w) = v4FragmentOffset w ∧
-    v4Src (datagram4 w) = v4Src w ∧
-    v4Dst (datagram4 w) = v4Dst w ∧
-    source4 (datagram4 w) = source4 w ∧
-    destination4 (datagram4 w) = destination4 w := by
+    Datagram4HeaderEq w := by
   have htl_le : v4TotalLength w ≤ w.length := hw.2.2.2.2.1
   have hhl_le : v4HeaderLen w ≤ v4TotalLength w := hw.2.2.2.1
   have h20 : 20 ≤ v4TotalLength w := by have := hw.2.2.1; unfold v4HeaderLen at hhl_le; omega
@@ -64,7 +68,10 @@ theorem datagram4_header_eq (w : List UInt8) (hw : WellFormed4 w) :
      by rw [htl, hlen_d], by rw [hhdr]; exact hw.2.2.2.2.2⟩
   have hcl_d : Clean4 w → Clean4 (datagram4 w) := by
     intro hc; unfold Clean4 optionsFault4 routeOpen4 at hc ⊢; rw [hhdr]; exact hc
-  exact ⟨hlen_d, hwf_d, hcl_d, hhl, htl, hpr, hfo, hsrc, hdst, hsrc4, hdst4⟩
+  exact {
+    length_eq := hlen_d, well_formed := hwf_d, clean := hcl_d, header_len := hhl,
+    total_len := htl, protocol := hpr, fragment_offset := hfo, src := hsrc, dst := hdst,
+    source_bytes := hsrc4, destination_bytes := hdst4 }
 
 def mayReport4Bool (a : v4.Cast4) (l : fictionet_interface_packets.LinkCast) (u : U32) : Bool :=
   (match a with | .Ours => true | _ => false) &&
@@ -245,9 +252,16 @@ theorem v4_held_spec
         step as ⟨sl, hsl, hsll⟩; exact ⟨hsl, hsll⟩)
       have hpkt_w : wire pkt.val = datagram4 (wire unit.val) := by
         rw [hpkt_eq, htl]; unfold datagram4; simp [List.slice, wire_take]
-      obtain ⟨dg, hdg, hdg_pkt, hdg_link, spec_d, ifaces, hsp_d, hif_d, hrdg⟩ :=
+      obtain ⟨dg, hdgp⟩ :=
         datagram_spec mem c e4 e6 g4 g6 hok host s4 hs4 hs4le hs4eq h ac cast pkt
           (wire unit.val) hwf hwh hp1v hpkt_w hhl htl hsrc hdst hac_not hac_acq haddr hours hbc
+      have hdg := hdgp.run
+      have hdg_pkt := hdgp.packet_eq
+      have hdg_link := hdgp.link_eq
+      obtain ⟨spec_d, ifaces, hrecv⟩ := hdgp.received
+      have hsp_d := hrecv.spec_dest
+      have hif_d := hrecv.interface_addresses
+      have hrdg := hrecv.read
       have hheld_ok : v4.held mem host cast unit = ok (some (.Upward (.Transport h.protocol dg))) := by
         unfold v4.held; rw [hot, bind_ok]; dsimp only; rw [hac, bind_ok]
         have hp1_ne : (h.protocol != 1#u8) = true := bne_iff_ne.mpr hp1
@@ -264,22 +278,36 @@ theorem v4_held_spec
       · exact ⟨hacc, rfl, hp1v, by simp [hostOf, RfcFormIpReading.ipHostOf, hp1v], spec_d, ifaces, hsp_d, hif_d, rfl⟩
       · exact ⟨v4Protocol (wire unit.val), _, rfl, hpr, hrdg⟩
 
+/-- The ICMPv4 Time Exceeded (code 1) datagram `out`, encoded as `bout`, from `src` to `dst`
+with hop limit `ttl`, quoting `quote`. -/
+structure TimeExceeded4Out (src dst : U32) (ttl : U8) (quote : Bytes) (out : Ipv4Datagram)
+    (bout : Bytes) : Prop where
+  encodes : Ipv4Encodes out bout
+  whole : Ipv4Whole out
+  header_ihl : out.header.ihl.toNat = 5
+  header_total_length : out.header.totalLength.toNat = 28 + quote.length
+  header_tos : out.header.tos.toNat = 0
+  header_df : out.header.df = true
+  header_mf : out.header.mf = false
+  header_fragment_offset : out.header.fragmentOffset.toNat = 0
+  header_ttl : out.header.ttl.toNat = ttl.val
+  header_protocol : out.header.protocol.toNat = 1
+  header_src : out.header.src = src.bv
+  header_dst : out.header.dst = dst.bv
+  bytes_length : bout.length = 28 + quote.length
+  meaning : ipv4Meaning bout false true = some out
+  icmp : Icmp4Encodes (.timeExceeded 1 quote) out.payload
+  version : v4Version bout = 4
+  source_bytes : source4 bout = natBytes 4 src.val
+  destination_bytes : destination4 bout = natBytes 4 dst.val
+  tos_byte : v4Tos bout = 0
+
 /-- Pure ICMPv4 Time Exceeded (code 1) datagram witness for `v4_expirable_of_zero`
 (used in `IpInv.reasmV4Ok` for unconditional `Recoverable`). -/
 theorem v4_time_exceeded_witness (src dst : U32) (ttl : U8) (quote : Bytes)
     (hq_len : 20 ≤ quote.length ∧ quote.length ≤ 68)
     (hq_v4 : v4Version quote = 4) (hq_ihl : v4Ihl quote ≥ 5) (hq_hl : quote.length ≥ v4HeaderLen quote) :
-    ∃ (out : Ipv4Datagram) (bout : Bytes),
-      Ipv4Encodes out bout ∧ Ipv4Whole out ∧
-      out.header.ihl.toNat = 5 ∧ out.header.totalLength.toNat = 28 + quote.length ∧
-      out.header.tos.toNat = 0 ∧ out.header.df = true ∧ out.header.mf = false ∧
-      out.header.fragmentOffset.toNat = 0 ∧ out.header.ttl.toNat = ttl.val ∧
-      out.header.protocol.toNat = 1 ∧ out.header.src = src.bv ∧ out.header.dst = dst.bv ∧
-      bout.length = 28 + quote.length ∧
-      ipv4Meaning bout false true = some out ∧
-      Icmp4Encodes (.timeExceeded 1 quote) out.payload ∧
-      v4Version bout = 4 ∧ source4 bout = natBytes 4 src.val ∧
-      destination4 bout = natBytes 4 dst.val ∧ v4Tos bout = 0 := by
+    ∃ (out : Ipv4Datagram) (bout : Bytes), TimeExceeded4Out src dst ttl quote out bout := by
   let raw : List U8 :=
     [11#u8, 1#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8] ++ quote.map (fun b => (⟨b.toBitVec⟩ : U8))
   let csum : Nat := Wire.internetChecksum raw
@@ -420,10 +448,14 @@ theorem v4_time_exceeded_witness (src dst : U32) (ttl : U8) (quote : Bytes)
     rw [List.drop_append, List.drop_eq_nil_of_le (by omega), List.nil_append, h4, show (4 : Nat) - 4 = 0 from rfl, List.drop_zero]
     rw [List.take_append_of_le_length (by omega), List.take_of_length_le (by omega)]
     exact u32_to_be_bytes_wire dst
-  refine ⟨d, bout, henc, ⟨hfo, hmf⟩, hihl5, htl_eq, htos, hdf, hmf, hfo, httl, hpr,
-    BitVec.eq_of_toNat_eq (by rw [hsrc]; change beNat (wire s) 0 4 = src.val; exact hbe_s),
-    BitVec.eq_of_toNat_eq (by rw [hdst]; change beNat (wire dd) 0 4 = dst.val; exact hbe_d),
-    hblen, hmean_ft, by rw [hpay.1]; exact hicmp_enc, hv4_b, hsrc_b, hdst_b, htos_b⟩
+  exact ⟨d, bout, {
+    encodes := henc, whole := ⟨hfo, hmf⟩, header_ihl := hihl5,
+    header_total_length := htl_eq, header_tos := htos, header_df := hdf, header_mf := hmf,
+    header_fragment_offset := hfo, header_ttl := httl, header_protocol := hpr,
+    header_src := BitVec.eq_of_toNat_eq (by rw [hsrc]; change beNat (wire s) 0 4 = src.val; exact hbe_s),
+    header_dst := BitVec.eq_of_toNat_eq (by rw [hdst]; change beNat (wire dd) 0 4 = dst.val; exact hbe_d),
+    bytes_length := hblen, meaning := hmean_ft, icmp := by rw [hpay.1]; exact hicmp_enc,
+    version := hv4_b, source_bytes := hsrc_b, destination_bytes := hdst_b, tos_byte := htos_b }⟩
 
 /-- Unconditional `V4ExpirableWith` witness for any IPv4 reassembly entry whose
 offset-zero fragment (if present) satisfies `SlotMatches` (proving `IpInv.reasmV4Ok`). -/
@@ -486,9 +518,27 @@ theorem v4_expirable_of_zero
           unfold v4HeaderLen; rw [hihl_q]
           simp only [quote, List.length_take]
           have := htrust.2.2.2.1; unfold v4HeaderLen at *; omega
-        obtain ⟨out, bout, henc, hwh_o, hihl_o, htl_o, htos_o, hdf_o, hmf_o, hfo_o, httl_o, hpr_o, hsrc_o, hdst_o,
-            hblen, hmean_o, hx_o, hv4_b, hsrc4_b, hdst4_b, htos_v⟩ :=
+        obtain ⟨out, bout, hte⟩ :=
           v4_time_exceeded_witness e_src.address src c.hop_limit quote hq_len hq_v4 hq_ihl hq_hl
+        have henc := hte.encodes
+        have hwh_o := hte.whole
+        have hihl_o := hte.header_ihl
+        have htl_o := hte.header_total_length
+        have htos_o := hte.header_tos
+        have hdf_o := hte.header_df
+        have hmf_o := hte.header_mf
+        have hfo_o := hte.header_fragment_offset
+        have httl_o := hte.header_ttl
+        have hpr_o := hte.header_protocol
+        have hsrc_o := hte.header_src
+        have hdst_o := hte.header_dst
+        have hblen := hte.bytes_length
+        have hmean_o := hte.meaning
+        have hx_o := hte.icmp
+        have hv4_b := hte.version
+        have hsrc4_b := hte.source_bytes
+        have hdst4_b := hte.destination_bytes
+        have htos_v := hte.tos_byte
         let f : StackBoundary.Frame := ⟨natBytes 4 nh.val, bout, 0⟩
         have hfh_all : ∀ st', PathsInv c redir st' →
             FirstHop (hostOf c e4 e6 g4 g6) st' (Whole.key4 bout) f.nextHop ∧
@@ -516,7 +566,7 @@ theorem v4_expirable_of_zero
           rw [hsrc_o]; show (hostOf c e4 e6 g4 g6).local4 (natBytes 4 e_src.address.val) = true
           rw [local4_hostOf_iff]; exact hloc_s
         have hmay_send : Ipv4HostMaySend (hostAddresses (hostOf c e4 e6 g4 g6)) false true false out := by
-          refine ⟨by rw [httl_o]; have := hok.2.2.1; omega,
+          refine ⟨by rw [httl_o]; have := hok.hop_limit_pos; omega,
             Or.inl ⟨hown_src,
               by unfold v4IsThisNetwork; rw [hsrc_o]; change ¬ e_src.address.val / 2 ^ 24 = 0; omega,
               by unfold v4IsLimitedBroadcast; rw [hsrc_o]; intro e; exact hnb_s (Or.inl (by simpa using e)),

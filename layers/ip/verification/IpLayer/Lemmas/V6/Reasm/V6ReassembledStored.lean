@@ -16,6 +16,33 @@ namespace IpLayerV6
 variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
+/-- What `v6.reassembled` on a finished IPv6 slot gives when the retained
+reassemblies keep the live invariant of `storedCfg`. -/
+structure V6ReassembledStoredPost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (storedCfg : HostConfig) (now : U64) (atIdx : Usize)
+    (k : FictionetSpec.Ip.Host.Key)
+    (a : fictionet_core.layer.Arrival
+      (fictionet_interface_datagrams.Up
+        (fictionet_interface_datagrams.Datagram (Slice U8))
+        (fictionet_interface_datagrams.Errored (Slice U8)))
+      fictionet_interface_packets.Taken)
+    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  reassembled_ok : v6.reassembled mem s now atIdx = ok (a, s')
+  core : HostSameCore s.host { s'.host with pmtu6 := s.host.pmtu6 }
+  outcome : ((a = .Held ∧ Nonempty (V6HeldData mem c e4 e6 g4 g6 s' { q with held := some k } storedCfg)) ∨
+       (a = .Done ∧ ∃ ev q',
+         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { q with held := some k } ev q' ∧
+         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [] ∧
+         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = [] ∧
+         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
+         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = [] ∧
+         ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = none ∨
+          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some now.val) ∧
+         IpInv mem c e4 e6 g4 g6 s' q' ∧ ReasmV6Inv storedCfg q'.reasm ∧ q'.sent4 = q.sent4))
+
 theorem v6_reassembled_stored_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
@@ -42,23 +69,15 @@ theorem v6_reassembled_stored_spec
     (current : Bytes) (admitted : Addressed6 (hostOf c e4 e6 g4 g6) current)
     (currentKey : ∀ source destination ident, k = .v6 source destination ident →
       destination6 current = destination) :
-    ∃ a s', v6.reassembled mem s now atIdx = ok (a, s') ∧
-      HostSameCore s.host { s'.host with pmtu6 := s.host.pmtu6 } ∧
-      ((a = .Held ∧ Nonempty (V6HeldData mem c e4 e6 g4 g6 s' { q with held := some k } storedCfg)) ∨
-       (a = .Done ∧ ∃ ev q',
-         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { q with held := some k } ev q' ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [] ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = [] ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = [] ∧
-         ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = none ∨
-          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some now.val) ∧
-         IpInv mem c e4 e6 g4 g6 s' q' ∧ ReasmV6Inv storedCfg q'.reasm ∧ q'.sent4 = q.sent4)) := by
-  obtain ⟨a, s', run, core, result⟩ := v6_reassembled_static_spec mem c e4 e6 g4 g6 s q hinv
+    ∃ a s', V6ReassembledStoredPost mem c e4 e6 g4 g6 s q storedCfg now atIdx k a s' := by
+  obtain ⟨a, s', hre⟩ := v6_reassembled_static_spec mem c e4 e6 g4 g6 s q hinv
     (protocolConfig6 storedCfg) (reasmV6Inv_stored hinv6) now hnow_eq atIdx hat ss bs hss hbs hvl
     hgath hv6_sl k r z hmem hmatch htot_ne hfin hreasm current admitted currentKey
-  refine ⟨a, s', run, core, ?_⟩
-  rcases result with ⟨held, ⟨data⟩⟩ | ⟨done, ev, q', step, below, above, up, down, time, inv', _, sent4⟩
+  refine ⟨a, s',
+    { reassembled_ok := hre.reassembled_ok
+      core := hre.core
+      outcome := ?_ }⟩
+  rcases hre.outcome with ⟨held, ⟨data⟩⟩ | ⟨done, ev, q', step, below, above, up, down, time, inv', _, sent4⟩
   · exact Or.inl ⟨held, ⟨{ toV6HeldStoredData := data, reasm6Inv := reasmV6Inv_filter hinv6 _ }⟩⟩
   · have noFragment : ∀ t p group position field, ev ≠ .frag6 t p group position field := by
       intro t p group position field equal

@@ -270,8 +270,15 @@ private theorem step_frag_end_spec (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (
   split at hg
   · rename_i _ _ _ h44
     subst h44
-    obtain ⟨hat_eq, hpl65, ha8, hnatom, halign, htot, hzero⟩ :=
+    have hfe :=
       frag_end_fragment_props p bd a f at_f hE h40 hle hend hg
+    have hat_eq := hfe.at_eq
+    have hpl65 := hfe.payload_le
+    have ha8 := hfe.header_fits
+    have hnatom := hfe.not_atomic
+    have halign := hfe.more_aligned
+    have htot := hfe.reassembled_le
+    have hzero := hfe.first_chain
     subst at_f
     refine ⟨rfl, rfl, hpl65, ha8, hnatom, halign, htot, fun ho0 => ?_⟩
     obtain ⟨hnh0, hcc⟩ := hzero ho0
@@ -598,15 +605,22 @@ private theorem walk_match_frag_rt (p : Slice U8) (bd : ipv6.Bounds) (hbd_le : b
     exact ⟨by rw [← hg_is.2.1, ha1v, hsz_val], by rw [← hg_is.1, hnx1v]; rfl,
       (show byteAt (wire p.val) (a.val + 3) = b3.val from by rw [← hi5_eq]; exact hb3v.symm).trans (by simpa using hb3z)⟩
 
+/-- What `ipv6.step` moving past an atomic Fragment header at `a` to `a'` shows. -/
+structure FragAtomProps (p : Slice U8) (bd : ipv6.Bounds) (n' : U8) (a a' : Usize) : Prop where
+  payload_le : bd.payload.val ≤ 65535
+  header_fits : a.val + 8 ≤ bd.end.val
+  next_at : a'.val = a.val + 8
+  next_eq : n'.val = byteAt (wire p.val) a.val
+  offset_zero : be16 (wire p.val) (a.val + 2) / 8 = 0
+  more_clear : be16 (wire p.val) (a.val + 2) % 2 = 0
+  next_nonzero : byteAt (wire p.val) a.val ≠ 0
+
 private theorem walk_match_frag_atom (p : Slice U8) (bd : ipv6.Bounds) (hbd_le : bd.end.val ≤ p.length)
     (hbd_40 : bd.end.val = 40 + bd.payload.val)
     (nx n' : U8) (a a' f : Usize) (fst : Bool)
     (h40a' : 40 ≤ a.val) (hle' : a.val ≤ bd.end.val) (h44' : nx.val = 44)
     (hg_is : ipv6.step fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd nx a f fst = ok (.Next n' a' a)) :
-    bd.payload.val ≤ 65535 ∧ a.val + 8 ≤ bd.end.val ∧ a'.val = a.val + 8 ∧
-    n'.val = byteAt (wire p.val) a.val ∧
-    be16 (wire p.val) (a.val + 2) / 8 = 0 ∧ be16 (wire p.val) (a.val + 2) % 2 = 0 ∧
-    byteAt (wire p.val) a.val ≠ 0 := by
+    FragAtomProps p bd n' a a' := by
   have hx44 : nx = 44#u8 := UScalar.eq_of_val_eq h44'
   have hg_frag : ipv6.fragment fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd a f = ok (.Next n' a' a) := by
     unfold ipv6.step at hg_is
@@ -649,11 +663,16 @@ private theorem walk_match_frag_atom (p : Slice U8) (bd : ipv6.Bounds) (hbd_le :
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hat
     have hne1 : be16 (wire p.val) (a.val + 2) % 2 ≠ 1 := fun h1 => hat.2 (UScalar.eq_of_val_eq (by rw [hm_v, h1]; rfl))
     have hnx1v' : nx1.val = byteAt (wire p.val) a.val := hnx1v
-    refine ⟨hpl_le, ha8, by rw [← hg_frag.2.1, ha8v]; rfl, by rw [← hg_frag.1, hnx1v'],
-      by rw [← hoff_v, hat.1]; rfl, by omega,
-      fun h0 => h0hbh (by
-        have hnx_hbh : nx1 = ipv6.HOP_BY_HOP := UScalar.eq_of_val_eq (by rw [hnx1v', h0, Ipv6Walk.k_hbh]; rfl)
-        simp [hat.1, hnx_hbh])⟩
+    refine
+      { payload_le := hpl_le
+        header_fits := ha8
+        next_at := by rw [← hg_frag.2.1, ha8v]; rfl
+        next_eq := by rw [← hg_frag.1, hnx1v']
+        offset_zero := by rw [← hoff_v, hat.1]; rfl
+        more_clear := by omega
+        next_nonzero := fun h0 => h0hbh (by
+          have hnx_hbh : nx1 = ipv6.HOP_BY_HOP := UScalar.eq_of_val_eq (by rw [hnx1v', h0, Ipv6Walk.k_hbh]; rfl)
+          simp [hat.1, hnx_hbh]) }
   · rw [v6_if_f hat] at hg_frag
     exfalso
     obtain ⟨lenU, hlenU, hlenUv⟩ := ok_of_spec (UScalar.sub_spec (x := rem) (y := 8#usize) (by scalar_tac))
@@ -788,11 +807,11 @@ theorem walk_match_frag (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : L
           rw [h44', v6_if_f (by decide : ¬ (44 : Nat) = 59),
             v6_if_f (fun h : (44 : Nat) = 0 ∧ fst = false => by cases h.1),
             v6_if_t rfl,
-            v6_if_f (by unfold payloadLength6; rw [← hbd_pay]; omega : ¬ payloadLength6 (wire p.val) > 65535),
-            v6_if_f (by omega : ¬ limit6 (wire p.val) < a.val + 8),
-            v6_if_f (fun h : be16 (wire p.val) (a.val + 2) / 8 = 0 ∧ byteAt (wire p.val) a.val = 0 => hat_step.2.2.2.2.2.2 h.2),
-            v6_if_t ⟨hat_step.2.2.2.2.1, hat_step.2.2.2.2.2.1⟩,
-            ← hat_step.2.2.1, ← hat_step.2.2.2.1]
+            v6_if_f (by unfold payloadLength6; rw [← hbd_pay]; have := hat_step.payload_le; omega : ¬ payloadLength6 (wire p.val) > 65535),
+            v6_if_f (by have := hat_step.header_fits; omega : ¬ limit6 (wire p.val) < a.val + 8),
+            v6_if_f (fun h : be16 (wire p.val) (a.val + 2) / 8 = 0 ∧ byteAt (wire p.val) a.val = 0 => hat_step.next_nonzero h.2),
+            v6_if_t ⟨hat_step.offset_zero, hat_step.more_clear⟩,
+            ← hat_step.next_at, ← hat_step.next_eq]
           exact hrec
 
 end

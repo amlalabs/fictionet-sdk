@@ -718,6 +718,27 @@ theorem routeHopsBytes_addrList (hops : List U32) :
         simp only [List.foldl_cons, List.foldl_nil, hba 0 (by omega), hba 1 (by omega),
           hba 2 (by omega), hba 3 (by omega)]
 
+/-- The IPv4 datagram `d` that the header with the source-route option `O` (option `opt_kind`
+over `hops`) and hop limit `z8`, from `s` to `dd`, encodes as `b` with the data `payload_u8`. -/
+structure RouteOptsEncodes (opt_kind : U8) (hops : List U32) (z8 : U8) (s dd payload_u8 O : List U8)
+    (b : Bytes) (d : Ipv4Datagram) : Prop where
+  encodes : Ipv4Encodes d b
+  meaning : ipv4Meaning b false true = some d
+  header_ihl : d.header.ihl.toNat = (20 + O.length) / 4
+  header_total_length : d.header.totalLength.toNat = 20 + O.length + payload_u8.length
+  header_tos : d.header.tos.toNat = 0
+  header_identification : d.header.identification.toNat = 0
+  header_df : d.header.df = true
+  header_mf : d.header.mf = false
+  header_fragment_offset : d.header.fragmentOffset.toNat = 0
+  header_ttl : d.header.ttl.toNat = z8.val
+  header_protocol : d.header.protocol.toNat = 1
+  header_src : d.header.src.toNat = beNat (wire s) 0 4
+  header_dst : d.header.dst.toNat = beNat (wire dd) 0 4
+  payload : d.payload = wire payload_u8
+  route_option : (if opt_kind = 131#u8 then Ipv4Option.looseSourceRoute 4 (hops.map UScalar.bv)
+      else Ipv4Option.strictSourceRoute 4 (hops.map UScalar.bv)) ∈ d.header.options
+
 theorem routeOpts_frame_and_encodes (opt_kind : U8) (hk_sr : opt_kind = 131#u8 ∨ opt_kind = 137#u8)
     (hops : List U32) (hpos : 1 ≤ hops.length) (hle9 : hops.length ≤ 9)
     (z0 z2 z3 z8 c0 c1 : U8) (s dd payload_u8 : List U8)
@@ -730,16 +751,7 @@ theorem routeOpts_frame_and_encodes (opt_kind : U8) (hk_sr : opt_kind = 131#u8 �
       Wire.internetChecksum (Ipv4Encode.hdrList z0 0#u8 z2 z3 0#u8 0#u8 64#u8 0#u8 z8 1#u8 0#u8 0#u8 s dd O)) :
     let H := Ipv4Encode.hdrList z0 0#u8 z2 z3 0#u8 0#u8 64#u8 0#u8 z8 1#u8 c0 c1 s dd O
     let b := wire H ++ wire payload_u8
-    ∃ d, Ipv4Encodes d b ∧ ipv4Meaning b false true = some d ∧
-      d.header.ihl.toNat = (20 + O.length) / 4 ∧
-      d.header.totalLength.toNat = 20 + O.length + payload_u8.length ∧
-      d.header.tos.toNat = 0 ∧ d.header.identification.toNat = 0 ∧
-      d.header.df = true ∧ d.header.mf = false ∧ d.header.fragmentOffset.toNat = 0 ∧
-      d.header.ttl.toNat = z8.val ∧ d.header.protocol.toNat = 1 ∧
-      d.header.src.toNat = beNat (wire s) 0 4 ∧ d.header.dst.toNat = beNat (wire dd) 0 4 ∧
-      d.payload = wire payload_u8 ∧
-      (if opt_kind = 131#u8 then Ipv4Option.looseSourceRoute 4 (hops.map UScalar.bv)
-       else Ipv4Option.strictSourceRoute 4 (hops.map UScalar.bv)) ∈ d.header.options := by
+    ∃ d, RouteOptsEncodes opt_kind hops z8 s dd payload_u8 O b d := by
   have hOlen : O.length = 4 + hops.length * 4 := by
     rw [hO_eq]; simp [routeHopsBytes_len]; omega
   have hO_wire : wire O =
@@ -897,8 +909,21 @@ theorem routeOpts_frame_and_encodes (opt_kind : U8) (hk_sr : opt_kind = 131#u8 �
         rw [this]; exact Nat.mod_eq_of_lt (by omega)
       · simp only [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by have := u8_lt z2; have := u8_lt z3; omega)
     · cases hmean_true
-  exact ⟨d, henc, hmean_false, hfields_extra.1, hfields_extra.2.1, htos, hid, hdf, hmf, hfo,
-    httl, hpr,
-    by rw [hsrc]; rfl, by rw [hdst]; rfl, hpay.1, hfields_extra.2.2⟩
+  exact ⟨d, {
+    encodes := henc,
+    meaning := hmean_false,
+    header_ihl := hfields_extra.1,
+    header_total_length := hfields_extra.2.1,
+    header_tos := htos,
+    header_identification := hid,
+    header_df := hdf,
+    header_mf := hmf,
+    header_fragment_offset := hfo,
+    header_ttl := httl,
+    header_protocol := hpr,
+    header_src := by rw [hsrc]; rfl,
+    header_dst := by rw [hdst]; rfl,
+    payload := hpay.1,
+    route_option := hfields_extra.2.2 }⟩
 
 end IpLayerV4

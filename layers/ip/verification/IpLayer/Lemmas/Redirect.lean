@@ -479,6 +479,25 @@ def redirStage1
       icmp.Icmp.reroute4 mem h.icmp h.redirect4_src h.redirect4_dst h.redirect4_tos back
   else ok h.icmp
 
+/-- What applying a redirect to the owed ring leaves: the ring `i21` after the first stage and `i22`
+after the second, owing the frames rerouted (`back` is the redirect the first stage undid). -/
+structure RedirectApplyPost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (qsrc qdst : U32) (qtos : U8) (gw : U32)
+    (i21 i22 : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (back : Option (PathKey × U32)) : Prop where
+  /-- The first stage reroutes the frames of the redirect it replaces (if any). -/
+  stage1_run : redirStage1 mem s.host qsrc qdst qtos = ok i21
+  /-- The second stage reroutes the frames of this redirect. -/
+  reroute_run : icmp.Icmp.reroute4 mem i21 qsrc qdst qtos gw = ok i22
+  count_eq : i22.count = s.host.icmp.count
+  size_eq : i22.size = s.host.icmp.size
+  owes : Owes mem i22 (q.owed.map
+    (redirFrame back ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩ (natBytes 4 gw.val)))
+  /-- Every owed frame, rerouted, can still be sent under the new redirect. -/
+  owed_ok : ∀ f ∈ q.owed, OwedFrameOk c e4 e6 g4 g6 (some (qsrc, qdst, qtos, gw))
+    (redirFrame back ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩ (natBytes 4 gw.val) f)
+
 /-- The two reroutes of `v4::handle_redirect` (the path the Redirect replaces goes back to its own first
 hop, then the redirected path goes to the new gateway) leave the ring owing the same frames, each
 ready to leave under the new Redirect cache. -/
@@ -489,14 +508,7 @@ theorem redirect_apply
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (qsrc qdst : U32) (qtos : U8) (gw : U32)
     (hndir : direct4 (hostOf c e4 [] [] []) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false) :
-    ∃ (i21 i22 : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (back : Option (PathKey × U32)),
-      redirStage1 mem s.host qsrc qdst qtos = ok i21 ∧
-      icmp.Icmp.reroute4 mem i21 qsrc qdst qtos gw = ok i22 ∧
-      i22.count = s.host.icmp.count ∧ i22.size = s.host.icmp.size ∧
-      Owes mem i22 (q.owed.map
-        (redirFrame back ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩ (natBytes 4 gw.val))) ∧
-      ∀ f ∈ q.owed, OwedFrameOk c e4 e6 g4 g6 (some (qsrc, qdst, qtos, gw))
-        (redirFrame back ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩ (natBytes 4 gw.val) f) := by
+    ∃ (i21 i22 : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (back : Option (PathKey × U32)), RedirectApplyPost mem c e4 e6 g4 g6 s q qsrc qdst qtos gw i21 i22 back := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   have hadd : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max := hinv.icmpCountHalf
   -- stage 1
@@ -540,8 +552,10 @@ theorem redirect_apply
         · exact ⟨s.host.redirect4_dst, by simp [hd]⟩
         · exact ⟨c.gateway4, by simp [hd, hgw4]⟩
       obtain ⟨b, hb⟩ := hsome_o1
-      obtain ⟨i21, hi21, hc21, hsz21, howes21⟩ := reroute4_spec mem hinv.memLaws s.host.icmp q.owed
+      obtain ⟨i21, hreroutePost⟩ := reroute4_spec mem hinv.memLaws s.host.icmp q.owed
         s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos b hinv.owed hadd
+      have hi21 := hreroutePost.run; have hc21 := hreroutePost.count_eq
+      have hsz21 := hreroutePost.size_eq; have howes21 := hreroutePost.owes
       refine ⟨i21, some (⟨false, natBytes 4 s.host.redirect4_src.val, natBytes 4 s.host.redirect4_dst.val,
         s.host.redirect4_tos.val⟩, b), ?_, hc21, hsz21, ?_, (fun h => by cases h), ?_⟩
       · unfold redirStage1
@@ -571,9 +585,13 @@ theorem redirect_apply
           exact ⟨this.1.1, this.1.2, this.2⟩
         · cases hR
   -- stage 2
-  obtain ⟨i22, hi22, hc22, hsz22, howes22⟩ := reroute4_spec mem hinv.memLaws i21 (q.owed.map (redir1 back))
+  obtain ⟨i22, hreroutePost⟩ := reroute4_spec mem hinv.memLaws i21 (q.owed.map (redir1 back))
     qsrc qdst qtos gw howes21 (by rw [hc21]; exact hadd)
-  refine ⟨i21, i22, back, hi21, hi22, by rw [hc22, hc21], by rw [hsz22, hsz21], ?_, ?_⟩
+  have hi22 := hreroutePost.run; have hc22 := hreroutePost.count_eq
+  have hsz22 := hreroutePost.size_eq; have howes22 := hreroutePost.owes
+  refine ⟨i21, i22, back,
+      { stage1_run := hi21, reroute_run := hi22, count_eq := by rw [hc22, hc21],
+        size_eq := by rw [hsz22, hsz21], owes := ?_, owed_ok := ?_ }⟩
   · have hm : (q.owed.map (redir1 back)).map
         (rerouteFrame ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩ (natBytes 4 gw.val)) =
         q.owed.map (redirFrame back ⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩ (natBytes 4 gw.val)) := by

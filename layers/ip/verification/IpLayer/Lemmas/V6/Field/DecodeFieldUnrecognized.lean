@@ -326,16 +326,21 @@ theorem decode_field_unrecognized (c : Config) (e4 : List Cidr4) (e6 : List Cidr
     unfold Ipv6HasError
     refine ⟨hcond.1, hcond.2.2, Or.inr ⟨hcond.2.1, Or.inr ⟨[.nextHeaderUnrecognized h.field.val], hres_cfg', List.mem_singleton_self _⟩⟩⟩
 
-theorem decode_walk_ok (p : Slice U8) (h : ipv6.Packet)
-    (hdec : ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h)) :
-    (wire p.val).length ≥ 40 ∧ (wire p.val).length ≥ 40 + v6PacketPayloadLength (wire p.val) ∧
-    v6Version (wire p.val) = 6 ∧
-    ¬ (v6PayloadLength (wire p.val) = 0 ∧ v6NextHeader (wire p.val) = nhHopByHop ∧
-       v6ValidJumboField (wire p.val) = none) ∧
-    ∃ bd : ipv6.Bounds, bd.end = h.end ∧ bd.end.val ≤ p.length ∧
+/-- What a successful `ipv6.decode` of `p` into `h` shows: the fixed header is sound and the walk from its bounds gives `h`. -/
+structure DecodeWalkOk (p : Slice U8) (h : ipv6.Packet) : Prop where
+  length_ge_40 : (wire p.val).length ≥ 40
+  length_ge_payload : (wire p.val).length ≥ 40 + v6PacketPayloadLength (wire p.val)
+  version : v6Version (wire p.val) = 6
+  no_missing_jumbo : ¬ (v6PayloadLength (wire p.val) = 0 ∧ v6NextHeader (wire p.val) = nhHopByHop ∧
+      v6ValidJumboField (wire p.val) = none)
+  bounds : ∃ bd : ipv6.Bounds, bd.end = h.end ∧ bd.end.val ≤ p.length ∧
       bd.end.val = 40 + bd.payload.val ∧ bd.payload.val = v6PacketPayloadLength (wire p.val) ∧
       bd.base.val = v6PayloadLength (wire p.val) ∧
-      ipv6.walk fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd = ok (.Ok (h.tail, h.field)) := by
+      ipv6.walk fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd = ok (.Ok (h.tail, h.field))
+
+theorem decode_walk_ok (p : Slice U8) (h : ipv6.Packet)
+    (hdec : ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h)) :
+    DecodeWalkOk p h := by
   have hspec := Ipv6Walk.ipv6_packet_decode p
   rw [hdec, WP.spec_ok] at hspec
   obtain ⟨m, hmean, _, _, _, _⟩ := hspec
@@ -367,7 +372,12 @@ theorem decode_walk_ok (p : Slice U8) (h : ipv6.Packet)
           (6 + 8 * byteAt (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) 41))).stop <;>
         (rw [hws] at hmean; cases hmean)
     · rw [v6_if_f h48] at hmean; cases hmean
-  refine ⟨hcond.1, hcond.2.1, hcond.2.2, hno_mj, ?_⟩
+  refine
+    { length_ge_40 := hcond.1
+      length_ge_payload := hcond.2.1
+      version := hcond.2.2
+      no_missing_jumbo := hno_mj
+      bounds := ?_ }
   unfold ipv6.decode at hdec; rw [Ipv6Walk.k_header] at hdec
   have hn40 : ¬ Slice.len p < 40#usize := by scalar_tac
   simp only [hn40, ↓reduceIte] at hdec
@@ -529,17 +539,23 @@ theorem firstHeaderEnd_isSome_eq_chainComplete (cfg : HostConfig) (p : Bytes) (l
         · rw [v6_if_t (by omega : pos + upperHeaderSize Ipv6Walk.C nh (Ipv6Walk.seg p pos limit) ≤ limit), v6_if_t hle_u]; rfl
         · rw [v6_if_f (by omega : ¬ pos + upperHeaderSize Ipv6Walk.C nh (Ipv6Walk.seg p pos limit) ≤ limit), v6_if_f hle_u]
 
+/-- What `ipv6.fragment` ending at the Fragment header at `a` shows about that header. -/
+structure FragEndProps (p : Slice U8) (bd : ipv6.Bounds) (a at_f : Usize) : Prop where
+  at_eq : at_f = a
+  payload_le : bd.payload.val ≤ 65535
+  header_fits : a.val + 8 ≤ bd.end.val
+  not_atomic : ¬ (be16 (wire p.val) (a.val + 2) / 8 = 0 ∧ ¬ be16 (wire p.val) (a.val + 2) % 2 = 1)
+  more_aligned : (be16 (wire p.val) (a.val + 2) % 2 = 1 → (bd.end.val - (a.val + 8)) % 8 = 0)
+  reassembled_le : (a.val - 40) + 8 * (be16 (wire p.val) (a.val + 2) / 8) + (bd.end.val - (a.val + 8)) ≤ 65535
+  first_chain : (be16 (wire p.val) (a.val + 2) / 8 = 0 →
+      byteAt (wire p.val) a.val ≠ nhHopByHop ∧
+      chainComplete Ipv6Walk.C (byteAt (wire p.val) a.val) (Ipv6Walk.seg (wire p.val) (a.val + 8) bd.end.val) = true)
+
 theorem frag_end_fragment_props (p : Slice U8) (bd : ipv6.Bounds) (a f at_f : Usize)
     (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ a.val) (hle : a.val ≤ bd.end.val)
     (hend : bd.end.val = 40 + bd.payload.val)
     (hg : ipv6.fragment fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd a f = ok (.End (.Fragment at_f))) :
-    at_f = a ∧ bd.payload.val ≤ 65535 ∧ a.val + 8 ≤ bd.end.val ∧
-    ¬ (be16 (wire p.val) (a.val + 2) / 8 = 0 ∧ ¬ be16 (wire p.val) (a.val + 2) % 2 = 1) ∧
-    (be16 (wire p.val) (a.val + 2) % 2 = 1 → (bd.end.val - (a.val + 8)) % 8 = 0) ∧
-    (a.val - 40) + 8 * (be16 (wire p.val) (a.val + 2) / 8) + (bd.end.val - (a.val + 8)) ≤ 65535 ∧
-    (be16 (wire p.val) (a.val + 2) / 8 = 0 →
-      byteAt (wire p.val) a.val ≠ nhHopByHop ∧
-      chainComplete Ipv6Walk.C (byteAt (wire p.val) a.val) (Ipv6Walk.seg (wire p.val) (a.val + 8) bd.end.val) = true) := by
+    FragEndProps p bd a at_f := by
   unfold ipv6.fragment at hg
   rw [Ipv6Walk.k_pmax] at hg
   by_cases hp : bd.payload > 65535#usize
@@ -621,7 +637,14 @@ theorem frag_end_fragment_props (p : Slice U8) (bd : ipv6.Bounds) (a f at_f : Us
   · rw [v6_if_t hinc] at hg; simp at hg
   rw [v6_if_f hinc] at hg
   simp only [ok.injEq, ipv6.Step.End.injEq, ipv6.Tail.Fragment.injEq] at hg
-  refine ⟨hg.symm, hpl_le, ha8, hnatom, halign, htot_le, fun ho0 => ?_⟩
+  refine
+    { at_eq := hg.symm
+      payload_le := hpl_le
+      header_fits := ha8
+      not_atomic := hnatom
+      more_aligned := halign
+      reassembled_le := htot_le
+      first_chain := fun ho0 => ?_ }
   have hoff0 : offU = 0#usize := UScalar.eq_of_val_eq (by rw [hoff_v]; exact ho0)
   have hnh_ne0 : byteAt (wire p.val) a.val ≠ nhHopByHop := by
     intro h0; apply h0hbh; simp only [Bool.and_eq_true, decide_eq_true_eq]

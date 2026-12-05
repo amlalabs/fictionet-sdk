@@ -209,13 +209,15 @@ theorem v6_report_inner_spec_3
       · have hnot_full : host.icmp.len.val < host.icmp.count.val := by
           have := howes.2.2.1; have : ¬ host.icmp.count.val ≤ host.icmp.len.val := by scalar_tac
           omega
-        obtain ⟨b_lim, lim', htake_ok, _, hlim_t, hlim_f⟩ := limit_take_spec host.limit q.errors6 now hlim hmono
+        obtain ⟨b_lim, lim', htakePost⟩ := limit_take_spec host.limit q.errors6 now hlim hmono
+        have htake_ok := htakePost.run; have hlim_t := htakePost.allowed_true
+        have hlim_f := htakePost.allowed_false
         have hlast_le := limit_take_last_le host.limit lim' now b_lim htake_ok
         cases hb : b_lim with
         | false =>
           rw [hb] at htake_ok
           obtain ⟨hlim_p, hnot_rl⟩ := hlim_f hb
-          refine ⟨{ host with limit := lim' }, none, ?_, hostSameCore_refl host, hlast_le,
+          refine ⟨{ host with limit := lim' }, none, ?_, hostSameCore_with_limit host lim', hlast_le,
             by simpa using howes, rfl, rfl, by simpa using hlim_p, Or.inr (Or.inr (Or.inr hnot_rl))⟩
           exact v6_step_bind hnh6 (by
             rw [hhop_s]; simp only [core.option.Option.is_none, Bool.false_eq_true, ↓reduceIte, hfull]
@@ -264,10 +266,17 @@ theorem v6_report_inner_spec_3
             | .V6ParameterProblem code ptr => code.val ≤ 3 ∧ x = .parameterProblem code.bv ptr.bv (wire (first.val ++ second.val ++ third.val))
             | _ => False := by
             rcases hrep_msg with ⟨code, hc, hre⟩ | ⟨code, hc, hre⟩ | ⟨code, ptr, hc, hre⟩ <;> simp [hre, x, hc]
-          obtain ⟨h', owe, hsend_ok, hcore', hlim_eq', howes', hcnt', hsz', hpost⟩ :=
+          obtain ⟨h', owe, hsend⟩ :=
             v6_send_spec_3 mem c e4 e6 g4 g6 { host with limit := lim' } q hml hcfg hok he6_ne
               ⟨s6, hs6, hs6le, hs6eq⟩ hr6 howes hsz_ge hadd_cap fixed.source from_ rep.error x first second third
               1232#usize (by have := (hostOf_mtu6_ge_1280 hok he6_ne).1; scalar_tac) hmsg_ok
+          have hsend_ok := hsend.send_ok
+          have hcore' := hsend.core
+          have hlim_eq' := hsend.limit
+          have howes' := hsend.owes
+          have hcnt' := hsend.icmp_count
+          have hsz' := hsend.icmp_size
+          have hpost := hsend.outcome
           have hbody_eq : (do
             let o1 ← Host.next_hop6 mem host fixed.source
             let b3 := core.option.Option.is_none o1
@@ -311,7 +320,7 @@ theorem v6_report_inner_spec_3
             · dsimp only at hf_eq; omega
           | some f =>
             obtain ⟨_, hflen1280, hftos, hfsrc, hfdst, hftc6, howed_f, pk, henc_all, _, _, _, hpsrc, hpdst, hpexts, hptail, henc_i⟩ := hpost
-            obtain ⟨_, hf_nm, hf_nz, hf_nl⟩ := hok.2.2.2.2.2.2.1 ef hef_mem
+            obtain ⟨_, hf_nm, hf_nz, hf_nl⟩ := hok.addrs6_ok ef hef_mem
             rw [hef_eq] at hf_nm hf_nz hf_nl
             have hsrc_bv : BitVec.ofNat 128 (v6Src f.bytes) = from_.bv := by
               rw [hfsrc]; exact BitVec.eq_of_toNat_eq (by simp [Nat.mod_eq_of_lt (u128_lt from_)])
@@ -342,7 +351,7 @@ theorem v6_report_inner_spec_3
                 | .V6ParameterProblem code ptr => x = .parameterProblem code.bv ptr.bv (fullInv.take 1232)
                 | _ => False := by
               rcases hrep_msg with ⟨code, _, hre⟩ | ⟨code, _, hre⟩ | ⟨code, ptr, _, hre⟩ <;> simp only [hre, x, hcat_eq]
-            refine ⟨h', some f, hbody_eq, hcore', by rw [hlim_eq']; exact hlast_le,
+            refine ⟨h', some f, hbody_eq, { hcore' with }, by rw [hlim_eq']; exact hlast_le,
               by simpa using howes', hcnt', hsz', by rw [hlim_eq']; simpa using hlim_app,
               hrl_app, hflen1280, hftos, hftc6, hfdst, howed_f, hsrc_addr,
               pk, x, hx_take, fun cfg6 _ => henc_all cfg6, hmay_send, hpexts, hptail, by rw [hsrc_bv, hdst_bv]; exact henc_i⟩
@@ -719,21 +728,26 @@ theorem v6_report_spec
 
 /-! ## `v6.parameter` (100% unconditional Parameter Problem refinement) -/
 
+/-- The fixed IPv6 header fields of the first `n` octets of `b` are those of `b`. -/
+structure FixedHeaderPrefix (b : Bytes) (n : Nat) : Prop where
+  version : v6Version (b.take n) = v6Version b
+  source : v6Src (b.take n) = v6Src b
+  destination : v6Dst (b.take n) = v6Dst b
+  next_header : v6NextHeader (b.take n) = v6NextHeader b
+  payload_length : v6PayloadLength (b.take n) = v6PayloadLength b
+
 theorem v6_fixed_header_prefix (b : Bytes) (n : Nat) (h40 : 40 ≤ n) (hle : n ≤ b.length) :
-    v6Version (b.take n) = v6Version b ∧
-    v6Src (b.take n) = v6Src b ∧
-    v6Dst (b.take n) = v6Dst b ∧
-    v6NextHeader (b.take n) = v6NextHeader b ∧
-    v6PayloadLength (b.take n) = v6PayloadLength b := by
+    FixedHeaderPrefix b n := by
   have hb : ∀ i < 40, byteAt (b.take n) i = byteAt b i := fun i hi => by
     unfold byteAt; rw [List.getElem?_take_of_lt (by omega)]
   have hbe : ∀ off len, off + len ≤ 40 → beNat (b.take n) off len = beNat b off len := fun off len h => by
     unfold beNat; apply List.foldl_ext; intro acc k hk
     have hk' := List.mem_range.mp hk; rw [hb (off + k) (by omega)]
-  exact ⟨by unfold v6Version; rw [hb 0 (by omega)],
-    by unfold v6Src; exact hbe 8 16 (by omega),
-    by unfold v6Dst; exact hbe 24 16 (by omega),
-    by unfold v6NextHeader; rw [hb 6 (by omega)],
-    by unfold v6PayloadLength be16; exact hbe 4 2 (by omega)⟩
+  exact
+    { version := by unfold v6Version; rw [hb 0 (by omega)]
+      source := by unfold v6Src; exact hbe 8 16 (by omega)
+      destination := by unfold v6Dst; exact hbe 24 16 (by omega)
+      next_header := by unfold v6NextHeader; rw [hb 6 (by omega)]
+      payload_length := by unfold v6PayloadLength be16; exact hbe 4 2 (by omega) }
 
 end IpLayerV6

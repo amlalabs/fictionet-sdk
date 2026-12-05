@@ -80,11 +80,17 @@ theorem ip_meets_rfc
         (fun rq n => n = rq.payload.val)
         (fun rd n => n = rd.bytes.val) := by
   have hlaws : MemLaws mem := ⟨hA4, hA6, hR4, hR6, hSl, hRe, hMs, hMb⟩
-  obtain ⟨g4', g6', hcfg_eq, hinv0, hinv6_0, hnow0, _, hicmp_pos, hslots_pos, _, hto_half⟩ :=
+  obtain ⟨g4', g6', hb⟩ :=
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
+  have hcfg_eq := hb.host_eq
+  have hinv0 := hb.inv
+  have hinv6_0 := hb.v6_inv
+  have hnow0 := hb.now_zero
+  have hicmp_pos := hb.icmp_pos
+  have hslots_pos := hb.slots_pos
+  have hto_half := hb.timeout_half
   refine ⟨IpRelCore mem config addrs4.val addrs6.val g4' g6', ?_, ?_⟩
-  · refine ⟨initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val,
-      .nil (initialWholeState_initial hslots_pos hicmp_pos), hinv0, hinv6_0, ?_, ?_⟩
+  · refine ⟨initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val, { runs := .nil (initialWholeState_initial hslots_pos hicmp_pos), inv := hinv0, v6_entries := hinv6_0, kept := ?_, now_eq := ?_ }⟩
     · exact
         { allowed := ⟨initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val,
             .nil (initialWholeState_initial hslots_pos hicmp_pos)⟩
@@ -193,8 +199,10 @@ theorem reasm4_delivers_rfc
       ipv4Meaning (RfcFormIpReading.ipWire dg.packet.val) = some d ∧
       Ipv4Reassembly fs d := by
   have hlaws : MemLaws mem := ⟨hA4, hA6, hR4, hR6, hSl, hRe, hMs, hMb⟩
-  obtain ⟨g4', g6', hcfg_eq, hinv0, _, _, _, _, _, _, _⟩ :=
+  obtain ⟨g4', g6', hb⟩ :=
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
+  have hcfg_eq := hb.host_eq
+  have hinv0 := hb.inv
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv0.addr4
   have hdm65 : s.reasm.data_max.val ≤ 65472 := by
     have : U16.max = 65535 := by simp [U16.max, U16.numBits]
@@ -323,8 +331,10 @@ theorem reasm6_delivers_rfc
         ok (some (.Upward (.Transport pr dg))) ∧
       Ipv6Reassembly false fs (RfcFormIpReading.ipWire dg.packet.val) := by
   have hlaws : MemLaws mem := ⟨hA4, hA6, hR4, hR6, hSl, hRe, hMs, hMb⟩
-  obtain ⟨g4', g6', hcfg_eq, hinv0, _, _, _, _, _, _, _⟩ :=
+  obtain ⟨g4', g6', hb⟩ :=
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
+  have hcfg_eq := hb.host_eq
+  have hinv0 := hb.inv
   have hdm65 : s.reasm.data_max.val ≤ 65472 := by
     have : U16.max = 65535 := by simp [U16.max, U16.numBits]
     omega

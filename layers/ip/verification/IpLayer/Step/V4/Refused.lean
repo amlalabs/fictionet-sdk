@@ -16,6 +16,24 @@ namespace IpLayerV4
 variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
+/-- What `v4.refused` does with the datagram `p` a transport handed back: the host `h'` after
+it, refining `handBack4` at `t` owing the frames `owe`. -/
+structure V4RefusedPost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (now : U64) (t : Nat) (cast : fictionet_interface_packets.LinkCast)
+    (p : Slice U8) (why : Refused)
+    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (owe : List StackBoundary.Frame) : Prop where
+  run : v4.refused mem s.host now cast p why = ok h'
+  step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
+        (.handBack4 t (wire p.val) (castOf cast)
+          (match why with | .Protocol => .noTransport | .Port => .noPort) owe)
+        { q with owed := q.owed ++ owe }
+  inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }
+  limit_last : h'.limit.last = s.host.limit.last
+  now_kept : h'.now = s.host.now
+
 /-- Unconditional IPv4 transport refusal refinement (`v4.refused`): refines
 `Whole.Step.handBack4` (`HandBack4` with `Icmp4ErrorResponse`), preserving
 `IpInv` and leaving `host.limit` / `q.errors6` completely untouched. -/
@@ -26,13 +44,7 @@ theorem v4_refused_spec
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (now : U64) (t : Nat) (cast : fictionet_interface_packets.LinkCast)
     (p : Slice U8) (why : Refused) :
-    ∃ h' owe, v4.refused mem s.host now cast p why = ok h' ∧
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
-        (.handBack4 t (wire p.val) (castOf cast)
-          (match why with | .Protocol => .noTransport | .Port => .noPort) owe)
-        { q with owed := q.owed ++ owe } ∧
-      IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe } ∧
-      h'.limit.last = s.host.limit.last ∧ h'.now = s.host.now := by
+    ∃ h' owe, V4RefusedPost mem c e4 e6 g4 g6 s q now t cast p why h' owe := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   have hlen : (wire p.val).length = p.length := by simp [Slice.length]
   have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
@@ -41,13 +53,14 @@ theorem v4_refused_spec
       v4.refused mem s.host now cast p why = ok h' →
       IpInv mem c e4 e6 g4 g6 { s with host := h' } q →
       h'.limit.last = s.host.limit.last → h'.now = s.host.now →
-      ∃ h'' owe, v4.refused mem s.host now cast p why = ok h'' ∧
-        Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.handBack4 t (wire p.val) (castOf cast) hb owe)
-          { q with owed := q.owed ++ owe } ∧
-        IpInv mem c e4 e6 g4 g6 { s with host := h'' } { q with owed := q.owed ++ owe } ∧
-        h''.limit.last = s.host.limit.last ∧ h''.now = s.host.now := by
+      ∃ h'' owe, V4RefusedPost mem c e4 e6 g4 g6 s q now t cast p why h'' owe := by
     intro h' heq hinv' hlim' hnow'
-    refine ⟨h', [], heq, ⟨Or.inl rfl, rfl⟩, ?_, hlim', hnow'⟩
+    refine ⟨h', [], {
+      run := heq,
+      step := ⟨Or.inl rfl, rfl⟩,
+      inv := ?_,
+      limit_last := hlim',
+      now_kept := hnow' }⟩
     have : { q with owed := q.owed ++ [] } = q := by cases q; simp
     rw [this]; exact hinv'
   obtain ⟨ot, hot, htaken⟩ := ok_of_spec (taken_spec p)
@@ -164,13 +177,17 @@ theorem v4_refused_spec
         · unfold v4Version; rw [hb0]; exact hwf.2.1
         · unfold v4Ihl; rw [hb0]; exact hwf.2.2.1
         · unfold v4HeaderLen v4Ihl; rw [hb0, hlen_s1]; exact hhl_le_q
-      obtain ⟨h', hv4s, _, _, _, _, _, _, _, hlim', _, hnow', _, _, _, _, _, _, _, _, _, _, _, _, hsend_res⟩ :=
+      obtain ⟨h', hsend⟩ :=
         v4_send_spec mem c e4 e6 g4 g6 { s with host := host1 } q hinv1 h.destination h.source
           (.V4DestinationUnreachable codeU .Unused) s1
           (.destinationUnreachable codeU.bv none (wire s1.val))
           ⟨by cases why <;> [exact Or.inl rfl; exact Or.inr rfl], rfl⟩ hs1_qok (by
             have h96 : (96 : Nat) ≤ Usize.max := by clear * -; scalar_tac
             omega)
+      have hv4s := hsend.run
+      have hlim' := hsend.limit
+      have hnow' := hsend.now
+      have hsend_res := hsend.outcome
       have hv4s' : v4.send mem host1 (h.destination, h.source) (.V4DestinationUnreachable codeU .Unused) s1 = ok h' := hv4s
       have href_final : v4.refused mem s.host now cast p why = ok h' := by
         rw [href_step, hrep_lim]
@@ -203,8 +220,19 @@ theorem v4_refused_spec
             simp only [beNat, slice, byteAt, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
             simp [List.getElem?_take, List.getElem?_drop]
           rw [hbe, Nat.mod_eq_of_lt (u32_lt h.source)]
-        obtain ⟨hd_len, hwf_d, hcl_d, hhl_d, htl_d, hpr_d, hfo_d, hsrc_d, hdst_d, hsrc4_d, hdst4_d⟩ :=
+        have hdg :=
           datagram4_header_eq (wire p.val) hwf
+        have hd_len := hdg.length_eq
+        have hwf_d := hdg.well_formed
+        have hcl_d := hdg.clean
+        have hhl_d := hdg.header_len
+        have htl_d := hdg.total_len
+        have hpr_d := hdg.protocol
+        have hfo_d := hdg.fragment_offset
+        have hsrc_d := hdg.src
+        have hdst_d := hdg.dst
+        have hsrc4_d := hdg.source_bytes
+        have hdst4_d := hdg.destination_bytes
         have htrust_d : V4HeaderTrusted (datagram4 (wire p.val)) :=
           ⟨hwf_d.1, hwf_d.2.1, hwf_d.2.2.1, by have := hwf_d.2.2.2.1; have := hwf_d.2.2.2.2.1; unfold v4HeaderLen; omega,
            hwf_d.2.2.2.2.2⟩
@@ -260,7 +288,7 @@ theorem v4_refused_spec
           rw [BitVec.toNat_ofNat, ← hdst, Nat.mod_eq_of_lt (u32_lt h.destination), broadcast4_hostOf_iff]
           intro h1; exact hnb_d (Or.inr (Or.inr h1))
         have hmay_send : Ipv4HostMaySend (hostAddresses (hostOf c e4 e6 g4 g6)) false true false out := by
-          refine ⟨by rw [httl_o]; have := hinv.cfgOk.2.2.1; omega,
+          refine ⟨by rw [httl_o]; have := hinv.cfgOk.hop_limit_pos; omega,
             Or.inl ⟨hown_src,
               by unfold v4IsThisNetwork; rw [hsrc_o]; change ¬ h.destination.val / 2 ^ 24 = 0; omega,
               by unfold v4IsLimitedBroadcast; rw [hsrc_o]; intro e; exact hnb_d (Or.inl (by simpa using e)),
@@ -294,12 +322,15 @@ theorem v4_refused_spec
               .protocolUnreachable out (.destinationUnreachable codeU.bv none (wire s1.val)) :=
             ⟨Or.inl htrust_d, (fun h _ => by cases h), hnsupp, hndir_dst, hown_src, hmay_send,
               hwhole_o, ⟨f.bytes, hcar.1⟩, hpr_o, hdst_out, hx_o, herr_for, hquote⟩
-          exact ⟨h', [f], href_final,
-            ⟨Or.inr ⟨out, _, Or.inl ⟨f, rfl, hcar, by
+          exact ⟨h', [f], {
+            run := href_final,
+            step := ⟨Or.inr ⟨out, _, Or.inl ⟨f, rfl, hcar, by
               rw [sendLimit_hostOf c e4 e6 g4 g6 q.paths]
               simp only [show (key4Datagram out).ipv6 = false from rfl, Bool.false_eq_true, ↓reduceIte, hostOf, RfcFormIpReading.ipHostOf, min_self]
               omega⟩, herr_resp⟩, rfl⟩,
-            hinv', congrArg icmp.Limit.last hlim', hnow'⟩
+            inv := hinv',
+            limit_last := congrArg icmp.Limit.last hlim',
+            now_kept := hnow' }⟩
         | Port =>
           have herr_for : Icmp4ErrorFor
               (errorContext4 (hostOf c e4 e6 g4 g6) (fun n => decide (n ≠ v4Protocol (wire p.val) ∨ HandBack.noPort ≠ .noTransport)))
@@ -311,11 +342,14 @@ theorem v4_refused_spec
               .portUnreachable out (.destinationUnreachable codeU.bv none (wire s1.val)) :=
             ⟨Or.inl htrust_d, (fun h _ => by cases h), hnsupp, hndir_dst, hown_src, hmay_send,
               hwhole_o, ⟨f.bytes, hcar.1⟩, hpr_o, hdst_out, hx_o, herr_for, hquote⟩
-          exact ⟨h', [f], href_final,
-            ⟨Or.inr ⟨out, _, Or.inl ⟨f, rfl, hcar, by
+          exact ⟨h', [f], {
+            run := href_final,
+            step := ⟨Or.inr ⟨out, _, Or.inl ⟨f, rfl, hcar, by
               rw [sendLimit_hostOf c e4 e6 g4 g6 q.paths]
               simp only [show (key4Datagram out).ipv6 = false from rfl, Bool.false_eq_true, ↓reduceIte, hostOf, RfcFormIpReading.ipHostOf, min_self]
               omega⟩, herr_resp⟩, rfl⟩,
-            hinv', congrArg icmp.Limit.last hlim', hnow'⟩
+            inv := hinv',
+            limit_last := congrArg icmp.Limit.last hlim',
+            now_kept := hnow' }⟩
 
 end IpLayerV4

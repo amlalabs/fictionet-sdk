@@ -17,21 +17,19 @@ open scoped Classical
 section
 open fictionet_proto_ip
 
-/-- When `ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h)` with `h.tail = .Fragment at_f`,
-establishes `walkFrom = .fragment at_f h.field`, `Queueable`, field/offset bounds,
-and (when offset = 0) the exact `ipv6Walk` Fragment entry and `chainUpperAt` shift
-needed by `v6.gather`, `v6.timed_out`, and `v6.reassembled`. -/
-theorem decode_fragment_props (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (p : Slice U8) (h : ipv6.Packet) (at_f : Usize)
-    (hdec : ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h)) (htail : h.tail = .Fragment at_f) :
-    40 ≤ at_f.val ∧ at_f.val + 8 ≤ h.end.val ∧ h.end.val ≤ p.length ∧
-    h.end.val = limit6 (wire p.val) ∧
-    (h.field.val = 6 ∨ (40 ≤ h.field.val ∧ h.field.val < at_f.val)) ∧
-    v6PacketPayloadLength (wire p.val) ≤ 65535 ∧
-    walkFrom (hostOf c e4 e6 g4 g6) (wire p.val) (limit6 (wire p.val)) (byteAt (wire p.val) 6) 40 6 true =
-      .fragment at_f.val h.field.val ∧
-    Queueable (hostOf c e4 e6 g4 g6) (wire p.val) (limit6 (wire p.val)) at_f.val ∧
-    (fragOffset (wire p.val) at_f.val = 0 →
+/-- What a decoded IPv6 packet whose walk ends at a Fragment header at `at_f` shows. -/
+structure DecodeFragmentProps (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (p : Slice U8) (h : ipv6.Packet) (at_f : Usize) : Prop where
+  at_ge_40 : 40 ≤ at_f.val
+  header_fits : at_f.val + 8 ≤ h.end.val
+  end_le : h.end.val ≤ p.length
+  end_eq : h.end.val = limit6 (wire p.val)
+  field_pos : (h.field.val = 6 ∨ (40 ≤ h.field.val ∧ h.field.val < at_f.val))
+  payload_le : v6PacketPayloadLength (wire p.val) ≤ 65535
+  walk_eq : walkFrom (hostOf c e4 e6 g4 g6) (wire p.val) (limit6 (wire p.val)) (byteAt (wire p.val) 6) 40 6 true =
+      .fragment at_f.val h.field.val
+  queueable : Queueable (hostOf c e4 e6 g4 g6) (wire p.val) (limit6 (wire p.val)) at_f.val
+  first_fragment : (fragOffset (wire p.val) at_f.val = 0 →
       fragMore (wire p.val) at_f.val = true ∧
       v6ErrorInspectLength ((wire p.val).take (limit6 (wire p.val))) = limit6 (wire p.val) ∧
       (∃ e ∈ (ipv6Walk (protocolConfig6 (hostOf c e4 e6 g4 g6)) ((wire p.val).take (limit6 (wire p.val)))).exts,
@@ -39,9 +37,22 @@ theorem decode_fragment_props (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (
       chainUpperAt (v6NextHeader ((wire p.val).take (limit6 (wire p.val)))) 40
         (slice ((wire p.val).take (limit6 (wire p.val))) 40 (limit6 (wire p.val) - 40)) =
         (chainUpperAt (fragNext (wire p.val) at_f.val) 0 (((wire p.val).take (limit6 (wire p.val))).drop (at_f.val + 8))).map
-          (fun pr => (pr.1, pr.2 + at_f.val + 8))) := by
-  obtain ⟨h40w, hfitw, hv6, hno_mj, bd, hbd_end, hbd_le, hbd_40, hbd_pay, hbd_base, hwalk⟩ :=
-    decode_walk_ok p h hdec
+          (fun pr => (pr.1, pr.2 + at_f.val + 8)))
+
+/-- When `ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h)` with `h.tail = .Fragment at_f`,
+establishes `walkFrom = .fragment at_f h.field`, `Queueable`, field/offset bounds,
+and (when offset = 0) the exact `ipv6Walk` Fragment entry and `chainUpperAt` shift
+needed by `v6.gather`, `v6.timed_out`, and `v6.reassembled`. -/
+theorem decode_fragment_props (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (p : Slice U8) (h : ipv6.Packet) (at_f : Usize)
+    (hdec : ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h)) (htail : h.tail = .Fragment at_f) :
+    DecodeFragmentProps c e4 e6 g4 g6 p h at_f := by
+  have hdw := decode_walk_ok p h hdec
+  have h40w := hdw.length_ge_40
+  have hfitw := hdw.length_ge_payload
+  have hv6 := hdw.version
+  have hno_mj := hdw.no_missing_jumbo
+  obtain ⟨bd, hbd_end, hbd_le, hbd_40, hbd_pay, hbd_base, hwalk⟩ := hdw.bounds
   have hlim_eq : bd.end.val = limit6 (wire p.val) := by unfold limit6 payloadLength6; omega
   have h40p : 40 ≤ p.length := by simpa [wire_length] using h40w
   unfold ipv6.walk at hwalk
@@ -105,8 +116,16 @@ theorem decode_fragment_props (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (
         exact (hz0 ho0).1
       · intro ⟨ho0, hmf⟩
         apply hna; exact ⟨ho0, fun h1 => by rw [h1] at hmf; simp at hmf⟩
-    refine ⟨h40a, by rw [← hbd_end]; exact ha8, by rw [← hbd_end]; exact hbd_le,
-      by rw [← hbd_end]; exact hlim_eq, hfld_pos, by rw [← hbd_pay]; exact hpl65, hwf_frag, hq_frag, fun ho0 => ?_⟩
+    refine
+      { at_ge_40 := h40a
+        header_fits := by rw [← hbd_end]; exact ha8
+        end_le := by rw [← hbd_end]; exact hbd_le
+        end_eq := by rw [← hbd_end]; exact hlim_eq
+        field_pos := hfld_pos
+        payload_le := by rw [← hbd_pay]; exact hpl65
+        walk_eq := hwf_frag
+        queueable := hq_frag
+        first_fragment := fun ho0 => ?_ }
     obtain ⟨hcc0, hex0, hcu0⟩ := hz0 ho0
     have hm1 : be16 (wire p.val) (at_f.val + 2) % 2 = 1 := by by_contra h1; exact hna ⟨ho0, h1⟩
     have hmore_t : fragMore (wire p.val) at_f.val = true := by unfold fragMore; simp [hm1]

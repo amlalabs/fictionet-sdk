@@ -19,6 +19,24 @@ open scoped Classical
 
 /-! ## `v6.echo` and `v6.echo_whole` (100% unconditional) -/
 
+/-- What `v6.echo` gives for an Echo Request: the host `h'`, and either the
+reply owed with the state it leaves, or nothing sent because the queue is full. -/
+structure V6EchoPost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64)
+    (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
+    (hadFrag : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  echo_ok : v6.echo mem s.host h at_ req p = ok h'
+  core : HostSameCore s.host h'
+  limit : h'.limit = s.host.limit
+  outcome : ((∃ act owe,
+          Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
+            (wire p.val) at_.val act owe q.sent6Frag q.paths hadFrag ∧
+          ((owe = [] ∧ ∀ pr msg, act ≠ .toUpperLayer pr msg) ∨ ∃ f, owe = [f] ∧ act = .reply f.bytes) ∧
+          IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }) ∨
+       (IpInv mem c e4 e6 g4 g6 { s with host := h' } q ∧ s.host.icmp.len.val = s.host.icmp.count.val))
+
 theorem v6_echo_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
@@ -37,14 +55,7 @@ theorem v6_echo_spec
       some (.echoRequest 0 (BitVec.ofNat 16 req.identifier.val) (BitVec.ofNat 16 req.sequence.val)
         ((slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val)).drop 8)))
     (hadFrag : Bool) :
-    ∃ h', v6.echo mem s.host h at_ req p = ok h' ∧
-      HostSameCore s.host h' ∧ h'.limit = s.host.limit ∧
-      ((∃ act owe,
-          Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
-            (wire p.val) at_.val act owe q.sent6Frag q.paths hadFrag ∧
-          ((owe = [] ∧ ∀ pr msg, act ≠ .toUpperLayer pr msg) ∨ ∃ f, owe = [f] ∧ act = .reply f.bytes) ∧
-          IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }) ∨
-       (IpInv mem c e4 e6 g4 g6 { s with host := h' } q ∧ s.host.icmp.len.val = s.host.icmp.count.val)) := by
+    ∃ h', V6EchoPost mem c e4 e6 g4 g6 s q now h at_ req p hadFrag h' := by
   let m := slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val)
   let src6 := addr6 (source6 (wire p.val))
   let dst6 := addr6 (destination6 (wire p.val))
@@ -105,8 +116,11 @@ theorem v6_echo_spec
       rcases hs_bad with h0 | h1
       · exact Or.inr (Or.inr (Or.inl h0))
       · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨trivial, h1⟩)))
-    refine ⟨s.host, by unfold v6.echo; rw [v6_if_t hs01], hostSameCore_refl s.host, rfl,
-      Or.inl ⟨.discard, [], hans, Or.inl ⟨rfl, fun _ _ hc => by cases hc⟩, by simpa using hinv⟩⟩
+    refine ⟨s.host,
+      { echo_ok := by unfold v6.echo; rw [v6_if_t hs01]
+        core := hostSameCore_refl s.host
+        limit := rfl
+        outcome := Or.inl ⟨.discard, [], hans, Or.inl ⟨rfl, fun _ _ hc => by cases hc⟩, by simpa using hinv⟩ }⟩
   · have hs01_f : ((h.source = 0#u128) || (h.source = 1#u128)) = false := Bool.eq_false_iff.mpr hs01
     have hsrc_nz : h.source ≠ 0#u128 := fun e => by rw [e] at hs01_f; simp at hs01_f
     have hsrc_nl : h.source ≠ 1#u128 := fun e => by rw [e] at hs01_f; simp at hs01_f
@@ -172,12 +186,19 @@ theorem v6_echo_spec
     have hroom_le : room.val + 48 ≤ c.mtu.val := by
       have cap := hinv.pmax.2.2.2.2
       omega
-    obtain ⟨h', owe, hsend_ok, hcore', hlim_eq, howes', hcnt', hsz', hpost⟩ :=
+    obtain ⟨h', owe, hsend⟩ :=
       v6_send_spec_3 mem c e4 e6 g4 g6 s.host q hinv.memLaws hinv.cfgEq hinv.cfgOk he6_ne
         hinv.addr6 hinv.defaults.2.2 hinv.owed hinv.icmpSize.1 hinv.icmpCountHalf
         h.source h.destination (.V6EchoReply req)
         (.echoReply 0 req.identifier.bv req.sequence.bv (wire data.val)) data emp emp room hroom_le
         (by simp [hemp_v])
+    have hsend_ok := hsend.send_ok
+    have hcore' := hsend.core
+    have hlim_eq := hsend.limit
+    have howes' := hsend.owes
+    have hcnt' := hsend.icmp_count
+    have hsz' := hsend.icmp_size
+    have hpost := hsend.outcome
     have hecho_ok : v6.echo mem s.host h at_ req p = ok h' := by
       unfold v6.echo
       rw [v6_if_f hs01]
@@ -252,8 +273,17 @@ theorem v6_echo_spec
         omega
       rcases hpost with hgt1232 | hnh_n | hfull
       · -- the reply does not fit its path (`room < data.length`): build pure witness `out_w`, longer than the path allows
-        obtain ⟨out_w, pk_w, off_w, hlen_w, _, hsrc_w, hdst_w, htc_w, henc_w, _, _, _, hps_w, hpd_w, hpt_w, hi_w⟩ :=
+        obtain ⟨out_w, pk_w, off_w, hbuilt⟩ :=
           v6_build_echo_reply_witness c.hop_limit h.source h.destination req data hpay_u hpay_32
+        have hlen_w := hbuilt.length_ge
+        have hsrc_w := hbuilt.source
+        have hdst_w := hbuilt.destination
+        have htc_w := hbuilt.traffic_class
+        have henc_w := hbuilt.encodes
+        have hps_w := hbuilt.pk_source
+        have hpd_w := hbuilt.pk_destination
+        have hpt_w := hbuilt.pk_tail
+        have hi_w := hbuilt.icmp_encodes
         have hrf := hmk_reply_for out_w pk_w off_w hsrc_w hdst_w (henc_w _) hps_w hpd_w hpt_w hi_w
         have hans : Answer6 (q.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
             (wire p.val) at_.val (.reply out_w) [] q.sent6Frag q.paths hadFrag := by
@@ -267,10 +297,23 @@ theorem v6_echo_spec
           · rw [hreply_lim out_w (by omega) hsrc_w hdst_w htc_w]; omega
         have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl (by simpa using howes') hcnt' hsz'
           (by rw [hostSameCore_redirOf hcore']; exact hinv.owedOk) (by rw [hlim_eq]; exact hinv.limit) hlimNow'
-        exact ⟨h', hecho_ok, hcore', hlim_eq, Or.inl ⟨.reply out_w, [], hans, Or.inl ⟨rfl, fun _ _ hc => by cases hc⟩, by simpa using hinv'⟩⟩
+        exact ⟨h',
+          { echo_ok := hecho_ok
+            core := hcore'
+            limit := hlim_eq
+            outcome := Or.inl ⟨.reply out_w, [], hans, Or.inl ⟨rfl, fun _ _ hc => by cases hc⟩, by simpa using hinv'⟩ }⟩
       · -- `hop6Of = none`: build pure witness `out_w` and show `¬ ∃ hop, FirstHop ... (key6 out_w) hop`!
-        obtain ⟨out_w, pk_w, off_w, hlen_w, _, hsrc_w, hdst_w, htc_w, henc_w, _, _, _, hps_w, hpd_w, hpt_w, hi_w⟩ :=
+        obtain ⟨out_w, pk_w, off_w, hbuilt⟩ :=
           v6_build_echo_reply_witness c.hop_limit h.source h.destination req data hpay_u hpay_32
+        have hlen_w := hbuilt.length_ge
+        have hsrc_w := hbuilt.source
+        have hdst_w := hbuilt.destination
+        have htc_w := hbuilt.traffic_class
+        have henc_w := hbuilt.encodes
+        have hps_w := hbuilt.pk_source
+        have hpd_w := hbuilt.pk_destination
+        have hpt_w := hbuilt.pk_tail
+        have hi_w := hbuilt.icmp_encodes
         have hrf := hmk_reply_for out_w pk_w off_w hsrc_w hdst_w (henc_w _) hps_w hpd_w hpt_w hi_w
         have hnfh : ¬ ∃ hop, FirstHop (hostOf c e4 e6 g4 g6) q.paths (Whole.key6 out_w) hop := by
           have hkey_w : Whole.key6 out_w = ⟨true, natBytes 16 h.destination.val, natBytes 16 h.source.val, 0⟩ := by
@@ -289,11 +332,19 @@ theorem v6_echo_spec
           exact ⟨hmean, Or.inl ⟨out_w, rfl, hrf⟩⟩
         have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl (by simpa using howes') hcnt' hsz'
           (by rw [hostSameCore_redirOf hcore']; exact hinv.owedOk) (by rw [hlim_eq]; exact hinv.limit) hlimNow'
-        exact ⟨h', hecho_ok, hcore', hlim_eq, Or.inl ⟨.reply out_w, [], hans, Or.inl ⟨rfl, fun _ _ hc => by cases hc⟩, by simpa using hinv'⟩⟩
+        exact ⟨h',
+          { echo_ok := hecho_ok
+            core := hcore'
+            limit := hlim_eq
+            outcome := Or.inl ⟨.reply out_w, [], hans, Or.inl ⟨rfl, fun _ _ hc => by cases hc⟩, by simpa using hinv'⟩ }⟩
       · -- `s.host.icmp` full: `IpInv` is preserved with unchanged `q`!
         have hinv' := ipInv_of_hostSameCore hinv h' hcore' rfl rfl rfl (by simpa using howes') hcnt' hsz'
           (by rw [hostSameCore_redirOf hcore']; exact hinv.owedOk) (by rw [hlim_eq]; exact hinv.limit) hlimNow'
-        exact ⟨h', hecho_ok, hcore', hlim_eq, Or.inr ⟨hinv', hfull⟩⟩
+        exact ⟨h',
+          { echo_ok := hecho_ok
+            core := hcore'
+            limit := hlim_eq
+            outcome := Or.inr ⟨hinv', hfull⟩ }⟩
     | some f =>
       obtain ⟨hflen48, hflen1280, hftos, hfsrc_f, hfdst_f, hftc_f, howed_f,
         pk, henc_all, _, _, _, hpsrc, hpdst, _, hptail, hi_enc⟩ := hpost
@@ -321,7 +372,11 @@ theorem v6_echo_spec
           rcases hg with hg | rfl
           · exact hinv.owedOk g hg
           · exact howed_f) (by rw [hlim_eq]; exact hinv.limit) hlimNow'
-      exact ⟨h', hecho_ok, hcore', hlim_eq, Or.inl ⟨.reply f.bytes, [f], hans, Or.inr ⟨f, rfl, rfl⟩, hinv'⟩⟩
+      exact ⟨h',
+        { echo_ok := hecho_ok
+          core := hcore'
+          limit := hlim_eq
+          outcome := Or.inl ⟨.reply f.bytes, [f], hans, Or.inr ⟨f, rfl, rfl⟩, hinv'⟩ }⟩
 
 /-! ## `v6.echo_whole` (used by `v6.reassembled` on completed ICMPv6 datagrams) -/
 

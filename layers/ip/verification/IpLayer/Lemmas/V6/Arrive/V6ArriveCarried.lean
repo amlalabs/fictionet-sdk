@@ -97,16 +97,16 @@ theorem v6_arrive_carried_spec
       have hto_wf := walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) h40w hfitw hno_mj
       cases hcw : (ipv6Walk Ipv6Walk.C (wire p.val)).result with
       | error errs =>
-        exact hto_wf.2.2.2.2 errs hcw pr pos hwf_u
+        exact hto_wf.error errs hcw pr pos hwf_u
       | ok tl =>
         cases tl with
         | ipsec pr' at' =>
-          obtain ⟨h5051, hwk⟩ := hto_wf.2.1 pr' at' hcw
+          obtain ⟨h5051, hwk⟩ := hto_wf.ipsec pr' at' hcw
           rw [hwk] at hwf_u; injection hwf_u with h1 _; rw [← h1]; exact h5051
         | noNext at' =>
-          have hwk := hto_wf.2.2.1 at' hcw; rw [hwk] at hwf_u; cases hwf_u
+          have hwk := hto_wf.no_next at' hcw; rw [hwk] at hwf_u; cases hwf_u
         | fragmentData at' =>
-          obtain ⟨_, _, hwk⟩ := hto_wf.2.2.2.1 at' hcw; rw [hwk] at hwf_u; cases hwf_u
+          obtain ⟨_, _, hwk⟩ := hto_wf.fragment at' hcw; rw [hwk] at hwf_u; cases hwf_u
         | upper pr' at' =>
           exfalso
           rcases hrest with hearly | ⟨_, hwalk_e⟩
@@ -315,8 +315,11 @@ theorem v6_arrive_carried_spec
               refine v6_step_bind hus_ok ?_; rw [v6_if_t hus]
               refine v6_step_bind hop_ok ?_; rfl
             by_cases hfull : s.host.icmp.len >= s.host.icmp.count
-            · obtain ⟨i', n', q0, ds, hsettle, hft, hnnil, hncons, hinv0⟩ :=
+            · obtain ⟨i', n', q0, ds, hsettlePost⟩ :=
                 IpLayerFrontFitting.settle_owed_spec mem c e4 e6 g4 g6 s q now t hinv
+              have hsettle := hsettlePost.run; have hft := hsettlePost.fitted
+              have hnnil := hsettlePost.none_dropped; have hncons := hsettlePost.now_eq
+              have hinv0 := hsettlePost.inv
               have hcnt_eq : i'.count = s.host.icmp.count := hft.count
               by_cases hfull1 : i'.len >= i'.count
               · -- Nothing was dropped: the queue is still full, and its head fits.
@@ -368,8 +371,11 @@ theorem v6_arrive_carried_spec
                   exact hk
                 exact ⟨.Done, { s with host := h' }, harr_par, trivial,
                   Or.inr ⟨{ s with host := { s.host with icmp := i', now := n' } }, q0, ds.map (Whole.Ev.outTooBig t),
-                    Or.inr ⟨ds, rfl, hft.runs, hq0, hinv0, ⟨_, rfl⟩, rfl, (fun hd => by rw [hft.same hd, hnnil hd]),
-                      fun hd => (hncons hd).trans htc.symm⟩,
+                    Or.inr ⟨ds,
+                        { pre_eq := rfl, runs := hft.runs, state_eq := hq0, inv := hinv0,
+                          host_only := ⟨_, rfl⟩, limit_last := rfl,
+                          none_dropped := (fun hd => by rw [hft.same hd, hnnil hd]),
+                          now_eq := fun hd => (hncons hd).trans htc.symm }⟩,
                     hinv0, by rw [hq0]; exact hinv6, by rw [hq0], ev, q', hstep_p, hbel, habv, hdwn, Or.inr ⟨htm, hnow'⟩,
                     Or.inl ⟨rfl, hup, Or.inl ⟨hinv', by rw [hqr', hq0]; exact hinv6, by rw [hqs', hq0]⟩⟩⟩⟩
             · have hroom : s.host.icmp.len.val < s.host.icmp.count.val := by
@@ -461,13 +467,14 @@ theorem v6_arrive_carried_spec
           exact ⟨hsrc_ok_iff.mp hsok, by rw [← hus_val, hus]⟩
         cases htl : h.tail with
         | Fragment at_f =>
-          obtain ⟨a, s', hgath_ok, s1, q0, pre, hpre, hinv1, hinv6_1, hs4x, hbody⟩ :=
+          obtain ⟨a, s', hgc⟩ :=
             v6_gather_carried_spec mem c e4 e6 g4 g6 s q hinv live hinv6 hunf now t ht ht_lt link p h at_f hdec_ok htl h40p hcond.2.2 haddr
               hsrc_eq hdst_eq
+          obtain ⟨s1, q0, pre, hpre, hinv1, hinv6_1, hs4x, hbody⟩ := hgc.arrival
           have harr_ok : v6.arrive mem s now link p = ok (a, s') := by
             unfold v6.arrive; refine v6_step_bind hdec_ok (v6_step_bind hends_ok ?_)
             dsimp only; refine v6_step_bind hsrc_ok_eq ?_; rw [v6_if_t hsok]
-            refine v6_step_bind hus_ok ?_; rw [v6_if_t hus, htl]; exact hgath_ok
+            refine v6_step_bind hus_ok ?_; rw [v6_if_t hus, htl]; exact hgc.gather_ok
           rcases hbody with ⟨rfl, hs_eq, hst⟩ | ⟨rfl, hnow', _, q1, hst1, hrest⟩ | ⟨rfl, hnow', _, q1, hst1, hhd_d, hs4'⟩
           · subst hs_eq
             exact ⟨.Done, s', harr_ok, trivial,
@@ -484,9 +491,12 @@ theorem v6_arrive_carried_spec
                 q1, hst1, rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩,
                 Or.inr (Or.inr ⟨rfl, hnow', rfl, hhd_d, hs4'.trans hs4x⟩)⟩⟩
         | Upper _ _ | Ipsec _ _ | NoNext _ =>
-          obtain ⟨a, h', hdel_ok, ha_ok, hres⟩ :=
+          obtain ⟨a, h', hdel⟩ :=
             v6_deliver_spec mem c e4 e6 g4 g6 s q hinv hcnt_pos now t htc link p h hdec_ok h40p hcond.2.2
               hend_le hlim_eq hsrc_eq hdst_eq hno_mj hcw_ok haddr
+          have hdel_ok := hdel.deliver_ok
+          have ha_ok := hdel.not_held
+          have hres := hdel.outcome
           have harr_ok : v6.arrive mem s now link p = ok (a, { s with host := h' }) := by
             unfold v6.arrive; refine v6_step_bind hdec_ok (v6_step_bind hends_ok ?_)
             dsimp only; refine v6_step_bind hsrc_ok_eq ?_; rw [v6_if_t hsok]
@@ -496,7 +506,10 @@ theorem v6_arrive_carried_spec
           · exact ⟨.Done, s, harr_ok, trivial, Or.inl ⟨rfl, rfl, hrest, Or.inl hacc58⟩⟩
           · refine ⟨a, { s with host := h' }, harr_ok, by cases a <;> simp at ha_ok ⊢,
               Or.inr ⟨{ s with host := h1 }, q0, ds.map (Whole.Ev.outTooBig t),
-                Or.inr ⟨ds, rfl, hruns0, hq0, hinv1, ⟨h1, rfl⟩, hlim1, (fun hd => by rw [hnil1 hd]), hcons1⟩,
+                Or.inr ⟨ds,
+                    { pre_eq := rfl, runs := hruns0, state_eq := hq0, inv := hinv1,
+                      host_only := ⟨h1, rfl⟩, limit_last := hlim1,
+                      none_dropped := (fun hd => by rw [hnil1 hd]), now_eq := hcons1 }⟩,
                 hinv1, by rw [hq0]; exact hinv6, by rw [hq0], ev, q', hst, hbel, habv, hdwn, ?_, ?_⟩⟩
             · rcases htm with ⟨htn, hnw⟩ | ⟨hts, hnw⟩
               · refine Or.inl ⟨htn, ?_⟩

@@ -17,6 +17,68 @@ namespace IpLayerV4
 variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open scoped Classical
 
+/-- What `v4.send` of the ICMPv4 message `msg` (read as `x`) with body `data` from `from_` to
+`to_` leaves in the host `h'`: every field but the ICMP ring as it was, and either nothing
+queued or the frame `f` carrying the datagram `out` queued for the next hop `nh`. -/
+structure V4SendPost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) (data : Slice U8)
+    (x : Icmp4Message) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  run : v4.send mem s.host (from_, to_) msg data = ok h'
+  config : h'.config = s.host.config
+  v4 : h'.v4 = s.host.v4
+  v4_len : h'.v4_len = s.host.v4_len
+  v6 : h'.v6 = s.host.v6
+  v6_len : h'.v6_len = s.host.v6_len
+  last4 : h'.last4 = s.host.last4
+  last6 : h'.last6 = s.host.last6
+  limit : h'.limit = s.host.limit
+  limit4 : h'.limit4 = s.host.limit4
+  now : h'.now = s.host.now
+  payload_max : h'.payload_max = s.host.payload_max
+  redirect4_src : h'.redirect4_src = s.host.redirect4_src
+  redirect4_dst : h'.redirect4_dst = s.host.redirect4_dst
+  redirect4_tos : h'.redirect4_tos = s.host.redirect4_tos
+  redirect4_set : h'.redirect4_set = s.host.redirect4_set
+  redirect4_gw : h'.redirect4_gw = s.host.redirect4_gw
+  groups4_len : h'.groups4_len = s.host.groups4_len
+  groups6_len : h'.groups6_len = s.host.groups6_len
+  groups4 : h'.groups4 = s.host.groups4
+  groups6 : h'.groups6 = s.host.groups6
+  want_wake : h'.want_wake = s.host.want_wake
+  icmp_count : h'.icmp.count = s.host.icmp.count
+  outcome :
+    ((c.mtu.val < 28 + data.length ∨
+        hop4For c e4 (redirOf s.host) from_ to_ 0#u8 = none ∨
+        s.host.icmp.len.val = s.host.icmp.count.val) ∧
+      IpInv mem c e4 e6 g4 g6 { s with host := h' } q) ∨
+     (∃ nh f out,
+       28 + data.length ≤ c.mtu.val ∧
+       hop4For c e4 (redirOf s.host) from_ to_ 0#u8 = some nh ∧
+       s.host.icmp.len.val < s.host.icmp.count.val ∧
+       Carries4 out f ∧
+       Ipv4Whole out ∧
+       out.header.ihl.toNat = 5 ∧
+       out.header.tos.toNat = 0 ∧
+       out.header.totalLength.toNat = 28 + data.length ∧
+       out.header.identification.toNat = 0 ∧
+       out.header.df = true ∧
+       out.header.mf = false ∧
+       out.header.fragmentOffset.toNat = 0 ∧
+       out.header.ttl.toNat = c.hop_limit.val ∧
+       out.header.protocol.toNat = 1 ∧
+       out.header.src = from_.bv ∧
+       out.header.dst = to_.bv ∧
+       out.header.options = [] ∧
+       Icmp4Encodes x out.payload ∧
+       f.nextHop = natBytes 4 nh.val ∧
+       f.bytes.length = 28 + data.length ∧
+       f.tos = 0 ∧
+       OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f ∧
+       IpInv mem c e4 e6 g4 g6 { s with host := h' } (q.owe q.paths (some f)))
+
 /-- `v4::send`: builds an atomic (`DF=1, ID=0`) ICMPv4 message inside an IPv4 header
 and queues it in `host.icmp`. Preserves `IpInv` on every branch and, whenever a
 frame is queued, yields the exact `Ipv4Datagram` + `OwedFrameOk` + `Carries4`
@@ -40,45 +102,7 @@ theorem v4_send_spec
           v4Ihl (wire data.val) ≥ 5 ∧ (wire data.val).length ≥ v4HeaderLen (wire data.val)
       | _ => True)
     (hfit_u32 : 28 + data.length ≤ Usize.max) :
-    ∃ h', v4.send mem s.host (from_, to_) msg data = ok h' ∧
-      h'.config = s.host.config ∧ h'.v4 = s.host.v4 ∧ h'.v4_len = s.host.v4_len ∧
-      h'.v6 = s.host.v6 ∧ h'.v6_len = s.host.v6_len ∧ h'.last4 = s.host.last4 ∧
-      h'.last6 = s.host.last6 ∧ h'.limit = s.host.limit ∧ h'.limit4 = s.host.limit4 ∧
-      h'.now = s.host.now ∧ h'.payload_max = s.host.payload_max ∧
-      h'.redirect4_src = s.host.redirect4_src ∧ h'.redirect4_dst = s.host.redirect4_dst ∧
-      h'.redirect4_tos = s.host.redirect4_tos ∧ h'.redirect4_set = s.host.redirect4_set ∧
-      h'.redirect4_gw = s.host.redirect4_gw ∧ h'.groups4_len = s.host.groups4_len ∧
-      h'.groups6_len = s.host.groups6_len ∧ h'.groups4 = s.host.groups4 ∧
-      h'.groups6 = s.host.groups6 ∧ h'.want_wake = s.host.want_wake ∧
-      h'.icmp.count = s.host.icmp.count ∧
-      (((c.mtu.val < 28 + data.length ∨
-          hop4For c e4 (redirOf s.host) from_ to_ 0#u8 = none ∨
-          s.host.icmp.len.val = s.host.icmp.count.val) ∧
-        IpInv mem c e4 e6 g4 g6 { s with host := h' } q) ∨
-       (∃ nh f out,
-         28 + data.length ≤ c.mtu.val ∧
-         hop4For c e4 (redirOf s.host) from_ to_ 0#u8 = some nh ∧
-         s.host.icmp.len.val < s.host.icmp.count.val ∧
-         Carries4 out f ∧
-         Ipv4Whole out ∧
-         out.header.ihl.toNat = 5 ∧
-         out.header.tos.toNat = 0 ∧
-         out.header.totalLength.toNat = 28 + data.length ∧
-         out.header.identification.toNat = 0 ∧
-         out.header.df = true ∧
-         out.header.mf = false ∧
-         out.header.fragmentOffset.toNat = 0 ∧
-         out.header.ttl.toNat = c.hop_limit.val ∧
-         out.header.protocol.toNat = 1 ∧
-         out.header.src = from_.bv ∧
-         out.header.dst = to_.bv ∧
-         out.header.options = [] ∧
-         Icmp4Encodes x out.payload ∧
-         f.nextHop = natBytes 4 nh.val ∧
-         f.bytes.length = 28 + data.length ∧
-         f.tos = 0 ∧
-         OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f ∧
-         IpInv mem c e4 e6 g4 g6 { s with host := h' } (q.owe q.paths (some f)))) := by
+    ∃ h', V4SendPost mem c e4 e6 g4 g6 s q from_ to_ msg data x h' := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   obtain ⟨hmtu_lo, hmtu_hi⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
   have hcfg : s.host.config = c := hinv.cfgEq
@@ -164,8 +188,15 @@ theorem v4_send_spec
                 ok { s.host with icmp := i3 }) := rfl
   by_cases hgt_mtu : lenU > s.host.config.mtu
   · have hbig : c.mtu.val < 28 + data.length := by rw [hcfg] at hgt_mtu; scalar_tac
-    refine ⟨s.host, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      Or.inl ⟨Or.inl hbig, hinv⟩⟩
+    refine ⟨s.host, {
+      run := ?_,
+      config := rfl, v4 := rfl, v4_len := rfl, v6 := rfl, v6_len := rfl, last4 := rfl,
+      last6 := rfl, limit := rfl, limit4 := rfl, now := rfl, payload_max := rfl,
+      redirect4_src := rfl, redirect4_dst := rfl, redirect4_tos := rfl, redirect4_set := rfl,
+      redirect4_gw := rfl, groups4_len := rfl, groups6_len := rfl, groups4 := rfl,
+      groups6 := rfl, want_wake := rfl,
+      icmp_count := rfl,
+      outcome := Or.inl ⟨Or.inl hbig, hinv⟩ }⟩
     rw [hv4_send_let, hstep_len, bind_ok]; dsimp only
     rw [hadd_len, bind_ok]; simp only [hgt_mtu, ↓reduceIte]
   · have hle_mtu : 28 + data.length ≤ c.mtu.val := by rw [hcfg] at hgt_mtu; scalar_tac
@@ -176,8 +207,15 @@ theorem v4_send_spec
     cases hcase : hop4For c e4 (redirOf s.host) from_ to_ 0#u8 with
     | none =>
       rw [hcase] at hhop_eq; simp only [Option.map_none] at hhop_eq; subst hhop_eq
-      refine ⟨s.host, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        Or.inl ⟨Or.inr (Or.inl rfl), hinv⟩⟩
+      refine ⟨s.host, {
+        run := ?_,
+        config := rfl, v4 := rfl, v4_len := rfl, v6 := rfl, v6_len := rfl, last4 := rfl,
+        last6 := rfl, limit := rfl, limit4 := rfl, now := rfl, payload_max := rfl,
+        redirect4_src := rfl, redirect4_dst := rfl, redirect4_tos := rfl, redirect4_set := rfl,
+        redirect4_gw := rfl, groups4_len := rfl, groups6_len := rfl, groups4 := rfl,
+        groups6 := rfl, want_wake := rfl,
+        icmp_count := rfl,
+        outcome := Or.inl ⟨Or.inr (Or.inl hcase), hinv⟩ }⟩
       rw [hv4_send_let, hstep_len, bind_ok]; dsimp only
       rw [hadd_len, bind_ok]; simp only [hgt_mtu, ↓reduceIte, hhop, bind_ok]
     | some nh =>
@@ -200,15 +238,23 @@ theorem v4_send_spec
             heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
             frozen := hinv.frozen_of rfl rfl rfl (by simp [h', hback_eq]) rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu,
             pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
-        refine ⟨h', ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          by simp [h', hback_eq],
-          Or.inl ⟨Or.inr (Or.inr hfull), hinv'⟩⟩
+        refine ⟨h', {
+          run := ?_,
+          config := rfl, v4 := rfl, v4_len := rfl, v6 := rfl, v6_len := rfl, last4 := rfl,
+          last6 := rfl, limit := rfl, limit4 := rfl, now := rfl, payload_max := rfl,
+          redirect4_src := rfl, redirect4_dst := rfl, redirect4_tos := rfl, redirect4_set := rfl,
+          redirect4_gw := rfl, groups4_len := rfl, groups6_len := rfl, groups4 := rfl,
+          groups6 := rfl, want_wake := rfl,
+          icmp_count := by simp [h', hback_eq],
+          outcome := Or.inl ⟨Or.inr (Or.inr hfull), hinv'⟩ }⟩
         rw [hv4_send_let, hstep_len, bind_ok]; dsimp only
         rw [hadd_len, bind_ok]; simp only [hgt_mtu, ↓reduceIte, hhop, bind_ok, hslot]; rfl
       · have hlt_c : s.host.icmp.len.val < s.host.icmp.count.val := by
           have := hinv.owed.2.2.1; omega
-        obtain ⟨place, back, hslot, hplen, hback_all⟩ :=
+        obtain ⟨place, back, hslotPost⟩ :=
           slot_push mem hinv.memLaws s.host.icmp q.owed hinv.owed hadd_c hlt_c
+        have hslot := hslotPost.run; have hplen := hslotPost.slot_length
+        have hback_all := hslotPost.write_back
         have hngt : ¬ (lenU > Slice.len place) := by
           have : (Slice.len place).val = s.host.icmp.size.val := by simpa [Slice.len, Slice.length] using hplen
           scalar_tac
@@ -550,31 +596,42 @@ theorem v4_send_spec
           refine Eq.trans (ite_eq_left_iff.mpr (fun h => absurd rfl h)) ?_
           refine step_bind hpush ?_
           rfl
-        refine ⟨h', hsend_eq, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          by simpa [h'] using hcnt_eq',
-          Or.inr ⟨nh, f, dg, hle_mtu, rfl, hlt_c, hcar4, hwhole_dg,
+        refine ⟨h', {
+          run := hsend_eq,
+          config := rfl, v4 := rfl, v4_len := rfl, v6 := rfl, v6_len := rfl, last4 := rfl,
+          last6 := rfl, limit := rfl, limit4 := rfl, now := rfl, payload_max := rfl,
+          redirect4_src := rfl, redirect4_dst := rfl, redirect4_tos := rfl, redirect4_set := rfl,
+          redirect4_gw := rfl, groups4_len := rfl, groups6_len := rfl, groups4 := rfl,
+          groups6 := rfl, want_wake := rfl,
+          icmp_count := by simpa [h'] using hcnt_eq',
+          outcome := Or.inr ⟨nh, f, dg, hle_mtu, hcase, hlt_c, hcar4, hwhole_dg,
             hihl4, htos4,
             by rw [htot4, hout3_len], hid4, hdf4, hmf4, hfo4,
             httl4, hpr4,
             BitVec.eq_of_toNat_eq (by simpa using hsrc4),
             BitVec.eq_of_toNat_eq (by simpa using hdst4), hopts4, hx_eq,
-            rfl, hf_len, rfl, howed_f, hinv'⟩⟩
+            rfl, hf_len, rfl, howed_f, hinv'⟩ }⟩
 
 /-! ## `v4.datagram`, `v4.quoted`, `v4.reply_target_forbidden`, `v4.on_arrival_net`, `v4.handle_redirect` -/
 
+/-- The header fields of the meaning `d` of `p` that acquisition reads, as `p` carries them. -/
+private structure AcquisitionMeaningFields (p : List UInt8) (d : Ipv4Datagram) : Prop where
+  mf : d.header.mf = v4MF p
+  fragment_offset : d.header.fragmentOffset = BitVec.ofNat 13 (v4FragmentOffset p)
+  protocol : d.header.protocol = BitVec.ofNat 8 (v4Protocol p)
+  src : d.header.src = addr4 (source4 p)
+  dst : d.header.dst = addr4 (destination4 p)
+
 private theorem acquisition_meaning_fields (p : List UInt8) (d : Ipv4Datagram)
     (read : ipv4Meaning p = some d) :
-    d.header.mf = v4MF p ∧
-    d.header.fragmentOffset = BitVec.ofNat 13 (v4FragmentOffset p) ∧
-    d.header.protocol = BitVec.ofNat 8 (v4Protocol p) ∧
-    d.header.src = addr4 (source4 p) ∧ d.header.dst = addr4 (destination4 p) := by
+    AcquisitionMeaningFields p d := by
   unfold ipv4Meaning at read
   dsimp only at read
   split at read
   · split at read
     · have eq := Option.some.inj read
       subst d
-      simp [addr4, source4, destination4, beNat_slice4, v4Src, v4Dst]
+      constructor <;> simp [addr4, source4, destination4, beNat_slice4, v4Src, v4Dst]
     · cases read
   · cases read
 
@@ -583,7 +640,7 @@ theorem acceptedAcquiring4_not_addressed {cfg : HostConfig} {mode : Bool}
     (accepted : AcceptedAcquiring4 cfg mode p link true) :
     ¬ Addressed4 cfg p link := by
   obtain ⟨hw, _, d, meaning, takes⟩ := accepted
-  obtain ⟨_, _, _, _, dst⟩ := acquisition_meaning_fields p d meaning
+  have dst := (acquisition_meaning_fields p d meaning).dst
   intro addressed
   have destined := ((addressed4_iff cfg p link hw.1).mp addressed).1
   rw [← dst] at destined
@@ -594,7 +651,9 @@ theorem acceptedAcquiring4_whole {cfg : HostConfig} {mode : Bool}
     (accepted : AcceptedAcquiring4 cfg mode p link true) :
     Whole4 p := by
   obtain ⟨_, _, d, meaning, takes⟩ := accepted
-  obtain ⟨mf, offset, _, _, _⟩ := acquisition_meaning_fields p d meaning
+  have fields := acquisition_meaning_fields p d meaning
+  have mf := fields.mf
+  have offset := fields.fragment_offset
   refine ⟨mf.symm.trans takes.2.2.2.1, ?_⟩
   have off := takes.2.2.2.2.1
   rw [offset, BitVec.toNat_ofNat, Nat.mod_eq_of_lt] at off
@@ -735,8 +794,13 @@ theorem acquired4_accepted
   simp only [WP.spec_ok, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', list]
   rw [← mode]
   let cfg := hostOf c e4 e6 g4 g6
-  obtain ⟨modelMf, modelOffset, modelProtocol, modelSrc, modelDst⟩ :=
+  have model :=
     acquisition_meaning_fields p d meaning
+  have modelMf := model.mf
+  have modelOffset := model.fragment_offset
+  have modelProtocol := model.protocol
+  have modelSrc := model.src
+  have modelDst := model.dst
   have srcBits : addr4 (source4 p) = h.source.bv :=
     addr4_from_header p 12 h.source sourceVal
   have dstBits : addr4 (destination4 p) = h.destination.bv :=
@@ -827,14 +891,21 @@ theorem datagram_acquiring_native
   unfold v4.datagram v4.may_report4
   cases link <;> simp [hshift, lift]
 
+/-- What the datagram `datagram4 w` and the header `h` read of `w`, as the datagram handed
+up records them. -/
+structure Datagram4Readback (w : List UInt8) (h : fictionet_proto_ip.ipv4.Header) : Prop where
+  source_bytes : source4 (datagram4 w) = source4 w
+  destination_bytes : destination4 (datagram4 w) = destination4 w
+  payload : slice (datagram4 w) (v4HeaderLen w) (v4TotalLength w - v4HeaderLen w) = payload4 w
+  options : passedOptions4 (datagram4 w) = passedOptions4 w
+  tos : v4Tos (datagram4 w) = v4Tos w
+  header_len : (UScalar.cast .U32 h.header_len : U32).val = v4HeaderLen w
+  total_len : (UScalar.cast .U32 h.total_len : U32).val = v4TotalLength w
+
 theorem datagram4_readback_fields (w : List UInt8) (hw : WellFormed4 w)
     (h : fictionet_proto_ip.ipv4.Header) (hhl : h.header_len.val = v4HeaderLen w)
     (htl : h.total_len.val = v4TotalLength w) :
-    source4 (datagram4 w) = source4 w ∧ destination4 (datagram4 w) = destination4 w ∧
-    slice (datagram4 w) (v4HeaderLen w) (v4TotalLength w - v4HeaderLen w) = payload4 w ∧
-    passedOptions4 (datagram4 w) = passedOptions4 w ∧ v4Tos (datagram4 w) = v4Tos w ∧
-    (UScalar.cast .U32 h.header_len : U32).val = v4HeaderLen w ∧
-    (UScalar.cast .U32 h.total_len : U32).val = v4TotalLength w := by
+    Datagram4Readback w h := by
   have htl_le : v4TotalLength w ≤ w.length := hw.2.2.2.2.1
   have h20_le : 20 ≤ v4TotalLength w := by have := hw.2.2.1; have := hw.2.2.2.1; omega
   have hhl_le : v4HeaderLen w ≤ v4TotalLength w := hw.2.2.2.1
@@ -863,7 +934,9 @@ theorem datagram4_readback_fields (w : List UInt8) (hw : WellFormed4 w)
     rw [UScalar.cast_val_eq, htl]; exact Nat.mod_eq_of_lt (by
       have := IpLayerWire.beNat_lt w 2 2; unfold v4TotalLength be16
       change beNat w 2 2 < 4294967296; omega)
-  exact ⟨hsrc_w, hdst_w, hpay_w, hopt_w, htos_w, hhl_u32, htl_u32⟩
+  exact {
+    source_bytes := hsrc_w, destination_bytes := hdst_w, payload := hpay_w, options := hopt_w,
+    tos := htos_w, header_len := hhl_u32, total_len := htl_u32 }
 
 /-- An acquisition datagram is read with its original address in the IPv4
 header and with no host-specific address. -/
@@ -878,7 +951,14 @@ theorem datagram_acquiring_readback
     (source : cfg.broadcast4 (source4 w) = false) :
     ∃ dg, v4.datagram mem host h .Acquiring link pkt = ok dg ∧ dg.packet = pkt ∧
       ReadDatagram4 dg { received4 cfg w (castOf link) none interfaces with replyAllowed := false } := by
-  obtain ⟨hs, hd, hp, ho, ht, hstart, hend⟩ := datagram4_readback_fields w hw h hhl htl
+  have readback := datagram4_readback_fields w hw h hhl htl
+  have hs := readback.source_bytes
+  have hd := readback.destination_bytes
+  have hp := readback.payload
+  have ho := readback.options
+  have ht := readback.tos
+  have hstart := readback.header_len
+  have hend := readback.total_len
   refine ⟨_, datagram_acquiring_native mem host h link pkt, rfl, ?_⟩
   unfold ReadDatagram4 received4
   exact ⟨by rw [hpkt, hs], by rw [hpkt, hd], rfl,

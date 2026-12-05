@@ -376,15 +376,15 @@ theorem for_us6_spec
       · exact Or.inl ⟨x, hx, Or.inr h2⟩
       · have hgd' : g = d := UScalar.eq_of_val_eq (natBytes16_inj _ _ (u128_lt _) (u128_lt _) hgd).symm
         subst hgd'
-        exact Or.inr ⟨(hinv.cfgOk.2.2.2.2.2.2.2.2 g hg).1, g, hg, rfl⟩
+        exact Or.inr ⟨(hinv.cfgOk.groups6_ok g hg).1, g, hg, rfl⟩
 
 theorem addressed6_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6) (P : List UInt8) (hl : 40 ≤ P.length) :
     Addressed6 (hostOf c e4 e6 g4 g6) P ↔
       (multicast6 (source6 P) = false ∧ loopback6 (source6 P) = false) ∧
       ((hostOf c e4 e6 g4 g6).own6 (destination6 P) || (hostOf c e4 e6 g4 g6).groups6 (destination6 P)) = true := by
-  have hv6 := hok.2.2.2.2.2.2.1
-  have hg6 := hok.2.2.2.2.2.2.2.2
+  have hv6 := hok.addrs6_ok
+  have hg6 := hok.groups6_ok
   unfold Addressed6
   constructor
   · rintro ⟨_, hdg, hms, hls, _⟩
@@ -521,7 +521,7 @@ theorem addressed6_dst_props (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g
     rcases hd with hown | ⟨hmc, _⟩
     · rw [hostOf_own6] at hown; simp only [List.any_eq_true, beq_iff_eq] at hown
       obtain ⟨e, he, hde⟩ := hown
-      have hnz := (hok.2.2.2.2.2.2.1 e he).2.2.1
+      have hnz := (hok.addrs6_ok e he).2.2.1
       intro h0; rw [hdst_eq, h0] at hde
       exact hnz (natBytes16_inj e.address.val 0 (u128_lt _) (by norm_num) hde.symm)
     · rw [hdst_eq, multicast6_natBytes _ hdst_lt] at hmc

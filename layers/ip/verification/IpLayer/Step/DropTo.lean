@@ -1,4 +1,4 @@
-import IpLayer.Lemmas.DropTo
+import IpLayer.Lemmas.Revalidate
 import IpLayer.Lemmas.FrontFitting
 
 /-! # `Icmp::drop_to`: the owed messages to a next hop the link could not resolve are dropped
@@ -92,6 +92,20 @@ theorem revalidate_frame6_owed_ok (c : Config) (e4 : List Cidr4)
 
 #print axioms revalidate_frame6_owed_ok
 
+/-- `Host.revalidate_owed6` gives `updated`, which changes only the owed queue: same ring, size and start,
+owing the frames still valid against the host's IPv6 addresses and gateway. -/
+structure RevalidatedOwed6
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (addresses : Slice Cidr6)
+    (fs : List StackBoundary.Frame) (updated : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  revalidate_eq : Host.revalidate_owed6 mem host now = ok updated
+  icmp_only : updated = { host with icmp := updated.icmp }
+  count_eq : updated.icmp.count = host.icmp.count
+  size_eq : updated.icmp.size = host.icmp.size
+  start_eq : updated.icmp.start = host.icmp.start
+  owes : Owes mem updated.icmp (fs.filterMap (revalidate_frame6 host.config.gateway6
+    (addresses.val.take host.v6_len.val)))
+
 /-- Reconfigure the native owed FIFO in place, retaining order and using
 the same memory geometry. All other host fields are carried through. -/
 theorem revalidate_owed6_spec
@@ -101,25 +115,23 @@ theorem revalidate_owed6_spec
     (addressFits : host.v6_len.val ≤ addresses.length) (noStatic : host.routes6_len = 0#usize)
     (fs : List StackBoundary.Frame) (owed : Owes mem host.icmp fs)
     (countBound : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
-    ∃ (updated : Host M A4 A6 R4 R6 Sl Re Ms Mb),
-      Host.revalidate_owed6 mem host now = ok updated ∧
-      updated = { host with icmp := updated.icmp } ∧
-      updated.icmp.count = host.icmp.count ∧ updated.icmp.size = host.icmp.size ∧
-      updated.icmp.start = host.icmp.start ∧
-      Owes mem updated.icmp (fs.filterMap (revalidate_frame6 host.config.gateway6
-        (addresses.val.take host.v6_len.val))) := by
+    ∃ (updated : Host M A4 A6 R4 R6 Sl Re Ms Mb), RevalidatedOwed6 mem host now addresses fs updated := by
   obtain ⟨positive, start, len, arenaBound, size, full, ms, bs, hms, hbs,
     messageRoom, byteRoom, slots⟩ := owed
   have initial : Part mem host.icmp (0#usize).val [] fs :=
-    ⟨positive, start, len, arenaBound, size, by simp, by simpa using full, ms, bs, hms,
-      hbs, messageRoom, byteRoom, fun _ inside => by simp at inside,
-      fun j inside => by simpa using slots j inside⟩
+    { count_pos := positive, start_lt := start, len_le := len, arena_bound := arenaBound,
+      size_le_u32 := size, pre_le := by simp, cursor_end := by simpa using full,
+      arenas := ⟨ms, bs,
+        { messages_ref := hms, bytes_ref := hbs, message_room := messageRoom, byte_room := byteRoom,
+          slots_pre := fun _ inside => by simp at inside,
+          slots_post := fun j inside => by simpa using slots j inside }⟩ }
   let effectiveNow := core.cmp.impls.OrdU64.max now host.now
-  obtain ⟨metadata, bytes, kept, loop, stillOwed⟩ := revalidate_loop_spec mem laws
+  obtain ⟨metadata, bytes, kept, hloopPost⟩ := revalidate_loop_spec mem laws
     addresses effectiveNow host.icmp.len.val host [] fs 0#usize 0#usize
     (by simp) (by simp) initial countBound addressRead addressFits noStatic
+  have loop := hloopPost.run; have stillOwed := hloopPost.owes
   refine ⟨{ host with icmp := { host.icmp with queue := metadata, bytes := bytes, len := kept } },
-    ?_, rfl, rfl, rfl, rfl, ?_⟩
+    { revalidate_eq := ?_, icmp_only := rfl, count_eq := rfl, size_eq := rfl, start_eq := rfl, owes := ?_ }⟩
   · unfold Host.revalidate_owed6
     simp only [lift, bind_ok]
     unfold revalidateLoop at loop
@@ -139,8 +151,10 @@ theorem unreachable_spec
     (hop : fictionet_core.addresses.Address) :
     ∃ s', Ip.unreachable mem s hop = ok s' ∧ s'.host.now = s.host.now ∧
       IpInv mem c e4 e6 g4 g6 s' { q with owed := q.owed.filter (Keep hop) } := by
-  obtain ⟨i, hi, hc, hsz, hO⟩ :=
+  obtain ⟨i, hdropPost⟩ :=
     drop_to_spec mem hinv.memLaws s.host.icmp q.owed hop hinv.owed hinv.icmpCountHalf
+  have hi := hdropPost.run; have hc := hdropPost.count_eq; have hsz := hdropPost.size_eq
+  have hO := hdropPost.owes
   refine ⟨{ s with host := { s.host with icmp := i } }, ?_, rfl, ?_⟩
   · unfold Ip.unreachable; rw [hi, bind_ok]
   · exact

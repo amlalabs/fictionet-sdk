@@ -703,6 +703,19 @@ theorem host_mtu6_spec
   · exact ⟨UScalar.cast .Usize h.link_mtu6, by simp [Host.mtu6, hv],
       by simpa only [hostMtu6, hv, ↓reduceIte] using U32.cast_Usize_val_eq h.link_mtu6⟩
 
+/-- What `Host.too_big6` leaves: the path MTU table `p`, with the estimate `a` for `d`. -/
+structure TooBig6Post
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (d : U128) (mtu : U32)
+    (p : Std.Array Pmtu6 61#usize) (a : U32) : Prop where
+  run : Host.too_big6 mem h now d mtu = ok { h with pmtu6 := p }
+  /-- Only the slot of `d` changes, to the estimate `a` learned at `now`. -/
+  table_eq : p.val = h.pmtu6.val.set (d.val % 61) ⟨a, now⟩
+  /-- The estimate is the smaller of `mtu` and what the slot (or the link) allowed. -/
+  estimate : a.val = min mtu.val (if (slot h.pmtu6.val (d.val % 61)).mtu.val = 0 then
+    (if h.link_mtu6 = 0#u32 then h.config.mtu.val else h.link_mtu6.val)
+    else (slot h.pmtu6.val (d.val % 61)).mtu.val)
+
 /-- `Host.too_big6`: the entry of the destination's slot becomes the least of
 the reported MTU and its estimate (the entry, or the link MTU while nothing is
 learned), at time `now`; nothing else changes. -/
@@ -710,12 +723,7 @@ theorem too_big6_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (d : U128) (mtu : U32)
     (hmtu : h.config.mtu.val < 2 ^ 32) :
-    ∃ (p : Std.Array Pmtu6 61#usize) (a : U32),
-      Host.too_big6 mem h now d mtu = ok { h with pmtu6 := p } ∧
-      p.val = h.pmtu6.val.set (d.val % 61) ⟨a, now⟩ ∧
-      a.val = min mtu.val (if (slot h.pmtu6.val (d.val % 61)).mtu.val = 0 then
-        (if h.link_mtu6 = 0#u32 then h.config.mtu.val else h.link_mtu6.val)
-        else (slot h.pmtu6.val (d.val % 61)).mtu.val) := by
+    ∃ (p : Std.Array Pmtu6 61#usize) (a : U32), TooBig6Post mem h now d mtu p a := by
   let linkMtu : Usize := if h.link_mtu6 = 0#u32 then h.config.mtu else UScalar.cast .Usize h.link_mtu6
   have hlink : Host.mtu6 mem h = ok linkMtu := by
     unfold Host.mtu6 linkMtu
@@ -754,7 +762,9 @@ theorem too_big6_spec
   have hlen : s.val < h.pmtu6.length := by
     have := h.pmtu6.property; simp [Array.length] at *; omega
   obtain ⟨p, hp, hpv⟩ := ok_of_spec (Array.update_spec h.pmtu6 s ⟨a, now⟩ hlen)
-  refine ⟨p, a, ?_, by rw [hpv, Array.set_val_eq, ← hsv], by rw [ha, hest, hlinkVal, ← hsv]⟩
+  refine ⟨p, a,
+      { run := ?_, table_eq := by rw [hpv, Array.set_val_eq, ← hsv],
+        estimate := by rw [ha, hest, hlinkVal, ← hsv] }⟩
   have hest_ok : (if e.mtu = 0#u32 then ok (UScalar.cast .U32 linkMtu) else ok e.mtu)
       = (ok est : Result U32) := by by_cases h0 : e.mtu = 0#u32 <;> simp [est, h0]
   have ha_ok : (if mtu < est then ok mtu else ok est) = (ok a : Result U32) := by

@@ -16,6 +16,60 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 open IpLayerWire
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
+/-- What `reasm.Reassembly.place` returns before `ends`: `r'` well-formed except for slot `idx`'s end, of
+the same size, holding, and `earliest` as `r`. -/
+structure PlaceExcPost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (idx start : Usize) (data : Slice U8) (overlaps : reasm.Overlaps)
+    (placed : reasm.Placed) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  ok_eq : reasm.Reassembly.place mem r idx start data overlaps = ok (placed, r')
+  wf : ReasmWfExc mem r' idx.val
+  count_eq : r'.count = r.count
+  data_max_eq : r'.data_max = r.data_max
+  holding_eq : r'.holding = r.holding
+  earliest_eq : r'.earliest = r.earliest
+  /-- An empty fragment only raises the slot's `reach` to its start. -/
+  on_empty : data.length = 0 → placed = .In ∧ r'.memory = r.memory ∧
+      ∀ ss ss', mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
+        mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss' →
+        ss'.length = ss.length ∧
+        ∀ (h : idx.val < ss.val.length),
+          let sl := ss.val[idx.val]'h
+          ∃ newReach : Usize, newReach.val = max sl.reach.val start.val ∧
+            ss'.val = ss.val.set idx.val { sl with reach := newReach }
+  /-- A fragment with data is refused on an overlap the slot does not allow, and otherwise written. -/
+  on_data : 0 < data.length →
+      ∀ ss bs ss' bs',
+        mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
+        mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs →
+        mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss' →
+        mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r'.memory = ok bs' →
+        (placed = .Overlap ↔
+          overlaps = .Refused ∧
+          ∃ b, start.val / 8 ≤ b ∧ b < ceilDiv8 (start.val + data.length) ∧
+            bs.val[slotBlocksOff r.data_max.val idx.val + b]? = some 1#u8) ∧
+        (placed = .Overlap → r' = r) ∧
+        (placed = .In →
+          ss'.length = ss.length ∧ bs'.length = bs.length ∧
+          (∀ (h : idx.val < ss.val.length),
+            let sl := ss.val[idx.val]'h
+            ∃ newReach : Usize,
+              newReach.val = max sl.reach.val (start.val + data.length) ∧
+              ss'.val = ss.val.set idx.val { sl with reach := newReach }) ∧
+          (∀ p, slotBase r.data_max.val idx.val ≤ p → p < slotBase r.data_max.val idx.val + 128 →
+            bs'.val[p]? = bs.val[p]?) ∧
+          (∀ pos < r.data_max.val,
+            bs'.val[slotBase r.data_max.val idx.val + 128 + pos]? =
+              if start.val ≤ pos ∧ pos < start.val + data.length then data.val[pos - start.val]?
+              else bs.val[slotBase r.data_max.val idx.val + 128 + pos]?) ∧
+          (∀ b < r.data_max.val / 8,
+            bs'.val[slotBlocksOff r.data_max.val idx.val + b]? =
+              if start.val / 8 ≤ b ∧ b < ceilDiv8 (start.val + data.length) then some 1#u8
+              else bs.val[slotBlocksOff r.data_max.val idx.val + b]?) ∧
+          (∀ j, j ≠ idx.val → ∀ p, slotBase r.data_max.val j ≤ p →
+            p < slotBase r.data_max.val (j + 1) → bs'.val[p]? = bs.val[p]?))
+
 /-- Specification of `reasm.Reassembly.place` without the bound of the slot's end: the result is `ReasmWfExc`,
 well-formed except that the slot's `total` may lie below its new `reach`. -/
 theorem reasm_place_exc_spec
@@ -28,48 +82,13 @@ theorem reasm_place_exc_spec
       ∀ (h : idx.val < ss.val.length), (ss.val[idx.val]'h).phase = .Gathering)
     :
     ∃ (placed : reasm.Placed) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
-      reasm.Reassembly.place mem r idx start data overlaps = ok (placed, r') ∧
-      ReasmWfExc mem r' idx.val ∧
-      r'.count = r.count ∧ r'.data_max = r.data_max ∧ r'.holding = r.holding ∧ r'.earliest = r.earliest ∧
-      (data.length = 0 → placed = .In ∧ r'.memory = r.memory ∧
-        ∀ ss ss', mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
-          mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss' →
-          ss'.length = ss.length ∧
-          ∀ (h : idx.val < ss.val.length),
-            let sl := ss.val[idx.val]'h
-            ∃ newReach : Usize, newReach.val = max sl.reach.val start.val ∧
-              ss'.val = ss.val.set idx.val { sl with reach := newReach }) ∧
-      (0 < data.length →
-        ∀ ss bs ss' bs',
-          mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
-          mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs →
-          mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss' →
-          mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r'.memory = ok bs' →
-          (placed = .Overlap ↔
-            overlaps = .Refused ∧
-            ∃ b, start.val / 8 ≤ b ∧ b < ceilDiv8 (start.val + data.length) ∧
-              bs.val[slotBlocksOff r.data_max.val idx.val + b]? = some 1#u8) ∧
-          (placed = .Overlap → r' = r) ∧
-          (placed = .In →
-            ss'.length = ss.length ∧ bs'.length = bs.length ∧
-            (∀ (h : idx.val < ss.val.length),
-              let sl := ss.val[idx.val]'h
-              ∃ newReach : Usize,
-                newReach.val = max sl.reach.val (start.val + data.length) ∧
-                ss'.val = ss.val.set idx.val { sl with reach := newReach }) ∧
-            (∀ p, slotBase r.data_max.val idx.val ≤ p → p < slotBase r.data_max.val idx.val + 128 →
-              bs'.val[p]? = bs.val[p]?) ∧
-            (∀ pos < r.data_max.val,
-              bs'.val[slotBase r.data_max.val idx.val + 128 + pos]? =
-                if start.val ≤ pos ∧ pos < start.val + data.length then data.val[pos - start.val]?
-                else bs.val[slotBase r.data_max.val idx.val + 128 + pos]?) ∧
-            (∀ b < r.data_max.val / 8,
-              bs'.val[slotBlocksOff r.data_max.val idx.val + b]? =
-                if start.val / 8 ≤ b ∧ b < ceilDiv8 (start.val + data.length) then some 1#u8
-                else bs.val[slotBlocksOff r.data_max.val idx.val + b]?) ∧
-            (∀ j, j ≠ idx.val → ∀ p, slotBase r.data_max.val j ≤ p →
-              p < slotBase r.data_max.val (j + 1) → bs'.val[p]? = bs.val[p]?))) := by
-  obtain ⟨ss, bs, hss, hbs, hcnt, hblen, hswfs, _, _⟩ := hwf.memSlices
+      PlaceExcPost mem r idx start data overlaps placed r' := by
+  obtain ⟨ss, bs, hsl⟩ := hwf.memSlices
+  have hss := hsl.slots_ref
+  have hbs := hsl.memory_ref
+  have hcnt := hsl.count_le
+  have hblen := hsl.memory_fit
+  have hswfs := hsl.slot_wf
   have hum := usize_max_ge
   have hdm := hwf.dataMaxBound
   have halign := hwf.dataMaxAligned
@@ -79,17 +98,20 @@ theorem reasm_place_exc_spec
   · have hdl0 : data.length = 0 := by
       have : en.val = start.val := congrArg UScalar.val hzero
       rw [henv, hdl_val] at this; omega
-    obtain ⟨r', ss', hdo, hwf', hcnt', hdm', hhold', hearl', hmem', hss', hlen', hupd⟩ :=
+    obtain ⟨r', ss', hempty_post⟩ :=
       place_empty_step mem r ss idx start data hwf hss hidx (hgath ss hss)
         hdl0 hfit
-    refine ⟨.In, r', ?_, hwf', hcnt', hdm', hhold', hearl', fun _ => ⟨rfl, hmem', ?_⟩, fun hpos => by omega⟩
+    refine ⟨.In, r', { hempty_post with
+      ok_eq := ?_
+      on_empty := fun _ => ⟨rfl, hempty_post.memory_eq, ?_⟩
+      on_data := fun hpos => by omega }⟩
     · unfold reasm.Reassembly.place
       simp only [hen, bind_ok, hzero, ↓reduceIte]
-      exact hdo
+      exact hempty_post.ok_eq
     · intro ss1 ss1' h1 h1'
       rw [hss, Result.ok.injEq] at h1; subst h1
-      rw [hss', Result.ok.injEq] at h1'; subst h1'
-      exact ⟨hlen', hupd⟩
+      rw [hempty_post.slots_ref, Result.ok.injEq] at h1'; subst h1'
+      exact ⟨hempty_post.slots_len, hempty_post.slot_reach⟩
   · have hdl_pos : 0 < data.length := by
       have : en.val ≠ start.val := fun e => hzero (UScalar.eq_of_val_eq e)
       rw [henv, hdl_val] at this; omega
@@ -112,24 +134,27 @@ theorem reasm_place_exc_spec
       unfold slotBlocksOff; rw [hblocksv, hi2v, hi1v, head_val]
     cases overlaps with
     | Allowed =>
-      obtain ⟨r', ss', bs', hdo, hwf', hcnt', hdm', hhold', hearl', hss', hbs',
-        hss'_len, hbs'_len, hsl_upd, hhdr, hdat, hblk, hoth⟩ :=
+      obtain ⟨r', ss', bs', hwrite_post⟩ :=
         place_write_step mem r ss bs idx start en blocks first last data hwf hss hbs hidx
           (hgath ss hss) (by rw [henv]; rfl) hdl_pos hfit hblocksv' hfirstv hlastv'
-      refine ⟨.In, r', ?_, hwf', hcnt', hdm', hhold', hearl', fun h0 => by omega, ?_⟩
+      refine ⟨.In, r', { hwrite_post with
+        ok_eq := ?_
+        on_empty := fun h0 => by omega
+        on_data := ?_ }⟩
       · unfold reasm.Reassembly.place
         simp only [hen, hzero, ↓reduceIte, hfirst, hlast, hi1, hi2, hblocks, bind_ok, Bool.false_eq_true]
-        simpa only [hi1, hi2, bind_ok] using hdo
+        simpa only [hi1, hi2, bind_ok] using hwrite_post.ok_eq
       · intro _ ss1 bs1 ss1' bs1' h1 hb1 h1' hb1'
         rw [hss, Result.ok.injEq] at h1; subst h1
         rw [hbs, Result.ok.injEq] at hb1; subst hb1
-        rw [hss', Result.ok.injEq] at h1'; subst h1'
-        rw [hbs', Result.ok.injEq] at hb1'; subst hb1'
+        rw [hwrite_post.slots_ref, Result.ok.injEq] at h1'; subst h1'
+        rw [hwrite_post.memory_ref, Result.ok.injEq] at hb1'; subst hb1'
         refine ⟨⟨(fun h => nomatch h), fun h => nomatch h.1⟩, (fun h => nomatch h), fun _ => ?_⟩
-        refine ⟨hss'_len, hbs'_len, fun h => ?_, hhdr, hdat, ?_, hoth⟩
-        · obtain ⟨hnr, hset⟩ := hsl_upd h
+        refine ⟨hwrite_post.slots_len, hwrite_post.memory_len, fun h => ?_, hwrite_post.head_same,
+          hwrite_post.data_written, ?_, hwrite_post.others_same⟩
+        · obtain ⟨hnr, hset⟩ := hwrite_post.slot_reach h
           exact ⟨_, hnr, hset⟩
-        · intro b hb; rw [hblk b hb, hfirstv, hlastv']
+        · intro b hb; rw [hwrite_post.blocks_written b hb, hfirstv, hlastv']
     | Refused =>
       obtain ⟨i3, hi3, hi3v⟩ := usize_add_ok blocks first (by rw [hblocksv']; unfold slotBlocksOff; omega)
       obtain ⟨i4, hi4, hi4v⟩ := usize_add_ok blocks last (by rw [hblocksv']; unfold slotBlocksOff; omega)
@@ -162,7 +187,15 @@ theorem reasm_place_exc_spec
           exact u8_zero_ne_one.symm (Option.some.inj heq)
       cases hb1_val : b1 with
       | true =>
-        refine ⟨.Overlap, r, ?_, hwf.toExc _, rfl, rfl, rfl, rfl, fun h0 => by omega, ?_⟩
+        refine ⟨.Overlap, r,
+          { ok_eq := ?_
+            wf := hwf.toExc _
+            count_eq := rfl
+            data_max_eq := rfl
+            holding_eq := rfl
+            earliest_eq := rfl
+            on_empty := fun h0 => by omega
+            on_data := ?_ }⟩
         · unfold reasm.Reassembly.place
           simp only [hen, hzero, ↓reduceIte, hfirst, hlast, hi1, hi2, hblocks, hbs, hi3, hi4, hs1,
             hb1, hb1_val, bind_ok]
@@ -171,8 +204,7 @@ theorem reasm_place_exc_spec
           rw [hbs, Result.ok.injEq] at hbm1; subst hbm1
           refine ⟨⟨fun _ => ⟨rfl, hov_iff.mp hb1_val⟩, fun _ => rfl⟩, fun _ => rfl, fun h => by cases h⟩
       | false =>
-        obtain ⟨r', ss', bs', hdo, hwf', hcnt', hdm', hhold', hearl', hss', hbs',
-          hss'_len, hbs'_len, hsl_upd, hhdr, hdat, hblk, hoth⟩ :=
+        obtain ⟨r', ss', bs', hwrite_post⟩ :=
           place_write_step mem r ss bs idx start en blocks first last data hwf hss hbs hidx
             (hgath ss hss) (by rw [henv]; rfl) hdl_pos hfit hblocksv' hfirstv hlastv'
         have hdo' : (do
@@ -199,8 +231,11 @@ theorem reasm_place_exc_spec
               ok (reasm.Placed.In, { r with memory := as_mut_back1 (index_mut_back1 s8), slots := as_mut_back2 (index_mut_back2 { slot with reach := en }) })
             else
               ok (reasm.Placed.In, { r with memory := as_mut_back1 (index_mut_back1 s8), slots := as_mut_back2 (index_mut_back2 slot) })) = ok (reasm.Placed.In, r') := by
-          simpa only [hi3, hi4, bind_ok] using hdo
-        refine ⟨.In, r', ?_, hwf', hcnt', hdm', hhold', hearl', fun h0 => by omega, ?_⟩
+          simpa only [hi3, hi4, bind_ok] using hwrite_post.ok_eq
+        refine ⟨.In, r', { hwrite_post with
+          ok_eq := ?_
+          on_empty := fun h0 => by omega
+          on_data := ?_ }⟩
         · unfold reasm.Reassembly.place
           simp only [hen, hzero, ↓reduceIte, hfirst, hlast, hi1, hi2, hblocks, hbs, hi3, hi4, hs1,
             hb1, hb1_val, Bool.false_eq_true, bind_ok]
@@ -208,15 +243,70 @@ theorem reasm_place_exc_spec
         · intro _ ss1 bs1 ss1' bs1' h1 hbm1 h1' hbm1'
           rw [hss, Result.ok.injEq] at h1; subst h1
           rw [hbs, Result.ok.injEq] at hbm1; subst hbm1
-          rw [hss', Result.ok.injEq] at h1'; subst h1'
-          rw [hbs', Result.ok.injEq] at hbm1'; subst hbm1'
+          rw [hwrite_post.slots_ref, Result.ok.injEq] at h1'; subst h1'
+          rw [hwrite_post.memory_ref, Result.ok.injEq] at hbm1'; subst hbm1'
           refine ⟨⟨(fun h => nomatch h), fun ⟨_, hex⟩ => by
             have := hov_iff.mpr hex; rw [hb1_val] at this; cases this⟩,
             (fun h => nomatch h), fun _ => ?_⟩
-          refine ⟨hss'_len, hbs'_len, fun h => ?_, hhdr, hdat, ?_, hoth⟩
-          · obtain ⟨hnr, hset⟩ := hsl_upd h
+          refine ⟨hwrite_post.slots_len, hwrite_post.memory_len, fun h => ?_, hwrite_post.head_same,
+            hwrite_post.data_written, ?_, hwrite_post.others_same⟩
+          · obtain ⟨hnr, hset⟩ := hwrite_post.slot_reach h
             exact ⟨_, hnr, hset⟩
-          · intro b hb; rw [hblk b hb, hfirstv, hlastv']
+          · intro b hb; rw [hwrite_post.blocks_written b hb, hfirstv, hlastv']
+
+/-- What `reasm.Reassembly.place` returns: a well-formed `r'` of the same size, holding, and `earliest` as
+`r`. -/
+structure PlacePost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (idx start : Usize) (data : Slice U8) (overlaps : reasm.Overlaps)
+    (placed : reasm.Placed) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  ok_eq : reasm.Reassembly.place mem r idx start data overlaps = ok (placed, r')
+  wf : ReasmWf mem r'
+  count_eq : r'.count = r.count
+  data_max_eq : r'.data_max = r.data_max
+  holding_eq : r'.holding = r.holding
+  earliest_eq : r'.earliest = r.earliest
+  /-- An empty fragment only raises the slot's `reach` to its start. -/
+  on_empty : data.length = 0 → placed = .In ∧ r'.memory = r.memory ∧
+      ∀ ss ss', mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
+        mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss' →
+        ss'.length = ss.length ∧
+        ∀ (h : idx.val < ss.val.length),
+          let sl := ss.val[idx.val]'h
+          ∃ newReach : Usize, newReach.val = max sl.reach.val start.val ∧
+            ss'.val = ss.val.set idx.val { sl with reach := newReach }
+  /-- A fragment with data is refused on an overlap the slot does not allow, and otherwise written. -/
+  on_data : 0 < data.length →
+      ∀ ss bs ss' bs',
+        mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
+        mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs →
+        mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss' →
+        mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r'.memory = ok bs' →
+        (placed = .Overlap ↔
+          overlaps = .Refused ∧
+          ∃ b, start.val / 8 ≤ b ∧ b < ceilDiv8 (start.val + data.length) ∧
+            bs.val[slotBlocksOff r.data_max.val idx.val + b]? = some 1#u8) ∧
+        (placed = .Overlap → r' = r) ∧
+        (placed = .In →
+          ss'.length = ss.length ∧ bs'.length = bs.length ∧
+          (∀ (h : idx.val < ss.val.length),
+            let sl := ss.val[idx.val]'h
+            ∃ newReach : Usize,
+              newReach.val = max sl.reach.val (start.val + data.length) ∧
+              ss'.val = ss.val.set idx.val { sl with reach := newReach }) ∧
+          (∀ p, slotBase r.data_max.val idx.val ≤ p → p < slotBase r.data_max.val idx.val + 128 →
+            bs'.val[p]? = bs.val[p]?) ∧
+          (∀ pos < r.data_max.val,
+            bs'.val[slotBase r.data_max.val idx.val + 128 + pos]? =
+              if start.val ≤ pos ∧ pos < start.val + data.length then data.val[pos - start.val]?
+              else bs.val[slotBase r.data_max.val idx.val + 128 + pos]?) ∧
+          (∀ b < r.data_max.val / 8,
+            bs'.val[slotBlocksOff r.data_max.val idx.val + b]? =
+              if start.val / 8 ≤ b ∧ b < ceilDiv8 (start.val + data.length) then some 1#u8
+              else bs.val[slotBlocksOff r.data_max.val idx.val + b]?) ∧
+          (∀ j, j ≠ idx.val → ∀ p, slotBase r.data_max.val j ≤ p →
+            p < slotBase r.data_max.val (j + 1) → bs'.val[p]? = bs.val[p]?))
 
 /-- Full specification of `reasm.Reassembly.place`. -/
 theorem reasm_place_spec
@@ -231,58 +321,29 @@ theorem reasm_place_spec
       ∀ (h : idx.val < ss.val.length),
         (ss.val[idx.val]'h).total = reasm.UNKNOWN ∨ start.val + data.length ≤ (ss.val[idx.val]'h).total.val) :
     ∃ (placed : reasm.Placed) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
-      reasm.Reassembly.place mem r idx start data overlaps = ok (placed, r') ∧
-      ReasmWf mem r' ∧
-      r'.count = r.count ∧ r'.data_max = r.data_max ∧ r'.holding = r.holding ∧ r'.earliest = r.earliest ∧
-      (data.length = 0 → placed = .In ∧ r'.memory = r.memory ∧
-        ∀ ss ss', mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
-          mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss' →
-          ss'.length = ss.length ∧
-          ∀ (h : idx.val < ss.val.length),
-            let sl := ss.val[idx.val]'h
-            ∃ newReach : Usize, newReach.val = max sl.reach.val start.val ∧
-              ss'.val = ss.val.set idx.val { sl with reach := newReach }) ∧
-      (0 < data.length →
-        ∀ ss bs ss' bs',
-          mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
-          mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs →
-          mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss' →
-          mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r'.memory = ok bs' →
-          (placed = .Overlap ↔
-            overlaps = .Refused ∧
-            ∃ b, start.val / 8 ≤ b ∧ b < ceilDiv8 (start.val + data.length) ∧
-              bs.val[slotBlocksOff r.data_max.val idx.val + b]? = some 1#u8) ∧
-          (placed = .Overlap → r' = r) ∧
-          (placed = .In →
-            ss'.length = ss.length ∧ bs'.length = bs.length ∧
-            (∀ (h : idx.val < ss.val.length),
-              let sl := ss.val[idx.val]'h
-              ∃ newReach : Usize,
-                newReach.val = max sl.reach.val (start.val + data.length) ∧
-                ss'.val = ss.val.set idx.val { sl with reach := newReach }) ∧
-            (∀ p, slotBase r.data_max.val idx.val ≤ p → p < slotBase r.data_max.val idx.val + 128 →
-              bs'.val[p]? = bs.val[p]?) ∧
-            (∀ pos < r.data_max.val,
-              bs'.val[slotBase r.data_max.val idx.val + 128 + pos]? =
-                if start.val ≤ pos ∧ pos < start.val + data.length then data.val[pos - start.val]?
-                else bs.val[slotBase r.data_max.val idx.val + 128 + pos]?) ∧
-            (∀ b < r.data_max.val / 8,
-              bs'.val[slotBlocksOff r.data_max.val idx.val + b]? =
-                if start.val / 8 ≤ b ∧ b < ceilDiv8 (start.val + data.length) then some 1#u8
-                else bs.val[slotBlocksOff r.data_max.val idx.val + b]?) ∧
-            (∀ j, j ≠ idx.val → ∀ p, slotBase r.data_max.val j ≤ p →
-              p < slotBase r.data_max.val (j + 1) → bs'.val[p]? = bs.val[p]?))) := by
-  obtain ⟨placed, r', hp, hwfx, hcnt, hdm, hhold, hearl, h0, hpos⟩ :=
+      PlacePost mem r idx start data overlaps placed r' := by
+  obtain ⟨placed, r', hplace_post⟩ :=
     reasm_place_exc_spec mem r idx start data overlaps hwf hidx hfit hgath
-  refine ⟨placed, r', hp, ?_, hcnt, hdm, hhold, hearl, h0, hpos⟩
-  obtain ⟨ss, bs, hss, hbs, hcnt0, hblen, hswfs, _, _⟩ := hwf.memSlices
+  have hwfx := hplace_post.wf
+  have hdm := hplace_post.data_max_eq
+  have h0 := hplace_post.on_empty
+  have hpos := hplace_post.on_data
+  refine ⟨placed, r', { hplace_post with wf := ?_ }⟩
+  obtain ⟨ss, bs, hsl⟩ := hwf.memSlices
+  have hss := hsl.slots_ref
+  have hbs := hsl.memory_ref
+  have hcnt0 := hsl.count_le
+  have hblen := hsl.memory_fit
+  have hswfs := hsl.slot_wf
   have hidx_vl : idx.val < ss.val.length := by simp only [Slice.length] at hcnt0; omega
   have hok0 : SlotTotalOk r.data_max.val (ss.val[idx.val]'hidx_vl) := (hswfs idx.val hidx).totalBound
   have hfit0 := htot_fit ss hss hidx_vl
   refine hwfx.toWf ?_
   intro ss' hss' hl
   rw [hdm]
-  obtain ⟨ss2, bs', hss2, hbs', _⟩ := hwfx.memSlices
+  obtain ⟨ss2, bs', hsl2⟩ := hwfx.memSlices
+  have hss2 := hsl2.slots_ref
+  have hbs' := hsl2.memory_ref
   have hss2_eq : ss2 = ss' := by
     have := hss2.symm.trans hss'
     rw [Result.ok.injEq] at this
@@ -324,7 +385,9 @@ theorem place_overlap_rfc {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} {i 
     (hblk : ∃ b, g.start / 8 ≤ b ∧ b < ceilDiv8 g.finish ∧
       bs.val[slotBlocksOff dataMax i + b]? = some 1#u8) :
     ∃ f ∈ q.fragments, Overlap g f := by
-  obtain ⟨_, _, hfrags, hblks, _⟩ := hm.gathering hg
+  have hG := hm.gathering hg
+  have hfrags := hG.fragments_ok
+  have hblks := hG.blocks_marked
   obtain ⟨b, hb1, hb2, hmarked⟩ := hblk
   have hblt : b < dataMax / 8 := by unfold ceilDiv8 at hb2; omega
   obtain ⟨f, hf, hfpos, hfb1, hfb2⟩ := (hblks b hblt).mp hmarked
@@ -345,7 +408,9 @@ theorem place_no_overlap_rfc {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} 
     (hnone : ∀ b, g.start / 8 ≤ b → b < ceilDiv8 g.finish →
       bs.val[slotBlocksOff dataMax i + b]? ≠ some 1#u8) :
     ∀ f ∈ q.fragments, f.start < f.finish → ¬ (g.start < f.finish ∧ f.start < g.finish) := by
-  obtain ⟨_, _, hfrags, hblks, _⟩ := hm.gathering hg
+  have hG := hm.gathering hg
+  have hfrags := hG.fragments_ok
+  have hblks := hG.blocks_marked
   intro f hf hfpos ⟨h1, h2⟩
   have hf8 := (hfrags f hf).2.1
   have hffin := (hfrags f hf).2.2.1
@@ -362,6 +427,32 @@ theorem place_no_overlap_rfc {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} 
 
 /-! ### `keep_headers` -/
 
+/-- What `reasm.Reassembly.keep_headers` returns: `r'` of the same size, holding, and `earliest`, whose
+slot `idx` keeps `headers` in its header area and every other byte as it was. -/
+structure KeepHeadersPost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize) (headers : Slice U8)
+    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  ok_eq : reasm.Reassembly.keep_headers mem r idx headers = ok r'
+  wf : ReasmWf mem r'
+  count_eq : r'.count = r.count
+  data_max_eq : r'.data_max = r.data_max
+  holding_eq : r'.holding = r.holding
+  earliest_eq : r'.earliest = r.earliest
+  slices_after : ∀ ss bs ss' bs',
+      mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
+      mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs →
+      mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss' →
+      mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r'.memory = ok bs' →
+      ss'.length = ss.length ∧ bs'.length = bs.length ∧
+      (∀ (h : idx.val < ss.val.length),
+        ss'.val = ss.val.set idx.val { ss.val[idx.val]'h with head := Slice.len headers }) ∧
+      slotHeadBytes bs' r.data_max.val idx.val headers.length = headers.val ∧
+      (∀ p, slotBase r.data_max.val idx.val + 128 ≤ p → p < slotBase r.data_max.val (idx.val + 1) →
+        bs'.val[p]? = bs.val[p]?) ∧
+      (∀ j, j ≠ idx.val → ∀ p, slotBase r.data_max.val j ≤ p →
+        p < slotBase r.data_max.val (j + 1) → bs'.val[p]? = bs.val[p]?)
+
 theorem reasm_keep_headers_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -370,23 +461,15 @@ theorem reasm_keep_headers_spec
     (hhdr_le : headers.length ≤ 128)
     (hgath : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
       ∀ (h : idx.val < ss.val.length), (ss.val[idx.val]'h).phase = .Gathering) :
-    ∃ r', reasm.Reassembly.keep_headers mem r idx headers = ok r' ∧
-      ReasmWf mem r' ∧
-      r'.count = r.count ∧ r'.data_max = r.data_max ∧ r'.holding = r.holding ∧ r'.earliest = r.earliest ∧
-      ∀ ss bs ss' bs',
-        mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
-        mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs →
-        mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss' →
-        mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r'.memory = ok bs' →
-        ss'.length = ss.length ∧ bs'.length = bs.length ∧
-        (∀ (h : idx.val < ss.val.length),
-          ss'.val = ss.val.set idx.val { ss.val[idx.val]'h with head := Slice.len headers }) ∧
-        slotHeadBytes bs' r.data_max.val idx.val headers.length = headers.val ∧
-        (∀ p, slotBase r.data_max.val idx.val + 128 ≤ p → p < slotBase r.data_max.val (idx.val + 1) →
-          bs'.val[p]? = bs.val[p]?) ∧
-        (∀ j, j ≠ idx.val → ∀ p, slotBase r.data_max.val j ≤ p →
-          p < slotBase r.data_max.val (j + 1) → bs'.val[p]? = bs.val[p]?) := by
-  obtain ⟨ss, bs, hss, hbs, hcnt, hblen, hswfs, hheld, huniq⟩ := hwf.memSlices
+    ∃ r', KeepHeadersPost mem r idx headers r' := by
+  obtain ⟨ss, bs, hsl⟩ := hwf.memSlices
+  have hss := hsl.slots_ref
+  have hbs := hsl.memory_ref
+  have hcnt := hsl.count_le
+  have hblen := hsl.memory_fit
+  have hswfs := hsl.slot_wf
+  have hheld := hsl.held_iff
+  have huniq := hsl.keys_distinct
   have halign := hwf.dataMaxAligned
   have hceil_dm : ceilDiv8 r.data_max.val = r.data_max.val / 8 := by unfold ceilDiv8; omega
   have hsb_bound : (idx.val + 1) * slotBytesNat r.data_max.val ≤ bs.length :=
@@ -400,8 +483,11 @@ theorem reasm_keep_headers_spec
   have hhdr_len_val : (Slice.len headers).val = headers.length := rfl
   obtain ⟨st, hst, hstv⟩ := usize_sub_ok en (Slice.len headers) (by rw [henv, hbiv, head_val, hhdr_len_val]; omega)
   obtain ⟨backB, hmutB, hrefB⟩ := sliceLawful_as_mut hwf.laws.2 r.memory bs hbs
-  obtain ⟨s1, idxBackB, hidxB, _, hs1l, hidxBackB⟩ := slice_range_index_mut_ok bs st en
+  obtain ⟨s1, idxBackB, hrange_post⟩ := slice_range_index_mut_ok bs st en
     (by rw [hstv]; omega) (by rw [henv, hbiv, head_val]; omega)
+  have hidxB := hrange_post.ok_eq
+  have hs1l := hrange_post.len_eq
+  have hidxBackB := hrange_post.back_eq
   have hcopy_len : s1.length = headers.length := by
     rw [hs1l, hstv, hhdr_len_val, henv, hbiv, head_val]; omega
   have hcopy := slice_copy_u8_ok s1 headers hcopy_len
@@ -451,7 +537,10 @@ theorem reasm_keep_headers_spec
   have hidx_sl : idx.val < ss.length := by omega
   have hidx_vl : idx.val < ss.val.length := by simpa [Slice.length] using hidx_sl
   obtain ⟨backS, hmutS, hrefS⟩ := sliceLawful_as_mut hwf.laws.1 r.slots ss hss
-  obtain ⟨sl, idxBackS, hidxMutS, hslv, hidxBackS⟩ := slice_index_mut_ok ss idx hidx_sl
+  obtain ⟨sl, idxBackS, hidx_post⟩ := slice_index_mut_ok ss idx hidx_sl
+  have hidxMutS := hidx_post.ok_eq
+  have hslv := hidx_post.x_eq
+  have hidxBackS := hidx_post.back_eq
   let newSl : reasm.Slot := { sl with head := Slice.len headers }
   let ss' := ss.set idx newSl
   have hss'_val : ss'.val = ss.val.set idx.val newSl := Slice.set_val_eq ss idx newSl
@@ -464,12 +553,15 @@ theorem reasm_keep_headers_spec
     { r with memory := backB bs', slots := backS ss' }
   have hwf' : ReasmWf mem r' := by
     refine
-      { laws := hwf.laws
-        dataMaxBound := hwf.dataMaxBound
-        dataMaxAligned := hwf.dataMaxAligned
-        holdingBound := hwf.holdingBound
-        memSlices := ⟨ss', bs', hss'_ref, hbs'_ref, by rw [hss'_len]; exact hcnt,
-          by rw [hbs'_len]; exact hblen, ?_, ?_, ?_⟩ }
+      { hwf with
+        memSlices := ⟨ss', bs',
+          { slots_ref := hss'_ref,
+            memory_ref := hbs'_ref,
+            count_le := by rw [hss'_len]; exact hcnt,
+            memory_fit := by rw [hbs'_len]; exact hblen,
+            slot_wf := ?_,
+            held_iff := ?_,
+            keys_distinct := ?_ }⟩ }
     · intro i hi
       dsimp only [r'] at hi
       have hil' : i < ss'.val.length := by show i < ss'.length; omega
@@ -530,7 +622,8 @@ theorem reasm_keep_headers_spec
         · rw [List.getElem_set_ne (Ne.symm hiidx)] at hacti ⊢
           rw [List.getElem_set_ne (Ne.symm hjidx)] at hactj ⊢
           exact huniq i j hi hj hne hacti hactj
-  refine ⟨r', ?_, hwf', rfl, rfl, rfl, rfl, ?_⟩
+  refine ⟨r', { ok_eq := ?_, wf := hwf', count_eq := rfl, data_max_eq := rfl, holding_eq := rfl,
+                earliest_eq := rfl, slices_after := ?_ }⟩
   · unfold reasm.Reassembly.keep_headers
     rw [hbi, bind_ok, hen, bind_ok]
     show (Std.bind (en - Slice.len headers) _) = _
@@ -568,7 +661,12 @@ theorem reasm_complete_spec
         (b = true ↔ sl.head.val ≠ 0 ∧ sl.total ≠ reasm.UNKNOWN ∧
           ∀ blk < ceilDiv8 sl.total.val, bs.val[slotBlocksOff r.data_max.val idx.val + blk]? = some 1#u8) := by
   intro ss bs hss hbs
-  obtain ⟨ss0, bs0, hss0, hbs0, hcnt, hblen, hswfs, _, _⟩ := hwf.memSlices
+  obtain ⟨ss0, bs0, hsl0⟩ := hwf.memSlices
+  have hss0 := hsl0.slots_ref
+  have hbs0 := hsl0.memory_ref
+  have hcnt := hsl0.count_le
+  have hblen := hsl0.memory_fit
+  have hswfs := hsl0.slot_wf
   rw [hss, Result.ok.injEq] at hss0; subst hss0
   rw [hbs, Result.ok.injEq] at hbs0; subst hbs0
   have hidx_sl : idx.val < ss.length := by omega
@@ -661,7 +759,12 @@ theorem reasm_complete_rfc {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} {i
     (hall : ∀ blk < ceilDiv8 sl.total.val, bs.val[slotBlocksOff dataMax i + blk]? = some 1#u8) :
     ∃ z, Finished q sl.total.val z ∧
       Reassembles q.fragments sl.total.val (wire (slotDataBytes bs dataMax i sl.total.val)) := by
-  obtain ⟨htot_m, _, hfrags, hblks, hdat, _, _, hhd0, _⟩ := hm.gathering hg
+  have hG := hm.gathering hg
+  have htot_m := hG.total_last
+  have hfrags := hG.fragments_ok
+  have hblks := hG.blocks_marked
+  have hdat := hG.data_held
+  have hhd0 := hG.head_zero_iff
   have hlast : q.last = some sl.total.val := by
     rcases htot_m with ⟨hu, _⟩ | ⟨_, hs⟩
     · exact absurd hu htot
@@ -726,7 +829,10 @@ theorem reasm_incomplete_unfinished {cfg : HostConfig} {dataMax : Nat} {bs : Sli
       ∀ blk < ceilDiv8 sl.total.val, bs.val[slotBlocksOff dataMax i + blk]? = some 1#u8)) :
     ¬ ∃ n z, Finished q n z := by
   rintro ⟨n, z, hlast, ⟨n', hlast', hcov⟩, hz⟩
-  obtain ⟨htot_m, _, hfrags, hblks, hdat, _, _, hhd0, _⟩ := hm.gathering hg
+  have hG := hm.gathering hg
+  have htot_m := hG.total_last
+  have hblks := hG.blocks_marked
+  have hhd0 := hG.head_zero_iff
   have hn' : n' = n := by rw [hlast] at hlast'; exact (Option.some.inj hlast').symm
   subst hn'
   have htot_ne : sl.total ≠ reasm.UNKNOWN := by
@@ -752,6 +858,18 @@ theorem reasm_incomplete_unfinished {cfg : HostConfig} {dataMax : Nat} {bs : Sli
 
 /-! ### `unit` and `unit_mut` -/
 
+/-- What `reasm.Reassembly.unit` returns for slot `idx` (read as `sl`, its data `len` bytes long): the slot's
+kept headers followed by its data. -/
+structure UnitPost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize) (bs : Slice U8)
+    (u : Slice U8) (sl : reasm.Slot) (len : Nat) : Prop where
+  ok_eq : reasm.Reassembly.unit mem r idx = ok u
+  val_eq : u.val = slotUnitBytes bs r.data_max.val idx.val sl.head.val len
+  val_append : u.val = slotHeadBytes bs r.data_max.val idx.val sl.head.val ++
+      slotDataBytes bs r.data_max.val idx.val len
+  len_eq : u.length = sl.head.val + len
+
 theorem reasm_unit_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) (idx : Usize)
@@ -764,13 +882,14 @@ theorem reasm_unit_spec
       ∃ (h : idx.val < ss.val.length) (u : Slice U8),
         let sl := ss.val[idx.val]'h
         let len := if sl.total = reasm.UNKNOWN then sl.reach.val else sl.total.val
-        reasm.Reassembly.unit mem r idx = ok u ∧
-        u.val = slotUnitBytes bs r.data_max.val idx.val sl.head.val len ∧
-        u.val = slotHeadBytes bs r.data_max.val idx.val sl.head.val ++
-          slotDataBytes bs r.data_max.val idx.val len ∧
-        u.length = sl.head.val + len := by
+        UnitPost mem r idx bs u sl len := by
   intro ss bs hss hbs
-  obtain ⟨ss0, bs0, hss0, hbs0, hcnt, hblen, hswfs, _, _⟩ := hwf.memSlices
+  obtain ⟨ss0, bs0, hsl0⟩ := hwf.memSlices
+  have hss0 := hsl0.slots_ref
+  have hbs0 := hsl0.memory_ref
+  have hcnt := hsl0.count_le
+  have hblen := hsl0.memory_fit
+  have hswfs := hsl0.slot_wf
   rw [hss, Result.ok.injEq] at hss0; subst hss0
   rw [hbs, Result.ok.injEq] at hbs0; subst hbs0
   have hidx_sl : idx.val < ss.length := by omega
@@ -810,7 +929,7 @@ theorem reasm_unit_spec
     rw [hstv, hi1v, hbiv, head_val, hslv]
   have hi3v' : i3.val = slotBase r.data_max.val idx.val + 128 + lenU.val := by
     rw [hi3v, hi1v, hbiv, head_val]
-  refine ⟨hidx_vl, u, ?_, ?_, ?_, ?_⟩
+  refine ⟨hidx_vl, u, { ok_eq := ?_, val_eq := ?_, val_append := ?_, len_eq := ?_ }⟩
   · unfold reasm.Reassembly.unit
     simp only [hss, hsl, hbi, hi1, hst, hlenU_ok, hbs, hi3, hu, bind_ok]
   · unfold slotUnitBytes

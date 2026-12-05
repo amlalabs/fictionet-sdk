@@ -63,21 +63,28 @@ abbrev ipChoices : Whole.Choices := RfcFormIpReading.ipHostChoices
 * valid IPv6 unicast addresses (prefix ≤ 128, non-multicast, non-unspecified,
   non-loopback);
 * reportable IPv4/IPv6 multicast groups (`g4`, `g6`). -/
-def ConfigOk (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (g4 : List U32) (g6 : List U128) : Prop :=
-  (if e6 = [] then 576 else 1280) ≤ c.mtu.val ∧ c.mtu.val ≤ 65535 ∧
-  0 < c.hop_limit.val ∧
-  0 < c.reassembly_timeout_ms.val ∧
-  c.any_ip = false ∧
-  (∀ e ∈ e4, e.«prefix».val ≤ 32 ∧
+structure ConfigOk
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (g4 : List U32) (g6 : List U128) : Prop where
+  /-- The MTU is at least 1280 with IPv6 addresses, 576 without. -/
+  mtu_ge : (if e6 = [] then 576 else 1280) ≤ c.mtu.val
+  mtu_le : c.mtu.val ≤ 65535
+  hop_limit_pos : 0 < c.hop_limit.val
+  reassembly_timeout_pos : 0 < c.reassembly_timeout_ms.val
+  any_ip_off : c.any_ip = false
+  /-- Every IPv4 address is a valid unicast address of its subnet. -/
+  addrs4_ok : ∀ e ∈ e4, e.«prefix».val ≤ 32 ∧
     e.address.val / 16777216 ≠ 0 ∧ e.address.val / 16777216 ≠ 127 ∧
     e.address.val / 16777216 < 224 ∧
     (e.«prefix».val < 31 → (directed e).toNat ≠ 4294967295) ∧
-    ∀ f ∈ e4, f.«prefix».val < 31 → e.address.val ≠ (directed f).toNat) ∧
-  (∀ e ∈ e6, e.«prefix».val ≤ 128 ∧
-    e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1) ∧
-  (∀ g ∈ g4, g.val / 2 ^ 28 = 14 ∧ g ≠ 0xe0000001#u32) ∧
-  (∀ g ∈ g6, g.val / 2 ^ 120 = 255 ∧ 2 ≤ (g.val / 2 ^ 112) % 16 ∧ g ≠ mld.ALL_NODES)
+    ∀ f ∈ e4, f.«prefix».val < 31 → e.address.val ≠ (directed f).toNat
+  /-- Every IPv6 address is a valid unicast address. -/
+  addrs6_ok : ∀ e ∈ e6, e.«prefix».val ≤ 128 ∧
+    e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1
+  /-- Every IPv4 group is reportable. -/
+  groups4_ok : ∀ g ∈ g4, g.val / 2 ^ 28 = 14 ∧ g ≠ 0xe0000001#u32
+  /-- Every IPv6 group is reportable. -/
+  groups6_ok : ∀ g ∈ g6, g.val / 2 ^ 120 = 255 ∧ 2 ≤ (g.val / 2 ^ 112) % 16 ∧ g ≠ mld.ALL_NODES
 
 theorem hostOf_local4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) (a : List UInt8) :
@@ -119,7 +126,7 @@ theorem hostOf_onLink6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
 theorem hostOf_mtu4_ge_576 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {g4 : List U32} {g6 : List U128} (hok : ConfigOk c e4 e6 g4 g6) :
     576 ≤ c.mtu.val ∧ c.mtu.val ≤ 65535 := by
-  have h1 := hok.1; have h2 := hok.2.1
+  have h1 := hok.mtu_ge; have h2 := hok.mtu_le
   split at h1 <;> omega
 
 /-- The first-hop MTU of an IPv6 path is the link's (RFC 8201 5.2). -/
@@ -130,7 +137,7 @@ theorem hostOf_mtu6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
 theorem hostOf_mtu6_ge_1280 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {g4 : List U32} {g6 : List U128} (hok : ConfigOk c e4 e6 g4 g6) (hne : e6 ≠ []) :
     1280 ≤ c.mtu.val ∧ (hostOf c e4 e6 g4 g6).mtu6 = c.mtu.val := by
-  have h1 := hok.1
+  have h1 := hok.mtu_ge
   simp only [hne, ↓reduceIte] at h1
   exact ⟨h1, rfl⟩
 
@@ -305,15 +312,24 @@ theorem host_tick_spec
   · simp [hgt]
   · simp [hgt]
 
+/-- What `Host.tick` answers: the clock `eff` after and the host `h'` after. -/
+structure HostTickPost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) (eff : U64)
+    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  run : Host.tick mem h now = ok (eff, h')
+  /-- The clock moves to the later of its time and `now`, short of the maximum. -/
+  eff_val : eff.val = max h.now.val (min now.val (U64.max - 1))
+  /-- Only the clock changes. -/
+  host_eq : h' = { h with now := eff }
+
 theorem host_tick_val
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (now : U64) :
-    ∃ eff h', Host.tick mem h now = ok (eff, h') ∧
-      eff.val = max h.now.val (min now.val (U64.max - 1)) ∧
-      h' = { h with now := eff } := by
+    ∃ eff h', HostTickPost mem h now eff h' := by
   refine ⟨if callNow now > h.now then callNow now else h.now,
     { h with now := if callNow now > h.now then callNow now else h.now },
-    host_tick_spec mem h now, ?_, rfl⟩
+    { run := host_tick_spec mem h now, eff_val := ?_, host_eq := rfl }⟩
   rw [← callNow_val]
   split_ifs with hgt
   · have : h.now.val < (callNow now).val := by scalar_tac

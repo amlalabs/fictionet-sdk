@@ -293,12 +293,17 @@ theorem slice_index_ok {α : Type} (s : Slice α) (i : Usize) (h : i.val < s.len
     ∃ x, Slice.index_usize s i = ok x ∧ x = s.val[i.val]'(by simpa [Slice.length] using h) :=
   ok_of_spec (Slice.index_usize_spec s i h)
 
+/-- `Slice.index_mut_usize s i` returns element `x` at `i` and the `back` that writes it. -/
+structure SliceIndexMut {α : Type} (s : Slice α) (i : Usize) (h : i.val < s.length)
+    (x : α) (back : α → Slice α) : Prop where
+  ok_eq : Slice.index_mut_usize s i = ok (x, back)
+  x_eq : x = s.val[i.val]'(by simpa [Slice.length] using h)
+  back_eq : back = Slice.set s i
+
 theorem slice_index_mut_ok {α : Type} (s : Slice α) (i : Usize) (h : i.val < s.length) :
-    ∃ x back, Slice.index_mut_usize s i = ok (x, back) ∧
-      x = s.val[i.val]'(by simpa [Slice.length] using h) ∧
-      back = Slice.set s i := by
+    ∃ x back, SliceIndexMut s i h x back := by
   obtain ⟨⟨x, back⟩, hok, hx, hb⟩ := ok_of_spec (Slice.index_mut_usize_spec s i h)
-  exact ⟨x, back, hok, hx, hb⟩
+  exact ⟨x, back, { ok_eq := hok, x_eq := hx, back_eq := hb }⟩
 
 theorem slice_range_index_ok (s : Slice U8) (a b : Usize)
     (hab : a.val ≤ b.val) (hb : b.val ≤ s.length) :
@@ -310,18 +315,26 @@ theorem slice_range_index_ok (s : Slice U8) (a b : Usize)
   exact ok_of_spec (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
     { start := a, «end» := b } s (by scalar_tac) hb)
 
+/-- `s[a..b]` taken mutably: the subslice `s1` and the `back` that writes a subslice over it. -/
+structure SliceRangeIndexMut (s : Slice U8) (a b : Usize) (s1 : Slice U8)
+    (back : Slice U8 → Slice U8) : Prop where
+  ok_eq : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8)
+      s { start := a, «end» := b } = ok (s1, back)
+  val_eq : s1.val = s.val.slice a.val b.val
+  len_eq : s1.length = b.val - a.val
+  back_eq : ∀ s2, back s2 = s.setSlice! a.val s2.val
+
 theorem slice_range_index_mut_ok (s : Slice U8) (a b : Usize)
     (hab : a.val ≤ b.val) (hb : b.val ≤ s.length) :
-    ∃ s1 back, core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8)
-        s { start := a, «end» := b } = ok (s1, back) ∧
-      s1.val = s.val.slice a.val b.val ∧
-      s1.length = b.val - a.val ∧
-      ∀ s2, back s2 = s.setSlice! a.val s2.val := by
-  rw [Slice.index_mut_SliceIndexRangeUsizeSliceInst]
+    ∃ s1 back, SliceRangeIndexMut s a b s1 back := by
   obtain ⟨⟨s1, back⟩, hok, hv, hl, hbk⟩ := ok_of_spec
     (core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec
       { start := a, «end» := b } s (by scalar_tac) hb)
-  exact ⟨s1, back, hok, hv, hl, hbk⟩
+  exact ⟨s1, back,
+    { ok_eq := by rw [Slice.index_mut_SliceIndexRangeUsizeSliceInst]; exact hok
+      val_eq := hv
+      len_eq := hl
+      back_eq := hbk }⟩
 
 theorem slice_fill_u8_ok (s : Slice U8) (v : U8) :
     ∃ s', core.slice.Slice.fill core.clone.CloneU8 s v = ok s' ∧

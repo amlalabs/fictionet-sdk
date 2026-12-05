@@ -196,28 +196,55 @@ theorem addrs_valid_spec
 
 /-! ## `Host.add4`, `Host.add6`, `Host.join_group4`, `Host.join_group6` -/
 
+/-- What `Host.add4` answers: whether `cidr` was added (`b`) and the host `h'` after. -/
+structure HostAdd4Post
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e4 : List Cidr4) (cidr : Cidr4)
+    (b : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  run : Host.add4 mem h cidr = ok (b, h')
+  /-- The configuration and the link MTU are kept. -/
+  config_mtu : h'.config = h.config ∧ h'.link_mtu6 = h.link_mtu6
+  v6_eq : h'.v6 = h.v6
+  v6_len_eq : h'.v6_len = h.v6_len
+  last4_eq : h'.last4 = h.last4
+  last6_eq : h'.last6 = h.last6
+  limit_eq : h'.limit = h.limit
+  limit4_eq : h'.limit4 = h.limit4
+  icmp_eq : h'.icmp = h.icmp
+  payload_max_eq : h'.payload_max = h.payload_max
+  routes4_len_eq : h'.routes4_len = h.routes4_len
+  routes6_len_eq : h'.routes6_len = h.routes6_len
+  now_eq : h'.now = h.now
+  want_wake_eq : h'.want_wake = h.want_wake
+  pmtu6_eq : h'.pmtu6 = h.pmtu6
+  redirect4_set_eq : h'.redirect4_set = h.redirect4_set
+  redirect4_gw_eq : h'.redirect4_gw = h.redirect4_gw
+  groups4_len_eq : h'.groups4_len = h.groups4_len
+  groups6_len_eq : h'.groups6_len = h.groups6_len
+  groups4_eq : h'.groups4 = h.groups4
+  groups6_eq : h'.groups6 = h.groups6
+  acquiring4_eq : h'.acquiring4 = h.acquiring4
+  /-- When the address was added, the address arena reads back with it appended. -/
+  added : b = true → ∃ s4', mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h'.v4 = ok s4' ∧
+    h'.v4_len.val ≤ s4'.length ∧ s4'.val.take h'.v4_len.val = e4 ++ [cidr]
+
 theorem host_add4_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (hlaws : MemLaws mem)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e4 : List Cidr4) (cidr : Cidr4)
     (haddr : ∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4 ∧
       h.v4_len.val ≤ s4.length ∧ s4.val.take h.v4_len.val = e4) :
-    ∃ b h', Host.add4 mem h cidr = ok (b, h') ∧
-      (h'.config = h.config ∧ h'.link_mtu6 = h.link_mtu6) ∧ h'.v6 = h.v6 ∧ h'.v6_len = h.v6_len ∧
-      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧
-      h'.limit = h.limit ∧ h'.limit4 = h.limit4 ∧ h'.icmp = h.icmp ∧
-      h'.payload_max = h.payload_max ∧ h'.routes4_len = h.routes4_len ∧
-      h'.routes6_len = h.routes6_len ∧ h'.now = h.now ∧ h'.want_wake = h.want_wake ∧ h'.pmtu6 = h.pmtu6 ∧
-      h'.redirect4_set = h.redirect4_set ∧ h'.redirect4_gw = h.redirect4_gw ∧ h'.groups4_len = h.groups4_len ∧
-      h'.groups6_len = h.groups6_len ∧ h'.groups4 = h.groups4 ∧ h'.groups6 = h.groups6 ∧
-      h'.acquiring4 = h.acquiring4 ∧
-      (b = true → ∃ s4', mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h'.v4 = ok s4' ∧
-        h'.v4_len.val ≤ s4'.length ∧ s4'.val.take h'.v4_len.val = e4 ++ [cidr]) := by
+    ∃ b h', HostAdd4Post mem h e4 cidr b h' := by
   obtain ⟨s4, hs4, hle, heq⟩ := haddr
   obtain ⟨back, hmut, hback⟩ := hlaws.mut4 h.v4 s4 hs4
   by_cases hge : h.v4_len >= Slice.len s4
-  · refine ⟨false, { h with v4 := back s4 }, ?_, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hc => Bool.noConfusion hc⟩
+  · refine ⟨false, { h with v4 := back s4 },
+      { run := ?_, config_mtu := ⟨rfl, rfl⟩, v6_eq := rfl, v6_len_eq := rfl, last4_eq := rfl,
+        last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl, payload_max_eq := rfl,
+        routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl,
+        pmtu6_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl, groups4_len_eq := rfl,
+        groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl, acquiring4_eq := rfl,
+        added := fun hc => Bool.noConfusion hc }⟩
     unfold Host.add4
     rw [hmut, bind_ok]
     show (if h.v4_len >= Slice.len s4 then _ else _) = _
@@ -230,9 +257,13 @@ theorem host_add4_spec
     have hadd_spec : h.v4_len + 1#usize ⦃ i1 => i1.val = h.v4_len.val + 1 ⦄ := by
       step as ⟨i1, hi1⟩; omega
     obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec hadd_spec
-    refine ⟨true, { h with v4 := back s4', v4_len := i1 }, ?_, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, fun _ => ⟨s4', hback s4' hlen', by show i1.val ≤ s4'.length; omega, ?_⟩⟩
+    refine ⟨true, { h with v4 := back s4', v4_len := i1 },
+        { run := ?_, config_mtu := ⟨rfl, rfl⟩, v6_eq := rfl, v6_len_eq := rfl, last4_eq := rfl,
+          last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl, payload_max_eq := rfl,
+          routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl,
+          pmtu6_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl, groups4_len_eq := rfl,
+          groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl, acquiring4_eq := rfl,
+          added := fun _ => ⟨s4', hback s4' hlen', by show i1.val ≤ s4'.length; omega, ?_⟩ }⟩
     · unfold Host.add4
       rw [hmut, bind_ok]
       show (if h.v4_len >= Slice.len s4 then _ else _) = _
@@ -261,21 +292,53 @@ theorem host_add4_spec
               List.getElem_take]
     rw [htake, heq]
 
-abbrev HostAdd6Frame
+/-- What `Host.add6` keeps and changes: every field but the IPv6 address arena and count is kept;
+the address `cidr` is appended exactly when `b`. -/
+structure HostAdd6Frame
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
-    (b : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop :=
-      (h'.config = h.config ∧ h'.link_mtu6 = h.link_mtu6) ∧ h'.v4 = h.v4 ∧ h'.v4_len = h.v4_len ∧
-      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧
-      h'.limit = h.limit ∧ h'.limit4 = h.limit4 ∧ h'.icmp = h.icmp ∧
-      h'.payload_max = h.payload_max ∧ h'.routes4_len = h.routes4_len ∧
-      h'.routes6_len = h.routes6_len ∧ h'.now = h.now ∧ h'.want_wake = h.want_wake ∧ h'.pmtu6 = h.pmtu6 ∧
-      h'.redirect4_set = h.redirect4_set ∧ h'.redirect4_gw = h.redirect4_gw ∧ h'.groups4_len = h.groups4_len ∧
-      h'.groups6_len = h.groups6_len ∧ h'.groups4 = h.groups4 ∧ h'.groups6 = h.groups6 ∧
-      redirOf h' = redirOf h ∧
-      (b = false → h'.v6_len = h.v6_len) ∧
-      (b = true → ∃ s6', mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h'.v6 = ok s6' ∧
-        h'.v6_len.val ≤ s6'.length ∧ s6'.val.take h'.v6_len.val = e6 ++ [cidr])
+    (b : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  /-- The configuration and the link MTU are kept. -/
+  config_mtu : h'.config = h.config ∧ h'.link_mtu6 = h.link_mtu6
+  v4_eq : h'.v4 = h.v4
+  v4_len_eq : h'.v4_len = h.v4_len
+  last4_eq : h'.last4 = h.last4
+  last6_eq : h'.last6 = h.last6
+  limit_eq : h'.limit = h.limit
+  limit4_eq : h'.limit4 = h.limit4
+  icmp_eq : h'.icmp = h.icmp
+  payload_max_eq : h'.payload_max = h.payload_max
+  routes4_len_eq : h'.routes4_len = h.routes4_len
+  routes6_len_eq : h'.routes6_len = h.routes6_len
+  now_eq : h'.now = h.now
+  want_wake_eq : h'.want_wake = h.want_wake
+  pmtu6_eq : h'.pmtu6 = h.pmtu6
+  redirect4_set_eq : h'.redirect4_set = h.redirect4_set
+  redirect4_gw_eq : h'.redirect4_gw = h.redirect4_gw
+  groups4_len_eq : h'.groups4_len = h.groups4_len
+  groups6_len_eq : h'.groups6_len = h.groups6_len
+  groups4_eq : h'.groups4 = h.groups4
+  groups6_eq : h'.groups6 = h.groups6
+  /-- The redirect state is kept. -/
+  redir_eq : redirOf h' = redirOf h
+  /-- When the address was not added, the address count is kept. -/
+  refused_len : b = false → h'.v6_len = h.v6_len
+  /-- When the address was added, the address arena reads back with it appended. -/
+  added : b = true → ∃ s6', mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h'.v6 = ok s6' ∧
+    h'.v6_len.val ≤ s6'.length ∧ s6'.val.take h'.v6_len.val = e6 ++ [cidr]
+
+/-- What `Host.add6` answers, with what it keeps when the address is not added. -/
+structure HostAdd6ReadbackPost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
+    (b : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  run : Host.add6 mem h cidr = ok (b, h')
+  frame : HostAdd6Frame mem h e6 cidr b h'
+  /-- Only the IPv6 address arena and count can change. -/
+  shape : h' = { h with v6 := h'.v6, v6_len := h'.v6_len }
+  /-- When the address was not added, the arena still reads back as before. -/
+  readback : b = false → ∃ s6', mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h'.v6 = ok s6' ∧
+    s6'.val.take h'.v6_len.val = e6
 
 /-- The existing address update changes no host field outside its IPv6
 address arena and count, including when the arena is full. -/
@@ -285,16 +348,20 @@ theorem host_add6_readback_spec
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
     (haddr : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6 ∧
       h.v6_len.val ≤ s6.length ∧ s6.val.take h.v6_len.val = e6) :
-    ∃ b h', Host.add6 mem h cidr = ok (b, h') ∧ HostAdd6Frame mem h e6 cidr b h' ∧
-      h' = { h with v6 := h'.v6, v6_len := h'.v6_len } ∧
-      (b = false → ∃ s6', mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h'.v6 = ok s6' ∧
-        s6'.val.take h'.v6_len.val = e6) := by
+    ∃ b h', HostAdd6ReadbackPost mem h e6 cidr b h' := by
   obtain ⟨s6, hs6, hle, heq⟩ := haddr
   obtain ⟨back, hmut, hback⟩ := hlaws.mut6 h.v6 s6 hs6
   by_cases hge : h.v6_len >= Slice.len s6
-  · refine ⟨false, { h with v6 := back s6 }, ?_, ⟨⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, (fun _ => rfl), fun hc => Bool.noConfusion hc⟩,
-      rfl, fun _ => ⟨s6, hback s6 rfl, heq⟩⟩
+  · refine ⟨false, { h with v6 := back s6 },
+      { run := ?_,
+        frame :=
+          { config_mtu := ⟨rfl, rfl⟩, v4_eq := rfl, v4_len_eq := rfl, last4_eq := rfl,
+            last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl,
+            payload_max_eq := rfl, routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl,
+            want_wake_eq := rfl, pmtu6_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl,
+            groups4_len_eq := rfl, groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl,
+            redir_eq := rfl, refused_len := (fun _ => rfl), added := fun hc => Bool.noConfusion hc },
+        shape := rfl, readback := fun _ => ⟨s6, hback s6 rfl, heq⟩ }⟩
     unfold Host.add6
     rw [hmut, bind_ok]
     show (if h.v6_len >= Slice.len s6 then _ else _) = _
@@ -307,10 +374,17 @@ theorem host_add6_readback_spec
     have hadd_spec : h.v6_len + 1#usize ⦃ i1 => i1.val = h.v6_len.val + 1 ⦄ := by
       step as ⟨i1, hi1⟩; omega
     obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec hadd_spec
-    refine ⟨true, { h with v6 := back s6', v6_len := i1 }, ?_, ⟨⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, (fun hb => Bool.noConfusion hb), fun _ => ⟨s6', hback s6' hlen', by show i1.val ≤ s6'.length; omega, ?_⟩⟩,
-      rfl, fun hb => Bool.noConfusion hb⟩
+    refine ⟨true, { h with v6 := back s6', v6_len := i1 },
+        { run := ?_,
+          frame :=
+            { config_mtu := ⟨rfl, rfl⟩, v4_eq := rfl, v4_len_eq := rfl, last4_eq := rfl,
+              last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl,
+              payload_max_eq := rfl, routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl,
+              want_wake_eq := rfl, pmtu6_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl,
+              groups4_len_eq := rfl, groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl,
+              redir_eq := rfl, refused_len := (fun hb => Bool.noConfusion hb),
+              added := fun _ => ⟨s6', hback s6' hlen', by show i1.val ≤ s6'.length; omega, ?_⟩ },
+          shape := rfl, readback := fun hb => Bool.noConfusion hb }⟩
     · unfold Host.add6
       rw [hmut, bind_ok]
       show (if h.v6_len >= Slice.len s6 then _ else _) = _
@@ -339,16 +413,26 @@ theorem host_add6_readback_spec
               List.getElem_take]
     rw [htake, heq]
 
+/-- What `Host.add6` answers: `HostAdd6Frame` and the shape of the host after. -/
+structure HostAdd6StateFramePost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
+    (b : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  run : Host.add6 mem h cidr = ok (b, h')
+  frame : HostAdd6Frame mem h e6 cidr b h'
+  /-- Only the IPv6 address arena and count can change. -/
+  shape : h' = { h with v6 := h'.v6, v6_len := h'.v6_len }
+
 theorem host_add6_state_frame_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (hlaws : MemLaws mem)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
     (haddr : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6 ∧
       h.v6_len.val ≤ s6.length ∧ s6.val.take h.v6_len.val = e6) :
-    ∃ b h', Host.add6 mem h cidr = ok (b, h') ∧ HostAdd6Frame mem h e6 cidr b h' ∧
-      h' = { h with v6 := h'.v6, v6_len := h'.v6_len } := by
-  obtain ⟨b, h', run, frame, shape, _⟩ := host_add6_readback_spec mem hlaws h e6 cidr haddr
-  exact ⟨b, h', run, frame, shape⟩
+    ∃ b h', HostAdd6StateFramePost mem h e6 cidr b h' := by
+  obtain ⟨b, h', hreadPost⟩ := host_add6_readback_spec mem hlaws h e6 cidr haddr
+  have run := hreadPost.run; have frame := hreadPost.frame; have shape := hreadPost.shape
+  exact ⟨b, h', { run := run, frame := frame, shape := shape }⟩
 
 theorem host_add6_with_false_frame_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -357,11 +441,44 @@ theorem host_add6_with_false_frame_spec
     (haddr : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6 ∧
       h.v6_len.val ≤ s6.length ∧ s6.val.take h.v6_len.val = e6) :
     ∃ b h', Host.add6 mem h cidr = ok (b, h') ∧ HostAdd6Frame mem h e6 cidr b h' := by
-  obtain ⟨b, h', run, frame, _⟩ := host_add6_state_frame_spec mem hlaws h e6 cidr haddr
+  obtain ⟨b, h', hstatePost⟩ := host_add6_state_frame_spec mem hlaws h e6 cidr haddr
+  have run := hstatePost.run; have frame := hstatePost.frame
   exact ⟨b, h', run, frame⟩
 
 #print axioms host_add6_readback_spec
 #print axioms host_add6_state_frame_spec
+
+/-- What `Host.add6` answers: whether `cidr` was added (`b`) and the host `h'` after. -/
+structure HostAdd6Post
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
+    (b : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  run : Host.add6 mem h cidr = ok (b, h')
+  /-- The configuration and the link MTU are kept. -/
+  config_mtu : h'.config = h.config ∧ h'.link_mtu6 = h.link_mtu6
+  v4_eq : h'.v4 = h.v4
+  v4_len_eq : h'.v4_len = h.v4_len
+  last4_eq : h'.last4 = h.last4
+  last6_eq : h'.last6 = h.last6
+  limit_eq : h'.limit = h.limit
+  limit4_eq : h'.limit4 = h.limit4
+  icmp_eq : h'.icmp = h.icmp
+  payload_max_eq : h'.payload_max = h.payload_max
+  routes4_len_eq : h'.routes4_len = h.routes4_len
+  routes6_len_eq : h'.routes6_len = h.routes6_len
+  now_eq : h'.now = h.now
+  want_wake_eq : h'.want_wake = h.want_wake
+  pmtu6_eq : h'.pmtu6 = h.pmtu6
+  redirect4_set_eq : h'.redirect4_set = h.redirect4_set
+  redirect4_gw_eq : h'.redirect4_gw = h.redirect4_gw
+  groups4_len_eq : h'.groups4_len = h.groups4_len
+  groups6_len_eq : h'.groups6_len = h.groups6_len
+  groups4_eq : h'.groups4 = h.groups4
+  groups6_eq : h'.groups6 = h.groups6
+  acquiring4_eq : h'.acquiring4 = h.acquiring4
+  /-- When the address was added, the address arena reads back with it appended. -/
+  added : b = true → ∃ s6', mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h'.v6 = ok s6' ∧
+    h'.v6_len.val ≤ s6'.length ∧ s6'.val.take h'.v6_len.val = e6 ++ [cidr]
 
 theorem host_add6_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -369,24 +486,61 @@ theorem host_add6_spec
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (e6 : List Cidr6) (cidr : Cidr6)
     (haddr : ∃ s6, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6 ∧
       h.v6_len.val ≤ s6.length ∧ s6.val.take h.v6_len.val = e6) :
-    ∃ b h', Host.add6 mem h cidr = ok (b, h') ∧
-      (h'.config = h.config ∧ h'.link_mtu6 = h.link_mtu6) ∧ h'.v4 = h.v4 ∧ h'.v4_len = h.v4_len ∧
-      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧
-      h'.limit = h.limit ∧ h'.limit4 = h.limit4 ∧ h'.icmp = h.icmp ∧
-      h'.payload_max = h.payload_max ∧ h'.routes4_len = h.routes4_len ∧
-      h'.routes6_len = h.routes6_len ∧ h'.now = h.now ∧ h'.want_wake = h.want_wake ∧ h'.pmtu6 = h.pmtu6 ∧
-      h'.redirect4_set = h.redirect4_set ∧ h'.redirect4_gw = h.redirect4_gw ∧ h'.groups4_len = h.groups4_len ∧
-      h'.groups6_len = h.groups6_len ∧ h'.groups4 = h.groups4 ∧ h'.groups6 = h.groups6 ∧
-      h'.acquiring4 = h.acquiring4 ∧
-      (b = true → ∃ s6', mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h'.v6 = ok s6' ∧
-        h'.v6_len.val ≤ s6'.length ∧ s6'.val.take h'.v6_len.val = e6 ++ [cidr]) := by
-  obtain ⟨b, h', h0run, hframe, hshape⟩ := host_add6_state_frame_spec mem hlaws h e6 cidr haddr
-  obtain ⟨h1, h2, h3, h4, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, -, -, hpost⟩ := hframe
-  refine ⟨b, h', h0run, h1, h2, h3, h4, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, ?_, hpost⟩
-  simpa only using congrArg Host.acquiring4 hshape
+    ∃ b h', HostAdd6Post mem h e6 cidr b h' := by
+  obtain ⟨b, h', hstatePost⟩ := host_add6_state_frame_spec mem hlaws h e6 cidr haddr
+  have hframe := hstatePost.frame
+  exact ⟨b, h',
+    { run := hstatePost.run, config_mtu := hframe.config_mtu, v4_eq := hframe.v4_eq,
+      v4_len_eq := hframe.v4_len_eq, last4_eq := hframe.last4_eq, last6_eq := hframe.last6_eq,
+      limit_eq := hframe.limit_eq, limit4_eq := hframe.limit4_eq, icmp_eq := hframe.icmp_eq,
+      payload_max_eq := hframe.payload_max_eq, routes4_len_eq := hframe.routes4_len_eq,
+      routes6_len_eq := hframe.routes6_len_eq, now_eq := hframe.now_eq,
+      want_wake_eq := hframe.want_wake_eq, pmtu6_eq := hframe.pmtu6_eq,
+      redirect4_set_eq := hframe.redirect4_set_eq, redirect4_gw_eq := hframe.redirect4_gw_eq,
+      groups4_len_eq := hframe.groups4_len_eq, groups6_len_eq := hframe.groups6_len_eq,
+      groups4_eq := hframe.groups4_eq, groups6_eq := hframe.groups6_eq,
+      acquiring4_eq := by simpa only using congrArg Host.acquiring4 hstatePost.shape,
+      added := hframe.added }⟩
 
 #print axioms host_add6_with_false_frame_spec
 #print axioms host_add6_spec
+
+/-- What `Host.join_group4` answers: whether `group` was joined (`b`) and the host `h'` after. -/
+structure HostJoinGroup4Post
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (g4 : List U32) (group : U32)
+    (b : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  run : Host.join_group4 mem h group = ok (b, h')
+  /-- The configuration and the link MTU are kept. -/
+  config_mtu : h'.config = h.config ∧ h'.link_mtu6 = h.link_mtu6
+  v4_eq : h'.v4 = h.v4
+  v4_len_eq : h'.v4_len = h.v4_len
+  v6_eq : h'.v6 = h.v6
+  v6_len_eq : h'.v6_len = h.v6_len
+  last4_eq : h'.last4 = h.last4
+  last6_eq : h'.last6 = h.last6
+  limit_eq : h'.limit = h.limit
+  limit4_eq : h'.limit4 = h.limit4
+  icmp_eq : h'.icmp = h.icmp
+  payload_max_eq : h'.payload_max = h.payload_max
+  routes4_len_eq : h'.routes4_len = h.routes4_len
+  routes6_len_eq : h'.routes6_len = h.routes6_len
+  now_eq : h'.now = h.now
+  want_wake_eq : h'.want_wake = h.want_wake
+  pmtu6_eq : h'.pmtu6 = h.pmtu6
+  redirect4_set_eq : h'.redirect4_set = h.redirect4_set
+  redirect4_gw_eq : h'.redirect4_gw = h.redirect4_gw
+  groups6_len_eq : h'.groups6_len = h.groups6_len
+  groups6_eq : h'.groups6 = h.groups6
+  /-- At most 8 IPv4 groups are joined. -/
+  groups4_len_le : h'.groups4_len.val ≤ 8
+  acquiring4_eq : h'.acquiring4 = h.acquiring4
+  /-- When the group was joined, it is a reportable group and the group list reads back with it
+    appended. -/
+  joined : b = true →
+    group.val / 2 ^ 28 = 14 ∧ group ≠ 0xe0000001#u32 ∧
+    ∀ x, (h'.groups4.val.take h'.groups4_len.val).any (fun g => decide (g = x)) =
+      (g4 ++ [group]).any (fun g => decide (g = x))
 
 theorem host_join_group4_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -394,20 +548,7 @@ theorem host_join_group4_spec
     (hle : h.groups4_len.val ≤ 8)
     (hmem : ∀ x, (h.groups4.val.take h.groups4_len.val).any (fun g => decide (g = x)) =
       g4.any (fun g => decide (g = x))) :
-    ∃ b h', Host.join_group4 mem h group = ok (b, h') ∧
-      (h'.config = h.config ∧ h'.link_mtu6 = h.link_mtu6) ∧ h'.v4 = h.v4 ∧ h'.v4_len = h.v4_len ∧
-      h'.v6 = h.v6 ∧ h'.v6_len = h.v6_len ∧
-      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧
-      h'.limit = h.limit ∧ h'.limit4 = h.limit4 ∧ h'.icmp = h.icmp ∧
-      h'.payload_max = h.payload_max ∧ h'.routes4_len = h.routes4_len ∧
-      h'.routes6_len = h.routes6_len ∧ h'.now = h.now ∧ h'.want_wake = h.want_wake ∧ h'.pmtu6 = h.pmtu6 ∧
-      h'.redirect4_set = h.redirect4_set ∧ h'.redirect4_gw = h.redirect4_gw ∧ h'.groups6_len = h.groups6_len ∧
-      h'.groups6 = h.groups6 ∧ h'.groups4_len.val ≤ 8 ∧
-      h'.acquiring4 = h.acquiring4 ∧
-      (b = true →
-        group.val / 2 ^ 28 = 14 ∧ group ≠ 0xe0000001#u32 ∧
-        ∀ x, (h'.groups4.val.take h'.groups4_len.val).any (fun g => decide (g = x)) =
-          (g4 ++ [group]).any (fun g => decide (g = x))) := by
+    ∃ b h', HostJoinGroup4Post mem h g4 group b h' := by
   have hrep : multicast.is_reportable_group4 group ⦃ r =>
       r = true ↔ group.val / 2 ^ 28 = 14 ∧ group ≠ 0xe0000001#u32 ⦄ := by
     unfold multicast.is_reportable_group4
@@ -491,9 +632,13 @@ theorem host_join_group4_spec
                 rw [List.getElem_append_left (by simp [h8]; omega), List.getElem_take]
           rw [htake, List.any_append, List.any_append, hmem x]
   obtain ⟨b, s1, i1, hmjoin_eq, hsl1, hi1_le, hm_post⟩ := hmjoin
-  refine ⟨b, { h with groups4_len := i1, groups4 := Array.from_slice h.groups4 s1 }, ?_,
-    ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, hi1_le, rfl, fun hb => ?_⟩
+  refine ⟨b, { h with groups4_len := i1, groups4 := Array.from_slice h.groups4 s1 },
+      { run := ?_, config_mtu := ⟨rfl, rfl⟩, v4_eq := rfl, v4_len_eq := rfl, v6_eq := rfl,
+        v6_len_eq := rfl, last4_eq := rfl, last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl,
+        icmp_eq := rfl, payload_max_eq := rfl, routes4_len_eq := rfl, routes6_len_eq := rfl,
+        now_eq := rfl, want_wake_eq := rfl, pmtu6_eq := rfl, redirect4_set_eq := rfl,
+        redirect4_gw_eq := rfl, groups6_len_eq := rfl, groups6_eq := rfl, groups4_len_le := hi1_le,
+        acquiring4_eq := rfl, joined := fun hb => ?_ }⟩
   · unfold Host.join_group4
     simp only [lift, Array.to_slice_mut, bind_ok]
     show (Std.bind (multicast.join_group4 h.groups4.to_slice h.groups4_len group) _) = _
@@ -504,26 +649,50 @@ theorem host_join_group4_spec
     Array.from_slice_val h.groups4 s1 (by rw [show s1.val.length = s1.length from rfl, hsl1]; rfl)
   exact ⟨hd, hne_all, fun x => by rw [hfrom]; exact hall x⟩
 
+/-- What `Host.join_group6` answers: whether `group` was joined (`b`) and the host `h'` after. -/
+structure HostJoinGroup6Post
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (g6 : List U128) (group : U128)
+    (b : Bool) (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  run : Host.join_group6 mem h group = ok (b, h')
+  /-- The configuration and the link MTU are kept. -/
+  config_mtu : h'.config = h.config ∧ h'.link_mtu6 = h.link_mtu6
+  v4_eq : h'.v4 = h.v4
+  v4_len_eq : h'.v4_len = h.v4_len
+  v6_eq : h'.v6 = h.v6
+  v6_len_eq : h'.v6_len = h.v6_len
+  last4_eq : h'.last4 = h.last4
+  last6_eq : h'.last6 = h.last6
+  limit_eq : h'.limit = h.limit
+  limit4_eq : h'.limit4 = h.limit4
+  icmp_eq : h'.icmp = h.icmp
+  payload_max_eq : h'.payload_max = h.payload_max
+  routes4_len_eq : h'.routes4_len = h.routes4_len
+  routes6_len_eq : h'.routes6_len = h.routes6_len
+  now_eq : h'.now = h.now
+  want_wake_eq : h'.want_wake = h.want_wake
+  pmtu6_eq : h'.pmtu6 = h.pmtu6
+  redirect4_set_eq : h'.redirect4_set = h.redirect4_set
+  redirect4_gw_eq : h'.redirect4_gw = h.redirect4_gw
+  groups4_len_eq : h'.groups4_len = h.groups4_len
+  groups4_eq : h'.groups4 = h.groups4
+  /-- At most 8 IPv6 groups are joined. -/
+  groups6_len_le : h'.groups6_len.val ≤ 8
+  acquiring4_eq : h'.acquiring4 = h.acquiring4
+  /-- When the group was joined, it is a reportable group and the group list reads back with it
+    appended. -/
+  joined : b = true →
+    group.val / 2 ^ 120 = 255 ∧ 2 ≤ (group.val / 2 ^ 112) % 16 ∧ group ≠ mld.ALL_NODES ∧
+    ∀ x, (h'.groups6.val.take h'.groups6_len.val).any (fun g => decide (g = x)) =
+      (g6 ++ [group]).any (fun g => decide (g = x))
+
 theorem host_join_group6_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb) (g6 : List U128) (group : U128)
     (hle : h.groups6_len.val ≤ 8)
     (hmem : ∀ x, (h.groups6.val.take h.groups6_len.val).any (fun g => decide (g = x)) =
       g6.any (fun g => decide (g = x))) :
-    ∃ b h', Host.join_group6 mem h group = ok (b, h') ∧
-      (h'.config = h.config ∧ h'.link_mtu6 = h.link_mtu6) ∧ h'.v4 = h.v4 ∧ h'.v4_len = h.v4_len ∧
-      h'.v6 = h.v6 ∧ h'.v6_len = h.v6_len ∧
-      h'.last4 = h.last4 ∧ h'.last6 = h.last6 ∧
-      h'.limit = h.limit ∧ h'.limit4 = h.limit4 ∧ h'.icmp = h.icmp ∧
-      h'.payload_max = h.payload_max ∧ h'.routes4_len = h.routes4_len ∧
-      h'.routes6_len = h.routes6_len ∧ h'.now = h.now ∧ h'.want_wake = h.want_wake ∧ h'.pmtu6 = h.pmtu6 ∧
-      h'.redirect4_set = h.redirect4_set ∧ h'.redirect4_gw = h.redirect4_gw ∧ h'.groups4_len = h.groups4_len ∧
-      h'.groups4 = h.groups4 ∧ h'.groups6_len.val ≤ 8 ∧
-      h'.acquiring4 = h.acquiring4 ∧
-      (b = true →
-        group.val / 2 ^ 120 = 255 ∧ 2 ≤ (group.val / 2 ^ 112) % 16 ∧ group ≠ mld.ALL_NODES ∧
-        ∀ x, (h'.groups6.val.take h'.groups6_len.val).any (fun g => decide (g = x)) =
-          (g6 ++ [group]).any (fun g => decide (g = x))) := by
+    ∃ b h', HostJoinGroup6Post mem h g6 group b h' := by
   have hrep : multicast.is_reportable_group6 group ⦃ r =>
       r = true ↔ group.val / 2 ^ 120 = 255 ∧ 2 ≤ (group.val / 2 ^ 112) % 16 ∧ group ≠ mld.ALL_NODES ⦄ := by
     unfold multicast.is_reportable_group6
@@ -615,9 +784,13 @@ theorem host_join_group6_spec
                 rw [List.getElem_append_left (by simp [h8]; omega), List.getElem_take]
           rw [htake, List.any_append, List.any_append, hmem x]
   obtain ⟨b, s1, i1, hmjoin_eq, hsl1, hi1_le, hm_post⟩ := hmjoin
-  refine ⟨b, { h with groups6_len := i1, groups6 := Array.from_slice h.groups6 s1 }, ?_,
-    ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, hi1_le, rfl, fun hb => ?_⟩
+  refine ⟨b, { h with groups6_len := i1, groups6 := Array.from_slice h.groups6 s1 },
+      { run := ?_, config_mtu := ⟨rfl, rfl⟩, v4_eq := rfl, v4_len_eq := rfl, v6_eq := rfl,
+        v6_len_eq := rfl, last4_eq := rfl, last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl,
+        icmp_eq := rfl, payload_max_eq := rfl, routes4_len_eq := rfl, routes6_len_eq := rfl,
+        now_eq := rfl, want_wake_eq := rfl, pmtu6_eq := rfl, redirect4_set_eq := rfl,
+        redirect4_gw_eq := rfl, groups4_len_eq := rfl, groups4_eq := rfl, groups6_len_le := hi1_le,
+        acquiring4_eq := rfl, joined := fun hb => ?_ }⟩
   · unfold Host.join_group6
     simp only [lift, Array.to_slice_mut, bind_ok]
     show (Std.bind (multicast.join_group6 h.groups6.to_slice h.groups6_len group) _) = _

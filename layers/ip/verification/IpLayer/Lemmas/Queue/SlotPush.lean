@@ -123,13 +123,22 @@ theorem front_spec
       · rw [hf0]; rfl
       · rw [hf0]; rfl
 
+/-- What `Icmp.pop` leaves: the ring `q'` owes `rest`, with the same `count` and `size`. -/
+structure PopPost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (rest : List StackBoundary.Frame)
+    (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  run : icmp.Icmp.pop mem q = ok q'
+  owes : Owes mem q' rest
+  count_eq : q'.count = q.count
+  size_eq : q'.size = q.size
+
 /-- `Icmp.pop` drops the head frame from `Owes`. -/
 theorem pop_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
     (h : Owes mem q (f :: rest)) :
-    ∃ q', icmp.Icmp.pop mem q = ok q' ∧ Owes mem q' rest ∧
-      q'.count = q.count ∧ q'.size = q.size := by
+    ∃ q', PopPost mem q rest q' := by
   obtain ⟨hc, hs, hl, hcs, hsz32, hlen, ms, bs, hms, hbs, hmsl, hbsl, hslot⟩ := h
   have hne : q.len ≠ 0#usize := by
     intro e; have : q.len.val = 0 := by rw [e]; rfl
@@ -165,7 +174,21 @@ theorem pop_spec
         m.len.val ≤ q.size.val ∧ rest[i] = frameAt m bs q.size.val ((nextStart.val + i) % q.count.val)
       rw [hmod]
       exact ⟨m, hm, hml, by simpa using hfi⟩
-  exact ok_of_spec hstep
+  obtain ⟨q', run, owes, count, size⟩ := ok_of_spec hstep
+  exact ⟨q', { run := run, owes := owes, count_eq := count, size_eq := size }⟩
+
+/-- What `Icmp.pop_into` leaves: `out'` holds the head frame's octets and the ring `q'` owes
+`rest`, with the same `count` and `size`. -/
+structure PopIntoPost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
+    (out : Slice U8) (q' : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (out' : Slice U8) : Prop where
+  run : icmp.Icmp.pop_into mem q out = ok (q', out')
+  out_length : out'.length = f.bytes.length
+  out_wire : wire out'.val = f.bytes
+  owes : Owes mem q' rest
+  count_eq : q'.count = q.count
+  size_eq : q'.size = q.size
 
 /-- `Icmp.pop_into` copies the head frame's octets into `out` (when `out.length = f.bytes.length`)
 and pops the ring. -/
@@ -173,10 +196,10 @@ theorem pop_into_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
     (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
     (out : Slice U8) (h : Owes mem q (f :: rest)) (hout : out.length = f.bytes.length) :
-    ∃ q' out', icmp.Icmp.pop_into mem q out = ok (q', out') ∧
-      out'.length = f.bytes.length ∧ wire out'.val = f.bytes ∧
-      Owes mem q' rest ∧ q'.count = q.count ∧ q'.size = q.size := by
-  obtain ⟨q', hpop, howes', hcnt, hsz⟩ := pop_spec mem q f rest h
+    ∃ q' out', PopIntoPost mem q f rest out q' out' := by
+  obtain ⟨q', hpopPost⟩ := pop_spec mem q f rest h
+  have hpop := hpopPost.run; have howes' := hpopPost.owes; have hcnt := hpopPost.count_eq
+  have hsz := hpopPost.size_eq
   obtain ⟨hc, hs, hl, hcs, hsz32, hlen, ms, bs, hms, hbs, hmsl, hbsl, hslot⟩ := h
   have hne : q.len ≠ 0#usize := by
     intro e; have : q.len.val = 0 := by rw [e]; rfl
@@ -224,7 +247,9 @@ theorem pop_into_spec
       simp only [List.slice, hfr, hen, Nat.add_sub_cancel_left]
     rw [heq]
   obtain ⟨⟨r1, r2⟩, hok, rfl, hlen', hwire⟩ := ok_of_spec hstep
-  exact ⟨r1, r2, hok, hlen', hwire, howes', hcnt, hsz⟩
+  exact ⟨r1, r2,
+    { run := hok, out_length := hlen', out_wire := hwire, owes := howes', count_eq := hcnt,
+      size_eq := hsz }⟩
 
 /-- Read the octets of an occupied physical ring place. -/
 theorem message_bytes_spec
@@ -340,6 +365,20 @@ theorem revalidated_owed_hop_spec
 
 #print axioms revalidated_owed_hop_spec
 
+/-- What writing the next hop `hop` into place `place` leaves: the metadata arena reads back
+as `arena'`, the arena with that place's message given hop `hop`. -/
+structure WriteMessageHopPost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (queue : Ms) (arena : Slice icmp.Message) (place : Usize) (message : icmp.Message)
+    (hop : fictionet_core.addresses.Address) (queue' : Ms) (arena' : Slice icmp.Message) : Prop where
+  run : (do
+        let (writable, writeArena) ← mem.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut queue
+        let (stored, writePlace) ← Slice.index_mut_usize writable place
+        ok (writeArena (writePlace { stored with hop := hop }))) = ok queue'
+  read_back : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref queue' = ok arena'
+  same_length : arena'.length = arena.length
+  slots_eq : arena'.val = arena.val.set place.val { message with hop := hop }
+
 /-- Change only the next hop in the metadata of an occupied physical place. -/
 theorem write_message_hop_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (laws : MemLaws mem)
@@ -348,14 +387,7 @@ theorem write_message_hop_spec
     (place : Usize) (inBounds : place.val < arena.length)
     (message : icmp.Message) (read : arena.val[place.val]? = some message)
     (hop : fictionet_core.addresses.Address) :
-    ∃ queue' arena',
-      (do
-        let (writable, writeArena) ← mem.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut queue
-        let (stored, writePlace) ← Slice.index_mut_usize writable place
-        ok (writeArena (writePlace { stored with hop := hop }))) = ok queue' ∧
-      mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref queue' = ok arena' ∧
-      arena'.length = arena.length ∧
-      arena'.val = arena.val.set place.val { message with hop := hop } := by
+    ∃ queue' arena', WriteMessageHopPost mem queue arena place message hop queue' arena' := by
   obtain ⟨writeArena, mutableArena, readBack⟩ := laws.mutM queue arena arenaRead
   obtain ⟨⟨stored, writePlace⟩, mutablePlace, storedAt, back⟩ :=
     ok_of_spec (Slice.index_mut_usize_spec arena place inBounds)
@@ -368,7 +400,9 @@ theorem write_message_hop_spec
     simp only [updated, back, Slice.set_val_eq]
   have sameLength : updated.length = arena.length := by
     simp only [Slice.length, slots, List.length_set]
-  refine ⟨writeArena updated, updated, ?_, readBack updated sameLength, sameLength, slots⟩
+  refine ⟨writeArena updated, updated,
+    { run := ?_, read_back := readBack updated sameLength, same_length := sameLength,
+      slots_eq := slots }⟩
   simp only [mutableArena, mutablePlace, selected, bind_ok, uncurry_apply_pair, updated]
 
 #print axioms write_message_hop_spec
@@ -422,6 +456,24 @@ theorem slot_full
   refine ⟨fun _ => q, ?_, fun _ => rfl⟩
   simp [hr, hrc]
 
+/-- What `Icmp.slot` hands out when the ring has room: a `q.size`-octet slice `sl` and a
+write-back `back`; writing back keeps what the ring owes, and `Icmp.push` then appends the
+new frame. -/
+structure SlotPushPost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) (fs : List StackBoundary.Frame)
+    (sl : Slice U8) (back : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  run : icmp.Icmp.slot mem q = ok (some sl, back)
+  slot_length : sl.length = q.size.val
+  write_back : ∀ (s' : Slice U8), s'.length = q.size.val →
+        Owes mem (back (some s')) fs ∧
+        (back (some s')).count = q.count ∧ (back (some s')).size = q.size ∧
+        (back (some s')).start = q.start ∧ (back (some s')).len = q.len ∧
+        ∀ (n : Usize) (hop : fictionet_core.addresses.Address), n.val ≤ q.size.val →
+          ∃ q', icmp.Icmp.push mem (back (some s')) n hop = ok q' ∧
+            Owes mem q' (fs ++ [⟨addrOf hop, wire (s'.val.take n.val), 0⟩]) ∧
+            q'.count = q.count ∧ q'.size = q.size
+
 /-- When the ring has room (`q.len < q.count`), `Icmp.slot` hands out a mutable
 `q.size`-octet slice, writing back into the ring and calling `Icmp.push` appends
 the new frame to `Owes`. -/
@@ -431,15 +483,7 @@ theorem slot_push
     (h : Owes mem q fs) (hadd : q.count.val + q.count.val ≤ Usize.max)
     (hroom : q.len.val < q.count.val) :
     ∃ (sl : Slice U8) (back : Option (Slice U8) → icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb),
-      icmp.Icmp.slot mem q = ok (some sl, back) ∧ sl.length = q.size.val ∧
-      (∀ (s' : Slice U8), s'.length = q.size.val →
-        Owes mem (back (some s')) fs ∧
-        (back (some s')).count = q.count ∧ (back (some s')).size = q.size ∧
-        (back (some s')).start = q.start ∧ (back (some s')).len = q.len ∧
-        ∀ (n : Usize) (hop : fictionet_core.addresses.Address), n.val ≤ q.size.val →
-          ∃ q', icmp.Icmp.push mem (back (some s')) n hop = ok q' ∧
-            Owes mem q' (fs ++ [⟨addrOf hop, wire (s'.val.take n.val), 0⟩]) ∧
-            q'.count = q.count ∧ q'.size = q.size) := by
+      SlotPushPost mem q fs sl back := by
   obtain ⟨hc, hs, hl, hcs, hsz32, hlen, ms, bs, hms, hbs, hmsl, hbsl, hslot⟩ := h
   obtain ⟨at', hat', _, hat_room⟩ := next_spec mem q hc hs hl hadd
   obtain ⟨hatv, hatlt⟩ := hat_room hroom
@@ -480,7 +524,7 @@ theorem slot_push
       ok (some sl, slotBack)
     congr 2
     funext o; cases o <;> rfl
-  refine ⟨sl, slotBack, hslot_ok, hsl_len, ?_⟩
+  refine ⟨sl, slotBack, { run := hslot_ok, slot_length := hsl_len, write_back := ?_ }⟩
   intro s' hs'len
   let bs' := idxBack s'
   have hbs'_val : bs'.val = bs.val.setSlice! fr.val s'.val := by
@@ -656,26 +700,30 @@ timestamps (in milliseconds), giving an exact mathematical bijection with
 * upper potential: for every tick `t`, `count(past, ≥ t) + lim.tokens ≤ 10 + (last/100 - t)`,
 * tightness: whenever `lim.tokens < 10`, some tick `t ≤ last/100` achieves equality,
   so `Limit.take` returns `false` if and only if appending `now` violates `Icmp6RateLimited 9 1`. -/
-def LimitInv (lim : icmp.Limit) (past : List Nat) : Prop :=
-  lim.tokens.val ≤ 10 ∧
-  (∀ x ∈ past, x / 100 ≤ lim.last.val / 100) ∧
-  Icmp6RateLimited 9 1 (past.map (· / 100)) ∧
-  (∀ t, (past.filter (fun x => decide (t ≤ x / 100))).length + lim.tokens.val ≤
-    10 + (lim.last.val / 100 - t)) ∧
-  (lim.tokens.val < 10 →
+structure LimitInv (lim : icmp.Limit) (past : List Nat) : Prop where
+  tokens_le : lim.tokens.val ≤ 10
+  past_le_last : ∀ x ∈ past, x / 100 ≤ lim.last.val / 100
+  rate_limited : Icmp6RateLimited 9 1 (past.map (· / 100))
+  /-- Upper potential: per tick `t`, the errors since `t` plus the tokens left stay within the
+  burst plus the refills since `t`. -/
+  potential : ∀ t, (past.filter (fun x => decide (t ≤ x / 100))).length + lim.tokens.val ≤
+    10 + (lim.last.val / 100 - t)
+  /-- Tightness: below a full bucket some tick `t ≤ last / 100` meets the potential exactly. -/
+  tight : lim.tokens.val < 10 →
     ∃ t, t ≤ lim.last.val / 100 ∧
       (past.filter (fun x => decide (t ≤ x / 100))).length + lim.tokens.val =
-        10 + (lim.last.val / 100 - t))
+        10 + (lim.last.val / 100 - t)
 
 theorem limitInv_new :
     icmp.Limit.new = ok { tokens := 10#u64, last := 0#u64 } ∧
       LimitInv { tokens := 10#u64, last := 0#u64 } [] := by
   have hB : icmp.BURST = 10#u64 := by unfold icmp.BURST; rfl
   refine ⟨by unfold icmp.Limit.new; rw [hB],
-    by refine ⟨by decide, by simp, fun _ _ => by simp, fun _ => by simp, fun h => absurd h (by decide)⟩⟩
+    by refine { tokens_le := by decide, past_le_last := by simp, rate_limited := fun _ _ => by simp,
+                potential := fun _ => by simp, tight := fun h => absurd h (by decide) }⟩
 
 theorem limitInv_rateLimited (lim : icmp.Limit) (past : List Nat)
-    (h : LimitInv lim past) : Icmp6RateLimited 9 1 (past.map (· / 100)) := h.2.2.1
+    (h : LimitInv lim past) : Icmp6RateLimited 9 1 (past.map (· / 100)) := h.rate_limited
 
 /-- `icmp.Limit.take` always succeeds (`ok (allowed, lim')`) for any token count
 `≤ 10` (used for the separate IPv4 error rate limit `host.limit4`). -/

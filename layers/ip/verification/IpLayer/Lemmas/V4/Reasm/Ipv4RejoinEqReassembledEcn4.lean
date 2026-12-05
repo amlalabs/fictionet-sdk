@@ -60,6 +60,16 @@ theorem withChecksum_set1 (raw : Bytes) (b : UInt8) (h12 : 12 ≤ raw.length) :
         overwrite z 10 (natBytes 2 (Wire.internetChecksum (toWire z))))
   rw [hov]
 
+/-- What `ipv4.rejoin` makes of the reassembled `unit` (header `hdr`, data `body`): the whole
+datagram `unit1` with the ECN field `ecn` and its total length set. -/
+structure Rejoin4Post (unit : Slice U8) (hl : Usize) (ecn : U8) (hdr body : Bytes)
+    (unit1 : Slice U8) : Prop where
+  run : fictionet_proto_ip.ipv4.rejoin unit hl ecn = ok (true, unit1)
+  length_eq : unit1.length = unit.length
+  bytes : wire unit1.val = reassembledEcn4 hdr body.length ecn.val ++ body
+  whole : Whole4 (wire unit1.val)
+  total_len : v4TotalLength (wire unit1.val) = unit1.length
+
 /-- `ipv4.rejoin` preserves both the IPv4 reserved flag bit and DF (`& 0xc000`),
 producing the exact byte sequence `reassembledEcn4 hdr body.length ecn.val ++ body`
 and a whole datagram (`Whole4`). -/
@@ -69,11 +79,7 @@ theorem ipv4_rejoin_eq_reassembledEcn4 (unit : Slice U8) (hl : Usize) (ecn : U8)
     (hhl_len : hdr.length = hl.val)
     (h20 : 20 ≤ hl.val) (h60 : hl.val ≤ 60) (hmax : unit.length ≤ 65535)
     (hecn : ecn.val < 4) :
-    ∃ unit1, fictionet_proto_ip.ipv4.rejoin unit hl ecn = ok (true, unit1) ∧
-      unit1.length = unit.length ∧
-      wire unit1.val = reassembledEcn4 hdr body.length ecn.val ++ body ∧
-      Whole4 (wire unit1.val) ∧
-      v4TotalLength (wire unit1.val) = unit1.length := by
+    ∃ unit1, Rejoin4Post unit hl ecn hdr body unit1 := by
   have hun_len : unit.length = hl.val + body.length := by
     have := congrArg List.length hunit
     rw [wire_length, List.length_append, hhl_len] at this; exact this
@@ -214,7 +220,7 @@ theorem ipv4_rejoin_eq_reassembledEcn4 (unit : Slice U8) (hl : Usize) (ecn : U8)
       simp
     rw [hbe, hb2, hb3, hT1, hT0, hlen1, Nat.mul_comm]
     exact Nat.div_add_mod unit.length 256
-  exact ⟨unit1, hrej, hlen1, hfull_eq, hwhole, htl1⟩
+  exact ⟨unit1, { run := hrej, length_eq := hlen1, bytes := hfull_eq, whole := hwhole, total_len := htl1 }⟩
 
 /-! ## `V4HeldData` and `v4_reassembled_spec` -/
 

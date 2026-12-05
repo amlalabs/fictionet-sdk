@@ -16,6 +16,27 @@ open scoped Classical
 
 /-! ## `v6.transport` and `v6.deliver` -/
 
+/-- What `v6.transport` gives for a datagram to an upper layer: what goes up `u`,
+and the transport reception `rec6` it stands for. -/
+structure V6TransportPost (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (h : fictionet_proto_ip.ipv6.Packet) (pr : U8) (at_ : Usize)
+    (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (u : fictionet_interface_datagrams.Up
+      (fictionet_interface_datagrams.Datagram (Slice U8))
+      (fictionet_interface_datagrams.Errored (Slice U8)))
+    (rec6 : FictionetSpec.Ip.Host.Received) : Prop where
+  transport_ok : v6.transport h pr at_ link p = ok u
+  recv : Recv6 (hostOf c e4 e6 g4 g6) (wire p.val) (link != .Unicast) (.transport pr.val rec6)
+  read_up : ReadUp6 u (.upward (.transport pr.val rec6))
+  /-- The datagram that goes up is the packet up to its limit, as accepted. -/
+  delivered : (∀ pr' d, u = .Upward (.Transport pr' d) →
+        wire d.packet.val = (wire p.val).take (limit6 (wire p.val)) ∧
+        d.link = link ∧
+        40 ≤ d.packet.length ∧
+        byteAt (wire d.packet.val) 0 / 16 = 6 ∧
+        Accepted6 (hostOf c e4 e6 g4 g6) (wire d.packet.val) pr'.val at_.val ∧
+        limit6 (wire d.packet.val) ≤ U32.max)
+
 theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6)
     (h : fictionet_proto_ip.ipv6.Packet) (pr : U8) (at_ : Usize)
@@ -31,16 +52,7 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
     (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
     (hacc : Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) pr.val at_.val)
     (hne58 : pr.val ≠ 58) :
-    ∃ u rec6, v6.transport h pr at_ link p = ok u ∧
-      Recv6 (hostOf c e4 e6 g4 g6) (wire p.val) (link != .Unicast) (.transport pr.val rec6) ∧
-      ReadUp6 u (.upward (.transport pr.val rec6)) ∧
-      (∀ pr' d, u = .Upward (.Transport pr' d) →
-        wire d.packet.val = (wire p.val).take (limit6 (wire p.val)) ∧
-        d.link = link ∧
-        40 ≤ d.packet.length ∧
-        byteAt (wire d.packet.val) 0 / 16 = 6 ∧
-        Accepted6 (hostOf c e4 e6 g4 g6) (wire d.packet.val) pr'.val at_.val ∧
-        limit6 (wire d.packet.val) ≤ U32.max) := by
+    ∃ u rec6, V6TransportPost c e4 e6 g4 g6 h pr at_ link p u rec6 := by
   have hfitp : limit6 (wire p.val) ≤ (wire p.val).length := by rw [← hlim, wire_length]; exact hend_le
   have hcu_at := chainUpperAt_of_walkChain_upper (v6PacketPayloadLength (wire p.val))
     (v6PayloadLength (wire p.val)) (v6Payload (wire p.val)) (v6NextHeader (wire p.val)) 6 40 true
@@ -182,7 +194,11 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
       simp only [hostOf, RfcFormIpReading.ipHostOf, hns0, hns_lb, hns_mc, hdst_sc0, hbv0,
         Bool.false_eq_true, Bool.or_false, Bool.false_or, Bool.not_false, Bool.and_true, Bool.true_and]
     · rfl
-  refine ⟨u, rec6, htr_ok, hrecv6, hread, ?_⟩
+  refine ⟨u, rec6,
+    { transport_ok := htr_ok
+      recv := hrecv6
+      read_up := hread
+      delivered := ?_ }⟩
   intro pr' d heq
   simp only [u, fictionet_interface_datagrams.Up.Upward.injEq,
     fictionet_interface_datagrams.Upward.Transport.injEq] at heq
@@ -263,7 +279,7 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
   have hacc_w' : Accepted6 (hostOf c e4 e6 g4 g6) w' pr.val at_.val := by
     refine ⟨⟨by omega, hw'_v6, hfit_w'⟩, ?_, ?_⟩
     · unfold Addressed6 at haddr ⊢; rw [hw'_src, hw'_dst]; exact haddr
-    · exact (walkChain_to_walkFrom c e4 e6 g4 g6 w' (by omega) hfit_w' hw'_no_mj_ppl.1).1 pr.val at_.val hcw_w'
+    · exact (walkChain_to_walkFrom c e4 e6 g4 g6 w' (by omega) hfit_w' hw'_no_mj_ppl.1).upper pr.val at_.val hcw_w'
   refine ⟨hpkt_w, rfl, (by show 40 ≤ pkt.val.length; rw [← wire_length, hpkt_w, hw'_len]; exact h40_lim),
     (by rw [hpkt_w]; exact hw'_v6), (by rw [hpkt_w]; exact hacc_w'),
     (by rw [hpkt_w, hlim_w', ← hlim]; exact hend32)⟩

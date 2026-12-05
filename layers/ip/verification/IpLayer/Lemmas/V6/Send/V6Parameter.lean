@@ -136,8 +136,12 @@ theorem v6_parameter_spec
       · rw [wire_length]
       · rw [wire_length]; exact Nat.min_le_left _ _
     have hinv_40 : 40 ≤ inv.length := by omega
-    obtain ⟨hinv_v6, hinv_src, hinv_dst, hinv_nh, _⟩ :=
+    have hfix :=
       v6_fixed_header_prefix (wire p.val) (v6ErrorInspectLength (wire p.val)) hinsp_ge40 (by simpa [wire_length] using hinsp_le)
+    have hinv_v6 := hfix.version
+    have hinv_src := hfix.source
+    have hinv_dst := hfix.destination
+    have hinv_nh := hfix.next_header
     rw [← hinv_w] at hinv_v6 hinv_src hinv_dst hinv_nh
     obtain ⟨ou, hou_ok, hou_eq⟩ := ok_of_spec (Ipv6Upper.ipv6_upper inv fixed.next_header v6.HEADER (inv.length + 1) (by omega))
     have hqu_eq : quotedUpper (inv.length + 1) (wire inv.val) fixed.next_header.val v6.HEADER.val =
@@ -162,8 +166,8 @@ theorem v6_parameter_spec
       · obtain ⟨pos, rfl⟩ := hgrp_iff.mp hg; rfl
     have hpast_le : ∀ t ∈ q.errors6.map (· / 100), t ≤ now.val / 100 := by
       intro t ht; simp only [List.mem_map] at ht; obtain ⟨x, hx, rfl⟩ := ht
-      exact le_trans (hinv.limit.2.1 x hx) hmono
-    have hrl_past : Icmp6RateLimited 9 1 (q.errors6.map (· / 100)) := hinv.limit.2.2.1
+      exact le_trans (hinv.limit.past_le_last x hx) hmono
+    have hrl_past : Icmp6RateLimited 9 1 (q.errors6.map (· / 100)) := hinv.limit.rate_limited
     have hcode_bv : BitVec.ofNat 8 problem.code.val = problem.code.bv :=
       BitVec.eq_of_toNat_eq (by simp [Nat.mod_eq_of_lt (u8_lt problem.code)])
     have hptr_bv : BitVec.ofNat 32 problem.pointer.val = problem.pointer.bv :=
@@ -273,11 +277,20 @@ theorem v6_parameter_spec
           by_cases hrl : Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100))
           · let pay := inv.val.take 1232
             have hpay_w : wire pay = (wire inv.val).take 1232 := by simp [pay, wire_take]
-            obtain ⟨out_w, pk_w, _, _, _, hsrc_w, hdst_w, htc_w, henc_w, _, _, _, hpsrc_w, hpdst_w, _, hptail_w, hi_w⟩ :=
+            obtain ⟨out_w, pk_w, hbuilt⟩ :=
               v6_build_icmp6_witness c.hop_limit src_ from_ (.V6ParameterProblem problem.code problem.pointer)
                 (.parameterProblem problem.code.bv problem.pointer.bv (wire pay)) pay (by simp [pay]) ⟨hcode_le, rfl⟩
+            have hlen_w := hbuilt.length_eq
+            have hsrc_w := hbuilt.source
+            have hdst_w := hbuilt.destination
+            have htc_w := hbuilt.traffic_class
+            have henc_w := hbuilt.encodes
+            have hpsrc_w := hbuilt.pk_source
+            have hpdst_w := hbuilt.pk_destination
+            have hptail_w := hbuilt.pk_tail
+            have hi_w := hbuilt.icmp_encodes
             rw [hpay_w] at hi_w
-            obtain ⟨_, hf_nm, hf_nz, hf_nl⟩ := hinv.cfgOk.2.2.2.2.2.2.1 ef hef_m
+            obtain ⟨_, hf_nm, hf_nz, hf_nl⟩ := hinv.cfgOk.addrs6_ok ef hef_m
             rw [hef_e] at hf_nm hf_nz hf_nl
             have hown_from : (nodeAddresses (hostOf c e4 e6 g4 g6)).ownUnicast from_.bv := by
               show (hostOf c e4 e6 g4 g6).own6 (natBytes 16 from_.val) = true

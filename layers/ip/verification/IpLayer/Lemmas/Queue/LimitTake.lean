@@ -13,6 +13,18 @@ namespace IpLayerQueue
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 
+/-- What `icmp.Limit.take` answers: whether the error is `allowed`, and the limit `lim'` after. -/
+structure LimitTakePost (lim : icmp.Limit) (past : List Nat) (now : U64)
+    (allowed : Bool) (lim' : icmp.Limit) : Prop where
+  run : icmp.Limit.take lim now = ok (allowed, lim')
+  last_tick : lim'.last.val / 100 = now.val / 100
+  allowed_true : allowed = true →
+        LimitInv lim' (past ++ [now.val]) ∧
+          Icmp6RateLimited 9 1 ((past ++ [now.val]).map (· / 100))
+  allowed_false : allowed = false →
+        LimitInv lim' past ∧
+          ¬ Icmp6RateLimited 9 1 ((past ++ [now.val]).map (· / 100))
+
 /-- `icmp.Limit.take` always succeeds (`ok (allowed, lim')`), updates `lim'.last`
 monotonically in 100 ms ticks, and when `lim.last.val / 100 ≤ now.val / 100`:
 * if `allowed = true`: `LimitInv lim' (past ++ [now.val])` and
@@ -21,15 +33,9 @@ monotonically in 100 ms ticks, and when `lim.last.val / 100 ≤ now.val / 100`:
   `¬ Icmp6RateLimited 9 1 ((past ++ [now.val]).map (· / 100))` (exact iff!). -/
 theorem limit_take_spec (lim : icmp.Limit) (past : List Nat) (now : U64)
     (hinv : LimitInv lim past) (hmono : lim.last.val / 100 ≤ now.val / 100) :
-    ∃ allowed lim', icmp.Limit.take lim now = ok (allowed, lim') ∧
-      lim'.last.val / 100 = now.val / 100 ∧
-      (allowed = true →
-        LimitInv lim' (past ++ [now.val]) ∧
-          Icmp6RateLimited 9 1 ((past ++ [now.val]).map (· / 100))) ∧
-      (allowed = false →
-        LimitInv lim' past ∧
-          ¬ Icmp6RateLimited 9 1 ((past ++ [now.val]).map (· / 100))) := by
-  obtain ⟨htok, hle, hrl, hpot, htight⟩ := hinv
+    ∃ allowed lim', LimitTakePost lim past now allowed lim' := by
+  have htok := hinv.tokens_le; have hle := hinv.past_le_last; have hrl := hinv.rate_limited
+  have hpot := hinv.potential; have htight := hinv.tight
   have hB : icmp.BURST = 10#u64 := by unfold icmp.BURST; rfl
   have hnt_ok : now / 100#u64 = ok (UScalar.ofNat (now.val / 100) (by scalar_tac)) := by
     have h : now / 100#u64 ⦃ r => r = UScalar.ofNat (now.val / 100) (by scalar_tac) ⦄ := by
@@ -111,7 +117,9 @@ theorem limit_take_spec (lim : icmp.Limit) (past : List Nat) (now : U64)
     by_cases hz : mid = 0#u64
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hz), WP.spec_ok]
       have hmid0 : mid.val = 0 := by rw [hz]; rfl
-      refine ⟨hlast', fun h => Bool.noConfusion h, fun _ => ⟨⟨hmid10, hle', hrl, hpot_mid, htight_mid⟩, ?_⟩⟩
+      refine ⟨hlast', fun h => Bool.noConfusion h, fun _ =>
+        ⟨{ tokens_le := hmid10, past_le_last := hle', rate_limited := hrl, potential := hpot_mid,
+           tight := htight_mid }, ?_⟩⟩
       intro hrl_bad
       obtain ⟨t0, ht0_le, ht0_eq⟩ := htight_mid (by omega)
       have hspec := hrl_bad t0 (now.val / 100 - t0 + 1)
@@ -203,9 +211,22 @@ theorem limit_take_spec (lim : icmp.Limit) (past : List Nat) (now : U64)
             simp [hin]
           rw [h0, Nat.add_zero]
           exact hrl t w
-      exact ⟨⟨by show rem.val ≤ 10; omega, hle_app, hrl_app, hpot_app, htight_app⟩, hrl_app⟩
-  obtain ⟨⟨allowed, lim'⟩, hok, hrest⟩ := ok_of_spec htake
-  exact ⟨allowed, lim', hok, hrest⟩
+      exact ⟨{ tokens_le := by show rem.val ≤ 10; omega, past_le_last := hle_app,
+               rate_limited := hrl_app, potential := hpot_app, tight := htight_app }, hrl_app⟩
+  obtain ⟨⟨allowed, lim'⟩, hok, last, whenAllowed, whenRefused⟩ := ok_of_spec htake
+  exact ⟨allowed, lim',
+    { run := hok, last_tick := last, allowed_true := whenAllowed, allowed_false := whenRefused }⟩
+
+/-- What `icmp.Icmp.new` builds: a ring `q` that owes nothing, with the layout's `count` and
+`size`. -/
+structure IcmpNewPost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (queue : Ms) (bytes : Mb) (layout : memory.Layout)
+    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  run : icmp.Icmp.new mem queue bytes layout = ok q
+  owes : Owes mem q []
+  count_eq : q.count = layout.messages
+  size_eq : q.size = layout.message_bytes
 
 /-- `icmp.Icmp.new` establishes `Owes mem q []` from lawful message arenas and
 validated `memory.Layout` bounds. -/
@@ -220,8 +241,7 @@ theorem icmp_new_spec
       layout.messages.val ≤ ms.length)
     (hbs_fit : ∀ bs, mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref bytes = ok bs →
       layout.messages.val * layout.message_bytes.val ≤ bs.length) :
-    ∃ q, icmp.Icmp.new mem queue bytes layout = ok q ∧
-      Owes mem q [] ∧ q.count = layout.messages ∧ q.size = layout.message_bytes := by
+    ∃ q, IcmpNewPost mem queue bytes layout q := by
   obtain ⟨ms0, hms0⟩ := hlaws.refM queue
   obtain ⟨bs0, hbs0⟩ := hlaws.refB bytes
   obtain ⟨back, hmut, hback⟩ := hlaws.mutM queue ms0 hms0
@@ -231,7 +251,8 @@ theorem icmp_new_spec
     ok_of_spec (core.slice.Slice.fill.spec icmp.Message.Insts.CoreCloneClone ms0 icmp.NO_MESSAGE hclone)
   have href1 := hback ms1 hms1_len
   refine ⟨{ queue := back ms1, bytes := bytes, count := layout.messages,
-            size := layout.message_bytes, start := 0#usize, len := 0#usize }, ?_, ?_, rfl, rfl⟩
+            size := layout.message_bytes, start := 0#usize, len := 0#usize },
+    { run := ?_, owes := ?_, count_eq := rfl, size_eq := rfl }⟩
   · unfold icmp.Icmp.new
     rw [hmut, bind_ok]
     show (Std.bind (core.slice.Slice.fill icmp.Message.Insts.CoreCloneClone ms0 icmp.NO_MESSAGE) _) = _

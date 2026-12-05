@@ -21,6 +21,34 @@ private theorem step_bind {α β : Type} {x : Result α} {a : α} {f : α → Re
     (hx : x = ok a) (hf : f a = r) : (do let y ← x; f y) = r := by
   rw [hx, bind_ok, hf]
 
+/-- What `v4.reassembled` does with the completed IPv4 reassembly `k` in slot `atIdx`: its run to
+the arrival `a` and state `s'`, and either the datagram held or the reassembly ended. -/
+structure V4ReassembledPost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (now : U64) (t : Nat) (atIdx : Usize) (k : FictionetSpec.Ip.Host.Key)
+    (a : fictionet_core.layer.Arrival
+      (fictionet_interface_datagrams.Up
+        (fictionet_interface_datagrams.Datagram (Slice U8))
+        (fictionet_interface_datagrams.Errored (Slice U8)))
+      fictionet_interface_packets.Taken)
+    (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  run : v4.reassembled mem s now atIdx = ok (a, s')
+  limit_last : s'.host.limit.last = s.host.limit.last
+  now_kept : s'.host.now = s.host.now
+  outcome : (a = .Held ∧ Nonempty (V4HeldData mem c e4 e6 g4 g6 s' { q with held := some k })) ∨
+   (a = .Done ∧ ∃ ev q',
+     Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { q with held := some k } ev q' ∧
+     (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [] ∧
+     (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = [] ∧
+     (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
+     (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = [] ∧
+     ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = none ∨
+      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some t) ∧
+     IpInv mem c e4 e6 g4 g6 s' q' ∧
+     q'.sent4 = q.sent4 ∧ q'.errors6 = q.errors6)
+
 /-- Unconditional specification of `v4.reassembled` on a completed IPv4 reassembly slot. -/
 theorem v4_reassembled_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -45,20 +73,7 @@ theorem v4_reassembled_spec
     (hfin : Finished r (ss.val[atIdx.val]'hvl).total.val z)
     (hreasm : Reassembles r.fragments (ss.val[atIdx.val]'hvl).total.val
       (wire (slotDataBytes bs s.reasm.data_max.val atIdx.val (ss.val[atIdx.val]'hvl).total.val))) :
-    ∃ a s', v4.reassembled mem s now atIdx = ok (a, s') ∧
-      s'.host.limit.last = s.host.limit.last ∧
-      s'.host.now = s.host.now ∧
-      ((a = .Held ∧ Nonempty (V4HeldData mem c e4 e6 g4 g6 s' { q with held := some k })) ∨
-       (a = .Done ∧ ∃ ev q',
-         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { q with held := some k } ev q' ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [] ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = [] ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = [] ∧
-         ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = none ∨
-          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some t) ∧
-         IpInv mem c e4 e6 g4 g6 s' q' ∧
-         q'.sent4 = q.sent4 ∧ q'.errors6 = q.errors6)) := by
+    ∃ a s', V4ReassembledPost mem c e4 e6 g4 g6 s q now t atIdx k a s' := by
   let sl := ss.val[atIdx.val]'hvl
   let qrRest := q.reasm.filter (fun e => decide (e.1 ≠ k))
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
@@ -69,15 +84,22 @@ theorem v4_reassembled_spec
       ∀ (h : atIdx.val < ss0.val.length), (ss0.val[atIdx.val]'h).phase ≠ .Free := by
     intro ss0 hss0 h0; rw [hss, Result.ok.injEq] at hss0; subst hss0
     change sl.phase ≠ .Free; rw [hgath]; intro hc; cases hc
-  obtain ⟨hvl1, unit, backU, humut, hu_val, hu_len, hbackU⟩ :=
+  obtain ⟨hvl1, unit, backU, hmut_post⟩ :=
     reasm_unit_mut_spec mem s.reasm atIdx hinv.reasm.wf hat hnf_sl ss bs hss hbs
+  have humut := hmut_post.ok_eq
+  have hu_val := hmut_post.val_eq
+  have hu_len := hmut_post.len_eq
+  have hbackU := hmut_post.write_back
   have hsl1 : ss.val[atIdx.val]'hvl1 = sl := rfl
   have htot_sl : sl.total ≠ reasm.UNKNOWN := htot_ne
   rw [hsl1] at hu_val hu_len
   simp only [htot_sl, ↓reduceIte] at hu_val hu_len
   have hk_v4 : ∃ sv dv pr i, k = .v4 sv dv pr i := by
     have hk := hmatch.keyEq; unfold keyOf at hk; rw [hv4] at hk; exact ⟨_, _, _, _, hk⟩
-  obtain ⟨_, _, _, _, _, hecn_fold, hecn_nmix, _, hzero_m⟩ := hmatch.gathering hgath
+  have hG := hmatch.gathering hgath
+  have hecn_fold := hG.ecn_eq
+  have hecn_nmix := hG.ecn_no_mix
+  have hzero_m := hG.zero_kept
   change sl.ecn.val = List.foldl (fun acc c => acc ||| 2 ^ c) 0 (r.fragments.map Fragment.ecn) at hecn_fold
   change sl.ecn.val &&& 9 ≠ 9 at hecn_nmix
   obtain ⟨_, _, hlg_eq, hv4_m⟩ := hzero_m z hfin.2.2
@@ -87,7 +109,14 @@ theorem v4_reassembled_spec
   change 20 ≤ sl.head.val at h20
   change sl.head.val ≤ 60 at h60
   have hwf_s := hinv.reasm.wf
-  obtain ⟨ss0, bs0, hss0, hbs0, hcnt_le, hblen, hswfs, hheld_iff, huniq⟩ := hwf_s.memSlices
+  obtain ⟨ss0, bs0, hsl0⟩ := hwf_s.memSlices
+  have hss0 := hsl0.slots_ref
+  have hbs0 := hsl0.memory_ref
+  have hcnt_le := hsl0.count_le
+  have hblen := hsl0.memory_fit
+  have hswfs := hsl0.slot_wf
+  have hheld_iff := hsl0.held_iff
+  have huniq := hsl0.keys_distinct
   rw [hss, Result.ok.injEq] at hss0; subst hss0
   rw [hbs, Result.ok.injEq] at hbs0; subst hbs0
   have hhold_ne : s.reasm.holding.val ≠ atIdx.val := by
@@ -105,7 +134,14 @@ theorem v4_reassembled_spec
           r1.data_max = s.reasm.data_max ∧ r1.holding = s.reasm.holding := by
     intro u' hu'l
     obtain ⟨hwf', hslots', hcnt', hdm', hhold', _, _, bs', hbs', hbs'l, _, hother'⟩ := hbackU u' hu'l
-    obtain ⟨ss', bs'0, hss', hbs'0, hcnt'le, hblen', hswfs', hheld', huniq'⟩ := hwf'.memSlices
+    obtain ⟨ss', bs'0, hsl'⟩ := hwf'.memSlices
+    have hss' := hsl'.slots_ref
+    have hbs'0 := hsl'.memory_ref
+    have hcnt'le := hsl'.count_le
+    have hblen' := hsl'.memory_fit
+    have hswfs' := hsl'.slot_wf
+    have hheld' := hsl'.held_iff
+    have huniq' := hsl'.keys_distinct
     rw [hslots', hss, Result.ok.injEq] at hss'; subst hss'
     rw [hbs', Result.ok.injEq] at hbs'0; subst hbs'0
     have hslices : ∃ (ss1 : Slice reasm.Slot) (bs1 : Slice U8),
@@ -158,10 +194,15 @@ theorem v4_reassembled_spec
         have hblen_i : slotBase s.reasm.data_max.val (i + 1) ≤ bs.val.length := by
           simp only [Slice.length] at hblen; exact Nat.le_trans (Nat.mul_le_mul_right _ hi) hblen
         exact slotMatches_of_mem_eq hwf_s.dataMaxAligned hblen_i hbs'l (hother' i hne) hmt0
-    obtain ⟨r1, hfree, hrinv1, hc1, hd1, hh1⟩ :=
+    obtain ⟨r1, hfree_post⟩ :=
       reasm_free_other_spec mem (hostOf c e4 e6 g4 g6) (backU u') qrRest atIdx hwf'.laws
         hwf'.dataMaxBound hwf'.dataMaxAligned hwf'.holdingBound (by rw [hcnt']; exact hat)
         (by rw [hhold']; exact hhold_ne) hpw_rest hslices
+    have hfree := hfree_post.ok_eq
+    have hrinv1 := hfree_post.inv
+    have hc1 := hfree_post.count_eq
+    have hd1 := hfree_post.data_max_eq
+    have hh1 := hfree_post.holding_eq
     exact ⟨r1, hfree, hrinv1, hc1.trans hcnt', hd1.trans hdm', hh1.trans hhold'⟩
   have hinv_drop0 : ∀ (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
       ReasmInv mem (hostOf c e4 e6 g4 g6) r1 qrRest → r1.count = s.reasm.count →
@@ -227,9 +268,12 @@ theorem v4_reassembled_spec
       omega
     have hstep_ov : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.dropReasm4 k) { q with reasm := qrRest } :=
       ⟨r, hmem, hk_v4, Or.inl ⟨sl.total.val, z, hfin, Or.inl hgt_lim⟩, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qrRest, hhn]⟩
-    exact ⟨.Done, { s with reasm := r1 }, hrun, rfl, rfl,
-      Or.inr ⟨rfl, .dropReasm4 k, { q with reasm := qrRest }, IpLayerRuns.step_dropReasm4_held hinv.heldNone hstep_ov,
-        rfl, rfl, rfl, rfl, Or.inl rfl, hinv_drop r1 hr1.1 hr1.2.1 hr1.2.2.1 hr1.2.2.2, rfl, rfl⟩⟩
+    exact ⟨.Done, { s with reasm := r1 }, {
+      run := hrun,
+      limit_last := rfl,
+      now_kept := rfl,
+      outcome := Or.inr ⟨rfl, .dropReasm4 k, { q with reasm := qrRest }, IpLayerRuns.step_dropReasm4_held hinv.heldNone hstep_ov,
+        rfl, rfl, rfl, rfl, Or.inl rfl, hinv_drop r1 hr1.1 hr1.2.1 hr1.2.2.1 hr1.2.2.2, rfl, rfl⟩ }⟩
   · have hle_mtu : unit.length ≤ c.mtu.val := by
       have : ¬ (s.host.config.mtu.val < unit.length) := by
         intro hc; exact hgt_mtu (by scalar_tac)
@@ -267,9 +311,14 @@ theorem v4_reassembled_spec
             simp [h9k]
         exact hecn_nmix h9)
     have hecn_lt4 : ecn.val < 4 := hecn_rfc.1
-    obtain ⟨unit1, hrej, hlen1, hfull_eq, hwhole1, htl1⟩ :=
+    obtain ⟨unit1, hrejoin⟩ :=
       ipv4_rejoin_eq_reassembledEcn4 unit sl.head ecn z.header body hunit_app hzh_len h20 h60
         (by omega) hecn_lt4
+    have hrej := hrejoin.run
+    have hlen1 := hrejoin.length_eq
+    have hfull_eq := hrejoin.bytes
+    have hwhole1 := hrejoin.whole
+    have htl1 := hrejoin.total_len
     rw [hbody_len] at hfull_eq
     have hfit_lim : z.header.length + sl.total.val ≤ limit4 (hostOf c e4 e6 g4 g6) := by
       unfold limit4 hostOf RfcFormIpReading.ipHostOf; dsimp only [ipv4MinReassembly]
@@ -377,9 +426,15 @@ theorem v4_reassembled_spec
           have hblen_i : slotBase s.reasm.data_max.val (i + 1) ≤ bs.val.length := by
             simp only [Slice.length] at hblen; exact Nat.le_trans (Nat.mul_le_mul_right _ hi) hblen
           exact slotMatches_of_mem_eq hwf_s.dataMaxAligned hblen_i hbs_ml (hother_m i hne) hmt0
-      obtain ⟨r1, hhold_op, hheldInv1, hcnt1, hdm1, hheld_eq, hkc1⟩ :=
+      obtain ⟨r1, hhold_post⟩ :=
         reasm_hold_other_spec mem (hostOf c e4 e6 g4 g6) r_mut qrRest atIdx k hwf_m
           (by rw [hcnt_m]; exact hat) (by rw [hhold_m]; exact hhold_ne) hnot_in_rest hpw_rest hother_hold
+      have hhold_op := hhold_post.ok_eq
+      have hheldInv1 := hhold_post.held_inv
+      have hcnt1 := hhold_post.count_eq
+      have hdm1 := hhold_post.data_max_eq
+      have hheld_eq := hhold_post.held_eq
+      have hkc1 := hhold_post.slot_kept
       have hrun : v4.reassembled mem s now atIdx = ok (.Held, { s with reasm := r1 }) := by
         rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_some, ↓reduceIte, hhold_op, bind_ok]
       have hunit1_r1 : reasm.Reassembly.unit mem r1 atIdx = ok unit1 := by
@@ -393,13 +448,19 @@ theorem v4_reassembled_spec
           ∃ (h : atIdx.val < ss1.val.length), (ss1.val[atIdx.val]'h).key.version = .V4 ∧
             (ss1.val[atIdx.val]'h).cast = sl.cast := by
         intro ss1 hss1
-        obtain ⟨ss1', _, hss1', _, hcnt1_le, _⟩ := hheldInv1.wf.memSlices
+        obtain ⟨ss1', _, hsl1'⟩ := hheldInv1.wf.memSlices
+        have hss1' := hsl1'.slots_ref
+        have hcnt1_le := hsl1'.count_le
         rw [hss1, Result.ok.injEq] at hss1'; subst hss1'
         have hvl_r1 : atIdx.val < ss1.val.length := by
           simp only [Slice.length] at hcnt1_le; rw [hcnt1, hcnt_m] at hcnt1_le; omega
         obtain ⟨hk_eq, hc_eq⟩ := hkc1 ss ss1 (by rw [hslots_m]; exact hss) hss1 hvl hvl_r1
         exact ⟨hvl_r1, by rw [hk_eq]; exact hv4, hc_eq⟩
-      refine ⟨.Held, { s with reasm := r1 }, hrun, rfl, rfl, Or.inl ⟨rfl, ⟨?_⟩⟩⟩
+      refine ⟨.Held, { s with reasm := r1 }, {
+        run := hrun,
+        limit_last := rfl,
+        now_kept := rfl,
+        outcome := Or.inl ⟨rfl, ⟨?_⟩⟩ }⟩
       exact
         { idx := atIdx, k := k, r := r, n := sl.total.val, z := z, body := body, code := ecn.val,
           cast := sl.cast, unit := unit1, u := u,
@@ -426,27 +487,19 @@ theorem v4_reassembled_spec
       have hcomp4_none :
           ¬ Accepted4 (hostOf c e4 e6 g4 g6) (wire unit1.val) (castOf sl.cast) →
           (v4.reassembled mem s now atIdx = ok (.Done, { host := s.host, reasm := r1 })) →
-          ∃ a s', v4.reassembled mem s now atIdx = ok (a, s') ∧
-            s'.host.limit.last = s.host.limit.last ∧ s'.host.now = s.host.now ∧
-            ((a = .Held ∧ Nonempty (V4HeldData mem c e4 e6 g4 g6 s' { q with held := some k })) ∨
-             (a = .Done ∧ ∃ ev q',
-               Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { q with held := some k } ev q' ∧
-               (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [] ∧
-               (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = [] ∧
-               (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
-               (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = [] ∧
-               ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = none ∨
-                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some t) ∧
-               IpInv mem c e4 e6 g4 g6 s' q' ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q.errors6)) := by
+          ∃ a s', V4ReassembledPost mem c e4 e6 g4 g6 s q now t atIdx k a s' := by
         intro hnacc hrun
         have hstep_c4 : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
             (.completeReasm4 k (wire unit1.val) (castOf sl.cast) .none) { q with reasm := qrRest } :=
           ⟨r, sl.total.val, z, body, ecn.val, hmem, hk_v4, hfin, hfit_lim, hreasm, hecn_rfc,
             hfull_eq, hlg_eq.symm, fun h => hnacc h.1, fun h => hnacc h.2,
             by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qrRest, hhn]⟩
-        exact ⟨.Done, { host := s.host, reasm := r1 }, hrun, rfl, rfl,
-          Or.inr ⟨rfl, .completeReasm4 k (wire unit1.val) (castOf sl.cast) .none, { q with reasm := qrRest }, IpLayerRuns.step_completeReasm4_held hinv.heldNone hstep_c4,
-            rfl, rfl, rfl, rfl, Or.inl rfl, hinv_drop r1 hr1.1 hr1.2.1 hr1.2.2.1 hr1.2.2.2, rfl, rfl⟩⟩
+        exact ⟨.Done, { host := s.host, reasm := r1 }, {
+          run := hrun,
+          limit_last := rfl,
+          now_kept := rfl,
+          outcome := Or.inr ⟨rfl, .completeReasm4 k (wire unit1.val) (castOf sl.cast) .none, { q with reasm := qrRest }, IpLayerRuns.step_completeReasm4_held hinv.heldNone hstep_c4,
+            rfl, rfl, rfl, rfl, Or.inl rfl, hinv_drop r1 hr1.1 hr1.2.1 hr1.2.2.1 hr1.2.2.2, rfl, rfl⟩ }⟩
       let nextCache := q.pmtu4.observeIcmp (hostOf c e4 e6 g4 g6) (wire unit1.val) (castOf sl.cast)
       let qNext := { q with reasm := qrRest, pmtu4 := nextCache }
       have hcomp4_icmp : ∀ (act : Icmp4Action) (slots : Std.Array PathMtu4 61#usize),
@@ -457,18 +510,7 @@ theorem v4_reassembled_spec
           IpLayerPmtu.ipv4CacheOf slots = nextCache →
           (∀ row ∈ slots.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val) →
           (v4.reassembled mem s now atIdx = ok (.Done, { host := { s.host with pmtu4 := slots }, reasm := r1 })) →
-          ∃ a s', v4.reassembled mem s now atIdx = ok (a, s') ∧
-            s'.host.limit.last = s.host.limit.last ∧ s'.host.now = s.host.now ∧
-            ((a = .Held ∧ Nonempty (V4HeldData mem c e4 e6 g4 g6 s' { q with held := some k })) ∨
-             (a = .Done ∧ ∃ ev q',
-               Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { q with held := some k } ev q' ∧
-               (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [] ∧
-               (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = [] ∧
-               (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
-               (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = [] ∧
-               ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = none ∨
-                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some t) ∧
-               IpInv mem c e4 e6 g4 g6 s' q' ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q.errors6)) := by
+          ∃ a s', V4ReassembledPost mem c e4 e6 g4 g6 s q now t atIdx k a s' := by
         intro act slots hp1v hacc1 hri_none hans cacheRead floor hrun
         have hstep_ic : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
             (.completeReasmIcmp4 t k (wire unit1.val) (castOf sl.cast) .none act []) qNext :=
@@ -477,27 +519,19 @@ theorem v4_reassembled_spec
               have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qNext, nextCache, qrRest, hhn]⟩
         have inv : IpInv mem c e4 e6 g4 g6 { host := { s.host with pmtu4 := slots }, reasm := r1 } qNext :=
           { hinv_drop r1 hr1.1 hr1.2.1 hr1.2.2.1 hr1.2.2.2 with pmtu4 := ⟨cacheRead.symm, floor⟩ }
-        exact ⟨.Done, { host := { s.host with pmtu4 := slots }, reasm := r1 }, hrun, rfl, rfl,
-          Or.inr ⟨rfl, .completeReasmIcmp4 t k (wire unit1.val) (castOf sl.cast) .none act [], qNext, IpLayerRuns.step_completeReasmIcmp4_held hinv.heldNone hstep_ic,
-            rfl, rfl, rfl, rfl, Or.inr rfl, inv, rfl, rfl⟩⟩
+        exact ⟨.Done, { host := { s.host with pmtu4 := slots }, reasm := r1 }, {
+          run := hrun,
+          limit_last := rfl,
+          now_kept := rfl,
+          outcome := Or.inr ⟨rfl, .completeReasmIcmp4 t k (wire unit1.val) (castOf sl.cast) .none act [], qNext, IpLayerRuns.step_completeReasmIcmp4_held hinv.heldNone hstep_ic,
+            rfl, rfl, rfl, rfl, Or.inr rfl, inv, rfl, rfl⟩ }⟩
       have hdrop_icmp_busy : ∀ (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb),
           v4Protocol (wire unit1.val) = 1 →
           s.host.icmp.len.val = s.host.icmp.count.val →
           h'.limit.last = s.host.limit.last → h'.now = s.host.now →
           IpInv mem c e4 e6 g4 g6 { host := h', reasm := r1 } { q with reasm := qrRest } →
           (v4.reassembled mem s now atIdx = ok (.Done, { host := h', reasm := r1 })) →
-          ∃ a s', v4.reassembled mem s now atIdx = ok (a, s') ∧
-            s'.host.limit.last = s.host.limit.last ∧ s'.host.now = s.host.now ∧
-            ((a = .Held ∧ Nonempty (V4HeldData mem c e4 e6 g4 g6 s' { q with held := some k })) ∨
-             (a = .Done ∧ ∃ ev q',
-               Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { q with held := some k } ev q' ∧
-               (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [] ∧
-               (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = [] ∧
-               (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
-               (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = [] ∧
-               ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = none ∨
-                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some t) ∧
-               IpInv mem c e4 e6 g4 g6 s' q' ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q.errors6)) := by
+          ∃ a s', V4ReassembledPost mem c e4 e6 g4 g6 s q now t atIdx k a s' := by
         intro h' hp1v hpos hlim' hnow' hinv' hrun
         have hq_ne : q.ring ≤ q.owed.length := by
           have hl := hinv.owed.2.2.2.2.2.1
@@ -507,9 +541,12 @@ theorem v4_reassembled_spec
           ⟨r, hmem, hk_v4, Or.inl ⟨sl.total.val, z, hfin,
             Or.inr ⟨hq_ne, hfit_lim, body, ecn.val, hreasm, hecn_rfc, by rw [← hfull_eq]; exact hp1v⟩⟩,
             by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qrRest, hhn]⟩
-        exact ⟨.Done, { host := h', reasm := r1 }, hrun, hlim', hnow',
-          Or.inr ⟨rfl, .dropReasm4 k, { q with reasm := qrRest }, IpLayerRuns.step_dropReasm4_held hinv.heldNone hstep_b,
-            rfl, rfl, rfl, rfl, Or.inl rfl, hinv', rfl, rfl⟩⟩
+        exact ⟨.Done, { host := h', reasm := r1 }, {
+          run := hrun,
+          limit_last := hlim',
+          now_kept := hnow',
+          outcome := Or.inr ⟨rfl, .dropReasm4 k, { q with reasm := qrRest }, IpLayerRuns.step_dropReasm4_held hinv.heldNone hstep_b,
+            rfl, rfl, rfl, rfl, Or.inl rfl, hinv', rfl, rfl⟩ }⟩
       obtain ⟨ot, hot, htaken⟩ := ok_of_spec (taken_spec unit1)
       cases ot with
       | none =>
@@ -644,11 +681,15 @@ theorem v4_reassembled_spec
                   unfold icmp4Meaning icmp4MinLength icmpType icmpCode
                   rw [ht8, hc0, ← hid_eq, ← hsq_eq]
                   simp [show ¬ (payload4 (wire unit1.val)).length < 8 by omega]
-                obtain ⟨h', hecho, hlim', hnow', hres⟩ :=
+                obtain ⟨h', hecho_post⟩ :=
                   v4_echo_spec mem c e4 e6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest }
                     (hinv_drop r1 hr1.1 hr1.2.1 hr1.2.2.1 hr1.2.2.2) hcnt_pos h1 { identifier := idU, sequence := sqU } unit1
                     (wire unit1.val) rfl hwf1 hwhole1 hclean1 hp1v (castOf sl.cast) hnl_c haddr1 hloc_d
                     hhl1 htl1 hsrc1 hdst1 d_m hdm hdm_pay h8 hcv ht8 hc0 hmean_echo t
+                have hecho := hecho_post.run
+                have hlim' := hecho_post.limit_last
+                have hnow' := hecho_post.now_kept
+                have hres := hecho_post.outcome
                 have hrun_echo : v4.reassembled mem s now atIdx = ok (.Done, { host := h', reasm := r1 }) := by
                   rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
                     hot, bind_ok, hicmp_n, hp1, hac, hmatch_not, hmsg_op, hcsum_op, hok_mc_t,
@@ -668,10 +709,13 @@ theorem v4_reassembled_spec
                             unfold icmpType; rw [ht8]; decide
                           simp only [Pmtu4Cache.observeIcmp, notUnreachable, false_and, and_false, ↓reduceIte]
                           have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qrRest, hhn]⟩
-                  exact ⟨.Done, { host := h', reasm := r1 }, hrun_echo, hlim', hnow',
-                    Or.inr ⟨rfl, .completeReasmIcmp4 t k (wire unit1.val) (castOf sl.cast) .none act owe,
+                  exact ⟨.Done, { host := h', reasm := r1 }, {
+                    run := hrun_echo,
+                    limit_last := hlim',
+                    now_kept := hnow',
+                    outcome := Or.inr ⟨rfl, .completeReasmIcmp4 t k (wire unit1.val) (castOf sl.cast) .none act owe,
                       { q with owed := q.owed ++ owe, reasm := qrRest }, IpLayerRuns.step_completeReasmIcmp4_held hinv.heldNone hstep_ic,
-                      rfl, rfl, rfl, rfl, Or.inr rfl, hinv', rfl, rfl⟩⟩
+                      rfl, rfl, rfl, rfl, Or.inr rfl, hinv', rfl, rfl⟩ }⟩
               · have hb3_all : ∀ x : v4.Cast4,
                     (match x with | .Ours => ok true | .Broadcast => ok false | .Multicast => ok false | .Not => ok false | .Acquiring => ok false) =
                     ok (decide (x = .Ours)) := fun x => by cases x <;> simp
@@ -686,16 +730,23 @@ theorem v4_reassembled_spec
                   · simp [h1]
                 by_cases hk5 : kind = 5#u8
                 · have ht5 : byteAt (payload4 (wire unit1.val)) 0 = 5 := by rw [hbt0, hk5]; rfl
-                  obtain ⟨h', hred_run, hred_res⟩ :=
+                  obtain ⟨h', hred⟩ :=
                     handle_redirect_spec mem c e4 e6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest }
                       (hinv_drop r1 hr1.1 hr1.2.1 hr1.2.2.1 hr1.2.2.2) (wire unit1.val) hwf1 hwhole1 hclean1 hp1v (castOf sl.cast) haddr1
                       d_m hdm hdm_pay h1.source hsrc1 msg hmsg_w h8m hcv ht5 t
+                  have hred_run := hred.run
+                  have hred_res := hred.reply
                   have hrun_red : v4.reassembled mem s now atIdx = ok (.Done, { host := h', reasm := r1 }) := by
                     rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
                       hot, bind_ok, hicmp_n, hp1, hac, hmatch_not, hmsg_op, hcsum_op, hok_mc_t,
                       hkind_op, hcode_op, hb3_eval, hcond8_f]
                     simp only [hk5, ↓reduceIte, hred_run, bind_ok, r_mut, hfree]
-                  obtain ⟨act, st', owed', hans, hrer, hinv', hlim', hnow'⟩ := hred_res
+                  obtain ⟨act, st', owed', hreply⟩ := hred_res
+                  have hans := hreply.answer
+                  have hrer := hreply.rerouted
+                  have hinv' := hreply.inv
+                  have hlim' := hreply.limit_last
+                  have hnow' := hreply.now_kept
                   · have hri_none : RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire unit1.val) (castOf sl.cast) .none := by
                       rintro ⟨_, q0, pr0, heq4, _, _⟩
                       rw [errorQuote4_icmp4Message_ne _ (by omega) (by omega) (by omega)] at heq4; cases heq4
@@ -708,10 +759,13 @@ theorem v4_reassembled_spec
                             unfold icmpType; rw [ht5]; decide
                           simp only [Pmtu4Cache.observeIcmp, notUnreachable, false_and, and_false, ↓reduceIte]
                           have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qrRest, hhn]⟩
-                    exact ⟨.Done, { host := h', reasm := r1 }, hrun_red, hlim', hnow',
-                      Or.inr ⟨rfl, .completeReasmIcmp4 t k (wire unit1.val) (castOf sl.cast) .none act [],
+                    exact ⟨.Done, { host := h', reasm := r1 }, {
+                      run := hrun_red,
+                      limit_last := hlim',
+                      now_kept := hnow',
+                      outcome := Or.inr ⟨rfl, .completeReasmIcmp4 t k (wire unit1.val) (castOf sl.cast) .none act [],
                         { q with paths := st', owed := owed', reasm := qrRest }, IpLayerRuns.step_completeReasmIcmp4_held hinv.heldNone hstep_ic,
-                        rfl, rfl, rfl, rfl, Or.inr rfl, hinv', rfl, rfl⟩⟩
+                        rfl, rfl, rfl, rfl, Or.inr rfl, hinv', rfl, rfl⟩ }⟩
                 · let packet := wire unit1.val
                   let cfg := hostOf c e4 e6 g4 g6
                   have destination := destination_bytes packet h1.destination hwf1.1 hdst1
@@ -730,7 +784,7 @@ theorem v4_reassembled_spec
                     exact ⟨fun v => UScalar.eq_of_val_eq v, fun v => congrArg UScalar.val v⟩
                   have mtuFloor : 68 ≤ cfg.mtu4 := by
                     change 68 ≤ c.mtu.val
-                    have bound := hinv.cfgOk.1
+                    have bound := hinv.cfgOk.mtu_ge
                     split at bound <;> omega
                   obtain ⟨slots, run, cache, floor⟩ : ∃ slots : Std.Array PathMtu4 61#usize,
                       (if kind = 3#u8 then
@@ -746,7 +800,7 @@ theorem v4_reassembled_spec
                     by_cases enable : kind = 3#u8 ∧ code = 4#u8 ∧ ac = .Ours
                     · obtain ⟨slots, native, cache, floor⟩ :=
                         fragmentation_needed_observed mem s.host h1.destination msg h8m cfg.mtu4 mtuFloor
-                          hinv.cfgOk.2.1 hinv.pmax.1 hinv.pmtu4.2
+                          hinv.cfgOk.mtu_le hinv.pmax.1 hinv.pmtu4.2
                       refine ⟨slots, by simp only [enable.1, enable.2.1, enable.2.2, ↓reduceIte, bind_ok, native], ?_, floor⟩
                       have isLocal := localEq.mpr (hours.mp enable.2.2).2.1
                       have unicast := linkEq.mpr (hours.mp enable.2.2).2.2
@@ -821,7 +875,7 @@ theorem v4_reassembled_spec
                           have hmc_d : h1.destination.val / 2 ^ 28 = 14 := by
                             rcases hgrp with h | hm
                             · omega
-                            · exact (hinv.cfgOk.2.2.2.2.2.2.2.1 h1.destination hm).1
+                            · exact (hinv.cfgOk.groups4_ok h1.destination hm).1
                           right; right; right; unfold v4IsMulticast
                           simp only [UScalar.bv_toNat, hmc_d]
                       · exfalso; apply hnoerr .undefinedCode

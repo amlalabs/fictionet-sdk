@@ -26,6 +26,31 @@ theorem ip_recoverable_empty (cfg : HostConfig) (ch : Whole.Choices) :
     ⟨initialWholeState 1 1, Machines.Rfc.Runs.nil (initialWholeState_initial le_rfl le_rfl), rfl, rfl, rfl⟩,
     IpLayerRuns.onTimeLog_nil⟩
 
+/-- What `Ip.build` gives: the host it configures is `rfc/ip`'s host of the configuration, related to the
+initial formal state, with nothing reassembled, owed, held or waiting, a clock at 0, and a reassembly
+timeout at most half of `u64::MAX`. -/
+structure IpBuilt
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (config : Config)
+    (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
+    (groups4 : Slice U32) (groups6 : Slice U128)
+    (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (g4' : List U32) (g6' : List U128) : Prop where
+  host_eq : hostOf config addrs4.val addrs6.val g4' g6' =
+    RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+      config.reassembly_timeout_ms
+      (addrs4.val.map fun e => (e.address, e.«prefix»))
+      (addrs6.val.map fun e => (e.address, e.«prefix»))
+      groups4.val groups6.val
+  inv : IpInv mem config addrs4.val addrs6.val g4' g6' s₀
+    (initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val)
+  v6_inv : ReasmV6Inv (hostOf config addrs4.val addrs6.val g4' g6') []
+  now_zero : s₀.host.now = 0#u64
+  want_max : s₀.host.want_wake = core.num.U64.MAX
+  icmp_pos : 0 < s₀.host.icmp.count.val
+  slots_pos : 0 < s₀.reasm.count.val
+  hold_none : s₀.reasm.holding = s₀.reasm.count
+  timeout_half : config.reassembly_timeout_ms.val ≤ U64.max / 2
+
 /-- Full initialization specification of `Ip.build` over arbitrary valid configurations. -/
 theorem ip_build_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -37,21 +62,7 @@ theorem ip_build_spec
     (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb)
     (start : Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok (some s₀)) :
     ∃ (g4' : List U32) (g6' : List U128),
-      hostOf config addrs4.val addrs6.val g4' g6' =
-        RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
-          config.reassembly_timeout_ms
-          (addrs4.val.map fun e => (e.address, e.«prefix»))
-          (addrs6.val.map fun e => (e.address, e.«prefix»))
-          groups4.val groups6.val ∧
-      IpInv mem config addrs4.val addrs6.val g4' g6' s₀
-        (initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val) ∧
-      ReasmV6Inv (hostOf config addrs4.val addrs6.val g4' g6') [] ∧
-      s₀.host.now = 0#u64 ∧
-      s₀.host.want_wake = core.num.U64.MAX ∧
-      0 < s₀.host.icmp.count.val ∧
-      0 < s₀.reasm.count.val ∧
-      s₀.reasm.holding = s₀.reasm.count ∧
-      config.reassembly_timeout_ms.val ≤ U64.max / 2 := by
+      IpBuilt mem config addrs4 addrs6 groups4 groups6 s₀ g4' g6' := by
   unfold Ip.build at start
   obtain ⟨half64, hhalf64, hhalf64v⟩ := ok_of_spec
     (U64.div_spec (x := core.num.U64.MAX) (y := 2#u64) (by decide))
@@ -305,31 +316,69 @@ theorem ip_build_spec
   have hreasm_all := reasm_new_spec mem ⟨hlaws.lawSl, hlaws.lawRe⟩ arenas.reassembly arenas.slots need
     hneed_dm_le hneed_dm_mod ⟨ssl, hssl, hssl_len⟩
     ⟨sre, hsre, by rw [hneed_sl, ← hneed_rb]; exact hsre_len⟩
-  obtain ⟨r0, hr0_ok, _, hr0_cnt, hr0_dm, hr0_hold⟩ := hreasm_all (hostOf config addrs4.val addrs6.val [] [])
+  obtain ⟨r0, hnew0⟩ := hreasm_all (hostOf config addrs4.val addrs6.val [] [])
+  have hr0_ok := hnew0.ok_eq
+  have hr0_cnt := hnew0.count_eq
+  have hr0_dm := hnew0.data_max_eq
+  have hr0_hold := hnew0.holding_eq
   rw [howed_ok, bind_ok, hh0_ok, bind_ok, hr0_ok, bind_ok, Result.ok.injEq, Option.some.injEq] at hnew
   subst hnew
   dsimp only at start
   -- Run the 4 build loops!
-  obtain ⟨ip1, ok1, hl0, hr1, hc1, hv6_1, hv6l_1, hlim1, hlim4_1, hicmp1, hr4l1, hr6l1, hnow1, hww1, hpm1,
-    hg4l1, hg6l1, hg4_1, hg6_1, hacquiring1, hpost0⟩ :=
+  obtain ⟨ip1, ok1, hloop0Post⟩ :=
     build_loop0_spec mem hlaws addrs4 addrs4.length { host := h0, reasm := r0 } true 0#usize []
       (by simp) (by simp) ⟨sa4', hback4 sa4' hsa4'_len, by simp [h0], by simp [h0]⟩
+  have hl0 := hloop0Post.run; have hr1 := hloop0Post.reasm_eq; have hc1 := hloop0Post.config_mtu
+  have hv6_1 := hloop0Post.v6_eq; have hv6l_1 := hloop0Post.v6_len_eq
+  have hlim1 := hloop0Post.limit_eq; have hlim4_1 := hloop0Post.limit4_eq
+  have hicmp1 := hloop0Post.icmp_eq; have hr4l1 := hloop0Post.routes4_len_eq
+  have hr6l1 := hloop0Post.routes6_len_eq; have hnow1 := hloop0Post.now_eq
+  have hww1 := hloop0Post.want_wake_eq; have hpm1 := hloop0Post.pmtu6_eq
+  have hg4l1 := hloop0Post.groups4_len_eq; have hg6l1 := hloop0Post.groups6_len_eq
+  have hg4_1 := hloop0Post.groups4_eq; have hg6_1 := hloop0Post.groups6_eq
+  have hacquiring1 := hloop0Post.acquiring4_eq; have hpost0 := hloop0Post.added
   rw [bind_pair_ok hl0] at start
-  obtain ⟨ip2, ok2, hl1, hr2, hc2, hv4_2, hv4l_2, hlim2, hlim4_2, hicmp2, hr4l2, hr6l2, hnow2, hww2, hpm2,
-    hg4l2, hg6l2, hg4_2, hg6_2, hacquiring2, hpost1⟩ :=
+  obtain ⟨ip2, ok2, hloop1Post⟩ :=
     build_loop1_spec mem hlaws addrs6 addrs6.length ip1 ok1 0#usize []
       (by simp) (by simp) ⟨sa6', by rw [hv6_1]; exact hback6 sa6' hsa6'_len,
         by rw [hv6l_1]; simp [h0], by rw [hv6l_1]; simp [h0]⟩
+  have hl1 := hloop1Post.run; have hr2 := hloop1Post.reasm_eq; have hc2 := hloop1Post.config_mtu
+  have hv4_2 := hloop1Post.v4_eq; have hv4l_2 := hloop1Post.v4_len_eq
+  have hlim2 := hloop1Post.limit_eq; have hlim4_2 := hloop1Post.limit4_eq
+  have hicmp2 := hloop1Post.icmp_eq; have hr4l2 := hloop1Post.routes4_len_eq
+  have hr6l2 := hloop1Post.routes6_len_eq; have hnow2 := hloop1Post.now_eq
+  have hww2 := hloop1Post.want_wake_eq; have hpm2 := hloop1Post.pmtu6_eq
+  have hg4l2 := hloop1Post.groups4_len_eq; have hg6l2 := hloop1Post.groups6_len_eq
+  have hg4_2 := hloop1Post.groups4_eq; have hg6_2 := hloop1Post.groups6_eq
+  have hacquiring2 := hloop1Post.acquiring4_eq; have hpost1 := hloop1Post.added
   rw [bind_pair_ok hl1] at start
-  obtain ⟨ip3, ok3, hl2, hr3, hc3, hv4_3, hv4l_3, hv6_3, hv6l_3, hlim3, hlim4_3, hicmp3, hr4l3, hr6l3,
-    hnow3, hww3, hpm3, hg6l3, hg6_3, hg4le3, hacquiring3, hpost2⟩ :=
+  obtain ⟨ip3, ok3, hloop2Post⟩ :=
     build_loop2_spec mem groups4 groups4.length ip2 ok2 0#usize []
       (by simp) (by simp) (by rw [hg4l2, hg4l1]; simp [h0]) (by rw [hg4l2, hg4l1]; simp [h0])
+  have hl2 := hloop2Post.run; have hr3 := hloop2Post.reasm_eq; have hc3 := hloop2Post.config_mtu
+  have hv4_3 := hloop2Post.v4_eq; have hv4l_3 := hloop2Post.v4_len_eq
+  have hv6_3 := hloop2Post.v6_eq; have hv6l_3 := hloop2Post.v6_len_eq
+  have hlim3 := hloop2Post.limit_eq; have hlim4_3 := hloop2Post.limit4_eq
+  have hicmp3 := hloop2Post.icmp_eq; have hr4l3 := hloop2Post.routes4_len_eq
+  have hr6l3 := hloop2Post.routes6_len_eq; have hnow3 := hloop2Post.now_eq
+  have hww3 := hloop2Post.want_wake_eq; have hpm3 := hloop2Post.pmtu6_eq
+  have hg6l3 := hloop2Post.groups6_len_eq; have hg6_3 := hloop2Post.groups6_eq
+  have hg4le3 := hloop2Post.groups4_len_le; have hacquiring3 := hloop2Post.acquiring4_eq
+  have hpost2 := hloop2Post.joined
   rw [bind_pair_ok hl2] at start
-  obtain ⟨ip4, ok4, hl3, hr4, hc4, hv4_4, hv4l_4, hv6_4, hv6l_4, hlim4_f, hlim44_f, hicmp4, hr4l4, hr6l4,
-    hnow4, hww4, hpm4, hg4l4, hg4_4, hg6le4, hacquiring4, hpost3⟩ :=
+  obtain ⟨ip4, ok4, hloop3Post⟩ :=
     build_loop3_spec mem groups6 groups6.length ip3 ok3 0#usize []
       (by simp) (by simp) (by rw [hg6l3, hg6l2, hg6l1]; simp [h0]) (by rw [hg6l3, hg6l2, hg6l1]; simp [h0])
+  have hl3 := hloop3Post.run; have hr4 := hloop3Post.reasm_eq; have hc4 := hloop3Post.config_mtu
+  have hv4_4 := hloop3Post.v4_eq; have hv4l_4 := hloop3Post.v4_len_eq
+  have hv6_4 := hloop3Post.v6_eq; have hv6l_4 := hloop3Post.v6_len_eq
+  have hlim4_f := hloop3Post.limit_eq; have hlim44_f := hloop3Post.limit4_eq
+  have hicmp4 := hloop3Post.icmp_eq; have hr4l4 := hloop3Post.routes4_len_eq
+  have hr6l4 := hloop3Post.routes6_len_eq; have hnow4 := hloop3Post.now_eq
+  have hww4 := hloop3Post.want_wake_eq; have hpm4 := hloop3Post.pmtu6_eq
+  have hg4l4 := hloop3Post.groups4_len_eq; have hg4_4 := hloop3Post.groups4_eq
+  have hg6le4 := hloop3Post.groups6_len_le; have hacquiring4 := hloop3Post.acquiring4_eq
+  have hpost3 := hloop3Post.joined
   rw [bind_pair_ok hl3] at start
   cases ok4 with
   | false => simp at start
@@ -369,10 +418,13 @@ theorem ip_build_spec
         groups4.val groups6.val :=
     hostOf_groups_congr config addrs4.val addrs6.val g4' groups4.val g6' groups6.val hg4'_any hg6'_any
   have hcfgOk : ConfigOk config addrs4.val addrs6.val g4' g6' :=
-    ⟨hmtu_lo, hmtu_hi, hhop_pos, hto_pos, hany, hv4_ok, hv6_ok,
-      fun g hg => hgrp4_ok g ((mem_of_any_eq hg4'_any g).mp hg),
-      fun g hg => hgrp6_ok g ((mem_of_any_eq hg6'_any g).mp hg)⟩
-  obtain ⟨r0', hr0'_ok, hrinv0', _, _, _⟩ := hreasm_all (hostOf config addrs4.val addrs6.val g4' g6')
+    { mtu_ge := hmtu_lo, mtu_le := hmtu_hi, hop_limit_pos := hhop_pos,
+      reassembly_timeout_pos := hto_pos, any_ip_off := hany, addrs4_ok := hv4_ok,
+      addrs6_ok := hv6_ok, groups4_ok := fun g hg => hgrp4_ok g ((mem_of_any_eq hg4'_any g).mp hg),
+      groups6_ok := fun g hg => hgrp6_ok g ((mem_of_any_eq hg6'_any g).mp hg) }
+  obtain ⟨r0', hnew0'⟩ := hreasm_all (hostOf config addrs4.val addrs6.val g4' g6')
+  have hr0'_ok := hnew0'.ok_eq
+  have hrinv0' := hnew0'.inv
   rw [hr0_ok, Result.ok.injEq] at hr0'_ok; subst hr0'_ok
   have hr4_eq : ip4.reasm = r0 := hr4.trans (hr3.trans (hr2.trans hr1))
   have hicmp_eq : ip4.host.icmp = owed0 := hicmp4.trans (hicmp3.trans (hicmp2.trans hicmp1))
@@ -382,10 +434,15 @@ theorem ip_build_spec
   have hww_eq : ip4.host.want_wake = core.num.U64.MAX := hww4.trans (hww3.trans (hww2.trans hww1))
   have hr4l_eq : ip4.host.routes4_len = 0#usize := hr4l4.trans (hr4l3.trans (hr4l2.trans hr4l1))
   have hr6l_eq : ip4.host.routes6_len = 0#usize := hr6l4.trans (hr6l3.trans (hr6l2.trans hr6l1))
-  refine ⟨g4', g6', hcfg_eq_host, ?_, (fun _ _ h => by cases h), hnow_eq, hww_eq,
-    (by show 0 < ip4.host.icmp.count.val; rw [hicmp_eq]; show 0 < need.messages.val; rw [hneed_msg]; exact hmsg_pos),
-    (by show 0 < ip4.reasm.count.val; rw [hr4_eq, hr0_cnt, hneed_sl]; exact hslots_pos),
-    (by show ip4.reasm.holding = ip4.reasm.count; rw [hr4_eq, hr0_hold, hr0_cnt]), hto_half⟩
+  refine ⟨g4', g6',
+    { host_eq := hcfg_eq_host, inv := ?_, v6_inv := (fun _ _ h => by cases h), now_zero := hnow_eq,
+      want_max := hww_eq,
+      icmp_pos := by
+        show 0 < ip4.host.icmp.count.val; rw [hicmp_eq]; show 0 < need.messages.val; rw [hneed_msg]
+        exact hmsg_pos
+      slots_pos := by show 0 < ip4.reasm.count.val; rw [hr4_eq, hr0_cnt, hneed_sl]; exact hslots_pos
+      hold_none := by show ip4.reasm.holding = ip4.reasm.count; rw [hr4_eq, hr0_hold, hr0_cnt]
+      timeout_half := hto_half }⟩
   exact
     { memLaws := hlaws
       cfgEq := rfl

@@ -234,15 +234,26 @@ theorem echo_reply_payload_exists (id sq : BitVec 16) (pay : Bytes) :
     | undefinedCode => unfold Icmp4HasError icmpType icmpCode icmp4CodeZeroTypes at he; rw [hb0, hb1] at he; simp at he
     | shortQuote => unfold Icmp4HasError icmpType at he; rw [hb0] at he; simp at he
 
+/-- The ICMPv4 Echo Reply datagram `out`, encoded as `b`, from `from_` to `to_` with hop limit
+`ttl`, answering identifier `id` and sequence `sq` with the data `pay`. -/
+structure EchoReply4Out (from_ to_ : U32) (ttl : U8) (id sq : BitVec 16) (pay : Bytes)
+    (out : Ipv4Datagram) (b : Bytes) : Prop where
+  encodes : Ipv4Encodes out b
+  whole : Ipv4Whole out
+  header_ihl : out.header.ihl.toNat = 5
+  header_total_length : out.header.totalLength.toNat = 28 + pay.length
+  header_tos : out.header.tos.toNat = 0
+  header_ttl : out.header.ttl.toNat = ttl.val
+  header_protocol : out.header.protocol.toNat = 1
+  header_src : out.header.src = from_.bv
+  header_dst : out.header.dst = to_.bv
+  icmp : Icmp4Encodes (.echoReply 0 id sq pay) out.payload
+
 /-- Pure witness `Ipv4Datagram` for a direct ICMPv4 Echo Reply (used when
 `hop4For = none`, so `Answer4` takes its `owe = [] ∧ ¬ ∃ hop, FirstHop` branch). -/
 theorem direct_echo_reply_witness (from_ to_ : U32) (ttl : U8)
     (id sq : BitVec 16) (pay : Bytes) (htot : 28 + pay.length ≤ 65535) :
-    ∃ out b, Ipv4Encodes out b ∧ Ipv4Whole out ∧
-      out.header.ihl.toNat = 5 ∧ out.header.totalLength.toNat = 28 + pay.length ∧
-      out.header.tos.toNat = 0 ∧ out.header.ttl.toNat = ttl.val ∧
-      out.header.protocol.toNat = 1 ∧ out.header.src = from_.bv ∧ out.header.dst = to_.bv ∧
-      Icmp4Encodes (.echoReply 0 id sq pay) out.payload := by
+    ∃ out b, EchoReply4Out from_ to_ ttl id sq pay out b := by
   obtain ⟨m, hmlen, hmenc⟩ := echo_reply_payload_exists id sq pay
   let tot : Nat := 28 + pay.length
   let s : List U8 := (core.num.U32.to_be_bytes from_).val
@@ -281,10 +292,34 @@ theorem direct_echo_reply_witness (from_ to_ : U32) (ttl : U8)
         show s.length = 4 by simp [s], show dd.length = 4 by simp [dd], hmlen]
       omega
     rw [h1, hblen]; exact Nat.mod_eq_of_lt (by omega)
-  exact ⟨d, bout, henc, ⟨hfo, hmf⟩, hihl5, htl_eq, htos, httl, hpr,
-    BitVec.eq_of_toNat_eq (by rw [hsrc]; change beNat (wire s) 0 4 = from_.val; exact hbe_s),
-    BitVec.eq_of_toNat_eq (by rw [hdst]; change beNat (wire dd) 0 4 = to_.val; exact hbe_d),
-    by rw [hpay.1]; exact hmenc⟩
+  exact ⟨d, bout, {
+    encodes := henc,
+    whole := ⟨hfo, hmf⟩,
+    header_ihl := hihl5,
+    header_total_length := htl_eq,
+    header_tos := htos,
+    header_ttl := httl,
+    header_protocol := hpr,
+    header_src := BitVec.eq_of_toNat_eq (by rw [hsrc]; change beNat (wire s) 0 4 = from_.val; exact hbe_s),
+    header_dst := BitVec.eq_of_toNat_eq (by rw [hdst]; change beNat (wire dd) 0 4 = to_.val; exact hbe_d),
+    icmp := by rw [hpay.1]; exact hmenc }⟩
+
+/-- The ICMPv4 Echo Reply datagram `out`, encoded as `b`, from `from_` to `dst` through the
+source route `hops` (option `opt_kind`), with hop limit `ttl`, answering `id` and `sq` with `pay`. -/
+structure RouteEchoReply4Out (from_ : U32) (opt_kind : U8) (dst : U32) (hops : List U32)
+    (ttl : U8) (id sq : BitVec 16) (pay : Bytes) (out : Ipv4Datagram) (b : Bytes) : Prop where
+  encodes : Ipv4Encodes out b
+  whole : Ipv4Whole out
+  header_ihl : out.header.ihl.toNat = (20 + (4 + hops.length * 4)) / 4
+  header_total_length : out.header.totalLength.toNat = 20 + (4 + hops.length * 4) + 8 + pay.length
+  header_tos : out.header.tos.toNat = 0
+  header_ttl : out.header.ttl.toNat = ttl.val
+  header_protocol : out.header.protocol.toNat = 1
+  header_src : out.header.src = from_.bv
+  header_dst : out.header.dst = dst.bv
+  icmp : Icmp4Encodes (.echoReply 0 id sq pay) out.payload
+  route_option : (if opt_kind = 131#u8 then Ipv4Option.looseSourceRoute 4 (hops.map UScalar.bv)
+       else Ipv4Option.strictSourceRoute 4 (hops.map UScalar.bv)) ∈ out.header.options
 
 /-- Pure witness `Ipv4Datagram` for a source-routed ICMPv4 Echo Reply (used when
 `hop4For = none`). -/
@@ -292,14 +327,7 @@ theorem route_echo_reply_witness (from_ : U32) (opt_kind : U8)
     (hk_sr : opt_kind = 131#u8 ∨ opt_kind = 137#u8) (dst : U32) (hops : List U32)
     (hpos : 1 ≤ hops.length) (hle9 : hops.length ≤ 9) (ttl : U8)
     (id sq : BitVec 16) (pay : Bytes) (htot : 20 + (4 + hops.length * 4) + 8 + pay.length ≤ 65535) :
-    ∃ out b, Ipv4Encodes out b ∧ Ipv4Whole out ∧
-      out.header.ihl.toNat = (20 + (4 + hops.length * 4)) / 4 ∧
-      out.header.totalLength.toNat = 20 + (4 + hops.length * 4) + 8 + pay.length ∧
-      out.header.tos.toNat = 0 ∧ out.header.ttl.toNat = ttl.val ∧
-      out.header.protocol.toNat = 1 ∧ out.header.src = from_.bv ∧ out.header.dst = dst.bv ∧
-      Icmp4Encodes (.echoReply 0 id sq pay) out.payload ∧
-      (if opt_kind = 131#u8 then Ipv4Option.looseSourceRoute 4 (hops.map UScalar.bv)
-       else Ipv4Option.strictSourceRoute 4 (hops.map UScalar.bv)) ∈ out.header.options := by
+    ∃ out b, RouteEchoReply4Out from_ opt_kind dst hops ttl id sq pay out b := by
   obtain ⟨m, hmlen, hmenc⟩ := echo_reply_payload_exists id sq pay
   let O : List U8 := [opt_kind, UScalar.ofNat (3 + hops.length * 4) (by scalar_tac), 4#u8] ++ routeHopsBytes hops ++ [0#u8]
   have hOlen : O.length = 4 + hops.length * 4 := by simp [O, routeHopsBytes_len]; omega
@@ -311,17 +339,38 @@ theorem route_echo_reply_witness (from_ : U32) (opt_kind : U8)
       0#u8 0#u8 64#u8 0#u8 ttl 1#u8 0#u8 0#u8 s dd O
   let csum : Nat := Wire.internetChecksum H
   have hcsum_lt : csum < 65536 := by unfold csum Wire.internetChecksum; have := Wire.foldCarries_lt (Wire.onesSum H); omega
-  obtain ⟨d, henc, _, hihl, htl, htos, _, _, hmf, hfo, httl, hpr, hsrc, hdst, hpay, hopt_mem⟩ :=
+  obtain ⟨d, hroute_enc⟩ :=
     routeOpts_frame_and_encodes opt_kind hk_sr hops hpos hle9 z0 (Wire.byte (tot / 256)) (Wire.byte tot)
       ttl (Wire.byte (csum / 256)) (Wire.byte csum) s dd m (by simp [s]) (by simp [dd]) O rfl
       (by simp [z0]) (by simp only [Wire.byte_val, hmlen]; dsimp only [tot]; omega)
       (by simp only [Wire.byte_val]; change (csum / 256) % 256 * 256 + csum % 256 = csum; omega)
+  have henc := hroute_enc.encodes
+  have hihl := hroute_enc.header_ihl
+  have htl := hroute_enc.header_total_length
+  have htos := hroute_enc.header_tos
+  have hmf := hroute_enc.header_mf
+  have hfo := hroute_enc.header_fragment_offset
+  have httl := hroute_enc.header_ttl
+  have hpr := hroute_enc.header_protocol
+  have hsrc := hroute_enc.header_src
+  have hdst := hroute_enc.header_dst
+  have hpay := hroute_enc.payload
+  have hopt_mem := hroute_enc.route_option
   have hbe_s : beNat (wire s) 0 4 = from_.val := by
     simp only [s, u32_to_be_bytes_wire, beNat_natBytes]; exact Nat.mod_eq_of_lt (u32_lt from_)
   have hbe_d : beNat (wire dd) 0 4 = dst.val := by
     simp only [dd, u32_to_be_bytes_wire, beNat_natBytes]; exact Nat.mod_eq_of_lt (u32_lt dst)
-  exact ⟨d, _, henc, ⟨hfo, hmf⟩, by rw [hihl, hOlen], by rw [htl, hOlen, hmlen]; omega,
-    htos, httl, hpr, BitVec.eq_of_toNat_eq (by rw [hsrc, hbe_s]; rfl),
-    BitVec.eq_of_toNat_eq (by rw [hdst, hbe_d]; rfl), by rw [hpay]; exact hmenc, hopt_mem⟩
+  exact ⟨d, _, {
+    encodes := henc,
+    whole := ⟨hfo, hmf⟩,
+    header_ihl := by rw [hihl, hOlen],
+    header_total_length := by rw [htl, hOlen, hmlen]; omega,
+    header_tos := htos,
+    header_ttl := httl,
+    header_protocol := hpr,
+    header_src := BitVec.eq_of_toNat_eq (by rw [hsrc, hbe_s]; rfl),
+    header_dst := BitVec.eq_of_toNat_eq (by rw [hdst, hbe_d]; rfl),
+    icmp := by rw [hpay]; exact hmenc,
+    route_option := hopt_mem }⟩
 
 end IpLayerV4

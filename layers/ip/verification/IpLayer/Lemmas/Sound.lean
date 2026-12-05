@@ -32,7 +32,10 @@ theorem ecn_code_of_slot {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} {i :
     {sl : reasm.Slot} {k : Key} {q : Reassembly}
     (hm : SlotMatches cfg dataMax bs i sl k q) (hg : sl.phase = .Gathering) :
     ∃ code, ReassemblyEcn q.fragments code := by
-  obtain ⟨_, _, hfrags, _, _, hecn_fold, hecn_nmix, _, _⟩ := hm.gathering hg
+  have hG := hm.gathering hg
+  have hfrags := hG.fragments_ok
+  have hecn_fold := hG.ecn_eq
+  have hecn_nmix := hG.ecn_no_mix
   refine reassemblyEcn_available q.fragments (fun f hf => (hfrags f hf).2.2.2.1) ?_
   rintro ⟨h0, h3⟩
   have hn := (mark_ecn_bit_iff sl.ecn.val).mp hecn_nmix
@@ -47,7 +50,10 @@ theorem sound_of_slot {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} {i : Na
     (hm : SlotMatches cfg dataMax bs i sl k q) (hg : sl.phase = .Gathering)
     (hwf : SlotWf dataMax bs i sl) : IpLayerRuns.Sound q := by
   have hecn := ecn_code_of_slot hm hg
-  obtain ⟨htot, hreach, hfrags, _, _, _, _, _, _⟩ := hm.gathering hg
+  have hG := hm.gathering hg
+  have htot := hG.total_last
+  have hreach := hG.reach_eq
+  have hfrags := hG.fragments_ok
   have hlast : ∀ g ∈ q.fragments, ∀ n, q.last = some n → g.finish ≤ n := by
     intro g hgm n hn
     have hge : g.finish ≤ q.reach := le_foldr_max q.fragments g hgm

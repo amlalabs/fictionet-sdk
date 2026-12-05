@@ -154,6 +154,26 @@ theorem v4_source_for_error4_spec
     rw [hnh, bind_ok, hnh_eq]
     simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hs4, bind_ok, hloop]
 
+/-- What `v4.timed_out` does with the IPv4 reassembly `k` in slot `atIdx` past its deadline:
+the host `h'` after it, refining `expireReasm4` at `t` owing the frames `owe`. -/
+structure TimedOut4Post
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State)
+    (atIdx : Usize) (now : U64) (t : Nat) (k : FictionetSpec.Ip.Host.Key)
+    (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb) (owe : List StackBoundary.Frame) : Prop where
+  run : v4.timed_out mem s.host s.reasm atIdx now = ok h'
+  step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm4 t k owe)
+        { q with owed := q.owed ++ owe, reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)) }
+  inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }
+  limit : h'.limit = s.host.limit
+  now_kept : h'.now = s.host.now
+  want_wake : h'.want_wake = s.host.want_wake
+  icmp_count : h'.icmp.count = s.host.icmp.count
+  icmp_len : h'.icmp.len.val ≤ s.host.icmp.len.val + 1
+  /-- Every owed frame fits the IPv4 minimum MTU's quote. -/
+  owe_size : ∀ f ∈ owe, f.bytes.length ≤ 1280
+
 /-- Unconditional IPv4 reassembly timeout handler (`v4.timed_out`): refines
 `Whole.Step.expireReasm4` whenever `s.host.icmp.len < s.host.icmp.count` and
 the expired slot is a `Gathering` IPv4 slot with `head > 0`. -/
@@ -176,13 +196,7 @@ theorem v4_timed_out_spec
     (hmatch : SlotMatches (hostOf c e4 e6 g4 g6) s.reasm.data_max.val bs atIdx.val
       (ss.val[atIdx.val]'hvl) k r)
     (hexp : r.first + timeout (hostOf c e4 e6 g4 g6) k ≤ t) :
-    ∃ h' owe, v4.timed_out mem s.host s.reasm atIdx now = ok h' ∧
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm4 t k owe)
-        { q with owed := q.owed ++ owe, reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)) } ∧
-      IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe } ∧
-      h'.limit = s.host.limit ∧ h'.now = s.host.now ∧ h'.want_wake = s.host.want_wake ∧
-      h'.icmp.count = s.host.icmp.count ∧ h'.icmp.len.val ≤ s.host.icmp.len.val + 1 ∧
-      (∀ f ∈ owe, f.bytes.length ≤ 1280) := by
+    ∃ h' owe, TimedOut4Post mem c e4 e6 g4 g6 s q atIdx now t k h' owe := by
   let sl := ss.val[atIdx.val]'hvl
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   obtain ⟨hvl', hslot⟩ := reasm_slot_spec mem s.reasm atIdx hinv.reasm.wf hat ss hss
@@ -197,7 +211,9 @@ theorem v4_timed_out_spec
     rcases hmatch.phaseMatch with ⟨_, hab⟩ | ⟨hab, _⟩
     · exact hab
     · rw [hgath] at hab; cases hab
-  obtain ⟨_, _, _, _, _, _, _, hhd0_iff, hzero_m⟩ := hmatch.gathering hgath
+  have hG := hmatch.gathering hgath
+  have hhd0_iff := hG.head_zero_iff
+  have hzero_m := hG.zero_kept
   obtain ⟨z, hz⟩ : ∃ z, r.zero = some z := by
     cases hz0 : r.zero with
     | none => exact absurd (hhd0_iff.mpr hz0) (by omega)
@@ -223,9 +239,16 @@ theorem v4_timed_out_spec
         ⟨z.invoking, if z.linkGroup then .broadcast else .unicast, broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 z.header)⟩ := by
       unfold Icmp4ErrorSuppressed Icmp4ErrorForbidden
       left; right; right; right; right; right; left; simp only [hlg_t, ↓reduceIte]; rfl
-    exact ⟨s.host, [], hrun,
-      ⟨r, hmem, hk_v4, hexp, hunf, Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩))⟩, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn]⟩,
-      hinv_silent, rfl, rfl, rfl, rfl, by omega, fun _ h => by cases h⟩
+    exact ⟨s.host, [], {
+      run := hrun,
+      step := ⟨r, hmem, hk_v4, hexp, hunf, Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩))⟩, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn]⟩,
+      inv := hinv_silent,
+      limit := rfl,
+      now_kept := rfl,
+      want_wake := rfl,
+      icmp_count := rfl,
+      icmp_len := by omega,
+      owe_size := fun _ h => by cases h }⟩
   | Unicast =>
     have hlg_f : z.linkGroup = false := by rw [hlg_eq, hcast]; rfl
     have hhdr4 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
@@ -236,8 +259,11 @@ theorem v4_timed_out_spec
       intro ss0 hss0 h0
       rw [hss, Result.ok.injEq] at hss0; subst hss0
       change sl.phase ≠ .Free; rw [hgath]; intro hc; cases hc
-    obtain ⟨hvl2, unit, hunit, _, hunit_app, hunit_len⟩ :=
+    obtain ⟨hvl2, unit, hunit_post⟩ :=
       reasm_unit_spec mem s.reasm atIdx hinv.reasm.wf hat hnf_sl ss bs hss hbs
+    have hunit := hunit_post.ok_eq
+    have hunit_app := hunit_post.val_append
+    have hunit_len := hunit_post.len_eq
     have hsl2 : ss.val[atIdx.val]'hvl2 = sl := rfl
     rw [hsl2] at hunit_app hunit_len
     have hnot_short : ¬ (Slice.len unit < sl.head) := by
@@ -450,7 +476,7 @@ theorem v4_timed_out_spec
             have hmc_d : dstU.val / 2 ^ 28 = 14 := by
               rcases hgrp_d with h1 | hmem_g
               · omega
-              · exact (hinv.cfgOk.2.2.2.2.2.2.2.1 dstU hmem_g).1
+              · exact (hinv.cfgOk.groups4_ok dstU hmem_g).1
             right; right; left; unfold v4IsMulticast; rw [hdst_bv]; simpa using hmc_d
           | Not =>
             have hna : ¬ Addressed4 (hostOf c e4 e6 g4 g6) z.invoking .unicast := fun h => hne_not.mpr h hac_c
@@ -490,9 +516,16 @@ theorem v4_timed_out_spec
                     · omega
                     · omega
                     · exact hnb hbc
-      exact ⟨s.host, [], by rw [hto_prefix, hmay]; rfl,
-        ⟨r, hmem, hk_v4, hexp, hunf, Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩))⟩, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn]⟩,
-        hinv_silent, rfl, rfl, rfl, rfl, by omega, fun _ h => by cases h⟩
+      exact ⟨s.host, [], {
+        run := by rw [hto_prefix, hmay]; rfl,
+        step := ⟨r, hmem, hk_v4, hexp, hunf, Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩))⟩, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn]⟩,
+        inv := hinv_silent,
+        limit := rfl,
+        now_kept := rfl,
+        want_wake := rfl,
+        icmp_count := rfl,
+        icmp_len := by omega,
+        owe_size := fun _ h => by cases h }⟩
     · -- `may_report4` returned `true`! So `ac = .Ours`, `srcU / 2^24 ≠ 0`, `IsLocal4 e4 dstU`!
       have hmay_t : (isOurs && (s24 != 0#u32)) = true :=
         Bool.eq_true_of_not_eq_false hmay
@@ -538,10 +571,16 @@ theorem v4_timed_out_spec
           rw [hquote_l, htot_val]
           have hhl_sl : sl.head.val = v4HeaderLen z.invoking := hhl_inv.symm
           unfold v4HeaderLen at hhl_sl; omega
-        obtain ⟨h', hsend, _, _, _, _, _, _, _, hlim', _, hnow', _, _, _, _, _, _, _, _, _, _, hww', hcnt', hres⟩ :=
+        obtain ⟨h', hsendp⟩ :=
           v4_send_spec mem c e4 e6 g4 g6 s q hinv from_ srcU (.V4TimeExceeded 1#u8) quote
             (.timeExceeded 1 (wire quote.val)) ⟨rfl, rfl⟩
             ⟨by rw [wire_length]; exact hquote_len.1, hq_v4, hq_ihl, hq_hl⟩ (by omega)
+        have hsend := hsendp.run
+        have hlim' := hsendp.limit
+        have hnow' := hsendp.now
+        have hww' := hsendp.want_wake
+        have hcnt' := hsendp.icmp_count
+        have hres := hsendp.outcome
         have htail_run :
             (do
               let f0 ← v4.source_for_error4 mem s.host dstU srcU
@@ -635,7 +674,7 @@ theorem v4_timed_out_spec
             rw [hsrc_o]; show (hostOf c e4 e6 g4 g6).local4 (natBytes 4 from_.val) = true
             rw [local4_hostOf_iff]; exact hloc_f
           have hmay_send : Ipv4HostMaySend (hostAddresses (hostOf c e4 e6 g4 g6)) false true false out := by
-            refine ⟨by rw [httl_o]; have := hinv.cfgOk.2.2.1; omega,
+            refine ⟨by rw [httl_o]; have := hinv.cfgOk.hop_limit_pos; omega,
               Or.inl ⟨hown_f,
                 by unfold v4IsThisNetwork; rw [hsrc_o]; exact hne0_f,
                 by unfold v4IsLimitedBroadcast; rw [hsrc_o]; intro e; exact hnb_f (Or.inl (by simpa using e)),
@@ -702,10 +741,16 @@ theorem v4_timed_out_spec
               ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
                 broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 z.header)⟩ := by
             left; left; refine ⟨by rw [hpr_inv, hp1]; rfl, hlen_gt, by rw [hb_at]; exact hs6_err⟩
-          exact ⟨s.host, [],
-            by rw [hto_prefix, hmay_t]; simp only [core.slice.index.Slice.index, ↓reduceIte, hicmp_n, hp1, hs6, hb2, bind_ok],
-            ⟨r, hmem, hk_v4, hexp, hunf, Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩))⟩, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn]⟩,
-            hinv_silent, rfl, rfl, rfl, rfl, by omega, fun _ h => by cases h⟩
+          exact ⟨s.host, [], {
+            run := by rw [hto_prefix, hmay_t]; simp only [core.slice.index.Slice.index, ↓reduceIte, hicmp_n, hp1, hs6, hb2, bind_ok],
+            step := ⟨r, hmem, hk_v4, hexp, hunf, Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩))⟩, by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn]⟩,
+            inv := hinv_silent,
+            limit := rfl,
+            now_kept := rfl,
+            want_wake := rfl,
+            icmp_count := rfl,
+            icmp_len := by omega,
+            owe_size := fun _ h => by cases h }⟩
         | false =>
           rw [hb2_eq] at hb2
           have hno_err : v4Protocol z.invoking = 1 → z.invoking.length > v4HeaderLen z.invoking →
@@ -721,16 +766,63 @@ theorem v4_timed_out_spec
             have het : icmp4IsErrorType (byteAt (wire s6.val) 0) = true := Bool.eq_true_of_not_eq_false he
             have hbt := hb2_iff.mpr ⟨hs6_pos, het⟩; rw [hb2_eq] at hbt; cases hbt
           obtain ⟨h', owe, htail, hstep, hinv', hlim', hnow', hww', hcnt', hlen', hsz'⟩ := hsend_tail (fun _ => trivial) hno_err
-          exact ⟨h', owe,
-            by rw [hto_prefix, hmay_t]; simp only [core.slice.index.Slice.index, ↓reduceIte, hicmp_n, hp1, hs6, hb2, Bool.false_eq_true, bind_ok, htail],
-            hstep, hinv', hlim', hnow', hww', hcnt', hlen', hsz'⟩
+          exact ⟨h', owe, {
+            run := by rw [hto_prefix, hmay_t]; simp only [core.slice.index.Slice.index, ↓reduceIte, hicmp_n, hp1, hs6, hb2, Bool.false_eq_true, bind_ok, htail],
+            step := hstep,
+            inv := hinv',
+            limit := hlim',
+            now_kept := hnow',
+            want_wake := hww',
+            icmp_count := hcnt',
+            icmp_len := hlen',
+            owe_size := hsz' }⟩
       · have hno_err : v4Protocol z.invoking = 1 → z.invoking.length > v4HeaderLen z.invoking →
             icmp4IsErrorType (byteAt z.invoking (v4HeaderLen z.invoking)) = false := by
           intro hp1v _; exfalso; apply hp1; exact UScalar.eq_of_val_eq (by rw [← hpr_inv, hp1v]; rfl)
         obtain ⟨h', owe, htail, hstep, hinv', hlim', hnow', hww', hcnt', hlen', hsz'⟩ := hsend_tail (fun _ => trivial) hno_err
-        exact ⟨h', owe,
-          by rw [hto_prefix, hmay_t]; simp only [↓reduceIte, hicmp_n, hp1, htail],
-          hstep, hinv', hlim', hnow', hww', hcnt', hlen', hsz'⟩
+        exact ⟨h', owe, {
+          run := by rw [hto_prefix, hmay_t]; simp only [↓reduceIte, hicmp_n, hp1, htail],
+          step := hstep,
+          inv := hinv',
+          limit := hlim',
+          now_kept := hnow',
+          want_wake := hww',
+          icmp_count := hcnt',
+          icmp_len := hlen',
+          owe_size := hsz' }⟩
+
+/-- What `v4.slot_for` finds for `key` at `now`: the slot `idx` (`r.count` when there is none)
+and the reassembly `r'` after it. -/
+structure SlotFor4Post
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb) (cfg : HostConfig)
+    (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb)
+    (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
+    (key : reasm.Key) (now : U64) (timeout_ms : U64)
+    (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb) : Prop where
+  run : v4.slot_for mem r key now timeout_ms = ok (idx, r')
+  idx_le : idx.val ≤ r.count.val
+  count : r'.count = r.count
+  data_max : r'.data_max = r.data_max
+  holding : r'.holding = r.holding
+  /-- No slot: the reassembly is kept, and `key` is abandoned or every slot is in use. -/
+  no_slot : idx = r.count → r' = r ∧
+      ((∃ q, (keyOf key, q) ∈ qr ∧ q.abandoned = true) ∨
+       ((∀ q, (keyOf key, q) ∉ qr) ∧ r.count.val ≤ qr.length))
+  /-- A slot: the reassembly of `key`, kept or new, is gathered there. -/
+  slot : idx.val < r.count.val →
+      ∃ qr', ReasmInv mem cfg r' qr' ∧
+        ((qr' = qr ∧ ∃ q, (keyOf key, q) ∈ qr ∧ q.abandoned = false) ∨
+         ((∀ q, (keyOf key, q) ∉ qr) ∧
+          qr' = qr ++ [(keyOf key,
+            { first := now.val, fragments := [], last := none, zero := none, abandoned := false })])) ∧
+        ∀ ss bs,
+          mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss →
+          mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r'.memory = ok bs →
+          ∃ (h : idx.val < ss.val.length) (q : FictionetSpec.Ip.Host.Reassembly),
+            (ss.val[idx.val]'h).phase = .Gathering ∧
+            (ss.val[idx.val]'h).key = key ∧
+            (keyOf key, q) ∈ qr' ∧
+            SlotMatches cfg r'.data_max.val bs idx.val (ss.val[idx.val]'h) (keyOf key) q
 
 /-- Specification of `v4.slot_for` under `ReasmInv`. -/
 theorem v4_slot_for_spec
@@ -743,28 +835,15 @@ theorem v4_slot_for_spec
     (hhold : r.holding = r.count) (hdm_pos : 0 < r.data_max.val)
     (hto : timeout cfg (keyOf key) = timeout_ms.val) :
     ∃ (idx : Usize) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
-      v4.slot_for mem r key now timeout_ms = ok (idx, r') ∧
-      idx.val ≤ r.count.val ∧
-      r'.count = r.count ∧ r'.data_max = r.data_max ∧ r'.holding = r.holding ∧
-      (idx = r.count → r' = r ∧
-        ((∃ q, (keyOf key, q) ∈ qr ∧ q.abandoned = true) ∨
-         ((∀ q, (keyOf key, q) ∉ qr) ∧ r.count.val ≤ qr.length))) ∧
-      (idx.val < r.count.val →
-        ∃ qr', ReasmInv mem cfg r' qr' ∧
-          ((qr' = qr ∧ ∃ q, (keyOf key, q) ∈ qr ∧ q.abandoned = false) ∨
-           ((∀ q, (keyOf key, q) ∉ qr) ∧
-            qr' = qr ++ [(keyOf key,
-              { first := now.val, fragments := [], last := none, zero := none, abandoned := false })])) ∧
-          ∀ ss bs,
-            mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r'.slots = ok ss →
-            mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r'.memory = ok bs →
-            ∃ (h : idx.val < ss.val.length) (q : FictionetSpec.Ip.Host.Reassembly),
-              (ss.val[idx.val]'h).phase = .Gathering ∧
-              (ss.val[idx.val]'h).key = key ∧
-              (keyOf key, q) ∈ qr' ∧
-              SlotMatches cfg r'.data_max.val bs idx.val (ss.val[idx.val]'h) (keyOf key) q) := by
-  obtain ⟨ss, bs, found, hss, hbs, hfind, hle, hfound, hmiss⟩ :=
+      SlotFor4Post mem cfg r qr key now timeout_ms idx r' := by
+  obtain ⟨ss, bs, found, hfind_post⟩ :=
     reasm_find_spec mem cfg r qr key hinv hcanon
+  have hss := hfind_post.slots_ref
+  have hbs := hfind_post.memory_ref
+  have hfind := hfind_post.ok_eq
+  have hle := hfind_post.le_count
+  have hfound := hfind_post.found
+  have hmiss := hfind_post.missing
   by_cases hlt : found < r.count
   · have hltv : found.val < r.count.val := by scalar_tac
     obtain ⟨hvl, q0, hact, hkeq, hmem, hm⟩ := hfound hltv
@@ -780,7 +859,14 @@ theorem v4_slot_for_spec
         rcases hm.phaseMatch with ⟨hg, _⟩ | ⟨_, hab⟩
         · rw [← hsl_eq, hph] at hg; cases hg
         · exact hab
-      refine ⟨r.count, r, ?_, le_refl _, rfl, rfl, rfl, fun _ => ⟨rfl, Or.inl ⟨q0, hmem, hab⟩⟩, fun h => by omega⟩
+      refine ⟨r.count, r, {
+        run := ?_,
+        idx_le := le_refl _,
+        count := rfl,
+        data_max := rfl,
+        holding := rfl,
+        no_slot := fun _ => ⟨rfl, Or.inl ⟨q0, hmem, hab⟩⟩,
+        slot := fun h => by omega }⟩
       unfold v4.slot_for; rw [hfind, bind_ok]
       simp only [hlt, ↓reduceIte, hss, hsl, bind_ok, hph]
     | Gathering =>
@@ -788,7 +874,14 @@ theorem v4_slot_for_spec
         rcases hm.phaseMatch with ⟨_, hab⟩ | ⟨hab, _⟩
         · exact hab
         · rw [← hsl_eq, hph] at hab; cases hab
-      refine ⟨found, r, ?_, hle, rfl, rfl, rfl, fun heq => absurd (heq ▸ hltv) (Nat.lt_irrefl _), fun _ => ?_⟩
+      refine ⟨found, r, {
+        run := ?_,
+        idx_le := hle,
+        count := rfl,
+        data_max := rfl,
+        holding := rfl,
+        no_slot := fun heq => absurd (heq ▸ hltv) (Nat.lt_irrefl _),
+        slot := fun _ => ?_ }⟩
       · unfold v4.slot_for; rw [hfind, bind_ok]
         simp only [hlt, ↓reduceIte, hss, hsl, bind_ok, hph, Bool.false_eq_true]
       · refine ⟨qr, hinv, Or.inl ⟨rfl, q0, hmem, hnab⟩, ?_⟩
@@ -800,10 +893,24 @@ theorem v4_slot_for_spec
     have heq_cnt : found = r.count := UScalar.eq_of_val_eq (by omega)
     have hfresh := hmiss heq_cnt
     let dl := core.num.U64.saturating_add now timeout_ms
-    obtain ⟨idx, r', hopen, hle', hcnt', hdm', hhold', hfull, hopen_inv⟩ :=
+    obtain ⟨idx, r', hopen_post⟩ :=
       reasm_open_spec mem cfg r qr key now timeout_ms hinv hcanon hfresh hto.symm
-    refine ⟨idx, r', ?_, hle', hcnt', hdm', hhold', fun heq => ⟨(hfull heq).1,
-      Or.inr ⟨hfresh, reasm_all_used_le mem cfg r qr hinv hhold ((hfull heq).2 hdm_pos)⟩⟩, fun hlt' => ?_⟩
+    have hopen := hopen_post.ok_eq
+    have hle' := hopen_post.le_count
+    have hcnt' := hopen_post.count_eq
+    have hdm' := hopen_post.data_max_eq
+    have hhold' := hopen_post.holding_eq
+    have hfull := hopen_post.on_full
+    have hopen_inv := hopen_post.on_open
+    refine ⟨idx, r', {
+      run := ?_,
+      idx_le := hle',
+      count := hcnt',
+      data_max := hdm',
+      holding := hhold',
+      no_slot := fun heq => ⟨(hfull heq).1,
+        Or.inr ⟨hfresh, reasm_all_used_le mem cfg r qr hinv hhold ((hfull heq).2 hdm_pos)⟩⟩,
+      slot := fun hlt' => ?_ }⟩
     · unfold v4.slot_for; rw [hfind, bind_ok]
       simp only [hlt, ↓reduceIte, lift, bind_ok]; exact hopen
     · obtain ⟨_, hinv'⟩ := hopen_inv hlt'
@@ -816,7 +923,11 @@ theorem v4_slot_for_spec
           (List.mem_append_right _ List.mem_cons_self)
       have hj_eq : j = idx.val := by
         -- Only `idx` can have key `key` in `r'` because `idx` was opened with `key`!
-        obtain ⟨ss0, bs0, hss0, hbs0, hcnt0, _, _, _, huniq0⟩ := hinv'.wf.memSlices
+        obtain ⟨ss0, bs0, hsl0⟩ := hinv'.wf.memSlices
+        have hss0 := hsl0.slots_ref
+        have hbs0 := hsl0.memory_ref
+        have hcnt0 := hsl0.count_le
+        have huniq0 := hsl0.keys_distinct
         rw [hss', Result.ok.injEq] at hss0; subst hss0
         rw [hbs', Result.ok.injEq] at hbs0; subst hbs0
         -- Check `ss'.val[idx.val]` has key `key` via `reasm_open_wf_spec` or `keyOf_inj`!
@@ -825,12 +936,14 @@ theorem v4_slot_for_spec
         -- If `j ≠ idx.val`, then in `r'`, `ss'.val[j]` is active with key `key`, which is impossible if `ss'.val[idx.val]` also has key `key`!
         -- Actually we already have `j` matching `(keyOf key, ...)`, wait: we need `idx.val` itself!
         -- Get `ss'.val[idx.val]` from `reasm_open_wf_spec`:
-        obtain ⟨idx2, r2, hopen2, _, _, _, _, _, _, _, hroom2⟩ :=
+        obtain ⟨idx2, r2, hopen_post⟩ :=
           reasm_open_wf_spec mem r key now timeout_ms dl rfl hinv.wf hcanon (fun ss1 hss1 j1 hj1 hjl1 hact1 heq1 => by
             rw [hss, Result.ok.injEq] at hss1; subst hss1
             obtain ⟨_, hact_qr0, _⟩ := hinv.matchSlices ss bs hss hbs
             obtain ⟨q1, hm1, _⟩ := hact_qr0 j1 hj1 hjl1 hact1
             rw [heq1] at hm1; exact hfresh q1 hm1)
+        have hopen2 := hopen_post.ok_eq
+        have hroom2 := hopen_post.on_open
         rw [hopen, Result.ok.injEq, Prod.mk.injEq] at hopen2
         obtain ⟨rfl, rfl⟩ := hopen2
         obtain ⟨_, _, hss_eq⟩ := hroom2 hlt'

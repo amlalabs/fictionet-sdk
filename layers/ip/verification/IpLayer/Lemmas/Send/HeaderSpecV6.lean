@@ -57,7 +57,7 @@ private theorem header_spec_v6_now
       (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6))
       ⟨true, wire sa.val, natBytes 16 (core.num.U128.from_be_bytes da).val, rq.tos.val⟩)) :
     HeaderSpecProp mem c e4 e6 g4 g6 s q rq := by
-  unfold HeaderSpecProp Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+  unfold HeaderSpecProp
   obtain ⟨hmtu_lo, _⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
   have hmost6_val := hinv.pmax.2.1
   have hle_pay : rq.payload.val ≤ 65535 := by
@@ -75,18 +75,18 @@ private theorem header_spec_v6_now
     ⟨40#usize, ⟨.V6 (core.num.U128.to_be_bytes nh), bytes6, rq.tos⟩, 0#usize⟩
   have hhf : Host.header_for mem s.host rq = ok (.Now hd) := by
     rw [hstep1]; simp only [hbig, ↓reduceIte, hhdr6, hlu, hadd, bind_ok, hd]
-  refine ⟨.Now hd, hhf, ?_, (fun h => by cases h), (fun _ h => by cases h)⟩
+  refine ⟨.Now hd, { header_eq := hhf, now := ?_, later := (fun h => by cases h), never := fun _ h => by cases h }⟩
   intro hd' heq; injection heq with heq; subst heq
   refine ⟨by simp [hd]; omega, rfl, by simp [hd, hbytes6_val], ?_, ?_⟩
   · intro now t out hout_len
     have hout_val : out.length = 40 + rq.payload.val := by simpa [hd, hbytes6_val] using hout_len
     have h40 : 40 ≤ out.length := by omega
     have hle_mtu6 : out.length ≤ (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 := by omega
-    obtain ⟨out', hw, hlen', hdrop', hsrc6, hdst6, htc6, hnh6_w, hbuilt⟩ :=
+    obtain ⟨out', hwb⟩ :=
       ipv6_built_of_write c e4 e6 g4 g6 rq sa da nh out hsrc_eq hdst_eq
         h40 (by omega) hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 (fun ⟨a, b⟩ => hdmc a b) hs1 hsmc hs_ok
-    obtain ⟨eff, last6_new, hwrap, heff_ge, hlast6_inv⟩ :=
-      wrap6_no_routes mem c e4 e6 g4 g6 s q rq sa da now out out' hinv hsrc_eq hdst_eq hw
+    obtain ⟨eff, last6_new, hw6⟩ :=
+      wrap6_no_routes mem c e4 e6 g4 g6 s q rq sa da now out out' hinv hsrc_eq hdst_eq hwb.write_eq
     let s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb :=
       { s with host := { s.host with now := eff, last6 := last6_new } }
     let fr : StackBoundary.Frame :=
@@ -95,18 +95,18 @@ private theorem header_spec_v6_now
       simp [fr, hd, addrOf, u128_to_be_bytes_wire]
     have hkey_eq : (⟨true, source6 fr.bytes, destination6 fr.bytes, trafficClass6 fr.bytes⟩ : PathKey) =
         ⟨true, wire sa.val, natBytes 16 (core.num.U128.from_be_bytes da).val, rq.tos.val⟩ := by
-      simp [fr, hsrc6, hdst6, htc6, ← u128_from_be_bytes_wire]
+      simp [fr, hwb.source_eq, hwb.destination_eq, hwb.traffic_class_eq, ← u128_from_be_bytes_wire]
     have hfr_len : fr.bytes.length = out.length := by
-      simp only [fr, wire_length]; exact hlen'
+      simp only [fr, wire_length]; exact hwb.length_eq
     have hhands : HandsLink6 (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths t fr paths' := by
       refine ⟨?_, ?_, ?_, ?_, ?_⟩
       · rw [hkey_eq, hfr_eq, Whole.firstHop_cfg6]; exact hfh_nh
       · rw [hkey_eq, hfr_eq]; exact hcache'
       · left; rw [hkey_eq, hfr_len]; omega
       · rw [hfr_len]; exact hle_mtu6
-      · simp [fr, hd, htc6]
+      · simp [fr, hd, hwb.traffic_class_eq]
     have hnofrag : chainHasFragment (v6NextHeader fr.bytes) (v6Payload fr.bytes) = false := by
-      simp only [fr, hnh6_w]
+      simp only [fr, hwb.next_header_eq]
       exact chainHasFragment_nonext _ _ hp0 hp43 hp44 hp51 hp60
     let q' : Whole.State :=
       { q with paths := paths', sent6 := q.sent6 ++ [(source6 fr.bytes, destination6 fr.bytes)] }
@@ -116,33 +116,29 @@ private theorem header_spec_v6_now
         Or.inl ⟨by simp, rfl⟩,
         (fun _ _ => Or.inl ⟨rfl, by simp, fun x hx => by simp at hx; subst hx; exact hnofrag⟩),
         (fun _ _ x hx => by simp at hx; subst hx; exact hnofrag),
-        paths', q.sent6Frag, Or.inr (Or.inl ⟨fr, rfl, by rw [hfr_eq]; exact hbuilt, hhands, rfl⟩), rfl⟩
+        paths', q.sent6Frag, Or.inr (Or.inl ⟨fr, rfl, by rw [hfr_eq]; exact hwb.built, hhands, rfl⟩), rfl⟩
     have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
-      { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-        pmax := hinv.pmax, addr4 := hinv.addr4, addr6 := hinv.addr6,
-        groups4 := hinv.groups4, groups6 := hinv.groups6,
-        last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hlast6_inv,
-        reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := hinv.owed,
-        icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize,
-        owedOk := hinv.owedOk, limit := hinv.limit, limit4 := hinv.limit4,
-        limitNow := ⟨by show s.host.limit.last.val ≤ eff.val; have := hinv.limitNow.1; omega,
-          by show eff.val < U64.max; have := hinv.limitNow.2; omega⟩,
-        paths := hpaths', sent4Atomic := hinv.sent4Atomic,
-        heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
-        frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := ⟨hcache'.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
+      { hinv with
+        last6 := hw6.last6,
+        limitNow := ⟨by
+            show s.host.limit.last.val ≤ eff.val; have := hinv.limitNow.1; have := hw6.now_val; omega,
+          by show eff.val < U64.max; have := hinv.limitNow.2; have := hw6.now_val; omega⟩,
+        paths := hpaths', frozen := hinv.frozen_of rfl rfl rfl rfl rfl,
+        pmtu := ⟨hcache'.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩ }
     exact ⟨s', out', .send6 t (sendOf rq (wire (out.val.drop 40))) [fr] .sent, q',
-      hwrap, hlen', hdrop', hstep, rfl, rfl, rfl, rfl, rfl, heff_ge, rfl, rfl, rfl, hinv'⟩
+      hw6.wrap_eq, hwb.length_eq, hwb.drop_eq, hstep, rfl, rfl, rfl, rfl, rfl, hw6.now_val, rfl, rfl, rfl, hinv'⟩
   · have hbuf_max : 40 + (List.replicate rq.payload.val (0 : UInt8)).length ≤ Usize.max := by
       rw [List.length_replicate]
       have h65u : (65575#usize : Usize).val ≤ Usize.max := by scalar_tac
       change 65575 ≤ Usize.max at h65u
       omega
     let buf := mkBuf 40 (List.replicate rq.payload.val 0) hbuf_max
-    obtain ⟨out', _, hlen', _, _, _, _, _, hbuilt_buf⟩ :=
+    obtain ⟨out', hwb⟩ :=
       ipv6_built_of_write c e4 e6 g4 g6 rq sa da nh buf hsrc_eq hdst_eq
         (by rw [mkBuf_length, List.length_replicate]; omega)
         (by rw [mkBuf_length, List.length_replicate]; omega)
         hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 (fun ⟨a, b⟩ => hdmc a b) hs1 hsmc hs_ok
+    have hbuilt_buf := hwb.built
     have hdrop_buf : wire (buf.val.drop 40) = List.replicate rq.payload.val 0 := by
       rw [wire_drop]; exact mkBuf_drop 40 _ _
     rw [hdrop_buf] at hbuilt_buf
@@ -153,7 +149,7 @@ private theorem header_spec_v6_now
       simp [sendKey, sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, hdst_eq,
         RfcFormIpReading.ipAddrOf, ipWire_eq_wire, ← u128_from_be_bytes_wire]
     have hby_eq : hd.requested.bytes.val = (wire out'.val).length := by
-      rw [wire_length, show out'.val.length = out'.length from rfl, hlen', mkBuf_length,
+      rw [wire_length, show out'.val.length = out'.length from rfl, hwb.length_eq, mkBuf_length,
         List.length_replicate]
       simp [hd, hbytes6_val]
     intro t why
@@ -173,7 +169,7 @@ private theorem header_spec_v6
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (da : Std.Array U8 16#usize)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (hdst_eq : rq.destination = .V6 da) :
     HeaderSpecProp mem c e4 e6 g4 g6 s q rq := by
-  unfold HeaderSpecProp Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+  unfold HeaderSpecProp
   obtain ⟨s6, hs6, hs6le, hs6eq⟩ := hinv.addr6
   obtain ⟨hmtu_lo, hmtu_hi⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
   have hcfg := hinv.cfgEq
@@ -209,7 +205,7 @@ private theorem header_spec_v6
       unfold Host.header_for Host.hop6_for Host.route6_for
       rw [hdst_eq]; dsimp only; simp only [lift, bind_ok]
       rw [hsrc_eq]; simp only [bind_ok]
-    refine ⟨.Never .Arguments, hhf, (fun _ h => by cases h), (fun h => by cases h), ?_⟩
+    refine ⟨.Never .Arguments, { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
     intro f hf; injection hf with hf; subst hf
     exact mkNever6Arg hv6_send (fun ⟨_, hb⟩ => by
       have hlen := hb.2.1
@@ -242,23 +238,23 @@ private theorem header_spec_v6
         unfold Host.header_for
         rw [hdst_eq]; dsimp only; simp only [lift, bind_ok]
         rw [hop6_for_err _ _ _ _ _ hhop6_err]; simp only [bind_ok]
-      refine ⟨.Never .Arguments, hhf, (fun _ h => by cases h), (fun h => by cases h), ?_⟩
+      refine ⟨.Never .Arguments, { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
       intro f hf; injection hf with hf; subst hf
       exact mkNever6Arg hv6_send (fun ⟨fr, hb⟩ => by
         obtain ⟨pk, off, henc, _, htail, _, hexts_nil, _⟩ := hb.2.2.2.2
         rcases hbadp with e | e | e | e | e | e | e | e
-        · have hne := (ipv6_encodes_tail_props _ pk fr.bytes rq.protocol.val off henc htail).2; simp_all
-        · have hne := (ipv6_encodes_tail_props _ pk fr.bytes rq.protocol.val off henc htail).2; simp_all
-        · have hne := (ipv6_encodes_tail_props _ pk fr.bytes rq.protocol.val off henc htail).2; simp_all
+        · have hne := (ipv6_encodes_tail_props _ pk fr.bytes rq.protocol.val off henc htail).ne_hop_by_hop; simp_all
+        · have hne := (ipv6_encodes_tail_props _ pk fr.bytes rq.protocol.val off henc htail).ne_routing; simp_all
+        · have hne := (ipv6_encodes_tail_props _ pk fr.bytes rq.protocol.val off henc htail).ne_fragment; simp_all
         · -- RSVP (protocol 46): `Ipv6Encodes` requires Hop-by-Hop Router Alert, but `pk.exts = []`!
           have hrsvp := henc.2.2.2.2.1 off (by simpa [e, sendOf, RfcFormIpReading.ipSendOf] using htail)
           have hnil : pk.exts = [] := (hexts_nil rfl).1
           obtain ⟨ext, hext, _⟩ := hrsvp
           rw [hnil] at hext; cases hext
-        · have hne := (ipv6_encodes_tail_props _ pk fr.bytes rq.protocol.val off henc htail).2; simp_all
-        · have hne := (ipv6_encodes_tail_props _ pk fr.bytes rq.protocol.val off henc htail).2; simp_all
-        · have hne := (ipv6_encodes_tail_props _ pk fr.bytes rq.protocol.val off henc htail).2; simp_all
-        · have hne := (ipv6_encodes_tail_props _ pk fr.bytes rq.protocol.val off henc htail).2; simp_all)
+        · have hne := (ipv6_encodes_tail_props _ pk fr.bytes rq.protocol.val off henc htail).ne_esp; simp_all
+        · have hne := (ipv6_encodes_tail_props _ pk fr.bytes rq.protocol.val off henc htail).ne_auth; simp_all
+        · have hne := (ipv6_encodes_tail_props _ pk fr.bytes rq.protocol.val off henc htail).ne_no_next; simp_all
+        · have hne := (ipv6_encodes_tail_props _ pk fr.bytes rq.protocol.val off henc htail).ne_destination; simp_all)
     · push Not at hbadp
       obtain ⟨hp0, hp43, hp44, hp46, hp50, hp51, hp59, hp60⟩ := hbadp
       have hne0p : rq.protocol ≠ 0#u8 := fun e => hp0 (by rw [e]; rfl)
@@ -363,7 +359,7 @@ private theorem header_spec_v6
           rw [hdst_eq]; dsimp only; simp only [lift, bind_ok]
           rw [hop6_for_err _ _ _ _ (.Never .Arguments) (by rw [hhop6_step, hd_bad_iff.mpr hdbad]; simp only [↓reduceIte])]
           simp only [bind_ok]
-        refine ⟨.Never .Arguments, hhf, (fun _ h => by cases h), (fun h => by cases h), ?_⟩
+        refine ⟨.Never .Arguments, { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
         intro f hf; injection hf with hf; subst hf
         exact mkNever6Arg hv6_send (fun ⟨_, hb⟩ => by
           obtain ⟨pk, _, _, hmay, _, _, _, _, hpkd, _⟩ := hb.2.2.2.2
@@ -398,7 +394,7 @@ private theorem header_spec_v6
             rw [hop6_for_err _ _ _ _ (.Never .Arguments) (by
               rw [hhop6_step, hd_cond_f, hs_bad_iff.mpr hsbad]; simp only [Bool.false_eq_true, ↓reduceIte])]
             simp only [bind_ok]
-          refine ⟨.Never .Arguments, hhf, (fun _ h => by cases h), (fun h => by cases h), ?_⟩
+          refine ⟨.Never .Arguments, { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
           intro f hf; injection hf with hf; subst hf
           exact mkNever6Arg hv6_send (fun ⟨_, hb⟩ => by
             obtain ⟨pk, _, _, hmay, _, _, _, hpks, _⟩ := hb.2.2.2.2
@@ -422,7 +418,7 @@ private theorem header_spec_v6
                 rw [hhop6_step, hd_cond_f, hs_cond_f, hs0_noinit.1, hs0_noinit.2]
                 simp only [Bool.false_eq_true, ↓reduceIte])]
               simp only [bind_ok]
-            refine ⟨.Never .Arguments, hhf, (fun _ h => by cases h), (fun h => by cases h), ?_⟩
+            refine ⟨.Never .Arguments, { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
             intro f hf; injection hf with hf; subst hf
             exact mkNever6Arg hv6_send (fun ⟨_, hb⟩ => by
               have hu := hb.2.2.2.1
@@ -500,7 +496,7 @@ private theorem header_spec_v6
                 unfold Host.header_for
                 rw [hdst_eq]; dsimp only; simp only [lift, bind_ok]
                 rw [hop6_for_err _ _ _ _ _ hhop6_later]; simp only [bind_ok]
-              refine ⟨.Later, hhf, (fun _ h => by cases h), ?_, (fun _ h => by cases h)⟩
+              refine ⟨.Later, { header_eq := hhf, now := (fun _ h => by cases h), later := ?_, never := fun _ h => by cases h }⟩
               intro _ now s' hwant
               unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want at hwant
               rw [hhf] at hwant
@@ -646,7 +642,7 @@ private theorem header_spec_v6
                   rw [hdst_eq]; dsimp only; simp only [lift, bind_ok]
                   rw [hop6_for_none _ _ _ _ hhop6_ok]; simp only [bind_ok]
                   rcases s.host.payload_max with ⟨_, _⟩; rfl
-                refine ⟨.Never .NoRoute, hhf, (fun _ h => by cases h), (fun h => by cases h), ?_⟩
+                refine ⟨.Never .NoRoute, { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
                 intro f hf t; injection hf with hf; subst hf
                 have hno : ¬ ∃ nh, FirstHop (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths
                     (sendKey (sendOf rq (List.replicate rq.payload.val 0))) nh := by
@@ -678,7 +674,7 @@ private theorem header_spec_v6
                     rw [hdst_eq]; dsimp only; simp only [lift, bind_ok]
                     rw [hhop6_some]
                     simp only [hbig, ↓reduceIte, bind_ok]
-                  refine ⟨.Never .TooLarge, hhf, (fun _ h => by cases h), (fun h => by cases h), ?_⟩
+                  refine ⟨.Never .TooLarge, { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
                   intro f hf t; injection hf with hf; subst hf
                   have hfh_key : FirstHop (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths
                       (sendKey (sendOf rq (List.replicate rq.payload.val 0))) (natBytes 16 nh.val) := by
@@ -701,11 +697,12 @@ private theorem header_spec_v6
                         change 65575 ≤ Usize.max at h65u
                         omega
                       let buf := mkBuf 40 (List.replicate rq.payload.val 0) hbuf_max
-                      obtain ⟨_, _, _, _, _, _, _, _, hbuilt_buf⟩ :=
+                      obtain ⟨_, hwb⟩ :=
                         ipv6_built_of_write c e4 e6 g4 g6 rq sa da nh buf hsrc_eq hdst_eq
                           (by rw [mkBuf_length, List.length_replicate]; omega)
                           (by rw [mkBuf_length, List.length_replicate]; omega)
                           hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 (fun ⟨a, b⟩ => hdmc a b) hs1 hsmc hs_ok
+                      have hbuilt_buf := hwb.built
                       have hdrop_buf : wire (buf.val.drop 40) = List.replicate rq.payload.val 0 := by
                         rw [wire_drop]; exact mkBuf_drop 40 _ _
                       rw [hdrop_buf] at hbuilt_buf
@@ -728,11 +725,12 @@ private theorem header_spec_v6
                         change 40 ≤ Usize.max at h40u
                         simpa using h40u
                       let buf := mkBuf 40 [] hbuf_max
-                      obtain ⟨_, _, _, _, _, _, _, _, hbuilt_buf⟩ :=
+                      obtain ⟨_, hwb⟩ :=
                         ipv6_built_of_write c e4 e6 g4 g6 rq sa da nh buf hsrc_eq hdst_eq
                           (by rw [mkBuf_length]; simp)
                           (by rw [mkBuf_length]; simp)
                           hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 (fun ⟨a, b⟩ => hdmc a b) hs1 hsmc hs_ok
+                      have hbuilt_buf := hwb.built
                       have hdrop_buf : wire (buf.val.drop 40) = [] := by
                         rw [wire_drop]; exact mkBuf_drop 40 [] hbuf_max
                       rw [hdrop_buf] at hbuilt_buf
@@ -788,6 +786,13 @@ theorem header_spec
   | V4 da => exact header_spec_v4 mem c e4 e6 g4 g6 s q rq da hinv hdst_eq
   | V6 da => exact header_spec_v6 mem c e4 e6 g4 g6 s q rq da hinv hdst_eq
 
+/-- `sent` encodes the IPv4 datagram `d`: atomic, with Identification 0, within `pathMtu`. -/
+structure WrappedIpv4Atomic (sent : Slice U8) (pathMtu : Nat) (d : Ipv4Datagram) : Prop where
+  encodes : Ipv4Encodes d (wire sent.val)
+  atomic : Ipv4Atomic d
+  ident_zero : d.header.identification.toNat = 0
+  total_le : d.header.totalLength.toNat ≤ pathMtu
+
 /-- An IPv4 packet wrapped into a buffer admitted by the path MTU is atomic. -/
 theorem wrap_ipv4_atomic
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
@@ -799,8 +804,7 @@ theorem wrap_ipv4_atomic
     (pathMtu : Nat) (fits : out.length ≤ pathMtu)
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
       mem s now rq out = ok (s', sent)) :
-    ∃ d, Ipv4Encodes d (wire sent.val) ∧ Ipv4Atomic d ∧
-      d.header.identification.toNat = 0 ∧ d.header.totalLength.toNat ≤ pathMtu := by
+    ∃ d, WrappedIpv4Atomic sent pathMtu d := by
   let header : fictionet_proto_ip.ipv4.Outgoing :=
     { tos := rq.tos, identification := 0#u16, dont_fragment := true,
       ttl := rq.hop_limit.getD s.host.config.hop_limit, protocol := rq.protocol,
@@ -832,6 +836,8 @@ theorem wrap_ipv4_atomic
         exact finish _ run
   obtain ⟨_, _, _, _, d, encodes, _, total, _, ident, _, df, mf, offset, _, _⟩ := rules
   rw [same]
-  exact ⟨d, encodes, ⟨df, mf, offset⟩, ident, by rw [total]; exact fits⟩
+  exact ⟨d, {
+    encodes := encodes, atomic := ⟨df, mf, offset⟩, ident_zero := ident,
+    total_le := by rw [total]; exact fits }⟩
 
 end IpLayerSend

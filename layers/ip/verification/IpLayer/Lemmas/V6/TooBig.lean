@@ -23,11 +23,8 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb : Type}
 /-- `HostSameCore` holds with the Path MTU entries put back. -/
 theorem hostSameCore_pmtu
     {h1 h2 : Host M A4 A6 R4 R6 Sl Re Ms Mb} (hs : HostSameCore h1 h2) :
-    HostSameCore h1 { h2 with pmtu6 := h1.pmtu6 } := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19,
-    a20, a21, a22, a23, _, acq, a25⟩ := hs
-  exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19,
-    a20, a21, a22, a23, rfl, acq, a25⟩
+    HostSameCore h1 { h2 with pmtu6 := h1.pmtu6 } :=
+  { hs with pmtu6 := rfl }
 
 /-- `PathsInv` holds of the records the entries stand for, whatever they are,
 while they are within their bounds. -/
@@ -70,6 +67,21 @@ theorem ipInv_with_pmtu
       { q with paths := { q.paths with paths := IpLayerPmtu.pmtuPaths t.val } } :=
   { ipInv0_with_pmtu hinv.toIpInv0 t ok with holdNone := hinv.holdNone }
 
+/-- What `v6.too_big` does with a Packet Too Big: the Path MTU entries become `t`. -/
+structure TooBigPost
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb) (q : Whole.State) (now : U64) (mtu : U32)
+    (d : Slice U8) (at_ end_ : Usize) (q0 : Bytes) (t : Std.Array Pmtu6 61#usize) : Prop where
+  too_big_ok : v6.too_big mem s.host now mtu d at_ end_ = ok { s.host with pmtu6 := t }
+  table_ok : IpLayerPmtu.TableOk c.mtu.val t.val
+  /-- A report below 1280 octets, or a quote with no upper layer, changes nothing. -/
+  unchanged : ((mtu.val < 1280 ∨ invokingProtocol q0 = none) → t = s.host.pmtu6)
+  /-- Otherwise the PMTU records change as `TooBigReceived6` allows. -/
+  received : (1280 ≤ mtu.val → ∀ pr, invokingProtocol q0 = some pr → ∀ sent,
+        TooBigReceived6 (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths now.val (Whole.key6 q0) mtu.val sent
+          { q.paths with paths := IpLayerPmtu.pmtuPaths t.val })
+
 /-- `v6.too_big` for a Packet Too Big reporting `mtu` whose message lies in `d`
 from `at_` to `end_`, quoting `q0` (the octets from `at_ + 8`): the Path MTU
 entries become `t`, within their bounds; nothing changes for a report below
@@ -85,25 +97,19 @@ theorem too_big_spec
     (q0 : Bytes) (hq0 : at_.val + 8 ≤ end_.val → wire (d.val.slice (at_.val + 8) end_.val) = q0)
     (hq0len : q0.length = end_.val - at_.val - 8) :
     ∃ t : Std.Array Pmtu6 61#usize,
-      v6.too_big mem s.host now mtu d at_ end_ = ok { s.host with pmtu6 := t } ∧
-      IpLayerPmtu.TableOk c.mtu.val t.val ∧
-      ((mtu.val < 1280 ∨ invokingProtocol q0 = none) → t = s.host.pmtu6) ∧
-      (1280 ≤ mtu.val → ∀ pr, invokingProtocol q0 = some pr → ∀ sent,
-        TooBigReceived6 (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths now.val (Whole.key6 q0) mtu.val sent
-          { q.paths with paths := IpLayerPmtu.pmtuPaths t.val }) := by
+      TooBigPost mem c e4 e6 g4 g6 s q now mtu d at_ end_ q0 t := by
   obtain ⟨hlo, hhi⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
   -- No change: the entries stay.
   have hkeep : v6.too_big mem s.host now mtu d at_ end_ = ok s.host →
       (mtu.val < 1280 ∨ invokingProtocol q0 = none) →
       ∃ t : Std.Array Pmtu6 61#usize,
-        v6.too_big mem s.host now mtu d at_ end_ = ok { s.host with pmtu6 := t } ∧
-        IpLayerPmtu.TableOk c.mtu.val t.val ∧
-        ((mtu.val < 1280 ∨ invokingProtocol q0 = none) → t = s.host.pmtu6) ∧
-        (1280 ≤ mtu.val → ∀ pr, invokingProtocol q0 = some pr → ∀ sent,
-          TooBigReceived6 (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths now.val (Whole.key6 q0) mtu.val sent
-            { q.paths with paths := IpLayerPmtu.pmtuPaths t.val }) := by
+        TooBigPost mem c e4 e6 g4 g6 s q now mtu d at_ end_ q0 t := by
     intro htb hwhy
-    refine ⟨s.host.pmtu6, htb, hinv.pmtu.2, fun _ => rfl, fun h1280 pr hpr => ?_⟩
+    refine ⟨s.host.pmtu6,
+      { too_big_ok := htb
+        table_ok := hinv.pmtu.2
+        unchanged := fun _ => rfl
+        received := fun h1280 pr hpr => ?_ }⟩
     rcases hwhy with hlt | hnone
     · omega
     · rw [hnone] at hpr; cases hpr
@@ -192,8 +198,10 @@ theorem too_big_spec
             rw [v6_if_f hshort]; exact v6_step_bind hat8 (v6_step_bind hqsl_ok (v6_step_bind hfix_ok (v6_step_bind hou_ok rfl)))))) (Or.inr hnone)
     | some pr_up =>
       have hcfg := hinv.cfgEq
-      obtain ⟨t, a, htb, htv, hav⟩ := IpLayerPmtu.too_big6_spec mem s.host now orig.destination mtu
+      obtain ⟨t, a, htooBigPost⟩ := IpLayerPmtu.too_big6_spec mem s.host now orig.destination mtu
         (by rw [hcfg]; omega)
+      have htb := htooBigPost.run; have htv := htooBigPost.table_eq
+      have hav := htooBigPost.estimate
       have ht : s.host.pmtu6.val.length = 61 := by simp
       have hslot : IpLayerPmtu.slotOf (Whole.key6 q0).destination = orig.destination.val % 61 := by
         show IpLayerPmtu.slotOf (destination6 q0) = _
@@ -207,12 +215,15 @@ theorem too_big_spec
       have hrec := fun sent => IpLayerPmtu.too_big6_received_effective cfg rfl rfl
         floor bounded positive ht hinv.pmtu.1 hinv.pmtu.2 (k := Whole.key6 q0) rfl now mtu
         hge_v a (by simp only [hslot, hav, cfg, native, IpLayerPmtu.hostMtu6]) sent
-      refine ⟨t, (by
-        unfold v6.too_big
-        exact v6_step_bind (show lift (UScalar.cast .Usize mtu) = ok _ from rfl) (by
-          rw [v6_if_f hlt1280]; exact v6_step_bind hdiff_ok (by
-            rw [v6_if_f hshort]; exact v6_step_bind hat8 (v6_step_bind hqsl_ok (v6_step_bind hfix_ok (v6_step_bind hou_ok htb)))))),
-        by rw [htv, ← hslot]; exact (hrec true).2, ?_, fun _ _ _ sent => by rw [htv, ← hslot]; exact (hrec sent).1⟩
+      refine ⟨t,
+        { too_big_ok := (by
+            unfold v6.too_big
+            exact v6_step_bind (show lift (UScalar.cast .Usize mtu) = ok _ from rfl) (by
+              rw [v6_if_f hlt1280]; exact v6_step_bind hdiff_ok (by
+                rw [v6_if_f hshort]; exact v6_step_bind hat8 (v6_step_bind hqsl_ok (v6_step_bind hfix_ok (v6_step_bind hou_ok htb))))))
+          table_ok := by rw [htv, ← hslot]; exact (hrec true).2
+          unchanged := ?_
+          received := fun _ _ _ sent => by rw [htv, ← hslot]; exact (hrec sent).1 }⟩
       rintro (hlt | hnone)
       · omega
       · exfalso
