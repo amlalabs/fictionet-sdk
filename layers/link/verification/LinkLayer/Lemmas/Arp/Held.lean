@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
@@ -395,10 +396,15 @@ theorem request_header_after_scan_spec
         simp only [Std.bind_ok]
         rw [ite_eq_left_of_eq_true _ _ (eq_true hcond)]
       · exact
-          { inv with
-            arp_due_bound := fun hpos n hn hku hwy => by
-              have hb := hdue1_bound hpos n hn hku hwy
-              unfold activeAt at hb; have := u64_max_nat; omega }
+          (LinkStateFrame.inv_frame inv [.arpDue] []
+            (by frame_same)
+            (by frame_same)
+            (by
+              state_frame_rest
+              case arpDueBound =>
+                exact fun hpos n hn hku hwy => by
+                    have hb := hdue1_bound hpos n hn hku hwy
+                    unfold activeAt at hb; have := u64_max_nat; omega))
       · intro hhalf
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
         have hge : s.now.val ≥ m1.val := by scalar_tac
@@ -414,7 +420,9 @@ theorem request_header_after_scan_spec
           hfp, Std.bind_ok]
         simp only [Std.bind_ok]
         rw [ite_eq_right_of_eq_false _ _ (eq_false hcond)]
-      · exact { inv with arp_due_bound := hdue1_bound }
+      · exact LinkStateFrame.inv_frame inv [.arpDue] [] (by frame_same) (by frame_same) (by
+          state_frame_rest
+          case arpDueBound => exact hdue1_bound)
       · rcases hdue1_max hm with ⟨h0, -⟩ | ⟨-, hall⟩
         · exact Or.inl h0
         · exact Or.inr hall

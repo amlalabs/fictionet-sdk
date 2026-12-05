@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
@@ -692,13 +693,21 @@ theorem address4_spec_with_frame {c : _root_.Link.Calls.Config} {s : ArrayLink} 
           exact hrun
         · simp [_root_.Link.Calls.Step, readAddress4Request, bytes4_length, hnot_in, hcap_f, q', _root_.Link.Eth.etherTypeIPv4]
         · exact
-            { inv with
-              addrs4_len := by change len1.val ≤ 4; scalar_tac
-              addrs4_nodup := by rw [htake_eq, List.nodup_append]; exact ⟨inv.addrs4_nodup, List.nodup_singleton _, fun x hx y hy => by simp at hy; subst hy; exact fun e => hmem (e ▸ hx)⟩
-              addrs4_eq := by rw [htake_eq, List.map_append, List.map_singleton, ← inv.addrs4_eq]
-              arp_due_bound := fun _ n member kept want =>
-                ((hdue1_pos (by change len1.val > 0; scalar_tac)).1 n member kept want).trans
-                  (active_arpRetryAt_le s1 n) }
+            (LinkStateFrame.inv_frame inv [.addresses, .addressesLen, .arpDue] [.addrs4]
+              (by frame_same)
+              (by frame_same)
+              (by
+                state_frame_rest
+                case addrs4Len =>
+                  change len1.val ≤ 4; scalar_tac
+                case addrs4Nodup =>
+                  rw [htake_eq, List.nodup_append]; exact ⟨inv.addrs4_nodup, List.nodup_singleton _, fun x hx y hy => by simp at hy; subst hy; exact fun e => hmem (e ▸ hx)⟩
+                case addrs4Eq =>
+                  rw [htake_eq, List.map_append, List.map_singleton, ← inv.addrs4_eq]
+                case arpDueBound =>
+                  exact fun _ n member kept want =>
+                      ((hdue1_pos (by change len1.val > 0; scalar_tac)).1 n member kept want).trans
+                        (active_arpRetryAt_le s1 n)))
       · have hnot_lt : ¬ (s.addresses_len < 4#usize) := by intro h; exact hlt4 (by scalar_tac)
         have hback_id : arrayMutBack s.addresses s.addresses.to_slice = s.addresses := by
           rw [Std.Array.eq_iff]
@@ -810,18 +819,25 @@ theorem address4_spec_with_frame {c : _root_.Link.Calls.Config} {s : ArrayLink} 
         exact hrun
       · simp [_root_.Link.Calls.Step, readAddress4Request, q', _root_.Link.Eth.etherTypeIPv4]
       · exact
-          { inv with
-            addrs4_len := by have := inv.addrs4_len; change len1.val ≤ 4; scalar_tac
-            addrs4_nodup := by rw [htake_eq]; exact inv.addrs4_nodup.filter _
-            addrs4_eq := by
-              rw [htake_eq]; dsimp only [q']; rw [inv.addrs4_eq, List.filter_map]
-              congr 1; apply List.filter_congr
-              intro a _
-              by_cases h : a = addr
-              · simp [h]
-              · have hne : bytes4 a ≠ bytes4 addr := fun e => h (bytes4_inj e)
-                simp [bne, h, hne]
-            arp_due_bound := fun hpos n member kept want =>
-              ((hdue1_pos hpos).1 n member kept want).trans (active_arpRetryAt_le s1 n) }
+          (LinkStateFrame.inv_frame inv [.addresses, .addressesLen, .arpDue] [.addrs4]
+            (by frame_same)
+            (by frame_same)
+            (by
+              state_frame_rest
+              case addrs4Len =>
+                have := inv.addrs4_len; change len1.val ≤ 4; scalar_tac
+              case addrs4Nodup =>
+                rw [htake_eq]; exact inv.addrs4_nodup.filter _
+              case addrs4Eq =>
+                rw [htake_eq]; dsimp only [q']; rw [inv.addrs4_eq, List.filter_map]
+                congr 1; apply List.filter_congr
+                intro a _
+                by_cases h : a = addr
+                · simp [h]
+                · have hne : bytes4 a ≠ bytes4 addr := fun e => h (bytes4_inj e)
+                  simp [bne, h, hne]
+              case arpDueBound =>
+                exact fun hpos n member kept want =>
+                    ((hdue1_pos hpos).1 n member kept want).trans (active_arpRetryAt_le s1 n)))
 
 end LinkLayerArp

@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -637,14 +638,15 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     have hstep3 : _root_.Link.Calls.Step c q2 (.up (readOwedUp item)) q3 :=
       ⟨[], _, hq2_up, rfl⟩
     have inv3 : StateInv c s3 q3 :=
-      { inv2 with
-        owed_up_start_lt := by simp [s3, hnxt_v, hcap_32]; exact Nat.mod_lt _ (by decide)
-        owed_up_len_le := by have := inv2.owed_up_len_le; simp [s3]; scalar_tac
-        owed_up_eq := rfl
-        owed_nd_rel := by
-          obtain ⟨dr, lv, hp, hd, hl⟩ := inv2.owed_nd_rel
-          exact ⟨dr, lv, hp, hd, hl.imp fun _ _ h =>
-            by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned, q3] using h⟩ }
+      (LinkStateFrame.inv_frame inv2 [.owedUpStart, .owedUpLen] [.ndOwedUp]
+        (by frame_same)
+        (by frame_same)
+        (by
+          state_frame_rest
+          case owedUpStartLt =>
+            simp [s3, hnxt_v, hcap_32]; exact Nat.mod_lt _ (by decide)
+          case owedUpLenLe =>
+            have := inv2.owed_up_len_le; simp [s3]; scalar_tac))
     have hsol3 : SolicitAtInv s3 := hsol2
     have hclean3 : CleanAt c s2 q2 now1.val → CleanAt c s3 q3 now1.val := by
       intro hcl

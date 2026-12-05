@@ -619,12 +619,6 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
     obtain ⟨hnm3, hnod3, -, -⟩ := silentAt_runs_preserves_not_overdue hrun_post' hsil_post hnm2 hnod2 hnd2 hm2
     exact cleanAt_of_not_overdue inv' (le_of_eq hs1_now) hnm3 hnod3
 
-theorem stateInv_with_due {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} {d : U64}
-    (inv : StateInv c s q) (hdb : dueBound { s with due := d }) :
-    StateInv c { s with due := d } q :=
-  { inv with due_bound := hdb }
-
 private theorem timers_due_max_of_next_due_max {c : _root_.Link.Calls.Config}
     {s s' : ArrayLink} {q' : _root_.Link.Calls.State} {now : U64}
     (inv' : StateInv c s' q')

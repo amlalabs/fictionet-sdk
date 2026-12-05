@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
@@ -489,135 +490,99 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     (inv : StateInv c s q) (now' : U64) (hle : s.now.val ≤ now'.val) :
     StateInv c { s with now := now' } (q.at now'.val) := by
   refine
-    { medium := inv.medium
-      station_hrd := inv.station_hrd
-      station_hw := inv.station_hw
-      station_mac := inv.station_mac
-      station_active := inv.station_active
-      station_promisc := inv.station_promisc
-      station_timeout := inv.station_timeout
-      station_broadcasts := inv.station_broadcasts
-      keep_ms_eq := inv.keep_ms_eq
-      transmits_eq := inv.transmits_eq
-      dad_one := inv.dad_one
-      loopback_c := inv.loopback_c
-      loopback_s := inv.loopback_s
-      timerSlack_eq := inv.timerSlack_eq
-      bareIp_false := inv.bareIp_false
-      maxAddrs4_eq := inv.maxAddrs4_eq
-      maxAddrs6_eq := inv.maxAddrs6_eq
-      maxOwedUp_eq := inv.maxOwedUp_eq
-      maxResolutionOwedUp_eq := inv.maxResolutionOwedUp_eq
-      supportsLifetimes_eq := inv.supportsLifetimes_eq
-      clock_eq := rfl
-      addrs4_len := inv.addrs4_len
-      addrs4_nodup := inv.addrs4_nodup
-      addrs4_eq := inv.addrs4_eq
-      nb_nodup := inv.nb_nodup
-      nb_resolved_in_table := fun n hn hr hlt =>
-        inv.nb_resolved_in_table n hn hr (Nat.lt_of_le_of_lt hle hlt)
-      table_in_nb := fun ea hea hlt =>
-        inv.table_in_nb ea hea (Nat.lt_of_le_of_lt hle hlt)
-      table_pro := fun ea hea =>
-        let ⟨h1, h2, h3, h4⟩ := inv.table_pro ea hea
-        ⟨h1, h2, h3, Nat.le_trans h4 hle⟩
-      table_nodup := inv.table_nodup
-      asked_bound := fun p hp => by
-        rcases inv.asked_bound p hp with h | h
-        · exact Or.inl h
-        · exact Or.inr (Nat.le_trans h hle)
-      nb_arp_unresolved_wanted := inv.nb_arp_unresolved_wanted
-      nb_arp_attempts := inv.nb_arp_attempts
-      nb_arp_waiting := fun row member unresolved => by
-        obtain ⟨cooldown, table⟩ := inv.nb_arp_waiting row member unresolved
-        exact ⟨fun expiry prior => (cooldown expiry prior).trans hle,
-          fun counted entry found same => (table counted entry found same).trans hle⟩
-      nb_arp_cooldown := fun address expiry active => inv.nb_arp_cooldown address expiry (Nat.lt_of_le_of_lt hle active)
-      asked_spacing := inv.asked_spacing
-      nb_asked_le := fun n hn a ha => Nat.le_trans (inv.nb_asked_le n hn a ha) hle
-      unheld_le := ⟨fun u hu => Nat.le_trans (inv.unheld_le.1 u hu) hle, inv.unheld_le.2⟩
-      arp_due_bound := inv.arp_due_bound
-      nb_want_unicast := inv.nb_want_unicast
-      owed_start_lt := inv.owed_start_lt
-      owed_len_le := inv.owed_len_le
-      owed_arp_rel := inv.owed_arp_rel
-      owed_nd_rel := by
-        obtain ⟨dropped, live, heq, hdrop, hlive⟩ := inv.owed_nd_rel
-        refine ⟨dropped, live, heq, fun x hx => ?_, hlive.imp fun {out sol} h => ?_⟩
-        · rcases hdrop x hx with hmd | ⟨h1, h2, h3⟩
-          · exact Or.inl hmd
-          · exact Or.inr ⟨h1, h2, Nat.lt_of_lt_of_le h3 hle⟩
-        · refine { h with received_le := Nat.le_trans h.received_le ?_ }
-          change q.arp.clock ≤ now'.val
-          rw [inv.clock_eq]; exact hle
-      owed_up_start_lt := inv.owed_up_start_lt
-      owed_up_len_le := inv.owed_up_len_le
-      owed_up_eq := inv.owed_up_eq
-      ipv6_enabled := inv.ipv6_enabled
-      own_len_le := inv.own_len_le
-      own_nonzero := inv.own_nonzero
-      own_nodup := inv.own_nodup
-      own_eq := inv.own_eq
-      dups_mem := inv.dups_mem
-      dups_false := inv.dups_false
-      own_dad_inv := fun i hi o ho ht => by
-        obtain ⟨h1, h1r, h2, h3, h4⟩ := inv.own_dad_inv i hi o ho ht
-        exact ⟨h1, h1r, Nat.le_trans h2 hle, h3, fun h =>
-          let ⟨a, b, c⟩ := h4 h; ⟨a, Nat.le_trans b hle, c⟩⟩
-      own_refused_inv := fun i hi o ho ht => by
-        obtain ⟨h1, h2⟩ := inv.own_refused_inv i hi o ho ht
-        exact ⟨h1, fun t ht => let ⟨a, b, c⟩ := h2 t ht; ⟨a, b, Nat.le_trans c hle⟩⟩
-      active_count_lt := inv.active_count_lt
-      cache_nodup := inv.cache_nodup
-      cache_nonmcast := inv.cache_nonmcast
-      cache_eq := inv.cache_eq
-      cache_fields := fun n hn hnz => by
-        obtain ⟨h1, h2, h3, h4, h5, h5a, h5b, h5c, h6, h7⟩ := inv.cache_fields n hn hnz
-        exact ⟨h1, Nat.le_trans h2 hle, h3, h4, h5, h5a, h5b, h5c, h6, fun t ht => Nat.le_trans (h7 t ht) hle⟩
-      cache_failed := inv.cache_failed
-      nd_cooldown := inv.nd_cooldown.later hle
-      owedNs_perm := inv.owedNs_perm
-      nsTimes_bound := inv.nsTimes_bound
-      ns_unheld_le := fun u hu => Nat.le_trans (inv.ns_unheld_le u hu) hle
-      cache_spaced_le_since := inv.cache_spaced_le_since
-      retransChangedAt_le := Nat.le_trans inv.retransChangedAt_le hle
-      routers_nodup := inv.routers_nodup
-      routers_eq := inv.routers_eq
-      routers_fields := fun r hr hnz =>
-        let ⟨h1, h2⟩ := inv.routers_fields r hr hnz
-        ⟨Nat.le_trans h1 hle, h2⟩
-      dests_nodup := inv.dests_nodup
-      dests_nonmcast := inv.dests_nonmcast
-      dest_next_lt := inv.dest_next_lt
-      dests_eq := inv.dests_eq
-      vars_eq := inv.vars_eq
-      mtu_bounds := inv.mtu_bounds
-      retrans_bounds := inv.retrans_bounds
-      reachable_bounds := inv.reachable_bounds
-      enabled_eq := inv.enabled_eq
-      enabled_inv := ⟨inv.enabled_inv.1, fun he =>
-        let ⟨h1, h2, h3⟩ := inv.enabled_inv.2 he
-        ⟨Nat.le_trans h1 hle, h2, h3⟩⟩
-      rs_len := ⟨inv.rs_len.1, inv.rs_len.2.1, fun a ha => Nat.le_trans (inv.rs_len.2.2 a ha) hle⟩
-      rs_last := ⟨inv.rs_last.1, fun h =>
-        let ⟨l, h1, h2, h3⟩ := inv.rs_last.2 h
-        ⟨l, h1, Nat.le_trans h2 hle, h3⟩⟩
-      rs_solicit_at := inv.rs_solicit_at
-      due_bound := inv.due_bound }
+    (LinkStateFrame.inv_frame inv [.now] [.arpClock]
+      (by frame_same)
+      (by frame_same)
+      (by
+        state_frame_rest
+        case clockEq =>
+          exact rfl
+        case nbResolvedInTable =>
+          exact fun n hn hr hlt =>
+              inv.nb_resolved_in_table n hn hr (Nat.lt_of_le_of_lt hle hlt)
+        case tableInNb =>
+          exact fun ea hea hlt =>
+              inv.table_in_nb ea hea (Nat.lt_of_le_of_lt hle hlt)
+        case tablePro =>
+          exact fun ea hea =>
+              let ⟨h1, h2, h3, h4⟩ := inv.table_pro ea hea
+              ⟨h1, h2, h3, Nat.le_trans h4 hle⟩
+        case askedBound =>
+          exact fun p hp => by
+              rcases inv.asked_bound p hp with h | h
+              · exact Or.inl h
+              · exact Or.inr (Nat.le_trans h hle)
+        case nbAskedLe =>
+          exact fun n hn a ha => Nat.le_trans (inv.nb_asked_le n hn a ha) hle
+        case unheldLe =>
+          exact ⟨fun u hu => Nat.le_trans (inv.unheld_le.1 u hu) hle, inv.unheld_le.2⟩
+        case nbArpWaiting =>
+          exact fun row member unresolved => by
+              obtain ⟨cooldown, table⟩ := inv.nb_arp_waiting row member unresolved
+              exact ⟨fun expiry prior => (cooldown expiry prior).trans hle,
+                fun counted entry found same => (table counted entry found same).trans hle⟩
+        case nbArpCooldown =>
+          exact fun address expiry active => inv.nb_arp_cooldown address expiry (Nat.lt_of_le_of_lt hle active)
+        case owedNdRel =>
+          obtain ⟨dropped, live, heq, hdrop, hlive⟩ := inv.owed_nd_rel
+          refine ⟨dropped, live, heq, fun x hx => ?_, hlive.imp fun {out sol} h => ?_⟩
+          · rcases hdrop x hx with hmd | ⟨h1, h2, h3⟩
+            · exact Or.inl hmd
+            · exact Or.inr ⟨h1, h2, Nat.lt_of_lt_of_le h3 hle⟩
+          · refine { h with received_le := Nat.le_trans h.received_le ?_ }
+            change q.arp.clock ≤ now'.val
+            rw [inv.clock_eq]; exact hle
+        case ownDadInv =>
+          exact fun i hi o ho ht => by
+              obtain ⟨h1, h1r, h2, h3, h4⟩ := inv.own_dad_inv i hi o ho ht
+              exact ⟨h1, h1r, Nat.le_trans h2 hle, h3, fun h =>
+                let ⟨a, b, c⟩ := h4 h; ⟨a, Nat.le_trans b hle, c⟩⟩
+        case ownRefusedInv =>
+          exact fun i hi o ho ht => by
+              obtain ⟨h1, h2⟩ := inv.own_refused_inv i hi o ho ht
+              exact ⟨h1, fun t ht => let ⟨a, b, c⟩ := h2 t ht; ⟨a, b, Nat.le_trans c hle⟩⟩
+        case cacheFields =>
+          exact fun n hn hnz => by
+              obtain ⟨h1, h2, h3, h4, h5, h5a, h5b, h5c, h6, h7⟩ := inv.cache_fields n hn hnz
+              exact ⟨h1, Nat.le_trans h2 hle, h3, h4, h5, h5a, h5b, h5c, h6, fun t ht => Nat.le_trans (h7 t ht) hle⟩
+        case ndCooldown =>
+          exact inv.nd_cooldown.later hle
+        case nsUnheldLe =>
+          exact fun u hu => Nat.le_trans (inv.ns_unheld_le u hu) hle
+        case retransChangedAtLe =>
+          exact Nat.le_trans inv.retransChangedAt_le hle
+        case routersFields =>
+          exact fun r hr hnz =>
+              let ⟨h1, h2⟩ := inv.routers_fields r hr hnz
+              ⟨Nat.le_trans h1 hle, h2⟩
+        case enabledInv =>
+          exact ⟨inv.enabled_inv.1, fun he =>
+              let ⟨h1, h2, h3⟩ := inv.enabled_inv.2 he
+              ⟨Nat.le_trans h1 hle, h2, h3⟩⟩
+        case rsLen =>
+          exact ⟨inv.rs_len.1, inv.rs_len.2.1, fun a ha => Nat.le_trans (inv.rs_len.2.2 a ha) hle⟩
+        case rsLast =>
+          exact ⟨inv.rs_last.1, fun h =>
+              let ⟨l, h1, h2, h3⟩ := inv.rs_last.2 h
+              ⟨l, h1, Nat.le_trans h2 hle, h3⟩⟩))
 
 /-- Updating `q.nd.missedDeadline` monotonically preserves `StateInv`. -/
 theorem StateInv.with_missedDeadline {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (m : Bool)
     (hmono : q.nd.missedDeadline = true → m = true) :
     StateInv c s { q with nd := { q.nd with missedDeadline := m } } :=
-  { inv with
-    owed_nd_rel := by
-      obtain ⟨dropped, live, heq, hdrop, hlive⟩ := inv.owed_nd_rel
-      refine ⟨dropped, live, heq, fun x hx => ?_,
-        hlive.imp fun _ _ h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned] using h⟩
-      rcases hdrop x hx with hmd | hrest
-      · exact Or.inl (hmono hmd)
-      · exact Or.inr hrest }
+  (LinkStateFrame.inv_frame inv [] [.ndMissedDeadline]
+    (by frame_same)
+    (by frame_same)
+    (by
+      state_frame_rest
+      case owedNdRel =>
+        obtain ⟨dropped, live, heq, hdrop, hlive⟩ := inv.owed_nd_rel
+        refine ⟨dropped, live, heq, fun x hx => ?_,
+          hlive.imp fun _ _ h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned] using h⟩
+        rcases hdrop x hx with hmd | hrest
+        · exact Or.inl (hmono hmd)
+        · exact Or.inr hrest))
 
 /-- Erasing one expired ARP table entry preserves `StateInv`. -/
 theorem StateInv.flush_one {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -649,23 +614,31 @@ theorem StateInv.flush_one {c : _root_.Link.Calls.Config} {s : ArrayLink}
     exact List.mem_erase_of_ne (hne_ea ea hlt)
   refine (StateInv.with_missedDeadline (q := { q with arp := { q.arp with table := q.arp.table.erase (e, a) } }) ?_ m (fun h => hm.mpr (Or.inl h)))
   exact
-    { inv with
-      nb_resolved_in_table := fun n hn hr hlt => by
-        obtain ⟨a', hmem', ha'⟩ := inv.nb_resolved_in_table n hn hr hlt
-        refine ⟨a', (hmem_erase _ ?_).mpr hmem', ha'⟩
-        have hkeq : c.station.timeout = s.keep_ms.val := inv.station_timeout
-        have hclk : q.arp.clock = s.now.val := inv.clock_eq
-        omega
-      table_in_nb := fun ea hea hlt =>
-        inv.table_in_nb ea (List.mem_of_mem_erase hea) hlt
-      nb_arp_waiting := fun row member unresolved => by
-        obtain ⟨cooldown, table⟩ := inv.nb_arp_waiting row member unresolved
-        exact ⟨cooldown, fun counted entry found same =>
-          table counted entry (List.mem_of_mem_erase found) same⟩
-      table_pro := fun ea hea => inv.table_pro ea (List.mem_of_mem_erase hea)
-      table_nodup := by
-        have hsub : (q.arp.table.erase (e, a)).Sublist q.arp.table := List.erase_sublist
-        exact (hsub.map (·.1.spa)).nodup inv.table_nodup }
+    (LinkStateFrame.inv_frame inv [] [.arpTable]
+      (by frame_same)
+      (by frame_same)
+      (by
+        state_frame_rest
+        case nbResolvedInTable =>
+          exact fun n hn hr hlt => by
+              obtain ⟨a', hmem', ha'⟩ := inv.nb_resolved_in_table n hn hr hlt
+              refine ⟨a', (hmem_erase _ ?_).mpr hmem', ha'⟩
+              have hkeq : c.station.timeout = s.keep_ms.val := inv.station_timeout
+              have hclk : q.arp.clock = s.now.val := inv.clock_eq
+              omega
+        case tableInNb =>
+          exact fun ea hea hlt =>
+              inv.table_in_nb ea (List.mem_of_mem_erase hea) hlt
+        case tablePro =>
+          exact fun ea hea => inv.table_pro ea (List.mem_of_mem_erase hea)
+        case tableNodup =>
+          have hsub : (q.arp.table.erase (e, a)).Sublist q.arp.table := List.erase_sublist
+          exact (hsub.map (·.1.spa)).nodup inv.table_nodup
+        case nbArpWaiting =>
+          exact fun row member unresolved => by
+              obtain ⟨cooldown, table⟩ := inv.nb_arp_waiting row member unresolved
+              exact ⟨cooldown, fun counted entry found same =>
+                table counted entry (List.mem_of_mem_erase found) same⟩))
 
 /-- Concatenating two runs. -/
 theorem runs_append {S E : Type} {init : S → Prop} {step : S → E → S → Prop}
@@ -844,22 +817,30 @@ theorem StateInv.forget_unkept {c : _root_.Link.Calls.Config} {s : ArrayLink}
     refine List.mem_erase_of_ne (fun h => hne ?_)
     rw [h]; exact hspa
   have hinv' : StateInv c s q' :=
-    { inv with
-      nb_resolved_in_table := fun n hn hr hlt => by
-        obtain ⟨a', hmem', ha'⟩ := inv.nb_resolved_in_table n hn hr hlt
-        refine ⟨a', (hmem_erase _ ?_).mpr hmem', ha'⟩
-        intro h
-        exact hnot n hn hr hlt (bytes4_inj h)
-      table_in_nb := fun ea hea hlt =>
-        inv.table_in_nb ea (List.mem_of_mem_erase hea) hlt
-      nb_arp_waiting := fun row member unresolved => by
-        obtain ⟨cooldown, table⟩ := inv.nb_arp_waiting row member unresolved
-        exact ⟨cooldown, fun counted entry found same =>
-          table counted entry (List.mem_of_mem_erase found) same⟩
-      table_pro := fun ea hea => inv.table_pro ea (List.mem_of_mem_erase hea)
-      table_nodup := by
-        have hsub : (q.arp.table.erase (e, a)).Sublist q.arp.table := List.erase_sublist
-        exact (hsub.map (·.1.spa)).nodup inv.table_nodup }
+    (LinkStateFrame.inv_frame inv [] [.arpTable]
+      (by frame_same)
+      (by frame_same)
+      (by
+        state_frame_rest
+        case nbResolvedInTable =>
+          exact fun n hn hr hlt => by
+              obtain ⟨a', hmem', ha'⟩ := inv.nb_resolved_in_table n hn hr hlt
+              refine ⟨a', (hmem_erase _ ?_).mpr hmem', ha'⟩
+              intro h
+              exact hnot n hn hr hlt (bytes4_inj h)
+        case tableInNb =>
+          exact fun ea hea hlt =>
+              inv.table_in_nb ea (List.mem_of_mem_erase hea) hlt
+        case tablePro =>
+          exact fun ea hea => inv.table_pro ea (List.mem_of_mem_erase hea)
+        case tableNodup =>
+          have hsub : (q.arp.table.erase (e, a)).Sublist q.arp.table := List.erase_sublist
+          exact (hsub.map (·.1.spa)).nodup inv.table_nodup
+        case nbArpWaiting =>
+          exact fun row member unresolved => by
+              obtain ⟨cooldown, table⟩ := inv.nb_arp_waiting row member unresolved
+              exact ⟨cooldown, fun counted entry found same =>
+                table counted entry (List.mem_of_mem_erase found) same⟩))
   refine ⟨[.station (.forget e a)], q', { runs := .snoc (log := []) (.nil rfl) hstep,
                                           quiet := ?_,
                                           clock_eq := rfl,

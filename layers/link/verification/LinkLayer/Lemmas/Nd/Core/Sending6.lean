@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -797,11 +798,19 @@ theorem request_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLink
             have heq1 := hs1_eq
             have hlen_le : s1.owed_len.val ≤ 8 := Nat.le_trans hs1_olen inv.owed_len_le
             have hsame : StateInv c { s with owed := s1.owed, owed_start := s1.owed_start, owed_len := s1.owed_len } q_noop :=
-              { hbase with
-                owed_start_lt := hs1_ost
-                owed_len_le := hlen_le
-                owed_arp_rel := by rw [hring_eq]; exact hbase.owed_arp_rel
-                owed_nd_rel := by rw [hring_eq]; exact hbase.owed_nd_rel }
+              (LinkStateFrame.inv_frame hbase [.owed, .owedStart, .owedLen] []
+                (by frame_same)
+                (by frame_same)
+                (by
+                  state_frame_rest
+                  case owedStartLt =>
+                    exact hs1_ost
+                  case owedLenLe =>
+                    exact hlen_le
+                  case owedArpRel =>
+                    rw [hring_eq]; exact hbase.owed_arp_rel
+                  case owedNdRel =>
+                    rw [hring_eq]; exact hbase.owed_nd_rel))
             rwa [← heq1] at hsame
           refine ⟨s1, q.nd.own, [], q_noop,
             { run := hreq_eq.trans hinst, step := ?_,

@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.Builders
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
@@ -283,7 +284,7 @@ theorem prepare_none_wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.
         rw [hd4, Std.bind_ok] at hprep
         let s4 : ArrayLink := { s3 with due := d4 }
         have inv4 : StateInv c s4 q3 :=
-          { inv3 with due_bound := hd4_bound }
+          inv3.with_due hd4_bound
         exact hfinish s4 inv4 hhat3 hprep
     · rw [ite_eq_right hdue3] at hprep
       exact hfinish s3 inv3 hhat3 hprep

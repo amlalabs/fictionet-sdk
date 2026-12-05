@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -400,192 +401,92 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     have hnd_f : LinkLayerNdCore.DestUpdateFields s1.nd nd' := by
       rw [hnd'_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     refine
-      { medium := inv1.medium
-        bareIp_false := inv1.bareIp_false
-        maxAddrs4_eq := inv1.maxAddrs4_eq
-        maxAddrs6_eq := inv1.maxAddrs6_eq
-        maxOwedUp_eq := inv1.maxOwedUp_eq
-        maxResolutionOwedUp_eq := inv1.maxResolutionOwedUp_eq
-        supportsLifetimes_eq := inv1.supportsLifetimes_eq
-        station_hrd := inv1.station_hrd
-        station_hw := inv1.station_hw
-        station_mac := inv1.station_mac
-        station_active := inv1.station_active
-        station_promisc := inv1.station_promisc
-        station_timeout := inv1.station_timeout
-        keep_ms_eq := inv1.keep_ms_eq
-        transmits_eq := by simp only [s']; rw [hnd_f.dad_transmits]; exact inv1.transmits_eq
-        dad_one := by simp only [s']; rw [hnd_f.dad_transmits]; exact inv1.dad_one
-        loopback_c := inv1.loopback_c
-        loopback_s := by simp only [s']; rw [hnd_f.loopback]; exact inv1.loopback_s
-        timerSlack_eq := inv1.timerSlack_eq
-        clock_eq := inv1.clock_eq
-        addrs4_len := inv1.addrs4_len
-        addrs4_nodup := inv1.addrs4_nodup
-        addrs4_eq := inv1.addrs4_eq
-        nb_nodup := inv1.nb_nodup
-        nb_resolved_in_table := inv1.nb_resolved_in_table
-        table_in_nb := inv1.table_in_nb
-        table_pro := inv1.table_pro
-        table_nodup := inv1.table_nodup
-        asked_bound := inv1.asked_bound
-        asked_spacing := inv1.asked_spacing
-        nb_asked_le := inv1.nb_asked_le
-        unheld_le := inv1.unheld_le
-        arp_due_bound := inv1.arp_due_bound
-        nb_want_unicast := inv1.nb_want_unicast
-        station_broadcasts := inv1.station_broadcasts
-        nb_arp_unresolved_wanted := inv1.nb_arp_unresolved_wanted
-        nb_arp_attempts := inv1.nb_arp_attempts
-        nb_arp_waiting := inv1.nb_arp_waiting
-        nb_arp_cooldown := inv1.nb_arp_cooldown
-        owed_start_lt := inv1.owed_start_lt
-        owed_len_le := inv1.owed_len_le
-        owed_arp_rel := inv1.owed_arp_rel
-        owed_nd_rel := inv1.owed_nd_rel
-        owed_up_start_lt := inv1.owed_up_start_lt
-        owed_up_len_le := inv1.owed_up_len_le
-        owed_up_eq := inv1.owed_up_eq
-        ipv6_enabled := inv1.ipv6_enabled
-        own_len_le := by simp only [s']; rw [hnd_f.own_len]; exact inv1.own_len_le
-        own_nonzero := by simp only [s']; rw [hnd_f.own, hnd_f.own_len]; exact inv1.own_nonzero
-        own_nodup := by simp only [s']; rw [hnd_f.own, hnd_f.own_len]; exact inv1.own_nodup
-        own_eq := by simp only [s']; rw [hnd_f.own, hnd_f.own_len]; exact inv1.own_eq
-        dups_mem := by simp only [s']; rw [hnd_f.own, hnd_f.own_len]; exact inv1.dups_mem
-        dups_false := inv1.dups_false
-        own_dad_inv := by simp only [s']; rw [hnd_f.own, hnd_f.own_len, hnd_f.retrans_ms]; exact inv1.own_dad_inv
-        own_refused_inv := by simp only [s']; (try rw [hnd_f.own]); (try rw [hnd_f.own_len]); (try rw [hnd_f.retrans_ms]); exact inv1.own_refused_inv
-        active_count_lt := by simp only [s']; rw [hnd_f.cache]; exact inv1.active_count_lt
-        cache_nodup := by simp only [s']; rw [hnd_f.cache]; exact inv1.cache_nodup
-        cache_nonmcast := by simp only [s']; rw [hnd_f.cache]; exact inv1.cache_nonmcast
-        cache_failed := by simp only [s']; rw [hnd_f.cache]; exact inv1.cache_failed
-        nd_cooldown := by simp only [s']; rw [hnd_f.cache]; exact inv1.nd_cooldown
-        cache_eq := by simp only [s']; rw [hnd_f.cache]; exact inv1.cache_eq
-        cache_fields := by
-          simp only [s']; rw [hnd_f.cache]
-          intro nb hnb hnz
-          have hcf := inv1.cache_fields nb hnb hnz
-          have hdl : cacheDeadline nd' nb = cacheDeadline s1.nd nb := by
-            simp [cacheDeadline, hnd_f.reachable_ms, hnd_f.retrans_ms]
-          rw [hdl]; exact hcf
-        owedNs_perm := by simp only [s']; rw [hnd_f.cache]; exact inv1.owedNs_perm
-        nsTimes_bound := by simp only [s']; rw [hnd_f.cache, hnd_f.ns_unheld]; exact inv1.nsTimes_bound
-        ns_unheld_le := by simp only [s']; rw [hnd_f.ns_unheld]; exact inv1.ns_unheld_le
-        cache_spaced_le_since := by simp only [s']; rw [hnd_f.cache]; exact inv1.cache_spaced_le_since
-        retransChangedAt_le := inv1.retransChangedAt_le
-        routers_nodup := by simp only [s']; rw [hnd_f.routers]; exact inv1.routers_nodup
-        routers_eq := by simp only [s']; rw [hnd_f.routers]; exact inv1.routers_eq
-        routers_fields := by simp only [s']; rw [hnd_f.routers]; exact inv1.routers_fields
-        dests_nodup := by
-          intro i j hi hj hij d1 d2 hd1 hd2 h1nz h2nz
-          simp only [s'] at hd1 hd2; rw [hdests'] at hd1 hd2
-          by_cases hi2 : i = at2.val
-          · subst hi2
-            rw [List.getElem?_set_self (by omega)] at hd1; cases hd1
-            rw [List.getElem?_set_ne hij] at hd2
-            exact Ne.symm (hother j hj (Ne.symm hij) d2 hd2)
-          · by_cases hj2 : j = at2.val
+      (LinkStateFrame.inv_frame inv1 [.ndSeed, .ndGeneration, .ndDests, .ndDestNext] [.ndDest]
+        (by frame_same [hnd_f.dad_transmits, hnd_f.loopback, hnd_f.own_len, hnd_f.own, hnd_f.retrans_ms, hnd_f.cache, hnd_f.reachable_ms, hnd_f.ns_unheld, hnd_f.routers, hf, hnd_f.base_reachable_ms, hnd_f.cur_hop_limit, hnd_f.link_mtu, hnd_f.enabled, hnd_f.enabled_at, hnd_f.solicitations, hnd_f.rs_delay, hnd_f.last_rs, hnd_f.solicit_at])
+        (by frame_same)
+        (by
+          state_frame_rest
+          case destsNodup =>
+            intro i j hi hj hij d1 d2 hd1 hd2 h1nz h2nz
+            simp only [s'] at hd1 hd2; rw [hdests'] at hd1 hd2
+            by_cases hi2 : i = at2.val
+            · subst hi2
+              rw [List.getElem?_set_self (by omega)] at hd1; cases hd1
+              rw [List.getElem?_set_ne hij] at hd2
+              exact Ne.symm (hother j hj (Ne.symm hij) d2 hd2)
+            · by_cases hj2 : j = at2.val
+              · subst hj2
+                rw [List.getElem?_set_self (by omega)] at hd2; cases hd2
+                rw [List.getElem?_set_ne (Ne.symm hij)] at hd1
+                exact hother i hi hi2 d1 hd1
+              · rw [List.getElem?_set_ne (Ne.symm hi2)] at hd1
+                rw [List.getElem?_set_ne (Ne.symm hj2)] at hd2
+                exact inv1.dests_nodup i j hi hj hij d1 d2 hd1 hd2 h1nz h2nz
+          case destsNonmcast =>
+            intro d hd hnz
+            simp only [s'] at hd; rw [hdests'] at hd
+            obtain ⟨j, hj, hjeq⟩ := List.getElem_of_mem hd
+            have hj8 : j < 8 := by rw [List.length_set, hlen8] at hj; exact hj
+            by_cases hj2 : j = at2.val
             · subst hj2
-              rw [List.getElem?_set_self (by omega)] at hd2; cases hd2
-              rw [List.getElem?_set_ne (Ne.symm hij)] at hd1
-              exact hother i hi hi2 d1 hd1
-            · rw [List.getElem?_set_ne (Ne.symm hi2)] at hd1
-              rw [List.getElem?_set_ne (Ne.symm hj2)] at hd2
-              exact inv1.dests_nodup i j hi hj hij d1 d2 hd1 hd2 h1nz h2nz
-        dests_nonmcast := by
-          intro d hd hnz
-          simp only [s'] at hd; rw [hdests'] at hd
-          obtain ⟨j, hj, hjeq⟩ := List.getElem_of_mem hd
-          have hj8 : j < 8 := by rw [List.length_set, hlen8] at hj; exact hj
-          by_cases hj2 : j = at2.val
-          · subst hj2
-            rw [List.getElem_set_self] at hjeq; subst hjeq
-            exact ⟨hdst_nm, htar_nz_nm.1, htar_nz_nm.2⟩
-          · rw [List.getElem_set_ne (Ne.symm hj2)] at hjeq; subst hjeq
-            exact inv1.dests_nonmcast _ (List.getElem_mem (by omega)) hnz
-        dest_next_lt := hnext'
-        dests_eq := by
-          intro a
-          simp only [q', s', dest_new, _root_.Link.Nd.Host.DestinationCache.redirect]
-          rw [hdests']
-          by_cases ha : a = ip6Of destination
-          · subst ha
-            simp only [↓reduceIte]
-            have hf : (s1.nd.dests.val.set at2.val { destination := destination, hop := target }).find?
-                (fun d => d.destination != 0#u128 && decide (ip6Of d.destination = ip6Of destination)) =
-                some { destination := destination, hop := target } := by
-              rw [List.find?_eq_some_iff_getElem]
-              refine ⟨by simp [hdst_nz], at2.val, by rw [List.length_set, hlen8]; exact hat2,
-                by rw [List.getElem_set_self], ?_⟩
-              intro j hj
-              have hj8 : j < 8 := by omega
-              rw [List.getElem_set_ne (by omega)]
-              rw [Bool.not_eq_true']
-              by_contra h
-              simp only [Bool.not_eq_false, Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at h
-              exact hother j hj8 (by omega) _ (List.getElem?_eq_getElem (by omega)) (ip6Of_inj h.2)
-            rw [hf]; rfl
-          · simp only [ha, ↓reduceIte]
-            rw [← hq1_dest_eq, inv1.dests_eq a]
-            have hpred : ∀ (l : List nd.Dest6) (k : Nat),
-                l[at2.val]? = some d0 →
-                (l.set at2.val { destination := destination, hop := target }).find?
-                  (fun d => d.destination != 0#u128 && decide (ip6Of d.destination = a)) =
-                l.find? (fun d => d.destination != 0#u128 && decide (ip6Of d.destination = a)) := by
-              intro l _ hget
-              have hne_d0 : (d0.destination != 0#u128 && decide (ip6Of d0.destination = a)) = false := by
-                simp [hd0_eq, Ne.symm ha]
-              have hne_new : (destination != 0#u128 && decide (ip6Of destination = a)) = false := by
-                simp [Ne.symm ha]
-              have haux : ∀ (xs : List nd.Dest6) (idx : Nat), xs[idx]? = some d0 →
-                  (xs.set idx { destination := destination, hop := target }).find?
+              rw [List.getElem_set_self] at hjeq; subst hjeq
+              exact ⟨hdst_nm, htar_nz_nm.1, htar_nz_nm.2⟩
+            · rw [List.getElem_set_ne (Ne.symm hj2)] at hjeq; subst hjeq
+              exact inv1.dests_nonmcast _ (List.getElem_mem (by omega)) hnz
+          case destNextLt =>
+            exact hnext'
+          case destsEq =>
+            intro a
+            simp only [q', s', dest_new, _root_.Link.Nd.Host.DestinationCache.redirect]
+            rw [hdests']
+            by_cases ha : a = ip6Of destination
+            · subst ha
+              simp only [↓reduceIte]
+              have hf : (s1.nd.dests.val.set at2.val { destination := destination, hop := target }).find?
+                  (fun d => d.destination != 0#u128 && decide (ip6Of d.destination = ip6Of destination)) =
+                  some { destination := destination, hop := target } := by
+                rw [List.find?_eq_some_iff_getElem]
+                refine ⟨by simp [hdst_nz], at2.val, by rw [List.length_set, hlen8]; exact hat2,
+                  by rw [List.getElem_set_self], ?_⟩
+                intro j hj
+                have hj8 : j < 8 := by omega
+                rw [List.getElem_set_ne (by omega)]
+                rw [Bool.not_eq_true']
+                by_contra h
+                simp only [Bool.not_eq_false, Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at h
+                exact hother j hj8 (by omega) _ (List.getElem?_eq_getElem (by omega)) (ip6Of_inj h.2)
+              rw [hf]; rfl
+            · simp only [ha, ↓reduceIte]
+              rw [← hq1_dest_eq, inv1.dests_eq a]
+              have hpred : ∀ (l : List nd.Dest6) (k : Nat),
+                  l[at2.val]? = some d0 →
+                  (l.set at2.val { destination := destination, hop := target }).find?
                     (fun d => d.destination != 0#u128 && decide (ip6Of d.destination = a)) =
-                  xs.find? (fun d => d.destination != 0#u128 && decide (ip6Of d.destination = a)) := by
-                intro xs
-                induction xs with
-                | nil => intro idx h; simp at h
-                | cons y ys ihy =>
-                  intro idx h
-                  cases idx with
-                  | zero =>
-                    simp only [List.getElem?_cons_zero, Option.some.injEq] at h; subst h
-                    simp [List.set_cons_zero, hne_d0, hne_new]
-                  | succ k =>
-                    simp only [List.getElem?_cons_succ] at h
-                    simp only [List.set_cons_succ, List.find?_cons]
-                    split <;> [rfl; exact ihy k h]
-              exact haux l at2.val hget
-            rw [hpred s1.nd.dests.val 0 hat2_dest]
-        vars_eq := by
-          simp only [s']
-          rw [hnd_f.base_reachable_ms, hnd_f.reachable_ms, hnd_f.retrans_ms,
-            hnd_f.cur_hop_limit, hnd_f.link_mtu]
-          exact inv1.vars_eq
-        mtu_bounds := by simp only [s']; rw [hnd_f.link_mtu]; exact inv1.mtu_bounds
-        retrans_bounds := by simp only [s']; rw [hnd_f.retrans_ms]; exact inv1.retrans_bounds
-        reachable_bounds := by
-          simp only [s']; rw [hnd_f.base_reachable_ms, hnd_f.reachable_ms]; exact inv1.reachable_bounds
-        enabled_eq := by
-          simp only [s']; rw [hnd_f.enabled, hnd_f.enabled_at]
-          exact inv1.enabled_eq
-        enabled_inv := by
-          simp only [s']
-          rw [hnd_f.solicitations, hnd_f.enabled,
-            hnd_f.enabled_at, hnd_f.rs_delay]
-          exact inv1.enabled_inv
-        rs_len := by simp only [s']; rw [hnd_f.solicitations]; exact inv1.rs_len
-        rs_last := by
-          simp only [s']; rw [hnd_f.solicitations, hnd_f.last_rs]
-          exact inv1.rs_last
-        rs_solicit_at := by
-          simp only [s']; rw [hnd_f.solicit_at, hnd_f.enabled,
-            hnd_f.enabled_at, hnd_f.rs_delay]
-          exact inv1.rs_solicit_at
-        due_bound := by
-          simp only [dueBound, s']
-          rw [hnd_f.own, hnd_f.own_len, hnd_f.cache, hnd_f.routers, hnd_f.retrans_ms,
-            hnd_f.solicit_at]
-          exact inv1.due_bound }
+                  l.find? (fun d => d.destination != 0#u128 && decide (ip6Of d.destination = a)) := by
+                intro l _ hget
+                have hne_d0 : (d0.destination != 0#u128 && decide (ip6Of d0.destination = a)) = false := by
+                  simp [hd0_eq, Ne.symm ha]
+                have hne_new : (destination != 0#u128 && decide (ip6Of destination = a)) = false := by
+                  simp [Ne.symm ha]
+                have haux : ∀ (xs : List nd.Dest6) (idx : Nat), xs[idx]? = some d0 →
+                    (xs.set idx { destination := destination, hop := target }).find?
+                      (fun d => d.destination != 0#u128 && decide (ip6Of d.destination = a)) =
+                    xs.find? (fun d => d.destination != 0#u128 && decide (ip6Of d.destination = a)) := by
+                  intro xs
+                  induction xs with
+                  | nil => intro idx h; simp at h
+                  | cons y ys ihy =>
+                    intro idx h
+                    cases idx with
+                    | zero =>
+                      simp only [List.getElem?_cons_zero, Option.some.injEq] at h; subst h
+                      simp [List.set_cons_zero, hne_d0, hne_new]
+                    | succ k =>
+                      simp only [List.getElem?_cons_succ] at h
+                      simp only [List.set_cons_succ, List.find?_cons]
+                      split <;> [rfl; exact ihy k h]
+                exact haux l at2.val hget
+              rw [hpred s1.nd.dests.val 0 hat2_dest]))
   have hsil2 : ∀ e ∈ es2, SilentAt c s.now.val e := by
     intro e he
     rcases hkind2 e he with ⟨a, rfl⟩ | ⟨act, rfl⟩

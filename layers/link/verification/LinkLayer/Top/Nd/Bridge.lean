@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.Builders
 import LinkLayer.Top.Deps.Macros
 import LinkLayer.Top.Deps.MeetsRfc
 import LinkLayer.Top.Deps.TopDeps
@@ -246,7 +247,7 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
           have hlen0 : len = 0#usize := UScalar.eq_of_val_eq (by have : ¬ (len.val > 0) := hpos_l; change len.val = 0; omega)
           obtain ⟨d, hd, hdb_d, -⟩ := next_due_spec s3 inv3.own_len_le
           rw [hd, Std.bind_ok] at hprep
-          have inv3d : StateInv c { s3 with due := d } q3 := { inv3 with due_bound := hdb_d }
+          have inv3d : StateInv c { s3 with due := d } q3 := inv3.with_due hdb_d
           have hs'_d := hreq_branch { s3 with due := d } inv3d rfl hprep
           have hdue_eq : s'.due = d := by rw [hs'_d]
           exact ⟨by rw [← hdue_eq] at hs'_d; exact hs'_d,

@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -339,20 +340,26 @@ theorem owed_na_emit_spec
       dsimp only [q']; rw [hq_at]
     rw [hq'_eq, hs'_eq]
     refine
-      { inv with
-        owed_start_lt := hs'_st
-        owed_len_le := by dsimp only; rw [hs'_len]; have := inv.owed_len_le; omega
-        owed_arp_rel := by
-          rw [hring'', ← owedArps_remove_nd preOwed postOwed out, ← hsplit']
-          exact inv.owed_arp_rel
-        owed_nd_rel := by
-          refine ⟨dropped, live1 ++ live2, hperm_post, fun x hx => ?_, ?_⟩
-          · rcases hdropped x hx with hmd | hrest
-            · exact Or.inl (hm.mpr (Or.inl hmd))
-            · exact Or.inr hrest
-          · rw [hring'', owedNds, List.filterMap_append]
-            exact hlive'.imp fun {o1 o2} h => by
-              simpa [NdNaRel, _root_.Link.Calls.NdState.assigned] using h }
+      (LinkStateFrame.inv_frame inv [.owed, .owedStart, .owedLen] [.ndOwedNa, .ndMissedDeadline]
+        (by frame_same [hs'_len])
+        (by frame_same)
+        (by
+          state_frame_rest
+          case owedStartLt =>
+            exact hs'_st
+          case owedLenLe =>
+            dsimp only; rw [hs'_len]; have := inv.owed_len_le; omega
+          case owedArpRel =>
+            rw [hring'', ← owedArps_remove_nd preOwed postOwed out, ← hsplit']
+            exact inv.owed_arp_rel
+          case owedNdRel =>
+            refine ⟨dropped, live1 ++ live2, hperm_post, fun x hx => ?_, ?_⟩
+            · rcases hdropped x hx with hmd | hrest
+              · exact Or.inl (hm.mpr (Or.inl hmd))
+              · exact Or.inr hrest
+            · rw [hring'', owedNds, List.filterMap_append]
+              exact hlive'.imp fun {o1 o2} h => by
+                simpa [NdNaRel, _root_.Link.Calls.NdState.assigned] using h))
   exact ⟨s', outBuf', sol, rep, optRawList out s.address, ⟨ip6Of out.source, ip6Of out.destination, 255, [], 0, none⟩, icmp, r, q', { pop := hpop,
                                                                                                                                       writable := hwritable,
                                                                                                                                       write := hwrite,
@@ -449,85 +456,95 @@ theorem dad_refused_spec
       Option.some.inj ((List.getElem?_eq_getElem _).symm.trans ho_take)
     have hidx4 : idx.val < s.nd.own.val.length := by omega
     exact
-      { inv_m with
-        own_nonzero := fun i hi x hx => by
-          dsimp only [s'] at hi hx
-          rw [hownArr'_val, List.getElem?_set] at hx
-          by_cases heq : idx.val = i
-          · subst heq
-            simp only [hidx4, ↓reduceIte, Option.some.injEq] at hx
-            subst hx; exact inv.own_nonzero idx.val hidx o ho
-          · simp only [heq, ↓reduceIte] at hx
-            exact inv.own_nonzero i hi x hx
-        own_nodup := by
-          dsimp only [s']
-          rw [htake, List.map_set]
-          have he : o'.address = ((s.nd.own.val.take s.nd.own_len.val).map nd.Own.address)[idx.val]'(by
-              rw [List.length_map, List.length_take]; omega) := by
-            rw [List.getElem_map, hL]
-          rw [he, List.set_getElem_self]
-          exact inv.own_nodup
-        own_eq := by
-          dsimp only [s']
-          rw [htake, inv.own_eq]
-          exact (own_read_set_deadline _ idx.val o dl (.At s.now) ho_take).symm
-        dups_mem := fun a => by
-          dsimp only [s']
-          rw [inv.dups_mem a, htake]
-          constructor
-          · rintro ⟨x, hx, hxd, hxa⟩
-            obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx
-            by_cases hji : j = idx.val
-            · subst hji
-              have hmem := List.getElem_mem (l := (s.nd.own.val.take s.nd.own_len.val).set idx.val o')
-                (by rw [List.length_set]; exact hj)
-              rw [List.getElem_set_self] at hmem
-              rw [hL] at hxd hxa
-              exact ⟨o', hmem, hxd, hxa⟩
-            · refine ⟨_, List.getElem_mem (by rw [List.length_set]; exact hj), ?_, ?_⟩
-              · rw [List.getElem_set_ne (Ne.symm hji)]; exact hxd
-              · rw [List.getElem_set_ne (Ne.symm hji)]; exact hxa
-          · rintro ⟨x, hx, hxd, hxa⟩
-            obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx
-            rw [List.length_set] at hj
-            by_cases hji : j = idx.val
-            · subst hji
-              rw [List.getElem_set_self] at hxd hxa
-              exact ⟨_, List.getElem_mem hj, by rw [hL]; exact hxd, by rw [hL]; exact hxa⟩
-            · rw [List.getElem_set_ne (Ne.symm hji)] at hxd hxa
-              exact ⟨_, List.getElem_mem hj, hxd, hxa⟩
-        own_dad_inv := fun i hi x hx hxs => by
-          dsimp only [s'] at hi hx ⊢
-          rw [hownArr'_val, List.getElem?_set] at hx
-          by_cases heq : idx.val = i
-          · subst heq
-            simp only [hidx4, ↓reduceIte, Option.some.injEq] at hx
-            subst hx
-            refine ⟨hdad_inv.1, hdad_inv.2.1, hdad_inv.2.2.1, fun _ => ⟨hdad0.1, ?_⟩,
-              fun h => by simp only [o'] at h; omega⟩
-            simp only [o', ownRetryAt]
-            rw [hdlv, u64_saturating_add_val]
-            unfold activeAt
-            have := hdad_inv.2.2.1
-            omega
-          · simp only [heq, ↓reduceIte] at hx
-            exact inv.own_dad_inv i hi x hx hxs
-        own_refused_inv := fun i hi x hx hxs => by
-          dsimp only [s'] at hi hx ⊢
-          rw [hownArr'_val, List.getElem?_set] at hx
-          by_cases heq : idx.val = i
-          · subst heq
-            simp only [hidx4, ↓reduceIte, Option.some.injEq] at hx
-            subst hx
-            refine ⟨by simp [o'], fun t ht => ?_⟩
-            simp only [o', When.At.injEq] at ht; subst ht
-            exact ⟨hsent0, hdad_inv.2.2.1, le_refl _⟩
-          · simp only [heq, ↓reduceIte] at hx
-            have hne : ip6Of x.address ≠ ip6Of o.address := fun e =>
-              inv.own_addr_ne hi hidx (Ne.symm heq) hx ho (ip6Of_inj e)
-            have h := inv.own_refused_inv i hi x hx hxs
-            exact ⟨by simpa [hne] using h.1, h.2⟩
-        due_bound := hdue'_bound }
+      (LinkStateFrame.inv_frame inv_m [.due, .ndOwn] [.ndOwn, .ndDadRefused]
+        (by frame_same)
+        (by frame_same)
+        (by
+          state_frame_rest
+          case owedNdRel => exact inv_m.owed_nd_rel
+          case ownNonzero =>
+            exact fun i hi x hx => by
+                dsimp only [s'] at hi hx
+                rw [hownArr'_val, List.getElem?_set] at hx
+                by_cases heq : idx.val = i
+                · subst heq
+                  simp only [hidx4, ↓reduceIte, Option.some.injEq] at hx
+                  subst hx; exact inv.own_nonzero idx.val hidx o ho
+                · simp only [heq, ↓reduceIte] at hx
+                  exact inv.own_nonzero i hi x hx
+          case ownNodup =>
+            dsimp only [s']
+            rw [htake, List.map_set]
+            have he : o'.address = ((s.nd.own.val.take s.nd.own_len.val).map nd.Own.address)[idx.val]'(by
+                rw [List.length_map, List.length_take]; omega) := by
+              rw [List.getElem_map, hL]
+            rw [he, List.set_getElem_self]
+            exact inv.own_nodup
+          case ownEq =>
+            dsimp only [s']
+            rw [htake, inv.own_eq]
+            exact (own_read_set_deadline _ idx.val o dl (.At s.now) ho_take).symm
+          case dupsMem =>
+            exact fun a => by
+                dsimp only [s']
+                rw [inv.dups_mem a, htake]
+                constructor
+                · rintro ⟨x, hx, hxd, hxa⟩
+                  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx
+                  by_cases hji : j = idx.val
+                  · subst hji
+                    have hmem := List.getElem_mem (l := (s.nd.own.val.take s.nd.own_len.val).set idx.val o')
+                      (by rw [List.length_set]; exact hj)
+                    rw [List.getElem_set_self] at hmem
+                    rw [hL] at hxd hxa
+                    exact ⟨o', hmem, hxd, hxa⟩
+                  · refine ⟨_, List.getElem_mem (by rw [List.length_set]; exact hj), ?_, ?_⟩
+                    · rw [List.getElem_set_ne (Ne.symm hji)]; exact hxd
+                    · rw [List.getElem_set_ne (Ne.symm hji)]; exact hxa
+                · rintro ⟨x, hx, hxd, hxa⟩
+                  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx
+                  rw [List.length_set] at hj
+                  by_cases hji : j = idx.val
+                  · subst hji
+                    rw [List.getElem_set_self] at hxd hxa
+                    exact ⟨_, List.getElem_mem hj, by rw [hL]; exact hxd, by rw [hL]; exact hxa⟩
+                  · rw [List.getElem_set_ne (Ne.symm hji)] at hxd hxa
+                    exact ⟨_, List.getElem_mem hj, hxd, hxa⟩
+          case ownDadInv =>
+            exact fun i hi x hx hxs => by
+                dsimp only [s'] at hi hx ⊢
+                rw [hownArr'_val, List.getElem?_set] at hx
+                by_cases heq : idx.val = i
+                · subst heq
+                  simp only [hidx4, ↓reduceIte, Option.some.injEq] at hx
+                  subst hx
+                  refine ⟨hdad_inv.1, hdad_inv.2.1, hdad_inv.2.2.1, fun _ => ⟨hdad0.1, ?_⟩,
+                    fun h => by simp only [o'] at h; omega⟩
+                  simp only [o', ownRetryAt]
+                  rw [hdlv, u64_saturating_add_val]
+                  unfold activeAt
+                  have := hdad_inv.2.2.1
+                  omega
+                · simp only [heq, ↓reduceIte] at hx
+                  exact inv.own_dad_inv i hi x hx hxs
+          case ownRefusedInv =>
+            exact fun i hi x hx hxs => by
+                dsimp only [s'] at hi hx ⊢
+                rw [hownArr'_val, List.getElem?_set] at hx
+                by_cases heq : idx.val = i
+                · subst heq
+                  simp only [hidx4, ↓reduceIte, Option.some.injEq] at hx
+                  subst hx
+                  refine ⟨by simp [o'], fun t ht => ?_⟩
+                  simp only [o', When.At.injEq] at ht; subst ht
+                  exact ⟨hsent0, hdad_inv.2.2.1, le_refl _⟩
+                · simp only [heq, ↓reduceIte] at hx
+                  have hne : ip6Of x.address ≠ ip6Of o.address := fun e =>
+                    inv.own_addr_ne hi hidx (Ne.symm heq) hx ho (ip6Of_inj e)
+                  have h := LinkStateFrame.OwnFld.ofInv inv .ownRefusedInv i hi x hx hxs
+                  exact ⟨by simpa [hne] using h.1, h.2⟩
+          case dueBoundFld =>
+            exact hdue'_bound))
 
 /-- What `write_nd_ready_spec` gives about `s'`, `out'`, `ev`, `q'`. -/
 structure WriteNdReadySpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (out : Slice U8) (len : Usize) (s' : ArrayLink) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (ev : _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where

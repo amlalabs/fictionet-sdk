@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.Builders
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -442,7 +443,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
               · rw [ite_eq_right_of_eq_false _ _ (eq_false hlpos)] at hprep
                 obtain ⟨d, hd_ok, hd_bound, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
                 rw [hd_ok, Std.bind_ok] at hprep
-                exact ⟨{ s3 with due := d }, stateInv_with_due inv3 hd_bound, h3_arp, h3_up, hprep⟩
+                exact ⟨{ s3 with due := d }, inv3.with_due hd_bound, h3_arp, h3_up, hprep⟩
             · rw [ite_eq_right_of_eq_false _ _ (eq_false hgd)] at hprep
               exact ⟨s3, inv3, h3_arp, h3_up, hprep⟩
           · exfalso

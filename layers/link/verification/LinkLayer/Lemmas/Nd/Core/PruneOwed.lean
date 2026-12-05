@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -391,9 +392,15 @@ theorem prune_owed_loop1_spec {c : _root_.Link.Calls.Config} :
             rw [hnds1]
             exact list_forall2_append hpre_r (List.Forall₂.cons hrel_k hpost_r)
           have hinv1 : StateInv c s1 q :=
-            { inv with
-              owed_arp_rel := by change List.Forall₂ _ (owedArps (ringElems ow_arr.val _ _ _)) _; rw [harps1]; exact inv.owed_arp_rel
-              owed_nd_rel := ⟨dr, l1 ++ sol :: l2, hperm, hdrop_inv, hlive1⟩ }
+            (LinkStateFrame.inv_frame inv [.owed] []
+              (by frame_same)
+              (by frame_same)
+              (by
+                state_frame_rest
+                case owedArpRel =>
+                  change List.Forall₂ _ (owedArps (ringElems ow_arr.val _ _ _)) _; rw [harps1]; exact inv.owed_arp_rel
+                case owedNdRel =>
+                  exact ⟨dr, l1 ++ sol :: l2, hperm, hdrop_inv, hlive1⟩))
           have hnoexp1 : ∀ out'' ∈ owedNds (ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8),
               ∀ t0 : U64, out''.anycast_at = .At t0 → s1.now.val < t0.val + 1001 := by
             change ∀ out'' ∈ owedNds (ringElems ow_arr.val s.owed_start.val s.owed_len.val 8), _

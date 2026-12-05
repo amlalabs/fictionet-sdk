@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.BareIp.FrameTactic
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
 import LinkLayer.Inv.State.Ring
@@ -242,10 +243,15 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         ⟨[], (ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val 32).map readOwedUp,
           by rw [inv1.owed_up_eq, hring_cons]; rfl, rfl⟩
       have inv2 : BareIpInv c s2 q2 :=
-        { inv1 with
-          owed_up_start_lt := by change st1.val < 32; rw [hst1_mod]; exact Nat.mod_lt _ (by decide)
-          owed_up_len_le := by change len1.val ≤ 16; have := inv1.owed_up_len_le; omega
-          owed_up_eq := rfl }
+        (LinkBareIpFrame.inv_frame inv1 [.owedUpStart, .owedUpLen] [.ndOwedUp]
+          (by frame_same [hst1_mod])
+          (by frame_same)
+          (by
+            bare_frame_rest
+            case owedUpStartLt =>
+              change st1.val < 32; rw [hst1_mod]; exact Nat.mod_lt _ (by decide)
+            case owedUpLenLe =>
+              change len1.val ≤ 16; have := inv1.owed_up_len_le; omega))
       have hrun2 := LinkLayerState.runs_append hrun (LinkLayerState.runs_append (LinkLayerProgress.runs_single_step hstep_t) (LinkLayerProgress.runs_single_step hstep_up))
       let toIp := queuedNotice item
       have hexec : (do
@@ -508,15 +514,20 @@ theorem bare_address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         let s_mid : ArrayLink := { s with addresses := arr1, addresses_len := l1 }
         let q' : _root_.Link.Calls.State := { q with addrs4 := q.addrs4 ++ [(_root_.Link.Eth.etherTypeIPv4, bytes4 addr)] }
         have inv_mid : BareIpInv c s_mid q' :=
-          { inv with
-            addrs4_len := by change l1.val ≤ 4; omega
-            addrs4_nodup := by
-              change (arr1.val.take l1.val).Nodup; rw [htake1, List.nodup_append]
-              refine ⟨inv.addrs4_nodup, List.nodup_singleton _, fun x hx y hy => ?_⟩
-              simp at hy; subst hy; intro heq; subst heq; exact hbt (hb_iff.mpr hx)
-            addrs4_eq := by
-              change q.addrs4 ++ [(_root_.Link.Eth.etherTypeIPv4, bytes4 addr)] = (arr1.val.take l1.val).map _
-              rw [htake1, List.map_append, inv.addrs4_eq]; rfl }
+          (LinkBareIpFrame.inv_frame inv [.addresses, .addressesLen] [.addrs4]
+            (by frame_same)
+            (by frame_same)
+            (by
+              bare_frame_rest
+              case addrs4Len =>
+                change l1.val ≤ 4; omega
+              case addrs4Nodup =>
+                change (arr1.val.take l1.val).Nodup; rw [htake1, List.nodup_append]
+                refine ⟨inv.addrs4_nodup, List.nodup_singleton _, fun x hx y hy => ?_⟩
+                simp at hy; subst hy; intro heq; subst heq; exact hbt (hb_iff.mpr hx)
+              case addrs4Eq =>
+                change q.addrs4 ++ [(_root_.Link.Eth.etherTypeIPv4, bytes4 addr)] = (arr1.val.take l1.val).map _
+                rw [htake1, List.map_append, inv.addrs4_eq]; rfl))
         have hna := bare_next_arp_max inv_mid
         have hs_re : { s_mid with arp_due := core.num.U64.MAX } = s_mid := by
           dsimp only [s_mid]; have ha := inv.arp_due_max; cases s; simp only at ha; subst ha; rfl
@@ -702,18 +713,24 @@ theorem bare_address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       let q' : _root_.Link.Calls.State :=
         { q with addrs4 := q.addrs4.filter (· != (_root_.Link.Eth.etherTypeIPv4, bytes4 addr)) }
       have inv_mid : BareIpInv c s_mid q' :=
-        { inv with
-          addrs4_len := by change l1.val ≤ 4; have := inv.addrs4_len; omega
-          addrs4_nodup := by change (arr2.val.take l1.val).Nodup; rw [htake2]; exact inv.addrs4_nodup.filter _
-          addrs4_eq := by
-            change q.addrs4.filter (· != (_root_.Link.Eth.etherTypeIPv4, bytes4 addr)) = (arr2.val.take l1.val).map _
-            rw [htake2, inv.addrs4_eq, List.filter_map]
-            congr 1; apply List.filter_congr; intro x _
-            show ((_root_.Link.Eth.etherTypeIPv4, bytes4 x) != (_root_.Link.Eth.etherTypeIPv4, bytes4 addr)) = (x != addr)
-            by_cases hx : x = addr
-            · subst hx; simp
-            · have hne : bytes4 x ≠ bytes4 addr := fun h => hx (bytes4_inj h)
-              simp [bne, hx, hne] }
+        (LinkBareIpFrame.inv_frame inv [.addresses, .addressesLen] [.addrs4]
+          (by frame_same)
+          (by frame_same)
+          (by
+            bare_frame_rest
+            case addrs4Len =>
+              change l1.val ≤ 4; have := inv.addrs4_len; omega
+            case addrs4Nodup =>
+              change (arr2.val.take l1.val).Nodup; rw [htake2]; exact inv.addrs4_nodup.filter _
+            case addrs4Eq =>
+              change q.addrs4.filter (· != (_root_.Link.Eth.etherTypeIPv4, bytes4 addr)) = (arr2.val.take l1.val).map _
+              rw [htake2, inv.addrs4_eq, List.filter_map]
+              congr 1; apply List.filter_congr; intro x _
+              show ((_root_.Link.Eth.etherTypeIPv4, bytes4 x) != (_root_.Link.Eth.etherTypeIPv4, bytes4 addr)) = (x != addr)
+              by_cases hx : x = addr
+              · subst hx; simp
+              · have hne : bytes4 x ≠ bytes4 addr := fun h => hx (bytes4_inj h)
+                simp [bne, hx, hne]))
       have hna := bare_next_arp_max inv_mid
       have hs_re : { s_mid with arp_due := core.num.U64.MAX } = s_mid := by
         dsimp only [s_mid]; have ha := inv.arp_due_max; cases s; simp only at ha; subst ha; rfl

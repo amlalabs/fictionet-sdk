@@ -1,3 +1,5 @@
+import LinkLayer.Inv.State.Builders
+import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -682,7 +684,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         obtain ⟨d, hd_ok, hd_bound, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
         rw [hd_ok, Std.bind_ok] at hprep_prefix
         let s3d : ArrayLink := { s3 with due := d }
-        have inv3d : StateInv c s3d q3 := stateInv_with_due inv3 hd_bound
+        have inv3d : StateInv c s3d q3 := inv3.with_due hd_bound
         have hsol3d : SolicitAtInv s3d := hsol3
         have hdue_max_s3d : s3d.due = core.num.U64.MAX → s3.owed_len.val = 0 ∨ s3.due = core.num.U64.MAX := by
           intro hdm
@@ -993,22 +995,28 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
               have inv'' : StateInv c s'' q'' := by
                 rw [hs''_eq]
                 exact
-                  { inv_r with
-                    owed_start_lt := hs''_st
-                    owed_len_le := hs''_len_le
-                    owed_arp_rel := by
-                      change List.Forall₂ (ArpOwedRel (s3.address.val.map _root_.Link.ofWire))
-                        (owedArps (ringElems s''.owed.val s''.owed_start.val s''.owed_len.val 8)) rest_o
-                      rw [howed_arps'']; exact hrel_rest
-                    owed_nd_rel := by
-                      change ∃ dropped live, q_r.nd.owedNa.Perm (dropped ++ live) ∧
-                        (∀ x ∈ dropped, q_r.nd.missedDeadline = true ∨
-                          (q_r.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
-                          (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
-                            Option.any (fun x => x.reach != _root_.Link.Nd.Host.Reach.incomplete) (q_r.nd.cache x.ip.src) = true) ∧
-                          x.received + 1000 < s3.now.val) ∧
-                        List.Forall₂ (NdNaRel c q_r s3.address) (owedNds (ringElems s''.owed.val s''.owed_start.val s''.owed_len.val 8)) live
-                      rw [howed_nds'']; exact inv_r.owed_nd_rel }
+                  (LinkStateFrame.inv_frame inv_r [.owed, .owedStart, .owedLen] [.arpOwed]
+                    (by frame_same)
+                    (by frame_same)
+                    (by
+                      state_frame_rest
+                      case owedStartLt =>
+                        exact hs''_st
+                      case owedLenLe =>
+                        exact hs''_len_le
+                      case owedArpRel =>
+                        change List.Forall₂ (ArpOwedRel (s3.address.val.map _root_.Link.ofWire))
+                          (owedArps (ringElems s''.owed.val s''.owed_start.val s''.owed_len.val 8)) rest_o
+                        rw [howed_arps'']; exact hrel_rest
+                      case owedNdRel =>
+                        change ∃ dropped live, q_r.nd.owedNa.Perm (dropped ++ live) ∧
+                          (∀ x ∈ dropped, q_r.nd.missedDeadline = true ∨
+                            (q_r.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+                            (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
+                              Option.any (fun x => x.reach != _root_.Link.Nd.Host.Reach.incomplete) (q_r.nd.cache x.ip.src) = true) ∧
+                            x.received + 1000 < s3.now.val) ∧
+                          List.Forall₂ (NdNaRel c q_r s3.address) (owedNds (ringElems s''.owed.val s''.owed_start.val s''.owed_len.val 8)) live
+                        rw [howed_nds'']; exact inv_r.owed_nd_rel))
               have hsol'' : SolicitAtInv s'' := by rw [hs''_eq]; exact hsol_r
               have hemit : linkLayer.emit s3 now out = ok (s'', out') := by
                 change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem s3 now out = _

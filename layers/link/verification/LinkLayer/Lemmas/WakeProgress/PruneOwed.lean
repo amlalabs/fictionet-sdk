@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.Builders
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -490,7 +491,7 @@ theorem prepare_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s 
       · rw [ite_eq_right readyNd] at run
         obtain ⟨deadline, next, bounded, _⟩ := next_due_spec s3 inv3.own_len_le
         rw [next, Std.bind_ok] at run
-        exact finishHeader { s3 with due := deadline } { inv3 with due_bound := bounded } rfl run
+        exact finishHeader { s3 with due := deadline } (inv3.with_due bounded) rfl run
     · rw [ite_eq_right due] at run
       exact finishHeader s3 inv3 rfl run
   · rw [ite_eq_right allWaiting] at run

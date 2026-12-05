@@ -1,4 +1,4 @@
-import LinkLayer.Lemmas.BareIp.Inv
+import LinkLayer.Lemmas.BareIp.Def
 import LinkLayer.Record.Touched
 
 /-! # Frame lemma for `BareIpInv`
@@ -13,7 +13,7 @@ changes and proves only the fields that read one of them; every other field
 is carried from the old state. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
-open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerNdWire LinkLayerProgress
+open LinkLayerState
 open LinkLayerBareIp LinkRecord
 
 set_option autoImplicit false

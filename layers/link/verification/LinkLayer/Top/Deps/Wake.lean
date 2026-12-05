@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.Builders
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -399,7 +400,7 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         obtain ⟨d, hd_ok, hd_bound, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
         rw [hd_ok, Std.bind_ok] at hprep
         let s3d : ArrayLink := { s3 with due := d }
-        have inv3d : StateInv c s3d q3 := stateInv_with_due inv3 hd_bound
+        have inv3d : StateInv c s3d q3 := inv3.with_due hd_bound
         have hb3d : LinkLayerWakeProgress.linkBurst s3d = LinkLayerWakeProgress.linkBurst s3 :=
           LinkLayerWakeProgress.linkBurst_with_due_eq s3 d
         by_cases hlt_arp : s1.now < s3.arp_due

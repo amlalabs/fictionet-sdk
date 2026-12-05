@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -798,282 +799,257 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         rw [heq]; exact ⟨rfl, rfl⟩
       have hnow_eq : sf.now = s.now := hsf_f.now.trans (by rw [hs1_rl_eq]; exact hs1_f.1)
       refine
-        { medium := hsf_f.medium.trans inv1_rl.medium
-          bareIp_false := inv1_rl.bareIp_false
-          maxAddrs4_eq := inv1_rl.maxAddrs4_eq
-          maxAddrs6_eq := inv1_rl.maxAddrs6_eq
-          maxOwedUp_eq := inv1_rl.maxOwedUp_eq
-          maxResolutionOwedUp_eq := inv1_rl.maxResolutionOwedUp_eq
-          supportsLifetimes_eq := inv1_rl.supportsLifetimes_eq
-          station_hrd := inv1_rl.station_hrd
-          station_hw := by rw [hsf_f.address]; exact inv1_rl.station_hw
-          station_mac := by rw [hsf_f.address]; exact inv1_rl.station_mac
-          station_active := inv1_rl.station_active
-          station_promisc := inv1_rl.station_promisc
-          station_timeout := by rw [hsf_f.keep_ms]; exact inv1_rl.station_timeout
-          keep_ms_eq := hsf_f.keep_ms.trans inv1_rl.keep_ms_eq
-          transmits_eq := by rw [hsf_f.nd_dad_transmits]; exact inv1_rl.transmits_eq
-          dad_one := hsf_f.nd_dad_transmits.trans inv1_rl.dad_one
-          loopback_c := inv1_rl.loopback_c
-          loopback_s := hsf_f.nd_loopback.trans inv1_rl.loopback_s
-          timerSlack_eq := inv1_rl.timerSlack_eq
-          clock_eq := by rw [hsf_f.now]; exact inv1_rl.clock_eq
-          addrs4_len := by rw [hsf_f.addresses_len]; exact inv1_rl.addrs4_len
-          addrs4_nodup := by rw [hsf_f.addresses, hsf_f.addresses_len]; exact inv1_rl.addrs4_nodup
-          addrs4_eq := by rw [hsf_f.addresses, hsf_f.addresses_len]; exact inv1_rl.addrs4_eq
-          nb_nodup := by rw [hsf_f.neighbours]; exact inv1_rl.nb_nodup
-          nb_resolved_in_table := by
-            rw [hsf_f.neighbours, hsf_f.keep_ms, hsf_f.now]
-            exact inv1_rl.nb_resolved_in_table
-          table_in_nb := by
-            rw [hsf_f.neighbours, hsf_f.keep_ms, hsf_f.now,
-              hsf_f.unheld_since]
-            exact inv1_rl.table_in_nb
-          table_pro := by rw [hsf_f.now]; exact inv1_rl.table_pro
-          table_nodup := inv1_rl.table_nodup
-          asked_bound := by rw [hsf_f.neighbours, hsf_f.now]; exact inv1_rl.asked_bound
-          asked_spacing := inv1_rl.asked_spacing
-          nb_asked_le := by rw [hsf_f.neighbours, hsf_f.now]; exact inv1_rl.nb_asked_le
-          unheld_le := by
-            rw [hsf_f.now, hsf_f.unheld_since]; exact inv1_rl.unheld_le
-          arp_due_bound := by
-            rw [hsf_f.addresses_len, hsf_f.neighbours, hsf_f.keep_ms,
-              hsf_f.unheld_since, hsf_f.arp_due]
-            exact inv1_rl.arp_due_bound
-          nb_want_unicast := by rw [hsf_f.neighbours]; exact inv1_rl.nb_want_unicast
-          station_broadcasts := by
-            rw [hsf_eq]; show ArpBroadcastsAgree s4 c.station; unfold ArpBroadcastsAgree; rw [hbc4]
-            exact inv1_rl.station_broadcasts
-          nb_arp_unresolved_wanted := by rw [hsf_f.neighbours]; exact inv1_rl.nb_arp_unresolved_wanted
-          nb_arp_attempts := by rw [hsf_f.neighbours]; exact inv1_rl.nb_arp_attempts
-          nb_arp_waiting := by rw [hsf_f.neighbours, hsf_f.keep_ms, hsf_f.now]; exact inv1_rl.nb_arp_waiting
-          nb_arp_cooldown := by rw [hsf_f.neighbours, hsf_f.now]; exact inv1_rl.nb_arp_cooldown
-          owed_start_lt := by rw [hsf_f.owed_start]; exact inv1_rl.owed_start_lt
-          owed_len_le := by rw [hsf_f.owed_len]; exact inv1_rl.owed_len_le
-          owed_arp_rel := by
-            rw [hsf_f.address, hsf_f.owed, hsf_f.owed_start, hsf_f.owed_len]
-            exact inv1_rl.owed_arp_rel
-          owed_nd_rel := by
-            obtain ⟨dr, lv, hperm, hdrop, hlive_nd⟩ := inv1_rl.owed_nd_rel
-            refine ⟨dr, lv, hperm, ?_, ?_⟩
-            · intro x hx
-              rcases hdrop x hx with hmd | hright
-              · exact Or.inl (hm2_ra hmd)
-              · exact Or.inr (by rw [hsf_f.now]; exact hright)
-            · rw [hsf_f.address, hsf_f.owed, hsf_f.owed_start, hsf_f.owed_len]
-              exact hlive_nd.imp fun _ _ h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned] using h
-          owed_up_start_lt := by rw [hsf_f.owed_up_start]; exact inv1_rl.owed_up_start_lt
-          owed_up_len_le := by rw [hsf_f.owed_up_len]; exact hs2_up_le
-          owed_up_eq := by
-            have hst_eq : sf.owed_up_start = s2.owed_up_start := by
-              rw [hsf_f.owed_up_start, hs1_rl_eq]; simp only [s3]; rw [hs2_eq]
-            rw [hsf_f.owed_up, hsf_f.owed_up_len, hst_eq]
-            exact hs2_up_ring.symm
-          ipv6_enabled := inv1_rl.ipv6_enabled
-          own_len_le := by rw [hown_len_eq]; exact inv1_rl.own_len_le
-          own_nonzero := by
-            intro i hi o' ho'
-            rw [hown_len_eq] at hi
-            have hi4 : i < 4 := by have := inv1_rl.own_len_le; omega
-            obtain ⟨o, ho, heq, -, -⟩ := hown_get i hi4 o' ho'
-            rw [heq]; exact inv1_rl.own_nonzero i hi o ho
-          own_nodup := by rw [hown_addr_map]; exact inv1_rl.own_nodup
-          own_eq := inv1_rl.own_eq.trans hown_fm.symm
-          dups_mem := by
-            intro a
-            rw [inv1_rl.dups_mem a]
-            have hlen_t : (sf.nd.own.val.take sf.nd.own_len.val).length =
-                (s1_rl.nd.own.val.take s1_rl.nd.own_len.val).length := by
-              simp [hown_len_eq, sf.nd.own.property, s1_rl.nd.own.property]
-            constructor
-            · rintro ⟨o, hom, hst, ha⟩
-              obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hom
-              have hi4 : i < 4 := by
-                have := inv1_rl.own_len_le
-                simp only [List.length_take, s1_rl.nd.own.property] at hi; omega
-              have ho_g : s1_rl.nd.own.val[i]? = some ((s1_rl.nd.own.val.take s1_rl.nd.own_len.val)[i]'hi) := by
-                rw [List.getElem_take, List.getElem?_eq_getElem (by rw [s1_rl.nd.own.property]; exact hi4)]
-              have hi' : i < (sf.nd.own.val.take sf.nd.own_len.val).length := by omega
-              let o' := (sf.nd.own.val.take sf.nd.own_len.val)[i]'hi'
-              have ho'_g : sf.nd.own.val[i]? = some o' := by
-                simp only [o', List.getElem_take]
-                exact List.getElem?_eq_getElem (by rw [sf.nd.own.property]; exact hi4)
-              obtain ⟨o0, ho0, heq, -, -⟩ := hown_get i hi4 o' ho'_g
-              rw [ho_g] at ho0; cases ho0
-              exact ⟨o', List.getElem_mem hi', by rw [heq]; exact hst, by rw [heq]; exact ha⟩
-            · rintro ⟨o', hom', hst', ha'⟩
-              obtain ⟨i, hi', rfl⟩ := List.getElem_of_mem hom'
-              have hi4 : i < 4 := by
-                have := inv1_rl.own_len_le
-                simp only [List.length_take, sf.nd.own.property, hown_len_eq] at hi'; omega
-              have ho'_g : sf.nd.own.val[i]? = some ((sf.nd.own.val.take sf.nd.own_len.val)[i]'hi') := by
-                rw [List.getElem_take, List.getElem?_eq_getElem (by rw [sf.nd.own.property]; exact hi4)]
-              obtain ⟨o, ho, heq, -, -⟩ := hown_get i hi4 _ ho'_g
-              have hi : i < (s1_rl.nd.own.val.take s1_rl.nd.own_len.val).length := by omega
-              have ho_m : o ∈ s1_rl.nd.own.val.take s1_rl.nd.own_len.val := by
-                have hteq : (s1_rl.nd.own.val.take s1_rl.nd.own_len.val)[i]'hi = o := by
-                  rw [List.getElem_take]
-                  exact Option.some.inj (by rw [← ho, List.getElem?_eq_getElem (by rw [s1_rl.nd.own.property]; exact hi4)])
-                rw [← hteq]; exact List.getElem_mem hi
-              exact ⟨o, ho_m, by rw [heq] at hst'; exact hst', by rw [heq] at ha'; exact ha'⟩
-          dups_false := inv1_rl.dups_false
-          own_dad_inv := (own_inv_after_refresh inv1_rl retrans_new hown_len_eq
-            hsf_f.now hsf_f.nd_retrans_ms rfl rfl rfl
-            hown_get).1
-          own_refused_inv := (own_inv_after_refresh inv1_rl retrans_new hown_len_eq
-            hsf_f.now hsf_f.nd_retrans_ms rfl rfl rfl
-            hown_get).2
-          active_count_lt := by
-            unfold activeCount
-            rw [hcache_equiv _ (fun _ _ => rfl)]
-            exact inv1_rl.active_count_lt
-          cache_nodup := by
-            intro i j hi hj hij n1' n2' hn1' hn2' h1nz h2nz
-            obtain ⟨n1, hn1, heq1, -, -⟩ := hcache_get i hi n1' hn1'
-            obtain ⟨n2, hn2, heq2, -, -⟩ := hcache_get j hj n2' hn2'
-            rw [heq1] at h1nz ⊢; rw [heq2] at h2nz ⊢
-            exact inv1_rl.cache_nodup i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
-          cache_nonmcast := by
-            intro n' hn' hnz
-            obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn'
-            have hj8 : j < 8 := by rw [sf.nd.cache.property] at hj; exact hj
-            obtain ⟨n, hn, heq, -, -⟩ := hcache_get j hj8 _ (List.getElem?_eq_getElem hj)
-            rw [heq] at hnz ⊢
-            exact inv1_rl.cache_nonmcast n (List.mem_of_getElem? hn) hnz
-          cache_eq := by intro a; rw [hcache_find a]; exact inv1_rl.cache_eq a
-          cache_fields := by
-            intro n' hn' hnz
-            obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn'
-            have hj8 : j < 8 := by rw [sf.nd.cache.property] at hj; exact hj
-            obtain ⟨n, hn, heq, hdl, -⟩ := hcache_get j hj8 _ (List.getElem?_eq_getElem hj)
-            have hnz0 : n.address ≠ 0#u128 := by rw [heq] at hnz; exact hnz
-            have hcf := inv1_rl.cache_fields n (List.mem_of_getElem? hn) hnz0
-            rw [hsf_f.now]
-            refine ⟨by rw [heq]; exact hcf.1, by rw [heq]; exact hcf.2.1,
-              by rw [heq]; exact hcf.2.2.1, by rw [heq]; exact hcf.2.2.2.1,
-              by rw [heq]; exact hcf.2.2.2.2.1, by rw [heq]; exact hcf.2.2.2.2.2.1,
-              by rw [heq]; exact hcf.2.2.2.2.2.2.1, by rw [heq]; exact hcf.2.2.2.2.2.2.2.1,
-              fun hnf => hdl ⟨hnz0, by rw [heq] at hnf; exact hnf⟩,
-              by rw [heq]; exact hcf.2.2.2.2.2.2.2.2.2⟩
-          cache_failed := by
-            intro n' hn' hnz hfl
-            obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn'
-            have hj8 : j < 8 := by rw [sf.nd.cache.property] at hj; exact hj
-            obtain ⟨n, hn, heq, -, hsame⟩ := hcache_get j hj8 _ (List.getElem?_eq_getElem hj)
-            have hfl0 : n.failed = true := by rw [heq] at hfl; exact hfl
-            rw [hsame (Or.inr hfl0)] at hnz ⊢
-            exact inv1_rl.cache_failed n (List.mem_of_getElem? hn) hnz hfl0
-          nd_cooldown := hcool
-          owedNs_perm := by rw [hcache_owedNs]; exact inv1_rl.owedNs_perm
-          nsTimes_bound := by
-            intro a t ht
-            rcases inv1_rl.nsTimes_bound a t ht with ⟨n, hn, hnz, ha, l, hl, hle⟩ | h2
-            · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
-              have hj8 : j < 8 := by rw [s1_rl.nd.cache.property] at hj; exact hj
-              have hlt' : j < sf.nd.cache.val.length := by rw [sf.nd.cache.property]; exact hj8
-              obtain ⟨n0, hn0, heq, -, -⟩ := hcache_get j hj8 _ (List.getElem?_eq_getElem hlt')
-              have hge := List.getElem?_eq_getElem hj
-              rw [hn0] at hge; cases hge
-              exact Or.inl ⟨sf.nd.cache.val[j]'hlt', List.getElem_mem hlt',
-                by rw [heq]; exact hnz, by rw [heq]; exact ha, l, by rw [heq]; exact hl, hle⟩
-            · rw [hsf_f.nd_ns_unheld]
-              refine Or.inr ⟨fun n' hn' hnz' => ?_, h2.2⟩
+        (LinkStateFrame.inv_frame inv1_rl [.medium, .ipv4Broadcasts, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .due, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndLoopback, .ndSolicitations, .ndSolicitAt, .ndSeed, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext] [.ndCache, .ndOwn, .ndRouters, .ndVars, .ndRas, .ndEnabled, .ndOwedUp, .ndRetransChangedAt, .ndMissedDeadline]
+          (by frame_same [hsf_f.address, hsf_f.keep_ms, hsf_f.nd_dad_transmits, hsf_f.now, hsf_f.addresses_len, hsf_f.addresses, hsf_f.neighbours, hsf_f.unheld_since, hsf_f.arp_due, hsf_eq, hsf_f.owed_start, hsf_f.owed_len, hsf_f.owed, hsf_f.owed_up_start, hsf_f.owed_up_len, hs1_rl_eq, hs2_eq, hsf_f.owed_up, hst_eq, hsf_f.nd_ns_unheld, hsf_f.nd_routers, hsf_f.nd_dests, hsf_f.nd_dest_next, hsf_f.nd_base_reachable_ms, hsf_f.nd_reachable_ms, hsf_f.nd_retrans_ms, hsf_f.nd_cur_hop_limit, hsf_f.nd_link_mtu, hsf_f.nd_enabled, hsf_f.nd_enabled_at, hsf_f.nd_solicitations, hsf_f.nd_rs_delay, hsf_f.nd_last_rs, hsf_f.nd_solicit_at, hs4_sol])
+          (by frame_same [hq1_rl_eq, hq1_rd.2.2.2.1])
+          (by
+            state_frame_rest
+            case medium =>
+              exact hsf_f.medium.trans inv1_rl.medium
+            case stationBroadcasts =>
+              rw [hsf_eq]; show ArpBroadcastsAgree s4 c.station; unfold ArpBroadcastsAgree; rw [hbc4]
+              exact inv1_rl.station_broadcasts
+            case loopbackS =>
+              exact hsf_f.nd_loopback.trans inv1_rl.loopback_s
+            case owedStartLt =>
+              rw [hsf_f.owed_start]; exact inv1_rl.owed_start_lt
+            case owedLenLe =>
+              rw [hsf_f.owed_len]; exact inv1_rl.owed_len_le
+            case owedArpRel =>
+              rw [hsf_f.address, hsf_f.owed, hsf_f.owed_start, hsf_f.owed_len]
+              exact inv1_rl.owed_arp_rel
+            case owedNdRel =>
+              obtain ⟨dr, lv, hperm, hdrop, hlive_nd⟩ := inv1_rl.owed_nd_rel
+              refine ⟨dr, lv, hperm, ?_, ?_⟩
+              · intro x hx
+                rcases hdrop x hx with hmd | hright
+                · exact Or.inl (hm2_ra hmd)
+                · exact Or.inr (by rw [hsf_f.now]; exact hright)
+              · rw [hsf_f.address, hsf_f.owed, hsf_f.owed_start, hsf_f.owed_len]
+                exact hlive_nd.imp fun _ _ h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned] using h
+            case owedUpStartLt =>
+              rw [hsf_f.owed_up_start]; exact inv1_rl.owed_up_start_lt
+            case owedUpLenLe =>
+              rw [hsf_f.owed_up_len]; exact hs2_up_le
+            case owedUpEq =>
+              have hst_eq : sf.owed_up_start = s2.owed_up_start := by
+                rw [hsf_f.owed_up_start, hs1_rl_eq]; simp only [s3]; rw [hs2_eq]
+              rw [hsf_f.owed_up, hsf_f.owed_up_len, hst_eq]
+              exact hs2_up_ring.symm
+            case ownLenLe =>
+              rw [hown_len_eq]; exact inv1_rl.own_len_le
+            case ownNonzero =>
+              intro i hi o' ho'
+              rw [hown_len_eq] at hi
+              have hi4 : i < 4 := by have := inv1_rl.own_len_le; omega
+              obtain ⟨o, ho, heq, -, -⟩ := hown_get i hi4 o' ho'
+              rw [heq]; exact inv1_rl.own_nonzero i hi o ho
+            case ownNodup =>
+              rw [hown_addr_map]; exact inv1_rl.own_nodup
+            case ownEq =>
+              exact inv1_rl.own_eq.trans hown_fm.symm
+            case dupsMem =>
+              intro a
+              rw [inv1_rl.dups_mem a]
+              have hlen_t : (sf.nd.own.val.take sf.nd.own_len.val).length =
+                  (s1_rl.nd.own.val.take s1_rl.nd.own_len.val).length := by
+                simp [hown_len_eq, sf.nd.own.property, s1_rl.nd.own.property]
+              constructor
+              · rintro ⟨o, hom, hst, ha⟩
+                obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hom
+                have hi4 : i < 4 := by
+                  have := inv1_rl.own_len_le
+                  simp only [List.length_take, s1_rl.nd.own.property] at hi; omega
+                have ho_g : s1_rl.nd.own.val[i]? = some ((s1_rl.nd.own.val.take s1_rl.nd.own_len.val)[i]'hi) := by
+                  rw [List.getElem_take, List.getElem?_eq_getElem (by rw [s1_rl.nd.own.property]; exact hi4)]
+                have hi' : i < (sf.nd.own.val.take sf.nd.own_len.val).length := by omega
+                let o' := (sf.nd.own.val.take sf.nd.own_len.val)[i]'hi'
+                have ho'_g : sf.nd.own.val[i]? = some o' := by
+                  simp only [o', List.getElem_take]
+                  exact List.getElem?_eq_getElem (by rw [sf.nd.own.property]; exact hi4)
+                obtain ⟨o0, ho0, heq, -, -⟩ := hown_get i hi4 o' ho'_g
+                rw [ho_g] at ho0; cases ho0
+                exact ⟨o', List.getElem_mem hi', by rw [heq]; exact hst, by rw [heq]; exact ha⟩
+              · rintro ⟨o', hom', hst', ha'⟩
+                obtain ⟨i, hi', rfl⟩ := List.getElem_of_mem hom'
+                have hi4 : i < 4 := by
+                  have := inv1_rl.own_len_le
+                  simp only [List.length_take, sf.nd.own.property, hown_len_eq] at hi'; omega
+                have ho'_g : sf.nd.own.val[i]? = some ((sf.nd.own.val.take sf.nd.own_len.val)[i]'hi') := by
+                  rw [List.getElem_take, List.getElem?_eq_getElem (by rw [sf.nd.own.property]; exact hi4)]
+                obtain ⟨o, ho, heq, -, -⟩ := hown_get i hi4 _ ho'_g
+                have hi : i < (s1_rl.nd.own.val.take s1_rl.nd.own_len.val).length := by omega
+                have ho_m : o ∈ s1_rl.nd.own.val.take s1_rl.nd.own_len.val := by
+                  have hteq : (s1_rl.nd.own.val.take s1_rl.nd.own_len.val)[i]'hi = o := by
+                    rw [List.getElem_take]
+                    exact Option.some.inj (by rw [← ho, List.getElem?_eq_getElem (by rw [s1_rl.nd.own.property]; exact hi4)])
+                  rw [← hteq]; exact List.getElem_mem hi
+                exact ⟨o, ho_m, by rw [heq] at hst'; exact hst', by rw [heq] at ha'; exact ha'⟩
+            case ownDadInv =>
+              exact (own_inv_after_refresh inv1_rl retrans_new hown_len_eq
+                  hsf_f.now hsf_f.nd_retrans_ms rfl rfl rfl
+                  hown_get).1
+            case ownRefusedInv =>
+              exact (own_inv_after_refresh inv1_rl retrans_new hown_len_eq
+                  hsf_f.now hsf_f.nd_retrans_ms rfl rfl rfl
+                  hown_get).2
+            case activeCountLt =>
+              unfold activeCount
+              rw [hcache_equiv _ (fun _ _ => rfl)]
+              exact inv1_rl.active_count_lt
+            case cacheNodup =>
+              intro i j hi hj hij n1' n2' hn1' hn2' h1nz h2nz
+              obtain ⟨n1, hn1, heq1, -, -⟩ := hcache_get i hi n1' hn1'
+              obtain ⟨n2, hn2, heq2, -, -⟩ := hcache_get j hj n2' hn2'
+              rw [heq1] at h1nz ⊢; rw [heq2] at h2nz ⊢
+              exact inv1_rl.cache_nodup i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
+            case cacheNonmcast =>
+              intro n' hn' hnz
               obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn'
               have hj8 : j < 8 := by rw [sf.nd.cache.property] at hj; exact hj
               obtain ⟨n, hn, heq, -, -⟩ := hcache_get j hj8 _ (List.getElem?_eq_getElem hj)
-              rw [heq] at hnz' ⊢
-              exact h2.1 n (List.mem_of_getElem? hn) hnz'
-          ns_unheld_le := by
-            rw [hsf_f.now,
-              hsf_f.nd_ns_unheld]
-            exact inv1_rl.ns_unheld_le
-          cache_spaced_le_since := by
-            intro n' hn' hnz l hl
-            obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn'
-            have hj8 : j < 8 := by rw [sf.nd.cache.property] at hj; exact hj
-            obtain ⟨n, hn, heq, -, -⟩ := hcache_get j hj8 _ (List.getElem?_eq_getElem hj)
-            rw [heq] at hnz hl ⊢
-            exact inv1_rl.cache_spaced_le_since n (List.mem_of_getElem? hn) hnz l hl
-          retransChangedAt_le := by
-            rw [hnow_eq]
-            simp only [q_final, rca_ra]
-            split
-            · exact le_refl _
-            · exact inv.retransChangedAt_le
-          routers_nodup := by rw [hsf_f.nd_routers]; exact inv1_rl.routers_nodup
-          routers_eq := by rw [hsf_f.nd_routers]; exact inv1_rl.routers_eq
-          routers_fields := by
-            rw [hsf_f.nd_routers, hsf_f.now]
-            exact inv1_rl.routers_fields
-          dests_nodup := by
-            rw [hsf_f.nd_dests]; exact inv1_rl.dests_nodup
-          dests_nonmcast := by
-            rw [hsf_f.nd_dests]; exact inv1_rl.dests_nonmcast
-          dest_next_lt := by
-            rw [hsf_f.nd_dest_next]; exact inv1_rl.dest_next_lt
-          dests_eq := by
-            rw [hsf_f.nd_dests]; exact inv1_rl.dests_eq
-          vars_eq := by
-            simp only [q_final, vars']
-            rw [hsf_f.nd_base_reachable_ms,
-              hsf_f.nd_reachable_ms,
-              hsf_f.nd_retrans_ms,
-              hsf_f.nd_cur_hop_limit,
-              hsf_f.nd_link_mtu]
-          mtu_bounds := by
-            rw [hsf_f.nd_link_mtu]; exact hmtu_bounds'
-          retrans_bounds := by
-            rw [hsf_f.nd_retrans_ms]; exact hretrans_bounds'
-          reachable_bounds := by
-            rw [hsf_f.nd_base_reachable_ms,
-              hsf_f.nd_reachable_ms]
-            exact ⟨hreach_pos, hbase_le, hreach_rok⟩
-          enabled_eq := by
-            rw [hsf_f.nd_enabled,
-              hsf_f.nd_enabled_at]
-            exact inv1_rl.enabled_eq
-          enabled_inv := by
-            rw [hsf_f.now,
-              hsf_f.nd_solicitations,
-              hsf_f.nd_enabled,
-              hsf_f.nd_enabled_at,
-              hsf_f.nd_rs_delay]
-            exact inv1_rl.enabled_inv
-          rs_len := by
-            rw [hsf_f.nd_solicitations, hnow_eq]
-            refine ⟨inv1_rl.rs_len.1, inv1_rl.rs_len.2.1, ?_⟩
-            intro a ha
-            simp only [q_final, ras_ra] at ha
-            split at ha
-            · exact inv.rs_len.2.2 a ha
-            · rcases List.mem_append.mp ha with h1 | h2
-              · exact inv.rs_len.2.2 a h1
-              · simp only [List.mem_singleton] at h2; omega
-          rs_last := by
-            rw [hsf_f.now,
-              hsf_f.nd_solicitations,
-              hsf_f.nd_last_rs]
-            exact inv1_rl.rs_last
-          rs_solicit_at := by
-            intro hne
-            rw [hsf_f.nd_solicit_at, hs4_sol] at hne
-            by_cases h0 : lifetime = 0#u16
-            · subst h0
-              simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hne
-              have hras_eq : q_final.nd.ras = q1_rl.nd.ras := by
-                have h1 : q1_rl.nd.ras = q1.nd.ras := by
-                  rw [hq1_rl_eq]; simp only [q1_rl_pre, ↓reduceIte]
-                rw [h1, hq1_rd.2.2.2.1]
-                simp only [q_final, ras_ra, show (0#u16).val = 0 from rfl, ↓reduceIte]
-              rw [hras_eq,
+              rw [heq] at hnz ⊢
+              exact inv1_rl.cache_nonmcast n (List.mem_of_getElem? hn) hnz
+            case cacheEq =>
+              intro a; rw [hcache_find a]; exact inv1_rl.cache_eq a
+            case cacheFields =>
+              intro n' hn' hnz
+              obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn'
+              have hj8 : j < 8 := by rw [sf.nd.cache.property] at hj; exact hj
+              obtain ⟨n, hn, heq, hdl, -⟩ := hcache_get j hj8 _ (List.getElem?_eq_getElem hj)
+              have hnz0 : n.address ≠ 0#u128 := by rw [heq] at hnz; exact hnz
+              have hcf := inv1_rl.cache_fields n (List.mem_of_getElem? hn) hnz0
+              rw [hsf_f.now]
+              refine ⟨by rw [heq]; exact hcf.1, by rw [heq]; exact hcf.2.1,
+                by rw [heq]; exact hcf.2.2.1, by rw [heq]; exact hcf.2.2.2.1,
+                by rw [heq]; exact hcf.2.2.2.2.1, by rw [heq]; exact hcf.2.2.2.2.2.1,
+                by rw [heq]; exact hcf.2.2.2.2.2.2.1, by rw [heq]; exact hcf.2.2.2.2.2.2.2.1,
+                fun hnf => hdl ⟨hnz0, by rw [heq] at hnf; exact hnf⟩,
+                by rw [heq]; exact hcf.2.2.2.2.2.2.2.2.2⟩
+            case cacheFailed =>
+              intro n' hn' hnz hfl
+              obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn'
+              have hj8 : j < 8 := by rw [sf.nd.cache.property] at hj; exact hj
+              obtain ⟨n, hn, heq, -, hsame⟩ := hcache_get j hj8 _ (List.getElem?_eq_getElem hj)
+              have hfl0 : n.failed = true := by rw [heq] at hfl; exact hfl
+              rw [hsame (Or.inr hfl0)] at hnz ⊢
+              exact inv1_rl.cache_failed n (List.mem_of_getElem? hn) hnz hfl0
+            case ndCooldown =>
+              exact hcool
+            case owedNsPerm =>
+              rw [hcache_owedNs]; exact inv1_rl.owedNs_perm
+            case nsTimesBound =>
+              intro a t ht
+              rcases inv1_rl.nsTimes_bound a t ht with ⟨n, hn, hnz, ha, l, hl, hle⟩ | h2
+              · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn
+                have hj8 : j < 8 := by rw [s1_rl.nd.cache.property] at hj; exact hj
+                have hlt' : j < sf.nd.cache.val.length := by rw [sf.nd.cache.property]; exact hj8
+                obtain ⟨n0, hn0, heq, -, -⟩ := hcache_get j hj8 _ (List.getElem?_eq_getElem hlt')
+                have hge := List.getElem?_eq_getElem hj
+                rw [hn0] at hge; cases hge
+                exact Or.inl ⟨sf.nd.cache.val[j]'hlt', List.getElem_mem hlt',
+                  by rw [heq]; exact hnz, by rw [heq]; exact ha, l, by rw [heq]; exact hl, hle⟩
+              · rw [hsf_f.nd_ns_unheld]
+                refine Or.inr ⟨fun n' hn' hnz' => ?_, h2.2⟩
+                obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn'
+                have hj8 : j < 8 := by rw [sf.nd.cache.property] at hj; exact hj
+                obtain ⟨n, hn, heq, -, -⟩ := hcache_get j hj8 _ (List.getElem?_eq_getElem hj)
+                rw [heq] at hnz' ⊢
+                exact h2.1 n (List.mem_of_getElem? hn) hnz'
+            case nsUnheldLe =>
+              rw [hsf_f.now,
+                hsf_f.nd_ns_unheld]
+              exact inv1_rl.ns_unheld_le
+            case cacheSpacedLeSince =>
+              intro n' hn' hnz l hl
+              obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hn'
+              have hj8 : j < 8 := by rw [sf.nd.cache.property] at hj; exact hj
+              obtain ⟨n, hn, heq, -, -⟩ := hcache_get j hj8 _ (List.getElem?_eq_getElem hj)
+              rw [heq] at hnz hl ⊢
+              exact inv1_rl.cache_spaced_le_since n (List.mem_of_getElem? hn) hnz l hl
+            case retransChangedAtLe =>
+              rw [hnow_eq]
+              simp only [q_final, rca_ra]
+              split
+              · exact le_refl _
+              · exact inv.retransChangedAt_le
+            case routersNodup =>
+              rw [hsf_f.nd_routers]; exact inv1_rl.routers_nodup
+            case routersEq =>
+              rw [hsf_f.nd_routers]; exact inv1_rl.routers_eq
+            case routersFields =>
+              rw [hsf_f.nd_routers, hsf_f.now]
+              exact inv1_rl.routers_fields
+            case destsNodup =>
+              rw [hsf_f.nd_dests]; exact inv1_rl.dests_nodup
+            case destsNonmcast =>
+              rw [hsf_f.nd_dests]; exact inv1_rl.dests_nonmcast
+            case destNextLt =>
+              rw [hsf_f.nd_dest_next]; exact inv1_rl.dest_next_lt
+            case destsEq =>
+              rw [hsf_f.nd_dests]; exact inv1_rl.dests_eq
+            case varsEq =>
+              simp only [q_final, vars']
+              rw [hsf_f.nd_base_reachable_ms,
+                hsf_f.nd_reachable_ms,
+                hsf_f.nd_retrans_ms,
+                hsf_f.nd_cur_hop_limit,
+                hsf_f.nd_link_mtu]
+            case mtuBounds =>
+              rw [hsf_f.nd_link_mtu]; exact hmtu_bounds'
+            case retransBounds =>
+              rw [hsf_f.nd_retrans_ms]; exact hretrans_bounds'
+            case reachableBounds =>
+              rw [hsf_f.nd_base_reachable_ms,
+                hsf_f.nd_reachable_ms]
+              exact ⟨hreach_pos, hbase_le, hreach_rok⟩
+            case enabledEq =>
+              rw [hsf_f.nd_enabled,
+                hsf_f.nd_enabled_at]
+              exact inv1_rl.enabled_eq
+            case enabledInv =>
+              rw [hsf_f.now,
+                hsf_f.nd_solicitations,
                 hsf_f.nd_enabled,
                 hsf_f.nd_enabled_at,
                 hsf_f.nd_rs_delay]
-              exact inv1_rl.rs_solicit_at hne
-            · exfalso
-              have ht : (lifetime != 0#u16) = true := bne_iff_ne.mpr h0
-              simp [ht] at hne
-          due_bound := hdue_sf }
+              exact inv1_rl.enabled_inv
+            case rsLen =>
+              rw [hsf_f.nd_solicitations, hnow_eq]
+              refine ⟨inv1_rl.rs_len.1, inv1_rl.rs_len.2.1, ?_⟩
+              intro a ha
+              simp only [q_final, ras_ra] at ha
+              split at ha
+              · exact inv.rs_len.2.2 a ha
+              · rcases List.mem_append.mp ha with h1 | h2
+                · exact inv.rs_len.2.2 a h1
+                · simp only [List.mem_singleton] at h2; omega
+            case rsLast =>
+              rw [hsf_f.now,
+                hsf_f.nd_solicitations,
+                hsf_f.nd_last_rs]
+              exact inv1_rl.rs_last
+            case rsSolicitAt =>
+              intro hne
+              rw [hsf_f.nd_solicit_at, hs4_sol] at hne
+              by_cases h0 : lifetime = 0#u16
+              · subst h0
+                simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hne
+                have hras_eq : q_final.nd.ras = q1_rl.nd.ras := by
+                  have h1 : q1_rl.nd.ras = q1.nd.ras := by
+                    rw [hq1_rl_eq]; simp only [q1_rl_pre, ↓reduceIte]
+                  rw [h1, hq1_rd.2.2.2.1]
+                  simp only [q_final, ras_ra, show (0#u16).val = 0 from rfl, ↓reduceIte]
+                rw [hras_eq,
+                  hsf_f.nd_enabled,
+                  hsf_f.nd_enabled_at,
+                  hsf_f.nd_rs_delay]
+                exact inv1_rl.rs_solicit_at hne
+              · exfalso
+                have ht : (lifetime != 0#u16) = true := bne_iff_ne.mpr h0
+                simp [ht] at hne
+            case dueBoundFld =>
+              exact hdue_sf))
     have hs4_rs : RsFieldsPreserved s s4 := {
       solicitations := by rw [hs4_f.nd_solicitations, hs1_rl_eq, hs1_f.2.2.2.2.2.2.2.2.2.1]
       enabled_at := by rw [hs4_f.nd_enabled_at, hs1_rl_eq, hs1_f.2.2.2.2.2.2.2.2.2.2.2.1]

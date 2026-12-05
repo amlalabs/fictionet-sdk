@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
@@ -745,60 +746,19 @@ theorem set_dest_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       rw [hnd'_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     rw [hq']
     exact
-      { inv with
-        transmits_eq := by rw [hnd_f.dad_transmits]; exact inv.transmits_eq
-        dad_one := by rw [hnd_f.dad_transmits]; exact inv.dad_one
-        loopback_s := by rw [hnd_f.loopback]; exact inv.loopback_s
-        owed_nd_rel := by
-          obtain ⟨dr, lv, hp, hd, hl⟩ := inv.owed_nd_rel
-          exact ⟨dr, lv, hp, hd, hl.imp fun _ _ h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned] using h⟩
-        own_len_le := by rw [hnd_f.own_len]; exact inv.own_len_le
-        own_nonzero := by rw [hnd_f.own, hnd_f.own_len]; exact inv.own_nonzero
-        own_nodup := by rw [hnd_f.own, hnd_f.own_len]; exact inv.own_nodup
-        own_eq := by rw [hnd_f.own, hnd_f.own_len]; exact inv.own_eq
-        dups_mem := by rw [hnd_f.own, hnd_f.own_len]; exact inv.dups_mem
-        own_dad_inv := by rw [hnd_f.own, hnd_f.own_len, hnd_f.retrans_ms]; exact inv.own_dad_inv
-        own_refused_inv := by (try rw [hnd_f.own]); (try rw [hnd_f.own_len]); (try rw [hnd_f.retrans_ms]); exact inv.own_refused_inv
-        active_count_lt := by rw [hnd_f.cache]; exact inv.active_count_lt
-        cache_nodup := by rw [hnd_f.cache]; exact inv.cache_nodup
-        cache_nonmcast := by rw [hnd_f.cache]; exact inv.cache_nonmcast
-        cache_eq := by rw [hnd_f.cache]; exact inv.cache_eq
-        cache_fields := by
-          intro nb hnb hnz
-          rw [hnd_f.cache] at hnb
-          have hcf := inv.cache_fields nb hnb hnz
-          simpa [cacheDeadline, hnd_f.reachable_ms, hnd_f.retrans_ms] using hcf
-        cache_failed := by rw [hnd_f.cache]; exact inv.cache_failed
-        nd_cooldown := by rw [hnd_f.cache]; exact inv.nd_cooldown
-        owedNs_perm := by rw [hnd_f.cache]; exact inv.owedNs_perm
-        nsTimes_bound := by rw [hnd_f.cache, hnd_f.ns_unheld]; exact inv.nsTimes_bound
-        ns_unheld_le := by rw [hnd_f.ns_unheld]; exact inv.ns_unheld_le
-        cache_spaced_le_since := by rw [hnd_f.cache]; exact inv.cache_spaced_le_since
-        routers_nodup := by rw [hnd_f.routers]; exact inv.routers_nodup
-        routers_eq := by rw [hnd_f.routers]; exact inv.routers_eq
-        routers_fields := by rw [hnd_f.routers]; exact inv.routers_fields
-        dests_nodup := hnodup'
-        dests_nonmcast := hnonmcast'
-        dest_next_lt := hnext'
-        dests_eq := hdeq
-        vars_eq := by
-          rw [hnd_f.base_reachable_ms, hnd_f.reachable_ms, hnd_f.retrans_ms,
-              hnd_f.cur_hop_limit, hnd_f.link_mtu]
-          exact inv.vars_eq
-        mtu_bounds := by rw [hnd_f.link_mtu]; exact inv.mtu_bounds
-        retrans_bounds := by rw [hnd_f.retrans_ms]; exact inv.retrans_bounds
-        reachable_bounds := by rw [hnd_f.base_reachable_ms, hnd_f.reachable_ms]; exact inv.reachable_bounds
-        enabled_eq := by rw [hnd_f.enabled, hnd_f.enabled_at]; exact inv.enabled_eq
-        enabled_inv := by rw [hnd_f.enabled, hnd_f.solicitations, hnd_f.enabled_at, hnd_f.rs_delay]; exact inv.enabled_inv
-        rs_len := by rw [hnd_f.solicitations]; exact inv.rs_len
-        rs_last := by rw [hnd_f.solicitations, hnd_f.last_rs]; exact inv.rs_last
-        rs_solicit_at := by rw [hnd_f.solicit_at, hnd_f.enabled, hnd_f.enabled_at, hnd_f.rs_delay]; exact inv.rs_solicit_at
-        due_bound := by
-          obtain ⟨h1, h2, h3, h4⟩ := inv.due_bound
-          refine ⟨by rw [hnd_f.solicit_at]; exact h1,
-                  by rw [hnd_f.own, hnd_f.own_len]; exact h2,
-                  by rw [hnd_f.cache, hnd_f.retrans_ms]; exact h3,
-                  by rw [hnd_f.routers]; exact h4⟩ }
+      (LinkStateFrame.inv_frame inv [.ndSeed, .ndGeneration, .ndDests, .ndDestNext] [.ndDest]
+        (by frame_same [hnd_f.dad_transmits, hnd_f.loopback, hnd_f.own_len, hnd_f.own, hnd_f.retrans_ms, hnd_f.cache, hnd_f.reachable_ms, hnd_f.ns_unheld, hnd_f.routers, hnd_f.base_reachable_ms, hnd_f.cur_hop_limit, hnd_f.link_mtu, hnd_f.enabled, hnd_f.enabled_at, hnd_f.solicitations, hnd_f.rs_delay, hnd_f.last_rs, hnd_f.solicit_at])
+        (by frame_same)
+        (by
+          state_frame_rest
+          case destsNodup =>
+            exact hnodup'
+          case destsNonmcast =>
+            exact hnonmcast'
+          case destNextLt =>
+            exact hnext'
+          case destsEq =>
+            exact hdeq))
   rcases hcase with ⟨d, hd, hcase1⟩ | ⟨d, hd, hdnz, hdne⟩
   · -- No eviction: 0 steps
     refine ⟨nd', [], q, { run := hset,

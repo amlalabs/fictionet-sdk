@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -137,27 +138,32 @@ theorem apply6_no_victim {c : _root_.Link.Calls.Config}
   refine ⟨q', happ, runs_single hstep, ?_⟩
   rw [hq'_eq]
   exact
-    { hinv_m with
-      nd_cooldown := inv.nd_cooldown.clearWithoutFailure
-        (key := addr) (fun row member _ same _ => (hnorow row member same).elim) (by
-          intro address
-          by_cases same : address = addr
-          · subst address; simp [nX, n1, _root_.Link.Calls.NdState.setObservedEntry,
-              _root_.Link.Calls.NdState.setEntry, _root_.Link.Calls.NdState.act]
-          · have different : ip6Of address ≠ ip6Of addr := fun h => same (ip6Of_inj h)
-            simp [nX, n1, _root_.Link.Calls.NdState.setObservedEntry,
-              _root_.Link.Calls.NdState.setEntry, _root_.Link.Calls.NdState.act, same, different])
-      cache_fields := by
-        intro nb hnb hnz
-        have hcf := inv.cache_fields nb hnb hnz
-        have hne : ip6Of nb.address ≠ ip6Of addr := fun h => hnorow nb hnb (ip6Of_inj h)
-        refine ⟨fun hl => ?_, hcf.2.1, fun hl => ?_, hcf.2.2.2⟩
-        · simp only [nX, n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, hne, false_and,
-            ↓reduceIte]
-          exact hcf.1 hl
-        · simp only [nX, n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, hne, false_and,
-            ↓reduceIte]
-          exact hcf.2.2.1 hl }
+    (LinkStateFrame.inv_frame hinv_m [] [.ndFailedUntil, .ndSince, .ndSent]
+      (by frame_same)
+      (by frame_same)
+      (by
+        state_frame_rest
+        case cacheFields =>
+          intro nb hnb hnz
+          have hcf := inv.cache_fields nb hnb hnz
+          have hne : ip6Of nb.address ≠ ip6Of addr := fun h => hnorow nb hnb (ip6Of_inj h)
+          refine ⟨fun hl => ?_, hcf.2.1, fun hl => ?_, hcf.2.2.2⟩
+          · simp only [nX, n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, hne, false_and,
+              ↓reduceIte]
+            exact hcf.1 hl
+          · simp only [nX, n1, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, hne, false_and,
+              ↓reduceIte]
+            exact hcf.2.2.1 hl
+        case ndCooldown =>
+          exact inv.nd_cooldown.clearWithoutFailure
+              (key := addr) (fun row member _ same _ => (hnorow row member same).elim) (by
+                intro address
+                by_cases same : address = addr
+                · subst address; simp [nX, n1, _root_.Link.Calls.NdState.setObservedEntry,
+                    _root_.Link.Calls.NdState.setEntry, _root_.Link.Calls.NdState.act]
+                · have different : ip6Of address ≠ ip6Of addr := fun h => same (ip6Of_inj h)
+                  simp [nX, n1, _root_.Link.Calls.NdState.setObservedEntry,
+                    _root_.Link.Calls.NdState.setEntry, _root_.Link.Calls.NdState.act, same, different])))
 
 private theorem own_any_anycast_of_without (own : List _root_.Link.Nd.Host.OwnAddress)
     (a target : _root_.Link.Nd.Ip6)

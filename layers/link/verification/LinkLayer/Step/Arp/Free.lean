@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -411,145 +412,159 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
       rw [attemptLog, ite_eq_right different]
       exact enough
   have hinv' : StateInv c s' q' :=
-    { inv1 with
-      clock_eq := rfl
-      owed_nd_rel := by
-        obtain ⟨d, lv, h1, h2, h3⟩ := inv1.owed_nd_rel
-        refine ⟨d, lv, h1, fun x hx => ?_,
-          h3.imp fun _ _ h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned, q', hq1_clk] using h⟩
-        rcases h2 x hx with hmd | hrest
-        · exact Or.inl (hm.mpr (Or.inl hmd))
-        · exact Or.inr hrest
-      nb_arp_unresolved_wanted := fun row member unresolved => by
-        rw [hs1_nb_val] at member
-        rcases List.mem_or_eq_of_mem_set member with old | rfl
-        · exact inv1.nb_arp_unresolved_wanted row old unresolved
-        · exact hwy
-      nb_arp_attempts := fun row member unresolved => by
-        rw [hs1_nb_val] at member
-        obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
-        by_cases same : j = idx.val
-        · subst j
-          rw [List.getElem_set_self]
-          exact ⟨by omega, fun _ => ⟨hwy, updatedHistory⟩⟩
-        · rw [List.getElem_set_ne (Ne.symm same)] at unresolved ⊢
-          have inside' : j < s.neighbours.val.length := by rwa [List.length_set] at inside
-          let old := s.neighbours.val[j]
-          have prior := inv1.nb_arp_attempts old (List.getElem_mem inside') unresolved
-          refine ⟨prior.1, fun positive => ?_⟩
-          obtain ⟨wanted, history⟩ := prior.2 positive
-          have jWithin : j < 8 := by rwa [hnb8] at inside'
-          have other := inv1.nb_nodup j idx.val jWithin hidx_lt same old n0
-            (List.getElem?_eq_getElem inside') hn_get (by rw [unresolved]; decide) (by rw [hku]; decide)
-          exact ⟨wanted, updateOther old (fun equal => other (bytes4_inj equal).symm) history⟩
-      nb_arp_waiting := fun row member unresolved => by
-        rw [hs1_nb_val] at member
-        rcases List.mem_or_eq_of_mem_set member with old | rfl
-        · exact inv1.nb_arp_waiting row old unresolved
-        · exact ⟨pending.1, fun _ entry found same => False.elim (hnone entry found same)⟩
-      nb_arp_cooldown := by
-        intro address expiry live
-        rw [hs1_nb_val]
-        refine inv1.arp_cooldown_set idx.val n_new (fun row read empty => ?_) (fun empty => ?_)
-          address expiry live
-        · rw [hn_get] at read
-          obtain rfl := Option.some.inj read
-          rw [hku] at empty
-          cases empty
-        · change n0.kept = .Empty at empty
-          rw [hku] at empty
-          cases empty
-      nb_nodup := fun i j hi hj hij m1 m2 hm1 hm2 hne1 hne2 => by
-        rw [hs1_nb_val] at hm1 hm2
-        have hget1 : ∀ k (hk : k < 8) (m : Neighbour), (s.neighbours.val.set idx.val n_new)[k]? = some m →
-            ∃ m0, s.neighbours.val[k]? = some m0 ∧ m.kept = m0.kept ∧ m.address = m0.address := by
-          intro k hk m hm
-          by_cases hki : k = idx.val
-          · subst hki
-            rw [List.getElem?_set_self (by rw [hnb8]; exact hk)] at hm
-            cases hm; exact ⟨n0, hn_get, rfl, rfl⟩
-          · rw [List.getElem?_set_ne (Ne.symm hki)] at hm
-            exact ⟨m, hm, rfl, rfl⟩
-        obtain ⟨m1', hm1', hk1, ha1⟩ := hget1 i hi m1 hm1
-        obtain ⟨m2', hm2', hk2, ha2⟩ := hget1 j hj m2 hm2
-        rw [ha1, ha2]
-        exact inv1.nb_nodup i j hi hj hij m1' m2' hm1' hm2' (hk1 ▸ hne1) (hk2 ▸ hne2)
-      nb_resolved_in_table := fun m hm hmr hmu => by
-        rw [hs1_nb_val] at hm
-        obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
-        by_cases hji : j = idx.val
-        · subst hji; rw [List.getElem_set_self] at hmr; simp [n_new, hku] at hmr
-        · rw [List.getElem_set_ne (Ne.symm hji)] at hmr hmu ⊢
-          have hj0 : j < s.neighbours.val.length := by rw [List.length_set] at hj; exact hj
-          exact inv1.nb_resolved_in_table _ (List.getElem_mem hj0) hmr hmu
-      table_in_nb := fun ea hea hlt => by
-        rcases inv1.table_in_nb ea hea hlt with ⟨m, hm_mem, hmk, hmea, hle_m, hmu⟩ | hun
-        · left
-          obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm_mem
-          have hji : j ≠ idx.val := by
-            intro heq; subst heq
-            have hmj : s.neighbours.val[idx.val] = n0 := by
-              rw [List.getElem?_eq_getElem hj] at hn_get; exact Option.some.inj hn_get
-            rw [hmj, hku] at hmk; cases hmk
-          refine ⟨s.neighbours.val[j], ?_, hmk, hmea, hle_m, hmu⟩
+    (LinkStateFrame.inv_frame inv1 [.neighbours, .arpDue] [.arpAsked, .ndMissedDeadline]
+      (by frame_same [hs1_nb_val])
+      (by frame_same [hq1_clk])
+      (by
+        state_frame_rest
+        case nbNodup =>
+          exact fun i j hi hj hij m1 m2 hm1 hm2 hne1 hne2 => by
+              rw [hs1_nb_val] at hm1 hm2
+              have hget1 : ∀ k (hk : k < 8) (m : Neighbour), (s.neighbours.val.set idx.val n_new)[k]? = some m →
+                  ∃ m0, s.neighbours.val[k]? = some m0 ∧ m.kept = m0.kept ∧ m.address = m0.address := by
+                intro k hk m hm
+                by_cases hki : k = idx.val
+                · subst hki
+                  rw [List.getElem?_set_self (by rw [hnb8]; exact hk)] at hm
+                  cases hm; exact ⟨n0, hn_get, rfl, rfl⟩
+                · rw [List.getElem?_set_ne (Ne.symm hki)] at hm
+                  exact ⟨m, hm, rfl, rfl⟩
+              obtain ⟨m1', hm1', hk1, ha1⟩ := hget1 i hi m1 hm1
+              obtain ⟨m2', hm2', hk2, ha2⟩ := hget1 j hj m2 hm2
+              rw [ha1, ha2]
+              exact inv1.nb_nodup i j hi hj hij m1' m2' hm1' hm2' (hk1 ▸ hne1) (hk2 ▸ hne2)
+        case nbResolvedInTable =>
+          exact fun m hm hmr hmu => by
+              rw [hs1_nb_val] at hm
+              obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
+              by_cases hji : j = idx.val
+              · subst hji; rw [List.getElem_set_self] at hmr; simp [n_new, hku] at hmr
+              · rw [List.getElem_set_ne (Ne.symm hji)] at hmr hmu ⊢
+                have hj0 : j < s.neighbours.val.length := by rw [List.length_set] at hj; exact hj
+                exact inv1.nb_resolved_in_table _ (List.getElem_mem hj0) hmr hmu
+        case tableInNb =>
+          exact fun ea hea hlt => by
+              rcases inv1.table_in_nb ea hea hlt with ⟨m, hm_mem, hmk, hmea, hle_m, hmu⟩ | hun
+              · left
+                obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm_mem
+                have hji : j ≠ idx.val := by
+                  intro heq; subst heq
+                  have hmj : s.neighbours.val[idx.val] = n0 := by
+                    rw [List.getElem?_eq_getElem hj] at hn_get; exact Option.some.inj hn_get
+                  rw [hmj, hku] at hmk; cases hmk
+                refine ⟨s.neighbours.val[j], ?_, hmk, hmea, hle_m, hmu⟩
+                rw [hs1_nb_val]
+                have hmem' : (s.neighbours.val.set idx.val n_new)[j]'(by rw [List.length_set]; exact hj) ∈
+                    s.neighbours.val.set idx.val n_new := List.getElem_mem _
+                rwa [List.getElem_set_ne (Ne.symm hji)] at hmem'
+              · exact Or.inr hun
+        case askedBound =>
+          exact fun p hp => by
+              rcases List.mem_append.mp hp with hp_old | hp_new
+              · rcases inv1.asked_bound p hp_old with ⟨m, hm_mem, hmk, hm_addr, a, hma, hpa⟩ | h1000
+                · left
+                  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm_mem
+                  by_cases hji : j = idx.val
+                  · subst hji
+                    have hmj : s.neighbours.val[idx.val] = n0 := by
+                      rw [List.getElem?_eq_getElem hj] at hn_get; exact Option.some.inj hn_get
+                    have hale := inv1.nb_asked_le _ hm_mem a hma
+                    refine ⟨n_new, ?_, by simp [n_new, hku], by dsimp [n_new]; rw [← hmj]; exact hm_addr, s.now, rfl, by omega⟩
+                    rw [hs1_nb_val]
+                    have hmem' : (s.neighbours.val.set idx.val n_new)[idx.val]'(by rw [List.length_set]; exact hj) ∈
+                        s.neighbours.val.set idx.val n_new := List.getElem_mem _
+                    rwa [List.getElem_set_self] at hmem'
+                  · refine ⟨s.neighbours.val[j], ?_, hmk, hm_addr, a, hma, hpa⟩
+                    rw [hs1_nb_val]
+                    have hmem' : (s.neighbours.val.set idx.val n_new)[j]'(by rw [List.length_set]; exact hj) ∈
+                        s.neighbours.val.set idx.val n_new := List.getElem_mem _
+                    rwa [List.getElem_set_ne (Ne.symm hji)] at hmem'
+                · exact Or.inr h1000
+              · simp only [List.mem_singleton] at hp_new; subst hp_new
+                left
+                refine ⟨n_new, ?_, by simp [n_new, hku], rfl, s.now, rfl, le_refl _⟩
+                rw [hs1_nb_val]
+                have hmem' : (s.neighbours.val.set idx.val n_new)[idx.val]'(by rw [List.length_set, hnb8]; exact hidx_lt) ∈
+                    s.neighbours.val.set idx.val n_new := List.getElem_mem _
+                rwa [List.getElem_set_self] at hmem'
+        case askedSpacing =>
+          exact fun target => by
+              dsimp only [q']
+              rw [List.filter_append, List.map_append]
+              by_cases ht : target = bytes4 n0.address
+              · subst ht; simpa using hsp_app
+              · have hne : ¬ (bytes4 n0.address = target) := fun e => ht e.symm
+                simpa [hne] using inv1.asked_spacing target
+        case nbAskedLe =>
+          exact fun m hm a hma => by
+              rw [hs1_nb_val] at hm
+              obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
+              by_cases hji : j = idx.val
+              · subst hji; rw [List.getElem_set_self] at hma; cases hma; exact le_refl _
+              · rw [List.getElem_set_ne (Ne.symm hji)] at hma
+                exact inv1.nb_asked_le _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) a hma
+        case arpDueBound =>
+          exact fun hp n member kept want =>
+              ((hdue1_pos hp).1 n member kept want).trans (active_arpRetryAt_le s1 n)
+        case nbWantUnicast =>
+          exact fun m hm hmk hmw => by
+              rw [hs1_nb_val] at hm
+              obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
+              by_cases hji : j = idx.val
+              · subst hji
+                rw [List.getElem_set_self]
+                exact huni
+              · rw [List.getElem_set_ne (Ne.symm hji)] at hmk hmw ⊢
+                exact inv1.nb_want_unicast _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) hmk hmw
+        case nbArpUnresolvedWanted =>
+          exact fun row member unresolved => by
+              rw [hs1_nb_val] at member
+              rcases List.mem_or_eq_of_mem_set member with old | rfl
+              · exact inv1.nb_arp_unresolved_wanted row old unresolved
+              · exact hwy
+        case nbArpAttempts =>
+          exact fun row member unresolved => by
+              rw [hs1_nb_val] at member
+              obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
+              by_cases same : j = idx.val
+              · subst j
+                rw [List.getElem_set_self]
+                exact ⟨by omega, fun _ => ⟨hwy, updatedHistory⟩⟩
+              · rw [List.getElem_set_ne (Ne.symm same)] at unresolved ⊢
+                have inside' : j < s.neighbours.val.length := by rwa [List.length_set] at inside
+                let old := s.neighbours.val[j]
+                have prior := inv1.nb_arp_attempts old (List.getElem_mem inside') unresolved
+                refine ⟨prior.1, fun positive => ?_⟩
+                obtain ⟨wanted, history⟩ := prior.2 positive
+                have jWithin : j < 8 := by rwa [hnb8] at inside'
+                have other := inv1.nb_nodup j idx.val jWithin hidx_lt same old n0
+                  (List.getElem?_eq_getElem inside') hn_get (by rw [unresolved]; decide) (by rw [hku]; decide)
+                exact ⟨wanted, updateOther old (fun equal => other (bytes4_inj equal).symm) history⟩
+        case nbArpWaiting =>
+          exact fun row member unresolved => by
+              rw [hs1_nb_val] at member
+              rcases List.mem_or_eq_of_mem_set member with old | rfl
+              · exact inv1.nb_arp_waiting row old unresolved
+              · exact ⟨pending.1, fun _ entry found same => False.elim (hnone entry found same)⟩
+        case nbArpCooldown =>
+          intro address expiry live
           rw [hs1_nb_val]
-          have hmem' : (s.neighbours.val.set idx.val n_new)[j]'(by rw [List.length_set]; exact hj) ∈
-              s.neighbours.val.set idx.val n_new := List.getElem_mem _
-          rwa [List.getElem_set_ne (Ne.symm hji)] at hmem'
-        · exact Or.inr hun
-      asked_bound := fun p hp => by
-        rcases List.mem_append.mp hp with hp_old | hp_new
-        · rcases inv1.asked_bound p hp_old with ⟨m, hm_mem, hmk, hm_addr, a, hma, hpa⟩ | h1000
-          · left
-            obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm_mem
-            by_cases hji : j = idx.val
-            · subst hji
-              have hmj : s.neighbours.val[idx.val] = n0 := by
-                rw [List.getElem?_eq_getElem hj] at hn_get; exact Option.some.inj hn_get
-              have hale := inv1.nb_asked_le _ hm_mem a hma
-              refine ⟨n_new, ?_, by simp [n_new, hku], by dsimp [n_new]; rw [← hmj]; exact hm_addr, s.now, rfl, by omega⟩
-              rw [hs1_nb_val]
-              have hmem' : (s.neighbours.val.set idx.val n_new)[idx.val]'(by rw [List.length_set]; exact hj) ∈
-                  s.neighbours.val.set idx.val n_new := List.getElem_mem _
-              rwa [List.getElem_set_self] at hmem'
-            · refine ⟨s.neighbours.val[j], ?_, hmk, hm_addr, a, hma, hpa⟩
-              rw [hs1_nb_val]
-              have hmem' : (s.neighbours.val.set idx.val n_new)[j]'(by rw [List.length_set]; exact hj) ∈
-                  s.neighbours.val.set idx.val n_new := List.getElem_mem _
-              rwa [List.getElem_set_ne (Ne.symm hji)] at hmem'
-          · exact Or.inr h1000
-        · simp only [List.mem_singleton] at hp_new; subst hp_new
-          left
-          refine ⟨n_new, ?_, by simp [n_new, hku], rfl, s.now, rfl, le_refl _⟩
-          rw [hs1_nb_val]
-          have hmem' : (s.neighbours.val.set idx.val n_new)[idx.val]'(by rw [List.length_set, hnb8]; exact hidx_lt) ∈
-              s.neighbours.val.set idx.val n_new := List.getElem_mem _
-          rwa [List.getElem_set_self] at hmem'
-      asked_spacing := fun target => by
-        dsimp only [q']
-        rw [List.filter_append, List.map_append]
-        by_cases ht : target = bytes4 n0.address
-        · subst ht; simpa using hsp_app
-        · have hne : ¬ (bytes4 n0.address = target) := fun e => ht e.symm
-          simpa [hne] using inv1.asked_spacing target
-      nb_asked_le := fun m hm a hma => by
-        rw [hs1_nb_val] at hm
-        obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
-        by_cases hji : j = idx.val
-        · subst hji; rw [List.getElem_set_self] at hma; cases hma; exact le_refl _
-        · rw [List.getElem_set_ne (Ne.symm hji)] at hma
-          exact inv1.nb_asked_le _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) a hma
-      arp_due_bound := fun hp n member kept want =>
-        ((hdue1_pos hp).1 n member kept want).trans (active_arpRetryAt_le s1 n)
-      nb_want_unicast := fun m hm hmk hmw => by
-        rw [hs1_nb_val] at hm
-        obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
-        by_cases hji : j = idx.val
-        · subst hji
-          rw [List.getElem_set_self]
-          exact huni
-        · rw [List.getElem_set_ne (Ne.symm hji)] at hmk hmw ⊢
-          exact inv1.nb_want_unicast _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) hmk hmw }
+          refine inv1.arp_cooldown_set idx.val n_new (fun row read empty => ?_) (fun empty => ?_)
+            address expiry live
+          · rw [hn_get] at read
+            obtain rfl := Option.some.inj read
+            rw [hku] at empty
+            cases empty
+          · change n0.kept = .Empty at empty
+            rw [hku] at empty
+            cases empty
+        case owedNdRel =>
+          obtain ⟨d, lv, h1, h2, h3⟩ := inv1.owed_nd_rel
+          refine ⟨d, lv, h1, fun x hx => ?_,
+            h3.imp fun _ _ h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned, q', hq1_clk] using h⟩
+          rcases h2 x hx with hmd | hrest
+          · exact Or.inl (hm.mpr (Or.inl hmd))
+          · exact Or.inr hrest))
   refine ⟨s', out', es1 ++ [ev_req], q', { run := ?_, out_len := hout'_len, runs := .snoc hruns1 hstep_req, below_out := ?_, above_out := ?_, up_out := ?_, down_frame := ?_, time_ok := ?_, inv := hinv', nd_eq := rfl, now_eq := rfl, nd_same := ?_, not_dad := ?_ }⟩
   · unfold fictionet_layer_link.Link.write_request
     rw [hwanted, Std.bind_ok, neighbours_len_eq, Std.bind_ok]

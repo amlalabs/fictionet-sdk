@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.BareIp.FrameTactic
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
 import LinkLayer.Inv.State.Ring
@@ -192,27 +193,31 @@ private theorem bare_withdraw_own_spec {c : _root_.Link.Calls.Config} {s : Array
         ((s.nd.own.val.take s.nd.own_len.val).map (·.address)).filter (· != addr) := by
       rw [htake2, List.filter_map]; rfl
     have inv_mid : BareIpInv c s_mid q' :=
-      { inv with
-        due_max := rfl
-        own_len_le := by change l1.val ≤ 4; have := inv.own_len_le; omega
-        own_nodup := by
-          change ((arr2.val.take l1.val).map (·.address)).Nodup
-          rw [hmap_flt]; exact inv.own_nodup.filter _
-        own_assigned := by
-          intro i hi o ho
-          have hmem : o ∈ arr2.val.take l1.val := by
-            have h1 : (arr2.val.take l1.val)[i]? = some o := by rw [List.getElem?_take_of_lt hi]; exact ho
-            exact List.mem_of_getElem? h1
-          rw [htake2] at hmem
-          have hmem0 := (List.mem_filter.mp hmem).1
-          obtain ⟨j, hj, hget⟩ := List.getElem_of_mem hmem0
-          have hj_lt : j < s.nd.own_len.val := by rw [List.length_take, hsown4] at hj; omega
-          have h1 := List.getElem?_eq_getElem hj; rw [List.getElem?_take_of_lt hj_lt, hget] at h1
-          exact inv.own_assigned j hj_lt o h1
-        own_eq := by
-          change q.nd.own.filter (fun o => o.address != ip6Of addr) = (arr2.val.take l1.val).map _
-          rw [htake2, inv.own_eq]
-          exact bare_own_filter_map _ addr }
+      (LinkBareIpFrame.inv_frame inv [.due, .ndOwn, .ndOwnLen, .ndGeneration] [.ndOwn]
+        (by frame_same [hsown4])
+        (by frame_same)
+        (by
+          bare_frame_rest
+          case ownLenLe =>
+            change l1.val ≤ 4; have := inv.own_len_le; omega
+          case ownNodup =>
+            change ((arr2.val.take l1.val).map (·.address)).Nodup
+            rw [hmap_flt]; exact inv.own_nodup.filter _
+          case ownAssigned =>
+            intro i hi o ho
+            have hmem : o ∈ arr2.val.take l1.val := by
+              have h1 : (arr2.val.take l1.val)[i]? = some o := by rw [List.getElem?_take_of_lt hi]; exact ho
+              exact List.mem_of_getElem? h1
+            rw [htake2] at hmem
+            have hmem0 := (List.mem_filter.mp hmem).1
+            obtain ⟨j, hj, hget⟩ := List.getElem_of_mem hmem0
+            have hj_lt : j < s.nd.own_len.val := by rw [List.length_take, hsown4] at hj; omega
+            have h1 := List.getElem?_eq_getElem hj; rw [List.getElem?_take_of_lt hj_lt, hget] at h1
+            exact inv.own_assigned j hj_lt o h1
+          case ownEq =>
+            change q.nd.own.filter (fun o => o.address != ip6Of addr) = (arr2.val.take l1.val).map _
+            rw [htake2, inv.own_eq]
+            exact bare_own_filter_map _ addr))
     have hnd_max := bare_next_due_max inv_mid
     refine ⟨s_mid, ?_, rfl, by change l1.val ≤ s.nd.own_len.val; omega, htake2, inv_mid⟩
     rw [harr', Std.bind_ok, hl1, Std.bind_ok, bare_own_mut, Std.bind_ok]
@@ -462,35 +467,40 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
           have inv3 : BareIpInv c s3 q' := by
             rw [hs3_eq]
             exact
-              { inv1 with
-                own_len_le := by change l1.val ≤ 4; omega
-                own_nodup := by
-                  change ((arr1.val.take l1.val).map (·.address)).Nodup
-                  rw [htake1, List.map_append, List.map_singleton, List.nodup_append]
-                  refine ⟨inv1.own_nodup, List.nodup_singleton _, fun x hx y hy => ?_⟩
-                  simp at hy; subst hy; rw [hs1_take, List.mem_map] at hx
-                  obtain ⟨o, ho, rfl⟩ := hx
-                  have hne := (List.mem_filter.mp ho).2
-                  intro heq; rw [heq] at hne; simp [newOwn] at hne
-                own_assigned := by
-                  intro i hi o ho
-                  have hmem : o ∈ arr1.val.take l1.val := List.mem_of_getElem? (by rw [List.getElem?_take_of_lt hi]; exact ho)
-                  rw [htake1, List.mem_append, List.mem_singleton] at hmem
-                  rcases hmem with h1 | rfl
-                  · obtain ⟨j, hj, hget⟩ := List.getElem_of_mem h1
-                    have hj_lt : j < s1.nd.own_len.val := by rw [List.length_take, hs1own4] at hj; omega
-                    exact inv1.own_assigned j hj_lt o (by have h := List.getElem?_eq_getElem hj; rwa [List.getElem?_take_of_lt hj_lt, hget] at h)
-                  · exact ⟨hnz, hne1, hnm, rfl, by simp [newOwn, nd.NO_OWN]⟩
-                own_eq := by
-                  change own' = (arr1.val.take l1.val).map _
-                  rw [htake1, List.map_append, List.map_singleton, ← inv1.own_eq]
-                owed_up_start_lt := inv1.owed_up_start_lt
-                owed_up_len_le := hs3_le
-                owed_up_eq := by
-                  change _root_.Link.Calls.pushOwedUp c.maxOwedUp q.nd.owedUp [.report rep] =
-                    (ringElems s3.owed_up.val s2.owed_up_start.val s3.owed_up_len.val 32).map readOwedUp
-                  rw [← hs3_st, hs3_ring, inv.maxOwedUp_eq]; dsimp only [s2]
-                  rw [← inv1.owed_up_eq]; rfl }
+              (LinkBareIpFrame.inv_frame inv1 [.owedUp, .owedUpLen, .ndOwn, .ndOwnLen, .ndGeneration] [.ndOwn, .ndStarted, .ndDadTimes, .ndOwedUp, .ndDadRefused]
+                (by frame_same [hs1_take, hs1own4, hs3_ring])
+                (by frame_same)
+                (by
+                  bare_frame_rest
+                  case ownLenLe =>
+                    change l1.val ≤ 4; omega
+                  case ownNodup =>
+                    change ((arr1.val.take l1.val).map (·.address)).Nodup
+                    rw [htake1, List.map_append, List.map_singleton, List.nodup_append]
+                    refine ⟨inv1.own_nodup, List.nodup_singleton _, fun x hx y hy => ?_⟩
+                    simp at hy; subst hy; rw [hs1_take, List.mem_map] at hx
+                    obtain ⟨o, ho, rfl⟩ := hx
+                    have hne := (List.mem_filter.mp ho).2
+                    intro heq; rw [heq] at hne; simp [newOwn] at hne
+                  case ownAssigned =>
+                    intro i hi o ho
+                    have hmem : o ∈ arr1.val.take l1.val := List.mem_of_getElem? (by rw [List.getElem?_take_of_lt hi]; exact ho)
+                    rw [htake1, List.mem_append, List.mem_singleton] at hmem
+                    rcases hmem with h1 | rfl
+                    · obtain ⟨j, hj, hget⟩ := List.getElem_of_mem h1
+                      have hj_lt : j < s1.nd.own_len.val := by rw [List.length_take, hs1own4] at hj; omega
+                      exact inv1.own_assigned j hj_lt o (by have h := List.getElem?_eq_getElem hj; rwa [List.getElem?_take_of_lt hj_lt, hget] at h)
+                    · exact ⟨hnz, hne1, hnm, rfl, by simp [newOwn, nd.NO_OWN]⟩
+                  case ownEq =>
+                    change own' = (arr1.val.take l1.val).map _
+                    rw [htake1, List.map_append, List.map_singleton, ← inv1.own_eq]
+                  case owedUpLenLe =>
+                    exact hs3_le
+                  case owedUpEq =>
+                    change _root_.Link.Calls.pushOwedUp c.maxOwedUp q.nd.owedUp [.report rep] =
+                      (ringElems s3.owed_up.val s2.owed_up_start.val s3.owed_up_len.val 32).map readOwedUp
+                    rw [← hs3_st, hs3_ring, inv.maxOwedUp_eq]; dsimp only [s2]
+                    rw [← inv1.owed_up_eq]; rfl))
           refine ⟨s3, own', [rep], q', ?_, hst, inv3⟩
           rw [array_as_mut_eq, Std.bind_ok]; simp only [uncurry_apply_pair]
           rw [ho_mut, Std.bind_ok]; simp only [uncurry_apply_pair]

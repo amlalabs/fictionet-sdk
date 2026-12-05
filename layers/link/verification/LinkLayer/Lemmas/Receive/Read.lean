@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
@@ -886,21 +887,14 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     exact ⟨oldMember n member kept, fun h => distinct (bytes4_inj h)⟩
   have preserved : StateInv c after q' := by
     rw [run.fields]
-    refine { inv with
-      nb_nodup := ?_
-      nb_resolved_in_table := ?_
-      table_in_nb := ?_
-      asked_bound := ?_
-      nb_asked_le := ?_
-      arp_due_bound := ?_
-      nb_want_unicast := ?_
-      nb_arp_unresolved_wanted := fun row member unresolved =>
+    refine LinkStateFrame.inv_frame inv [.neighbours, .owedUp, .owedUpLen] [.failed4, .ndOwedUp]
+      (by frame_same) (by frame_same) ?_
+    state_frame_rest
+    case nbArpUnresolvedWanted =>
+      exact fun row member unresolved =>
         inv.nb_arp_unresolved_wanted row (otherWaiting row member unresolved).1 unresolved
-      nb_arp_attempts := ?_
-      nb_arp_waiting := ?_
-      nb_arp_cooldown := ?_
-      owed_up_len_le := bound
-      owed_up_eq := by rw [← start]; exact queued }
+    case owedUpLenLe => exact bound
+    case owedUpEq => rw [← start]; exact queued
     · intro i j hi hj different n m nRead mRead nKept mKept
       exact inv.nb_nodup i j hi hj different n m
         (keptAt i n nRead nKept) (keptAt j m mRead mKept) nKept mKept

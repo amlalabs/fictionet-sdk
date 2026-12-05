@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.Builders
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -278,7 +279,7 @@ theorem prepare_exec_exists {c : _root_.Link.Calls.Config} {s : ArrayLink}
         by_cases ha : s1.now < s3.arp_due
         · rw [ite_eq_left ha]; exact ⟨_, _, rfl⟩
         · rw [ite_eq_right ha]
-          have inv3d : StateInv c { s3 with due := d } q3 := { inv3 with due_bound := hdb_d }
+          have inv3d : StateInv c { s3 with due := d } q3 := inv3.with_due hdb_d
           obtain ⟨o, s', _, _, request_header_post⟩ := request_header_spec inv3d
           have hreq := request_header_post.run
           exact ⟨o, s', hreq⟩
@@ -610,7 +611,7 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
         have hlen0 : len = 0#usize := UScalar.eq_of_val_eq (by have : ¬ (len.val > 0) := hpos_l; change len.val = 0; omega)
         obtain ⟨d, hd, hdb_d, -⟩ := next_due_spec s3 inv3.own_len_le
         rw [hd, Std.bind_ok] at hprep
-        have inv3d : StateInv c { s3 with due := d } q3 := { inv3 with due_bound := hdb_d }
+        have inv3d : StateInv c { s3 with due := d } q3 := inv3.with_due hdb_d
         obtain ⟨qPrepared, inv', hs'_eq, hlt_a⟩ := hreq_branch { s3 with due := d } inv3d rfl hprep
         have hdue_d : s'.due = d := by rw [hs'_eq]
         refine ⟨qPrepared, inv', by rw [← hdue_d] at hs'_eq; exact hs'_eq, hlt_a,
@@ -875,7 +876,7 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
           have hlen0 : len = 0#usize := UScalar.eq_of_val_eq (by have : ¬ (len.val > 0) := hpos_l; change len.val = 0; omega)
           obtain ⟨d, hd, hdb_d, -⟩ := next_due_spec t3 inv_t3.own_len_le
           rw [hd, Std.bind_ok] at hprep_w'
-          have inv_t3d : StateInv c { t3 with due := d } qt3 := { inv_t3 with due_bound := hdb_d }
+          have inv_t3d : StateInv c { t3 with due := d } qt3 := inv_t3.with_due hdb_d
           obtain ⟨qFin, inv_fin, hfin_clock, quiet, hrk_fin, hreq_fin⟩ := hreq_b { t3 with due := d } inv_t3d rfl hprep_w'
           exact ⟨{ t3 with due := d }, qFin, rfl, inv_t3d, wakeRank_next_due_le inv_t3.own_len_le hd,
             fun _ => hlen0 ▸ hlen_ok, inv_fin, hfin_clock, quiet, hrk_fin, hreq_fin⟩

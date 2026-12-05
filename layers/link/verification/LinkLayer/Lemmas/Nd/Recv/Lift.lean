@@ -1,3 +1,4 @@
+import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
@@ -189,305 +190,187 @@ theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLin
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   refine ⟨hends, inv.ipv6_enabled, ht_before, hta_after.1, hta_after.2, ?_⟩
   refine
-    { medium := hinv_fields.medium.trans inv.medium
-      bareIp_false := inv.bareIp_false
-      maxAddrs4_eq := inv.maxAddrs4_eq
-      maxAddrs6_eq := inv.maxAddrs6_eq
-      maxOwedUp_eq := inv.maxOwedUp_eq
-      maxResolutionOwedUp_eq := inv.maxResolutionOwedUp_eq
-      supportsLifetimes_eq := inv.supportsLifetimes_eq
-      station_hrd := inv.station_hrd
-      station_hw := by rw [hinv_fields.address]; exact inv.station_hw
-      station_mac := by rw [hinv_fields.address]; exact inv.station_mac
-      station_active := inv.station_active
-      station_promisc := inv.station_promisc
-      station_timeout := by rw [hinv_fields.keep_ms]; exact inv.station_timeout
-      keep_ms_eq := hinv_fields.keep_ms.trans inv.keep_ms_eq
-      transmits_eq := by rw [hinv_fields.nd_dad_transmits]; exact inv.transmits_eq
-      dad_one := hinv_fields.nd_dad_transmits.trans inv.dad_one
-      loopback_c := inv.loopback_c
-      loopback_s := hinv_fields.nd_loopback.trans inv.loopback_s
-      timerSlack_eq := inv.timerSlack_eq
-      clock_eq := by rw [hinv_fields.now]; simp only [q', hqat]; exact inv.clock_eq
-      addrs4_len := by rw [hinv_fields.addresses_len]; exact inv.addrs4_len
-      addrs4_nodup := by rw [hinv_fields.addresses, hinv_fields.addresses_len]; exact inv.addrs4_nodup
-      addrs4_eq := by rw [hinv_fields.addresses, hinv_fields.addresses_len]; simp only [q', hqat]; exact inv.addrs4_eq
-      nb_nodup := by rw [hinv_fields.neighbours]; exact inv.nb_nodup
-      nb_resolved_in_table := by
-        rw [hinv_fields.neighbours, hinv_fields.keep_ms, hinv_fields.now]
-        simp only [q', hqat]; exact inv.nb_resolved_in_table
-      table_in_nb := by
-        rw [hinv_fields.neighbours, hinv_fields.keep_ms, hinv_fields.now,
-          hinv_fields.unheld_since]
-        simp only [q', hqat]; exact inv.table_in_nb
-      table_pro := by rw [hinv_fields.now]; simp only [q', hqat]; exact inv.table_pro
-      table_nodup := by simp only [q', hqat]; exact inv.table_nodup
-      asked_bound := by
-        rw [hinv_fields.neighbours, hinv_fields.now]
-        simp only [q', hqat]; exact inv.asked_bound
-      asked_spacing := by simp only [q', hqat]; exact inv.asked_spacing
-      nb_asked_le := by rw [hinv_fields.neighbours, hinv_fields.now]; exact inv.nb_asked_le
-      unheld_le := by
-        rw [hinv_fields.now, hinv_fields.unheld_since]; exact inv.unheld_le
-      arp_due_bound := by
-        rw [hinv_fields.addresses_len, hinv_fields.neighbours, hinv_fields.keep_ms,
-          hinv_fields.unheld_since, hinv_fields.arp_due]
-        exact inv.arp_due_bound
-      nb_want_unicast := by rw [hinv_fields.neighbours]; exact inv.nb_want_unicast
-      station_broadcasts := by rw [hs'_eq]; exact inv.station_broadcasts
-      nb_arp_unresolved_wanted := by rw [hinv_fields.neighbours]; exact inv.nb_arp_unresolved_wanted
-      nb_arp_attempts := by
-        rw [hinv_fields.neighbours]; simp only [q', hqat]; exact inv.nb_arp_attempts
-      nb_arp_waiting := by
-        rw [hinv_fields.neighbours, hinv_fields.keep_ms, hinv_fields.now]
-        simp only [q', hqat]; exact inv.nb_arp_waiting
-      nb_arp_cooldown := by
-        rw [hinv_fields.neighbours, hinv_fields.now]
-        simp only [q', hqat]; exact inv.nb_arp_cooldown
-      owed_start_lt := by rw [hinv_fields.owed_start]; exact inv.owed_start_lt
-      owed_len_le := by rw [hinv_fields.owed_len]; exact inv.owed_len_le
-      owed_arp_rel := by
-        rw [hinv_fields.address, hinv_fields.owed, hinv_fields.owed_start,
-          hinv_fields.owed_len]
-        simp only [q', hqat]; exact inv.owed_arp_rel
-      owed_nd_rel := by
-        obtain ⟨dr, lv, hperm, hdrop, hlive⟩ := inv.owed_nd_rel
-        refine ⟨dr, lv, hperm, ?_, ?_⟩
-        · intro x hx
-          left
-          have := missed_of_dropped_mem inv hperm hdrop hm x hx
-          simp [q', n', hm_or, this]
-        · rw [hinv_fields.address, hinv_fields.owed, hinv_fields.owed_start,
-            hinv_fields.owed_len]
-          refine hlive.imp fun out sol hrel => ?_
-          have hne_tar : sol.target ≠ ip6Of o.address := by
-            intro heq
-            have ha : q.nd.assigned sol.target = true := hrel.target_assigned
-            rw [heq] at ha
-            have := ((own_mem_iff_of_stateInv inv o.address).2 at'.val hat_lt o ho rfl).1 htent
-            rw [this.2] at ha; cases ha
-          have hanyc_eq : (q'.nd.own.any fun x => x.address == sol.target && x.anycast) =
-              (q.nd.own.any fun x => x.address == sol.target && x.anycast) := by
-            rw [Bool.eq_iff_iff]; simp only [q', n', _root_.Link.Nd.Host.without, List.any_eq_true,
-              List.mem_filter, Bool.and_eq_true, beq_iff_eq, bne_iff_ne]
-            constructor
-            · rintro ⟨x, ⟨hx, -⟩, h1, h2⟩; exact ⟨x, hx, h1, h2⟩
-            · rintro ⟨x, hx, h1, h2⟩; exact ⟨x, ⟨hx, h1.symm ▸ hne_tar⟩, h1, h2⟩
-          have hass_eq : q'.nd.assigned sol.target = q.nd.assigned sol.target := by
-            rw [Bool.eq_iff_iff]; simp only [q', n', _root_.Link.Calls.NdState.assigned,
-              _root_.Link.Nd.Host.without, List.any_eq_true, List.mem_filter, Bool.and_eq_true,
-              beq_iff_eq, bne_iff_ne]
-            constructor
-            · rintro ⟨x, ⟨hx, -⟩, h1, h2⟩; exact ⟨x, hx, h1, h2⟩
-            · rintro ⟨x, hx, h1, h2⟩; exact ⟨x, ⟨hx, h1.symm ▸ hne_tar⟩, h1, h2⟩
-          have hanyc_n : ndNaAnycastOf q'.nd.own sol = ndNaAnycastOf q.nd.own sol := hanyc_eq
-          have hrep_n : ndNaReplyOf q'.nd.own s.address sol = ndNaReplyOf q.nd.own s.address sol := by
-            simp only [ndNaReplyOf, hanyc_n]
-          exact {
-            received_le := by simpa [q', hqat, n'] using hrel.received_le
-            header_source := by rw [hrep_n]; exact hrel.header_source
-            destination_eq := by rw [hrep_n]; exact hrel.destination_eq
-            option_eq := by rw [hrep_n]; exact hrel.option_eq
-            target_link_ok := by
-              have htl := hrel.target_link_ok
-              change match out.target_link with
-                | .Known =>
-                    if _root_.Link.Nd.isMulticast (ndNaReplyOf q'.nd.own s.address sol).destination then
-                      macOf out.to = _root_.Link.Nd.multicastMac (ndNaReplyOf q'.nd.own s.address sol).destination
-                    else
-                      ∀ en, q.nd.cache (ndNaReplyOf q'.nd.own s.address sol).destination = some en → en.reach ≠ .incomplete →
-                        en.linkAddr = some (macOf out.to)
-                | .Resolve =>
-                    _root_.Link.Nd.isMulticast (ndNaReplyOf q'.nd.own s.address sol).destination = false ∧
-                    (q.nd.cache (ndNaReplyOf q'.nd.own s.address sol).destination).all (·.reach == .incomplete) = true
-              rw [hrep_n]; exact htl
-            anycast_at_ok := by rw [hanyc_n]; exact hrel.anycast_at_ok
-            target_assigned := by
-              have hass : q.nd.assigned sol.target = true := hrel.target_assigned
-              change q'.nd.assigned sol.target = true
-              rwa [hass_eq]
-            target_nonmcast := hrel.target_nonmcast
-            target_nonzero := hrel.target_nonzero
-            src_nonloopback := hrel.src_nonloopback
-            src_nonmcast := hrel.src_nonmcast
-            icmp_type := hrel.icmp_type
-            icmp_valid := hrel.icmp_valid
-            icmp_target := hrel.icmp_target }
-      owed_up_start_lt := by rw [hinv_fields.owed_up_start]; exact inv.owed_up_start_lt
-      owed_up_len_le := hup_len'
-      owed_up_eq := by
-        rw [hup_ring, ← inv.owed_up_eq]
-        simp [q', n', inv.maxOwedUp_eq, readOwedUp, readAddressReport, ip6Of_toList]
-      ipv6_enabled := inv.ipv6_enabled
-      own_len_le := by rw [hinv_fields.nd_own_len]; exact inv.own_len_le
-      own_nonzero := by
-        intro i hi o' ho'
-        rw [hinv_fields.nd_own_len] at hi
-        rw [hown_val] at ho'
-        by_cases heq : i = at'.val
-        · subst heq
-          rw [List.getElem?_set_self (by omega)] at ho'; cases ho'
-          exact inv.own_nonzero at'.val hat_lt o ho
-        · rw [List.getElem?_set_ne (Ne.symm heq)] at ho'
-          exact inv.own_nonzero i hi o' ho'
-      own_nodup := hnodup'
-      own_eq := hown_eq'
-      dups_mem := by
-        intro a
-        rw [hq'_dups]
-        constructor
-        · rintro ⟨d, hd⟩
-          rcases List.mem_append.mp hd with h1 | h2
-          · obtain ⟨o2, ho2m, ho2st, ho2a⟩ := (inv.dups_mem a).mp ⟨d, h1⟩
-            obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem ho2m
-            have hj' : j < s.nd.own_len.val := by rw [List.length_take] at hj; omega
-            have hg2 : s.nd.own.val[j]? = some ((s.nd.own.val.take s.nd.own_len.val)[j]'hj) := by
-              rw [List.getElem_take, List.getElem?_eq_getElem (by omega)]
-            have hne : j ≠ at'.val := by
-              intro e; subst e; rw [ho] at hg2; cases hg2; rw [htent] at ho2st; cases ho2st
-            have hmem' : (s.nd.own.val.take s.nd.own_len.val)[j]'hj ∈ s'.nd.own.val.take s'.nd.own_len.val := by
-              rw [htake_set]
-              have hlt' : j < ((s.nd.own.val.take s.nd.own_len.val).set at'.val
-                  { o with dad := dad', state := .Duplicate, deadline := core.num.U64.MAX }).length := by simpa using hj
-              have hge := List.getElem_set_ne (l := s.nd.own.val.take s.nd.own_len.val)
-                (i := at'.val) (j := j) (a := { o with dad := dad', state := .Duplicate, deadline := core.num.U64.MAX })
-                (Ne.symm hne) hlt'
-              rw [← hge]; exact List.getElem_mem hlt'
-            exact ⟨_, hmem', ho2st, ho2a⟩
-          · simp only [List.mem_singleton, Prod.mk.injEq] at h2
-            refine ⟨{ o with dad := dad', state := .Duplicate, deadline := core.num.U64.MAX }, ?_, rfl, h2.1.symm⟩
-            rw [htake_set]
-            have hlt' : at'.val < (s.nd.own.val.take s.nd.own_len.val).length := by
-              rw [List.length_take]; omega
-            have hmem_s := List.getElem_mem (l := (s.nd.own.val.take s.nd.own_len.val).set at'.val
-              { o with dad := dad', state := .Duplicate, deadline := core.num.U64.MAX })
-              (n := at'.val) (by simpa using hlt')
-            simpa [List.getElem_set_self] using hmem_s
-        · rintro ⟨o2, ho2m, ho2st, ho2a⟩
-          rw [htake_set] at ho2m
-          obtain ⟨j, hj, hjeq⟩ := List.getElem_of_mem ho2m
-          have hj_len : j < (s.nd.own.val.take s.nd.own_len.val).length := by simpa using hj
-          by_cases hja : j = at'.val
-          · subst hja
-            rw [List.getElem_set_self] at hjeq
-            subst hjeq
-            exact ⟨false, List.mem_append_right _ (List.mem_singleton.mpr (Prod.ext ho2a.symm rfl))⟩
-          · rw [List.getElem_set_ne (Ne.symm hja)] at hjeq
-            subst hjeq
-            obtain ⟨d, hd⟩ := (inv.dups_mem a).mpr ⟨_, List.getElem_mem hj_len, ho2st, ho2a⟩
-            exact ⟨d, List.mem_append_left _ hd⟩
-      dups_false := by
-        intro p hp
-        rw [hq'_dups] at hp
-        rcases List.mem_append.mp hp with h1 | h2
-        · exact inv.dups_false p h1
-        · simp only [List.mem_singleton] at h2; subst h2; rfl
-      own_dad_inv := by
-        intro i hi o' ho' htent'
-        rw [hinv_fields.nd_own_len] at hi
-        rw [hown_val] at ho'
-        by_cases hia : i = at'.val
-        · subst hia
-          rw [List.getElem?_set_self (by omega)] at ho'; cases ho'; cases htent'
-        · rw [List.getElem?_set_ne (Ne.symm hia)] at ho'
-          rw [hinv_fields.now,
-            hinv_fields.nd_retrans_ms]
-          exact inv.own_dad_inv i hi o' ho' htent'
-      own_refused_inv := by
-        intro i hi o' ho' htent'
-        rw [hinv_fields.nd_own_len] at hi
-        rw [hown_val] at ho'
-        by_cases hia : i = at'.val
-        · subst hia
-          rw [List.getElem?_set_self (by omega)] at ho'; cases ho'; cases htent'
-        · rw [List.getElem?_set_ne (Ne.symm hia)] at ho'
-          (try rw [hinv_fields.now]);
-            (try rw [hinv_fields.nd_retrans_ms])
-          exact inv.own_refused_inv i hi o' ho' htent'
-      active_count_lt := by rw [hinv_fields.nd_cache]; exact inv.active_count_lt
-      cache_nodup := by rw [hinv_fields.nd_cache]; exact inv.cache_nodup
-      cache_nonmcast := by rw [hinv_fields.nd_cache]; exact inv.cache_nonmcast
-      cache_failed := by rw [hinv_fields.nd_cache]; exact inv.cache_failed
-      nd_cooldown := by
-        rw [hinv_fields.now, hinv_fields.nd_cache]
-        exact inv.nd_cooldown
-      cache_eq := by rw [hinv_fields.nd_cache]; exact inv.cache_eq
-      cache_fields := by
-        rw [hinv_fields.nd_cache, hinv_fields.now]
-        intro nb hnb hnz
-        have hcf := inv.cache_fields nb hnb hnz
-        have hdl : cacheDeadline s'.nd nb = cacheDeadline s.nd nb := by
-          simp [cacheDeadline, hinv_fields.nd_reachable_ms,
-            hinv_fields.nd_retrans_ms]
-        rw [hdl]; exact hcf
-      owedNs_perm := by rw [hinv_fields.nd_cache]; exact inv.owedNs_perm
-      nsTimes_bound := by
-        rw [hinv_fields.nd_cache,
-          hinv_fields.nd_ns_unheld]
-        exact inv.nsTimes_bound
-      ns_unheld_le := by
-        rw [hinv_fields.nd_ns_unheld,
-          hinv_fields.now]
-        exact inv.ns_unheld_le
-      cache_spaced_le_since := by
-        rw [hinv_fields.nd_cache]; exact inv.cache_spaced_le_since
-      retransChangedAt_le := by rw [hinv_fields.now]; exact inv.retransChangedAt_le
-      routers_nodup := by rw [hinv_fields.nd_routers]; exact inv.routers_nodup
-      routers_eq := by rw [hinv_fields.nd_routers]; exact inv.routers_eq
-      routers_fields := by
-        rw [hinv_fields.nd_routers, hinv_fields.now]
-        exact inv.routers_fields
-      dests_nodup := by
-        rw [hinv_fields.nd_dests]; exact inv.dests_nodup
-      dests_nonmcast := by
-        rw [hinv_fields.nd_dests]; exact inv.dests_nonmcast
-      dest_next_lt := by
-        rw [hinv_fields.nd_dest_next]; exact inv.dest_next_lt
-      dests_eq := by
-        rw [hinv_fields.nd_dests]; exact inv.dests_eq
-      vars_eq := by
-        rw [hinv_fields.nd_base_reachable_ms,
-          hinv_fields.nd_reachable_ms,
-          hinv_fields.nd_retrans_ms,
-          hinv_fields.nd_cur_hop_limit,
-          hinv_fields.nd_link_mtu]
-        exact inv.vars_eq
-      mtu_bounds := by
-        rw [hinv_fields.nd_link_mtu]; exact inv.mtu_bounds
-      retrans_bounds := by
-        rw [hinv_fields.nd_retrans_ms]; exact inv.retrans_bounds
-      reachable_bounds := by
-        rw [hinv_fields.nd_base_reachable_ms,
-          hinv_fields.nd_reachable_ms]
-        exact inv.reachable_bounds
-      enabled_eq := by
-        rw [hinv_fields.nd_enabled,
-          hinv_fields.nd_enabled_at]
-        exact inv.enabled_eq
-      enabled_inv := by rw [hs'_eq]; exact inv.enabled_inv
-      rs_len := by rw [hs'_eq]; exact inv.rs_len
-      rs_last := by rw [hs'_eq]; exact inv.rs_last
-      rs_solicit_at := by rw [hs'_eq]; exact inv.rs_solicit_at
-      due_bound := by
-        refine ⟨?_, ?_, ?_, ?_⟩
-        · rw [hinv_fields.due,
-            hinv_fields.nd_solicit_at]
-          exact inv.due_bound.1
-        · intro i hi o' ho' htent'
+    (LinkStateFrame.inv_frame inv [.owedUp, .owedUpLen, .ndOwn, .ndGeneration] [.arpClock, .dups, .ndOwn, .ndOwedUp, .ndMissedDeadline]
+      (by frame_same [hinv_fields.address, hinv_fields.keep_ms, hinv_fields.nd_dad_transmits, hinv_fields.now, hinv_fields.addresses_len, hinv_fields.addresses, hinv_fields.neighbours, hinv_fields.unheld_since, hinv_fields.arp_due, hs'_eq, hinv_fields.owed_start, hinv_fields.owed_len, hinv_fields.owed, hinv_fields.owed_up_start, hinv_fields.nd_own_len, hinv_fields.nd_retrans_ms, hinv_fields.nd_cache, hinv_fields.nd_reachable_ms, hinv_fields.nd_ns_unheld, hinv_fields.nd_routers, hinv_fields.nd_dests, hinv_fields.nd_dest_next, hinv_fields.nd_base_reachable_ms, hinv_fields.nd_cur_hop_limit, hinv_fields.nd_link_mtu, hinv_fields.nd_enabled, hinv_fields.nd_enabled_at, hinv_fields.due, hinv_fields.nd_solicit_at])
+      (by frame_same [hqat, hq'_dups])
+      (by
+        state_frame_rest
+        case clockEq =>
+          rw [hinv_fields.now]; simp only [q', hqat]; exact inv.clock_eq
+        case owedNdRel =>
+          obtain ⟨dr, lv, hperm, hdrop, hlive⟩ := inv.owed_nd_rel
+          refine ⟨dr, lv, hperm, ?_, ?_⟩
+          · intro x hx
+            left
+            have := missed_of_dropped_mem inv hperm hdrop hm x hx
+            simp [q', n', hm_or, this]
+          · rw [hinv_fields.address, hinv_fields.owed, hinv_fields.owed_start,
+              hinv_fields.owed_len]
+            refine hlive.imp fun out sol hrel => ?_
+            have hne_tar : sol.target ≠ ip6Of o.address := by
+              intro heq
+              have ha : q.nd.assigned sol.target = true := hrel.target_assigned
+              rw [heq] at ha
+              have := ((own_mem_iff_of_stateInv inv o.address).2 at'.val hat_lt o ho rfl).1 htent
+              rw [this.2] at ha; cases ha
+            have hanyc_eq : (q'.nd.own.any fun x => x.address == sol.target && x.anycast) =
+                (q.nd.own.any fun x => x.address == sol.target && x.anycast) := by
+              rw [Bool.eq_iff_iff]; simp only [q', n', _root_.Link.Nd.Host.without, List.any_eq_true,
+                List.mem_filter, Bool.and_eq_true, beq_iff_eq, bne_iff_ne]
+              constructor
+              · rintro ⟨x, ⟨hx, -⟩, h1, h2⟩; exact ⟨x, hx, h1, h2⟩
+              · rintro ⟨x, hx, h1, h2⟩; exact ⟨x, ⟨hx, h1.symm ▸ hne_tar⟩, h1, h2⟩
+            have hass_eq : q'.nd.assigned sol.target = q.nd.assigned sol.target := by
+              rw [Bool.eq_iff_iff]; simp only [q', n', _root_.Link.Calls.NdState.assigned,
+                _root_.Link.Nd.Host.without, List.any_eq_true, List.mem_filter, Bool.and_eq_true,
+                beq_iff_eq, bne_iff_ne]
+              constructor
+              · rintro ⟨x, ⟨hx, -⟩, h1, h2⟩; exact ⟨x, hx, h1, h2⟩
+              · rintro ⟨x, hx, h1, h2⟩; exact ⟨x, ⟨hx, h1.symm ▸ hne_tar⟩, h1, h2⟩
+            have hanyc_n : ndNaAnycastOf q'.nd.own sol = ndNaAnycastOf q.nd.own sol := hanyc_eq
+            have hrep_n : ndNaReplyOf q'.nd.own s.address sol = ndNaReplyOf q.nd.own s.address sol := by
+              simp only [ndNaReplyOf, hanyc_n]
+            exact {
+              received_le := by simpa [q', hqat, n'] using hrel.received_le
+              header_source := by rw [hrep_n]; exact hrel.header_source
+              destination_eq := by rw [hrep_n]; exact hrel.destination_eq
+              option_eq := by rw [hrep_n]; exact hrel.option_eq
+              target_link_ok := by
+                have htl := hrel.target_link_ok
+                change match out.target_link with
+                  | .Known =>
+                      if _root_.Link.Nd.isMulticast (ndNaReplyOf q'.nd.own s.address sol).destination then
+                        macOf out.to = _root_.Link.Nd.multicastMac (ndNaReplyOf q'.nd.own s.address sol).destination
+                      else
+                        ∀ en, q.nd.cache (ndNaReplyOf q'.nd.own s.address sol).destination = some en → en.reach ≠ .incomplete →
+                          en.linkAddr = some (macOf out.to)
+                  | .Resolve =>
+                      _root_.Link.Nd.isMulticast (ndNaReplyOf q'.nd.own s.address sol).destination = false ∧
+                      (q.nd.cache (ndNaReplyOf q'.nd.own s.address sol).destination).all (·.reach == .incomplete) = true
+                rw [hrep_n]; exact htl
+              anycast_at_ok := by rw [hanyc_n]; exact hrel.anycast_at_ok
+              target_assigned := by
+                have hass : q.nd.assigned sol.target = true := hrel.target_assigned
+                change q'.nd.assigned sol.target = true
+                rwa [hass_eq]
+              target_nonmcast := hrel.target_nonmcast
+              target_nonzero := hrel.target_nonzero
+              src_nonloopback := hrel.src_nonloopback
+              src_nonmcast := hrel.src_nonmcast
+              icmp_type := hrel.icmp_type
+              icmp_valid := hrel.icmp_valid
+              icmp_target := hrel.icmp_target }
+        case owedUpLenLe =>
+          exact hup_len'
+        case owedUpEq =>
+          rw [hup_ring, ← inv.owed_up_eq]
+          simp [q', n', inv.maxOwedUp_eq, readOwedUp, readAddressReport, ip6Of_toList]
+        case ownNonzero =>
+          intro i hi o' ho'
           rw [hinv_fields.nd_own_len] at hi
-          rw [hinv_fields.due]
+          rw [hown_val] at ho'
+          by_cases heq : i = at'.val
+          · subst heq
+            rw [List.getElem?_set_self (by omega)] at ho'; cases ho'
+            exact inv.own_nonzero at'.val hat_lt o ho
+          · rw [List.getElem?_set_ne (Ne.symm heq)] at ho'
+            exact inv.own_nonzero i hi o' ho'
+        case ownNodup =>
+          exact hnodup'
+        case ownEq =>
+          exact hown_eq'
+        case dupsMem =>
+          intro a
+          rw [hq'_dups]
+          constructor
+          · rintro ⟨d, hd⟩
+            rcases List.mem_append.mp hd with h1 | h2
+            · obtain ⟨o2, ho2m, ho2st, ho2a⟩ := (inv.dups_mem a).mp ⟨d, h1⟩
+              obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem ho2m
+              have hj' : j < s.nd.own_len.val := by rw [List.length_take] at hj; omega
+              have hg2 : s.nd.own.val[j]? = some ((s.nd.own.val.take s.nd.own_len.val)[j]'hj) := by
+                rw [List.getElem_take, List.getElem?_eq_getElem (by omega)]
+              have hne : j ≠ at'.val := by
+                intro e; subst e; rw [ho] at hg2; cases hg2; rw [htent] at ho2st; cases ho2st
+              have hmem' : (s.nd.own.val.take s.nd.own_len.val)[j]'hj ∈ s'.nd.own.val.take s'.nd.own_len.val := by
+                rw [htake_set]
+                have hlt' : j < ((s.nd.own.val.take s.nd.own_len.val).set at'.val
+                    { o with dad := dad', state := .Duplicate, deadline := core.num.U64.MAX }).length := by simpa using hj
+                have hge := List.getElem_set_ne (l := s.nd.own.val.take s.nd.own_len.val)
+                  (i := at'.val) (j := j) (a := { o with dad := dad', state := .Duplicate, deadline := core.num.U64.MAX })
+                  (Ne.symm hne) hlt'
+                rw [← hge]; exact List.getElem_mem hlt'
+              exact ⟨_, hmem', ho2st, ho2a⟩
+            · simp only [List.mem_singleton, Prod.mk.injEq] at h2
+              refine ⟨{ o with dad := dad', state := .Duplicate, deadline := core.num.U64.MAX }, ?_, rfl, h2.1.symm⟩
+              rw [htake_set]
+              have hlt' : at'.val < (s.nd.own.val.take s.nd.own_len.val).length := by
+                rw [List.length_take]; omega
+              have hmem_s := List.getElem_mem (l := (s.nd.own.val.take s.nd.own_len.val).set at'.val
+                { o with dad := dad', state := .Duplicate, deadline := core.num.U64.MAX })
+                (n := at'.val) (by simpa using hlt')
+              simpa [List.getElem_set_self] using hmem_s
+          · rintro ⟨o2, ho2m, ho2st, ho2a⟩
+            rw [htake_set] at ho2m
+            obtain ⟨j, hj, hjeq⟩ := List.getElem_of_mem ho2m
+            have hj_len : j < (s.nd.own.val.take s.nd.own_len.val).length := by simpa using hj
+            by_cases hja : j = at'.val
+            · subst hja
+              rw [List.getElem_set_self] at hjeq
+              subst hjeq
+              exact ⟨false, List.mem_append_right _ (List.mem_singleton.mpr (Prod.ext ho2a.symm rfl))⟩
+            · rw [List.getElem_set_ne (Ne.symm hja)] at hjeq
+              subst hjeq
+              obtain ⟨d, hd⟩ := (inv.dups_mem a).mpr ⟨_, List.getElem_mem hj_len, ho2st, ho2a⟩
+              exact ⟨d, List.mem_append_left _ hd⟩
+        case dupsFalse =>
+          intro p hp
+          rw [hq'_dups] at hp
+          rcases List.mem_append.mp hp with h1 | h2
+          · exact inv.dups_false p h1
+          · simp only [List.mem_singleton] at h2; subst h2; rfl
+        case ownDadInv =>
+          intro i hi o' ho' htent'
+          rw [hinv_fields.nd_own_len] at hi
           rw [hown_val] at ho'
           by_cases hia : i = at'.val
-          · subst hia; rw [List.getElem?_set_self (by omega)] at ho'; cases ho'; cases htent'
+          · subst hia
+            rw [List.getElem?_set_self (by omega)] at ho'; cases ho'; cases htent'
           · rw [List.getElem?_set_ne (Ne.symm hia)] at ho'
-            exact inv.due_bound.2.1 i hi o' ho' htent'
-        · rw [hinv_fields.due,
-            hinv_fields.nd_cache,
-            hinv_fields.nd_retrans_ms]
-          exact inv.due_bound.2.2.1
-        · rw [hinv_fields.due,
-            hinv_fields.nd_routers]
-          exact inv.due_bound.2.2.2 }
+            rw [hinv_fields.now,
+              hinv_fields.nd_retrans_ms]
+            exact inv.own_dad_inv i hi o' ho' htent'
+        case ownRefusedInv =>
+          intro i hi o' ho' htent'
+          rw [hinv_fields.nd_own_len] at hi
+          rw [hown_val] at ho'
+          by_cases hia : i = at'.val
+          · subst hia
+            rw [List.getElem?_set_self (by omega)] at ho'; cases ho'; cases htent'
+          · rw [List.getElem?_set_ne (Ne.symm hia)] at ho'
+            (try rw [hinv_fields.now]);
+              (try rw [hinv_fields.nd_retrans_ms])
+            exact inv.own_refused_inv i hi o' ho' htent'
+        case dueBoundFld =>
+          refine ⟨?_, ?_, ?_, ?_⟩
+          · rw [hinv_fields.due,
+              hinv_fields.nd_solicit_at]
+            exact inv.due_bound.1
+          · intro i hi o' ho' htent'
+            rw [hinv_fields.nd_own_len] at hi
+            rw [hinv_fields.due]
+            rw [hown_val] at ho'
+            by_cases hia : i = at'.val
+            · subst hia; rw [List.getElem?_set_self (by omega)] at ho'; cases ho'; cases htent'
+            · rw [List.getElem?_set_ne (Ne.symm hia)] at ho'
+              exact inv.due_bound.2.1 i hi o' ho' htent'
+          · rw [hinv_fields.due,
+              hinv_fields.nd_cache,
+              hinv_fields.nd_retrans_ms]
+            exact inv.due_bound.2.2.1
+          · rw [hinv_fields.due,
+              hinv_fields.nd_routers]
+            exact inv.due_bound.2.2.2))
 
 /-! ### Step-lifting helpers for `collect` / `nsUnsendable` / `resolve` / `dropUnresolvedNa` -/
 

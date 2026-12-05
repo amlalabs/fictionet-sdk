@@ -1,3 +1,5 @@
+import LinkLayer.Lemmas.BareIp.FrameTactic
+import LinkLayer.Lemmas.BareIp.Def
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -26,7 +28,7 @@ Neighbor Discovery are bypassed:
   installs/withdraws IPv4 and IPv6 addresses (assigning IPv6 addresses immediately
   without DAD, queuing `AddressReport::Assigned` into `owed_up` for `pull`).
 
-This file: `BareIpInv`, `BareIpRel`. -/
+`BareIpInv` and `BareIpRel` are in `Def.lean`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerNdWire LinkLayerProgress
@@ -81,82 +83,6 @@ private theorem bare_forall₂_append {α β : Type} {R : α → β → Prop} {a
   induction h₁ with
   | nil => simpa using h₂
   | cons hab _ ih => exact .cons hab ih
-
-/-! ## Section 1: Invariant and relation -/
-
-/-- State invariant for a `Link<Arrays>` running on `Medium.Ip` (`c.bareIp = true`). -/
-structure BareIpInv (c : _root_.Link.Calls.Config) (s : ArrayLink)
-    (q : _root_.Link.Calls.State) : Prop where
-  bareIp_true : c.bareIp = true
-  transmits_zero : c.transmits = 0
-  maxAddrs4_eq : c.maxAddrs4 = some 4
-  maxAddrs6_eq : c.maxAddrs6 = some 4
-  maxOwedUp_eq : c.maxOwedUp = some 16
-  supportsLifetimes_eq : c.supportsLifetimes = false
-  medium : s.medium = .Ip
-  clock_eq : q.arp.clock = s.now.val
-  arp_table_nil : q.arp.table = []
-  arp_owed_nil : q.arp.owed = []
-  arp_asked_nil : q.arp.asked = []
-  addrs4_len : s.addresses_len.val ≤ 4
-  addrs4_nodup : (s.addresses.val.take s.addresses_len.val).Nodup
-  addrs4_eq : q.addrs4 = (s.addresses.val.take s.addresses_len.val).map
-    fun a => (_root_.Link.Eth.etherTypeIPv4, bytes4 a)
-  nb_empty : ∀ n ∈ s.neighbours.val, n.kept = .Empty ∧ n.want = .No ∧ n.asked = .Never
-  unheld_never : s.unheld_since = .Never
-  arp_due_max : s.arp_due = core.num.U64.MAX
-  keep_ms_pos : 0 < s.keep_ms.val
-  nd_cache_none : ∀ a, q.nd.cache a = none
-  nd_routers_none : ∀ a, q.nd.routers a = none
-  nd_dest_none : ∀ a, q.nd.dest a = none
-  nd_owedNa_nil : q.nd.owedNa = []
-  nd_owedNs_nil : q.nd.owedNs = []
-  nd_enabled_none : q.nd.enabled = none
-  nd_rs_nil : q.nd.rs = []
-  nd_ipv6_enabled : q.nd.ipv6Disabled = false
-  nd_not_missed : q.nd.missedDeadline = false
-  dups_nil : q.dups = []
-  vars_mtu : q.nd.vars.linkMtu = 1500
-  vars_hop : q.nd.vars.curHopLimit = 0
-  s_mtu : s.nd.link_mtu = 1500#u32
-  s_hop : s.nd.cur_hop_limit = 0#u8
-  s_retrans_pos : 0 < s.nd.retrans_ms.val
-  own_len_le : s.nd.own_len.val ≤ 4
-  own_nodup : ((s.nd.own.val.take s.nd.own_len.val).map (·.address)).Nodup
-  own_assigned : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o →
-    o.address ≠ 0#u128 ∧ o.address ≠ 1#u128 ∧ o.address.val / 2 ^ 120 ≠ 0xff ∧
-    o.state = .Assigned ∧ o.deadline = core.num.U64.MAX
-  own_eq : q.nd.own = (s.nd.own.val.take s.nd.own_len.val).map fun o =>
-    ⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩
-  cache_empty : ∀ n ∈ s.nd.cache.val, n.address = 0#u128
-  routers_empty : ∀ r ∈ s.nd.routers.val, r.address = 0#u128
-  enabled_no : s.nd.enabled = .No
-  solicit_at_max : s.nd.solicit_at = core.num.U64.MAX
-  solicitations_zero : s.nd.solicitations = 0#u8
-  due_max : s.due = core.num.U64.MAX
-  owed_start_lt : s.owed_start.val < 8
-  owed_len_zero : s.owed_len = 0#usize
-  owed_up_start_lt : s.owed_up_start.val < 32
-  owed_up_len_le : s.owed_up_len.val ≤ 16
-  owed_up_eq : q.nd.owedUp = (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp
-
-/-- Top-level relation for `Medium.Ip`: `Runs` + `Kept` + `BareIpInv`. -/
-def BareIpRel (c : _root_.Link.Calls.Config) (s : ArrayLink)
-    (l : List _root_.Link.Calls.Ev)
-    (h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
-      (fictionet_interface_packets.ToIp (Slice U8))
-      (fictionet_interface_packets.Frame U32)
-      fictionet_interface_packets.Taken
-      fictionet_interface_frames.Device
-      fictionet_interface_frames.Device
-      fictionet_interface_packets.LinkCall
-      fictionet_interface_packets.LinkAnswer
-      fictionet_interface_datagrams.SendRefusal)) : Prop :=
-  ∃ q,
-    Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)
-      (_root_.Link.Calls.Step c) l q ∧
-    Machines.Calls.Kept (_root_.Link.Calls.rfc c) _root_.Link.Calls.linkReading l h ∧
-    BareIpInv c s q
 
 /-! ## Section 2: General RFC helpers for bare IP -/
 
@@ -241,27 +167,15 @@ theorem bare_recoverable_any {c : _root_.Link.Calls.Config} {s : ArrayLink}
     cases ht'
   · refine ⟨q', LinkLayerState.runs_append hrun hrun', ?_⟩
     have inv' : BareIpInv c { s with owed_up_len := 0#usize } q' :=
-      { inv with
-        clock_eq := by rw [hq']; exact inv.clock_eq
-        arp_table_nil := by rw [hq']; exact inv.arp_table_nil
-        arp_owed_nil := by rw [hq']; exact inv.arp_owed_nil
-        arp_asked_nil := by rw [hq']; exact inv.arp_asked_nil
-        addrs4_eq := by rw [hq']; exact inv.addrs4_eq
-        nd_cache_none := by rw [hq']; exact inv.nd_cache_none
-        nd_routers_none := by rw [hq']; exact inv.nd_routers_none
-        nd_dest_none := by rw [hq']; exact inv.nd_dest_none
-        nd_owedNa_nil := by rw [hq']; exact inv.nd_owedNa_nil
-        nd_owedNs_nil := by rw [hq']; exact inv.nd_owedNs_nil
-        nd_enabled_none := by rw [hq']; exact inv.nd_enabled_none
-        nd_rs_nil := by rw [hq']; exact inv.nd_rs_nil
-        nd_ipv6_enabled := by rw [hq']; exact inv.nd_ipv6_enabled
-        nd_not_missed := by rw [hq']; exact inv.nd_not_missed
-        dups_nil := by rw [hq']; exact inv.dups_nil
-        vars_mtu := by rw [hq']; exact inv.vars_mtu
-        vars_hop := by rw [hq']; exact inv.vars_hop
-        own_eq := by rw [hq']; exact inv.own_eq
-        owed_up_len_le := by change (0#usize).val ≤ 16; decide
-        owed_up_eq := by rw [hq']; simp [ringElems] }
+      (LinkBareIpFrame.inv_frame inv [.owedUpLen] [.ndOwedUp]
+        (by frame_same)
+        (by frame_same [hq'])
+        (by
+          bare_frame_rest
+          case owedUpLenLe =>
+            change (0#usize).val ≤ 16; decide
+          case owedUpEq =>
+            rw [hq']; simp [ringElems]))
     exact (bare_done_iff inv').mpr (by rw [hq'])
 
 theorem bare_onTime {c : _root_.Link.Calls.Config} {s' : ArrayLink}
@@ -465,7 +379,10 @@ theorem bare_tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Lin
         cases nd; dsimp only at hm; subst hm; rfl⟩
   have hadv : Link.advance Mem s now = ok s1 :=
     LinkLayerState.advance_spec s now
-  refine ⟨hadv, hnow1, hstep, { inv with clock_eq := rfl }⟩
+  refine ⟨hadv, hnow1, hstep, LinkBareIpFrame.inv_frame inv [.now] [.arpClock]
+    (by frame_same) (by frame_same) (by
+      bare_frame_rest
+      case clockEq => rfl)⟩
 
 /-! ## Section 3: Pure execution specs on bare IP states -/
 
