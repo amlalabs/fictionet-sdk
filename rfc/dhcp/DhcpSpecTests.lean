@@ -1780,5 +1780,43 @@ theorem select_discover_anchored_neg :
 #print axioms select_records_request_time_pos
 #print axioms select_discover_anchored_neg
 
+/-! ## Minimum lease floor profile clause (`LeaseFromWithMin`) -/
+
+private def flooredZeroLease : Lease :=
+  { zeroLease with t1 := some 10000, t2 := some 17500, expiry := some 20000 }
+
+/-- Positive: with floor 0, `LeaseFromWithMin` accepts the RFC 2131 zero-second lease. -/
+theorem zero_lease_with_min_zero_pos :
+    LeaseFromWithMin 0 0 zeroLeaseAck zeroLease :=
+  (leaseFromWithMin_zero_iff 0 zeroLeaseAck zeroLease).mpr zero_lease_taken_expired_pos
+
+/-- Positive: with a 20 s floor, a zero-second lease is raised to 20 000 ms
+with default timers T1 = 10 000 ms and T2 = 17 500 ms. -/
+theorem zero_lease_raised_to_floor_pos :
+    LeaseFromWithMin 20 0 zeroLeaseAck flooredZeroLease := by
+  have h51 : zeroLeaseAck.durationOpt 51 = some (.seconds 0) := by decide +kernel
+  have h58 : zeroLeaseAck.durationOpt 58 = none := by decide +kernel
+  have h59 : zeroLeaseAck.durationOpt 59 = none := by decide +kernel
+  refine ⟨rfl, by decide +kernel, by decide +kernel, ?_, ⟨.seconds 0, h51, ?_,
+    fun h => (by cases h), ?_⟩, by decide +kernel⟩
+  · rw [h51]; rfl
+  · intro _
+    exact ⟨fun _ h => (by rw [h58] at h; cases h), fun _ h => (by rw [h59] at h; cases h)⟩
+  · left
+    exact Or.inl ⟨rfl, rfl⟩
+
+/-- Negative: with a 20 s floor, keeping expiry = 0 for a zero-second lease fails
+`LeaseFromWithMin 20`. -/
+theorem zero_lease_unraised_under_floor_neg :
+    ¬ LeaseFromWithMin 20 0 zeroLeaseAck zeroLease := by
+  intro h
+  have h51 : zeroLeaseAck.durationOpt 51 = some (.seconds 0) := by decide +kernel
+  have hexp := leaseFromWithMin_expiry_of_lt 20 0 0 zeroLeaseAck zeroLease h h51 (by decide)
+  simp [zeroLease] at hexp
+
+#print axioms zero_lease_with_min_zero_pos
+#print axioms zero_lease_raised_to_floor_pos
+#print axioms zero_lease_unraised_under_floor_neg
+
 end SpecTests
 end Dhcp

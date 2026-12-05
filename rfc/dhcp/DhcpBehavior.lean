@@ -2186,6 +2186,108 @@ def LeaseFrom (sentAt : Nat) (ack : Message) (l : Lease) : Prop :=
   -- is an address a host may have (`hostAddress`, RFC 1122 §3.2.1.3).
   hostAddress l.server = true
 
+/-- Effective lease duration under a client minimum lease floor `minLease`
+(seconds): a finite lease shorter than `minLease` is raised to `minLease`;
+infinity stays infinite. `minLease = 0` leaves every duration unchanged
+(the RFC 2131 §4.4.5 rule). -/
+def floorDuration (minLease : Nat) : Duration → Duration
+  | .seconds n => .seconds (max n minLease)
+  | .infinity => .infinity
+
+/-- Profile clause for `LeaseTimers` under a client minimum lease floor
+`minLease` (seconds, default 20 s; see `rfc/dhcp/DEVIATIONS.md`). With
+`minLease = 0`, this is equivalent to `LeaseTimers`. -/
+def LeaseTimersWithMin (minLease sentAt : Nat) (ack : Message) (l : Lease) : Prop :=
+  ∃ raw, ack.durationOpt 51 = some raw ∧
+    let d := floorDuration minLease raw
+    (LeaseTimesOk (givenTimer sentAt ack 58 (defaultTimer sentAt 1 2 d))
+        (givenTimer sentAt ack 59 (defaultTimer sentAt 7 8 d)) l.expiry →
+      (∀ x, ack.durationOpt 58 = some x → l.t1 = givenTimer sentAt ack 58 none) ∧
+      (∀ x, ack.durationOpt 59 = some x → l.t2 = givenTimer sentAt ack 59 none)) ∧
+    (d = .infinity →
+      (ack.durationOpt 58 = none → l.t1 = none) ∧ (ack.durationOpt 59 = none → l.t2 = none)) ∧
+    (LeaseTimesOk l.t1 l.t2 l.expiry ∨
+      (¬ LeaseTimesOk (defaultTimer sentAt 1 2 d) (defaultTimer sentAt 7 8 d) l.expiry ∧
+        l.t1 = l.expiry ∧ l.t2 = l.expiry))
+
+/-- Profile clause for `LeaseFrom` under a client minimum lease floor
+`minLease` (seconds, default 20 s; see `rfc/dhcp/DEVIATIONS.md`).
+* `minLease = 0` recovers RFC 2131's `LeaseFrom` (`leaseFromWithMin_zero_iff`).
+* Any ACK granting at least `minLease` seconds (or infinity) agrees with
+  `LeaseFrom` (`leaseFromWithMin_of_ge_iff`).
+* A finite lease shorter than `minLease` seconds is raised to `minLease`
+  seconds, giving expiry `sentAt + 1000 * minLease`
+  (`leaseFromWithMin_expiry_of_lt`) and T1/T2 from `LeaseTimersWithMin`. -/
+def LeaseFromWithMin (minLease sentAt : Nat) (ack : Message) (l : Lease) : Prop :=
+  l.addr = ack.yiaddr ∧
+  ack.serverId = some l.server ∧
+  usableAddress ack.yiaddr (ack.addrOpt 1) = true ∧
+  (match ack.durationOpt 51 with
+   | some (.seconds n) => l.expiry = some (sentAt + 1000 * max n minLease)
+   | some .infinity => l.expiry = none
+   | none => False) ∧
+  LeaseTimersWithMin minLease sentAt ack l ∧
+  hostAddress l.server = true
+
+private theorem floorDuration_of_ge {minLease : Nat} {d : Duration}
+    (hge : ∀ n, d = .seconds n → minLease ≤ n) : floorDuration minLease d = d := by
+  cases d with
+  | seconds n => simp [floorDuration, Nat.max_eq_left (hge n rfl)]
+  | infinity => rfl
+
+/-- When the ACK grants at least `minLease` seconds (or infinity),
+`LeaseTimersWithMin` agrees with `LeaseTimers`. -/
+theorem leaseTimersWithMin_of_ge_iff (minLease sentAt : Nat) (ack : Message) (l : Lease)
+    (hge : ∀ n, ack.durationOpt 51 = some (.seconds n) → minLease ≤ n) :
+    LeaseTimersWithMin minLease sentAt ack l ↔ LeaseTimers sentAt ack l := by
+  unfold LeaseTimersWithMin LeaseTimers
+  constructor
+  · rintro ⟨raw, h51, hrest⟩
+    have hfl : floorDuration minLease raw = raw :=
+      floorDuration_of_ge fun n hn => hge n (hn ▸ h51)
+    refine ⟨raw, h51, ?_⟩
+    dsimp only at hrest
+    rwa [hfl] at hrest
+  · rintro ⟨raw, h51, hrest⟩
+    have hfl : floorDuration minLease raw = raw :=
+      floorDuration_of_ge fun n hn => hge n (hn ▸ h51)
+    refine ⟨raw, h51, ?_⟩
+    dsimp only
+    rwa [hfl]
+
+/-- When the ACK grants at least `minLease` seconds (or infinity),
+`LeaseFromWithMin` agrees with RFC 2131's `LeaseFrom`. -/
+theorem leaseFromWithMin_of_ge_iff (minLease sentAt : Nat) (ack : Message) (l : Lease)
+    (hge : ∀ n, ack.durationOpt 51 = some (.seconds n) → minLease ≤ n) :
+    LeaseFromWithMin minLease sentAt ack l ↔ LeaseFrom sentAt ack l := by
+  unfold LeaseFromWithMin LeaseFrom
+  have htm := leaseTimersWithMin_of_ge_iff minLease sentAt ack l hge
+  cases h51 : ack.durationOpt 51 with
+  | none => simp [htm]
+  | some d =>
+    cases d with
+    | infinity => simp [htm]
+    | seconds n =>
+      have hmax : max n minLease = n := Nat.max_eq_left (hge n h51)
+      simp [hmax, htm]
+
+/-- Setting the floor to `0` recovers RFC 2131's `LeaseFrom` exactly. -/
+theorem leaseFromWithMin_zero_iff (sentAt : Nat) (ack : Message) (l : Lease) :
+    LeaseFromWithMin 0 sentAt ack l ↔ LeaseFrom sentAt ack l :=
+  leaseFromWithMin_of_ge_iff 0 sentAt ack l fun _ _ => Nat.zero_le _
+
+/-- Under a floor `minLease`, a finite lease shorter than `minLease` seconds
+expires `1000 * minLease` ms after `sentAt`. -/
+theorem leaseFromWithMin_expiry_of_lt (minLease sentAt n : Nat) (ack : Message) (l : Lease)
+    (h : LeaseFromWithMin minLease sentAt ack l)
+    (h51 : ack.durationOpt 51 = some (.seconds n)) (hlt : n < minLease) :
+    l.expiry = some (sentAt + 1000 * minLease) := by
+  have hexp := h.2.2.2.1
+  rw [h51] at hexp
+  dsimp only at hexp
+  rw [Nat.max_eq_right (Nat.le_of_lt hlt)] at hexp
+  exact hexp
+
 /-- A finite lease with no T1 or T2 given whose timers are in order has
 `LeaseTimers`. -/
 theorem leaseTimers_of_ordered {sentAt : Nat} {ack : Message} {l : Lease} {d : Duration}
