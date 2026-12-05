@@ -1,6 +1,7 @@
 import FictionetEngineDhcp
 import DhcpRfc
 import DhcpBehavior
+import DhcpEngine.Effect.Received.New
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -118,28 +119,22 @@ theorem received_new_spec {B : Type _}
         (∃ e, Dhcp.decode (specBytes sl.val) = .error e) ∨
         (∃ rd, Dhcp.decode (specBytes sl.val) = .ok rd ∧
           Dhcp.Deviation.opMismatch ∈ rd.deviations) := by
-  unfold Received.new
-  rw [href, bind_ok]
+  have hrun := DhcpEffect.received_new_effect asRef payload
   obtain ⟨r, hr, hdec⟩ := DhcpRfc.decode_rfc sl
-  rw [hr, bind_ok]
   cases r with
   | Err e =>
-    refine ⟨none, rfl, Or.inl ⟨_, hdec⟩⟩
+    refine ⟨none, (hrun _).mpr (.undecoded href hr), Or.inl ⟨_, hdec⟩⟩
   | Ok m =>
-    dsimp only
     obtain ⟨rd, hrd, hov, ⟨hmt, hop, hht, ⟨hhl, hho, hxid, ⟨hsecs, hbc, hrf, ⟨hci, hyi, hsi, hgi⟩⟩⟩⟩⟩ := hdec
     obtain ⟨rd', ok?, hrd', ⟨hdir, hdirIff⟩⟩ := DhcpRfc.direction_rfc sl m hr
     rw [hrd, Except.ok.injEq] at hrd'
     subst hrd'
-    rw [hdir, bind_ok]
     cases ok? with
     | true =>
-      simp only [↓reduceIte]
-      refine ⟨_, rfl, rfl, ⟨rfl, rd, hrd, ⟨hdirIff.mp rfl,
+      refine ⟨_, (hrun _).mpr (.built href hr hdir), rfl, ⟨hr, rd, hrd, ⟨hdirIff.mp rfl,
         hov, hmt, ⟨hop, hht, hhl, ⟨hho, hxid, hsecs, ⟨hbc, hrf, hci, ⟨hyi, hsi, hgi⟩⟩⟩⟩⟩⟩⟩
     | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      refine ⟨none, rfl, Or.inr ⟨rd, hrd, ?_⟩⟩
+      refine ⟨none, (hrun _).mpr (.wrong_way href hr hdir), Or.inr ⟨rd, hrd, ?_⟩⟩
       by_contra hnot
       exact Bool.false_ne_true (hdirIff.mpr hnot)
 

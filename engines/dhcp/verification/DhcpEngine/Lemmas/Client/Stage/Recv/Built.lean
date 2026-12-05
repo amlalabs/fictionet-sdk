@@ -1,5 +1,7 @@
 import DhcpEngine.Lemmas.Client.Stage.Recv.Read
 import DhcpEngine.Lemmas.Client.Run.Step
+import DhcpEngine.Effect.Received.New
+import DhcpEngine.Effect.Dhcp.DirectionOk
 
 /-! # A received message, as `Received::new` built it
 
@@ -59,48 +61,44 @@ theorem built_facts {m : Received B} (h : Built asRef m) :
     Nonempty (BuiltFacts asRef m) := by
   obtain ⟨p, hp⟩ := h
   have hp0 := hp
-  unfold Received.new at hp
-  obtain ⟨sl, hsl, hp⟩ := bind_eq_ok _ _ _ hp
-  obtain ⟨r, -, hp⟩ := bind_eq_ok _ _ _ hp
-  cases r with
-  | Err e =>
-    have : (none : Option (Received B)) = some m := Eq.mp Result.ok.injEq hp
-    cases this
-  | Ok rd0 =>
-    obtain ⟨b, hb, hp⟩ := bind_eq_ok _ _ _ hp
-    cases b with
-    | false => simp at hp
-    | true =>
-      simp only [↓reduceIte, Result.ok.injEq, Option.some.injEq] at hp
-      have hpay : m.payload = p := by subst hp; rfl
-      have hread : m.reading = rd0 := by subst hp; rfl
-      subst hpay hread
-      obtain ⟨r', hr', hv⟩ := DhcpEngineValues.received_new_spec asRef m.payload sl hsl
-      rw [hp0, Result.ok.injEq] at hr'
-      subst hr'
-      obtain ⟨-, hdec, rd, ⟨hrd, -, -, ⟨hmt, hop, -, ⟨-, -, hxid, ⟨-, -, -, ⟨-, hyi, -, -⟩⟩⟩⟩⟩⟩ := hv
-      have hrd' : Dhcp.decode (ofBytes sl.val) = .ok rd := hrd
-      have hmsg : msgOf asRef m = rd.msg := by
-        unfold msgOf
-        rw [hsl]
-        simp only [Result.match.ok, hrd']
-      exact ⟨{
-        payload_slice := sl
-        as_ref := hsl
-        decode := hdec
-        msg_type := by rw [hmsg, hmt]; cases m.reading.kind <;> rfl
-        xid := by rw [hmsg, hxid]
-        yiaddr := by rw [hmsg, hyi]
-        server_op := fun hk => by
-          rw [hmsg, hop]
-          unfold dhcp.Message.direction_ok at hb
-          have hfc : dhcp.MessageType.from_client m.reading.kind = ok false := by
-            revert hk
-            cases m.reading.kind <;> simp [fromServer, dhcp.MessageType.from_client]
-          rw [hfc, bind_ok, Result.ok.injEq] at hb
-          have hne : ¬ m.reading.header.op = 1#u8 := by simpa using hb
-          simp [hne]
-      }⟩
+  obtain ⟨sl, rd0, hsl, -, hb, hm⟩ : ∃ sl rd0, asRef.as_ref p = ok sl ∧
+      dhcp.decode sl = ok (.Ok rd0) ∧ dhcp.Message.direction_ok rd0 = ok true ∧
+      m = { payload := p, reading := rd0 } := by
+    generalize hom : some m = om at hp
+    cases (DhcpEffect.received_new_effect asRef p om).mp hp with
+    | undecoded _ _ => cases hom
+    | wrong_way _ _ _ => cases hom
+    | built hs hd hb => exact ⟨_, _, hs, hd, hb, Option.some.inj hom⟩
+  have hpay : m.payload = p := by subst hm; rfl
+  have hread : m.reading = rd0 := by subst hm; rfl
+  subst hpay hread
+  obtain ⟨r', hr', hv⟩ := DhcpEngineValues.received_new_spec asRef m.payload sl hsl
+  rw [hp0, Result.ok.injEq] at hr'
+  subst hr'
+  obtain ⟨-, hdec, rd, ⟨hrd, -, -, ⟨hmt, hop, -, ⟨-, -, hxid, ⟨-, -, -, ⟨-, hyi, -, -⟩⟩⟩⟩⟩⟩ := hv
+  have hrd' : Dhcp.decode (ofBytes sl.val) = .ok rd := hrd
+  have hmsg : msgOf asRef m = rd.msg := by
+    unfold msgOf
+    rw [hsl]
+    simp only [Result.match.ok, hrd']
+  exact ⟨{
+    payload_slice := sl
+    as_ref := hsl
+    decode := hdec
+    msg_type := by rw [hmsg, hmt]; cases m.reading.kind <;> rfl
+    xid := by rw [hmsg, hxid]
+    yiaddr := by rw [hmsg, hyi]
+    server_op := fun hk => by
+      rw [hmsg, hop]
+      have hfc : DhcpEffect.fromClientOf m.reading.kind = false := by
+        revert hk
+        cases m.reading.kind <;> simp [fromServer, DhcpEffect.fromClientOf]
+      have hne : ¬ m.reading.header.op = 1#u8 := fun h1 => by
+        have := ((DhcpEffect.direction_ok_true _).mp hb).mp h1
+        rw [hfc] at this
+        cases this
+      simp [hne]
+  }⟩
 
 end Built
 

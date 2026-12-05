@@ -1,5 +1,8 @@
 import DhcpEngine.Effect.Client.Base
 import DhcpEngine.Effect.Client.Fire
+import DhcpEngine.Effect.Client.Rebooting
+import DhcpEngine.Effect.Client.Nak
+import DhcpEngine.Effect.Received.Clone
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -133,7 +136,8 @@ theorem input_nak_spec {OFFERS OUT : Usize}
     rcases hp with h | h | h | h <;> (simp only [h]; simpa [h] using hnak)
   have hreb : Client.rebooting asRef cl inst { self with index := idx', arenas := { self.arenas with scratch := scratch' } } =
       ok (match self.phase with | Phase.Rebooting => true | _ => false) := by
-    unfold Client.rebooting; dsimp only; cases self.phase <;> rfl
+    rw [DhcpEffect.rebooting_eq]
+    cases self.phase <;> rfl
   set isReb : Bool := match self.phase with | Phase.Rebooting => true | _ => false
   have hisReb : self.phase = Phase.Rebooting → isReb = true := fun h => by simp [isReb, h]
   have h0 : (0#u64).val = 0 := rfl
@@ -160,10 +164,8 @@ theorem input_nak_spec {OFFERS OUT : Usize}
       decode_ok := hrd
       result := by
         rw [hbranch]
-        unfold Client.nak
-        rw [hreb, bind_ok]
-        simp only [hls, bind_ok, uncurry]
-        exact hres
+        exact (DhcpEffect.nak_effect asRef cl inst EInst _ _ entropy).mpr (.quiet hreb hls
+          (by rw [DhcpEffect.nakCleared_none (c := { self with index := idx', arenas := { self.arenas with scratch := scratch' } }) hls]; exact hres))
       refines := {
         phase := rfl
         htype := hsht
@@ -207,11 +209,8 @@ theorem input_nak_spec {OFFERS OUT : Usize}
       decode_ok := hrd
       result := by
         rw [hbranch]
-        unfold Client.nak
-        rw [hreb, bind_ok]
-        simp only [hls, bind_ok, uncurry]
-        rw [hnot, bind_ok]
-        exact hres
+        exact (DhcpEffect.nak_effect asRef cl inst EInst _ _ entropy).mpr (.stopped hreb hls
+          (by rw [DhcpEffect.nakCleared_some (c := { self with index := idx', arenas := { self.arenas with scratch := scratch' } }) hls]; exact hnot) hres)
       refines := {
         phase := rfl
         htype := hsht
@@ -264,8 +263,10 @@ theorem probe_clear_spec {OFFERS OUT : Usize}
       cases source with
       | none => rfl
       | some r =>
-        simp only [Received.Insts.CoreCloneClone.clone,
-          dhcp.Message.Insts.CoreCloneClone.clone, hcl r.payload, bind_ok]
+        have hrc : Received.Insts.CoreCloneClone.clone cl r = ok r :=
+          (DhcpEffect.received_clone_effect cl r r).mpr
+            (.run (hcl r.payload) (DhcpDerived.message_clone r.reading))
+        simp only [hrc, bind_ok]
   have hself : { self with candidate := some cand } = self := by cases self; cases hcand; rfl
   let selfB : Client B M V D W S OFFERS OUT := {
     self with

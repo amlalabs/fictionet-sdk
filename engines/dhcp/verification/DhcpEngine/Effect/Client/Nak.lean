@@ -40,7 +40,8 @@ inductive NakRun (c : Client B M V D W S OFFERS OUT) (entropy : E) :
       (restart : Client.restart asRef cl inst EInst c₁ entropy 0#u64 = ok c') :
       NakRun c entropy c'
 
-private theorem cleared_none {c : Client B M V D W S OFFERS OUT} {b : Bool} (h : c.lease = none) :
+/-- The client a DHCPNAK leaves when no lease was held. -/
+theorem nakCleared_none {c : Client B M V D W S OFFERS OUT} {b : Bool} (h : c.lease = none) :
     nakCleared c b =
       { c with reboot_rejected := c.reboot_rejected || b, previous_address := none,
                lease := none } := by
@@ -48,7 +49,8 @@ private theorem cleared_none {c : Client B M V D W S OFFERS OUT} {b : Bool} (h :
   rw [h]
   rfl
 
-private theorem cleared_some {c : Client B M V D W S OFFERS OUT} {b : Bool} {l : Lease B}
+/-- The client a DHCPNAK leaves when the lease `l` was held. -/
+theorem nakCleared_some {c : Client B M V D W S OFFERS OUT} {b : Bool} {l : Lease B}
     (h : c.lease = some l) :
     nakCleared c b =
       { c with reboot_rejected := c.reboot_rejected || b,
@@ -68,22 +70,22 @@ theorem nak_effect (c c' : Client B M V D W S OFFERS OUT) (entropy : E) :
     | none =>
       rw [hlease] at h1
       simp only [bind_ok, uncurry_apply_pair] at h1
-      exact .quiet hb hlease (by rw [cleared_none hlease]; exact h1)
+      exact .quiet hb hlease (by rw [nakCleared_none hlease]; exact h1)
     | some l =>
       rw [hlease] at h1
       simp only [bind_ok, uncurry_apply_pair] at h1
       obtain ⟨c₁, hc, h2⟩ := bind_eq_ok.mp h1
-      exact .stopped hb hlease (by rw [cleared_some hlease]; exact hc) h2
+      exact .stopped hb hlease (by rw [nakCleared_some hlease]; exact hc) h2
   · intro run
     cases run with
     | quiet hb hlease hr =>
-      rw [cleared_none hlease] at hr
+      rw [nakCleared_none hlease] at hr
       refine bind_eq_ok.mpr ⟨_, hb, ?_⟩
       rw [hlease]
       simp only [bind_ok, uncurry_apply_pair]
       exact hr
     | stopped hb hlease hn hr =>
-      rw [cleared_some hlease] at hn
+      rw [nakCleared_some hlease] at hn
       refine bind_eq_ok.mpr ⟨_, hb, ?_⟩
       rw [hlease]
       simp only [bind_ok, uncurry_apply_pair]

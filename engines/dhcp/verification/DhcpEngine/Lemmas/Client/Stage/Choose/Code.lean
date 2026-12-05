@@ -1,5 +1,9 @@
 import DhcpEngine.Effect.Client.Choose
 import DhcpEngine.Lemmas.Client.Stage.Quiet
+import DhcpEngine.Effect.Received.New
+import DhcpEngine.Effect.Received.Clone
+import DhcpEngine.Effect.Client.OfferClone
+import DhcpEngine.Effect.Client.FirstAcceptable
 
 /-! # `Client.choose`, read as the client it leaves
 
@@ -33,58 +37,30 @@ theorem index_ok {T : Type} {N : Usize} (a : Std.Array T N) (i : Usize) (o : T)
     rw [ok_inj h] at hx
     exact hx
 
-/-- `Client.first_acceptable_loop` answers `found` or the row of an offer
-before `count`. -/
-theorem first_acceptable_loop_spec (a : Std.Array (Option (Offer B)) OFFERS) (count : Usize) :
-    ∀ k (found i r : Usize), count.val - i.val = k →
-      Client.first_acceptable_loop a count found i = ok r →
-      r = found ∨ (r.val < count.val ∧ ∃ o, a.val[r.val]? = some (some o)) := by
-  intro k
-  induction k with
-  | zero =>
-    intro found i r hk h
-    rw [Client.first_acceptable_loop] at h
-    have hn : ¬ (i < count) := fun hlt => by have := (UScalar.lt_equiv _ _).1 hlt; omega
-    rw [ite_eq_right hn] at h
-    exact Or.inl (ok_inj h).symm
-  | succ k ih =>
-    intro found i r hk h
-    rw [Client.first_acceptable_loop] at h
-    have hlt : i < count := (UScalar.lt_equiv _ _).2 (by omega)
-    rw [ite_eq_left hlt] at h
-    obtain ⟨o, ho, h⟩ := bind_eq_ok _ _ _ h
-    have hidx := index_ok a i o ho
-    obtain ⟨b, hb, h⟩ := bind_eq_ok _ _ _ h
-    cases b with
-    | true =>
-      rw [ite_eq_left rfl, Client.first_acceptable_loop] at h
-      have hn : ¬ (count < count) := fun hc => by have := (UScalar.lt_equiv _ _).1 hc; omega
-      rw [ite_eq_right hn] at h
-      have hr := ok_inj h
-      subst hr
+/-- A scan of the offer rows answers `found` or the row of an offer before
+`count`. -/
+theorem firstAcceptableRun_spec {a : Std.Array (Option (Offer B)) OFFERS} {count found i r : Usize}
+    (run : DhcpEffect.FirstAcceptableRun a count found i r) :
+    r = found ∨ (r.val < count.val ∧ ∃ o, a.val[r.val]? = some (some o)) := by
+  induction run with
+  | done _ => exact Or.inl rfl
+  | @taken found i r o hm ho _ rest _ =>
+    cases rest with
+    | done _ =>
       right
-      refine ⟨(UScalar.lt_equiv _ _).1 hlt, ?_⟩
-      cases o with
-      | none => simp at hb
-      | some o1 => exact ⟨o1, hidx⟩
-    | false =>
-      rw [ite_eq_right (by simp)] at h
-      obtain ⟨i1, hi1, h⟩ := bind_eq_ok _ _ _ h
-      obtain ⟨i1', hi1', hi1v⟩ := Library.ok_of_spec
-        (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-      rw [hi1'] at hi1
-      have hi1e := ok_inj hi1
-      subst hi1e
-      have h1 : (1#usize).val = 1 := rfl
-      exact ih found i1' r (by omega) h
+      exact ⟨(UScalar.lt_equiv _ _).1 hm, o, index_ok a i _ ho⟩
+    | taken hc _ _ _ => exact absurd hc (fun h => by have := (UScalar.lt_equiv _ _).1 h; omega)
+    | empty hc _ _ _ => exact absurd hc (fun h => by have := (UScalar.lt_equiv _ _).1 h; omega)
+    | refused hc _ _ _ _ => exact absurd hc (fun h => by have := (UScalar.lt_equiv _ _).1 h; omega)
+  | empty _ _ _ _ ih => exact ih
+  | refused _ _ _ _ _ ih => exact ih
 
 /-- `Client.first_acceptable`: `OFFERS` (none acceptable) or the row of a
 held offer. -/
 theorem first_acceptable_spec (c : Client B M V D W S OFFERS OUT) (r : Usize)
     (h : Client.first_acceptable asRef cl inst c = ok r) :
-    r = OFFERS ∨ (r.val < c.offer_count.val ∧ ∃ o, c.offers.val[r.val]? = some (some o)) := by
-  unfold Client.first_acceptable at h
-  exact first_acceptable_loop_spec c.offers c.offer_count _ OFFERS 0#usize r rfl h
+    r = OFFERS ∨ (r.val < c.offer_count.val ∧ ∃ o, c.offers.val[r.val]? = some (some o)) :=
+  firstAcceptableRun_spec ((DhcpEffect.first_acceptable_effect asRef cl inst c r).mp h)
 
 /-- A message built from a payload is built from any payload holding the
 same octets. -/
@@ -93,21 +69,14 @@ theorem built_copy (m : Received B) (b' : B) (hB : Built asRef m)
     Built asRef { m with payload := b' } := by
   obtain ⟨p, hp⟩ := hB
   refine ⟨b', ?_⟩
-  unfold Received.new at hp ⊢
-  obtain ⟨s, hs, hp⟩ := bind_eq_ok _ _ _ hp
-  obtain ⟨r, hr, hp⟩ := bind_eq_ok _ _ _ hp
-  cases r with
-  | Ok mm =>
-    obtain ⟨b, hb, hp⟩ := bind_eq_ok _ _ _ hp
-    cases b with
-    | false => simp at hp
-    | true =>
-      simp only [↓reduceIte, Result.ok.injEq, Option.some.injEq] at hp
-      subst hp
-      have hl' : asRef.as_ref b' = asRef.as_ref p := hl
-      rw [hl', hs, bind_ok, hr, bind_ok]
-      simp only [hb, bind_ok, ↓reduceIte]
-  | Err _ => simp at hp
+  generalize hom : some m = om at hp
+  cases (DhcpEffect.received_new_effect asRef p om).mp hp with
+  | undecoded _ _ => cases hom
+  | wrong_way _ _ _ => cases hom
+  | built hs hd hb =>
+    obtain rfl := Option.some.inj hom
+    have hl' : asRef.as_ref b' = asRef.as_ref p := hl
+    exact (DhcpEffect.received_new_effect asRef b' _).mpr (.built (hl'.trans hs) hd hb)
 
 /-- The RFC reads a message from its payload's octets. -/
 theorem msgOf_copy (m : Received B) (b' : B) (hl : asRef.as_ref b' = asRef.as_ref m.payload) :
@@ -123,24 +92,14 @@ theorem offer_clone_ok (hlaw : CloneLaw asRef cl) (o o' : Offer B)
     o'.server = o.server ∧ o'.message.reading = o.message.reading ∧
       msgOf asRef o'.message = msgOf asRef o.message ∧
       (Built asRef o.message → Built asRef o'.message) := by
-  unfold Offer.Insts.CoreCloneClone.clone at h
-  obtain ⟨rm, hrm, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨i, hi, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨b, hb, h⟩ := bind_eq_ok _ _ _ h
-  have he := ok_inj h
-  subst he
-  unfold Received.Insts.CoreCloneClone.clone at hrm
-  obtain ⟨t, ht, hrm⟩ := bind_eq_ok _ _ _ hrm
-  obtain ⟨m, hm, hrm⟩ := bind_eq_ok _ _ _ hrm
-  have hme := ok_inj hrm
-  subst hme
-  rw [DhcpDerived.message_clone] at hm
-  have hmm := ok_inj hm
-  subst hmm
-  have hl := hlaw _ _ ht
-  have hi' : i = o.server := (ok_inj hi).symm
-  subst hi'
-  exact ⟨rfl, rfl, msgOf_copy asRef o.message t hl, fun hB => built_copy asRef o.message t hB hl⟩
+  cases (DhcpEffect.offer_clone_effect cl o o').mp h with
+  | run hrm =>
+    cases (DhcpEffect.received_clone_effect cl o.message _).mp hrm with
+    | @run t rd ht hm =>
+      rw [DhcpDerived.message_clone] at hm
+      obtain rfl := ok_inj hm
+      have hl := hlaw _ _ ht
+      exact ⟨rfl, rfl, msgOf_copy asRef o.message t hl, fun hB => built_copy asRef o.message t hB hl⟩
 
 /-- The client `Client.choose` sends its DHCPREQUEST from: REQUESTING with the
 chosen offer `o'` and its 'xid', one try, the lease timed from now (the
