@@ -57,6 +57,21 @@ theorem pads_nothing
 
 #print axioms pads_nothing
 
+/-- What `udp_meets_rfc` relates a layer state `s`, an RFC log `l` and what
+crossed `h` by, at the RFC run state `q`: the run reaches `q` from the empty
+host under `facts`, the log is kept against `h`, and `s` simulates `q`. -/
+structure CallRel (c : Cfg) (facts : Udp.Host.Facts) (n : Usize) (s : Udp X M P R AD)
+    (l : List (Udp.Host.Ev Msg))
+    (h : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr))
+    (q : Udp.Host.Run) : Prop where
+  /-- The RFC run reaches `q`. -/
+  run : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
+    (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q') l q
+  /-- The log is allowed and given. -/
+  kept : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading l h
+  /-- The layer state simulates `q`. -/
+  sim : Sim mem c s q (ups h) n
+
 unseal memory.ADDRESSES in
 /-- The translated UDP layer (`FictionetLayerUdp`) meets `rfc/udp`
 (`Udp.Host.form`) in the call form (`Machines.Calls.MeetsRfc`) from any state
@@ -110,8 +125,10 @@ theorem udp_meets_rfc
   have hv6eq : (@Std.Array.val U128 memory.ADDRESSES ad.v6) = ad.v6.val := rfl
   rw [hv4eq, hv6eq]
   set c : Cfg :=
-    ⟨s4, host.source6, host.size4_max, host.size6_max,
-      config.payload_bytes.val, host.ephemeral_seed, Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows, ad, b⟩
+    { s4 := s4, s6 := host.source6, z4 := host.size4_max, z6 := host.size6_max,
+      cap := config.payload_bytes.val, ephemeralSeed := host.ephemeral_seed,
+      slotCount := Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows,
+      addrs := ad, boot := b }
     with hcdef
   set facts : Udp.Host.Facts :=
     Udp.Host.udpLayerFacts s4 host.source6 ad.v4.val ad.v6.val
@@ -130,31 +147,29 @@ theorem udp_meets_rfc
       (fun k ports req => by rw [hf_ef, hf_draw]; exact ephemeralDrawOf_valid c.ephemeralSeed k ports req)
   set Rel : Udp X M P R AD → List (Udp.Host.Ev Msg) →
       List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr) → Prop :=
-    fun s l h => ∃ q,
-      Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
-        (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q') l q ∧
-      Kept (Udp.Host.form Msg facts) Udp.Host.udpReading l h ∧
-      Sim mem c s q (ups h) n with hReldef
+    fun s l h => ∃ q, CallRel mem c facts n s l h q with hReldef
   refine ⟨Rel, ?_, ?_⟩
   · refine ⟨{ host := { ports := [] }, sending := [], errors := [] },
-      Rfc.Runs.nil ⟨hcoh, rfl⟩,
-      ⟨⟨_, Rfc.Runs.nil ⟨hcoh, rfl⟩⟩, rfl, rfl, .nil, .nil⟩,
-      hsim0⟩
+      { run := Rfc.Runs.nil ⟨hcoh, rfl⟩,
+        kept :=
+          { allowed := ⟨_, Rfc.Runs.nil ⟨hcoh, rfl⟩⟩, below := rfl, above := rfl,
+            up := .nil, down := .nil },
+        sim := hsim0 }⟩
   · refine
-      { kept := fun ⟨_, _, k, _⟩ => k
+      { kept := fun ⟨_, r⟩ => r.kept
         arrive := ?_
         call := ?_
         pull := ?_
         header := fun rq _ => nomatch rq
         want := fun _ rq _ => nomatch rq
         prepare := ?_
-        unblocked := fun ⟨q, hrun, hk, hsim⟩ => by
-          obtain ⟨s', hunb, hsim'⟩ := unblocked_sim mem hRows' hsim
-          exact ⟨s', hunb, ⟨q, hrun, hk, hsim'⟩⟩
+        unblocked := fun ⟨q, r⟩ => by
+          obtain ⟨s', hunb, hsim'⟩ := unblocked_sim mem hRows' r.sim
+          exact ⟨s', hunb, q, { r with sim := hsim' }⟩
         wake := ?_
         progress := ?_ }
     · -- arrive
-      intro s l h now b ⟨q, hrun, hk, hsim⟩
+      intro s l h now b ⟨q, { run := hrun, kept := hk, sim := hsim }⟩
       obtain ⟨a, s', hres⟩ :=
         arrive_sim mem hM' hP' hRows' hcfg hsim now b facts hf_set hf_hosts hf_tp
       have harr := hres.arrive
@@ -197,7 +212,7 @@ theorem udp_meets_rfc
       have hsim'' : Sim mem c s' q' (ups (h ++ xs)) n := by
         rw [hups_eq]; exact hsim'
       have hhands' : Hands Udp.Host.udpBack b a := hhands
-      refine ⟨a, s', harr, hhands', Or.inl ⟨[ev], fun _ => ⟨q', hrun', hk', hsim''⟩,
+      refine ⟨a, s', harr, hhands', Or.inl ⟨[ev], fun _ => ⟨q', { run := hrun', kept := hk', sim := hsim'' }⟩,
         (fun _ _ _ ht => nomatch ht),
         (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _),
         (fun hH => absurd hH hneHeld),
@@ -214,11 +229,11 @@ theorem udp_meets_rfc
             (Rd := Rd) (Rf := Rf) (Q := Qy) (A := An) (N := Nr) [.above (.refusal why)] = [] from rfl,
           List.append_nil]
         exact hsim''
-      exact ⟨s', [.upperRefusal], rfl, ⟨q', hrun'', hk'', hsim'''⟩,
+      exact ⟨s', [.upperRefusal], rfl, ⟨q', { run := hrun'', kept := hk'', sim := hsim''' }⟩,
         (fun _ _ _ ht => nomatch ht),
         (fun _ => recoverable_udp hRows' facts hf_send hrun'' hsim''' _)⟩
     · -- call
-      intro s l h now qy _ ⟨q, hrun, hk, hsim⟩
+      intro s l h now qy _ ⟨q, { run := hrun, kept := hk, sim := hsim }⟩
       rcases qy with ⟨cmd, out⟩
       have hups_call : ∀ x out',
           ups (h ++ [.above (.call (cmd, out)), .up (.answer (x, out'))]) =
@@ -257,7 +272,7 @@ theorem udp_meets_rfc
             (ups (h ++ [.above (.call (.Bind req, out)), .up (.answer (x, out))])) n := by
           rw [hups_call]; exact hsim'
         refine ⟨(x, out), s', [ev], (by dsimp only; rw [hcall]; simp only [bind_ok]; rfl),
-          ⟨q', hrun', hk', hsim''⟩,
+          ⟨q', { run := hrun', kept := hk', sim := hsim'' }⟩,
           (fun _ _ _ ht => nomatch ht),
           (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _)⟩
       | Close hd =>
@@ -285,7 +300,7 @@ theorem udp_meets_rfc
             (ups (h ++ [.above (.call (.Close hd, out)), .up (.answer (x, out))])) n := by
           rw [hups_call]; exact hsim'
         refine ⟨(x, out), s', [ev], (by dsimp only; rw [hcall]; simp only [bind_ok]; rfl),
-          ⟨{ q with host := host' }, hrun', hk', hsim''⟩,
+          ⟨{ q with host := host' }, { run := hrun', kept := hk', sim := hsim'' }⟩,
           (fun _ _ _ ht => nomatch ht),
           (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _)⟩
       | PermitBootstrap hd =>
@@ -313,7 +328,7 @@ theorem udp_meets_rfc
             (ups (h ++ [.above (.call (.PermitBootstrap hd, out)), .up (.answer (x, out))])) n := by
           rw [hups_call]; exact hsim'
         refine ⟨(x, out), s', [ev], (by dsimp only; rw [hcall]; simp only [bind_ok]; rfl),
-          ⟨{ q with host := host' }, hrun', hk', hsim''⟩,
+          ⟨{ q with host := host' }, { run := hrun', kept := hk', sim := hsim'' }⟩,
           (fun _ _ _ ht => nomatch ht),
           (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _)⟩
       | EndBootstrap hd =>
@@ -341,7 +356,7 @@ theorem udp_meets_rfc
             (ups (h ++ [.above (.call (.EndBootstrap hd, out)), .up (.answer (x, out))])) n := by
           rw [hups_call]; exact hsim'
         refine ⟨(x, out), s', [ev], (by dsimp only; rw [hcall]; simp only [bind_ok]; rfl),
-          ⟨{ q with host := host' }, hrun', hk', hsim''⟩,
+          ⟨{ q with host := host' }, { run := hrun', kept := hk', sim := hsim'' }⟩,
           (fun _ _ _ ht => nomatch ht),
           (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _)⟩
       | Receive hd =>
@@ -369,7 +384,7 @@ theorem udp_meets_rfc
             (ups (h ++ [.above (.call (.Receive hd, out)), .up (.answer (x, out'))])) n := by
           rw [hups_call]; exact hsim'
         refine ⟨(x, out'), s', [ev], (by dsimp only; rw [hcall]; simp only [bind_ok]; rfl),
-          ⟨{ q with host := host' }, hrun', hk', hsim''⟩,
+          ⟨{ q with host := host' }, { run := hrun', kept := hk', sim := hsim'' }⟩,
           (fun _ _ _ ht => nomatch ht),
           (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _)⟩
       | Query qy =>
@@ -397,7 +412,7 @@ theorem udp_meets_rfc
             (ups (h ++ [.above (.call (.Query qy, out)), .up (.answer (x, out))])) n := by
           rw [hups_call]; exact hsim'
         refine ⟨(x, out), s', [ev], (by dsimp only; rw [hcall]; simp only [bind_ok]; rfl),
-          ⟨q, hrun', hk', hsim''⟩,
+          ⟨q, { run := hrun', kept := hk', sim := hsim'' }⟩,
           (fun _ _ _ ht => nomatch ht),
           (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _)⟩
       | Send req =>
@@ -432,11 +447,11 @@ theorem udp_meets_rfc
             (ups (h ++ [.above (.call (.Send req, out)), .up (.answer (x, out))])) n := by
           rw [hups_call]; exact hsim'
         refine ⟨(x, out), s', [ev], (by dsimp only; rw [hcall]; simp only [bind_ok]; rfl),
-          ⟨q', hrun', hk', hsim''⟩,
+          ⟨q', { run := hrun', kept := hk', sim := hsim'' }⟩,
           (fun _ _ _ ht => nomatch ht),
           (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _)⟩
     · -- pull
-      intro s l h now ⟨q, hrun, hk, hsim⟩
+      intro s l h now ⟨q, { run := hrun, kept := hk, sim := hsim }⟩
       obtain ⟨p, s', hres⟩ :=
         pull_sim mem hM' hRows' hsim now facts hf_send
       have hpull := hres.returns
@@ -472,7 +487,7 @@ theorem udp_meets_rfc
         rw [ups_append]; congr 1; cases p <;> rfl
       have hsim'' : Sim mem c s' q' (ups (h ++ px)) n := by
         rw [hups_eq]; exact hsim'
-      refine ⟨p, s', es, hpull, ⟨q', hrun', hk', hsim''⟩,
+      refine ⟨p, s', es, hpull, ⟨q', { run := hrun', kept := hk', sim := hsim'' }⟩,
         (fun _ _ _ ht => nomatch ht),
         (fun _ => recoverable_udp hRows' facts hf_send hrun' hsim'' _),
         fun x hp why _ => ?_⟩
@@ -495,11 +510,11 @@ theorem udp_meets_rfc
             (Rd := Rd) (Rf := Rf) (Q := Qy) (A := An) (N := Nr) [.above (.refusal why)] = [] from rfl,
           List.append_nil]
         exact hsim''
-      exact ⟨s', [.upperRefusal], rfl, ⟨q', hrun'', hk'', hsim'''⟩,
+      exact ⟨s', [.upperRefusal], rfl, ⟨q', { run := hrun'', kept := hk'', sim := hsim''' }⟩,
         (fun _ _ _ ht => nomatch ht),
         (fun _ => recoverable_udp hRows' facts hf_send hrun'' hsim''' _)⟩
     · -- prepare
-      intro s l h now ⟨q, hrun, hk, hsim⟩
+      intro s l h now ⟨q, { run := hrun, kept := hk, sim := hsim }⟩
       obtain ⟨o, s1, hres⟩ :=
         prepare_sim mem hM' hRows' hsim now
       have hprep := hres.prepare
@@ -511,7 +526,7 @@ theorem udp_meets_rfc
         rw [List.append_nil]; exact hrun
       have hk1 : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ []) h := by
         rw [List.append_nil]; exact hk
-      refine ⟨o, s1, [], hprep, ⟨q, hrun1, hk1, hsim1⟩,
+      refine ⟨o, s1, [], hprep, ⟨q, { run := hrun1, kept := hk1, sim := hsim1 }⟩,
         (fun _ _ _ ht => nomatch ht),
         fun hdh ho => ?_,
         fun ho => ⟨fun _ => recoverable_udp hRows' facts hf_send hrun1 hsim1 _,
@@ -549,7 +564,7 @@ theorem udp_meets_rfc
               List.append_nil]
             exact hsim2
           refine ⟨s2, out', [ev], hemit, hout',
-            ⟨q2, hrun2, hk2, hsim2'⟩,
+            ⟨q2, { run := hrun2, kept := hk2, sim := hsim2' }⟩,
             (fun _ _ _ ht => nomatch ht),
             (fun _ => recoverable_udp hRows' facts hf_send hrun2 hsim2' _)⟩
         · -- unsent
@@ -580,7 +595,7 @@ theorem udp_meets_rfc
               List.append_nil]
             exact hsim2
           refine ⟨s2, es', hunsent,
-            ⟨q2, hrun2, hk2, hsim2'⟩,
+            ⟨q2, { run := hrun2, kept := hk2, sim := hsim2' }⟩,
             (fun _ _ _ ht => nomatch ht),
             (fun _ => recoverable_udp hRows' facts hf_send hrun2 hsim2' _)⟩
         · -- deferred: marks the chosen row deferred at `now`, preserving `Sim`
@@ -592,7 +607,7 @@ theorem udp_meets_rfc
             simp only [List.append_nil]; exact hrun
           have hk2 : Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ [] ++ []) h := by
             simp only [List.append_nil]; exact hk
-          exact ⟨s2, [], hdef, ⟨q, hrun2, hk2, hsim2⟩,
+          exact ⟨s2, [], hdef, ⟨q, { run := hrun2, kept := hk2, sim := hsim2 }⟩,
             (fun _ _ _ ht => nomatch ht),
             (fun _ => recoverable_udp hRows' facts hf_send hrun2 hsim2 _)⟩
       · -- o = none, pull = Nothing, wake = U64.max ⇒ Finished
@@ -611,7 +626,7 @@ theorem udp_meets_rfc
           UScalar.eq_of_val_eq (by rw [hwmax]; simp [core.num.U64.MAX, U64.max_eq, U64.rMax])
         exact ⟨q, hrun1, hiff.2 hw_eq, herrs⟩
     · -- wake
-      intro s l h ⟨q, hrun, _, hsim⟩
+      intro s l h ⟨q, { run := hrun, sim := hsim, .. }⟩
       obtain ⟨w, hw⟩ := wake_sim mem hRows' hsim
       exact ⟨w, hw.1, fun _ t hnot => absurd (recoverable_udp hRows' facts hf_send hrun hsim t) hnot⟩
     · -- progress
@@ -669,7 +684,7 @@ theorem udp_meets_rfc
             exact absurd ⟨sock, hro⟩ hno
       refine ⟨fun _ => 0, burst, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · -- pull = .Taken is impossible for UDP
-        intro s l h now s' ⟨q, _, _, hsim⟩ hpull
+        intro s l h now s' ⟨q, { sim := hsim, .. }⟩ hpull
         obtain ⟨p, _, hres⟩ :=
           pull_sim mem hM' hRows' hsim now facts hf_send
         have hpull' := hres.returns
@@ -681,7 +696,7 @@ theorem udp_meets_rfc
       · intro _ _ _ _ _ _ _; exact Nat.le_refl 0
       · intro _ _ _ _ _ _ _; exact Nat.le_refl 0
       · -- prepare = none ∧ pull = Nothing ∧ wake ≠ U64.max ⇒ deferred rows unblock at w = U64.max - 1
-        intro s l h now s' s'' w ⟨q, _, _, hsim⟩ hprep hpull hwake hne hclk
+        intro s l h now s' s'' w ⟨q, { sim := hsim, .. }⟩ hprep hpull hwake hne hclk
         obtain ⟨o, s1, hres⟩ :=
           prepare_sim mem hM' hRows' hsim now
         have hprep' := hres.prepare
@@ -789,7 +804,7 @@ theorem udp_meets_rfc
               exact List.perm_nil.1 hperm.symm
             exact hwne (hiff.1 hqnil)
       · -- emit strictly decreases burst
-        intro s l h now hd s' out s'' out' ⟨q, _, _, hsim⟩ hprep hout hemit
+        intro s l h now hd s' out s'' out' ⟨q, { sim := hsim, .. }⟩ hprep hout hemit
         obtain ⟨o, s1, hres⟩ :=
           prepare_sim mem hM' hRows' hsim now
         have hprep' := hres.prepare
@@ -823,7 +838,7 @@ theorem udp_meets_rfc
         rw [hburst_eq hsim2, hburst_eq hsim]
         exact hlt
       · -- unsent strictly decreases burst
-        intro s l h now hd s' f s'' ⟨q, _, _, hsim⟩ hprep hunsent
+        intro s l h now hd s' f s'' ⟨q, { sim := hsim, .. }⟩ hprep hunsent
         obtain ⟨o, s1, hres⟩ :=
           prepare_sim mem hM' hRows' hsim now
         have hprep' := hres.prepare

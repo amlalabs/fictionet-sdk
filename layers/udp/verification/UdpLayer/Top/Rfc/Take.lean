@@ -295,9 +295,11 @@ theorem take_rfc {X M P R A : Type}
       have hfind : Udp.find ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ self port sp src sport = ok fr := by
         unfold Udp.find
         simp [hn, hfr]
-      let D : Udp.Delivered := ⟨Udp.replyPort H.srcPort, H.dstPort,
-        Udp.datagramData a.bytes H, ctx.addrs,
-        if H.checksum = 0 then false else true, ctx.specificDestination⟩
+      let D : Udp.Delivered :=
+        { srcPort := Udp.replyPort H.srcPort, dstPort := H.dstPort,
+          data := Udp.datagramData a.bytes H, addrs := ctx.addrs,
+          checksummed := if H.checksum = 0 then false else true,
+          specificDestination := ctx.specificDestination }
       have hD : Udp.Receive ctx a.bytes (.accept D) :=
         hacc D rfl rfl (by show Udp.datagramData a.bytes H = _; rw [hbytes]) rfl rfl rfl hdel'
       have hDsrc : D.addrs.src = addrOcts src := sameIp_src hA
