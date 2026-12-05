@@ -1,6 +1,12 @@
 import DhcpEngine.Lemmas.Client.Stage.Recv.Conf
 import DhcpEngine.Effect.Client.Notice
 import DhcpEngine.Effect.Client.Expire
+import DhcpEngine.Effect.Client.VendorNotices
+import DhcpEngine.Effect.Client.HoldCandidate
+import DhcpEngine.Effect.Client.BindAck
+import DhcpEngine.Effect.Client.Rebooting
+import DhcpEngine.Effect.Client.Nak
+import DhcpEngine.Effect.Client.InformAck
 
 /-! # A DHCPACK or DHCPNAK: what the client does with it
 
@@ -18,11 +24,6 @@ open DhcpEngineClient (phaseOf leaseOf ofU32 ofU8 ofU16 ofBytes ScratchLawful)
 namespace DhcpClientRecv
 
 open DhcpClientView
-
-/-- Whether the client is in REBOOTING (`Client.rebooting`). -/
-def isRebooting : Phase → Bool
-  | .Rebooting => true
-  | _ => false
 
 /-- An output that is not a message to send. -/
 def NotSend {B : Type} (o : Output B) : Prop :=
@@ -79,49 +80,38 @@ theorem vendor_notices_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D 
     (h : Indexed asRef inst c m sl) {xs : List (Output B)}
     (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val) :
     Nonempty (VendorNoticesFrame asRef inst c c' m sl xs) := by
-  unfold Client.vendor_notices at hv
-  split at hv
-  · rw [Result.ok.injEq] at hv
-    subst hv
+  cases (DhcpEffect.vendor_notices_effect asRef cl inst c c' m).mp hv with
+  | no_class _ =>
     exact ⟨{
       scratch := c.arenas.scratch, outputs := c.outputs, added := []
       client_eq := rfl, queue_holds := by simpa using hq, added_len := by simp
       not_send := by simp, indexed := h
     }⟩
-  · obtain ⟨⟨b, c1⟩, hp, hv⟩ := bind_eq_ok _ _ _ hv
-    rw [uncurry_apply_pair] at hv
+  | recognized _ hp hr =>
     obtain ⟨scr1, rfl, hix1⟩ := parameter_frame asRef cl inst hlaw h hp
-    obtain ⟨⟨c2, ok1⟩, hb, hv⟩ := bind_eq_ok _ _ _ hv
-    rw [uncurry_apply_pair] at hv
-    have hc2 : ∃ scr, c2 = withScratch c scr ∧ Indexed asRef inst (withScratch c scr) m sl := by
-      cases b with
-      | true =>
-        simp only [↓reduceIte] at hb
-        obtain ⟨⟨ok2, c3⟩, hr, hb⟩ := bind_eq_ok _ _ _ hb
-        rw [uncurry_apply_pair, Result.ok.injEq, Prod.mk.injEq] at hb
-        obtain ⟨scr3, rfl, hix3⟩ := vendor_recognized_frame asRef cl inst hlaw hix1 hr
-        exact ⟨scr3, hb.1.symm, hix3⟩
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hb
-        exact ⟨scr1, hb.1.symm, hix1⟩
-    obtain ⟨scr2, rfl, hix2⟩ := hc2
-    cases ok1 with
-    | true =>
-      simp only [↓reduceIte, Result.ok.injEq] at hv
-      subst hv
-      exact ⟨{
-        scratch := scr2, outputs := c.outputs, added := []
-        client_eq := rfl, queue_holds := by simpa using hq, added_len := by simp
-        not_send := by simp, indexed := hix2
-      }⟩
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at hv
-      obtain ⟨q, rfl, hq'⟩ := notice_frame asRef cl inst hv hq hroom
-      exact ⟨{
-        scratch := scr2, outputs := q, added := [.Notice .VendorUnavailable]
-        client_eq := rfl, queue_holds := hq', added_len := by simp
-        not_send := by simp [NotSend], indexed := hix2
-      }⟩
+    obtain ⟨scr2, rfl, hix2⟩ := vendor_recognized_frame asRef cl inst hlaw hix1 hr
+    exact ⟨{
+      scratch := scr2, outputs := c.outputs, added := []
+      client_eq := rfl, queue_holds := by simpa using hq, added_len := by simp
+      not_send := by simp, indexed := hix2
+    }⟩
+  | unrecognized _ hp hr hn =>
+    obtain ⟨scr1, rfl, hix1⟩ := parameter_frame asRef cl inst hlaw h hp
+    obtain ⟨scr2, rfl, hix2⟩ := vendor_recognized_frame asRef cl inst hlaw hix1 hr
+    obtain ⟨q, rfl, hq'⟩ := notice_frame asRef cl inst hn hq hroom
+    exact ⟨{
+      scratch := scr2, outputs := q, added := [.Notice .VendorUnavailable]
+      client_eq := rfl, queue_holds := hq', added_len := by simp
+      not_send := by simp [NotSend], indexed := hix2
+    }⟩
+  | absent _ hp hn =>
+    obtain ⟨scr1, rfl, hix1⟩ := parameter_frame asRef cl inst hlaw h hp
+    obtain ⟨q, rfl, hq'⟩ := notice_frame asRef cl inst hn hq hroom
+    exact ⟨{
+      scratch := scr1, outputs := q, added := [.Notice .VendorUnavailable]
+      client_eq := rfl, queue_holds := hq', added_len := by simp
+      not_send := by simp [NotSend], indexed := hix1
+    }⟩
 
 /-- `Client.hold_candidate`: the lease held for its address check, and the
 check queued. -/
@@ -130,7 +120,7 @@ theorem hold_candidate_frame {c c' : Client B M V D W S OFFERS OUT} {l : Lease B
     (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val) :
     ∃ q, c' = { c with next_at := none, candidate := some l, outputs := q } ∧
       QueueProofs.Holds q (xs ++ [.CheckAddress l.configuration.address]) := by
-  unfold Client.hold_candidate at hh
+  rw [DhcpEffect.hold_candidate_eq] at hh
   obtain ⟨q, rfl, hq'⟩ := push_frame asRef cl inst hh hq hroom
   exact ⟨q, rfl, hq'⟩
 
@@ -139,10 +129,10 @@ theorem bind_ack_frame {c c' : Client B M V D W S OFFERS OUT} {l : Lease B}
     (hb : Client.bind_ack asRef cl inst c l = ok c') {xs : List (Output B)}
     (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val) :
     ∃ q n, c' = { c with next_at := none, phase := .Bound, lease := some l, candidate := none, outputs := q } ∧ QueueProofs.Holds q (xs ++ [.Notice n]) := by
-  unfold Client.bind_ack at hb
-  obtain ⟨conf, -, hb⟩ := bind_eq_ok _ _ _ hb
-  obtain ⟨q, rfl, hq'⟩ := notice_frame asRef cl inst hb hq hroom
-  exact ⟨q, _, rfl, hq'⟩
+  cases (DhcpEffect.bind_ack_effect asRef cl inst c c' l).mp hb with
+  | run _ hn =>
+    obtain ⟨q, rfl, hq'⟩ := notice_frame asRef cl inst hn hq hroom
+    exact ⟨q, _, rfl, hq'⟩
 
 /-- `Client.restart`: INIT with no lease, offer, choice or check, waiting
 to start again; one more draw. -/
@@ -180,31 +170,17 @@ theorem nak_frame {c c' : Client B M V D W S OFFERS OUT} {entropy : E}
       Client.restart asRef cl inst EInst
         { c with reboot_rejected := (c.reboot_rejected || isRebooting c.phase), previous_address := c.lease.map (·.configuration.address), outputs := q }
         entropy 0#u64 = ok c' := by
-  unfold Client.nak at hn
-  obtain ⟨b, hb, hn⟩ := bind_eq_ok _ _ _ hn
-  have hb' : b = isRebooting c.phase := by
-    unfold Client.rebooting at hb
-    cases hp : c.phase <;> rw [hp] at hb <;> exact (Eq.mp Result.ok.injEq hb).symm
-  subst hb'
-  obtain ⟨⟨o, address⟩, hl, hn⟩ := bind_eq_ok _ _ _ hn
-  rw [uncurry_apply_pair] at hn
-  cases hlease : c.lease with
-  | none =>
-    rw [hlease, Result.ok.injEq, Prod.mk.injEq] at hl
-    obtain ⟨rfl, rfl⟩ := hl
-    obtain ⟨c1, hc1, hn⟩ := bind_eq_ok _ _ _ hn
-    rw [Result.ok.injEq] at hc1
-    subst hc1
-    refine ⟨c.outputs, [], by simpa using hq, ⟨by simp, by simp, ?_⟩⟩
-    exact hn
-  | some l =>
-    rw [hlease, Result.ok.injEq, Prod.mk.injEq] at hl
-    obtain ⟨rfl, rfl⟩ := hl
-    obtain ⟨c1, hc1, hn⟩ := bind_eq_ok _ _ _ hn
-    dsimp only at hc1
-    obtain ⟨q, rfl, hq'⟩ := notice_frame asRef cl inst hc1 hq hroom
-    refine ⟨q, [.Notice (.StopAddress l.configuration.address)], hq', ⟨by simp, by simp [NotSend], ?_⟩⟩
-    exact hn
+  cases (DhcpEffect.nak_effect asRef cl inst EInst c c' entropy).mp hn with
+  | quiet hb _ hr =>
+    rw [DhcpEffect.rebooting_eq, Result.ok.injEq] at hb
+    subst hb
+    exact ⟨c.outputs, [], by simpa using hq, ⟨by simp, by simp, hr⟩⟩
+  | @stopped b l c₁ _ hb _ hnot hr =>
+    rw [DhcpEffect.rebooting_eq, Result.ok.injEq] at hb
+    subst hb
+    obtain ⟨q, rfl, hq'⟩ := notice_frame asRef cl inst hnot hq hroom
+    exact ⟨q, [.Notice (.StopAddress l.configuration.address)], hq',
+      ⟨by simp, by simp [NotSend], hr⟩⟩
 
 /-- Frame result for `Client.inform_ack`: moves to `Informed`, queues at most
 two non-send notices, and preserves message indexing. -/
@@ -226,48 +202,32 @@ theorem inform_ack_frame (hlaw : ScratchLawful inst) {c c' : Client B M V D W S 
     (h : Indexed asRef inst c m sl) {xs : List (Output B)}
     (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length + 2 ≤ OUT.val) :
     Nonempty (InformAckFrame asRef inst c c' m sl xs) := by
-  unfold Client.inform_ack at hi
-  obtain ⟨c1, hv, hi⟩ := bind_eq_ok _ _ _ hi
-  obtain ⟨rv⟩ :=
-    vendor_notices_frame asRef cl inst hlaw hv (h.congr asRef inst rfl rfl) hq (by omega)
-  have hc1 := rv.client_eq
-  rw [hc1] at hi
-  have hq1 := rv.queue_holds
-  have hn1 := rv.added_len
-  have hs1 := rv.not_send
-  have hix1 := rv.indexed
-  obtain ⟨⟨o, address⟩, ha, hi⟩ := bind_eq_ok _ _ _ hi
-  rw [uncurry_apply_pair] at hi
-  have ho : o = c.inform_address := by
-    cases hia : c.inform_address with
-    | none =>
-      simp only [hia] at ha
-      rw [Result.ok.injEq, Prod.mk.injEq] at ha
-      exact ha.1.symm
-    | some a =>
-      simp only [hia] at ha
-      rw [Result.ok.injEq, Prod.mk.injEq] at ha
-      exact ha.1.symm
-  subst ho
-  obtain ⟨⟨conf, c2⟩, hcf, hi⟩ := bind_eq_ok _ _ _ hi
-  rw [uncurry_apply_pair] at hi
-  obtain ⟨-, scr2, rfl, hix2⟩ := configure_frame asRef cl inst hlaw hcf
-    (hix1.congr asRef inst rfl rfl)
-  obtain ⟨q2, rfl, hq2⟩ := notice_frame asRef cl inst hi hq1 (by simp at hn1 ⊢; omega)
-  exact ⟨{
-    scratch := scr2
-    outputs := q2
-    added := rv.added ++ [.Notice (.Initialized conf)]
-    client_eq := rfl
-    queue_holds := by simpa using hq2
-    added_len := by simp; omega
-    not_send := fun x hx => by
-      simp only [List.mem_append, List.mem_singleton] at hx
-      rcases hx with hx | rfl
-      · exact hs1 x hx
-      · trivial
-    indexed := hix2.congr asRef inst rfl rfl
-  }⟩
+  cases (DhcpEffect.inform_ack_effect asRef cl inst c c' m).mp hi with
+  | @run c₁ c₂ c₃ conf hv hcf hn =>
+    obtain ⟨rv⟩ :=
+      vendor_notices_frame asRef cl inst hlaw hv (h.congr asRef inst rfl rfl) hq (by omega)
+    rw [rv.client_eq] at hcf
+    have hq1 := rv.queue_holds
+    have hn1 := rv.added_len
+    have hs1 := rv.not_send
+    have hix1 := rv.indexed
+    obtain ⟨-, scr2, rfl, hix2⟩ := configure_frame asRef cl inst hlaw hcf
+      (hix1.congr asRef inst rfl rfl)
+    obtain ⟨q2, rfl, hq2⟩ := notice_frame asRef cl inst hn hq1 (by simp at hn1 ⊢; omega)
+    exact ⟨{
+      scratch := scr2
+      outputs := q2
+      added := rv.added ++ [.Notice (.Initialized conf)]
+      client_eq := rfl
+      queue_holds := by simpa using hq2
+      added_len := by simp; omega
+      not_send := fun x hx => by
+        simp only [List.mem_append, List.mem_singleton] at hx
+        rcases hx with hx | rfl
+        · exact hs1 x hx
+        · trivial
+      indexed := hix2.congr asRef inst rfl rfl
+    }⟩
 
 end Ack
 

@@ -1,0 +1,66 @@
+import FictionetEngineDhcp.Groups.Client_inform_ack
+import DhcpEngine.Effect.Result
+
+/-! # `Client::inform_ack`, the one place proofs read it
+
+On the DHCPACK to a DHCPINFORM the client is INFORMED with no timer
+running: it queues the vendor notices (`Client.vendor_notices`), reads the
+configuration for the address it informed about, or `0` when it has none
+(`Client.configure`), and queues the configuration notice
+(`Client.notice`). `inform_ack_effect` states a run as `InformAckRun`. It is
+the only proof that unfolds `Client.inform_ack`. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_engine_dhcp
+
+set_option autoImplicit false
+
+namespace DhcpEffect
+
+variable {B M V D W S : Type _} {OFFERS OUT : Usize}
+  (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
+  (inst : Memory M V D W S)
+
+/-- A run of `Client::inform_ack`. -/
+inductive InformAckRun (c : Client B M V D W S OFFERS OUT) (m : Received B) :
+    Client B M V D W S OFFERS OUT → Prop
+  | run {c₁ c₂ c₃ : Client B M V D W S OFFERS OUT} {conf : Configuration B}
+      (vendor : Client.vendor_notices asRef cl inst
+        { c with next_at := none, phase := .Informed } m = ok c₁)
+      (configure : Client.configure asRef cl inst c₁ m (c₁.inform_address.getD 0#u32) =
+        ok (conf, c₂))
+      (notice : Client.notice asRef cl inst c₂ (.Initialized conf) = ok c₃) :
+      InformAckRun c m c₃
+
+/-- The effect lemma of `Client::inform_ack`. -/
+theorem inform_ack_effect (c c' : Client B M V D W S OFFERS OUT) (m : Received B) :
+    Client.inform_ack asRef cl inst c m = ok c' ↔ InformAckRun asRef cl inst c m c' := by
+  unfold Client.inform_ack
+  constructor
+  · intro h
+    obtain ⟨c₁, hv, h1⟩ := bind_eq_ok.mp h
+    obtain ⟨⟨o, address⟩, ha, h2⟩ := bind_eq_ok.mp h1
+    rw [uncurry_apply_pair] at h2
+    obtain ⟨⟨conf, c₂⟩, hcf, h3⟩ := bind_eq_ok.mp h2
+    rw [uncurry_apply_pair] at h3
+    have e : o = c₁.inform_address ∧ address = c₁.inform_address.getD 0#u32 := by
+      cases hia : c₁.inform_address with
+      | none =>
+        rw [hia] at ha
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ha)
+        exact ⟨rfl, rfl⟩
+      | some a =>
+        rw [hia] at ha
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ha)
+        exact ⟨rfl, rfl⟩
+    obtain ⟨rfl, rfl⟩ := e
+    exact .run hv hcf h3
+  · intro run
+    cases run with
+    | @run c₁ c₂ c₃ conf hv hcf hn =>
+      refine bind_eq_ok.mpr ⟨_, hv, ?_⟩
+      refine bind_eq_ok.mpr ⟨(c₁.inform_address, c₁.inform_address.getD 0#u32), ?_, ?_⟩
+      · cases c₁.inform_address <;> rfl
+      · exact bind_eq_ok.mpr ⟨_, hcf, hn⟩
+
+end DhcpEffect
