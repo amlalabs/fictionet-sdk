@@ -319,9 +319,14 @@ theorem record_rowOk {cfg : Config P X} (p : Pending S A) (server : Usize)
   have hlen : p1.sent_count.val < p1.sent.val.length := by rw [p1.sent.property]; exact hlt
   have hav := arr_update _ _ _ _ hlt hupd
   have hsc := usize_succ hadd
-  have hrec : recordOf p' = recordOf p ++ [({ server := i4, tcp := p.tcp } : Sent)] := by
+  -- The row `record` writes: the code's own value, read by its fields.
+  obtain ⟨x, hxv, hxs, hxt⟩ : ∃ x : Sent,
+      a2.val = p1.sent.val.set p1.sent_count.val x ∧ x.server = i4 ∧ x.tcp = p1.tcp :=
+    ⟨_, hav, rfl, rfl⟩
+  rw [htcp1] at hxt
+  have hrec : recordOf p' = recordOf p ++ [x] := by
     unfold recordOf
-    rw [e1, e2, hs2, hsc2, hav, hsc, ← htcp1, take_set_succ _ _ _ hlen, hs1, hsc1]
+    rw [e1, e2, hs2, hsc2, hxv, hsc, take_set_succ _ _ _ hlen, hs1, hsc1]
   obtain ⟨hq, hc, hu⟩ := hk
   refine {
     current := (by rw [hc, hq, hcur]),
@@ -332,7 +337,7 @@ theorem record_rowOk {cfg : Config P X} (p : Pending S A) (server : Usize)
   · rw [e2, e5, hsc2, hsc, hsc1]
     omega
   · rw [hrec, sendsIn_snoc, sendsIn_snoc]
-    simp only [hcast']
+    simp only [hxs, hxt, hcast']
     have hjj := hj j
     refine ⟨⟨?_, ?_⟩, fun hjS => ?_⟩
     · by_cases hc1 : server.val = j ∧ p.tcp = false

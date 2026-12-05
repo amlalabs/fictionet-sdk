@@ -181,9 +181,28 @@ theorem push_front_total {T : Type} {N : Std.Usize} (cp : core.marker.Copy T)
     obtain ⟨o2, ho2, -⟩ := ok_of_spec (Array.update_spec o1 0#usize
       (s.order.val[s.count.val]'hcl) (by scalar_tac))
     obtain ⟨c1, hc1, -⟩ := usize_add_ok s.count 1#usize (by scalar_tac)
-    refine ⟨{ rows := rows1, order := o2, count := c1 }, ?_⟩
+    refine ⟨{ s with rows := rows1, order := o2, count := c1 }, ?_⟩
     simp only [hfull, ↓reduceIte, index_ok s.order s.count hcl, bind_ok, bind_tc_ok, lift, ← hi,
       hrows1, slots.shift_down, ho1, ho2, hc1]
+
+/-- `remove_all` of any key always ends, and keeps the count and the order
+entries within the cache's rows. -/
+theorem remove_all_total (s : slots.Slots Rtt 1024#usize) (k : rtt.RttFor)
+    (hcnt : s.count.val ≤ 1024) (hent : ∀ v ∈ s.order.val, v.val < 1024) :
+    ∃ s1, slots.Slots.remove_all Rtt.Insts.CoreMarkerCopy
+      rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt s k = ok s1 ∧ s1.count.val ≤ 1024 ∧
+      ∀ v ∈ s1.order.val, v.val < 1024 := by
+  have hN : (1024#usize : Std.Usize).val = 1024 := rfl
+  obtain ⟨at0, hat0⟩ := find_from_loop_total rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt
+    s k (rtt_test_total k) _ 0#usize rfl
+  obtain ⟨⟨rows1, order1, count1⟩, hres, hcnt1, hmem1⟩ := remove_all_loop_spec
+    Rtt.Insts.CoreMarkerCopy rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt
+    k (rtt_test_total k) _ s at0 rfl (by rw [hN]; exact hcnt)
+  refine ⟨{ s with rows := rows1, order := order1, count := count1 }, ?_,
+    le_of_le_of_eq hcnt1 hN, fun v hv => hent v (hmem1 v hv)⟩
+  unfold slots.Slots.remove_all
+  simp only [slots.Slots.find_from, hat0, bind_ok, bind_tc_ok, hres]
+  try rfl
 
 /-- `remember` always ends and changes only the RTT cache. -/
 theorem remember_spec (self : Dns L S A C Q P X)
@@ -191,25 +210,15 @@ theorem remember_spec (self : Dns L S A C Q P X)
     (hcnt : self.rtts.count.val ≤ 1024)
     (hent : ∀ v ∈ self.rtts.order.val, v.val < 1024) :
     ∃ s', rtt.Dns.remember self loc rem value = ok { self with rtts := s' } := by
-  have htot : ∀ x, ∃ b, rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt.test
-      { «local» := loc, remote := rem } x = ok b := rtt_test_total _
   have hN : (1024#usize : Std.Usize).val = 1024 := rfl
-  obtain ⟨s1, hremall, hcnt1, hent1⟩ : ∃ s1, slots.Slots.remove_all Rtt.Insts.CoreMarkerCopy
-      rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt self.rtts
-      { «local» := loc, remote := rem } = ok s1 ∧ s1.count.val ≤ 1024 ∧
-      ∀ v ∈ s1.order.val, v.val < 1024 := by
-    obtain ⟨at0, hat0⟩ := find_from_loop_total rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt
-      self.rtts { «local» := loc, remote := rem } htot _ 0#usize rfl
-    obtain ⟨⟨rows1, order1, count1⟩, hres, hcnt1, hmem1⟩ := remove_all_loop_spec
-      Rtt.Insts.CoreMarkerCopy rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt
-      { «local» := loc, remote := rem } htot _ self.rtts at0 rfl (by rw [hN]; exact hcnt)
-    refine ⟨{ rows := rows1, order := order1, count := count1 }, ?_, le_of_le_of_eq hcnt1 hN,
-      fun v hv => hent v (hmem1 v hv)⟩
-    unfold slots.Slots.remove_all
-    simp only [slots.Slots.find_from, hat0, bind_ok, bind_tc_ok, hres]
-    try rfl
   have hR : RTT_ROWS = 1024#usize := by simp [RTT_ROWS]
   unfold rtt.Dns.remember
+  -- The key the code removes: `loc` and `rem`.
+  generalize hrm : slots.Slots.remove_all Rtt.Insts.CoreMarkerCopy
+    rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt self.rtts _ = rm
+  obtain ⟨s1, hremall, hcnt1, hent1⟩ : ∃ s1, rm = ok s1 ∧ s1.count.val ≤ 1024 ∧
+      ∀ v ∈ s1.order.val, v.val < 1024 := by
+    rw [← hrm]; exact remove_all_total self.rtts _ hcnt hent
   by_cases hfull : s1.count >= RTT_ROWS
   · have hc1024 : s1.count.val = 1024 := by
       have : (1024 : Nat) ≤ s1.count.val := by rw [hR] at hfull; scalar_tac
@@ -219,31 +228,36 @@ theorem remember_spec (self : Dns L S A C Q P X)
     obtain ⟨s2, _hrm⟩ := DnsEngineCancel.remove_at_spec Rtt.Insts.CoreMarkerCopy
       s1 m1 (by omega) (by rw [hN]; omega)
     have hs2 := _hrm.ok_eq; have hmem2 := _hrm.order_sub
-    obtain ⟨s3, hs3⟩ := push_front_total Rtt.Insts.CoreMarkerCopy s2
-      { «local» := loc, remote := rem, value := value }
-      (fun v hv => by rw [hN]; exact hent1 v (hmem2 v hv))
-    refine ⟨s3, ?_⟩
-    simp only [hremall, bind_ok, bind_tc_ok, hfull, ↓reduceIte, hm1, hs2, hs3]
-  · obtain ⟨s3, hs3⟩ := push_front_total Rtt.Insts.CoreMarkerCopy s1
-      { «local» := loc, remote := rem, value := value } (fun v hv => by rw [hN]; exact hent1 v hv)
-    refine ⟨s3, ?_⟩
-    simp only [hremall, bind_ok, bind_tc_ok, hfull, ↓reduceIte, hs3]
+    simp only [hremall, bind_ok, bind_tc_ok, hfull, ↓reduceIte, hm1, hs2]
+    -- The row the code puts in front: `loc`, `rem` and `value`.
+    generalize hpf : slots.Slots.push_front Rtt.Insts.CoreMarkerCopy s2 _ = pf
+    obtain ⟨s3, hs3⟩ : ∃ s3, pf = ok s3 := by
+      rw [← hpf]
+      exact push_front_total Rtt.Insts.CoreMarkerCopy s2 _
+        (fun v hv => by rw [hN]; exact hent1 v (hmem2 v hv))
+    exact ⟨s3, by simp only [hs3, bind_ok]⟩
+  · simp only [hremall, bind_ok, bind_tc_ok, hfull, ↓reduceIte]
+    generalize hpf : slots.Slots.push_front Rtt.Insts.CoreMarkerCopy s1 _ = pf
+    obtain ⟨s3, hs3⟩ : ∃ s3, pf = ok s3 := by
+      rw [← hpf]
+      exact push_front_total Rtt.Insts.CoreMarkerCopy s1 _ (fun v hv => by rw [hN]; exact hent1 v hv)
+    exact ⟨s3, by simp only [hs3, bind_ok]⟩
 
 /-- `remembered`: the value, when there is one, is a row's value. -/
 theorem remembered_spec (self : Dns L S A C Q P X)
     (loc rem : Endpoint) :
     ∃ o, rtt.Dns.remembered self loc rem = ok o ∧
       ∀ v, o = some v → ∃ x ∈ self.rtts.rows.val, x.value = v := by
-  have htot : ∀ x, ∃ b, rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt.test
-      { «local» := loc, remote := rem } x = ok b := rtt_test_total _
-  obtain ⟨at0, hat0⟩ := find_from_loop_total rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt
-    self.rtts { «local» := loc, remote := rem } htot _ 0#usize rfl
-  have hfind : slots.Slots.find Rtt.Insts.CoreMarkerCopy
-      rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt self.rtts
-      { «local» := loc, remote := rem } = ok at0 := by
-    unfold slots.Slots.find slots.Slots.find_from; exact hat0
   have hR : RTT_ROWS = 1024#usize := by simp [RTT_ROWS]
   unfold rtt.Dns.remembered
+  -- The key the code looks up: `loc` and `rem`.
+  generalize hfd : slots.Slots.find Rtt.Insts.CoreMarkerCopy
+    rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt self.rtts _ = fd
+  obtain ⟨at0, hfind⟩ : ∃ at0, fd = ok at0 := by
+    rw [← hfd]
+    unfold slots.Slots.find slots.Slots.find_from
+    exact find_from_loop_total rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt
+      self.rtts _ (rtt_test_total _) _ 0#usize rfl
   by_cases hlt : at0 < self.rtts.count
   · obtain ⟨slot, hslot⟩ := slot_total Rtt.Insts.CoreMarkerCopy self.rtts at0
     by_cases hs : slot < RTT_ROWS

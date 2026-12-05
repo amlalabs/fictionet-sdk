@@ -882,8 +882,9 @@ theorem lose_connection_K {m : Nat} {tr : List (LEv S)}
   have hsl1 : SlotsOk s1.lookups := by
     obtain ⟨x1, x2, x3⟩ := h.1.slots
     exact ⟨by rw [hco1]; exact x1, by rw [ho1]; exact x2, by rw [ho1]; exact x3⟩
-  set s2 : Dns L S A C Q P X := Dns.mk s1.now s1.connection_count s1.opening_count s1.client_credits
-    s1.draw s1.server_idle q s1.config ⟨a1, a2, i1⟩ s1.rtts s1.connections s1.opening with hs2
+  set s2 : Dns L S A C Q P X :=
+    { s1 with output := q, lookups := { s1.lookups with rows := a1, order := a2, count := i1 } }
+    with hs2
   -- the rows of `s2` against those of `s`, slot by slot
   have hrowsS : RowsSame s.lookups.rows s2.lookups.rows := by
     intro k hk

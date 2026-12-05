@@ -18,7 +18,11 @@ def emptyScratch : fictionet_proto_dns.dns_message.Scratch :=
 def rootNameBytes : Array U8 255#usize := Array.repeat 255#usize 0#u8
 
 /-- The question for the root, A, IN. -/
-def rootQuestion : Question := ⟨⟨1#u8, rootNameBytes⟩, 1#u16, 1#u16⟩
+def rootQuestion : Question :=
+  { sampleLookup.question with
+    «name» := { names.Name.ROOT with len := 1#u8, wire := rootNameBytes }
+    qtype := 1#u16
+    qclass := 1#u16 }
 
 /-- 600 zero octets. -/
 def zeros600 : Slice U8 := sl (List.replicate 600 0#u8) (by rw [List.length_replicate]; scalar_tac)
@@ -182,8 +186,8 @@ theorem queue_new_ok (T : Type) (N : Usize) :
       fictionet_core.queue.Queue.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption.call_mut])
     (fun _ _ h => h)
   obtain ⟨a, ha, -⟩ := ok_of_wp hfn
-  exact ⟨{ slots := a, head := 0#usize, len := 0#usize }, by
-    unfold fictionet_core.queue.Queue.new; simp [ha]⟩
+  unfold fictionet_core.queue.Queue.new
+  simp [ha]
 
 theorem slots_new_ok {T : Type} (N : Usize) (inst : core.marker.Copy T) (empty : T) :
     ∃ s, slots.Slots.new N inst empty = ok s := by
@@ -194,8 +198,8 @@ theorem slots_new_ok {T : Type} (N : Usize) (inst : core.marker.Copy T) (empty :
       slots.Slots.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeU16.call_mut, lift, bind_ok])
     (fun _ _ h => h)
   obtain ⟨a, ha, -⟩ := ok_of_wp hfn
-  exact ⟨{ rows := Array.repeat N empty, order := a, count := 0#usize }, by
-    unfold slots.Slots.new; simp [ha]⟩
+  unfold slots.Slots.new
+  simp [ha]
 
 theorem queue_push_empty_ok {T : Type} (item : T) :
     ∃ q, fictionet_core.queue.Queue.push (emptyQueue T 1#usize) item =
@@ -223,12 +227,18 @@ theorem sampleCfg_tables_valid : Config.tables_valid sampleCfg = ok true := by
     unfold table.any_loop; simp
   have haddr : Address.is_of addr192 ep53 = ok true := by
     obtain ⟨r, hr, hiff, -⟩ := DnsEngineConfig.endpoint_same_addr_rfc
-      { addr := addr192.addr, wide := addr192.wide, port := 0#u16 } ep53
+      { Endpoint.ZERO with addr := addr192.addr, wide := addr192.wide } ep53
     have hrt : r = true := hiff.mpr rfl
     subst hrt
     unfold Address.is_of; exact hr
-  have hfor : table.any (table.Foreign.Insts.Fictionet_engine_dnsTableTestEndpoint 1#usize)
-      sampleCfg.sources 1#usize { unicast := sampleCfg.unicast, count := 1#usize } = ok false := by
+  -- The foreign test `tables_valid` builds: the unicast addresses and their count.
+  have hfor : ∀ f : table.Foreign 1#usize, f.unicast = sampleCfg.unicast → f.count = 1#usize →
+      table.any (table.Foreign.Insts.Fictionet_engine_dnsTableTestEndpoint 1#usize)
+        sampleCfg.sources 1#usize f = ok false := by
+    intro f hfu hfc
+    obtain ⟨u, c⟩ := f
+    simp only at hfu hfc
+    subst hfu hfc
     unfold table.any table.any_loop
     simp only [show (0#usize < 1#usize) by decide, ↓reduceIte,
       show Array.index_usize sampleCfg.sources 0#usize = ok ep53 by
@@ -259,13 +269,6 @@ theorem sampleCfg_new_exists :
   have hadd : (1#u64 : U64) + 1#u64 = ok 2#u64 := u64_add_eq 1#u64 1#u64 2#u64 rfl
   have h1c64 : (UScalar.cast .U64 1#u32 : U64) = 1#u64 := UScalar.eq_of_val_eq (by scalar_tac)
   have h1u64 : (UScalar.cast .U64 1#usize : U64) = 1#u64 := UScalar.eq_of_val_eq (by scalar_tac)
-  refine ⟨{
-    now := 0#u64, connection_count := 0#usize, opening_count := 0#usize,
-    client_credits := 0#u64, draw := none, server_idle := none,
-    output := q, config := sampleCfg,
-    lookups := s, rtts := s1,
-    connections := Array.repeat 1#usize Connection.ZERO,
-    opening := Array.repeat 1#usize Open.ZERO }, ?_⟩
   unfold Dns.new
   rw [sampleCfg_tables_valid]
   simp only [show sampleCfg.work_limit = 1#u32 from rfl,
@@ -291,6 +294,7 @@ theorem sampleCfg_new_exists :
     show ¬ (1#u64 >= 64512#u64) by decide,
     show ¬ (2#u64 >= 64512#u64) by decide,
     decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
+  exact ⟨_, rfl⟩
 
 theorem rootNm_valid : names.Name.valid rootNm = ok true := by
   obtain ⟨r, hr, hiff⟩ := DnsEngineNames.name_valid_rfc rootNm
@@ -503,9 +507,15 @@ theorem sampleEng_udp_route :
     array_make1_idx0 0#u16 (by decide)
   have hrow0 : sampleEngWithLookup.lookups.rows.index_usize 0#usize = ok samplePending1 :=
     array_make1_idx0 samplePending1 (by decide)
-  have hpt : slots.Slots.any (Pending.Insts.CoreMarkerCopy 1#usize 1#usize)
-      (table.PortTaken.Insts.Fictionet_engine_dnsTableTestPending 1#usize 1#usize)
-      sampleEngWithLookup.lookups { port := 5300#u16 } = ok false := by
+  -- The port test `udp_route` builds: port 5300.
+  have hpt : ∀ t : table.PortTaken, t.port = 5300#u16 →
+      slots.Slots.any (Pending.Insts.CoreMarkerCopy 1#usize 1#usize)
+        (table.PortTaken.Insts.Fictionet_engine_dnsTableTestPending 1#usize 1#usize)
+        sampleEngWithLookup.lookups t = ok false := by
+    intro t ht
+    obtain ⟨port⟩ := t
+    simp only at ht
+    subst ht
     unfold slots.Slots.any slots.Slots.find
     apply bind_step (x := 1#usize)
     · unfold slots.Slots.find_from_loop
@@ -570,7 +580,8 @@ theorem sampleEng_udp_route :
   unfold tick.Dns.udp_route
   apply bind_step hbu
   apply ite_step_t rfl
-  apply bind_step hpt
+  apply bind_step (x := false)
+  · exact hpt _ rfl
   apply ite_step_f (by decide)
   apply bind_step hrow0
   apply bind_step (x := 1#usize)

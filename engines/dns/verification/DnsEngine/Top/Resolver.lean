@@ -56,7 +56,7 @@ theorem tables_valid_own (cfg : Config P X) (hv : Config.tables_valid cfg = ok t
           (fun a => addrOf a = (epOf x).addr)
           (fun a => by
             obtain ⟨r, hr, hiff, -⟩ := DnsEngineConfig.endpoint_same_addr_rfc
-              { addr := a.addr, wide := a.wide, port := 0#u16 } x
+              { Endpoint.ZERO with addr := a.addr, wide := a.wide } x
             exact ⟨r, hr, hiff⟩) hu cfg.unicast_count.val 0#usize (by simp)
         refine ⟨r, hr, hiff.trans ⟨?_, ?_⟩⟩
         · rintro ⟨j, hj, -, ⟨hjc, he⟩⟩
@@ -74,19 +74,23 @@ theorem tables_valid_own (cfg : Config P X) (hv : Config.tables_valid cfg = ok t
           refine ⟨j, by omega, Nat.zero_le _, ⟨by omega, ?_⟩⟩
           simp only [List.getElem_take] at hget
           rw [hget]; exact he
+      -- The foreign test the code builds: the unicast addresses and their count.
+      obtain ⟨f, hbf, hfu, hfc⟩ : ∃ f : table.Foreign P,
+          table.any (table.Foreign.Insts.Fictionet_engine_dnsTableTestEndpoint P) cfg.sources
+            cfg.source_count f = ok b1 ∧ f.unicast = cfg.unicast ∧ f.count = cfg.unicast_count :=
+        ⟨_, hb1, rfl, rfl⟩
       obtain ⟨r, hr, hiff⟩ := DnsEngineConfig.table_any_loop_spec
         (table.Foreign.Insts.Fictionet_engine_dnsTableTestEndpoint P) cfg.sources cfg.source_count
-        { unicast := cfg.unicast, count := cfg.unicast_count }
-        (fun x => (epOf x).addr ∉ unicastOf cfg)
+        f (fun x => (epOf x).addr ∉ unicastOf cfg)
         (fun x => by
           obtain ⟨r, hr, hiff⟩ := hinner x
           refine ⟨!r, ?_, ?_⟩
           · simp only [table.Foreign.Insts.Fictionet_engine_dnsTableTestEndpoint,
               table.Foreign.Insts.Fictionet_engine_dnsTableTestEndpoint.test]
-            rw [hr]; cases r <;> simp
+            rw [hfu, hfc, hr]; cases r <;> simp
           · cases r <;> simp_all) hs cfg.source_count.val 0#usize (by simp)
       have hb : b1 = r := by
-        unfold table.any at hb1; rw [hb1] at hr; exact (ok_eq_ok.mp hr).symm ▸ rfl
+        unfold table.any at hbf; rw [hbf] at hr; exact (ok_eq_ok.mp hr).symm ▸ rfl
       subst hb
       have hfalse : b1 = false := by simpa using hb1f
       by_contra hn

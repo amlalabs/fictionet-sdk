@@ -207,16 +207,13 @@ theorem reduce_udp_K {m : Nat} {tr : List (LEv S)}
 theorem remove_handle_loop_slots (handle : U64) :
     ∀ (sl : slots.Slots (Pending S A) L) (credits : U64) (at_ : Usize),
       Ok (lookup.remove_handle_loop sl handle credits at_)
-        (fun r => SlotsOk sl → SlotsOk ({ rows := r.1, order := r.2.1, count := r.2.2.1 } :
-          slots.Slots (Pending S A) L)) := by
+        (fun r => SlotsOk sl → SlotsOk { sl with rows := r.1, order := r.2.1, count := r.2.2.1 }) := by
   apply lookup.remove_handle_loop.fixpoint_induct handle
     (motive := fun f => ∀ (sl : slots.Slots (Pending S A) L) credits at_, Ok (f sl credits at_)
-      (fun r => SlotsOk sl → SlotsOk ({ rows := r.1, order := r.2.1, count := r.2.2.1 } :
-        slots.Slots (Pending S A) L)))
+      (fun r => SlotsOk sl → SlotsOk { sl with rows := r.1, order := r.2.1, count := r.2.2.1 }))
   · exact Ok.admissible3 (α := slots.Slots (Pending S A) L)
       (γ := Array (Pending S A) L × Array U16 L × Usize × U64)
-      (fun sl _ _ r => SlotsOk sl → SlotsOk ({ rows := r.1, order := r.2.1, count := r.2.2.1 } :
-        slots.Slots (Pending S A) L))
+      (fun sl _ _ r => SlotsOk sl → SlotsOk { sl with rows := r.1, order := r.2.1, count := r.2.2.1 })
   · intro f ih sl credits at_ r h hs
     dsimp only at h
     split at h
@@ -291,8 +288,7 @@ structure CancelFrame (s s' : Dns L S A C Q P X) (handle : U64) : Prop where
   connections : s'.connections = s.connections
   connection_count : s'.connection_count = s.connection_count
   lookups_loop : ∃ at0 res, lookup.remove_handle_loop s.lookups handle 0#u64 at0 = ok res ∧
-    s'.lookups = ({ rows := res.1, order := res.2.1, count := res.2.2.1 } :
-      slots.Slots (Pending S A) L)
+    s'.lookups = { s.lookups with rows := res.1, order := res.2.1, count := res.2.2.1 }
 
 theorem cancel_frame (s s' : Dns L S A C Q P X) (handle : U64)
     (h : Dns.cancel s handle = ok s') :
@@ -302,8 +298,8 @@ theorem cancel_frame (s s' : Dns L S A C Q P X) (handle : U64)
   obtain ⟨at0, -, hloop⟩ := DnsResolverInv.bind_eq_ok.mp hrh
   obtain ⟨res, hres, hmk⟩ := DnsResolverInv.bind_eq_ok.mp hloop
   obtain ⟨rows, order, count, cr⟩ := res
-  have hmk' : (ok (cr, ({ rows := rows, order := order, count := count } :
-      slots.Slots (Pending S A) L)) : Result _) = ok (credits, sl) := hmk
+  have hmk' : (ok (cr, { s.lookups with rows := rows, order := order, count := count }) :
+      Result _) = ok (credits, sl) := hmk
   simp only [ok.injEq, Prod.mk.injEq] at hmk'
   obtain ⟨-, rfl⟩ := hmk'
   by_cases hc : credits > 0#u64

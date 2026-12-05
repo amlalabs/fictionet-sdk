@@ -66,30 +66,35 @@ theorem index_set (rows : Array (Pending S A) L) (slot : Std.Usize)
     simp [List.getElem?_set, hlt, hsl]
   simp [Array.index_usize, Slice.index_usize, Aeneas.Std.Array.set_val_eq, hget, hsl]
 
+/-- A transmission's test of an attempt always ends. -/
+theorem transmission_test_total (t : table.Transmission) (a : Attempt) :
+    ∃ b, table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt.test t a = ok b := by
+  unfold table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt.test
+  by_cases hid : a.id = t.id
+  · obtain ⟨b, hb⟩ := DnsEngineRetry.route_same_total a.route t.route
+    exact ⟨b, by simp [hid, hb]⟩
+  · exact ⟨false, by simp [bne_iff_ne, hid]⟩
+
 /-- The queued queries of a lookup's transmissions: the test is total. -/
 theorem queued_test_total (p : Pending S A) (hac : p.attempt_count.val ≤ A.val)
     (x : Queued) : ∃ b, Pending.Insts.Fictionet_engine_dnsTableTestQueued.test p x = ok b := by
-  cases x with
-  | Query h route id q opt =>
-    have htot : ∀ a : Attempt, ∃ b,
-        table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt.test
-          { route := route, id := id } a = ok b := by
-      intro a
-      unfold table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt.test
-      by_cases hid : a.id = id
-      · obtain ⟨b, hb⟩ := DnsEngineRetry.route_same_total a.route route
-        exact ⟨b, by simp [hid, hb]⟩
-      · exact ⟨false, by simp [bne_iff_ne, hid]⟩
-    obtain ⟨r, hr, -⟩ := DnsEngineConfig.table_any_loop_spec
+  -- Any transmission the query names: the search through the attempts ends.
+  have hany : ∀ t : table.Transmission, ∃ r, table.any_loop
       table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt p.attempts p.attempt_count
-      { route := route, id := id }
-      (fun a => table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt.test
-        { route := route, id := id } a = ok true)
+      t 0#usize = ok r := by
+    intro t
+    obtain ⟨r, hr, -⟩ := DnsEngineConfig.table_any_loop_spec
+      table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt p.attempts p.attempt_count t
+      (fun a => table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt.test t a = ok true)
       (fun a => by
-        obtain ⟨b, hb⟩ := htot a
+        obtain ⟨b, hb⟩ := transmission_test_total t a
         exact ⟨b, hb, by rw [hb]; simp⟩)
       hac p.attempt_count.val 0#usize (by simp)
-    exact ⟨r, by unfold Pending.Insts.Fictionet_engine_dnsTableTestQueued.test table.any; exact hr⟩
+    exact ⟨r, hr⟩
+  cases x with
+  | Query h route id q opt =>
+    unfold Pending.Insts.Fictionet_engine_dnsTableTestQueued.test table.any
+    exact hany _
   | Connect l r => exact ⟨false, rfl⟩
   | Close k => exact ⟨false, rfl⟩
   | Failed h w => exact ⟨false, rfl⟩

@@ -356,33 +356,23 @@ theorem consume_attempt_spec (self : Dns L S A C Q P X)
               rows := Aeneas.Std.Array.set self.lookups.rows slot
                 { p with attempts := arr, attempt_count := cnt } } } := by
   obtain ⟨-, hidx⟩ := DnsEngineTakeReplyRetry.row_index self.lookups.rows slot p hrow
-  have htot : ∀ a : Attempt, ∃ b,
-      table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt.test
-        { route := route, id := id } a = ok b := by
-    intro a
-    unfold table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt.test
-    by_cases hid : a.id = id
-    · obtain ⟨b, hb⟩ := DnsEngineRetry.route_same_total a.route route
-      exact ⟨b, by simp [hid, hb]⟩
-    · exact ⟨false, by simp [bne_iff_ne, hid]⟩
-  obtain ⟨⟨cnt, arr⟩, hr⟩ := remove_loop_total
-    table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt { route := route, id := id }
-    htot p.attempt_count _ p.attempts 0#usize 0#usize (by simp) rfl
-  refine ⟨cnt, arr, ?_⟩
   have hmut : Array.index_mut_usize self.lookups.rows slot =
       ok (p, Aeneas.Std.Array.set self.lookups.rows slot) := by
     simp [Array.index_mut_usize, hidx]
   unfold retry.Dns.consume_attempt table.remove
   rw [hmut]
-  simp only [bind_tc_ok, bind_ok]
-  show (do
-      let (i, a) ← table.remove_loop table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt
-        p.attempts p.attempt_count { route := route, id := id } 0#usize 0#usize
-      let a1 := Aeneas.Std.Array.set self.lookups.rows slot
-        { p with attempts := a, attempt_count := i }
-      ok { self with lookups := { self.lookups with rows := a1 } }) = _
+  simp only [bind_tc_ok, bind_ok, Aeneas.Std.uncurry_apply_pair]
+  -- The removal of the transmission the code names (`route`, `id`) ends.
+  generalize hrun : table.remove_loop table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt
+    p.attempts p.attempt_count _ 0#usize 0#usize = run
+  obtain ⟨⟨cnt, arr⟩, hr⟩ : ∃ r, run = ok r := by
+    rw [← hrun]
+    exact remove_loop_total table.Transmission.Insts.Fictionet_engine_dnsTableTestAttempt _
+      (DnsEngineTakeReplyRetry.transmission_test_total _) p.attempt_count _ p.attempts
+      0#usize 0#usize (by simp) rfl
+  refine ⟨cnt, arr, ?_⟩
   rw [hr]
-  simp only [bind_tc_ok, bind_ok]
+  simp only [bind_tc_ok, bind_ok, Aeneas.Std.uncurry_apply_pair]
 
 /-! ## The live server list after a server fault (RFC 1035 7.2)
 

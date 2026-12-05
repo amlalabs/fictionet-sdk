@@ -124,7 +124,7 @@ theorem touch_inv {cfg : Config P X} {d : List (U16 × U16)}
 
 /-- The root name's octets are a valid domain name's. -/
 theorem nameOk_root : NameOk names.Name.ROOT :=
-  ⟨[], DnsQueryWire.root_valid, DnsResolverRun.root_nameOf _ _⟩
+  ⟨[], DnsQueryWire.root_valid, DnsResolverRun.root_octets⟩
 
 /-- The question a row's query asks: its request's, with a valid name and no
 zone-transfer QTYPE. -/

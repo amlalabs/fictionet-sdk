@@ -146,15 +146,33 @@ theorem bytes_spec (nm : names.Name) :
     exact hs
   · rw [hsv]; simp [Array.to_slice, List.slice, hlen]
 
-theorem index_to {T : Type} (r : T) (k : Std.Usize) (hk : k.val ≤ 1) :
+theorem index_to {T : Type} (a : Array T 1#usize) (k : Std.Usize) (hk : k.val ≤ 1) :
     ∃ s, core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeToUsizeSlice T)) (Array.make 1#usize [r]) { «end» := k } =
-        ok s ∧ s.val = [r].take k.val := by
+        (core.slice.index.SliceIndexRangeToUsizeSlice T)) a { «end» := k } =
+        ok s ∧ s.val = a.val.take k.val := by
   obtain ⟨s, hs, hsv, -⟩ := ok_of_spec
     (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := k }
-      (Array.make 1#usize [r]).to_slice (by simp [Array.to_slice]; omega))
+      a.to_slice (by simp [Array.to_slice]; omega))
   refine ⟨s, by rw [Array.index_SliceIndexRangeToUsizeSlice]; exact hs, ?_⟩
   rw [hsv]; simp [Array.to_slice, List.slice]
+
+/-- `Scratch::new` ends: the encoder's scratch area with no chains. -/
+theorem scratch_new_ok : ∃ sc, fictionet_proto_dns.dns_message.Scratch.new = ok sc := by
+  unfold fictionet_proto_dns.dns_message.Scratch.new fictionet_proto_dns.dns_message.Chains.empty
+  simp
+
+/-- One step of a `do` block on a value with a pair inside: when the value is
+`ok (a, c)` with `P a c`, and the rest of the block ends for every such
+pair, the block ends. -/
+private theorem emit_step {α γ δ ε : Type} {x : Result (α × γ)}
+    {k : α × γ → Result (δ × γ × ε)} {P : α → γ → Prop} {Q : δ → γ → ε → Prop}
+    (hx : ∃ a c, x = ok (a, c) ∧ P a c)
+    (hk : ∀ a c, P a c → ∃ d c' e, k (a, c) = ok (d, c', e) ∧ Q d c' e) :
+    ∃ d c' e, (x >>= k) = ok (d, c', e) ∧ Q d c' e := by
+  obtain ⟨a, c, hx, hp⟩ := hx
+  rw [hx]
+  simp only [bind_tc_ok]
+  exact hk a c hp
 
 theorem flags_val : query.FLAGS_RD.val = 256 := by unfold query.FLAGS_RD; rfl
 
@@ -208,16 +226,6 @@ theorem query_wire_rfc (id : Std.U16) (question : Question) (opt : Option Std.U1
     obtain ⟨c, hcnt, hc⟩ : ∃ c, query.opt_count opt = ok c ∧
         c.val = (match opt with | some _ => 1 | none => 0) := by
       cases opt <;> exact ⟨_, rfl, rfl⟩
-    obtain ⟨qrec, hqrec⟩ : ∃ r : fictionet_proto_dns.dns_message.Question,
-        r = ({ «name» := ⟨⟨0#usize, Slice.len qb⟩⟩, kind := question.qtype,
-               «class» := question.qclass } : fictionet_proto_dns.dns_message.Question) :=
-        ⟨_, rfl⟩
-    obtain ⟨orec, horec⟩ : ∃ r : fictionet_proto_dns.dns_message.Record,
-        r = ({ «name» := ⟨⟨i, Slice.len qb⟩⟩, kind := query.OPT, «class» := o1, ttl := 0#u32,
-               data := fictionet_codec.parse.Span.EMPTY } : fictionet_proto_dns.dns_message.Record) :=
-        ⟨_, rfl⟩
-    obtain ⟨s1, hs1, hs1v⟩ := index_to orec 0#usize (by simp)
-    obtain ⟨s2, hs2, hs2v⟩ := index_to orec c (by rw [hc]; cases opt <;> simp)
     let m := queryMessage id n question.qtype question.qclass opt
     have hspec : List.map (fun b : Std.U8 => UInt8.ofBitVec b.bv) qb.val = Dns.Name.flat n := hqw
     have hqdec : ∃ t, Dns.decodeName (List.map (fun b : Std.U8 => UInt8.ofBitVec b.bv) qb.val) []
@@ -240,45 +248,45 @@ theorem query_wire_rfc (id : Std.U16) (question : Question) (opt : Option Std.U1
           (Dns.Name.flat n).length := by
         simp [Dns.Name.flat]
       rw [ht, hl]
-    obtain ⟨res, sc', hem, hres⟩ := DnsEncoder.emitter_rfc
-      { id := id, flags := query.FLAGS_RD,
-        questions := Array.to_slice (Array.make 1#usize [qrec]),
-        answers := s1, authorities := s1, additionals := s2 } qb scratch m
-      (by have := qb.property; scalar_tac)
-      (by simp only [m, queryMessage]; rw [flags_val])
-      (by
-        refine List.forall₂_cons.mpr ⟨?_, List.Forall₂.nil⟩
-        subst hqrec
-        exact ⟨by simp, hqdec, rfl, rfl⟩)
-      (by rw [hs1v]; exact List.Forall₂.nil)
-      (by rw [hs1v]; exact List.Forall₂.nil)
-      (by
-        rw [hs2v, hc]
-        cases opt with
-        | none => exact List.Forall₂.nil
-        | some sz =>
-          refine List.forall₂_cons.mpr ⟨?_, List.Forall₂.nil⟩
-          subst horec
-          refine ⟨opt_val, by simp, hodec, ⟨by simp [ho1, u16Fin], ?_, ?_, ⟨?_, ?_, ?_, ⟨?_, ?_⟩⟩⟩⟩ <;>
-            simp [empty_start, empty_end, decodeOptions_empty])
     have hfs := queryMessage_fits id n hv question.qtype question.qclass opt
-    cases res with
-    | Err e => exact absurd hfs hres
-    | Ok w =>
-      obtain ⟨-, -, hwrite⟩ := hres
-      have hlenm : (Dns.Encode.message m).length ≤ 282 := by
-        simp only [m]; rw [encode_length]; cases opt <;> simp <;> omega
-      obtain ⟨k, w', out', _hr3⟩ := hwrite out (by omega) hmax; obtain ⟨hemit, hk, htake, _hr4⟩ := _hr3
-      obtain ⟨henc, -⟩ := _hr4
-      refine ⟨some k, sc', out', ⟨?_, n, hv, ⟨hflat, htake, henc, ?_⟩⟩⟩
-      · unfold query.query_wire
-        simp only [hb, ↓reduceIte, hqb, bind_ok, hi, hoff, hcnt, lift]
-        rw [← horec, ← hqrec, hs1, hs2]
-        simp only [bind_ok]
-        rw [hem]
-        simp [hemit]
-      · left
-        rw [htake]; omega
+    -- The code's own question, OPT record and message: named from the translation.
+    unfold query.query_wire
+    simp only [hb, ↓reduceIte, hqb, bind_ok, hi, hoff, hcnt, lift]
+    generalize hra : Array.make 1#usize [(_ : fictionet_proto_dns.dns_message.Record)] _ = ra
+    have hrv := congrArg (fun a : Array fictionet_proto_dns.dns_message.Record 1#usize => a.val) hra
+    simp only [Array.make_val] at hrv
+    obtain ⟨s1, hs1, hs1v⟩ := index_to ra 0#usize (by simp)
+    obtain ⟨s2, hs2, hs2v⟩ := index_to ra c (by rw [hc]; cases opt <;> simp)
+    rw [hs1, hs2]
+    simp only [bind_ok]
+    refine emit_step (DnsEncoder.emitter_rfc _ qb scratch m ?_ ?_ ?_ ?_ ?_ ?_) ?_
+    · have := qb.property; scalar_tac
+    · simp only [m, queryMessage]; rw [flags_val]
+    · refine List.forall₂_cons.mpr ⟨?_, List.Forall₂.nil⟩
+      exact ⟨by simp, hqdec, rfl, rfl⟩
+    · rw [hs1v]; exact List.Forall₂.nil
+    · rw [hs1v]; exact List.Forall₂.nil
+    · rw [hs2v, hc, ← hrv]
+      cases opt with
+      | none => exact List.Forall₂.nil
+      | some sz =>
+        refine List.forall₂_cons.mpr ⟨?_, List.Forall₂.nil⟩
+        refine ⟨opt_val, by simp, hodec, ⟨by simp [ho1, u16Fin], ?_, ?_, ⟨?_, ?_, ?_, ⟨?_, ?_⟩⟩⟩⟩ <;>
+          simp [empty_start, empty_end, decodeOptions_empty]
+    · intro res sc' hres
+      cases res with
+      | Err e => exact absurd hfs hres
+      | Ok w =>
+        obtain ⟨-, -, hwrite⟩ := hres
+        have hlenm : (Dns.Encode.message m).length ≤ 282 := by
+          simp only [m]; rw [encode_length]; cases opt <;> simp <;> omega
+        obtain ⟨k, w', out', _hr3⟩ := hwrite out (by omega) hmax
+        obtain ⟨hemit, hk, htake, _hr4⟩ := _hr3
+        obtain ⟨henc, -⟩ := _hr4
+        refine ⟨some k, sc', out', ⟨?_, n, hv, ⟨hflat, htake, henc, ?_⟩⟩⟩
+        · simp [hemit]
+        · left
+          rw [htake]; omega
 
 /-- RFC 1035 4.2.1, RFC 6891 6.2.4: every query the client writes for UDP fits
 a UDP request with no responder payload size learned (`Dns.UdpRequestFits

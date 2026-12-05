@@ -378,8 +378,8 @@ private theorem remove_handle_loop_spec (handle : Std.U64) :
       (at_.val < s.count.val → ∃ p, rowAt s at_.val = some p ∧ p.request.handle = handle) →
       ∀ res, lookup.remove_handle_loop s handle credits at_ = ok res →
         let (rows', order', count', credits') := res
-        live ({ rows := rows', order := order', count := count' } :
-          slots.Slots (Pending S A) L) = (live s).filter (keeps handle) ∧
+        live { s with rows := rows', order := order', count := count' } =
+          (live s).filter (keeps handle) ∧
         credits.val ≤ credits'.val ∧ (at_.val < s.count.val → credits.val < credits'.val) := by
   intro n
   induction n with
@@ -583,8 +583,8 @@ theorem cancel_retracts
   obtain ⟨hlive, -, hpos⟩ := remove_handle_loop_spec handle self.lookups.count.val self.lookups
     0#u64 at0 (le_refl _) hlcnt hr2 (fun i hi p hp => hr3 i (by simp) hi p hp) hr4 res hres
   obtain ⟨rows, order, count, cr⟩ := res
-  have hmk' : (ok (cr, ({ rows := rows, order := order, count := count } :
-      slots.Slots (Pending S A) L)) : Result _) = ok (credits, s) := hmk
+  have hmk' : (ok (cr, { self.lookups with rows := rows, order := order, count := count }) :
+      Result _) = ok (credits, s) := hmk
   simp only [ok.injEq, Prod.mk.injEq] at hmk'
   obtain ⟨hcr, hs⟩ := hmk'
   subst hs

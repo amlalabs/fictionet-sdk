@@ -151,10 +151,6 @@ def RunOk (h : Host) (run : List Event) : Prop :=
 
 open Aeneas Aeneas.Std Result
 
-/-- A scratch area for the encoder: no compression chains yet. -/
-def scratch0 : fictionet_proto_dns.dns_message.Scratch :=
-  ⟨⟨Array.repeat 16384#usize 0#u16, 0#usize⟩⟩
-
 /-- A UDP-sized buffer for the query writer. -/
 theorem buffer_512 : ∃ out : Slice U8, out.length = 512 := by
   refine ⟨⟨_, Aeneas.Data.ListN.ListN.fromList (List.replicate 512 (0#u8 : U8)), ?_⟩, ?_⟩
@@ -184,7 +180,9 @@ theorem query_message_ok (id : U16) (question : fictionet_engine_dns.Question)
     (hopt : ∀ sz, opt = some sz → 512 ≤ receivable ∧ sz.val ≤ receivable) (on : Transport) :
     ∃ n, QueryMessageOk id question opt receivable on n := by
   obtain ⟨buf, hbuf⟩ := buffer_512
-  obtain ⟨res, sc', out', _hr2⟩ := DnsQueryWire.query_wire_rfc id question opt scratch0 buf
+  -- A scratch area for the encoder: the one `Scratch::new` makes.
+  obtain ⟨sc0, -⟩ := DnsQueryWire.scratch_new_ok
+  obtain ⟨res, sc', out', _hr2⟩ := DnsQueryWire.query_wire_rfc id question opt sc0 buf
     (by rw [hbuf]) (by rw [hbuf]; scalar_tac)
   obtain ⟨-, hres⟩ := _hr2
   cases res with
@@ -225,12 +223,21 @@ theorem query_message_ok (id : U16) (question : fictionet_engine_dns.Question)
 /-! ## Witnesses -/
 
 /-- The root name's octets: the one zero octet. -/
-theorem root_nameOf (qtype qclass : U16) :
-    DnsQueryWire.nameOf ⟨fictionet_engine_dns.names.Name.ROOT, qtype, qclass⟩ =
+theorem root_octets :
+    (fictionet_engine_dns.names.Name.ROOT.wire.val.take
+      fictionet_engine_dns.names.Name.ROOT.len.val).map (fun b : U8 => UInt8.ofBitVec b.bv) =
       Name.flat ([] : Name) := by
-  simp only [DnsQueryWire.nameOf, fictionet_engine_dns.names.Name.ROOT]
+  simp only [fictionet_engine_dns.names.Name.ROOT]
   rw [Array.repeat_val, List.take_replicate]
   rfl
+
+/-- A question for the root name asks the root's octets. -/
+theorem root_nameOf (q : fictionet_engine_dns.Question)
+    (h : q.name = fictionet_engine_dns.names.Name.ROOT) :
+    DnsQueryWire.nameOf q = Name.flat ([] : Name) := by
+  unfold DnsQueryWire.nameOf
+  rw [h]
+  exact root_octets
 
 /-- A host with one address, 192.0.2.1, excluding port 2048, receiving 1232. -/
 def host0 : Host := ⟨[⟨2048, by decide⟩], [[192, 0, 2, 1]], 1232⟩
@@ -262,13 +269,21 @@ def sentLow : Sent :=
 times out. -/
 theorem runOk_witness :
     RunOk host0 [.draw 7#u16 4096#u16, .sent sent0, .failed .temporaryFailure] := by
+  -- The question: the root, type A, class IN, on the row `lookup::empty` makes.
+  obtain ⟨p0, -⟩ : ∃ p, fictionet_engine_dns.lookup.empty 1#usize 1#usize = ok p := ⟨_, rfl⟩
+  obtain ⟨q0, hq0n, hq0t, hq0c⟩ : ∃ q : fictionet_engine_dns.Question,
+      q.name = fictionet_engine_dns.names.Name.ROOT ∧ q.qtype = 1#u16 ∧ q.qclass = 1#u16 :=
+    ⟨{ p0.request.question with
+        «name» := fictionet_engine_dns.names.Name.ROOT, qtype := 1#u16, qclass := 1#u16 },
+      rfl, rfl, rfl⟩
   obtain ⟨n, _hqm⟩ :=
-    query_message_ok 7#u16 ⟨fictionet_engine_dns.names.Name.ROOT, 1#u16, 1#u16⟩
-      ⟨[], DnsQueryWire.root_valid, root_nameOf _ _⟩ (some 1232#u16) (by decide) 1232
+    query_message_ok 7#u16 q0 ⟨[], DnsQueryWire.root_valid, root_nameOf q0 hq0n⟩
+      (some 1232#u16) (by rw [hq0t]; decide) 1232
       (fun sz h => by cases h; exact ⟨by decide, by decide⟩) .udp
   have hv := _hqm.valid; have hflat := _hqm.flat; have hsr := _hqm.sender_rules
   have henc := _hqm.encodes; have hfits := _hqm.udp_fits; have hax := _hqm.axfr_ok; have hpay := _hqm.payload_ok
-  rw [root_nameOf] at hflat
+  rw [root_nameOf q0 hq0n] at hflat
+  simp only [hq0t, hq0c] at hsr henc hfits hax hpay
   refine ⟨fun i s h => ?_, fun i r h => ?_⟩
   · match i, h with
     | 1, h =>

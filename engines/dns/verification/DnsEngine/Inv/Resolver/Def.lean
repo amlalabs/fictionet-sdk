@@ -140,7 +140,8 @@ def hostOf (cfg : Config P X) : DnsResolverRun.Host :=
 
 /-- A name with the octets of a valid domain name. -/
 def NameOk (nm : names.Name) : Prop :=
-  ∃ n, Dns.Name.Valid n ∧ DnsQueryWire.nameOf ⟨nm, 0#u16, 0#u16⟩ = Dns.Name.flat n
+  ∃ n, Dns.Name.Valid n ∧
+    (nm.wire.val.take nm.len.val).map (fun b : U8 => UInt8.ofBitVec b.bv) = Dns.Name.flat n
 
 /-! ## The invariant -/
 

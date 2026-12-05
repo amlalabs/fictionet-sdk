@@ -42,11 +42,11 @@ def addr203Bytes : Array U8 16#usize :=
     [203#u8, 0#u8, 113#u8, 3#u8, 0#u8, 0#u8, 0#u8, 0#u8,
      0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8] (by decide)
 
-def ep53 : Endpoint := ⟨addr192Bytes, false, 53#u16⟩
-def ep1 : Endpoint := ⟨addr192Bytes, false, 1#u16⟩
-def epSrv : Endpoint := ⟨addr198Bytes, false, 53#u16⟩
-def epSrv2 : Endpoint := ⟨addr203Bytes, false, 53#u16⟩
-def addr192 : Address := ⟨addr192Bytes, false⟩
+def ep53 : Endpoint := { Endpoint.ZERO with addr := addr192Bytes, wide := false, port := 53#u16 }
+def ep1 : Endpoint := { Endpoint.ZERO with addr := addr192Bytes, wide := false, port := 1#u16 }
+def epSrv : Endpoint := { Endpoint.ZERO with addr := addr198Bytes, wide := false, port := 53#u16 }
+def epSrv2 : Endpoint := { Endpoint.ZERO with addr := addr203Bytes, wide := false, port := 53#u16 }
+def addr192 : Address := { Address.ZERO with addr := addr192Bytes, wide := false }
 
 def addrBcastBytes : Array U8 16#usize :=
   Array.make 16#usize
@@ -54,7 +54,8 @@ def addrBcastBytes : Array U8 16#usize :=
      0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8] (by decide)
 
 /-- A query to the broadcast address of 192.0.2.0/24, port 53. -/
-def epBcast : Endpoint := ⟨addrBcastBytes, false, 53#u16⟩
+def epBcast : Endpoint :=
+  { Endpoint.ZERO with addr := addrBcastBytes, wide := false, port := 53#u16 }
 
 /-- A server holding only 192.0.2.1. -/
 def ownSl : Slice Address := sl [addr192] (by simp; scalar_tac)
@@ -85,11 +86,13 @@ def emptyQueue (T : Type) (N : Usize) : fictionet_core.queue.Queue T N :=
 def rootWire : Array U8 255#usize :=
   Array.repeat 255#usize 0#u8
 
-def rootNm : names.Name := ⟨1#u8, rootWire⟩
+def rootNm : names.Name := { names.Name.ROOT with len := 1#u8, wire := rootWire }
 
 def badExtNm : names.Name :=
-  ⟨2#u8, Array.make 255#usize (64#u8 :: List.replicate 254 0#u8)
-    (by rw [List.length_cons, List.length_replicate]; rfl)⟩
+  { names.Name.ROOT with
+    len := 2#u8
+    wire := Array.make 255#usize (64#u8 :: List.replicate 254 0#u8)
+      (by rw [List.length_cons, List.length_replicate]; rfl) }
 
 def exLowerList : List U8 := [2#u8, 101#u8, 120#u8, 0#u8]
 def exUpperList : List U8 := [2#u8, 69#u8, 88#u8, 0#u8]
@@ -232,7 +235,7 @@ def samplePending1 : Pending 1#usize 1#usize where
 
 def sampleLookup2 : Lookup 2#usize where
   handle := 1#u64
-  question := ⟨rootNm, 1#u16, 1#u16⟩
+  question := { sampleLookup.question with «name» := rootNm, qtype := 1#u16, qclass := 1#u16 }
   servers := Array.make 2#usize [epSrv, epSrv2] (by decide)
   server_count := 2#usize
   sources := Array.make 2#usize [Address.ZERO, Address.ZERO] (by decide)
@@ -267,7 +270,9 @@ def samplePending2Att : Pending 1#usize 2#usize where
   request := sampleLookup
   current := rootNm
   attempts := Array.make 2#usize
-    [⟨sampleUdpRoute, 1#u16, none, 10#u64⟩, ⟨sampleUdpRoute, 2#u16, none, 20#u64⟩] (by decide)
+    [{ Attempt.ZERO with route := sampleUdpRoute, id := 1#u16, opt := none, sent := 10#u64 },
+      { Attempt.ZERO with route := sampleUdpRoute, id := 2#u16, opt := none, sent := 20#u64 }]
+    (by decide)
   attempt_count := 2#usize
   removed := 0#u64
   round := Array.repeat 1#usize 0#u8
@@ -313,36 +318,52 @@ def samplePending0Rem : Pending 1#usize 1#usize := { samplePending1 with remaini
 
 def sampleEngExhausted : Dns 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize :=
   mkDns sampleCfg
-    ⟨Array.make 1#usize [samplePending0Rem] (by decide),
-      Array.make 1#usize [0#u16] (by decide), 1#usize⟩
+    { sampleEngWithLookup.lookups with
+      rows := Array.make 1#usize [samplePending0Rem] (by decide),
+      order := Array.make 1#usize [0#u16] (by decide), count := 1#usize }
     (Array.repeat 1#usize Connection.ZERO) 0#usize
     (emptyQueue Queued 1#usize) 0#u64 5#u64
 
-def sampleConn : Connection := { key := 7#u64, «local» := ep53, remote := epSrv, client := false, activity := 0#u64 }
+def sampleConn : Connection :=
+  { Connection.ZERO with
+    key := 7#u64, «local» := ep53, remote := epSrv, client := false, activity := 0#u64 }
 
 def sampleEngIdleConn : Dns 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize :=
   mkDns sampleCfg
-    ⟨Array.make 1#usize [samplePending1] (by decide), Array.make 1#usize [0#u16] (by decide), 0#usize⟩
+    { sampleEngWithLookup.lookups with
+      rows := Array.make 1#usize [samplePending1] (by decide),
+      order := Array.make 1#usize [0#u16] (by decide), count := 0#usize }
     (Array.make 1#usize [sampleConn] (by decide)) 1#usize
     (emptyQueue Queued 1#usize) 5000#u64 0#u64
 
 /-- A query queued to go out on connection 7. -/
-def sampleQueuedOn7 : Queued := .Query 1#u64 (.Tcp 7#u64) 1#u16 ⟨rootNm, 1#u16, 1#u16⟩ none
+def sampleQueuedOn7 : Queued :=
+  .Query 1#u64 (.Tcp 7#u64) 1#u16
+    { sampleLookup.question with «name» := rootNm, qtype := 1#u16, qclass := 1#u16 } none
 
 def sampleEngBusyConn : Dns 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize :=
   mkDns sampleCfg
-    ⟨Array.make 1#usize [samplePending1] (by decide), Array.make 1#usize [0#u16] (by decide), 0#usize⟩
+    { sampleEngWithLookup.lookups with
+      rows := Array.make 1#usize [samplePending1] (by decide),
+      order := Array.make 1#usize [0#u16] (by decide), count := 0#usize }
     (Array.make 1#usize [sampleConn] (by decide)) 1#usize
-    ⟨Array.make 1#usize [some sampleQueuedOn7] (by decide), 0#usize, 1#usize⟩ 5000#u64 0#u64
+    { emptyQueue Queued 1#usize with
+      slots := Array.make 1#usize [some sampleQueuedOn7] (by decide), head := 0#usize,
+      len := 1#usize }
+    5000#u64 0#u64
 
 def exLowerNm : names.Name :=
-  ⟨4#u8, Array.make 255#usize (exLowerList ++ List.replicate 251 0#u8)
-    (by rw [List.length_append, List.length_replicate]; decide)⟩
+  { names.Name.ROOT with
+    len := 4#u8
+    wire := Array.make 255#usize (exLowerList ++ List.replicate 251 0#u8)
+      (by rw [List.length_append, List.length_replicate]; decide) }
 
 def samplePendingEx : Pending 1#usize 1#usize :=
   { samplePending1 with
     current := exLowerNm
-    request := { sampleLookup with question := ⟨exLowerNm, 1#u16, 1#u16⟩ } }
+    request := { sampleLookup with
+      question :=
+        { sampleLookup.question with «name» := exLowerNm, qtype := 1#u16, qclass := 1#u16 } } }
 
 /-- 20-byte response: ID=1, QR=1, QDCOUNT=1, QNAME="EX." (uppercase), QTYPE=A(1), QCLASS=IN(1). -/
 def oneQdUpperBytes : List U8 :=
@@ -389,8 +410,9 @@ def samplePending0RemWait : Pending 1#usize 1#usize :=
 
 def sampleEngWaitInFlight : Dns 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize 1#usize :=
   mkDns sampleCfg
-    ⟨Array.make 1#usize [samplePending0RemWait] (by decide),
-      Array.make 1#usize [0#u16] (by decide), 1#usize⟩
+    { sampleEngWithLookup.lookups with
+      rows := Array.make 1#usize [samplePending0RemWait] (by decide),
+      order := Array.make 1#usize [0#u16] (by decide), count := 1#usize }
     (Array.repeat 1#usize Connection.ZERO) 0#usize
     (emptyQueue Queued 1#usize) 1000#u64 5#u64
 

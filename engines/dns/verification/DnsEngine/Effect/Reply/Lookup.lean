@@ -329,8 +329,7 @@ theorem reply_lookup_rfc
           simp only [↓reduceIte, hid, hsize, bind_ok, bind_tc_ok] at h
           unfold reply.first_answered at h
           obtain ⟨slot, hs, hslot, hans⟩ := first_answered_loop_lt octInst self.lookups self.now
-            route msg { route := route, id := v, size := Slice.len bytes }
-            self.lookups.count.val 0#usize at_ (by simp) h hat
+            route msg _ self.lookups.count.val 0#usize at_ (by simp) h hat
           obtain ⟨hdl, ⟨i, hi, hic, htest⟩, hfits⟩ :=
             answered_true octInst _ self.now route msg _ hans
           set p := self.lookups.rows.val[slot.val]'(by rw [self.lookups.rows.property]; exact hs)
@@ -401,7 +400,7 @@ theorem reply_lookup_udp_rfc
     unfold reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test at htest
     simp [Route.same, Route.is_tcp] at htest
   | Udp qLocal qRemote =>
-    refine ⟨i, ⟨.Udp qLocal qRemote, aid, opt, sent⟩, qLocal, ⟨qRemote, hic, ha, ⟨rfl, ?_⟩⟩⟩
+    refine ⟨i, _, qLocal, ⟨qRemote, hic, ha, ⟨rfl, ?_⟩⟩⟩
     intro q qq hqqr hqid hqQ hValidQ hNmLen hQName hQType hQClass
     obtain ⟨b1, hb1, hb1_iff⟩ := DnsEngineReply.answers_udp_rfc qLocal qRemote rLocal rRemote
       aid aid opt sent (Slice.len bytes)
