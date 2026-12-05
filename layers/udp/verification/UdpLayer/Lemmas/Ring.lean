@@ -109,9 +109,6 @@ theorem contig_tail : ∀ (a : Nat × Nat) (rs : List (Nat × Nat)), Contig (a :
 theorem lastEnd_cons (a b : Nat × Nat) (rs : List (Nat × Nat)) :
     lastEnd (a :: b :: rs) = lastEnd (b :: rs) := rfl
 
-theorem head_of_contig (a b : Nat × Nat) (rs : List (Nat × Nat)) (h : Contig (a :: b :: rs)) :
-    b.1 = a.1 + a.2 := h.1
-
 /-- Every live run lies inside the ring. -/
 theorem layout_bounds {cap t : Nat} {rs : List (Nat × Nat)} (h : Layout cap t rs) :
     ∀ x ∈ rs, x.1 + x.2 ≤ cap := by

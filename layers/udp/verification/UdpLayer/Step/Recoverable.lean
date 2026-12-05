@@ -46,7 +46,8 @@ theorem recoverable_udp
     have hjb : j < 2 ^ UScalarTy.Usize.numBits := by have := n.hBounds; scalar_tac
     let ji : Usize := UScalar.ofNatCore j hjb
     have hjv : ji.val = j := UScalar.ofNatCore_val_eq hjb
-    obtain ⟨o, -, hro, -⟩ := hRows.1.1 s.rows ji
+    obtain ⟨o, _, hrowAt⟩ := hRows.law.agree s.rows ji
+    have hro := hrowAt.row
     rcases o with _ | sock
     · have hnil := (hgn ji (by omega) hro).1
       rw [hjv] at hnil; rw [hnil] at hpg; cases hpg

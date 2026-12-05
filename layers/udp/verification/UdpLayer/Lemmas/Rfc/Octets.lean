@@ -64,12 +64,6 @@ def SameIp : fictionet_core.addresses.Address → fictionet_core.addresses.Addre
 def localOcts (o : Option fictionet_core.addresses.Address) : Option (List UInt8) :=
   o.map addrOcts
 
-theorem sameIp_dst {s d : fictionet_core.addresses.Address} {A : Udp.IpAddrs}
-    (h : SameIp s d A) : A.dst = addrOcts d := by
-  match s, d, A, h with
-  | .V4 _, .V4 _, .v4 _ _ _ _, ⟨_, hd⟩ => exact hd.symm
-  | .V6 _, .V6 _, .v6 _ _ _ _, ⟨_, hd⟩ => exact hd.symm
-
 /-- The four octets of an IPv4 address, first to last. -/
 structure Octets4 where
   /-- The first octet. -/

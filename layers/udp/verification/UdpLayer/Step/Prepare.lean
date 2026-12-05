@@ -118,9 +118,9 @@ theorem prepare_sim
           have hfr := front_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
           have hfirst : Udp.first mem s0 at' = ok (some m) := by
             unfold Udp.first; simp [hsock, hfr]
-          obtain ⟨hB, -, -⟩ := hsim0.boot
+          have hB := hsim0.boot.mode
           have hrow0 : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s0.rows i = ok o := fun i => by
-            obtain ⟨o, _, h, _⟩ := hRows.1.1 s0.rows i; exact ⟨o, h⟩
+            obtain ⟨o, _, hrowAt⟩ := hRows.law.agree s0.rows i; exact ⟨o, hrowAt.row⟩
           have hunsp : unspecified_source mem m s0.bootstrap = ok (unspecOf m.entry && acquiringOf c.boot) := by
             rw [← UdpLayerMemory.with_boot mem hB]; exact unspecified_source_spec mem c.boot m s0.bootstrap hsim0.bootstrapMode
           by_cases hU : (unspecOf m.entry && acquiringOf c.boot) = true
@@ -133,7 +133,9 @@ theorem prepare_sim
                 hsim0.count hrow0
             cases b
             · -- Not sendable: `prepare` returns `none`, and `pull` refuses it, never `Nothing`.
-              obtain ⟨o', back, hr', hrm⟩ := hRows.1.1 s0.rows at'
+              obtain ⟨o', back, hrowAt⟩ := hRows.law.agree s0.rows at'
+              have hr' := hrowAt.row
+              have hrm := hrowAt.row_mut
               rw [hsock, Result.ok.injEq] at hr'; subst hr'
               obtain ⟨q', hpop, hv'⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
               have href := refuse_spec mem
@@ -159,10 +161,13 @@ theorem prepare_sim
                 have hb' : Udp.sendable_unspecified mem { s0 with chosen := core.num.Usize.MAX } m = ok false := hb
                 obtain ⟨sock'', hck, -⟩ := check_source_row (c := c) mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
                   { sock with tx := q' } ⟨rest, met, pay, { view := hv', cap := hcap, sends := hrestfa }⟩ s0.source4 s0.source6 hs4 hs6
-                obtain ⟨o2, back2, hr2, hrm2⟩ := hRows.1.1 (back (some { sock with tx := q' })) at'
+                obtain ⟨o2, back2, hrowAt⟩ := hRows.law.agree (back (some { sock with tx := q' })) at'
+                have hr2 := hrowAt.row
+                have hrm2 := hrowAt.row_mut
                 have hr2' : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some { sock with tx := q' })) at' =
                     ok (some { sock with tx := q' }) := by
-                  obtain ⟨-, hrows⟩ := hRows.1.2 s0.rows at' sock back hrm { sock with tx := q' }
+                  have hwrit := hRows.law.write s0.rows at' sock back hrm { sock with tx := q' }
+                  have hrows := hwrit.rows
                   rw [hrows]; simp
                 rw [hr2', Result.ok.injEq] at hr2; subst hr2
                 obtain ⟨fit, hfit, -⟩ := fits_family_ok m.remote m.len s0.size4_max s0.size6_max
@@ -225,7 +230,9 @@ theorem prepare_sim
           obtain ⟨b, hb, hbv⟩ := sendable_spec mem s0 m
           cases b
           · -- Not sendable: `prepare` returns `none`, and `pull` returns `Up`, never `Nothing`.
-            obtain ⟨o', back, hr', hrm⟩ := hRows.1.1 s0.rows at'
+            obtain ⟨o', back, hrowAt⟩ := hRows.law.agree s0.rows at'
+            have hr' := hrowAt.row
+            have hrm := hrowAt.row_mut
             rw [hsock, Result.ok.injEq] at hr'; subst hr'
             obtain ⟨q', hpop, hv'⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
             have href := refuse_spec mem
@@ -273,9 +280,12 @@ theorem prepare_sim
                 awaits_source_false _ _ m hf0
               obtain ⟨sock'', hck, -⟩ := check_source_row (c := c) mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
                 { sock with tx := q' } ⟨rest, met, pay, { view := hv', cap := hcap, sends := hrestfa }⟩ s0.source4 s0.source6 hs4 hs6
-              obtain ⟨o2, back2, hr2, hrm2⟩ := hRows.1.1 (back (some { sock with tx := q' })) at'
+              obtain ⟨o2, back2, hrowAt⟩ := hRows.law.agree (back (some { sock with tx := q' })) at'
+              have hr2 := hrowAt.row
+              have hrm2 := hrowAt.row_mut
               have hr2' : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some { sock with tx := q' })) at' = ok (some { sock with tx := q' }) := by
-                obtain ⟨-, hrows⟩ := hRows.1.2 s0.rows at' sock back hrm { sock with tx := q' }
+                have hwrit := hRows.law.write s0.rows at' sock back hrm { sock with tx := q' }
+                have hrows := hwrit.rows
                 rw [hrows]; simp
               rw [hr2', Result.ok.injEq] at hr2; subst hr2
               have hun : Udp.unsendable mem

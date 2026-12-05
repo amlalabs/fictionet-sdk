@@ -201,7 +201,9 @@ theorem receive_sim
     ∃ x s' out', Returns (Udp.call mem s now (.Receive hd) out) (x, s', out')
       (∃ r host', HostAnswer mem c q.host (.receive (handlePort ups hd) (some out.length)) r host'
         (x, out') s' { q with host := host' } ups n) := by
-  obtain ⟨o, back, hro, hrm⟩ := hRows.1.1 s.rows hd
+  obtain ⟨o, back, hrowAt⟩ := hRows.law.agree s.rows hd
+  have hro := hrowAt.row
+  have hrm := hrowAt.row_mut
   obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
   have hup : ∀ x out' j,
       handlePort (ups ++ [.answer (some (.Received hd x), out')]) j = handlePort ups j :=
@@ -210,7 +212,7 @@ theorem receive_sim
       handlePort (ups ++ [.answer (some (.ReceiveTooSmall hd needed), out')]) j = handlePort ups j :=
     fun _ _ j => by rw [handlePort_append]
   rcases o with _ | s0
-  · have hback := hRows.2.2 s.rows hd back hrm
+  · have hback := hRows.none_back s.rows hd back hrm
     have hnull : handlePort ups hd = nullPort := by
       by_cases hn : hd.val < n.val
       · exact (hgn hd hn hro).2
@@ -225,7 +227,7 @@ theorem receive_sim
   · have hn : hd.val < n.val := by
       by_cases h : hd.val < n.val
       · exact h
-      · rw [hRows.2.1 s.rows n hd hs.count (by omega)] at hro; simp at hro
+      · rw [hRows.past s.rows n hd hs.count (by omega)] at hro; simp at hro
     have h0 := hg hd s0 hn hro
     obtain ⟨es, met, pay, hrq⟩ := h0.rx
     have hv := hrq.view
@@ -233,6 +235,28 @@ theorem receive_sim
     have hdg := hrq.datagrams
     have hes0 := hrq.unbound
     have hheld := hrq.held
+    have hwrit0 := hRows.law.write s.rows hd s0 back hrm s0
+    have hcnt := hwrit0.count
+    have hrow0 := hwrit0.rows
+    have hsame : ∀ j, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s0)) j = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j := by
+      intro j; rw [hrow0]; by_cases e : j = hd <;> simp [e, hro]
+    -- Writing `s0` back unchanged keeps `Sim`, whatever the call answered.
+    have hkeep : ∀ a : An, (∀ j, handlePort (ups ++ [.answer a]) j = handlePort ups j) →
+        Sim mem c { s with rows := back (some s0) } { q with host := q.host } (ups ++ [.answer a]) n := by
+      intro a hupa
+      refine sim_frame hs [.rows] [.handles] (by sim_same) (by sim_kept) ?_
+      sim_rest
+      case count => exact by rw [show ({ s with rows := back (some s0) } : Udp X M P R AD).rows =
+                      back (some s0) from rfl, hcnt, hs.count]
+      case slots => exact by rw [show ({ s with rows := back (some s0) } : Udp X M P R AD).rows = back (some s0) from rfl,
+                            udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hro hrm, hs.slots]
+      case ports => exact fun p => by rw [hs.ports p]; simp [BoundAt.rows_iff hsame]
+      case apart => exact fun i j si sj hi hj hsi hsj => by
+                      rw [hsame] at hsi hsj; exact hs.apart i j si sj hi hj hsi hsj
+      case rows => exact ⟨g, fun j sj hj hsj => by rw [hsame] at hsj; exact row_congr (hg j sj hj hsj) rfl (hupa j),
+                           fun j hj hsj => by rw [hsame] at hsj; rw [hupa]; exact hgn j hj hsj, hperm⟩
+      case far => exact fun i hi => by rw [hupa]; exact hs.far i hi
+      case boot => exact boot_same hs.boot rfl hsame
     cases es with
     | nil =>
       have hf := front_none mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
@@ -242,9 +266,6 @@ theorem receive_sim
       have hcall : Udp.call mem s now
           (.Receive hd) out = ok (some (.Received hd none), { s with rows := back (some s0) }, out) := by
         simp [Udp.call, hrm, hrec]
-      obtain ⟨hcnt, hrow'⟩ := hRows.1.2 s.rows hd s0 back hrm s0
-      have hsame : ∀ j, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s0)) j = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j := by
-        intro j; rw [hrow']; by_cases e : j = hd <;> simp [e, hro]
       have hnone : ∀ h ∈ q.host.held, h.port ≠ handlePort ups hd := by
         intro h hm
         rw [h0.handle]
@@ -257,19 +278,7 @@ theorem receive_sim
       refine ⟨_, _, _,
           { returns := hcall,
             after := ⟨.received none, q.host, { step := ⟨q.host.held, ⟨hnone, rfl⟩, rfl⟩, answer := rfl, sim := ?_ }⟩ }⟩
-      refine sim_frame hs [.rows] [.handles] (by sim_same) (by sim_kept) ?_
-      sim_rest
-      case count => exact by rw [show ({ s with rows := back (some s0) } : Udp X M P R AD).rows =
-                      back (some s0) from rfl, hcnt, hs.count]
-      case slots => exact by rw [show ({ s with rows := back (some s0) } : Udp X M P R AD).rows = back (some s0) from rfl,
-                            udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hro hrm, hs.slots]
-      case ports => exact fun p => by rw [hs.ports p]; simp [BoundAt.rows_iff hsame]
-      case apart => exact fun i j si sj hi hj hsi hsj => by
-                      rw [hsame] at hsi hsj; exact hs.apart i j si sj hi hj hsi hsj
-      case rows => exact ⟨g, fun j sj hj hsj => by rw [hsame] at hsj; exact row_congr (hg j sj hj hsj) rfl (hup _ _ j),
-                           fun j hj hsj => by rw [hsame] at hsj; rw [hup]; exact hgn j hj hsj, hperm⟩
-      case far => exact fun i hi => by rw [hup]; exact hs.far i hi
-      case boot => exact boot_same hs.boot rfl hsame
+      exact hkeep _ (hup none out)
     | cons m rest =>
       have hp0 : s0.port ≠ 0#u16 := fun e => by have := hes0 e; cases this
       have hfr := front_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
@@ -297,7 +306,9 @@ theorem receive_sim
               out2) := by
           simp [Udp.call, hrm, hrec]
         set s1 : Socket M P := { s0 with rx := q' } with hs1def
-        obtain ⟨hcnt, hrow'⟩ := hRows.1.2 s.rows hd s0 back hrm s1
+        have hwrit := hRows.law.write s.rows hd s0 back hrm s1
+        have hcnt := hwrit.count
+        have hrow' := hwrit.rows
         have hother : ∀ j sj, j.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j = ok (some sj) → sj.port ≠ 0#u16 →
             j ≠ hd → portOfSock sj ≠ portOfSock s0 := by
           intro j sj hj hsj hpj e he
@@ -401,9 +412,6 @@ theorem receive_sim
         have hcall : Udp.call mem s now
             (.Receive hd) out = ok (some (.ReceiveTooSmall hd m.len), { s with rows := back (some s0) }, out) := by
           simp [Udp.call, hrm, hrec]
-        obtain ⟨hcnt, hrow'⟩ := hRows.1.2 s.rows hd s0 back hrm s0
-        have hsame : ∀ j, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s0)) j = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j := by
-          intro j; rw [hrow']; by_cases e : j = hd <;> simp [e, hro]
         obtain ⟨sp, ch, k, hdk⟩ := hdg m List.mem_cons_self
         obtain ⟨hent, hkle⟩ := hdk
         have hb : m.offset.val + m.len.val ≤ pay.length :=
@@ -421,18 +429,6 @@ theorem receive_sim
                 { step := ⟨⟨heldOfEntry s0 pay.val m, by rw [hheldSplit]; simp, hheadp, hneed, by omega⟩, rfl⟩,
                   answer := rfl,
                   sim := ?_ }⟩ }⟩
-        refine sim_frame hs [.rows] [.handles] (by sim_same) (by sim_kept) ?_
-        sim_rest
-        case count => exact by rw [show ({ s with rows := back (some s0) } : Udp X M P R AD).rows =
-                        back (some s0) from rfl, hcnt, hs.count]
-        case slots => exact by rw [show ({ s with rows := back (some s0) } : Udp X M P R AD).rows = back (some s0) from rfl,
-                              udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hro hrm, hs.slots]
-        case ports => exact fun p => by rw [hs.ports p]; simp [BoundAt.rows_iff hsame]
-        case apart => exact fun i j si sj hi hj hsi hsj => by
-                        rw [hsame] at hsi hsj; exact hs.apart i j si sj hi hj hsi hsj
-        case rows => exact ⟨g, fun j sj hj hsj => by rw [hsame] at hsj; exact row_congr (hg j sj hj hsj) rfl (hupTS _ _ j),
-                             fun j hj hsj => by rw [hsame] at hsj; rw [hupTS]; exact hgn j hj hsj, hperm⟩
-        case far => exact fun i hi => by rw [hupTS]; exact hs.far i hi
-        case boot => exact boot_same hs.boot rfl hsame
+        exact hkeep _ (hupTS _ out)
 
 end UdpLayerSim

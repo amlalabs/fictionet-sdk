@@ -251,14 +251,44 @@ theorem pop_spec2
     rw [hi1v, hiv, Nat.mod_add_mod, Nat.add_assoc, Nat.add_comm 1 k] at hmm
     exact hmm
 
+/-- Row `i` of `t` is `o` for `row`, and `o` with the write-back `back` for
+`row_mut`. -/
+structure RowAt (t : R) (i : Usize) (o : Option (Socket M P)) (back : Option (Socket M P) → R) :
+    Prop where
+  /-- What `row` gives. -/
+  row : rowsI.row t i = ok o
+  /-- What `row_mut` gives. -/
+  row_mut : rowsI.row_mut t i = ok (o, back)
+
+/-- Writing `s'` back at row `i` of `t` through `back`: the count is
+unchanged, row `i` is `s'` and every other row is unchanged. -/
+structure WrittenBack (t : R) (i : Usize) (back : Option (Socket M P) → R) (s' : Socket M P) :
+    Prop where
+  /-- The count is unchanged. -/
+  count : rowsI.count (back (some s')) = rowsI.count t
+  /-- Row `i` is `s'`, the others unchanged. -/
+  rows : ∀ j, rowsI.row (back (some s')) j = if j = i then ok (some s') else rowsI.row t j
+
 /-- The rows read back what is written back: `row` and `row_mut` see one
 row, and a row written back through `row_mut` is what `row` then gives, the
 others and the count unchanged. -/
-def RowsLaw : Prop :=
-  (∀ t i, ∃ o back, rowsI.row t i = ok o ∧ rowsI.row_mut t i = ok (o, back)) ∧
-  ∀ t i s back, rowsI.row_mut t i = ok (some s, back) → ∀ s',
-    rowsI.count (back (some s')) = rowsI.count t ∧
-    ∀ j, rowsI.row (back (some s')) j = if j = i then ok (some s') else rowsI.row t j
+structure RowsLaw : Prop where
+  /-- `row` and `row_mut` see one row. -/
+  agree : ∀ t i, ∃ o back, RowAt rowsI t i o back
+  /-- A row written back through `row_mut` is what `row` then gives, the
+  others and the count unchanged. -/
+  write : ∀ t i s back, rowsI.row_mut t i = ok (some s, back) → ∀ s', WrittenBack rowsI t i back s'
+
+/-- `RowsLaw` from the same facts written as one chain (as the pinned
+statements and core's `RowsLawful` write them). -/
+theorem RowsLaw.of_chain
+    (h : (∀ t i, ∃ o back, rowsI.row t i = ok o ∧ rowsI.row_mut t i = ok (o, back)) ∧
+      ∀ t i s back, rowsI.row_mut t i = ok (some s, back) → ∀ s',
+        rowsI.count (back (some s')) = rowsI.count t ∧
+        ∀ j, rowsI.row (back (some s')) j = if j = i then ok (some s') else rowsI.row t j) :
+    RowsLaw rowsI where
+  agree t i := let ⟨o, back, h1, h2⟩ := h.1 t i; ⟨o, back, { row := h1, row_mut := h2 }⟩
+  write t i s back hm s' := let ⟨h1, h2⟩ := h.2 t i s back hm s'; { count := h1, rows := h2 }
 
 /-- How many datagrams a row's send queue holds. -/
 noncomputable def rowLen {M P : Type} (r : Result (Option (Socket M P))) : Nat :=
@@ -290,8 +320,11 @@ theorem total_drop
     (hrm : rowsI.row_mut t i = ok (some s, back)) (s' : Socket M P)
     (hl : s'.tx.len.val + 1 = s.tx.len.val) (n : Nat) (hi : i.val < n) :
     total rowsI (back (some s')) n + 1 = total rowsI t n := by
-  obtain ⟨-, hback⟩ := hlaw.2 t i s back hrm s'
-  obtain ⟨o, back', hr, hrm'⟩ := hlaw.1 t i
+  have hwrit := hlaw.write t i s back hrm s'
+  have hback := hwrit.rows
+  obtain ⟨o, back', hrowAt⟩ := hlaw.agree t i
+  have hr := hrowAt.row
+  have hrm' := hrowAt.row_mut
   rw [hrm, Result.ok.injEq, Prod.mk.injEq] at hrm'
   obtain ⟨rfl, -⟩ := hrm'
   have hmem : i.val ∈ Finset.range n := Finset.mem_range.2 hi

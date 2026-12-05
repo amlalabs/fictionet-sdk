@@ -43,7 +43,7 @@ theorem wake_sim
           sock.tx.len = 0#usize ∨ (s.deferred_at ≠ core.num.U64.MAX ∧ sock.deferred = true)) →
         w ≠ core.num.U64.MAX → WakeDeferred mem s n w) := by
   have hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o := fun i => by
-    obtain ⟨o, _, h, _⟩ := hRows.1.1 s.rows i; exact ⟨o, h⟩
+    obtain ⟨o, _, hrowAt⟩ := hRows.law.agree s.rows i; exact ⟨o, hrowAt.row⟩
   have hnil_of_all0 : (∀ i sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
       sock.tx.len = 0#usize) → q.sending = [] := by
     intro hall0

@@ -131,15 +131,17 @@ theorem bind_loop_generic
   | zero =>
     intro at' free hk hle hfree
     have hat : ¬ at' < count := by scalar_tac
-    obtain ⟨o, back, hro, hrm⟩ := hRows.1.1 t free
+    obtain ⟨o, back, hrowAt⟩ := hRows.law.agree t free
+    have hro := hrowAt.row
+    have hrm := hrowAt.row_mut
     rcases hfree with ⟨hmax, hnone⟩ | ⟨hlt, hfr, hfirst'⟩
     · have hno : o = none := by
         have hle_max : count.val ≤ free.val := by rw [hmax, max_val]; scalar_tac
-        have hnone' := hRows.2.1 t count free hcnt hle_max
+        have hnone' := hRows.past t count free hcnt hle_max
         rw [hro, Result.ok.injEq] at hnone'
         exact hnone'
       subst hno
-      have hback := hRows.2.2 t free back hrm
+      have hback := hRows.none_back t free back hrm
       refine ⟨(.Refused .TableFull, none, t), ?_, Or.inr ⟨fun j h1 h2 => by omega, Or.inl ⟨fun j hj => hnone j (by omega), rfl⟩⟩⟩
       rw [hunfold]
       simp [hat, hrm, hback]
@@ -165,7 +167,8 @@ theorem bind_loop_generic
     have hlt : at' < count := by scalar_tac
     have hltv : at'.val < count.val := by scalar_tac
     obtain ⟨at1, hat1, hat1v⟩ := usize_succ at' count hltv
-    obtain ⟨o, back, hro, -⟩ := hRows.1.1 t at'
+    obtain ⟨o, back, hrowAt⟩ := hRows.law.agree t at'
+    have hro := hrowAt.row
     have step : ∀ (free1 : Usize) (nf : ¬ Clash rowsI t req at')
         (inv : (free1 = core.num.Usize.MAX ∧ ∀ j : Usize, j.val < at1.val → ¬ Free rowsI t j) ∨
           (free1.val < at1.val ∧ Free rowsI t free1 ∧
@@ -287,7 +290,9 @@ private theorem sim_bind_free
   have hp1 : portOfSock s1 = p := by
     simp only [portOfSock, h1p, h1a, h1r, hpdef, bindOf, Udp.Host.BindRequest.receivePort]
   have hs1p : s1.port = chosen.port := h1p
-  obtain ⟨hcnt, hrows⟩ := hRows.1.2 s.rows F s0 back hrm s1
+  have hwrit := hRows.law.write s.rows F s0 back hrm s1
+  have hcnt := hwrit.count
+  have hrows := hwrit.rows
   have hslots : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst (back (some s1)) = c.slotCount := by
     rw [udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hs0 hrm, hs.slots]
   have hold : ∀ j : Usize, j.val < n.val → ∀ sj, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j = ok (some sj) →
@@ -396,9 +401,9 @@ private theorem sim_bind_free
   case boot =>
     rw [show ({ s with rows := back (some s1), ephemeral_binds := eb' } : Udp X M P R AD).rows =
       back (some s1) from rfl]
-    refine ⟨hs.boot.1, fun p' => ?_, fun j sj hj hsj hb => ?_⟩
+    refine { mode := hs.boot.mode, ports := fun p' => ?_, acquiring := fun j sj hj hsj hb => ?_ }
     · show p' ∈ q.host.bootstrap ↔ _
-      rw [hs.boot.2.1 p']
+      rw [hs.boot.ports p']
       constructor
       · rintro ⟨j, sj, hbat', rfl⟩
         have hj := hbat'.lt
@@ -423,7 +428,7 @@ private theorem sim_bind_free
       by_cases e : j = F
       · rw [ite_eq_left e, Result.ok.injEq, Option.some.injEq] at hsj
         subst hsj; rw [h1b] at hb; cases hb
-      · rw [ite_eq_right e] at hsj; exact hs.boot.2.2 j sj hj hsj hb
+      · rw [ite_eq_right e] at hsj; exact hs.boot.acquiring j sj hj hsj hb
 
 /-- Ephemeral bind (`req.port = 0`, RFC 6056 Algorithm 1) after address and
 remote-port checks have passed. -/
@@ -447,7 +452,7 @@ private theorem bind_ephemeral_sim
   dsimp only
   set d := ephemeralDrawOf c.ephemeralSeed q.ephemeralBinds q.host.ports (bindOf req) with hddef
   have hR : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o := fun i => by
-    obtain ⟨o, _, h, _⟩ := hRows.1.1 s.rows i; exact ⟨o, h⟩
+    obtain ⟨o, _, hrowAt⟩ := hRows.law.agree s.rows i; exact ⟨o, hrowAt.row⟩
   obtain ⟨fo, hflo, hflm⟩ := find_free_row_loop_spec (X := X) mem s.rows n hR
     n.val 0#usize (by simp) (by simp)
   have hffr : Udp.find_free_row mem s = ok fo := by
@@ -502,7 +507,9 @@ private theorem bind_ephemeral_sim
       simpa [Udp.Host.nextEphemeralBinds, hreq0] using
         sim_ups hs_eb (fun j => by rw [handlePort_append])
     · obtain ⟨hge, hpne0, hnc⟩ := hpo port rfl
-      obtain ⟨o', back, hro', hrm⟩ := hRows.1.1 s.rows F
+      obtain ⟨o', back, hrowAt⟩ := hRows.law.agree s.rows F
+      have hro' := hrowAt.row
+      have hrm := hrowAt.row_mut
       rw [hs0, Result.ok.injEq] at hro'; subst hro'
       have hsb := socket_bind_bound mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0 { req with port := port } hpne0
       obtain ⟨s2, hck, hcs2⟩ := check_source_row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
@@ -636,7 +643,9 @@ theorem bind_sim
         rw [socket_bind_bound mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0 req h0, Result.ok.injEq, Prod.mk.injEq] at hb
         obtain ⟨rfl, rfl⟩ := hb
         obtain ⟨s0', hs0, hp0⟩ := hlb.free
-        obtain ⟨o', back', hro, hrm'⟩ := hRows.1.1 s.rows F
+        obtain ⟨o', back', hrowAt⟩ := hRows.law.agree s.rows F
+        have hro := hrowAt.row
+        have hrm' := hrowAt.row_mut
         rw [hrm, Result.ok.injEq, Prod.mk.injEq] at hrm'
         obtain ⟨rfl, -⟩ := hrm'
         rw [hs0, Result.ok.injEq, Option.some.injEq] at hro; subst s0'

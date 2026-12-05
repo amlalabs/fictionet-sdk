@@ -144,7 +144,7 @@ theorem bootstrap_of_bootsNow
     have h := hs.boot.1.symm.trans hB
     rw [Result.ok.injEq] at h; exact h
   simp only [sendFactsOf, List.any_eq_true, beq_iff_eq]
-  refine ⟨portOfSock sj, (hs.boot.2.1 _).2 ⟨j, sj, { lt := hat.below, row := hat.row, bound := (by rw [hp]; exact hat.port_ne), acquiring := hat.acquiring, boot := hcb }, rfl⟩, ?_⟩
+  refine ⟨portOfSock sj, (hs.boot.ports _).2 ⟨j, sj, { lt := hat.below, row := hat.row, bound := (by rw [hp]; exact hat.port_ne), acquiring := hat.acquiring, boot := hcb }, rfl⟩, ?_⟩
   simp [portOfSock, hp, ho.entry, portOfEntry, ho.src_port]
 
 /-- `boots` of an entry without the mark, or in a memory whose sockets may

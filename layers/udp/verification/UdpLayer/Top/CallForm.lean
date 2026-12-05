@@ -147,9 +147,12 @@ theorem udp_meets_rfc
   have hf_view := hlf.host
   have hf_ef := hlf.ephemeral
   have hf_draw := hlf.ephemeral_draw
-  have hM' : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst := hM
-  have hP' : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst := hP
-  have hRows' : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst := ⟨⟨hRows.1, hRows.2.1⟩, hRows.2.2.1, hRows.2.2.2⟩
+  have hM' : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst :=
+    Lawful.of_chain hM
+  have hP' : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst :=
+    Lawful.of_chain hP
+  have hRows' : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst :=
+    { law := RowsLaw.of_chain _ ⟨hRows.1, hRows.2.1⟩, past := hRows.2.2.1, none_back := hRows.2.2.2 }
   obtain ⟨n, hcfg, hsim0⟩ := new_sim mem hRows' config host arenas s₀ hb start
   have hcoh : facts.Coherent :=
     factsCoherent_of_cfg hcfg facts hf_set hf_sbuf hf_mopt hf_hosts hf_tp hf_frag
@@ -663,7 +666,8 @@ theorem udp_meets_rfc
         have hjlt : j < n.val := List.mem_range.mp hj
         let ji : Usize := UScalar.ofNatCore j (Nat.lt_trans hjlt n.hBounds)
         have hjiv : ji.val = j := UScalar.ofNatCore_val_eq (Nat.lt_trans hjlt n.hBounds)
-        obtain ⟨o, -, hro, -⟩ := hRows'.1.1 s.rows ji
+        obtain ⟨o, _, hrowAt⟩ := hRows'.law.agree s.rows ji
+        have hro := hrowAt.row
         dsimp only [rowTxLen]
         simp only [hjlt, ↓reduceDIte]
         cases o with
@@ -802,7 +806,8 @@ theorem udp_meets_rfc
                 have hjb : j < 2 ^ UScalarTy.Usize.numBits := by have := n.hBounds; scalar_tac
                 let ji : Usize := UScalar.ofNatCore j hjb
                 have hjv : ji.val = j := UScalar.ofNatCore_val_eq hjb
-                obtain ⟨o, -, ho, -⟩ := hRows'.1.1 s3.rows ji
+                obtain ⟨o, _, hrowAt⟩ := hRows'.law.agree s3.rows ji
+                have ho := hrowAt.row
                 rcases o with _ | sock
                 · have := (hgn ji (by omega) ho).1; rwa [hjv] at this
                 · have htx0' := hall3_0 ji sock (by omega) ho

@@ -85,7 +85,9 @@ theorem send_boot_sim
   set tos : U8 := match req.tos with | some t => t | none => 0#u8 with htosdef
   have htos0 : req.tos = none → 0#u8 = tos := fun h => by simp [htosdef, h]
   have htos1 : ∀ t, req.tos = some t → t = tos := fun t h => by simp [htosdef, h]
-  obtain ⟨o', back, hro, hrm⟩ := hRows.1.1 s.rows j
+  obtain ⟨o', back, hrowAt⟩ := hRows.law.agree s.rows j
+  have hro := hrowAt.row
+  have hrm := hrowAt.row_mut
   rw [hjs0, Result.ok.injEq] at hro
   subst hro
   have h0 := hg j s0 hjn hjs0
@@ -111,7 +113,9 @@ theorem send_boot_sim
   have hpush' : Queue.push mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0.tx loc req.destination req.dst_port
       (Entry.Outbound req.src_port SourceCheck.Unspecified tos req.ttl req.dont_fragment) req.data =
       ok (b, q1) := by rw [← hedef]; exact hpush
-  obtain ⟨hcnt1, hrow1⟩ := hRows.1.2 s.rows j s0 back hrm { s0 with tx := q1 }
+  have hwrit := hRows.law.write s.rows j s0 back hrm { s0 with tx := q1 }
+  have hcnt1 := hwrit.count
+  have hrow1 := hwrit.rows
   cases b
   · -- No room on the permitted socket's send queue: `BufferFull`.
     obtain ⟨rfl, hfull⟩ := hfalse rfl
@@ -221,7 +225,7 @@ theorem send_boot_sim
     have hboots : effF.bootstrap = true := by
       rw [heffF]
       simp only [sendFactsOf, sendOf, List.any_eq_true, beq_iff_eq]
-      refine ⟨portOfSock s0, (hs.boot.2.1 _).2 ⟨j, s0, { lt := hjn, row := hjs0, bound := (by rw [hjp]; exact hp0), acquiring := hjb, boot := hcb }, rfl⟩, ?_⟩
+      refine ⟨portOfSock s0, (hs.boot.ports _).2 ⟨j, s0, { lt := hjn, row := hjs0, bound := (by rw [hjp]; exact hp0), acquiring := hjb, boot := hcb }, rfl⟩, ?_⟩
       simp [portOfSock, hjp]
     have hallow_take : ∃ o : Udp.Host.IpSend,
         Udp.Host.SendAllowed effF (sendOf req) (.sent o (some (toAddress loc))) := by

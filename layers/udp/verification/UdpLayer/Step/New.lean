@@ -180,27 +180,30 @@ theorem new_sim
         sentBound := by simp
         rows := ?_
         far := fun _ _ => rfl
-        boot := ⟨hBOOT, ?_, ?_⟩
+        boot := { mode := hBOOT, ports := ?_, acquiring := ?_ }
         bootstrapMode := rfl }
     · intro p
       simp only [List.not_mem_nil, false_iff, not_exists, not_and]
       intro i sock ⟨hi, hsi, hp0⟩
       have ⟨hpN, hpS⟩ := hpost i (by simp) hi
-      obtain ⟨o, -, hro, -⟩ := hRows.1.1 arenas.rows i
+      obtain ⟨o, _, hrowAt⟩ := hRows.law.agree arenas.rows i
+      have hro := hrowAt.row
       rcases o with _ | sock0
       · rw [hpN hro] at hsi; simp at hsi
       · rw [hpS sock0 hro, Result.ok.injEq, Option.some.injEq] at hsi
         rw [← hsi] at hp0; exact absurd rfl hp0
     · intro i _ si _ hi _ hsi _ hpi
       have ⟨hpN, hpS⟩ := hpost i (by simp) hi
-      obtain ⟨o, -, hro, -⟩ := hRows.1.1 arenas.rows i
+      obtain ⟨o, _, hrowAt⟩ := hRows.law.agree arenas.rows i
+      have hro := hrowAt.row
       rcases o with _ | sock0
       · rw [hpN hro] at hsi; simp at hsi
       · rw [hpS sock0 hro, Result.ok.injEq, Option.some.injEq] at hsi
         rw [← hsi] at hpi; exact absurd rfl hpi
     · refine ⟨fun _ => [], fun i sock hi hsi => ?_, fun _ _ _ => ⟨rfl, rfl⟩, by simp⟩
       have ⟨hpN, hpS⟩ := hpost i (by simp) hi
-      obtain ⟨o, -, hro, -⟩ := hRows.1.1 arenas.rows i
+      obtain ⟨o, _, hrowAt⟩ := hRows.law.agree arenas.rows i
+      have hro := hrowAt.row
       rcases o with _ | sock0
       · rw [hpN hro] at hsi; simp at hsi
       · rw [hpS sock0 hro, Result.ok.injEq, Option.some.injEq] at hsi
@@ -264,14 +267,16 @@ theorem new_sim
       have hsi := hbat.row
       have hp0 := hbat.bound
       have ⟨hpN, hpS⟩ := hpost i (by simp) hi
-      obtain ⟨o, -, hro, -⟩ := hRows.1.1 arenas.rows i
+      obtain ⟨o, _, hrowAt⟩ := hRows.law.agree arenas.rows i
+      have hro := hrowAt.row
       rcases o with _ | sock0
       · rw [hpN hro] at hsi; simp at hsi
       · rw [hpS sock0 hro, Result.ok.injEq, Option.some.injEq] at hsi
         rw [← hsi] at hp0; exact absurd rfl hp0
     · intro i sock hi hsi hb
       have ⟨hpN, hpS⟩ := hpost i (by simp) hi
-      obtain ⟨o, -, hro, -⟩ := hRows.1.1 arenas.rows i
+      obtain ⟨o, _, hrowAt⟩ := hRows.law.agree arenas.rows i
+      have hro := hrowAt.row
       rcases o with _ | sock0
       · rw [hpN hro] at hsi; simp at hsi
       · rw [hpS sock0 hro, Result.ok.injEq, Option.some.injEq] at hsi

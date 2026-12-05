@@ -19,16 +19,11 @@ namespace UdpLayerTop
 
 variable {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P))
 
-private theorem udpOcts_eq (l : List U8) : Udp.Host.udpOcts l = octs l := rfl
-
 private theorem udpAddrOcts_eq (a : fictionet_core.addresses.Address) :
     Udp.Host.udpAddrOcts a = addrOcts a := by cases a <;> rfl
 
 private theorem udpToAddress_eq (a : fictionet_core.addresses.Address) :
     Udp.Host.udpToAddress a = toAddress a := by cases a <;> rfl
-
-private theorem udpRemoteOf_eq (r : Option (fictionet_core.addresses.Address × U16)) :
-    Udp.Host.udpRemoteOf r = remoteOf r := by rcases r with _ | ⟨_ | _, _⟩ <;> rfl
 
 private theorem udpPortOfRec_eq (p : fictionet_interface_datagrams_with_ports.ReceivePort) :
     Udp.Host.udpPortOfRec p = portOfRec p := by

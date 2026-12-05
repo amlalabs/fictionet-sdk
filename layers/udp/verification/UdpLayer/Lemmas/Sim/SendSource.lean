@@ -117,9 +117,11 @@ theorem queue_anywhere_loop_spec
     have hlt : at' < n := by scalar_tac
     have hltv : at'.val < n.val := by scalar_tac
     obtain ⟨at1, hat1, hat1v⟩ := usize_succ at' n hltv
-    obtain ⟨o, back, hro, hrm⟩ := hRows.1.1 t at'
+    obtain ⟨o, back, hrowAt⟩ := hRows.law.agree t at'
+    have hro := hrowAt.row
+    have hrm := hrowAt.row_mut
     rcases o with _ | s0
-    · have hback := hRows.2.2 t at' back hrm
+    · have hback := hRows.none_back t at' back hrm
       obtain ⟨t', b, hqa'⟩ :=
         ih at1 t (by omega) (by omega) hcnt
           (fun i s hi1 hi2 hs => hviews i s (by omega) hi2 hs)
@@ -152,7 +154,9 @@ theorem queue_anywhere_loop_spec
       have htrue := hpo.queued
       cases b
       · obtain ⟨rfl, hfull0⟩ := hfalse rfl
-        obtain ⟨hcnt1, hrow1⟩ := hRows.1.2 t at' s0 back hrm s0
+        have hwrit := hRows.law.write t at' s0 back hrm s0
+        have hcnt1 := hwrit.count
+        have hrow1 := hwrit.rows
         have hsame : ∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s0)) i = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i := by
           intro i; rw [hrow1]; by_cases e : i = at' <;> simp [e, hro]
         obtain ⟨t', b', hqa⟩ :=
@@ -179,7 +183,9 @@ theorem queue_anywhere_loop_spec
             exact ⟨es, met, pay, { view := hv, full := hfull0 }⟩
           · have : i.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev)
             exact hfull' i s (by omega) hi2 (by rw [hsame]; exact hs)
-      · obtain ⟨hcnt1, hrow1⟩ := hRows.1.2 t at' s0 back hrm { s0 with tx := q' }
+      · have hwrit := hRows.law.write t at' s0 back hrm { s0 with tx := q' }
+        have hcnt1 := hwrit.count
+        have hrow1 := hwrit.rows
         refine ⟨back (some { s0 with tx := q' }), true,
           { loop := by rw [Udp.queue_anywhere_loop]; simp [hlt, hrm, hpush]
             row_count := by rw [hcnt1, hcnt]
@@ -211,23 +217,6 @@ theorem v4_eq_zero_iff (a : Std.Array U8 4#usize) :
       apply Std.Array.ext
       apply octs_inj
       rw [h, u32_zero_to_be_bytes]
-    rw [ha, from_to_u32]
-
-private theorem v4_eq_bcast_iff (a : Std.Array U8 4#usize) :
-    core.num.U32.from_be_bytes a = core.num.U32.MAX ↔
-      toAddress (.V4 a) = .v4 [255, 255, 255, 255] rfl := by
-  constructor
-  · intro h
-    have ha : a = core.num.U32.to_be_bytes core.num.U32.MAX := by rw [← h, to_from_u32]
-    subst ha
-    simp only [toAddress, Udp.Host.Address.v4.injEq]
-    exact u32_max_to_be_bytes
-  · intro h
-    simp only [toAddress, Udp.Host.Address.v4.injEq] at h
-    have ha : a = core.num.U32.to_be_bytes core.num.U32.MAX := by
-      apply Std.Array.ext
-      apply octs_inj
-      rw [h, u32_max_to_be_bytes]
     rw [ha, from_to_u32]
 
 theorem choose_source_spec
@@ -418,7 +407,8 @@ theorem acquiring_of_spec
         q.host.bootstrap.any (fun p => p.port == port.val) = false) ∧
       (∀ j, r = some j → ∃ a sj, AcquiringSender mem c s.rows n src port dst j a sj) := by
   have hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o := fun i => by
-    obtain ⟨o, _, h, _⟩ := hRows.1.1 s.rows i
+    obtain ⟨o, _, hrowAt⟩ := hRows.law.agree s.rows i
+    have h := hrowAt.row
     exact ⟨o, h⟩
   cases hsrc : src with
   | none => exact ⟨none, by unfold Udp.acquiring_of; simp, (fun _ a h => by cases h), (fun j h => by cases h)⟩
@@ -432,7 +422,7 @@ theorem acquiring_of_spec
       have hfa : Udp.acquiring_of mem
           s (some a) port dst = ok r := by
         unfold Udp.acquiring_of Udp.acquiring_sender
-        rw [← UdpLayerMemory.with_boot mem hs.boot.1]
+        rw [← UdpLayerMemory.with_boot mem hs.boot.mode]
         simp [bootstrap_send_eq, hbs, hr]
       refine ⟨r, hfa, fun hn a' ha' _ => ?_, fun j hj => ?_⟩
       · subst hn
@@ -441,7 +431,7 @@ theorem acquiring_of_spec
         · exfalso
           rw [List.any_eq_true] at hany
           obtain ⟨p, hp, hpp⟩ := hany
-          obtain ⟨i, si, hbat, rfl⟩ := (hs.boot.2.1 p).1 hp
+          obtain ⟨i, si, hbat, rfl⟩ := (hs.boot.ports p).1 hp
           have hi := hbat.lt
           have hsi := hbat.row
           have hpi := hbat.bound

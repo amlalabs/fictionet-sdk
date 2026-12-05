@@ -35,9 +35,11 @@ theorem deferred_sim
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
       exact hcond.1
     obtain ⟨next, hnext, -⟩ := usize_succ s.chosen n hlt
-    obtain ⟨o, back, hro, hrm⟩ := hRows.1.1 s.rows s.chosen
+    obtain ⟨o, back, hrowAt⟩ := hRows.law.agree s.rows s.chosen
+    have hro := hrowAt.row
+    have hrm := hrowAt.row_mut
     rcases o with _ | sock
-    · have hback := hRows.2.2 s.rows s.chosen back hrm
+    · have hback := hRows.none_back s.rows s.chosen back hrm
       by_cases hnl : next < n
       · refine ⟨{ s with turn := next, chosen := core.num.Usize.MAX, deferred_at := now }, ?_,
           (by
@@ -50,7 +52,9 @@ theorem deferred_sim
             sim_rest)⟩
         simp [hrm, hback, hnext, hnl]; intro h; scalar_tac
     · set sock1 : Socket M P := { sock with deferred := true } with hsock1
-      obtain ⟨hcnt1, hrow1⟩ := hRows.1.2 s.rows s.chosen sock back hrm sock1
+      have hwrit := hRows.law.write s.rows s.chosen sock back hrm sock1
+      have hcnt1 := hwrit.count
+      have hrow1 := hwrit.rows
       have hslots1 : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst (back (some sock1)) =
           Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows :=
         udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hro hrm

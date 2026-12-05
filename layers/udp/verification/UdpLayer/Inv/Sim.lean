@@ -490,13 +490,26 @@ structure BootAt (c : Cfg) (t : R) (n : Usize) (i : Usize) (s' : Socket M P) : P
   /-- The configuration acquires the bootstrap permission. -/
   boot : c.boot = .Acquiring
 
+/-- A socket holding the bootstrap permission: bound to a port, on every
+local address, filtering on no remote. -/
+structure BootSock (s' : Socket M P) : Prop where
+  /-- Bound to a port. -/
+  port_ne : s'.port ≠ 0#u16
+  /-- On every local address. -/
+  address : s'.address = none
+  /-- Filtering on no remote. -/
+  remote : s'.remote = none
+
 /-- What `Sim.boot` says of rows `t` and the bootstrap ports `B`. -/
-abbrev BootOk
-    (c : Cfg) (t : R) (B : List Udp.Host.ReceivePort) (n : Usize) : Prop :=
-  mem.BOOTSTRAP = ok c.boot ∧
-    (∀ p, p ∈ B ↔ ∃ i s', BootAt mem c t n i s' ∧ p = portOfSock s') ∧
-    (∀ i s', i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s') → s'.bootstrap = .Acquiring →
-      s'.port ≠ 0#u16 ∧ s'.address = none ∧ s'.remote = none)
+structure BootOk
+    (c : Cfg) (t : R) (B : List Udp.Host.ReceivePort) (n : Usize) : Prop where
+  /-- The memory's bound is the configuration's. -/
+  mode : mem.BOOTSTRAP = ok c.boot
+  /-- The bootstrap ports are those of the sockets holding the permission. -/
+  ports : ∀ p, p ∈ B ↔ ∃ i s', BootAt mem c t n i s' ∧ p = portOfSock s'
+  /-- Every socket holding the permission is a `BootSock`. -/
+  acquiring : ∀ i s', i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s') →
+    s'.bootstrap = .Acquiring → BootSock s'
 
 variable {mem} in
 /-- `Sim.boot` holds of rows whose sockets, one place replaced, keep their
@@ -509,8 +522,8 @@ theorem boot_replace
     (hp : s1.port = s0.port) (hb : s1.bootstrap = s0.bootstrap) (ha : s1.address = s0.address)
     (hr : s1.remote = s0.remote) : BootOk mem c t' B' n := by
   have hps : portOfSock s1 = portOfSock s0 := by simp [portOfSock, hp, ha, hr]
-  refine ⟨h.1, fun p => ?_, fun j sj hj hsj hbj => ?_⟩
-  · rw [hB, h.2.1 p]
+  refine { mode := h.mode, ports := fun p => ?_, acquiring := fun j sj hj hsj hbj => ?_ }
+  · rw [hB, h.ports p]
     constructor
     · rintro ⟨j, sj, hj, rfl⟩
       by_cases e : j = i
@@ -535,10 +548,11 @@ theorem boot_replace
     by_cases e : j = i
     · rw [ite_eq_left e, Result.ok.injEq, Option.some.injEq] at hsj
       subst hsj; subst e
-      obtain ⟨h1, h2, h3⟩ := h.2.2 j s0 hj hi (by rw [← hb]; exact hbj)
-      exact ⟨by rw [hp]; exact h1, by rw [ha]; exact h2, by rw [hr]; exact h3⟩
+      have hbs := h.acquiring j s0 hj hi (by rw [← hb]; exact hbj)
+      exact { port_ne := by rw [hp]; exact hbs.port_ne, address := by rw [ha]; exact hbs.address,
+              remote := by rw [hr]; exact hbs.remote }
     · rw [ite_eq_right e] at hsj
-      exact h.2.2 j sj hj hsj hbj
+      exact h.acquiring j sj hj hsj hbj
 
 variable {mem} in
 /-- `Sim.boot` after the socket at `i` is closed: its permission goes, and
@@ -552,8 +566,8 @@ theorem boot_close
     (hother : ∀ j sj, j.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some sj) → sj.port ≠ 0#u16 → j ≠ i →
       portOfSock sj ≠ portOfSock s0)
     (hB : ∀ p, p ∈ B' ↔ p ∈ B ∧ p ≠ portOfSock s0) : BootOk mem c t' B' n := by
-  refine ⟨h.1, fun p => ?_, fun j sj hj hsj hbj => ?_⟩
-  · rw [hB, h.2.1 p]
+  refine { mode := h.mode, ports := fun p => ?_, acquiring := fun j sj hj hsj hbj => ?_ }
+  · rw [hB, h.ports p]
     constructor
     · rintro ⟨⟨j, sj, hj, rfl⟩, hne⟩
       have e : j ≠ i := by
@@ -575,7 +589,7 @@ theorem boot_close
     · rw [ite_eq_left e, Result.ok.injEq, Option.some.injEq] at hsj
       subst hsj; rw [h1b] at hbj; cases hbj
     · rw [ite_eq_right e] at hsj
-      exact h.2.2 j sj hj hsj hbj
+      exact h.acquiring j sj hj hsj hbj
 
 variable {mem} in
 /-- `Sim.boot` holds of rows that read the same at every place. -/
@@ -584,12 +598,12 @@ theorem boot_same
     (h : BootOk mem c t B n) (hB : B' = B) (hsame : ∀ j, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' j = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j) :
     BootOk mem c t' B' n := by
   subst hB
-  refine ⟨h.1, fun p => ?_, fun j sj hj hsj hbj => ?_⟩
-  · rw [h.2.1 p]
+  refine { mode := h.mode, ports := fun p => ?_, acquiring := fun j sj hj hsj hbj => ?_ }
+  · rw [h.ports p]
     exact ⟨fun ⟨i, s', hb, he⟩ => ⟨i, s', { hb with row := by rw [hsame]; exact hb.row }, he⟩,
       fun ⟨i, s', hb, he⟩ => ⟨i, s', { hb with row := by rw [← hsame]; exact hb.row }, he⟩⟩
   rw [hsame] at hsj
-  exact h.2.2 j sj hj hsj hbj
+  exact h.acquiring j sj hj hsj hbj
 
 /-- Socket `s1` keeps the port, bootstrap permission, address and remote of `s0`. -/
 structure SameSocket (s1 s0 : Socket M P) : Prop where
@@ -621,8 +635,8 @@ theorem boot_congr
       SameSocket s1 s0) :
     BootOk mem c t' B' n := by
   subst hB
-  refine ⟨h.1, fun p => ?_, fun i s1 hi hs1 hb1 => ?_⟩
-  · rw [h.2.1 p]
+  refine ⟨h.mode, fun p => ?_, fun i s1 hi hs1 hb1 => ?_⟩
+  · rw [h.ports p]
     constructor
     · rintro ⟨i, s0, hi, rfl⟩
       obtain ⟨s1, hs1, e⟩ := hfw i s0 hi.lt hi.row
@@ -633,7 +647,7 @@ theorem boot_congr
       exact ⟨i, s0, { lt := hi.lt, row := hs0, bound := (by rw [← e.port]; exact hi.bound),
                       acquiring := (by rw [← e.bootstrap]; exact hi.acquiring), boot := hi.boot }, e.portOfSock⟩
   · obtain ⟨s0, hs0, e⟩ := hbw i s1 hi hs1
-    obtain ⟨a, b, c'⟩ := h.2.2 i s0 hi hs0 (by rw [← e.bootstrap]; exact hb1)
+    obtain ⟨a, b, c'⟩ := h.acquiring i s0 hi hs0 (by rw [← e.bootstrap]; exact hb1)
     exact ⟨by rw [e.port]; exact a, by rw [e.address]; exact b, by rw [e.remote]; exact c'⟩
 
 /-- The layer's interface addresses `s4`, `s6`, sizes `z4`, `z6`, host
@@ -696,8 +710,12 @@ structure Sim
 count holds no row (core's `Rows`: "a place that holds no row of this kind
 answers `None`"); and writing back no row where there was none changes
 nothing. -/
-def RowsOk : Prop :=
-  RowsLaw rowsI ∧ (∀ t n i, rowsI.count t = ok n → n.val ≤ i.val → rowsI.row t i = ok none) ∧
-    ∀ t i back, rowsI.row_mut t i = ok (none, back) → back none = t
+structure RowsOk : Prop where
+  /-- The rows read back what is written back. -/
+  law : RowsLaw rowsI
+  /-- A place past the count holds no row. -/
+  past : ∀ t n i, rowsI.count t = ok n → n.val ≤ i.val → rowsI.row t i = ok none
+  /-- Writing back no row where there was none changes nothing. -/
+  none_back : ∀ t i back, rowsI.row_mut t i = ok (none, back) → back none = t
 
 end UdpLayerSim

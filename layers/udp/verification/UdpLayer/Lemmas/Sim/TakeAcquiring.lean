@@ -48,7 +48,9 @@ theorem take_acquiring_sim
     (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (hspec : dg.specific = .Acquiring) :
     ∃ s', TakeAcquiringOut mem c q ups n s dg s' := by
   have hacq : acquiring dg.specific = ok true := by rw [hspec]; rfl
-  obtain ⟨hB, hBp, hBa⟩ := hs.boot
+  have hB := hs.boot.mode
+  have hBp := hs.boot.ports
+  have hBa := hs.boot.acquiring
   set a := arrivalOf dg with hadef
   set rset : Udp.Host.ReceiveSettings := { receiveBuffer := some c.cap } with hrsetdef
   obtain ⟨src, dst, hends, haddr⟩ := addresses_total dg
@@ -62,7 +64,7 @@ theorem take_acquiring_sim
   have hctxA : ctx.addrs = A := rfl
   rw [← hctxA] at hA
   have hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o := fun i => by
-    obtain ⟨o, _, h, _⟩ := hRows.1.1 s.rows i; exact ⟨o, h⟩
+    obtain ⟨o, _, hrowAt⟩ := hRows.law.agree s.rows i; exact ⟨o, hrowAt.row⟩
   obtain ⟨r, hr, hm⟩ := verdict ctx src dst hA hrf htp octets
   rw [← hbytes] at hm
   have hqself : ({ q with host := q.host } : Udp.Host.Run) = q := rfl
@@ -232,8 +234,12 @@ theorem take_acquiring_sim
           cases hcb : c.boot with
           | Acquiring => rfl
           | Off => rw [hcb] at this; simp [acquiringOf] at this
-        obtain ⟨-, hsja, hsjr⟩ := hBa j sj hjn hsj hsjb
-        obtain ⟨o', back, hrow', hrm⟩ := hRows.1.1 s.rows j
+        have hbsock := hBa j sj hjn hsj hsjb
+        have hsja := hbsock.address
+        have hsjr := hbsock.remote
+        obtain ⟨o', back, hrowAt⟩ := hRows.law.agree s.rows j
+        have hrow' := hrowAt.row
+        have hrm := hrowAt.row_mut
         rw [hsj, Result.ok.injEq] at hrow'; subst hrow'
         obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
         have hrj := hg j sj hjn hsj
@@ -321,7 +327,9 @@ theorem take_acquiring_sim
                   omega
               · change c.cap < (optionsOf dg).length + D.data.length
                 omega
-          obtain ⟨hcnt, hrow'⟩ := hRows.1.2 s.rows j sj back hrm sj
+          have hwrit := hRows.law.write s.rows j sj back hrm sj
+          have hcnt := hwrit.count
+          have hrow' := hwrit.rows
           have hsame : ∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sj)) i = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i := by
             intro i; rw [hrow']; by_cases e : i = j <;> simp [e, hsj]
           refine ⟨_, { take := htake, run := ⟨.lost p D, q.host, ⟨⟨⟨ctx, hctx, UdpClause.lost_iff.mpr { receive := hD, port_held := hpmemB, receives := hrecv, cause := hlost }⟩, fun h => by cases h⟩, rfl⟩, ?_⟩ }⟩
@@ -335,7 +343,7 @@ theorem take_acquiring_sim
           case apart => exact fun i1 i2 s1 s2 hi1 hi2 hs1 hs2 => by rw [hsame] at hs1 hs2; exact hs.apart i1 i2 s1 s2 hi1 hi2 hs1 hs2
           case rows => exact ⟨g, fun i si hi hsi => by rw [hsame] at hsi; exact hg i si hi hsi,
                                fun i hi hsi => by rw [hsame] at hsi; exact hgn i hi hsi, hperm⟩
-          case boot => exact boot_same ⟨hB, hBp, hBa⟩ rfl hsame
+          case boot => exact boot_same { mode := hB, ports := hBp, acquiring := hBa } rfl hsame
         · -- Delivered into `sj.rx`: `Sim` holds with `q.host.held ++ [⟨p, D, a.options, none⟩]`.
           obtain ⟨⟨at', len, met', pay'⟩, hpq⟩ := htrue rfl
           try dsimp only at hpq
@@ -346,7 +354,9 @@ theorem take_acquiring_sim
           have hread := hpq.reads
           set m1 : Meta := { m0 with offset := at', len := len } with hm1def
           set sj1 : Socket M P := { sj with rx := q' } with hsj1def
-          obtain ⟨hcnt, hrow'⟩ := hRows.1.2 s.rows j sj back hrm sj1
+          have hwrit := hRows.law.write s.rows j sj back hrm sj1
+          have hcnt := hwrit.count
+          have hrow' := hwrit.rows
           have hDaddrs : ipPair src dst = ctx.addrs := by
             cases hca : ctx.addrs <;> rw [hca] at hA <;>
               rcases src with _ | _ <;> rcases dst with _ | _ <;>
@@ -455,7 +465,7 @@ theorem take_acquiring_sim
               by_cases e : i = j
               · rw [ite_eq_left e] at hsi; simp at hsi
               · rw [ite_eq_right e] at hsi; exact hgn i hi hsi
-          case boot => exact boot_replace ⟨hB, hBp, hBa⟩ rfl j sj sj1 hsj hrow' rfl rfl rfl rfl
+          case boot => exact boot_replace { mode := hB, ports := hBp, acquiring := hBa } rfl j sj sj1 hsj hrow' rfl rfl rfl rfl
   · obtain ⟨-, e', he'⟩ := hm
     refine ⟨s, { take := ?_, run := ⟨.reject e' false false, q.host, ⟨⟨⟨ctx, hctx, Udp.rejectWithoutLogs he'⟩, fun h => by cases h⟩, rfl⟩, hs⟩ }⟩
     unfold Udp.take Udp.take_acquiring; simp [hacq, hends, hbin, hr]

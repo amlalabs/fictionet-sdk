@@ -26,11 +26,6 @@ theorem toAddress_inj {x y : fictionet_core.addresses.Address} (h : toAddress x 
   apply addrOcts_inj
   rw [← toAddress_octets', ← toAddress_octets', h]
 
-theorem map_toAddress_inj {x y : Option fictionet_core.addresses.Address}
-    (h : x.map toAddress = y.map toAddress) : x = y := by
-  rcases x with _ | x <;> rcases y with _ | y <;> simp at h ⊢
-  exact toAddress_inj h
-
 theorem remoteOf_inj {x y : Option (fictionet_core.addresses.Address × U16)}
     (h : remoteOf x = remoteOf y) : x = y := by
   rcases x with _ | ⟨a, p⟩ <;> rcases y with _ | ⟨b, r⟩ <;> simp [remoteOf] at h ⊢

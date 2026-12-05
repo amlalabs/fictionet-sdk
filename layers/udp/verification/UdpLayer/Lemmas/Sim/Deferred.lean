@@ -56,9 +56,11 @@ theorem clear_deferred_loop_spec
     have hlt : at' < count := by scalar_tac
     have hltv : at'.val < count.val := by scalar_tac
     obtain ⟨at1, hat1, hat1v⟩ := usize_succ at' count hltv
-    obtain ⟨o, back, hro, hrm⟩ := hRows.1.1 rows at'
+    obtain ⟨o, back, hrowAt⟩ := hRows.law.agree rows at'
+    have hro := hrowAt.row
+    have hrm := hrowAt.row_mut
     rcases o with _ | sock
-    · have hback := hRows.2.2 rows at' back hrm
+    · have hback := hRows.none_back rows at' back hrm
       obtain ⟨rows', hcl'⟩ :=
         ih at1 rows (by omega) (by omega) hcnt
       have hloop := hcl'.loop
@@ -73,7 +75,9 @@ theorem clear_deferred_loop_spec
       · have : i.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev)
         exact hpost i (by omega) hi2
     · set sock1 : Socket M P := { sock with deferred := false } with hsock1
-      obtain ⟨hcnt1, hrow1⟩ := hRows.1.2 rows at' sock back hrm sock1
+      have hwrit := hRows.law.write rows at' sock back hrm sock1
+      have hcnt1 := hwrit.count
+      have hrow1 := hwrit.rows
       have hslots1 : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst (back (some sock1)) =
           Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst rows :=
         udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hcnt hro hrm
@@ -145,7 +149,8 @@ theorem clear_deferred_spec
   have hrow_back : ∀ i s', i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = ok (some s') →
       ∃ s0, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some s0) ∧ s' = { s0 with deferred := false } := by
     intro i s' hi hsi
-    obtain ⟨o, -, hro, -⟩ := hRows.1.1 s.rows i
+    obtain ⟨o, _, hrowAt⟩ := hRows.law.agree s.rows i
+    have hro := hrowAt.row
     rcases o with _ | s0
     · rw [(hrow_rel i hi).1 hro] at hsi; simp at hsi
     · have h1 := (hrow_rel i hi).2 s0 hro
@@ -154,7 +159,8 @@ theorem clear_deferred_spec
   have hrow_none_back : ∀ i, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = ok none →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok none := by
     intro i hi hni
-    obtain ⟨o, -, hro, -⟩ := hRows.1.1 s.rows i
+    obtain ⟨o, _, hrowAt⟩ := hRows.law.agree s.rows i
+    have hro := hrowAt.row
     rcases o with _ | s0
     · exact hro
     · rw [(hrow_rel i hi).2 s0 hro] at hni; simp at hni
@@ -359,7 +365,7 @@ theorem select_sender_spec
             sock.tx.len = 0#usize := by
     intro u hucnt
     have hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows i = ok o := fun i => by
-      obtain ⟨o, _, h, _⟩ := hRows.1.1 u.rows i; exact ⟨o, h⟩
+      obtain ⟨o, _, hrowAt⟩ := hRows.law.agree u.rows i; exact ⟨o, hrowAt.row⟩
     set a0 : Usize := if u.turn < n then u.turn else 0#usize with ha0
     obtain ⟨r, hr, hm⟩ := next_sender_loop_spec (X := X) mem u.rows n a0.val
       hrow n.val a0 0#usize (by simp) (by simp) (fun h => by
@@ -390,7 +396,7 @@ theorem select_sender_spec
     · exact hm
   · by_cases hnow : now = s.deferred_at
     · have hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o := fun i => by
-        obtain ⟨o, _, h, _⟩ := hRows.1.1 s.rows i; exact ⟨o, h⟩
+        obtain ⟨o, _, hrowAt⟩ := hRows.law.agree s.rows i; exact ⟨o, hrowAt.row⟩
       set a0 : Usize := if s.turn < n then s.turn else 0#usize with ha0
       obtain ⟨r, hr, hm⟩ := next_sender_deferred_loop_spec (X := X) mem
         s.rows n a0.val hrow n.val a0 0#usize (by simp) (by simp) (fun h => by

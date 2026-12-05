@@ -40,7 +40,7 @@ theorem close_null
   have h3 : q.host.bootstrap.filter (fun p => p != nullPort) = q.host.bootstrap := by
     rw [List.filter_eq_self]
     intro p hm
-    obtain ⟨i, s', hbat', rfl⟩ := (hs.boot.2.1 p).1 hm
+    obtain ⟨i, s', hbat', rfl⟩ := (hs.boot.ports p).1 hm
     have h0 := hbat'.bound
     have : portOfSock s' ≠ nullPort := by
       intro e
@@ -56,7 +56,9 @@ theorem close_sim
     ∃ x s', Returns (Udp.call mem s now (.Close hd) out) (x, s', out)
       (∃ host', HostAnswer mem c q.host (.close (handlePort ups hd)) .closed host' (x, out) s'
         { q with host := host' } ups n) := by
-  obtain ⟨o, back, hro, hrm⟩ := hRows.1.1 s.rows hd
+  obtain ⟨o, back, hrowAt⟩ := hRows.law.agree s.rows hd
+  have hro := hrowAt.row
+  have hrm := hrowAt.row_mut
   obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
   have hupj : ∀ j, j ≠ hd → handlePort (ups ++ [.answer (some (.Closed hd), out)]) j =
       handlePort ups j := fun j hj => by rw [handle_closed, ite_eq_right (Ne.symm hj)]
@@ -64,7 +66,7 @@ theorem close_sim
     rw [handle_closed, ite_eq_left rfl]
   rcases o with _ | s0
   · -- No row: nothing changes.
-    have hback := hRows.2.2 s.rows hd back hrm
+    have hback := hRows.none_back s.rows hd back hrm
     have hnull : handlePort ups hd = nullPort := by
       by_cases hn : hd.val < n.val
       · exact (hgn hd hn hro).2
@@ -80,8 +82,8 @@ theorem close_sim
   · have hn : hd.val < n.val := by
       by_cases h : hd.val < n.val
       · exact h
-      · rw [hRows.2.1 s.rows n hd hs.count (by omega)] at hro; simp at hro
-    have hrows := hRows.1.2 s.rows hd s0 back hrm
+      · rw [hRows.past s.rows n hd hs.count (by omega)] at hro; simp at hro
+    have hrows := hRows.law.write s.rows hd s0 back hrm
     have h0 := hg hd s0 hn hro
     obtain ⟨es, met, pay, hrq⟩ := h0.rx
     have hv := hrq.view
@@ -174,7 +176,7 @@ theorem close_sim
                            have := congrArg Udp.Host.ReceivePort.port he
                            simp only [portOfSock, hp0] at this
                            exact hpj (UScalar.eq_of_val_eq this)) (fun p' => ⟨fun hm => ⟨hm, fun he => by
-                             obtain ⟨j, sj, hbat, rfl⟩ := (hs.boot.2.1 _).1 hm
+                             obtain ⟨j, sj, hbat, rfl⟩ := (hs.boot.ports _).1 hm
                              have hpj := hbat.bound
                              have := congrArg Udp.Host.ReceivePort.port he
                              simp only [portOfSock, hp0] at this

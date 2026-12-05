@@ -246,7 +246,7 @@ theorem report_sim
       have hv4F : v4 = false := by cases v4 <;> simp_all
       simp [hv4F, hzcT] at hblockF
     have hR : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o := fun i => by
-      obtain ⟨o, _, h, _⟩ := hRows.1.1 s.rows i; exact ⟨o, h⟩
+      obtain ⟨o, _, hrowAt⟩ := hRows.law.agree s.rows i; exact ⟨o, hrowAt.row⟩
     obtain ⟨sr, hsr, hsrm⟩ := sender_loop_spec (X := X) mem s.rows src_port
       source destination dst_port n hR n.val 0#usize (by simp) (by simp)
     have hsender : Udp.sender mem s src_port

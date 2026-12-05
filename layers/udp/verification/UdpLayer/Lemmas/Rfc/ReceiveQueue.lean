@@ -1,4 +1,5 @@
 import UdpLayer.Lemmas.Rfc.Octets
+import UdpLayer.Lemmas.Rfc.RangeMut
 
 /-! # The receive queue
 
@@ -17,10 +18,30 @@ variable {M P : Type}
 
 /-- `as_ref` and `as_mut` give the same slice, and what is written back
 through `as_mut` with that length is what `as_ref` then gives. -/
+structure LawfulAt {X T : Type} (r : core.convert.AsRef X (Slice T)) (m : core.convert.AsMut X (Slice T))
+    (x : X) (s : Slice T) (back : Slice T → X) : Prop where
+  /-- `as_ref` gives `s`. -/
+  as_ref : r.as_ref x = ok s
+  /-- `as_mut` gives `s` and the write-back. -/
+  as_mut : m.as_mut x = ok (s, back)
+  /-- A slice of that length written back is what `as_ref` then gives. -/
+  write_back : ∀ s' : Slice T, s'.length = s.length → r.as_ref (back s') = ok s'
+
+/-- `as_ref` and `as_mut` give the same slice, and what is written back
+through `as_mut` with that length is what `as_ref` then gives. -/
 def Lawful {X T : Type} (r : core.convert.AsRef X (Slice T)) (m : core.convert.AsMut X (Slice T)) :
     Prop :=
-  ∀ x, ∃ s back, r.as_ref x = ok s ∧ m.as_mut x = ok (s, back) ∧
-    ∀ s' : Slice T, s'.length = s.length → r.as_ref (back s') = ok s'
+  ∀ x, ∃ s back, LawfulAt r m x s back
+
+/-- `Lawful` from the same facts written as one chain (as the pinned
+statements and core's `SliceLawful` write them). -/
+theorem Lawful.of_chain {X T : Type} {r : core.convert.AsRef X (Slice T)}
+    {m : core.convert.AsMut X (Slice T)}
+    (h : ∀ x, ∃ s back, r.as_ref x = ok s ∧ m.as_mut x = ok (s, back) ∧
+      ∀ s' : Slice T, s'.length = s.length → r.as_ref (back s') = ok s') : Lawful r m :=
+  fun x =>
+    let ⟨s, back, h1, h2, h3⟩ := h x
+    ⟨s, back, { as_ref := h1, as_mut := h2, write_back := h3 }⟩
 
 theorem slice_len_val {T : Type} (s : Slice T) : (Slice.len s).val = s.length := by
   simp [Slice.len, Slice.length]
@@ -134,16 +155,16 @@ theorem lawful_of {X T : Type} {r : core.convert.AsRef X (Slice T)}
     ∃ back, m.as_mut x = ok (s, back) ∧
       ∀ s' : Slice T, s'.length = s.length → r.as_ref (back s') = ok s' := by
   obtain ⟨s0, back, hx⟩ := h x
-  obtain ⟨hr0, hm0, hb⟩ := hx
+  have hr0 := hx.as_ref
   rw [hr, Result.ok.injEq] at hr0
   subst hr0
-  exact ⟨back, hm0, hb⟩
+  exact ⟨back, hx.as_mut, hx.write_back⟩
 
 /-- A lawful storage gives a slice for every store. -/
 theorem lawful_ref {X T : Type} {r : core.convert.AsRef X (Slice T)}
     {m : core.convert.AsMut X (Slice T)} (h : Lawful r m) (x : X) : ∃ s, r.as_ref x = ok s := by
   obtain ⟨s, back, hx⟩ := h x
-  exact ⟨s, hx.1⟩
+  exact ⟨s, hx.as_ref⟩
 
 theorem setSlice_eq {α : Type} (s a : List α) (i : Nat) (h : i + a.length ≤ s.length) :
     s.setSlice! i a = s.take i ++ a ++ s.drop (i + a.length) := by
@@ -212,11 +233,12 @@ theorem put_spec
     obtain ⟨e, he, hev⟩ := ok_of_spec (Usize.add_spec (x := at') (y := Slice.len part)
       (by rw [slice_len_val]; have := pay.property; scalar_tac))
     rw [slice_len_val] at hev
-    obtain ⟨⟨s1, imb⟩, hs1, hs1f⟩ := ok_of_spec
-      (core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec
+    obtain ⟨s1, imb, hs1, hs1f⟩ := range_mut_spec
         ({ start := at', «end» := e } : core.ops.range.Range Usize) pay
-        (by show at'.val ≤ e.val; omega) (by show e.val ≤ pay.length; omega))
-    obtain ⟨hs1v, hs1l, himb⟩ := hs1f
+        (by show at'.val ≤ e.val; omega) (by show e.val ≤ pay.length; omega)
+    have hs1v := hs1f.val
+    have hs1l := hs1f.length
+    have himb := hs1f.write
     obtain ⟨s2, hs2, hs2e⟩ := ok_of_spec (core.slice.Slice.copy_from_slice.step_spec
       core.marker.CopyU8 s1 part (by rw [hs1l]; simp only; omega))
     rw [hs2e] at hs2

@@ -194,8 +194,8 @@ theorem send_rfc_core
   have hostAddr_eq : ∀ x : fictionet_core.addresses.Address, (hostAddr x) = toAddress x :=
     hostAddr_eq
   have ipOf_eq : ∀ s d AD, (ipOf s d AD) = SameIp s d AD := ipOf_eq
-  have hlaw : RowsLaw mem.fictionet_corelayerRowsSelf_RowsSocketInst := hRows
-  obtain ⟨o, self1, hpo⟩ := prepare_spec mem b hM hP hlaw n self hmode now hn hse hdef
+  have hlaw : RowsLaw mem.fictionet_corelayerRowsSelf_RowsSocketInst := RowsLaw.of_chain _ hRows
+  obtain ⟨o, self1, hpo⟩ := prepare_spec mem b (Lawful.of_chain hM) (Lawful.of_chain hP) hlaw n self hmode now hn hse hdef
       (fun i s hi hs => hq i s hi hs)
   have hprep := hpo.call
   have hrows1 := hpo.rows
@@ -353,7 +353,8 @@ theorem send_rfc_core
             ok n := by simp only; rw [hrows1]; exact hn
         have hrow1 : ∀ j, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row ({ self1 with chosen := core.num.Usize.MAX } :
             Udp X M P R AD).rows j = ok o := fun j => by
-          obtain ⟨o, _, h, _⟩ := hlaw.1 self1.rows j
+          obtain ⟨o, _, hrowAt⟩ := hlaw.agree self1.rows j
+          have h := hrowAt.row
           exact ⟨o, h⟩
         obtain ⟨c, hc, hcv⟩ := boots_spec mem b
           { self1 with chosen := core.num.Usize.MAX } (by rw [hboot1, hmode]) m n hn1 hrow1
@@ -395,7 +396,9 @@ theorem send_rfc_core
       rfl
     · rw [ipOf_eq]; exact hA
     · intro out hout
-      obtain ⟨o', back, hrow', hrm⟩ := hlaw.1 self1.rows at'
+      obtain ⟨o', back, hrowAt⟩ := hlaw.agree self1.rows at'
+      have hrow' := hrowAt.row
+      have hrm := hrowAt.row_mut
       rw [hs, Result.ok.injEq] at hrow'
       subst hrow'
       have hout' : out.length = 8 + m.len.val := by rw [hout]; exact ihv

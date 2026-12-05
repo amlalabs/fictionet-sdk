@@ -54,7 +54,7 @@ def bound53Layer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) memory.Address
     0#usize, 0#u32, 0#u32, core.num.U64.MAX, ⟨.Off, ()⟩⟩
 
 theorem oneRow_ok : (UdpLayerSim.RowsOk oneRow) := by
-  refine ⟨oneRow_law, ?_, ?_⟩
+  refine ⟨RowsLaw.of_chain _ oneRow_law, ?_, ?_⟩
   · intro t n i hn hle
     simp only [oneRow, Result.ok.injEq] at hn ⊢
     subst hn
@@ -68,7 +68,7 @@ theorem oneRow_ok : (UdpLayerSim.RowsOk oneRow) := by
     · simp [hi]
 
 theorem oneRow_lawful : Machines.Storage.RowsLawful oneRow :=
-  ⟨oneRow_law.1, oneRow_law.2, oneRow_ok.2.1, oneRow_ok.2.2⟩
+  ⟨oneRow_law.1, oneRow_law.2, oneRow_ok.past, oneRow_ok.none_back⟩
 
 theorem init_g4 : group4 167772161#u32 = ok false := by
   obtain ⟨g, hg, hgv⟩ := group4_spec (167772161#u32)

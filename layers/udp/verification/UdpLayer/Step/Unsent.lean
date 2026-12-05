@@ -60,7 +60,9 @@ theorem unsent_sim
   have hz6 := hs.config.size6_max
   have hsA := hs.config.addresses
   have herrs0 : q.errors = [] := by rw [hs.errs, hse]
-  obtain ⟨o', back, hr', hrm⟩ := hRows.1.1 s1.rows at'
+  obtain ⟨o', back, hrowAt⟩ := hRows.law.agree s1.rows at'
+  have hr' := hrowAt.row
+  have hrm := hrowAt.row_mut
   rw [hsock, Result.ok.injEq] at hr'; subst hr'
   obtain ⟨q', hpop, hv'⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
   obtain ⟨t1, ht1, -⟩ := ok_of_spec (Usize.add_spec (x := at') (y := 1#usize) (by
@@ -80,7 +82,7 @@ theorem unsent_sim
       (initializing = true ∧ addrR = m.local ∧ unspecOf m.entry = true ∧
         (sendFactsOf c q.host.ports q.host.bootstrap req).bootstrap = true) := by
     rcases hcase with ⟨h1, h2, h3⟩ | ⟨h1, h2, h3, h4, h5⟩
-    · exact Or.inl ⟨h1, h2 c.boot hs.boot.1, by rw [← hs4, ← hs6]; exact h3⟩
+    · exact Or.inl ⟨h1, h2 c.boot hs.boot.mode, by rw [← hs4, ← hs6]; exact h3⟩
     · exact Or.inr ⟨h1, h2, h3, bootstrap_of_bootsNow hs h4 h5 hsendOf _⟩
   obtain ⟨A, sp, hsd⟩ :=
     sendable_ipSend (st := q.host) hz4 hz6 hs.config.cfg_ok hfam hadd hrq hsendOf hfit hcase'

@@ -337,7 +337,9 @@ theorem udpSlotCount_row_mut
     (hro : rowsI.row t idx = ok (some s0))
     (hrm : rowsI.row_mut t idx = ok (some s0, back)) :
     Udp.Host.udpSlotCount rowsI (back (some s1)) = Udp.Host.udpSlotCount rowsI t := by
-  obtain ⟨hcnt, hrow'⟩ := hRows.1.2 t idx s0 back hrm s1
+  have hwrit := hRows.law.write t idx s0 back hrm s1
+  have hcnt := hwrit.count
+  have hrow' := hwrit.rows
   refine udpSlotCount_replace rowsI hc (by rw [hcnt, hc]) fun i _ => ?_
   rw [hrow']
   by_cases e : i = idx

@@ -38,7 +38,9 @@ theorem sim_set_boot
     Sim mem c ({ s with rows := back (some { s0 with bootstrap := b }) } :
       Udp X M P R AD) { q with host := { q.host with bootstrap := B' } } ups' n := by
   set s1 : Socket M P := { s0 with bootstrap := b } with hs1
-  obtain ⟨hcnt, hrows⟩ := hRows.1.2 s.rows at' s0 back hrm s1
+  have hwrit := hRows.law.write s.rows at' s0 back hrm s1
+  have hcnt := hwrit.count
+  have hrows := hwrit.rows
   have hpo : portOfSock s1 = portOfSock s0 := rfl
   have conv : ∀ k sk, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s1)) k = ok (some sk) →
       ∃ sk0, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows k = ok (some sk0) ∧ portOfSock sk = portOfSock sk0 ∧
@@ -118,7 +120,8 @@ theorem permit_loop_spec
   | succ k ih =>
     intro other hk
     have hlt : other < count := by scalar_tac
-    obtain ⟨o, -, ho, -⟩ := hlaw.1 t other
+    obtain ⟨o, _, hrowAt⟩ := hlaw.agree t other
+    have ho := hrowAt.row
     obtain ⟨o1, ho1, ho1v⟩ : ∃ o1 : Usize, other + 1#usize = ok o1 ∧ o1.val = other.val + 1 := by
       have := Usize.add_spec (x := other) (y := 1#usize) (by scalar_tac)
       obtain ⟨v, hv, hvv⟩ := ok_of_spec this
@@ -174,7 +177,9 @@ theorem permit_sim
   have hrefused : Udp.Host.Step (Message := Msg) q.host (.permitBootstrap (handlePort ups hd))
       (.bootstrap .refused) q.host := by simp [Udp.Host.Step]
   have hqh : ({ q with host := q.host } : Udp.Host.Run) = q := rfl
-  obtain ⟨hB, hBp, hBa⟩ := hs.boot
+  have hB := hs.boot.mode
+  have hBp := hs.boot.ports
+  have hBa := hs.boot.acquiring
   have hrefuse : Udp.call mem s
       now (.PermitBootstrap hd) out = ok (some (.Bootstrap hd .Refused), s, out) →
       ∃ x s', Returns (Udp.call mem s now (.PermitBootstrap hd) out) (x, s', out)
@@ -198,7 +203,9 @@ theorem permit_sim
   rw [hcb, acquiringOf] at acquiring
   have hB' := hB
   rw [hcb] at hB'
-  obtain ⟨o, back, hro, hrm⟩ := hRows.1.1 s.rows hd
+  obtain ⟨o, back, hrowAt⟩ := hRows.law.agree s.rows hd
+  have hro := hrowAt.row
+  have hrm := hrowAt.row_mut
   rcases o with _ | s0
   · apply hrefuse
     unfold Udp.call; simp [Udp.permit_bootstrap, acquiring, hro]
@@ -220,9 +227,9 @@ theorem permit_sim
     · simp [h, core.option.Option.is_some] at har
   have hn : hd.val < n.val := by
     by_contra h
-    have := hRows.2.1 s.rows n hd hs.count (by omega)
+    have := hRows.past s.rows n hd hs.count (by omega)
     rw [hro, Result.ok.injEq] at this; cases this
-  obtain ⟨r, t', hloop, hm⟩ := permit_loop_spec (mem) hRows.1 s.rows hd s0.port n s0 back hrm n.val 0#usize (by simp)
+  obtain ⟨r, t', hloop, hm⟩ := permit_loop_spec (mem) hRows.law s.rows hd s0.port n s0 back hrm n.val 0#usize (by simp)
   rcases hm with ⟨rfl, rfl⟩ | ⟨rfl, rfl, hother⟩
   · apply hrefuse
     unfold Udp.call
@@ -251,10 +258,11 @@ theorem permit_sim
       · subst e; rw [hro, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj; exact hne rfl
       · exact hother j (by simp) hj sj hsj e (hpv sj hpe)
     set s1 : Socket M P := { s0 with bootstrap := .Acquiring } with hs1
-    obtain ⟨-, hrows⟩ := hRows.1.2 s.rows hd s0 back hrm s1
+    have hwrit := hRows.law.write s.rows hd s0 back hrm s1
+    have hrows := hwrit.rows
     set B' := p :: q.host.bootstrap.filter (fun x => x != p) with hB'
     have hboot : BootOk (mem) c (back (some s1)) B' n := by
-      refine ⟨hB, fun p' => ?_, fun i si hi hsi hb => ?_⟩
+      refine { mode := hB, ports := fun p' => ?_, acquiring := fun i si hi hsi hb => ?_ }
       · rw [hB', List.mem_cons, List.mem_filter, bne_iff_ne, ne_eq, hBp p']
         constructor
         · rintro (rfl | ⟨⟨j, sj, hbat, rfl⟩, hne⟩)
@@ -302,15 +310,17 @@ theorem end_sim
     fun j => by simp only [handlePort_append]
   have hnull : ∀ x ∈ q.host.bootstrap, x ≠ nullPort := by
     intro x hx he
-    obtain ⟨i, si, hbat, rfl⟩ := (hs.boot.2.1 x).1 hx
+    obtain ⟨i, si, hbat, rfl⟩ := (hs.boot.ports x).1 hx
     have hsi0 := hbat.bound
     apply hsi0
     exact UScalar.eq_of_val_eq (by simpa [nullPort, portOfSock] using congrArg (·.port) he)
   have hfilt0 : q.host.bootstrap.filter (fun x => x != nullPort) = q.host.bootstrap :=
     List.filter_eq_self.2 (fun x hx => by simpa using hnull x hx)
-  obtain ⟨o, back, hro, hrm⟩ := hRows.1.1 s.rows hd
+  obtain ⟨o, back, hrowAt⟩ := hRows.law.agree s.rows hd
+  have hro := hrowAt.row
+  have hrm := hrowAt.row_mut
   rcases o with _ | s0
-  · have hback := hRows.2.2 s.rows hd back hrm
+  · have hback := hRows.none_back s.rows hd back hrm
     have hh : handlePort ups hd = nullPort := by
       by_cases hn : hd.val < n.val
       · obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
@@ -326,11 +336,12 @@ theorem end_sim
     unfold Udp.call; simp [Udp.end_bootstrap, hrm, hback]
   have hn : hd.val < n.val := by
     by_contra h
-    have := hRows.2.1 s.rows n hd hs.count (by omega)
+    have := hRows.past s.rows n hd hs.count (by omega)
     rw [hro, Result.ok.injEq] at this; cases this
   obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
   set s1 : Socket M P := { s0 with bootstrap := .Off } with hs1
-  obtain ⟨-, hrows⟩ := hRows.1.2 s.rows hd s0 back hrm s1
+  have hwrit := hRows.law.write s.rows hd s0 back hrm s1
+  have hrows := hwrit.rows
   have hcall : Udp.call mem s now
       (.EndBootstrap hd) out = ok (some (.Bootstrap hd .Ended), { s with rows := back (some s1) }, out) := by
     unfold Udp.call; simp [Udp.end_bootstrap, hrm, hs1]
@@ -339,7 +350,7 @@ theorem end_sim
     have hb0 : s0.bootstrap = .Off := by
       cases hb : s0.bootstrap with
       | Off => rfl
-      | Acquiring => exact absurd hp0 (hs.boot.2.2 hd s0 hn hro hb).1
+      | Acquiring => exact absurd hp0 (hs.boot.acquiring hd s0 hn hro hb).port_ne
     have hboot : BootOk mem c (back (some s1)) q.host.bootstrap n :=
       boot_replace hs.boot rfl hd s0 s1 hro hrows rfl (by rw [hb0]) rfl rfl
     refine ⟨_, _,

@@ -141,7 +141,8 @@ theorem prepare_spec
     (hinv : ∀ i s, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok (some s) → TxInv mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst s.tx) :
     ∃ o self1, PrepareOut mem b n self now o self1 := by
   have hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok o := fun i => by
-    obtain ⟨o, _, h, _⟩ := hlaw.1 self.rows i
+    obtain ⟨o, _, hrowAt⟩ := hlaw.agree self.rows i
+    have h := hrowAt.row
     exact ⟨o, h⟩
   set a0 : Usize := if self.turn < n then self.turn else 0#usize with ha0
   obtain ⟨r, hr, hm⟩ := next_sender_loop_spec (X := X) ({ mem with BOOTSTRAP := ok b }) self.rows n a0.val hrow n.val a0 0#usize

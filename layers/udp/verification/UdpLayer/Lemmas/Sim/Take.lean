@@ -78,7 +78,7 @@ theorem take_sim
   have hctxA : ctx.addrs = A := rfl
   rw [← hctxA] at hA
   have hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o := fun i => by
-    obtain ⟨o, _, h, _⟩ := hRows.1.1 s.rows i; exact ⟨o, h⟩
+    obtain ⟨o, _, hrowAt⟩ := hRows.law.agree s.rows i; exact ⟨o, hrowAt.row⟩
   obtain ⟨r, hr, hm⟩ := verdict ctx src dst hA hrf htp octets
   rw [← hbytes] at hm
   have hqself : ({ q with host := q.host } : Udp.Host.Run) = q := rfl
@@ -266,7 +266,9 @@ theorem take_sim
       · -- Matched socket `j`.
         have hjn := hfm.below
         obtain ⟨sj, hsj, hT⟩ := hfm.takes
-        obtain ⟨o', back, hrow', hrm⟩ := hRows.1.1 s.rows j
+        obtain ⟨o', back, hrowAt⟩ := hRows.law.agree s.rows j
+        have hrow' := hrowAt.row
+        have hrm := hrowAt.row_mut
         rw [hsj, Result.ok.injEq] at hrow'; subst hrow'
         obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
         have hrj := hg j sj hjn hsj
@@ -354,7 +356,9 @@ theorem take_sim
                   omega
               · change c.cap < (optionsOf dg).length + D.data.length
                 omega
-          obtain ⟨hcnt, hrow'⟩ := hRows.1.2 s.rows j sj back hrm sj
+          have hwrit := hRows.law.write s.rows j sj back hrm sj
+          have hcnt := hwrit.count
+          have hrow' := hwrit.rows
           have hsame : ∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sj)) i = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i := by
             intro i; rw [hrow']; by_cases e : i = j <;> simp [e, hsj]
           refine ⟨.Done, _,
@@ -381,7 +385,9 @@ theorem take_sim
           have hread := hpq.reads
           set m1 : Meta := { m0 with offset := at', len := len } with hm1def
           set sj1 : Socket M P := { sj with rx := q' } with hsj1def
-          obtain ⟨hcnt, hrow'⟩ := hRows.1.2 s.rows j sj back hrm sj1
+          have hwrit := hRows.law.write s.rows j sj back hrm sj1
+          have hcnt := hwrit.count
+          have hrow' := hwrit.rows
           have hDaddrs : ipPair src dst = ctx.addrs := by
             cases hca : ctx.addrs <;> rw [hca] at hA <;>
               rcases src with _ | _ <;> rcases dst with _ | _ <;>

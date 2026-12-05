@@ -396,7 +396,7 @@ theorem take_rfc
         obtain ⟨c, hcs, hcsv⟩ := checksummed_spec s0 H hpS0
         have hoptl : opts.length = a.options.length := by
           rw [← hoptsv, octs_length]
-        obtain ⟨b, q', hpo⟩ := push_parts_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP s.rx
+        obtain ⟨b, q', hpo⟩ := push_parts_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst (Lawful.of_chain hM) (Lawful.of_chain hP) s.rx
           ⟨dst, src, sport, 0#usize, 0#usize, .Datagram sp c (Slice.len opts)⟩ opts s2 met pay hmet
           hpay hlq hsq htq hpover hdouble
         have hpush := hpo.call

@@ -267,7 +267,9 @@ theorem sim_tx_pop
     obtain ⟨pre, post, hsplit, hperm'⟩ :=
       perm_flatMap_tail g n.val at'.val (req, rep) grest q.sending hatn hgk hperm
     set sock1 : Socket M P := { sock with tx := q' } with hsock1
-    obtain ⟨hcnt, hrow'⟩ := hRows.1.2 s.rows at' sock back hrm sock1
+    have hwrit := hRows.law.write s.rows at' sock back hrm sock1
+    have hcnt := hwrit.count
+    have hrow' := hwrit.rows
     refine ⟨{ req := req, rep := rep, pre := pre, post := post },
       { send := hsend, split := hsplit, sim :=
       ?_ }⟩
@@ -361,7 +363,9 @@ theorem sim_check_source
   have hrx := hcs.rx
   have hb := hcs.bootstrap
   have htx := hcs.tx
-  obtain ⟨hcnt, hrows⟩ := hRows.1.2 s.rows at' sock back hrm sock'
+  have hwrit := hRows.law.write s.rows at' sock back hrm sock'
+  have hcnt := hwrit.count
+  have hrows := hwrit.rows
   have hpo : portOfSock sock' = portOfSock sock := by simp [portOfSock, hp, ha, hr]
   have hrow' : ∀ j, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock')) j =
       if j = at' then ok (some sock') else mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j := hrows

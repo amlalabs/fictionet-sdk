@@ -179,9 +179,11 @@ theorem new_loop_spec
     have hlt : at' < count := by scalar_tac
     have hltv : at'.val < count.val := by scalar_tac
     obtain ⟨at1, hat1, hat1v⟩ := usize_succ at' count hltv
-    obtain ⟨o, back, hro, hrm⟩ := hRows.1.1 rows at'
+    obtain ⟨o, back, hrowAt⟩ := hRows.law.agree rows at'
+    have hro := hrowAt.row
+    have hrm := hrowAt.row_mut
     rcases o with _ | sock
-    · have hback := hRows.2.2 rows at' back hrm
+    · have hback := hRows.none_back rows at' back hrm
       obtain ⟨rows', hnl'⟩ :=
         ih at1 rows (by omega) (by omega) hcnt
       have hloop := hnl'.loop
@@ -205,7 +207,9 @@ theorem new_loop_spec
         unfold Socket.close Queue.clear; simp
       have hclear : Queue.clear mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock.tx =
           ok (Queue.mk sock.tx.meta sock.tx.payload 0#usize 0#usize 0#usize) := rfl
-      obtain ⟨hcnt1, hrow1⟩ := hRows.1.2 rows at' sock back hrm sock1
+      have hwrit := hRows.law.write rows at' sock back hrm sock1
+      have hcnt1 := hwrit.count
+      have hrow1 := hwrit.rows
       have hslots1 : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst (back (some sock1)) =
           Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst rows :=
         udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hcnt hro hrm

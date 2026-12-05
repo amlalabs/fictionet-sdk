@@ -435,11 +435,12 @@ theorem push_tx_view
         ok (some at', { q with «meta» := backM met', len := len1, tail := tail1 }) := by
       unfold Queue.reserve
       simp [hplace, v.hmeta, hs1, hslot, hmutM, ← hm'def, hupd, hlen1, htail1]
-    obtain ⟨⟨sp, imb⟩, hsp, hspf⟩ := ok_of_spec
-      (core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec
+    obtain ⟨sp, imb, hsp, hspf⟩ := range_mut_spec
         ({ start := at', «end» := tail1 } : core.ops.range.Range Usize) pay
-        (by show at'.val ≤ tail1.val; omega) (by show tail1.val ≤ pay.length; omega))
-    obtain ⟨hspv, hspl, himb⟩ := hspf
+        (by show at'.val ≤ tail1.val; omega) (by show tail1.val ≤ pay.length; omega)
+    have hspv := hspf.val
+    have hspl := hspf.length
+    have himb := hspf.write
     obtain ⟨s2, hs2, hs2e⟩ := ok_of_spec (core.slice.Slice.copy_from_slice.step_spec
       core.marker.CopyU8 sp data (by rw [hspl]; show tail1.val - at'.val = data.length; omega))
     set pay' : Slice U8 := imb s2 with hpay'def

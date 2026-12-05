@@ -124,9 +124,10 @@ theorem pull_sim
         have hfr := front_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
         have hfirst : Udp.first mem s1 at' = ok (some m) := by
           unfold Udp.first; simp [hsock, hfr]
-        obtain ⟨hB, hBp, -⟩ := hsim1.boot
+        have hB := hsim1.boot.mode
+        have hBp := hsim1.boot.ports
         have hrow1 : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s1.rows i = ok o := fun i => by
-          obtain ⟨o, _, h, _⟩ := hRows.1.1 s1.rows i; exact ⟨o, h⟩
+          obtain ⟨o, _, hrowAt⟩ := hRows.law.agree s1.rows i; exact ⟨o, hrowAt.row⟩
         have hunsp : unspecified_source mem m s1.bootstrap = ok (unspecOf m.entry && acquiringOf c.boot) := by
           rw [← UdpLayerMemory.with_boot mem hB]; exact unspecified_source_spec mem c.boot m s1.bootstrap hsim1.bootstrapMode
         by_cases hU : (unspecOf m.entry && acquiringOf c.boot) = true
@@ -145,7 +146,9 @@ theorem pull_sim
             have hz4 := hsim1.config.size4_max
             have hz6 := hsim1.config.size6_max
             have hA1 := hsim1.config.addresses
-            obtain ⟨o', back, hr', hrm⟩ := hRows.1.1 s1.rows at'
+            obtain ⟨o', back, hrowAt⟩ := hRows.law.agree s1.rows at'
+            have hr' := hrowAt.row
+            have hrm := hrowAt.row_mut
             rw [hsock, Result.ok.injEq] at hr'; subst hr'
             obtain ⟨q', hpop, hv'⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
             have href := refuse_spec mem s1 at' sock back hrm q' hpop
@@ -181,9 +184,12 @@ theorem pull_sim
             set s2 : Udp X M P R AD := { s1 with rows := back (some { sock with tx := q' }) } with hs2def
             have hsim2 : Sim mem c s2 { q with sending := pre ++ post } ups n :=
               hsim_pop
-            obtain ⟨o2, back2, hr2, hrm2⟩ := hRows.1.1 s2.rows at'
+            obtain ⟨o2, back2, hrowAt⟩ := hRows.law.agree s2.rows at'
+            have hr2 := hrowAt.row
+            have hrm2 := hrowAt.row_mut
             have hr2' : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s2.rows at' = ok (some { sock with tx := q' }) := by
-              obtain ⟨-, hrows⟩ := hRows.1.2 s1.rows at' sock back hrm { sock with tx := q' }
+              have hwrit := hRows.law.write s1.rows at' sock back hrm { sock with tx := q' }
+              have hrows := hwrit.rows
               show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some { sock with tx := q' })) at' = _
               rw [hrows]; simp
             rw [hr2', Result.ok.injEq] at hr2; subst hr2
@@ -343,7 +349,9 @@ theorem pull_sim
               · right; rw [hs4, hs6]; exact h0
               · left; rw [hent, hsc]; rfl
               · exfalso; apply hU; rw [hent, hsc, hcb]; rfl
-          obtain ⟨o', back, hr', hrm⟩ := hRows.1.1 s1.rows at'
+          obtain ⟨o', back, hrowAt⟩ := hRows.law.agree s1.rows at'
+          have hr' := hrowAt.row
+          have hrm := hrowAt.row_mut
           rw [hsock, Result.ok.injEq] at hr'; subst hr'
           obtain ⟨q', hpop, hv'⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
           have href := refuse_spec mem s1 at' sock back hrm q' hpop
@@ -382,9 +390,12 @@ theorem pull_sim
           -- The socket's sources are checked again after the drop.
           set s2 : Udp X M P R AD := { s1 with rows := back (some { sock with tx := q' }) } with hs2def
           have hsim2 : Sim mem c s2 { q with sending := pre ++ post } ups n := hsim_pop
-          obtain ⟨o2, back2, hr2, hrm2⟩ := hRows.1.1 s2.rows at'
+          obtain ⟨o2, back2, hrowAt⟩ := hRows.law.agree s2.rows at'
+          have hr2 := hrowAt.row
+          have hrm2 := hrowAt.row_mut
           have hr2' : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s2.rows at' = ok (some { sock with tx := q' }) := by
-            obtain ⟨-, hrows⟩ := hRows.1.2 s1.rows at' sock back hrm { sock with tx := q' }
+            have hwrit := hRows.law.write s1.rows at' sock back hrm { sock with tx := q' }
+            have hrows := hwrit.rows
             show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some { sock with tx := q' })) at' = _
             rw [hrows]; simp
           rw [hr2', Result.ok.injEq] at hr2; subst hr2
