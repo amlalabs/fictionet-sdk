@@ -21,6 +21,9 @@ set_option autoImplicit false
 
 namespace UdpQueue
 
+variable {M P : Type}
+  (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
+
 /-- An entry's run: its offset and length. -/
 def run (m : Meta) : Nat × Nat := (m.offset.val, m.len.val)
 
@@ -28,8 +31,8 @@ def run (m : Meta) : Nat × Nat := (m.offset.val, m.len.val)
 def octetsOf (pay : List U8) (m : Meta) : List U8 := (pay.drop m.offset.val).take m.len.val
 
 /-- The queue `q` holds the entries `es`, oldest first (see the module doc). -/
-structure View {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (refP : core.convert.AsRef P (Slice U8)) (q : Queue M P) (es : List Meta) (met : Slice Meta)
+structure View
+    (q : Queue M P) (es : List Meta) (met : Slice Meta)
     (pay : Slice U8) : Prop where
   hmeta : refM.as_ref q.meta = ok met
   hpay : refP.as_ref q.payload = ok pay
@@ -95,9 +98,8 @@ theorem setSlice_reads {α : Type} (l D : List α) (a : Nat) (ha : a + D.length 
 
 /-- `push_parts` appends one entry holding the two parts, or, only when the
 queue holds an entry or the parts do not fit its octets, changes nothing. -/
-theorem push_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (hM : Lawful refM mutM) (hP : Lawful refP mutP)
+theorem push_view
+    (hM : Lawful refM mutM) (hP : Lawful refP mutP)
     {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
     (v : View refM refP q es met pay) (m : Meta) (first second : Slice U8) :
     ∃ b q', Queue.push_parts refM mutM refP mutP q m first second = ok (b, q') ∧
@@ -198,9 +200,7 @@ theorem push_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
       exact setSlice_reads _ _ _ (by rw [hDlen]; simp only [Slice.length] at hat; omega)
 
 /-- `pop` drops the oldest entry. -/
-theorem pop_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8))
+theorem pop_view
     {q : Queue M P} {e : Meta} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
     (v : View refM refP q (e :: es) met pay) :
     ∃ q', Queue.pop refM mutM refP mutP q = ok q' ∧ View refM refP q' es met pay := by
@@ -246,9 +246,7 @@ theorem pop_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
       simpa [hne'] using hlay
 
 /-- `front` reads the oldest entry. -/
-theorem front_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8))
+theorem front_view
     {q : Queue M P} {e : Meta} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
     (v : View refM refP q (e :: es) met pay) :
     Queue.front refM mutM refP mutP q = ok (some e) := by
@@ -261,9 +259,7 @@ theorem front_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
   simpa using h0
 
 /-- `front_run` reads the oldest entry's octets. -/
-theorem front_run_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8))
+theorem front_run_view
     {q : Queue M P} {e : Meta} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
     (v : View refM refP q (e :: es) met pay) :
     ∃ r, Queue.front_run refM mutM refP mutP q = ok r ∧ r.val = octetsOf pay.val e := by
@@ -293,9 +289,8 @@ theorem front_run_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
 
 /-- `push` appends one entry holding `data`, or, when `place` finds no room,
 changes nothing. -/
-theorem push_tx_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (hM : Lawful refM mutM) (hP : Lawful refP mutP)
+theorem push_tx_view
+    (hM : Lawful refM mutM) (hP : Lawful refP mutP)
     {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
     (v : View refM refP q es met pay)
     (loc rem : fictionet_core.addresses.Address) (port : U16) (entry : Entry) (data : Slice U8)
@@ -419,9 +414,7 @@ theorem push_tx_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
       exact setSlice_reads _ _ _ (by simp only [Slice.length] at hat hlen ⊢; omega)
 
 /-- `clear` leaves no entry. -/
-theorem clear_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8))
+theorem clear_view
     {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
     (v : View refM refP q es met pay) :
     Queue.clear refM mutM refP mutP q = ok { q with start := 0#usize, len := 0#usize, tail := 0#usize } ∧
@@ -485,8 +478,8 @@ theorem same_family_total (a b : fictionet_core.addresses.Address) : ∃ r, same
 /-- The loop of `check_sources`: from entry `seen` on, each queued entry's
 slot is rewritten with at most its source check changed; the slots before
 `seen` keep what they hold. -/
-theorem check_sources_loop_spec {M : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (hM : Lawful refM mutM)
+theorem check_sources_loop_spec
+    (hM : Lawful refM mutM)
     (s4 : U32) (s6 : U128) (ad : memory.Addresses) (start len entries : Usize)
     (hent : 0 < entries.val) (hlen : len.val ≤ entries.val) (hst : start.val < entries.val)
     (hfit : entries.val + entries.val ≤ Usize.max) (es : List Meta) (hes : es.length = len.val) :
@@ -623,9 +616,8 @@ theorem check_sources_loop_spec {M : Type} (refM : core.convert.AsRef M (Slice M
 
 /-- `check_sources` leaves the queue holding the same entries but for their
 source checks. -/
-theorem check_sources_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (hM : Lawful refM mutM)
+theorem check_sources_view
+    (hM : Lawful refM mutM)
     {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
     (v : View refM refP q es met pay) (s4 : U32) (s6 : U128) (ad : memory.Addresses) :
     ∃ q' es' met', Queue.check_sources refM mutM refP mutP q s4 s6 ad = ok q' ∧
@@ -667,9 +659,8 @@ theorem check_sources_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta
 /-- `Socket::check_source` changes only the socket's checked flags and the
 source checks of its queued sends: its port, addresses, receive queue and
 the rest of its send queue stay. -/
-theorem check_source_view {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (hM : Lawful refM mutM) (s : Socket M P)
+theorem check_source_view
+    (hM : Lawful refM mutM) (s : Socket M P)
     {es : List Meta} {met : Slice Meta} {pay : Slice U8} (v : View refM refP s.tx es met pay)
     (s4 : U32) (s6 : U128) (ad : memory.Addresses) :
     ∃ s' es' met', Socket.check_source refM mutM refP mutP s s4 s6 ad = ok s' ∧

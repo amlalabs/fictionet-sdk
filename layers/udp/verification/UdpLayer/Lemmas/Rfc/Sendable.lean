@@ -12,6 +12,8 @@ set_option autoImplicit false
 
 namespace UdpLayerRfc
 
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+
 theorem resolved_spec (a : fictionet_core.addresses.Address) (s4 : U32) (s6 : U128) :
     ∃ x, resolved a s4 s6 = ok x := by
   unfold resolved fictionet_core.addresses.Address.v4 fictionet_core.addresses.Address.v6
@@ -42,24 +44,18 @@ def acquiringOf : Bootstrap → Bool
   | .Off => false
 
 /-- The captured mode respects the memory's bootstrap bound. -/
-theorem bootstrap_acquiring_spec {X M P R A : Type} (b : Bootstrap)
-    (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
-    (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
-    (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef A memory.Addresses)
+theorem bootstrap_acquiring_spec (b : Bootstrap)
     (mode : BootstrapMode X) (hmode : mode.mode = b) :
-    BootstrapMode.acquiring (⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R A) mode =
+    BootstrapMode.acquiring ({ mem with BOOTSTRAP := ok b } : memory.Memory X M P R AD) mode =
       ok (acquiringOf b) := by
   cases b <;> simp [BootstrapMode.acquiring, hmode, acquiringOf]
 
 /-- A queued source may be unspecified only while its memory supports acquisition. -/
-theorem unspecified_source_spec {X M P R A : Type} (b : Bootstrap)
-    (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
-    (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
-    (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef A memory.Addresses)
+theorem unspecified_source_spec (b : Bootstrap)
     (m : Meta) (mode : BootstrapMode X) (hmode : mode.mode = b) :
-    unspecified_source (⟨ok b, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R A) m mode =
+    unspecified_source ({ mem with BOOTSTRAP := ok b } : memory.Memory X M P R AD) m mode =
       ok (unspecOf m.entry && acquiringOf b) := by
-  have acquiring := bootstrap_acquiring_spec b refM mutM refP mutP rowsI refA mode hmode
+  have acquiring := bootstrap_acquiring_spec mem b mode hmode
   unfold unspecified_source
   rcases hm : m.entry with ⟨sp, sc, t, hl, df⟩ | ⟨a, d, k⟩
   · cases sc <;> simp [unspecOf, acquiring]

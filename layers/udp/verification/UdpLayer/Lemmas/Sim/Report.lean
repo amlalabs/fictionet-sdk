@@ -18,16 +18,16 @@ set_option linter.unusedSimpArgs false
 
 namespace UdpLayerSim
 
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+
 /-- An ICMP error IP hands up is `rfc/udp`'s `Step` on `.icmp` (with
 `sendTunnelPorts = Udp.noTunnelPorts`) and leaves the layer's state unchanged
 (`Sim` preserved). -/
-theorem report_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
-    (hRows : RowsOk rowsI) {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD} {q : Udp.Host.Run}
-    {ups : List Up'} {n : Usize} (hs : Sim refM refP rowsI refA BOOT c s q ups n)
+theorem report_sim
+    (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD} {q : Udp.Host.Run}
+    {ups : List Up'} {n : Usize} (hs : Sim mem c s q ups n)
     (e : fictionet_interface_datagrams.Errored (Slice U8)) :
-    ∃ a, Udp.report (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) s e = ok a ∧
+    ∃ a, Udp.report mem s e = ok a ∧
       ∃ r, Udp.Host.Step (Message := Msg) q.host
           (.icmp (hostAddressesOf c) Udp.noTunnelPorts (erroredOf e)) (.icmp r) q.host ∧
         match a with
@@ -104,7 +104,7 @@ theorem report_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta)
   have horig_e : (erroredOf e).original = some orig := by
     rw [Udp.Host.IcmpError.original, hisv4, horig_eq]; exact horig
   obtain ⟨destination, hqdst, hdstOct⟩ := quoted_destination_spec v4 original horig
-  obtain ⟨bown, hown, hownv⟩ := own_spec (X := X) refM mutM refP mutP rowsI refA BOOT hcfg
+  obtain ⟨bown, hown, hownv⟩ := own_spec (X := X) mem hcfg
     hs.config.1 hs.config.2.1 hs.config.2.2.2.2.1 source
   have hown_oct : bown = true ↔ orig.src ∈ (hostAddressesOf c).map Udp.Host.Address.octets := by
     rw [hownv, hsrcOct, ← toAddress_octets' source]
@@ -221,11 +221,11 @@ theorem report_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta)
       intro hv4_0 hzcT _
       have hv4F : v4 = false := by cases v4 <;> simp_all
       simp [hv4F, hzcT] at hblockF
-    have hR : ∀ i, ∃ o, rowsI.row s.rows i = ok o := fun i => by
+    have hR : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o := fun i => by
       obtain ⟨o, _, h, _⟩ := hRows.1.1 s.rows i; exact ⟨o, h⟩
-    obtain ⟨sr, hsr, hsrm⟩ := sender_loop_spec (X := X) refM mutM refP mutP rowsI refA BOOT s.rows src_port
+    obtain ⟨sr, hsr, hsrm⟩ := sender_loop_spec (X := X) mem s.rows src_port
       source destination dst_port n hR n.val 0#usize (by simp) (by simp)
-    have hsender : Udp.sender (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) s src_port
+    have hsender : Udp.sender mem s src_port
         source destination dst_port = ok sr := by
       unfold Udp.sender; simp [hs.count, hsr]
     rcases sr with _ | at'
@@ -286,7 +286,7 @@ theorem report_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta)
             rw [this, hsome]
         · rw [hdstOct]
           exact hb1v.1 rfl
-      have hrp : Socket.receive_port refM mutM refP mutP s' =
+      have hrp : Socket.receive_port mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s' =
           ok ⟨s'.address, s'.port, s'.remote⟩ := rfl
       obtain ⟨aSrc, haSrc, haSrcV6, haSrcOct⟩ := errored_source_total e
       obtain ⟨aDst, haDst, haDstOct⟩ := errored_destination_total e

@@ -16,26 +16,26 @@ set_option linter.unusedSimpArgs false
 
 namespace UdpLayerSim
 
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+
 /-- `Layer.unsent` drops the prepared datagram, records IP's SEND refusal for
 `pull`, logs `.send` (handing the SEND request down) followed by `.takeError`
 (taking IP's SEND error), and preserves `Sim`. -/
-theorem unsent_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
-    (hRows : RowsOk rowsI) {c : Cfg} {s1 : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
+theorem unsent_sim
+    (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s1 : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} {hd : fictionet_core.layer.Header Rd}
-    (hs : Sim refM refP rowsI refA BOOT c s1 q ups n) (hready : Ready refM refP rowsI refA BOOT s1 n hd)
+    (hs : Sim mem c s1 q ups n) (hready : Ready mem mem.coreconvertAsRefSelf_AddressesAddressesInst s1 n hd)
     (now : U64) (f : Nr)
     (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c) :
     ∃ s2 es q2,
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
-        ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ s1 now f = ok s2 ∧
+        mem s1 now f = ok s2 ∧
       RunSteps facts q es q2 ∧
       es.flatMap Udp.Host.Ev.below = [belowOf (.never f)] ∧
       es.flatMap Udp.Host.Ev.above = [] ∧
       es.flatMap Udp.Host.Ev.up = [] ∧
       List.Forall₂ downRel [.request hd.requested] (es.flatMap Udp.Host.Ev.down) ∧
-      Sim refM refP rowsI refA BOOT c s2 q2 ups n ∧
+      Sim mem c s2 q2 ups n ∧
       q2.sending.length < q.sending.length := by
   obtain ⟨hse, at', sock, met, pay, m, rest, addrR, initializing, hch, hatn, hsock, hv, hfam, hadd, hrq,
     -, hcase⟩ := hready
@@ -43,11 +43,11 @@ theorem unsent_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta)
   have herrs0 : q.errors = [] := by rw [hs.errs, hse]
   obtain ⟨o', back, hr', hrm⟩ := hRows.1.1 s1.rows at'
   rw [hsock, Result.ok.injEq] at hr'; subst hr'
-  obtain ⟨q', hpop, hv'⟩ := pop_view refM mutM refP mutP hv
+  obtain ⟨q', hpop, hv'⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
   obtain ⟨t1, ht1, -⟩ := ok_of_spec (Usize.add_spec (x := at') (y := 1#usize) (by
     have := n.hBounds; scalar_tac))
   obtain ⟨req, rep, pre, post, hsendOf, hsplit, hsim2⟩ :=
-    sim_tx_pop refM refP rowsI refA BOOT hRows hs hatn hsock hrm hv hv' t1 core.num.Usize.MAX
+    sim_tx_pop mem hRows hs hatn hsock hrm hv hv' t1 core.num.Usize.MAX
       (some f) at' (q.host.sent + 1) [ipSendRefusalOf f] rfl (by simp) (Or.inr (ne_unfit hatn))
   have hfit : m.offset.val + m.len.val ≤ pay.length :=
     UdpRing.layout_bounds hv.layout (UdpQueue.run m) (List.mem_map.2 ⟨m, List.mem_cons_self, rfl⟩)
@@ -67,10 +67,10 @@ theorem unsent_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta)
   set s2 : Udp X M P R AD :=
     { s1 with rows := back (some { sock with tx := q' }), turn := t1, chosen := core.num.Usize.MAX,
               send_error := some f, send_error_at := at' }
-  have href := refuse_spec refM mutM refP mutP rowsI refA BOOT
+  have href := refuse_spec mem
     ({ s1 with chosen := core.num.Usize.MAX } : Udp X M P R AD) at' sock back hrm q' hpop
   have hunsent : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
-      ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ s1 now f = ok s2 := by
+      mem s1 now f = ok s2 := by
     unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
     rw [hch]
     simp [s2, href, ht1]

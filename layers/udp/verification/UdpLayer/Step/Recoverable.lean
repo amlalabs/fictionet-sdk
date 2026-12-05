@@ -16,18 +16,20 @@ set_option linter.unusedSimpArgs false
 
 namespace UdpLayerSim
 
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+
+variable {mem} in
 /-- Every reachable `Sim` state in `Udp.Host.form Msg facts` is `Recoverable`
 from any time `t`: every queued send can be drained by `.send` (when it fits
 IP's `MMS_S`) or `.failSend .doesNotFit` (when it no longer fits), and every queued IP SEND error can then be drained by
 `.deliverError` (since `q.errors.length ≤ q.host.sent`). -/
-theorem recoverable_udp {X M P R AD : Type} {refM : core.convert.AsRef M (Slice Meta)}
-    {refP : core.convert.AsRef P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)} {refA : core.convert.AsRef AD memory.Addresses} {BOOT : Result Bootstrap}
-    (hRows : RowsOk rowsI) {c : Cfg} {s : Udp X M P R AD} {ups : List Up'} {n : Usize}
+theorem recoverable_udp
+    (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {ups : List Up'} {n : Usize}
     (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c)
     {l : List (Udp.Host.Ev Msg)} {q : Udp.Host.Run}
     (hrun : Rfc.Runs (fun q : Udp.Host.Run => facts.Coherent ∧ q = { host := { ports := [] } })
       (fun q e q' => e.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q e q') l q)
-    (hs : Sim refM refP rowsI refA BOOT c s q ups n)
+    (hs : Sim mem c s q ups n)
     (t : Nat) :
     (Udp.Host.form Msg facts).Recoverable l t := by
   have hallSend : ∀ p ∈ q.sending,

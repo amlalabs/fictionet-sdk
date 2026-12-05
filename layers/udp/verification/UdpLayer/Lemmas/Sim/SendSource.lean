@@ -1,5 +1,6 @@
 import UdpLayer.Lemmas.Sim.Bind
 import UdpLayer.Lemmas.Rfc.Copy
+import UdpLayer.Lemmas.Memory
 
 /-! # Send: the source and the queue
 
@@ -13,6 +14,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace UdpLayerSim
+
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
 theorem perm_flatMap_set {α : Type} (g : Nat → List α) (n k : Nat) (x : α) (hk : k < n) :
     ((List.range n).flatMap (fun i => if i = k then g i ++ [x] else g i)).Perm
@@ -45,30 +48,28 @@ theorem perm_flatMap_set {α : Type} (g : Nat → List α) (n k : Nat) (x : α) 
 /-- `queue_anywhere_loop` pushes the send onto the first row with room and returns `true`,
 or returns `false` leaving every row unchanged when every populated row's send
 queue either already holds an entry or has payload buffer shorter than `data`. -/
-theorem queue_anywhere_loop_spec {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
-    (hM : Lawful refM mutM) (hP : Lawful refP mutP) (hRows : RowsOk rowsI)
+theorem queue_anywhere_loop_spec
+    (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hP : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (dst loc : fictionet_core.addresses.Address) (dport : U16) (e : Entry)
     (data : Slice U8) (n : Usize) :
     ∀ (k : Nat) (at' : Usize) (t : R), n.val - at'.val = k → at'.val ≤ n.val →
-      rowsI.count t = ok n →
-      (∀ i s, at'.val ≤ i.val → i.val < n.val → rowsI.row t i = ok (some s) →
-        ∃ es met pay, View refM refP s.tx es met pay ∧ pay.length + data.length ≤ Usize.max) →
-      ∃ t' b, Udp.queue_anywhere_loop (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD)
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.count t = ok n →
+      (∀ i s, at'.val ≤ i.val → i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s) →
+        ∃ es met pay, View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst s.tx es met pay ∧ pay.length + data.length ≤ Usize.max) →
+      ∃ t' b, Udp.queue_anywhere_loop mem
           t loc dst dport e data n at' = ok (b, t') ∧
-        rowsI.count t' = ok n ∧
+        mem.fictionet_corelayerRowsSelf_RowsSocketInst.count t' = ok n ∧
         match b with
         | true =>
           ∃ j s0 q', at'.val ≤ j.val ∧ j.val < n.val ∧
-            rowsI.row t j = ok (some s0) ∧
-            Queue.push refM mutM refP mutP s0.tx loc dst dport e data =
+            mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s0) ∧
+            Queue.push mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0.tx loc dst dport e data =
               ok (true, q') ∧
-            (∀ i, rowsI.row t' i = if i = j then ok (some { s0 with tx := q' }) else rowsI.row t i)
+            (∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' i = if i = j then ok (some { s0 with tx := q' }) else mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i)
         | false =>
-          (∀ i, rowsI.row t' i = rowsI.row t i) ∧
-          (∀ i s, at'.val ≤ i.val → i.val < n.val → rowsI.row t i = ok (some s) →
-            ∃ es met pay, View refM refP s.tx es met pay ∧ (es ≠ [] ∨ pay.length < data.length)) := by
+          (∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' i = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i) ∧
+          (∀ i s, at'.val ≤ i.val → i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s) →
+            ∃ es met pay, View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst s.tx es met pay ∧ (es ≠ [] ∨ pay.length < data.length)) := by
   intro k
   induction k with
   | zero =>
@@ -101,11 +102,11 @@ theorem queue_anywhere_loop_spec {X M P R AD : Type} (refM : core.convert.AsRef 
           exact hfull' i s (by omega) hi2 hs
     · obtain ⟨es, met, pay, hv, hover⟩ := hviews at' s0 (le_refl _) hltv hro
       obtain ⟨b, q', hpush, hfalse, htrue⟩ :=
-        push_tx_view refM mutM refP mutP hM hP hv loc dst dport e data hover
+        push_tx_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP hv loc dst dport e data hover
       cases b
       · obtain ⟨rfl, hfull0⟩ := hfalse rfl
         obtain ⟨hcnt1, hrow1⟩ := hRows.1.2 t at' s0 back hrm s0
-        have hsame : ∀ i, rowsI.row (back (some s0)) i = rowsI.row t i := by
+        have hsame : ∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s0)) i = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i := by
           intro i; rw [hrow1]; by_cases e : i = at' <;> simp [e, hro]
         obtain ⟨t', b', hloop, hcnt', hbm⟩ :=
           ih at1 (back (some s0)) (by omega) (by omega) (by rw [hcnt1, hcnt])
@@ -173,17 +174,15 @@ private theorem v4_eq_bcast_iff (a : Std.Array U8 4#usize) :
       rw [h, u32_max_to_be_bytes]
     rw [ha, from_to_u32]
 
-theorem choose_source_spec {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
+theorem choose_source_spec
     {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD}
-    (hs4 : s.source4 = c.s4) (hs6 : s.source6 = c.s6) (hA : refA.as_ref s.addresses = ok c.addrs)
+    (hs4 : s.source4 = c.s4) (hs6 : s.source6 = c.s6) (hA : mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref s.addresses = ok c.addrs)
     (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice U8))
     (st : Udp.Host.State) (busy : Bool)
     (hnb : ∀ a, req.source = some a →
       Udp.Host.InitializationSend (sendFactsOf c st.ports st.bootstrap (sendOf req)) (toAddress a)
         (toAddress req.destination) = false) :
-    ∃ r, Udp.choose_source (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) s
+    ∃ r, Udp.choose_source mem s
         req.source req.destination = ok r ∧
       match r with
       | .Ok loc =>
@@ -230,7 +229,7 @@ theorem choose_source_spec {X M P R AD : Type} (refM : core.convert.AsRef M (Sli
         · unfold source_ok; simp [hg0, hc6, lift, from_to_u128]
         · unfold resolved; simp [hc6, lift, from_to_u128]
   | some a =>
-    obtain ⟨bown, hown, hownv⟩ := own_spec (X := X) refM mutM refP mutP rowsI refA BOOT hcfg hs4 hs6 hA a
+    obtain ⟨bown, hown, hownv⟩ := own_spec (X := X) mem hcfg hs4 hs6 hA a
     cases bown
     · refine ⟨.Err .SourceNotLocal, by unfold Udp.choose_source; simp [hown], ?_⟩
       refine ⟨toAddress a, by simp [sendOf, hsrc], ?_⟩
@@ -308,25 +307,23 @@ theorem src_facts {c : Cfg} (hcfg : CfgOk c)
     | V4 u => exact (mem_hostAddressesOf_v4 c u).2 (Or.inr hmem)
     | V6 u => exact (mem_hostAddressesOf_v6 c u).2 (Or.inr hmem)
 
+variable {mem} in
 /-- What `acquiring_of` answers: the socket that holds the bootstrap
 permission for a send from 0.0.0.0 to 255.255.255.255 from its port, or none
 when no port of the host holding the permission is the send's source port. -/
-theorem acquiring_of_spec {X M P R AD : Type} {refM : core.convert.AsRef M (Slice Meta)}
-    {mutM : core.convert.AsMut M (Slice Meta)} {refP : core.convert.AsRef P (Slice U8)}
-    {mutP : core.convert.AsMut P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)}
-    {refA : core.convert.AsRef AD memory.Addresses} {BOOT : Result Bootstrap}
-    (hRows : RowsOk rowsI) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
-    {n : Usize} (hs : Sim refM refP rowsI refA BOOT c s q ups n)
+theorem acquiring_of_spec
+    (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
+    {n : Usize} (hs : Sim mem c s q ups n)
     (src : Option fictionet_core.addresses.Address) (port : U16)
     (dst : fictionet_core.addresses.Address) :
-    ∃ r, Udp.acquiring_of (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD)
+    ∃ r, Udp.acquiring_of mem
         s src port dst = ok r ∧
       (r = none → ∀ a, src = some a → bootSendOf .Acquiring a dst = true →
         q.host.bootstrap.any (fun p => p.port == port.val) = false) ∧
       (∀ j, r = some j → ∃ a sj, src = some a ∧ bootSendOf .Acquiring a dst = true ∧
-        j.val < n.val ∧ rowsI.row s.rows j = ok (some sj) ∧ sj.port = port ∧ port ≠ 0#u16 ∧
+        j.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j = ok (some sj) ∧ sj.port = port ∧ port ≠ 0#u16 ∧
         sj.bootstrap = .Acquiring ∧ c.boot = .Acquiring) := by
-  have hrow : ∀ i, ∃ o, rowsI.row s.rows i = ok o := fun i => by
+  have hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o := fun i => by
     obtain ⟨o, _, h, _⟩ := hRows.1.1 s.rows i
     exact ⟨o, h⟩
   cases hsrc : src with
@@ -336,12 +333,12 @@ theorem acquiring_of_spec {X M P R AD : Type} {refM : core.convert.AsRef M (Slic
     · refine ⟨none, ?_, fun _ a' ha' hb => ?_, fun j h => by cases h⟩
       · unfold Udp.acquiring_of Udp.acquiring_sender; simp [bootstrap_send_eq, hbs]
       · simp only [Option.some.injEq] at ha'; subst ha'; rw [hbs] at hb; cases hb
-    · obtain ⟨r, hr, hiff, hsome⟩ := find_acquiring_spec refM mutM refP mutP rowsI refA c.boot s hs.bootstrapMode port n
+    · obtain ⟨r, hr, hiff, hsome⟩ := find_acquiring_spec mem c.boot s hs.bootstrapMode port n
         hs.count hrow
-      have hfa : Udp.acquiring_of (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD)
+      have hfa : Udp.acquiring_of mem
           s (some a) port dst = ok r := by
         unfold Udp.acquiring_of Udp.acquiring_sender
-        rw [hs.boot.1]
+        rw [← UdpLayerMemory.with_boot mem hs.boot.1]
         simp [bootstrap_send_eq, hbs, hr]
       refine ⟨r, hfa, fun hn a' ha' _ => ?_, fun j hj => ?_⟩
       · subst hn

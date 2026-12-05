@@ -21,6 +21,9 @@ set_option autoImplicit false
 
 namespace UdpLayerCalls
 
+variable {M P : Type}
+  (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
+
 set_option quotPrecheck false in
 /-- The spec's address for a translated one: the same octets. -/
 scoped notation:max "addr " a:max =>
@@ -66,9 +69,7 @@ scoped notation:max "outcomeOf " o:max =>
         | .NoEphemeralPort => .noEphemeralPort
         | .TableFull => .tableFull) : Udp.Host.BindOutcome)
 
-theorem bind_rfc {M P : Type}
-    (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
-    (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
+theorem bind_rfc
     (s : Socket M P) (req : fictionet_interface_datagrams_with_ports.BindRequest)
     (hosts : List Udp.Host.Address) (ports : List Udp.Host.ReceivePort)
     (f : Udp.Ephemeral.Facts) (d : Udp.Ephemeral.Draw)

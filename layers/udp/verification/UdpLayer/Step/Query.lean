@@ -14,20 +14,20 @@ set_option linter.unusedSimpArgs false
 
 namespace UdpLayerSim
 
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+
 /-- Any IP/transport query (`GET_SRCADDR`, `GET_MAXSIZES`, `ADVISE_DELIVPROB`)
 is `rfc/udp`'s query rule and keeps `Sim`. -/
-theorem query_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
+theorem query_sim
     {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
-    {n : Usize} (hs : Sim refM refP rowsI refA BOOT c s q ups n) (now : U64)
+    {n : Usize} (hs : Sim mem c s q ups n) (now : U64)
     (qy : fictionet_interface_datagrams.Query fictionet_core.addresses.Address) (out : Slice U8) :
-    ∃ x s', Udp.call (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) s now
+    ∃ x s', Udp.call mem s now
         (.Query qy) out = ok (x, s', out) ∧
       ∃ r, Udp.Host.Step (Message := Msg) q.host (.query (hostViewOf c) (queryOf qy))
           (.reply r) q.host ∧
         answerUp (x, out) (.result (.reply r)) ∧
-        Sim refM refP rowsI refA BOOT c s' q (ups ++ [.answer (x, out)]) n := by
+        Sim mem c s' q (ups ++ [.answer (x, out)]) n := by
   obtain ⟨hs4, hs6, hz4, hz6, hsA, hsU⟩ := hs.config
   cases qy with
   | Advise p l r t =>

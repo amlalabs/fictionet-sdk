@@ -17,24 +17,23 @@ set_option linter.unusedSimpArgs false
 
 namespace UdpLayerSim
 
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+
 /-- Any layer constructed by `Udp.new mem config host arenas = ok (some s₀)`
 over lawful storage satisfies `CfgOk` and the initial simulation invariant `Sim`
 for `c` determined purely from `(config, host, arenas)` (never naming `s₀`). -/
-theorem new_sim {X M P R AD : Type}
-    (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
-    (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
-    (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
-    (hRows : RowsOk rowsI)
+theorem new_sim
+    (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD)
-    (s₀ : Udp X M P R AD) {b : Bootstrap} (hBOOT : BOOT = ok b)
-    (hnew : Udp.new (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) config host arenas =
+    (s₀ : Udp X M P R AD) {b : Bootstrap} (hBOOT : mem.BOOTSTRAP = ok b)
+    (hnew : Udp.new mem config host arenas =
       ok (some s₀)) :
-    let ad := Udp.Host.readOr (refA.as_ref arenas.addresses) memory.Addresses.NONE
+    let ad := Udp.Host.readOr (mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref arenas.addresses) memory.Addresses.NONE
     let c : Cfg :=
       ⟨Udp.Host.readOr (source4_of host.source4 ad) host.source4, host.source6, host.size4_max, host.size6_max,
-        config.payload_bytes.val, host.ephemeral_seed, Udp.Host.udpSlotCount rowsI arenas.rows, ad, b⟩
+        config.payload_bytes.val, host.ephemeral_seed, Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows, ad, b⟩
     ∃ n, CfgOk c ∧
-      Sim refM refP rowsI refA BOOT c s₀ { host := { ports := [] }, sending := [], errors := [] } [] n := by
+      Sim mem c s₀ { host := { ports := [] }, sending := [], errors := [] } [] n := by
   dsimp only
   unfold Udp.new at hnew
   split at hnew; · simp at hnew
@@ -74,7 +73,7 @@ theorem new_sim {X M P R AD : Type}
       exfalso; apply hg6_ok
       simp [hne]
   obtain ⟨ad, had, hnew⟩ := bind_eq_ok hnew
-  have hadOf : Udp.Host.readOr (refA.as_ref arenas.addresses) memory.Addresses.NONE = ad :=
+  have hadOf : Udp.Host.readOr (mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref arenas.addresses) memory.Addresses.NONE = ad :=
     Udp.Host.readOr_ok _ had
   obtain ⟨i4, hi4, hi4a, hi4b⟩ := source4_of_spec host.source4 ad
   have hs4Of : Udp.Host.readOr (source4_of host.source4 ad) host.source4 = i4 :=
@@ -82,7 +81,7 @@ theorem new_sim {X M P R AD : Type}
   rw [hadOf, hs4Of]
   set c : Cfg :=
     ⟨i4, host.source6, host.size4_max, host.size6_max,
-      config.payload_bytes.val, host.ephemeral_seed, Udp.Host.udpSlotCount rowsI arenas.rows, ad, b⟩
+      config.payload_bytes.val, host.ephemeral_seed, Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows, ad, b⟩
     with hcdef
   obtain ⟨bg, hbg, hbgv⟩ := any_group_spec ad
   rw [hbg, bind_ok] at hnew
@@ -130,17 +129,17 @@ theorem new_sim {X M P R AD : Type}
       rw [hhalfv, h2, hm]; omega
     unfold memory.queues_fit at hqf
     rw [hhalf, bind_ok, hcnt, bind_ok] at hqf
-    have hfit := queues_fit_loop_spec refM refP rowsI arenas.rows need half n n.val 0#usize
+    have hfit := queues_fit_loop_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows need half n n.val 0#usize
       (by simp) (by simp) hqf
     obtain ⟨rows', hloop, hcnt', hslots', -, hpost⟩ :=
-      new_loop_spec (X := X) refM mutM refP mutP rowsI refA BOOT hRows n n.val 0#usize arenas.rows
+      new_loop_spec (X := X) mem hRows n n.val 0#usize arenas.rows
         (by simp) (by simp) hcnt
     rw [hloop, bind_ok, had, bind_ok, hi4, bind_ok] at hnew
     have mode : BootstrapMode.configured
-        (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) =
+        mem =
         ok { mode := b, memory := () } := by
       unfold BootstrapMode.configured
-      change (BOOT >>= _) = _
+      change (mem.BOOTSTRAP >>= _) = _
       rw [hBOOT]
       simp only [Bind.bind, bind_ok]
     rw [mode, bind_ok, Result.ok.injEq, Option.some.injEq] at hnew

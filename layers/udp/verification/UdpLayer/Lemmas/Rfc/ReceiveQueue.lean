@@ -12,6 +12,9 @@ set_option autoImplicit false
 
 namespace UdpLayerRfc
 
+variable {M P : Type}
+  (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
+
 /-- `as_ref` and `as_mut` give the same slice, and what is written back
 through `as_mut` with that length is what `as_ref` then gives. -/
 def Lawful {X T : Type} (r : core.convert.AsRef X (Slice T)) (m : core.convert.AsMut X (Slice T)) :
@@ -22,9 +25,8 @@ def Lawful {X T : Type} (r : core.convert.AsRef X (Slice T)) (m : core.convert.A
 theorem slice_len_val {T : Type} (s : Slice T) : (Slice.len s).val = s.length := by
   simp [Slice.len, Slice.length]
 
-theorem place_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (q : Queue M P) (len : Usize)
+theorem place_spec
+    (q : Queue M P) (len : Usize)
     (met : Slice Meta) (pay : Slice U8)
     (hm : refM.as_ref q.meta = ok met) (hp : refP.as_ref q.payload = ok pay)
     (hl : q.len.val ≤ met.length)
@@ -148,9 +150,8 @@ theorem setSlice_append {α : Type} (s a b : List α) (i : Nat)
   rw [hd2]
   simp only [List.append_assoc, List.length_append, Nat.add_assoc]
 
-theorem put_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (hP : Lawful refP mutP)
+theorem put_spec
+    (hP : Lawful refP mutP)
     (q : Queue M P) (at' : Usize) (part : Slice U8) (pay : Slice U8)
     (hp : refP.as_ref q.payload = ok pay) (hfit : at'.val + part.length ≤ pay.length) :
     ∃ next q', Queue.put refM mutM refP mutP q at' part = ok (next, q') ∧
@@ -203,9 +204,8 @@ theorem wrap_slot_spec (at' entries : Usize) (hne : 0 < entries.val) :
 
 /-- `push_parts` appends the entry `m` whose run is `first` then `second`
 where `place` finds room for both, or changes nothing. -/
-theorem push_parts_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (hM : Lawful refM mutM) (hP : Lawful refP mutP)
+theorem push_parts_spec
+    (hM : Lawful refM mutM) (hP : Lawful refP mutP)
     (q : Queue M P) (m : Meta) (first second : Slice U8) (met : Slice Meta) (pay : Slice U8)
     (hm : refM.as_ref q.meta = ok met) (hp : refP.as_ref q.payload = ok pay)
     (hl : q.len.val ≤ met.length)

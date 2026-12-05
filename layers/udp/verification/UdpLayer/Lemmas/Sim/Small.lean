@@ -17,26 +17,30 @@ set_option linter.unusedSimpArgs false
 
 namespace UdpLayerSim
 
-theorem row_congr {M P : Type} {refM : core.convert.AsRef M (Slice Meta)}
-    {refP : core.convert.AsRef P (Slice U8)} {c : Cfg} {q q' : Udp.Host.Run} {ups ups' : List Up'}
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+  (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
+
+variable {refM} {refP} in
+theorem row_congr
+    {c : Cfg} {q q' : Udp.Host.Run} {ups ups' : List Up'}
     {i : Usize} {s : Socket M P} {g : List (Udp.Host.SendRequest × Option Udp.Host.Address)}
     (h : Row refM refP c q ups i s g) (hh : q'.host.held = q.host.held)
     (hu : handlePort ups' i = handlePort ups i) : Row refM refP c q' ups' i s g :=
   ⟨by rw [hu]; exact h.handle, by rw [hh]; exact h.rx, h.tx⟩
 
+variable {mem} in
 /-- An answer that names no handle leaves what every handle names. -/
-theorem sim_ups {X M P R AD : Type} {refM : core.convert.AsRef M (Slice Meta)}
-    {refP : core.convert.AsRef P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)} {refA : core.convert.AsRef AD memory.Addresses} {BOOT : Result Bootstrap}
+theorem sim_ups
     {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups ups' : List Up'} {n : Usize}
-    (h : Sim refM refP rowsI refA BOOT c s q ups n) (hu : ∀ hd, handlePort ups' hd = handlePort ups hd) :
-    Sim refM refP rowsI refA BOOT c s q ups' n := by
+    (h : Sim mem c s q ups n) (hu : ∀ hd, handlePort ups' hd = handlePort ups hd) :
+    Sim mem c s q ups' n := by
   obtain ⟨g, hg, hn, hp⟩ := h.rows
   exact ⟨h.config, h.ephemeral, h.count, h.slots, h.ports, h.nodup, h.apart, h.heldPorts, h.errs,
     h.sentBound, ⟨g, fun i s' hi hs => row_congr (hg i s' hi hs) rfl (hu i),
       fun i hi hs => by rw [hu]; exact hn i hi hs, hp⟩, fun i hi => by rw [hu]; exact h.far i hi,
     h.boot, h.bootstrapMode⟩
 
-theorem first_free {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P)) (t : R)
+theorem first_free (t : R)
     (n : Usize) (h : ∃ i : Usize, i.val < n.val ∧ Free rowsI t i) :
     ∃ F : Usize, F.val < n.val ∧ Free rowsI t F ∧ ∀ j : Usize, j.val < F.val → ¬ Free rowsI t j := by
   classical
@@ -48,9 +52,8 @@ theorem first_free {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M
   have := Nat.find_min hP (m := j.val) (by omega)
   exact this ⟨j, rfl, by omega, hjf⟩
 
-theorem socket_bind_bound {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (s : Socket M P)
+theorem socket_bind_bound
+    (s : Socket M P)
     (req : fictionet_interface_datagrams_with_ports.BindRequest) (h0 : req.port ≠ 0#u16) :
     Socket.bind refM mutM refP mutP s req =
       ok (.Bound { address := req.address, port := req.port, remote := req.remote },
@@ -142,9 +145,8 @@ theorem forall₂_sendOf_sameBut {c : Cfg} {pay : List U8} :
 /-- `Socket::check_source` on a socket whose send queue stands for the sends
 `g` leaves one whose send queue stands for them too, its port, addresses
 and receive queue unchanged. -/
-theorem check_source_row {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (hM : Lawful refM mutM) {c : Cfg} (s : Socket M P)
+theorem check_source_row
+    (hM : Lawful refM mutM) {c : Cfg} (s : Socket M P)
     {g : List (Udp.Host.SendRequest × Option Udp.Host.Address)}
     (htx : ∃ es met pay, View refM refP s.tx es met pay ∧ c.cap ≤ pay.length ∧
       List.Forall₂ (SendOf c pay.val) es g)
@@ -161,8 +163,8 @@ theorem check_source_row {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
   exact ⟨s', hck, hp, ha, hr, hrx, hd, hb, es', met', pay, v', hcap, forall₂_sendOf_sameBut hsb hf⟩
 
 
-theorem udp_bind_some_ne_zero {X M P R AD : Type}
-    (mem : memory.Memory X M P R AD) (s : Udp X M P R AD)
+theorem udp_bind_some_ne_zero
+    (s : Udp X M P R AD)
     (addr : Option fictionet_core.addresses.Address) (port : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16)
     (hrp0 : rp ≠ 0#u16) :

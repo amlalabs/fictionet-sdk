@@ -17,16 +17,16 @@ set_option linter.unusedSimpArgs false
 
 namespace UdpLayerSim
 
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+
 /-- A send under the bootstrap permission (`acquiring_of` names the socket of
 its source port holding it): queued from 0.0.0.0 on that socket, marked
 (`SourceCheck::Unspecified`), as `rfc/udp`'s `take` with the reported source
 0.0.0.0; or refused `BufferFull` when that socket's send queue has no room. -/
-theorem send_boot_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
-    (hM : Lawful refM mutM) (hP : Lawful refP mutP) (hRows : RowsOk rowsI)
+theorem send_boot_sim
+    (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hP : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
-    {n : Usize} (hs : Sim refM refP rowsI refA BOOT c s q ups n) (now : U64)
+    {n : Usize} (hs : Sim mem c s q ups n) (now : U64)
     (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice U8)) (out : Slice U8)
     (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c)
     (hoptT : core.slice.Slice.is_empty req.options = ok true)
@@ -36,17 +36,17 @@ theorem send_boot_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Me
     (hbfitv : true = true ↔ Udp.Host.SendFits (sendFactsOf c q.host.ports q.host.bootstrap (sendOf req))
       (sendOf req))
     {j : Usize}
-    (hracq : Udp.acquiring_of (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD)
+    (hracq : Udp.acquiring_of mem
       s req.source req.src_port req.destination = ok (some j))
     (hj : ∃ a sj, req.source = some a ∧ bootSendOf .Acquiring a req.destination = true ∧
-      j.val < n.val ∧ rowsI.row s.rows j = ok (some sj) ∧ sj.port = req.src_port ∧
+      j.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j = ok (some sj) ∧ sj.port = req.src_port ∧
       req.src_port ≠ 0#u16 ∧ sj.bootstrap = .Acquiring ∧ c.boot = .Acquiring) :
-    ∃ x s' ev q', Udp.call (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) s now
+    ∃ x s' ev q', Udp.call mem s now
         (.Send req) out = ok (x, s', out) ∧
       ev.Factual facts q ∧ Udp.Host.RunStep (Message := Msg) q ev q' ∧
       ev.below = [] ∧ ev.above = [.send (sendOf req)] ∧
       List.Forall₂ answerUp [(x, out)] ev.up ∧ ev.down = [] ∧
-      Sim refM refP rowsI refA BOOT c s' q' (ups ++ [.answer (x, out)]) n := by
+      Sim mem c s' q' (ups ++ [.answer (x, out)]) n := by
   obtain ⟨a, s0, hsrc, hbs, hjn, hjs0, hjp, hp0, hjb, hcb⟩ := hj
   obtain ⟨-, hv4a, hza, hbca, ⟨A, hA⟩⟩ := bootSendOf_true hbs
   obtain ⟨hs4, hs6, hz4, hz6, hsA, hsU⟩ := hs.config
@@ -88,15 +88,15 @@ theorem send_boot_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Me
     omega
   set e : Entry := .Outbound req.src_port SourceCheck.Unspecified tos req.ttl req.dont_fragment with hedef
   obtain ⟨b, q1, hpush, hfalse, htrue⟩ :=
-    push_tx_view refM mutM refP mutP hM hP hv0 loc req.destination req.dst_port e req.data hover0
-  have hpush' : Queue.push refM mutM refP mutP s0.tx loc req.destination req.dst_port
+    push_tx_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP hv0 loc req.destination req.dst_port e req.data hover0
+  have hpush' : Queue.push mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0.tx loc req.destination req.dst_port
       (Entry.Outbound req.src_port SourceCheck.Unspecified tos req.ttl req.dont_fragment) req.data =
       ok (b, q1) := by rw [← hedef]; exact hpush
   obtain ⟨hcnt1, hrow1⟩ := hRows.1.2 s.rows j s0 back hrm { s0 with tx := q1 }
   cases b
   · -- No room on the permitted socket's send queue: `BufferFull`.
     obtain ⟨rfl, hfull⟩ := hfalse rfl
-    have hsend : Udp.send (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) s req =
+    have hsend : Udp.send mem s req =
         ok (.Sent (.Refused .BufferFull), { s with rows := back (some { s0 with tx := s0.tx }) }) := by
       unfold Udp.send; dsimp only; rw [hoptT, bind_ok, hbfit]
       simp only [↓reduceIte]
@@ -129,7 +129,7 @@ theorem send_boot_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Me
       · right
         refine ⟨c.cap, by rw [hstepFdef, heffF]; rfl, ?_⟩
         rw [hdatalen, slice_len_val]; omega
-    have hsame : ∀ i, rowsI.row (back (some { s0 with tx := s0.tx })) i = rowsI.row s.rows i := by
+    have hsame : ∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some { s0 with tx := s0.tx })) i = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i := by
       intro i; rw [hrow1]; by_cases e' : i = j <;> simp [e', hjs0]
     have hupBF : ∀ i, handlePort (ups ++ [.answer (some (.Sent (.Refused .BufferFull)), out)]) i =
         handlePort ups i := fun i => by rw [handlePort_append]
@@ -140,7 +140,7 @@ theorem send_boot_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Me
       rfl, rfl, .cons rfl .nil, rfl, ?_⟩
     refine ⟨⟨hs4, hs6, hz4, hz6, hsA, hsU⟩, hs.ephemeral, by rw [show ({ s with rows := back (some { s0 with tx := s0.tx }) } : Udp X M P R AD).rows = back (some { s0 with tx := s0.tx }) from rfl, hcnt1, hs.count],
       by rw [show ({ s with rows := back (some { s0 with tx := s0.tx }) } : Udp X M P R AD).rows = back (some { s0 with tx := s0.tx }) from rfl,
-        udpSlotCount_row_mut rowsI hRows hs.count hjs0 hrm, hs.slots],
+        udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hjs0 hrm, hs.slots],
       fun p => by rw [hs.ports p]; simp [hsame], hs.nodup,
       fun i1 i2 s1 s2 hi1 hi2 hs1 hs2 => by rw [hsame] at hs1 hs2; exact hs.apart i1 i2 s1 s2 hi1 hi2 hs1 hs2,
       hs.heldPorts, hs.errs, hs.sentBound,
@@ -153,7 +153,7 @@ theorem send_boot_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Me
       { source := loc, destination := req.destination, protocol := PROTOCOL, tos := tos,
         hop_limit := req.ttl, dont_fragment := req.dont_fragment, options := (), payload := (),
         receiver_limit := none, initializing := true } with hodef
-    have hsend : Udp.send (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) s req =
+    have hsend : Udp.send mem s req =
         ok (.Sent (.Sent o (some loc)), { s with rows := back (some { s0 with tx := q1 }) }) := by
       unfold Udp.send; dsimp only; rw [hoptT, bind_ok, hbfit]
       simp only [↓reduceIte]
@@ -221,8 +221,8 @@ theorem send_boot_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Me
         Or.inr hinitT, (by rw [heffF]; rfl), hsfits, A, hipA,
         hsfits.1.1, hsfits.1.2.1, hsfits.1.2.2, _, rfl,
         Or.inl (by rw [hchkAddrs])⟩
-    have hslots' : Udp.Host.udpSlotCount rowsI (back (some { s0 with tx := q1 })) = c.slotCount := by
-      rw [udpSlotCount_row_mut rowsI hRows hs.count hjs0 hrm, hs.slots]
+    have hslots' : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst (back (some { s0 with tx := q1 })) = c.slotCount := by
+      rw [udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hjs0 hrm, hs.slots]
     refine ⟨some (.Sent (.Sent o (some loc))), { s with rows := back (some { s0 with tx := q1 }) },
       .take effF (sendOf req) (some (toAddress loc)),
       { q with sending := q.sending ++ [(sendOf req, some (toAddress loc))] },

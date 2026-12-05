@@ -35,6 +35,9 @@ set_option linter.unusedSimpArgs false
 
 namespace UdpLayerSim
 
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+  (refM : core.convert.AsRef M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
+
 /-- The ICMP message type of the errors IP hands up. -/
 abbrev Msg := fictionet_interface_datagrams.IcmpMessage
 /-- What IP hands UDP. -/
@@ -336,8 +339,8 @@ its receive port (none when unbound); its receive queue holds, oldest first,
 the datagrams `rfc/udp` holds for that port (none when unbound), in at least
 `c.cap` octets; its send queue holds the sends `g`, one entry each, in at
 least `c.cap` octets. -/
-structure Row {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (refP : core.convert.AsRef P (Slice U8)) (c : Cfg) (q : Udp.Host.Run) (ups : List Up')
+structure Row
+    (c : Cfg) (q : Udp.Host.Run) (ups : List Up')
     (i : Usize) (s : Socket M P) (g : List (Udp.Host.SendRequest × Option Udp.Host.Address)) :
     Prop where
   handle : handlePort ups i = if s.port = 0#u16 then nullPort else portOfSock s
@@ -350,23 +353,24 @@ structure Row {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
     List.Forall₂ (SendOf c pay.val) es g
 
 /-- What `Sim.boot` says of rows `t` and the bootstrap ports `B`. -/
-abbrev BootOk {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P)) (BOOT : Result Bootstrap)
+abbrev BootOk
     (c : Cfg) (t : R) (B : List Udp.Host.ReceivePort) (n : Usize) : Prop :=
-  BOOT = ok c.boot ∧
-    (∀ p, p ∈ B ↔ ∃ i s', i.val < n.val ∧ rowsI.row t i = ok (some s') ∧
+  mem.BOOTSTRAP = ok c.boot ∧
+    (∀ p, p ∈ B ↔ ∃ i s', i.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s') ∧
       s'.port ≠ 0#u16 ∧ s'.bootstrap = .Acquiring ∧ c.boot = .Acquiring ∧ p = portOfSock s') ∧
-    (∀ i s', i.val < n.val → rowsI.row t i = ok (some s') → s'.bootstrap = .Acquiring →
+    (∀ i s', i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s') → s'.bootstrap = .Acquiring →
       s'.port ≠ 0#u16 ∧ s'.address = none ∧ s'.remote = none)
 
+variable {mem} in
 /-- `Sim.boot` holds of rows whose sockets, one place replaced, keep their
 port, permission, address and remote. -/
-theorem boot_replace {M P R : Type} {rowsI : fictionet_core.layer.Rows R (Socket M P)}
-    {BOOT : Result Bootstrap} {c : Cfg} {t t' : R} {B B' : List Udp.Host.ReceivePort} {n : Usize}
-    (h : BootOk rowsI BOOT c t B n) (hB : B' = B) (i : Usize) (s0 s1 : Socket M P)
-    (hi : rowsI.row t i = ok (some s0))
-    (hrow' : ∀ j, rowsI.row t' j = if j = i then ok (some s1) else rowsI.row t j)
+theorem boot_replace
+    {c : Cfg} {t t' : R} {B B' : List Udp.Host.ReceivePort} {n : Usize}
+    (h : BootOk mem c t B n) (hB : B' = B) (i : Usize) (s0 s1 : Socket M P)
+    (hi : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s0))
+    (hrow' : ∀ j, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' j = if j = i then ok (some s1) else mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j)
     (hp : s1.port = s0.port) (hb : s1.bootstrap = s0.bootstrap) (ha : s1.address = s0.address)
-    (hr : s1.remote = s0.remote) : BootOk rowsI BOOT c t' B' n := by
+    (hr : s1.remote = s0.remote) : BootOk mem c t' B' n := by
   have hps : portOfSock s1 = portOfSock s0 := by simp [portOfSock, hp, ha, hr]
   refine ⟨h.1, fun p => ?_, fun j sj hj hsj hbj => ?_⟩
   · rw [hB, h.2.1 p]
@@ -395,17 +399,18 @@ theorem boot_replace {M P R : Type} {rowsI : fictionet_core.layer.Rows R (Socket
     · rw [ite_eq_right e] at hsj
       exact h.2.2 j sj hj hsj hbj
 
+variable {mem} in
 /-- `Sim.boot` after the socket at `i` is closed: its permission goes, and
 the ports holding the permission lose its port. -/
-theorem boot_close {M P R : Type} {rowsI : fictionet_core.layer.Rows R (Socket M P)}
-    {BOOT : Result Bootstrap} {c : Cfg} {t t' : R} {B B' : List Udp.Host.ReceivePort} {n : Usize}
-    (h : BootOk rowsI BOOT c t B n) (i : Usize) (s0 s1 : Socket M P)
-    (hi : rowsI.row t i = ok (some s0))
-    (hrow' : ∀ j, rowsI.row t' j = if j = i then ok (some s1) else rowsI.row t j)
+theorem boot_close
+    {c : Cfg} {t t' : R} {B B' : List Udp.Host.ReceivePort} {n : Usize}
+    (h : BootOk mem c t B n) (i : Usize) (s0 s1 : Socket M P)
+    (hi : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s0))
+    (hrow' : ∀ j, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' j = if j = i then ok (some s1) else mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j)
     (h1b : s1.bootstrap = .Off)
-    (hother : ∀ j sj, j.val < n.val → rowsI.row t j = ok (some sj) → sj.port ≠ 0#u16 → j ≠ i →
+    (hother : ∀ j sj, j.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some sj) → sj.port ≠ 0#u16 → j ≠ i →
       portOfSock sj ≠ portOfSock s0)
-    (hB : ∀ p, p ∈ B' ↔ p ∈ B ∧ p ≠ portOfSock s0) : BootOk rowsI BOOT c t' B' n := by
+    (hB : ∀ p, p ∈ B' ↔ p ∈ B ∧ p ≠ portOfSock s0) : BootOk mem c t' B' n := by
   refine ⟨h.1, fun p => ?_, fun j sj hj hsj hbj => ?_⟩
   · rw [hB, h.2.1 p]
     constructor
@@ -429,26 +434,28 @@ theorem boot_close {M P R : Type} {rowsI : fictionet_core.layer.Rows R (Socket M
     · rw [ite_eq_right e] at hsj
       exact h.2.2 j sj hj hsj hbj
 
+variable {mem} in
 /-- `Sim.boot` holds of rows that read the same at every place. -/
-theorem boot_same {M P R : Type} {rowsI : fictionet_core.layer.Rows R (Socket M P)}
-    {BOOT : Result Bootstrap} {c : Cfg} {t t' : R} {B B' : List Udp.Host.ReceivePort} {n : Usize}
-    (h : BootOk rowsI BOOT c t B n) (hB : B' = B) (hsame : ∀ j, rowsI.row t' j = rowsI.row t j) :
-    BootOk rowsI BOOT c t' B' n := by
+theorem boot_same
+    {c : Cfg} {t t' : R} {B B' : List Udp.Host.ReceivePort} {n : Usize}
+    (h : BootOk mem c t B n) (hB : B' = B) (hsame : ∀ j, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' j = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j) :
+    BootOk mem c t' B' n := by
   subst hB
   refine ⟨h.1, fun p => by rw [h.2.1 p]; simp [hsame], fun j sj hj hsj hbj => ?_⟩
   rw [hsame] at hsj
   exact h.2.2 j sj hj hsj hbj
 
+variable {mem} in
 /-- `Sim.boot` holds of rows whose sockets correspond one for one, each
 keeping its port, permission, address and remote. -/
-theorem boot_congr {M P R : Type} {rowsI : fictionet_core.layer.Rows R (Socket M P)}
-    {BOOT : Result Bootstrap} {c : Cfg} {t t' : R} {B B' : List Udp.Host.ReceivePort} {n : Usize}
-    (h : BootOk rowsI BOOT c t B n) (hB : B' = B)
-    (hfw : ∀ i s0, i.val < n.val → rowsI.row t i = ok (some s0) → ∃ s1, rowsI.row t' i = ok (some s1) ∧
+theorem boot_congr
+    {c : Cfg} {t t' : R} {B B' : List Udp.Host.ReceivePort} {n : Usize}
+    (h : BootOk mem c t B n) (hB : B' = B)
+    (hfw : ∀ i s0, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s0) → ∃ s1, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' i = ok (some s1) ∧
       s1.port = s0.port ∧ s1.bootstrap = s0.bootstrap ∧ s1.address = s0.address ∧ s1.remote = s0.remote)
-    (hbw : ∀ i s1, i.val < n.val → rowsI.row t' i = ok (some s1) → ∃ s0, rowsI.row t i = ok (some s0) ∧
+    (hbw : ∀ i s1, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' i = ok (some s1) → ∃ s0, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s0) ∧
       s1.port = s0.port ∧ s1.bootstrap = s0.bootstrap ∧ s1.address = s0.address ∧ s1.remote = s0.remote) :
-    BootOk rowsI BOOT c t' B' n := by
+    BootOk mem c t' B' n := by
   subst hB
   refine ⟨h.1, fun p => ?_, fun i s1 hi hs1 hb1 => ?_⟩
   · rw [h.2.1 p]
@@ -477,38 +484,37 @@ handle past the rows, or of a place with no row, names none; the memory's
 bound is the configuration's, and the receive ports that hold the bootstrap
 permission are the bound sockets that hold it, each bound to no address and
 no remote. -/
-structure Sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (refP : core.convert.AsRef P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
+structure Sim
     (c : Cfg) (s : Udp X M P R AD) (q : Udp.Host.Run) (ups : List Up') (n : Usize) : Prop where
   config : s.source4 = c.s4 ∧ s.source6 = c.s6 ∧
     s.size4_max = c.z4 ∧ s.size6_max = c.z6 ∧
-    refA.as_ref s.addresses = ok c.addrs ∧ (s.send_error = none ∨ s.send_error_at ≠ UNFIT) ∧
+    mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref s.addresses = ok c.addrs ∧ (s.send_error = none ∨ s.send_error_at ≠ UNFIT) ∧
     CfgOk c
   ephemeral : s.ephemeral_seed = c.ephemeralSeed ∧ s.ephemeral_binds.val = q.ephemeralBinds % 2 ^ 32
-  count : rowsI.count s.rows = ok n
-  slots : Udp.Host.udpSlotCount rowsI s.rows = c.slotCount
-  ports : ∀ p, p ∈ q.host.ports ↔ ∃ i s', i.val < n.val ∧ rowsI.row s.rows i = ok (some s') ∧
+  count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n
+  slots : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows = c.slotCount
+  ports : ∀ p, p ∈ q.host.ports ↔ ∃ i s', i.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some s') ∧
     s'.port ≠ 0#u16 ∧ p = portOfSock s'
   nodup : q.host.ports.Nodup
-  apart : ∀ i j si sj, i.val < n.val → j.val < n.val → rowsI.row s.rows i = ok (some si) →
-    rowsI.row s.rows j = ok (some sj) → si.port ≠ 0#u16 → sj.port ≠ 0#u16 → i ≠ j →
+  apart : ∀ i j si sj, i.val < n.val → j.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some si) →
+    mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j = ok (some sj) → si.port ≠ 0#u16 → sj.port ≠ 0#u16 → i ≠ j →
     ¬ (portOfSock si).Overlaps (portOfSock sj)
   heldPorts : ∀ h ∈ q.host.held, h.port ∈ q.host.ports
   errs : q.errors = match s.send_error with | none => [] | some f => [ipSendRefusalOf f]
   sentBound : q.errors.length ≤ q.host.sent
   rows : ∃ g : Nat → List (Udp.Host.SendRequest × Option Udp.Host.Address),
-    (∀ i s', i.val < n.val → rowsI.row s.rows i = ok (some s') → Row refM refP c q ups i s' (g i.val)) ∧
-    (∀ i, i.val < n.val → rowsI.row s.rows i = ok none → g i.val = [] ∧ handlePort ups i = nullPort) ∧
+    (∀ i s', i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some s') → Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst c q ups i s' (g i.val)) ∧
+    (∀ i, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok none → g i.val = [] ∧ handlePort ups i = nullPort) ∧
     ((List.range n.val).flatMap g).Perm q.sending
   far : ∀ i : Usize, n.val ≤ i.val → handlePort ups i = nullPort
-  boot : BootOk rowsI BOOT c s.rows q.host.bootstrap n
+  boot : BootOk mem c s.rows q.host.bootstrap n
   bootstrapMode : s.bootstrap.mode = c.boot
 
 /-- The rows read back what is written back (`RowsLaw`); a place past the
 count holds no row (core's `Rows`: "a place that holds no row of this kind
 answers `None`"); and writing back no row where there was none changes
 nothing. -/
-def RowsOk {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P)) : Prop :=
+def RowsOk : Prop :=
   RowsLaw rowsI ∧ (∀ t n i, rowsI.count t = ok n → n.val ≤ i.val → rowsI.row t i = ok none) ∧
     ∀ t i back, rowsI.row_mut t i = ok (none, back) → back none = t
 

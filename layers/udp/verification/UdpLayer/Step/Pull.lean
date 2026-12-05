@@ -1,6 +1,7 @@
 import UdpLayer.Lemmas.Sim.Deferred
 import UdpLayer.Lemmas.Sim.Rel
 import UdpLayer.Lemmas.Rfc.OtherAddr
+import UdpLayer.Lemmas.Memory
 
 /-! # Pull keeps `Sim`
 
@@ -17,26 +18,26 @@ set_option linter.unusedSimpArgs false
 
 namespace UdpLayerSim
 
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+
 /-- `Takes.pull` hands up any queued IP SEND refusal under `rfc/udp`'s
 `deliverError` rule (RFC 1122 3.4, 4.1.4), or refuses up a queued send that no
 longer fits IP's `MMS_S` under `rfc/udp`'s `failSend` rule (RFC 1191 6.2; RFC
 8201 5.2), checking its socket's sources again (`unsendable`), preserving
 `Sim`. -/
-theorem pull_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
-    (hM : Lawful refM mutM) (hRows : RowsOk rowsI) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
-    {n : Usize} (hs : Sim refM refP rowsI refA BOOT c s q ups n) (now : U64) (facts : Udp.Host.Facts)
+theorem pull_sim
+    (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
+    {n : Usize} (hs : Sim mem c s q ups n) (now : U64) (facts : Udp.Host.Facts)
     (hsendFacts : facts.sendFacts = sendFactsOf c) :
     ∃ p s' es q',
       (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
-        ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩).pull s now = ok (p, s') ∧
+        mem).pull s now = ok (p, s') ∧
       (∀ e ∈ es, e.Factual facts q) ∧
       (es = [] ∧ q' = q ∨ ∃ e, es = [e] ∧ Udp.Host.RunStep (Message := Msg) q e q') ∧
       es.flatMap Udp.Host.Ev.below = [] ∧ es.flatMap Udp.Host.Ev.above = [] ∧
       List.Forall₂ upRel (match p with | .Up x => [.record x] | _ => []) (es.flatMap Udp.Host.Ev.up) ∧
       es.flatMap Udp.Host.Ev.down = [] ∧
-      Sim refM refP rowsI refA BOOT c s' q' (ups ++ (match p with | .Up x => [.record x] | _ => [])) n ∧
+      Sim mem c s' q' (ups ++ (match p with | .Up x => [.record x] | _ => [])) n ∧
       p ≠ .Taken := by
   cases hse : s.send_error with
   | some f =>
@@ -64,7 +65,7 @@ theorem pull_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
         fun i hi => by rw [handlePort_append]; exact hs.far i hi, hs.boot, hs.bootstrapMode⟩
   | none =>
     obtain ⟨s1, r, hsel, hsim1, hse1, -, -, -, -, -, hm⟩ :=
-      select_sender_spec refM mutM refP mutP rowsI refA BOOT hRows hs now
+      select_sender_spec mem hRows hs now
     rcases r with _ | at'
     · refine ⟨.Nothing, s1, [], q, ?_, (fun _ h => by cases h), Or.inl ⟨rfl, rfl⟩, rfl, rfl, .nil, rfl,
         (by simpa using hsim1), fun h => by cases h⟩
@@ -79,24 +80,21 @@ theorem pull_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
       | nil =>
         exfalso; apply hne; apply UScalar.eq_of_val_eq; simpa using hv.len
       | cons m rest =>
-        have hfr := front_view refM mutM refP mutP hv
-        have hfirst : Udp.first ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ s1 at' = ok (some m) := by
+        have hfr := front_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
+        have hfirst : Udp.first mem s1 at' = ok (some m) := by
           unfold Udp.first; simp [hsock, hfr]
         obtain ⟨hB, hBp, -⟩ := hsim1.boot
-        have hrow1 : ∀ i, ∃ o, rowsI.row s1.rows i = ok o := fun i => by
+        have hrow1 : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s1.rows i = ok o := fun i => by
           obtain ⟨o, _, h, _⟩ := hRows.1.1 s1.rows i; exact ⟨o, h⟩
-        have hunsp : unspecified_source (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ :
-            memory.Memory X M P R AD) m s1.bootstrap = ok (unspecOf m.entry && acquiringOf c.boot) := by
-          rw [hB]; exact unspecified_source_spec c.boot refM mutM refP mutP rowsI refA m s1.bootstrap hsim1.bootstrapMode
+        have hunsp : unspecified_source mem m s1.bootstrap = ok (unspecOf m.entry && acquiringOf c.boot) := by
+          rw [← UdpLayerMemory.with_boot mem hB]; exact unspecified_source_spec mem c.boot m s1.bootstrap hsim1.bootstrapMode
         by_cases hU : (unspecOf m.entry && acquiringOf c.boot) = true
         · -- Queued from 0.0.0.0 under the bootstrap permission.
-          have hus : unspecified_source (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ :
-              memory.Memory X M P R AD) m s1.bootstrap = ok true := by rw [hunsp, hU]
-          obtain ⟨b, hb, hbv⟩ : ∃ b, Udp.sendable_unspecified (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ :
-              memory.Memory X M P R AD) s1 m = ok b ∧
-              (b = true ↔ (unspecOf m.entry && acquiringOf c.boot) = true ∧ BootsNow rowsI s1.rows n m ∧
+          have hus : unspecified_source mem m s1.bootstrap = ok true := by rw [hunsp, hU]
+          obtain ⟨b, hb, hbv⟩ : ∃ b, Udp.sendable_unspecified mem s1 m = ok b ∧
+              (b = true ↔ (unspecOf m.entry && acquiringOf c.boot) = true ∧ BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst s1.rows n m ∧
                 fits_family m.remote m.len s1.size4_max s1.size6_max = ok true) := by
-            rw [hB]; exact sendable_unspecified_spec c.boot refM mutM refP mutP rowsI refA s1 hsim1.bootstrapMode m n
+            rw [← UdpLayerMemory.with_boot mem hB]; exact sendable_unspecified_spec mem c.boot s1 hsim1.bootstrapMode m n
               hsim1.count hrow1
           cases b
           · -- Its port's binding no longer holds the permission, or it no longer fits:
@@ -104,11 +102,11 @@ theorem pull_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
             obtain ⟨hs4, hs6, hz4, hz6, hA1, -⟩ := hsim1.config
             obtain ⟨o', back, hr', hrm⟩ := hRows.1.1 s1.rows at'
             rw [hsock, Result.ok.injEq] at hr'; subst hr'
-            obtain ⟨q', hpop, hv'⟩ := pop_view refM mutM refP mutP hv
-            have href := refuse_spec refM mutM refP mutP rowsI refA BOOT s1 at' sock back hrm q' hpop
-            have hsim1' : Sim refM refP rowsI refA BOOT c s1 q ups n := hsim1
+            obtain ⟨q', hpop, hv'⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
+            have href := refuse_spec mem s1 at' sock back hrm q' hpop
+            have hsim1' : Sim mem c s1 q ups n := hsim1
             obtain ⟨req, rep, pre, post, hsendOf, hsplit, hsim_pop⟩ :=
-              sim_tx_pop refM refP rowsI refA BOOT hRows hsim1' hatn hsock hrm hv hv' s1.turn s1.chosen
+              sim_tx_pop mem hRows hsim1' hatn hsock hrm hv hv' s1.turn s1.chosen
                 s1.send_error s1.send_error_at q.host.sent q.errors hsim1.errs hsim1.sentBound
                 hsim1.config.2.2.2.2.2.1
             obtain ⟨⟨sp, sc, _, _, _, hent, hsp, -, -, -, hsrc⟩, hdest, hdp, hdata, ⟨hopt, -⟩, -⟩ :=
@@ -125,22 +123,22 @@ theorem pull_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
               · exact absurd hsc hne
               · exact h
             set s2 : Udp X M P R AD := { s1 with rows := back (some { sock with tx := q' }) } with hs2def
-            have hsim2 : Sim refM refP rowsI refA BOOT c s2 { q with sending := pre ++ post } ups n :=
+            have hsim2 : Sim mem c s2 { q with sending := pre ++ post } ups n :=
               hsim_pop
             obtain ⟨o2, back2, hr2, hrm2⟩ := hRows.1.1 s2.rows at'
-            have hr2' : rowsI.row s2.rows at' = ok (some { sock with tx := q' }) := by
+            have hr2' : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s2.rows at' = ok (some { sock with tx := q' }) := by
               obtain ⟨-, hrows⟩ := hRows.1.2 s1.rows at' sock back hrm { sock with tx := q' }
-              show rowsI.row (back (some { sock with tx := q' })) at' = _
+              show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some { sock with tx := q' })) at' = _
               rw [hrows]; simp
             rw [hr2', Result.ok.injEq] at hr2; subst hr2
             obtain ⟨sock'', hck, hsim3⟩ :=
-              sim_check_source refM mutM refP mutP rowsI refA BOOT hM hRows hsim2 hatn hr2' hrm2
-            have hck' : Socket.check_source refM mutM refP mutP { sock with tx := q' } s2.source4 s2.source6
+              sim_check_source mem hM hRows hsim2 hatn hr2' hrm2
+            have hck' : Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst { sock with tx := q' } s2.source4 s2.source6
                 c.addrs = ok sock'' := by
-              show Socket.check_source refM mutM refP mutP { sock with tx := q' } s1.source4 s1.source6
+              show Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst { sock with tx := q' } s1.source4 s1.source6
                 c.addrs = ok sock''
               rw [hs4, hs6]; exact hck
-            have hA2 : refA.as_ref s2.addresses = ok c.addrs := hA1
+            have hA2 : mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref s2.addresses = ok c.addrs := hA1
             set q_next : Udp.Host.Run := { q with sending := pre ++ post } with hq_next
             obtain ⟨fit, hfit, -⟩ := fits_family_ok m.remote m.len s1.size4_max s1.size6_max
             cases fit
@@ -163,12 +161,12 @@ theorem pull_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
                 exact not_fits_rfc m.remote m.len s1.size4_max s1.size6_max (by rw [hfit]; simp) _ req
                   hfam_dst hdatalen hopt (by rw [← hsp]; scalar_tac) (by rw [← hdp]; scalar_tac) rfl rfl
                   hmms
-              have hun : Udp.unsendable ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ s1 at' now =
+              have hun : Udp.unsendable mem s1 at' now =
                   ok (.Up (.Sent (.Refused .DoesNotFit)), { s2 with rows := back2 (some sock'') }) := by
                 unfold Udp.unsendable
                 simp only [hfirst, bind_ok, hus, ↓reduceIte, hfit, Bool.false_eq_true, href]
                 simp [href, hrm2, hA2, hck']
-              have hsim_next : Sim refM refP rowsI refA BOOT c { s2 with rows := back2 (some sock'') } q_next
+              have hsim_next : Sim mem c { s2 with rows := back2 (some sock'') } q_next
                   (ups ++ [.record (.Sent (.Refused .DoesNotFit))]) n :=
                 sim_ups hsim3 (fun hd => by rw [handlePort_append])
               refine ⟨.Up (.Sent (.Refused .DoesNotFit)), { s2 with rows := back2 (some sock'') },
@@ -185,7 +183,7 @@ theorem pull_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
               rw [hsel]; simp [hfirst, hus, hb, hun]
             · -- It fits, so its port's binding no longer holds the permission: 0.0.0.0 is
               -- no source it may use now, `SourceNotLocal`.
-              have hnb : ¬ BootsNow rowsI s1.rows n m := fun hbn =>
+              have hnb : ¬ BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst s1.rows n m := fun hbn =>
                 absurd (hbv.2 ⟨hU, hbn, hfit⟩) (by simp)
               have hbf : (sendFactsOf c q.host.ports q.host.bootstrap req).bootstrap = false := by
                 simp only [sendFactsOf]
@@ -208,12 +206,12 @@ theorem pull_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
                 rintro (⟨-, -, hz⟩ | hinit)
                 · rw [hzl] at hz; cases hz
                 · simp [Udp.Host.InitializationSend, hbf] at hinit
-              have hun : Udp.unsendable ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ s1 at' now =
+              have hun : Udp.unsendable mem s1 at' now =
                   ok (.Up (.Sent (.Refused .SourceNotLocal)), { s2 with rows := back2 (some sock'') }) := by
                 unfold Udp.unsendable
                 simp only [hfirst, bind_ok, hus, ↓reduceIte, hfit, Bool.false_eq_true, href]
                 simp [href, hrm2, hA2, hck']
-              have hsim_next : Sim refM refP rowsI refA BOOT c { s2 with rows := back2 (some sock'') } q_next
+              have hsim_next : Sim mem c { s2 with rows := back2 (some sock'') } q_next
                   (ups ++ [.record (.Sent (.Refused .SourceNotLocal))]) n :=
                 sim_ups hsim3 (fun hd => by rw [handlePort_append])
               refine ⟨.Up (.Sent (.Refused .SourceNotLocal)), { s2 with rows := back2 (some sock'') },
@@ -235,9 +233,8 @@ theorem pull_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
               Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
               hse, bind_ok]
             rw [hsel]; simp [hfirst, hus, hb]
-        have hus : unspecified_source (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ :
-            memory.Memory X M P R AD) m s1.bootstrap = ok false := by rw [hunsp]; simpa using hU
-        obtain ⟨b, hb, hbv⟩ := sendable_spec refM mutM refP mutP rowsI refA BOOT s1 m
+        have hus : unspecified_source mem m s1.bootstrap = ok false := by rw [hunsp]; simpa using hU
+        obtain ⟨b, hb, hbv⟩ := sendable_spec mem s1 m
         cases b
         · -- Not sendable: it no longer fits (its source passed when it was queued), so
           -- `unsendable` drops it and refuses it up (`failSend .doesNotFit`).
@@ -261,11 +258,11 @@ theorem pull_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
               · exfalso; apply hU; rw [hent, hsc, hcb]; rfl
           obtain ⟨o', back, hr', hrm⟩ := hRows.1.1 s1.rows at'
           rw [hsock, Result.ok.injEq] at hr'; subst hr'
-          obtain ⟨q', hpop, hv'⟩ := pop_view refM mutM refP mutP hv
-          have href := refuse_spec refM mutM refP mutP rowsI refA BOOT s1 at' sock back hrm q' hpop
-          have hsim1' : Sim refM refP rowsI refA BOOT c s1 q ups n := hsim1
+          obtain ⟨q', hpop, hv'⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
+          have href := refuse_spec mem s1 at' sock back hrm q' hpop
+          have hsim1' : Sim mem c s1 q ups n := hsim1
           obtain ⟨req, rep, pre, post, hsendOf, hsplit, hsim_pop⟩ :=
-            sim_tx_pop refM refP rowsI refA BOOT hRows hsim1' hatn hsock hrm hv hv' s1.turn s1.chosen
+            sim_tx_pop mem hRows hsim1' hatn hsock hrm hv hv' s1.turn s1.chosen
               s1.send_error s1.send_error_at q.host.sent q.errors hsim1.errs hsim1.sentBound
               hsim1.config.2.2.2.2.2.1
           have hnotfit : ¬ Udp.Host.SendFits (sendFactsOf c q.host.ports q.host.bootstrap req) req := by
@@ -286,32 +283,32 @@ theorem pull_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
               hfam_dst hdatalen hopt (by rw [← hsp]; scalar_tac) (by rw [← hdp]; scalar_tac) rfl rfl hmms
           -- The socket's sources are checked again after the drop.
           set s2 : Udp X M P R AD := { s1 with rows := back (some { sock with tx := q' }) } with hs2def
-          have hsim2 : Sim refM refP rowsI refA BOOT c s2 { q with sending := pre ++ post } ups n := hsim_pop
+          have hsim2 : Sim mem c s2 { q with sending := pre ++ post } ups n := hsim_pop
           obtain ⟨o2, back2, hr2, hrm2⟩ := hRows.1.1 s2.rows at'
-          have hr2' : rowsI.row s2.rows at' = ok (some { sock with tx := q' }) := by
+          have hr2' : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s2.rows at' = ok (some { sock with tx := q' }) := by
             obtain ⟨-, hrows⟩ := hRows.1.2 s1.rows at' sock back hrm { sock with tx := q' }
-            show rowsI.row (back (some { sock with tx := q' })) at' = _
+            show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some { sock with tx := q' })) at' = _
             rw [hrows]; simp
           rw [hr2', Result.ok.injEq] at hr2; subst hr2
           obtain ⟨sock'', hck, hsim3⟩ :=
-            sim_check_source refM mutM refP mutP rowsI refA BOOT hM hRows hsim2 hatn hr2' hrm2
-          have hheld : Udp.held_source ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ s1 m = ok false :=
+            sim_check_source mem hM hRows hsim2 hatn hr2' hrm2
+          have hheld : Udp.held_source mem s1 m = ok false :=
             held_source_false_of_unfit _ s1 m c.addrs hA1 hf0
-          have haw : Udp.awaits_source ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ s1 m = ok false :=
+          have haw : Udp.awaits_source mem s1 m = ok false :=
             awaits_source_false _ s1 m hf0
-          have hck' : Socket.check_source refM mutM refP mutP { sock with tx := q' } s2.source4 s2.source6
+          have hck' : Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst { sock with tx := q' } s2.source4 s2.source6
               c.addrs = ok sock'' := by
-            show Socket.check_source refM mutM refP mutP { sock with tx := q' } s1.source4 s1.source6
+            show Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst { sock with tx := q' } s1.source4 s1.source6
               c.addrs = ok sock''
             rw [hs4, hs6]; exact hck
-          have hA2 : refA.as_ref s2.addresses = ok c.addrs := hA1
-          have hun : Udp.unsendable ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ s1 at' now =
+          have hA2 : mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref s2.addresses = ok c.addrs := hA1
+          have hun : Udp.unsendable mem s1 at' now =
               ok (.Up (.Sent (.Refused .DoesNotFit)), { s2 with rows := back2 (some sock'') }) := by
             unfold Udp.unsendable
             simp only [hfirst, bind_ok, hus, hheld, haw, Bool.false_eq_true, ↓reduceIte, href]
             simp [href, hrm2, hA2, hck']
           set q_next : Udp.Host.Run := { q with sending := pre ++ post } with hq_next
-          have hsim_next : Sim refM refP rowsI refA BOOT c { s2 with rows := back2 (some sock'') } q_next
+          have hsim_next : Sim mem c { s2 with rows := back2 (some sock'') } q_next
               (ups ++ [.record (.Sent (.Refused .DoesNotFit))]) n :=
             sim_ups hsim3 (fun hd => by rw [handlePort_append])
           refine ⟨.Up (.Sent (.Refused .DoesNotFit)), { s2 with rows := back2 (some sock'') },

@@ -17,6 +17,8 @@ set_option linter.unusedSimpArgs false
 
 namespace UdpLayerTop
 
+variable {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P))
+
 private theorem udpOcts_eq (l : List U8) : Udp.Host.udpOcts l = octs l := rfl
 
 private theorem udpAddrOcts_eq (a : fictionet_core.addresses.Address) :
@@ -251,8 +253,7 @@ theorem kept_step {facts : Udp.Host.Facts}
     rw [downs_append, List.flatMap_append]
     exact forall₂_append k.down hd
 
-theorem udpLayerFacts_eq {X M P R AD : Type}
-    (rowsI : fictionet_core.layer.Rows R (Socket M P))
+theorem udpLayerFacts_eq {X AD : Type}
     (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD)
     (s4 : U32) (ad : memory.Addresses) (b : Bootstrap) :
     let c : Cfg :=

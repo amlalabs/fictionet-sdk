@@ -16,6 +16,8 @@ set_option linter.unusedSimpArgs false
 
 namespace UdpLayerSim
 
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+
 theorem quoted_source_loop_spec (h : Slice U8) (h40 : 40 ≤ h.length) :
     ∀ (k : Nat) (i : Usize) (a : Std.Array U8 16#usize), 16 - i.val = k → i.val ≤ 16 →
       (∀ j, j < i.val → a.val[j]? = h.val[8 + j]?) →
@@ -253,21 +255,19 @@ theorem zero_checksum_spec (q : Slice U8) :
     all_goals try rfl
     simp at h8v
 
-theorem sender_loop_spec {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
+theorem sender_loop_spec
     (t : R) (port : U16) (source destination : fictionet_core.addresses.Address) (dst_port : U16)
-    (n : Usize) (hR : ∀ i, ∃ o, rowsI.row t i = ok o) :
+    (n : Usize) (hR : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok o) :
     ∀ (k : Nat) (at' : Usize), n.val - at'.val = k → at'.val ≤ n.val →
-      ∃ r, Udp.sender_loop (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD)
+      ∃ r, Udp.sender_loop mem
           t port source destination dst_port n at' = ok r ∧
         match r with
         | none => ∀ j : Usize, at'.val ≤ j.val → j.val < n.val → ∀ sj,
-            rowsI.row t j = ok (some sj) →
+            mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some sj) →
             ¬ (sj.port = port ∧ port ≠ 0#u16 ∧ bound_to sj.address source = ok true ∧
               matches_remote sj.remote destination dst_port = ok true)
         | some j => at'.val ≤ j.val ∧ j.val < n.val ∧ ∃ sj,
-            rowsI.row t j = ok (some sj) ∧ sj.port = port ∧ port ≠ 0#u16 ∧
+            mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some sj) ∧ sj.port = port ∧ port ≠ 0#u16 ∧
             bound_to sj.address source = ok true ∧
             matches_remote sj.remote destination dst_port = ok true := by
   intro k

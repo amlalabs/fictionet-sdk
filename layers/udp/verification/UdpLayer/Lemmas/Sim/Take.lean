@@ -18,17 +18,17 @@ set_option linter.unusedSimpArgs false
 
 namespace UdpLayerSim
 
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+
 /-- A datagram arrival from IP is `rfc/udp`'s `Step` on `.arrival` and keeps
 `Sim`, for any configured receive buffer capacity `c.cap` meeting the RFC
 minimum (`Udp.Host.minReceiveBuffer false ≤ c.cap`). -/
-theorem take_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
-    (hM : Lawful refM mutM) (hP : Lawful refP mutP) (hRows : RowsOk rowsI)
+theorem take_sim
+    (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hP : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {c : Cfg} (hcap : Udp.Host.minReceiveBuffer false ≤ c.cap) {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
-    {n : Usize} (hs : Sim refM refP rowsI refA BOOT c s q ups n)
+    {n : Usize} (hs : Sim mem c s q ups n)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (hspec : dg.specific ≠ .Acquiring) :
-    ∃ a s', Udp.take (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) s dg = ok (a, s') ∧
+    ∃ a s', Udp.take mem s dg = ok (a, s') ∧
       (∀ pu, a = .Refused pu → pu.datagram = dg) ∧
       ∃ r host', Udp.Host.Step (Message := Msg) q.host
           (.arrival { receiveBuffer := some c.cap } (arrivalOf dg))
@@ -40,7 +40,7 @@ theorem take_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
           | .Done => r ≠ .unclaimed true
           | .Refused _ => r = .unclaimed true
           | _ => False) ∧
-        Sim refM refP rowsI refA BOOT c s' { q with host := host' } ups n := by
+        Sim mem c s' { q with host := host' } ups n := by
   have hacq : acquiring dg.specific = ok false := acquiring_false hspec
   set a := arrivalOf dg with hadef
   set rset : Udp.Host.ReceiveSettings := { receiveBuffer := some c.cap } with hrsetdef
@@ -54,7 +54,7 @@ theorem take_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
   have htp : ctx.tunnelPorts = Udp.noTunnelPorts := rfl
   have hctxA : ctx.addrs = A := rfl
   rw [← hctxA] at hA
-  have hrow : ∀ i, ∃ o, rowsI.row s.rows i = ok o := fun i => by
+  have hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o := fun i => by
     obtain ⟨o, _, h, _⟩ := hRows.1.1 s.rows i; exact ⟨o, h⟩
   obtain ⟨r, hr, hm⟩ := verdict ctx src dst hA hrf htp octets
   rw [← hbytes] at hm
@@ -188,9 +188,9 @@ theorem take_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
                 simp only [Udp.SpecificDestinationValid, hca, ite_eq_right hnotg] at hd'
                 rw [hd', ← hA.2]; rfl
       obtain ⟨sp, hspc, hsd⟩ := hspc_ex
-      obtain ⟨fr, hfr, hfm⟩ := find_loop_spec (X := X) refM mutM refP mutP rowsI refA BOOT s.rows port sp src
+      obtain ⟨fr, hfr, hfm⟩ := find_loop_spec (X := X) mem s.rows port sp src
         sport n hrow n.val 0#usize (by simp)
-      have hfind : Udp.find ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ s port sp src sport = ok fr := by
+      have hfind : Udp.find mem s port sp src sport = ok fr := by
         unfold Udp.find; simp [hs.count, hfr]
       let D : Udp.Delivered := ⟨Udp.replyPort H.srcPort, H.dstPort,
         Udp.datagramData a.bytes H, ctx.addrs,
@@ -275,7 +275,7 @@ theorem take_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
           exact hp
         obtain ⟨ch, hcs, hcsv⟩ := checksummed_spec s0 H hpS0
         set m0 : Meta := ⟨dst, src, sport, 0#usize, 0#usize, .Datagram sp ch (Slice.len opts)⟩ with hm0def
-        obtain ⟨b, q', hpush, hfalse, htrue⟩ := push_view refM mutM refP mutP hM hP hv m0 opts s2
+        obtain ⟨b, q', hpush, hfalse, htrue⟩ := push_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP hv m0 opts s2
         have hsj0 : sj.port ≠ 0#u16 := by rw [hT.1]; exact hT.2.1
         set p := portOfSock sj with hpdef
         have hpa : p.address.map Udp.Host.Address.octets = localOcts sj.address :=
@@ -283,7 +283,7 @@ theorem take_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
         have hpmem : p ∈ q.host.ports := (hs.ports p).2 ⟨j, sj, hjn, hsj, hsj0, rfl⟩
         have hrecv : p.Receives D :=
           (receives_iff ctx sj sp hsd src sport p port D rfl rfl hDsrc hDsp rfl rfl hpa hsj0).2 hT
-        have htake : Udp.take ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ s dg =
+        have htake : Udp.take mem s dg =
             ok (.Done, { s with rows := back (some { sj with rx := q' }) }) := by
           unfold Udp.take
           simp [hacq, hends, hbin, hr, hs0, hchk, hsv, fictionet_pz.byteorder.U16.get, ← hportdef,
@@ -313,14 +313,14 @@ theorem take_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
               · change c.cap < (optionsOf dg).length + D.data.length
                 omega
           obtain ⟨hcnt, hrow'⟩ := hRows.1.2 s.rows j sj back hrm sj
-          have hsame : ∀ i, rowsI.row (back (some sj)) i = rowsI.row s.rows i := by
+          have hsame : ∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sj)) i = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i := by
             intro i; rw [hrow']; by_cases e : i = j <;> simp [e, hsj]
           refine ⟨.Done, _, htake, (fun _ h => by cases h), .lost p D, q.host,
             ⟨⟨ctx, hctx, hD, hpmem, hrecv, hlost⟩, rfl⟩, (fun _ _ h => by cases h), (fun h => by cases h), ?_⟩
           refine ⟨hs.config, hs.ephemeral, by rw [show ({ s with rows := back (some sj) } : Udp X M P R AD).rows =
               back (some sj) from rfl, hcnt, hs.count],
             by rw [show ({ s with rows := back (some sj) } : Udp X M P R AD).rows = back (some sj) from rfl,
-              udpSlotCount_row_mut rowsI hRows hs.count hsj hrm, hs.slots],
+              udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hsj hrm, hs.slots],
             fun p' => by rw [hs.ports p']; simp [hsame], hs.nodup,
             fun i1 i2 s1 s2 hi1 hi2 hs1 hs2 => by rw [hsame] at hs1 hs2; exact hs.apart i1 i2 s1 s2 hi1 hi2 hs1 hs2,
             hs.heldPorts, hs.errs, hs.sentBound,
@@ -354,7 +354,7 @@ theorem take_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
             · simp [hz]; rfl
             · simp [hz]; rfl
             · exact absurd (hcsv.2 hz) (by simp)
-          have hother : ∀ i si, i.val < n.val → rowsI.row s.rows i = ok (some si) →
+          have hother : ∀ i si, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some si) →
               si.port ≠ 0#u16 → i ≠ j → portOfSock si ≠ p := by
             intro i si hi hsi hpi e he
             exact hs.apart i j si sj hi hjn hsi hsj hpi hsj0 e (by rw [he]; exact overlaps_refl _)
@@ -365,7 +365,7 @@ theorem take_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
           refine ⟨hs.config, hs.ephemeral, by rw [show ({ s with rows := back (some sj1) } : Udp X M P R AD).rows =
               back (some sj1) from rfl, hcnt, hs.count],
             by rw [show ({ s with rows := back (some sj1) } : Udp X M P R AD).rows = back (some sj1) from rfl,
-              udpSlotCount_row_mut rowsI hRows hs.count hsj hrm, hs.slots],
+              udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hsj hrm, hs.slots],
             ?_, hs.nodup, ?_, ?_, hs.errs,
             hs.sentBound, ?_, hs.far, boot_replace hs.boot rfl j sj sj1 hsj hrow' rfl rfl rfl rfl, hs.bootstrapMode⟩
           · intro p'

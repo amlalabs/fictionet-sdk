@@ -12,6 +12,8 @@ set_option autoImplicit false
 
 namespace UdpLayerRfc
 
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+
 /-- The host address of a socket's local address. -/
 def toAddress : fictionet_core.addresses.Address → Udp.Host.Address
   | .V4 x => .v4 (octs x.val) (by simp)
@@ -63,19 +65,17 @@ theorem takes_spec (a o : Option fictionet_core.addresses.Address) :
     · obtain ⟨b, hb, hbv⟩ := bound_to_spec (some x) d
       exact ⟨b, hb, by rw [hbv]; simp⟩
 
-theorem find_loop_spec {X M P R A : Type} (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
-    (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
-    (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef A memory.Addresses) (BOOT : Result Bootstrap)
+theorem find_loop_spec
     (t : R) (port : U16) (dest : Option fictionet_core.addresses.Address)
     (src : fictionet_core.addresses.Address) (sport : U16) (count : Usize)
-    (hrow : ∀ i, ∃ o, rowsI.row t i = ok o) :
+    (hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok o) :
     ∀ (k : Nat) (at' : Usize), count.val - at'.val = k →
-      ∃ r, Udp.find_loop (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R A) t port dest src sport count at' = ok r ∧
+      ∃ r, Udp.find_loop mem t port dest src sport count at' = ok r ∧
         match r with
         | some j => at'.val ≤ j.val ∧ j.val < count.val ∧
-            ∃ s, rowsI.row t j = ok (some s) ∧ Takes s port dest src sport
+            ∃ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) ∧ Takes s port dest src sport
         | none => ∀ j : Usize, at'.val ≤ j.val → j.val < count.val → ∀ s,
-            rowsI.row t j = ok (some s) → ¬ Takes s port dest src sport := by
+            mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) → ¬ Takes s port dest src sport := by
   intro k
   induction k with
   | zero =>
@@ -95,10 +95,10 @@ theorem find_loop_spec {X M P R A : Type} (refM : core.convert.AsRef M (Slice Me
       obtain ⟨v, hv, hvv⟩ := ok_of_spec this
       exact ⟨v, hv, by simpa using hvv⟩
     obtain ⟨r, hr, hm⟩ := ih at1 (by omega)
-    have tail : ∀ s, rowsI.row t at' = ok (some s) → ¬ Takes s port dest src sport →
+    have tail : ∀ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t at' = ok (some s) → ¬ Takes s port dest src sport →
         ∀ j : Usize, at'.val ≤ j.val → j.val < count.val → ∀ s',
-          rowsI.row t j = ok (some s') → (∀ j : Usize, at1.val ≤ j.val → j.val < count.val → ∀ s,
-            rowsI.row t j = ok (some s) → ¬ Takes s port dest src sport) →
+          mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s') → (∀ j : Usize, at1.val ≤ j.val → j.val < count.val → ∀ s,
+            mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) → ¬ Takes s port dest src sport) →
             ¬ Takes s' port dest src sport := by
       intro s hs hn j hj hj' s' hs' hall
       by_cases e : j.val = at'.val

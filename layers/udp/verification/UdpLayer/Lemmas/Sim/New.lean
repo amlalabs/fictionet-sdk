@@ -16,6 +16,9 @@ set_option linter.unusedSimpArgs false
 
 namespace UdpLayerSim
 
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+  (refM : core.convert.AsRef M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
+
 theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {b : β}
     (h : (m >>= f) = ok b) : ∃ a, m = ok a ∧ f a = ok b := by
   cases m with
@@ -28,8 +31,7 @@ theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {b : β
 /-- When `memory.queues_fit_loop` returns `ok true`, every populated socket
 from `at'` up to `count` has receive and send queues whose metadata and payload
 slices meet `layout` and fit `half`. -/
-theorem queues_fit_loop_spec {M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (refP : core.convert.AsRef P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
+theorem queues_fit_loop_spec
     (rows : R) (layout : memory.Layout) (half count : Usize) :
     ∀ (k : Nat) (at' : Usize), count.val - at'.val = k → at'.val ≤ count.val →
       memory.queues_fit_loop refM refP rowsI rows layout half count at' = ok true →
@@ -104,20 +106,18 @@ theorem queues_fit_loop_spec {M P R : Type} (refM : core.convert.AsRef M (Slice 
 
 /-- `Udp.new_loop` closes and clears every populated socket from `at'` up to
 `count`, preserving row count, slot count, and every slice's backing buffer. -/
-theorem new_loop_spec {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
-    (hRows : RowsOk rowsI) (count : Usize) :
+theorem new_loop_spec
+    (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (count : Usize) :
     ∀ (k : Nat) (at' : Usize) (rows : R), count.val - at'.val = k → at'.val ≤ count.val →
-      rowsI.count rows = ok count →
-      ∃ rows', Udp.new_loop (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD)
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.count rows = ok count →
+      ∃ rows', Udp.new_loop mem
           count rows at' = ok rows' ∧
-        rowsI.count rows' = ok count ∧
-        Udp.Host.udpSlotCount rowsI rows' = Udp.Host.udpSlotCount rowsI rows ∧
-        (∀ i, i.val < at'.val → rowsI.row rows' i = rowsI.row rows i) ∧
+        mem.fictionet_corelayerRowsSelf_RowsSocketInst.count rows' = ok count ∧
+        Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst rows' = Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst rows ∧
+        (∀ i, i.val < at'.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i) ∧
         (∀ i, at'.val ≤ i.val → i.val < count.val →
-          (rowsI.row rows i = ok none → rowsI.row rows' i = ok none) ∧
-          (∀ sock, rowsI.row rows i = ok (some sock) → rowsI.row rows' i = ok (some
+          (mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok none → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = ok none) ∧
+          (∀ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok (some sock) → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = ok (some
             (Socket.mk 0#u16 false none SourceCheck.Unchecked SourceCheck.Unchecked none Bootstrap.Off
               (Queue.mk sock.rx.meta sock.rx.payload 0#usize 0#usize 0#usize)
               (Queue.mk sock.tx.meta sock.tx.payload 0#usize 0#usize 0#usize))))) := by
@@ -149,16 +149,16 @@ theorem new_loop_spec {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Me
         Socket.mk 0#u16 false none SourceCheck.Unchecked SourceCheck.Unchecked none Bootstrap.Off
           (Queue.mk sock.rx.meta sock.rx.payload 0#usize 0#usize 0#usize)
           (Queue.mk sock.tx.meta sock.tx.payload 0#usize 0#usize 0#usize) with hsock1
-      have hclose : Socket.close refM mutM refP mutP sock =
+      have hclose : Socket.close mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock =
           ok (Socket.mk 0#u16 sock.deferred none SourceCheck.Unchecked SourceCheck.Unchecked none
             Bootstrap.Off (Queue.mk sock.rx.meta sock.rx.payload 0#usize 0#usize 0#usize) sock.tx) := by
         unfold Socket.close Queue.clear; simp
-      have hclear : Queue.clear refM mutM refP mutP sock.tx =
+      have hclear : Queue.clear mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock.tx =
           ok (Queue.mk sock.tx.meta sock.tx.payload 0#usize 0#usize 0#usize) := rfl
       obtain ⟨hcnt1, hrow1⟩ := hRows.1.2 rows at' sock back hrm sock1
-      have hslots1 : Udp.Host.udpSlotCount rowsI (back (some sock1)) =
-          Udp.Host.udpSlotCount rowsI rows :=
-        udpSlotCount_row_mut rowsI hRows hcnt hro hrm
+      have hslots1 : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst (back (some sock1)) =
+          Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst rows :=
+        udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hcnt hro hrm
       obtain ⟨rows', hloop, hcnt', hslots', hpre, hpost⟩ :=
         ih at1 (back (some sock1)) (by omega) (by omega) (by rw [hcnt1, hcnt])
       refine ⟨rows', ?_, hcnt', by rw [hslots', hslots1], fun i hi => ?_, fun i hi1 hi2 => ?_⟩
@@ -321,7 +321,7 @@ theorem source4_of_spec (s4 : U32) (ad : memory.Addresses) :
   · exact ⟨s4, by unfold source4_of; simp [h0], fun _ => rfl, fun h => absurd h h0⟩
 
 /-- Successful construction reads and records the memory's bootstrap capability. -/
-theorem new_configures_bootstrap {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+theorem new_configures_bootstrap
     (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD)
     (s₀ : Udp X M P R AD) (start : Udp.new mem config host arenas = ok (some s₀)) :
     mem.BOOTSTRAP = ok s₀.bootstrap.mode := by

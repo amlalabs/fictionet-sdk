@@ -15,6 +15,8 @@ set_option linter.unusedSimpArgs false
 
 namespace UdpLayerSim
 
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+
 /-- A queued send's source as `rfc/udp` judges it, with `f`'s bootstrap
 permission (`f.bootstrap`): one of the host's addresses, valid and not an
 initialization send; or 0.0.0.0 under the permission while its port's
@@ -90,15 +92,15 @@ theorem sendOf_allowed {c : Cfg} {pay : List U8} {m : Meta}
     hsok, rfl, hsfits, A, hipA,
     hsfits.1.1, hsfits.1.2.1, hsfits.1.2.2, _, rfl, Or.inl (by rw [hchkAddrs])⟩
 
+variable {mem} in
 /-- While a socket holding the bootstrap permission is bound to the port a
 queued send is from (`BootsNow`), its send facts read the permission. -/
-theorem bootstrap_of_bootsNow {X M P R AD : Type} {refM : core.convert.AsRef M (Slice Meta)}
-    {refP : core.convert.AsRef P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)}
-    {refA : core.convert.AsRef AD memory.Addresses} {BOOT : Result Bootstrap} {c : Cfg}
+theorem bootstrap_of_bootsNow
+    {c : Cfg}
     {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
-    (hs : Sim refM refP rowsI refA BOOT c s q ups n) (hB : BOOT = ok .Acquiring)
+    (hs : Sim mem c s q ups n) (hB : mem.BOOTSTRAP = ok .Acquiring)
     {m : Meta} {pay : List U8} {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address}
-    (hbn : BootsNow rowsI s.rows n m) (hsend : SendOf c pay m (req, rep))
+    (hbn : BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows n m) (hsend : SendOf c pay m (req, rep))
     (ports : List Udp.Host.ReceivePort) :
     (sendFactsOf c ports q.host.bootstrap req).bootstrap = true := by
   obtain ⟨-, j, sj, hj, hsj, hp, hp0, hb⟩ := hbn
@@ -112,25 +114,25 @@ theorem bootstrap_of_bootsNow {X M P R AD : Type} {refM : core.convert.AsRef M (
 
 /-- `boots` of an entry without the mark, or in a memory whose sockets may
 not hold the permission: no. -/
-theorem boots_false_of {X M P R AD : Type} (mem : memory.Memory X M P R AD) (s : Udp X M P R AD)
+theorem boots_false_of (s : Udp X M P R AD)
     (m : Meta) (h : unspecified_source mem m s.bootstrap = ok false) : Udp.boots mem s m = ok false := by
   unfold Udp.boots; simp [h]
 
 /-- The state `prepare = ok (some hd, s1)` leaves behind for `emit` or `unsent`. -/
-def Ready {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (refP : core.convert.AsRef P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (_refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
+def Ready
+    (_refA : core.convert.AsRef AD memory.Addresses)
     (s : Udp X M P R AD) (n : Usize) (hd : fictionet_core.layer.Header Rd) : Prop :=
   s.send_error = none ∧
   ∃ at' sock met pay m rest addrR initializing,
-    s.chosen = at' ∧ at'.val < n.val ∧ rowsI.row s.rows at' = ok (some sock) ∧
-    View refM refP sock.tx (m :: rest) met pay ∧
+    s.chosen = at' ∧ at'.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows at' = ok (some sock) ∧
+    View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx (m :: rest) met pay ∧
     fits_family m.remote m.len s.size4_max s.size6_max = ok true ∧
     HEADER + m.len = ok hd.len ∧
     send_of addrR m.remote m.entry hd.len initializing = ok hd.requested ∧
     hd.least = 0#usize ∧
-    ((initializing = false ∧ (∀ b, BOOT = ok b → (unspecOf m.entry && acquiringOf b) = false) ∧
+    ((initializing = false ∧ (∀ b, mem.BOOTSTRAP = ok b → (unspecOf m.entry && acquiringOf b) = false) ∧
         resolved m.local s.source4 s.source6 = ok addrR) ∨
-      (initializing = true ∧ addrR = m.local ∧ unspecOf m.entry = true ∧ BOOT = ok .Acquiring ∧
-        BootsNow rowsI s.rows n m))
+      (initializing = true ∧ addrR = m.local ∧ unspecOf m.entry = true ∧ mem.BOOTSTRAP = ok .Acquiring ∧
+        BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows n m))
 
 end UdpLayerSim

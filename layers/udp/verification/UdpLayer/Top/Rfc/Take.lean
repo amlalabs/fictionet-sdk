@@ -76,6 +76,8 @@ set_option autoImplicit false
 
 namespace UdpLayerRfc
 
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+
 theorem take_rfc {X M P R A : Type}
     (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
     (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
@@ -288,7 +290,7 @@ theorem take_rfc {X M P R A : Type}
                 rw [hd', ← hd2]
                 rfl
       obtain ⟨sp, hspc, hsd⟩ := hspc_ex
-      obtain ⟨fr, hfr, hfm⟩ := find_loop_spec (X := X) refM mutM refP mutP rowsI refA BOOT self.rows port sp src sport n hrow n.val
+      obtain ⟨fr, hfr, hfm⟩ := find_loop_spec (X := X) ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ self.rows port sp src sport n hrow n.val
         0#usize (by simp)
       have hfind : Udp.find ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ self port sp src sport = ok fr := by
         unfold Udp.find
@@ -454,13 +456,11 @@ theorem take_rfc {X M P R A : Type}
 #print axioms take_rfc
 
 /-- The layer's `arrive` is `take`. -/
-theorem arrive_eq {X M P R A : Type}
-    (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
-    (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
-    (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef A memory.Addresses) (BOOT : Result Bootstrap) (self : Udp X M P R A) (now : U64)
+theorem arrive_eq
+    (self : Udp X M P R AD) (now : U64)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
     Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-      ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ self now (.Upward (.Transport proto dg)) =
-      Udp.take ⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ self dg := rfl
+      mem self now (.Upward (.Transport proto dg)) =
+      Udp.take mem self dg := rfl
 
 end UdpLayerRfc

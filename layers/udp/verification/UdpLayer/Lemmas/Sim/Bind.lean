@@ -16,22 +16,24 @@ set_option linter.unusedSimpArgs false
 
 namespace UdpLayerSim
 
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+  (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
+
 /-- A free socket: one bound to no port. -/
-def Free {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P)) (t : R) (j : Usize) :
+def Free (t : R) (j : Usize) :
     Prop :=
   ∃ s, rowsI.row t j = ok (some s) ∧ s.port = 0#u16
 
 /-- A bound socket whose receive port overlaps the one `req` asks for. -/
-def Clash {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P)) (t : R)
+def Clash (t : R)
     (req : fictionet_interface_datagrams_with_ports.BindRequest) (j : Usize) : Prop :=
   ∃ s, rowsI.row t j = ok (some s) ∧ s.port ≠ 0#u16 ∧
     (portOfSock s).Overlaps (bindOf req).receivePort
 
 theorem max_val : core.num.Usize.MAX.val = Usize.max := UScalar.ofNatCore_val_eq _
 
-theorem socket_bind_ok {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (s : Socket M P)
+theorem socket_bind_ok
+    (s : Socket M P)
     (req : fictionet_interface_datagrams_with_ports.BindRequest) :
     ∃ o s', Socket.bind refM mutM refP mutP s req = ok (o, s') := by
   unfold Socket.bind
@@ -79,13 +81,11 @@ theorem matches_remote_spec (rem : Option (fictionet_core.addresses.Address × U
       toAddress_octets', u16_val_inj]
     exact ⟨fun ⟨hp, ha⟩ => ⟨by rw [ha], hp⟩, fun ⟨ha, hp⟩ => ⟨hp, addrOcts_inj ha⟩⟩
 
-theorem own_spec {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
+theorem own_spec
     {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD}
-    (hs4 : s.source4 = c.s4) (hs6 : s.source6 = c.s6) (hA : refA.as_ref s.addresses = ok c.addrs)
+    (hs4 : s.source4 = c.s4) (hs6 : s.source6 = c.s6) (hA : mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref s.addresses = ok c.addrs)
     (a : fictionet_core.addresses.Address) :
-    ∃ b, Udp.own (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) s a = ok b ∧
+    ∃ b, Udp.own mem s a = ok b ∧
       (b = true ↔ toAddress a ∈ hostAddressesOf c) := by
   cases a with
   | V4 o =>
@@ -261,9 +261,10 @@ theorem overlaps_symm {p q : Udp.Host.ReceivePort} (h : p.Overlaps q) : q.Overla
     · exact Or.inl h
     · exact Or.inr (Or.inr h.symm)
 
+variable {refM} {refP} in
 /-- `View` determines its entry list and slices uniquely. -/
-theorem view_det {M P : Type} {refM : core.convert.AsRef M (Slice Meta)}
-    {refP : core.convert.AsRef P (Slice U8)} {q : Queue M P}
+theorem view_det
+    {q : Queue M P}
     {es1 es2 : List Meta} {met1 met2 : Slice Meta} {pay1 pay2 : Slice U8}
     (v1 : View refM refP q es1 met1 pay1) (v2 : View refM refP q es2 met2 pay2) :
     es1 = es2 ∧ met1 = met2 ∧ pay1 = pay2 := by
@@ -297,7 +298,7 @@ theorem udpSlotCount_eq {R T : Type} (rowsI : fictionet_core.layer.Rows R T) (ro
   simp only [decide_eq_decide]
 
 /-- Replacing a populated row with another `some` socket preserves `udpSlotCount`. -/
-theorem udpSlotCount_replace {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P))
+theorem udpSlotCount_replace
     {t t' : R} {n : Usize}
     (hc : rowsI.count t = ok n) (hc' : rowsI.count t' = ok n)
     (hsame : ∀ i : Usize, i.val < n.val →
@@ -329,7 +330,7 @@ theorem udpSlotCount_replace {M P R : Type} (rowsI : fictionet_core.layer.Rows R
         @decide_eq_false _ (Classical.propDecidable _) hp]
 
 /-- If a `row_mut` writes back `some s1` where there was `some s0`, `udpSlotCount` is unchanged. -/
-theorem udpSlotCount_row_mut {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P))
+theorem udpSlotCount_row_mut
     (hRows : RowsOk rowsI) {t : R} {n idx : Usize} {s0 s1 : Socket M P}
     {back : Option (Socket M P) → R}
     (hc : rowsI.count t = ok n)
@@ -345,23 +346,23 @@ theorem udpSlotCount_row_mut {M P R : Type} (rowsI : fictionet_core.layer.Rows R
     exact ⟨fun _ => ⟨s0, hro⟩, fun _ => ⟨s1, rfl⟩⟩
   · simp [e]
 
+variable {mem} in
 /-- Pigeonhole: if every populated socket row is bound (`s.port ≠ 0`), then
 `c.slotCount ≤ q.host.ports.length`. -/
-theorem no_free_row_slotCount_le {X M P R AD : Type} {refM : core.convert.AsRef M (Slice Meta)}
-    {refP : core.convert.AsRef P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)} {refA : core.convert.AsRef AD memory.Addresses} {BOOT : Result Bootstrap}
+theorem no_free_row_slotCount_le
     {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
-    (hs : Sim refM refP rowsI refA BOOT c s q ups n)
-    (hnofree : ∀ j : Usize, j.val < n.val → ¬ Free rowsI s.rows j) :
+    (hs : Sim mem c s q ups n)
+    (hnofree : ∀ j : Usize, j.val < n.val → ¬ Free mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows j) :
     c.slotCount ≤ q.host.ports.length := by
   classical
-  rw [← hs.slots, udpSlotCount_eq rowsI s.rows n hs.count]
+  rw [← hs.slots, udpSlotCount_eq mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows n hs.count]
   let idxList : List Nat :=
     (List.range n.val).filter fun i =>
       @decide (∃ (hi : i < 2 ^ UScalarTy.Usize.numBits) (sk : Socket M P),
-        rowsI.row s.rows (UScalar.ofNatCore i hi) = ok (some sk)) (Classical.propDecidable _)
+        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows (UScalar.ofNatCore i hi) = ok (some sk)) (Classical.propDecidable _)
   let portOfIdx : Nat → Udp.Host.ReceivePort := fun i =>
     if h : ∃ (hi : i < 2 ^ UScalarTy.Usize.numBits) (sk : Socket M P),
-        rowsI.row s.rows (UScalar.ofNatCore i hi) = ok (some sk) then
+        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows (UScalar.ofNatCore i hi) = ok (some sk) then
       portOfSock (Classical.choose (Classical.choose_spec h))
     else nullPort
   have hnodup_idx : idxList.Nodup := (List.nodup_range).filter _
@@ -372,18 +373,18 @@ theorem no_free_row_slotCount_le {X M P R AD : Type} {refM : core.convert.AsRef 
     have hi_lt : i < n.val := List.mem_range.1 hi.1
     have hj_lt : j < n.val := List.mem_range.1 hj.1
     have hpi : ∃ (h : i < 2 ^ UScalarTy.Usize.numBits) (sk : Socket M P),
-        rowsI.row s.rows (UScalar.ofNatCore i h) = ok (some sk) :=
+        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows (UScalar.ofNatCore i h) = ok (some sk) :=
       @of_decide_eq_true _ (Classical.propDecidable _) hi.2
     have hpj : ∃ (h : j < 2 ^ UScalarTy.Usize.numBits) (sk : Socket M P),
-        rowsI.row s.rows (UScalar.ofNatCore j h) = ok (some sk) :=
+        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows (UScalar.ofNatCore j h) = ok (some sk) :=
       @of_decide_eq_true _ (Classical.propDecidable _) hj.2
     simp only [portOfIdx, hpi, hpj, ↓reduceDIte] at heq
     let ui : Usize := UScalar.ofNatCore i (Classical.choose hpi)
     let uj : Usize := UScalar.ofNatCore j (Classical.choose hpj)
     let si := Classical.choose (Classical.choose_spec hpi)
     let sj := Classical.choose (Classical.choose_spec hpj)
-    have hsi : rowsI.row s.rows ui = ok (some si) := Classical.choose_spec (Classical.choose_spec hpi)
-    have hsj : rowsI.row s.rows uj = ok (some sj) := Classical.choose_spec (Classical.choose_spec hpj)
+    have hsi : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows ui = ok (some si) := Classical.choose_spec (Classical.choose_spec hpi)
+    have hsj : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows uj = ok (some sj) := Classical.choose_spec (Classical.choose_spec hpj)
     have huiv : ui.val = i := UScalar.ofNatCore_val_eq _
     have hujv : uj.val = j := UScalar.ofNatCore_val_eq _
     have hne_i : si.port ≠ 0#u16 := fun h0 => hnofree ui (by omega) ⟨si, hsi, h0⟩
@@ -399,12 +400,12 @@ theorem no_free_row_slotCount_le {X M P R AD : Type} {refM : core.convert.AsRef 
     rw [List.mem_filter] at hi
     have hi_lt : i < n.val := List.mem_range.1 hi.1
     have hpi : ∃ (h : i < 2 ^ UScalarTy.Usize.numBits) (sk : Socket M P),
-        rowsI.row s.rows (UScalar.ofNatCore i h) = ok (some sk) :=
+        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows (UScalar.ofNatCore i h) = ok (some sk) :=
       @of_decide_eq_true _ (Classical.propDecidable _) hi.2
     simp only [portOfIdx, hpi, ↓reduceDIte]
     let ui : Usize := UScalar.ofNatCore i (Classical.choose hpi)
     let si := Classical.choose (Classical.choose_spec hpi)
-    have hsi : rowsI.row s.rows ui = ok (some si) := Classical.choose_spec (Classical.choose_spec hpi)
+    have hsi : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows ui = ok (some si) := Classical.choose_spec (Classical.choose_spec hpi)
     have huiv : ui.val = i := UScalar.ofNatCore_val_eq _
     have hne_i : si.port ≠ 0#u16 := fun h0 => hnofree ui (by omega) ⟨si, hsi, h0⟩
     exact (hs.ports _).2 ⟨ui, si, by omega, hsi, hne_i, rfl⟩
@@ -445,16 +446,14 @@ theorem ephemeralDrawOf_eq (seed : U32) (k : Nat) (ports : List Udp.Host.Receive
     rwa [Result.ok.injEq] at this
   simp only [hex, ↓reduceDIte, hch]
 
-theorem find_free_row_loop_spec {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
-    (t : R) (n : Usize) (hR : ∀ i, ∃ o, rowsI.row t i = ok o) :
+theorem find_free_row_loop_spec
+    (t : R) (n : Usize) (hR : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok o) :
     ∀ (k : Nat) (at' : Usize), n.val - at'.val = k → at'.val ≤ n.val →
-      ∃ r, Udp.find_free_row_loop (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD)
+      ∃ r, Udp.find_free_row_loop mem
           t n at' = ok r ∧
         match r with
-        | some j => at'.val ≤ j.val ∧ j.val < n.val ∧ Free rowsI t j
-        | none => ∀ j : Usize, at'.val ≤ j.val → j.val < n.val → ¬ Free rowsI t j := by
+        | some j => at'.val ≤ j.val ∧ j.val < n.val ∧ Free mem.fictionet_corelayerRowsSelf_RowsSocketInst t j
+        | none => ∀ j : Usize, at'.val ≤ j.val → j.val < n.val → ¬ Free mem.fictionet_corelayerRowsSelf_RowsSocketInst t j := by
   intro k
   induction k with
   | zero =>
@@ -489,15 +488,13 @@ theorem find_free_row_loop_spec {X M P R AD : Type} (refM : core.convert.AsRef M
           · exact hm j (by have : j.val ≠ at'.val := fun h => e (UScalar.eq_of_val_eq h); omega) hj2 hfr
         · exact ⟨by omega, hm.2.1, hm.2.2⟩
 
-theorem port_overlaps_loop_spec {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
+theorem port_overlaps_loop_spec
     (t : R) (req : fictionet_interface_datagrams_with_ports.BindRequest) (n : Usize)
-    (hR : ∀ i, ∃ o, rowsI.row t i = ok o) :
+    (hR : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok o) :
     ∀ (k : Nat) (at' : Usize), n.val - at'.val = k → at'.val ≤ n.val →
-      ∃ b, Udp.port_overlaps_loop (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD)
+      ∃ b, Udp.port_overlaps_loop mem
           t req n at' = ok b ∧
-        (b = true ↔ ∃ j : Usize, at'.val ≤ j.val ∧ j.val < n.val ∧ Clash rowsI t req j) := by
+        (b = true ↔ ∃ j : Usize, at'.val ≤ j.val ∧ j.val < n.val ∧ Clash mem.fictionet_corelayerRowsSelf_RowsSocketInst t req j) := by
   intro k
   induction k with
   | zero =>
@@ -532,7 +529,7 @@ theorem port_overlaps_loop_spec {X M P R AD : Type} (refM : core.convert.AsRef M
             rw [hro, Result.ok.injEq, Option.some.injEq] at hs'; subst hs'; exact absurd hp0 hp'
           · exact ⟨j, by have : j.val ≠ at'.val := fun h => e (UScalar.eq_of_val_eq h); omega, hj2, hc⟩
       · obtain ⟨ov, hov, hovv⟩ := overlaps_spec ⟨s.address, s.port, s.remote⟩ req
-        have hrp : Socket.receive_port refM mutM refP mutP s = ok ⟨s.address, s.port, s.remote⟩ := rfl
+        have hrp : Socket.receive_port mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s = ok ⟨s.address, s.port, s.remote⟩ := rfl
         have hne0 : (s.port != 0#u16) = true := by simp [hp0]
         cases ov
         · obtain ⟨b, hb, hbv⟩ := ih at1 (by omega) (by omega)
@@ -552,12 +549,10 @@ theorem port_overlaps_loop_spec {X M P R AD : Type} (refM : core.convert.AsRef M
           simp only [true_iff]
           exact ⟨at', le_refl _, hltv, ⟨s, hro, hp0, hovv.1 rfl⟩⟩
 
-theorem select_ephemeral_loop_spec {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
+theorem select_ephemeral_loop_spec
     {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
-    (hs : Sim refM refP rowsI refA BOOT c s q ups n)
-    (hR : ∀ i, ∃ o, rowsI.row s.rows i = ok o)
+    (hs : Sim mem c s q ups n)
+    (hR : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o)
     (addr : Option fictionet_core.addresses.Address)
     (rem : Option (fictionet_core.addresses.Address × U16))
     (start : Nat) :
@@ -569,12 +564,12 @@ theorem select_ephemeral_loop_spec {X M P R AD : Type} (refM : core.convert.AsRe
       remaining.val = k → k ≤ 64512 →
       port.val = 1024 + (start + (64512 - k)) % 64512 →
       ∃ r : Option U16,
-        Udp.select_ephemeral_loop (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD)
+        Udp.select_ephemeral_loop mem
           s addr rem port remaining = ok r ∧
         r.map (·.val) = ((List.range k).map fun j =>
           1024 + (start + (64512 - k + j)) % 64512).find? check ∧
         (∀ p, r = some p → 1024 ≤ p.val ∧
-          ∀ j : Usize, j.val < n.val → ¬ Clash rowsI s.rows ⟨addr, p, rem⟩ j) := by
+          ∀ j : Usize, j.val < n.val → ¬ Clash mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows ⟨addr, p, rem⟩ j) := by
   classical
   dsimp only
   intro k
@@ -588,9 +583,9 @@ theorem select_ephemeral_loop_spec {X M P R AD : Type} (refM : core.convert.AsRe
     intro port remaining hrem hk hport
     have hgt : remaining > 0#u32 := by
       show (0#u32).val < remaining.val; rw [hrem]; simp
-    obtain ⟨b, hb, hbv⟩ := port_overlaps_loop_spec (X := X) refM mutM refP mutP rowsI refA BOOT s.rows
+    obtain ⟨b, hb, hbv⟩ := port_overlaps_loop_spec (X := X) mem s.rows
       ⟨addr, port, rem⟩ n hR n.val 0#usize (by simp) (by simp)
-    have hpov : Udp.port_overlaps (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD)
+    have hpov : Udp.port_overlaps mem
         s ⟨addr, port, rem⟩ = ok b := by
       unfold Udp.port_overlaps; simp [hs.count, hb]
     have hclash_iff : (b = true) ↔ ¬ Udp.Host.ReceivePort.Unique q.host.ports
@@ -672,20 +667,18 @@ theorem select_ephemeral_loop_spec {X M P R AD : Type} (refM : core.convert.AsRe
       rw [Udp.select_ephemeral_loop]
       simp only [hgt, ↓reduceIte, hpov, bind_ok, hport1, hrem1, hr]
 
-theorem select_ephemeral_spec {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
+theorem select_ephemeral_spec
     {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
-    (hs : Sim refM refP rowsI refA BOOT c s q ups n)
-    (hR : ∀ i, ∃ o, rowsI.row s.rows i = ok o)
+    (hs : Sim mem c s q ups n)
+    (hR : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o)
     (req : fictionet_interface_datagrams_with_ports.BindRequest) (rand : U32) :
     ∃ r : Option U16,
-      Udp.select_ephemeral (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD)
+      Udp.select_ephemeral mem
         s req.address req.remote rand = ok r ∧
       Udp.Host.EphemeralSelects ephemeralFacts { rand := rand.val } q.host.ports
         { (bindOf req) with port := 0 } (r.map (·.val)) ∧
       (∀ p, r = some p → 1024 ≤ p.val ∧ p ≠ 0#u16 ∧
-        ∀ j : Usize, j.val < n.val → ¬ Clash rowsI s.rows { req with port := p } j) := by
+        ∀ j : Usize, j.val < n.val → ¬ Clash mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows { req with port := p } j) := by
   classical
   have hcntv : EPHEMERAL_COUNT.val = 64512 := by unfold EPHEMERAL_COUNT; rfl
   have hminv : EPHEMERAL_MIN.val = 1024 := by unfold EPHEMERAL_MIN; rfl
@@ -701,7 +694,7 @@ theorem select_ephemeral_spec {X M P R AD : Type} (refM : core.convert.AsRef M (
       show 1024 + rand.val % 64512 ≤ U16.max; scalar_tac))
   have hport0' : port0.val = 1024 + (rand.val % 64512 + (64512 - 64512)) % 64512 := by
     rw [hport0v, hminv, hcastv, Nat.sub_self, Nat.add_zero, Nat.mod_mod]
-  obtain ⟨r, hr, hfind, hres⟩ := select_ephemeral_loop_spec (X := X) refM mutM refP mutP rowsI refA BOOT hs hR
+  obtain ⟨r, hr, hfind, hres⟩ := select_ephemeral_loop_spec (X := X) mem hs hR
     req.address req.remote (rand.val % 64512) 64512 port0 EPHEMERAL_COUNT hcntv (le_refl _) hport0'
   refine ⟨r, ?_, ?_, fun p hp => ?_⟩
   · unfold Udp.select_ephemeral

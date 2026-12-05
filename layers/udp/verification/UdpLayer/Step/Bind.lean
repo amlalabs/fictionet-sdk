@@ -15,13 +15,14 @@ set_option linter.unusedSimpArgs false
 
 namespace UdpLayerSim
 
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+  (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
+
 /-- Shared specification for `bind_loop0`, `bind_loop1`, `bind_loop2`, and
 `bind_loop3`: it refuses at the first bound socket that overlaps `req`; with
 none, it binds the first free socket, or refuses with `TableFull` when every
 socket row is already bound. -/
-theorem bind_loop_generic {M P R : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
+theorem bind_loop_generic
     (hRows : RowsOk rowsI)
     (t : R) (req : fictionet_interface_datagrams_with_ports.BindRequest) (count : Usize)
     (hcnt : rowsI.count t = ok count)
@@ -203,27 +204,26 @@ theorem bind_loop_generic {M P R : Type} (refM : core.convert.AsRef M (Slice Met
           simp only [hlt, ↓reduceIte, hro, bind_ok, hp0, hrp, hb]
 
 /-- Shared `Sim` preservation when binding a non-clashing nonzero port into free row `F`. -/
-private theorem sim_bind_free {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (refP : core.convert.AsRef P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
-    (hRows : RowsOk rowsI) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
+private theorem sim_bind_free
+    (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n F : Usize} {s0 : Socket M P} {back : Option (Socket M P) → R}
-    (hs : Sim refM refP rowsI refA BOOT c s q ups n)
+    (hs : Sim mem c s q ups n)
     (chosen : fictionet_interface_datagrams_with_ports.BindRequest)
     (out : Slice U8) (h0 : chosen.port ≠ 0#u16)
-    (hFn : F.val < n.val) (hs0 : rowsI.row s.rows F = ok (some s0)) (hp0 : s0.port = 0#u16)
-    (hrm : rowsI.row_mut s.rows F = ok (some s0, back))
-    (hnc : ∀ j : Usize, j.val < n.val → ¬ Clash rowsI s.rows chosen j)
+    (hFn : F.val < n.val) (hs0 : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows F = ok (some s0)) (hp0 : s0.port = 0#u16)
+    (hrm : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s.rows F = ok (some s0, back))
+    (hnc : ∀ j : Usize, j.val < n.val → ¬ Clash mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows chosen j)
     (eb' : U32) (qeb' : Nat) (heb : eb'.val = qeb' % 2 ^ 32)
     (s1 : Socket M P) (h1p : s1.port = chosen.port) (h1a : s1.address = chosen.address)
     (h1r : s1.remote = chosen.remote) (h1rx : s1.rx = s0.rx) (h1b : s1.bootstrap = .Off)
     (h1tx : ∀ g : List (Udp.Host.SendRequest × Option Udp.Host.Address),
-      (∃ es met pay, View refM refP s0.tx es met pay ∧ c.cap ≤ pay.length ∧
+      (∃ es met pay, View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst s0.tx es met pay ∧ c.cap ≤ pay.length ∧
         List.Forall₂ (SendOf c pay.val) es g) →
-      ∃ es met pay, View refM refP s1.tx es met pay ∧ c.cap ≤ pay.length ∧
+      ∃ es met pay, View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst s1.tx es met pay ∧ c.cap ≤ pay.length ∧
         List.Forall₂ (SendOf c pay.val) es g) :
     let p := (bindOf chosen).receivePort
     p ∉ q.host.ports ∧
-    Sim refM refP rowsI refA BOOT c
+    Sim mem c
       ({ s with rows := back (some s1), ephemeral_binds := eb' } : Udp X M P R AD)
       { q with host := { q.host with ports := p :: q.host.ports }, ephemeralBinds := qeb' }
       (ups ++ [.answer (some (.Bound (.Bound ⟨chosen.address, chosen.port, chosen.remote⟩) (some F)), out)]) n := by
@@ -233,9 +233,9 @@ private theorem sim_bind_free {X M P R AD : Type} (refM : core.convert.AsRef M (
     simp only [portOfSock, h1p, h1a, h1r, hpdef, bindOf, Udp.Host.BindRequest.receivePort]
   have hs1p : s1.port = chosen.port := h1p
   obtain ⟨hcnt, hrows⟩ := hRows.1.2 s.rows F s0 back hrm s1
-  have hslots : Udp.Host.udpSlotCount rowsI (back (some s1)) = c.slotCount := by
-    rw [udpSlotCount_row_mut rowsI hRows hs.count hs0 hrm, hs.slots]
-  have hold : ∀ j : Usize, j.val < n.val → ∀ sj, rowsI.row s.rows j = ok (some sj) →
+  have hslots : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst (back (some s1)) = c.slotCount := by
+    rw [udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hs0 hrm, hs.slots]
+  have hold : ∀ j : Usize, j.val < n.val → ∀ sj, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j = ok (some sj) →
       sj.port ≠ 0#u16 → j ≠ F := by
     intro j _ sj hsj hpj e
     subst e
@@ -246,8 +246,8 @@ private theorem sim_bind_free {X M P R AD : Type} (refM : core.convert.AsRef M (
     intro hin
     obtain ⟨j, sj, hj, hsj, hpj, he⟩ := (hs.ports p).1 hin
     exact hnc j hj ⟨sj, hsj, hpj, by rw [← he]; exact overlaps_refl p⟩
-  have hrow' : ∀ j, rowsI.row (back (some s1)) j =
-      if j = F then ok (some s1) else rowsI.row s.rows j := hrows
+  have hrow' : ∀ j, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s1)) j =
+      if j = F then ok (some s1) else mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j := hrows
   obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
   have hupF : handlePort (ups ++ [.answer (some (.Bound (.Bound
       { address := chosen.address, port := chosen.port, remote := chosen.remote }) (some F)), out)]) F = p := by
@@ -294,7 +294,7 @@ private theorem sim_bind_free {X M P R AD : Type} (refM : core.convert.AsRef M (
       · rw [ite_eq_right ej] at hsj
         exact hs.apart i j si sj hi hj hsi hsj hpi hpj hij
   · refine ⟨g, fun j sj hj hsj => ?_, fun j hj hsj => ?_, hperm⟩
-    · show Row refM refP c { q with host := { q.host with ports := p :: q.host.ports }, ephemeralBinds := qeb' } _ j sj (g j.val)
+    · show Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst c { q with host := { q.host with ports := p :: q.host.ports }, ephemeralBinds := qeb' } _ j sj (g j.val)
       rw [show ({ s with rows := back (some s1), ephemeral_binds := eb' } : Udp X M P R AD).rows = back (some s1) from rfl,
         hrow'] at hsj
       by_cases e : j = F
@@ -349,35 +349,33 @@ private theorem sim_bind_free {X M P R AD : Type} (refM : core.convert.AsRef M (
 
 /-- Ephemeral bind (`req.port = 0`, RFC 6056 Algorithm 1) after address and
 remote-port checks have passed. -/
-private theorem bind_ephemeral_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
-    (hM : Lawful refM mutM) (hRows : RowsOk rowsI) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run}
-    {ups : List Up'} {n : Usize} (hs : Sim refM refP rowsI refA BOOT c s q ups n)
+private theorem bind_ephemeral_sim
+    (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run}
+    {ups : List Up'} {n : Usize} (hs : Sim mem c s q ups n)
     (req : fictionet_interface_datagrams_with_ports.BindRequest) (out : Slice U8)
     (hp0 : req.port = 0#u16)
     (hloc : ∀ a, (bindOf req).address = some a → a ∈ hostAddressesOf c)
     (hrem : ∀ ra rp, (bindOf req).remote = some (ra, rp) →
       1 ≤ rp ∧ rp < 65536 ∧ ∀ la, (bindOf req).address = some la → la.sameFamily ra = true) :
     let d := ephemeralDrawOf c.ephemeralSeed q.ephemeralBinds q.host.ports (bindOf req)
-    ∃ x s', Udp.bind_ephemeral (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) s req =
+    ∃ x s', Udp.bind_ephemeral mem s req =
         ok (x, s') ∧
       ∃ r host', Udp.Host.Step (Message := Msg) q.host
           (.bind (hostAddressesOf c) ephemeralFacts d (bindOf req) (some c.slotCount))
           (.bind r) host' ∧
         answerUp (some x, out) (.result (.bind r)) ∧
-        Sim refM refP rowsI refA BOOT c s'
+        Sim mem c s'
           { q with host := host',
                    ephemeralBinds := Udp.Host.nextEphemeralBinds (Message := Msg) q.ephemeralBinds
                      (.bind (hostAddressesOf c) ephemeralFacts d (bindOf req) (some c.slotCount)) (.bind r) }
           (ups ++ [.answer (some x, out)]) n := by
   dsimp only
   set d := ephemeralDrawOf c.ephemeralSeed q.ephemeralBinds q.host.ports (bindOf req) with hddef
-  have hR : ∀ i, ∃ o, rowsI.row s.rows i = ok o := fun i => by
+  have hR : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o := fun i => by
     obtain ⟨o, _, h, _⟩ := hRows.1.1 s.rows i; exact ⟨o, h⟩
-  obtain ⟨fo, hflo, hflm⟩ := find_free_row_loop_spec (X := X) refM mutM refP mutP rowsI refA BOOT s.rows n hR
+  obtain ⟨fo, hflo, hflm⟩ := find_free_row_loop_spec (X := X) mem s.rows n hR
     n.val 0#usize (by simp) (by simp)
-  have hffr : Udp.find_free_row (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) s = ok fo := by
+  have hffr : Udp.find_free_row mem s = ok fo := by
     unfold Udp.find_free_row; simp [hs.count, hflo]
   have hreq0 : (bindOf req).port = 0 := by simp [bindOf, hp0]
   have hh : ({ q.host with ports := q.host.ports } : Udp.Host.State) = q.host := rfl
@@ -402,12 +400,12 @@ private theorem bind_ephemeral_sim {X M P R AD : Type} (refM : core.convert.AsRe
         rfl
       rw [hwrap, hs.ephemeral.2, Nat.mod_add_mod]
     obtain ⟨g0, hg0, hgn0, hperm0⟩ := hs.rows
-    have hs_eb : Sim refM refP rowsI refA BOOT c ({ s with ephemeral_binds := eb1 } : Udp X M P R AD)
+    have hs_eb : Sim mem c ({ s with ephemeral_binds := eb1 } : Udp X M P R AD)
         { q with ephemeralBinds := q.ephemeralBinds + 1 } ups n :=
       ⟨hs.config, ⟨hs.ephemeral.1, heb1_val⟩, hs.count, hs.slots, hs.ports, hs.nodup, hs.apart,
         hs.heldPorts, hs.errs, hs.sentBound,
         ⟨g0, fun i si hi hsi => row_congr (hg0 i si hi hsi) rfl rfl, hgn0, hperm0⟩, hs.far, hs.boot, hs.bootstrapMode⟩
-    obtain ⟨po, hsel, heph, hpo⟩ := select_ephemeral_spec (X := X) refM mutM refP mutP rowsI refA BOOT hs_eb hR req rand
+    obtain ⟨po, hsel, heph, hpo⟩ := select_ephemeral_spec (X := X) mem hs_eb hR req rand
     have hreq_eq : ({ (bindOf req) with port := 0 } : Udp.Host.BindRequest) = bindOf req := by
       rcases req with ⟨addr, port, rem⟩
       simp only [bindOf] at *
@@ -422,8 +420,8 @@ private theorem bind_ephemeral_sim {X M P R AD : Type} (refM : core.convert.AsRe
     · obtain ⟨hge, hpne0, hnc⟩ := hpo port rfl
       obtain ⟨o', back, hro', hrm⟩ := hRows.1.1 s.rows F
       rw [hs0, Result.ok.injEq] at hro'; subst hro'
-      have hsb := socket_bind_bound refM mutM refP mutP s0 { req with port := port } hpne0
-      obtain ⟨s2, hck, h2p, h2a, h2r, h2rx, -, h2b, h2tx⟩ := check_source_row refM mutM refP mutP hM
+      have hsb := socket_bind_bound mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0 { req with port := port } hpne0
+      obtain ⟨s2, hck, h2p, h2a, h2r, h2rx, -, h2b, h2tx⟩ := check_source_row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
         { s0 with
           port := port
           address := req.address
@@ -431,11 +429,11 @@ private theorem bind_ephemeral_sim {X M P R AD : Type} (refM : core.convert.AsRe
           checked6 := SourceCheck.Unchecked
           remote := req.remote
           bootstrap := Bootstrap.Off } (hg0 F s0 hFn hs0).tx s.source4 s.source6 hs.config.1 hs.config.2.1
-      obtain ⟨hnotin, hsim'⟩ := sim_bind_free refM refP rowsI refA BOOT hRows hs { req with port := port } out
+      obtain ⟨hnotin, hsim'⟩ := sim_bind_free mem hRows hs { req with port := port } out
         hpne0 hFn hs0 hs0p hrm hnc eb1 (q.ephemeralBinds + 1) heb1_val s2 h2p h2a h2r h2rx h2b
         (fun g' htx => by
           obtain ⟨es, met, pay, v, hcap, hf⟩ := htx
-          obtain ⟨s3, hck3, -, -, -, -, -, -, h3tx⟩ := check_source_row (c := c) refM mutM refP mutP hM
+          obtain ⟨s3, hck3, -, -, -, -, -, -, h3tx⟩ := check_source_row (c := c) mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
             { s0 with
               port := port
               address := req.address
@@ -447,7 +445,7 @@ private theorem bind_ephemeral_sim {X M P R AD : Type} (refM : core.convert.AsRe
           subst hck3
           exact h3tx)
       set chosen := ({ req with port := port } : fictionet_interface_datagrams_with_ports.BindRequest)
-      have hbe : Udp.bind_ephemeral (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) s req =
+      have hbe : Udp.bind_ephemeral mem s req =
           ok (.Bound (.Bound ⟨req.address, port, req.remote⟩) (some F),
             { s with rows := back (some s2), ephemeral_binds := eb1 }) := by
         unfold Udp.bind_ephemeral
@@ -466,57 +464,55 @@ ephemeral bind finds no suitable port (`NoEphemeralPort`), or when an explicit
 port overlaps an existing receive port (`InUse`); otherwise the receive port
 created (ephemeral via RFC 6056 Algorithm 1 when `req.port = 0`, or explicit),
 keeping `Sim`. -/
-theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
-    (hM : Lawful refM mutM) (hRows : RowsOk rowsI) {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD} {q : Udp.Host.Run}
-    {ups : List Up'} {n : Usize} (hs : Sim refM refP rowsI refA BOOT c s q ups n) (now : U64)
+theorem bind_sim
+    (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD} {q : Udp.Host.Run}
+    {ups : List Up'} {n : Usize} (hs : Sim mem c s q ups n) (now : U64)
     (req : fictionet_interface_datagrams_with_ports.BindRequest) (out : Slice U8) :
     let d := ephemeralDrawOf c.ephemeralSeed q.ephemeralBinds q.host.ports (bindOf req)
-    ∃ x s', Udp.call (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) s now (.Bind req)
+    ∃ x s', Udp.call mem s now (.Bind req)
         out = ok (x, s', out) ∧
       ∃ r host', Udp.Host.Step (Message := Msg) q.host
           (.bind (hostAddressesOf c) ephemeralFacts d (bindOf req) (some c.slotCount))
           (.bind r) host' ∧
         answerUp (x, out) (.result (.bind r)) ∧
-        Sim refM refP rowsI refA BOOT c s'
+        Sim mem c s'
           { q with host := host',
                    ephemeralBinds := Udp.Host.nextEphemeralBinds (Message := Msg) q.ephemeralBinds
                      (.bind (hostAddressesOf c) ephemeralFacts d (bindOf req) (some c.slotCount)) (.bind r) }
           (ups ++ [.answer (x, out)]) n := by
   dsimp only
   set d := ephemeralDrawOf c.ephemeralSeed q.ephemeralBinds q.host.ports (bindOf req) with hddef
-  have hcall : ∀ x s', Udp.bind (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) s req =
-      ok (x, s') → Udp.call (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) s now
+  have hcall : ∀ x s', Udp.bind mem s req =
+      ok (x, s') → Udp.call mem s now
         (.Bind req) out = ok (some x, s', out) := by
     intro x s' h; simp [Udp.call, h]
   have hh : ({ q.host with ports := q.host.ports } : Udp.Host.State) = q.host := rfl
   -- Shared finish for an explicit nonzero port once the scan loop returns `(bo, oh, rt)`.
   have finish : ∀ (h0 : req.port ≠ 0#u16)
       (bo : fictionet_interface_datagrams_with_ports.BindOutcome) (oh : Option Usize) (rt : R),
-      Udp.bind (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) s req =
+      Udp.bind mem s req =
         ok (.Bound bo oh, { s with rows := rt }) →
       (∀ a, (bindOf req).address = some a → a ∈ hostAddressesOf c) →
       (∀ ra rp, (bindOf req).remote = some (ra, rp) →
         1 ≤ rp ∧ rp < 65536 ∧ ∀ la, (bindOf req).address = some la → la.sameFamily ra = true) →
-      ((∃ j : Usize, (0#usize).val ≤ j.val ∧ j.val < n.val ∧ Clash rowsI s.rows req j ∧
+      ((∃ j : Usize, (0#usize).val ≤ j.val ∧ j.val < n.val ∧ Clash mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows req j ∧
           (bo, oh, rt) = (.Refused .InUse, none, s.rows)) ∨
-       ((∀ j : Usize, (0#usize).val ≤ j.val → j.val < n.val → ¬ Clash rowsI s.rows req j) ∧
-        (((∀ j : Usize, j.val < n.val → ¬ Free rowsI s.rows j) ∧
+       ((∀ j : Usize, (0#usize).val ≤ j.val → j.val < n.val → ¬ Clash mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows req j) ∧
+        (((∀ j : Usize, j.val < n.val → ¬ Free mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows j) ∧
             (bo, oh, rt) = (.Refused .TableFull, none, s.rows)) ∨
-         (∃ F : Usize, F.val < n.val ∧ Free rowsI s.rows F ∧
-            (∀ j : Usize, j.val < F.val → ¬ Free rowsI s.rows j) ∧
-            ∃ s0 back, rowsI.row_mut s.rows F = ok (some s0, back) ∧ ∃ o s1 a s2,
-              Socket.bind refM mutM refP mutP s0 req = ok (o, s1) ∧ refA.as_ref s.addresses = ok a ∧
-              Socket.check_source refM mutM refP mutP s1 s.source4 s.source6 a = ok s2 ∧
+         (∃ F : Usize, F.val < n.val ∧ Free mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows F ∧
+            (∀ j : Usize, j.val < F.val → ¬ Free mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows j) ∧
+            ∃ s0 back, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s.rows F = ok (some s0, back) ∧ ∃ o s1 a s2,
+              Socket.bind mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0 req = ok (o, s1) ∧ mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref s.addresses = ok a ∧
+              Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s1 s.source4 s.source6 a = ok s2 ∧
               (bo, oh, rt) = (o, some F, back (some s2)))))) →
-      ∃ x s', Udp.call (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) s now (.Bind req)
+      ∃ x s', Udp.call mem s now (.Bind req)
           out = ok (x, s', out) ∧
         ∃ r host', Udp.Host.Step (Message := Msg) q.host
             (.bind (hostAddressesOf c) ephemeralFacts d (bindOf req) (some c.slotCount))
             (.bind r) host' ∧
           answerUp (x, out) (.result (.bind r)) ∧
-          Sim refM refP rowsI refA BOOT c s'
+          Sim mem c s'
             { q with host := host',
                      ephemeralBinds := Udp.Host.nextEphemeralBinds (Message := Msg) q.ephemeralBinds
                        (.bind (hostAddressesOf c) ephemeralFacts d (bindOf req) (some c.slotCount)) (.bind r) }
@@ -534,7 +530,7 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
         ⟨⟨c.slotCount, rfl, hle⟩, hh.symm⟩, rfl, ?_⟩
       exact sim_ups hs (fun hd => by rw [handlePort_append])
     · cases hEq
-      rw [socket_bind_bound refM mutM refP mutP s0 req h0, Result.ok.injEq, Prod.mk.injEq] at hb
+      rw [socket_bind_bound mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0 req h0, Result.ok.injEq, Prod.mk.injEq] at hb
       obtain ⟨rfl, rfl⟩ := hb
       obtain ⟨s0', hs0, hp0⟩ := hFree
       obtain ⟨o', back', hro, hrm'⟩ := hRows.1.1 s.rows F
@@ -544,7 +540,7 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
       rw [hs.config.2.2.2.2.1, Result.ok.injEq] at ha
       subst ha
       have hrow0 := (hs.rows.choose_spec.1 F s0 hFn hs0).tx
-      obtain ⟨s3, hck3, h3p, h3a, h3r, h3rx, -, h3b, -⟩ := check_source_row refM mutM refP mutP hM
+      obtain ⟨s3, hck3, h3p, h3a, h3r, h3rx, -, h3b, -⟩ := check_source_row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
         { s0 with
           port := req.port
           address := req.address
@@ -554,10 +550,10 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
           bootstrap := Bootstrap.Off } hrow0 s.source4 s.source6 hs.config.1 hs.config.2.1
       rw [hck, Result.ok.injEq] at hck3
       subst hck3
-      obtain ⟨hnotin, hsim'⟩ := sim_bind_free refM refP rowsI refA BOOT hRows hs req out h0 hFn hs0 hp0 hrm
+      obtain ⟨hnotin, hsim'⟩ := sim_bind_free mem hRows hs req out h0 hFn hs0 hp0 hrm
         (fun j hj => hnc j (by simp) hj) s.ephemeral_binds q.ephemeralBinds hs.ephemeral.2 s2 h3p h3a h3r
         h3rx h3b (fun g' htx => by
-          obtain ⟨s4, hck4, -, -, -, -, -, -, h4tx⟩ := check_source_row (c := c) refM mutM refP mutP hM
+          obtain ⟨s4, hck4, -, -, -, -, -, -, h4tx⟩ := check_source_row (c := c) mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
             { s0 with
               port := req.port
               address := req.address
@@ -574,14 +570,14 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
           rfl⟩, rfl, ?_⟩
       simpa [Udp.Host.nextEphemeralBinds, hreq_ne0] using hsim'
   have hchkAll : ∀ (rq : fictionet_interface_datagrams_with_ports.BindRequest), rq.port ≠ 0#u16 →
-      ∀ F s0, F.val < n.val → rowsI.row s.rows F = ok (some s0) → s0.port = 0#u16 →
-      ∀ o s1, Socket.bind refM mutM refP mutP s0 rq = ok (o, s1) →
-        ∃ a s2, refA.as_ref s.addresses = ok a ∧
-          Socket.check_source refM mutM refP mutP s1 s.source4 s.source6 a = ok s2 := by
+      ∀ F s0, F.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows F = ok (some s0) → s0.port = 0#u16 →
+      ∀ o s1, Socket.bind mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0 rq = ok (o, s1) →
+        ∃ a s2, mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref s.addresses = ok a ∧
+          Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s1 s.source4 s.source6 a = ok s2 := by
     intro rq hrq F s0 hF hs0 _ o s1 hb
-    rw [socket_bind_bound refM mutM refP mutP s0 rq hrq, Result.ok.injEq, Prod.mk.injEq] at hb
+    rw [socket_bind_bound mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0 rq hrq, Result.ok.injEq, Prod.mk.injEq] at hb
     obtain ⟨-, rfl⟩ := hb
-    obtain ⟨s2, hck, -⟩ := check_source_row refM mutM refP mutP hM
+    obtain ⟨s2, hck, -⟩ := check_source_row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
       { s0 with
         port := rq.port
         address := rq.address
@@ -598,14 +594,14 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
       by_cases h0 : port = 0#u16
       · subst h0
         obtain ⟨x, s', hbe, r, host', hst, hans, hsim'⟩ :=
-          bind_ephemeral_sim refM mutM refP mutP rowsI refA BOOT hM hRows hs ⟨none, 0#u16, none⟩ out rfl
+          bind_ephemeral_sim mem hM hRows hs ⟨none, 0#u16, none⟩ out rfl
             (fun a h => by simp [bindOf] at h) (fun _ _ h => by simp [bindOf, remoteOf] at h)
         exact ⟨some x, s', hcall _ _ (by unfold Udp.bind; simp [hbe]), r, host', hst, hans, hsim'⟩
-      · obtain ⟨⟨bo, oh, rt⟩, hr, hm⟩ := bind_loop_generic refM mutM refP mutP rowsI hRows s.rows
+      · obtain ⟨⟨bo, oh, rt⟩, hr, hm⟩ := bind_loop_generic mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows s.rows
           ⟨none, port, none⟩ n hs.count
-          (refA.as_ref s.addresses)
-          (fun s1 a => Socket.check_source refM mutM refP mutP s1 s.source4 s.source6 a)
-          (fun free at' => Udp.bind_loop0 (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD)
+          (mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref s.addresses)
+          (fun s1 a => Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s1 s.source4 s.source6 a)
+          (fun free at' => Udp.bind_loop0 mem
             s.rows s.source4 s.source6 s.addresses port n free at')
           (fun free at' => by rw [Udp.bind_loop0]; rfl)
           (hchkAll _ h0)
@@ -615,7 +611,7 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
           (fun a h => by simp [bindOf] at h)
           (fun _ _ h => by simp [bindOf, remoteOf] at h) hm
     | some a =>
-      obtain ⟨bown, hown, hownv⟩ := own_spec (X := X) refM mutM refP mutP rowsI refA BOOT hcfg
+      obtain ⟨bown, hown, hownv⟩ := own_spec (X := X) mem hcfg
         hs.config.1 hs.config.2.1 hs.config.2.2.2.2.1 a
       cases bown
       · refine ⟨some (.Bound (.Refused .NotLocal) none), s,
@@ -627,15 +623,15 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
         by_cases h0 : port = 0#u16
         · subst h0
           obtain ⟨x, s', hbe, r, host', hst, hans, hsim'⟩ :=
-            bind_ephemeral_sim refM mutM refP mutP rowsI refA BOOT hM hRows hs ⟨some a, 0#u16, none⟩ out rfl
+            bind_ephemeral_sim mem hM hRows hs ⟨some a, 0#u16, none⟩ out rfl
               (fun a' h => by simp [bindOf] at h; subst h; exact haloc)
               (fun _ _ h => by simp [bindOf, remoteOf] at h)
           exact ⟨some x, s', hcall _ _ (by unfold Udp.bind; simp [hown, hbe]), r, host', hst, hans, hsim'⟩
-        · obtain ⟨⟨bo, oh, rt⟩, hr, hm⟩ := bind_loop_generic refM mutM refP mutP rowsI hRows s.rows
+        · obtain ⟨⟨bo, oh, rt⟩, hr, hm⟩ := bind_loop_generic mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows s.rows
             ⟨some a, port, none⟩ n hs.count
-            (refA.as_ref s.addresses)
-            (fun s1 a => Socket.check_source refM mutM refP mutP s1 s.source4 s.source6 a)
-            (fun free at' => Udp.bind_loop1 (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD)
+            (mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref s.addresses)
+            (fun s1 a => Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s1 s.source4 s.source6 a)
+            (fun free at' => Udp.bind_loop1 mem
               s.rows s.source4 s.source6 s.addresses a port n free at')
             (fun free at' => by rw [Udp.bind_loop1]; rfl)
             (hchkAll _ h0)
@@ -661,7 +657,7 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
         by_cases h0 : port = 0#u16
         · subst h0
           obtain ⟨x, s', hbe, r, host', hst, hans, hsim'⟩ :=
-            bind_ephemeral_sim refM mutM refP mutP rowsI refA BOOT hM hRows hs ⟨none, 0#u16, some (ra, rp)⟩ out rfl
+            bind_ephemeral_sim mem hM hRows hs ⟨none, 0#u16, some (ra, rp)⟩ out rfl
               (fun a h => by simp [bindOf] at h) (fun ra' rp' hrem => by
                 simp only [bindOf, remoteOf, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hrem
                 obtain ⟨rfl, rfl⟩ := hrem
@@ -669,11 +665,11 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
           exact ⟨some x, s', hcall _ _ (by
               rw [udp_bind_some_ne_zero _ s none 0#u16 ra rp hrp0]; simp [hbe]),
             r, host', hst, hans, hsim'⟩
-        · obtain ⟨⟨bo, oh, rt⟩, hr, hm⟩ := bind_loop_generic refM mutM refP mutP rowsI hRows s.rows
+        · obtain ⟨⟨bo, oh, rt⟩, hr, hm⟩ := bind_loop_generic mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows s.rows
             ⟨none, port, some (ra, rp)⟩ n hs.count
-            (refA.as_ref s.addresses)
-            (fun s1 a => Socket.check_source refM mutM refP mutP s1 s.source4 s.source6 a)
-            (fun free at' => Udp.bind_loop2 (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD)
+            (mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref s.addresses)
+            (fun s1 a => Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s1 s.source4 s.source6 a)
+            (fun free at' => Udp.bind_loop2 mem
               s.rows s.source4 s.source6 s.addresses port ra rp n free at')
             (fun free at' => by rw [Udp.bind_loop2]; rfl)
             (hchkAll _ h0)
@@ -687,7 +683,7 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
           obtain ⟨rfl, rfl⟩ := hrem
           exact ⟨hrp_pos, by scalar_tac, fun la hla => by simp [bindOf] at hla⟩
       | some a =>
-        obtain ⟨bown, hown, hownv⟩ := own_spec (X := X) refM mutM refP mutP rowsI refA BOOT hcfg
+        obtain ⟨bown, hown, hownv⟩ := own_spec (X := X) mem hcfg
           hs.config.1 hs.config.2.1 hs.config.2.2.2.2.1 a
         cases bown
         · refine ⟨some (.Bound (.Refused .NotLocal) none), s,
@@ -713,7 +709,7 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
             by_cases h0 : port = 0#u16
             · subst h0
               obtain ⟨x, s', hbe, r, host', hst, hans, hsim'⟩ :=
-                bind_ephemeral_sim refM mutM refP mutP rowsI refA BOOT hM hRows hs ⟨some a, 0#u16, some (ra, rp)⟩ out rfl
+                bind_ephemeral_sim mem hM hRows hs ⟨some a, 0#u16, some (ra, rp)⟩ out rfl
                   (fun a' h => by simp [bindOf] at h; subst h; exact haloc) (fun ra' rp' hrem => by
                     simp only [bindOf, remoteOf, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hrem
                     obtain ⟨rfl, rfl⟩ := hrem
@@ -722,11 +718,11 @@ theorem bind_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
                   rw [udp_bind_some_ne_zero _ s (some a) 0#u16 ra rp hrp0]
                   simp [hown, hsf, hbe]),
                 r, host', hst, hans, hsim'⟩
-            · obtain ⟨⟨bo, oh, rt⟩, hr, hm⟩ := bind_loop_generic refM mutM refP mutP rowsI hRows s.rows
+            · obtain ⟨⟨bo, oh, rt⟩, hr, hm⟩ := bind_loop_generic mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows s.rows
                 ⟨some a, port, some (ra, rp)⟩ n hs.count
-                (refA.as_ref s.addresses)
-                (fun s1 a => Socket.check_source refM mutM refP mutP s1 s.source4 s.source6 a)
-                (fun free at' => Udp.bind_loop3 (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD)
+                (mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref s.addresses)
+                (fun s1 a => Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s1 s.source4 s.source6 a)
+                (fun free at' => Udp.bind_loop3 mem
                   s.rows s.source4 s.source6 s.addresses a port ra rp n free at')
                 (fun free at' => by rw [Udp.bind_loop3]; rfl)
                 (hchkAll _ h0)

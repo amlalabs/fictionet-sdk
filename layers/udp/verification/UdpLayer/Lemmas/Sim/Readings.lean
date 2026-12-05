@@ -15,6 +15,8 @@ set_option linter.unusedSimpArgs false
 
 namespace UdpLayerSim
 
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+
 theorem toAddress_octets' (x : fictionet_core.addresses.Address) :
     (toAddress x).octets = addrOcts x := by
   cases x <;> rfl
@@ -132,11 +134,11 @@ theorem overlaps_spec (rp : fictionet_interface_datagrams_with_ports.ReceivePort
     exact ⟨fun ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ => ⟨congrArg UScalar.val h1, h2, h3, h4⟩,
       fun ⟨h1, h2, h3, h4⟩ => ⟨⟨⟨UScalar.eq_of_val_eq h1, h2⟩, h3⟩, h4⟩⟩
 
+variable {mem} in
 /-- Every receive port is on a port other than zero. -/
-theorem port_ne_zero {X M P R AD : Type} {refM : core.convert.AsRef M (Slice Meta)}
-    {refP : core.convert.AsRef P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)} {refA : core.convert.AsRef AD memory.Addresses} {BOOT : Result Bootstrap}
+theorem port_ne_zero
     {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
-    (hs : Sim refM refP rowsI refA BOOT c s q ups n) {p : Udp.Host.ReceivePort} (hp : p ∈ q.host.ports) :
+    (hs : Sim mem c s q ups n) {p : Udp.Host.ReceivePort} (hp : p ∈ q.host.ports) :
     p ≠ nullPort := by
   obtain ⟨i, s', -, -, h0, rfl⟩ := (hs.ports p).1 hp
   intro e

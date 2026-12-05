@@ -15,18 +15,19 @@ set_option autoImplicit false
 
 namespace UdpLayerRfc
 
-theorem front_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (q : Queue M P) (met : Slice Meta)
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+  (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
+
+theorem front_spec
+    (q : Queue M P) (met : Slice Meta)
     (hm : refM.as_ref q.meta = ok met) (hne : q.len ≠ 0#usize) (hst : q.start.val < met.length) :
     Queue.front refM mutM refP mutP q = ok (some (met.val[q.start.val]'hst)) := by
   unfold Queue.front
   obtain ⟨m, hmv, hmeq⟩ := ok_of_spec (Slice.index_usize_spec met q.start hst)
   simp [hne, hm, hmv, hmeq]
 
-theorem front_data_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (q : Queue M P) (met : Slice Meta) (pay : Slice U8)
+theorem front_data_spec
+    (q : Queue M P) (met : Slice Meta) (pay : Slice U8)
     (hm : refM.as_ref q.meta = ok met) (hp : refP.as_ref q.payload = ok pay)
     (hne : q.len ≠ 0#usize) (hst : q.start.val < met.length)
     (hfit : (met.val[q.start.val]'hst).offset.val + (met.val[q.start.val]'hst).len.val ≤ pay.length)
@@ -57,9 +58,8 @@ theorem front_data_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
     congr 1
     omega
 
-theorem pop_spec {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (q : Queue M P) (met : Slice Meta)
+theorem pop_spec
+    (q : Queue M P) (met : Slice Meta)
     (hm : refM.as_ref q.meta = ok met) (hne : q.len ≠ 0#usize) (hst : q.start.val < met.length) :
     ∃ q', Queue.pop refM mutM refP mutP q = ok q' := by
   unfold Queue.pop
@@ -86,17 +86,15 @@ theorem reach (turn n i : Nat) (hi : i < n) : ∃ k, k < n ∧ (turn + k) % n = 
     rw [Nat.mul_add, Nat.mul_one]; omega
   rw [this, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hi]
 
-theorem next_sender_loop_spec {X M P R A : Type} (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
-    (refP : core.convert.AsRef P (Slice U8)) (mutP : core.convert.AsMut P (Slice U8))
-    (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef A memory.Addresses) (BOOT : Result Bootstrap)
-    (t : R) (count : Usize) (a0 : Nat) (hrow : ∀ i, ∃ o, rowsI.row t i = ok o) :
+theorem next_sender_loop_spec
+    (t : R) (count : Usize) (a0 : Nat) (hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok o) :
     ∀ (k : Nat) (at' seen : Usize), count.val - seen.val = k → seen.val ≤ count.val →
       (seen.val < count.val → at'.val = (a0 + seen.val) % count.val) →
-      ∃ r, Udp.next_sender_loop (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R A) t count at' seen = ok r ∧
+      ∃ r, Udp.next_sender_loop mem t count at' seen = ok r ∧
         match r with
-        | some j => j.val < count.val ∧ ∃ s, rowsI.row t j = ok (some s) ∧ s.tx.len ≠ 0#usize
+        | some j => j.val < count.val ∧ ∃ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) ∧ s.tx.len ≠ 0#usize
         | none => ∀ k' : Nat, seen.val ≤ k' → k' < count.val → ∀ j : Usize,
-            j.val = (a0 + k') % count.val → ∀ s, rowsI.row t j = ok (some s) →
+            j.val = (a0 + k') % count.val → ∀ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) →
             s.tx.len = 0#usize := by
   intro k
   induction k with
@@ -120,9 +118,9 @@ theorem next_sender_loop_spec {X M P R A : Type} (refM : core.convert.AsRef M (S
       scalar_tac))
     have one : (1#usize).val = 1 := rfl
     rw [one] at hs1v ha1v
-    have hnext : ∃ nx : Usize, (if at1 = count then Udp.next_sender_loop (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R A) t count 0#usize seen1
-        else Udp.next_sender_loop (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R A) t count at1 seen1) =
-          Udp.next_sender_loop (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R A) t count nx seen1 ∧
+    have hnext : ∃ nx : Usize, (if at1 = count then Udp.next_sender_loop mem t count 0#usize seen1
+        else Udp.next_sender_loop mem t count at1 seen1) =
+          Udp.next_sender_loop mem t count nx seen1 ∧
         (seen1.val < count.val → nx.val = (a0 + seen1.val) % count.val) := by
       by_cases he : at1 = count
       · refine ⟨0#usize, by simp [he], fun _ => ?_⟩
@@ -143,11 +141,11 @@ theorem next_sender_loop_spec {X M P R A : Type} (refM : core.convert.AsRef M (S
     obtain ⟨nx, hnx, hnxv⟩ := hnext
     obtain ⟨r, hr, hm⟩ := ih nx seen1 (by omega) (by omega) hnxv
     obtain ⟨o, ho⟩ := hrow at'
-    have rest : (∀ s, rowsI.row t at' = ok (some s) → s.tx.len = 0#usize) →
+    have rest : (∀ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t at' = ok (some s) → s.tx.len = 0#usize) →
         (match (generalizing := false) r with
-          | some j => j.val < count.val ∧ ∃ s, rowsI.row t j = ok (some s) ∧ s.tx.len ≠ 0#usize
+          | some j => j.val < count.val ∧ ∃ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) ∧ s.tx.len ≠ 0#usize
           | none => ∀ k' : Nat, seen.val ≤ k' → k' < count.val → ∀ j : Usize,
-              j.val = (a0 + k') % count.val → ∀ s, rowsI.row t j = ok (some s) →
+              j.val = (a0 + k') % count.val → ∀ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) →
               s.tx.len = 0#usize) := by
       intro hhere
       rcases r with _ | j
@@ -185,16 +183,15 @@ theorem next_sender_loop_spec {X M P R A : Type} (refM : core.convert.AsRef M (S
 
 /-- A send queue's integrity: its positions lie in its entries, and every
 queued entry lies inside its octets. -/
-def TxInv {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (refP : core.convert.AsRef P (Slice U8)) (q : Queue M P) : Prop :=
+def TxInv
+    (q : Queue M P) : Prop :=
   ∀ met pay, refM.as_ref q.meta = ok met → refP.as_ref q.payload = ok pay →
     q.len.val ≤ met.length ∧ (q.len.val ≠ 0 → q.start.val < met.length) ∧
     ∀ k, k < q.len.val → ∀ m ∈ met.val[(q.start.val + k) % met.length]?,
       m.offset.val + m.len.val ≤ pay.length ∧ ∃ sp sc t hl df, m.entry = .Outbound sp sc t hl df
 
-theorem pop_spec2 {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (hM : Lawful refM mutM) (hP : Lawful refP mutP)
+theorem pop_spec2
+    (hM : Lawful refM mutM) (hP : Lawful refP mutP)
     (q : Queue M P) (hinv : TxInv refM refP q) (hne : q.len ≠ 0#usize) :
     ∃ q', Queue.pop refM mutM refP mutP q = ok q' ∧ q'.meta = q.meta ∧ q'.payload = q.payload ∧
       q'.len.val + 1 = q.len.val ∧ TxInv refM refP q' ∧
@@ -241,7 +238,7 @@ theorem pop_spec2 {M P : Type} (refM : core.convert.AsRef M (Slice Meta))
 /-- The rows read back what is written back: `row` and `row_mut` see one
 row, and a row written back through `row_mut` is what `row` then gives, the
 others and the count unchanged. -/
-def RowsLaw {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P)) : Prop :=
+def RowsLaw : Prop :=
   (∀ t i, ∃ o back, rowsI.row t i = ok o ∧ rowsI.row_mut t i = ok (o, back)) ∧
   ∀ t i s back, rowsI.row_mut t i = ok (some s, back) → ∀ s',
     rowsI.count (back (some s')) = rowsI.count t ∧
@@ -261,18 +258,18 @@ theorem rowLen_some {M P : Type} (s : Socket M P) : rowLen (ok (some s)) = s.tx.
   rw [← this]
 
 /-- The queued datagrams of the rows below `n`, counted. -/
-noncomputable def txl {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P)) (t : R)
+noncomputable def txl (t : R)
     (j : Nat) : Nat :=
   if h : j < 2 ^ UScalarTy.Usize.numBits then rowLen (rowsI.row t (UScalar.ofNatCore j h)) else 0
 
-noncomputable def total {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P)) (t : R)
+noncomputable def total (t : R)
     (n : Nat) : Nat :=
   ∑ j ∈ Finset.range n, txl rowsI t j
 
 theorem ofNatCore_self (i : Usize) (h : i.val < 2 ^ UScalarTy.Usize.numBits) :
     UScalar.ofNatCore i.val h = i := UScalar.eq_of_val_eq (UScalar.ofNatCore_val_eq h)
 
-theorem total_drop {M P R : Type} (rowsI : fictionet_core.layer.Rows R (Socket M P))
+theorem total_drop
     (hlaw : RowsLaw rowsI) (t : R) (i : Usize) (s : Socket M P) (back : Option (Socket M P) → R)
     (hrm : rowsI.row_mut t i = ok (some s, back)) (s' : Socket M P)
     (hl : s'.tx.len.val + 1 = s.tx.len.val) (n : Nat) (hi : i.val < n) :

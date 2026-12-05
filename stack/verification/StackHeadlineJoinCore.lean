@@ -617,14 +617,7 @@ theorem iface_reach_joined_of_link_and_tcp
   have p₃ : PadsNothing (tcpTakes tcpMem) (fun t => ∃ l h, Rel₃ t l h) :=
     fun t rq hd _ h => TcpLayerTop.pads_nothing tcpMem t rq hd trivial h
   have p₄ : PadsNothing (udpTakes udpMem) (fun t => ∃ l h, Rel₄ t l h) :=
-    UdpLayerTop.pads_nothing
-      udpMem.coreconvertAsRefSelf_MetaSliceMetaInst
-      udpMem.coreconvertAsMutSelf_MetaSliceMetaInst
-      udpMem.coreconvertAsRefSelf_PayloadSliceU8Inst
-      udpMem.coreconvertAsMutSelf_PayloadSliceU8Inst
-      udpMem.fictionet_corelayerRowsSelf_RowsSocketInst
-      udpMem.coreconvertAsRefSelf_AddressesAddressesInst
-      udpMem.BOOTSTRAP _
+    UdpLayerTop.pads_nothing udpMem _
   obtain ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, -, -, -, -, j₁₂, j₂₃₄⟩ :=
     Machines.Calls.iface_reach_joined
       m₁ m₂ m₃ m₄ p₂ p₃ p₄
@@ -854,14 +847,7 @@ theorem stack_reach_joined_of_link_and_tcp
   have p₃ : PadsNothing (tcpTakes tcpMem) (fun t => ∃ l h, Rel₃ t l h) :=
     fun t rq hd _ h => TcpLayerTop.pads_nothing tcpMem t rq hd trivial h
   have p₄ : PadsNothing (udpTakes udpMem) (fun t => ∃ l h, Rel₄ t l h) :=
-    UdpLayerTop.pads_nothing
-      udpMem.coreconvertAsRefSelf_MetaSliceMetaInst
-      udpMem.coreconvertAsMutSelf_MetaSliceMetaInst
-      udpMem.coreconvertAsRefSelf_PayloadSliceU8Inst
-      udpMem.coreconvertAsMutSelf_PayloadSliceU8Inst
-      udpMem.fictionet_corelayerRowsSelf_RowsSocketInst
-      udpMem.coreconvertAsRefSelf_AddressesAddressesInst
-      udpMem.BOOTSTRAP _
+    UdpLayerTop.pads_nothing udpMem _
   obtain ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, -, -, -, -, j₁₂, j₂₃₄⟩ :=
     Machines.Calls.stack_reach_joined
       m₁ m₂ m₃ m₄ p₂ p₃ p₄

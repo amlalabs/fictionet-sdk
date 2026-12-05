@@ -14,16 +14,18 @@ set_option linter.unusedSimpArgs false
 
 namespace UdpLayerSim
 
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+
 theorem handle_closed (ups : List Up') (hd : Usize) (out : Slice U8) (j : Usize) :
     handlePort (ups ++ [.answer (some (.Closed hd), out)]) j =
       if hd = j then nullPort else handlePort ups j := by
   rw [handlePort_append]
 
+variable {mem} in
 /-- Closing what is no receive port changes nothing of the host. -/
-theorem close_null {X M P R AD : Type} {refM : core.convert.AsRef M (Slice Meta)}
-    {refP : core.convert.AsRef P (Slice U8)} {rowsI : fictionet_core.layer.Rows R (Socket M P)} {refA : core.convert.AsRef AD memory.Addresses} {BOOT : Result Bootstrap}
+theorem close_null
     {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
-    (hs : Sim refM refP rowsI refA BOOT c s q ups n) :
+    (hs : Sim mem c s q ups n) :
     (Udp.Host.State.mk (q.host.ports.erase nullPort)
       (q.host.held.filter (fun h => h.port != nullPort))
       q.host.sent (q.host.bootstrap.filter (fun p => p != nullPort))) = q.host := by
@@ -45,16 +47,14 @@ theorem close_null {X M P R AD : Type} {refM : core.convert.AsRef M (Slice Meta)
 
 /-- A close is `rfc/udp`'s close of the receive port its handle names: the
 port goes, and the datagrams held for it. -/
-theorem close_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
-    (mutM : core.convert.AsMut M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
-    (mutP : core.convert.AsMut P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P)) (refA : core.convert.AsRef AD memory.Addresses) (BOOT : Result Bootstrap)
-    (hRows : RowsOk rowsI) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
-    {n : Usize} (hs : Sim refM refP rowsI refA BOOT c s q ups n) (now : U64) (hd : Usize) (out : Slice U8) :
-    ∃ x s', Udp.call (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) s now (.Close hd)
+theorem close_sim
+    (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
+    {n : Usize} (hs : Sim mem c s q ups n) (now : U64) (hd : Usize) (out : Slice U8) :
+    ∃ x s', Udp.call mem s now (.Close hd)
         out = ok (x, s', out) ∧
       ∃ host', Udp.Host.Step (Message := Msg) q.host (.close (handlePort ups hd)) .closed host' ∧
         answerUp (x, out) (.result .closed) ∧
-        Sim refM refP rowsI refA BOOT c s' { q with host := host' } (ups ++ [.answer (x, out)]) n := by
+        Sim mem c s' { q with host := host' } (ups ++ [.answer (x, out)]) n := by
   obtain ⟨o, back, hro, hrm⟩ := hRows.1.1 s.rows hd
   obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
   have hupj : ∀ j, j ≠ hd → handlePort (ups ++ [.answer (some (.Closed hd), out)]) j =
@@ -81,7 +81,7 @@ theorem close_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
     have hrows := hRows.1.2 s.rows hd s0 back hrm
     have h0 := hg hd s0 hn hro
     obtain ⟨es, met, pay, hv, hcap, hdg, hes0, hheld⟩ := h0.rx
-    obtain ⟨hcl, hv'⟩ := clear_view refM mutM refP mutP hv
+    obtain ⟨hcl, hv'⟩ := clear_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
     set s1 : Socket M P :=
       { s0 with
         port := 0#u16
@@ -91,16 +91,16 @@ theorem close_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
         remote := none
         bootstrap := Bootstrap.Off
         rx := { s0.rx with start := 0#usize, len := 0#usize, tail := 0#usize } } with hs1
-    have hclose : Socket.close refM mutM refP mutP s0 = ok s1 := by
+    have hclose : Socket.close mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0 = ok s1 := by
       simp [Socket.close, hcl, s1]
-    have hcall : Udp.call (⟨BOOT, refM, mutM, refP, mutP, rowsI, refA⟩ : memory.Memory X M P R AD) s now
+    have hcall : Udp.call mem s now
         (.Close hd) out = ok (some (.Closed hd), { s with rows := back (some s1) }, out) := by
       simp [Udp.call, hrm, hclose]
-    have hrow' : ∀ j, rowsI.row (back (some s1)) j =
-        if j = hd then ok (some s1) else rowsI.row s.rows j := (hrows s1).2
+    have hrow' : ∀ j, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s1)) j =
+        if j = hd then ok (some s1) else mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j := (hrows s1).2
     -- The row is unbound after, its receive queue empty.
     have hrowd : ∀ q' : Udp.Host.Run,
-        Row refM refP c q' (ups ++ [.answer (some (.Closed hd), out)]) hd s1 (g hd.val) := by
+        Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst c q' (ups ++ [.answer (some (.Closed hd), out)]) hd s1 (g hd.val) := by
       intro q'
       refine ⟨by rw [hupd]; simp [s1], ⟨[], met, pay, hv', hcap, by simp, fun _ => rfl,
         fun h => absurd rfl h⟩, h0.tx⟩
@@ -112,7 +112,7 @@ theorem close_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
       refine ⟨hs.config, hs.ephemeral, by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows =
           back (some s1) from rfl, (hrows s1).1, hs.count],
         by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows = back (some s1) from rfl,
-          udpSlotCount_row_mut rowsI hRows hs.count hro hrm, hs.slots],
+          udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hro hrm, hs.slots],
         fun p' => ?_, hs.nodup, ?_,
         hs.heldPorts, hs.errs, hs.sentBound,
         ⟨g, fun j sj hj hsj => ?_, fun j hj hsj => ?_, hperm⟩, fun i hi => ?_,
@@ -172,7 +172,7 @@ theorem close_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
       set p := portOfSock s0 with hpdef
       have hpn : handlePort ups hd = p := by rw [h0.handle]; simp [hp0, hpdef]
       have hpin : p ∈ q.host.ports := (hs.ports p).2 ⟨hd, s0, hn, hro, hp0, rfl⟩
-      have hother : ∀ j sj, j.val < n.val → rowsI.row s.rows j = ok (some sj) → sj.port ≠ 0#u16 →
+      have hother : ∀ j sj, j.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j = ok (some sj) → sj.port ≠ 0#u16 →
           j ≠ hd → portOfSock sj ≠ p := by
         intro j sj hj hsj hpj e he
         exact hs.apart j hd sj s0 hj hn hsj hro hpj hp0 e (by rw [he]; exact overlaps_refl p)
@@ -181,7 +181,7 @@ theorem close_sim {X M P R AD : Type} (refM : core.convert.AsRef M (Slice Meta))
       refine ⟨hs.config, hs.ephemeral, by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows =
           back (some s1) from rfl, (hrows s1).1, hs.count],
         by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows = back (some s1) from rfl,
-          udpSlotCount_row_mut rowsI hRows hs.count hro hrm, hs.slots],
+          udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hro hrm, hs.slots],
         fun p' => ?_,
         hs.nodup.erase p, ?_, ?_, hs.errs, hs.sentBound,
         ⟨g, fun j sj hj hsj => ?_, fun j hj hsj => ?_, hperm⟩,

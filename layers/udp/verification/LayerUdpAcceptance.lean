@@ -16,6 +16,8 @@ open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc
 
 namespace UdpLayerAcceptance
 
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+
 /-- A slice of a list. -/
 def sl {T : Type} (l : List T) (h : l.length ≤ 4294967295 := by decide) : Slice T :=
   Slice.from l (by have := h; scalar_tac)
@@ -1185,7 +1187,7 @@ binder. `#guard_msgs` fails this file if the refusal changes. -/
 
 namespace UdpLayerAcceptance
 
-theorem udp_fixed_config {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+theorem udp_fixed_config
     (hM : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MetaSliceMetaInst
       mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (hP : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst
