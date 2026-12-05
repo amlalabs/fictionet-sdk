@@ -13,6 +13,7 @@ import CodecMeaning.Copy
 import RttProofs
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
@@ -596,183 +597,148 @@ private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
   have hrow1 : ∀ i : Usize, i.val < rs.length →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row sClk.rows i = ok (rs[i.val]?.join) := by
     rw [hsClk_rows]; exact hrow
-  unfold Tcp.take_general at htake
-  rw [hsc, bind_ok] at htake
-  simp only [uncurry_apply_pair] at htake
+  have owedFull : ∀ {t : Tcp M Bf Rn Rw Ow} {owed : Slice Owed}, t.owed = s.owed →
+      t.owed_len = s.owed_len →
+      mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref t.owed = ok owed →
+      t.owed_len = Slice.len owed → s.owed_len.val = (lw.view s.owed).length := by
+    intro t owed ho hl view full
+    rw [ho, lw.as_ref] at view
+    obtain rfl := ok_inj view
+    rw [hl] at full
+    have := congrArg UScalar.val full
+    rwa [Slice.len_val] at this
+  have tickOwed : ∀ {idx : Usize} {b : Bool} {t : Tcp M Bf Rn Rw Ow},
+      Tcp.tick_row_for_take mem sClk idx (TcpLayerStepClock.effNow s now) = ok (b, t) →
+      t.owed = s.owed ∧ t.owed_len = s.owed_len := by
+    intro idx b t tick
+    obtain ⟨ho, hl⟩ := tick_row_for_take_owed sClk t idx _ b tick
+    exact ⟨ho.trans hsClk_owed, hl.trans hsClk_len⟩
+  have hff : ∀ sp dp, Tcp.find_for mem sClk network sp dp =
+      Tcp.find mem sClk (match network with
+        | .V4 a b => { network := .V4 b a, local_port := dp, remote_port := sp }
+        | .V6 a b => { network := .V6 b a, local_port := dp, remote_port := sp }) := by
+    intro sp dp
+    exact find_for_eq_find sClk rs count network sp dp _ (by cases network <;> rfl) hcnt1 hlen hrow1
   cases network <;>
   (dsimp only at hsn ⊢
    subst hsn
-   obtain ⟨r, hdec_r, htake⟩ := bind_ok_inv htake
-   have hdec_cl := decode_received_rfc_with_options _ bytes r hdec_r
-   cases r with
-   | Err err =>
-     obtain ⟨e, he_rec⟩ := hdec_cl
-     obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj htake)
-     exact Or.inl ⟨e, e1.symm, e2.symm, he_rec⟩
-   | Ok decoded =>
-     obtain ⟨seg, hseg_rec, hh, -⟩ := hdec_cl
-     obtain ⟨sg, hsg, htake⟩ := bind_ok_inv htake
+   cases TcpLayerTakeGeneral.to_run mem htake with
+   | dropped clock decode =>
+     rw [hsc] at clock
+     obtain ⟨he, hs⟩ := Prod.mk.inj (ok_inj clock)
+     subst he hs
+     obtain ⟨e, he_rec⟩ := decode_received_rfc_with_options _ bytes _ decode
+     exact Or.inl ⟨e, rfl, rfl, he_rec⟩
+   | @ignored eff s1 decoded sg clock decode hsg ignore =>
+     rw [hsc] at clock
+     obtain ⟨he, hs⟩ := Prod.mk.inj (ok_inj clock)
+     subst he hs
+     obtain ⟨seg, hseg_rec, hh, -⟩ := decode_received_rfc_with_options _ bytes _ decode
      obtain ⟨-, -, gfl, -, -, -, -, -⟩ := TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) sg hsg
      have hflags : seg.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := by
        rw [hh, gfl]
      obtain ⟨syns', hsyns', hign⟩ := syn_ignored_clean dgram _ sg.flags seg hflags
      rw [hsyns] at hsyns'
      obtain rfl := ok_inj hsyns'
-     rw [hign, bind_ok] at htake
-     dsimp only at htake ⊢
-     refine Or.inr ⟨seg, hseg_rec, ?_, ?_⟩
-     · intro hdisc
-       rw [hdisc] at htake
-       simp only [↓reduceIte] at htake
-       obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj htake)
-       exact ⟨e1.symm, e2.symm, (ingress_of_unicast dgram _ seg admitted).trans hdisc⟩
-     · intro hdisc
-       have kept := (ingress_of_unicast dgram _ seg admitted).trans hdisc
-       rw [hdisc] at htake
-       simp only [Bool.false_eq_true, ↓reduceIte] at htake
-       obtain ⟨p_ts, -, htake⟩ := bind_ok_inv htake
-       rcases p_ts with ⟨o_ts, seg_ts_p, seg_ts_ecr⟩
-       simp only [uncurry_apply_pair] at htake
-       rw [find_for_eq_find sClk rs count _ decoded.fields.source_port decoded.fields.destination_port _
-         (by unfold ends_of; rfl) hcnt1 hlen hrow1] at htake
-       obtain ⟨found, hfind, -⟩ := TcpLayerDispatch.find_dispatch_rfc sClk rs _
-         { segment := seg } (by simp [TcpProtoSpec.Lookup.discardsIngress, TcpProtoSpec.discardsBroadcast, TcpProtoSpec.discardsSyn]) count hcnt1 hlen hrow1
-       rw [hfind, bind_ok] at htake
+     rw [hign] at ignore
+     have hx := ok_inj ignore
+     dsimp only at hx ⊢
+     exact Or.inr ⟨seg, hseg_rec,
+       fun hdisc => ⟨rfl, rfl, (ingress_of_unicast dgram _ seg admitted).trans hdisc⟩,
+       fun hdisc => absurd (hx.symm.trans hdisc) (by simp)⟩
+   | @kept eff s1 decoded sg r s'' clock decode hsg keep found =>
+     rw [hsc] at clock
+     obtain ⟨he, hs⟩ := Prod.mk.inj (ok_inj clock)
+     subst he
+     obtain ⟨seg, hseg_rec, hh, -⟩ := decode_received_rfc_with_options _ bytes _ decode
+     obtain ⟨-, -, gfl, -, -, -, -, -⟩ := TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) sg hsg
+     have hflags : seg.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := by
+       rw [hh, gfl]
+     obtain ⟨syns', hsyns', hign⟩ := syn_ignored_clean dgram _ sg.flags seg hflags
+     rw [hsyns] at hsyns'
+     obtain rfl := ok_inj hsyns'
+     rw [hign] at keep
+     have hx := ok_inj keep
+     dsimp only at hx ⊢
+     refine Or.inr ⟨seg, hseg_rec, fun hdisc => absurd (hx.symm.trans hdisc) (by simp), ?_⟩
+     intro hdisc
+     have kept := (ingress_of_unicast dgram _ seg admitted).trans hdisc
+     obtain ⟨found', hfind, -⟩ := TcpLayerDispatch.find_dispatch_rfc sClk rs _
+       { segment := seg } (by simp [TcpProtoSpec.Lookup.discardsIngress, TcpProtoSpec.discardsBroadcast, TcpProtoSpec.discardsSyn]) count hcnt1 hlen hrow1
+     have hfind' := (hff decoded.fields.source_port decoded.fields.destination_port).trans hfind
+     cases found' with
+     | none =>
+       rw [hh]
        cases found with
-       | none =>
-         dsimp only at htake
-         rw [hsClk_owed, hsClk_len, lw.as_ref, bind_ok] at htake
-         split at htake
-         · rename_i heq
-           obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj htake)
-           have hfull : s.owed_len.val = (lw.view s.owed).length := by
-             have := congrArg UScalar.val heq
-             rwa [Slice.len_val] at this
-           rw [hh]
-           exact ⟨fun _ => ⟨Or.inl e2.symm, hfull⟩,
-             fun hcl' => absurd (e1.trans hcl') (by simp),
-             fun idx hrow' => absurd (e1.trans hrow') (by simp)⟩
-         · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-           obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-           obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-           obtain ⟨e1, -⟩ := Prod.mk.inj (ok_inj htake)
-           rw [hh]
-           refine ⟨fun hunt => absurd (e1.trans hunt) (by simp),
-             fun _ => Or.inl (fun reply hcl => ?_),
-             fun idx hrow' => absurd (e1.trans hrow') (by simp)⟩
-           obtain ⟨f2, hf2, hdisp⟩ := TcpLayerDispatch.find_dispatch_rfc sClk rs _ _ kept count hcnt1 hlen hrow1
-           rw [hfind] at hf2
-           obtain rfl := ok_inj hf2
-           exact hdisp reply hcl
-       | some idx0 =>
-         dsimp only at htake
-         suffices hres : Arrived.Row idx0 = arrived ∨
-             (arrived = .Untaken ∧ (∃ b_exp, Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (b_exp, s')) ∧ s.owed_len.val = (lw.view s.owed).length) ∨
-             (arrived ≠ .Untaken ∧ ∃ s1, Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (true, s1)) by
-           rw [hh]
-           obtain ⟨f2, hf2, hdisp⟩ := TcpLayerDispatch.find_dispatch_rfc sClk rs _ _ kept count hcnt1 hlen hrow1
-           rw [hfind] at hf2
-           obtain rfl := ok_inj hf2
-           rcases hres with he1 | ⟨rfl, ⟨b_exp, htick⟩, hfull⟩ | ⟨hne, s1, htick⟩
-           · refine ⟨fun hunt => absurd (he1.trans hunt) (by simp),
-               fun hcl' => absurd (he1.trans hcl') (by simp),
-               fun idx hrow' => Or.inl ?_⟩
-             have eidx : idx0 = idx := by
-               have := he1.trans hrow'
-               injection this
-             subst eidx
-             exact hdisp
-           · refine ⟨fun _ => ⟨Or.inr ⟨idx0, b_exp, hdisp.1, htick⟩, hfull⟩, fun h => ?_, fun _ h => ?_⟩ <;> cases h
-           · exact ⟨fun hunt => absurd hunt hne,
-               fun _ => Or.inr ⟨idx0, s1, hdisp.1, htick⟩,
-               fun _ _ => Or.inr ⟨idx0, s1, hdisp.1, htick⟩⟩
-         obtain ⟨⟨b_exp, s1⟩, htick, htake⟩ := bind_ok_inv htake
-         simp only [uncurry_apply_pair] at htake
-         obtain ⟨hs1_owed, hs1_len⟩ := tick_row_for_take_owed sClk s1 idx0 _ b_exp htick
-         rw [hsClk_owed] at hs1_owed
-         rw [hsClk_len] at hs1_len
-         cases b_exp with
-         | true =>
-           simp only [↓reduceIte] at htake
-           obtain ⟨o1, _, htake⟩ := bind_ok_inv htake
-           cases o1 with
-           | none =>
-             dsimp only at htake
-             rw [hs1_owed, hs1_len, lw.as_ref, bind_ok] at htake
-             obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-             split at htake
-             · rename_i hguard
-               simp only [Bool.and_eq_true, decide_eq_true_eq] at hguard
-               have hfull : s.owed_len.val = (lw.view s.owed).length := by
-                 have := congrArg UScalar.val hguard.1; rwa [Slice.len_val] at this
-               obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj htake)
-               exact Or.inr (Or.inl ⟨e1.symm, ⟨true, by rwa [← e2]⟩, hfull⟩)
-             · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-               exact Or.inr (Or.inr ⟨fun hunt => absurd ((Prod.mk.inj (ok_inj htake)).1.trans hunt) (by simp), s1, htick⟩)
-           | some _ =>
-             dsimp only at htake
-             rw [hs1_owed, hs1_len, lw.as_ref, bind_ok] at htake
-             split at htake
-             · rename_i heq
-               have hfull : s.owed_len.val = (lw.view s.owed).length := by
-                 have := congrArg UScalar.val heq; rwa [Slice.len_val] at this
-               obtain ⟨b2, _, htake⟩ := bind_ok_inv htake
-               split at htake
-               · obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj htake)
-                 exact Or.inr (Or.inl ⟨e1.symm, ⟨true, by rwa [← e2]⟩, hfull⟩)
-               · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-                 split at htake
-                 · obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj htake)
-                   exact Or.inr (Or.inl ⟨e1.symm, ⟨true, by rwa [← e2]⟩, hfull⟩)
-                 · iterate 5 (obtain ⟨_, _, htake⟩ := bind_ok_inv htake)
-                   split at htake
-                   · exact Or.inr (Or.inr ⟨fun hunt => absurd ((Prod.mk.inj (ok_inj htake)).1.trans hunt) (by simp), s1, htick⟩)
-                   · iterate 2 (obtain ⟨_, _, htake⟩ := bind_ok_inv htake)
-                     exact Or.inr (Or.inr ⟨fun hunt => absurd ((Prod.mk.inj (ok_inj htake)).1.trans hunt) (by simp), s1, htick⟩)
-             · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-               split at htake
-               · exact Or.inr (Or.inr ⟨fun hunt => absurd ((Prod.mk.inj (ok_inj htake)).1.trans hunt) (by simp), s1, htick⟩)
-               · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-                 obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-                 exact Or.inr (Or.inr ⟨fun hunt => absurd ((Prod.mk.inj (ok_inj htake)).1.trans hunt) (by simp), s1, htick⟩)
-         | false =>
-           simp only [Bool.false_eq_true, ↓reduceIte] at htake
-           rw [hs1_owed, hs1_len, lw.as_ref, bind_ok] at htake
-           split at htake
-           · rename_i heq
-             have hfull : s.owed_len.val = (lw.view s.owed).length := by
-               have := congrArg UScalar.val heq; rwa [Slice.len_val] at this
-             obtain ⟨b2, _, htake⟩ := bind_ok_inv htake
-             split at htake
-             · obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj htake)
-               exact Or.inr (Or.inl ⟨e1.symm, ⟨false, by rwa [← e2]⟩, hfull⟩)
-             · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-               split at htake
-               · obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj htake)
-                 exact Or.inr (Or.inl ⟨e1.symm, ⟨false, by rwa [← e2]⟩, hfull⟩)
-               · iterate 5 (obtain ⟨_, _, htake⟩ := bind_ok_inv htake)
-                 left
-                 split at htake
-                 · exact (Prod.mk.inj (ok_inj htake)).1
-                 · iterate 2 (obtain ⟨_, _, htake⟩ := bind_ok_inv htake)
-                   exact (Prod.mk.inj (ok_inj htake)).1
-           · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-             obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-             obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-             obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-             obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-             left
-             split at htake
-             · exact (Prod.mk.inj (ok_inj htake)).1
-             · obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-               exact (Prod.mk.inj (ok_inj htake)).1)
+       | untaken _ view full =>
+         subst hs
+         exact ⟨fun _ => ⟨Or.inl rfl, owedFull hsClk_owed hsClk_len view full⟩,
+           (fun hcl' => by cases hcl'), (fun _ hrow' => by cases hrow')⟩
+       | closed =>
+         subst hs
+         refine ⟨(fun hunt => by cases hunt), fun _ => Or.inl (fun reply hcl => ?_),
+           (fun _ hrow' => by cases hrow')⟩
+         obtain ⟨f2, hf2, hdisp⟩ := TcpLayerDispatch.find_dispatch_rfc sClk rs _ _ kept count hcnt1 hlen hrow1
+         rw [hfind] at hf2
+         obtain rfl := ok_inj hf2
+         exact hdisp reply hcl
+       | row find => subst hs; rw [hfind'] at find; cases ok_inj find
+       | gone find => subst hs; rw [hfind'] at find; cases ok_inj find
+       | goneClosed find => subst hs; rw [hfind'] at find; cases ok_inj find
+       | moved find => subst hs; rw [hfind'] at find; cases ok_inj find
+     | some idx0 =>
+       suffices hres : Arrived.Row idx0 = arrived ∨
+           (arrived = .Untaken ∧ (∃ b_exp, Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (b_exp, s')) ∧ s.owed_len.val = (lw.view s.owed).length) ∨
+           (arrived ≠ .Untaken ∧ ∃ s1, Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (true, s1)) by
+         rw [hh]
+         obtain ⟨f2, hf2, hdisp⟩ := TcpLayerDispatch.find_dispatch_rfc sClk rs _ _ kept count hcnt1 hlen hrow1
+         rw [hfind] at hf2
+         obtain rfl := ok_inj hf2
+         rcases hres with he1 | ⟨rfl, ⟨b_exp, htick⟩, hfull⟩ | ⟨hne, s1, htick⟩
+         · refine ⟨fun hunt => absurd (he1.trans hunt) (by simp),
+             fun hcl' => absurd (he1.trans hcl') (by simp),
+             fun idx hrow' => Or.inl ?_⟩
+           have eidx : idx0 = idx := by
+             have := he1.trans hrow'
+             injection this
+           subst eidx
+           exact hdisp
+         · refine ⟨fun _ => ⟨Or.inr ⟨idx0, b_exp, hdisp.1, htick⟩, hfull⟩, fun h => ?_, fun _ h => ?_⟩ <;> cases h
+         · exact ⟨fun hunt => absurd hunt hne,
+             fun _ => Or.inr ⟨idx0, s1, hdisp.1, htick⟩,
+             fun _ _ => Or.inr ⟨idx0, s1, hdisp.1, htick⟩⟩
+       cases found with
+       | untaken find => subst hs; rw [hfind'] at find; cases ok_inj find
+       | closed find => subst hs; rw [hfind'] at find; cases ok_inj find
+       | row find tick atRow =>
+         subst hs
+         rw [hfind'] at find
+         cases ok_inj find
+         obtain ⟨ho, hl⟩ := tickOwed tick
+         cases atRow with
+         | refused view full => exact Or.inr (Or.inl ⟨rfl, ⟨false, tick⟩, owedFull ho hl view full⟩)
+         | refusedSyn view full => exact Or.inr (Or.inl ⟨rfl, ⟨false, tick⟩, owedFull ho hl view full⟩)
+         | taken => exact Or.inl rfl
+       | gone find tick _ view _ full =>
+         subst hs
+         rw [hfind'] at find
+         cases ok_inj find
+         obtain ⟨ho, hl⟩ := tickOwed tick
+         exact Or.inr (Or.inl ⟨rfl, ⟨true, tick⟩, owedFull ho hl view full⟩)
+       | goneClosed find tick =>
+         subst hs
+         rw [hfind'] at find
+         cases ok_inj find
+         exact Or.inr (Or.inr ⟨(fun hunt => by cases hunt), _, tick⟩)
+       | moved find tick _ atRow =>
+         subst hs
+         rw [hfind'] at find
+         cases ok_inj find
+         obtain ⟨ho, hl⟩ := tickOwed tick
+         cases atRow with
+         | refused view full => exact Or.inr (Or.inl ⟨rfl, ⟨true, tick⟩, owedFull ho hl view full⟩)
+         | refusedSyn view full => exact Or.inr (Or.inl ⟨rfl, ⟨true, tick⟩, owedFull ho hl view full⟩)
+         | taken => exact Or.inr (Or.inr ⟨(fun hunt => by cases hunt), _, tick⟩))
 
 private theorem take_fast_from_general {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
@@ -823,8 +789,8 @@ private theorem take_fast_from_general {mem : memory.Memory M Bf Rn Rw Ow}
   have htg_clk : Tcp.take_general mem (TcpLayerStepClock.stepped s now)
       network bytes syns false (TcpLayerStepClock.effNow s now) =
       Tcp.take_general mem s network bytes syns false now := by
-    unfold Tcp.take_general
-    rw [TcpLayerStepClock.step_clock_stepped_eff, TcpLayerStepClock.step_clock_eq]
+    rw [TcpLayerStepClock.stepped_eq]
+    exact (TcpLayerTakeGeneral.take_general_step mem s network bytes syns false now).symm
   rw [htg_clk] at hg
   cases network with
   | V4 ns nd =>

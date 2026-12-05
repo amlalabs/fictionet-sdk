@@ -13,6 +13,7 @@ import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -116,18 +117,13 @@ theorem data_due_tick
 
 #print axioms data_due_tick
 
-private theorem arrive_has_rst (seg : arrive.Seg) :
-    arrive.has seg.flags arrive.RST = ok ((seg.flags &&& arrive.RST) != 0#u8) := by
-  unfold arrive.has
-  simp [lift]
-
 /-- **A take whose tick closes the selected row and finds no other row
 answers `.Untaken` or `.Closed`.** The selected slot `i` of the clocked
 host is ticked to CLOSED (`closed = true`), and the second lookup on the
 ticked host finds nothing: the take keeps the arrival offered (full reset
 ring, no RST) or answers the closed port (`.Closed`). In particular it is
 never `.Row`. -/
-theorem data_due_closed_not_row (laws : TcpStorageLaws mem)
+theorem data_due_closed_not_row (_laws : TcpStorageLaws mem)
     (s clocked ticked : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (now eff : U64)
@@ -144,30 +140,29 @@ theorem data_due_closed_not_row (laws : TcpStorageLaws mem)
     ∀ arrived after, Tcp.take_general mem s net bytes sy ce now = ok (arrived, after) →
       arrived = .Untaken ∨ arrived = .Closed := by
   intro arrived after run
-  unfold Tcp.take_general at run
-  rw [clock, bind_ok] at run
-  simp only [uncurry_apply_pair] at run
-  rw [decode, bind_ok] at run
-  dsimp only at run
-  rw [segment, bind_ok, keep, bind_ok] at run
-  simp only [Bool.false_eq_true, ↓reduceIte] at run
-  rcases TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg with ⟨present, echo, stamps⟩
-  rcases stamps with ⟨stamp, rfl, rfl⟩ | ⟨_, stamp, rfl⟩ <;>
-    simp only [stamp, bind_ok, uncurry_apply_pair] at run
-  all_goals
-    rw [selected, bind_ok] at run
-    dsimp only at run
-    rw [tick, bind_ok] at run
-    simp only [uncurry_apply_pair, ↓reduceIte] at run
-    rw [noMatch, bind_ok] at run
-    dsimp only at run
-    rw [(owedLaw laws).as_ref, bind_ok, arrive_has_rst, bind_ok] at run
-    split at run
-    · exact Or.inl (Prod.mk.inj (TcpLayerArrive.ok_inj run)).1.symm
-    · obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-      obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-      obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run
-      exact Or.inr (Prod.mk.inj (TcpLayerArrive.ok_inj run)).1.symm
+  cases TcpLayerTakeGeneral.to_run mem run with
+  | dropped _ decode' =>
+    rw [decode] at decode'; cases TcpLayerArrive.ok_inj decode'
+  | ignored _ decode' segment' ignore =>
+    rw [decode] at decode'; cases TcpLayerArrive.ok_inj decode'
+    rw [segment] at segment'; cases TcpLayerArrive.ok_inj segment'
+    rw [keep] at ignore; cases TcpLayerArrive.ok_inj ignore
+  | kept clock' decode' segment' _ found =>
+    rw [clock] at clock'; cases TcpLayerArrive.ok_inj clock'
+    rw [decode] at decode'; cases TcpLayerArrive.ok_inj decode'
+    rw [segment] at segment'; cases TcpLayerArrive.ok_inj segment'
+    cases found with
+    | untaken find => rw [selected] at find; cases TcpLayerArrive.ok_inj find
+    | closed find => rw [selected] at find; cases TcpLayerArrive.ok_inj find
+    | row find tick' =>
+      rw [selected] at find; cases TcpLayerArrive.ok_inj find
+      rw [tick] at tick'; cases TcpLayerArrive.ok_inj tick'
+    | gone => exact Or.inl rfl
+    | goneClosed => exact Or.inr rfl
+    | moved find tick' findAgain =>
+      rw [selected] at find; cases TcpLayerArrive.ok_inj find
+      rw [tick] at tick'; cases TcpLayerArrive.ok_inj tick'
+      rw [noMatch] at findAgain; cases TcpLayerArrive.ok_inj findAgain
 
 #print axioms data_due_closed_not_row
 

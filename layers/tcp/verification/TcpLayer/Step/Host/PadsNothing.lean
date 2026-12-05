@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import RttProofs
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.Queue.ChooseLenQueue
 
@@ -152,22 +153,16 @@ theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
       Machines.Calls.OwesPrepare (tcpTakes mem) s now := by
   have heq : s.owed_len = Slice.len (lw.view s.owed) :=
     UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact hfull)
-  refine ⟨by
-    unfold Tcp.take_general; simp only [TcpLayerStepClock.step_clock_ite]
-    by_cases hgt : TcpLayerStepClock.clockAt now > s.clock
-    · cases hst : sg.stamps with
-      | none =>
-        simp [hgt, hdec, hsg, hign, hst]
-        unfold Tcp.find_for at hfind ⊢; simp [hfind, lw.as_ref, heq]
-      | some p =>
-        rcases p with ⟨v, e⟩
-        simp [hgt, hdec, hsg, hign, hst]
-        unfold Tcp.find_for at hfind ⊢; simp [hfind, lw.as_ref, heq]
-    · cases hst : sg.stamps with
-      | none => simp [hgt, hdec, hsg, hign, hst, hfind, lw.as_ref, heq]
-      | some p =>
-        rcases p with ⟨v, e⟩
-        simp [hgt, hdec, hsg, hign, hst, hfind, lw.as_ref, heq],
+  have hfind1 : Tcp.find_for mem (TcpLayerStepClock.stepped s now) n decoded.fields.source_port
+      decoded.fields.destination_port = ok none := by
+    rw [TcpLayerStepClock.stepped_eq]; exact hfind
+  have hview : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref (TcpLayerStepClock.stepped s now).owed =
+      ok (lw.view s.owed) := by
+    rw [TcpLayerStepClock.stepped_eq]; exact lw.as_ref _
+  have hfull1 : (TcpLayerStepClock.stepped s now).owed_len = Slice.len (lw.view s.owed) := by
+    rw [TcpLayerStepClock.stepped_eq]; exact heq
+  refine ⟨TcpLayerTakeGeneral.of_run mem
+      (.kept (TcpLayerStepClock.step_clock_eq mem s now) hdec hsg hign (.untaken hfind1 hview hfull1)),
     owes_prepare_while_owed mem lw s now hq (by have := hq.1; omega) hdef⟩
 
 /-- TCP pads nothing: its `header` answers no header, so no least length

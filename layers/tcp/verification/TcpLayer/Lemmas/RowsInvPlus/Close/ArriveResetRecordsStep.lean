@@ -63,6 +63,7 @@ import TcpLayer.Lemmas.Timers.Tick.Close.Rel.TickCloseRelWithTiming
 import TcpLayer.Lemmas.Timers.Tick.Close.Tw.TickRowTwRelWithTiming
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Take
+import TcpLayer.Effect.Tcp.TakeGeneral
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -454,7 +455,7 @@ theorem arrive_time_wait_due_records
     have rerun : Tcp.take_general mem { s with clock := TcpLayerStepClock.effNow s now, rows := rows }
         net bytes sy ce (TcpLayerStepClock.effNow s now) =
         Tcp.take_general mem start net bytes sy ce now := by
-      exact (TcpLayerStepClock.take_general_step mem start net bytes sy ce now).symm
+      exact (TcpLayerTakeGeneral.take_general_step mem start net bytes sy ce now).symm
     rw [input]
     exact TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce mem s after now proto dg
       addresses network data syns readCe (raw.trans (rerun.trans run))

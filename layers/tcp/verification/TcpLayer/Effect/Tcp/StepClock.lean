@@ -65,13 +65,6 @@ theorem clockAt_clockAt (now : U64) : clockAt (clockAt now) = clockAt now := by
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
-/-- The step as the translation states it, `seq::clock_at` read. -/
-theorem step_clock_ite (s : Tcp M Bf Rn Rw Ow) (now : U64) :
-    Tcp.step_clock mem s now =
-      (if clockAt now > s.clock then ok (clockAt now, { s with clock := clockAt now })
-        else ok (s.clock, s)) := by
-  unfold Tcp.step_clock; rw [clock_at_eq, bind_ok]
-
 /-- The host after `step_clock` at `now`. -/
 def stepped (s : Tcp M Bf Rn Rw Ow) (now : U64) : Tcp M Bf Rn Rw Ow :=
   if clockAt now > s.clock then { s with clock := clockAt now } else s
@@ -80,9 +73,22 @@ def stepped (s : Tcp M Bf Rn Rw Ow) (now : U64) : Tcp M Bf Rn Rw Ow :=
 def effNow (s : Tcp M Bf Rn Rw Ow) (now : U64) : U64 :=
   if clockAt now > s.clock then clockAt now else s.clock
 
+/-- The effect lemma of `Tcp::step_clock`, the only proof that unfolds it: the
+call answers the clock `effNow` and the host with that clock, every other
+field kept. -/
 theorem step_clock_eq (s : Tcp M Bf Rn Rw Ow) (now : U64) :
     Tcp.step_clock mem s now = ok (effNow s now, stepped s now) := by
-  unfold effNow stepped; rw [step_clock_ite]
+  unfold Tcp.step_clock effNow stepped
+  rw [clock_at_eq, bind_ok]
+  split <;> rfl
+
+/-- The step as the translation states it, `seq::clock_at` read. -/
+theorem step_clock_ite (s : Tcp M Bf Rn Rw Ow) (now : U64) :
+    Tcp.step_clock mem s now =
+      (if clockAt now > s.clock then ok (clockAt now, { s with clock := clockAt now })
+        else ok (s.clock, s)) := by
+  rw [step_clock_eq]
+  unfold effNow stepped
   split <;> rfl
 
 theorem effNow_val (s : Tcp M Bf Rn Rw Ow) (now : U64) :
@@ -221,15 +227,5 @@ theorem stepped_clockAt (s : Tcp M Bf Rn Rw Ow) (now : U64) : stepped s (clockAt
 theorem step_clock_clockAt (s : Tcp M Bf Rn Rw Ow) (now : U64) :
     Tcp.step_clock mem s (clockAt now) = ok (effNow s now, stepped s now) := by
   rw [step_clock_eq, effNow_clockAt, stepped_clockAt]
-
-/-- `take_general` reads `now` only through its first `step_clock`: a call at `now` is the call
-at the clock that step answers, on the host that step leaves. -/
-theorem take_general_step (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network)
-    (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64) :
-    Tcp.take_general mem s network bytes syns ce now =
-      Tcp.take_general mem { s with clock := effNow s now } network bytes syns ce (effNow s now) := by
-  rw [← stepped_eq]
-  unfold Tcp.take_general
-  rw [step_clock_eq, step_clock_stepped_eff]
 
 end TcpLayerStepClock

@@ -13,6 +13,7 @@ import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -207,70 +208,60 @@ theorem take_general_open_run
           rw [show c1.incarnation.state = .Established from hc1st]
           exact conn.State.noConfusion))]
     simp [hsack]
-  -- run `take_general`
-  unfold Tcp.take_general at htg
-  rw [hsc, bind_ok] at htg
-  simp only [uncurry_apply_pair, hdec, hsg, hign, bind_ok, Bool.false_eq_true, ↓reduceIte] at htg
-  obtain ⟨⟨o, tsp, ecr⟩, hm, htg⟩ := bind_ok_inv htg
-  have ho : o = seg.stamps := by
-    cases hst : seg.stamps with
-    | none => rw [hst] at hm; exact (Prod.mk.inj (ok_inj hm)).1.symm
-    | some p => rw [hst] at hm; exact (Prod.mk.inj (ok_inj hm)).1.symm
-  simp only [uncurry_apply_pair] at htg
-  subst ho
-  rw [hfind, bind_ok] at htg
-  simp only [] at htg
-  rw [htick, bind_ok] at htg
-  simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at htg
-  rw [(owedLaw laws).as_ref, bind_ok] at htg
-  have hrw' : ∀ key, arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst
-      ({ row with incarnation.state := conn.State.Established, now := if now1 > row.now then now1 else row.now })
-      key d ({ seg with stamps := seg.stamps }) bytes net
-      d.fields.source_port d.fields.destination_port false now1 =
-        arrive.Conn.arrive_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst c1 seg bytes := fun key => by rw [← hest]; exact hrw key
-  split at htg
-  all_goals
-    try (rw [hwo, bind_ok] at htg
-         simp only [Bool.false_eq_true, ↓reduceIte] at htg
-         rw [hopening, bind_ok] at htg
-         simp only [Bool.false_eq_true, ↓reduceIte] at htg)
-    rw [hmut_r, bind_ok] at htg
-    simp only [uncurry_apply_pair, show row.incarnation.state = .Established from hest, bind_ok] at htg
-    rw [hrw'] at htg
-    obtain ⟨x, hx, htg⟩ := bind_ok_inv htg
-    obtain ⟨⟨r1, row1⟩, hr1, hx⟩ := bind_ok_inv hx
-    refine ⟨r1, row1, hr1, fun hnone => ?_⟩
-    subst hnone
-    obtain ⟨tos, htos⟩ := TcpLayerTopDataTake.conn_tx_tos_spec
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row1 0#u64 0#u64 arrive.RST
-    have hxv : ∃ tos' hop' tsval, x =
-        (back2 (some row1), arrive.Reply.None, row1.reports.pending, tos', hop', tsval, false) := by
-      simp only [uncurry_apply_pair] at hx
-      cases hcs : row1.incarnation.state <;>
-        simp only [hcs, htos, TcpLayerTopCloseSpec.reset_tsval_spec,
-          bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-          Bool.false_and] at hx <;>
-        exact ⟨_, _, _, (ok_inj hx).symm⟩
-    obtain ⟨tos', hop', tsval, rfl⟩ := hxv
-    simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, bind_ok] at htg
-    obtain ⟨hc3, hrd3⟩ := laws.rows.2.1 rows2 at_ c1 back2 hmut_r row1
-    have hrows : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back2 (some row1)) =
-          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows ∧
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back2 (some row1)) at_ = ok (some row1) ∧
-        ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back2 (some row1)) j =
-          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j :=
-      ⟨hc3.trans hcnt2, by rw [hrd3]; simp, fun j hj => by rw [hrd3 j]; simp only [hj, ↓reduceIte]; exact hread2 j hj⟩
-    cases hp : row1.reports.pending <;>
-      simp only [hp, Bool.false_eq_true, ↓reduceIte, bind_ok] at htg <;>
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htg) <;>
-      refine ⟨rfl, back2 (some row1), ?_, hrows⟩ <;>
-      simp only [hs2, Bool.or_false, Bool.or_true]
+  -- read the run of `take_general`
+  have hmut2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ =
+      ok (some c1, back2) := hmut_r
+  clear_value s2
+  cases TcpLayerTakeGeneral.to_run mem htg with
+  | dropped clock decode => cases ok_inj (hdec.symm.trans decode)
+  | ignored clock decode segOf ignore =>
+    cases ok_inj (hdec.symm.trans decode)
+    cases ok_inj (hsg.symm.trans segOf)
+    cases ok_inj (hign.symm.trans ignore)
+  | kept clock decode segOf keep found =>
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hsc.symm.trans clock))
+    cases ok_inj (hdec.symm.trans decode)
+    cases ok_inj (hsg.symm.trans segOf)
+    cases found with
+    | untaken find => cases ok_inj (hfind.symm.trans find)
+    | closed find => cases ok_inj (hfind.symm.trans find)
+    | gone find tick =>
+      cases ok_inj (hfind.symm.trans find)
+      cases (Prod.mk.inj (ok_inj (htick.symm.trans tick))).1
+    | goneClosed find tick =>
+      cases ok_inj (hfind.symm.trans find)
+      cases (Prod.mk.inj (ok_inj (htick.symm.trans tick))).1
+    | moved find tick =>
+      cases ok_inj (hfind.symm.trans find)
+      cases (Prod.mk.inj (ok_inj (htick.symm.trans tick))).1
+    | row find tick atRow =>
+      cases ok_inj (hfind.symm.trans find)
+      obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj (htick.symm.trans tick))
+      cases atRow with
+      | refused _ _ wouldReset => cases ok_inj (hwo.symm.trans wouldReset)
+      | refusedSyn _ _ _ wouldReset => cases ok_inj (hopening.symm.trans wouldReset)
+      | taken _ _ arrive =>
+        cases arrive with
+        | vacant slot => cases (Prod.mk.inj (ok_inj (hmut2.symm.trans slot))).1
+        | @live r0 row1 back reply tos hop tsVal settled owed slot arrived fields settle owe =>
+          obtain ⟨h1, rfl⟩ := Prod.mk.inj (ok_inj (hmut2.symm.trans slot))
+          cases h1
+          rw [hrw] at arrived
+          refine ⟨reply, row1, arrived, fun hnone => ?_⟩
+          subst hnone
+          cases settle with
+          | relisten synReceived =>
+            rw [show c1.incarnation.state = .Established from hc1st] at synReceived
+            cases synReceived
+          | stay _ =>
+            cases owe with
+            | reset replied => exact absurd rfl replied
+            | none _ =>
+              obtain ⟨hc3, hrd3⟩ := laws.rows.2.1 rows2 at_ c1 back2 hmut_r row1
+              refine ⟨rfl, back2 (some row1), ?_, hc3.trans hcnt2, by rw [hrd3]; simp,
+                fun j hj => by rw [hrd3 j]; simp only [hj, ↓reduceIte]; exact hread2 j hj⟩
+              cases hp : row1.reports.pending <;>
+                simp only [hp, Bool.false_eq_true, ↓reduceIte, hs2, Bool.or_false, Bool.or_true]
 
 /-- The fast path's option step, when it keeps the segment: the decoder's
 Timestamps are the fast path's, there are no SACK blocks, PAWS keeps the

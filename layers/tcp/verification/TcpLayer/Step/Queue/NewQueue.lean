@@ -10,6 +10,7 @@ import TcpProtoSpec.Lookup
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Queue.ChooseLenQueue
+import TcpLayer.Effect.Tcp.TakeGeneral
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -146,182 +147,48 @@ theorem tick_row_for_take_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64
     split at h2 <;> (rw [← ok_inj h2]; exact hq1)
   apply ite_ok h <;> (intro h; rw [← (Prod.mk.inj (ok_inj h)).2]; exact hq2)
 
+/-- The row's arrival in a `take_general` run keeps the owed queue well formed. -/
+theorem at_row_queue {h h' : Tcp M Bf Rn Rw Ow} {at' : Usize}
+    {n : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ce : Bool} {eff : U64}
+    {a : Arrived} (hq : HostOk lw h)
+    (run : TcpLayerTakeGeneral.AtRow mem h at' n bytes decoded sg ce eff a h') : HostOk lw h' := by
+  cases run with
+  | refused => exact hq
+  | refusedSyn => exact hq
+  | taken _ _ arrive =>
+    cases arrive with
+    | vacant => exact hq
+    | @live row row' _ _ _ _ _ settled _ _ _ _ settle owe =>
+      have hs : HostOk lw settled := by
+        cases settle with
+        | stay => exact hq
+        | relisten _ _ settle => exact settle_listen_queue lw _ _ _ _ settle hq
+      have hp : HostOk lw (if row'.reports.pending then { settled with reports_owed := true }
+          else settled) := by
+        split <;> exact hs
+      cases owe with
+      | none => exact hp
+      | reset _ _ owe => exact owe_with_ts_queue lw _ _ _ _ _ _ _ _ _ owe hp
+
 theorem take_general_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64) a s'
     (hq : HostOk lw s) (h : Tcp.take_general mem s n bytes syns ce now = ok (a, s')) : HostOk lw s' := by
-  unfold Tcp.take_general at h
-  obtain ⟨⟨_, s0⟩, hsc, h⟩ := bind_ok_inv h
-  simp only [uncurry] at h
-  have hq := step_clock_queue lw s s0 _ _ hq hsc
-  obtain ⟨r, _, h⟩ := bind_ok_inv h
-  cases r with
-  | Err _ => finp
-  | Ok decoded =>
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    apply ite_ok h
-    · intro h; finp
-    · intro h
-      obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
-      simp only [uncurry] at h
-      obtain ⟨o, _, h⟩ := bind_ok_inv h
-      cases o with
-      | none =>
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        apply ite_ok h
-        · intro h; finp
-        · intro h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨s1, h1, h⟩ := bind_ok_inv h
-          rw [← (Prod.mk.inj (ok_inj h)).2]
-          exact owe_with_ts_queue lw _ s1 _ _ _ _ _ _ _ h1 hq
-      | some at' =>
-        obtain ⟨⟨b_exp, s1⟩, htick, h⟩ := bind_ok_inv h
-        simp only [uncurry] at h
-        have hq1 := tick_row_for_take_queue lw _ at' _ _ s1 hq htick
-        have hq := hq1
-        apply ite_ok h
-        · intro h
-          obtain ⟨o1, _, h⟩ := bind_ok_inv h
-          cases o1 with
-          | none =>
-            obtain ⟨_, _, h⟩ := bind_ok_inv h
-            obtain ⟨_, _, h⟩ := bind_ok_inv h
-            apply ite_ok h
-            · intro h; finp
-            · intro h
-              obtain ⟨_, _, h⟩ := bind_ok_inv h
-              obtain ⟨_, _, h⟩ := bind_ok_inv h
-              obtain ⟨s2, h2, h⟩ := bind_ok_inv h
-              rw [← (Prod.mk.inj (ok_inj h)).2]
-              exact owe_with_ts_queue lw _ s2 _ _ _ _ _ _ _ h2 hq1
-          | some _ =>
-            obtain ⟨_, _, h⟩ := bind_ok_inv h
-            apply ite_ok h
-            · intro h
-              obtain ⟨_, _, h⟩ := bind_ok_inv h
-              apply ite_ok h
-              · intro h; finp
-              · intro h
-                obtain ⟨_, _, h⟩ := bind_ok_inv h
-                apply ite_ok h
-                · intro h; finp
-                · intro h
-                  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-                  simp only [uncurry] at h
-                  obtain ⟨⟨_, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
-                  simp only [uncurry] at h
-                  obtain ⟨s3, hs3, h⟩ := bind_ok_inv h
-                  have hq3 : HostOk lw s3 := by
-                    split at hs3
-                    · obtain ⟨⟨_, s4⟩, hset, hs3⟩ := bind_ok_inv hs3
-                      simp only [uncurry] at hs3
-                      rw [← ok_inj hs3]; exact settle_listen_queue lw _ _ _ _ hset hq1
-                    · rw [← ok_inj hs3]; exact hq1
-                  obtain ⟨s4, hs4, h⟩ := bind_ok_inv h
-                  have hq4 : HostOk lw s4 := by
-                    split at hs4 <;> (rw [← ok_inj hs4]; exact hq3)
-                  obtain ⟨b2, _, h⟩ := bind_ok_inv h
-                  cases b2 with
-                  | true =>
-                    simp only [↓reduceIte] at h
-                    rw [← (Prod.mk.inj (ok_inj h)).2]; exact hq4
-                  | false =>
-                    simp only [Bool.false_eq_true, ↓reduceIte] at h
-                    obtain ⟨_, _, h⟩ := bind_ok_inv h
-                    obtain ⟨s2, h2, h⟩ := bind_ok_inv h
-                    rw [← (Prod.mk.inj (ok_inj h)).2]
-                    exact owe_with_ts_queue lw _ s2 _ _ _ _ _ _ _ h2 hq4
-            · intro h
-              obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-              simp only [uncurry] at h
-              obtain ⟨⟨_, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
-              simp only [uncurry] at h
-              obtain ⟨s3, hs3, h⟩ := bind_ok_inv h
-              have hq3 : HostOk lw s3 := by
-                split at hs3
-                · obtain ⟨⟨_, s4⟩, hset, hs3⟩ := bind_ok_inv hs3
-                  simp only [uncurry] at hs3
-                  rw [← ok_inj hs3]; exact settle_listen_queue lw _ _ _ _ hset hq1
-                · rw [← ok_inj hs3]; exact hq1
-              obtain ⟨s4, hs4, h⟩ := bind_ok_inv h
-              have hq4 : HostOk lw s4 := by
-                split at hs4 <;> (rw [← ok_inj hs4]; exact hq3)
-              obtain ⟨b2, _, h⟩ := bind_ok_inv h
-              cases b2 with
-              | true =>
-                simp only [↓reduceIte] at h
-                rw [← (Prod.mk.inj (ok_inj h)).2]; exact hq4
-              | false =>
-                simp only [Bool.false_eq_true, ↓reduceIte] at h
-                obtain ⟨_, _, h⟩ := bind_ok_inv h
-                obtain ⟨s2, h2, h⟩ := bind_ok_inv h
-                rw [← (Prod.mk.inj (ok_inj h)).2]
-                exact owe_with_ts_queue lw _ s2 _ _ _ _ _ _ _ h2 hq4
-        · intro h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          apply ite_ok h
-          · intro h
-            obtain ⟨_, _, h⟩ := bind_ok_inv h
-            apply ite_ok h
-            · intro h; finp
-            · intro h
-              obtain ⟨_, _, h⟩ := bind_ok_inv h
-              apply ite_ok h
-              · intro h; finp
-              · intro h
-                obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-                simp only [uncurry] at h
-                obtain ⟨⟨_, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
-                simp only [uncurry] at h
-                obtain ⟨s3, hs3, h⟩ := bind_ok_inv h
-                have hq3 : HostOk lw s3 := by
-                  split at hs3
-                  · obtain ⟨⟨_, s4⟩, hset, hs3⟩ := bind_ok_inv hs3
-                    simp only [uncurry] at hs3
-                    rw [← ok_inj hs3]; exact settle_listen_queue lw _ _ _ _ hset hq1
-                  · rw [← ok_inj hs3]; exact hq1
-                obtain ⟨s4, hs4, h⟩ := bind_ok_inv h
-                have hq4 : HostOk lw s4 := by
-                  split at hs4 <;> (rw [← ok_inj hs4]; exact hq3)
-                obtain ⟨b2, _, h⟩ := bind_ok_inv h
-                cases b2 with
-                | true =>
-                  simp only [↓reduceIte] at h
-                  rw [← (Prod.mk.inj (ok_inj h)).2]; exact hq4
-                | false =>
-                  simp only [Bool.false_eq_true, ↓reduceIte] at h
-                  obtain ⟨_, _, h⟩ := bind_ok_inv h
-                  obtain ⟨s2, h2, h⟩ := bind_ok_inv h
-                  rw [← (Prod.mk.inj (ok_inj h)).2]
-                  exact owe_with_ts_queue lw _ s2 _ _ _ _ _ _ _ h2 hq4
-          · intro h
-            obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-            simp only [uncurry] at h
-            obtain ⟨⟨_, _, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
-            simp only [uncurry] at h
-            obtain ⟨s3, hs3, h⟩ := bind_ok_inv h
-            have hq3 : HostOk lw s3 := by
-              split at hs3
-              · obtain ⟨⟨_, s4⟩, hset, hs3⟩ := bind_ok_inv hs3
-                simp only [uncurry] at hs3
-                rw [← ok_inj hs3]; exact settle_listen_queue lw _ _ _ _ hset hq1
-              · rw [← ok_inj hs3]; exact hq1
-            obtain ⟨s4, hs4, h⟩ := bind_ok_inv h
-            have hq4 : HostOk lw s4 := by
-              split at hs4 <;> (rw [← ok_inj hs4]; exact hq3)
-            obtain ⟨b2, _, h⟩ := bind_ok_inv h
-            cases b2 with
-            | true =>
-              simp only [↓reduceIte] at h
-              rw [← (Prod.mk.inj (ok_inj h)).2]; exact hq4
-            | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte] at h
-              obtain ⟨_, _, h⟩ := bind_ok_inv h
-              obtain ⟨s2, h2, h⟩ := bind_ok_inv h
-              rw [← (Prod.mk.inj (ok_inj h)).2]
-              exact owe_with_ts_queue lw _ s2 _ _ _ _ _ _ _ h2 hq4
+  cases TcpLayerTakeGeneral.to_run mem h with
+  | dropped clock _ => exact step_clock_queue lw s _ _ _ hq clock
+  | ignored clock _ _ _ => exact step_clock_queue lw s _ _ _ hq clock
+  | kept clock _ _ _ found =>
+    have hq := step_clock_queue lw s _ _ _ hq clock
+    cases found with
+    | untaken => exact hq
+    | closed _ _ _ _ _ owe => exact owe_with_ts_queue lw _ _ _ _ _ _ _ _ _ owe hq
+    | row _ tick atRow =>
+      exact at_row_queue lw (tick_row_for_take_queue lw _ _ _ _ _ hq tick) atRow
+    | gone _ tick => exact tick_row_for_take_queue lw _ _ _ _ _ hq tick
+    | goneClosed _ tick _ _ _ _ _ _ owe =>
+      exact owe_with_ts_queue lw _ _ _ _ _ _ _ _ _ owe (tick_row_for_take_queue lw _ _ _ _ _ hq tick)
+    | moved _ tick _ atRow =>
+      exact at_row_queue lw (tick_row_for_take_queue lw _ _ _ _ _ hq tick) atRow
 
 theorem take_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (now : U64) a s'

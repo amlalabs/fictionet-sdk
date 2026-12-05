@@ -8,6 +8,7 @@ import TcpProtoSpec.Lookup
 import TcpSerialEquivalence
 import TcpProtoSpec.SackRecovery
 import Sockets.Spec.Core
+import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Lemmas.Scoreboard
 
 open Aeneas Aeneas.Std Result
@@ -503,24 +504,10 @@ theorem take_general_reset_queue_full
     (legacy : Bool) (readLegacy : Tcp.row_would_owe_reset mem stepped slot sg = ok legacy)
     (cold : legacy = false → Tcp.listen_syn_would_owe_reset mem stepped slot sg d.options.mss = ok true) :
     Tcp.take_general mem tcp net bytes sy ce now = ok (.Untaken, stepped) := by
-  unfold Tcp.take_general
-  rw [clock, bind_ok]
-  simp only [uncurry_apply_pair]
-  rw [decode, bind_ok]
-  dsimp only
-  rw [segment, bind_ok, admitted, bind_ok]
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  cases stamp : sg.stamps
-  case' some p => cases p
-  all_goals
-    simp only [bind_ok, uncurry_apply_pair, find, tick, Bool.false_eq_true, ↓reduceIte]
-    rw [readRing, bind_ok]
-    have same (actual : Option (U32 × U32)) (read : sg.stamps = actual) :
-        ({ sg with stamps := actual } : arrive.Seg) = sg := by rw [← read]
-    simp only [full, ↓reduceIte, same _ stamp, readLegacy, bind_ok]
-    cases legacy with
-    | false => simp [cold rfl]
-    | true => rfl
+  refine TcpLayerTakeGeneral.of_run mem (.kept clock decode segment admitted (.row find tick ?_))
+  cases legacy with
+  | true => exact .refused readRing full readLegacy
+  | false => exact .refusedSyn readRing full readLegacy (cold rfl)
 
 #print axioms syn_sent_syn_would_owe_reset_spec
 #print axioms take_general_reset_queue_full

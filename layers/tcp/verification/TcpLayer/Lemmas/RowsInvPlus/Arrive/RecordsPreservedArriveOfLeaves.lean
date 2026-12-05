@@ -13,6 +13,7 @@ import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -170,12 +171,11 @@ theorem arrive_transport_ignored_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     have h2b : (2 : Nat).testBit 1 = true := by decide
     rw [h2b, Bool.and_true] at hb1
     rw [hb1] at hsyn13; cases hsyn13
-  have htg_s : Tcp.take_general mem s net bytes syns ce now = ok (.Ignored, s1) := by
-    unfold Tcp.take_general; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-    rw [hdec, bind_ok]; dsimp only; rw [hsg, bind_ok, gfl, hign, bind_ok]; rfl
-  have htg_s1 : Tcp.take_general mem s1 net bytes syns false eff = ok (.Ignored, s1) := by
-    unfold Tcp.take_general; rw [hclk_idem, bind_ok]; simp only [uncurry_apply_pair]
-    rw [hdec, bind_ok]; dsimp only; rw [hsg, bind_ok, gfl, hign, bind_ok]; rfl
+  have hign_sg : syn_ignored sg.flags syns net = ok true := by rw [gfl]; exact hign
+  have htg_s : Tcp.take_general mem s net bytes syns ce now = ok (.Ignored, s1) :=
+    TcpLayerTakeGeneral.of_run mem (.ignored hclk hdec hsg hign_sg)
+  have htg_s1 : Tcp.take_general mem s1 net bytes syns false eff = ok (.Ignored, s1) :=
+    TcpLayerTakeGeneral.of_run mem (.ignored hclk_idem hdec hsg hign_sg)
   have htake_ok :
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (.Ignored, s1) := by
@@ -451,8 +451,6 @@ theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
   have howed_len_ne : s0.owed_len ≠ Slice.len ((owedLaw laws).view s0.owed) := by
     intro heq; have hv := congrArg UScalar.val heq
     rw [Slice.len_val, hol0, ho0] at hv; omega
-  let seg_ts_present : Bool := sg.stamps.isSome
-  let seg_ts_ecr : U32 := match sg.stamps with | none => 0#u32 | some (v, _) => v
   obtain ⟨s2, howe, hs2_rows, hs2_key, hs2_turn, hs2_prep, hs2_built, hs2_rep, hs2_adv, hs2_dm, hs2_da,
       hs2_st, hs2_cap, hs2_none, hs2_some⟩ :=
     owe_with_ts_spec laws s0
@@ -460,29 +458,16 @@ theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
       (by rw [ho0]; exact hRel.clock_inv.owed_cap_ok)
       (by rw [ho0, hos0]; exact hRel.clock_inv.owed_start_lt)
       (by rw [ho0, hol0]; exact hlt_cap)
-      ends rep 0#u8 none seg_ts_present 0#u32 seg_ts_ecr
+      ends rep 0#u8 none sg.stamps.isSome 0#u32 (TcpLayerTakeGeneral.stampEcr sg)
   have hs2_clk : s2.clock = eff := (owe_with_ts_clock howe).trans hclk0_eq
   have hs2_gen : s2.generation = s.generation :=
     (TcpLayerGeneration.owe_with_ts_generation howe).trans hgen0
   have htake_ok : (if ce then Tcp.take_with_ce mem s net bytes syns true now
       else Tcp.take mem s net bytes syns now) = ok (.Closed, s2) := by
     rw [htk_eq]
-    unfold Tcp.take_general
-    rw [hclk0, bind_ok]; simp only [uncurry_apply_pair]
-    rw [hdec, bind_ok]; dsimp only
     have hign_sg : syn_ignored sg.flags syns net = ok false := by rw [gfl]; exact hign
-    rw [hsg, bind_ok, hign_sg, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-    apply bind_ok_congr (a := (sg.stamps, seg_ts_present, seg_ts_ecr))
-    · cases hs : sg.stamps with
-      | none => simp [seg_ts_present, seg_ts_ecr, hs]
-      | some p => rcases p with ⟨v, e⟩; simp [seg_ts_present, seg_ts_ecr, hs]
-    · simp only [uncurry_apply_pair]
-      rw [hfind0, bind_ok]; dsimp only
-      rw [(owedLaw laws).as_ref, bind_ok]
-      simp only [howed_len_ne, ↓reduceIte]
-      rw [hends, bind_ok]
-      have hsg_eta : ({ sg with stamps := sg.stamps } : arrive.Seg) = sg := rfl
-      rw [hsg_eta, hrep, bind_ok, howe, bind_ok]
+    exact TcpLayerTakeGeneral.of_run mem (.kept hclk0 hdec hsg hign_sg
+      (.closed hfind0 ((owedLaw laws).as_ref _) howed_len_ne hends hrep howe))
   let arr : HostForm.Arriving :=
     { source := tcpToAddr srcA, destination := tcpToAddr dstA, s := segIn, seg := seg }
   have hrec_sw := received_swap (netOf net) (tcpOcts bytes.val) (.accept seg) hrec_raw

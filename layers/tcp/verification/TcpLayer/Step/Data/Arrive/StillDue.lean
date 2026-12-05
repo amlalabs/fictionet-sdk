@@ -13,6 +13,7 @@ import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
@@ -246,80 +247,35 @@ local macro "write_open_body" : tactic => `(tactic| (
     obtain ⟨o3, back2, hrow_r, hmut_r⟩ := laws.rows.1 rows2 at_
     rw [hrow2] at hrow_r; obtain rfl := ok_inj hrow_r
     obtain ⟨hcnt3, hread3⟩ := laws.rows.2.1 rows2 at_ c back2 hmut_r c'
-    have hcst0 : ∀ x, c.incarnation.state = x →
-        ({ c with incarnation.state := x } : conn.Conn Bf Rn) = c := by
-      intro x hx; rw [← hx]
     obtain ⟨tos, htos⟩ := TcpLayerTopDataTake.conn_tx_tos_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       c' 0#u64 0#u64 arrive.RST
-    refine ⟨back2 (some c'), ?_, hcnt3.trans hcnt2, by rw [hread3]; simp, fun j hj => by
-      rw [hread3 j]; simp only [hj, ↓reduceIte]; exact hread2 j⟩
-    have hbind_cont {α β : Type} {m : Result α} {f : α → Result β} {P : α → Prop} {b : β}
-        (hm : ∃ a, m = ok a ∧ P a) (hf : ∀ a, P a → f a = ok b) : Std.bind m f = ok b := by
-      obtain ⟨a, ha, hpa⟩ := hm; rw [ha, bind_ok]; exact hf a hpa
+    have fields : ∃ tos hop tsVal, TcpLayerTakeGeneral.ResetFields mem c' tos hop tsVal := by
+      by_cases hq : c'.incarnation.state = .Closed ∨ c'.incarnation.state = .Listen
+      · exact ⟨_, _, _, .quiet hq⟩
+      · rw [not_or] at hq
+        exact ⟨_, _, _, .live hq.1 hq.2 htos (TcpLayerTopCloseSpec.reset_tsval_spec _ _ _ _ c')⟩
+    obtain ⟨tos, hop, tsVal, fields⟩ := fields
     have nativeState : c.incarnation.state = _ := hest
-    have hcst := hcst0 _ nativeState
     have notSynSent : c.incarnation.state ≠ .SynSent := by
       rw [nativeState]; intro h; cases h
-    -- the take's translation with the SYN-SENT unsent guard, then without it
-    first
-    | (
-      have listenerGate : Tcp.listen_syn_would_owe_reset mem { s with
-                clock := c.now
-                rows := rows2
-                reports_owed := s.reports_owed || c.reports.pending
-                advice_owed := s.advice_owed || c.retrans.negative_advice_owed } at_ sg
-          decoded.options.mss = ok false := by
-        rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem _ at_ c sg _ hrow2 notSynSent]
-        simp only [nativeState, Bool.and_false]
-      unfold Tcp.take_general
-      rw [hsc, bind_ok]
-      simp only [uncurry_apply_pair, hdec, hsg, hign, bind_ok, Bool.false_eq_true, ↓reduceIte]
-      refine hbind_cont (P := fun x : Option (U32 × U32) × Bool × U32 => x.1 = sg.stamps) ?_ ?_
-      · cases hst : sg.stamps with
-        | none => exact ⟨_, rfl, rfl⟩
-        | some p =>
-          rcases p with ⟨v, e⟩
-          exact ⟨_, rfl, rfl⟩
-      rintro ⟨ost, ts_pres, ts_ecr⟩ host; dsimp only at host; subst host
-      have hseg_eta : ({ sg with stamps := sg.stamps } : arrive.Seg) = sg := rfl
-      simp only [uncurry_apply_pair, hfind1, bind_ok, htick, Bool.false_eq_true, ↓reduceIte,
-        (owedLaw laws).as_ref, hseg_eta]
-      split
-      all_goals
-        simp only [hwo, listenerGate, Bool.false_eq_true, ↓reduceIte, hmut_r,
-          bind_ok, uncurry_apply_pair, nativeState, hcst, hrw]
-        cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
-          simp [htos, TcpLayerTopCloseSpec.reset_tsval_spec, hcs, hp, bind_ok, uncurry_apply_pair])
-    | (
-      have listenerGate : Tcp.listen_syn_would_owe_reset mem { s with
-                clock := c.now
-                rows := rows2
-                reports_owed := s.reports_owed || c.reports.pending
-                advice_owed := s.advice_owed || c.retrans.negative_advice_owed } at_ sg
-          decoded.options.mss = ok false := by
-        rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem _ at_ c sg _ hrow2]
-        simp only [nativeState, Bool.and_false]
-      unfold Tcp.take_general
-      rw [hsc, bind_ok]
-      simp only [uncurry_apply_pair, hdec, hsg, hign, bind_ok, Bool.false_eq_true, ↓reduceIte]
-      refine hbind_cont (P := fun x : Option (U32 × U32) × Bool × U32 => x.1 = sg.stamps) ?_ ?_
-      · cases hst : sg.stamps with
-        | none => exact ⟨_, rfl, rfl⟩
-        | some p =>
-          rcases p with ⟨v, e⟩
-          exact ⟨_, rfl, rfl⟩
-      rintro ⟨ost, ts_pres, ts_ecr⟩ host; dsimp only at host; subst host
-      have hseg_eta : ({ sg with stamps := sg.stamps } : arrive.Seg) = sg := rfl
-      simp only [uncurry_apply_pair, hfind1, bind_ok, htick, Bool.false_eq_true, ↓reduceIte,
-        (owedLaw laws).as_ref, hseg_eta]
-      split
-      all_goals
-        simp only [hwo, listenerGate, Bool.false_eq_true, ↓reduceIte, hmut_r,
-          bind_ok, uncurry_apply_pair, nativeState, hcst, hrw]
-        cases hcs : c'.incarnation.state <;> cases hp : c'.reports.pending <;>
-          simp [htos, TcpLayerTopCloseSpec.reset_tsval_spec, hcs, hp, bind_ok, uncurry_apply_pair])
+    have listenerGate : Tcp.listen_syn_would_owe_reset mem { s with
+              clock := c.now
+              rows := rows2
+              reports_owed := s.reports_owed || c.reports.pending
+              advice_owed := s.advice_owed || c.retrans.negative_advice_owed } at_ sg
+        decoded.options.mss = ok false := by
+      rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem _ at_ c sg _ hrow2 notSynSent]
+      simp only [nativeState, Bool.and_false]
+    refine ⟨back2 (some c'), ?_, hcnt3.trans hcnt2, by rw [hread3]; simp, fun j hj => by
+      rw [hread3 j]; simp only [hj, ↓reduceIte]; exact hread2 j⟩
+    -- the take's run: the row found, ticked, taken, its reply none
+    rw [TcpLayerTakeGeneral.of_run mem (.kept hsc hdec hsg hign (.row hfind1 htick
+      (.taken ((owedLaw laws).as_ref _) (fun _ => ⟨hwo, listenerGate⟩)
+        (.live hmut_r hrw fields (.stay (fun h => by rw [nativeState] at h; cases h.1))
+          (.none rfl)))))]
+    cases hp : c'.reports.pending <;> simp [hp]
 ))
 
 set_option linter.unusedTactic false in

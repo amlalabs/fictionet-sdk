@@ -13,6 +13,7 @@ import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -402,36 +403,19 @@ theorem finish_synSent_due_closed_plus
           cases ha : wireSegment.header.flags.ack with
           | true => rw [hrf_ack hrst ha]; simp
           | false => obtain ⟨a, heq, -⟩ := hrf_noack hrst ha; rw [heq]; simp
-        let seg_ts_present : Bool := seg.stamps.isSome
-        let seg_ts_ecr : U32 := match seg.stamps with | none => 0#u32 | some (v, _) => v
         obtain ⟨s2, howe, hs2_rows, hs2_key, hs2_turn, _, _, hs2_rep, hs2_adv, hs2_dm, hs2_da,
             hs2_st, hs2_cap, _, hs2_some⟩ :=
           TcpLayerTopHandshakeSpecs.owe_with_ts_spec laws after
             hRel_after.clock_inv.owed_cap_pos hRel_after.clock_inv.owed_cap_ok
-            hRel_after.clock_inv.owed_start_lt roomAfter ends rep 0#u8 none seg_ts_present 0#u32 seg_ts_ecr
+            hRel_after.clock_inv.owed_start_lt roomAfter ends rep 0#u8 none seg.stamps.isSome 0#u32
+            (TcpLayerTakeGeneral.stampEcr seg)
         have hs2_clk : s2.clock = eff := (TcpLayerTopHandshakeArriveBase.owe_with_ts_clock howe).trans hafter_clk
         have howed_len_ne : after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) := by
           intro heq; have hv := congrArg UScalar.val heq
           rw [Slice.len_val] at hv; omega
-        have htake_after : Tcp.take_general mem after net bytes sy ce eff = ok (.Closed, s2) := by
-          have bind_ok_congr_loc : ∀ {α β : Type} {x0 : Result α} {a0 : α} {f0 : α → Result β}
-              {r0 : Result β}, x0 = ok a0 → f0 a0 = r0 → Aeneas.Std.bind x0 f0 = r0 := by
-            intro α β x0 a0 f0 r0 hx hf; rw [hx, bind_ok]; exact hf
-          unfold Tcp.take_general
-          rw [stepAfter, bind_ok]; simp only [uncurry_apply_pair]
-          rw [hdec, bind_ok]; dsimp only
-          rw [hseg, bind_ok, hign_seg, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-          apply bind_ok_congr_loc (a0 := (seg.stamps, seg_ts_present, seg_ts_ecr))
-          · cases hs : seg.stamps with
-            | none => simp [seg_ts_present, seg_ts_ecr, hs]
-            | some p => rcases p with ⟨v, e⟩; simp [seg_ts_present, seg_ts_ecr, hs]
-          · simp only [uncurry_apply_pair]
-            rw [unmatched, bind_ok]; dsimp only
-            rw [(owedLaw laws).as_ref, bind_ok]
-            simp only [howed_len_ne, ↓reduceIte]
-            rw [hends, bind_ok]
-            have hsg_eta : ({ seg with stamps := seg.stamps } : arrive.Seg) = seg := rfl
-            rw [hsg_eta, hrep, bind_ok, howe, bind_ok]
+        have htake_after : Tcp.take_general mem after net bytes sy ce eff = ok (.Closed, s2) :=
+          TcpLayerTakeGeneral.of_run mem (.kept stepAfter hdec hseg hign_seg
+            (.closed unmatched ((owedLaw laws).as_ref _) howed_len_ne hends hrep howe))
         have harr_f := hpublic .Closed s2 (hrestart.trans htake_after)
         obtain ⟨hs2_len, hs2_old, item, hs2_new, hitem_ends, hitem_tos, hitem_hop, -, -, -, hitem_rep⟩ :=
           hs2_some hrep_ne

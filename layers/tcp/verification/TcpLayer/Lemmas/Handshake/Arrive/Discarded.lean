@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -87,10 +88,8 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
           s_out = { s with clock := eff, rows := back (some { row with recv_buffer := r_buf }) }) := by
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have htg_drop : ∀ s0 : Tcp M Bf Rn Rw Ow, s0.clock = eff →
-      Tcp.take_general mem s0 net bytes syns false eff = ok (.Dropped, s0) := fun s0 hcs0 => by
-    unfold Tcp.take_general
-    rw [TcpLayerStepClock.step_clock_at_clock mem hcs0]
-    simp only [bind_ok, uncurry_apply_pair, hdec]
+      Tcp.take_general mem s0 net bytes syns false eff = ok (.Dropped, s0) := fun s0 hcs0 =>
+    TcpLayerTakeGeneral.of_run mem (.dropped (TcpLayerStepClock.step_clock_at_clock mem hcs0) hdec)
   have hspec_err : ∃ e, TcpProtoSpec.decode (TcpSegmentRfc.netOf net) (TcpSegmentRfc.tb bytes.val) = .error e := by
     obtain ⟨r, hr, hrf⟩ := TcpLayerCalls.decode_received_total_rfc net bytes
     rw [hdec] at hr; obtain rfl := ok_inj hr
@@ -542,8 +541,7 @@ theorem arrive_transport_discarded {mem : memory.Memory M Bf Rn Rw Ow}
     have htk : Tcp.take_with_ce mem s net bytes syns true now = ok (.Dropped, s1) := by
       unfold Tcp.take_with_ce
       simp only [↓reduceIte]
-      unfold Tcp.take_general
-      rw [hclk, bind_ok]; simp only [uncurry_apply_pair, hdec, bind_ok]; rfl
+      exact TcpLayerTakeGeneral.of_run mem (.dropped hclk hdec)
     exact hfinish_equiv s1 (tcpRowsEquiv_refl mem s1) (by simpa using htk)
   | false =>
     obtain ⟨cs, -, hrows, -, -⟩ := hRel.witness

@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Handshake.Host.Specs.StepHostNonConnEventWith
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ObserveListenerIgnoredSegmentWith
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.RowsInvPlus.Steps
+import TcpLayer.Effect.Tcp.TakeGeneral
 
 open Aeneas.Std Result
 open fictionet_layer_tcp
@@ -546,7 +547,7 @@ theorem take_general_of_stepped (s : Tcp M Bf Rn Rw Ow)
     Tcp.take_general mem s net bytes sy ce now =
       Tcp.take_general mem (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) net bytes sy ce
         (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) := by
-  have step := TcpLayerStepClock.take_general_step mem s net bytes sy ce now
+  have step := TcpLayerTakeGeneral.take_general_step mem s net bytes sy ce now
   rw [← TcpLayerStepClock.stepped_eq] at step
   exact step
 

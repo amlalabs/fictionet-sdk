@@ -13,6 +13,7 @@ import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
@@ -416,22 +417,11 @@ theorem arrive_transport_ignored {mem : memory.Memory M Bf Rn Rw Ow}
     rw [h2b, Bool.and_true] at hb1
     rw [hb1] at hsyn13
     cases hsyn13
-  have htg_s : Tcp.take_general mem s net bytes syns ce now = ok (.Ignored, s1) := by
-    unfold Tcp.take_general
-    rw [hclk, bind_ok]
-    simp only [uncurry_apply_pair]
-    rw [hdec, bind_ok]
-    dsimp only
-    rw [hsg, bind_ok, gfl, hign, bind_ok]
-    rfl
-  have htg_s1 : Tcp.take_general mem s1 net bytes syns false eff = ok (.Ignored, s1) := by
-    unfold Tcp.take_general
-    rw [hclk_idem, bind_ok]
-    simp only [uncurry_apply_pair]
-    rw [hdec, bind_ok]
-    dsimp only
-    rw [hsg, bind_ok, gfl, hign, bind_ok]
-    rfl
+  have hign_sg : syn_ignored sg.flags syns net = ok true := by rw [gfl]; exact hign
+  have htg_s : Tcp.take_general mem s net bytes syns ce now = ok (.Ignored, s1) :=
+    TcpLayerTakeGeneral.of_run mem (.ignored hclk hdec hsg hign_sg)
+  have htg_s1 : Tcp.take_general mem s1 net bytes syns false eff = ok (.Ignored, s1) :=
+    TcpLayerTakeGeneral.of_run mem (.ignored hclk_idem hdec hsg hign_sg)
   have htake_ok :
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (.Ignored, s1) := by

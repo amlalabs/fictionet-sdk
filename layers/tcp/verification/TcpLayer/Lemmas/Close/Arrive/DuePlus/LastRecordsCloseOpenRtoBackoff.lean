@@ -69,6 +69,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickRtoShape
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Effect.Tcp.TakeGeneral
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -580,7 +581,7 @@ theorem phase3_public_take_general_plus
   intro r after run
   have rerun : Tcp.take_general mem { s with clock := effNow s now, rows := rows } net bytes sy ce
       (effNow s now) = Tcp.take_general mem start net bytes sy ce now := by
-    exact (TcpLayerStepClock.take_general_step mem start net bytes sy ce now).symm
+    exact (TcpLayerTakeGeneral.take_general_step mem start net bytes sy ce now).symm
   rw [input]
   exact takes_arrive_of_take_with_ce mem s after now proto dg addresses network datagram syns readCe
     (raw.trans (rerun.trans run)) (unicast _ _ _ _ _ input addresses network)

@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
@@ -419,24 +420,13 @@ theorem take_general_open_listen_untaken
     (how : Tcp.listen_syn_would_owe_reset mem after slot sg decoded.options.mss = ok ow)
     (hor : (wr || ow) = true) :
     Tcp.take_general mem s0 net bytes sy ce eff = ok (.Untaken, after) := by
-  obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
-  unfold Tcp.take_general
-  rw [hs0_clk, bind_ok]; simp only [uncurry_apply_pair]
-  rw [hdec, bind_ok]; dsimp only
-  rw [hseg, bind_ok, hign, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-  rcases hmarks with ⟨hs, rfl, rfl⟩ | ⟨e, hs, rfl⟩
-  all_goals simp only [hs, bind_ok, uncurry_apply_pair]
-  all_goals first
-    | rw [TcpLayerTopHandshakeTakeRow.seg_stamps_none sg hs]
-    | rw [TcpLayerTopHandshakeTakeRow.seg_stamps_some sg _ hs]
-  all_goals
-    rw [hfind, bind_ok]; dsimp only
-    rw [htick, bind_ok]; simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    rw [(owedLaw laws).as_ref, bind_ok]; simp only [hfull, ↓reduceIte, hwr, bind_ok]
-    cases wr with
-    | true => simp
-    | false =>
-      simp only [Bool.false_or] at hor
-      simp only [Bool.false_eq_true, ↓reduceIte, how, bind_ok, hor, ↓reduceIte]
+  have view := (owedLaw laws).as_ref after.owed
+  refine TcpLayerTakeGeneral.of_run mem (.kept hs0_clk hdec hseg hign (.row hfind htick ?_))
+  cases wr with
+  | true => exact .refused view hfull hwr
+  | false =>
+    simp only [Bool.false_or] at hor
+    subst hor
+    exact .refusedSyn view hfull hwr how
 
 end TcpLayerTopHandshakeSynRecvDue

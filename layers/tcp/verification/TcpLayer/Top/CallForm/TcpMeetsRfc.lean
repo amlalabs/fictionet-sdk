@@ -14,6 +14,7 @@ import RttProofs
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.HostWalks
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
@@ -811,8 +812,8 @@ theorem tcp_meets_rfc {Secret : Type}
           obtain ⟨decR, hdec, hdec_post⟩ := TcpLayerCalls.decode_received_total_rfc net bytes
           cases decR with
           | Err decErr =>
-            have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Dropped, sClk) := by
-              unfold Tcp.take_general; rw [hsc, bind_ok]; simp only [uncurry_apply_pair, hdec, bind_ok]
+            have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Dropped, sClk) :=
+              TcpLayerTakeGeneral.of_run mem (.dropped hsc hdec)
             have harr : (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).arrive
                 s now (.Upward (.Transport proto dg)) = ok (.Done, sClk) := by
               cases group : groupDest
@@ -914,10 +915,8 @@ theorem tcp_meets_rfc {Secret : Type}
                 · have hdisc : TcpProtoSpec.discardsSyn arr.arrival = true := by
                     simpa [TcpProtoSpec.Lookup.discardsIngress, groupEq, group] using ingress
                   rw [hdisc] at hign'
-                  have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Ignored, sClk) := by
-                    unfold Tcp.take_general
-                    rw [hsc, bind_ok]; simp only [uncurry_apply_pair, hdec, bind_ok]
-                    rw [hsg, bind_ok, hign', bind_ok]; rfl
+                  have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Ignored, sClk) :=
+                    TcpLayerTakeGeneral.of_run mem (.ignored hsc hdec hsg hign')
                   exact htake_arr .Ignored sClk group (htwc.trans htg)
                 · exact discardGroup group
               let ev : TcpProtoSpec.HostCalls.CallsEv Msg := .host (.ignored t arr)
@@ -957,18 +956,18 @@ theorem tcp_meets_rfc {Secret : Type}
               rw [hdisc] at hign'
               let ts_p : Bool := sg.stamps.isSome
               let ts_e : U32 := match sg.stamps with | none => 0#u32 | some p => p.1
+              have hts_e : ts_e = TcpLayerTakeGeneral.stampEcr sg := by
+                dsimp only [ts_e, TcpLayerTakeGeneral.stampEcr]
+                rcases sg.stamps with _ | ⟨v, e⟩ <;> rfl
               have hfind := find_for_closed hRows' sClk n hcl_clk net
                 decoded.fields.source_port decoded.fields.destination_port
               by_cases hfull : s.owed_len.val = cap
               · -- Closed-port queue full: Untaken + OwesPrepare + controlOnly (Form 2 Option C)
                 have heq_full : sClk.owed_len = Slice.len (lw.view sClk.owed) :=
                   UScalar.eq_of_val_eq (by rw [Slice.len_val, hqm_clk.cap_eq, hsClk_len]; exact hfull)
-                have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Untaken, sClk) := by
-                  unfold Tcp.take_general
-                  rw [hsc, bind_ok]; simp only [uncurry_apply_pair, hdec, bind_ok]
-                  rw [hsg, bind_ok, hign', bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-                  rcases hst : sg.stamps with _ | ⟨v, e⟩ <;>
-                    simp only [bind_ok, uncurry_apply_pair, hfind, lw.as_ref, heq_full, ↓reduceIte]
+                have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Untaken, sClk) :=
+                  TcpLayerTakeGeneral.of_run mem
+                    (.kept hsc hdec hsg hign' (.untaken hfind (lw.as_ref _) heq_full))
                 have hpos : s.owed_len > 0#usize := by
                   show (0#usize).val < s.owed_len.val; simp; have := hqm.cap_pos; omega
                 have hdm : s.deferred_mask = 0#u8 ∨ s.deferred_mask = DEFERRED_OWED :=
@@ -1031,16 +1030,9 @@ theorem tcp_meets_rfc {Secret : Type}
                 · subst hrep_none
                   obtain ⟨s', howe, hqm', hrows', hrep', hdef'⟩ :=
                     owe_none_spec lw hqm_clk hlt_cap ends ts_p 0#u32 ts_e
-                  have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Closed, s') := by
-                    unfold Tcp.take_general
-                    rw [hsc, bind_ok]; simp only [uncurry_apply_pair, hdec, bind_ok]
-                    rw [hsg, bind_ok, hign', bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-                    rcases hst : sg.stamps with _ | ⟨v, e⟩ <;>
-                      simp only [ts_p, ts_e, hst, Option.isSome_none, Option.isSome_some] at howe <;>
-                      simp only [bind_ok, uncurry_apply_pair, hfind, lw.as_ref, hne_full,
-                        hends, Bool.false_eq_true, ↓reduceIte] <;>
-                      (have hsg_eta : { sg with stamps := sg.stamps } = sg := rfl
-                       rw [← hst, hsg_eta, hrep_fn, bind_ok, howe, bind_ok])
+                  have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Closed, s') :=
+                    TcpLayerTakeGeneral.of_run mem (.kept hsc hdec hsg hign'
+                      (.closed hfind (lw.as_ref _) hne_full hends hrep_fn (by rw [← hts_e]; exact howe)))
                   have harr := htake_arr .Closed s' unicast (htwc.trans htg)
                   have hrst_true : seg.header.flags.rst = true := by
                     cases hr : seg.header.flags.rst with
@@ -1094,16 +1086,9 @@ theorem tcp_meets_rfc {Secret : Type}
                     | true => exact absurd (hrf_rst hr) hrep_none
                   obtain ⟨s', o, howe, ho_ends, ho_rep, hqm', hrows', hrep', hdef'⟩ :=
                     owe_push_spec lw hqm_clk hlt_cap ends rep hrep_none ts_p 0#u32 ts_e arr hends_dest hends_src
-                  have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Closed, s') := by
-                    unfold Tcp.take_general
-                    rw [hsc, bind_ok]; simp only [uncurry_apply_pair, hdec, bind_ok]
-                    rw [hsg, bind_ok, hign', bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-                    rcases hst : sg.stamps with _ | ⟨v, e⟩ <;>
-                      simp only [ts_p, ts_e, hst, Option.isSome_none, Option.isSome_some] at howe <;>
-                      simp only [bind_ok, uncurry_apply_pair, hfind, lw.as_ref, hne_full,
-                        hends, Bool.false_eq_true, ↓reduceIte] <;>
-                      (have hsg_eta : { sg with stamps := sg.stamps } = sg := rfl
-                       rw [← hst, hsg_eta, hrep_fn, bind_ok, howe, bind_ok])
+                  have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Closed, s') :=
+                    TcpLayerTakeGeneral.of_run mem (.kept hsc hdec hsg hign'
+                      (.closed hfind (lw.as_ref _) hne_full hends hrep_fn (by rw [← hts_e]; exact howe)))
                   have harr := htake_arr .Closed s' unicast (htwc.trans htg)
                   have hrep_ok : TcpProtoSpec.HostForm.ReplyOk arr (some (owedSentSeg o, owedBytes o)) :=
                     ⟨netOf o.ends.network, by rw [ho_ends, hends_net]; exact hnet_pair _ _, owed_encodes o⟩

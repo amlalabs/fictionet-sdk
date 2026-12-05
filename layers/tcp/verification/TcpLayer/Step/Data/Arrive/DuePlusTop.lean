@@ -42,6 +42,7 @@ import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Facts
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Residual.DeferredHostInputsOfRowsInvPlus
 import TcpLayer.Lemmas.Timers.Tick.Return.Run
+import TcpLayer.Effect.Tcp.TakeGeneral
 
 /-! # TcpLayerTopDataArriveDuePlus: dataDue_plus from the residuals -/
 
@@ -155,7 +156,7 @@ theorem dataDue_plus_of_residuals
     have rerun : Tcp.take_general mem { s with clock := effNow s now, rows := rows }
         net bytes sy ce (effNow s now) =
         Tcp.take_general mem start net bytes sy ce now := by
-      exact (TcpLayerStepClock.take_general_step mem start net bytes sy ce now).symm
+      exact (TcpLayerTakeGeneral.take_general_step mem start net bytes sy ce now).symm
     rw [hb]
     exact TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce mem s final now proto dg
       addresses network datagram syns readCe (raw.trans (rerun.trans run))

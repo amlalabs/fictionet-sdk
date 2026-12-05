@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Top.CallForm.OwedEncodes
 import TcpLayer.Top.CallForm.PseudoHeaderOnesSumSwap
+import TcpLayer.Effect.Tcp.TakeGeneral
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -404,7 +405,7 @@ private theorem take_falls_to_general {mem : memory.Memory M Bf Rn Rw Ow}
   have hcl1 : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n sClk.rows := hsClk_rows ▸ hcl
   have htg_idem : Tcp.take_general mem sClk net bytes syns false now1 =
       Tcp.take_general mem s net bytes syns false now := by
-    rw [TcpLayerStepClock.take_general_step mem s, ← TcpLayerStepClock.stepped_eq]; rfl
+    rw [TcpLayerTakeGeneral.take_general_step mem s, ← TcpLayerStepClock.stepped_eq]; rfl
   unfold Tcp.take
   rw [hsc, bind_ok]
   simp only [uncurry_apply_pair]

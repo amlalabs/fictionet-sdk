@@ -13,6 +13,7 @@ import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
@@ -546,8 +547,6 @@ theorem takeOut_open (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws 
 
 #print axioms takeOut_open
 
-set_option linter.unusedTactic false in
-set_option linter.unreachableTactic false in
 /-- A successful take ran `arrive_row_with` on the selected open row
 and obtained an `ok` result. -/
 theorem take_arrive_ok (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
@@ -560,7 +559,7 @@ theorem take_arrive_ok (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (hign : syn_ignored sg.flags sy net = ok false)
-    (hmarks : StampMarks sg present ecr)
+    (_hmarks : StampMarks sg present ecr)
     (hfind : Tcp.find_for mem { s with clock := now1 } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_))
     (htick : Tcp.tick_row_for_take mem { s with clock := now1 } at_ now1 = ok (false, s2))
@@ -580,48 +579,60 @@ theorem take_arrive_ok (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false := fun _ =>
     TcpLayerTopCloseArriveSpec.row_would_owe_reset_phase3_spec mem s2 at_ row2 sg hread (Or.inr hst2)
   have opening (_ : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed)) :
-      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false := by
-    first
-      | exact no_opening_reset mem laws s2 at_ row2 back sg decoded.options.mss hmut
-          (open_ne hst2).2.2.2.1 (open_ne hst2).2.1 (open_ne hst2).2.2.2.2
-      | exact no_opening_reset mem laws s2 at_ row2 back sg decoded.options.mss hmut
-          (open_ne hst2).2.2.2.1 (open_ne hst2).2.1
-  have hcase : ∀ (q : Result (arrive.Reply × conn.Conn Bf Rn)), (∀ p, q ≠ ok p) →
-      arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key decoded sg bytes net
-        decoded.fields.source_port decoded.fields.destination_port ce now1 = q →
-      ∀ w, Tcp.take_general mem s net bytes sy ce now ≠ ok w := by
-    intro q hq harr w htake
-    revert htake
-    read_general_take
-    all_goals
-      rw [hfind, bind_ok]
-      dsimp only
-      rw [htick, bind_ok]
-      simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-      rw [(owedLaw laws).as_ref, bind_ok]
-      by_cases hfull : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed)
-      all_goals first
-        | (simp only [eq_true hfull, ↓reduceIte]; rw [hrw hfull, bind_ok]
-           simp only [Bool.false_eq_true, ↓reduceIte]
-           rw [opening hfull, bind_ok]
-           simp only [Bool.false_eq_true, ↓reduceIte])
-        | simp only [eq_false hfull, ↓reduceIte]
-      all_goals
-        rw [hmut, bind_ok]
-        simp only [uncurry_apply_pair]
-        rcases open_cases hst2 with hs | hs | hs | hs
-        all_goals
-          have typedState : row2.incarnation.state = _ := hs
-          simp only [typedState, bind_ok, uncurry_apply_pair]
-          rw [TcpLayerTopHandshakeTakeRow.with_state_self row2 _ hs, harr]
-          intro hrun
-          obtain ⟨x, hx, -⟩ := TcpLayerScoreboard.bind_ok_inv hrun
-          obtain ⟨y, hy, -⟩ := TcpLayerScoreboard.bind_ok_inv hx
-          exact hq y hy
-  by_contra hno
-  exact hcase _ (fun p hp => hno ⟨p.1, p.2, hp⟩) rfl v h
+      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false :=
+    no_opening_reset mem laws s2 at_ row2 back sg decoded.options.mss hmut
+      (open_ne hst2).2.2.2.1 (open_ne hst2).2.1 (open_ne hst2).2.2.2.2
+  obtain ⟨r, s'⟩ := v
+  have inj {α : Type} {x y : α} (e : (ok x : Result α) = ok y) : x = y := TcpLayerScoreboard.ok_inj e
+  cases TcpLayerTakeGeneral.to_run mem h with
+  | dropped clock decode => rw [hdec] at decode; simp at decode
+  | ignored clock decode seg ignore =>
+    rw [hdec] at decode
+    obtain rfl := core.result.Result.Ok.inj (inj decode)
+    rw [hseg] at seg
+    obtain rfl := inj seg
+    rw [hign] at ignore
+    simp at ignore
+  | kept clock decode seg keep found =>
+    rw [hclk] at clock
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (inj clock)
+    rw [hdec] at decode
+    obtain rfl := core.result.Result.Ok.inj (inj decode)
+    rw [hseg] at seg
+    obtain rfl := inj seg
+    cases found with
+    | untaken find => rw [hfind] at find; simp at find
+    | closed find => rw [hfind] at find; simp at find
+    | gone find tick =>
+      rw [hfind] at find; obtain rfl := Option.some.inj (inj find)
+      rw [htick] at tick; simp at tick
+    | goneClosed find tick =>
+      rw [hfind] at find; obtain rfl := Option.some.inj (inj find)
+      rw [htick] at tick; simp at tick
+    | moved find tick =>
+      rw [hfind] at find; obtain rfl := Option.some.inj (inj find)
+      rw [htick] at tick; simp at tick
+    | row find tick atRow =>
+      rw [hfind] at find; obtain rfl := Option.some.inj (inj find)
+      rw [htick] at tick
+      obtain ⟨-, rfl⟩ := Prod.mk.inj (inj tick)
+      cases atRow with
+      | refused view full would =>
+        rw [(owedLaw laws).as_ref] at view
+        obtain rfl := inj view
+        rw [hrw full] at would; simp at would
+      | refusedSyn view full noRow would =>
+        rw [(owedLaw laws).as_ref] at view
+        obtain rfl := inj view
+        rw [opening full] at would; simp at would
+      | taken view room arrive =>
+        cases arrive with
+        | vacant slot => rw [hmut] at slot; simp at slot
+        | live slot arrived =>
+          rw [hmut] at slot
+          obtain ⟨e1, rfl⟩ := Prod.mk.inj (inj slot)
+          obtain rfl := Option.some.inj e1
+          exact ⟨_, _, arrived⟩
 
 #print axioms take_arrive_ok
 

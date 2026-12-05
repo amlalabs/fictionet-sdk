@@ -13,6 +13,7 @@ import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -575,13 +576,12 @@ theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   cases ce with
   | true =>
-    have hclk_idem : Tcp.step_clock mem s1 eff = ok (eff, s1) :=
-      TcpLayerStepClock.step_clock_of_le mem s1 eff (TcpLayerStepClock.callTime_le eff)
     refine ⟨eff, s1, hclk, tcpRowsEquiv_refl mem s1, ?_⟩
     simp only [↓reduceIte, Tcp.take_with_ce]
-    unfold Tcp.take_general
-    rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-    rw [hclk_idem, bind_ok]; simp only [uncurry_apply_pair]; rfl
+    have hstep := TcpLayerStepClock.step_clock_eq mem s now
+    rw [hclk] at hstep
+    obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hstep)
+    exact TcpLayerTakeGeneral.take_general_step mem s net bytes syns true now
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte]
     suffices h : ∃ s0, TcpRowsEquiv mem s0 s1 ∧

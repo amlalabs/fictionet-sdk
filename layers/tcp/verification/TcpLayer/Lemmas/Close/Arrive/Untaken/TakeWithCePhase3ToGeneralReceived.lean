@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
 import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Tcp.TakeGeneral
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -260,7 +261,7 @@ theorem take_with_ce_phase3_to_general_received
       Tcp.take_general mem { sClk with rows := rows' } net bytes syns ce now1 =
       Tcp.take_general mem { s with rows := rows' } net bytes syns ce now := by
     intro rows' _
-    rw [TcpLayerStepClock.take_general_step mem { s with rows := rows' }]; rfl
+    rw [TcpLayerTakeGeneral.take_general_step mem { s with rows := rows' }]; rfl
   unfold Tcp.take_with_ce
   cases ce
   · simp only [Bool.false_eq_true, ↓reduceIte]
