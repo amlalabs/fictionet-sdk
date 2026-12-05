@@ -464,6 +464,7 @@ input_file protoAsn1AcceptancePins where
 @[default_target] lean_lib protoCharsets where
   srcDir := "protocols/charsets/verification"
   roots := #[`CharsetsProofs]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
   globs := #[.submodules `CharsetsProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
