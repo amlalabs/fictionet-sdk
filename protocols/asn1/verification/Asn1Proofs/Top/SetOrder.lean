@@ -1,6 +1,6 @@
 import Asn1.Facts.ProtoSpec
 import Library
-import FictionetProtoAsn1
+import Asn1Proofs.Effect.Base
 
 /-!
 # The DER SET order check meets X.680 8.6
@@ -12,7 +12,7 @@ ordered as a SET, a child is admitted exactly when its tag comes after the
 previous child's tag, and refused with `SetOrder` otherwise.
 -/
 
-open Aeneas Aeneas.Std Result fictionet_proto_asn1
+open Aeneas Aeneas.Std Result fictionet_proto_asn1 Asn1Proofs.Effect
 
 namespace Asn1SetOrder
 
@@ -20,8 +20,8 @@ namespace Asn1SetOrder
 theorem disc_bits (c : asn1.Class) :
     (IScalar.hcast .U8 (asn1.Class.read_discriminant c)).val =
       (Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant c).val.toNat).bits := by
-  cases c <;> simp [asn1.Class.read_discriminant, IScalar.hcast_val_eq, Asn1Spec.TagClass.ofBits,
-    Asn1Spec.TagClass.bits]
+  rw [IScalar.hcast_val_eq, class_disc_val c]
+  cases c <;> decide
 
 theorem bits_inj (x y : Asn1Spec.TagClass) : x = y ↔ x.bits = y.bits := by
   cases x <;> cases y <;> simp [Asn1Spec.TagClass.bits]
@@ -39,59 +39,30 @@ theorem set_order_rfc (o : asn1.Open) (p t : asn1.Tag)
         ⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant p.class).val.toNat, p.number.val⟩
         ⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat, t.number.val⟩) ∧
       (r ≠ .Ok () → r = .Err .SetOrder) := by
-  have hD : asn1.Rules.Insts.CoreCmpPartialEqRules.eq .Der .Der = ok true := by
-    simp [asn1.Rules.Insts.CoreCmpPartialEqRules.eq]
-  simp only [asn1.Open.admit, hstr, hprev, hD, hord, bind_ok, lift, Bool.false_eq_true,
-    ↓reduceIte, Bool.true_and]
-  have hp : (IScalar.hcast .U8 (read_discriminant p.class)).val =
-      (Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant p.class).val.toNat).bits :=
-    disc_bits p.class
-  have ht : (IScalar.hcast .U8 (read_discriminant t.class)).val =
-      (Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat).bits :=
-    disc_bits t.class
-  generalize IScalar.hcast .U8 (read_discriminant p.class) = B at hp ⊢
-  generalize IScalar.hcast .U8 (read_discriminant t.class) = A at ht ⊢
+  have heff := open_admit_der_effect o p t hstr hord hprev
+  dsimp only at heff
   have hlt : Asn1Spec.Tag.lt
       ⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant p.class).val.toNat, p.number.val⟩
       ⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat, t.number.val⟩ ↔
-      (B.val < A.val ∨ (B.val = A.val ∧ p.number.val < t.number.val)) := by
-    simp only [Asn1Spec.Tag.lt, bits_inj, hp, ht]
-  by_cases hc : B > A ∨ (B = A ∧ p.number ≥ t.number)
-  · have hc' : (decide (B > A) || (decide (B = A) && decide (p.number ≥ t.number))) = true := by
-      simpa using hc
-    have hc2 : A.val < B.val ∨ (B.val = A.val ∧ t.number.val ≤ p.number.val) := by
-      rcases hc with h | ⟨h1, h2⟩
-      · left; scalar_tac
-      · right; exact ⟨by rw [h1], by scalar_tac⟩
-    have hrun : (B ≤ A → B = A ∧ t.number.val ≤ p.number.val) := by
-      intro h
-      rcases hc2 with h2 | ⟨h2, h3⟩
-      · have : B.val ≤ A.val := by scalar_tac
-        omega
-      · exact ⟨UScalar.eq_of_val_eq h2, h3⟩
-    refine ⟨.Err .SetOrder, { o with ordered := true, previous := some p }, by simpa using hrun,
-      ?_, fun _ => rfl⟩
-    rw [hlt]
-    constructor
-    · intro h; cases h
-    · intro h; exfalso; omega
-  · have hc' : (decide (B > A) || (decide (B = A) && decide (p.number ≥ t.number))) = false := by
-      simpa using hc
-    have hc2 : ¬ (A.val < B.val ∨ (B.val = A.val ∧ t.number.val ≤ p.number.val)) := by
-      simp only [not_or, not_and] at hc
-      intro h
-      rcases h with h | ⟨h1, h2⟩
-      · exact hc.1 (by scalar_tac)
-      · exact hc.2 (UScalar.eq_of_val_eq h1) (by scalar_tac)
-    have hrun : B.val ≤ A.val ∧ (B = A → p.number.val < t.number.val) := by
-      refine ⟨by omega, fun hBA => ?_⟩
-      have : B.val = A.val := by rw [hBA]
-      omega
-    refine ⟨.Ok (), { o with ordered := true, previous := some t }, by simpa using hrun, ?_,
-      fun h => absurd rfl h⟩
-    rw [hlt]
-    simp only [true_iff]
-    omega
+      ((IScalar.hcast .U8 (asn1.Class.read_discriminant p.class)).val <
+          (IScalar.hcast .U8 (asn1.Class.read_discriminant t.class)).val ∨
+        ((IScalar.hcast .U8 (asn1.Class.read_discriminant p.class)).val =
+          (IScalar.hcast .U8 (asn1.Class.read_discriminant t.class)).val ∧
+          p.number.val < t.number.val)) := by
+    simp only [Asn1Spec.Tag.lt, bits_inj, disc_bits]
+  by_cases hc : (IScalar.hcast .U8 (asn1.Class.read_discriminant p.class)).val <
+      (IScalar.hcast .U8 (asn1.Class.read_discriminant t.class)).val ∨
+    ((IScalar.hcast .U8 (asn1.Class.read_discriminant p.class)).val =
+      (IScalar.hcast .U8 (asn1.Class.read_discriminant t.class)).val ∧
+      p.number.val < t.number.val)
+  · simp only [hc, ↓reduceIte] at heff
+    exists .Ok (), { o with ordered := true, previous := some t }
+    refine ⟨heff, ?_, fun h => absurd rfl h⟩
+    rw [hlt]; exact ⟨fun _ => hc, fun _ => rfl⟩
+  · simp only [hc, ↓reduceIte] at heff
+    exists .Err .SetOrder, { o with ordered := true, previous := some p }
+    refine ⟨heff, ?_, fun _ => rfl⟩
+    rw [hlt]; exact ⟨fun h => (by cases h), fun h => absurd h hc⟩
 
 #print axioms set_order_rfc
 

@@ -446,6 +446,7 @@ input_file layerUdpAcceptancePins where
   srcDir := "protocols/asn1/verification"
   roots := #[`Asn1Proofs]
   globs := #[.submodules `Asn1Proofs]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoAsn1AcceptancePins where
