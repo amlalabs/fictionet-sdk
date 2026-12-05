@@ -478,18 +478,6 @@ def queryOf (q : Queued) (handle : Std.U64) : Bool :=
   | .Connect _ _ => false
   | .Close _ => false
 
-/-- `drop_where`: the queue without the outputs `pred` picks, the others in
-order. Kept for the readers in `Lemmas/Resolver` (`LogInv/Base`,
-`LogStepUnsent`, `LogReplyBase`); read through `Table.drop_where_effect`. -/
-theorem drop_where_spec {T K : Type} {N : Std.Usize} (TestInst : table.Test K T) (test : K)
-    (pred : T → Bool) (htest : ∀ x, TestInst.test test x = ok (pred x))
-    (q : fictionet_core.queue.Queue T N) (xs : List T) (hq : QueueProofs.Holds q xs) :
-    ∃ q', table.drop_where TestInst q test = ok q' ∧
-      QueueProofs.Holds q' (xs.filter fun x => !pred x) := by
-  obtain ⟨r, w⟩ := DnsEffect.Table.DropWalk.total TestInst test hq (fun x _ => htest x)
-  exact ⟨r, (DnsEffect.Table.drop_where_effect TestInst q test r).mpr w,
-    w.holds hq (fun x _ => htest x)⟩
-
 theorem queryOf_test (handle : Std.U64) (x : Queued) :
     table.Test.test table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued handle x =
       ok (queryOf x handle) := by

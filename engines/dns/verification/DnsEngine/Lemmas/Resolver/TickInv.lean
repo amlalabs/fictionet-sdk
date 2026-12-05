@@ -180,59 +180,6 @@ theorem udp_route_src (self : Dns L S A C Q P X) (slot : Usize)
   | .taken .. => intro srv route hr; cases hr
   | .none .. => intro srv route hr; cases hr
 
-theorem udp_route_loop_next (i : U64) (i1 i2 : Usize) (i3 : U64)
-    (o : Option (U16 × U16)) (o1 : Option U64) (q : fictionet_core.queue.Queue Queued Q)
-    (i4 : U32) (i5 : U64) (i6 : U32) (i7 : U16) (i8 i9 retry : U32) (i10 i11 : U64)
-    (a : Array Endpoint P) (i12 : Usize) (a1 : Array U16 X) (i13 : Usize) (a2 : Array Address P)
-    (i14 : Usize) (a3 : Array (Pending S A) L) (a4 : Array U16 L) (i15 : Usize)
-    (s : slots.Slots Rtt 1024#usize) (a5 : Array Connection C) (a6 : Array Open C) (slot : Usize)
-    (all_in : Bool) (id port : U16) (retry1 : U32) (count : Usize) :
-    ∀ server, Ok (tick.Dns.udp_route_loop i i1 i2 i3 o o1 q i4 i5 i6 i7 i8 i9 retry i10 i11 a i12
-      a1 i13 a2 i14 a3 a4 i15 s a5 a6 slot all_in id port retry1 count server)
-      (fun r => ∀ srv route, r = some (srv, route) → srv.val < count.val ∧
-        ∀ p, Array.index_usize a3 slot = ok p → lookup.is_next p srv retry1 all_in = ok true ∧
-          lookup.ready p srv i = ok true) := by
-  apply tick.Dns.udp_route_loop.fixpoint_induct i i1 i2 i3 o o1 q i4 i5 i6 i7 i8 i9 retry i10 i11
-    a i12 a1 i13 a2 i14 a3 a4 i15 s a5 a6 slot all_in id port retry1 count
-    (motive := fun f => ∀ server, Ok (f server)
-      (fun r => ∀ srv route, r = some (srv, route) → srv.val < count.val ∧
-        ∀ p, Array.index_usize a3 slot = ok p → lookup.is_next p srv retry1 all_in = ok true ∧
-          lookup.ready p srv i = ok true))
-  · exact Ok.admissible1 (fun _ r => ∀ srv route, r = some (srv, route) → srv.val < count.val ∧
-        ∀ p, Array.index_usize a3 slot = ok p → lookup.is_next p srv retry1 all_in = ok true ∧
-          lookup.ready p srv i = ok true)
-  · intro f ih server r h
-    dsimp only at h
-    split at h
-    · rename_i hlt
-      ok_simp h
-      obtain ⟨p, hp, b, _hr25⟩ := h; obtain ⟨hb, b1, hb1, h⟩ := _hr25
-      cases hbb : (b && b1) with
-      | true =>
-        simp only [hbb, ↓reduceIte] at h
-        rw [Bool.and_eq_true] at hbb
-        obtain ⟨rfl, rfl⟩ := hbb
-        ok_simp h
-        obtain ⟨o2, -, h⟩ := h
-        split at h
-        · ok_simp h
-          obtain ⟨s1, -, h⟩ := h
-          exact ih s1 r h
-        · rw [ok_eq_ok] at h; subst h
-          intro srv route hr
-          simp only [Option.some.injEq, Prod.mk.injEq] at hr
-          obtain ⟨rfl, -⟩ := hr
-          refine ⟨(UScalar.lt_equiv _ _).mp hlt, fun p' hp' => ?_⟩
-          rw [hp, ok_eq_ok] at hp'
-          subst hp'
-          exact ⟨hb, hb1⟩
-      | false =>
-        simp only [hbb, Bool.false_eq_true, ↓reduceIte] at h
-        ok_simp h
-        obtain ⟨s1, -, h⟩ := h
-        exact ih s1 r h
-    · rw [ok_eq_ok] at h; subst h; intro srv route hr; cases hr
-
 theorem server_count_le (l : Lookup S) (c : Usize) (h : lookup.server_count l = ok c) :
     c.val ≤ S.val := by
   rw [DnsEffect.Lookup.server_count_eq, ok_eq_ok] at h

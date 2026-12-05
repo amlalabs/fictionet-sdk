@@ -28,30 +28,6 @@ set_option linter.unusedTactic false
 
 variable {L S A C Q P X : Usize}
 
-/-- `arm_server`: over UDP, server `server`'s next-send time becomes the
-row's `next`; nothing else changes. -/
-theorem arm_server_spec (p p' : Pending S A) (server : Usize)
-    (h : lookup.arm_server p server = ok p') :
-    ∃ sn, p' = { p with server_next := sn } ∧
-      (p.tcp = false → server.val < S.val → sn.val = p.server_next.val.set server.val p.next) ∧
-      (p.tcp = true ∨ ¬ server.val < S.val → sn = p.server_next) := by
-  rw [DnsEffect.Lookup.arm_server_eq, ok_eq_ok] at h
-  subst h
-  unfold DnsEffect.Lookup.armed
-  by_cases ht : p.tcp = true
-  · rw [ite_eq_left ht]
-    exact ⟨p.server_next, rfl, fun hf => (by rw [ht] at hf; cases hf), fun _ => rfl⟩
-  · rw [ite_eq_right ht]
-    by_cases hs : server.val < S.val
-    · rw [ite_eq_left hs]
-      refine ⟨p.server_next.set server p.next, rfl,
-        fun _ _ => by rw [Aeneas.Std.Array.set_val_eq], fun hor => ?_⟩
-      rcases hor with h1 | h1
-      · exact absurd h1 ht
-      · exact absurd hs h1
-    · rw [ite_eq_right hs]
-      exact ⟨p.server_next, rfl, fun _ h2 => absurd h2 hs, fun _ => rfl⟩
-
 /-- The parts `record` may change before it arms the server. -/
 private abbrev recordParts : List PendingPart :=
   [PendingPart.round, PendingPart.round_count, PendingPart.attempts, PendingPart.attempt_count,
@@ -187,49 +163,11 @@ theorem record_more (p p' : Pending S A) (server : Usize) (attempt : Attempt)
     · simp at hx; exact Or.inr hx
   | full => exact Or.inl hx
 
-/-- `ready`: the server's next-send time has come. -/
-theorem ready_le (p : Pending S A) (server : Usize) (now : U64)
-    (h : lookup.ready p server now = ok true) :
-    ∃ hs : server.val < S.val,
-      (p.server_next.val[server.val]'(by rw [p.server_next.property]; exact hs)).val ≤ now.val := by
-  rw [DnsEffect.Lookup.ready_eq, ok_eq_ok] at h
-  unfold DnsEffect.Lookup.readyAt at h
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨hs, hle⟩ := h
-  have hl : server.val < p.server_next.val.length := by rw [p.server_next.property]; exact hs
-  refine ⟨hs, ?_⟩
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl, Option.getD_some] at hle
-  exact hle
-
 /-- The UDP retry wait is at least `udp_minimum`. -/
 theorem udp_delay_ge (cfg : Config P X) (predicted d : U64)
     (h : Config.udp_delay cfg predicted = ok d) : cfg.udp_minimum.val ≤ d.val := by
   obtain ⟨-, hd⟩ := (DnsEffect.Lib.udp_delay_effect cfg predicted d).mp h
   rw [hd]
   exact DnsEffect.Lib.udpDelay_ge cfg predicted
-
-/-- A UDP send's retry wait is at least `udp_minimum`. -/
-theorem route_delay_ge (s : Dns L S A C Q P X) (loc rem : Endpoint)
-    (d : U64) (h : tick.Dns.route_delay s (.Udp loc rem) = ok d) :
-    s.config.udp_minimum.val ≤ d.val := by
-  match (DnsEffect.Tick.route_delay_effect s _ d).mp h with
-  | .udp (delay := delay) .. => exact udp_delay_ge _ _ _ delay
-
-/-- `udp_route` picks a route to the chosen server's endpoint. -/
-theorem udp_route_rem (self : Dns L S A C Q P X) (slot : Usize)
-    (all_in : Bool) (id port : U16) :
-    Ok (tick.Dns.udp_route self slot all_in id port)
-      (fun r => ∀ srv route, r = some (srv, route) →
-        ∀ p, Array.index_usize self.lookups.rows slot = ok p →
-          ∃ loc rem, Array.index_usize p.request.servers srv = ok rem ∧ route = Route.Udp loc rem) := by
-  intro r h srv route hr p hp
-  subst hr
-  match (DnsEffect.Tick.udp_route_effect self slot all_in id port _).mp h with
-  | .found (src := src) .. =>
-    match (DnsEffect.Tick.udp_source_effect _ _ _ _ _ _).mp src with
-    | .found (read := read) (toward := toward) .. =>
-      rw [hp, ok_eq_ok] at read
-      subst read
-      exact ⟨_, _, toward, rfl⟩
 
 end DnsResolverLog
