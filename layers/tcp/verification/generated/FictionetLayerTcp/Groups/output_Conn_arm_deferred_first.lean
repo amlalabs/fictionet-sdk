@@ -239,7 +239,7 @@ def Tcp.deferred_chosen
       }
   | Prepared.Row row =>
     let (o, row_mut_back) ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
         self1.rows row
     let (t, b) ←
       match o with
@@ -267,7 +267,8 @@ def Tcp.deferred_chosen
     let i ← lift (self1.deferred_mask ||| DEFERRED_ROWS)
     let next ← row + 1#usize
     let i1 ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count t
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+        t
     if next < i1
     then
       ok

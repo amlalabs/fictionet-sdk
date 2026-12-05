@@ -105,8 +105,8 @@ def Tcp.host_status
   Result fictionet_interface_streams.tcp.TcpHostAnswer
   := do
   let o ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row self.rows
-      «name».row
+    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+      self.rows «name».row
   match o with
   | none =>
     ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused

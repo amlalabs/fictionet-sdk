@@ -39,7 +39,8 @@ def Tcp.connect_conflicts_loop
     if i != skip
     then
       let o ←
-        memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row t i
+        memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+          t i
       match o with
       | none =>
         let i1 ← i + 1#usize
@@ -82,7 +83,8 @@ def Tcp.connect_conflicts
   Result Bool
   := do
   let count ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
+    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+      self.rows
   Tcp.connect_conflicts_loop memoryMemoryInst self.rows skip ends count 0#usize
 
 end fictionet_layer_tcp

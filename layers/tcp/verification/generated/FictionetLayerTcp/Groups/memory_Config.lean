@@ -76,7 +76,7 @@ def Tcp.new
   else
     let need ← memory.layout config
     let i1 ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
         arenas.rows
     if i1 < need.rows
     then ok none
@@ -94,7 +94,7 @@ def Tcp.new
             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
             memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-            memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst
+            memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
             arenas.rows need
         if b
         then
@@ -104,7 +104,7 @@ def Tcp.new
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
               memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-              memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst
+              memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
               arenas.rows
           ok (some
             {
@@ -113,6 +113,7 @@ def Tcp.new
               owed_start := 0#usize,
               owed_len := 0#usize,
               key,
+              generation := 0#u64,
               turn := 0#usize,
               prepared := Prepared.Nothing,
               built := output.Built.NONE,

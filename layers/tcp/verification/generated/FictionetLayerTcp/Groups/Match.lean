@@ -95,7 +95,8 @@ def Tcp.find_loop
   if «at» < count
   then
     let o ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row t «at»
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+        t «at»
     match o with
     | none =>
       let at1 ← «at» + 1#usize
@@ -130,7 +131,8 @@ def Tcp.find
   Result (Option Std.Usize)
   := do
   let count ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
+    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+      self.rows
   Tcp.find_loop memoryMemoryInst self.rows ends count count 0#usize
 
 end fictionet_layer_tcp

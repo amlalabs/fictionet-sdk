@@ -52,7 +52,8 @@ def Tcp.host_open_passive
   := do
   let b ← bound_of bound
   let o ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row self.rows row
+    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+      self.rows row
   let b1 := core.option.Option.is_none o
   if b1
   then
@@ -71,8 +72,9 @@ def Tcp.host_open_passive
         if b3
         then
           let self1 ← Tcp.flush_row_reset memoryMemoryInst self row
+          let generation ← self1.generation + 1#u64
           let (o1, row_mut_back) ←
-            memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+            memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
               self1.rows row
           match o1 with
           | none =>
@@ -87,13 +89,12 @@ def Tcp.host_open_passive
                 memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                 memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                 memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn
-                local_port b
+                local_port b generation
             match r with
             | core.result.Result.Ok _ =>
               let t := row_mut_back (some conn1)
               ok (fictionet_interface_streams.tcp.TcpHostAnswer.Named
-                { row, generation := conn1.generation },
-                { self1 with rows := t })
+                { row, generation }, { self1 with rows := t, generation })
             | core.result.Result.Err e =>
               let te ← tcp_error_of e
               let t := row_mut_back (some conn1)
@@ -111,8 +112,9 @@ def Tcp.host_open_passive
           if b3
           then
             let self1 ← Tcp.flush_row_reset memoryMemoryInst self row
+            let generation ← self1.generation + 1#u64
             let (o2, row_mut_back) ←
-              memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+              memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
                 self1.rows row
             match o2 with
             | none =>
@@ -127,13 +129,12 @@ def Tcp.host_open_passive
                   memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                   memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                   memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn1
-                  local_port b
+                  local_port b generation
               match r with
               | core.result.Result.Ok _ =>
                 let t := row_mut_back (some conn2)
                 ok (fictionet_interface_streams.tcp.TcpHostAnswer.Named
-                  { row, generation := conn2.generation },
-                  { self1 with rows := t })
+                  { row, generation }, { self1 with rows := t, generation })
               | core.result.Result.Err e =>
                 let te ← tcp_error_of e
                 let t := row_mut_back (some conn2)

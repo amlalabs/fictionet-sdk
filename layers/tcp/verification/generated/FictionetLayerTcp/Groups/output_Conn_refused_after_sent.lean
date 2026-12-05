@@ -171,7 +171,7 @@ def Tcp.unsent_chosen
     ok { self2 with prepared := Prepared.Nothing }
   | Prepared.Row row =>
     let (o, row_mut_back) ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
         self1.rows row
     let t ←
       match o with
@@ -197,7 +197,9 @@ def Tcp.unsent_chosen
             self1.built.plan
         ok (row_mut_back (some conn2))
     let next ← row + 1#usize
-    let i ← memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count t
+    let i ←
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+        t
     if next < i
     then
       ok { self1 with rows := t, turn := next, prepared := Prepared.Nothing }
@@ -221,7 +223,7 @@ def Tcp.too_large_chosen
   | Prepared.Reset => Tcp.unsent_chosen memoryMemoryInst self now
   | Prepared.Row row =>
     let (o, row_mut_back) ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
         self.rows row
     match o with
     | none =>

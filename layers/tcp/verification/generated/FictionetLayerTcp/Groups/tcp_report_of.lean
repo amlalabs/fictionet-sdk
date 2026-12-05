@@ -64,8 +64,8 @@ def Tcp.pull_report_loop
   if «at» < count
   then
     let (o, row_mut_back) ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut t
-        «at»
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
+        t «at»
     match o with
     | none =>
       let at1 ← «at» + 1#usize
@@ -115,7 +115,8 @@ def Tcp.pull_report
     Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
   let count ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
+    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+      self.rows
   let (p, t, b) ←
     Tcp.pull_report_loop memoryMemoryInst self.rows self.reports_owed count
       0#usize

@@ -39,8 +39,8 @@ def Tcp.take_negative_advice_loop
   if «at» < count
   then
     let (o, row_mut_back) ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut t
-        «at»
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
+        t «at»
     match o with
     | none =>
       let at1 ← «at» + 1#usize
@@ -80,7 +80,8 @@ def Tcp.take_negative_advice
     Clause0_Rows Clause0_Owed))
   := do
   let count ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
+    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+      self.rows
   let (o, t, b) ←
     Tcp.take_negative_advice_loop memoryMemoryInst self.rows self.advice_owed
       count 0#usize

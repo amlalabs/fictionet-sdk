@@ -126,7 +126,7 @@ def Tcp.write_chosen
     ok ({ self2 with prepared := Prepared.Nothing }, out1)
   | Prepared.Row row =>
     let (o, row_mut_back) ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
         self1.rows row
     let (t, out1) ←
       match o with
@@ -158,7 +158,9 @@ def Tcp.write_chosen
         else let t1 := row_mut_back o
              ok (t1, out2)
     let next ← row + 1#usize
-    let i ← memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count t
+    let i ←
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+        t
     if next < i
     then
       ok ({ self1 with rows := t, turn := next, prepared := Prepared.Nothing },

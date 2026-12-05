@@ -81,7 +81,7 @@ def Tcp.tick_row_for_take
     Clause0_Owed))
   := do
   let (o, row_mut_back) ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut 
+    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
       self.rows «at»
   let (t, expired_closed, expired_listen, expired_reported, expired_advised)
     ←
@@ -280,7 +280,7 @@ def Tcp.take_general
                 then ok (Arrived.Untaken, self2)
                 else
                   let (o3, row_mut_back) ←
-                    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+                    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
                       self2.rows at2
                   let (t, reply, reported, rst_tos, rst_hop, rst_ts_val,
                     relisten) ←
@@ -410,7 +410,7 @@ def Tcp.take_general
                     ok (Arrived.Row at2, self5)
             else
               let (o3, row_mut_back) ←
-                memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+                memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
                   self2.rows at2
               let (t, reply, reported, rst_tos, rst_hop, rst_ts_val, relisten)
                 ←
@@ -547,7 +547,7 @@ def Tcp.take_general
               then ok (Arrived.Untaken, self2)
               else
                 let (o2, row_mut_back) ←
-                  memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+                  memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
                     self2.rows «at»
                 let (t, reply, reported, rst_tos, rst_hop, rst_ts_val,
                   relisten) ←
@@ -668,7 +668,7 @@ def Tcp.take_general
                   ok (Arrived.Row «at», self5)
           else
             let (o2, row_mut_back) ←
-              memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+              memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
                 self2.rows «at»
             let (t, reply, reported, rst_tos, rst_hop, rst_ts_val, relisten)
               ←
@@ -839,7 +839,7 @@ def Tcp.take
         Tcp.take_general memoryMemoryInst self1 network bytes syns false now1
       | some «at» =>
         let (o1, row_mut_back) ←
-          memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+          memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
             self1.rows «at»
         match o1 with
         | none =>

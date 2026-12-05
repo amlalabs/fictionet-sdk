@@ -38,6 +38,7 @@ structure Tcp (M : Type _) (Clause0_Buffer : Type _) (Clause0_Runs : Type _)
   owed_start : Std.Usize
   owed_len : Std.Usize
   key : Array Std.U8 32#usize
+  generation : Std.U64
   turn : Std.Usize
   prepared : Prepared
   built : output.Built

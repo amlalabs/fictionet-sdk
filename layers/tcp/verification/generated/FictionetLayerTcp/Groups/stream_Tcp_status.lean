@@ -35,8 +35,8 @@ def stream.Tcp.status
   Result (Option fictionet_interface_streams.tcp.TcpStatus)
   := do
   let o ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row self.rows
-      «name».row
+    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+      self.rows «name».row
   match o with
   | none => ok none
   | some row =>

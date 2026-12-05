@@ -41,7 +41,7 @@ def Tcp.tick_loop
   if «at» < count
   then
     let (o, row_mut_back) ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
         self.rows «at»
     let (t, reported, advised, relisten) ←
       match o with
@@ -181,7 +181,8 @@ def Tcp.tick
   := do
   let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
   let count ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self1.rows
+    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+      self1.rows
   Tcp.tick_loop memoryMemoryInst self1 now1 count 0#usize
 
 end fictionet_layer_tcp

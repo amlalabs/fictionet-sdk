@@ -80,4 +80,49 @@ def layer.Rows.Blanket {T : Type _} {S : Type _} (coreconvertAsRefSSliceInst :
     coreconvertAsMutSSliceInst
 }
 
+/-- Trait declaration: [fictionet_core::layer::Places]
+    Source: 'base/core/src/layer.rs'
+    Visibility: public -/
+structure layer.Places (Self : Type _) (T : Type _) where
+  RowsInst : layer.Rows Self T
+  place : Self → Std.Usize → T → Result ((core.result.Result Unit T) ×
+    Self)
+  take : Self → Std.Usize → Result ((Option T) × Self)
+
+/-- [fictionet_core::layer::{impl fictionet_core::layer::Places<T> for S}::take]:
+    Source: 'base/core/src/layer.rs'
+    Visibility: public -/
+def layer.Places.Blanket.take
+  {T : Type _} {S : Type _} (coreconvertAsRefSSliceInst : core.convert.AsRef S
+  (Slice T)) (coreconvertAsMutSSliceInst : core.convert.AsMut S (Slice T))
+  (self : S) (_at : Std.Usize) :
+  Result ((Option T) × S)
+  := do
+  ok (none, self)
+
+/-- [fictionet_core::layer::{impl fictionet_core::layer::Places<T> for S}::place]:
+    Source: 'base/core/src/layer.rs'
+    Visibility: public -/
+def layer.Places.Blanket.place
+  {T : Type _} {S : Type _} (coreconvertAsRefSSliceInst : core.convert.AsRef S
+  (Slice T)) (coreconvertAsMutSSliceInst : core.convert.AsMut S (Slice T))
+  (self : S) (_at : Std.Usize) (row : T) :
+  Result ((core.result.Result Unit T) × S)
+  := do
+  ok (core.result.Result.Err row, self)
+
+/-- Trait implementation: [fictionet_core::layer::{impl fictionet_core::layer::Places<T> for S}]
+    Source: 'base/core/src/layer.rs' -/
+@[reducible]
+def layer.Places.Blanket {T : Type _} {S : Type _} (coreconvertAsRefSSliceInst
+  : core.convert.AsRef S (Slice T)) (coreconvertAsMutSSliceInst :
+  core.convert.AsMut S (Slice T)) : layer.Places S T := {
+  RowsInst := layer.Rows.Blanket coreconvertAsRefSSliceInst
+    coreconvertAsMutSSliceInst
+  place := layer.Places.Blanket.place coreconvertAsRefSSliceInst
+    coreconvertAsMutSSliceInst
+  take := layer.Places.Blanket.take coreconvertAsRefSSliceInst
+    coreconvertAsMutSSliceInst
+}
+
 end fictionet_core

@@ -94,7 +94,7 @@ def Tcp.offer_after_tick
     Clause0_Owed))
   := do
   let (o, row_mut_back) ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut 
+    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
       self.rows «at»
   match o with
   | none => let t := row_mut_back none
@@ -135,7 +135,7 @@ def Tcp.offer_after_tick
               rows := t, reports_owed := b, advice_owed := b1, clock := eff
           }
     let (o1, row_mut_back1) ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
         self1.rows «at»
     match o1 with
     | none => let t1 := row_mut_back1 none
@@ -206,7 +206,7 @@ def Tcp.offer
     Clause0_Owed))
   := do
   let (o, row_mut_back) ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut 
+    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
       self.rows «at»
   match o with
   | none => let t := row_mut_back none

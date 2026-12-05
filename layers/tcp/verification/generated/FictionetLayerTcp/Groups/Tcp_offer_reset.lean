@@ -46,7 +46,7 @@ def Tcp.offer_reset
   else
     let (_, self1) ← Tcp.step_clock memoryMemoryInst self now
     let (o, row_mut_back) ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
         self1.rows «at»
     match o with
     | none => let t := row_mut_back none

@@ -34,8 +34,8 @@ def stream.Tcp.named
   Result (Option (conn.Conn Clause0_Buffer Clause0_Runs))
   := do
   let o ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row self.rows
-      slot.row
+    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+      self.rows slot.row
   match o with
   | none => ok none
   | some row =>

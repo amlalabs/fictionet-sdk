@@ -38,8 +38,8 @@ def Tcp.row_would_owe_reset
   Result Bool
   := do
   let o ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row self.rows
-      «at»
+    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+      self.rows «at»
   match o with
   | none => ok false
   | some row =>

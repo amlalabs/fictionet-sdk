@@ -35,7 +35,7 @@ structure memory.Memory (Self : Type _) (Self_Buffer : Type _) (Self_Runs :
     assemble.Run)
   coreconvertAsMutSelf_RunsSliceRunInst : core.convert.AsMut Self_Runs (Slice
     assemble.Run)
-  fictionet_corelayerRowsSelf_RowsConnInst : fictionet_core.layer.Rows
+  fictionet_corelayerPlacesSelf_RowsConnInst : fictionet_core.layer.Places
     Self_Rows (conn.Conn Self_Buffer Self_Runs)
   coreconvertAsRefSelf_OwedSliceOwedInst : core.convert.AsRef Self_Owed (Slice
     Owed)

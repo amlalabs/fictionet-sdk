@@ -46,7 +46,7 @@ def Tcp.listen_syn_would_owe_reset
     then ok false
     else
       let o ←
-        memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row 
+        memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
           self.rows «at»
       match o with
       | none => ok false

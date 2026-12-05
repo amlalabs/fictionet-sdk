@@ -32,12 +32,12 @@ def Tcp.row_reusable
   Result Bool
   := do
   let o ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row self.rows
-      «at»
+    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+      self.rows «at»
   match o with
   | none => ok false
   | some row =>
-    if (row.generation = core.num.U64.MAX) || row.reports.pending
+    if (self.generation = core.num.U64.MAX) || row.reports.pending
     then ok false
     else
       let b ←

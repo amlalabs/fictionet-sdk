@@ -472,6 +472,8 @@ public import FictionetLayerTcp.Groups.bound_of
 public import FictionetLayerTcp.Groups.user_Conn_mss_for
 public import FictionetLayerTcp.Groups.user_unspecified_remote
 public import FictionetLayerTcp.Groups.user_invalid_remote
+public import FictionetLayerTcp.Groups.Tcp_seat
+public import FictionetLayerTcp.Groups.Tcp_unseat
 public import FictionetLayerTcp.Groups.tcp_report_of
 public import FictionetLayerTcp.Groups.Tcp_take_negative_advice_loop
 public import FictionetLayerTcp.Groups.Tcp_tick_loop

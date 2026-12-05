@@ -37,6 +37,41 @@ structure memory.Layout where
   run_places : Std.Usize
   owed : Std.Usize
 
+/-- [fictionet_layer_tcp::memory::row_fits]:
+    Source: 'layers/tcp/src/memory.rs'
+    Visibility: public -/
+def memory.row_fits
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (row : conn.Conn B E) (layout : memory.Layout) :
+  Result Bool
+  := do
+  let rx_cap ←
+    ring.Ring.capacity coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst row.recv_buffer
+  let tx_cap ←
+    ring.Ring.capacity coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst row.send_buffer
+  let i ← memory.MAX_HALF
+  if (((rx_cap < layout.receive_bytes) || (rx_cap > i)) || (tx_cap <
+    layout.send_bytes)) || (tx_cap > i)
+  then ok false
+  else
+    let i1 ← output.shift_for rx_cap
+    let i2 ← output.shift_for layout.receive_bytes
+    if i1 != i2
+    then ok false
+    else
+      let i3 ←
+        assemble.Runs.capacity coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst row.early
+      let i4 ←
+        assemble.Runs.capacity coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst row.sacked
+      ok ((i3 >= layout.runs) && (i4 >= layout.runs))
+
 /-- [fictionet_layer_tcp::memory::buffers_fit]: loop 0:
     Source: 'layers/tcp/src/memory.rs'
     Visibility: public -/
@@ -62,39 +97,18 @@ def memory.buffers_fit_loop
         coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows
         layout count at1
     | some row =>
-      let rx_cap ←
-        ring.Ring.capacity coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst row.recv_buffer
-      let tx_cap ←
-        ring.Ring.capacity coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst row.send_buffer
-      let i ← memory.MAX_HALF
-      if (((rx_cap < layout.receive_bytes) || (rx_cap > i)) || (tx_cap <
-        layout.send_bytes)) || (tx_cap > i)
-      then ok false
-      else
-        let i1 ← output.shift_for rx_cap
-        let i2 ← output.shift_for layout.receive_bytes
-        if i1 != i2
-        then ok false
-        else
-          let i3 ←
-            assemble.Runs.capacity coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst row.early
-          if i3 < layout.runs
-          then ok false
-          else
-            let i4 ←
-              assemble.Runs.capacity coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst row.sacked
-            if i4 < layout.runs
-            then ok false
-            else
-              let at1 ← «at» + 1#usize
-              memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst
-                rows layout count at1
+      let b ←
+        memory.row_fits coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst row layout
+      if b
+      then
+        let at1 ← «at» + 1#usize
+        memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst rows
+          layout count at1
+      else ok false
   else ok true
 partial_fixpoint
 

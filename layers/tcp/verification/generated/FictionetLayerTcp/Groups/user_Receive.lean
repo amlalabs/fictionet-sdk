@@ -99,7 +99,7 @@ def Tcp.host_receive
     Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
   let (o, row_mut_back) ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut 
+    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
       self.rows «name».row
   match o with
   | none =>

@@ -37,8 +37,8 @@ def Tcp.clear_deferred_loop
   if «at» < count
   then
     let (o, row_mut_back) ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut t
-        «at»
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
+        t «at»
     let t1 ←
       match o with
       | none => ok (row_mut_back none)
@@ -76,7 +76,8 @@ def Tcp.clear_deferred
   if i != 0#u8
   then
     let count ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+        self.rows
     let t ← Tcp.clear_deferred_loop memoryMemoryInst self.rows count 0#usize
     ok { self with rows := t, deferred_mask := 0#u8, deferred_at := seq.FAR }
   else ok { self with deferred_mask := 0#u8, deferred_at := seq.FAR }

@@ -94,7 +94,8 @@ def Tcp.has_listen_conflict_loop
     if j != «at»
     then
       let o ←
-        memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row t j
+        memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+          t j
       match o with
       | none =>
         let j1 ← j + 1#usize
@@ -126,7 +127,8 @@ def Tcp.has_listen_conflict
   Result Bool
   := do
   let count ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
+    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+      self.rows
   Tcp.has_listen_conflict_loop memoryMemoryInst self.rows «at» port bound
     count 0#usize
 
@@ -142,8 +144,8 @@ def Tcp.settle_listen
     Clause0_Owed))
   := do
   let o ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row self.rows
-      «at»
+    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+      self.rows «at»
   match o with
   | none => ok (false, self)
   | some row =>
@@ -153,7 +155,7 @@ def Tcp.settle_listen
     if b
     then
       let (o1, row_mut_back) ←
-        memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+        memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
           self.rows «at»
       match o1 with
       | none => let t := row_mut_back none
@@ -269,7 +271,7 @@ def Tcp.report
                 let message ←
                   fictionet_interface_datagrams.ErroredSharedASliceU8.message e
                 let (o3, row_mut_back) ←
-                  memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+                  memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
                     self.rows «at»
                 match o3 with
                 | none => let t := row_mut_back none

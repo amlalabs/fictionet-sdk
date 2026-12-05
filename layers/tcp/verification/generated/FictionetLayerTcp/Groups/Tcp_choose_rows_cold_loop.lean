@@ -66,7 +66,8 @@ def Tcp.choose_rows_cold
     Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
   let count ←
-    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
+    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+      self.rows
   let «at» ← if self.turn < count
                  then ok self.turn
                  else ok 0#usize

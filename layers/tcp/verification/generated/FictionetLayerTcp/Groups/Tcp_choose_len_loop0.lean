@@ -135,7 +135,7 @@ def Tcp.choose_len
             { self2 with prepared := Prepared.Reset })
     else
       let count ←
-        memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count
+        memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
           self2.rows
       let «at» ← if self2.turn < count
                      then ok self2.turn
@@ -143,7 +143,8 @@ def Tcp.choose_len
       Tcp.choose_len_loop0 memoryMemoryInst self2 now1 count «at» 0#usize
   else
     let count ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.count self.rows
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+        self.rows
     let «at» ← if self.turn < count
                    then ok self.turn
                    else ok 0#usize
@@ -175,7 +176,7 @@ def Tcp.choose
       ok (some (len, o1.ends.network), self1)
     | Prepared.Row «at» =>
       let o1 ←
-        memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row
+        memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
           self1.rows «at»
       match o1 with
       | none => ok (none, self1)

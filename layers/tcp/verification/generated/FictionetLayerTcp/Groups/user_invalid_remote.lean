@@ -107,7 +107,8 @@ def user.Conn.open_active
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (ends : conn.Ends) (now : Std.U64) :
+  assemble.Run)) (self : conn.Conn B E) (ends : conn.Ends) (now : Std.U64)
+  (generation : Std.U64) :
   Result ((core.result.Result Unit user.CallError) × (conn.Conn B E))
   := do
   let o ← user.Conn.open_active_refusal self ends
@@ -123,7 +124,6 @@ def user.Conn.open_active
     let i3 ← lift (core.convert.num.FromU64U16.from ends.remote_port)
     let i4 ← i2 + i3
     let i5 ← fictionet_proto_tcp.segment.max_segment_len ends.network
-    let i6 ← lift (core.num.U64.wrapping_add self1.generation 1#u64)
     let self2 ←
       user.Conn.start_sending coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -143,14 +143,14 @@ def user.Conn.open_active
             recovery_exit := none,
             owes := true,
             now,
-            generation := i6
+            generation
         }
-    let (i7, i8) ←
+    let (i6, i7) ←
       user.Conn.mss_for coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst ends.network
     let c ←
-      congestion.Congestion.opened i8 self2.incarnation.send.iss
+      congestion.Congestion.opened i7 self2.incarnation.send.iss
         congestion.Repair.Partial
     let self3 ←
       conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
@@ -168,7 +168,7 @@ def user.Conn.open_active
                     {
                       self2.incarnation.agreed
                         with
-                        send_mss := i8, receive_mss := i7
+                        send_mss := i7, receive_mss := i6
                     },
                   recv :=
                     {
@@ -217,8 +217,8 @@ def Tcp.host_open_active
       fictionet_interface_streams.tcp.TcpError.InvalidRemote, self)
   | some network =>
     let o1 ←
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row self.rows
-        row
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+        self.rows row
     let b := core.option.Option.is_none o1
     if b
     then
@@ -251,8 +251,9 @@ def Tcp.host_open_active
               let self1 ← Tcp.flush_row_reset memoryMemoryInst self row
               let ts_off ←
                 ts_offset self1.key { network, local_port, remote_port }
+              let generation ← self1.generation + 1#u64
               let (o2, row_mut_back) ←
-                memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+                memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
                   self1.rows row
               match o2 with
               | none =>
@@ -267,7 +268,7 @@ def Tcp.host_open_active
                     memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                     memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                     memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst c
-                    { network, local_port, remote_port } now
+                    { network, local_port, remote_port } now generation
                 match r with
                 | core.result.Result.Ok _ =>
                   let t :=
@@ -288,8 +289,7 @@ def Tcp.host_open_active
                             }
                       })
                   ok (fictionet_interface_streams.tcp.TcpHostAnswer.Named
-                    { row, generation := c1.generation },
-                    { self1 with rows := t })
+                    { row, generation }, { self1 with rows := t, generation })
                 | core.result.Result.Err e =>
                   let te ← tcp_error_of e
                   let t := row_mut_back (some c1)
@@ -340,8 +340,9 @@ def Tcp.host_open_active
                   let self1 ← Tcp.flush_row_reset memoryMemoryInst self row
                   let ts_off ←
                     ts_offset self1.key { network, local_port, remote_port }
+                  let generation ← self1.generation + 1#u64
                   let (o3, row_mut_back) ←
-                    memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row_mut
+                    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
                       self1.rows row
                   match o3 with
                   | none =>
@@ -356,7 +357,7 @@ def Tcp.host_open_active
                         memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                         memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                         memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                        c1 { network, local_port, remote_port } now
+                        c1 { network, local_port, remote_port } now generation
                     match r with
                     | core.result.Result.Ok _ =>
                       let t :=
@@ -377,8 +378,8 @@ def Tcp.host_open_active
                                 }
                           })
                       ok (fictionet_interface_streams.tcp.TcpHostAnswer.Named
-                        { row, generation := c2.generation },
-                        { self1 with rows := t })
+                        { row, generation },
+                        { self1 with rows := t, generation })
                     | core.result.Result.Err e =>
                       let te ← tcp_error_of e
                       let t := row_mut_back (some c2)

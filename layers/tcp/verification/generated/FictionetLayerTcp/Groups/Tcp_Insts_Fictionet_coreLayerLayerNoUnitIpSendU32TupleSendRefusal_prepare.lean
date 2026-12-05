@@ -56,7 +56,7 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       ok (some { len, requested, least := 0#usize }, self1)
     | Prepared.Row «at» =>
       let o1 ←
-        memoryMemoryInst.fictionet_corelayerRowsSelf_RowsConnInst.row
+        memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
           self1.rows «at»
       match o1 with
       | none => ok (none, self1)

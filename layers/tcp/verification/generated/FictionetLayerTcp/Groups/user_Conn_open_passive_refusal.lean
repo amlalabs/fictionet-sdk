@@ -54,7 +54,8 @@ def user.Conn.open_passive
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (port : Std.U16) (bound : conn.Bound) :
+  assemble.Run)) (self : conn.Conn B E) (port : Std.U16) (bound : conn.Bound)
+  (generation : Std.U64) :
   Result ((core.result.Result Unit user.CallError) × (conn.Conn B E))
   := do
   let o ← user.Conn.open_passive_refusal self
@@ -64,7 +65,6 @@ def user.Conn.open_passive
       user.Conn.reset_settings coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self
-    let i ← lift (core.num.U64.wrapping_add self1.generation 1#u64)
     let self2 ←
       arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -86,7 +86,7 @@ def user.Conn.open_passive
               },
             recovery_exit := none,
             bound,
-            generation := i
+            generation
         }
     ok (core.result.Result.Ok (), self2)
   | some e => ok (core.result.Result.Err e, self)
