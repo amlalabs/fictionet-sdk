@@ -990,22 +990,22 @@ theorem accept_ack_stage_core
       have k4 : TcpLayerTopAckStageGate.limBit self4 = TcpLayerTopAckStageGate.limBit s3_rx := by
         split at hs4_ok
         · obtain ⟨_, _, run⟩ := TcpLayerArrive.bind_ok_inv hs4_ok
-          exact (TcpLayerTopAckStageGate.take_window_gate iR iM eR eM _ _ _ _ _ _ run).2.2.2.1
+          exact (TcpLayerTopAckStageGate.take_window_gate iR iM eR eM _ _ _ _ _ _ run).limited_bit
         · exact congrArg TcpLayerTopAckStageGate.limBit (TcpLayerArrive.ok_inj hs4_ok).symm
       have k5 : TcpLayerTopAckStageGate.limBit self5 = TcpLayerTopAckStageGate.limBit self4 := by
         split at hs5_ok
-        · exact (TcpLayerTopAckStageGate.zwp_acked_gate iR iM eR eM _ _ hs5_ok).2.2.2.1
+        · exact (TcpLayerTopAckStageGate.zwp_acked_gate iR iM eR eM _ _ hs5_ok).limited_bit
         · exact congrArg TcpLayerTopAckStageGate.limBit (TcpLayerArrive.ok_inj hs5_ok).symm
       exact k5.trans k4
     have initialBit : TcpLayerTopAckStageGate.iwBit self6 = TcpLayerTopAckStageGate.iwBit self3 := by
       have take : TcpLayerTopAckStageGate.iwBit self4 = TcpLayerTopAckStageGate.iwBit s3_rx := by
         split at hs4_ok
         · obtain ⟨_, _, run⟩ := TcpLayerArrive.bind_ok_inv hs4_ok
-          exact (TcpLayerTopAckStageGate.take_window_gate iR iM eR eM _ _ _ _ _ _ run).2.2.2.2.2
+          exact (TcpLayerTopAckStageGate.take_window_gate iR iM eR eM _ _ _ _ _ _ run).initial_window_bit
         · exact congrArg TcpLayerTopAckStageGate.iwBit (TcpLayerArrive.ok_inj hs4_ok).symm
       have probe : TcpLayerTopAckStageGate.iwBit self5 = TcpLayerTopAckStageGate.iwBit self4 := by
         split at hs5_ok
-        · exact (TcpLayerTopAckStageGate.zwp_acked_gate iR iM eR eM _ _ hs5_ok).2.2.2.2.2
+        · exact (TcpLayerTopAckStageGate.zwp_acked_gate iR iM eR eM _ _ hs5_ok).initial_window_bit
         · exact congrArg TcpLayerTopAckStageGate.iwBit (TcpLayerArrive.ok_inj hs5_ok).symm
       exact probe.trans take
     have gateIngest :

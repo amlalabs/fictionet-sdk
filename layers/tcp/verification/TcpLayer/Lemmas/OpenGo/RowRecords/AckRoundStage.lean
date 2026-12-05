@@ -603,16 +603,15 @@ omit hrel hNB hDue hrun hout x hx es hlog hes in
 theorem ack_round_entry_first (fast : c2.congestion.recovery = .Fast)
     (past : c.congestion.recover.val < c2.send.una.val) : c2.incarnation.resend = .First := by
   obtain ⟨ack, _, _, r, stage, after, una2⟩ := ack_stage_after henv hack
-  obtain ⟨_, resend, _, _, congestion, _, _⟩ :=
-    TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
-  apply resend.trans
-  apply TcpLayerTopRoundArrive.ack_stage_entry_first stage (congestion ▸ fast)
+  have go := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
+  apply go.resend.trans
+  apply TcpLayerTopRoundArrive.ack_stage_entry_first stage (go.congestion ▸ fast)
   · rwa [← una2]
   · intro advancing kept
     have acked : c2.send.una = ack := by simp only [una2, advancing, ↓reduceIte]
     have moved : c.send.una.val < c2.send.una.val := by rw [acked]; exact advancing
     have bound := (ack_fast_partial hR hRows hslot hst hcs hm hrec henv hack moved
-      (by rw [congestion]; exact kept) fast).2
+      (by rw [go.congestion]; exact kept) fast).2
     rwa [acked] at bound
   · exact hrec.2.1.fast_una_le hst.four
 
@@ -632,8 +631,7 @@ theorem ack_round_advancing (moves : c.send.una.val < c2.send.una.val)
     (c.congestion.repair = .Partial →
       c2.send_cold.ep_partial = .Seen ∧ c2.incarnation.resend ≠ .Lost) := by
   obtain ⟨ack, _, _, r, stage, after, una2⟩ := ack_stage_after henv hack
-  obtain ⟨_, resend, cold, _, congestion, _, _⟩ :=
-    TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
+  have go := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
   obtain ⟨oldFast, within⟩ := ack_fast_partial hR hRows hslot hst hcs hm hrec henv hack moves kept fast
   have advancing : c.send.una.val < ack.val := by
     by_contra nonadvancing
@@ -647,12 +645,12 @@ theorem ack_round_advancing (moves : c.send.una.val < c2.send.una.val)
   have upper : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt henv.una_le_max henv.max_lim
   have span : c.send.max.val - c.send.una.val < 2147483648 := by have := henv.flight_le; omega
   obtain ⟨budget, timing, count, partialPhase⟩ := TcpLayerTopRoundArrive.advancing_ack_round_reason stage
-    advancing (by rw [← acked]; exact within) oldFast (congestion ▸ fast) sackBound lower upper
+    advancing (by rw [← acked]; exact within) oldFast (go.congestion ▸ fast) sackBound lower upper
     henv.una_le_max span
-  refine ⟨by rw [cold]; exact budget, ⟨by rw [cold]; exact timing.last,
-    by rw [cold]; exact timing.until_⟩, ?_, ?_⟩
-  · rw [cold, acked]; exact count
-  · rw [cold, resend]; exact partialPhase
+  refine ⟨by rw [go.send_cold]; exact budget, ⟨by rw [go.send_cold]; exact timing.last,
+    by rw [go.send_cold]; exact timing.until_⟩, ?_, ?_⟩
+  · rw [go.send_cold, acked]; exact count
+  · rw [go.send_cold, go.resend]; exact partialPhase
 
 omit hrel hNB hDue hrun hout x hx es hlog hes in
 /-- The native ACK site supplies the recovery-round fields for continuing and new episodes. -/
@@ -668,7 +666,7 @@ theorem ack_round_stage (sackBound : sack_len.val ≤ 4) :
     rw [same] at moved
     exact (Nat.lt_irrefl _ moved).elim
   · obtain ⟨ack, _, _, r, stage, after, una2⟩ := ack_stage_after henv hack
-    obtain ⟨_, resend, cold, _, _, _, _⟩ := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
+    have go := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
     have notAdvancing : ¬ c.send.una.val < ack.val := by
       intro advancing
       have acked : c2.send.una = ack := by simp only [una2, advancing, ↓reduceIte]
@@ -689,16 +687,16 @@ theorem ack_round_stage (sackBound : sack_len.val ≤ 4) :
       cases mode
     obtain ⟨budget, timing, count, phase⟩ := TcpLayerTopRoundArrive.same_ack_round_reason stage oldFast
       notAdvancing henv.cong.1 sackBound lower upper henv.una_le_max span noSack
-    refine ⟨by rw [cold]; exact budget, fun _ => ⟨by rw [cold]; exact timing.until_,
-      by rw [cold]; exact timing.last, ?_⟩, fun repair noLost => ⟨fun adv => (moved adv).elim, ?_⟩⟩
-    · rw [cold]
+    refine ⟨by rw [go.send_cold]; exact budget, fun _ => ⟨by rw [go.send_cold]; exact timing.until_,
+      by rw [go.send_cold]; exact timing.last, ?_⟩, fun repair noLost => ⟨fun adv => (moved adv).elim, ?_⟩⟩
+    · rw [go.send_cold]
       rcases count with same | ⟨zero, covered | ⟨_, expired⟩⟩
       · exact Or.inl same
       · exact Or.inr ⟨zero, Or.inl covered⟩
       · exact Or.inr ⟨zero, Or.inr (Or.inl expired)⟩
     · intro _
       obtain ⟨countKept, mark, resendKept⟩ := phase repair
-      rw [cold, resend, resendKept]
+      rw [go.send_cold, go.resend, resendKept]
       exact ⟨countKept, mark, Iff.rfl, noLost⟩
 
 omit hrel hR hRows hNB hDue hslot hst hcs hm hrec hrun hout x hx es hlog hes in
@@ -707,17 +705,16 @@ theorem ack_nonadvancing_initial_window (same : c2.send.una = c.send.una)
     TcpLayerTopAckStageGate.iwBit c2 = TcpLayerTopAckStageGate.iwBit c ∧
       c2.send_cold.iw_sent = c.send_cold.iw_sent := by
   obtain ⟨ack, _, _, r, stage, after, una⟩ := ack_stage_after henv hack
-  obtain ⟨_, _, cold, mask, cong, _, _⟩ :=
-    TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
+  have go := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
   have step : ¬ c.send.una.val < ack.val := by
     intro advancing
     rw [una, ite_eq_left advancing] at same
     rw [same] at advancing
     exact (Nat.lt_irrefl _ advancing).elim
   obtain ⟨bit, sent⟩ := stage.nonadvancing_initial_window _ _ _ _
-    henv.cong.1 step (by rw [← cong]; exact notFast)
-  exact ⟨by change c2.cold_mask.val &&& conn.COLD_IW.val = _; rw [mask]; exact bit,
-    by rw [cold]; exact sent⟩
+    henv.cong.1 step (by rw [← go.congestion]; exact notFast)
+  exact ⟨by change c2.cold_mask.val &&& conn.COLD_IW.val = _; rw [go.mask]; exact bit,
+    by rw [go.send_cold]; exact sent⟩
 
 omit hrel hR hRows hNB hDue hslot hst hcs hm hrec hrun hout x hx es hlog hes in
 theorem ack_nonadvancing_credit (same : c2.send.una = c.send.una)
@@ -732,16 +729,16 @@ theorem ack_nonadvancing_credit (same : c2.send.una = c.send.una)
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
             c sack sack_len))) := by
   obtain ⟨ack, lifted, _, r, stage, after, una⟩ := ack_stage_after henv hack
-  obtain ⟨_, _, cold, _, cong, _, _⟩ := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
+  have go := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
   have step : ¬ c.send.una.val < ack.val := by
     intro advancing
     rw [una, ite_eq_left advancing] at same
     rw [same] at advancing
     exact (Nat.lt_irrefl _ advancing).elim
   refine ⟨ack, lifted, ?_⟩
-  rw [cold, cong]
+  rw [go.send_cold, go.congestion]
   exact stage.nonadvancing_credit _ _ _ _ henv.cong.1 step
-    (by rw [← cong]; exact notFast) (by rw [← cold]; exact active)
+    (by rw [← go.congestion]; exact notFast) (by rw [← go.send_cold]; exact active)
 
 omit hrel hNB hDue hrun hout es hlog hes in
 /-- `RowRecovery.lost_owed` of `c2`: a `Lost` resend stays owed only in fast recovery across the
@@ -750,7 +747,7 @@ theorem ack_lostFast (segment : SegRel sg arv.segment)
     (ackFlag : arv.segment.header.flags.ack = true) :
     TcpLayerTopRowRecovery.LostFast c2 := by
   obtain ⟨ack, lifted, hi, r, stage, after, una2⟩ := ack_stage_after henv hack
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
+  have go := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
   have unaPos : 0 < c.send.una.val := by
     have := henv.iss_lo; have := henv.iss_le_una
     have : 0 < seq.CYCLE.val := by unfold seq.CYCLE; decide
@@ -764,8 +761,8 @@ theorem ack_lostFast (segment : SegRel sg arv.segment)
     have : c2.send.max.val = c.send.max.val := congrArg UScalar.val smax
     omega
   have old : TcpLayerTopAckStageRetx.LostP c := hrec.1.lost_owed hst.four lt0
-  have l' : r.incarnation.resend = .Lost := by rw [← a2]; exact l
-  rw [a5]
+  have l' : r.incarnation.resend = .Lost := by rw [← go.resend]; exact l
+  rw [go.congestion]
   exact lostImp old l'
 
 omit hrel hNB hDue hrec hrun in

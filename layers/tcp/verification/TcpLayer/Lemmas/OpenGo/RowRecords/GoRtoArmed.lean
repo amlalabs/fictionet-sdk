@@ -639,7 +639,7 @@ theorem ack_fastGate (segment : SegRel sg arv.segment)
     fun e he => TcpLayerTopRowRecovery.reaction_of_react (hes e he)
   have hagreed := go_agreed henv hout
   obtain ⟨ack, lifted, hi, r, stage, after, una2⟩ := ack_stage_after henv hack
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
+  have go := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
   obtain ⟨-, -, -, agreed2, -, -, -, max2, states⟩ :=
     TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) henv hack
   have four : HasFourTuple c.state := hst.four
@@ -653,7 +653,7 @@ theorem ack_fastGate (segment : SegRel sg arv.segment)
     have := henv.iss_lo; have := henv.iss_le_una
     have : 0 < seq.CYCLE.val := by unfold seq.CYCLE; decide
     omega
-  have rowMax : r.send.max = c.send.max := by rw [← max2, a1]
+  have rowMax : r.send.max = c.send.max := by rw [← max2, go.send]
   have advFast : c.send.una.val < ack.val → r.congestion.recovery = .Fast →
       r.congestion.recover = c.congestion.recover →
       c.congestion.recovery = .Fast ∧ ack.val ≤ c.congestion.recover.val := by
@@ -661,7 +661,7 @@ theorem ack_fastGate (segment : SegRel sg arv.segment)
     have una2' : c2.send.una = ack := by simp only [una2, adv, ↓reduceIte]
     have adv2 : c.send.una.val < c2.send.una.val := by rw [una2']; exact adv
     obtain ⟨f, le⟩ := ack_fast_partial hR hRows hslot hst hcs hm hrec henv hack adv2
-      (by rw [a5]; exact recover) (by rw [a5]; exact fast)
+      (by rw [go.congestion]; exact recover) (by rw [go.congestion]; exact fast)
     exact ⟨f, by rw [← una2']; exact le⟩
   obtain ⟨⟨gN, gL, gF⟩, gSeen, gCredit, gInitial⟩ :=
     TcpLayerTopAckStageFastGate.AckSackStage.gate _ _ _ _ stage oldRow unaPos henv.una_le_max hi
@@ -672,12 +672,12 @@ theorem ack_fastGate (segment : SegRel sg arv.segment)
     exact (Nat.lt_irrefl _ adv).elim
   suffices result : TcpLayerTopRowRecovery.FastGate c2 inc' by
     refine ⟨result, fun adv => ?_, fun adv initial notFast => ?_⟩
-    · rw [a3]; exact gCredit (advances adv)
+    · rw [go.send_cold]; exact gCredit (advances adv)
     · have step := advances adv
       rw [una2, ite_eq_left step] at initial
-      have notFast' : r.congestion.recovery ≠ .Fast := by rw [← a5]; exact notFast
+      have notFast' : r.congestion.recovery ≠ .Fast := by rw [← go.congestion]; exact notFast
       change c2.cold_mask.val &&& conn.COLD_IW.val = conn.COLD_IW.val
-      rw [a4]
+      rw [go.mask]
       exact gInitial step initial notFast'
   -- the repair mode is kept by the stage (`AckSackStage`'s last clause)
   have repair2 : c2.congestion.repair = c.congestion.repair := by
@@ -685,22 +685,22 @@ theorem ack_fastGate (segment : SegRel sg arv.segment)
     dsimp only at stage
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
       rep, _, _, _, _⟩ := stage
-    rw [a5]; exact rep
+    rw [go.congestion]; exact rep
   intro _
   refine ⟨fun ne => ?_, fun _ sackOn => ?_, fun hc => ?_, fun fast => ?_⟩
-  · rw [a1] at ne ⊢; rw [a5]; exact gN ne
+  · rw [go.send] at ne ⊢; rw [go.congestion]; exact gN ne
   · rw [repair2]
     exact oldS notSynSent (by rw [← agreed2]; exact sackOn)
   · have e : (c2.cold_mask.val &&& conn.COLD_LIMITED.val) =
-        (r.cold_mask.val &&& conn.COLD_LIMITED.val) := by rw [a4]
+        (r.cold_mask.val &&& conn.COLD_LIMITED.val) := by rw [go.mask]
     rw [e]
-    exact gL (by rw [← a3]; exact hc)
-  · rw [a5] at fast
+    exact gL (by rw [← go.send_cold]; exact hc)
+  · rw [go.congestion] at fast
     obtain ⟨f1, f2, f3, f4, f5⟩ := gF fast
-    refine ⟨by rw [a1]; exact f1, by rw [a3]; exact f2, by rw [a3]; exact f3,
-      fun l => by rw [a3]; exact f4 (by rw [← a2]; exact l),
-      fun l => by rw [a3, a5]; exact f5 (by rw [← a2]; exact l), fun seen _ => ?_⟩
-    obtain ⟨bFast, origin⟩ := gSeen fast (by rw [← a3]; exact seen)
+    refine ⟨by rw [go.send]; exact f1, by rw [go.send_cold]; exact f2, by rw [go.send_cold]; exact f3,
+      fun l => by rw [go.send_cold]; exact f4 (by rw [← go.resend]; exact l),
+      fun l => by rw [go.send_cold, go.congestion]; exact f5 (by rw [← go.resend]; exact l), fun seen _ => ?_⟩
+    obtain ⟨bFast, origin⟩ := gSeen fast (by rw [← go.send_cold]; exact seen)
     have hest := fast_established hRows hslot hst hm hrec henv bFast
     obtain ⟨_, _, _, _, _, fastEq, recovery, -⟩ := hm.cong_sync four hest
     have hep : (lossEpisode inc.agreed (entries inc.log)).1.isSome = true := by

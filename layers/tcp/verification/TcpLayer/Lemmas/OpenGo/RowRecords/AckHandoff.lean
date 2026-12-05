@@ -757,7 +757,7 @@ theorem ack_rxtHigh (hcong : c'.congestion = c2.congestion)
       · exact q.not_sent z n h
       · cases h
   obtain ⟨ack, lifted, hi, r, stage, after, una2⟩ := ack_stage_after henv hack
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
+  have go := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
   have unaPos : 0 < c.send.una.val := by
     have := henv.iss_lo; have := henv.iss_le_una
     have : 0 < seq.CYCLE.val := by unfold seq.CYCLE; decide
@@ -786,7 +786,7 @@ theorem ack_rxtHigh (hcong : c'.congestion = c2.congestion)
         (List.ne_nil_of_mem hy) (fun e he => nosent e (List.mem_cons_of_mem _ he))
   rcases rxtCases with kept | notFast | moved
   · -- HighRxt kept: the old clause, read through the log frame
-    have rxt2 : c2.send_cold.rxt = c.send_cold.rxt := by rw [a3]; exact kept
+    have rxt2 : c2.send_cold.rxt = c.send_cold.rxt := by rw [go.send_cold]; exact kept
     intro hf hep z lo hi' hz
     rw [hagreed, hlog] at hz
     rw [hagreed, hlog] at hep
@@ -812,7 +812,7 @@ theorem ack_rxtHigh (hcong : c'.congestion = c2.congestion)
       exact TcpLayerTopDataGeneralGoReactInputs.lossEpisode_none_before_establishment records
         (Bool.eq_false_iff.mpr est) hm.no_pending_obl
   · -- `recover` moved: the stage entered a new episode (`ack_cases` (AE), (E))
-    have moved2 : c2.congestion.recover ≠ c.congestion.recover := by rw [a5]; exact moved
+    have moved2 : c2.congestion.recover ≠ c.congestion.recover := by rw [go.congestion]; exact moved
     rcases ack_cases hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
         hcong segment notSyn ackFlag with
       ⟨-, -, -, recover, -⟩ | ⟨-, -, -, recover, -⟩ | ⟨-, -, -, -, -, -, none, loss, -⟩ |

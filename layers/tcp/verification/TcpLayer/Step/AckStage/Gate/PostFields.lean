@@ -33,7 +33,7 @@ theorem Keeps.refl (x : conn.Conn B E) : Keeps x x := ⟨rfl, rfl, rfl, rfl, rfl
 
 theorem FastAcked.post_fields {x d e : conn.Conn B E} (h : FastAcked x d) (k : GateFields d e) :
     FastAcked x e :=
-  h.post k.2.2.2.2.2.1 k.2.2.2.2.2.2.1 k.2.2.2.2.2.2.2.1 k.2.1 (by rw [k.2.2.2.1])
+  h.post k.budget k.sent k.partial_ack k.resend (by rw [k.congestion])
 
 end Steps
 end TcpLayerTopAckStageGate

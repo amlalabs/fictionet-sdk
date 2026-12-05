@@ -287,7 +287,7 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
   obtain ⟨stepEq, cEq⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo'.symm.trans runS))
   subst stepEq
   subst cEq
-  obtain ⟨a1, -, a3, a4, a5, -, a7⟩ := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 afterS
+  have go := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 afterS
   have oldRow : TcpLayerTopAckStageFastGate.GateRow opened :=
     ⟨oldN, fun hc => by
       change cm.val &&& conn.COLD_LIMITED.val ≠ 0
@@ -297,14 +297,14 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
     change 0 < c.send.una.val
     omega
   have rowMax : r.send.max = opened.send.max := by
-    rw [← a1]
+    rw [← go.send]
     have m := max'
     rw [hc'] at m
     change c6.send.max = c.send.max at m
     rw [k6.send, k5.send] at m
     exact m
   have rNotFast : r.congestion.recovery ≠ .Fast := by
-    rw [← a5]
+    rw [← go.congestion]
     intro h
     apply notFast'
     rw [hc']
@@ -315,16 +315,16 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
     (unaNxt.trans nxtMax) hin2 congestion.1 rowMax (fun _ f _ => absurd f rNotFast)
   have lm2 : TcpLayerTopAckStageGate.LimitedMask c2 := fun hc => by
     have e : TcpLayerTopAckStageGate.limBit c2 = TcpLayerTopAckStageGate.limBit r := by
-      unfold TcpLayerTopAckStageGate.limBit; rw [a4]
+      unfold TcpLayerTopAckStageGate.limBit; rw [go.mask]
     rw [e]
-    exact gL (by rw [← a3]; exact hc)
+    exact gL (by rw [← go.send_cold]; exact hc)
   have bit5 := (TcpLayerTopArriveTextGate.pre_text_bit mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst hc3 hc4a hc4b hc5a hc5b).1
   have notSr5 : c5.incarnation.state ≠ .SynReceived := by
     change c5.state ≠ .SynReceived
     rw [st5]
-    rcases a7 with e | e | e <;> rw [e]
+    rcases go.state with e | e | e <;> rw [e]
     · rw [rState]
       intro h
       rcases openedState with e' | e' <;> have := h.symm.trans e' <;> cases this
@@ -365,7 +365,7 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
     exact far2 h2
   · rw [hc']
     change c6.send_cold.limited_credit = 0#u8
-    rw [k6.cold, k5.cold, a3]
+    rw [k6.cold, k5.cold, go.send_cold]
     exact gZero advancing
   · intro live
     have ackInitial : ack.val = opened.send.iss.val + 1 := by
@@ -378,7 +378,7 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
       gIw advancing ackInitial rNotFast
     have fromAck : TcpLayerTopArriveTextIw.iwBit c2 = conn.COLD_IW.val := by
       change c2.cold_mask.val &&& conn.COLD_IW.val = _
-      rw [a4]
+      rw [go.mask]
       exact first
     have atText := (TcpLayerTopArriveTextIw.pre_text_iw
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

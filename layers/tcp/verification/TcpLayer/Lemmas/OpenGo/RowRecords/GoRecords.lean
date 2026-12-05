@@ -506,7 +506,7 @@ theorem ack_firstOwed (k : TailKeep c2 c')
       · exact q.not_sent z n h
       · cases h
   obtain ⟨ack, lifted, hi, r, stage, after, una2⟩ := ack_stage_after henv hack
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
+  have go := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 after
   have unaPos : 0 < c.send.una.val := by
     have := henv.iss_lo; have := henv.iss_le_una
     have : 0 < seq.CYCLE.val := by unfold seq.CYCLE; decide
@@ -563,11 +563,11 @@ theorem ack_firstOwed (k : TailKeep c2 c')
       rfl
   have hcases := ack_cases hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
     k.cong segment notSyn ackFlag
-  have c2rxt : c2.send_cold.rxt = r.send_cold.rxt := by rw [a3]
+  have c2rxt : c2.send_cold.rxt = r.send_cold.rxt := by rw [go.send_cold]
   have una2v : c2.send.una.val = (if c.send.una.val < ack.val then ack.val else c.send.una.val) := by
     rw [una2]; split <;> rfl
   intro four2 hf hmax
-  have rfirst : r.incarnation.resend = .First := by rw [← a2]; exact hf
+  have rfirst : r.incarnation.resend = .First := by rw [← go.resend]; exact hf
   have validLoss : LossDetectedOk inc.agreed (entries inc.log ++ .received x m :: es) := by
     have named : slotRecordId at_ c ∈ names
         (toHostLog (l ++ procEv (slotRecordId at_ c) inc.pair
@@ -591,7 +591,7 @@ theorem ack_firstOwed (k : TailKeep c2 c')
   rcases TcpLayerTopAckStageFirst.AckSackStage.first _ _ _ _ stage henv.cong.1 unaPos rfirst with
     ⟨rFast, rRxt, advRec, nadvNotFast⟩ | ⟨rRxt, rRecover, sub⟩
   · -- the stage entered fast recovery
-    have c2Fast : c2.congestion.recovery = .Fast := by rw [a5]; exact rFast
+    have c2Fast : c2.congestion.recovery = .Fast := by rw [go.congestion]; exact rFast
     have rxtUna : c2.send_cold.rxt.val ≤ c2.send.una.val := by
       rw [c2rxt, rRxt, una2]
     have entered : (lossEpisode inc.agreed (entries inc.log ++ [.received x m])).1 = none →
@@ -662,12 +662,12 @@ theorem ack_firstOwed (k : TailKeep c2 c')
           simp
       · exact Or.inl (entered noneRx lossIn est')
   · -- `HighRxt` and `recover` kept
-    have c2recover : c2.congestion.recover = c.congestion.recover := by rw [a5]; exact rRecover
+    have c2recover : c2.congestion.recover = c.congestion.recover := by rw [go.congestion]; exact rRecover
     have c2rxtK : c2.send_cold.rxt = c.send_cold.rxt := c2rxt.trans rRxt
     rcases sub with ⟨nadv, cFirst, rRecov⟩ | ⟨advA, sub⟩
     · -- no advance: the resend owed before, the recovery state kept
       have sameUna : c2.send.una = c.send.una := by rw [una2]; simp only [nadv, ↓reduceIte]
-      have c2rec : c2.congestion.recovery = c.congestion.recovery := by rw [a5]; exact rRecov
+      have c2rec : c2.congestion.recovery = c.congestion.recovery := by rw [go.congestion]; exact rRecov
       have oldAck : acksNew inc.agreed (proj (entries inc.log)) x = false := by
         rcases hcases with ⟨_, adv, _⟩ | ⟨o, _⟩ | ⟨_, adv, _⟩ | ⟨o, _⟩
         · exact absurd adv (by rw [sameUna]; exact Nat.lt_irrefl _)
@@ -748,7 +748,7 @@ theorem ack_firstOwed (k : TailKeep c2 c')
       have hmax0 : c.send.una.val < c.send.max.val := by omega
       rcases sub with ⟨rF, ev⟩ | ⟨cnf, cFirst⟩
       · -- a partial ACK in fast recovery
-        have c2Fast : c2.congestion.recovery = .Fast := by rw [a5]; exact rF
+        have c2Fast : c2.congestion.recovery = .Fast := by rw [go.congestion]; exact rF
         obtain ⟨est, hepOld, -⟩ := loss.resolve_left (fun nf => nf est' c2Fast)
         obtain ⟨cf, -⟩ := ack_fast_partial hR hRows hslot hst hcs hm hrec henv hack advU
           c2recover c2Fast

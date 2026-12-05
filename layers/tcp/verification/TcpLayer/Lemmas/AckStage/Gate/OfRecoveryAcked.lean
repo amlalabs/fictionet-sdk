@@ -469,22 +469,29 @@ theorem clear_limited_zero (x d : conn.Conn B E) (hl : LimitedMask x)
 
 /-- The gate's fields include the send state, resend, cold mask, congestion state,
 and the round's credit, budget, count, partial-ACK flag and timing. -/
-def GateFields (x d : conn.Conn B E) : Prop :=
-  d.send = x.send ∧ d.incarnation.resend = x.incarnation.resend ∧ d.cold_mask = x.cold_mask ∧
-    d.congestion = x.congestion ∧ d.send_cold.limited_credit = x.send_cold.limited_credit ∧
-    d.send_cold.ep_seg_budget = x.send_cold.ep_seg_budget ∧
-    d.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent ∧
-    d.send_cold.ep_partial = x.send_cold.ep_partial ∧ RoundTiming x d
+structure GateFields (x d : conn.Conn B E) : Prop where
+  send : d.send = x.send
+  resend : d.incarnation.resend = x.incarnation.resend
+  mask : d.cold_mask = x.cold_mask
+  congestion : d.congestion = x.congestion
+  credit : d.send_cold.limited_credit = x.send_cold.limited_credit
+  budget : d.send_cold.ep_seg_budget = x.send_cold.ep_seg_budget
+  sent : d.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent
+  partial_ack : d.send_cold.ep_partial = x.send_cold.ep_partial
+  timing : RoundTiming x d
 
 theorem Keeps.fields {x d : conn.Conn B E} (h : Keeps x d) : GateFields x d :=
-  ⟨h.send, h.resend, h.mask, h.cong, by rw [h.cold], by rw [h.cold], by rw [h.cold], by rw [h.cold], h.roundTiming⟩
+  { send := h.send, resend := h.resend, mask := h.mask, congestion := h.cong,
+    credit := by rw [h.cold], budget := by rw [h.cold],
+    sent := by rw [h.cold], partial_ack := by rw [h.cold], timing := h.roundTiming }
 
 theorem GateFields.trans {x y z : conn.Conn B E} (h1 : GateFields x y) (h2 : GateFields y z) :
-    GateFields x z := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, atime⟩ := h1
-  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, btime⟩ := h2
-  exact ⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5, b6.trans a6, b7.trans a7,
-    b8.trans a8, atime.trans btime⟩
+    GateFields x z :=
+  { send := h2.send.trans h1.send, resend := h2.resend.trans h1.resend,
+    mask := h2.mask.trans h1.mask, congestion := h2.congestion.trans h1.congestion,
+    credit := h2.credit.trans h1.credit, budget := h2.budget.trans h1.budget,
+    sent := h2.sent.trans h1.sent, partial_ack := h2.partial_ack.trans h1.partial_ack,
+    timing := h1.timing.trans h2.timing }
 
 theorem FastAcked.pre {x y d : conn.Conn B E} (h : FastAcked y d)
     (budget : y.send_cold.ep_seg_budget = x.send_cold.ep_seg_budget)
@@ -653,14 +660,20 @@ def DuplicateCredit (x d : conn.Conn B E) (window : U16) (newSack : Bool) : Prop
 
 /-- A step that leaves SND.NXT, the resend owed, the cold send fields, the `COLD_LIMITED` and `COLD_IW` bits,
 and the congestion state as they were (window, timer and mask-summary writes). -/
-def SideKeep (x d : conn.Conn B E) : Prop :=
-  d.send.next = x.send.next ∧ d.incarnation.resend = x.incarnation.resend ∧
-    d.send_cold = x.send_cold ∧ limBit d = limBit x ∧ d.congestion = x.congestion ∧ iwBit d = iwBit x
+structure SideKeep (x d : conn.Conn B E) : Prop where
+  send_next : d.send.next = x.send.next
+  resend : d.incarnation.resend = x.incarnation.resend
+  send_cold : d.send_cold = x.send_cold
+  limited_bit : limBit d = limBit x
+  congestion : d.congestion = x.congestion
+  initial_window_bit : iwBit d = iwBit x
 
 theorem SideKeep.trans {x y z : conn.Conn B E} (h1 : SideKeep x y) (h2 : SideKeep y z) :
     SideKeep x z :=
-  ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.1.trans h1.2.2.1, h2.2.2.2.1.trans h1.2.2.2.1,
-    h2.2.2.2.2.1.trans h1.2.2.2.2.1, h2.2.2.2.2.2.trans h1.2.2.2.2.2⟩
+  { send_next := h2.send_next.trans h1.send_next, resend := h2.resend.trans h1.resend,
+    send_cold := h2.send_cold.trans h1.send_cold, limited_bit := h2.limited_bit.trans h1.limited_bit,
+    congestion := h2.congestion.trans h1.congestion,
+    initial_window_bit := h2.initial_window_bit.trans h1.initial_window_bit }
 
 theorem update_window_scaled_gate (x d : conn.Conn B E) (position ack window : U64)
     (h : arrive.Conn.update_window_scaled iR iM eR eM x position ack window = ok d) :
@@ -670,7 +683,11 @@ theorem update_window_scaled_gate (x d : conn.Conn B E) (position ack window : U
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩)
+  split at h <;> rw [← ok_inj h] <;>
+    exact {
+      send_next := rfl, resend := rfl,
+      send_cold := rfl, limited_bit := rfl,
+      congestion := rfl, initial_window_bit := rfl }
 
 theorem ingest_loop_send (s : conn.Sending)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (insp : Bool) (limit : Usize)
