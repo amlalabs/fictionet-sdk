@@ -5,17 +5,19 @@
 //! (compare and swap). If either moved meanwhile, it rebases and verifies
 //! again. It never pushes.
 //!
-//! Queued, it lands every waiting request in one batch: the requests are
-//! rebased one on another in queue order, verify runs once on the combined
-//! tip, and a failing batch is split in halves until each failure is alone.
+//! Queued, it lands the waiting requests in rounds: each is rebased onto the
+//! one before it in queue order, every stacked commit (A, A+B, A+B+C, ...)
+//! is verified at the same time, and the branches move to the last commit
+//! of the longest run that passed from the start.
 
 use std::env;
 use std::ffi::OsString;
-use std::fs::{self, File};
-use std::io::{self, Error, Read, Write};
+use std::fs;
+use std::io::{self, Error, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::thread;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use crate::git;
 
@@ -35,13 +37,13 @@ pub const USAGE: &str = "cargo xtask land\n\
         the pid that waits for the answer), the worktree to land is the request's, and the\n\
         caller holds the queue's lock. If the request already has its answer\n\
         (<request>.result: the exit code, then the message), it prints that and exits with it.\n\
-        Otherwise it lands every request waiting in the request's directory as one batch:\n\
-        each is rebased onto the one before it in queue order (one that conflicts fails\n\
-        alone), verify runs once on the last, and if it passes both branches move to it and\n\
-        every request lands. If it fails, the batch is split in halves and each half is\n\
-        verified and landed in order, down to single requests, so each failing one gets the\n\
-        output of its own failing verify (kept in logs/ beside the requests). Requests whose\n\
-        waiting pid has exited are dropped.";
+        Otherwise it lands the requests waiting in the request's directory in rounds until its\n\
+        own has an answer. A round rebases each request onto the one before it, in queue order\n\
+        (one that conflicts fails alone), up to LAND_VERIFIES requests (default 1); verifies\n\
+        every one of those stacked commits at the same time; moves both branches to the last\n\
+        commit of the longest run of passes from the first; and fails the first request whose\n\
+        verify failed, with the log of that verify (in logs/ beside the requests). The requests\n\
+        after it wait for the next round. Requests whose waiting pid has exited are dropped.";
 
 /// The branches a landing moves.
 const CANDIDATE: &str = "refs/heads/rel/main-candidate";
@@ -81,11 +83,13 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
             head: git(root, &["rev-parse", "HEAD"])?,
             outcome: None,
         }];
-        land(root, &mut batch, None);
+        while batch[0].outcome.is_none() {
+            land(root, &mut batch, None, 1);
+        }
         return answer(batch[0].outcome.take());
     };
     let result = file.with_extension("result");
-    if !result.exists() {
+    while !result.exists() {
         serve(root, &file)?;
     }
     let text = fs::read_to_string(&result)?;
@@ -98,12 +102,17 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
     }))
 }
 
-/// Lands every request waiting beside `file` as one batch and writes each
-/// its answer.
+/// Runs one round over the requests waiting beside `file` and writes the
+/// answers it gives.
 fn serve(root: &Path, file: &Path) -> io::Result<()> {
     let queue = file
         .parent()
         .ok_or_else(|| Error::other("LAND_REQUEST has no directory"))?;
+    let verifies = env::var("LAND_VERIFIES")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(1usize)
+        .max(1);
     let mut batch = waiting(queue)?;
     if !batch
         .iter()
@@ -119,17 +128,18 @@ fn serve(root: &Path, file: &Path) -> io::Result<()> {
         .map(|request| request.worktree.display().to_string())
         .collect();
     say(&format!(
-        "landing a batch of {}: {}",
+        "{} waiting, up to {verifies} verified at once: {}",
         batch.len(),
         names.join(", ")
     ))?;
-    land(root, &mut batch, Some(&queue.join("logs")));
+    land(root, &mut batch, Some(&queue.join("logs")), verifies);
     for request in &mut batch {
-        let Some(file) = &request.file else { continue };
-        let (code, message) = match request.outcome.take() {
-            Some(Ok(message)) => (0, message),
-            Some(Err(message)) => (1, message),
-            None => (1, "the lander gave no answer".to_owned()),
+        let (Some(file), Some(outcome)) = (&request.file, request.outcome.take()) else {
+            continue;
+        };
+        let (code, message) = match outcome {
+            Ok(message) => (0, message),
+            Err(message) => (1, message),
         };
         say(&format!(
             "{}: {}",
@@ -206,9 +216,9 @@ fn waiting(queue: &Path) -> io::Result<Vec<Request>> {
     Ok(batch)
 }
 
-/// Lands what it can of `batch`, in order, and gives every request its
-/// answer.
-fn land(root: &Path, batch: &mut [Request], logs: Option<&Path>) {
+/// One round over `batch`: answers the requests it lands or fails; the
+/// others are back where they asked to land from, for the next round.
+fn land(root: &Path, batch: &mut [Request], logs: Option<&Path>, verifies: usize) {
     let mut ready = Vec::new();
     for (index, request) in batch.iter_mut().enumerate() {
         match git(
@@ -234,114 +244,141 @@ fn land(root: &Path, batch: &mut [Request], logs: Option<&Path>) {
             Err(error) => request.outcome = Some(Err(error.to_string())),
         }
     }
-    if let Err(error) = settle(root, batch, ready, logs, &mut Vec::new()) {
-        for request in batch.iter_mut().filter(|request| request.outcome.is_none()) {
-            request.outcome = Some(Err(format!("{error}; nothing landed")));
+    if let Err(error) = round(root, batch, &ready, logs, verifies) {
+        for &index in &ready {
+            let request = &mut batch[index];
+            if request.outcome.is_none() {
+                request.outcome = Some(Err(format!("{error}; nothing landed")));
+            }
         }
     }
 }
 
-/// Rebases the requests `chosen` of `batch` one on another onto the branches,
-/// verifies the tip and moves the branches to it; on a failing verify, does
-/// the same for each half. `failed` holds the trees whose verify failed and
-/// how; a tip with one of those trees fails the same way without a verify.
-fn settle(
+/// Stacks up to `verifies` of the requests `ready` onto the branches,
+/// verifies every stacked commit at once and lands the longest passing run
+/// from the first.
+fn round(
     root: &Path,
     batch: &mut [Request],
-    mut chosen: Vec<usize>,
+    ready: &[usize],
     logs: Option<&Path>,
-    failed: &mut Vec<(String, String)>,
+    verifies: usize,
 ) -> io::Result<()> {
-    loop {
-        let (candidate, main, base) = branches(root)?;
-        let mut tip = base.clone();
-        let mut chain = Vec::new();
-        for &index in &chosen {
-            let request = &mut batch[index];
-            match rebase(request, &tip)? {
-                Ok(head) if head == tip => {
-                    request.outcome = Some(Err(format!(
-                        "nothing to land: the worktree is at {}",
-                        short(&tip)
-                    )));
-                }
-                Ok(head) => {
-                    tip.clone_from(&head);
-                    chain.push((index, head));
-                }
-                Err(conflict) => request.outcome = Some(Err(conflict)),
-            }
-        }
-        let Some(&(last, _)) = chain.last() else {
-            return Ok(());
-        };
-        say(&format!(
-            "{} requests rebased to {} on {}",
-            chain.len(),
-            short(&tip),
-            short(&base)
-        ))?;
-        let verified = check(root, &batch[last].worktree, &tip, logs, failed)?;
-        if let Err(failure) = verified {
-            chosen = chain.iter().map(|&(index, _)| index).collect();
-            if let [index] = chosen[..] {
-                batch[index].outcome = Some(Err(format!(
-                    "{failure}\nnothing landed; the worktree is on the rebased commits, at {} on {}",
-                    short(&tip),
-                    short(&base)
-                )));
-                return Ok(());
-            }
-            let later = chosen.split_off(chosen.len() / 2);
-            say(&format!(
-                "verify failed; verifying the first {} and the last {} apart",
-                chosen.len(),
-                later.len()
-            ))?;
-            settle(root, batch, chosen, logs, failed)?;
-            return settle(root, batch, later, logs, failed);
-        }
-        if swap(root, &tip, &candidate, &main)? {
-            for (index, head) in &chain {
-                batch[*index].outcome = Some(Ok(format!(
-                    "landed {} in a batch of {} at {}: rel/main-candidate and main moved from {} and {}",
-                    short(head),
-                    chain.len(),
-                    short(&tip),
-                    short(&candidate),
-                    short(&main)
-                )));
-            }
-            return Ok(());
-        }
-        say("rel/main-candidate or main moved while verifying; rebasing and verifying again")?;
-        chosen = chain.iter().map(|&(index, _)| index).collect();
+    let (candidate, main, base) = branches(root)?;
+    let chain = stack(batch, ready, &base, verifies)?;
+    if chain.is_empty() {
+        return Ok(());
     }
+    let heads: Vec<&str> = chain.iter().map(|(_, head)| short(head)).collect();
+    say(&format!(
+        "verifying {} stacked on {} at once: {}",
+        chain.len(),
+        short(&base),
+        heads.join(", ")
+    ))?;
+    let verdicts = verify_all(batch, &chain, logs)?;
+    let passed = verdicts
+        .iter()
+        .take_while(|verdict| verdict.is_ok())
+        .count();
+    if passed > 0 {
+        let top = &chain[passed - 1].1;
+        if !swap(root, top, &candidate, &main)? {
+            say(
+                "rel/main-candidate or main moved while verifying; the requests wait for the next round",
+            )?;
+            return back(batch, &chain);
+        }
+        for (index, head) in &chain[..passed] {
+            batch[*index].outcome = Some(Ok(format!(
+                "landed {} with {} of {} verified at once: rel/main-candidate and main moved from {} and {} to {}",
+                short(head),
+                passed,
+                chain.len(),
+                short(&candidate),
+                short(&main),
+                short(top)
+            )));
+        }
+    }
+    if let Some((index, head)) = chain.get(passed) {
+        let below = passed.checked_sub(1).map_or(&base, |last| &chain[last].1);
+        if let Some(Err(failure)) = verdicts.get(passed) {
+            batch[*index].outcome = Some(Err(format!(
+                "{failure}\nnothing landed; the worktree is on the rebased commits, at {} on {}",
+                short(head),
+                short(below)
+            )));
+        }
+        say(&format!(
+            "{} requests after it wait for the next round",
+            chain.len() - passed - 1
+        ))?;
+        back(batch, &chain[passed + 1..])?;
+    }
+    Ok(())
 }
 
-/// Verifies `tip`, in `worktree`, unless its tree already failed; records a
-/// failure in `failed`.
-fn check(
-    root: &Path,
-    worktree: &Path,
-    tip: &str,
+/// Rebases up to `verifies` of the requests `ready` each onto the one before,
+/// from `base`, and gives them with their stacked commits.
+fn stack(
+    batch: &mut [Request],
+    ready: &[usize],
+    base: &str,
+    verifies: usize,
+) -> io::Result<Vec<(usize, String)>> {
+    let mut tip = base.to_owned();
+    let mut chain: Vec<(usize, String)> = Vec::new();
+    for &index in ready {
+        if chain.len() == verifies {
+            break;
+        }
+        let request = &mut batch[index];
+        match rebase(request, &tip)? {
+            Ok(head) if head == tip => {
+                request.outcome = Some(Err(format!(
+                    "nothing to land: the worktree is at {}",
+                    short(&tip)
+                )));
+            }
+            Ok(head) => {
+                tip.clone_from(&head);
+                chain.push((index, head));
+            }
+            Err(conflict) => request.outcome = Some(Err(conflict)),
+        }
+    }
+    Ok(chain)
+}
+
+/// Verifies every stacked commit of `chain` at the same time.
+fn verify_all(
+    batch: &[Request],
+    chain: &[(usize, String)],
     logs: Option<&Path>,
-    failed: &mut Vec<(String, String)>,
-) -> io::Result<Result<(), String>> {
-    let tree = git(root, &["rev-parse", &format!("{tip}^{{tree}}")])?;
-    if let Some((_, failure)) = failed.iter().find(|(known, _)| *known == tree) {
-        say(&format!(
-            "not verifying {}: a tip with its tree failed verify",
-            short(tip)
-        ))?;
-        return Ok(Err(failure.clone()));
+) -> io::Result<Vec<Result<(), String>>> {
+    let results: Vec<io::Result<Result<(), String>>> = thread::scope(|scope| {
+        let mut runs = Vec::new();
+        for (index, head) in chain {
+            runs.push(scope.spawn(move || verify(&batch[*index].worktree, head, logs)));
+        }
+        runs.into_iter()
+            .map(|run| run.join().expect("a verify thread panicked"))
+            .collect()
+    });
+    results.into_iter().collect()
+}
+
+/// Puts the worktrees of `chain` back where they asked to land from.
+fn back(batch: &[Request], chain: &[(usize, String)]) -> io::Result<()> {
+    for (index, _) in chain {
+        let request = &batch[*index];
+        git(
+            &request.worktree,
+            &["reset", "--quiet", "--hard", &request.head],
+        )?;
     }
-    say(&format!("verifying {}", short(tip)))?;
-    let verified = verify(worktree, tip, logs)?;
-    if let Err(failure) = &verified {
-        failed.push((tree, failure.clone()));
-    }
-    Ok(verified)
+    Ok(())
 }
 
 /// Where `rel/main-candidate` and `main` are, and the later of the two,
@@ -411,8 +448,8 @@ fn rebase(request: &Request, base: &str) -> io::Result<Result<String, String>> {
 }
 
 /// `cargo xtask verify` on the worktree's commit `head`: here, or through
-/// `XTASK_REMOTE`. With `logs`, its output also goes to a log there, whose
-/// end a failure repeats.
+/// `XTASK_REMOTE`. With `logs`, its output goes to a log there, whose end a
+/// failure repeats; without, to this command's output.
 fn verify(worktree: &Path, head: &str, logs: Option<&Path>) -> io::Result<Result<(), String>> {
     let mut command =
         if let Some(remote) = env::var_os("XTASK_REMOTE").filter(|value| !value.is_empty()) {
@@ -439,24 +476,23 @@ fn verify(worktree: &Path, head: &str, logs: Option<&Path>) -> io::Result<Result
         .map_err(Error::other)?
         .as_secs();
     let path = logs.join(format!("{seconds}-{}.log", short(head)));
-    let mut log = File::create(&path)?;
-    let (mut reader, writer) = io::pipe()?;
-    command.stdout(writer.try_clone()?).stderr(writer);
-    let mut child = command.spawn()?;
-    drop(command);
-    let mut buffer = [0; 8192];
-    loop {
-        let read = reader.read(&mut buffer)?;
-        if read == 0 {
-            break;
-        }
-        log.write_all(&buffer[..read])?;
-        let _ = io::stdout().lock().write_all(&buffer[..read]);
-    }
-    let status = child.wait()?;
+    let log = fs::File::create(&path)?;
+    let clock = Instant::now();
+    let status = command.stdout(log.try_clone()?).stderr(log).status()?;
+    let minutes = clock.elapsed().as_secs() / 60;
     if status.success() {
+        say(&format!(
+            "verify of {} passed in {minutes} min; log {}",
+            short(head),
+            path.display()
+        ))?;
         return Ok(Ok(()));
     }
+    say(&format!(
+        "verify of {} failed in {minutes} min; log {}",
+        short(head),
+        path.display()
+    ))?;
     let text = fs::read_to_string(&path)?;
     let lines: Vec<_> = text.lines().collect();
     Ok(Err(format!(
