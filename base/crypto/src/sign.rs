@@ -72,12 +72,23 @@ macro_rules! ecdsa {
                 Self::Private::from_slice(bytes).map_err(|_| Error::Key)
             }
 
-            fn generate<R: Random>(_random: &mut R) -> Self::Private {
-                Self::Private::from_slice(&[1; $len]).expect("scalar 1 is valid")
+            fn generate<R: Random>(random: &mut R) -> Self::Private {
+                let mut bytes = [0; $len];
+                loop {
+                    random.fill(&mut bytes);
+                    if let Ok(key) = Self::Private::from_slice(&bytes) {
+                        return key;
+                    }
+                }
             }
 
-            fn public(_private: &Self::Private, _out: &mut [u8]) -> Result<usize, Error> {
-                Err(Error::Key)
+            fn public(private: &Self::Private, out: &mut [u8]) -> Result<usize, Error> {
+                let encoded = private.verifying_key().to_sec1_point(false);
+                let bytes = encoded.as_bytes();
+                out.get_mut(..bytes.len())
+                    .ok_or(Error::Length)?
+                    .copy_from_slice(bytes);
+                Ok(bytes.len())
             }
 
             fn sign<R: Random>(
@@ -144,12 +155,16 @@ impl Sign for Ed25519 {
         ))
     }
 
-    fn generate<R: Random>(_random: &mut R) -> Self::Private {
-        Self::Private::from_bytes(&[1; 32])
+    fn generate<R: Random>(random: &mut R) -> Self::Private {
+        let mut bytes = [0; 32];
+        random.fill(&mut bytes);
+        Self::Private::from_bytes(&bytes)
     }
 
-    fn public(_private: &Self::Private, _out: &mut [u8]) -> Result<usize, Error> {
-        Err(Error::Key)
+    fn public(private: &Self::Private, out: &mut [u8]) -> Result<usize, Error> {
+        let out = out.get_mut(..32).ok_or(Error::Length)?;
+        out.copy_from_slice(private.verifying_key().as_bytes());
+        Ok(32)
     }
 
     fn sign<R: Random>(

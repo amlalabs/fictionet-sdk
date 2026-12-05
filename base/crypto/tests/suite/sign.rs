@@ -106,7 +106,7 @@ struct SequenceRandom {
 }
 
 impl SequenceRandom {
-    fn new(draws: Vec<u8>) -> Self {
+    const fn new(draws: Vec<u8>) -> Self {
         Self { draws, pos: 0 }
     }
 }
@@ -136,7 +136,9 @@ fn generate_properties<S: Sign>(scalar_len: usize) {
     assert_eq!(pub_a1, pub_a2);
 
     // A different seed produces a distinct public key.
-    let seed_b: Vec<u8> = (0..scalar_len).map(|i| (i as u8).wrapping_add(99)).collect();
+    let seed_b: Vec<u8> = (0..scalar_len)
+        .map(|i| (i as u8).wrapping_add(99))
+        .collect();
     let mut rng_b = SequenceRandom::new(seed_b);
     let key_b = S::generate(&mut rng_b);
     let mut pub_b = vec![0u8; S::PUBLIC];
