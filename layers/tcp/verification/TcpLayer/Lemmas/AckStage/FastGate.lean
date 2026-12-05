@@ -45,21 +45,22 @@ namespace TcpLayerTopAckStageFastGate
 
 variable {B E : Type}
 
-/-- The gate's row clauses: SND.NXT below SND.MAX only with `recover` at SND.MAX - 1, a credit
-only with its mask bit, and in fast recovery SND.NXT = SND.MAX, no credit, a positive budget, a
-lost segment owed only with budget left, a fast retransmit owed only with budget left or after
-a partial ACK without SACK. -/
-def GateRow (row : conn.Conn B E) : Prop :=
-  (row.send.next ≠ row.send.max → row.congestion.recover.val + 1 = row.send.max.val) ∧
-  LimitedMask row ∧
-  (row.congestion.recovery = .Fast →
-    row.send.next = row.send.max ∧ row.send_cold.limited_credit = 0#u8 ∧
-    0 < row.send_cold.ep_seg_budget.val ∧
-    (row.incarnation.resend = .Lost →
-      row.send_cold.ep_seg_sent.val < row.send_cold.ep_seg_budget.val) ∧
-    (row.incarnation.resend = .First →
-      row.send_cold.ep_seg_sent.val < row.send_cold.ep_seg_budget.val ∨
-      (row.congestion.repair = .Partial ∧ row.send_cold.ep_partial = .Seen)))
+structure FastRow (row : conn.Conn B E) (nextLimit : U64) : Prop where
+  next_eq : row.send.next = nextLimit
+  credit_zero : row.send_cold.limited_credit = 0#u8
+  budget_positive : 0 < row.send_cold.ep_seg_budget.val
+  lost_budget : row.incarnation.resend = .Lost →
+    row.send_cold.ep_seg_sent.val < row.send_cold.ep_seg_budget.val
+  first_budget : row.incarnation.resend = .First →
+    row.send_cold.ep_seg_sent.val < row.send_cold.ep_seg_budget.val ∨
+      (row.congestion.repair = .Partial ∧ row.send_cold.ep_partial = .Seen)
+
+/-- The ACK gate preserves the recovery point bound, Limited Transmit credit,
+and the retransmit budget facts for a row in fast recovery. -/
+structure GateRow (row : conn.Conn B E) : Prop where
+  recover_end : row.send.next ≠ row.send.max → row.congestion.recover.val + 1 = row.send.max.val
+  limited : LimitedMask row
+  fast : row.congestion.recovery = .Fast → FastRow row row.send.max
 
 section Stage
 variable (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -83,15 +84,11 @@ theorem sack_branch {acked selected : conn.Conn B E} {hasSack : Bool} {una ack m
 
 /-- A row with no fast recovery that enters it: the fresh round, with SND.NXT at SND.MAX. -/
 theorem entered_fast {row : conn.Conn B E} {m : U64} (ent : Entered row) (next : row.send.next = m) :
-    row.send.next = m ∧ row.send_cold.limited_credit = 0#u8 ∧
-      0 < row.send_cold.ep_seg_budget.val ∧
-      (row.incarnation.resend = .Lost →
-        row.send_cold.ep_seg_sent.val < row.send_cold.ep_seg_budget.val) ∧
-      (row.incarnation.resend = .First →
-        row.send_cold.ep_seg_sent.val < row.send_cold.ep_seg_budget.val ∨
-        (row.congestion.repair = .Partial ∧ row.send_cold.ep_partial = .Seen)) := by
-  refine ⟨next, ent.credit_zero, ent.budget_positive,
-    fun lost => (by rw [ent.first_owed] at lost; cases lost), fun _ => Or.inl ?_⟩
+    FastRow row m := by
+  refine {
+    next_eq := next, credit_zero := ent.credit_zero, budget_positive := ent.budget_positive,
+    lost_budget := fun lost => (by rw [ent.first_owed] at lost; cases lost),
+    first_budget := fun _ => Or.inl ?_ }
   rw [ent.sent_zero]; exact ent.budget_positive
 
 /-- The fast clauses of a row read through the fields the ACK stage copies from `selected`. -/
@@ -99,22 +96,12 @@ theorem fast_of_selected {row selected : conn.Conn B E} {m : U64}
     (rRes : row.incarnation.resend = selected.incarnation.resend)
     (rCold : row.send_cold = selected.send_cold) (rNext : row.send.next = selected.send.next)
     (rowCong : row.congestion = selected.congestion) (rowMax : row.send.max = m)
-    (h : selected.send.next = m ∧ selected.send_cold.limited_credit = 0#u8 ∧
-      0 < selected.send_cold.ep_seg_budget.val ∧
-      (selected.incarnation.resend = .Lost →
-        selected.send_cold.ep_seg_sent.val < selected.send_cold.ep_seg_budget.val) ∧
-      (selected.incarnation.resend = .First →
-        selected.send_cold.ep_seg_sent.val < selected.send_cold.ep_seg_budget.val ∨
-        (selected.congestion.repair = .Partial ∧ selected.send_cold.ep_partial = .Seen))) :
-    row.send.next = row.send.max ∧ row.send_cold.limited_credit = 0#u8 ∧
-      0 < row.send_cold.ep_seg_budget.val ∧
-      (row.incarnation.resend = .Lost →
-        row.send_cold.ep_seg_sent.val < row.send_cold.ep_seg_budget.val) ∧
-      (row.incarnation.resend = .First →
-        row.send_cold.ep_seg_sent.val < row.send_cold.ep_seg_budget.val ∨
-        (row.congestion.repair = .Partial ∧ row.send_cold.ep_partial = .Seen)) := by
-  rw [rRes, rCold, rNext, rowCong, rowMax]
-  exact h
+    (h : FastRow selected m) : FastRow row row.send.max :=
+  { next_eq := by rw [rNext, rowMax]; exact h.next_eq,
+    credit_zero := by rw [rCold]; exact h.credit_zero,
+    budget_positive := by rw [rCold]; exact h.budget_positive,
+    lost_budget := by rw [rRes, rCold]; exact h.lost_budget,
+    first_budget := by rw [rRes, rCold, rowCong]; exact h.first_budget }
 
 /-- **The gate's row clauses across the ACK stage.** -/
 theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Conn B E}
@@ -170,7 +157,6 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
   have rRepair := facts.row_repair
   have pIss := facts.prepared_iss
   have rIw := facts.row_initial_bit
-  obtain ⟨oldN, oldL, oldF⟩ := old
   have pBudget : prepared.send_cold.ep_seg_budget = before.send_cold.ep_seg_budget := by rw [pCold]
   have pCredit : prepared.send_cold.limited_credit = before.send_cold.limited_credit := by
     rw [pCold]
@@ -179,7 +165,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
   have pRecover : prepared.congestion.recover = before.congestion.recover := frame.2.1
   have pRepair : prepared.congestion.repair = before.congestion.repair := frame.2.2.2.2.2.2
   have pMss : prepared.congestion.mss.val ≤ 65535 := by rw [frame.1]; exact mss
-  have pL : LimitedMask prepared := pLim oldL
+  have pL : LimitedMask prepared := pLim old.limited
   have rowRec : row.congestion.recovery = selected.congestion.recovery := by rw [rowCong]
   have rowRecover : row.congestion.recover = selected.congestion.recover := by rw [rowCong]
   have rowRepair : row.congestion.repair = selected.congestion.repair := by rw [rowCong]
@@ -189,7 +175,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
       before.congestion.recover.val + 1 = before.send.max.val := by
     by_cases e : before.send.next = before.send.max
     · exact Or.inl e
-    · exact Or.inr (oldN e)
+    · exact Or.inr (old.recover_end e)
   -- the sent count after the stage never exceeds the old one
   by_cases adv : before.send.una.val < ack.val
   · -- an ACK of new data
@@ -233,7 +219,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
       · rw [same]
         exact aZero pL
       · exact entered.credit_zero
-    refine ⟨⟨fun ne => ?_, rowL selL, fun rf => ?_⟩, fun rf seen => ?_,
+    refine ⟨{ recover_end := fun ne => ?_, limited := rowL selL, fast := fun rf => ?_ }, fun rf seen => ?_,
       fun _ => by rw [rCold]; exact selCredit, fun _ initial notFast => ?_⟩
     · rcases advR adv with keep | ⟨_, _, _, bound⟩
       · rw [keep, rowMax]
@@ -248,9 +234,11 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
         obtain ⟨bFast, notOver⟩ := advFast adv rf (rowRecover.trans aRecover)
         have fa := faA (pRec.trans bFast) (by rw [pRecover]; exact Nat.not_lt.mpr notOver) aFast
         obtain ⟨fa1, fa2, fa3, fa4⟩ := fa.1
-        obtain ⟨bNext, _, bBudget, bLost, bFirst⟩ := oldF bFast
-        refine fast_of_selected rRes rCold rNext rowCong rowMax ⟨aNextMax bNext, selCredit, ?_, ?_, ?_⟩
-        · rw [fa1, pBudget]; exact bBudget
+        have beforeFast := old.fast bFast
+        refine fast_of_selected rRes rCold rNext rowCong rowMax {
+          next_eq := aNextMax beforeFast.next_eq, credit_zero := selCredit,
+          budget_positive := ?_, lost_budget := ?_, first_budget := ?_ }
+        · rw [fa1, pBudget]; exact beforeFast.budget_positive
         · intro l
           cases hr : selected.congestion.repair
           · exact absurd l (fa3 hr).2
@@ -262,7 +250,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
               rw [← pRes]; exact (fa4 hr).2.1.mp f
             have bSack : before.congestion.repair = .Sack := by
               rw [← rRepair, rowRepair]; exact hr
-            rcases bFirst bf with lt | ⟨bp, _⟩
+            rcases beforeFast.first_budget bf with lt | ⟨bp, _⟩
             · left
               rw [fa1, pBudget]
               rcases fa2 with e | e
@@ -345,7 +333,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
           omega
         · exact bnf (keep.2.symm.trans rf)
         · omega
-    refine ⟨⟨fun ne => ?_, rowL selL, fun rf => ?_⟩, fun rf seen => ?_,
+    refine ⟨{ recover_end := fun ne => ?_, limited := rowL selL, fast := fun rf => ?_ }, fun rf seen => ?_,
       fun advancing => (adv advancing).elim, fun advancing => (adv advancing).elim⟩
     · rcases nadvR adv with ⟨_, _, bound⟩ | ⟨_, keep | ⟨_, _, _, _, _, bound⟩⟩
       · rw [rowMax]; exact bound
@@ -367,7 +355,7 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
           · rw [aRec] at none; cases none
         subst same
         have duplicate := aDup pFast
-        obtain ⟨bNext, bCredit, bBudget, bLost, bFirst⟩ := oldF bFast
+        have beforeFast := old.fast bFast
         have sentLe : selected.send_cold.ep_seg_sent.val ≤ before.send_cold.ep_seg_sent.val := by
           rcases duplicate.count with e | ⟨e, _⟩
           · rw [e]
@@ -377,18 +365,20 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
           · rw [e]; exact Nat.zero_le _
         have budgetEq : selected.send_cold.ep_seg_budget = before.send_cold.ep_seg_budget :=
           duplicate.budget.trans pBudget
-        refine fast_of_selected rRes rCold rNext rowCong rowMax ⟨by rw [aNext', bNext], ?_, ?_, ?_, ?_⟩
+        refine fast_of_selected rRes rCold rNext rowCong rowMax {
+          next_eq := by rw [aNext', beforeFast.next_eq], credit_zero := ?_, budget_positive := ?_,
+          lost_budget := ?_, first_budget := ?_ }
         · rcases duplicate.credit with ⟨e, -⟩ | e
-          · rw [e, pCredit, bCredit]
+          · rw [e, pCredit, beforeFast.credit_zero]
           · exact e
-        · rw [budgetEq]; exact bBudget
+        · rw [budgetEq]; exact beforeFast.budget_positive
         · intro l
           rcases duplicate.lost_owed l with lt | pl
           · exact lt
           · rw [budgetEq]
-            exact Nat.lt_of_le_of_lt sentLe (bLost (by rw [← pRes]; exact pl))
+            exact Nat.lt_of_le_of_lt sentLe (beforeFast.lost_budget (by rw [← pRes]; exact pl))
         · intro f
-          rcases bFirst (by rw [← pRes]; exact duplicate.first_owed.mp f) with lt | ⟨bp, bs⟩
+          rcases beforeFast.first_budget (by rw [← pRes]; exact duplicate.first_owed.mp f) with lt | ⟨bp, bs⟩
           · left; rw [budgetEq]; exact Nat.lt_of_le_of_lt sentLe lt
           · right
             refine ⟨?_, ?_⟩

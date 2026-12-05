@@ -289,9 +289,10 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
   subst cEq
   have go := TcpLayerTopAckStageGate.after_ack_go_gate _ _ _ _ r c2 afterS
   have oldRow : TcpLayerTopAckStageFastGate.GateRow opened :=
-    ⟨oldN, fun hc => by
-      change cm.val &&& conn.COLD_LIMITED.val ≠ 0
-      rw [cmLim]; exact oldL hc, fun f => absurd f notFast0⟩
+    { recover_end := oldN, limited := fun hc => by
+        change cm.val &&& conn.COLD_LIMITED.val ≠ 0
+        rw [cmLim]; exact oldL hc,
+      fast := fun f => absurd f notFast0 }
   have unaPos : 0 < opened.send.una.val := by
     have : 0 < seq.CYCLE.val := by unfold seq.CYCLE; decide
     change 0 < c.send.una.val
@@ -311,13 +312,13 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
     change c6.congestion.recovery = .Fast
     rw [k6.cong, k5.cong]
     exact h
-  obtain ⟨⟨-, gL, -⟩, -, gZero, gIw⟩ := TcpLayerTopAckStageFastGate.AckSackStage.gate _ _ _ _ stage oldRow unaPos
+  obtain ⟨rowGate, -, gZero, gIw⟩ := TcpLayerTopAckStageFastGate.AckSackStage.gate _ _ _ _ stage oldRow unaPos
     (unaNxt.trans nxtMax) hin2 congestion.1 rowMax (fun _ f _ => absurd f rNotFast)
   have lm2 : TcpLayerTopAckStageGate.LimitedMask c2 := fun hc => by
     have e : TcpLayerTopAckStageGate.limBit c2 = TcpLayerTopAckStageGate.limBit r := by
       unfold TcpLayerTopAckStageGate.limBit; rw [go.mask]
     rw [e]
-    exact gL (by rw [← go.send_cold]; exact hc)
+    exact rowGate.limited (by rw [← go.send_cold]; exact hc)
   have bit5 := (TcpLayerTopArriveTextGate.pre_text_bit mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst hc3 hc4a hc4b hc5a hc5b).1
