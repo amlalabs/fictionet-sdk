@@ -3472,7 +3472,7 @@ spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.soft 11388808950305814526
 spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.type 17978153029132776077
 
 theorem TcpLayerTop.tcp_meets_rfc
-statement 2923658789
+statement 1367818090
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec AddressesRoutes AddressesRoutes.decodeAddress 16614870027290775871
 spec AddressesRoutes AddressesRoutes.instDecidableEqAddress 16256738074133310122
