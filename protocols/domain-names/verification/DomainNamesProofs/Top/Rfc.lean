@@ -126,11 +126,11 @@ theorem conforms_rfc (allow : Bool) :
         dnsIdMatch := fun p r => Option.ofResult (fictionet_proto_domain_names.dns_id_match p r)
         commonNameMatch := fun ids cn r =>
           Option.ofResult (fictionet_proto_domain_names.common_name_match allow
-            { dns_id := match ids.dnsId with | false => .Absent | true => .Present
-              srv_id := match ids.srvId with | false => .Absent | true => .Present
-              uri_id := match ids.uriId with | false => .Absent | true => .Present
-              supported_application_id :=
-                match ids.supportedApplicationId with | false => .Absent | true => .Present }
+            (fictionet_proto_domain_names.PresentedIdentifiers.mk
+              (match ids.dnsId with | false => .Absent | true => .Present)
+              (match ids.srvId with | false => .Absent | true => .Present)
+              (match ids.uriId with | false => .Absent | true => .Present)
+              (match ids.supportedApplicationId with | false => .Absent | true => .Present))
             cn r)
         regName := fun s => Option.ofResult (fictionet_proto_domain_names.reg_name s)
         uriHost := fun s => Option.ofResult (fictionet_proto_domain_names.uri_host s)

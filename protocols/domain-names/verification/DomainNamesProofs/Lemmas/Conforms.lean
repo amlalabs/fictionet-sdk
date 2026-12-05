@@ -30,9 +30,9 @@ theorem certificate_dns_name_spec (identity : fictionet_proto_domain_names.DnsId
     ∃ answer, fictionet_proto_domain_names.certificate_dns_name identity encoding s = ok answer ∧
       (answer = true ↔ DomainNames.certificateDnsName false (identityView identity)
         (encodingView encoding) s.val) := by
+  rw [DomainNamesProofs.Effect.certificate_dns_name_effect]
   cases identity <;> cases encoding <;>
-    simp [fictionet_proto_domain_names.certificate_dns_name, identityView, encodingView,
-      DomainNames.certificateDnsName, DomainNameSyntax.host_name_spec]
+    simp [identityView, encodingView, DomainNames.certificateDnsName, DomainNameSyntax.isHostName_eq]
 
 #print axioms certificate_dns_name_spec
 
@@ -53,10 +53,11 @@ def presenceArg : Bool → fictionet_proto_domain_names.Presence
   | true => .Present
 
 /-- The spec presence facts as the translated argument the caller passes. -/
-def identifiersArg (ids : DomainNames.PresentedIdentifiers) : fictionet_proto_domain_names.PresentedIdentifiers :=
-  { dns_id := presenceArg ids.dnsId, srv_id := presenceArg ids.srvId,
-    uri_id := presenceArg ids.uriId,
-    supported_application_id := presenceArg ids.supportedApplicationId }
+def identifiersArg (ids : DomainNames.PresentedIdentifiers) : fictionet_proto_domain_names.PresentedIdentifiers where
+  dns_id := presenceArg ids.dnsId
+  srv_id := presenceArg ids.srvId
+  uri_id := presenceArg ids.uriId
+  supported_application_id := presenceArg ids.supportedApplicationId
 
 theorem presence_round (b : Bool) : DomainNameMatch.presenceView (presenceArg b) = b := by
   cases b <;> rfl

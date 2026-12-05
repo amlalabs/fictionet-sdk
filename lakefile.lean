@@ -537,6 +537,7 @@ input_file protoDnsAcceptancePins where
   srcDir := "protocols/domain-names/verification"
   roots := #[`DomainNamesProofs]
   globs := #[.submodules `DomainNamesProofs]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoDomainNamesAcceptancePins where

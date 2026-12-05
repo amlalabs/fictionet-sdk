@@ -29,23 +29,30 @@ theorem size_nil : size [] = 0 := rfl
 theorem size_cons (n : ServerName) (ns : List ServerName) :
     size (n :: ns) = 3 + n.payload.length + size ns := rfl
 
+/-- Conditions for the next entry of a valid SNI list tail. -/
+structure TailHead (seen : Wire.Byte → Bool) (used : Nat) (n : ServerName) : Prop where
+  unseen : seen n.nameType = false
+  usedLe : used ≤ 65532
+  payloadLe : n.payload.length ≤ 65532 - used
+  payloadOk : payloadValid n = true
+
 theorem tailValid_cons (seen : Wire.Byte → Bool) (used : Nat)
     (n : ServerName) (ns : List ServerName) :
-    tailValid seen used (n :: ns) ↔ seen n.nameType = false ∧ used ≤ 65532 ∧
-      n.payload.length ≤ 65532 - used ∧ payloadValid n = true ∧
+    tailValid seen used (n :: ns) ↔ TailHead seen used n ∧
       tailValid (mark seen n.nameType) (used + (3 + n.payload.length)) ns := by
   simp only [tailValid, size_cons, List.map_cons, List.nodup_cons,
     List.mem_map, List.mem_cons, forall_eq_or_imp, mark]
   constructor
   · rintro ⟨hb, ⟨hn, hd⟩, ⟨hs, hp⟩, ht⟩
-    refine ⟨hs, by omega, by omega, hp, by omega, hd, ?_⟩
+    refine ⟨{ unseen := hs, usedLe := by omega, payloadLe := by omega, payloadOk := hp },
+      by omega, hd, ?_⟩
     intro m hm
-    have he : m.nameType ≠ n.nameType := by
-      intro he
-      exact hn ⟨m, hm, he⟩
+    have he : m.nameType ≠ n.nameType := fun he => hn ⟨m, hm, he⟩
     simpa only [he, ↓reduceIte] using ht m hm
-  · rintro ⟨hs, _, _, hp, hb, hd, ht⟩
-    refine ⟨by omega, ⟨?_, hd⟩, ⟨hs, hp⟩, ?_⟩
+  · rintro ⟨head, hb, hd, ht⟩
+    have hused := head.usedLe
+    have hpay := head.payloadLe
+    refine ⟨by omega, ⟨?_, hd⟩, ⟨head.unseen, head.payloadOk⟩, ?_⟩
     · rintro ⟨m, hm, he⟩
       have hx := (ht m hm).1
       simp only [he, ↓reduceIte] at hx
@@ -65,14 +72,19 @@ theorem tail_decision (seen : Wire.Byte → Bool) (used : Nat)
       else if payloadValid n then
         decide (tailValid (mark seen n.nameType) (used + (3 + n.payload.length)) ns)
       else false := by
+  have hhead : TailHead seen used n ↔
+      seen n.nameType = false ∧ used ≤ 65532 ∧ n.payload.length ≤ 65532 - used ∧
+        payloadValid n = true :=
+    ⟨fun h => ⟨h.unseen, h.usedLe, h.payloadLe, h.payloadOk⟩,
+     fun ⟨a, b, c, d⟩ => ⟨a, b, c, d⟩⟩
   by_cases hs : seen n.nameType = true
-  · simp [tailValid_cons, hs]
+  · simp [tailValid_cons, hhead, hs]
   · have hs' : seen n.nameType = false := Bool.eq_false_iff.mpr hs
     by_cases hu : used > 65532
-    · simp [tailValid_cons, hs', hu, show ¬ used ≤ 65532 by omega]
+    · simp [tailValid_cons, hhead, hs', hu, show ¬ used ≤ 65532 by omega]
     · by_cases hl : n.payload.length > 65532 - used
-      · simp [tailValid_cons, hs', hu, hl, show ¬ n.payload.length ≤ 65532 - used by omega]
-      · simp [tailValid_cons, hs', hu, hl,
+      · simp [tailValid_cons, hhead, hs', hu, hl, show ¬ n.payload.length ≤ 65532 - used by omega]
+      · simp [tailValid_cons, hhead, hs', hu, hl,
           show used ≤ 65532 by omega, show n.payload.length ≤ 65532 - used by omega]
 
 theorem erase_types_length_le (ls : List Wire.Byte) : ls.eraseDups.length ≤ ls.length := by
