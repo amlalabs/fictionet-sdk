@@ -332,7 +332,7 @@ impl<'c, M: Memory> Server<'c, M> {
     /// A server on `config` at `now_ms`, its bindings and declined
     /// addresses the `restored` rows of `arenas` (RFC 2131 section 3.3: the
     /// clock and the leases survive a restart). `None` when the
-    /// configuration is not [sound](config::sound), the clock is past
+    /// configuration is not sound (`config::sound`), the clock is past
     /// [`LIMIT`], an arena is smaller than [`layout`] says, or a restored
     /// row is not one this server writes.
     pub fn new(

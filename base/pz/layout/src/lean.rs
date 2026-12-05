@@ -2,8 +2,8 @@
 //! field list as the Rust. Every proof is one tactic call from
 //! `base/pz/verification/PzProofs.lean`, or a short fixed script.
 //!
-//! [`emit`] writes one struct's block inside `namespace <module>.<Name>`;
-//! [`file`] writes the module `cargo xtask aeneas` puts next to a crate's
+//! [`emit`](fn@emit) writes one struct's block inside `namespace <module>.<Name>`;
+//! [`file`](fn@file) writes the module `cargo xtask aeneas` puts next to a crate's
 //! translation, with a `#check` per struct at the top (a renamed definition
 //! fails there, on a line that says so) and `#print axioms` at the end.
 use crate::{Bits, Check, Cmp, Field, Kind, Layout};

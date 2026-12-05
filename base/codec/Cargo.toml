@@ -1,7 +1,7 @@
 # Parsers and encoders as plain state machines: the two traits every codec
-# has, the small machines codecs are built from, `layout!` for fixed
-# layouts, and checksums, base64, BER and LEB128. It uses the `core`
-# library alone: no allocation and no other crate.
+# has, the small machines codecs are built from, and checksums, base64, BER
+# and LEB128. It uses the `core` library, `fictionet-core` and
+# `fictionet-simd` alone: no allocation.
 [package]
 name = "fictionet-codec"
 version.workspace = true

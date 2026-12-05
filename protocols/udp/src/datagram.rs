@@ -6,7 +6,7 @@
 //!
 //! The receive and send rules over the IP context (which ports take a zero
 //! checksum, the application's choices) are the caller's: [`read`] and
-//! [`verify`] give what the octets say, and [`write`] writes the Checksum
+//! [`verify`] give what the octets say, and [`write`](fn@write) writes the Checksum
 //! field it is asked for.
 
 use crate::udp::{self, HEADER_LEN, Header};

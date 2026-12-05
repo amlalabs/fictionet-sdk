@@ -18,7 +18,7 @@ impl fmt::Display for Cut {
 
 impl core::error::Error for Cut {}
 
-/// Why bytes do not have the shape a [`layout!`](crate::layout!) declares,
+/// Why bytes do not have the shape a fixed layout declares,
 /// or why a value cannot be written in that shape. The rules a layout
 /// declares on its values have errors of their own, which the layout
 /// names.
