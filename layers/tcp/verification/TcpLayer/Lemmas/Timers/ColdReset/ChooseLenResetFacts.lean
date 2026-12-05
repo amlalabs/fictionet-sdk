@@ -279,26 +279,17 @@ private theorem offer_some_reset_readback
         simp only [uncurry_apply_pair] at h
         rw [hat0] at hrow_a
         obtain rfl := ok_inj hrow_a
-        obtain ⟨⟨⟨_, _, _⟩, _⟩, _, h⟩ := bind_ok_inv h
+        obtain ⟨⟨⟨_, _⟩, _⟩, _, h⟩ := bind_ok_inv h
         simp only [uncurry_apply_pair] at h
-        obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+        obtain ⟨⟨t, b⟩, _, h⟩ := bind_ok_inv h
         simp only [uncurry_apply_pair] at h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
+        obtain ⟨b1, _, h⟩ := bind_ok_inv h
+        let self1 : Tcp M Bf Rn Rw Ow :=
+          { s with rows := t, reports_owed := b, advice_owed := b1, clock := eff }
         have hself1_fields :
             self1.clock = eff ∧ self1.deferred_mask = s.deferred_mask ∧
-              self1.deferred_at = s.deferred_at := by
-          split at hself1
-          · obtain ⟨⟨_, self2⟩, hset, hself1⟩ := bind_ok_inv hself1
-            simp only [uncurry_apply_pair] at hself1
-            obtain rfl := ok_inj hself1
-            obtain ⟨hs2, _, _, _⟩ :=
-              TcpLayerTopTimersProgress.settle_listen_facts mem laws.rows _ self2 at_ _ hset
-            rw [hs2]
-            exact ⟨rfl, rfl, rfl⟩
-          · obtain rfl := ok_inj hself1
-            exact ⟨rfl, rfl, rfl⟩
-        obtain ⟨o1, back1, _, hmut1⟩ := laws.rows.1 self1.rows at_
+              self1.deferred_at = s.deferred_at := ⟨rfl, rfl, rfl⟩
+        obtain ⟨o1, back1, _, hmut1⟩ := laws.rows.1 t at_
         rw [hmut1, bind_ok] at h
         simp only [uncurry_apply_pair] at h
         cases o1 with

@@ -1,6 +1,7 @@
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Frame.SendHeld
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.Parts
 
 /-! # The TCP invariant across a write in a send room
 
@@ -92,42 +93,9 @@ theorem witness_of_rowsHeld {config : memory.Config} {key : Std.Array U8 32#usiz
       { count_ok := by
           obtain ⟨n, h1, h2⟩ := hrows.count_ok
           exact ⟨n, H.count.trans h1, h2⟩
-        cold_mask_sound := fun i r₁ hs => by
+        rows := fun i r₁ hs => by
           obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
-          exact hrows.cold_mask_sound i r hs0
-        live_no_reset := fun i r₁ hs => by
-          obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
-          exact hrows.live_no_reset i r hs0
-        live_no_close_report := fun i r₁ hs => by
-          obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
-          exact hrows.live_no_close_report i r hs0
-        est_fin_none := fun i r₁ hs => by
-          obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
-          exact hrows.est_fin_none i r hs0
-        est_recv_fin := fun i r₁ hs => by
-          obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
-          exact hrows.est_recv_fin i r hs0
-        rx_shift_eq := fun i r₁ hs => by
-          obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
-          exact hrows.rx_shift_eq i r hs0
-        retrans_limits_wf := fun i r₁ hs => by
-          obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
-          exact hrows.retrans_limits_wf i r hs0
-        syn_una_iss_sync := fun i r₁ hs => by
-          obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
-          exact hrows.syn_una_iss_sync i r hs0
-        ts_offset_sync := fun i r₁ hs => by
-          obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
-          exact hrows.ts_offset_sync i r hs0
-        receive_shift_sync := fun i r₁ hs => by
-          obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
-          exact hrows.receive_shift_sync i r hs0
-        pre_sync_clean := fun i r₁ hs => by
-          obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
-          exact hrows.pre_sync_clean i r hs0
-        send_max_le_buf := fun i r₁ hs => by
-          obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
-          exact hrows.send_max_le_buf i r hs0
+          exact (hrows.rows i r hs0).of_reads rfl
         reopen_no_syn_data := hrows.reopen_no_syn_data
         listen_start_clean := hrows.listen_start_clean
         all_syns_ws := hrows.all_syns_ws
@@ -143,10 +111,6 @@ theorem witness_of_rowsHeld {config : memory.Config} {key : Std.Array U8 32#usiz
           obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs1
           obtain ⟨r', hs0', t', rfl, -, -⟩ := H.slot_back hs2
           exact hrows.unique_tcb i j r r' hne hs0 hs0'
-        unique_listen := fun i j r1 r2 hne hs1 hs2 => by
-          obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs1
-          obtain ⟨r', hs0', t', rfl, -, -⟩ := H.slot_back hs2
-          exact hrows.unique_listen i j r r' hne hs0 hs0'
         reopen_saved_sync := fun i r₁ inc ha => by
           obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
           exact hrows.reopen_saved_sync i r inc ha0 })

@@ -80,7 +80,7 @@ theorem synRecvProcArmTakenPlus_of_go
       hseg
     have hft : HasFourTuple row.state := by rw [hsr]; trivial
     have harr := htake_arr _ _
-      (TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen hout.not_listen)
+      (TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen)
     obtain ⟨_, hb, _, _, _, _⟩ :=
       TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F
         hR hRows hft hm hloc_eq hret hbelow_eq hnet_pair .process ceHon q samp

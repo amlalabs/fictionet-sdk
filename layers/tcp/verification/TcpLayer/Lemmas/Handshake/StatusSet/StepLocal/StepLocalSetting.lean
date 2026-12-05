@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.Parts
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -382,55 +383,35 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
             rw [hthl] at hmem
             exact hmem)
         { count_ok := by obtain ⟨n, h1, h2⟩ := hrows.count_ok; exact ⟨n, hcnt_eq.trans h1, h2⟩
-          cold_mask_sound := fun j rj hsj => by
+          rows := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · exact hwf.cold_mask_sound
-            · exact hrows.cold_mask_sound j rj hsj
-          live_no_reset := fun j rj hsj hne => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hpres.reset]; exact hrows.live_no_reset nm.row row hslot (by rw [← hpres.state]; exact hne)
-            · exact hrows.live_no_reset j rj hsj hne
-          live_no_close_report := fun j rj hsj hne => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hpres.reports_close]; exact hrows.live_no_close_report nm.row row hslot (by rw [← hpres.state]; exact hne)
-            · exact hrows.live_no_close_report j rj hsj hne
-          est_fin_none := fun j rj hsj => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hpres.state, hpres.send]; exact hrows.est_fin_none nm.row row hslot
-            · exact hrows.est_fin_none j rj hsj
-          est_recv_fin := fun j rj hsj => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hpres.state, hpres.recv]; exact hrows.est_recv_fin nm.row row hslot
-            · exact hrows.est_recv_fin j rj hsj
-          rx_shift_eq := fun j rj hsj => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hpres.recv_buffer]; exact hrows.rx_shift_eq nm.row row hslot
-            · exact hrows.rx_shift_eq j rj hsj
-          retrans_limits_wf := fun j rj hsj => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · have hwf_ret := hrows.retrans_limits_wf nm.row row hslot
-              exact hr2_syn.trans hwf_ret
-            · exact hrows.retrans_limits_wf j rj hsj
-          syn_una_iss_sync := fun j rj hsj hft => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hpres.state, hpres.send]; exact hrows.syn_una_iss_sync nm.row row hslot (hpres.state ▸ hft)
-            · exact hrows.syn_una_iss_sync j rj hsj hft
-          ts_offset_sync := fun j rj hsj hft => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [send_cold_fields hpres, hpres.ends]; exact hrows.ts_offset_sync nm.row row hslot (hpres.state ▸ hft)
-            · exact hrows.ts_offset_sync j rj hsj hft
-          receive_shift_sync := fun j rj hsj hft => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hpres.agreed, hpres.state]; exact hrows.receive_shift_sync nm.row row hslot (hpres.state ▸ hft)
-            · exact hrows.receive_shift_sync j rj hsj hft
-          pre_sync_clean := fun j rj hsj => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hpres.state, hpres.send, hpres.recv, hpres.agreed, hpres.recv_buffer, hpres.early]; exact hrows.pre_sync_clean nm.row row hslot
-            · exact hrows.pre_sync_clean j rj hsj
-          send_max_le_buf := fun j rj hsj hft => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [textStart, hpres.send, hpres.send_buffer]; exact hrows.send_max_le_buf nm.row row hslot (hpres.state ▸ hft)
-            · exact hrows.send_max_le_buf j rj hsj hft
+            · exact
+                { cold_mask_sound := by
+                      exact hwf.cold_mask_sound
+                  live_no_reset := fun hne => by
+                      rw [hpres.reset]; exact hrows.live_no_reset nm.row row hslot (by rw [← hpres.state]; exact hne)
+                  live_no_close_report := fun hne => by
+                      rw [hpres.reports_close]; exact hrows.live_no_close_report nm.row row hslot (by rw [← hpres.state]; exact hne)
+                  est_fin_none := by
+                      rw [hpres.state, hpres.send]; exact hrows.est_fin_none nm.row row hslot
+                  est_recv_fin := by
+                      rw [hpres.state, hpres.recv]; exact hrows.est_recv_fin nm.row row hslot
+                  rx_shift_eq := by
+                      rw [hpres.recv_buffer]; exact hrows.rx_shift_eq nm.row row hslot
+                  retrans_limits_wf := by
+                      have hwf_ret := hrows.retrans_limits_wf nm.row row hslot
+                      exact hr2_syn.trans hwf_ret
+                  syn_una_iss_sync := fun hft => by
+                      rw [hpres.state, hpres.send]; exact hrows.syn_una_iss_sync nm.row row hslot (hpres.state ▸ hft)
+                  ts_offset_sync := fun hft => by
+                      rw [send_cold_fields hpres, hpres.ends]; exact hrows.ts_offset_sync nm.row row hslot (hpres.state ▸ hft)
+                  receive_shift_sync := fun hft => by
+                      rw [hpres.agreed, hpres.state]; exact hrows.receive_shift_sync nm.row row hslot (hpres.state ▸ hft)
+                  pre_sync_clean := by
+                      rw [hpres.state, hpres.send, hpres.recv, hpres.agreed, hpres.recv_buffer, hpres.early]; exact hrows.pre_sync_clean nm.row row hslot
+                  send_max_le_buf := fun hft => by
+                      rw [textStart, hpres.send, hpres.send_buffer]; exact hrows.send_max_le_buf nm.row row hslot (hpres.state ▸ hft) }
+            · exact hrows.rows j rj hsj
           reopen_no_syn_data := fun n hn c0 hc0 y m hcar => by
             rw [hthl] at hn
             exact hrows.reopen_no_syn_data n hn c0 hc0 y m hcar
@@ -520,14 +501,6 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
             · rcases (hslot_cases j2 r2).mp hs2 with ⟨rfl, rfl⟩ | ⟨_, hs2⟩
               · rw [hpres.ends]; exact hrows.unique_tcb j1 nm.row r1 row hne hs1 hslot hft1 (hpres.state ▸ hft2)
               · exact hrows.unique_tcb j1 j2 r1 r2 hne hs1 hs2 hft1 hft2
-          unique_listen := fun j1 j2 r1 r2 hne hs1 hs2 hl1 hl2 hp => by
-            rcases (hslot_cases j1 r1).mp hs1 with ⟨rfl, rfl⟩ | ⟨_, hs1⟩
-            · rcases (hslot_cases j2 r2).mp hs2 with ⟨rfl, rfl⟩ | ⟨_, hs2⟩
-              · exact absurd rfl hne
-              · rw [hpres.bound]; exact hrows.unique_listen nm.row j2 row r2 hne hslot hs2 (hpres.state ▸ hl1) hl2 (hpres.ends ▸ hp)
-            · rcases (hslot_cases j2 r2).mp hs2 with ⟨rfl, rfl⟩ | ⟨_, hs2⟩
-              · rw [hpres.bound]; exact hrows.unique_listen j1 nm.row r1 row hne hs1 hslot hl1 (hpres.state ▸ hl2) (hpres.ends ▸ hp)
-              · exact hrows.unique_listen j1 j2 r1 r2 hne hs1 hs2 hl1 hl2 hp
           reopen_saved_sync := fun j rj c0 ha hftw => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
             · obtain ⟨h1, h2, h3, pre, prev, hSaved, hcs_eq, hrest, hrestSeat⟩ :=

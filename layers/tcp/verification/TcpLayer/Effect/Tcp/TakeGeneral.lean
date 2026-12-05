@@ -54,19 +54,6 @@ inductive ResetFields (row : conn.Conn Bf Rn) : U8 → Option U8 → U32 → Pro
         mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok tsVal) :
       ResetFields row tos row.settings.hop_limit tsVal
 
-/-- A row the arrival took from `SYN-RECEIVED` back to `LISTEN` settles its
-port's listeners (`settle_listen`); after any other arrival the host stays. -/
-inductive Settle (h : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row row' : conn.Conn Bf Rn) :
-    Tcp M Bf Rn Rw Ow → Prop
-  | stay (notRelisten : ¬ (row.incarnation.state = .SynReceived ∧
-        row'.incarnation.state = .Listen)) :
-      Settle h at_ row row' h
-  | relisten {closed : Bool} {h' : Tcp M Bf Rn Rw Ow}
-      (synReceived : row.incarnation.state = .SynReceived)
-      (listen : row'.incarnation.state = .Listen)
-      (settle : Tcp.settle_listen mem h at_ = ok (closed, h')) :
-      Settle h at_ row row' h'
-
 /-- The reply the row gave is owed: nothing for no reply, else the reset is
 pushed with `owe_with_ts`. -/
 inductive Owe (h : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network)
@@ -80,7 +67,7 @@ inductive Owe (h : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Net
       Owe h network decoded sg reply tos hop tsVal h'
 
 /-- The row at `at_` takes the segment: `arrive_row_with` on it, the row
-written back, listeners settled, its report flag raised, its reply owed. -/
+written back, its report flag raised, its reply owed. -/
 inductive Arrive (h : Tcp M Bf Rn Rw Ow) (at_ : Usize)
     (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (ce : Bool) (eff : U64) :
@@ -90,15 +77,16 @@ inductive Arrive (h : Tcp M Bf Rn Rw Ow) (at_ : Usize)
       Arrive h at_ network bytes decoded sg ce eff { h with rows := back none }
   | live {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
       {reply : arrive.Reply} {tos : U8} {hop : Option U8} {tsVal : U32}
-      {settled owed : Tcp M Bf Rn Rw Ow}
+      {owed : Tcp M Bf Rn Rw Ow}
       (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut h.rows at_ = ok (some row, back))
       (arrived : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row h.key decoded sg bytes network
         decoded.fields.source_port decoded.fields.destination_port ce eff = ok (reply, row'))
       (fields : ResetFields mem row' tos hop tsVal)
-      (settle : Settle mem { h with rows := back (some row') } at_ row row' settled)
-      (owe : Owe mem (if row'.reports.pending then { settled with reports_owed := true } else settled)
+      (owe : Owe mem (if row'.reports.pending
+          then { h with rows := back (some row'), reports_owed := true }
+          else { h with rows := back (some row') })
         network decoded sg reply tos hop tsVal owed) :
       Arrive h at_ network bytes decoded sg ce eff owed
 
@@ -228,75 +216,20 @@ private theorem bind_inv {α β : Type} {m : Result α} {f : α → Result β} {
   | vis e k => simp at h
   | div => simp at h
 
-/-! The translation's matches on a row's state and on a reply, in closed form. -/
+/-! The translation's matches on a row's state and on a reply, read by cases. -/
 
-private def synReceivedFlag : conn.State → Bool
-  | .SynReceived => true
-  | _ => false
+private theorem tuple6 {A B C D E F : Type} {a a' : A} {b b' : B} {c c' : C} {d d' : D} {e e' : E}
+    {f f' : F} (h : (ok (a, b, c, d, e, f) : Result _) = ok (a', b', c', d', e', f')) :
+    a = a' ∧ b = b' ∧ c = c' ∧ d = d' ∧ e = e' ∧ f = f' := by
+  have := ok_inj' h
+  simp only [Prod.mk.injEq] at this
+  exact this
 
-private def quietFlag : conn.State → Bool
-  | .Closed => true
-  | .Listen => true
-  | _ => false
-
-private def listenFlag : conn.State → Bool
-  | .Listen => true
-  | _ => false
-
-private def replyNone : arrive.Reply → Bool
-  | .None => true
-  | _ => false
-
-set_option linter.auxLemma false in
-private theorem match_syn (st : conn.State) :
-    Tcp.tick_row_for_take.match_3 (fun _ => Result (conn.State × Bool)) st
-      (fun _ => ok (.Closed, false)) (fun _ => ok (.Listen, false)) (fun _ => ok (.SynSent, false))
-      (fun _ => ok (.SynReceived, true)) (fun _ => ok (.Established, false))
-      (fun _ => ok (.FinWait1, false)) (fun _ => ok (.FinWait2, false))
-      (fun _ => ok (.CloseWait, false)) (fun _ => ok (.Closing, false))
-      (fun _ => ok (.LastAck, false)) (fun _ => ok (.TimeWait, false)) =
-    ok (st, synReceivedFlag st) := by
-  cases st <;> rfl
-
-set_option linter.auxLemma false in
-private theorem match_quiet (st : conn.State) :
-    Tcp.tick_row_for_take.match_3 (fun _ => Result (conn.State × Bool)) st
-      (fun _ => ok (.Closed, true)) (fun _ => ok (.Listen, true)) (fun _ => ok (.SynSent, false))
-      (fun _ => ok (.SynReceived, false)) (fun _ => ok (.Established, false))
-      (fun _ => ok (.FinWait1, false)) (fun _ => ok (.FinWait2, false))
-      (fun _ => ok (.CloseWait, false)) (fun _ => ok (.Closing, false))
-      (fun _ => ok (.LastAck, false)) (fun _ => ok (.TimeWait, false)) =
-    ok (st, quietFlag st) := by
-  cases st <;> rfl
-
-set_option linter.auxLemma false in
-private theorem match_listen (st : conn.State) :
-    Tcp.tick_row_for_take.match_3 (fun _ => Result Bool) st
-      (fun _ => ok false) (fun _ => ok true) (fun _ => ok false) (fun _ => ok false)
-      (fun _ => ok false) (fun _ => ok false) (fun _ => ok false) (fun _ => ok false)
-      (fun _ => ok false) (fun _ => ok false) (fun _ => ok false) =
-    ok (listenFlag st) := by
-  cases st <;> rfl
-
-set_option linter.auxLemma false in
-private theorem match_reply (reply : arrive.Reply) :
-    Tcp.take_general.match_10 (fun _ => Result Bool) reply
-      (fun _ => ok true) (fun _ => ok false) (fun _ => ok false) = ok (replyNone reply) := by
-  cases reply <;> rfl
-
-private theorem quietFlag_iff (st : conn.State) :
-    quietFlag st = true ↔ (st = .Closed ∨ st = .Listen) := by
-  cases st <;> simp [quietFlag]
-
-private theorem relisten_iff (a b : conn.State) :
-    (synReceivedFlag a && listenFlag b) = true ↔ (a = .SynReceived ∧ b = .Listen) := by
-  cases a <;> cases b <;> simp [synReceivedFlag, listenFlag]
-
-private theorem replyNone_iff (reply : arrive.Reply) : replyNone reply = true ↔ reply = .None := by
-  cases reply <;> simp [replyNone]
-
-private theorem row_eta (row : conn.Conn Bf Rn) :
-    ({ row with incarnation.state := row.incarnation.state } : conn.Conn Bf Rn) = row := rfl
+private theorem tuple4 {A B C D : Type} {a a' : A} {b b' : B} {c c' : C} {d d' : D}
+    (h : (ok (a, b, c, d) : Result _) = ok (a', b', c', d')) : a = a' ∧ b = b' ∧ c = c' ∧ d = d' := by
+  have := ok_inj' h
+  simp only [Prod.mk.injEq] at this
+  exact this
 
 private theorem row_settings_eta (row : conn.Conn Bf Rn) :
     ({ row with settings := row.settings } : conn.Conn Bf Rn) = row := rfl
@@ -304,45 +237,22 @@ private theorem row_settings_eta (row : conn.Conn Bf Rn) :
 private theorem seg_eta (sg : arrive.Seg) : ({ sg with stamps := sg.stamps } : arrive.Seg) = sg := rfl
 
 set_option hygiene false in
-/-- The end of the row arrival: the reply owed, after the report flag. -/
+/-- The end of the row arrival: the report flag raised, then the reply owed. -/
 local macro "owe_mpr" : tactic => `(tactic| (
     cases pending : row'.reports.pending <;>
       simp only [pending, Bool.false_eq_true, ↓reduceIte, bind_ok] at owe ⊢ <;>
-      rw [match_reply, bind_ok] <;>
       cases owe with
       | none noReply =>
         subst noReply
-        simp only [replyNone, ↓reduceIte]
+        simp only [bind_ok, ↓reduceIte]
       | reset replied readEnds owe =>
-        have flag : replyNone reply = false := by
-          cases h : replyNone reply
-          · rfl
-          · exact absurd ((replyNone_iff _).1 h) replied
-        simp only [flag, Bool.false_eq_true, ↓reduceIte]
-        rw [readEnds, bind_ok]
-        simp only [stampEcr, Option.isSome_none, Option.isSome_some] at owe
-        rw [owe, bind_ok]))
-
-set_option hygiene false in
-/-- The row arrival after the reset marks: listeners settled, then `owe_mpr`. -/
-local macro "settle_mpr" : tactic => `(tactic| (
-    rw [match_listen, bind_ok]
-    simp only [bind_ok, uncurry_apply_pair]
-    cases settle with
-    | stay notRelisten =>
-      have flag : (synReceivedFlag row.incarnation.state && listenFlag row'.incarnation.state) = false := by
-        cases h : (synReceivedFlag row.incarnation.state && listenFlag row'.incarnation.state)
-        · rfl
-        · exact absurd ((relisten_iff _ _).1 h) notRelisten
-      simp only [flag, Bool.false_eq_true, ↓reduceIte, bind_ok]
-      owe_mpr
-    | relisten synReceived listen settle =>
-      have flag : (synReceivedFlag row.incarnation.state && listenFlag row'.incarnation.state) = true :=
-        (relisten_iff _ _).2 ⟨synReceived, listen⟩
-      simp only [flag, ↓reduceIte]
-      rw [settle, bind_ok]
-      simp only [uncurry_apply_pair, bind_ok]
-      owe_mpr))
+        cases reply with
+        | None => exact absurd rfl replied
+        | _ =>
+          simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
+          rw [readEnds, bind_ok]
+          simp only [stampEcr, Option.isSome_none, Option.isSome_some] at owe
+          rw [owe, bind_ok]))
 
 set_option hygiene false in
 /-- From an `Arrive`, the translation's row arrival answers its host. -/
@@ -351,33 +261,25 @@ local macro "arrive_mpr" : tactic => `(tactic| (
     | vacant slot =>
       rw [slot, bind_ok]
       simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-      try rw [match_reply, bind_ok]
-      try simp only [replyNone, ↓reduceIte]
-    | @live row row' back reply tos hop tsVal settled owed slot arrived fields settle owe =>
+    | @live row row' back reply tos hop tsVal owed slot arrived fields owe =>
       rw [slot, bind_ok]
       simp only [uncurry_apply_pair]
-      rw [match_syn, bind_ok]
-      simp only [uncurry_apply_pair]
-      rw [row_eta, arrived, bind_ok]
-      simp only [uncurry_apply_pair]
-      rw [match_quiet, bind_ok]
+      rw [arrived, bind_ok]
       simp only [uncurry_apply_pair]
       cases fields with
       | quiet state =>
-        have quiet : quietFlag row'.incarnation.state = true := (quietFlag_iff _).2 state
-        simp only [quiet, ↓reduceIte, bind_ok, uncurry_apply_pair]
-        settle_mpr
+        rcases state with state | state <;>
+          simp only [state, bind_ok, ↓reduceIte, uncurry_apply_pair] <;>
+          owe_mpr
       | live closed listen readTos readTsVal =>
-        have quiet : quietFlag row'.incarnation.state = false := by
-          cases flag : quietFlag row'.incarnation.state
-          · rfl
-          · rcases (quietFlag_iff _).1 flag with h | h
-            · exact absurd h closed
-            · exact absurd h listen
-        simp only [quiet, Bool.false_eq_true, ↓reduceIte]
-        rw [readTos, bind_ok, readTsVal, bind_ok, bind_ok]
-        simp only [uncurry_apply_pair]
-        settle_mpr))
+        cases hst : row'.incarnation.state <;> rw [hst] at closed listen
+        all_goals first
+          | exact absurd rfl closed
+          | exact absurd rfl listen
+          | (simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
+             rw [readTos, bind_ok, readTsVal, bind_ok]
+             simp only [uncurry_apply_pair, bind_ok]
+             owe_mpr)))
 
 set_option hygiene false in
 /-- From an `AtRow`, the translation's reset-ring check and row arrival answer. -/
@@ -462,102 +364,65 @@ private theorem pair_ok {α β : Type} {a c : α} {b d : β} (h : (ok (a, b) : R
     a = c ∧ b = d := Prod.mk.inj (ok_inj' h)
 
 set_option hygiene false in
-/-- A run's reply owed, read back into `Owe`, and the row's `Arrive`. -/
+/-- A run's report flag and reply owed, read back into `Owe`, and the row's `Arrive`. -/
 local macro "owe_mp" : tactic => `(tactic| (
     cases pending : row'.reports.pending
     all_goals
       try simp only [pending, Bool.false_eq_true, ↓reduceIte, bind_ok] at h
-      rw [match_reply, bind_ok] at h
-      cases noReply : replyNone reply'
-      · simp only [noReply, Bool.false_eq_true, ↓reduceIte] at h
+      cases reply' with
+      | None =>
+        try simp only [bind_ok, ↓reduceIte] at h
+        obtain ⟨rfl, rfl⟩ := pair_ok h
+        exact .taken view (by first | exact fun _ => ⟨wouldRun, synRun⟩ | exact fun hf => absurd hf full)
+          (.live slot arrived fields (by
+            simp only [pending, Bool.false_eq_true, ↓reduceIte]
+            exact .none rfl))
+      | _ =>
+        try simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at h
         obtain ⟨ends, readEnds, h⟩ := bind_inv h
         obtain ⟨owed', oweRun, h⟩ := bind_inv h
         obtain ⟨rfl, rfl⟩ := pair_ok h
-        exact .taken view (by first | exact fun _ => ⟨wouldRun, synRun⟩ | exact fun hf => absurd hf full) (.live slot arrived fields settle (by
-          simp only [pending, Bool.false_eq_true, ↓reduceIte]
-          exact .reset (fun e => by rw [e] at noReply; cases noReply) readEnds
-            (by simpa [stampEcr] using oweRun)))
-      · simp only [noReply, ↓reduceIte] at h
-        obtain ⟨rfl, rfl⟩ := pair_ok h
-        exact .taken view (by first | exact fun _ => ⟨wouldRun, synRun⟩ | exact fun hf => absurd hf full) (.live slot arrived fields settle (by
-          simp only [pending, Bool.false_eq_true, ↓reduceIte]
-          exact .none ((replyNone_iff _).1 noReply)))))
-
-private theorem tuple7 {A B C D E F G : Type} {a a' : A} {b b' : B} {c c' : C} {d d' : D} {e e' : E}
-    {f f' : F} {g g' : G} (h : (ok (a, b, c, d, e, f, g) : Result _) = ok (a', b', c', d', e', f', g')) :
-    a = a' ∧ b = b' ∧ c = c' ∧ d = d' ∧ e = e' ∧ f = f' ∧ g = g' := by
-  have := ok_inj' h
-  simp only [Prod.mk.injEq] at this
-  exact this
-
-private theorem tuple4 {A B C D : Type} {a a' : A} {b b' : B} {c c' : C} {d d' : D}
-    (h : (ok (a, b, c, d) : Result _) = ok (a', b', c', d')) : a = a' ∧ b = b' ∧ c = c' ∧ d = d' := by
-  have := ok_inj' h
-  simp only [Prod.mk.injEq] at this
-  exact this
-
-set_option hygiene false in
-/-- A run's listener settlement, read back into `Settle`, then `owe_mp`. -/
-local macro "settle_mp" : tactic => `(tactic| (
-    cases relist : (synReceivedFlag row.incarnation.state && listenFlag row'.incarnation.state)
-    · try simp only [relist, Bool.false_eq_true, ↓reduceIte, bind_ok] at h
-      have settle : Settle mem { s2 with rows := back (some row') } at_ row row'
-          { s2 with rows := back (some row') } :=
-        .stay fun hc => by
-          have flag := (relisten_iff _ _).2 hc
-          rw [relist] at flag
-          cases flag
-      owe_mp
-    · try simp only [relist, ↓reduceIte] at h
-      obtain ⟨settled, settleRun, h⟩ := bind_inv h
-      obtain ⟨⟨closed, settled'⟩, settleCall, settleRun⟩ := bind_inv settleRun
-      try simp only [uncurry_apply_pair] at settleRun
-      obtain rfl := ok_inj' settleRun
-      try simp only [uncurry_apply_pair, bind_ok] at h
-      obtain ⟨synReceived, listen⟩ := (relisten_iff _ _).1 relist
-      have settle := Settle.relisten (mem := mem) (at_ := at_) synReceived listen settleCall
-      owe_mp))
+        exact .taken view (by first | exact fun _ => ⟨wouldRun, synRun⟩ | exact fun hf => absurd hf full)
+          (.live slot arrived fields (by
+            simp only [pending, Bool.false_eq_true, ↓reduceIte]
+            exact .reset (fun e => by cases e) readEnds (by simpa [stampEcr] using oweRun)))))
 
 set_option hygiene false in
 /-- A run's row arrival, read back into `Arrive`; closes `AtRow.taken`. -/
 local macro "arrive_mp" : tactic => `(tactic| (
     obtain ⟨⟨o3, back⟩, slot, h⟩ := bind_inv h
     try simp only [uncurry_apply_pair] at h
-    obtain ⟨⟨t, reply, reported, tos, hop, tsVal, relisten⟩, inner, h⟩ := bind_inv h
+    obtain ⟨⟨t, reply, reported, tos, hop, tsVal⟩, inner, h⟩ := bind_inv h
     try simp only [uncurry_apply_pair] at h
     cases o3 with
     | none =>
       try simp only [] at inner
-      obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := tuple7 inner
+      obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := tuple6 inner
       try simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at h
-      try rw [match_reply, bind_ok] at h
-      try simp only [replyNone, ↓reduceIte] at h
       obtain ⟨rfl, rfl⟩ := pair_ok h
-      exact .taken view (by first | exact fun _ => ⟨wouldRun, synRun⟩ | exact fun hf => absurd hf full) (.vacant slot)
+      exact .taken view (by first | exact fun _ => ⟨wouldRun, synRun⟩ | exact fun hf => absurd hf full)
+        (.vacant slot)
     | some row =>
       try simp only [] at inner
-      rw [match_syn, bind_ok] at inner
-      try simp only [uncurry_apply_pair] at inner
-      rw [row_eta] at inner
       obtain ⟨⟨reply', row'⟩, arrived, inner⟩ := bind_inv inner
       try simp only [uncurry_apply_pair] at inner
-      rw [match_quiet, bind_ok] at inner
-      try simp only [uncurry_apply_pair] at inner
-      obtain ⟨⟨settings', tos', hop', tsVal'⟩, marks, inner⟩ := bind_inv inner
-      simp only [match_listen, bind_ok] at inner
-      obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := tuple7 inner
-      cases quiet : quietFlag row'.incarnation.state
-      · simp only [quiet, Bool.false_eq_true, ↓reduceIte] at marks
+      obtain ⟨quiet, quietRun, inner⟩ := bind_inv inner
+      obtain ⟨⟨t', tos', hop', tsVal'⟩, marks, inner⟩ := bind_inv inner
+      obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := tuple6 inner
+      cases quiet
+      · try simp only [Bool.false_eq_true, ↓reduceIte] at marks
         obtain ⟨i2, readTos, marks⟩ := bind_inv marks
         obtain ⟨i3, readTsVal, marks⟩ := bind_inv marks
         obtain ⟨rfl, rfl, rfl, rfl⟩ := tuple4 marks
-        have fields := ResetFields.live (mem := mem) (row := row') (fun e => by rw [e] at quiet; cases quiet) (fun e => by rw [e] at quiet; cases quiet)
-            readTos readTsVal
-        settle_mp
-      · simp only [quiet, ↓reduceIte] at marks
+        have fields := ResetFields.live (mem := mem) (row := row')
+          (fun e => by rw [e] at quietRun; simp at quietRun)
+          (fun e => by rw [e] at quietRun; simp at quietRun) readTos readTsVal
+        owe_mp
+      · try simp only [↓reduceIte] at marks
         obtain ⟨rfl, rfl, rfl, rfl⟩ := tuple4 marks
-        have fields := ResetFields.quiet (mem := mem) (row := row') ((quietFlag_iff _).1 quiet)
-        settle_mp))
+        have fields := ResetFields.quiet (mem := mem) (row := row') (by
+          cases hs : row'.incarnation.state <;> rw [hs] at quietRun <;> simp at quietRun ⊢)
+        owe_mp))
 
 set_option hygiene false in
 /-- A run past the row `find_for` named, read back into `AtRow`. -/
@@ -734,20 +599,35 @@ def written (s2 : Tcp M Bf Rn Rw Ow) (back : Option (conn.Conn Bf Rn) → Rw) (r
   else { s2 with rows := back (some row') }
 
 set_option hygiene false in
-/-- The row arrival's tail in `take_general_row_eq`, after the reset-ring check. -/
-local macro "row_eq_tail" : tactic => `(tactic| (
-    simp only [slot, bind_ok, uncurry_apply_pair, match_syn, row_eta, arrived, match_quiet]
-    rw [marks, bind_ok]
-    simp only [uncurry_apply_pair, match_listen, bind_ok, flag, Bool.false_eq_true, ↓reduceIte,
-      match_reply]
+/-- The row arrival's tail in `take_general_row_eq`: the report flag, then the reply owed. -/
+local macro "row_eq_owe" : tactic => `(tactic| (
     cases pending : row'.reports.pending <;> cases reply <;>
-      simp only [written, pending, replyNone, stampEcr, bind_ok, Bool.false_eq_true, ↓reduceIte,
+      simp only [written, pending, stampEcr, bind_ok, Bool.false_eq_true, ↓reduceIte,
         Option.isSome_none, Option.isSome_some] <;>
       rfl))
 
+set_option hygiene false in
+/-- The row arrival's tail in `take_general_row_eq`, after the reset-ring check. -/
+local macro "row_eq_tail" : tactic => `(tactic| (
+    simp only [slot, arrived, bind_ok, uncurry_apply_pair]
+    cases fields with
+    | quiet state =>
+      rcases state with state | state <;>
+        simp only [state, bind_ok, ↓reduceIte, uncurry_apply_pair] <;>
+        row_eq_owe
+    | live closed listen readTos readTsVal =>
+      cases hst : row'.incarnation.state <;> rw [hst] at closed listen
+      all_goals first
+        | exact absurd rfl closed
+        | exact absurd rfl listen
+        | (simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
+           rw [readTos, bind_ok, readTsVal, bind_ok]
+           simp only [uncurry_apply_pair, bind_ok]
+           row_eq_owe)))
+
 /-- A take whose found row stays after its tick and takes the segment (no
-reset refused, no listener settled): the whole result, failures included, is
-the row written back, its report flag raised, then its reply owed. -/
+reset refused): the whole result, failures included, is the row written back,
+its report flag raised, then its reply owed. -/
 theorem take_general_row_eq
     (s s1 s2 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now eff : U64)
@@ -771,8 +651,7 @@ theorem take_general_row_eq
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s2.key decoded sg bytes network
       decoded.fields.source_port decoded.fields.destination_port ce eff = ok (reply, row'))
-    (fields : ResetFields mem row' tos hop tsVal)
-    (notRelisten : ¬ (row.incarnation.state = .SynReceived ∧ row'.incarnation.state = .Listen)) :
+    (fields : ResetFields mem row' tos hop tsVal) :
     Tcp.take_general mem s network bytes syns ce now =
       (match reply with
       | .None =>
@@ -783,32 +662,6 @@ theorem take_general_row_eq
         let h5 : Tcp M Bf Rn Rw Ow ← Tcp.owe_with_ts mem (written s2 back row')
           ends reply tos hop sg.stamps.isSome tsVal (stampEcr sg)
         ok (.Row at_, h5)) := by
-  have flag : (synReceivedFlag row.incarnation.state && listenFlag row'.incarnation.state) = false := by
-    cases h : (synReceivedFlag row.incarnation.state && listenFlag row'.incarnation.state)
-    · rfl
-    · exact absurd ((relisten_iff _ _).1 h) notRelisten
-  have marks : (if quietFlag row'.incarnation.state = true then
-        (ok (row'.settings, 0#u8, none, 0#u32) : Result (conn.Settings × U8 × Option U8 × U32))
-      else (do
-        let i2 : U8 ← conn.Conn.tx_tos mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst row' 0#u64 0#u64 arrive.RST
-        let i3 : U32 ← conn.Conn.reset_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst row'
-        ok (row'.settings, i2, row'.settings.hop_limit, i3) :
-          Result (conn.Settings × U8 × Option U8 × U32))) =
-      ok (row'.settings, tos, hop, tsVal) := by
-    cases fields with
-    | quiet state => simp only [(quietFlag_iff _).2 state, ↓reduceIte]
-    | live closed listen readTos readTsVal =>
-      have quiet : quietFlag row'.incarnation.state = false := by
-        cases q : quietFlag row'.incarnation.state
-        · rfl
-        · rcases (quietFlag_iff _).1 q with h | h
-          · exact absurd h closed
-          · exact absurd h listen
-      simp only [quiet, Bool.false_eq_true, ↓reduceIte, readTos, readTsVal, bind_ok]
   unfold Tcp.take_general
   simp only [clock, decode, seg, keep, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
   obtain ⟨sq, sa, sf, sw, su, sat, stx, sst⟩ := sg
@@ -818,7 +671,9 @@ theorem take_general_row_eq
     simp only [bind_ok, uncurry_apply_pair, find, tick, view, Bool.false_eq_true, ↓reduceIte]
     by_cases full : s2.owed_len = Slice.len owed
     · obtain ⟨noRow, noSyn⟩ := room full
-      simp only [eq_true full, ↓reduceIte, noRow, noSyn, bind_ok, Bool.false_eq_true]
+      simp only [eq_true full, ↓reduceIte]; rw [noRow, bind_ok]
+      simp only [Bool.false_eq_true, ↓reduceIte]; rw [noSyn, bind_ok]
+      simp only [Bool.false_eq_true, ↓reduceIte]
       row_eq_tail
     · simp only [eq_false full, ↓reduceIte]
       row_eq_tail

@@ -165,8 +165,8 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
   have role : openedPassively (entries inc.log) = false := by
     obtain ⟨_, _, _, _, _, _, _, _, _, readback⟩ := matched.settings_sync
     rwa [opened] at readback
-  have finalReads := opening_hard_icmp_host_reads_last reads active opening false role init oldRecord
-    (fun h => by cases h) ie tcp quote hard notTooBig flight rel.clock_inv.host_time_le entryTime mtu
+  have finalReads := opening_hard_icmp_host_reads_last reads active opening role init oldRecord
+    ie tcp quote hard notTooBig flight rel.clock_inv.host_time_le entryTime mtu
   let final := csEnd cs nm init cE []
   obtain ⟨host, _, noWire, noOpen, tagTime, _, atTime, owed⟩ :=
     opening_hard_icmp_call_frame nm s.clock.val inc.pair ie false reported
@@ -227,7 +227,6 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
   have rel' := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_input_records
     (ie := cE) (cn := cE) (hdtw := fun _ live _ => (live closed).elim) rel reads rows timers due active.1 update reportFlag adviceFlag
     generation ends bound reset tuple (Or.inr (Or.inr closed))
-    (fun listen => by rw [closed] at listen; cases listen)
     (fun live => (live closed).elim) host noWire noWire_nrc noOpen tagTime atTime owed pend pending
     ⟨postReads, fun n hn => by
       change n ≠ nm at hn

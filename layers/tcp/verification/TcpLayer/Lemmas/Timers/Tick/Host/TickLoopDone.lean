@@ -145,6 +145,14 @@ theorem tick_row_quiet_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
   obtain ⟨cs, reads, rows, notBefore, due⟩ := hRel.witness
   exact (tick_row_quiet_rel_with_records hRel reads rows notBefore due hnow hslot hmut).1
 
+/-- The aggregate tick loop read on a whole host: it walks the rows from
+`at_` with the host's report and advice flags, and writes back the rows and
+the flags it ends with. -/
+def tickLoopOn (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+    (now : U64) (count at_ : Usize) : Result (Tcp M Bf Rn Rw Ow) := do
+  let (t, b, b1) ← Tcp.tick_loop mem s.rows s.reports_owed s.advice_owed now count at_
+  ok { s with rows := t, reports_owed := b, advice_owed := b1 }
+
 /-- A missing or quiet row advances through the actual storage writer. -/
 theorem tick_loop_skip_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
@@ -154,8 +162,9 @@ theorem tick_loop_skip_spec
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (o, back))
     (advance : at_ + 1#usize = ok next)
     (quiet : ∀ row, o = some row → ¬ TcpLayerTopTimersTickEarly.TickDue row now) :
-    Tcp.tick_loop mem s now count at_ =
-      Tcp.tick_loop mem { s with rows := back o } now count next := by
+    tickLoopOn mem s now count at_ =
+      tickLoopOn mem { s with rows := back o } now count next := by
+  unfold tickLoopOn
   cases o with
   | none =>
     rw [Tcp.tick_loop, ite_eq_left inside, read, bind_ok]
@@ -174,7 +183,7 @@ theorem tick_loop_skip_spec
 
 /-- One actual aggregate-loop iteration. An absent or quiet slot is skipped
 without changing its clock. A due slot has exactly the state returned by
-the existing arrival-tick entry, including LISTEN settlement and flags. -/
+the existing arrival-tick entry, flags included. -/
 theorem tick_loop_step_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (now : U64) (count at_ next : Usize) (o : Option (conn.Conn Bf Rn))
@@ -183,18 +192,18 @@ theorem tick_loop_step_spec
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (o, back))
     (advance : at_ + 1#usize = ok next)
     (wakeOrder : ∀ row, o = some row → row.timers.wake.val ≤ row.timers.time_wait.val) :
-    (o = none → Tcp.tick_loop mem s now count at_ =
-      Tcp.tick_loop mem { s with rows := back none } now count next) ∧
+    (o = none → tickLoopOn mem s now count at_ =
+      tickLoopOn mem { s with rows := back none } now count next) ∧
     ∀ row, o = some row →
       (¬ TcpLayerTopTimersTickEarly.TickDue row now →
-        Tcp.tick_loop mem s now count at_ =
-          Tcp.tick_loop mem { s with rows := back (some row) } now count next) ∧
+        tickLoopOn mem s now count at_ =
+          tickLoopOn mem { s with rows := back (some row) } now count next) ∧
       ∀ row1 closed after, TcpLayerTopTimersTickEarly.TickDue row now →
         output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok row1 →
         Tcp.tick_row_for_take mem s at_ now = ok (closed, after) →
-        Tcp.tick_loop mem s now count at_ = Tcp.tick_loop mem after now count next := by
+        tickLoopOn mem s now count at_ = tickLoopOn mem after now count next := by
   constructor
   · intro empty
     rw [empty] at read
@@ -220,63 +229,23 @@ theorem tick_loop_step_spec
         simp only [TickRun, trigger, ↓reduceIte]
         exact (output_tick_bumped _ _ _ _ row now).trans run
       have selected := (tick_row_for_take_spec mem s at_ now row row1 back read arrivalRun).symm.trans taken
-      let base : Tcp M Bf Rn Rw Ow := { s with rows := back (some row1) }
-      have tail :
-          (do
-            let t ← if backToListen row.state row1.state then do
-                let (_, nextState) ← Tcp.settle_listen mem base at_
-                ok nextState
-              else ok base
-            let t' ← if row1.reports.pending then ok { t with reports_owed := true } else ok t
-            let t'' ← if row1.retrans.negative_advice_owed then ok { t' with advice_owed := true } else ok t'
-            let nextAt ← at_ + 1#usize
-            Tcp.tick_loop mem t'' now count nextAt) = Tcp.tick_loop mem after now count next := by
-        by_cases relisten : backToListen row.state row1.state = true
-        · simp only [relisten, ↓reduceIte] at selected ⊢
-          obtain ⟨pair, settled, result⟩ := TcpLayerScoreboard.bind_ok_inv selected
-          rcases pair with ⟨isClosed, state⟩
-          have finalState : after = raiseFlags row1 state := (congrArg Prod.snd (ok_inj result)).symm
-          rw [settled]
-          simp only [bind_ok, uncurry_apply_pair]
-          rw [finalState]
-          unfold raiseFlags
-          cases row1.reports.pending <;> cases row1.retrans.negative_advice_owed <;>
-            simp [advance, bind_ok]
-        · simp only [relisten, Bool.false_eq_true, ↓reduceIte] at selected ⊢
-          have finalState : after = raiseFlags row1 base := (congrArg Prod.snd (ok_inj selected)).symm
-          rw [finalState]
-          simp only [bind_ok]
-          unfold raiseFlags
-          cases row1.reports.pending <;> cases row1.retrans.negative_advice_owed <;>
-            simp [advance, bind_ok]
+      have finalState : after = raiseFlags row1 { s with rows := back (some row1) } :=
+        (congrArg Prod.snd (ok_inj selected)).symm
+      subst finalState
       obtain ⟨tw, timeWait, twIff⟩ := TcpLayerTopTimersTickRow.time_wait_due_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row now
-      have rowState : ∀ st, row.incarnation.state = st →
-          ({ row with incarnation.state := st } : conn.Conn Bf Rn) = row := by
-        intro st eq; rw [← eq]
-      have resultState : ∀ st, row1.incarnation.state = st →
-          ({ row1 with incarnation.state := st } : conn.Conn Bf Rn) = row1 := by
-        intro st eq; rw [← eq]
+      unfold tickLoopOn raiseFlags
       rw [Tcp.tick_loop, ite_eq_left inside, read, bind_ok]
       simp only [uncurry_apply_pair]
       rw [TcpLayerTopTimersTickRow.seq_reached_eq, bind_ok]
       by_cases wake : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val
-      · simp only [wake, decide_true, ↓reduceIte]
-        cases state : row.incarnation.state <;>
-          simp only [bind_ok, uncurry_apply_pair, rowState _ state, run] <;>
-          cases state' : row1.incarnation.state <;>
-          simp only [bind_ok, uncurry_apply_pair, resultState _ state', backToListen, state, state', base,
-            conn.Conn.state, Bool.true_and, Bool.false_and, Bool.and_true, Bool.and_false,
-            and_true, true_and, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte] at tail ⊢ <;> exact tail
+      · simp only [wake, decide_true, ↓reduceIte, run, bind_ok, uncurry_apply_pair, advance]
+        cases row1.reports.pending <;> cases row1.retrans.negative_advice_owed <;> simp
       · have isTw : tw = true := twIff.mpr (due.resolve_left wake)
-        simp only [wake, decide_false, Bool.false_eq_true, ↓reduceIte, timeWait, bind_ok, isTw]
-        cases state : row.incarnation.state <;>
-          simp only [bind_ok, uncurry_apply_pair, rowState _ state, run] <;>
-          cases state' : row1.incarnation.state <;>
-          simp only [bind_ok, uncurry_apply_pair, resultState _ state', backToListen, state, state', base,
-            conn.Conn.state, Bool.true_and, Bool.false_and, Bool.and_true, Bool.and_false,
-            and_true, true_and, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte] at tail ⊢ <;> exact tail
+        simp only [wake, decide_false, Bool.false_eq_true, ↓reduceIte, timeWait, bind_ok, isTw, run,
+          uncurry_apply_pair, advance]
+        cases row1.reports.pending <;> cases row1.retrans.negative_advice_owed <;> simp
 
 /-- The existing slot invariant supplies the wake ordering used by the
 aggregate/arrival bridge. No additional timer or scheduler law is needed. -/
@@ -291,14 +260,14 @@ theorem tick_loop_step_slot_spec
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (advance : at_ + 1#usize = ok next) :
     (¬ TcpLayerTopTimersTickEarly.TickDue row now →
-      Tcp.tick_loop mem s now count at_ =
-        Tcp.tick_loop mem { s with rows := back (some row) } now count next) ∧
+      tickLoopOn mem s now count at_ =
+        tickLoopOn mem { s with rows := back (some row) } now count next) ∧
     ∀ row1 closed after, TcpLayerTopTimersTickEarly.TickDue row now →
       output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok row1 →
       Tcp.tick_row_for_take mem s at_ now = ok (closed, after) →
-      Tcp.tick_loop mem s now count at_ = Tcp.tick_loop mem after now count next := by
+      tickLoopOn mem s now count at_ = tickLoopOn mem after now count next := by
   have order : row.timers.wake.val ≤ row.timers.time_wait.val := by
     rw [inv.timers_wake_eq]
     exact (Nat.min_le_right ..).trans ((Nat.min_le_right ..).trans (Nat.min_le_left ..))
@@ -319,7 +288,7 @@ theorem tick_loop_step_empty
     (inside : at_ < count)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (none, back))
     (advance : at_ + 1#usize = ok next) :
-    Tcp.tick_loop mem s now count at_ = Tcp.tick_loop mem s now count next := by
+    tickLoopOn mem s now count at_ = tickLoopOn mem s now count next := by
   have same := laws.rows.2.2.2 s.rows at_ back read
   have step := (tick_loop_step_spec mem s now count at_ next none back inside read advance
     (by intro row impossible; cases impossible)).1 rfl
@@ -342,7 +311,7 @@ theorem tick_loop_step_quiet
     (quiet : ¬ TcpLayerTopTimersTickEarly.TickDue row s.clock)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back)) :
     let after := { s with rows := back (some row) }
-    Tcp.tick_loop mem s s.clock count at_ = Tcp.tick_loop mem after s.clock count next ∧
+    tickLoopOn mem s s.clock count at_ = tickLoopOn mem after s.clock count next ∧
       SlotUpdate mem s after at_ row ∧
       TcpTopRel mem laws config key after l h ∧ RowsInv mem laws config key after cs l ∧
         NotBeforeInv mem laws after cs l ∧ DueInv mem laws after cs l := by
@@ -369,8 +338,10 @@ theorem tick_loop_step_quiet
 theorem tick_loop_done
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (now : U64) (count at_ : Usize) (done_ : ¬ at_ < count) :
-    Tcp.tick_loop mem s now count at_ = ok s := by
+    tickLoopOn mem s now count at_ = ok s := by
+  unfold tickLoopOn
   rw [Tcp.tick_loop, ite_eq_right done_]
+  simp only [bind_ok, uncurry_apply_pair]
 
 #print axioms tick_loop_skip_spec
 #print axioms tick_loop_done

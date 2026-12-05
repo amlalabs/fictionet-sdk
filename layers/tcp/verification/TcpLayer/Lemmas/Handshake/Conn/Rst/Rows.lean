@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.Parts
 
 /-! # Phase 1 (`Handshake`): `RowsInv` after a bad ACK and its queued reset
 
@@ -126,61 +127,14 @@ theorem rowsInv_after {mem : memory.Memory M Bf Rn Rw Ow}
     · rw [H.cs'_other nm0 same] at member
       exact hRows.listen_start_clean nm0 oldNamed inc0 member next
   refine hRows.keep (gen := H.host_generation) (fun _ _ hnm => (names_after H _).mp hnm)
-    { count_ok := ?_, cold_mask_sound := ?_, live_no_reset := ?_,
-      live_no_close_report := ?_, est_fin_none := ?_, est_recv_fin := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_,
-      syn_una_iss_sync := ?_, ts_offset_sync := ?_, receive_shift_sync := ?_,
-      pre_sync_clean := ?_, send_max_le_buf := ?_, reopen_no_syn_data := hreop_clean',
+    { count_ok := ?_, rows := ?_, reopen_no_syn_data := hreop_clean',
       listen_start_clean := listenClean, all_syns_ws := ?_, slot_wf := ?_,
-      closed_inc_ended := ?_, unique_tcb := ?_, unique_listen := ?_, reopen_saved_sync := ?_ }
+      closed_inc_ended := ?_, unique_tcb := ?_, reopen_saved_sync := ?_ }
   · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [H.count]; exact hc, hle⟩
   · intro i r0 hs0
     rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact hRows.cold_mask_sound i row H.slot
-    · exact hRows.cold_mask_sound i r0 hs
-  · intro i r0 hs0 hne0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact hRows.live_no_reset i row H.slot hne0
-    · exact hRows.live_no_reset i r0 hs hne0
-  · intro i r0 hs0 hne0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact hRows.live_no_close_report i row H.slot hne0
-    · exact hRows.live_no_close_report i r0 hs hne0
-  · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact hRows.est_fin_none i row H.slot
-    · exact hRows.est_fin_none i r0 hs
-  · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact hRows.est_recv_fin i row H.slot
-    · exact hRows.est_recv_fin i r0 hs
-  · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact hRows.rx_shift_eq i row H.slot
-    · exact hRows.rx_shift_eq i r0 hs
-  · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact hRows.retrans_limits_wf i row H.slot
-    · exact hRows.retrans_limits_wf i r0 hs
-  · intro i r0 hs0 hft0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact hRows.syn_una_iss_sync i row H.slot hft0
-    · exact hRows.syn_una_iss_sync i r0 hs hft0
-  · intro i r0 hs0 hft0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact hRows.ts_offset_sync i row H.slot hft0
-    · exact hRows.ts_offset_sync i r0 hs hft0
-  · intro i r0 hs0 hft0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact hRows.receive_shift_sync i row H.slot hft0
-    · exact hRows.receive_shift_sync i r0 hs hft0
-  · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact hRows.pre_sync_clean i row H.slot
-    · exact hRows.pre_sync_clean i r0 hs
-  · intro i r0 hs0 hft0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact hRows.send_max_le_buf i row H.slot hft0
-    · exact hRows.send_max_le_buf i r0 hs hft0
+    · exact (hRows.rows i row H.slot).of_reads rfl
+    · exact hRows.rows i r0 hs
   · intro nm0 hnm0 inc0 hinc0 hcr
     have hnm_l := (names_after H nm0).mp hnm0
     by_cases heq : nm0 = nm
@@ -257,12 +211,6 @@ theorem rowsInv_after {mem : memory.Memory M Bf Rn Rw Ow}
     · rcases slot_after H j r2 hs2 with ⟨rfl, rfl⟩ | ⟨_, h2⟩
       · exact hRows.unique_tcb i j r1 row hne_ij h1 H.slot hf1 hf2
       · exact hRows.unique_tcb i j r1 r2 hne_ij h1 h2 hf1 hf2
-  · intro i j r1 r2 hne_ij hs1 hs2 hl1 hl2
-    rcases slot_after H i r1 hs1 with ⟨rfl, rfl⟩ | ⟨_, h1⟩
-    · exact (not_listen H hl1).elim
-    · rcases slot_after H j r2 hs2 with ⟨rfl, rfl⟩ | ⟨_, h2⟩
-      · exact (not_listen H hl2).elim
-      · exact hRows.unique_listen i j r1 r2 hne_ij h1 h2 hl1 hl2
   · intro i r0 inc0 hact_i hftw
     rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨hne_i, hact0⟩
     · obtain ⟨state, start, saved, pre, prev, savedRow, oldHistory, body, bodySeat⟩ :=

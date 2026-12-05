@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.Parts
 
 /-! # TcpLayerTopHandshakeOpen: the Timestamps offset and TcpTopRel after setting it -/
 
@@ -273,54 +274,13 @@ theorem tcpTopRel_set_ts_offset {mem : memory.Memory M Bf Rn Rw Ow}
     (hrows.keep (gen := hhost_gen) (fun i g hmem => by
         exact hmem)
     { count_ok := by rw [hcnt]; exact hrows.count_ok
-      cold_mask_sound := fun i r0 hs0 => by
+      rows := fun i r0 hs0 => by
         rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
-        · exact hrows.cold_mask_sound at_ row hslot
-        · exact hrows.cold_mask_sound i r0 hs_old
-      live_no_reset := fun i r0 hs0 hne => by
-        rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
-        · exact hrows.live_no_reset at_ row hslot hne
-        · exact hrows.live_no_reset i r0 hs_old hne
-      live_no_close_report := fun i r0 hs0 hne => by
-        rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
-        · exact hrows.live_no_close_report at_ row hslot hne
-        · exact hrows.live_no_close_report i r0 hs_old hne
-      est_fin_none := fun i r0 hs0 established => by
-        rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
-        · exact hrows.est_fin_none at_ row hslot established
-        · exact hrows.est_fin_none i r0 hs_old established
-      est_recv_fin := fun i r0 hs0 established => by
-        rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
-        · exact hrows.est_recv_fin at_ row hslot established
-        · exact hrows.est_recv_fin i r0 hs_old established
-      rx_shift_eq := fun i r0 hs0 => by
-        rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
-        · exact hrows.rx_shift_eq at_ row hslot
-        · exact hrows.rx_shift_eq i r0 hs_old
-      retrans_limits_wf := fun i r0 hs0 => by
-        rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
-        · exact hrows.retrans_limits_wf at_ row hslot
-        · exact hrows.retrans_limits_wf i r0 hs_old
-      syn_una_iss_sync := fun i r0 hs0 hft => by
-        rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
-        · exact hrows.syn_una_iss_sync at_ row hslot hft
-        · exact hrows.syn_una_iss_sync i r0 hs_old hft
-      ts_offset_sync := fun i r0 hs0 hft => by
-        rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
-        · exact hts_sync hft
-        · exact hrows.ts_offset_sync i r0 hs_old hft
-      receive_shift_sync := fun i r0 hs0 hft => by
-        rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
-        · exact hrows.receive_shift_sync at_ row hslot hft
-        · exact hrows.receive_shift_sync i r0 hs_old hft
-      pre_sync_clean := fun i r0 hs0 => by
-        rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
-        · exact hrows.pre_sync_clean at_ row hslot
-        · exact hrows.pre_sync_clean i r0 hs_old
-      send_max_le_buf := fun i r0 hs0 hft => by
-        rcases (hslot_cases i r0).mp hs0 with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
-        · exact hrows.send_max_le_buf at_ row hslot hft
-        · exact hrows.send_max_le_buf i r0 hs_old hft
+        · exact
+            { (hrows.rows at_ row hslot) with
+              ts_offset_sync := fun hft => by
+                  exact hts_sync hft }
+        · exact hrows.rows i r0 hs_old
       reopen_no_syn_data := hrows.reopen_no_syn_data
       all_syns_ws := hrows.all_syns_ws
       listen_start_clean := hrows.listen_start_clean
@@ -351,13 +311,6 @@ theorem tcpTopRel_set_ts_offset {mem : memory.Memory M Bf Rn Rw Ow}
         · exact hrows.unique_tcb at_ j row r2 hij hslot hs2' hft1 hft2
         · exact hrows.unique_tcb i at_ r1 row hij hs1' hslot hft1 hft2
         · exact hrows.unique_tcb i j r1 r2 hij hs1' hs2' hft1 hft2
-      unique_listen := fun i j r1 r2 hij hs1 hs2 h1 h2 hp => by
-        rcases (hslot_cases i r1).mp hs1 with ⟨rfl, rfl⟩ | ⟨_, hs1'⟩ <;>
-        rcases (hslot_cases j r2).mp hs2 with ⟨rfl, rfl⟩ | ⟨_, hs2'⟩
-        · exact False.elim (hij rfl)
-        · exact hrows.unique_listen at_ j row r2 hij hslot hs2' h1 h2 hp
-        · exact hrows.unique_listen i at_ r1 row hij hs1' hslot h1 h2 hp
-        · exact hrows.unique_listen i j r1 r2 hij hs1' hs2' h1 h2 hp
       reopen_saved_sync := fun i r0 inc ha hftw => by
         rcases (hact_iff i r0 inc).mp ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
         · exact hrows.reopen_saved_sync at_ row inc ha0 hftw

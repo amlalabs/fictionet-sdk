@@ -19,6 +19,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.Same
 
 /-! # Phase 2 general path: the route and observational host equality (`TcpLayerTopDataGeneralDefs`)
 
@@ -141,30 +142,9 @@ theorem tcpTopRel_of_obsEq_with_records
         advice_owed_sound := by xfer hq.advice_owed_sound
         pending_reports_match := by xfer hq.pending_reports_match }
   have nextRows : RowsInv mem laws config key a cs l :=
-    hRows.keep (fun _ _ hg => hg)
-      { count_ok := by
-          obtain ⟨n, hn, hle⟩ := hRows.count_ok
-          exact ⟨n, by rw [hcnt]; exact hn, hle⟩
-        cold_mask_sound := by xfer hRows.cold_mask_sound
-        live_no_reset := by xfer hRows.live_no_reset
-        live_no_close_report := by xfer hRows.live_no_close_report
-        est_fin_none := by xfer hRows.est_fin_none
-        est_recv_fin := by xfer hRows.est_recv_fin
-        rx_shift_eq := by xfer hRows.rx_shift_eq
-        retrans_limits_wf := by xfer hRows.retrans_limits_wf
-        syn_una_iss_sync := by xfer hRows.syn_una_iss_sync
-        ts_offset_sync := by xfer hRows.ts_offset_sync
-        receive_shift_sync := by xfer hRows.receive_shift_sync
-        pre_sync_clean := by xfer hRows.pre_sync_clean
-        send_max_le_buf := by xfer hRows.send_max_le_buf
-        reopen_no_syn_data := hRows.reopen_no_syn_data
-        listen_start_clean := hRows.listen_start_clean
-        all_syns_ws := hRows.all_syns_ws
-        slot_wf := by xfer hRows.slot_wf
-        closed_inc_ended := by xfer hRows.closed_inc_ended
-        unique_tcb := by xfer hRows.unique_tcb
-        unique_listen := by xfer hRows.unique_listen
-        reopen_saved_sync := by xfer hRows.reopen_saved_sync }
+    TcpLayerTopFrameRows.rowsInv_same_slots hRows hcnt (fun i r h => by rw [hS]; exact h)
+      (fun _ h => h) (fun _ _ _ h => h) (fun i r inc h => by rw [hA]; exact h)
+      (fun nm inc h => by rw [hO] at h; exact h) (fun _ _ _ _ _ h => h)
   have nextNotBefore : NotBeforeInv mem laws a cs l :=
       { rto_floor := by xfer hNB.rto_floor
         persist_floor := by xfer hNB.persist_floor

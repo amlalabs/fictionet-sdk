@@ -21,6 +21,8 @@ import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Lemmas.Frame.Rows.SlotInv
 
 /-! # Phase 4 (`TcpLayerTopTimersTickFrame`): one row slot changed, the same log
 
@@ -298,18 +300,7 @@ theorem rel_of_slot_update_observed_with_records {s s' : Tcp M Bf Rn Rw Ow} {l :
     (hRows.keep (gen := hup.generation) (fun j g hg => by
         exact hg)
     { count_ok := by rw [hup.count]; exact hRows.count_ok
-      cold_mask_sound := fun j r hs => (hall j r hs).cold_mask_sound
-      live_no_reset := fun j r hs => (hall j r hs).live_no_reset
-      live_no_close_report := fun j r hs => (hall j r hs).live_no_close_report
-      est_fin_none := fun j r hs => (hall j r hs).est_fin_none
-      est_recv_fin := fun j r hs => (hall j r hs).est_recv_fin
-      rx_shift_eq := fun j r hs => (hall j r hs).rx_shift_eq
-      retrans_limits_wf := fun j r hs => (hall j r hs).retrans_limits_wf
-      syn_una_iss_sync := fun j r hs => (hall j r hs).syn_una_iss_sync
-      ts_offset_sync := fun j r hs => (hall j r hs).ts_offset_sync
-      receive_shift_sync := fun j r hs => (hall j r hs).receive_shift_sync
-      pre_sync_clean := fun j r hs => (hall j r hs).pre_sync_clean
-      send_max_le_buf := fun j r hs => (hall j r hs).send_max_le_buf
+      rows := fun j r hs => (hall j r hs).rowClauses
       reopen_no_syn_data := hRows.reopen_no_syn_data
       listen_start_clean := hRows.listen_start_clean
       all_syns_ws := hRows.all_syns_ws
@@ -322,13 +313,6 @@ theorem rel_of_slot_update_observed_with_records {s s' : Tcp M Bf Rn Rw Ow} {l :
         rw [he1.1 hf1, he2.1 hf2]
         exact hRows.unique_tcb i j r10 r20 hij hs10 hs20 (by rw [← hst1]; exact hf1)
           (by rw [← hst2]; exact hf2)
-      unique_listen := fun i j r1 r2 hij hs1 hs2 hl1 hl2 hp => by
-        obtain ⟨r10, hs10, _, hst1, _, he1, hb1, _⟩ := hback i r1 hs1
-        obtain ⟨r20, hs20, _, hst2, _, he2, hb2, _⟩ := hback j r2 hs2
-        rw [hb1, hb2]
-        rw [he1.2 hl1, he2.2 hl2] at hp
-        exact hRows.unique_listen i j r10 r20 hij hs10 hs20 (by rw [← hst1]; exact hl1)
-          (by rw [← hst2]; exact hl2) hp
       reopen_saved_sync := fun j r inc ha => (hall j r ha.1).reopen_saved_sync inc ha.2 })
   have hnb' : NotBeforeInv mem laws s' cs l :=
     { rto_floor := fun j r inc ha => (hall j r ha.1).rto_floor inc ha.2

@@ -9,8 +9,7 @@ import TcpLayer.Lemmas.Data.Take.FindForCongr
 run reads them whether or not it owes a reset).
 
 `row_quiet`: a run that finds the row at `at_`, whose tick leaves it there,
-and whose arrival answers no reply without taking the row from SYN-RECEIVED
-to LISTEN: the row is written back, and the host owes reports when the row
+and whose arrival answers no reply: the row is written back, and the host owes reports when the row
 does. Built from `TcpLayerTakeGeneral.of_run`.
 -/
 
@@ -37,8 +36,7 @@ theorem resetFields_exists (row : conn.Conn Bf Rn) :
       (TcpLayerTopCloseSpec.reset_tsval_spec _ _ _ _ row)⟩
 
 /-- A run that finds the row at `at_`, whose tick leaves it there, and whose
-arrival answers no reply without taking the row from SYN-RECEIVED to LISTEN:
-the row is written back and the host owes reports when the row does. -/
+arrival answers no reply: the row is written back and the host owes reports when the row does. -/
 theorem row_quiet {s s1 s2 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {syns : Syns} {ce : Bool} {now eff : U64}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {at_ : Usize}
@@ -58,14 +56,13 @@ theorem row_quiet {s s1 s2 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.s
     (arrived : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s2.key decoded sg bytes network
-      decoded.fields.source_port decoded.fields.destination_port ce eff = ok (.None, row'))
-    (notRelisten : ¬ (row.incarnation.state = .SynReceived ∧ row'.incarnation.state = .Listen)) :
+      decoded.fields.source_port decoded.fields.destination_port ce eff = ok (.None, row')) :
     Tcp.take_general mem s network bytes syns ce now =
       ok (.Row at_, if row'.reports.pending then
           { s2 with rows := back (some row'), reports_owed := true }
         else { s2 with rows := back (some row') }) := by
   obtain ⟨tos, hop, tsVal, fields⟩ := resetFields_exists mem row'
   exact TcpLayerTakeGeneral.of_run mem (.kept clock decode seg keep (.row find tick
-    (.taken view room (.live slot arrived fields (.stay notRelisten) (.none rfl)))))
+    (.taken view room (.live slot arrived fields (.none rfl)))))
 
 end TcpLayerTakeGeneralRowQuiet

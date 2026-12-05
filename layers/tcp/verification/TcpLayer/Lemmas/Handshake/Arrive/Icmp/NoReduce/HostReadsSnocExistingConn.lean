@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocExistingConn
 import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocFreshConn
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
+import TcpLayer.Lemmas.Frame.ToListen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -50,7 +51,7 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
       p ∉ (recordAt cs log nm').tcbs) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn nm x1])
       (fun n => if n = nm then init ++ [{ inc with own := inc.own ++ [x1.ev] }] else cs n) := by
-  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, hlis_all, hto_listen, hpw⟩ := hreads
+  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, hto_listen, hpw⟩ := hreads
   set inc' : Inc M := { inc with own := inc.own ++ [x1.ev] }
   set cs' : Nat → List (Inc M) := fun n => if n = nm then init ++ [inc'] else cs n
   have hrec_nm := hrecs nm hmem
@@ -112,22 +113,6 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
     subLog_snoc_eq nm log x1
   have haw1 : awaitsAt nm (log ++ [HostEv.conn nm x1]) = awaitsAt nm log :=
     awaitsAt_snoc_non_open nm log x1 hno1
-  have blocked_old : ∀ n k, 1 ≤ k → k ≤ (subLog n log).length →
-      ((∃ aw, awaitsAt n (hostPrefixAt n (log ++ [HostEv.conn nm x1]) k) = some aw ∧
-        otherListenerAt cs' (hostPrefixAt n (log ++ [HostEv.conn nm x1]) k) n aw) ↔
-       (∃ aw, awaitsAt n (hostPrefixAt n log k) = some aw ∧
-        otherListenerAt cs (hostPrefixAt n log k) n aw)) := by
-    intro n k positive bounded
-    rw [hostPrefixAt_append_left n log [HostEv.conn nm x1] k positive bounded]
-    obtain ⟨m, hm, historyPrefix⟩ := hostPrefixAt_eq_take n log k
-    rw [historyPrefix]
-    constructor
-    · rintro ⟨aw, awaited, other, named, different, otherAw, member, overlap⟩
-      exact ⟨aw, awaited, other, named, different, otherAw,
-        by rwa [← hrec_pre m hm other], overlap⟩
-    · rintro ⟨aw, awaited, other, named, different, otherAw, member, overlap⟩
-      exact ⟨aw, awaited, other, named, different, otherAw,
-        by rwa [hrec_pre m hm other], overlap⟩
   have hgetNew : ∀ i e, (log ++ [HostEv.conn nm x1])[i]? = some e → ¬ i < log.length →
       i = log.length ∧ e = HostEv.conn nm x1 := by
     intro i e hi hilt
@@ -138,7 +123,7 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
     simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero,
       Option.some.injEq] at hi
     exact ⟨rfl, hi.symm⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   -- 1. RecReads
   · intro n hn
     rw [TcpLayerTopHandshakeHostLog.names_append] at hn
@@ -393,103 +378,13 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
       simp only [HostEv.conn.injEq] at he
       obtain ⟨-, rfl⟩ := he
       rw [hx] at hno1; simp [Ev.isOpen] at hno1
-  -- 6. ListenUnique
-  · intro k n1 n2 aw1 aw2 different member1 member2
-    by_cases before : k ≤ log.length
-    · rw [List.take_append_of_le_length before, hrec_pre k before n1] at member1
-      rw [List.take_append_of_le_length before, hrec_pre k before n2] at member2
-      exact hlis_all k n1 n2 aw1 aw2 different member1 member2
-    · have noPassive1 : ∀ t la, x1.ev ≠ .entry (.user t (.openPassive la)) := by
-        intro t la same
-        rw [same] at hno1
-        cases hno1
-      have historyPrefix : (log ++ [HostEv.conn nm x1]).take k = log ++ [HostEv.conn nm x1] :=
-        List.take_of_length_le (by simp; omega)
-      have oldMember : ∀ n w,
-          w ∈ (recordAt cs' ((log ++ [HostEv.conn nm x1]).take k) n).listening →
-          w ∈ (recordAt cs (log.take log.length) n).listening := by
-        intro n w member
-        rw [List.take_length]
-        rw [historyPrefix] at member
-        by_cases same : n = nm
-        · subst n
-          have oldRecord : recordAt cs log nm =
-              stateOf (init ++ [inc]) (totalOwn (init ++ [inc])) (awaitsAt nm log) := by
-            simp only [recordAt, hcs_nm, htot]
-          rw [oldRecord]
-          simp only [recordAt, cs', ↓reduceIte] at member
-          rw [hsub1, List.length_append, List.length_singleton, htot, haw1] at member
-          exact listening_snoc_extend_sub init inc x1.ev (awaitsAt nm log) (awaitsAt nm log)
-            noPassive1 (fun _ => rfl) w member
-        · have otherRecord : recordAt cs' (log ++ [HostEv.conn nm x1]) n = recordAt cs log n := by
-            unfold recordAt
-            simp only [cs', same, ↓reduceIte]
-            rw [subLog_snoc_ne (Ne.symm same), awaitsAt_snoc_ne (Ne.symm same)]
-          rw [otherRecord] at member
-          exact member
-      exact hlis_all log.length n1 n2 aw1 aw2 different
-        (oldMember n1 aw1 member1) (oldMember n2 aw2 member2)
-  -- 7. ToListen
-  · intro n named idx current member ended next
-    have oldNamed : n ∈ names log := by
-      rw [TcpLayerTopHandshakeHostLog.names_append] at named
-      rcases List.mem_append.mp named with named | named
-      · exact named
-      · simp only [names, List.mem_cons, List.not_mem_nil, or_false] at named
-        subst named; exact hmem
-    have oldReads := hrecs n oldNamed
-    by_cases same : n = nm
-    · subst n
-      simp only [cs', ↓reduceIte] at member ⊢
-      by_cases previous : idx < init.length
-      · have oldMember : (init ++ [inc])[idx]? = some current := by
-          rw [List.getElem?_append_left previous]
-          rwa [List.getElem?_append_left previous] at member
-        have takeSame : (init ++ [inc']).take (idx + 1) = (init ++ [inc]).take (idx + 1) := by
-          rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)]
-        obtain ⟨positive, bounded⟩ := toListen_k_bounds (subLog nm log) (init ++ [inc])
-          idx current hfirst hlink hflat oldMember ended
-        have blocked := blocked_old nm _ positive bounded
-        have original := hto_listen nm hmem idx current (by rw [hcs_nm]; exact oldMember) ended next
-        rw [hcs_nm] at original
-        rw [takeSame]
-        dsimp only at original ⊢
-        by_cases successor : idx + 1 < init.length
-        · rw [List.getElem?_append_left successor] at original ⊢
-          cases following : init[idx + 1]? with
-          | none => rw [following] at original; exact blocked.mpr original
-          | some followingInc =>
-            rw [following] at original
-            exact ⟨original.1.trans blocked.symm, original.2.trans (not_congr blocked.symm)⟩
-        · have boundary : idx + 1 = init.length := by omega
-          have oldLast : (init ++ [inc])[idx + 1]? = some inc := by
-            rw [boundary, List.getElem?_append_right (le_refl _), Nat.sub_self]; rfl
-          have newLast : (init ++ [inc'])[idx + 1]? = some inc' := by
-            rw [boundary, List.getElem?_append_right (le_refl _), Nat.sub_self]; rfl
-          rw [oldLast] at original
-          rw [newLast]
-          exact ⟨original.1.trans blocked.symm, original.2.trans (not_congr blocked.symm)⟩
-      · have boundary : idx = init.length := by
-          have shorter := (List.getElem?_eq_some_iff.mp member).1
-          simp only [List.length_append, List.length_singleton] at shorter
-          omega
-        subst idx
-        rw [List.getElem?_append_right (le_refl _), Nat.sub_self] at member
-        simp only [List.getElem?_cons_zero, Option.some.injEq] at member
-        subst current
-        cases (hend_ns ended).symm.trans next
-    · have sameRows : cs' n = cs n := by simp [cs', same]
-      rw [sameRows] at member ⊢
-      obtain ⟨positive, bounded⟩ := toListen_k_bounds (subLog n log) (cs n) idx current
-        oldReads.1 oldReads.2.1 oldReads.2.2.2.2.2.1 member ended
-      have blocked := blocked_old n _ positive bounded
-      have original := hto_listen n oldNamed idx current member ended next
-      dsimp only at original ⊢
-      cases following : (cs n)[idx + 1]? with
-      | none => rw [following] at original; exact blocked.mpr original
-      | some followingInc =>
-        rw [following] at original
-        exact ⟨original.1.trans blocked.symm, original.2.trans (not_congr blocked.symm)⟩
+  -- 7. ToListen: the extended log does not end toward LISTEN; every other record keeps its logs.
+  · refine TcpLayerTopFrameToListen.toListenOk_snoc_conn hto_listen x1
+      (fun n hn => by simp [cs', hn]) ?_
+    simp only [cs', ↓reduceIte]
+    exact TcpLayerTopFrameToListen.listenNext_snoc
+      (TcpLayerTopFrameToListen.listenNext_of_last hto_listen hmem hcs_nm) rfl
+      (fun he h => by cases ((hend_ns he).symm.trans h))
   -- 8. Pairwise times
   · rw [List.pairwise_append]
     refine ⟨hpw, List.pairwise_singleton _ _, fun a ha b hb ta tb hta htb => ?_⟩

@@ -135,18 +135,8 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
   start_clean : TcpProtoSpec.nextStart (endInc inc x m).toConn = .listen →
     TcpProtoSpec.proj (TcpProtoSpec.entries
       (TcpProtoSpec.startPrefix (endInc inc x m).agreed (endInc inc x m).log)) = []
-  -- The host's listener rules after the step.
-  list_end : ∀ aw ∈ (stateOf (init ++ [endInc inc x m, d])
-      ((subLog (slotRecordId at_ row) (toHostLog l)).length + 1)
-      (awaitsAt (slotRecordId at_ row) (toHostLog l ++
-        [.conn (slotRecordId at_ row) ⟨some inc.pair, none, .entry (.received x m)⟩]))).listening,
-    ∀ nm', nm' ≠ slotRecordId at_ row → ∀ aw' ∈ (recordAt cs (toHostLog l) nm').listening,
-      awaitsOverlap aw aw' = false ∧ awaitsOverlap aw' aw = false
-  to_end : nextStart (endInc inc x m).toConn = .listen →
-    (d.start = .fresh ↔ ∃ aw, awaitsAt (slotRecordId at_ row) (toHostLog l) = some aw ∧
-      otherListenerAt cs (toHostLog l) (slotRecordId at_ row) aw) ∧
-    (d.start = .listen ↔ ¬ ∃ aw, awaitsAt (slotRecordId at_ row) (toHostLog l) = some aw ∧
-      otherListenerAt cs (toHostLog l) (slotRecordId at_ row) aw)
+  -- The host's return to LISTEN after the step.
+  to_end : nextStart (endInc inc x m).toConn = .listen → d.start = .listen
   -- The host state after.
   clk : s'.clock.val = max (callTime now) s.clock.val
   owed : s'.owed = s.owed
@@ -220,9 +210,6 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
       (match row'.send.fin with | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0 | _ => 0)
   slot_wf : SlotWf laws config (some d) (l ++ [endEv (slotRecordId at_ row) inc.pair x m])
     (slotRecordId at_ row) row'
-  unique_listen : row'.state = .Listen → ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
-    r2.state = .Listen → row'.ends.local_port = r2.ends.local_port →
-    bounds_overlap row'.bound r2.bound = ok false ∧ bounds_overlap r2.bound row'.bound = ok false
   -- `NotBeforeInv` at the slot.
   rto_floor : row'.timers.retransmit ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row'.now.val ∧

@@ -27,6 +27,8 @@ import TcpLayer.Lemmas.Timers.Tick.LogParts
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Lemmas.Frame.Rows.SlotInv
 
 /-! # Phase 4 (`TcpLayerTopTimersTickFrameLog`): one slot changed, one record's log grown
 
@@ -373,18 +375,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         · exact hg'
         · exact hg' ▸ hnm_names)
     { count_ok := by rw [hup.count]; exact hRows.count_ok
-      cold_mask_sound := fun j r hs => (hall j r hs).cold_mask_sound
-      live_no_reset := fun j r hs => (hall j r hs).live_no_reset
-      live_no_close_report := fun j r hs => (hall j r hs).live_no_close_report
-      est_fin_none := fun j r hs => (hall j r hs).est_fin_none
-      est_recv_fin := fun j r hs => (hall j r hs).est_recv_fin
-      rx_shift_eq := fun j r hs => (hall j r hs).rx_shift_eq
-      retrans_limits_wf := fun j r hs => (hall j r hs).retrans_limits_wf
-      syn_una_iss_sync := fun j r hs => (hall j r hs).syn_una_iss_sync
-      ts_offset_sync := fun j r hs => (hall j r hs).ts_offset_sync
-      receive_shift_sync := fun j r hs => (hall j r hs).receive_shift_sync
-      pre_sync_clean := fun j r hs => (hall j r hs).pre_sync_clean
-      send_max_le_buf := fun j r hs => (hall j r hs).send_max_le_buf
+      rows := fun j r hs => (hall j r hs).rowClauses
       reopen_no_syn_data := fun n hn c hc => by
         rcases hcs_cases n hn c hc with ⟨h1, h2, _⟩ | ⟨_, rfl⟩
         · exact hRows.reopen_no_syn_data n h1 c h2
@@ -423,22 +414,6 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         obtain ⟨r20, hs20, he2, hf20⟩ := hback4 j r2 hs2 hf2
         rw [he1, he2]
         exact hRows.unique_tcb i j r10 r20 hij hs10 hs20 hf10 hf20
-      unique_listen := fun i j r1 r2 hij hs1 hs2 hl1 hl2 hp => by
-        have hbackl : ∀ k r, SlotSome mem s' k r → r.state = .Listen →
-            ∃ r0, SlotSome mem s k r0 ∧ r.ends = r0.ends ∧ r.bound = r0.bound ∧
-              r0.state = .Listen := by
-          intro k r hs hl
-          rcases (hcases k r).1 hs with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
-          · refine ⟨row, hslot, hends, hbound, ?_⟩
-            rcases hstate with hst | hst
-            · rw [← hst]; exact hl
-            · rw [hst] at hl; cases hl
-          · exact ⟨r, hs0, rfl, rfl, hl⟩
-        obtain ⟨r10, hs10, he1, hb1, hl10⟩ := hbackl i r1 hs1 hl1
-        obtain ⟨r20, hs20, he2, hb2, hl20⟩ := hbackl j r2 hs2 hl2
-        rw [hb1, hb2]
-        rw [he1, he2] at hp
-        exact hRows.unique_listen i j r10 r20 hij hs10 hs20 hl10 hl20 hp
       reopen_saved_sync := fun j r inc ha => (hall j r ha.1).reopen_saved_sync inc ha.2 }
   have hnb' : NotBeforeInv mem laws s' cs' (l ++ es) :=
     { rto_floor := fun j r inc ha => (hall j r ha.1).rto_floor inc ha.2

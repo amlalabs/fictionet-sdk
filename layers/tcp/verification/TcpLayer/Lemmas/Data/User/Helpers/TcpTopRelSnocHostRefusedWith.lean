@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Data.RelOnTime
 import TcpLayer.Lemmas.Data.User.Helpers.RetransRtoSnocDataUser
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.Parts
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -265,60 +266,12 @@ theorem tcpTopRel_snoc_hostRefused_with
     refine hrows.keep (gen := hhost_gen) (fun i g hnm => by
       rw [hto_eq] at hnm
       exact hnm)
-      ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hrows.count_ok; exact ⟨n, by rw [hcnt]; exact hc, hle⟩
     · intro i row' hs'
       rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
-      · exact hrows.cold_mask_sound i row' hs
-      · exact hrows.cold_mask_sound i row0 hs0
-    · intro i row' hs' hne
-      rcases hslot_rel i row' hs' with hs | ⟨_, _, hcl0, rfl⟩
-      · exact hrows.live_no_reset i row' hs hne
-      · exact absurd hcl0 hne
-    · intro i row' hs' hne
-      rcases hslot_rel i row' hs' with hs | ⟨_, _, hcl0, rfl⟩
-      · exact hrows.live_no_close_report i row' hs hne
-      · exact absurd hcl0 hne
-    · intro i row' hs' established
-      rcases hslot_rel i row' hs' with hs | ⟨row0, _, hcl0, rfl⟩
-      · exact hrows.est_fin_none i row' hs established
-      · change row0.state = .Established at established
-        rw [hcl0] at established
-        cases established
-    · intro i row' hs' established
-      rcases hslot_rel i row' hs' with hs | ⟨row0, _, hcl0, rfl⟩
-      · exact hrows.est_recv_fin i row' hs established
-      · change row0.state = .Established at established
-        rw [hcl0] at established
-        cases established
-    · intro i row' hs'
-      rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
-      · exact hrows.rx_shift_eq i row' hs
-      · exact hrows.rx_shift_eq i row0 hs0
-    · intro i row' hs'
-      rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
-      · exact hrows.retrans_limits_wf i row' hs
-      · exact hrows.retrans_limits_wf i row0 hs0
-    · intro i row' hs' hft
-      rcases hslot_rel i row' hs' with hs | ⟨_, _, hcl0, rfl⟩
-      · exact hrows.syn_una_iss_sync i row' hs hft
-      · rw [hcl0] at hft; cases hft
-    · intro i row' hs' hft
-      rcases hslot_rel i row' hs' with hs | ⟨_, _, hcl0, rfl⟩
-      · exact hrows.ts_offset_sync i row' hs hft
-      · rw [hcl0] at hft; cases hft
-    · intro i row' hs' hft
-      rcases hslot_rel i row' hs' with hs | ⟨_, _, hcl0, rfl⟩
-      · exact hrows.receive_shift_sync i row' hs hft
-      · rw [hcl0] at hft; cases hft
-    · intro i row' hs'
-      rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
-      · exact hrows.pre_sync_clean i row' hs
-      · exact hrows.pre_sync_clean i row0 hs0
-    · intro i row' hs' hft
-      rcases hslot_rel i row' hs' with hs | ⟨_, _, hcl0, rfl⟩
-      · exact hrows.send_max_le_buf i row' hs hft
-      · rw [hcl0] at hft; cases hft
+      · exact hrows.rows i row' hs
+      · exact (hrows.rows i row0 hs0).of_reads rfl
     · rw [hto_eq]; exact hrows.reopen_no_syn_data
     · rw [hto_eq]; exact hrows.listen_start_clean
     · rw [hto_eq]; exact hrows.all_syns_ws
@@ -342,12 +295,6 @@ theorem tcpTopRel_snoc_hostRefused_with
         · exact hrows.unique_tcb i j r1 r2 hne h1 h2 hf1 hf2
         · rw [hcl] at hf2; cases hf2
       · rw [hcl] at hf1; cases hf1
-    · intro i j r1 r2 hne hs1 hs2 hl1 hl2
-      rcases hslot_rel i r1 hs1 with h1 | ⟨_, _, hcl, rfl⟩
-      · rcases hslot_rel j r2 hs2 with h2 | ⟨_, _, hcl, rfl⟩
-        · exact hrows.unique_listen i j r1 r2 hne h1 h2 hl1 hl2
-        · rw [hcl] at hl2; cases hl2
-      · rw [hcl] at hl1; cases hl1
     · intro i row' inc hact hftw
       exact hrows.reopen_saved_sync i row' inc ((hact_iff i row' inc).mp hact) hftw
   have hnb' : NotBeforeInv mem laws s' cs (l ++ [ev]) := by

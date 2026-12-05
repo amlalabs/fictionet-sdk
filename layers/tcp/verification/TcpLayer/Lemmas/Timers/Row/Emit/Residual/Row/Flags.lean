@@ -317,7 +317,7 @@ private theorem offer_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
     simp only at h
     by_cases active : TcpLayerTier1.offerWakeActive row = true <;>
       simp only [active, ↓reduceIte] at h
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    · obtain ⟨eff, _, h⟩ := bind_ok_inv h
       split at h
       · unfold Tcp.offer_after_tick at h
         obtain ⟨⟨o0, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
@@ -325,14 +325,17 @@ private theorem offer_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
         | none => simp only at h; cases (Prod.mk.inj (ok_inj h)).1
         | some _ =>
           simp only at h
-          obtain ⟨⟨⟨_, _, _⟩, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-          obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨self1, _, h⟩ := bind_ok_inv h
+          obtain ⟨⟨⟨_, _⟩, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+          obtain ⟨⟨written, rep⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+          obtain ⟨adv, _, h⟩ := bind_ok_inv h
           obtain ⟨⟨o1, back1⟩, hmut1, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
           cases o1 with
           | none => simp only at h; cases (Prod.mk.inj (ok_inj h)).1
-          | some row2 => simp only at h; exact htail self1 row2 back1 hmut1 h
+          | some row2 =>
+            simp only at h
+            exact htail
+              { s with rows := written, reports_owed := rep, advice_owed := adv, clock := eff }
+              row2 back1 hmut1 h
       · exact htail s row back hmut h
     · exact htail s row back hmut h
 

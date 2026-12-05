@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Frame.Rows.Parts
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -284,17 +285,6 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
           rw [he0, hp0, hl0, ha0]; rfl
         rw [hst_eq, List.mem_singleton] at hp; subst hp
         exact hno_tcb_ends nm' hne)
-      (fun _ _ _ _ haw _ => by
-        have hl_nil : (stateOf [inc] 1 (awaitsAt nm (toHostLog l ++ [he]))).listening = [] := by
-          unfold stateOf
-          have hc : current [inc] 1 = some (inc, inc.log) := rfl
-          rw [hc]; dsimp only
-          have he0 : ended (proj (entries inc.log)) = false := rfl
-          have hp0 : phase inc.agreed (proj (entries inc.log)) = .start := rfl
-          have hl0 : listens inc.log = false := rfl
-          have ha0 : activeOpen inc.log = true := rfl
-          rw [he0, hp0, hl0, ha0]; rfl
-        rw [hl_nil] at haw; cases haw)
       (fun _ _ _ _ p _ hp nm' hne => by
         rcases hp with hx | rfl
         · cases hx
@@ -632,64 +622,44 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
             · have hinj := congrArg fictionet_interface_streams.tcp.TcpName.generation (tcpNameId_inj heq)
               exact (congrArg (·.val) (hinj.trans hr'_gen)).le
 
-          cold_mask_sound := fun j rj hsj => by
+          rows := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · exact hcms'
-            · exact hrows0.cold_mask_sound j rj hsj
-          live_no_reset := fun j rj hsj hne => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · exact hr'_rst.trans hrst
-            · exact hrows0.live_no_reset j rj hsj hne
-          live_no_close_report := fun j rj hsj hne => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · exact hr'_rep_cl
-            · exact hrows0.live_no_close_report j rj hsj hne
-          est_fin_none := fun j rj hsj established => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hr'_st] at established; cases established
-            · exact hrows0.est_fin_none j rj hsj established
-          est_recv_fin := fun j rj hsj established => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hr'_st] at established; cases established
-            · exact hrows0.est_recv_fin j rj hsj established
-          rx_shift_eq := fun j rj hsj => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hr'_rbs]; exact hrows0.rx_shift_eq at_ row hslot
-            · exact hrows0.rx_shift_eq j rj hsj
-          retrans_limits_wf := fun j rj hsj => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hr'_r2s]
-              unfold conn.RetransLimits.DEFAULT conn.MIN_R2_SYN_MS
-              rfl
-            · exact hrows0.retrans_limits_wf j rj hsj
-          syn_una_iss_sync := fun j rj hsj hft => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · exact ⟨fun _ => by change row'.send.una = row'.send.iss; rw [hr'_una, hr'_iss],
-                     fun _ => Or.inl hr'_st⟩
-            · exact hrows0.syn_una_iss_sync j rj hsj hft
-          ts_offset_sync := fun j rj hsj hft => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · dsimp only [row_ts]; rw [hr'_ends]; dsimp only [ends]; cases net <;> exact hts_sync
-            · exact hrows0.ts_offset_sync j rj hsj hft
-          receive_shift_sync := fun j rj hsj hft => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · dsimp only [row_ts]; rw [hr'_st]; exact hr'_rsh_eq.trans (hrows0.rx_shift_eq at_ row hslot)
-            · exact hrows0.receive_shift_sync j rj hsj hft
-          pre_sync_clean := fun j rj hsj => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · exact ⟨(fun h => by rw [hr'_st] at h; cases h),
-                (fun h => by rw [hr'_st] at h; cases h),
-                (fun _ => ⟨hr'_rfin, hr'_rbl, by rw [hr'_max, hr'_iss]; omega,
-                  hr'_rsh_eq.trans (hrows0.rx_shift_eq at_ row hslot), hr'_el⟩)⟩
-            · exact hrows0.pre_sync_clean j rj hsj
-          send_max_le_buf := fun j rj hsj hft => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · change row'.send.max.val ≤ textStart row' + row'.send_buffer.len.val +
-                (match row'.send.fin with
-                | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0
-                | _ => 0)
-              simp [textStart, hr'_max, hr'_iss, hr'_una, hr'_sbl, hr'_sfin]
-            · exact hrows0.send_max_le_buf j rj hsj hft
+            · exact
+                { cold_mask_sound := by
+                      exact hcms'
+                  live_no_reset := fun hne => by
+                      exact hr'_rst.trans hrst
+                  live_no_close_report := fun hne => by
+                      exact hr'_rep_cl
+                  est_fin_none := fun established => by
+                      rw [hr'_st] at established; cases established
+                  est_recv_fin := fun established => by
+                      rw [hr'_st] at established; cases established
+                  rx_shift_eq := by
+                      rw [hr'_rbs]; exact hrows0.rx_shift_eq at_ row hslot
+                  retrans_limits_wf := by
+                      rw [hr'_r2s]
+                      unfold conn.RetransLimits.DEFAULT conn.MIN_R2_SYN_MS
+                      rfl
+                  syn_una_iss_sync := fun hft => by
+                      exact ⟨fun _ => by change row'.send.una = row'.send.iss; rw [hr'_una, hr'_iss],
+                             fun _ => Or.inl hr'_st⟩
+                  ts_offset_sync := fun hft => by
+                      dsimp only [row_ts]; rw [hr'_ends]; dsimp only [ends]; cases net <;> exact hts_sync
+                  receive_shift_sync := fun hft => by
+                      dsimp only [row_ts]; rw [hr'_st]; exact hr'_rsh_eq.trans (hrows0.rx_shift_eq at_ row hslot)
+                  pre_sync_clean := by
+                      exact ⟨(fun h => by rw [hr'_st] at h; cases h),
+                        (fun h => by rw [hr'_st] at h; cases h),
+                        (fun _ => ⟨hr'_rfin, hr'_rbl, by rw [hr'_max, hr'_iss]; omega,
+                          hr'_rsh_eq.trans (hrows0.rx_shift_eq at_ row hslot), hr'_el⟩)⟩
+                  send_max_le_buf := fun hft => by
+                      change row'.send.max.val ≤ textStart row' + row'.send_buffer.len.val +
+                        (match row'.send.fin with
+                        | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0
+                        | _ => 0)
+                      simp [textStart, hr'_max, hr'_iss, hr'_una, hr'_sbl, hr'_sfin] }
+            · exact hrows0.rows j rj hsj
           reopen_no_syn_data := fun n hn c0 hc0 y m hcar => by
             rw [hnames_eq, List.mem_append, List.mem_singleton] at hn
             by_cases hnn : n = nm
@@ -802,12 +772,6 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
               · intro heq; rw [hr'_ends] at heq
                 exact absurd (hbc_c_iff.mpr ⟨i1, r1, h1a, hs1, hft1, heq⟩) (by decide)
               · exact hrows0.unique_tcb i1 i2 r1 r2 hne hs1 hs2 hft1 hft2
-          unique_listen := fun i1 i2 r1 r2 hne hs1 hs2 hl1 hl2 hp => by
-            rcases (hslot_cases i1 r1).mp hs1 with ⟨rfl, rfl⟩ | ⟨-, hs1⟩
-            · rw [hr'_st] at hl1; cases hl1
-            · rcases (hslot_cases i2 r2).mp hs2 with ⟨rfl, rfl⟩ | ⟨-, hs2⟩
-              · rw [hr'_st] at hl2; cases hl2
-              · exact hrows0.unique_listen i1 i2 r1 r2 hne hs1 hs2 hl1 hl2 hp
           reopen_saved_sync := fun j rj c0 ha hftw => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨hja, ha0⟩
             · rw [hr'_ftw] at hftw; cases hftw

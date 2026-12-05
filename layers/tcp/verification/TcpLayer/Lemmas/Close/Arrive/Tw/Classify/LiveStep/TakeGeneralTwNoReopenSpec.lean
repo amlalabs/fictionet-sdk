@@ -398,9 +398,6 @@ private theorem tick_row_for_take_timeWait_live_step
   unfold Tcp.tick_row_for_take
   rw [hrm, bind_ok]
   simp only [htw, bind_ok, uncurry_apply_pair]
-  have hrow_tw : ({ row with now := now1 } : conn.Conn Bf Rn) =
-      { row with incarnation.state := conn.State.TimeWait, now := now1 } := by
-    rw [← htw]
   have hi_res : (if now1 > row.now then ok now1 else ok row.now) = ok now1 := by
     by_cases hgt : now1 > row.now
     · simp [hgt]
@@ -410,7 +407,6 @@ private theorem tick_row_for_take_timeWait_live_step
   have hrep_eq : row1.reports.pending = row.reports.pending := by rw [hst1.pres.reports]
   have hadv_eq : row1.incarnation.retrans.negative_advice_owed = row.incarnation.retrans.negative_advice_owed :=
     congrArg conn.RetransLimits.negative_advice_owed hst1.pres.retrans
-  rw [hrow_tw] at hrun1
   have hState : row1.incarnation.state = .TimeWait := hst1.pres.state
   have heta : ({ row1 with incarnation.state := conn.State.TimeWait } : conn.Conn Bf Rn) = row1 := by
     rw [← hState]
@@ -686,8 +682,7 @@ theorem take_general_tw_no_reopen_spec
     by simpa using hupd2 i,
     fun j hj => by rw [hupd2 j]; simp only [hj, ↓reduceIte]; rw [hget1_ne j hj]; exact hsame.2 j⟩
   rw [TcpLayerTakeGeneralRowQuiet.row_quiet mem hsc1 hdec hseg hign hfind1 htick
-    ((owedLaw laws).as_ref _) (fun _ => ⟨hwo_false, hlisten_false⟩) hrm1 harr_rw
-    (fun h => by rw [state1] at h; cases h.1)]
+    ((owedLaw laws).as_ref _) (fun _ => ⟨hwo_false, hlisten_false⟩) hrm1 harr_rw]
   cases hp : c'.reports.pending
   · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true]
   · rw [ite_eq_left rfl, ite_eq_left rfl]

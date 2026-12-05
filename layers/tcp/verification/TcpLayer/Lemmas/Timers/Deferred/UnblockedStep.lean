@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.WalkRow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -193,64 +194,9 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       { count_ok := ⟨n0, by
             show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' = ok n0
             rw [hcnt', hn0], hcfg⟩
-        cold_mask_sound := fun i row' hs => by
+        rows := fun i row' hs => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-          exact walkRow_cold_mask_sound b row (hrows.cold_mask_sound i row hrow)
-        live_no_reset := fun i row' hs hne => by
-          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-          rw [walkRow_state] at hne
-          rw [walkRow_reset]
-          exact hrows.live_no_reset i row hrow hne
-        live_no_close_report := fun i row' hs hne => by
-          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq] at hne ⊢
-          exact hrows.live_no_close_report i row hrow hne
-        est_fin_none := fun i row' hs => by
-          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq]
-          exact hrows.est_fin_none i row hrow
-        est_recv_fin := fun i row' hs => by
-          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq]
-          exact hrows.est_recv_fin i row hrow
-        rx_shift_eq := fun i row' hs => by
-          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq]
-          exact hrows.rx_shift_eq i row hrow
-        retrans_limits_wf := fun i row' hs => by
-          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq]
-          exact hrows.retrans_limits_wf i row hrow
-        syn_una_iss_sync := fun i row' hs hft => by
-          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq] at hft ⊢
-          exact hrows.syn_una_iss_sync i row hrow hft
-        ts_offset_sync := fun i row' hs hft => by
-          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq] at hft ⊢
-          exact hrows.ts_offset_sync i row hrow hft
-        receive_shift_sync := fun i row' hs hft => by
-          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq] at hft ⊢
-          exact hrows.receive_shift_sync i row hrow hft
-        pre_sync_clean := fun i row' hs => by
-          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq]
-          exact hrows.pre_sync_clean i row hrow
-        send_max_le_buf := fun i row' hs hft => by
-          obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq] at hft ⊢
-          exact hrows.send_max_le_buf i row hrow hft
+          exact (hrows.rows i row hrow).walkRow b
         reopen_no_syn_data := hrows.reopen_no_syn_data
         listen_start_clean := hrows.listen_start_clean
         all_syns_ws := hrows.all_syns_ws
@@ -282,16 +228,6 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           rw [he2] at hf2
           rw [he1, he2]
           exact hrows.unique_tcb i j r1 r2 hij hr1 hr2 hf1 hf2
-        unique_listen := fun i j r1' r2' hij hs1 hs2 hl1 hl2 hp => by
-          obtain ⟨r1, hr1, rfl⟩ := slot_back (b := b) hiff hs1
-          obtain ⟨r2, hr2, rfl⟩ := slot_back (b := b) hiff hs2
-          obtain ⟨o1, c1, he1⟩ := walkRow_eq b r1
-          obtain ⟨o2, c2, he2⟩ := walkRow_eq b r2
-          rw [he1] at hl1
-          rw [he2] at hl2
-          rw [he1, he2] at hp
-          rw [he1, he2]
-          exact hrows.unique_listen i j r1 r2 hij hr1 hr2 hl1 hl2 hp
         reopen_saved_sync := fun i row' inc ha hftw => by
           obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
           obtain ⟨o, c, heq⟩ := walkRow_eq b row

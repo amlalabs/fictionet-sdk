@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Handshake.Specs.ListenerTakes
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -139,7 +140,7 @@ theorem observe_closed_port_reset {mem : memory.Memory M Bf Rn Rw Ow}
 
 #print axioms observe_closed_port_reset
 
-/-- A selected listener can take a segment without a reply. The only row
+/-- A listener that takes the segment (`ListenerTakes`) can take it without a reply. The only row
 change in this case is the clock read by the actual arrival. -/
 theorem observe_listener_ignored_segment {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -153,7 +154,7 @@ theorem observe_listener_ignored_segment {mem : memory.Memory M Bf Rn Rw Ow}
     (selected : SlotSome mem s index row) (listens : row.state = .Listen)
     (mutate : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows index = ok (some row, back))
     (networkEq : network_of src dst = ok (some net))
-    (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some index))
+    (takes : ListenerTakes mem s row net decoded.fields.source_port decoded.fields.destination_port)
     (pair : arr.pair = ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,
       ⟨tcpToAddr src, UInt16.ofNat decoded.fields.source_port.val⟩⟩)
     (localAddress : arr.s.ip.localAddress = arr.destination)
@@ -190,34 +191,19 @@ theorem observe_listener_ignored_segment {mem : memory.Memory M Bf Rn Rw Ow}
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInv mem laws config key s cs l → EvOk cs (toHostLog l) he :=
     fun cs reads rows => by
-      obtain ⟨count, counted, _⟩ := rows.count_ok
-      obtain ⟨found, read, present, _⟩ := find_for_spec laws.rows s count counted net
-        decoded.fields.source_port decoded.fields.destination_port
-      rw [find] at read
-      obtain rfl := (Result.ok_injective read).symm
-      obtain ⟨observed, slot, matching⟩ := present index rfl
-      obtain ⟨_, _, _, readRow⟩ := slot
-      rw [oldRead] at readRow
-      obtain rfl := Option.some.inj (Result.ok_injective readRow)
-      have listener : MatchesPeerListen row net decoded.fields.destination_port ∧
-          ∀ j other, SlotSome mem s j other →
-            ¬ MatchesPeerConn other net decoded.fields.source_port decoded.fields.destination_port := by
-        rcases matching with active | listening
-        · exact False.elim (by simp [MatchesPeerConn, HasFourTuple, listens] at active)
-        · exact listening
-      have takes : awaits.takes arr.pair := by
+      have taken : awaits.takes arr.pair := by
         rw [pair]
-        exact ((matchesPeerListen_iff_takes row src dst net _ _ networkEq).mp listener.1).2
+        exact ((matchesPeerListen_iff_takes row src dst net _ _ networkEq).mp takes.1).2
       have free : arr.pair ∉ (held cs (toHostLog l)).tcbs := by
         intro heldTuple
         obtain ⟨j, other, slot, four, paired⟩ :=
           (mem_held_tcbs_iff reads rows arr.pair).mp heldTuple
         rw [pair] at paired
-        exact listener.2 j other slot
+        exact takes.2 j other slot
           ((matchesPeerConn_iff_endsToPair other src dst net _ _ networkEq).mpr ⟨four, paired⟩)
       have listed : awaits ∈ (held cs (toHostLog l)).listening :=
         (mem_held_listening_iff reads rows awaits).mpr ⟨index, row, selected, listens, rfl⟩
-      exact ⟨localAddress, accepted, trivial, awaits, ⟨eligible, free, listed, takes⟩,
+      exact ⟨localAddress, accepted, trivial, awaits, ⟨eligible, free, listed, taken⟩,
         congrArg Lookup.Records.listening (recordAt_listen reads rows selected listens), ignored _⟩
   obtain ⟨after, instant, timing⟩ := step_host_non_conn_with_rec
     (xs := [.below (.Upward (.Transport proto dg))])

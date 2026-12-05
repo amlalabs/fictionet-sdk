@@ -647,63 +647,33 @@ theorem arrive_reset_step_with
     refine hRows.keep (gen := hs'_gen) (fun i g hnm => by
       have hnm_l := (hnames_eq _).mp hnm
       exact hnm_l)
-      ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hreop_clean', listenClean,
-      ?_, ?_, ?_, ?_, ?_, ?_⟩
+      ⟨?_, ?_, hreop_clean', listenClean, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hs'_cnt]; exact hc, hle⟩
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; exact hcold'
-      · exact hRows.cold_mask_sound i r0 hs
-    · intro i r0 hs' hne0
-      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; exact absurd hstate hne0
-      · exact hRows.live_no_reset i r0 hs hne0
-    · intro i r0 hs' hne0
-      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; exact absurd hstate hne0
-      · exact hRows.live_no_close_report i r0 hs hne0
-    · intro i r0 hs' established
-      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; rw [hstate] at established; cases established
-      · exact hRows.est_fin_none i r0 hs established
-    · intro i r0 hs' established
-      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; rw [hstate] at established; cases established
-      · exact hRows.est_recv_fin i r0 hs established
-    · intro i r0 hs'
-      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; rw [hrx_st]; exact hRows.rx_shift_eq at_ row hslot
-      · exact hRows.rx_shift_eq i r0 hs
-    · intro i r0 hs'
-      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0
-        rw [hretrans_lim]
-        exact hRows.retrans_limits_wf at_ row hslot
-      · exact hRows.retrans_limits_wf i r0 hs
-    · intro i r0 hs' hft0
-      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; rw [hstate] at hft0; exact False.elim hft0
-      · exact hRows.syn_una_iss_sync i r0 hs hft0
-    · intro i r0 hs' hft0
-      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; rw [hstate] at hft0; exact False.elim hft0
-      · exact hRows.ts_offset_sync i r0 hs hft0
-    · intro i r0 hs' hft0
-      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; rw [hstate] at hft0; exact False.elim hft0
-      · exact hRows.receive_shift_sync i r0 hs hft0
-    · intro i r0 hs'
-      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0
-        have hfw := (hRows.slot_wf at_ row hslot).connected hft
-        exact ⟨(fun _ => by rw [hrx_edge, hrx_next]; exact hfw.window_limit),
-          (fun h => by rw [hstate] at h; cases h),
-          (fun h => by rw [hstate] at h; cases h)⟩
-      · exact hRows.pre_sync_clean i r0 hs
-    · intro i r0 hs' hft0
-      rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; rw [hstate] at hft0; exact False.elim hft0
-      · exact hRows.send_max_le_buf i r0 hs hft0
+      · refine
+          { cold_mask_sound := ?_, live_no_reset := ?_, live_no_close_report := ?_, est_fin_none := ?_
+            est_recv_fin := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_, syn_una_iss_sync := ?_
+            ts_offset_sync := ?_, receive_shift_sync := ?_, pre_sync_clean := ?_, send_max_le_buf := ?_ }
+        · subst i; subst r0; exact hcold'
+        · intro hne0; subst i; subst r0; exact absurd hstate hne0
+        · intro hne0; subst i; subst r0; exact absurd hstate hne0
+        · intro established; subst i; subst r0; rw [hstate] at established; cases established
+        · intro established; subst i; subst r0; rw [hstate] at established; cases established
+        · subst i; subst r0; rw [hrx_st]; exact hRows.rx_shift_eq at_ row hslot
+        · subst i; subst r0
+          rw [hretrans_lim]
+          exact hRows.retrans_limits_wf at_ row hslot
+        · intro hft0; subst i; subst r0; rw [hstate] at hft0; exact False.elim hft0
+        · intro hft0; subst i; subst r0; rw [hstate] at hft0; exact False.elim hft0
+        · intro hft0; subst i; subst r0; rw [hstate] at hft0; exact False.elim hft0
+        · subst i; subst r0
+          have hfw := (hRows.slot_wf at_ row hslot).connected hft
+          exact ⟨(fun _ => by rw [hrx_edge, hrx_next]; exact hfw.window_limit),
+            (fun h => by rw [hstate] at h; cases h),
+            (fun h => by rw [hstate] at h; cases h)⟩
+        · intro hft0; subst i; subst r0; rw [hstate] at hft0; exact False.elim hft0
+      · exact hRows.rows i r0 hs
     · intro nm0 hnm0 inc0 hinc0 hcr
       have hnm_l := (hnames_eq nm0).mp hnm0
       rw [hcs2_eq] at hinc0
@@ -811,13 +781,6 @@ theorem arrive_reset_step_with
       · rcases hslot_rel j r2 hs2 with ⟨hj_eq, hr2_eq⟩ | ⟨_, h2⟩
         · subst j; subst r2; rw [hstate] at hf2; exact False.elim hf2
         · exact hRows.unique_tcb i j r1 r2 hne_ij h1 h2 hf1 hf2
-    · -- unique_listen
-      intro i j r1 r2 hne_ij hs1 hs2 hl1 hl2
-      rcases hslot_rel i r1 hs1 with ⟨hi_eq, hr1_eq⟩ | ⟨_, h1⟩
-      · subst i; subst r1; rw [hstate] at hl1; cases hl1
-      · rcases hslot_rel j r2 hs2 with ⟨hj_eq, hr2_eq⟩ | ⟨_, h2⟩
-        · subst j; subst r2; rw [hstate] at hl2; cases hl2
-        · exact hRows.unique_listen i j r1 r2 hne_ij h1 h2 hl1 hl2
     · -- reopen_saved_sync
       intro i r0 inc0 hact_i hftw
       rcases hslot_rel i r0 hact_i.1 with ⟨hi_eq, hr_eq⟩ | ⟨hne_i, hs⟩

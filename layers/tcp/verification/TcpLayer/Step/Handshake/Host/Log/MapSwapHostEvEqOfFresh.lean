@@ -68,53 +68,13 @@ theorem held_map_swapHostEv {M : Type} (a b : Nat)
   · apply List.flatMap_congr; intro n _
     simp [recordAt_map_swapHostEv, swapId_invol]
 
-theorem hostPrefixAt_map_swapHostEv {M : Type} (a b nm : Nat) (l : List (HostEv M)) (k : Nat) :
-    hostPrefixAt nm (l.map (swapHostEv a b)) k =
-      (hostPrefixAt (swapId a b nm) l k).map (swapHostEv a b) := by
-  induction l generalizing k with
-  | nil => rfl
-  | cons e rest ih =>
-    cases e with
-    | conn n x =>
-      simp only [List.map_cons, swapHostEv, hostPrefixAt]
-      have hiff : swapId a b n = nm ↔ n = swapId a b nm := by
-        constructor
-        · intro h; rw [← h, swapId_invol]
-        · intro h; rw [h, swapId_invol]
-      by_cases h : swapId a b n = nm
-      · have h' := hiff.mp h
-        by_cases hk : k ≤ 1
-        · simp [h, h', hk, swapId_invol]
-        · simp [h, h', hk, ih, swapHostEv, swapId_invol]
-      · have h' : n ≠ swapId a b nm := fun hc => h (hiff.mpr hc)
-        simp [h, h', ih, swapHostEv, swapId_invol]
-    | _ => simp [swapHostEv, hostPrefixAt, ih]
-
-theorem blocked_map_swap_iff {M : Type} (a b n0 : Nat) (cs : Nat → List (Inc M))
-    (pre : List (HostEv M)) :
-    ((∃ aw, awaitsAt (swapId a b n0) (pre.map (swapHostEv a b)) = some aw ∧
-        otherListenerAt (fun n => cs (swapId a b n)) (pre.map (swapHostEv a b)) (swapId a b n0) aw) ↔
-      (∃ aw, awaitsAt n0 pre = some aw ∧ otherListenerAt cs pre n0 aw)) := by
-  constructor
-  · rintro ⟨aw, haw, nm', hnm', hne, aw', hmem, hov⟩
-    rw [awaitsAt_map_swapHostEv, swapId_invol] at haw
-    rw [names_map_swapHostEv, List.mem_map] at hnm'
-    obtain ⟨m0, hm0, rfl⟩ := hnm'
-    rw [recordAt_map_swapHostEv, swapId_invol] at hmem
-    exact ⟨aw, haw, m0, hm0, fun h => hne (congrArg (swapId a b) h), aw', hmem, hov⟩
-  · rintro ⟨aw, haw, m0, hm0, hne, aw', hmem, hov⟩
-    refine ⟨aw, by rw [awaitsAt_map_swapHostEv, swapId_invol]; exact haw, swapId a b m0, ?_,
-      fun h => hne (swapId_inj a b h), aw', ?_, hov⟩
-    · rw [names_map_swapHostEv]; exact List.mem_map_of_mem hm0
-    · rw [recordAt_map_swapHostEv, swapId_invol]; exact hmem
-
 /-- Swapping two record IDs across an entire host log preserves `HostReads` identically. -/
 theorem hostReads_map_swapHostEv {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv M)} {cs : Nat → List (Inc M)} (a b : Nat)
     (hreads : HostReads cfgOf secret tolPpm cfg log cs) :
     HostReads cfgOf secret tolPpm cfg (log.map (swapHostEv a b)) (fun n => cs (swapId a b n)) := by
-  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, hlisU, htoL, hpw⟩ := hreads
+  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, htoL, hpw⟩ := hreads
   set cs' : Nat → List (Inc M) := fun n => cs (swapId a b n)
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro nm hnm
@@ -260,25 +220,13 @@ theorem hostReads_map_swapHostEv {Secret M : Type}
         exact hact_all i n0 x0 t0 l b0 r p he0 hx hp (swapId a b nm')
           (fun hc => hne (by rw [← hc, swapId_invol]))
       | _ => simp [swapHostEv] at hi
-  refine ⟨?_, ?_, ?_⟩
-  · intro i nm₁ nm₂ aw1 aw2 hne h1 h2
-    rw [← List.map_take, recordAt_map_swapHostEv] at h1 h2
-    exact hlisU i (swapId a b nm₁) (swapId a b nm₂) aw1 aw2 (fun hc => hne (swapId_inj a b hc)) h1 h2
+  refine ⟨?_, ?_⟩
   · intro n hn idx c hget hend hns
     rw [names_map_swapHostEv, List.mem_map] at hn
     obtain ⟨n0, hn0, rfl⟩ := hn
     have hcs0 : cs' (swapId a b n0) = cs n0 := by simp only [cs', swapId_invol]
     rw [hcs0] at hget ⊢
-    have h0 := htoL n0 hn0 idx c hget hend hns
-    dsimp only at h0 ⊢
-    rw [hostPrefixAt_map_swapHostEv, swapId_invol]
-    have hbe := blocked_map_swap_iff a b n0 cs
-      (hostPrefixAt n0 log (((cs n0).take (idx + 1)).foldl (fun acc x => acc + x.own.length) 0))
-    cases h2 : (cs n0)[idx + 1]? with
-    | none => rw [h2] at h0; exact hbe.mpr h0
-    | some d =>
-      rw [h2] at h0
-      exact ⟨h0.1.trans hbe.symm, h0.2.trans (not_congr hbe.symm)⟩
+    exact htoL n0 hn0 idx c hget hend hns
   · rw [List.pairwise_map]
     refine List.Pairwise.imp (fun {e1 e2} h ta tb hta htb => ?_) hpw
     rw [swapHostEv_time] at hta htb

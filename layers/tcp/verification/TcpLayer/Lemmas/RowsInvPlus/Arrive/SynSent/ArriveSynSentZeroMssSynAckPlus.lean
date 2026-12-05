@@ -474,7 +474,7 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
   have matchedReply := TcpLayerTopFrameHost.rowMatchesInc_owes true matchedAfter
   have rowsA := TcpLayerTopFrameHostRows.rowsInv_after HstepA reads rows readsA relA.clock_inv
     (TcpLayerTopFrameHostRows.changedRows_now_owes HstepA rows hlive oldClock matchedReply hsyns)
-    (TcpLayerTopFrameHost.changedPairs_of_same HstepA rows rfl rfl rfl)
+    (TcpLayerTopFrameHost.changedPairs_of_same HstepA rows rfl rfl)
   have notBeforeA := TcpLayerTopFrameHostDue.notBefore_after HstepA rows notBefore
     (TcpLayerTopFrameHostDue.changedNotBefore_now HstepA notBefore oldClock
       (fun htw => by rw [state] at htw; cases htw))

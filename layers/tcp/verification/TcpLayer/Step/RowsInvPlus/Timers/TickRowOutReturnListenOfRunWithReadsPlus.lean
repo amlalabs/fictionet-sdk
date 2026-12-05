@@ -20,9 +20,10 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.RowsInvPlus.Timers.TickRowOutReturnListenWithTimingPlus
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Close.Log
+import TcpLayer.Lemmas.Timers.Tick.Close.Row
+import TcpLayer.Lemmas.Timers.Tick.Close.Slot
 import TcpLayer.Lemmas.Timers.Tick.Close.Rel.TickCloseRelWithTiming
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
-import TcpLayer.Lemmas.Timers.Tick.Return.Listen.Close.ReturnListenCloseStepWithTiming
 import TcpLayer.Lemmas.Timers.Tick.Return.Listen.Step.ReturnListenKeepStepOnTime
 import TcpLayer.Lemmas.Timers.Tick.Return.Rows
 import TcpLayer.Lemmas.Timers.Tick.Return.Tw.Slot
@@ -740,156 +741,6 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
-open TcpLayerTopTimersTickFrame
-open TcpLayerTopTimersTickLogParts
-open TcpLayerTopTimersTickTake
-open TcpLayerTopTimersTickHost
-open TcpLayerTopTimersTickCalmIdle (IdleKept IdleNoClose)
-open TcpLayerTopTimersTickCloseLog (closeEv closeEvs_frame closeEntry_time closeEntry_quiet)
-open TcpLayerTopTimersTickReads (extendMany csAppend tickTag)
-open TcpLayerTopTimersTickReturnRun
-open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq)
-open TcpLayerTopTimersTickReturnReads (endInc endInc_eq closedTL)
-open TcpLayerTopTimersTickReturnEnded (retEntries retAll retAll_close)
-open TcpLayerTopTimersTickReturnListenStep (listenOf retEvs listen_record SynRetryMatches)
-open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
-open TcpLayerTopTimersTickReturnListenClose
-open TcpLayerTopRowsInvPlus
-
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-
-/-- **Carried** `TcpLayerTopTimersTickReturnListenClose.return_listen_close_step_with_timing`. -/
-theorem return_listen_close_step_with_timing_plus
-    {s : Tcp M Bf Rn Rw Ow}
-    {l : List (CallsEv Msg)}
-    {h : List LayerEv}
-    {at_ : Usize}
-    {row rowI : conn.Conn Bf Rn}
-    {now : U64}
-    {back back2 : Option (conn.Conn Bf Rn) → Rw}
-    {rs rs2 : conn.ReopenState}
-    {cm : U8}
-    {cs : Nat → List (Inc Msg)}
-    (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
-    (hmut2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut (back (some (listenOf rowI rs cm)))
-      at_ = ok (some (listenOf rowI rs cm), back2))
-    (H :
-      TcpTopRel mem laws config key
-        (raiseFlags (listenOf rowI rs cm)
-          { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) })
-        (l ++ retEvs at_ row now (r1Fresh rowI)) h ∧
-      (tcpHostForm config.receive_bytes key).At now.val (retEvs at_ row now (r1Fresh rowI)) ∧
-      (∀ e ∈ retEvs at_ row now (r1Fresh rowI), (tcpHostForm config.receive_bytes key).Own e) ∧
-      ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ retEvs at_ row now (r1Fresh rowI))) cs' ∧
-      RowsInv mem laws config key (raiseFlags (listenOf rowI rs cm) { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
-      NotBeforeInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
-      DueInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
-      (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
-      OnTime (tcpHostForm config.receive_bytes key) l
-        (retEvs at_ row now (r1Fresh rowI)) now.val now.val)
-    (hrec : RecordsInv laws s cs) :
-    TcpTopRel mem laws config key
-        (raiseFlags (listenOf rowI rs cm)
-          { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) })
-        (l ++ retEvs at_ row now (r1Fresh rowI)) h ∧
-      (tcpHostForm config.receive_bytes key).At now.val (retEvs at_ row now (r1Fresh rowI)) ∧
-      (∀ e ∈ retEvs at_ row now (r1Fresh rowI), (tcpHostForm config.receive_bytes key).Own e) ∧
-      ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ retEvs at_ row now (r1Fresh rowI))) cs' ∧
-      RowsInvPlus mem laws config key (raiseFlags (listenOf rowI rs cm) { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
-      NotBeforeInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
-      DueInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
-      (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
-      OnTime (tcpHostForm config.receive_bytes key) l
-        (retEvs at_ row now (r1Fresh rowI)) now.val now.val := by
-  obtain ⟨a0, a1, a2, rest⟩ := H
-  exact ⟨a0, a1, a2, lift_tuple_and (fun cs' off _ => recordsInv_write2_gone hrec hslot hmut hmut2 (fun h => h) off) rest⟩
-
-end
-
-section
-open Aeneas Aeneas.Std Result
-open fictionet_layer_tcp
-open Machines Machines.Calls
-open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv
-open TcpLayerTopTimersTickSlot
-open TcpLayerTopTimersTickFrame
-open TcpLayerTopTimersTickLogParts
-open TcpLayerTopTimersTickTake
-open TcpLayerTopTimersTickHost
-open TcpLayerTopTimersTickCalmIdle (IdleKept IdleNoClose)
-open TcpLayerTopTimersTickCloseLog (closeEv closeEvs_frame closeEntry_time closeEntry_quiet)
-open TcpLayerTopTimersTickReads (extendMany csAppend tickTag)
-open TcpLayerTopTimersTickReturnRun
-open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq)
-open TcpLayerTopTimersTickReturnReads (endInc endInc_eq closedTL)
-open TcpLayerTopTimersTickReturnEnded (retEntries retAll retAll_close)
-open TcpLayerTopTimersTickReturnListenStep (listenOf retEvs listen_record SynRetryMatches)
-open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
-open TcpLayerTopTimersTickReturnListenClose
-open TcpLayerTopRowsInvPlus
-
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-
-/-- **Carried** `TcpLayerTopTimersTickReturnListenClose.return_listen_close_step`. -/
-theorem return_listen_close_step_plus
-    {s : Tcp M Bf Rn Rw Ow}
-    {l : List (CallsEv Msg)}
-    {h : List LayerEv}
-    {at_ : Usize}
-    {row rowI : conn.Conn Bf Rn}
-    {now : U64}
-    {back back2 : Option (conn.Conn Bf Rn) → Rw}
-    {rs rs2 : conn.ReopenState}
-    {cm : U8}
-    {cs : Nat → List (Inc Msg)}
-    (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
-    (hmut2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut (back (some (listenOf rowI rs cm)))
-      at_ = ok (some (listenOf rowI rs cm), back2))
-    (H :
-      TcpTopRel mem laws config key
-        (raiseFlags (listenOf rowI rs cm)
-          { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) })
-        (l ++ retEvs at_ row now (r1Fresh rowI)) h ∧
-      (tcpHostForm config.receive_bytes key).At now.val (retEvs at_ row now (r1Fresh rowI)) ∧
-      (∀ e ∈ retEvs at_ row now (r1Fresh rowI), (tcpHostForm config.receive_bytes key).Own e) ∧
-      ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ retEvs at_ row now (r1Fresh rowI))) cs' ∧
-      RowsInv mem laws config key (raiseFlags (listenOf rowI rs cm) { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
-      NotBeforeInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
-      DueInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
-      ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
-    (hrec : RecordsInv laws s cs) :
-    TcpTopRel mem laws config key
-        (raiseFlags (listenOf rowI rs cm)
-          { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) })
-        (l ++ retEvs at_ row now (r1Fresh rowI)) h ∧
-      (tcpHostForm config.receive_bytes key).At now.val (retEvs at_ row now (r1Fresh rowI)) ∧
-      (∀ e ∈ retEvs at_ row now (r1Fresh rowI), (tcpHostForm config.receive_bytes key).Own e) ∧
-      ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ retEvs at_ row now (r1Fresh rowI))) cs' ∧
-      RowsInvPlus mem laws config key (raiseFlags (listenOf rowI rs cm) { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
-      NotBeforeInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
-      DueInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back2 (some (closedOf (listenOf rowI rs cm) rs2)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
-      ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
-  obtain ⟨a0, a1, a2, rest⟩ := H
-  exact ⟨a0, a1, a2, lift_tuple (fun cs' off => recordsInv_write2_gone hrec hslot hmut hmut2 (fun h => h) off) rest⟩
-
-end
-
-section
-open Aeneas Aeneas.Std Result
-open fictionet_layer_tcp
-open Machines Machines.Calls
-open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv
-open TcpLayerTopTimersTickSlot
 open TcpLayerTopTimersTickTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickCloseLog
@@ -1017,7 +868,6 @@ open TcpLayerTopTimersTickTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickReturnRun
-open TcpLayerTopHandshakeSynRecvSettle
 open TcpLayerTopTimersTickReturnListenStep (SynRetryMatches)
 open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopRowsInvPlus
@@ -1076,8 +926,6 @@ end
 #print axioms return_tw_close_step_with_timing_plus
 #print axioms return_tw_close_step_plus
 #print axioms return_listen_keep_step_plus
-#print axioms return_listen_close_step_with_timing_plus
-#print axioms return_listen_close_step_plus
 #print axioms tick_row_out_close_with_reads_plus
 #print axioms tick_row_out_r2_with_reads_plus
 #print axioms tick_row_out_return_listen_of_run_with_reads_plus

@@ -32,7 +32,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 Thin per-function specifications for the host-level helpers used by
 `Phase1Handshake` (`find_for`, `connection`, `connect_conflicts`,
-`listen_conflicts`, `owed_matches_ends`, `row_reusable`, `owe_with`,
+`owed_matches_ends`, `row_reusable`, `owe_with`,
 `host_status`), using named field projections only (`s.field`, `{ s with ... }`),
 plus reusable `TcpTopRel` / `OnTime` preservation for host-level events that
 leave `toHostLog` and `owedQueue` unchanged (`unmatchedPath`, `unmatchedIcmp`,
@@ -242,106 +242,7 @@ theorem matches_row_conn_spec {B E : Type} (row : conn.Conn B E) (ends : conn.En
       simp only [reduceCtorEq, false_iff, HasFourTuple, hst, true_and]
       intro heq; have := hb_iff.mpr heq; cases this
 
-private theorem row_listen_conflicts_spec {B E : Type} (row : conn.Conn B E)
-    (port : U16) (bound : conn.Bound) :
-    ∃ b, row_listen_conflicts row port bound = ok b ∧
-      (b = true ↔ row.incarnation.state = .Listen ∧ row.incarnation.ends.local_port = port ∧
-        bounds_overlap row.bound bound = ok true) := by
-  unfold row_listen_conflicts
-  by_cases hp : (row.incarnation.ends.local_port != port) = true
-  · simp only [hp, ↓reduceIte]
-    have hp' : row.incarnation.ends.local_port ≠ port := by simpa [bne_iff_ne] using hp
-    exact ⟨false, rfl, by simp [hp']⟩
-  · simp only [hp, ↓reduceIte]
-    have hp' : row.incarnation.ends.local_port = port := UScalar.eq_of_val_eq (by simpa [bne_iff_ne] using hp)
-    cases hst : row.incarnation.state with
-    | Listen =>
-      have hov : ∃ b, bounds_overlap row.bound bound = ok b := by
-        unfold bounds_overlap
-        cases row.bound <;> cases bound <;> exact ⟨_, rfl⟩
-      obtain ⟨b, hb⟩ := hov
-      refine ⟨b, hb, ?_⟩
-      simp only [hp', true_and, hb, ok.injEq]
-    | Closed | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-      exact ⟨false, rfl, by simp [hst]⟩
-
 variable {M Bf Rn Rw Ow : Type}
-
-theorem listen_conflicts_loop_spec
-    {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (t : Rw) (skip : Usize) (port : U16) (bound : conn.Bound) (count : Usize)
-    (fuel : Nat) (i : Usize) (hfuel : count.val - i.val ≤ fuel)
-    (hprev : ∀ j : Usize, j.val < i.val → j ≠ skip → ∀ r,
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) →
-      ¬ (r.state = .Listen ∧ r.ends.local_port = port ∧ bounds_overlap r.bound bound = ok true)) :
-    ∃ b, Tcp.listen_conflicts_loop mem t skip port bound count i = ok b ∧
-      (b = true ↔ ∃ j : Usize, j.val < count.val ∧ j ≠ skip ∧
-        ∃ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) ∧
-          r.state = .Listen ∧ r.ends.local_port = port ∧ bounds_overlap r.bound bound = ok true) := by
-  induction fuel generalizing i with
-  | zero =>
-    unfold Tcp.listen_conflicts_loop
-    have hge : ¬ (i < count) := fun h => by have : i.val < count.val := h; omega
-    simp only [hge, ↓reduceIte]
-    have hi_ge : count.val ≤ i.val := by have : ¬ (i.val < count.val) := hge; omega
-    refine ⟨false, rfl, ?_⟩
-    simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
-    intro j hj hne r hr hc1 hc2 hc3; exact hprev j (by omega) hne r hr ⟨hc1, hc2, hc3⟩
-  | succ fuel ih =>
-    unfold Tcp.listen_conflicts_loop
-    by_cases hlt : i < count
-    · simp only [hlt, ↓reduceIte]
-      have hi_lt : i.val < count.val := hlt
-      obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.add_spec (x := i) (y := 1#usize)
-        (by have := count.hBounds; simp; scalar_tac))
-      have hi1_eq : i1.val = i.val + 1 := by simpa using hi1v
-      by_cases hne : (i != skip) = true
-      · simp only [hne, ↓reduceIte]
-        have hne' : i ≠ skip := by simpa [bne_iff_ne] using hne
-        obtain ⟨o, _, ho, -⟩ := hRows.1 t i
-        rw [ho, bind_ok]
-        cases o with
-        | none =>
-          dsimp only; rw [hi1, bind_ok]
-          apply ih i1 (by omega)
-          intro j hj hjs r hr
-          by_cases hji : j.val < i.val
-          · exact hprev j hji hjs r hr
-          · have hjeq : j = i := UScalar.eq_of_val_eq (by omega)
-            subst hjeq; rw [ho] at hr; cases ok_inj hr
-        | some row =>
-          dsimp only
-          obtain ⟨b, hb, hb_iff⟩ := row_listen_conflicts_spec row port bound
-          rw [hb, bind_ok]
-          cases b with
-          | true =>
-            simp only [↓reduceIte]
-            refine ⟨true, rfl, ?_⟩
-            simp only [true_iff]
-            exact ⟨i, hi_lt, hne', row, ho, hb_iff.mp rfl⟩
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte, hi1, bind_ok]
-            apply ih i1 (by omega)
-            intro j hj hjs r hr
-            by_cases hji : j.val < i.val
-            · exact hprev j hji hjs r hr
-            · have hjeq : j = i := UScalar.eq_of_val_eq (by omega)
-              subst hjeq; rw [ho] at hr; obtain rfl := Option.some.inj (ok_inj hr)
-              intro hc; have := hb_iff.mpr hc; cases this
-      · simp only [hne, ↓reduceIte, hi1, bind_ok]
-        have heq_skip : i = skip := UScalar.eq_of_val_eq (by simpa [bne_iff_ne] using hne)
-        apply ih i1 (by omega)
-        intro j hj hjs r hr
-        by_cases hji : j.val < i.val
-        · exact hprev j hji hjs r hr
-        · have hjeq : j = i := UScalar.eq_of_val_eq (by omega)
-          exact absurd (hjeq.trans heq_skip) hjs
-    · simp only [hlt, ↓reduceIte]
-      have hi_ge : count.val ≤ i.val := by have : ¬ (i.val < count.val) := hlt; omega
-      refine ⟨false, rfl, ?_⟩
-      simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
-      intro j hj hne r hr hc1 hc2 hc3; exact hprev j (by omega) hne r hr ⟨hc1, hc2, hc3⟩
 
 /-! ## `Tcp.row_reusable`, `Tcp.owed_matches_ends`, `Tcp.owe_with`, `Tcp.host_status` -/
 

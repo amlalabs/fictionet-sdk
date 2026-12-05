@@ -22,7 +22,6 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Handshake.SynRecv.Resumed
-import TcpLayer.Lemmas.Handshake.SynRecv.Settle
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Reads.FinAckOwedOfMono
@@ -294,12 +293,8 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
           exact (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ r s.clock).trans run
         have hcl_st : ¬ HasFourTuple row.state :=
           TcpLayerTopRowsInvPlusTimers.closed_of_close_row (htw_cl tw)
-        have hnb : TcpLayerTopTimersTickTake.backToListen r.state row.state = false := by
-          rw [tw.1]; rfl
         have ht_eq := tick
-        rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT,
-          hnb] at ht_eq
-        simp only [Bool.false_eq_true, ↓reduceIte] at ht_eq
+        rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT] at ht_eq
         obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj ht_eq)
         have hup := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row) mutable
         rw [← hs'_eq] at hr0
@@ -350,12 +345,8 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
             unfold TcpLayerTopTimersTickTake.TickRun
             simp only [Or.inl wake, ↓reduceIte]
             exact (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ r s.clock).trans run
-          have hnb : TcpLayerTopTimersTickTake.backToListen r.state row.state = false := by
-            rw [hrow_closed]; cases r.state <;> rfl
           have ht_eq := tick
-          rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT,
-            hnb] at ht_eq
-          simp only [Bool.false_eq_true, ↓reduceIte] at ht_eq
+          rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT] at ht_eq
           obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj ht_eq)
           have hup := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row) mutable
           obtain ⟨_, _, _, hr'⟩ := hslot'
@@ -391,15 +382,9 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
                         simp only [Or.inl wake, ↓reduceIte]
                         exact (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ r s.clock).trans run
                       have hpre := TcpLayerTopRowsInvPlusReturns.runPre_of_slotInv inv four
-                      have hnb : TcpLayerTopTimersTickTake.backToListen r.state row.state = false := by
-                        unfold TcpLayerTopTimersTickTake.backToListen
-                        rcases TcpLayerTopRowsInvPlusReturns.return_tw_run_state inv.row_now_le hpre
-                            ⟨returnDue, saved⟩ run with hst | hst <;>
-                          rw [hst] <;> simp
                       have ht_eq := tick
                       rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i s.clock r row back
-                        mutable hrunT, hnb] at ht_eq
-                      simp only [Bool.false_eq_true, ↓reduceIte] at ht_eq
+                        mutable hrunT] at ht_eq
                       obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj ht_eq)
                       have hup := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row)
                         mutable
@@ -422,46 +407,17 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
                       unfold TcpLayerTopTimersTickTake.TickRun
                       simp only [Or.inl wake, ↓reduceIte]
                       exact (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ r s.clock).trans run
-                    have hbtl : TcpLayerTopTimersTickTake.backToListen r.state row.state = true := by
-                      rw [synReceived, hrow_st]; rfl
                     have ht_eq := tick
-                    rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT,
-                      hbtl] at ht_eq
-                    simp only [↓reduceIte] at ht_eq
-                    obtain ⟨⟨clS, sSet⟩, hset, ht_eq⟩ := bind_ok_inv ht_eq
-                    simp only [uncurry_apply_pair] at ht_eq
+                    rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT]
+                      at ht_eq
                     obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj ht_eq)
-                    obtain ⟨cnt0, hcnt0, hlt0, _⟩ := present
-                    obtain ⟨sameCntB, readBackB⟩ := laws.rows.2.1 s.rows i r back mutable row
-                    have hslotB : SlotSome mem { s with rows := back (some row) } i row :=
-                      ⟨cnt0, sameCntB.trans hcnt0, hlt0, by
-                        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) i = _
-                        rw [readBackB]; simp⟩
-                    by_cases hconf : TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem
-                        { s with rows := back (some row) } i row.ends.local_port row.bound
-                    · obtain ⟨_, rowCl, _, hclRow, _⟩ := TcpLayerTopTimersTickRow.close_row_spec
-                        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-                        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row
-                      obtain ⟨backCl, mutCl, hsetCl⟩ :=
-                        TcpLayerTopHandshakeSynRecvSettle.settle_listen_close_spec laws
-                          { s with rows := back (some row) } i row rowCl hslotB hconf hclRow
-                      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj (hsetCl.symm.trans hset))
-                      obtain ⟨_, readCl⟩ := laws.rows.2.1 (back (some row)) i row backCl mutCl rowCl
-                      obtain ⟨_, _, _, hr'⟩ := hslot'
-                      rw [← hs'_eq] at hr'
-                      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (backCl (some rowCl)) i = _ at hr'
-                      rw [readCl] at hr'; simp at hr'
-                      subst hr'
-                      exact TcpLayerTopRowsInvPlusTimers.closed_of_close_row hclRow
-                    · have hsetKp := TcpLayerTopHandshakeSynRecvSettle.settle_listen_keep_spec laws
-                        { s with rows := back (some row) } i row hslotB hconf
-                      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj (hsetKp.symm.trans hset))
-                      obtain ⟨_, _, _, hr'⟩ := hslot'
-                      rw [← hs'_eq] at hr'
-                      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) i = _ at hr'
-                      rw [readBackB] at hr'; simp at hr'
-                      subst hr'
-                      rw [hrow_st]; exact id
+                    obtain ⟨_, readBackB⟩ := laws.rows.2.1 s.rows i r back mutable row
+                    obtain ⟨_, _, _, hr'⟩ := hslot'
+                    rw [← hs'_eq] at hr'
+                    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) i = _ at hr'
+                    rw [readBackB] at hr'; simp at hr'
+                    subst hr'
+                    rw [hrow_st]; exact id
                   obtain ⟨out, es, kept, atNow, own, _, rest⟩ :=
                     TcpLayerTopRowsInvPlusTimers.tick_row_out_return_listen_with_timing_plus
                       present hH rows.2 hgone
@@ -480,12 +436,8 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
                       unfold TcpLayerTopTimersTickTake.TickRun
                       simp only [Or.inl wake, ↓reduceIte]
                       exact (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ r s.clock).trans run
-                    have hnb : TcpLayerTopTimersTickTake.backToListen r.state row.state = false := by
-                      rw [hrow_st]; cases r.state <;> rfl
                     have ht_eq := tick
-                    rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT,
-                      hnb] at ht_eq
-                    simp only [Bool.false_eq_true, ↓reduceIte] at ht_eq
+                    rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT] at ht_eq
                     obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj ht_eq)
                     have hup := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row) mutable
                     obtain ⟨_, _, _, hr'⟩ := hslot'
@@ -508,12 +460,8 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
                   unfold TcpLayerTopTimersTickTake.TickRun
                   simp only [Or.inl wake, ↓reduceIte]
                   exact (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ r s.clock).trans run
-                have hnb : TcpLayerTopTimersTickTake.backToListen r.state row.state = false := by
-                  rw [hrow_st]; cases r.state <;> rfl
                 have ht_eq := tick
-                rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT,
-                  hnb] at ht_eq
-                simp only [Bool.false_eq_true, ↓reduceIte] at ht_eq
+                rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT] at ht_eq
                 obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj ht_eq)
                 have hup := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row) mutable
                 obtain ⟨_, _, _, hr'⟩ := hslot'
@@ -597,7 +545,7 @@ theorem offer_after_tick_records_plus {s : Tcp M Bf Rn Rw Ow} {now : U64}
   rw [observed] at again
   cases ok_inj again
   exact ⟨ticked, planned, back,
-    TcpLayerTopTimersProgress.offer_after_tick_of_row_tick mem laws.rows read
+    TcpLayerTopTimersProgress.offer_after_tick_of_row_tick mem read
       (wakeCases.imp id And.right) ready native
       tick mutable, plannedSlot, mutable, tickFrame, records⟩
 

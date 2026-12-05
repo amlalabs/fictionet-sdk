@@ -115,9 +115,6 @@ theorem slotSome_of_slotUpdate {mem : memory.Memory M Bf Rn Rw Ow}
 theorem stateClosed_iff (st : conn.State) : stateClosed st = true ↔ st = .Closed := by
   cases st <;> simp [stateClosed]
 
-theorem backToListen_same (st : conn.State) : backToListen st st = false := by
-  cases st <;> rfl
-
 variable {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -137,12 +134,7 @@ theorem tick_row_out_of_due {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e))
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key s l h at_ row now closed s' := by
-  have direct : backToListen row.state row1.state = false := by
-    rcases state with same | closedState
-    · rw [same, backToListen_same]
-    · rw [closedState]; cases row.state <;> rfl
-  rw [tick_row_for_take_spec mem s at_ now row row1 back read run, direct] at tick
-  simp only [Bool.false_eq_true, ↓reduceIte] at tick
+  rw [tick_row_for_take_spec mem s at_ now row row1 back read run] at tick
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj tick)
   obtain ⟨es, rel, atNow, own⟩ := events
   have update := slotUpdate_raise (laws := laws) (row1 := row1) read
@@ -184,9 +176,6 @@ theorem tick_row_out_not_due {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     · simp only [hc, ↓reduceIte]; exact h1
     · simp only [hc, ↓reduceIte]; rfl
   rw [tick_row_for_take_spec mem s at_ now row row0 back hmut' hrun] at htick
-  have hst : row0.state = row.state := rfl
-  rw [hst, backToListen_same] at htick
-  simp only [Bool.false_eq_true, ↓reduceIte] at htick
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
   have hup := slotUpdate_raise (laws := laws) (row1 := row0) hmut'
   refine ⟨[], ?_, fun e he => absurd he List.not_mem_nil, fun e he => absurd he List.not_mem_nil,

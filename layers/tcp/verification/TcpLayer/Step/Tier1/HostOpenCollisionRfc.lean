@@ -10,6 +10,7 @@ import TcpProtoSpec.SackRecovery
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Lemmas.Tier1.HostOpenPassiveNoPortInUse
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 
 open Aeneas Aeneas.Std Result
@@ -175,16 +176,10 @@ theorem upward_reports_and_urgent_rfc {Message : Type}
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     c c_icmp m v6 q pos eff e hv ht hc hsoft hpos ⟨hlo, hhi⟩ h_icmp
 
-/-- RFC 9293 §3.9.1.1 (MUST-41, MUST-42, `HostOpenOk`) and RFC 793 §2.7:
-- `row_listen_conflicts` returns `false` on any non-`Listen` row (so `SYN-SENT`
-  and `SYN-RECEIVED` rows NEVER conflict with a passive OPEN) and returns
-  `bounds_overlap row.bound bound` iff `row.incarnation.state = .Listen ∧
-  row.incarnation.ends.local_port = port`.
-- a passive OPEN (`Tcp.host_open_passive`) on an existing row refuses with
-  `PortInUse` when `listen_conflicts = true`, and then there exists another row
-  in `State.Listen` (never `SynSent`/`SynReceived`) on `port` with overlapping
-  `bound`; conversely, if no other row is in `State.Listen`, `listen_conflicts`
-  is `false`.
+/-- RFC 9293 §3.9.1.1 (MUST-41, MUST-42) and RFC 793 §2.7 ("several pending
+passive OPENs (recorded in TCBs) with the same local socket"):
+- a passive OPEN (`Tcp.host_open_passive`) never refuses with `PortInUse`:
+  rows that listen on the same port and an overlapping address do not stop it;
 - an active OPEN (`Tcp.host_open_active`) on an existing row refuses with
   `ConnectionAlreadyExists`
   (`TcpProtoSpec.CallError.connectionAlreadyExists`) whenever another live
@@ -193,26 +188,12 @@ theorem host_open_collision_rfc
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (count : Usize)
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (atIdx : Usize) (port : U16) (tbound : fictionet_interface_streams.tcp.TcpBound)
-    (bound : conn.Bound) (hbound : bound_of tbound = ok bound)
     (la ra : fictionet_core.addresses.Address) (ends : conn.Ends)
     (hnet : network_of la ra = ok (some ends.network)) (now : U64)
     (rowAt : conn.Conn Bf Rn)
     (hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows atIdx = ok (some rowAt)) :
-    (∀ (r : conn.Conn Bf Rn),
-      (r.incarnation.state ≠ .Listen → row_listen_conflicts r port bound = ok false) ∧
-      (r.incarnation.state = .Listen → r.incarnation.ends.local_port = port →
-        row_listen_conflicts r port bound = bounds_overlap r.bound bound)) ∧
-    (Tcp.listen_conflicts mem s atIdx port bound = ok true →
-      Tcp.host_open_passive mem s atIdx port tbound = ok (.Refused .PortInUse, s) ∧
-      ∃ j : Usize, j.val < count.val ∧ j ≠ atIdx ∧
-        ∃ r : conn.Conn Bf Rn,
-          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r) ∧
-          r.incarnation.state = .Listen ∧ r.incarnation.state ≠ .SynSent ∧ r.incarnation.state ≠ .SynReceived ∧
-          r.incarnation.ends.local_port = port ∧ bounds_overlap r.bound bound = ok true) ∧
-    ((∀ j : Usize, j.val < count.val → j ≠ atIdx →
-        ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok o ∧
-          ∀ r, o = some r → r.incarnation.state ≠ .Listen) →
-      Tcp.listen_conflicts mem s atIdx port bound = ok false) ∧
+    (∀ answer s', Tcp.host_open_passive mem s atIdx port tbound = ok (answer, s') →
+      answer ≠ .Refused .PortInUse) ∧
     ((∀ j : Usize, j.val < count.val → j ≠ atIdx →
         ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok o) →
       (∃ j : Usize, j.val < count.val ∧ j ≠ atIdx ∧
@@ -224,29 +205,9 @@ theorem host_open_collision_rfc
         ok (.Refused .ConnectionAlreadyExists, s) ∧
       (TcpProtoSpec.CallError.connectionAlreadyExists =
         TcpProtoSpec.CallError.connectionAlreadyExists)) := by
-  refine ⟨fun r => ⟨(row_listen_conflicts_rfc r port bound).1,
-    (row_listen_conflicts_rfc r port bound).2.1⟩, ?_, ?_, ?_⟩
-  · intro hconf
-    have hlis : Tcp.host_open_passive mem s atIdx port tbound = ok (.Refused .PortInUse, s) := by
-      unfold Tcp.host_open_passive
-      rw [hbound, bind_ok, hat, bind_ok]
-      simp only [core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
-      rw [hconf, bind_ok]
-      simp
-    unfold Tcp.listen_conflicts at hconf
-    rw [hcnt, bind_ok] at hconf
-    obtain ⟨j, _, hjc, hjs, r, hr, hst, hp, hov⟩ :=
-      listen_conflicts_loop_true mem s.rows atIdx port bound count count.val 0#usize
-        (by simp) hconf
-    simp only [conn.Conn.state, conn.Conn.ends] at hst hp
-    refine ⟨hlis, j, hjc, hjs, r, hr, hst, ?_, ?_, hp, hov⟩
-    · rw [hst]; intro h; cases h
-    · rw [hst]; intro h; cases h
-  · intro hno_lis
-    unfold Tcp.listen_conflicts
-    rw [hcnt, bind_ok]
-    exact listen_conflicts_loop_no_listener mem s.rows atIdx port bound count hno_lis
-      count.val 0#usize (by simp)
+  refine ⟨?_, ?_⟩
+  · intro answer s' hopen
+    exact host_open_passive_not_port_in_use mem s atIdx port tbound hopen
   · intro hrows hex
     have hcc : Tcp.connect_conflicts mem s atIdx ends = ok true := by
       unfold Tcp.connect_conflicts

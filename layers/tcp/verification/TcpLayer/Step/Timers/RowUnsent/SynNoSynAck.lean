@@ -499,15 +499,17 @@ private theorem prepare_syn_no_syn_ack
           cases o1 with
           | none => cases (Prod.mk.inj (ok_inj ho)).1
           | some _ =>
-            obtain ⟨⟨⟨_, _, _⟩, r1⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
-            obtain ⟨⟨_, _⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
-            obtain ⟨_, _, ho⟩ := bind_ok_inv ho
-            obtain ⟨self1, _, ho⟩ := bind_ok_inv ho
-            obtain ⟨o2, back2, _, hmut2⟩ := hRows.1 self1.rows ridx
+            obtain ⟨⟨⟨_, _⟩, r1⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
+            obtain ⟨⟨written, rep⟩, _, ho⟩ := bind_ok_inv ho; simp only [uncurry_apply_pair] at ho
+            obtain ⟨adv, _, ho⟩ := bind_ok_inv ho
+            obtain ⟨o2, back2, _, hmut2⟩ := hRows.1 written ridx
             rw [hmut2, bind_ok] at ho; simp only [uncurry_apply_pair] at ho
             cases o2 with
             | none => cases (Prod.mk.inj (ok_inj ho)).1
-            | some r2 => exact htail ridx self1 s1 r2 back2 len eff0 hmut2 ho hp1 c hc hcs
+            | some r2 =>
+              exact htail ridx
+                { sx with rows := written, reports_owed := rep, advice_owed := adv, clock := eff }
+                s1 r2 back2 len eff0 hmut2 ho hp1 c hc hcs
         · simp only [hle, Bool.false_eq_true, ↓reduceIte] at ho
           exact htail ridx sx s1 r0 back0 len eff0 hmut0 ho hp1 c hc hcs
       · simp only [hwf, Bool.false_eq_true, ↓reduceIte] at ho

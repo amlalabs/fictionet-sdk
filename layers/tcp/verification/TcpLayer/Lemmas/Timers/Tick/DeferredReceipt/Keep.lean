@@ -82,11 +82,9 @@ open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
 open TcpLayerTopTimersTickRtoOk (TickRowRecordsAfter TickRowRecords TickDeferredDue TickHeldDeferred
   DeferredDeadlineDue backoffKept backoff_log_kept listen_sync_backoff ack_timer_unacked_backoff
   karn_sync_backoff reopenBody_backoff)
-open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due backToListen_same
+open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due
   tickFrame_of_slotUpdate slotSome_of_slotUpdate stateClosed_iff)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
-open TcpLayerTopHandshakeSynRecvSettle (ListenConflict settle_listen_keep_spec
-  settle_listen_close_spec)
 open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv SavedEst ReopenKept)
 set_option autoImplicit false

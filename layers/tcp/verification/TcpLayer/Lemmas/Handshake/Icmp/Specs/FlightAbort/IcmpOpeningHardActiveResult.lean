@@ -202,7 +202,7 @@ theorem hard_icmp_close_active_exact {B E : Type}
     (row : conn.Conn B E) (opened : row.incarnation.opened = .Active) (reset : row.reset = .None) :
     ∃ rs mask, rs.from_tw = false ∧
       icmp.Conn.hard_icmp_close bR bM eR eM row =
-        ok (false, { synSentAbortedRow row rs with incarnation.cold_mask := mask }) ∧
+        ok ({ synSentAbortedRow row rs with incarnation.cold_mask := mask }) ∧
       ColdMaskSound { synSentAbortedRow row rs with incarnation.cold_mask := mask } ∧
       (mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
   unfold icmp.Conn.hard_icmp_close
@@ -218,7 +218,7 @@ theorem hard_icmp_close_active_exact {B E : Type}
     recv_buffer := { closed.recv_buffer with start := 0#usize, len := 0#usize },
     early := { closed.early with len := 0#usize, dropped := 0#u64 } }
   obtain ⟨mask, refresh, kept⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM cleared
-  rw [refresh, bind_ok]
+  rw [refresh]
   have sound := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound bR bM eR eM cleared mask refresh
   have frame : cleared = synSentAbortedRow row rs := by
     simp only [cleared, shape, synSentAbortedRow, reset]
@@ -243,7 +243,7 @@ theorem icmp_opening_hard_active_result {B E : Type}
       icmp.Conn.icmp_error_with_quote bR bM eR eM row msg v6 quotedSeq total ihl =
         ok (.Abort, marked) ∧
       icmp.Conn.hard_icmp_close bR bM eR eM marked =
-        ok (false, { synSentAbortedRow marked rs with incarnation.cold_mask := mask }) ∧
+        ok ({ synSentAbortedRow marked rs with incarnation.cold_mask := mask }) ∧
       rs.from_tw = false ∧
       ColdMaskSound { synSentAbortedRow marked rs with incarnation.cold_mask := mask } ∧
       (mask.val &&& conn.COLD_DEFERRED.val) = 0 := by

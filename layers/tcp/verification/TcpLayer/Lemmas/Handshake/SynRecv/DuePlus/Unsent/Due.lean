@@ -270,9 +270,7 @@ theorem synRecv_unsent_due_tick_plus
       TcpLayerTopTimersTickCalm.slotInv_tick_calm _ _ _ _
         (TcpLayerTopTimersTickNow.slotInv_now_bump hinv hle_b hclkB) hft rfl hcalm hrun_bumped
     have hcurEq : cur = row1 := by
-      have hnoLis : TcpLayerTopTimersTickTake.backToListen row.state row1.state = false := by
-        rw [hstEq]; unfold TcpLayerTopTimersTickTake.backToListen; cases row.state <;> rfl
-      have hafterEq := (hdirect hnoLis).2
+      have hafterEq := hdirect.2
       obtain ⟨_, hrowsB⟩ := laws.rows.2.1 s0.rows slot row back hmut row1
       obtain ⟨_, _, _, hreadC⟩ := currentSlot
       rw [hafterEq] at hreadC

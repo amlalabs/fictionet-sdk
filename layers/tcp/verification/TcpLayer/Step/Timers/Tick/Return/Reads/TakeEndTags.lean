@@ -23,10 +23,6 @@ open TcpLayerTopInv
 open TcpLayerTopRecoverable (extendLast total total_cons names_append subLog_append
   subLog_take_length_le mem_subLog subLog_of_mem incAt_append key current_cons_ne current_last
   stateOf_congr evOk_congr)
-open TcpLayerTopTimersTickShared (csReincarnate current_key_reincarnate current_reincarnate_new
-  incAt_pair_reincarnate incAt_reincarnate_new linked_append_reincarnate
-  pairsLinked_append_reincarnate hostPrefixAt_snoc_self awaitsOverlap_comm stateOf_listening_eq
-  mem_names_of_listening nextStart_toListenTimeout_reopened nextStart_toListenTimeout_listen)
 open TcpLayerTopTimersTickReads
 
 set_option autoImplicit false

@@ -20,7 +20,6 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Ack
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.ListenRowMatch
-import TcpLayer.Lemmas.Handshake.SynRecv.Settle
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Retransmit.RetransmitRtoWaiting
 import TcpLayer.Lemmas.Timers.Retransmit.RetransmitTimeoutBackoffEstimate
@@ -29,7 +28,6 @@ import TcpLayer.Lemmas.Timers.Tick.Close.R2.Row
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Host.TickLoopDone
-import TcpLayer.Lemmas.Timers.Tick.Return.Listen.Close.ReturnListenCloseStepWithTiming
 import TcpLayer.Lemmas.Timers.Tick.Return.Listen.Step.ReturnListenKeepStepOnTime
 import TcpLayer.Lemmas.Timers.Tick.Return.Rows
 import TcpLayer.Lemmas.Timers.Tick.Return.Run
@@ -51,9 +49,7 @@ open TcpLayerTopTimersTickReturnRun
 open TcpLayerTopTimersTickRto (clearLimitedTransmit)
 open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq r1Hit_of_r2Hit)
 open TcpLayerTopTimersTickReturnListenStep (listenOf retEvs SynRetryMatches)
-open TcpLayerTopTimersTickReturnListenClose (closedOf)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
-open TcpLayerTopHandshakeSynRecvSettle (ListenConflict)
 open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
@@ -70,14 +66,13 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 RFC 9293 section 3.10.7.4 and section 3.8.3: the arrival tick (`Tcp.tick_row_for_take`) of a
 passively opened SYN-RECEIVED row whose SYN,ACK went unacknowledged until R2
 (`ReturnListen`). `Conn::tick` takes the R1 marks and puts the row back in LISTEN
-(`TcpLayerTopTimersTickReturnRun.tick_return_listen_run`); `tick_row_for_take` writes it back
-and calls `settle_listen`, which keeps it when no other LISTEN row on the port overlaps its
-bound and closes it otherwise.
+(`TcpLayerTopTimersTickReturnRun.tick_return_listen_run`); `tick_row_for_take` writes it back,
+beside any other LISTEN row on the port.
 
 `tick_return_listen_rel`: `TcpTopRel` holds of the host `tick_row_for_take` returns, the log
 grown by the return's events (the R1 negative advice, the R1 report when fresh, the expiry, the
 deletion `toListenTimeout`), all at the host clock and all the host's own; the slot holds the
-LISTEN row (`closed = false`) or the CLOSED row (`closed = true`).
+LISTEN row (`closed = false`).
 
 The unanswered-probe premise is `hsyn_pa`; the public row-output wrapper derives it from
 the row invariant. SYN transmission chronology is derived by the RFC threshold proof.
@@ -178,7 +173,7 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
         (Nat.le_refl _) hrs1 (by rw [ha]; rfl) rfl rfl rfl rfl)
   have hk' : IdleKept ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true }) rowI
       now := hk
-  -- `tick_row_for_take` writes the LISTEN row back and calls `settle_listen`
+  -- `tick_row_for_take` writes the LISTEN row back
   have hTR : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now (listenOf rowI rs cm) := by
@@ -189,65 +184,16 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
     simp only [hc, ↓reduceIte]
     exact hrun
   rw [tick_row_for_take_spec mem s at_ now row _ back hmut hTR] at htick
-  have hbtl : backToListen row.state (listenOf rowI rs cm).state = true := by
-    rw [hst]; rfl
-  simp only [hbtl, ↓reduceIte] at htick
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
   have hup0 := slotUpdate_raise (laws := laws) (row1 := listenOf rowI rs cm) hmut
-  have hslot1 : SlotSome mem { s with rows := back (some (listenOf rowI rs cm)) } at_
-      (listenOf rowI rs cm) := (slot_cases hup0 hslot at_ _).2 (Or.inl ⟨rfl, rfl⟩)
-  have hfacts : (listenOf rowI rs cm).generation = row.generation ∧
-      (listenOf rowI rs cm).ends = row.ends ∧ (listenOf rowI rs cm).state = .Listen :=
-    ⟨rfl, rfl, rfl⟩
-  by_cases hconf : ListenConflict mem { s with rows := back (some (listenOf rowI rs cm)) } at_
-    (listenOf rowI rs cm).ends.local_port (listenOf rowI rs cm).bound
-  · -- another LISTEN row overlaps: `settle_listen` closes the row
-    obtain ⟨rs2, row2, _, hcl, hrow2, _, htw2, hftw2, _⟩ :=
-      TcpLayerTopTimersTickRow.close_row_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst (listenOf rowI rs cm)
-    subst hrow2
-    obtain ⟨back2, hmut2, hsettle⟩ := TcpLayerTopHandshakeSynRecvSettle.settle_listen_close_spec
-      laws _ at_ _ _ hslot1 hconf hcl
-    rw [hsettle] at htick
-    simp only [bind_ok] at htick
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
-    have hconf0 : ListenConflict mem s at_ row.ends.local_port row.bound := by
-      obtain ⟨j, r, hj, hs1, hl, hp, hov⟩ := hconf
-      refine ⟨j, r, hj, ?_, hl, hp, hov⟩
-      rcases (slot_cases hup0 hslot j r).1 hs1 with ⟨hj', _⟩ | ⟨_, hs0⟩
-      · exact absurd hj' hj
-      · exact hs0
-    obtain ⟨hrel, hat, hown, post⟩ := TcpLayerTopTimersTickReturnListenClose.return_listen_close_step_with_timing (rs2 := rs2) hRel hR hRows hnb hdueBefore hnow hslot hmut hst hop
-      hnotw hmax retry hr2 hno hk' ⟨hftw2, htw2⟩ hcold hconf0 hmut2 hrt hsyn_pa
-    refine ⟨_, hrel, hat, hown, hfacts.1, hfacts.2.1, hfacts.2.2, closedOf (listenOf rowI rs cm) rs2,
-      ?_, ⟨fun _ => rfl, fun _ => rfl⟩, fun h0 => (by cases h0), rfl, post⟩
-    obtain ⟨hcnt2, hread2⟩ := laws.rows.2.1 _ at_ _ back2 hmut2 (closedOf (listenOf rowI rs cm) rs2)
-    obtain ⟨n, hn, hlt, _⟩ := hslot
-    refine ⟨n, ?_, hlt, ?_⟩
-    · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
-        (back2 (some (closedOf (listenOf rowI rs cm) rs2))) = ok n
-      rw [hcnt2]; exact hup0.count.trans hn
-    · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
-        (back2 (some (closedOf (listenOf rowI rs cm) rs2))) at_ = _
-      rw [hread2 at_]; simp
-  · -- no LISTEN row overlaps: `settle_listen` keeps the row
-    rw [TcpLayerTopHandshakeSynRecvSettle.settle_listen_keep_spec laws _ at_ _ hslot1 hconf]
-      at htick
-    simp only [bind_ok] at htick
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
-    have hlisten : ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
-        r2.state = .Listen → row.ends.local_port = r2.ends.local_port →
-        bounds_overlap row.bound r2.bound = ok false ∧ bounds_overlap r2.bound row.bound = ok false :=
-      fun j r2 hj hs2 =>
-        TcpLayerTopHandshakeSynRecvSettle.no_conflict_both _ at_ (listenOf rowI rs cm) hconf j r2 hj
-          ((slot_cases hup0 hslot j r2).2 (Or.inr ⟨hj, hs2⟩))
-    obtain ⟨⟨hrel, hat, hown, post⟩, timing⟩ :=
-      TcpLayerTopTimersTickReturnListenStep.return_listen_keep_step_onTime hRel hR hRows hnb hdueBefore hnow hslot hmut hst hop hnotw hmax retry
-      hr2 hno hk' ⟨hrs1, hrs2⟩ hcold hlisten hrt hsyn_pa
-    obtain ⟨postCs, postReads, postRows, postNb, postDue, sameOther⟩ := post
-    exact ⟨_, hrel, hat, hown, hfacts.1, hfacts.2.1, hfacts.2.2, listenOf rowI rs cm,
-      (slot_cases hup0 hslot at_ _).2 (Or.inl ⟨rfl, rfl⟩), ⟨fun h0 => (by cases h0),
-        fun h0 => (by cases h0)⟩, fun _ => rfl, rfl, postCs, postReads, postRows, postNb, postDue, sameOther, timing⟩
+  obtain ⟨⟨hrel, hat, hown, post⟩, timing⟩ :=
+    TcpLayerTopTimersTickReturnListenStep.return_listen_keep_step_onTime hRel hR hRows hnb hdueBefore
+      hnow hslot hmut hst hop hnotw hmax retry hr2 hno hk' ⟨hrs1, hrs2⟩ hcold hrt hsyn_pa
+  obtain ⟨postCs, postReads, postRows, postNb, postDue, sameOther⟩ := post
+  exact ⟨_, hrel, hat, hown, rfl, rfl, rfl, listenOf rowI rs cm,
+    (slot_cases hup0 hslot at_ _).2 (Or.inl ⟨rfl, rfl⟩), ⟨fun h0 => (by cases h0),
+      fun h0 => (by cases h0)⟩, fun _ => rfl, rfl, postCs, postReads, postRows, postNb, postDue,
+    sameOther, timing⟩
 
 #print axioms tick_return_listen_rel_with_timing
 

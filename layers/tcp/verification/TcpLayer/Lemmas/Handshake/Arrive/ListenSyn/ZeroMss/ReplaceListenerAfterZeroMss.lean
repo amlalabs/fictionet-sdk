@@ -394,7 +394,7 @@ theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
     writeSecond, takeEq, segRead, endsRead, stamps, rfl, rfl, ?_⟩
   exact TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws start net bytes sy ce eff eff
     decoded sg slot clocked stepped second ends false present echo (by rwa [sameClock]) decode
-    segRead (by rwa [flags]) stamps (by rwa [sameClock]) (by rwa [sameClock]) writeSecond state endsRead
+    segRead (by rwa [flags]) stamps (by rwa [sameClock]) (by rwa [sameClock]) writeSecond endsRead
     (fun full => (notFull full).elim) (fun full => (notFull full).elim)
 
 /-- A rejected SYN can replace the listener's native row while the

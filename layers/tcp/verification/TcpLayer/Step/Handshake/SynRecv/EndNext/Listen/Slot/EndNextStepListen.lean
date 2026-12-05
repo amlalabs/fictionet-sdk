@@ -92,10 +92,6 @@ theorem endNextStep_listen {mem : memory.Memory M Bf Rn Rw Ow}
     (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
     (hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some (listenRow { row with now := n' } rs)))
     (hrs : rs.from_tw = false ∧ rs.saved = none)
-    -- `settle_listen`'s keep branch: no other row listens on an overlapping bound.
-    (hlisten : ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
-      r2.state = .Listen → row.ends.local_port = r2.ends.local_port →
-      bounds_overlap row.bound r2.bound = ok false ∧ bounds_overlap r2.bound row.bound = ok false)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     EndNextStep mem laws config key s s' cs l now at_ row (listenRow { row with now := n' } rs) init inc x m
       (listenNext inc x m) :=
@@ -103,6 +99,6 @@ theorem endNextStep_listen {mem : memory.Memory M Bf Rn Rw Ow}
     hinc1_ok hinc1_closed hinc1_syns hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother
     n' hn hn' (listenRow { row with now := n' } rs).cold_mask (listenRow { row with now := n' } rs).changed
     (listenRow_deferred _ rs)
-    (listenRow_cold { row with now := n' } rs hrs.1 (hRows.cold_mask_sound at_ row hslot)) hat hrs hlisten
+    (listenRow_cold { row with now := n' } rs hrs.1 (hRows.cold_mask_sound at_ row hslot)) hat hrs
 
 end TcpLayerTopHandshakeSynRecvEndNextListenSlot

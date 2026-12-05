@@ -21,7 +21,7 @@ import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.SynRecv.Connected
-import TcpLayer.Lemmas.Handshake.SynRecv.Due.SettleListenEquiv
+import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsEquivSteps
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.ArmTaken.SynRecvGoStepSynDischarge
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Inputs
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Selected

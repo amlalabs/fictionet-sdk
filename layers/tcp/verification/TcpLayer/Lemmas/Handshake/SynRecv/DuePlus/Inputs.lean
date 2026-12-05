@@ -25,7 +25,7 @@ import TcpLayer.Lemmas.Close.Arrive.TimeWait.ArrivePhase3TimeWait
 import TcpLayer.Lemmas.Close.Arrive.TimeWait.SlotWfTwStay
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Rel.SendBufWf
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
-import TcpLayer.Lemmas.Handshake.SynRecv.Due.SettleListenEquiv
+import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsEquivSteps
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.ArmTaken.SynRecvGoStepSynDischarge
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.SavedTw
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen

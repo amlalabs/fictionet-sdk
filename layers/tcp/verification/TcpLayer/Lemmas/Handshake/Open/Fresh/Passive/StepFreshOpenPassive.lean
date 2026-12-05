@@ -29,7 +29,6 @@ import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocFreshConn
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Handshake.Open.FlushReset
 import TcpLayer.Lemmas.Handshake.Open.Helpers
-import TcpLayer.Lemmas.Handshake.Open.Listen
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
@@ -41,6 +40,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Lemmas.Frame.Rows.Parts
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -82,8 +82,7 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
     (hcl : row.state = .Closed)
     (hrst : row.reset = conn.Reset.None)
     (hgen : s.generation ≠ core.num.U64.MAX)
-    (hrep0 : row.reports.pending = false)
-    (hconf : Tcp.listen_conflicts mem s at_ lp cb = ok false) :
+    (hrep0 : row.reports.pending = false) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     ∃ (g : U64) (row' : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw) (ev : CallsEv Msg),
@@ -176,13 +175,6 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
           rw [he0, hp0, hl0]
           cases awaitsAt nm (toHostLog l ++ [he]) <;> rfl
         rw [hst_empty] at hp; cases hp)
-      (fun _ aw0 _ _ haw0 haw' => by
-        have hnew := TcpLayerTopHandshakeSynRecvListenRules.stateOf_listening_some [inc] 1 _ aw0 haw0
-        rw [awaitsAt_snoc_passive nm (toHostLog l) tg aw rfl rfl] at hnew
-        obtain rfl := Option.some.inj hnew
-        have hno := TcpLayerTopHandshakeOpenListen.passive_open_no_overlap hreads hrows hslot hcl hconf haw'
-        rw [hba_eq] at hno
-        exact hno)
       (fun _ _ _ _ _ h => by simp [tg] at h)
   -- `Kept`, `ClockInv`, `HostQueueInv`, `RowsInv`, `NotBeforeInv`, `DueInv`
   have ht_ge : r.latest l ≤ t := Nat.le_max_right _ _
@@ -365,59 +357,39 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
             · have hinj := congrArg fictionet_interface_streams.tcp.TcpName.generation (tcpNameId_inj heq)
               exact (congrArg (·.val) (hinj.trans hr'_gen)).le
 
-          cold_mask_sound := fun j rj hsj => by
+          rows := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · exact hcms'
-            · exact hrows.cold_mask_sound j rj hsj
-          live_no_reset := fun j rj hsj hne => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hr'_rst]; exact hrst
-            · exact hrows.live_no_reset j rj hsj hne
-          live_no_close_report := fun j rj hsj hne => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · exact hr'_rep_cl
-            · exact hrows.live_no_close_report j rj hsj hne
-          est_fin_none := fun j rj hsj established => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hr'_st] at established; cases established
-            · exact hrows.est_fin_none j rj hsj established
-          est_recv_fin := fun j rj hsj established => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hr'_st] at established; cases established
-            · exact hrows.est_recv_fin j rj hsj established
-          rx_shift_eq := fun j rj hsj => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hr'_rbs]; exact hrows.rx_shift_eq at_ row hslot
-            · exact hrows.rx_shift_eq j rj hsj
-          retrans_limits_wf := fun j rj hsj => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hr'_ret]
-              unfold conn.RetransLimits.DEFAULT conn.MIN_R2_SYN_MS
-              rfl
-            · exact hrows.retrans_limits_wf j rj hsj
-          syn_una_iss_sync := fun j rj hsj hft => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hr'_st] at hft; exact False.elim hft
-            · exact hrows.syn_una_iss_sync j rj hsj hft
-          ts_offset_sync := fun j rj hsj hft => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hr'_st] at hft; exact False.elim hft
-            · exact hrows.ts_offset_sync j rj hsj hft
-          receive_shift_sync := fun j rj hsj hft => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hr'_st] at hft; exact False.elim hft
-            · exact hrows.receive_shift_sync j rj hsj hft
-          pre_sync_clean := fun j rj hsj => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · exact ⟨(fun h => by rw [hr'_st] at h; cases h),
-                (fun _ => ⟨hr'_sfin, hr'_rfin, hr'_rbl,
-                  by rw [hr'_redg, hr'_rnxt]; exact (hrows.pre_sync_clean at_ row hslot).1 hcl⟩),
-                (fun h => by rw [hr'_st] at h; cases h)⟩
-            · exact hrows.pre_sync_clean j rj hsj
-          send_max_le_buf := fun j rj hsj hft => by
-            rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hr'_st] at hft; exact False.elim hft
-            · exact hrows.send_max_le_buf j rj hsj hft
+            · exact
+                { cold_mask_sound := by
+                      exact hcms'
+                  live_no_reset := fun hne => by
+                      rw [hr'_rst]; exact hrst
+                  live_no_close_report := fun hne => by
+                      exact hr'_rep_cl
+                  est_fin_none := fun established => by
+                      rw [hr'_st] at established; cases established
+                  est_recv_fin := fun established => by
+                      rw [hr'_st] at established; cases established
+                  rx_shift_eq := by
+                      rw [hr'_rbs]; exact hrows.rx_shift_eq at_ row hslot
+                  retrans_limits_wf := by
+                      rw [hr'_ret]
+                      unfold conn.RetransLimits.DEFAULT conn.MIN_R2_SYN_MS
+                      rfl
+                  syn_una_iss_sync := fun hft => by
+                      rw [hr'_st] at hft; exact False.elim hft
+                  ts_offset_sync := fun hft => by
+                      rw [hr'_st] at hft; exact False.elim hft
+                  receive_shift_sync := fun hft => by
+                      rw [hr'_st] at hft; exact False.elim hft
+                  pre_sync_clean := by
+                      exact ⟨(fun h => by rw [hr'_st] at h; cases h),
+                        (fun _ => ⟨hr'_sfin, hr'_rfin, hr'_rbl,
+                          by rw [hr'_redg, hr'_rnxt]; exact (hrows.pre_sync_clean at_ row hslot).1 hcl⟩),
+                        (fun h => by rw [hr'_st] at h; cases h)⟩
+                  send_max_le_buf := fun hft => by
+                      rw [hr'_st] at hft; exact False.elim hft }
+            · exact hrows.rows j rj hsj
           reopen_no_syn_data := fun n hn c0 hc0 y m hcar => by
             rw [hnames_eq, List.mem_append, List.mem_singleton] at hn
             by_cases hnn : n = nm
@@ -504,27 +476,6 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
             · rcases (hslot_cases i2 r2).mp hs2 with ⟨rfl, rfl⟩ | ⟨-, hs2⟩
               · rw [hr'_st] at hft2; exact False.elim hft2
               · exact hrows.unique_tcb i1 i2 r1 r2 hne hs1 hs2 hft1 hft2
-          unique_listen := fun i1 i2 r1 r2 hne hs1 hs2 hl1 hl2 hp => by
-            obtain ⟨bc, hbc, hbc_iff⟩ := listen_conflicts_spec laws.rows s n_cnt hcnt_s at_ lp cb
-            rw [hconf] at hbc; obtain rfl := ok_inj hbc
-            have hno_conf : ∀ j rj, j ≠ at_ → SlotSome mem s j rj → rj.state = .Listen →
-                rj.ends.local_port = lp → bounds_overlap rj.bound cb = ok false := by
-              intro j rj hja hsj hjl hjp
-              have hov : ∃ b, bounds_overlap rj.bound cb = ok b := by
-                cases rj.bound <;> cases cb <;> exact ⟨_, rfl⟩
-              obtain ⟨b, hb⟩ := hov
-              cases b with
-              | false => exact hb
-              | true => exact False.elim (by have := hbc_iff.mpr ⟨j, rj, hja, hsj, hjl, hjp, hb⟩; cases this)
-            rcases (hslot_cases i1 r1).mp hs1 with ⟨rfl, rfl⟩ | ⟨h1a, hs1⟩
-            · rcases (hslot_cases i2 r2).mp hs2 with ⟨rfl, rfl⟩ | ⟨h2a, hs2⟩
-              · exact False.elim (hne rfl)
-              · rw [hr'_bnd, bounds_overlap_symm]
-                exact hno_conf i2 r2 h2a hs2 hl2 (hp.symm.trans hr'_lp)
-            · rcases (hslot_cases i2 r2).mp hs2 with ⟨rfl, rfl⟩ | ⟨-, hs2⟩
-              · rw [hr'_bnd]
-                exact hno_conf i1 r1 h1a hs1 hl1 (hp.trans hr'_lp)
-              · exact hrows.unique_listen i1 i2 r1 r2 hne hs1 hs2 hl1 hl2 hp
           reopen_saved_sync := fun j rj c0 ha hftw => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨hja, ha0⟩
             · rw [hr'_ftw] at hftw; cases hftw

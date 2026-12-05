@@ -48,8 +48,8 @@ facts. From them:
   active row from before;
 * `mem_cs'`: a log of a record after the step is a log from before, or `inc2`;
 * `ChangedPairs`: the clauses of `RowsInv` over two slots, for the pairs with
-  `at_`; `changedPairs_of_same` gives them when `row'` keeps the ends, the
-  state and the bound of `row`.
+  `at_`; `changedPairs_of_same` gives them when `row'` keeps the ends and the
+  state of `row`.
 
 `TcpLayerTopFrameHostRows` (below) and `TcpLayerTopFrameHostDue` carry `RowsInv`,
 `NotBeforeInv` and `DueInv` across the step from the clauses of the changed
@@ -108,20 +108,12 @@ structure SlotStep (mem : memory.Memory M Bf Rn Rw Ow)
   clk_le : s.clock.val ≤ s'.clock.val
   reports_owed : s.reports_owed = true → s'.reports_owed = true
 
-/-- The clauses of `RowsInv` over two slots (`unique_tcb`, `unique_listen`) for the
-pairs of slot `at_`, holding `row'` on host `s'`, with another slot. -/
+/-- The clause of `RowsInv` over two slots (`unique_tcb`) for the pairs of
+slot `at_`, holding `row'` on host `s'`, with another slot. -/
 structure ChangedPairs (mem : memory.Memory M Bf Rn Rw Ow)
     (s' : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row' : conn.Conn Bf Rn) : Prop where
   unique_tcb : ∀ j r2, at_ ≠ j → SlotSome mem s' j r2 →
     HasFourTuple row'.state → HasFourTuple r2.state → row'.ends ≠ r2.ends
-  unique_listen_left : ∀ j r2, at_ ≠ j → SlotSome mem s' j r2 →
-    row'.state = .Listen → r2.state = .Listen →
-    row'.ends.local_port = r2.ends.local_port →
-    bounds_overlap row'.bound r2.bound = ok false
-  unique_listen_right : ∀ i r1, i ≠ at_ → SlotSome mem s' i r1 →
-    r1.state = .Listen → row'.state = .Listen →
-    r1.ends.local_port = row'.ends.local_port →
-    bounds_overlap r1.bound row'.bound = ok false
 
 section
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -269,25 +261,16 @@ theorem active_before (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' i
     (hne : row.state ≠ .Closed) : ActiveRowInc mem laws s cs l at_ row inc :=
   ⟨H.slot, hne, by rw [H.cs_nm]; simp, H.match0⟩
 
-/-- `ChangedPairs` when the changed row keeps the ends, the state and the bound. -/
+/-- `ChangedPairs` when the changed row keeps the ends and the state. -/
 theorem changedPairs_of_same {config : memory.Config} {key : Std.Array U8 32#usize}
     (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
     (hRows : RowsInv mem laws config key s cs l)
-    (hends : row'.ends = row.ends) (hstate : row'.state = row.state)
-    (hbound : row'.bound = row.bound) :
+    (hends : row'.ends = row.ends) (hstate : row'.state = row.state) :
     ChangedPairs mem s' at_ row' where
   unique_tcb := fun j r2 hj hs2 hf1 hf2 => by
     rw [hends]
     exact hRows.unique_tcb at_ j row r2 hj H.slot (slot_other_before H hj hs2)
       (by rw [← hstate]; exact hf1) hf2
-  unique_listen_left := fun j r2 hj hs2 hl1 hl2 hport => by
-    rw [hbound]
-    exact hRows.unique_listen at_ j row r2 hj H.slot (slot_other_before H hj hs2)
-      (by rw [← hstate]; exact hl1) hl2 (by rw [← hends]; exact hport)
-  unique_listen_right := fun i r1 hi hs1 hl1 hl2 hport => by
-    rw [hbound]
-    exact hRows.unique_listen i at_ r1 row hi (slot_other_before H (Ne.symm hi) hs1) H.slot
-      hl1 (by rw [← hstate]; exact hl2) (by rw [← hends]; exact hport)
 
 end
 
@@ -447,6 +430,15 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc inc2 : Inc Msg}
 
+/-- The row clauses of the changed row. -/
+theorem ChangedRows.rowClauses {cs' : Nat → List (Inc Msg)} {l' : List (CallsEv Msg)}
+    {at_ : Usize} {row' : conn.Conn Bf Rn} {inc2 : Inc Msg}
+    (C : ChangedRows mem laws config key s' cs' l' at_ row' inc2) : RowClauses laws config key row' :=
+  { cold_mask_sound := C.cold_mask_sound, live_no_reset := C.live_no_reset, live_no_close_report := C.live_no_close_report
+    est_fin_none := C.est_fin_none, est_recv_fin := C.est_recv_fin, rx_shift_eq := C.rx_shift_eq, retrans_limits_wf := C.retrans_limits_wf
+    syn_una_iss_sync := C.syn_una_iss_sync, ts_offset_sync := C.ts_offset_sync, receive_shift_sync := C.receive_shift_sync
+    pre_sync_clean := C.pre_sync_clean, send_max_le_buf := C.send_max_le_buf }
+
 theorem rowsInv_after
     (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -476,61 +468,14 @@ theorem rowsInv_after
     · exact C.listen_start_clean next
     · exact hRows.listen_start_clean _ hnm_l inc0 hold next
   refine hRows.keep (gen := H.host_generation) (fun _ _ hnm => (names_after H _).mp hnm)
-    { count_ok := ?_, cold_mask_sound := ?_, live_no_reset := ?_,
-      live_no_close_report := ?_, est_fin_none := ?_, est_recv_fin := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_,
-      syn_una_iss_sync := ?_, ts_offset_sync := ?_, receive_shift_sync := ?_,
-      pre_sync_clean := ?_, send_max_le_buf := ?_, reopen_no_syn_data := hreop_clean',
+    { count_ok := ?_, rows := ?_, reopen_no_syn_data := hreop_clean',
       listen_start_clean := listenClean, all_syns_ws := ?_, slot_wf := ?_,
-      closed_inc_ended := ?_, unique_tcb := ?_, unique_listen := ?_, reopen_saved_sync := ?_ }
+      closed_inc_ended := ?_, unique_tcb := ?_, reopen_saved_sync := ?_ }
   · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [H.count]; exact hc, hle⟩
   · intro i r0 hs0
     rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact C.cold_mask_sound
-    · exact hRows.cold_mask_sound i r0 hs
-  · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact C.live_no_reset
-    · exact hRows.live_no_reset i r0 hs
-  · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact C.live_no_close_report
-    · exact hRows.live_no_close_report i r0 hs
-  · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact C.est_fin_none
-    · exact hRows.est_fin_none i r0 hs
-  · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact C.est_recv_fin
-    · exact hRows.est_recv_fin i r0 hs
-  · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact C.rx_shift_eq
-    · exact hRows.rx_shift_eq i r0 hs
-  · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact C.retrans_limits_wf
-    · exact hRows.retrans_limits_wf i r0 hs
-  · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact C.syn_una_iss_sync
-    · exact hRows.syn_una_iss_sync i r0 hs
-  · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact C.ts_offset_sync
-    · exact hRows.ts_offset_sync i r0 hs
-  · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact C.receive_shift_sync
-    · exact hRows.receive_shift_sync i r0 hs
-  · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact C.pre_sync_clean
-    · exact hRows.pre_sync_clean i r0 hs
-  · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact C.send_max_le_buf
-    · exact hRows.send_max_le_buf i r0 hs
+    · exact C.rowClauses
+    · exact hRows.rows i r0 hs
   · intro nm0 hnm0 inc0 hinc0 hcr
     have hnm_l := (names_after H nm0).mp hnm0
     rcases mem_cs' H hinc0 with ⟨rfl, hp⟩ | ⟨rfl, rfl⟩ | ⟨_, hold⟩
@@ -597,12 +542,6 @@ theorem rowsInv_after
     · rcases slot_after H j r2 hs2 with ⟨rfl, rfl⟩ | ⟨_, h2⟩
       · exact fun he => P.unique_tcb i r1 (Ne.symm hne_ij) hs1 hf2 hf1 he.symm
       · exact hRows.unique_tcb i j r1 r2 hne_ij h1 h2 hf1 hf2
-  · intro i j r1 r2 hne_ij hs1 hs2 hl1 hl2
-    rcases slot_after H i r1 hs1 with ⟨rfl, rfl⟩ | ⟨_, h1⟩
-    · exact P.unique_listen_left j r2 hne_ij hs2 hl1 hl2
-    · rcases slot_after H j r2 hs2 with ⟨rfl, rfl⟩ | ⟨_, h2⟩
-      · exact P.unique_listen_right i r1 hne_ij hs1 hl1 hl2
-      · exact hRows.unique_listen i j r1 r2 hne_ij h1 h2 hl1 hl2
   · intro i r0 inc0 hact_i hftw
     rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨hne_i, hact0⟩
     · exact C.reopen_saved_sync hact_i hftw

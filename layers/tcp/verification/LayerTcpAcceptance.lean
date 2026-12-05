@@ -2920,24 +2920,17 @@ theorem soft_icmp_error_wit :
 
 #rfc_acceptance TcpLayerTier1.host_open_collision_rfc
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
-    testHost, 1#usize, testHost_count, 0#usize, 80#u16, .Any, .Any, rfl,
+    testHost, 1#usize, testHost_count, 0#usize, 80#u16, .Any,
     .V4 (core.num.U32.to_be_bytes 1#u32), .V4 (core.num.U32.to_be_bytes 3758096385#u32), groupEnds,
     by simp [network_of, groupEnds, lift, AddressOctets.u32_from_to], 0#u64, row,
     by simp [testMem, sliceRows, testHost, sl1], trivial⟩)
-  (mutant row_listen_conflicts := fun r port _ => ok (r.incarnation.ends.local_port == port))
-  (refutes := fun claim => by
-    have h := ((claim testMem testHost 1#usize testHost_count 0#usize 80#u16 .Any .Any rfl
+  (mutant Tcp.host_open_passive := fun _ s _ _ _ => ok (.Refused .PortInUse, s))
+  (refutes := fun claim =>
+    (claim testMem testHost 1#usize testHost_count 0#usize 80#u16 .Any
       (.V4 (core.num.U32.to_be_bytes 1#u32)) (.V4 (core.num.U32.to_be_bytes 3758096385#u32)) groupEnds
       (by simp [network_of, groupEnds, lift, AddressOctets.u32_from_to]) 0#u64 row
-      (by simp [testMem, sliceRows, testHost, sl1])).1
-      { row with
-        incarnation :=
-          { row.incarnation with
-            state := .SynSent,
-            ends := { row.incarnation.ends with local_port := 80#u16 } } }).1
-      (fun hc => by cases hc)
-    simp at h)
-  (pin := 3029791792052552874)
+      (by simp [testMem, sliceRows, testHost, sl1])).1 _ _ rfl rfl)
+  (pin := 13444356198273202054)
 
 def chalThrottledRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
   { row with

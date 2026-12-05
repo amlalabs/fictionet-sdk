@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.Parts
 
 /-! # TcpLayerTopRowsInvPlusHost: the implementation-local setting step -/
 
@@ -173,30 +174,9 @@ theorem step_local_setting_bump_plus
           rw [hsame] at hnm
           exact hnm)
       { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, hcnt_eq.trans hn, hle⟩
-        cold_mask_sound := fun j r' hs => by
-          obtain ⟨r0, hs0, x, rfl, _⟩ := hslot_back j r' hs; exact hRows.cold_mask_sound j r0 hs0
-        live_no_reset := fun j r' hs => by
-          obtain ⟨r0, hs0, x, rfl, _⟩ := hslot_back j r' hs; exact hRows.live_no_reset j r0 hs0
-        live_no_close_report := fun j r' hs => by
-          obtain ⟨r0, hs0, x, rfl, _⟩ := hslot_back j r' hs; exact hRows.live_no_close_report j r0 hs0
-        est_fin_none := fun j r' hs => by
-          obtain ⟨r0, hs0, x, rfl, _⟩ := hslot_back j r' hs; exact hRows.est_fin_none j r0 hs0
-        est_recv_fin := fun j r' hs => by
-          obtain ⟨r0, hs0, x, rfl, _⟩ := hslot_back j r' hs; exact hRows.est_recv_fin j r0 hs0
-        rx_shift_eq := fun j r' hs => by
-          obtain ⟨r0, hs0, x, rfl, _⟩ := hslot_back j r' hs; exact hRows.rx_shift_eq j r0 hs0
-        retrans_limits_wf := fun j r' hs => by
-          obtain ⟨r0, hs0, x, rfl, _⟩ := hslot_back j r' hs; exact hRows.retrans_limits_wf j r0 hs0
-        syn_una_iss_sync := fun j r' hs => by
-          obtain ⟨r0, hs0, x, rfl, _⟩ := hslot_back j r' hs; exact hRows.syn_una_iss_sync j r0 hs0
-        ts_offset_sync := fun j r' hs => by
-          obtain ⟨r0, hs0, x, rfl, _⟩ := hslot_back j r' hs; exact hRows.ts_offset_sync j r0 hs0
-        receive_shift_sync := fun j r' hs => by
-          obtain ⟨r0, hs0, x, rfl, _⟩ := hslot_back j r' hs; exact hRows.receive_shift_sync j r0 hs0
-        pre_sync_clean := fun j r' hs => by
-          obtain ⟨r0, hs0, x, rfl, _⟩ := hslot_back j r' hs; exact hRows.pre_sync_clean j r0 hs0
-        send_max_le_buf := fun j r' hs => by
-          obtain ⟨r0, hs0, x, rfl, _⟩ := hslot_back j r' hs; exact hRows.send_max_le_buf j r0 hs0
+        rows := fun j r' hs => by
+          obtain ⟨r0, hs0, x, rfl, _⟩ := hslot_back j r' hs
+          exact (hRows.rows j r0 hs0).of_reads rfl
         reopen_no_syn_data := by rw [hsame]; exact hRows.reopen_no_syn_data
         listen_start_clean := by rw [hsame]; exact hRows.listen_start_clean
         all_syns_ws := by rw [hsame]; exact hRows.all_syns_ws
@@ -215,10 +195,6 @@ theorem step_local_setting_bump_plus
           obtain ⟨o1, h1, _, rfl, _⟩ := hslot_back j1 r1 hs1
           obtain ⟨o2, h2, _, rfl, _⟩ := hslot_back j2 r2 hs2
           exact hRows.unique_tcb j1 j2 o1 o2 hij h1 h2
-        unique_listen := fun j1 j2 r1 r2 hij hs1 hs2 => by
-          obtain ⟨o1, h1, _, rfl, _⟩ := hslot_back j1 r1 hs1
-          obtain ⟨o2, h2, _, rfl, _⟩ := hslot_back j2 r2 hs2
-          exact hRows.unique_listen j1 j2 o1 o2 hij h1 h2
         reopen_saved_sync := fun j r' inc ha hftw => by
           obtain ⟨r0, x, rfl, hx, ha0⟩ := hact_back j r' inc ha
           obtain ⟨r1, r2, sv, pre, prev, hsv, hcs_eq, hbody, hbodySeat⟩ := hRows.reopen_saved_sync j r0 inc ha0 hftw

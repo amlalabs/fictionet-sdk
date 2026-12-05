@@ -18,7 +18,6 @@ import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Handshake.SynRecv.Resumed
-import TcpLayer.Lemmas.Handshake.SynRecv.Settle
 import TcpLayer.Lemmas.Handshake.Tick.Specs.PostRestoreTwTimers
 import TcpLayer.Lemmas.Handshake.Tick.Specs.SynR1RowSound
 import TcpLayer.Lemmas.Handshake.Tick.Specs.TickSynSpec
@@ -49,7 +48,6 @@ open TcpLayerTopTimersTickTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickReturnRun
-open TcpLayerTopHandshakeSynRecvSettle
 open TcpLayerTopTimersTickReturnListenStep (SynRetryMatches)
 open TcpLayerScoreboard (ok_inj)
 
@@ -61,12 +59,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem}
 
 include laws in
-/-- A successful row tick preserves the host frame, including when a return to
-LISTEN closes the selected slot because another listener overlaps. -/
+/-- A successful row tick preserves the host frame. -/
 theorem tick_frame_of_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     {row row1 : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {back : Option (conn.Conn Bf Rn) → Rw}
-    (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hrun : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -76,37 +72,8 @@ theorem tick_frame_of_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     TickFrame mem s s' at_ := by
   rw [tick_row_for_take_spec mem s at_ now row row1 back hmut hrun] at htick
   have hup := slotUpdate_raise (laws := laws) (row1 := row1) hmut
-  have hslot1 : SlotSome mem { s with rows := back (some row1) } at_ row1 :=
-    (slot_cases hup hslot at_ _).2 (Or.inl ⟨rfl, rfl⟩)
-  by_cases hb : backToListen row.state row1.state = true
-  · simp only [hb, ↓reduceIte] at htick
-    by_cases hc : ListenConflict mem { s with rows := back (some row1) } at_
-        row1.ends.local_port row1.bound
-    · obtain ⟨rs, row2, _, hcl, _, _, _, _, _⟩ :=
-        TcpLayerTopTimersTickRow.close_row_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst row1
-      obtain ⟨back2, hm2, hs2⟩ := settle_listen_close_spec laws _ at_ row1 row2 hslot1 hc hcl
-      rw [hs2, bind_ok] at htick
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
-      obtain ⟨hc2, hr2⟩ := laws.rows.2.1 _ at_ row1 back2 hm2 row2
-      refine
-        { clock := rfl, key_eq := rfl, turn := rfl, owed := rfl,
-          owed_start := rfl, owed_len := rfl, deferred_mask := rfl, deferred_at := rfl,
-          prepared := rfl, built := rfl, count := hc2.trans hup.count, other := ?_ }
-      intro j hj
-      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back2 (some row2)) j = _
-      rw [hr2 j]
-      obtain ⟨_, hr1⟩ := laws.rows.2.1 s.rows at_ row back hmut row1
-      simp only [hj, ↓reduceIte]
-      rw [hr1 j]
-      simp only [hj, ↓reduceIte]
-    · rw [settle_listen_keep_spec laws _ at_ row1 hslot1 hc, bind_ok] at htick
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
-      exact tickFrame_of_slotUpdate hup rfl rfl
-  · simp only [hb, Bool.false_eq_true, ↓reduceIte] at htick
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
-    exact tickFrame_of_slotUpdate hup rfl rfl
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
+  exact tickFrame_of_slotUpdate hup rfl rfl
 
 variable {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -190,7 +157,7 @@ theorem tick_row_out_return_listen_of_run_with_timing {s s' : Tcp M Bf Rn Rw Ow}
     unfold TickRun
     simp only [hdue.1.2.1]
     exact hrun
-  have hframe := tick_frame_of_run (laws := laws) hslot hmut hrun' htick
+  have hframe := tick_frame_of_run (laws := laws) hmut hrun' htick
   obtain ⟨es, hr, ha, ho, _, _, hs, row', hslot', hc, hk, suffix, post⟩ :=
     TcpLayerTopTimersTickReturnListenRel.tick_return_listen_rel_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue retry htick hp
   refine ⟨?_, es, hr, ha, ho, suffix, post⟩
@@ -250,7 +217,7 @@ theorem tick_row_out_return_tw_of_run_with_timing_records {s s' : Tcp M Bf Rn Rw
     unfold TickRun
     simp only [hdue.1.2.1]
     exact hrun
-  have hframe := tick_frame_of_run (laws := laws) hslot hmut hrun' htick
+  have hframe := tick_frame_of_run (laws := laws) hmut hrun' htick
   obtain ⟨es, hr, ha, ho, _, _, hs, hslot', hc, suffix, postCs, postReads, postRows, postNb,
     postDue, sameOther, lastLog, timing⟩ :=
     TcpLayerTopTimersTickReturnTwRel.tick_return_tw_rel_with_timing_records hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue htick retry hp

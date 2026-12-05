@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Frame.Log
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.Parts
 
 /-! # TcpLayerTopRowsInvPlusHost: TcpTopInvPlus after splicing in a fresh opened row -/
 
@@ -181,18 +182,7 @@ theorem tcpTopInvPlus_of_fresh_open_splice
   have hRows' : RowsInv mem laws config key s' cs_comb (l ++ [ev]) :=
     (hRows_rel'.keep (fun _ _ hg => hg)
     { count_ok := hRows_rel'.count_ok
-      cold_mask_sound := hRows_rel'.cold_mask_sound
-      live_no_reset := hRows_rel'.live_no_reset
-      live_no_close_report := hRows_rel'.live_no_close_report
-      est_fin_none := hRows_rel'.est_fin_none
-      est_recv_fin := hRows_rel'.est_recv_fin
-      rx_shift_eq := hRows_rel'.rx_shift_eq
-      retrans_limits_wf := hRows_rel'.retrans_limits_wf
-      syn_una_iss_sync := hRows_rel'.syn_una_iss_sync
-      ts_offset_sync := hRows_rel'.ts_offset_sync
-      receive_shift_sync := hRows_rel'.receive_shift_sync
-      pre_sync_clean := hRows_rel'.pre_sync_clean
-      send_max_le_buf := hRows_rel'.send_max_le_buf
+      rows := hRows_rel'.rows
       reopen_no_syn_data := hreop'
       listen_start_clean := hlis'
       all_syns_ws := hws'
@@ -240,7 +230,6 @@ theorem tcpTopInvPlus_of_fresh_open_splice
             (fun e he' ta hta => by rw [← hRel'.clock_inv.clock_eq]; exact hRel'.clock_inv.host_time_le e he' ta hta)
             hrec' hn (by simp [cs_comb, hnn, hn0, hc0]) hend⟩
       unique_tcb := hRows_rel'.unique_tcb
-      unique_listen := hRows_rel'.unique_listen
       reopen_saved_sync := fun j rj c0 ha hftw => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha_rel⟩ | ⟨hja, ha0⟩
         · obtain ⟨r1, r2, sv, pre, prev, hsv, hcs_eq, -⟩ := hRows_rel'.reopen_saved_sync at_ row' c0 ha_rel hftw

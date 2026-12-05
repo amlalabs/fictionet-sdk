@@ -201,24 +201,6 @@ theorem offer_reset_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64) o s'
         · intro h
           have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact q1
 
-theorem settle_listen_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) b s'
-    (h : Tcp.settle_listen mem s at' = ok (b, s')) (hq : HostOk lw s) : HostOk lw s' := by
-  unfold Tcp.settle_listen at h
-  obtain ⟨o, _, h⟩ := bind_ok_inv h
-  cases o with
-  | none => finp
-  | some row =>
-    obtain ⟨bc, _, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨⟨o1, _⟩, _, h⟩ := bind_ok_inv h
-      simp only [uncurry] at h
-      cases o1 with
-      | none => finp
-      | some row1 =>
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        finp
-    · finp
-
 private theorem offer_plan_branch_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64)
     (row : conn.Conn Bf Rn) (row_mut_back : Option (conn.Conn Bf Rn) → Rw) o s'
     (hq : HostOk lw s)
@@ -279,28 +261,22 @@ theorem offer_after_tick_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now eff : 
   | none => finp
   | some row =>
     dsimp only at h
-    obtain ⟨⟨⟨reported, advised, relisten⟩, row1⟩, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨⟨reported, advised⟩, row1⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry] at h
     obtain ⟨⟨t, b⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry] at h
     obtain ⟨b1, _, h⟩ := bind_ok_inv h
-    obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
-    have hq1 : HostOk lw self1 := by
-      split at hself1
-      · obtain ⟨⟨_, self2⟩, hset, hself1⟩ := bind_ok_inv hself1
-        simp only [uncurry] at hself1
-        rw [← ok_inj hself1]
-        exact settle_listen_queue lw _ _ _ _ hset hq
-      · rw [← ok_inj hself1]; exact hq
     obtain ⟨⟨o1, back1⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry] at h
     cases o1 with
     | none =>
       dsimp only at h
-      have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact hq1
+      have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact hq
     | some row2 =>
       dsimp only at h
-      exact offer_plan_branch_queue lw self1 at' now row2 back1 o s' hq1 h
+      exact offer_plan_branch_queue lw
+        { s with rows := t, reports_owed := b, advice_owed := b1, clock := eff }
+        at' now row2 back1 o s' hq h
 
 theorem offer_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64) o s'
     (hq : HostOk lw s) (h : Tcp.offer mem s at' now = ok (o, s')) : HostOk lw s' := by

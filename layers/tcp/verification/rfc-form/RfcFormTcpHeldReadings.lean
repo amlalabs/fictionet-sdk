@@ -141,7 +141,7 @@ theorem nextStart_listen_none {Message : Type} (c : Conn Message) (b? : Option (
       · rename_i htl; simp only [htl, ↓reduceIte]
         split at h
         · cases h
-        · rename_i hnr; simp only [hnr, ↓reduceIte]; rfl
+        · rename_i hnr; simp only [hnr, ↓reduceIte]
       · split at h <;> cases h
     | closed _ c0 =>
       cases c0 with
@@ -149,7 +149,7 @@ theorem nextStart_listen_none {Message : Type} (c : Conn Message) (b? : Option (
         simp only at h ⊢
         split at h
         · cases h
-        · rename_i hnr; simp only [hnr, ↓reduceIte]; rfl
+        · rename_i hnr; simp only [hnr, ↓reduceIte]
       | hardIcmp _ => exact h
       | _ => simp at h
     | _ => simp at h
@@ -196,7 +196,7 @@ theorem nextStart_resumed {Message : Type} (c : Conn Message) (b? : Option (Conn
       · simp only [htl, ↓reduceIte] at h
         by_cases hr : c.start = .reopened
         · exact hr
-        · simp only [hr, ↓reduceIte] at h; split at h <;> cases h
+        · simp only [hr, ↓reduceIte] at h; cases h
       · simp only [htl, ↓reduceIte] at h
         split at h <;> cases h
     | closed _ c0 =>
@@ -205,7 +205,7 @@ theorem nextStart_resumed {Message : Type} (c : Conn Message) (b? : Option (Conn
         simp only at h
         by_cases hr : c.start = .reopened
         · exact hr
-        · simp only [hr, ↓reduceIte] at h; split at h <;> cases h
+        · simp only [hr, ↓reduceIte] at h; cases h
       | hardIcmp passive => cases passive <;> simp at h
       | _ => simp at h
     | _ => simp at h

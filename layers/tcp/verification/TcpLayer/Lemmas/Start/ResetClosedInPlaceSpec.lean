@@ -567,4 +567,25 @@ theorem initialRowFacts_of_reset
       by rw [he_l0]; trivial,
       fun _ hx => by rw [he_l0] at hx; simp [TcpLayerSackInv.boardOf] at hx⟩
 
+/-- A fresh CLOSED row holds the row clauses of `RowsInv`. -/
+theorem InitialRowFacts.rowClauses
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize} {row : conn.Conn Bf Rn}
+    (f : InitialRowFacts laws config row) : TcpLayerTopInv.RowClauses laws config key row where
+  cold_mask_sound := f.cold_mask_sound
+  live_no_reset := fun _ => f.reset
+  live_no_close_report := fun hne => absurd f.state hne
+  est_fin_none := fun hest => by rw [f.state] at hest; cases hest
+  est_recv_fin := fun hest => by rw [f.state] at hest; cases hest
+  rx_shift_eq := f.receive_shift
+  retrans_limits_wf := by
+    rw [f.retrans]
+    unfold conn.RetransLimits.DEFAULT conn.MIN_R2_SYN_MS
+    rfl
+  syn_una_iss_sync := fun hft => by rw [f.state] at hft; exact False.elim hft
+  ts_offset_sync := fun hft => by rw [f.state] at hft; exact False.elim hft
+  receive_shift_sync := fun hft => by rw [f.state] at hft; exact False.elim hft
+  pre_sync_clean := by simp [f.state, f.receive_span]
+  send_max_le_buf := fun hft => by rw [f.state] at hft; exact False.elim hft
+
 end TcpLayerTopStart

@@ -676,60 +676,29 @@ def IncHostOpenOk (log : List (HostEv Message)) (cs : Nat → List (Inc Message)
    *  Return "error: connection already exists".
 -/
 
-/-- Whether two passive OPEN address/port bindings overlap (matching
-`bounds_overlap` and `row_listen_conflicts`). -/
-def awaitsOverlap (a b : Awaits Address) : Bool :=
-  a.port == b.port &&
-    match a.address, b.address with
-    | none, _ | _, none => true
-    | some x, some y => x == y
+/-- A passive incarnation that ends toward LISTEN (`nextStart c.toConn =
+.listen`: a reset or the timeout in SYN-RECEIVED, or a hard ICMP error) is
+followed by the record's next incarnation, in LISTEN, whether or not another
+record listens on its port. RFC 9293 §3.10.7.4: "return this connection to
+LISTEN state and return".
 
-/-- Prefix of `log` strictly before the `k`-th event of record `nm` (1-indexed:
-for `k = prevOwnLen + c.own.length`, gives the host prefix right before `c`'s
-ending event, where every other record `nm' ≠ nm` has the exact same listening
-state as immediately after `c`'s ending event). -/
-def hostPrefixAt (nm : Nat) : List (HostEv Message) → Nat → List (HostEv Message)
-  | [], _ => []
-  | e :: rest, k =>
-    match e with
-    | .conn n _ =>
-      if n = nm then
-        if k ≤ 1 then [] else e :: hostPrefixAt nm rest (k - 1)
-      else e :: hostPrefixAt nm rest k
-    | _ => e :: hostPrefixAt nm rest k
-
-/-- Whether another record already listens on an overlapping bound of `aw`
-after the host events `pre`. -/
-def otherListenerAt (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
-    (nm : Nat) (aw : Awaits Address) : Prop :=
-  ∃ nm' ∈ names pre, nm' ≠ nm ∧
-    ∃ aw' ∈ (recordAt cs pre nm').listening, awaitsOverlap aw' aw = true
-
-/-- Host-level deterministic `toListen` rule (v2.2 `unique_listen` Option (a)):
-when a passive `SYN-RECEIVED` incarnation `c` ends with `toListen` or
-`toListenTimeout` (`nextStart c.toConn = .listen`), it returns to `.listen` if
-and only if no other record listens on an overlapping bound of its passive port
-at that point; otherwise it closes (`.fresh`, no `.listen` incarnation). -/
+RFC 793 §2.7 allows "several pending passive OPENs (recorded in TCBs) with
+the same local socket". -/
 def ToListenOk (log : List (HostEv Message)) (cs : Nat → List (Inc Message)) : Prop :=
   ∀ nm ∈ names log, ∀ idx c,
     (cs nm)[idx]? = some c →
     ended c.proto = true →
     nextStart c.toConn = .listen →
-    let k := ((cs nm).take (idx + 1)).foldl (fun acc x => acc + x.own.length) 0
-    let pre := hostPrefixAt nm log k
-    let blocked : Prop := ∃ aw, awaitsAt nm pre = some aw ∧ otherListenerAt cs pre nm aw
-    match (cs nm)[idx + 1]? with
-    | some d => (d.start = .fresh ↔ blocked) ∧ (d.start = .listen ↔ ¬ blocked)
-    | none => blocked
+    ∃ d, (cs nm)[idx + 1]? = some d ∧ d.start = .listen
 
 /-- The host rules of the log: every event's after the events before it,
 per-incarnation MUST-41/MUST-42 OPEN rules (`IncHostOpenOk`), 4-tuple
 uniqueness across distinct live connection records (RFC 793 §2.7; RFC 9293
 §3.3.1, §3.10.1), including active OPEN collision checks using either `x.pair`
 or the record's incarnation pair so `x.pair = none` cannot skip the check,
-listener uniqueness (at most one listening record per overlapping port/address),
-deterministic `toListen` return-vs-close (`ToListenOk`), and host-wide
-non-decreasing timestamps. -/
+the return to LISTEN of a passive incarnation that ends toward it
+(`ToListenOk`), and host-wide non-decreasing timestamps. Several records may
+listen on one port and address. -/
 def HostRules (log : List (HostEv Message)) (cs : Nat → List (Inc Message)) : Prop :=
   (∀ i e, log[i]? = some e → EvOk cs (log.take i) e) ∧
   IncHostOpenOk log cs ∧
@@ -741,10 +710,6 @@ def HostRules (log : List (HostEv Message)) (cs : Nat → List (Inc Message)) : 
     (x.pair = some p ∨
       ∃ c, incAt (cs nm) (subLog nm (log.take i)).length = some c ∧ c.pair = p) →
     ∀ nm', nm' ≠ nm → p ∉ (recordAt cs (log.take i) nm').tcbs) ∧
-  (∀ i nm₁ nm₂ aw₁ aw₂, nm₁ ≠ nm₂ →
-    aw₁ ∈ (recordAt cs (log.take i) nm₁).listening →
-    aw₂ ∈ (recordAt cs (log.take i) nm₂).listening →
-    awaitsOverlap aw₁ aw₂ = false) ∧
   ToListenOk log cs ∧
   List.Pairwise (fun a b => ∀ ta tb, a.time = some ta → b.time = some tb → ta ≤ tb) log
 
@@ -822,7 +787,6 @@ theorem form_allowed_nil : (form Message cfgOf secret tolPpm cfg).Allowed [] :=
     ⟨fun _ _ _ h => by simp at h, fun _ _ _ _ h => by simp at h⟩,
     fun _ _ _ _ _ h => by simp [recordAt, stateOf, current] at h,
     fun _ _ _ _ _ _ _ _ h => by simp at h,
-    fun _ _ _ _ _ _ h => by simp [recordAt, stateOf, current] at h,
     fun _ h => by simp [names] at h,
     List.Pairwise.nil⟩⟩⟩
 
@@ -830,55 +794,6 @@ theorem form_allowed_nil : (form Message cfgOf secret tolPpm cfg).Allowed [] :=
 theorem form_finished_nil : (form Message cfgOf secret tolPpm cfg).Finished [] := by
   obtain ⟨cs, h⟩ := (form_allowed_nil : (form Message cfgOf secret tolPpm cfg).Allowed [])
   exact ⟨cs, h, fun _ hn => by simp [names] at hn, fun _ hn => by simp [names] at hn⟩
-
-theorem hostPrefixAt_append_left (nm : Nat) (L₁ L₂ : List (HostEv Message)) (k : Nat)
-    (hk : 1 ≤ k) (hle : k ≤ (subLog nm L₁).length) :
-    hostPrefixAt nm (L₁ ++ L₂) k = hostPrefixAt nm L₁ k := by
-  induction L₁ generalizing k with
-  | nil => simp [subLog] at hle; omega
-  | cons e rest ih =>
-    cases e with
-    | conn n x =>
-      simp only [List.cons_append, hostPrefixAt]
-      by_cases hn : n = nm
-      · subst hn
-        simp only [↓reduceIte]
-        by_cases hk1 : k ≤ 1
-        · simp [hk1]
-        · simp only [hk1, ↓reduceIte]
-          simp only [subLog, ↓reduceIte, List.length_cons] at hle
-          rw [ih (k - 1) (by omega) (by omega)]
-      · simp only [hn, ↓reduceIte]
-        simp only [subLog, hn, ↓reduceIte] at hle
-        rw [ih k hk hle]
-    | _ =>
-      simp only [List.cons_append, hostPrefixAt]
-      simp only [subLog] at hle
-      rw [ih k hk hle]
-
-theorem hostPrefixAt_eq_take (nm : Nat) (L : List (HostEv Message)) (k : Nat) :
-    ∃ m ≤ L.length, hostPrefixAt nm L k = L.take m := by
-  induction L generalizing k with
-  | nil => exact ⟨0, le_refl _, rfl⟩
-  | cons e rest ih =>
-    cases e with
-    | conn n x =>
-      simp only [hostPrefixAt]
-      by_cases hn : n = nm
-      · subst hn
-        simp only [↓reduceIte]
-        by_cases hk1 : k ≤ 1
-        · exact ⟨0, Nat.zero_le _, by simp [hk1]⟩
-        · simp only [hk1, ↓reduceIte]
-          obtain ⟨m, hm, heq⟩ := ih (k - 1)
-          exact ⟨m + 1, by simp; omega, by simp [heq]⟩
-      · simp only [hn, ↓reduceIte]
-        obtain ⟨m, hm, heq⟩ := ih k
-        exact ⟨m + 1, by simp; omega, by simp [heq]⟩
-    | _ =>
-      simp only [hostPrefixAt]
-      obtain ⟨m, hm, heq⟩ := ih k
-      exact ⟨m + 1, by simp; omega, by simp [heq]⟩
 
 theorem foldl_own_length_eq (cs : List (Inc Message)) (init : Nat) :
     cs.foldl (fun acc x => acc + x.own.length) init =

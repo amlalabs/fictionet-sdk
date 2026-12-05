@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Recoverable.OnTime.OnTimeOfRelSameHost
 import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.Same
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -199,67 +200,26 @@ theorem tcpTopRel_clock_step_core_with
     · rintro ⟨i, row, hs, h1, h2, h3⟩
       exact ⟨i, row, (hslot_iff i row).mpr hs, h1, h2, (hmatch_iff _ _ _).mpr h3⟩
   have hRows' : RowsInv mem laws config key sClk cs (l ++ [.clockTick t]) :=
-    (hRows.keep (gen := hsClk_gen) (fun i g hnm => by
-        rw [hto] at hnm
-        exact hnm)
-    { count_ok := by rw [hsClk_rows]; exact hRows.count_ok
-      cold_mask_sound := fun i row hs => hRows.cold_mask_sound i row ((hslot_iff i row).mp hs)
-      live_no_reset := fun i row hs => hRows.live_no_reset i row ((hslot_iff i row).mp hs)
-      live_no_close_report := fun i row hs => hRows.live_no_close_report i row ((hslot_iff i row).mp hs)
-      est_fin_none := fun i row hs => hRows.est_fin_none i row ((hslot_iff i row).mp hs)
-      est_recv_fin := fun i row hs => hRows.est_recv_fin i row ((hslot_iff i row).mp hs)
-      rx_shift_eq := fun i row hs => hRows.rx_shift_eq i row ((hslot_iff i row).mp hs)
-      retrans_limits_wf := fun i row hs => hRows.retrans_limits_wf i row ((hslot_iff i row).mp hs)
-      syn_una_iss_sync := fun i row hs => hRows.syn_una_iss_sync i row ((hslot_iff i row).mp hs)
-      ts_offset_sync := fun i row hs => hRows.ts_offset_sync i row ((hslot_iff i row).mp hs)
-      receive_shift_sync := fun i row hs => hRows.receive_shift_sync i row ((hslot_iff i row).mp hs)
-      pre_sync_clean := fun i row hs => hRows.pre_sync_clean i row ((hslot_iff i row).mp hs)
-      send_max_le_buf := fun i row hs => hRows.send_max_le_buf i row ((hslot_iff i row).mp hs)
-      reopen_no_syn_data := by rw [hto]; exact hRows.reopen_no_syn_data
-      listen_start_clean := by rw [hto]; exact hRows.listen_start_clean
-      all_syns_ws := by rw [hto]; exact hRows.all_syns_ws
-      slot_wf := fun i row hs => by
-        have hw := hRows.slot_wf i row ((hslot_iff i row).mp hs)
-        refine { hw with
-            listener := ?_
-            connected := ?_ }
-        · intro hli
-          obtain ⟨hw1, inc, hgl, hm, hg⟩ := hw.listener hli
-          exact ⟨hw1, inc, hgl, (hmatch_iff _ _ _).mpr hm, hg⟩
-        · intro hft
-          rcases hw.connected hft with
-            ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16,
-             h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, inc, hgl, hm, hg⟩
-          exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16,
-            h17, h18, h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29,
-            inc, hgl, (hmatch_iff _ _ _).mpr hm, hg⟩
-      closed_inc_ended := fun nm hnm inc hinc hna => by
-        rw [hto] at hnm
-        have hna0 : ¬ ActiveRowOwns mem laws s l nm inc := fun h => hna ((howns_iff nm inc).mpr h)
-        obtain ⟨h1, h2, h3⟩ := hRows.closed_inc_ended nm hnm inc hinc hna0
-        refine ⟨h1, h2, fun hrec' => ?_⟩
-        -- Recoverability at `t` implies recoverability at `latest l`:
-        have hrec_l : r.Recoverable l (r.latest l) := by
-          obtain ⟨ext, hown, hfrom, hfin⟩ := hrec'
-          refine ⟨.clockTick t :: ext, ?_, ?_, ?_⟩
-          · intro e he; rcases List.mem_cons.mp he with rfl | h0
-            · exact ⟨rfl, rfl⟩
-            · exact hown e h0
-          · intro e he te hte
-            rcases List.mem_cons.mp he with rfl | h0
-            · simp only [r, tcpHostForm, HostCalls.form, CallsEv.time, Option.some.injEq] at hte
-              subst hte; exact latest_le_clock l now
-            · rw [hlat'] at hfrom
-              exact Nat.le_trans (latest_le_clock l now) (hfrom e h0 te hte)
-          · simpa [List.append_assoc] using hfin
-        obtain ⟨ha, hf⟩ := h3 hrec_l
-        exact ⟨ackDeadlinesOkCalls_append_right ha, finishedAckOkCalls_append_right hf⟩
-      unique_tcb := fun i j r1 r2 hne h1 h2 =>
-        hRows.unique_tcb i j r1 r2 hne ((hslot_iff i r1).mp h1) ((hslot_iff j r2).mp h2)
-      unique_listen := fun i j r1 r2 hne h1 h2 =>
-        hRows.unique_listen i j r1 r2 hne ((hslot_iff i r1).mp h1) ((hslot_iff j r2).mp h2)
-      reopen_saved_sync := fun i row inc hact =>
-        hRows.reopen_saved_sync i row inc ((hact_iff i row inc).mp hact) })
+    TcpLayerTopFrameRows.rowsInv_same_slots (gen := hsClk_gen) hRows (by rw [hsClk_rows]) (fun i r hs => (hslot_iff i r).mp hs)
+      (fun nm h => by rw [hto] at h; exact h) (fun _ _ _ hm => (hmatch_iff _ _ _).mpr hm)
+      (fun i r inc ha => (hact_iff i r inc).mp ha) (fun nm inc h => (howns_iff nm inc).mpr h)
+      (fun _ _ _ _ _ h3 hrec' => by
+          -- Recoverability at `t` implies recoverability at `latest l`:
+          have hrec_l : r.Recoverable l (r.latest l) := by
+            obtain ⟨ext, hown, hfrom, hfin⟩ := hrec'
+            refine ⟨.clockTick t :: ext, ?_, ?_, ?_⟩
+            · intro e he; rcases List.mem_cons.mp he with rfl | h0
+              · exact ⟨rfl, rfl⟩
+              · exact hown e h0
+            · intro e he te hte
+              rcases List.mem_cons.mp he with rfl | h0
+              · simp only [r, tcpHostForm, HostCalls.form, CallsEv.time, Option.some.injEq] at hte
+                subst hte; exact latest_le_clock l now
+              · rw [hlat'] at hfrom
+                exact Nat.le_trans (latest_le_clock l now) (hfrom e h0 te hte)
+            · simpa [List.append_assoc] using hfin
+          obtain ⟨ha, hf⟩ := h3 hrec_l
+          exact ⟨ackDeadlinesOkCalls_append_right ha, finishedAckOkCalls_append_right hf⟩)
   have hNB' : NotBeforeInv mem laws sClk cs (l ++ [.clockTick t]) :=
     { rto_floor := fun i row inc hact => hNB.rto_floor i row inc ((hact_iff _ _ _).mp hact)
       persist_floor := fun i row inc hact => hNB.persist_floor i row inc ((hact_iff _ _ _).mp hact)

@@ -63,9 +63,6 @@ theorem rel_of_slot_reincarnate_fit {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     (hreset : row'.reset = row.reset)
     (hst_old : row.state = .SynReceived)
     (hst_new : row'.state = .Listen ∨ row'.state = .TimeWait ∨ row'.state = .Closed)
-    (hlisten_free : row'.state = .Listen → ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
-      r2.state = .Listen → row'.ends.local_port = r2.ends.local_port →
-      bounds_overlap row'.bound r2.bound = ok false ∧ bounds_overlap r2.bound row'.bound = ok false)
     (hdefer : row'.state ≠ .Closed → (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
     (hhost : toHostLog es = xs.map (HostEv.conn (slotRecordId at_ row)))
@@ -114,7 +111,7 @@ theorem rel_of_slot_reincarnate_fit {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsE
   obtain ⟨postCs, ie, cn, f1, f2, f3, f4, f5, f6, f7, f8, f9, fitted⟩ := hnew cs hR hRows before
   have fixed := rel_of_slot_reincarnate_with_records (cs' := postCs) (ie := ie) (cn := cn)
     hRel hR hRows hnb hdueBefore hslot hup hro hao hgen hends hbound hreset hst_old hst_new
-    hlisten_free hdefer hhost hwire hwire_nrc hxopen hxtime hsilent htime howed hprs hpend
+    hdefer hhost hwire hwire_nrc hxopen hxtime hsilent htime howed hprs hpend
     ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9⟩
   exact ⟨fixed.1, postCs, fixed.2.1, fixed.2.2.1, fixed.2.2.2.1, fixed.2.2.2.2.1,
     fixed.2.2.2.2.2, fitted⟩
@@ -138,9 +135,6 @@ theorem rel_of_slot_reincarnate {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     (hreset : row'.reset = row.reset)
     (hst_old : row.state = .SynReceived)
     (hst_new : row'.state = .Listen ∨ row'.state = .TimeWait ∨ row'.state = .Closed)
-    (hlisten_free : row'.state = .Listen → ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
-      r2.state = .Listen → row'.ends.local_port = r2.ends.local_port →
-      bounds_overlap row'.bound r2.bound = ok false ∧ bounds_overlap r2.bound row'.bound = ok false)
     (hdefer : row'.state ≠ .Closed → (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
     (hhost : toHostLog es = xs.map (HostEv.conn (slotRecordId at_ row)))
@@ -186,7 +180,7 @@ theorem rel_of_slot_reincarnate {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n  := by
   obtain ⟨rel, postCs, reads, rows, notBefore, due, off, _⟩ :=
     rel_of_slot_reincarnate_fit (recordsFit := fun _ => True) hRel hR hRows hnb hdueBefore hslot
-      hup hro hao hgen hends hbound hreset hst_old hst_new hlisten_free hdefer hhost hwire hwire_nrc hxopen
+      hup hro hao hgen hends hbound hreset hst_old hst_new hdefer hhost hwire hwire_nrc hxopen
       hxtime hsilent htime howed hprs hpend (fun cs0 r0 w0 i0 => by
         obtain ⟨postCs, ie, cn, facts⟩ := hnew cs0 r0 w0 i0
         exact ⟨postCs, ie, cn, facts.1, facts.2.1, facts.2.2.1, facts.2.2.2.1, facts.2.2.2.2.1,

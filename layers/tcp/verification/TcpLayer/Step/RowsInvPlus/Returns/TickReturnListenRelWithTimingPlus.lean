@@ -177,7 +177,7 @@ theorem tick_return_tw_rel_with_timing_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List
     unfold TcpLayerTopTimersTickTake.TickRun
     simp only [hdue.1.2.1]
     exact hrun
-  have frame := TcpLayerTopTimersTickReturnOut.tick_frame_of_run (laws := laws) hslot hmut hrun'
+  have frame := TcpLayerTopTimersTickReturnOut.tick_frame_of_run (laws := laws) hmut hrun'
     htick
   refine ⟨es, rel, atNow, own, gen, ends, state, slot', closedState, suffix, cs', reads,
     ⟨rows, ?_⟩, notBefore, due, off, last, timing⟩
@@ -286,7 +286,7 @@ theorem rel_of_slot_reincarnate_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Calls
   TcpLayerTopRowsInvPlusSteps.rel_of_slot_update_log_plus H hrec hslot hup
 
 /-- **Carried** `TcpLayerTopTimersTickReturnListenRel.tick_return_listen_rel_with_timing`: the
-slot is left LISTEN or CLOSED, and the tick frame comes from the run (`tick_frame_of_run`). -/
+slot is left LISTEN, and the tick frame comes from the run (`tick_frame_of_run`). -/
 theorem tick_return_listen_rel_with_timing_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool} {cs : Nat → List (Inc Msg)}
@@ -334,7 +334,7 @@ theorem tick_return_listen_rel_with_timing_plus {s s' : Tcp M Bf Rn Rw Ow} {l : 
     unfold TcpLayerTopTimersTickTake.TickRun
     simp only [hdue.1.2.1]
     exact hrun
-  have frame := TcpLayerTopTimersTickReturnOut.tick_frame_of_run (laws := laws) hslot hmut hrun'
+  have frame := TcpLayerTopTimersTickReturnOut.tick_frame_of_run (laws := laws) hmut hrun'
     htick
   have gone : ¬ HasFourTuple row'.state := by
     cases hc : closed

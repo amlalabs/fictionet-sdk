@@ -122,8 +122,7 @@ theorem unsent_arm_nonProc_taken {mem : memory.Memory M Bf Rn Rw Ow}
     rw [F.eff_eq]; omega
   obtain ⟨ak, ow, ch, ece, cm, rfl⟩ : ∃ ak ow ch ece cm,
       c' = owing { row with now := eff } ak ow ch ece cm := ⟨_, _, _, _, _, hrow.eq⟩
-  have htk := synRecv_take_none F hsr wr hrw hnot hopen (by
-    show row.state ≠ .Listen; rw [hsr]; intro h0; cases h0)
+  have htk := synRecv_take_none F hsr wr hrw hnot hopen
   have harr := htake_arr _ _ htk
   obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
     synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows hft hm hloc_eq hret hbelow_eq
@@ -230,8 +229,7 @@ theorem unsent_arm_reset_taken {mem : memory.Memory M Bf Rn Rw Ow}
   have hne_cl : row.state ≠ .Closed := by rw [hsr]; intro h0; cases h0
   have hlive : row.reset = .None := hRows.live_no_reset at_ row hslot hne_cl
   have hwf := hRows.slot_wf at_ row hslot
-  have htk := synRecv_take_none F hsr wr hrw hnot hopen (by
-    show conn.State.Closed ≠ .Listen; intro h0; cases h0)
+  have htk := synRecv_take_none F hsr wr hrw hnot hopen
   have harr := htake_arr _ _ htk
   obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
     synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows hft hm hloc_eq hret hbelow_eq

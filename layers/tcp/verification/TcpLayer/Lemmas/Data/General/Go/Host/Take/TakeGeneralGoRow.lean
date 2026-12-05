@@ -114,13 +114,11 @@ theorem tick_row_for_take_quiet
     rw [hread j]; by_cases hj : j = at_ <;> simp [hj, hrow]⟩
   have hng : ¬ (now1 > row.now) := by rw [hnow]; exact Nat.lt_irrefl _
   have nativeState : row.incarnation.state = .Established := hest
-  have hrw : ({ row with incarnation.state := conn.State.Established, now := row.now } : conn.Conn Bf Rn) = row := by
-    rw [← nativeState]
+  have hrw : ({ row with now := row.now } : conn.Conn Bf Rn) = row := rfl
   unfold Tcp.tick_row_for_take
   rw [hmut_r, bind_ok]
-  simp only [nativeState, bind_ok, uncurry_apply_pair, hng, ↓reduceIte,
-    TcpLayerTopDataTick.seq_reached_spec, hquiet, hfar, Bool.false_eq_true]
-  rw [hrw]
+  simp only [bind_ok, uncurry_apply_pair, hng, ↓reduceIte,
+    TcpLayerTopDataTick.seq_reached_spec, hquiet, hfar, Bool.false_eq_true, hrw]
   simp only [nativeState, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   cases hp : row.reports.pending <;> cases ha : row.retrans.negative_advice_owed <;>
     simp only [Bool.or_false, Bool.or_true, Bool.false_eq_true, ↓reduceIte, bind_ok]
@@ -202,8 +200,7 @@ theorem take_general_write_open_row
   refine ⟨back2 (some c'), ?_, hcnt3.trans hcnt2, by rw [hread3]; simp, fun j hj => by
     rw [hread3 j]; simp only [hj, ↓reduceIte]; exact hread2 j⟩
   rw [TcpLayerTakeGeneralRowQuiet.row_quiet mem hsc hdec hsg hign hfind1 htick
-    ((owedLaw laws).as_ref _) (fun _ => ⟨hwo, listenerGate⟩) hmut_r hrw
-    (fun h => by rw [nativeState] at h; cases h.1)]
+    ((owedLaw laws).as_ref _) (fun _ => ⟨hwo, listenerGate⟩) hmut_r hrw]
   cases hp : c'.reports.pending
   · rw [ite_eq_right Bool.false_ne_true, Bool.or_false]
   · rw [ite_eq_left rfl, Bool.or_true]

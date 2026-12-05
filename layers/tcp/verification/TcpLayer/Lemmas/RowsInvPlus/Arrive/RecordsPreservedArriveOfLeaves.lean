@@ -48,6 +48,7 @@ import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ArriveOblRecordsOfRowsSame
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.LastRecordsAcceptSyn
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.ListenSynAcceptPlusOf
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ObserveListenerIgnoredSegmentWith
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ReplaceListenRowNowWith
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
@@ -1332,7 +1333,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
       rw [htk_eq]
       have hgo := (TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes syns ce
         eff eff decoded sg at_ s0_ticked row1 back2 ends false seg_ts_present seg_ts_ecr hclk0' hdec
-        hsg hign_sg hmarks hfind0' htick_take' hmut2 hlis hends (fun _ => hrwor_false) (fun _ => opening)).2
+        hsg hign_sg hmarks hfind0' htick_take' hmut2 hends (fun _ => hrwor_false) (fun _ => opening)).2
         (fun h0 => by cases h0.2) .None row1 0#u8 none (harr_row_listen1 .None row1 hl_ok)
         ⟨fun _ => ⟨rfl, rfl⟩, fun h0 => absurd hlis h0.2⟩
       rw [hgo.1 rfl, hrep_row1]
@@ -1416,7 +1417,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
         rw [htk_eq]
         have hgo := (TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes syns ce
           eff eff decoded sg at_ s0_ticked row1 back2 ends false seg_ts_present seg_ts_ecr hclk0' hdec
-          hsg hign_sg hmarks hfind0' htick_take' hmut2 hlis hends
+          hsg hign_sg hmarks hfind0' htick_take' hmut2 hends
           (fun h0 => absurd h0 howed_len_ne) (fun h0 => absurd h0 howed_len_ne)).2
           (fun h0 => howed_len_ne h0.1) (.Reset sg.ack) row1 0#u8 none
           (harr_row_listen1 (.Reset sg.ack) row1 hl_ok)
@@ -1797,32 +1798,9 @@ theorem listenSynAcceptPlus :
     arrive_transport_listen_syn_decoded_with_records now proto dg H.toRel addresses network datagram
       syns decode admission find selected listens unicast rst ack syn usable
       (cs := cs) ⟨reads, rows.1, nb, due⟩
-  obtain ⟨accepted, sg, ends, eff, tsOff, init, inc, inc', rx, more, run, count, other,
-    installed, _, newCS, otherCS, clean, protoOld, logNew, protoNew, _, nzMss⟩ :=
-    facts
-  have runFields := (TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale
-    decoded.options.sack_permitted sg ends eff listens run).1
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    challenge, _, ece, _⟩ := runFields
-  obtain ⟨probe, probeAt, marker, -⟩ := TcpLayerTopHandshakeListenSynTrace.accept_syn_retrans_and_repair
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale
-    decoded.options.sack_permitted sg ends eff listens run
-  have window : accepted.challenge.window_ms.val ≤ accepted.now.val := by
-    rw [challenge]
-    simp [conn.ChallengeLimit.DEFAULT]
-  have challengeZero : accepted.challenge.count = 0#u32 := by
-    rw [challenge]
-    unfold conn.ChallengeLimit.DEFAULT; rfl
-  have records' := recordsInv_accept_syn rows.2 rows.1 count other selected listens installed newCS
-    otherCS run nzMss marker probe probeAt clean protoOld logNew protoNew (fun _ => ece) window challengeZero
   exact ⟨after, events, arrived,
-    ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs', reads', ⟨rows', records'⟩, nb', due'⟩,
-      rel.no_wire_close, rel.no_rtt_cleared, rel.open_first⟩, atTime, onTime⟩
+    tcpTopInvPlus_of_listenSynAccept rows selected listens rel ⟨reads', rows', nb', due'⟩ facts,
+    atTime, onTime⟩
 
 /-- The `LISTEN` usable-SYN arrival over the carried relation: the accepted
 child's records step, as the arrival obligation. -/

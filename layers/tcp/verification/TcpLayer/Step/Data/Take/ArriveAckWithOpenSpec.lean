@@ -509,26 +509,17 @@ theorem tcp_tick_row_for_take_open_spec
     cases row1.reports.pending <;> cases row1.incarnation.retrans.negative_advice_owed <;>
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => by first | rfl | exact h,
         fun h => by first | rfl | exact absurd h (by decide)⟩
-  -- `row` is an open data row, so it is not SYN-RECEIVED: the captured `was_syn_recv` is false
-  -- and the `settle_listen` branch is never taken.
-  have hopen : row.incarnation.state = .Established ∨ row.incarnation.state = .FinWait1 ∨ row.incarnation.state = .FinWait2 ∨
-      row.incarnation.state = .CloseWait := by
-    have h := hwf.open_state; revert h; cases row.incarnation.state <;> simp [IsOpenDataState]
   have htr : Tcp.tick_row_for_take mem s at_ now1 = ok (closed, s2) := by
     rw [hclosed]
     subst hs2def hs1def
     unfold Tcp.tick_row_for_take
     rw [hmut_r, bind_ok]
     simp only [uncurry_apply_pair]
-    rcases hopen with hst0 | hst0 | hst0 | hst0
-    all_goals
-      simp only [hst0, bind_ok, uncurry_apply_pair]
-      rw [hnow', bind_ok, seq_reached_spec, bind_ok, conn_with_state_now row _ now' hst0, hrow1, bind_ok]
-      cases hst1 : row1.incarnation.state <;>
-        (simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-         rw [conn_with_state_self row1 _ hst1]
-         cases row1.reports.pending <;> cases row1.incarnation.retrans.negative_advice_owed <;>
-           simp only [Bool.false_eq_true, ↓reduceIte, bind_ok])
+    rw [hnow', bind_ok, seq_reached_spec, bind_ok, hrow1, bind_ok]
+    cases hst1 : row1.incarnation.state <;>
+      (simp only [bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+       cases row1.reports.pending <;> cases row1.incarnation.retrans.negative_advice_owed <;>
+         simp only [Bool.false_eq_true, ↓reduceIte, bind_ok])
   have hcl_iff : closed = true ↔ row1.incarnation.state = .Closed := by
     cases hst : row1.incarnation.state <;> simp [closed, hst]
   obtain ⟨h2clk, h2key, h2turn, h2owed, h2olen, h2ost, h2dm, h2da, h2rows, h2rep_m, h2rep_p⟩ := hs2_f

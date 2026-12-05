@@ -425,29 +425,6 @@ def restoredTimeWaitState (saved : conn.Incarnation) (now : U64) : conn.State :=
 
 /-! ## Gap 5: Host OPEN collision rules (`LISTEN` & `connect`) -/
 
-/-- RFC 9293 §3.9.1.1 MUST-42: `row_listen_conflicts` returns `false` for every
-non-`Listen` row (including `Closed`, `SynSent`, `SynReceived`, `Established`),
-and returns `bounds_overlap row.bound bound` iff `row.incarnation.state = .Listen ∧
-row.incarnation.ends.local_port = port`. -/
-theorem row_listen_conflicts_rfc {B E : Type} (row : conn.Conn B E) (port : U16) (bound : conn.Bound) :
-    (row.incarnation.state ≠ .Listen → row_listen_conflicts row port bound = ok false) ∧
-    (row.incarnation.state = .Listen → row.incarnation.ends.local_port = port →
-      row_listen_conflicts row port bound = bounds_overlap row.bound bound) ∧
-    (row.incarnation.ends.local_port ≠ port → row_listen_conflicts row port bound = ok false) := by
-  unfold row_listen_conflicts
-  refine ⟨?_, ?_, ?_⟩
-  · intro hne
-    by_cases hp : row.incarnation.ends.local_port != port
-    · simp [hp]
-    · simp only [hp, Bool.false_eq_true, ↓reduceIte]
-      cases hs : row.incarnation.state <;> simp_all
-  · intro hst hp
-    subst hp
-    simp [hst]
-  · intro hne
-    have hne' : (row.incarnation.ends.local_port != port) = true := by simp [hne]
-    simp [hne']
-
 /-- The current offer the row reads at an arrival in TIME-WAIT (RFC 6191 §2: "the
 SYN/ACK segment that would be sent in response to it would also contain a
 Timestamps option"): the row's Timestamps offer, `offer_timestamps`, which a

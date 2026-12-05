@@ -178,9 +178,6 @@ theorem dataKeptArm_of_quiet_and_open_go
       (effNow base now = seq.FAR ∧ row.incarnation.tw_at_far = true)) from Or.inl due', ↓reduceIte]
     exact htc
   have htickC := tick_row_for_take_spec mem (stepped base now) at_ (effNow base now) row cT backC hmutC hrun
-  have hbl : backToListen row.state cT.state = false := by
-    rcases open_cases openRow with hs | hs | hs | hs <;> simp [backToListen, hs]
-  rw [hbl] at htickC; simp only [Bool.false_eq_true, ↓reduceIte] at htickC
   obtain ⟨-, hafter⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj (htick.symm.trans htickC))
   have hclk1 : after1.clock = effNow base now := frame.clock.trans (by rw [hstepped])
   obtain ⟨-, hrdC⟩ := laws.rows.2.1 (stepped base now).rows at_ row backC hmutC cT

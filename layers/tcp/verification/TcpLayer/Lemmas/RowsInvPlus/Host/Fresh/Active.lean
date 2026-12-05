@@ -261,18 +261,6 @@ theorem step_fresh_open_active_plus
             rw [he0, hp0, hl0, ha0, hpair_eq]; rfl
           rw [hst_eq, List.mem_singleton] at hp; subst hp
           exact hno_tcb_ends nm0 hne)
-        (fun _ _ _ _ haw _ => by
-          have hl_nil : (stateOf [inc'] 1 (awaitsAt nm' (toHostLog l ++ [.conn nm' tg]))).listening = [] := by
-            unfold stateOf
-            have hc : current [inc'] 1 = some (inc', inc'.log) := by
-              simp [current, hown, Conn.log, hcar]
-            rw [hc]; dsimp only
-            have he0 : ended (proj (entries inc'.log)) = false := by rw [hinc'_log]; rfl
-            have hp0 : phase inc'.agreed (proj (entries inc'.log)) = .start := by rw [hinc'_log]; rfl
-            have hl0 : listens inc'.log = false := by rw [hinc'_log]; rfl
-            have ha0 : activeOpen inc'.log = true := by rw [hinc'_log]; rfl
-            rw [he0, hp0, hl0, ha0]; rfl
-          rw [hl_nil] at haw; cases haw)
         (fun _ _ _ _ p _ hp nm0 hne => by
           rcases hp with hx | rfl
           · cases hx

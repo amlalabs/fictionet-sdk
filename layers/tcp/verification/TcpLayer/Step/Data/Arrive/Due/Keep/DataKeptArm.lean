@@ -217,10 +217,6 @@ theorem data_kept_arm
     exact htc
   have htickC := tick_row_for_take_spec mem (TcpLayerStepClock.stepped base now) at_
     (TcpLayerStepClock.effNow base now) row cT backC hmutC hrun
-  have hbl : backToListen row.state cT.state = false := by
-    rcases open_cases openRow with hs | hs | hs | hs <;> simp [backToListen, hs]
-  rw [hbl] at htickC
-  simp only [Bool.false_eq_true, ↓reduceIte] at htickC
   obtain ⟨-, hafter⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj (htick.symm.trans htickC))
   -- the ticked host
   have hclk1 : after1.clock = TcpLayerStepClock.effNow base now :=

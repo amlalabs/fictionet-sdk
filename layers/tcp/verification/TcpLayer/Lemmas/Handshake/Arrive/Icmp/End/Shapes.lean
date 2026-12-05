@@ -22,12 +22,10 @@ import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Handshake.Icmp.Specs.Quoted
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
-import TcpLayer.Lemmas.Handshake.SynRecv.Close.Blocked
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.ListenRowMatch
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.HostReadsPassiveResetListen
 import TcpLayer.Lemmas.Handshake.SynRecv.ListenRules
-import TcpLayer.Lemmas.Handshake.SynRecv.Settle
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
@@ -124,7 +122,7 @@ theorem hard_icmp_close_passive_shape {B E : Type}
     ∃ rs mask, conn.ReopenState.NONE = rs ∧ rs.from_tw = false ∧ rs.saved = none ∧
       let listener := { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow row rs with
         incarnation.cold_mask := mask }
-      icmp.Conn.hard_icmp_close bR bM eR eM row = ok (true, listener) ∧
+      icmp.Conn.hard_icmp_close bR bM eR eM row = ok listener ∧
       ColdMaskSound listener ∧ (mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
   unfold icmp.Conn.hard_icmp_close
   rw [opened]
@@ -137,7 +135,7 @@ theorem hard_icmp_close_passive_shape {B E : Type}
   rw [run, bind_ok]
   obtain ⟨mask, refresh, kept⟩ :=
     TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM listener
-  rw [refresh, bind_ok]
+  rw [refresh]
   have sound := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound bR bM eR eM
     listener mask refresh
   refine ⟨rs, mask, noneRun, fromTw, saved, ?_, ?_, kept.trans deferred⟩
@@ -184,7 +182,7 @@ theorem icmp_opening_hard_passive_result {B E : Type}
       conn.ReopenState.NONE = rs ∧ rs.from_tw = false ∧ rs.saved = none ∧
       let listener := { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow marked rs with
         incarnation.cold_mask := mask }
-      icmp.Conn.hard_icmp_close bR bM eR eM marked = ok (true, listener) ∧
+      icmp.Conn.hard_icmp_close bR bM eR eM marked = ok listener ∧
       ColdMaskSound listener ∧ (mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
   intro marked
   have received := icmp_quote_handled_without_path_reduction bR bM eR eM row msg v6 quotedSeq
@@ -200,45 +198,6 @@ theorem icmp_opening_hard_passive_result {B E : Type}
     closed, sound, deferred⟩
 
 #print axioms icmp_opening_hard_passive_result
-
-/-- The host keeps the restored listener if its binding is free, and otherwise
-closes that same row in place while preserving its pending reports. -/
-theorem settle_hard_icmp_listener_spec {M B E W O : Type}
-    {mem : memory.Memory M B E W O}
-    (laws : TcpStorageLaws mem) (s : Tcp M B E W O) (slot : Usize)
-    (row : conn.Conn B E) (rs : conn.ReopenState) (mask : U8)
-    (hslot : SlotSome mem s slot
-      { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow row rs with
-        incarnation.cold_mask := mask }) :
-    (TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s slot row.ends.local_port row.bound ∧
-      ∃ back closed,
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows slot =
-          ok (some { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow row rs with
-            incarnation.cold_mask := mask }, back) ∧
-        Tcp.settle_listen mem s slot = ok (true, { s with rows := back (some closed) }) ∧
-        arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst
-          { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow row rs with
-            incarnation.cold_mask := mask } = ok closed ∧
-        closed.state = .Closed ∧ closed.settings = row.settings ∧ closed.reports = row.reports) ∨
-    (¬ TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s slot row.ends.local_port row.bound ∧
-      Tcp.settle_listen mem s slot = ok (false, s)) := by
-  let listener := { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow row rs with
-    incarnation.cold_mask := mask }
-  classical
-  by_cases conflict : TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s slot
-      row.ends.local_port row.bound
-  · obtain ⟨_, closed, _, run, shape, _⟩ :=
-      TcpLayerTopTimersTickRow.close_row_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst listener
-    obtain ⟨back, hmut, hsettle⟩ :=
-      TcpLayerTopHandshakeSynRecvSettle.settle_listen_close_spec
-        laws s slot listener closed hslot conflict run
-    refine Or.inl ⟨conflict, back, closed, hmut, hsettle, run, ?_, ?_, ?_⟩ <;> rw [shape] <;> rfl
-  · exact Or.inr ⟨conflict, TcpLayerTopHandshakeSynRecvSettle.settle_listen_keep_spec
-      laws s slot listener hslot conflict⟩
 
 /-- The passive close leaves the LISTEN history intact. A binding conflict
 selects the fresh closed continuation without carrying the old listener history. -/
@@ -553,71 +512,5 @@ theorem passive_hard_icmp_not_reopened {M B E W O : Type} {mem : memory.Memory M
   obtain ⟨_, _, _, _, _, _, _, _, _, raw⟩ := matched.settings_sync
   rw [opened] at raw
   exact Bool.false_ne_true (role.symm.trans raw)
-
-/-- The native settle scan and the host rule select the same outcome for a
-passively opened row whose hard ICMP close returns it to LISTEN. -/
-theorem passive_hard_icmp_binding_conflict {M B E W O : Type}
-    {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l)
-    (active : ActiveRowInc mem laws s cs l slot row inc)
-    (state : row.state = .SynReceived) (opened : row.opened = .Passive) :
-    let nm := slotRecordId slot row
-    TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s slot row.ends.local_port row.bound ↔
-      ∃ aw, awaitsAt nm (toHostLog l) = some aw ∧ otherListenerAt cs (toHostLog l) nm aw := by
-  have notReopened := passive_hard_icmp_not_reopened reads rows active opened
-  obtain ⟨slotAt, _, _, matched⟩ := active
-  obtain ⟨_, _, _, _, awaits, _, _⟩ := matched.syn_recv_listen_carried state opened notReopened
-  constructor
-  · intro conflict
-    exact TcpLayerTopHandshakeSynRecvCloseBlocked.blocked_of_conflict reads rows conflict awaits
-  · intro blocked
-    classical
-    by_contra noConflict
-    exact TcpLayerTopHandshakeSynRecvListenRules.not_blocked_of_rows reads rows slotAt state
-      (TcpLayerTopHandshakeSynRecvSettle.no_conflict_both s slot row noConflict) awaits blocked
-
-/-- Writing the restored row leaves exactly the old competitors for the
-listener binding. The native settlement reads the row that was written. -/
-theorem passive_hard_icmp_writeback_conflict {M B E W O : Type}
-    {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
-    {s : Tcp M B E W O} {slot : Usize} {row listener : conn.Conn B E}
-    {back : Option (conn.Conn B E) → W}
-    (old : SlotSome mem s slot row)
-    (write : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows slot = ok (some row, back))
-    (port : listener.ends.local_port = row.ends.local_port)
-    (bound : listener.bound = row.bound) :
-    let written := { s with rows := back (some listener) }
-    SlotSome mem written slot listener ∧
-      (TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem written slot
-        listener.ends.local_port listener.bound ↔
-        TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s slot row.ends.local_port row.bound) := by
-  intro written
-  obtain ⟨count, readback⟩ := laws.rows.2.1 s.rows slot row back write listener
-  obtain ⟨n, hcount, hslot, _⟩ := old
-  have sameCount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count written.rows =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := count
-  have exactly : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row written.rows slot =
-      ok (some listener) := by
-    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some listener)) slot = _
-    rw [readback slot]
-    simp
-  refine ⟨⟨n, sameCount.trans hcount, hslot, exactly⟩, ?_⟩
-  have sameCompetitor (j : Usize) (r : conn.Conn B E) (other : j ≠ slot) :
-      SlotSome mem written j r ↔ SlotSome mem s j r := by
-    have sameRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row written.rows j =
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
-      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some listener)) j = _
-      rw [readback j]
-      simp [other]
-    unfold SlotSome
-    rw [sameCount, sameRow]
-  rw [port, bound]
-  constructor <;> rintro ⟨j, r, other, found, state, same, overlap⟩
-  · exact ⟨j, r, other, (sameCompetitor j r other).mp found, state, same, overlap⟩
-  · exact ⟨j, r, other, (sameCompetitor j r other).mpr found, state, same, overlap⟩
 
 end TcpLayerTopHandshakeArriveIcmpEnd

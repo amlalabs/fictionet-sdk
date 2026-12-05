@@ -22,6 +22,8 @@ import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.ToListen
+import TcpLayer.Lemmas.Frame.Rows.Same
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -104,9 +106,9 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog l ++ [he] ++ post) cs' := by
     intro post cs' hreads_p hpost_ge
-    obtain ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, hlisU, htoL, hpw⟩ := hreads_p
+    obtain ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, htoL, hpw⟩ := hreads_p
     have hpre_len := (toHostLog l).length
-    refine ⟨fun nm hnm => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨fun nm hnm => ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [names_insert_non_conn _ post he hnc] at hnm
       rw [subLog_insert_non_conn nm _ post he hnc]
       exact hrec nm hnm
@@ -124,7 +126,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
           rw [List.getElem?_append_left hlt1, List.getElem?_append_right (Nat.le_refl _)] at hi
           simp at hi; subst hi
           rw [List.take_append_of_le_length (by simp), List.take_left]
-          exact hevok post cs' ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, hlisU, htoL, hpw⟩
+          exact hevok post cs' ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, htoL, hpw⟩
         · have hgt : (toHostLog l).length + 1 ≤ i := by omega
           have hlen1 : (toHostLog l ++ [he]).length = (toHostLog l).length + 1 := by simp
           rw [List.getElem?_append_right (by omega)] at hi
@@ -197,7 +199,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
             rw [List.getElem?_append_left hlt1, List.getElem?_append_right (Nat.le_refl _)] at hi
             simp at hi
             rw [List.take_append_of_le_length (by simp), List.take_left]
-            exact hport_in_use t0 aw la hi post cs' ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, hlisU, htoL, hpw⟩
+            exact hport_in_use t0 aw la hi post cs' ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, htoL, hpw⟩
           · have hlen1 : (toHostLog l ++ [he]).length = (toHostLog l).length + 1 := by simp
             rw [List.getElem?_append_right (by omega), hlen1] at hi
             have hi' : (toHostLog l ++ post)[i - 1]? = some (.refused t0 aw la .portInUse) := by
@@ -272,34 +274,8 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
           rw [htake1, subLog_insert_non_conn nm _ _ he hnc, ← htake2] at hp
           rw [htake1, recordAt_insert_non_conn cs' _ _ he hnc nm', ← htake2]
           exact hact_open (i - 1) nm x t0 la b0 r0 p hi' hx hp nm' hne
-    · intro i nm₁ nm₂ aw1 aw2 hne
-      by_cases hle : i ≤ (toHostLog l).length
-      · rw [List.take_append_of_le_length (by simp; omega), List.take_append_of_le_length hle]
-        have := hlisU i nm₁ nm₂ aw1 aw2 hne
-        rwa [List.take_append_of_le_length hle] at this
-      · have hlen1 : (toHostLog l ++ [he]).length = (toHostLog l).length + 1 := by simp
-        have htake1 : (toHostLog l ++ [he] ++ post).take i =
-            toHostLog l ++ [he] ++ post.take (i - ((toHostLog l).length + 1)) := by
-          rw [List.take_append, List.take_of_length_le (by omega), hlen1]
-        have htake2 : (toHostLog l ++ post).take (i - 1) =
-            toHostLog l ++ post.take (i - ((toHostLog l).length + 1)) := by
-          rw [List.take_append, List.take_of_length_le (by omega)]
-          have : i - 1 - (toHostLog l).length = i - ((toHostLog l).length + 1) := by omega
-          rw [this]
-        rw [htake1, recordAt_insert_non_conn cs' _ _ he hnc nm₁,
-          recordAt_insert_non_conn cs' _ _ he hnc nm₂, ← htake2]
-        exact hlisU (i - 1) nm₁ nm₂ aw1 aw2 hne
-    · intro n hn idx c hget hend hns
-      rw [names_insert_non_conn _ post he hnc] at hn
-      have h0 := htoL n hn idx c hget hend hns
-      dsimp only at h0 ⊢
-      have hbe := blocked_insert_iff (toHostLog l) post he hnc cs' n
-        (((cs' n).take (idx + 1)).foldl (fun acc x => acc + x.own.length) 0)
-      cases h2 : (cs' n)[idx + 1]? with
-      | none => rw [h2] at h0; exact hbe.mpr h0
-      | some d =>
-        rw [h2] at h0
-        exact ⟨h0.1.trans hbe.symm, h0.2.trans (not_congr hbe.symm)⟩
+    · exact TcpLayerTopFrameToListen.toListenOk_same htoL
+        (fun n hn => by rwa [names_insert_non_conn _ post he hnc] at hn) (fun _ _ => rfl)
     · rw [List.pairwise_append] at hpw
       rw [List.pairwise_append, List.pairwise_append]
       refine ⟨⟨hpw.1, List.pairwise_singleton _ _, fun a ha b hb ta tb hta htb => ?_⟩,
@@ -351,9 +327,9 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog l ++ post) cs' := by
     intro post cs' hreads_p
-    obtain ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, hlisU, htoL, hpw⟩ := hreads_p
+    obtain ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, htoL, hpw⟩ := hreads_p
     have hlen1 : (toHostLog l ++ [he]).length = (toHostLog l).length + 1 := by simp
-    refine ⟨fun nm hnm => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨fun nm hnm => ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [← names_insert_non_conn _ post he hnc] at hnm
       rw [← subLog_insert_non_conn nm _ post he hnc]
       exact hrec nm hnm
@@ -485,34 +461,8 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
           rwa [htake1, subLog_insert_non_conn nm _ _ he hnc, ← htake2]
         have h0 := hact_open (i + 1) nm x t0 la b0 r0 p hi' hx hp' nm' hne
         rwa [htake1, recordAt_insert_non_conn cs' _ _ he hnc nm', ← htake2] at h0
-    · intro i nm₁ nm₂ aw1 aw2 hne
-      by_cases hle : i ≤ (toHostLog l).length
-      · have h0 := hlisU i nm₁ nm₂ aw1 aw2 hne
-        rw [List.take_append_of_le_length (by simp; omega), List.take_append_of_le_length hle] at h0
-        rwa [List.take_append_of_le_length hle]
-      · have htake1 : (toHostLog l ++ [he] ++ post).take (i + 1) =
-            toHostLog l ++ [he] ++ post.take (i - (toHostLog l).length) := by
-          rw [List.take_append, List.take_of_length_le (by omega), hlen1]
-          have : i + 1 - ((toHostLog l).length + 1) = i - (toHostLog l).length := by omega
-          rw [this]
-        have htake2 : (toHostLog l ++ post).take i =
-            toHostLog l ++ post.take (i - (toHostLog l).length) := by
-          rw [List.take_append, List.take_of_length_le (by omega)]
-        have h0 := hlisU (i + 1) nm₁ nm₂ aw1 aw2 hne
-        rw [htake1, recordAt_insert_non_conn cs' _ _ he hnc nm₁,
-          recordAt_insert_non_conn cs' _ _ he hnc nm₂, ← htake2] at h0
-        exact h0
-    · intro n hn idx c hget hend hns
-      rw [← names_insert_non_conn _ post he hnc] at hn
-      have h0 := htoL n hn idx c hget hend hns
-      dsimp only at h0 ⊢
-      have hbe := blocked_insert_iff (toHostLog l) post he hnc cs' n
-        (((cs' n).take (idx + 1)).foldl (fun acc x => acc + x.own.length) 0)
-      cases h2 : (cs' n)[idx + 1]? with
-      | none => rw [h2] at h0; exact hbe.mp h0
-      | some d =>
-        rw [h2] at h0
-        exact ⟨h0.1.trans hbe, h0.2.trans (not_congr hbe)⟩
+    · exact TcpLayerTopFrameToListen.toListenOk_same htoL
+        (fun n hn => by rwa [← names_insert_non_conn _ post he hnc] at hn) (fun _ _ => rfl)
     · rw [List.pairwise_append, List.pairwise_append] at hpw
       rw [List.pairwise_append]
       exact ⟨hpw.1.1, hpw.2.1, fun a ha b hb ta tb hta htb => hpw.2.2 a (List.mem_append_left _ ha) b hb ta tb hta htb⟩
@@ -715,46 +665,12 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       NotBeforeInv mem laws s' cs (l ++ [.host he]) ∧ DueInv mem laws s' cs (l ++ [.host he]) := by
     refine ⟨?_, ?_, ?_⟩
     · exact
-        (hrows.keep (fun i g hmem => (by rwa [hnames] at hmem))
-        { count_ok := hrows.count_ok
-          cold_mask_sound := hrows.cold_mask_sound
-          live_no_reset := hrows.live_no_reset
-          live_no_close_report := hrows.live_no_close_report
-          est_fin_none := hrows.est_fin_none
-          est_recv_fin := hrows.est_recv_fin
-          rx_shift_eq := hrows.rx_shift_eq
-          retrans_limits_wf := hrows.retrans_limits_wf
-          syn_una_iss_sync := hrows.syn_una_iss_sync
-          ts_offset_sync := hrows.ts_offset_sync
-          receive_shift_sync := hrows.receive_shift_sync
-          pre_sync_clean := hrows.pre_sync_clean
-          send_max_le_buf := hrows.send_max_le_buf
-          reopen_no_syn_data := fun nm hnm => hrows.reopen_no_syn_data nm (by rwa [← hnames])
-          listen_start_clean := fun nm hnm => hrows.listen_start_clean nm (by rwa [← hnames])
-          all_syns_ws := fun nm hnm => hrows.all_syns_ws nm (by rwa [← hnames])
-          slot_wf := fun i row hslot => by
-            have hwf := hrows.slot_wf i row hslot
-            refine { hwf with
-                listener := ?_
-                connected := ?_ }
-            · intro hlis
-              obtain ⟨hwk, inc, hlast, hrm, hpos⟩ := hwf.listener hlis
-              exact ⟨hwk, inc, hlast, hrow_match_mp _ _ _ hrm, hpos⟩
-            · intro hft
-              obtain ⟨inc, hlast, hrm, hpos⟩ := (hwf.connected hft).matched
-              exact { (hwf.connected hft) with
-                  matched := ⟨inc, hlast, hrow_match_mp _ _ _ hrm, hpos⟩ }
-          closed_inc_ended := fun nm hnm inc hinc hna => by
-            obtain ⟨hend, ⟨net, hnet, het, how, hpa, htw, hnp, hcl, hab, hre, hao⟩, hack⟩ :=
-              hrows.closed_inc_ended nm (by rwa [← hnames]) inc hinc (fun h => hna (hown_mpr nm inc h))
-            exact ⟨hend, ⟨net, hnet, het, how, hpa, htw, hnp, hcl, hab, hre, hao⟩,
-              fun hrec =>
-                let ⟨h1, h2⟩ := hack (hrec_back hrec)
-                ⟨ackDeadlinesOkCalls_mono (fun e he' => List.mem_append_left _ he') h1,
-                 finishedAckOkCalls_mono (fun e he' => List.mem_append_left _ he') h2⟩⟩
-          unique_tcb := hrows.unique_tcb
-          unique_listen := hrows.unique_listen
-          reopen_saved_sync := fun i row inc ha => hrows.reopen_saved_sync i row inc (hact_mp i row inc ha) })
+        TcpLayerTopFrameRows.rowsInv_same_slots hrows rfl (fun _ _ h => h)
+          (fun nm h => by rwa [hnames] at h) hrow_match_mp hact_mp hown_mpr
+          (fun _ _ _ _ _ hack hrec =>
+            let ⟨h1, h2⟩ := hack (hrec_back hrec)
+            ⟨ackDeadlinesOkCalls_mono (fun e he' => List.mem_append_left _ he') h1,
+              finishedAckOkCalls_mono (fun e he' => List.mem_append_left _ he') h2⟩)
     · exact
         { rto_floor := fun i row inc ha => hnb.rto_floor i row inc (hact_mp i row inc ha)
           persist_floor := fun i row inc ha => hnb.persist_floor i row inc (hact_mp i row inc ha)

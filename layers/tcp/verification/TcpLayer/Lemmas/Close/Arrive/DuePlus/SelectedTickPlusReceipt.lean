@@ -199,13 +199,6 @@ theorem IsCloseOrOpenState.ne_all {st : conn.State} (h : IsCloseOrOpenState st) 
     st ≠ .Closed ∧ st ≠ .TimeWait ∧ st ≠ .Listen ∧ st ≠ .SynReceived ∧ st ≠ .SynSent :=
   ⟨h.ne_closed, h.ne_timeWait, h.ne_listen, h.ne_synReceived, h.ne_synSent⟩
 
-theorem IsCloseOrOpenState.backToListen_false {st : conn.State} (h : IsCloseOrOpenState st)
-    (st' : conn.State) : backToListen st st' = false := by
-  rcases h with ho | rfl | rfl
-  · cases st <;> first | rfl | exact False.elim ho
-  · rfl
-  · rfl
-
 theorem IsCloseOrOpenState.not_twDue {Bf Rn : Type} {r : conn.Conn Bf Rn} {now : U64}
     (h : IsCloseOrOpenState r.state) : ¬ TcpLayerTopTimersTickReturnRun.TwDue r now :=
   fun htw => h.ne_timeWait htw.1

@@ -364,7 +364,7 @@ theorem finish_time_wait_due_listener_ignored {mem : memory.Memory M Bf Rn Rw Ow
   intro back arriving mutate pair inputLocal accepted eligible ignores below arrived
   obtain ⟨suffix, related, atTime, onTime, -⟩ :=
     TcpLayerTopHandshakeArriveDispatch.observe_listener_ignored_segment clock proto dg prior
-      clockAfter slot listens mutate network next pair inputLocal accepted eligible ignores below
+      clockAfter slot listens mutate network (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listens next) pair inputLocal accepted eligible ignores below
   refine ⟨.Done, _, arrived, trivial, .inl ⟨events ++ suffix, ?_, ?_, ?_, ?_, ?_⟩⟩
   · simpa only [answer, ← List.append_assoc] using related
   · rw [← clockBefore]

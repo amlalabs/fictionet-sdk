@@ -538,26 +538,6 @@ theorem words16_take12_mod (l : List U8) (h : 32 ≤ l.length) :
 
 variable {M Bf Rn Rw Ow : Type}
 
-private theorem settle_listen_owed {mem : memory.Memory M Bf Rn Rw Ow}
-    (s s1 : Tcp M Bf Rn Rw Ow) (idx : Usize) (b : Bool)
-    (h : Tcp.settle_listen mem s idx = ok (b, s1)) :
-    s1.owed = s.owed ∧ s1.owed_len = s.owed_len := by
-  unfold Tcp.settle_listen at h
-  obtain ⟨o, _, h⟩ := bind_ok_inv h
-  cases o with
-  | none => have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ⟨rfl, rfl⟩
-  | some _ =>
-    obtain ⟨bc, _, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨⟨o1, _⟩, _, h⟩ := bind_ok_inv h
-      simp only [uncurry] at h
-      cases o1 with
-      | none => have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ⟨rfl, rfl⟩
-      | some _ =>
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ⟨rfl, rfl⟩
-    · have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ⟨rfl, rfl⟩
-
 theorem tick_row_for_take_owed {mem : memory.Memory M Bf Rn Rw Ow}
     (s s1 : Tcp M Bf Rn Rw Ow) (idx : Usize) (now : U64) (b : Bool)
     (h : Tcp.tick_row_for_take mem s idx now = ok (b, s1)) :
@@ -565,22 +545,10 @@ theorem tick_row_for_take_owed {mem : memory.Memory M Bf Rn Rw Ow}
   unfold Tcp.tick_row_for_take at h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry] at h
-  obtain ⟨⟨_, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _, _, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry] at h
-  obtain ⟨⟨s_a, _⟩, h1, h⟩ := bind_ok_inv h
-  simp only [uncurry] at h
-  have h1o : s_a.owed = s.owed ∧ s_a.owed_len = s.owed_len := by
-    split at h1
-    · obtain ⟨⟨_, s_b⟩, hset, h1⟩ := bind_ok_inv h1
-      simp only [uncurry] at h1
-      have e := (Prod.mk.inj (ok_inj h1)).1; subst e
-      have hse := settle_listen_owed _ _ _ _ hset
-      exact hse
-    · have e := (Prod.mk.inj (ok_inj h1)).1; subst e; exact ⟨rfl, rfl⟩
-  obtain ⟨s_c, h2, h⟩ := bind_ok_inv h
-  have h2o : s_c.owed = s.owed ∧ s_c.owed_len = s.owed_len := by
-    split at h2 <;> (rw [← ok_inj h2]; exact h1o)
-  split at h <;> (have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact h2o)
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  split at h <;> (have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact ⟨rfl, rfl⟩)
 
 theorem same_ends_true (a b : conn.Ends) (h : same_ends a b = ok true) : a = b := by
   rcases a with ⟨na, la, ra⟩

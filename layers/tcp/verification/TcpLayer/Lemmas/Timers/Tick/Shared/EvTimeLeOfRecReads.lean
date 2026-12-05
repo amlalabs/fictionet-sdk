@@ -45,9 +45,8 @@ Reusable building blocks for `retransmit_timeout_rel_step` (`TickRtoRel`) and
 3. `sndState_snoc_nonTxRx`, `phase_snoc_nonTxRx`, `listenCarried_snoc_nonUser_nonStart`.
 4. `ev_time_le_of_recReads`, `incReopens_extendLast`, `hostReads_snoc_timer_entry`, and
    `hostReads_snoc_reincarnate` (`.listen` and `.resumed`).
-5. The v2.2 listener rules: `hostPrefixAt_snoc_self`, `awaitsOverlap_comm`,
+5. The listener facts: `stateOf_listening_eq`, `mem_names_of_listening`,
    `nextStart_toListenTimeout`, and `listening_resumed_nil` (a TIME-WAIT restore listens on nothing).
-   The blocked case (no return to LISTEN) is `TcpLayerTopTimersTickListen`.
 -/
 
 /-! ## 1. List-level silent `Own` burst helpers -/
@@ -534,35 +533,7 @@ theorem pairsLinked_append_reincarnate (c c' c_new : Inc Msg) (hp : c'.pair = c.
     simp only [List.cons_append, PairsLinked] at h ⊢
     exact ⟨h.1, pairsLinked_append_reincarnate c c' c_new hp hs ho hp_new (a2 :: l) h.2⟩
 
-/-! ## 5. The listener rules of the host (`HostRules` listener uniqueness and `ToListenOk`) -/
-
-/-- The host prefix before the `(n+1)`-th event of record `nm`, when that event is the last of
-the log, is the log before it. -/
-theorem hostPrefixAt_snoc_self (nm : Nat) (x : Tagged Msg) :
-    ∀ L : List (HostEv Msg),
-      hostPrefixAt nm (L ++ [HostEv.conn nm x]) ((subLog nm L).length + 1) = L
-  | [] => by simp [hostPrefixAt, subLog]
-  | e :: rest => by
-    have ih := hostPrefixAt_snoc_self nm x rest
-    cases e with
-    | conn n y =>
-      by_cases hn : n = nm
-      · subst hn
-        have h1 : ¬ (subLog n rest).length + 1 + 1 ≤ 1 := by omega
-        simp only [List.cons_append, hostPrefixAt, subLog, ↓reduceIte, List.length_cons, h1,
-          Nat.add_sub_cancel, ih]
-      · simp only [List.cons_append, hostPrefixAt, subLog, hn, ↓reduceIte, ih]
-    | _ => simp only [List.cons_append, hostPrefixAt, subLog, ih]
-
-theorem beq_comm_lawful {α : Type} [BEq α] [LawfulBEq α] (a b : α) : (a == b) = (b == a) := by
-  cases h : a == b <;> cases h' : b == a <;> simp_all
-
-theorem awaitsOverlap_comm (a b : Lookup.Awaits AddressesRoutes.Address) :
-    awaitsOverlap a b = awaitsOverlap b a := by
-  unfold awaitsOverlap
-  rw [beq_comm_lawful a.port b.port]
-  rcases a.address with _ | u <;> rcases b.address with _ | v
-  all_goals first | rfl | (dsimp only; rw [beq_comm_lawful u v])
+/-! ## 5. The listener facts of a record -/
 
 /-- A record listens only on what its latest passive OPEN awaits. -/
 theorem stateOf_listening_eq {cs : List (Inc Msg)} {k : Nat}

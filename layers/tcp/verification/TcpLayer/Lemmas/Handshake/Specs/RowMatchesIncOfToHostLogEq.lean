@@ -293,7 +293,7 @@ theorem connection_spec {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hcnt] at hcn; obtain rfl := ok_inj hcn
     exact hnone hn j hj_lt r hr
 
-/-! ## `Tcp.connect_conflicts` and `Tcp.listen_conflicts` -/
+/-! ## `Tcp.connect_conflicts` -/
 
 private theorem connect_conflicts_loop_spec
     {mem : memory.Memory M Bf Rn Rw Ow}
@@ -400,26 +400,6 @@ theorem connect_conflicts_spec {mem : memory.Memory M Bf Rn Rw Ow}
   · rintro ⟨j, r, hne, ⟨n, hn, hj, hr⟩, hft, heq⟩
     rw [hcnt] at hn; obtain rfl := ok_inj hn
     exact ⟨j, hj, hne, r, hr, hft, heq⟩
-
-theorem listen_conflicts_spec {mem : memory.Memory M Bf Rn Rw Ow}
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (s : Tcp M Bf Rn Rw Ow) (count : Usize)
-    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
-    (skip : Usize) (port : U16) (bound : conn.Bound) :
-    ∃ b, Tcp.listen_conflicts mem s skip port bound = ok b ∧
-      (b = true ↔ ∃ j r, j ≠ skip ∧ SlotSome mem s j r ∧
-        r.state = .Listen ∧ r.ends.local_port = port ∧ bounds_overlap r.bound bound = ok true) := by
-  unfold Tcp.listen_conflicts
-  rw [hcnt, bind_ok]
-  obtain ⟨b, hb, hiff⟩ := listen_conflicts_loop_spec hRows s.rows skip port bound count count.val 0#usize
-    (by simp) (fun _ hj => by simp at hj)
-  refine ⟨b, hb, hiff.trans ?_⟩
-  constructor
-  · rintro ⟨j, hj, hne, r, hr, hst, hp, hov⟩
-    exact ⟨j, r, hne, ⟨count, hcnt, hj, hr⟩, hst, hp, hov⟩
-  · rintro ⟨j, r, hne, ⟨n, hn, hj, hr⟩, hst, hp, hov⟩
-    rw [hcnt] at hn; obtain rfl := ok_inj hn
-    exact ⟨j, hj, hne, r, hr, hst, hp, hov⟩
 
 theorem owe_with_ts_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)

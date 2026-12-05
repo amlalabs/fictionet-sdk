@@ -23,10 +23,8 @@ open TcpLayerTopInv
 open TcpLayerTopRecoverable (extendLast total total_cons names_append subLog_append
   subLog_take_length_le mem_subLog subLog_of_mem incAt_append key current_cons_ne current_last
   stateOf_congr evOk_congr)
-open TcpLayerTopTimersTickShared (csReincarnate current_key_reincarnate current_reincarnate_new
-  incAt_pair_reincarnate incAt_reincarnate_new linked_append_reincarnate
-  pairsLinked_append_reincarnate hostPrefixAt_snoc_self awaitsOverlap_comm stateOf_listening_eq
-  mem_names_of_listening nextStart_toListenTimeout_reopened nextStart_toListenTimeout_listen)
+open TcpLayerTopTimersTickShared (nextStart_toListenTimeout_reopened
+  nextStart_toListenTimeout_listen)
 open TcpLayerTopTimersTickReads
 
 set_option autoImplicit false
@@ -54,16 +52,11 @@ theorem hostReads_append_reincarnate_entries {L : List (HostEv Msg)} {cs : Nat �
     (hown_new : c_new.own = [])
     (hnot_end_new : ended c_new.proto = false)
     (hfol : Follows (pre.getLast?.map Inc.toConn) (endIncWith c E last).toConn c_new.toConn)
-    (hchoice : nextStart (endIncWith c E last).toConn = .listen →
-      let blocked := ∃ aw, awaitsAt nm L = some aw ∧ otherListenerAt cs L nm aw
-      (c_new.start = .fresh ↔ blocked) ∧ (c_new.start = .listen ↔ ¬ blocked))
+    (hchoice : nextStart (endIncWith c E last).toConn = .listen → c_new.start = .listen)
     (entryOk : ∀ j x, ((E ++ [last]).map (tickTag p))[j]? = some x →
       EvOk (csEnd cs nm pre (endIncWith c E last) [c_new])
         (L ++ (((E ++ [last]).map (tickTag p)).take j).map (HostEv.conn nm))
         (.conn nm x))
-    (hnew_listen : ∀ w ∈ (stateOf (pre ++ [endIncWith c E last, c_new])
-        (total pre + c.own.length + E.length + 1) (awaitsAt nm L)).listening,
-      ¬ otherListenerAt cs L nm w)
     (htcb : ∀ q, q ∈ (stateOf (pre ++ [endIncWith c E last, c_new])
         (total pre + c.own.length + E.length + 1) (awaitsAt nm L)).tcbs →
       q ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)
@@ -74,7 +67,7 @@ theorem hostReads_append_reincarnate_entries {L : List (HostEv Msg)} {cs : Nat �
       (L ++ ((E ++ [last]).map (tickTag p)).map (HostEv.conn nm))
       (csEnd cs nm pre (endIncWith c E last) [c_new]) := by
   refine hostReads_append_reincarnate_entries_of_mid_tcbs hR hnm hcs hp E last ht entryTime
-    entryTag entryNoOpen ?_ hpair_new hown_new hnot_end_new hfol hchoice entryOk hnew_listen htcb
+    entryTag entryNoOpen ?_ hpair_new hown_new hnot_end_new hfol hchoice entryOk htcb
     hokEnd hok_new hre
   intro j hj q hq
   refine tcbs_extendMany_sub pre c ((E.take j).map Ev.entry) (awaitsAt nm L) ?_ ?_ q
@@ -99,11 +92,6 @@ theorem hostReads_append_reincarnate {L : List (HostEv Msg)} {cs : Nat → List 
     (hnot_end_new : ended c_new.proto = false)
     (hfol : Follows (pre.getLast?.map Inc.toConn) (endInc c E t).toConn c_new.toConn)
     (hnew_fresh : c_new.start ≠ .fresh)
-    (hunblocked : c_new.start = .listen →
-      ∀ aw, awaitsAt nm L = some aw → ¬ otherListenerAt cs L nm aw)
-    (hnew_listen : ∀ w ∈ (stateOf (pre ++ [endInc c E t, c_new])
-        (total pre + c.own.length + E.length + 1) (awaitsAt nm L)).listening,
-      ¬ otherListenerAt cs L nm w)
     (htcb : ∀ q, q ∈ (stateOf (pre ++ [endInc c E t, c_new])
         (total pre + c.own.length + E.length + 1) (awaitsAt nm L)).tcbs →
       q ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)
@@ -129,7 +117,7 @@ theorem hostReads_append_reincarnate {L : List (HostEv Msg)} {cs : Nat → List 
   refine hostReads_append_reincarnate_entries hR hnm hcs rfl E (closedTL t) ht
     entryTime (fun e he => tagOk_tickTag (quiet e he))
     (fun e he => openCall_tickTag (quiet e he)) ?_ hpair_new hown_new hnot_end_new
-    hfol ?_ ?_ hnew_listen htcb hokEnd hok_new hre
+    hfol ?_ ?_ htcb hokEnd hok_new hre
   · intro e he
     exact nonTxRx_of_quiet hokEnd quiet e (List.mem_append_left _ he)
   · intro hns
@@ -141,15 +129,9 @@ theorem hostReads_append_reincarnate {L : List (HostEv Msg)} {cs : Nat → List 
     have next := hfol.2.1
     rw [endInc_eq, nextStart_toListenTimeout_listen
       (c := extendMany c (E.map Ev.entry)) hnreop] at next
-    have listen : c_new.start = .listen := by
-      rcases next with h | ⟨_, h⟩
-      · exact h
-      · exact absurd h hnew_fresh
-    have noConflict : ¬ ∃ aw, awaitsAt nm L = some aw ∧ otherListenerAt cs L nm aw := by
-      rintro ⟨aw, haw, other⟩
-      exact hunblocked listen aw haw other
-    exact ⟨⟨fun h => (hnew_fresh h).elim, fun h => absurd h noConflict⟩,
-      ⟨fun _ => noConflict, fun _ => listen⟩⟩
+    rcases next with h | ⟨_, h⟩
+    · exact h
+    · exact absurd h hnew_fresh
   · intro j x atTag
     obtain ⟨e, he, rfl⟩ := List.mem_map.mp (List.mem_of_getElem? atTag)
     exact evOk_tickTag (quiet e he) nm _ _

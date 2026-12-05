@@ -100,12 +100,6 @@ theorem tick_row_for_take_quiet_spec (mem : memory.Memory M Bf Rn Rw Ow)
     | true =>
       simp only [Bool.and_true, decide_eq_false_iff_not]
       intro heq; exact htw ⟨heq, hb⟩
-  show _ = ok (false,
-    { s with
-      rows := back (some { row with incarnation.state := row.incarnation.state,
-                                    now := if now > row.now then now else row.now })
-      reports_owed := row.reports.pending || s.reports_owed
-      advice_owed := row.incarnation.retrans.negative_advice_owed || s.advice_owed })
   cases hs : row.incarnation.state with
   | Closed => exact absurd hs hst
   | _ =>
@@ -171,15 +165,6 @@ theorem stampMarks_exists (sg : arrive.Seg) : ∃ present ecr, StampMarks sg pre
   | none => exact ⟨false, 0#u32, Or.inl ⟨h, rfl, rfl⟩⟩
   | some p => exact ⟨true, p.1, Or.inr ⟨p.2, by rw [h], rfl⟩⟩
 
-/-- The host after the row's write-back, `sb`, and after `settle_listen` when
-the arrival took a SYN-RECEIVED row back to LISTEN (`s3`). -/
-def SettleStep (mem : memory.Memory M Bf Rn Rw Ow)
-    (sb : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row2 row' : conn.Conn Bf Rn)
-    (s3 : Tcp M Bf Rn Rw Ow) : Prop :=
-  (row2.incarnation.state = .SynReceived ∧ row'.incarnation.state = .Listen →
-    ∃ c, Tcp.settle_listen mem sb at_ = ok (c, s3)) ∧
-  (¬ (row2.incarnation.state = .SynReceived ∧ row'.incarnation.state = .Listen) → s3 = sb)
-
 /-- The marks `StampMarks` names are the ones `take_general` owes a reset
 with: whether a TSopt came, and the TSval it echoes. -/
 theorem stampMarks_eq {sg : arrive.Seg} {present : Bool} {ecr : U32}
@@ -217,13 +202,12 @@ theorem resetFields_of_marks (mem : memory.Memory M Bf Rn Rw Ow) {row' : conn.Co
       | rfl
 
 /-- The row's arrival in `take_general` (`Arrive`), from what the row's
-`arrive_row_with` answered, its reset marks, its settling (`SettleStep`) and,
-for a reply, the reset owed. -/
+`arrive_row_with` answered, its reset marks and, for a reply, the reset owed. -/
 theorem arrive_of_marks (mem : memory.Memory M Bf Rn Rw Ow) {h : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ce : Bool} {eff : U64}
     {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw} {r1 : arrive.Reply}
-    {tos : U8} {hop : Option U8} {settled : Tcp M Bf Rn Rw Ow} {ends : conn.Ends}
+    {tos : U8} {hop : Option U8} {ends : conn.Ends}
     {present : Bool} {ecr : U32}
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut h.rows at_ = ok (some row, back))
     (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -233,41 +217,38 @@ theorem arrive_of_marks (mem : memory.Memory M Bf Rn Rw Ow) {h : Tcp M Bf Rn Rw 
     (hm : ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop)
-    (hs3 : SettleStep mem { h with rows := back (some row') } at_ row row' settled)
     (hmarks : StampMarks sg present ecr)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends) :
     (r1 = .None → TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff
-      { settled with reports_owed := row'.reports.pending || settled.reports_owed }) ∧
+      { h with rows := back (some row'), reports_owed := row'.reports.pending || h.reports_owed }) ∧
     (∀ s4, r1 ≠ .None →
-      Tcp.owe_with_ts mem { settled with reports_owed := row'.reports.pending || settled.reports_owed }
+      Tcp.owe_with_ts mem
+          { h with rows := back (some row'), reports_owed := row'.reports.pending || h.reports_owed }
         ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
       TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff s4) := by
   obtain ⟨rfl, rfl⟩ := stampMarks_eq hmarks
   have fields := resetFields_of_marks mem hm
-  have settle : TcpLayerTakeGeneral.Settle mem { h with rows := back (some row') } at_ row row'
-      settled := by
-    by_cases relisten : row.incarnation.state = .SynReceived ∧ row'.incarnation.state = .Listen
-    · obtain ⟨_, settleRun⟩ := hs3.1 relisten
-      exact .relisten relisten.1 relisten.2 settleRun
-    · rw [hs3.2 relisten]
-      exact .stay relisten
-  have reported : (if row'.reports.pending then { settled with reports_owed := true } else settled) =
-      { settled with reports_owed := row'.reports.pending || settled.reports_owed } := by
+  have reported : ((if row'.reports.pending
+        then { h with rows := back (some row'), reports_owed := true }
+        else { h with rows := back (some row') }) : Tcp M Bf Rn Rw Ow) =
+      { h with rows := back (some row'), reports_owed := row'.reports.pending || h.reports_owed } := by
     cases row'.reports.pending <;> rfl
   refine ⟨fun none => ?_, fun s4 replied owe => ?_⟩
   · subst none
     have arrive : TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff
-        (if row'.reports.pending then { settled with reports_owed := true } else settled) :=
-      .live hmut harr fields settle (.none rfl)
+        (if row'.reports.pending
+          then { h with rows := back (some row'), reports_owed := true }
+          else { h with rows := back (some row') }) :=
+      .live hmut harr fields (.none rfl)
     rwa [reported] at arrive
-  · refine .live hmut harr fields settle ?_
+  · refine .live hmut harr fields ?_
     rw [reported]
     exact .reset replied hends owe
 
 /-- `take_general` past the row `at_` the segment reaches as `s2` (holding
 `row2`), from `reach`, which builds the run from that row on: `Untaken`
 when the reset ring is full and the row would owe a reset, else the row's
-`arrive_row_with`, its settling, its report flag and its reply owed. -/
+`arrive_row_with`, its report flag and its reply owed. -/
 theorem take_of_reach (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     {s : Tcp M Bf Rn Rw Ow} {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {sy : Syns} {ce : Bool} {now eff : U64}
@@ -287,8 +268,7 @@ theorem take_of_reach (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
     ((s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
       Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, s2)) ∧
     (¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
-      ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8)
-        (s3 : Tcp M Bf Rn Rw Ow),
+      ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8),
         arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key decoded sg bytes net
@@ -296,30 +276,33 @@ theorem take_of_reach (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
         ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop →
-        SettleStep mem { s2 with rows := back (some row') } at_ row2 row' s3 →
         (r1 = .None →
           Tcp.take_general mem s net bytes sy ce now =
-            ok (.Row at_, { s3 with reports_owed := row'.reports.pending || s3.reports_owed })) ∧
+            ok (.Row at_, { s2 with
+              rows := back (some row')
+              reports_owed := row'.reports.pending || s2.reports_owed })) ∧
         (∀ s4, r1 ≠ .None →
-          Tcp.owe_with_ts mem { s3 with reports_owed := row'.reports.pending || s3.reports_owed }
+          Tcp.owe_with_ts mem { s2 with
+              rows := back (some row')
+              reports_owed := row'.reports.pending || s2.reports_owed }
             ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
           Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s4))) := by
   have view := (owedLaw laws).as_ref s2.owed
   refine ⟨fun ⟨full, owes⟩ => reach _ _ (.refused view full (owes ▸ hrw full)),
-    fun canTake r1 row' tos hop s3 harr hm hs3 => ?_⟩
+    fun canTake r1 row' tos hop harr hm => ?_⟩
   have room (full : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed)) :
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false ∧
         Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false := by
     cases wr with
     | false => exact ⟨hrw full, opening full⟩
     | true => exact absurd ⟨full, rfl⟩ canTake
-  obtain ⟨quiet, replied⟩ := arrive_of_marks mem hmut harr hm hs3 hmarks hends
+  obtain ⟨quiet, replied⟩ := arrive_of_marks mem hmut harr hm hmarks hends
   exact ⟨fun none => reach _ _ (.taken view room (quiet none)),
     fun s4 hne owe => reach _ _ (.taken view room (replied s4 hne owe))⟩
 
 /-- After the arrival tick, the real take uses either the retained slot or
-the slot found by redispatch. The reset gate, row writeback, and any listener
-settlement use that same selected slot. -/
+the slot found by redispatch. The reset gate and the row writeback use that
+same selected slot. -/
 theorem take_general_after_tick_row_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -347,8 +330,7 @@ theorem take_general_after_tick_row_spec (mem : memory.Memory M Bf Rn Rw Ow)
     ((s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
       Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, s2)) ∧
     (¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
-      ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8)
-        (s3 : Tcp M Bf Rn Rw Ow),
+      ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8),
         arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key decoded sg bytes net
@@ -356,12 +338,15 @@ theorem take_general_after_tick_row_spec (mem : memory.Memory M Bf Rn Rw Ow)
         ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop →
-        SettleStep mem { s2 with rows := back (some row') } at_ row2 row' s3 →
         (r1 = .None →
           Tcp.take_general mem s net bytes sy ce now =
-            ok (.Row at_, { s3 with reports_owed := row'.reports.pending || s3.reports_owed })) ∧
+            ok (.Row at_, { s2 with
+              rows := back (some row')
+              reports_owed := row'.reports.pending || s2.reports_owed })) ∧
         (∀ s4, r1 ≠ .None →
-          Tcp.owe_with_ts mem { s3 with reports_owed := row'.reports.pending || s3.reports_owed }
+          Tcp.owe_with_ts mem { s2 with
+              rows := back (some row')
+              reports_owed := row'.reports.pending || s2.reports_owed }
             ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
           Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s4))) := by
   have selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = ok (some row2) := by
@@ -390,9 +375,8 @@ theorem take_general_after_tick_row_spec (mem : memory.Memory M Bf Rn Rw Ow)
 /-- `Tcp.take_general` on a segment `find_for` sends to slot `at_`, when
 `tick_row_for_take` left the slot open (`false`) as `s2` holding `row2`:
 `Untaken` when the reset ring is full and the row would owe a reset, else
-the row takes the segment (`arrive_row_with`), the host settles a return to
-LISTEN (`SettleStep`), notes the row's report, and a reply the row gives is
-owed with `owe_with_ts`. -/
+the row takes the segment (`arrive_row_with`), the host writes it back and
+notes the row's report, and a reply the row gives is owed with `owe_with_ts`. -/
 theorem take_general_synReceived_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -417,8 +401,7 @@ theorem take_general_synReceived_spec (mem : memory.Memory M Bf Rn Rw Ow)
     ((s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
       Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, s2)) ∧
     (¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
-      ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8)
-        (s3 : Tcp M Bf Rn Rw Ow),
+      ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8),
         arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key decoded sg bytes net
@@ -426,12 +409,15 @@ theorem take_general_synReceived_spec (mem : memory.Memory M Bf Rn Rw Ow)
         ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop →
-        SettleStep mem { s2 with rows := back (some row') } at_ row2 row' s3 →
         (r1 = .None →
           Tcp.take_general mem s net bytes sy ce now =
-            ok (.Row at_, { s3 with reports_owed := row'.reports.pending || s3.reports_owed })) ∧
+            ok (.Row at_, { s2 with
+              rows := back (some row')
+              reports_owed := row'.reports.pending || s2.reports_owed })) ∧
         (∀ s4, r1 ≠ .None →
-          Tcp.owe_with_ts mem { s3 with reports_owed := row'.reports.pending || s3.reports_owed }
+          Tcp.owe_with_ts mem { s2 with
+              rows := back (some row')
+              reports_owed := row'.reports.pending || s2.reports_owed }
             ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
           Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s4))) :=
   take_general_after_tick_row_spec mem laws s net bytes sy ce now now1 decoded sg

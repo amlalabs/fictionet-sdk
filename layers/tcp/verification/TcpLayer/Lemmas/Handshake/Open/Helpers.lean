@@ -31,8 +31,6 @@ comes from its own premise (the old log recoverable at the call's clock), and
 each closed incarnation's ACK clause from the new log's own `Recoverable`:
 * `step_flush_row_reset_owed`: `Tcp.flush_row_reset` on a `Closed` row with
   `Reset.Owed`, emitting `CallsEv.flushAbort` and preserving `TcpTopRel`.
-* `call_open_passive_refused_port_in_use`: `PortInUse` refusal emitting
-  `HostEv.refused ... .portInUse`.
 * `call_open_passive_impl`: complete `CallObl` for `TcpHostCall.OpenPassive`
   (all refusal branches + optional `flush_row_reset` + fresh passive OPEN).
 * `call_open_active_impl`: complete `CallObl` for `TcpHostCall.OpenActive`
@@ -128,9 +126,6 @@ theorem endsToPair_inj {e1 e2 : conn.Ends} (h : endsToPair e1 = endsToPair e2) :
 theorem boundToAddr_of_bound_of {b : fictionet_interface_streams.tcp.TcpBound} {cb : conn.Bound}
     (h : bound_of b = ok cb) : boundToAddr cb = tcpBoundAddr b := by
   cases b <;> simp only [bound_of, ok.injEq] at h <;> subst h <;> rfl
-
-theorem bounds_overlap_symm (a b : conn.Bound) : bounds_overlap a b = bounds_overlap b a := by
-  cases a <;> cases b <;> simp [bounds_overlap, eq_comm]
 
 theorem network_of_facts {la ra : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} (lp rp : U16)

@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
+import TcpLayer.Lemmas.Handshake.Specs.FindForCongr
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Handshake.Specs.StepNoopEvent
@@ -247,24 +248,10 @@ theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerDispatch.reset_for_spec sg seg (by rw [hseg_hdr, gseq]) (by rw [hseg_hdr, gfl])
       hseg_data_len hseg_txt_lt
   have hfind0 : Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port = ok none := by
-    obtain ⟨cs, -, hrows, -, -⟩ := hRel.witness
-    obtain ⟨n_cnt, hcnt, -⟩ := hrows.count_ok
-    obtain ⟨res, hres, hsome, -⟩ := find_for_spec laws.rows s0 n_cnt (hcnt0.trans hcnt) net
-      decoded.fields.source_port decoded.fields.destination_port
-    cases res with
-    | none => exact hres
-    | some j =>
-      exfalso
-      obtain ⟨rj, hsj, hm⟩ := hsome j rfl
-      obtain ⟨n2, hn2, hj_lt, hrj⟩ := hsj
-      rw [hcnt0] at hn2; rw [hrow0_eq j] at hrj
-      obtain ⟨res1, hres1, -, hnone1⟩ := find_for_spec laws.rows s n_cnt hcnt net
-        decoded.fields.source_port decoded.fields.destination_port
-      rw [hfind] at hres1; obtain rfl := ok_inj hres1
-      have hno := hnone1 rfl j rj ⟨n2, hn2, hj_lt, hrj⟩
-      rcases hm with hc | ⟨hl, -⟩
-      · exact hno.1 hc
-      · exact hno.2 hl
+    rw [find_for_congr laws.rows (by
+      obtain ⟨_, -, rows, -, -⟩ := hRel.witness
+      obtain ⟨n, hn, -⟩ := rows.count_ok
+      exact ⟨n, hn⟩) hcnt0 hrow0_eq]; exact hfind
   have howed_len_ne : s0.owed_len ≠ Slice.len ((owedLaw laws).view s0.owed) := by
     intro heq
     have hv := congrArg UScalar.val heq
@@ -546,40 +533,10 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
   have hrow0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows at_ = ok (some row) := by
     rw [hrow0_eq at_]; exact hrow_at
   have hfind0 : Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) := by
-    obtain ⟨res, hres, hsome, hnone⟩ := find_for_spec laws.rows s n_cnt hcnt net
-      decoded.fields.source_port decoded.fields.destination_port
-    rw [hfind] at hres; obtain rfl := ok_inj hres
-    obtain ⟨row', hs', hm'⟩ := hsome at_ rfl
-    obtain ⟨_, _, _, hr'⟩ := hs'
-    rw [hrow_at] at hr'; obtain rfl := Option.some.inj (ok_inj hr')
-    have hml : MatchesPeerListen row net decoded.fields.destination_port ∧
-        ∀ j r', SlotSome mem s j r' → ¬ MatchesPeerConn r' net decoded.fields.source_port decoded.fields.destination_port := by
-      rcases hm' with hc | hl
-      · exact False.elim (by simp [MatchesPeerConn, HasFourTuple, hlis] at hc)
-      · exact hl
-    obtain ⟨res0, hres0, hsome0, hnone0⟩ := find_for_spec laws.rows s0 n_cnt (hcnt0.trans hcnt) net
-      decoded.fields.source_port decoded.fields.destination_port
-    cases res0 with
-    | none =>
-      exfalso
-      exact (hnone0 rfl at_ row ⟨n_cnt, hcnt0.trans hcnt, by
-        obtain ⟨n1, hn1, hlt1, -⟩ := hslot; rw [hcnt] at hn1; obtain rfl := ok_inj hn1; exact hlt1, hrow0⟩).2 hml.1
-    | some j =>
-      obtain ⟨rj, hsj0, hmj⟩ := hsome0 j rfl
-      have hsj : SlotSome mem s j rj := by
-        obtain ⟨n2, hn2, hj_lt, hrj⟩ := hsj0
-        rw [hcnt0] at hn2; rw [hrow0_eq j] at hrj
-        exact ⟨n2, hn2, hj_lt, hrj⟩
-      rcases hmj with hc | ⟨hlj, -⟩
-      · exact False.elim (hml.2 j rj hsj hc)
-      · by_cases hja : j = at_
-        · subst hja; exact hres0
-        · exfalso
-          have hnov := hrows_w.unique_listen j at_ rj row hja hsj hslot hlj.1 hlis (hlj.2.1.trans hml.1.2.1.symm)
-          have hbd1 := hlj.2.2; have hbd2 := hml.1.2.2
-          cases hrb1 : rj.bound <;> cases hrb2 : row.bound <;> cases hnn : net <;>
-            simp [hrb1, hrb2, hnn, bounds_overlap] at hbd1 hbd2 hnov
-          all_goals (subst hbd1; simp [hbd2] at hnov)
+    rw [find_for_congr laws.rows (by
+      obtain ⟨_, -, rows, -, -⟩ := hRel.witness
+      obtain ⟨n, hn, -⟩ := rows.count_ok
+      exact ⟨n, hn⟩) hcnt0 hrow0_eq]; exact hfind
   -- `row.timers.wake = FAR` (from `slot_wf` for `Listen`) → `tick_row_for_take` only bumps `row.now := eff`
   have hwk_far : row.timers.wake = seq.FAR := (hrows_w.slot_wf at_ row hslot).listener hlis |>.1
   have htw_at_far : row.incarnation.tw_at_far = false :=
@@ -839,7 +796,7 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
       rw [htk_eq]
       have hgo := (TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes syns ce
         eff eff decoded sg at_ s0_ticked row1 back2 ends false seg_ts_present seg_ts_ecr hclk0' hdec
-        hsg hign_sg hmarks hfind0' htick_take' hmut2 hlis hends (fun _ => hrwor_false) (fun _ => opening)).2
+        hsg hign_sg hmarks hfind0' htick_take' hmut2 hends (fun _ => hrwor_false) (fun _ => opening)).2
         (fun h0 => by cases h0.2) .None row1 0#u8 none (harr_row_listen1 .None row1 hl_ok)
         ⟨fun _ => ⟨rfl, rfl⟩, fun h0 => absurd hlis h0.2⟩
       rw [hgo.1 rfl, hrep_row1]
@@ -913,7 +870,7 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
         rw [htk_eq]
         have hgo := (TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes syns ce
           eff eff decoded sg at_ s0_ticked row1 back2 ends false seg_ts_present seg_ts_ecr hclk0' hdec
-          hsg hign_sg hmarks hfind0' htick_take' hmut2 hlis hends
+          hsg hign_sg hmarks hfind0' htick_take' hmut2 hends
           (fun h0 => absurd h0 howed_len_ne) (fun h0 => absurd h0 howed_len_ne)).2
           (fun h0 => howed_len_ne h0.1) (.Reset sg.ack) row1 0#u8 none
           (harr_row_listen1 (.Reset sg.ack) row1 hl_ok)

@@ -172,8 +172,7 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨ak, ow, ch, ece, cm, rfl⟩ : ∃ ak ow ch ece cm,
       c' = owing { row with now := eff } ak ow ch ece cm := ⟨_, _, _, _, _, hrow.eq⟩
   -- The take writes the row back.
-  have htk := synRecv_take_none F hsr wr hrw hnot hopen (by
-    show row.state ≠ .Listen; rw [hsr]; intro h0; cases h0)
+  have htk := synRecv_take_none F hsr wr hrw hnot hopen
   have harr := htake_arr _ _ htk
   -- The decision's host-side facts.
   obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=

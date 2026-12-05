@@ -225,7 +225,6 @@ open TcpLayerTopTimersTickTake
 open TcpLayerTopTimersTickHost
 open TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickReturnRun
-open TcpLayerTopHandshakeSynRecvSettle
 open TcpLayerTopTimersTickReturnListenStep (SynRetryMatches)
 open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopRowsInvPlus

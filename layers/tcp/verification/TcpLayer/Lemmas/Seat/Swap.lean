@@ -178,56 +178,10 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
     exact
       (hRows.keep (fun _ _ hg => hg)
       { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, by rw [← count] at hn; exact hn, hle⟩
-        cold_mask_sound := fun i r hs => by
+        rows := fun i r hs => by
           rcases back i r hs with hs0 | hf
-          · exact hRows.cold_mask_sound i r hs0
-          · exact hf.cold_mask_sound
-        live_no_reset := fun i r hs hne => by
-          rcases back i r hs with hs0 | hf
-          · exact hRows.live_no_reset i r hs0 hne
-          · exact hf.reset
-        live_no_close_report := fun i r hs hne => by
-          rcases back i r hs with hs0 | hf
-          · exact hRows.live_no_close_report i r hs0 hne
-          · exact absurd hf.state hne
-        est_fin_none := fun i r hs hest => by
-          rcases back i r hs with hs0 | hf
-          · exact hRows.est_fin_none i r hs0 hest
-          · rw [hf.state] at hest; cases hest
-        est_recv_fin := fun i r hs hest => by
-          rcases back i r hs with hs0 | hf
-          · exact hRows.est_recv_fin i r hs0 hest
-          · rw [hf.state] at hest; cases hest
-        rx_shift_eq := fun i r hs => by
-          rcases back i r hs with hs0 | hf
-          · exact hRows.rx_shift_eq i r hs0
-          · exact hf.receive_shift
-        retrans_limits_wf := fun i r hs => by
-          rcases back i r hs with hs0 | hf
-          · exact hRows.retrans_limits_wf i r hs0
-          · rw [hf.retrans]
-            unfold conn.RetransLimits.DEFAULT conn.MIN_R2_SYN_MS
-            rfl
-        syn_una_iss_sync := fun i r hs hft => by
-          rcases back i r hs with hs0 | hf
-          · exact hRows.syn_una_iss_sync i r hs0 hft
-          · rw [hf.state] at hft; exact False.elim hft
-        ts_offset_sync := fun i r hs hft => by
-          rcases back i r hs with hs0 | hf
-          · exact hRows.ts_offset_sync i r hs0 hft
-          · rw [hf.state] at hft; exact False.elim hft
-        receive_shift_sync := fun i r hs hft => by
-          rcases back i r hs with hs0 | hf
-          · exact hRows.receive_shift_sync i r hs0 hft
-          · rw [hf.state] at hft; exact False.elim hft
-        pre_sync_clean := fun i r hs => by
-          rcases back i r hs with hs0 | hf
-          · exact hRows.pre_sync_clean i r hs0
-          · simp [hf.state, hf.receive_span]
-        send_max_le_buf := fun i r hs hft => by
-          rcases back i r hs with hs0 | hf
-          · exact hRows.send_max_le_buf i r hs0 hft
-          · rw [hf.state] at hft; exact False.elim hft
+          · exact hRows.rows i r hs0
+          · exact hf.rowClauses
         reopen_no_syn_data := hRows.reopen_no_syn_data
         listen_start_clean := hRows.listen_start_clean
         all_syns_ws := hRows.all_syns_ws
@@ -256,12 +210,6 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
             · exact hRows.unique_tcb i j r1 r2 hij h1 h2 hf1 hf2
             · rw [f2.state] at hf2; exact False.elim hf2
           · rw [f1.state] at hf1; exact False.elim hf1
-        unique_listen := fun i j r1 r2 hij hs1 hs2 hl1 hl2 hport => by
-          rcases back i r1 hs1 with h1 | f1
-          · rcases back j r2 hs2 with h2 | f2
-            · exact hRows.unique_listen i j r1 r2 hij h1 h2 hl1 hl2 hport
-            · rw [f2.state] at hl2; cases hl2
-          · rw [f1.state] at hl1; cases hl1
         reopen_saved_sync := fun i r c ha =>
           hRows.reopen_saved_sync i r c (active_back cs i r c ha) })
   · -- RecordsInv

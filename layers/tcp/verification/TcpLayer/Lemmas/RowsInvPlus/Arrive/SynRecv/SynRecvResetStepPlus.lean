@@ -271,7 +271,7 @@ theorem synRecv_connRst_step_plus
       reports_owed := fun h0 => by rw [hs'_rep]; exact h0 }
   have hRows' := TcpLayerTopFrameHostRows.rowsInv_after H hR hRows hR' hRel'.clock_inv
     (TcpLayerTopFrameHostRows.changedRows_now_owes H hRows (by rw [hsr]; nofun) hn hmatch'' hsyns)
-    (TcpLayerTopFrameHost.changedPairs_of_same H hRows rfl rfl rfl)
+    (TcpLayerTopFrameHost.changedPairs_of_same H hRows rfl rfl)
   have hNB' := TcpLayerTopFrameHostDue.notBefore_after H hRows hNB
     (TcpLayerTopFrameHostDue.changedNotBefore_now H hNB hn (by rw [hsr]; nofun))
   have hDue' := TcpLayerTopFrameHostDue.due_after H hRows hDue

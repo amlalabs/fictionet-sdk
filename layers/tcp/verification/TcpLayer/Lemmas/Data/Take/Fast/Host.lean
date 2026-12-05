@@ -243,25 +243,20 @@ theorem take_general_open_run
       | taken _ _ arrive =>
         cases arrive with
         | vacant slot => cases (Prod.mk.inj (ok_inj (hmut2.symm.trans slot))).1
-        | @live r0 row1 back reply tos hop tsVal settled owed slot arrived fields settle owe =>
+        | @live r0 row1 back reply tos hop tsVal owed slot arrived fields owe =>
           obtain ⟨h1, rfl⟩ := Prod.mk.inj (ok_inj (hmut2.symm.trans slot))
           cases h1
           rw [hrw] at arrived
           refine ⟨reply, row1, arrived, fun hnone => ?_⟩
           subst hnone
-          cases settle with
-          | relisten synReceived =>
-            rw [show c1.incarnation.state = .Established from hc1st] at synReceived
-            cases synReceived
-          | stay _ =>
-            cases owe with
-            | reset replied => exact absurd rfl replied
-            | none _ =>
-              obtain ⟨hc3, hrd3⟩ := laws.rows.2.1 rows2 at_ c1 back2 hmut_r row1
-              refine ⟨rfl, back2 (some row1), ?_, hc3.trans hcnt2, by rw [hrd3]; simp,
-                fun j hj => by rw [hrd3 j]; simp only [hj, ↓reduceIte]; exact hread2 j hj⟩
-              cases hp : row1.reports.pending <;>
-                simp only [hp, Bool.false_eq_true, ↓reduceIte, hs2, Bool.or_false, Bool.or_true]
+          cases owe with
+          | reset replied => exact absurd rfl replied
+          | none _ =>
+            obtain ⟨hc3, hrd3⟩ := laws.rows.2.1 rows2 at_ c1 back2 hmut_r row1
+            refine ⟨rfl, back2 (some row1), ?_, hc3.trans hcnt2, by rw [hrd3]; simp,
+              fun j hj => by rw [hrd3 j]; simp only [hj, ↓reduceIte]; exact hread2 j hj⟩
+            cases hp : row1.reports.pending <;>
+              simp only [hp, Bool.false_eq_true, ↓reduceIte, hs2, Bool.or_false, Bool.or_true]
 
 /-- The fast path's option step, when it keeps the segment: the decoder's
 Timestamps are the fast path's, there are no SACK blocks, PAWS keeps the

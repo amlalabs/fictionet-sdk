@@ -602,9 +602,7 @@ theorem slot_step_backoff {s s' : Tcp M Bf Rn Rw Ow}
     simp only [TcpLayerTopTimersTickTake.TickRun, due, ↓reduceIte]
     rw [TcpLayerTopTimersTickHost.output_tick_bumped]
     exact run
-  rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i clk r row back read actual,
-    state, TcpLayerTopTimersTickRelOut.backToListen_same] at tick
-  simp only [Bool.false_eq_true, ↓reduceIte] at tick
+  rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i clk r row back read actual, state] at tick
   obtain ⟨returned, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj tick)
   have closedResult : closed = false := by
     cases marked : TcpLayerTopTimersTickTake.stateClosed r.state

@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Dispatch.AcceptSynZero
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Frame.ToListen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -100,15 +101,16 @@ theorem hostReads_snoc_closed {Message Secret : Type}
     (htime : ∀ e ∈ log, ∀ te, e.time = some te → te ≤ t)
     (hev : EvOk cs log (.closed t arr reply)) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.closed t arr reply]) cs := by
-  refine ⟨fun nm hnm => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  obtain ⟨hrecs, hevAll, hopenOk, huniq, hactAll, htoL, hpw⟩ := hR
+  refine ⟨fun nm hnm => ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [names_snoc_closed] at hnm
     rw [subLog_snoc_closed]
-    exact hR.1 nm hnm
+    exact hrecs nm hnm
   · intro i e hi
     by_cases hlt : i < log.length
     · rw [List.getElem?_append_left hlt] at hi
       rw [List.take_append_of_le_length (Nat.le_of_lt hlt)]
-      exact hR.2.1 i e hi
+      exact hevAll i e hi
     · rw [List.getElem?_append_right (Nat.le_of_not_lt hlt)] at hi
       cases hdiff : i - log.length with
       | zero =>
@@ -133,7 +135,7 @@ theorem hostReads_snoc_closed {Message Secret : Type}
         | succ k => rw [hdiff] at hi; simp at hi
       rw [List.getElem?_append_left hlt] at hi
       rw [List.getElem?_append_left (Nat.lt_trans hj hlt)]
-      exact hR.2.2.1.1 i nm x hi hopen j hj x'
+      exact hopenOk.1 i nm x hi hopen j hj x'
     · intro i t0 l0 la hi
       have hlt : i < log.length := by
         by_contra hge
@@ -143,18 +145,18 @@ theorem hostReads_snoc_closed {Message Secret : Type}
         | succ k => rw [hdiff] at hi; simp at hi
       rw [List.getElem?_append_left hlt] at hi
       simpa only [List.take_append_of_le_length (Nat.le_of_lt hlt)] using
-        hR.2.2.1.2 i t0 l0 la hi
+        hopenOk.2 i t0 l0 la hi
   · intro i nm1 nm2 p hne hp1 hp2
     by_cases hle : i ≤ log.length
     · rw [List.take_append_of_le_length hle] at hp1 hp2
-      exact hR.2.2.2.1 i nm1 nm2 p hne hp1 hp2
+      exact huniq i nm1 nm2 p hne hp1 hp2
     · have htake : (log ++ [HostEv.closed t arr reply]).take i = log ++ [HostEv.closed t arr reply] :=
         List.take_of_length_le (by simp; omega)
       rw [htake, recordAt_snoc_closed] at hp1
       rw [htake, recordAt_snoc_closed] at hp2
       have hp1' : p ∈ (recordAt cs (log.take log.length) nm1).tcbs := by rwa [List.take_length]
       have hp2' : p ∈ (recordAt cs (log.take log.length) nm2).tcbs := by rwa [List.take_length]
-      exact hR.2.2.2.1 log.length nm1 nm2 p hne hp1' hp2'
+      exact huniq log.length nm1 nm2 p hne hp1' hp2'
   · intro i nm x t0 l0 b0 r0 p hi hact hpair nm' hne
     have hlt : i < log.length := by
       by_contra hge
@@ -164,41 +166,10 @@ theorem hostReads_snoc_closed {Message Secret : Type}
       | succ k => rw [hdiff] at hi; simp at hi
     rw [List.getElem?_append_left hlt] at hi
     rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hpair ⊢
-    exact hR.2.2.2.2.1 i nm x t0 l0 b0 r0 p hi hact hpair nm' hne
-  · intro i nm1 nm2 aw1 aw2 hne haw1 haw2
-    by_cases hle : i ≤ log.length
-    · rw [List.take_append_of_le_length hle] at haw1 haw2
-      exact hR.2.2.2.2.2.1 i nm1 nm2 aw1 aw2 hne haw1 haw2
-    · have htake : (log ++ [HostEv.closed t arr reply]).take i =
-          log ++ [HostEv.closed t arr reply] :=
-        List.take_of_length_le (by simp; omega)
-      rw [htake, recordAt_snoc_closed] at haw1
-      rw [htake, recordAt_snoc_closed] at haw2
-      have haw1' : aw1 ∈ (recordAt cs (log.take log.length) nm1).listening := by
-        rwa [List.take_length]
-      have haw2' : aw2 ∈ (recordAt cs (log.take log.length) nm2).listening := by
-        rwa [List.take_length]
-      exact hR.2.2.2.2.2.1 log.length nm1 nm2 aw1 aw2 hne haw1' haw2'
-  · intro nm hnm idx c hget hend hnext
-    rw [names_snoc_closed] at hnm
-    have hrec := hR.1 nm hnm
-    have hk : 1 ≤ ((cs nm).take (idx + 1)).foldl
-        (fun acc x => acc + x.own.length) 0 :=
-      foldl_own_length_pos_of_ended hrec.1 hrec.2.1 hget hend
-    have hle : ((cs nm).take (idx + 1)).foldl
-        (fun acc x => acc + x.own.length) 0 ≤ (subLog nm log).length := by
-      rw [foldl_own_length_eq, Nat.zero_add]
-      have hm := congrArg List.length hrec.2.2.2.2.2.1
-      simp only [List.length_map] at hm
-      rw [hm]
-      conv_rhs => rw [← List.take_append_drop (idx + 1) (cs nm)]
-      simp only [List.map_append, List.flatten_append, List.length_append]
-      omega
-    dsimp only
-    rw [hostPrefixAt_append_left nm log [HostEv.closed t arr reply] _ hk hle]
-    exact hR.2.2.2.2.2.2.1 nm hnm idx c hget hend hnext
+    exact hactAll i nm x t0 l0 b0 r0 p hi hact hpair nm' hne
+  · exact TcpLayerTopFrameToListen.toListenOk_append_other htoL rfl (fun _ _ => rfl)
   · rw [List.pairwise_append]
-    refine ⟨hR.2.2.2.2.2.2.2, List.pairwise_singleton _ _, ?_⟩
+    refine ⟨hpw, List.pairwise_singleton _ _, ?_⟩
     intro a ha b hb ta tb hta htb
     rw [List.mem_singleton] at hb; subst hb
     simp only [HostEv.time, Option.some.injEq] at htb; subst htb

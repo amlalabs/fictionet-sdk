@@ -130,7 +130,6 @@ open TcpLayerTopTimersTickReturnReads (endInc endInc_eq csEnd closedTL)
 open TcpLayerTopTimersTickReturnEnded (retEntries retAll retAll_close retEntries_quiet
   retEntries_time proj_retEntries proto_endInc)
 open TcpLayerTopTimersTickReturnListenStep (listenOf retEvs)
-open TcpLayerTopTimersTickReturnListenClose (closedOf)
 open TcpLayerTopTimersTickReturnListenLog (listenAfter)
 open TcpLayerTopTimersTickReturnTwSlot (twOf twOf_of_marked)
 open TcpLayerTopTimersTickReturnTwClose (saved_restore_of_slot saved_ends_of_slot)
@@ -139,15 +138,13 @@ open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
 open TcpLayerTopTimersTickRtoOk (TickRowRecordsAfter TickRowRecords TickDeferredDue TickHeldDeferred
   DeferredDeadlineDue backoffKept backoff_log_kept listen_sync_backoff ack_timer_unacked_backoff
   karn_sync_backoff reopenBody_backoff)
-open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due backToListen_same
+open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due
   tickFrame_of_slotUpdate slotSome_of_slotUpdate stateClosed_iff)
 open TcpLayerTopTimersTickReturnOut (tick_frame_of_run)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerTopHandshakeSynRecvResumed (resumedNext resumedNext_entryTimes incOk_resumedNext)
 open TcpLayerTopHandshakeSynRecvEndNextRestoreSlot (incReopens_last_pair)
 open TcpLayerTopHandshakeSynRecvEndNextResumed (SavedTw)
-open TcpLayerTopHandshakeSynRecvSettle (ListenConflict settle_listen_keep_spec
-  settle_listen_close_spec)
 open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv SavedEst ReopenKept)
 set_option autoImplicit false
@@ -481,13 +478,6 @@ theorem deferred_return_tw_branch
     have h0 := TcpLayerTopHandshakeSynRecvResumed.resumedNext_proto prev inc y my hlastp
     change proj (entries (resumeCarried prev.log inc.own ++ [])) = _ at h0
     rwa [List.append_nil] at h0
-  have hnl : ∀ w0 ∈ (stateOf ((pre ++ [prev]) ++ [endInc inc (retEntries t fresh) t,
-      resumedNext prev inc])
-      (TcpLayerTopRecoverable.total (pre ++ [prev]) + inc.own.length + (retEntries t fresh).length + 1)
-      (awaitsAt nm (toHostLog l))).listening, ¬ otherListenerAt cs (toHostLog l) nm w0 := by
-    intro w0 hw0; exfalso
-    unfold stateOf at hw0; rw [TcpLayerTopTimersTickReturnReads.current_endInc_new] at hw0
-    simp [resumedNext, carriedProto, s3, hphase] at hw0
   have hne' : ended (proj (entries (inc.carried ++ inc.own))) = false := hm.not_ended
   have hph' : (phase inc.agreed (proj (entries (inc.carried ++ inc.own))) == .start) = false := by
     have h0 : phase inc.agreed (proj (entries (inc.carried ++ inc.own))) ≠ .start := hph; simpa using h0
@@ -506,7 +496,7 @@ theorem deferred_return_tw_branch
   have hR' := TcpLayerTopTimersTickReturnReads.hostReads_append_reincarnate
     (c_new := resumedNext prev inc) hR hnm hcs' (hm.pair_eq hft) (retEntries t fresh) hhost_t
     (retEntries_time t fresh) (retEntries_quiet t fresh) rfl rfl hnot_end_new hfolN
-    (fun h0 => by cases h0) (fun h0 => by cases h0) hnl htcb hokE hokN hre
+    (fun h0 => by cases h0) htcb hokE hokN hre
   have hmI := TcpLayerTopTimersTickCalmIdle.rmi_idle_kept
     (TcpLayerTopTimersTickRfc.rmi_owes_true (TcpLayerTopTimersTickRfc.rmi_now_bump hm hle))
     (Nat.le_refl _) (fun _ => Nat.le_trans b21 hle) hready.idle
@@ -555,7 +545,7 @@ theorem deferred_return_tw_branch
     (cs' := records) (ie := endedRecord) (cn := resumedNext prev inc)
     (hdtw := fun _ _ hb => hlive0 hb) hRel hR hRows oldNotBefore oldDue
     hslot hupTw raiseFlags_ro raiseFlags_ao htwGen savedEnds htwBound htwReset hst
-    (Or.inr (Or.inl rfl)) (fun h0 => by cases h0)
+    (Or.inr (Or.inl rfl))
     (fun _ hb => by
       have hb' : (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := hmask0' hb
       obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
@@ -658,7 +648,7 @@ theorem deferred_return_tw_branch
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
     unfold TickRun; rw [ite_eq_left (Or.inl hwake), output_tick_bumped]; exact hrun
-  have hframe := tick_frame_of_run (laws := laws) hslot hmut hTR htick
+  have hframe := tick_frame_of_run (laws := laws) hmut hTR htick
   rw [tick_row_for_take_spec mem s at_ now row row1 back hmut hTR] at htick
   obtain ⟨b4', htwDue', htwIff⟩ := TcpLayerTopTimersTickRow.time_wait_due_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -693,8 +683,6 @@ theorem deferred_return_tw_branch
     rw [htail] at hafter
     subst row1
     have hstClosed : rowRto.state = .Closed := by rw [hrow'']
-    have hbtl : backToListen row.state rowRto.state = false := by rw [hst, hstClosed]; rfl
-    simp only [hbtl, Bool.false_eq_true, ↓reduceIte] at htick
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
     have hslot1 : SlotSome mem (raiseFlags (twOf rowI saved mask0)
         { s with rows := back (some (twOf rowI saved mask0)) }) at_ (twOf rowI saved mask0) :=
@@ -802,8 +790,6 @@ theorem deferred_return_tw_branch
     have htail := tick_tail_stopped htwTimers.1 htwTimers.2.1 htwTimers.2.2 hack hpers hw
     rw [htail] at hafter
     subst row1
-    have hbtl : backToListen row.state (twOf rowI saved mask0).state = false := by rw [hst]; rfl
-    simp only [hbtl, Bool.false_eq_true, ↓reduceIte] at htick
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
     have hslot' : SlotSome mem (raiseFlags (twOf rowI saved mask0)
         { s with rows := back (some (twOf rowI saved mask0)) }) at_ (twOf rowI saved mask0) :=

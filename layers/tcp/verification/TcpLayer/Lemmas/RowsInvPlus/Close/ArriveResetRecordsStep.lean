@@ -401,7 +401,7 @@ theorem finish_time_wait_due_listener_ignored_records {mem : memory.Memory M Bf 
   obtain ⟨middle, readMiddle, rowsMiddle, nbMiddle, dueMiddle, recordsMiddle⟩ := tickRecords
   obtain ⟨suffix, related, atTime, onTime, finalRecords⟩ :=
     TcpLayerTopRowsInvPlusArrive.observe_listener_ignored_segment_with clock proto dg prior
-      clockAfter slot listens mutate network next pair inputLocal accepted eligible ignores below
+      clockAfter slot listens mutate network (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listens next) pair inputLocal accepted eligible ignores below
       readMiddle rowsMiddle nbMiddle dueMiddle
   exact finish_time_wait_due_listener_records clockBefore recordsMiddle priorAt priorOnTime
     ⟨_, suffix, arrived, related, atTime, onTime, finalRecords⟩

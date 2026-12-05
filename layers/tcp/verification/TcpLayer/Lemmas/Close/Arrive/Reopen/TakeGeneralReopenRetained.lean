@@ -317,8 +317,7 @@ theorem take_general_reopen_spec
     by simpa using hupd2 i,
     fun j hj => by rw [hupd2 j]; simp only [hj, ↓reduceIte]; rw [hget1_ne j hj]; exact hsame.2 j⟩
   rw [TcpLayerTakeGeneralRowQuiet.row_quiet mem hsc1 hdec hseg hign hfind1 htick
-    ((owedLaw laws).as_ref _) (fun _ => ⟨hwo_false, listener⟩) hrm1 harr_rw
-    (fun h => by rw [hstate1] at h; cases h.1)]
+    ((owedLaw laws).as_ref _) (fun _ => ⟨hwo_false, listener⟩) hrm1 harr_rw]
   cases hreported : c'.reports.pending
   · rw [ite_eq_right Bool.false_ne_true]
   · rw [ite_eq_left rfl]
@@ -342,7 +341,7 @@ private theorem take_general_time_wait_writeback
     (found : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
     (tick : Tcp.tick_row_for_take mem s slot now = ok (false, step))
     (mutate : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut step.rows slot = ok (some row, back))
-    (initial : row.incarnation.state = .TimeWait) (restored : final.incarnation.state = .TimeWait)
+    (restored : final.incarnation.state = .TimeWait)
     (endRead : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (queue : step.owed_len = Slice.len ((owedLaw laws).view step.owed) →
       Tcp.row_would_owe_reset mem step slot seg = ok false ∧
@@ -367,7 +366,7 @@ private theorem take_general_time_wait_writeback
       (tx_tos_rst_spec _ _ _ _ final) (reset_tsval_spec _ _ _ _ final)
   rw [TcpLayerTakeGeneral.take_general_row_eq mem s s step net bytes syns ce now now decoded seg slot
     _ row final back reply _ _ _ clock read segment admitted found tick ((owedLaw laws).as_ref step.owed)
-    queue mutate arrived fields (fun h => by rw [initial] at h; exact conn.State.noConfusion h.1)]
+    queue mutate arrived fields]
   have echo : TcpLayerTakeGeneral.stampEcr seg = (seg.stamps.map (·.1)).getD 0#u32 := by
     unfold TcpLayerTakeGeneral.stampEcr; cases seg.stamps <;> rfl
   cases reply <;> cases reports : final.reports.pending <;>
@@ -495,7 +494,7 @@ theorem take_general_reopen_retained
     rw [atFinal j, ite_eq_right different]
     exact (getOther j different).trans (same.2 j)
   · have written := take_general_time_wait_writeback mem laws started step net bytes syns ce now decoded seg
-      slot ticked final put row.ends reply clock read segment admitted selected tick mutate tickedState
+      slot ticked final put row.ends reply clock read segment admitted selected tick mutate
       state ends queue received
     cases reply <;> exact written
 

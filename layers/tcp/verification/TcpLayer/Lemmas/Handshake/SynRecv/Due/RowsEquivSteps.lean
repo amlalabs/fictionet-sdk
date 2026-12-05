@@ -21,7 +21,6 @@ import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
-import TcpLayer.Lemmas.Handshake.SynRecv.Settle
 import TcpLayer.Lemmas.Handshake.SynRecv.Take
 import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Scoreboard
@@ -34,7 +33,12 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv)
 open TcpLayerTopCloseArriveUntaken (NetMatches SameRows find_for_conn_ends find_for_congr_ok)
-open TcpLayerStepClock (effNow stepped stepped_clock step_clock_eq)
+
+/-! # Steps on hosts whose rows read the same
+
+`TcpRowsEquiv` hosts (every field equal and every slot reading the same row)
+take the same reset checks, owe the same resets and tick a quiet open row the
+same way: the lemmas here carry the equivalence across those steps. -/
 
 set_option autoImplicit false
 
@@ -60,45 +64,6 @@ theorem matched_conn_ends_eq {B E : Type} {r1 r2 : conn.Conn B E}
     cases rn : r.ends.network <;> cases net <;> simp only [rn, NetMatches] at hnet ⊢
     all_goals exact ⟨hnet.2.symm, hnet.1.symm⟩
   exact Result.ok_injective ((toEnds r1 h1).symm.trans (toEnds r2 h2))
-
-theorem bounds_overlap_of_both_match_listen {B E : Type} {r1 r2 : conn.Conn B E}
-    {net : fictionet_proto_tcp.segment.Network} {dp : U16}
-    (h1 : TcpLayerTopHandshakeSpecs.MatchesPeerListen r1 net dp)
-    (h2 : TcpLayerTopHandshakeSpecs.MatchesPeerListen r2 net dp) :
-    bounds_overlap r1.bound r2.bound = ok true := by
-  have hm1 := h1.2.2
-  have hm2 := h2.2.2
-  cases hb1 : r1.bound with
-  | Any => simp [bounds_overlap]
-  | V4 a1 =>
-    cases hb2 : r2.bound with
-    | Any => simp [bounds_overlap]
-    | V4 a2 =>
-      cases net with
-      | V4 _ dst =>
-        simp only [hb1, hb2] at hm1 hm2
-        subst hm1; subst hm2
-        simp [bounds_overlap]
-      | V6 _ _ =>
-        simp [hb1] at hm1
-    | V6 a2 =>
-      cases net with
-      | V4 _ _ => simp [hb2] at hm2
-      | V6 _ _ => simp [hb1] at hm1
-  | V6 a1 =>
-    cases hb2 : r2.bound with
-    | Any => simp [bounds_overlap]
-    | V4 a2 =>
-      cases net with
-      | V4 _ _ => simp [hb1] at hm1
-      | V6 _ _ => simp [hb2] at hm2
-    | V6 a2 =>
-      cases net with
-      | V4 _ _ => simp [hb1] at hm1
-      | V6 _ dst =>
-        simp only [hb1, hb2] at hm1 hm2
-        subst hm1; subst hm2
-        simp [bounds_overlap]
 
 /-- After an RTO backoff or calm tick that keeps a `SYN-RECEIVED` row in
 `SYN-RECEIVED` at clock `eff`, no timer on the ticked row is due at `eff`. -/
@@ -161,92 +126,6 @@ theorem listen_syn_would_owe_reset_equiv
       Tcp.listen_syn_would_owe_reset mem b at_ sg mss := by
   unfold Tcp.listen_syn_would_owe_reset
   rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at_]
-
-private theorem has_listen_conflict_loop_equiv
-    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
-    {a b : Tcp M Bf Rn Rw Ow} (hobs : TcpRowsEquiv mem a b)
-    (at_ : Usize) (port : U16) (bound : conn.Bound) (count : Usize) :
-    Tcp.has_listen_conflict_loop mem a.rows at_ port bound count 0#usize =
-      Tcp.has_listen_conflict_loop mem b.rows at_ port bound count 0#usize := by
-  have ha : ∀ j : Usize, ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row a.rows j = ok o := by
-    intro j; obtain ⟨o, _, hr, _⟩ := laws.rows.1 a.rows j; exact ⟨o, hr⟩
-  have hb : ∀ j : Usize, ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row b.rows j = ok o := by
-    intro j; obtain ⟨o, _, hr, _⟩ := laws.rows.1 b.rows j; exact ⟨o, hr⟩
-  obtain ⟨va, hva, hiffa⟩ := TcpLayerTopHandshakeSynRecvSettle.has_listen_conflict_loop_spec
-    mem a.rows at_ port bound count ha count.val 0#usize (by omega)
-  obtain ⟨vb, hvb, hiffb⟩ := TcpLayerTopHandshakeSynRecvSettle.has_listen_conflict_loop_spec
-    mem b.rows at_ port bound count hb count.val 0#usize (by omega)
-  rw [hva, hvb]
-  congr 1
-  have hiff : va = true ↔ vb = true := by
-    rw [hiffa, hiffb]
-    unfold TcpLayerTopHandshakeSynRecvSettle.ConflictFrom
-    simp only [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
-  cases va <;> cases vb <;> simp_all
-
-theorem settle_listen_equiv
-    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
-    {a b b' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {closed : Bool}
-    (hobs : TcpRowsEquiv mem a b)
-    (hset : Tcp.settle_listen mem b at_ = ok (closed, b')) :
-    ∃ a', Tcp.settle_listen mem a at_ = ok (closed, a') ∧ TcpRowsEquiv mem a' b' := by
-  unfold Tcp.settle_listen at hset ⊢
-  rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at_]
-  obtain ⟨o, ho, hset⟩ := bind_ok_inv hset
-  rw [ho, bind_ok]
-  cases o with
-  | none =>
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hset)
-    exact ⟨a, rfl, hobs⟩
-  | some row =>
-    dsimp only at hset ⊢
-    obtain ⟨cfl, hcfl, hbr⟩ := bind_ok_inv hset
-    have hcflA : Tcp.has_listen_conflict mem a at_ row.incarnation.ends.local_port row.bound = ok cfl := by
-      unfold Tcp.has_listen_conflict at hcfl ⊢
-      obtain ⟨cnt, hcnt, hloop⟩ := bind_ok_inv hcfl
-      rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.1, hcnt, bind_ok]
-      rw [has_listen_conflict_loop_equiv laws hobs at_ row.incarnation.ends.local_port row.bound cnt]
-      exact hloop
-    rw [hcflA, bind_ok]
-    cases cfl with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at hbr ⊢
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hbr)
-      exact ⟨a, rfl, hobs⟩
-    | true =>
-      simp only [↓reduceIte] at hbr ⊢
-      obtain ⟨⟨ob, backb⟩, hmutb, hbr⟩ := bind_ok_inv hbr
-      simp only [uncurry_apply_pair] at hbr
-      obtain ⟨oa, backa, hrda, hmuta⟩ := laws.rows.1 a.rows at_
-      have hoa_eq : oa = ob := by
-        obtain ⟨ob', _, hrdb, hmutb'⟩ := laws.rows.1 b.rows at_
-        rw [hmutb] at hmutb'
-        have h1 : ob' = ob := (Prod.mk.inj (ok_inj hmutb')).1.symm
-        have h2 := hobs.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at_
-        rw [hrda, hrdb, h1] at h2
-        exact ok_inj h2
-      subst hoa_eq
-      rw [hmuta, bind_ok]; simp only [uncurry_apply_pair]
-      cases oa with
-      | none =>
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hbr)
-        have hba : backa none = a.rows := laws.rows.2.2.2 a.rows at_ backa hmuta
-        have hbb : backb none = b.rows := laws.rows.2.2.2 b.rows at_ backb hmutb
-        refine ⟨{ a with rows := backa none }, rfl, ?_⟩
-        rw [hba, hbb]; exact hobs
-      | some row1 =>
-        dsimp only at hbr ⊢
-        obtain ⟨row2, hcl, hbr⟩ := bind_ok_inv hbr
-        rw [hcl, bind_ok]
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hbr)
-        obtain ⟨hca, hra⟩ := laws.rows.2.1 a.rows at_ row1 backa hmuta row2
-        obtain ⟨hcb, hrb⟩ := laws.rows.2.1 b.rows at_ row1 backb hmutb row2
-        refine ⟨{ a with rows := backa (some row2) }, rfl, tcpRowsEquiv_with_rows hobs
-          (hca.trans (hobs.2.2.2.2.2.2.2.2.2.2.2.2.1.trans hcb.symm)) fun j => ?_⟩
-        rw [hra j, hrb j]
-        split
-        · rfl
-        · exact hobs.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j
 
 theorem owe_with_ts_equiv
     {mem : memory.Memory M Bf Rn Rw Ow} {a b b' : Tcp M Bf Rn Rw Ow}
@@ -336,14 +215,11 @@ theorem tick_row_for_take_quiet_of_open
     simp only [hnot, ↓reduceIte]
     have hlt : ¬ eff > current.now := by rw [hnow]; exact Nat.lt_irrefl _
     simp only [hlt, ↓reduceIte]
-  have hback : TcpLayerTopTimersTickTake.backToListen current.state current.state = false := by
-    unfold TcpLayerTopTimersTickTake.backToListen
-    cases current.state <;> rfl
   have hcl : TcpLayerTopTimersTickTake.stateClosed current.state = false := by
     cases hst : current.state <;> simp only [TcpLayerTopTimersTickTake.stateClosed]
     exact absurd hst hneClosed
   have htk := TcpLayerTopTimersTickTake.tick_row_for_take_spec mem after0 slot eff current current back hmut hrun
-  simp only [hback, Bool.false_eq_true, ↓reduceIte, hcl] at htk
+  rw [hcl] at htk
   refine ⟨TcpLayerTopTimersTickTake.raiseFlags current { after0 with rows := back (some current) },
     htk, ?_⟩
   obtain ⟨hcnt, hrow⟩ := laws.rows.2.1 after0.rows slot current back hmut current

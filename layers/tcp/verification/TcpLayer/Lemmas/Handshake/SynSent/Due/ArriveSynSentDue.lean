@@ -789,10 +789,8 @@ theorem synSent_arrival_due_tick
     obtain ⟨_, _, _, _, _, _, hrow1Cl, _, _⟩ :=
       TcpLayerTopTimersTickCloseIdle.tick_row_idle_rel_with_timing
         hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped ⟨hwake.1, hwake.2⟩ hnotTw hidle
-    have hnoLis : TcpLayerTopTimersTickTake.backToListen row.state row1.state = false := by
-      rw [hrow1Cl, hss]; rfl
     have hcl_true : closed = true := by
-      rw [(hdirect hnoLis).1, hrow1Cl]; rfl
+      rw [hdirect.1, hrow1Cl]; rfl
     have hstClosed : cur.state = .Closed := closedIff.mp hcl_true
     subst hcl_true
     exact ⟨true, after, cur, events, cs', htick, frame, currentSlot, kept, reads', rows',
@@ -816,10 +814,8 @@ theorem synSent_arrival_due_tick
           TcpLayerTopTimersTickCloseR2.tick_row_r2_rel_with_timing
             hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped ⟨hwake.1, hwake.2⟩ hnoIdle
             hret houtstanding hr2 ((hinputs.2.1 hr2).2 l) hnsr
-        have hnoLis : TcpLayerTopTimersTickTake.backToListen row.state row1.state = false := by
-          rw [hrow1Cl, hss]; rfl
         have hcl_true : closed = true := by
-          rw [(hdirect hnoLis).1, hrow1Cl]; rfl
+          rw [hdirect.1, hrow1Cl]; rfl
         have hstCl : cur.state = .Closed := closedIff.mp hcl_true
         subst hcl_true
         exact ⟨true, after, cur, events, cs', htick, frame, currentSlot, kept, reads',
@@ -922,9 +918,7 @@ theorem synSent_arrival_due_tick
         TcpLayerTopTimersTickCalm.slotInv_tick_calm _ _ _ _
           (TcpLayerTopTimersTickNow.slotInv_now_bump hinv hle_b hclkB) hft rfl hcalm hrun_bumped
       have hcurEq : cur = row1 := by
-        have hnoLis : TcpLayerTopTimersTickTake.backToListen row.state row1.state = false := by
-          rw [hstEq]; unfold TcpLayerTopTimersTickTake.backToListen; cases row.state <;> rfl
-        have hafterEq := (hdirect hnoLis).2
+        have hafterEq := hdirect.2
         obtain ⟨_, hrowsB⟩ := laws.rows.2.1 s0.rows slot row back hmut row1
         obtain ⟨_, _, _, hreadC⟩ := currentSlot
         rw [hafterEq] at hreadC
@@ -1130,7 +1124,7 @@ theorem finish_synSent_due_closed_case
         obtain rfl := Result.ok_injective readAgain
         have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
           s0 net bytes sy ce eff eff decoded seg slot index s0 after listener back ends present echo
-          hs0_clk hdec hseg hign_seg stamps hfind_s0 htick found mutate listening readEnds
+          hs0_clk hdec hseg hign_seg stamps hfind_s0 htick found mutate readEnds
           ((seg.flags &&& arrive.ACK) != 0#u8) open_
           (fun _ => wouldReset) (fun _ => opening)).1 offered
         have control := synSent_sent_controlOnly (proto := proto) hRel_s hslot_s hss hsent
@@ -2211,7 +2205,6 @@ theorem arrive_synSent_due
 
 #print axioms synSent_next_listener
 #print axioms find_for_after_same_ends
-#print axioms take_general_obsEq_of_open_tick
 #print axioms arriveObl_of_open_tick_taken
 #print axioms arriveObl_of_open_tick_owed_pos
 #print axioms synSent_arrival_due_tick

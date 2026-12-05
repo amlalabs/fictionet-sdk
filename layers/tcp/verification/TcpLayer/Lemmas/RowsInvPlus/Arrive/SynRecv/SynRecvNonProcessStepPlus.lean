@@ -356,7 +356,7 @@ theorem synRecv_nonProcess_step_plus
         reports.trans reports0.symm, tos.trans tos0.symm, ttl.trans ttl0.symm]
       exact retimed
   have hRows' := TcpLayerTopFrameHostRows.rowsInv_after H hR hRows hR' hRel'.clock_inv hC
-    (TcpLayerTopFrameHost.changedPairs_of_same H hRows rfl rfl rfl)
+    (TcpLayerTopFrameHost.changedPairs_of_same H hRows rfl rfl)
   have hact0 : ActiveRowInc mem laws s cs l at_ row inc := TcpLayerTopFrameHost.active_before H hne_cl
   have hsnd_eq : sndState inc'.agreed inc'.proto = sndState inc.agreed inc.proto := by
     rw [show inc'.agreed = inc.agreed from rfl, hproto_inc']

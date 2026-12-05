@@ -1091,7 +1091,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       rw [← logSplit]
       exact nextReads
     have changedPairs := TcpLayerTopFrameHost.changedPairs_of_same step pathRows.1
-      (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
+      (by rw [rowShape]) (by rw [rowShape])
     have finalFrame :
         final.key = s.key ∧ final.clock = eff ∧ final.owed = s.owed ∧
         final.owed_len = s.owed_len ∧ final.owed_start = s.owed_start ∧

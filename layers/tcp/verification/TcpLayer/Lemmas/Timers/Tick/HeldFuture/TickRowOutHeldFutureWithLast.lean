@@ -473,9 +473,7 @@ theorem tick_row_out_held_future_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List 
     simpa [TickRun, held.1.2.1] using run
   have result := tick_row_out_of_due slot read (Or.inl held.1.2.1) step (Or.inl state)
     ⟨_, kept, atNow, own⟩ tick
-  have direct : backToListen row.state row1.state = false := by rw [state, backToListen_same]
-  rw [tick_row_for_take_spec mem s at_ now row row1 back read step, direct] at tick
-  simp only [Bool.false_eq_true, ↓reduceIte] at tick
+  rw [tick_row_for_take_spec mem s at_ now row row1 back read step] at tick
   obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj tick)
   have hup := slotUpdate_raise (laws := laws) (row1 := row1) read
   exact ⟨result, tickFrame_of_slotUpdate hup rfl rfl, kept, atNow, own, timed, records,

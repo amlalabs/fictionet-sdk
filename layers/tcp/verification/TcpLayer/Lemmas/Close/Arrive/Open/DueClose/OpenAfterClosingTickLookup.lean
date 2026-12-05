@@ -115,11 +115,6 @@ theorem has_flag (flags flag : U8) :
   unfold arrive.has
   simp [lift]
 
-/-- An open data row never returns to `LISTEN` from its tick. -/
-private theorem backToListen_open {st : conn.State} (h : IsOpenDataState st) (st' : conn.State) :
-    backToListen st st' = false := by
-  cases st <;> first | rfl | exact False.elim h
-
 theorem open_four {st : conn.State} (h : IsOpenDataState st) : HasFourTuple st := by
   cases st <;> trivial
 
@@ -485,10 +480,7 @@ theorem open_tick_closes
         mem.coreconvertAsMutSelf_RunsSliceRunInst row eff row0 := by
       unfold TickRun
       rw [ite_eq_right (fun d => d.elim notWake notFar)]
-    have noListen : backToListen row.state row0.state = false := backToListen_open openRow _
     have spec0 := tick_row_for_take_spec mem s i eff row row0 back readMut run0
-    rw [noListen] at spec0
-    simp only [Bool.false_eq_true, ↓reduceIte] at spec0
     have closedEq := isClosed.symm.trans (Prod.mk.inj (ok_inj (tick.symm.trans spec0))).1
     exact notClosed ((stateClosed_iff row0.state).mp closedEq.symm)
   have run1 : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -497,10 +489,7 @@ theorem open_tick_closes
     unfold TickRun
     rw [ite_eq_left (Or.inl wake)]
     exact bumped
-  have noListen : backToListen row.state row'.state = false := backToListen_open openRow _
   have spec1 := tick_row_for_take_spec mem s i eff row row' back readMut run1
-  rw [noListen] at spec1
-  simp only [Bool.false_eq_true, ↓reduceIte] at spec1
   have row'Closed : row'.state = .Closed :=
     (stateClosed_iff row'.state).mp
       ((Prod.mk.inj (ok_inj (tick.symm.trans spec1))).1.symm.trans isClosed)

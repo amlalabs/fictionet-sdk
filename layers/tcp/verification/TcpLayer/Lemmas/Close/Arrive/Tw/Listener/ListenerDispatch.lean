@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Handshake.Specs.ListenerTakes
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -53,8 +54,8 @@ accepted SYN, and the reset for a SYN whose MSS leaves no room.
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- The listener selected by `find_for` is the one the host dispatches the
-arrival to, and it listens on the segment's destination port. (The same facts
+/-- A listener that takes the segment (`ListenerTakes`) is one the host may
+dispatch the arrival to, and it listens on the segment's destination port. (The same facts
 as `TcpLayerTopHandshakeArrivalRoute.selected_listener_dispatch`, whose module
 does not build on this base.) -/
 theorem listener_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
@@ -67,7 +68,7 @@ theorem listener_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     (rows : RowsInv mem laws config key s cs l)
     (selected : SlotSome mem s index row) (listens : row.state = .Listen)
     (networkEq : network_of src dst = ok (some net))
-    (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some index)) :
+    (takes : ListenerTakes mem s row net decoded.fields.source_port decoded.fields.destination_port) :
     row.ends.local_port = decoded.fields.destination_port ∧
     ∀ arr : HostForm.Arriving,
       arr.pair = ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,
@@ -75,40 +76,22 @@ theorem listener_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
       discardsSyn arr.arrival = false → discardsBroadcast arr.arrival = false →
       ∃ awaits, Lookup.Dispatch (held cs (toHostLog l)) arr.pair arr.arrival (.listen awaits) ∧
         Holds cs (toHostLog l) (slotRecordId index row) (.listen awaits) := by
-  have oldRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows index = ok (some row) := by
-    obtain ⟨_, _, _, read⟩ := selected
-    exact read
-  obtain ⟨count, counted, _⟩ := rows.count_ok
-  obtain ⟨found, read, present, _⟩ := find_for_spec laws.rows s count counted net
-    decoded.fields.source_port decoded.fields.destination_port
-  rw [find] at read
-  obtain rfl := (Result.ok_injective read).symm
-  obtain ⟨observed, slot, matching⟩ := present index rfl
-  obtain ⟨_, _, _, readRow⟩ := slot
-  rw [oldRead] at readRow
-  obtain rfl := Option.some.inj (Result.ok_injective readRow)
-  have listener : MatchesPeerListen row net decoded.fields.destination_port ∧
-      ∀ j other, SlotSome mem s j other →
-        ¬ MatchesPeerConn other net decoded.fields.source_port decoded.fields.destination_port := by
-    rcases matching with active | listening
-    · exact False.elim (by simp [MatchesPeerConn, HasFourTuple, listens] at active)
-    · exact listening
-  refine ⟨listener.1.2.1, fun arr pair noSyn noGroup => ?_⟩
+  refine ⟨takes.1.2.1, fun arr pair noSyn noGroup => ?_⟩
   let awaits : Lookup.Awaits AddressesRoutes.Address :=
     ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩
-  have takes : awaits.takes arr.pair := by
+  have taken : awaits.takes arr.pair := by
     rw [pair]
-    exact ((matchesPeerListen_iff_takes row src dst net _ _ networkEq).mp listener.1).2
+    exact ((matchesPeerListen_iff_takes row src dst net _ _ networkEq).mp takes.1).2
   have free : arr.pair ∉ (held cs (toHostLog l)).tcbs := by
     intro heldTuple
     obtain ⟨j, other, slot, four, paired⟩ :=
       (mem_held_tcbs_iff reads rows arr.pair).mp heldTuple
     rw [pair] at paired
-    exact listener.2 j other slot
+    exact takes.2 j other slot
       ((matchesPeerConn_iff_endsToPair other src dst net _ _ networkEq).mpr ⟨four, paired⟩)
   have listed : awaits ∈ (held cs (toHostLog l)).listening :=
     (mem_held_listening_iff reads rows awaits).mpr ⟨index, row, selected, listens, rfl⟩
-  exact ⟨awaits, ⟨Bool.or_eq_false_iff.mpr ⟨noGroup, noSyn⟩, free, listed, takes⟩,
+  exact ⟨awaits, ⟨Bool.or_eq_false_iff.mpr ⟨noGroup, noSyn⟩, free, listed, taken⟩,
     congrArg Lookup.Records.listening (recordAt_listen reads rows selected listens)⟩
 
 /-- The native ends of a received segment name the arrival's pair. -/

@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Close.Stale
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.Parts
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -264,60 +265,19 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
       { count_ok := by
           obtain ⟨n, hn, hle⟩ := hrows.count_ok
           exact ⟨n, hcountEq.trans hn, hle⟩
-        cold_mask_sound := fun j r' hsl => by
-          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
-          · subst j; subst r'; exact hrows.cold_mask_sound i r hslI
-          · exact hrows.cold_mask_sound j r' hsl0
-        live_no_reset := fun j r' hsl hst => by
-          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
-          · subst j; subst r'; exact hrows.live_no_reset i r hslI hst
-          · exact hrows.live_no_reset j r' hsl0 hst
-        live_no_close_report := fun j r' hsl hst => by
+        rows := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
           · subst j; subst r'
-            have hcl0 := hrows.live_no_close_report i r hslI hst
-            unfold conn.Conn.take_report conn.Conn.refresh_has_report at htake
-            cases hu : r.reports.urgent <;> cases hi : r.reports.icmp.active <;>
-              cases hr : r.reports.r1 <;> by_cases ha : 0 < r.reports.abandoned.val <;>
-              simp [hpend, hcl0, hu, hi, hr, ha] at htake
-            all_goals (obtain ⟨-, hceq⟩ := htake; exact (congrArg (fun x => x.close) hceq).symm)
-          · exact hrows.live_no_close_report j r' hsl0 hst
-        est_fin_none := fun j r' hsl => by
-          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
-          · subst j; subst r'; exact hrows.est_fin_none i r hslI
-          · exact hrows.est_fin_none j r' hsl0
-        est_recv_fin := fun j r' hsl => by
-          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
-          · subst j; subst r'; exact hrows.est_recv_fin i r hslI
-          · exact hrows.est_recv_fin j r' hsl0
-        rx_shift_eq := fun j r' hsl => by
-          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
-          · subst j; subst r'; exact hrows.rx_shift_eq i r hslI
-          · exact hrows.rx_shift_eq j r' hsl0
-        retrans_limits_wf := fun j r' hsl => by
-          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
-          · subst j; subst r'; exact hrows.retrans_limits_wf i r hslI
-          · exact hrows.retrans_limits_wf j r' hsl0
-        syn_una_iss_sync := fun j r' hsl hft => by
-          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
-          · subst j; subst r'; exact hrows.syn_una_iss_sync i r hslI hft
-          · exact hrows.syn_una_iss_sync j r' hsl0 hft
-        ts_offset_sync := fun j r' hsl hft => by
-          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
-          · subst j; subst r'; exact hrows.ts_offset_sync i r hslI hft
-          · exact hrows.ts_offset_sync j r' hsl0 hft
-        receive_shift_sync := fun j r' hsl hft => by
-          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
-          · subst j; subst r'; exact hrows.receive_shift_sync i r hslI hft
-          · exact hrows.receive_shift_sync j r' hsl0 hft
-        pre_sync_clean := fun j r' hsl => by
-          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
-          · subst j; subst r'; exact hrows.pre_sync_clean i r hslI
-          · exact hrows.pre_sync_clean j r' hsl0
-        send_max_le_buf := fun j r' hsl hft => by
-          rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨-, hsl0⟩
-          · subst j; subst r'; exact hrows.send_max_le_buf i r hslI hft
-          · exact hrows.send_max_le_buf j r' hsl0 hft
+            exact
+              { (hrows.rows i r hslI) with
+                live_no_close_report := fun hst => by
+                    have hcl0 := hrows.live_no_close_report i r hslI hst
+                    unfold conn.Conn.take_report conn.Conn.refresh_has_report at htake
+                    cases hu : r.reports.urgent <;> cases hi : r.reports.icmp.active <;>
+                      cases hr : r.reports.r1 <;> by_cases ha : 0 < r.reports.abandoned.val <;>
+                      simp [hpend, hcl0, hu, hi, hr, ha] at htake
+                    all_goals (obtain ⟨-, hceq⟩ := htake; exact (congrArg (fun x => x.close) hceq).symm) }
+          · exact hrows.rows j r' hsl0
         reopen_no_syn_data := by rw [hhost]; exact hrows.reopen_no_syn_data
         all_syns_ws := by rw [hhost]; exact hrows.all_syns_ws
         listen_start_clean := by rw [hhost]; exact hrows.listen_start_clean
@@ -345,13 +305,6 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           · subst j; subst r1; exact hrows.unique_tcb i k r r2 hjk hslI hs20 hf1 hf2
           · subst k; subst r2; exact hrows.unique_tcb j i r1 r hjk hs10 hslI hf1 hf2
           · exact hrows.unique_tcb j k r1 r2 hjk hs10 hs20 hf1 hf2
-        unique_listen := fun j k r1 r2 hjk hs1 hs2 hl1 hl2 hp' => by
-          rcases hslotBack j r1 hs1 with ⟨hji, hr1⟩ | ⟨-, hs10⟩ <;>
-          rcases hslotBack k r2 hs2 with ⟨hki, hr2⟩ | ⟨-, hs20⟩
-          · subst j; subst k; exact absurd rfl hjk
-          · subst j; subst r1; exact hrows.unique_listen i k r r2 hjk hslI hs20 hl1 hl2 hp'
-          · subst k; subst r2; exact hrows.unique_listen j i r1 r hjk hs10 hslI hl1 hl2 hp'
-          · exact hrows.unique_listen j k r1 r2 hjk hs10 hs20 hl1 hl2 hp'
         reopen_saved_sync := fun j r' inc ha => by
           rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
           · subst j; subst r'; exact hrows.reopen_saved_sync i r inc ha0

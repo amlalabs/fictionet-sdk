@@ -189,8 +189,6 @@ theorem peerFinKept_of_inputs
     TcpLayerTopDataTick.output_tick_spec (bufLaw laws) (runsLaw laws)
       ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn)
       now1 hnsA hwfA.send_ring hwfA.recv_ring a26.1 a17 a18
-  have hbl_row : ∀ r' : conn.Conn Bf Rn, backToListen row.state r'.state = false := fun r' => by
-    rcases open_cases openRow with hs | hs | hs | hs <;> simp [backToListen, hs]
   have hopen1 : IsOpenDataState cT0.state := by rw [curState]; exact openRow
   have h4t1 : HasFourTuple cT0.state := open_four hopen1
   have htw1 : cT0.incarnation.tw_at_far = false :=
@@ -209,8 +207,6 @@ theorem peerFinKept_of_inputs
           (now1 = seq.FAR ∧ row.incarnation.tw_at_far = true)) from Or.inl hdue, ↓reduceIte]
         exact htc
       have htickC := tick_row_for_take_spec mem (stepped start now) i now1 row cT backC hmutC hrun
-      rw [hbl_row cT] at htickC
-      simp only [Bool.false_eq_true, ↓reduceIte] at htickC
       obtain ⟨-, hafter⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj (htick.symm.trans htickC))
       obtain ⟨-, hrdC⟩ := laws.rows.2.1 (stepped start now).rows i row backC hmutC cT
       have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after1.rows i = ok (some cT) := by
@@ -250,8 +246,6 @@ theorem peerFinKept_of_inputs
           · rw [htwA] at h0; cases h0
         simp only [hnot, ↓reduceIte]; rfl
       have htickC := tick_row_for_take_spec mem (stepped start now) i now1 row rowNow backC hmutC hrun
-      rw [hbl_row rowNow] at htickC
-      simp only [Bool.false_eq_true, ↓reduceIte] at htickC
       obtain ⟨-, hafter⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj (htick.symm.trans htickC))
       obtain ⟨-, hrdC⟩ := laws.rows.2.1 (stepped start now).rows i row backC hmutC rowNow
       have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after1.rows i = ok (some rowNow) := by

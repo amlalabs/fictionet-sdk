@@ -414,15 +414,6 @@ theorem return_tw_keep_step_onTime_records {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     change proj (entries (resumeCarried prev.log inc.own ++ [])) = _ at h
     rwa [List.append_nil] at h
   -- The resumed log listens nowhere and holds the same TCB.
-  have hnl : ∀ w0 ∈ (stateOf ((pre ++ [prev]) ++ [endInc inc (retEntries t fresh) t,
-      resumedNext prev inc])
-      (TcpLayerTopRecoverable.total (pre ++ [prev]) + inc.own.length + (retEntries t fresh).length + 1)
-      (awaitsAt nm (toHostLog l))).listening, ¬ otherListenerAt cs (toHostLog l) nm w0 := by
-    intro w0 hw0
-    exfalso
-    unfold stateOf at hw0
-    rw [TcpLayerTopTimersTickReturnReads.current_endInc_new] at hw0
-    simp [resumedNext, carriedProto, s3, hphase] at hw0
   have hne' : ended (proj (entries (inc.carried ++ inc.own))) = false := hm.not_ended
   have hph' : (phase inc.agreed (proj (entries (inc.carried ++ inc.own))) == .start) = false := by
     have h0 : phase inc.agreed (proj (entries (inc.carried ++ inc.own))) ≠ .start := hph
@@ -445,8 +436,7 @@ theorem return_tw_keep_step_onTime_records {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
   have hR' := TcpLayerTopTimersTickReturnReads.hostReads_append_reincarnate
     (c_new := resumedNext prev inc) hR hnm hcs'
     (hm.pair_eq hft) (retEntries t fresh) hhost_t (retEntries_time t fresh)
-    (retEntries_quiet t fresh) rfl rfl hnot_end_new hfolN (fun h0 => by cases h0)
-    (fun h0 => by cases h0) hnl htcb hokE hokN hre
+    (retEntries_quiet t fresh) rfl rfl hnot_end_new hfolN (fun h0 => by cases h0) htcb hokE hokN hre
   -- the TIME-WAIT row matches the resumed log
   have hmI := TcpLayerTopTimersTickCalmIdle.rmi_idle_kept
     (TcpLayerTopTimersTickRfc.rmi_owes_true (TcpLayerTopTimersTickRfc.rmi_now_bump hm hle))
@@ -507,7 +497,7 @@ theorem return_tw_keep_step_onTime_records {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
   have framed := (TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_records
     (cs' := records) (ie := endedRecord) (cn := resumedNext prev inc)
     (hdtw := fun _ _ hb => hlive hb) hRel hR hRows hnb hdueBefore hslot hup raiseFlags_ro
-    raiseFlags_ao rfl savedEnds rfl rfl hst (Or.inr (Or.inl rfl)) (fun h0 => by cases h0)
+    raiseFlags_ao rfl savedEnds rfl rfl hst (Or.inr (Or.inl rfl))
     (fun _ hb => hmask hb)
     hhost (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close
       (TcpLayerTopTimersTickReturnEnded.retAll_close now.val fresh)) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared_of_close

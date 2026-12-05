@@ -28,6 +28,8 @@ import TcpLayer.Lemmas.Timers.Tick.LogParts
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Lemmas.Frame.Rows.SlotInv
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -51,8 +53,7 @@ namespace TcpLayerTopTimersTickFrameRe
 record's log ends (R2 timeout, `toListenTimeout`) and a next log starts: the row
 returns to LISTEN (`listen_again`, next log `.listen`) or to its saved TIME-WAIT
 (`restore_time_wait`, next log `.resumed`). The record's reading gains the ended log
-`ie` and the new log `cn`; the row owns `cn`. A row back in LISTEN must not overlap
-another listener (`settle_listen` found no conflict).
+`ie` and the new log `cn`; the row owns `cn`.
 -/
 
 /-- The facts `RowsInv` asks of every log of a record (`reopen_no_syn_data`,
@@ -99,9 +100,6 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
     (hreset : row'.reset = row.reset)
     (oldTuple : HasFourTuple row.state)
     (hst_new : row'.state = .Listen ∨ row'.state = .TimeWait ∨ row'.state = .Closed)
-    (hlisten_free : row'.state = .Listen → ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
-      r2.state = .Listen → row'.ends.local_port = r2.ends.local_port →
-      bounds_overlap row'.bound r2.bound = ok false ∧ bounds_overlap r2.bound row'.bound = ok false)
     (hdefer : row'.state ≠ .Closed → (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
     (hhost : toHostLog es = xs.map (HostEv.conn (slotRecordId at_ row)))
@@ -378,18 +376,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
         · exact hg'
         · exact hg' ▸ hnm_names)
     { count_ok := by rw [hup.count]; exact hRows.count_ok
-      cold_mask_sound := fun j r hs => (hall j r hs).cold_mask_sound
-      live_no_reset := fun j r hs => (hall j r hs).live_no_reset
-      live_no_close_report := fun j r hs => (hall j r hs).live_no_close_report
-      est_fin_none := fun j r hs => (hall j r hs).est_fin_none
-      est_recv_fin := fun j r hs => (hall j r hs).est_recv_fin
-      rx_shift_eq := fun j r hs => (hall j r hs).rx_shift_eq
-      retrans_limits_wf := fun j r hs => (hall j r hs).retrans_limits_wf
-      syn_una_iss_sync := fun j r hs => (hall j r hs).syn_una_iss_sync
-      ts_offset_sync := fun j r hs => (hall j r hs).ts_offset_sync
-      receive_shift_sync := fun j r hs => (hall j r hs).receive_shift_sync
-      pre_sync_clean := fun j r hs => (hall j r hs).pre_sync_clean
-      send_max_le_buf := fun j r hs => (hall j r hs).send_max_le_buf
+      rows := fun j r hs => (hall j r hs).rowClauses
       reopen_no_syn_data := reopenClean
       listen_start_clean := listenClean
       all_syns_ws := synClean
@@ -418,15 +405,6 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
         obtain ⟨r20, hs20, he2, hf20⟩ := hback4 j r2 hs2 hf2
         rw [he1, he2]
         exact hRows.unique_tcb i j r10 r20 hij hs10 hs20 hf10 hf20
-      unique_listen := fun i j r1 r2 hij hs1 hs2 hl1 hl2 hp => by
-        rcases (hcases i r1).1 hs1 with ⟨hi, hr1⟩ | ⟨hi, hs10⟩ <;>
-          rcases (hcases j r2).1 hs2 with ⟨hj, hr2⟩ | ⟨hj, hs20⟩
-        · exact absurd (hi.trans hj.symm) hij
-        · subst hi; subst hr1
-          exact (hlisten_free hl1 j r2 hj hs20 hl2 hp).1
-        · subst hj; subst hr2
-          exact (hlisten_free hl2 i r1 hi hs10 hl1 hp.symm).2
-        · exact hRows.unique_listen i j r1 r2 hij hs10 hs20 hl1 hl2 hp
       reopen_saved_sync := fun j r inc ha => (hall j r ha.1).reopen_saved_sync inc ha.2 }
   have hnb' : NotBeforeInv mem laws s' cs' (l ++ es) :=
     { rto_floor := fun j r inc ha => (hall j r ha.1).rto_floor inc ha.2
@@ -480,9 +458,6 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
     (hreset : row'.reset = row.reset)
     (oldTuple : HasFourTuple row.state)
     (hst_new : row'.state = .Listen ∨ row'.state = .TimeWait ∨ row'.state = .Closed)
-    (hlisten_free : row'.state = .Listen → ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
-      r2.state = .Listen → row'.ends.local_port = r2.ends.local_port →
-      bounds_overlap row'.bound r2.bound = ok false ∧ bounds_overlap r2.bound row'.bound = ok false)
     (hdefer : row'.state ≠ .Closed → (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
     (hhost : toHostLog es = xs.map (HostEv.conn (slotRecordId at_ row)))
@@ -549,7 +524,7 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
     (tcpHostForm config.receive_bytes key) hRel.clock_inv.clock_eq.symm htime
   exact rel_of_slot_reincarnate_with_arrival_clock hRel hR hRows hnb hdueBefore hslot arrivalUpdate
     (Nat.le_of_eq sameClock) (latest.trans sameClock) (sameClock ▸ hRel.clock_inv.clock_lt_far) hro hao hgen hends hbound hreset oldTuple
-    hst_new hlisten_free hdefer hhost hwire hwire_nrc hxopen
+    hst_new hdefer hhost hwire hwire_nrc hxopen
     (fun x hx => (hxtime x hx).trans (congrArg some sameClock))
     (fun e he => (htime e he).trans (congrArg some sameClock))
     howed hprs hpend hnew hclosed hmatched hkept
@@ -573,9 +548,6 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
     (hreset : row'.reset = row.reset)
     (hst_old : row.state = .SynReceived)
     (hst_new : row'.state = .Listen ∨ row'.state = .TimeWait ∨ row'.state = .Closed)
-    (hlisten_free : row'.state = .Listen → ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
-      r2.state = .Listen → row'.ends.local_port = r2.ends.local_port →
-      bounds_overlap row'.bound r2.bound = ok false ∧ bounds_overlap r2.bound row'.bound = ok false)
     (hdefer : row'.state ≠ .Closed → (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
     (hhost : toHostLog es = xs.map (HostEv.conn (slotRecordId at_ row)))
@@ -616,7 +588,7 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
       DueInv mem laws (s') cs' (l ++ es) ∧
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   refine rel_of_slot_reincarnate_with_input_records hRel hR hRows hnb hdueBefore hslot hup
-    hro hao hgen hends hbound hreset (by rw [hst_old]; trivial) hst_new hlisten_free hdefer hhost hwire hwire_nrc hxopen
+    hro hao hgen hends hbound hreset (by rw [hst_old]; trivial) hst_new hdefer hhost hwire hwire_nrc hxopen
     hxtime htime howed hprs hpend hnew ?_ ?_ ?_
   · intro n c closed _ _ _ _ _ _
     have hlatest : (tcpHostForm config.receive_bytes key).latest l ≤ s.clock.val := by

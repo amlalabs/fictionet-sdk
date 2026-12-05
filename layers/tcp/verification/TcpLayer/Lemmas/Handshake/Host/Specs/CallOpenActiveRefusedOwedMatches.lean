@@ -159,14 +159,12 @@ theorem call_open_passive_refused_conn {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel : TcpTopRel mem laws config key s l h)
     (hcb : bound_of bound = ok cb)
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok (some c))
-    (hconf : Tcp.listen_conflicts mem s row lp cb = ok false)
     (href : user.Conn.open_passive_refusal c = ok (some e))
     (hne : e ≠ .PortInUse) :
     CallObl mem laws config key s l h now (.OpenPassive row lp bound, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
-  have hconf1 : Tcp.listen_conflicts mem s1 row lp cb = ok false := by simpa [Tcp.listen_conflicts, s1] using hconf
   obtain ⟨te, hte, hmatch_fn, -⟩ := tcp_error_of_spec e
   obtain ⟨err, herr⟩ := hmatch_fn hne
   have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data) =
@@ -175,7 +173,7 @@ theorem call_open_passive_refused_conn {mem : memory.Memory M Bf Rn Rw Ow}
       unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [hs1]
-      simp only [Tcp.host_open_passive, hrows, hcb, hrow, hconf1, href, hte, bind_ok, uncurry_apply_pair,
+      simp only [Tcp.host_open_passive, hrows, hcb, hrow, href, hte, bind_ok, uncurry_apply_pair,
         core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
   exact call_refused_of_rowsEquiv now eff (.OpenPassive row lp bound) data te err
     hRel heff hcall (tcpRowsEquiv_refl mem s1) herr
@@ -189,14 +187,12 @@ theorem call_open_passive_refused_not_reusable {mem : memory.Memory M Bf Rn Rw O
     (hRel : TcpTopRel mem laws config key s l h)
     (hcb : bound_of bound = ok cb)
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok (some c))
-    (hconf : Tcp.listen_conflicts mem s row lp cb = ok false)
     (href : user.Conn.open_passive_refusal c = ok none)
     (hreus : Tcp.row_reusable mem s row = ok false) :
     CallObl mem laws config key s l h now (.OpenPassive row lp bound, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
-  have hconf1 : Tcp.listen_conflicts mem s1 row lp cb = ok false := by simpa [Tcp.listen_conflicts, s1] using hconf
   have hreus1 : Tcp.row_reusable mem s1 row = ok false := by simpa [Tcp.row_reusable, s1] using hreus
   have hcall : (tcpHostApi mem).call s now (.OpenPassive row lp bound, data) =
       ok ((.Refused .InsufficientResources, []), s1) :=
@@ -204,7 +200,7 @@ theorem call_open_passive_refused_not_reusable {mem : memory.Memory M Bf Rn Rw O
       unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [hs1]
-      simp only [Tcp.host_open_passive, hrows, hcb, hrow, hconf1, href, hreus1, bind_ok, uncurry_apply_pair,
+      simp only [Tcp.host_open_passive, hrows, hcb, hrow, href, hreus1, bind_ok, uncurry_apply_pair,
         core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte])
   exact call_refused_of_rowsEquiv now eff (.OpenPassive row lp bound) data .InsufficientResources
     .insufficientResources hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial

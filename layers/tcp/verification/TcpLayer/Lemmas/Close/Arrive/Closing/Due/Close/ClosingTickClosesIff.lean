@@ -373,11 +373,7 @@ theorem closing_tick_closes_iff
           mem.coreconvertAsMutSelf_RunsSliceRunInst row eff row0 := by
         unfold TickRun
         rw [ite_eq_right (fun d => d.elim notWake notFar)]
-      have noListen : backToListen row.state row0.state = false := by
-        rcases state with h0 | h0 <;> simp [backToListen, row0, h0]
       have spec0 := tick_row_for_take_spec mem s i eff row row0 back readMut run0
-      rw [noListen] at spec0
-      simp only [Bool.false_eq_true, ↓reduceIte] at spec0
       have closedEq := isClosed.symm.trans (Prod.mk.inj (ok_inj (tick.symm.trans spec0))).1
       exact notClosed ((stateClosed_iff row0.state).mp closedEq.symm)
     have run1 : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -386,11 +382,7 @@ theorem closing_tick_closes_iff
       unfold TickRun
       rw [ite_eq_left (Or.inl wake)]
       exact bumped
-    have noListen : backToListen row.state row'.state = false := by
-      rcases state with h0 | h0 <;> simp [backToListen, h0]
     have spec1 := tick_row_for_take_spec mem s i eff row row' back readMut run1
-    rw [noListen] at spec1
-    simp only [Bool.false_eq_true, ↓reduceIte] at spec1
     have row'Closed : row'.state = .Closed :=
       (stateClosed_iff row'.state).mp
         ((Prod.mk.inj (ok_inj (tick.symm.trans spec1))).1.symm.trans isClosed)
@@ -538,11 +530,7 @@ theorem closing_tick_closes_iff
       unfold TickRun
       rw [ite_eq_left (Or.inl wake)]
       exact bumped
-    have noListen : backToListen row.state row'.state = false := by
-      rcases state with h0 | h0 <;> simp [backToListen, h0]
     have spec1 := tick_row_for_take_spec mem s i eff row row' back readMut run1
-    rw [noListen] at spec1
-    simp only [Bool.false_eq_true, ↓reduceIte] at spec1
     have closedEq := (Prod.mk.inj (ok_inj (tick.symm.trans spec1))).1
     rw [closedEq, stateClosed_iff]
     obtain ⟨closedIdle, rowI, hidl, hct, hcf⟩ := hwk ⟨wake, notTwDue⟩

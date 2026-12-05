@@ -436,7 +436,6 @@ theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Crossi
     TcpLayerTopHandshakeSynRecvCrossingArm.crossing_final_frame crossing.row hfin
   have hst'' : (finalRow row eff k).state = .SynReceived := by rw [hst']; exact hsr
   have htk := TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen
-    (by rw [hst'']; intro h0; cases h0)
   have harr := htake_arr _ _ htk
   obtain ⟨hxt, hb, -, -, -, -⟩ :=
     TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows

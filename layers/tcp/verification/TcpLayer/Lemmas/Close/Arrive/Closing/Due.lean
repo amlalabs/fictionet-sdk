@@ -120,11 +120,7 @@ theorem close_due_tick
       (now1 = seq.FAR ∧ row.incarnation.tw_at_far = true)) from Or.inl due, ↓reduceIte]
     exact htick
   -- the take's tick
-  have hback : backToListen row.state row1.state = false := by
-    rcases state with h0 | h0 <;> rw [h0] <;> rfl
   have htk := tick_row_for_take_spec mem s1 i now1 row row1 back hmut' hrun
-  rw [hback] at htk
-  simp only [Bool.false_eq_true, ↓reduceIte] at htk
   obtain ⟨es, relT, atT, ownT, frame, -, row', hslot', hclosed, hstate'⟩ := tickRel _ _ htk
   -- the row the slot holds after the tick is the ticked row
   have hrow' : row' = row1 := by

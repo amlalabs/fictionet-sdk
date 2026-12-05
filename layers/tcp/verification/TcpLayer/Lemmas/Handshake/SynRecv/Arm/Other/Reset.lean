@@ -116,8 +116,7 @@ theorem synRecv_arm_reset {mem : memory.Memory M Bf Rn Rw Ow}
   have hlive : row.reset = .None := hRows.live_no_reset at_ row hslot hne_cl
   have hwf := hRows.slot_wf at_ row hslot
   -- The take writes the closed row back.
-  have htk := synRecv_take_none F hsr wr hrw hnot hopen (by
-    show conn.State.Closed ≠ .Listen; intro h0; cases h0)
+  have htk := synRecv_take_none F hsr wr hrw hnot hopen
   have harr := htake_arr _ _ htk
   -- The decision's host-side facts.
   obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=

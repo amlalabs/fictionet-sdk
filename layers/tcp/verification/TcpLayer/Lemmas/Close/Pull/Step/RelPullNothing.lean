@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Close.Stale
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.Same
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -331,55 +332,14 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
               exact ⟨i, r, (hslotIff i r).mp hsl, hid, hin⟩⟩ }
   · rw [hh]; exact hreads
   · refine
-      (hrows.keep (fun i g hnm => by
-          rw [hh] at hnm
-          exact hnm)
-      { count_ok := by
-          obtain ⟨n, hn, hle⟩ := hrows.count_ok
-          exact ⟨n, hsk.1.trans hn, hle⟩
-        cold_mask_sound := fun i r hsl =>
-          hrows.cold_mask_sound i r ((hslotIff i r).mp hsl)
-        live_no_reset := fun i r hsl hst =>
-          hrows.live_no_reset i r ((hslotIff i r).mp hsl) hst
-        live_no_close_report := fun i r hsl hst =>
-          hrows.live_no_close_report i r ((hslotIff i r).mp hsl) hst
-        est_fin_none := fun i r hsl =>
-          hrows.est_fin_none i r ((hslotIff i r).mp hsl)
-        est_recv_fin := fun i r hsl =>
-          hrows.est_recv_fin i r ((hslotIff i r).mp hsl)
-        rx_shift_eq := fun i r hsl =>
-          hrows.rx_shift_eq i r ((hslotIff i r).mp hsl)
-        retrans_limits_wf := fun i r hsl =>
-          hrows.retrans_limits_wf i r ((hslotIff i r).mp hsl)
-        syn_una_iss_sync := fun i r hsl hft =>
-          hrows.syn_una_iss_sync i r ((hslotIff i r).mp hsl) hft
-        ts_offset_sync := fun i r hsl hft =>
-          hrows.ts_offset_sync i r ((hslotIff i r).mp hsl) hft
-        receive_shift_sync := fun i r hsl hft =>
-          hrows.receive_shift_sync i r ((hslotIff i r).mp hsl) hft
-        pre_sync_clean := fun i r hsl =>
-          hrows.pre_sync_clean i r ((hslotIff i r).mp hsl)
-        send_max_le_buf := fun i r hsl hft =>
-          hrows.send_max_le_buf i r ((hslotIff i r).mp hsl) hft
-        reopen_no_syn_data := by rw [hh]; exact hrows.reopen_no_syn_data
-        all_syns_ws := by rw [hh]; exact hrows.all_syns_ws
-        listen_start_clean := by rw [hh]; exact hrows.listen_start_clean
-        slot_wf := fun i r hsl =>
-          slotWf_now laws config (hrows.slot_wf i r ((hslotIff i r).mp hsl)) hh (Nat.le_refl _)
-        closed_inc_ended := fun nm hnm inc hinc hnot => by
-          rw [hh] at hnm
-          obtain ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, hack⟩ :=
-            hrows.closed_inc_ended nm hnm inc hinc (by
-              rintro ⟨i, r, hsl, hst, hid, hm⟩
-              exact hnot ⟨i, r, (hslotIff i r).mpr hsl, hst, hid, rmi_now hm hh r.now (Nat.le_refl _)⟩)
-          refine ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, fun hrec => ?_⟩
-          obtain ⟨ha, hf⟩ := hack (hrecBack hrec)
-          exact ⟨ackDeadlinesOkCalls_mono hsub ha, finishedAckOkCalls_mono hsub hf⟩
-        unique_tcb := fun i j r1 r2 hij hs1 hs2 =>
-          hrows.unique_tcb i j r1 r2 hij ((hslotIff i r1).mp hs1) ((hslotIff j r2).mp hs2)
-        unique_listen := fun i j r1 r2 hij hs1 hs2 =>
-          hrows.unique_listen i j r1 r2 hij ((hslotIff i r1).mp hs1) ((hslotIff j r2).mp hs2)
-        reopen_saved_sync := fun i r inc ha => hrows.reopen_saved_sync i r inc ((hactIff i r inc).mp ha) })
+      TcpLayerTopFrameRows.rowsInv_same_slots hrows hsk.1 (fun i r hs => (hslotIff i r).mp hs)
+        (fun nm h => by rw [hh] at h; exact h) (fun _ r _ hm => rmi_now hm hh r.now (Nat.le_refl _))
+        (fun i r inc ha => (hactIff i r inc).mp ha)
+        (fun nm inc ⟨i, r, hsl, hst, hid, hm⟩ =>
+          ⟨i, r, (hslotIff i r).mpr hsl, hst, hid, rmi_now hm hh r.now (Nat.le_refl _)⟩)
+        (fun _ _ _ _ _ hack hrec =>
+          let ⟨ha, hf⟩ := hack (hrecBack hrec)
+          ⟨ackDeadlinesOkCalls_mono hsub ha, finishedAckOkCalls_mono hsub hf⟩)
   · refine
       { rto_floor := fun i r inc ha => hnb.rto_floor i r inc ((hactIff i r inc).mp ha)
         persist_floor := fun i r inc ha => hnb.persist_floor i r inc ((hactIff i r inc).mp ha)

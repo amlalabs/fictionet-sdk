@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Close.Log
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.Parts
 
 /-! # Phase 3 (close): the invariant across a step that only moves clocks
 
@@ -313,76 +314,20 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
   · -- RowsInv
     refine hrows.keep (gen := hs.generation) (fun _ _ hnm => by rwa [hl.host] at hnm)
       { count_ok := ?_
-        cold_mask_sound := ?_
-        live_no_reset := ?_
-        live_no_close_report := ?_
-        est_fin_none := ?_
-        est_recv_fin := ?_
-        rx_shift_eq := ?_
-        retrans_limits_wf := ?_
-        syn_una_iss_sync := ?_
-        ts_offset_sync := ?_
-        receive_shift_sync := ?_
-        pre_sync_clean := ?_
-        send_max_le_buf := ?_
+        rows := ?_
         reopen_no_syn_data := by rw [hl.host]; exact hrows.reopen_no_syn_data
         all_syns_ws := by rw [hl.host]; exact hrows.all_syns_ws
         listen_start_clean := by rw [hl.host]; exact hrows.listen_start_clean
         slot_wf := ?_
         closed_inc_ended := ?_
         unique_tcb := ?_
-        unique_listen := ?_
         reopen_saved_sync := ?_ }
     · obtain ⟨n, hn, hle⟩ := hrows.count_ok
       exact ⟨n, by rw [hs.count]; exact hn, hle⟩
     · intro i r' hsl
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
-      exact hrows.cold_mask_sound i r hsl0
-    · intro i r' hsl hst
-      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
-      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
-      exact hrows.live_no_reset i r hsl0 hst
-    · intro i r' hsl hst
-      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
-      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
-      exact hrows.live_no_close_report i r hsl0 hst
-    · intro i r' hsl
-      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
-      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
-      exact hrows.est_fin_none i r hsl0
-    · intro i r' hsl
-      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
-      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
-      exact hrows.est_recv_fin i r hsl0
-    · intro i r' hsl
-      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
-      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
-      exact hrows.rx_shift_eq i r hsl0
-    · intro i r' hsl
-      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
-      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
-      exact hrows.retrans_limits_wf i r hsl0
-    · intro i r' hsl hft
-      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
-      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
-      exact hrows.syn_una_iss_sync i r hsl0 hft
-    · intro i r' hsl hft
-      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
-      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
-      exact hrows.ts_offset_sync i r hsl0 hft
-    · intro i r' hsl hft
-      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
-      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
-      exact hrows.receive_shift_sync i r hsl0 hft
-    · intro i r' hsl
-      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
-      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
-      exact hrows.pre_sync_clean i r hsl0
-    · intro i r' hsl hft
-      obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
-      obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
-      exact hrows.send_max_le_buf i r hsl0 hft
+      exact (hrows.rows i r hsl0).of_reads rfl
     · intro i r' hsl
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, hx, -⟩ := bumped_cases hb
@@ -405,12 +350,6 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       obtain ⟨r2, hs20, hb2⟩ := slot_back hs hs2
       obtain ⟨x2, rfl, -, -⟩ := bumped_cases hb2
       exact hrows.unique_tcb i j r1 r2 hij hs10 hs20 hf1 hf2
-    · intro i j r1' r2' hij hs1 hs2 hl1 hl2 hp
-      obtain ⟨r1, hs10, hb1⟩ := slot_back hs hs1
-      obtain ⟨x1, rfl, -, -⟩ := bumped_cases hb1
-      obtain ⟨r2, hs20, hb2⟩ := slot_back hs hs2
-      obtain ⟨x2, rfl, -, -⟩ := bumped_cases hb2
-      exact hrows.unique_listen i j r1 r2 hij hs10 hs20 hl1 hl2 hp
     · intro i r' inc ha hftw
       obtain ⟨r, x, rfl, hx, ha0⟩ := activeRowInc_back laws config hrows hs ha
       obtain ⟨hst, hstart, saved, pre, prev, hsaved, hcs, hbody, hbodySeat⟩ :=

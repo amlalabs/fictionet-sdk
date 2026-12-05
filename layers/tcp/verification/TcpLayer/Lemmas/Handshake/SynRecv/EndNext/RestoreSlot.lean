@@ -603,22 +603,6 @@ theorem endNextStep_restore {mem : memory.Memory M Bf Rn Rw Ow}
         exact follows_resumedNext prev inc x m hact hreop,
       d_ok := hdOk,
       reopens := restore_reopens net hro hreop hnres hact hnet hv' hvold, d_clean := ?_, d_syns_ws := by rw [hP]; exact hsyns,
-      list_end := by
-        intro aw haw
-        have hk : TcpLayerTopHandshakeHostLog.totalOwn ((pre ++ [prev]) ++ [endInc inc x m]) =
-            (subLog nm (toHostLog l)).length + 1 := by
-          have h0 : (subLog nm (toHostLog l)).length =
-              TcpLayerTopHandshakeHostLog.totalOwn ((pre ++ [prev]) ++ [inc]) := by
-            have := congrArg List.length hrec.2.2.2.2.2.1
-            simpa [TcpLayerTopHandshakeHostLog.totalOwn] using this
-          rw [h0]
-          simp only [TcpLayerTopHandshakeHostLog.totalOwn_append,
-            TcpLayerTopHandshakeHostLog.totalOwn_cons, TcpLayerTopHandshakeHostLog.totalOwn_nil,
-            endInc, List.length_append, List.length_singleton]
-          omega
-        rw [TcpLayerTopHandshakeSynRecvListenRules.stateOf_next_listening_nil _ _ _ _ _ hk rfl
-          (by rw [hP, hA, hphase]; intro h; cases h)] at haw
-        simp at haw,
       to_end := by
         intro h
         exfalso
@@ -655,7 +639,6 @@ theorem endNextStep_restore {mem : memory.Memory M Bf Rn Rw Ow}
       slot_wf := restoredRow_slotWf sv mask hsv1 hst (slotWf_now_bump (slotWf_of_rowsInv hRows hslot) hn) hm' hshifts
         hka hut (hNb.rtt_min_floor at_ row hslot).2
         (TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.sacked _ _ _ rfl),
-      unique_listen := fun h => absurd h rNL,
       rto_floor := fun h => absurd hrt h, persist_floor := fun h => absurd hpe h,
       persist_at_una := fun h => absurd hpe h,
       fin_ready := fun h => by

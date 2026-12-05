@@ -167,10 +167,7 @@ private theorem synRecv_unsent_after_quiet_native_tick
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (tick.symm.trans tick'))
   obtain ⟨state', now', send', ends', noRto, noAck, noPersist⟩ :=
     fields run
-  have keepsRow : TcpLayerTopTimersTickTake.backToListen row.state row1.state = false := by
-    rw [state, state']
-    rfl
-  obtain ⟨answer, installed⟩ := direct keepsRow
+  obtain ⟨answer, installed⟩ := direct
   have keptOpen : closed = false := by rw [answer, state']; rfl
   obtain ⟨_, _, _, _, frame, _, current, occupied, _, _⟩ := out
   have eq : current = row1 := by

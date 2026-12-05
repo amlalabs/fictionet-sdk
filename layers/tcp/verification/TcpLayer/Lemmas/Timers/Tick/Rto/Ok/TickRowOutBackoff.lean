@@ -663,8 +663,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
     · rfl
     · exact (live ((TcpLayerTopTimersTickRelOut.stateClosed_iff _).mp answer)).elim
   have selectedTick : Tcp.tick_row_for_take mem s i s.clock = ok (false, installed) := by
-    rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i s.clock r row back read actual,
-      state, TcpLayerTopTimersTickRelOut.backToListen_same]
+    rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s i s.clock r row back read actual, state]
     simp only [Bool.false_eq_true, ↓reduceIte, liveResult, installed]
   obtain ⟨_, _, _, reportFlags, adviceFlags, step⟩ :=
     slot_step_backoff slot present read last branch run selectedTick

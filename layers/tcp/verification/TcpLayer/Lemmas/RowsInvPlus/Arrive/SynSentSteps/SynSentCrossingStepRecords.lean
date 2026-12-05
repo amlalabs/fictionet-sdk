@@ -288,7 +288,7 @@ theorem connRst_step_records_rstTx
       reports_owed := fun h0 => by rw [hs'_rep]; exact h0 }
   have hRows' := TcpLayerTopFrameHostRows.rowsInv_after Hstep hR hRows hR' hrel'.clock_inv
     (TcpLayerTopFrameHostRows.changedRows_now_owes Hstep hRows hlive hn hmatch'' hsyns)
-    (TcpLayerTopFrameHost.changedPairs_of_same Hstep hRows rfl rfl rfl)
+    (TcpLayerTopFrameHost.changedPairs_of_same Hstep hRows rfl rfl)
   have hNB' := TcpLayerTopFrameHostDue.notBefore_after Hstep hRows hNB
     (TcpLayerTopFrameHostDue.changedNotBefore_now Hstep hNB hn
       (fun htw => by rw [hst] at htw; cases htw))

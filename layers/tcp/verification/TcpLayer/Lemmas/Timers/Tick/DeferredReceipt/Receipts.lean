@@ -80,7 +80,6 @@ open TcpLayerTopTimersTickReturnReads (endInc endInc_eq csEnd closedTL)
 open TcpLayerTopTimersTickReturnEnded (retEntries retAll retAll_close retEntries_quiet
   retEntries_time proj_retEntries proto_endInc)
 open TcpLayerTopTimersTickReturnListenStep (listenOf retEvs)
-open TcpLayerTopTimersTickReturnListenClose (closedOf)
 open TcpLayerTopTimersTickReturnListenLog (listenAfter)
 open TcpLayerTopTimersTickReturnTwSlot (twOf twOf_of_marked)
 open TcpLayerTopTimersTickReturnTwClose (saved_restore_of_slot saved_ends_of_slot)
@@ -90,15 +89,13 @@ open TcpLayerTopTimersTickRtoOk (TickRowRecordsAfter TickRowRecords TickDeferred
   TickHeldDeferred DeferredDeadlineDue SelectedTickReceipt TickDeferredReceipt
   backoffKept backoff_log_kept listen_sync_backoff ack_timer_unacked_backoff
   karn_sync_backoff reopenBody_backoff)
-open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due backToListen_same
+open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due
   tickFrame_of_slotUpdate slotSome_of_slotUpdate stateClosed_iff)
 open TcpLayerTopTimersTickReturnOut (tick_frame_of_run)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerTopHandshakeSynRecvResumed (resumedNext resumedNext_entryTimes incOk_resumedNext)
 open TcpLayerTopHandshakeSynRecvEndNextRestoreSlot (incReopens_last_pair)
 open TcpLayerTopHandshakeSynRecvEndNextResumed (SavedTw)
-open TcpLayerTopHandshakeSynRecvSettle (ListenConflict settle_listen_keep_spec
-  settle_listen_close_spec)
 open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv SavedEst ReopenKept)
 set_option autoImplicit false

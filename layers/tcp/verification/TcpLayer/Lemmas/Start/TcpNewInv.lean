@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
+import TcpLayer.Lemmas.Frame.Rows.Parts
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -174,47 +175,13 @@ theorem tcp_new_inv
                fun _ _ _ _ hi => by simp [toHostLog] at hi⟩,
               fun _ _ _ _ _ hm => by simp [recordAt, stateOf, current] at hm,
               fun _ _ _ _ _ _ _ _ hi => by simp [toHostLog] at hi,
-              fun _ _ _ _ _ _ hm => by simp [recordAt, stateOf, current] at hm,
               fun _ hm => by simp [toHostLog, names] at hm,
               .nil⟩
           · -- RowsInv
             refine
               { count_ok := ⟨cnt, hcnt', by rw [← hneed_rows]; exact hcnt_gev⟩
                 gen_mono := fun _ _ hm => by simp [toHostLog, names] at hm
-                cold_mask_sound := fun i row hslot =>
-                  (hrow_facts i row _ hslot rfl).cold_mask_sound
-                live_no_reset := fun i row hslot _ =>
-                  (hrow_facts i row _ hslot rfl).reset
-                live_no_close_report := fun i row hslot hne =>
-                  absurd (hrow_facts i row _ hslot rfl).state hne
-                est_fin_none := fun i row hslot established => by
-                  rw [(hrow_facts i row _ hslot rfl).state] at established
-                  cases established
-                est_recv_fin := fun i row hslot established => by
-                  rw [(hrow_facts i row _ hslot rfl).state] at established
-                  cases established
-                rx_shift_eq := fun i row hslot =>
-                  (hrow_facts i row _ hslot rfl).receive_shift
-                retrans_limits_wf := fun i row hslot => by
-                  rw [(hrow_facts i row _ hslot rfl).retrans]
-                  unfold conn.RetransLimits.DEFAULT conn.MIN_R2_SYN_MS
-                  rfl
-                syn_una_iss_sync := fun i row hslot hft => by
-                  have hst := (hrow_facts i row _ hslot rfl).state
-                  rw [hst] at hft; exact False.elim hft
-                ts_offset_sync := fun i row hslot hft => by
-                  have hst := (hrow_facts i row _ hslot rfl).state
-                  rw [hst] at hft; exact False.elim hft
-                receive_shift_sync := fun i row hslot hft => by
-                  have hst := (hrow_facts i row _ hslot rfl).state
-                  rw [hst] at hft; exact False.elim hft
-                pre_sync_clean := fun i row hslot => by
-                  have hst := (hrow_facts i row _ hslot rfl).state
-                  have hedge := (hrow_facts i row _ hslot rfl).receive_span
-                  simp [hst, hedge]
-                send_max_le_buf := fun i row hslot hft => by
-                  have hst := (hrow_facts i row _ hslot rfl).state
-                  rw [hst] at hft; exact False.elim hft
+                rows := fun i row hslot => (hrow_facts i row _ hslot rfl).rowClauses
                 reopen_no_syn_data := fun _ hm => by simp [toHostLog, names] at hm
                 listen_start_clean := fun _ hm => by simp [toHostLog, names] at hm
                 all_syns_ws := fun _ hm => by simp [toHostLog, names] at hm
@@ -238,9 +205,6 @@ theorem tcp_new_inv
                 unique_tcb := fun _ _ r1 _ _ hs1 _ hft1 => by
                   have hst := (hrow_facts _ r1 _ hs1 rfl).state
                   rw [hst] at hft1; exact False.elim hft1
-                unique_listen := fun _ _ r1 _ _ hs1 _ hlis1 => by
-                  have hst := (hrow_facts _ r1 _ hs1 rfl).state
-                  rw [hst] at hlis1; cases hlis1
                 reopen_saved_sync := fun i row _ hact =>
                   absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1 }
           · -- NotBeforeInv

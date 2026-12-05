@@ -58,7 +58,7 @@ theorem tick_loop_quiet
     (quiet : ∀ i row, at_.val ≤ i.val → i.val < count.val →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
       ¬ TcpLayerTopTimersTickEarly.TickDue row now) :
-    ∃ rows, Tcp.tick_loop mem s now count at_ = ok { s with rows := rows } ∧
+    ∃ rows, TcpLayerTopTimersTickHost.tickLoopOn mem s now count at_ = ok { s with rows := rows } ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
       ∀ i, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows i =
@@ -72,7 +72,7 @@ theorem tick_loop_quiet
       have nextEq : next.val = at_.val + 1 := by simpa using nextVal
       obtain ⟨o, back, read, readMut⟩ := laws.rows.1 s.rows at_
       let middle : Tcp M Bf Rn Rw Ow := { s with rows := back o }
-      have step : Tcp.tick_loop mem s now count at_ = Tcp.tick_loop mem middle now count next := by
+      have step : TcpLayerTopTimersTickHost.tickLoopOn mem s now count at_ = TcpLayerTopTimersTickHost.tickLoopOn mem middle now count next := by
         exact tick_loop_skip_spec mem s now count at_ next o back inside readMut advance (by
           intro row eq
           exact quiet at_ row (le_refl _) inside (eq ▸ read))
@@ -127,7 +127,7 @@ theorem tick_quiet
   refine ⟨rows, ?_, sameCount.trans counted, sameRows⟩
   rw [Tcp.tick, clock, bind_ok]
   simp only [uncurry_apply_pair, counted, bind_ok]
-  exact run
+  simpa only [TcpLayerTopTimersTickHost.tickLoopOn] using run
 
 #print axioms tick_quiet
 

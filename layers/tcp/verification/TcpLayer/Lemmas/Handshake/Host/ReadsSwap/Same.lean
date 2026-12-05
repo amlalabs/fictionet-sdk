@@ -158,7 +158,7 @@ theorem hostReads_agreed_swap_same {Secret : Type}
       (txs last.proto).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
       TsClockOk (cfgOf secret).clock tolPpm (bytesSent last.proto) mslMs) :
     HostReads cfgOf secret tolPpm cfg log (swapCs cs nm init last a') := by
-  obtain ⟨hrecs, hevok, ⟨hopen1, hopen2⟩, huniq, hact, hlisten, htol, hpw⟩ := hreads
+  obtain ⟨hrecs, hevok, ⟨hopen1, hopen2⟩, huniq, hact, htol, hpw⟩ := hreads
   have hrec := recordAt_swap a' hcs_nm
   have hheld := held_swap a' hcs_nm
   have hts := tsForNewAt_swap (L := last) a' hcs_nm
@@ -166,7 +166,7 @@ theorem hostReads_agreed_swap_same {Secret : Type}
     unfold swapCs; simp
   have hcso : ∀ n, n ≠ nm → swapCs cs nm init last a' n = cs n := by
     intro n hn; unfold swapCs; simp [hn]
-  refine ⟨?_, ?_, ⟨hopen1, ?_⟩, ?_, ?_, ?_, ?_, hpw⟩
+  refine ⟨?_, ?_, ⟨hopen1, ?_⟩, ?_, ?_, ?_, hpw⟩
   -- RecReads of every record
   · intro n hn
     by_cases heq : n = nm
@@ -264,18 +264,8 @@ theorem hostReads_agreed_swap_same {Secret : Type}
           simp only [Option.map_some, Option.some.injEq] at hpair
           exact Or.inr ⟨c0, by rw [hcs_nm]; exact hi0, by rw [← hpair]; exact hcp⟩
       · exact Or.inr ⟨c, by rw [← hcso n heqn]; exact hinc, hcp⟩
-  -- listener uniqueness
-  · intro i n1 n2 aw1 aw2 hne h1 h2
-    rw [hrec] at h1 h2
-    exact hlisten i n1 n2 aw1 aw2 hne h1 h2
   -- ToListenOk
-  · refine toListenOk_of_readings hrec ?_ ?_ ?_ htol
-    · intro n
-      by_cases heqn : n = nm
-      · subst heqn
-        rw [hcsn, hcs_nm]
-        simp only [List.map_append, List.map_cons, List.map_nil]
-      · rw [hcso n heqn]
+  · refine toListenOk_of_readings ?_ ?_ htol
     · intro n
       by_cases heqn : n = nm
       · subst heqn

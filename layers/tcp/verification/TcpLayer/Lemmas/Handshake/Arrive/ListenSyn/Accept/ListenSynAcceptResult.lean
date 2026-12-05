@@ -261,4 +261,19 @@ def ListenSynAcceptResult (mem : memory.Memory M Bf Rn Rw Ow)
       NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es)) ∧
     ListenSynAcceptFacts mem s s' cs cs' l at_ row decoded
 
+/-- `ListenSynAcceptResult` at the reached state `s'`, without the run that reaches it:
+the step's events, its relation and its exact post-step witness. -/
+def ListenSynAcceptAt (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (now : U64) (b : Bl) (at_ : Usize) (row : conn.Conn Bf Rn)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (s' : Tcp M Bf Rn Rw Ow) : Prop :=
+  let r := tcpHostForm config.receive_bytes key
+  ∃ es cs', TcpTopRel mem laws config key s' (l ++ es) (h ++ .below b :: answer .Done) ∧
+    r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
+    (HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
+      RowsInv mem laws config key s' cs' (l ++ es) ∧
+      NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es)) ∧
+    ListenSynAcceptFacts mem s s' cs cs' l at_ row decoded
+
 end TcpLayerTopHandshakeArriveListenSyn

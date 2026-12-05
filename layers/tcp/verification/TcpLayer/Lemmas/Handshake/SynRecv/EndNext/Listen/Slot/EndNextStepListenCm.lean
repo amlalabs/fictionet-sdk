@@ -205,10 +205,6 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
     (hcold : ColdMaskSound { listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch })
     (hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some ({ listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch })))
     (hrs : rs.from_tw = false ∧ rs.saved = none)
-    -- `settle_listen`'s keep branch: no other row listens on an overlapping bound.
-    (hlisten : ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
-      r2.state = .Listen → row.ends.local_port = r2.ends.local_port →
-      bounds_overlap row.bound r2.bound = ok false ∧ bounds_overlap r2.bound row.bound = ok false)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     EndNextStep mem laws config key s s' cs l now at_ row ({ listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch }) init inc x m
       (listenNext inc x m) := by
@@ -262,7 +258,7 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
       follows := follows_listenNext _ hm hst hop htw x m hact,
       d_ok := incOk_listenNext (tcpLocalConfigOf config.receive_bytes) key net hm hst hop htw hnet x m rfl hv0
         hloc,
-      reopens := ?_, d_clean := ?_, d_syns_ws := ?_, list_end := ?_, to_end := ?_,
+      reopens := ?_, d_clean := ?_, d_syns_ws := ?_, to_end := fun _ => rfl,
       clk := hclk', owed := howed, owed_start := hstart, owed_len := hlen, key_eq := hkey,
       turn := hturn, reports_owed := hrep, advice_owed := hadv, deferred_mask := hdm,
       deferred_at := hda, count := hcnt, other := hother, at_row := hat,
@@ -283,7 +279,6 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
         fun _ => ⟨rfl, rfl, rfl, hwfF.window_limit⟩, fun h => by cases h⟩,
       send_max_le_buf := fun h => absurd h hnft,
       slot_wf := slotWf_listen_cold cm ch rfl (listenRow_slotWf rs hst (slotWf_now_bump (slotWf_of_rowsInv hRows hslot) hn) hm0),
-      unique_listen := fun _ j r2 hj hs2 hl2 hport => hlisten j r2 hj hs2 hl2 hport,
       rto_floor := fun h => absurd htn.1 h, persist_floor := fun h => absurd htn.2.1 h,
       persist_at_una := fun h => absurd htn.2.1 h,
       fin_ready := fun h => by simp [listenRow] at h,
@@ -327,22 +322,5 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
     cases hcar.1
   · rw [hproto]; intro _; exact ⟨fun s1 hs1 => by simp [ourSyns, txs] at hs1,
       fun s1 hs1 => by simp [peerSyns, rxs, withPrefix, withPrefixAux] at hs1⟩
-  · -- The next log listens on the row's binding, which no other record's overlaps.
-    intro aw haw nm' _ aw' haw'
-    have h1 := TcpLayerTopHandshakeSynRecvListenRules.stateOf_listening_some _ _ _ _ haw
-    rw [TcpLayerTopHandshakeHostLog.awaitsAt_snoc_non_open nm (toHostLog l)
-      ⟨some inc.pair, none, .entry (.received x m)⟩ rfl, haw_l] at h1
-    cases h1
-    exact TcpLayerTopHandshakeSynRecvListenRules.no_overlap_of_rows hR hRows hslot hst hlisten haw'
-  · -- No other record listens on an overlapping bound, so the log returns to LISTEN.
-    intro _
-    have hnb := TcpLayerTopHandshakeSynRecvListenRules.not_blocked_of_rows hR hRows hslot hst
-      hlisten haw_l
-    constructor
-    · constructor
-      · intro h
-        cases h
-      · exact fun h => (hnb h).elim
-    · exact ⟨fun _ => hnb, fun _ => rfl⟩
 
 end TcpLayerTopHandshakeSynRecvEndNextListenSlot

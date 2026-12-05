@@ -425,29 +425,24 @@ theorem resumeCarried_read_latest (defaults : Settings) (old opened : List (Ev M
   rw [resumeCarried_read, hread, HostCalls.Uniq.entries_append, Settings.read_append, reopenCarried_read]
 
 /-- Where the log after `c` starts, read off how `c` ended: its last
-protocol event (carrying `before`'s `isReopened` flag when resuming TIME-WAIT).
-When `listenBlocked = true` (another host record already listens on an
-overlapping bound of the port), passive `toListen` / `toListenTimeout` closes
-to `.fresh` instead of returning to `.listen`. -/
-def nextStart (c : Conn Message) (before : Option (Conn Message) := none)
-    (listenBlocked : Bool := false) : Start :=
+protocol event (carrying `before`'s `isReopened` flag when resuming TIME-WAIT). -/
+def nextStart (c : Conn Message) (before : Option (Conn Message) := none) : Start :=
   let resumedStart : Start :=
     .resumed (match before with | some b => b.start.isReopened | none => false)
-  let listenTarget : Start := if listenBlocked then .fresh else .listen
   match c.proto.getLast? with
   | some (.received x) =>
-    if x.d.action = .toListen then (if c.start = .reopened then resumedStart else listenTarget)
+    if x.d.action = .toListen then (if c.start = .reopened then resumedStart else .listen)
     else if x.d.action = .reopen then .reopened
     else .fresh
   | some (.closed _ .toListenTimeout) =>
-    if c.start = .reopened then resumedStart else listenTarget
+    if c.start = .reopened then resumedStart else .listen
   | some (.closed _ (.hardIcmp passive)) =>
-    if passive then listenTarget else .fresh
+    if passive then .listen else .fresh
   | _ => .fresh
 
 /-- `d` follows `c` (and `before`, the log before `c`): `c` ended, and `d`
-starts where `c` ended (with host-level `ToListenOk` selecting `.fresh` vs
-`.listen` when `nextStart c before = .listen`). -/
+starts where `c` ended, or afresh where `c` ended toward LISTEN (a host
+returns it to LISTEN: `HostForm.ToListenOk`). -/
 def Follows (before : Option (Conn Message)) (c d : Conn Message) : Prop :=
   ended c.proto = true ∧
   (d.start = nextStart c before ∨ (nextStart c before = .listen ∧ d.start = .fresh)) ∧

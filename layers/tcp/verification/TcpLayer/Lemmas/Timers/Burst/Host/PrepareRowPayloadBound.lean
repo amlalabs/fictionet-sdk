@@ -1042,8 +1042,8 @@ private theorem offerTail_burst_le
       fun _ hc => by cases hc⟩
 
 /-- `Tcp.offer_after_tick` on a well-formed row that is due never raises `burst`: the tick
-(and `settle_listen` when it closes the row) either moves the clock forward or never
-raises the row's burst, and the plan step after it is `offerTail`. -/
+either moves the clock forward or never raises the row's burst, and the plan step after it
+is `offerTail`. -/
 private theorem offer_after_tick_burst_le
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -1070,19 +1070,15 @@ private theorem offer_after_tick_burst_le
             mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst c s1.built len)) := by
-  unfold Tcp.offer_after_tick at h
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s0.rows at_
-  rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
   rw [hrow] at hrow0; obtain rfl := ok_inj hrow0
-  obtain ⟨⟨⟨reported, advised, relisten⟩, row1⟩, htk, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨t, b⟩, ht, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  have htb : t = back0 (some row1) := by
-    split at ht <;> exact (Prod.mk.inj (ok_inj ht)).1.symm
-  subst htb
-  obtain ⟨b1, _, h⟩ := bind_ok_inv h
-  obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
+  have h0 := h
+  unfold Tcp.offer_after_tick at h0
+  rw [hmut0, bind_ok] at h0; simp only [uncurry_apply_pair] at h0
+  obtain ⟨⟨⟨reported, advised⟩, row1⟩, htk, -⟩ := bind_ok_inv h0
+  rw [TcpLayerTopTimersProgress.offer_after_tick_tail mem s0 at_ _ eff _ row1 back0 reported advised
+    hmut0 htk] at h
+  set self1 := TcpLayerTopTimersProgress.afterTick s0 back0 row1 reported advised eff
   have htick : BurstRowWf lwE eff row1 ∧ (eff = s0.clock → rowBurstLe s0.clock row row1) ∧
       rowMssBudget row1 ≤ rowMssBudget row := by
     by_cases hnd : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
@@ -1118,28 +1114,7 @@ private theorem offer_after_tick_burst_le
       ∃ row2, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self1.rows at_ = ok (some row2) ∧
         BurstRowWf lwE eff row2 ∧ (eff = s0.clock → rowBurstLe s0.clock row row2) ∧
         rowMssBudget row2 ≤ rowMssBudget row := by
-    split at hself1
-    · obtain ⟨⟨_, self2⟩, hset, hself1⟩ := bind_ok_inv hself1
-      simp only [uncurry_apply_pair] at hself1
-      obtain rfl := ok_inj hself1
-      obtain ⟨hs2, hc2, hrest2, hat2⟩ := settle_listen_facts mem hRows _ _ at_ _ hset
-      have e1 : self2.clock = eff := by rw [hs2]
-      have e2 : self2.owed_len = s0.owed_len := by rw [hs2]
-      have e3 : self2.deferred_mask = s0.deferred_mask := by rw [hs2]
-      have e4 : self2.deferred_at = s0.deferred_at := by rw [hs2]
-      refine ⟨e1, e2, e3, e4, hc2.trans (hcnt_t.trans hcnt),
-        fun j hj => (hrest2 j hj).trans (hoth_t j hj), ?_⟩
-      rcases hat2 with hsame | ⟨r0, r1, hr0, hcl, hr1⟩
-      · exact ⟨row1, hsame.trans hat_t, htick.1, htick.2⟩
-      · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row1)) at_ = _ at hr0
-        rw [hat_t] at hr0
-        obtain rfl := Option.some.inj (ok_inj hr0)
-        obtain ⟨closedWf, closedMss⟩ := close_row_preserves_wf _ _ _ _ lwE eff _ r1 htick.1 hcl
-        exact ⟨r1, hr1, closedWf,
-          (fun hce => rowBurstLe_trans (htick.2.1 hce) (close_row_burst_le _ _ _ _ s0.clock _ r1 hcl)),
-          closedMss.trans htick.2.2⟩
-    · obtain rfl := ok_inj hself1
-      exact ⟨rfl, rfl, rfl, rfl, hcnt_t.trans hcnt, hoth_t, row1, hat_t, htick.1, htick.2⟩
+    exact ⟨rfl, rfl, rfl, rfl, hcnt_t.trans hcnt, hoth_t, row1, hat_t, htick.1, htick.2⟩
   obtain ⟨hclk1, hown1, hdm1, hda1, hc1, hoth1, row2, hr2, hwf2, hrb2, mss2⟩ := hself
   obtain ⟨o2, back2, hrow2, hmut2⟩ := hRows.1 self1.rows at_
   rw [hmut2, bind_ok] at h; simp only [uncurry_apply_pair] at h

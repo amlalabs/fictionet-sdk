@@ -698,9 +698,7 @@ theorem take_general_retake (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStora
     rw [hro, hadq]
   have htick1 : Tcp.tick_row_for_take mem { s1 with clock := now1 } at_ now1 =
       ok (false, { s1 with rows := back1 (some row1) }) := by
-    rw [hs1eq, tick_row_for_take_spec mem s1 at_ now1 row1 row1 back1 hmut1 hfixed,
-      backToListen_same, hstc, hflags]
-    simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [hs1eq, tick_row_for_take_spec mem s1 at_ now1 row1 row1 back1 hmut1 hfixed, hstc, hflags]
   obtain ⟨hcnt1, hrd1⟩ := laws.rows.2.1 s1.rows at_ row1 back1 hmut1 row1
   obtain ⟨o2, back2, hread2, hmut2⟩ := laws.rows.1 (back1 (some row1)) at_
   have hr2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back1 (some row1)) at_ =

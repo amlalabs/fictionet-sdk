@@ -90,8 +90,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 RFC 9293 section 3.10.7.4: a passively opened SYN-RECEIVED connection whose SYN,ACK went
 unacknowledged until R2 returns to LISTEN. `Conn::tick` puts the row back in LISTEN
-(`listen_again` of the row with the R1 marks, `listenRow`); `settle_listen` finds no other
-LISTEN row on an overlapping bound of the port (`hlisten`) and keeps it. The record's log
+(`listen_again` of the row with the R1 marks, `listenRow`), and the row stays in LISTEN
+beside any other listener on the port. The record's log
 ends with the R1 negative advice, the R1 report when fresh, the expiry and the deletion
 `toListenTimeout`; its next log is `listenAfter inc`.
 
@@ -101,7 +101,7 @@ flags raised keeps `TcpTopRel` with the log grown by those events (Frame D,
 host's own.
 
 `listen_record`: the record's last log, the LISTEN log it carries back, and the log the
-return ends, shared by the keep and the close step (`TcpLayerTopTimersTickReturnListenClose`).
+return ends.
 
 The unanswered-probe premise is `hsyn_pa`; SYN transmission chronology is derived from the
 row relation. The R1 marks'
@@ -230,7 +230,7 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
     (retAll_close now.val fresh) (proj_retEntries now.val fresh) hnet htr' hno' hret' hact'
     (fun _ => TcpLayerTopTimersTickReturnListenLog.startClean_endInc inc now.val fresh hph hprojlc)
 
-/-- **An R2 return to LISTEN that `settle_listen` keeps.** -/
+/-- **An R2 return to LISTEN.** -/
 theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {rs : conn.ReopenState} {cm : U8}
@@ -253,9 +253,6 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     (hk : IdleKept ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true }) rowI now)
     (hrs : rs.from_tw = false ∧ rs.saved = none)
     (hcold : ColdMaskSound (listenOf rowI rs cm))
-    (hlisten : ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
-      r2.state = .Listen → row.ends.local_port = r2.ends.local_port →
-      bounds_overlap row.bound r2.bound = ok false ∧ bounds_overlap r2.bound row.bound = ok false)
     (hrt : row.timers.retransmit.val ≤ now.val ∧
       row.timers.retransmit.val < seq.FAR.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
@@ -323,8 +320,6 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     (endInc inc (retEntries t fresh) t) (listenAfter inc) pre hre0 (hm.syn_recv_not_resumed hst)
     rfl (by simp [listenAfter]) (fun _ _ h0 => absurd h0 hnreop)
   -- no other record listens on an overlapping bound
-  have notBlocked := TcpLayerTopHandshakeSynRecvListenRules.not_blocked_of_rows hR hRows hslot hst
-    hlisten haw_l
   have htcb : ∀ q, q ∈ (stateOf (pre ++ [endInc inc (retEntries t fresh) t, listenAfter inc])
       (TcpLayerTopRecoverable.total pre + inc.own.length + (retEntries t fresh).length + 1)
       (awaitsAt nm (toHostLog l))).tcbs →
@@ -346,8 +341,7 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     (hm.pair_eq hft) (retEntries t fresh) hhost_t (retEntries_time t fresh)
     (retEntries_quiet t fresh) rfl rfl (by rw [hprotoN]; rfl)
     (TcpLayerTopTimersTickReturnListenLog.follows_listenAfter _ inc t fresh hnreop hph)
-    (by simp [listenAfter]) (fun _ aw haw hb => notBlocked ⟨aw, haw, hb⟩)
-    (fun w hw hb => notBlocked ⟨w, TcpLayerTopTimersTickShared.stateOf_listening_eq hw, hb⟩) htcb
+    (by simp [listenAfter]) htcb
     hokE hokN hre
   -- the LISTEN row matches the LISTEN log
   have hmI := TcpLayerTopTimersTickCalmIdle.rmi_idle_kept
@@ -371,7 +365,7 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
   have framed := (TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_records
       (cs' := records) (ie := endedRecord) (cn := listenAfter inc)
       (hdtw := fun _ _ hb => absurd (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_deferred _ rs) hb) hRel hR hRows hnb hdueBefore hslot hup raiseFlags_ro
-    raiseFlags_ao rfl rfl rfl rfl hst (Or.inl rfl) (fun _ => hlisten)
+    raiseFlags_ao rfl rfl rfl rfl hst (Or.inl rfl)
     (fun _ hb => absurd (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_deferred _ rs) hb)
     hhost (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close
       (TcpLayerTopTimersTickReturnEnded.retAll_close now.val fresh)) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared_of_close

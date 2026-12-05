@@ -404,6 +404,12 @@ theorem TcpRowsEquiv.generation {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp 
     (h : TcpRowsEquiv mem s0 s) : s0.generation = s.generation :=
   h.2.2.2.2.2.2.2.2.2.2.2.2.2.2
 
+theorem TcpRowsEquiv.row {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
+    (h : TcpRowsEquiv mem s0 s) (j : Usize) :
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j :=
+  h.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j
+
 theorem tcpRowsEquiv_refl (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) : TcpRowsEquiv mem s s :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl⟩

@@ -16,23 +16,17 @@ namespace TcpLayerTopHandshakeSynRecvCloseHost
 
 variable {Message : Type}
 
-/-! # A passive SYN-RECEIVED log ends with `toListen` and closes: the host reading
+/-! # A passive SYN-RECEIVED log ends with `toListen`: the record's reading
 
 RFC 9293 §3.10.7.4 (second and fourth checks): a passive SYN-RECEIVED
-connection that takes a reset or an in-window SYN returns to LISTEN. The host
-rule `ToListenOk` (v2.2 `unique_listen`, `RfcFormTcpHost`) decides whether it
-does: when another record already listens on an overlapping bound of the port
-(`blocked`), the record's log ends with the arrival and no next log starts.
+connection that takes a reset or an in-window SYN returns to LISTEN.
 
 * `recReads_snoc_last_toListen`: appending the `toListen` arrival to the
   record's last log keeps `RecReads`; the ended log's `nextStart` is `.listen`.
-* `hostReads_snoc_conn_toListen_blocked`: appending the arrival's host event
-  keeps `HostReads` with no next log, given `blocked` on the host log before it
-  (the `none` case of `ToListenOk`).
 
-These follow `TcpLayerTopDataRfcHostRx.recReads_snoc_last_received` and
-`hostReads_snoc_conn_received`, which exclude `toListen`; the local helpers
-below are copies of that module's private ones.
+These follow `TcpLayerTopDataRfcHostRx.recReads_snoc_last_received`, which
+excludes `toListen`; the local helpers below are copies of that module's
+private ones.
 -/
 
 /-! ## Local helpers for `Linked`, `PairsLinked`, `incAt`, `current`, and `stateOf` -/

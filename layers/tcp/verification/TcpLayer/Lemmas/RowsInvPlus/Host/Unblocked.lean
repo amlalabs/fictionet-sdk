@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Timers.Deferred.UnblockedStep
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.WalkRow
 
 /-! # TcpLayerTopRowsInvPlusHost: unblocked, release and refused -/
 
@@ -143,86 +144,9 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
     { count_ok := by
         obtain ⟨n, hn, hle⟩ := hRows.count_ok
         exact ⟨n, hcnt'.trans hn, hle⟩
-      cold_mask_sound := fun i row' hs' => by
+      rows := fun i row' hs' => by
         obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
-        have hsound := hRows.cold_mask_sound i row hs
-        unfold TcpLayerTopTimersDeferred.walkRow
-        split
-        · unfold TcpLayerTopTimersDeferred.clrRow
-          split
-          · refine ⟨fun h0 => ?_, fun h0 => ?_⟩
-            · have htx : ((row.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_TX) =
-                  (row.cold_mask &&& conn.COLD_TX) := by
-                apply UScalar.eq_of_val_eq
-                have hbv : ((row.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_TX).bv =
-                    (row.cold_mask &&& conn.COLD_TX).bv := by
-                  rw [UScalar.bv_and, UScalar.bv_and, UScalar.bv_and, UScalar.bv_not, BitVec.and_assoc]
-                  have h1 : (~~~conn.COLD_DEFERRED.bv) &&& conn.COLD_TX.bv = conn.COLD_TX.bv := by
-                    unfold conn.COLD_DEFERRED conn.COLD_TX; decide
-                  rw [h1]
-                exact congrArg BitVec.toNat hbv
-              change ((row.cold_mask &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_TX.val) ≠ 0
-              rw [← UScalar.val_and, htx, UScalar.val_and]; exact hsound.1 h0
-            · have hrx : ((row.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_RX) =
-                  (row.cold_mask &&& conn.COLD_RX) := by
-                apply UScalar.eq_of_val_eq
-                have hbv : ((row.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_RX).bv =
-                    (row.cold_mask &&& conn.COLD_RX).bv := by
-                  rw [UScalar.bv_and, UScalar.bv_and, UScalar.bv_and, UScalar.bv_not, BitVec.and_assoc]
-                  have h1 : (~~~conn.COLD_DEFERRED.bv) &&& conn.COLD_RX.bv = conn.COLD_RX.bv := by
-                    unfold conn.COLD_DEFERRED conn.COLD_RX; decide
-                  rw [h1]
-                exact congrArg BitVec.toNat hbv
-              change ((row.cold_mask &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_RX.val) ≠ 0
-              rw [← UScalar.val_and, hrx, UScalar.val_and]; exact hsound.2 h0
-          · exact hsound
-        · exact hsound
-      live_no_reset := fun i row' hs' hst => by
-        obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
-        rw [TcpLayerTopTimersDeferred.walkRow_state] at hst
-        rw [TcpLayerTopTimersDeferred.walkRow_reset]
-        exact hRows.live_no_reset i row hs hst
-      live_no_close_report := fun i row' hs' hst => by
-        obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
-        rw [TcpLayerTopTimersDeferred.walkRow_state] at hst
-        rw [TcpLayerTopTimersDeferred.walkRow_reports]
-        exact hRows.live_no_close_report i row hs hst
-      est_fin_none := fun i row' hs' => by
-        obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        rw [heq]; exact hRows.est_fin_none i row hs
-      est_recv_fin := fun i row' hs' => by
-        obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        rw [heq]; exact hRows.est_recv_fin i row hs
-      rx_shift_eq := fun i row' hs' => by
-        obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        rw [heq]; exact hRows.rx_shift_eq i row hs
-      retrans_limits_wf := fun i row' hs' => by
-        obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        rw [heq]; exact hRows.retrans_limits_wf i row hs
-      syn_una_iss_sync := fun i row' hs' => by
-        obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        rw [heq]; exact hRows.syn_una_iss_sync i row hs
-      ts_offset_sync := fun i row' hs' => by
-        obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        rw [heq]; exact hRows.ts_offset_sync i row hs
-      receive_shift_sync := fun i row' hs' => by
-        obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        rw [heq]; exact hRows.receive_shift_sync i row hs
-      pre_sync_clean := fun i row' hs' => by
-        obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        rw [heq]; exact hRows.pre_sync_clean i row hs
-      send_max_le_buf := fun i row' hs' => by
-        obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
-        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        rw [heq]; exact hRows.send_max_le_buf i row hs
+        exact (hRows.rows i row hs).walkRow _
       reopen_no_syn_data := hRows.reopen_no_syn_data
       listen_start_clean := hRows.listen_start_clean
       all_syns_ws := hRows.all_syns_ws
@@ -256,12 +180,6 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
         obtain ⟨_, _, e1⟩ := TcpLayerTopTimersDeferred.walkRow_eq b o1
         obtain ⟨_, _, e2⟩ := TcpLayerTopTimersDeferred.walkRow_eq b o2
         rw [e1, e2]; exact hRows.unique_tcb i j o1 o2 hij h1 h2
-      unique_listen := fun i j r1 r2 hij hs1 hs2 => by
-        obtain ⟨o1, h1, rfl⟩ := hslot_back i r1 hs1
-        obtain ⟨o2, h2, rfl⟩ := hslot_back j r2 hs2
-        obtain ⟨_, _, e1⟩ := TcpLayerTopTimersDeferred.walkRow_eq b o1
-        obtain ⟨_, _, e2⟩ := TcpLayerTopTimersDeferred.walkRow_eq b o2
-        rw [e1, e2]; exact hRows.unique_listen i j o1 o2 hij h1 h2
       reopen_saved_sync := fun i row' inc ha => by
         obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
         obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row

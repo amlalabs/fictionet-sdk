@@ -30,7 +30,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsInvOfRowsEquiv
-import TcpLayer.Lemmas.Handshake.SynRecv.Due.SettleListenEquiv
+import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsEquivSteps
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.SavedTw
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.SentDue.SynRecvDueTickPlus
@@ -141,10 +141,8 @@ theorem synRecv_idle_tick_closed {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
   obtain ⟨_, _, _, _, _, _, hrow1Cl, _, _⟩ :=
     TcpLayerTopTimersTickCloseIdle.tick_row_idle_rel_with_timing
       hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped ⟨hwake.1, hwake.2⟩ hnotTw hidle
-  have hnoLis : TcpLayerTopTimersTickTake.backToListen row.state row1.state = false := by
-    rw [hrow1Cl, hsr]; rfl
   have hcl1 : closed1 = true := by
-    rw [(hdirect hnoLis).1, hrow1Cl]; rfl
+    rw [hdirect.1, hrow1Cl]; rfl
   rw [htick] at htick1
   obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj htick1)
   exact hcl1

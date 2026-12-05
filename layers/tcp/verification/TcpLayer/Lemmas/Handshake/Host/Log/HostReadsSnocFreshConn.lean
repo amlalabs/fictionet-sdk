@@ -1,5 +1,6 @@
 import RfcFormTcpHost
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
+import TcpLayer.Lemmas.Frame.ToListen
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 
@@ -133,15 +134,12 @@ theorem hostReads_snoc_fresh_conn {Secret M : Type}
     (huniq_tcb : ∀ nm' p, nm' ≠ nm →
       p ∈ (stateOf [inc] 1 (awaitsAt nm (log ++ [.conn nm x]))).tcbs →
       p ∉ (recordAt cs log nm').tcbs)
-    (huniq_lis : ∀ nm' aw aw', nm' ≠ nm →
-      aw ∈ (stateOf [inc] 1 (awaitsAt nm (log ++ [.conn nm x]))).listening →
-      aw' ∈ (recordAt cs log nm').listening → awaitsOverlap aw aw' = false ∧ awaitsOverlap aw' aw = false)
     (hact : ∀ t l b r p, x.ev = .entry (.user t (.openActive l b r)) →
       (x.pair = some p ∨ p = inc.pair) →
       ∀ nm', nm' ≠ nm → p ∉ (recordAt cs log nm').tcbs) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn nm x])
       (fun n => if n = nm then [inc] else cs n) := by
-  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, hlisU, htoL, hpw⟩ := hreads
+  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, htoL, hpw⟩ := hreads
   set cs' : Nat → List (Inc M) := fun n => if n = nm then [inc] else cs n
   have hrec_ne : ∀ pre n, n ≠ nm → recordAt cs' pre n = recordAt cs pre n := by
     intro pre n hne; simp [recordAt, cs', hne]
@@ -331,64 +329,19 @@ theorem hostReads_snoc_fresh_conn {Secret M : Type}
           subst hc
           exact Or.inr hcp.symm
       exact hact t0 l b r p hy hp' nm' hne
-  refine ⟨?_, ?_, ?_⟩
-  -- 6. Listener uniqueness
-  · intro i n1 n2 aw1 aw2 hne h1 h2
-    by_cases hle : i ≤ log.length
-    · rw [List.take_append_of_le_length hle] at h1 h2
-      by_cases e1 : n1 = nm
-      · subst n1; rw [hrec_nm_pre i] at h1; cases h1
-      · by_cases e2 : n2 = nm
-        · subst n2; rw [hrec_nm_pre i] at h2; cases h2
-        · rw [hrec_ne (log.take i) n1 e1] at h1
-          rw [hrec_ne (log.take i) n2 e2] at h2
-          exact hlisU i n1 n2 aw1 aw2 hne h1 h2
-    · have hge : (log ++ [HostEv.conn nm x]).length ≤ i := by simp; omega
-      rw [List.take_of_length_le hge] at h1 h2
-      have hsub1 : subLog nm (log ++ [.conn nm x]) = [x] := by
-        rw [subLog_snoc_eq, subLog_eq_nil_of_not_mem_names hfresh]; rfl
-      have hr_nm : recordAt cs' (log ++ [.conn nm x]) nm =
-          stateOf [inc] 1 (awaitsAt nm (log ++ [.conn nm x])) := by
-        simp [recordAt, cs', hsub1]
-      have hr_o : ∀ n', n' ≠ nm →
-          recordAt cs' (log ++ [.conn nm x]) n' = recordAt cs log n' := by
-        intro n' hn'
-        simp [recordAt, cs', hn', subLog_snoc_ne (Ne.symm hn'), awaitsAt_snoc_ne (Ne.symm hn')]
-      by_cases e1 : n1 = nm
-      · subst n1
-        have e2 : n2 ≠ nm := Ne.symm hne
-        rw [hr_nm] at h1; rw [hr_o n2 e2] at h2
-        exact (huniq_lis n2 aw1 aw2 e2 h1 h2).1
-      · by_cases e2 : n2 = nm
-        · subst n2
-          rw [hr_o n1 e1] at h1; rw [hr_nm] at h2
-          exact (huniq_lis n1 aw2 aw1 e1 h2 h1).2
-        · rw [hr_o n1 e1] at h1; rw [hr_o n2 e2] at h2
-          have h1' : aw1 ∈ (recordAt cs (log.take log.length) n1).listening := by
-            simpa using h1
-          have h2' : aw2 ∈ (recordAt cs (log.take log.length) n2).listening := by
-            simpa using h2
-          exact hlisU log.length n1 n2 aw1 aw2 hne h1' h2'
-  -- 7. `ToListenOk`: the fresh record's log has not ended with `toListen`; the
-  -- others read the same states on every prefix of `log`.
-  · intro n hn idx c hget hend hns
-    by_cases heqn : n = nm
-    · subst n
-      simp only [cs', ↓reduceIte] at hget
-      cases idx with
-      | zero =>
-        simp only [List.getElem?_cons_zero, Option.some.injEq] at hget
-        subst hget
-        cases ((hend_ns hend).symm.trans hns)
-      | succ j => simp at hget
-    · have hn_log : n ∈ names log := by
-        rw [names_append] at hn
-        rcases List.mem_append.mp hn with h | h
-        · exact h
-        · simp [names] at h; exact absurd h heqn
-      exact toListenOk_at_old (.conn nm x) n (hrecs n hn_log) htoL hn_log (by simp [cs', heqn])
-        (fun m _ n' hn' => hrec_ne (log.take m) n' (fun he => hfresh (he ▸ mem_names_take hn')))
-        idx c hget hend hns
+  refine ⟨?_, ?_⟩
+  -- 7. `ToListenOk`: the fresh record's one log has not ended toward LISTEN;
+  -- the other records keep their logs.
+  · refine TcpLayerTopFrameToListen.toListenOk_frame htoL (nm := nm) ?_
+      (fun n hne => by simp [cs', hne]) ?_
+    · intro n hn hne
+      rw [names_append] at hn
+      rcases List.mem_append.mp hn with h | h
+      · exact h
+      · simp [names] at h; exact absurd h hne
+    · simp only [cs', ↓reduceIte]
+      exact TcpLayerTopFrameToListen.listenNext_single
+        (fun hend hns => by rw [hend_ns hend] at hns; cases hns)
   -- 8. Pairwise timestamps
   · rw [List.pairwise_append]
     refine ⟨hpw, List.pairwise_singleton _ _, fun a ha b hb ta tb hta htb => ?_⟩

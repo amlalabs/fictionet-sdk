@@ -218,7 +218,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
       TcpLayerTopTimersTickCloseIdle.tick_row_idle_rel_with_timing
         hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped hwake hnotTw hidle
     have hcl_true : closed = true := by
-      rw [(hdirect (hco.backToListen_false row1.state)).1, hrow1Cl]; rfl
+      rw [hdirect.1, hrow1Cl]; rfl
     have hstClosed : cur.state = .Closed := closedIff.mp hcl_true
     have hrec' : RecordsInv laws after cs' :=
       recordsInv_out_gone hRec hslot out
@@ -247,7 +247,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
               hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped hwake hnoIdle
               hret houtstanding hr2 (hinputs.2.1 hft houtstanding hr2).2 hnsr
           have hcl_true : closed = true := by
-            rw [(hdirect (hco.backToListen_false row1.state)).1, hrow1Cl]; rfl
+            rw [hdirect.1, hrow1Cl]; rfl
           have hstCl : cur.state = .Closed := closedIff.mp hcl_true
           have hrec' : RecordsInv laws after cs' :=
             recordsInv_out_gone hRec hslot out
@@ -326,8 +326,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
             · rfl
             · exact (hlive ((stateClosed_iff _).mp answer)).elim
           have hselectedTick : Tcp.tick_row_for_take mem s0 slot s0.clock = ok (false, installed) := by
-            rw [tick_row_for_take_spec mem s0 slot s0.clock row row1 back hmut hactual,
-              hstate, backToListen_same]
+            rw [tick_row_for_take_spec mem s0 slot s0.clock row row1 back hmut hactual, hstate]
             simp only [Bool.false_eq_true, ↓reduceIte, hliveResult, installed]
           obtain ⟨hcl_eq, hinsta_eq⟩ := Prod.mk.inj (ok_inj (htick.symm.trans hselectedTick))
           subst hcl_eq; subst hinsta_eq
@@ -605,7 +604,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
       have hstate1 : row1.state = row.state := by rw [hrow1_eq]; exact f1
       have hgen1 : row1.generation = row.generation := by rw [hrow1_eq]; exact f2
       have hcurEq : cur = row1 := by
-        have hafterEq := (hdirect (hco.backToListen_false row1.state)).2
+        have hafterEq := hdirect.2
         have hup := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row1) hmut
         have hslot1 : SlotSome mem after slot row1 := by
           rw [hafterEq]

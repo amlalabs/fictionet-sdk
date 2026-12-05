@@ -136,7 +136,7 @@ theorem take_general_synSent_no_controls
   obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
   have hout := TcpLayerTopHandshakeTakeRow.take_general_synSent_spec mem laws s net bytes sy ce
     now row.now decoded sg i s2 row back2 ends false present ecr hclock hdec hseg hign hmarks hfind
-    htick emut2 hst hends (fun _ => hrw)
+    htick emut2 hends (fun _ => hrw)
     (fun _ => no_opening_reset_of_flags mem s2 i sg decoded.options.mss (Or.inl hnsyn))
   obtain ⟨tos, htos⟩ := TcpLayerTopDataTake.conn_tx_tos_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

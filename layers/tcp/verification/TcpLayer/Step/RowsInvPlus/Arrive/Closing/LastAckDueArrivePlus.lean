@@ -231,8 +231,7 @@ theorem closing_due_unicast_plus
     have hcl_false : stateClosed row0.state = false := by
       rcases state with h0 | h0 <;> (change stateClosed row.state = false; rw [h0]; rfl)
     have htick : Tcp.tick_row_for_take mem (stepped start now) i now1 = ok (false, after1) := by
-      rw [tick_row_for_take_spec mem (stepped start now) i now1 row row0 back hmut' hrun,
-        (IsCloseOrOpenState.of_closing state).backToListen_false row0.state]
+      rw [tick_row_for_take_spec mem (stepped start now) i now1 row row0 back hmut' hrun]
       simp only [Bool.false_eq_true, ↓reduceIte, hcl_false]; rfl
     have hup := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row0) hmut'
     have frame : TickFrame mem (stepped start now) after1 i := tickFrame_of_slotUpdate hup rfl rfl

@@ -158,11 +158,9 @@ theorem tick_row_for_take_fixed
   refine ⟨back (some row), ?_, hcnt, fun j => by
     rw [hread j]; by_cases hj : j = at_ <;> simp [hj, hrow]⟩
   have hspec := tick_row_for_take_spec mem s at_ now1 row row back hmut_r hfix
-  have hbl : backToListen row.state row.state = false := by
-    rcases open_cases hopen with hs | hs | hs | hs <;> simp [backToListen, hs]
   have hcl : stateClosed row.state = false := by
     rcases open_cases hopen with hs | hs | hs | hs <;> simp [stateClosed, hs]
-  rw [hspec, hbl, hcl]
+  rw [hspec, hcl]
   simp only [Bool.false_eq_true, ↓reduceIte, raiseFlags]
   rw [Bool.or_comm row.reports.pending, Bool.or_comm row.retrans.negative_advice_owed]
 
@@ -273,7 +271,7 @@ local macro "write_open_body" : tactic => `(tactic| (
     -- the take's run: the row found, ticked, taken, its reply none
     rw [TcpLayerTakeGeneral.of_run mem (.kept hsc hdec hsg hign (.row hfind1 htick
       (.taken ((owedLaw laws).as_ref _) (fun _ => ⟨hwo, listenerGate⟩)
-        (.live hmut_r hrw fields (.stay (fun h => by rw [nativeState] at h; cases h.1))
+        (.live hmut_r hrw fields
           (.none rfl)))))]
     cases hp : c'.reports.pending <;> simp [hp]
 ))

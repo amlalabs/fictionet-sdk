@@ -42,7 +42,7 @@ open TcpLayerTopInv
 open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersDeferred (clear_deferred_spec)
 open TcpLayerTopTimersProgress (offerTail offer_reset_facts offer_none_facts cycDist
-  settle_listen_facts choose_len_loop1_eq_loop0 choose_len_facts)
+  choose_len_loop1_eq_loop0 choose_len_facts)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 open TcpLayerTopTimersTickTwLive (TwLive)
 
@@ -237,18 +237,17 @@ section Walk
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- `tick_if_not_deferred`: a deferred row comes back as it was; otherwise the row is
-ticked, and the relisten flag means the tick left it in LISTEN. -/
+ticked. -/
 private theorem tick_if_not_deferred_cases {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row row1 : conn.Conn B E) (now : U64) (rep adv rl : Bool)
+    (row row1 : conn.Conn B E) (now : U64) (rep adv : Bool)
     (hex : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
       ∃ r1, output.Conn.tick bR bM eR eM row now = ok r1)
-    (h : tick_if_not_deferred bR bM eR eM row now = ok ((rep, adv, rl), row1)) :
-    ((row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧ row1 = row ∧ rl = false) ∨
+    (h : tick_if_not_deferred bR bM eR eM row now = ok ((rep, adv), row1)) :
+    ((row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧ row1 = row) ∨
     ((row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
-      output.Conn.tick bR bM eR eM row now = ok row1 ∧
-      (rl = true → row1.incarnation.state = .Listen)) := by
+      output.Conn.tick bR bM eR eM row now = ok row1) := by
   have hval : (row.incarnation.cold_mask &&& conn.COLD_DEFERRED).val =
       (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := rfl
   by_cases hb : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
@@ -258,18 +257,14 @@ private theorem tick_if_not_deferred_cases {B E : Type}
       (fun _ => ⟨row1', htk⟩)
     obtain ⟨r1, hr1, heq⟩ := h2 hb
     rw [heq] at h
-    obtain ⟨hflags, rfl⟩ := Prod.mk.inj (ok_inj h)
-    refine ⟨hb, hr1, fun hrl => ?_⟩
-    have hl := (Prod.mk.inj (Prod.mk.inj hflags).2).2
-    rw [hrl] at hl
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hl
-    exact hl.2
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
+    exact ⟨hb, hr1⟩
   · left
     obtain ⟨h1, _⟩ := TcpLayerTopTimersTickRto.tick_if_not_deferred_spec bR bM eR eM row now
       (fun h0 => absurd h0 hb)
     rw [h1 hb] at h
-    obtain ⟨hflags, rfl⟩ := Prod.mk.inj (ok_inj h)
-    exact ⟨hb, rfl, ((Prod.mk.inj (Prod.mk.inj hflags).2).2).symm⟩
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
+    exact ⟨hb, rfl⟩
 
 private theorem plan_again_ne : PLAN_AGAIN ≠ 0#u8 := by unfold PLAN_AGAIN; decide
 
@@ -394,45 +389,28 @@ theorem offer_tw_live
       rw [hread0 at_] at hrow1; simp only [↓reduceIte] at hrow1
       obtain rfl := ok_inj hrow1
       rw [hmut1, bind_ok] at h; simp only [uncurry_apply_pair] at h
-      obtain ⟨⟨⟨rep, adv, rl⟩, row1⟩, htk1, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-      have hlive1 : TwLive e2 row1 ∧ (rl = true → row1.incarnation.state = .Listen) := by
-        rcases tick_if_not_deferred_cases _ _ _ _ r row1 e2 rep adv rl
-            (fun hb => (htk hb hwf hlev).1) htk1 with ⟨hb, rfl, rfl⟩ | ⟨hb, ht, hl⟩
-        · exact ⟨hdef hb, fun h0 => by cases h0⟩
-        · exact ⟨(htk hb hwf hlev).2 _ ht, hl⟩
+      obtain ⟨⟨⟨rep, adv⟩, row1⟩, htk1, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+      have hlive1 : TwLive e2 row1 := by
+        rcases tick_if_not_deferred_cases _ _ _ _ r row1 e2 rep adv
+            (fun hb => (htk hb hwf hlev).1) htk1 with ⟨hb, rfl⟩ | ⟨hb, ht⟩
+        · exact hdef hb
+        · exact (htk hb hwf hlev).2 _ ht
       obtain ⟨⟨t1, b⟩, ht1, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
       have htb : t1 = back1 (some row1) := by
         split at ht1 <;> exact (Prod.mk.inj (ok_inj ht1)).1.symm
       subst htb
       obtain ⟨b1, _, h⟩ := bind_ok_inv h
-      obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
+      let self1 : Tcp M Bf Rn Rw Ow :=
+        { s with rows := back1 (some row1), reports_owed := b, advice_owed := b1, clock := e2 }
       obtain ⟨_, hread1⟩ := hRows.2.1 (back0 (some r)) at_ r back1 hmut1 row1
       have hat1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back1 (some row1)) at_ =
           ok (some row1) := by rw [hread1 at_]; simp
       have hX : self1.clock = e2 ∧ ∃ X, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self1.rows at_ = ok (some X) ∧
-          TwLive e2 X := by
-        split at hself1
-        · rename_i hrl
-          obtain ⟨⟨_, self2⟩, hset, hself1⟩ := bind_ok_inv hself1
-          simp only [uncurry_apply_pair] at hself1
-          obtain rfl := ok_inj hself1
-          obtain ⟨hs2, _, _, hat2⟩ := settle_listen_facts mem hRows _ _ at_ _ hset
-          have hc2 : self2.clock = e2 := by rw [hs2]
-          rcases hat2 with hsame | ⟨r0, r1, hr0, hcl, hr1⟩
-          · exact ⟨hc2, row1, hsame.trans hat1, hlive1.1⟩
-          · refine ⟨hc2, r1, hr1, fun hs => ?_⟩
-            exfalso
-            obtain ⟨_, _, _, hc', hshape⟩ := TcpLayerTopTimersTickRow.close_row_spec
-              mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-              mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst r0
-            rw [hcl] at hc'; obtain rfl := ok_inj hc'
-            rw [hshape.1] at hs; cases hs
-        · obtain rfl := ok_inj hself1
-          exact ⟨rfl, row1, hat1, hlive1.1⟩
+          TwLive e2 X := ⟨rfl, row1, hat1, hlive1⟩
       obtain ⟨hXc, X, hXr, hXl⟩ := hX
       have heffX : effNow self1 asked = e2 := by
         apply UScalar.eq_of_val_eq; rw [effNow_val, hXc]; omega
-      obtain ⟨o2, back2, hrow2, hmut2⟩ := hRows.1 self1.rows at_
+      obtain ⟨o2, back2, hrow2, hmut2⟩ := hRows.1 (back1 (some row1)) at_
       rw [hmut2, bind_ok] at h; simp only [uncurry_apply_pair] at h
       rw [hXr] at hrow2; obtain rfl := ok_inj hrow2
       rcases offerTail_keep mem hRows self1 s1 at_ asked len X back2 hmut2 h with hres | ⟨hp, hcl1, c, hc, hk⟩

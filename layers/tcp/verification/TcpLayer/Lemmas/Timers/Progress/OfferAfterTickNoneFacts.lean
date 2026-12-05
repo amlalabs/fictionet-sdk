@@ -17,7 +17,6 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
-import TcpLayer.Lemmas.Handshake.SynRecv.Settle
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
@@ -90,6 +89,72 @@ def offerTail (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn
   else
     let t := back (some row)
     ok (none, { s with rows := t })
+
+/-- The host state `Tcp.offer_after_tick` hands its planning tail: the ticked row `row1`
+written back at the slot, the report and advice flags raised from the tick, and the clock at
+`eff`. -/
+def afterTick (s : Tcp M Bf Rn Rw Ow) (back : Option (conn.Conn Bf Rn) → Rw)
+    (row1 : conn.Conn Bf Rn) (reported advised : Bool) (eff : U64) : Tcp M Bf Rn Rw Ow :=
+  { s with
+    rows := back (some row1)
+    reports_owed := reported || s.reports_owed
+    advice_owed := advised || s.advice_owed
+    clock := eff }
+
+/-- `Tcp.offer_after_tick` on a present row is `tick_if_not_deferred` followed by the
+planning tail `offerTail` on `afterTick`. The one place the body of
+`Tcp.offer_after_tick` is unfolded. -/
+theorem offer_after_tick_tail
+    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64) (row row1 : conn.Conn Bf Rn)
+    (back : Option (conn.Conn Bf Rn) → Rw) (reported advised : Bool)
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
+    (htick : tick_if_not_deferred mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row eff = ok ((reported, advised), row1)) :
+    Tcp.offer_after_tick mem s at_ now eff =
+      (do
+        let (o1, back1) ← mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
+          (afterTick s back row1 reported advised eff).rows at_
+        match o1 with
+        | none => ok (none, { afterTick s back row1 reported advised eff with rows := back1 none })
+        | some row2 => offerTail mem (afterTick s back row1 reported advised eff) at_ now row2 back1) := by
+  unfold Tcp.offer_after_tick
+  rw [hmut, bind_ok]
+  simp only [uncurry_apply_pair, htick, bind_ok]
+  cases reported <;> cases advised <;>
+    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair, afterTick,
+      Bool.true_or, Bool.false_or]
+  all_goals
+    congr 1
+    funext p
+    rcases p with ⟨o1, back1⟩
+    cases o1 with
+    | none => rfl
+    | some row2 =>
+      unfold offerTail
+      rfl
+
+/-- The frame of `afterTick`: only the rows, the two flags and the clock change; the rows
+keep their count and every row but the one at `at_`, which holds `row1`. -/
+theorem afterTick_facts
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (eff : U64) (row row1 : conn.Conn Bf Rn)
+    (back : Option (conn.Conn Bf Rn) → Rw) (reported advised : Bool)
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back)) :
+    let self1 := afterTick s back row1 reported advised eff
+    self1.clock = eff ∧ self1.owed_len = s.owed_len ∧ self1.deferred_mask = s.deferred_mask ∧
+    self1.deferred_at = s.deferred_at ∧ self1.turn = s.turn ∧
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count self1.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+    (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self1.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self1.rows at_ = ok (some row1) := by
+  obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back hmut row1
+  refine ⟨rfl, rfl, rfl, rfl, rfl, hc1, fun j hj => ?_, ?_⟩
+  · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row1)) j = _
+    rw [hread1 j]; simp [hj]
+  · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row1)) at_ = _
+    rw [hread1 at_]; simp
 
 /-- The actual offer reaches its planner without ticking a future or absent timer. -/
 theorem offer_of_not_due
@@ -466,12 +531,11 @@ theorem offer_tail_held_spec
 
 #print axioms offer_tail_held_spec
 /-- A due nondeferred row reaches the existing planner from the state
-returned by the checked arrival tick, including the relisten writeback. -/
+returned by the checked arrival tick. -/
 theorem offer_after_tick_of_row_tick
     {s ticked : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now eff : U64}
     {row row1 planned : conn.Conn Bf Rn} {closed : Bool}
     {back planBack : Option (conn.Conn Bf Rn) → Rw}
-    (rowsLawful : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (wake : (row.timers.wake.val ≤ eff.val ∧ row.timers.wake.val < seq.FAR.val) ∨
       (eff = seq.FAR ∧ row.incarnation.tw_at_far = true))
@@ -483,8 +547,6 @@ theorem offer_after_tick_of_row_tick
     (next : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows at_ =
       ok (some planned, planBack)) :
     Tcp.offer_after_tick mem s at_ (TcpLayerStepClock.clockAt now) eff = offerTail mem ticked at_ (TcpLayerStepClock.clockAt now) planned planBack := by
-  let initial : Tcp M Bf Rn Rw Ow := { s with clock := eff, rows := back (some row1) }
-  let relisten := TcpLayerTopTimersTickTake.backToListen row.state row1.state
   have bumped : TcpLayerTopTimersTickTake.TickRun
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -498,33 +560,7 @@ theorem offer_after_tick_of_row_tick
   have taken := TcpLayerTopTimersTickTake.tick_row_for_take_spec
     mem { s with clock := eff } at_ eff row row1 back read bumped
   rw [tickedRun] at taken
-  change ok (closed, ticked) = (if relisten then do
-      let (answer, settled) ← Tcp.settle_listen mem initial at_
-      ok (answer, TcpLayerTopTimersTickTake.raiseFlags row1 settled)
-    else ok (TcpLayerTopTimersTickTake.stateClosed row1.state,
-      TcpLayerTopTimersTickTake.raiseFlags row1 initial)) at taken
-  have stateBeforePlan :
-      (if relisten then do
-        let (_, settled) ← Tcp.settle_listen mem (TcpLayerTopTimersTickTake.raiseFlags row1 initial) at_
-        ok settled
-      else ok (TcpLayerTopTimersTickTake.raiseFlags row1 initial)) = ok ticked := by
-    cases h : relisten
-    · simp only [h, Bool.false_eq_true, ↓reduceIte] at taken ⊢
-      rw [(Prod.mk.inj (ok_inj taken)).2]
-    · simp only [h, ↓reduceIte] at taken ⊢
-      obtain ⟨⟨answer, settled⟩, called, same⟩ := bind_ok_inv taken.symm
-      have raised := TcpLayerTopHandshakeSynRecvSettle.settle_listen_report_advice
-        (reports := row1.reports.pending || initial.reports_owed)
-        (advice := row1.retrans.negative_advice_owed || initial.advice_owed) called
-      obtain ⟨frame, _, _, _⟩ := settle_listen_facts mem rowsLawful initial settled at_ answer called
-      have keptReports := congrArg (fun state : Tcp M Bf Rn Rw Ow => state.reports_owed) frame
-      have keptAdvice := congrArg (fun state : Tcp M Bf Rn Rw Ow => state.advice_owed) frame
-      dsimp only at keptReports keptAdvice
-      have raisedRun : Tcp.settle_listen mem (TcpLayerTopTimersTickTake.raiseFlags row1 initial) at_ =
-          ok (answer, TcpLayerTopTimersTickTake.raiseFlags row1 settled) := by
-        simpa only [TcpLayerTopTimersTickTake.raiseFlags, keptReports, keptAdvice] using raised
-      rw [raisedRun, bind_ok]
-      exact congrArg ok (Prod.mk.inj (ok_inj same)).2
+  obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj taken)
   have spec := TcpLayerTopTimersTickRto.tick_if_not_deferred_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -532,21 +568,12 @@ theorem offer_after_tick_of_row_tick
   obtain ⟨after, afterRun, deferredRun⟩ := spec.2 ready
   rw [run] at afterRun
   obtain rfl := ok_inj afterRun
-  have deferredEq : tick_if_not_deferred mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row eff =
-        ok ((row1.reports.pending, row1.retrans.negative_advice_owed, relisten), row1) := by
-    by_cases syn : row.state = .SynReceived
-    · by_cases listen : row1.state = .Listen <;>
-        simpa [relisten, TcpLayerTopTimersTickTake.backToListen, syn, listen] using deferredRun
-    · simpa [relisten, TcpLayerTopTimersTickTake.backToListen, syn] using deferredRun
-  unfold Tcp.offer_after_tick
-  rw [read, bind_ok]
-  simp only [uncurry_apply_pair, deferredEq, bind_ok]
-  cases hr : row1.reports.pending <;> cases ha : row1.retrans.negative_advice_owed <;>
-    simp only [initial, TcpLayerTopTimersTickTake.raiseFlags, hr, ha, Bool.false_or, Bool.true_or,
-      Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair] at stateBeforePlan ⊢ <;>
-    rw [stateBeforePlan, bind_ok, next, bind_ok] <;> rfl
+  rw [offer_after_tick_tail mem s at_ _ eff row row1 back _ _ read deferredRun]
+  have next' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
+      (afterTick s back row1 row1.reports.pending row1.retrans.negative_advice_owed eff).rows at_ =
+      ok (some planned, planBack) := next
+  rw [next', bind_ok]
+  rfl
 
 #print axioms offer_after_tick_of_row_tick
 
@@ -589,27 +616,22 @@ theorem offer_after_tick_none_facts
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
     (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
-  unfold Tcp.offer_after_tick at h
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
-  rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
   obtain ⟨r, hr⟩ := hpres
   rw [hr] at hrow0; obtain rfl := ok_inj hrow0
-  obtain ⟨⟨⟨reported, advised, relisten⟩, row1⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨t, b⟩, ht, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  have htb : t = back0 (some row1) := by
-    split at ht <;> exact (Prod.mk.inj (ok_inj ht)).1.symm
-  subst htb
-  obtain ⟨b1, _, h⟩ := bind_ok_inv h
-  obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
-  obtain ⟨hclk1, hown1, hdm1, hda1, hturn1, hc1, hrest1, r1, hr1⟩ :=
-    offer_after_tick_self1 mem hRows s at_ eff r row1 back0 relisten b b1 self1 hmut0 hself1
+  have h0 := h
+  unfold Tcp.offer_after_tick at h0
+  rw [hmut0, bind_ok] at h0; simp only [uncurry_apply_pair] at h0
+  obtain ⟨⟨⟨reported, advised⟩, row1⟩, htick, -⟩ := bind_ok_inv h0
+  rw [offer_after_tick_tail mem s at_ _ eff r row1 back0 reported advised hmut0 htick] at h
+  set self1 := afterTick s back0 row1 reported advised eff
+  obtain ⟨hclk1, hown1, hdm1, hda1, hturn1, hc1, hrest1, hr1⟩ :=
+    afterTick_facts mem hRows s at_ eff r row1 back0 reported advised hmut0
   obtain ⟨o1, back1, hrow1, hmut1⟩ := hRows.1 self1.rows at_
   rw [hmut1, bind_ok] at h; simp only [uncurry_apply_pair] at h
   rw [hr1] at hrow1; obtain rfl := ok_inj hrow1
   obtain ⟨hA, hB, hC, hD, hE, hF, hG, hH, _⟩ :=
-    offer_tail_none mem hRows self1 s1 at_ now r1 back1 hmut1 h
+    offer_tail_none mem hRows self1 s1 at_ now row1 back1 hmut1 h
   rw [hclk1] at hA hB
   exact ⟨hA, hB, hC.trans hown1, hD.trans hdm1, hE.trans hda1, hF.trans hturn1, hG.trans hc1,
     fun j hj => (hH j hj).trans (hrest1 j hj)⟩
@@ -626,26 +648,21 @@ theorem offer_after_tick_some_facts
     (s1.prepared = Prepared.Reset ∨
       (s1.prepared = Prepared.Row at_ ∧
         ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row))) := by
-  unfold Tcp.offer_after_tick at h
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
-  rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
   obtain ⟨r, hr⟩ := hpres
   rw [hr] at hrow0; obtain rfl := ok_inj hrow0
-  obtain ⟨⟨⟨reported, advised, relisten⟩, row1⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨t, b⟩, ht, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  have htb : t = back0 (some row1) := by
-    split at ht <;> exact (Prod.mk.inj (ok_inj ht)).1.symm
-  subst htb
-  obtain ⟨b1, _, h⟩ := bind_ok_inv h
-  obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
-  obtain ⟨hclk1, -, -, -, -, hc1, -, r1, hr1⟩ :=
-    offer_after_tick_self1 mem hRows s at_ eff r row1 back0 relisten b b1 self1 hmut0 hself1
+  have h0 := h
+  unfold Tcp.offer_after_tick at h0
+  rw [hmut0, bind_ok] at h0; simp only [uncurry_apply_pair] at h0
+  obtain ⟨⟨⟨reported, advised⟩, row1⟩, htick, -⟩ := bind_ok_inv h0
+  rw [offer_after_tick_tail mem s at_ _ eff r row1 back0 reported advised hmut0 htick] at h
+  set self1 := afterTick s back0 row1 reported advised eff
+  obtain ⟨hclk1, -, -, -, -, hc1, -, hr1⟩ :=
+    afterTick_facts mem hRows s at_ eff r row1 back0 reported advised hmut0
   obtain ⟨o1, back1, hrow1, hmut1⟩ := hRows.1 self1.rows at_
   rw [hmut1, bind_ok] at h; simp only [uncurry_apply_pair] at h
   rw [hr1] at hrow1; obtain rfl := ok_inj hrow1
-  obtain ⟨hA, hB, hC⟩ := offer_tail_some mem hRows self1 s1 at_ now len r1 back1 hmut1 h
+  obtain ⟨hA, hB, hC⟩ := offer_tail_some mem hRows self1 s1 at_ now len row1 back1 hmut1 h
   rw [hclk1] at hA
   exact ⟨hA, hB.trans hc1, hC⟩
 

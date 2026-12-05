@@ -65,10 +65,8 @@ open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq r1Hit_of_r2H
 open TcpLayerTopTimersTickEcnShape (TickEcnRelease cong_clean_of_row ended_of_nextStart_listen)
 open TcpLayerTopTimersTickRtoOk (TickDeferredDue TickHeldDeferred DeferredDeadlineDue backoffKept
   listen_sync_backoff ack_timer_unacked_backoff karn_sync_backoff)
-open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due backToListen_same
+open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due
   tickFrame_of_slotUpdate slotSome_of_slotUpdate stateClosed_iff)
-open TcpLayerTopHandshakeSynRecvSettle (ListenConflict settle_listen_keep_spec
-  settle_listen_close_spec)
 open TcpLayerScoreboard (ok_inj)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

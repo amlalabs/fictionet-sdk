@@ -8,6 +8,7 @@ import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocExistingConn
 import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocFreshConn
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
+import TcpLayer.Lemmas.Frame.ToListen
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopDataRfc TcpLayerTopDataRfcRx
@@ -202,7 +203,7 @@ theorem hostReads_snoc_conn_lossDetected {Secret : Type}
       else cs n
     HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' := by
   intro ev cs'
-  obtain ⟨hrecs, hevok, ⟨hopen1, hopen2⟩, huniq, hact, hlistUniq, htoListen, hpw⟩ := hhr
+  obtain ⟨hrecs, hevok, ⟨hopen1, hopen2⟩, huniq, hact, htoListen, hpw⟩ := hhr
   have hrec_nm := hrecs nm hmem
   rw [hcs_nm] at hrec_nm
   have hsub_len : (subLog nm log).length = (init.map fun c => c.own).flatten.length + last.own.length := by
@@ -281,7 +282,7 @@ theorem hostReads_snoc_conn_lossDetected {Secret : Type}
     congr 1
     · apply List.flatMap_congr; intro n _; rw [hrec_eq n]
     · apply List.flatMap_congr; intro n _; rw [hrec_eq n]
-  refine ⟨?_, ?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_⟩
   · intro n hn
     rw [names_append] at hn
     simp only [ev, names, List.mem_append, List.mem_singleton] at hn
@@ -419,124 +420,18 @@ theorem hostReads_snoc_conn_lossDetected {Secret : Type}
       · subst heq; simp at hi; dsimp only [ev] at hi; cases hi; cases hx
       · have : (log ++ [ev]).length ≤ i := by simp; omega
         rw [List.getElem?_eq_none this] at hi; cases hi
-  · intro i n1 n2 aw1 aw2 hne h1 h2
-    by_cases hi : i ≤ log.length
-    · rw [hrecAt_le i n1 hi] at h1
-      rw [hrecAt_le i n2 hi] at h2
-      exact hlistUniq i n1 n2 aw1 aw2 hne h1 h2
-    · have hge : (log ++ [ev]).length ≤ i := by simp; omega
-      rw [List.take_of_length_le hge, hrecAt_end n1] at h1
-      rw [List.take_of_length_le hge, hrecAt_end n2] at h2
-      have h1' : aw1 ∈ (recordAt cs (log.take log.length) n1).listening := by
-        simpa [List.take_length] using h1
-      have h2' : aw2 ∈ (recordAt cs (log.take log.length) n2).listening := by
-        simpa [List.take_length] using h2
-      exact hlistUniq log.length n1 n2 aw1 aw2 hne h1' h2'
-  · intro n hn idx c hget hend hns
-    have hn_log : n ∈ names log := by
-      rw [names_append] at hn
-      simp only [ev, names, List.mem_append, List.mem_singleton] at hn
-      rcases hn with h | rfl
-      · exact h
-      · exact hmem
-    have hrec_n := hrecs n hn_log
-    have hblocked_eq : ∀ (k : Nat), 1 ≤ k → k ≤ (subLog n log).length →
-        ((∃ aw, awaitsAt n (hostPrefixAt n (log ++ [ev]) k) = some aw ∧
-          otherListenerAt cs' (hostPrefixAt n (log ++ [ev]) k) n aw) ↔
-        (∃ aw, awaitsAt n (hostPrefixAt n log k) = some aw ∧
-          otherListenerAt cs (hostPrefixAt n log k) n aw)) := by
-      intro k hk1 hkle
-      rw [hostPrefixAt_append_left n log [ev] k hk1 hkle]
-      obtain ⟨m, hm, htk⟩ := hostPrefixAt_eq_take n log k
-      have hrec_m : ∀ n', recordAt cs' (log.take m) n' = recordAt cs (log.take m) n' := fun n' => by
-        have h := hrecAt_le m n' hm
-        rwa [take_snoc_of_le hm] at h
-      rw [htk]
-      constructor
-      · rintro ⟨aw, haw, nm', hnm', hne', aw', hmem', hov⟩
-        exact ⟨aw, haw, nm', hnm', hne', aw', by rwa [← hrec_m nm'], hov⟩
-      · rintro ⟨aw, haw, nm', hnm', hne', aw', hmem', hov⟩
-        exact ⟨aw, haw, nm', hnm', hne', aw', by rwa [hrec_m nm'], hov⟩
-    by_cases heqn : n = nm
-    · subst heqn
-      simp only [cs', ↓reduceIte] at hget ⊢
-      by_cases hidx : idx < init.length
-      · have hget_old : (cs n)[idx]? = some c := by
-          rw [hcs_nm, List.getElem?_append_left hidx]
-          rwa [List.getElem?_append_left hidx] at hget
-        have htake_eq : (init ++ [{ last with own := last.own ++ [Ev.entry (.lossDetected t y)] }]).take (idx + 1) =
-            (cs n).take (idx + 1) := by
-          rw [hcs_nm, List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)]
-        have hk1 : 1 ≤ ((cs n).take (idx + 1)).foldl (fun acc x => acc + x.own.length) 0 :=
-          foldl_own_length_pos_of_ended hrec_n.1 hrec_n.2.1 hget_old hend
-        have hkle : ((cs n).take (idx + 1)).foldl (fun acc x => acc + x.own.length) 0 ≤ (subLog n log).length := by
-          rw [foldl_own_length_eq, Nat.zero_add, hsub_len, hcs_nm,
-            List.take_append_of_le_length (by omega)]
-          have : ((init.take (idx + 1)).map fun x => x.own).flatten.length ≤
-              (init.map fun x => x.own).flatten.length := by
-            conv_rhs => rw [← List.take_append_drop (idx + 1) init]
-            simp only [List.map_append, List.flatten_append, List.length_append]
-            omega
-          omega
-        have h0 := htoListen n hn_log idx c hget_old hend hns
-        have hbe := hblocked_eq _ hk1 hkle
-        rw [htake_eq]
-        by_cases hnext_lt : idx + 1 < init.length
-        · have h1 : (init ++ [{ last with own := last.own ++ [.entry (.lossDetected t y)] }])[idx + 1]? = (cs n)[idx + 1]? := by
-            rw [hcs_nm, List.getElem?_append_left hnext_lt, List.getElem?_append_left hnext_lt]
-          rw [h1]
-          cases h2 : (cs n)[idx + 1]? with
-          | none => rw [h2] at h0; exact hbe.mpr h0
-          | some d =>
-            rw [h2] at h0
-            exact ⟨h0.1.trans hbe.symm, h0.2.trans (not_congr hbe.symm)⟩
-        · have hidx_eq : idx + 1 = init.length := by omega
-          have h1 : (init ++ [{ last with own := last.own ++ [.entry (.lossDetected t y)] }])[idx + 1]? =
-              some { last with own := last.own ++ [.entry (.lossDetected t y)] } := by
-            rw [hidx_eq, List.getElem?_append_right (le_refl _)]; simp
-          have h2 : (cs n)[idx + 1]? = some last := by
-            rw [hcs_nm, hidx_eq, List.getElem?_append_right (le_refl _)]; simp
-          rw [h1]; rw [h2] at h0
-          exact ⟨h0.1.trans hbe.symm, h0.2.trans (not_congr hbe.symm)⟩
-      · have hidx_eq : idx = init.length := by
-          have hlt := (List.getElem?_eq_some_iff.mp hget).1
-          simp only [List.length_append, List.length_singleton] at hlt
-          omega
-        subst hidx_eq
-        rw [List.getElem?_append_right (le_refl _), Nat.sub_self] at hget
-        simp only [List.getElem?_cons_zero, Option.some.injEq] at hget
-        subst hget
-        have hproto_eq : ({ last with own := last.own ++ [Ev.entry (.lossDetected t y)] } : Inc Message).toConn.proto =
-            last.toConn.proto := by
-          show proj (entries (last.carried ++ (last.own ++ [.entry (.lossDetected t y)]))) =
-            proj (entries (last.carried ++ last.own))
-          rw [← List.append_assoc, entries_snoc_entry, proj_snoc_none _ _ rfl]
-        have hsame : nextStart ({ last with own := last.own ++ [.entry (.lossDetected t y)] } : Inc Message).toConn =
-            nextStart last.toConn := by
-          unfold nextStart
-          rw [hproto_eq]
-        have hend_old : ended last.proto = true := by
-          change ended ({ last with own := last.own ++ [.entry (.lossDetected t y)] } : Inc Message).toConn.proto = true at hend
-          rwa [hproto_eq] at hend
-        exact False.elim (hnot_tl hend_old (hsame.symm.trans hns))
-    · simp only [cs', heqn, ↓reduceIte] at hget ⊢
-      have hk1 : 1 ≤ ((cs n).take (idx + 1)).foldl (fun acc x => acc + x.own.length) 0 :=
-        foldl_own_length_pos_of_ended hrec_n.1 hrec_n.2.1 hget hend
-      have hkle : ((cs n).take (idx + 1)).foldl (fun acc x => acc + x.own.length) 0 ≤ (subLog n log).length := by
-        rw [foldl_own_length_eq, Nat.zero_add]
-        have hm := congrArg List.length hrec_n.2.2.2.2.2.1
-        simp only [List.length_map] at hm
-        rw [hm]
-        conv_rhs => rw [← List.take_append_drop (idx + 1) (cs n)]
-        simp only [List.map_append, List.flatten_append, List.length_append]
-        omega
-      have h0 := htoListen n hn_log idx c hget hend hns
-      have hbe := hblocked_eq _ hk1 hkle
-      cases h2 : (cs n)[idx + 1]? with
-      | none => rw [h2] at h0; exact hbe.mpr h0
-      | some d =>
-        rw [h2] at h0
-        exact ⟨h0.1.trans hbe.symm, h0.2.trans (not_congr hbe.symm)⟩
+  · refine TcpLayerTopFrameToListen.toListenOk_snoc_conn (nm := nm) htoListen _
+      (fun n hn => by simp [cs', hn]) ?_
+    simp only [cs', ↓reduceIte]
+    have hproto : ({ last with own := last.own ++ [.entry (.lossDetected t y)] } :
+        Inc Message).proto = last.proto := by
+      show proj (entries (last.carried ++ (last.own ++ [.entry (.lossDetected t y)]))) =
+        proj (entries (last.carried ++ last.own))
+      rw [← List.append_assoc, entries_snoc_entry]
+      exact proj_snoc_none _ _ rfl
+    exact TcpLayerTopFrameToListen.listenNext_snoc
+      (TcpLayerTopFrameToListen.listenNext_of_last htoListen hmem hcs_nm) rfl
+      (TcpLayerTopFrameToListen.not_toListen_congr hproto rfl hnot_tl)
   · rw [List.pairwise_append]
     refine ⟨hpw, List.pairwise_singleton _ _, ?_⟩
     intro a ha b hb ta tb hta htb

@@ -342,16 +342,16 @@ private theorem offer_after_tick_plan_source
   cases o0 with
   | none => cases (Prod.mk.inj (ok_inj h)).1
   | some row =>
-    obtain ⟨⟨⟨_, _, _⟩, row1⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨self1, _, h⟩ := bind_ok_inv h
-    obtain ⟨o1, back1, _, hmut1⟩ := hRows.1 self1.rows at_
+    obtain ⟨⟨⟨_, _⟩, row1⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    obtain ⟨⟨written, rep⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+    obtain ⟨adv, _, h⟩ := bind_ok_inv h
+    obtain ⟨o1, back1, _, hmut1⟩ := hRows.1 written at_
     rw [hmut1, bind_ok] at h; simp only [uncurry_apply_pair] at h
     cases o1 with
     | none => cases (Prod.mk.inj (ok_inj h)).1
     | some row2 =>
-      exact offer_tail_plan_source mem hRows self1 s1 at_ now row2 back1 len hmut1 h hpos
+      exact offer_tail_plan_source mem hRows
+          { s with rows := written, reports_owed := rep, advice_owed := adv, clock := eff } s1 at_ now row2 back1 len hmut1 h hpos
 
 private theorem offer_plan_source
     (mem : memory.Memory M Bf Rn Rw Ow)

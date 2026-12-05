@@ -353,11 +353,7 @@ theorem tick_row_out_close_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
         tick_row_idle_rel_with_timing rel hR hRows oldNotBefore oldDue clock slot mutableRead run wake notTw timeout
       exact ⟨es, holds, atNow, own, state, post⟩
   obtain ⟨es, holds, atNow, own, state, post⟩ := outcome
-  have noListen : backToListen row.state row1.state = false := by
-    rw [state]; cases row.state <;> rfl
   have selected := tick_row_for_take_spec mem s at_ now row row1 back mutableRead step
-  rw [noListen] at selected
-  simp only [Bool.false_eq_true, ↓reduceIte] at selected
   have installedEq : s' = raiseFlags row1 { s with rows := back (some row1) } :=
     congrArg Prod.snd (ok_inj (tick.symm.trans selected))
   refine ⟨tick_row_out_of_due slot mutableRead dispatch step (Or.inr state) ⟨es, holds, atNow, own⟩ tick, es, ?_, atNow, own, ?_⟩

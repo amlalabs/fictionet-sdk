@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Host.Unblocked
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.Parts
 
 /-! # TcpLayerTopRowsInvPlusHost: pull with the same host log -/
 
@@ -170,54 +171,14 @@ theorem pull_of_same_hostLog
               rw [hsame] at hnm
               exact hnm)
           { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, hcountEq.trans hn, hle⟩
-            cold_mask_sound := fun j r' hs => by
+            rows := fun j r' hs => by
               rcases hslotBack j r' hs with ⟨hji, hr'⟩ | ⟨_, hs0⟩
-              · subst hji; subst hr'; exact hRows.cold_mask_sound j r0 hslotI
-              · exact hRows.cold_mask_sound j r' hs0
-            live_no_reset := fun j r' hs => by
-              rcases hslotBack j r' hs with ⟨hji, hr'⟩ | ⟨_, hs0⟩
-              · subst hji; subst hr'; exact hRows.live_no_reset j r0 hslotI
-              · exact hRows.live_no_reset j r' hs0
-            live_no_close_report := fun j r' hs hst => by
-              rcases hslotBack j r' hs with ⟨hji, hr'⟩ | ⟨_, hs0⟩
-              · subst hji; subst hr'; exact hcl_keep hst
-              · exact hRows.live_no_close_report j r' hs0 hst
-            est_fin_none := fun j r' hs => by
-              rcases hslotBack j r' hs with ⟨hji, hr'⟩ | ⟨_, hs0⟩
-              · subst hji; subst hr'; exact hRows.est_fin_none j r0 hslotI
-              · exact hRows.est_fin_none j r' hs0
-            est_recv_fin := fun j r' hs => by
-              rcases hslotBack j r' hs with ⟨hji, hr'⟩ | ⟨_, hs0⟩
-              · subst hji; subst hr'; exact hRows.est_recv_fin j r0 hslotI
-              · exact hRows.est_recv_fin j r' hs0
-            rx_shift_eq := fun j r' hs => by
-              rcases hslotBack j r' hs with ⟨hji, hr'⟩ | ⟨_, hs0⟩
-              · subst hji; subst hr'; exact hRows.rx_shift_eq j r0 hslotI
-              · exact hRows.rx_shift_eq j r' hs0
-            retrans_limits_wf := fun j r' hs => by
-              rcases hslotBack j r' hs with ⟨hji, hr'⟩ | ⟨_, hs0⟩
-              · subst hji; subst hr'; exact hRows.retrans_limits_wf j r0 hslotI
-              · exact hRows.retrans_limits_wf j r' hs0
-            syn_una_iss_sync := fun j r' hs => by
-              rcases hslotBack j r' hs with ⟨hji, hr'⟩ | ⟨_, hs0⟩
-              · subst hji; subst hr'; exact hRows.syn_una_iss_sync j r0 hslotI
-              · exact hRows.syn_una_iss_sync j r' hs0
-            ts_offset_sync := fun j r' hs => by
-              rcases hslotBack j r' hs with ⟨hji, hr'⟩ | ⟨_, hs0⟩
-              · subst hji; subst hr'; exact hRows.ts_offset_sync j r0 hslotI
-              · exact hRows.ts_offset_sync j r' hs0
-            receive_shift_sync := fun j r' hs => by
-              rcases hslotBack j r' hs with ⟨hji, hr'⟩ | ⟨_, hs0⟩
-              · subst hji; subst hr'; exact hRows.receive_shift_sync j r0 hslotI
-              · exact hRows.receive_shift_sync j r' hs0
-            pre_sync_clean := fun j r' hs => by
-              rcases hslotBack j r' hs with ⟨hji, hr'⟩ | ⟨_, hs0⟩
-              · subst hji; subst hr'; exact hRows.pre_sync_clean j r0 hslotI
-              · exact hRows.pre_sync_clean j r' hs0
-            send_max_le_buf := fun j r' hs => by
-              rcases hslotBack j r' hs with ⟨hji, hr'⟩ | ⟨_, hs0⟩
-              · subst hji; subst hr'; exact hRows.send_max_le_buf j r0 hslotI
-              · exact hRows.send_max_le_buf j r' hs0
+              · subst hji; subst hr'
+                exact
+                  { (hRows.rows j r0 hslotI) with
+                    live_no_close_report := fun hst => by
+                        exact hcl_keep hst }
+              · exact hRows.rows j r' hs0
             reopen_no_syn_data := by rw [hsame]; exact hRows.reopen_no_syn_data
             listen_start_clean := by rw [hsame]; exact hRows.listen_start_clean
             all_syns_ws := by rw [hsame]; exact hRows.all_syns_ws
@@ -247,13 +208,6 @@ theorem pull_of_same_hostLog
               · exact hRows.unique_tcb j1 j2 r0 r2 hne hslotI h2
               · exact hRows.unique_tcb j1 j2 r1 r0 hne h1 hslotI
               · exact hRows.unique_tcb j1 j2 r1 r2 hne h1 h2
-            unique_listen := fun j1 j2 r1 r2 hne hs1 hs2 => by
-              rcases hslotBack j1 r1 hs1 with ⟨rfl, rfl⟩ | ⟨_, h1⟩ <;>
-                rcases hslotBack j2 r2 hs2 with ⟨rfl, rfl⟩ | ⟨_, h2⟩
-              · exact absurd rfl hne
-              · exact hRows.unique_listen j1 j2 r0 r2 hne hslotI h2
-              · exact hRows.unique_listen j1 j2 r1 r0 hne h1 hslotI
-              · exact hRows.unique_listen j1 j2 r1 r2 hne h1 h2
             reopen_saved_sync := fun j r' inc ha => by
               rcases hactBack j r' inc ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
               · exact hRows.reopen_saved_sync j r0 inc ha0

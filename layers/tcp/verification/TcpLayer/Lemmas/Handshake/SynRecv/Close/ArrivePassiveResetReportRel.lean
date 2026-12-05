@@ -24,9 +24,7 @@ import TcpLayer.Lemmas.Data.General.Go.React.Cong.NoPending
 import TcpLayer.Lemmas.Data.RelOnTime
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Handshake.SynRecv.BoundLocal
-import TcpLayer.Lemmas.Handshake.SynRecv.Close.Blocked
 import TcpLayer.Lemmas.Handshake.SynRecv.Close.PassiveResetReportStepRel
-import TcpLayer.Lemmas.Handshake.SynRecv.Close.Step
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Arrive
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.ListenRowMatch
@@ -34,7 +32,6 @@ import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.EndNextStepListenCm
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.HostReadsPassiveResetListen
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Rel
 import TcpLayer.Lemmas.Handshake.SynRecv.ListenRules
-import TcpLayer.Lemmas.Handshake.SynRecv.Settle
 import TcpLayer.Lemmas.Handshake.SynRecv.ToListen
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
@@ -55,7 +52,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopHandshakeSynRecvEndNextDefs TcpLayerTopHandshakeSynRecvCloseDefs
+open TcpLayerTopInv TcpLayerTopHandshakeSynRecvEndNextDefs
 open TcpLayerTopHandshakeSynRecvEndNextListen
 
 set_option autoImplicit false
@@ -73,7 +70,7 @@ open TcpLayerTopHandshakeSynRecvToListen in
 open TcpLayerTopHandshakeSynRecvEndNextListenSlot in
 /-- The positive pending-send arm validates and queues the report at the
 selected passive reset, then preserves the arrival relation and timing
-through either native listener settlement. -/
+with the row back in LISTEN. -/
 theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory M B E W O}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -110,9 +107,7 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
     let listener := { listenRow { row with now := s'.clock, reports := report } rs with
       incarnation.cold_mask := mask, changed := true }
     ColdMaskSound listener →
-    (after = listener ∧ ¬ TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s slot row.ends.local_port row.bound ∨
-      after = closeListenRow listener ∧
-        TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s slot row.ends.local_port row.bound) →
+    after = listener →
     let es := [endEv (slotRecordId slot row) inc.pair x m,
       .queueReport (slotRecordId slot row) x.t (.abandoned pending.val)]
     let form := tcpHostForm config.receive_bytes key
@@ -121,7 +116,7 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
       form.At t es ∧ OnTime form l es t t ∧
       TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs s' (l ++ es) := by
   classical
-  intro pending report listener cold disposition es form t
+  intro pending report listener cold same es form t
   let nm := slotRecordId slot row
   let reportEntry : Entry Msg := .report x.t (.abandoned pending.val)
   let ending := endIncWith inc [.received x m] reportEntry
@@ -236,101 +231,63 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
     rw [adviceFlag] at off
     exact rel.host_queue.advice_owed_sound off _ _ oldSlot
   have hcloseReport : report.close = row.reports.close := rfl
-  have reportStill : after.reports = report := by
-    rcases disposition with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> rfl
+  have reportStill : after.reports = report := by subst same; rfl
   have newFlag : s'.reports_owed = true := by rw [reportFlag, reportStill]; rfl
-  let withNext := if after.state = .Listen then [next] else []
-  let final := csEnd cs nm init ending withNext
-  let liveInc := if after.state = .Listen then next else ending
-  have liveFacts : IncFacts liveInc := by
-    by_cases hst : after.state = .Listen
-    · simpa [liveInc, hst] using nextFacts
-    · simpa [liveInc, hst] using endedFacts
-  have recFinal : final nm = init ++ ending :: withNext := by simp [final, csEnd]
-  have members (c : Inc Msg) (member : c ∈ final nm) : c ∈ init ∨ c = ending ∨ c = liveInc := by
+  let final := csEnd cs nm init ending [next]
+  have recFinal : final nm = init ++ ending :: [next] := by simp [final, csEnd]
+  have members (c : Inc Msg) (member : c ∈ final nm) : c ∈ init ∨ c = ending ∨ c = next := by
     rw [recFinal, List.mem_append, List.mem_cons] at member
     rcases member with old | same | kept
     · exact Or.inl old
     · exact Or.inr (Or.inl same)
-    · by_cases hst : after.state = .Listen
-      · exact Or.inr (Or.inr (by simpa [withNext, liveInc, hst] using kept))
-      · simp [withNext, hst] at kept
-  have keepClosed : after.state = .Closed → liveInc = ending := by
-    intro closed
-    simp [liveInc, closed]
-  have settleState : after.state = .Listen ∨ after.state = .Closed := by
-    rcases disposition with ⟨rfl, _⟩ | ⟨rfl, _⟩
-    · exact Or.inl rfl
-    · exact Or.inr rfl
-  have freeSelected : after.state = .Listen → ∀ j r, j ≠ slot → SlotSome mem s j r →
-      r.state = .Listen → after.ends.local_port = r.ends.local_port →
-      bounds_overlap after.bound r.bound = ok false ∧ bounds_overlap r.bound after.bound = ok false := by
-    intro listen j r ne rslot rs port
-    rcases disposition with ⟨rfl, free⟩ | ⟨rfl, _⟩
-    · exact TcpLayerTopHandshakeSynRecvSettle.no_conflict_both s slot row free j r ne rslot rs port
-    · cases listen
+    · exact Or.inr (Or.inr (by simpa using kept))
+  have listening : after.state = .Listen := by subst same; rfl
+  have notClosed {α : Prop} : after.state = .Closed → α := fun closed => by
+    rw [listening] at closed; cases closed
   have slotRecords :
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) final ∧
       SlotInv laws config key final (l ++ es) s'.clock s'.reports_owed s'.advice_owed slot after ∧
-      (after.state ≠ .Closed → RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm after liveInc) := by
-    rcases disposition with ⟨same, free⟩ | ⟨same, conflict⟩
-    · have listening : after.state = .Listen := congrArg (·.state) same
-      have nf := TcpLayerTopHandshakeSynRecvSettle.no_conflict_both s slot row free
-      have notBlocked := TcpLayerTopHandshakeSynRecvListenRules.not_blocked_of_rows
-        reads rows oldSlot state nf awaits
-      have reopens := incReopens_end_next inc ending next init oldReopens
-        (matched.syn_recv_not_resumed state) rfl (by change Start.listen ≠ .reopened; nofun)
-        (fun _ _ impossible => (notReopened impossible).elim)
-      have withReads := hostReads_passive_reset_listen pending.val reads oldRecord matched state passive noRestore
-        action fits dispatch beforeTime (fun aw atAw overlap => notBlocked ⟨aw, atAw, overlap⟩)
-        endOk nextOk reopens
-      have awaitsAfter : awaitsAt nm (toHostLog (l ++ es)) =
-          some ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩ := by
-        rw [toHostLog_append, tags]
-        exact (TcpLayerTopTimersTickLogParts.awaitsAt_append_conns nm nm (toHostLog l)
-          [tickTag inc.pair (.received x m), tickTag inc.pair reportEntry]
-          (by
-            intro tag member
-            simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at member
-            rcases member with rfl | rfl <;> rfl)).trans awaits
-      have rowClock : row.now.val ≤ s'.clock.val := oldSlotInv.row_now_le.trans hclock
-      let altered := { row with now := s'.clock, reports := report }
-      have alteredMatch : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm altered inc := by
-        have bumped := TcpLayerTopTimersTickRfc.rmi_now_bump matched rowClock
-        cases bumped
-        constructor <;> assumption
-      have baseMatch := listenRow_match alteredMatch state passive noRestore x m rs newName awaitsAfter
-        (tcpLocalConfigOf config.receive_bytes) key net rfl valid localAddress
-      have listenerMatch : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm listener next :=
-        rmi_cold_changed (row := listenRow altered rs) mask true baseMatch
-      have last : (final nm).getLast? = some next := by rw [recFinal]; simp [withNext, listening]
-      refine ⟨by simpa [final, withNext, listening] using withReads, ?_, ?_⟩
-      · rw [same, newFlag]
-        exact passive_reset_listen_slot mask rs report oldSlotInv state clean hcloseReport afterAdvice cold last listenerMatch
-      · intro _
-        rw [same]
-        simpa [liveInc, listening] using listenerMatch
-    · have closing : after.state = .Closed := congrArg (·.state) same
-      have blocked := TcpLayerTopHandshakeSynRecvCloseBlocked.blocked_of_conflict reads rows conflict awaits
-      have reopens := TcpLayerTopHandshakeSynRecvCloseStep.incReopens_snoc_end inc ending init
-        oldReopens (matched.syn_recv_not_resumed state) rfl notReopened
-      have withReads := hostReads_passive_reset_closed pending.val reads oldRecord matched state notReopened
-        action fits dispatch beforeTime blocked endOk reopens
-      refine ⟨by simpa [final, withNext, closing] using withReads, ?_, fun notClosed => (notClosed closing).elim⟩
-      rw [same, newFlag]
-      exact passive_reset_close_slot mask rs report oldSlotInv state hclock afterAdvice cold
+      (after.state ≠ .Closed → RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm after next) := by
+    have reopens := incReopens_end_next inc ending next init oldReopens
+      (matched.syn_recv_not_resumed state) rfl (by change Start.listen ≠ .reopened; nofun)
+      (fun _ _ impossible => (notReopened impossible).elim)
+    have withReads := hostReads_passive_reset_listen pending.val reads oldRecord matched state passive noRestore
+      action fits dispatch beforeTime endOk nextOk reopens
+    have awaitsAfter : awaitsAt nm (toHostLog (l ++ es)) =
+        some ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩ := by
+      rw [toHostLog_append, tags]
+      exact (TcpLayerTopTimersTickLogParts.awaitsAt_append_conns nm nm (toHostLog l)
+        [tickTag inc.pair (.received x m), tickTag inc.pair reportEntry]
+        (by
+          intro tag member
+          simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at member
+          rcases member with rfl | rfl <;> rfl)).trans awaits
+    have rowClock : row.now.val ≤ s'.clock.val := oldSlotInv.row_now_le.trans hclock
+    let altered := { row with now := s'.clock, reports := report }
+    have alteredMatch : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm altered inc := by
+      have bumped := TcpLayerTopTimersTickRfc.rmi_now_bump matched rowClock
+      cases bumped
+      constructor <;> assumption
+    have baseMatch := listenRow_match alteredMatch state passive noRestore x m rs newName awaitsAfter
+      (tcpLocalConfigOf config.receive_bytes) key net rfl valid localAddress
+    have listenerMatch : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm listener next :=
+      rmi_cold_changed (row := listenRow altered rs) mask true baseMatch
+    have last : (final nm).getLast? = some next := by rw [recFinal]; simp
+    refine ⟨by simpa [final] using withReads, ?_, fun _ => by rw [same]; exact listenerMatch⟩
+    rw [same, newFlag]
+    exact passive_reset_listen_slot mask rs report oldSlotInv state clean hcloseReport afterAdvice cold last listenerMatch
   have cleanReopen : Uniq.AllReopenClean (final nm) := by
     intro c member
     rcases members c member with old | rfl | rfl
     · exact (oldFacts c old).1
     · exact endedFacts.1
-    · exact liveFacts.1
+    · exact nextFacts.1
   have cleanListen : Uniq.AllListenStartClean (final nm) := by
     intro c member
     rcases members c member with old | rfl | rfl
     · exact (oldFacts c old).2.1
     · exact endedFacts.2.1
-    · exact liveFacts.2.1
+    · exact nextFacts.2.1
   have endClosed := passive_reset_closed_record pending.val action endOk endPending
     slotRecords.1 newName (by rw [recFinal]; exact List.mem_append_right _ List.mem_cons_self)
     cleanReopen cleanListen times
@@ -339,23 +296,16 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
   have events : [endEv nm inc.pair x m, .queueReport nm x.t (.abandoned after.reports.abandoned.val)] = es := by
     rw [amount]
   rw [← events]
-  refine passive_reset_report_step_rel (cs' := final) (endedInc := ending) (nextInc := liveInc) rel reads rows notBefore due oldSlot state oldRecord matched action
-    update arrivalClock stampActual reportFlag (fun a => by rwa [adviceFlag]) ?_ ?_ ?_ ?_
-    (by
-      rcases disposition with ⟨rfl, _⟩ | ⟨rfl, _⟩
-      · exact clear
-      · exact (cold_mask_clear_deferred_iw_bits mask).1)
-    settleState freeSelected nonempty reportStill lower (by rw [amount]) keepClosed ?_ ?_
-  · rcases disposition with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> rfl
-  · rcases disposition with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> rfl
-  · rcases disposition with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> rfl
-  · rcases disposition with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> rfl
+  refine passive_reset_report_step_rel (cs' := final) (endedInc := ending) (nextInc := next) rel reads rows notBefore due oldSlot state oldRecord matched action
+    update arrivalClock stampActual reportFlag (fun a => by rwa [adviceFlag])
+    (by subst same; rfl) (by subst same; rfl) (by subst same; rfl) (by subst same; rfl)
+    (by subst same; exact clear)
+    (Or.inl listening) nonempty reportStill lower (by rw [amount]) notClosed ?_ ?_
   · dsimp only
     rw [amount]
     exact ⟨slotRecords.1, fun n ne => by have hn : n ≠ nm := ne; simp [final, csEnd, hn],
       fun c member => (members c member).imp_left fun old => by rwa [oldRecord, List.dropLast_concat],
-      endedFacts, liveFacts, slotRecords.2.1, endClosed, slotRecords.2.2,
-      fun closed => (keepClosed closed).symm ▸ endClosed⟩
+      endedFacts, nextFacts, slotRecords.2.1, endClosed, slotRecords.2.2, notClosed⟩
   · dsimp only
     rw [amount]
     intro n c old named member reopen listen _ time
@@ -421,10 +371,6 @@ theorem arrive_toListen_listen_step_rel_cm {mem : memory.Memory M Bf Rn Rw Ow}
     (hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
       ok (some { listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch }))
     (hrs : rs.from_tw = false ∧ rs.saved = none)
-    -- `settle_listen`'s keep branch: no other row listens on an overlapping bound.
-    (hlisten : ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
-      r2.state = .Listen → row.ends.local_port = r2.ends.local_port →
-      bounds_overlap row.bound r2.bound = ok false ∧ bounds_overlap r2.bound row.bound = ok false)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
@@ -438,7 +384,6 @@ theorem arrive_toListen_listen_step_rel_cm {mem : memory.Memory M Bf Rn Rw Ow}
     hxt hfits hretRoute hchallenge hrecv
   have H := endNextStep_listen_cm rs hR hRows hslot hst hop htw hcs_nm hm hact hxt hfits
     hdispatch h1 h2 h3 hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother n' hn hn' cm ch hcm hcold hat hrs
-    hlisten
   obtain ⟨rel', at', on'⟩ := endNext_step_rel H hrel hR hRows hNB hDue hb
     (fun _ => listenNext_ack inc x m (listenNext_proto hm hst hop htw x m))
   -- The slot is LISTEN after the step: no records to carry.

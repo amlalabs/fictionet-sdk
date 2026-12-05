@@ -33,7 +33,7 @@ open TcpLayerTopInv
 open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersDeferred (clear_deferred_spec)
 open TcpLayerTopTimersProgress (offerTail offer_reset_facts offer_none_facts
-  settle_listen_facts choose_len_loop1_eq_loop0 choose_len_facts)
+  choose_len_loop1_eq_loop0 choose_len_facts)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
 set_option autoImplicit false

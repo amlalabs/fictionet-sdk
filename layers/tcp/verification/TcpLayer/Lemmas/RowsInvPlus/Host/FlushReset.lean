@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.LogParts
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Generation.Keep
+import TcpLayer.Lemmas.Frame.Rows.Parts
 
 /-! # TcpLayerTopRowsInvPlusHost: flushing a row's owed reset -/
 
@@ -126,60 +127,37 @@ theorem step_flush_row_reset_owed_plus
           rw [hsame] at hnm
           exact hnm)
       { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, hcnt_fl.trans hn, hle⟩
-        cold_mask_sound := fun j rj hsj => by
+        rows := fun j rj hsj => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
-          · have hctx : coldTx row_fl = coldTx row := by
-              unfold coldTx; simp [row_fl, show row.incarnation.state = .Closed from hcl]
-            have hcrx : coldRx row_fl = coldRx row := by
-              unfold coldRx; simp [row_fl, show row.incarnation.state = .Closed from hcl]
-            exact ⟨fun h => (hRows.cold_mask_sound at_ row hslot).1 (hctx ▸ h),
-              fun h => (hRows.cold_mask_sound at_ row hslot).2 (hcrx ▸ h)⟩
-          · exact hRows.cold_mask_sound j rj hsj0
-        live_no_reset := fun j rj hsj hne => by
-          rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
-          · exact absurd rfl hne
-          · exact hRows.live_no_reset j rj hsj0 hne
-        live_no_close_report := fun j rj hsj hne => by
-          rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
-          · exact absurd rfl hne
-          · exact hRows.live_no_close_report j rj hsj0 hne
-        est_fin_none := fun j rj hsj hst => by
-          rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
-          · cases hst
-          · exact hRows.est_fin_none j rj hsj0 hst
-        est_recv_fin := fun j rj hsj hst => by
-          rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
-          · cases hst
-          · exact hRows.est_recv_fin j rj hsj0 hst
-        rx_shift_eq := fun j rj hsj => by
-          rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
-          · exact hRows.rx_shift_eq at_ row hslot
-          · exact hRows.rx_shift_eq j rj hsj0
-        retrans_limits_wf := fun j rj hsj => by
-          rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
-          · exact hRows.retrans_limits_wf at_ row hslot
-          · exact hRows.retrans_limits_wf j rj hsj0
-        syn_una_iss_sync := fun j rj hsj hft => by
-          rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
-          · exact False.elim hft
-          · exact hRows.syn_una_iss_sync j rj hsj0 hft
-        ts_offset_sync := fun j rj hsj hft => by
-          rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
-          · exact False.elim hft
-          · exact hRows.ts_offset_sync j rj hsj0 hft
-        receive_shift_sync := fun j rj hsj hft => by
-          rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
-          · exact False.elim hft
-          · exact hRows.receive_shift_sync j rj hsj0 hft
-        pre_sync_clean := fun j rj hsj => by
-          rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
-          · exact ⟨fun _ => (hRows.pre_sync_clean at_ row hslot).1 hcl,
-              fun h0 => by simp [row_fl] at h0, fun h0 => by simp [row_fl] at h0⟩
-          · exact hRows.pre_sync_clean j rj hsj0
-        send_max_le_buf := fun j rj hsj hft => by
-          rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
-          · exact False.elim hft
-          · exact hRows.send_max_le_buf j rj hsj0 hft
+          · exact
+              { (hRows.rows at_ row hslot) with
+                cold_mask_sound := by
+                    have hctx : coldTx row_fl = coldTx row := by
+                      unfold coldTx; simp [row_fl, show row.incarnation.state = .Closed from hcl]
+                    have hcrx : coldRx row_fl = coldRx row := by
+                      unfold coldRx; simp [row_fl, show row.incarnation.state = .Closed from hcl]
+                    exact ⟨fun h => (hRows.cold_mask_sound at_ row hslot).1 (hctx ▸ h),
+                      fun h => (hRows.cold_mask_sound at_ row hslot).2 (hcrx ▸ h)⟩
+                live_no_reset := fun hne => by
+                    exact absurd rfl hne
+                live_no_close_report := fun hne => by
+                    exact absurd rfl hne
+                est_fin_none := fun hst => by
+                    cases hst
+                est_recv_fin := fun hst => by
+                    cases hst
+                syn_una_iss_sync := fun hft => by
+                    exact False.elim hft
+                ts_offset_sync := fun hft => by
+                    exact False.elim hft
+                receive_shift_sync := fun hft => by
+                    exact False.elim hft
+                pre_sync_clean := by
+                    exact ⟨fun _ => (hRows.pre_sync_clean at_ row hslot).1 hcl,
+                      fun h0 => by simp [row_fl] at h0, fun h0 => by simp [row_fl] at h0⟩
+                send_max_le_buf := fun hft => by
+                    exact False.elim hft }
+          · exact hRows.rows j rj hsj0
         reopen_no_syn_data := by rw [hsame]; exact hRows.reopen_no_syn_data
         listen_start_clean := by rw [hsame]; exact hRows.listen_start_clean
         all_syns_ws := by rw [hsame]; exact hRows.all_syns_ws
@@ -209,12 +187,6 @@ theorem step_flush_row_reset_owed_plus
           · rcases (hslot_cases j2 r2).mp hs2 with ⟨rfl, rfl⟩ | ⟨_, h2⟩
             · exact False.elim hf2
             · exact hRows.unique_tcb j1 j2 r1 r2 hij h1 h2 hf1 hf2
-        unique_listen := fun j1 j2 r1 r2 hij hs1 hs2 hl1 hl2 hp' => by
-          rcases (hslot_cases j1 r1).mp hs1 with ⟨rfl, rfl⟩ | ⟨_, h1⟩
-          · cases hl1
-          · rcases (hslot_cases j2 r2).mp hs2 with ⟨rfl, rfl⟩ | ⟨_, h2⟩
-            · cases hl2
-            · exact hRows.unique_listen j1 j2 r1 r2 hij h1 h2 hl1 hl2 hp'
         reopen_saved_sync := fun j rj c0 ha =>
           hRows.reopen_saved_sync j rj c0 (hact_back j rj c0 ha).2 })
   · exact

@@ -331,69 +331,6 @@ theorem recordAt_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List 
   unfold HostForm.recordAt
   rw [subLog_insert_non_conn nm pre post he hnc, awaitsAt_insert_non_conn nm pre post he hnc]
 
-private theorem hostPrefixAt_cons_non_conn (n : Nat) (e : HostEv Msg) (he : ∀ m x, e ≠ .conn m x)
-    (L : List (HostEv Msg)) (k : Nat) :
-    HostForm.hostPrefixAt n (e :: L) k = e :: HostForm.hostPrefixAt n L k := by
-  cases e with
-  | conn m x => exact absurd rfl (he m x)
-  | _ => rfl
-
-/-- The host prefix before a record's `k`-th event, with a host event that is
-no `.conn` inserted into the log: the same prefix, or the same prefix with
-that event inserted in the same place. -/
-theorem hostPrefixAt_insert_non_conn (n : Nat) (A B : List (HostEv Msg)) (he : HostEv Msg)
-    (hnc : ∀ nm x, he ≠ .conn nm x) (k : Nat) :
-    ∃ P Q, HostForm.hostPrefixAt n (A ++ B) k = P ++ Q ∧
-      (HostForm.hostPrefixAt n (A ++ [he] ++ B) k = P ++ Q ∨
-        HostForm.hostPrefixAt n (A ++ [he] ++ B) k = P ++ [he] ++ Q) := by
-  induction A generalizing k with
-  | nil =>
-    refine ⟨[], HostForm.hostPrefixAt n B k, by simp, Or.inr ?_⟩
-    simp only [List.nil_append, List.singleton_append]
-    exact hostPrefixAt_cons_non_conn n he hnc B k
-  | cons e A ih =>
-    simp only [List.cons_append]
-    by_cases hc : ∃ m x, e = .conn m x
-    · obtain ⟨m, x, rfl⟩ := hc
-      by_cases hm : m = n
-      · subst hm
-        by_cases hk : k ≤ 1
-        · exact ⟨[], [], by simp [HostForm.hostPrefixAt, hk],
-            Or.inl (by simp [HostForm.hostPrefixAt, hk])⟩
-        · obtain ⟨P, Q, h1, h2⟩ := ih (k - 1)
-          refine ⟨.conn m x :: P, Q, by simp [HostForm.hostPrefixAt, hk, h1], ?_⟩
-          rcases h2 with h2 | h2
-          · exact Or.inl (by simp only [List.append_assoc, List.singleton_append] at h2; simp [HostForm.hostPrefixAt, hk, h2])
-          · exact Or.inr (by simp only [List.append_assoc, List.singleton_append] at h2; simp [HostForm.hostPrefixAt, hk, h2])
-      · obtain ⟨P, Q, h1, h2⟩ := ih k
-        refine ⟨.conn m x :: P, Q, by simp [HostForm.hostPrefixAt, hm, h1], ?_⟩
-        rcases h2 with h2 | h2
-        · exact Or.inl (by simp only [List.append_assoc, List.singleton_append] at h2; simp [HostForm.hostPrefixAt, hm, h2])
-        · exact Or.inr (by simp only [List.append_assoc, List.singleton_append] at h2; simp [HostForm.hostPrefixAt, hm, h2])
-    · have hne : ∀ m x, e ≠ .conn m x := fun m x h => hc ⟨m, x, h⟩
-      obtain ⟨P, Q, h1, h2⟩ := ih k
-      refine ⟨e :: P, Q, by rw [hostPrefixAt_cons_non_conn n e hne, h1]; rfl, ?_⟩
-      rw [hostPrefixAt_cons_non_conn n e hne]
-      rcases h2 with h2 | h2
-      · exact Or.inl (by rw [h2]; rfl)
-      · exact Or.inr (by rw [h2]; rfl)
-
-/-- `ToListenOk`'s blocked condition does not see a host event that is no `.conn`. -/
-theorem blocked_insert_iff (A B : List (HostEv Msg)) (he : HostEv Msg)
-    (hnc : ∀ nm x, he ≠ .conn nm x) (cs : Nat → List (Inc Msg)) (n k : Nat) :
-    ((∃ aw, HostForm.awaitsAt n (HostForm.hostPrefixAt n (A ++ [he] ++ B) k) = some aw ∧
-        HostForm.otherListenerAt cs (HostForm.hostPrefixAt n (A ++ [he] ++ B) k) n aw) ↔
-      (∃ aw, HostForm.awaitsAt n (HostForm.hostPrefixAt n (A ++ B) k) = some aw ∧
-        HostForm.otherListenerAt cs (HostForm.hostPrefixAt n (A ++ B) k) n aw)) := by
-  obtain ⟨P, Q, h1, h2⟩ := hostPrefixAt_insert_non_conn n A B he hnc k
-  rw [h1]
-  rcases h2 with h2 | h2
-  · rw [h2]
-  · rw [h2]
-    unfold HostForm.otherListenerAt
-    simp only [awaitsAt_insert_non_conn n P Q he hnc, names_insert_non_conn P Q he hnc,
-      recordAt_insert_non_conn cs P Q he hnc]
-
 theorem held_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (HostEv Msg))
     (he : HostEv Msg) (hnc : ∀ n x, he ≠ .conn n x) :
     HostForm.held cs (pre ++ [he] ++ post) = HostForm.held cs (pre ++ post) := by

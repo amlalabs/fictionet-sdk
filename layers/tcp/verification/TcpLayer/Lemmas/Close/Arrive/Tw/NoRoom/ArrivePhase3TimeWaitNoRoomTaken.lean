@@ -767,7 +767,7 @@ theorem noRoom_step_rel
       R.recv_len R.early R.sacked R.r2 R.una_since R.probe_since R.outstanding_since R.challenge
       R.cc R.tx_base_sum R.tx_max_len R.rtt_config R.now_le R.heard R.keep_alive_from R.from_tw
       hmatch' hsyns)
-    (changedPairs_of_same H hRows R.ends (R.state.trans hst.symm) R.bound)
+    (changedPairs_of_same H hRows R.ends (R.state.trans hst.symm))
   have hNB' := TcpLayerTopFrameHostDue.notBefore_after H hRows hNB
     (changedNotBefore_restore H hNB hst R.state R.retransmit R.persist R.ack R.idle_timer
       R.keep_alive_at R.user_timeout_at R.time_wait R.wake R.tw_at_far R.keep_alive_owed R.rtt_config

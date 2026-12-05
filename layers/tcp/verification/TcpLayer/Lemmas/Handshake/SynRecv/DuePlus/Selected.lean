@@ -53,7 +53,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Connected
 import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Step
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.ArriveSynRecvDueSentCs
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsInvOfRowsEquiv
-import TcpLayer.Lemmas.Handshake.SynRecv.Due.SettleListenEquiv
+import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsEquivSteps
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.ArmTaken.SynRecvGoStepSynDischarge
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Inputs
@@ -81,6 +81,7 @@ import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
+import TcpLayer.Lemmas.Handshake.Specs.ListenerTakes
 
 /-! # TcpLayerTopHandshakeSynRecvDuePlus: arrive_synRecv_due_sent_plus and the due arrival -/
 
@@ -279,11 +280,11 @@ theorem arrive_synRecv_due_selected_plus
       hs0_clk_eq hs0_owed hs0_owed_len s0Rows
       hfind_s0 hslot_s0 htick hframe hslot_after hcl hafter_clk heff_clk hRel_after hAt hOT hpublic
   | listen _ hlis _ _ hport hbound hpassive hnotTwRow =>
-    have hfind_after := find_for_after_return_listen steppedReads s0Rows hRows_after hframe hslot_s0
+    have htakes_after := listenerTakes_after_return_listen steppedReads s0Rows hframe hslot_s0
       hsr hpassive hnotTwRow hslot_after hlis hport hbound hfind_s0
     exact finish_synRecv_due_listen_case_of_control rel prepare hofferRead haddr hnet hbytes hdec hsg
       hsy hign hign_sg hunicast hcontrol hs0_clk_eq hs0_owed hs0_owed_len hfind_s0
-      htick hframe hfind_after hslot_after hlis hafter_clk heff_clk hRel_after hAt hOT hpublic
+      htick hframe htakes_after hslot_after hlis hafter_clk heff_clk hRel_after hAt hOT hpublic
   | timeWait _ htw hnowEq hnotTwDue hrtoFar hutFar hends hnotWake hnotFar =>
     have hfour_tw : HasFourTuple current.state := by rw [htw]; trivial
     have hfind_after := find_for_after_same_ends hRows_after hslot_s0 hfour_s hslot_after hfour_tw

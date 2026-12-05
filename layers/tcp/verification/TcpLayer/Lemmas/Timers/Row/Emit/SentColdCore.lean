@@ -591,10 +591,6 @@ theorem changedPairs_of_fourTuple
   unique_tcb := fun j r2 hj hs2 _ hf2 => by
     rw [show row'.ends = row.ends from hcore.ends_eq]
     exact hRows.unique_tcb at_ j row r2 hj H.slot (slot_other_before H hj hs2) hft hf2
-  unique_listen_left := fun _ _ _ _ hl1 _ _ =>
-    absurd hl1 (hcore.ne_closed_listen hft).2
-  unique_listen_right := fun _ _ _ _ _ hl2 _ =>
-    absurd hl2 (hcore.ne_closed_listen hft).2
 
 /-- Fold `endpointTraceUntimed_and_noPending_snoc_aux` across a post-send `aux` list
 starting from `tr₁ = tr ++ [.sent tx more]` (where `NotInRxOrLossReaction tr₁` holds

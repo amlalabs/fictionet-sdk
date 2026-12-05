@@ -1,5 +1,5 @@
 import TcpLayer.Effect.Tcp.TakeGeneral
-import TcpLayer.Lemmas.Handshake.SynRecv.Due.SettleListenEquiv
+import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsEquivSteps
 
 /-! # A row's arrival in `take_general` on hosts with the same rows
 
@@ -13,7 +13,7 @@ open fictionet_layer_tcp
 open TcpLayerTopInv
 open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv)
 open TcpLayerTopHandshakeSynRecvDue (tcpRowsEquiv_with_rows row_would_owe_reset_equiv
-  listen_syn_would_owe_reset_equiv settle_listen_equiv owe_with_ts_equiv)
+  listen_syn_would_owe_reset_equiv owe_with_ts_equiv)
 
 set_option autoImplicit false
 
@@ -62,7 +62,7 @@ theorem arrive_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStora
     refine ⟨_, .vacant slotA, ?_⟩
     rw [laws.rows.2.2.2 a.rows at_ backA slotA, laws.rows.2.2.2 b.rows at_ _ slot]
     exact hobs
-  | @live row row' back reply tos hop tsVal settled owed slot arrived fields settle owe =>
+  | @live row row' back reply tos hop tsVal owed slot arrived fields owe =>
     obtain ⟨backA, slotA⟩ := sameSlot slot
     obtain ⟨countA, rowsA⟩ := laws.rows.2.1 a.rows at_ row backA slotA row'
     obtain ⟨countB, rowsB⟩ := laws.rows.2.1 b.rows at_ row back slot row'
@@ -74,23 +74,18 @@ theorem arrive_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStora
           split
           · rfl
           · exact sameRows hobs j
-    obtain ⟨settledA, settleA, settledEquiv⟩ : ∃ settledA,
-        Settle mem { a with rows := backA (some row') } at_ row row' settledA ∧
-          TcpRowsEquiv mem settledA settled := by
-      cases settle with
-      | stay notRelisten => exact ⟨_, .stay notRelisten, written⟩
-      | relisten synReceived listen settle =>
-        obtain ⟨settledA, settleA, equiv⟩ := settle_listen_equiv laws written settle
-        exact ⟨settledA, .relisten synReceived listen settleA, equiv⟩
     have reported : TcpRowsEquiv mem
-        (if row'.reports.pending then { settledA with reports_owed := true } else settledA)
-        (if row'.reports.pending then { settled with reports_owed := true } else settled) := by
+        (if row'.reports.pending then { a with rows := backA (some row'), reports_owed := true }
+          else { a with rows := backA (some row') })
+        (if row'.reports.pending then { b with rows := back (some row'), reports_owed := true }
+          else { b with rows := back (some row') }) := by
       cases row'.reports.pending
-      · exact settledEquiv
-      · obtain ⟨ho, hos, hol, hk, ht, hp, hb, _, hae, hdm, hda, hclk, hcnt, hrow⟩ := settledEquiv
+      · exact written
+      · obtain ⟨ho, hos, hol, hk, ht, hp, hb, _, hae, hdm, hda, hclk, hcnt, hrow⟩ := written
         exact ⟨ho, hos, hol, hk, ht, hp, hb, rfl, hae, hdm, hda, hclk, hcnt, hrow⟩
     obtain ⟨owedA, oweA, owedEquiv⟩ : ∃ owedA,
-        Owe mem (if row'.reports.pending then { settledA with reports_owed := true } else settledA)
+        Owe mem (if row'.reports.pending then { a with rows := backA (some row'), reports_owed := true }
+          else { a with rows := backA (some row') })
           network decoded sg reply tos hop tsVal owedA ∧ TcpRowsEquiv mem owedA b' := by
       cases owe with
       | none noReply => exact ⟨_, .none noReply, reported⟩
@@ -98,7 +93,7 @@ theorem arrive_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStora
         obtain ⟨owedA, oweA, equiv⟩ := owe_with_ts_equiv reported _ _ _ _ _ _ _ owe
         exact ⟨owedA, .reset replied readEnds oweA, equiv⟩
     have sameKey : a.key = b.key := sameKey' hobs
-    exact ⟨owedA, .live slotA (by rw [sameKey]; exact arrived) fields settleA oweA, owedEquiv⟩
+    exact ⟨owedA, .live slotA (by rw [sameKey]; exact arrived) fields oweA, owedEquiv⟩
 
 /-- An `AtRow` run on `b` is one on `a` when the two have the same rows and
 reset ring. -/

@@ -113,12 +113,8 @@ theorem time_wait_take_tick
   rw [observed] at read
   obtain rfl := Result.ok_injective read
   let after : Tcp M Bf Rn Rw Ow := raiseFlags current { s with rows := back (some current) }
-  have noListen : backToListen row.state current.state = false := by
-    rw [reached.1]
-    rfl
   have taken : Tcp.tick_row_for_take mem s i now = ok (true, after) := by
     rw [tick_row_for_take_spec mem s i now row current back mutate run]
-    simp only [noListen, Bool.false_eq_true, ↓reduceIte]
     rfl
   obtain ⟨sameCount, rows⟩ := laws.rows.2.1 s.rows i row back mutate current
   refine ⟨after, current, back, taken, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, sameCount, ?_⟩,

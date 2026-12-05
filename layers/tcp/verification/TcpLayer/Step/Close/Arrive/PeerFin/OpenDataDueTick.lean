@@ -138,11 +138,7 @@ theorem open_data_due_tick
     simp only [show ((row.timers.wake.val ≤ now1.val ∧ row.timers.wake.val < seq.FAR.val) ∨
       (now1 = seq.FAR ∧ row.incarnation.tw_at_far = true)) from Or.inl due, ↓reduceIte]
     exact htick
-  have hback : backToListen row.state row1.state = false := by
-    cases hstEq : row.state <;> simp [IsOpenDataState, hstEq] at openRow ⊢ <;> rfl
   have htk := tick_row_for_take_spec mem s1 i now1 row row1 back hmut' hrun
-  rw [hback] at htk
-  simp only [Bool.false_eq_true, ↓reduceIte] at htk
   obtain ⟨es, relT, atT, ownT, frame, -, row', hslot', hclosed, hstate'⟩ := tickRel _ _ htk
   have hrow' : row' = row1 := by
     obtain ⟨ecount, eread⟩ := laws.rows.2.1 s1.rows i row back hmut' row1

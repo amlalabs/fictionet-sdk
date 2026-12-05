@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.Parts
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -446,54 +447,24 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         rw [hsame] at hg
         exact hg)
     { count_ok := ⟨n, by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = ok n; rw [h2_rows]; exact hc1, hcfg⟩
-      cold_mask_sound := fun j r' hs' => by
-        obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
-        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
-        · exact hRows.cold_mask_sound j r0 hs0
-        · simpa [r2, ColdMaskSound, coldTx, coldRx, hclosed] using hRows.cold_mask_sound j r0 hs0
-      live_no_reset := fun j r' hs' hne => by
+      rows := fun j r' hs' => by
         rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
-        · exact absurd rfl hne
-        · exact hRows.live_no_reset j r' hs0 hne
-      live_no_close_report := fun j r' hs' hne => by
-        rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
-        · exact absurd rfl hne
-        · exact hRows.live_no_close_report j r' hs0 hne
-      est_fin_none := fun j r' hs' => by
-        rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
-        · intro established; cases established
-        · exact hRows.est_fin_none j r' hs0
-      est_recv_fin := fun j r' hs' => by
-        rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
-        · intro established; cases established
-        · exact hRows.est_recv_fin j r' hs0
-      rx_shift_eq := fun j r' hs' => by
-        obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
-        rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hRows.rx_shift_eq j r0 hs0
-      retrans_limits_wf := fun j r' hs' => by
-        obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
-        rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hRows.retrans_limits_wf j r0 hs0
-      syn_una_iss_sync := fun j r' hs' hft => by
-        rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
-        · exact False.elim hft
-        · exact hRows.syn_una_iss_sync j r' hs0 hft
-      ts_offset_sync := fun j r' hs' hft => by
-        rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
-        · exact False.elim hft
-        · exact hRows.ts_offset_sync j r' hs0 hft
-      receive_shift_sync := fun j r' hs' hft => by
-        rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
-        · exact False.elim hft
-        · exact hRows.receive_shift_sync j r' hs0 hft
-      pre_sync_clean := fun j r' hs' => by
-        obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
-        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
-        · exact hRows.pre_sync_clean j r0 hs0
-        · simpa [r2, hclosed] using hRows.pre_sync_clean j r0 hs0
-      send_max_le_buf := fun j r' hs' hft => by
-        rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
-        · exact False.elim hft
-        · exact hRows.send_max_le_buf j r' hs0 hft
+        · exact
+            { cold_mask_sound := by
+                simpa [r2, ColdMaskSound, coldTx, coldRx, hclosed] using hRows.cold_mask_sound _ row hslot'
+              live_no_reset := fun hne => absurd rfl hne
+              live_no_close_report := fun hne => absurd rfl hne
+              est_fin_none := fun established => by cases established
+              est_recv_fin := fun established => by cases established
+              rx_shift_eq := hRows.rx_shift_eq _ row hslot'
+              retrans_limits_wf := hRows.retrans_limits_wf _ row hslot'
+              syn_una_iss_sync := fun hft => False.elim hft
+              ts_offset_sync := fun hft => False.elim hft
+              receive_shift_sync := fun hft => False.elim hft
+              pre_sync_clean := by
+                simpa [r2, hclosed] using hRows.pre_sync_clean _ row hslot'
+              send_max_le_buf := fun hft => False.elim hft }
+        · exact hRows.rows j r' hs0
       reopen_no_syn_data := fun nm' hnm' => by rw [hsame] at hnm'; exact hRows.reopen_no_syn_data nm' hnm'
       listen_start_clean := fun nm' hnm' => by rw [hsame] at hnm'; exact hRows.listen_start_clean nm' hnm'
       all_syns_ws := fun nm' hnm' => by rw [hsame] at hnm'; exact hRows.all_syns_ws nm' hnm'
@@ -536,12 +507,6 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         · rcases (hslot_iff j r2').1 hs2 with ⟨rfl, rfl⟩ | ⟨_, hs20⟩
           · exact False.elim hf2
           · exact hRows.unique_tcb i j r1 r2' hij hs10 hs20 hf1 hf2
-      unique_listen := fun i j r1 r2' hij hs1 hs2 hl1 hl2 hp' => by
-        rcases (hslot_iff i r1).1 hs1 with ⟨rfl, rfl⟩ | ⟨_, hs10⟩
-        · cases hl1
-        · rcases (hslot_iff j r2').1 hs2 with ⟨rfl, rfl⟩ | ⟨_, hs20⟩
-          · cases hl2
-          · exact hRows.unique_listen i j r1 r2' hij hs10 hs20 hl1 hl2 hp'
       reopen_saved_sync := fun j r' inc ha htw =>
         hRows.reopen_saved_sync j r' inc (hact_back j r' inc ha) htw })
   have hnb' : NotBeforeInv mem laws s' cs (l ++ [ev]) :=

@@ -877,7 +877,7 @@ theorem finish_open_due_listener_ignored_plus
     (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
     clock clock he prior.toRel effective (fun _ _ hc => by simp [he] at hc) rfl rfl
     (fun cs1 reads1 rows1 => by
-      obtain ⟨_, dispatch⟩ := listener_dispatch reads1 rows1 slot listens network next
+      obtain ⟨_, dispatch⟩ := listener_dispatch reads1 rows1 slot listens network (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listens next)
       obtain ⟨awaits, routes, holds⟩ := dispatch arriving pair noSynDiscard notGroup
       exact ⟨inputLocal, accepted, trivial, awaits, routes, holds, ignores _⟩)
     (fun _ _ _ hc => by simp [he] at hc)
@@ -1001,7 +1001,7 @@ theorem finish_open_due_listener_reset_ack_plus
     exact (Nat.ne_of_lt room) lengths
   have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_room_spec mem laws
     starting net bytes sy ce startNow clock decoded seg initial index clocked after row back ends
-    present echo advance decode segment admitted stamps find tick next mutate listens readEnds true roomNe
+    present echo advance decode segment admitted stamps find tick next mutate readEnds true roomNe
   let ready : conn.Conn Bf Rn := { row with now := clock }
   have answered : arrive_row_with bR bM eR eM row after.key decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce clock = ok (.Reset seg.ack, ready) := by
@@ -1056,7 +1056,7 @@ theorem finish_open_due_listener_reset_ack_plus
     rfl (fun _ _ impossible => by simp [he] at impossible) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ impossible => by simp [ev] at impossible)
     (fun cs1 reads1 rows1 => by
-      obtain ⟨_, dispatch⟩ := listener_dispatch reads1 rows1 slot listens network next
+      obtain ⟨_, dispatch⟩ := listener_dispatch reads1 rows1 slot listens network (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listens next)
       obtain ⟨listener, routes, holds⟩ := dispatch arriving pair noSynDiscard notGroup
       exact ⟨inputLocal, accepted, replyOk, listener, routes, holds,
         ⟨noSynDiscard, notGroup, wireRst, Or.inl wireAck, resetForm⟩⟩)
@@ -1214,7 +1214,7 @@ theorem finish_open_due_listener_zero_mss_plus
     exact (Nat.ne_of_lt room) lengths
   have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_room_spec mem laws
     starting net bytes sy ce startNow clock decoded seg initial index clocked after row back ends
-    present echo advance decode segment admitted stampMarks find tick next mutate listens readEnds
+    present echo advance decode segment admitted stampMarks find tick next mutate readEnds
     false roomNe
   obtain ⟨final, listener, answerAck, item, taken, finalRows, _, _, _, _, _, sameReports,
     _, _, cold, _, stored, itemEnds, itemSeq, itemAck, itemFlags, _, _, _, _, resetRun,
@@ -1268,7 +1268,7 @@ theorem finish_open_due_listener_zero_mss_plus
     rfl (fun _ _ impossible => by simp [he] at impossible) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ impossible => by simp [ev] at impossible)
     (fun cs1 reads1 rows1 => by
-      obtain ⟨_, dispatch⟩ := listener_dispatch reads1 rows1 slot listens network next
+      obtain ⟨_, dispatch⟩ := listener_dispatch reads1 rows1 slot listens network (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listens next)
       obtain ⟨awaits, routes, holds⟩ := dispatch arriving pair noSynDiscard notGroup
       have offer : row.settings.offer_timestamps = tsForNewAt cs1 (toHostLog log) (slotRecordId index row) :=
         listener_timestamp_of_row_readback index row slot listens reads1 rows1 (fun inc m => offerRead _ _ _ inc m)
@@ -1296,7 +1296,7 @@ theorem finish_open_due_listener_zero_mss_plus
       other := fun j different => by rw [finalRows, rowReads j, ite_eq_right different]
       at_row := by rw [finalRows, rowReads index, ite_eq_left rfl] }
   have port : ends.local_port = row.ends.local_port :=
-    endsLocal.trans (listener_dispatch reads0 rows0 slot listens network next).1.symm
+    endsLocal.trans (listener_dispatch reads0 rows0 slot listens network (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listens next)).1.symm
   obtain ⟨rel2, rows2, nb2, due2⟩ := replace_listener_after_zero_mss_with baseRel reads1 rowsBase nbBase dueBase
     (show SlotSome mem base index row from slot) listens port finalClock accepts restore shape cold clear
     replaced rfl rfl
@@ -1427,7 +1427,7 @@ theorem finish_open_due_listener_accept_plus
   obtain ⟨present, echo, stampMarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
   have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
     starting net bytes sy ce startNow clock decoded seg initial index clocked after row back ends
-    present echo advance decode segment admitted stampMarks find tick next mutate listens readEnds
+    present echo advance decode segment admitted stampMarks find tick next mutate readEnds
     false false (fun _ => quietReset) (fun _ => quietOpening)
   obtain ⟨tos, tosRun⟩ : ∃ tos : U8, conn.Conn.tx_tos bR bM eR eM stamped 0#u64 0#u64 arrive.RST = ok tos := by
     unfold conn.Conn.tx_tos
@@ -1505,11 +1505,8 @@ theorem finish_open_due_listener_accept_plus
     · simp only [hgt, ↓reduceIte]
       change ¬ (row.now.val < clock.val) at hgt
       omega
-  have hbl : backToListen row.state row1.state = false := by simp [backToListen, listens]
   have htickRaw := tick_row_for_take_spec mem base2 index clock row row1 back1 mut1 htickRun
-  rw [hbl] at htickRaw
-  simp only [Bool.false_eq_true, ↓reduceIte, stateClosed, show row1.state = .Listen from listens,
-    raiseFlags] at htickRaw
+  simp only [stateClosed, show row1.state = .Listen from listens, raiseFlags] at htickRaw
   change Tcp.tick_row_for_take mem base2 index clock =
       ok (false, { base2 with
         rows := back1 (some row1)
@@ -1552,7 +1549,7 @@ theorem finish_open_due_listener_accept_plus
       listens wakeFar (Nat.le_refl _)).trans listened
   have htakeB := TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws base2 net bytes sy ce
     clock clock decoded seg index base2_ticked row1 back2 ends false present echo
-    hstepB decode segment admitted stampMarks hfindB htickB mut2 listens readEnds
+    hstepB decode segment admitted stampMarks hfindB htickB mut2 readEnds
     (fun _ => hquietR2) (fun _ => hquietO2)
   have hrun2 := (htakeB.2 (fun impossible => by cases impossible.2) .None stamped tos stamped.hop_limit
     hans2 marks).1 rfl
@@ -1680,7 +1677,7 @@ theorem finish_after_closing_tick_listener_plus
       have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
         starting net bytes sy ce startNow clock decoded seg initial index clocked after
         listener back ends present echo advance decode segment admitted stamps find tick next
-        mutate listens readEnds ((seg.flags &&& arrive.ACK) != 0#u8) open_
+        mutate readEnds ((seg.flags &&& arrive.ACK) != 0#u8) open_
         (fun _ => wouldReset) (fun _ => opening)).1 offered
       obtain ⟨sf, arrived, obs⟩ := publicRun _ _ take
       have control := offeredControl (fullBefore offered.1) (by simp [noRst])
@@ -2444,8 +2441,6 @@ theorem openData_due_arrive_plus
       TcpLayerTopDataTick.output_tick_spec (bufLaw laws) (runsLaw laws)
         ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn)
         now1 hnsA hwfA.send_ring hwfA.recv_ring a26.1 a17 a18
-    have hbl_row : ∀ r' : conn.Conn Bf Rn, backToListen row.state r'.state = false :=
-      fun r' => (TcpLayerTopCloseArriveDuePlus.IsCloseOrOpenState.of_open hopen).backToListen_false r'.state
     have ⟨hnow1, hends1, hrowTick1, hrtoFar1⟩ :
         cT0.now = now1 ∧ cT0.ends = row.ends ∧
         TcpLayerTopDataGeneralRowWith.rowTick mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -2460,7 +2455,6 @@ theorem openData_due_arrive_plus
           (now1 = seq.FAR ∧ row.incarnation.tw_at_far = true)) from Or.inl hwakeStart, ↓reduceIte]
         exact htc
       have htickC := tick_row_for_take_spec mem (stepped start startNow) at_ now1 row cT backC hmutC hrun
-      rw [hbl_row cT] at htickC; simp only [Bool.false_eq_true, ↓reduceIte] at htickC
       obtain ⟨-, hafter⟩ := Prod.mk.inj (ok_inj (htick.symm.trans htickC))
       obtain ⟨-, hrdC⟩ := laws.rows.2.1 (stepped start startNow).rows at_ row backC hmutC cT
       have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after1.rows at_ = ok (some cT) := by

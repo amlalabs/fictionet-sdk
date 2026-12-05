@@ -163,7 +163,7 @@ theorem take_general_synSent_quiet_front_of_lookup
   refine ⟨back (some stepped), back2, ends, present, ecr, ?_, emut2, ecount, ?_, hends, hmarks⟩
   · exact TcpLayerTopHandshakeTakeRow.take_general_synSent_spec mem laws s net bytes sy ce
       now clock decoded sg i s2 stepped back2 ends wouldReset present ecr hclock hdec hseg hign
-      hmarks hfind htick emut2 hst hends (resetWhenFull s2 hrow2)
+      hmarks hfind htick emut2 hends (resetWhenFull s2 hrow2)
       (openingWhenFull s2 hrow2)
   · intro j other
     rw [eread, ite_eq_right other]

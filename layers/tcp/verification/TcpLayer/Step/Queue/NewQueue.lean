@@ -131,21 +131,10 @@ theorem tick_row_for_take_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64
   unfold Tcp.tick_row_for_take at h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry] at h
-  obtain ⟨⟨t, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨t, _, _, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry] at h
-  obtain ⟨⟨self1, _⟩, h1, h⟩ := bind_ok_inv h
-  simp only [uncurry] at h
-  have hq1 : HostOk lw self1 := by
-    split at h1
-    · obtain ⟨⟨_, self2⟩, hset, h1⟩ := bind_ok_inv h1
-      simp only [uncurry] at h1
-      have e := (Prod.mk.inj (ok_inj h1)).1; subst e
-      exact settle_listen_queue lw _ _ _ _ hset hq
-    · have e := (Prod.mk.inj (ok_inj h1)).1; subst e; exact hq
-  obtain ⟨self2, h2, h⟩ := bind_ok_inv h
-  have hq2 : HostOk lw self2 := by
-    split at h2 <;> (rw [← ok_inj h2]; exact hq1)
-  apply ite_ok h <;> (intro h; rw [← (Prod.mk.inj (ok_inj h)).2]; exact hq2)
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  apply ite_ok h <;> (intro h; rw [← (Prod.mk.inj (ok_inj h)).2]; exact hq)
 
 /-- The row's arrival in a `take_general` run keeps the owed queue well formed. -/
 theorem at_row_queue {h h' : Tcp M Bf Rn Rw Ow} {at' : Usize}
@@ -159,14 +148,11 @@ theorem at_row_queue {h h' : Tcp M Bf Rn Rw Ow} {at' : Usize}
   | taken _ _ arrive =>
     cases arrive with
     | vacant => exact hq
-    | @live row row' _ _ _ _ _ settled _ _ _ _ settle owe =>
-      have hs : HostOk lw settled := by
-        cases settle with
-        | stay => exact hq
-        | relisten _ _ settle => exact settle_listen_queue lw _ _ _ _ settle hq
-      have hp : HostOk lw (if row'.reports.pending then { settled with reports_owed := true }
-          else settled) := by
-        split <;> exact hs
+    | @live row row' back _ _ _ _ _ _ _ _ owe =>
+      have hp : HostOk lw (if row'.reports.pending
+          then { h with rows := back (some row'), reports_owed := true }
+          else { h with rows := back (some row') }) := by
+        split <;> exact hq
       cases owe with
       | none => exact hp
       | reset _ _ owe => exact owe_with_ts_queue lw _ _ _ _ _ _ _ _ _ owe hp
@@ -332,18 +318,8 @@ theorem report_queue (s s' : Tcp M Bf Rn Rw Ow)
                   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
                   simp only [uncurry] at h
                   obtain ⟨_, _, h⟩ := bind_ok_inv h
-                  obtain ⟨⟨returned, listen⟩, _, h⟩ := bind_ok_inv h
-                  simp only [uncurry] at h
-                  obtain ⟨next, hnext, h⟩ := bind_ok_inv h
-                  have nextQueue : HostOk lw next := by
-                    split at hnext
-                    · obtain ⟨⟨_, placed⟩, settle, hnext⟩ := bind_ok_inv hnext
-                      simp only [uncurry] at hnext
-                      rw [← ok_inj hnext]
-                      exact settle_listen_queue lw _ _ _ _ settle hq
-                    · rw [← ok_inj hnext]
-                      exact hq
-                  split at h <;> rw [← ok_inj h] <;> exact nextQueue
+                  obtain ⟨_, _, h⟩ := bind_ok_inv h
+                  split at h <;> rw [← ok_inj h] <;> exact hq
 
 /-- The trait's `arrive` keeps the queue. -/
 theorem arrive_queue (s : Tcp M Bf Rn Rw Ow) (now : U64)

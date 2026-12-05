@@ -76,9 +76,6 @@ theorem return_listen_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hk : IdleKept ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true }) rowI now)
     (hrs : rs.from_tw = false ∧ rs.saved = none)
     (hcold : ColdMaskSound (listenOf rowI rs cm))
-    (hlisten : ∀ j r2, j ≠ at_ → SlotSome mem s j r2 →
-      r2.state = .Listen → row.ends.local_port = r2.ends.local_port →
-      bounds_overlap row.bound r2.bound = ok false ∧ bounds_overlap r2.bound row.bound = ok false)
     (hrt : row.timers.retransmit.val ≤ now.val ∧
       row.timers.retransmit.val < seq.FAR.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
@@ -95,7 +92,7 @@ theorem return_listen_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       DueInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n  := by
   exact (return_listen_keep_step_onTime hRel hR hRows hnb hdueBefore hnow hslot hmut hst hop
-    hnotw hmax retry hr2 hno hk hrs hcold hlisten hrt hsyn_pa).1
+    hnotw hmax retry hr2 hno hk hrs hcold hrt hsyn_pa).1
 
 #print axioms return_listen_keep_step
 

@@ -355,7 +355,6 @@ theorem synRecv_crossing_arm_taken (stepOk : SynRecvCrossingStepOk) :
   subst hreply
   -- The take writes the final row back.
   have htk := TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen
-    (by rw [hst'']; intro h0; cases h0)
   have harr := htake_arr _ _ htk
   -- The decision's host-side facts.
   obtain ⟨hxt, hb, -, -, -, -⟩ :=

@@ -87,7 +87,7 @@ theorem tick_loop_records {s : Tcp M Bf Rn Rw Ow}
         omega
       have continueWith (middle : Tcp M Bf Rn Rw Ow) (events : List (CallsEv Msg))
           (histories : Nat → List (Inc Msg))
-          (step : Tcp.tick_loop mem s s.clock count i = Tcp.tick_loop mem middle s.clock count next)
+          (step : TcpLayerTopTimersTickHost.tickLoopOn mem s s.clock count i = TcpLayerTopTimersTickHost.tickLoopOn mem middle s.clock count next)
           (clock : middle.clock = s.clock)
           (countMiddle : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count middle.rows = ok count)
           (kept : TcpTopRel mem laws config key middle (l ++ events) h)
@@ -203,11 +203,11 @@ theorem tick_records_at_clocked {s clocked : Tcp M Bf Rn Rw Ow}
     (ranges : ∀ j row, SlotSome mem clocked j row →
       TickRecordInputs laws config key cs j row clocked.clock)
     (deferred : TickDeferredReceipt laws config key) :
-    Tcp.tick mem s now = Tcp.tick_loop mem clocked clocked.clock count 0#usize ∧
+    Tcp.tick mem s now = TcpLayerTopTimersTickHost.tickLoopOn mem clocked clocked.clock count 0#usize ∧
       TickLoopResult laws config key clocked l h count 0#usize := by
   constructor
   · rw [Tcp.tick, step, bind_ok]
-    simp only [uncurry_apply_pair, counted, bind_ok, clock]
+    simp only [uncurry_apply_pair, counted, bind_ok, clock, TcpLayerTopTimersTickHost.tickLoopOn]
   · exact tick_loop_records rel reads rows notBefore due counted
       (fun j row _ present => ranges j row present) deferred
 

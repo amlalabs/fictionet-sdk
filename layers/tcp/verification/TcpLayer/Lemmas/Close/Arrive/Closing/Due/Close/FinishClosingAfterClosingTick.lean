@@ -543,7 +543,7 @@ theorem finish_closing_after_closing_tick
         have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
           start net bytes sy ce now (effNow start now) decoded seg i index (stepped start now) after
           listener back ends present echo step decode segment keepSeg stamps findStepped tick found
-          mutate listening readEnds ((seg.flags &&& arrive.ACK) != 0#u8) open_
+          mutate readEnds ((seg.flags &&& arrive.ACK) != 0#u8) open_
           (fun _ => wouldReset) (fun _ => opening)).1 offered
         have control := controlOf proto dg src dst decoded seg inputEq addresses network data decode
           segment (fullBefore offered.1) (by simp [noRst])
@@ -705,11 +705,7 @@ theorem closing_tick_for_take_exists
         mem.coreconvertAsMutSelf_RunsSliceRunInst row eff row0 := by
       unfold TickRun
       rw [ite_eq_right (fun d => d.elim notWake notFar)]
-    have noListen : backToListen row.state row0.state = false := by
-      rcases state with h0 | h0 <;> simp [backToListen, row0, h0]
     have spec := tick_row_for_take_spec mem s i eff row row0 back readMut run
-    rw [noListen] at spec
-    simp only [Bool.false_eq_true, ↓reduceIte] at spec
     exact ⟨stateClosed row0.state, raiseFlags row0 { s with rows := back (some row0) }, spec⟩
 
 /-- Two hosts holding the same `CLOSING` or `LAST-ACK` row at slot `i` agree on
@@ -750,8 +746,6 @@ theorem closing_tick_closed_same
       exact bumped
     · simp only [trigger] at ht
       simp only [row1, trigger, ht, ↓reduceIte]
-  have noListen : backToListen row.state row1.state = false := by
-    rcases state with h0 | h0 <;> simp [backToListen, h0]
   obtain ⟨_, back₁, read₁, mut₁⟩ := laws.rows.1 s₁.rows i
   have ⟨_, _, _, slotRead₁⟩ := slot₁
   rw [slotRead₁] at read₁
@@ -762,8 +756,6 @@ theorem closing_tick_closed_same
   obtain rfl := ok_inj read₂
   have spec₁ := tick_row_for_take_spec mem s₁ i eff row row1 back₁ mut₁ run
   have spec₂ := tick_row_for_take_spec mem s₂ i eff row row1 back₂ mut₂ run
-  rw [noListen] at spec₁ spec₂
-  simp only [Bool.false_eq_true, ↓reduceIte] at spec₁ spec₂
   have eq₁ := (Prod.mk.inj (ok_inj (tick₁.symm.trans spec₁))).1
   have eq₂ := (Prod.mk.inj (ok_inj (tick₂.symm.trans spec₂))).1
   exact eq₁.trans eq₂.symm

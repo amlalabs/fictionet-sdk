@@ -1038,14 +1038,11 @@ theorem deferred_backoff_step_plus
       (fun _ found _ feedback same => by
         obtain ⟨x, _, rfl⟩ := List.mem_map.1 found
         cases x <;> simp [closeEv] at same)).2.2
-  have hnoLis : backToListen row.state row1.state = false := by
-    rw [hwf.state]; rcases open_cases hopen with hs | hs | hs | hs <;> simp [backToListen, hs]
   have hclF_st : TcpLayerTopTimersTickTake.stateClosed row1.state = false := by
     rw [hwf.state]; rcases open_cases hopen with hs | hs | hs | hs <;>
       simp [TcpLayerTopTimersTickTake.stateClosed, hs]
   have selected := tick_row_for_take_spec mem s at_ clk row row1 back hmut hdispatch
-  rw [hnoLis, hclF_st] at selected
-  simp only [Bool.false_eq_true, ↓reduceIte] at selected
+  rw [hclF_st] at selected
   have hpair_tick := ok_inj (htick.symm.trans selected)
   have hclF : closed = false := (Prod.mk.inj hpair_tick).1
   have hafterInst : after = installed := (Prod.mk.inj hpair_tick).2

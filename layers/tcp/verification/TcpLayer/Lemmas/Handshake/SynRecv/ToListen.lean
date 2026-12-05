@@ -123,7 +123,7 @@ theorem ended_snoc_toListen (p : List Event) (x : Rx) (hact : x.d.action = .toLi
 /-- A log whose next log returns to LISTEN has ended (its last event is a
 `toListen` arrival or a `toListenTimeout` close). -/
 theorem ended_of_nextStart_listen {M : Type} (c : Conn M) (before : Option (Conn M))
-    (blocked : Bool) (h : nextStart c before blocked = .listen) : ended c.proto = true := by
+    (h : nextStart c before = .listen) : ended c.proto = true := by
   unfold nextStart at h
   cases hl : c.proto.getLast? with
   | none => simp only [hl] at h; simp at h

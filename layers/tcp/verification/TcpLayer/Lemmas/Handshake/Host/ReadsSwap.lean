@@ -318,8 +318,6 @@ theorem foldl_own_eq :
     exact foldl_own_eq xs ys _ h.2
 
 theorem toListenOk_of_readings {log : List (HostEv Message)} {cs1 cs2 : Nat → List (Inc Message)}
-    (hrec : ∀ pre n, recordAt cs1 pre n = recordAt cs2 pre n)
-    (hown : ∀ n, (cs1 n).map (fun c : Inc Message => c.own) = (cs2 n).map (fun c : Inc Message => c.own))
     (hstart : ∀ n, (cs1 n).map (·.start) = (cs2 n).map (·.start))
     (hlive : ∀ (n idx : Nat) (c : Inc Message), (cs1 n)[idx]? = some c → ended c.proto = true →
       nextStart c.toConn = .listen →
@@ -327,33 +325,16 @@ theorem toListenOk_of_readings {log : List (HostEv Message)} {cs1 cs2 : Nat → 
     (h : ToListenOk log cs2) : ToListenOk log cs1 := by
   intro n hn idx c hc hend hns
   obtain ⟨c0, hc0, hend0, hns0⟩ := hlive n idx c hc hend hns
-  have key := h n hn idx c0 hc0 hend0 hns0
-  have hk : ((cs1 n).take (idx + 1)).foldl (fun acc x => acc + x.own.length) 0 =
-      ((cs2 n).take (idx + 1)).foldl (fun acc x => acc + x.own.length) 0 :=
-    foldl_own_eq _ _ 0 (by rw [List.map_take, List.map_take, hown n])
-  have hbl : otherListenerAt cs1 = otherListenerAt cs2 := by
-    funext pre nm aw
-    unfold otherListenerAt
-    simp only [hrec]
+  obtain ⟨d2, hd2, hst2⟩ := h n hn idx c0 hc0 hend0 hns0
   have hnext : ((cs1 n)[idx + 1]?).map (·.start) = ((cs2 n)[idx + 1]?).map (·.start) := by
     rw [← List.getElem?_map, ← List.getElem?_map, hstart n]
-  dsimp only at key ⊢
-  rw [hk, hbl]
+  rw [hd2] at hnext
   cases h1 : (cs1 n)[idx + 1]? with
-  | none =>
-    cases h2 : (cs2 n)[idx + 1]? with
-    | none => rw [h2] at key; exact key
-    | some d2 => rw [h1, h2] at hnext; simp at hnext
+  | none => rw [h1] at hnext; simp at hnext
   | some d1 =>
-    cases h2 : (cs2 n)[idx + 1]? with
-    | none => rw [h1, h2] at hnext; simp at hnext
-    | some d2 =>
-      rw [h1, h2] at hnext
-      simp only [Option.map_some, Option.some.injEq] at hnext
-      rw [h2] at key
-      dsimp only at key ⊢
-      rw [hnext]
-      exact key
+    rw [h1] at hnext
+    simp only [Option.map_some, Option.some.injEq] at hnext
+    exact ⟨d1, rfl, hnext.trans hst2⟩
 
 /-- `HostReads` with the last log of record `nm` read under `a'`, for a last
 log started fresh or in LISTEN with no processed segment. -/
@@ -374,7 +355,7 @@ theorem hostReads_agreed_swap {Secret : Type}
     HostReads cfgOf secret tolPpm cfg log (swapCs cs nm init last a') := by
   have hres : last.start.isResumed = false := by rcases hstart with h | h <;> rw [h] <;> rfl
   have hreo : last.start ≠ .reopened := by rcases hstart with h | h <;> rw [h] <;> decide
-  obtain ⟨hrecs, hevok, ⟨hopen1, hopen2⟩, huniq, hact, hlisten, htol, hpw⟩ := hreads
+  obtain ⟨hrecs, hevok, ⟨hopen1, hopen2⟩, huniq, hact, htol, hpw⟩ := hreads
   have hrec := recordAt_swap a' hcs_nm hnp
   have hheld := held_swap a' hcs_nm hnp
   have hts := tsForNewAt_swap (L := last) a' hcs_nm
@@ -382,7 +363,7 @@ theorem hostReads_agreed_swap {Secret : Type}
     unfold swapCs; simp
   have hcso : ∀ n, n ≠ nm → swapCs cs nm init last a' n = cs n := by
     intro n hn; unfold swapCs; simp [hn]
-  refine ⟨?_, ?_, ⟨hopen1, ?_⟩, ?_, ?_, ?_, ?_, hpw⟩
+  refine ⟨?_, ?_, ⟨hopen1, ?_⟩, ?_, ?_, ?_, hpw⟩
   -- RecReads of every record
   · intro n hn
     by_cases heq : n = nm
@@ -479,18 +460,8 @@ theorem hostReads_agreed_swap {Secret : Type}
           simp only [Option.map_some, Option.some.injEq] at hpair
           exact Or.inr ⟨c0, by rw [hcs_nm]; exact hi0, by rw [← hpair]; exact hcp⟩
       · exact Or.inr ⟨c, by rw [← hcso n heqn]; exact hinc, hcp⟩
-  -- listener uniqueness
-  · intro i n1 n2 aw1 aw2 hne h1 h2
-    rw [hrec] at h1 h2
-    exact hlisten i n1 n2 aw1 aw2 hne h1 h2
   -- ToListenOk
-  · refine toListenOk_of_readings hrec ?_ ?_ ?_ htol
-    · intro n
-      by_cases heqn : n = nm
-      · subst heqn
-        rw [hcsn, hcs_nm]
-        simp only [List.map_append, List.map_cons, List.map_nil]
-      · rw [hcso n heqn]
+  · refine toListenOk_of_readings ?_ ?_ htol
     · intro n
       by_cases heqn : n = nm
       · subst heqn

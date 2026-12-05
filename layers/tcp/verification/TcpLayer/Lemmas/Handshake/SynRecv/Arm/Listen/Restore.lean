@@ -256,18 +256,13 @@ theorem arm_toListen_restore_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
       simpa using hd
   have restoredState : c'.incarnation.state = TcpLayerTier1.restoredTimeWaitState sv eff :=
     TcpLayerTier1.restore_time_wait_at_state _ _ _ _ timed c' eff sv present hrow
-  have notListening : c'.incarnation.state ≠ .Listen := by
-    rw [restoredState]
-    unfold TcpLayerTier1.restoredTimeWaitState
-    split <;> exact nofun
   obtain ⟨presentStamp, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
   have hspec := (F.take_spec hsr false presentStamp ecr hmarks hwr).2 (fun h0 => by cases h0.2)
   -- The restored row can close at once (expired deadline), so the reset marks follow its state.
   obtain ⟨tos, hop, hrm⟩ := TcpLayerTopHandshakeSynRecvArmOtherRx.resetMarks_exists
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c'
-  have htk := (hspec .None c' tos hop _ hopen hrm
-    ⟨(fun h0 => (notListening h0.2).elim), fun _ => rfl⟩).1 rfl
+  have htk := (hspec .None c' tos hop hopen hrm).1 rfl
   have hn : row.now.val ≤ eff.val :=
     Nat.le_trans (hrel.clock_inv.row_now_le at_ row hslot) (by rw [F.eff_eq]; exact Nat.le_max_right _ _)
   have hclk2 : s2.clock.val = max (callTime now) s.clock.val := by rw [F.clock2]; exact F.eff_eq

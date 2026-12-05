@@ -237,11 +237,7 @@ theorem closing_tick_closes_of_closed
         mem.coreconvertAsMutSelf_RunsSliceRunInst row eff row0 := by
       unfold TickRun
       rw [ite_eq_right (fun d => d.elim notWake notFar)]
-    have noListen : backToListen row.state row0.state = false := by
-      rcases state with h0 | h0 <;> simp [backToListen, row0, h0]
     have spec0 := tick_row_for_take_spec mem s i eff row row0 back readMut run0
-    rw [noListen] at spec0
-    simp only [Bool.false_eq_true, ↓reduceIte] at spec0
     have closedEq := (Prod.mk.inj (TcpLayerScoreboard.ok_inj (tick.symm.trans spec0))).1
     exact notClosed ((stateClosed_iff row0.state).mp closedEq.symm)
   have run1 : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -250,11 +246,7 @@ theorem closing_tick_closes_of_closed
     unfold TickRun
     rw [ite_eq_left (Or.inl wake)]
     exact bumped
-  have noListen : backToListen row.state row'.state = false := by
-    rcases state with h0 | h0 <;> simp [backToListen, h0]
   have spec1 := tick_row_for_take_spec mem s i eff row row' back readMut run1
-  rw [noListen] at spec1
-  simp only [Bool.false_eq_true, ↓reduceIte] at spec1
   have row'Closed : row'.state = .Closed :=
     (stateClosed_iff row'.state).mp
       ((Prod.mk.inj (TcpLayerScoreboard.ok_inj (tick.symm.trans spec1))).1.symm)
@@ -420,12 +412,8 @@ theorem closingDue_kept
     obtain ⟨_, _, _, hr⟩ := hslot
     rw [hrd] at hr
     rw [hmut, TcpLayerArrive.ok_inj hr]
-  have hback : backToListen row.state row1.state = false := by
-    rcases state with h0 | h0 <;> rw [h0] <;> rfl
   have htk1 := tick_row_for_take_spec mem s i (TcpLayerStepClock.effNow s now) row row1 back
     hmut' (harr_eq ▸ hrun1)
-  rw [hback] at htk1
-  simp only [Bool.false_eq_true, ↓reduceIte] at htk1
   have hnot_closed : row1.state ≠ .Closed := by
     intro hcl1
     have hsc : stateClosed row1.state = true := (stateClosed_iff row1.state).mpr hcl1

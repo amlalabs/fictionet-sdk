@@ -1671,7 +1671,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                     · rename_i htl; simp only [htl, ↓reduceIte]
                       split at h
                       · cases h
-                      · rename_i hnr; simp only [hnr, ↓reduceIte]; rfl
+                      · rename_i hnr; simp only [hnr, ↓reduceIte]
                     · split at h <;> cases h
                   | closed _ c0 =>
                     cases c0 with
@@ -1679,7 +1679,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                       simp only at h ⊢
                       split at h
                       · cases h
-                      · rename_i hnr; simp only [hnr, ↓reduceIte]; rfl
+                      · rename_i hnr; simp only [hnr, ↓reduceIte]
                     | hardIcmp _ => exact h
                     | _ => simp at h
                   | _ => simp at h
@@ -1712,7 +1712,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                             · rename_i htl; simp only [htl, ↓reduceIte]
                               split at hli
                               · cases hli
-                              · rename_i hnr; simp only [hnr, ↓reduceIte]; rfl
+                              · rename_i hnr; simp only [hnr, ↓reduceIte]
                             · split at hli <;> cases hli
                           | closed _ c0 =>
                             cases c0 with
@@ -1720,7 +1720,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                               simp only at hli ⊢
                               split at hli
                               · cases hli
-                              · rename_i hnr; simp only [hnr, ↓reduceIte]; rfl
+                              · rename_i hnr; simp only [hnr, ↓reduceIte]
                             | hardIcmp _ => exact hli
                             | _ => simp at hli
                           | _ => simp at hli

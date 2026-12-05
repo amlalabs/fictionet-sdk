@@ -597,12 +597,11 @@ theorem tick_if_not_deferred_spec {B E : Type}
     (htick : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
       ∃ row1, output.Conn.tick bR bM eR eM row now = ok row1) :
     ((row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      tick_if_not_deferred bR bM eR eM row now = ok ((false, false, false), row)) ∧
+      tick_if_not_deferred bR bM eR eM row now = ok ((false, false), row)) ∧
     ((row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
       ∃ row1, output.Conn.tick bR bM eR eM row now = ok row1 ∧
         tick_if_not_deferred bR bM eR eM row now =
-          ok ((row1.reports.pending, row1.retrans.negative_advice_owed,
-            decide (row.incarnation.state = .SynReceived) && decide (row1.incarnation.state = .Listen)), row1)) := by
+          ok ((row1.reports.pending, row1.retrans.negative_advice_owed), row1)) := by
   have hval : (row.incarnation.cold_mask &&& conn.COLD_DEFERRED).val =
       (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := rfl
   constructor
@@ -615,15 +614,11 @@ theorem tick_if_not_deferred_spec {B E : Type}
   · intro hzero
     obtain ⟨row1, htick_eq⟩ := htick hzero
     refine ⟨row1, htick_eq, ?_⟩
-    have hself : ∀ (r : conn.Conn B E) (x : conn.State), r.incarnation.state = x →
-        ({ r with incarnation.state := x } : conn.Conn B E) = r := fun r x hx => by rw [← hx]
     unfold tick_if_not_deferred
     simp only [lift, bind_ok]
     have hzero_u8 : row.incarnation.cold_mask &&& conn.COLD_DEFERRED = 0#u8 :=
       UScalar.eq_of_val_eq (by simpa [hval] using hzero)
-    simp only [hzero_u8, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-    rcases hst : row.incarnation.state <;> rcases hst1 : row1.incarnation.state <;>
-      simp [hst, hst1, htick_eq, hself row _ hst, hself row1 _ hst1]
+    simp only [hzero_u8, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, htick_eq, bind_ok]
 
 #print axioms tickEcnRelease_no_handoff
 #print axioms tickEcnRelease_deferred_step

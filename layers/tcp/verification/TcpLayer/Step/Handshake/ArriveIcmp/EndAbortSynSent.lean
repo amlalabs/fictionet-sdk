@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.Parts
 
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: case 5: a hard ICMP error in SYN-SENT in flight (user.Conn.abort) -/
 
@@ -534,87 +535,64 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
         exact hmem)
     { count_ok := by obtain ⟨n, hn, hle⟩ := hrows.count_ok; exact ⟨n, hcnt_eq.trans hn, hle⟩
       listen_start_clean := hlistenClean
-      cold_mask_sound := fun j rj hsj => by
+      rows := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · obtain ⟨htx, hrx⟩ := hrows.cold_mask_sound at_ row hslot
-          constructor
-          · intro h1
-            rw [show row2.cold_mask = row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) from rfl, hcm_bits.2.1]
-            apply htx
-            simp only [coldTx, row2, synSentAbortedRow, Bool.or_eq_true] at h1 ⊢
-            rcases h1 with (((((((((((h | h) | h) | h) | h) | h) | h) | h) | h) | h) | h) | h)
-            · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl h))))))))))
-            · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h))))))))))
-            · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h)))))))))
-            · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h))))))))
-            · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h)))))))
-            · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h))))))
-            · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h)))))
-            · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h))))
-            · exact Or.inl (Or.inl (Or.inl (Or.inr h)))
-            · simp at h
-            · simp at h
-            · exact Or.inr h
-          · intro h2
-            rw [show row2.cold_mask = row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) from rfl, hcm_bits.2.2]
-            apply hrx
-            simp only [coldRx, row2, synSentAbortedRow, Bool.or_eq_true] at h2 ⊢
-            rcases h2 with (((((((((h | h) | h) | h) | h) | h) | h) | h) | h) | h)
-            · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl h))))))))
-            · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h))))))))
-            · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h)))))))
-            · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h))))))
-            · exfalso; exact absurd h (by simp [hftwf])
-            · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h))))
-            · exact Or.inl (Or.inl (Or.inl (Or.inr h)))
-            · exact Or.inl (Or.inl (Or.inr h))
-            · exact Or.inl (Or.inr h)
-            · exact Or.inr h
-        · exact hrows.cold_mask_sound j rj hsj
-      live_no_reset := fun j rj hsj hne => by
-        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · exact absurd rfl hne
-        · exact hrows.live_no_reset j rj hsj hne
-      live_no_close_report := fun j rj hsj hne => by
-        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · exact absurd rfl hne
-        · exact hrows.live_no_close_report j rj hsj hne
-      est_fin_none := fun j rj hsj => by
-        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · intro established; cases established
-        · exact hrows.est_fin_none j rj hsj
-      est_recv_fin := fun j rj hsj => by
-        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · intro established; cases established
-        · exact hrows.est_recv_fin j rj hsj
-      rx_shift_eq := fun j rj hsj => by
-        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · exact hrows.rx_shift_eq at_ row hslot
-        · exact hrows.rx_shift_eq j rj hsj
-      retrans_limits_wf := fun j rj hsj => by
-        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · exact hrows.retrans_limits_wf at_ row hslot
-        · exact hrows.retrans_limits_wf j rj hsj
-      syn_una_iss_sync := fun j rj hsj hft0 => by
-        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · exact False.elim hft0
-        · exact hrows.syn_una_iss_sync j rj hsj hft0
-      ts_offset_sync := fun j rj hsj hft0 => by
-        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · exact False.elim hft0
-        · exact hrows.ts_offset_sync j rj hsj hft0
-      receive_shift_sync := fun j rj hsj hft0 => by
-        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · exact False.elim hft0
-        · exact hrows.receive_shift_sync j rj hsj hft0
-      pre_sync_clean := fun j rj hsj => by
-        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · refine ⟨fun _ => hf_i.window_limit, (fun h => by cases h), (fun h => by cases h)⟩
-        · exact hrows.pre_sync_clean j rj hsj
-      send_max_le_buf := fun j rj hsj hft0 => by
-        rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · exact False.elim hft0
-        · exact hrows.send_max_le_buf j rj hsj hft0
+        · exact
+            { (hrows.rows at_ row hslot) with
+              cold_mask_sound := by
+                  obtain ⟨htx, hrx⟩ := hrows.cold_mask_sound at_ row hslot
+                  constructor
+                  · intro h1
+                    rw [show row2.cold_mask = row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) from rfl, hcm_bits.2.1]
+                    apply htx
+                    simp only [coldTx, row2, synSentAbortedRow, Bool.or_eq_true] at h1 ⊢
+                    rcases h1 with (((((((((((h | h) | h) | h) | h) | h) | h) | h) | h) | h) | h) | h)
+                    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl h))))))))))
+                    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h))))))))))
+                    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h)))))))))
+                    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h))))))))
+                    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h)))))))
+                    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h))))))
+                    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h)))))
+                    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h))))
+                    · exact Or.inl (Or.inl (Or.inl (Or.inr h)))
+                    · simp at h
+                    · simp at h
+                    · exact Or.inr h
+                  · intro h2
+                    rw [show row2.cold_mask = row.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW) from rfl, hcm_bits.2.2]
+                    apply hrx
+                    simp only [coldRx, row2, synSentAbortedRow, Bool.or_eq_true] at h2 ⊢
+                    rcases h2 with (((((((((h | h) | h) | h) | h) | h) | h) | h) | h) | h)
+                    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl h))))))))
+                    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h))))))))
+                    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h)))))))
+                    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h))))))
+                    · exfalso; exact absurd h (by simp [hftwf])
+                    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h))))
+                    · exact Or.inl (Or.inl (Or.inl (Or.inr h)))
+                    · exact Or.inl (Or.inl (Or.inr h))
+                    · exact Or.inl (Or.inr h)
+                    · exact Or.inr h
+              live_no_reset := fun hne => by
+                  exact absurd rfl hne
+              live_no_close_report := fun hne => by
+                  exact absurd rfl hne
+              est_fin_none := by
+                  intro established; cases established
+              est_recv_fin := by
+                  intro established; cases established
+              syn_una_iss_sync := fun hft0 => by
+                  exact False.elim hft0
+              ts_offset_sync := fun hft0 => by
+                  exact False.elim hft0
+              receive_shift_sync := fun hft0 => by
+                  exact False.elim hft0
+              pre_sync_clean := by
+                  refine ⟨fun _ => hf_i.window_limit, (fun h => by cases h), (fun h => by cases h)⟩
+              send_max_le_buf := fun hft0 => by
+                  exact False.elim hft0 }
+        · exact hrows.rows j rj hsj
       reopen_no_syn_data := fun n hn c0 hc0 y m hcar => by
         rw [hnames_iff] at hn
         by_cases hnn : n = nm
@@ -753,12 +731,6 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
         · rcases (hslot_cases i2 r2).mp hs2 with ⟨rfl, rfl⟩ | ⟨_, hs2⟩
           · exact False.elim hft2
           · exact hrows.unique_tcb i1 i2 r1 r2 hne hs1 hs2 hft1 hft2
-      unique_listen := fun i1 i2 r1 r2 hne hs1 hs2 hl1 hl2 hp => by
-        rcases (hslot_cases i1 r1).mp hs1 with ⟨rfl, rfl⟩ | ⟨_, hs1⟩
-        · cases hl1
-        · rcases (hslot_cases i2 r2).mp hs2 with ⟨rfl, rfl⟩ | ⟨_, hs2⟩
-          · cases hl2
-          · exact hrows.unique_listen i1 i2 r1 r2 hne hs1 hs2 hl1 hl2 hp
       reopen_saved_sync := fun j rj c0 ha hftw => by
         obtain ⟨hja, ha0⟩ := hact_other j rj c0 ha
         have hne_id := hslot_ne_nm j rj hja ha0.1

@@ -42,7 +42,6 @@ open TcpLayerTopHandshakeSynRecvUnsentRfc TcpLayerTopHandshakeSynRecvUnsentEnv
 open TcpLayerTopHandshakeSynRecvArmListenBase TcpLayerTopHandshakeSynRecvArmListenTimes
 open TcpLayerTopHandshakeSynRecvEndNextResumed
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
-open TcpLayerTopHandshakeSynRecvClose (closeListenRow)
 open TcpLayerTopTimersTickFrame (SlotUpdate slotInv_host)
 open TcpLayerTopTimersTickTake (raiseFlags)
 open TcpLayerTopHandshakeSynRecvArmOtherRx
@@ -125,13 +124,11 @@ theorem unsent_arm_replyRst0_full_plus {mem : memory.Memory M Bf Rn Rw Ow}
     refine ⟨fun h0 => ?_, fun _ => ⟨tx_tos_rst_spec _ _ _ _ c1', rfl⟩⟩
     rw [hst1] at h0
     rcases h0 with h0 | h0 <;> cases h0
-  have hsettle : TcpLayerTopHandshakeSynRecvTake.SettleStep mem s3 at_ { row with now := eff } c1' s3 :=
-    ⟨fun h0 => absurd h0.2 (by show row.state ≠ .Listen; rw [hsr]; intro h1; cases h1), fun _ => rfl⟩
   have hfull3 : s3'.owed_len = Slice.len ((owedLaw laws).view s3'.owed) := hfull
   obtain ⟨o, howe, hview⟩ := TcpLayerTopHandshakeSynRecvUnsentArms.owe_with_ts_full laws s3' hfull3 ends (.Reset 0#u32) (row.tos &&& 252#u8)
     row.hop_limit present (TcpLayerTopCloseSpec.resetTimestampValue c1') ecr
   have htake := ((SynRecvFront.take_spec F hsr false present ecr hmarks (fun _ => hwr)).2 hnot_full
-    (.Reset 0#u32) c1' (row.tos &&& 252#u8) row.hop_limit s3 hopen hmarksR hsettle).2
+    (.Reset 0#u32) c1' (row.tos &&& 252#u8) row.hop_limit hopen hmarksR).2
     { s3' with owed := o } (fun h0 => by cases h0) howe
   have harr := htake_arr _ _ htake
   -- The host owes resets.

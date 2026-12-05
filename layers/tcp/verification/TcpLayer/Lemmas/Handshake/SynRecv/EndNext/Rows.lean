@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Host
 import TcpLayer.Lemmas.Handshake.SynRecv.ToListen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.Parts
 
 /-! # A record's log ends and the next one starts: `RowsInv`, `NotBeforeInv`, `DueInv`
 
@@ -202,7 +203,7 @@ theorem endNext_listenClean (H : EndNextStep mem laws config key s s' cs l now a
   have hnm_l := (endNext_names H nm0).mp hnm0
   rcases endNext_mem_cases H hinc0 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨hold, _⟩
   · exact H.start_clean hns
-  · exact absurd (TcpLayerTopHandshakeSynRecvToListen.ended_of_nextStart_listen _ _ _ hns)
+  · exact absurd (TcpLayerTopHandshakeSynRecvToListen.ended_of_nextStart_listen _ _ hns)
       (by rw [H.d_not_ended]; intro h; cases h)
   · exact hRows.listen_start_clean _ hnm_l inc0 hold hns
 
@@ -236,62 +237,39 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ r
   have hslot_cs : ∀ i r0, i ≠ at_ → cs2 (slotRecordId i r0) = cs (slotRecordId i r0) :=
     fun i r0 hi => endCs_ne cs (hother i r0 hi)
   refine hRows.keep (gen := H.host_generation) (fun _ _ hnm => (endNext_names H _).mp hnm)
-    { count_ok := ?_, cold_mask_sound := ?_, live_no_reset := ?_,
-      live_no_close_report := ?_, est_fin_none := ?_, est_recv_fin := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_,
-      syn_una_iss_sync := ?_, ts_offset_sync := ?_, receive_shift_sync := ?_,
-      pre_sync_clean := ?_, send_max_le_buf := ?_,
+    { count_ok := ?_, rows := ?_,
       reopen_no_syn_data := endNext_reopClean H hRows, listen_start_clean := ?_,
       all_syns_ws := ?_, slot_wf := ?_,
-      closed_inc_ended := ?_, unique_tcb := ?_, unique_listen := ?_, reopen_saved_sync := ?_ }
+      closed_inc_ended := ?_, unique_tcb := ?_, reopen_saved_sync := ?_ }
   · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [H.count]; exact hc, hle⟩
   · intro i r0 hs'
     rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact H.cold
-    · exact hRows.cold_mask_sound i r0 hs
-  · intro i r0 hs' hne0
-    rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · rw [H.reset]; exact hlive_rst
-    · exact hRows.live_no_reset i r0 hs hne0
-  · intro i r0 hs' hne0
-    rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · rw [H.reports_kept.1]; exact hRows.live_no_close_report i row H.slot hne_cl
-    · exact hRows.live_no_close_report i r0 hs hne0
-  · intro i r0 hs' established
-    rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact False.elim (H.not_established established)
-    · exact hRows.est_fin_none i r0 hs established
-  · intro i r0 hs' established
-    rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact False.elim (H.not_established established)
-    · exact hRows.est_recv_fin i r0 hs established
-  · intro i r0 hs'
-    rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · rw [H.rx_storage]; exact hRows.rx_shift_eq i row H.slot
-    · exact hRows.rx_shift_eq i r0 hs
-  · intro i r0 hs'
-    rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact H.retrans_wf
-    · exact hRows.retrans_limits_wf i r0 hs
-  · intro i r0 hs' hft0
-    rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact H.syn_una_iss hft0
-    · exact hRows.syn_una_iss_sync i r0 hs hft0
-  · intro i r0 hs' hft0
-    rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact H.ts_offset hft0
-    · exact hRows.ts_offset_sync i r0 hs hft0
-  · intro i r0 hs' hft0
-    rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact H.receive_shift hft0
-    · exact hRows.receive_shift_sync i r0 hs hft0
-  · intro i r0 hs'
-    rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact H.pre_sync
-    · exact hRows.pre_sync_clean i r0 hs
-  · intro i r0 hs' hft0
-    rcases endNext_slot_rel H i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact H.send_max_le_buf hft0
-    · exact hRows.send_max_le_buf i r0 hs hft0
+    · exact
+        { cold_mask_sound := by
+              exact H.cold
+          live_no_reset := fun hne0 => by
+              rw [H.reset]; exact hlive_rst
+          live_no_close_report := fun hne0 => by
+              rw [H.reports_kept.1]; exact hRows.live_no_close_report i row H.slot hne_cl
+          est_fin_none := fun established => by
+              exact False.elim (H.not_established established)
+          est_recv_fin := fun established => by
+              exact False.elim (H.not_established established)
+          rx_shift_eq := by
+              rw [H.rx_storage]; exact hRows.rx_shift_eq i row H.slot
+          retrans_limits_wf := by
+              exact H.retrans_wf
+          syn_una_iss_sync := fun hft0 => by
+              exact H.syn_una_iss hft0
+          ts_offset_sync := fun hft0 => by
+              exact H.ts_offset hft0
+          receive_shift_sync := fun hft0 => by
+              exact H.receive_shift hft0
+          pre_sync_clean := by
+              exact H.pre_sync
+          send_max_le_buf := fun hft0 => by
+              exact H.send_max_le_buf hft0 }
+    · exact hRows.rows i r0 hs
   · -- listen_start_clean
     intro nm0 hnm0 inc0 hinc0 hns
     exact endNext_listenClean H hRows nm0 hnm0 inc0 hinc0 hns
@@ -350,15 +328,6 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ r
     · rcases endNext_slot_rel H j r2 hs2 with ⟨rfl, rfl⟩ | ⟨_, h2⟩
       · rw [H.ends_eq hf2]; exact hRows.unique_tcb i j r1 row hne_ij h1 H.slot hf1 hft
       · exact hRows.unique_tcb i j r1 r2 hne_ij h1 h2 hf1 hf2
-  · -- unique_listen
-    intro i j r1 r2 hne_ij hs1 hs2 hl1 hl2 hport
-    rcases endNext_slot_rel H i r1 hs1 with ⟨rfl, rfl⟩ | ⟨hi, h1⟩
-    · rcases endNext_slot_rel H j r2 hs2 with ⟨rfl, rfl⟩ | ⟨hj, h2⟩
-      · exact absurd rfl hne_ij
-      · exact (H.unique_listen hl1 j r2 hj h2 hl2 hport).1
-    · rcases endNext_slot_rel H j r2 hs2 with ⟨rfl, rfl⟩ | ⟨_, h2⟩
-      · exact (H.unique_listen hl2 i r1 hi h1 hl1 hport.symm).2
-      · exact hRows.unique_listen i j r1 r2 hne_ij h1 h2 hl1 hl2 hport
   · -- reopen_saved_sync
     intro i r0 inc0 hact_i hftw
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨hne_i, hact0⟩

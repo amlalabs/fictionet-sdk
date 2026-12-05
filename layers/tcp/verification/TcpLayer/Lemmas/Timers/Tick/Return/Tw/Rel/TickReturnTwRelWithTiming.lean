@@ -199,8 +199,6 @@ theorem tick_return_tw_rel_with_timing_records {s s' : Tcp M Bf Rn Rw Ow} {l : L
     have hfacts : row1.generation = row.generation ∧ row1.ends = row.ends ∧
         row1.state = .Closed := by
       subst hrow'' hrI; exact ⟨rfl, sameEnds, rfl⟩
-    have hbtl : backToListen row.state row1.state = false := by rw [hst, hfacts.2.2]; rfl
-    simp only [hbtl, Bool.false_eq_true, ↓reduceIte] at htick
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
     obtain ⟨es, hrel, hat, hown, suffix, post⟩ := TcpLayerTopTimersTickReturnTwClose.return_tw_close_step_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hst hftw hmax retry hr2
       hno hk' savedRead hnoProbe restoredMask hd hcl1 hrt hsyn_pa
@@ -218,9 +216,6 @@ theorem tick_return_tw_rel_with_timing_records {s s' : Tcp M Bf Rn Rw Ow} {l : L
         (twOf rowI saved mask).ends = row.ends ∧
         (twOf rowI saved mask).state = .TimeWait := by
       subst hrI; exact ⟨rfl, sameEnds, rfl⟩
-    have hbtl : backToListen row.state (twOf rowI saved mask).state = false := by
-      rw [hst, hfacts.2.2]; rfl
-    simp only [hbtl, Bool.false_eq_true, ↓reduceIte] at htick
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
     obtain ⟨⟨hrel, hat, hown, post⟩, timing⟩ :=
       TcpLayerTopTimersTickReturnTwStep.return_tw_keep_step_onTime_records hRel hR hRows hnb hdueBefore hnow hslot hmut hst hftw hmax retry hr2 hno hk'

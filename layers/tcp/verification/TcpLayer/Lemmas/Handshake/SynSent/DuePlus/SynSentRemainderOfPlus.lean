@@ -665,10 +665,8 @@ theorem synSent_due_tick_plus
     obtain ⟨_, _, _, _, _, _, hrow1Cl, _, _⟩ :=
       TcpLayerTopTimersTickCloseIdle.tick_row_idle_rel_with_timing
         hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped ⟨hwake.1, hwake.2⟩ hnotTw hidle
-    have hnoLis : TcpLayerTopTimersTickTake.backToListen row.state row1.state = false := by
-      rw [hrow1Cl, hss]; rfl
     have hcl_true : closed = true := by
-      rw [(hdirect hnoLis).1, hrow1Cl]; rfl
+      rw [hdirect.1, hrow1Cl]; rfl
     have hstClosed : cur.state = .Closed := closedIff.mp hcl_true
     subst hcl_true
     have hrec' : RecordsInv laws after cs' :=
@@ -698,10 +696,8 @@ theorem synSent_due_tick_plus
           TcpLayerTopTimersTickCloseR2.tick_row_r2_rel_with_timing_cs
             hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped ⟨hwake.1, hwake.2⟩ hnoIdle
             hret houtstanding hr2 (hinputs.2.1 hft houtstanding hr2).2 hnsr
-        have hnoLis : TcpLayerTopTimersTickTake.backToListen row.state row1.state = false := by
-          rw [hrow1Cl, hss]; rfl
         have hcl_true : closed = true := by
-          rw [(hdirect hnoLis).1, hrow1Cl]; rfl
+          rw [hdirect.1, hrow1Cl]; rfl
         have hstCl : cur.state = .Closed := closedIff.mp hcl_true
         subst hcl_true
         have hrec' : RecordsInv laws after cs' :=
@@ -773,7 +769,7 @@ theorem synSent_due_tick_plus
           rw [hss]; rfl
         have hselectedTick : Tcp.tick_row_for_take mem s0 slot s0.clock = ok (false, installed) := by
           rw [TcpLayerTopTimersTickTake.tick_row_for_take_spec mem s0 slot s0.clock row row1 back
-            hmut hactual, hstate, TcpLayerTopTimersTickRelOut.backToListen_same]
+            hmut hactual, hstate]
           simp only [Bool.false_eq_true, ↓reduceIte, hliveResult, installed]
         obtain ⟨hcl_eq, hinsta_eq⟩ := Prod.mk.inj (ok_inj (htick.symm.trans hselectedTick))
         subst hcl_eq; subst hinsta_eq
@@ -956,9 +952,7 @@ theorem synSent_due_tick_plus
         TcpLayerTopTimersTickCalm.slotInv_tick_calm _ _ _ _
           (TcpLayerTopTimersTickNow.slotInv_now_bump hinv hle_b hclkB) hft rfl hcalm hrun_bumped
       have hcurEq : cur = row1 := by
-        have hnoLis : TcpLayerTopTimersTickTake.backToListen row.state row1.state = false := by
-          rw [hstEq]; unfold TcpLayerTopTimersTickTake.backToListen; cases row.state <;> rfl
-        have hafterEq := (hdirect hnoLis).2
+        have hafterEq := hdirect.2
         obtain ⟨_, hrowsB⟩ := laws.rows.2.1 s0.rows slot row back hmut row1
         obtain ⟨_, _, _, hreadC⟩ := currentSlot
         rw [hafterEq] at hreadC

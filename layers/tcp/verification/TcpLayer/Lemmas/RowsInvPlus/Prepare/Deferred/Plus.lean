@@ -322,7 +322,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           (by simpa only [hmarked_id, hnm_marked] using hm_after)
           (by rw [hproto']; exact hRows_mid.all_syns_ws _ hm_mid.in_names inc (List.mem_of_getLast? lastInc))
     have hCP : TcpLayerTopFrameHost.ChangedPairs mem s'' at_ marked :=
-      TcpLayerTopFrameHost.changedPairs_of_same hStep hRows_mid rfl rfl rfl
+      TcpLayerTopFrameHost.changedPairs_of_same hStep hRows_mid rfl rfl
     have hRows_after : RowsInv mem laws config key s'' cs' (mid ++ [event]) :=
       TcpLayerTopFrameHostRows.rowsInv_after hStep hR_mid hRows_mid hR_mid_ev hClk_after hCR hCP
     have hCNB : TcpLayerTopFrameHostDue.ChangedNotBefore mem laws s'' cs' (mid ++ [event])

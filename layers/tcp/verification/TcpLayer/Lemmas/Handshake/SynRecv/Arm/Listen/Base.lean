@@ -18,7 +18,6 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Handshake.SynRecv.Front
-import TcpLayer.Lemmas.Handshake.SynRecv.Settle
 import TcpLayer.Lemmas.Scoreboard
 
 /-! # The SYN-RECEIVED arrival's arms: what every arm reads off the front
@@ -33,8 +32,6 @@ they share:
   record's pair is the arrival's, the layer's record of the step
   (`tcpReading.below`), the ports and local address, the return route, the
   dispatch to the record, and the arrival's time.
-* `listenConflict_back_iff`: writing the row back at `at_` changes no other
-  slot, so a conflicting listener elsewhere is the same before and after.
 * `slotSome_back`: the written-back row is in its slot.
 * `reports_back`: the row's report flag adds nothing to the host's.
 * `arriveObl_of_step`: a take that ends with the row (`.Row at_`) and a step
@@ -152,27 +149,6 @@ theorem slotSome_back {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws
   refine ⟨n, ?_, hlt, ?_⟩
   · rw [ht, F.back_count]; exact hn
   · rw [ht]; exact F.back_at c
-
-/-- A conflicting listener at another slot is the same after the write-back. -/
-theorem listenConflict_back_iff {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64}
-    {srcA dstA : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
-    {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
-    {sg : arrive.Seg} {ends : conn.Ends}
-    (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
-      eff s0 s2 back2 sg ends) (c : conn.Conn Bf Rn) (t : Tcp M Bf Rn Rw Ow)
-    (ht : t.rows = back2 (some c)) (p : U16) (bd : conn.Bound) :
-    TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem t at_ p bd ↔
-      TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s at_ p bd := by
-  constructor
-  · rintro ⟨j, r, hj, hs, hst, hp, hov⟩
-    exact ⟨j, r, hj, (slotSome_back_other F c t ht j r hj).mp hs, hst, hp, hov⟩
-  · rintro ⟨j, r, hj, hs, hst, hp, hov⟩
-    exact ⟨j, r, hj, (slotSome_back_other F c t ht j r hj).mpr hs, hst, hp, hov⟩
 
 /-- A row whose report flag is the old row's adds nothing to the host's flag. -/
 theorem reports_back {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}

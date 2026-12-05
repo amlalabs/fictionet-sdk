@@ -18,7 +18,6 @@ import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Data.General.RowWith
-import TcpLayer.Lemmas.Handshake.SynRecv.Settle
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Calm
 import TcpLayer.Lemmas.Timers.Tick.Calm.Rel
@@ -195,10 +194,7 @@ theorem tick_row_out_calm_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
     apply tick_row_out_of_due hslot hmut' (Or.inl hwake) hrunT (Or.inl hst) _ htick
     exact ⟨[], by simpa only [List.append_nil] using kept.1,
       fun e he => absurd he List.not_mem_nil, fun e he => absurd he List.not_mem_nil⟩
-  have direct : backToListen row.state row1.state = false := by
-    rw [hst, backToListen_same]
-  rw [tick_row_for_take_spec mem s at_ now row row1 back hmut' hrunT, direct] at htick
-  simp only [Bool.false_eq_true, ↓reduceIte] at htick
+  rw [tick_row_for_take_spec mem s at_ now row row1 back hmut' hrunT] at htick
   obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj htick)
   exact ⟨result, kept⟩
 
@@ -217,28 +213,9 @@ theorem tick_row_out_calm {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   obtain ⟨cs, reads, rows, notBefore, due⟩ := hRel.witness
   exact (tick_row_out_calm_with_records hRel reads rows notBefore due hnow hslot hdue hcalm htick).1
 
-include laws in
-/-- Listener settlement always answers for a valid occupied slot, whether
-it retains the returned listener or closes a conflicting one. -/
-private theorem settle_listen_exists_for_tick
-    (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (row : conn.Conn Bf Rn)
-    (slot : SlotSome mem s at_ row) :
-    ∃ closed after, Tcp.settle_listen mem s at_ = ok (closed, after) := by
-  classical
-  by_cases conflict : TcpLayerTopHandshakeSynRecvSettle.ListenConflict mem s at_
-      row.ends.local_port row.bound
-  · obtain ⟨rs, row2, _, closedRow, _⟩ := TcpLayerTopTimersTickRow.close_row_spec
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row
-    obtain ⟨back, _, settled⟩ := TcpLayerTopHandshakeSynRecvSettle.settle_listen_close_spec
-      laws s at_ row row2 slot conflict closedRow
-    exact ⟨true, _, settled⟩
-  · exact ⟨false, s, TcpLayerTopHandshakeSynRecvSettle.settle_listen_keep_spec
-      laws s at_ row slot conflict⟩
-
 /-- An actually due occupied slot has a successful native tick and arrival
-entry. Ordinary rows retain the exact writeback; listener returns settle
-before the captured report and advice flags are raised. -/
+entry: the ticked row is written back and the report and advice flags are
+raised from it. -/
 theorem tick_row_for_take_due_exists
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {at_ : Usize} {row : conn.Conn Bf Rn}
@@ -251,9 +228,8 @@ theorem tick_row_for_take_due_exists
         mem.coreconvertAsMutSelf_RunsSliceRunInst row now = ok row1 ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back) ∧
       Tcp.tick_row_for_take mem s at_ now = ok (closed, after) ∧
-      (backToListen row.state row1.state = false →
-        closed = stateClosed row1.state ∧
-        after = raiseFlags row1 { s with rows := back (some row1) }) := by
+      closed = stateClosed row1.state ∧
+      after = raiseFlags row1 { s with rows := back (some row1) } := by
   obtain ⟨row1, native⟩ := output_tick_exists mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst now inv (hasFourTuple_of_due inv due)
@@ -276,21 +252,8 @@ theorem tick_row_for_take_due_exists
     simp only [TickRun, trigger, ↓reduceIte]
     exact (output_tick_bumped _ _ _ _ row now).trans native
   have entry := tick_row_for_take_spec mem s at_ now row row1 back readMut run
-  by_cases relisten : backToListen row.state row1.state = true
-  · have updatedSlot : SlotSome mem { s with rows := back (some row1) } at_ row1 := by
-      obtain ⟨sameCount, reads⟩ := laws.rows.2.1 s.rows at_ row back readMut row1
-      refine ⟨count, sameCount.trans counted, inBounds, ?_⟩
-      change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row1)) at_ = _
-      rw [reads]; simp
-    obtain ⟨closed, settled, settlement⟩ := settle_listen_exists_for_tick
-      (laws := laws) { s with rows := back (some row1) } at_ row1 updatedSlot
-    refine ⟨row1, back, closed, raiseFlags row1 settled, native, readMut, ?_, ?_⟩
-    · simpa only [relisten, ↓reduceIte, settlement, bind_ok, uncurry_apply_pair] using entry
-    · intro no; rw [relisten] at no; cases no
-  · have no : backToListen row.state row1.state = false := Bool.eq_false_iff.mpr relisten
-    refine ⟨row1, back, stateClosed row1.state, raiseFlags row1 { s with rows := back (some row1) },
-      native, readMut, ?_, fun _ => ⟨rfl, rfl⟩⟩
-    simpa only [no, Bool.false_eq_true, ↓reduceIte] using entry
+  exact ⟨row1, back, stateClosed row1.state, raiseFlags row1 { s with rows := back (some row1) },
+    native, readMut, entry, rfl, rfl⟩
 
 #print axioms tick_row_for_take_due_exists
 

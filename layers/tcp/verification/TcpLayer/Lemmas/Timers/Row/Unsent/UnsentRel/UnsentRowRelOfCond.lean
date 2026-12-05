@@ -135,7 +135,6 @@ theorem unsent_row_rel_of_cond {mem : memory.Memory M Bf Rn Rw Ow}
   have hstatic := sent_static_frame _ _ _ _ row after s'.built (TcpLayerStepClock.effNow s' now) hsent
   have hrow'_gen : row'.generation = row.generation := by rw [hrow'_eq]; exact hstatic.1
   have hrow'_ends : row'.incarnation.ends = row.incarnation.ends := by rw [hrow'_eq]; exact hstatic.2.1
-  have hrow'_bound : row'.bound = row.bound := by rw [hrow'_eq]; exact hstatic.2.2.1
   have hrow'_reports : row'.reports = row.reports := by rw [hrow'_eq]; exact hstatic.2.2.2.1
   have hrow'_reset : row'.reset = row.reset := by rw [hrow'_eq]; exact hstatic.2.2.2.2.1
   have hrow'_now : row'.now = row.now := by rw [hrow'_eq]; exact hstatic.2.2.2.2.2.1
@@ -148,8 +147,6 @@ theorem unsent_row_rel_of_cond {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hrow'_eq]; exact hstatic.2.2.2.2.2.2.2.2.1
   have hrow'_cl : row'.incarnation.state = .Closed ↔ row.incarnation.state = .Closed := by
     rw [hrow'_eq]; exact hstatic.2.2.2.2.2.2.2.2.2.1
-  have hrow'_li : row'.incarnation.state = .Listen ↔ row.incarnation.state = .Listen := by
-    rw [hrow'_eq]; exact hstatic.2.2.2.2.2.2.2.2.2.2
   have hci' := hRel'.clock_inv
   have hq' := hRel'.host_queue
   have hclk_le : s'.clock.val ≤ (TcpLayerStepClock.effNow s' now).val := by
@@ -461,25 +458,13 @@ theorem unsent_row_rel_of_cond {mem : memory.Memory M Bf Rn Rw Ow}
       subst hmem0
       exact ⟨x_tag, rfl, rfl, rfl⟩
   have hchanged_pairs : ChangedPairs mem s'' at_ row' := by
-    refine ⟨fun j r2 hne hsj hft_r hft2 => ?_, fun j r2 hne hsj hl1 hl2 => ?_, fun i r1 hne hsi hl1 hl2 => ?_⟩
-    · change row'.incarnation.ends ≠ r2.ends
-      rw [hrow'_ends]
-      have hsj' : SlotSome mem s' j r2 := by
-        obtain ⟨c, hc, hb, hr⟩ := hsj
-        exact ⟨c, hs_cnt ▸ hc, hb, (hs_other j hne.symm).symm.trans hr⟩
-      exact hRows'.unique_tcb at_ j row r2 hne hslot hsj' hready.live hft2
-    · rw [hrow'_bound]; change row'.incarnation.ends.local_port = r2.ends.local_port → _
-      rw [hrow'_ends]
-      have hsj' : SlotSome mem s' j r2 := by
-        obtain ⟨c, hc, hb, hr⟩ := hsj
-        exact ⟨c, hs_cnt ▸ hc, hb, (hs_other j hne.symm).symm.trans hr⟩
-      exact hRows'.unique_listen at_ j row r2 hne hslot hsj' (hrow'_li.mp hl1) hl2
-    · rw [hrow'_bound]; change r1.ends.local_port = row'.incarnation.ends.local_port → _
-      rw [hrow'_ends]
-      have hsi' : SlotSome mem s' i r1 := by
-        obtain ⟨c, hc, hb, hr⟩ := hsi
-        exact ⟨c, hs_cnt ▸ hc, hb, (hs_other i hne).symm.trans hr⟩
-      exact hRows'.unique_listen i at_ r1 row hne hsi' hslot hl1 (hrow'_li.mp hl2)
+    refine ⟨fun j r2 hne hsj hft_r hft2 => ?_⟩
+    change row'.incarnation.ends ≠ r2.ends
+    rw [hrow'_ends]
+    have hsj' : SlotSome mem s' j r2 := by
+      obtain ⟨c, hc, hb, hr⟩ := hsj
+      exact ⟨c, hs_cnt ▸ hc, hb, (hs_other j hne.symm).symm.trans hr⟩
+    exact hRows'.unique_tcb at_ j row r2 hne hslot hsj' hready.live hft2
   have hRows2 : RowsInv mem laws config key s'' cs' (l ++ es ++ [ev]) :=
     rowsInv_after hslot_step hreads' hRows' hreads2 hci2 hcond.changed_rows hchanged_pairs
   have hNB2 : NotBeforeInv mem laws s'' cs' (l ++ es ++ [ev]) :=

@@ -36,9 +36,7 @@ open TcpLayerTopTimersTickReturnRun
 open TcpLayerTopTimersTickRto (clearLimitedTransmit)
 open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq r1Hit_of_r2Hit)
 open TcpLayerTopTimersTickReturnListenStep (listenOf retEvs SynRetryMatches)
-open TcpLayerTopTimersTickReturnListenClose (closedOf)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
-open TcpLayerTopHandshakeSynRecvSettle (ListenConflict)
 open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false

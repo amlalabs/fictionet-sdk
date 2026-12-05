@@ -336,7 +336,8 @@ theorem observe_listener_ignored_segment_with {s : Tcp M Bf Rn Rw Ow} {l : List 
     (selected : SlotSome mem s index row) (listens : row.state = .Listen)
     (mutate : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows index = ok (some row, back))
     (networkEq : network_of src dst = ok (some net))
-    (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some index))
+    (takes : TcpLayerTopHandshakeSpecs.ListenerTakes mem s row net decoded.fields.source_port
+      decoded.fields.destination_port)
     (pair : arr.pair = ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,
       ⟨tcpToAddr src, UInt16.ofNat decoded.fields.source_port.val⟩⟩)
     (localAddress : arr.s.ip.localAddress = arr.destination)
@@ -358,7 +359,7 @@ theorem observe_listener_ignored_segment_with {s : Tcp M Bf Rn Rw Ow} {l : List 
       RecordsStep mem laws config key s cs final (l ++ es) := by
   obtain ⟨es, rel', atTime, onTime, events, mid, evOk⟩ :=
     observe_listener_ignored_segment clock proto dg related atClock selected listens mutate
-      networkEq find pair localAddress accepted eligible ignored below
+      networkEq takes pair localAddress accepted eligible ignored below
   let he : HostEv Msg := .listen ((tcpHostForm config.receive_bytes key).clock l clock)
     (slotRecordId index row) arr none
   have effective : clock.val = max s.clock.val (callTime clock) := by

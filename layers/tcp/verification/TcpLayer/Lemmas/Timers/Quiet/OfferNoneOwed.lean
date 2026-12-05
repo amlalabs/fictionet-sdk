@@ -662,25 +662,18 @@ private theorem offer_after_tick_none_owed
   cases o0 with
   | none => obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h); rfl
   | some row =>
-    obtain ⟨⟨⟨_, _, _⟩, _⟩, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨⟨_, _⟩, _⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨t, b⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry_apply_pair] at h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
-    have hown1 : self1.owed = s0.owed := by
-      split at hself1
-      · obtain ⟨⟨_, self2⟩, hset, hself1⟩ := bind_ok_inv hself1
-        simp only [uncurry_apply_pair] at hself1
-        obtain rfl := ok_inj hself1
-        obtain ⟨hs2, _⟩ := TcpLayerTopTimersProgress.settle_listen_facts mem hRows _ _ at_ _ hset
-        rw [hs2]
-      · obtain rfl := ok_inj hself1; rfl
-    obtain ⟨o2, back2, _, hmut2⟩ := hRows.1 self1.rows at_
+    obtain ⟨b1, _, h⟩ := bind_ok_inv h
+    let self1 : Tcp M Bf Rn Rw Ow :=
+      { s0 with rows := t, reports_owed := b, advice_owed := b1, clock := eff }
+    obtain ⟨o2, back2, _, hmut2⟩ := hRows.1 t at_
     rw [hmut2, bind_ok] at h; simp only [uncurry_apply_pair] at h
     cases o2 with
-    | none => obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h); exact hown1
-    | some row2 => exact (offerTail_none_owed mem hRows self1 s1 at_ now row2 back2 h).trans hown1
+    | none => obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h); rfl
+    | some row2 => exact offerTail_none_owed mem hRows self1 s1 at_ now row2 back2 h
 
 /-- `Tcp.offer` returning `none` leaves the owed queue as it was. -/
 theorem offer_none_owed

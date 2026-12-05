@@ -436,7 +436,7 @@ theorem offer_after_tick_records_cs {s : Tcp M Bf Rn Rw Ow} {now : U64}
   rw [observed] at again
   cases TcpLayerScoreboard.ok_inj again
   exact ⟨ticked, planned, back,
-    TcpLayerTopTimersProgress.offer_after_tick_of_row_tick mem laws.rows read (Or.inl wake) ready native
+    TcpLayerTopTimersProgress.offer_after_tick_of_row_tick mem read (Or.inl wake) ready native
       tick mutable, plannedSlot, mutable, tickFrame, records⟩
 
 /-- A due nondeferred offer hands the planner the checked row writer, the
@@ -585,7 +585,7 @@ theorem tick_loop_due_run {s : Tcp M Bf Rn Rw Ow}
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock = ok row ∧
       Tcp.tick_row_for_take mem s i s.clock = ok (closed, after) ∧
-      Tcp.tick_loop mem s s.clock count i = Tcp.tick_loop mem after s.clock count next := by
+      TcpLayerTopTimersTickHost.tickLoopOn mem s s.clock count i = TcpLayerTopTimersTickHost.tickLoopOn mem after s.clock count next := by
   have inside : i < count := by
     obtain ⟨actualCount, countEq, bound, _⟩ := present
     rw [counted] at countEq
@@ -616,7 +616,7 @@ theorem tick_loop_due_step {s : Tcp M Bf Rn Rw Ow}
     (deferred : TickDeferredReceipt laws config key) :
     ∃ next closed after, i + 1#usize = ok next ∧
       TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h i r s.clock closed after ∧
-      Tcp.tick_loop mem s s.clock count i = Tcp.tick_loop mem after s.clock count next := by
+      TcpLayerTopTimersTickHost.tickLoopOn mem s s.clock count i = TcpLayerTopTimersTickHost.tickLoopOn mem after s.clock count next := by
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
   obtain ⟨next, _, _, closed, after, advance, _, _, tick, loop⟩ :=
     tick_loop_due_run inv present counted due
@@ -640,7 +640,7 @@ theorem tick_loop_backoff_step {s : Tcp M Bf Rn Rw Ow}
     (range : TimerResentRange r inc)
     (retry : BackoffRetry (tcpLocalConfigOf config.receive_bytes key) inc r s.clock) :
     ∃ next row after, i + 1#usize = ok next ∧
-      Tcp.tick_loop mem s s.clock count i = Tcp.tick_loop mem after s.clock count next ∧
+      TcpLayerTopTimersTickHost.tickLoopOn mem s s.clock count i = TcpLayerTopTimersTickHost.tickLoopOn mem after s.clock count next ∧
       TickBackoffOut laws config key s after cs l h i r row inc := by
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
   obtain ⟨next, row, _, _, after, advance, read, native, tick, loop⟩ :=
@@ -655,7 +655,7 @@ def TickLoopResult (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) (s : Tcp M Bf Rn Rw Ow)
     (l : List (CallsEv Msg)) (h : List LayerEv) (count i : Usize) : Prop :=
   ∃ after es cs',
-    Tcp.tick_loop mem s s.clock count i = ok after ∧
+    TcpLayerTopTimersTickHost.tickLoopOn mem s s.clock count i = ok after ∧
     after.clock = s.clock ∧
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count after.rows = ok count ∧
     TcpTopRel mem laws config key after (l ++ es) h ∧

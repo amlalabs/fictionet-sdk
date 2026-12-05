@@ -86,7 +86,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Rfc
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.SendBounds
 import TcpLayer.Lemmas.Handshake.SynRecv.Connected
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsInvOfRowsEquiv
-import TcpLayer.Lemmas.Handshake.SynRecv.Due.SettleListenEquiv
+import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsEquivSteps
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.ListenRowMatch
@@ -145,6 +145,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.Tick.Take
 import TcpLayer.Lemmas.Generation.Keep
+import TcpLayer.Lemmas.Handshake.Specs.ListenerTakes
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -344,16 +345,18 @@ private theorem bound_matches_net_of_local {B E : Type} {row : conn.Conn B E}
       | V6 src dst => exact hl.symm.trans hnetM.1
 
 /-- If an R2 passive return leaves slot `slot` in `LISTEN` (with the same
-`local_port` and `bound`), `find_for` on `after` still selects `slot`. -/
-theorem find_for_after_return_listen
+`local_port` and `bound`), its row takes the segment on `after`: it listens on the
+segment's port and binding, and no row holds the segment's connection. (Another
+row may listen on the port too; `take_general` keeps the selected slot when the
+tick leaves it open.) -/
+theorem listenerTakes_after_return_listen
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s after : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
+    {s after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row current : conn.Conn Bf Rn}
     {net : fictionet_proto_tcp.segment.Network} {sp dp : U16}
     (readsBefore : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (rowsBefore : RowsInv mem laws config key s cs l)
-    (rowsAfter : RowsInv mem laws config key after cs' l')
     (frame : TickFrame mem s after slot)
     (oldSlot : SlotSome mem s slot row)
     (oldSr : row.state = .SynReceived) (oldPassive : row.opened = conn.Opened.Passive)
@@ -362,7 +365,7 @@ theorem find_for_after_return_listen
     (samePort : current.ends.local_port = row.ends.local_port)
     (sameBound : current.bound = row.bound)
     (before : Tcp.find_for mem s net sp dp = ok (some slot)) :
-    Tcp.find_for mem after net sp dp = ok (some slot) := by
+    TcpLayerTopHandshakeSpecs.ListenerTakes mem after current net sp dp := by
   have oldFour : HasFourTuple row.state := by rw [oldSr]; trivial
   have oldSlot' := oldSlot
   obtain ⟨count, countRead, _, _⟩ := oldSlot'
@@ -401,27 +404,16 @@ theorem find_for_after_return_listen
     exact bound_matches_net_of_local hbl hloc hmc0.2.2.2
   have hml1 : TcpLayerTopHandshakeSpecs.MatchesPeerListen current net dp :=
     ⟨newListen, by rw [samePort]; exact hmc0.2.1, hbm⟩
-  have newSlot' := newSlot
-  obtain ⟨count', countRead', _, _⟩ := newSlot'
-  obtain ⟨res1, hres1, hsome1, hnone1⟩ :=
-    TcpLayerTopHandshakeSpecs.find_for_spec laws.rows after count' countRead' net sp dp
-  cases res1 with
-  | none =>
-    exact False.elim ((hnone1 rfl slot current newSlot).2 hml1)
-  | some j =>
-    by_cases hji : j = slot
-    · subst hji; exact hres1
-    · exfalso
-      obtain ⟨rj, hsj, hmj⟩ := hsome1 j rfl
-      rcases hmj with hcj | hlj
-      · have hsj_before : SlotSome mem s j rj := (frame.slotSome_iff_of_ne hji).mp hsj
-        exact rowsBefore.unique_tcb j slot rj row hji hsj_before oldSlot hcj.1 oldFour
-          (matched_conn_ends_eq hcj hmc0)
-      · have hov := bounds_overlap_of_both_match_listen hlj.1 hml1
-        have huniq := rowsAfter.unique_listen j slot rj current hji hsj newSlot hlj.1.1 newListen
-          (hlj.1.2.1.trans hml1.2.1.symm)
-        rw [hov] at huniq
-        cases ok_inj huniq
+  refine ⟨hml1, fun j other hsj hcj => ?_⟩
+  by_cases hji : j = slot
+  · subst hji
+    obtain rfl := slot_row_eq hsj newSlot
+    have four := hcj.1
+    rw [newListen] at four
+    exact four
+  · have hsj_before : SlotSome mem s j other := (frame.slotSome_iff_of_ne hji).mp hsj
+    exact rowsBefore.unique_tcb j slot other row hji hsj_before oldSlot hcj.1 oldFour
+      (matched_conn_ends_eq hcj hmc0)
 
 /-- Helper: from `¬ (t.val ≤ eff.val ∧ t.val < seq.FAR.val)`, recover
 `t = seq.FAR ∨ eff.val < t.val`. -/
@@ -884,10 +876,8 @@ theorem synRecv_arrival_due_tick_cs
     obtain ⟨_, _, _, _, _, _, hrow1Cl, _, _⟩ :=
       TcpLayerTopTimersTickCloseIdle.tick_row_idle_rel_with_timing
         hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped ⟨hwake.1, hwake.2⟩ hnotTw hidle
-    have hnoLis : TcpLayerTopTimersTickTake.backToListen row.state row1.state = false := by
-      rw [hrow1Cl, hsr]; rfl
     have hcl_true : closed = true := by
-      rw [(hdirect hnoLis).1, hrow1Cl]; rfl
+      rw [hdirect.1, hrow1Cl]; rfl
     have hstClosed : cur.state = .Closed := closedIff.mp hcl_true
     subst hcl_true
     exact ⟨true, after, cur, events, cs', htick, frame, currentSlot, kept, reads', rows',
@@ -1049,10 +1039,8 @@ theorem synRecv_arrival_due_tick_cs
               TcpLayerTopTimersTickCloseR2.tick_row_r2_rel_with_timing_cs
                 hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped ⟨hwake.1, hwake.2⟩ hnoIdle
                 hret houtstanding hr2 (hinputs.2.1 hft houtstanding hr2).2 hnsr
-            have hnoLis : TcpLayerTopTimersTickTake.backToListen row.state row1.state = false := by
-              rw [hrow1Cl, hsr]; rfl
             have hcl_true : closed = true := by
-              rw [(hdirect hnoLis).1, hrow1Cl]; rfl
+              rw [hdirect.1, hrow1Cl]; rfl
             have hstCl : cur.state = .Closed := closedIff.mp hcl_true
             subst hcl_true
             exact ⟨true, after, cur, events, cs', htick, frame, currentSlot, kept, reads',
@@ -1155,9 +1143,7 @@ theorem synRecv_arrival_due_tick_cs
         TcpLayerTopTimersTickCalm.slotInv_tick_calm _ _ _ _
           (TcpLayerTopTimersTickNow.slotInv_now_bump hinv hle_b hclkB) hft rfl hcalm hrun_bumped
       have hcurEq : cur = row1 := by
-        have hnoLis : TcpLayerTopTimersTickTake.backToListen row.state row1.state = false := by
-          rw [hstEq]; unfold TcpLayerTopTimersTickTake.backToListen; cases row.state <;> rfl
-        have hafterEq := (hdirect hnoLis).2
+        have hafterEq := hdirect.2
         obtain ⟨_, hrowsB⟩ := laws.rows.2.1 s0.rows slot row back hmut row1
         obtain ⟨_, _, _, hreadC⟩ := currentSlot
         rw [hafterEq] at hreadC
@@ -1364,7 +1350,7 @@ theorem finish_synRecv_due_closed_case_of_control
         obtain rfl := Result.ok_injective readAgain
         have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
           s0 net bytes sy ce eff eff decoded seg slot index s0 after listener back ends present echo
-          hs0_clk hdec hseg hign_seg stamps hfind_s0 htick found mutate listening readEnds
+          hs0_clk hdec hseg hign_seg stamps hfind_s0 htick found mutate readEnds
           ((seg.flags &&& arrive.ACK) != 0#u8) open_
           (fun _ => wouldReset) (fun _ => opening)).1 offered
         have control := hcontrol (by simp [noRst])
@@ -1558,8 +1544,8 @@ theorem finish_synRecv_due_listen_case_of_control
       ok (some slot))
     (htick : Tcp.tick_row_for_take mem s0 slot eff = ok (false, after))
     (hframe : TickFrame mem s0 after slot)
-    (hfind_after : Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
-      ok (some slot))
+    (htakes_after : TcpLayerTopHandshakeSpecs.ListenerTakes mem after current net
+      decoded.fields.source_port decoded.fields.destination_port)
     (hslot_after : SlotSome mem after slot current)
     (hlistens : current.state = .Listen)
     (hafter_clk : after.clock = eff)
@@ -1665,7 +1651,7 @@ theorem finish_synRecv_due_listen_case_of_control
     have take := TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes sy ce
       eff eff decoded seg slot after current back ends false present echo hs0_clk hdec hseg
       hign_seg stampMarks (by rw [hs0_self]; exact hfind_s0) (by rw [hs0_self]; exact htick)
-      mutate hlistens readEnds (fun _ => hwrF) (fun _ => howF)
+      mutate readEnds (fun _ => hwrF) (fun _ => howF)
     let ready : conn.Conn Bf Rn := { current with now := eff }
     have answered : arrive_row_with bR bM eR eM current after.key decoded seg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce eff = ok (.None, ready) := by
@@ -1695,7 +1681,7 @@ theorem finish_synRecv_due_listen_case_of_control
         rw [wireFlags, resetBit, ackBit, synBit, hnr, hna, hns]; exact ⟨rfl, rfl, rfl⟩
     obtain ⟨suffix, related, atSuf, onSuf, -⟩ :=
       TcpLayerTopHandshakeArriveDispatch.observe_listener_ignored_segment eff proto dg hRel_after
-        hafter_clk hslot_after hlistens mutate hnet hfind_after pair inputLocal accepted
+        hafter_clk hslot_after hlistens mutate hnet htakes_after pair inputLocal accepted
         (Bool.or_eq_false_iff.mpr ⟨notGroup, noSynDiscard⟩) ignores below
     have repKeep' : (current.reports.pending || after.reports_owed) = after.reports_owed := repKeep
     have related' : TcpTopRel mem laws config key
@@ -1744,7 +1730,7 @@ theorem finish_synRecv_due_listen_case_of_control
         have take := TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes sy ce
           eff eff decoded seg slot after current back ends true present echo hs0_clk hdec hseg
           hign_seg stampMarks (by rw [hs0_self]; exact hfind_s0) (by rw [hs0_self]; exact htick)
-          mutate hlistens readEnds (fun full => (roomNe full).elim) (fun full => (roomNe full).elim)
+          mutate readEnds (fun full => (roomNe full).elim) (fun full => (roomNe full).elim)
         let ready : conn.Conn Bf Rn := { current with now := eff }
         have answered : arrive_row_with bR bM eR eM current after.key decoded seg bytes net
             decoded.fields.source_port decoded.fields.destination_port ce eff = ok (.Reset seg.ack, ready) := by
@@ -1804,7 +1790,7 @@ theorem finish_synRecv_due_listen_case_of_control
           (fun _ _ h0 => by simp [ev] at h0)
           (fun cs reads rows => by
             obtain ⟨_, dispatch⟩ := TcpLayerTopCloseArriveTwListener.listener_dispatch
-              reads rows hslot_after hlistens hnet hfind_after
+              reads rows hslot_after hlistens hnet htakes_after
             obtain ⟨listener, routes, holds⟩ := dispatch arriving pair noSynDiscard notGroup
             exact ⟨inputLocal, accepted, replyOk, listener, routes, holds,
               ⟨noSynDiscard, notGroup, wireRst, Or.inl wireAck, resetForm⟩⟩)
@@ -1874,7 +1860,7 @@ theorem finish_synRecv_due_listen_case_of_control
           have take := TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes sy ce
             eff eff decoded seg slot after current back ends false present echo hs0_clk hdec hseg
             hign_seg stampMarks (by rw [hs0_self]; exact hfind_s0) (by rw [hs0_self]; exact htick)
-            mutate hlistens readEnds (fun _ => quietReset) (fun _ => quietOpening)
+            mutate readEnds (fun _ => quietReset) (fun _ => quietOpening)
           obtain ⟨tos, tosRun⟩ : ∃ tos : U8,
               conn.Conn.tx_tos bR bM eR eM stamped 0#u64 0#u64 arrive.RST = ok tos := by
             unfold conn.Conn.tx_tos
@@ -1928,7 +1914,7 @@ theorem finish_synRecv_due_listen_case_of_control
           obtain ⟨_, readsAfter, rowsAfter, nbAfter, dueAfter⟩ := hRel_after.witness
           obtain ⟨suffix, related, atSuf, onSuf, _⟩ :=
             TcpLayerTopCloseArriveTwAccept.listen_syn_accept_rel eff proto dg src dst net bytes sy input
-              decoded wireSegment slot current hRel_after hnet hdec hign hfind_after hslot_after hlistens
+              decoded wireSegment slot current hRel_after hnet hdec hign htakes_after hslot_after hlistens
               wireRst wireNoAck wireSyn (by cases net <;> exact received) header
               mssChoice scaleChoice timestampChoice options.sp inputBytes inputLocal hmeta.1 hmeta.2.2
               hmeta.2.1
@@ -1954,7 +1940,7 @@ theorem finish_synRecv_due_listen_case_of_control
           have take := TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes sy ce
             eff eff decoded seg slot after current back ends false present echo hs0_clk hdec hseg
             hign_seg stampMarks (by rw [hs0_self]; exact hfind_s0) (by rw [hs0_self]; exact htick)
-            mutate hlistens readEnds (fun full => (roomNe full).elim) (fun full => (roomNe full).elim)
+            mutate readEnds (fun full => (roomNe full).elim) (fun full => (roomNe full).elim)
           obtain ⟨_, inc, latest, matched, _⟩ :=
             (rows0.slot_wf slot current hslot_after).listener hlistens
           have rowOpen : current.opened = .Passive := by
@@ -2044,7 +2030,7 @@ theorem finish_synRecv_due_listen_case_of_control
             (fun _ _ h0 => by simp [ev] at h0)
             (fun cs reads rows => by
               obtain ⟨_, dispatch⟩ := TcpLayerTopCloseArriveTwListener.listener_dispatch
-                reads rows hslot_after hlistens hnet hfind_after
+                reads rows hslot_after hlistens hnet htakes_after
               obtain ⟨awaits, routes, holds⟩ := dispatch arriving pair noSynDiscard notGroup
               have offer : current.settings.offer_timestamps =
                   tsForNewAt cs (toHostLog (l ++ events)) (slotRecordId slot current) :=
@@ -2071,7 +2057,7 @@ theorem finish_synRecv_due_listen_case_of_control
             · rw [finalRows, rowReads slot, ite_eq_left rfl]
           have port : ends.local_port = current.ends.local_port :=
             endsLocal.trans (TcpLayerTopCloseArriveTwListener.listener_dispatch
-              reads0 rows0 hslot_after hlistens hnet hfind_after).1.symm
+              reads0 rows0 hslot_after hlistens hnet htakes_after).1.symm
           have related := TcpLayerTopHandshakeArriveListenSyn.replace_listener_after_zero_mss baseRel
             (show SlotSome mem base slot current from hslot_after) hlistens port finalClock
             accepts restore shape cold clear replaced rfl rfl
@@ -2112,8 +2098,8 @@ theorem finish_synRecv_due_listen_case
       ok (some slot))
     (htick : Tcp.tick_row_for_take mem s0 slot eff = ok (false, after))
     (hframe : TickFrame mem s0 after slot)
-    (hfind_after : Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
-      ok (some slot))
+    (htakes_after : TcpLayerTopHandshakeSpecs.ListenerTakes mem after current net
+      decoded.fields.source_port decoded.fields.destination_port)
     (hslot_after : SlotSome mem after slot current)
     (hlistens : current.state = .Listen)
     (hafter_clk : after.clock = eff)
@@ -2127,7 +2113,7 @@ theorem finish_synRecv_due_listen_case
   finish_synRecv_due_listen_case_of_control hRel_s hprepare offerRead haddr hnet hbytes hdec hseg
     hsy hign hign_seg hunicast
     (synRecv_sent_controlOnly hRel_s hslot_s hsr hsent haddr hnet hbytes hdec hseg hfind_s)
-    hs0_clk_eq hs0_owed hs0_owed_len hfind_s0 htick hframe hfind_after hslot_after hlistens
+    hs0_clk_eq hs0_owed hs0_owed_len hfind_s0 htick hframe htakes_after hslot_after hlistens
     hafter_clk heff_clk hRel_after hAt hOT hpublic
 
 /-- All five proved taken outcomes of `synRecv_of_outcome` (plus `hprocTaken`)
@@ -2233,7 +2219,6 @@ theorem synRecv_of_outcome_taken {mem : memory.Memory M Bf Rn Rw Ow}
         c' = TcpLayerTopDataGeneralClassify.owing { row with now := eff } ak ow ch ece cm :=
       ⟨_, _, _, _, _, hrow.eq⟩
     have htk := TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen
-      (by show row.state ≠ .Listen; rw [hsr]; exact conn.State.noConfusion)
     have harr := htake_arr _ _ htk
     obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
       TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg)
@@ -2303,7 +2288,6 @@ theorem synRecv_of_outcome_taken {mem : memory.Memory M Bf Rn Rw Ow}
     have hlive : row.reset = .None := hRows.live_no_reset at_ row hslot hne_cl
     have hwf := hRows.slot_wf at_ row hslot
     have htk := TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen
-      (by show conn.State.Closed ≠ .Listen; exact conn.State.noConfusion)
     have harr := htake_arr _ _ htk
     obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
       TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg)
@@ -2389,10 +2373,8 @@ theorem synRecv_of_outcome_taken {mem : memory.Memory M Bf Rn Rw Ow}
       have hst1 : c1'.incarnation.state = .SynReceived := hsr
       refine ⟨fun h0 => ?_, fun _ => ⟨TcpLayerTopHandshakeSynRecvArmRstItem.tx_tos_rst_spec _ _ _ _ c1', rfl⟩⟩
       rw [hst1] at h0; rcases h0 with h0 | h0 <;> cases h0
-    have hsettle : TcpLayerTopHandshakeSynRecvTake.SettleStep mem s3 at_ { row with now := eff } c1' s3 :=
-      ⟨fun h0 => absurd h0.2 (by show row.state ≠ .Listen; rw [hsr]; exact conn.State.noConfusion), fun _ => rfl⟩
     have htake := ((SynRecvFront.take_spec F hsr false present ecr hmarks hrw').2 hnot_full
-      (.Reset sg.ack) c1' (row.tos &&& 252#u8) row.hop_limit s3 hopen hmarksR hsettle).2 s4
+      (.Reset sg.ack) c1' (row.tos &&& 252#u8) row.hop_limit hopen hmarksR).2 s4
       (fun h0 => by cases h0) howe
     have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s4) :=
       TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce mem s s4 now proto dg haddr hnet_of
@@ -2829,11 +2811,11 @@ theorem arrive_synRecv_due_sent_cs
       hs0_clk_eq hs0_owed hs0_owed_len s0Rows
       hfind_s0 hslot_s0 htick hframe hslot_after hcl hafter_clk heff_clk hRel_after hAt hOT hpublic
   | listen _ hlis _ _ hport hbound hpassive hnotTwRow =>
-    have hfind_after := find_for_after_return_listen steppedReads s0Rows hRows_after hframe hslot_s0
+    have htakes_after := listenerTakes_after_return_listen steppedReads s0Rows hframe hslot_s0
       hsr hpassive hnotTwRow hslot_after hlis hport hbound hfind_s0
     exact finish_synRecv_due_listen_case rel prepare hofferRead haddr hnet hbytes hdec hsg
       hsy hign hign_sg hunicast hfind hslot hsr hsent hs0_clk_eq hs0_owed hs0_owed_len hfind_s0
-      htick hframe hfind_after hslot_after hlis hafter_clk heff_clk hRel_after hAt hOT hpublic
+      htick hframe htakes_after hslot_after hlis hafter_clk heff_clk hRel_after hAt hOT hpublic
   | timeWait _ htw hnowEq hnotTwDue hrtoFar hutFar hends hnotWake hnotFar =>
     have hfour_tw : HasFourTuple current.state := by rw [htw]; trivial
     have hfind_after := find_for_after_same_ends hRows_after hslot_s0 hfour_s hslot_after hfour_tw
@@ -3072,7 +3054,7 @@ theorem arrive_synRecv_due_sent_cs
 
 #print axioms synRecv_next_listener
 #print axioms find_for_after_same_ends
-#print axioms find_for_after_return_listen
+#print axioms listenerTakes_after_return_listen
 #print axioms arriveObl_of_open_tick_taken
 #print axioms arriveObl_of_open_tick_owed_pos
 #print axioms synRecv_arrival_due_tick_cs

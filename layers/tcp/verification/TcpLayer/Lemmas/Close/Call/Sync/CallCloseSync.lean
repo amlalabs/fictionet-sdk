@@ -57,6 +57,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.Parts
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1359,85 +1360,65 @@ theorem call_close_sync
       exact hnm0)
                                                                 {
     count_ok := by obtain ⟨n, hn, hle0⟩ := hrows.count_ok; exact ⟨n, by rw [show s'.rows = t_rows from rfl, hset.1]; exact hn, hle0⟩
-    cold_mask_sound := fun j r' hsl => by
+    rows := fun j r' hsl => by
       rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · have htx : coldTx r' = coldTx r := by
-          rcases hsync_st with hst | hst | hst <;> simp [coldTx, hr1_eq', TcpLayerTopCloseSpec.finQueuedState, hst]
-        have hrx : coldRx r' = coldRx r := by unfold coldRx; rw [hr1_eq']
-        have h0 := hrows.cold_mask_sound nm.row r hslI
-        exact ⟨(fun h => by
-            rw [hr1_eq']; dsimp only
-            rw [TcpLayerTopCloseSpec.closeIwMask_bits r _ (Or.inl rfl)]
-            exact h0.1 (by rwa [htx] at h)),
-          (fun h => by
-            rw [hr1_eq']; dsimp only
-            rw [TcpLayerTopCloseSpec.closeIwMask_bits r _ (Or.inr (Or.inl rfl))]
-            exact h0.2 (by rwa [hrx] at h))⟩
-      · exact hrows.cold_mask_sound j r' hsl0
-    live_no_reset := fun j r' hsl hst => by
-      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · rw [hr1_eq']; exact hlive_nr
-      · exact hrows.live_no_reset j r' hsl0 hst
-    live_no_close_report := fun j r' hsl hst => by
-      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · rw [hrep_eq]; exact hrows.live_no_close_report nm.row r hslI hne_cl
-      · exact hrows.live_no_close_report j r' hsl0 hst
-    est_fin_none := fun j r' hsl established => by
-      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · rcases hst1_cases with state | state | state <;> rw [state] at established <;> cases established
-      · exact hrows.est_fin_none j r' hsl0 established
-    est_recv_fin := fun j r' hsl established => by
-      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · rcases hst1_cases with state | state | state <;> rw [state] at established <;> cases established
-      · exact hrows.est_recv_fin j r' hsl0 established
-    rx_shift_eq := fun j r' hsl => by
-      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · rw [hr1_eq']; exact hrows.rx_shift_eq nm.row r hslI
-      · exact hrows.rx_shift_eq j r' hsl0
-    retrans_limits_wf := fun j r' hsl => by
-      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · rw [hr1_eq']; exact hrows.retrans_limits_wf nm.row r hslI
-      · exact hrows.retrans_limits_wf j r' hsl0
-    syn_una_iss_sync := fun j r' hsl hft => by
-      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · refine ⟨fun h0 => by
-            rw [hr1_eq'] at h0 ⊢
-            have hsr0 : r.state = .SynReceived := by
-              rcases h0 with h0 | h0 <;> rcases hsync_st with hst | hst | hst <;>
-                simp [TcpLayerTopCloseSpec.finQueuedState, hst] at h0 ⊢
-            exact (hrows.syn_una_iss_sync nm.row r hslI hft_r).1 (Or.inr hsr0),
-          fun huna => by
-            rw [hr1_eq'] at huna ⊢
-            have h0 := (hrows.syn_una_iss_sync nm.row r hslI hft_r).2 huna
-            rcases hsync_st with hst | hst | hst <;> simp [TcpLayerTopCloseSpec.finQueuedState, hst] at h0 ⊢⟩
-      · exact hrows.syn_una_iss_sync j r' hsl0 hft
-    ts_offset_sync := fun j r' hsl hft => by
-      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · rw [hr1_eq']; exact hrows.ts_offset_sync nm.row r hslI hft_r
-      · exact hrows.ts_offset_sync j r' hsl0 hft
-    receive_shift_sync := fun j r' hsl hft => by
-      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · have h0 := hrows.receive_shift_sync nm.row r hslI hft_r
-        rw [hr1_eq']
-        rcases hsync_st with hst | hst | hst <;>
-          (rw [hst] at h0; cases hsc : r.agreed.scaling <;>
-            simpa [TcpLayerTopCloseSpec.finQueuedState, hst, hsc] using h0)
-      · exact hrows.receive_shift_sync j r' hsl0 hft
-    pre_sync_clean := fun j r' hsl => by
-      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · exact ⟨(fun h0 => absurd h0 hst1_ne_cl),
-          (fun h0 => by rcases hst1_cases with h1 | h1 | h1 <;> (rw [h1] at h0; cases h0)),
-          (fun h0 => by rcases hst1_cases with h1 | h1 | h1 <;> (rw [h1] at h0; cases h0))⟩
-      · exact hrows.pre_sync_clean j r' hsl0
-    send_max_le_buf := fun j r' hsl hft => by
-      rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-      · have h0 := hrows.send_max_le_buf nm.row r hslI hft_r
-        rw [hfin_none] at h0
-        have h1 : r'.send.max = r.send.max ∧ textStart r' = textStart r ∧
-            r'.send_buffer = r.send_buffer ∧ r'.send.fin = conn.Fin.Queued := by
-          rw [hr1_eq']; exact ⟨rfl, by unfold textStart; rfl, rfl, rfl⟩
-        rw [h1.1, h1.2.1, h1.2.2.1, h1.2.2.2]; exact h0
-      · exact hrows.send_max_le_buf j r' hsl0 hft
+      · exact
+          { cold_mask_sound := by
+                have htx : coldTx r' = coldTx r := by
+                  rcases hsync_st with hst | hst | hst <;> simp [coldTx, hr1_eq', TcpLayerTopCloseSpec.finQueuedState, hst]
+                have hrx : coldRx r' = coldRx r := by unfold coldRx; rw [hr1_eq']
+                have h0 := hrows.cold_mask_sound nm.row r hslI
+                exact ⟨(fun h => by
+                    rw [hr1_eq']; dsimp only
+                    rw [TcpLayerTopCloseSpec.closeIwMask_bits r _ (Or.inl rfl)]
+                    exact h0.1 (by rwa [htx] at h)),
+                  (fun h => by
+                    rw [hr1_eq']; dsimp only
+                    rw [TcpLayerTopCloseSpec.closeIwMask_bits r _ (Or.inr (Or.inl rfl))]
+                    exact h0.2 (by rwa [hrx] at h))⟩
+            live_no_reset := fun hst => by
+                rw [hr1_eq']; exact hlive_nr
+            live_no_close_report := fun hst => by
+                rw [hrep_eq]; exact hrows.live_no_close_report nm.row r hslI hne_cl
+            est_fin_none := fun established => by
+                rcases hst1_cases with state | state | state <;> rw [state] at established <;> cases established
+            est_recv_fin := fun established => by
+                rcases hst1_cases with state | state | state <;> rw [state] at established <;> cases established
+            rx_shift_eq := by
+                rw [hr1_eq']; exact hrows.rx_shift_eq nm.row r hslI
+            retrans_limits_wf := by
+                rw [hr1_eq']; exact hrows.retrans_limits_wf nm.row r hslI
+            syn_una_iss_sync := fun hft => by
+                refine ⟨fun h0 => by
+                    rw [hr1_eq'] at h0 ⊢
+                    have hsr0 : r.state = .SynReceived := by
+                      rcases h0 with h0 | h0 <;> rcases hsync_st with hst | hst | hst <;>
+                        simp [TcpLayerTopCloseSpec.finQueuedState, hst] at h0 ⊢
+                    exact (hrows.syn_una_iss_sync nm.row r hslI hft_r).1 (Or.inr hsr0),
+                  fun huna => by
+                    rw [hr1_eq'] at huna ⊢
+                    have h0 := (hrows.syn_una_iss_sync nm.row r hslI hft_r).2 huna
+                    rcases hsync_st with hst | hst | hst <;> simp [TcpLayerTopCloseSpec.finQueuedState, hst] at h0 ⊢⟩
+            ts_offset_sync := fun hft => by
+                rw [hr1_eq']; exact hrows.ts_offset_sync nm.row r hslI hft_r
+            receive_shift_sync := fun hft => by
+                have h0 := hrows.receive_shift_sync nm.row r hslI hft_r
+                rw [hr1_eq']
+                rcases hsync_st with hst | hst | hst <;>
+                  (rw [hst] at h0; cases hsc : r.agreed.scaling <;>
+                    simpa [TcpLayerTopCloseSpec.finQueuedState, hst, hsc] using h0)
+            pre_sync_clean := by
+                exact ⟨(fun h0 => absurd h0 hst1_ne_cl),
+                  (fun h0 => by rcases hst1_cases with h1 | h1 | h1 <;> (rw [h1] at h0; cases h0)),
+                  (fun h0 => by rcases hst1_cases with h1 | h1 | h1 <;> (rw [h1] at h0; cases h0))⟩
+            send_max_le_buf := fun hft => by
+                have h0 := hrows.send_max_le_buf nm.row r hslI hft_r
+                rw [hfin_none] at h0
+                have h1 : r'.send.max = r.send.max ∧ textStart r' = textStart r ∧
+                    r'.send_buffer = r.send_buffer ∧ r'.send.fin = conn.Fin.Queued := by
+                  rw [hr1_eq']; exact ⟨rfl, by unfold textStart; rfl, rfl, rfl⟩
+                rw [h1.1, h1.2.1, h1.2.2.1, h1.2.2.2]; exact h0 }
+      · exact hrows.rows j r' hsl0
     reopen_no_syn_data := hreop'
     all_syns_ws := hall_syns'
     listen_start_clean := hls'
@@ -1488,12 +1469,6 @@ theorem call_close_sync
       · rcases hslotBack j2 r2' hs2 with ⟨rfl, rfl⟩ | ⟨_, hs20⟩
         · rw [hr1_eq']; exact hrows.unique_tcb j1 nm.row r1' r hj12 hs10 hslI hf1 hft_r
         · exact hrows.unique_tcb j1 j2 r1' r2' hj12 hs10 hs20 hf1 hf2
-    unique_listen := fun j1 j2 r1' r2' hj12 hs1 hs2 hl1 hl2 hp => by
-      rcases hslotBack j1 r1' hs1 with ⟨rfl, rfl⟩ | ⟨_, hs10⟩
-      · rcases hst1_cases with h0 | h0 | h0 <;> (rw [h0] at hl1; cases hl1)
-      · rcases hslotBack j2 r2' hs2 with ⟨rfl, rfl⟩ | ⟨_, hs20⟩
-        · rcases hst1_cases with h0 | h0 | h0 <;> (rw [h0] at hl2; cases hl2)
-        · exact hrows.unique_listen j1 j2 r1' r2' hj12 hs10 hs20 hl1 hl2 hp
     reopen_saved_sync := fun j r' c hact hftw => by
       rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, ha0⟩ | ⟨hji, ha0⟩
       · rw [hr1_eq'] at hftw

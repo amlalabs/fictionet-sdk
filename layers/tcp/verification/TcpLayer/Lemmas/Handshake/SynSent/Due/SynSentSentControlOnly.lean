@@ -26,11 +26,11 @@ import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
-import TcpLayer.Lemmas.Handshake.SynRecv.Settle
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Take
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.Same
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -245,31 +245,9 @@ theorem rowsInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
   have hown_iff : ∀ nm inc, ActiveRowOwns mem laws s0 l nm inc ↔ ActiveRowOwns mem laws s l nm inc := by
     intro nm inc; simp only [ActiveRowOwns, hslot_iff]
   exact
-    (hrows.keep (gen := hgen) (fun i g hg => by exact hg)
-    { count_ok := by obtain ⟨n, h1, h2⟩ := hrows.count_ok; exact ⟨n, hcnt.trans h1, h2⟩
-      cold_mask_sound := fun i r hs => hrows.cold_mask_sound i r ((hslot_iff i r).mp hs)
-      live_no_reset := fun i r hs => hrows.live_no_reset i r ((hslot_iff i r).mp hs)
-      live_no_close_report := fun i r hs => hrows.live_no_close_report i r ((hslot_iff i r).mp hs)
-      est_fin_none := fun i r hs => hrows.est_fin_none i r ((hslot_iff i r).mp hs)
-      est_recv_fin := fun i r hs => hrows.est_recv_fin i r ((hslot_iff i r).mp hs)
-      rx_shift_eq := fun i r hs => hrows.rx_shift_eq i r ((hslot_iff i r).mp hs)
-      retrans_limits_wf := fun i r hs => hrows.retrans_limits_wf i r ((hslot_iff i r).mp hs)
-      syn_una_iss_sync := fun i r hs => hrows.syn_una_iss_sync i r ((hslot_iff i r).mp hs)
-      ts_offset_sync := fun i r hs => hrows.ts_offset_sync i r ((hslot_iff i r).mp hs)
-      receive_shift_sync := fun i r hs => hrows.receive_shift_sync i r ((hslot_iff i r).mp hs)
-      pre_sync_clean := fun i r hs => hrows.pre_sync_clean i r ((hslot_iff i r).mp hs)
-      send_max_le_buf := fun i r hs => hrows.send_max_le_buf i r ((hslot_iff i r).mp hs)
-      reopen_no_syn_data := hrows.reopen_no_syn_data
-      listen_start_clean := hrows.listen_start_clean
-      all_syns_ws := hrows.all_syns_ws
-      slot_wf := fun i r hs => hrows.slot_wf i r ((hslot_iff i r).mp hs)
-      closed_inc_ended := fun nm hnm inc hinc hna =>
-        hrows.closed_inc_ended nm hnm inc hinc (fun h => hna ((hown_iff nm inc).mpr h))
-      unique_tcb := fun i j r1 r2 hne hs1 hs2 =>
-        hrows.unique_tcb i j r1 r2 hne ((hslot_iff i r1).mp hs1) ((hslot_iff j r2).mp hs2)
-      unique_listen := fun i j r1 r2 hne hs1 hs2 =>
-        hrows.unique_listen i j r1 r2 hne ((hslot_iff i r1).mp hs1) ((hslot_iff j r2).mp hs2)
-      reopen_saved_sync := fun i r inc ha => hrows.reopen_saved_sync i r inc ((hact_iff i r inc).mp ha) })
+    TcpLayerTopFrameRows.rowsInv_same_slots (gen := hgen) hrows hcnt (fun i r hs => (hslot_iff i r).mp hs)
+      (fun _ h => h) (fun _ _ _ h => h) (fun i r inc ha => (hact_iff i r inc).mp ha)
+      (fun nm inc h => (hown_iff nm inc).mpr h) (fun _ _ _ _ _ h => h)
 
 theorem notBeforeInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s0 s : Tcp M Bf Rn Rw Ow}
@@ -357,28 +335,6 @@ theorem listen_syn_would_owe_reset_equiv
   unfold Tcp.listen_syn_would_owe_reset
   rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at_]
 
-theorem has_listen_conflict_loop_equiv
-    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
-    {a b : Tcp M Bf Rn Rw Ow} (hobs : TcpRowsEquiv mem a b)
-    (at_ : Usize) (port : U16) (bound : conn.Bound) (count : Usize) :
-    Tcp.has_listen_conflict_loop mem a.rows at_ port bound count 0#usize =
-      Tcp.has_listen_conflict_loop mem b.rows at_ port bound count 0#usize := by
-  have ha : ∀ j : Usize, ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row a.rows j = ok o := by
-    intro j; obtain ⟨o, _, hr, _⟩ := laws.rows.1 a.rows j; exact ⟨o, hr⟩
-  have hb : ∀ j : Usize, ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row b.rows j = ok o := by
-    intro j; obtain ⟨o, _, hr, _⟩ := laws.rows.1 b.rows j; exact ⟨o, hr⟩
-  obtain ⟨va, hva, hiffa⟩ := TcpLayerTopHandshakeSynRecvSettle.has_listen_conflict_loop_spec
-    mem a.rows at_ port bound count ha count.val 0#usize (by omega)
-  obtain ⟨vb, hvb, hiffb⟩ := TcpLayerTopHandshakeSynRecvSettle.has_listen_conflict_loop_spec
-    mem b.rows at_ port bound count hb count.val 0#usize (by omega)
-  rw [hva, hvb]
-  congr 1
-  have hiff : va = true ↔ vb = true := by
-    rw [hiffa, hiffb]
-    unfold TcpLayerTopHandshakeSynRecvSettle.ConflictFrom
-    simp only [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2.1]
-  cases va <;> cases vb <;> simp_all
-
 /-- Quiet-row `tick_row_for_take` lemma for `after0` when `current` is quiet
 at `eff` (`¬ (wake ≤ eff ∧ wake < FAR)` and `¬ (eff = FAR ∧ tw_at_far = true)`). -/
 theorem tick_row_for_take_quiet_of_open
@@ -412,14 +368,11 @@ theorem tick_row_for_take_quiet_of_open
     simp only [hnot, ↓reduceIte]
     have hlt : ¬ eff > current.now := by rw [hnow]; exact Nat.lt_irrefl _
     simp only [hlt, ↓reduceIte]
-  have hback : TcpLayerTopTimersTickTake.backToListen current.state current.state = false := by
-    unfold TcpLayerTopTimersTickTake.backToListen
-    cases current.state <;> rfl
   have hcl : TcpLayerTopTimersTickTake.stateClosed current.state = false := by
     cases hst : current.state <;> simp only [TcpLayerTopTimersTickTake.stateClosed]
     exact absurd hst hneClosed
   have htk := TcpLayerTopTimersTickTake.tick_row_for_take_spec mem after0 slot eff current current back hmut hrun
-  simp only [hback, Bool.false_eq_true, ↓reduceIte, hcl] at htk
+  rw [hcl] at htk
   refine ⟨TcpLayerTopTimersTickTake.raiseFlags current { after0 with rows := back (some current) },
     htk, ?_⟩
   obtain ⟨hcnt, hrow⟩ := laws.rows.2.1 after0.rows slot current back hmut current

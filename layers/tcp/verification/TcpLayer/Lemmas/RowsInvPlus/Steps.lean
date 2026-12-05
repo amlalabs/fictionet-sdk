@@ -20,8 +20,6 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Data.Arrive.Prep.TcpTopRelClockStepCore
 import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
-import TcpLayer.Lemmas.Handshake.SynRecv.Close.Defs
-import TcpLayer.Lemmas.Handshake.SynRecv.Close.Rows
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Rows
 import TcpLayer.Lemmas.Row.Path
@@ -35,9 +33,8 @@ import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 The carried forms of the theorems that keep `RowsInv` under a record witness
 the caller can name:
 
-* `close_rowsInvPlus`, `endNext_rowsInvPlus`: the passive SYN-RECEIVED row at
-  a `toListen` arrival (`TcpLayerTopHandshakeSynRecvCloseRows.close_rowsInv`,
-  `TcpLayerTopHandshakeSynRecvEndNextRows.endNext_rowsInv`).
+* `endNext_rowsInvPlus`: the passive SYN-RECEIVED row at a `toListen` arrival
+  (`TcpLayerTopHandshakeSynRecvEndNextRows.endNext_rowsInv`).
 * `lift_update_same`: one slot rewritten under the same logs
   (`TcpLayerTopTimersTickFrame.rel_of_slot_update_with_records`,
   `rel_of_slot_update_observed_with_records`).
@@ -239,25 +236,6 @@ theorem tcpTopRel_of_obsEq_with_records_plus {a b : Tcp M Bf Rn Rw Ow} {l : List
 
 /-! ## The passive SYN-RECEIVED row at a `toListen` arrival -/
 
-open TcpLayerTopHandshakeSynRecvEndNextDefs TcpLayerTopHandshakeSynRecvCloseDefs in
-/-- **Carried** `close_rowsInv`: the slot is CLOSED after the step. -/
-theorem close_rowsInvPlus {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {now : U64} {at_ : Usize} {row row2 : conn.Conn Bf Rn}
-    {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (H : CloseStep mem laws config key s s' cs l now at_ row row2 init inc x m)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInvPlus mem laws config key s cs l)
-    (hclk' : ClockInv mem laws config.receive_bytes key s'
-      (l ++ [endEv (slotRecordId at_ row) inc.pair x m]))
-    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [endEv (slotRecordId at_ row) inc.pair x m]))
-      (closeCs cs (slotRecordId at_ row) init inc x m)) :
-    RowsInvPlus mem laws config key s' (closeCs cs (slotRecordId at_ row) init inc x m)
-      (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) :=
-  ⟨TcpLayerTopHandshakeSynRecvCloseRows.close_rowsInv H hR hRows.1 hclk' hR',
-    recordsInv_gone hRows.2 H.count H.other H.slot H.at_row (by rw [H.closed]; exact id)
-      (fun n hn => by unfold closeCs; simp [hn])⟩
-
 open TcpLayerTopHandshakeSynRecvEndNextDefs in
 /-- **Carried** `endNext_rowsInv`: the record's next log `d` is the slot's
 row's; its records come from the SYN-RECEIVED row's against its last log
@@ -358,7 +336,6 @@ theorem clock_step_selected_path
 #print axioms rel_of_slot_update_log_plus
 #print axioms tick_row_out_calm_with_records_plus
 #print axioms tcpTopRel_of_obsEq_with_records_plus
-#print axioms close_rowsInvPlus
 #print axioms endNext_rowsInvPlus
 #print axioms clock_step_selected_path
 

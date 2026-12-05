@@ -144,7 +144,7 @@ section TimeWait
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-open TcpLayerTopTimersTickTake (TickRun backToListen raiseFlags stateClosed tick_row_for_take_spec)
+open TcpLayerTopTimersTickTake (TickRun raiseFlags stateClosed tick_row_for_take_spec)
 open TcpLayerTopTimersProgress (offer_after_tick_of_row_tick offer_after_tick_clock_update
   offer_of_active_wake offer_tail_not_owed_records)
 
@@ -230,11 +230,9 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
     unfold TickRun
     rw [ite_eq_left wakeDue]
     exact bumpedRun
-  have noRelisten : backToListen row.state closed.state = false := by rw [expires.1]; rfl
   let ticked : Tcp M Bf Rn Rw Ow := raiseFlags closed { clocked with rows := tickBack (some closed) }
   have tickedRun : Tcp.tick_row_for_take mem clocked i eff = ok (stateClosed closed.state, ticked) := by
-    rw [tick_row_for_take_spec mem clocked i eff row closed tickBack tickWrite tickSpec, noRelisten]
-    rfl
+    rw [tick_row_for_take_spec mem clocked i eff row closed tickBack tickWrite tickSpec]
   obtain ⟨tickEvents, tickRel, atTick, _, _, _, _, _, exactReads⟩ :=
     TcpLayerTopTimersTickCloseTw.tick_row_tw_rel_with_timing clockedRel clockedReads clockedRows
       clockedBefore clockedDue (show clocked.clock = eff from clockEq) clockedSlot tickWrite bumpedRun expires
@@ -262,7 +260,7 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
   have finalSlot := (TcpLayerTopTimersTickFrame.slot_cases update tickSlot i closed).2
     (Or.inl ⟨rfl, rfl⟩)
   have offer := (offer_of_active_wake mem now mutable wake.1 wake.2).trans
-    ((offer_after_tick_of_row_tick mem laws.rows tickMutable wakeDue ready native
+    ((offer_after_tick_of_row_tick mem tickMutable wakeDue ready native
       (by simpa only [clockedEq] using tickedRun) planWrite).trans tail)
   have cap : eff.val = (tcpHostForm config.receive_bytes key).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv

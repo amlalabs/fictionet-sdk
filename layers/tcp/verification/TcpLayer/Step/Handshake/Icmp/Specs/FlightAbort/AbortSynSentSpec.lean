@@ -47,7 +47,7 @@ theorem hard_icmp_close_spec {B E : Type}
     (row : conn.Conn B E) :
     ∃ after : conn.Conn B E,
       icmp.Conn.hard_icmp_close bR bM eR eM row =
-        ok ((match row.incarnation.opened with | .Passive => true | .Active => false), after) ∧
+        ok after ∧
       after.state = (match row.incarnation.opened with | .Passive => .Listen | .Active => .Closed) ∧
       after.settings = row.settings ∧ after.reports = row.reports ∧
       after.generation = row.generation ∧ after.ends = row.ends ∧
@@ -74,7 +74,7 @@ theorem hard_icmp_close_spec {B E : Type}
       recv_buffer := { closed.recv_buffer with start := 0#usize, len := 0#usize },
       early := { closed.early with len := 0#usize, dropped := 0#u64 } }
     obtain ⟨mask, refresh, kept⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM cleared
-    rw [refresh, bind_ok]
+    rw [refresh]
     have sound := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound bR bM eR eM cleared mask refresh
     refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, rfl, ?_, rfl, sound,
       kept.trans deferred, ?_, ?_, ?_⟩
@@ -90,7 +90,7 @@ theorem hard_icmp_close_spec {B E : Type}
       TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM row
     rw [run, bind_ok]
     obtain ⟨mask, refresh, kept⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM listener
-    rw [refresh, bind_ok]
+    rw [refresh]
     have sound := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound bR bM eR eM listener mask refresh
     refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sound,
       kept.trans deferred, by rw [shape]; exact saved, by rw [shape]; exact fromTw, ?_⟩ <;>

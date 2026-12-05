@@ -34,6 +34,9 @@ import TcpLayer.Lemmas.Timers.Deferred.UnblockedStep
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Lemmas.Frame.Rows.WalkRow
+import TcpLayer.Lemmas.Frame.Rows.Same
 
 open Aeneas Aeneas.Std Result
 
@@ -183,33 +186,9 @@ theorem tcpWitness_congr {a b : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   obtain ⟨rInv, recInv⟩ := hRows
   refine ⟨⟨?_, recordsInv_of_rows_eq recInv hrows_eq⟩, ?_, ?_⟩
   · exact
-      (rInv.keep (gen := hs'_gen) (fun i g hg => by exact hg)
-      { count_ok := by rw [hrows_eq]; exact rInv.count_ok
-        cold_mask_sound := fun i r hs => rInv.cold_mask_sound i r ((hslot i r).1 hs)
-        live_no_reset := fun i r hs => rInv.live_no_reset i r ((hslot i r).1 hs)
-        live_no_close_report := fun i r hs => rInv.live_no_close_report i r ((hslot i r).1 hs)
-        est_fin_none := fun i r hs => rInv.est_fin_none i r ((hslot i r).1 hs)
-        est_recv_fin := fun i r hs => rInv.est_recv_fin i r ((hslot i r).1 hs)
-        rx_shift_eq := fun i r hs => rInv.rx_shift_eq i r ((hslot i r).1 hs)
-        retrans_limits_wf := fun i r hs => rInv.retrans_limits_wf i r ((hslot i r).1 hs)
-        syn_una_iss_sync := fun i r hs => rInv.syn_una_iss_sync i r ((hslot i r).1 hs)
-        ts_offset_sync := fun i r hs => rInv.ts_offset_sync i r ((hslot i r).1 hs)
-        receive_shift_sync := fun i r hs => rInv.receive_shift_sync i r ((hslot i r).1 hs)
-        pre_sync_clean := fun i r hs => rInv.pre_sync_clean i r ((hslot i r).1 hs)
-        send_max_le_buf := fun i r hs => rInv.send_max_le_buf i r ((hslot i r).1 hs)
-        reopen_no_syn_data := rInv.reopen_no_syn_data
-        listen_start_clean := rInv.listen_start_clean
-        all_syns_ws := rInv.all_syns_ws
-        slot_wf := fun i r hs => rInv.slot_wf i r ((hslot i r).1 hs)
-        closed_inc_ended := fun nm hnm inc hinc hno =>
-          rInv.closed_inc_ended nm hnm inc hinc (fun ⟨i, r, hs, rest⟩ =>
-            hno ⟨i, r, (hslot i r).2 hs, rest⟩)
-        unique_tcb := fun i j r1 r2 hij hs1 hs2 =>
-          rInv.unique_tcb i j r1 r2 hij ((hslot i r1).1 hs1) ((hslot j r2).1 hs2)
-        unique_listen := fun i j r1 r2 hij hs1 hs2 =>
-          rInv.unique_listen i j r1 r2 hij ((hslot i r1).1 hs1) ((hslot j r2).1 hs2)
-        reopen_saved_sync := fun i r inc ha =>
-          rInv.reopen_saved_sync i r inc ((hact i r inc).1 ha) })
+      TcpLayerTopFrameRows.rowsInv_same_slots (gen := hs'_gen) rInv (by rw [hrows_eq]) (fun i r hs => (hslot i r).1 hs)
+        (fun _ h => h) (fun _ _ _ h => h) (fun i r inc ha => (hact i r inc).1 ha)
+        (fun nm inc ⟨i, r, hs, rest⟩ => ⟨i, r, (hslot i r).2 hs, rest⟩) (fun _ _ _ _ _ h => h)
   · exact
       { rto_floor := fun i r inc ha => hnb.rto_floor i r inc ((hact i r inc).1 ha)
         persist_floor := fun i r inc ha => hnb.persist_floor i r inc ((hact i r inc).1 ha)
@@ -294,60 +273,13 @@ theorem recordsStep_same_host_same_rows
     ⟨(hslot_iff i row).1 ha.1, ha.2.1, ha.2.2.1, rmi_same_host_local _ _ hsame.symm ha.2.2.2⟩
   refine ⟨cs, by rw [hsame]; exact hR, ?_, ?_, ?_, fun hrec => recordsInv_of_rows_eq hrec hrows_eq⟩
   · exact
-      (hRows.keep (gen := hs'_gen) (fun i g hg => by
-          rw [hsame] at hg
-          exact hg)
-      { count_ok := by rw [hrows_eq]; exact hRows.count_ok
-        cold_mask_sound := fun i row hs => hRows.cold_mask_sound i row ((hslot_iff i row).1 hs)
-        live_no_reset := fun i row hs => hRows.live_no_reset i row ((hslot_iff i row).1 hs)
-        live_no_close_report := fun i row hs =>
-          hRows.live_no_close_report i row ((hslot_iff i row).1 hs)
-        est_fin_none := fun i row hs => hRows.est_fin_none i row ((hslot_iff i row).1 hs)
-        est_recv_fin := fun i row hs => hRows.est_recv_fin i row ((hslot_iff i row).1 hs)
-        rx_shift_eq := fun i row hs => hRows.rx_shift_eq i row ((hslot_iff i row).1 hs)
-        retrans_limits_wf := fun i row hs =>
-          hRows.retrans_limits_wf i row ((hslot_iff i row).1 hs)
-        syn_una_iss_sync := fun i row hs =>
-          hRows.syn_una_iss_sync i row ((hslot_iff i row).1 hs)
-        ts_offset_sync := fun i row hs => hRows.ts_offset_sync i row ((hslot_iff i row).1 hs)
-        receive_shift_sync := fun i row hs =>
-          hRows.receive_shift_sync i row ((hslot_iff i row).1 hs)
-        pre_sync_clean := fun i row hs => hRows.pre_sync_clean i row ((hslot_iff i row).1 hs)
-        send_max_le_buf := fun i row hs =>
-          hRows.send_max_le_buf i row ((hslot_iff i row).1 hs)
-        reopen_no_syn_data := fun nm hnm => by
-          rw [hsame] at hnm; exact hRows.reopen_no_syn_data nm hnm
-        listen_start_clean := fun nm hnm => by
-          rw [hsame] at hnm; exact hRows.listen_start_clean nm hnm
-        all_syns_ws := fun nm hnm => by rw [hsame] at hnm; exact hRows.all_syns_ws nm hnm
-        slot_wf := fun i row hs => by
-          have hli := (hRows.slot_wf i row ((hslot_iff i row).1 hs)).listener
-          have hft := (hRows.slot_wf i row ((hslot_iff i row).1 hs)).connected
-          refine { (hRows.slot_wf i row ((hslot_iff i row).1 hs)) with
-              listener := fun hl => ?_
-              connected := fun hf => ?_ }
-          · obtain ⟨a, inc, b, hm, c⟩ := hli hl
-            exact ⟨a, inc, b, rmi_same_host_local _ _ hsame hm, c⟩
-          · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
-              a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, hm, c⟩ := hft hf
-            exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
-              a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b,
-              rmi_same_host_local _ _ hsame hm, c⟩
-        closed_inc_ended := fun nm hnm inc hinc hno => by
-          rw [hsame] at hnm
-          obtain ⟨he1, he2, he3⟩ := hRows.closed_inc_ended nm hnm inc hinc
-            (fun ⟨i, row, hs, hst, hid, hm⟩ =>
-              hno ⟨i, row, (hslot_iff i row).2 hs, hst, hid, rmi_same_host_local _ _ hsame hm⟩)
-          exact ⟨he1, he2, fun hrec' =>
-            let ⟨ha, hf⟩ := he3 (hrec_back hrec')
-            ⟨TcpLayerTopRecoverable.ackDeadlinesOkCalls_append_right ha,
-             TcpLayerTopRecoverable.finishedAckOkCalls_append_right hf⟩⟩
-        unique_tcb := fun i j r1 r2 hij hs1 hs2 =>
-          hRows.unique_tcb i j r1 r2 hij ((hslot_iff i r1).1 hs1) ((hslot_iff j r2).1 hs2)
-        unique_listen := fun i j r1 r2 hij hs1 hs2 =>
-          hRows.unique_listen i j r1 r2 hij ((hslot_iff i r1).1 hs1) ((hslot_iff j r2).1 hs2)
-        reopen_saved_sync := fun i row inc ha htw =>
-          hRows.reopen_saved_sync i row inc (hact_back i row inc ha) htw })
+      TcpLayerTopFrameRows.rowsInv_same_slots (gen := hs'_gen) hRows (by rw [hrows_eq]) (fun i r hs => (hslot_iff i r).1 hs)
+        (fun nm h => by rw [hsame] at h; exact h) (fun _ _ _ hm => rmi_same_host_local _ _ hsame hm) hact_back
+        (fun nm inc ⟨i, row, hs, hst, hid, hm⟩ => ⟨i, row, (hslot_iff i row).2 hs, hst, hid, rmi_same_host_local _ _ hsame hm⟩)
+        (fun _ _ _ _ _ he3 hrec' =>
+          let ⟨ha, hf⟩ := he3 (hrec_back hrec')
+          ⟨TcpLayerTopRecoverable.ackDeadlinesOkCalls_append_right ha,
+            TcpLayerTopRecoverable.finishedAckOkCalls_append_right hf⟩)
   · exact
       { rto_floor := fun i row inc ha => hnb.rto_floor i row inc (hact_back i row inc ha)
         persist_floor := fun i row inc ha => hnb.persist_floor i row inc (hact_back i row inc ha)
@@ -495,93 +427,9 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
     { count_ok := ⟨n0, by
           show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' = ok n0
           rw [hcnt', hn0], hcfg⟩
-      cold_mask_sound := fun i row' hs => by
+      rows := fun i row' hs => by
         obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-        have hcms := hrows.1.cold_mask_sound i row hrow
-        unfold walkRow
-        split
-        · unfold clrRow
-          split
-          · have htx_eq : ((row.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_TX) =
-                (row.cold_mask &&& conn.COLD_TX) := by
-              apply UScalar.eq_of_val_eq
-              have h1 : (~~~conn.COLD_DEFERRED.bv) &&& conn.COLD_TX.bv = conn.COLD_TX.bv := by
-                unfold conn.COLD_DEFERRED conn.COLD_TX; decide
-              have hbv : ((row.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_TX).bv =
-                  (row.cold_mask &&& conn.COLD_TX).bv := by
-                rw [UScalar.bv_and, UScalar.bv_and, UScalar.bv_and, UScalar.bv_not, BitVec.and_assoc, h1]
-              exact congrArg BitVec.toNat hbv
-            have hrx_eq : ((row.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_RX) =
-                (row.cold_mask &&& conn.COLD_RX) := by
-              apply UScalar.eq_of_val_eq
-              have h1 : (~~~conn.COLD_DEFERRED.bv) &&& conn.COLD_RX.bv = conn.COLD_RX.bv := by
-                unfold conn.COLD_DEFERRED conn.COLD_RX; decide
-              have hbv : ((row.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_RX).bv =
-                  (row.cold_mask &&& conn.COLD_RX).bv := by
-                rw [UScalar.bv_and, UScalar.bv_and, UScalar.bv_and, UScalar.bv_not, BitVec.and_assoc, h1]
-              exact congrArg BitVec.toNat hbv
-            refine ⟨fun htx => ?_, fun hrx => ?_⟩
-            · change ((row.cold_mask &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_TX.val) ≠ 0
-              rw [← UScalar.val_and, htx_eq, UScalar.val_and]; exact hcms.1 htx
-            · change ((row.cold_mask &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_RX.val) ≠ 0
-              rw [← UScalar.val_and, hrx_eq, UScalar.val_and]; exact hcms.2 hrx
-          · exact hcms
-        · exact hcms
-      live_no_reset := fun i row' hs hne => by
-        obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-        rw [walkRow_state] at hne
-        rw [walkRow_reset]
-        exact hrows.1.live_no_reset i row hrow hne
-      live_no_close_report := fun i row' hs hne => by
-        obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-        obtain ⟨o, c, heq⟩ := walkRow_eq b row
-        rw [heq] at hne ⊢
-        exact hrows.1.live_no_close_report i row hrow hne
-      est_fin_none := fun i row' hs => by
-        obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-        obtain ⟨o, c, heq⟩ := walkRow_eq b row
-        rw [heq]
-        exact hrows.1.est_fin_none i row hrow
-      est_recv_fin := fun i row' hs => by
-        obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-        obtain ⟨o, c, heq⟩ := walkRow_eq b row
-        rw [heq]
-        exact hrows.1.est_recv_fin i row hrow
-      rx_shift_eq := fun i row' hs => by
-        obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-        obtain ⟨o, c, heq⟩ := walkRow_eq b row
-        rw [heq]
-        exact hrows.1.rx_shift_eq i row hrow
-      retrans_limits_wf := fun i row' hs => by
-        obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-        obtain ⟨o, c, heq⟩ := walkRow_eq b row
-        rw [heq]
-        exact hrows.1.retrans_limits_wf i row hrow
-      syn_una_iss_sync := fun i row' hs hft => by
-        obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-        obtain ⟨o, c, heq⟩ := walkRow_eq b row
-        rw [heq] at hft ⊢
-        exact hrows.1.syn_una_iss_sync i row hrow hft
-      ts_offset_sync := fun i row' hs hft => by
-        obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-        obtain ⟨o, c, heq⟩ := walkRow_eq b row
-        rw [heq] at hft ⊢
-        exact hrows.1.ts_offset_sync i row hrow hft
-      receive_shift_sync := fun i row' hs hft => by
-        obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-        obtain ⟨o, c, heq⟩ := walkRow_eq b row
-        rw [heq] at hft ⊢
-        exact hrows.1.receive_shift_sync i row hrow hft
-      pre_sync_clean := fun i row' hs => by
-        obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-        obtain ⟨o, c, heq⟩ := walkRow_eq b row
-        rw [heq]
-        exact hrows.1.pre_sync_clean i row hrow
-      send_max_le_buf := fun i row' hs hft => by
-        obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-        obtain ⟨o, c, heq⟩ := walkRow_eq b row
-        rw [heq] at hft ⊢
-        exact hrows.1.send_max_le_buf i row hrow hft
+        exact (hrows.1.rows i row hrow).walkRow b
       reopen_no_syn_data := hrows.1.reopen_no_syn_data
       listen_start_clean := hrows.1.listen_start_clean
       all_syns_ws := hrows.1.all_syns_ws
@@ -613,16 +461,6 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
         rw [he2] at hf2
         rw [he1, he2]
         exact hrows.1.unique_tcb i j r1 r2 hij hr1 hr2 hf1 hf2
-      unique_listen := fun i j r1' r2' hij hs1 hs2 hl1 hl2 hp => by
-        obtain ⟨r1, hr1, rfl⟩ := slot_back (b := b) hiff hs1
-        obtain ⟨r2, hr2, rfl⟩ := slot_back (b := b) hiff hs2
-        obtain ⟨o1, c1, he1⟩ := walkRow_eq b r1
-        obtain ⟨o2, c2, he2⟩ := walkRow_eq b r2
-        rw [he1] at hl1
-        rw [he2] at hl2
-        rw [he1, he2] at hp
-        rw [he1, he2]
-        exact hrows.1.unique_listen i j r1 r2 hij hr1 hr2 hl1 hl2 hp
       reopen_saved_sync := fun i row' inc ha hftw => by
         obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
         obtain ⟨o, c, heq⟩ := walkRow_eq b row

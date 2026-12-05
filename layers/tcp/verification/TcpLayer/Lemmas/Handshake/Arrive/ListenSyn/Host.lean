@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ReplaceListenRowNowRel
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Helpers
 import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocFreshConn
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
+import TcpLayer.Lemmas.Handshake.OnTime.HostReadsClean
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynShiftOn
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.EndpointTraceUntimedAndNoPendingSnocListenSyn
@@ -33,6 +34,7 @@ import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Recoverable.OnTime.OnTimeOfRelSameHost
 import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Handshake.Specs.ListenerTakes
 
 /-! # TcpLayerTopHandshakeArriveListenSyn: Kept, ClockInv, HostQueueInv, HostReads, At and OnTime -/
 
@@ -83,100 +85,6 @@ private theorem recordAt_empty_of_nil (cs : Nat → List (Inc Msg)) (P : List (H
   unfold recordAt stateOf
   rw [h]; simp [current]
 
-private theorem hostReads_normalize {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
-    {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) :
-    HostReads cfgOf secret tolPpm cfg L (fun n => if n ∈ names L then cs n else []) := by
-  let cs0 : Nat → List (Inc Msg) := fun n => if n ∈ names L then cs n else []
-  have hmem_take : ∀ i n, n ∈ names (L.take i) → n ∈ names L := by
-    intro i n hn
-    have hsp : names L = names (L.take i) ++ names (L.drop i) := by
-      rw [← TcpLayerTopHandshakeHostSpecs.names_append, List.take_append_drop]
-    rw [hsp]; exact List.mem_append_left _ hn
-  have hrec_eq : ∀ i n, n ∈ names L → recordAt cs0 (L.take i) n = recordAt cs (L.take i) n := by
-    intro i n hn; unfold recordAt; simp [cs0, hn]
-  have hheld_eq : ∀ i, held cs0 (L.take i) = held cs (L.take i) := by
-    intro i; unfold held
-    congr 1
-    · apply List.flatMap_congr; intro n hn; rw [hrec_eq i n (hmem_take i n hn)]
-    · apply List.flatMap_congr; intro n hn; rw [hrec_eq i n (hmem_take i n hn)]
-  have other_eq : ∀ n k aw,
-      otherListenerAt cs0 (hostPrefixAt n L k) n aw ↔
-        otherListenerAt cs (hostPrefixAt n L k) n aw := by
-    intro n k aw
-    obtain ⟨i, _, prefixEq⟩ := hostPrefixAt_eq_take n L k
-    rw [prefixEq]
-    constructor
-    · rintro ⟨other, named, different, awaited, member, overlap⟩
-      exact ⟨other, named, different, awaited,
-        by rwa [← hrec_eq i other (hmem_take i other named)], overlap⟩
-    · rintro ⟨other, named, different, awaited, member, overlap⟩
-      exact ⟨other, named, different, awaited,
-        by rwa [hrec_eq i other (hmem_take i other named)], overlap⟩
-  obtain ⟨hrec, hev, hopen, huniq, hact, hlisteners, htoListen, hpw⟩ := hR
-  refine ⟨fun n hn => by simp only [cs0, hn, ↓reduceIte]; exact hrec n hn,
-    ?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, hpw⟩
-  · intro i e hi
-    have connNamed (n : Nat) (x : Tagged Msg) (tag : e = .conn n x) : n ∈ names L := by
-      subst e
-      exact mem_names_of_getElem?_conn hi
-    have tsSame (n : Nat) (named : n ∈ names L) :
-        tsForNewAt cs (L.take i) n = tsForNewAt cs0 (L.take i) n := by
-      simp only [tsForNewAt, cs0, named, ↓reduceIte]
-    exact evOk_congr (hheld_eq i).symm
-      (fun n named => (hrec_eq i n (hmem_take i n named)).symm)
-      (fun n x tag => (hrec_eq i n (connNamed n x tag)).symm)
-      (fun n named => tsSame n (hmem_take i n named))
-      (fun n x tag => tsSame n (connNamed n x tag))
-      (fun n x tag => by simp only [cs0, connNamed n x tag, ↓reduceIte]) (hev i e hi)
-  · exact hopen.1
-  · intro i t0 aw la hi
-    obtain ⟨n, hn, c, evs, hcur, hrest⟩ := hopen.2 i t0 aw la hi
-    have hnL := hmem_take i n hn
-    exact ⟨n, hn, c, evs, by simp only [cs0, hnL, ↓reduceIte]; exact hcur, hrest⟩
-  · intro i n1 n2 p hne hp1 hp2
-    by_cases h1 : n1 ∈ names L
-    · by_cases h2 : n2 ∈ names L
-      · rw [hrec_eq i n1 h1] at hp1; rw [hrec_eq i n2 h2] at hp2
-        exact huniq i n1 n2 p hne hp1 hp2
-      · rw [recordAt_empty_of_nil cs0 _ n2 (by simp [cs0, h2])] at hp2; cases hp2
-    · rw [recordAt_empty_of_nil cs0 _ n1 (by simp [cs0, h1])] at hp1; cases hp1
-  · intro i n y t0 l0 b r p hi hy hp nm' hne
-    by_cases hnm' : nm' ∈ names L
-    · rw [hrec_eq i nm' hnm']
-      have hnL : n ∈ names L := by
-        have hget : HostEv.conn n y ∈ L := List.mem_of_getElem? hi
-        generalize L = Ls at hget; clear *- hget
-        induction Ls with
-        | nil => cases hget
-        | cons a rest ih =>
-          rcases List.mem_cons.mp hget with rfl | hr
-          · simp [names]
-          · cases a <;> simp [names, ih hr]
-      refine hact i n y t0 l0 b r p hi hy ?_ nm' hne
-      rcases hp with h1 | ⟨c, hc, hcp⟩
-      · exact Or.inl h1
-      · simp only [cs0, hnL, ↓reduceIte] at hc; exact Or.inr ⟨c, hc, hcp⟩
-    · rw [recordAt_empty_of_nil cs0 _ nm' (by simp [cs0, hnm'])]; simp
-  · intro i n1 n2 aw1 aw2 different member1 member2
-    by_cases named1 : n1 ∈ names L
-    · by_cases named2 : n2 ∈ names L
-      · rw [hrec_eq i n1 named1] at member1
-        rw [hrec_eq i n2 named2] at member2
-        exact hlisteners i n1 n2 aw1 aw2 different member1 member2
-      · rw [recordAt_empty_of_nil cs0 _ n2 (by simp [cs0, named2])] at member2
-        cases member2
-    · rw [recordAt_empty_of_nil cs0 _ n1 (by simp [cs0, named1])] at member1
-      cases member1
-  · change ToListenOk L cs0
-    intro n named idx current member ended next
-    change (cs0 n)[idx]? = some current at member
-    have same : cs0 n = cs n := by simp [cs0, named]
-    rw [same] at member ⊢
-    have original := htoListen n named idx current member ended next
-    simpa only [other_eq] using original
-
 variable {M Bf Rn Rw Ow : Type}
 
 theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
@@ -195,7 +103,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     (hslot : SlotSome mem s at_ row) (hlis : row.state = .Listen)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hclean : ListenClean l (slotRecordId at_ row) row.bound inc)
-    (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_))
+    (htakes : ListenerTakes mem s row net decoded.fields.source_port decoded.fields.destination_port)
     (hnet_of : network_of srcA dstA = ok (some net))
     (heff : eff.val = max s.clock.val (callTime now))
     (hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta →
@@ -275,7 +183,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
   let t := r.clock l now
   let cs0 : Nat → List (Inc Msg) := fun n => if n ∈ names (toHostLog l) then cs n else []
   have hreads0 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs0 :=
-    hostReads_normalize hreads
+    TcpLayerTopHandshakeOnTime.hostReads_clean hreads
   have hle_lat : r.latest l ≤ t := Nat.le_max_right _ _
   have hclk_le : s.clock.val ≤ eff.val := by rw [heff]; exact Nat.le_max_left _ _
   have htime_ev : (CallsEv.host he).time = some t := by
@@ -315,18 +223,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
   -- `Dispatch` and `Holds` for `EvOk` on `cs0`
   let w : Lookup.Awaits AddressesRoutes.Address :=
     ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩
-  obtain ⟨n_cnt, hcnt, -⟩ := hrows.count_ok
-  obtain ⟨res, hres, hsome, -⟩ := find_for_spec laws.rows s n_cnt hcnt net
-    decoded.fields.source_port decoded.fields.destination_port
-  rw [hfind] at hres; obtain rfl := ok_inj hres
-  obtain ⟨row_f, ⟨_, _, _, hrf_at⟩, hm_f⟩ := hsome at_ rfl
-  have hrf_eq : row_f = row := Option.some.inj (ok_inj (hrf_at.symm.trans hrow_at))
-  rw [hrf_eq] at hm_f
-  have hml : MatchesPeerListen row net decoded.fields.destination_port ∧
-      ∀ j r', SlotSome mem s j r' → ¬ MatchesPeerConn r' net decoded.fields.source_port decoded.fields.destination_port := by
-    rcases hm_f with hc | hl
-    · exact False.elim (by simp [MatchesPeerConn, HasFourTuple, hlis] at hc)
-    · exact hl
+  have hml := htakes
   have hwtk : w.takes pair' := ((matchesPeerListen_iff_takes row srcA dstA net _ _ hnet_of).mp hml.1).2
   have hnt : pair' ∉ (held cs (toHostLog l)).tcbs := by
     intro hmem

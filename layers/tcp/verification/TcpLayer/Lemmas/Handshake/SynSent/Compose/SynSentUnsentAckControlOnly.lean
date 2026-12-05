@@ -536,7 +536,7 @@ theorem nextStart_ne_reopened_and_resumed {Message : Type}
     | received x =>
       dsimp only
       by_cases htl : x.d.action = .toListen
-      · simp only [htl, ↓reduceIte, hSt, Bool.false_eq_true]
+      · simp only [htl, ↓reduceIte, hSt]
         exact ⟨(fun h => by cases h), (fun _ h => by cases h)⟩
       · by_cases hre : x.d.action = .reopen
         · exact False.elim (hEnd x hgl hre)
@@ -545,7 +545,7 @@ theorem nextStart_ne_reopened_and_resumed {Message : Type}
     | closed _ k =>
       cases k with
       | toListenTimeout =>
-        simp only [hSt, ↓reduceIte, Bool.false_eq_true]
+        simp only [hSt, ↓reduceIte]
         exact ⟨(fun h => by cases h), (fun _ h => by cases h)⟩
       | hardIcmp passive =>
         cases passive <;> exact ⟨(fun h => by cases h), (fun _ h => by cases h)⟩

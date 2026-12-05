@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Helpers
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynSpec
 import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
+import TcpLayer.Lemmas.Handshake.Specs.FindForCongr
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Handshake.SynRecv.Take
@@ -190,40 +191,10 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
   have hrow0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows at_ = ok (some row) := by
     rw [hrow0_eq at_]; exact hrow_at
   have hfind0 : Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) := by
-    obtain ⟨res, hres, hsome, -⟩ := find_for_spec laws.rows s n_cnt hcnt net
-      decoded.fields.source_port decoded.fields.destination_port
-    rw [hfind] at hres; obtain rfl := ok_inj hres
-    obtain ⟨row', hs', hm'⟩ := hsome at_ rfl
-    obtain ⟨_, _, _, hr'⟩ := hs'
-    rw [hrow_at] at hr'; obtain rfl := Option.some.inj (ok_inj hr')
-    have hml : MatchesPeerListen row net decoded.fields.destination_port ∧
-        ∀ j r', SlotSome mem s j r' → ¬ MatchesPeerConn r' net decoded.fields.source_port decoded.fields.destination_port := by
-      rcases hm' with hc | hl
-      · exact False.elim (by simp [MatchesPeerConn, HasFourTuple, hlis] at hc)
-      · exact hl
-    obtain ⟨res0, hres0, hsome0, hnone0⟩ := find_for_spec laws.rows s0 n_cnt (hcnt0.trans hcnt) net
-      decoded.fields.source_port decoded.fields.destination_port
-    cases res0 with
-    | none =>
-      exfalso
-      exact (hnone0 rfl at_ row ⟨n_cnt, hcnt0.trans hcnt, by
-        obtain ⟨n1, hn1, hlt1, -⟩ := hslot; rw [hcnt] at hn1; obtain rfl := ok_inj hn1; exact hlt1, hrow0⟩).2 hml.1
-    | some j =>
-      obtain ⟨rj, hsj0, hmj⟩ := hsome0 j rfl
-      have hsj : SlotSome mem s j rj := by
-        obtain ⟨n2, hn2, hj_lt, hrj⟩ := hsj0
-        rw [hcnt0] at hn2; rw [hrow0_eq j] at hrj
-        exact ⟨n2, hn2, hj_lt, hrj⟩
-      rcases hmj with hc | ⟨hlj, -⟩
-      · exact False.elim (hml.2 j rj hsj hc)
-      · by_cases hja : j = at_
-        · subst hja; exact hres0
-        · exfalso
-          have hnov := hrows_w.unique_listen j at_ rj row hja hsj hslot hlj.1 hlis (hlj.2.1.trans hml.1.2.1.symm)
-          have hbd1 := hlj.2.2; have hbd2 := hml.1.2.2
-          cases hrb1 : rj.bound <;> cases hrb2 : row.bound <;> cases hnn : net <;>
-            simp [hrb1, hrb2, hnn, bounds_overlap] at hbd1 hbd2 hnov
-          all_goals (subst hbd1; simp [hbd2] at hnov)
+    rw [find_for_congr laws.rows (by
+      obtain ⟨_, -, rows, -, -⟩ := hRel.witness
+      obtain ⟨n, hn, -⟩ := rows.count_ok
+      exact ⟨n, hn⟩) hcnt0 hrow0_eq]; exact hfind
   have hwk_far : row.timers.wake = seq.FAR := (hrows_w.slot_wf at_ row hslot).listener hlis |>.1
   have htw_at_far : row.incarnation.tw_at_far = false :=
     (hnb_w.time_wait_only at_ row hslot (by rw [hlis]; intro h; cases h)).2
@@ -402,7 +373,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
     have result := TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws
       s0 net bytes syns ce eff eff decoded sg at_ s0_ticked row1 back2 ends false present echo
       (by rwa [sameClock]) hdec hsg (by rwa [gfl]) stamps
-      (by rwa [sameClock]) (by rwa [sameClock]) hmut2 hlis hends
+      (by rwa [sameClock]) (by rwa [sameClock]) hmut2 hends
       (fun _ => hrwor_false) (fun _ => guardOpening)
     have reportsKeep : (row_ts.reports.pending || s0.reports_owed) = s0.reports_owed := by
       cases pending : row_ts.reports.pending with

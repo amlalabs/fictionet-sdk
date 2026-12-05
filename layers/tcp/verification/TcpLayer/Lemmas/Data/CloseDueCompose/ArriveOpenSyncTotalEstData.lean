@@ -194,12 +194,8 @@ theorem take_general_open_fixed_row
   obtain ⟨o0, back0, hrd0, hmut0⟩ := laws.rows.1 base.rows at_
   rw [hr0] at hrd0
   obtain rfl := TcpLayerArrive.ok_inj hrd0
-  have hbl : backToListen row.state row.state = false := by
-    rcases open_cases hopen with hs | hs | hs | hs <;> simp [backToListen, hs]
   have htick := tick_row_for_take_spec mem { base with clock := effective } at_ effective
     row row back0 hmut0 hfixed
-  rw [hbl] at htick
-  simp only [Bool.false_eq_true, ↓reduceIte] at htick
   have hnotcl : (row.state = .Closed) ↔ False := ⟨(open_ne hopen).1, False.elim⟩
   have htick' : Tcp.tick_row_for_take mem { base with clock := effective } at_ effective =
       ok (false, raiseFlags row { base with clock := effective, rows := back0 (some row) }) := by
@@ -273,12 +269,8 @@ theorem take_general_open_fixed_closed
   obtain ⟨o0, back0, hrd0, hmut0⟩ := laws.rows.1 base.rows at_
   rw [hr0] at hrd0
   obtain rfl := TcpLayerArrive.ok_inj hrd0
-  have hbl : backToListen row.state row.state = false := by
-    rcases open_cases hopen with hs | hs | hs | hs <;> simp [backToListen, hs]
   have htick := tick_row_for_take_spec mem { base with clock := effective } at_ effective
     row row back0 hmut0 hfixed
-  rw [hbl] at htick
-  simp only [Bool.false_eq_true, ↓reduceIte] at htick
   have htick' : Tcp.tick_row_for_take mem { base with clock := effective } at_ effective =
       ok (false, raiseFlags row { base with clock := effective, rows := back0 (some row) }) := by
     rcases open_cases hopen with hs | hs | hs | hs <;> simp only [hs] at htick ⊢ <;> exact htick

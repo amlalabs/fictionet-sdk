@@ -1,0 +1,219 @@
+import RfcFormTcpHost
+
+/-! # `ToListenOk` across a host step
+
+`ToListenOk` reads each record's connection logs alone: every log that ends
+toward LISTEN is followed by one that starts in LISTEN (`ListenNext`). A step
+keeps it when every other record keeps its logs and the record it changes
+still has `ListenNext`; the lemmas below give that for the usual changes of a
+record's last log. -/
+
+open TcpProtoSpec TcpProtoSpec.HostForm
+
+set_option autoImplicit false
+
+namespace TcpLayerTopFrameToListen
+
+variable {Message : Type}
+
+/-- `ToListenOk` read on one record's logs. -/
+def ListenNext (xs : List (Inc Message)) : Prop :=
+  ∀ idx c, xs[idx]? = some c → ended c.proto = true → nextStart c.toConn = .listen →
+    ∃ d, xs[idx + 1]? = some d ∧ d.start = .listen
+
+theorem toListenOk_iff {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} :
+    ToListenOk log cs ↔ ∀ nm ∈ names log, ListenNext (cs nm) := Iff.rfl
+
+theorem listenNext_of_toListenOk {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+    (h : ToListenOk log cs) {nm : Nat} (hnm : nm ∈ names log) : ListenNext (cs nm) :=
+  h nm hnm
+
+/-- The frame: names only grow by `nm`, every other record keeps its logs, and
+record `nm` keeps `ListenNext`. -/
+theorem toListenOk_frame {L L' : List (HostEv Message)} {cs cs' : Nat → List (Inc Message)}
+    (h : ToListenOk L cs) {nm : Nat}
+    (hnames : ∀ n ∈ names L', n ≠ nm → n ∈ names L)
+    (hother : ∀ n, n ≠ nm → cs' n = cs n)
+    (hnm : ListenNext (cs' nm)) : ToListenOk L' cs' := by
+  intro n hn
+  by_cases he : n = nm
+  · subst he; exact hnm
+  · rw [hother n he]; exact h n (hnames n hn he)
+
+/-- Every record keeps its logs and names only grow by records with no logs
+ending toward LISTEN unfollowed. -/
+theorem toListenOk_same {L L' : List (HostEv Message)} {cs cs' : Nat → List (Inc Message)}
+    (h : ToListenOk L cs) (hnames : ∀ n ∈ names L', n ∈ names L)
+    (hcs : ∀ n ∈ names L', cs' n = cs n) : ToListenOk L' cs' := by
+  intro n hn
+  rw [hcs n hn]; exact h n (hnames n hn)
+
+/-- A single log that does not end toward LISTEN. -/
+theorem listenNext_single {c : Inc Message}
+    (hc : ended c.proto = true → nextStart c.toConn ≠ .listen) : ListenNext [c] := by
+  intro idx d hget hend hns
+  cases idx with
+  | zero =>
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at hget
+    subst hget; exact absurd hns (hc hend)
+  | succ k => simp at hget
+
+/-- `ListenNext` of `pre ++ rest` from that of `pre ++ [c]` when `rest` starts
+with a log that starts as `c` did and `rest` has `ListenNext` itself. -/
+theorem listenNext_replace_last {pre rest : List (Inc Message)} {c c' : Inc Message}
+    (h : ListenNext (pre ++ [c])) (hstart : c'.start = c.start)
+    (hrest : ListenNext (c' :: rest)) : ListenNext (pre ++ c' :: rest) := by
+  intro idx d hget hend hns
+  by_cases hlt : idx < pre.length
+  · have hold : (pre ++ [c])[idx]? = some d := by
+      rw [List.getElem?_append_left hlt]; rwa [List.getElem?_append_left hlt] at hget
+    obtain ⟨e, he, hes⟩ := h idx d hold hend hns
+    by_cases hlt1 : idx + 1 < pre.length
+    · refine ⟨e, ?_, hes⟩
+      rw [List.getElem?_append_left hlt1]; rwa [List.getElem?_append_left hlt1] at he
+    · have heq : idx + 1 = pre.length := by omega
+      rw [heq, List.getElem?_append_right (le_refl _), Nat.sub_self] at he
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at he
+      subst he
+      refine ⟨c', ?_, by rw [hstart]; exact hes⟩
+      rw [heq, List.getElem?_append_right (le_refl _), Nat.sub_self]; rfl
+  · have hge : pre.length ≤ idx := by omega
+    rw [List.getElem?_append_right hge] at hget
+    obtain ⟨e, he, hes⟩ := hrest (idx - pre.length) d hget hend hns
+    refine ⟨e, ?_, hes⟩
+    rw [List.getElem?_append_right (by omega)]
+    rw [show idx + 1 - pre.length = idx - pre.length + 1 by omega]; exact he
+
+/-- The last log changed to one that starts as it did and does not end toward
+LISTEN. -/
+theorem listenNext_snoc {pre : List (Inc Message)} {c c' : Inc Message}
+    (h : ListenNext (pre ++ [c])) (hstart : c'.start = c.start)
+    (hc' : ended c'.proto = true → nextStart c'.toConn ≠ .listen) : ListenNext (pre ++ [c']) :=
+  listenNext_replace_last h hstart (listenNext_single hc')
+
+/-- Where the log after `c` starts reads only `c`'s start and protocol events. -/
+theorem nextStart_congr {c c' : Inc Message} (hproto : c'.proto = c.proto)
+    (hstart : c'.start = c.start) : nextStart c'.toConn = nextStart c.toConn := by
+  unfold nextStart; rw [hproto, hstart]
+
+/-- A log with the start and protocol events of one that does not end toward
+LISTEN does not either. -/
+theorem not_toListen_congr {c c' : Inc Message} (hproto : c'.proto = c.proto)
+    (hstart : c'.start = c.start) (h : ended c.proto = true → nextStart c.toConn ≠ .listen) :
+    ended c'.proto = true → nextStart c'.toConn ≠ .listen := by
+  rw [hproto, nextStart_congr hproto hstart]; exact h
+
+/-- The last log of a record with `ListenNext` does not end toward LISTEN:
+no log follows it. -/
+theorem listenNext_last {pre : List (Inc Message)} {c : Inc Message}
+    (h : ListenNext (pre ++ [c])) : ended c.proto = true → nextStart c.toConn ≠ .listen := by
+  intro hend hns
+  obtain ⟨d, hd, -⟩ := h pre.length c
+    (by rw [List.getElem?_append_right (le_refl _), Nat.sub_self]; rfl) hend hns
+  rw [List.getElem?_eq_none (by simp)] at hd
+  cases hd
+
+/-- The last log changed to one with the same start and protocol events (an
+event that is no protocol event appended to it). -/
+theorem listenNext_snoc_same {pre : List (Inc Message)} {c c' : Inc Message}
+    (h : ListenNext (pre ++ [c])) (hproto : c'.proto = c.proto)
+    (hstart : c'.start = c.start) : ListenNext (pre ++ [c']) := by
+  have hns := nextStart_congr hproto hstart
+  refine listenNext_snoc h hstart (fun he hl => listenNext_last h ?_ (by rw [← hns]; exact hl))
+  rw [← hproto]; exact he
+
+/-- A log `c` followed by a log `d` that starts in LISTEN (when `c` ends toward
+it) and does not end toward LISTEN. -/
+theorem listenNext_pair {c d : Inc Message}
+    (hc : ended c.proto = true → nextStart c.toConn = .listen → d.start = .listen)
+    (hd : ended d.proto = true → nextStart d.toConn ≠ .listen) : ListenNext [c, d] := by
+  intro idx e hget hend hns
+  match idx with
+  | 0 =>
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at hget
+    subst hget; exact ⟨d, rfl, hc hend hns⟩
+  | 1 =>
+    simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq] at hget
+    subst hget; exact absurd hns (hd hend)
+  | k + 2 => simp at hget
+
+/-- The last log changed to `c'` (starting as it did) and followed by `d`. -/
+theorem listenNext_snoc_pair {pre : List (Inc Message)} {c c' d : Inc Message}
+    (h : ListenNext (pre ++ [c])) (hstart : c'.start = c.start)
+    (hc' : ended c'.proto = true → nextStart c'.toConn = .listen → d.start = .listen)
+    (hd : ended d.proto = true → nextStart d.toConn ≠ .listen) :
+    ListenNext (pre ++ [c', d]) :=
+  listenNext_replace_last h hstart (listenNext_pair hc' hd)
+
+/-- A log `d` appended after the logs `xs`, whose last log does not end toward
+LISTEN or `d` starts in LISTEN. -/
+theorem listenNext_append {xs : List (Inc Message)} {d : Inc Message} (h : ListenNext xs)
+    (hlast : ∀ c, xs.getLast? = some c → ended c.proto = true →
+      nextStart c.toConn = .listen → d.start = .listen)
+    (hd : ended d.proto = true → nextStart d.toConn ≠ .listen) : ListenNext (xs ++ [d]) := by
+  rcases List.eq_nil_or_concat xs with rfl | ⟨pre, c, rfl⟩
+  · exact listenNext_single hd
+  · rw [List.concat_eq_append] at h hlast ⊢
+    rw [List.append_assoc, List.singleton_append]
+    exact listenNext_replace_last h rfl
+      (listenNext_pair (hlast c (by simp)) hd)
+
+/-! ## Names of an extended log -/
+
+theorem mem_names_append {L M : List (HostEv Message)} {n : Nat} :
+    n ∈ names (L ++ M) ↔ n ∈ names L ∨ n ∈ names M := by
+  induction L with
+  | nil => simp [names]
+  | cons e rest ih => cases e <;> simp [names, ih, or_assoc]
+
+theorem names_map_conn_eq {nm : Nat} {xs : List (Tagged Message)} {n : Nat}
+    (h : n ∈ names (xs.map (HostEv.conn nm))) : n = nm := by
+  induction xs with
+  | nil => simp [names] at h
+  | cons x xs ih =>
+    simp only [List.map_cons, names, List.mem_cons] at h
+    rcases h with rfl | h
+    · rfl
+    · exact ih h
+
+/-- Names after appending events of record `nm` only. -/
+theorem names_append_conns {L : List (HostEv Message)} {nm : Nat} (xs : List (Tagged Message)) :
+    ∀ n ∈ names (L ++ xs.map (HostEv.conn nm)), n ≠ nm → n ∈ names L := by
+  intro n hn hne
+  rcases mem_names_append.mp hn with h | h
+  · exact h
+  · exact absurd (names_map_conn_eq h) hne
+
+/-- Record `nm`'s events `xs` appended: every other record keeps its logs and
+record `nm` keeps `ListenNext`. -/
+theorem toListenOk_append_conns {L : List (HostEv Message)} {cs cs' : Nat → List (Inc Message)}
+    (h : ToListenOk L cs) {nm : Nat} (xs : List (Tagged Message))
+    (hother : ∀ n, n ≠ nm → cs' n = cs n) (hnm : ListenNext (cs' nm)) :
+    ToListenOk (L ++ xs.map (HostEv.conn nm)) cs' :=
+  toListenOk_frame h (names_append_conns xs) hother hnm
+
+/-- One event of record `nm` appended. -/
+theorem toListenOk_snoc_conn {L : List (HostEv Message)} {cs cs' : Nat → List (Inc Message)}
+    (h : ToListenOk L cs) {nm : Nat} (x : Tagged Message)
+    (hother : ∀ n, n ≠ nm → cs' n = cs n) (hnm : ListenNext (cs' nm)) :
+    ToListenOk (L ++ [HostEv.conn nm x]) cs' :=
+  toListenOk_append_conns h [x] hother hnm
+
+/-- Events of no record appended (segments in CLOSED or LISTEN, ignored,
+discarded or refused ones), every record keeping its logs. -/
+theorem toListenOk_append_other {L M : List (HostEv Message)} {cs cs' : Nat → List (Inc Message)}
+    (h : ToListenOk L cs) (hM : names M = [])
+    (hcs : ∀ n ∈ names L, cs' n = cs n) : ToListenOk (L ++ M) cs' := by
+  have hn : ∀ n ∈ names (L ++ M), n ∈ names L := fun n hn => by
+    rcases mem_names_append.mp hn with h' | h'
+    · exact h'
+    · rw [hM] at h'; cases h'
+  exact toListenOk_same h hn (fun n h' => hcs n (hn n h'))
+
+/-- `ListenNext` of a record whose logs are `pre ++ [c]`. -/
+theorem listenNext_of_last {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+    (h : ToListenOk log cs) {nm : Nat} (hnm : nm ∈ names log) {pre : List (Inc Message)}
+    {c : Inc Message} (hcs : cs nm = pre ++ [c]) : ListenNext (pre ++ [c]) :=
+  hcs ▸ h nm hnm
+
+end TcpLayerTopFrameToListen

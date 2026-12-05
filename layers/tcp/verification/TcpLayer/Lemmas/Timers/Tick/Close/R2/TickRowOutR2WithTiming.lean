@@ -700,11 +700,7 @@ theorem tick_row_out_r2_with_timing_cs
     simpa [TickRun, dispatch] using run
   obtain ⟨es, holds, atNow, own, _, _, state, _, post⟩ :=
     tick_row_r2_rel_with_timing_cs rel hR hRows oldNotBefore oldDue clock slot mutableRead run wake notIdle retransmit outstanding reached retry direct
-  have noListen : backToListen row.state row1.state = false := by
-    rw [state]; cases row.state <;> rfl
   have selected := tick_row_for_take_spec mem s at_ now row row1 back mutableRead step
-  rw [noListen] at selected
-  simp only [Bool.false_eq_true, ↓reduceIte] at selected
   have installedEq : s' = raiseFlags row1 { s with rows := back (some row1) } :=
     congrArg Prod.snd (ok_inj (tick.symm.trans selected))
   refine ⟨TcpLayerTopTimersTickRelOut.tick_row_out_of_due slot mutableRead (Or.inl wake) step

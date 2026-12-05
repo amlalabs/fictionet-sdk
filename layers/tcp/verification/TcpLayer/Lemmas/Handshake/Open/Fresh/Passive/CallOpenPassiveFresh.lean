@@ -58,8 +58,7 @@ theorem call_open_passive_fresh
     (hRel : TcpTopRel mem laws config key s l h)
     (hcb : bound_of bound = ok cb) (hslot : SlotSome mem s at_ row)
     (hcl : row.state = .Closed) (hrst : row.reset = conn.Reset.None)
-    (hgen : s.generation ≠ core.num.U64.MAX) (hrep : row.reports.pending = false)
-    (hconf : Tcp.listen_conflicts mem s at_ lp cb = ok false) :
+    (hgen : s.generation ≠ core.num.U64.MAX) (hrep : row.reports.pending = false) :
     CallObl mem laws config key s l h now (.OpenPassive at_ lp bound, data) := by
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
@@ -78,15 +77,13 @@ theorem call_open_passive_fresh
   rw [noRefusal] at refused
   obtain ⟨eff, clock, effective, _, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  have noConflict : Tcp.listen_conflicts mem s1 at_ lp cb = ok false := by
-    simpa [Tcp.listen_conflicts, s1] using hconf
   have reusable1 : Tcp.row_reusable mem s1 at_ = ok true := by
     simpa [Tcp.row_reusable, s1] using reusable
   obtain ⟨flushed, flush, equivalent, -⟩ := flush_row_reset_none_spec laws.rows s1 at_
     (Or.inr ⟨row, read, hrst⟩)
   obtain ⟨g, row', back, ev, next, mutable, opened, atClock, related, forward⟩ :=
     step_fresh_open_passive now eff at_ lp bound cb data row hRel
-      effective equivalent hcb hslot hcl hrst hgen hrep hconf
+      effective equivalent hcb hslot hcl hrst hgen hrep
   let final : Tcp M Bf Rn Rw Ow := { flushed with rows := back (some row'), generation := g }
   have call : (tcpHostApi mem).call s now (.OpenPassive at_ lp bound, data) =
       ok ((.Named { row := at_, generation := g }, []), final) :=
@@ -97,7 +94,7 @@ theorem call_open_passive_fresh
       have sameClock : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       rw [sameClock]
       unfold Tcp.host_open_passive
-      simp only [hcb, s1, read, noConflict, refused, reusable1, flush, next, mutable, opened,
+      simp only [hcb, s1, read, refused, reusable1, flush, next, mutable, opened,
         bind_ok, uncurry_apply_pair, core.option.Option.is_none, Option.isNone,
         Bool.false_eq_true, ↓reduceIte]
       rfl)

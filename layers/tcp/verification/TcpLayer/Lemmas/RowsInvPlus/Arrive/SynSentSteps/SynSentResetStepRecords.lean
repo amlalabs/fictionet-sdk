@@ -40,7 +40,7 @@ import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
-import TcpLayer.Lemmas.Handshake.SynRecv.Close.Step
+import TcpLayer.Lemmas.Handshake.SynRecv.EndedLog
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Drop.Row
@@ -274,7 +274,7 @@ theorem synSent_drop_step_records
     · trivial
   obtain ⟨hnres, hnreop⟩ := start_not_reopened_not_resumed_of_synSent hR hst hcs_nm hmatch0
   have hreop' : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc']) :=
-    TcpLayerTopHandshakeSynRecvCloseStep.incReopens_snoc_end inc inc' init
+    TcpLayerTopHandshakeSynRecvEndedLog.incReopens_snoc_end inc inc' init
       (by rw [← hcs_nm]; exact hrec_nm.2.2.2.1) hnres rfl hnreop
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' := by
@@ -329,7 +329,7 @@ theorem synSent_drop_step_records
       reports_owed := fun h0 => by rw [hs'_rep]; exact h0 }
   have hRows' := TcpLayerTopFrameHostRows.rowsInv_after Hstep hR hRows hR' hrel'.clock_inv
     (TcpLayerTopFrameHostRows.changedRows_now_owes Hstep hRows hlive hnow_ge hmatch' hsyns)
-    (TcpLayerTopFrameHost.changedPairs_of_same Hstep hRows rfl rfl rfl)
+    (TcpLayerTopFrameHost.changedPairs_of_same Hstep hRows rfl rfl)
   have hNB' := TcpLayerTopFrameHostDue.notBefore_after Hstep hRows hNB
     (TcpLayerTopFrameHostDue.changedNotBefore_now Hstep hNB hnow_ge
       (fun htw => by rw [hst] at htw; cases htw))
@@ -627,7 +627,7 @@ theorem synSent_reset_step_records
     · trivial
   obtain ⟨hnres, hnreop⟩ := start_not_reopened_not_resumed_of_synSent hR hst hcs_nm hmatch0
   have hreop1 : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc1]) :=
-    TcpLayerTopHandshakeSynRecvCloseStep.incReopens_snoc_end inc inc1 init
+    TcpLayerTopHandshakeSynRecvEndedLog.incReopens_snoc_end inc inc1 init
       (by rw [← hcs_nm]; exact hrec_nm.2.2.2.1) hnres rfl hnreop
   have hR1 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 :=
@@ -753,9 +753,7 @@ theorem synSent_reset_step_records
           hreopClean' hlisClean' ((TcpLayerTopFrameHost.names_after Hstep nm).mpr hmatch0.in_names)
           (by simp [cs2]) hend2⟩
   have hchangedPairs : TcpLayerTopFrameHost.ChangedPairs mem s' at_ rowReset :=
-    { unique_tcb := fun _ _ _ _ hf1 _ => False.elim hf1
-      unique_listen_left := fun _ _ _ _ hl1 _ => by cases hl1
-      unique_listen_right := fun _ _ _ _ _ hl2 => by cases hl2 }
+    { unique_tcb := fun _ _ _ _ hf1 _ => False.elim hf1 }
   have hRows' := TcpLayerTopFrameHostRows.rowsInv_after Hstep hR hRows hR2 hrel'.clock_inv
     hchangedRows hchangedPairs
   have hNB' := TcpLayerTopFrameHostDue.notBefore_after Hstep hRows hNB

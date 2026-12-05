@@ -111,11 +111,9 @@ open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
 open TcpLayerTopTimersTickRtoOk (TickRowRecordsAfter TickRowRecords TickDeferredDue TickHeldDeferred
   DeferredDeadlineDue backoffKept backoff_log_kept listen_sync_backoff ack_timer_unacked_backoff
   karn_sync_backoff reopenBody_backoff)
-open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due backToListen_same
+open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due
   tickFrame_of_slotUpdate slotSome_of_slotUpdate stateClosed_iff)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
-open TcpLayerTopHandshakeSynRecvSettle (ListenConflict settle_listen_keep_spec
-  settle_listen_close_spec)
 open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv SavedEst ReopenKept)
 set_option autoImplicit false
@@ -506,12 +504,9 @@ theorem deferred_r2_abort_branch
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
     simp only [TickRun, Or.inl hwake, ↓reduceIte]
     rw [output_tick_bumped]; exact hrun
-  have hbtl : backToListen row.state row1.state = false := by
-    rw [hstClosed]; cases row.state <;> rfl
   have hout := tick_row_out_of_due hslot hmut (Or.inl hwake) hTR (Or.inr hstClosed)
     ⟨es, hRelPost, hatNow, hownEs⟩ htick
-  rw [tick_row_for_take_spec mem s at_ now row row1 back hmut hTR, hbtl] at htick
-  simp only [Bool.false_eq_true, ↓reduceIte] at htick
+  rw [tick_row_for_take_spec mem s at_ now row row1 back hmut hTR] at htick
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
   exact ⟨hout, keep_of_gone hslot hout
     ⟨es, hRelPost, hatNow, hownEs, cs', hR', hRows', hnb', hdue', hother, htimed⟩

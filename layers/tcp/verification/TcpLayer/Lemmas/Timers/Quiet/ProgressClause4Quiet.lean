@@ -14,6 +14,7 @@ import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Lemmas.Timers.Burst.Rows.TickIfNotDeferredBurstLe
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
@@ -53,40 +54,9 @@ section QuietHost
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
-private theorem tick_if_not_deferred_ticked {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (now : U64) (row row' : conn.Conn B E) (res : Bool × Bool × Bool)
-    (hnodef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
-    (h : tick_if_not_deferred iR iM eR eM row now = ok (res, row')) :
-    output.Conn.tick iR iM eR eM row now = ok row' := by
-  have hzero : row.incarnation.cold_mask &&& conn.COLD_DEFERRED = 0#u8 :=
-    UScalar.eq_of_val_eq hnodef
-  unfold tick_if_not_deferred at h
-  simp only [lift, bind_ok, hzero, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨⟨state, _⟩, selected, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  have same : state = row.incarnation.state := by
-    cases hs : row.incarnation.state <;> simp only [hs] at selected <;>
-      exact (Prod.mk.inj (ok_inj selected)).1.symm
-  have before : ({ row with incarnation.state := state } : conn.Conn B E) = row := by
-    rw [same]
-  rw [before] at h
-  obtain ⟨after, ticked, h⟩ := bind_ok_inv h
-  obtain ⟨⟨state', _⟩, selected', h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  have same' : state' = after.incarnation.state := by
-    cases hs : after.incarnation.state <;> simp only [hs] at selected' <;>
-      exact (Prod.mk.inj (ok_inj selected')).1.symm
-  have afterEq : ({ after with incarnation.state := state' } : conn.Conn B E) = after := by
-    rw [same']
-  rw [afterEq] at h
-  rw [← (Prod.mk.inj (ok_inj h)).2]
-  exact ticked
-
 /-- `Tcp.offer_after_tick` returning `none` on a non-deferred well-formed row (nothing owed
 on the host, room for it) leaves a row at `at_` that owes nothing and is quiet past `eff`,
-whether or not `settle_listen` closed it. -/
+after its tick. -/
 private theorem offer_after_tick_none_quiet
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -104,20 +74,16 @@ private theorem offer_after_tick_none_quiet
       row'.owes = false ∧
       (eff.val < seq.FAR.val → eff.val < row'.incarnation.timers.wake.val) ∧
       (row'.incarnation.timers.ack ≠ seq.FAR → eff.val < row'.incarnation.timers.ack.val) := by
-  unfold Tcp.offer_after_tick at h
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s0.rows at_
-  rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
   rw [hrow] at hrow0; obtain rfl := ok_inj hrow0
-  obtain ⟨⟨⟨reported, advised, relisten⟩, row1⟩, htk, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨t, b⟩, ht, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  have htb : t = back0 (some row1) := by
-    split at ht <;> exact (Prod.mk.inj (ok_inj ht)).1.symm
-  subst htb
-  obtain ⟨b1, _, h⟩ := bind_ok_inv h
-  obtain ⟨self1, hself1, h⟩ := bind_ok_inv h
-  have hto := tick_if_not_deferred_ticked _ _ _ _ eff row row1 _ hnotdef htk
+  have h0 := h
+  unfold Tcp.offer_after_tick at h0
+  rw [hmut0, bind_ok] at h0; simp only [uncurry_apply_pair] at h0
+  obtain ⟨⟨⟨reported, advised⟩, row1⟩, htk, -⟩ := bind_ok_inv h0
+  rw [TcpLayerTopTimersProgress.offer_after_tick_tail mem s0 at_ _ eff _ row1 back0 reported advised
+    hmut0 htk] at h
+  set self1 := TcpLayerTopTimersProgress.afterTick s0 back0 row1 reported advised eff
+  have hto := (TcpLayerTopTimersBurstRows.tick_if_not_deferred_ticked _ _ _ _ eff row row1 _ hnotdef htk).1
   have hq1 : TickedQuiet mem eff row1 :=
     tick_quiet_timers _ _ _ _ lwE s0.clock eff row row1 hwf heff hto
   obtain ⟨_, hread_t⟩ := hRows.2.1 s0.rows at_ row back0 hmut0 row1
@@ -126,23 +92,7 @@ private theorem offer_after_tick_none_quiet
   have hself : self1.clock = eff ∧ self1.owed_len = s0.owed_len ∧ self1.owed = s0.owed ∧
       ∃ row2, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self1.rows at_ = ok (some row2) ∧
         TickedQuiet mem eff row2 := by
-    split at hself1
-    · obtain ⟨⟨_, self2⟩, hset, hself1⟩ := bind_ok_inv hself1
-      simp only [uncurry_apply_pair] at hself1
-      obtain rfl := ok_inj hself1
-      obtain ⟨hs2, _, _, hat2⟩ := TcpLayerTopTimersProgress.settle_listen_facts mem hRows _ _ at_ _ hset
-      have e1 : self2.clock = eff := by rw [hs2]
-      have e2 : self2.owed_len = s0.owed_len := by rw [hs2]
-      have e3 : self2.owed = s0.owed := by rw [hs2]
-      refine ⟨e1, e2, e3, ?_⟩
-      rcases hat2 with hsame | ⟨r0, r1, hr0, hcl, hr1⟩
-      · exact ⟨row1, hsame.trans hat_t, hq1⟩
-      · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row1)) at_ = _ at hr0
-        rw [hat_t] at hr0
-        obtain rfl := Option.some.inj (ok_inj hr0)
-        exact ⟨r1, hr1, closed_tickedQuiet mem eff _ r1 hcl⟩
-    · obtain rfl := ok_inj hself1
-      exact ⟨rfl, rfl, rfl, row1, hat_t, hq1⟩
+    exact ⟨rfl, rfl, rfl, row1, hat_t, hq1⟩
   obtain ⟨hclk1, hown1, howd1, row2, hr2, hq2⟩ := hself
   obtain ⟨o2, back2, hrow2, hmut2⟩ := hRows.1 self1.rows at_
   rw [hmut2, bind_ok] at h; simp only [uncurry_apply_pair] at h

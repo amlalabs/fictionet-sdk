@@ -171,8 +171,8 @@ theorem resetMarks_exists {B E : Type}
   · exact ⟨c.tos &&& 252#u8, c.hop_limit, fun h => absurd h hcl,
       fun _ => ⟨TcpLayerTopHandshakeSynRecvArmRstItem.tx_tos_rst_spec iR iM eR eM c, rfl⟩⟩
 
-/-- The take when the row answers no reply and does not go back to LISTEN:
-`.Row at_`, the row written back, its report flag noted. -/
+/-- The take when the row answers no reply: `.Row at_`, the row written back,
+its report flag noted. -/
 theorem synRecv_take_none {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64}
@@ -192,8 +192,7 @@ theorem synRecv_take_none {mem : memory.Memory M Bf Rn Rw Ow}
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
-        ok (.None, c'))
-    (hnl : c'.state ≠ .Listen) :
+        ok (.None, c')) :
     (if ce then Tcp.take_with_ce mem s net bytes syns true now
       else Tcp.take mem s net bytes syns now) =
       ok (.Row at_, { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
@@ -202,9 +201,6 @@ theorem synRecv_take_none {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨tos, hop, hRM⟩ := resetMarks_exists mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst c'
-  have hS : TcpLayerTopHandshakeSynRecvTake.SettleStep mem { s2 with rows := back2 (some c') } at_
-      { row with now := eff } c' { s2 with rows := back2 (some c') } :=
-    ⟨fun h => absurd h.2 hnl, fun _ => rfl⟩
-  exact ((F.take_spec hsr wr present ecr hmarks hrw).2 hnot .None c' tos hop _ hopen hRM hS).1 rfl
+  exact ((F.take_spec hsr wr present ecr hmarks hrw).2 hnot .None c' tos hop hopen hRM).1 rfl
 
 end TcpLayerTopHandshakeSynRecvArmOtherRx
