@@ -264,7 +264,7 @@ theorem ex_not_acquiring : exDg.specific ≠ .Acquiring := by
     obtain ⟨rfl, rfl⟩ := hr
     obtain ⟨-, -, ⟨c, -, ⟨⟨d, hd, hun⟩, -⟩, -⟩, -⟩ := hm
     exact hun port53 (List.mem_singleton.2 rfl) (port53_receives c d hd))
-  (pin := 5370522615815368245)
+  (pin := 1664721028993332438)
 
 /-! ## Send -/
 
@@ -438,7 +438,7 @@ theorem send_addrs : ∃ ad, refAd.as_ref sendLayer.addresses = ok ad ∧
       obtain ⟨-, rfl⟩ := hem
       rw [Slice.from_val] at hlay
       exact no_zeros _ _ _ hlay (by rw [← hsp]; rfl))
-  (pin := 14584037341196360558)
+  (pin := 11775720732486353800)
 
 /-! ## The UDP layer in the call form (`UdpLayerTop.udp_meets_rfc`) -/
 
