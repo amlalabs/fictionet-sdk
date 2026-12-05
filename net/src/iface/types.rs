@@ -511,7 +511,6 @@ impl Routes {
 
 /// What the sockets read of the interface: its time, addresses and
 /// secrets. smoltcp names it `InterfaceInner`.
-#[derive(Debug)]
 pub struct Context {
     pub(crate) now: Instant,
     pub(crate) addrs: IpAddrs,
@@ -535,6 +534,18 @@ pub struct Context {
     /// (RFC 2131 section 4.1), from [`Config::dhcp`].
     #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
     pub(crate) dhcp_stream: Stream,
+}
+
+/// The ISN key and the keystreams are secret: debug output leaves them out.
+impl core::fmt::Debug for Context {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Context")
+            .field("now", &self.now)
+            .field("addrs", &self.addrs)
+            .field("routes", &self.routes)
+            .field("due", &self.due)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Context {

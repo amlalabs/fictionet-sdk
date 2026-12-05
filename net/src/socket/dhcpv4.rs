@@ -222,9 +222,16 @@ impl AsRef<[u8]> for PacketBuf {
 
 /// The client's entropy: `ChaCha20` under a key drawn for this boot from
 /// the interface's DHCP stream, block `index` for draw `index`, so every
-/// draw is a function of the key and the engine's draw index alone.
-#[derive(Debug, Clone, Copy)]
+/// draw is a function of the key and the engine's draw index alone. The
+/// key is secret: it is neither `Clone` nor `Copy`, and debug output
+/// leaves it out.
 struct KeyEntropy([u8; 32]);
+
+impl core::fmt::Debug for KeyEntropy {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("KeyEntropy").finish_non_exhaustive()
+    }
+}
 
 impl KeyEntropy {
     /// The eight little-endian words of block `index`.
@@ -403,6 +410,8 @@ impl Memory for DhcpMemory {
 /// `dhcpv4::Socket` compact inside `SocketSet`'s `SocketStorage` enum.
 struct DhcpClient {
     engine: Client<PacketBuf, DhcpMemory, 2, 8>,
+    /// The entropy of this boot.
+    entropy: KeyEntropy,
     pending_sends: PendingSends,
     /// The message handed to the UDP socket and not yet known to be sent:
     /// the address it goes from, when it is a message of an exchange.
@@ -419,7 +428,6 @@ struct DhcpClient {
 /// and apply [`Event::Configured`] / [`Event::Deconfigured`] to the interface.
 pub struct Socket<'a> {
     client: Option<Box<DhcpClient>>,
-    entropy: KeyEntropy,
     /// Origin timestamp (in milliseconds) corresponding to `client.now() == 0`.
     base_ms: Option<i64>,
     /// Current bound configuration, if any.
@@ -482,7 +490,6 @@ impl<'a> Socket<'a> {
     pub const fn new() -> Self {
         Self {
             client: None,
-            entropy: KeyEntropy([0; 32]),
             base_ms: None,
             configured: None,
             config_changed: true,
@@ -593,11 +600,10 @@ impl<'a> Socket<'a> {
         if self.pending_probe == Some(address) {
             self.pending_probe = None;
         }
-        if self.client.is_some() {
-            let entropy = self.entropy;
-            if let Some(client) = self.client.as_mut() {
-                let _ = client.engine.probe(&entropy, address.to_bits(), result);
-            }
+        if let Some(client) = self.client.as_mut() {
+            let _ = client
+                .engine
+                .probe(&client.entropy, address.to_bits(), result);
             self.drain_engine();
         }
     }
@@ -627,11 +633,8 @@ impl<'a> Socket<'a> {
     /// Sends a `DHCPRELEASE` for the active lease (RFC 2131 §4.4.6) and marks
     /// the socket deconfigured.
     pub fn release(&mut self) {
-        if self.client.is_some() {
-            let entropy = self.entropy;
-            if let Some(client) = self.client.as_mut() {
-                let _ = client.engine.command(&entropy, Command::Release);
-            }
+        if let Some(client) = self.client.as_mut() {
+            let _ = client.engine.command(&client.entropy, Command::Release);
             self.drain_engine();
         }
     }
@@ -728,9 +731,8 @@ impl<'a> Socket<'a> {
             self.arriving_src = Some(src_ip);
         }
 
-        let entropy = self.entropy;
         if let Some(client) = self.client.as_mut() {
-            let _ = client.engine.receive(&entropy, received);
+            let _ = client.engine.receive(&client.entropy, received);
         }
         self.drain_engine();
         self.arriving_src = None;
@@ -955,10 +957,10 @@ impl<'a> Socket<'a> {
         random.fill(&mut key);
         let entropy = KeyEntropy(key);
         let _ = engine.command(&entropy, Command::Boot(None));
-        self.entropy = entropy;
         self.base_ms = Some(now.total_millis());
         self.client = Some(Box::new(DhcpClient {
             engine,
+            entropy,
             pending_sends: PendingSends::new(),
             in_socket: None,
             superseded: false,
@@ -971,20 +973,18 @@ impl<'a> Socket<'a> {
             return;
         };
         let target_ms = now.total_millis().saturating_sub(base_ms).max(0) as u64;
-        let entropy = self.entropy;
         if let Some(client) = self.client.as_mut() {
             let current = client.engine.now();
             if target_ms > current {
-                let _ = client.engine.tick(&entropy, target_ms - current);
+                let _ = client.engine.tick(&client.entropy, target_ms - current);
             }
         }
     }
 
     fn drain_engine(&mut self) {
-        let entropy = self.entropy;
         loop {
             let next = match self.client.as_mut() {
-                Some(client) => client.engine.drain(&entropy),
+                Some(client) => client.engine.drain(&client.entropy),
                 None => None,
             };
             let Some(output) = next else {
@@ -1009,7 +1009,9 @@ impl<'a> Socket<'a> {
                     }
                     if self.auto_probe {
                         if let Some(client) = self.client.as_mut() {
-                            let _ = client.engine.probe(&entropy, addr, ProbeResult::Clear);
+                            let _ = client
+                                .engine
+                                .probe(&client.entropy, addr, ProbeResult::Clear);
                         }
                     } else {
                         self.pending_probe = Some(Ipv4Address::from_bits(addr));
@@ -1157,6 +1159,7 @@ fn encode_send(
 
 #[cfg(test)]
 mod tests {
+    use alloc::format;
     #[cfg(feature = "async")]
     use alloc::sync::Arc;
     use alloc::vec;
@@ -1176,6 +1179,13 @@ mod tests {
         let mut key = [0; 32];
         key[..8].copy_from_slice(&seed.to_le_bytes());
         key
+    }
+
+    /// The client's key is secret: its debug output does not show it.
+    #[test]
+    fn key_entropy_debug_does_not_show_the_key() {
+        let text = format!("{:?}", KeyEntropy([0xa7; 32]));
+        assert!(!text.contains("167"), "the key's octets in {text}");
     }
 
     // Frames as a server and the link carry them: the test's own plumbing.

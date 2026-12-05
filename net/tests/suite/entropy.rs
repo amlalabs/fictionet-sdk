@@ -392,3 +392,24 @@ fn ephemeral_ports_do_not_determine_the_isn_key() {
         "port {port_a}: keys that differ in their last octet gave one ISN {isn_a:#010x}"
     );
 }
+
+/// The ISN key is secret, so the interface's debug output must not show
+/// it: neither the interface's nor that of the context its sockets read.
+#[test]
+fn debug_output_does_not_show_the_isn_key() {
+    let key = [0xa7; 32];
+    let mut device = QueueDevice {
+        rx: VecDeque::new(),
+        tx: VecDeque::new(),
+    };
+    let mut iface = Interface::new(sources([0x5a; 32], key), &mut device, Instant::ZERO);
+    let shown = [
+        format!("{iface:?}"),
+        format!("{iface:#?}"),
+        format!("{:?}", iface.context()),
+        format!("{:#?}", iface.context()),
+    ];
+    for text in shown {
+        assert!(!text.contains("167"), "the key's octets in {text}");
+    }
+}
