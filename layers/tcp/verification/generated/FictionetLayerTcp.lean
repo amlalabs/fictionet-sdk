@@ -402,7 +402,6 @@ public import FictionetLayerTcp.Groups.bound_to
 public import FictionetLayerTcp.Groups.Match
 public import FictionetLayerTcp.Groups.bound_to_peer
 public import FictionetLayerTcp.Groups.Tcp_connection_loop
-public import FictionetLayerTcp.Groups.bounds_overlap
 public import FictionetLayerTcp.Groups.Tcp_owe_with_ts
 public import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
 public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
@@ -454,7 +453,6 @@ public import FictionetLayerTcp.Groups.output_Conn_refused_after_sent
 public import FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
 public import FictionetLayerTcp.Groups.Tcp_earliest_near_max_loop
 public import FictionetLayerTcp.Groups.Tcp_connect_conflicts_loop
-public import FictionetLayerTcp.Groups.Tcp_listen_conflicts_loop
 public import FictionetLayerTcp.Groups.Tcp_owed_matches_ends_loop
 public import FictionetLayerTcp.Groups.Tcp_row_reusable
 public import FictionetLayerTcp.Groups.Tcp_flush_row_reset

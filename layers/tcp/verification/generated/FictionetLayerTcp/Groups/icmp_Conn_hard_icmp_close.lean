@@ -34,14 +34,14 @@ def icmp.Conn.hard_icmp_close
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) :
-  Result (Bool × (conn.Conn B E))
+  Result (conn.Conn B E)
   := do
-  let (o, passive) ←
+  let (o, b) ←
     match self.incarnation.opened with
     | conn.Opened.Active => ok (conn.Opened.Active, false)
     | conn.Opened.Passive => ok (conn.Opened.Passive, true)
   let self1 ←
-    if passive
+    if b
     then
       arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -64,10 +64,8 @@ def icmp.Conn.hard_icmp_close
         assemble.Runs.clear coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self2.early
       ok { self2 with send_buffer := r, recv_buffer := r1, early := r2 }
-  let self2 ←
-    conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self1
-  ok (passive, self2)
+  conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+    coreconvertAsMutESliceRunInst self1
 
 end fictionet_layer_tcp

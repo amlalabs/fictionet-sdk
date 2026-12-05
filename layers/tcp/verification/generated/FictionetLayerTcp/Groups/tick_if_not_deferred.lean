@@ -11,7 +11,6 @@ public import FictionetLayerTcp.Groups.conn_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
-public import FictionetLayerTcp.Groups.bounds_overlap
 public import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
 public import FictionetLayerTcp.Groups.output_Built_length
 public import FictionetLayerTcp.Groups.PLAN_AGAIN
@@ -41,46 +40,18 @@ def tick_if_not_deferred
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (row : conn.Conn B E) (now : Std.U64) :
-  Result ((Bool × Bool × Bool) × (conn.Conn B E))
+  Result ((Bool × Bool) × (conn.Conn B E))
   := do
   let i ← lift (row.incarnation.cold_mask &&& conn.COLD_DEFERRED)
   if i != 0#u8
-  then ok ((false, false, false), row)
+  then ok ((false, false), row)
   else
-    let (s, was_syn_recv) ←
-      match row.incarnation.state with
-      | conn.State.Closed => ok (conn.State.Closed, false)
-      | conn.State.Listen => ok (conn.State.Listen, false)
-      | conn.State.SynSent => ok (conn.State.SynSent, false)
-      | conn.State.SynReceived => ok (conn.State.SynReceived, true)
-      | conn.State.Established => ok (conn.State.Established, false)
-      | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-      | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-      | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-      | conn.State.Closing => ok (conn.State.Closing, false)
-      | conn.State.LastAck => ok (conn.State.LastAck, false)
-      | conn.State.TimeWait => ok (conn.State.TimeWait, false)
     let row1 ←
       output.Conn.tick coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst
-        { row with incarnation := { row.incarnation with state := s } } now
-    let (s1, b) ←
-      match row1.incarnation.state with
-      | conn.State.Closed => ok (conn.State.Closed, false)
-      | conn.State.Listen => ok (conn.State.Listen, true)
-      | conn.State.SynSent => ok (conn.State.SynSent, false)
-      | conn.State.SynReceived => ok (conn.State.SynReceived, false)
-      | conn.State.Established => ok (conn.State.Established, false)
-      | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-      | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-      | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-      | conn.State.Closing => ok (conn.State.Closing, false)
-      | conn.State.LastAck => ok (conn.State.LastAck, false)
-      | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-    ok ((row1.reports.pending, row1.incarnation.retrans.negative_advice_owed,
-      was_syn_recv && b),
-      { row1 with incarnation := { row1.incarnation with state := s1 } })
+        coreconvertAsMutESliceRunInst row now
+    ok ((row1.reports.pending, row1.incarnation.retrans.negative_advice_owed),
+      row1)
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::offer_after_tick]:
     Source: 'layers/tcp/src/lib.rs' -/
@@ -100,7 +71,7 @@ def Tcp.offer_after_tick
   | none => let t := row_mut_back none
             ok (none, { self with rows := t })
   | some row =>
-    let ((reported, advised, relisten), row1) ←
+    let ((reported, advised), row1) ←
       tick_if_not_deferred
         memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
         memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -115,31 +86,18 @@ def Tcp.offer_after_tick
     let b1 ← if advised
                then ok true
                else ok self.advice_owed
-    let self1 ←
-      if relisten
-      then
-        do
-        let (_, self2) ←
-          Tcp.settle_listen memoryMemoryInst
-            {
-              self
-                with
-                rows := t, reports_owed := b, advice_owed := b1, clock := eff
-            } «at»
-        ok self2
-      else
-        ok
-          {
-            self
-              with
-              rows := t, reports_owed := b, advice_owed := b1, clock := eff
-          }
     let (o1, row_mut_back1) ←
       memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
-        self1.rows «at»
+        t «at»
     match o1 with
-    | none => let t1 := row_mut_back1 none
-              ok (none, { self1 with rows := t1 })
+    | none =>
+      let t1 := row_mut_back1 none
+      ok (none,
+        {
+          self
+            with
+            rows := t1, reports_owed := b, advice_owed := b1, clock := eff
+        })
     | some row2 =>
       if row2.owes
       then
@@ -149,16 +107,15 @@ def Tcp.offer_after_tick
           | conn.Reset.Owed _ _ _ _ _ _ _ => ok (row2.reset, false)
         if b2
         then
-          let (i, eff1) ←
-            if now > self1.clock
-            then ok (now, now)
-            else ok (self1.clock, self1.clock)
+          let (i, eff1) ← if now > eff
+                            then ok (now, now)
+                            else ok (eff, eff)
           let (planned, row3, b3) ←
             plan_row memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
               memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-              { row2 with reset := r } self1.key self1.built eff1
+              { row2 with reset := r } self.key self.built eff1
           let (b4, row4, planned1) ←
             if planned = PLAN_AGAIN
             then
@@ -169,30 +126,52 @@ def Tcp.offer_after_tick
                   memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                   memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                   memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row3
-                  self1.key b3 eff1
+                  self.key b3 eff1
               ok (b5, row5, planned2)
             else ok (b3, row3, planned)
           if planned1 != 1#u8
           then
             let t1 := row_mut_back1 (some row4)
-            ok (none, { self1 with rows := t1, built := b4, clock := i })
+            ok (none,
+              {
+                self
+                  with
+                  rows := t1,
+                  built := b4,
+                  reports_owed := b,
+                  advice_owed := b1,
+                  clock := i
+              })
           else
             let i1 ← output.Built.length b4
             let t1 := row_mut_back1 (some row4)
             ok (some i1,
               {
-                self1
+                self
                   with
                   rows := t1,
                   prepared := (Prepared.Row «at»),
                   built := b4,
+                  reports_owed := b,
+                  advice_owed := b1,
                   clock := i
               })
         else
           let t1 := row_mut_back1 (some { row2 with reset := r })
-          Tcp.offer_reset memoryMemoryInst { self1 with rows := t1 } «at» now
-      else let t1 := row_mut_back1 o1
-           ok (none, { self1 with rows := t1 })
+          Tcp.offer_reset memoryMemoryInst
+            {
+              self
+                with
+                rows := t1, reports_owed := b, advice_owed := b1, clock := eff
+            } «at» now
+      else
+        let t1 := row_mut_back1 o1
+        ok (none,
+          {
+            self
+              with
+              rows := t1, reports_owed := b, advice_owed := b1, clock := eff
+          })
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::offer]:
     Source: 'layers/tcp/src/lib.rs' -/
