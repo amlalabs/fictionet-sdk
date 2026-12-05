@@ -168,6 +168,25 @@ theorem nd_receives_total {rx : Nd.Receiver} (hrx : rx.WellFormed) (ip : Nd.IpFi
       · exact absurd ‹_› hr
       · exact Or.inl ⟨hv, rfl⟩
 
+/-- When no configured MTU is set, or the configured MTU is at most 1500,
+`Nd.mustIgnoreConfigured` agrees with RFC 2464's `Nd.mustIgnore`. -/
+theorem Nd.mustIgnoreConfigured_eq_mustIgnore (rx : Nd.Receiver)
+    (hle : ∀ c, rx.configuredMtu = some c → c ≤ Nd.maxEthernetMtu) (o : Nd.Option') :
+    Nd.mustIgnoreConfigured rx o = Nd.mustIgnore rx o := by
+  cases o with
+  | mtu v =>
+    cases hcfg : rx.configuredMtu with
+    | none =>
+      simp [Nd.mustIgnoreConfigured, Nd.mustIgnore, hcfg]
+    | some c =>
+      have hc : c ≤ Nd.maxEthernetMtu := hle c hcfg
+      simp only [Nd.mustIgnoreConfigured, Nd.mustIgnore, hcfg]
+      by_cases hvc : v > c
+      · simp [hvc]
+      · have hmax : ¬ (v > Nd.maxEthernetMtu) := by omega
+        simp [hvc, hmax]
+  | _ => rfl
+
 end Link
 
 end

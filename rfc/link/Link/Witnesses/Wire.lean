@@ -111,6 +111,19 @@ example : Nd.mustIgnore host (.mtu 1501) = true ∧
     Nd.mustIgnore { host with configuredMtu := some 1400 } (.mtu 1401) = true ∧
     Nd.mustIgnore host (.mtu 1280) = false := by decide
 
+/-- Profile clause (`rfc/link/DEVIATIONS.md`): a link configured for 9000
+octets accepts an RA MTU option of 2000 or 9000 (which RFC 2464's `mustIgnore`
+rejects) and still ignores 9001 and values below 1280. -/
+example :
+    Nd.mustIgnore { host with configuredMtu := some 9000 } (.mtu 2000) = true ∧
+    Nd.mustIgnoreConfigured { host with configuredMtu := some 9000 } (.mtu 2000) = false ∧
+    Nd.mustIgnoreConfigured { host with configuredMtu := some 9000 } (.mtu 9000) = false ∧
+    Nd.mustIgnoreConfigured { host with configuredMtu := some 9000 } (.mtu 9001) = true ∧
+    Nd.mustIgnoreConfigured { host with configuredMtu := some 9000 } (.mtu 1279) = true ∧
+    Nd.mustIgnoreConfigured host (.mtu 1501) = true ∧
+    Nd.mustIgnoreConfigured { host with configuredMtu := some 1400 } (.mtu 1401) = true := by
+  decide
+
 example : Nd.Rejects host rsIp multicastTargetNs .targetMulticast := by
   refine ⟨?_, .neighborSolicitation, rfl, ?_⟩
   · simp [Nd.Receiver.WellFormed, host, router]

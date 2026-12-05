@@ -81,3 +81,18 @@ is, why, and whether it is meant to go away. Kinds are as in
   and learning one would turn subsequent frames to that neighbor into
   broadcasts.
 - **Goes away:** no.
+
+## ND MTU option up to the configured MTU
+
+- **Does:** a Router Advertisement's MTU option is ignored only above the
+  configured MTU when one is set, else above 1500 (`Nd.mustIgnoreConfigured`,
+  `ndp::deliver_option` using `configured_mtu.unwrap_or(1500)`). A host still
+  ignores values below 1280.
+- **RFC 2464 section 2:** an MTU option "specifying an MTU larger than 1500,
+  or larger than a manually configured value, ... must be otherwise ignored".
+- **Kind:** Departs.
+- **Why:** Linux `ndisc_router_discovery` (`net/ipv6/ndisc.c`) refuses only an
+  MTU below the IPv6 minimum (1280) or above the device's MTU (`skb->dev->mtu`).
+  Lets jumbo Ethernet links (such as a 9000-octet link) accept Router
+  Advertisement MTU options up to the configured device MTU at no extra cost.
+- **Goes away:** no.

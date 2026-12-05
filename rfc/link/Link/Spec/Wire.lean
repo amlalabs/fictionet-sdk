@@ -4188,6 +4188,18 @@ def mustIgnore (rx : Receiver) : Option' → Bool
     || (match rx.configuredMtu with | some c => decide (v > c) | none => false)
   | _ => false
 
+/-- Profile clause for `mustIgnore` (`rfc/link/DEVIATIONS.md`, Departs from
+RFC 2464 section 2; Linux `ndisc_router_discovery`): when a configured MTU is
+set, the upper limit is that MTU alone rather than `min 1500 c`, so a link
+configured above 1500 (such as a 9000-octet link) takes an MTU option up to it;
+when none is set, the upper limit remains `maxEthernetMtu` (1500). -/
+def mustIgnoreConfigured (rx : Receiver) : Option' → Bool
+  | .prefixInfo p => rx.role == .host && (p.onLink || p.autonomous) && p.isLinkLocal
+  | .mtu v =>
+    (rx.role == .host && decide (v < minLinkMtu))
+    || (match rx.configuredMtu with | some c => decide (v > c) | none => decide (v > maxEthernetMtu))
+  | _ => false
+
 /-- Used options a host may choose not to act on: "a host SHOULD ignore such
 a prefix option" (4.6.2), whatever its flags. Ignoring is allowed, not
 required, since it is a SHOULD. -/
