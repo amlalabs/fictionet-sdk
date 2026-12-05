@@ -1,0 +1,110 @@
+import FictionetLayerLink
+
+/-! # Parts of the translated link record
+
+`Part` names each field of `fictionet_layer_link.Link`, splitting its `nd`
+record (`fictionet_layer_link.nd.Nd`) into its fields. `Part.Same p s s'`
+says `s'` keeps part `p` of `s`.
+
+Effect lemmas and invariant frames name only the `Part`s a step changes;
+every untouched part is carried automatically. -/
+
+open Aeneas Aeneas.Std
+open fictionet_layer_link
+
+set_option autoImplicit false
+
+namespace LinkRecord
+
+/-- One field of `fictionet_layer_link.Link` (with `nd` split into its
+fields). -/
+inductive Part where
+  | medium | address | addresses | addressesLen | ipv4Broadcasts | neighbours
+  | keepMs | owed | owedStart | owedLen | owedUp | owedUpStart | owedUpLen
+  | now | due | unheldSince | arpDue
+  | ndOwn | ndOwnLen | ndCache | ndRouters | ndBaseReachableMs | ndReachableMs
+  | ndRetransMs | ndCurHopLimit | ndLinkMtu | ndDadTransmits | ndLoopback
+  | ndSolicitations | ndSolicitAt | ndSeed | ndGeneration | ndDests | ndEnabled
+  | ndEnabledAt | ndRsDelay | ndLastRs | ndNsUnheld | ndDestNext
+  deriving DecidableEq, Repr
+
+section Same
+
+variable {M A N O N6 R6 W : Type}
+
+/-- `s'` keeps part `p` of `s`. -/
+def Part.Same : Part → Link M A N O N6 R6 W → Link M A N O N6 R6 W → Prop
+  | .medium, s, s' => s'.medium = s.medium
+  | .address, s, s' => s'.address = s.address
+  | .addresses, s, s' => s'.addresses = s.addresses
+  | .addressesLen, s, s' => s'.addresses_len = s.addresses_len
+  | .ipv4Broadcasts, s, s' => s'.ipv4_broadcasts = s.ipv4_broadcasts
+  | .neighbours, s, s' => s'.neighbours = s.neighbours
+  | .keepMs, s, s' => s'.keep_ms = s.keep_ms
+  | .owed, s, s' => s'.owed = s.owed
+  | .owedStart, s, s' => s'.owed_start = s.owed_start
+  | .owedLen, s, s' => s'.owed_len = s.owed_len
+  | .owedUp, s, s' => s'.owed_up = s.owed_up
+  | .owedUpStart, s, s' => s'.owed_up_start = s.owed_up_start
+  | .owedUpLen, s, s' => s'.owed_up_len = s.owed_up_len
+  | .now, s, s' => s'.now = s.now
+  | .due, s, s' => s'.due = s.due
+  | .unheldSince, s, s' => s'.unheld_since = s.unheld_since
+  | .arpDue, s, s' => s'.arp_due = s.arp_due
+  | .ndOwn, s, s' => s'.nd.own = s.nd.own
+  | .ndOwnLen, s, s' => s'.nd.own_len = s.nd.own_len
+  | .ndCache, s, s' => s'.nd.cache = s.nd.cache
+  | .ndRouters, s, s' => s'.nd.routers = s.nd.routers
+  | .ndBaseReachableMs, s, s' => s'.nd.base_reachable_ms = s.nd.base_reachable_ms
+  | .ndReachableMs, s, s' => s'.nd.reachable_ms = s.nd.reachable_ms
+  | .ndRetransMs, s, s' => s'.nd.retrans_ms = s.nd.retrans_ms
+  | .ndCurHopLimit, s, s' => s'.nd.cur_hop_limit = s.nd.cur_hop_limit
+  | .ndLinkMtu, s, s' => s'.nd.link_mtu = s.nd.link_mtu
+  | .ndDadTransmits, s, s' => s'.nd.dad_transmits = s.nd.dad_transmits
+  | .ndLoopback, s, s' => s'.nd.loopback = s.nd.loopback
+  | .ndSolicitations, s, s' => s'.nd.solicitations = s.nd.solicitations
+  | .ndSolicitAt, s, s' => s'.nd.solicit_at = s.nd.solicit_at
+  | .ndSeed, s, s' => s'.nd.seed = s.nd.seed
+  | .ndGeneration, s, s' => s'.nd.generation = s.nd.generation
+  | .ndDests, s, s' => s'.nd.dests = s.nd.dests
+  | .ndEnabled, s, s' => s'.nd.enabled = s.nd.enabled
+  | .ndEnabledAt, s, s' => s'.nd.enabled_at = s.nd.enabled_at
+  | .ndRsDelay, s, s' => s'.nd.rs_delay = s.nd.rs_delay
+  | .ndLastRs, s, s' => s'.nd.last_rs = s.nd.last_rs
+  | .ndNsUnheld, s, s' => s'.nd.ns_unheld = s.nd.ns_unheld
+  | .ndDestNext, s, s' => s'.nd.dest_next = s.nd.dest_next
+
+/-- Every part in `ps` is kept from `s` to `s'`. -/
+def LinkAgree (ps : List Part) (s s' : Link M A N O N6 R6 W) : Prop :=
+  ∀ p ∈ ps, p.Same s s'
+
+theorem Part.Same.refl (p : Part) (s : Link M A N O N6 R6 W) : p.Same s s := by
+  cases p <;> rfl
+
+theorem Part.Same.symm {p : Part} {s s' : Link M A N O N6 R6 W}
+    (h : p.Same s s') : p.Same s' s := by
+  cases p <;> exact Eq.symm h
+
+theorem Part.Same.trans {p : Part} {s s₁ s₂ : Link M A N O N6 R6 W}
+    (h1 : p.Same s s₁) (h2 : p.Same s₁ s₂) : p.Same s s₂ := by
+  cases p <;> exact Eq.trans h2 h1
+
+theorem same_of_eq {s s' : Link M A N O N6 R6 W} (h : s' = s) (p : Part) :
+    p.Same s s' := by
+  subst h; exact Part.Same.refl p _
+
+theorem same_mono {cs₁ cs₂ : List Part} {s s' : Link M A N O N6 R6 W}
+    (hsub : ∀ p ∈ cs₁, p ∈ cs₂) (h : ∀ p, p ∉ cs₁ → p.Same s s') :
+    ∀ p, p ∉ cs₂ → p.Same s s' :=
+  fun p hp => h p (fun h1 => hp (hsub p h1))
+
+theorem same_trans {cs₁ cs₂ : List Part} {s s₁ s₂ : Link M A N O N6 R6 W}
+    (h1 : ∀ p, p ∉ cs₁ → p.Same s s₁) (h2 : ∀ p, p ∉ cs₂ → p.Same s₁ s₂) :
+    ∀ p, p ∉ cs₁ ++ cs₂ → p.Same s s₂ := by
+  intro p hp
+  rw [List.mem_append, not_or] at hp
+  exact (h1 p hp.1).trans (h2 p hp.2)
+
+end Same
+
+end LinkRecord

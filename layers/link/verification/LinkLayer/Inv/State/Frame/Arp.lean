@@ -1,0 +1,279 @@
+import LinkLayer.Inv.State.Invariant
+import LinkLayer.Record.Touched
+
+/-! # Frame for `StateInv`: clock, IPv4 addresses, ARP cache and spacing
+
+`ArpFld` names each field of `LinkLayerState.StateInv` in this group, with
+`holds` (the field's statement, word for word), `reads` and `specReads`
+(the native and RFC-state parts it reads), `ofInv`, and `frame`: a
+field holds after any step that keeps every part it reads. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_link
+open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
+open LinkLayerState LinkRecord
+
+set_option autoImplicit false
+set_option linter.unusedVariables false
+
+namespace LinkStateFrame
+
+/-- One field of `StateInv` in this group. -/
+inductive ArpFld where
+  | clockEq | addrs4Len | addrs4Nodup | addrs4Eq | nbNodup | nbResolvedInTable | tableInNb
+  | tablePro | tableNodup | askedBound | askedSpacing | nbAskedLe | unheldLe | arpDueBound
+  | nbWantUnicast | nbArpUnresolvedWanted | nbArpAttempts | nbArpWaiting | nbArpCooldown
+  deriving DecidableEq, Repr
+
+/-- The `Part`s of the native record that each field reads. -/
+def ArpFld.reads : ArpFld → List Part
+  | .clockEq => [.now]
+  | .addrs4Len => [.addressesLen]
+  | .addrs4Nodup => [.addresses, .addressesLen]
+  | .addrs4Eq => [.addresses, .addressesLen]
+  | .nbNodup => [.neighbours]
+  | .nbResolvedInTable => [.neighbours, .now, .keepMs]
+  | .tableInNb => [.now, .keepMs, .neighbours, .unheldSince]
+  | .tablePro => [.now]
+  | .tableNodup => []
+  | .askedBound => [.neighbours, .now]
+  | .askedSpacing => []
+  | .nbAskedLe => [.neighbours, .now]
+  | .unheldLe => [.unheldSince, .now]
+  | .arpDueBound => [.addressesLen, .neighbours, .arpDue, .unheldSince, .keepMs]
+  | .nbWantUnicast => [.neighbours]
+  | .nbArpUnresolvedWanted => [.neighbours]
+  | .nbArpAttempts => [.neighbours]
+  | .nbArpWaiting => [.neighbours, .now, .keepMs]
+  | .nbArpCooldown => [.now, .neighbours]
+
+/-- The `SpecPart`s of the RFC state that each field reads. -/
+def ArpFld.specReads : ArpFld → List SpecPart
+  | .clockEq => [.arpClock]
+  | .addrs4Len => []
+  | .addrs4Nodup => []
+  | .addrs4Eq => [.addrs4]
+  | .nbNodup => []
+  | .nbResolvedInTable => [.arpTable]
+  | .tableInNb => [.arpTable]
+  | .tablePro => [.arpTable]
+  | .tableNodup => [.arpTable]
+  | .askedBound => [.arpAsked]
+  | .askedSpacing => [.arpAsked]
+  | .nbAskedLe => []
+  | .unheldLe => [.arpHeldBack]
+  | .arpDueBound => []
+  | .nbWantUnicast => []
+  | .nbArpUnresolvedWanted => []
+  | .nbArpAttempts => [.arpAsked, .failed4]
+  | .nbArpWaiting => [.arpTable, .failed4]
+  | .nbArpCooldown => [.failed4]
+
+/-- Whether `f` reads a part in `changed` or `specChanged`. -/
+def ArpFld.Touched (f : ArpFld) (changed : List Part) (specChanged : List SpecPart) : Bool :=
+  touched f.reads f.specReads changed specChanged
+
+/-- Each field's exact statement in `StateInv`. -/
+def ArpFld.holds (f : ArpFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
+  match f with
+  | .clockEq => q.arp.clock = s.now.val
+  | .addrs4Len => s.addresses_len.val ≤ 4
+  | .addrs4Nodup => (s.addresses.val.take s.addresses_len.val).Nodup
+  | .addrs4Eq => q.addrs4 =
+        (s.addresses.val.take s.addresses_len.val).map (fun a => (0x0800, bytes4 a))
+  | .nbNodup => ∀ i j, i < 8 → j < 8 → i ≠ j →
+        ∀ n1 n2, s.neighbours.val[i]? = some n1 → s.neighbours.val[j]? = some n2 →
+          n1.kept ≠ .Empty → n2.kept ≠ .Empty → n1.address ≠ n2.address
+  | .nbResolvedInTable => ∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val →
+        ∃ t, (⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩, t) ∈ q.arp.table ∧
+          n.until.val = min U64.max (t + s.keep_ms.val)
+  | .tableInNb => ∀ ea ∈ q.arp.table, s.now.val < ea.2 + s.keep_ms.val →
+        (∃ n ∈ s.neighbours.val, n.kept = .Resolved ∧
+          ea.1 = ⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩ ∧
+          ea.2 + s.keep_ms.val ≤ U64.max ∧
+          n.until.val = ea.2 + s.keep_ms.val) ∨
+        (∃ u : U64, s.unheld_since = .At u)
+  | .tablePro => ∀ ea ∈ q.arp.table, ea.1.pro = 0x0800 ∧ ea.1.spa.length = 4 ∧ ea.1.sha.length = 6 ∧
+        ea.2 ≤ s.now.val
+  | .tableNodup => (q.arp.table.map (fun ea => ea.1.spa)).Nodup
+  | .askedBound => ∀ p ∈ q.arp.asked,
+        (∃ n ∈ s.neighbours.val, n.kept ≠ .Empty ∧ bytes4 n.address = p.1 ∧
+          ∃ a : U64, n.asked = .At a ∧ p.2 ≤ a.val) ∨
+        p.2 + 1000 ≤ s.now.val
+  | .askedSpacing => ∀ target, _root_.Link.Arp.RequestSpacing ((q.arp.asked.filter (·.1 = target)).map (·.2))
+  | .nbAskedLe => ∀ n ∈ s.neighbours.val, ∀ a : U64, n.asked = .At a → a.val ≤ s.now.val
+  | .unheldLe => UnheldRel s.unheld_since s.now.val q.arp.heldBack
+  | .arpDueBound => s.addresses_len.val > 0 →
+        ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
+          s.arp_due.val ≤ activeAt (max (whenReady n.asked 1000) (whenReady s.unheld_since s.keep_ms.val))
+  | .nbWantUnicast => ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
+        n.address ≠ core.num.U32.MAX ∧ n.address.val / 2 ^ 28 ≠ 14
+  | .nbArpUnresolvedWanted => ∀ row ∈ s.neighbours.val, row.kept = .Unresolved → row.want = .Yes
+  | .nbArpAttempts => ∀ row ∈ s.neighbours.val, row.kept = .Unresolved →
+        row.sent.val ≤ 3 ∧ (0 < row.sent.val → row.want = .Yes ∧ ArpFailureAttemptHistory q row)
+  | .nbArpWaiting => ∀ row ∈ s.neighbours.val, row.kept = .Unresolved →
+        (∀ expiry, (bytes4 row.address, expiry) ∈ q.failed4 → expiry ≤ s.now.val) ∧
+        (0 < row.sent.val → ∀ entry ∈ q.arp.table, entry.1.spa = bytes4 row.address →
+          entry.2 + s.keep_ms.val ≤ s.now.val)
+  | .nbArpCooldown => ∀ (address : U32) (expiry : Nat), s.now.val < expiry →
+        ((bytes4 address, expiry) ∈ q.failed4 ↔
+          ∃ row ∈ s.neighbours.val, row.kept = .Empty ∧ row.address = address ∧ row.until.val = expiry)
+
+/-- Every field of this group holds of a state satisfying `StateInv`. -/
+theorem ArpFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (h : StateInv c s q) :
+    ∀ f : ArpFld, f.holds c s q := by
+  intro f
+  cases f with
+  | clockEq => exact h.clock_eq
+  | addrs4Len => exact h.addrs4_len
+  | addrs4Nodup => exact h.addrs4_nodup
+  | addrs4Eq => exact h.addrs4_eq
+  | nbNodup => exact h.nb_nodup
+  | nbResolvedInTable => exact h.nb_resolved_in_table
+  | tableInNb => exact h.table_in_nb
+  | tablePro => exact h.table_pro
+  | tableNodup => exact h.table_nodup
+  | askedBound => exact h.asked_bound
+  | askedSpacing => exact h.asked_spacing
+  | nbAskedLe => exact h.nb_asked_le
+  | unheldLe => exact h.unheld_le
+  | arpDueBound => exact h.arp_due_bound
+  | nbWantUnicast => exact h.nb_want_unicast
+  | nbArpUnresolvedWanted => exact h.nb_arp_unresolved_wanted
+  | nbArpAttempts => exact h.nb_arp_attempts
+  | nbArpWaiting => exact h.nb_arp_waiting
+  | nbArpCooldown => exact h.nb_arp_cooldown
+
+/-- A field holds after a step that keeps every part it reads. -/
+theorem ArpFld.frame (f : ArpFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+    {q q' : _root_.Link.Calls.State}
+    (ha : LinkAgree f.reads s s') (hq : SpecAgree f.specReads q q')
+    (h : f.holds c s q) : f.holds c s' q' := by
+  cases f with
+  | clockEq =>
+    have e0 : s'.now = s.now := ha .now (by decide)
+    have g0 : q'.arp.clock = q.arp.clock := hq .arpClock (by decide)
+    simp only [ArpFld.holds] at h ⊢
+    simp only [e0, g0]
+    exact h
+  | addrs4Len =>
+    have e0 : s'.addresses_len = s.addresses_len := ha .addressesLen (by decide)
+    simp only [ArpFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | addrs4Nodup =>
+    have e0 : s'.addresses = s.addresses := ha .addresses (by decide)
+    have e1 : s'.addresses_len = s.addresses_len := ha .addressesLen (by decide)
+    simp only [ArpFld.holds] at h ⊢
+    simp only [e0, e1]
+    exact h
+  | addrs4Eq =>
+    have e0 : s'.addresses = s.addresses := ha .addresses (by decide)
+    have e1 : s'.addresses_len = s.addresses_len := ha .addressesLen (by decide)
+    have g0 : q'.addrs4 = q.addrs4 := hq .addrs4 (by decide)
+    simp only [ArpFld.holds] at h ⊢
+    simp only [e0, e1, g0]
+    exact h
+  | nbNodup =>
+    have e0 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
+    simp only [ArpFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | nbResolvedInTable =>
+    have e0 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
+    have e1 : s'.now = s.now := ha .now (by decide)
+    have e2 : s'.keep_ms = s.keep_ms := ha .keepMs (by decide)
+    have g0 : q'.arp.table = q.arp.table := hq .arpTable (by decide)
+    simp only [ArpFld.holds] at h ⊢
+    simp only [e0, e1, e2, g0]
+    exact h
+  | tableInNb =>
+    have e0 : s'.now = s.now := ha .now (by decide)
+    have e1 : s'.keep_ms = s.keep_ms := ha .keepMs (by decide)
+    have e2 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
+    have e3 : s'.unheld_since = s.unheld_since := ha .unheldSince (by decide)
+    have g0 : q'.arp.table = q.arp.table := hq .arpTable (by decide)
+    simp only [ArpFld.holds] at h ⊢
+    simp only [e0, e1, e2, e3, g0]
+    exact h
+  | tablePro =>
+    have e0 : s'.now = s.now := ha .now (by decide)
+    have g0 : q'.arp.table = q.arp.table := hq .arpTable (by decide)
+    simp only [ArpFld.holds] at h ⊢
+    simp only [e0, g0]
+    exact h
+  | tableNodup =>
+    have g0 : q'.arp.table = q.arp.table := hq .arpTable (by decide)
+    simp only [ArpFld.holds] at h ⊢
+    simp only [g0]
+    exact h
+  | askedBound =>
+    have e0 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
+    have e1 : s'.now = s.now := ha .now (by decide)
+    have g0 : q'.arp.asked = q.arp.asked := hq .arpAsked (by decide)
+    simp only [ArpFld.holds] at h ⊢
+    simp only [e0, e1, g0]
+    exact h
+  | askedSpacing =>
+    have g0 : q'.arp.asked = q.arp.asked := hq .arpAsked (by decide)
+    simp only [ArpFld.holds] at h ⊢
+    simp only [g0]
+    exact h
+  | nbAskedLe =>
+    have e0 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
+    have e1 : s'.now = s.now := ha .now (by decide)
+    simp only [ArpFld.holds] at h ⊢
+    simp only [e0, e1]
+    exact h
+  | unheldLe =>
+    have e0 : s'.unheld_since = s.unheld_since := ha .unheldSince (by decide)
+    have e1 : s'.now = s.now := ha .now (by decide)
+    have g0 : q'.arp.heldBack = q.arp.heldBack := hq .arpHeldBack (by decide)
+    simp only [ArpFld.holds] at h ⊢
+    simp only [e0, e1, g0]
+    exact h
+  | arpDueBound =>
+    have e0 : s'.addresses_len = s.addresses_len := ha .addressesLen (by decide)
+    have e1 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
+    have e2 : s'.arp_due = s.arp_due := ha .arpDue (by decide)
+    have e3 : s'.unheld_since = s.unheld_since := ha .unheldSince (by decide)
+    have e4 : s'.keep_ms = s.keep_ms := ha .keepMs (by decide)
+    simp only [ArpFld.holds] at h ⊢
+    simp only [e0, e1, e2, e3, e4]
+    exact h
+  | nbWantUnicast =>
+    have e0 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
+    simp only [ArpFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | nbArpUnresolvedWanted =>
+    have e0 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
+    simp only [ArpFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | nbArpAttempts =>
+    have e0 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
+    have g0 : q'.arp.asked = q.arp.asked := hq .arpAsked (by decide)
+    have g1 : q'.failed4 = q.failed4 := hq .failed4 (by decide)
+    simp only [ArpFld.holds] at h ⊢
+    unfold ArpFailureAttemptHistory at h ⊢
+    simp only [e0, g0, g1]
+    exact h
+  | nbArpWaiting =>
+    have e0 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
+    have e1 : s'.now = s.now := ha .now (by decide)
+    have e2 : s'.keep_ms = s.keep_ms := ha .keepMs (by decide)
+    have g0 : q'.arp.table = q.arp.table := hq .arpTable (by decide)
+    have g1 : q'.failed4 = q.failed4 := hq .failed4 (by decide)
+    simp only [ArpFld.holds] at h ⊢
+    simp only [e0, e1, e2, g0, g1]
+    exact h
+  | nbArpCooldown =>
+    have e0 : s'.now = s.now := ha .now (by decide)
+    have e1 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
+    have g0 : q'.failed4 = q.failed4 := hq .failed4 (by decide)
+    simp only [ArpFld.holds] at h ⊢
+    simp only [e0, e1, g0]
+    exact h
+
+end LinkStateFrame

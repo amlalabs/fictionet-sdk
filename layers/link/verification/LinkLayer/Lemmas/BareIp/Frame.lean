@@ -1,0 +1,571 @@
+import LinkLayer.Lemmas.BareIp.Inv
+import LinkLayer.Record.Touched
+
+/-! # Frame lemma for `BareIpInv`
+
+`BareFld` names every field of `LinkLayerBareIp.BareIpInv`, with `holds` (the
+field's statement, word for word), `reads` and `specReads` (the native and
+RFC-state parts it reads), and `frame`. `inv_iff` checks in both directions
+that the fields' `holds` are exactly `BareIpInv`.
+
+`inv_frame`: a step names the native `Part`s and RFC-state `SpecPart`s it
+changes and proves only the fields that read one of them; every other field
+is carried from the old state. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_link
+open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerNdWire LinkLayerProgress
+open LinkLayerBareIp LinkRecord
+
+set_option autoImplicit false
+set_option linter.unusedVariables false
+
+namespace LinkBareIpFrame
+
+/-- One field of `BareIpInv`. -/
+inductive BareFld where
+  | bareIpTrue | transmitsZero | maxAddrs4Eq | maxAddrs6Eq | maxOwedUpEq | supportsLifetimesEq
+  | medium | clockEq | arpTableNil | arpOwedNil | arpAskedNil | addrs4Len | addrs4Nodup
+  | addrs4Eq | nbEmpty | unheldNever | arpDueMax | keepMsPos | ndCacheNone | ndRoutersNone
+  | ndDestNone | ndOwedNaNil | ndOwedNsNil | ndEnabledNone | ndRsNil | ndIpv6Enabled
+  | ndNotMissed | dupsNil | varsMtu | varsHop | sMtu | sHop | sRetransPos | ownLenLe | ownNodup
+  | ownAssigned | ownEq | cacheEmpty | routersEmpty | enabledNo | solicitAtMax
+  | solicitationsZero | dueMax | owedStartLt | owedLenZero | owedUpStartLt | owedUpLenLe
+  | owedUpEq
+  deriving DecidableEq, Repr
+
+/-- The `Part`s of the native record that each field reads. -/
+def BareFld.reads : BareFld → List Part
+  | .bareIpTrue => []
+  | .transmitsZero => []
+  | .maxAddrs4Eq => []
+  | .maxAddrs6Eq => []
+  | .maxOwedUpEq => []
+  | .supportsLifetimesEq => []
+  | .medium => [.medium]
+  | .clockEq => [.now]
+  | .arpTableNil => []
+  | .arpOwedNil => []
+  | .arpAskedNil => []
+  | .addrs4Len => [.addressesLen]
+  | .addrs4Nodup => [.addresses, .addressesLen]
+  | .addrs4Eq => [.addresses, .addressesLen]
+  | .nbEmpty => [.neighbours]
+  | .unheldNever => [.unheldSince]
+  | .arpDueMax => [.arpDue]
+  | .keepMsPos => [.keepMs]
+  | .ndCacheNone => []
+  | .ndRoutersNone => []
+  | .ndDestNone => []
+  | .ndOwedNaNil => []
+  | .ndOwedNsNil => []
+  | .ndEnabledNone => []
+  | .ndRsNil => []
+  | .ndIpv6Enabled => []
+  | .ndNotMissed => []
+  | .dupsNil => []
+  | .varsMtu => []
+  | .varsHop => []
+  | .sMtu => [.ndLinkMtu]
+  | .sHop => [.ndCurHopLimit]
+  | .sRetransPos => [.ndRetransMs]
+  | .ownLenLe => [.ndOwnLen]
+  | .ownNodup => [.ndOwn, .ndOwnLen]
+  | .ownAssigned => [.ndOwnLen, .ndOwn]
+  | .ownEq => [.ndOwn, .ndOwnLen]
+  | .cacheEmpty => [.ndCache]
+  | .routersEmpty => [.ndRouters]
+  | .enabledNo => [.ndEnabled]
+  | .solicitAtMax => [.ndSolicitAt]
+  | .solicitationsZero => [.ndSolicitations]
+  | .dueMax => [.due]
+  | .owedStartLt => [.owedStart]
+  | .owedLenZero => [.owedLen]
+  | .owedUpStartLt => [.owedUpStart]
+  | .owedUpLenLe => [.owedUpLen]
+  | .owedUpEq => [.owedUp, .owedUpStart, .owedUpLen]
+
+/-- The `SpecPart`s of the RFC state that each field reads. -/
+def BareFld.specReads : BareFld → List SpecPart
+  | .bareIpTrue => []
+  | .transmitsZero => []
+  | .maxAddrs4Eq => []
+  | .maxAddrs6Eq => []
+  | .maxOwedUpEq => []
+  | .supportsLifetimesEq => []
+  | .medium => []
+  | .clockEq => [.arpClock]
+  | .arpTableNil => [.arpTable]
+  | .arpOwedNil => [.arpOwed]
+  | .arpAskedNil => [.arpAsked]
+  | .addrs4Len => []
+  | .addrs4Nodup => []
+  | .addrs4Eq => [.addrs4]
+  | .nbEmpty => []
+  | .unheldNever => []
+  | .arpDueMax => []
+  | .keepMsPos => []
+  | .ndCacheNone => [.ndCache]
+  | .ndRoutersNone => [.ndRouters]
+  | .ndDestNone => [.ndDest]
+  | .ndOwedNaNil => [.ndOwedNa]
+  | .ndOwedNsNil => [.ndOwedNs]
+  | .ndEnabledNone => [.ndEnabled]
+  | .ndRsNil => [.ndRs]
+  | .ndIpv6Enabled => [.ndIpv6Disabled]
+  | .ndNotMissed => [.ndMissedDeadline]
+  | .dupsNil => [.dups]
+  | .varsMtu => [.ndVars]
+  | .varsHop => [.ndVars]
+  | .sMtu => []
+  | .sHop => []
+  | .sRetransPos => []
+  | .ownLenLe => []
+  | .ownNodup => []
+  | .ownAssigned => []
+  | .ownEq => [.ndOwn]
+  | .cacheEmpty => []
+  | .routersEmpty => []
+  | .enabledNo => []
+  | .solicitAtMax => []
+  | .solicitationsZero => []
+  | .dueMax => []
+  | .owedStartLt => []
+  | .owedLenZero => []
+  | .owedUpStartLt => []
+  | .owedUpLenLe => []
+  | .owedUpEq => [.ndOwedUp]
+
+/-- Whether `f` reads a part in `changed` or `specChanged`. -/
+def BareFld.Touched (f : BareFld) (changed : List Part) (specChanged : List SpecPart) : Bool :=
+  touched f.reads f.specReads changed specChanged
+
+/-- Each field's exact statement in `BareIpInv`. -/
+def BareFld.holds (f : BareFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
+  match f with
+  | .bareIpTrue => c.bareIp = true
+  | .transmitsZero => c.transmits = 0
+  | .maxAddrs4Eq => c.maxAddrs4 = some 4
+  | .maxAddrs6Eq => c.maxAddrs6 = some 4
+  | .maxOwedUpEq => c.maxOwedUp = some 16
+  | .supportsLifetimesEq => c.supportsLifetimes = false
+  | .medium => s.medium = .Ip
+  | .clockEq => q.arp.clock = s.now.val
+  | .arpTableNil => q.arp.table = []
+  | .arpOwedNil => q.arp.owed = []
+  | .arpAskedNil => q.arp.asked = []
+  | .addrs4Len => s.addresses_len.val ≤ 4
+  | .addrs4Nodup => (s.addresses.val.take s.addresses_len.val).Nodup
+  | .addrs4Eq => q.addrs4 = (s.addresses.val.take s.addresses_len.val).map
+        fun a => (_root_.Link.Eth.etherTypeIPv4, bytes4 a)
+  | .nbEmpty => ∀ n ∈ s.neighbours.val, n.kept = .Empty ∧ n.want = .No ∧ n.asked = .Never
+  | .unheldNever => s.unheld_since = .Never
+  | .arpDueMax => s.arp_due = core.num.U64.MAX
+  | .keepMsPos => 0 < s.keep_ms.val
+  | .ndCacheNone => ∀ a, q.nd.cache a = none
+  | .ndRoutersNone => ∀ a, q.nd.routers a = none
+  | .ndDestNone => ∀ a, q.nd.dest a = none
+  | .ndOwedNaNil => q.nd.owedNa = []
+  | .ndOwedNsNil => q.nd.owedNs = []
+  | .ndEnabledNone => q.nd.enabled = none
+  | .ndRsNil => q.nd.rs = []
+  | .ndIpv6Enabled => q.nd.ipv6Disabled = false
+  | .ndNotMissed => q.nd.missedDeadline = false
+  | .dupsNil => q.dups = []
+  | .varsMtu => q.nd.vars.linkMtu = 1500
+  | .varsHop => q.nd.vars.curHopLimit = 0
+  | .sMtu => s.nd.link_mtu = 1500#u32
+  | .sHop => s.nd.cur_hop_limit = 0#u8
+  | .sRetransPos => 0 < s.nd.retrans_ms.val
+  | .ownLenLe => s.nd.own_len.val ≤ 4
+  | .ownNodup => ((s.nd.own.val.take s.nd.own_len.val).map (·.address)).Nodup
+  | .ownAssigned => ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o →
+        o.address ≠ 0#u128 ∧ o.address ≠ 1#u128 ∧ o.address.val / 2 ^ 120 ≠ 0xff ∧
+        o.state = .Assigned ∧ o.deadline = core.num.U64.MAX
+  | .ownEq => q.nd.own = (s.nd.own.val.take s.nd.own_len.val).map fun o =>
+        ⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩
+  | .cacheEmpty => ∀ n ∈ s.nd.cache.val, n.address = 0#u128
+  | .routersEmpty => ∀ r ∈ s.nd.routers.val, r.address = 0#u128
+  | .enabledNo => s.nd.enabled = .No
+  | .solicitAtMax => s.nd.solicit_at = core.num.U64.MAX
+  | .solicitationsZero => s.nd.solicitations = 0#u8
+  | .dueMax => s.due = core.num.U64.MAX
+  | .owedStartLt => s.owed_start.val < 8
+  | .owedLenZero => s.owed_len = 0#usize
+  | .owedUpStartLt => s.owed_up_start.val < 32
+  | .owedUpLenLe => s.owed_up_len.val ≤ 16
+  | .owedUpEq => q.nd.owedUp = (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp
+
+/-- Every field holds of a state satisfying `BareIpInv`. -/
+theorem BareFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (h : BareIpInv c s q) :
+    ∀ f : BareFld, f.holds c s q := by
+  intro f
+  cases f with
+  | bareIpTrue => exact h.bareIp_true
+  | transmitsZero => exact h.transmits_zero
+  | maxAddrs4Eq => exact h.maxAddrs4_eq
+  | maxAddrs6Eq => exact h.maxAddrs6_eq
+  | maxOwedUpEq => exact h.maxOwedUp_eq
+  | supportsLifetimesEq => exact h.supportsLifetimes_eq
+  | medium => exact h.medium
+  | clockEq => exact h.clock_eq
+  | arpTableNil => exact h.arp_table_nil
+  | arpOwedNil => exact h.arp_owed_nil
+  | arpAskedNil => exact h.arp_asked_nil
+  | addrs4Len => exact h.addrs4_len
+  | addrs4Nodup => exact h.addrs4_nodup
+  | addrs4Eq => exact h.addrs4_eq
+  | nbEmpty => exact h.nb_empty
+  | unheldNever => exact h.unheld_never
+  | arpDueMax => exact h.arp_due_max
+  | keepMsPos => exact h.keep_ms_pos
+  | ndCacheNone => exact h.nd_cache_none
+  | ndRoutersNone => exact h.nd_routers_none
+  | ndDestNone => exact h.nd_dest_none
+  | ndOwedNaNil => exact h.nd_owedNa_nil
+  | ndOwedNsNil => exact h.nd_owedNs_nil
+  | ndEnabledNone => exact h.nd_enabled_none
+  | ndRsNil => exact h.nd_rs_nil
+  | ndIpv6Enabled => exact h.nd_ipv6_enabled
+  | ndNotMissed => exact h.nd_not_missed
+  | dupsNil => exact h.dups_nil
+  | varsMtu => exact h.vars_mtu
+  | varsHop => exact h.vars_hop
+  | sMtu => exact h.s_mtu
+  | sHop => exact h.s_hop
+  | sRetransPos => exact h.s_retrans_pos
+  | ownLenLe => exact h.own_len_le
+  | ownNodup => exact h.own_nodup
+  | ownAssigned => exact h.own_assigned
+  | ownEq => exact h.own_eq
+  | cacheEmpty => exact h.cache_empty
+  | routersEmpty => exact h.routers_empty
+  | enabledNo => exact h.enabled_no
+  | solicitAtMax => exact h.solicit_at_max
+  | solicitationsZero => exact h.solicitations_zero
+  | dueMax => exact h.due_max
+  | owedStartLt => exact h.owed_start_lt
+  | owedLenZero => exact h.owed_len_zero
+  | owedUpStartLt => exact h.owed_up_start_lt
+  | owedUpLenLe => exact h.owed_up_len_le
+  | owedUpEq => exact h.owed_up_eq
+
+/-- A field holds after a step that keeps every part it reads. -/
+theorem BareFld.frame (f : BareFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+    {q q' : _root_.Link.Calls.State}
+    (ha : LinkAgree f.reads s s') (hq : SpecAgree f.specReads q q')
+    (h : f.holds c s q) : f.holds c s' q' := by
+  cases f with
+  | bareIpTrue =>
+    simp only [BareFld.holds] at h ⊢
+    exact h
+  | transmitsZero =>
+    simp only [BareFld.holds] at h ⊢
+    exact h
+  | maxAddrs4Eq =>
+    simp only [BareFld.holds] at h ⊢
+    exact h
+  | maxAddrs6Eq =>
+    simp only [BareFld.holds] at h ⊢
+    exact h
+  | maxOwedUpEq =>
+    simp only [BareFld.holds] at h ⊢
+    exact h
+  | supportsLifetimesEq =>
+    simp only [BareFld.holds] at h ⊢
+    exact h
+  | medium =>
+    have e0 : s'.medium = s.medium := ha .medium (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | clockEq =>
+    have e0 : s'.now = s.now := ha .now (by decide)
+    have g0 : q'.arp.clock = q.arp.clock := hq .arpClock (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0, g0]
+    exact h
+  | arpTableNil =>
+    have g0 : q'.arp.table = q.arp.table := hq .arpTable (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [g0]
+    exact h
+  | arpOwedNil =>
+    have g0 : q'.arp.owed = q.arp.owed := hq .arpOwed (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [g0]
+    exact h
+  | arpAskedNil =>
+    have g0 : q'.arp.asked = q.arp.asked := hq .arpAsked (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [g0]
+    exact h
+  | addrs4Len =>
+    have e0 : s'.addresses_len = s.addresses_len := ha .addressesLen (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | addrs4Nodup =>
+    have e0 : s'.addresses = s.addresses := ha .addresses (by decide)
+    have e1 : s'.addresses_len = s.addresses_len := ha .addressesLen (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0, e1]
+    exact h
+  | addrs4Eq =>
+    have e0 : s'.addresses = s.addresses := ha .addresses (by decide)
+    have e1 : s'.addresses_len = s.addresses_len := ha .addressesLen (by decide)
+    have g0 : q'.addrs4 = q.addrs4 := hq .addrs4 (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0, e1, g0]
+    exact h
+  | nbEmpty =>
+    have e0 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | unheldNever =>
+    have e0 : s'.unheld_since = s.unheld_since := ha .unheldSince (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | arpDueMax =>
+    have e0 : s'.arp_due = s.arp_due := ha .arpDue (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | keepMsPos =>
+    have e0 : s'.keep_ms = s.keep_ms := ha .keepMs (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | ndCacheNone =>
+    have g0 : q'.nd.cache = q.nd.cache := hq .ndCache (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [g0]
+    exact h
+  | ndRoutersNone =>
+    have g0 : q'.nd.routers = q.nd.routers := hq .ndRouters (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [g0]
+    exact h
+  | ndDestNone =>
+    have g0 : q'.nd.dest = q.nd.dest := hq .ndDest (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [g0]
+    exact h
+  | ndOwedNaNil =>
+    have g0 : q'.nd.owedNa = q.nd.owedNa := hq .ndOwedNa (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [g0]
+    exact h
+  | ndOwedNsNil =>
+    have g0 : q'.nd.owedNs = q.nd.owedNs := hq .ndOwedNs (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [g0]
+    exact h
+  | ndEnabledNone =>
+    have g0 : q'.nd.enabled = q.nd.enabled := hq .ndEnabled (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [g0]
+    exact h
+  | ndRsNil =>
+    have g0 : q'.nd.rs = q.nd.rs := hq .ndRs (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [g0]
+    exact h
+  | ndIpv6Enabled =>
+    have g0 : q'.nd.ipv6Disabled = q.nd.ipv6Disabled := hq .ndIpv6Disabled (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [g0]
+    exact h
+  | ndNotMissed =>
+    have g0 : q'.nd.missedDeadline = q.nd.missedDeadline := hq .ndMissedDeadline (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [g0]
+    exact h
+  | dupsNil =>
+    have g0 : q'.dups = q.dups := hq .dups (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [g0]
+    exact h
+  | varsMtu =>
+    have g0 : q'.nd.vars = q.nd.vars := hq .ndVars (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [g0]
+    exact h
+  | varsHop =>
+    have g0 : q'.nd.vars = q.nd.vars := hq .ndVars (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [g0]
+    exact h
+  | sMtu =>
+    have e0 : s'.nd.link_mtu = s.nd.link_mtu := ha .ndLinkMtu (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | sHop =>
+    have e0 : s'.nd.cur_hop_limit = s.nd.cur_hop_limit := ha .ndCurHopLimit (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | sRetransPos =>
+    have e0 : s'.nd.retrans_ms = s.nd.retrans_ms := ha .ndRetransMs (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | ownLenLe =>
+    have e0 : s'.nd.own_len = s.nd.own_len := ha .ndOwnLen (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | ownNodup =>
+    have e0 : s'.nd.own = s.nd.own := ha .ndOwn (by decide)
+    have e1 : s'.nd.own_len = s.nd.own_len := ha .ndOwnLen (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0, e1]
+    exact h
+  | ownAssigned =>
+    have e0 : s'.nd.own_len = s.nd.own_len := ha .ndOwnLen (by decide)
+    have e1 : s'.nd.own = s.nd.own := ha .ndOwn (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0, e1]
+    exact h
+  | ownEq =>
+    have e0 : s'.nd.own = s.nd.own := ha .ndOwn (by decide)
+    have e1 : s'.nd.own_len = s.nd.own_len := ha .ndOwnLen (by decide)
+    have g0 : q'.nd.own = q.nd.own := hq .ndOwn (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0, e1, g0]
+    exact h
+  | cacheEmpty =>
+    have e0 : s'.nd.cache = s.nd.cache := ha .ndCache (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | routersEmpty =>
+    have e0 : s'.nd.routers = s.nd.routers := ha .ndRouters (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | enabledNo =>
+    have e0 : s'.nd.enabled = s.nd.enabled := ha .ndEnabled (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | solicitAtMax =>
+    have e0 : s'.nd.solicit_at = s.nd.solicit_at := ha .ndSolicitAt (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | solicitationsZero =>
+    have e0 : s'.nd.solicitations = s.nd.solicitations := ha .ndSolicitations (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | dueMax =>
+    have e0 : s'.due = s.due := ha .due (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | owedStartLt =>
+    have e0 : s'.owed_start = s.owed_start := ha .owedStart (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | owedLenZero =>
+    have e0 : s'.owed_len = s.owed_len := ha .owedLen (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | owedUpStartLt =>
+    have e0 : s'.owed_up_start = s.owed_up_start := ha .owedUpStart (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | owedUpLenLe =>
+    have e0 : s'.owed_up_len = s.owed_up_len := ha .owedUpLen (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | owedUpEq =>
+    have e0 : s'.owed_up = s.owed_up := ha .owedUp (by decide)
+    have e1 : s'.owed_up_start = s.owed_up_start := ha .owedUpStart (by decide)
+    have e2 : s'.owed_up_len = s.owed_up_len := ha .owedUpLen (by decide)
+    have g0 : q'.nd.owedUp = q.nd.owedUp := hq .ndOwedUp (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0, e1, e2, g0]
+    exact h
+
+theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) :
+    BareIpInv c s q ↔ ∀ f : BareFld, f.holds c s q := by
+  constructor
+  · exact BareFld.ofInv
+  · intro h
+    exact
+      { bareIp_true := h .bareIpTrue
+        transmits_zero := h .transmitsZero
+        maxAddrs4_eq := h .maxAddrs4Eq
+        maxAddrs6_eq := h .maxAddrs6Eq
+        maxOwedUp_eq := h .maxOwedUpEq
+        supportsLifetimes_eq := h .supportsLifetimesEq
+        medium := h .medium
+        clock_eq := h .clockEq
+        arp_table_nil := h .arpTableNil
+        arp_owed_nil := h .arpOwedNil
+        arp_asked_nil := h .arpAskedNil
+        addrs4_len := h .addrs4Len
+        addrs4_nodup := h .addrs4Nodup
+        addrs4_eq := h .addrs4Eq
+        nb_empty := h .nbEmpty
+        unheld_never := h .unheldNever
+        arp_due_max := h .arpDueMax
+        keep_ms_pos := h .keepMsPos
+        nd_cache_none := h .ndCacheNone
+        nd_routers_none := h .ndRoutersNone
+        nd_dest_none := h .ndDestNone
+        nd_owedNa_nil := h .ndOwedNaNil
+        nd_owedNs_nil := h .ndOwedNsNil
+        nd_enabled_none := h .ndEnabledNone
+        nd_rs_nil := h .ndRsNil
+        nd_ipv6_enabled := h .ndIpv6Enabled
+        nd_not_missed := h .ndNotMissed
+        dups_nil := h .dupsNil
+        vars_mtu := h .varsMtu
+        vars_hop := h .varsHop
+        s_mtu := h .sMtu
+        s_hop := h .sHop
+        s_retrans_pos := h .sRetransPos
+        own_len_le := h .ownLenLe
+        own_nodup := h .ownNodup
+        own_assigned := h .ownAssigned
+        own_eq := h .ownEq
+        cache_empty := h .cacheEmpty
+        routers_empty := h .routersEmpty
+        enabled_no := h .enabledNo
+        solicit_at_max := h .solicitAtMax
+        solicitations_zero := h .solicitationsZero
+        due_max := h .dueMax
+        owed_start_lt := h .owedStartLt
+        owed_len_zero := h .owedLenZero
+        owed_up_start_lt := h .owedUpStartLt
+        owed_up_len_le := h .owedUpLenLe
+        owed_up_eq := h .owedUpEq }
+
+/-- Frame theorem for `BareIpInv`: a step that changes only the native parts
+`changed` and the RFC-state parts `specChanged` keeps every field that reads
+none of them. -/
+theorem inv_frame {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+    {q q' : _root_.Link.Calls.State}
+    (h : BareIpInv c s q) (changed : List Part) (specChanged : List SpecPart)
+    (same : ∀ p, p ∉ changed → p.Same s s')
+    (specSame : ∀ p, p ∉ specChanged → p.Same q q')
+    (rest : ∀ f : BareFld, f.Touched changed specChanged = true → f.holds c s' q') :
+    BareIpInv c s' q' := by
+  refine (inv_iff c s' q').2 fun f => ?_
+  cases ht : f.Touched changed specChanged with
+  | true => exact rest f ht
+  | false =>
+    exact f.frame (c := c) (fun p hp => same p (untouched_parts ht p hp))
+      (fun p hp => specSame p (untouched_spec ht p hp)) ((inv_iff c s q).1 h f)
+
+end LinkBareIpFrame
