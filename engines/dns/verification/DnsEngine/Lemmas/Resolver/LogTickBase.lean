@@ -1,4 +1,12 @@
 import DnsEngine.Lemmas.Resolver.LogReplyBase
+import DnsEngine.Effect.Dns.Enqueue
+import DnsEngine.Effect.Lookup.ServerCount
+import DnsEngine.Effect.Tick.SourceTo
+import DnsEngine.Effect.Reply.ConnectionRemote
+import DnsEngine.Effect.Table.Remove
+import DnsEngine.Effect.Table.Tests
+import DnsEngine.Effect.Lib.QueuedUses
+import DnsEngine.Effect.Lib.RouteIsTcp
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -55,9 +63,7 @@ theorem K.enqueue {m : Nat} {tr : List (LEv S)}
     Ok (Dns.enqueue s x) (K m tr) := by
   intro s' h'
   obtain ⟨xs, hxs⟩ := h.2
-  unfold Dns.enqueue at h'
-  ok_simp h'
-  obtain ⟨res, q2, hpush, rfl⟩ := h'
+  obtain ⟨res, q2, hpush, rfl⟩ := (DnsEffect.Dns.enqueue_effect s s' x).mp h'
   obtain ⟨b, q3, hpush', hcase⟩ := QueueProofs.push_spec s.output xs hxs x
   rw [hpush, ok_eq_ok, Prod.mk.injEq] at hpush'
   obtain ⟨-, rfl⟩ := hpush'
@@ -79,9 +85,9 @@ theorem K.enqueue {m : Nat} {tr : List (LEv S)}
 
 theorem server_count_cnt (r : Lookup S) (c : Usize) (h : lookup.server_count r = ok c) :
     c.val = cntOf r := by
-  unfold lookup.server_count at h
-  unfold cntOf
-  split at h <;> (rw [ok_eq_ok] at h; subst h; scalar_tac)
+  rw [DnsEffect.Lookup.server_count_eq, ok_eq_ok] at h
+  subst h
+  exact DnsEffect.Lookup.serverCount_val r
 
 theorem usize_add1 (a : Usize) (h : a.val + 1 ≤ Usize.max) :
     ∃ z : Usize, a + 1#usize = ok z ∧ z.val = a.val + 1 := by
@@ -89,103 +95,19 @@ theorem usize_add1 (a : Usize) (h : a.val + 1 ≤ Usize.max) :
   exact ⟨z, hz, by simpa using hzv⟩
 
 theorem server_count_ok (r : Lookup S) :
-    ∃ c, lookup.server_count r = ok c ∧ c.val = cntOf r := by
-  unfold lookup.server_count cntOf
-  split
-  · exact ⟨_, rfl, by scalar_tac⟩
-  · exact ⟨_, rfl, by scalar_tac⟩
+    ∃ c, lookup.server_count r = ok c ∧ c.val = cntOf r :=
+  ⟨_, DnsEffect.Lookup.server_count_eq r, DnsEffect.Lookup.serverCount_val r⟩
 
-/-- `source_to_loop` from `source`, while nothing is found: a result below
-`found` is a source below `P` that fits, and the result is `found` exactly
-when no source from `source` on fits. -/
-theorem source_to_loop_spec (a : Array Endpoint P) (found : Usize) (remote : Endpoint)
-    (wanted : Address) :
-    ∀ (k : Nat) (source : Usize), source.val + k = found.val → ∀ r,
-      tick.Config.source_to_loop a found remote wanted found source = ok r →
-      (r.val < found.val → ∃ hr : r.val < P.val,
-        tick.fits (a.val[r.val]'(by rw [a.property]; exact hr)) remote wanted = ok true) ∧
-      (found.val ≤ r.val ↔ ∀ k (hk : k < P.val), source.val ≤ k → k < found.val →
-        tick.fits (a.val[k]'(by rw [a.property]; exact hk)) remote wanted ≠ ok true) := by
-  intro k
-  induction k with
-  | zero =>
-    intro source hk r h
-    have hge : ¬ (source < found) := by scalar_tac
-    unfold tick.Config.source_to_loop at h
-    simp only [hge, ↓reduceIte, ok_eq_ok] at h
-    subst h
-    exact ⟨fun h => absurd h (lt_irrefl _), ⟨fun _ k hk h1 h2 => by omega, fun _ => le_refl _⟩⟩
-  | succ k ih =>
-    intro source hk r h
-    have hlt : source < found := by scalar_tac
-    unfold tick.Config.source_to_loop at h
-    simp only [hlt, ↓reduceIte] at h
-    obtain ⟨s1, hs1, hv⟩ := usize_add1 source (by scalar_tac)
-    by_cases hP : source < P
-    · have hPv : source.val < P.val := by scalar_tac
-      have hidx : Array.index_usize a source = ok (a.val[source.val]'(by rw [a.property]; exact hPv)) := by
-        simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem
-          (show source.val < a.val.length by rw [a.property]; exact hPv)]
-      have hc : ((decide (source < P)) && (decide True)) = true := by simp [hP]
-      rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at h
-      obtain ⟨f2, hf2, h⟩ := bind_eq_ok.mp h
-      rw [hidx, bind_ok] at hf2
-      obtain ⟨b, hb, hf2⟩ := bind_eq_ok.mp hf2
-      rw [hs1, bind_ok] at h
-      cases b with
-      | true =>
-        simp only [↓reduceIte, ok_eq_ok] at hf2
-        rw [← hf2] at h
-        have hne0 : ¬ (source = found) := by
-          intro he; have := hlt; rw [he] at this; scalar_tac
-        -- found, then nothing more is looked at
-        have hrest : ∀ (k : Nat) (src : Usize), src.val + k = found.val → ∀ r,
-            tick.Config.source_to_loop a found remote wanted source src = ok r → r = source := by
-          intro k
-          induction k with
-          | zero =>
-            intro src hk r h
-            have hge : ¬ (src < found) := by scalar_tac
-            unfold tick.Config.source_to_loop at h
-            simp only [hge, ↓reduceIte, ok_eq_ok] at h
-            exact h.symm
-          | succ k ih2 =>
-            intro src hk r h
-            have hlt2 : src < found := by scalar_tac
-            unfold tick.Config.source_to_loop at h
-            obtain ⟨s2, hs2, hv2⟩ := usize_add1 src (by scalar_tac)
-            simp only [hlt2, ↓reduceIte, hne0, decide_false, Bool.and_false, Bool.false_eq_true,
-              hs2, bind_ok] at h
-            exact ih2 s2 (by omega) r h
-        have hr := hrest k s1 (by omega) r h
-        subst r
-        refine ⟨fun _ => ⟨hPv, hb⟩, ⟨fun h => absurd h (by scalar_tac), fun hall => ?_⟩⟩
-        exact absurd hb (hall source.val hPv (le_refl _) (by scalar_tac))
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok_eq_ok] at hf2
-        rw [← hf2] at h
-        obtain ⟨h1, h2⟩ := ih s1 (by omega) r h
-        refine ⟨h1, ?_⟩
-        rw [h2]
-        constructor
-        · intro hall k' hk' h3 h4
-          by_cases he : k' = source.val
-          · subst he; rw [hb]; simp
-          · exact hall k' hk' (by omega) h4
-        · intro hall k' hk' h3 h4
-          exact hall k' hk' (by omega) h4
-    · have hPv : ¬ source.val < P.val := by scalar_tac
-      simp only [hP, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hs1, bind_ok] at h
-      obtain ⟨h1, h2⟩ := ih s1 (by omega) r h
-      refine ⟨h1, ?_⟩
-      rw [h2]
-      constructor
-      · intro hall k' hk' h3 h4
-        by_cases he : k' = source.val
-        · subst he; exact absurd hk' hPv
-        · exact hall k' hk' (by omega) h4
-      · intro hall k' hk' h3 h4
-        exact hall k' hk' (by omega) h4
+/-- A read of the source array is its element. -/
+theorem source_read {cfg : Config P X} {i : Usize} {e : Endpoint}
+    (read : Array.index_usize cfg.sources i = ok e) :
+    ∃ hi : i.val < P.val, e = cfg.sources.val[i.val]'(by rw [cfg.sources.property]; exact hi) := by
+  have hi := DnsEffect.Lib.loopIndex_lt read
+  have hl : i.val < cfg.sources.val.length := by rw [cfg.sources.property]; exact hi
+  have hidx : Array.index_usize cfg.sources i = ok (cfg.sources.val[i.val]'hl) := by
+    simp [Array.index_usize, List.getElem?_eq_getElem hl]
+  rw [hidx] at read
+  exact ⟨hi, (DnsEffect.Lib.ok_inj read).symm⟩
 
 /-- `source_to`: a source that fits, or the source count exactly when the
 server cannot be reached from this host (`Unreach`). -/
@@ -198,107 +120,51 @@ theorem source_to_spec (cfg : Config P X) (r : Lookup S) (j : Nat) (hj : j < S.v
         (r.servers.val[j]'(by rw [r.servers.property]; exact hj))
         (r.sources.val[j]'(by rw [r.sources.property]; exact hj)) = ok true) ∧
     (cfg.source_count.val ≤ v.val ↔ Unreach cfg r j hj) := by
-  unfold tick.Config.source_to at h
-  obtain ⟨h1, h2⟩ := source_to_loop_spec cfg.sources cfg.source_count _ _ cfg.source_count.val 0#usize
-    (by simp) v h
-  refine ⟨h1, ?_⟩
-  rw [h2]
-  unfold Unreach
-  constructor
-  · intro hall k hk hkc; exact hall k hk (by simp) hkc
-  · intro hall k hk _ hkc; exact hall k hk hkc
-
-/-- `connection_remote` from `at_` with a found end kept: some end when a
-connection from `at_` on has the key. -/
-theorem connection_remote_loop_some (conns : Array Connection C) (count : Usize)
-    (key : U64) :
-    ∀ (n : Nat) (found : Option Endpoint) (at_ : Usize), count.val - at_.val = n →
-      (found.isSome ∨ ∃ i, ∃ hi : i < C.val, at_.val ≤ i ∧ i < count.val ∧
-        (conns.val[i]'(by rw [conns.property]; exact hi)).key = key) →
-      ∀ o, reply.connection_remote_loop conns count key found at_ = ok o → o.isSome := by
-  intro n
-  induction n with
-  | zero =>
-    intro found at_ hn hex o h
-    have hge : ¬ (at_ < count) := by scalar_tac
-    unfold reply.connection_remote_loop at h
-    simp only [hge, ↓reduceIte, ok_eq_ok] at h
-    subst h
-    rcases hex with hf | ⟨i, -, h1, ⟨h2, -⟩⟩
-    · exact hf
-    · omega
-  | succ n ih =>
-    intro found at_ hn hex o h
-    have hlt : at_ < count := by scalar_tac
-    obtain ⟨a1, ha1, hv⟩ := usize_add1 at_ (by scalar_tac)
-    unfold reply.connection_remote_loop at h
-    simp only [hlt, ↓reduceIte] at h
-    obtain ⟨f1, hf1, h⟩ := bind_eq_ok.mp h
-    rw [ha1, bind_ok] at h
-    refine ih f1 a1 (by omega) ?_ o h
-    split at hf1
-    · rename_i hC
-      have hCv : at_.val < C.val := by scalar_tac
-      have hidx : Array.index_usize conns at_ =
-          ok (conns.val[at_.val]'(by rw [conns.property]; exact hCv)) := by
-        simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem
-          (show at_.val < conns.val.length by rw [conns.property]; exact hCv)]
-      rw [hidx, bind_ok] at hf1
-      split at hf1
-      · rw [ok_eq_ok] at hf1; subst hf1; left; rfl
-      · rename_i hne
-        rw [ok_eq_ok] at hf1; subst hf1
-        rcases hex with hf | ⟨i, hi, h1, ⟨h2, h3⟩⟩
-        · exact Or.inl hf
-        · by_cases he : i = at_.val
-          · subst he; exact absurd h3 hne
-          · exact Or.inr ⟨i, hi, by omega, ⟨h2, h3⟩⟩
-    · rename_i hC
-      rw [ok_eq_ok] at hf1; subst hf1
-      rcases hex with hf | ⟨i, hi, h1, ⟨h2, h3⟩⟩
-      · exact Or.inl hf
-      · by_cases he : i = at_.val
-        · subst he; exact absurd (by scalar_tac) hC
-        · exact Or.inr ⟨i, hi, by omega, ⟨h2, h3⟩⟩
+  have run := (DnsEffect.Tick.source_to_effect cfg _ _ v).mp h
+  cases run with
+  | found below read fit before =>
+    obtain ⟨hi, rfl⟩ := source_read read
+    exact ⟨fun _ => ⟨hi, fit⟩, fun hge => absurd below (by omega),
+      fun hu => absurd fit (hu _ hi below)⟩
+  | none all =>
+    refine ⟨fun hlt => absurd hlt (lt_irrefl _), fun _ => ?_, fun _ => le_refl _⟩
+    intro k hk hkc hfit
+    obtain ⟨i, rfl⟩ : ∃ i : Usize, i.val = k :=
+      ⟨UScalar.ofNatCore k (by scalar_tac), UScalar.ofNatCore_val_eq _⟩
+    cases all i hkc with
+    | far past => exact past hk
+    | misfit read fit =>
+      obtain ⟨_, rfl⟩ := source_read read
+      rw [hfit] at fit
+      exact absurd (DnsEffect.Lib.ok_inj fit) (by decide)
+/-- With keys pairwise distinct, two connections with one key are one. -/
+theorem key_inj {l : List Connection} (hk : l.Pairwise (fun a b => a.key ≠ b.key))
+    {a b : Connection} (ha : a ∈ l) (hb : b ∈ l) (he : a.key = b.key) : a = b := by
+  induction l with
+  | nil => cases ha
+  | cons x t ih =>
+    rw [List.pairwise_cons] at hk
+    rcases List.mem_cons.mp ha with hax | hat
+    · rcases List.mem_cons.mp hb with hbx | hbt
+      · rw [hax, hbx]
+      · rw [hax] at he; exact absurd he (hk.1 _ hbt)
+    · rcases List.mem_cons.mp hb with hbx | hbt
+      · rw [hbx] at he; exact absurd he.symm (hk.1 _ hat)
+      · exact ih hk.2 hat hbt
 
 /-- With one connection per key, a live connection's key names its remote end. -/
 theorem srcOf_conn (s : Dns L S A C Q P X)
     (hk : (connsOf s).Pairwise (fun a b => a.key ≠ b.key)) (c : Connection) (hc : c ∈ connsOf s) :
     srcOf s (.Tcp c.key) = some (epOf c.remote) := by
-  have hc' := hc
-  unfold connsOf at hc'
-  obtain ⟨i, hi, hce⟩ := List.mem_iff_getElem.mp hc'
-  rw [List.getElem_take] at hce
-  have hil : i < s.connection_count.val ∧ i < C.val := by
-    have hi' := hi
-    simp [s.connections.property] at hi'
-    exact ⟨by omega, by omega⟩
-  have hiC : i < s.connections.val.length := by rw [s.connections.property]; exact hil.2
-  obtain ⟨o, ho, hsome, -⟩ := DnsEngineTakeReplyServer.connection_remote_loop_spec s.connections
-    s.connection_count c.key _ none 0#usize rfl
-  have hos := connection_remote_loop_some s.connections s.connection_count c.key _ none
-    0#usize rfl (Or.inr ⟨i, hil.2, by simp, ⟨hil.1, by rw [← hce]⟩⟩) o ho
-  obtain ⟨e, rfl⟩ := Option.isSome_iff_exists.mp hos
-  rcases hsome e rfl with hn | ⟨i', hi', -, ⟨hi'c, hk', hr'⟩⟩
-  · cases hn
-  · -- one connection per key: the one `connection_remote` found is `c`
-    have hl : i' < (connsOf s).length := by
-      unfold connsOf; simp [s.connections.property]; omega
-    have hl2 : i < (connsOf s).length := by
-      unfold connsOf; simp [s.connections.property]; omega
-    have hg1 : (connsOf s)[i']'hl = s.connections.val[i']'(by rw [s.connections.property]; exact hi') := by
-      simp only [connsOf, List.getElem_take]
-    have hg2 : (connsOf s)[i]'hl2 = c := by
-      simp only [connsOf, List.getElem_take]; exact hce
-    have hii : i' = i := by
-      by_contra hne
-      have := pairwise_ne_getElem (f := fun a : Connection => a.key) hk hl2 hl hne
-      apply this
-      rw [hg1, hg2, hk']
-    subst hii
-    unfold srcOf
-    simp only [reply.connection_remote, ho, ofResult_ok]
-    rw [← hr', hce]
+  have hsome : DnsEffect.Reply.connectionRemoteOf s.connections s.connection_count c.key ≠ none := by
+    rw [Ne, DnsEffect.Reply.connectionRemoteOf_none]
+    intro hall
+    exact hall c hc rfl
+  obtain ⟨e, he⟩ := Option.ne_none_iff_exists'.mp hsome
+  obtain ⟨c', hc', hk', hr'⟩ := DnsEffect.Reply.connectionRemoteOf_some _ _ _ e he
+  have hcc : c' = c := key_inj hk hc' hc hk'
+  simp only [srcOf, DnsEffect.Reply.connection_remote_eq, he, ofResult_ok]
+  rw [← hr', hcc]
 
 /-- No query of a lookup is queued unless the lookup waits (`now < next`):
 what a tick keeps while it services the lookups one by one, from a queue
@@ -310,10 +176,11 @@ def QNext (s : Dns L S A C Q P X) : Prop :=
 theorem QNext.of_sub {s s' : Dns L S A C Q P X} (h : QNext s)
     (hsub : ∀ p ∈ live s'.lookups, p ∈ live s.lookups) (hnow : s'.now = s.now)
     (hq : QueriesFrom s s') : QNext s' := by
-  intro ys hys p hp ⟨r, id, q, ⟨o, hm⟩⟩
+  intro ys hys p hp hm
   obtain ⟨xs, hxs, hin⟩ := hq ys hys
   rw [hnow]
-  exact h xs hxs p (hsub p hp) ⟨r, id, q, ⟨o, hin _ hm rfl⟩⟩
+  exact h xs hxs p (hsub p hp) (hm.imp fun _ => Exists.imp fun _ => Exists.imp fun _ =>
+    Exists.imp fun _ hy => hin _ hy rfl)
 
 theorem QNext.same {s s' : Dns L S A C Q P X} (h : QNext s)
     (hl : s'.lookups = s.lookups) (hnow : s'.now = s.now) (ho : s'.output = s.output) : QNext s' :=
@@ -355,9 +222,7 @@ theorem QNext.enqueue (s : Dns L S A C Q P X) (x : Queued)
     (hx : isQuery x = false) (h : QNext s) (hQ : QHolds s) : Ok (Dns.enqueue s x) QNext := by
   intro s' h'
   obtain ⟨xs, hxs⟩ := hQ
-  unfold Dns.enqueue at h'
-  ok_simp h'
-  obtain ⟨res, q2, hpush, rfl⟩ := h'
+  obtain ⟨res, q2, hpush, rfl⟩ := (DnsEffect.Dns.enqueue_effect s s' x).mp h'
   obtain ⟨b, q3, hpush', hcase⟩ := QueueProofs.push_spec s.output xs hxs x
   rw [hpush, ok_eq_ok, Prod.mk.injEq] at hpush'
   obtain ⟨-, rfl⟩ := hpush'
@@ -382,105 +247,20 @@ def usesKey (key : U64) : Queued → Bool
 
 theorem uses_test (key : U64) (x : Queued) :
     table.Test.test table.Uses.Insts.Fictionet_engine_dnsTableTestQueued key x = ok (usesKey key x) := by
-  unfold table.Uses.Insts.Fictionet_engine_dnsTableTestQueued
-    table.Uses.Insts.Fictionet_engine_dnsTableTestQueued.test Queued.uses
+  refine (DnsEffect.Table.uses_test key x).trans ?_
   cases x with
-  | Query h r id q opt => cases r <;> rfl
-  | _ => rfl
-
-/-- `table::remove` with a total test keeps the rows the test refuses, in order. -/
-theorem remove_loop_filter {T K : Type} {N : Usize} (inst : table.Test K T) (test : K) (f : T → Bool)
-    (htest : ∀ x, inst.test test x = ok (f x)) (orig : Array T N) (count : Usize) :
-    ∀ (n : Nat) (rows : Array T N) (kept at_ : Usize), count.val - at_.val = n →
-      kept.val ≤ at_.val →
-      (∀ i (hi : i < N.val), at_.val ≤ i →
-        rows.val[i]'(by rw [rows.property]; exact hi) = orig.val[i]'(by rw [orig.property]; exact hi)) →
-      ∀ r, table.remove_loop inst rows count test kept at_ = ok r →
-        r.2.val.take r.1.val = rows.val.take kept.val ++
-          ((orig.val.take count.val).drop at_.val).filter (fun x => !f x) := by
-  intro n
-  induction n with
-  | zero =>
-    intro rows kept at_ hn hka hsame r hr
-    have hge : ¬ (at_ < count) := by scalar_tac
-    unfold table.remove_loop at hr
-    simp only [hge, ↓reduceIte, ok_eq_ok] at hr
-    subst hr
-    have : (orig.val.take count.val).drop at_.val = [] := by
-      apply List.drop_eq_nil_of_le; simp; omega
-    simp [this]
-  | succ n ih =>
-    intro rows kept at_ hn hka hsame r hr
-    have hlt : at_ < count := by scalar_tac
-    unfold table.remove_loop at hr
-    simp only [hlt, ↓reduceIte] at hr
-    split at hr
-    · rename_i hN
-      have hN' : at_.val < N.val := by scalar_tac
-      ok_simp hr
-      obtain ⟨row, hrow, b, _hr2⟩ := hr; obtain ⟨hb, hr⟩ := _hr2
-      have hl : at_.val < rows.val.length := by rw [rows.property]; exact hN'
-      have hrowv : row = orig.val[at_.val]'(by rw [orig.property]; exact hN') := by
-        simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hl] at hrow
-        rw [← hrow]; exact hsame _ hN' (le_refl _)
-      rw [htest, ok_eq_ok] at hb
-      subst hb
-      have hdrop : (orig.val.take count.val).drop at_.val =
-          row :: (orig.val.take count.val).drop (at_.val + 1) := by
-        rw [List.drop_eq_getElem_cons (by simp [orig.property]; omega), List.getElem_take, hrowv]
-      split at hr
-      · rename_i hf
-        ok_simp hr
-        obtain ⟨a1, ha1, hr⟩ := hr
-        have ha1v := DnsResolverInv.usize_succ ha1
-        rw [ih rows kept a1 (by omega) (by omega) (fun i hi hai => hsame i hi (by omega)) r hr, hdrop,
-          ha1v]
-        simp [hf]
-      · rename_i hf
-        ok_simp hr
-        obtain ⟨rows1, hu, k1, _hr1⟩ := hr; obtain ⟨hk1, a1, ha1, hr⟩ := _hr1
-        have ha1v := DnsResolverInv.usize_succ ha1
-        have hk1v := DnsResolverInv.usize_succ hk1
-        obtain ⟨rows1', hu', hrv⟩ := spec_ok (Array.update_spec rows kept row (by scalar_tac))
-        rw [hu, ok_eq_ok] at hu'
-        subst hu'
-        have hkN : kept.val < N.val := by omega
-        have hset : rows1.val = rows.val.set kept.val row := by rw [hrv]; simp [Aeneas.Std.Array.set]
-        rw [ih rows1 k1 a1 (by omega) (by omega) (fun i hi hai => by
-          simp only [hset, List.getElem_set]
-          split
-          · omega
-          · exact hsame i hi (by omega)) r hr, hdrop, ha1v, hset, hk1v,
-          DnsResolverInv.take_set_succ _ _ _ (by rw [rows.property]; exact hkN)]
-        simp [hf]
-    · rename_i hN
-      ok_simp hr
-      obtain ⟨a1, ha1, hr⟩ := hr
-      have ha1v := DnsResolverInv.usize_succ ha1
-      have hN' : N.val ≤ at_.val := by scalar_tac
-      rw [ih rows kept a1 (by omega) (by omega) (fun i hi hai => hsame i hi (by omega)) r hr, ha1v]
-      have h1 : (orig.val.take count.val).drop at_.val = [] := by
-        apply List.drop_eq_nil_of_le; simp [orig.property]; omega
-      have h2 : (orig.val.take count.val).drop (at_.val + 1) = [] := by
-        apply List.drop_eq_nil_of_le; simp [orig.property]; omega
-      rw [h1, h2]
+  | Query h r id q opt =>
+    rw [DnsEffect.Lib.queued_uses_query, DnsEffect.Lib.route_is_tcp_eq]
+    cases r <;> rfl
+  | Connect loc rem => exact DnsEffect.Lib.queued_uses_connect loc rem key
+  | Close k => exact DnsEffect.Lib.queued_uses_close k key
+  | Failed hh why => exact DnsEffect.Lib.queued_uses_failed hh why key
 
 /-- No live connection with the key: no remote end for it. -/
 theorem srcOf_none (s : Dns L S A C Q P X) (k : U64)
     (hno : ∀ c ∈ connsOf s, c.key ≠ k) : srcOf s (.Tcp k) = none := by
-  obtain ⟨o, ho, hsome, -⟩ := DnsEngineTakeReplyServer.connection_remote_loop_spec s.connections
-    s.connection_count k _ none 0#usize rfl
-  cases o with
-  | none =>
-    unfold srcOf
-    simp only [reply.connection_remote, ho, ofResult_ok]
-  | some e =>
-    rcases hsome e rfl with hn | ⟨i, hi, -, ⟨hic, hk, -⟩⟩
-    · cases hn
-    · exfalso
-      apply hno _ _ hk
-      unfold connsOf
-      exact List.mem_iff_getElem.mpr ⟨i, by simp [s.connections.property]; omega, by simp⟩
+  have hn := (DnsEffect.Reply.connectionRemoteOf_none s.connections s.connection_count k).mpr hno
+  simp only [srcOf, DnsEffect.Reply.connection_remote_eq, hn, ofResult_ok]
 
 /-- A state with other connections whose remote ends agree with the old ones
 on every queued query keeps `Inv2`. -/
@@ -513,10 +293,6 @@ theorem Inv2.conns {m : Nat} {tr : List (LEv S)}
     exact Nat.le_trans (h.tcpGe xs hxs p hp j hj hjc) (Nat.add_le_add_left (hqt xs hxs _ _) _)
   | _ => simp [Inv2Fld.Touched, Inv2Fld.reads] at hf
 
-theorem keyIs_test (key : U64) (c : Connection) :
-    table.Test.test table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection key c =
-      ok (decide (c.key = key)) := rfl
-
 /-- `remove` of the connection `key`: the other live connections, in order. -/
 theorem remove_conns (s : Dns L S A C Q P X) (key : U64) (cc : Usize)
     (cs : Array Connection C)
@@ -525,11 +301,14 @@ theorem remove_conns (s : Dns L S A C Q P X) (key : U64) (cc : Usize)
         ok (cc, cs)) :
     connsOf { s with connection_count := cc, connections := cs } =
       (connsOf s).filter (fun c => !decide (c.key = key)) := by
-  unfold table.remove at h
-  have := remove_loop_filter table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection key
-    (fun c => decide (c.key = key)) (keyIs_test key) s.connections s.connection_count
-    s.connection_count.val s.connections 0#usize 0#usize (by simp) (le_refl _) (fun _ _ _ => rfl) _ h
-  unfold connsOf
-  simpa using this
+  obtain ⟨c, hrem, hc⟩ := DnsEffect.Table.remove_spec Connection.Insts.CoreMarkerCopy
+    table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection s.connections s.connection_count key
+    (fun c => decide (c.key = key)) (fun x _ => DnsEffect.Table.keyIs_test key x)
+  rw [hrem, ok_eq_ok, Prod.mk.injEq] at h
+  obtain ⟨hcc, hcs⟩ := h
+  subst hcc hcs
+  simp only [connsOf, DnsEffect.Table.removed_val]
+  rw [hc, List.take_left' rfl]
+  rfl
 
 end DnsResolverLog
