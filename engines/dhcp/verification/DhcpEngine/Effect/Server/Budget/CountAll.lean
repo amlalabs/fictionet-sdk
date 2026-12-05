@@ -42,4 +42,23 @@ theorem count_all_val (c : server.config.Config) (code : U8) (x : Usize)
     hev, hclv, hcsv, hsnv]
   rfl
 
+/-- `budget::count_all` answers when the count fits a `usize`. -/
+theorem count_all_eq (c : server.config.Config) (code : U8) (hle : countOf c code ≤ Usize.max) :
+    ∃ x, server.budget.count_all c code = ok x ∧ x.val = countOf c code := by
+  unfold server.budget.count_all
+  obtain ⟨e, he, hev⟩ := count_explicit_eq c code
+  obtain ⟨cl, hcl, hclv⟩ := count_clients_eq c code
+  obtain ⟨cs, hcs, hcsv⟩ := count_classes_eq c code
+  obtain ⟨sn, hsn, hsnv⟩ := count_subnets_eq c code
+  unfold countOf at hle
+  rw [he, bind_ok, hcl, bind_ok]
+  obtain ⟨a, ha, hav⟩ := ok_of_spec (Usize.add_spec (x := e) (y := cl) (by omega))
+  rw [ha, bind_ok, hcs, bind_ok]
+  obtain ⟨b, hb, hbv⟩ := ok_of_spec (Usize.add_spec (x := a) (y := cs) (by omega))
+  rw [hb, bind_ok, hsn, bind_ok]
+  obtain ⟨d, hd, hdv⟩ := ok_of_spec (Usize.add_spec (x := b) (y := sn) (by omega))
+  refine ⟨d, hd, ?_⟩
+  rw [hdv, hbv, hav, hev, hclv, hcsv, hsnv]
+  rfl
+
 end DhcpServerBudget

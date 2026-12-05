@@ -32,6 +32,10 @@ import DhcpEngine.Effect.Server.Budget.SubnetsLongest
 import DhcpEngine.Effect.Server.Budget.DefaultLongest
 import DhcpEngine.Effect.Server.Budget.CodeCost
 import DhcpEngine.Effect.Server.Budget.SizesFit
+import DhcpEngine.Effect.Server.Budget.CountAll
+import DhcpEngine.Effect.Server.Budget.ConfiguredBroadcastsLegal
+import DhcpEngine.Effect.Server.Budget.DefaultBroadcastsLegal
+import DhcpEngine.Effect.Server.Budget.Fits
 import DhcpEngine.Effect.Server.Table.BindingsSound
 import DhcpEngine.Effect.Server.Table.BindingSound
 import DhcpEngine.Effect.Server.Table.StoredSound
@@ -303,20 +307,15 @@ theorem broadcasts_ok :
     server.budget.configured_broadcasts_legal cfg = ok true ∧
       server.budget.default_broadcasts_legal cfg = ok true := by
   constructor
-  · simp only [server.budget.configured_broadcasts_legal, server.budget.count_all,
-      server.budget.count_explicit, server.budget.count_clients, server.budget.count_classes,
-      server.budget.count_subnets]
-    rw [server.budget.count_explicit_loop, server.budget.count_clients_loop,
-      server.budget.count_classes_loop, server.budget.count_subnets_loop]
-    simp only [cfg, len_new, lt_self_iff_false, ↓reduceIte, bind_ok,
-      usize_add 0#usize 0#usize 0#usize rfl]
-    rw [server.budget.configured_broadcasts_legal_loop]
-    simp
-  · simp only [server.budget.default_broadcasts_legal, cfg, codes_none, bind_ok,
-      Bool.false_eq_true, ↓reduceIte]
+  · have h0 : DhcpServerBudget.countOf cfg 28#u8 = 0 := by simp [DhcpServerBudget.countOf, cfg]
+    obtain ⟨n, hn, hnv⟩ := DhcpServerBudget.count_all_eq cfg 28#u8 (by rw [h0]; scalar_tac)
+    exact (DhcpServerBudget.configured_broadcasts_legal_true cfg).2
+      ⟨n, hn, fun u hu => by rw [hnv, h0] at hu; omega⟩
+  · exact (DhcpServerBudget.default_broadcasts_legal_true cfg).2
+      ⟨false, by simp only [cfg, codes_none], fun h => by simp at h⟩
 
-theorem fits_ok : server.budget.fits cfg = ok true := by
-  simp only [server.budget.fits, sizes_ok, broadcasts_ok, bind_ok, ↓reduceIte]
+theorem fits_ok : server.budget.fits cfg = ok true :=
+  (DhcpServerBudget.fits_true cfg).2 ⟨sizes_ok, broadcasts_ok.1, broadcasts_ok.2⟩
 
 theorem vendor_ok : server.config.vendor_sound cfg = ok true := by
   rw [vendor_sound_true]

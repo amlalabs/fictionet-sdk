@@ -103,13 +103,7 @@ theorem inform_reply_none (c : server.config.Config) (p : Usize) (k : server.Key
   obtain ⟨hcl, hcu⟩ := ctrl_bounds r j.val w hwl
   have hpc := paramList_cost hselc _ 1 rfl
   rw [hcx.config] at hpc
-  have hsz := sizes_spec c hcfg (by
-    have h := hcfg.fits
-    unfold server.budget.fits at h
-    obtain ⟨b, hb, h⟩ := DhcpEncode.bind_eq_ok h
-    cases b
-    · simp at h
-    · exact hb)
+  have hsz := sizes_spec c hcfg ((DhcpServerBudget.fits_true c).1 hcfg.fits).1
   have hidl : r.client_id.length.val ≤ c.client_id_bytes_max.val := hp.idLen
   have hcnt2 : d2.count.val = (ctrlItems r j.val w).length := by rw [← itemsOf_length d2 hok2, hitems2]
   have hused2 : d2.used.val = usedOf (ctrlItems r j.val w) := by rw [hok2.used, hitems2]
