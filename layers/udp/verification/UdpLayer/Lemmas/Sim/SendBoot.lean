@@ -2,6 +2,7 @@ import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.SendSource
 import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Rfc.OtherAddr
+import UdpLayer.Inv.Sim.Frame
 
 /-! # A send under the bootstrap permission
 
@@ -153,15 +154,16 @@ theorem send_boot_sim
               up := .cons rfl .nil,
               down := rfl,
               sim := ?_ }⟩ }⟩
-    refine ⟨hs.config, hs.ephemeral, by rw [show ({ s with rows := back (some { s0 with tx := s0.tx }) } : Udp X M P R AD).rows = back (some { s0 with tx := s0.tx }) from rfl, hcnt1, hs.count],
-      by rw [show ({ s with rows := back (some { s0 with tx := s0.tx }) } : Udp X M P R AD).rows = back (some { s0 with tx := s0.tx }) from rfl,
-        udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hjs0 hrm, hs.slots],
-      fun p => by rw [hs.ports p]; simp [BoundAt.rows_iff hsame], hs.nodup,
-      fun i1 i2 s1 s2 hi1 hi2 hs1 hs2 => by rw [hsame] at hs1 hs2; exact hs.apart i1 i2 s1 s2 hi1 hi2 hs1 hs2,
-      hs.heldPorts, hs.errs, hs.sentBound,
-      ⟨g, fun i si hi hsi => by rw [hsame] at hsi; exact row_congr (hg i si hi hsi) rfl (hupBF i),
-        fun i hi hsi => by rw [hsame] at hsi; rw [hupBF]; exact hgn i hi hsi, hperm⟩,
-      fun i hi => by rw [hupBF]; exact hs.far i hi, boot_same hs.boot rfl hsame, hs.bootstrapMode⟩
+    refine sim_frame hs [.rows] [] (by sim_same) (by sim_kept) ?_
+    sim_rest
+    case count => exact by rw [show ({ s with rows := back (some { s0 with tx := s0.tx }) } : Udp X M P R AD).rows = back (some { s0 with tx := s0.tx }) from rfl, hcnt1, hs.count]
+    case slots => exact by rw [show ({ s with rows := back (some { s0 with tx := s0.tx }) } : Udp X M P R AD).rows = back (some { s0 with tx := s0.tx }) from rfl,
+                          udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hjs0 hrm, hs.slots]
+    case ports => exact fun p => by rw [hs.ports p]; simp [BoundAt.rows_iff hsame]
+    case apart => exact fun i1 i2 s1 s2 hi1 hi2 hs1 hs2 => by rw [hsame] at hs1 hs2; exact hs.apart i1 i2 s1 s2 hi1 hi2 hs1 hs2
+    case rows => exact ⟨g, fun i si hi hsi => by rw [hsame] at hsi; exact row_congr (hg i si hi hsi) rfl (hupBF i),
+                         fun i hi hsi => by rw [hsame] at hsi; rw [hupBF]; exact hgn i hi hsi, hperm⟩
+    case boot => exact boot_same hs.boot rfl hsame
   · -- Queued on the permitted socket: `.take`, from 0.0.0.0.
     obtain ⟨at', met', pay', hpaylen', hv', hkeep, hread⟩ := htrue rfl
     set o : fictionet_interface_datagrams.IpSend Unit Unit :=
@@ -255,13 +257,13 @@ theorem send_boot_sim
               up := .cons hans .nil,
               down := rfl,
               sim := ?_ }⟩ }⟩
-    refine ⟨hs.config, hs.ephemeral,
-        by rw [show ({ s with rows := back (some { s0 with tx := q1 }) } : Udp X M P R AD).rows =
-          back (some { s0 with tx := q1 }) from rfl, hcnt1, hs.count],
-        hslots', ?_, hs.nodup, ?_, hs.heldPorts, hs.errs, hs.sentBound, ?_,
-        fun i hi => by rw [hup]; exact hs.far i hi,
-        boot_replace hs.boot rfl j s0 { s0 with tx := q1 } hjs0 hrow1 rfl rfl rfl rfl, hs.bootstrapMode⟩
-    · intro p
+    refine sim_frame hs [.rows] [.sending] (by sim_same) (by sim_kept) ?_
+    sim_rest
+    case count => exact by rw [show ({ s with rows := back (some { s0 with tx := q1 }) } : Udp X M P R AD).rows =
+                          back (some { s0 with tx := q1 }) from rfl, hcnt1, hs.count]
+    case slots => exact hslots'
+    case ports =>
+      intro p
       rw [hs.ports p]
       constructor
       · rintro ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
@@ -277,7 +279,8 @@ theorem send_boot_sim
           exact ⟨i, s0, ⟨hjn, hjs0, hpi⟩, rfl⟩
         · rw [ite_eq_right e'] at hsi
           exact ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
-    · intro i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne
+    case apart =>
+      intro i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne
       rw [show ({ s with rows := back (some { s0 with tx := q1 }) } : Udp X M P R AD).rows =
         back (some { s0 with tx := q1 }) from rfl, hrow1] at hs1 hs2
       by_cases e1 : i1 = j
@@ -290,7 +293,8 @@ theorem send_boot_sim
           exact hs.apart i1 i2 s1 s0 hi1 hi2 hs1 hjs0 hp1 hp2 hne
         · rw [ite_eq_right e2] at hs2
           exact hs.apart i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne
-    · refine ⟨fun i => if i = j.val then g i ++ [(sendOf req, some (toAddress loc))] else g i,
+    case rows =>
+      refine ⟨fun i => if i = j.val then g i ++ [(sendOf req, some (toAddress loc))] else g i,
         fun i si hi hsi => ?_, fun i hi hsi => ?_, ?_⟩
       · rw [show ({ s with rows := back (some { s0 with tx := q1 }) } : Udp X M P R AD).rows =
           back (some { s0 with tx := q1 }) from rfl, hrow1] at hsi
@@ -331,5 +335,6 @@ theorem send_boot_sim
           exact ⟨h1, by rw [hup]; exact h2⟩
       · exact (perm_flatMap_set g n.val j.val (sendOf req, some (toAddress loc)) hjn).trans
           (hperm.append_right _)
+    case boot => exact boot_replace hs.boot rfl j s0 { s0 with tx := q1 } hjs0 hrow1 rfl rfl rfl rfl
 
 end UdpLayerSim

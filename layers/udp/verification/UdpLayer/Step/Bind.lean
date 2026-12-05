@@ -1,6 +1,7 @@
 import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Rfc.SendQueue
+import UdpLayer.Inv.Sim.Frame
 
 /-! # Bind keeps `Sim`
 
@@ -309,12 +310,15 @@ private theorem sim_bind_free
       { address := chosen.address, port := chosen.port, remote := chosen.remote }) (some F)), out)]) j =
       handlePort ups j := by
     intro j hj; rw [handlePort_append]; simp only [show F ≠ j from fun e => hj e.symm, ↓reduceIte]
-  refine ⟨hnotin, hs.config, ⟨hs.ephemeral.1, heb⟩,
-    by rw [show ({ s with rows := back (some s1), ephemeral_binds := eb' } : Udp X M P R AD).rows =
-      back (some s1) from rfl, hcnt, hs.count],
-    hslots, ?_, List.nodup_cons.2 ⟨hnotin, hs.nodup⟩, ?_,
-    fun h hh' => List.mem_cons_of_mem _ (hs.heldPorts h hh'), hs.errs, hs.sentBound, ?_, ?_, ?_, hs.bootstrapMode⟩
-  · intro p'
+  refine ⟨hnotin, ?_⟩
+  refine sim_frame hs [.rows, .ephemeralBinds] [.ports, .ephemeralBinds, .handles] (by sim_same) (by sim_kept) ?_
+  sim_rest
+  case ephemeral => exact ⟨hs.ephemeral.1, heb⟩
+  case count => exact by rw [show ({ s with rows := back (some s1), ephemeral_binds := eb' } : Udp X M P R AD).rows =
+                        back (some s1) from rfl, hcnt, hs.count]
+  case slots => exact hslots
+  case ports =>
+    intro p'
     show p' ∈ p :: q.host.ports ↔ _
     rw [List.mem_cons, hs.ports p']
     constructor
@@ -328,7 +332,9 @@ private theorem sim_bind_free
       · rw [ite_eq_left e, Result.ok.injEq, Option.some.injEq] at hsj
         subst hsj; exact Or.inl hp1
       · rw [ite_eq_right e] at hsj; exact Or.inr ⟨j, sj, ⟨hj, hsj, hpj⟩, rfl⟩
-  · intro i j si sj hi hj hsi hsj hpi hpj hij
+  case nodup => exact List.nodup_cons.2 ⟨hnotin, hs.nodup⟩
+  case apart =>
+    intro i j si sj hi hj hsi hsj hpi hpj hij
     show ¬ (portOfSock si).Overlaps (portOfSock sj)
     rw [hrow'] at hsi hsj
     by_cases ei : i = F
@@ -346,7 +352,9 @@ private theorem sim_bind_free
         exact fun ho => hnc i hi ⟨si, hsi, hpi, by rw [hp1] at ho; exact ho⟩
       · rw [ite_eq_right ej] at hsj
         exact hs.apart i j si sj hi hj hsi hsj hpi hpj hij
-  · refine ⟨g, fun j sj hj hsj => ?_, fun j hj hsj => ?_, hperm⟩
+  case heldPorts => exact fun h hh' => List.mem_cons_of_mem _ (hs.heldPorts h hh')
+  case rows =>
+    refine ⟨g, fun j sj hj hsj => ?_, fun j hj hsj => ?_, hperm⟩
     · show Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst c { q with host := { q.host with ports := p :: q.host.ports }, ephemeralBinds := qeb' } _ j sj (g j.val)
       rw [show ({ s with rows := back (some s1), ephemeral_binds := eb' } : Udp X M P R AD).rows = back (some s1) from rfl,
         hrow'] at hsj
@@ -379,11 +387,13 @@ private theorem sim_bind_free
       · rw [ite_eq_right e] at hsj
         obtain ⟨h1, h2⟩ := hgn j hj hsj
         exact ⟨h1, by rw [hupj j e]; exact h2⟩
-  · intro i hi
+  case far =>
+    intro i hi
     have e : i ≠ F := fun e => by rw [e] at hi; omega
     rw [hupj i e]
     exact hs.far i hi
-  · rw [show ({ s with rows := back (some s1), ephemeral_binds := eb' } : Udp X M P R AD).rows =
+  case boot =>
+    rw [show ({ s with rows := back (some s1), ephemeral_binds := eb' } : Udp X M P R AD).rows =
       back (some s1) from rfl]
     refine ⟨hs.boot.1, fun p' => ?_, fun j sj hj hsj hb => ?_⟩
     · show p' ∈ q.host.bootstrap ↔ _
@@ -471,9 +481,10 @@ private theorem bind_ephemeral_sim
     obtain ⟨g0, hg0, hgn0, hperm0⟩ := hs.rows
     have hs_eb : Sim mem c ({ s with ephemeral_binds := eb1 } : Udp X M P R AD)
         { q with ephemeralBinds := q.ephemeralBinds + 1 } ups n :=
-      ⟨hs.config, ⟨hs.ephemeral.1, heb1_val⟩, hs.count, hs.slots, hs.ports, hs.nodup, hs.apart,
-        hs.heldPorts, hs.errs, hs.sentBound,
-        ⟨g0, fun i si hi hsi => row_congr (hg0 i si hi hsi) rfl rfl, hgn0, hperm0⟩, hs.far, hs.boot, hs.bootstrapMode⟩
+      (by
+        refine sim_frame hs [.ephemeralBinds] [.ephemeralBinds] (by sim_same) (by sim_kept) ?_
+        sim_rest
+        case ephemeral => exact ⟨hs.ephemeral.1, heb1_val⟩)
     obtain ⟨po, hsel, heph, hpo⟩ := select_ephemeral_spec (X := X) mem hs_eb hR req rand
     have hreq_eq : ({ (bindOf req) with port := 0 } : Udp.Host.BindRequest) = bindOf req := by
       rcases req with ⟨addr, port, rem⟩

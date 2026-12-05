@@ -3,6 +3,7 @@ import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Lemmas.Rfc.Sendable
 import UdpLayer.Lemmas.Memory
+import UdpLayer.Inv.Sim.Frame
 
 /-! # The bootstrap permission
 
@@ -49,13 +50,12 @@ theorem sim_set_boot
       exact ⟨s0, hrow, hpo, rfl⟩
     · rw [ite_eq_right e] at h; exact ⟨sk, h, rfl, rfl⟩
   obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
-  refine ⟨hs.config, hs.ephemeral,
-    by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.count (back (some s1)) = ok n; rw [hcnt, hs.count],
-    by show Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst (back (some s1)) = c.slotCount
-       rw [udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hrow hrm, hs.slots],
-    fun p => ?_, hs.nodup, fun i j si sj hi hj hsi hsj hpi hpj hij => ?_, hs.heldPorts, hs.errs,
-    hs.sentBound, ⟨g, fun j sj hj hsj => ?_, fun j hj hsj => ?_, hperm⟩,
-    fun i hi => by rw [hu]; exact hs.far i hi, hB, hs.bootstrapMode⟩
+  refine sim_frame hs [.rows] [.hostBootstrap] (by sim_same) (by sim_kept) ?_
+  sim_rest
+  case count => exact by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.count (back (some s1)) = ok n; rw [hcnt, hs.count]
+  case slots => exact by show Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst (back (some s1)) = c.slotCount
+                         rw [udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hrow hrm, hs.slots]
+  case' ports => refine fun p => ?_
   · show p ∈ q.host.ports ↔ _
     rw [hs.ports p]
     constructor
@@ -68,11 +68,13 @@ theorem sim_set_boot
     · rintro ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
       obtain ⟨si0, hsi0, hpoi, hpi'⟩ := conv i si hsi
       exact ⟨i, si0, ⟨hi, hsi0, by rw [← hpi']; exact hpi⟩, hpoi⟩
+  case' apart => refine fun i j si sj hi hj hsi hsj hpi hpj hij => ?_
   · show ¬ (portOfSock si).Overlaps (portOfSock sj)
     obtain ⟨si0, hsi0, hpoi, hpi'⟩ := conv i si hsi
     obtain ⟨sj0, hsj0, hpoj, hpj'⟩ := conv j sj hsj
     rw [hpoi, hpoj]
     exact hs.apart i j si0 sj0 hi hj hsi0 hsj0 (by rw [← hpi']; exact hpi) (by rw [← hpj']; exact hpj) hij
+  case' rows => refine ⟨g, fun j sj hj hsj => ?_, fun j hj hsj => ?_, hperm⟩
   · change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some s1)) j = ok (some sj) at hsj
     rw [hrows] at hsj
     by_cases e : j = at'
@@ -88,6 +90,7 @@ theorem sim_set_boot
     · rw [ite_eq_right e] at hsj
       obtain ⟨h1, h2⟩ := hgn j hj hsj
       exact ⟨h1, by rw [hu]; exact h2⟩
+  case boot => exact hB
 
 /-- `permit_bootstrap`'s loop over the other rows: refused `PortShared` when
 another socket is bound to `port`, else the permission is set on the socket

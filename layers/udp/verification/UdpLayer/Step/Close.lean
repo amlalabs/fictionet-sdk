@@ -1,6 +1,7 @@
 import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Rfc.SendQueue
+import UdpLayer.Inv.Sim.Frame
 
 /-! # Close keeps `Sim`
 
@@ -115,22 +116,13 @@ theorem close_sim
       have hnull : handlePort ups hd = nullPort := by rw [h0.handle]; simp [hp0]
       refine ⟨_, _, { returns := hcall, after := ⟨_, { step := rfl, answer := rfl, sim := ?_ }⟩ }⟩
       rw [hnull, close_null hs]
-      refine ⟨hs.config, hs.ephemeral, by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows =
-          back (some s1) from rfl, (hrows s1).1, hs.count],
-        by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows = back (some s1) from rfl,
-          udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hro hrm, hs.slots],
-        fun p' => ?_, hs.nodup, ?_,
-        hs.heldPorts, hs.errs, hs.sentBound,
-        ⟨g, fun j sj hj hsj => ?_, fun j hj hsj => ?_, hperm⟩, fun i hi => ?_,
-        boot_close hs.boot hd s0 s1 hro hrow' rfl (fun j sj hj hsj hpj e he => by
-          have := congrArg Udp.Host.ReceivePort.port he
-          simp only [portOfSock, hp0] at this
-          exact hpj (UScalar.eq_of_val_eq this)) (fun p' => ⟨fun hm => ⟨hm, fun he => by
-            obtain ⟨j, sj, hbat, rfl⟩ := (hs.boot.2.1 _).1 hm
-            have hpj := hbat.bound
-            have := congrArg Udp.Host.ReceivePort.port he
-            simp only [portOfSock, hp0] at this
-            exact hpj (UScalar.eq_of_val_eq this)⟩, fun h => h.1⟩), hs.bootstrapMode⟩
+      refine sim_frame hs [.rows] [.handles] (by sim_same) (by sim_kept) ?_
+      sim_rest
+      case count => exact by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows =
+                      back (some s1) from rfl, (hrows s1).1, hs.count]
+      case slots => exact by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows = back (some s1) from rfl,
+                            udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hro hrm, hs.slots]
+      case' ports => refine fun p' => ?_
       · rw [hs.ports p']
         constructor
         · rintro ⟨j, sj, ⟨hj, hsj, hpj⟩, rfl⟩
@@ -150,7 +142,8 @@ theorem close_sim
           by_cases e : j = hd
           · rw [ite_eq_left e, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj; exact absurd rfl hpj
           · rw [ite_eq_right e] at hsj; exact ⟨j, sj, ⟨hj, hsj, hpj⟩, rfl⟩
-      · intro i j si sj hi hj hsi hsj hpi hpj hij
+      case apart =>
+        intro i j si sj hi hj hsi hsj hpi hpj hij
         rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows = back (some s1)
           from rfl, hrow'] at hsi hsj
         by_cases ei : i = hd
@@ -159,6 +152,7 @@ theorem close_sim
           · rw [ite_eq_left ej, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj; exact absurd rfl hpj
           · rw [ite_eq_right ei] at hsi; rw [ite_eq_right ej] at hsj
             exact hs.apart i j si sj hi hj hsi hsj hpi hpj hij
+      case' rows => refine ⟨g, fun j sj hj hsj => ?_, fun j hj hsj => ?_, hperm⟩
       · rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows = back (some s1)
           from rfl, hrow'] at hsj
         by_cases e : j = hd
@@ -173,8 +167,18 @@ theorem close_sim
         · rw [ite_eq_right e] at hsj
           obtain ⟨h1, h2⟩ := hgn j hj hsj
           exact ⟨h1, by rw [hupj j e]; exact h2⟩
+      case' far => refine fun i hi => ?_
       · rw [hupj i (fun e => by rw [e] at hi; omega)]
         exact hs.far i hi
+      case boot => exact boot_close hs.boot hd s0 s1 hro hrow' rfl (fun j sj hj hsj hpj e he => by
+                           have := congrArg Udp.Host.ReceivePort.port he
+                           simp only [portOfSock, hp0] at this
+                           exact hpj (UScalar.eq_of_val_eq this)) (fun p' => ⟨fun hm => ⟨hm, fun he => by
+                             obtain ⟨j, sj, hbat, rfl⟩ := (hs.boot.2.1 _).1 hm
+                             have hpj := hbat.bound
+                             have := congrArg Udp.Host.ReceivePort.port he
+                             simp only [portOfSock, hp0] at this
+                             exact hpj (UScalar.eq_of_val_eq this)⟩, fun h => h.1⟩)
     · -- A bound socket: its receive port goes, and what is held for it.
       set p := portOfSock s0 with hpdef
       have hpn : handlePort ups hd = p := by rw [h0.handle]; simp [hp0, hpdef]
@@ -185,17 +189,13 @@ theorem close_sim
         exact hs.apart j hd sj s0 hj hn hsj hro hpj hp0 e (by rw [he]; exact overlaps_refl p)
       refine ⟨_, _, { returns := hcall, after := ⟨_, { step := rfl, answer := rfl, sim := ?_ }⟩ }⟩
       rw [hpn]
-      refine ⟨hs.config, hs.ephemeral, by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows =
-          back (some s1) from rfl, (hrows s1).1, hs.count],
-        by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows = back (some s1) from rfl,
-          udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hro hrm, hs.slots],
-        fun p' => ?_,
-        hs.nodup.erase p, ?_, ?_, hs.errs, hs.sentBound,
-        ⟨g, fun j sj hj hsj => ?_, fun j hj hsj => ?_, hperm⟩,
-        fun i hi => ?_,
-        boot_close hs.boot hd s0 s1 hro hrow' rfl hother (fun p' => by
-          show p' ∈ q.host.bootstrap.filter (fun q' => q' != p) ↔ _
-          simp [List.mem_filter, hpdef]), hs.bootstrapMode⟩
+      refine sim_frame hs [.rows] [.ports, .held, .hostBootstrap, .handles] (by sim_same) (by sim_kept) ?_
+      sim_rest
+      case count => exact by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows =
+                      back (some s1) from rfl, (hrows s1).1, hs.count]
+      case slots => exact by rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows = back (some s1) from rfl,
+                            udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hro hrm, hs.slots]
+      case' ports => refine fun p' => ?_
       · show p' ∈ q.host.ports.erase p ↔ _
         rw [hs.nodup.mem_erase_iff, hs.ports p']
         constructor
@@ -213,7 +213,9 @@ theorem close_sim
           · rw [ite_eq_left e, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj; exact absurd rfl hpj
           · rw [ite_eq_right e] at hsj
             exact ⟨hother j sj hj hsj hpj e, j, sj, ⟨hj, hsj, hpj⟩, rfl⟩
-      · intro i j si sj hi hj hsi hsj hpi hpj hij
+      case nodup => exact hs.nodup.erase p
+      case apart =>
+        intro i j si sj hi hj hsi hsj hpi hpj hij
         rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows = back (some s1)
           from rfl, hrow'] at hsi hsj
         by_cases ei : i = hd
@@ -222,10 +224,12 @@ theorem close_sim
           · rw [ite_eq_left ej, Result.ok.injEq, Option.some.injEq] at hsj; subst hsj; exact absurd rfl hpj
           · rw [ite_eq_right ei] at hsi; rw [ite_eq_right ej] at hsj
             exact hs.apart i j si sj hi hj hsi hsj hpi hpj hij
-      · intro h hm
+      case heldPorts =>
+        intro h hm
         rw [List.mem_filter] at hm
         obtain ⟨hm, hne⟩ := hm
         exact (List.mem_erase_of_ne (by simpa using hne)).2 (hs.heldPorts h hm)
+      case' rows => refine ⟨g, fun j sj hj hsj => ?_, fun j hj hsj => ?_, hperm⟩
       · rw [show ({ s with rows := back (some s1) } : Udp X M P R AD).rows = back (some s1)
           from rfl, hrow'] at hsj
         by_cases e : j = hd
@@ -257,7 +261,11 @@ theorem close_sim
         · rw [ite_eq_right e] at hsj
           obtain ⟨h1, h2⟩ := hgn j hj hsj
           exact ⟨h1, by rw [hupj j e]; exact h2⟩
+      case' far => refine fun i hi => ?_
       · rw [hupj i (fun e => by rw [e] at hi; omega)]
         exact hs.far i hi
+      case boot => exact boot_close hs.boot hd s0 s1 hro hrow' rfl hother (fun p' => by
+                           show p' ∈ q.host.bootstrap.filter (fun q' => q' != p) ↔ _
+                           simp [List.mem_filter, hpdef])
 
 end UdpLayerSim

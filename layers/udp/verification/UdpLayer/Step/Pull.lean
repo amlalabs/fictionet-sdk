@@ -3,6 +3,7 @@ import UdpLayer.Lemmas.Sim.Deferred
 import UdpLayer.Lemmas.Sim.Rel
 import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Lemmas.Memory
+import UdpLayer.Inv.Sim.Frame
 
 /-! # Pull keeps `Sim`
 
@@ -81,10 +82,13 @@ theorem pull_sim
         Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
         hse, hU]
     · obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
-      refine ⟨{ hs.config with send_error := Or.inl rfl }, hs.ephemeral, hs.count, hs.slots, hs.ports, hs.nodup, hs.apart, hs.heldPorts, rfl,
-        by simp [q'], ⟨g, fun i si hi hsi => row_congr (hg i si hi hsi) rfl (by rw [handlePort_append]),
-          fun i hi hsi => by rw [handlePort_append]; exact hgn i hi hsi, hperm⟩,
-        fun i hi => by rw [handlePort_append]; exact hs.far i hi, hs.boot, hs.bootstrapMode⟩
+      refine sim_frame hs [.sendError] [.sent, .errors, .handles] (by sim_same) (by sim_kept) ?_
+      sim_rest
+      case config => exact { hs.config with send_error := Or.inl rfl }
+      case sentBound => exact by simp [q']
+      case rows => exact ⟨g, fun i si hi hsi => row_congr (hg i si hi hsi) rfl (by rw [handlePort_append]),
+                     fun i hi hsi => by rw [handlePort_append]; exact hgn i hi hsi, hperm⟩
+      case far => exact fun i hi => by rw [handlePort_append]; exact hs.far i hi
   | none =>
     obtain ⟨s1, r, hss⟩ :=
       select_sender_spec mem hRows hs now

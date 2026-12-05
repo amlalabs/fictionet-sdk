@@ -1,6 +1,7 @@
 import UdpLayer.Lemmas.Sim.Answer
 import UdpLayer.Lemmas.Sim.SendBoot
 import UdpLayer.Lemmas.Rfc.OtherAddr
+import UdpLayer.Inv.Sim.Frame
 
 /-! # Send keeps `Sim`
 
@@ -271,13 +272,15 @@ theorem send_sim
                         up := .cons rfl .nil,
                         down := rfl,
                         sim := ?_ }⟩ }⟩
-        refine ⟨hs.config, hs.ephemeral, hcnt', hslots',
-          fun p => by rw [hs.ports p]; simp [BoundAt.rows_iff hsame], hs.nodup,
-          fun i1 i2 s1 s2 hi1 hi2 hs1 hs2 => by rw [hsame] at hs1 hs2; exact hs.apart i1 i2 s1 s2 hi1 hi2 hs1 hs2,
-          hs.heldPorts, hs.errs, hs.sentBound,
-          ⟨g, fun i si hi hsi => by rw [hsame] at hsi; exact row_congr (hg i si hi hsi) rfl (hupBF i),
-            fun i hi hsi => by rw [hsame] at hsi; rw [hupBF]; exact hgn i hi hsi, hperm⟩,
-          fun i hi => by rw [hupBF]; exact hs.far i hi, boot_same hs.boot rfl hsame, hs.bootstrapMode⟩
+        refine sim_frame hs [.rows] [] (by sim_same) (by sim_kept) ?_
+        sim_rest
+        case count => exact hcnt'
+        case slots => exact hslots'
+        case ports => exact fun p => by rw [hs.ports p]; simp [BoundAt.rows_iff hsame]
+        case apart => exact fun i1 i2 s1 s2 hi1 hi2 hs1 hs2 => by rw [hsame] at hs1 hs2; exact hs.apart i1 i2 s1 s2 hi1 hi2 hs1 hs2
+        case rows => exact ⟨g, fun i si hi hsi => by rw [hsame] at hsi; exact row_congr (hg i si hi hsi) rfl (hupBF i),
+                             fun i hi hsi => by rw [hsame] at hsi; rw [hupBF]; exact hgn i hi hsi, hperm⟩
+        case boot => exact boot_same hs.boot rfl hsame
       · -- Queued onto row `j`: `.take` event.
         obtain ⟨j, s0, q', hqat⟩ := hbm
         have hjn := hqat.lt
@@ -381,11 +384,12 @@ theorem send_sim
                         up := .cons hans .nil,
                         down := rfl,
                         sim := ?_ }⟩ }⟩
-        refine ⟨hs.config, hs.ephemeral, by rw [show ({ s with rows := t' } : Udp X M P R AD).rows = t' from rfl, hcnt'],
-            hslots', ?_, hs.nodup, ?_, hs.heldPorts, hs.errs, hs.sentBound, ?_,
-            fun i hi => by rw [hup]; exact hs.far i hi,
-            boot_replace hs.boot rfl j s0 { s0 with tx := q' } hjs0 hrow' rfl rfl rfl rfl, hs.bootstrapMode⟩
-        · intro p
+        refine sim_frame hs [.rows] [.sending] (by sim_same) (by sim_kept) ?_
+        sim_rest
+        case count => exact by rw [show ({ s with rows := t' } : Udp X M P R AD).rows = t' from rfl, hcnt']
+        case slots => exact hslots'
+        case ports =>
+          intro p
           rw [hs.ports p]
           constructor
           · rintro ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
@@ -400,7 +404,8 @@ theorem send_sim
               exact ⟨i, s0, ⟨hjn, hjs0, hpi⟩, rfl⟩
             · rw [ite_eq_right e] at hsi
               exact ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
-        · intro i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne
+        case apart =>
+          intro i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne
           rw [hrow'] at hs1 hs2
           by_cases e1 : i1 = j
           · subst e1; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hs1; subst hs1
@@ -412,7 +417,8 @@ theorem send_sim
               exact hs.apart i1 i2 s1 s0 hi1 hi2 hs1 hjs0 hp1 hp2 hne
             · rw [ite_eq_right e2] at hs2
               exact hs.apart i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne
-        · refine ⟨fun i => if i = j.val then g i ++ [(sendOf req, some (toAddress loc))] else g i,
+        case rows =>
+          refine ⟨fun i => if i = j.val then g i ++ [(sendOf req, some (toAddress loc))] else g i,
             fun i si hi hsi => ?_, fun i hi hsi => ?_, ?_⟩
           · rw [show ({ s with rows := t' } : Udp X M P R AD).rows = t' from rfl, hrow'] at hsi
             by_cases e : i = j
@@ -451,5 +457,6 @@ theorem send_sim
               exact ⟨h1, by rw [hup]; exact h2⟩
           · exact (perm_flatMap_set g n.val j.val (sendOf req, some (toAddress loc)) hjn).trans
               (hperm.append_right _)
+        case boot => exact boot_replace hs.boot rfl j s0 { s0 with tx := q' } hjs0 hrow' rfl rfl rfl rfl
 
 end UdpLayerSim

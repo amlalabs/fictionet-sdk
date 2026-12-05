@@ -3,6 +3,7 @@ import UdpLayer.Lemmas.Sim.Bind
 import UdpLayer.Lemmas.Rfc.Options
 import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Lemmas.Rfc.Sources
+import UdpLayer.Inv.Sim.Frame
 
 /-! # `take` keeps `Sim`
 
@@ -350,16 +351,17 @@ theorem take_sim
           refine ⟨.Done, _,
           { take := htake, refused := (fun _ h => by cases h),
             run := ⟨.lost p D, q.host, { step := ⟨⟨ctx, hctx, hD, hpmem, hrecv, hlost⟩, rfl⟩, unclaimed := (fun _ _ h => by cases h), outcome := (fun h => by cases h), sim := ?_ }⟩ }⟩
-          refine ⟨hs.config, hs.ephemeral, by rw [show ({ s with rows := back (some sj) } : Udp X M P R AD).rows =
-              back (some sj) from rfl, hcnt, hs.count],
-            by rw [show ({ s with rows := back (some sj) } : Udp X M P R AD).rows = back (some sj) from rfl,
-              udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hsj hrm, hs.slots],
-            fun p' => by rw [hs.ports p']; simp [BoundAt.rows_iff hsame], hs.nodup,
-            fun i1 i2 s1 s2 hi1 hi2 hs1 hs2 => by rw [hsame] at hs1 hs2; exact hs.apart i1 i2 s1 s2 hi1 hi2 hs1 hs2,
-            hs.heldPorts, hs.errs, hs.sentBound,
-            ⟨g, fun i si hi hsi => by rw [hsame] at hsi; exact hg i si hi hsi,
-              fun i hi hsi => by rw [hsame] at hsi; exact hgn i hi hsi, hperm⟩, hs.far,
-            boot_same hs.boot rfl hsame, hs.bootstrapMode⟩
+          refine sim_frame hs [.rows] [] (by sim_same) (by sim_kept) ?_
+          sim_rest
+          case count => exact by rw [show ({ s with rows := back (some sj) } : Udp X M P R AD).rows =
+                          back (some sj) from rfl, hcnt, hs.count]
+          case slots => exact by rw [show ({ s with rows := back (some sj) } : Udp X M P R AD).rows = back (some sj) from rfl,
+                                udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hsj hrm, hs.slots]
+          case ports => exact fun p' => by rw [hs.ports p']; simp [BoundAt.rows_iff hsame]
+          case apart => exact fun i1 i2 s1 s2 hi1 hi2 hs1 hs2 => by rw [hsame] at hs1 hs2; exact hs.apart i1 i2 s1 s2 hi1 hi2 hs1 hs2
+          case rows => exact ⟨g, fun i si hi hsi => by rw [hsame] at hsi; exact hg i si hi hsi,
+                               fun i hi hsi => by rw [hsame] at hsi; exact hgn i hi hsi, hperm⟩
+          case boot => exact boot_same hs.boot rfl hsame
         · -- Delivered into `sj.rx`: `Sim` holds with `q.host.held ++ [⟨p, D, a.options, none⟩]`.
           obtain ⟨at', len, met', pay', hlenv, hpaylen, hv', hkeep, hread⟩ := htrue rfl
           set m1 : Meta := { m0 with offset := at', len := len } with hm1def
@@ -394,13 +396,14 @@ theorem take_sim
           refine ⟨.Done, _,
           { take := htake, refused := (fun _ h => by cases h),
             run := ⟨.deliver p D a.options none, { q.host with held := q.host.held ++ [⟨p, D, a.options, none⟩] }, { step := ⟨⟨ctx, hctx, hD, hpmem, hrecv, rfl, Or.inl rfl⟩, rfl⟩, unclaimed := (fun _ _ h => by cases h), outcome := (fun h => by cases h), sim := ?_ }⟩ }⟩
-          refine ⟨hs.config, hs.ephemeral, by rw [show ({ s with rows := back (some sj1) } : Udp X M P R AD).rows =
-              back (some sj1) from rfl, hcnt, hs.count],
-            by rw [show ({ s with rows := back (some sj1) } : Udp X M P R AD).rows = back (some sj1) from rfl,
-              udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hsj hrm, hs.slots],
-            ?_, hs.nodup, ?_, ?_, hs.errs,
-            hs.sentBound, ?_, hs.far, boot_replace hs.boot rfl j sj sj1 hsj hrow' rfl rfl rfl rfl, hs.bootstrapMode⟩
-          · intro p'
+          refine sim_frame hs [.rows] [.held] (by sim_same) (by sim_kept) ?_
+          sim_rest
+          case count => exact by rw [show ({ s with rows := back (some sj1) } : Udp X M P R AD).rows =
+                          back (some sj1) from rfl, hcnt, hs.count]
+          case slots => exact by rw [show ({ s with rows := back (some sj1) } : Udp X M P R AD).rows = back (some sj1) from rfl,
+                                udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hsj hrm, hs.slots]
+          case ports =>
+            intro p'
             rw [hs.ports p']
             constructor
             · rintro ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
@@ -414,7 +417,8 @@ theorem take_sim
               · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
                 exact ⟨i, sj, ⟨hjn, hsj, hpi⟩, rfl⟩
               · rw [ite_eq_right e] at hsi; exact ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
-          · intro i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne
+          case apart =>
+            intro i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne
             rw [hrow'] at hs1 hs2
             by_cases e1 : i1 = j
             · subst e1; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hs1; subst hs1
@@ -426,11 +430,13 @@ theorem take_sim
                 exact hs.apart i1 i2 s1 sj hi1 hi2 hs1 hsj hp1 hp2 hne
               · rw [ite_eq_right e2] at hs2
                 exact hs.apart i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne
-          · intro h hm
+          case heldPorts =>
+            intro h hm
             rcases List.mem_append.1 hm with h1 | h2
             · exact hs.heldPorts h h1
             · rw [List.mem_singleton] at h2; subst h2; exact hpmem
-          · refine ⟨g, fun i si hi hsi => ?_, fun i hi hsi => ?_, hperm⟩
+          case rows =>
+            refine ⟨g, fun i si hi hsi => ?_, fun i hi hsi => ?_, hperm⟩
             · rw [show ({ s with rows := back (some sj1) } : Udp X M P R AD).rows = back (some sj1)
                 from rfl, hrow'] at hsi
               by_cases e : i = j
@@ -471,6 +477,7 @@ theorem take_sim
               by_cases e : i = j
               · rw [ite_eq_left e] at hsi; simp at hsi
               · rw [ite_eq_right e] at hsi; exact hgn i hi hsi
+          case boot => exact boot_replace hs.boot rfl j sj sj1 hsj hrow' rfl rfl rfl rfl
   · obtain ⟨-, e', he'⟩ := hm
     refine ⟨.Done, s,
           { take := ?_, refused := (fun _ h => by cases h),

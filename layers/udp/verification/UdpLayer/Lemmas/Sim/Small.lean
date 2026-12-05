@@ -1,5 +1,6 @@
 import UdpLayer.Lemmas.Sim.Bind
 import UdpLayer.Lemmas.Rfc.OtherAddr
+import UdpLayer.Inv.Sim.Frame
 
 /-! # `Sim` under small changes
 
@@ -34,11 +35,8 @@ theorem sim_ups
     {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups ups' : List Up'} {n : Usize}
     (h : Sim mem c s q ups n) (hu : ∀ hd, handlePort ups' hd = handlePort ups hd) :
     Sim mem c s q ups' n := by
-  obtain ⟨g, hg, hn, hp⟩ := h.rows
-  exact ⟨h.config, h.ephemeral, h.count, h.slots, h.ports, h.nodup, h.apart, h.heldPorts, h.errs,
-    h.sentBound, ⟨g, fun i s' hi hs => row_congr (hg i s' hi hs) rfl (hu i),
-      fun i hi hs => by rw [hu]; exact hn i hi hs, hp⟩, fun i hi => by rw [hu]; exact h.far i hi,
-    h.boot, h.bootstrapMode⟩
+  refine sim_frame h [] [] (by sim_same) (by sim_kept) ?_
+  sim_rest
 
 theorem first_free (t : R)
     (n : Usize) (h : ∃ i : Usize, i.val < n.val ∧ Free rowsI t i) :

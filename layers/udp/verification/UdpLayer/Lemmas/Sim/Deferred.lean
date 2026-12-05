@@ -1,5 +1,6 @@
 import UdpLayer.Lemmas.Sim.Prepare
 import UdpLayer.Lemmas.Rfc.SendQueue
+import UdpLayer.Inv.Sim.Frame
 
 /-! # Deferred sends
 
@@ -161,16 +162,12 @@ theorem clear_deferred_spec
   · unfold Udp.clear_deferred
     simp [hs.count, hloop]
   · obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
-    refine ⟨hs.config, hs.ephemeral, hcnt', by rw [hslots', hs.slots], ?_, hs.nodup, ?_,
-      hs.heldPorts, hs.errs, hs.sentBound, ?_, hs.far,
-      boot_congr hs.boot rfl
-        (fun i s0 hi hro => ⟨_, (hrow_rel i hi).2 s0 hro,
-          { port := rfl, bootstrap := rfl, address := rfl, remote := rfl }⟩)
-        (fun i s' hi hro' => by
-          obtain ⟨s0, hro, rfl⟩ := hrow_back i s' hi hro'
-          exact ⟨s0, hro, { port := rfl, bootstrap := rfl, address := rfl, remote := rfl }⟩),
-        hs.bootstrapMode⟩
-    · intro p
+    refine sim_frame hs [.rows, .deferredAt] [] (by sim_same) (by sim_kept) ?_
+    sim_rest
+    case count => exact hcnt'
+    case slots => exact by rw [hslots', hs.slots]
+    case ports =>
+      intro p
       rw [hs.ports p]
       constructor
       · rintro ⟨i, s0, ⟨hi, hro, hp0⟩, hp⟩
@@ -178,13 +175,21 @@ theorem clear_deferred_spec
       · rintro ⟨i, s', ⟨hi, hro', hp0⟩, hp⟩
         obtain ⟨s0, hro, rfl⟩ := hrow_back i s' hi hro'
         exact ⟨i, s0, ⟨hi, hro, hp0⟩, hp⟩
-    · intro i j si sj hi hj hsi hsj hpi hpj hij
+    case apart =>
+      intro i j si sj hi hj hsi hsj hpi hpj hij
       obtain ⟨si0, hsi0, rfl⟩ := hrow_back i si hi hsi
       obtain ⟨sj0, hsj0, rfl⟩ := hrow_back j sj hj hsj
       exact hs.apart i j si0 sj0 hi hj hsi0 hsj0 hpi hpj hij
-    · refine ⟨g, fun i s' hi hsi => ?_, fun i hi hni => hgn i hi (hrow_none_back i hi hni), hperm⟩
+    case rows =>
+      refine ⟨g, fun i s' hi hsi => ?_, fun i hi hni => hgn i hi (hrow_none_back i hi hni), hperm⟩
       obtain ⟨s0, hro, rfl⟩ := hrow_back i s' hi hsi
       exact row_deferred_congr (hg i s0 hi hro) false
+    case boot => exact boot_congr hs.boot rfl
+                         (fun i s0 hi hro => ⟨_, (hrow_rel i hi).2 s0 hro,
+                           { port := rfl, bootstrap := rfl, address := rfl, remote := rfl }⟩)
+                         (fun i s' hi hro' => by
+                           obtain ⟨s0, hro, rfl⟩ := hrow_back i s' hi hro'
+                           exact ⟨s0, hro, { port := rfl, bootstrap := rfl, address := rfl, remote := rfl }⟩)
 
 /-- `Udp.next_sender_deferred_loop` scans `count` rows starting at `a0`,
 returning the first populated row with `tx.len > 0` and `deferred = false`. -/

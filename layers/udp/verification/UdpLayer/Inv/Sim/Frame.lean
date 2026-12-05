@@ -169,12 +169,13 @@ macro "sim_kept" : tactic =>
     first
     | exact absurd ho (by decide)
     | (clear ho; dsimp only [UdpLayerSim.Obs.Same]
-       try with_reducible (first | rfl | assumption | exact fun _ => rfl))))
+       try with_reducible (first | rfl | assumption | (intro; rfl)))))
 
 /-- After `refine sim_frame ...`, on the last goal: one goal per touched
-field, named by the field, stated as `Fld.holds` unfolded. -/
+field, in the order of `Sim`'s fields, named by the field, stated as the
+field's type in `Sim` (`Fld.holds` unfolded, nothing else reduced). -/
 macro "sim_rest" : tactic =>
   `(tactic| (intro f hf; cases f <;>
-    first | exact absurd hf (by decide) | (clear hf; dsimp only [UdpLayerSim.Fld.holds])))
+    first | exact absurd hf (by decide) | (clear hf; dsimp (config := { proj := false, zeta := false }) only [UdpLayerSim.Fld.holds])))
 
 end UdpLayerSim

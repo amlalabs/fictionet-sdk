@@ -2,6 +2,7 @@ import UdpLayer.Lemmas.Sim.Deferred
 import UdpLayer.Lemmas.Sim.Ready
 import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Lemmas.Memory
+import UdpLayer.Inv.Sim.Frame
 
 /-! # Prepare keeps `Sim`
 
@@ -63,8 +64,9 @@ theorem prepare_sim
   | some f =>
     refine ⟨none, { s with chosen := core.num.Usize.MAX },
         { prepare := ?_,
-          sim := ⟨hs.config, hs.ephemeral, hs.count, hs.slots, hs.ports, hs.nodup, hs.apart, hs.heldPorts,
-            by show q.errors = _; rw [hs.errs], hs.sentBound, hs.rows, hs.far, hs.boot, hs.bootstrapMode⟩,
+          sim := (by
+                   refine sim_frame hs [.chosen] [] (by sim_same) (by sim_kept) ?_
+                   sim_rest),
           clears_deferral := (fun h => by rw [hse] at h; cases h),
           idle := fun _ s'' hpull => by
             have hU : s.send_error_at ≠ UNFIT := by
@@ -91,8 +93,9 @@ theorem prepare_sim
     rcases r with _ | at'
     · refine ⟨none, { s0 with chosen := core.num.Usize.MAX },
         { prepare := ?_,
-          sim := ⟨hsim0.config, hsim0.ephemeral, hsim0.count, hsim0.slots, hsim0.ports, hsim0.nodup,
-            hsim0.apart, hsim0.heldPorts, hsim0.errs, hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot, hsim0.bootstrapMode⟩,
+          sim := (by
+                   refine sim_frame hsim0 [.chosen] [] (by sim_same) (by sim_kept) ?_
+                   sim_rest),
           clears_deferral := (fun _ h1 h2 => hclr_def h1 h2),
           idle := (fun _ _ _ => ⟨hse0', herrs, hm⟩),
           ready := fun _ h => by cases h }⟩
@@ -137,9 +140,9 @@ theorem prepare_sim
                 ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD) at' sock back hrm q' hpop
               refine ⟨none, { s0 with chosen := core.num.Usize.MAX },
                   { prepare := ?_,
-                    sim := ⟨hsim0.config, hsim0.ephemeral, hsim0.count, hsim0.slots, hsim0.ports, hsim0.nodup,
-                      hsim0.apart, hsim0.heldPorts, by show q.errors = _; rw [hsim0.errs],
-                      hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot, hsim0.bootstrapMode⟩,
+                    sim := (by
+                             refine sim_frame hsim0 [.chosen] [] (by sim_same) (by sim_kept) ?_
+                             sim_rest),
                     clears_deferral := (fun _ h1 h2 => hclr_def h1 h2),
                     idle := fun _ s'' hpull => ?_,
                     ready := fun _ h => by cases h }⟩
@@ -205,9 +208,9 @@ theorem prepare_sim
                 | Off => rw [hcb] at hU; simp [acquiringOf] at hU
               refine ⟨some ⟨i, rq, 0#usize⟩, { s0 with chosen := at' },
                   { prepare := ?_,
-                    sim := ⟨hsim0.config, hsim0.ephemeral, hsim0.count, hsim0.slots, hsim0.ports, hsim0.nodup,
-                      hsim0.apart, hsim0.heldPorts, by show q.errors = _; rw [hsim0.errs],
-                      hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot, hsim0.bootstrapMode⟩,
+                    sim := (by
+                             refine sim_frame hsim0 [.chosen] [] (by sim_same) (by sim_kept) ?_
+                             sim_rest),
                     clears_deferral := (fun _ h1 h2 => hclr_def h1 h2),
                     idle := (fun h => by cases h),
                     ready := fun hd hhd => ?_ }⟩
@@ -229,9 +232,9 @@ theorem prepare_sim
               ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD) at' sock back hrm q' hpop
             refine ⟨none, { s0 with chosen := core.num.Usize.MAX },
                 { prepare := ?_,
-                  sim := ⟨hsim0.config, hsim0.ephemeral, hsim0.count, hsim0.slots, hsim0.ports, hsim0.nodup,
-                    hsim0.apart, hsim0.heldPorts, by show q.errors = _; rw [hsim0.errs],
-                    hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot, hsim0.bootstrapMode⟩,
+                  sim := (by
+                           refine sim_frame hsim0 [.chosen] [] (by sim_same) (by sim_kept) ?_
+                           sim_rest),
                   clears_deferral := (fun _ h1 h2 => hclr_def h1 h2),
                   idle := fun _ s'' hpull => ?_,
                   ready := fun _ h => by cases h }⟩
@@ -319,9 +322,9 @@ theorem prepare_sim
               simp only [Udp.maxLength] at hsmall; omega
             refine ⟨some ⟨i, rq, 0#usize⟩, { s0 with chosen := at' },
                 { prepare := ?_,
-                  sim := ⟨hsim0.config, hsim0.ephemeral, hsim0.count, hsim0.slots, hsim0.ports, hsim0.nodup,
-                    hsim0.apart, hsim0.heldPorts, by show q.errors = _; rw [hsim0.errs],
-                    hsim0.sentBound, hsim0.rows, hsim0.far, hsim0.boot, hsim0.bootstrapMode⟩,
+                  sim := (by
+                           refine sim_frame hsim0 [.chosen] [] (by sim_same) (by sim_kept) ?_
+                           sim_rest),
                   clears_deferral := (fun _ h1 h2 => hclr_def h1 h2),
                   idle := (fun h => by cases h),
                   ready := fun hd hhd => ?_ }⟩

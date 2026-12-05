@@ -164,8 +164,24 @@ theorem new_sim
     rw [mode, bind_ok, Result.ok.injEq, Option.some.injEq] at hnew
     subst hnew
     refine ⟨n, hcfgok, ?_⟩
-    refine ⟨⟨rfl, rfl, rfl, rfl, had, Or.inl rfl, hcfgok⟩, ⟨rfl, rfl⟩, hcnt', hslots', ?_, List.nodup_nil, ?_,
-      (fun _ h => by cases h), rfl, (by simp), ?_, (fun _ _ => rfl), ⟨hBOOT, ?_, ?_⟩, rfl⟩
+    -- `new` builds `Sim` from nothing: no earlier `Sim` to frame from, so every field is given.
+    refine
+      { config :=
+          { source4 := rfl, source6 := rfl, size4_max := rfl, size6_max := rfl, addresses := had
+            send_error := Or.inl rfl, cfg_ok := hcfgok }
+        ephemeral := ⟨rfl, rfl⟩
+        count := hcnt'
+        slots := hslots'
+        ports := ?_
+        nodup := List.nodup_nil
+        apart := ?_
+        heldPorts := fun _ h => by cases h
+        errs := rfl
+        sentBound := by simp
+        rows := ?_
+        far := fun _ _ => rfl
+        boot := ⟨hBOOT, ?_, ?_⟩
+        bootstrapMode := rfl }
     · intro p
       simp only [List.not_mem_nil, false_iff, not_exists, not_and]
       intro i sock ⟨hi, hsi, hp0⟩

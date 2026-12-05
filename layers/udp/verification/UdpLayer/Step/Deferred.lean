@@ -1,5 +1,6 @@
 import UdpLayer.Lemmas.Sim.Deferred
 import UdpLayer.Lemmas.Rfc.SendQueue
+import UdpLayer.Inv.Sim.Frame
 
 /-! # Deferring and unblocking keep `Sim`
 
@@ -39,12 +40,14 @@ theorem deferred_sim
     · have hback := hRows.2.2 s.rows s.chosen back hrm
       by_cases hnl : next < n
       · refine ⟨{ s with turn := next, chosen := core.num.Usize.MAX, deferred_at := now }, ?_,
-          ⟨hs.config, hs.ephemeral, hs.count, hs.slots, hs.ports, hs.nodup,
-            hs.apart, hs.heldPorts, hs.errs, hs.sentBound, hs.rows, hs.far, hs.boot, hs.bootstrapMode⟩⟩
+          (by
+            refine sim_frame hs [.turn, .chosen, .deferredAt] [] (by sim_same) (by sim_kept) ?_
+            sim_rest)⟩
         simp [hrm, hback, hnext, hnl]; intro h; scalar_tac
       · refine ⟨{ s with turn := 0#usize, chosen := core.num.Usize.MAX, deferred_at := now }, ?_,
-          ⟨hs.config, hs.ephemeral, hs.count, hs.slots, hs.ports, hs.nodup,
-            hs.apart, hs.heldPorts, hs.errs, hs.sentBound, hs.rows, hs.far, hs.boot, hs.bootstrapMode⟩⟩
+          (by
+            refine sim_frame hs [.turn, .chosen, .deferredAt] [] (by sim_same) (by sim_kept) ?_
+            sim_rest)⟩
         simp [hrm, hback, hnext, hnl]; intro h; scalar_tac
     · set sock1 : Socket M P := { sock with deferred := true } with hsock1
       obtain ⟨hcnt1, hrow1⟩ := hRows.1.2 s.rows s.chosen sock back hrm sock1
@@ -59,10 +62,12 @@ theorem deferred_sim
           deferred_at := now } with hs_next
       have hsim_rows : Sim mem c s_next q ups n := by
         obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
-        refine ⟨hs.config, hs.ephemeral, by rw [hcnt1, hs.count], by rw [hslots1, hs.slots],
-          ?_, hs.nodup, ?_, hs.heldPorts, hs.errs, hs.sentBound, ?_, hs.far,
-          boot_replace hs.boot rfl s.chosen sock sock1 hro hrow1 rfl rfl rfl rfl, hs.bootstrapMode⟩
-        · intro p
+        refine sim_frame hs [.rows, .turn, .chosen, .deferredAt] [] (by sim_same) (by sim_kept) ?_
+        sim_rest
+        case count => exact by rw [hcnt1, hs.count]
+        case slots => exact by rw [hslots1, hs.slots]
+        case ports =>
+          intro p
           rw [hs.ports p]
           constructor
           · rintro ⟨i, s0, ⟨hi, hri, hp0⟩, hp⟩
@@ -79,7 +84,8 @@ theorem deferred_sim
               exact ⟨s.chosen, sock, ⟨hi, hro, hp0⟩, hp⟩
             · simp only [e, ↓reduceIte] at hri'
               exact ⟨i, s', ⟨hi, hri', hp0⟩, hp⟩
-        · intro i j si sj hi hj hsi hsj hpi hpj hij
+        case apart =>
+          intro i j si sj hi hj hsi hsj hpi hpj hij
           rw [hrow1] at hsi hsj
           by_cases ei : i = s.chosen <;> by_cases ej : j = s.chosen
           · exact absurd (ei.trans ej.symm) hij
@@ -93,7 +99,8 @@ theorem deferred_sim
             exact hs.apart i s.chosen si sock hi hj hsi hro hpi hpj hij
           · simp only [ei, ej, ↓reduceIte] at hsi hsj
             exact hs.apart i j si sj hi hj hsi hsj hpi hpj hij
-        · refine ⟨g, fun i s' hi hsi => ?_, fun i hi hni => ?_, hperm⟩
+        case rows =>
+          refine ⟨g, fun i s' hi hsi => ?_, fun i hi hni => ?_, hperm⟩
           · rw [hrow1] at hsi
             by_cases e : i = s.chosen
             · subst e
@@ -106,14 +113,16 @@ theorem deferred_sim
             · subst e; simp at hni
             · simp only [e, ↓reduceIte] at hni
               exact hgn i hi hni
+        case boot => exact boot_replace hs.boot rfl s.chosen sock sock1 hro hrow1 rfl rfl rfl rfl
       refine ⟨s_next, ?_, hsim_rows⟩
       by_cases hnl : next < n
       · simp [hrm, hnext, hnl, hsock1, hs_next]; intro h; scalar_tac
       · simp [hrm, hnext, hnl, hsock1, hs_next]; intro h; scalar_tac
   · simp only [hcond, ↓reduceIte]
     exact ⟨{ s with chosen := core.num.Usize.MAX }, rfl,
-      ⟨hs.config, hs.ephemeral, hs.count, hs.slots, hs.ports, hs.nodup, hs.apart, hs.heldPorts,
-        hs.errs, hs.sentBound, hs.rows, hs.far, hs.boot, hs.bootstrapMode⟩⟩
+      (by
+        refine sim_frame hs [.chosen] [] (by sim_same) (by sim_kept) ?_
+        sim_rest)⟩
 
 /-- `Layer.unblocked` clears all deferrals when `deferred_at ≠ U64.MAX` and is a
 no-op otherwise, preserving `Sim` with no RFC state change. -/

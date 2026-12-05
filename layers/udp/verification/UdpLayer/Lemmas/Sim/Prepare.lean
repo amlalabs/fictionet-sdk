@@ -2,6 +2,7 @@ import UdpLayer.Lemmas.Sim.Errored
 import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Lemmas.Rfc.Sources
+import UdpLayer.Inv.Sim.Frame
 
 /-! # Shared facts of the sending steps
 
@@ -269,14 +270,15 @@ theorem sim_tx_pop
     obtain ⟨hcnt, hrow'⟩ := hRows.1.2 s.rows at' sock back hrm sock1
     refine ⟨{ req := req, rep := rep, pre := pre, post := post },
       { send := hsend, split := hsplit, sim :=
-      ⟨{ hs.config with send_error := hsea' },
-      hs.ephemeral,
-      by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.count (back (some sock1)) = ok n; rw [hcnt, hs.count],
-      by show Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst (back (some sock1)) = c.slotCount
-         rw [udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hrow hrm, hs.slots],
-      ?_, hs.nodup, ?_, hs.heldPorts, herrs', hbound', ?_, hs.far,
-      boot_replace hs.boot rfl at' sock sock1 hrow hrow' rfl rfl rfl rfl, hs.bootstrapMode⟩ }⟩
-    · intro p
+      ?_ }⟩
+    refine sim_frame hs [.rows, .turn, .chosen, .sendError, .sendErrorAt] [.sent, .sending, .errors] (by sim_same) (by sim_kept) ?_
+    sim_rest
+    case config => exact { hs.config with send_error := hsea' }
+    case count => exact by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.count (back (some sock1)) = ok n; rw [hcnt, hs.count]
+    case slots => exact by show Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst (back (some sock1)) = c.slotCount
+                           rw [udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hrow hrm, hs.slots]
+    case ports =>
+      intro p
       rw [hs.ports p]
       constructor
       · rintro ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
@@ -292,7 +294,8 @@ theorem sim_tx_pop
         · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
           exact ⟨i, sock, ⟨hatn, hrow, hpi⟩, rfl⟩
         · rw [ite_eq_right e] at hsi; exact ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
-    · intro i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne
+    case apart =>
+      intro i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne
       dsimp only at hs1 hs2
       rw [hrow'] at hs1 hs2
       by_cases e1 : i1 = at'
@@ -305,7 +308,10 @@ theorem sim_tx_pop
           exact hs.apart i1 i2 s1 sock hi1 hi2 hs1 hrow hp1 hp2 hne
         · rw [ite_eq_right e2] at hs2
           exact hs.apart i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne
-    · refine ⟨fun i => if i = at'.val then grest else g i, fun i si hi hsi => ?_,
+    case errs => exact herrs'
+    case sentBound => exact hbound'
+    case rows =>
+      refine ⟨fun i => if i = at'.val then grest else g i, fun i si hi hsi => ?_,
         fun i hi hsi => ?_, hperm'⟩
       · dsimp only at hsi
         rw [hrow'] at hsi
@@ -325,6 +331,7 @@ theorem sim_tx_pop
           rw [ite_eq_right e] at hsi
           simp only [hev, ↓reduceIte]
           exact hgn i hi hsi
+    case boot => exact boot_replace hs.boot rfl at' sock sock1 hrow hrow' rfl rfl rfl rfl
 
 /-- A chain of factual `rfc/udp` steps from `q` to `q'`. -/
 inductive RunSteps (facts : Udp.Host.Facts) :
@@ -367,13 +374,13 @@ theorem sim_check_source
     · subst e; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at h; subst h
       exact ⟨sock, hrow, hpo, hp⟩
     · rw [ite_eq_right e] at h; exact ⟨sk, h, rfl, rfl⟩
-  refine ⟨sock', hck, hs.config, hs.ephemeral,
-    by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.count (back (some sock')) = ok n; rw [hcnt, hs.count],
-    by show Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst (back (some sock')) = c.slotCount
-       rw [udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hrow hrm, hs.slots],
-    fun p => ?_, hs.nodup, fun i j si sj hi hj hsi hsj hpi hpj hij => ?_, hs.heldPorts, hs.errs,
-    hs.sentBound, ⟨g, fun j sj hj hsj => ?_, fun j hj hsj => ?_, hperm⟩, hs.far,
-    boot_replace hs.boot rfl at' sock sock' hrow hrows hp hb ha hr, hs.bootstrapMode⟩
+  refine ⟨sock', hck, ?_⟩
+  refine sim_frame hs [.rows] [] (by sim_same) (by sim_kept) ?_
+  sim_rest
+  case count => exact by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.count (back (some sock')) = ok n; rw [hcnt, hs.count]
+  case slots => exact by show Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst (back (some sock')) = c.slotCount
+                         rw [udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hrow hrm, hs.slots]
+  case' ports => refine fun p => ?_
   · rw [hs.ports p]
     constructor
     · rintro ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
@@ -386,11 +393,13 @@ theorem sim_check_source
     · rintro ⟨i, si, ⟨hi, hsi, hpi⟩, rfl⟩
       obtain ⟨si0, hsi0, hpoi, hpi'⟩ := conv i si hsi
       exact ⟨i, si0, ⟨hi, hsi0, by rw [← hpi']; exact hpi⟩, hpoi⟩
+  case' apart => refine fun i j si sj hi hj hsi hsj hpi hpj hij => ?_
   · show ¬ (portOfSock si).Overlaps (portOfSock sj)
     obtain ⟨si0, hsi0, hpoi, hpi'⟩ := conv i si hsi
     obtain ⟨sj0, hsj0, hpoj, hpj'⟩ := conv j sj hsj
     rw [hpoi, hpoj]
     exact hs.apart i j si0 sj0 hi hj hsi0 hsj0 (by rw [← hpi']; exact hpi) (by rw [← hpj']; exact hpj) hij
+  case' rows => refine ⟨g, fun j sj hj hsj => ?_, fun j hj hsj => ?_, hperm⟩
   · change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock')) j = ok (some sj) at hsj
     rw [hrow'] at hsj
     by_cases e : j = at'
@@ -413,6 +422,7 @@ theorem sim_check_source
     by_cases e : j = at'
     · subst e; simp at hsj
     · rw [ite_eq_right e] at hsj; exact hgn j hj hsj
+  case boot => exact boot_replace hs.boot rfl at' sock sock' hrow hrows hp hb ha hr
 
 /-- `awaits_source` answers `false` for a datagram that does not fit. -/
 theorem awaits_source_false
