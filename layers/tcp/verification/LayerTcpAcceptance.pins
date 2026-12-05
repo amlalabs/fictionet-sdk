@@ -2826,7 +2826,7 @@ spec TcpWireSpec TcpProtoSpec.Segment.wsValues._sparseCasesOn_1 1630335917870734
 spec TcpWireSpec TcpProtoSpec.Segment.wsValues.match_1 5665866263226067910
 
 theorem TcpLayerTier1.host_open_collision_rfc
-statement 3281235577
+statement 231521926
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError 3143847222724967653
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError.connectionAlreadyExists 3520202762442818418
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError.connectionClosing 3520202762442818418
