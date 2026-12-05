@@ -239,7 +239,7 @@ theorem plaintext_decode : ∀ (s : Slice U8) (r : tls.PlaintextRecord) (rest : 
     obtain ⟨n, -, -, hd, -⟩ := claim none0 _ none0 rfl
     have := (TlsRecord.defined_iff 99#u8).mp hd
     revert this; decide)
-  (pin := 3059989271519435460)
+  (pin := 7855963178125674798)
 
 /-- Decode, the other way (`Tls.ReceiveRecord`): every valid encoding of a
 record a receiver outside early-data skipping may take, one with no MUST
@@ -258,7 +258,7 @@ theorem plaintext_complete : ∀ (ctx : Tls.RecordCtx), ctx.skippingEarlyCiphert
     obtain ⟨r', rest, h, -⟩ :=
       claim quiet rfl hsRecordSpec hsRecord_no_fault hsRecordS [] hsRecord_enc
     simp at h)
-  (pin := 4501727980799715771)
+  (pin := 14985836737766100072)
 
 /-- Rejection (sections 5 and 5.1): the encoding of a record with a fault of
 `Tls.PlainRecordFault` that holds in every state (an undefined type, more
@@ -279,7 +279,7 @@ theorem plaintext_refuses : ∀ (r : Tls.TLSPlaintext), Tls.tlsPlaintextG.syn r 
     obtain ⟨e, h⟩ := claim badRecordSpec (by simp [Tls.tlsPlaintextG, badRecordSpec]) badRecordS []
       badRecord_enc (Or.inl undefined25)
     simp [anyRecord] at h)
-  (pin := 3197189385913306590)
+  (pin := 7214609840687252742)
 
 /-- Rejection of what does not parse (section 6, `decode_error`): octets
 no front of which is a valid `tlsPlaintextG` encoding are refused. -/
@@ -294,7 +294,7 @@ theorem plaintext_unparsed : ∀ (s : Slice U8),
   (refutes := fun claim => by
     obtain ⟨e, h⟩ := claim none0 none0_not_plain
     simp [anyRecord] at h)
-  (pin := 7507866840483718166)
+  (pin := 283699267592338084)
 
 /-- The rule `Tls.PlainRecordFault` as far as a record reader can see it: the reader has no
 connection state. For every valid `tlsPlaintextG` encoding followed by anything: if some
@@ -323,7 +323,7 @@ theorem plaintext_rfc : ∀ (r : Tls.TLSPlaintext), Tls.tlsPlaintextG.syn r →
       badRecord_enc
     obtain ⟨e, he⟩ := h.2 (fun _ => ⟨_, .undefinedType undefined25⟩)
     simp [anyRecord] at he)
-  (pin := 10817972102793297542)
+  (pin := 9861009563437955042)
 
 /-- Encode (`Tls.PlainRecordOk`): for a record a sender may put on the wire
 unprotected, `header` writes five octets that, then the fragment, are the
@@ -340,7 +340,7 @@ theorem plaintext_encode : ∀ (initialClientHello : Bool) (r : tls.PlaintextRec
   (refutes := fun claim => by
     obtain ⟨h, hh, -⟩ := claim false hsRecordT hsRecordT_ok
     simp at hh)
-  (pin := 4928182148007180305)
+  (pin := 4934047569164372266)
 
 /-- Encoding refused: `header` refuses a record with an undefined type, more
 than 2^14 octets, or an empty handshake fragment. -/
@@ -356,7 +356,7 @@ theorem plaintext_encode_refuses : ∀ (r : tls.PlaintextRecord),
   (refutes := fun claim => by
     obtain ⟨e, h⟩ := claim badRecordT (Or.inl undefined25)
     simp at h)
-  (pin := 15705284324114835822)
+  (pin := 3111514210763133907)
 
 /-- Round trip: for a record a sender may put on the wire unprotected, the
 octets `header` writes, then the fragment, then anything, are read back as
@@ -375,7 +375,7 @@ theorem plaintext_roundtrip : ∀ (initialClientHello : Bool) (r : tls.Plaintext
   (refutes := fun claim => by
     obtain ⟨h, hh, -⟩ := claim false hsRecordT hsRecordT_ok
     simp at hh)
-  (pin := 9229497141635280690)
+  (pin := 5004270398225629702)
 
 /-! ## Handshake messages (RFC 8446 section 4) -/
 
@@ -395,7 +395,7 @@ theorem handshake_decode : ∀ (s : Slice U8) (m : tls.Handshake) (rest : Slice 
     obtain ⟨n, ⟨-, h⟩, -⟩ := claim none0 _ none0 rfl
     have := congrArg List.length h
     simp [none0, Tls.handshakeG, Tls.u8, Tls.be] at this)
-  (pin := 2561777728668678580)
+  (pin := 1386075737714232608)
 
 /-- Decode, the other way: every valid `handshakeG` encoding, followed by
 anything, is read back. -/
@@ -411,7 +411,7 @@ theorem handshake_complete : ∀ (m : Tls.Handshake), Tls.handshakeG.syn m →
   (refutes := fun claim => by
     obtain ⟨m, rest, h, -⟩ := claim hsMsgSpec hsMsg_syn hsMsgS [] hsMsg_enc
     simp at h)
-  (pin := 12991560533345426240)
+  (pin := 9650589291224374560)
 
 /-- Rejection of what does not parse (section 6, `decode_error`). -/
 theorem handshake_unparsed : ∀ (s : Slice U8),
@@ -425,7 +425,7 @@ theorem handshake_unparsed : ∀ (s : Slice U8),
   (refutes := fun claim => by
     obtain ⟨e, h⟩ := claim none0 none0_not_msg
     simp [anyMsg] at h)
-  (pin := 11551141689581983745)
+  (pin := 418333768694873142)
 
 /-- Encode: for a message `handshakeG` can encode, `header` writes four
 octets that, then the body, are its encoding. -/
@@ -440,7 +440,7 @@ theorem handshake_encode : ∀ (m : tls.Handshake), Tls.handshakeG.syn msg(m) �
   (refutes := fun claim => by
     obtain ⟨h, hh, -⟩ := claim hsMsgT hsMsgT_syn
     simp at hh)
-  (pin := 18335828249391060787)
+  (pin := 14728583204605742388)
 
 /-- Encoding refused: `header` refuses a body `handshakeG` cannot encode
 (2^24 octets or more). -/
@@ -454,7 +454,7 @@ theorem handshake_encode_refuses : ∀ (m : tls.Handshake), ¬ Tls.handshakeG.sy
   (refutes := fun claim => by
     have h := claim bigMsgT bigMsgT_not_syn
     simp at h)
-  (pin := 16088366155445148153)
+  (pin := 7239720939408802615)
 
 /-- Round trip: for a message `handshakeG` can encode, the octets `header`
 writes, then the body, then anything, are read back as the same message. -/
@@ -471,7 +471,7 @@ theorem handshake_roundtrip : ∀ (m : tls.Handshake), Tls.handshakeG.syn msg(m)
   (refutes := fun claim => by
     obtain ⟨h, hh, -⟩ := claim hsMsgT hsMsgT_syn
     simp at hh)
-  (pin := 6938977114752307128)
+  (pin := 10127208758878862041)
 
 /-! ## A certificate entry's status (RFC 8446 section 4.4.2.1, RFC 6066 section 8)
 
@@ -499,7 +499,7 @@ theorem status_decode : ∀ (s : Slice U8) (o : tls.StapledOcsp) (rest : Slice U
   (refutes := fun claim => by
     obtain ⟨n, hb, -⟩ := claim none0 _ none0 rfl
     simp [Tls.Bound.Holds, none0] at hb)
-  (pin := 12727010501888766362)
+  (pin := 5239149199146865209)
 
 /-- Decode, the other way: the `certificateStatusG` encoding of every OCSP
 response of `<1..2^24-1>` octets, followed by anything, is read back. -/
@@ -518,7 +518,7 @@ theorem status_complete : ∀ (r : Tls.Bytes), (Tls.Bound.mk 1 (2 ^ 24 - 1)).Hol
   (refutes := fun claim => by
     obtain ⟨o, rest, h, -⟩ := claim ocspBody ocspBody_holds ocspS [] ocsp_enc
     simp at h)
-  (pin := 11154819026223553818)
+  (pin := 5345326448643950398)
 
 /-- Rejection: a status type other than `Tls.statusTypeOcsp` is refused
 with `Error.Value`. -/
@@ -533,7 +533,7 @@ theorem status_refuses : ∀ (s : Slice U8), s.val ≠ [] →
   (refutes := fun claim => by
     have h := claim badStatusS (by simp [badStatusS]) (by simp only [badStatusS, sl_val]; decide)
     simp [anyStatus] at h)
-  (pin := 14143327965177511478)
+  (pin := 17924992543257116390)
 
 /-- Rejection of what does not parse: octets no front of which is the
 `certificateStatusG` encoding of a response of `<1..2^24-1>` octets are
@@ -550,7 +550,7 @@ theorem status_unparsed : ∀ (s : Slice U8),
   (refutes := fun claim => by
     obtain ⟨e, h⟩ := claim none0 none0_not_status
     simp [anyStatus] at h)
-  (pin := 17481252748477989695)
+  (pin := 2484102719221752681)
 
 /-! ## Protected records (RFC 8446 section 5.2) -/
 
@@ -575,7 +575,7 @@ theorem ciphertext_decode : ∀ (b : Slice U8),
     simp only [anyCipher, WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨-, ho, -⟩ := h _ rfl
     revert ho; decide)
-  (pin := 2591153084137174016)
+  (pin := 10442221715719744848)
 
 /-- Decode, the other way: the `tlsCiphertextG` encoding of every protected
 record of opaque type application_data, legacy version 0x0303 and at most
@@ -598,7 +598,7 @@ theorem ciphertext_complete : ∀ (c : Tls.TLSCiphertext),
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     simp at hv)
-  (pin := 14113157010983022123)
+  (pin := 16267532386509819720)
 
 /-- Rejection: the encoding of a protected record whose opaque type is not
 application_data, whose legacy version is not 0x0303, or whose encrypted
@@ -622,7 +622,7 @@ theorem ciphertext_refuses : ∀ (c : Tls.TLSCiphertext), Tls.tlsCiphertextG.syn
     simp only [anyCipher, WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     simp at he)
-  (pin := 16883476753201391622)
+  (pin := 6792417828569444432)
 
 /-- Rejection of what does not parse (section 6, `decode_error`). -/
 theorem ciphertext_unparsed : ∀ (b : Slice U8),
@@ -640,7 +640,7 @@ theorem ciphertext_unparsed : ∀ (b : Slice U8),
     simp only [anyCipher, WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     simp at he)
-  (pin := 1607604992852918615)
+  (pin := 1955601604959538611)
 
 /-! ### RFC 8446 sections 5.2 to 5.4, `Tls.ProtectedRecordFault`: the faults of a protected record. -/
 
@@ -686,7 +686,7 @@ theorem protected_complete : ∀ (ctx : Tls.RecordCtx) (rc : Tls.ReadCrypto) (c 
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 5726678204386216228)
+  (pin := 12576754774165893471)
 
 /-- An application_data record of at most 2^14 + 256 octets has no MUST fault for a receiver
 that skips records that fail to deprotect, at read sequence 0, with a read side that never
@@ -752,7 +752,7 @@ theorem ctBad_fault : ∀ (ctx : Tls.RecordCtx) (rc : Tls.ReadCrypto),
     simp only [anyCipher, WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h.2 ctBad_fault
     simp at he)
-  (pin := 3157081208392929902)
+  (pin := 6505899925285956499)
 
 /-! ## Extension data and handshake bodies (`TlsBodies`, `TlsExtensions`) -/
 
@@ -802,7 +802,7 @@ theorem cookie_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he)
-  (pin := 17902532694605164170)
+  (pin := 2581652156943404451)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -821,7 +821,7 @@ theorem cookie_complete : ∀ (x : Tls.Bytes), Tls.cookieG.syn x → ∀ (b : Sl
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 1275795200394755750)
+  (pin := 13451120823793700853)
 
 /-! ### RFC 8446 section 4.2.1, a ClientHello's `supported_versions`: `ProtocolVersion versions<2..254>`. -/
 
@@ -850,7 +850,7 @@ theorem supportedVersions_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he)
-  (pin := 7634312300203576165)
+  (pin := 13677910651299097090)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -869,7 +869,7 @@ theorem supportedVersions_complete : ∀ (x : List UInt16), Tls.supportedVersion
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 8587561391157166200)
+  (pin := 13781608714556785861)
 
 /-! ### RFC 8446 section 4.2.3, `SignatureSchemeList`: `SignatureScheme supported_signature_algorithms<2..2^16-2>`. -/
 
@@ -898,7 +898,7 @@ theorem signatureSchemes_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he)
-  (pin := 4573670984018580617)
+  (pin := 13488482356677883929)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -917,7 +917,7 @@ theorem signatureSchemes_complete : ∀ (x : List UInt16), Tls.signatureSchemeLi
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 190764105947847034)
+  (pin := 13688592713003364814)
 
 /-! ### RFC 8446 section 4.2.7, `NamedGroupList`: `NamedGroup named_group_list<2..2^16-1>`. -/
 
@@ -946,7 +946,7 @@ theorem namedGroups_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he)
-  (pin := 7956522127653176390)
+  (pin := 15074621350005312685)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -965,7 +965,7 @@ theorem namedGroups_complete : ∀ (x : List UInt16), Tls.namedGroupListG.syn x 
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 5995447962132174363)
+  (pin := 7739609906718393585)
 
 /-! ### RFC 7250 section 3, a client's certificate types: `CertificateType client_certificate_types<1..2^8-1>`. -/
 
@@ -994,7 +994,7 @@ theorem certificateTypes_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he)
-  (pin := 11452349988403231908)
+  (pin := 2042054046879649121)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -1013,7 +1013,7 @@ theorem certificateTypes_complete : ∀ (x : List UInt8), Tls.certificateTypesG.
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 9821317842516068)
+  (pin := 11028400768144419053)
 
 /-! ### RFC 8446 section 4.2.9, `PskKeyExchangeModes`: `PskKeyExchangeMode ke_modes<1..255>`. -/
 
@@ -1042,7 +1042,7 @@ theorem pskModes_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he)
-  (pin := 16536581503067211064)
+  (pin := 9239192342800023250)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -1061,7 +1061,7 @@ theorem pskModes_complete : ∀ (x : List UInt8), Tls.pskModesG.syn x → ∀ (b
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 14740842118667814560)
+  (pin := 12552886254364897907)
 
 /-! ### RFC 7250 section 3, a server's certificate type: one `CertificateType`. -/
 
@@ -1091,7 +1091,7 @@ theorem certificateType_decode : ∀ (b : Slice U8),
     simp [certificateTypeS, sl_val, Tls.certificateTypeG, Tls.u8] at he
     subst he
     revert hr; decide)
-  (pin := 15391121697704063579)
+  (pin := 14881458418207088433)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -1110,7 +1110,7 @@ theorem certificateType_complete : ∀ (x : UInt8), Tls.certificateTypeG.syn x �
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 16648109709319027132)
+  (pin := 15286110460773511040)
 
 /-! ### RFC 8446 section 4.6.3, `KeyUpdate`: `KeyUpdateRequest request_update`, update_not_requested(0) or update_requested(1); any other value is refused (illegal_parameter). -/
 
@@ -1140,7 +1140,7 @@ theorem keyUpdate_decode : ∀ (b : Slice U8),
     simp [keyUpdateS, sl_val, Tls.keyUpdateG, Tls.u8] at he
     subst he
     revert hr; decide)
-  (pin := 8235183556957716079)
+  (pin := 10912804257855454073)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -1159,7 +1159,7 @@ theorem keyUpdate_complete : ∀ (x : UInt8), Tls.keyUpdateG.syn x → (x = Tls.
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 14860599160883090820)
+  (pin := 931162034726454119)
 
 /-! ### RFC 8446 section 4.4.3, `CertificateVerify`: `SignatureScheme algorithm; opaque signature<0..2^16-1>`. -/
 
@@ -1188,7 +1188,7 @@ theorem certificateVerify_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).2)
-  (pin := 2963167558411483208)
+  (pin := 16442964180861736696)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -1207,7 +1207,7 @@ theorem certificateVerify_complete : ∀ (x : Tls.CertificateVerify), Tls.certif
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 16429609791669341816)
+  (pin := 6929301722412529925)
 
 /-! ### RFC 8446 section 4.2, `Extension`: `ExtensionType extension_type; opaque extension_data<0..2^16-1>`. -/
 
@@ -1236,7 +1236,7 @@ theorem extension_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).2)
-  (pin := 4523798346244483557)
+  (pin := 3040059375915195031)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -1255,7 +1255,7 @@ theorem extension_complete : ∀ (x : Tls.Extension), Tls.extensionG.syn x → �
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 17173332099136964505)
+  (pin := 7238167758116512265)
 
 /-! ### RFC 8446 section 4.2.8, `KeyShareEntry`: `NamedGroup group; opaque key_exchange<1..2^16-1>`. -/
 
@@ -1284,7 +1284,7 @@ theorem keyShareEntry_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).2)
-  (pin := 9625601999126198946)
+  (pin := 13931638241000393348)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -1303,7 +1303,7 @@ theorem keyShareEntry_complete : ∀ (x : Tls.KeyShareEntry), Tls.keyShareEntryG
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 9222538720402762464)
+  (pin := 628383251119145068)
 
 /-! ### RFC 8446 section 4.2.8, a ServerHello's `key_share`: `KeyShareEntry server_share`. -/
 
@@ -1332,7 +1332,7 @@ theorem keyShareServer_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).2)
-  (pin := 17991992697690795286)
+  (pin := 386922896686406804)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -1351,7 +1351,7 @@ theorem keyShareServer_complete : ∀ (x : Tls.KeyShareEntry), Tls.keyShareSH.sy
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 3819390808891316697)
+  (pin := 6716356635419035840)
 
 /-! ### RFC 8446 section 4.2.8, a ClientHello's `key_share`: `KeyShareEntry client_shares<0..2^16-1>`. -/
 
@@ -1380,7 +1380,7 @@ theorem keyShareClient_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he)
-  (pin := 9433310992322221130)
+  (pin := 7971314450232670069)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -1399,7 +1399,7 @@ theorem keyShareClient_complete : ∀ (x : List Tls.KeyShareEntry), Tls.keyShare
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 9759754052468523381)
+  (pin := 7720911557628984680)
 
 /-! ### RFC 8446 section 4.2.5, `OIDFilter`: `opaque certificate_extension_oid<1..2^8-1>; opaque certificate_extension_values<0..2^16-1>`. -/
 
@@ -1428,7 +1428,7 @@ theorem oidFilter_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).2)
-  (pin := 16948065894845686821)
+  (pin := 2152145717166800744)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -1447,7 +1447,7 @@ theorem oidFilter_complete : ∀ (x : Tls.OidFilter), Tls.oidFilterG.syn x → �
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 15198880489513741976)
+  (pin := 17525445638872150899)
 
 /-! ### RFC 8446 section 4.2.5, `OIDFilterExtension`: `OIDFilter filters<0..2^16-1>`. -/
 
@@ -1476,7 +1476,7 @@ theorem oidFilters_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he)
-  (pin := 1730036547912452830)
+  (pin := 14380503790989227678)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -1495,7 +1495,7 @@ theorem oidFilters_complete : ∀ (x : List Tls.OidFilter), Tls.oidFiltersG.syn 
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 1606718457561800478)
+  (pin := 13023462048414813357)
 
 /-! ### RFC 8446 section 4.2.4, `CertificateAuthoritiesExtension`: `DistinguishedName authorities<3..2^16-1>`, each `opaque DistinguishedName<1..2^16-1>`. -/
 
@@ -1524,7 +1524,7 @@ theorem certificateAuthorities_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he)
-  (pin := 8534795177980627881)
+  (pin := 3296316763210992122)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -1543,7 +1543,7 @@ theorem certificateAuthorities_complete : ∀ (x : List Tls.Bytes), Tls.certific
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 8339686689727774354)
+  (pin := 7225856692092440254)
 
 /-! ### RFC 7301 section 3.1, `ProtocolNameList`: `ProtocolName protocol_name_list<2..2^16-1>`, each `opaque ProtocolName<1..2^8-1>`. -/
 
@@ -1572,7 +1572,7 @@ theorem protocolNames_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he)
-  (pin := 12097146001055112264)
+  (pin := 770744429656353786)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -1591,7 +1591,7 @@ theorem protocolNames_complete : ∀ (x : List Tls.Bytes), Tls.protocolNameListG
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 1355041655591587395)
+  (pin := 8026999652263029305)
 
 /-! ### RFC 6962 section 3.3, `SignedCertificateTimestampList`: `SerializedSCT sct_list<1..2^16-1>`, each `opaque SerializedSCT<1..2^16-1>`. -/
 
@@ -1620,7 +1620,7 @@ theorem scts_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he)
-  (pin := 11958830476554542944)
+  (pin := 5240462251255820828)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -1639,7 +1639,7 @@ theorem scts_complete : ∀ (x : List Tls.Bytes), Tls.sctListG.syn x → ∀ (b 
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 222802282257855909)
+  (pin := 1584550722202203786)
 
 /-! ### RFC 8446 section 4.2.11, `PskIdentity`: `opaque identity<1..2^16-1>; uint32 obfuscated_ticket_age`. -/
 
@@ -1668,7 +1668,7 @@ theorem pskIdentity_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).1)
-  (pin := 1451908592247583134)
+  (pin := 578362207974891724)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -1687,7 +1687,7 @@ theorem pskIdentity_complete : ∀ (x : Tls.PskIdentity), Tls.pskIdentityG.syn x
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 1007382449119674551)
+  (pin := 12053018857825038072)
 
 /-! ### RFC 8446 section 4.2.11, `OfferedPsks`: `PskIdentity identities<7..2^16-1>; PskBinderEntry binders<33..2^16-1>`, a binder for each identity. -/
 
@@ -1716,7 +1716,7 @@ theorem offeredPsks_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).1)
-  (pin := 2773097631133887279)
+  (pin := 849025022148113940)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -1735,7 +1735,7 @@ theorem offeredPsks_complete : ∀ (x : Tls.OfferedPsks), Tls.offeredPsksG.syn x
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 16936778086276391595)
+  (pin := 4474728497077143283)
 
 /-! ### RFC 6066 section 3, `ServerName`: `NameType name_type; select (name_type) { case host_name: HostName; }`, `opaque HostName<1..2^16-1>`; the reader takes host_name (0), the one type RFC 6066 defines. -/
 
@@ -1764,7 +1764,7 @@ theorem serverName_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).2)
-  (pin := 11035894512906694108)
+  (pin := 17161978573937233842)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -1783,7 +1783,7 @@ theorem serverName_complete : ∀ (x : Tls.ServerName), Tls.serverNameG.syn x �
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 4615167272127454041)
+  (pin := 8846465990463095432)
 
 /-! ### RFC 6066 section 3, `ServerNameList`: `ServerName server_name_list<1..2^16-1>`; RFC 6066 forbids two names of one type and defines one type, so the reader takes exactly one host_name. -/
 
@@ -1812,7 +1812,7 @@ theorem serverNameList_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he)
-  (pin := 13673668209896220794)
+  (pin := 12500349788865648145)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -1831,7 +1831,7 @@ theorem serverNameList_complete : ∀ (x : List Tls.ServerName), Tls.serverNameL
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 856125951370653399)
+  (pin := 5910983868507342824)
 
 /-! ### RFC 8446 section 4.2, an extension block `Extension extensions<0..2^16-1>`, with no extension type twice (`Tls.NoDupExts`). -/
 
@@ -1860,7 +1860,7 @@ theorem extensions_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he)
-  (pin := 880829725638272354)
+  (pin := 13622623646480597143)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -1879,7 +1879,7 @@ theorem extensions_complete : ∀ (x : List Tls.Extension), (Tls.extsG ⟨0, 2 ^
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 16232734515159840508)
+  (pin := 6728620095451183035)
 
 /-! ### RFC 8446 section 4.2.6, `PostHandshakeAuth`: `struct {}`. -/
 
@@ -1904,7 +1904,7 @@ theorem postHandshakeAuth_decode : ∀ (b : Slice U8),
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     have he := (h () trivial).2
     simp [oneS, Tls.emptyG, Tls.postHandshakeAuthG] at he)
-  (pin := 3548429953773192673)
+  (pin := 2443416482321552554)
 
 /-- Decode, the other way: the encoding of `struct {}`, followed by
 anything, is read. -/
@@ -1928,7 +1928,7 @@ theorem postHandshakeAuth_complete : ∀ (b : Slice U8) (tail : List U8),
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 2218943712865217530)
+  (pin := 16541658032624364247)
 
 /-! ### RFC 8446 section 4.5, `EndOfEarlyData`: `struct {}`. -/
 
@@ -1953,7 +1953,7 @@ theorem endOfEarlyData_decode : ∀ (b : Slice U8),
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     have he := (h () trivial).2
     simp [oneS, Tls.emptyG, Tls.endOfEarlyDataG] at he)
-  (pin := 14640168024964630808)
+  (pin := 5399379062519720897)
 
 /-- Decode, the other way: the encoding of `struct {}`, followed by
 anything, is read. -/
@@ -1977,7 +1977,7 @@ theorem endOfEarlyData_complete : ∀ (b : Slice U8) (tail : List U8),
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 17928225970364660744)
+  (pin := 4622368514303390742)
 
 /-! ### RFC 8446 section 4.2.10, `early_data` in a ClientHello or EncryptedExtensions: `struct {} Empty`. -/
 
@@ -2002,7 +2002,7 @@ theorem earlyDataEmpty_decode : ∀ (b : Slice U8),
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     have he := (h () trivial).2
     simp [oneS, Tls.emptyG, Tls.earlyDataEmpty] at he)
-  (pin := 3169439783958849991)
+  (pin := 10170733176748708115)
 
 /-- Decode, the other way: the encoding of `struct {}`, followed by
 anything, is read. -/
@@ -2026,7 +2026,7 @@ theorem earlyDataEmpty_complete : ∀ (b : Slice U8) (tail : List U8),
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 10545901163875775364)
+  (pin := 3259136240015395333)
 
 /-! ### RFC 6066 section 3, a server's `server_name`: empty extension data. -/
 
@@ -2051,7 +2051,7 @@ theorem serverNameEE_decode : ∀ (b : Slice U8),
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     have he := (h () trivial).2
     simp [oneS, Tls.emptyG, Tls.serverNameEE] at he)
-  (pin := 7170617086218954720)
+  (pin := 14760595476979286408)
 
 /-- Decode, the other way: the encoding of `struct {}`, followed by
 anything, is read. -/
@@ -2075,7 +2075,7 @@ theorem serverNameEE_complete : ∀ (b : Slice U8) (tail : List U8),
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 15785931047556146331)
+  (pin := 11989700438534022239)
 
 /-! ### RFC 8446 section 4.4.2.1, `status_request` in a CertificateRequest: empty extension data. -/
 
@@ -2100,7 +2100,7 @@ theorem statusRequestCR_decode : ∀ (b : Slice U8),
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     have he := (h () trivial).2
     simp [oneS, Tls.emptyG, Tls.statusRequestCR] at he)
-  (pin := 1458758695345307741)
+  (pin := 1574920600443150407)
 
 /-- Decode, the other way: the encoding of `struct {}`, followed by
 anything, is read. -/
@@ -2124,7 +2124,7 @@ theorem statusRequestCR_complete : ∀ (b : Slice U8) (tail : List U8),
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 16830293157983909581)
+  (pin := 4878520569730502939)
 
 /-! ### RFC 8446 section 4.3.1, `EncryptedExtensions`: `Extension extensions<0..2^16-1>`, no type twice. -/
 
@@ -2153,7 +2153,7 @@ theorem encryptedExtensions_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) he)
-  (pin := 15996688704747614447)
+  (pin := 13482696360677832109)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -2172,7 +2172,7 @@ theorem encryptedExtensions_complete : ∀ (x : List Tls.Extension), Tls.encrypt
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 13767290746407254662)
+  (pin := 2515086243831081335)
 
 /-! ### RFC 8446 section 4.4.2, `CertificateEntry`: `opaque cert_data<1..2^24-1>; Extension extensions<0..2^16-1>`. -/
 
@@ -2201,7 +2201,7 @@ theorem certificateEntry_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).1)
-  (pin := 17530895071569090055)
+  (pin := 17059999765583040828)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -2220,7 +2220,7 @@ theorem certificateEntry_complete : ∀ (x : Tls.CertificateEntry), Tls.certific
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 16366247542064246011)
+  (pin := 2877466839001203786)
 
 /-! ### RFC 8446 section 4.4.2, `Certificate`: `opaque certificate_request_context<0..2^8-1>; CertificateEntry certificate_list<0..2^24-1>`. -/
 
@@ -2249,7 +2249,7 @@ theorem certificate_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).1)
-  (pin := 2987695702243797958)
+  (pin := 15215814343333579927)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -2268,7 +2268,7 @@ theorem certificate_complete : ∀ (x : Tls.Certificate), Tls.certificateG.syn x
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 13046177312499375987)
+  (pin := 13814050744777179707)
 
 /-! ### RFC 8446 section 4.3.2, `CertificateRequest`: `opaque certificate_request_context<0..2^8-1>; Extension extensions<2..2^16-1>`. -/
 
@@ -2297,7 +2297,7 @@ theorem certificateRequest_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp he).1)
-  (pin := 6602784704046346025)
+  (pin := 17700599584278766148)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -2316,7 +2316,7 @@ theorem certificateRequest_complete : ∀ (x : Tls.CertificateRequest), Tls.cert
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 16274291620390782040)
+  (pin := 14892178629670618224)
 
 /-! ### RFC 8446 section 4.1.2, `ClientHello`, as a TLS 1.3 reader takes it: legacy_version 0x0303, the null compression method alone, and an extension block of at least 8 octets with no type twice. -/
 
@@ -2345,7 +2345,7 @@ theorem clientHello_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp he).1).1).1).2)
-  (pin := 9322553479702086310)
+  (pin := 976281477105170214)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -2364,7 +2364,7 @@ theorem clientHello_complete : ∀ (x : Tls.ClientHello), Tls.clientHelloG.syn x
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 2783485134499071704)
+  (pin := 3590147196906327718)
 
 /-! ### RFC 8446 section 4.1.3, `ServerHello`, as a TLS 1.3 reader takes it: legacy_version 0x0303, legacy_compression_method 0, and an extension block of at least 6 octets with no type twice. -/
 
@@ -2393,7 +2393,7 @@ theorem serverHello_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp he).1).1).1).2)
-  (pin := 11214135819569892496)
+  (pin := 6685063057366053381)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -2412,7 +2412,7 @@ theorem serverHello_complete : ∀ (x : Tls.ServerHello), Tls.serverHelloG.syn x
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 8105349040835941114)
+  (pin := 3885226347989357046)
 
 /-! ### RFC 8446 section 4.6.1, `NewSessionTicket`: `uint32 ticket_lifetime; uint32 ticket_age_add; opaque ticket_nonce<0..255>; opaque ticket<1..2^16-1>; Extension extensions<0..2^16-2>`, a lifetime of at most 604800 seconds ("Servers MUST NOT use any value greater than 604800 seconds"). -/
 
@@ -2441,7 +2441,7 @@ theorem newSessionTicket_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact TlsBodies.vec_ne _ _ (TlsBodies.lenWidth_pos _) (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp he).1).1).2)
-  (pin := 4567039696298606405)
+  (pin := 13147815861860337231)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -2460,7 +2460,7 @@ theorem newSessionTicket_complete : ∀ (x : Tls.NewSessionTicket), Tls.newSessi
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 141473413530702051)
+  (pin := 9075756255116389981)
 
 /-! ### RFC 8446 section 4.2.8, a HelloRetryRequest’s `key_share`: `NamedGroup selected_group`. -/
 
@@ -2489,7 +2489,7 @@ theorem keyShareRetry_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact absurd (congrArg List.length he) (by simp [Tls.keyShareHRR, Tls.u16G, Tls.u16, TlsWireRead.be_length]))
-  (pin := 11245864738110586215)
+  (pin := 8098519440785308480)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -2508,7 +2508,7 @@ theorem keyShareRetry_complete : ∀ (x : UInt16), Tls.keyShareHRR.syn x → ∀
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 6140282984506863480)
+  (pin := 12269068761124982301)
 
 /-! ### RFC 8446 section 4.2.11, a ServerHello’s `pre_shared_key`: `uint16 selected_identity`. -/
 
@@ -2537,7 +2537,7 @@ theorem preSharedKeyServer_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact absurd (congrArg List.length he) (by simp [Tls.preSharedKeySH, Tls.u16G, Tls.u16, TlsWireRead.be_length]))
-  (pin := 13441651290969668886)
+  (pin := 3750115553994996222)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -2556,7 +2556,7 @@ theorem preSharedKeyServer_complete : ∀ (x : UInt16), Tls.preSharedKeySH.syn x
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 16482665600441739687)
+  (pin := 12837247690927217759)
 
 /-! ### RFC 8446 section 4.2.10, a NewSessionTicket’s `early_data`: `uint32 max_early_data_size`. -/
 
@@ -2585,7 +2585,7 @@ theorem earlyDataTicket_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact absurd (congrArg List.length he) (by simp [Tls.earlyDataNST, Tls.u32G, Tls.u32, TlsWireRead.be_length]))
-  (pin := 6153043882254563751)
+  (pin := 10204133099057705678)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -2604,7 +2604,7 @@ theorem earlyDataTicket_complete : ∀ (x : UInt32), Tls.earlyDataNST.syn x → 
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 10926278675187877667)
+  (pin := 12435676274546207172)
 
 /-! ### RFC 8446 section 4.2.1, a ServerHello’s `supported_versions`: `ProtocolVersion selected_version`, which in TLS 1.3 is 0x0304. -/
 
@@ -2633,7 +2633,7 @@ theorem supportedVersionServer_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact absurd (congrArg List.length he) (by simp [Tls.supportedVersionsSH, Tls.u16G, Tls.u16, TlsWireRead.be_length]))
-  (pin := 8673021914903403848)
+  (pin := 8840892264622091595)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -2652,7 +2652,7 @@ theorem supportedVersionServer_complete : ∀ (x : UInt16), Tls.supportedVersion
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 11391142976145704123)
+  (pin := 984669234650227745)
 
 /-! ### RFC 8446 section 6, `Alert`: `AlertLevel level; AlertDescription description`, with level warning(1) or fatal(2). -/
 
@@ -2681,7 +2681,7 @@ theorem alert_decode : ∀ (b : Slice U8),
     obtain ⟨x, ⟨-, he⟩, -⟩ := h _ rfl
     rw [nil_take] at he
     exact List.cons_ne_nil _ _ he)
-  (pin := 16080268056378174918)
+  (pin := 16982862302834455868)
 
 /-- Decode, the other way: every valid encoding, followed by anything, is
 read back. -/
@@ -2700,7 +2700,7 @@ theorem alert_complete : ∀ (x : Tls.AlertMsg), Tls.alertG.syn x → (x.level =
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 17900577520692149736)
+  (pin := 15239167174133737102)
 
 /-! ### RFC 8446 section 4.4.4, `Finished`: `opaque verify_data[Hash.length]`. The reader takes every
 octet of the body (read from its handshake envelope); the length is checked against the negotiated hash
@@ -2742,7 +2742,7 @@ def oneS2 : Slice U8 := sl [0#u8] (by simp; scalar_tac)
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     have := (h _ rfl).1
     simp [oneS2, Slice.length] at this)
-  (pin := 6844413637588727973)
+  (pin := 17866203625259382670)
 
 def thirtyTwoS : Slice U8 := sl (List.replicate 32 0#u8) (by simp; scalar_tac)
 
@@ -2779,7 +2779,7 @@ theorem finished_complete : ∀ (h : Tls.HashAlg) (vd : Tls.Bytes), (Tls.finishe
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 5716541604289906216)
+  (pin := 15873366039006176546)
 
 /-! ### RFC 7685 section 3, `padding`: "The padding extension MUST be filled with zero bytes". The
 reader takes every octet of the extension data. -/
@@ -2815,7 +2815,7 @@ theorem oneOne_not : ¬ Tls.PaddingBody (wire(oneOneS.val)) := by
     have h := claim oneOneS
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     exact oneOne_not (h _ rfl).1)
-  (pin := 10387289077910325626)
+  (pin := 9491743053458997144)
 
 /-- Decode, the other way: zero octets are read whole as padding. -/
 theorem padding_complete : ∀ (b : Slice U8), Tls.PaddingBody (wire(b.val)) →
@@ -2842,7 +2842,7 @@ theorem none0_padding : Tls.PaddingBody (wire(none0.val)) := by simp [Tls.Paddin
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 4904211603197912616)
+  (pin := 15343064602052247716)
 
 /-- Rejection: padding with an octet other than zero is refused. -/
 theorem padding_refuses : ∀ (b : Slice U8), ¬ Tls.PaddingBody (wire(b.val)) →
@@ -2864,7 +2864,7 @@ theorem padding_refuses : ∀ (b : Slice U8), ¬ Tls.PaddingBody (wire(b.val)) �
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 1610391847594384366)
+  (pin := 16619896223971999511)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -2887,7 +2887,7 @@ theorem cookie_none0 : ∀ n x, ¬ Tls.cookieG.Parses (wire(none0.val.take n)) x
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 879090216107148146)
+  (pin := 16166800334731179867)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -2910,7 +2910,7 @@ theorem supportedVersions_none0 : ∀ n x, ¬ Tls.supportedVersionsCH.Parses (wi
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 10621163337122064643)
+  (pin := 11454502686271303321)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -2933,7 +2933,7 @@ theorem signatureSchemes_none0 : ∀ n x, ¬ Tls.signatureSchemeListG.Parses (wi
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 15891524018583970826)
+  (pin := 17122823819064147413)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -2956,7 +2956,7 @@ theorem namedGroups_none0 : ∀ n x, ¬ Tls.namedGroupListG.Parses (wire(none0.v
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 11343717623390598785)
+  (pin := 15462611137264105799)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -2979,7 +2979,7 @@ theorem certificateTypes_none0 : ∀ n x, ¬ Tls.certificateTypesG.Parses (wire(
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 12750451090694016764)
+  (pin := 18209697848295770281)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3002,7 +3002,7 @@ theorem pskModes_none0 : ∀ n x, ¬ Tls.pskModesG.Parses (wire(none0.val.take n
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 8658515120876909513)
+  (pin := 14062851858840295829)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3025,7 +3025,7 @@ theorem certificateType_none0 : ∀ n x, ¬ Tls.certificateTypeG.Parses (wire(no
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 17340176378337121315)
+  (pin := 9125256882431383992)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3048,7 +3048,7 @@ theorem keyUpdate_none0 : ∀ n x, ¬ Tls.keyUpdateG.Parses (wire(none0.val.take
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 11441834877269256305)
+  (pin := 2659364507292190649)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3071,7 +3071,7 @@ theorem certificateVerify_none0 : ∀ n x, ¬ Tls.certificateVerifyG.Parses (wir
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 14255289685577214041)
+  (pin := 11886404482384200096)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3094,7 +3094,7 @@ theorem extension_none0 : ∀ n x, ¬ Tls.extensionG.Parses (wire(none0.val.take
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 7725569195552620381)
+  (pin := 5383179603292381141)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3117,7 +3117,7 @@ theorem keyShareEntry_none0 : ∀ n x, ¬ Tls.keyShareEntryG.Parses (wire(none0.
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 2876503567665992886)
+  (pin := 11901895589444052029)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3140,7 +3140,7 @@ theorem keyShareServer_none0 : ∀ n x, ¬ Tls.keyShareSH.Parses (wire(none0.val
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 17912325861079199794)
+  (pin := 17064085386311235696)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3163,7 +3163,7 @@ theorem keyShareClient_none0 : ∀ n x, ¬ Tls.keyShareCH.Parses (wire(none0.val
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 8493165213635077189)
+  (pin := 4546250126122079208)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3186,7 +3186,7 @@ theorem oidFilter_none0 : ∀ n x, ¬ Tls.oidFilterG.Parses (wire(none0.val.take
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 4976370557219824202)
+  (pin := 10943806196810920356)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3209,7 +3209,7 @@ theorem oidFilters_none0 : ∀ n x, ¬ Tls.oidFiltersG.Parses (wire(none0.val.ta
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 15298020931788569497)
+  (pin := 9955531313625359859)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3232,7 +3232,7 @@ theorem certificateAuthorities_none0 : ∀ n x, ¬ Tls.certificateAuthoritiesG.P
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 4289866483313584740)
+  (pin := 15995932735741570528)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3255,7 +3255,7 @@ theorem protocolNames_none0 : ∀ n x, ¬ Tls.protocolNameListG.Parses (wire(non
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 10829478787318240027)
+  (pin := 14650543178606352750)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3278,7 +3278,7 @@ theorem scts_none0 : ∀ n x, ¬ Tls.sctListG.Parses (wire(none0.val.take n)) x 
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 4061409402942303891)
+  (pin := 8144609912588948205)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3301,7 +3301,7 @@ theorem pskIdentity_none0 : ∀ n x, ¬ Tls.pskIdentityG.Parses (wire(none0.val.
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 15238537444988709873)
+  (pin := 3317137991357215703)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3324,7 +3324,7 @@ theorem offeredPsks_none0 : ∀ n x, ¬ Tls.offeredPsksG.Parses (wire(none0.val.
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 9603141648291951557)
+  (pin := 17805356901087370832)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3347,7 +3347,7 @@ theorem serverName_none0 : ∀ n x, ¬ Tls.serverNameG.Parses (wire(none0.val.ta
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 4531138111520196798)
+  (pin := 3503483252278154035)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3370,7 +3370,7 @@ theorem serverNameList_none0 : ∀ n x, ¬ Tls.serverNameListG.Parses (wire(none
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 10144349082960168166)
+  (pin := 4969018427700317531)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3393,7 +3393,7 @@ theorem extensions_none0 : ∀ n x, ¬ (Tls.extsG ⟨0, 2 ^ 16 - 1⟩).Parses (w
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 14759537571460064081)
+  (pin := 329652514377709439)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3416,7 +3416,7 @@ theorem encryptedExtensions_none0 : ∀ n x, ¬ Tls.encryptedExtensionsG.Parses 
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 7663688353791171094)
+  (pin := 7266982526691545952)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3439,7 +3439,7 @@ theorem certificateEntry_none0 : ∀ n x, ¬ Tls.certificateEntryG.Parses (wire(
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 9166651506125902472)
+  (pin := 5355888359820450891)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3462,7 +3462,7 @@ theorem certificate_none0 : ∀ n x, ¬ Tls.certificateG.Parses (wire(none0.val.
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 14560239515884927382)
+  (pin := 11079159798315191859)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3485,7 +3485,7 @@ theorem certificateRequest_none0 : ∀ n x, ¬ Tls.certificateRequestG.Parses (w
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 3930822218057837472)
+  (pin := 9743484231624956134)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3508,7 +3508,7 @@ theorem clientHello_none0 : ∀ n x, ¬ Tls.clientHelloG.Parses (wire(none0.val.
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 8759278046797041826)
+  (pin := 420773165580441831)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3531,7 +3531,7 @@ theorem serverHello_none0 : ∀ n x, ¬ Tls.serverHelloG.Parses (wire(none0.val.
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 5522074267448701088)
+  (pin := 18062939202645131287)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3554,7 +3554,7 @@ theorem newSessionTicket_none0 : ∀ n x, ¬ Tls.newSessionTicketG.Parses (wire(
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 4928134687830519311)
+  (pin := 14307229101014557459)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3577,7 +3577,7 @@ theorem keyShareRetry_none0 : ∀ n x, ¬ Tls.keyShareHRR.Parses (wire(none0.val
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 9741033970153093184)
+  (pin := 492190910598750342)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3600,7 +3600,7 @@ theorem preSharedKeyServer_none0 : ∀ n x, ¬ Tls.preSharedKeySH.Parses (wire(n
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 15756623884555504457)
+  (pin := 9683660032931728062)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3623,7 +3623,7 @@ theorem earlyDataTicket_none0 : ∀ n x, ¬ Tls.earlyDataNST.Parses (wire(none0.
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 18262163825043070093)
+  (pin := 11418838875145980102)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3646,7 +3646,7 @@ theorem supportedVersionServer_none0 : ∀ n x, ¬ Tls.supportedVersionsSH.Parse
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 10817984146366824652)
+  (pin := 13336339641179971890)
 
 /-- Rejection of what does not parse (RFC 8446 section 6, `decode_error`): octets no front of
 which is a valid encoding are refused. -/
@@ -3669,7 +3669,7 @@ theorem alert_none0 : ∀ n x, ¬ Tls.alertG.Parses (wire(none0.val.take n)) x :
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨e, he⟩ := h
     cases he)
-  (pin := 114705619147815937)
+  (pin := 16374408693462765416)
 
 /-! ## Coverage of the RFC spec's codec rules -/
 
@@ -3717,7 +3717,7 @@ theorem statusRequest_decode : ∀ (b : Slice U8),
     obtain ⟨x, he, -⟩ := h _ rfl
     rw [nil_take] at he
     cases x <;> simp [Tls.statusRequestCH, Tls.u8] at he)
-  (pin := 18157217910545216911)
+  (pin := 4601970281408631478)
 
 /-- An OCSP request with no responder IDs and no extensions: `1, 0 0, 0 0`. -/
 def statusRequestS : Slice U8 := sl [1#u8, 0#u8, 0#u8, 0#u8, 0#u8] (by simp; scalar_tac)
@@ -3762,7 +3762,7 @@ theorem statusRequest_complete : ∀ (x : Tls.StatusRequest), Tls.statusRequestC
     simp only [WP.spec_ok, WP.uncurry'_pair] at h
     obtain ⟨v, hv, -⟩ := h
     cases hv)
-  (pin := 1870289210369211560)
+  (pin := 13274705236433039945)
 
 #rfc_coverage (spec := Tls.Spec.Presentation, Tls.Spec.VersionAndTypes, Tls.Spec.ExtensionTypes,
     Tls.Spec.AlertCodes, Tls.Spec.AlertErrorCodes, Tls.Spec.CipherSuites, Tls.Spec.NamedGroups,
