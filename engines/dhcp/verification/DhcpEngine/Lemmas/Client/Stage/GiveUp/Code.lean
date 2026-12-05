@@ -1,3 +1,10 @@
+import DhcpEngine.Effect.Client.GiveUpInform
+import DhcpEngine.Effect.Client.ConfigurationClone
+import DhcpEngine.Effect.Client.LeaseClone
+import DhcpEngine.Effect.Client.RememberedCopy
+import DhcpEngine.Effect.Client.FallBack
+import DhcpEngine.Effect.Client.MayFallBack
+import DhcpEngine.Effect.Client.Fail
 import DhcpEngine.Lemmas.Client.Stage.Start.Facts
 
 /-! # `Client.give_up`, read as the client it leaves
@@ -70,8 +77,7 @@ theorem fail_ok (entropy : E) (d c' : Client B M V D W S OFFERS OUT)
     (hq : QueueProofs.Holds d.outputs xs) (hroom : xs.length < OUT.val) :
     ∃ q, QueueProofs.Holds q (xs ++ [.Notice .FailedAndRestarting]) ∧
       Client.restart asRef cl inst EInst { d with outputs := q } entropy 0#u64 = ok c' := by
-  unfold Client.fail at h
-  obtain ⟨d1, hd1, h⟩ := DhcpClientView.bind_eq_ok _ _ _ h
+  obtain ⟨d1, hd1, h⟩ := (DhcpEffect.fail_effect asRef cl inst EInst d entropy c').mp h
   obtain ⟨q, hq', rfl⟩ := notice_ok asRef cl inst d d1 _ hd1 xs hq hroom
   exact ⟨q, hq', h⟩
 
@@ -82,9 +88,7 @@ theorem give_up_inform_ok (d c' : Client B M V D W S OFFERS OUT)
     (hq : QueueProofs.Holds d.outputs xs) (hroom : xs.length < OUT.val) :
     ∃ q n, QueueProofs.Holds q (xs ++ [.Notice n]) ∧
       c' = { d with next_at := none, phase := .Informed, outputs := q } := by
-  unfold Client.give_up_inform at h
-  obtain ⟨a, -, h⟩ := DhcpClientView.bind_eq_ok _ _ _ h
-  obtain ⟨cfg, -, h⟩ := DhcpClientView.bind_eq_ok _ _ _ h
+  obtain ⟨a, cfg, -, -, h⟩ := (DhcpEffect.give_up_inform_effect asRef cl inst d c').mp h
   obtain ⟨q, hq', rfl⟩ := notice_ok asRef cl inst _ c' _ h xs hq hroom
   exact ⟨q, _, hq', rfl⟩
 
@@ -93,15 +97,11 @@ has not come. -/
 theorem may_fall_back_true (d : Client B M V D W S OFFERS OUT)
     (h : Client.may_fall_back asRef cl inst d = ok true) :
     ∃ l, d.remembered = some l ∧ Dhcp.ltT (some d.now.val) (l.expires.map (·.val)) = true := by
-  unfold Client.may_fall_back at h
-  cases hr : d.remembered with
-  | none => rw [hr] at h; simp at h
-  | some l =>
-    rw [hr] at h
-    simp only [DhcpEngineClient.reached_iff_ltT, bind_ok] at h
-    refine ⟨l, rfl, ?_⟩
-    revert h
-    cases Dhcp.ltT (some d.now.val) (l.expires.map (·.val)) <;> simp
+  obtain ⟨l, hr, he, -, -⟩ := DhcpEffect.may_fall_back_true asRef cl inst d h
+  rw [DhcpEngineClient.reached_iff_ltT] at he
+  refine ⟨l, hr, ?_⟩
+  revert he
+  cases Dhcp.ltT (some d.now.val) (l.expires.map (·.val)) <;> simp
 
 /-- Cloned lease equality on every RFC-visible field. -/
 structure LeaseCloneOk (l l1 : Lease B) : Prop where
@@ -115,18 +115,10 @@ structure LeaseCloneOk (l l1 : Lease B) : Prop where
 theorem lease_clone_ok (l l1 : Lease B)
     (h : Lease.Insts.CoreCloneClone.clone cl l = ok l1) :
     LeaseCloneOk l l1 := by
-  unfold Lease.Insts.CoreCloneClone.clone at h
-  obtain ⟨cfg, hcfg, h⟩ := DhcpClientView.bind_eq_ok _ _ _ h
-  have h1 := ok_inj h
-  subst h1
-  have haddr : cfg.address = l.configuration.address := by
-    unfold Configuration.Insts.CoreCloneClone.clone at hcfg
-    cases hs : l.configuration.source with
-    | none => rw [hs] at hcfg; rw [← ok_inj hcfg]
-    | some m =>
-      rw [hs] at hcfg
-      obtain ⟨r, -, hcfg⟩ := DhcpClientView.bind_eq_ok _ _ _ hcfg
-      rw [← ok_inj hcfg]
+  obtain ⟨cfg, hcfg, rfl⟩ := (DhcpEffect.lease_clone_effect cl l l1).mp h
+  have haddr : cfg.address = l.configuration.address :=
+    DhcpEffect.ConfigurationCloneRun.address cl
+      ((DhcpEffect.configuration_clone_effect cl _ _).mp hcfg)
   exact {
     lease_of := by simp only [leaseOf, haddr]
     server := rfl
@@ -156,29 +148,29 @@ theorem fall_back_ok (d c' : Client B M V D W S OFFERS OUT) (l : Lease B)
     (h : Client.fall_back asRef cl inst d = ok c') (hl : d.remembered = some l)
     (xs : List (Output B)) (hq : QueueProofs.Holds d.outputs xs) (hroom : xs.length < OUT.val) :
     Nonempty (FallBackResult d c' l xs) := by
-  unfold Client.fall_back at h
-  obtain ⟨o, ho, h⟩ := DhcpClientView.bind_eq_ok _ _ _ h
-  unfold Client.remembered_copy at ho
-  rw [hl] at ho
-  obtain ⟨l1, hl1, ho⟩ := DhcpClientView.bind_eq_ok _ _ _ ho
-  have ho' := ok_inj ho
-  subst ho'
-  obtain ⟨cfg, -, h⟩ := DhcpClientView.bind_eq_ok _ _ _ h
-  obtain ⟨d1, hd1, h⟩ := DhcpClientView.bind_eq_ok _ _ _ h
-  obtain ⟨q, hq', rfl⟩ := notice_ok asRef cl inst _ d1 _ hd1 xs hq hroom
-  have hlc := lease_clone_ok cl l l1 hl1
-  exact ⟨{
-    outputs := q
-    notice := _
-    lease' := l1
-    queue_holds := hq'
-    lease_of := hlc.lease_of
-    server := hlc.server
-    t1 := hlc.t1
-    t2 := hlc.t2
-    expires := hlc.expires
-    client_eq := (ok_inj h).symm
-  }⟩
+  cases (DhcpEffect.fall_back_effect asRef cl inst d c').mp h with
+  | none ho =>
+    cases (DhcpEffect.remembered_copy_effect asRef cl inst d none).mp ho with
+    | none hr => rw [hl] at hr; cases hr
+  | @some l1 cfg d1 ho hcfg hd1 =>
+    cases (DhcpEffect.remembered_copy_effect asRef cl inst d (some l1)).mp ho with
+    | some hr hl1 =>
+      rw [hl] at hr
+      cases hr
+      obtain ⟨q, hq', rfl⟩ := notice_ok asRef cl inst _ d1 _ hd1 xs hq hroom
+      have hlc := lease_clone_ok cl l l1 hl1
+      exact ⟨{
+        outputs := q
+        notice := _
+        lease' := l1
+        queue_holds := hq'
+        lease_of := hlc.lease_of
+        server := hlc.server
+        t1 := hlc.t1
+        t2 := hlc.t2
+        expires := hlc.expires
+        client_eq := rfl
+      }⟩
 
 end Code
 

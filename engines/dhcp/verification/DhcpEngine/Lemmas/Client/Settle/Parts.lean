@@ -1,3 +1,16 @@
+import DhcpEngine.Effect.Client.Choose
+import DhcpEngine.Effect.Client.Emit
+import DhcpEngine.Effect.Client.PrepareDiscover
+import DhcpEngine.Effect.Client.RetrySend
+import DhcpEngine.Effect.Client.Retry
+import DhcpEngine.Effect.Client.Start
+import DhcpEngine.Effect.Client.GiveUp
+import DhcpEngine.Effect.Client.GiveUpInform
+import DhcpEngine.Effect.Client.LeaseClone
+import DhcpEngine.Effect.Client.RememberedCopy
+import DhcpEngine.Effect.Client.FallBack
+import DhcpEngine.Effect.Client.MayFallBack
+import DhcpEngine.Effect.Client.Fail
 import DhcpEngine.Lemmas.Client.TimerOf
 import DhcpEngine.Effect.Client.BeginRenewal
 import DhcpEngine.Effect.Client.Expire
@@ -63,13 +76,9 @@ theorem notice_post (c c₁ : Client B M V D W S OFFERS OUT) (n : Notice B)
 theorem emit_post (c c₁ : Client B M V D W S OFFERS OUT) (k : Kind)
     (h : Client.emit asRef cl inst c k = ok c₁) :
     ∃ ds q, c₁ = { c with discover_sent := ds, outputs := q } := by
-  unfold Client.emit at h
-  obtain ⟨send, -, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨c₂, hc₂, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨q, rfl⟩ := push_post asRef cl inst c₂ c₁ _ h
-  cases k <;> simp only [Result.ok.injEq] at hc₂ <;> subst hc₂
-  · exact ⟨true, q, rfl⟩
-  all_goals exact ⟨c.discover_sent, q, rfl⟩
+  obtain ⟨send, -, h⟩ := (DhcpEffect.emit_effect asRef cl inst c k c₁).mp h
+  obtain ⟨q, rfl⟩ := push_post asRef cl inst _ c₁ _ h
+  cases k <;> first | exact ⟨true, q, rfl⟩ | exact ⟨c.discover_sent, q, rfl⟩
 
 theorem clear_offers_post (c c₁ : Client B M V D W S OFFERS OUT)
     (h : Client.clear_offers asRef cl inst c = ok c₁) :
@@ -123,8 +132,7 @@ theorem expire_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (a : 
 theorem fail_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E)
     (h : Client.fail asRef cl inst EInst c entropy = ok c₁) :
     RestartPost c c₁ := by
-  unfold Client.fail at h
-  obtain ⟨c₂, hc₂, h⟩ := bind_ok_inv _ _ _ h
+  obtain ⟨c₂, hc₂, h⟩ := (DhcpEffect.fail_effect asRef cl inst EInst c entropy c₁).mp h
   obtain ⟨q, rfl⟩ := notice_post asRef cl inst _ c₂ _ hc₂
   have hr := restart_post asRef cl inst EInst _ c₁ entropy _ h
   exact {
@@ -211,14 +219,10 @@ structure ChoosePost (c c₁ : Client B M V D W S OFFERS OUT) : Prop where
 theorem choose_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (row : Usize)
     (h : Client.choose asRef cl inst EInst c entropy row = ok c₁) :
     ChoosePost c c₁ := by
-  unfold Client.choose at h
-  obtain ⟨o, -, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨off, -, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨⟨off1, xid, srv, addr⟩, -, h⟩ := bind_ok_inv _ _ _ h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨c₂, hc₂, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨ds, q, rfl⟩ := emit_post asRef cl inst _ c₂ _ hc₂
-  obtain ⟨t, ei, rfl, ht⟩ := schedule_retry_post asRef cl inst EInst _ c₁ entropy h
+  cases (DhcpEffect.choose_effect asRef cl inst EInst c entropy row c₁).mp h with
+  | run ho hc hc₂ h =>
+  obtain ⟨ds, q, rfl⟩ := emit_post asRef cl inst _ _ _ hc₂
+  obtain ⟨t, ei, rfl, ht⟩ := schedule_retry_post asRef cl inst EInst _ _ entropy h
   exact {
     phase := rfl
     lease := rfl
@@ -242,18 +246,12 @@ structure StartPost (c c₁ : Client B M V D W S OFFERS OUT) : Prop where
 theorem start_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E)
     (h : Client.start asRef cl inst EInst c entropy = ok c₁) :
     StartPost c c₁ := by
-  unfold Client.start at h
-  obtain ⟨c₂, hc₂, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨a, rfl⟩ := clear_offers_post asRef cl inst _ c₂ hc₂
-  obtain ⟨c₃, hc₃, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨x, ei, rfl⟩ := new_transaction_post asRef cl inst EInst _ c₃ entropy hc₃
-  obtain ⟨o, -, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨c₄, hc₄, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨t, ei2, rfl, ht⟩ := schedule_retry_post asRef cl inst EInst _ c₁ entropy h
-  cases o with
-  | none =>
-    obtain ⟨i, -, hc₄⟩ := bind_ok_inv _ _ _ hc₄
-    obtain ⟨ds, q, rfl⟩ := emit_post asRef cl inst _ c₄ _ hc₄
+  cases (DhcpEffect.start_effect asRef cl inst EInst c entropy c₁).mp h with
+  | discover hc₂ hc₃ ho hi hc₄ h =>
+    obtain ⟨a, rfl⟩ := clear_offers_post asRef cl inst _ _ hc₂
+    obtain ⟨x, ei, rfl⟩ := new_transaction_post asRef cl inst EInst _ _ entropy hc₃
+    obtain ⟨t, ei2, rfl, ht⟩ := schedule_retry_post asRef cl inst EInst _ _ entropy h
+    obtain ⟨ds, q, rfl⟩ := emit_post asRef cl inst _ _ _ hc₄
     exact {
       phase := Or.inl rfl
       offer_count := rfl
@@ -263,8 +261,11 @@ theorem start_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E)
       started_at := rfl
       next_at_unreached := rch_some_false _ _ ht
     }
-  | some addr =>
-    obtain ⟨ds, q, rfl⟩ := emit_post asRef cl inst _ c₄ _ hc₄
+  | reboot hc₂ hc₃ ho hc₄ h =>
+    obtain ⟨a, rfl⟩ := clear_offers_post asRef cl inst _ _ hc₂
+    obtain ⟨x, ei, rfl⟩ := new_transaction_post asRef cl inst EInst _ _ entropy hc₃
+    obtain ⟨t, ei2, rfl, ht⟩ := schedule_retry_post asRef cl inst EInst _ _ entropy h
+    obtain ⟨ds, q, rfl⟩ := emit_post asRef cl inst _ _ _ hc₄
     exact {
       phase := Or.inr rfl
       offer_count := rfl
@@ -292,19 +293,14 @@ structure PrepareDiscoverPost (c c₁ : Client B M V D W S OFFERS OUT) : Prop wh
 theorem prepare_discover_post (c c₁ : Client B M V D W S OFFERS OUT) (old : U32)
     (h : Client.prepare_discover asRef cl inst c old = ok c₁) :
     PrepareDiscoverPost c c₁ := by
-  unfold Client.prepare_discover at h
-  split at h
-  · obtain ⟨i, -, h⟩ := bind_ok_inv _ _ _ h
-    obtain ⟨c₂, hc₂, h⟩ := bind_ok_inv _ _ _ h
-    obtain ⟨a, rfl⟩ := clear_offers_post asRef cl inst _ c₂ hc₂
-    simp only [Result.ok.injEq] at h
-    subst h
+  cases (DhcpEffect.prepare_discover_effect asRef cl inst c old c₁).mp h with
+  | fresh hx hs hc₂ =>
+    obtain ⟨a, rfl⟩ := clear_offers_post asRef cl inst _ _ hc₂
     exact {
       phase := rfl, lease := rfl, candidate := rfl, now := rfl,
       started_at := rfl, next_at := rfl, offers_kept := Or.inr rfl
     }
-  · simp only [Result.ok.injEq] at h
-    subst h
+  | same hx =>
     exact {
       phase := rfl, lease := rfl, candidate := rfl, now := rfl,
       started_at := rfl, next_at := rfl, offers_kept := Or.inl ⟨rfl, rfl⟩
@@ -323,45 +319,39 @@ structure RetryPost (c c₁ : Client B M V D W S OFFERS OUT) : Prop where
 theorem retry_send_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (old : U32)
     (h : Client.retry_send asRef cl inst EInst c entropy old = ok c₁) :
     RetryPost c c₁ := by
-  unfold Client.retry_send at h
-  obtain ⟨c₂, hc₂, h⟩ := bind_ok_inv _ _ _ h
-  have key : c₂ = c ∨ Client.prepare_discover asRef cl inst c old = ok c₂ := by
-    cases hp : c.phase <;> simp only [hp, Result.ok.injEq] at hc₂ <;>
-      first
-      | exact Or.inl hc₂.symm
-      | exact Or.inr hc₂
-  have h2 : PrepareDiscoverPost c c₂ := by
-    rcases key with rfl | hpd
-    · exact {
+  have prep : ∀ {c₂ : Client B M V D W S OFFERS OUT},
+      DhcpEffect.RetryPrepared asRef cl inst c old c₂ → PrepareDiscoverPost c c₂ := by
+    intro c₂ p
+    cases p with
+    | selecting hp hpd => exact prepare_discover_post asRef cl inst c _ old hpd
+    | other hne =>
+      exact {
         phase := rfl, lease := rfl, candidate := rfl, now := rfl,
         started_at := rfl, next_at := rfl, offers_kept := Or.inl ⟨rfl, rfl⟩
       }
-    · exact prepare_discover_post asRef cl inst c c₂ old hpd
-  obtain ⟨r, -, h⟩ := bind_ok_inv _ _ _ h
-  cases r with
-  | Backoff k =>
-    obtain ⟨c₃, hc₃, h⟩ := bind_ok_inv _ _ _ h
-    obtain ⟨ds, q, rfl⟩ := emit_post asRef cl inst _ c₃ _ hc₃
-    obtain ⟨t, ei, rfl, ht⟩ := schedule_retry_post asRef cl inst EInst _ c₁ entropy h
+  cases (DhcpEffect.retry_send_effect asRef cl inst EInst c entropy old c₁).mp h with
+  | backoff p hr hc₃ h =>
+    have h2 := prep p
+    obtain ⟨ds, q, rfl⟩ := emit_post asRef cl inst _ _ _ hc₃
+    obtain ⟨t, ei, rfl, ht⟩ := schedule_retry_post asRef cl inst EInst _ _ entropy h
     exact {
       phase := h2.phase, lease := h2.lease, candidate := h2.candidate, now := h2.now,
       started_at := h2.started_at,
       next_at_unreached := by rw [← h2.now]; exact rch_some_false _ _ ht,
       offers_kept := h2.offers_kept
     }
-  | Renewal k tg =>
-    obtain ⟨c₃, hc₃, h⟩ := bind_ok_inv _ _ _ h
-    obtain ⟨ds, q, rfl⟩ := emit_post asRef cl inst _ c₃ _ hc₃
-    obtain ⟨na, rfl, hna⟩ := schedule_renewal_post asRef cl inst _ c₁ _ h
+  | renewal p hr hc₃ h =>
+    have h2 := prep p
+    obtain ⟨ds, q, rfl⟩ := emit_post asRef cl inst _ _ _ hc₃
+    obtain ⟨na, rfl, hna⟩ := schedule_renewal_post asRef cl inst _ _ _ h
     exact {
       phase := h2.phase, lease := h2.lease, candidate := h2.candidate, now := h2.now,
       started_at := h2.started_at,
       next_at_unreached := by rw [← h2.now]; exact hna,
       offers_kept := h2.offers_kept
     }
-  | Nothing =>
-    simp only [Result.ok.injEq] at h
-    subst h
+  | nothing p hr =>
+    have h2 := prep p
     exact {
       phase := h2.phase, lease := h2.lease, candidate := h2.candidate, now := h2.now,
       started_at := h2.started_at, next_at_unreached := rfl, offers_kept := h2.offers_kept
@@ -370,13 +360,9 @@ theorem retry_send_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (
 theorem retry_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E)
     (h : Client.retry asRef cl inst EInst c entropy = ok c₁) :
     RetryPost c c₁ := by
-  unfold Client.retry at h
-  obtain ⟨x, -, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨u, -, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨i, -, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨i1, -, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨i2, -, h⟩ := bind_ok_inv _ _ _ h
-  have hr := retry_send_post asRef cl inst EInst _ c₁ entropy _ h
+  cases (DhcpEffect.retry_effect asRef cl inst EInst c entropy c₁).mp h with
+  | run hx hu hi hi1 hi2 h =>
+  have hr := retry_send_post asRef cl inst EInst _ _ entropy _ h
   exact {
     phase := hr.phase, lease := hr.lease, candidate := hr.candidate, now := hr.now,
     started_at := hr.started_at, next_at_unreached := hr.next_at_unreached,
@@ -386,13 +372,9 @@ theorem retry_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E)
 theorem may_fall_back_post (c : Client B M V D W S OFFERS OUT)
     (h : Client.may_fall_back asRef cl inst c = ok true) :
     ∃ l, c.remembered = some l ∧ rch c.now l.expires = false := by
-  unfold Client.may_fall_back at h
-  cases hr : c.remembered with
-  | none => simp [hr] at h
-  | some l =>
-    simp only [hr, reached_eq, bind_ok, Result.ok.injEq] at h
-    refine ⟨l, rfl, ?_⟩
-    cases hx : rch c.now l.expires <;> simp_all
+  obtain ⟨l, hr, he, -, -⟩ := DhcpEffect.may_fall_back_true asRef cl inst c h
+  rw [reached_eq] at he
+  exact ⟨l, hr, DhcpEffect.ok_inj he⟩
 
 /-- Timer-relevant fields after `Client.fall_back`. -/
 structure FallBackPost (c c₁ : Client B M V D W S OFFERS OUT) (l : Lease B) : Prop where
@@ -406,30 +388,25 @@ structure FallBackPost (c c₁ : Client B M V D W S OFFERS OUT) (l : Lease B) : 
 theorem fall_back_post (c c₁ : Client B M V D W S OFFERS OUT) (l : Lease B)
     (hr : c.remembered = some l) (h : Client.fall_back asRef cl inst c = ok c₁) :
     FallBackPost c c₁ l := by
-  unfold Client.fall_back at h
-  obtain ⟨o, ho, h⟩ := bind_ok_inv _ _ _ h
-  unfold Client.remembered_copy at ho
-  rw [hr] at ho
-  obtain ⟨l1, hl1, ho⟩ := bind_ok_inv _ _ _ ho
-  simp only [Result.ok.injEq] at ho
-  subst ho
-  unfold Lease.Insts.CoreCloneClone.clone at hl1
-  obtain ⟨cf, -, hl1⟩ := bind_ok_inv _ _ _ hl1
-  simp only [Result.ok.injEq] at hl1
-  subst hl1
-  obtain ⟨cf', -, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨c₂, hc₂, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨q, rfl⟩ := notice_post asRef cl inst _ c₂ _ hc₂
-  simp only [Result.ok.injEq] at h
-  subst h
-  exact {
-    phase := rfl
-    lease_copy := ⟨_, rfl, rfl, ⟨rfl, rfl⟩⟩
-    candidate := rfl
-    now := rfl
-    started_at := rfl
-    next_at := rfl
-  }
+  cases (DhcpEffect.fall_back_effect asRef cl inst c c₁).mp h with
+  | none ho =>
+    cases (DhcpEffect.remembered_copy_effect asRef cl inst c none).mp ho with
+    | none hr' => rw [hr] at hr'; cases hr'
+  | @some l1 cf' c₂ ho hcf hc₂ =>
+    cases (DhcpEffect.remembered_copy_effect asRef cl inst c (some l1)).mp ho with
+    | some hr' hl1 =>
+      rw [hr] at hr'
+      cases hr'
+      obtain ⟨cf, -, rfl⟩ := (DhcpEffect.lease_clone_effect cl l l1).mp hl1
+      obtain ⟨q, rfl⟩ := notice_post asRef cl inst _ c₂ _ hc₂
+      exact {
+        phase := rfl
+        lease_copy := ⟨_, rfl, rfl, ⟨rfl, rfl⟩⟩
+        candidate := rfl
+        now := rfl
+        started_at := rfl
+        next_at := rfl
+      }
 
 /-- Timer-relevant fields after `Client.give_up_inform`. -/
 structure GiveUpInformPost (c c₁ : Client B M V D W S OFFERS OUT) : Prop where
@@ -443,9 +420,7 @@ structure GiveUpInformPost (c c₁ : Client B M V D W S OFFERS OUT) : Prop where
 theorem give_up_inform_post (c c₁ : Client B M V D W S OFFERS OUT)
     (h : Client.give_up_inform asRef cl inst c = ok c₁) :
     GiveUpInformPost c c₁ := by
-  unfold Client.give_up_inform at h
-  obtain ⟨a, -, h⟩ := bind_ok_inv _ _ _ h
-  obtain ⟨d, -, h⟩ := bind_ok_inv _ _ _ h
+  obtain ⟨a, d, -, -, h⟩ := (DhcpEffect.give_up_inform_effect asRef cl inst c c₁).mp h
   obtain ⟨q, rfl⟩ := notice_post asRef cl inst _ c₁ _ h
   exact {
     phase := rfl, lease := rfl, candidate := rfl, now := rfl, started_at := rfl, next_at := rfl
@@ -460,20 +435,13 @@ lease of a reboot, or a restart. -/
 theorem give_up_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E)
     (h : Client.give_up asRef cl inst EInst c entropy = ok c₁) :
     GiveUpInformPost c c₁ ∨ GiveUpFallBackPost c c₁ ∨ RestartPost c c₁ := by
-  unfold Client.give_up at h
-  cases hp : c.phase <;> simp only [hp] at h
-  case Rebooting =>
-    obtain ⟨b, hb, h⟩ := bind_ok_inv _ _ _ h
-    cases b with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at h
-      exact Or.inr (Or.inr (fail_post asRef cl inst EInst c c₁ entropy h))
-    | true =>
-      simp only [↓reduceIte] at h
-      obtain ⟨l, hr, hx⟩ := may_fall_back_post asRef cl inst c hb
-      exact Or.inr (Or.inl { lease_saved := ⟨l, hr, hx, fall_back_post asRef cl inst c c₁ l hr h⟩ })
-  case Informing => exact Or.inl (give_up_inform_post asRef cl inst c c₁ h)
-  all_goals exact Or.inr (Or.inr (fail_post asRef cl inst EInst c c₁ entropy h))
+  cases (DhcpEffect.give_up_effect asRef cl inst EInst c entropy c₁).mp h with
+  | inform hp h => exact Or.inl (give_up_inform_post asRef cl inst c c₁ h)
+  | fall_back hp hb h =>
+    obtain ⟨l, hr, hx⟩ := may_fall_back_post asRef cl inst c hb
+    exact Or.inr (Or.inl { lease_saved := ⟨l, hr, hx, fall_back_post asRef cl inst c c₁ l hr h⟩ })
+  | reboot_fail hp hb h => exact Or.inr (Or.inr (fail_post asRef cl inst EInst c c₁ entropy h))
+  | fail hr hi h => exact Or.inr (Or.inr (fail_post asRef cl inst EInst c c₁ entropy h))
 
 /-- `Client.fire_ordinary` that fired ran the timer's code. -/
 theorem fire_ordinary_post (c c₁ : Client B M V D W S OFFERS OUT) (entropy : E) (t : Timer)

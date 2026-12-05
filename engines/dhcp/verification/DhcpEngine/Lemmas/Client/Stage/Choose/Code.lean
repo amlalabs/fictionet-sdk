@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.Choose
 import DhcpEngine.Lemmas.Client.Stage.Quiet
 
 /-! # `Client.choose`, read as the client it leaves
@@ -180,22 +181,15 @@ theorem choose_ok (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT) (row : 
     (xs : List (Output B)) (hq : QueueProofs.Holds c.outputs xs) (hroom : xs.length < OUT.val)
     (hn : c.now.val ≤ 2 ^ 62) (he : c.entropy_index.val ≤ 2 ^ 62 + 12) :
     Nonempty (ChooseResult asRef cl inst EInst entropy c c₁ o xs) := by
-  unfold Client.choose at h
-  obtain ⟨o0, ho0, h⟩ := bind_eq_ok _ _ _ h
+  cases (DhcpEffect.choose_effect asRef cl inst EInst c entropy row c₁).mp h with
+  | @run o0 offer c3 c4 ho0 hc hem h =>
   rw [index_ok c.offers row o0 ho0, Option.some.injEq] at hrow
   subst hrow
-  obtain ⟨offer, hoff, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨o', hcl, hoff⟩ := bind_eq_ok _ _ _ hoff
-  have hoe := ok_inj hoff
-  subst hoe
-  obtain ⟨⟨offer1, X, Sv, A⟩, h4, h⟩ := bind_eq_ok _ _ _ h
-  simp only [Result.ok.injEq, Prod.mk.injEq] at h4
-  obtain ⟨rfl, rfl, rfl, rfl⟩ := h4
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨c3, hem, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨send, q, hmsg, ⟨hq', rfl⟩⟩ := emit_ok_spec asRef cl inst _ c3 _ hem xs hq hroom
+  cases hc with
+  | @some _ o' hcl =>
+  obtain ⟨send, q, hmsg, ⟨hq', rfl⟩⟩ := emit_ok_spec asRef cl inst _ _ _ hem xs hq hroom
   obtain ⟨x, t, ei, ⟨hx, ht, hei, rfl⟩⟩ := schedule_retry_first_spec asRef cl inst EInst entropy
-    _ c₁ h (show c.now.val ≤ 2 ^ 62 from hn)
+    _ _ h (show c.now.val ≤ 2 ^ 62 from hn)
     (show c.entropy_index.val < 2 ^ 63 by omega) rfl
   exact ⟨{
     offer' := o'

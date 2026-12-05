@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.Emit
 import DhcpEngine.Effect.Client.FireSpecs
 
 open Aeneas Aeneas.Std Result
@@ -531,13 +532,11 @@ theorem emit_spec {OFFERS OUT : Usize}
   | Discover =>
     obtain ⟨q', hp, hq'⟩ := push_spec asRef cl inst ({ self with discover_sent := true }) xs hq (.Send send) hroom
     refine ⟨send, q', hsend, ⟨?_, hq'⟩⟩
-    unfold Client.emit
-    rw [hsend, bind_ok]; dsimp only; rw [bind_ok]; exact hp
+    exact (DhcpEffect.emit_effect asRef cl inst _ _ _).mpr ⟨send, hsend, hp⟩
   | Select _ _ _ | Reboot _ | Renew _ _ | Rebind _ | Inform _ | Decline _ _ | Release _ _ =>
     obtain ⟨q', hp, hq'⟩ := push_spec asRef cl inst self xs hq (.Send send) hroom
     refine ⟨send, q', hsend, ⟨?_, hq'⟩⟩
-    unfold Client.emit
-    rw [hsend, bind_ok]; dsimp only; rw [bind_ok]; exact hp
+    exact (DhcpEffect.emit_effect asRef cl inst _ _ _).mpr ⟨send, hsend, hp⟩
 
 /-- `Client.emit_selected` queues the message of `kind` with the 'xid' the client selected
 for it (RFC 2131 Table 5: DHCPDECLINE and DHCPRELEASE). -/

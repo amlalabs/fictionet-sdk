@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.GiveUp
 import DhcpEngine.Step.Client.Stage.GiveUp.Inform
 import DhcpEngine.Step.Client.Stage.GiveUp.Keep
 import DhcpEngine.Step.Client.Stage.GiveUp.Fail
@@ -36,26 +37,23 @@ theorem give_up_ok : GiveUpOk (OFFERS := OFFERS) (OUT := OUT) asRef cl inst EIns
   subst hcfg
   have hev : eventOf asRef cl inst c .GiveUp = some (.giveUp c.now.val) := rfl
   rw [hev]
-  unfold Client.give_up at hgu'
-  rcases hph with (hp | hp) | hp
-  · rw [hp] at hgu'
-    exact give_up_fail_step asRef cl inst EInst vals entropy c c₁ g T hI hF (Or.inl hp) hcand
-      hnext htried hroom hgu'
-  · rw [hp] at hgu'
-    obtain ⟨b, hb, hgu'⟩ := bind_eq_ok _ _ _ hgu'
-    cases b with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at hgu'
-      exact give_up_fail_step asRef cl inst EInst vals entropy c c₁ g T hI hF (Or.inr hp) hcand
-        hnext htried hroom hgu'
-    | true =>
-      simp only [↓reduceIte] at hgu'
-      obtain ⟨l, hl, hlive⟩ := may_fall_back_true asRef cl inst c hb
-      exact give_up_keep_step asRef cl inst EInst vals entropy c c₁ g T hI hp hcand hnext htried
-        hroom l hl hlive hgu'
-  · rw [hp] at hgu'
+  cases (DhcpEffect.give_up_effect asRef cl inst EInst c entropy c₁).mp hgu' with
+  | inform hp h =>
     exact give_up_inform_step asRef cl inst EInst vals entropy c c₁ g T hI hp hcand hnext htried
-      hroom hgu'
+      hroom h
+  | fall_back hp hb h =>
+    obtain ⟨l, hl, hlive⟩ := may_fall_back_true asRef cl inst c hb
+    exact give_up_keep_step asRef cl inst EInst vals entropy c c₁ g T hI hp hcand hnext htried
+      hroom l hl hlive h
+  | reboot_fail hp hb h =>
+    exact give_up_fail_step asRef cl inst EInst vals entropy c c₁ g T hI hF (Or.inr hp) hcand
+      hnext htried hroom h
+  | fail hr hi h =>
+    rcases hph with (hp | hp) | hp
+    · exact give_up_fail_step asRef cl inst EInst vals entropy c c₁ g T hI hF (Or.inl hp) hcand
+        hnext htried hroom h
+    · exact absurd hp hr
+    · exact absurd hp hi
 
 end GiveUp
 

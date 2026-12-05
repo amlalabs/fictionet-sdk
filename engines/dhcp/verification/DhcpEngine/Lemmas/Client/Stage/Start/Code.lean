@@ -1,3 +1,4 @@
+import DhcpEngine.Effect.Client.Start
 import DhcpEngine.Effect.Client.Fire
 import DhcpEngine.Effect.Client.NewTransaction
 import DhcpEngine.Lemmas.Client.Stage.Timer
@@ -155,24 +156,24 @@ theorem start_discover_spec (entropy : E) (c c₁ : Client B M V D W S OFFERS OU
     (hr : c.phase = .InitReboot → c.remembered = none) :
     ∃ a w ei send, StartDone asRef cl inst EInst entropy c c₁ (discoverFrom c a w ei) xs
       .Discover send w := by
-  unfold Client.start at h
   obtain ⟨a, ha⟩ := DhcpEngineClient.clear_offers_spec asRef cl inst { c with started_at := c.now }
-  rw [ha, bind_ok] at h
-  obtain ⟨c2, hnt, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨w, ei, hw, ⟨hei, rfl⟩⟩ := new_transaction_fresh_spec asRef cl inst EInst entropy _ c2
+  cases (DhcpEffect.start_effect asRef cl inst EInst c entropy c₁).mp h with
+  | reboot h1 hnt ho hem h =>
+    cases DhcpEffect.ok_inj (ha.symm.trans h1)
+    obtain ⟨w, ei, hw, ⟨hei, rfl⟩⟩ := new_transaction_fresh_spec asRef cl inst EInst entropy _ _
+      hnt rfl (show c.entropy_index.val < 2 ^ 63 by omega)
+    cases reboot_address_none asRef cl inst _ _ ho hr
+  | discover h1 hnt ho hi hem h =>
+  cases DhcpEffect.ok_inj (ha.symm.trans h1)
+  obtain ⟨w, ei, hw, ⟨hei, rfl⟩⟩ := new_transaction_fresh_spec asRef cl inst EInst entropy _ _
     hnt rfl (show c.entropy_index.val < 2 ^ 63 by omega)
   have hei' : ei.val = c.entropy_index.val + 1 := hei
-  obtain ⟨o, ho, h⟩ := bind_eq_ok _ _ _ h
-  have hon := reboot_address_none asRef cl inst _ o ho hr
-  subst hon
-  obtain ⟨c3, hem, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨i, hi, hem⟩ := bind_eq_ok _ _ _ hem
   rw [DhcpEngineSend.known_or_broadcast_spec] at hi
   have hi' := ok_inj hi
   subst hi'
-  obtain ⟨send, q, hmsg, ⟨hq', rfl⟩⟩ := emit_ok_spec asRef cl inst _ c3 _ hem xs hq hroom
+  obtain ⟨send, q, hmsg, ⟨hq', rfl⟩⟩ := emit_ok_spec asRef cl inst _ _ _ hem xs hq hroom
   obtain ⟨x, t, ei2, ⟨hx, ht, hei2, rfl⟩⟩ := schedule_retry_first_spec asRef cl inst EInst entropy
-    _ c₁ h (show c.now.val ≤ 2 ^ 62 from hn) (show ei.val < 2 ^ 63 by omega) rfl
+    _ _ h (show c.now.val ≤ 2 ^ 62 from hn) (show ei.val < 2 ^ 63 by omega) rfl
   have hei2' : ei2.val = ei.val + 1 := hei2
   exact ⟨a, w, ei, ⟨send, ⟨hw, hei, hmsg, ⟨x, t, ei2, ⟨hx, ht, by rw [hei2', hei', Nat.add_assoc], ⟨q, hq', rfl⟩⟩⟩⟩⟩⟩
 
@@ -185,20 +186,23 @@ theorem start_reboot_spec (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
     (hp : c.phase = .InitReboot) (hl : c.remembered = some l) :
     ∃ a w ei send, StartDone asRef cl inst EInst entropy c c₁ (rebootFrom c a w ei) xs
       (.Reboot l.configuration.address) send w := by
-  unfold Client.start at h
   obtain ⟨a, ha⟩ := DhcpEngineClient.clear_offers_spec asRef cl inst { c with started_at := c.now }
-  rw [ha, bind_ok] at h
-  obtain ⟨c2, hnt, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨w, ei, hw, ⟨hei, rfl⟩⟩ := new_transaction_fresh_spec asRef cl inst EInst entropy _ c2
+  cases (DhcpEffect.start_effect asRef cl inst EInst c entropy c₁).mp h with
+  | discover h1 hnt ho hi hem h =>
+    cases DhcpEffect.ok_inj (ha.symm.trans h1)
+    obtain ⟨w, ei, hw, ⟨hei, rfl⟩⟩ := new_transaction_fresh_spec asRef cl inst EInst entropy _ _
+      hnt rfl (show c.entropy_index.val < 2 ^ 63 by omega)
+    cases reboot_address_some asRef cl inst _ _ l ho hp hl
+  | reboot h1 hnt ho hem h =>
+  cases DhcpEffect.ok_inj (ha.symm.trans h1)
+  obtain ⟨w, ei, hw, ⟨hei, rfl⟩⟩ := new_transaction_fresh_spec asRef cl inst EInst entropy _ _
     hnt rfl (show c.entropy_index.val < 2 ^ 63 by omega)
   have hei' : ei.val = c.entropy_index.val + 1 := hei
-  obtain ⟨o, ho, h⟩ := bind_eq_ok _ _ _ h
-  have hon := reboot_address_some asRef cl inst _ o l ho hp hl
-  subst hon
-  obtain ⟨c3, hem, h⟩ := bind_eq_ok _ _ _ h
-  obtain ⟨send, q, hmsg, ⟨hq', rfl⟩⟩ := emit_ok_spec asRef cl inst _ c3 _ hem xs hq hroom
+  have hon := reboot_address_some asRef cl inst _ _ l ho hp hl
+  cases hon
+  obtain ⟨send, q, hmsg, ⟨hq', rfl⟩⟩ := emit_ok_spec asRef cl inst _ _ _ hem xs hq hroom
   obtain ⟨x, t, ei2, ⟨hx, ht, hei2, rfl⟩⟩ := schedule_retry_first_spec asRef cl inst EInst entropy
-    _ c₁ h (show c.now.val ≤ 2 ^ 62 from hn) (show ei.val < 2 ^ 63 by omega) rfl
+    _ _ h (show c.now.val ≤ 2 ^ 62 from hn) (show ei.val < 2 ^ 63 by omega) rfl
   have hei2' : ei2.val = ei.val + 1 := hei2
   exact ⟨a, w, ei, ⟨send, ⟨hw, hei, hmsg, ⟨x, t, ei2, ⟨hx, ht, by rw [hei2', hei', Nat.add_assoc], ⟨q, hq', rfl⟩⟩⟩⟩⟩⟩
 

@@ -1,3 +1,5 @@
+import DhcpEngine.Effect.Client.Tick
+import DhcpEngine.Effect.Client.PumpLoop
 import DhcpEngine.Effect.Client.Apply
 import DhcpEngine.Lemmas.Client.Stage
 import DhcpEngine.Effect.Client.FireTimer
@@ -64,10 +66,8 @@ theorem fire_true_spec (entropy : E) (c c₁ : Client B M V D W S OFFERS OUT)
 
 /-- The pump's loop with nothing left to run. -/
 theorem pump_loop_zero (entropy : E) (c : Client B M V D W S OFFERS OUT) :
-    Client.pump_loop asRef cl inst EInst c entropy 0#u8 = ok c := by
-  unfold Client.pump_loop
-  have h0 : ¬ ((0#u8 : U8) > 0#u8) := by decide
-  simp only [h0, ↓reduceIte]
+    Client.pump_loop asRef cl inst EInst c entropy 0#u8 = ok c :=
+  (DhcpEffect.pump_loop_effect asRef cl inst EInst c entropy 0#u8 c).mpr (.spent (by decide))
 
 /-- The pump's loop with `k` rounds left runs the rounds `Pumped` names. -/
 theorem pump_loop_spec (entropy : E) :
@@ -80,34 +80,27 @@ theorem pump_loop_spec (entropy : E) :
     rw [Result.ok.injEq] at h; subst h
     exact ⟨[], .spent c⟩
   | k + 1, r, c, c', hr, h => by
-    unfold Client.pump_loop at h
     have hgt : r > 0#u8 := (UScalar.lt_equiv _ _).2 (by rw [hr]; simp)
-    simp only [hgt, ↓reduceIte] at h
-    obtain ⟨⟨b, c₁⟩, hf, h⟩ := bind_eq_ok _ _ _ h
-    rw [uncurry_apply_pair] at h
-    cases b with
-    | true =>
-      rw [ite_eq_left_of_eq_true _ _ (eq_self true)] at h
-      obtain ⟨r1, hr1, h⟩ := bind_eq_ok _ _ _ h
-      obtain ⟨z, hz, hzv⟩ := Library.ok_of_spec (U8.sub_spec (x := r) (y := 1#u8) (by scalar_tac))
-      rw [hz, Result.ok.injEq] at hr1
-      rw [← hr1] at h
-      obtain ⟨rest, hp⟩ := pump_loop_spec entropy k z c₁ c' (by simp at hzv; omega) h
-      obtain ⟨t, ht⟩ := fire_true_spec asRef cl inst EInst entropy c c₁ hf
-      exact ⟨_, .fired k c c₁ c' rest t ht hf hp⟩
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at h
-      have hc₁ := fire_false_spec asRef cl inst EInst entropy c c₁ hf
-      rw [hc₁] at hf h
-      rw [pump_loop_zero, Result.ok.injEq] at h
-      rw [← h]
-      exact ⟨[], .idle k c hf⟩
+    cases (DhcpEffect.pump_loop_effect asRef cl inst EInst c entropy r c').mp h with
+    | spent hn => exact absurd hgt hn
+    | idle hg hf rest =>
+      have hc₁ := fire_false_spec asRef cl inst EInst entropy c _ hf
+      subst hc₁
+      have h0 := (DhcpEffect.pump_loop_effect asRef cl inst EInst _ entropy 0#u8 c').mpr rest
+      rw [pump_loop_zero, Result.ok.injEq] at h0
+      subst h0
+      exact ⟨[], .idle k _ hf⟩
+    | fired hg hf hs rest =>
+      have h' := (DhcpEffect.pump_loop_effect asRef cl inst EInst _ entropy _ c').mpr rest
+      obtain ⟨rest', hp⟩ := pump_loop_spec entropy k _ _ c' (by omega) h'
+      obtain ⟨t, ht⟩ := fire_true_spec asRef cl inst EInst entropy c _ hf
+      exact ⟨_, .fired k c _ c' rest' t ht hf hp⟩
 
 /-- `Client.pump` runs at most three rounds (`Pumped` with fuel 3). -/
 theorem pump_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT)
     (h : Client.pump asRef cl inst EInst c entropy = ok c') :
     ∃ rest, Pumped asRef cl inst EInst entropy 3 c c' rest := by
-  unfold Client.pump at h
+  rw [DhcpEffect.pump_eq] at h
   exact pump_loop_spec asRef cl inst EInst entropy 3 3#u8 c c' rfl h
 
 /-- A call, with the checks its own stage passed: it did nothing
@@ -190,39 +183,17 @@ theorem tick_spec (entropy : E) (c c' : Client B M V D W S OFFERS OUT) (ms : U64
     (b = true ∧ Client.within asRef cl inst c = ok true ∧
       ∃ n, n.val = c.now.val + ms.val ∧ n.val ≤ 2 ^ 62 ∧
         Client.pump asRef cl inst EInst { c with now := n } entropy = ok c') := by
-  unfold Client.tick at h
-  obtain ⟨w, hw, h⟩ := bind_eq_ok _ _ _ h
-  cases w with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h
-    exact Or.inl ⟨h.1.symm, h.2.symm⟩
-  | true =>
-    rw [ite_eq_left_of_eq_true _ _ (eq_self true)] at h
-    rw [DhcpEngineClient.limit_eq, bind_ok] at h
-    have hnow : c.now.val ≤ 2 ^ 62 := by
-      rw [DhcpEngineClient.within_spec] at hw
-      simp only [Result.ok.injEq, Bool.and_eq_true, decide_eq_true_eq] at hw
-      have := (UScalar.le_equiv _ _).1 hw.1.1
-      simpa [DhcpEngineClient.limit_val] using this
-    obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec
-      (U64.sub_spec (x := 4611686018427387904#u64) (y := c.now)
-        (by rw [DhcpEngineClient.limit_val]; exact hnow))
-    rw [hi1, bind_ok] at h
-    split at h
-    · simp only [Result.ok.injEq, Prod.mk.injEq] at h
-      exact Or.inl ⟨h.1.symm, h.2.symm⟩
-    · rename_i hle
-      have hle' : ms.val ≤ i1.val := by
-        have := (UScalar.lt_equiv _ _).not.1 hle
-        omega
-      rw [DhcpEngineClient.limit_val] at hi1v
-      obtain ⟨n, hn, hnv⟩ := Library.ok_of_spec
-        (U64.add_spec (x := c.now) (y := ms) (by scalar_tac))
-      rw [hn, bind_ok] at h
-      obtain ⟨c₁, hp, h⟩ := bind_eq_ok _ _ _ h
-      simp only [Result.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      exact Or.inr ⟨rfl, hw, n, ⟨hnv, by omega, hp⟩⟩
+  cases (DhcpEffect.tick_effect asRef cl inst EInst c entropy ms (b, c')).mp h with
+  | outside hw => exact Or.inl ⟨rfl, rfl⟩
+  | too_far hw hi hroom hf => exact Or.inl ⟨rfl, rfl⟩
+  | @ticked i left n c₁ hw hi hroom hf hn hp =>
+    rw [DhcpEngineClient.limit_eq] at hi
+    cases DhcpEffect.ok_inj hi
+    have hle' : ms.val ≤ left.val := by
+      have := (UScalar.lt_equiv _ _).not.1 hf
+      omega
+    rw [DhcpEngineClient.limit_val] at hroom
+    exact Or.inr ⟨rfl, hw, n, ⟨hn, by omega, hp⟩⟩
 
 end Call
 
