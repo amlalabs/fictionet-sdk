@@ -4,6 +4,8 @@ import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Inv.Sim.Frame
 import UdpLayer.Record.Clause.Host
 import UdpLayer.Record.Clause.Proto
+import UdpLayer.Record.Build.IpSend
+import UdpLayer.Record.Build.Meta
 
 /-! # Send keeps `Sim`
 
@@ -290,9 +292,7 @@ theorem send_sim
         have hpush := hqat.push
         have hrow' := hqat.rows
         set o : fictionet_interface_datagrams.IpSend Unit Unit :=
-          { source := loc, destination := req.destination, protocol := PROTOCOL, tos := tos,
-            hop_limit := req.ttl, dont_fragment := req.dont_fragment, options := (), payload := (),
-            receiver_limit := none, initializing := false } with hodef
+          (UdpBuild.ipSend loc req.destination PROTOCOL tos req.ttl req.dont_fragment () ()) with hodef
         have hans : answerUp (some (.Sent (.Sent o (some loc))), out)
             (.taken (sendOf req) (some (toAddress loc))) := by
           refine ⟨sendOf req, { taken := rfl, destination := rfl, tos := ?_, ttl := ?_, dont_fragment := rfl }⟩
@@ -323,8 +323,7 @@ theorem send_sim
         have hv' := hpq.view
         have hkeep := hpq.keeps
         have hread := hpq.reads
-        have hsendOf : SendOf c pay'.val ⟨loc, req.destination, req.dst_port, at', Slice.len req.data,
-            .Outbound req.src_port sc tos req.ttl req.dont_fragment⟩
+        have hsendOf : SendOf c pay'.val (UdpBuild.queueMeta loc req.destination req.dst_port at' (Slice.len req.data) (.Outbound req.src_port sc tos req.ttl req.dont_fragment))
             (sendOf req, some (toAddress loc)) := by
           refine
             { outbound := ⟨{ srcPort := req.src_port, check := sc, tos := tos, ttl := req.ttl, df := req.dont_fragment },

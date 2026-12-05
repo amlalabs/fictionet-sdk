@@ -1,5 +1,9 @@
 import LayerUdpAcceptance.Base
 import UdpLayer.Lemmas.Rfc.Copy
+import UdpLayer.Record.Build.Queue
+import UdpLayer.Record.Build.Meta
+import UdpLayer.Record.Build.Socket
+import UdpLayer.Record.Build.Udp
 
 /-! # RFC acceptance of the UDP layer: the worked datagram to send
 
@@ -12,18 +16,17 @@ namespace UdpLayerAcceptance
 
 /-- The worked datagram queued to send: to 198.51.100.2 port 53, from
 192.0.2.1, three octets of data at the start of the queue's octets. -/
-def exMeta : Meta := ⟨src4, dst4, 53#u16, 0#usize, 3#usize, .Outbound 1234#u16 .Unchecked 0#u8 none false⟩
+def exMeta : Meta := UdpBuild.queueMeta src4 dst4 53#u16 0#usize 3#usize (.Outbound 1234#u16 .Unchecked 0#u8 none false)
 
 def exTx : Queue (Slice Meta) (Slice U8) :=
-  ⟨sl [exMeta], sl [97#u8, 98#u8, 99#u8], 0#usize, 1#usize, 3#usize⟩
+  (UdpBuild.queue (sl [exMeta]) (sl [97#u8, 98#u8, 99#u8]) (len := 1#usize) (tail := 3#usize))
 
 /-- A socket bound to port 1234 with the datagram queued. -/
-def sock1234 : Sock := ⟨1234#u16, false, none, .Unchecked, .Unchecked, none, .Off, emptyTx, exTx⟩
+def sock1234 : Sock := UdpBuild.socket 1234#u16 emptyTx exTx
 
 /-- The interface's IPv4 address is 192.0.2.1; MMS_S 1500 octets. -/
 def sendLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) memory.Addresses :=
-  ⟨some sock1234, 0#usize, 0#usize, 3221225985#u32, 0#u128, noAddrs, 1500#usize, 1500#usize, none, 0#usize,
-    0#u32, 0#u32, core.num.U64.MAX, ⟨.Off, ()⟩⟩
+  (UdpBuild.udp (some sock1234) noAddrs 1500#usize 1500#usize (chosen := 0#usize) (source4 := 3221225985#u32))
 
 theorem send_queues : ∀ i s, i.val < (1#usize).val → oneRow.row sendLayer.rows i = ok (some s) →
     (txInv (refS Meta) (refS U8) s.tx) := by

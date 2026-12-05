@@ -2,6 +2,10 @@ import LayerUdpAcceptance.Base
 import UdpLayer.Lemmas.Rfc.IpRecord
 import UdpLayer.Lemmas.Bridge
 import UdpLayer.Record.Clause.Proto
+import UdpLayer.Record.Build.Datagram
+import UdpLayer.Record.Build.Queue
+import UdpLayer.Record.Build.Socket
+import UdpLayer.Record.Build.Udp
 
 /-! # RFC acceptance of the UDP layer: the worked arrival
 
@@ -27,7 +31,7 @@ def exPacket : List U8 :=
 /-- IP's record of it: the packet, the datagram from octet 20 to 31 of it, a
 unicast to the header destination. -/
 def exDg : fictionet_interface_datagrams.Datagram (Slice U8) :=
-  ⟨sl exPacket, 20#u32, 31#u32, .Destination, .Unicast, true, false, false, true, false⟩
+  (UdpBuild.datagram (sl exPacket) 20#u32 31#u32 .Destination .Unicast)
 
 theorem ex_ends :
     fictionet_interface_datagrams.DatagramSharedASliceU8.addresses exDg = ok (src4, dst4) := by
@@ -68,15 +72,13 @@ def exArrival : Udp.Host.Arrival where
 
 /-- An empty receive queue with room for one datagram of the largest data. -/
 def bigRx : Queue (Slice Meta) (Slice U8) :=
-  ⟨sl [Meta.EMPTY], Slice.from (List.replicate 65527 0#u8) (by rw [List.length_replicate]; scalar_tac), 0#usize, 0#usize,
-    0#usize⟩
+  (UdpBuild.queue (sl [Meta.EMPTY]) (Slice.from (List.replicate 65527 0#u8) (by rw [List.length_replicate]; scalar_tac)))
 
 /-- A socket bound to port 53 on every local address. -/
-def sock53 : Sock := ⟨53#u16, false, none, .Unchecked, .Unchecked, none, .Off, bigRx, emptyTx⟩
+def sock53 : Sock := UdpBuild.socket 53#u16 bigRx emptyTx
 
 def exLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) memory.Addresses :=
-  ⟨some sock53, 0#usize, 0#usize, 0#u32, 0#u128, noAddrs, 1500#usize, 1500#usize, none, 0#usize, 0#u32,
-    0#u32, core.num.U64.MAX, ⟨.Off, ()⟩⟩
+  (UdpBuild.udp (some sock53) noAddrs 1500#usize 1500#usize (chosen := 0#usize))
 
 /-- The receive port the socket stands for. -/
 def port53 : Udp.Host.ReceivePort := ⟨none, 53, none⟩

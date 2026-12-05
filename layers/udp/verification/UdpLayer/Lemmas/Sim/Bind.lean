@@ -1,5 +1,7 @@
 import UdpLayer.Lemmas.Sim.Readings
 import UdpLayer.Lemmas.Rfc.OtherAddr
+import UdpLayer.Record.Build.BindRequest
+import UdpLayer.Record.Build.ReceivePort
 
 /-! # Bind: what the step reads
 
@@ -531,8 +533,8 @@ theorem port_overlaps_loop_spec
           · subst e; obtain ⟨s', hs', hp', -⟩ := hc
             rw [hro, Result.ok.injEq, Option.some.injEq] at hs'; subst hs'; exact absurd hp0 hp'
           · exact ⟨j, by have : j.val ≠ at'.val := fun h => e (UScalar.eq_of_val_eq h); omega, hj2, hc⟩
-      · obtain ⟨ov, hov, hovv⟩ := overlaps_spec ⟨s.address, s.port, s.remote⟩ req
-        have hrp : Socket.receive_port mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s = ok ⟨s.address, s.port, s.remote⟩ := rfl
+      · obtain ⟨ov, hov, hovv⟩ := overlaps_spec (UdpBuild.receivePort s.port (address := s.address) (remote := s.remote)) req
+        have hrp : Socket.receive_port mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s = ok (UdpBuild.receivePort s.port (address := s.address) (remote := s.remote)) := rfl
         have hne0 : (s.port != 0#u16) = true := by simp [hp0]
         cases ov
         · obtain ⟨b, hb, hbv⟩ := ih at1 (by omega) (by omega)
@@ -573,7 +575,7 @@ theorem select_ephemeral_loop_spec
         r.map (·.val) = ((List.range k).map fun j =>
           1024 + (start + (64512 - k + j)) % 64512).find? check ∧
         (∀ p, r = some p → 1024 ≤ p.val ∧
-          ∀ j : Usize, j.val < n.val → ¬ Clash mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows ⟨addr, p, rem⟩ j) := by
+          ∀ j : Usize, j.val < n.val → ¬ Clash mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows (UdpBuild.bindRequest p (address := addr) (remote := rem)) j) := by
   classical
   dsimp only
   intro k
@@ -588,9 +590,9 @@ theorem select_ephemeral_loop_spec
     have hgt : remaining > 0#u32 := by
       show (0#u32).val < remaining.val; rw [hrem]; simp
     obtain ⟨b, hb, hbv⟩ := port_overlaps_loop_spec (X := X) mem s.rows
-      ⟨addr, port, rem⟩ n hR n.val 0#usize (by simp) (by simp)
+      (UdpBuild.bindRequest port (address := addr) (remote := rem)) n hR n.val 0#usize (by simp) (by simp)
     have hpov : Udp.port_overlaps mem
-        s ⟨addr, port, rem⟩ = ok b := by
+        s (UdpBuild.bindRequest port (address := addr) (remote := rem)) = ok b := by
       unfold Udp.port_overlaps; simp [hs.count, hb]
     have hclash_iff : (b = true) ↔ ¬ Udp.Host.ReceivePort.Unique q.host.ports
         ({ address := addr.map toAddress, port := 0, remote := remoteOf rem : Udp.Host.BindRequest }.withPort port.val) := by

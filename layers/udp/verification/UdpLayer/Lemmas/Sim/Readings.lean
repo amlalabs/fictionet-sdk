@@ -1,5 +1,7 @@
 import UdpLayer.Inv.Sim
 import UdpLayer.Lemmas.Rfc.Find
+import UdpLayer.Record.Build.BindRequest
+import UdpLayer.Record.Build.ReceivePort
 
 /-! # Facts about the readings
 
@@ -85,8 +87,8 @@ theorem overlaps_spec (rp : fictionet_interface_datagrams_with_ports.ReceivePort
           let (asked, asked_port) := p1
           let b ← bound_to (some mine) asked
           ok ((mine_port = asked_port) && b)
-  let f1 := (portOfRec ⟨ra, rport, rr⟩).family
-  let f2 := (bindOf ⟨qa, qport, qr⟩).receivePort.family
+  let f1 := (portOfRec (UdpBuild.receivePort rport (address := ra) (remote := rr))).family
+  let f2 := (bindOf (UdpBuild.bindRequest qport (address := qa) (remote := qr))).receivePort.family
   let mFam : Result Bool :=
     match f1 with
     | none => ok true

@@ -5,6 +5,8 @@ import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Inv.Sim.Frame
 import UdpLayer.Record.Clause.Host
 import UdpLayer.Record.Clause.Proto
+import UdpLayer.Record.Build.IpSend
+import UdpLayer.Record.Build.Meta
 
 /-! # A send under the bootstrap permission
 
@@ -183,9 +185,7 @@ theorem send_boot_sim
     have hkeep := hpq.keeps
     have hread := hpq.reads
     set o : fictionet_interface_datagrams.IpSend Unit Unit :=
-      { source := loc, destination := req.destination, protocol := PROTOCOL, tos := tos,
-        hop_limit := req.ttl, dont_fragment := req.dont_fragment, options := (), payload := (),
-        receiver_limit := none, initializing := true } with hodef
+      (UdpBuild.ipSend loc req.destination PROTOCOL tos req.ttl req.dont_fragment () () (initializing := true)) with hodef
     have hsend : Udp.send mem s req =
         ok (.Sent (.Sent o (some loc)), { s with rows := back (some { s0 with tx := q1 }) }) := by
       unfold Udp.send; dsimp only; rw [hoptT, bind_ok, hbfit]
@@ -205,7 +205,7 @@ theorem send_boot_sim
     have hssrc : Udp.Host.sendSource (sendFactsOf c [] [] (sendOf req)) (sendOf req) =
         some (toAddress loc) := by
       simp [Udp.Host.sendSource, sendOf, hsrc, hsrcEq]
-    have hsendOf : SendOf c pay'.val ⟨loc, req.destination, req.dst_port, at', Slice.len req.data, e⟩
+    have hsendOf : SendOf c pay'.val (UdpBuild.queueMeta loc req.destination req.dst_port at' (Slice.len req.data) e)
         (sendOf req, some (toAddress loc)) := by
       refine
         { outbound :=

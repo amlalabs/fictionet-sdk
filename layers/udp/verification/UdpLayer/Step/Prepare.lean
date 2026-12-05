@@ -3,6 +3,7 @@ import UdpLayer.Lemmas.Sim.Ready
 import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Lemmas.Memory
 import UdpLayer.Inv.Sim.Frame
+import UdpLayer.Record.Build.Header
 
 /-! # Prepare keeps `Sim`
 
@@ -211,7 +212,7 @@ theorem prepare_sim
                 cases hcb : c.boot with
                 | Acquiring => rfl
                 | Off => rw [hcb] at hU; simp [acquiringOf] at hU
-              refine ⟨some ⟨i, rq, 0#usize⟩, { s0 with chosen := at' },
+              refine ⟨some (UdpBuild.header i rq), { s0 with chosen := at' },
                   { prepare := ?_,
                     sim := (by
                              refine sim_frame hsim0 [.chosen] [] (by sim_same) (by sim_kept) ?_
@@ -330,7 +331,7 @@ theorem prepare_sim
             have hile : i.val ≤ 65535 := by
               have := UdpLayerSend.header_val
               simp only [Udp.maxLength] at hsmall; omega
-            refine ⟨some ⟨i, rq, 0#usize⟩, { s0 with chosen := at' },
+            refine ⟨some (UdpBuild.header i rq), { s0 with chosen := at' },
                 { prepare := ?_,
                   sim := (by
                            refine sim_frame hsim0 [.chosen] [] (by sim_same) (by sim_kept) ?_

@@ -8,6 +8,10 @@ import LayerUdpAcceptance.Bound
 import LayerUdpAcceptance.Runs
 import UdpLayer.Record.Clause.Host
 import UdpLayer.Record.Clause.Proto
+import UdpLayer.Record.Build.BindRequest
+import UdpLayer.Record.Build.Config
+import UdpLayer.Record.Build.PortUnreachable
+import UdpLayer.Record.Build.ReceivePort
 
 /-! # RFC acceptance: the UDP layer
 
@@ -34,7 +38,7 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
     exLayer, exDg, src4, dst4, sl exBytes, exState, exArrival, 1#usize, ex_ends, ex_bin, ex_bytes,
     ex_addr, ex_facts, ex_del, ex_opt, ex_not_acquiring, lawfulS Meta, lawfulS U8, oneRow_R exLayer.rows, rfl, ex_ports,
     ex_wait, ex_queues, trivial⟩)
-  (mutant Udp.take := fun {X M P R AD} _ self d => ok (.Refused { datagram := d }, self))
+  (mutant Udp.take := fun {X M P R AD} _ self d => ok (.Refused (UdpBuild.portUnreachable d), self))
   (refutes := fun claim => by
     obtain ⟨r, self', hr, ctx, -, hm⟩ := claim memOne
       exLayer exDg src4 dst4 (sl exBytes) exState exArrival 1#usize ex_ends ex_bin ex_bytes ex_addr
@@ -128,13 +132,13 @@ theorem net_default_8192_meets_rfc :
       defaultConfig defaultHost defaultArenas initLayer udp_new_net_default
     -- Step 1: bind port 53 on handle 0.
     let qBind : fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8 :=
-      (.Bind ⟨none, 53#u16, none⟩, emptySl)
+      (.Bind (UdpBuild.bindRequest 53#u16), emptySl)
     obtain ⟨ans1, s1, es1, hcall1, hRel1, -, -⟩ := hMeets.call 0#u64 qBind trivial hRel0
     dsimp only [qBind] at hcall1
-    rw [show Udp.call memOne initLayer 0#u64 (.Bind ⟨none, 53#u16, none⟩) emptySl =
-      ok (some (.Bound (.Bound ⟨none, 53#u16, none⟩) (some 0#usize)), bound53Layer, emptySl) from init_bind53] at hcall1
+    rw [show Udp.call memOne initLayer 0#u64 (.Bind (UdpBuild.bindRequest 53#u16)) emptySl =
+      ok (some (.Bound (.Bound (UdpBuild.receivePort 53#u16)) (some 0#usize)), bound53Layer, emptySl) from init_bind53] at hcall1
     simp only [bind_ok] at hcall1
-    change ok ((some (.Bound (.Bound ⟨none, 53#u16, none⟩) (some 0#usize)), emptySl), bound53Layer) =
+    change ok ((some (.Bound (.Bound (UdpBuild.receivePort 53#u16)) (some 0#usize)), emptySl), bound53Layer) =
       ok (ans1, s1) at hcall1
     rw [Result.ok.injEq, Prod.mk.injEq] at hcall1
     obtain ⟨rfl, rfl⟩ := hcall1
@@ -314,8 +318,8 @@ theorem udp_fixed_config
       mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD) (s₀ : Udp X M P R AD)
-    (start : Udp.new mem ⟨1#usize, 8#usize, 8192#usize⟩ host arenas = ok (some s₀)) :
-    type_of% (UdpLayerTop.udp_meets_rfc mem hM hP hRows ⟨1#usize, 8#usize, 8192#usize⟩ host
+    (start : Udp.new mem (UdpBuild.config 1#usize 8#usize 8192#usize) host arenas = ok (some s₀)) :
+    type_of% (UdpLayerTop.udp_meets_rfc mem hM hP hRows (UdpBuild.config 1#usize 8#usize 8192#usize) host
       arenas s₀ start) :=
   UdpLayerTop.udp_meets_rfc mem hM hP hRows _ host arenas s₀ start
 

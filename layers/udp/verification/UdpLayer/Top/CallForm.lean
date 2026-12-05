@@ -629,10 +629,7 @@ theorem udp_meets_rfc
         obtain ⟨w', hw', hiff, -⟩ := wake_sim mem hRows' hsim1
         have hw0 :
             Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-              { BOOTSTRAP := mem.BOOTSTRAP, coreconvertAsRefSelf_MetaSliceMetaInst := mem.coreconvertAsRefSelf_MetaSliceMetaInst, coreconvertAsMutSelf_MetaSliceMetaInst := mem.coreconvertAsMutSelf_MetaSliceMetaInst,
-                coreconvertAsRefSelf_PayloadSliceU8Inst := mem.coreconvertAsRefSelf_PayloadSliceU8Inst, coreconvertAsMutSelf_PayloadSliceU8Inst := mem.coreconvertAsMutSelf_PayloadSliceU8Inst,
-                fictionet_corelayerRowsSelf_RowsSocketInst := mem.fictionet_corelayerRowsSelf_RowsSocketInst,
-                coreconvertAsRefSelf_AddressesAddressesInst := mem.coreconvertAsRefSelf_AddressesAddressesInst } s1 = ok w := hwake
+              { mem with } s1 = ok w := hwake
         rw [hw0, Result.ok.injEq] at hw'
         subst hw'
         have hw_eq : w = core.num.U64.MAX :=
@@ -720,10 +717,7 @@ theorem udp_meets_rfc
         have hnone := hres.idle
         have hprep0 :
             Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-              { BOOTSTRAP := mem.BOOTSTRAP, coreconvertAsRefSelf_MetaSliceMetaInst := mem.coreconvertAsRefSelf_MetaSliceMetaInst, coreconvertAsMutSelf_MetaSliceMetaInst := mem.coreconvertAsMutSelf_MetaSliceMetaInst,
-                coreconvertAsRefSelf_PayloadSliceU8Inst := mem.coreconvertAsRefSelf_PayloadSliceU8Inst, coreconvertAsMutSelf_PayloadSliceU8Inst := mem.coreconvertAsMutSelf_PayloadSliceU8Inst,
-                fictionet_corelayerRowsSelf_RowsSocketInst := mem.fictionet_corelayerRowsSelf_RowsSocketInst,
-                coreconvertAsRefSelf_AddressesAddressesInst := mem.coreconvertAsRefSelf_AddressesAddressesInst } s now = ok (none, s') := hprep
+              { mem with } s now = ok (none, s') := hprep
         rw [hprep0] at hprep'
         simp only [Result.ok.injEq, Prod.mk.injEq] at hprep'
         obtain ⟨rfl, rfl⟩ := hprep'
@@ -731,10 +725,7 @@ theorem udp_meets_rfc
         obtain ⟨w', hwake', hiff, hdefw⟩ := wake_sim mem hRows' hsim1
         have hwake0 :
             Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-              { BOOTSTRAP := mem.BOOTSTRAP, coreconvertAsRefSelf_MetaSliceMetaInst := mem.coreconvertAsRefSelf_MetaSliceMetaInst, coreconvertAsMutSelf_MetaSliceMetaInst := mem.coreconvertAsMutSelf_MetaSliceMetaInst,
-                coreconvertAsRefSelf_PayloadSliceU8Inst := mem.coreconvertAsRefSelf_PayloadSliceU8Inst, coreconvertAsMutSelf_PayloadSliceU8Inst := mem.coreconvertAsMutSelf_PayloadSliceU8Inst,
-                fictionet_corelayerRowsSelf_RowsSocketInst := mem.fictionet_corelayerRowsSelf_RowsSocketInst,
-                coreconvertAsRefSelf_AddressesAddressesInst := mem.coreconvertAsRefSelf_AddressesAddressesInst } s' = ok w := hwake
+              { mem with } s' = ok w := hwake
         rw [hwake0] at hwake'
         simp only [Result.ok.injEq] at hwake'
         subst hwake'
@@ -831,10 +822,7 @@ theorem udp_meets_rfc
         have hsome := hres.ready
         have hprep0 :
             Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-              { BOOTSTRAP := mem.BOOTSTRAP, coreconvertAsRefSelf_MetaSliceMetaInst := mem.coreconvertAsRefSelf_MetaSliceMetaInst, coreconvertAsMutSelf_MetaSliceMetaInst := mem.coreconvertAsMutSelf_MetaSliceMetaInst,
-                coreconvertAsRefSelf_PayloadSliceU8Inst := mem.coreconvertAsRefSelf_PayloadSliceU8Inst, coreconvertAsMutSelf_PayloadSliceU8Inst := mem.coreconvertAsMutSelf_PayloadSliceU8Inst,
-                fictionet_corelayerRowsSelf_RowsSocketInst := mem.fictionet_corelayerRowsSelf_RowsSocketInst,
-                coreconvertAsRefSelf_AddressesAddressesInst := mem.coreconvertAsRefSelf_AddressesAddressesInst } s now = ok (some hd, s') := hprep
+              { mem with } s now = ok (some hd, s') := hprep
         rw [hprep0] at hprep'
         simp only [Result.ok.injEq, Prod.mk.injEq] at hprep'
         obtain ⟨rfl, rfl⟩ := hprep'
@@ -847,10 +835,7 @@ theorem udp_meets_rfc
         have hlt := hev.shrinks
         have hemit0 :
             Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
-              { BOOTSTRAP := mem.BOOTSTRAP, coreconvertAsRefSelf_MetaSliceMetaInst := mem.coreconvertAsRefSelf_MetaSliceMetaInst, coreconvertAsMutSelf_MetaSliceMetaInst := mem.coreconvertAsMutSelf_MetaSliceMetaInst,
-                coreconvertAsRefSelf_PayloadSliceU8Inst := mem.coreconvertAsRefSelf_PayloadSliceU8Inst, coreconvertAsMutSelf_PayloadSliceU8Inst := mem.coreconvertAsMutSelf_PayloadSliceU8Inst,
-                fictionet_corelayerRowsSelf_RowsSocketInst := mem.fictionet_corelayerRowsSelf_RowsSocketInst,
-                coreconvertAsRefSelf_AddressesAddressesInst := mem.coreconvertAsRefSelf_AddressesAddressesInst } s' now out = ok (s'', out') := hemit
+              { mem with } s' now out = ok (s'', out') := hemit
         rw [hemit0] at hemit'
         simp only [Result.ok.injEq, Prod.mk.injEq] at hemit'
         obtain ⟨rfl, -⟩ := hemit'
@@ -865,10 +850,7 @@ theorem udp_meets_rfc
         have hsome := hres.ready
         have hprep0 :
             Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-              { BOOTSTRAP := mem.BOOTSTRAP, coreconvertAsRefSelf_MetaSliceMetaInst := mem.coreconvertAsRefSelf_MetaSliceMetaInst, coreconvertAsMutSelf_MetaSliceMetaInst := mem.coreconvertAsMutSelf_MetaSliceMetaInst,
-                coreconvertAsRefSelf_PayloadSliceU8Inst := mem.coreconvertAsRefSelf_PayloadSliceU8Inst, coreconvertAsMutSelf_PayloadSliceU8Inst := mem.coreconvertAsMutSelf_PayloadSliceU8Inst,
-                fictionet_corelayerRowsSelf_RowsSocketInst := mem.fictionet_corelayerRowsSelf_RowsSocketInst,
-                coreconvertAsRefSelf_AddressesAddressesInst := mem.coreconvertAsRefSelf_AddressesAddressesInst } s now = ok (some hd, s') := hprep
+              { mem with } s now = ok (some hd, s') := hprep
         rw [hprep0] at hprep'
         simp only [Result.ok.injEq, Prod.mk.injEq] at hprep'
         obtain ⟨rfl, rfl⟩ := hprep'
@@ -881,10 +863,7 @@ theorem udp_meets_rfc
         have hlt := hev.shrinks
         have hunsent0 :
             Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
-              { BOOTSTRAP := mem.BOOTSTRAP, coreconvertAsRefSelf_MetaSliceMetaInst := mem.coreconvertAsRefSelf_MetaSliceMetaInst, coreconvertAsMutSelf_MetaSliceMetaInst := mem.coreconvertAsMutSelf_MetaSliceMetaInst,
-                coreconvertAsRefSelf_PayloadSliceU8Inst := mem.coreconvertAsRefSelf_PayloadSliceU8Inst, coreconvertAsMutSelf_PayloadSliceU8Inst := mem.coreconvertAsMutSelf_PayloadSliceU8Inst,
-                fictionet_corelayerRowsSelf_RowsSocketInst := mem.fictionet_corelayerRowsSelf_RowsSocketInst,
-                coreconvertAsRefSelf_AddressesAddressesInst := mem.coreconvertAsRefSelf_AddressesAddressesInst } s' now f = ok s'' := hunsent
+              { mem with } s' now f = ok s'' := hunsent
         rw [hunsent0] at hunsent'
         simp only [Result.ok.injEq] at hunsent'
         subst hunsent'

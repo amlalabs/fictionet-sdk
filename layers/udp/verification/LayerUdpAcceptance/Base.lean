@@ -1,6 +1,8 @@
 import UdpLayer.Lemmas.Rfc.Notation
 import UdpLayer.Lemmas.Rfc.Prepare
 import UdpLayer.Lemmas.Sim.New
+import UdpLayer.Record.Build.Addresses
+import UdpLayer.Record.Build.Queue
 
 /-! # RFC acceptance of the UDP layer: the storage
 
@@ -27,8 +29,7 @@ def refAd : core.convert.AsRef memory.Addresses memory.Addresses := ⟨fun x => 
 
 /-- A host with no other address. -/
 def noAddrs : memory.Addresses :=
-  ⟨Std.Array.make 4#usize [0#u32, 0#u32, 0#u32, 0#u32],
-    Std.Array.make 4#usize [0#u128, 0#u128, 0#u128, 0#u128], false⟩
+  (UdpBuild.addresses (Std.Array.make 4#usize [0#u32, 0#u32, 0#u32, 0#u32]) (Std.Array.make 4#usize [0#u128, 0#u128, 0#u128, 0#u128]))
 
 theorem g4_zero : group4 0#u32 = ok false := by
   obtain ⟨g, hg, hgv⟩ := group4_spec (0#u32)
@@ -74,7 +75,7 @@ def dst4 : fictionet_core.addresses.Address :=
   .V4 (Std.Array.make 4#usize [198#u8, 51#u8, 100#u8, 2#u8])
 
 /-- An empty send queue. -/
-def emptyTx : Queue (Slice Meta) (Slice U8) := ⟨sl [Meta.EMPTY], sl [], 0#usize, 0#usize, 0#usize⟩
+def emptyTx : Queue (Slice Meta) (Slice U8) := UdpBuild.queue (sl [Meta.EMPTY]) (sl [])
 
 theorem lawfulS (T : Type) : lawful (refS T) (mutS T) :=
   fun x => ⟨x, fun y => y, rfl, rfl, fun _ _ => rfl⟩

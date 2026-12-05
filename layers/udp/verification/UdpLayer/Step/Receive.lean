@@ -3,6 +3,10 @@ import UdpLayer.Lemmas.Sim.Small
 import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Inv.Sim.Frame
 import UdpLayer.Record.Clause.Host
+import UdpLayer.Record.Build.Delivered
+import UdpLayer.Record.Build.Held
+import UdpLayer.Record.Build.IpAddrs
+import UdpLayer.Record.Build.ReceivePort
 
 /-! # Receive keeps `Sim`
 
@@ -112,13 +116,7 @@ theorem receive_spec
   obtain ⟨i, hi, hiv, -⟩ := ok_of_spec (Usize.sub_spec (x := m.len) (y := k) hk)
   -- The record the answer carries.
   set hl : fictionet_interface_datagrams_with_ports.Held Usize :=
-    { port := { address := s.address, port := s.port, remote := s.remote },
-      datagram :=
-        { src_port := (if m.port = 0#u16 then none else some m.port),
-          dst_port := s.port, data := i, addrs := { src := m.remote, dst := m.local },
-          checksummed := (match ch with | .Checked => true | .Absent => false),
-          specific_destination := sp },
-      options := k, tos := none } with hhl
+    (UdpBuild.held (UdpBuild.receivePort s.port (address := s.address) (remote := s.remote)) (UdpBuild.delivered (if m.port = 0#u16 then none else some m.port) s.port i (UdpBuild.ipAddrs m.remote m.local) (match ch with | .Checked => true | .Absent => false) sp) k) with hhl
   have hcopied : Socket.copied refM mutM refP mutP s hd m =
       ok (.Received hd (some hl)) := by
     unfold Socket.copied

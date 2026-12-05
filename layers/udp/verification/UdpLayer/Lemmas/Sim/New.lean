@@ -1,6 +1,7 @@
 import UdpLayer.Lemmas.Sim.Bind
 import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Lemmas.Rfc.Sources
+import UdpLayer.Record.Build.BootstrapMode
 
 /-! # Constructor (`Udp::new`): its loops
 
@@ -404,7 +405,7 @@ theorem new_configures_bootstrap
     obtain ⟨mode, configured, start⟩ := bind_eq_ok start
     unfold BootstrapMode.configured at configured
     obtain ⟨b, memoryMode, configured⟩ := bind_eq_ok configured
-    have modeValue : mode = { mode := b, memory := () } := (Result.ok_injective configured).symm
+    have modeValue : mode = (UdpBuild.bootstrapMode b) := (Result.ok_injective configured).symm
     have stored : s₀.bootstrap = mode := by
       have frame := congrArg (fun value => value.bootstrap) (Option.some.inj (Result.ok_injective start))
       exact frame.symm

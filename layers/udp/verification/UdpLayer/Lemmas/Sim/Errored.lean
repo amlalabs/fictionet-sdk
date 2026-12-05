@@ -1,5 +1,6 @@
 import UdpLayer.Inv.Sim
 import UdpLayer.Lemmas.Rfc.IpRecord
+import UdpLayer.Record.Build.IcmpMessage
 
 /-! # ICMP error reports: reading the quoted datagram
 
@@ -382,13 +383,11 @@ theorem errored_specific_destination_total (e : fictionet_interface_datagrams.Er
 
 theorem errored_message_total (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     fictionet_interface_datagrams.ErroredSharedASliceU8.message e =
-      ok { kind := e.packet.val.getD e.start.val 0#u8,
-           code := e.packet.val.getD (e.start.val + 1) 0#u8,
-           rest := Std.Array.make 4#usize [
+      ok (UdpBuild.icmpMessage (e.packet.val.getD e.start.val 0#u8) (e.packet.val.getD (e.start.val + 1) 0#u8) (Std.Array.make 4#usize [
              e.packet.val.getD (e.start.val + 4) 0#u8,
              e.packet.val.getD (e.start.val + 5) 0#u8,
              e.packet.val.getD (e.start.val + 6) 0#u8,
-             e.packet.val.getD (e.start.val + 7) 0#u8 ] } := by
+             e.packet.val.getD (e.start.val + 7) 0#u8 ])) := by
   unfold fictionet_interface_datagrams.ErroredSharedASliceU8.message
   simp only [lift, bind_ok]
   simp only [datagram_octet_sat_total]
@@ -433,13 +432,11 @@ def erroredOf (e : fictionet_interface_datagrams.Errored (Slice U8)) :
       octs (e.packet.val.slice e.upper.val e.end.val)
     else []
   let msg : Msg :=
-    { kind := e.packet.val.getD e.start.val 0#u8
-      code := e.packet.val.getD (e.start.val + 1) 0#u8
-      rest := Std.Array.make 4#usize [
+    (UdpBuild.icmpMessage (e.packet.val.getD e.start.val 0#u8) (e.packet.val.getD (e.start.val + 1) 0#u8) (Std.Array.make 4#usize [
         e.packet.val.getD (e.start.val + 4) 0#u8,
         e.packet.val.getD (e.start.val + 5) 0#u8,
         e.packet.val.getD (e.start.val + 6) 0#u8,
-        e.packet.val.getD (e.start.val + 7) 0#u8 ] }
+        e.packet.val.getD (e.start.val + 7) 0#u8 ]))
   { control :=
       { ipv6 := v6
         source := src

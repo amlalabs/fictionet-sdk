@@ -1,5 +1,14 @@
 import LayerUdpAcceptance.Base
 import UdpLayer.Inv.Sim
+import UdpLayer.Record.Build.Arenas
+import UdpLayer.Record.Build.BootstrapMode
+import UdpLayer.Record.Build.Config
+import UdpLayer.Record.Build.HostConfig
+import UdpLayer.Record.Build.Layout
+import UdpLayer.Record.Build.Memory
+import UdpLayer.Record.Build.Queue
+import UdpLayer.Record.Build.Socket
+import UdpLayer.Record.Build.Udp
 
 /-! # RFC acceptance of the UDP layer: `net`'s default configuration
 
@@ -14,44 +23,40 @@ namespace UdpLayerAcceptance
 8 `Meta` entries and an 8192-octet payload buffer (`tools/bench/net/benches/phases.rs:185-189`,
 `tools/bench/net/benches/against.rs:214-218`). -/
 def netQueue8192 : Queue (Slice Meta) (Slice U8) :=
-  ⟨Slice.from (List.replicate 8 Meta.EMPTY) (by rw [List.length_replicate]; scalar_tac),
-   Slice.from (List.replicate 8192 0#u8) (by rw [List.length_replicate]; scalar_tac),
-   0#usize, 0#usize, 0#usize⟩
+  (UdpBuild.queue (Slice.from (List.replicate 8 Meta.EMPTY) (by rw [List.length_replicate]; scalar_tac)) (Slice.from (List.replicate 8192 0#u8) (by rw [List.length_replicate]; scalar_tac)))
 
 /-- An unbound socket with `net`'s real 8-entry, 8192-byte rx and tx queues. -/
-def sock0 : Sock := ⟨0#u16, false, none, .Unchecked, .Unchecked, none, .Off, netQueue8192, netQueue8192⟩
+def sock0 : Sock := UdpBuild.socket 0#u16 netQueue8192 netQueue8192
 
 /-- The same socket bound to port 53 on every local address. -/
-def sock53Top : Sock := ⟨53#u16, false, none, .Held, .Unchecked, none, .Off, netQueue8192, netQueue8192⟩
+def sock53Top : Sock := UdpBuild.socket 53#u16 netQueue8192 netQueue8192 (checked4 := .Held)
 
 /-- The socket as `Socket::bind` leaves it, before its sources are checked. -/
-def sock53Bound : Sock := ⟨53#u16, false, none, .Unchecked, .Unchecked, none, .Off, netQueue8192, netQueue8192⟩
+def sock53Bound : Sock := UdpBuild.socket 53#u16 netQueue8192 netQueue8192
 
 /-- The `Memory` dictionary on `oneRow` and slices. -/
 def memOne : memory.Memory Unit (Slice Meta) (Slice U8) (Option Sock) memory.Addresses :=
-  ⟨ok .Off, refS Meta, mutS Meta, refS U8, mutS U8, oneRow, refAd⟩
+  (UdpBuild.memoryDict (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow refAd)
 
 /-- `net`'s real default UDP queue configuration: 1 socket, 8 `Meta` entries,
 8192-octet payload buffers. -/
-def defaultConfig : memory.Config := ⟨1#usize, 8#usize, 8192#usize⟩
+def defaultConfig : memory.Config := UdpBuild.config 1#usize 8#usize 8192#usize
 
 /-- `net`'s real default UDP host configuration: IPv4 source `10.0.0.1`
 (`0x0a000001`), no IPv6 source, `MMS_S = 1480/1460` (MTU 1500), ephemeral seed 0. -/
-def defaultHost : memory.HostConfig := ⟨167772161#u32, 0#u128, 1480#usize, 1460#usize, 0#u32⟩
+def defaultHost : memory.HostConfig := UdpBuild.hostConfig 167772161#u32 0#u128 1480#usize 1460#usize
 
 /-- One-row arena holding the unbound socket `sock0`. -/
-def defaultArenas : memory.Arenas Unit (Slice Meta) (Slice U8) (Option Sock) memory.Addresses := ⟨some sock0, noAddrs⟩
+def defaultArenas : memory.Arenas Unit (Slice Meta) (Slice U8) (Option Sock) memory.Addresses := UdpBuild.arenas (some sock0) noAddrs
 
 /-- The initial empty UDP layer built by `Udp.new` on `defaultConfig`,
 `defaultHost`, `defaultArenas`. -/
 def initLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) memory.Addresses :=
-  ⟨some sock0, 0#usize, core.num.Usize.MAX, 167772161#u32, 0#u128, noAddrs, 1480#usize, 1460#usize, none,
-    0#usize, 0#u32, 0#u32, core.num.U64.MAX, ⟨.Off, ()⟩⟩
+  (UdpBuild.udp (some sock0) noAddrs 1480#usize 1460#usize (source4 := 167772161#u32))
 
 /-- The layer after binding socket 0 to port 53 on every local address. -/
 def bound53Layer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) memory.Addresses :=
-  ⟨some sock53Top, 0#usize, core.num.Usize.MAX, 167772161#u32, 0#u128, noAddrs, 1480#usize, 1460#usize, none,
-    0#usize, 0#u32, 0#u32, core.num.U64.MAX, ⟨.Off, ()⟩⟩
+  (UdpBuild.udp (some sock53Top) noAddrs 1480#usize 1460#usize (source4 := 167772161#u32))
 
 theorem oneRow_ok : (UdpLayerSim.RowsOk oneRow) := by
   refine ⟨RowsLaw.of_chain _ oneRow_law, ?_, ?_⟩
@@ -102,7 +107,7 @@ theorem udp_new_net_default :
     have : z = 16384#usize := UScalar.eq_of_val_eq (by simpa using hzv)
     rwa [this] at hz
   have hlay : memory.layout defaultConfig =
-      ok ⟨1#usize, 8#usize, 8192#usize, 16#usize, 16384#usize⟩ := by
+      ok (UdpBuild.layout 1#usize 8#usize 8192#usize 16#usize 16384#usize) := by
     unfold memory.layout defaultConfig
     simp only [h21, h28, h2p, bind_ok]
   have h01 : (0#usize : Usize) + 1#usize = ok 1#usize := by
@@ -119,11 +124,11 @@ theorem udp_new_net_default :
   have hlt01 : (0#usize : Usize) < 1#usize := by decide
   have hnlt11 : ¬ ((1#usize : Usize) < 1#usize) := by decide
   have hqf1 : memory.queues_fit_loop (refS Meta) (refS U8) oneRow (some sock0)
-      ⟨1#usize, 8#usize, 8192#usize, 16#usize, 16384#usize⟩ half 1#usize 1#usize = ok true := by
+      (UdpBuild.layout 1#usize 8#usize 8192#usize 16#usize 16384#usize) half 1#usize 1#usize = ok true := by
     rw [memory.queues_fit_loop]
     simp only [hnlt11, ↓reduceIte]
   have hqf0 : memory.queues_fit_loop (refS Meta) (refS U8) oneRow (some sock0)
-      ⟨1#usize, 8#usize, 8192#usize, 16#usize, 16384#usize⟩ half 1#usize 0#usize = ok true := by
+      (UdpBuild.layout 1#usize 8#usize 8192#usize 16#usize 16384#usize) half 1#usize 0#usize = ok true := by
     rw [memory.queues_fit_loop]
     simp only [hlt01, ↓reduceIte]
     have hrow : oneRow.row (some sock0) 0#usize = ok (some sock0) := rfl
@@ -146,7 +151,7 @@ theorem udp_new_net_default :
       else do
         let at1 ← 0#usize + 1#usize
         memory.queues_fit_loop (refS Meta) (refS U8) oneRow (some sock0)
-          ⟨1#usize, 8#usize, 8192#usize, 16#usize, 16384#usize⟩ half 1#usize at1) = ok true
+          (UdpBuild.layout 1#usize 8#usize 8192#usize 16#usize 16384#usize) half 1#usize at1) = ok true
     have hmlen : (Slice.len netQueue8192.meta).val = 8 := by
       simp only [Slice.len, netQueue8192, Slice.from_val, List.length_replicate]
       rfl
@@ -164,7 +169,7 @@ theorem udp_new_net_default :
     simp only [refS, bind_ok, sock0, hc1f, hc2f, Bool.false_eq_true, ↓reduceIte, h01]
     exact hqf1
   have hqf : memory.queues_fit (refS Meta) (mutS Meta) (refS U8) (mutS U8) oneRow (some sock0)
-      ⟨1#usize, 8#usize, 8192#usize, 16#usize, 16384#usize⟩ = ok true := by
+      (UdpBuild.layout 1#usize 8#usize 8192#usize 16#usize 16384#usize) = ok true := by
     unfold memory.queues_fit
     rw [hhalf, bind_ok, show oneRow.count (some sock0) = ok 1#usize from rfl, bind_ok]
     exact hqf0
@@ -205,12 +210,12 @@ theorem udp_new_net_default :
   rw [show memory.queues_fit memOne.coreconvertAsRefSelf_MetaSliceMetaInst
       memOne.coreconvertAsMutSelf_MetaSliceMetaInst memOne.coreconvertAsRefSelf_PayloadSliceU8Inst
       memOne.coreconvertAsMutSelf_PayloadSliceU8Inst memOne.fictionet_corelayerRowsSelf_RowsSocketInst
-      (some sock0) ⟨1#usize, 8#usize, 8192#usize, 16#usize, 16384#usize⟩ = ok true from hqf]
+      (some sock0) (UdpBuild.layout 1#usize 8#usize 8192#usize 16#usize 16384#usize) = ok true from hqf]
   have hs4 : source4_of 167772161#u32 noAddrs = ok 167772161#u32 := by
     unfold source4_of; simp
-  have bootstrap : BootstrapMode.configured memOne = ok ⟨.Off, ()⟩ := by
+  have bootstrap : BootstrapMode.configured memOne = ok (UdpBuild.bootstrapMode .Off) := by
     unfold BootstrapMode.configured
-    change ((ok Bootstrap.Off : Result Bootstrap) >>= fun b => ok (⟨b, ()⟩ : BootstrapMode Unit)) = _
+    change ((ok Bootstrap.Off : Result Bootstrap) >>= fun b => ok ((UdpBuild.bootstrapMode b) : BootstrapMode Unit)) = _
     simp only [Bind.bind, bind_ok]
   simp only [bind_ok, ↓reduceIte, hnl0, hs4, bootstrap]
   rfl

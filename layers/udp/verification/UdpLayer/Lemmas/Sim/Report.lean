@@ -4,6 +4,10 @@ import UdpLayer.Lemmas.Rfc.IpRecord
 import UdpLayer.Lemmas.Rfc.Options
 import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Record.Clause.Host
+import UdpLayer.Record.Build.Control
+import UdpLayer.Record.Build.IcmpMessage
+import UdpLayer.Record.Build.ReceivePort
+import UdpLayer.Record.Build.TransportError
 
 /-! # An ICMP error report keeps `Sim`
 
@@ -324,31 +328,17 @@ theorem report_sim
         · rw [hdstOct]
           exact hb1v.1 rfl
       have hrp : Socket.receive_port mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s' =
-          ok ⟨s'.address, s'.port, s'.remote⟩ := rfl
+          ok (UdpBuild.receivePort s'.port (address := s'.address) (remote := s'.remote)) := rfl
       obtain ⟨aSrc, haSrc, haSrcV6, haSrcOct⟩ := errored_source_total e
       obtain ⟨aDst, haDst, haDstOct⟩ := errored_destination_total e
       obtain ⟨oSd, hoSd, hoSdOct⟩ := errored_specific_destination_total e
       have hmsg := errored_message_total e
       set err' : fictionet_interface_datagrams.TransportError (Slice U8) Msg :=
-        { control :=
-            { source := aSrc
-              destination := aDst
-              hop_limit := e.hop_limit
-              fragment_header := e.fragment_header
-              header := header
-              spec_dest := oSd
-              bytes := bytes }
-          protocol := e.protocol
-          original_header := original
-          quoted := quoted
-          message :=
-            { kind := e.packet.val.getD e.start.val 0#u8
-              code := e.packet.val.getD (e.start.val + 1) 0#u8
-              rest := Std.Array.make 4#usize [
+        (UdpBuild.transportError (UdpBuild.control aSrc aDst e.hop_limit e.fragment_header header oSd bytes) e.protocol original quoted (UdpBuild.icmpMessage (e.packet.val.getD e.start.val 0#u8) (e.packet.val.getD (e.start.val + 1) 0#u8) (Std.Array.make 4#usize [
                 e.packet.val.getD (e.start.val + 4) 0#u8,
                 e.packet.val.getD (e.start.val + 5) 0#u8,
                 e.packet.val.getD (e.start.val + 6) 0#u8,
-                e.packet.val.getD (e.start.val + 7) 0#u8 ] } } with herr'def
+                e.packet.val.getD (e.start.val + 7) 0#u8 ]))) with herr'def
       have herr'_eq : icmpOf err' = erroredOf e := by
         simp only [icmpOf, erroredOf, herr'def, haSrcV6, haSrcOct, haDstOct, hoSdOct,
           hhdrv, hbytesv, horig_sv, hquotedv]
@@ -358,7 +348,7 @@ theorem report_sim
           · split <;> rfl
         · split <;> rfl
         · split <;> rfl
-      refine ⟨.Up (.Icmp at' ⟨s'.address, s'.port, s'.remote⟩ err'),
+      refine ⟨.Up (.Icmp at' (UdpBuild.receivePort s'.port (address := s'.address) (remote := s'.remote)) err'),
         { report := ?_, run := ⟨.passedUp (portOfSock s') (erroredOf e), ⟨UdpClause.passedUp_iff.mpr { whole := rfl, not_quench := hsqF, port_held := hpmem, sent := hsent, act_ok := hact }, rfl⟩, herr'_eq, rfl⟩ }⟩
       unfold Udp.report
       cases hv6 : v6

@@ -1,5 +1,6 @@
 import FictionetLayerUdp
 import Udp.Facts.HostSpec
+import UdpLayer.Record.Build.ReceivePort
 
 /-! # The UDP layer's own calls, against `rfc/udp`
 
@@ -123,7 +124,7 @@ theorem bind_rfc
     show Udp.Host.BindRefusalAllowed hosts ports f d _ none .portZero
     exact Or.inl (by simp [h0])
   · have e : Socket.bind refM mutM refP mutP s req =
-        ok (.Bound { address := req.address, port := req.port, remote := req.remote },
+        ok (.Bound (UdpBuild.receivePort req.port (address := req.address) (remote := req.remote)),
           { s with
             port := req.port
             address := req.address

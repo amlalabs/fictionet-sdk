@@ -2,6 +2,7 @@ import UdpLayer.Lemmas.Sim.New
 import UdpLayer.Lemmas.Rfc.Notation
 import UdpLayer.Lemmas.Rfc.SendQueue
 import UdpLayer.Lemmas.Rfc.Sources
+import UdpLayer.Record.Build.BootstrapMode
 
 /-! # `Udp::new` starts in `Sim`
 
@@ -156,7 +157,7 @@ theorem new_sim
     rw [hloop, bind_ok, had, bind_ok, hi4, bind_ok] at hnew
     have mode : BootstrapMode.configured
         mem =
-        ok { mode := b, memory := () } := by
+        ok (UdpBuild.bootstrapMode b) := by
       unfold BootstrapMode.configured
       change (mem.BOOTSTRAP >>= _) = _
       rw [hBOOT]

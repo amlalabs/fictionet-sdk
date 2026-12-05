@@ -1,4 +1,5 @@
 import UdpLayer.Lemmas.Rfc.OtherAddr
+import UdpLayer.Record.Build.Header
 
 /-! # `prepare`
 
@@ -75,7 +76,7 @@ structure Chosen (b : Bootstrap) (n : Usize) (u1 : Udp X M P R AD)
   /-- The datagram's length: header and data. -/
   length : HEADER + m.len = ok i
   /-- The datagram given. -/
-  request : h = ⟨i, rq, 0#usize⟩
+  request : h = (UdpBuild.header i rq)
   /-- Its source and request. -/
   source : (unspecOf m.entry && acquiringOf b) = false ∧
       Udp.sendable { mem with BOOTSTRAP := ok b } u1 m = ok true ∧
@@ -216,7 +217,7 @@ theorem prepare_spec
           rw [hc', hcv'.2 (hcv.1 rfl)]
         have hreq : ∃ addrR, resolved m.local self.source4 self.source6 = ok addrR ∧
             send_of addrR m.remote m.entry i false = ok rq := ⟨addrR, haddrR, hrq⟩
-        refine ⟨some ⟨i, rq, 0#usize⟩, { self with chosen := at' }, {
+        refine ⟨some (UdpBuild.header i rq), { self with chosen := at' }, {
           call := ?_, rows := rfl,
           turn := rfl, source4 := rfl, source6 := rfl, size4_max := rfl, size6_max := rfl,
           send_error := rfl, send_error_at := rfl, addresses := rfl, bootstrap := rfl,
@@ -256,7 +257,7 @@ theorem prepare_spec
           unfold fictionet_interface_datagrams.length; simp only [lift, bind_ok]; split <;> exact ⟨_, rfl⟩
         obtain ⟨rq, hrq⟩ : ∃ rq, send_of m.local m.remote m.entry i true = ok rq := by
           unfold send_of; split <;> simp [hl]
-        refine ⟨some ⟨i, rq, 0#usize⟩, { self with chosen := at' }, {
+        refine ⟨some (UdpBuild.header i rq), { self with chosen := at' }, {
           call := ?_, rows := rfl,
           turn := rfl, source4 := rfl, source6 := rfl, size4_max := rfl, size6_max := rfl,
           send_error := rfl, send_error_at := rfl, addresses := rfl, bootstrap := rfl,

@@ -1,6 +1,8 @@
 import UdpLayer.Lemmas.Sim.Bind
 import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Inv.Sim.Frame
+import UdpLayer.Record.Build.BindRequest
+import UdpLayer.Record.Build.ReceivePort
 
 /-! # `Sim` under small changes
 
@@ -55,7 +57,7 @@ theorem socket_bind_bound
     (s : Socket M P)
     (req : fictionet_interface_datagrams_with_ports.BindRequest) (h0 : req.port ≠ 0#u16) :
     Socket.bind refM mutM refP mutP s req =
-      ok (.Bound { address := req.address, port := req.port, remote := req.remote },
+      ok (.Bound (UdpBuild.receivePort req.port (address := req.address) (remote := req.remote)),
         { s with
           port := req.port
           address := req.address
@@ -194,10 +196,10 @@ theorem udp_bind_some_ne_zero
     (addr : Option fictionet_core.addresses.Address) (port : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16)
     (hrp0 : rp ≠ 0#u16) :
-    Udp.bind mem s ⟨addr, port, some (ra, rp)⟩ =
+    Udp.bind mem s (UdpBuild.bindRequest port (address := addr) (remote := some (ra, rp))) =
       (match addr with
       | none =>
-        if port = 0#u16 then Udp.bind_ephemeral mem s ⟨none, port, some (ra, rp)⟩
+        if port = 0#u16 then Udp.bind_ephemeral mem s (UdpBuild.bindRequest port (remote := some (ra, rp)))
         else do
           let count ← mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows
           let (bo, o, t) ← Udp.bind_loop2 mem s.rows s.source4 s.source6 s.addresses port ra rp count
@@ -208,7 +210,7 @@ theorem udp_bind_some_ne_zero
         if b then
           let b1 ← same_family a ra
           if b1 then
-            if port = 0#u16 then Udp.bind_ephemeral mem s ⟨some a, port, some (ra, rp)⟩
+            if port = 0#u16 then Udp.bind_ephemeral mem s (UdpBuild.bindRequest port (address := some a) (remote := some (ra, rp)))
             else do
               let count ← mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows
               let (bo, o, t) ← Udp.bind_loop3 mem s.rows s.source4 s.source6 s.addresses a port ra rp

@@ -1,5 +1,7 @@
 import LayerUdpAcceptance.Net
 import UdpLayer.Top.Rfc.Send
+import UdpLayer.Record.Build.BindRequest
+import UdpLayer.Record.Build.ReceivePort
 
 /-! # RFC acceptance of the UDP layer: binding port 53
 
@@ -17,8 +19,8 @@ def emptySl : Slice U8 := sl []
 /-- `Udp.call` binding port 53 on `initLayer` succeeds at handle `0` and leaves
 `bound53Layer`. -/
 theorem init_bind53 :
-    Udp.call memOne initLayer 0#u64 (.Bind ⟨none, 53#u16, none⟩) emptySl =
-      ok (some (.Bound (.Bound ⟨none, 53#u16, none⟩) (some 0#usize)), bound53Layer, emptySl) := by
+    Udp.call memOne initLayer 0#u64 (.Bind (UdpBuild.bindRequest 53#u16)) emptySl =
+      ok (some (.Bound (.Bound (UdpBuild.receivePort 53#u16)) (some 0#usize)), bound53Layer, emptySl) := by
   have h01 : 0#usize + 1#usize = ok 1#usize := by
     obtain ⟨z, hz, hzv⟩ := ok_of_spec' (Usize.add_spec (x := 0#usize) (y := 1#usize) (by scalar_tac))
     have : z = 1#usize := UScalar.eq_of_val_eq (by simpa using hzv)
@@ -26,8 +28,8 @@ theorem init_bind53 :
   have hlt01 : (0#usize : Usize) < 1#usize := by decide
   have hnlt11 : ¬ ((1#usize : Usize) < 1#usize) := by decide
   have h53ne0 : (53#u16 : U16) ≠ 0#u16 := by decide
-  have hsb : Socket.bind (refS Meta) (mutS Meta) (refS U8) (mutS U8) sock0 ⟨none, 53#u16, none⟩ =
-      ok (.Bound ⟨none, 53#u16, none⟩, sock53Bound) := by
+  have hsb : Socket.bind (refS Meta) (mutS Meta) (refS U8) (mutS U8) sock0 (UdpBuild.bindRequest 53#u16) =
+      ok (.Bound (UdpBuild.receivePort 53#u16), sock53Bound) := by
     unfold Socket.bind Socket.receive_port
     simp only [sock0, sock53Bound, h53ne0, ↓reduceIte, bind_ok]
   have hck : Socket.check_source (refS Meta) (mutS Meta) (refS U8) (mutS U8) sock53Bound 167772161#u32
@@ -54,7 +56,7 @@ theorem init_bind53 :
     simp only [sock53Bound, h4, h6, hq, bind_ok]
     rfl
   have hloop1 : Udp.bind_loop0 memOne (some sock0) 167772161#u32 0#u128 noAddrs 53#u16 1#usize 0#usize
-      1#usize = ok (.Bound ⟨none, 53#u16, none⟩, some 0#usize, some sock53Top) := by
+      1#usize = ok (.Bound (UdpBuild.receivePort 53#u16), some 0#usize, some sock53Top) := by
     rw [Udp.bind_loop0]
     simp only [hnlt11, ↓reduceIte]
     dsimp only [memOne]
@@ -62,15 +64,15 @@ theorem init_bind53 :
     simp [hsb, show refAd.as_ref noAddrs = ok noAddrs from rfl, hck]
   have hloop0 : Udp.bind_loop0 memOne (some sock0) 167772161#u32 0#u128 noAddrs 53#u16 1#usize
       core.num.Usize.MAX 0#usize =
-      ok (.Bound ⟨none, 53#u16, none⟩, some 0#usize, some sock53Top) := by
+      ok (.Bound (UdpBuild.receivePort 53#u16), some 0#usize, some sock53Top) := by
     rw [Udp.bind_loop0]
     simp only [hlt01, ↓reduceIte]
     have hr0 : memOne.fictionet_corelayerRowsSelf_RowsSocketInst.row (some sock0) 0#usize = ok (some sock0) := rfl
     have hp0 : sock0.port = 0#u16 := rfl
     rw [hr0]
     simp only [bind_ok, hp0, ↓reduceIte, h01, hloop1]
-  have hbind : Udp.bind memOne initLayer ⟨none, 53#u16, none⟩ =
-      ok (.Bound (.Bound ⟨none, 53#u16, none⟩) (some 0#usize), bound53Layer) := by
+  have hbind : Udp.bind memOne initLayer (UdpBuild.bindRequest 53#u16) =
+      ok (.Bound (.Bound (UdpBuild.receivePort 53#u16)) (some 0#usize), bound53Layer) := by
     unfold Udp.bind
     have hc0 : memOne.fictionet_corelayerRowsSelf_RowsSocketInst.count initLayer.rows = ok 1#usize := rfl
     simp only [h53ne0, ↓reduceIte, hc0, bind_ok]

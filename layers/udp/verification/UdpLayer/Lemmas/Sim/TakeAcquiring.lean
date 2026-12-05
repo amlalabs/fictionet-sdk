@@ -5,6 +5,7 @@ import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Lemmas.Memory
 import UdpLayer.Inv.Sim.Frame
 import UdpLayer.Record.Clause.Host
+import UdpLayer.Record.Build.Meta
 
 /-! # `take` while acquiring an address keeps `Sim`
 
@@ -286,7 +287,7 @@ theorem take_acquiring_sim
           rw [List.map_take, parseHeader_take _ _ (by rw [hdl, hHlen]; exact h8), ← hbytes]
           exact hp
         obtain ⟨ch, hcs, hcsv⟩ := checksummed_spec s0 H hpS0
-        set m0 : Meta := ⟨dst, src, sport, 0#usize, 0#usize, .Datagram sp ch (Slice.len opts)⟩ with hm0def
+        set m0 : Meta := (UdpBuild.queueMeta dst src sport 0#usize 0#usize (.Datagram sp ch (Slice.len opts))) with hm0def
         obtain ⟨b, q', hpo⟩ := push_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP hv m0 opts s2
         have hpush := hpo.call
         have hfalse := hpo.full

@@ -1,4 +1,5 @@
 import UdpLayer.Lemmas.Rfc.OtherAddr
+import UdpLayer.Record.Build.Meta
 
 /-! # A translated queue as a list of entries
 
@@ -352,11 +353,11 @@ structure PushTxQueued (es : List Meta) (q' : Queue M P) (loc rem : fictionet_co
   /-- The octets are as many. -/
   pay_len : pay'.length = pay.length
   /-- The queue holds `es` then the new entry. -/
-  view : View refM refP q' (es ++ [⟨loc, rem, port, at', Slice.len data, entry⟩]) met' pay'
+  view : View refM refP q' (es ++ [UdpBuild.queueMeta loc rem port at' (Slice.len data) entry]) met' pay'
   /-- Every other entry's octets are as they were. -/
   keeps : ∀ e ∈ es, octetsOf pay'.val e = octetsOf pay.val e
   /-- The new run holds `data`. -/
-  reads : octetsOf pay'.val ⟨loc, rem, port, at', Slice.len data, entry⟩ = data.val
+  reads : octetsOf pay'.val (UdpBuild.queueMeta loc rem port at' (Slice.len data) entry) = data.val
 
 /-- What `push` answers on a queue holding `es`: appended (`true`,
 `PushTxQueued`), or nothing changed (`false`), only when the queue holds an
@@ -422,7 +423,7 @@ theorem push_tx_view
       rw [hslotv, hs1v, slice_len_val, v.len]
     have hslotlt : slot.val < met.length := by
       rw [hslot_eq]; exact Nat.mod_lt _ v.entries
-    set m' : Meta := ⟨loc, rem, port, at', Slice.len data, entry⟩ with hm'def
+    set m' : Meta := (UdpBuild.queueMeta loc rem port at' (Slice.len data) entry) with hm'def
     obtain ⟨met', hupd, hmet'v⟩ := ok_of_spec (Slice.update_spec met slot m' hslotlt)
     have hml : met'.length = met.length := by
       show met'.val.length = met.val.length

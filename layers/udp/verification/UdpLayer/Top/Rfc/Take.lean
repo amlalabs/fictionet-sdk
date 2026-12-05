@@ -1,6 +1,8 @@
 import UdpLayer.Lemmas.Rfc.Options
 import UdpLayer.Lemmas.Rfc.Sources
 import UdpLayer.Record.Clause.Host
+import UdpLayer.Record.Build.PortUnreachable
+import UdpLayer.Record.Build.Meta
 
 /-! # The UDP layer's receive against `rfc/udp`
 
@@ -328,7 +330,7 @@ theorem take_rfc
               fun hnf => absurd (huv.1 rfl) hnf⟩
         have huf : u = false := by simpa using hut
         subst huf
-        refine ⟨.Refused { datagram := dg }, self, ?_, ctx, hctx, rfl, rfl, ?_, hnorej⟩
+        refine ⟨.Refused (UdpBuild.portUnreachable dg), self, ?_, ctx, hctx, rfl, rfl, ?_, hnorej⟩
         · unfold Udp.take
           simp [hacq, hends, hbin, hr, hs0, hc, hsv, fictionet_pz.byteorder.U16.get, ← hportdef,
             ← hsportdef, hspc, hfind, hu]
@@ -397,7 +399,7 @@ theorem take_rfc
         have hoptl : opts.length = a.options.length := by
           rw [← hoptsv, octs_length]
         obtain ⟨b, q', hpo⟩ := push_parts_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst (Lawful.of_chain hM) (Lawful.of_chain hP) s.rx
-          ⟨dst, src, sport, 0#usize, 0#usize, .Datagram sp c (Slice.len opts)⟩ opts s2 met pay hmet
+          (UdpBuild.queueMeta dst src sport 0#usize 0#usize (.Datagram sp c (Slice.len opts))) opts s2 met pay hmet
           hpay hlq hsq htq hpover hdouble
         have hpush := hpo.call
         have hfalse := hpo.full
@@ -445,7 +447,7 @@ theorem take_rfc
             opts.val ++ s2.val, hmet, hpay, ?_, ?_, ?_, ⟨pay', hpq, hpv⟩, hst, hln, ?_⟩
           · rw [List.map_append, hoptsv, hs2data]
           · simp only [List.length_append, Slice.length] at hlenv hat ⊢; omega
-          · refine ⟨_, ⟨dst, src, sport, at', len, .Datagram sp c (Slice.len opts)⟩, sp, c,
+          · refine ⟨_, (UdpBuild.queueMeta dst src sport at' len (.Datagram sp c (Slice.len opts))), sp, c,
               Slice.len opts, hmq, ?_, rfl,
               rfl, rfl, by simp only [List.length_append, Slice.length] at hlenv ⊢; omega,
               rfl, rfl, by rw [slice_len_val, hoptl], ?_, ?_⟩
