@@ -400,6 +400,27 @@ def TcpRowsEquiv (mem : memory.Memory M Bf Rn Rw Ow)
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
   s0.generation = s.generation
 
+theorem TcpRowsEquiv.owed {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
+    (h : TcpRowsEquiv mem s0 s) : s0.owed = s.owed := h.1
+
+theorem TcpRowsEquiv.owed_len {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
+    (h : TcpRowsEquiv mem s0 s) : s0.owed_len = s.owed_len := h.2.2.1
+
+theorem TcpRowsEquiv.key {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
+    (h : TcpRowsEquiv mem s0 s) : s0.key = s.key := h.2.2.2.1
+
+theorem TcpRowsEquiv.count {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
+    (h : TcpRowsEquiv mem s0 s) :
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s0.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows :=
+  h.2.2.2.2.2.2.2.2.2.2.2.2.1
+
+theorem TcpRowsEquiv.with_reports {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
+    (h : TcpRowsEquiv mem s0 s) (pending : Bool) :
+    TcpRowsEquiv mem { s0 with reports_owed := pending } { s with reports_owed := pending } := by
+  simp only [TcpRowsEquiv, eq_self] at h ⊢
+  tauto
+
 theorem TcpRowsEquiv.generation {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
     (h : TcpRowsEquiv mem s0 s) : s0.generation = s.generation :=
   h.2.2.2.2.2.2.2.2.2.2.2.2.2.2

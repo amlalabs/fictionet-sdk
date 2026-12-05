@@ -21,23 +21,6 @@ namespace TcpLayerTakeGeneral
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- The parts of `TcpRowsEquiv` this file reads, named once: its conjuncts by
-position live here only. -/
-private theorem sameKey' {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}
-    (h : TcpRowsEquiv mem a b) : a.key = b.key := h.2.2.2.1
-
-private theorem sameCount {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}
-    (h : TcpRowsEquiv mem a b) :
-    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count a.rows =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count b.rows :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.1
-
-private theorem sameRows {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}
-    (h : TcpRowsEquiv mem a b) (j : Usize) :
-    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row a.rows j =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row b.rows j :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j
-
 /-- An `Arrive` run on `b` is one on `a` when the two have the same rows. -/
 theorem arrive_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     {a b b' : Tcp M Bf Rn Rw Ow} (hobs : TcpRowsEquiv mem a b) {at_ : Usize}
@@ -49,10 +32,10 @@ theorem arrive_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStora
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut b.rows at_ = ok (o, back) →
       ∃ backA, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut a.rows at_ = ok (o, backA) := by
     intro o back slot
-    obtain ⟨oA, backA, readA, slotA⟩ := laws.rows.1 a.rows at_
-    obtain ⟨oB, _, readB, slotB⟩ := laws.rows.1 b.rows at_
+    obtain ⟨oA, backA, readA, slotA⟩ := laws.read_row_mut a.rows at_
+    obtain ⟨oB, _, readB, slotB⟩ := laws.read_row_mut b.rows at_
     rw [slot] at slotB
-    have same := sameRows hobs at_
+    have same := hobs.row at_
     rw [readA, readB, ← (Prod.mk.inj (Result.ok_injective slotB)).1] at same
     rw [Result.ok_injective same] at slotA
     exact ⟨backA, slotA⟩
@@ -60,20 +43,20 @@ theorem arrive_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStora
   | vacant slot =>
     obtain ⟨backA, slotA⟩ := sameSlot slot
     refine ⟨_, .vacant slotA, ?_⟩
-    rw [laws.rows.2.2.2 a.rows at_ backA slotA, laws.rows.2.2.2 b.rows at_ _ slot]
+    rw [laws.keep_vacant_row a.rows at_ backA slotA, laws.keep_vacant_row b.rows at_ _ slot]
     exact hobs
   | @live row row' back reply tos hop tsVal owed slot arrived fields owe =>
     obtain ⟨backA, slotA⟩ := sameSlot slot
-    obtain ⟨countA, rowsA⟩ := laws.rows.2.1 a.rows at_ row backA slotA row'
-    obtain ⟨countB, rowsB⟩ := laws.rows.2.1 b.rows at_ row back slot row'
+    obtain ⟨countA, rowsA⟩ := laws.write_row_mut a.rows at_ row backA slotA row'
+    obtain ⟨countB, rowsB⟩ := laws.write_row_mut b.rows at_ row back slot row'
     have written : TcpRowsEquiv mem { a with rows := backA (some row') }
         { b with rows := back (some row') } :=
-      tcpRowsEquiv_with_rows hobs (countA.trans ((sameCount hobs).trans countB.symm))
+      tcpRowsEquiv_with_rows hobs (countA.trans (hobs.count.trans countB.symm))
         fun j => by
           rw [rowsA j, rowsB j]
           split
           · rfl
-          · exact sameRows hobs j
+          · exact hobs.row j
     have reported : TcpRowsEquiv mem
         (if row'.reports.pending then { a with rows := backA (some row'), reports_owed := true }
           else { a with rows := backA (some row') })
@@ -81,8 +64,7 @@ theorem arrive_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStora
           else { b with rows := back (some row') }) := by
       cases row'.reports.pending
       · exact written
-      · obtain ⟨ho, hos, hol, hk, ht, hp, hb, _, hae, hdm, hda, hclk, hcnt, hrow⟩ := written
-        exact ⟨ho, hos, hol, hk, ht, hp, hb, rfl, hae, hdm, hda, hclk, hcnt, hrow⟩
+      · exact written.with_reports true
     obtain ⟨owedA, oweA, owedEquiv⟩ : ∃ owedA,
         Owe mem (if row'.reports.pending then { a with rows := backA (some row'), reports_owed := true }
           else { a with rows := backA (some row') })
@@ -92,7 +74,7 @@ theorem arrive_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStora
       | reset replied readEnds owe =>
         obtain ⟨owedA, oweA, equiv⟩ := owe_with_ts_equiv reported _ _ _ _ _ _ _ owe
         exact ⟨owedA, .reset replied readEnds oweA, equiv⟩
-    have sameKey : a.key = b.key := sameKey' hobs
+    have sameKey : a.key = b.key := hobs.key
     exact ⟨owedA, .live slotA (by rw [sameKey]; exact arrived) fields oweA, owedEquiv⟩
 
 /-- An `AtRow` run on `b` is one on `a` when the two have the same rows and
@@ -103,8 +85,8 @@ theorem atRow_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorag
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ce : Bool} {eff : U64}
     {r : Arrived} (run : AtRow mem b at_ network bytes decoded sg ce eff r b') :
     ∃ a', AtRow mem a at_ network bytes decoded sg ce eff r a' ∧ TcpRowsEquiv mem a' b' := by
-  have sameOwed : a.owed = b.owed := hobs.1
-  have sameLen : a.owed_len = b.owed_len := hobs.2.2.1
+  have sameOwed : a.owed = b.owed := hobs.owed
+  have sameLen : a.owed_len = b.owed_len := hobs.owed_len
   have rowReset := row_would_owe_reset_equiv hobs at_ sg
   have synReset := listen_syn_would_owe_reset_equiv hobs at_ sg decoded.options.mss
   cases run with

@@ -1,5 +1,6 @@
 import RfcAcceptance
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Tcp.TakeGeneral
 import Endpoints
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
@@ -1376,8 +1377,12 @@ theorem lt_10000 : congestion.loss_threshold 10000#u64 1460#u64 = ok 5000#u64 :=
 
 theorem take_empty_dropped :
     Tcp.take testMem testHost v4 (sl []) .Taken 0#u64 = ok (.Dropped, testHost) := by
-  unfold Tcp.take Tcp.take_general fictionet_proto_tcp.segment.decode_received
-  simp [testHost, sl, fictionet_proto_tcp.segment.FIXED_LEN, TcpLayerStepClock.step_clock_at_clock]
+  have clock : Tcp.step_clock testMem testHost 0#u64 = ok (0#u64, testHost) :=
+    TcpLayerStepClock.step_clock_at_clock testMem rfl
+  have decode : fictionet_proto_tcp.segment.decode_received v4 (sl []) = ok (.Err .TooShort) := by
+    simp [fictionet_proto_tcp.segment.decode_received, fictionet_proto_tcp.segment.FIXED_LEN, sl]
+  have general := TcpLayerTakeGeneral.of_run testMem (syns := .Taken) (ce := false) (.dropped clock decode)
+  simpa [Tcp.take, clock, sl] using general
 
 theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by
   simp [syns_of, plainDatagram]
