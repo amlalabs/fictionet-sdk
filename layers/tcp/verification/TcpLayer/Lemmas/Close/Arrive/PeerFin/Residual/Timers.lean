@@ -522,9 +522,11 @@ theorem peerFin_closeWait_dup_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
   have w_four := hwf.connected
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_kaf, -, -, o_lh,
     -, -, -, -, -, -⟩ := w_four hft
-  obtain ⟨_, hst2, hrecv2, _, _, _, _, _, _⟩ :=
+  have ackStage :=
     open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot) (hRows.cold_mask_sound _ _ hslot)
       hlift ⟨hlo, hhi⟩ hgo
+  have hst2 := ackStage.state_after
+  have hrecv2 := ackStage.recv_kept
   have hcw2 : c2.state = .CloseWait := by rw [hcw] at hst2; exact hst2
   have hcw_fin : c.state = .CloseWait → ∀ at', c.send.fin ≠ .Sent at' := by
     intro _ at' hsf

@@ -170,9 +170,11 @@ theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat
   have hopen : IsOpenDataState c.state := by rcases hst with h0 | h0 | h0 <;> simp [IsOpenDataState, h0]
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
   obtain ⟨ack, hlift, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
-  obtain ⟨_, hst2, hrecv2, _, _, _, _, _, _⟩ :=
+  have ackStage :=
     open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot) (hRows.cold_mask_sound _ _ hslot)
       hlift ⟨hlo, hhi⟩ hgo
+  have hst2 := ackStage.state_after
+  have hrecv2 := ackStage.recv_kept
   obtain ⟨c3, c4, c5, c0, y, c6, hc3, a2, a3, a4, a5, -, -, -, -, h5fin, -, -, -, -, -,
     -, -, -, hylt, -, hyfresh, hyst2, hyT, -, -, -, hyfin, -, -, -, -, -, hc'eq, -⟩ :=
     peerFin_in_order_step hRows hslot hmatch0 env hst hfresh hnoKept hseg hrst hsyn hack hfin
@@ -342,9 +344,11 @@ theorem peerFin_in_order_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
   have hopen : IsOpenDataState c.state := by rcases hst with h0 | h0 | h0 <;> simp [IsOpenDataState, h0]
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
   obtain ⟨ack, hlift, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
-  obtain ⟨_, hst2, hrecv2, _, _, _, _, _, _⟩ :=
+  have ackStage :=
     open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot) (hRows.cold_mask_sound _ _ hslot)
       hlift ⟨hlo, hhi⟩ hgo
+  have hst2 := ackStage.state_after
+  have hrecv2 := ackStage.recv_kept
   obtain ⟨c3, c4, c5, c0, y, c6, hc3, a2, a3, a4, a5, -, -, -, -, h5fin, -, -, -, -, -,
     -, -, hyn, hylt, -, hyfresh, hyst2, hyT, -, hyB, -, hyfin, -, -, -, -, -, hc'eq, -⟩ :=
     peerFin_in_order_step hRows hslot hmatch0 env hst hfresh hnoKept hseg hrst hsyn hack hfin

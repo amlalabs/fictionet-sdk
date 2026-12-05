@@ -232,9 +232,8 @@ theorem kept_join_timers_fw
     exact hin
   obtain ⟨ackL, hliftL, hlo, hhi⟩ :=
     TcpLayerTopDataArriveQuietInputs.open_go_ack_lift (mem := mem) (laws := laws) env hgo
-  obtain ⟨_, -, hrecv2, -, -, -, -, -, -⟩ :=
-    open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
-      (hRows.cold_mask_sound _ _ hslot) hliftL ⟨hlo, hhi⟩ hgo
+  have hrecv2 := (open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
+      (hRows.cold_mask_sound _ _ hslot) hliftL ⟨hlo, hhi⟩ hgo).recv_kept
   -- The ACK stage (`arrive_ack_with`) on the timers, the clock and the idle state.
   obtain ⟨-, hnow2, hidle2, hkam2, hutm2, hkao2, hkaf2, hlh2, hpr2,
       hrto2, hpersF2, hpersW2, htw2, htwf2, -, hwake2, hidleOff2,

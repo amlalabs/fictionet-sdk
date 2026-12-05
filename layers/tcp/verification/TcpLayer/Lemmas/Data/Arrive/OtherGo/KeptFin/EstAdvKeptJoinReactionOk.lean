@@ -433,10 +433,14 @@ theorem kept_join_step
     exact hin
   obtain ⟨ackL, hliftL, hlo, hhi⟩ :=
     TcpLayerTopDataArriveQuietInputs.open_go_ack_lift (mem := mem) (laws := laws) env hgo
-  obtain ⟨_, hst2, hrecv2, _, _, _, _, hnow2, hrep2⟩ :=
+  have ackStage :=
     TcpLayerTopCloseArrivePeerFin.open_data_ack_go_fields hopen
       (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot)
       (hRows.cold_mask_sound _ _ hslot) hliftL ⟨hlo, hhi⟩ hgo
+  have hst2 := ackStage.state_after
+  have hrecv2 := ackStage.recv_kept
+  have hnow2 := ackStage.clock_kept
+  have hrep2 := ackStage.reports_kept
   have hc2est : c2.state = .Established := by rw [hest] at hst2; exact hst2
   obtain ⟨hc5shape, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any

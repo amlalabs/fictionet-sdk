@@ -184,9 +184,11 @@ theorem peerFin_closeWait_dup_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
     rw [TcpLayerTopCloseArriveSpec.arrive_has_spec] at h1
     exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hfl]; exact hfin)
   obtain ⟨ack, hlift, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
-  obtain ⟨_, hst2, hrecv2, _, _, _, _, _, _⟩ :=
+  have ackStage :=
     open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot) (hRows.cold_mask_sound _ _ hslot)
       hlift ⟨hlo, hhi⟩ hgo
+  have hst2 := ackStage.state_after
+  have hrecv2 := ackStage.recv_kept
   have hcw2 : c2.state = .CloseWait := by rw [hcw] at hst2; exact hst2
   have hfl' : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]; have := env.flight_le

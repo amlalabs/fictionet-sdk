@@ -194,10 +194,14 @@ theorem peerFin_in_order_step
   have hnot := TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hmatch0.early_above_next hft)
   obtain ⟨ack, hlift, hlo, hhi⟩ :=
     TcpLayerTopDataArriveQuietInputs.open_go_ack_lift (mem := mem) (laws := laws) env hgo
-  obtain ⟨_, hst2, hrecv2, _, _, _, _, hnow2, hrep2⟩ :=
+  have ackStage :=
     TcpLayerTopCloseArrivePeerFin.open_data_ack_go_fields hopen
       (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot)
       (hRows.cold_mask_sound _ _ hslot) hlift ⟨hlo, hhi⟩ hgo
+  have hst2 := ackStage.state_after
+  have hrecv2 := ackStage.recv_kept
+  have hnow2 := ackStage.clock_kept
+  have hrep2 := ackStage.reports_kept
   obtain ⟨hcms2, h2recv, -, -, -, -, -, -, h2st⟩ :=
     TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) env hgo
   have h2st' : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2 := by

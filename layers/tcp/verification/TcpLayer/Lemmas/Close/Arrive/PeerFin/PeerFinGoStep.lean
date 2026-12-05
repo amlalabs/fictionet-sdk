@@ -511,6 +511,25 @@ theorem peer_fin_returns
 
 #print axioms peer_fin_returns
 
+/-- The facts read from the ACK stage of an open data row. -/
+structure OpenDataAckGoFacts {B E : Type} (c c2 : conn.Conn B E) (ack : U64)
+    (step : arrive.Step) : Prop where
+  step_go : step = .Go
+  state_after :
+    let finAcked := match c.send.fin with
+      | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
+      | _ => false
+    c2.state = match c.state with
+      | .FinWait1 => if finAcked then .FinWait2 else .FinWait1
+      | state => state
+  recv_kept : c2.recv = c.recv
+  fin_kept : c2.send.fin = c.send.fin
+  una_after : c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una)
+  iss_kept : c2.send.iss = c.send.iss
+  max_kept : c2.send.max = c.send.max
+  clock_kept : c2.now = c.now
+  reports_kept : c2.reports = c.reports
+
 /-- Read the selected ACK stage before the text and peer FIN change the receiving state. -/
 theorem open_data_ack_go_fields
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -526,17 +545,7 @@ theorem open_data_ack_go_fields
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (step, c2)) :
-    step = .Go ∧
-    (let finAcked := match c.send.fin with
-      | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
-      | _ => false
-     c2.state = match c.state with
-       | .FinWait1 => if finAcked then .FinWait2 else .FinWait1
-       | state => state) ∧
-    c2.recv = c.recv ∧ c2.send.fin = c.send.fin ∧
-    c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
-    c2.send.iss = c.send.iss ∧ c2.send.max = c.send.max ∧ c2.now = c.now ∧
-    c2.reports = c.reports := by
+    OpenDataAckGoFacts c c2 ack step := by
   unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf
   obtain ⟨_, ring, _, _, _, _, board, _, _, _, _, _, _, _, _, bounds⟩ := wf
   obtain ⟨iss, issUna, unaNext, nextMax, maxLimit, span, _, _, shift, _, _, _, recvEdge,
@@ -564,22 +573,30 @@ theorem open_data_ack_go_fields
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, transition⟩ := inside hrange
-  dsimp only at transition ⊢
+  dsimp only at transition
   cases fin : (match c.send.fin with
     | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
     | _ => false)
   · obtain ⟨go, same, _, _, reports, localFin, _⟩ := transition.1 fin
-    exact ⟨go, by cases state : c.state <;> simp [fin, same, state],
-      recvRead, localFin, unaRead, issRead, maxRead, clockRead, reports⟩
+    exact {
+      step_go := go, state_after := by cases state : c.state <;> simp [fin, same, state]
+      recv_kept := recvRead, fin_kept := localFin, una_after := unaRead
+      iss_kept := issRead, max_kept := maxRead, clock_kept := clockRead, reports_kept := reports }
   · obtain ⟨wait, _, _, other⟩ := transition.2 fin
     cases state : c.state with
     | FinWait1 =>
       obtain ⟨go, next, _, _, _, reports, localFin, _⟩ := wait state
-      exact ⟨go, by simp [state, fin, next], recvRead, localFin, unaRead, issRead, maxRead, clockRead, reports⟩
+      exact {
+        step_go := go, state_after := by simp [state, fin, next]
+        recv_kept := recvRead, fin_kept := localFin, una_after := unaRead
+        iss_kept := issRead, max_kept := maxRead, clock_kept := clockRead, reports_kept := reports }
     | Established | FinWait2 | CloseWait =>
       obtain ⟨go, same, _, _, reports, localFin, _⟩ :=
         other (by simp [state]) (by simp [state]) (by simp [state])
-      exact ⟨go, by simp [state, fin, same], recvRead, localFin, unaRead, issRead, maxRead, clockRead, reports⟩
+      exact {
+        step_go := go, state_after := by simp [state, fin, same]
+        recv_kept := recvRead, fin_kept := localFin, una_after := unaRead
+        iss_kept := issRead, max_kept := maxRead, clock_kept := clockRead, reports_kept := reports }
     | _ => simp [IsOpenDataState, state] at openRow
 
 /-- On any `IsOpenDataState` row (`Established`, `FinWait1`, `FinWait2`, `CloseWait`),
@@ -601,7 +618,7 @@ theorem open_data_ack_always_go
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (step, c2)) :
     step = .Go :=
-  (open_data_ack_go_fields openRow wf sound hlift hrange hgo).1
+  (open_data_ack_go_fields openRow wf sound hlift hrange hgo).step_go
 
 #print axioms open_data_ack_go_fields
 #print axioms open_data_ack_always_go

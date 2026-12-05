@@ -469,8 +469,10 @@ theorem peerFin_closeWait_dup_outside_ecn
     exact (TcpLayerArrive.ok_inj h1).trans hfin'
   obtain ⟨ack, hlift, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
   have hwf := slotWf_of_rowsInv hRows hslot
-  obtain ⟨_, hst2, hrecv2, _, _, _, _, _, _⟩ :=
+  have ackStage :=
     open_data_ack_go_fields hopen hwf (hRows.cold_mask_sound _ _ hslot) hlift ⟨hlo, hhi⟩ hgo
+  have hst2 := ackStage.state_after
+  have hrecv2 := ackStage.recv_kept
   have hcw2 : c2.state = .CloseWait := by rw [hcw] at hst2; exact hst2
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
     aogw_go_tail_shape _ _ _ _ c sg bytes sack sackLen ce _ c' c2 hrun hr' hm hpass hsyn' hack' hgo

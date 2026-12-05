@@ -355,8 +355,8 @@ theorem peerFin_ecn_hold_clock {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     have hrange : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val := by
       by_contra hn; cases (hout (by omega)).1
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hnow2, -⟩ := hin2 hrange
-    obtain ⟨_, hst2, -⟩ := open_data_ack_go_fields hst (slotWf_of_rowsInv hRows hslot)
-      (hRows.cold_mask_sound _ _ hslot) hlift' hrange hgo
+    have hst2 := (open_data_ack_go_fields hst (slotWf_of_rowsInv hRows hslot)
+      (hRows.cold_mask_sound _ _ hslot) hlift' hrange hgo).state_after
     have hc2_ne : c2.state ≠ .Closed ∧ c2.state ≠ .TimeWait := by
       rcases TcpLayerTopDataArriveDueKeep.open_cases hst with h0 | h0 | h0 | h0 <;> rw [h0] at hst2
       · simp [hst2]

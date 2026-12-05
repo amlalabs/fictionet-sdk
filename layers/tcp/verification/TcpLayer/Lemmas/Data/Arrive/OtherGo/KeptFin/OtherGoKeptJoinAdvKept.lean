@@ -556,9 +556,11 @@ theorem peerFin_est_kept_adv_procRowOk
       hedge'
   have hsamp_ok := (TcpLayerTopDataGeneralGoRttInputs.open_rtt_inputs hRows hslot hmatch0 env
     hseg hrst hsyn hack hnet hdst hsrc hgo hlift htv).1 bts (ce && ecnOn c) []
-  obtain ⟨_, hst2, hrecv2, _, _, _, _, _, _⟩ :=
+  have ackStage :=
     open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
       (hRows.cold_mask_sound _ _ hslot) hlift ⟨by omega, hack_le⟩ hgo
+  have hst2 := ackStage.state_after
+  have hrecv2 := ackStage.recv_kept
   have hc2est : c2.state = .Established := by rw [hest] at hst2; exact hst2
   have hc2tw : c2.state ≠ .TimeWait := by rw [hc2est]; intro h0; cases h0
   have hfromtw2 : c2.reopen.from_tw = false := by rw [← htk.reopen]; exact hftw

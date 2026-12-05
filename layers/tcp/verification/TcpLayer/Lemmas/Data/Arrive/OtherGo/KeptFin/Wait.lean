@@ -214,10 +214,12 @@ theorem kept_join_step_fw
     exact hin
   obtain ⟨ackL, hliftL, hlo, hhi⟩ :=
     TcpLayerTopDataArriveQuietInputs.open_go_ack_lift (mem := mem) (laws := laws) env hgo
-  obtain ⟨_, -, hrecv2, _, _, _, _, hnow2, -⟩ :=
+  have ackStage :=
     open_data_ack_go_fields hopen
       (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot)
       (hRows.cold_mask_sound _ _ hslot) hliftL ⟨hlo, hhi⟩ hgo
+  have hrecv2 := ackStage.recv_kept
+  have hnow2 := ackStage.clock_kept
   obtain ⟨hc5shape, -, -, hrt5, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any
       (by rw [hrecv2]; exact env.next_lim) hc3 hc4a hc4b hc5a (fun h => hc5b (fun hc => h hA hc))

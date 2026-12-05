@@ -195,9 +195,11 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
   have w_four := hwf.connected
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hedge_lim, -, -, -, -, o_kaf, -, -, o_lh,
     -, -, -, -, -, -⟩ := w_four hft
-  obtain ⟨_, hst2, hrecv2, _, _, _, _, _, _⟩ :=
+  have ackStage :=
     open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot) (hRows.cold_mask_sound _ _ hslot)
       hlift ⟨hlo, hhi⟩ hgo
+  have hst2 := ackStage.state_after
+  have hrecv2 := ackStage.recv_kept
   have hst2_open : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2 := by
     rcases hst with h0 | h0 | h0
     · rw [h0] at hst2; exact Or.inl hst2

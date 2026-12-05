@@ -303,8 +303,10 @@ theorem peerFin_est_kept_quiet_procRowOk
   have hpr_off := peerFin_hpr_off hRows hslot hft hrec
   -- the ACK check's row and the receive tail's ECN steps
   obtain ⟨ackL, hliftL, hlo, hhi⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
-  obtain ⟨_, hst2, hrecv2, -⟩ := open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
+  have ackStage := open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
     (hRows.cold_mask_sound _ _ hslot) hliftL ⟨hlo, hhi⟩ hgo
+  have hst2 := ackStage.state_after
+  have hrecv2 := ackStage.recv_kept
   have hc2est : c2.state = .Established := by rw [hest] at hst2; exact hst2
   have hc2tw : c2.state ≠ .TimeWait := by rw [hc2est]; intro h0; cases h0
   have hfromtw2 : c2.reopen.from_tw = false := by rw [← htk.reopen]; exact hftw

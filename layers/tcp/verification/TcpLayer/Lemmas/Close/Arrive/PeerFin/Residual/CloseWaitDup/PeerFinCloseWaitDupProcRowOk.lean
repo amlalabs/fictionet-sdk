@@ -844,9 +844,12 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
       rw [hlift] at hlift0
       have hack_eq : ack0 = ack := (TcpLayerArrive.ok_inj hlift0).symm
       rw [hack_eq] at hlo0 hhi0
-      obtain ⟨_, hst2, hrecv2, _, hun2, _, _, _, _⟩ :=
+      have ackStage :=
         open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
           (hRows.cold_mask_sound _ _ hslot) hlift ⟨hlo0, hhi0⟩ hgo
+      have hst2 := ackStage.state_after
+      have hrecv2 := ackStage.recv_kept
+      have hun2 := ackStage.una_after
       have hc2cw : c2.state = .CloseWait := by rw [hcw] at hst2; exact hst2
       have hc2tw : c2.state ≠ .TimeWait := by rw [hc2cw]; intro h1; cases h1
       have huna_eq : c'.send.una = ack := by rw [htk.send, hun2]; simp [hadv]
@@ -927,9 +930,8 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         rw [hr0, ← hocDef, ← hcrDef, hoc, hoe, ← hrsDef]
         simp [burstEs, TcpLayerTopDataProcBurst.optEntry]
       rw [hes_eq]
-      obtain ⟨_, _, hrecv2, -⟩ :=
-        open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
-          (hRows.cold_mask_sound _ _ hslot) hlift ⟨hlo0, hhi0⟩ hgo
+      have hrecv2 := (open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
+          (hRows.cold_mask_sound _ _ hslot) hlift ⟨hlo0, hhi0⟩ hgo).recv_kept
       have hfromtw2 : c2.reopen.from_tw = false := by rw [← htk.reopen]; exact hftw
       have hrb := TcpLayerTopDataArriveQuietInputs.open_go_records_bundle (now := now) (bts := bts)
         (arv := arv) (m := m) (sg := sg) hrel hR hRows hslot (Or.inl hopen) hcs_nm hmatch0 hrec hnet hsyn
@@ -982,9 +984,8 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
       rw [hlift] at hlift0
       have hack_eq : ack0 = ack := (TcpLayerArrive.ok_inj hlift0).symm
       rw [hack_eq] at hlo0 hhi0
-      obtain ⟨_, _, hrecv2, -⟩ :=
-        open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
-          (hRows.cold_mask_sound _ _ hslot) hlift ⟨hlo0, hhi0⟩ hgo
+      have hrecv2 := (open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
+          (hRows.cold_mask_sound _ _ hslot) hlift ⟨hlo0, hhi0⟩ hgo).recv_kept
       have hfromtw2 : c2.reopen.from_tw = false := by rw [← htk.reopen]; exact hftw
       have hru : c'.ecn.reduced_until = c2.ecn.reduced_until := by
         rcases hverd with hv | hv
@@ -1059,9 +1060,8 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
       (fun _ => by
         rcases hverd with hv | hv
         · obtain ⟨ack0, hlift0, hlo0, hhi0⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
-          obtain ⟨_, _, hrecv2, -⟩ :=
-            open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
-              (hRows.cold_mask_sound _ _ hslot) hlift0 ⟨hlo0, hhi0⟩ hgo
+          have hrecv2 := (open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
+              (hRows.cold_mask_sound _ _ hslot) hlift0 ⟨hlo0, hhi0⟩ hgo).recv_kept
           have htail := peerFin_tail_ecn env hseg hrst hsyn hack hv hchecks.1 hchecks.2 hgo hrun
             (by rw [hrecv2]; exact env.next_lim) (by rw [← htk.reopen]; exact hftw)
           rw [htail]
@@ -1076,9 +1076,8 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
       (fun _ => by
         rcases hverd with hv | hv
         · obtain ⟨ack0, hlift0, hlo0, hhi0⟩ := open_go_ack_lift (mem := mem) (laws := laws) env hgo
-          obtain ⟨_, _, hrecv2, -⟩ :=
-            open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
-              (hRows.cold_mask_sound _ _ hslot) hlift0 ⟨hlo0, hhi0⟩ hgo
+          have hrecv2 := (open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
+              (hRows.cold_mask_sound _ _ hslot) hlift0 ⟨hlo0, hhi0⟩ hgo).recv_kept
           have htail := peerFin_tail_ecn env hseg hrst hsyn hack hv hchecks.1 hchecks.2 hgo hrun
             (by rw [hrecv2]; exact env.next_lim) (by rw [← htk.reopen]; exact hftw)
           rw [htail]

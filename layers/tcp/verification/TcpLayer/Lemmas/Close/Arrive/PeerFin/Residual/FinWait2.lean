@@ -464,9 +464,8 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     rw [hlift] at hlift0
     have hlo1 : c.send.una.val - c.send.max_window.val ≤ ack.val := by
       rw [TcpLayerArrive.ok_inj hlift0]; exact hlo0
-    obtain ⟨_, _, hrecv2, _, _, _, _, _, _⟩ :=
-      open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
-        (hRows.cold_mask_sound _ _ hslot) hlift ⟨hlo1, hack_le⟩ hgo
+    have hrecv2 := (open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
+        (hRows.cold_mask_sound _ _ hslot) hlift ⟨hlo1, hack_le⟩ hgo).recv_kept
     have hfromtw2 : c2.reopen.from_tw = false := by rw [← htk.reopen]; exact hftw
     have htail := peerFin_tail_ecn env hseg hrst hsyn hack hverd hchecks.1 hchecks.2 hgo hrun
       (by rw [hrecv2]; exact env.next_lim) hfromtw2
@@ -684,9 +683,8 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       rw [hlift] at hlift0
       have hlo1 : c.send.una.val - c.send.max_window.val ≤ ack.val := by
         rw [TcpLayerArrive.ok_inj hlift0]; exact hlo0
-      obtain ⟨_, _, hrecv2, _, _, _, _, _, _⟩ :=
-        open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
-          (hRows.cold_mask_sound _ _ hslot) hlift ⟨hlo1, hack_le'⟩ hgo
+      have hrecv2 := (open_data_ack_go_fields hopen (slotWf_of_rowsInv hRows hslot)
+          (hRows.cold_mask_sound _ _ hslot) hlift ⟨hlo1, hack_le'⟩ hgo).recv_kept
       exact TcpLayerTopStreamClosedPeerFin.sc_nonAdv_quiet
         (x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none) env hmatch0
         hrec.2.1 hft hntw hncl hnss hestL hiu hseg
