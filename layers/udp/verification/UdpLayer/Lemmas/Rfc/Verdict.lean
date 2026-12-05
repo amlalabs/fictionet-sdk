@@ -49,6 +49,37 @@ scoped notation:max "spec " h:max =>
 theorem no_tunnel (port : Nat) : ¬ Udp.TunnelEnabled Udp.noTunnelPorts port := by
   simp [Udp.TunnelEnabled, Udp.TunnelPorts.modeAt, Udp.noTunnelPorts]
 
+/-- What `datagram.read` found reading `octets` (whose octets `b` is), when
+it found a header: its datagram `d` lies inside `octets`, the header and its
+Length are the ones the receive rules read in `b`, `d`'s octets are the
+datagram's, and `checksum_ok` on them decides between a discard and every
+acceptable delivery. -/
+structure ReadOk (ctx : Udp.RecvCtx) (src dst : fictionet_core.addresses.Address)
+    (b : List UInt8) (octets : Slice U8) (d : fictionet_proto_udp.datagram.Datagram) : Prop where
+  /-- The datagram lies inside the octets read. -/
+  within : d.octets.length ≤ octets.length
+  /-- The receive rules find its header. -/
+  header : Udp.parseHeader b = some (spec d.header)
+  /-- Its Length is consistent. -/
+  length_ok : Udp.LengthOk b (spec d.header)
+  /-- Its octets are the datagram's. -/
+  bytes : octs d.octets.val = Udp.datagramBytes b (spec d.header)
+  /-- `checksum_ok` on its octets: false, a discard the rules allow and no
+  acceptance; true with a valid source, no discard and every acceptance of
+  its meaning. -/
+  checked : ∀ o : Slice U8, o.val = d.octets.val → ∃ c, checksum_ok src dst o = ok c ∧
+    (c = false → (∀ D, ¬ Udp.Receive ctx b (.accept D)) ∧ ∃ e, Udp.RejectAllowed ctx b e) ∧
+    (c = true → ctx.sourceInvalid = false →
+      (∀ e, ¬ Udp.RejectAllowed ctx b e) ∧
+      ∀ D : Udp.Delivered, D.srcPort = Udp.replyPort (spec d.header).srcPort →
+        D.dstPort = (spec d.header).dstPort →
+        D.data = Udp.datagramData b (spec d.header) →
+        D.addrs = ctx.addrs →
+        D.checksummed = (if (spec d.header).checksum = 0 then false else true) →
+        D.specificDestination = ctx.specificDestination →
+        Udp.SpecificDestinationValid ctx →
+        Udp.Receive ctx b (.accept D))
+
 /-- A datagram whose header the receive rules find, with no acceptable
 reading, is one the rules discard for some reason. -/
 theorem verdict (ctx : Udp.RecvCtx) (src dst : fictionet_core.addresses.Address)
@@ -58,23 +89,7 @@ theorem verdict (ctx : Udp.RecvCtx) (src dst : fictionet_core.addresses.Address)
       match r with
       | .Err _ => (∀ D, ¬ Udp.Receive ctx (octs octets.val) (.accept D)) ∧
           ∃ e, Udp.RejectAllowed ctx (octs octets.val) e
-      | .Ok d => d.octets.length ≤ octets.length ∧
-          Udp.parseHeader (octs octets.val) = some (spec d.header) ∧
-          Udp.LengthOk (octs octets.val) (spec d.header) ∧
-          octs d.octets.val = Udp.datagramBytes (octs octets.val) (spec d.header) ∧
-          ∀ o : Slice U8, o.val = d.octets.val → ∃ c, checksum_ok src dst o = ok c ∧
-            (c = false → (∀ D, ¬ Udp.Receive ctx (octs octets.val) (.accept D)) ∧
-              ∃ e, Udp.RejectAllowed ctx (octs octets.val) e) ∧
-            (c = true → ctx.sourceInvalid = false →
-              (∀ e, ¬ Udp.RejectAllowed ctx (octs octets.val) e) ∧
-              ∀ D : Udp.Delivered, D.srcPort = Udp.replyPort (spec d.header).srcPort →
-                D.dstPort = (spec d.header).dstPort →
-                D.data = Udp.datagramData (octs octets.val) (spec d.header) →
-                D.addrs = ctx.addrs →
-                D.checksummed = (if (spec d.header).checksum = 0 then false else true) →
-                D.specificDestination = ctx.specificDestination →
-                Udp.SpecificDestinationValid ctx →
-                Udp.Receive ctx (octs octets.val) (.accept D)) := by
+      | .Ok d => ReadOk ctx src dst (octs octets.val) octets d := by
   obtain ⟨r, hr', hm⟩ := UdpDatagram.read_rfc octets
   refine ⟨r, hr', ?_⟩
   rcases r with d | e
@@ -88,7 +103,9 @@ theorem verdict (ctx : Udp.RecvCtx) (src dst : fictionet_core.addresses.Address)
       rw [octs_length] at hlen this
       show d.octets.val.length ≤ octets.val.length
       omega
-    refine ⟨hdlen, hp, hlo, hoc, fun o ho => ?_⟩
+    refine {
+      within := hdlen, header := hp, length_ok := hlo, bytes := hoc,
+      checked := fun o ho => ?_ }
     have h8 : Udp.headerLen ≤ o.length := by
       have := hlo.1
       rw [octs_length] at hlen
@@ -110,16 +127,19 @@ theorem verdict (ctx : Udp.RecvCtx) (src dst : fictionet_core.addresses.Address)
           (H.checksum = Udp.noChecksum ∧ ctx.addrs.isV6 = false)) := by
         rw [← hiff, hcf]; simp
       refine ⟨?_, ?_⟩
-      · rintro D ⟨h', hp', hl', -, hck, -⟩
+      · rintro D ⟨h', hp', hl', hrest⟩
+        obtain ⟨-, hck, -⟩ := hrest
         rw [hp] at hp'
         cases hp'
         apply hnot
-        rcases hck with ⟨hz, hm', -⟩ | ⟨hz, hpm, -, -, -⟩
+        rcases hck with ⟨hz, hm', -⟩ | ⟨hz, hpm, -⟩
         · exact Or.inl ⟨hz, by rw [hbytes]; exact hm'⟩
         · exact Or.inr ⟨hz, (perm _).1 hpm⟩
       · by_cases hz : H.checksum = Udp.noChecksum
-        · refine ⟨.zeroChecksumIPv6, H, hp, hz, fun hpm => hnot (Or.inr ⟨hz, (perm _).1 hpm⟩)⟩
-        · refine ⟨.checksumMismatch, H, hp, hlo, hz, fun hm' => hnot (Or.inl ⟨hz, ?_⟩)⟩
+        · refine ⟨.zeroChecksumIPv6, ?_⟩
+          exact ⟨H, hp, hz, fun hpm => hnot (Or.inr ⟨hz, (perm _).1 hpm⟩)⟩
+        · refine ⟨.checksumMismatch, H, hp, ?_⟩
+          refine ⟨hlo, hz, fun hm' => hnot (Or.inl ⟨hz, ?_⟩)⟩
           rw [hbytes]; exact hm'
     · have hyes := hiff.1 hct
       rw [hbytes] at hyes
@@ -136,7 +156,8 @@ theorem verdict (ctx : Udp.RecvCtx) (src dst : fictionet_core.addresses.Address)
           obtain ⟨h', hp', hl'⟩ := he
           rw [hp] at hp'; cases hp'; have := hlo.2; omega
         | checksumMismatch =>
-          obtain ⟨h', hp', -, hz, hm'⟩ := he
+          obtain ⟨h', hp', hrest⟩ := he
+          obtain ⟨-, hz, hm'⟩ := hrest
           rw [hp] at hp'; cases hp'
           rcases hyes with ⟨-, e⟩ | ⟨e, -⟩
           · exact hm' e
@@ -148,27 +169,33 @@ theorem verdict (ctx : Udp.RecvCtx) (src dst : fictionet_core.addresses.Address)
           · exact hz' hz
           · exact hpm ((perm _).2 h6)
         | zeroChecksumAddresses =>
-          obtain ⟨h', hp', hz, -, hav⟩ := he
+          obtain ⟨h', hp', hrest⟩ := he
+          obtain ⟨hz, -, hav⟩ := hrest
           rw [hp] at hp'; cases hp'
           rcases hyes with ⟨hz', -⟩ | ⟨-, h6⟩
           · exact hz' hz
           · exact hav (Or.inl h6)
         | noChecksumRefused =>
-          obtain ⟨-, -, -, -, hrf⟩ := he
+          obtain ⟨h', -, hrest⟩ := he
+          obtain ⟨-, -, hrf⟩ := hrest
           simp [Udp.RefusesNoChecksum, hr] at hrf
         | invalidSource =>
           have : ctx.sourceInvalid = true := he
           rw [hs] at this; cases this
       · intro D h1 h2 h3 h4 h5 h6 h7
-        refine ⟨H, hp, hlo, hs, ?_, h1, h2, h3, h4, h6, h7⟩
-        rcases hyes with ⟨hz, hm'⟩ | ⟨hz, h6'⟩
-        · refine Or.inl ⟨hz, hm', ?_⟩
-          rw [h5]
-          exact ite_eq_right_iff.mpr (fun h => absurd h hz)
-        · refine Or.inr ⟨hz, (perm _).2 h6', Or.inl h6', ?_, ?_⟩
-          · simp [Udp.RefusesNoChecksum, hr]
-          · rw [h5]
-            exact ite_eq_left_iff.mpr (fun h => absurd hz h)
+        refine ⟨H, hp, hlo, ?_⟩
+        refine ⟨hs, ?_, h1, ?_⟩
+        · rcases hyes with ⟨hz, hm'⟩ | ⟨hz, h6'⟩
+          · refine Or.inl ⟨hz, hm', ?_⟩
+            rw [h5]
+            exact ite_eq_right_iff.mpr (fun h => absurd h hz)
+          · refine Or.inr ⟨hz, (perm _).2 h6', Or.inl h6', ?_⟩
+            refine ⟨?_, ?_⟩
+            · simp [Udp.RefusesNoChecksum, hr]
+            · rw [h5]
+              exact ite_eq_left_iff.mpr (fun h => absurd hz h)
+        · refine ⟨h2, h3, h4, ?_⟩
+          exact ⟨h6, h7⟩
   · obtain ⟨hno, hrej⟩ := hm
     refine ⟨?_, _, hrej ctx⟩
     rintro D ⟨h', hp', hl', -⟩

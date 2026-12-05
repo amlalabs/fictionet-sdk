@@ -17,6 +17,114 @@ namespace UdpLayerRfc
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
+/-- A front entry of a send queue: the row, its socket, the socket's
+entries and the entry at the front. -/
+structure FrontOf (M P : Type) where
+  /-- The row. -/
+  row : Usize
+  /-- Its socket. -/
+  sock : Socket M P
+  /-- The socket's send queue entries. -/
+  metas : Slice Meta
+  /-- The entry at the front. -/
+  entry : Meta
+
+/-- The front datagram `m` of the send queue of the socket `s` at row `at'`
+(below `n`), which `prepare` may not send: under no bootstrap permission,
+`sendable` refuses it; under one, the socket does not hold the permission
+now or the datagram does not fit. -/
+structure Unsendable (b : Bootstrap) (n : Usize) (s0 s1 : Udp X M P R AD) (at' : Usize)
+    (s : Socket M P) (met : Slice Meta) (m : Meta) : Prop where
+  /-- The row is below the count. -/
+  below : at'.val < n.val
+  /-- It holds the socket. -/
+  row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s1.rows at' = ok (some s)
+  /-- Its send queue is not empty. -/
+  nonempty : s.tx.len ≠ 0#usize
+  /-- Its entries. -/
+  metas : mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref s.tx.meta = ok met
+  /-- Its front entry is `m`. -/
+  front : met.val[s.tx.start.val]? = some m
+  /-- Why `m` may not go. -/
+  refused : (unspecOf m.entry && acquiringOf b) = false ∧
+      Udp.sendable { mem with BOOTSTRAP := ok b } s0 m = ok false ∨
+    (unspecOf m.entry && acquiringOf b) = true ∧
+      (¬ BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst s0.rows n m ∨
+       fits_family m.remote m.len s0.size4_max s0.size6_max = ok false)
+
+/-- The datagram `h` `prepare` gives: the front entry `m` of the send queue
+of the socket `s` at row `at'` (below `n`), now `chosen`, its length `i`,
+its request `rq`, from the source `resolved` gives or, under the bootstrap
+permission the socket holds, from 0.0.0.0. -/
+structure Chosen (b : Bootstrap) (n : Usize) (u1 : Udp X M P R AD)
+    (h : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) (at' : Usize)
+    (s : Socket M P) (met : Slice Meta) (m : Meta) (i : Usize)
+    (rq : fictionet_interface_datagrams.IpSend U32 Unit) : Prop where
+  /-- The row is chosen. -/
+  chosen : u1.chosen = at'
+  /-- The row is below the count. -/
+  below : at'.val < n.val
+  /-- It holds the socket. -/
+  row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u1.rows at' = ok (some s)
+  /-- Its send queue is not empty. -/
+  nonempty : s.tx.len ≠ 0#usize
+  /-- Its entries. -/
+  metas : mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref s.tx.meta = ok met
+  /-- Its front entry is `m`. -/
+  front : met.val[s.tx.start.val]? = some m
+  /-- The datagram's length: header and data. -/
+  length : HEADER + m.len = ok i
+  /-- The datagram given. -/
+  request : h = ⟨i, rq, 0#usize⟩
+  /-- Its source and request. -/
+  source : (unspecOf m.entry && acquiringOf b) = false ∧
+      Udp.sendable { mem with BOOTSTRAP := ok b } u1 m = ok true ∧
+      (∃ addrR, resolved m.local u1.source4 u1.source6 = ok addrR ∧
+        send_of addrR m.remote m.entry i false = ok rq) ∨
+    (unspecOf m.entry && acquiringOf b) = true ∧
+      BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst u1.rows n m ∧
+      fits_family m.remote m.len u1.size4_max u1.size6_max = ok true ∧
+      send_of m.local m.remote m.entry i true = ok rq
+
+/-- What `prepare` gives (see `prepare_spec`): the rows and every field
+`send_rfc` reads unchanged, and none (every send queue empty, or an
+`Unsendable` front datagram) or a `Chosen` datagram. -/
+structure PrepareOut (b : Bootstrap) (n : Usize) (u : Udp X M P R AD) (now : U64)
+    (o : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)))
+    (u1 : Udp X M P R AD) : Prop where
+  /-- The call. -/
+  call : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    { mem with BOOTSTRAP := ok b } u now = ok (o, u1)
+  /-- The rows are untouched. -/
+  rows : u1.rows = u.rows
+  /-- The turn is the same. -/
+  turn : u1.turn = u.turn
+  /-- The IPv4 source is the same. -/
+  source4 : u1.source4 = u.source4
+  /-- The IPv6 source is the same. -/
+  source6 : u1.source6 = u.source6
+  /-- The IPv4 size bound is the same. -/
+  size4_max : u1.size4_max = u.size4_max
+  /-- The IPv6 size bound is the same. -/
+  size6_max : u1.size6_max = u.size6_max
+  /-- The waiting send error is the same. -/
+  send_error : u1.send_error = u.send_error
+  /-- Its time is the same. -/
+  send_error_at : u1.send_error_at = u.send_error_at
+  /-- The host's addresses are the same. -/
+  addresses : u1.addresses = u.addresses
+  /-- The bootstrap mode is the same. -/
+  bootstrap : u1.bootstrap = u.bootstrap
+  /-- None, or the datagram given. -/
+  result : match o with
+    | none =>
+        (∀ i s, i.val < n.val →
+          mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u1.rows i = ok (some s) →
+            s.tx.len = 0#usize) ∨
+        ∃ f : FrontOf M P, Unsendable mem b n u u1 f.row f.sock f.metas f.entry
+    | some h => ∃ (f : FrontOf M P) (i : Usize) (rq : fictionet_interface_datagrams.IpSend U32 Unit),
+        Chosen mem b n u1 h f.row f.sock f.metas f.entry i rq
+
 /-- What `prepare` gives when `send_error = none`: it leaves the rows
 untouched, and returns either `none` (every send queue is empty, or the next
 datagram is not sendable, left for `pull` to refuse up) or the first datagram
@@ -31,35 +139,7 @@ theorem prepare_spec
     (hn : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n) (hse : self.send_error = none)
     (hdef : self.deferred_at = core.num.U64.MAX)
     (hinv : ∀ i s, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok (some s) → TxInv mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst s.tx) :
-    ∃ o self1, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare { mem with BOOTSTRAP := ok b } self now = ok (o, self1) ∧
-      self1.rows = self.rows ∧ self1.turn = self.turn ∧ self1.source4 = self.source4 ∧
-      self1.source6 = self.source6 ∧ self1.size4_max = self.size4_max ∧
-      self1.size6_max = self.size6_max ∧ self1.send_error = self.send_error ∧
-      self1.send_error_at = self.send_error_at ∧ self1.addresses = self.addresses ∧
-      self1.bootstrap = self.bootstrap ∧
-      match o with
-      | none =>
-          (∀ i s, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self1.rows i = ok (some s) → s.tx.len = 0#usize) ∨
-          ∃ at' s met m, at'.val < n.val ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self1.rows at' = ok (some s) ∧
-            s.tx.len ≠ 0#usize ∧ mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref s.tx.meta = ok met ∧
-            met.val[s.tx.start.val]? = some m ∧
-            ((unspecOf m.entry && acquiringOf b) = false ∧
-              Udp.sendable { mem with BOOTSTRAP := ok b } self m = ok false ∨
-             (unspecOf m.entry && acquiringOf b) = true ∧
-              (¬ BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst self.rows n m ∨
-               fits_family m.remote m.len self.size4_max self.size6_max = ok false))
-      | some h => ∃ at' s met m i rq, self1.chosen = at' ∧ at'.val < n.val ∧
-          mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self1.rows at' = ok (some s) ∧ s.tx.len ≠ 0#usize ∧
-          mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref s.tx.meta = ok met ∧ met.val[s.tx.start.val]? = some m ∧
-          HEADER + m.len = ok i ∧ h = ⟨i, rq, 0#usize⟩ ∧
-          ((unspecOf m.entry && acquiringOf b) = false ∧
-            Udp.sendable { mem with BOOTSTRAP := ok b } self1 m = ok true ∧
-            (∃ addrR, resolved m.local self1.source4 self1.source6 = ok addrR ∧
-              send_of addrR m.remote m.entry i false = ok rq) ∨
-           (unspecOf m.entry && acquiringOf b) = true ∧
-            BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst self1.rows n m ∧
-            fits_family m.remote m.len self1.size4_max self1.size6_max = ok true ∧
-            send_of m.local m.remote m.entry i true = ok rq) := by
+    ∃ o self1, PrepareOut mem b n self now o self1 := by
   have hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok o := fun i => by
     obtain ⟨o, _, h, _⟩ := hlaw.1 self.rows i
     exact ⟨o, h⟩
@@ -78,16 +158,18 @@ theorem prepare_spec
     rw [show (if self.turn < n then ok self.turn else ok 0#usize : Result Usize) = ok a0 by
       rw [ha0]; split <;> rfl, bind_ok, hr]
   rcases r with _ | at'
-  · refine ⟨none, { self with chosen := core.num.Usize.MAX }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      Or.inl ?_⟩
+  · refine ⟨none, { self with chosen := core.num.Usize.MAX }, {
+      call := ?_, rows := rfl, turn := rfl,
+      source4 := rfl, source6 := rfl, size4_max := rfl, size6_max := rfl, send_error := rfl,
+      send_error_at := rfl, addresses := rfl, bootstrap := rfl, result := Or.inl ?_ }⟩
     · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       simp [hse, hdef, hns]
     · intro i s hi hs
       obtain ⟨k, hk, hkv⟩ := reach a0.val n.val i.val hi
       exact hm k (by simp) hk i hkv.symm s hs
   · obtain ⟨hatn, s, hs, hne⟩ := hm
-    obtain ⟨met, -, hmet, -, -⟩ := hM s.tx.meta
-    obtain ⟨pay, -, hpay, -, -⟩ := hP s.tx.payload
+    obtain ⟨met, hmet⟩ := lawful_ref hM s.tx.meta
+    obtain ⟨pay, hpay⟩ := lawful_ref hP s.tx.payload
     have hti := hinv at' s hatn hs
     obtain ⟨hl, hst, hk⟩ := hti met pay hmet hpay
     have hne' : s.tx.len.val ≠ 0 := fun e => hne (UScalar.eq_of_val_eq (by simpa using e))
@@ -107,10 +189,16 @@ theorem prepare_spec
     · rw [hu] at hus
       obtain ⟨c, hc, hcv⟩ := sendable_spec ({ mem with BOOTSTRAP := ok b }) self m
       cases c
-      · refine ⟨none, { self with chosen := core.num.Usize.MAX }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          Or.inr ⟨at', s, met, m, hatn, hs, hne, hmet, hmm, Or.inl ⟨hu, hc⟩⟩⟩
-        unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-        simp [hse, hdef, hns, hfirst, hus, hc]
+      · refine ⟨none, { self with chosen := core.num.Usize.MAX }, {
+          call := ?_, rows := rfl,
+          turn := rfl, source4 := rfl, source6 := rfl, size4_max := rfl, size6_max := rfl,
+          send_error := rfl, send_error_at := rfl, addresses := rfl, bootstrap := rfl,
+          result := Or.inr ?_ }⟩
+        · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+          simp [hse, hdef, hns, hfirst, hus, hc]
+        · exact ⟨{ row := at', sock := s, metas := met, entry := m }, {
+            below := hatn, row := hs, nonempty := hne, metas := hmet, front := hmm,
+            refused := Or.inl ⟨hu, hc⟩ }⟩
       · have hfit : f = true := by
           have := (hcv.1 rfl).2; rw [hf, Result.ok.injEq] at this; exact this
         have hsm := hsmall hfit
@@ -121,13 +209,23 @@ theorem prepare_spec
           unfold fictionet_interface_datagrams.length; simp only [lift, bind_ok]; split <;> exact ⟨_, rfl⟩
         obtain ⟨rq, hrq⟩ : ∃ rq, send_of addrR m.remote m.entry i false = ok rq := by
           unfold send_of; split <;> simp [hl]
-        refine ⟨some ⟨i, rq, 0#usize⟩, { self with chosen := at' }, ?_, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, at', s, met, m, i, rq, rfl, hatn, hs, hne, hmet, hmm, hi, rfl,
-          Or.inl ⟨hu, ?_, addrR, haddrR, hrq⟩⟩
+        have hsend : Udp.sendable { mem with BOOTSTRAP := ok b } { self with chosen := at' } m =
+            ok true := by
+          obtain ⟨c', hc', hcv'⟩ := sendable_spec ({ mem with BOOTSTRAP := ok b }) { self with chosen := at' } m
+          rw [hc', hcv'.2 (hcv.1 rfl)]
+        have hreq : ∃ addrR, resolved m.local self.source4 self.source6 = ok addrR ∧
+            send_of addrR m.remote m.entry i false = ok rq := ⟨addrR, haddrR, hrq⟩
+        refine ⟨some ⟨i, rq, 0#usize⟩, { self with chosen := at' }, {
+          call := ?_, rows := rfl,
+          turn := rfl, source4 := rfl, source6 := rfl, size4_max := rfl, size6_max := rfl,
+          send_error := rfl, send_error_at := rfl, addresses := rfl, bootstrap := rfl,
+          result := ?_ }⟩
         · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
           simp [hse, hdef, hns, hfirst, hus, hc, haddrR, hi, hrq]
-        · obtain ⟨c', hc', hcv'⟩ := sendable_spec ({ mem with BOOTSTRAP := ok b }) { self with chosen := at' } m
-          rw [hc', hcv'.2 (hcv.1 rfl)]
+        · refine ⟨{ row := at', sock := s, metas := met, entry := m }, i, rq, ?_⟩
+          exact {
+            chosen := rfl, below := hatn, row := hs, nonempty := hne, metas := hmet,
+            front := hmm, length := hi, request := rfl, source := Or.inl ⟨hu, hsend, hreq⟩ }
     · rw [hu] at hus
       obtain ⟨c, hsu, hcv⟩ := sendable_unspecified_spec mem b self hmode m n hn hrow
       cases c
@@ -139,10 +237,16 @@ theorem prepare_spec
             · exact hf
             · exact absurd (hcv.2 ⟨hu, hB, hf⟩) (by simp)
           · exact Or.inl hB
-        refine ⟨none, { self with chosen := core.num.Usize.MAX }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          Or.inr ⟨at', s, met, m, hatn, hs, hne, hmet, hmm, Or.inr ⟨hu, hnot⟩⟩⟩
-        unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-        simp [hse, hdef, hns, hfirst, hus, Udp.prepare_unspecified, hsu]
+        refine ⟨none, { self with chosen := core.num.Usize.MAX }, {
+          call := ?_, rows := rfl,
+          turn := rfl, source4 := rfl, source6 := rfl, size4_max := rfl, size6_max := rfl,
+          send_error := rfl, send_error_at := rfl, addresses := rfl, bootstrap := rfl,
+          result := Or.inr ?_ }⟩
+        · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+          simp [hse, hdef, hns, hfirst, hus, Udp.prepare_unspecified, hsu]
+        · exact ⟨{ row := at', sock := s, metas := met, entry := m }, {
+            below := hatn, row := hs, nonempty := hne, metas := hmet, front := hmm,
+            refused := Or.inr ⟨hu, hnot⟩ }⟩
       · obtain ⟨-, hB, hfit⟩ := hcv.1 rfl
         have hsm := hsmall (by rw [hf, Result.ok.injEq] at hfit; exact hfit)
         obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := HEADER) (y := m.len) (by
@@ -151,11 +255,17 @@ theorem prepare_spec
           unfold fictionet_interface_datagrams.length; simp only [lift, bind_ok]; split <;> exact ⟨_, rfl⟩
         obtain ⟨rq, hrq⟩ : ∃ rq, send_of m.local m.remote m.entry i true = ok rq := by
           unfold send_of; split <;> simp [hl]
-        refine ⟨some ⟨i, rq, 0#usize⟩, { self with chosen := at' }, ?_, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, at', s, met, m, i, rq, rfl, hatn, hs, hne, hmet, hmm, hi, rfl,
-          Or.inr ⟨hu, hB, hfit, hrq⟩⟩
-        unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-        simp [hse, hdef, hns, hfirst, hus, Udp.prepare_unspecified, hsu, hi, hrq]
+        refine ⟨some ⟨i, rq, 0#usize⟩, { self with chosen := at' }, {
+          call := ?_, rows := rfl,
+          turn := rfl, source4 := rfl, source6 := rfl, size4_max := rfl, size6_max := rfl,
+          send_error := rfl, send_error_at := rfl, addresses := rfl, bootstrap := rfl,
+          result := ?_ }⟩
+        · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+          simp [hse, hdef, hns, hfirst, hus, Udp.prepare_unspecified, hsu, hi, hrq]
+        · refine ⟨{ row := at', sock := s, metas := met, entry := m }, i, rq, ?_⟩
+          exact {
+            chosen := rfl, below := hatn, row := hs, nonempty := hne, metas := hmet,
+            front := hmm, length := hi, request := rfl, source := Or.inr ⟨hu, hB, hfit, hrq⟩ }
 
 /-- A source `source_ok` accepts, as `resolved` gives it: of the remote's
 family, and the interface's nonzero non-group address. -/

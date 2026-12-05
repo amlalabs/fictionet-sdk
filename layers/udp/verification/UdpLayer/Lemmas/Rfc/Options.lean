@@ -149,29 +149,13 @@ exactly when it is not zero. -/
 theorem checksummed_spec (o : Slice U8) (H : Udp.Header)
     (hp : Udp.parseHeader (octs o.val) = some H) :
     ∃ c, checksummed o = ok c ∧ (c = .Checked ↔ H.checksum ≠ 0) := by
-  obtain ⟨b0, b1, b2, b3, b4, b5, b6, b7, rest, ho⟩ :
-      ∃ b0 b1 b2 b3 b4 b5 b6 b7 rest, o.val = b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: rest := by
-    rcases hv : o.val with _ | ⟨b0, _ | ⟨b1, _ | ⟨b2, _ | ⟨b3, _ | ⟨b4, _ | ⟨b5, _ | ⟨b6, _ |
-      ⟨b7, rest⟩⟩⟩⟩⟩⟩⟩⟩ <;> rw [hv] at hp <;> simp [Udp.parseHeader] at hp
-    exact ⟨_, _, _, _, _, _, _, _, _, rfl⟩
-  rw [ho] at hp
-  · simp only [List.map_cons, Udp.parseHeader, Option.some.injEq] at hp
-    subst hp
-    have hl : 7 < o.length := by
-      show 7 < o.val.length
-      rw [ho]; simp
-    obtain ⟨x6, hx6, hx6v⟩ := ok_of_spec' (Slice.index_usize_spec o 6#usize (by scalar_tac))
-    obtain ⟨x7, hx7, hx7v⟩ := ok_of_spec' (Slice.index_usize_spec o 7#usize (by scalar_tac))
-    simp [ho] at hx6v hx7v
-    rw [hx6v] at hx6
-    rw [hx7v] at hx7
-    have hb : Udp.be16 ⟨b6.bv⟩ ⟨b7.bv⟩ = b6.val * 256 + b7.val := be16_val b6 b7
+  obtain ⟨b6, b7, hco⟩ := checksum_octets o H hp
+  · have hb := hco.field
     unfold checksummed
-    simp only [hx6, hx7, bind_ok]
+    simp only [hco.at6, hco.at7, bind_ok]
     by_cases hz : b6 = 0#u8 ∧ b7 = 0#u8
     · obtain ⟨h6, h7⟩ := hz
       refine ⟨.Absent, by simp [h6, h7], ?_⟩
-      show Checksummed.Absent = .Checked ↔ Udp.be16 ⟨b6.bv⟩ ⟨b7.bv⟩ ≠ 0
       rw [hb, h6, h7]
       simp
     · refine ⟨.Checked, by

@@ -93,8 +93,10 @@ private theorem udpIpPair_eq (s d : fictionet_core.addresses.Address) :
 
 private theorem udpIcmpOf_eq (e : fictionet_interface_datagrams.TransportError (Slice U8) Msg) :
     Udp.Host.udpIcmpOf e = icmpOf e := by
-  rcases e with ⟨⟨s, d, hl, fh, hdr, sd, bs⟩, pr, oh, q, m⟩
-  cases s <;> cases d <;> (rcases sd with _ | ⟨_⟩ | ⟨_⟩ <;> rfl)
+  have ha : Udp.Host.udpAddrOcts = addrOcts := funext udpAddrOcts_eq
+  unfold Udp.Host.udpIcmpOf icmpOf
+  rw [ha]
+  rfl
 
 private theorem udpErroredOf_eq (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     Udp.Host.udpErroredOf e = erroredOf e := rfl
@@ -136,7 +138,7 @@ theorem udpReading_above_call_eq (ups : List Up') (qy : Qy) :
   | Receive hd =>
     exact congrArg (fun p => Udp.Host.Call.receive p (some out.length)) (udpHandlePort_eq ups hd)
   | Send r =>
-    rcases r with ⟨sp, _ | ⟨_⟩ | ⟨_⟩, _ | _, dp, dt, opt, ttl, tos, df, co⟩ <;> rfl
+    rcases r with ⟨-, _ | ⟨_⟩ | ⟨_⟩, _ | _⟩ <;> rfl
   | Query q =>
     cases q with
     | SrcAddr r t => cases r <;> rfl
@@ -253,28 +255,47 @@ theorem kept_step {facts : Udp.Host.Facts}
     rw [downs_append, List.flatMap_append]
     exact forall₂_append k.down hd
 
+/-- The facts `facts` of the layer, read through its configuration `c`. -/
+structure LayerFactsOf (c : Cfg) (facts : Udp.Host.Facts) : Prop where
+  /-- The receive buffer is the configured capacity. -/
+  settings : facts.settings = { receiveBuffer := some c.cap }
+  /-- So is the send buffer. -/
+  send_buffer : facts.sendBuffer = some c.cap
+  /-- No IP options on a send. -/
+  max_send_options : facts.maxSendOptions = some 0
+  /-- As many ports as rows. -/
+  max_ports : facts.maxPorts = some c.slotCount
+  /-- The host's addresses are the configuration's. -/
+  host_addresses : facts.hostAddresses = hostAddressesOf c
+  /-- No zero-checksum tunnel port. -/
+  send_tunnel_ports : facts.sendTunnelPorts = Udp.noTunnelPorts
+  /-- No local fragmentation. -/
+  local_fragmentation : facts.localFragmentation = false
+  /-- The send facts are the configuration's. -/
+  send_facts : facts.sendFacts = sendFactsOf c
+  /-- So is the host's view. -/
+  host : facts.host = hostViewOf c
+  /-- The ephemeral-port facts are the layer's. -/
+  ephemeral : facts.ephemeral = ephemeralFacts
+  /-- So is the ephemeral-port draw, from the configured seed. -/
+  ephemeral_draw : facts.ephemeralDraw = ephemeralDrawOf c.ephemeralSeed
+
 theorem udpLayerFacts_eq {X AD : Type}
     (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD)
     (s4 : U32) (ad : memory.Addresses) (b : Bootstrap) :
     let c : Cfg :=
-      ⟨s4, host.source6, host.size4_max, host.size6_max,
-        config.payload_bytes.val, host.ephemeral_seed, Udp.Host.udpSlotCount rowsI arenas.rows, ad, b⟩
+      { s4 := s4, s6 := host.source6, z4 := host.size4_max, z6 := host.size6_max,
+        cap := config.payload_bytes.val, ephemeralSeed := host.ephemeral_seed,
+        slotCount := Udp.Host.udpSlotCount rowsI arenas.rows, addrs := ad, boot := b }
     let facts := Udp.Host.udpLayerFacts s4 host.source6 ad.v4.val ad.v6.val
       host.size4_max host.size6_max
       config.payload_bytes host.ephemeral_seed (Udp.Host.udpSlotCount rowsI arenas.rows)
       ephemeral_draw
-    facts.settings = { receiveBuffer := some c.cap } ∧
-    facts.sendBuffer = some c.cap ∧
-    facts.maxSendOptions = some 0 ∧
-    facts.maxPorts = some c.slotCount ∧
-    facts.hostAddresses = hostAddressesOf c ∧
-    facts.sendTunnelPorts = Udp.noTunnelPorts ∧
-    facts.localFragmentation = false ∧
-    facts.sendFacts = sendFactsOf c ∧
-    facts.host = hostViewOf c ∧
-    facts.ephemeral = ephemeralFacts ∧
-    facts.ephemeralDraw = ephemeralDrawOf c.ephemeralSeed := by
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+    LayerFactsOf c facts := by
+  refine {
+    settings := rfl, send_buffer := rfl, max_send_options := rfl, max_ports := rfl,
+    host_addresses := rfl, send_tunnel_ports := rfl, local_fragmentation := rfl, send_facts := rfl,
+    host := rfl, ephemeral := rfl, ephemeral_draw := ?_ }
   funext k ports req
   unfold Udp.Host.udpLayerFacts ephemeralDrawOf
   rfl

@@ -69,6 +69,39 @@ scoped notation:max "outcomeOf " o:max =>
         | .NoEphemeralPort => .noEphemeralPort
         | .TableFull => .tableFull) : Udp.Host.BindOutcome)
 
+/-- A socket `s'` bound as the request `req` asks, from `s`: the receive
+port `p` it answers is the request's, its port, address and remote are the
+request's, its queues unchanged. -/
+structure BoundAs (s : Socket M P) (req : fictionet_interface_datagrams_with_ports.BindRequest)
+    (p : fictionet_interface_datagrams_with_ports.ReceivePort) (s' : Socket M P) : Prop where
+  /-- The receive port answered is the one requested. -/
+  receive_port : portOf p = (requestOf req).receivePort
+  /-- The port is the request's. -/
+  port : s'.port = req.port
+  /-- The address is the request's. -/
+  address : s'.address = req.address
+  /-- The remote is the request's. -/
+  remote : s'.remote = req.remote
+  /-- The receive queue is unchanged. -/
+  rx : s'.rx = s.rx
+  /-- The send queue is unchanged. -/
+  tx : s'.tx = s.tx
+
+/-- What `Socket.bind` answers: an outcome `BindAllowed` allows, a bound
+socket `BoundAs` the request asks, a refused bind changing nothing. -/
+structure BindOut (s : Socket M P) (req : fictionet_interface_datagrams_with_ports.BindRequest)
+    (hosts : List Udp.Host.Address) (ports : List Udp.Host.ReceivePort)
+    (f : Udp.Ephemeral.Facts) (d : Udp.Ephemeral.Draw)
+    (o : fictionet_interface_datagrams_with_ports.BindOutcome) (s' : Socket M P) : Prop where
+  /-- The call. -/
+  call : Socket.bind refM mutM refP mutP s req = ok (o, s')
+  /-- `rfc/udp` allows the outcome. -/
+  allowed : Udp.Host.BindAllowed hosts ports f d (requestOf req) none (outcomeOf o)
+  /-- Bound as the request asks. -/
+  bound : ∀ p, o = .Bound p → BoundAs s req p s'
+  /-- Refused, nothing changed. -/
+  refused : ∀ r, o = .Refused r → s' = s
+
 theorem bind_rfc
     (s : Socket M P) (req : fictionet_interface_datagrams_with_ports.BindRequest)
     (hosts : List Udp.Host.Address) (ports : List Udp.Host.ReceivePort)
@@ -78,18 +111,15 @@ theorem bind_rfc
     (hfam : ∀ la ra rp, (requestOf req).address = some la → (requestOf req).remote = some (ra, rp) →
       la.sameFamily ra = true)
     (hnotmem : (requestOf req).receivePort ∉ ports) :
-    ∃ o s', Socket.bind refM mutM refP mutP s req = ok (o, s') ∧
-      Udp.Host.BindAllowed hosts ports f d (requestOf req) none (outcomeOf o) ∧
-      (∀ p, o = .Bound p → portOf p = (requestOf req).receivePort ∧
-        s'.port = req.port ∧ s'.address = req.address ∧ s'.remote = req.remote ∧
-        s'.rx = s.rx ∧ s'.tx = s.tx) ∧
-      (∀ r, o = .Refused r → s' = s) := by
+    ∃ o s', BindOut refM mutM refP mutP s req hosts ports f d o s' := by
   by_cases h0 : req.port = 0#u16
   · have e : Socket.bind refM mutM refP mutP s req =
         ok (.Refused .PortZero, s) := by
       simp [Socket.bind, h0]
-    refine ⟨_, _, e, ?_, fun _ hp => fictionet_interface_datagrams_with_ports.BindOutcome.noConfusion hp,
-      fun _ _ => rfl⟩
+    refine ⟨_, _, {
+      call := e, allowed := ?_,
+      bound := fun _ hp => fictionet_interface_datagrams_with_ports.BindOutcome.noConfusion hp,
+      refused := fun _ _ => rfl }⟩
     show Udp.Host.BindRefusalAllowed hosts ports f d _ none .portZero
     exact Or.inl (by simp [h0])
   · have e : Socket.bind refM mutM refP mutP s req =
@@ -102,8 +132,9 @@ theorem bind_rfc
             remote := req.remote
             bootstrap := Bootstrap.Off }) := by
       simp [Socket.bind, Socket.receive_port, h0]
-    refine ⟨_, _, e, ?_, ?_,
-      fun _ hr => fictionet_interface_datagrams_with_ports.BindOutcome.noConfusion hr⟩
+    refine ⟨_, _, {
+      call := e, allowed := ?_, bound := ?_,
+      refused := fun _ hr => fictionet_interface_datagrams_with_ports.BindOutcome.noConfusion hr }⟩
     · refine ⟨hloc, ?_, hnotmem, Or.inl ⟨rfl, by show req.port.val < 65536; scalar_tac⟩⟩
       intro ra rp hrem
       refine ⟨hremnz ra rp hrem, ?_, fun la hla => hfam la ra rp hla hrem⟩
@@ -115,7 +146,7 @@ theorem bind_rfc
         scalar_tac
     · intro p hp
       cases hp
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact { receive_port := rfl, port := rfl, address := rfl, remote := rfl, rx := rfl, tx := rfl }
 
 #print axioms bind_rfc
 

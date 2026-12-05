@@ -41,11 +41,6 @@ theorem group4_spec (n : U32) : ∃ b, group4 n = ok b ∧
     ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq h⟩
   rw [e1, e2, hzv]
 
-theorem v4_list (x : Std.Array U8 4#usize) : ∃ b0 b1 b2 b3, x.val = [b0, b1, b2, b3] := by
-  have hl : x.val.length = 4 := by simp
-  match x.val, hl with
-  | [b0, b1, b2, b3], _ => exact ⟨b0, b1, b2, b3, rfl⟩
-
 theorem shr24 (n : U32) : ∃ z : U32, n >>> 24#i32 = ok z ∧ z.val = n.val / 16777216 := by
   obtain ⟨z, hz, hzv, -⟩ := ok_of_spec' (U32.ShiftRight_IScalar_spec n 24#i32 (by decide) (by decide))
   rw [show (24#i32).toNat = 24 from rfl, Nat.shiftRight_eq_div_pow] at hzv
@@ -55,7 +50,7 @@ theorem source_invalid_v4 (x : Std.Array U8 4#usize) (dg : fictionet_interface_d
     (f : Udp.Host.SourceFacts) (h1 : f.directedBroadcast = dg.source_directed_broadcast)
     (h2 : f.fromOutside = dg.from_outside) :
     ∃ b, source_invalid (.V4 x) dg = ok b ∧ b = Udp.Host.InvalidSource f (toAddress (.V4 x)) := by
-  obtain ⟨b0, b1, b2, b3, hx⟩ := v4_list x
+  obtain ⟨⟨b0, b1, b2, b3⟩, hx⟩ := v4_list x
   have hn := v4_num x b0 b1 b2 b3 hx
   obtain ⟨g, hg, hgv⟩ := group4_spec (core.num.U32.from_be_bytes x)
   obtain ⟨z, hz, hzv⟩ := shr24 (core.num.U32.from_be_bytes x)
@@ -169,7 +164,7 @@ theorem nsh_v4 (x : Std.Array U8 4#usize) (dg : fictionet_interface_datagrams.Da
     (f : Udp.Host.SourceFacts) (h1 : f.directedBroadcast = dg.source_directed_broadcast) :
     ∃ b, not_single_host (.V4 x) dg = ok b ∧
       (b = true ↔ Udp.Host.NotSingleHost f (toAddress (.V4 x))) := by
-  obtain ⟨b0, b1, b2, b3, hx⟩ := v4_list x
+  obtain ⟨⟨b0, b1, b2, b3⟩, hx⟩ := v4_list x
   have hn := v4_num x b0 b1 b2 b3 hx
   obtain ⟨g, hg, hgv⟩ := group4_spec (core.num.U32.from_be_bytes x)
   obtain ⟨z, hz, hzv⟩ := shr24 (core.num.U32.from_be_bytes x)
@@ -247,17 +242,22 @@ theorem receives_iff {M P : Type} (ctx : Udp.RecvCtx) (s : Socket M P)
     rcases hr : s.remote with _ | ⟨a, pt⟩
     · simp [remoteOf]
     · simp only [remoteOf, Option.map_some, hDsrc, hDsp, toAddress_addrOcts, reduceCtorEq,
-        false_or, Option.some.injEq, Prod.mk.injEq]
+        false_or]
       constructor
       · rintro ⟨h1, h2⟩
         unfold Udp.replyPort at h2
         have hz : sport.val ≠ 0 := by
           intro h0; rw [ite_eq_left_of_eq_true _ _ (eq_true h0)] at h2; cases h2
         rw [ite_eq_right_of_eq_false _ _ (eq_false hz), Option.some.injEq] at h2
-        refine ⟨a, pt, ⟨rfl, rfl⟩, UScalar.eq_of_val_eq h2.symm, ?_, h1⟩
+        refine ⟨a, pt, {
+          remote := rfl, port := UScalar.eq_of_val_eq h2.symm, port_ne := ?_,
+          addr := h1 }⟩
         intro e; exact hz (by rw [e]; rfl)
-      · rintro ⟨a', pt', ⟨rfl, rfl⟩, h1, h2, h3⟩
-        refine ⟨h3, ?_⟩
+      · rintro ⟨a', pt', hr'⟩
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hr'.remote)
+        have h1 := hr'.port
+        have h2 := hr'.port_ne
+        refine ⟨hr'.addr, ?_⟩
         unfold Udp.replyPort
         have hz : sport.val ≠ 0 := fun e => h2 (UScalar.eq_of_val_eq e)
         rw [ite_eq_right_of_eq_false _ _ (eq_false hz), h1]
@@ -308,7 +308,7 @@ theorem group_spec (d : fictionet_core.addresses.Address) :
       | .V6 a => do let i ← lift (core.num.U128.from_be_bytes a); group6 i) = ok g ∧
       g = (toAddress d).groupAddress := by
   rcases d with x | x
-  · obtain ⟨b0, b1, b2, b3, hx⟩ := v4_list x
+  · obtain ⟨⟨b0, b1, b2, b3⟩, hx⟩ := v4_list x
     have hn := v4_num x b0 b1 b2 b3 hx
     obtain ⟨g, hg, hgv⟩ := group4_spec (core.num.U32.from_be_bytes x)
     refine ⟨g, by simp only [lift, bind_ok, hg], ?_⟩

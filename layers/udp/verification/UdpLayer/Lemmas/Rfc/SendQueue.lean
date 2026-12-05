@@ -165,9 +165,10 @@ theorem next_sender_loop_spec
     · by_cases hlen : s.tx.len > 0#usize
       · have hne : s.tx.len ≠ 0#usize := by
           intro e; have : 0 < s.tx.len.val := hlen; rw [e] at this; simp at this
-        refine ⟨some at', ?_, hatlt, s, ho, hne⟩
-        rw [Udp.next_sender_loop]
-        simp only [hlt, ↓reduceIte, ho, bind_ok, hlen]
+        refine ⟨some at', ?_, ?_⟩
+        · rw [Udp.next_sender_loop]
+          simp only [hlt, ↓reduceIte, ho, bind_ok, hlen]
+        · exact ⟨hatlt, s, ho, hne⟩
       · have hlenv : s.tx.len.val = 0 := by
           have : ¬ (0 < s.tx.len.val) := hlen
           omega
@@ -190,15 +191,29 @@ def TxInv
     ∀ k, k < q.len.val → ∀ m ∈ met.val[(q.start.val + k) % met.length]?,
       m.offset.val + m.len.val ≤ pay.length ∧ ∃ sp sc t hl df, m.entry = .Outbound sp sc t hl df
 
+/-- What `pop` leaves of a send queue: the same entries and octets, one
+datagram fewer, still `TxInv`, the start one slot on. -/
+structure PopOut (q q' : Queue M P) : Prop where
+  /-- The call. -/
+  call : Queue.pop refM mutM refP mutP q = ok q'
+  /-- The entries are the same. -/
+  metas : q'.meta = q.meta
+  /-- The octets are the same. -/
+  payload : q'.payload = q.payload
+  /-- One datagram fewer. -/
+  len : q'.len.val + 1 = q.len.val
+  /-- The queue keeps its integrity. -/
+  inv : TxInv refM refP q'
+  /-- The start moves one slot on. -/
+  start : q'.len.val ≠ 0 → ∀ met', refM.as_ref q.meta = ok met' →
+    q'.start.val = (q.start.val + 1) % met'.length
+
 theorem pop_spec2
     (hM : Lawful refM mutM) (hP : Lawful refP mutP)
     (q : Queue M P) (hinv : TxInv refM refP q) (hne : q.len ≠ 0#usize) :
-    ∃ q', Queue.pop refM mutM refP mutP q = ok q' ∧ q'.meta = q.meta ∧ q'.payload = q.payload ∧
-      q'.len.val + 1 = q.len.val ∧ TxInv refM refP q' ∧
-      (q'.len.val ≠ 0 → ∀ met', refM.as_ref q.meta = ok met' →
-        q'.start.val = (q.start.val + 1) % met'.length) := by
-  obtain ⟨met, -, hm, -, -⟩ := hM q.meta
-  obtain ⟨pay, -, hp, -, -⟩ := hP q.payload
+    ∃ q', PopOut refM mutM refP mutP q q' := by
+  obtain ⟨met, hm⟩ := lawful_ref hM q.meta
+  obtain ⟨pay, hp⟩ := lawful_ref hP q.payload
   have hlen : 1 ≤ q.len.val := by
     have : q.len.val ≠ 0 := fun e => hne (UScalar.eq_of_val_eq (by simpa using e))
     omega
@@ -212,18 +227,19 @@ theorem pop_spec2
   have one : (1#usize).val = 1 := rfl
   rw [one] at hiv hi2v
   rw [slice_len_val] at hi1v
-  unfold Queue.pop
   by_cases h0 : i2 = 0#usize
   · refine ⟨{ q with start := 0#usize, len := i2, tail := 0#usize },
-      by simp [hne, hi2, h0], rfl, rfl, by simp only; omega, ?_, ?_⟩
+      { call := by unfold Queue.pop; simp [hne, hi2, h0], metas := rfl, payload := rfl, len := by simp only; omega,
+        inv := ?_, start := ?_ }⟩
     · intro met' pay' hm' hp'
       have : i2.val = 0 := by rw [h0]; rfl
       refine ⟨by simp only; omega, fun h => absurd this h, fun k hk' => by simp only at hk'; omega⟩
     · intro h; exfalso; apply h; show i2.val = 0; rw [h0]; rfl
   · have hi2n : i2.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq (by simpa using e))
-    refine ⟨{ q with start := i1, len := i2 }, by simp [hne, hm, hi, hi1, hi2, h0], rfl, rfl,
-      by simp only; omega, ?_, fun _ met' hm' => by
-        rw [hm, Result.ok.injEq] at hm'; subst hm'; simp only; rw [hi1v, hiv]⟩
+    refine ⟨{ q with start := i1, len := i2 }, {
+      call := by unfold Queue.pop; simp [hne, hm, hi, hi1, hi2, h0],
+      metas := rfl, payload := rfl, len := by simp only; omega, inv := ?_, start := fun _ met' hm' => by
+        rw [hm, Result.ok.injEq] at hm'; subst hm'; simp only; rw [hi1v, hiv] }⟩
     intro met' pay' hm' hp'
     rw [hm, Result.ok.injEq] at hm'
     rw [hp, Result.ok.injEq] at hp'

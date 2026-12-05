@@ -13,6 +13,49 @@ set_option autoImplicit false
 
 namespace UdpLayerRfc
 
+/-- The values `begin`, `copy` and `seal` go through: the sums `sum0` and
+`sum1`, the data's part `s2` of the output and its writer `imb`, the copied
+part `s3`, the count `cnt` copied, and the output `out2`. -/
+structure BeginCopySealData where
+  /-- The sum after `begin`. -/
+  sum0 : fictionet_codec.checksum.Internet
+  /-- The sum after `copy`. -/
+  sum1 : fictionet_codec.checksum.Internet
+  /-- The data's part of the output. -/
+  s2 : Slice U8
+  /-- That part after `copy`. -/
+  s3 : Slice U8
+  /-- The output after `seal`. -/
+  out2 : Slice U8
+  /-- Writes the data's part back into the output. -/
+  imb : Slice U8 → Slice U8
+  /-- The count `copy` copied. -/
+  cnt : Usize
+
+/-- `begin`, the data's part of `out`, `copy` and `seal` with the computed
+checksum, through the sums `sum0`, `sum1` and slices `s2`, `s3`, give `out2`:
+the datagram `rfc/udp`'s `layout` makes, an allowed encoding. -/
+structure BeginCopySeal (net : fictionet_proto_udp.datagram.Addresses) (A : Udp.IpAddrs)
+    (src dst : Std.U16) (length : Usize) (d out : Slice U8)
+    (sum0 sum1 : fictionet_codec.checksum.Internet) (s2 s3 out2 : Slice U8)
+    (imb : Slice U8 → Slice U8) (cnt : Usize) : Prop where
+  /-- `begin` sums the pseudo-header and header. -/
+  begin_ok : fictionet_proto_udp.datagram.begin net src dst length = ok sum0
+  /-- The data's part of `out`. -/
+  tail_ok : core.slice.index.Slice.index_mut
+    (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out { start := HEADER } = ok (s2, imb)
+  /-- `copy` writes the data and adds it to the sum. -/
+  copy_ok : fictionet_codec.checksum.Internet.copy sum0 d s2 = ok (cnt, sum1, s3)
+  /-- `seal` writes the header with the computed checksum. -/
+  seal_ok : fictionet_proto_udp.datagram.seal src dst (UScalar.cast .U16 length)
+    fictionet_proto_udp.datagram.Checksum.Computed sum1 (imb s3) = ok out2
+  /-- The octets are `layout`'s, with the transmitted computed checksum. -/
+  octets : octs out2.val = Udp.layout ⟨src.val, dst.val, octs d.val⟩
+    (Udp.transmittedChecksum (Udp.computedChecksum A
+      (Udp.layout ⟨src.val, dst.val, octs d.val⟩ 0)))
+  /-- They are an allowed encoding. -/
+  encodes : Udp.Encodes { addrs := A } ⟨src.val, dst.val, octs d.val⟩ (octs out2.val)
+
 /-- Fused `datagram.begin` + `Internet.copy` + `datagram.seal` (with computed
 checksum) encodes a UDP datagram identically to `datagram.write`. -/
 theorem begin_copy_seal_rfc (net : fictionet_proto_udp.datagram.Addresses) (A : Udp.IpAddrs)
@@ -22,29 +65,19 @@ theorem begin_copy_seal_rfc (net : fictionet_proto_udp.datagram.Addresses) (A : 
       | _, _ => False)
     (src dst : Std.U16) (length : Usize) (d out : Slice U8)
     (hlen : length.val = 8 + d.length) (hout : out.length = length.val) (hmax : length.val ≤ 65535) :
-    ∃ (sum0 sum1 : fictionet_codec.checksum.Internet) (s2 s3 out2 : Slice U8)
-      (imb : Slice U8 → Slice U8) (cnt : Usize),
-      fictionet_proto_udp.datagram.begin net src dst length = ok sum0 ∧
-      core.slice.index.Slice.index_mut
-        (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out { start := HEADER } =
-        ok (s2, imb) ∧
-      fictionet_codec.checksum.Internet.copy sum0 d s2 = ok (cnt, sum1, s3) ∧
-      fictionet_proto_udp.datagram.seal src dst (UScalar.cast .U16 length)
-        fictionet_proto_udp.datagram.Checksum.Computed sum1 (imb s3) = ok out2 ∧
-      octs out2.val = Udp.layout ⟨src.val, dst.val, octs d.val⟩
-        (Udp.transmittedChecksum (Udp.computedChecksum A
-          (Udp.layout ⟨src.val, dst.val, octs d.val⟩ 0))) ∧
-      Udp.Encodes { addrs := A } ⟨src.val, dst.val, octs d.val⟩ (octs out2.val) := by
+    ∃ o : BeginCopySealData,
+      BeginCopySeal net A src dst length d out o.sum0 o.sum1 o.s2 o.s3 o.out2 o.imb o.cnt := by
   have hHv : HEADER.val = 8 := by simp only [HEADER]; rfl
   have hmod : length.val % 65536 = length.val := Nat.mod_eq_of_lt (by omega)
   have hcast : (UScalar.cast UScalarTy.U16 length).val = length.val := by
     rw [UScalar.cast_val_eq]; simp only [UScalarTy.numBits]; omega
   obtain ⟨sum0, hbegin, hholds0⟩ := ok_of_spec (UdpDatagram.begin_spec net src dst length)
   rw [hmod] at hholds0
-  obtain ⟨⟨s2, imb⟩, hs2, hs2v, hs2l, himb⟩ := ok_of_spec
+  obtain ⟨⟨s2, imb⟩, hs2, hs2f⟩ := ok_of_spec
     (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec
       ({ start := HEADER } : core.ops.range.RangeFrom Usize) out
       (by show HEADER.val ≤ out.length; rw [hHv]; omega))
+  obtain ⟨hs2v, hs2l, himb⟩ := hs2f
   have hs2eq : d.val.length = s2.val.length := by
     have : s2.val.length = out.length - HEADER.val := hs2l
     rw [this, hout, hlen, hHv]
@@ -55,8 +88,9 @@ theorem begin_copy_seal_rfc (net : fictionet_proto_udp.datagram.Addresses) (A : 
     have hmx : 65535 ≤ Usize.max := by
       rw [Usize.max_def]; rcases System.Platform.numBits_eq with e | e <;> simp [Usize.numBits, e]
     omega
-  obtain ⟨⟨cnt, sum1, s3⟩, hcopy, _, hsum1, hs3v⟩ := ok_of_spec
+  obtain ⟨⟨cnt, sum1, s3⟩, hcopy, hcf⟩ := ok_of_spec
     (CodecMeaning.copy_spec sum0 d s2 hs2eq hsz)
+  obtain ⟨_, hsum1, hs3v⟩ := hcf
   dsimp only at hsum1 hs3v
   have hholds1 : CodecMeaning.Holds sum1
       (UdpDatagram.pseudoBytes net length.val ++ Wire.beBytes 2 src.val ++
@@ -117,13 +151,15 @@ theorem begin_copy_seal_rfc (net : fictionet_proto_udp.datagram.Addresses) (A : 
     rw [hout2, Udp.layout, hlen8, hck]
     simp only [List.map_append, UdpDatagram.octs_be2, List.append_assoc]
   have henc : Udp.Encodes { addrs := A } ⟨src.val, dst.val, octs d.val⟩ (octs out2.val) := by
-    refine ⟨?_, ?_, by rw [hlen8]; exact hmax,
-      Udp.transmittedChecksum (Udp.computedChecksum A
-        (Udp.layout ⟨src.val, dst.val, octs d.val⟩ 0)), hout_lay, Or.inl ?_⟩
+    refine ⟨?_, ?_, by rw [hlen8]; exact hmax, ?_⟩
     · have := src.hBounds; simp only [UScalarTy.numBits] at this; omega
     · have := dst.hBounds; simp only [UScalarTy.numBits] at this; omega
-    · rw [checksumAddrs_eq]
-  exact ⟨sum0, sum1, s2, s3, out2, imb, cnt, hbegin, hs2, hcopy, hseal, hout_lay, henc⟩
+    · refine ⟨Udp.transmittedChecksum (Udp.computedChecksum A
+        (Udp.layout ⟨src.val, dst.val, octs d.val⟩ 0)), hout_lay, Or.inl ?_⟩
+      rw [checksumAddrs_eq]
+  exact ⟨{ sum0 := sum0, sum1 := sum1, s2 := s2, s3 := s3, out2 := out2, imb := imb, cnt := cnt }, {
+    begin_ok := hbegin, tail_ok := hs2, copy_ok := hcopy, seal_ok := hseal,
+    octets := hout_lay, encodes := henc }⟩
 
 theorem toAddress_v4_not_zero (u : Std.Array U8 4#usize) (h : core.num.U32.from_be_bytes u ≠ 0#u32) :
     (toAddress (.V4 u)).zero = false := by
@@ -163,6 +199,24 @@ theorem toAddress_v6_not_zero (u : Std.Array U8 16#usize)
     have hlist : u.val = List.replicate 16 0#u8 := List.eq_replicate_iff.2 ⟨u.property, hall⟩
     rw [hlist]; decide
 
+/-- What a source `x` among the host's other addresses (`OtherAddr`) is:
+`l` itself, of the remote's family, one of the host's nonzero addresses, not
+a group address and not the unspecified address. -/
+structure OtherFacts (l r : fictionet_core.addresses.Address) (ad : memory.Addresses)
+    (x : fictionet_core.addresses.Address) : Prop where
+  /-- The source is `l`. -/
+  eq : x = l
+  /-- It is of the remote's family. -/
+  same_ip : ∃ A, SameIp x r A
+  /-- It is one of the host's addresses, nonzero. -/
+  held : match (generalizing := false) x with
+    | .V4 u => core.num.U32.from_be_bytes u ≠ 0#u32 ∧ core.num.U32.from_be_bytes u ∈ ad.v4.val
+    | .V6 u => core.num.U128.from_be_bytes u ≠ 0#u128 ∧ core.num.U128.from_be_bytes u ∈ ad.v6.val
+  /-- It is not a group address. -/
+  not_group : (toAddress x).groupAddress = false
+  /-- It is not the unspecified address. -/
+  not_zero : (toAddress x).zero = false
+
 /-- A source among the host's other addresses (`OtherAddr`), as `resolved`
 gives it: itself, of the remote's family, nonzero, not a group address when
 none of the host's addresses is one, and not an initialization send when the
@@ -172,20 +226,16 @@ theorem other_facts (l r : fictionet_core.addresses.Address) (s4 : U32) (s6 : U1
     (hg4 : ∀ x ∈ ad.v4.val, group4 x = ok false ∧ (s4 = 0#u32 → x = 0#u32))
     (hg6 : ∀ x ∈ ad.v6.val, group6 x = ok false)
     (x : fictionet_core.addresses.Address) (hx : resolved l s4 s6 = ok x) :
-    x = l ∧ (∃ A, SameIp x r A) ∧
-      (match (generalizing := false) x with
-        | .V4 u => core.num.U32.from_be_bytes u ≠ 0#u32 ∧ core.num.U32.from_be_bytes u ∈ ad.v4.val
-        | .V6 u => core.num.U128.from_be_bytes u ≠ 0#u128 ∧
-            core.num.U128.from_be_bytes u ∈ ad.v6.val) ∧
-      (toAddress x).groupAddress = false ∧ (toAddress x).zero = false := by
+    OtherFacts l r ad x := by
   rcases l with u | u <;> rcases r with y | y <;> simp only [OtherAddr] at hoth
   · obtain ⟨hne, hmem⟩ := hoth
     unfold resolved at hx
     simp only [lift, bind_ok, hne, ↓reduceIte, Result.ok.injEq] at hx
     subst hx
     obtain ⟨hg, hz4⟩ := hg4 _ hmem
-    refine ⟨rfl, ⟨.v4 (octs u.val) (octs y.val) (by simp) (by simp), rfl, rfl⟩, ⟨hne, hmem⟩, ?_,
-      toAddress_v4_not_zero u hne⟩
+    refine {
+      eq := rfl, same_ip := ⟨.v4 (octs u.val) (octs y.val) (by simp) (by simp), rfl, rfl⟩,
+      held := ⟨hne, hmem⟩, not_group := ?_, not_zero := toAddress_v4_not_zero u hne }
     obtain ⟨g2, hg2, hg2v⟩ := group_spec (.V4 u)
     simp only [lift, bind_ok, hg, Result.ok.injEq] at hg2
     rw [← hg2v, ← hg2]
@@ -194,8 +244,9 @@ theorem other_facts (l r : fictionet_core.addresses.Address) (s4 : U32) (s6 : U1
     simp only [lift, bind_ok, hne, ↓reduceIte, Result.ok.injEq] at hx
     subst hx
     have hg := hg6 _ hmem
-    refine ⟨rfl, ⟨.v6 (octs u.val) (octs y.val) (by simp) (by simp), rfl, rfl⟩, ⟨hne, hmem⟩, ?_,
-      toAddress_v6_not_zero u hne⟩
+    refine {
+      eq := rfl, same_ip := ⟨.v6 (octs u.val) (octs y.val) (by simp) (by simp), rfl, rfl⟩,
+      held := ⟨hne, hmem⟩, not_group := ?_, not_zero := toAddress_v6_not_zero u hne }
     obtain ⟨g2, hg2, hg2v⟩ := group_spec (.V6 u)
     simp only [lift, bind_ok, hg, Result.ok.injEq] at hg2
     rw [← hg2v, ← hg2]

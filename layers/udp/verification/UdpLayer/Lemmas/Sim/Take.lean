@@ -82,7 +82,11 @@ theorem take_sim
   rw [← hbytes] at hm
   have hqself : ({ q with host := q.host } : Udp.Host.Run) = q := rfl
   rcases r with dd | e
-  · obtain ⟨hdlen, hp, hlo, hoc, hcheck⟩ := hm
+  · have hdlen := hm.within
+    have hp := hm.header
+    have hlo := hm.length_ok
+    have hoc := hm.bytes
+    have hcheck := hm.checked
     have hdl := slice_len_val dd.octets
     obtain ⟨s0, hs0, hs0v, -⟩ := ok_of_spec
       (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
@@ -147,7 +151,7 @@ theorem take_sim
               (dg.directed_broadcast = true ∨ a.destination = [255, 255, 255, 255] ∨
                 (224 ≤ (a.destination.headD 0).toNat ∧ (a.destination.headD 0).toNat < 240)) := by
             rw [hy_dst]
-            obtain ⟨b0, b1, b2, b3, hyl⟩ := v4_list y
+            obtain ⟨⟨b0, b1, b2, b3⟩, hyl⟩ := v4_list y
             have hnum := v4_num y b0 b1 b2 b3 hyl
             have hb0 : b0.val < 256 := b0.bv.isLt
             have hb1 : b1.val < 256 := b1.bv.isLt
@@ -259,7 +263,8 @@ theorem take_sim
           simp [hacq, hends, hbin, hr, hs0, hchk, hsv, fictionet_pz.byteorder.U16.get, ← hportdef,
             ← hsportdef, hspc, hfind, hu]
       · -- Matched socket `j`.
-        obtain ⟨-, hjn, sj, hsj, hT⟩ := hfm
+        have hjn := hfm.below
+        obtain ⟨sj, hsj, hT⟩ := hfm.takes
         obtain ⟨o', back, hrow', hrm⟩ := hRows.1.1 s.rows j
         rw [hsj, Result.ok.injEq] at hrow'; subst hrow'
         obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
@@ -308,7 +313,10 @@ theorem take_sim
           exact hp
         obtain ⟨ch, hcs, hcsv⟩ := checksummed_spec s0 H hpS0
         set m0 : Meta := ⟨dst, src, sport, 0#usize, 0#usize, .Datagram sp ch (Slice.len opts)⟩ with hm0def
-        obtain ⟨b, q', hpush, hfalse, htrue⟩ := push_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP hv m0 opts s2
+        obtain ⟨b, q', hpo⟩ := push_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP hv m0 opts s2
+        have hpush := hpo.call
+        have hfalse := hpo.full
+        have htrue := hpo.queued
         have hsj0 : sj.port ≠ 0#u16 := by rw [hT.1]; exact hT.2.1
         set p := portOfSock sj with hpdef
         have hpa : p.address.map Udp.Host.Address.octets = localOcts sj.address :=
@@ -363,7 +371,13 @@ theorem take_sim
                                fun i hi hsi => by rw [hsame] at hsi; exact hgn i hi hsi, hperm⟩
           case boot => exact boot_same hs.boot rfl hsame
         · -- Delivered into `sj.rx`: `Sim` holds with `q.host.held ++ [⟨p, D, a.options, none⟩]`.
-          obtain ⟨at', len, met', pay', hlenv, hpaylen, hv', hkeep, hread⟩ := htrue rfl
+          obtain ⟨⟨at', len, met', pay'⟩, hpq⟩ := htrue rfl
+          try dsimp only at hpq
+          have hlenv := hpq.len_val
+          have hpaylen := hpq.pay_len
+          have hv' := hpq.view
+          have hkeep := hpq.keeps
+          have hread := hpq.reads
           set m1 : Meta := { m0 with offset := at', len := len } with hm1def
           set sj1 : Socket M P := { sj with rx := q' } with hsj1def
           obtain ⟨hcnt, hrow'⟩ := hRows.1.2 s.rows j sj back hrm sj1

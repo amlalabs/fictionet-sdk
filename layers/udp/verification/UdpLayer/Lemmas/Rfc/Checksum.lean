@@ -37,6 +37,31 @@ theorem be16_val (b6 b7 : U8) : Udp.be16 ⟨b6.bv⟩ ⟨b7.bv⟩ = b6.val * 256 
   rw [UdpDatagram.toWire_octs]
   simp [Wire.beNat]
 
+/-- `b6` and `b7` are octets 6 and 7 of `o` (the Checksum field), and the
+field `H` reads is the number they make. -/
+structure ChecksumOctets (o : Slice U8) (H : Udp.Header) (b6 b7 : U8) : Prop where
+  /-- Octet 6 is `b6`. -/
+  at6 : Slice.index_usize o 6#usize = ok b6
+  /-- Octet 7 is `b7`. -/
+  at7 : Slice.index_usize o 7#usize = ok b7
+  /-- The Checksum field is `b6` then `b7`, big-endian. -/
+  field : H.checksum = b6.val * 256 + b7.val
+
+/-- A header that parses from `o` reads its Checksum field from octets 6 and 7. -/
+theorem checksum_octets (o : Slice U8) (H : Udp.Header)
+    (hp : Udp.parseHeader (octs o.val) = some H) : ∃ b6 b7, ChecksumOctets o H b6 b7 := by
+  rcases hv : o.val with _ | ⟨b0, _ | ⟨b1, _ | ⟨b2, _ | ⟨b3, _ | ⟨b4, _ | ⟨b5, _ | ⟨b6, _ |
+      ⟨b7, rest⟩⟩⟩⟩⟩⟩⟩⟩ <;> rw [hv] at hp
+  any_goals (simp [Udp.parseHeader] at hp; done)
+  simp only [List.map_cons, Udp.parseHeader, Option.some.injEq] at hp
+  refine ⟨b6, b7, { at6 := ?_, at7 := ?_, field := ?_ }⟩
+  · simp only [Slice.index_usize, Slice.getElem?_Usize_eq, hv]
+    rfl
+  · simp only [Slice.index_usize, Slice.getElem?_Usize_eq, hv]
+    rfl
+  · rw [← hp]
+    exact be16_val b6 b7
+
 /-- `checksum_ok` on a datagram's octets: a nonzero Checksum field is the
 one a sender places for these addresses, or the field is zero and the
 addresses are IPv4. -/
@@ -47,23 +72,10 @@ theorem checksum_ok_spec (src dst : fictionet_core.addresses.Address) (A : Udp.I
       (c = true ↔ ((H.checksum ≠ Udp.noChecksum ∧
           H.checksum = Udp.transmittedChecksum (Udp.computedChecksum A (octs o.val))) ∨
         (H.checksum = Udp.noChecksum ∧ A.isV6 = false))) := by
-  have h8' : 8 ≤ o.val.length := h8
-  obtain ⟨b0, b1, b2, b3, b4, b5, b6, b7, rest, hl⟩ :
-      ∃ b0 b1 b2 b3 b4 b5 b6 b7 rest, o.val = b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: rest := by
-    match o.val, h8' with
-    | b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: rest, _ =>
-      exact ⟨b0, b1, b2, b3, b4, b5, b6, b7, rest, rfl⟩
-  have hH : H.checksum = b6.val * 256 + b7.val := by
-    rw [hl] at hp
-    simp only [List.map_cons, Udp.parseHeader, Option.some.injEq] at hp
-    rw [← hp]
-    exact be16_val b6 b7
-  have i6 : Slice.index_usize o 6#usize = ok b6 := by
-    simp only [Slice.index_usize, Slice.getElem?_Usize_eq, hl]
-    rfl
-  have i7 : Slice.index_usize o 7#usize = ok b7 := by
-    simp only [Slice.index_usize, Slice.getElem?_Usize_eq, hl]
-    rfl
+  obtain ⟨b6, b7, hco⟩ := checksum_octets o H hp
+  have hH := hco.field
+  have i6 := hco.at6
+  have i7 := hco.at7
   have hb6 : (core.convert.num.FromU16U8.from b6).val < 256 := by
     rw [core.convert.num.FromU16U8.from_val_eq]; scalar_tac
   obtain ⟨z, hz, hzv⟩ := shift8 _ hb6

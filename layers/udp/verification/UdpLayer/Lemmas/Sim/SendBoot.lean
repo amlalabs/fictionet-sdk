@@ -52,7 +52,11 @@ theorem send_boot_sim
   have hp0 := hacq.port_ne
   have hjb := hacq.acquiring
   have hcb := hacq.boot
-  obtain ⟨-, hv4a, hza, hbca, ⟨A, hA⟩⟩ := bootSendOf_true hbs
+  have hbso := bootSendOf_true hbs
+  have hv4a := hbso.v4
+  have hza := hbso.zero
+  have hbca := hbso.broadcast
+  obtain ⟨A, hA⟩ := hbso.same_ip
   have hs4 := hs.config.source4
   have hs6 := hs.config.source6
   have hz4 := hs.config.size4_max
@@ -98,8 +102,10 @@ theorem send_boot_sim
     simp only [Udp.maxLength] at hsmall_req
     omega
   set e : Entry := .Outbound req.src_port SourceCheck.Unspecified tos req.ttl req.dont_fragment with hedef
-  obtain ⟨b, q1, hpush, hfalse, htrue⟩ :=
-    push_tx_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP hv0 loc req.destination req.dst_port e req.data hover0
+  obtain ⟨b, q1, hpo⟩ := push_tx_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP hv0 loc req.destination req.dst_port e req.data hover0
+  have hpush := hpo.call
+  have hfalse := hpo.full
+  have htrue := hpo.queued
   have hpush' : Queue.push mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0.tx loc req.destination req.dst_port
       (Entry.Outbound req.src_port SourceCheck.Unspecified tos req.ttl req.dont_fragment) req.data =
       ok (b, q1) := by rw [← hedef]; exact hpush
@@ -165,7 +171,11 @@ theorem send_boot_sim
                          fun i hi hsi => by rw [hsame] at hsi; rw [hupBF]; exact hgn i hi hsi, hperm⟩
     case boot => exact boot_same hs.boot rfl hsame
   · -- Queued on the permitted socket: `.take`, from 0.0.0.0.
-    obtain ⟨at', met', pay', hpaylen', hv', hkeep, hread⟩ := htrue rfl
+    obtain ⟨at', met', pay', hpq⟩ := htrue rfl
+    have hpaylen' := hpq.pay_len
+    have hv' := hpq.view
+    have hkeep := hpq.keeps
+    have hread := hpq.reads
     set o : fictionet_interface_datagrams.IpSend Unit Unit :=
       { source := loc, destination := req.destination, protocol := PROTOCOL, tos := tos,
         hop_limit := req.ttl, dont_fragment := req.dont_fragment, options := (), payload := (),

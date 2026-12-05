@@ -156,9 +156,9 @@ theorem sendable_eq
         let b ← source_ok m.local m.remote self.source4 self.source6
         if b then fits_family m.remote m.len self.size4_max self.size6_max else ok false) := by
   unfold Udp.sendable
-  rcases m.entry with ⟨sp, sc, t, hl, df⟩ | ⟨a, b', k⟩
-  · cases sc <;> simp [checkedOf]
-  · simp [checkedOf]
+  cases m.entry with
+  | Outbound _ sc _ _ _ => cases sc <;> simp [checkedOf]
+  | Datagram _ _ _ => simp [checkedOf]
 
 /-- What `sendable` answers: the source was checked when the datagram was
 queued (`checkedOf`) or `source_ok` accepts it, and the datagram fits
@@ -200,19 +200,30 @@ theorem sendable_spec
   exact ⟨b, hb, sendable_iff mem self m b hb⟩
 
 /-- A socket among the first `n` rows of `t`, bound to `port` (not zero),
-holds the bootstrap permission. -/
+holds the bootstrap permission. Kept a chain: `send_rfc`'s statement spells
+it out. -/
 def AcqRow (t : R) (n : Usize)
     (port : U16) : Prop :=
   ∃ j s, j.val < n.val ∧ rowsI.row t j = ok (some s) ∧ s.port = port ∧ port ≠ 0#u16 ∧
     s.bootstrap = .Acquiring
+
+/-- `find_acquiring`'s loop from `at'` answered row `j`: at or after `at'`,
+below `count`, a socket bound to `port` (not zero) holding the permission. -/
+structure FoundAcquiring (t : R) (port : U16) (count at' j : Usize) : Prop where
+  /-- At or after where the loop started. -/
+  from_at : at'.val ≤ j.val
+  /-- Below the count. -/
+  below : j.val < count.val
+  /-- The row holds such a socket. -/
+  acquiring : ∃ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) ∧
+    s.port = port ∧ port ≠ 0#u16 ∧ s.bootstrap = .Acquiring
 
 theorem find_acquiring_loop_spec
     (t : R) (port : U16) (count : Usize) (hrow : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok o) :
     ∀ (k : Nat) (at' : Usize), count.val - at'.val = k →
       ∃ r, Udp.find_acquiring_loop mem t port count at' = ok r ∧
         match r with
-        | some j => at'.val ≤ j.val ∧ j.val < count.val ∧ ∃ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) ∧
-            s.port = port ∧ port ≠ 0#u16 ∧ s.bootstrap = .Acquiring
+        | some j => FoundAcquiring mem t port count at' j
         | none => ∀ j : Usize, at'.val ≤ j.val → j.val < count.val → ∀ s,
             mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) → ¬ (s.port = port ∧ port ≠ 0#u16 ∧ s.bootstrap = .Acquiring) := by
   intro k
@@ -237,8 +248,7 @@ theorem find_acquiring_loop_spec
     have hnext : ∀ (hn : ∀ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t at' = ok (some s) →
         ¬ (s.port = port ∧ port ≠ 0#u16 ∧ s.bootstrap = .Acquiring)),
         match r with
-        | some j => at'.val ≤ j.val ∧ j.val < count.val ∧ ∃ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) ∧
-            s.port = port ∧ port ≠ 0#u16 ∧ s.bootstrap = .Acquiring
+        | some j => FoundAcquiring mem t port count at' j
         | none => ∀ j : Usize, at'.val ≤ j.val → j.val < count.val → ∀ s,
             mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) →
               ¬ (s.port = port ∧ port ≠ 0#u16 ∧ s.bootstrap = .Acquiring) := by
@@ -250,14 +260,15 @@ theorem find_acquiring_loop_spec
           subst this
           exact hn s hs
         · exact hm j (by omega) hj' s hs
-      · obtain ⟨h1, h2, h3⟩ := hm
-        exact ⟨by omega, h2, h3⟩
+      · exact {
+          from_at := by have := hm.from_at; omega, below := hm.below,
+          acquiring := hm.acquiring }
     rcases o with _ | s
     · refine ⟨r, ?_, hnext (fun s hs => by rw [ho] at hs; simp at hs)⟩
       rw [Udp.find_acquiring_loop]
       simp only [hlt, ↓reduceIte, ho, bind_ok, hat1, hr]
     · by_cases hT : s.port = port ∧ port ≠ 0#u16 ∧ s.bootstrap = .Acquiring
-      · refine ⟨some at', ?_, le_refl _, hlt, s, ho, hT⟩
+      · refine ⟨some at', ?_, { from_at := le_refl _, below := hlt, acquiring := ⟨s, ho, hT⟩ }⟩
         rw [Udp.find_acquiring_loop]
         obtain ⟨h1, h2, h3⟩ := hT
         simp [hlt, ho, h1, h2, h3]
@@ -290,15 +301,15 @@ theorem find_acquiring_spec
     refine ⟨r, by unfold Udp.find_acquiring; simp [acquiring, acquiringOf, hn, hr], ?_, ?_⟩
     · rcases r with _ | j
       · simp only [Option.isSome_none, Bool.false_eq_true, acquiringOf, true_and, false_iff]
-        rintro ⟨j, s, hj, hs, hT⟩
-        exact hm j (by simp) hj s hs hT
+        rintro ⟨j, s, hj, hrow⟩
+        exact hm j (by simp) hj s hrow.1 hrow.2
       · simp only [Option.isSome_some, acquiringOf, true_and, true_iff]
-        obtain ⟨-, hj, s, hs, hT⟩ := hm
-        exact ⟨j, s, hj, hs, hT⟩
+        obtain ⟨s, hs, hT⟩ := hm.acquiring
+        refine ⟨j, s, hm.below, ?_⟩
+        exact ⟨hs, hT⟩
     · intro j hj
       subst hj
-      obtain ⟨-, hj, s, hs, hT⟩ := hm
-      exact ⟨hj, s, hs, hT⟩
+      exact ⟨hm.below, hm.acquiring⟩
 
 /-- A datagram queued from 0.0.0.0 under the permission goes from there now:
 to 255.255.255.255, and the socket bound to the port it was queued from holds
@@ -322,9 +333,9 @@ theorem boots_spec (b : Bootstrap)
   · have hacq : acquiringOf b = true := by simp only [Bool.and_eq_true] at hu; exact hu.2
     cases hbs : bootSendOf .Acquiring m.local m.remote
     · refine ⟨false, ?_, by simp [BootsNow, hbs]⟩
-      rcases hm : m.entry with ⟨sp, sc, t, hl, df⟩ | ⟨a, bb, k⟩ <;> simp [bootstrap_send_eq, hbs]
+      rcases hm : m.entry with _ | _ <;> simp [bootstrap_send_eq, hbs]
     · refine ⟨r.isSome, ?_, ?_⟩
-      · rcases hm : m.entry with ⟨sp, sc, t, hl, df⟩ | ⟨a, bb, k⟩ <;>
+      · rcases hm : m.entry with _ | _ <;>
           (rw [hm] at hr; simp only [portOfEntry] at hr; simp [bootstrap_send_eq, hbs, hr])
       · rw [hiff]; simp [BootsNow, hbs, hacq]
 
@@ -358,11 +369,22 @@ theorem refuse_spec
 
 /-- `s1` is socket `s0` with some of the first datagrams of its send queue
 dropped, each one that `unsendable` holds of. -/
-def Dropped (unsendable : Meta → Prop)
-    (s0 s1 : Socket M P) : Prop :=
-  s1.port = s0.port ∧ s1.address = s0.address ∧ s1.rx = s0.rx ∧ s1.tx.meta = s0.tx.meta ∧
-  s1.tx.payload = s0.tx.payload ∧ s1.tx.len.val ≤ s0.tx.len.val ∧
-  ∀ met, refM.as_ref s0.tx.meta = ok met →
+structure Dropped (unsendable : Meta → Prop)
+    (s0 s1 : Socket M P) : Prop where
+  /-- The port is the same. -/
+  port : s1.port = s0.port
+  /-- The address is the same. -/
+  address : s1.address = s0.address
+  /-- The receive queue is the same. -/
+  rx : s1.rx = s0.rx
+  /-- The send queue's entries are the same store. -/
+  metas : s1.tx.meta = s0.tx.meta
+  /-- Its octets are the same store. -/
+  payload : s1.tx.payload = s0.tx.payload
+  /-- It holds no more datagrams. -/
+  len_le : s1.tx.len.val ≤ s0.tx.len.val
+  /-- The start moved past the dropped datagrams, each one `unsendable`. -/
+  drops : ∀ met, refM.as_ref s0.tx.meta = ok met →
     (s1.tx.len.val ≠ 0 →
       s1.tx.start.val = (s0.tx.start.val + (s0.tx.len.val - s1.tx.len.val)) % met.length) ∧
     ∀ k, k < s0.tx.len.val - s1.tx.len.val → ∀ m ∈ met.val[(s0.tx.start.val + k) % met.length]?,
@@ -371,7 +393,9 @@ def Dropped (unsendable : Meta → Prop)
 theorem dropped_refl
     (hP : ∀ x : P, ∃ s, refP.as_ref x = ok s)
     (u : Meta → Prop) (s : Socket M P) (hinv : TxInv refM refP s.tx) : Dropped refM u s s := by
-  refine ⟨rfl, rfl, rfl, rfl, rfl, le_refl _, fun met hm => ⟨fun h => ?_, fun k hk => by omega⟩⟩
+  refine {
+    port := rfl, address := rfl, rx := rfl, metas := rfl, payload := rfl, len_le := le_refl _,
+    drops := fun met hm => ⟨fun h => ?_, fun k hk => by omega⟩ }
   obtain ⟨pay, hp⟩ := hP s.tx.payload
   obtain ⟨-, hst, -⟩ := hinv met pay hm hp
   rw [Nat.sub_self, Nat.add_zero, Nat.mod_eq_of_lt (hst h)]
@@ -384,9 +408,17 @@ theorem dropped_trans
       q'.start.val = (s0.tx.start.val + 1) % met.length)
     (hfront : ∀ met, refM.as_ref s0.tx.meta = ok met → ∀ m ∈ met.val[s0.tx.start.val % met.length]?, u m)
     (h : Dropped refM u { s0 with tx := q' } s1) : Dropped refM u s0 s1 := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h
+  have h1 := h.port
+  have h2 := h.address
+  have h3 := h.rx
+  have h4 := h.metas
+  have h5 := h.payload
+  have h6 := h.len_le
+  have h7 := h.drops
   dsimp only at h1 h2 h3 h4 h5 h6
-  refine ⟨h1, h2, h3, by rw [h4, hm'], by rw [h5, hp'], by omega, fun met hm => ?_⟩
+  refine {
+    port := h1, address := h2, rx := h3, metas := by rw [h4, hm'], payload := by rw [h5, hp'],
+    len_le := by omega, drops := fun met hm => ?_ }
   have hm2 : refM.as_ref ({ s0 with tx := q' } : Socket M P).tx.meta = ok met := by
     simp only; rw [hm']; exact hm
   obtain ⟨hs, hk⟩ := h7 met hm2

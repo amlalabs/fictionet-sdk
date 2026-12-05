@@ -71,11 +71,21 @@ theorem four_spec (p : Slice U8) (k : Usize) (h : k.val + 4 ≤ p.length) :
     rw [e _ _ h]
     simp [hi3v, hi5v, hi7v]
 
+/-- `addresses` of IP's record `dg` on the IPv4 packet `p`: the source `a`
+and destination `b` its header holds at octets 12 and 16. -/
+structure V4Addresses (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (p : Slice U8)
+    (a b : Std.Array U8 4#usize) : Prop where
+  /-- The call. -/
+  call : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (.V4 a, .V4 b)
+  /-- The source is octets 12 to 15. -/
+  src : a.val = (p.val.drop 12).take 4
+  /-- The destination is octets 16 to 19. -/
+  dst : b.val = (p.val.drop 16).take 4
+
 theorem addresses_v4 (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (p : Slice U8)
     (hp : dg.packet = p)
     (h20 : 20 ≤ p.length) (hv : ∀ x, p.val[0]? = some x → x.val / 16 ≠ 6) :
-    ∃ a b, fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg =
-      ok (.V4 a, .V4 b) ∧ a.val = (p.val.drop 12).take 4 ∧ b.val = (p.val.drop 16).take 4 := by
+    ∃ a b, V4Addresses dg p a b := by
   have z : (0#usize).val = 0 := rfl
   have h0 : (0#usize).val < p.length := by omega
   have h0' : 0 < p.val.length := by simp only [Slice.length] at h20; omega
@@ -90,7 +100,7 @@ theorem addresses_v4 (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (p
     have : (12#usize).val = 12 := rfl; simp only [Slice.length] at h20 ⊢; omega)
   obtain ⟨b, hb, hbv⟩ := four_spec p 16#usize (by
     have : (16#usize).val = 16 := rfl; simp only [Slice.length] at h20 ⊢; omega)
-  refine ⟨a, b, ?_, hav, hbv⟩
+  refine ⟨a, b, { call := ?_, src := hav, dst := hbv }⟩
   unfold fictionet_interface_datagrams.DatagramSharedASliceU8.addresses
     fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header
   rw [hp, octet_spec p 0#usize h0]

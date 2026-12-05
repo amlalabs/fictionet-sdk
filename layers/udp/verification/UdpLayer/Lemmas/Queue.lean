@@ -50,12 +50,17 @@ theorem layout_tail {cap t : Nat} {rs : List (Nat × Nat)} (h : UdpRing.Layout c
   cases rs with
   | nil => have : t = 0 := h; omega
   | cons r rest =>
-    obtain ⟨u, w, he, hu, cu, eu, hw⟩ := h
-    obtain ⟨a, us, rfl⟩ := List.exists_cons_of_ne_nil hu
+    obtain ⟨u, w, hs⟩ := h
+    obtain ⟨a, us, rfl⟩ := List.exists_cons_of_ne_nil hs.nonempty
+    have he := hs.split
     simp only [List.cons_append, List.cons.injEq] at he
     obtain ⟨rfl, -⟩ := he
-    have := UdpRing.lastEnd_ge r us cu
-    rcases hw with ⟨-, ht⟩ | ⟨-, -, -, -, -, -, htlt⟩ <;> omega
+    have := UdpRing.lastEnd_ge r us hs.contig
+    have := hs.fits
+    rcases hs.tail with ⟨-, ht⟩ | ⟨x, w', hy⟩
+    · omega
+    · have := hy.before_first
+      omega
 
 theorem mod_ne {s k n M : Nat} (hk : k < n) (hn : n < M) : (s + k) % M ≠ (s + n) % M := by
   intro h
@@ -96,19 +101,54 @@ theorem setSlice_reads {α : Type} (l D : List α) (a : Nat) (ha : a + D.length 
   have hta : (l.take a).length = a := by simp; omega
   rw [List.append_assoc, List.drop_left' hta, List.take_left' rfl]
 
+/-- What `push_parts` leaves when it appends `m` with its run at `at'` of
+`len` octets: the queue holds the entries `es` then that one, every other
+entry's octets as they were, and the new run holds the two parts. -/
+structure PushQueued (es : List Meta) (q' : Queue M P) (m : Meta) (first second pay : Slice U8)
+    (at' len : Usize) (met' : Slice Meta) (pay' : Slice U8) : Prop where
+  /-- The run is as long as the two parts. -/
+  len_val : len.val = first.length + second.length
+  /-- The octets are as many. -/
+  pay_len : pay'.length = pay.length
+  /-- The queue holds `es` then the new entry. -/
+  view : View refM refP q' (es ++ [{ m with offset := at', len := len }]) met' pay'
+  /-- Every other entry's octets are as they were. -/
+  keeps : ∀ e ∈ es, octetsOf pay'.val e = octetsOf pay.val e
+  /-- The new run holds the two parts. -/
+  reads : octetsOf pay'.val { m with offset := at', len := len } = first.val ++ second.val
+
+/-- Where `push_parts` put the new entry: its run at `offset` of `len`
+octets, and the queue's entries `metas` and octets `octets` after. -/
+structure PushPlace where
+  /-- Where the run starts. -/
+  offset : Usize
+  /-- Its length. -/
+  len : Usize
+  /-- The entries after. -/
+  metas : Slice Meta
+  /-- The octets after. -/
+  octets : Slice U8
+
+/-- What `push_parts` answers on a queue holding `es`: appended (`true`,
+`PushQueued`), or nothing changed (`false`), only when the queue holds an
+entry or the parts do not fit its octets. -/
+structure PushOut (q : Queue M P) (es : List Meta) (pay : Slice U8) (m : Meta)
+    (first second : Slice U8) (b : Bool) (q' : Queue M P) : Prop where
+  /-- The call. -/
+  call : Queue.push_parts refM mutM refP mutP q m first second = ok (b, q')
+  /-- Refused, nothing changed. -/
+  full : b = false → q' = q ∧ (es ≠ [] ∨ pay.length < first.length + second.length)
+  /-- Appended. -/
+  queued : b = true → ∃ o : PushPlace,
+    PushQueued refM refP es q' m first second pay o.offset o.len o.metas o.octets
+
 /-- `push_parts` appends one entry holding the two parts, or, only when the
 queue holds an entry or the parts do not fit its octets, changes nothing. -/
 theorem push_view
     (hM : Lawful refM mutM) (hP : Lawful refP mutP)
     {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
     (v : View refM refP q es met pay) (m : Meta) (first second : Slice U8) :
-    ∃ b q', Queue.push_parts refM mutM refP mutP q m first second = ok (b, q') ∧
-      (b = false → q' = q ∧ (es ≠ [] ∨ pay.length < first.length + second.length)) ∧
-      (b = true → ∃ (at' len : Usize) (met' : Slice Meta) (pay' : Slice U8),
-        len.val = first.length + second.length ∧ pay'.length = pay.length ∧
-        View refM refP q' (es ++ [{ m with offset := at', len := len }]) met' pay' ∧
-        (∀ e ∈ es, octetsOf pay'.val e = octetsOf pay.val e) ∧
-        octetsOf pay'.val { m with offset := at', len := len } = first.val ++ second.val) := by
+    ∃ b q', PushOut refM mutM refP mutP q es pay m first second b q' := by
   have hst := v.start
   have hs : q.len.val ≠ 0 → q.start.val < met.length ∧
       ∀ m ∈ met.val[q.start.val]?, m.offset.val ≤ pay.length := by
@@ -122,17 +162,26 @@ theorem push_view
     subst h0'
     simp only [run] at this
     omega
-  obtain ⟨b, q', hpush, hfalse, htrue⟩ := push_parts_spec refM mutM refP mutP hM hP q m first
+  obtain ⟨b, q', hpo⟩ := push_parts_spec refM mutM refP mutP hM hP q m first
     second met pay v.hmeta v.hpay v.room hs (layout_tail v.layout) v.fitsP v.fitsM
-  refine ⟨b, q', hpush, fun hb => ?_, fun hb => ?_⟩
-  · obtain ⟨rfl, h⟩ := hfalse hb
+  refine ⟨b, q', { call := hpo.call, full := fun hb => ?_, queued := fun hb => ?_ }⟩
+  · obtain ⟨rfl, h⟩ := hpo.full hb
     refine ⟨rfl, ?_⟩
     rcases h with h | h | h
     · left; intro he; rw [he] at v; have := v.len; simp at this; omega
     · have := v.entries; omega
     · exact Or.inr h
-  · obtain ⟨at', len, hlen, hat, hqlt, hpl0, hpl1, hmq, ⟨pay', hpq, hpv⟩, hst', hln, htl⟩ :=
-      htrue hb
+  · obtain ⟨at', len, hpq'⟩ := hpo.queued hb
+    have hlen := hpq'.len_val
+    have hat := hpq'.fits
+    have hqlt := hpq'.room
+    have hpl0 := hpq'.placed_empty
+    have hpl1 := hpq'.placed_after
+    have hmq := hpq'.metas
+    obtain ⟨pay', hpq, hpv⟩ := hpq'.payload
+    have hst' := hpq'.start
+    have hln := hpq'.len_succ
+    have htl := hpq'.tail
     have hcap : pay'.length = pay.length := by
       simp only [Slice.length]; rw [hpv]; simp
     have hDlen : (first.val ++ second.val).length = len.val := by
@@ -165,7 +214,11 @@ theorem push_view
         rw [Nat.add_zero, Nat.mod_eq_of_lt hst] at h0
         exact hpl1 e (by have := v.len; simp at this; omega) h0
     obtain ⟨hdis, hlay⟩ := UdpRing.place_layout v.layout hplaced
-    refine ⟨at', len, met.set slot m', pay', hlen, hcap, ⟨hmq, hpq, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+    refine ⟨{ offset := at', len := len, metas := met.set slot m', octets := pay' }, {
+      len_val := hlen, pay_len := hcap,
+      view := {
+        hmeta := hmq, hpay := hpq, entries := ?_, len := ?_, room := ?_, start := ?_,
+        slots := ?_, layout := ?_, fitsP := ?_, fitsM := ?_ }, keeps := ?_, reads := ?_ }⟩
     · rw [hml]; exact v.entries
     · rw [hln, v.len]; simp
     · rw [hln, hml, v.len]; omega
@@ -223,15 +276,18 @@ theorem pop_view
       exact List.eq_nil_of_length_eq_zero (by omega)
     subst hes
     refine ⟨{ q with start := 0#usize, len := i2, tail := 0#usize },
-      by simp [hne, hi2, h0], ⟨v.hmeta, v.hpay, v.entries, hi2v', ?_,
-        by simp; exact v.entries, fun k hk => by simp at hk, by simp [UdpRing.Layout],
-        v.fitsP, v.fitsM⟩⟩
+      by simp [hne, hi2, h0], {
+        hmeta := v.hmeta, hpay := v.hpay, entries := v.entries,
+        len := hi2v', room := ?_, start := by simp; exact v.entries,
+        slots := fun k hk => by simp at hk, layout := by simp [UdpRing.Layout], fitsP := v.fitsP,
+        fitsM := v.fitsM }⟩
     rw [h0]; simp
   · have hes : es ≠ [] := by
       intro he; apply h0; apply UScalar.eq_of_val_eq; rw [hi2v', he]; rfl
     refine ⟨{ q with start := i1, len := i2 }, by simp [hne, v.hmeta, hi, hi1, hi2, h0],
-      ⟨v.hmeta, v.hpay, v.entries, hi2v', by have := v.room; simp only at *; omega, ?_, ?_, ?_,
-        v.fitsP, v.fitsM⟩⟩
+      { hmeta := v.hmeta, hpay := v.hpay, entries := v.entries, len := hi2v',
+        room := by have := v.room; simp only at *; omega, start := ?_, slots := ?_, layout := ?_,
+        fitsP := v.fitsP, fitsM := v.fitsM }⟩
     · show i1.val < met.length
       rw [hi1v, slice_len_val]; exact Nat.mod_lt _ v.entries
     · intro k hk
@@ -287,6 +343,35 @@ theorem front_run_view
     show List.take (m.offset.val + m.len.val - m.offset.val) (List.drop m.offset.val pay.val) = _
     rw [Nat.add_sub_cancel_left]
 
+/-- What `push` leaves when it appends the send of `data` with its run at
+`at'`: the queue holds the entries `es` then that one, every other entry's
+octets as they were, and the new run holds `data`. -/
+structure PushTxQueued (es : List Meta) (q' : Queue M P) (loc rem : fictionet_core.addresses.Address)
+    (port : U16) (entry : Entry) (data pay : Slice U8) (at' : Usize) (met' : Slice Meta)
+    (pay' : Slice U8) : Prop where
+  /-- The octets are as many. -/
+  pay_len : pay'.length = pay.length
+  /-- The queue holds `es` then the new entry. -/
+  view : View refM refP q' (es ++ [⟨loc, rem, port, at', Slice.len data, entry⟩]) met' pay'
+  /-- Every other entry's octets are as they were. -/
+  keeps : ∀ e ∈ es, octetsOf pay'.val e = octetsOf pay.val e
+  /-- The new run holds `data`. -/
+  reads : octetsOf pay'.val ⟨loc, rem, port, at', Slice.len data, entry⟩ = data.val
+
+/-- What `push` answers on a queue holding `es`: appended (`true`,
+`PushTxQueued`), or nothing changed (`false`), only when the queue holds an
+entry or `data` does not fit its octets. -/
+structure PushTxOut (q : Queue M P) (es : List Meta) (pay : Slice U8)
+    (loc rem : fictionet_core.addresses.Address) (port : U16) (entry : Entry) (data : Slice U8)
+    (b : Bool) (q' : Queue M P) : Prop where
+  /-- The call. -/
+  call : Queue.push refM mutM refP mutP q loc rem port entry data = ok (b, q')
+  /-- Refused, nothing changed. -/
+  full : b = false → q' = q ∧ (es ≠ [] ∨ pay.length < data.length)
+  /-- Appended. -/
+  queued : b = true → ∃ (at' : Usize) (met' : Slice Meta) (pay' : Slice U8),
+    PushTxQueued refM refP es q' loc rem port entry data pay at' met' pay'
+
 /-- `push` appends one entry holding `data`, or, when `place` finds no room,
 changes nothing. -/
 theorem push_tx_view
@@ -295,13 +380,7 @@ theorem push_tx_view
     (v : View refM refP q es met pay)
     (loc rem : fictionet_core.addresses.Address) (port : U16) (entry : Entry) (data : Slice U8)
     (hover : pay.length + data.length ≤ Usize.max) :
-    ∃ b q', Queue.push refM mutM refP mutP q loc rem port entry data = ok (b, q') ∧
-      (b = false → q' = q ∧ (es ≠ [] ∨ pay.length < data.length)) ∧
-      (b = true → ∃ (at' : Usize) (met' : Slice Meta) (pay' : Slice U8),
-        pay'.length = pay.length ∧
-        View refM refP q' (es ++ [⟨loc, rem, port, at', Slice.len data, entry⟩]) met' pay' ∧
-        (∀ e ∈ es, octetsOf pay'.val e = octetsOf pay.val e) ∧
-        octetsOf pay'.val ⟨loc, rem, port, at', Slice.len data, entry⟩ = data.val) := by
+    ∃ b q', PushTxOut refM mutM refP mutP q es pay loc rem port entry data b q' := by
   have hst := v.start
   have hs : q.len.val ≠ 0 → q.start.val < met.length ∧
       ∀ m ∈ met.val[q.start.val]?, m.offset.val ≤ pay.length := by
@@ -319,7 +398,7 @@ theorem push_tx_view
   obtain ⟨o, hplace, hpo⟩ := place_spec refM mutM refP mutP q (Slice.len data) met pay
     v.hmeta v.hpay v.room hs (layout_tail v.layout) (by rw [hdl]; exact hover)
   rcases o with _ | at'
-  · refine ⟨false, q, ?_, fun _ => ⟨rfl, ?_⟩, fun h => by cases h⟩
+  · refine ⟨false, q, { call := ?_, full := fun _ => ⟨rfl, ?_⟩, queued := fun h => by cases h }⟩
     · unfold Queue.push Queue.reserve
       simp [hplace]
     · rcases hpo with hne | h0 | hlt
@@ -327,7 +406,10 @@ theorem push_tx_view
         exact hne (by simpa using hv.symm)
       · exact absurd h0 (Nat.ne_of_gt v.entries)
       · right; rw [hdl] at hlt; exact hlt
-  · obtain ⟨hat, hqlt, hpl0, hpl1⟩ := hpo
+  · have hat := hpo.fits
+    have hqlt := hpo.room
+    have hpl0 := hpo.placed_empty
+    have hpl1 := hpo.placed_after
     have hlen : (Slice.len data).val = data.length := hdl
     obtain ⟨backM, hmutM, hbM⟩ := lawful_of hM v.hmeta
     obtain ⟨backP, hmutP, hbP⟩ := lawful_of hP v.hpay
@@ -353,10 +435,11 @@ theorem push_tx_view
         ok (some at', { q with «meta» := backM met', len := len1, tail := tail1 }) := by
       unfold Queue.reserve
       simp [hplace, v.hmeta, hs1, hslot, hmutM, ← hm'def, hupd, hlen1, htail1]
-    obtain ⟨⟨sp, imb⟩, hsp, hspv, hspl, himb⟩ := ok_of_spec
+    obtain ⟨⟨sp, imb⟩, hsp, hspf⟩ := ok_of_spec
       (core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec
         ({ start := at', «end» := tail1 } : core.ops.range.Range Usize) pay
         (by show at'.val ≤ tail1.val; omega) (by show tail1.val ≤ pay.length; omega))
+    obtain ⟨hspv, hspl, himb⟩ := hspf
     obtain ⟨s2, hs2, hs2e⟩ := ok_of_spec (core.slice.Slice.copy_from_slice.step_spec
       core.marker.CopyU8 sp data (by rw [hspl]; show tail1.val - at'.val = data.length; omega))
     set pay' : Slice U8 := imb s2 with hpay'def
@@ -378,8 +461,12 @@ theorem push_tx_view
         rw [Nat.add_zero, Nat.mod_eq_of_lt hst] at h0
         exact hpl1 e (by have := v.len; simp at this; omega) h0
     obtain ⟨hdis, hlay⟩ := UdpRing.place_layout v.layout hplaced
-    refine ⟨true, _, hpush, (fun h => by cases h), fun _ => ⟨at', met', pay', hcap,
-      ⟨hbM met' hml, hbP pay' hcap, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩⟩
+    refine ⟨true, _, {
+        call := hpush, full := fun h => (by cases h), queued := fun _ => ⟨at', met', pay',
+      { pay_len := hcap, view := {
+          hmeta := hbM met' hml, hpay := hbP pay' hcap, entries := ?_,
+          len := ?_, room := ?_, start := ?_, slots := ?_, layout := ?_, fitsP := ?_, fitsM := ?_ },
+        keeps := ?_, reads := ?_ }⟩ }⟩
     · rw [hml]; exact v.entries
     · rw [hlen1v, v.len]; simp
     · rw [hlen1v, hml, v.len]; simp; omega
@@ -419,8 +506,10 @@ theorem clear_view
     (v : View refM refP q es met pay) :
     Queue.clear refM mutM refP mutP q = ok { q with start := 0#usize, len := 0#usize, tail := 0#usize } ∧
       View refM refP { q with start := 0#usize, len := 0#usize, tail := 0#usize } [] met pay :=
-  ⟨rfl, ⟨v.hmeta, v.hpay, v.entries, rfl, by simp, by simp; exact v.entries,
-    fun k hk => by simp at hk, by simp [UdpRing.Layout], v.fitsP, v.fitsM⟩⟩
+  ⟨rfl, {
+    hmeta := v.hmeta, hpay := v.hpay, entries := v.entries, len := rfl, room := by simp,
+    start := by simp; exact v.entries, slots := fun k hk => by simp at hk,
+    layout := by simp [UdpRing.Layout], fitsP := v.fitsP, fitsM := v.fitsM }⟩
 
 /-! ## Checking the sources of queued sends
 
@@ -475,6 +564,24 @@ theorem same_family_total (a b : fictionet_core.addresses.Address) : ∃ r, same
   unfold same_family
   rcases a with _ | _ <;> rcases b with _ | _ <;> exact ⟨_, rfl⟩
 
+/-- What the loop of `check_sources` leaves from entry `seen` on: entries
+`met'` as many as `met`, the slots before `seen` as they were, and each
+queued entry's slot from `seen` on with at most its source check changed. -/
+structure ChecksLoopOut (s4 : U32) (s6 : U128) (ad : memory.Addresses) (start len entries : Usize)
+    (es : List Meta) (seen : Usize) (t : M) (met : Slice Meta) (t' : M) (met' : Slice Meta) : Prop where
+  /-- The call. -/
+  call : Queue.check_sources_loop refM mutM t start len s4 s6 ad entries seen = ok t'
+  /-- The entries written. -/
+  metas : refM.as_ref t' = ok met'
+  /-- As many entries. -/
+  length : met'.length = met.length
+  /-- The slots before `seen` keep what they hold. -/
+  before : ∀ j, j < seen.val → met'.val[(start.val + j) % entries.val]? =
+    met.val[(start.val + j) % entries.val]?
+  /-- Each queued entry from `seen` on has at most its source check changed. -/
+  after : ∀ j (hj : j < es.length), seen.val ≤ j →
+    ∃ m', met'.val[(start.val + j) % entries.val]? = some m' ∧ SameBut s4 s6 ad es[j] m'
+
 /-- The loop of `check_sources`: from entry `seen` on, each queued entry's
 slot is rewritten with at most its source check changed; the slots before
 `seen` keep what they hold. -/
@@ -487,18 +594,15 @@ theorem check_sources_loop_spec
       seen.val ≤ len.val → refM.as_ref t = ok met → met.length = entries.val →
       (∀ j (hj : j < es.length), seen.val ≤ j →
         met.val[(start.val + j) % entries.val]? = some es[j]) →
-      ∃ t' met', Queue.check_sources_loop refM mutM t start len s4 s6 ad entries seen = ok t' ∧
-        refM.as_ref t' = ok met' ∧ met'.length = met.length ∧
-        (∀ j, j < seen.val → met'.val[(start.val + j) % entries.val]? =
-          met.val[(start.val + j) % entries.val]?) ∧
-        ∀ j (hj : j < es.length), seen.val ≤ j →
-          ∃ m', met'.val[(start.val + j) % entries.val]? = some m' ∧ SameBut s4 s6 ad es[j] m' := by
+      ∃ t' met', ChecksLoopOut refM mutM s4 s6 ad start len entries es seen t met t' met' := by
   intro k
   induction k with
   | zero =>
     intro seen t met hk hle hm hml _
     have hs : seen.val = len.val := by omega
-    refine ⟨t, met, ?_, hm, rfl, fun _ _ => rfl, fun j hj hj' => by omega⟩
+    refine ⟨t, met, {
+      call := ?_, metas := hm, length := rfl, before := fun _ _ => rfl,
+      after := fun j hj hj' => by omega }⟩
     unfold Queue.check_sources_loop
     have : ¬ seen < len := by scalar_tac
     simp [this]
@@ -528,8 +632,9 @@ theorem check_sources_loop_spec
       rcases Nat.lt_or_gt_of_ne hne with h | h
       · exact UdpQueue.mod_ne h (by omega)
       · exact fun e => UdpQueue.mod_ne h (by omega) e.symm
-    rcases hent' : m.entry with ⟨sp, sc, tos, hl, df⟩ | ⟨a, b, c⟩
-    · cases sc
+    cases hent' : m.entry with
+    | Outbound sp sc tos hl df =>
+      cases sc
       case Unspecified =>
         obtain ⟨back, hmut, hback⟩ := lawful_of hM hm
         set s2 := met.set slot m with hs2
@@ -541,11 +646,16 @@ theorem check_sources_loop_spec
           have hne : (start.val + j) % entries.val ≠ slot.val := hother j hj (by omega)
           rw [hs2, Slice.set_val_eq, List.getElem?_set_ne (Ne.symm hne)]
           exact hslots j hj (by omega)
-        obtain ⟨t', met', hloop, hm', hml', hkeep, hnew⟩ :=
-          ih seen1 (back s2) s2 (by omega) (by omega) hm2 (by rw [hs2l, hml]) hs2v
+        obtain ⟨t', met', hih⟩ := ih seen1 (back s2) s2 (by omega) (by omega) hm2 (by rw [hs2l, hml]) hs2v
+        have hloop := hih.call
+        have hml' := hih.length
+        have hkeep := hih.before
+        have hnew := hih.after
         have hmm : ({ m with entry := Entry.Outbound sp SourceCheck.Unspecified tos hl df } : Meta) = m := by
           rw [← hent']
-        refine ⟨t', met', ?_, hm', by rw [hml', hs2l], fun j hj => ?_, fun j hj hj' => ?_⟩
+        refine ⟨t', met', {
+          call := ?_, metas := hih.metas, length := by rw [hml', hs2l],
+          before := fun j hj => ?_, after := fun j hj hj' => ?_ }⟩
         · unfold Queue.check_sources_loop
           have hc : seen < len := by scalar_tac
           simp [hc, hi2, hslot, hm, hmi, hent', hmut, hseen1, Slice.index_mut_usize, hmm]
@@ -560,6 +670,8 @@ theorem check_sources_loop_spec
               List.getElem?_set_self (by simpa using hslotlt)]
           · exact hnew j hj (by omega)
       all_goals
+        obtain ⟨scx, hscx, hscxu⟩ : ∃ scx, m.entry = .Outbound sp scx tos hl df ∧
+            scx ≠ .Unspecified := ⟨_, hent', fun h => by cases h⟩
         obtain ⟨fam, hfam⟩ := same_family_total m.local m.remote
         obtain ⟨sc', hsc'⟩ : ∃ sc', (if fam then check s4 s6 ad m.local else ok SourceCheck.Unchecked) =
             ok sc' := by
@@ -578,9 +690,14 @@ theorem check_sources_loop_spec
           have hne : (start.val + j) % entries.val ≠ slot.val := hother j hj (by omega)
           rw [hs2, Slice.set_val_eq, List.getElem?_set_ne (Ne.symm hne)]
           exact hslots j hj (by omega)
-        obtain ⟨t', met', hloop, hm', hml', hkeep, hnew⟩ :=
-          ih seen1 (back s2) s2 (by omega) (by omega) hm2 (by rw [hs2l, hml]) hs2v
-        refine ⟨t', met', ?_, hm', by rw [hml', hs2l], fun j hj => ?_, fun j hj hj' => ?_⟩
+        obtain ⟨t', met', hih⟩ := ih seen1 (back s2) s2 (by omega) (by omega) hm2 (by rw [hs2l, hml]) hs2v
+        have hloop := hih.call
+        have hml' := hih.length
+        have hkeep := hih.before
+        have hnew := hih.after
+        refine ⟨t', met', {
+          call := ?_, metas := hih.metas, length := by rw [hml', hs2l],
+          before := fun j hj => ?_, after := fun j hj hj' => ?_ }⟩
         · unfold Queue.check_sources_loop
           have hc : seen < len := by scalar_tac
           simp [hc, hi2, hslot, hm, hmi, hent', hfam, hsc', hmut, hseen1, Slice.index_mut_usize]
@@ -590,19 +707,28 @@ theorem check_sources_loop_spec
           rw [List.getElem?_set_ne (Ne.symm hne)]
         · by_cases hjs : j = seen.val
           · subst hjs
-            refine ⟨m', ?_, ⟨_, by rw [hm'def, hm_es], Or.inr ⟨sp, _, tos, hl, df, sc',
-              (by rw [← hm_es]; exact hent'), (fun h => by cases h), rfl, ?_⟩⟩⟩
+            refine ⟨m', ?_, ?_⟩
             · rw [hkeep seen.val (by omega), hs2, Slice.set_val_eq, ← hsl,
                 List.getElem?_set_self (by simpa using hslotlt)]
+            refine ⟨.Outbound sp sc' tos hl df, by rw [hm'def, hm_es], Or.inr ?_⟩
+            refine ⟨sp, scx, tos, ?_⟩
+            refine ⟨hl, df, sc', ?_⟩
+            refine ⟨by rw [← hm_es]; exact hscx, hscxu, rfl, ?_⟩
             · intro hsf
               rw [← hm_es, hfam, Result.ok.injEq] at hsf
               subst hsf
               rw [← hm_es]
               simpa using hsc'
           · exact hnew j hj (by omega)
-    · obtain ⟨t', met', hloop, hm', hml', hkeep, hnew⟩ :=
+    | Datagram _ _ _ =>
+      obtain ⟨t', met', hih⟩ :=
         ih seen1 t met (by omega) (by omega) hm hml (fun j hj hj' => hslots j hj (by omega))
-      refine ⟨t', met', ?_, hm', hml', fun j hj => hkeep j (by omega), fun j hj hj' => ?_⟩
+      have hloop := hih.call
+      have hkeep := hih.before
+      have hnew := hih.after
+      refine ⟨t', met', {
+        call := ?_, metas := hih.metas, length := hih.length,
+        before := fun j hj => hkeep j (by omega), after := fun j hj hj' => ?_ }⟩
       · unfold Queue.check_sources_loop
         have hc : seen < len := by scalar_tac
         simp only [hc, ↓reduceIte, hi2, bind_ok, hslot, hm, hmi, hent', hseen1]
@@ -614,28 +740,52 @@ theorem check_sources_loop_spec
           exact hslots seen.val hseen (le_refl _)
         · exact hnew j hj (by omega)
 
+/-- What `check_sources` leaves of a queue `q` holding `es`: `q'`, the same
+octets, positions and length, holding `es'`, each entry of `es` with at most
+its source check changed. -/
+structure CheckSourcesOut (q : Queue M P) (es : List Meta) (pay : Slice U8) (s4 : U32) (s6 : U128)
+    (ad : memory.Addresses) (q' : Queue M P) (es' : List Meta) (met' : Slice Meta) : Prop where
+  /-- The call. -/
+  call : Queue.check_sources refM mutM refP mutP q s4 s6 ad = ok q'
+  /-- The octets are the same store. -/
+  payload : q'.payload = q.payload
+  /-- The start is the same. -/
+  start : q'.start = q.start
+  /-- The length is the same. -/
+  len : q'.len = q.len
+  /-- The tail is the same. -/
+  tail : q'.tail = q.tail
+  /-- The queue holds `es'`. -/
+  view : View refM refP q' es' met' pay
+  /-- Each entry has at most its source check changed. -/
+  same_but : List.Forall₂ (SameBut s4 s6 ad) es es'
+
 /-- `check_sources` leaves the queue holding the same entries but for their
 source checks. -/
 theorem check_sources_view
     (hM : Lawful refM mutM)
     {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
     (v : View refM refP q es met pay) (s4 : U32) (s6 : U128) (ad : memory.Addresses) :
-    ∃ q' es' met', Queue.check_sources refM mutM refP mutP q s4 s6 ad = ok q' ∧
-      q'.payload = q.payload ∧ q'.start = q.start ∧ q'.len = q.len ∧ q'.tail = q.tail ∧
-      View refM refP q' es' met' pay ∧ List.Forall₂ (SameBut s4 s6 ad) es es' := by
+    ∃ q' es' met', CheckSourcesOut refM mutM refP mutP q es pay s4 s6 ad q' es' met' := by
   have hml := slice_len_val met
-  obtain ⟨t', met', hloop, hm', hml', -, hnew⟩ :=
+  obtain ⟨t', met', hlo⟩ :=
     check_sources_loop_spec refM mutM hM s4 s6 ad q.start q.len (Slice.len met)
       (by rw [hml]; exact v.entries) (by rw [hml]; exact v.room) (by rw [hml]; exact v.start)
       (by rw [hml]; exact v.fitsM) es v.len.symm (q.len.val - 0) 0#usize q.meta met
       (by simp) (by simp) v.hmeta hml.symm
       (fun j hj _ => by rw [hml]; exact v.slots j hj)
+  have hloop := hlo.call
+  have hm' := hlo.metas
+  have hml' := hlo.length
+  have hnew := hlo.after
   have hpick : ∀ j (hj : j < es.length), ∃ m', met'.val[(q.start.val + j) % met.length]? = some m' ∧
       SameBut s4 s6 ad es[j] m' := fun j hj => by rw [← hml]; exact hnew j hj (Nat.zero_le _)
   choose f hf using hpick
   set es' := List.ofFn (fun j : Fin es.length => f j.val j.isLt) with hes'
   have hlen' : es'.length = es.length := by simp [hes']
-  refine ⟨{ q with «meta» := t' }, es', met', ?_, rfl, rfl, rfl, rfl, ?_, ?_⟩
+  refine ⟨{ q with «meta» := t' }, es', met', {
+    call := ?_, payload := rfl, start := rfl, len := rfl,
+    tail := rfl, view := ?_, same_but := ?_ }⟩
   · unfold Queue.check_sources
     simp only [v.hmeta, bind_ok, hloop]
   · have hrun : es'.map run = es.map run := by
@@ -644,9 +794,11 @@ theorem check_sources_view
       simp only [List.getElem_map, hes', List.getElem_ofFn]
       obtain ⟨e, he, -⟩ := (hf j (by simpa using h2)).2
       rw [he]; rfl
-    refine ⟨hm', v.hpay, by rw [hml']; exact v.entries, by rw [hlen']; exact v.len,
-      by rw [hml']; exact v.room, by rw [hml']; exact v.start, fun j hj => ?_, by rw [hrun]; exact v.layout,
-      v.fitsP, by rw [hml']; exact v.fitsM⟩
+    refine {
+      hmeta := hm', hpay := v.hpay, entries := by rw [hml']; exact v.entries,
+      len := by rw [hlen']; exact v.len, room := by rw [hml']; exact v.room,
+      start := by rw [hml']; exact v.start, slots := fun j hj => ?_,
+      layout := by rw [hrun]; exact v.layout, fitsP := v.fitsP, fitsM := by rw [hml']; exact v.fitsM }
     have hj' : j < es.length := by rw [← hlen']; exact hj
     rw [hml']
     simp only [hes', List.getElem_ofFn]
@@ -656,6 +808,39 @@ theorem check_sources_view
     simp only [List.get_eq_getElem, hes', List.getElem_ofFn]
     exact (hf j h1).2
 
+/-- What `Socket::check_source` leaves of `s`, whose send queue holds `es`:
+`s'`, the same port, addresses, receive queue, deferral, bootstrap mode and
+send queue positions, its send queue holding `es'`, each entry of `es` with
+at most its source check changed. -/
+structure CheckSourceOut (s : Socket M P) (es : List Meta) (pay : Slice U8) (s4 : U32) (s6 : U128)
+    (ad : memory.Addresses) (s' : Socket M P) (es' : List Meta) (met' : Slice Meta) : Prop where
+  /-- The call. -/
+  call : Socket.check_source refM mutM refP mutP s s4 s6 ad = ok s'
+  /-- The port is the same. -/
+  port : s'.port = s.port
+  /-- The address is the same. -/
+  address : s'.address = s.address
+  /-- The remote is the same. -/
+  remote : s'.remote = s.remote
+  /-- The receive queue is the same. -/
+  rx : s'.rx = s.rx
+  /-- The deferral is the same. -/
+  deferred : s'.deferred = s.deferred
+  /-- The bootstrap mode is the same. -/
+  bootstrap : s'.bootstrap = s.bootstrap
+  /-- The send queue's octets are the same store. -/
+  tx_payload : s'.tx.payload = s.tx.payload
+  /-- Its start is the same. -/
+  tx_start : s'.tx.start = s.tx.start
+  /-- Its length is the same. -/
+  tx_len : s'.tx.len = s.tx.len
+  /-- Its tail is the same. -/
+  tx_tail : s'.tx.tail = s.tx.tail
+  /-- It holds `es'`. -/
+  view : View refM refP s'.tx es' met' pay
+  /-- Each entry has at most its source check changed. -/
+  same_but : List.Forall₂ (SameBut s4 s6 ad) es es'
+
 /-- `Socket::check_source` changes only the socket's checked flags and the
 source checks of its queued sends: its port, addresses, receive queue and
 the rest of its send queue stay. -/
@@ -663,29 +848,30 @@ theorem check_source_view
     (hM : Lawful refM mutM) (s : Socket M P)
     {es : List Meta} {met : Slice Meta} {pay : Slice U8} (v : View refM refP s.tx es met pay)
     (s4 : U32) (s6 : U128) (ad : memory.Addresses) :
-    ∃ s' es' met', Socket.check_source refM mutM refP mutP s s4 s6 ad = ok s' ∧
-      s'.port = s.port ∧ s'.address = s.address ∧ s'.remote = s.remote ∧ s'.rx = s.rx ∧
-      s'.deferred = s.deferred ∧ s'.bootstrap = s.bootstrap ∧ s'.tx.payload = s.tx.payload ∧
-      s'.tx.start = s.tx.start ∧
-      s'.tx.len = s.tx.len ∧ s'.tx.tail = s.tx.tail ∧
-      View refM refP s'.tx es' met' pay ∧ List.Forall₂ (SameBut s4 s6 ad) es es' := by
-  obtain ⟨q', es', met', hq, hp, hst, hl, ht, hv, hf⟩ :=
-    check_sources_view refM mutM refP mutP hM v s4 s6 ad
+    ∃ s' es' met', CheckSourceOut refM mutM refP mutP s es pay s4 s6 ad s' es' met' := by
+  obtain ⟨q', es', met', hqo⟩ := check_sources_view refM mutM refP mutP hM v s4 s6 ad
+  have hq := hqo.call
   rcases ha : s.address with _ | a
   · obtain ⟨c4, hc4⟩ := check_total s4 s6 ad (.V4 (Array.repeat 4#usize 0#u8))
     obtain ⟨c6, hc6⟩ := check_total s4 s6 ad (.V6 (Array.repeat 16#usize 0#u8))
-    refine ⟨{ s with address := none, checked4 := c4, checked6 := c6, tx := q' }, es', met', ?_,
-      rfl, rfl, rfl, rfl, rfl, rfl, hp, hst, hl, ht, hv, hf⟩
+    refine ⟨{ s with address := none, checked4 := c4, checked6 := c6, tx := q' }, es', met',
+      { call := ?_, port := rfl, address := ha.symm, remote := rfl, rx := rfl, deferred := rfl,
+        bootstrap := rfl, tx_payload := hqo.payload, tx_start := hqo.start, tx_len := hqo.len,
+        tx_tail := hqo.tail, view := hqo.view, same_but := hqo.same_but }⟩
     unfold Socket.check_source
     simp [ha, hc4, hc6, hq]
   · obtain ⟨ca, hca⟩ := check_total s4 s6 ad a
     rcases a with o | o
-    · refine ⟨{ s with checked4 := ca, checked6 := SourceCheck.Unchecked, tx := q' }, es', met', ?_,
-        rfl, ha, rfl, rfl, rfl, rfl, hp, hst, hl, ht, hv, hf⟩
+    · refine ⟨{ s with checked4 := ca, checked6 := SourceCheck.Unchecked, tx := q' }, es', met',
+        { call := ?_, port := rfl, address := rfl, remote := rfl, rx := rfl, deferred := rfl,
+          bootstrap := rfl, tx_payload := hqo.payload, tx_start := hqo.start, tx_len := hqo.len,
+          tx_tail := hqo.tail, view := hqo.view, same_but := hqo.same_but }⟩
       unfold Socket.check_source
       simp [ha, hca, hq]
-    · refine ⟨{ s with checked4 := SourceCheck.Unchecked, checked6 := ca, tx := q' }, es', met', ?_,
-        rfl, ha, rfl, rfl, rfl, rfl, hp, hst, hl, ht, hv, hf⟩
+    · refine ⟨{ s with checked4 := SourceCheck.Unchecked, checked6 := ca, tx := q' }, es', met',
+        { call := ?_, port := rfl, address := rfl, remote := rfl, rx := rfl, deferred := rfl,
+          bootstrap := rfl, tx_payload := hqo.payload, tx_start := hqo.start, tx_len := hqo.len,
+          tx_tail := hqo.tail, view := hqo.view, same_but := hqo.same_but }⟩
       unfold Socket.check_source
       simp [ha, hca, hq]
 

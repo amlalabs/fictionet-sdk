@@ -135,8 +135,18 @@ theorem udp_meets_rfc
       host.size4_max host.size6_max
       config.payload_bytes host.ephemeral_seed (Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows)
       ephemeral_draw with hfactsdef
-  obtain ⟨hf_set, hf_sbuf, hf_mopt, hf_maxp, hf_hosts, hf_tp, hf_frag, hf_send, hf_view,
-      hf_ef, hf_draw⟩ := udpLayerFacts_eq mem.fictionet_corelayerRowsSelf_RowsSocketInst config host arenas s4 ad b
+  have hlf := udpLayerFacts_eq mem.fictionet_corelayerRowsSelf_RowsSocketInst config host arenas s4 ad b
+  have hf_set := hlf.settings
+  have hf_sbuf := hlf.send_buffer
+  have hf_mopt := hlf.max_send_options
+  have hf_maxp := hlf.max_ports
+  have hf_hosts := hlf.host_addresses
+  have hf_tp := hlf.send_tunnel_ports
+  have hf_frag := hlf.local_fragmentation
+  have hf_send := hlf.send_facts
+  have hf_view := hlf.host
+  have hf_ef := hlf.ephemeral
+  have hf_draw := hlf.ephemeral_draw
   have hM' : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst := hM
   have hP' : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst := hP
   have hRows' : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst := ⟨⟨hRows.1, hRows.2.1⟩, hRows.2.2.1, hRows.2.2.2⟩

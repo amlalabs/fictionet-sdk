@@ -129,13 +129,31 @@ theorem send_rfc_core
     hostAddr_eq
   have ipOf_eq : ∀ s d AD, (ipOf s d AD) = SameIp s d AD := ipOf_eq
   have hlaw : RowsLaw mem.fictionet_corelayerRowsSelf_RowsSocketInst := hRows
-  obtain ⟨o, self1, hprep, hrows1, ht1, hs4, hs6, hz4, hz6, hse1, hsea1, had1, hboot1, hm⟩ :=
-    prepare_spec mem b hM hP hlaw n self hmode now hn hse hdef
+  obtain ⟨o, self1, hpo⟩ := prepare_spec mem b hM hP hlaw n self hmode now hn hse hdef
       (fun i s hi hs => hq i s hi hs)
+  have hprep := hpo.call
+  have hrows1 := hpo.rows
+  have ht1 := hpo.turn
+  have hs4 := hpo.source4
+  have hs6 := hpo.source6
+  have hz4 := hpo.size4_max
+  have hz6 := hpo.size6_max
+  have hse1 := hpo.send_error
+  have hsea1 := hpo.send_error_at
+  have had1 := hpo.addresses
+  have hboot1 := hpo.bootstrap
+  have hm := hpo.result
   refine ⟨o, self1, hprep, hrows1, ?_⟩
   rcases o with _ | h
-  · rcases hm with hall | ⟨at', s, met, m, hatn, hs, hne, hmet, hmm, ⟨hu, huns⟩ | ⟨hu, hbs | hnf⟩⟩
+  · rcases hm with hall | ⟨⟨at', s, met, m⟩, hun⟩
     · exact Or.inl hall
+    try dsimp only at hun
+    have hatn := hun.below
+    have hs := hun.row
+    have hne := hun.nonempty
+    have hmet := hun.metas
+    have hmm := hun.front
+    rcases hun.refused with ⟨hu, huns⟩ | ⟨hu, hbs | hnf⟩
     · refine Or.inr ⟨at', s, met, m, hatn, hs, hne, hmet, hmm, ?_⟩
       rcases unsendable_rfc ({ mem with BOOTSTRAP := ok b }) self m huns with h1 | h1
       · exact Or.inl ⟨hu, h1⟩
@@ -143,8 +161,17 @@ theorem send_rfc_core
     · exact Or.inr ⟨at', s, met, m, hatn, hs, hne, hmet, hmm, Or.inr (Or.inl ⟨hu, hbs⟩)⟩
     · refine Or.inr ⟨at', s, met, m, hatn, hs, hne, hmet, hmm, Or.inr (Or.inr ?_)⟩
       exact fits_false_rfc m self.size4_max self.size6_max (fun h1 => by rw [hnf] at h1; simp at h1)
-  · obtain ⟨at', s, met, m, i, rq, hrest⟩ := hm
-    obtain ⟨hch, hatn, hs, hne, hmet, hmm, hi, hh, hcase⟩ := hrest
+  · obtain ⟨⟨at', s, met, m⟩, i, rq, hch'⟩ := hm
+    try dsimp only at hch'
+    have hch := hch'.chosen
+    have hatn := hch'.below
+    have hs := hch'.row
+    have hne := hch'.nonempty
+    have hmet := hch'.metas
+    have hmm := hch'.front
+    have hi := hch'.length
+    have hh := hch'.request
+    have hcase := hch'.source
     subst hh
     obtain ⟨pay, -, hpay, -, -⟩ := hP s.tx.payload
     have hne' : s.tx.len.val ≠ 0 := fun e => hne (UScalar.eq_of_val_eq (by simpa using e))
@@ -231,8 +258,12 @@ theorem send_rfc_core
               cases addrR <;> exact Or.inl hnum
             · rw [hostAddr_eq] at hmem ⊢
               exact Or.inl ⟨hmem, hgrp, hzero⟩
-          · obtain ⟨-, ⟨AD, hA⟩, hmem, hgrp, hzero⟩ := other_facts m.local m.remote self.source4
+          · have hof := other_facts m.local m.remote self.source4
               self.source6 ad hoth hg4 hg6 addrR haddrR
+            obtain ⟨AD, hA⟩ := hof.same_ip
+            have hmem := hof.held
+            have hgrp := hof.not_group
+            have hzero := hof.not_zero
             refine ⟨⟨AD, hA⟩, Or.inl ⟨haddrR, ?_, rfl, fun f hmem' => ?_⟩⟩
             · clear haddrR hA hgrp hzero
               cases addrR <;> exact Or.inr ⟨ad, had, hmem⟩
@@ -243,7 +274,11 @@ theorem send_rfc_core
         have hus : unspecified_source ({ mem with BOOTSTRAP := ok b } :
             memory.Memory X M P R AD) m self1.bootstrap = ok true := by
           rw [unspecified_source_spec mem b m _ (hboot1 ▸ hmode), hu]
-        obtain ⟨-, hv4, hz, hbc, ⟨AA, hA⟩⟩ := bootSendOf_true hbs.1
+        have hbso := bootSendOf_true hbs.1
+        have hv4 := hbso.v4
+        have hz := hbso.zero
+        have hbc := hbso.broadcast
+        obtain ⟨AA, hA⟩ := hbso.same_ip
         have hn1 : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count ({ self1 with chosen := core.num.Usize.MAX } : Udp X M P R AD).rows =
             ok n := by simp only; rw [hrows1]; exact hn
         have hrow1 : ∀ j, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row ({ self1 with chosen := core.num.Usize.MAX } :
@@ -303,15 +338,20 @@ theorem send_rfc_core
         rw [checksumAddrs_eq]; exact hA
       obtain ⟨x, hx, hsame⟩ := udp_addresses_spec src m.remote _ hAc
       rw [checksumAddrs_eq] at hsame
-      obtain ⟨sum0, sum1, s2, s3, out2, imb, cnt, hbegin, hs2, hcopy, hseal, hout_lay, henc⟩ :=
-        begin_copy_seal_rfc x AA hsame sp m.port i d out (by omega) hout
+      obtain ⟨bcs, hbcs⟩ := begin_copy_seal_rfc x AA hsame sp m.port i d out (by omega) hout
           (by simp only [Udp.maxLength] at hsmall; omega)
+      have hbegin := hbcs.begin_ok
+      have hs2 := hbcs.tail_ok
+      have hcopy := hbcs.copy_ok
+      have hseal := hbcs.seal_ok
+      have hout_lay := hbcs.octets
+      have henc := hbcs.encodes
       rw [hdv] at hout_lay henc
       obtain ⟨q', hq'⟩ := pop_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx met hmet hne hst'
       obtain ⟨t1, ht1', -⟩ := ok_of_spec (Usize.add_spec (x := self1.chosen) (y := 1#usize) (by
         rw [hch]; have := n.hBounds; scalar_tac))
       have hemit : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit { mem with BOOTSTRAP := ok b } self1 now out =
-          ok ({ self1 with rows := back (some { s with tx := q' }), turn := t1, chosen := core.num.Usize.MAX }, out2) := by
+          ok ({ self1 with rows := back (some { s with tx := q' }), turn := t1, chosen := core.num.Usize.MAX }, bcs.out2) := by
         unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
         have hlenout : Slice.len out = i := UScalar.eq_of_val_eq (by rw [slice_len_val, hout])
         rw [hch] at ht1' ⊢
@@ -330,7 +370,7 @@ theorem send_rfc_core
         · subst hsrc
           simp [lift, hfb true hbo, hrm, hfront, hi, hlenout, hent, hx, hbegin, hd, hs2, hcopy,
             hseal, hq', ht1']
-      exact ⟨_, out2, hemit, hout_lay, henc⟩
+      exact ⟨_, bcs.out2, hemit, hout_lay, henc⟩
 
 /-- `send_rfc_core`, stated over the translation and `rfc/udp` alone: a datagram
 queued from 0.0.0.0 under the bootstrap permission named by its entry

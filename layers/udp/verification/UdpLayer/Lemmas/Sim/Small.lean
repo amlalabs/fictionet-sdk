@@ -173,8 +173,16 @@ theorem check_source_row
     ∃ s', Socket.check_source refM mutM refP mutP s s4 s6 c.addrs = ok s' ∧
       CheckSourceOut refM refP c s s' g := by
   obtain ⟨es, met, pay, ht⟩ := htx
-  obtain ⟨s', es', met', hck, hp, ha, hr, hrx, hd, hb, -, -, -, -, v', hsb⟩ :=
-    UdpQueue.check_source_view refM mutM refP mutP hM s ht.view s4 s6 c.addrs
+  obtain ⟨s', es', met', hcso⟩ := UdpQueue.check_source_view refM mutM refP mutP hM s ht.view s4 s6 c.addrs
+  have hck := hcso.call
+  have hp := hcso.port
+  have ha := hcso.address
+  have hr := hcso.remote
+  have hrx := hcso.rx
+  have hd := hcso.deferred
+  have hb := hcso.bootstrap
+  have v' := hcso.view
+  have hsb := hcso.same_but
   subst h4 h6
   exact ⟨s', hck,
     { port := hp, address := ha, remote := hr, rx := hrx, deferred := hd, bootstrap := hb,

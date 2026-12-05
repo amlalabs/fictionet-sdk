@@ -36,11 +36,24 @@ def remoteOf (r : Option (fictionet_core.addresses.Address × U16)) :
     Option (Udp.Host.Address × Nat) :=
   r.map (fun x => (toAddress x.1, x.2.val))
 
+/-- A socket's remote `r` is `(a, pt)`, with the arrival's Source Port (not
+zero) and source address. -/
+structure RemoteIs (r : Option (fictionet_core.addresses.Address × U16))
+    (src : fictionet_core.addresses.Address) (sport : U16)
+    (a : fictionet_core.addresses.Address) (pt : U16) : Prop where
+  /-- The remote is `(a, pt)`. -/
+  remote : r = some (a, pt)
+  /-- Its port is the Source Port. -/
+  port : pt = sport
+  /-- The Source Port is not zero. -/
+  port_ne : sport ≠ 0#u16
+  /-- Its address is the source's. -/
+  addr : addrOcts a = addrOcts src
+
 theorem from_remote_spec (r : Option (fictionet_core.addresses.Address × U16))
     (src : fictionet_core.addresses.Address) (sport : U16) :
     ∃ b, from_remote r src sport = ok b ∧
-      (b = true ↔ (r = none ∨ ∃ a pt, r = some (a, pt) ∧ pt = sport ∧ sport ≠ 0#u16 ∧
-        addrOcts a = addrOcts src)) := by
+      (b = true ↔ (r = none ∨ ∃ a pt, RemoteIs r src sport a pt)) := by
   unfold from_remote
   rcases r with _ | ⟨a, pt⟩
   · exact ⟨true, rfl, by simp⟩
@@ -48,12 +61,13 @@ theorem from_remote_spec (r : Option (fictionet_core.addresses.Address × U16))
     refine ⟨decide (pt = sport) && sport != 0#u16 && b, by simp [hb], ?_⟩
     simp only [localOcts, Option.map_some, Option.some.injEq, reduceCtorEq, false_or] at hbv
     simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq, hbv, reduceCtorEq,
-      false_or, Option.some.injEq, Prod.mk.injEq]
+      false_or]
     constructor
     · rintro ⟨⟨h1, h2⟩, h3⟩
-      exact ⟨a, pt, ⟨rfl, rfl⟩, h1, h2, h3⟩
-    · rintro ⟨a', pt', ⟨rfl, rfl⟩, h1, h2, h3⟩
-      exact ⟨⟨h1, h2⟩, h3⟩
+      exact ⟨a, pt, { remote := rfl, port := h1, port_ne := h2, addr := h3 }⟩
+    · rintro ⟨a', pt', hr⟩
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hr.remote)
+      exact ⟨⟨hr.port, hr.port_ne⟩, hr.addr⟩
 
 theorem takes_spec (a o : Option fictionet_core.addresses.Address) :
     ∃ b, takes a o = ok b ∧ (b = true ↔ (a = none ∨ localOcts a = o.map addrOcts)) := by
@@ -65,6 +79,18 @@ theorem takes_spec (a o : Option fictionet_core.addresses.Address) :
     · obtain ⟨b, hb, hbv⟩ := bound_to_spec (some x) d
       exact ⟨b, hb, by rw [hbv]; simp⟩
 
+/-- `find`'s loop from `at'` answered row `j`: at or after `at'`, below
+`count`, a socket that takes the datagram. -/
+structure Found (t : R) (port : U16) (dest : Option fictionet_core.addresses.Address)
+    (src : fictionet_core.addresses.Address) (sport : U16) (count at' j : Usize) : Prop where
+  /-- At or after where the loop started. -/
+  from_at : at'.val ≤ j.val
+  /-- Below the count. -/
+  below : j.val < count.val
+  /-- The row holds a socket that takes the datagram. -/
+  takes : ∃ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) ∧
+    Takes s port dest src sport
+
 theorem find_loop_spec
     (t : R) (port : U16) (dest : Option fictionet_core.addresses.Address)
     (src : fictionet_core.addresses.Address) (sport : U16) (count : Usize)
@@ -72,8 +98,7 @@ theorem find_loop_spec
     ∀ (k : Nat) (at' : Usize), count.val - at'.val = k →
       ∃ r, Udp.find_loop mem t port dest src sport count at' = ok r ∧
         match r with
-        | some j => at'.val ≤ j.val ∧ j.val < count.val ∧
-            ∃ s, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) ∧ Takes s port dest src sport
+        | some j => Found mem t port dest src sport count at' j
         | none => ∀ j : Usize, at'.val ≤ j.val → j.val < count.val → ∀ s,
             mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s) → ¬ Takes s port dest src sport := by
   intro k
@@ -121,12 +146,11 @@ theorem find_loop_spec
             rw [ho] at hs'
             simp at hs'
           · exact hm j (by omega) hj' s' hs'
-        · obtain ⟨h1, h2, h3⟩ := hm
-          exact ⟨by omega, h2, h3⟩
+        · exact { from_at := by have := hm.from_at; omega, below := hm.below, takes := hm.takes }
     · obtain ⟨b, hb, -⟩ := takes_spec s.address dest
       obtain ⟨b1, hb1, -⟩ := from_remote_spec s.remote src sport
       by_cases hT : Takes s port dest src sport
-      · refine ⟨some at', ?_, le_refl _, hlt, s, ho, hT⟩
+      · refine ⟨some at', ?_, { from_at := le_refl _, below := hlt, takes := ⟨s, ho, hT⟩ }⟩
         rw [Udp.find_loop]
         obtain ⟨h1, h2, h3, h4⟩ := hT
         simp [hlt, ho, h1, h2, h3, h4]
@@ -142,7 +166,6 @@ theorem find_loop_spec
         · rcases r with _ | j
           · intro j hj hj' s' hs'
             exact tail s ho hT j hj hj' s' hs' hm
-          · obtain ⟨h1, h2, h3⟩ := hm
-            exact ⟨by omega, h2, h3⟩
+          · exact { from_at := by have := hm.from_at; omega, below := hm.below, takes := hm.takes }
 
 end UdpLayerRfc

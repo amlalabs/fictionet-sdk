@@ -70,19 +70,44 @@ theorem sameIp_dst {s d : fictionet_core.addresses.Address} {A : Udp.IpAddrs}
   | .V4 _, .V4 _, .v4 _ _ _ _, ⟨_, hd⟩ => exact hd.symm
   | .V6 _, .V6 _, .v6 _ _ _ _, ⟨_, hd⟩ => exact hd.symm
 
-theorem v4_index (a : Std.Array U8 4#usize) :
-    ∃ x0 x1 x2 x3, a.val = [x0, x1, x2, x3] ∧ Array.index_usize a 0#usize = ok x0 ∧
-      Array.index_usize a 1#usize = ok x1 ∧ Array.index_usize a 2#usize = ok x2 ∧
-      Array.index_usize a 3#usize = ok x3 := by
+/-- The four octets of an IPv4 address, first to last. -/
+structure Octets4 where
+  /-- The first octet. -/
+  b0 : U8
+  /-- The second octet. -/
+  b1 : U8
+  /-- The third octet. -/
+  b2 : U8
+  /-- The fourth octet. -/
+  b3 : U8
+
+/-- The octets of an IPv4 address. -/
+theorem v4_list (x : Std.Array U8 4#usize) : ∃ o : Octets4, x.val = [o.b0, o.b1, o.b2, o.b3] := by
+  have hl : x.val.length = 4 := by simp
+  match x.val, hl with
+  | [b0, b1, b2, b3], _ => exact ⟨{ b0 := b0, b1 := b1, b2 := b2, b3 := b3 }, rfl⟩
+
+/-- `a` holds the octets `o`, and `index_usize` reads each at its place. -/
+structure V4Index (a : Std.Array U8 4#usize) (o : Octets4) : Prop where
+  /-- `a` is the four octets. -/
+  val : a.val = [o.b0, o.b1, o.b2, o.b3]
+  /-- Index 0 reads the first. -/
+  at0 : Array.index_usize a 0#usize = ok o.b0
+  /-- Index 1 reads the second. -/
+  at1 : Array.index_usize a 1#usize = ok o.b1
+  /-- Index 2 reads the third. -/
+  at2 : Array.index_usize a 2#usize = ok o.b2
+  /-- Index 3 reads the fourth. -/
+  at3 : Array.index_usize a 3#usize = ok o.b3
+
+theorem v4_index (a : Std.Array U8 4#usize) : ∃ o, V4Index a o := by
   have hl : a.val.length = 4 := by simp
-  obtain ⟨x0, x1, x2, x3, he⟩ : ∃ x0 x1 x2 x3, a.val = [x0, x1, x2, x3] := by
-    match a.val, hl with
-    | [x0, x1, x2, x3], _ => exact ⟨x0, x1, x2, x3, rfl⟩
+  obtain ⟨o, he⟩ := v4_list a
   have ix : ∀ (k : Usize) (h : k.val < 4), Array.index_usize a k = ok (a.val[k.val]'(by omega)) :=
     fun k h => by
       obtain ⟨v, hv, hvv⟩ := ok_of_spec' (Array.index_usize_spec a k (by simp; omega))
       rw [hv, hvv]
-  refine ⟨x0, x1, x2, x3, he, ?_, ?_, ?_, ?_⟩ <;>
+  refine ⟨o, { val := he, at0 := ?_, at1 := ?_, at2 := ?_, at3 := ?_ }⟩ <;>
   · rw [ix _ (by decide)]
     simp [he]
 
@@ -106,8 +131,18 @@ theorem bound_to_spec (a : Option fictionet_core.addresses.Address)
   rcases a with _ | ⟨x⟩ | ⟨x⟩ <;> rcases d with ⟨y⟩ | ⟨y⟩
   · exact ⟨true, rfl, by simp⟩
   · exact ⟨true, rfl, by simp⟩
-  · obtain ⟨x0, x1, x2, x3, hx, h0, h1, h2, h3⟩ := v4_index x
-    obtain ⟨y0, y1, y2, y3, hy, g0, g1, g2, g3⟩ := v4_index y
+  · obtain ⟨xo, hxi⟩ := v4_index x
+    obtain ⟨yo, hyi⟩ := v4_index y
+    have hx := hxi.val
+    have hy := hyi.val
+    have h0 := hxi.at0
+    have h1 := hxi.at1
+    have h2 := hxi.at2
+    have h3 := hxi.at3
+    have g0 := hyi.at0
+    have g1 := hyi.at1
+    have g2 := hyi.at2
+    have g3 := hyi.at3
     refine ⟨_, by simp only [h0, h1, h2, h3, g0, g1, g2, g3, bind_ok]; rfl, ?_⟩
     simp only [localOcts, addrOcts, Option.map_some, Option.some.injEq, reduceCtorEq, false_or,
       Bool.and_eq_true, decide_eq_true_eq]

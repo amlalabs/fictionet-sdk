@@ -30,9 +30,12 @@ def exDg : fictionet_interface_datagrams.Datagram (Slice U8) :=
 
 theorem ex_ends :
     fictionet_interface_datagrams.DatagramSharedASliceU8.addresses exDg = ok (src4, dst4) := by
-  obtain ⟨a, b, h, ha, hb⟩ := addresses_v4 exDg (sl exPacket) rfl
+  obtain ⟨a, b, hav⟩ := addresses_v4 exDg (sl exPacket) rfl
     (by simp [sl, Slice.length, exPacket, exBytes])
     (by intro x hx; simp [sl, exPacket] at hx; subst hx; decide)
+  have h := hav.call
+  have ha := hav.src
+  have hb := hav.dst
   have ea : a = Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8] :=
     Std.Array.ext _ _ (by rw [ha]; simp [sl, exPacket, exBytes])
   have eb : b = Std.Array.make 4#usize [198#u8, 51#u8, 100#u8, 2#u8] :=

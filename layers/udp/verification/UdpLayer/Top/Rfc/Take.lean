@@ -170,7 +170,11 @@ theorem take_rfc {X M P R A : Type}
   obtain ⟨r, hr, hm⟩ := verdict ctx src dst hA hrf htp octets
   rw [← hbytes] at hm
   rcases r with dd | e
-  · obtain ⟨hdlen, hp, hlo, hoc, hcheck⟩ := hm
+  · have hdlen := hm.within
+    have hp := hm.header
+    have hlo := hm.length_ok
+    have hoc := hm.bytes
+    have hcheck := hm.checked
     have hdl := slice_len_val dd.octets
     obtain ⟨s0, hs0, hs0v, -⟩ := ok_of_spec
       (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
@@ -266,7 +270,7 @@ theorem take_rfc {X M P R A : Type}
                   have hdb' : ctx.destinationIsBroadcast = false := by
                     show a.directedBroadcast = false; rw [fdb]; exact hdbF
                   rw [← hd2]
-                  obtain ⟨b0, b1, b2, b3, hyl⟩ := v4_list y
+                  obtain ⟨⟨b0, b1, b2, b3⟩, hyl⟩ := v4_list y
                   have hnum := v4_num y b0 b1 b2 b3 hyl
                   have hlt : ¬ (core.num.U32.from_be_bytes y).val / 268435456 = 14 ∧
                       ¬ (core.num.U32.from_be_bytes y).val = 4294967295 :=
@@ -339,7 +343,8 @@ theorem take_rfc {X M P R A : Type}
             receives_iff ctx s sp hsd src sport p port D rfl rfl hDsrc hDsp h1 h2 h3 h4
         have hDsd : D.specificDestination = sp.map addrOcts := hsd
         clear hsvv hsvctx fspec flink fsdb ffo fany fdb hsd
-        obtain ⟨-, hjn, s, hsj, hT⟩ := hfm
+        have hjn := hfm.below
+        obtain ⟨s, hsj, hT⟩ := hfm.takes
         obtain ⟨o', back, hrow', hrm⟩ := hR j
         rw [hsj, Result.ok.injEq] at hrow'
         subst hrow'
@@ -391,9 +396,12 @@ theorem take_rfc {X M P R A : Type}
         obtain ⟨c, hcs, hcsv⟩ := checksummed_spec s0 H hpS0
         have hoptl : opts.length = a.options.length := by
           rw [← hoptsv, octs_length]
-        obtain ⟨b, q', hpush, hfalse, htrue⟩ := push_parts_spec refM mutM refP mutP hM hP s.rx
+        obtain ⟨b, q', hpo⟩ := push_parts_spec refM mutM refP mutP hM hP s.rx
           ⟨dst, src, sport, 0#usize, 0#usize, .Datagram sp c (Slice.len opts)⟩ opts s2 met pay hmet
           hpay hlq hsq htq hpover hdouble
+        have hpush := hpo.call
+        have hfalse := hpo.full
+        have htrue := hpo.queued
         have hs0' : s.port ≠ 0#u16 := by rw [hT.1]; exact hT.2.1
         let p : Udp.Host.ReceivePort := ⟨s.address.map toAddress, s.port.val, remoteOf s.remote⟩
         have hpa : p.address.map Udp.Host.Address.octets = localOcts s.address :=
@@ -421,7 +429,14 @@ theorem take_rfc {X M P R A : Type}
             ⟨ctx, hctx, hD, hpmem, hrecv, Or.inl ?_⟩, hnorej⟩
           exact hwait j s p hjn hsj hne hpmem rfl (by rw [remoteOf_eq])
             (by rw [localOf_eq]; exact hpa)
-        · obtain ⟨at', len, hlenv, hat, -, -, -, hmq, ⟨pay', hpq, hpv⟩, hst, hln, htl⟩ := htrue rfl
+        · obtain ⟨at', len, hpqo⟩ := htrue rfl
+          have hlenv := hpqo.len_val
+          have hat := hpqo.fits
+          have hmq := hpqo.metas
+          obtain ⟨pay', hpq, hpv⟩ := hpqo.payload
+          have hst := hpqo.start
+          have hln := hpqo.len_succ
+          have htl := hpqo.tail
           refine Or.inr ⟨j, s, back, p, D, q', hrm, rfl, rfl, by rw [localOf_eq]; exact hpa,
             ⟨ctx, hctx, hD, hpmem, hrecv, rfl, Or.inl rfl⟩, hnorej, met, pay, at',
             opts.val ++ s2.val, hmet, hpay, ?_, ?_, ?_, ⟨pay', hpq, hpv⟩, hst, hln, ?_⟩

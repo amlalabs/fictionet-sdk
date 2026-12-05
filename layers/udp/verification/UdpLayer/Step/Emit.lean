@@ -123,18 +123,22 @@ theorem emit_sim
   have hsmall : m.len.val + 8 ≤ Udp.maxLength := by
     obtain ⟨b2, hb2, hb2v⟩ := fits_family_ok m.remote m.len s1.size4_max s1.size6_max
     rw [hfam, Result.ok.injEq] at hb2; exact hb2v hb2.symm
-  obtain ⟨sum0, sum1, s2', s3, out2, imb, cnt, hbegin, hs2', hcopy, hseal, hout2_lay, -⟩ :=
-    begin_copy_seal_rfc x A hsame ob.srcPort m.port hd.len d out (by omega) hout
+  obtain ⟨bcs, hbcs⟩ := begin_copy_seal_rfc x A hsame ob.srcPort m.port hd.len d out (by omega) hout
       (by simp only [Udp.maxLength] at hsmall; omega)
+  have hbegin := hbcs.begin_ok
+  have hs2' := hbcs.tail_ok
+  have hcopy := hbcs.copy_ok
+  have hseal := hbcs.seal_ok
+  have hout2_lay := hbcs.octets
   rw [hdv] at hout2_lay
-  have hout2_eq : octs out2.val = Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩
+  have hout2_eq : octs bcs.out2.val = Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩
       (Udp.transmittedChecksum (Udp.computedChecksum A
         (Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩ 0))) := by
     have hdgram : (⟨ob.srcPort.val, m.port.val, octs ((pay.val.drop m.offset.val).take m.len.val)⟩ :
         Udp.Datagram) = ⟨req.srcPort, req.dstPort, req.data⟩ := by
       rw [hsp', hdp]; exact congrArg (Udp.Datagram.mk _ _) hdata
     rw [hout2_lay, hdgram]
-  obtain ⟨ipO, hallow, -, hdown⟩ := hmk (octs out2.val) hout2_eq
+  obtain ⟨ipO, hallow, -, hdown⟩ := hmk (octs bcs.out2.val) hout2_eq
   set s2 : Udp X M P R AD :=
     { s1 with rows := back (some { sock with tx := q' }), turn := t1, chosen := core.num.Usize.MAX }
   have hfirst : Udp.first mem
@@ -156,17 +160,17 @@ theorem emit_sim
         ({ s1 with chosen := core.num.Usize.MAX } : Udp X M P R AD) (hs.bootstrapMode.trans capable) m n hs.count hrow1
       rw [← UdpLayerMemory.with_boot mem h4, hcb, hcbv.2 ⟨by simp [h3, acquiringOf], h5⟩]
   have hemit : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
-      mem s1 now out = ok (s2, out2) := by
+      mem s1 now out = ok (s2, bcs.out2) := by
     unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
     have hlenout : Slice.len out = hd.len := UScalar.eq_of_val_eq (by rw [slice_len_val, hout])
     rw [hch]
     simp [s2, lift, hfb, hloc, hrm, hfr, hadd, hlenout, hent, hx, hbegin, hd_ok, hs2', hcopy, hseal,
       hpop, ht1]
-  have hout2_len : out2.length = hd.len.val := by
-    show out2.val.length = _
+  have hout2_len : bcs.out2.length = hd.len.val := by
+    show bcs.out2.val.length = _
     rw [← octs_length, hout2_eq, Udp.layout_eq, List.length_append, Udp.length_headerBytes, hdlen_eq]
     rfl
-  exact ⟨_, out2,
+  exact ⟨_, bcs.out2,
       { returns := hemit,
         after := ⟨.send (sendFactsOf c q.host.ports q.host.bootstrap req) req rep ipO,
           { q with host := { q.host with sent := q.host.sent + 1 }, sending := pre ++ post },
@@ -176,7 +180,7 @@ theorem emit_sim
                   below := rfl,
                   above := rfl,
                   up := rfl,
-                  down := .cons (hdown out2.val rfl) .nil,
+                  down := .cons (hdown bcs.out2.val rfl) .nil,
                   sim := hsim2,
                   shrinks := by rw [hsplit]; simp }⟩ }⟩
 

@@ -146,8 +146,10 @@ theorem queue_anywhere_loop_spec
     · obtain ⟨es, met, pay, hroom⟩ := hviews at' s0 (le_refl _) hltv hro
       have hv := hroom.view
       have hover := hroom.room
-      obtain ⟨b, q', hpush, hfalse, htrue⟩ :=
-        push_tx_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP hv loc dst dport e data hover
+      obtain ⟨b, q', hpo⟩ := push_tx_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP hv loc dst dport e data hover
+      have hpush := hpo.call
+      have hfalse := hpo.full
+      have htrue := hpo.queued
       cases b
       · obtain ⟨rfl, hfull0⟩ := hfalse rfl
         obtain ⟨hcnt1, hrow1⟩ := hRows.1.2 t at' s0 back hrm s0
@@ -367,8 +369,11 @@ theorem src_facts {c : Cfg} (hcfg : CfgOk c)
     | V6 u =>
       rw [hml] at hnum; obtain ⟨hu, hs60⟩ := hnum
       exact (mem_hostAddressesOf_v6 c u).2 (Or.inl ⟨hs60, hu⟩)
-  · obtain ⟨-, ⟨A, hA⟩, hmem, hgrp, hzero⟩ :=
-      other_facts loc dst c.s4 c.s6 c.addrs hoth hcfg.addrs4 hcfg.addrs6_not_group loc hres
+  · have hof := other_facts loc dst c.s4 c.s6 c.addrs hoth hcfg.addrs4 hcfg.addrs6_not_group loc hres
+    obtain ⟨A, hA⟩ := hof.same_ip
+    have hmem := hof.held
+    have hgrp := hof.not_group
+    have hzero := hof.not_zero
     refine ⟨A, { same_ip := hA, host := ?_, not_group := hgrp, not_zero := hzero }⟩
     cases loc with
     | V4 u => exact (mem_hostAddressesOf_v4 c u).2 (Or.inr hmem)
@@ -459,7 +464,7 @@ theorem acquiring_of_spec
 /-- An IPv4 address whose octets are all zero is 0.0.0.0. -/
 theorem v4_zero_of {u : Std.Array U8 4#usize} (hz : (toAddress (.V4 u)).zero = true) :
     core.num.U32.from_be_bytes u = 0#u32 := by
-  obtain ⟨b0, b1, b2, b3, hl⟩ := v4_list u
+  obtain ⟨⟨b0, b1, b2, b3⟩, hl⟩ := v4_list u
   have hn := v4_num u b0 b1 b2 b3 hl
   simp only [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets, hl, List.map_cons,
     List.map_nil, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, beq_iff_eq,
@@ -471,7 +476,7 @@ theorem v4_zero_of {u : Std.Array U8 4#usize} (hz : (toAddress (.V4 u)).zero = t
 /-- An IPv4 address whose octets are all 255 is 255.255.255.255. -/
 theorem v4_bcast_of {d : Std.Array U8 4#usize} (hb : (toAddress (.V4 d)).limitedBroadcast = true) :
     core.num.U32.from_be_bytes d = core.num.U32.MAX := by
-  obtain ⟨b0, b1, b2, b3, hl⟩ := v4_list d
+  obtain ⟨⟨b0, b1, b2, b3⟩, hl⟩ := v4_list d
   have hn := v4_num d b0 b1 b2 b3 hl
   simp only [toAddress, Udp.Host.Address.limitedBroadcast, hl, List.map_cons,
     List.map_nil, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, beq_iff_eq,

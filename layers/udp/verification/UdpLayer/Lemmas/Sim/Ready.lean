@@ -61,7 +61,9 @@ theorem sendOf_source {c : Cfg} (hcfg : CfgOk c) {pay : List U8} {m : Meta}
     have hinit : Udp.Host.InitializationSend f (toAddress m.local) req.destination = false := by
       simp [Udp.Host.InitializationSend, hzero]
     exact ⟨A, hA, Or.inl ⟨hun, hres, Or.inl ⟨by rw [hhost]; exact hmem, hgrp, hzero⟩, hinit⟩⟩
-  · obtain ⟨-, -, -, hlb, A, hA⟩ := bootSendOf_true hbs.boot_send
+  · have hbso := bootSendOf_true hbs.boot_send
+    have hlb := hbso.broadcast
+    obtain ⟨A, hA⟩ := hbso.same_ip
     have hun : unspecOf m.entry = true := by rw [hent, hbs.unspecified]; rfl
     have hlb' : req.destination.limitedBroadcast = true := by rw [← hdest]; exact hlb
     cases hb : f.bootstrap

@@ -57,9 +57,9 @@ theorem unspecified_source_spec (b : Bootstrap)
       ok (unspecOf m.entry && acquiringOf b) := by
   have acquiring := bootstrap_acquiring_spec mem b mode hmode
   unfold unspecified_source
-  rcases hm : m.entry with ⟨sp, sc, t, hl, df⟩ | ⟨a, d, k⟩
-  · cases sc <;> simp [unspecOf, acquiring]
-  · simp [unspecOf]
+  cases hm : m.entry with
+  | Outbound _ sc _ _ _ => cases sc <;> simp [unspecOf, acquiring]
+  | Datagram _ _ _ => simp [unspecOf]
 
 /-- What `bootstrap_send` answers: the socket holds the permission, the
 datagram was queued from 0.0.0.0, and it goes to 255.255.255.255. -/
@@ -75,18 +75,32 @@ theorem bootstrap_send_eq (bs : Bootstrap) (l r : fictionet_core.addresses.Addre
   unfold bootstrap_send bootSendOf
   cases bs <;> rcases l with s | s <;> rcases r with d | d <;> simp [lift]
 
+/-- A datagram from `l` to `r` that the socket's permission `bs` lets go
+from 0.0.0.0. -/
+structure BootSend (bs : Bootstrap) (l r : fictionet_core.addresses.Address) : Prop where
+  /-- The socket holds the permission. -/
+  acquiring : bs = .Acquiring
+  /-- The source is IPv4. -/
+  v4 : (toAddress l).isV4 = true
+  /-- It is the unspecified address. -/
+  zero : (toAddress l).zero = true
+  /-- The destination is the limited broadcast address. -/
+  broadcast : (toAddress r).limitedBroadcast = true
+  /-- Both are IP addresses of one family. -/
+  same_ip : ∃ A, SameIp l r A
+
 /-- A datagram `bootstrap_send` lets go from 0.0.0.0: from the IPv4
 unspecified address, to the limited broadcast address. -/
 theorem bootSendOf_true {bs : Bootstrap} {l r : fictionet_core.addresses.Address}
-    (h : bootSendOf bs l r = true) :
-    bs = .Acquiring ∧ (toAddress l).isV4 = true ∧ (toAddress l).zero = true ∧
-      (toAddress r).limitedBroadcast = true ∧ ∃ A, SameIp l r A := by
+    (h : bootSendOf bs l r = true) : BootSend bs l r := by
   unfold bootSendOf at h
   rcases bs with _ | _ <;> rcases l with s | s <;> rcases r with d | d <;> simp at h
   obtain ⟨hs, hd⟩ := h
-  refine ⟨rfl, rfl, ?_, ?_, ⟨.v4 (octs s.val) (octs d.val) (by simp) (by simp), rfl, rfl⟩⟩
+  refine {
+    acquiring := rfl, v4 := rfl, zero := ?_, broadcast := ?_,
+    same_ip := ⟨.v4 (octs s.val) (octs d.val) (by simp) (by simp), rfl, rfl⟩ }
   · have hsv : s.val = List.replicate 4 0#u8 := by
-      obtain ⟨b0, b1, b2, b3, hl⟩ := v4_list s
+      obtain ⟨⟨b0, b1, b2, b3⟩, hl⟩ := v4_list s
       have hn := v4_num s b0 b1 b2 b3 hl
       have h0 : (core.num.U32.from_be_bytes s).val = 0 := by rw [hs]; rfl
       have hb0 : b0.val < 256 := b0.bv.isLt
@@ -101,7 +115,7 @@ theorem bootSendOf_true {bs : Bootstrap} {l r : fictionet_core.addresses.Address
       subst e0 e1 e2 e3; rfl
     simp [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets, hsv]
   · have hdv : d.val = List.replicate 4 255#u8 := by
-      obtain ⟨b0, b1, b2, b3, hl⟩ := v4_list d
+      obtain ⟨⟨b0, b1, b2, b3⟩, hl⟩ := v4_list d
       have hn := v4_num d b0 b1 b2 b3 hl
       have h0 : (core.num.U32.from_be_bytes d).val = 4294967295 := by rw [hd]; rfl
       have hb0 : b0.val < 256 := b0.bv.isLt

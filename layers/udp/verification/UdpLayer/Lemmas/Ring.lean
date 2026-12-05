@@ -30,12 +30,41 @@ def lastEnd : List (Nat × Nat) → Nat
   | [a] => a.1 + a.2
   | _ :: b :: rest => lastEnd (b :: rest)
 
+/-- The wrapped segment `w` of a layout: `x` then `w'`, from offset zero,
+contiguous, the tail `t` where it ends, strictly before the oldest run's
+offset `first`. -/
+structure Wrapped (t first : Nat) (w : List (Nat × Nat)) (x : Nat × Nat)
+    (w' : List (Nat × Nat)) : Prop where
+  /-- The segment is `x` then `w'`. -/
+  cons : w = x :: w'
+  /-- Its first run starts at offset zero. -/
+  at_zero : x.1 = 0
+  /-- Its runs are contiguous. -/
+  contig : Contig w
+  /-- The tail is where its last run ends. -/
+  tail : t = lastEnd w
+  /-- The tail lies before the oldest run. -/
+  before_first : t < first
+
+/-- The live runs `rs` as an unwrapped segment `u` from the oldest run, then
+a wrapped segment `w` (see the module doc); `first` is the oldest run's
+offset. -/
+structure Segments (cap t first : Nat) (rs u w : List (Nat × Nat)) : Prop where
+  /-- The live runs are the unwrapped segment then the wrapped one. -/
+  split : rs = u ++ w
+  /-- The unwrapped segment holds the oldest run. -/
+  nonempty : u ≠ []
+  /-- Its runs are contiguous. -/
+  contig : Contig u
+  /-- It ends inside the ring. -/
+  fits : lastEnd u ≤ cap
+  /-- Unwrapped, the tail is where it ends; wrapped, `Wrapped`. -/
+  tail : (w = [] ∧ t = lastEnd u) ∨ (∃ x w', Wrapped t first w x w')
+
 /-- The shape the queue keeps its live runs in (see the module doc). -/
 def Layout (cap t : Nat) : List (Nat × Nat) → Prop
   | [] => t = 0
-  | r :: rest => ∃ u w, r :: rest = u ++ w ∧ u ≠ [] ∧ Contig u ∧ lastEnd u ≤ cap ∧
-      ((w = [] ∧ t = lastEnd u) ∨ (∃ x w', w = x :: w' ∧ x.1 = 0 ∧ Contig w ∧ t = lastEnd w ∧
-        t < r.1))
+  | r :: rest => ∃ u w, Segments cap t r.1 (r :: rest) u w
 
 /-- Two runs share no octet. -/
 def Disjoint (a b : Nat × Nat) : Prop := a.1 + a.2 ≤ b.1 ∨ b.1 + b.2 ≤ a.1
@@ -89,28 +118,47 @@ theorem layout_bounds {cap t : Nat} {rs : List (Nat × Nat)} (h : Layout cap t r
   cases rs with
   | nil => intro x hx; cases hx
   | cons r rest =>
-    obtain ⟨u, w, he, hu, cu, eu, hw⟩ := h
+    obtain ⟨u, w, hs⟩ := h
+    have he := hs.split
+    have eu := hs.fits
     intro x hx
     rw [he] at hx
     rcases List.mem_append.1 hx with hx | hx
-    · obtain ⟨a, us, rfl⟩ := List.exists_cons_of_ne_nil hu
-      have := (contig_bounds a us cu x hx).2
+    · obtain ⟨a, us, rfl⟩ := List.exists_cons_of_ne_nil hs.nonempty
+      have := (contig_bounds a us hs.contig x hx).2
       omega
-    · rcases hw with ⟨rfl, -⟩ | ⟨y, w', rfl, -, cw, ht, hlt⟩
+    · rcases hs.tail with ⟨rfl, -⟩ | ⟨y, w', hy⟩
       · cases hx
-      · have := (contig_bounds y w' cw x hx).2
-        obtain ⟨a, us, rfl⟩ := List.exists_cons_of_ne_nil hu
+      · obtain rfl := hy.cons
+        have ht := hy.tail
+        have hlt := hy.before_first
+        have := (contig_bounds y w' hy.contig x hx).2
+        obtain ⟨a, us, rfl⟩ := List.exists_cons_of_ne_nil hs.nonempty
         have ha : a = r := by simp at he; exact he.1.symm
         subst ha
-        have := lastEnd_ge a us cu
+        have := lastEnd_ge a us hs.contig
         omega
+
+/-- The runs have not wrapped, the next run does not fit before the end, and
+it goes to offset zero, ending before the oldest run at `h`. -/
+structure WrapsToStart (cap t len h : Nat) (nonempty : Bool) (at' : Nat) : Prop where
+  /-- There is an oldest run. -/
+  nonempty : nonempty = true
+  /-- The runs have not wrapped. -/
+  unwrapped : h ≤ t
+  /-- The run does not fit before the end. -/
+  past_end : cap < t + len
+  /-- It ends before the oldest run. -/
+  before_first : len < h
+  /-- It goes to offset zero. -/
+  at_zero : at' = 0
 
 /-- A run at `at` of `len` octets, where `place` puts it, given the oldest
 run's offset `h` (when there is one), the tail `t` and the capacity `cap`. -/
 def Placed (cap t len h : Nat) (nonempty : Bool) (at' : Nat) : Prop :=
   (nonempty = false ∧ at' = 0 ∧ len ≤ cap) ∨
   (nonempty = true ∧ h ≤ t ∧ t + len ≤ cap ∧ at' = t) ∨
-  (nonempty = true ∧ h ≤ t ∧ cap < t + len ∧ len < h ∧ at' = 0) ∨
+  WrapsToStart cap t len h nonempty at' ∨
   (nonempty = true ∧ t < h ∧ t + len < h ∧ at' = t)
 
 /-- The run `place` chooses shares no octet with a live run, and appending
@@ -121,28 +169,34 @@ theorem place_layout {cap t len at' : Nat} {rs : List (Nat × Nat)} (hl : Layout
   cases rs with
   | nil =>
     have hp' : at' = 0 ∧ len ≤ cap := by
-      rcases hp with ⟨-, h1, h2⟩ | ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩
+      rcases hp with ⟨-, h1, h2⟩ | ⟨h, -⟩ | hw | ⟨h, -⟩
       · exact ⟨h1, h2⟩
-      all_goals simp at h
+      · simp at h
+      · have h := hw.nonempty
+        simp at h
+      · simp at h
     obtain ⟨rfl, hle⟩ := hp'
     refine ⟨fun x hx => by simp at hx, ?_⟩
-    exact ⟨[(0, len)], [], by simp, by simp, trivial, by simp [lastEnd]; omega,
-      Or.inl ⟨rfl, by simp [lastEnd]⟩⟩
+    exact ⟨[(0, len)], [], {
+      split := by simp, nonempty := by simp, contig := trivial,
+      fits := by simp [lastEnd]; omega, tail := Or.inl ⟨rfl, by simp [lastEnd]⟩ }⟩
   | cons r rest =>
-    obtain ⟨u, w, he, hu, cu, eu, hw⟩ := hl
-    obtain ⟨a, us, rfl⟩ := List.exists_cons_of_ne_nil hu
+    obtain ⟨u, w, hs⟩ := hl
+    obtain ⟨a, us, rfl⟩ := List.exists_cons_of_ne_nil hs.nonempty
+    have he := hs.split
     simp only [List.cons_append, List.cons.injEq] at he
     obtain ⟨rfl, rfl⟩ := he
+    have cu := hs.contig
+    have eu := hs.fits
     have hge := lastEnd_ge r us cu
     have hbu := contig_bounds r us cu
     simp only [List.head?_cons, Option.map_some, Option.getD_some, List.isEmpty_cons,
       Bool.not_false] at hp
-    rcases hp with ⟨h, -⟩ | ⟨-, hlt, hfit, hat⟩ | ⟨-, hlt, hover, hsmall, hat⟩ |
-      ⟨-, hle, hfit, hat⟩
+    rcases hp with ⟨h, -⟩ | ⟨-, hlt, hfit, hat⟩ | hw | ⟨-, hle, hfit, hat⟩
     · cases h
     · -- unwrapped, after the last run
       subst at'
-      rcases hw with ⟨rfl, ht⟩ | ⟨y, w', rfl, -, -, -, htlt⟩
+      rcases hs.tail with ⟨rfl, ht⟩ | ⟨y, w', hy⟩
       · rw [List.append_nil]
         refine ⟨fun x hx => ?_, ?_⟩
         · right
@@ -150,57 +204,89 @@ theorem place_layout {cap t len at' : Nat} {rs : List (Nat × Nat)} (hl : Layout
           simp only; omega
         · obtain ⟨c', e'⟩ := contig_snoc (r :: us) len (by simp) cu
           rw [← ht] at c' e'
-          exact ⟨r :: us ++ [(t, len)], [], by simp, by simp, c', by omega,
-            Or.inl ⟨rfl, by rw [e']⟩⟩
-      · omega
+          exact ⟨r :: us ++ [(t, len)], [], {
+            split := by simp, nonempty := by simp, contig := c',
+            fits := by omega, tail := Or.inl ⟨rfl, by rw [e']⟩ }⟩
+      · have := hy.before_first
+        omega
     · -- unwrapped, wrapping to the start
+      have hlt := hw.unwrapped
+      have hover := hw.past_end
+      have hsmall := hw.before_first
+      have hat := hw.at_zero
       subst at'
-      rcases hw with ⟨rfl, ht⟩ | ⟨y, w', rfl, -, -, -, htlt⟩
+      rcases hs.tail with ⟨rfl, ht⟩ | ⟨y, w', hy⟩
       · rw [List.append_nil]
         refine ⟨fun x hx => ?_, ?_⟩
         · left
           have := (hbu x (by simpa using hx)).1
           simp only; omega
-        · exact ⟨r :: us, [(0, len)], by simp, by simp, cu, eu,
-            Or.inr ⟨(0, len), [], rfl, rfl, trivial, by simp [lastEnd], by simp; omega⟩⟩
-      · omega
+        · exact ⟨r :: us, [(0, len)], {
+            split := by simp, nonempty := by simp, contig := cu,
+            fits := eu, tail := Or.inr ⟨(0, len), [], {
+              cons := rfl, at_zero := rfl,
+              contig := trivial, tail := by simp [lastEnd], before_first := by simp; omega }⟩ }⟩
+      · have := hy.before_first
+        omega
     · -- wrapped, after the last run
       subst at'
-      rcases hw with ⟨rfl, ht⟩ | ⟨y, w', rfl, hy0, cw, ht, htlt⟩
+      rcases hs.tail with ⟨rfl, ht⟩ | ⟨y, w', hy⟩
       · omega
-      · have hbw := contig_bounds y w' cw
+      · obtain rfl := hy.cons
+        have hy0 := hy.at_zero
+        have cw := hy.contig
+        have ht := hy.tail
+        have htlt := hy.before_first
+        have hbw := contig_bounds y w' cw
         refine ⟨fun x hx => ?_, ?_⟩
         · rcases List.mem_append.1 (by simpa using hx : x ∈ r :: us ++ y :: w') with hx | hx
           · left; have := (hbu x hx).1; simp only; omega
           · right; have := (hbw x hx).2; simp only; omega
         · obtain ⟨c', e'⟩ := contig_snoc (y :: w') len (by simp) cw
           rw [← ht] at c' e'
-          exact ⟨r :: us, y :: w' ++ [(t, len)], by simp, by simp, cu, eu,
-            Or.inr ⟨y, w' ++ [(t, len)], by simp, hy0, c', by rw [e'], by omega⟩⟩
+          exact ⟨r :: us, y :: w' ++ [(t, len)], {
+            split := by simp, nonempty := by simp,
+            contig := cu, fits := eu, tail := Or.inr ⟨y, w' ++ [(t, len)], {
+              cons := by simp,
+              at_zero := hy0, contig := c', tail := by rw [e'], before_first := by omega }⟩ }⟩
 
 /-- Dropping the oldest run keeps the shape; the tail goes to zero with the
 last run. -/
 theorem pop_layout {cap t : Nat} {r : Nat × Nat} {rest : List (Nat × Nat)}
     (hl : Layout cap t (r :: rest)) : Layout cap (if rest = [] then 0 else t) rest := by
-  obtain ⟨u, w, he, hu, cu, eu, hw⟩ := hl
-  obtain ⟨a, us, rfl⟩ := List.exists_cons_of_ne_nil hu
+  obtain ⟨u, w, hs⟩ := hl
+  obtain ⟨a, us, rfl⟩ := List.exists_cons_of_ne_nil hs.nonempty
+  have he := hs.split
   simp only [List.cons_append, List.cons.injEq] at he
   obtain ⟨rfl, rfl⟩ := he
+  have cu := hs.contig
+  have eu := hs.fits
+  have hw := hs.tail
   cases us with
   | cons b us =>
     have cu' := contig_tail r (b :: us) cu
     have hb : b.1 = r.1 + r.2 := cu.1
     simp only [List.cons_append, reduceCtorEq, ↓reduceIte]
-    refine ⟨b :: us, w, by simp, by simp, cu', by rwa [lastEnd_cons] at eu, ?_⟩
-    rcases hw with ⟨hw0, ht⟩ | ⟨y, w', hw', hy0, cw, ht, htlt⟩
+    refine ⟨b :: us, w, {
+      split := by simp, nonempty := by simp, contig := cu',
+      fits := by rwa [lastEnd_cons] at eu, tail := ?_ }⟩
+    rcases hw with ⟨hw0, ht⟩ | ⟨y, w', hy⟩
     · exact Or.inl ⟨hw0, by rw [ht]; rfl⟩
-    · exact Or.inr ⟨y, w', hw', hy0, cw, ht, by omega⟩
+    · have htlt := hy.before_first
+      exact Or.inr ⟨y, w', {
+        cons := hy.cons, at_zero := hy.at_zero, contig := hy.contig,
+        tail := hy.tail, before_first := by omega }⟩
   | nil =>
     simp only [List.nil_append]
-    rcases hw with ⟨rfl, ht⟩ | ⟨y, w', rfl, hy0, cw, ht, htlt⟩
+    rcases hw with ⟨rfl, ht⟩ | ⟨y, w', hy⟩
     · simp [Layout]
-    · simp only [reduceCtorEq, ↓reduceIte]
-      refine ⟨y :: w', [], by simp, by simp, cw, ?_, Or.inl ⟨rfl, ht⟩⟩
+    · obtain rfl := hy.cons
+      have ht := hy.tail
+      have htlt := hy.before_first
+      simp only [reduceCtorEq, ↓reduceIte]
+      refine ⟨y :: w', [], {
+        split := by simp, nonempty := by simp, contig := hy.contig,
+        fits := ?_, tail := Or.inl ⟨rfl, ht⟩ }⟩
       simp [lastEnd] at eu
       omega
 

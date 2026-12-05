@@ -310,12 +310,17 @@ theorem send_sim
         have hcap0 := htq0.cap
         have hfa0 := htq0.sends
         have hover0 : pay0.length + req.data.length ≤ Usize.max := by have := hv0.fitsP; omega
-        obtain ⟨b, q1, hpush1, -, htrue1⟩ :=
-          push_tx_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP hv0 loc req.destination req.dst_port
+        obtain ⟨b, q1, hpo⟩ := push_tx_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP hv0 loc req.destination req.dst_port
             (.Outbound req.src_port sc tos req.ttl req.dont_fragment) req.data hover0
+        have hpush1 := hpo.call
+        have htrue1 := hpo.queued
         rw [hpush, Result.ok.injEq, Prod.mk.injEq] at hpush1
         obtain ⟨rfl, rfl⟩ := hpush1
-        obtain ⟨at', met', pay', hpaylen', hv', hkeep, hread⟩ := htrue1 rfl
+        obtain ⟨at', met', pay', hpq⟩ := htrue1 rfl
+        have hpaylen' := hpq.pay_len
+        have hv' := hpq.view
+        have hkeep := hpq.keeps
+        have hread := hpq.reads
         have hsendOf : SendOf c pay'.val ⟨loc, req.destination, req.dst_port, at', Slice.len req.data,
             .Outbound req.src_port sc tos req.ttl req.dont_fragment⟩
             (sendOf req, some (toAddress loc)) := by
