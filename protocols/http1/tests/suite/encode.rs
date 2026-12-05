@@ -5,7 +5,7 @@ use crate::drive;
 
 use drive::{Fields, LIMITS, Seen, same_at_every_cut};
 use fictionet_proto_http1::http1::{
-    After, BodyKind, ClientSendCtx, Encoder, Knowledge, Limits, Refused, SendContext,
+    After, BodyKind, ClientSendCtx, Encoder, Knowledge, Known, Limits, Refused, SendContext,
     ServerSendCtx, Version, asked,
 };
 
@@ -1071,4 +1071,211 @@ fn responses_use_request_codings_upgrade_and_clock_facts() {
         &[("Connection", "close")],
         BodyKind::UntilClose
     ));
+}
+
+fn response_head_allowed_known(
+    ctx: ServerSendCtx<'_>,
+    status: u16,
+    fields: Pairs<'_>,
+    kind: BodyKind,
+) -> bool {
+    let mut encoder = Encoder::<_, 32>::new(Known, LIMITS);
+    let mut room = [0u8; 2048];
+    if encoder
+        .status_line(&mut room, Version::HTTP_11, status, b"OK")
+        .is_err()
+    {
+        return false;
+    }
+    for (name, value) in fields {
+        if encoder
+            .field(&mut room, name.as_bytes(), value.as_bytes())
+            .is_err()
+        {
+            return false;
+        }
+    }
+    encoder
+        .head(&mut room, SendContext::Response(ctx), kind)
+        .is_ok()
+}
+
+fn request_head_allowed_known(fields: Pairs<'_>) -> bool {
+    let mut encoder = Encoder::<_, 32>::new(Known, LIMITS);
+    let mut room = [0u8; 2048];
+    if encoder
+        .request_line(&mut room, b"GET", b"/", Version::HTTP_11)
+        .is_err()
+    {
+        return false;
+    }
+    for (name, value) in fields {
+        if encoder
+            .field(&mut room, name.as_bytes(), value.as_bytes())
+            .is_err()
+        {
+            return false;
+        }
+    }
+    encoder
+        .head(
+            &mut room,
+            client_context(b"http://example.test/"),
+            BodyKind::None,
+        )
+        .is_ok()
+}
+
+#[test]
+fn known_accepts_repeated_standard_list_headers_and_rejects_singletons() {
+    let base = ServerSendCtx {
+        method: b"GET",
+        request_version: Version::HTTP_11,
+        request_te: None,
+        request_upgrade: None,
+        get_length: None,
+        upgrade_acceptable: b"",
+        persistent: true,
+        has_clock: false,
+        clock_now: None,
+        before_content_read: false,
+        client_needs_downgrade: false,
+        closes: false,
+    };
+
+    let list_response_headers: &[(&str, &str, &str)] = &[
+        ("Vary", "Accept-Encoding", "Accept-Language"),
+        ("vary", "Origin", "User-Agent"),
+        ("Cache-Control", "public", "max-age=60"),
+        ("Link", "</a.css>; rel=preload", "</b.js>; rel=preload"),
+        (
+            "Content-Security-Policy",
+            "default-src 'self'",
+            "img-src https:",
+        ),
+        (
+            "Content-Security-Policy-Report-Only",
+            "default-src 'self'",
+            "script-src 'none'",
+        ),
+        (
+            "WWW-Authenticate",
+            "Basic realm=\"a\"",
+            "Bearer realm=\"b\"",
+        ),
+        ("Allow", "GET", "HEAD"),
+        ("Via", "1.1 a.example", "1.1 b.example"),
+        ("Warning", "199 - \"a\"", "299 - \"b\""),
+        ("Accept-Ranges", "bytes", "none"),
+        ("Content-Encoding", "gzip", "br"),
+        ("Content-Language", "en", "fr"),
+        (
+            "Proxy-Authenticate",
+            "Basic realm=\"p1\"",
+            "Digest realm=\"p2\"",
+        ),
+        ("Access-Control-Allow-Headers", "X-A", "X-B"),
+        ("Access-Control-Allow-Methods", "GET", "POST"),
+        ("Access-Control-Expose-Headers", "X-One", "X-Two"),
+        ("Timing-Allow-Origin", "https://a.test", "https://b.test"),
+        ("Permissions-Policy", "camera=()", "microphone=()"),
+        ("Accept-CH", "Sec-CH-UA", "Sec-CH-UA-Mobile"),
+        ("Server-Timing", "db;dur=12", "app;dur=34"),
+    ];
+
+    // Sanity check: single singleton header with Content-Length: 0 is accepted.
+    assert!(response_head_allowed_known(
+        base,
+        200,
+        &[("Content-Length", "0"), ("Location", "https://a.test/")],
+        BodyKind::Length(0),
+    ));
+
+    for &(name, first, second) in list_response_headers {
+        assert!(
+            Known.list_based(name.as_bytes()),
+            "Known::list_based should accept {name}"
+        );
+        assert!(
+            response_head_allowed_known(
+                base,
+                200,
+                &[("Content-Length", "0"), (name, first), (name, second)],
+                BodyKind::Length(0),
+            ),
+            "Encoder with Known should accept repeated {name}"
+        );
+    }
+
+    let list_request_headers: &[(&str, &str, &str)] = &[
+        ("Accept", "text/html", "application/xhtml+xml"),
+        ("Accept-Charset", "utf-8", "iso-8859-1"),
+        ("Accept-Encoding", "gzip", "br"),
+        ("Accept-Language", "en-US", "fr"),
+        ("Forwarded", "for=192.0.2.1", "for=198.51.100.2"),
+        ("X-Forwarded-For", "192.0.2.1", "198.51.100.2"),
+        ("If-Match", "\"v1\"", "\"v2\""),
+        ("If-None-Match", "\"v1\"", "\"v2\""),
+        ("Access-Control-Request-Headers", "X-A", "X-B"),
+    ];
+
+    for &(name, first, second) in list_request_headers {
+        assert!(
+            Known.list_based(name.as_bytes()),
+            "Known::list_based should accept {name}"
+        );
+        assert!(
+            request_head_allowed_known(&[("Host", "example.test"), (name, first), (name, second)]),
+            "Encoder with Known should accept repeated request header {name}"
+        );
+    }
+
+    // Single-value headers must remain rejected when repeated.
+    let single_response_headers: &[(&str, &str, &str)] = &[
+        ("Location", "https://a.test/", "https://b.test/"),
+        ("Content-Type", "text/plain", "text/html"),
+        ("ETag", "\"a\"", "\"b\""),
+        ("Server", "a", "b"),
+        (
+            "Date",
+            "Sun, 06 Nov 1994 08:49:37 GMT",
+            "Sun, 06 Nov 1994 08:49:37 GMT",
+        ),
+        ("Age", "10", "20"),
+        (
+            "Last-Modified",
+            "Sun, 06 Nov 1994 08:49:37 GMT",
+            "Sun, 06 Nov 1994 08:49:37 GMT",
+        ),
+    ];
+
+    for &(name, first, second) in single_response_headers {
+        assert!(
+            !Known.list_based(name.as_bytes()),
+            "Known::list_based must reject singleton {name}"
+        );
+        assert!(
+            !response_head_allowed_known(
+                base,
+                200,
+                &[("Content-Length", "0"), (name, first), (name, second)],
+                BodyKind::Length(0),
+            ),
+            "Encoder with Known must reject repeated singleton {name}"
+        );
+    }
+
+    assert!(!Known.list_based(b"Content-Length"));
+    assert!(!response_head_allowed_known(
+        base,
+        200,
+        &[("Content-Length", "0"), ("Content-Length", "0")],
+        BodyKind::Length(0),
+    ));
+
+    assert!(!Known.list_based(b"Host"));
+    assert!(!request_head_allowed_known(&[
+        ("Host", "a.test"),
+        ("Host", "b.test"),
+    ]));
 }

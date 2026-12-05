@@ -42,11 +42,51 @@ pub trait Knowledge {
     fn honors_request(&self, protocols: &[u8]) -> bool;
 }
 
-/// Knowledge restricted to the definitions named in the HTTP specification.
+/// Knowledge covering standard HTTP list-based field definitions.
 pub struct Known;
 impl Knowledge for Known {
-    fn list_based(&self, _: &[u8]) -> bool {
-        false
+    fn list_based(&self, name: &[u8]) -> bool {
+        match name.len() {
+            2 => word(name, b"te"),
+            3 => word(name, b"via"),
+            4 => word(name, b"link") | word(name, b"vary"),
+            5 => word(name, b"allow"),
+            6 => word(name, b"accept") | word(name, b"expect") | word(name, b"pragma"),
+            7 => word(name, b"trailer") | word(name, b"upgrade") | word(name, b"warning"),
+            8 => word(name, b"if-match"),
+            9 => word(name, b"accept-ch") | word(name, b"forwarded"),
+            10 => word(name, b"connection"),
+            13 => {
+                word(name, b"accept-ranges")
+                    | word(name, b"cache-control")
+                    | word(name, b"if-none-match")
+                    | word(name, b"server-timing")
+            }
+            14 => word(name, b"accept-charset"),
+            15 => {
+                word(name, b"accept-encoding")
+                    | word(name, b"accept-language")
+                    | word(name, b"x-forwarded-for")
+            }
+            16 => {
+                word(name, b"content-encoding")
+                    | word(name, b"content-language")
+                    | word(name, b"www-authenticate")
+            }
+            17 => word(name, b"transfer-encoding"),
+            18 => word(name, b"permissions-policy") | word(name, b"proxy-authenticate"),
+            19 => word(name, b"authentication-info") | word(name, b"timing-allow-origin"),
+            23 => word(name, b"content-security-policy"),
+            25 => word(name, b"proxy-authentication-info"),
+            28 => {
+                word(name, b"access-control-allow-headers")
+                    | word(name, b"access-control-allow-methods")
+            }
+            29 => word(name, b"access-control-expose-headers"),
+            30 => word(name, b"access-control-request-headers"),
+            35 => word(name, b"content-security-policy-report-only"),
+            _ => false,
+        }
     }
     fn connection_specific(&self, _: &[u8]) -> bool {
         false
