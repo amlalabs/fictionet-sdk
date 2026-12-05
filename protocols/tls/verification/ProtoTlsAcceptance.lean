@@ -3764,7 +3764,27 @@ theorem statusRequest_complete : ∀ (x : Tls.StatusRequest), Tls.statusRequestC
     cases hv)
   (pin := 1870289210369211560)
 
-#rfc_coverage (spec := Tls.Spec.ProtoSpec)
+#rfc_coverage (spec := Tls.Spec.Presentation, Tls.Spec.VersionAndTypes, Tls.Spec.ExtensionTypes,
+    Tls.Spec.AlertCodes, Tls.Spec.AlertErrorCodes, Tls.Spec.CipherSuites, Tls.Spec.NamedGroups,
+    Tls.Spec.SignatureSchemes, Tls.Spec.ModesGreaseSentinels, Tls.Spec.ExtensionContainer,
+    Tls.Spec.ExtensionBodies, Tls.Spec.ExtensionBodiesNameStatus, Tls.Spec.HandshakeMessages,
+    Tls.Spec.Transcript, Tls.Spec.KeyShares, Tls.Spec.ReceiverOutcomes,
+    Tls.Spec.ExtensionBlockRules, Tls.Spec.ClientHelloViews, Tls.Spec.ClientHelloContext,
+    Tls.Spec.ClientHelloFaults, Tls.Spec.ServerHelloRetry, Tls.Spec.ServerHelloFaults,
+    Tls.Spec.EncryptedExtensions, Tls.Spec.CertificateRequestContext, Tls.Spec.SignatureParameters,
+    Tls.Spec.CertificateRequestFaults, Tls.Spec.CertificateChecks, Tls.Spec.SchemeKeys,
+    Tls.Spec.SignatureVerify, Tls.Spec.CertFacts, Tls.Spec.CertificateFaults,
+    Tls.Spec.CertificateVerify, Tls.Spec.Finished, Tls.Spec.NewSessionTicket, Tls.Spec.KeyUpdate,
+    Tls.Spec.EndOfEarlyData, Tls.Spec.MessageOrder, Tls.Spec.RecordStructures,
+    Tls.Spec.RecordContext, Tls.Spec.PlainRecordFaults, Tls.Spec.ProtectedRecordFaults,
+    Tls.Spec.ReceiveRecord, Tls.Spec.SendingRecords, Tls.Spec.Alerts, Tls.Spec.SenderImplementation,
+    Tls.Spec.ClientPolicy, Tls.Spec.ClientHelloOk, Tls.Spec.ReplayRecord, Tls.Spec.ServerPolicy,
+    Tls.Spec.ServerHelloOk, Tls.Spec.EncryptedExtensionsOk, Tls.Spec.ZeroRtt, Tls.Spec.ServerReply,
+    Tls.Spec.CertificateSendOk, Tls.Spec.FlightsOk, Tls.Spec.KeyChangesByState, Tls.Spec.SendEvents,
+    Tls.Spec.RecordKeys, Tls.Spec.SentRecords, Tls.Spec.HandshakeHistory,
+    Tls.Spec.HandshakeEnvironment, Tls.Spec.HandshakeReceivers, Tls.Spec.HandshakeNext,
+    Tls.Spec.ReceiveFrames, Tls.Spec.ReceivePolicy, Tls.Spec.ReceiveRunOk, Tls.Spec.RfcExamples,
+    Tls.Spec.EndpointStop)
   Tls.tlsPlaintextG => plaintext_decode
   Tls.ContentType.Defined => plaintext_decode
   Tls.PlainRecordFault => plaintext_rfc
