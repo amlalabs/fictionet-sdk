@@ -36,6 +36,7 @@ import DhcpEngine.Effect.Server.Budget.CountAll
 import DhcpEngine.Effect.Server.Budget.ConfiguredBroadcastsLegal
 import DhcpEngine.Effect.Server.Budget.DefaultBroadcastsLegal
 import DhcpEngine.Effect.Server.Budget.Fits
+import DhcpEngine.Effect.Server.Top.Tick
 import DhcpEngine.Effect.Server.Table.BindingsSound
 import DhcpEngine.Effect.Server.Table.BindingSound
 import DhcpEngine.Effect.Server.Table.StoredSound
@@ -488,10 +489,9 @@ reports no change and keeps `s0`. -/
 theorem tick_ok : server.Server.tick mem s0 18446744073709551615#u64 = ok (false, s0) := by
   have hc : 18446744073709551615#u64 > 4611686018427386904#u64 := by scalar_tac
   have hnow : s0.now_ms = 1000#u64 := rfl
-  unfold server.Server.tick
-  rw [DhcpEngineClient.limit_eq, bind_ok, hnow,
-    u64_sub 4611686018427387904#u64 1000#u64 4611686018427386904#u64 (by simp) (by simp), bind_ok]
-  simp only [hc, ↓reduceIte]
+  exact DhcpServerTick.tick_late mem s0 _ _ (by
+    rw [hnow]; exact u64_sub 4611686018427387904#u64 1000#u64 4611686018427386904#u64 (by simp) (by simp))
+    hc
 
 /-! ## The mutant: a tick that forgets every binding -/
 

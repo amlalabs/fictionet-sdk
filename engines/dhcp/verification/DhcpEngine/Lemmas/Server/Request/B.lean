@@ -1,4 +1,8 @@
 import DhcpEngine.Lemmas.Server.Request.A
+import DhcpEngine.Effect.Server.Acknowledge.LiveBinding
+import DhcpEngine.Effect.Server.Acknowledge.KeepsExpiry
+import DhcpEngine.Effect.Server.Acknowledge.ForgetOffer
+import DhcpEngine.Effect.Server.Acknowledge.Slot
 
 /-! # The DHCPREQUEST path: the lease, the row, the commit
 
@@ -107,10 +111,9 @@ theorem live_binding_spec (laws : Laws inst) (s : server.Server M B O D J)
         live b (nowOf s) = true ∧ b.address = a) ∧
       (∀ j b, row = some j → (viewB inst s)[j.val]? = some b → live b (nowOf s) = true →
         b.address = a → k = some b) := by
-  unfold server.acknowledge.Server.live_binding
   cases row with
   | none =>
-    refine ⟨none, rfl, ?_, ?_⟩
+    refine ⟨none, DhcpServerAck.live_binding_none inst s a, ?_, ?_⟩
     · intro b hb
       cases hb
     · intro j b hj
@@ -118,13 +121,10 @@ theorem live_binding_spec (laws : Laws inst) (s : server.Server M B O D J)
   | some j =>
     have hjv : j.val < (viewB inst s).length := lt_of_lt_of_le (hrow j rfl) hI.blen
     obtain ⟨t, ht, htv⟩ := now_s_spec inst s
-    simp only
-    rw [row_spec inst laws s j _ (List.getElem?_eq_getElem hjv), bind_ok, ht, bind_ok,
-      active_spec, bind_ok]
-    by_cases hc : (live (viewB inst s)[j.val] t.val && decide ((viewB inst s)[j.val].address = a))
-        = true
-    · rw [ite_eq_left hc]
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    rw [DhcpServerAck.live_binding_some inst s j a _ _ _
+      (row_spec inst laws s j _ (List.getElem?_eq_getElem hjv)) ht (active_spec _ _)]
+    by_cases hc : live (viewB inst s)[j.val] t.val = true ∧ (viewB inst s)[j.val].address = a
+    · simp only [hc, and_self, ↓reduceIte]
       refine ⟨some _, rfl, fun b hb => ?_, fun j' b hj' hb _ _ => ?_⟩
       · cases hb
         exact ⟨j, rfl, List.getElem?_eq_getElem hjv, ⟨by rw [← htv]; exact hc.1, hc.2⟩⟩
@@ -132,7 +132,7 @@ theorem live_binding_spec (laws : Laws inst) (s : server.Server M B O D J)
         rw [List.getElem?_eq_getElem hjv] at hb
         cases hb
         rfl
-    · rw [ite_eq_right hc]
+    · simp only [hc, ↓reduceIte]
       refine ⟨none, rfl, ?_, fun j' b hj' hb hl ha => ?_⟩
       · intro b hb
         cases hb
@@ -144,8 +144,7 @@ theorem live_binding_spec (laws : Laws inst) (s : server.Server M B O D J)
 /-- `keeps_expiry` returns. -/
 theorem keeps_expiry_total (r : server.request.Request) :
     ∃ b, server.acknowledge.keeps_expiry r = ok b := by
-  unfold server.acknowledge.keeps_expiry
-  cases r.server_id <;> cases r.lease <;> simp
+  exact ⟨_, DhcpServerAck.keeps_expiry_eq r⟩
 
 /-- The client's live lease of an address, kept to the second: the lease
 `remaining` gives and its expiry. -/
@@ -299,19 +298,17 @@ theorem slot_spec (laws : Laws inst) (s : server.Server M B O D J) (hI : Inv ins
     (row = none → (sl.val = s.bindings_len.val ∧ s.bindings_len.val < (viewB inst s).length) ∨
       (sl.val < s.bindings_len.val ∧ ∃ b, (viewB inst s)[sl.val]? = some b ∧
         live b (nowOf s) = false)) := by
-  unfold server.acknowledge.Server.slot at h
   cases row with
   | some j =>
+    rw [DhcpServerAck.slot_own] at h
     simp only [ok.injEq, Option.some.injEq] at h
     subst h
     exact ⟨fun j hj => (by cases hj; rfl), fun h => by cases h⟩
   | none =>
     refine ⟨fun j hj => (by cases hj), fun _ => ?_⟩
     obtain ⟨sb, hsb, hv⟩ := bindings_ref inst laws s
-    simp only at h
-    rw [hsb, bind_ok] at h
     by_cases hlt : s.bindings_len < Slice.len sb
-    · rw [ite_eq_left hlt] at h
+    · rw [DhcpServerAck.slot_next inst s sb hsb hlt] at h
       simp only [ok.injEq, Option.some.injEq] at h
       subst h
       left
@@ -319,9 +316,8 @@ theorem slot_spec (laws : Laws inst) (s : server.Server M B O D J) (hI : Inv ins
       have := (UScalar.lt_equiv _ _).1 hlt
       rw [len_eq, hv] at this
       exact this
-    · rw [ite_eq_right hlt] at h
-      obtain ⟨t, ht, htv⟩ := now_s_spec inst s
-      rw [ht, bind_ok] at h
+    · obtain ⟨t, ht, htv⟩ := now_s_spec inst s
+      rw [DhcpServerAck.slot_inactive inst s sb t hsb hlt ht] at h
       obtain ⟨r, hr, hfound⟩ := inactive_row_spec sb s.bindings_len t (by rw [hv]; exact hI.blen)
       rw [hr] at h
       simp only [ok.injEq] at h
@@ -457,13 +453,7 @@ theorem forget_offer_spec (laws : Laws inst) (s : server.Server M B O D J)
     ForgetOfferSpec inst s key s1 := by
   obtain ⟨so, back, href, ⟨hmut, hback⟩⟩ := laws.offers s.arenas.offers
   have hv := view_of _ _ _ href
-  unfold server.acknowledge.Server.forget_offer at h
-  rw [hmut, bind_ok] at h
-  simp only at h
-  obtain ⟨⟨kept, so'⟩, hd, h⟩ := bind_eq_ok.1 h
-  have h' : (ok { s with offers_len := kept, arenas := { s.arenas with offers := back so' } } :
-      Result (server.Server M B O D J)) = ok s1 := h
-  simp only [ok.injEq] at h'
+  obtain ⟨kept, so', hd, h'⟩ := DhcpServerAck.forget_offer_run inst s key so back s1 hmut h
   subst h'
   have hlen : s.offers_len.val ≤ so.val.length := by rw [← hv]; exact holen0
   obtain ⟨hl', hk, ht⟩ := drop_key_offers_spec so s.offers_len key hlen kept so' hd

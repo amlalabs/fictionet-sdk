@@ -6,6 +6,7 @@ import DhcpEngine.Lemmas.Server.CommitR
 import DhcpEngine.Lemmas.Server.Total.Grant
 import DhcpEngine.Lemmas.Server.Total.Offer
 import DhcpEngine.Lemmas.Server.Total.Available
+import DhcpEngine.Effect.Server.Request.AddressValid
 
 /-! # DHCPDECLINE, DHCPRELEASE and DHCPINFORM never panic
 
@@ -53,8 +54,8 @@ theorem decline_total (laws : Laws inst) (config : server.config.Config)
   cases nb
   swap
   · simp only [↓reduceIte]
-    obtain ⟨o, ho⟩ : ∃ o, server.request.Address.valid r.requested = ok o := by
-      cases r.requested <;> simp [server.request.Address.valid]
+    obtain ⟨o, ho⟩ : ∃ o, server.request.Address.valid r.requested = ok o :=
+      ⟨_, DhcpServerReq.valid_eq _⟩
     rw [ho, bind_ok]
     cases o with
     | none => exact ⟨_, rfl⟩

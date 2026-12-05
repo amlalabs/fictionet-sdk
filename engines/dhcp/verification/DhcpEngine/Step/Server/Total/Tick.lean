@@ -4,6 +4,7 @@ import DhcpEngine.Effect.Server.Table.DropOffers
 import DhcpEngine.Effect.Server.Table.DropKeyOffers
 import DhcpEngine.Lemmas.Server.Step
 import DhcpEngine.Lemmas.Server.Draft
+import DhcpEngine.Effect.Server.Top.Tick
 
 /-! # `tick` never panics
 
@@ -29,14 +30,11 @@ variable {M B O D J : Type}
 theorem tick_total (inst : server.Memory M B O D J) (laws : Laws inst)
     (config : server.config.Config) (s : server.Server M B O D J) (hinv : Inv inst config s)
     (ms : U64) : ∃ r, server.Server.tick inst s ms = ok r := by
-  unfold server.Server.tick
-  rw [DhcpEngineClient.limit_eq, bind_ok]
   have hl : (4611686018427387904#u64).val = 2 ^ 62 := DhcpEngineClient.limit_val
   obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec
     (U64.sub_spec (x := 4611686018427387904#u64) (y := s.now_ms) (by have := hinv.now; omega))
-  rw [hi1, bind_ok]
-  split_ifs with hgt
-  · exact ⟨_, rfl⟩
+  by_cases hgt : ms > i1
+  · exact ⟨_, DhcpServerTick.tick_late inst s ms i1 hi1 hgt⟩
   · have hms : ms.val ≤ i1.val := DhcpServerSound.val_le_of_not_lt hgt
     obtain ⟨z, hz, hzv⟩ := Library.ok_of_spec
       (U64.add_spec (x := s.now_ms) (y := ms) (by scalar_tac))
@@ -58,8 +56,7 @@ theorem tick_total (inst : server.Memory M B O D J) (laws : Laws inst)
         have hyz : y.val = z.val / 1000 := by simpa using hyv
         rw [hyz]
         exact this.trans (Nat.div_le_div_right (by omega)))
-    rw [hz, bind_ok, hom, DhcpServerDraft.bind_ok₂, hdo, DhcpServerDraft.bind_ok₂, hdm,
-      DhcpServerDraft.bind_ok₂, hy, bind_ok, hdd, DhcpServerDraft.bind_ok₂]
-    exact ⟨_, rfl⟩
+    exact ⟨_, DhcpServerTick.tick_moves inst s ms i1 z offs offs' back k2 decl decl' back1 y k4
+      hi1 hgt hz hom hdo hdm hy hdd⟩
 
 end DhcpServerTotalTick

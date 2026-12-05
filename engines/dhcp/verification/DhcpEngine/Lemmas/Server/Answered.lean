@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Server.TableD
+import DhcpEngine.Effect.Server.Acknowledge.Answered
 import DhcpEngine.Lemmas.Server.Choice
 import DhcpEngine.Effect.Server.Table.OfferRow
 import DhcpEngine.Effect.Server.Table.Conflicts
@@ -56,10 +57,13 @@ theorem answered_spec (inst : server.Memory M B O D J)
     ∃ res, server.acknowledge.Server.answered inst s pool key kind xid = ok res ∧
       ∀ o, res = some o → o ∈ offersOf inst s ∧ o.pool = pool ∧ keyOf o.key = keyOf key ∧
         o.xid = xid ∧ ∃ q a, kind = .Selecting q a ∧ o.address = a := by
-  unfold server.acknowledge.Server.answered
   cases kind with
-  | Rebooting a => exact ⟨none, rfl, fun o ho => by cases ho⟩
-  | Extending a => exact ⟨none, rfl, fun o ho => by cases ho⟩
+  | Rebooting a =>
+    exact ⟨none, DhcpServerAck.answered_other inst s pool key _ xid (fun _ _ h => by cases h),
+      fun o ho => by cases ho⟩
+  | Extending a =>
+    exact ⟨none, DhcpServerAck.answered_other inst s pool key _ xid (fun _ _ h => by cases h),
+      fun o ho => by cases ho⟩
   | Selecting q a =>
     obtain ⟨so, back, href, ⟨_, _⟩⟩ := laws.offers s.arenas.offers
     have hview : viewOf inst.coreconvertAsRefSelf_OffersSliceOfferInst s.arenas.offers = so.val := by
@@ -71,15 +75,15 @@ theorem answered_spec (inst : server.Memory M B O D J)
       simp only [offersOf, hview]
       exact ho
     obtain ⟨r, hr, hrv⟩ := offer_row_spec so s.offers_len pool key a xid hlen hrows hk
-    simp only [href, bind_ok]
-    rw [hr, bind_ok]
     cases r with
-    | none => exact ⟨none, rfl, fun o ho => by cases ho⟩
+    | none =>
+      exact ⟨none, DhcpServerAck.answered_none inst s pool key q a xid so href hr,
+        fun o ho => by cases ho⟩
     | some j =>
       obtain ⟨hj, hjl, hb⟩ := hrv j rfl
       obtain ⟨o1, ho1, ho1v⟩ := Library.ok_of_spec (Slice.index_usize_spec so j hj)
-      simp only [ho1, bind_ok]
-      refine ⟨some o1, rfl, fun o ho => ?_⟩
+      refine ⟨some o1, by
+        rw [DhcpServerAck.answered_some inst s pool key q a xid so j href hr hj, ← ho1v], fun o ho => ?_⟩
       cases ho
       have hb' : offerB pool key a xid o1 = true := by rw [ho1v]; exact hb
       simp only [offerB, Bool.and_eq_true, decide_eq_true_eq] at hb'

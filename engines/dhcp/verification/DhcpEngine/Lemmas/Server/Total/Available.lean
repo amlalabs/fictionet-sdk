@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Server.Discover.Helpers
+import DhcpEngine.Effect.Server.Acknowledge.Slot
 import DhcpEngine.Lemmas.Server.Total.Grant
 import DhcpEngine.Effect.Server.Table.OfferedElsewhere
 
@@ -143,17 +144,14 @@ theorem free_address_total (laws : Laws inst) (config : server.config.Config)
 theorem slot_total (laws : Laws inst) (config : server.config.Config)
     (s : server.Server M B O D J) (inv : Inv inst config s) (row : Option Usize) :
     ∃ x, server.acknowledge.Server.slot inst s row = ok x := by
-  unfold server.acknowledge.Server.slot
   cases row with
-  | some j => exact ⟨_, rfl⟩
+  | some j => exact ⟨_, DhcpServerAck.slot_own inst s j⟩
   | none =>
     obtain ⟨sb, back, href, ⟨-, -⟩⟩ := laws.bindings s.arenas.bindings
-    simp only [href, bind_ok]
-    split
-    · exact ⟨_, rfl⟩
-    · rename_i hge
-      obtain ⟨t, htt, -⟩ := DhcpServerRequestA.now_s_spec inst s
-      rw [htt, bind_ok]
+    by_cases hge : s.bindings_len < Slice.len sb
+    · exact ⟨_, DhcpServerAck.slot_next inst s sb href hge⟩
+    · obtain ⟨t, htt, -⟩ := DhcpServerRequestA.now_s_spec inst s
+      rw [DhcpServerAck.slot_inactive inst s sb t href hge htt]
       obtain ⟨r, hr, -⟩ := DhcpServerTableR.inactive_row_spec sb s.bindings_len t (by
         have := inv.blen; simpa [viewOf, href] using this)
       exact ⟨_, hr⟩

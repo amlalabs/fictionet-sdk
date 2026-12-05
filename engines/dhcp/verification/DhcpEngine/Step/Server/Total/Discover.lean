@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Server.Total.Available
+import DhcpEngine.Effect.Server.Request.AddressValid
 
 set_option linter.unusedSimpArgs false
 
@@ -120,8 +121,8 @@ theorem discover_total (config : server.config.Config) (s : server.Server M B O 
     obtain ⟨key, hkey, hkeyOf, hklen⟩ := hkf jsl hjv hidle
     have hreqs := hrf jsl hjv
     obtain ⟨row, hrow, -, hrowl⟩ := binding_of_spec inst config s laws inv p key hklen
-    obtain ⟨o1, ho1⟩ : ∃ o1, server.request.Address.valid r.requested = ok o1 := by
-      cases r.requested <;> simp [server.request.Address.valid]
+    obtain ⟨o1, ho1⟩ : ∃ o1, server.request.Address.valid r.requested = ok o1 :=
+      ⟨_, DhcpServerReq.valid_eq _⟩
     rw [hjsl, bind_ok, hkey, bind_ok, hrow, bind_ok]
     obtain ⟨sl, hsl⟩ := slot_total inst laws config s inv row
     rw [hsl, bind_ok]

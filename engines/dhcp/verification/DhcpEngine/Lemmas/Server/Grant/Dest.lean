@@ -8,6 +8,8 @@ import DhcpEncodeComplete
 import DhcpEngine.Effect.Server.Route
 import DhcpEngine.Effect.Server.Top.ParamsMax
 import DhcpEngine.Effect.Server.Top.ParamsEmpty
+import DhcpEngine.Effect.Server.Top.ParamBytesMax
+import DhcpEngine.Effect.Server.Reply.BROADCAST
 
 section
 
@@ -127,7 +129,7 @@ theorem recorded_loop_spec (d : server.select.Draft) (hd : DraftOk d)
         change ¬ (server.PARAMS_MAX.val ≤ P.count.val); omega
       simp only [h1, ↓reduceIte] at h
       have hroom' := hinv.room
-      have hpb : server.PARAM_BYTES_MAX.val = 308 := by simp [server.PARAM_BYTES_MAX]
+      have hpb : server.PARAM_BYTES_MAX.val = 308 := DhcpServerEffect.PARAM_BYTES_MAX_val
       obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (Usize.sub_spec
         (x := server.PARAM_BYTES_MAX) (y := used) (by rw [hpb]; omega))
       have hi1' : i1.val = 308 - used.val := by
@@ -484,7 +486,7 @@ theorem destination_spec (c : server.config.Config) (r : server.request.Request)
   have hci : (m.ciaddr ≠ 0) ↔ r.header.ciaddr ≠ 0#u32 := by rw [hreq.ciaddr, ne_eq, ip_eq_zero]
   obtain ⟨bd, hb0, hbi⟩ := broadcast_is own
   have hbc : (destOf bd).dstIp = Dhcp.limitedBroadcast := by
-    simp only [destOf, hbi.destination, ip, server.reply.BROADCAST, Dhcp.limitedBroadcast]
+    simp only [destOf, hbi.destination, ip, DhcpServerEffect.BROADCAST_eq, Dhcp.limitedBroadcast]
     decide
   have hbl : (destOf bd).linkBroadcast = true := by simp only [destOf, hbi.link]
   have hbp : (destOf bd).dstPort = Dhcp.clientPort := by

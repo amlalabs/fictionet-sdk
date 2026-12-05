@@ -4,6 +4,7 @@ import DhcpEngine.Lemmas.Server.Answered
 import DhcpEngine.Lemmas.Server.AckR
 import DhcpEngine.Lemmas.Server.ShouldR
 import DhcpEngine.Lemmas.Server.Grant.Reply
+import DhcpEngine.Effect.Server.Request.RequestAddress
 
 set_option linter.unusedSimpArgs false
 
@@ -263,7 +264,7 @@ theorem acknowledge_total (laws : Laws inst) (s : server.Server M B O D J)
       (x.1 = none → x.2.1 = s ∧ x.2.2.val.length = out.val.length) := by
   unfold server.acknowledge.Server.acknowledge
   obtain ⟨ra, hra⟩ : ∃ o, server.request.Request.request_address r = ok o := by
-    unfold server.request.Request.request_address server.request.Address.valid; ok_tac
+    exact ⟨_, DhcpServerReq.request_address_eq r⟩
   rw [hra, bind_ok]
   cases ra with
   | none => ack_done

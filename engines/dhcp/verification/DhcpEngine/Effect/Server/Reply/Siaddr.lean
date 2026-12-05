@@ -1,0 +1,22 @@
+import DhcpEngine.Effect.Server.Reply.Answer
+
+/-! # `reply::siaddr`, the one place proofs read it
+
+`siaddr config answer`: the boot server, zero in a DHCPNAK. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_engine_dhcp
+
+set_option autoImplicit false
+
+namespace DhcpServerReply
+
+open DhcpServerEncode
+
+/-- The effect lemma of `reply::siaddr`. -/
+theorem siaddr_eq (c : server.config.Config) (a : server.reply.Answer) :
+    server.reply.siaddr c a = ok (if isNak a then 0#u32 else c.boot_server) := by
+  unfold server.reply.siaddr
+  cases a <;> rfl
+
+end DhcpServerReply

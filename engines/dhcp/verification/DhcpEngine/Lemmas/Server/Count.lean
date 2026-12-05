@@ -3,6 +3,7 @@ import DhcpEngine.Effect.Values.Decode
 import DhcpEngine.Effect.Server.Config.Leased
 import DhcpEngine.Effect.Server.Config.PoolAddresses
 import DhcpEngine.Effect.Server.Table.OutsideRows
+import DhcpEngine.Effect.Server.Notice.RoomToDecline
 
 /-! # Counting declined rows
 
@@ -228,24 +229,22 @@ theorem room_to_decline_spec (inst : server.Memory M B O D J)
         (∃ d ∈ sd.val.take s.declined_len.val, d.address = a) ∨
         (sd.val.take s.declined_len.val).countP
           (fun d => outside s.config.pools.val (ip d.address)) < s.declined_outside_max.val) := by
-  unfold server.notice.Server.room_to_decline
-  rw [leased_spec, bind_ok]
   cases ho : outside s.config.pools.val (ip a)
-  · refine ⟨true, by simp, fun h => Bool.noConfusion h, fun _ => Or.inl rfl⟩
-  · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-    rw [hsd, bind_ok]
+  · rw [room_to_decline_leased inst s a (by simp [leased_spec, ho])]
+    exact ⟨true, rfl, fun h => Bool.noConfusion h, fun _ => Or.inl rfl⟩
+  · have hl : server.config.leased s.config.pools a = ok false := by simp [leased_spec, ho]
     obtain ⟨o, hro, hf⟩ := DhcpServerTable.declined_row_spec sd s.declined_len a hlen
-    rw [hro, bind_ok]
     cases o with
     | none =>
       obtain ⟨r, hr, hrv⟩ := outside_rows_spec sd s.declined_len s.config.pools hlen
-      rw [hr, bind_ok]
-      refine ⟨_, rfl, fun h => ⟨trivial, none_of_first hf, ?_⟩, fun h => Or.inr (Or.inr ?_)⟩
+      rw [room_to_decline_outside inst s a sd r hl hsd hro hr]
+      refine ⟨_, rfl, fun h => ⟨rfl, none_of_first hf, ?_⟩, fun h => Or.inr (Or.inr ?_)⟩
       · rw [← hrv]
         simpa using h
       · rw [← hrv]
         simpa using h
     | some p =>
+      rw [room_to_decline_held inst s a sd p hl hsd hro]
       obtain ⟨-, hpn, hpl, ⟨hpa, -⟩⟩ := hf
       refine ⟨true, rfl, fun h => Bool.noConfusion h, fun _ => Or.inr (Or.inl ⟨sd.val[p.val], ?_, hpa⟩)⟩
       rw [List.mem_iff_getElem]

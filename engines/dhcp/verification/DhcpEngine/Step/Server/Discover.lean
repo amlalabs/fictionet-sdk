@@ -1,4 +1,5 @@
 import DhcpEngine.Lemmas.Server.Discover.Helpers
+import DhcpEngine.Effect.Server.Request.AddressValid
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -93,8 +94,8 @@ theorem discover_contract (hg : GrantContract) (inst : server.Memory M B O D J) 
     have hbind : (dbOf inst s).binding (scopedOf s.config.pools.val p key) =
         (row.bind fun j => (rowsOf inst s)[j.val]?).map bindingOf := by
       rw [dbOf_binding inst s.config s inv p key hp, hrowv]
-    obtain ⟨o1, ho1⟩ : ∃ o1, server.request.Address.valid r.requested = ok o1 := by
-      cases r.requested <;> simp [server.request.Address.valid]
+    obtain ⟨o1, ho1⟩ : ∃ o1, server.request.Address.valid r.requested = ok o1 :=
+      ⟨_, DhcpServerReq.valid_eq _⟩
     rw [hjsl, bind_ok, hkey, bind_ok, hrow, bind_ok] at h
     -- no binding row for an offer to commit: silent
     obtain ⟨sl, -, h⟩ := bind_eq_ok h

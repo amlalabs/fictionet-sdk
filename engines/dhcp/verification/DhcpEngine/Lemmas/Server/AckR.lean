@@ -3,6 +3,7 @@ import DhcpEngine.Lemmas.Server.Vendor
 import DhcpEngine.Lemmas.Server.Answered
 import DhcpEngine.Lemmas.Server.OutLen
 import DhcpEngine.Effect.Server.Top.ParamsEmpty
+import DhcpEngine.Effect.Server.Request.RequestAddress
 
 /-! # A DHCPACK to a DHCPREQUEST commits the binding
 
@@ -31,7 +32,7 @@ theorem request_address_spec (r : server.request.Request) (m : Dhcp.Message) {j 
     ∀ a, o = some a → m.requestAddr = some (ip a) := by
   intro a ha
   subst ha
-  unfold server.request.Request.request_address at h
+  rw [DhcpServerReq.request_address_eq] at h
   unfold Dhcp.Message.requestAddr
   rw [hr.ciaddr]
   by_cases hc : r.header.ciaddr = 0#u32
@@ -39,17 +40,16 @@ theorem request_address_spec (r : server.request.Request) (m : Dhcp.Message) {j 
     have hz : ip r.header.ciaddr = 0 := (ip_eq_zero _).2 hc
     rw [ite_eq_right (by rw [hz]; simp)]
     have hreq := hr.requested
-    unfold server.request.Address.valid at h
     cases hq : r.requested with
     | Absent =>
       rw [hq] at h
-      simp at h
+      simp [DhcpServerReq.addressOf] at h
     | Invalid =>
       rw [hq] at h
-      simp at h
+      simp [DhcpServerReq.addressOf] at h
     | Valid x =>
       rw [hq] at h hreq
-      simp only [ok.injEq, Option.some.injEq] at h
+      simp only [DhcpServerReq.addressOf, ok.injEq, Option.some.injEq] at h
       subst h
       unfold AddrRel at hreq
       exact hreq.2

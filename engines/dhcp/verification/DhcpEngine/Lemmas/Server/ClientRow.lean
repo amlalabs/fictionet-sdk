@@ -1,6 +1,7 @@
 import DhcpEngine.Lemmas.Server.ShouldR
 import DhcpEngine.Lemmas.Server.Table
 import DhcpEngine.Effect.Server.Top.KeyBytesMax
+import DhcpEngine.Effect.Server.Notice.Named
 
 /-! # The client's row in a DHCPDECLINE or DHCPRELEASE
 
@@ -26,7 +27,7 @@ theorem named_spec (inst : server.Memory M B O D J) {config : server.config.Conf
       ok (match r.server_id with
         | .Valid sid => decide (∃ p ∈ config.pools.val, ip p.server_address = ip sid)
         | _ => false) := by
-  unfold server.notice.Server.named
+  rw [named_eq]
   cases h : r.server_id <;> simp [own_address_self, hinv.cfg]
 
 theorem net_of_spec {r : server.request.Request} {m : Dhcp.Message} {j : List U8}

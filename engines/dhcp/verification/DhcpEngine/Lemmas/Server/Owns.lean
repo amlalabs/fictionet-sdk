@@ -2,6 +2,8 @@ import DhcpEngine.Lemmas.Server.ClientRow
 import DhcpEngine.Lemmas.Server.TableD
 import DhcpEngine.Effect.Server.Top.KeyBytesMax
 import DhcpEngine.Effect.Server.Table.OfferOf
+import DhcpEngine.Effect.Server.Notice.Owns
+import DhcpEngine.Effect.Server.Acknowledge.LiveBinding
 
 /-! # Whether an address is the client's (`Server::owns`)
 
@@ -158,14 +160,10 @@ theorem owns_spec {inst : server.Memory M B O D J}
         (dbOf inst s).holds (nowOf s) ((specCfg config).key m (ip iface)) (ip a)) := by
   obtain ⟨row, hrow, hrs⟩ := client_row_spec laws hinv req hkf iface
   obtain ⟨ob, hob, hobs⟩ := offered_to_spec laws hinv req hkf iface a
-  unfold server.notice.Server.owns Dhcp.ServerDb.holds
-  rw [hrow, bind_ok]
+  unfold Dhcp.ServerDb.holds
   cases row with
   | none =>
-    have hlb : server.acknowledge.Server.live_binding inst s none a = ok none := rfl
-    rw [hlb, bind_ok]
-    dsimp only
-    rw [hob]
+    rw [owns_offered inst s r iface a none hrow (DhcpServerAck.live_binding_none inst s a), hob]
     refine ⟨ob, rfl, ?_⟩
     have hna : ¬ ∃ b, (dbOf inst s).active (nowOf s) ((specCfg config).key m (ip iface)) = some b ∧
         b.addr = ip a := by
@@ -189,17 +187,8 @@ theorem owns_spec {inst : server.Memory M B O D J}
     have hlb : server.acknowledge.Server.live_binding inst s (some j) a =
         ok (if DhcpServerTableD.activeB bv.slice.val[j.val] (nowOf s) = true ∧
             bv.slice.val[j.val].address = a then some bv.slice.val[j.val] else none) := by
-      unfold server.acknowledge.Server.live_binding
-      dsimp only
-      rw [row_eq s hsb j hjs, bind_ok, hns, bind_ok, DhcpServerTableD.active_spec, bind_ok, hnsv]
-      by_cases hact : DhcpServerTableD.activeB bv.slice.val[j.val] (nowOf s) = true ∧
-          bv.slice.val[j.val].address = a
-      · simp [hact]
-      · simp only [hact, ↓reduceIte]
-        rw [Classical.not_and_iff_not_or_not] at hact
-        rcases hact with h | h
-        · simp [h]
-        · simp [h]
+      rw [DhcpServerAck.live_binding_some inst s j a _ _ _ (row_eq s hsb j hjs) hns
+        (DhcpServerTableD.active_spec _ _), hnsv]
     have hdbact : (dbOf inst s).active (nowOf s) ((specCfg config).key m (ip iface)) =
         if DhcpServerTableD.activeB bv.slice.val[j.val] (nowOf s) = true then
           some (bindingOf bv.slice.val[j.val]) else none := by
@@ -216,15 +205,14 @@ theorem owns_spec {inst : server.Memory M B O D J}
       by_cases hA : DhcpServerTableD.activeB bv.slice.val[j.val] (nowOf s) = true
       · simp [hA, bindingOf, ip_inj]
       · simp [hA]
-    rw [hlb, bind_ok]
     by_cases hact : DhcpServerTableD.activeB bv.slice.val[j.val] (nowOf s) = true ∧
         bv.slice.val[j.val].address = a
-    · refine ⟨true, ?_, ?_⟩
-      · simp [hact]
-      · simp only [true_iff]
-        exact Or.inl (key.mpr hact)
+    · refine ⟨true, owns_live inst s r iface a (some j) bv.slice.val[j.val] hrow
+        (by rw [hlb]; simp [hact]), ?_⟩
+      simp only [true_iff]
+      exact Or.inl (key.mpr hact)
     · refine ⟨ob, ?_, ?_⟩
-      · simp [hact, hob]
+      · rw [owns_offered inst s r iface a (some j) hrow (by rw [hlb]; simp [hact]), hob]
       · rw [hobs]
         constructor
         · exact Or.inr

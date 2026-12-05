@@ -1,5 +1,6 @@
 import DhcpEngine.Lemmas.Server.Reply.Octets
 import DhcpEngine.Effect.Server.Route
+import DhcpEngine.Effect.Server.Reply.BROADCAST
 
 /-! # `nak`: a DHCPNAK (RFC 2131 Table 3, sections 4.1 and 4.3.2)
 
@@ -225,7 +226,7 @@ theorem nak_contract (inst : server.Memory M B O D J) :
         by_contra h; exact hn (hgz.mpr h)
       have hloc := hdi.direct hg
       simp only [destOf, hloc.destination, hloc.port, hloc.link]
-      refine ⟨by simp [server.reply.BROADCAST, ip, Dhcp.limitedBroadcast], rfl, ?_⟩
+      refine ⟨by simp [DhcpServerEffect.BROADCAST_eq, ip, Dhcp.limitedBroadcast], rfl, ?_⟩
       split
       · trivial
       · exact Or.inl trivial

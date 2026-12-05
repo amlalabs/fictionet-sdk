@@ -1,6 +1,12 @@
 import DhcpEngine.Lemmas.Server.Draft
 import DhcpOrder
 import DhcpEngine.Effect.Server.Budget.ReplyBytesMax
+import DhcpEngine.Effect.Server.Reply.Answer
+import DhcpEngine.Effect.Server.Reply.Flags
+import DhcpEngine.Effect.Server.Reply.Ciaddr
+import DhcpEngine.Effect.Server.Reply.Siaddr
+import DhcpEngine.Effect.Server.Reply.Fixed
+import DhcpEngine.Effect.Server.Request.Broadcast
 
 /-! # A reply's encoding (`engines/dhcp/src/server/reply.rs`)
 
@@ -89,16 +95,6 @@ theorem target_eq (fx : dhcp.Fixed) (sname file : Slice U8) (d : server.select.D
   rw [← ho]
   rfl
 
-/-- A DHCPNAK. -/
-def isNak : server.reply.Answer → Bool
-  | .Nak => true
-  | _ => false
-
-/-- A DHCPACK to a DHCPREQUEST. -/
-def isAck : server.reply.Answer → Bool
-  | .Ack => true
-  | _ => false
-
 /-- Fixed-header fields produced by `reply::fixed` (RFC 2131 Table 3). -/
 structure FixedFields (c : server.config.Config) (r : server.request.Request)
     (answer : server.reply.Answer) (y : U32) (fx : dhcp.Fixed) : Prop where
@@ -122,14 +118,15 @@ structure FixedFields (c : server.config.Config) (r : server.request.Request)
 theorem fixed_spec (c : server.config.Config) (r : server.request.Request)
     (answer : server.reply.Answer) (y : U32) :
     ∃ fx, server.reply.fixed c r answer y = ok fx ∧ FixedFields c r answer y fx := by
-  unfold server.reply.fixed server.reply.flags server.reply.ciaddr server.reply.siaddr
-    server.request.Request.broadcast
+  obtain ⟨fx, hfx, hh, hc, ho⟩ := DhcpServerReply.fixed_eq c r answer y _ _ _
+    (DhcpServerReply.flags_eq r answer _ (DhcpServerReply.broadcast_eq r))
+    (DhcpServerReply.ciaddr_eq r answer) (DhcpServerReply.siaddr_eq c answer)
+  refine ⟨fx, hfx, ?_⟩
   have hb : (r.header.flags >= 32768#u16) ↔ 32768 ≤ r.header.flags.val := Iff.rfl
   cases answer <;>
   · by_cases hf : 32768 ≤ r.header.flags.val <;>
     by_cases hg : r.header.giaddr = 0#u32 <;>
-    · simp [hf, hg, hb]
-      constructor <;> simp [hf, hg, isNak, isAck]
+    · constructor <;> simp [hh, hc, ho, hf, hg, hb, isNak, isAck]
 
 /-- A request with the parameter request list `p` and no other option. -/
 def withPrl (p : Dhcp.Bytes) : Dhcp.Message :=
