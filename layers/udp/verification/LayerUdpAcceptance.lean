@@ -48,7 +48,7 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
     obtain ⟨rfl, rfl⟩ := hr
     obtain ⟨-, -, ⟨c, -, ⟨⟨d, hd, hun⟩, -⟩, -⟩, -⟩ := hm
     exact hun port53 (List.mem_singleton.2 rfl) (port53_receives c d hd))
-  (pin := 15740821853789048782)
+  (pin := 13770037682217284897)
 
 /-! ## Send -/
 
@@ -286,7 +286,7 @@ theorem net_default_8192_meets_rfc :
         | _ => simp [Udp.Host.Ev.below] at hbe2
       | _ => simp [Udp.Host.Ev.below] at hbe2
     | _ => simp [Udp.Host.Ev.above] at hae1)
-  (pin := 4311126718347621989)
+  (pin := 3998162038090851050)
 
 end UdpLayerAcceptance
 

@@ -109,7 +109,7 @@ theorem udp_meets_rfc
         (Udp.Host.form fictionet_interface_datagrams.IcmpMessage
           (Udp.Host.udpLayerFacts s4 host.source6 (@Std.Array.val U32 memory.ADDRESSES ad.v4)
             (@Std.Array.val U128 memory.ADDRESSES ad.v6) host.size4_max host.size6_max
-            config.payload_bytes host.ephemeral_seed
+            config.payload_bytes host.ephemeral_key
             (Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows)
             ephemeral_draw))
         Udp.Host.udpReading
@@ -127,14 +127,14 @@ theorem udp_meets_rfc
   rw [hv4eq, hv6eq]
   set c : Cfg :=
     { s4 := s4, s6 := host.source6, z4 := host.size4_max, z6 := host.size6_max,
-      cap := config.payload_bytes.val, ephemeralSeed := host.ephemeral_seed,
+      cap := config.payload_bytes.val, ephemeralKey := host.ephemeral_key,
       slotCount := Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows,
       addrs := ad, boot := b }
     with hcdef
   set facts : Udp.Host.Facts :=
     Udp.Host.udpLayerFacts s4 host.source6 ad.v4.val ad.v6.val
       host.size4_max host.size6_max
-      config.payload_bytes host.ephemeral_seed (Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows)
+      config.payload_bytes host.ephemeral_key (Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows)
       ephemeral_draw with hfactsdef
   have hlf := udpLayerFacts_eq mem.fictionet_corelayerRowsSelf_RowsSocketInst config host arenas s4 ad b
   have hf_set := hlf.settings
@@ -158,7 +158,7 @@ theorem udp_meets_rfc
   have hcoh : facts.Coherent :=
     factsCoherent_of_cfg hcfg facts hf_set hf_sbuf hf_mopt hf_hosts hf_tp hf_frag
       hf_send hf_view (by rw [hf_ef]; exact ephemeralFacts_permitted)
-      (fun k ports req => by rw [hf_ef, hf_draw]; exact ephemeralDrawOf_valid c.ephemeralSeed k ports req)
+      (fun k ports req => by rw [hf_ef, hf_draw]; exact ephemeralDrawOf_valid c.ephemeralKey k ports req)
   set Rel : Udp X M P R AD → List (Udp.Host.Ev Msg) →
       List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Qy An Nr) → Prop :=
     fun s l h => ∃ q, CallRel mem c facts n s l h q with hReldef
@@ -256,7 +256,7 @@ theorem udp_meets_rfc
         rw [ups_append]; rfl
       cases cmd with
       | Bind req =>
-        set d0 : Udp.Ephemeral.Draw := ephemeralDrawOf c.ephemeralSeed q.ephemeralBinds q.host.ports (bindOf req)
+        set d0 : Udp.Ephemeral.Draw := ephemeralDrawOf c.ephemeralKey q.ephemeralBinds q.host.ports (bindOf req)
         obtain ⟨x, s', hres⟩ :=
           bind_sim mem hM' hRows' hcfg hsim now req out
         have hcall := hres.returns

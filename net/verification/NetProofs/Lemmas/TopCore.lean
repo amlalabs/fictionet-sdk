@@ -1413,7 +1413,7 @@ noncomputable def netUdpRfc {UX UM UP UR UAD : Type}
     (Udp.Host.udpLayerFacts s4 uhost.source6
       (@Std.Array.val U32 fictionet_layer_udp.memory.ADDRESSES ad.v4)
       (@Std.Array.val U128 fictionet_layer_udp.memory.ADDRESSES ad.v6)
-      uhost.size4_max uhost.size6_max ucfg.payload_bytes uhost.ephemeral_seed
+      uhost.size4_max uhost.size6_max ucfg.payload_bytes uhost.ephemeral_key
       (Udp.Host.udpSlotCount umem.fictionet_corelayerRowsSelf_RowsSocketInst uarenas.rows)
       fictionet_layer_udp.ephemeral_draw)
 

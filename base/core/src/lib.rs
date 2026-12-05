@@ -47,7 +47,7 @@ mod timers;
 pub use addresses::{Address, Prefix};
 pub use deque::Deque;
 pub use entropy::{
-    ChaCha20, DhcpSource, DnsSource, Generator, IsnKey, NdSource, PortSource, Stream,
+    ChaCha20, DhcpSource, DnsSource, Generator, IsnKey, NdSource, PortSource, Stream, UdpPortSource,
 };
 pub use layer::Routed;
 pub use piece::Piece;

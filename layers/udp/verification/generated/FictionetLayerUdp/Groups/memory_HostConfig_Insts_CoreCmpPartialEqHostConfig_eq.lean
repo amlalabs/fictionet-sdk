@@ -28,10 +28,12 @@ def memory.HostConfig.Insts.CoreCmpPartialEqHostConfig.eq
   then
     if self.source6 = other.source6
     then
-      if self.ephemeral_seed = other.ephemeral_seed
+      if self.size4_max = other.size4_max
       then
-        if self.size4_max = other.size4_max
-        then ok (self.size6_max = other.size6_max)
+        if self.size6_max = other.size6_max
+        then
+          core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8
+            self.ephemeral_key other.ephemeral_key
         else ok false
       else ok false
     else ok false

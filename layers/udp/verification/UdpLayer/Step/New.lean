@@ -36,7 +36,7 @@ theorem new_sim
             z4 := host.size4_max,
             z6 := host.size6_max,
             cap := config.payload_bytes.val,
-            ephemeralSeed := host.ephemeral_seed,
+            ephemeralKey := host.ephemeral_key,
             slotCount := Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows,
             addrs := ad,
             boot := b }
@@ -93,7 +93,7 @@ theorem new_sim
           z4 := host.size4_max,
           z6 := host.size6_max,
           cap := config.payload_bytes.val,
-          ephemeralSeed := host.ephemeral_seed,
+          ephemeralKey := host.ephemeral_key,
           slotCount := Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows,
           addrs := ad,
           boot := b }

@@ -24,12 +24,13 @@ namespace fictionet_layer_udp
     Visibility: public -/
 @[global_simps, irreducible]
 def memory.HostConfig.ZERO : memory.HostConfig :=
+  let a := Array.repeat 32#usize 0#u8
   {
     source4 := 0#u32,
     source6 := 0#u128,
     size4_max := 0#usize,
     size6_max := 0#usize,
-    ephemeral_seed := 0#u32
+    ephemeral_key := a
   }
 
 end fictionet_layer_udp

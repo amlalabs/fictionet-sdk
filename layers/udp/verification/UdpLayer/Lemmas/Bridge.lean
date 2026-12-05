@@ -282,19 +282,19 @@ structure LayerFactsOf (c : Cfg) (facts : Udp.Host.Facts) : Prop where
   host : facts.host = hostViewOf c
   /-- The ephemeral-port facts are the layer's. -/
   ephemeral : facts.ephemeral = ephemeralFacts
-  /-- So is the ephemeral-port draw, from the configured seed. -/
-  ephemeral_draw : facts.ephemeralDraw = ephemeralDrawOf c.ephemeralSeed
+  /-- So is the ephemeral-port draw, from the configured key. -/
+  ephemeral_draw : facts.ephemeralDraw = ephemeralDrawOf c.ephemeralKey
 
 theorem udpLayerFacts_eq {X AD : Type}
     (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD)
     (s4 : U32) (ad : memory.Addresses) (b : Bootstrap) :
     let c : Cfg :=
       { s4 := s4, s6 := host.source6, z4 := host.size4_max, z6 := host.size6_max,
-        cap := config.payload_bytes.val, ephemeralSeed := host.ephemeral_seed,
+        cap := config.payload_bytes.val, ephemeralKey := host.ephemeral_key,
         slotCount := Udp.Host.udpSlotCount rowsI arenas.rows, addrs := ad, boot := b }
     let facts := Udp.Host.udpLayerFacts s4 host.source6 ad.v4.val ad.v6.val
       host.size4_max host.size6_max
-      config.payload_bytes host.ephemeral_seed (Udp.Host.udpSlotCount rowsI arenas.rows)
+      config.payload_bytes host.ephemeral_key (Udp.Host.udpSlotCount rowsI arenas.rows)
       ephemeral_draw
     LayerFactsOf c facts := by
   refine {
@@ -311,7 +311,7 @@ theorem ephemeralFacts_permitted : ephemeralFacts.Permitted := by
   · cases h
   · exact absurd (h 1024 ⟨by omega, by omega⟩) (by simp [ephemeralFacts])
 
-theorem ephemeralDrawOf_valid (seed : U32) (k : Nat) (ports : List Udp.Host.ReceivePort)
+theorem ephemeralDrawOf_valid (seed : Std.Array U8 32#usize) (k : Nat) (ports : List Udp.Host.ReceivePort)
     (req : Udp.Host.BindRequest) :
     (ephemeralDrawOf seed k ports req).Valid ephemeralFacts := by
   classical

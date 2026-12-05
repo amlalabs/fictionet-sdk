@@ -88,8 +88,8 @@ def Udp.bind_ephemeral
       fictionet_interface_datagrams_with_ports.BindRefusal.TableFull) none,
       self)
   | some free =>
-    let rand ← ephemeral_draw self.ephemeral_seed self.ephemeral_binds
-    let i ← lift (core.num.U32.wrapping_add self.ephemeral_binds 1#u32)
+    let rand ← ephemeral_draw self.ephemeral_key self.ephemeral_binds
+    let i ← lift (core.num.U64.wrapping_add self.ephemeral_binds 1#u64)
     let o1 ←
       Udp.select_ephemeral memoryMemoryInst { self with ephemeral_binds := i }
         req.address req.remote rand

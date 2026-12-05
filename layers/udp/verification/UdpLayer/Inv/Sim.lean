@@ -226,7 +226,7 @@ structure Cfg where
   z4 : Usize
   z6 : Usize
   cap : Nat
-  ephemeralSeed : U32
+  ephemeralKey : Std.Array U8 32#usize
   slotCount : Nat
   addrs : memory.Addresses
   boot : Bootstrap
@@ -298,12 +298,12 @@ def sendFactsOf (c : Cfg) (_ports : List Udp.Host.ReceivePort) (boots : List Udp
 def ephemeralFacts : Udp.Ephemeral.Facts :=
   { range := Udp.Ephemeral.Range.whole, algorithm := .simple }
 
-/-- Environment draw corresponding to `ephemeral_draw seed (k % 2^32)`. -/
-noncomputable def ephemeralDrawOf (seed : U32) (k : Nat) (_ : List Udp.Host.ReceivePort)
+/-- Environment draw corresponding to `ephemeral_draw key (k % 2^64)`. -/
+noncomputable def ephemeralDrawOf (key : Std.Array U8 32#usize) (k : Nat) (_ : List Udp.Host.ReceivePort)
     (_ : Udp.Host.BindRequest) : Udp.Ephemeral.Draw := by
   classical
-  let step : U32 := UScalar.ofNatCore (k % 2 ^ 32) (Nat.mod_lt k (by decide))
-  exact if h : ∃ r, ephemeral_draw seed step = ok r then
+  let step : U64 := UScalar.ofNatCore (k % 2 ^ 64) (Nat.mod_lt k (by decide))
+  exact if h : ∃ r, ephemeral_draw key step = ok r then
     { rand := (Classical.choose h).val }
   else { rand := 0 }
 
@@ -687,7 +687,7 @@ structure Sim
     (c : Cfg) (s : Udp X M P R AD) (q : Udp.Host.Run) (ups : List Up') (n : Usize) : Prop where
   config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses s.send_error
     s.send_error_at
-  ephemeral : s.ephemeral_seed = c.ephemeralSeed ∧ s.ephemeral_binds.val = q.ephemeralBinds % 2 ^ 32
+  ephemeral : s.ephemeral_key = c.ephemeralKey ∧ s.ephemeral_binds.val = q.ephemeralBinds % 2 ^ 64
   count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n
   slots : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows = c.slotCount
   ports : ∀ p, p ∈ q.host.ports ↔ ∃ i s', BoundAt mem s.rows n i s' ∧ p = portOfSock s'

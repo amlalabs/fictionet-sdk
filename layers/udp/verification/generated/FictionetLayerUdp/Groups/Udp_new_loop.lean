@@ -136,8 +136,8 @@ def Udp.new
                   size6_max := host.size6_max,
                   send_error := none,
                   send_error_at := 0#usize,
-                  ephemeral_seed := host.ephemeral_seed,
-                  ephemeral_binds := 0#u32,
+                  ephemeral_key := host.ephemeral_key,
+                  ephemeral_binds := 0#u64,
                   deferred_at := core.num.U64.MAX,
                   bootstrap := bm
                 })

@@ -43,7 +43,8 @@ def memOne : memory.Memory Unit (Slice Meta) (Slice U8) (Option Sock) memory.Add
 def defaultConfig : memory.Config := UdpBuild.config 1#usize 8#usize 8192#usize
 
 /-- `net`'s real default UDP host configuration: IPv4 source `10.0.0.1`
-(`0x0a000001`), no IPv6 source, `MMS_S = 1480/1460` (MTU 1500), ephemeral seed 0. -/
+(`0x0a000001`), no IPv6 source, `MMS_S = 1480/1460` (MTU 1500), the ephemeral
+ports' key all zero. -/
 def defaultHost : memory.HostConfig := UdpBuild.hostConfig 167772161#u32 0#u128 1480#usize 1460#usize
 
 /-- One-row arena holding the unbound socket `sock0`. -/

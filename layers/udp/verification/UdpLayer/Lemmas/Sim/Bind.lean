@@ -2,6 +2,7 @@ import UdpLayer.Lemmas.Sim.Readings
 import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Record.Build.BindRequest
 import UdpLayer.Record.Build.ReceivePort
+import UdpLayer.Effect.EphemeralDraw
 
 /-! # Bind: what the step reads
 
@@ -416,34 +417,16 @@ theorem no_free_row_slotCount_le
   have hle := hnodup_map.length_le_of_subset hsub
   simpa [idxList] using hle
 
-/-- `ephemeral_draw` always succeeds with a 32-bit unsigned integer. -/
-theorem ephemeral_draw_total (seed step : U32) :
-    ∃ r : U32, ephemeral_draw seed step = ok r := by
-  unfold ephemeral_draw
-  have hs16 : ∀ x : U32, ∃ y, x >>> 16#i32 = ok y := fun x => by
-    obtain ⟨y, hy, -⟩ := ok_of_spec (U32.ShiftRight_IScalar_spec x 16#i32 (by decide) (by decide))
-    exact ⟨y, hy⟩
-  have hs13 : ∀ x : U32, ∃ y, x >>> 13#i32 = ok y := fun x => by
-    obtain ⟨y, hy, -⟩ := ok_of_spec (U32.ShiftRight_IScalar_spec x 13#i32 (by decide) (by decide))
-    exact ⟨y, hy⟩
-  let x0 := core.num.U32.wrapping_add seed (core.num.U32.wrapping_mul step 2654435769#u32)
-  obtain ⟨y1, hy1⟩ := hs16 x0
-  let x1 := core.num.U32.wrapping_mul (x0 ^^^ y1) 2246822507#u32
-  obtain ⟨y2, hy2⟩ := hs13 x1
-  let x2 := core.num.U32.wrapping_mul (x1 ^^^ y2) 3266489909#u32
-  obtain ⟨y3, hy3⟩ := hs16 x2
-  exact ⟨x2 ^^^ y3, by simp only [lift, bind_ok, x0, x1, x2, hy1, hy2, hy3]⟩
-
-theorem ephemeralDrawOf_eq (seed : U32) (k : Nat) (ports : List Udp.Host.ReceivePort)
-    (req : Udp.Host.BindRequest) (step r : U32)
-    (hstep : step.val = k % 2 ^ 32) (hr : ephemeral_draw seed step = ok r) :
+theorem ephemeralDrawOf_eq (seed : Std.Array U8 32#usize) (k : Nat) (ports : List Udp.Host.ReceivePort)
+    (req : Udp.Host.BindRequest) (step : U64) (r : U32)
+    (hstep : step.val = k % 2 ^ 64) (hr : ephemeral_draw seed step = ok r) :
     ephemeralDrawOf seed k ports req = { rand := r.val } := by
   unfold ephemeralDrawOf
-  have hst : UScalar.ofNatCore (k % 2 ^ 32) (Nat.mod_lt k (by decide)) = step :=
+  have hst : UScalar.ofNatCore (k % 2 ^ 64) (Nat.mod_lt k (by decide)) = step :=
     UScalar.eq_of_val_eq (by rw [UScalar.ofNatCore_val_eq, hstep])
-  have hr' : ephemeral_draw seed (UScalar.ofNatCore (k % 2 ^ 32) (Nat.mod_lt k (by decide))) = ok r := by
+  have hr' : ephemeral_draw seed (UScalar.ofNatCore (k % 2 ^ 64) (Nat.mod_lt k (by decide))) = ok r := by
     rw [hst]; exact hr
-  have hex : ∃ r', ephemeral_draw seed (UScalar.ofNatCore (k % 2 ^ 32) (Nat.mod_lt k (by decide))) = ok r' :=
+  have hex : ∃ r', ephemeral_draw seed (UScalar.ofNatCore (k % 2 ^ 64) (Nat.mod_lt k (by decide))) = ok r' :=
     ⟨r, hr'⟩
   have hch : Classical.choose hex = r := by
     have := (Classical.choose_spec hex).symm.trans hr'

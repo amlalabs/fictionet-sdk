@@ -26,8 +26,8 @@ namespace UdpBuild
     (source6 : U128 := 0#u128)
     (send_error : Option fictionet_interface_datagrams.SendRefusal := none)
     (send_error_at : Usize := 0#usize)
-    (ephemeral_seed : U32 := 0#u32)
-    (ephemeral_binds : U32 := 0#u32)
+    (ephemeral_key : Std.Array U8 32#usize := Std.Array.repeat 32#usize 0#u8)
+    (ephemeral_binds : U64 := 0#u64)
     (deferred_at : U64 := core.num.U64.MAX)
     (bootstrap : BootstrapMode X := bootstrapMode Bootstrap.Off) :
     Udp X M P R AD :=
@@ -41,7 +41,7 @@ namespace UdpBuild
     size6_max := size6_max,
     send_error := send_error,
     send_error_at := send_error_at,
-    ephemeral_seed := ephemeral_seed,
+    ephemeral_key := ephemeral_key,
     ephemeral_binds := ephemeral_binds,
     deferred_at := deferred_at,
     bootstrap := bootstrap }

@@ -50,7 +50,7 @@ inductive Fld where
 /-- The record parts field `f` reads. -/
 def Fld.reads : Fld → List Part
   | .config => [.source4, .source6, .size4Max, .size6Max, .addresses, .sendError, .sendErrorAt]
-  | .ephemeral => [.ephemeralSeed, .ephemeralBinds]
+  | .ephemeral => [.ephemeralKey, .ephemeralBinds]
   | .count | .slots | .ports | .apart | .rows | .boot => [.rows]
   | .nodup | .heldPorts | .sentBound | .far => []
   | .errs => [.sendError]
@@ -78,7 +78,7 @@ def Fld.holds (c : Cfg) (s : Udp X M P R AD) (q : Udp.Host.Run) (ups : List Up')
     Fld → Prop
   | .config => SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses s.send_error
     s.send_error_at
-  | .ephemeral => s.ephemeral_seed = c.ephemeralSeed ∧ s.ephemeral_binds.val = q.ephemeralBinds % 2 ^ 32
+  | .ephemeral => s.ephemeral_key = c.ephemeralKey ∧ s.ephemeral_binds.val = q.ephemeralBinds % 2 ^ 64
   | .count => mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n
   | .slots => Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows = c.slotCount
   | .ports => ∀ p, p ∈ q.host.ports ↔ ∃ i s', BoundAt mem s.rows n i s' ∧ p = portOfSock s'

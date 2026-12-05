@@ -78,6 +78,7 @@ public import FictionetCore.Groups.entropy_Stream_fork
 public import FictionetCore.Groups.entropy_Stream_position
 public import FictionetCore.Groups.entropy_IsnKey
 public import FictionetCore.Groups.entropy_PortSource
+public import FictionetCore.Groups.entropy_UdpPortSource
 public import FictionetCore.Groups.entropy_NdSource
 public import FictionetCore.Groups.entropy_DhcpSource
 public import FictionetCore.Groups.entropy_DnsSource

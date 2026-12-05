@@ -593,7 +593,7 @@ theorem iface_reach_joined_of_link_and_tcp
     let r₄ := Udp.Host.form fictionet_interface_datagrams.IcmpMessage
       (Udp.Host.udpLayerFacts s4 udpHost.source6 ad.v4.val ad.v6.val
         udpHost.size4_max udpHost.size6_max
-        udpCfg.payload_bytes udpHost.ephemeral_seed
+        udpCfg.payload_bytes udpHost.ephemeral_key
         (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
@@ -823,7 +823,7 @@ theorem stack_reach_joined_of_link_and_tcp
     let r₄ := Udp.Host.form fictionet_interface_datagrams.IcmpMessage
       (Udp.Host.udpLayerFacts s4 udpHost.source6 ad.v4.val ad.v6.val
         udpHost.size4_max udpHost.size6_max
-        udpCfg.payload_bytes udpHost.ephemeral_seed
+        udpCfg.payload_bytes udpHost.ephemeral_key
         (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
@@ -990,7 +990,7 @@ theorem iface_reach_joined_of_link_real
     let r₄ := Udp.Host.form fictionet_interface_datagrams.IcmpMessage
       (Udp.Host.udpLayerFacts s4 udpHost.source6 ad.v4.val ad.v6.val
         udpHost.size4_max udpHost.size6_max
-        udpCfg.payload_bytes udpHost.ephemeral_seed
+        udpCfg.payload_bytes udpHost.ephemeral_key
         (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
@@ -1123,7 +1123,7 @@ theorem stack_reach_joined_of_link_real
     let r₄ := Udp.Host.form fictionet_interface_datagrams.IcmpMessage
       (Udp.Host.udpLayerFacts s4 udpHost.source6 ad.v4.val ad.v6.val
         udpHost.size4_max udpHost.size6_max
-        udpCfg.payload_bytes udpHost.ephemeral_seed
+        udpCfg.payload_bytes udpHost.ephemeral_key
         (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
@@ -1267,7 +1267,7 @@ theorem iface_reach_joined_of_link_open_api
     let r₄ := Udp.Host.form fictionet_interface_datagrams.IcmpMessage
       (Udp.Host.udpLayerFacts s4 udpHost.source6 ad.v4.val ad.v6.val
         udpHost.size4_max udpHost.size6_max
-        udpCfg.payload_bytes udpHost.ephemeral_seed
+        udpCfg.payload_bytes udpHost.ephemeral_key
         (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
@@ -1395,7 +1395,7 @@ theorem stack_reach_joined_of_link_open_api
     let r₄ := Udp.Host.form fictionet_interface_datagrams.IcmpMessage
       (Udp.Host.udpLayerFacts s4 udpHost.source6 ad.v4.val ad.v6.val
         udpHost.size4_max udpHost.size6_max
-        udpCfg.payload_bytes udpHost.ephemeral_seed
+        udpCfg.payload_bytes udpHost.ephemeral_key
         (Udp.Host.udpSlotCount udpMem.fictionet_corelayerRowsSelf_RowsSocketInst udpArenas.rows)
         fictionet_layer_udp.ephemeral_draw)
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,

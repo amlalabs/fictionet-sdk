@@ -35,8 +35,8 @@ structure Udp (M : Type _) (Clause0_Meta : Type _) (Clause0_Payload : Type _)
   size6_max : Std.Usize
   send_error : Option fictionet_interface_datagrams.SendRefusal
   send_error_at : Std.Usize
-  ephemeral_seed : Std.U32
-  ephemeral_binds : Std.U32
+  ephemeral_key : Array Std.U8 32#usize
+  ephemeral_binds : Std.U64
   deferred_at : Std.U64
   bootstrap : BootstrapMode M
 

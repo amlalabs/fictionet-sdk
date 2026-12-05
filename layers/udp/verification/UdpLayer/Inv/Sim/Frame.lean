@@ -59,7 +59,7 @@ theorem Fld.frame (f : Fld) (hs : ∀ p ∈ f.reads, p.Same s s')
     rw [e1, e2, e3, e4, e5, e6, e7]
     exact h
   case ephemeral =>
-    have e1 : s'.ephemeral_seed = s.ephemeral_seed := hs .ephemeralSeed (by decide)
+    have e1 : s'.ephemeral_key = s.ephemeral_key := hs .ephemeralKey (by decide)
     have e2 : s'.ephemeral_binds = s.ephemeral_binds := hs .ephemeralBinds (by decide)
     have o1 : q'.ephemeralBinds = q.ephemeralBinds := ho .ephemeralBinds (by decide)
     rw [e1, e2, o1]

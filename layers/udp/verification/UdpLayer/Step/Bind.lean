@@ -275,7 +275,7 @@ private theorem sim_bind_free
     (hFn : F.val < n.val) (hs0 : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows F = ok (some s0)) (hp0 : s0.port = 0#u16)
     (hrm : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s.rows F = ok (some s0, back))
     (hnc : ∀ j : Usize, j.val < n.val → ¬ Clash mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows chosen j)
-    (eb' : U32) (qeb' : Nat) (heb : eb'.val = qeb' % 2 ^ 32)
+    (eb' : U64) (qeb' : Nat) (heb : eb'.val = qeb' % 2 ^ 64)
     (s1 : Socket M P) (h1p : s1.port = chosen.port) (h1a : s1.address = chosen.address)
     (h1r : s1.remote = chosen.remote) (h1rx : s1.rx = s0.rx) (h1b : s1.bootstrap = .Off)
     (h1tx : ∀ g : List (Udp.Host.SendRequest × Option Udp.Host.Address),
@@ -442,7 +442,7 @@ private theorem bind_ephemeral_sim
     (hloc : ∀ a, (bindOf req).address = some a → a ∈ hostAddressesOf c)
     (hrem : ∀ ra rp, (bindOf req).remote = some (ra, rp) →
       1 ≤ rp ∧ rp < 65536 ∧ ∀ la, (bindOf req).address = some la → la.sameFamily ra = true) :
-    let d := ephemeralDrawOf c.ephemeralSeed q.ephemeralBinds q.host.ports (bindOf req)
+    let d := ephemeralDrawOf c.ephemeralKey q.ephemeralBinds q.host.ports (bindOf req)
     ∃ x s', Returns (Udp.bind_ephemeral mem s req) (x, s')
       (∃ r host', HostAnswer mem c q.host
         (.bind (hostAddressesOf c) ephemeralFacts d (bindOf req) (some c.slotCount)) (.bind r) host'
@@ -452,7 +452,7 @@ private theorem bind_ephemeral_sim
                    (.bind (hostAddressesOf c) ephemeralFacts d (bindOf req) (some c.slotCount)) (.bind r) }
         ups n) := by
   dsimp only
-  set d := ephemeralDrawOf c.ephemeralSeed q.ephemeralBinds q.host.ports (bindOf req) with hddef
+  set d := ephemeralDrawOf c.ephemeralKey q.ephemeralBinds q.host.ports (bindOf req) with hddef
   have hR : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o := fun i => by
     obtain ⟨o, _, hrowAt⟩ := hRows.law.agree s.rows i; exact ⟨o, hrowAt.row⟩
   obtain ⟨fo, hflo, hflm⟩ := find_free_row_loop_spec (X := X) mem s.rows n hR
@@ -472,17 +472,17 @@ private theorem bind_ephemeral_sim
     exact sim_ups hs (fun j => by rw [handlePort_append])
   · obtain ⟨-, hFn, hfree⟩ := hflm
     obtain ⟨s0, hs0, hs0p⟩ := hfree
-    obtain ⟨rand, hrand⟩ := ephemeral_draw_total s.ephemeral_seed s.ephemeral_binds
-    have hrand_c : ephemeral_draw c.ephemeralSeed s.ephemeral_binds = ok rand := by
+    obtain ⟨rand, hrand⟩ := ephemeral_draw_total s.ephemeral_key s.ephemeral_binds
+    have hrand_c : ephemeral_draw c.ephemeralKey s.ephemeral_binds = ok rand := by
       rw [← hs.ephemeral.1]; exact hrand
     have hd_eq : d = { rand := rand.val } :=
-      ephemeralDrawOf_eq c.ephemeralSeed q.ephemeralBinds q.host.ports (bindOf req)
+      ephemeralDrawOf_eq c.ephemeralKey q.ephemeralBinds q.host.ports (bindOf req)
         s.ephemeral_binds rand hs.ephemeral.2 hrand_c
-    set eb1 : U32 := core.num.U32.wrapping_add s.ephemeral_binds 1#u32 with heb1
-    have heb1_val : eb1.val = (q.ephemeralBinds + 1) % 2 ^ 32 := by
-      have hwrap : eb1.val = (s.ephemeral_binds.val + 1) % 2 ^ 32 := by
-        rw [heb1, core.num.U32.wrapping_add_val_eq]
-        have hsz : UScalar.size UScalarTy.U32 = 2 ^ 32 := by scalar_tac
+    set eb1 : U64 := core.num.U64.wrapping_add s.ephemeral_binds 1#u64 with heb1
+    have heb1_val : eb1.val = (q.ephemeralBinds + 1) % 2 ^ 64 := by
+      have hwrap : eb1.val = (s.ephemeral_binds.val + 1) % 2 ^ 64 := by
+        rw [heb1, core.num.U64.wrapping_add_val_eq]
+        have hsz : UScalar.size UScalarTy.U64 = 2 ^ 64 := by scalar_tac
         rw [hsz]
         rfl
       rw [hwrap, hs.ephemeral.2, Nat.mod_add_mod]
@@ -572,7 +572,7 @@ theorem bind_sim
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD} {q : Udp.Host.Run}
     {ups : List Up'} {n : Usize} (hs : Sim mem c s q ups n) (now : U64)
     (req : fictionet_interface_datagrams_with_ports.BindRequest) (out : Slice U8) :
-    let d := ephemeralDrawOf c.ephemeralSeed q.ephemeralBinds q.host.ports (bindOf req)
+    let d := ephemeralDrawOf c.ephemeralKey q.ephemeralBinds q.host.ports (bindOf req)
     ∃ x s', Returns (Udp.call mem s now (.Bind req) out) (x, s', out)
       (∃ r host', HostAnswer mem c q.host
         (.bind (hostAddressesOf c) ephemeralFacts d (bindOf req) (some c.slotCount)) (.bind r) host'
@@ -582,7 +582,7 @@ theorem bind_sim
                    (.bind (hostAddressesOf c) ephemeralFacts d (bindOf req) (some c.slotCount)) (.bind r) }
         ups n) := by
   dsimp only
-  set d := ephemeralDrawOf c.ephemeralSeed q.ephemeralBinds q.host.ports (bindOf req) with hddef
+  set d := ephemeralDrawOf c.ephemeralKey q.ephemeralBinds q.host.ports (bindOf req) with hddef
   have hcall : ∀ x s', Udp.bind mem s req =
       ok (x, s') → Udp.call mem s now
         (.Bind req) out = ok (some x, s', out) := by
