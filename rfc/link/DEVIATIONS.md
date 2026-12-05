@@ -24,3 +24,25 @@ is, why, and whether it is meant to go away. Kinds are as in
   Router Advertisement with a 1 ms timer from making the host send Neighbor
   Solicitations every millisecond.
 - **Goes away:** no.
+
+## Bounded ARP table: peer places give way first
+
+- **Does:** the ARP table holds a configured maximum number of entries. A place
+  created by a peer's ARP packet naming this host gives way, least recently
+  updated first, to a new peer or to a lookup of this host's; a place this host
+  resolved is never taken by a peer's packet and gives way only to another
+  lookup of this host's, least recently updated first. When the cache lacks a
+  target, an ARP request goes as soon as the one-per-second per-target spacing
+  allows, with no global hold-back.
+- **RFC 826 (Packet Reception, Packet Generation):** assumes an unbounded
+  translation table and states no rule against dropping an entry early (its
+  "Related issue" section notes aging as optional). RFC 1122 section 2.3.2.1
+  requires a mechanism to flush out-of-date entries and limits ARP requests to
+  at most one per second per destination.
+- **Kind:** Adds a limit.
+- **Why:** Linux `neigh_forced_gc` (`net/core/neighbour.c`) evicts from its
+  garbage-collection list, oldest first, when the table passes its threshold.
+  Dropping a live entry early costs at most one extra request and breaks no
+  RFC 826 or RFC 1122 rule, whereas holding back every ARP request for the full
+  cache timeout stops outbound resolution under peer churn.
+- **Goes away:** no.
