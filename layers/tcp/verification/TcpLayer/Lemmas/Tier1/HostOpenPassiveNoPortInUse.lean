@@ -4,7 +4,7 @@ import TcpLayer.Lemmas.Handshake.Open.Helpers
 
 /-! # A passive OPEN never refuses with `PortInUse`
 
-Several passive OPENs may listen on one port and address (#307): the
+Several passive OPENs may listen on one port and address: the
 refusals `Tcp.host_open_passive` gives come from the row it opens (no row,
 not CLOSED, not reusable), never from other rows. -/
 

@@ -8,7 +8,7 @@ where an unmatched segment processed in CLOSED (`HostEv.closed`) or LISTEN
 (`HostEv.listen`) carries its reset reply in the same event as the arriving
 segment.
 
-A layer of calls (`core/src/layer.rs`, `LayerRfc.lean`) takes a datagram from
+A layer of calls (`base/core/src/layer.rs`, `LayerRfc.lean`) takes a datagram from
 below in `arrive` (queueing any CLOSED/LISTEN or connection bad-ACK reset in
 its owed-reset ring) and hands that reset down to IP in a later `prepare` +
 `emit` (or drops it on IP's `SEND => result` refusal in `unsent`, RFC 1122
@@ -701,7 +701,7 @@ theorem hostChallengeThrottleOk_of_none {Secret : Type} {cfgOf : Secret → Loca
   rw [h i nm x r m hi hx] at hth
   cases hth
 
-/-- Cold audit row 7 (RFC 5961 §7), the weaker direction closed at the
+/-- RFC 5961 §7, the weaker direction closed at the
 host: when, under a reading of the log, fewer than the host's limit of
 challenge ACKs went out on all its connections within the interval, an
 arrival withheld for the host's limit is rejected ("TCP MUST send an
@@ -1384,7 +1384,7 @@ theorem witness_unsolicited_pull_report_rejected (cfg : EndpointConfig) :
   rintro ⟨-, -, ⟨prs, hprs⟩, -⟩
   simp [pendingReports, pendingReportsFrom, reportsStep, removeReport] at hprs
 
-/-- Negative witness (Claude condition (d)): a log where a `needsAck` segment
+/-- Negative witness: a log where a `needsAck` segment
 arrives at `t = 0` and TCP waits past `t = 500` (`t = 600`) with NO `deferred`
 event is STILL REFUSED by `AckDeadlinesOkCalls` (and therefore `Finished`). -/
 theorem witness_late_ack_no_deferred_refused :
@@ -1401,7 +1401,7 @@ theorem witness_late_ack_no_deferred_refused :
   · omega
   · cases hmem
 
-/-- Negative witness (Claude condition (c)): even WITH `CallsEv.deferred 499 7`
+/-- Negative witness: even WITH `CallsEv.deferred 499 7`
 inside `[0, 500)`, a log that never sends the ACK (and does not end) is STILL
 REFUSED by `FinishedAckOkCalls`. -/
 theorem witness_deferred_below_still_needs_ack_neg :
@@ -1422,7 +1422,7 @@ theorem witness_deferred_below_still_needs_ack_neg :
       cases hek
     simp [tr] at hlen; omega
 
-/-- Positive witness (Claude conditions (b)+(c)): WITH `CallsEv.deferred 499 7`
+/-- Positive witness: WITH `CallsEv.deferred 499 7`
 inside `[0, 500)` AND the ACK sent at `t = 600`, `AckDeferredBelow`,
 `AckDeadlinesOkCalls`, and `FinishedAckOkCalls` ALL hold. -/
 theorem witness_deferred_below_ack_pos :
@@ -1555,7 +1555,7 @@ theorem witness_upper_refusal_neg (cfg : EndpointConfig) :
     have hle := hnd.1 (.upperRefusal 5) List.mem_cons_self 10 5 rfl rfl
     omega
 
-/-- **v2.1 `#416` Positive & Negative (`controlOnly` active `.start` ACK):**
+/-- **Positive & Negative (`controlOnly` active `.start` ACK):**
 For an active-OPEN record whose initial SYN is not yet sent (`phase = .start`,
 `activeOpen = true`), the `.start ∧ activeOpen` clause holds for an incoming
 ACK, whereas for a passive LISTEN record (`phase = .start`, `activeOpen = false`)

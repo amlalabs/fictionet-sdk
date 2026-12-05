@@ -10,7 +10,7 @@ public import CryptoSpec.Montgomery
 
 /-! # The random stream
 
-Theorems about the Aeneas translation of `core/src/entropy.rs`, one per
+Theorems about the Aeneas translation of `base/core/src/entropy.rs`, one per
 translated function, for every input.
 
 The stream is generic over its generator. Its theorems hold for every

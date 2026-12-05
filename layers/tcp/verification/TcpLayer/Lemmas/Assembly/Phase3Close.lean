@@ -28,20 +28,19 @@ namespace TcpLayerTopAssembly
 
 /-! # Frozen 4-phase interfaces and top assembly (`tcp_meets_rfc_of_phases`)
 
-Defines the four disjoint, zero-overlap phase interfaces for the 4-way AGY/Claude
-parallel sprint, and proves `tcp_meets_rfc_of_phases` directly on the foundations:
+Defines the four disjoint phase interfaces, and proves `tcp_meets_rfc_of_phases` directly on the foundations:
 
-* **`Phase1Handshake`** (AGY Worker 1 — `TcpLayerTopHandshake.lean`):
+* **`Phase1Handshake`**:
   `arrive` on non-synchronized/control/unmatched/handshake arrivals, plus
   `host_call` on `OpenActive`, `OpenPassive`, `Status`, `Set`.
-* **`Phase2Data`** (AGY Worker 2 — `TcpLayerTopData.lean`):
+* **`Phase2Data`**:
   `arrive` on non-FIN synchronized data/ACK/window/PAWS/SACK/ECN arrivals, plus
   `host_call` on `Send`, `Receive`.
-* **`Phase3Close`** (Claude Worker 1 — `TcpLayerTopClose.lean`):
+* **`Phase3Close`**:
   `arrive` on closing states (`Closing`, `LastAck`, `TimeWait`) and incoming
   `<FIN>` segments, `host_call` on `Close`, `Abort`, and `Takes.pull` draining
   asynchronous upward reports (`CloseReport`, `Urgent`, `Icmp`, `R1`).
-* **`Phase4Timers`** (Claude Worker 2 — `TcpLayerTopTimers.lean`):
+* **`Phase4Timers`**:
   `Layer.prepare` (including `emit`, `unsent`, `deferred`, and quiet `none`
   with `CleanAt` / `Due` / `Finished`), `Layer.unblocked`, `Layer.wake`
   (`HostWakeEq` + `Recoverable`), and `MeetsRfc.progress` (`rank`, `burst`).
@@ -135,7 +134,7 @@ def IsPhase1Arrival (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (b : Bl) : Prop :=
   ¬ IsPhase2Arrival mem s b ∧ ¬ IsPhase3Arrival mem s b
 
-/-- **Phase 2 (`Data` — AGY Worker 2):**
+/-- **Phase 2 (`Data`):**
 Synchronized non-FIN arrivals (`IsPhase2Arrival`: fast RX path + slow RX path,
 window/PAWS/SACK/ECN/Reno/NewReno/CUBIC) plus `Send` and `Receive` in `host_call`. -/
 structure Phase2Data (mem : memory.Memory M Bf Rn Rw Ow)
@@ -154,7 +153,7 @@ structure Phase2Data (mem : memory.Memory M Bf Rn Rw Ow)
     TcpTopRel mem laws config key s l h →
     CallObl mem laws config key s l h now (.ReceiveRead nm count, data)
 
-/-- **Phase 3 (`Close` — Claude Worker 1):**
+/-- **Phase 3 (`Close`):**
 Closing-state & incoming-`<FIN>` arrivals (`IsPhase3Arrival`), `Close` and
 `Abort` in `host_call`, and `Takes.pull` draining pending upward reports. -/
 structure Phase3Close (mem : memory.Memory M Bf Rn Rw Ow)

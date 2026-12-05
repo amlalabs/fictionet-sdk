@@ -21,7 +21,7 @@ namespace TcpLayerTopTimersUserTimeout
 Isolated module containing ALL Phase 4 user-timeout proof lemmas against
 `TcpProtoSpec.userTimeoutExpiredAt`, `UserTimeoutOk`, `TimeoutCloseOk`
 (user-timeout disjunct), `ReportSoundOk` (`.userTimeout` case), and
-`stalledSince`, per the `#241` isolation directive so any future revision
+`stalledSince`, so any future revision
 of the `stalledSince` user-timeout specification touches only this file.
 -/
 

@@ -271,7 +271,7 @@ reduction is the one before the receive. A strict drop is deflation, so no
 already reduced (ecn_sync clause 7), so no `floorEce`. Natively the SACK
 recovery limit (`congestion::sack_window`, layers/tcp/src/congestion.rs:222,
 from `sack_recovery` on a duplicate ACK in fast recovery) is the one same-ACK
-drop outside `handle_ece`'s cut; witness layers/tcp/tests/loss_entry_window.rs
+drop outside `handle_ece`'s cut; witness layers/tcp/tests/suite/loss_entry_window.rs
 `ece_duplicate_ack_in_sack_recovery_lowers_cwnd`. -/
 theorem lastReductionOffset_quiet_keep {lwB : PoolProofs.Lawful bR bM}
     {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}

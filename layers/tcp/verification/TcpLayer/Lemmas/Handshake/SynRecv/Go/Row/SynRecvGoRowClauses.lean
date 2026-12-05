@@ -55,7 +55,7 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvGoRow
 
-/-- **The FIN arm of `synRecv_go_row_clauses`** (scaffold): the same conclusion for a segment carrying <FIN>. -/
+/-- **The FIN arm of `synRecv_go_row_clauses`**: the same conclusion for a segment carrying <FIN>. -/
 theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {nm : Nat} {l : List (CallsEv Msg)}

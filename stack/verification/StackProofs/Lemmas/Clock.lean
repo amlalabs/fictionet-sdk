@@ -5,7 +5,7 @@ import FictionetStack
 Proves that `Stack`'s millisecond clock entry points (`clamped_now`,
 `advance_clock`, `next_poll_ms`, and `poll_delay_ms`) never panic (`= ok`),
 enforce the monotonic watermark `max(raw_now_ms, self.last_now)` matching
-`core/verification/RfcRefines.lean`'s `clock`, are idempotent on backwards or
+`base/core/verification/RfcRefines.lean`'s `clock`, are idempotent on backwards or
 equal timestamps, and compute poll deadlines and delays safely with saturating
 arithmetic. -/
 

@@ -1,20 +1,19 @@
 import RfcFormLinkCalls
 import RfcTags
 
-/-! # Witnesses for the link reading's spec-hole class fixes (2026-11-24)
+/-! # Witnesses for rules of the link reading
 
-Each rule of `RfcFormLinkCalls.lean` that the class sweep
-(`crm/ideas/spec-hole-classes-sweep-20261124.md`, section 2.3) changed gets a
+Each rule of `RfcFormLinkCalls.lean` listed below gets a
 positive witness (the rule holds on a concrete input that exercises its real
 branch) and a negative witness (the reading refuses a concrete input aimed at
 exactly that rule's requirement).
 
-* Class A, bare IP (`c.bareIp = false` on every Ethernet event): on a bare IP
+* Bare IP (`c.bareIp = false` on every Ethernet event): on a bare IP
   medium no station frame event, no `ipv6DisabledDrop` and no `nd` event can
   take a packet; the packet goes to IP whole (`bareIpIn`).
-* Class B, R4-L2: `retransTimeout` restarts only an INCOMPLETE or PROBE
+* `retransTimeout` restarts only an INCOMPLETE or PROBE
   entry's timer, so a DELAY entry cannot be kept from PROBE.
-* Class B, R4-L5: an RA that repeats RetransTimer leaves the deadline anchor
+* An RA that repeats RetransTimer leaves the deadline anchor
   `retransChangedAt` where it was.
 * RFC 4861 7.2.2: an owed solicitation is due RetransTimer after its own
   neighbor's last solicitation, whatever other neighbors' solicitations did. -/
@@ -32,7 +31,7 @@ def xBare : Config := { Checks.x with bareIp := true }
 
 /-! ## Class A: the bare IP guard -/
 
-/-- A 40-octet IPv4 TCP ACK (`45 00 00 28 ...`), the sweep's trace. -/
+/-- A 40-octet IPv4 TCP ACK (`45 00 00 28 ...`). -/
 def tcpAck : Bytes := [0x45, 0, 0, 0x28] ++ List.replicate 36 0
 
 /-- Positive: on a bare IP medium the ACK goes to IP whole. -/
@@ -50,7 +49,7 @@ theorem bare_station_refused (q q' : State) (e : Station.Ev) (he : e ≠ .taken)
   · exact he h
   · exact Bool.noConfusion h
 
-/-- Negative, the sweep's trace: the ACK cannot be discarded as a short
+/-- Negative: the ACK cannot be discarded as a short
 Ethernet frame. -/
 theorem bare_ack_not_bad (q q' : State) :
     ¬ Step xBare q (.station (.bad tcpAck .tooShort)) q' :=
@@ -81,7 +80,7 @@ theorem bare_taken_allowed :
     Step xBare (State.initial xBare) (.station .taken) (State.initial xBare) :=
   ⟨_, false, rfl, rfl, rfl, (fun _ _ _ h => by cases h), Or.inl rfl⟩
 
-/-! ## Class B, R4-L2: DELAY becomes PROBE -/
+/-! ## DELAY becomes PROBE -/
 
 /-- X with neighbor `yLl` in reachability state `r`, its timer set at 0. -/
 def withEntry (r : Reach) : State :=
@@ -272,7 +271,7 @@ theorem young_reachable_send_allowed :
   intro en _ _
   simp [withEntry, State.initial, Checks.x]
 
-/-! ## Class B, R4-L5: an unchanged RetransTimer postpones nothing -/
+/-! ## An unchanged RetransTimer postpones nothing -/
 
 /-- Any accepted RA leaves `retransChangedAt` unless it changed RetransTimer. -/
 theorem ra_anchor {c : Config} {n n' : NdState} {t : Nat} {ip : IpFields} {icmp : Bytes}
@@ -756,7 +755,7 @@ theorem arp_expired_hold_back_cannot_refuse :
 end ClassWitnesses
 end Calls
 
-/-! ## Class B, R4-L18 (ARP): a send never uses an out-of-date entry -/
+/-! ## A send never uses an out-of-date entry -/
 
 namespace Station
 namespace ClassWitnesses

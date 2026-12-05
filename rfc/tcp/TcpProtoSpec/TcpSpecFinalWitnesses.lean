@@ -2,32 +2,30 @@ import TcpProtoSpec.TcpSweepCcWitnesses
 import TcpProtoSpec.TcpSweepWitnesses
 
 /-!
-# Final RFC spec fixes: positive and negative witnesses
+# SWS avoidance, SMSS, broadcast, throttle, Packet Too Big, MSS: witnesses
 
-One section per row of the cold audit of the three RFC sweeps
-(`crm/ideas/rfc-sweep-cold-audit-20261126.md`) that this change fixes. Each
-negative witness is the audit's counterexample, or the nearest log of the
-same shape, which the RFC forbids and the rule now rejects; each positive
-witness is the nearest log the RFC allows, which the rule accepts.
+One section per rule. Each negative witness is a log the RFC forbids and
+the rule rejects; each positive witness is the nearest log the RFC allows,
+which the rule accepts.
 
-* Row 1, RFC 9293 §3.8.6.2.1 (MUST-38) and §3.7.1 (MUST-16): MMS_S is the IP
+* RFC 9293 §3.8.6.2.1 (MUST-38) and §3.7.1 (MUST-16): MMS_S is the IP
   layer's (`pathLimit`, `mmsSFor`), never a size the segment reports
   (`SenderSwsOk`, `effSndMssNow`, `SendOk`).
-* Row 2, RFC 9293 §3.8.6.2.2 (MUST-39): RCV.BUFF is configured and RCV.USER
+* RFC 9293 §3.8.6.2.2 (MUST-39): RCV.BUFF is configured and RCV.USER
   is read from the stream (`ReceiverSwsOk`, `LocalConfig.rcvBuff`,
   `rcvUserNow`).
-* Row 3, RFC 5681 §2: SMSS is at most what the path lets the sender transmit
+* RFC 5681 §2: SMSS is at most what the path lets the sender transmit
   (`CongestionRecordsOk`, `smssCap`).
-* Row 4, RFC 1122 §4.2.5, RFC 9293 §3.9.2.3: a segment to a broadcast or
+* RFC 1122 §4.2.5, RFC 9293 §3.9.2.3: a segment to a broadcast or
   multicast address is silently discarded (`ClosedOk`, `ListenOk`).
-* Row 7, RFC 5961 §7: the throttle may be host-wide (`ChallengeThrottleOk`,
+* RFC 5961 §7: the throttle may be host-wide (`ChallengeThrottleOk`,
   `RxDecision.hostThrottled`, `HostCalls.HostChallengeThrottleOk`).
-* Row 8, RFC 1191 §6.4: an immediate retransmission in response to a Packet
+* RFC 1191 §6.4: an immediate retransmission in response to a Packet
   Too Big (`RetransmitTimingOk`).
-* Row 10, RFC 9293 §3.7.1 (SHLD-5): the receive MSS the stack chose
+* RFC 9293 §3.7.1 (SHLD-5): the receive MSS the stack chose
   (`MssOfferedOk`, `LocalConfig.rcvMss`).
 
-Row 6 (CUBIC) is in `TcpSweepCcWitnesses` (`coldaudit_row6_*`).
+CUBIC is in `TcpSweepCcWitnesses` (`coldaudit_row6_*`).
 -/
 
 namespace TcpProtoSpec.TcpSpecFinalWitnesses
@@ -96,7 +94,7 @@ private theorem mem_prefixes_last {α : Type} (l : List α) (e : α) :
   simp [prefixes, prefixesAux_append]
 
 
-/-! ## Row 1: sender SWS avoidance reads MMS_S from the IP layer -/
+/-! ## Sender SWS avoidance reads MMS_S from the IP layer -/
 
 namespace SenderSws
 
@@ -127,12 +125,11 @@ theorem coldaudit_row1_eff_snd_mss :
     effSndMssNow exWireConfig net swsAgreed swsBase (oneOctet 13) sMore = 10 := by
   decide +kernel
 
-/-- Cold audit row 1 (RFC 9293 §3.8.6.2.1, MUST-38): "if a maximum-sized
+/-- RFC 9293 §3.8.6.2.1, MUST-38: "if a maximum-sized
 segment can be sent, i.e., if: min(D,U) >= Eff.snd.MSS". With D = 30,
 U = 1 and Eff.snd.MSS 10 none of rules (1) to (3) holds and the override timeout has not
-passed, so the one-octet segment is rejected. The audit's trace sent it
-with a self-reported MMS_S of 21, which made Eff.snd.MSS 1; MMS_S is no
-longer a value the segment carries. -/
+passed, so the one-octet segment is rejected. A self-reported MMS_S of 21
+would make Eff.snd.MSS 1; MMS_S is not a value the segment carries. -/
 theorem coldaudit_row1_self_reported_mmss_rejected :
     ¬ SenderSwsOk exWireConfig ecfg net swsAgreed (swsTrace 13) := by
   intro h
@@ -165,7 +162,7 @@ theorem rfc1122_3_3_3_segment_beyond_mmss_rejected :
 
 end SenderSws
 
-/-! ## Row 2: receiver SWS avoidance reads RCV.BUFF and RCV.USER from the log -/
+/-! ## Receiver SWS avoidance reads RCV.BUFF and RCV.USER from the log -/
 
 namespace ReceiverSws
 
@@ -198,13 +195,12 @@ theorem coldaudit_row2_rcv_user :
     rcvUserNow agreed rcvBase = 19 ∧ rcvUserNow agreed (rcvBase ++ [readN 1]) = 18 := by
   decide +kernel
 
-/-- Cold audit row 2 (RFC 9293 §3.8.6.2.2, MUST-39): "keep RCV.NXT+RCV.WND
+/-- RFC 9293 §3.8.6.2.2, MUST-39: "keep RCV.NXT+RCV.WND
 fixed until the reduction satisfies: RCV.BUFF - RCV.USER - RCV.WND >= min(
 Fr * RCV.BUFF, Eff.snd.MSS )". Buffer 20, 18 unread, the edge kept by a
 one-octet window: the reduction is 1 < min(10, 1460), so moving the edge by
-one octet is rejected (the audit's trace, scaled from a 65535-octet
-buffer). The audit's trace claimed RCV.BUFF = 1 and RCV.USER =
-0 on the segment; neither is a value the segment carries now. -/
+one octet is rejected. Neither RCV.BUFF nor RCV.USER is a value the
+segment carries. -/
 theorem coldaudit_row2_self_reported_buffer_rejected :
     ¬ ReceiverSwsOk rcvCfg ecfg net agreed (rcvTrace 1 2) := by
   intro h
@@ -238,7 +234,7 @@ theorem rfc9293_3_8_6_2_2_update_size_rejected :
 
 end ReceiverSws
 
-/-! ## Row 3: SMSS is at most what the path lets the sender transmit -/
+/-! ## SMSS is at most what the path lets the sender transmit -/
 
 namespace Smss
 
@@ -261,8 +257,8 @@ theorem coldaudit_row3_smss_cap : smssCap pathCfg net tsAgreed tsBase = 1448 := 
 
 def record (smss : Nat) : CongestionVars := { cwnd := 4 * smss, ssthresh := 65535, smss := smss }
 
-/-- Cold audit row 3 (RFC 5681 §2: "The SMSS is the size of the largest
-segment that the sender can transmit"): the audit's record of SMSS 8960,
+/-- RFC 5681 §2 ("The SMSS is the size of the largest
+segment that the sender can transmit"): a record of SMSS 8960,
 the peer's MSS, on a 1480-octet path is rejected. -/
 theorem coldaudit_row3_smss_above_path_rejected :
     ¬ CongestionRecordsOk pathCfg rtoStd net tsAgreed (tsBase ++ [.congestion 11 (record 8960)]) := by
@@ -300,7 +296,7 @@ theorem rfc1191_6_4_stale_smss_rejected :
 
 end Smss
 
-/-! ## Row 4: a segment to a broadcast or multicast address is silently discarded -/
+/-! ## A segment to a broadcast or multicast address is silently discarded -/
 
 namespace Broadcast
 
@@ -360,7 +356,7 @@ theorem unicast_ack_reaches_existing_connection :
 
 end Broadcast
 
-/-! ## Row 7: the challenge ACK throttle may be host-wide -/
+/-! ## The challenge ACK throttle may be host-wide -/
 
 namespace Throttle
 
@@ -376,7 +372,7 @@ def loneHostRst (h : Bool) : List (Entry Unit) := opened ++ [.received (hostRst 
 /-- A host with a limit of one challenge ACK per second across connections. -/
 def hostCfg : LocalConfig := { cfg5961 with hostChallengeLimit := some (1, 1000) }
 
-/-- Cold audit row 7 (RFC 5961 §7: "The system administrator can configure
+/-- RFC 5961 §7 ("The system administrator can configure
 the number of challenge ACKs that can be sent out in a given interval"): on
 a host with a host-wide limit, a connection that has sent no challenge ACK
 in the interval may withhold one for the host's limit; the host rule
@@ -415,7 +411,7 @@ theorem rfc5961_7_connection_count_still_governs :
 
 end Throttle
 
-/-! ## Row 8: an immediate retransmission in response to a Packet Too Big -/
+/-! ## An immediate retransmission in response to a Packet Too Big -/
 
 namespace Ptb
 
@@ -434,7 +430,7 @@ def ptbAt (t : Nat) : Entry Unit := .wire (.pathMtuReduced t 80)
 /-- The retransmission at once, in the response to the notification. -/
 def onPtb : List (Entry Unit) := ptbBase ++ [ptbAt 13, .sent (small 13) sMore]
 
-/-- Cold audit row 8 (RFC 1191 §6.4: "the retransmission could be done in
+/-- RFC 1191 §6.4 ("the retransmission could be done in
 immediate response to a notification that the Path MTU has changed, but
 only for the specific connection specified by the Datagram Too Big
 message"): the 100-octet segment's data resent at once in a segment that
@@ -530,7 +526,7 @@ theorem rfc6298_5_late_ptb_retransmit_rejected :
 
 end Ptb
 
-/-! ## Row 10: SHLD-5 reads the receive MSS the stack chose -/
+/-! ## SHLD-5 reads the receive MSS the stack chose -/
 
 namespace MssOffered
 
@@ -538,7 +534,7 @@ open TcpSweepWitnesses
 
 def synNoMss : Tx := tx (seg 1000 0 fSyn)
 
-/-- Cold audit row 10 (RFC 9293 §3.7.1: "TCP implementations SHOULD send an
+/-- RFC 9293 §3.7.1 ("TCP implementations SHOULD send an
 MSS Option in every SYN segment when its receive MSS differs from the
 default 536 for IPv4"): MMS_R 1480, but the stack chose a receive MSS of
 536, so a SYN with no MSS option is accepted (the old rule read MMS_R - 20
@@ -557,11 +553,11 @@ theorem rfc9293_3_7_1_receive_mss_1460_needs_option :
 
 end MssOffered
 
-/-! ## Owner's rulings on the posted questions (board msg503)
+/-! ## Clock-driven ISN and the override timeout
 
-* Q1, RFC 9293 §3.4.1 MUST-8: "clock-driven selection of initial sequence
+* RFC 9293 §3.4.1 MUST-8: "clock-driven selection of initial sequence
   numbers" binds the ISS of a fresh connection (`IsnClockDrivenOk`).
-* Q2, RFC 9293 §3.8.6.2.1 MUST-38: the override timeout is 0.1 to 1.0 s
+* RFC 9293 §3.8.6.2.1 MUST-38: the override timeout is 0.1 to 1.0 s
   (`EndpointConfig.Valid`). -/
 
 namespace IsnClock
@@ -569,7 +565,7 @@ namespace IsnClock
 /-- The first SYN at 1 ms; `exWireConfig` makes M(1) + F(conn) = 1000. -/
 def freshSyn (iss : UInt32) : List (Entry Unit) := [.sent (mkTx 1 iss 0 fSyn) sMore]
 
-/-- RFC 9293 §3.4.1 (MUST-8, ruling Q1): ISS = M(t) + F(conn) on a fresh
+/-- RFC 9293 §3.4.1 (MUST-8): ISS = M(t) + F(conn) on a fresh
 connection is accepted. -/
 theorem rfc9293_3_4_1_isn_from_clock_accepted :
     IsnClockDrivenOk net exWireConfig agreed (freshSyn 1000) false := by
@@ -580,7 +576,7 @@ theorem rfc9293_3_4_1_isn_from_clock_accepted :
   unfold IsnFormulaOk
   decide +kernel
 
-/-- RFC 9293 §3.4.1 (MUST-8, ruling Q1): a fresh connection whose SYN
+/-- RFC 9293 §3.4.1 (MUST-8): a fresh connection whose SYN
 carries ISS 0, not the clock's value, is rejected. -/
 theorem rfc9293_3_4_1_isn_zero_rejected :
     ¬ IsnClockDrivenOk net exWireConfig agreed (freshSyn 0) false := by
@@ -616,7 +612,7 @@ end IsnClock
 
 namespace Override
 
-/-- RFC 9293 §3.8.6.2.1 (MUST-38, ruling Q2): "The override timeout should
+/-- RFC 9293 §3.8.6.2.1 (MUST-38): "The override timeout should
 be in the range 0.1 - 1.0 seconds"; a configuration with 0 ms, which makes
 rule (4) always hold, is not valid. -/
 theorem rfc9293_3_8_6_2_1_override_zero_invalid : ¬ ({ ecfg with overrideMs := 0 }).Valid := by

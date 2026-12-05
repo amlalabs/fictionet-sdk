@@ -9,7 +9,7 @@ public import ByteStream
 /-! # The credit window
 
 Theorems about the Aeneas translation of `Credit` in
-`core/src/byte_stream.rs`, one per translated function, each for every input,
+`base/core/src/byte_stream.rs`, one per translated function, each for every input,
 and at the end `obligations`: the translation meets
 `ByteStream.Credit.Obligations`. An account is seen through `view`, which
 reads its two fields by value. -/

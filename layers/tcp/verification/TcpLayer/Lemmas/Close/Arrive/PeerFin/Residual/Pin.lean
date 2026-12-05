@@ -98,8 +98,8 @@ def exitCong (c2 : conn.Conn Bf Rn) : Option CongestionVars :=
 
 /-- The congestion record a peer-`<FIN>` arrival's burst carries: the ACK check's values on an
 advancing ACK that takes no SACK entry; on an advancing ACK that takes it, the values just
-before the entry (`recovery_exit`, ahead of the new episode's `lossDetected`: RULING
-2026-11-29 10:47:51); none on an ACK that does not advance. -/
+before the entry (`recovery_exit`, ahead of the new episode's `lossDetected`);
+none on an ACK that does not advance. -/
 def pinCong (c c2 c' : conn.Conn Bf Rn) (ack : U64) : Option CongestionVars :=
   if c.send.una.val < ack.val then
     if TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack then exitCong c2

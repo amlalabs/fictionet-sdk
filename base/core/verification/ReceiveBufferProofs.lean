@@ -11,7 +11,7 @@ public import CreditProofs
 /-! # The reassembly buffer
 
 Theorems about the Aeneas translation of `ReceiveBuffer` in
-`core/src/byte_stream.rs`, one per translated function, each for every input
+`base/core/src/byte_stream.rs`, one per translated function, each for every input
 that meets its stated conditions, and at the end `obligations`: the translation
 meets `ByteStream.ReceiveBuffer.Obligations`.
 

@@ -48,7 +48,7 @@ and two facts its processed row needs are not in `RowMatchesInc`:
 
 Both were run on the clause checker against native runs of a passive row
 closed in SYN-RECEIVED that takes the peer's FIN at SEG.ACK = ISS
-(`layers/tcp/tests/closing_syn_unacked.rs`). `TcpLayerTopRowReads.RowReads`
+(`layers/tcp/tests/suite/closing_syn_unacked.rs`). `TcpLayerTopRowReads.RowReads`
 carries both (`syn_unseen`, `synack_head`); the producers below build each
 from what a step changes. -/
 

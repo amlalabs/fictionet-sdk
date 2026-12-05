@@ -30,7 +30,7 @@ send: these are `SentEndpointObl.congRec_new_tim` and `cwndRed_new_tim` (formerl
 `EmitStreamOblResidual` fields), read off the log the send is appended to.
 
 The RTO step's persist-probe case (`rtoProbe`) is the specification's lone zero-window probe
-(`onlyZeroWindowProbeOutstanding`): CLAUDE-stream-3's RTO corollary
+(`onlyZeroWindowProbeOutstanding`): the RTO corollary
 (`TcpLayerTopStreamProbeRto.onlyZeroWindowProbe_of_rtoProbe`).
 -/
 
@@ -77,7 +77,7 @@ variable {Bf Rn : Type}
   {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
   {l : List (CallsEv Msg)} {nm : Nat}
 
-/-- **A native persist-probe expiry is a lone zero-window probe** (CLAUDE-stream-3's RTO
+/-- **A native persist-probe expiry is a lone zero-window probe** (the RTO
 corollary, `TcpLayerTopStreamProbeRto.onlyZeroWindowProbe_of_rtoProbe`, same statement): a
 synchronized row outside TIME-WAIT with something outstanding whose RTO step takes the probe
 exemption (`rtoProbe`) has, in the specification, only the zero-window probe outstanding. -/

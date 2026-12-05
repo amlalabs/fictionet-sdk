@@ -9,7 +9,7 @@ import LinkLayer.Effect.Nd.Source
 
 The top theorems of `layers/link`, each checked against the link spec
 (`rfc/link`). The examples are `rfc/link`'s own: station X (`xMac`,
-`xIp`). See `core/verification/README.md`, "The RFC acceptance test". -/
+`xIp`). See `base/core/verification/README.md`, "The RFC acceptance test". -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open Link.Examples
@@ -325,7 +325,7 @@ rules out on one input: a solicitation or advertisement that teaches
 nothing, an advertisement that leaves an INCOMPLETE entry as it was, a
 first packet that starts no resolution, an answer to the unspecified
 source sent back to it, a test that never ends or never finds a
-duplicate. See `core/verification/README.md`, "The RFC acceptance test". -/
+duplicate. See `base/core/verification/README.md`, "The RFC acceptance test". -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 
@@ -443,10 +443,9 @@ def waiting : nd.Entry := ⟨.Incomplete, Array.repeat 6#usize 0#u8, .No⟩
   Link.Arp.RequestSpacing => not covered
   Link.Arp.FlushOk => not covered
 
-/-! The envelope rules (`LinkProtoSpec`), moved out of the link codec's list on
-2026-11-24 when the link spec was split (`protocols/link/verification/ProtoLinkAcceptance.lean`
-gives each one's reason). `link_meets_rfc` reaches the first five through
-`core/verification/rfc-form/RfcFormLinkCalls.lean`, which this test does not
+/-! The envelope rules (`LinkProtoSpec`), kept out of the link codec's list
+(`protocols/link/verification/ProtoLinkAcceptance.lean` gives each one's reason). `link_meets_rfc` reaches the first five through
+`layers/link/verification/rfc-form/RfcFormLinkCalls.lean`, which this test does not
 unfold, so none is covered here: `EncodesInEthernet`, `EthFrameOk` and
 `Ipv6PacketMatches` by every NA, NS and RS the layer sends
 (`LinkLayerProgress.build_*_encodes`, `LinkLayerNdWire.sender_wellFormed`),
@@ -467,7 +466,7 @@ ESP, which the layer never sends. -/
 end LinkNdAcceptance
 
 /-! The report of checks C5, C6, C7 and of the readings' configuration (B3, E):
-`#stack_shape_report` (`RfcAcceptance.lean`, "The shape report";
-`crm/ideas/spec-hole-classes-sweep-20261124.md`). Report only: it prints its
-findings and fails no build, so it has no `#guard_msgs`. -/
+`#stack_shape_report` (`RfcAcceptance.lean`, "The shape report").
+Report only: it prints what it reads and fails no build, so it has no
+`#guard_msgs`. -/
 #stack_shape_report LinkLayerNdBridge.link_meets_rfc

@@ -59,7 +59,7 @@ A tick of `Conn::tick` that closes a live row (TIME-WAIT done, the user timeout 
 `idle_due`, the R2 abort in `retransmit_timeout`) logs, for the row's record, the
 entries `closeEntries t adv fresh expired cause r`: the R1 negative advice (`adv`)
 and the R1 report (`fresh`) first, then the expiry (`expired`), the deletion
-`.closed t cause` and the close report `r` (the log order posted by AGY at 22:15:
+`.closed t cause` and the close report `r` (the log order:
 nothing after the close).
 
 `tick_close_rel`: the row is written back CLOSED and the host's report and advice

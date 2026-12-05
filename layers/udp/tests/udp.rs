@@ -1367,7 +1367,7 @@ fn icmp_non_udp_protocol_discarded_and_bind_remote_port_zero_refused() {
     u.source4 = ME;
     u.source6 = 1;
     let mut out = [0u8; 64];
-    // R2-m3: remote port 0 is refused with BindRefusal::PortZero.
+    // Remote port 0 is refused with BindRefusal::PortZero.
     assert!(matches!(
         u.call(
             0,
@@ -1398,7 +1398,7 @@ fn icmp_non_udp_protocol_discarded_and_bind_remote_port_zero_refused() {
             handle: None
         })
     ));
-    // R2-M4: ICMP error quoting a non-UDP protocol (e.g. TCP = 6) is discarded.
+    // ICMP error quoting a non-UDP protocol (e.g. TCP = 6) is discarded.
     let _ = u.rows[0].bind(&BindRequest {
         address: Some(Address::v4(ME)),
         port: 53,
@@ -1411,7 +1411,7 @@ fn icmp_non_udp_protocol_discarded_and_bind_remote_port_zero_refused() {
 }
 
 #[test]
-fn net0_and_overlaps() {
+fn net_zero_source_draws_no_icmp_and_cross_family_sockets_do_not_overlap() {
     let rows = vec![row(0), row(0)];
     let host = HostConfig {
         source4: ME,
@@ -1431,13 +1431,13 @@ fn net0_and_overlaps() {
     .expect("the arenas fit");
     let mut out = [0u8; 64];
 
-    // R3-M3: source 0.0.0.5 ({0, <Host-number>}) must not elicit ICMP Port Unreachable.
+    // Source 0.0.0.5 ({0, <Host-number>}) must not elicit ICMP Port Unreachable.
     let net0 = Address::V4([0, 0, 0, 5]);
     let dgram = udp(net0, Address::v4(ME), 1234, 9999, b"hi", Checksum::Computed);
     let pkt = packet(net0, Address::v4(ME), &dgram);
     assert!(matches!(u.arrive(0, below(&pkt)), Arrival::Done));
 
-    // R3-m2: cross-family sockets (v4 local vs wildcard-local + v6 remote) do not overlap.
+    // Cross-family sockets (v4 local vs wildcard-local + v6 remote) do not overlap.
     assert!(matches!(
         u.call(
             0,

@@ -1,10 +1,10 @@
 import TcpProtoSpec.TcpAuditR3Witnesses
 
 /-!
-# RFC sweep, congestion control: positive and negative witnesses
+# Congestion control: positive and negative witnesses
 
-One section per rule the 2026-11-26 congestion-control sweep changed. Each
-negative witness is a log the RFC forbids and the rule now rejects; each
+One section per rule. Each
+negative witness is a log the RFC forbids and the rule rejects; each
 positive witness is the nearest log the RFC allows, which the rule accepts.
 
 * RFC 9438 §§4.2-4.5, RFC 5681 §3.1: CUBIC congestion avoidance stays
@@ -12,7 +12,7 @@ positive witness is the nearest log the RFC allows, which the rule accepts.
   α_cubic up to 3), summed from the log (`CongestionStepOk`,
   `cubicCaBounds`); outside the `W_est` bound (the Reno-friendly region of
   §4.3) one ACK raises cwnd by at most one SMSS; a cwnd kept in whole
-  segments is accepted (cold audit row 6).
+  segments is accepted.
 * RFC 3168 §§5, 6.1.2: only a reaction to a congestion signal makes a window
   "reduced"; a voluntary cut does not excuse the ECN-Echo response
   (`lastReductionOffset`, `congestionSignal`, `EcnResponseOk`).
@@ -98,16 +98,16 @@ theorem rfc9438_4_4_half_smss_accepted :
 /-- The factor `α_cubic = 3 * (1 - β_cubic) / (1 + β_cubic)` from
 RFC 9438 §4.3 is
 up to 3 for a β_cubic below 0.7 (a SHOULD, §4.6): `W_est` may grow by 3/4
-of a segment on this one-segment ACK, so cwnd 19 is accepted (cold audit
-row 6: the bound holds for any β in RFC 9438's range, not only α ≤ 1), and
+of a segment on this one-segment ACK, so cwnd 19 is accepted (the
+bound holds for any β in RFC 9438's range, not only α ≤ 1), and
 cwnd 20 is beyond both `W_est` and the target. -/
 theorem coldaudit_row6_alpha_above_one_accepted :
     CongestionStepOk cubicAgreed oneSegment (some cubicStart) { cubicStart with cwnd := 19 } ∧
     ¬ CongestionStepOk cubicAgreed oneSegment (some cubicStart) { cubicStart with cwnd := 20 } := by
   exact ⟨by cubic_one, by cubic_one⟩
 
-/-- The cold audit's pattern: under CUBIC an ACK of new data in congestion
-avoidance could set any cwnd. A jump from 16 to 1,000,000 octets is
+/-- Under CUBIC an ACK of new data in congestion
+avoidance must not set any cwnd. A jump from 16 to 1,000,000 octets is
 rejected. -/
 theorem rfc9438_4_4_unbounded_jump_rejected :
     ¬ CongestionStepOk cubicAgreed oneSegment (some cubicStart) { cubicStart with cwnd := 1000000 } := by
@@ -133,7 +133,7 @@ theorem rfc9438_4_10_slow_start :
       { cubicStart with ssthresh := 64, cwnd := 21 } := by
   exact ⟨by cubic_one, by cubic_one⟩
 
-/-! ### Cold audit row 6: a cwnd kept in whole segments
+/-! ### A cwnd kept in whole segments
 
 RFC 9438 §4.1.2: "_cwnd_: Current congestion window in segments", a real
 number. A stack that keeps cwnd in whole segments (cwnd 10 segments of 1460
@@ -171,7 +171,7 @@ theorem coldaudit_row6_bounds :
     cubicCaBounds wideAgreed wideSecond = (16060, 15476) := by
   decide +kernel
 
-/-- Cold audit row 6 (RFC 9438 §§4.1.2, 4.4; RFC 5681 §3.1): the whole-segment
+/-- RFC 9438 §§4.1.2, 4.4; RFC 5681 §3.1: the whole-segment
 stack's records, cwnd kept at 10 segments after the first ACK and 11 after
 the second, are accepted. The old half-SMSS-per-record rule rejected the
 second. -/

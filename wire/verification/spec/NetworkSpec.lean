@@ -43,7 +43,7 @@ A packet taken is due after the delay of both its links. The wake time is the
 earliest due time of a held packet, clamped to current time for overdue
 deliveries.
 
-Counters are 64-bit (owner decision, 2026-11-16: "refusal good"). `taken`
+Counters are 64-bit. `taken`
 never passes `Limit - 1`, and `delivered` and each drop count stay at or below
 it. Once `taken` is `Limit - 1` the network refuses input: the step takes none
 of the remaining packets and returns them, in order, in its `refused` list,
@@ -58,13 +58,13 @@ delays and link holds are below `Limit`, and an implementation answers every
 step whose time is below `Limit` (`Call.Timely`).
 Due times are sums of such values and may pass `Limit`; they stay exact.
 
-Gateways are a set (owner decision, 2026-11-16): a port listed twice is one
+Gateways are a set: a port listed twice is one
 gateway, and configurations that differ only in the order or repetition of
 gateways are the same configuration (`Config.Same`).
 
-Creation may refuse (owner decision, 2026-11-16: "bound only what untrusted
-sources can grow, at the protocol's own refusals; configuration from trusted
-world code is unlimited; our own side gets an API busy refusal"). The caller
+Creation may refuse. Only what untrusted sources can grow is bounded, at the
+protocol's own refusals; configuration from trusted world code is unlimited;
+our own side gets a refusal. The caller
 provides all the memory a network uses, once, when it is made: a row for each
 link, route and route-tree node, and for each link a row for each packet it
 can hold. A configuration is a list of any length and no machine holds every
@@ -96,9 +96,9 @@ is at most 65,575 bytes, so nothing routable is left out.
 | Network design: finite buffering | Full destination links drop and count the whole occurrence | `occupancy`, `fate`, `Bounded` |
 | Network design: order and clock | Pull earliest due, acceptance order among equals; never early | `earlier`, `next` |
 | Network design: accounting | Every accepted occurrence has exactly one current disposition | `Accounted`, `UniqueDisposition` |
-| Owner decision 2026-11-16: 64-bit counters | A full `taken` counter refuses input, returned in the step's output | `Limit`, `take`, `step` |
-| Owner decision 2026-11-16: gateway set | Repeated gateway ports mark one gateway | `Config.Same`, `Represents` |
-| Owner decision 2026-11-16: trusted configuration is unlimited, our own side gets a refusal | Creation refuses or stands for the initial state; a small configuration is never refused | `Config.Small`, `RequiredRefinement.initialization`, `RequiredRefinement.creation` |
+| Network design: 64-bit counters | A full `taken` counter refuses input, returned in the step's output | `Limit`, `take`, `step` |
+| Network design: gateway set | Repeated gateway ports mark one gateway | `Config.Same`, `Represents` |
+| Network design: trusted configuration is unlimited, our own side gets a refusal | Creation refuses or stands for the initial state; a small configuration is never refused | `Config.Small`, `RequiredRefinement.initialization`, `RequiredRefinement.creation` |
 | 64-bit world clock, as for the counters | Configured times and holds, and call times, are below `Limit` | `Config.Valid`, `Call.Timely` |
 | Containment theorem | Delivery has an earlier acceptance and its fixed configured route | `Provenance`, `Contained` |
 | Containment theorem | No configured gateway route means no gateway delivery | `NoGatewayRoute`, `NoGatewayDelivery` |
@@ -211,8 +211,7 @@ structure Config where
   gateways : List Port
   deriving DecidableEq, Repr
 
-/-- Counters and world time are 64-bit (owner decision, 2026-11-16, for the
-counters): `taken` stays below this, and so do configured times and holds. -/
+/-- Counters and world time are 64-bit: `taken` stays below this, and so do configured times and holds. -/
 def Limit : Nat := 2 ^ 64
 
 def Config.Valid (c : Config) : Prop :=

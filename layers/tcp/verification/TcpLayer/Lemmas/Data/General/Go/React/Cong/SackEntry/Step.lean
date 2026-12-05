@@ -172,7 +172,7 @@ leaves (`same_ack_congestion`) against the history of the log
 with the row's scoreboard clause `hsc`, its `agreed_sack_sync`, the decoded
 options `hrep` and the SACK arguments the dispatch passes (`hsackArg`: the
 decoded blocks, or none when SACK is off or the segment carries no block,
-`arrive_open_with`). Named: `hsmssCap`; and, pending the board question of this lane, `hrtoStrict` (a
+`arrive_open_with`). Named: `hsmssCap`; and `hrtoStrict` (a
 post-RTO recovery point lies above SND.UNA), `hnewrenoNone` (no NewReno
 recovery end only once SND.UNA is past `recover + 1`). CUBIC's cwnd is at most ssthresh
 after the entry (`SameAckSackEntry`: `enter_sack_recovery` sets cwnd to ssthresh, and the

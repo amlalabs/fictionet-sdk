@@ -8,7 +8,7 @@ open FictionetSpec.Ip
 open FictionetSpec.Ip.Host
 open FictionetSpec.Ip.AuditR3Witnesses
 open FictionetSpec.Ip.Witness
-/-- Negative witness 2 (C-IP-1, refuting `loopback_destination_leaves_host`):
+/-- Negative witness 2 (refuting `loopback_destination_leaves_host`):
 no `Ipv4Send` transition may emit `loopReq` onto the link. -/
 theorem c_ip_1_neg_loopback_leaves_host_rejected (hop : List UInt8)
     (ds : List Ipv4Datagram) (st' : HostPaths) :
@@ -16,7 +16,7 @@ theorem c_ip_1_neg_loopback_leaves_host_rejected (hop : List UInt8)
   rintro ⟨d, ⟨hbuilt, -⟩, -⟩
   exact c_ip_1_neg_loopback_built_rejected d hbuilt
 
-/-- Positive witness 1 (C-IP-1): sending to `127.0.0.1` is cleanly refused with
+/-- Positive witness 1: sending to `127.0.0.1` is cleanly refused with
 `.refused .arguments` (no deadlock). -/
 theorem c_ip_1_pos_loopback_refused_arguments :
     Ipv4Send gwCfg emptyPaths 0 0 loopReq .refused emptyPaths ∧
@@ -27,7 +27,7 @@ theorem c_ip_1_pos_loopback_refused_arguments :
   rintro ⟨hop, d, st', ⟨hbuilt, -⟩, -⟩
   exact c_ip_1_neg_loopback_built_rejected d hbuilt
 
-/-- Positive witness 2 (C-IP-1): a valid non-loopback off-link destination
+/-- Positive witness 2: a valid non-loopback off-link destination
 (`198.51.100.1`) still routes via the default gateway `192.0.2.1`. -/
 theorem c_ip_1_pos_nonloopback_routed_via_gateway :
     Ipv4Send gwCfg emptyPaths 0 0 nonLoopReq (.sent peerIp4 [nonLoopDatagram]) afterNonLoopPaths := by

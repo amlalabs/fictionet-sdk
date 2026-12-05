@@ -28,7 +28,7 @@ namespace TcpLayerHost
 /-! # The host's arrival rules, against rfc/tcp and the call form
 
 Three facts of the whole TCP layer (`Tcp`), each a piece of its top theorem
-in the call form (`Calls.MeetsRfc`, `core/verification/LayerRfc.lean`):
+in the call form (`Calls.MeetsRfc`, `base/core/verification/LayerRfc.lean`):
 
 * `syn_ignored_rfc`: the SYN a host drops before any row sees it is exactly
   the one `rfc/tcp`'s `discardsSyn` names (RFC 9293 section 3.9.2.3, MUST-57

@@ -579,7 +579,7 @@ recovery.** On the ACK path only `clear_limited_transmit` writes `limited_sent`:
 entry (which moves the row from no recovery to fast recovery, excluded by `recovery`). So the
 ACK keeps it: past SND.UNA = ISS by `same_ack_quiet_cong`'s `ColdFrame`; at SND.UNA = ISS
 (FIN-WAIT-1 or CLOSING, where no duplicate is counted) by `fw1_iss_dup_cong`. Witness:
-`matched_ack_witness.rs` `ack_limited_nonadv` (rebuild/claude-ack-stage-facts 20e45414ca). -/
+the native test `ack_limited_nonadv` (`ack_stage_records.rs`). -/
 theorem ack_limited_nonadv {ack : U64} (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
     (lo : c.send.una.val - c.send.max_window.val ≤ ack.val) (nadv : ack.val ≤ c.send.una.val)
     (noDup : ¬ TcpLayerTopCloseArriveAckSyncSpec.DuplicateAckEntry c sg ack)
@@ -634,7 +634,7 @@ theorem ack_rtoEst (k : TailKeep c2 c') : RtoEst c2 inc' := by
 
 The fields that read only SYN-SENT / SYN-RECEIVED rows hold because the final
 row is past SYN-RECEIVED (`tail`); `shift_off` from the agreement kept. Witness
-for every field: rebuild/claude-scaffold-witnesses 035486b179, the
+for every field: the
 labelled groups `go_<field>` in `every_open_state_every_arrival`. -/
 
 omit hrel hR hRows hNB hDue hslot hst hcs hm hrec henv hack hrun hout hx hes in

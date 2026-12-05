@@ -1,7 +1,7 @@
-//! Checks of the owed-replies clause of `SendRules` on the row emit
-//! (`TcpLayerTopEmitSendHOwedReply.owed_of_ctx`).
+//! Native checks of the owed-replies clause of
+//! `SendRules` on the row emit (`TcpLayerTopEmitSendHOwedReply.owed_of_ctx`).
 //!
-//! * `fin_wait_1_syn_ack_after_text_past_owed_ack`: a trace with peer text taken in
+//! * `fin_wait_1_syn_ack_after_text_past_owed_ack`: peer text taken in
 //!   FIN-WAIT-1 between the owed ACK and the SYN,ACK, so RCV.NXT is past the owed `n`. The
 //!   SYN,ACK goes at ISS with SND.UNA = ISS, no FIN, no text, and SEG.ACK = RCV.NXT >= n.
 //! * `ack_data_owed_then_send` and `ack_data_owed_then_keep_alive_due`: the

@@ -308,7 +308,7 @@ open FictionetSpec.Ip
 open FictionetSpec.Ip.Host
 open FictionetSpec.Ip.AuditR3Witnesses
 open FictionetSpec.Ip.Witness
-/-- Negative witness 1 (M-IP-1, refuting `tsFlag2_mustReject_unimplemented`):
+/-- Negative witness 1 (refuting `tsFlag2_mustReject_unimplemented`):
 when `timestampImplemented = false`, `tsFlag2Wire` is NOT `Ipv4MustReject`. -/
 theorem m_ip_1_neg_tsFlag2_not_mustReject_unimplemented :
     ¬ Ipv4MustReject tsFlag2Wire false := by
@@ -337,7 +337,7 @@ theorem m_ip_1_neg_tsFlag2_not_mustReject_unimplemented :
       simp [ipv4OptionErrors] at herr
     all_goals cases eq
 
-/-- Negative witness 2 (M-IP-1): when `timestampImplemented = true`, the same
+/-- Negative witness 2: when `timestampImplemented = true`, the same
 flag=2 Timestamp option IS still mandatory-rejected. -/
 theorem m_ip_1_neg_tsFlag2_mustReject_implemented :
     Ipv4MustReject tsFlag2Wire true := by
@@ -346,7 +346,7 @@ theorem m_ip_1_neg_tsFlag2_mustReject_implemented :
   · decide +kernel
   · decide +kernel
 
-/-- Positive witness 2 (M-IP-1, refuting `contract_rejects_tsFull`): a receiver
+/-- Positive witness 2 (refuting `contract_rejects_tsFull`): a receiver
 meeting `Ipv4ReceiverContract dec false` (no Timestamp support) accepts
 `tsFullWire` cleanly. -/
 theorem m_ip_1_pos_receiver_contract_unimplemented_accepts_tsFull :
@@ -358,14 +358,14 @@ theorem m_ip_1_pos_receiver_contract_unimplemented_accepts_tsFull :
   | error _ => rw [hd] at h; cases h
   | ok d => exact ⟨d, rfl⟩
 
-/-- Negative witness 3 (M-IP-1): a receiver meeting `Ipv4ReceiverContract dec true`
+/-- Negative witness 3: a receiver meeting `Ipv4ReceiverContract dec true`
 (Timestamp implemented) MUST still reject `tsFullWire` (overflow = 15). -/
 theorem m_ip_1_neg_receiver_contract_implemented_rejects_tsFull
     (dec : Bytes → Except Ipv4Error Ipv4Datagram) (h : Ipv4ReceiverContract dec true) :
     ∃ e, dec tsFullWire = .error e :=
   h.rejects_when_required _ tsFull_mustReject_default.1
 
-/-- Negative witness (m-IP-3): with `dataLen = 59`, `(pos - 40) + 8 * 8184 + 59
+/-- Negative witness: with `dataLen = 59`, `(pos - 40) + 8 * 8184 + 59
 = 8 + 65472 + 59 = 65539 > 65535`, so `walkChain` / `ipv6Walk` rejects the
 non-first fragment with `.fragmentTooLong 50` (RFC 8200 4.5). -/
 theorem m_ip_3_neg_nonfirst_frag_exceeds_65535_rejected :
@@ -377,7 +377,7 @@ theorem m_ip_3_neg_nonfirst_frag_exceeds_65535_rejected :
   refine ⟨by unfold nonFirstFrag6; decide +kernel, by unfold nonFirstFrag6; decide +kernel,
     Or.inr ⟨by unfold nonFirstFrag6; decide +kernel, Or.inr ⟨[.fragmentTooLong 50], hres, by simp⟩⟩⟩
 
-/-- Positive witness (m-IP-3): with `dataLen = 55`, `(pos - 40) + 8 * 8184 + 55
+/-- Positive witness: with `dataLen = 55`, `(pos - 40) + 8 * 8184 + 55
 = 8 + 65472 + 55 = 65535 ≤ 65535`, so `ipv6Walk` accepts the non-first fragment
 at data offset 56. -/
 theorem m_ip_3_pos_nonfirst_frag_exact_65535_accepted :

@@ -720,7 +720,7 @@ section host
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- `Tcp.row_would_owe_reset` on a Phase 3 or Phase 2 row (`IsClosingState` or
-`IsOpenDataState`): always `ok false` in 2H (since `tick_row_for_take` runs
+`IsOpenDataState`): always `ok false` (since `tick_row_for_take` runs
 before `row_would_owe_reset`). -/
 theorem row_would_owe_reset_phase3_spec (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
     (row : conn.Conn Bf Rn) (seg : arrive.Seg)

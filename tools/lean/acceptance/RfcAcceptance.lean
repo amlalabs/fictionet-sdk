@@ -687,10 +687,8 @@ that it can fail. It does not check the statement's form. A hypothesis on an
 arriving packet, or on the layer's own state, passes it when written as a
 `notation` over RFC spec constants, since a notation leaves no constant; and
 so does a conclusion of hand-written clauses with antecedents of their own,
-or an API that admits only some calls. `#stack_shape` checks the form, as
-checks B and C of the stack acceptance proposal define it
-(`crm/ideas/stack-acceptance-proposal-fable-20261123.md`, section 5).
-`core/verification/README.md`, "The shape of a top theorem", says how to use
+or an API that admits only some calls. `#stack_shape` checks the form (checks B and C).
+`base/core/verification/README.md`, "The shape of a top theorem", says how to use
 it.
 
 `#stack_shape t (starts := s₁ s₂ …)` refuses `t`, listing every check it
@@ -1453,8 +1451,7 @@ end StackShape
 /-! # The shape report: `#stack_shape_report`
 
 `#stack_shape` checks the form of a top theorem. The classes of holes found
-in the readings of link, IP, UDP and TCP
-(`crm/ideas/spec-hole-classes-sweep-20261124.md`) sit inside the readings it
+in the readings of link, IP, UDP and TCP sit inside the readings it
 accepts: the `Rfc` a top theorem names. `#stack_shape_report t` reads them.
 It is report only: it prints its findings as information and fails no
 build. When the plan's step 4 lands, its checks move into `#stack_shape`'s

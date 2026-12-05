@@ -1,13 +1,13 @@
 import RfcFormTcpHost
 import RfcFormTcpUniq
 
-/-! # TCP `rfc-form` Positive & Negative Witnesses (`R3-C9`, `R3-m5`, `M3`, `M6`, `m1`, `m9`)
+/-! # TCP `rfc-form` positive and negative witnesses
 
 Self-contained positive and negative witnesses exercising the whole-host and
 cross-incarnation TCP specification obligations in `RfcFormTcp` and
 `RfcFormTcpHost`:
 
-1. `R3-C9` + `m1` (`HostForm.HostRules` 4-tuple uniqueness across distinct live
+1. `HostForm.HostRules` (4-tuple uniqueness across distinct live
    connection records, including `.openActive` collision checks even when
    `x.pair = none`):
    - Positive: two distinct live records (`nm = 1`, `nm = 2`) owning different
@@ -20,11 +20,11 @@ cross-incarnation TCP specification obligations in `RfcFormTcp` and
    - Negative (2): record `nm = 2` issuing `.openActive` for `p1` (with
      `x.pair = some p1`) while `nm = 1` holds a live TCB for `p1` fails
      `(HostForm.form ...).Allowed` (for ALL `cs`).
-   - Negative (3, `m1`): record `nm = 2` issuing `.openActive` for `p1` with
+   - Negative (3): record `nm = 2` issuing `.openActive` for `p1` with
      `x.pair = none` while `nm = 1` holds a live TCB for `p1` STILL fails both
      `HostRules` and `(HostForm.form ...).Allowed` (for ALL `cs`).
 
-2. `R3-m5` (`m9` upgraded: genuine two-incarnation logs where incarnation 1
+2. Timestamps across incarnations (genuine two-incarnation logs where incarnation 1
    validly ends via passive OPEN + CLOSE + `.userClose`, and `localAddress`
    consistency on `.closed` / `.discarded`):
    - Positive (1): genuine 2-incarnation log with non-decreasing timestamps
@@ -1005,9 +1005,9 @@ private theorem recReads_openActiveNone_pair {Secret : Type} {cfgOf : Secret →
         subst hlocalAddr; subst hlp; subst hrs; rfl
   exact ⟨c, hinc, hpairEq⟩
 
-/-! ## R3-C9 + m1: 4-tuple uniqueness & `.openActive` collision (including `x.pair = none`) -/
+/-! ## 4-tuple uniqueness & `.openActive` collision (including `x.pair = none`) -/
 
-/-- Positive witness log for `R3-C9`: record `1` opens and sends `<SYN>` for `p1`,
+/-- Positive witness log: record `1` opens and sends `<SYN>` for `p1`,
 then record `2` opens and sends `<SYN>` for `p2 ≠ p1`. Both records have valid
 endpoint traces starting with `.openActive`. -/
 private def r3c9PosLog : List (HostEv Unit) :=
@@ -1134,7 +1134,7 @@ private theorem r3c9Pos_recReads_2 :
         (by decide +kernel) (by decide +kernel) (by decide +kernel) rfl
         (by unfold IsnFormulaOk; decide +kernel))).1
 
-/-- `R3-C9` positive witness (`m9` upgraded): two distinct live records (`nm = 1`
+/-- Positive witness: two distinct live records (`nm = 1`
 and `nm = 2`) owning different 4-tuples (`p1 ≠ p2`) with genuine `.openActive` +
 wire `<SYN>` endpoint logs satisfy FULL `(HostForm.form ...).Allowed`. -/
 theorem r3c9_pos_two_connections_allowed :
@@ -1310,7 +1310,7 @@ theorem r3c9_pos_two_connections_allowed :
   · rw [r3c9Pos_recordAt_1_after_4]; exact List.mem_singleton.mpr rfl
   · rw [r3c9Pos_recordAt_2_after_4]; exact List.mem_singleton.mpr rfl
 
-/-- Negative witness (1) for `R3-C9`: two distinct records (`nm = 1` and `nm = 2`)
+/-- Negative witness (1): two distinct records (`nm = 1` and `nm = 2`)
 each starting with `.openActive` and sending `<SYN>` for the identical 4-tuple `p1`. -/
 private def r3c9NegDupLog : List (HostEv Unit) :=
   [ .conn 1 (evOpenActive p1 1)
@@ -1318,7 +1318,7 @@ private def r3c9NegDupLog : List (HostEv Unit) :=
   , .conn 2 (evOpenActive p1 2)
   , .conn 2 evSyn1At2 ]
 
-/-- `R3-C9` negative witness (1, `m9` upgraded): two distinct records (`1 ≠ 2`)
+/-- Negative witness 1: two distinct records (`1 ≠ 2`)
 simultaneously holding live TCBs for `p1` are NOT `Allowed` for ANY `cs`. -/
 theorem r3c9_neg_duplicate_four_tuple_not_allowed :
     ¬ (HostForm.form Unit exWireCfgOf 0 0 ecfg).Allowed r3c9NegDupLog := by
@@ -1340,14 +1340,14 @@ theorem r3c9_neg_duplicate_four_tuple_not_allowed :
   have huniq := hrules.2.2.1 4 1 2 p1 (by decide) (by rw [ht1]; exact List.mem_singleton.mpr rfl)
   exact huniq (by rw [ht2]; exact List.mem_singleton.mpr rfl)
 
-/-- Negative witness (2) for `R3-C9`: record `2` issues `.openActive` for `p1`
+/-- Negative witness (2): record `2` issues `.openActive` for `p1`
 (with `x.pair = some p1`) while record `1` already holds a live TCB for `p1`. -/
 private def r3c9NegOpenLog : List (HostEv Unit) :=
   [ .conn 1 (evOpenActive p1 1)
   , .conn 1 evSyn1
   , .conn 2 (evOpenActive p1 2) ]
 
-/-- `R3-C9` negative witness (2, `m9` upgraded): record `2` issuing `.openActive`
+/-- Negative witness 2: record `2` issuing `.openActive`
 for `p1` while record `1` holds a live TCB for `p1` is NOT `Allowed` for ANY `cs`. -/
 theorem r3c9_neg_openActive_collision_not_allowed :
     ¬ (HostForm.form Unit exWireCfgOf 0 0 ecfg).Allowed r3c9NegOpenLog := by
@@ -1414,7 +1414,7 @@ theorem r3c9_m1_neg_openActive_pair_none_not_allowed :
     rfl rfl (Or.inr ⟨c2, by rw [hsub2len]; exact hinc2, hpair2⟩) 1 (by decide)
   exact hno (by rw [ht1]; exact List.mem_singleton.mpr rfl)
 
-/-! ## R3-m5 (`m9` upgraded): Cross-incarnation timestamp monotonicity & `localAddress` consistency -/
+/-! ## (`m9` upgraded): Cross-incarnation timestamp monotonicity & `localAddress` consistency -/
 
 /-- Incarnation 1 validly opens passively, closes, and ends via `.userClose` at `t = 100`. -/
 private def inc1At100 : Conn Unit := ⟨.fresh, exWireAgreed, [], passiveClosedEvs 100⟩
@@ -1458,7 +1458,7 @@ private theorem r3m5_two_inc_non_time_clauses (t2 : Nat) :
     · exact endpointTrace_passive_closed 100
     · exact endpointTrace_passive_only t2
 
-/-- `R3-m5` positive witness (`m9` upgraded): genuine two-incarnation log with
+/-- Positive witness: genuine two-incarnation log with
 non-decreasing timestamps (`t = 100` then `t = 150`) satisfies FULL
 `(TcpProtoSpec.form ...).Allowed`. -/
 theorem r3m5_pos_two_inc_allowed :
@@ -1484,7 +1484,7 @@ theorem r3m5_pos_two_inc_allowed :
     simp only [Ev.time, Entry.time, Event.time, evOpenPassive, Option.some.injEq] at hta htb; omega
   · intro _ hb; cases hb
 
-/-- `R3-m5` negative witness (`m9` upgraded, part 1): the genuine two-incarnation
+/-- Negative witness part 1: the genuine two-incarnation
 log `[inc1At100, inc2At50]` satisfies EVERY non-timestamp clause of `Reads`
 (including `Linked`, `Reopens`, and FULL `EndpointTrace` for both incarnations),
 so ONLY the cross-incarnation `Pairwise` timestamp clause rejects it. -/
@@ -1507,7 +1507,7 @@ theorem r3m5_neg_two_inc_only_pairwise_fails :
   have hle := hpw.1 (evOpenPassive 50) hmem 100 50 rfl rfl
   omega
 
-/-- Host-level `R3-m5` negative witness: decreasing timestamps across incarnations
+/-- Negative witness: decreasing timestamps across incarnations
 on a host record violate `(HostForm.form ...).Allowed` for EVERY `cs`. -/
 private def r3m5NegTimeHostLog : List (HostEv Unit) :=
   (passiveClosedEvs 100 ++ [evOpenPassive 50]).map fun e => .conn 1 ⟨some p1, none, e⟩
@@ -1567,7 +1567,7 @@ private theorem rstArriving_accepted (reportedLocal : AddressesRoutes.Address) :
     (mkRstArriving reportedLocal).Accepted :=
   ⟨net12, rfl, rstBytes_received⟩
 
-/-- `R3-m5` positive witness (`.closed` event): `a.s.ip.localAddress = a.destination`
+/-- Positive witness (`.closed` event): `a.s.ip.localAddress = a.destination`
 satisfies `HostForm.EvOk`. -/
 theorem r3m5_pos_closed_localAddress_evOk :
     EvOk (fun _ => ([] : List (Inc Unit))) []
@@ -1577,7 +1577,7 @@ theorem r3m5_pos_closed_localAddress_evOk :
   have hrst : (mkRstArriving addr1).arrival.segment.header.flags.rst = true := by decide +kernel
   simp [ClosedOk, hrst]
 
-/-- `R3-m5` positive witness (`.discarded` event): `s.ip.localAddress = dst`
+/-- Positive witness (`.discarded` event): `s.ip.localAddress = dst`
 satisfies `HostForm.EvOk`. -/
 theorem r3m5_pos_discarded_localAddress_evOk :
     EvOk (fun _ => ([] : List (Inc Unit))) []
@@ -1590,7 +1590,7 @@ private def r3m5PosHostLog : List (HostEv Unit) :=
   [ .closed 10 (mkRstArriving addr1) none
   , .discarded 20 addr2 addr1 (mkDiscardSegIn addr1) .tooShort ]
 
-/-- `R3-m5` positive witness (whole host): non-decreasing timestamps (`10 ≤ 20`) across
+/-- Positive witness (whole host): non-decreasing timestamps (`10 ≤ 20`) across
 host events together with matching `localAddress = destination` / `dst` satisfy full
 `HostForm.HostRules`. -/
 theorem r3m5_pos_hostRules_monotonic_and_localAddress :
@@ -1611,7 +1611,7 @@ theorem r3m5_pos_hostRules_monotonic_and_localAddress :
     simp only [List.mem_singleton] at hb; subst hb
     simp [HostEv.time] at hta htb; omega
 
-/-- `R3-m5` negative witness (`.closed` mismatch): `a.s.ip.localAddress ≠ a.destination`
+/-- Negative witness (`.closed` mismatch): `a.s.ip.localAddress ≠ a.destination`
 violates `HostForm.EvOk`. -/
 theorem r3m5_neg_closed_localAddress_mismatch_violates_evOk
     (cs : Nat → List (Inc Unit)) (pre : List (HostEv Unit)) :
@@ -1619,7 +1619,7 @@ theorem r3m5_neg_closed_localAddress_mismatch_violates_evOk
   intro h
   exact addr1_ne_addr2 h.1.symm
 
-/-- `R3-m5` negative witness (`.discarded` mismatch): `s.ip.localAddress ≠ dst`
+/-- Negative witness (`.discarded` mismatch): `s.ip.localAddress ≠ dst`
 violates `HostForm.EvOk`. -/
 theorem r3m5_neg_discarded_localAddress_mismatch_violates_evOk
     (cs : Nat → List (Inc Unit)) (pre : List (HostEv Unit)) :
@@ -1627,7 +1627,7 @@ theorem r3m5_neg_discarded_localAddress_mismatch_violates_evOk
   intro h
   exact addr1_ne_addr2 h.1.symm
 
-/-! ## M6: RFC 9293 §3.9.2.2 MUST-54 ICMP demultiplexing in `HostForm.EvOk` -/
+/-! ## RFC 9293 §3.9.2.2 MUST-54 ICMP demultiplexing in `HostForm.EvOk` -/
 
 private def mkOrigIpv4Header (srcBytes dstBytes : Bytes) : Bytes :=
   [0x45, 0, 0, 40, 0, 0, 0x40, 0, 64, 6, 0, 0] ++ srcBytes ++ dstBytes
@@ -1787,7 +1787,7 @@ theorem m6_neg_icmp_no_live_tcb_violates_evOk :
   rintro ⟨_, -, -, hholds, -⟩
   simp [Holds, recordAt, stateOf, current] at hholds
 
-/-! ## M3: RFC 9293 §3.10.7.1 / §3.6.1 MAY-2 `(c.start == .reopened)` wiring -/
+/-! ## RFC 9293 §3.10.7.1 / §3.6.1 MAY-2 `(c.start == .reopened)` wiring -/
 
 private def peerSynSeg : Segment :=
   { header :=
@@ -1963,7 +1963,7 @@ theorem m3_pos_reopened_flag_allows_syn_and_live :
     rw [hlive] at hbad
     exact Bool.false_ne_true hbad.1
 
-/-- **v2.1 `Start.resumed (reopened : Bool)` Positive & Negative:** On a double
+/-- **`Start.resumed (reopened : Bool)` Positive & Negative:** On a double
 TIME-WAIT reopen where `b` itself began `.reopened` and `c` (`.reopened`) aborts
 back to `b` via `.toListenTimeout`, `Follows (some b) c d` requires
 `d.start = .resumed true` (`d.start.isReopened = true`, preserving
@@ -1999,7 +1999,7 @@ theorem v21_resumed_reopened_pos_neg :
 
 #print axioms v21_resumed_reopened_pos_neg
 
-/-- **2H S2 Option A Positive & Negative:** An active OPEN record (`activeOpen = true`)
+/-- **Option A Positive & Negative:** An active OPEN record (`activeOpen = true`)
 owns its 4-tuple `[p1]` in `stateOf` immediately upon `.openActive` (even while
 `phase = .start` before `<SYN>` is emitted), whereas a passive OPEN record
 (`listens = true`, `activeOpen = false`) holds `tcbs = []` and `listening = [aw]`
@@ -2017,7 +2017,7 @@ theorem s2_stateOf_active_open_pos_neg :
 
 #print axioms s2_stateOf_active_open_pos_neg
 
-/-! ## Return to LISTEN beside another listener (#307) -/
+/-! ## Return to LISTEN beside another listener -/
 
 private def evOpenPassiveTag (addr : Option AddressesRoutes.Address) (t : Nat) : Tagged Unit :=
   ⟨none, some (.passive ⟨addr, 12345, none⟩), .entry (.user t (.openPassive addr))⟩

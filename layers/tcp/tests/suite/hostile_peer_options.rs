@@ -1,5 +1,5 @@
-//! Options, timestamps, RST and RFC 5961 behaviour under a hostile peer
-//! (option checks O1–O7, plus hostile-segment & PAWS regressions).
+//! Options, timestamps, RST and RFC 5961 behaviour under a hostile peer,
+//! with hostile-segment and PAWS regressions.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common::Opens;
@@ -327,7 +327,7 @@ fn forged_timestamp_then_text(flags: u8) -> (u32, u32, usize) {
     (before, after_forged, b.rows[0].receive_queue())
 }
 
-/// O1: RFC 5961 §5.2 bad-ACK drop must not poison TS.Recent.
+/// RFC 5961 §5.2 bad-ACK drop must not poison TS.Recent.
 #[test]
 fn a_segment_dropped_by_the_ack_check_does_not_move_ts_recent() {
     let (before, after, got) = forged_timestamp_then_text(F_ACK | F_PSH);
@@ -341,7 +341,7 @@ fn a_segment_dropped_by_the_ack_check_does_not_move_ts_recent() {
     );
 }
 
-/// O1: segment without ACK bit must not poison TS.Recent.
+/// Segment without ACK bit must not poison TS.Recent.
 #[test]
 fn a_segment_without_ack_does_not_move_ts_recent() {
     let (before, after, got) = forged_timestamp_then_text(F_PSH);
@@ -355,7 +355,7 @@ fn a_segment_without_ack_does_not_move_ts_recent() {
     );
 }
 
-/// O1: challenged SYN in synchronized state must not poison TS.Recent.
+/// Challenged SYN in synchronized state must not poison TS.Recent.
 #[test]
 fn a_challenged_syn_does_not_move_ts_recent() {
     let (before, after, got) = forged_timestamp_then_text(F_SYN);
@@ -390,7 +390,7 @@ fn warm_pair() -> (Host, Host) {
     (a, b)
 }
 
-/// O2: unacceptable segments must not overwrite `last_rx_ack_window` and
+/// Unacceptable segments must not overwrite `last_rx_ack_window` and
 /// suppress fast retransmit.
 #[test]
 fn unacceptable_segments_do_not_reset_duplicate_ack_counting() {
@@ -482,7 +482,7 @@ fn duplicate_acks_alone_trigger_a_fast_retransmit() {
     assert!(resent_at_once);
 }
 
-/// O2 (keep-alive): an out-of-window forged segment must not reset
+/// Keep-alive: an out-of-window forged segment must not reset
 /// `last_heard` or `probes_unanswered` to keep a dead connection alive.
 #[test]
 fn unacceptable_segments_do_not_reset_keep_alive_heard() {
@@ -509,7 +509,7 @@ fn unacceptable_segments_do_not_reset_keep_alive_heard() {
     );
 }
 
-/// O4: ABORT RST carries Timestamps when agreed (RFC 7323 §§3.2, 5.2).
+/// ABORT RST carries Timestamps when agreed (RFC 7323 §§3.2, 5.2).
 #[test]
 fn an_abort_reset_carries_timestamps_when_agreed() {
     let (mut a, _b) = pair_at(true, 1);
@@ -524,7 +524,7 @@ fn an_abort_reset_carries_timestamps_when_agreed() {
     );
 }
 
-/// O4: RST for closed port echoes the triggering segment's TSval with TSval=0.
+/// RST for closed port echoes the triggering segment's TSval with TSval=0.
 #[test]
 fn a_reset_for_no_connection_echoes_the_segments_tsval() {
     let mut b = made(1, 4096, 7);
@@ -544,7 +544,7 @@ fn a_reset_for_no_connection_echoes_the_segments_tsval() {
     );
 }
 
-/// O5: TSval carries a per-connection offset (RFC 7323 §7.1).
+/// TSval carries a per-connection offset (RFC 7323 §7.1).
 #[test]
 fn tsvals_carry_a_per_connection_offset() {
     let mut a = made(2, 4096, 1000);
@@ -574,7 +574,7 @@ fn tsvals_carry_a_per_connection_offset() {
     );
 }
 
-/// O3: a full reset queue does not drop an ACK for a row whose RTO is due
+/// A full reset queue does not drop an ACK for a row whose RTO is due
 /// when R2 is not reached.
 #[test]
 fn a_full_reset_queue_does_not_drop_an_ack_that_owes_no_reset() {
@@ -600,7 +600,7 @@ fn a_full_reset_queue_does_not_drop_an_ack_that_owes_no_reset() {
     assert_eq!(got, Arrived::Row(0), "the ACK was not taken");
 }
 
-/// O6: challenge-ACK interval is tunable (RFC 5961 §7).
+/// Challenge-ACK interval is tunable (RFC 5961 §7).
 #[test]
 fn challenge_ack_interval_is_tunable() {
     let (mut a, _b) = pair_at(false, 1);
@@ -628,7 +628,7 @@ fn challenge_ack_interval_is_tunable() {
     assert_eq!(drain(&mut a, 5_100).len(), 1);
 }
 
-/// O7: tolerant receiver option parsing accepts non-zero padding after EOL
+/// Tolerant receiver option parsing accepts non-zero padding after EOL
 /// and skips known options with a wrong length (RFC 9293 §3.1 MUST-7/MUST-69).
 #[test]
 fn tolerant_option_decode_accepts_nonzero_eol_padding_and_skips_wrong_length() {

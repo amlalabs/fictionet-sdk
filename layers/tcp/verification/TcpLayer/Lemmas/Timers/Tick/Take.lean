@@ -15,7 +15,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 
-/-! # Phase 4 (`TcpLayerTopTimersTickTake`): `Tcp.tick_row_for_take` on v2.2
+/-! # Phase 4 (`TcpLayerTopTimersTickTake`): `Tcp.tick_row_for_take`
 
 `tick_row_for_take_spec`: the arrival tick of `take_general` reads the row at `at_`,
 moves its clock to `max row.now now`, runs `Conn::tick` when the wake is reached (or at

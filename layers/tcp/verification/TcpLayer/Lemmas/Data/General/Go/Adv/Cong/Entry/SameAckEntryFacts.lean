@@ -546,7 +546,7 @@ theorem rtoRecoveryPoint_none_after_ack_cover
 /-- **The SACK entry's step on `cong_sync`, from the row just before it.** `x` is the row the
 ACK check holds right before `enter_sack_recovery` and `inc` the record's log up to the entry
 (on an advancing ACK: the receive, its RTT sample, its urgent report and the pre-entry congestion
-record, RULING 2026-11-29 10:47:51), with `cong_sync` of `x` on `inc` (`hpre`). The entry
+record), with `cong_sync` of `x` on `inc` (`hpre`). The entry
 appends its reaction (`entryReaction`): the loss detection starts an episode at SND.NXT with
 the flight SND.NXT - SND.UNA, the congestion record after it grows nothing, and the loss
 detection ends the premise of every earlier repair. `c'` is the row after the entry

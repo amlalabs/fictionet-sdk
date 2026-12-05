@@ -26,7 +26,7 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopInv
 
-/-! # Frozen v2 4-group relational invariant (`TcpTopInv` / `TcpTopRel`) for `layers/tcp`
+/-! # The 4-group relational invariant (`TcpTopInv` / `TcpTopRel`) for `layers/tcp`
 
 The frozen top-level invariant shared by all 4 parallel proof phases:
 * Phase 1 (`Handshake`): `TcpLayerTopHandshake` — `Tcp.new`, `take_general` dispatch,
@@ -40,7 +40,7 @@ The frozen top-level invariant shared by all 4 parallel proof phases:
   2 MSL, `alive.rs` keep-alive/user-timeout, `choose_len`/`emit`/`unsent`/`deferred`,
   `unblocked`, `wake`, and `MeetsRfc.progress` (`rank`, `burst`).
 
-Design invariants (Carbon blueprint + durability rules + v2 4-phase audit):
+Design invariants:
 1. **No `prepared_ok` in `Rel`** (`Reach.prepare` can be followed by `call`/`arrive`
    without `emit`; prepared validity is established locally inside `MeetsRfc.prepare`).
 2. **4 disjoint invariant groups**: `RowsInv`, `NotBeforeInv`, `DueInv`, `CleanAt`

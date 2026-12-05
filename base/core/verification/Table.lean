@@ -6,7 +6,7 @@ public import FictionetCore
 
 /-! # The fixed table
 
-Theorems about the Aeneas translation of `core/src/table.rs`, one per
+Theorems about the Aeneas translation of `base/core/src/table.rs`, one per
 translated function, each stated for every input. The rows of a table `t`
 are the list `t.rows.val` (always `N` long); a row is `none` when vacant
 and `some (k, v)` when it holds key `k` and value `v`.

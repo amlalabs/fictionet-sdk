@@ -58,8 +58,8 @@ section OfferDischarge
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- Receipt for the idle-restart congestion reduction step (`restart_after_idle = ok (true, restarted)`
-→ `plan_row = ok (PLAN_AGAIN, restarted, built)`), parameterized cleanly pending the RFC
-`CongestionStepOk` ruling after IPv4 Source Quench. -/
+→ `plan_row = ok (PLAN_AGAIN, restarted, built)`), parameterized over the RFC
+`CongestionStepOk` after IPv4 Source Quench. -/
 def IdleRestartReceipt (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}

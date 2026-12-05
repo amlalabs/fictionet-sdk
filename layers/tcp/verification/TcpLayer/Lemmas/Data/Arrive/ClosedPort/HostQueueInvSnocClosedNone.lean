@@ -40,7 +40,7 @@ open TcpLayerAcceptable (ok_of_spec)
 
 /-! # Closed-port arrival helpers (`TcpLayerTopDataArriveClosedPort`)
 
-Pure, 2G/2H-independent building blocks for the closed-port path reached in
+Pure building blocks for the closed-port path reached in
 `Tcp.take_general` when `tick_row_for_take` closes an open data row and
 `Tcp.find_for` returns `none`:
 * `hostReads_snoc_closed`: preserves `HostReads` under appending

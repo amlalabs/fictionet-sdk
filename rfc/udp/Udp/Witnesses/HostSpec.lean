@@ -163,7 +163,7 @@ section
 set_option autoImplicit false
 namespace Udp.Host.AuditClaude
 open Udp Udp.Host
-/-- Negative witness 1 (m-UDP-1): discarding the 4-octet ICMPv6 UDP quote on
+/-- Negative witness 1: discarding the 4-octet ICMPv6 UDP quote on
 ordinary non-tunnel `port53` is REJECTED by `IcmpAllowed`. -/
 theorem m_udp_1_neg_4byte_ipv6_quote_discard_rejected (logged : Bool) :
     ¬ IcmpAllowed [port53] [host6] noTunnelPorts icmp6Quote4 (.discarded logged) := by
@@ -172,7 +172,7 @@ theorem m_udp_1_neg_4byte_ipv6_quote_discard_rejected (logged : Bool) :
   · exact hnosent port53 (by simp) m_udp_1_pos_4byte_ipv6_quote_passed_up.2.2.2.1
   · exact hnoact m_udp_1_pos_4byte_ipv6_quote_passed_up.2.2.2.2
 
-/-- Positive witness 2 (m-UDP-1): discarding the 8-octet zero-checksum ICMPv6
+/-- Positive witness 2: discarding the 8-octet zero-checksum ICMPv6
 quote on ordinary non-tunnel `port53` IS allowed by `IcmpAllowed`. -/
 theorem m_udp_1_pos_8byte_zero_checksum_discarded :
     IcmpAllowed [port53] [host6] noTunnelPorts icmp6Quote8Zero (.discarded false) := by

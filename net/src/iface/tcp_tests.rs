@@ -1281,7 +1281,7 @@ fn constructors_reach_their_states() {
     let _ = IpAddress::Ipv4(REMOTE_ADDR);
 }
 
-/// Audit round 2 U2: `Socket::set_nagle_enabled` forwards to `Conn::set_nagle`
+/// `Socket::set_nagle_enabled` forwards to `Conn::set_nagle`
 /// and survives `connect`/`listen` via `restore_socket_settings`.
 #[test]
 fn test_socket_nagle_setting_forwarded_to_conn() {

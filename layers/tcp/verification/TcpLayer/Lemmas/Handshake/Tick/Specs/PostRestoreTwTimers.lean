@@ -216,7 +216,7 @@ theorem limitedCleared_facts {B E : Type} (c : conn.Conn B E) :
 /-! ## `alive.Conn.idle_due` on `SynSent` / `SynReceived` -/
 
 /-- Exact user-timeout firing predicate on `SynSent`/`SynReceived` matching
-2H `alive.Conn.idle_due` (including the `now = seq.FAR` saturating-deadline case). -/
+`alive.Conn.idle_due` (including the `now = seq.FAR` saturating-deadline case). -/
 def UtDueSyn {B E : Type} (c : conn.Conn B E) (now : U64) : Prop :=
   (c.user_timeout_at ≠ seq.FAR ∧ c.user_timeout_at.val ≤ now.val) ∨
   (now = seq.FAR ∧ c.user_timeout_ms.val < seq.FAR.val ∧

@@ -119,12 +119,12 @@ private theorem emit_state_back (C : EmitRecCtx mem laws config key s' s'' cs l 
   all_goals rw [e] at h; simp at h
 
 /- `RowRecovery.retrans_origin_sync` across the emit: a retransmission timeout at a clock where
-`now + RTO` saturates (`RtoProgressClock`) leaves the timer at FAR with data outstanding. Since
-native 437341df5e (`Conn::sent`, output.rs) the resend at SND.UNA then resets `una_since` and
+`now + RTO` saturates (`RtoProgressClock`) leaves the timer at FAR with data outstanding. In
+`Conn::sent` (output.rs) the resend at SND.UNA then resets `una_since` and
 `retransmissions` only when the timer was stopped (`timers.retransmit == FAR` and nothing was
 outstanding, `prev_max == send.una`) or under the ECN hold, so the stall and its timeout count
 go on, as the log has them (`stalledSince_sent_keep`; `retransmissionTimeouts_snoc_other`).
-Native run: `layers/tcp/tests/timer_witness.rs` `a_late_clock_resend_keeps_the_timeout_count`. -/
+Native run: `layers/tcp/tests/suite/retransmission_deadline.rs` `a_late_clock_resend_keeps_the_timeout_count`. -/
 
 theorem emit_handoff_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :

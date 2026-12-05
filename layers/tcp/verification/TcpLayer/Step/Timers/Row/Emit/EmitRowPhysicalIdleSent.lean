@@ -42,7 +42,7 @@ namespace TcpLayerTopTimersRowEmit
 
 section ClockDomains
 
-/-! ## Section 4: Explicit two-clock-domain split (`#576`)
+/-! ## Section 4: Explicit two-clock-domain split
 
 1. **Ordinary retry clock domain (`ordinaryRtoStallSince` / `retrans.retry_since`)**:
    * Fresh wire send (`first_handoff = .None`, `timers.retransmit = seq.FAR`) -> `retry_since = now`,
@@ -135,7 +135,7 @@ theorem emit_row_ordinary_retry_armed {B E Message : Type}
   armed_retry_readback_after_send old row' a tr x m hcore.send_una_eq
     hclk_kept hcnt_kept holdest hclk0 hcnt0
 
-/-- **Domain B — Physical wire stall clock (`#576`):** `alive.Conn.idle_sent` writes
+/-- **Domain B — Physical wire stall clock:** `alive.Conn.idle_sent` writes
 `outstanding_since := now` on the first occupied wire send (`(0 < text ∨ syn_fin ≠ 0) ∧
 send.max = send.una`), matching physical `stalledSince a (tr ++ [.sent x m]) = some now.val`
 even when `first_handoff = .Deferred` had an earlier deferral origin time. -/

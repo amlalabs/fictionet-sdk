@@ -37,8 +37,8 @@ Every live `RowMatchesInc` update uses `TcpLayerTopFrame.rowMatchesInc_step` /
 The theorems are cleanly parameterized on `TcpLayerTopRowRecovery.RowRecovery` together with the
 three missing deferred-origin invariants (`DeferredOriginFacts`: unheld armed retransmit timer
 implies `first_handoff = .Deferred`, deferred origin `syn`/`probe`/finiteness sync, and prefix
-SYN-origin sync), leaving `heldFuture` explicitly parameterized pending the `ecn_sync` /
-`EceTimerOk` vs `.timerExpired` pacing-release design ruling.
+SYN-origin sync), leaving `heldFuture` explicitly parameterized (`ecn_sync` /
+`EceTimerOk` vs `.timerExpired` pacing release).
 -/
 
 /-! The parts, each its own module:

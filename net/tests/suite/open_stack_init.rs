@@ -1,4 +1,4 @@
-//! The open-API stack built the way `NetOpenStackInit` (net/verification/NetTopCore.lean)
+//! The open-API stack built the way `NetOpenStackInit` (net/verification/NetProofs/Lemmas/TopCore.lean)
 //! says, on the real Rust code: `Stack::new` for a medium, address, MTU and seed;
 //! the MTU between IPv4's minimum reassembly size and ICMP's `MESSAGE_MAX`;
 //! TCP's ISN key, its own secret; `Tcp::new` and `Udp::new` on lawful storage.
@@ -31,7 +31,7 @@ use fictionet_stack::{
     IFACE_MAX_ADDR_COUNT, IpStep, Routing, Stack, TcpEthStep, UdpEthStep, Upper,
 };
 
-/// `FictionetSpec.Ip.ipv4MinReassembly` (rfc/ip/IpWireSpec.lean): the datagram
+/// `FictionetSpec.Ip.ipv4MinReassembly` (rfc/ip/Ip/Spec/WireSpec.lean): the datagram
 /// size every IPv4 host must reassemble (RFC 791 section 3.1).
 const IPV4_MIN_REASSEMBLY: usize = 576;
 

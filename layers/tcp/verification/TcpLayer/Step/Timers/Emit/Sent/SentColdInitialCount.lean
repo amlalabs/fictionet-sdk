@@ -30,7 +30,7 @@ namespace TcpLayerTopTimersEmitSent
 
 /-! # Phase 4 `output.Conn.sent` sub-helper specifications (`TcpLayerTopTimersEmitSent`)
 
-Exact totality and field-level specifications for all seven 2H-invariant
+Exact totality and field-level specifications for all seven invariant
 sub-helpers called inside `output.Conn.sent`:
 * `output.Conn.resent`
 * `alive.Conn.idle_sent`

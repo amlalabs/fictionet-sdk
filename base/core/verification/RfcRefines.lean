@@ -7,7 +7,7 @@ public import Machine
 An engine spec refines the RFC spec when everything it does the RFC allows,
 and everything the RFC requires it does. This file says what that is, once
 for every part (`Spec.RefinesRfc`). `LayerRfc.lean` states the same of the
-translated layers of `core/src/layer.rs`, over their own calls.
+translated layers of `base/core/src/layer.rs`, over their own calls.
 
 **The RFC spec as a part is proved against it (`Rfc`).** An RFC spec in
 `rfc/<p>` is relations per event, or a predicate on a log of events. Either
@@ -65,7 +65,7 @@ room, with nothing held, or has room and cannot take what it is offered
 (`Spec.nothing_allowed`), so the second half is what rules it out. An
 engine spec that answers every input but defers a duty the RFC gives no
 deadline, forever, behind a wake that keeps coming, meets both halves at
-every step; that is a fact about infinite courses, the liveness lane's.
+every step; that is a fact about infinite courses, which the liveness theorems state.
 
 **Items read as the RFC's (`Reading`).** An RFC spec is stated over its own
 items (octets, its own records); an engine spec and the Rust take and give

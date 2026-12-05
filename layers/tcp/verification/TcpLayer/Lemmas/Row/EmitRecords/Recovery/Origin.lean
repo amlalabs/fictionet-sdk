@@ -43,8 +43,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 With data outstanding after the emit, SND.UNA is the oldest RTO position, the native `una_since`
 is its ordinary RTO origin and the native count is the counted expiries, saturated.
 
-* Data outstanding before the send: `Conn::sent` keeps `una_since` and the count (native
-  5b83662f75: under the ECN hold too), and the spec keeps the stall (`retrans_origin_sync_sent_flight`).
+* Data outstanding before the send: `Conn::sent` keeps `una_since` and the count
+  (under the ECN hold too), and the spec keeps the stall (`retrans_origin_sync_sent_flight`).
 * Nothing outstanding before, a deferred first handoff: the stall began at the deferral; the send
   keeps it on both sides (`handoff_sync`).
 * Nothing outstanding before, no deferred handoff: the row's timer is stopped or the ECN hold is

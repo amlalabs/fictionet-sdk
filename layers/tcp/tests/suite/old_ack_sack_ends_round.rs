@@ -1,4 +1,4 @@
-//! Reachability of the scaffold case `est_old_moved` (ESTABLISHED, no
+//! Reachability of this case (ESTABLISHED, no
 //! retained FIN, accept, SEG.ACK < SND.UNA, the ACK check changes recovery
 //! or the episode's round count `ep_seg_sent`). In fast recovery with SACK,
 //! `ingest_sack_blocks` runs on every ACK with SACK blocks, old ones

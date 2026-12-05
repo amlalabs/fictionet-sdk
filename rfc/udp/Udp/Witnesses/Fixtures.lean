@@ -86,13 +86,11 @@ end
 section
 
 /-!
-# Cross-Model RFC Audit Positive & Negative Witnesses (`audit-claude-udp-ip`, `rfc/udp`)
+# ICMPv6 quotes shorter than the UDP header: witnesses
 
-Turns finding `m-UDP-1` from the independent cross-model audit
-(`audit-claude-udp-ip`, 2026-11-23) into permanent machine-checked **negative**
-and **positive** witnesses:
+Machine-checked **negative** and **positive** witnesses:
 
-* `m-UDP-1`: An ICMPv6 error quoting 4–7 UDP header octets for an ordinary
+* An ICMPv6 error quoting 4–7 UDP header octets for an ordinary
   (non-tunnel) port can identify the originating socket from the 4 port octets
   (RFC 4443 2.4 (a); RFC 1122 4.1.3.3), and that port never sends zero
   checksums (RFC 6936 section 4, item 10 does not authorize discarding it).
@@ -135,7 +133,7 @@ def icmp6Quote4 : IcmpError Unit :=
 def icmp6Quote8Zero : IcmpError Unit :=
   { icmp6Quote4 with quoted := [0, 53, 0x0f, 0xa0, 0, 8, 0, 0] }
 
-/-- Positive witness 1 (m-UDP-1): a 4-octet ICMPv6 UDP quote for ordinary
+/-- Positive witness 1: a 4-octet ICMPv6 UDP quote for ordinary
 non-tunnel `port53` is allowed to pass up to `port53` (RFC 4443 2.4 (a),
 RFC 1122 4.1.3.3). -/
 theorem m_udp_1_pos_4byte_ipv6_quote_passed_up :
@@ -150,7 +148,7 @@ theorem m_udp_1_pos_4byte_ipv6_quote_passed_up :
     intro _ hz
     simp [IcmpError.zeroChecksum, icmp6Quote4] at hz
 
-/-- Negative witness 2 (m-UDP-1): passing up an 8-octet ICMPv6 quote with an
+/-- Negative witness 2: passing up an 8-octet ICMPv6 quote with an
 explicit zero Checksum (`0x0000`) on ordinary non-tunnel `port53` is STILL
 REJECTED by `IcmpAllowed` (RFC 6936 section 4, item 10). -/
 theorem m_udp_1_neg_8byte_zero_checksum_passup_rejected :
@@ -171,35 +169,35 @@ end
 section
 
 /-!
-# Round-3 RFC Audit Positive and Negative Witnesses (`rfc/udp`)
+# Positive and negative witnesses for `rfc/udp`
 
 Concrete positive (valid RFC scenario accepted, proving zero deadlock /
-unsatisfiability) and negative (auditor counterexample rejected, proving zero
-vacuity) witnesses for the Round-3 UDP audit findings in `rfc/udp/`:
-* `R3-C2`, as changed on 2026-11-26: UDP keeps no PMTU of its own. A Packet
+unsatisfiability) and negative (counterexample rejected, proving zero
+vacuity) witnesses for these rules of `rfc/udp/`:
+* UDP keeps no PMTU of its own. A Packet
   Too Big or Fragmentation Needed about a receive port's datagram reaches that
   port as an ICMP error, and is never discarded; a send is bounded by IP's
   MMS_S, which follows the PMTU, and `GET_MAXSIZES` gives IP's answer (RFC
   1122 3.3.3, 4.1.3.3, 4.1.4; RFC 1191 6.2; RFC 8201 5.2).
-* `R3-C3`: per-datagram `SendRequest.requireChecksum` override on IPv6
+* Per-datagram `SendRequest.requireChecksum` override on IPv6
   zero-checksum tunnels (RFC 6936 section 4, item 4).
-* `R3-M2`: `SendFits` IPv4 32-bit option padding (RFC 791 3.1) and IPv6
+* `SendFits` IPv4 32-bit option padding (RFC 791 3.1) and IPv6
   Routing header overhead (RFC 8200 4; RFC 8085 3.2).
-* `R3-M3`: `NotSingleHost` forbidding ICMP errors to IPv4 `{0, <Host-number>}`
+* `NotSingleHost` forbidding ICMP errors to IPv4 `{0, <Host-number>}`
   (`0.x.y.z`, RFC 1122 3.2.1.3 (b), 3.2.2).
-* `R3-m1`: `QueryAllowed` giving IP's `GET_MAXSIZES` answer.
-* `R3-m2`: `ReceivePort.Overlaps` treating cross-family dual-stack sockets as
+* `QueryAllowed` giving IP's `GET_MAXSIZES` answer.
+* `ReceivePort.Overlaps` treating cross-family dual-stack sockets as
   disjoint.
 
-(`R3-C1`, `R3-C4`, `R3-M1`, and `R3-m3` host-level `Facts.Coherent` / `RunStep`
-witnesses live in `RfcFormUdpAuditR3Witnesses.lean` in `core/verification/rfc-form/`.)
+(The host-level `Facts.Coherent` / `RunStep` witnesses live in
+`RfcFormUdpAuditR3Witnesses.lean` in `layers/udp/verification/rfc-form/`.)
 -/
 
 namespace Udp.Host.AuditR3
 
 open Udp Udp.Host
 
-/-! ## R3-C2: a decreased PMTU reaches the sender; sends and sizes follow IP -/
+/-! ## a decreased PMTU reaches the sender; sends and sizes follow IP -/
 
 /-- IP's answers after it lowered the PMTU to 198.51.100.2 to 576 octets:
 MMS_S = 576 - 20 = 556 (RFC 1122 3.4; RFC 1191 6.1). -/
@@ -252,7 +250,7 @@ theorem fragNeeded_act : IcmpActOk [port1234] [exHost] noTunnelPorts fragNeeded 
   intro h6
   exact absurd h6 (by decide)
 
-/-- R3-C2 (Positive): a Fragmentation Needed about a datagram port 1234 sent
+/-- Positive: a Fragmentation Needed about a datagram port 1234 sent
 goes up to port 1234, whole. -/
 theorem r3_c2_pos_too_big_passed_up :
     PathTooBig fragNeeded ∧
@@ -262,7 +260,7 @@ theorem r3_c2_pos_too_big_passed_up :
   exact ⟨hptb, (too_big_reaches_sender [port1234] [exHost] noTunnelPorts fragNeeded hptb port1234
     (by simp) fragNeeded_sent fragNeeded_act).1, rfl⟩
 
-/-- R3-C2 (Negative): UDP may not drop that Fragmentation Needed: a host that
+/-- Negative: UDP may not drop that Fragmentation Needed: a host that
 does not pass it up to port 1234 is rejected. -/
 theorem r3_c2_neg_too_big_not_passed_up_rejected :
     (∀ logged st', ¬ Step (Message := Unit) { ports := [port1234] }
@@ -276,7 +274,7 @@ theorem r3_c2_neg_too_big_not_passed_up_rejected :
     simp only [List.mem_singleton] at hp
     exact hne (by rw [hp, he])
 
-/-- R3-C2 (Positive): with IP's MMS_S at 556 after the decrease, a 548-octet
+/-- Positive: with IP's MMS_S at 556 after the decrease, a 548-octet
 payload (556 octets with the header) fits. -/
 theorem r3_c2_pos_send_fits_ip_mmsS : SendFits facts556 req548 := by
   simp only [SendFits, Datagram.Fits, lengthLimit, effectiveOptionLen, paddedOptionLen,
@@ -284,7 +282,7 @@ theorem r3_c2_pos_send_fits_ip_mmsS : SendFits facts556 req548 := by
     List.length_replicate, List.length_nil, List.isEmpty_nil, ↓reduceIte, Bool.true_or]
   omega
 
-/-- R3-C2 (Negative): a 1400-octet datagram over IP's MMS_S of 556, without
+/-- Negative: a 1400-octet datagram over IP's MMS_S of 556, without
 local fragmentation, does not fit, so it is not sent (RFC 1122 3.3.3). -/
 theorem r3_c2_neg_send_over_ip_mmsS :
     ¬ SendFits facts556 req1400 ∧
@@ -300,7 +298,7 @@ theorem r3_c2_neg_send_over_ip_mmsS :
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hfits, _⟩ := hallow
   exact hnf hfits
 
-/-! ## R3-C3: RFC 6936 section 4, item 4 per-datagram `requireChecksum` -/
+/-! ## RFC 6936 section 4, item 4 per-datagram `requireChecksum` -/
 
 private def vxlanTunnels (mode : TunnelMode) : TunnelPorts :=
   ⟨[⟨mode, 4789, 4789, by decide, by decide, by decide⟩],
@@ -320,7 +318,7 @@ private def reqZeroTunnel : SendRequest :=
 private def reqKeepalive : SendRequest :=
   { reqZeroTunnel with requireChecksum := true }
 
-/-- R3-C3 (Positive): Over an IPv6 zero-checksum tunnel (port 4789), a normal
+/-- Positive: Over an IPv6 zero-checksum tunnel (port 4789), a normal
 datagram (`requireChecksum := false`) may omit the checksum, and a keepalive
 datagram (`requireChecksum := true`) is validly sent with a computed checksum. -/
 theorem r3_c3_pos_keepalive_computed_checksum (mode : TunnelMode) :
@@ -342,7 +340,7 @@ theorem r3_c3_pos_keepalive_computed_checksum (mode : TunnelMode) :
     simp only [sendVia, ipAddrs, reqKeepalive, reqZeroTunnel, exHost6, exPeer6] at hsent
     exact ⟨_, some exHost6, hsent⟩
 
-/-- R3-C3 (Negative — Auditor Counterexample): Over an IPv6 zero-checksum
+/-- Negative: Over an IPv6 zero-checksum
 tunnel (port 4789), when the application sets `req.requireChecksum := true`,
 `MayOmitChecksum` is `False` and `SendAllowed` rejects transmitting a zero
 UDP checksum. -/
@@ -367,12 +365,12 @@ theorem r3_c3_neg_keepalive_zero_checksum_rejected (mode : TunnelMode) :
     exact hdiff hx
   · cases hmay.1
 
-/-! ## R3-M2: `SendFits` IPv4 32-bit option padding and IPv6 Routing header overhead -/
+/-! ## `SendFits` IPv4 32-bit option padding and IPv6 Routing header overhead -/
 
 private def hop1 : Ipv6Address := ⟨List.replicate 15 0 ++ [3], rfl⟩
 private def hop2 : Ipv6Address := ⟨List.replicate 15 0 ++ [4], rfl⟩
 
-/-- R3-M2 (Positive): IPv4 sends that fit after 32-bit option padding and IPv6
+/-- Positive: IPv4 sends that fit after 32-bit option padding and IPv6
 sends that fit after subtracting the 40-byte Routing header satisfy `SendFits`. -/
 theorem r3_m2_pos_padded_v4_and_routed_v6_fit :
     SendFits { exFacts with localFragmentation := true }
@@ -397,7 +395,7 @@ theorem r3_m2_pos_padded_v4_and_routed_v6_fit :
       Bool.false_or, Bool.false_eq_true, ↓reduceIte, false_implies, true_and]
     omega
 
-/-- R3-M2 (Negative — Auditor Counterexamples 1, 2, 3):
+/-- Negative:
 1. IPv4 `options.length = 37` (padded to 40) with `data.length = 65470`
    exceeds 16-bit IPv4 Total Length (`60 + 65478 = 65538 > 65535`).
 2. IPv4 `localFragmentation = false`, `mmsS = 556`, `options.length = 5`
@@ -440,7 +438,7 @@ theorem r3_m2_neg_padding_and_routing_header_overflows :
       ↓reduceIte] at hle
     omega
 
-/-! ## R3-M3: `NotSingleHost` forbids ICMP errors to IPv4 `{0, <Host-number>}` -/
+/-! ## `NotSingleHost` forbids ICMP errors to IPv4 `{0, <Host-number>}` -/
 
 private def net0Addr : Address := .v4 [0, 0, 0, 5] rfl
 
@@ -454,7 +452,7 @@ private def net0Arrival : Arrival :=
     link := .unicast, sourceDirectedBroadcast := false, fromOutside := true,
     sourceAnycast := false }
 
-/-- R3-M3 (Positive): A datagram from unicast `198.51.100.2` to an unbound
+/-- Positive: A datagram from unicast `198.51.100.2` to an unbound
 port is allowed (and recommended) to elicit ICMP Port Unreachable. -/
 theorem r3_m3_pos_unicast_icmp_allowed :
     ArrivalAllowed { ports := [] } {} exArrival (.unclaimed true) := by
@@ -462,7 +460,7 @@ theorem r3_m3_pos_unicast_icmp_allowed :
   intro _
   decide
 
-/-- R3-M3 (Negative — Auditor Counterexample): A datagram from `0.0.0.5`
+/-- Negative: A datagram from `0.0.0.5`
 (`{0, <Host-number>}`) satisfies `NotSingleHost`, and `ArrivalAllowed` rejects
 sending ICMP Port Unreachable (`unclaimed true`) to it. -/
 theorem r3_m3_neg_net0_icmp_forbidden :
@@ -476,9 +474,9 @@ theorem r3_m3_neg_net0_icmp_forbidden :
   subst hctx'
   exact hpu rfl (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))
 
-/-! ## R3-m1 & R3-m2: `QueryAllowed` PMTU consistency and cross-family `Overlaps` -/
+/-! ## `QueryAllowed` PMTU consistency and cross-family `Overlaps` -/
 
-/-- R3-m1 (Positive + Negative): `GET_MAXSIZES` gives IP's answer, which
+/-- Positive + Negative: `GET_MAXSIZES` gives IP's answer, which
 follows the decreased PMTU: 556, never the link's 1480. -/
 theorem r3_m1_query_follows_ip :
     QueryAllowed ip556 (.maxSizes exHost exPeer 0) (.maxSizes 576 556) ∧
@@ -487,7 +485,7 @@ theorem r3_m1_query_follows_ip :
   rintro ⟨-, h⟩
   simp at h
 
-/-- R3-m2 (Positive + Negative): Same-family overlapping sockets overlap,
+/-- Positive + Negative: Same-family overlapping sockets overlap,
 while cross-family dual-stack sockets `(some v4, 5000, none)` and
 `(none, 5000, some (v6, 53))` do not overlap. -/
 theorem r3_m2_overlaps_family :

@@ -5,7 +5,7 @@ import Link.Facts.NdHost
 
 `RfcFormLink.lean` reads the station rules of `rfc/link` with frames already
 decoded and a reply sent in the event that receives its request. A layer of
-calls (`core/src/layer.rs`, `LayerRfc.lean`) takes the octets of a frame from
+calls (`base/core/src/layer.rs`, `LayerRfc.lean`) takes the octets of a frame from
 below in one call and writes its own frames in later calls (`prepare`,
 `emit`), and the unit IP sends crosses only when the link can send it
 (`header`, `wrap`). This file reads the same rules of `rfc/link` for such a

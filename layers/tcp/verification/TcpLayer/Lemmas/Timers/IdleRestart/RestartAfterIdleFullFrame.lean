@@ -38,7 +38,7 @@ namespace TcpLayerTopTimersIdleRestart
 
 section PlannerState
 
-/-! # Phase 4 (`TcpLayerTopTimersIdleRestart`): idle-restart (`PLAN_AGAIN`) receipt & audit
+/-! # Phase 4 (`TcpLayerTopTimersIdleRestart`): idle-restart (`PLAN_AGAIN`) receipt
 
 Discharges `TcpLayerTopTimersOfferRow.IdleRestartReceipt` (and the `RowsInvPlus` counterpart
 `idleRestartReceipt_plus`) on the two-pass `PLAN_AGAIN` branch where `output.Conn.plan`

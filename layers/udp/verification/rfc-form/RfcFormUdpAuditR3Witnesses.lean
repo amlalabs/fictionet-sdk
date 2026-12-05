@@ -1,21 +1,21 @@
 import RfcFormUdp
 
 /-!
-# Round-3 RFC Audit Positive and Negative Witnesses (`RfcFormUdp`)
+# Positive and negative witnesses for `RfcFormUdp`
 
 Concrete positive (valid RFC scenario accepted, proving zero deadlock /
-unsatisfiability) and negative (auditor counterexample rejected, proving zero
-vacuity) witnesses for the Round-3 UDP audit findings in `RfcFormUdp.lean`:
-* `R3-C1`: `sendFacts` depending on bound ports removes the `ownsSourcePort`
+unsatisfiability) and negative (counterexample rejected, proving zero
+vacuity) witnesses for these rules of `RfcFormUdp.lean`:
+* `sendFacts` depending on bound ports removes the `ownsSourcePort`
   deadlock after binding a port while still allowing `.portNotSenders` before
   binding (RFC 768 Fields & User Interface).
-* `R3-C4`: `Facts.Coherent` constrains `f.route`/`f.routeSegmentsLeft` when
+* `Facts.Coherent` constrains `f.route`/`f.routeSegmentsLeft` when
   `req.options = []` (RFC 8200 8.1), and reads `f.bootstrap` from the ports
   holding the bootstrap permission, so no configuration grants it (RFC 1122
   3.2.1.3 (a)).
-* `R3-M1`: `Facts.Coherent` requires `(facts.ephemeralDraw ports req).Valid
+* `Facts.Coherent` requires `(facts.ephemeralDraw ports req).Valid
   facts.ephemeral` (RFC 6056 3.3.1, 3.3.3).
-* `R3-m3`: `localFragmentation` is pinned at host level on `Facts` rather than
+* `localFragmentation` is pinned at host level on `Facts` rather than
   toggled per request (RFC 1122 3.3.3).
 -/
 
@@ -101,9 +101,9 @@ private theorem dynamicOwnFacts_coherent : dynamicOwnFacts.Coherent := by
     simp only [dynamicOwnFacts, dualHostView]
     cases req.destination.isV4 <;> rfl
 
-/-! ## R3-C1: Bound-port `ownsSourcePort` coherence (no deadlock!) -/
+/-! ## Bound-port `ownsSourcePort` coherence (no deadlock!) -/
 
-/-- R3-C1 (Positive): Under `dynamicOwnFacts` (where port 53 is initially
+/-- Positive: Under `dynamicOwnFacts` (where port 53 is initially
 unowned), (1) before binding port 53, sending from port 53 can be refused with
 `.portNotSenders`; (2) binding port 53 succeeds; and (3) sending from port 53
 after binding succeeds with zero deadlock! -/
@@ -156,7 +156,7 @@ theorem r3_c1_pos_bind_then_send_no_deadlock :
       maxLength, List.length_cons, List.length_nil, ↓reduceIte, Bool.true_or]
     omega
 
-/-- R3-C1 (Negative — Auditor Counterexample): A static `sendFacts` that leaves
+/-- Negative: A static `sendFacts` that leaves
 `ownsSourcePort = false` for port 53 even when port 53 is in `ports` is
 rejected by `Facts.Coherent`. -/
 theorem r3_c1_neg_static_unowned_bound_port_rejected :
@@ -171,9 +171,9 @@ theorem r3_c1_neg_static_unowned_bound_port_rejected :
     (Or.inr ⟨⟨none, 53, none⟩, List.mem_cons_self, rfl⟩)
   cases h53
 
-/-! ## R3-C4: `Facts.Coherent` constrains `route`/`routeSegmentsLeft` and `bootstrap` -/
+/-! ## `Facts.Coherent` constrains `route`/`routeSegmentsLeft` and `bootstrap` -/
 
-/-- R3-C4 (Positive): under `dynamicOwnFacts`, a send from a port holding the
+/-- Positive: under `dynamicOwnFacts`, a send from a port holding the
 bootstrap permission reads it, and one from any other port does not; the
 facts are coherent. -/
 theorem r3_c4_pos_bootstrap_read_from_state :
@@ -184,7 +184,7 @@ theorem r3_c4_pos_bootstrap_read_from_state :
         { srcPort := 69, destination := peer4, dstPort := 67, data := [] }).bootstrap = false :=
   ⟨dynamicOwnFacts_coherent, rfl, rfl⟩
 
-/-- R3-C4 (Negative 1 — Auditor Counterexample 1): Setting a bogus IPv6
+/-- Negative 1: Setting a bogus IPv6
 `route := [dead::beef]` with `routeSegmentsLeft := 1` when `req.options = []`
 (corrupting every outgoing IPv6 UDP checksum) is rejected by `Facts.Coherent`. -/
 theorem r3_c4_neg_phantom_route_rejected :
@@ -200,7 +200,7 @@ theorem r3_c4_neg_phantom_route_rejected :
       data := [1, 2, 3], options := [] }).2.2.2.2.2.2.2.1 rfl
   rcases hr with h | h <;> cases h
 
-/-- R3-C4 (Negative 2 — Auditor Counterexample 2): a configuration that grants
+/-- Negative 2: a configuration that grants
 the bootstrap permission to every send (`bootstrap := true`), so that one
 from a port that does not hold it may go from `0.0.0.0`, is rejected by
 `Facts.Coherent`. -/
@@ -216,9 +216,9 @@ theorem r3_c4_neg_configured_bootstrap_rejected :
       dstPort := 53, data := [1, 2, 3] }).2.2.2.2.2.2.1
   cases hi
 
-/-! ## R3-M1: `Facts.Coherent` requires valid `ephemeralDraw` -/
+/-! ## `Facts.Coherent` requires valid `ephemeralDraw` -/
 
-/-- R3-M1 (Positive): Under `dynamicOwnFacts` (Algorithm 2 with valid
+/-- Positive: Under `dynamicOwnFacts` (Algorithm 2 with valid
 `ephemeralDraw`), binding with `port = 0` succeeds and selects an ephemeral
 port in range. -/
 theorem r3_m1_pos_alg2_valid_draw_binds :
@@ -238,7 +238,7 @@ theorem r3_m1_pos_alg2_valid_draw_binds :
   refine ⟨(fun _ h => by cases h), validAlg2Draw_valid, (fun _ => true),
     ⟨(fun _ _ _ hp => by cases hp), (fun _ h => by cases h)⟩, by decide⟩
 
-/-- R3-M1 (Negative — Auditor Counterexample): Using Algorithm 2 (`.random`)
+/-- Negative: Using Algorithm 2 (`.random`)
 with the empty draw `{}` (`rands = []`) is rejected by `Facts.Coherent`. -/
 theorem r3_m1_neg_invalid_empty_draw_rejected :
     let badDrawFacts : Facts :=
@@ -248,9 +248,9 @@ theorem r3_m1_neg_invalid_empty_draw_rejected :
   have hv := hcoh.2.2.2.2.2.2.1 0 [] ⟨none, 0, none⟩
   exact absurd hv.1 (by decide)
 
-/-! ## R3-m3: Host-level `localFragmentation` (no per-request toggle) -/
+/-! ## Host-level `localFragmentation` (no per-request toggle) -/
 
-/-- R3-m3 (Negative): A host with `localFragmentation := false` cannot flip
+/-- Negative: A host with `localFragmentation := false` cannot flip
 `f.localFragmentation := true` on oversized send requests. -/
 theorem r3_m3_neg_per_request_frag_toggle_rejected :
     let badFragFacts : Facts :=

@@ -1077,7 +1077,7 @@ theorem icmp_truncated_v6_ordinary_allowed :
     IcmpActOk [exSender] [exHost6] noTunnelPorts { exIcmp6 with quoted := [0x04, 0xD2, 0, 53] } := by
   decide +kernel
 
-/-- R2-C1: A static-destination-port IPv6 zero-checksum tunnel (enabled on dstPort 53)
+/-- A static-destination-port IPv6 zero-checksum tunnel (enabled on dstPort 53)
 passes `IcmpActOk` for a legitimate ICMPv6 error quoting `(srcPort 1234, dstPort 53)`. -/
 theorem icmp_static_dstport_tunnel_ok (mode : TunnelMode) :
     let tp : TunnelPorts := ⟨[⟨mode, 53, 53, by decide, by decide, by decide⟩],
@@ -1093,13 +1093,13 @@ theorem icmp_static_dstport_tunnel_ok (mode : TunnelMode) :
   exact ⟨exSender, List.mem_singleton_self _, (ReceivePort.sentB_iff _ _ _).1 (by decide +kernel),
     rfl, Or.inr (by simp [TunnelEnabled, TunnelPorts.modeAt, tp])⟩
 
-/-- R2-M4: An ICMP error quoting a non-UDP IP protocol (e.g., TCP protocol 6)
+/-- An ICMP error quoting a non-UDP IP protocol (e.g., TCP protocol 6)
 never satisfies `ReceivePort.Sent`. -/
 theorem icmp_wrong_protocol_rejected :
     ¬ exSender.Sent [exHost] { exIcmp with protocol := 6 } := by
   rintro ⟨h, -⟩; cases h
 
-/-- R2-C2: With `dontFragment = true`, `SendFits` enforces `mmsS` even when
+/-- With `dontFragment = true`, `SendFits` enforces `mmsS` even when
 `localFragmentation = true` (RFC 1191 6.2). -/
 theorem sendFits_df_enforces_mmsS :
     ¬ SendFits { exFacts with localFragmentation := true, mmsS := 556 }

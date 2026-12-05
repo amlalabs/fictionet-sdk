@@ -182,7 +182,7 @@ structure ClockInv (mem : memory.Memory M Bf Rn Rw Ow)
 /-- Host-level two-stage pending `<RST>` queues (`self.owed` + per-row
 `Reset::Owed`), Form 2 `deferred_mask` (`DEFERRED_ROWS` / `DEFERRED_OWED`), and
 asynchronous upward report synchronization (`reports_owed` + `pendingReports`).
-NOTE: `s.prepared` is intentionally NOT constrained here (Carbon §3.1 Bug #1). -/
+NOTE: `s.prepared` is intentionally NOT constrained here. -/
 structure HostQueueInv (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
     (l : List (CallsEv Msg)) : Prop where
@@ -489,7 +489,7 @@ structure DueInv (mem : memory.Memory M Bf Rn Rw Ow)
         (entries inc.log) inc.start.isReopened →
     row.reports.pending = true ∧ s.reports_owed = true
 
-/-- Frozen v2 4-group relational invariant for `Tcp` over `HostCalls.form`. -/
+/-- The 4-group relational invariant for `Tcp` over `HostCalls.form`. -/
 structure TcpTopInv (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize)

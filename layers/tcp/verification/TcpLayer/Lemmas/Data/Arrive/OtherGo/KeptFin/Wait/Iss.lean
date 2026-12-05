@@ -124,7 +124,7 @@ in flight (SND.UNA = ISS). Text and a FIN the peer sent out of order are held; i
 reaches the held FIN's run then takes it (RFC 9293 section 3.10.7.4, eighth check, FIN-WAIT-1
 STATE). On an ACK of nothing new (SEG.ACK at or below ISS) the ACK check runs `accept_ack` alone
 (`fw1_iss_quiet_ack`), our FIN stays unacknowledged and the row moves to CLOSING with its log still
-unestablished. Native witness: `layers/tcp/tests/dq_fw_fw1_iss_kept_join.rs`.
+unestablished. Native witness: `layers/tcp/tests/suite/fin_wait_1_at_iss_kept_fin_join.rs`.
 
 * `fw1_iss_kept_quiet_procRowOk`: `ProcRowOk` of the CLOSING row, the receive side from the
   FIN-WAIT receive lemmas, the send side read on an unestablished log

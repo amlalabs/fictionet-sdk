@@ -49,7 +49,7 @@ The run table (`assemble.Runs E`) keeps its rows (`assemble.Run`, a `start`
 and an `end`) on storage the caller gives. Each algorithm is a function over the
 row slice and the count of runs, proved here with no assumption about the
 storage; a theorem about a `Conn` method that reads the table through the
-storage takes the storage law `PoolProofs.Lawful` (`core/verification/Pool.lean`)
+storage takes the storage law `PoolProofs.Lawful` (`base/core/verification/Pool.lean`)
 and speaks of the rows the storage shows (`lw.view`). Row `i` of a list of rows
 is written `row⟦l, i⟧`.
 

@@ -1,9 +1,9 @@
 import TcpProtoSpec.TcpAuditR3Witnesses
 
 /-!
-# Witnesses of the 2026-11-26 RFC sweep of the TCP family
+# Witnesses for rules of the TCP family of RFCs
 
-Each rule the sweep added or tightened has a positive witness (behavior the
+Each rule here has a positive witness (behavior the
 RFC allows, accepted) and a negative witness (behavior the RFC forbids,
 rejected). Witnesses are named after the RFC section they test.
 -/
@@ -117,7 +117,7 @@ theorem rfc5961_7_challengeOk_needs_throttled :
 
 /-! ## RFC 9293 §3.7.1 (SHLD-5): the MSS option on every SYN -/
 
-/-- Unfolds the sweep's SHOULD rules so `decide` sees their structure. -/
+/-- Unfolds the SHOULD rules so `decide` sees their structure. -/
 macro "unfold_sweep" : tactic =>
   `(tactic| simp only [MssOfferedOk, WsReplyOk, TsOptionRecommendedOk, MissingTsDropOk])
 

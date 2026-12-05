@@ -929,7 +929,7 @@ theorem rerouted_negative_owed_moved_to_non_first_hop :
       rw [route] at found; cases found; revert hg; decide +kernel
     | byDefault g _ noEntry _ _ => exact usable (noEntry _ route)
 
-/-! ## Axiom audit -/
+/-! ## Axioms -/
 
 #print axioms r4_1_negative_valid_first_fragment_not_dropped
 #print axioms r4_1_negative_joining_fragment_not_dropped

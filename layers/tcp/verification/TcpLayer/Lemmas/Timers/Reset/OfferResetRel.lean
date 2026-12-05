@@ -53,7 +53,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `Tcp.offer_reset` flushing a closed row's `Reset.Owed` into `self.owed`,
 logging `[.flushAbort (effNow s now).val (slotRecordId at_ row)]`.
-Requires `s.owed_len.val < cap` (guaranteed by `#174`'s full-ring guard). -/
+Requires `s.owed_len.val < cap` (guaranteed by the full-ring guard). -/
 theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (at_ : Usize) (row : conn.Conn Bf Rn)
     (ends : conn.Ends) (sq : U32) (tos : U8) (hop : Option U8)

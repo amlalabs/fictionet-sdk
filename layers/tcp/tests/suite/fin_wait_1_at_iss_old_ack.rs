@@ -1,5 +1,4 @@
-//! Witnesses for `go_fw1SynCong` of `rebuild/scaffold-open-go-row-records`
-//! (`TcpLayerTopOpenGoRowRecords`) and the lemmas it is built from: a
+//! Witnesses for `go_fw1SynCong` (`TcpLayerTopOpenGoRowRecords`) and the lemmas it is built from: a
 //! FIN-WAIT-1 row that a CLOSE in SYN-RECEIVED left (SND.UNA = ISS, our SYN
 //! and FIN sent) takes an ACK that does not acknowledge our SYN.
 //!
@@ -10,7 +9,7 @@
 //! or a FIN, once or three times. 16 option sets (Timestamps, ECN, SACK,
 //! Reno/CUBIC on B).
 //!
-//! sorry / lemma -> check:
+//! Lemma -> check:
 //! * `snd_max_le_iss2` (SND.MAX <= ISS + 2 at FIN-WAIT-1, SND.UNA = ISS):
 //!   "snd_max_le_iss2" on the row before each arrival.
 //! * `lost_edge_le_una` (SND.MAX <= SND.UNA + 2 -> lost_edge(SMSS) <=

@@ -145,7 +145,7 @@ fn sack_blocks(out: &[u8]) -> Vec<(u32, u32)> {
         .collect()
 }
 
-/// R5: RFC 2018 section 4: SACK blocks after the first repeat the most
+/// RFC 2018 section 4: SACK blocks after the first repeat the most
 /// recently reported first SACK blocks.
 #[test]
 fn sack_blocks_after_the_first_repeat_the_most_recently_reported() {
@@ -180,7 +180,7 @@ fn sack_blocks_after_the_first_repeat_the_most_recently_reported() {
     );
 }
 
-/// R1 + R6: RFC 2018 section 8: when the run table is full, evicting the
+/// RFC 2018 section 8: when the run table is full, evicting the
 /// highest run holds the newest segment and reports it in the first SACK block.
 #[test]
 fn first_sack_block_reports_the_newest_segment_when_the_run_table_is_full() {
@@ -207,7 +207,7 @@ fn first_sack_block_reports_the_newest_segment_when_the_run_table_is_full() {
     );
 }
 
-/// R3: RFC 3168 section 6.1.5: CE on an out-of-window segment is ignored.
+/// RFC 3168 section 6.1.5: CE on an out-of-window segment is ignored.
 #[test]
 fn ce_on_an_out_of_window_segment_is_ignored() {
     let (mut a, mut b) = pair(made(4096, 4096, 8, 61), made(4096, 4096, 8, 62), true);
@@ -307,7 +307,7 @@ fn ce_on_data_without_ack_is_ignored() {
     assert!(b.rows[0].incarnation.ecn.ece_owed);
 }
 
-/// R3: CE on a segment past the window is ignored.
+/// CE on a segment past the window is ignored.
 #[test]
 fn ce_on_a_segment_past_the_window_is_ignored() {
     let (mut a, mut b) = pair(made(4096, 4096, 8, 63), made(4096, 4096, 8, 64), true);
@@ -340,7 +340,7 @@ fn ce_on_a_segment_past_the_window_is_ignored() {
     );
 }
 
-/// R4: RFC 7323 section 2.4: with a non-zero receive window scale factor,
+/// RFC 7323 section 2.4: with a non-zero receive window scale factor,
 /// downward rounding retracts the announced right edge by strictly less than
 /// `2^shift` (at most `2^shift - 1`), while the internal right edge never moves
 /// left.
@@ -376,7 +376,7 @@ fn scaled_window_right_edge_retraction_bounded_by_scale_granularity() {
     );
 }
 
-/// R2: RFC 9293 section 3.10.7.4: ACKs reach a receiver whose window is zero
+/// RFC 9293 section 3.10.7.4: ACKs reach a receiver whose window is zero
 /// even after a zero-window probe.
 #[test]
 fn acks_reach_a_receiver_whose_window_is_zero() {
@@ -412,7 +412,7 @@ fn acks_reach_a_receiver_whose_window_is_zero() {
     );
 }
 
-/// R2: a zero receive window with an active peer does not abort at R2.
+/// A zero receive window with an active peer does not abort at R2.
 #[test]
 fn zero_receive_window_does_not_abort_a_live_connection() {
     let (mut a, mut b) = pair(made(4096, 4096, 8, 83), made(4096, 4096, 8, 84), false);

@@ -45,11 +45,11 @@ reopened it.
 * `restoredRow_match`: the TIME-WAIT row matches the resumed log
   (`RowMatchesInc`).
 
-It takes as hypotheses the facts the invariant and the Rust do not give yet
-(board, Worker 2, 18:05 and 18:27): the TIME-WAIT log's phase and SYN
+It takes as hypotheses the facts the invariant and the Rust do not give:
+the TIME-WAIT log's phase and SYN
 acknowledged, no reply owed, its sent bytes fixed after `row.now`, the saved
 MSS bound, its SYNs' window scale, and of the row the Karn sample off, the
-unacknowledged count, the keep-alive state and (v2.1) `last_send`.
+unacknowledged count, the keep-alive state and `last_send`.
 -/
 
 open Aeneas Aeneas.Std
@@ -157,7 +157,7 @@ theorem restoredRow_match {mem : memory.Memory M Bf Rn Rw Ow}
       (entries (resumedNext prev inc).log) (resumedNext prev inc).start.isReopened)
     (hnames : nm ∈ names (toHostLog l'))
     -- The TIME-WAIT log's path MTU events (`RowMatchesInc.path_room` of the row
-    -- before the reopening SYN; v2.2 `reopen_saved_sync` does not carry it yet).
+    -- before the reopening SYN; `reopen_saved_sync` does not carry it).
     (hpath : ∀ e ∈ prev.proto.dropLast, ∀ t n,
       (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) → TcpProtoSpec.fixedHeaderLen + 12 ≤ n)
     -- The TIME-WAIT log's arrivals and keep-alive probes came before the row's clock

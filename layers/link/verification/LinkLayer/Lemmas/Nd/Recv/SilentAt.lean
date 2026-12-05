@@ -11,7 +11,7 @@ Refinement proofs for `layers/link/src/discovery.rs`'s Neighbor Discovery
 receive handlers (`nd.redirect_learn`, `discovery.Link.solicited`,
 `discovery.Link.advertised`, `discovery.Link.router_advertised`,
 `discovery.Link.redirected`, and `discovery.Link.discovery`) against
-`Link.Calls.Step.nd` (`core/verification/rfc-form/RfcFormLinkCalls.lean`),
+`Link.Calls.Step.nd` (`layers/link/verification/rfc-form/RfcFormLinkCalls.lean`),
 parameterized by the clean helper-spec bundle `NdRecvDeps`.
 
 This file: `SilentAt`, `silentAt_append`, `flatMap_silent_below`, `flatMap_silent_above`, `flatMap_silent_up`, `flatMap_silent_down`, and more. -/

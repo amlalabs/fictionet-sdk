@@ -30,8 +30,8 @@ package fictionet where
   -- is set here, once, for every module: 1,000,000 (Lean's default is
   -- 200,000; the heaviest declaration measured takes about 483,000). A file
   -- cannot raise a limit itself (the lint plugin refuses it). The limit goes
-  -- back down as the frame and effect lemma cleanup
-  -- (amlalabs/fictionet-sdk-build#8) restructures the heavy proofs.
+  -- back down as the frame and effect lemma cleanup restructures the
+  -- heavy proofs.
   leanOptions := #[⟨`warningAsError, true⟩, ⟨`maxHeartbeats, (1000000 : Nat)⟩]
   -- Compiled modules go into Lake's shared artifact cache, keyed by their
   -- inputs, so every clone and worktree with the same sources reuses them.

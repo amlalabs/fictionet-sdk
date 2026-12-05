@@ -131,7 +131,7 @@ def SynSentSynAckTextGuard (mem : memory.Memory M Bf Rn Rw Ow)
     (core.option.Option.is_some decoded.options.timestamps) = ok v ∧ v ≠ 0#u64) ∧
   (∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg → Textual sg = true)
 
-/-- Named (CLAUDE-tcp-est-text): the SYN,ACK with URG, text or FIN as an
+/-- The SYN,ACK with URG, text or FIN as an
 arrival step, in the shape of `arrive_synSent_synAck_bare`. -/
 def SynAckTextArriveOk : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}

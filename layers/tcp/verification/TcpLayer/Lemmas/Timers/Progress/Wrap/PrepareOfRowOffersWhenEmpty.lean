@@ -58,7 +58,7 @@ Exports:
   its `emit`, `unsent` and `deferred` continuations.
 * `owes_prepare_of_owed_pos_no_def_owed`: unconditional `OwesPrepare (tcpTakes mem) s now`
   whenever `0 < s.owed_len.val` and either `(s.deferred_mask &&& DEFERRED_OWED) = 0#u8` or
-  `s.deferred_at ≠ effNow s now` (prominently used by Phase 3 `#240`).
+  `s.deferred_at ≠ effNow s now` (used by Phase 3).
 * `owes_prepare_of_owed_pos_of_prepare_total`: unconditional `OwesPrepare (tcpTakes mem) s now`
   whenever `0 < s.owed_len.val` and `Layer.prepare` is total at `(s, now)`.
 -/

@@ -61,7 +61,7 @@ namespace TcpLayerTopTimersTickResidual
 
 section ConcreteWitnessHelpers
 
-/-! # Phase 4 (`TcpLayerTopTimersTickResidual`): discharge and formal audit of `TickRecordResidual` and `DeferredHostInputs`
+/-! # Phase 4 (`TcpLayerTopTimersTickResidual`): discharge of `TickRecordResidual` and `DeferredHostInputs`
 
 Discharges every clause of `TcpLayerTopTimersTickRecordInputs.TickRecordResidual`
 and `TcpLayerTopTimersTickDeferredReceipt.DeferredHostInputs` / `DeferredOriginFacts`
@@ -69,7 +69,7 @@ that follows from `TcpTopInvPlus` (`RowsInvPlus` + `NotBeforeInv` + `DueInv` +
 `ClockInv`), isolates every genuinely missing invariant into minimal residuals with
 formal counterexamples.
 
-## 1. Audit of `TcpLayerTopTimersTickRecordInputs.TickRecordResidual`
+## 1. `TcpLayerTopTimersTickRecordInputs.TickRecordResidual`
 
 1. **`backoff_since_lt_far` (clock finiteness):**
    * **Non-ZWP (`rtoZwp r = false`) — DISCHARGED (`RowRecovery.una_since_far`):** a stall
@@ -107,7 +107,7 @@ formal counterexamples.
    probe-clock residual is left.
 5. **`deferred_syn_sync`:** DISCHARGED (`RowRecovery.deferred_origin.syn_prefix_sync`).
 
-## 2. Audit of `TcpLayerTopTimersTickDeferredReceipt.DeferredHostInputs` / `DeferredOriginFacts`
+## 2. `TcpLayerTopTimersTickDeferredReceipt.DeferredHostInputs` / `DeferredOriginFacts`
 
 1. **`RowRecovery row inc` — 100% DISCHARGED (`RowsInvPlus.recovery`).**
 2. **`origin_shape` base — DISCHARGED (`deferred_origin_shape_base_of_rowsInvPlus`):**

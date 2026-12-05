@@ -23,7 +23,7 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveCcSpec
 
-/-! # Phase 3 (close): total 2H Aeneas `*_spec` lemmas for congestion control helpers
+/-! # Phase 3 (close): total Aeneas `*_spec` lemmas for congestion control helpers
 
 Total, named-projection Aeneas `*_spec` lemmas preserving `CongestionWf` for
 every Reno and CUBIC congestion-control function called by `advance_una_inner`

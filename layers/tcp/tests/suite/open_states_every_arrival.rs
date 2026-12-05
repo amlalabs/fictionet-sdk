@@ -1,5 +1,5 @@
-//! Witnesses for the sorried lemmas of `rebuild/scaffold-open-go-row-records`
-//! (`TcpLayerTopOpenGoRowRecords`: `OpenGoRowRecords`, the records of an open
+//! Witnesses for the lemmas of `TcpLayerTopOpenGoRowRecords`
+//! (`OpenGoRowRecords`, the records of an open
 //! row after a processed arrival: the ACK stage `arrive_ack_with` to `c2`,
 //! then the receive tail to `c'`).
 //!
@@ -15,7 +15,7 @@
 //! arrivals (the tail of a bare ACK keeps every field the lemmas read).
 //! 16 option sets (Timestamps, ECN, SACK, Reno/CUBIC on A).
 //!
-//! sorry -> check (all in `every_open_state_every_arrival`, one labelled
+//! Lemma -> check (all in `every_open_state_every_arrival`, one labelled
 //! assertion group each; the AE arm also in `ae_arm_after_rto_clears_the_old_point`):
 //! adv_enter_syncs, go_agreed, go_four, go_matched, go_cong_records,
 //! ack_snd_before, ack_snd_after, ack_cases, tail_keep, tail_four,
@@ -721,7 +721,7 @@ fn to_a_at(a: &Host, seq: u64, ack: u64, flags: u8, window: u16, text: &[u8]) ->
     s
 }
 
-/// `open_tail_kept` (scaffold commit 5bba06a07c) and the general text-stage
+/// `open_tail_kept` and the general text-stage
 /// spec behind it: a row in ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 holding the
 /// peer's FIN beyond RCV.NXT (`KeptFin`: 30 octets from RCV.NXT + 50, the FIN
 /// after them) takes a segment in one of the four arms: (a) text out of order below

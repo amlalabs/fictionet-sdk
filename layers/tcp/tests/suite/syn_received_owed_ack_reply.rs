@@ -1,7 +1,7 @@
 //! Witness for `RowEmitMinimalStep.hsend` (SendOk of the row emit), the
 //! owed-reply conjunct of `SendRules`: with `owedReplies = .ack n :: _` the
-//! segment sent must satisfy `ReplyOk (.ack n)`, which (as typed at
-//! 5fd14321ef) needs SYN clear. In SYN-RECEIVED, once our <SYN,ACK>'s
+//! segment sent must satisfy `ReplyOk (.ack n)`, which first
+//! needed SYN clear. In SYN-RECEIVED, once our <SYN,ACK>'s
 //! retransmission timer is due, a repeated peer SYN (SEG.SEQ = IRS < RCV.NXT:
 //! not acceptable, `.replyAck`, so `.ack RCV.NXT` is owed) is answered by
 //! the retransmitted <SYN,ACK> at ISS with ACK = RCV.NXT. Before the timer

@@ -63,7 +63,7 @@ local notation "net⟦" n "⟧" => (match n with
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Remaining per-segment RFC, endpoint-trace, and send-touched frame obligations for
-a prepared row dropped at `Layer.unsent` (including `#583` Item 2 `congRec_new_tim` /
+a prepared row dropped at `Layer.unsent` (including `congRec_new_tim` /
 `cwndRed_new_tim` inside `SentEndpointObl` and the general `plan_row` -> `SendOk` /
 `ChangedRows` / `ChangedNotBefore` / `ChangedDue` bridge). -/
 structure UnsentSentCond (mem : memory.Memory M Bf Rn Rw Ow)

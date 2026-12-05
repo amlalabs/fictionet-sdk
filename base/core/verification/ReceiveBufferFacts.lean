@@ -6,7 +6,7 @@ public import ByteStream
 
 /-! # Facts about the spec's receive buffer
 
-What the proofs of `core/src/byte_stream.rs` need about
+What the proofs of `base/core/src/byte_stream.rs` need about
 `ByteStream.ReceiveBuffer`, stated over the spec alone: nothing here reads a
 translation. The code keeps its slots in a ring; `pos` is the slot that holds
 the byte `j` places after the first one. `overlapOf` is the part of a segment

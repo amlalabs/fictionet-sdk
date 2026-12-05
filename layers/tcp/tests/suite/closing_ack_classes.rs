@@ -275,8 +275,7 @@ fn class_a_cubic_advancing_ack_grows_at_most_one_smss() {
     assert_eq!(r.congestion.ssthresh, ssthresh);
 }
 
-/// Witness for the scaffold's `classA_cubic_cw_bound_ca` (CLOSING, CUBIC,
-/// congestion avoidance; waits on `cubic_sync`): with ssthresh below cwnd and
+/// CLOSING, CUBIC, congestion avoidance: with ssthresh below cwnd and
 /// eight segments in flight, advancing ACKs of one SMSS each grow cwnd by at
 /// most one SMSS or within the log's second bound, and within its first. The
 /// bounds are accumulated as `cubicCaBounds` does from an empty history, so

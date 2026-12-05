@@ -8246,7 +8246,7 @@ def ReportSoundOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)
      ISN = M + F(localip, localport, remoteip, remoteport, secretkey)
 -/
 
-/-- MUST-8, read as binding the ISS itself (owner's ruling, 2026-11-26):
+/-- MUST-8, read as binding the ISS itself:
 "clock-driven selection of initial sequence numbers" means the first SYN
 (or SYN,ACK) of a connection that did not reopen from TIME-WAIT carries
 ISS = M(t) + F(conn), M the ISN clock (`LocalConfig.isnClock`, of the type

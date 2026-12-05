@@ -278,7 +278,7 @@ private theorem arrive_ack_with_sync_take_spec
     }, harmed, hpers, hAck, hTimeWait,
     ⟨hwin', fun hlt => absurd hlt hnot_low, hbadv, hbkeep⟩, hExactPersist, hProbe, repair, mss⟩
 
-/-- Total 2H spec for `arrive.Conn.arrive_ack_with` on any non-`TimeWait`
+/-- Total spec for `arrive.Conn.arrive_ack_with` on any non-`TimeWait`
 synchronized state (`Established`, `FinWait1`, `FinWait2`, `CloseWait`,
 `Closing`, `LastAck`). Returns the exact outcome (`Drop` out-of-range vs
 in-range `after_ack`) and all preserved `SlotWf`/`RowsInv` invariants. -/

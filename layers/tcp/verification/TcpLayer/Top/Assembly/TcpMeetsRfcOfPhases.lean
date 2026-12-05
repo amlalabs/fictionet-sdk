@@ -31,7 +31,7 @@ namespace TcpLayerTopAssembly
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- **Phase 1 (`Handshake` — AGY Worker 1):**
+/-- **Phase 1 (`Handshake`):**
 Non-data/handshake/control/unmatched arrivals (`IsPhase1Arrival`) plus
 `OpenActive`, `OpenPassive`, `Status`, and `Set` in `host_call`. -/
 structure Phase1Handshake (mem : memory.Memory M Bf Rn Rw Ow)
@@ -59,7 +59,7 @@ structure Phase1Handshake (mem : memory.Memory M Bf Rn Rw Ow)
     TcpTopRel mem laws config key s l h →
     CallObl mem laws config key s l h now (.Set nm setting, data)
 
-/-- **Phase 4 (`Timers` — Claude Worker 2):**
+/-- **Phase 4 (`Timers`):**
 `Layer.prepare` (`emit`, `unsent`, `deferred`, and quiet `none` with `CleanAt`,
 `Due`, and `Finished`), `Layer.unblocked`, `Layer.wake` (`HostWakeEq` +
 `Recoverable`), and `MeetsRfc.progress` (`rank`, `burst`). -/

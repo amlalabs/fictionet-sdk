@@ -29,8 +29,8 @@ import TcpLayer.Lemmas.Timers.Tick.Return.Reads.HostReadsAppendReincarnateEntrie
 
 An R2 return (`TcpLayerTopTimersTickReturnRun`) logs, for the row's record, the R1 negative
 advice, the R1 report the first time R1 is reached with reports on, the expiry, and the
-deletion `.wire (.closed t .toListenTimeout)` (`retAll t fresh`, the log order posted by AGY
-at 22:15). They end the record's last log `inc`: `endInc inc (retEntries t fresh) t`
+deletion `.wire (.closed t .toListenTimeout)` (`retAll t fresh`).
+They end the record's last log `inc`: `endInc inc (retEntries t fresh) t`
 (`TcpLayerTopTimersTickReturnReads.endInc`).
 
 * `retEntries`, `retAll`: the entries, and their call events through

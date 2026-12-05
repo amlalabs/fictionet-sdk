@@ -4,10 +4,8 @@
 //! reduction carries CWR (RFC 3168 section 6.1.2). Only the single octet
 //! first sent as a persist probe is exempt (RFC 9293 section 3.8.6.1).
 //!
-//! The first two tests are the regressions of the witnesses
-//! `closed_window_expiry_with_text_outstanding_keeps_cwnd_above_smss` and
-//! `closed_window_expiry_with_text_outstanding_owes_no_cwr`
-//! (rebuild/claude-falsify a06d395240, c5b331a3fb).
+//! The first two tests failed before the fix: cwnd stayed above one SMSS,
+//! and no CWR was owed.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common;

@@ -23,7 +23,7 @@ import TcpLayer.Lemmas.Scoreboard
 
 /-! # Phase 1 (`Handshake`): `Listen + SYN → SynReceived` arrival proof components
 
-Complete 2H proof for `arrive_transport_listen_syn`:
+Complete proof for `arrive_transport_listen_syn`:
 * `arrive_listen_syn_step`: unpacks `(tcpTakes mem).arrive` → `Tcp.take` / `take_with_ce` →
   `take_general` → `tick_row_for_take` → `arrive_row_with` → `listen` (`ts_offset` + `accept_syn`).
 * `accept_syn_row_wf`: proves all `RowsInv.slot_wf`, `ColdMaskSound`, `NotBeforeInv`, and

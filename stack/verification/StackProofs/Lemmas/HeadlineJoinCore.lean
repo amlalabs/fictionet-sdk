@@ -31,7 +31,7 @@ composition theorems applying `Machines.Calls.iface_reach_joined`
   `LinkLayerNdBridge.link_meets_rfc` in `StackHeadlineJoin.lean`).
 
 All compatibility proofs are discharged directly from the translated code and
-shared `core/verification/rfc-form` definitions with zero `sorry` and only
+shared `rfc-form` definitions, with only
 standard Lean axioms (`propext`, `Classical.choice`, `Quot.sound`). -/
 
 open Aeneas Aeneas.Std Result

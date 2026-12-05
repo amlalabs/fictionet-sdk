@@ -1,4 +1,4 @@
-//! Witnesses for the five open lemmas of `OpenGoRowRecords`
+//! Witnesses for five lemmas of `OpenGoRowRecords`
 //! (`TcpLayerTopOpenGoRowRecords`: `ack_limited_nonadv`, `ack_resent`,
 //! `ack_handoff`, `ack_origin`, `ack_sack`): the native side of each, on the
 //! row after the ACK stage of a processed arrival. A pure ACK's receive tail
@@ -14,7 +14,7 @@
 //! recovery), then 0, 1 or 2 duplicate ACKs (each followed by the row's
 //! sends: Limited Transmit), then one arrival of each kind. 16 option sets.
 //!
-//! sorry -> test:
+//! Lemma -> test:
 //! * `ack_limited_nonadv`: `ack_limited_nonadv` (a non-advancing ACK that
 //!   enters no fast recovery keeps or grows `limited_sent`, or the
 //!   duplicate count reaches three).

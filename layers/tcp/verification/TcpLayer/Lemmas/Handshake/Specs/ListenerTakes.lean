@@ -3,8 +3,8 @@ import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 /-! # A listener the segment can go to
 
 `ListenerTakes`: the row listens on the segment's destination port and binding,
-and no row holds the segment's connection. Several rows may listen on one port
-(#307); `find_for` selects the lowest of them, and a passive SYN-RECEIVED row
+and no row holds the segment's connection. Several rows may listen on one port;
+`find_for` selects the lowest of them, and a passive SYN-RECEIVED row
 that returns to LISTEN at the arrival's tick keeps the segment it was taking.
 Either way the row that takes the segment is a listener in this sense.
 

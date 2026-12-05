@@ -26,8 +26,7 @@ pub const USAGE: &str = "cargo xtask clause-traces [--out DIR] [--corpus DIR]\n\
         host, and writes the prefixes it gives back the same to OUT/traces (default\n\
         $CARGO_TARGET_DIR/clause-traces), with SUMMARY.tsv. The format: layers/tcp/src/trace.rs.\n";
 
-/// The audited packetdrill ports and the profile each runs with
-/// (`crm/ideas/packetdrill-corpus-20261125.md`).
+/// The audited packetdrill ports and the profile each runs with.
 const AUDITED: [(&str, &str); 6] = [
     (
         "packetdrill/gtests/net/tcp/close/close-on-syn-sent.pkt",

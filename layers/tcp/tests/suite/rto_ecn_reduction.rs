@@ -84,7 +84,7 @@ fn from_b(a: &mut Host, out: &mut [u8], seq: u64, ack: u64, flags: u8, window: u
     a.take(&BA, &out[..n], Syns::Taken, now);
 }
 
-/// The posted run: active OPEN with ECN; every SYN of A is lost; the SYN
+/// Active OPEN with ECN; every SYN of A is lost; the SYN
 /// times out in SYN-SENT; B's ECN-setup SYN crosses; A sends its SYN,ACK;
 /// B's ACK of it carries ECN-Echo.
 #[test]

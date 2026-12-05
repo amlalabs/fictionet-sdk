@@ -160,7 +160,7 @@ theorem tw_max_ne_iss
     omega
 
 /-- A SYN sent with an `.ack n` at the head of the owed list is the `<SYN,ACK>` at ISS while our
-SYN is unacknowledged (`ReplyOk` `.ack`, call 22 of the 2026-12-03 rulings). The plan's SYN goes
+SYN is unacknowledged (`ReplyOk` `.ack`). The plan's SYN goes
 at SND.NXT = ISS (`syn_at_iss`, `syn_only_at_unacked`), so SND.UNA = ISS. Once our SYN has gone
 (ISS < SND.MAX) the log's ISS is the row's and its SYN is unacknowledged (`snd_sync`). Before it
 has gone the log has no SYN of ours (`unsent_syn_no_syns`), so no ISS, and along the valid log
@@ -232,8 +232,8 @@ theorem and_fin_of_no_syn_fin {f : U8} (h : (f &&& (arrive.SYN ||| arrive.FIN)) 
   omega
 
 /-- An `.ackData` owed is answered at SND.NXT of the log without SYN (`ReplyOk` `.ackData`).
-Owed, it means SND.NXT = SND.MAX = SND.UNA past ISS and no resend owed (`owed_sync`, call 24
-of the 2026-12-03 rulings). The plan is no SYN: a SYN goes only at SND.NXT = ISS. A plan with
+Owed, it means SND.NXT = SND.MAX = SND.UNA past ISS and no resend owed (`owed_sync`).
+The plan is no SYN: a SYN goes only at SND.NXT = ISS. A plan with
 text, SYN or FIN starts at SND.NXT (`plan_start`, no resend owed); any other is no keep-alive,
 which goes only with no ACK owed (`ka_exact`), so it starts at or above SND.NXT and at or below
 SND.MAX (`seq_le_max`). Either way at SND.MAX, the log's SND.NXT (`snd_sync`). -/

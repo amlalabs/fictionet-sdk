@@ -122,7 +122,7 @@ FIN-WAIT-2; in-order text reaching the held FIN then takes it: CLOSING, or TIME-
 establishes the log: the first congestion record (`synRecv_adv_reaction_none`,
 `synRecv_go_cong_sync`), the RTO from `begin_data` and the ACK's sample
 (`establishing_ack_rto_sync`), `snd_sync` from `go_snd_sync_syn` (as `Fw1IssAdv`). Native witness:
-`layers/tcp/tests/dq_fw_fw1_iss_kept_join.rs`.
+`layers/tcp/tests/suite/fin_wait_1_at_iss_kept_fin_join.rs`.
 -/
 
 open Aeneas Aeneas.Std Result

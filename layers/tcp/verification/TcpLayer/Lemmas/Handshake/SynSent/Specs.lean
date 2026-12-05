@@ -449,7 +449,7 @@ private theorem has_ok (flags bit : U8) :
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- Total specification of `Tcp.row_would_owe_reset` (2H: post-tick pure state check,
+/-- Total specification of `Tcp.row_would_owe_reset` (post-tick pure state check,
 with `SynReceived` checking the RFC 5961 / H1 `[una - max_window, una]` duplicate-ACK range). -/
 theorem row_would_owe_reset_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)

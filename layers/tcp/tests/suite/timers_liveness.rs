@@ -1837,7 +1837,7 @@ fn window_opening_at_the_last_clock_leaves_no_timer_on_a_far_stall() {
     );
 }
 
-/// DQ-4: the ECE hold's deadline saturates at the clock's far edge. An ACK
+/// The ECE hold's deadline saturates at the clock's far edge. An ACK
 /// carrying ECE at cwnd = 1 SMSS in a new window arrives when
 /// `now + RTO > u64::MAX`; `handle_ece` sets `timer_hold` and arms the
 /// retransmit timer to `now.saturating_add(rto)`, which is `FAR`. The held
@@ -1931,7 +1931,7 @@ fn ece_hold_deadline_saturates_at_far() {
     assert_eq!(row.incarnation.timers.retransmit, FAR);
 }
 
-/// DQ-4: a held deadline that saturated to FAR is never moved earlier. A
+/// A held deadline that saturated to FAR is never moved earlier. A
 /// loss and its RTO leave cwnd at one SMSS; slow round trips raise the RTO
 /// (RFC 6298 section 2). Close to the far edge of the clock a new segment
 /// goes out and an ECN-Echo arrives on a duplicate ACK: handle_ece (RFC 3168
@@ -2045,7 +2045,7 @@ fn ece_hold_saturated_deadline_is_not_lowered() {
     );
 }
 
-/// DQ-2: an ACK owed for an unacceptable segment (RFC 9293 section
+/// An ACK owed for an unacceptable segment (RFC 9293 section
 /// 3.10.7.4, `<SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>` with RCV.NXT = n) stays
 /// owed while the host takes in-order data and the application reads it,
 /// with no output pulled. RCV.NXT cannot cross n + 2^31 that way: with no
@@ -2174,7 +2174,7 @@ fn syn_received_with_silent_peer_gives_up_after_r2() {
     assert_eq!(
         w.b.rows[0].incarnation.state,
         State::Listen,
-        "T5: passive SYN-RECEIVED returns to LISTEN on R2 timeout"
+        "passive SYN-RECEIVED returns to LISTEN on R2 timeout"
     );
 }
 
@@ -2277,8 +2277,7 @@ fn deferred_time_wait_ack_then_fin_again_at_the_same_clock() {
     assert!(t < r.incarnation.timers.time_wait);
 }
 
-/// Witness for `emitStep_pure_ack_rto` (row-emit scaffold) and the proposed
-/// DueInv retransmit-armed clause: under the ECN hold (RFC 3168 section
+/// A pure ACK and the retransmission deadline: under the ECN hold (RFC 3168 section
 /// 6.1.2) a FAR retransmission deadline is the saturated one and is kept
 /// when a later RTT sample lowers the RTO. With SND.UNA < SND.MAX still, a
 /// pure ACK then goes and clears `owes`, while

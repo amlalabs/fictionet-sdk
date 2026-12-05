@@ -69,7 +69,7 @@ end ConcreteWitnessHelpers
 
 section TickRecordSection
 
-/-! ## Section 1: Discharges, guarded theorems, and audit of `TickRecordResidual` -/
+/-! ## Section 1: Discharges and guarded theorems of `TickRecordResidual` -/
 
 /-- **Guarded ZWP clock-finiteness discharge:** when `rtoZwp r = true` and `probe_since ≠ seq.FAR`,
 `(rtoSince r).val < seq.FAR.val`. -/

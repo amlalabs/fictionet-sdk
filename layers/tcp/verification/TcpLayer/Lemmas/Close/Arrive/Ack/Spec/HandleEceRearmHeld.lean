@@ -36,7 +36,7 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-! # Phase 3 (close): total 2H Aeneas `*_spec` lemmas for `arrive_ack_with` sub-helpers
+/-! # Phase 3 (close): total Aeneas `*_spec` lemmas for `arrive_ack_with` sub-helpers
 
 Total, named-projection Aeneas `*_spec` lemmas for the sub-helpers invoked by
 `arrive.Conn.arrive_ack_with` on non-`SynReceived`, non-`TimeWait` rows

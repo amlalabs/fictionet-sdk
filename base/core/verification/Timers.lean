@@ -9,7 +9,7 @@ public import TimersFacts
 
 /-! # The timer table
 
-Theorems about the Aeneas translation of `core/src/timers.rs`, one per
+Theorems about the Aeneas translation of `base/core/src/timers.rs`, one per
 translated function, each for every input, and `timers_refines`: for every
 row count `N` and capacity `C` a `usize` holds, the translated
 `TimerTable<N, C>` meets `TimersSpec.RequiredRowRefinement N C`, over every

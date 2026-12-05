@@ -1,4 +1,4 @@
-//! Witness for `emitStep_send_ceiling` (row-emit scaffold): every segment
+//! The send ceiling of a row emit: every segment
 //! that moves SND.MAX ends at most `2^30 + 2` past SND.UNA, at the largest
 //! send window there is (65535 * 2^14, RFC 7323 section 2.3), with a
 //! zero-window probe (RFC 9293 section 3.8.6.1) and the FIN.

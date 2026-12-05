@@ -1462,7 +1462,7 @@ fn ipv6_header_refuses_above_link_mtu_and_unspecified_next_hop() {
 
 #[test]
 fn conflicting_na_without_override_does_not_demote_router() {
-    // Audit C4: RFC 4861 7.2.5 — an ignored conflicting NA (O=0, different
+    // RFC 4861 7.2.5 — an ignored conflicting NA (O=0, different
     // TLLA) MUST NOT clear IsRouter or remove the router from the Default
     // Router List.
     let mut l = assigned();
@@ -1501,7 +1501,7 @@ fn conflicting_na_without_override_does_not_demote_router() {
 
 #[test]
 fn redirect_from_non_router_neighbor_is_discarded() {
-    // Audit C5: RFC 4861 8.1 — a Redirect MUST be from the current first-hop
+    // RFC 4861 8.1 — a Redirect MUST be from the current first-hop
     // router for the destination; a direct on-link host neighbor is not a
     // router even if it is cached as next hop for itself.
     let mut l = assigned();
@@ -1525,7 +1525,7 @@ fn redirect_from_non_router_neighbor_is_discarded() {
 
 #[test]
 fn install_rejects_unspecified_loopback_and_multicast() {
-    // Audit m4: unspecified, loopback, and multicast addresses are not valid
+    // Unspecified, loopback, and multicast addresses are not valid
     // unicast/anycast interface addresses.
     let mut l = made(Medium::Ethernet, OURS, 7);
     install(&mut l, 0);
@@ -1539,7 +1539,7 @@ fn install_rejects_unspecified_loopback_and_multicast() {
 
 #[test]
 fn stale_to_delay_preserves_evictable_cache_slot() {
-    // Audit C3: keep at least one evictable slot so active entries cannot
+    // Keep at least one evictable slot so active entries cannot
     // exhaust the 8-slot neighbor cache and deadlock resolution.
     let mut l = assigned();
     // Fill 7 INCOMPLETE slots.

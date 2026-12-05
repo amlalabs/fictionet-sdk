@@ -288,8 +288,7 @@ theorem net_default_8192_meets_rfc :
 
 end UdpLayerAcceptance
 
-/-! The shape of the top theorem (`#stack_shape`, checks B and C of
-`crm/ideas/stack-acceptance-proposal-fable-20261123.md`): accepted.
+/-! The shape of the top theorem (`#stack_shape`): accepted.
 `#guard_msgs` fails this file if the shape report changes. -/
 
 /--
@@ -336,7 +335,7 @@ B3 (every configuration): the form's argument r fixes the value 8192#usize; a li
 end UdpLayerAcceptance
 
 /-! The report of checks C5, C6, C7 and of the readings' configuration (B3, E):
-`#stack_shape_report` (`RfcAcceptance.lean`, "The shape report";
-`crm/ideas/spec-hole-classes-sweep-20261124.md`). Report only: it prints its
-findings and fails no build, so it has no `#guard_msgs`. -/
+`#stack_shape_report` (`RfcAcceptance.lean`, "The shape report").
+Report only: it prints what it reads and fails no build, so it has no
+`#guard_msgs`. -/
 #stack_shape_report UdpLayerTop.udp_meets_rfc

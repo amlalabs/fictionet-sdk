@@ -18,17 +18,15 @@ Kinds:
 ## User timeout restarts on progress
 
 - **Does:** the user timeout counts from the last time an ACK moved SND.UNA
-  forward, not from when the data was submitted (`stalledSince`, commit
-  c9804409a7). A connection that keeps making partial progress is not aborted.
+  forward, not from when the data was submitted (`stalledSince`). A connection that keeps making partial progress is not aborted.
 - **RFC 9293 3.9.1.1 (OPEN):** "If data is not successfully delivered to the
   destination within the timeout period, the TCP endpoint will abort the
   connection."
 - **Kind:** Departs (weaker than the text).
 - **Why:** Linux behaves this way; kept so long transfers on slow paths do not
   abort.
-- **Goes away:** yes. To be reverted after the TCP top theorem lands (owner,
-  2026-11-24). The R1/R2 half of the same commit is a faithful reading and
-  stays.
+- **Goes away:** yes. To be reverted after the TCP top theorem lands. The
+  R1/R2 counting beside it is a faithful reading and stays.
 
 ## Retransmit timer re-armed on every resend of SND.UNA
 
@@ -92,7 +90,7 @@ Kinds:
   initial <SYN> segment for the connection."
 - **Kind:** Reads. In a simultaneous open both sides send an initial <SYN>,
   and the text does not say whose SYN it means. The spec takes it as our own
-  SYN (spec commit b089f00cb3). If it means the peer's SYN, this entry is a
+  SYN. If it means the peer's SYN, this entry is a
   departure, and should be reviewed with that in mind.
 - **Goes away:** no.
 
@@ -121,7 +119,7 @@ Kinds:
   SACK-based recovery like one inside NewReno recovery.
 - **RFC 6675 / RFC 6937:** describe SACK recovery and its window reduction
   separately from NewReno's deflation.
-- **Kind:** Reads (ruling 2026-11-29, spec commit 9a7eb03486).
+- **Kind:** Reads.
 - **Goes away:** no.
 
 ## CUBIC updates its Reno-friendly estimate on advancing ACKs
@@ -154,8 +152,7 @@ Kinds:
   MTU floor).
 - **RFC 9293 MUST-16 / RFC 1191:** set the limits on MSS and path MTU; neither
   says what to do when nothing fits.
-- **Kind:** Chooses (ruling 2026-11-29; the earlier Linux-style floors were
-  reversed).
+- **Kind:** Chooses.
 - **Goes away:** no.
 
 ## Octets past a kept FIN are not held and not reported
@@ -163,8 +160,7 @@ Kinds:
 - **Does:** after an out-of-order FIN is kept, text at or past the FIN's
   sequence number is not held, and the first SACK block of the ACK it draws
   need not report it. `sackTrigger` counts only the octets the receive rule
-  accepts: in the window and before the kept FIN (spec commit in this
-  change; call 21 of the 2026-12-03 rulings).
+  accepts: in the window and before the kept FIN.
 - **RFC 2018 4:** "The first SACK block (i.e., the one immediately following
   the kind and length fields in the option) MUST specify the contiguous block
   of data containing the segment which triggered this ACK". **RFC 2018 8:**
@@ -184,8 +180,8 @@ Kinds:
 - **Does:** a non-SYN ACK carries SACK blocks whenever SACK was permitted and
   a run is held, including FIN-WAIT-1 entered by a CLOSE in SYN-RECEIVED while
   our SYN is unacknowledged. `SendRules` and `SackFullOk` read `synced` (the
-  peer's SYN processed) where they read `established` (call 26 of the
-  2026-12-03 rulings; `layers/tcp/tests/sack_blocks_before_established.rs`).
+  peer's SYN processed) where they read `established`
+  (`layers/tcp/tests/suite/sack_blocks_before_established.rs`).
 - **RFC 2018 2:** "The other is the SACK option itself, which may be sent over
   an established connection once permission has been given by
   SACK-permitted." **RFC 2018 3:** "The SACK option is to be used to convey
@@ -198,6 +194,3 @@ Kinds:
   blocks to every non-SYN segment in every state; the block tells the peer
   which part of its text arrived, so it resends the hole and not the run.
 - **Goes away:** no.
-
-Sources: `.fictionet-comp-work/plans/deferred-work-20261128.md` section 0 and
-the 2026-11-29 entries; board rulings of 2026-11-28 and 2026-11-29.

@@ -17,7 +17,7 @@ Rust network stack, protocol crates, and Lean 4 specifications and proofs.
 | `fictionet/` | Umbrella crate (`fictionet`) re-exporting core, codec, crypto, SIMD, packet pool, protocol modules, and `net` behind one name. | — |
 | `rfc/` | Formal Lean 4 RFC specifications (39 libraries of the Lean package) and unmodified vendored RFC and Internet-Draft texts in `rfc/texts/`. | [`rfc/README.md`](rfc/README.md) |
 | `tools/` | Build and verification driver (`tools/xtask`), differential test harness (`tools/difftest`), benchmark helpers (`tools/bench/`), and Lean checking tools (`tools/lean/`). | [`tools/README.md`](tools/README.md) |
-| `docs/` | Design notes under `docs/design/`. | [`docs/README.md`](docs/README.md) |
+| `docs/` | How the proofs of every package are laid out and written. | [`docs/README.md`](docs/README.md) |
 
 ## Toolchains and commands
 

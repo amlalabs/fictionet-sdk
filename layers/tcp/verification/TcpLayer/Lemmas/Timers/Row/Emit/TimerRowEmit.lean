@@ -76,16 +76,15 @@ section HostBurstAndAssembly
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- Factored per-row semantic and frame obligations for `timer_row_emit` over bare `TcpTopRel`
-(`#576` & `#584`):
+/-- Factored per-row semantic and frame obligations for `timer_row_emit` over bare `TcpTopRel`:
 * `valid_sent`: `ValidTraceUntimed` for `inc.proto ++ [.sent tx]` (`SendOk`, port/timestamp/ISN);
-* `sent_obl`: `SentEndpointObl` for `Entry.sent tx more` (`#583`/`#584` modularized around
+* `sent_obl`: `SentEndpointObl` for `Entry.sent tx more` (around
   `rtoZwp` / side-record `RowRecovery`/`RowPathCong`/`RowSackCong`);
 * `syn_ack_ts`: passive `<SYN,ACK>` timestamp option consistency when `tx.seg.isSynAck`;
 * `aux` & `aux_ok`: optional post-send `TimerAuxEntry` burst (e.g. `sent_idle_restart`
   `.congestion` and `.cwndReduced`) with `AuxTraceChainOk` and non-report/non-deferred tags;
 * `kept_obs` & `touched_holds`: `TcpLayerTopFrame.rowMatchesInc_frame` delta obligations on
-  `emitChangedParts` (zero 61-field constructors; isolates `#576`'s `DeferredStallSync` on
+  `emitChangedParts` (zero 61-field constructors; isolates `DeferredStallSync` on
   `Fld.retrans_sync` when `old.retrans.first_handoff = .Deferred`);
 * `changed_rows`, `changed_nb`, `changed_due`: single-slot frame clauses for `rowsInv_after`,
   `notBefore_after`, and `due_after`. -/

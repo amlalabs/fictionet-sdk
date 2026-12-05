@@ -1,6 +1,5 @@
-//! Witnesses for the sorried lemmas of `rebuild/scaffold-close-go`
-//! (`TcpLayerTopCloseArriveClosingGoInputs`: `CloseGoInputs` by ACK class on
-//! a CLOSING or LAST-ACK row). Row A is the row under test. It is warmed by
+//! Witnesses for the lemmas of `TcpLayerTopCloseArriveClosingGoInputs`
+//! (`CloseGoInputs` by ACK class on a CLOSING or LAST-ACK row). Row A is the row under test. It is warmed by
 //! a bulk transfer, then sends eight full segments and its FIN, none of them
 //! seen by B, and
 //!
@@ -13,7 +12,7 @@
 //! new is a duplicate. Every case runs under the 16 option sets (Timestamps,
 //! ECN, SACK on/off, Reno or CUBIC on A) unless it needs one setting.
 //!
-//! sorry -> test:
+//! Lemma -> test:
 //! * `close_go_karn_covered`: `karn_marker_cleared_only_when_covered`
 //! * `classA_reaction`: `class_a_reaction_no_cut_no_recovery_bounded_growth`
 //! * `classA_cong`: `class_a_cong_sync_row_facts`
@@ -33,7 +32,7 @@
 //! * `classE3_sack_out`: `class_e3_sack_entry_on_a_same_ack`
 //! * `classD_out`: `class_d_ece_cut`, `class_d_ece_cut_at_one_smss_holds_the_timer`
 //!
-//! CLOSE-WAIT (the scaffold's lemmas also cover a CLOSE-WAIT row, the arm of
+//! CLOSE-WAIT (the lemmas also cover a CLOSE-WAIT row, the arm of
 //! `other_go` excluded by `CloseWaitClassSlice`): A took B's FIN, then sent
 //! the eight segments and did not close (no FIN sent, so the data end is
 //! SND.MAX). The tests for the lemmas still open on CLOSE-WAIT also run there:

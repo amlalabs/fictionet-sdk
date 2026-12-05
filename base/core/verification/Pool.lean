@@ -7,7 +7,7 @@ public import Table
 
 /-! # Pools
 
-Theorems about the Aeneas translation of `core/src/pool.rs`. The example
+Theorems about the Aeneas translation of `base/core/src/pool.rs`. The example
 engine on a pool is proved over `Laws` in `core-examples/verification/PoolExample.lean`.
 
 * `Laws`: the laws of a pool, stated over what it holds. `model p h` is the object the

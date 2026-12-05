@@ -3,8 +3,7 @@ import TcpProtoSpec.Endpoint
 
 /-! # What crosses the two outer sides of a stack
 
-The consequences of check D (`crm/ideas/stack-acceptance-proposal-fable-20261123.md`,
-section 5) are stated over what crossed the stack's two outer sides, in
+The consequences (D1 to D12 in `Consequences.lean`) are stated over what crossed the stack's two outer sides, in
 order: the frames the device received and sent, the user's calls and their
 answers, and the clock readings. No internal record of the stack appears.
 Where a consequence names an `rfc/tcp` endpoint log (the R2 end of D12),

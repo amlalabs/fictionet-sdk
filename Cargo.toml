@@ -49,8 +49,7 @@ pedantic = { level = "deny", priority = -1 }
 nursery = { level = "deny", priority = -1 }
 # Lints whose suggested fix Aeneas cannot translate: the fix becomes an axiom in
 # Aeneas's Lean library, so nothing can be proved about any caller, or it fails
-# to translate. Exempt for the whole workspace (owner, 2026-11-20: "exempt the
-# clippy lints that break aeneas"). Each was checked against the pinned Charon
+# to translate. Exempt for the whole workspace. Each was checked against the pinned Charon
 # and Aeneas; the table with the reasons is in CONTRIBUTING.md, "Lints".
 question_mark = "allow"            # `?` on an Option: the Try axioms
 option_if_let_else = "allow"       # Option::map_or / map_or_else: axioms

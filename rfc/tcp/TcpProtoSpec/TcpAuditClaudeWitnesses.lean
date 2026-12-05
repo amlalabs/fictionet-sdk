@@ -1,13 +1,11 @@
 import TcpProtoSpec.TcpAuditR3Witnesses
 
 /-!
-# Independent Audit (Claude, 2026-11-23): Positive and Negative Witnesses
+# TCP spec: more positive and negative witnesses
 
-Permanent machine-checked positive (RFC-valid scenario satisfying the fixed
-rule) and negative (RFC-violating scenario proved `¬ SpecRule ...`) witnesses
-for all 23 `rfc/tcp` findings (`C1`, `C2`, `M1`–`M5`, `M7`–`M15`, `m2`–`m8`),
-explicitly converting Claude's `F1`, `F2`, `F3`, and `C1` counterexamples into
-permanent regression witnesses.
+Machine-checked positive (RFC-valid scenario satisfying the rule) and
+negative (RFC-violating scenario proved `¬ SpecRule ...`) witnesses, one
+section per rule.
 -/
 
 namespace TcpProtoSpec.TcpAuditClaudeWitnesses
@@ -87,7 +85,7 @@ private theorem retransmits_none (a : Agreed) (p : List Event) (s : Segment)
   · rw [not_outstanding_of_none _ h]; simp
   · rw [not_outstanding_of_eq _ h]; simp
 
-/-! ## C1 (Claude F1): `<SYN,ACK>` retransmission after CLOSE in SYN-RECEIVED -/
+/-! ## `<SYN,ACK>` retransmission after CLOSE in SYN-RECEIVED -/
 
 def c1Syn : Rx := mkRx 1 5000 0 fSyn 0
 def c1SynAck : Tx := mkTx 2 1000 5001 fSynAck
@@ -98,7 +96,7 @@ def c1PeerAckSyn : Rx := mkRx 1005 5001 1001 fAck 5001
 def c1P2 : List Event := [.received c1Syn, .sent c1SynAck, .sent c1Fin]
 def c1P3 : List Event := c1P2 ++ [.received c1PeerAckSyn]
 
-/-- **C1 Positive (F1 regression):** After passive SYN + `<SYN,ACK>` + `<FIN,ACK>`
+/-- **Positive (F1 regression):** After passive SYN + `<SYN,ACK>` + `<FIN,ACK>`
 (RFC 9293 §3.10.4 CLOSE in SYN-RECEIVED), `phase = .synchronized` yet `synAcked = false`,
 and `SendRules` now ALLOWS retransmitting `<SYN,ACK>` (RFC 9293 §3.10.8). -/
 theorem claude_c1_pos :
@@ -115,7 +113,7 @@ theorem claude_c1_pos :
   and_intros
   all_goals decide +kernel
 
-/-- **C1 Negative:** Once our SYN IS acknowledged (`synAcked = true`), sending
+/-- **Negative:** Once our SYN IS acknowledged (`synAcked = true`), sending
 `<SYN,ACK>` again is still forbidden by `SendRules`. -/
 theorem claude_c1_neg :
     (sndState agreed c1P3).synAcked = true ∧
@@ -124,7 +122,7 @@ theorem claude_c1_neg :
   have h6 := h.2.2.2.2.2.1 (by decide +kernel) (by decide +kernel)
   exact absurd h6.2.1 (by decide +kernel)
 
-/-! ## M1 (Claude F2): `owedStep` clears owed replies on `.reset`/`.toListen`/`.reopen` -/
+/-! ## `owedStep` clears owed replies on `.reset`/`.toListen`/`.reopen` -/
 
 def m1Oow : Rx :=
   mkRx 15 4000 1001 fAck 5001 (action := .replyAck) (verdict := .outsideWindow) (inWindow := false)
@@ -136,7 +134,7 @@ def m1P1 : List Event := m1P0 ++ [.received m1Oow]
 def m1Tr : List Event := m1P1 ++ [.received m1Rst]
 def m1TrStillOwed : List Event := m1P1 ++ [.received m1Silent]
 
-/-- **M1 Positive (F2 regression):** When an exact `<RST>` arrives while an ACK
+/-- **Positive (F2 regression):** When an exact `<RST>` arrives while an ACK
 reply is owed, `owedReplies` is flushed to `[]` and `ended = true`, so the log
 can finish cleanly (RFC 9293 §3.10.7.4). -/
 theorem claude_m1_pos :
@@ -146,14 +144,14 @@ theorem claude_m1_pos :
     ended m1Tr = true := by
   decide +kernel
 
-/-- **M1 Negative:** A non-terminating arrival (`.dropSilent`) does NOT flush an
+/-- **Negative:** A non-terminating arrival (`.dropSilent`) does NOT flush an
 owed reply, so `owedReplies ≠ []` remains unfulfilled. -/
 theorem claude_m1_neg :
     owedReplies agreed m1TrStillOwed = [.ack 5001] ∧
     ¬ (owedReplies agreed m1TrStillOwed = []) := by
   decide +kernel
 
-/-! ## M2 (Claude F3): `effectiveRcvWnd` closes RFC 5961 bypass + `RecvWindowKeptOk` (SHLD-14) -/
+/-! ## `effectiveRcvWnd` closes RFC 5961 bypass + `RecvWindowKeptOk` (SHLD-14) -/
 
 def cfg5961 : LocalConfig := { exWireConfig with rfc5961Rst := true, ackThrottle := false }
 def m2RstNarrowDrop : Rx :=
@@ -163,7 +161,7 @@ def m2RstNarrowChallenge : Rx :=
   { m2RstNarrowDrop with d := { m2RstNarrowDrop.d with action := .replyAck } }
 def m2RstFullChallenge : Rx := mkRx 16 5101 0 fRst 5001 (action := .replyAck)
 
-/-- **M2 Negative (F3 regression):** Declaring `d.rcvWnd = 0` when the last ACK
+/-- **Negative (F3 regression):** Declaring `d.rcvWnd = 0` when the last ACK
 announced `(5001, 65535)` no longer allows silently dropping an in-window RST at
 5101 (MUST layer `ActionOk`), AND violates `RecvWindowKeptOk` (SHLD-14). -/
 theorem claude_m2_neg :
@@ -177,7 +175,7 @@ theorem claude_m2_neg :
   revert h1
   decide +kernel
 
-/-- **M2 Positive:** Sending the challenge ACK (`.replyAck`) with the retained
+/-- **Positive:** Sending the challenge ACK (`.replyAck`) with the retained
 announced window satisfies both `ActionOk` (MUST) and `RecvWindowKeptOk` (SHLD-14). -/
 theorem claude_m2_pos :
     ActionOk cfg5961 agreed m1P0 m2RstNarrowChallenge ∧
@@ -195,20 +193,20 @@ theorem claude_m2_pos :
   cases hr
   decide +kernel
 
-/-! ## M4: `IsnKeyedOk` requires genuine dependence on connection-id (RFC 6528 §3) -/
+/-! ## `IsnKeyedOk` requires genuine dependence on connection-id (RFC 6528 §3) -/
 
-/-- **M4 Positive:** `exWireCfgOf` depends on both the secret and the connection
+/-- **Positive:** `exWireCfgOf` depends on both the secret and the connection
 4-tuple `(net, lp, rp)` and satisfies `IsnKeyedOk`. -/
 theorem claude_m4_pos : IsnKeyedOk exWireCfgOf := exWireKeyed
 
-/-- **M4 Negative:** An `F()` that depends only on `secret` and ignores `(net, lp, rp)`
+/-- **Negative:** An `F()` that depends only on `secret` and ignores `(net, lp, rp)`
 is now REJECTED by `IsnKeyedOk`. -/
 theorem claude_m4_neg :
     ¬ IsnKeyedOk (fun (s : Nat) => { exWireConfig with isnOffset := fun _ _ _ => s % 2 ^ 32 }) := by
   rintro ⟨_, _, ⟨_, _, _, _, _, _, _, _, hne⟩⟩
   exact hne rfl
 
-/-! ## M5: `SendOk` allows fast-connection TIME-WAIT reopen ISS; SHLD-1 in `IsnFormulaOk` -/
+/-! ## `SendOk` allows fast-connection TIME-WAIT reopen ISS; SHLD-1 in `IsnFormulaOk` -/
 
 def m5FastSynBytes : Bytes := mkWire lp rp 1000000 5001 fSynAck 65535 0 []
 def m5FastSynTx : Tx :=
@@ -221,7 +219,7 @@ def m5OldLog : List Event :=
   [.sent openSyn, .received peerSynAck, .sent (mkTx 11 1001 5001 fAck (data := List.replicate 100 65))]
 def m5ReopenP0 : List Event := [.received c1Syn]
 
-/-- **M5 Positive:** On a reopened incarnation where `ISN = M + F` would be
+/-- **Positive:** On a reopened incarnation where `ISN = M + F` would be
 behind the previous incarnation's sequence space, selecting `ISS = 1000000`
 satisfies both `ReopenIsnOk` (MAY-2 (1)) and `SendOk` (MUST layer), while a
 normal SYN using `M + F` satisfies `IsnFormulaOk` (SHLD-1). -/
@@ -253,7 +251,7 @@ theorem claude_m5_pos :
   · intro _ _
     exact ⟨by decide, exWireIsn.symm⟩
 
-/-- **M5 Negative:** Deviating from `M + F` is still rejected by `IsnFormulaOk`
+/-- **Negative:** Deviating from `M + F` is still rejected by `IsnFormulaOk`
 in the Recommended (SHLD-1) layer. -/
 theorem claude_m5_neg :
     ¬ IsnFormulaOk net exWireConfig agreed m5ReopenP0 m5FastSynTx := by
@@ -269,7 +267,7 @@ theorem claude_m5_neg :
   rw [hisn] at h1
   exact absurd h1 (by decide)
 
-/-! ## M15: SHLD-31 `RetainOutOfOrderOk` and `RetainOutOfOrderSendOk` -/
+/-! ## SHLD-31 `RetainOutOfOrderOk` and `RetainOutOfOrderSendOk` -/
 
 def m15OooKeep : Rx := mkRx 15 5005 1001 fAck 5001 (data := [1, 2]) (queued := [5005, 5006])
 def m15OooDrop : Rx := mkRx 15 5005 1001 fAck 5001 (data := [1, 2]) (queued := [])
@@ -281,7 +279,7 @@ def m15AckHold : Tx :=
     loc := { (mkTx 16 1001 5001 fAck).loc with held := fun y => y == 5005 || y == 5006 } }
 def m15AckDrop : Tx := mkTx 16 1001 5001 fAck
 
-/-- **M15 Positive:** Retaining in-window out-of-order bytes `[5005, 5006]` in
+/-- **Positive:** Retaining in-window out-of-order bytes `[5005, 5006]` in
 `queued` (and in `loc.held` on the next ACK), OR discarding when receive buffer
 space `rcvWnd < 2` is insufficient (RFC 2018 §8), satisfies `RetainOutOfOrderOk`
 and `RetainOutOfOrderSendOk`. -/
@@ -313,7 +311,7 @@ theorem claude_m15_pos :
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hy
     rcases hy with rfl | rfl <;> decide +kernel
 
-/-- **M15 Negative:** Silently discarding out-of-order bytes when `rcvWnd = 65535`
+/-- **Negative:** Silently discarding out-of-order bytes when `rcvWnd = 65535`
 violates `RetainOutOfOrderOk`, and dropping them on the next send violates
 `RetainOutOfOrderSendOk`. -/
 theorem claude_m15_neg :
@@ -409,7 +407,7 @@ theorem discardedFin_preserves_queued_fin :
 #print axioms fin_advancement_and_retained_boundary
 #print axioms discardedFin_preserves_queued_fin
 
-/-! ## C2: `LossDetectedOk` + per-position recovery exemption in `RetransmitTimingOk` -/
+/-! ## `LossDetectedOk` + per-position recovery exemption in `RetransmitTimingOk` -/
 
 private def sackRecoverySyn : Tx := mkTx 1 1000 0 fSyn (opts := [.sackPermitted])
 
@@ -447,7 +445,7 @@ def c2NegDoubleRetx : List (Entry Unit) :=
   c2Base ++ [.received c2Dup1 (rMore), .received c2Dup2 (rMore), .received c2Dup3 (rMore),
              .lossDetected 22 1001, .sent c2Retx1 (sMore), .sent c2Retx1Again (sMore)]
 
-/-- **C2 Positive:** Evidence-backed `.lossDetected` (3 dup-ACKs + SACK `IsLost`
+/-- **Positive:** Evidence-backed `.lossDetected` (3 dup-ACKs + SACK `IsLost`
 at 1001, then partial ACK at 1003 inside the episode) satisfies `LossDetectedOk`,
 and the first recovery retransmission of 1001 satisfies `RetransmitTimingOk`. -/
 theorem claude_c2_pos :
@@ -530,7 +528,7 @@ theorem claude_c2_pos :
       · exact Or.inl ⟨by decide +kernel, Or.inl ⟨by decide +kernel, Or.inr ⟨by decide +kernel, Or.inl (by decide +kernel)⟩⟩⟩
       · exact Or.inl ⟨by decide +kernel, Or.inl ⟨by decide +kernel, Or.inr ⟨by decide +kernel, Or.inl (by decide +kernel)⟩⟩⟩
 
-/-- **C2 Negative:** (a) Fabricating `.lossDetected` with no dup-ACKs and no SACK
+/-- **Negative:** (a) Fabricating `.lossDetected` with no dup-ACKs and no SACK
 violates `LossDetectedOk`; (b) initiating a new loss episode after RTO before
 `SND.UNA ≥ RecoveryPoint` violates `LossDetectedOk` (RFC 6675 §5.1);
 (c) retransmitting the same position a second time in one episode without waiting
@@ -575,13 +573,13 @@ theorem claude_c2_neg :
     · exact absurd hsa (by decide +kernel)
     · exact absurd hgk (getElem?_ne_timerExpired (by decide +kernel) _ _)
 
-/-! ## M3 (Claude C1 check): Fresh log without OPEN cannot take SYN or become live -/
+/-! ## Fresh log without OPEN cannot take SYN or become live -/
 
 def m3FreshSyn : List (Entry Unit) := [.received c1Syn (rMore)]
 def m3FreshSend : List (Entry Unit) := [.received c1Syn (rMore), .user 2 (.send [65] false true)]
 def m3PassiveSyn : List (Entry Unit) := [.user 0 (.openPassive none), .received c1Syn (rMore)]
 
-/-- **M3 Negative (C1 regression):** A fresh log (`reopened = false`) with no
+/-- **Negative (C1 regression):** A fresh log (`reopened = false`) with no
 OPEN that takes a SYN is NOT live, rejects SEND under `UserCallsStateOk`, and
 rejects the processed SYN under `SynRequiresOpenOk`. -/
 theorem claude_m3_neg :
@@ -597,7 +595,7 @@ theorem claude_m3_neg :
     revert h2
     decide +kernel
 
-/-- **M3 Positive:** After `openPassive`, processing the SYN satisfies
+/-- **Positive:** After `openPassive`, processing the SYN satisfies
 `SynRequiresOpenOk` (with `reopened = false`), and an explicitly reopened
 incarnation (`reopened = true`) satisfies `SynRequiresOpenOk` and `UserCallsStateOk`. -/
 theorem claude_m3_pos :
@@ -618,7 +616,7 @@ theorem claude_m3_pos :
       forall_eq_or_imp, forall_eq]
     exact ⟨trivial, by decide +kernel⟩
 
-/-! ## M7: `EcnResponseOk` (MUST) vs `EcnNoIncreaseOk` (Recommended) with fast-recovery inflation -/
+/-! ## `EcnResponseOk` (MUST) vs `EcnNoIncreaseOk` (Recommended) with fast-recovery inflation -/
 
 def m7D1 : Tx := mkTx 12 1001 5001 fAck (data := [1, 2]) (ect := true)
 def m7Dup1 : Rx := mkRx 20 5001 1001 fAck 5001
@@ -649,7 +647,7 @@ def m7NegTr : List (Entry Unit) :=
    .received m7AckEce (rMore),
    .congestion 20 m7CwndGrow]
 
-/-- **M7 Positive:** In fast recovery, the 4th duplicate ACK carrying `ECE = 1`
+/-- **Positive:** In fast recovery, the 4th duplicate ACK carrying `ECE = 1`
 inflating `cwnd` by `SMSS` (RFC 5681 §3.2 step 4) is allowed by BOTH
 `EcnResponseOk` (MUST) AND `EcnNoIncreaseOk` (Recommended). -/
 theorem claude_m7_pos :
@@ -683,7 +681,7 @@ theorem claude_m7_pos :
     · have hrec := (hnotRec (by decide +kernel)).1
       exact absurd hrec (by decide +kernel)
 
-/-- **M7 Negative:** Outside fast recovery, increasing `cwnd` in response to an
+/-- **Negative:** Outside fast recovery, increasing `cwnd` in response to an
 `ECE = 1` ACK violates `EcnNoIncreaseOk` (RFC 3168 §6.1.2 SHOULD NOT). -/
 theorem claude_m7_neg : ¬ EcnNoIncreaseOk agreed m7NegTr := by
   intro h
@@ -693,7 +691,7 @@ theorem claude_m7_neg : ¬ EcnNoIncreaseOk agreed m7NegTr := by
   revert h1
   decide +kernel
 
-/-! ## M8: Idle ECN timer expiry does not force `ssthresh = 2 * SMSS` -/
+/-! ## Idle ECN timer expiry does not force `ssthresh = 2 * SMSS` -/
 
 def m8CwndHighSst : CongestionVars := { cwnd := 1460, ssthresh := 20000, smss := 1460 }
 def m8D2 : Tx := mkTx 1021 1005 5001 fAckCwr (data := [5, 6, 7, 8]) (ect := true)
@@ -712,7 +710,7 @@ def m8NegTr : List (Entry Unit) :=
    .timerExpired 1020,
    .congestion 1020 m8CwndHighSst]
 
-/-- **M8 Positive:** After an ECN timer expiry with nothing outstanding
+/-- **Positive:** After an ECN timer expiry with nothing outstanding
 (`earliestOutstanding = none`), keeping `ssthresh = 20000` satisfies
 `CongestionStepOk` and `CongestionRecordsOk`. -/
 theorem claude_m8_pos :
@@ -769,7 +767,7 @@ theorem claude_m8_pos :
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
       (dsimp only [m8PosTr] at hi; cases hi)
 
-/-- **M8 Negative:** When data IS outstanding at `.timerExpired`, keeping
+/-- **Negative:** When data IS outstanding at `.timerExpired`, keeping
 `ssthresh = 20000` (> `lossThreshold 4 1460 = 2920`) violates `CongestionStepOk`. -/
 theorem claude_m8_neg :
     ¬ CongestionStepOk agreed (m8NegTr.take 6) (some m8CwndHighSst) m8CwndHighSst := by
@@ -778,7 +776,7 @@ theorem claude_m8_neg :
   dsimp only
   decide +kernel
 
-/-! ## M9: `TimerManagedOk` (a) & (b) disqualifiers + `EceTimerOk` early expiry ban -/
+/-! ## `TimerManagedOk` (a) & (b) disqualifiers + `EceTimerOk` early expiry ban -/
 
 def m9D1 : Tx := mkTx 12 1001 5001 fAck (data := [1, 2])
 def m9Ack1 : Rx := mkRx 20 5001 1003 fAck 5001
@@ -810,7 +808,7 @@ def m9NegEceEarly : List (Entry Unit) :=
    .received r3c8EceAll (rMore),
    .timerExpired 500]
 
-/-- **M9 Positive:** Expiry at `t = 6000 ≥ 5000 + 1000` after timer-starting
+/-- **Positive:** Expiry at `t = 6000 ≥ 5000 + 1000` after timer-starting
 `.sent m9D2` at `t = 5000` satisfies `TimerManagedOk`, and `r3c8PosTr` satisfies
 both clauses of `EceTimerOk`. -/
 theorem claude_m9_pos :
@@ -833,7 +831,7 @@ theorem claude_m9_pos :
     have hltj : j < 7 := (List.getElem?_eq_some_iff.1 hj).1
     omega
 
-/-- **M9 Negative:** (a) Early expiry at 5100 after timer-starting `.sent` at 5000
+/-- **Negative:** (a) Early expiry at 5100 after timer-starting `.sent` at 5000
 violates `TimerManagedOk` branch (a); (b) early expiry at 1020 after an advancing
 ACK at 620 violates `TimerManagedOk` branch (b); (c) early `.timerExpired 500`
 after an `ECE = 1` ACK at `t = 20` with `cwnd = SMSS` violates `EceTimerOk` (MUST). -/
@@ -870,7 +868,7 @@ theorem claude_m9_neg :
     revert h2
     decide +kernel
 
-/-! ## M10: `UserTimeoutOk` and `Report.userTimeout` (RFC 9293 §3.10.8) -/
+/-! ## `UserTimeoutOk` and `Report.userTimeout` (RFC 9293 §3.10.8) -/
 
 def m10PosTr : List (Entry Unit) :=
   [.user 0 (.setUserTimeout (some 10000)),
@@ -892,7 +890,7 @@ def m10NegNoReportTr : List (Entry Unit) :=
    .wire (.closed 15000 .timeout),
    .report 15000 .aborted]
 
-/-- **M10 Positive:** Once user timeout elapses (`1 + 10000 ≤ 15000`), aborting
+/-- **Positive:** Once user timeout elapses (`1 + 10000 ≤ 15000`), aborting
 immediately with `.wire (.closed 15000 .timeout)` and signaling
 `Report.userTimeout` satisfies `UserTimeoutOk` and `ReportSoundOk`. -/
 theorem claude_m10_pos :
@@ -915,7 +913,7 @@ theorem claude_m10_pos :
       rfl | rfl | rfl | rfl | rfl <;> (dsimp only [m10PosTr] at hi; try cases hi)
     exact Or.inl ⟨2, 15000, by decide +kernel, rfl, by decide +kernel⟩
 
-/-- **M10 Negative:** Retransmitting instead of closing after user timeout expiry
+/-- **Negative:** Retransmitting instead of closing after user timeout expiry
 violates `UserTimeoutOk`, and emitting `.aborted` instead of `.userTimeout` also
 violates `UserTimeoutOk`. -/
 theorem claude_m10_neg :
@@ -930,7 +928,7 @@ theorem claude_m10_neg :
     rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 by omega) with
       rfl | rfl | rfl | rfl | rfl <;> cases hkr
 
-/-! ## M11: `ReportSoundOk` reverse soundness for upward reports -/
+/-! ## `ReportSoundOk` reverse soundness for upward reports -/
 
 def m11NegAborted : List (Entry Unit) :=
   [.sent openSyn (sMore), .received peerSynAck (rMore), .sent synAckAck (sMore),
@@ -947,7 +945,7 @@ def m11PosTr : List (Entry Unit) :=
   [.sent openSyn (sMore), .received peerSynAck (rMore), .sent synAckAck (sMore),
    .wire (.closed 50 .timeWaitDone), .report 50 .closedNormally]
 
-/-- **M11 Positive:** `.report 50 .closedNormally` right after `.wire (.closed 50 .timeWaitDone)`
+/-- **Positive:** `.report 50 .closedNormally` right after `.wire (.closed 50 .timeWaitDone)`
 satisfies `ReportSoundOk`. -/
 theorem claude_m11_pos : ReportSoundOk ecfg agreed m11PosTr := by
   intro i t r hi
@@ -956,7 +954,7 @@ theorem claude_m11_pos : ReportSoundOk ecfg agreed m11PosTr := by
     rfl | rfl | rfl | rfl | rfl <;> (dsimp only [m11PosTr] at hi; try cases hi)
   exact ⟨3, 50, .timeWaitDone, by decide +kernel, rfl, Or.inr rfl⟩
 
-/-- **M11 Negative:** Spurious `.aborted` after a normal close, spurious `.urgent 4`
+/-- **Negative:** Spurious `.aborted` after a normal close, spurious `.urgent 4`
 with no urgent segment, and spurious `.excessiveRetransmission` before R1 is
 reached are all rejected by `ReportSoundOk`. -/
 theorem claude_m11_neg :
@@ -1005,7 +1003,7 @@ theorem claude_m11_neg :
     subst y
     exact absurd hreach (by decide +kernel)
 
-/-! ## M12 & m3: `IcmpRecommendedOk` PMTUD check (not PAWS) and `reportsOn` guard -/
+/-! ## `IcmpRecommendedOk` PMTUD check (not PAWS) and `reportsOn` guard -/
 
 def m12FragDf : IcmpError Unit :=
   { mkIcmp false 3 4 (some 1000) with
@@ -1027,7 +1025,7 @@ def m3NegReportsOnTr : List (Entry Unit) :=
 
 def agreedNoPaws : Agreed := { agreed with pawsEnabled := false }
 
-/-- **M12 Positive:** With PAWS OFF (`agreedNoPaws.pawsEnabled = false`), IPv4 Type 3
+/-- **Positive:** With PAWS OFF (`agreedNoPaws.pawsEnabled = false`), IPv4 Type 3
 Code 4 with DF=1 in the quoted IPv4 header (`pmtudActive = true`) is treated as
 a soft error and does NOT force abort under `IcmpRecommendedOk`. -/
 theorem claude_m12_pos :
@@ -1040,7 +1038,7 @@ theorem claude_m12_pos :
   rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl <;> try cases hi
   exact ⟨fun hs _ => absurd hs (by decide +kernel), fun _ hn => absurd hn (by decide +kernel)⟩
 
-/-- **M12 Negative:** When PMTUD is NOT active (`pmtudActive = false`, even with
+/-- **Negative:** When PMTUD is NOT active (`pmtudActive = false`, even with
 `agreedTs.pawsEnabled = true`), failing to abort on IPv4 Type 3 Code 4 violates
 `IcmpRecommendedOk`. -/
 theorem claude_m12_neg :
@@ -1071,7 +1069,7 @@ theorem claude_m3_minor_neg : ¬ IcmpRecommendedOk ecfg agreed m3NegReportsOnTr 
     (by decide +kernel) (by decide +kernel)
   cases hr
 
-/-! ## M13: Answered zero-window probes do not accumulate toward R2 -/
+/-! ## Answered zero-window probes do not accumulate toward R2 -/
 
 def ecfgR2Count3 : EndpointConfig :=
   { ecfg with r1 := .count 2, r2 := some (.count 3) }
@@ -1095,7 +1093,7 @@ def m13NegTr : List (Entry Unit) :=
    .sent r3m7Probe3 (sMore),
    .sent r3m7Probe4 (sMore)] -- 4th consecutive UNANSWERED probe violates r2 = count 3!
 
-/-- **M13 Positive:** After 3 answered probes and 1 lost probe ACK,
+/-- **Positive:** After 3 answered probes and 1 lost probe ACK,
 `effectiveTransmissions` counts only the 1 unanswered probe (`1 < 3`), so the
 next probe is ALLOWED under `R2Ok` (RFC 9293 §3.8.6.1 MUST-37). -/
 theorem claude_m13_pos :
@@ -1132,7 +1130,7 @@ theorem claude_m13_pos :
                  i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 by omega) with
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases hi
 
-/-- **M13 Negative:** 3 consecutive UNANSWERED probes reach `r2 = .count 3`, so
+/-- **Negative:** 3 consecutive UNANSWERED probes reach `r2 = .count 3`, so
 sending a 4th unanswered probe violates `R2Ok`. -/
 theorem claude_m13_neg : ¬ R2Ok ecfgR2Count3 agreed m13NegTr := by
   intro h
@@ -1141,7 +1139,7 @@ theorem claude_m13_neg : ¬ R2Ok ecfgR2Count3 agreed m13NegTr := by
   · exact absurd hlt (by decide +kernel)
   · exact absurd hans (by decide +kernel)
 
-/-! ## M14: `inRecovery` / `CongestionStepOk` with `.lossDetected` before `.congestion` -/
+/-! ## `inRecovery` / `CongestionStepOk` with `.lossDetected` before `.congestion` -/
 
 def m14Tr : List (Entry Unit) :=
   [.sent openSyn (sMore), .received peerSynAck (rMore), .sent synAckAck (sMore),
@@ -1150,7 +1148,7 @@ def m14Tr : List (Entry Unit) :=
    .received (recoveryDup 22) rMore, .lossDetected 22 1002,
    .congestion 22 m7CwndRec, .received (recoveryDup 23) rMore]
 
-/-- **M14 Positive:** Logging `.lossDetected` before `.congestion` on the 3rd
+/-- **Positive:** Logging `.lossDetected` before `.congestion` on the 3rd
 duplicate ACK still enters fast recovery (`inRecovery = true`), so the 4th
 duplicate ACK's inflation by `SMSS` satisfies `CongestionStepOk`. -/
 theorem claude_m14_pos :
@@ -1162,7 +1160,7 @@ theorem claude_m14_pos :
   dsimp only
   decide +kernel
 
-/-- **M14 Negative:** Inflating `cwnd` by `2 * SMSS` on the 4th duplicate ACK
+/-- **Negative:** Inflating `cwnd` by `2 * SMSS` on the 4th duplicate ACK
 still violates `CongestionStepOk`. -/
 theorem claude_m14_neg :
     ¬ CongestionStepOk agreed m14Tr (some m7CwndRec)
@@ -1232,7 +1230,7 @@ theorem notification_preserves_blocked_recovery :
 #print axioms eligible_third_duplicate_rejects_excess_inflation
 #print axioms notification_preserves_blocked_recovery
 
-/-! ## m2: `RefusedOk` allows `insufficientResources` for `.openActive` in LISTEN -/
+/-! ## `RefusedOk` allows `insufficientResources` for `.openActive` in LISTEN -/
 
 def m2MinorPosTr : List (Entry Unit) :=
   [.user 0 (.openPassive none),
@@ -1258,7 +1256,7 @@ theorem claude_m2_minor_neg : ¬ RefusedOk net agreed m2MinorNegTr := by
     (mem_prefixes_last _ _)
   exact h1 (by decide +kernel)
 
-/-! ## m4: `DeliveryReportOk` fires when R2 is reached even with a user timeout set -/
+/-! ## `DeliveryReportOk` fires when R2 is reached even with a user timeout set -/
 
 def m4NegTr : List (Entry Unit) :=
   [.user 0 (.setUserTimeout (some 500000)),
@@ -1312,7 +1310,7 @@ theorem claude_m4_minor_neg : ¬ DeliveryReportOk ecfg agreed m4NegTr := by
       (by decide +kernel) (by decide +kernel) (by decide +kernel)
   rcases (show k = 0 ∨ k = 1 ∨ k = 2 by omega) with rfl | rfl | rfl <;> cases hrep
 
-/-! ## m5: `IpFieldsOk` guards MUST-53 return-route saving to passive OPEN -/
+/-! ## `IpFieldsOk` guards MUST-53 return-route saving to passive OPEN -/
 
 def m5RxWithRoute : Rx := mkRx 10 5000 1001 fSynAck 0 (returnRoute := some [1, 2])
 def m5SynWithRoute : Rx := mkRx 1 5000 0 fSyn 0 (returnRoute := some [1, 2])
@@ -1376,7 +1374,7 @@ theorem claude_m5_minor_neg : ¬ IpFieldsOk ecfg m5PassiveBadTr := by
   obtain ⟨r, _, heq⟩ := h1 (by decide +kernel) (by decide +kernel)
   cases heq
 
-/-! ## m6: Duplicate ACKs 1–2 allow lowering `cwnd` (`≤`) but forbid increasing it -/
+/-! ## Duplicate ACKs 1–2 allow lowering `cwnd` (`≤`) but forbid increasing it -/
 
 def m6Tr : List (Entry Unit) :=
   [.sent ecnSyn (sMore), .received ecnSynAck (rMore), .sent ecnAck (sMore),
@@ -1401,7 +1399,7 @@ theorem claude_m6_minor_neg :
   dsimp only
   decide +kernel
 
-/-! ## m7: NewReno partial-ACK deflations count as recovery deflations (no spurious CWR) -/
+/-! ## NewReno partial-ACK deflations count as recovery deflations (no spurious CWR) -/
 
 def m7PartD1 : Tx := mkTx 12 1001 5001 fAck (data := [1, 2]) (ect := true)
 def m7PartD2 : Tx := mkTx 13 1003 5001 fAck (data := [3, 4]) (ect := true)
@@ -1498,7 +1496,7 @@ theorem claude_m7_minor_neg : ¬ CwndReducedOk agreed m7MinorNegTr := by
     6 m7PartD2 sMore (by omega) rfl (by decide +kernel) (by decide +kernel) (by decide +kernel)
   omega
 
-/-! ## m8: `TimeoutResendOk` across multiple post-RTO segments + index-based `resentByTimer` -/
+/-! ## `TimeoutResendOk` across multiple post-RTO segments + index-based `resentByTimer` -/
 
 def m8RtoBase : List (Entry Unit) :=
   [.sent openSyn (sMore), .received peerSynAck (rMore), .sent synAckAck (sMore),
@@ -1738,7 +1736,7 @@ theorem crossing_synAck_closing_neg :
 RFC 9293 §3.10.7.4 fifth check: an ACK with SND.UNA < SEG.ACK =< SND.NXT is
 acceptable. After CLOSE in SYN-RECEIVED our FIN went at ISS+1 (SND.NXT =
 ISS+2), so the peer's cumulative ACK of our SYN and our FIN completes the
-crossed handshake (`layers/tcp/tests/closing_syn_unacked.rs`,
+crossed handshake (`layers/tcp/tests/suite/closing_syn_unacked.rs`,
 `closing_after_crossed_syns_then_ack_of_syn_and_fin`); an ACK beyond SND.NXT
 does not. -/
 
@@ -2106,7 +2104,7 @@ def irRestart : CongestionVars := { cwnd := 4380, ssthresh := 65535, smss := 146
 def irAfter : CongestionVars := { cwnd := 2920, ssthresh := 2920, smss := 1460 }
 def irQuench : IcmpError Unit := mkIcmp false 4 0 (some 1001)
 
-/-- The Source Quench run (layers/tcp/tests/idle_restart_after_trigger.rs): data
+/-- The Source Quench run (layers/tcp/tests/suite/idle_restart_after_trigger.rs): data
 sent at 12, an IPv4 Source Quench at 5000 that changes nothing, then the
 restart before the next transmission. -/
 def irQuenchTr : List (Entry Unit) :=

@@ -42,7 +42,7 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-! # Phase 3 (close): total 2H Aeneas `*_spec` lemmas for synchronized-state arrivals
+/-! # Phase 3 (close): total Aeneas `*_spec` lemmas for synchronized-state arrivals
 
 Shared total, named-projection Aeneas `*_spec` lemmas for `arrive_open_with`,
 `arrive_open_general_with`, and every sub-helper they call on synchronized rows
@@ -446,7 +446,7 @@ theorem zwp_acked_frame_spec (c : conn.Conn B E) :
       zwp_acked_before_syn_ack iR iM eR eM c (Nat.le_of_not_gt acked)
     exact ⟨_, run, rfl, deferred, rfl, sound⟩
 
-/-- Total spec for 2H `arrive.Conn.reset` in any non-`SynReceived` state. -/
+/-- Total spec for `arrive.Conn.reset` in any non-`SynReceived` state. -/
 theorem reset_sync_spec (c : conn.Conn B E) (hns : c.incarnation.state ≠ conn.State.SynReceived) :
     ∃ cm : U8,
       let c1 : conn.Conn B E :=
@@ -609,7 +609,7 @@ theorem arrive_open_syn_runs_challenge (c : conn.Conn B E) (seg : arrive.Seg)
     cases c1.incarnation.ack_owed <;>
       simp [TcpLayerArrive.has_ack, inact]
 
-/-- Total spec for 2H `arrive.Conn.arrive_reset` in any non-`SynReceived` state. -/
+/-- Total spec for `arrive.Conn.arrive_reset` in any non-`SynReceived` state. -/
 theorem arrive_reset_sync_spec (c : conn.Conn B E) (sequence : U32)
     (hns : c.incarnation.state ≠ conn.State.SynReceived)
     (hrx_lim : c.incarnation.recv.next.val < seq.LIMIT.val)

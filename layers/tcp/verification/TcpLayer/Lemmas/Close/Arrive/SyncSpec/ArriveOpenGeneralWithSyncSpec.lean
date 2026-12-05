@@ -87,7 +87,7 @@ theorem paws_rejects_spec (c : conn.Conn B E) (seg : arrive.Seg) :
             | _, _ => false) :=
   paws_rejects_fields_spec iR iM eR eM c seg.flags seg.stamps
 
-/-- Total spec for 2H `arrive.Conn.note_timestamp` (with antipode/24-day idle guard). -/
+/-- Total spec for `arrive.Conn.note_timestamp` (with antipode/24-day idle guard). -/
 theorem note_timestamp_spec (c : conn.Conn B E) (seg : arrive.Seg)
     (hrx_lim : c.incarnation.recv.next.val < seq.LIMIT.val) :
     ∃ c', arrive.Conn.note_timestamp iR iM eR eM c seg = ok c' ∧
@@ -469,7 +469,7 @@ private theorem arrive_open_general_no_ack_eval (c : conn.Conn B E)
   rw [hrej_f]
   simp only [Bool.false_eq_true, ↓reduceIte, hsyn, hack, bind_ok, uncurry_apply_pair]
 
-/-- Master branch-by-branch spec for 2H `arrive.Conn.arrive_open_general_with`
+/-- Master branch-by-branch spec for `arrive.Conn.arrive_open_general_with`
 on ANY non-`SynReceived` row (`state ≠ SynReceived`), handling RST, missing
 TSopt, PAWS/unacceptable (with `zw_allow`), SYN challenge ACK, non-ACK, and delegating the ACK-present path cleanly to `arrive_ack_with` and
 `arrive_text`. -/

@@ -52,8 +52,8 @@ Proves:
 * `recoverable_of_rel_due_at_sync`: `DueInv`-powered `Recoverable` theorem
   allowing `COLD_DEFERRED` rows to be discharged via `AckDeferredBelow` (from
   `deferred_row_logged` when `s.clock = s.deferred_at`).
-* `wake_step_core`: proves `Phase4Timers.wake_step` (given the `#163` `clock != deferred_at`
-  and `deferred_row_logged` conditions, plus `plan_lost` `h_cwnd` until Bug #1 lands).
+* `wake_step_core`: proves `Phase4Timers.wake_step` (given the `clock != deferred_at`
+  and `deferred_row_logged` conditions, plus `plan_lost` `h_cwnd`).
 -/
 
 /-- Whether a row is marked `COLD_DEFERRED` when deferred rows exist. -/
@@ -543,7 +543,7 @@ theorem earliest_deferred_loop_spec
   · exact Or.inr ⟨cold, m, nondef, lower, run⟩
 
 /-- Complete specification of `Tcp.earliest_deferred` (including the `clock != deferred_at → 0`
-guard landed in `d2a2906a7c`). -/
+guard). -/
 theorem earliest_deferred_with_bounds
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (count : Usize)

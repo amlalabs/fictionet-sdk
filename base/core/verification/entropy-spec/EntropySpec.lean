@@ -13,7 +13,7 @@ public meta import CryptoSpec.ChaChaPoly
 This file states, from the RFC text, where the protocols need values nobody
 outside can guess, and what the random stream that supplies them guarantees.
 It imports no translation of any implementation, so it can judge one. The
-stream is core's `entropy::Stream` (`core/src/entropy.rs`); the protocol
+stream is core's `entropy::Stream` (`base/core/src/entropy.rs`); the protocol
 values are drawn by the engines.
 
 ## MUST and MUST NOT coverage

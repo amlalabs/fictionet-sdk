@@ -25,8 +25,8 @@ import TcpLayer.Lemmas.Timers.Tick.Take
 * `TickFrame mem s s' at_`: the host after a row tick differs from `s` only in slot `at_`
   and in the report and advice flags (clock, key, turn, owed queue, deferral, prepared and
   built segments, row count, every other slot unchanged).
-* `TickRowOut`: the conclusion of `tick_row_rel_step` (board, `[CLAUDE-tcp-p4-tick]`
-  2026-11-24T23:12:00): the log grows by own events `es` at `now` with `TcpTopRel` kept,
+* `TickRowOut`: the conclusion of `tick_row_rel_step`:
+  the log grows by own events `es` at `now` with `TcpTopRel` kept,
   `TickFrame`, nothing logged when nothing is due, and the row left in slot `at_`.
 * `tick_row_out_not_due`: when nothing is due (`¬ TickDue row now`), the arrival tick
   only moves the row clock, logs nothing, and gives `TickRowOut`.

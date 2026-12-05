@@ -701,7 +701,7 @@ structure RowMatchesInc {Bf Rn : Type}
   stream_closed : StreamClosed (network inc.pair) inc.agreed (entries inc.log)
   /-- The run at `early_last` holds every octet of the newest segment at or past RCV.NXT that
   did not advance the Acknowledgment Number: `hold_early` names the run it adds or merges the
-  segment into (RFC 2018 section 4, the first SACK block; call 21 of the 2026-12-03 rulings). -/
+  segment into (RFC 2018 section 4, the first SACK block). -/
   early_last_newest : EarlyLastNewest lwE row inc
 
 /-- `syn_ack_ts_offer` for a row with the old row's state, SND.UNA, ISS and Timestamps

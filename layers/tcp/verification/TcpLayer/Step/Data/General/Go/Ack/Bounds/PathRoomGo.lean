@@ -48,8 +48,8 @@ SEG.WND scaled or stays, MAX.SND.WND takes the larger.
 * `send_seq_go`: the send half of `slot_wf`'s four-tuple clause (ISS, SND.UNA,
   SND.NXT, SND.MAX, the windows, our FIN's place) and `send_max_le_buf`.
 * `syn_una_iss_go`: `syn_una_iss_sync`.
-* `syn_unacked_no_text_go`, `path_room_go`: the two `RowMatchesInc` fields of
-  TCP v2.2 that concern sending.
+* `syn_unacked_no_text_go`, `path_room_go`: the two `RowMatchesInc` fields
+  that concern sending.
 -/
 
 /-- Whether the ACK acknowledged our FIN (`after_ack`'s `fin_acked`). -/

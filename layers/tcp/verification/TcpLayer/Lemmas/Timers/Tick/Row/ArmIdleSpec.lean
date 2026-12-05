@@ -536,7 +536,7 @@ theorem keepAliveDeadline_of_eligible {B E : Type} (row : conn.Conn B E)
 
 /-! ## 6. `alive.Conn.idle_due` (totality, field equations, and RFC bridge) -/
 
-/-- The `now = seq.FAR` user-timeout expiry branch in `alive.Conn.idle_due` (`#375`). -/
+/-- The `now = seq.FAR` user-timeout expiry branch in `alive.Conn.idle_due`. -/
 def idleUtAtFar {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
   now = seq.FAR ∧
   row.settings.user_timeout_ms.val < seq.FAR.val ∧

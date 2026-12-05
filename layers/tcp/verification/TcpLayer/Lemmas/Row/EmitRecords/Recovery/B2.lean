@@ -363,7 +363,7 @@ private theorem emit_resent_span (C : EmitRecCtx mem laws config key s' s'' cs l
 
 /-- **`RowRecovery.resent_sync` across the emit.** A send that occupies sequence space marks
 its positions resent by the timer exactly as the native `timer_resent_end` moves
-(`timer_resent_range_sent`; native c1823d45b9: before our SYN is acknowledged every timeout
+(`timer_resent_range_sent`: before our SYN is acknowledged every timeout
 resend counts); a send that occupies nothing keeps both. -/
 theorem emit_resent_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :

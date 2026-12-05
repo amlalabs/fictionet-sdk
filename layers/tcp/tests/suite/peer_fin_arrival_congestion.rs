@@ -1,5 +1,5 @@
-//! Native tests for the 17 open sorries of the scaffold `rebuild/scaffold-peerfin-leaves`
-//! (`peerFinLeaf_*` in `TcpLayerTopCloseArrivePeerFinResidual.lean`): for each, the native
+//! Native tests for the lemmas of `TcpLayerTopCloseArrivePeerFinResidual` about a peer
+//! segment carrying FIN: for each, the native
 //! situation its premises allow is driven on the real code, over every state the statement
 //! admits (ESTABLISHED, CLOSE-WAIT with the peer's FIN taken, FIN-WAIT-1 past our SYN and at
 //! SND.UNA = ISS, FIN-WAIT-2), Reno and CUBIC, ECN on and off, SACK on and off, and histories

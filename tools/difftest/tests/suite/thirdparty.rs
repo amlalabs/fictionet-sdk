@@ -5,7 +5,6 @@
 //! run with `cargo test -p fictionet-difftest [--features lwip] --test
 //! thirdparty -- --ignored` (the lwIP abort test alone: it ends the
 //! process).
-//! The catalogue is `.fictionet-comp-work/plans/third-party-bugs.md`.
 #![allow(missing_docs)]
 
 use fictionet_difftest::scenarios::{SUBJECT_MAC, subject_host};

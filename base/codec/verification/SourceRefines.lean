@@ -5,7 +5,7 @@ public import Machine
 
 /-! # A translated source meets an outlet
 
-The byte machines of `codec/src/machine.rs` pull their inputs from a
+The byte machines of `base/codec/src/machine.rs` pull their inputs from a
 `Source` and say whether they hold an output (`Holds`). `SourceRefines`
 says that a translated source gives what an outlet of `Machine.lean`
 allows, whether a taker pulls one item at a time, reads a batch with

@@ -1,6 +1,5 @@
-//! Native tests for the open claims of `tcp_meets_rfc_discharged` outside
-//! `peerFinLeaf` and `matchedArriveRecords` (closeGoInputs, the reduction
-//! marker scaffold and its planned `reduced_window_guard` clauses,
+//! Native tests for premises of `tcp_meets_rfc_discharged` (closeGoInputs,
+//! the reduction marker and its `reduced_window_guard` clauses,
 //! dataQuietLeaf, rowEmitMinimal, synRecvGoInputs). Each claim is translated
 //! to what it says about the native rows, and checked two ways:
 //!
@@ -116,8 +115,8 @@ struct SendRec {
 struct Model {
     /// The incarnation the model belongs to (its ISS).
     iss: Option<u64>,
-    /// `lastReductionOffset`, with the deflation of the reduction-marker
-    /// scaffold (acksNew or SACK agreed, in recovery or a loss episode).
+    /// `lastReductionOffset`, with the deflation of the reduction marker
+    /// (acksNew or SACK agreed, in recovery or a loss episode).
     last_red: Option<u64>,
     /// The same with the candidate's deflation (acksNew only).
     last_red_candidate: Option<u64>,
@@ -1605,7 +1604,7 @@ fn fin_sent_below_snd_max() {
     holds("fin_sent_lt_max");
 }
 
-/// The close-go classes the scaffold leaves open, on CLOSE-WAIT, CLOSING and
+/// The close-go classes on CLOSE-WAIT, CLOSING and
 /// LAST-ACK rows the search reached.
 #[test]
 fn close_go_open_classes_search() {
@@ -1943,7 +1942,7 @@ fn same_ack_drop_outside_sack_recovery_after_the_switch() {
     }
 }
 
-/// alive_sync, third conjunct (with the ruled hzwp_step: probe_answered :=
+/// alive_sync, third conjunct (with hzwp_step: probe_answered :=
 /// No on any text send at SND.WND = 0): (SND.WND = 0 and probe_answered =
 /// Yes) <-> probesAnswered, where probesAnswered = adoptedZero and an ACK
 /// was processed after the last effective probe (one octet at SND.UNA while
@@ -2041,7 +2040,7 @@ fn zero_window_resend_keeps_probes_answered() {
     );
 }
 
-/// snd_sync's unsent_syn_no_syns fact: at ISS
+/// snd_sync's new unsent_syn_no_syns fact: at ISS
 /// = SND.MAX (our SYN not sent) the native max_window is the peer SYN's
 /// window (peerWindow at shift 0), for a passive row (accept_syn) and for a
 /// SYN-SENT row whose SYN had not left when the peer's SYN came.
@@ -2434,7 +2433,7 @@ fn crossing_syn_ack_with_timestamps_keeps_smss_positive() {
             data_end(&r),
             r.ecn.reduced_until
         );
-        // RULING 13:17:30 (CODEX a4a1b0ac9c): the crossing SYN without TSopt
+        // The crossing SYN without TSopt
         // decides Timestamps: the crossed SYN,ACK keeps Stamps Off, and the
         // send MSS and SMSS stay the peer's MSS.
         assert_eq!(r.state, State::SynReceived, "peer {peer}: {:?}", r.state);
@@ -2510,7 +2509,7 @@ fn crossing_smss_zero_then_ece_at_iss() {
             r.send.una - r.send.iss,
             r.send.max - r.send.iss
         );
-        // RULING 13:17:30 (CODEX a4a1b0ac9c): the crossing SYN without TSopt
+        // The crossing SYN without TSopt
         // decides Timestamps; the crossed SYN,ACK keeps Stamps Off and SMSS 1.
         assert_eq!(r.state, State::SynReceived, "close {close}: crossing lost");
         assert_eq!(r.congestion.mss, 1, "close {close}: SMSS changed");

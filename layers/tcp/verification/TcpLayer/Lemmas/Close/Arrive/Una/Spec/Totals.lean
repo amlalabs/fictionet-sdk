@@ -13,7 +13,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
 
-/-! # Phase 3 (close): total 2H Aeneas `*_spec` lemmas for `advance_una_inner`, `duplicate`, and `arrive_ack_with`
+/-! # Phase 3 (close): total Aeneas `*_spec` lemmas for `advance_una_inner`, `duplicate`, and `arrive_ack_with`
 
 Total, named-projection Aeneas `*_spec` lemmas for the synchronized non-`TimeWait`
 ACK-processing pipeline:

@@ -414,13 +414,13 @@ theorem ack_sinceFar
     exact hfar far active
 
 omit hrel hNB hDue hrun hout x hx es hlog hes in
-/-- **Native; RowReads clause `fast_una_le` (candidate 33c5749f0d).** In fast
+/-- **Native; RowReads clause `fast_una_le`.** In fast
 recovery after the ACK stage SND.UNA is at or below `recover`: a row already in fast recovery
 keeps `recover` and leaves it on a full ACK (`advance_una_inner_fast`, `FullAck`; partial ACKs
 stay at or below `recover`), a non-advancing ACK keeps SND.UNA and `recover`
 (`hrec.2.1.fast_una_le`), and an entry (third duplicate or SACK loss) sets `recover` =
-SND.MAX - 1 >= SND.UNA. Witness: rebuild/claude-fast-una-le 33c5749f0d
-fast_recovery_keeps_snd_una_at_or_below_recover. -/
+SND.MAX - 1 >= SND.UNA. Witness: the native test
+`fast_recovery_keeps_snd_una_at_or_below_recover`. -/
 theorem ack_fastUnaLe (fast : c2.congestion.recovery = .Fast) :
     c2.send.una.val ≤ c2.congestion.recover.val := by
   obtain ⟨ack, -, -, -, r, stage, -, una, -, cong, -⟩ :=
@@ -471,7 +471,7 @@ already in fast recovery keeps `recover` (`ack_fast_partial`; a non-entry duplic
 recovery state) and its ECN state: `handle_ece` does not cut, as SND.UNA <= `recover` <
 `reduced_until` (`fast_una_le`, `fast_recover_lt_ru`) is its guard (`handle_ece_rfc`), and a
 duplicate outside `DupFirstGuard` (which excludes fast recovery) keeps the ECN state. Witness:
-falsify_rest.rs rwg_fast_recover_lt_reduced_until. -/
+the native test `rwg_fast_recover_lt_reduced_until`. -/
 theorem ack_fastRecoverLtRu (on : c.agreed.ecn = .On) (fast : c2.congestion.recovery = .Fast) :
     c2.congestion.recover.val < c2.ecn.reduced_until.val := by
   obtain ⟨ack, -, -, -, r, stage, -, una, smax, cong, ecn2⟩ := ack_stage henv hack

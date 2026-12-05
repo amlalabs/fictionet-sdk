@@ -54,7 +54,7 @@ fixes.
 Named inputs, each a `Prop` over the step's context:
 
 * `SynSentFactsOk`: the SYN-SENT row facts `TcpTopRel` does not carry
-  (`SynSentFacts`: CLAUDE-tcp-rowsplus's `SynSentFresh` fields, `RowRecovery`,
+  (`SynSentFacts`: the `SynSentFresh` fields, `RowRecovery`,
   the RTT estimate's containment and the octets sent; `RowSackCong`), from
   the records of the witness; proved by
   `TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records`.

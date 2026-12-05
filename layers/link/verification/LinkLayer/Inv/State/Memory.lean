@@ -6,7 +6,7 @@ import LinkRfc
 /-! # Link layer verification: state invariant, readings, and low-level helpers
 
 Shared foundations for proving that `Link<Arrays>` refines `Link.Calls.rfc`
-(`core/verification/rfc-form/RfcFormLinkCalls.lean`):
+(`layers/link/verification/rfc-form/RfcFormLinkCalls.lean`):
 
 * Concrete `Arrays` memory (`Mem`, `ArrayLink`) and `as_ref` / `as_mut` lemmas.
 * Pure helpers for byte/address/MAC/ring/timestamp operations (`elapsed`,

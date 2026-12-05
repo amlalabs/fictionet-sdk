@@ -127,7 +127,7 @@ fn listen(h: &mut Host, now: u64) -> TcpName {
     n
 }
 
-/// U1 (form carries settings across passive SYN-RECEIVED -> LISTEN): a setting
+/// A setting
 /// made on the listener's name in SYN-RECEIVED persists across `listen_again`
 /// onto the next connection on that listener.
 #[test]
@@ -341,7 +341,7 @@ fn return_to_listen_without_a_setting_keeps_nagle_on() {
     assert!(b.pull(&mut out, 5).is_none(), "Nagle holds the 10 octets");
 }
 
-/// U4: RFC 9293 3.10.3 CLOSED STATE: RECEIVE on a CLOSED row is refused on
+/// RFC 9293 3.10.3 CLOSED STATE: RECEIVE on a CLOSED row is refused on
 /// every call path (`host_call` and `Calls::call`), and
 /// `Calls::set` also refuses CLOSED rows.
 #[test]
@@ -385,7 +385,7 @@ fn receive_after_the_connection_ended_is_refused_on_every_call_path() {
     );
 }
 
-/// U1: hop limit set in SYN-RECEIVED persists across return to LISTEN.
+/// Hop limit set in SYN-RECEIVED persists across return to LISTEN.
 #[test]
 fn ttl_set_in_syn_received_persists_across_return_to_listen() {
     let mut b = make_host(1, 2);

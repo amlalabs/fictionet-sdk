@@ -4,8 +4,7 @@ import TcpProtoSpec.Progress
 /-!
 # R1/R2 and TIME-WAIT reopen witnesses
 
-Positive and negative witnesses for two rules, each counterexample of the
-two audits of the 2026-11-26 spec changes named after its audit row.
+Positive and negative witnesses for two rules.
 
 * R2 greater than R1 (RFC 9293 §3.8.3 (c)): with R1 three retransmission
   timeouts and an elapsed R2, the connection closes by R2 only once both the
@@ -90,7 +89,7 @@ private theorem actionOk_of_validTrace_last {Secret : Type} {cfgOf : Secret → 
     (hact : x.d.action ≠ .dropSilent) : ActionOk (cfgOf secret) a p x :=
   actionOk_of_validTrace_mem h (by rw [withPrefix_append]; simp) hact
 
-/-! ## R2 greater than R1 (RFC 9293 §3.8.3 (c)) -/
+/-! ## greater than R1 (RFC 9293 §3.8.3 (c)) -/
 
 /-- The reading's thresholds (`tcpEndpointConfig`): R1 is three
 retransmission timeouts for data and for a SYN, R2 three minutes. -/
@@ -178,11 +177,11 @@ def r2LongBase : List (Entry Unit) :=
    .sent (rData 100) sMore, .timerExpired 1100, .sent (rData 1100) sMore, .timerExpired 3100,
    .sent (rData 3100) sMore, .timerExpired 7100]
 
-/-- Audit 2 row 14: the connection closed at the third timeout, R2 (500 ms)
+/-- The connection closed at the third timeout, R2 (500 ms)
 reached at the same timeout as R1. -/
 def row14Tr : List (Entry Unit) := r2Base ++ [.wire (.closed 7100 .timeout)]
 
-/-- Audit 1 item 3: the connection closed at the first timeout, with no
+/-- The connection closed at the first timeout, with no
 retransmission and no negative advice. -/
 def item3Tr : List (Entry Unit) :=
   [.sent openSyn sMore, .received peerSynAck rMore, .sent synAckAck sMore,
@@ -233,7 +232,7 @@ private theorem no_timeout_close (tr : List (Entry Unit)) (i t : Nat)
     cases hms
   · exact hout hnone
 
-/-- **Negative, audit 2 row 14.** R2 = 500 ms, R1 = three timeouts: closing at
+/-- **Negative.** R2 = 500 ms, R1 = three timeouts: closing at
 the third timeout (7100), where R1 is reached, makes R2 equal to R1 and skips
 the negative advice R1 owes. `r2AboveR1` gives R2 = four timeouts and 500 ms,
 so the close is not justified. -/
@@ -250,7 +249,7 @@ theorem audit2_row14_r2_500ms_closes_at_third_timeout_rejected :
     obtain rfl : r2 = .timeoutsAndElapsed 4 500 := Option.some.inj (hth.symm.trans (by decide +kernel))
     decide +kernel
 
-/-- **Negative, audit 1 item 3.** R2 = 500 ms: closing at the first timeout
+/-- **Negative.** R2 = 500 ms: closing at the first timeout
 (1100), with no retransmission, no negative advice and no report, is not
 justified. -/
 theorem audit1_item3_r2_500ms_no_retransmission_rejected :
@@ -383,14 +382,14 @@ theorem r2_reached_no_close_rejected : ¬ R2Ok ecfgR agreed r2NoCloseTr := by
   obtain rfl : k = 14 := by omega
   rcases hk with hk | ⟨-, -, hk⟩ <;> cases hk
 
-/-- The cold audit's row 11: R1 three retransmission timeouts, the user's R2
+/-- R1 three retransmission timeouts, the user's R2
 one transmission, the connection closed at the first timeout. -/
 def row11ColdTr : List (Entry Unit) :=
   [.sent openSyn sMore, .received peerSynAck rMore, .sent synAckAck sMore,
    .user 12 (.setR2 (some (.count 1))), .sent (rData 100) sMore, .timerExpired 1100,
    .wire (.closed 1100 .timeout)]
 
-/-- **Negative, cold audit row 11.** With R1 three timeouts and R2 set to one
+/-- **Negative.** With R1 three timeouts and R2 set to one
 transmission, R2 was reached before R1. The effective R2 is now both one
 transmission and four timeouts, so the close at the first timeout is not
 justified. -/
@@ -720,12 +719,12 @@ private theorem synAck_without_ts_rejects_tsOk {Secret : Type} {cfgOf : Secret �
 
 /-! ### The old incarnation without Timestamps (`c4ActiveTr`, the peer's FIN at 5001) -/
 
-/-- Audit 2 row 10: the SYN carries Timestamps and a sequence number (4000)
+/-- The SYN carries Timestamps and a sequence number (4000)
 below the old FIN; the new incarnation processes it. -/
 def row10Syn : Rx := twSyn 4000 (some 7) .reopen
 def row10SynNew : Rx := twSyn 4000 (some 7) .process
 
-/-- **Negative, audit 2 row 10.** The old incarnation did not use
+/-- **Negative.** The old incarnation did not use
 Timestamps; a SYN with Timestamps and a lower sequence number reopens it, and
 the new incarnation's <SYN,ACK> carries no Timestamps option. Timestamps would
 not be enabled for the new incarnation, so RFC 6191 §2 honors the SYN only if
@@ -750,7 +749,7 @@ theorem audit2_row10_no_ts_old_ts_syn_lower_seq_reopen_rejected
     rw [hts] at hf
     cases hf
 
-/-- **Positive, audit 2 row 10.** The same SYN, with the new incarnation's
+/-- **Positive.** The same SYN, with the new incarnation's
 <SYN,ACK> carrying Timestamps: Timestamps would be enabled, and RFC 6191 §2
 honors the SYN whatever its sequence number. The recorded offer matches,
 `ActionOk` takes the reopen, and the <SYN,ACK> meets `TimestampOfferOk`. -/
@@ -789,14 +788,14 @@ theorem audit2_row10_ts_syn_ack_reopen_allowed :
     cases hs
     decide +kernel
 
-/-- Audit 2 row 11c: in TIME-WAIT (no Timestamps on the old incarnation), a
+/-- In TIME-WAIT (no Timestamps on the old incarnation), a
 SYN with MSS 12 and Timestamps answered with a reset as leaving no room, then
 a SYN with MSS 536 above the FIN reopening, its <SYN,ACK> without Timestamps. -/
 def row11cTiny : Rx := twSyn 6000 (some 7) .replyRst (mss := 12)
 def row11cReopen : Rx := twSyn 6001 (some 8) .reopen
 def row11cReopenNew : Rx := twSyn 6001 (some 8) .process
 
-/-- **Negative, audit 2 row 11c.** The reset counted twelve octets of
+/-- **Negative.** The reset counted twelve octets of
 Timestamps in TCPhdrsize, but the new incarnation's <SYN,ACK> shows that
 Timestamps would not be used, so Eff.snd.MSS was twelve and the reset had no
 cause. With the offer enabled the new incarnation must use Timestamps, which
@@ -887,12 +886,12 @@ theorem time_wait_reset_reply_preserves_incarnation :
     timeWait agreedTs after = true ∧ ended after = false ∧ pendingAbort agreedTs after = false := by
   decide +kernel
 
-/-- Audit 1 item 16: a SYN with a newer TSval (200) and a lower sequence
+/-- A SYN with a newer TSval (200) and a lower sequence
 number (4000), and the new incarnation's <SYN,ACK> without Timestamps. -/
 def item16Syn : Rx := twSyn 4000 (some 200) .reopen
 def item16SynNew : Rx := twSyn 4000 (some 200) .process
 
-/-- **Negative, audit 1 item 16.** The previous incarnation used Timestamps
+/-- **Negative.** The previous incarnation used Timestamps
 and the SYN's TSval is newer, but the new incarnation's <SYN,ACK> carries no
 Timestamps option: Timestamps would not be enabled, so only a greater
 sequence number honors the SYN, and this one is lower. `ReopenOk` rejects the
@@ -914,23 +913,23 @@ theorem audit1_item16_newer_tsval_lower_seq_reopen_without_ts_syn_ack_rejected
     rw [hts] at hf
     cases hf
 
-/-- **Positive, audit 1 item 16.** The same SYN with the <SYN,ACK> carrying
+/-- **Positive.** The same SYN with the <SYN,ACK> carrying
 Timestamps: a newer TSval honors it regardless of the sequence number. -/
 theorem audit1_item16_newer_tsval_lower_seq_reopen_with_ts_syn_ack_allowed :
     ActionOk cfg6191 agreedTs (proj tsTwTr) (withTimestampOffer item16Syn true) := by
   decide +kernel
 
-/-! ### The setting the TIME-WAIT connection decides with (audit 2 row 10, drop side) -/
+/-! ### The setting the TIME-WAIT connection decides with (drop side) -/
 
 /-- The active close with Timestamps in use, by a host that set its
 Timestamps offer before its <SYN>. -/
 def tsTwOfferTr : List (Entry Unit) := .user 0 (.setTimestampOffer true) :: tsTwTr
 
-/-- The SYN of audit 2 row 10 on the drop side: Timestamps with a newer TSval
+/-- The SYN on the drop side: Timestamps with a newer TSval
 (200 > 96) and a lower sequence number (4000 < 5001), taken with `act`. -/
 def dropSideSyn (act : RxAction) : Rx := twSyn 4000 (some 200) act
 
-/-- **Negative, audit 2 row 10, drop side.** The previous incarnation used
+/-- **Negative, drop side.** The previous incarnation used
 Timestamps, the SYN carries a newer TSval and a lower sequence number, and the
 host offers Timestamps, so they would be enabled for the new incarnation: RFC
 6191 §2 honors the SYN. Silently dropping it is rejected whatever the
@@ -950,7 +949,7 @@ theorem audit2_row10_drop_side_honor_required_rejected (b : Bool) :
   · revert hact
     decide +kernel
 
-/-- **Positive, audit 2 row 10, drop side.** The same SYN honored: the
+/-- **Positive, drop side.** The same SYN honored: the
 connection decides with its own enabled setting, and `ActionOk`
 takes the reopen. -/
 theorem audit2_row10_drop_side_honored_allowed :
@@ -1060,7 +1059,7 @@ theorem rfc6191_honor_required_drop_rejected :
   revert h1
   decide +kernel
 
-/-! ### The listener's <SYN,ACK> (audit 2 row 11b) -/
+/-! ### The listener's <SYN,ACK> -/
 
 /-- A <SYN> to a listener, with Timestamps when `ts`. -/
 def lSyn (ts : Bool) : Rx :=
@@ -1105,7 +1104,7 @@ private theorem listenTr_rule (offer synTs ackTs : Bool) :
     cases hs
     exact h
 
-/-- **Positive, audit 2 row 11b.** The listener's <SYN,ACK> carries
+/-- **Positive.** The listener's <SYN,ACK> carries
 Timestamps exactly when its offer is on and the SYN carried them. -/
 theorem audit2_row11b_syn_ack_follows_offer_allowed :
     TimestampOfferOk agreed (listenTr true true true) false ∧
@@ -1115,7 +1114,7 @@ theorem audit2_row11b_syn_ack_follows_offer_allowed :
   refine ⟨(listenTr_rule _ _ _).2 (by decide +kernel), (listenTr_rule _ _ _).2 (by decide +kernel),
     (listenTr_rule _ _ _).2 (by decide +kernel), (listenTr_rule _ _ _).2 (by decide +kernel)⟩
 
-/-- **Negative, audit 2 row 11b.** A listener whose offer is on, answering a
+/-- **Negative.** A listener whose offer is on, answering a
 SYN with Timestamps with a <SYN,ACK> that carries none (the implementation
 that ignores its setting, and could then reset a SYN with MSS 12 and
 Timestamps as leaving no room), is rejected; so is a <SYN,ACK> with

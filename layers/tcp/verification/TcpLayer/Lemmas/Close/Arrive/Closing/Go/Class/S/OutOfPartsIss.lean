@@ -138,7 +138,7 @@ most ISS + 2 and our FIN sits at ISS + 1.
   (`fw1_iss_dup_cong`), the log stays unestablished, so no congestion record is written and
   `cong_sync` holds vacuously.
 * No ECN-Echo cut: at SND.UNA = ISS `handle_ece` returns at its guard (RFC 3168 section 6.1.1:
-  nothing we sent before our SYN was acknowledged was ECN-Capable; native 3a8a8f86e8,
+  nothing we sent before our SYN was acknowledged was ECN-Capable;
   `not_eceCut_of_una_iss`).
 
 The processed row's `ProcRowOk` is `out_of_parts_iss`, `out_of_parts` at SND.UNA = ISS.

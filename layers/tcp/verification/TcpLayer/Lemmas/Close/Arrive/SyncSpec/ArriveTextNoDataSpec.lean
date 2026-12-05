@@ -103,7 +103,7 @@ theorem arrive_text_no_data_spec (c : conn.Conn B E) (seg : arrive.Seg) (bytes :
     rw [hcase true hfin]
     simp only [↓reduceIte, haf, bind_ok, hnot_lim']
 
-/-- Total spec for 2H `arrive.Conn.arrive_ack_with` in `TimeWait`. An in-range
+/-- Total spec for `arrive.Conn.arrive_ack_with` in `TimeWait`. An in-range
 ACK raises MAX.SND.WND and notes the window field; when SND.UNA = ISS and the
 ACK advances SND.UNA it also takes the window from the segment (RFC 9293
 section 3.10.7.4). -/

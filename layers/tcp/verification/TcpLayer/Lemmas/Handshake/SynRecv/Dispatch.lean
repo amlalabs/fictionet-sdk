@@ -47,7 +47,7 @@ import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 
-/-! # The SYN-RECEIVED arrival with no timer due (`arrive_handshake_synReceived`, WIP)
+/-! # The SYN-RECEIVED arrival with no timer due (`arrive_handshake_synReceived`)
 
 `synRecv_dispatch_crossing`: a decoded transport segment that `find_for` sends to a
 SYN-RECEIVED row whose timers are not due at the stepped clock meets

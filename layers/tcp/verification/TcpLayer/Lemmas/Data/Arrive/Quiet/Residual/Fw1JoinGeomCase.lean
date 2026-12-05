@@ -105,7 +105,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-! # Further Discharged `DataQuietGoResidual` Sub-Obligations (`TcpLayerTopDataArriveQuietResidual`)
 
 Discharges provable sub-obligations of `TcpLayerTopDataArriveQuietInputs.DataQuietGoResidual`
-from landed modules on `rel/main-candidate`:
+from these modules:
 
 1. **Serial `owed_sync` on `established_adv_accept` and `established_same_quiet`**: proved by
    `TcpLayerTopDataGeneralGoProcFields.adv_owed_sync` and

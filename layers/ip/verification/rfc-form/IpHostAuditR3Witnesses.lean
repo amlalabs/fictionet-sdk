@@ -1,15 +1,13 @@
 import RfcFormIpHost
 
 /-!
-# Round-3 RFC Audit Positive & Negative Witnesses (`RfcFormIpHost`)
+# Positive and negative witnesses for `RfcFormIpHost`
 
-For every Round-3 audit finding residing in `RfcFormIpHost.lean` (`R3-C1`, `R3-C2`,
-`R3-C3`, `R3-C4`, `R3-C5`, `R3-C6`, `R3-C8`, `R3-M2`, `R3-M6`, `R3-m4`), this
-module provides:
+For each rule of `RfcFormIpHost.lean` covered here, this module provides:
 * a **positive witness** (a concrete valid RFC scenario proved to satisfy `Step`
   / `whole`, ruling out deadlock or unsatisfiability), and
 * a **negative witness** (a concrete RFC-violating scenario matching the
-  auditor's counterexample proved to be rejected, ruling out vacuity).
+  a counterexample proved to be rejected, ruling out vacuity).
 -/
 
 set_option autoImplicit false
@@ -328,7 +326,7 @@ private theorem accepted4_hdr20 (cfg : HostConfig) (hdr body : List UInt8)
     rw [hhdr, List.drop_of_length_le (Nat.le_of_eq hlen)]
     simp [frameIpv4Options, optionFault, interpretAll]
 
-/-! ## R3-C1: `Step.frag4` and `Step.frag6` `∨`/`∧` precedence -/
+/-! ## `Step.frag4` and `Step.frag6` `∨`/`∧` precedence -/
 
 def udp16Payload : List UInt8 :=
   [0x13, 0x88, 0x00, 0x35, 0x00, 0x10, 0x00, 0x00, 1, 2, 3, 4, 5, 6, 7, 8]
@@ -372,7 +370,7 @@ def r6a : Reassembly :=
 def q6aAfterOwed : State :=
   { qWithOwed with reasm := [(Key.v6 (source6 frag6a) (destination6 frag6a) (fragId frag6a 40), r6a)] }
 
-/-- Positive witness 1 (R3-C1): a valid first IPv4 fragment transitions cleanly via
+/-- Positive witness 1: a valid first IPv4 fragment transitions cleanly via
 `Step.frag4`, storing the new reassembly entry and preserving `q.owed`. -/
 theorem r3_c1_positive_frag4_first :
     Step testCfg testCh qWithOwed (.frag4 0 frag4a .unicast) q4aAfterOwed ∧
@@ -393,7 +391,7 @@ theorem r3_c1_positive_frag4_first :
   refine ⟨rfl, hwf, hcl, had, hnw, hal, r4a, Or.inl ⟨(fun _ hr => nomatch hr), ?_⟩, Or.inl ⟨not_finished_of_last_none r4a rfl, rfl⟩⟩
   simp [r4a, hm]
 
-/-- Positive witness 2 (R3-C1): a valid first IPv6 fragment transitions cleanly via
+/-- Positive witness 2: a valid first IPv6 fragment transitions cleanly via
 `Step.frag6`, storing the new reassembly entry and preserving `q.owed`. -/
 theorem r3_c1_positive_frag6_first :
     Step testCfg testCh qWithOwed (.frag6 0 frag6a false 40 6) q6aAfterOwed ∧
@@ -413,7 +411,7 @@ theorem r3_c1_positive_frag6_first :
   refine ⟨rfl, hwf, had, hwalk, hq, r6a, Or.inl ⟨(fun _ hr => nomatch hr), ?_⟩, Or.inl ⟨not_finished_of_last_none r6a rfl, rfl⟩⟩
   simp [r6a, hm]
 
-/-- Negative witness 1 (R3-C1): on the exact same first IPv4 fragment from a state
+/-- Negative witness 1: on the exact same first IPv4 fragment from a state
 with `owed = [dummyFrame]`, wiping `owed := []` or `reasm := []` is REJECTED by
 `Step.frag4` (the parenthesized disjunction binds `q'` in both branches). -/
 theorem r3_c1_negative_frag4_corrupt_state_rejected :
@@ -427,7 +425,7 @@ theorem r3_c1_negative_frag4_corrupt_state_rejected :
     · have hreasm := congrArg State.reasm hq; simp [qWithOwed] at hreasm
     · have hreasm := congrArg State.reasm hq; simp [qWithOwed] at hreasm
 
-/-- Negative witness 2 (R3-C1): on the exact same first IPv6 fragment from a state
+/-- Negative witness 2: on the exact same first IPv6 fragment from a state
 with `owed = [dummyFrame]`, wiping `owed := []` or `reasm := []` is REJECTED by
 `Step.frag6`. -/
 theorem r3_c1_negative_frag6_corrupt_state_rejected :
@@ -441,12 +439,12 @@ theorem r3_c1_negative_frag6_corrupt_state_rejected :
     · have hreasm := congrArg State.reasm hq; simp [qWithOwed] at hreasm
     · have hreasm := congrArg State.reasm hq; simp [qWithOwed] at hreasm
 
-/-! ## R3-C2: `Step.frag6` requires `WellFormed6` and `walkFrom = .fragment` -/
+/-! ## `Step.frag6` requires `WellFormed6` and `walkFrom = .fragment` -/
 
 def q6aInit : State :=
   { initState with reasm := [(Key.v6 (source6 frag6a) (destination6 frag6a) (fragId frag6a 40), r6a)] }
 
-/-- Positive witness (R3-C2): a valid IPv6 fragment packet (Next Header = 44 at
+/-- Positive witness: a valid IPv6 fragment packet (Next Header = 44 at
 offset 40, `field = 6`) satisfies `Step.frag6`. -/
 theorem r3_c2_positive_valid_frag6 :
     Step testCfg testCh initState (.frag6 0 frag6a false 40 6) q6aInit := by
@@ -464,13 +462,13 @@ theorem r3_c2_positive_valid_frag6 :
   refine ⟨rfl, hwf, had, hwalk, hq, r6a, Or.inl ⟨(fun _ hr => nomatch hr), ?_⟩, Or.inl ⟨not_finished_of_last_none r6a rfl, rfl⟩⟩
   simp [r6a, hm]
 
-/-- Auditor's R3-C2 counterexample: an unfragmented IPv6 TCP packet (Next Header = 6)
+/-- The counterexample: an unfragmented IPv6 TCP packet (Next Header = 6)
 with TCP destination port 80 (`0x0050`) at bytes 42–43. -/
 def unfragTcp6 : List UInt8 :=
   [0x60, 0, 0, 0, 0, 20, 6, 64] ++ peerIp6 ++ hostIp6 ++
     [0x30, 0x39, 0x00, 0x50, 0, 0, 0, 1, 0, 0, 0, 0, 0x50, 0x02, 0x10, 0x00, 0, 0, 0, 0]
 
-/-- Negative witness (R3-C2): the unfragmented IPv6 TCP packet (dst port 80 = `0x0050`)
+/-- Negative witness: the unfragmented IPv6 TCP packet (dst port 80 = `0x0050`)
 is REJECTED by `Step.frag6`. -/
 theorem r3_c2_negative_unfrag_tcp6_rejected :
     ¬ ∃ q', Step testCfg testCh initState (.frag6 0 unfragTcp6 false 40 6) q' := by
@@ -479,7 +477,7 @@ theorem r3_c2_negative_unfrag_tcp6_rejected :
   unfold testCfg unfragTcp6 peerIp6 hostIp6
   decide +kernel
 
-/-! ## R3-C3: `completeReasm4` checksum recomputation & `≤ limit4 cfg` / `≤ 65535` -/
+/-! ## `completeReasm4` checksum recomputation & `≤ limit4 cfg` / `≤ 65535` -/
 
 def q4aInit : State :=
   { initState with reasm := [(Host.key4 frag4a, r4a)] }
@@ -514,7 +512,7 @@ theorem finished_r4ab : Finished r4ab 16 (zero4of testCfg frag4a .unicast) := by
 def fullUdp4 : List UInt8 :=
   reassembledEcn4 (header4 frag4a) 16 3 ++ udp16Payload
 
-/-- Positive witness (R3-C3): a concrete 2-fragment IPv4 UDP datagram (20 + 8 + 8 = 36
+/-- Positive witness: a concrete 2-fragment IPv4 UDP datagram (20 + 8 + 8 = 36
 bytes) reassembles through `Step.frag4` → `Step.frag4` → `Step.completeReasm4`,
 recomputing a valid IPv4 header checksum and delivering `.transport 17 d ≠ .none`. -/
 theorem r3_c3_positive_2frag_udp4_complete :
@@ -618,7 +616,7 @@ def staleFullUdp4 : List UInt8 :=
   let staleHdr := raw.set 1 (UInt8.ofNat (byteAt h 1 / 4 * 4 + 3))
   staleHdr ++ udp16Payload
 
-/-- Negative witness 1 (R3-C3): a stale un-recomputed IPv4 header checksum fails
+/-- Negative witness 1: a stale un-recomputed IPv4 header checksum fails
 both `WellFormed4` and `Step.completeReasm4`. -/
 theorem r3_c3_negative_stale_checksum_rejected :
     ¬ WellFormed4 staleFullUdp4 ∧
@@ -672,7 +670,7 @@ def rOversize4 : Reassembly :=
 def qOversize4 : State :=
   { initState with reasm := [(Host.key4 frag4a, rOversize4)] }
 
-/-- Negative witness 2 (R3-C3): an oversized finished IPv4 reassembly
+/-- Negative witness 2: an oversized finished IPv4 reassembly
 (`20 + 65520 = 65540 > 65535 = limit4 cfgHuge`) is REJECTED by `Step.completeReasm4`
 and cleanly dropped via `Step.dropReasm4`. -/
 theorem r3_c3_negative_oversized_rejected_and_drops :
@@ -705,7 +703,7 @@ theorem r3_c3_negative_oversized_rejected_and_drops :
     · exact ⟨bigFrag0, List.mem_cons_self, by omega, by omega⟩
     · exact ⟨bigFrag1, List.mem_cons_of_mem _ List.mem_cons_self, by omega, by omega⟩
 
-/-! ## R3-C4: Fragmented ICMPv4/ICMPv6 delivery, RFC 6980 §5 ND, & RFC 3168 §5.3 ECN drop -/
+/-! ## Fragmented ICMPv4/ICMPv6 delivery, RFC 6980 §5 ND, & RFC 3168 §5.3 ECN drop -/
 
 /-- 16-byte ICMPv4 Echo Request (type 8, code 0, id 1, seq 1, 8-byte data). -/
 def icmp4EchoReqMsg : List UInt8 :=
@@ -769,7 +767,7 @@ theorem finished_rIcmp4ab : Finished rIcmp4ab 16 (zero4of testCfg icmp4Frag0 .un
     (by unfold piece4 icmp4Frag1 icmp4Frag1Hdr icmp4EchoReqMsg; decide +kernel)
     (by unfold piece4 Fragment.finish icmp4Frag1 icmp4Frag1Hdr icmp4EchoReqMsg; decide +kernel)
 
-/-- Positive witness 1 (R3-C4): a concrete 2-fragment IPv4 ICMP Echo Request
+/-- Positive witness 1: a concrete 2-fragment IPv4 ICMP Echo Request
 reassembles and completes via `Step.completeReasmIcmp4`, queueing an Echo Reply. -/
 theorem r3_c4_positive_frag_icmp4_echo_reply :
     Step testCfg testCh initState (.frag4 0 icmp4Frag0 .unicast) qIcmp4a ∧
@@ -1080,7 +1078,7 @@ def icmp6ReplyBytes : List UInt8 :=
 
 def icmp6ReplyFrame : StackBoundary.Frame := ⟨peerIp6, icmp6ReplyBytes, 0⟩
 
-/-- Positive witness 2 (R3-C4): a concrete 2-fragment IPv6 ICMPv6 Echo Request
+/-- Positive witness 2: a concrete 2-fragment IPv6 ICMPv6 Echo Request
 reassembles and completes via `Step.completeReasmIcmp6`, queueing an Echo Reply. -/
 theorem r3_c4_positive_frag_icmp6_echo_reply :
     Step testCfg testCh initState (.frag6 0 icmp6Frag0 false 40 6) qIcmp6a ∧
@@ -1356,7 +1354,7 @@ private theorem no_ecn_notect_ce : ¬ ∃ code, ReassemblyEcn rEcn01.fragments c
   rw [hmap] at hecn
   exact (hecn.2.1 (by simp)).1 (by simp)
 
-/-- Positive witness 3 (R3-C4): a `Not-ECT` (`0`) + `CE` (`3`) 2-fragment IPv4
+/-- Positive witness 3: a `Not-ECT` (`0`) + `CE` (`3`) 2-fragment IPv4
 datagram is silently dropped via `Step.dropReasm4` (clearing `q.reasm` with
 `owed = []` — NO spurious ICMPv4 Time Exceeded!). -/
 theorem r3_c4_positive_ecn_notect_ce_silent_drop :
@@ -1417,7 +1415,7 @@ theorem r3_c4_positive_ecn_notect_ce_silent_drop :
     ⟨source4 ecnFrag0, destination4 ecnFrag0, v4Protocol ecnFrag0, v4Identification ecnFrag0, rfl⟩,
     Or.inr (Or.inl no_ecn_notect_ce), by simp [qEcn01Held, qEcn01, initState]⟩
 
-/-- Negative witness 1 (R3-C4): the fragmented IPv4 Echo Request CANNOT be silently
+/-- Negative witness 1: the fragmented IPv4 Echo Request CANNOT be silently
 swallowed via `Step.completeReasm4` with `out = .none`. -/
 theorem r3_c4_negative_frag_icmp4_swallow_rejected :
     ¬ ∃ q', Step testCfg testCh qIcmp4ab
@@ -1459,7 +1457,7 @@ def qNd6 : State := { initState with reasm := [(kNd6, rNd6)] }
 def fullNd6 : List UInt8 :=
   rebuildEcn6 (zero6of testCfg ndFrag0 (limit6 ndFrag0) 40 6 false) ndNsMsg6 0
 
-/-- Negative witness 2 (R3-C4): a reassembled IPv6 Neighbor Solicitation (type 135,
+/-- Negative witness 2: a reassembled IPv6 Neighbor Solicitation (type 135,
 RFC 6980 §5) passed to `Step.completeReasmIcmp6` — even when `ch.recognizes6 135 = true` —
 CANNOT be passed to an upper layer, type handler, or replied to; only `act = .discard`
 is allowed. -/
@@ -1520,7 +1518,7 @@ theorem r3_c4_negative_reasm_nd6_rfc6980_rejected :
     have hc := hforce out (.toTypeHandler x) owe q' h
     cases hc
 
-/-- Negative witness 3 (R3-C4): the `Not-ECT + CE` IPv4 fragment set CANNOT be
+/-- Negative witness 3: the `Not-ECT + CE` IPv4 fragment set CANNOT be
 delivered via `Step.completeReasm4`. -/
 theorem r3_c4_negative_ecn_notect_ce_complete_rejected :
     ¬ ∃ full link out q',
@@ -1530,7 +1528,7 @@ theorem r3_c4_negative_ecn_notect_ce_complete_rejected :
   rcases hmem with ⟨_, rfl⟩
   exact no_ecn_notect_ce ⟨code, hecn⟩
 
-/-! ## R3-C5: `Step.send6` with `dontFragment = true` (bad args, no route, `cfg.mtu6 < len ≤ pmtu`) -/
+/-! ## `Step.send6` with `dontFragment = true` (bad args, no route, `cfg.mtu6 < len ≤ pmtu`) -/
 
 def dfBadArgsReq6 : Send where
   ipv6 := true
@@ -1577,7 +1575,7 @@ def oversizeBytes6 : List UInt8 := oversizeHdr6 ++ List.replicate 1360 0
 
 def oversizeFrame6 : StackBoundary.Frame := ⟨peerIp6, oversizeBytes6, 0⟩
 
-/-- Positive witness 1 (R3-C5): `Step.send6` cleanly refuses `dontFragment = true`
+/-- Positive witness 1: `Step.send6` cleanly refuses `dontFragment = true`
 with invalid destination `::` via `.refused .arguments` and `frames = []`. -/
 theorem r3_c5_positive_send6_df_bad_args :
     Step testCfg testCh initState (.send6 0 dfBadArgsReq6 [] (.refused .arguments)) initState := by
@@ -1590,7 +1588,7 @@ theorem r3_c5_positive_send6_df_bad_args :
   have h0 : pk.header.dst.toNat = 0 := by rw [hdst]; decide
   exact hmay.2.2.1 h0
 
-/-- Positive witness 2 (R3-C5): `Step.send6` cleanly refuses `dontFragment = true`
+/-- Positive witness 2: `Step.send6` cleanly refuses `dontFragment = true`
 with no route (`gateways6 = []`, off-link dst) via `.refused .noRoute` and `frames = []`. -/
 theorem r3_c5_positive_send6_df_no_route :
     Step testCfg testCh initState (.send6 0 dfNoRouteReq6 [] (.refused .noRoute)) initState := by
@@ -1610,7 +1608,7 @@ theorem r3_c5_positive_send6_df_no_route :
     simp [defaultGateways, sendKey, dfNoRouteReq6, testCfg, State.cfg6, HostConfig.withLinkMtu6,
       initState] at listed
 
-/-- Positive witness 3 (R3-C5): with `cfg.mtu6 = 1280` and cached `pmtu = 1500`
+/-- Positive witness 3: with `cfg.mtu6 = 1280` and cached `pmtu = 1500`
 (`sendLimit = 1500`), a 1400-byte `dontFragment = true` packet succeeds via
 `Step.send6` with `u = .refused .tooLarge` and `frames = []`. -/
 theorem r3_c5_positive_send6_df_mtu6_below_pmtu :
@@ -1731,7 +1729,7 @@ def fragmentedFrame6 : StackBoundary.Frame :=
   ⟨peerIp6, [0x60, 0, 0, 0, 0, 16, 44, 64] ++ hostIp6 ++ peerIp6 ++
     [17, 0, 0, 1, 0, 0, 0, 1, 1, 2, 3, 4, 5, 6, 7, 8], 0⟩
 
-/-- Negative witness (R3-C5): `Step.send6` REJECTS emitting a frame with a Fragment
+/-- Negative witness: `Step.send6` REJECTS emitting a frame with a Fragment
 Header (`Next Header = 44`) and `u = .sent` when `req.dontFragment = true`. -/
 theorem r3_c5_negative_send6_df_fragmented_rejected :
     ¬ ∃ q', Step testCfg testCh cached1500State
@@ -1745,7 +1743,7 @@ theorem r3_c5_negative_send6_df_fragmented_rejected :
     decide +kernel
   all_goals cases hc
 
-/-! ## R3-C6: `Answer4` outbound reply key & `Carries4Reply` / `Step.out` IPv4 fragmentation -/
+/-! ## `Answer4` outbound reply key & `Carries4Reply` / `Step.out` IPv4 fragmentation -/
 
 /-- Outbound path key from host `H` to peer `P` (TOS 0). -/
 def kOutHP : PathKey := ⟨false, hostIp4, peerIp4, 0⟩
@@ -1835,7 +1833,7 @@ def echoRep576 : List UInt8 := echoRepHdr576 ++ echoRepIcmpHdr ++ List.replicate
 
 def echoRepFrame576 : StackBoundary.Frame := ⟨peerIp4, echoRep576, 0⟩
 
-/-- Positive witness 1 (R3-C6): on reduced-PMTU (`576`) outbound path `kOutHP`
+/-- Positive witness 1: on reduced-PMTU (`576`) outbound path `kOutHP`
 (while inbound key misses at `1500`), peer `P`'s 600-byte Echo Request is answered
 by `Step.icmp4` with a 576-byte truncated Echo Reply that THEN succeeds in `Step.out`
 with zero deadlock! -/
@@ -2280,7 +2278,7 @@ def errFrag1Bytes : List UInt8 := errFrag1Hdr ++ errPayload76.drop 48
 def errFrag0Frame : StackBoundary.Frame := ⟨peerIp4, errFrag0Bytes, 0⟩
 def errFrag1Frame : StackBoundary.Frame := ⟨peerIp4, errFrag1Bytes, 0⟩
 
-/-- Positive witness 2 (R3-C6): on a 68-octet minimum-MTU link (`cfg68`), a 96-byte
+/-- Positive witness 2: on a 68-octet minimum-MTU link (`cfg68`), a 96-byte
 IPv4 ICMP error fragments via `Carries4Reply 68` into 2 fragments `≤ 68` bytes, and
 BOTH fragments leave sequentially via `Step.out` (the second fragment has
 `fragmentOffset = 6 > 0`, so `Ipv4IdentificationUnique` does NOT falsely reject it!). -/
@@ -2582,7 +2580,7 @@ def echoRep600 : List UInt8 := echoRepHdr600 ++ echoRepIcmpHdr ++ List.replicate
 
 def echoRepFrame600 : StackBoundary.Frame := ⟨peerIp4, echoRep600, 0⟩
 
-/-- Negative witness (R3-C6): on the reduced-PMTU (`576`) path `kOutHP`, queuing
+/-- Negative witness: on the reduced-PMTU (`576`) path `kOutHP`, queuing
 an unfragmented 600-byte Echo Reply fails `Carries4Reply 576`, fails `Answer4`,
 AND fails `Step.out`. -/
 theorem r3_c6_negative_unfrag600_rejected :
@@ -2740,7 +2738,7 @@ theorem r3_c6_negative_unfrag600_rejected :
       HostConfig.withLinkMtu6, Option.getD_none, hkey600, hlimOut, hlen600] at hle
     omega
 
-/-! ## R3-C8: `Step.icmp6` discards invalid (`MTU < 1280`) / spoofed Packet Too Big -/
+/-! ## `Step.icmp6` discards invalid (`MTU < 1280`) / spoofed Packet Too Big -/
 
 /-- Quoted 40-byte IPv6 + 20-byte TCP header (protocol = 6). -/
 def quotedTcp6 : List UInt8 :=
@@ -2754,7 +2752,7 @@ def ptb500Msg : List UInt8 :=
 def ptb500Pkt : List UInt8 :=
   [0x60, 0, 0, 0, 0, 68, 58, 64] ++ peerIp6 ++ hostIp6 ++ ptb500Msg
 
-/-- Positive witness (R3-C8): an ICMPv6 PTB reporting `MTU = 500 < 1280` succeeds
+/-- Positive witness: an ICMPv6 PTB reporting `MTU = 500 < 1280` succeeds
 via `Step.icmp6` with `act = .discard`, `out = .none`, and `owe = []`. -/
 theorem r3_c8_positive_ptb500_discard :
     Step testCfg testCh initState (.icmp6 10 ptb500Pkt false .none .discard []) initState := by
@@ -2781,7 +2779,7 @@ theorem r3_c8_positive_ptb500_discard :
     true_or, ↓reduceIte]
   exact ⟨hm, trivial⟩
 
-/-- Negative witness (R3-C8): on the same `MTU = 500` PTB, delivering
+/-- Negative witness: on the same `MTU = 500` PTB, delivering
 `out = .error 6 e` via `Step.icmp6` is REJECTED. -/
 theorem r3_c8_negative_ptb500_deliver_rejected :
     ¬ ∃ e act owe q',
@@ -2816,7 +2814,7 @@ theorem r3_c8_negative_ptb500_deliver_rejected :
   subst hdisc
   cases hout
 
-/-! ## R3-M2: `Step.recv4` with `ch.timestamps = false` / `timestampOption = false` -/
+/-! ## `Step.recv4` with `ch.timestamps = false` / `timestampOption = false` -/
 
 /-- Valid IPv4 UDP datagram carrying an IP Timestamp option with `overflow = 15`. -/
 def tsOverflowDatagram4 : List UInt8 :=
@@ -2825,7 +2823,7 @@ def tsOverflowDatagram4 : List UInt8 :=
      68, 8, 9, 0xF0, 0, 0, 0, 0] 10
   hdr ++ [0x13, 0x88, 0x00, 0x35, 0x00, 0x08, 0x00, 0x00]
 
-/-- Positive witness (R3-M2): with `testCh.timestamps = false` (`timestampOption = false`),
+/-- Positive witness: with `testCh.timestamps = false` (`timestampOption = false`),
 a valid IPv4 UDP datagram with a Timestamp option (`overflow = 15`) succeeds via
 `Step.recv4` with `out = .transport 17 d`. -/
 theorem r3_m2_positive_recv4_ts_false :
@@ -2847,7 +2845,7 @@ theorem r3_m2_positive_recv4_ts_false :
     (fun h => absurd hacc.2.1 h.2.2.2),
     rfl⟩
 
-/-- Negative witness (R3-M2): with the same `testCh` (`timestampOption = false`),
+/-- Negative witness: with the same `testCh` (`timestampOption = false`),
 silently dropping that datagram (`out = .none`) is REJECTED by `Step.recv4`. -/
 theorem r3_m2_negative_recv4_ts_false_drop_rejected :
     ¬ Step testCfg testCh initState (.recv4 tsOverflowDatagram4 .unicast .none) initState := by
@@ -2859,7 +2857,7 @@ theorem r3_m2_negative_recv4_ts_false_drop_rejected :
   exact hrecv.1 ⟨hacc, by unfold tsOverflowDatagram4; decide +kernel,
     by unfold testCfg tsOverflowDatagram4; decide +kernel⟩
 
-/-! ## R3-m4: `Step.outUnsent` checks `FirstHop` (while accepting any link `SendRefusal`) -/
+/-! ## `Step.outUnsent` checks `FirstHop` (while accepting any link `SendRefusal`) -/
 
 def validOwedBytes4 : List UInt8 :=
   withChecksum [0x45, 0, 0, 28, 0, 10, 0, 0, 64, 17, 0, 0, 192, 0, 2, 2, 192, 0, 2, 1] 10 ++
@@ -2868,7 +2866,7 @@ def validOwedBytes4 : List UInt8 :=
 def validOwedFrame4 : StackBoundary.Frame := ⟨peerIp4, validOwedBytes4, 0⟩
 def bogusHopFrame4 : StackBoundary.Frame := ⟨[], validOwedBytes4, 0⟩
 
-/-- Positive witness (R3-m4): `Step.outUnsent` succeeds with a valid `FirstHop`. -/
+/-- Positive witness: `Step.outUnsent` succeeds with a valid `FirstHop`. -/
 theorem r3_m4_positive_outUnsent_valid :
     Step testCfg testCh { initState with owed := [validOwedFrame4] }
       (.outUnsent validOwedFrame4 .localNetwork) initState := by
@@ -2882,7 +2880,7 @@ theorem r3_m4_positive_outUnsent_valid :
   simp only [Bool.false_eq_true, ↓reduceIte, validOwedFrame4, hk]
   exact FirstHop.onLink (by unfold direct kOutHP testCfg hostIp4 peerIp4; decide +kernel)
 
-/-- Negative witness (R3-m4): `Step.outUnsent` REJECTS a frame with bogus `f.nextHop = []`. -/
+/-- Negative witness: `Step.outUnsent` REJECTS a frame with bogus `f.nextHop = []`. -/
 theorem r3_m4_negative_outUnsent_bad_hop_rejected :
     ¬ ∃ q', Step testCfg testCh { initState with owed := [bogusHopFrame4] }
       (.outUnsent bogusHopFrame4 .localNetwork) q' := by
@@ -2992,7 +2990,7 @@ theorem hole_negative_releaseHeld_wrong_key_rejected :
   · rintro ⟨q', hheld, _⟩
     cases hheld
 
-/-! ## Axiom audit on key positive & negative witnesses -/
+/-! ## Axioms of key positive and negative witnesses -/
 
 #print axioms hole_positive_frag4_held_and_releaseHeld
 #print axioms hole_negative_releaseHeld_without_upper_release_rejected

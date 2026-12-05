@@ -48,7 +48,7 @@ completes (RFC 7323 sections 2.2 and 3.2).
 * `finalRow_of`: the native final row as `finalRow`, with its `RowFacts`.
 * `synRecvCrossing_procRowOk`: `ProcRowOk` of the final row, from the arm's
   premises, the value `a'` (named input: its fields and `Same inc.agreed a'
-  inc.proto`, the statement of CLAUDE-tcp-crossing-step-log's construction),
+  inc.proto`),
   that the SYN,ACK counts as the crossing one (`crossingSynAck`), and three
   named facts (`hece`, `hfresh`, `hmay`, see the theorem).
 -/

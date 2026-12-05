@@ -8,7 +8,7 @@ public import Queue
 
 /-! # The fixed double-ended queue
 
-Theorems about the Aeneas translation of `core/src/deque.rs`, one
+Theorems about the Aeneas translation of `base/core/src/deque.rs`, one
 per translated function, for every input. A deque `d` holds the list `xs`
 when `Holds d xs`: its count is `xs.length`, at most `N`, its head is a slot
 when there are slots, and item `k` of `xs` sits in slot `pos N d.head k`

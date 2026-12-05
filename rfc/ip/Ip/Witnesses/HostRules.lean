@@ -60,7 +60,7 @@ set_option autoImplicit false
 namespace FictionetSpec.Ip.AuditR3Witnesses
 open FictionetSpec.Ip
 open FictionetSpec.Ip.Host
-/-- Negative witness 2 (R3-M2): when `timestamps = true`, the same overflow=15
+/-- Negative witness 2: when `timestamps = true`, the same overflow=15
 Timestamp option IS rejected by `Accepted4`. -/
 theorem r3_m2_negative_ts_true_rejected :
     ¬ Accepted4 testCfg tsOverflowDatagram4 .unicast true := by
@@ -70,15 +70,15 @@ theorem r3_m2_negative_ts_true_rejected :
   unfold optionsFault4 tsOverflowDatagram4
   decide +kernel
 
-/-! ## Minor fixes verification (`R3-m1`, `R3-m2`, `R3-m3`) -/
+/-! ## Record Route, link parameters and jumbo urgent sends -/
 
-/-- R3-m1: completed LSRR recording only `[source]` (case B, 0 intermediate gateways)
+/-- Completed LSRR recording only `[source]` (case B, 0 intermediate gateways)
 produces NO source-route option (`[]`), matching `IpProtoSpec.ReturnRouteRule`. -/
 theorem r3_m1_returnRouteBytes4_empty :
     returnRouteBytes4 peerIp4 131 [0xC0000201#32] = (peerIp4, []) := by
   unfold returnRouteBytes4 peerIp4; decide
 
-/-- R3-m3: `HostConfig.withLinkParameters` accepts valid MTU `≥ 1280` and non-zero
+/-- `HostConfig.withLinkParameters` accepts valid MTU `≥ 1280` and non-zero
 hop limit, and ignores invalid `linkMtu < 1280` and `curHopLimit = 0`. -/
 theorem r3_m3_withLinkParameters_guards :
     (testCfg.withLinkParameters ⟨1500, 128⟩).mtu6 = 1500 ∧
@@ -99,7 +99,7 @@ open FictionetSpec.Ip
 open FictionetSpec.Ip.Host
 open FictionetSpec.Ip.AuditR3Witnesses
 open FictionetSpec.Ip.Witness
-/-- Positive witness 1 (M-IP-1, refuting `tsFlag2_not_clean_unimplemented`):
+/-- Positive witness 1 (refuting `tsFlag2_not_clean_unimplemented`):
 with `timestampImplemented = false`, `tsFlag2Wire` is `Clean4` and `Accepted4`. -/
 theorem m_ip_1_pos_tsFlag2_clean_and_accepted_unimplemented :
     Clean4 tsFlag2Wire false ∧ Accepted4 testCfg tsFlag2Wire .unicast false := by

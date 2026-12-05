@@ -3,7 +3,7 @@ public import FictionetCore
 public import Machine
 @[expose] public section
 
-/-! How wakes combine (`Time::due` and `Time::earliest` in `core/src/lib.rs`):
+/-! How wakes combine (`Time::due` and `Time::earliest` in `base/core/src/lib.rs`):
 the translated functions are `Machine.lean`'s `Due` and `earliest`. -/
 
 open Aeneas Aeneas.Std Result

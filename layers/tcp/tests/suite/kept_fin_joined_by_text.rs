@@ -1,5 +1,5 @@
-//! Witnesses for the sorried lemmas of `rebuild/scaffold-quiet-b2`
-//! (`DataQuietGoLeafResidual.other_go`, arm B2: an ESTABLISHED row holding
+//! Witnesses for the lemmas about an ESTABLISHED row that joins a kept FIN
+//! (an ESTABLISHED row holding
 //! the peer's FIN above RCV.NXT (`KeptFin`) takes in-order text that reaches
 //! the FIN's backing run; RFC 9293 section 3.10.7.4, eighth check).
 //!
@@ -11,7 +11,7 @@
 //! the row the ACK stage alone leaves, against which the text stage's frame
 //! is checked.
 //!
-//! sorry -> test:
+//! Lemma -> test:
 //! * `TcpLayerTopDataGeneralGo.go_text_stage_joins_retained_fin`:
 //!   `text_stage_joins_retained_fin_every_ack_class`
 //! * `TcpLayerTopDataArriveOtherGoKeptFin.est_adv_kept_join_reaction_ok`:

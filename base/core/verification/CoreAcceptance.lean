@@ -6,7 +6,7 @@ import SerialArithmetic
 /-! # Core's RFC acceptance examples
 
 The RFC acceptance test (`rfc-acceptance/RfcAcceptance.lean`) on one small
-example: the translated `serial.modulus` of `core/src/serial.rs` against
+example: the translated `serial.modulus` of `base/core/src/serial.rs` against
 RFC 1982 section 2 as `serial-spec` states it (`SerialArithmetic.modulus`).
 One theorem passes. Each of the others breaks one of checks 1 to 5 and is
 refused with its reason. `#guard_msgs` fails this file if any message

@@ -1048,8 +1048,7 @@ fn run_aeneas(
     let name = &translation.name;
     let mut generate = Command::new(&run.aeneas);
     // A 32 MB minor heap per thread instead of 2 MB: on TLS this cut minor
-    // collections 15x, CPU time by about 40%, and the output is unchanged
-    // (crm/ideas/aeneas-speed-20261116.md).
+    // collections 15x, CPU time by about 40%, and the output is unchanged.
     generate
         .current_dir(run.root)
         .env("TMPDIR", output)

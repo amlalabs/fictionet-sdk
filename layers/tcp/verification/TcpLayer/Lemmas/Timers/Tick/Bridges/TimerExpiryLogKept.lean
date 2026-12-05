@@ -523,7 +523,7 @@ theorem sndState_synAcked_imp_peerSyn {Secret : Type}
 /-! ## 4. `rmi_ecn_hold_clear_expired` -/
 
 /-- The data end passes ISS at an ECN hold release with nothing outstanding: the release
-(CLAUDE-ecn-hold, `TcpLayerTier1.releasedEcn`, src/output.rs) writes `reduced_until := data end`,
+(`TcpLayerTier1.releasedEcn`, src/output.rs) writes `reduced_until := data end`,
 so the reduction marker (ecn_sync clause 11, `MarkerCovers`) covers the data end and ISS + 1
 exactly when the data end is at least ISS + 1. With our FIN sent at `at'`, ISS < `at'` < SND.MAX
 (`RowReads.fin_past_iss`), so the data end SND.MAX - 1 is at least `at'` >= ISS + 1. With none

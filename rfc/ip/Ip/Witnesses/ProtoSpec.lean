@@ -99,7 +99,7 @@ set_option autoImplicit false
 namespace FictionetSpec.Ip.AuditR3Witnesses
 open FictionetSpec.Ip
 open FictionetSpec.Ip.Host
-/-- R3-m2: `JumboTcpUrgentSend 65535 0 65535 none` is satisfiable (zero-payload
+/-- `JumboTcpUrgentSend 65535 0 65535 none` is satisfiable (zero-payload
 ACK with urgent byte at offset 65535), while splitting a 0-length segment is rejected. -/
 theorem r3_m2_jumbo_urgent_65535_zero :
     JumboTcpUrgentSend 65535 0 65535 none ∧
@@ -120,30 +120,30 @@ open FictionetSpec.Ip
 open FictionetSpec.Ip.Host
 open FictionetSpec.Ip.AuditR3Witnesses
 open FictionetSpec.Ip.Witness
-/-- Negative witness 1 (M-IP-2, refuting `ttl_64_to_1_forward`): with
+/-- Negative witness 1 (refuting `ttl_64_to_1_forward`): with
 `residenceSeconds = none`, dropping TTL from 64 to 1 is REJECTED. -/
 theorem m_ip_2_neg_ttl_64_to_1_none_rejected :
     ¬ Ipv4TtlForward none ⟨ttlHeader 64, []⟩ ⟨ttlHeader 1, []⟩ := by
   unfold Ipv4TtlForward ttlHeader; decide
 
-/-- Negative witness 2 (M-IP-2): with `residenceSeconds = some 4`, dropping TTL
+/-- Negative witness 2: with `residenceSeconds = some 4`, dropping TTL
 by 5 (`64 -> 59`) exceeds the residence time and is REJECTED. -/
 theorem m_ip_2_neg_ttl_64_to_59_res4_rejected :
     ¬ Ipv4TtlForward (some 4) ⟨ttlHeader 64, []⟩ ⟨ttlHeader 59, []⟩ := by
   unfold Ipv4TtlForward ttlHeader; decide
 
-/-- Negative witness 3 (M-IP-2): leaving TTL unchanged (`64 -> 64`) is REJECTED. -/
+/-- Negative witness 3: leaving TTL unchanged (`64 -> 64`) is REJECTED. -/
 theorem m_ip_2_neg_ttl_unchanged_rejected :
     ¬ Ipv4TtlForward none ⟨ttlHeader 64, []⟩ ⟨ttlHeader 64, []⟩ := by
   unfold Ipv4TtlForward ttlHeader; decide
 
-/-- Positive witness 1 (M-IP-2): with `residenceSeconds = none`, exact decrement
+/-- Positive witness 1: with `residenceSeconds = none`, exact decrement
 by 1 (`64 -> 63`) is accepted. -/
 theorem m_ip_2_pos_ttl_64_to_63_none_accepted :
     Ipv4TtlForward none ⟨ttlHeader 64, []⟩ ⟨ttlHeader 63, []⟩ := by
   unfold Ipv4TtlForward ttlHeader; decide
 
-/-- Positive witness 2 (M-IP-2): with `residenceSeconds = some 4`, decrementing
+/-- Positive witness 2: with `residenceSeconds = some 4`, decrementing
 by 1 (`64 -> 63`) or by 4 (`64 -> 60`) is accepted (RFC 1812 5.3.1). -/
 theorem m_ip_2_pos_ttl_res4_accepted :
     Ipv4TtlForward (some 4) ⟨ttlHeader 64, []⟩ ⟨ttlHeader 63, []⟩ ∧

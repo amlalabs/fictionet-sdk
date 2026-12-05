@@ -337,9 +337,8 @@ constant that changed, and both outcomes of `#rfc_coverage`.
 ## The shape of a top theorem
 
 `#rfc_acceptance` checks what a top theorem is made of. `#stack_shape`, in
-the same file (`tools/lean/acceptance/RfcAcceptance.lean`), checks its form:
-checks B and C of the stack acceptance proposal
-(`crm/ideas/stack-acceptance-proposal-fable-20261123.md`, section 5). A top
+the same file (`tools/lean/acceptance/RfcAcceptance.lean`), checks its form
+(its checks B and C). A top
 theorem passes both. Write it in the package's acceptance file, after the
 `#rfc_acceptance` of the same theorem:
 
@@ -424,7 +423,7 @@ checked as its body.
 On success it prints the constructor, the storage and liveness hypotheses,
 the form and the start theorems.
 
-`base/core-examples/verification/DiscardExample.lean` has a theorem in this
+`base/core-examples/verification/CoreExamples/Top/DiscardExample.lean` has a theorem in this
 shape: RFC 863's Discard service, translated from
 `base/core-examples/src/discard.rs`, meets its spec from the state its
 constructor builds on any port it accepts.

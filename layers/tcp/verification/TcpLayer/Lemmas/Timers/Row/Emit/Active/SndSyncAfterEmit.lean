@@ -305,7 +305,7 @@ theorem snd_sync_after_emit {Bf Rn : Type}
       rw [hcur.max_val]; rw [hcur.max_val] at hlt'_row; omega
     rw [hcore.send_iss_eq, hcore.send_una_eq, hcore.send_max_window_eq, hend_u32, hseq, hseq_iss, hmax_end]
     -- (a''): our first SYN takes the peer SYN's window (0 with none) into MAX.SND.WND; the native
-    -- row already holds it (accept_syn, a3e0445d86)
+    -- row already holds it (accept_syn)
     refine ⟨rfl, congrArg UInt32.ofNat huna_iss.symm, rfl, ?_,
       by rw [hmw_st0, Nat.zero_max]; exact hmw_zero.symm, fun _ _ _ _ h => by rw [hwnd_none] at h; cases h⟩
     rw [huna_iss]; simp [hiss_none.2]

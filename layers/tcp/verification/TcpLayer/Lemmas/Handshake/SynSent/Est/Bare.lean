@@ -46,10 +46,10 @@ fixes (`synAckInc`).
 (`synAck_rowMatchesInc`): the kept parts (`synAck_parts_kept`), the kept log
 reads (`synAck_fieldKept`), our acknowledged SYN (`synAck_acked`), the 21
 fields of `TcpLayerTopHandshakeSynSentEstFields` and the 10 fields
-`synAckTen` lists, which are named inputs here (CLAUDE-tcp-est-fields).
+`synAckTen` lists, which are named inputs here.
 The SYN-SENT row facts no `RowMatchesInc` clause gives (the delayed-ACK
 timer off, nothing unacknowledged, no urgent signal, no owed reply, no kept
-peer FIN) are named inputs too (CLAUDE-tcp-rowsplus-2's `SynSentFresh`).
+peer FIN) are named inputs too (`SynSentFresh`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -67,7 +67,7 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstBare
 
-/-- The fields of `synAckNeeds_bare` that CLAUDE-tcp-est-fields proves. -/
+/-- The fields of `synAckNeeds_bare` proved in `TcpLayerTopHandshakeSynSentEstFields`. -/
 def synAckTen : List Fld :=
   [.no_pending_obl, .agreed_scaling_sync, .agreed_sack_sync, .agreed_sync, .ts_sync, .cong_sync,
     .ecn_sync, .alive_sync, .rto_sync, .karn_sync, .rcv_sync]
@@ -125,7 +125,7 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
     (hsig : c.recv_cold.urgent_signaled = false)
     (hnoOwed : owedReplies inc.agreed inc.proto = [])
     (hkf : keptPeerFin row = none)
-    -- the 10 fields of CLAUDE-tcp-est-fields, named
+    -- the 10 fields of `synAckTen`, named
     (hten : ∀ f ∈ synAckTen, f.holds lwB lwE (l ++ es) nm row (synAckInc inc a' x m rtt cg urg))
     (hres0 : c.incarnation.resend = conn.Resend.No) (hnext0 : c.send.next.val ≤ c.send.max.val) :
     RowMatchesInc lwB lwE (l ++ es) nm row (synAckInc inc a' x m rtt cg urg) := by

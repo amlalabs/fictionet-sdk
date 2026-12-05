@@ -53,7 +53,7 @@ Pure RFC & Aeneas building blocks for `arrive_transport_listen_syn`:
   `timers`, `idle`, and preserved settings).
 -/
 
-/-! ## `ListenClean` (aligned with Micro-Bundle 2G `RowMatchesInc.listen_sync`) -/
+/-! ## `ListenClean` (aligned with `RowMatchesInc.listen_sync`) -/
 
 def ListenEntryOk {M : Type} (bound : conn.Bound) : Entry M → Prop
   | .user _ c =>

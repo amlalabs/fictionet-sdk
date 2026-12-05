@@ -4,15 +4,13 @@ import Ip.Facts.Transport
 section
 
 /-!
-# Round-3 RFC Audit Positive & Negative Witnesses (`rfc/ip`)
+# Positive and negative witnesses for `rfc/ip`
 
-For every Round-3 audit finding residing in `rfc/ip/` (`R3-C3`, `R3-C5`,
-`R3-M2`, `R3-M4`, `R3-M5`, plus minor findings `R3-m1`, `R3-m2`, `R3-m3`),
-this module provides:
+For each rule covered here, this module provides:
 * a **positive witness** (a concrete valid RFC scenario proved to satisfy the
-  updated rule, ruling out deadlock / unsatisfiability), and
+  rule, ruling out deadlock / unsatisfiability), and
 * a **negative witness** (a concrete RFC-violating scenario matching the
-  auditor's counterexample proved to be rejected, ruling out vacuity).
+  a counterexample proved to be rejected, ruling out vacuity).
 -/
 
 set_option autoImplicit false
@@ -90,7 +88,7 @@ private theorem no_ipv6HasError (cfg : Ipv6Config) (b : Bytes) (t : Ipv6Tail)
     · rw [hsoft] at h2; cases h2
     · rw [hres] at h3; cases h3
 
-/-! ## R3-C3: `reassembled4` / `reassembledEcn4` IPv4 header checksum recomputation -/
+/-! ## `reassembled4` / `reassembledEcn4` IPv4 header checksum recomputation -/
 
 /-- Offset-zero fragment header of a 2-fragment IPv4 UDP datagram:
 Total Length = 28 (20-byte header + 8 data bytes), MF = 1, offset = 0, valid checksum. -/
@@ -105,7 +103,7 @@ def udp16Payload : List UInt8 :=
 def reassembledDatagram4 : List UInt8 :=
   reassembledEcn4 frag0Header4 16 3 ++ udp16Payload
 
-/-- Positive witness (R3-C3): `reassembledEcn4` recomputes the IPv4 header
+/-- Positive witness: `reassembledEcn4` recomputes the IPv4 header
 checksum over the updated Total Length, MF/offset, and ECN fields so the
 reassembled datagram satisfies `WellFormed4`, `Whole4`, and `Accepted4`. -/
 theorem r3_c3_positive_reassembled4_checksum :
@@ -137,14 +135,14 @@ def staleReassembledDatagram4 : List UInt8 :=
   let staleHdr := raw.set 1 (UInt8.ofNat (byteAt frag0Header4 1 / 4 * 4 + 3))
   staleHdr ++ udp16Payload
 
-/-- Negative witness (R3-C3): omitting checksum recomputation yields a datagram
+/-- Negative witness: omitting checksum recomputation yields a datagram
 that fails `WellFormed4` (and hence `Accepted4`). -/
 theorem r3_c3_negative_stale_checksum_rejected :
     ¬ WellFormed4 staleReassembledDatagram4 := by
   unfold WellFormed4 ChecksumVerifies staleReassembledDatagram4 frag0Header4 udp16Payload
   decide +kernel
 
-/-! ## R3-C5: `Ipv6DontFragmentHonored` & `SendResultUp6` (`min cfg.mtu6 sendLimit`) -/
+/-! ## `Ipv6DontFragmentHonored` & `SendResultUp6` (`min cfg.mtu6 sendLimit`) -/
 
 /-- Valid IPv6 SEND request with `dontFragment = true` and invalid destination `::`. -/
 def dfBadArgsReq6 : Send where
@@ -197,7 +195,7 @@ def oversizeBytes6 : List UInt8 :=
 def oversizeFrame6 : StackBoundary.Frame :=
   ⟨peerIp6, oversizeBytes6, 0⟩
 
-/-- Positive witness 1 (R3-C5): `dontFragment = true` with invalid destination `::`
+/-- Positive witness 1: `dontFragment = true` with invalid destination `::`
 is cleanly refused with `.refused .arguments` (no deadlock). -/
 theorem r3_c5_positive_df_bad_args :
     Ipv6DontFragmentHonored dfBadArgsReq6 [] (.refused .arguments) ∧
@@ -208,7 +206,7 @@ theorem r3_c5_positive_df_bad_args :
     rw [hdst]; unfold dfBadArgsReq6 unspecIp6 addr6 v6Unspecified beNat; decide +kernel
   exact hmay.2.2.1 h0
 
-/-- Positive witness 2 (R3-C5): `dontFragment = true` with no route is cleanly
+/-- Positive witness 2: `dontFragment = true` with no route is cleanly
 refused with `.refused .noRoute` (no deadlock). -/
 theorem r3_c5_positive_df_no_route :
     Ipv6DontFragmentHonored dfNoRouteReq6 [] (.refused .noRoute) ∧
@@ -246,7 +244,7 @@ private theorem beNat_append_left_of_le (pre tail : List UInt8) (start n : Nat)
       exact ih _ (fun k hk => hlt k (List.mem_cons_of_mem _ hk))
   exact haux (List.range n) 0 (fun k hk => by rw [List.mem_range] at hk; omega)
 
-/-- Positive witness 3 (R3-C5): when `cfg.mtu6 = 1280 < 1400 ≤ st.sendLimit = 1500`,
+/-- Positive witness 3: when `cfg.mtu6 = 1280 < 1400 ≤ st.sendLimit = 1500`,
 `SendResultUp6` allows `.refused .tooLarge` and `Ipv6DontFragmentHonored` honors it. -/
 theorem r3_c5_positive_mtu6_below_pmtu_too_large :
     cached1500Paths.sendLimit testCfg (sendKey dfOversizeReq6) = 1500 ∧
@@ -368,7 +366,7 @@ def fragmentedFrame6 : StackBoundary.Frame :=
   ⟨peerIp6, [0x60, 0, 0, 0, 0, 16, 44, 64] ++ hostIp6 ++ peerIp6 ++
     [17, 0, 0, 1, 0, 0, 0, 1, 1, 2, 3, 4, 5, 6, 7, 8], 0⟩
 
-/-- Negative witness (R3-C5): `Ipv6DontFragmentHonored` rejects sending a
+/-- Negative witness: `Ipv6DontFragmentHonored` rejects sending a
 fragmented IPv6 packet when `dontFragment = true`. -/
 theorem r3_c5_negative_df_fragmented_rejected :
     ¬ Ipv6DontFragmentHonored dfOversizeReq6 [fragmentedFrame6] .sent := by
@@ -381,7 +379,7 @@ theorem r3_c5_negative_df_fragmented_rejected :
     decide +kernel
   all_goals cases hc
 
-/-! ## R3-M2: `Accepted4` / `Recv4` respect `timestamps = false` -/
+/-! ## `Accepted4` / `Recv4` respect `timestamps = false` -/
 
 /-- Valid IPv4 UDP datagram carrying an IP Timestamp option (type 68, len 8,
 ptr 9 > len, overflow = 15, flag = 0) with valid header checksum. -/
@@ -391,7 +389,7 @@ def tsOverflowDatagram4 : List UInt8 :=
      68, 8, 9, 0xF0, 0, 0, 0, 0] 10
   hdr ++ [0x13, 0x88, 0x00, 0x35, 0x00, 0x08, 0x00, 0x00]
 
-/-- Positive witness (R3-M2): when `timestamps = false` (host does not
+/-- Positive witness: when `timestamps = false` (host does not
 implement the optional IPv4 Timestamp option), `Accepted4` accepts the
 datagram and `Recv4` delivers it to UDP. -/
 theorem r3_m2_positive_ts_false_accepted :
@@ -418,14 +416,14 @@ theorem r3_m2_positive_ts_false_accepted :
   · intro a
     simp only [List.mem_singleton, Bool.false_eq_true, ↓reduceIte, testCfg, beq_iff_eq]
 
-/-- Negative witness 1 (R3-M2): when `timestamps = false`, silently dropping
+/-- Negative witness 1: when `timestamps = false`, silently dropping
 the valid UDP datagram (`out = .none`) is REJECTED by `Recv4`. -/
 theorem r3_m2_negative_ts_false_drop_rejected :
     ¬ Recv4 testCfg tsOverflowDatagram4 .unicast .none false := by
   intro h
   exact h ⟨r3_m2_positive_ts_false_accepted.1, by unfold tsOverflowDatagram4; decide +kernel, rfl⟩
 
-/-! ## R3-M4: `Ipv6Built` enforces extension-header fidelity (`req.options` / `pk.exts`) -/
+/-! ## `Ipv6Built` enforces extension-header fidelity (`req.options` / `pk.exts`) -/
 
 /-- Valid 8-byte Destination Options header (Next Header = 17, Hdr Ext Len = 0, PadN(4)). -/
 def destOptExt6 : List UInt8 := [17, 0, 1, 4, 0, 0, 0, 0]
@@ -452,7 +450,7 @@ def optFrame6 : StackBoundary.Frame :=
   ⟨peerIp6, [0x60, 0, 0, 0, 0, 16, 60, 64] ++ hostIp6 ++ peerIp6 ++ destOptExt6 ++
     [1, 2, 3, 4, 5, 6, 7, 8], 0⟩
 
-/-- Positive witness 1 (R3-M4): `plainFrame6` satisfies `Ipv6Built` for `plainReq6` (`options = []`). -/
+/-- Positive witness 1: `plainFrame6` satisfies `Ipv6Built` for `plainReq6` (`options = []`). -/
 theorem r3_m4_positive_plain_built :
     Ipv6Built testCfg plainReq6 plainFrame6 := by
   refine ⟨rfl, rfl, rfl, (fun h => by revert h; decide), ?_⟩
@@ -494,7 +492,7 @@ theorem r3_m4_positive_plain_built :
     · unfold Ipv6NodeMaySend; rw [hpk.2.2.1, hpk.2.2.2.1]
       unfold nodeAddresses testCfg addr6 hostIp6 peerIp6; decide +kernel
 
-/-- Positive witness 2 (R3-M4): `optFrame6` satisfies `Ipv6Built` for `optReq6` (`options = destOptExt6`). -/
+/-- Positive witness 2: `optFrame6` satisfies `Ipv6Built` for `optReq6` (`options = destOptExt6`). -/
 theorem r3_m4_positive_ext_built :
     Ipv6Built testCfg optReq6 optFrame6 := by
   refine ⟨rfl, rfl, rfl, (fun h => by revert h; decide), ?_⟩
@@ -540,7 +538,7 @@ theorem r3_m4_positive_ext_built :
     · unfold Ipv6NodeMaySend; rw [hpk.2.2.1, hpk.2.2.2.1]
       unfold nodeAddresses testCfg addr6 hostIp6 peerIp6; decide +kernel
 
-/-- Negative witness 1 (R3-M4): forging an unrequested Destination Options
+/-- Negative witness 1: forging an unrequested Destination Options
 header when `req.options = []` is REJECTED by `Ipv6Built`. -/
 theorem r3_m4_negative_forged_ext_rejected :
     ¬ Ipv6Built testCfg plainReq6 optFrame6 := by
@@ -554,7 +552,7 @@ theorem r3_m4_negative_forged_ext_rejected :
   rw [hmean] at h1
   simp [htail, plainReq6] at h1
 
-/-- Negative witness 2 (R3-M4): silently stripping a transport-supplied
+/-- Negative witness 2: silently stripping a transport-supplied
 extension header (`req.options = destOptExt6`) is REJECTED by `Ipv6Built`. -/
 theorem r3_m4_negative_stripped_ext_rejected :
     ¬ Ipv6Built testCfg optReq6 plainFrame6 := by
@@ -570,7 +568,7 @@ theorem r3_m4_negative_stripped_ext_rejected :
   subst hoff
   simp [optReq6, destOptExt6, slice] at hslice
 
-/-! ## R3-M5: `Ipv4DfDiscardReport` & `Ipv4ReassemblyTimeoutReport` on directed broadcast -/
+/-! ## `Ipv4DfDiscardReport` & `Ipv4ReassemblyTimeoutReport` on directed broadcast -/
 
 def dirBcastCtx : Icmp4ErrorContext where
   isRouter := false
@@ -581,7 +579,7 @@ def dirBcastCtx : Icmp4ErrorContext where
   requiredOptionAbsent := fun _ => False
 
 /-- Trusted IPv4 fragment-0 datagram addressed to subnet directed broadcast `192.0.2.255`,
-with `dstIsBroadcast := false` (auditor's counterexample!). -/
+with `dstIsBroadcast := false` (the counterexample). -/
 def dirBcastFrag0Bytes : Bytes :=
   withChecksum [0x45, 0, 0, 28, 0, 99, 0x20, 0, 64, 17, 0, 0, 192, 0, 2, 1, 192, 0, 2, 255] 10 ++
     [0x13, 0x88, 0x00, 0x35, 0x00, 0x08, 0x00, 0x00]
@@ -591,7 +589,7 @@ def dirBcastArrival : Ipv4Arrival where
   link := .unicast
   dstIsBroadcast := false
 
-/-- Positive witness (R3-M5): when `ctx.host.directedBroadcast (v4Dst a.octets)`
+/-- Positive witness: when `ctx.host.directedBroadcast (v4Dst a.octets)`
 holds with `a.dstIsBroadcast = false`, BOTH `Ipv4DfDiscardReport` and
 `Ipv4ReassemblyTimeoutReport` cleanly allow `report = none` (no unsatisfiability!). -/
 theorem r3_m5_positive_directed_broadcast_none :
@@ -605,7 +603,7 @@ theorem r3_m5_positive_directed_broadcast_none :
   simp only [List.mem_singleton] at hf; subst hf
   exact Or.inr hdb
 
-/-- Negative witness (R3-M5): for that same directed-broadcast arrival, sending
+/-- Negative witness: for that same directed-broadcast arrival, sending
 any ICMP error (`report = some ...`) is REJECTED by both `Ipv4DfDiscardReport`
 and `Ipv4ReassemblyTimeoutReport`. -/
 theorem r3_m5_negative_directed_broadcast_some_rejected :
@@ -676,27 +674,25 @@ end
 section
 
 /-!
-# Cross-Model RFC Audit Positive & Negative Witnesses (`audit-claude-udp-ip`)
+# More positive and negative witnesses for `rfc/ip`
 
-Turns every IP-layer counterexample from the independent cross-model audit
-(`audit-claude-udp-ip`, 2026-11-23) into permanent machine-checked **negative**
-witnesses (proving the fixed spec rejects the RFC-violating behavior) paired
-with **positive** witnesses (proving the fixed spec accepts valid RFC behavior
-without deadlock):
+Machine-checked **negative** witnesses (the spec rejects the RFC-violating
+behavior) paired with **positive** witnesses (the spec accepts valid RFC
+behavior without deadlock):
 
-* `C-IP-1`: `Ipv4Built` passes `toNetwork := true` to `Ipv4HostMaySend`, so a
+* `Ipv4Built` passes `toNetwork := true` to `Ipv4HostMaySend`, so a
   host can never put a `127/8` loopback destination onto the wire via a gateway
   (RFC 1122 3.2.1.3 (g)), and instead cleanly refuses with `.refused .arguments`
   while continuing to route non-loopback off-link destinations via the gateway.
-* `M-IP-1`: `ipv4OptionErrors` ignores IPv4 Timestamp options (type 68) on
+* `ipv4OptionErrors` ignores IPv4 Timestamp options (type 68) on
   receive when `timestampImplemented = false` beyond generic framing
   (RFC 1122 3.2.1.8 (e)), and `Ipv4ReceiverContract` is parameterized by
   `timestampImplemented` so non-Timestamp receivers can accept Timestamp options
   while Timestamp-implementing receivers still enforce all Timestamp rules.
-* `M-IP-2`: `Ipv4TtlForward` upper-bounds the TTL decrement by
+* `Ipv4TtlForward` upper-bounds the TTL decrement by
   `max 1 (residenceSeconds.getD 0)`, requiring exact decrement by 1 when
   `residenceSeconds = none` (RFC 791 3.2; RFC 1812 5.3.1).
-* `m-IP-3`: `walkChain` includes `pos - 40` (per-fragment headers preceding the
+* `walkChain` includes `pos - 40` (per-fragment headers preceding the
   Fragment header) in the `fragmentTooLong` reassembled payload length check for
   non-first fragments as well as first fragments (RFC 8200 4.5).
 -/
@@ -710,7 +706,7 @@ open FictionetSpec.Ip.Host
 open FictionetSpec.Ip.AuditR3Witnesses
 open FictionetSpec.Ip.Witness
 
-/-! ## C-IP-1: `Ipv4Built` / `Ipv4Send` never puts `127/8` onto the network -/
+/-! ## `Ipv4Built` / `Ipv4Send` never puts `127/8` onto the network -/
 
 /-- Test host with default gateway `192.0.2.1`. -/
 def gwCfg : HostConfig := { testCfg with gateways4 := [peerIp4] }
@@ -728,7 +724,7 @@ def loopReq : Send :=
     hopLimit := none, dontFragment := false, options := [],
     payload := [0, 53, 0, 53, 0, 8, 0, 0] }
 
-/-- Negative witness 1 (C-IP-1): `Ipv4Built` rejects any datagram targeting
+/-- Negative witness 1: `Ipv4Built` rejects any datagram targeting
 `127.0.0.1` (`toNetwork := true` enforces `¬ v4IsLoopback d.header.dst`). -/
 theorem c_ip_1_neg_loopback_built_rejected (d : Ipv4Datagram) :
     ¬ Ipv4Built gwCfg 0 loopReq d := by
@@ -762,7 +758,7 @@ theorem nonLoopWire_encodes : Ipv4Encodes nonLoopDatagram nonLoopWire := by
     nonLoopWire_meaning⟩
   rw [nonLoopDatagram_options]; intro o ho; cases ho
 
-/-! ## M-IP-1: Optional IPv4 Timestamp option ignored when `timestampImplemented = false` -/
+/-! ## Optional IPv4 Timestamp option ignored when `timestampImplemented = false` -/
 
 /-- `192.0.2.1 -> 192.0.2.2`, IHL 6, Timestamp option with length 4, ptr 5, flag 2. -/
 def tsFlag2Wire : Bytes :=
@@ -1041,7 +1037,7 @@ theorem tsFull_mustReject_default :
         simp [ipv4OptionErrors] at herr
       all_goals cases eq
 
-/-! ## M-IP-2: `Ipv4TtlForward` bounds the decrement by `max 1 (residenceSeconds.getD 0)` -/
+/-! ## `Ipv4TtlForward` bounds the decrement by `max 1 (residenceSeconds.getD 0)` -/
 
 def ttlHeader (ttl : Nat) : Ipv4Header :=
   { ihl := 5, tos := 0, totalLength := 20, identification := 1, reservedFlag := false,
@@ -1049,7 +1045,7 @@ def ttlHeader (ttl : Nat) : Ipv4Header :=
     protocol := 17, checksum := 0, src := 0xC0000201#32, dst := 0xC6336401#32,
     options := [] }
 
-/-! ## m-IP-3: `walkChain` `fragmentTooLong` counts non-first Per-Fragment headers (`pos - 40`) -/
+/-! ## `walkChain` `fragmentTooLong` counts non-first Per-Fragment headers (`pos - 40`) -/
 
 def fragWalkCfg : Ipv6Config := ⟨fun _ => false, fun _ => true, fun _ => 0⟩
 

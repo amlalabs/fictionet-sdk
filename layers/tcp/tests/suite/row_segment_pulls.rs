@@ -1,20 +1,15 @@
-//! Witnesses for the sorried lemmas of `rebuild/scaffold-row-emit`
-//! (`TcpLayerTopRowEmitScaffold`: `RowEmitMinimalStep` fields, the
+//! Witnesses for the lemmas about one row emit (`RowEmitMinimalStep` fields, the
 //! `EmitTouchedResidual` fields and `records_after`, each over one row emit:
 //! the pre-emit row, the emitted segment, the post-emit row).
 //!
 //! Every pull of a row segment in the runs below is checked against every
-//! lemma's native content, one labelled assertion group per sorry
+//! lemma's native content, one labelled assertion group per lemma
 //! (`check`). Runs, each under 16 option sets (Timestamps, ECN, SACK,
 //! Reno/CUBIC): active and passive open, text both ways, orderly close from
 //! either end, simultaneous close (CLOSING), simultaneous open (crossed SYNs),
 //! a lost SYN, a lost SYN,ACK, a lost text segment (RTO; SACK repair when on),
 //! a lost FIN, a zero window with probes, keep-alives, urgent text, and a
 //! TIME-WAIT row taking a new SYN (RFC 6191).
-//!
-//! The ten row-level `emitStep_*` lemmas already have
-//! `tests/row_emit_scaffold_witness.rs` on the scaffold branch; their checks
-//! are repeated here over the wider runs.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common;
@@ -135,7 +130,7 @@ fn check(pre: &Pre, h: &Host, net: &Network, seg: &[u8], now: u64, memo: &mut Me
     if p.state == State::TimeWait {
         memo.hit("time-wait ack");
     }
-    // ---- the ten row-level emitStep lemmas (also in row_emit_scaffold_witness.rs)
+    // ---- the ten row-level emit lemmas
     assert!(p.send.una <= seq || seq + 1 == p.send.una, "{l}: seq_ge");
     if p.state == State::SynReceived && p.send.una == p.send.iss && fin {
         assert_eq!(pre.s.send_len, 0, "{l}: sr_fin_buf");

@@ -15,7 +15,7 @@ of `TcpLayerScoreboard`.
 
 The scoreboard is `Conn.sacked`, a `Runs<E>` on the caller's storage. Where
 a theorem reads it, it assumes the storage law `PoolProofs.Lawful` of
-`core/verification/Pool.lean` for `E` (the storage shows one slice through
+`base/core/verification/Pool.lean` for `E` (the storage shows one slice through
 `AsRef` and `AsMut`), and the board is that of the rows the law's `view`
 shows: `board⟦lw.view c.sacked.rows, c.sacked.len⟧`, a notation.
 

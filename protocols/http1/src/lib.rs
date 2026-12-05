@@ -4,8 +4,8 @@
 //! encoders, and no I/O.
 
 // The translator to Lean (Aeneas) copies the rest of a function after every
-// short-circuit join, and turns `?` and the `Option` helpers into axioms
-// (crm/ideas/aeneas-rust-guide.md). The code here spells those out, and
+// short-circuit join, and turns `?` and the `Option` helpers into axioms.
+// The code here spells those out, and
 // these lints would undo it.
 #![allow(
     clippy::collapsible_if,

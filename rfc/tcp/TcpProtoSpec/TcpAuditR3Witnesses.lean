@@ -4,11 +4,11 @@ import TcpProtoSpec.Lookup
 import TcpProtoSpec.WireRoundTrip
 
 /-!
-# Round-3 TCP Audit Positive and Negative Witnesses
+# TCP spec: positive and negative witnesses
 
-Self-contained positive (RFC-valid scenario satisfying the updated rule) and
-negative (RFC-violating scenario proved `¬ SpecRule ...`) witnesses for all 15
-Round-3 findings (`R3-C1`..`R3-C8` and `R3-M1`..`R3-M7`).
+Self-contained positive (RFC-valid scenario satisfying the rule) and
+negative (RFC-violating scenario proved `¬ SpecRule ...`) witnesses, one
+section per rule.
 -/
 
 namespace TcpProtoSpec.TcpAuditR3Witnesses
@@ -223,7 +223,7 @@ def ecnSyn : Tx := mkTx 1 1000 0 fEcnSyn
 def ecnSynAck : Rx := mkRx 10 5000 1001 fEcnSynAck 0
 def ecnAck : Tx := mkTx 11 1001 5001 fAck
 
-/-! ## R3-C1: `connectionLive` / `UserCallsStateOk` / `RefusedOk` / `CloseCallOk` on TIME-WAIT Reopen -/
+/-! ## `connectionLive` / `UserCallsStateOk` / `RefusedOk` / `CloseCallOk` on TIME-WAIT Reopen -/
 
 def r3c1Syn : Rx := mkRx 1 5000 0 fSyn 0
 
@@ -240,7 +240,7 @@ def r3c1NegTr : List (Entry Unit) :=
   [.received r3c1Syn (rMore),
    .user 2 (.openActive none false none)]
 
-/-- **R3-C1 Positive:** A TIME-WAIT reopened trace (`carried = [.received syn]`, no `openCall`)
+/-- **Positive:** A TIME-WAIT reopened trace (`carried = [.received syn]`, no `openCall`)
 has `connectionLive = true`, allows `STATUS`, `SEND`, `CLOSE` under `UserCallsStateOk`,
 allows refusing `openActive` with `.connectionAlreadyExists` under `RefusedOk`, and satisfies
 `CloseCallOk`. -/
@@ -267,7 +267,7 @@ theorem r3_c1_pos :
         try cases h
       exact absurd hph (by decide +kernel)
 
-/-- **R3-C1 Negative:** On the same TIME-WAIT reopened trace, accepting `.user _ (.openActive ...)`
+/-- **Negative:** On the same TIME-WAIT reopened trace, accepting `.user _ (.openActive ...)`
 violates `UserCallsStateOk`. -/
 theorem r3_c1_neg : ¬ UserCallsStateOk agreed r3c1NegTr true := by
   intro h
@@ -275,7 +275,7 @@ theorem r3_c1_neg : ¬ UserCallsStateOk agreed r3c1NegTr true := by
   revert h1
   decide +kernel
 
-/-! ## R3-C2: `ReplyOk (.ack _)` × `SendUrgentOk` × `SendRules` -/
+/-! ## `ReplyOk (.ack _)` × `SendUrgentOk` × `SendRules` -/
 
 def r3c2OofRx : Rx :=
   mkRx 15 4000 1001 fAck 5001 (action := .replyAck) (verdict := .outsideWindow) (inWindow := false)
@@ -296,7 +296,7 @@ def r3c2BadAck : Tx :=
 def r3c2PosTr : List (Entry Unit) := r3c2Pre ++ [.sent r3c2UrgAck (sMore)]
 def r3c2NegTr : List (Entry Unit) := r3c2Pre ++ [.sent r3c2BadAck (sMore)]
 
-/-- **R3-C2 Positive:** With urgent data queued (`urgentEndOffset = some 4`, `ackedStreamOffset = 0`,
+/-- **Positive:** With urgent data queued (`urgentEndOffset = some 4`, `ackedStreamOffset = 0`,
 `SND.NXT = 1001 < 1005`), an owed `.ack` reply with `URG = 1`, `urgent = 4`, `loc.sndUp = some 1005`
 simultaneously satisfies `ReplyOk`, `SendUrgentOk`, and `SendRules` (including its urgent-flag
 and urgent-pointer clauses). -/
@@ -335,7 +335,7 @@ theorem r3_c2_pos :
     and_intros
     all_goals decide +kernel
 
-/-- **R3-C2 Negative:** Forging `loc.sndUp = none` (`URG = 0`) on that owed `.ack` reply while
+/-- **Negative:** Forging `loc.sndUp = none` (`URG = 0`) on that owed `.ack` reply while
 urgent data is unacked ahead of `SEG.SEQ` violates `SendUrgentOk`. -/
 theorem r3_c2_neg : ¬ SendUrgentOk agreed r3c2NegTr := by
   intro h
@@ -347,7 +347,7 @@ theorem r3_c2_neg : ¬ SendUrgentOk agreed r3c2NegTr := by
   revert h2
   decide +kernel
 
-/-! ## R3-C3: `reducedThisWindow` / `EcnResponseOk` / `CwndReducedOk` -/
+/-! ## `reducedThisWindow` / `EcnResponseOk` / `CwndReducedOk` -/
 
 def r3c3D1 : Tx := mkTx 12 1001 5001 fAck (data := [1, 2, 3, 4]) (ect := true)
 def r3c3D2 : Tx := mkTx 13 1005 5001 fAck (data := [5, 6, 7, 8]) (ect := true)
@@ -372,7 +372,7 @@ def r3c3PosTr : List (Entry Unit) :=
    .wire (.cwndReduced 21),        -- 9
    .sent r3c3D3 (sMore)]           -- 10 (no double halving)
 
-/-- **R3-C3 Positive:** Back-to-back `ECE = 1` ACKs in the same window where ACK #1 halves `cwnd`
+/-- **Positive:** Back-to-back `ECE = 1` ACKs in the same window where ACK #1 halves `cwnd`
 via `.congestion` before `.wire (.cwndReduced _)` is emitted yields `reducedThisWindow = true`
 at ACK #2 and satisfies `EcnResponseOk` without double halving. -/
 theorem r3_c3_pos :
@@ -412,7 +412,7 @@ def r3c3NegFakeCwrTr : List (Entry Unit) :=
    .received r3c3Ece2 (rMore),     -- 9 (reducedThisWindow = true)
    .wire (.cwndReduced 21)]        -- 10 (second fake cwndReduced!)
 
-/-- **R3-C3 Negative (a):** Emitting a second fake `.wire (.cwndReduced _)` justified only by a
+/-- **Negative (a):** Emitting a second fake `.wire (.cwndReduced _)` justified only by a
 repeated `ECE = 1` ACK in the same already-reduced window violates `CwndReducedOk`. -/
 theorem r3_c3_neg_fake_cwr : ¬ CwndReducedOk agreed r3c3NegFakeCwrTr := by
   intro h
@@ -437,7 +437,7 @@ def r3c3NegSkipTimerTr : List (Entry Unit) :=
    .user 1021 .status,             -- 6 (intervening non-cwndReduced entry)
    .sent r3c3D2 (sMore)]           -- 7 (new non-probe data without cwndReduced)
 
-/-- **R3-C3 Negative (b):** Skipping `.wire (.cwndReduced _)` after `.timerExpired` at
+/-- **Negative (b):** Skipping `.wire (.cwndReduced _)` after `.timerExpired` at
 `cwnd ≤ smss` with an intervening entry before new data violates `CwndReducedOk`. -/
 theorem r3_c3_neg_skip_timer_cwr : ¬ CwndReducedOk agreed r3c3NegSkipTimerTr := by
   intro h
@@ -448,7 +448,7 @@ theorem r3_c3_neg_skip_timer_cwr : ¬ CwndReducedOk agreed r3c3NegSkipTimerTr :=
   obtain rfl : k = 6 := by omega
   cases hkc
 
-/-! ## R3-C4: Reaction Burst (`RttSamplesOk`, `RttPerRttOk`, `UrgentReportOk`, `CongestionStepOk`) & `IW = 1` -/
+/-! ## Reaction Burst (`RttSamplesOk`, `RttPerRttOk`, `UrgentReportOk`, `CongestionStepOk`) & `IW = 1` -/
 
 def r3c4Cwnd1 : CongestionVars := { cwnd := 1460, ssthresh := 65535, smss := 1460 }
 def r3c4Cwnd2 : CongestionVars := { cwnd := 2920, ssthresh := 65535, smss := 1460 }
@@ -470,7 +470,7 @@ def r3c4PosTr : List (Entry Unit) :=
    .congestion 25 r3c4Cwnd2,    -- 9 (1 * smss -> 2 * smss)
    .user 26 .status]            -- 10 (closes reaction burst)
 
-/-- **R3-C4 Positive:** A single ACK simultaneously triggers an `.rtt` sample, an `.urgent` report,
+/-- **Positive:** A single ACK simultaneously triggers an `.rtt` sample, an `.urgent` report,
 and slow-start `.congestion` growth at `IW = 1` (`smss → 2 * smss`), satisfying `RttSamplesOk`,
 `RttPerRttOk`, `UrgentReportOk`, and `CongestionStepOk` together. -/
 theorem r3_c4_pos :
@@ -546,7 +546,7 @@ theorem r3_c4_pos :
     dsimp only
     decide +kernel
 
-/-- **R3-C4 Negative:** Emitting a second `.congestion` increase in the same reaction burst after
+/-- **Negative:** Emitting a second `.congestion` increase in the same reaction burst after
 a single ACK violates `CongestionStepOk`. -/
 theorem r3_c4_neg :
     ¬ CongestionStepOk agreed (r3c4PosTr.take 10) (congestionNow (r3c4PosTr.take 10)) r3c4Cwnd3 := by
@@ -557,7 +557,7 @@ theorem r3_c4_neg :
   dsimp only
   decide +kernel
 
-/-! ## R3-C5: `DsackBlockOk` / `sackTrigger` -/
+/-! ## `DsackBlockOk` / `sackTrigger` -/
 
 @[irreducible] def r3c5Payload : Bytes := List.replicate 500 65
 
@@ -602,7 +602,7 @@ private theorem r3c5_repeat_trigger :
     List.drop_succ_cons, List.drop_zero, List.any_cons, List.any_nil, r3c5_dup_len]
   rfl
 
-/-- **R3-C5 Positive:** A genuine below-ACK duplicate segment `[1000..1499]` when
+/-- **Positive:** A genuine below-ACK duplicate segment `[1000..1499]` when
 `priorRcvNxt = 1500` (with `alreadyAcked = false`) produces a valid `sackTrigger` and satisfies
 `DsackBlockOk`. -/
 theorem r3_c5_pos :
@@ -630,7 +630,7 @@ theorem r3_c5_pos :
       have h2 : (2 : Nat) ^ 32 = 4294967296 := rfl
       omega
 
-/-- **R3-C5 Negative (a):** D-SACKing brand-new in-order data `[1500..1999]` when
+/-- **Negative (a):** D-SACKing brand-new in-order data `[1500..1999]` when
 `priorRcvNxt = 1500`, `ack = 2000` violates `DsackBlockOk`. -/
 theorem r3_c5_neg_new_data :
     ¬ DsackBlockOk { held := fun _ => false, trigger := some r3c5NewTrigger,
@@ -641,7 +641,7 @@ theorem r3_c5_neg_new_data :
     revert h0; decide +kernel
   · revert hlt; decide +kernel
 
-/-- **R3-C5 Negative (b):** Repeating a D-SACK block on a second ACK (`alreadyAcked = true`)
+/-- **Negative (b):** Repeating a D-SACK block on a second ACK (`alreadyAcked = true`)
 violates `DsackBlockOk`. -/
 theorem r3_c5_neg_repeat :
     ¬ DsackBlockOk { held := fun _ => false, trigger := sackTrigger agreed r3c5RepeatLog,
@@ -651,7 +651,7 @@ theorem r3_c5_neg_repeat :
   rw [r3c5_repeat_trigger] at h
   exact Bool.noConfusion h.1
 
-/-! ## R3-C6: `LossRecoveryOk` / `lossEpisode` -/
+/-! ## `LossRecoveryOk` / `lossEpisode` -/
 
 def r3c6D1 : Tx := mkTx 12 1001 5001 fAck (data := [1, 2, 3, 4])
 def r3c6D2 : Tx := mkTx 31 1005 5001 fAck (data := [5, 6, 7, 8])
@@ -671,7 +671,7 @@ def r3c6PosTr : List (Entry Unit) :=
    .congestion 20 r3c6CwndInfl,   -- 6 (ssthresh = 2*smss, cwnd = ssthresh + 3*smss = 7300 > 4380)
    .user 21 .status]              -- 7
 
-/-- **R3-C6 Positive:** On the very first loss of a connection (`ep.2 = none`), RFC 5681 §3.2 /
+/-- **Positive:** On the very first loss of a connection (`ep.2 = none`), RFC 5681 §3.2 /
 NewReno inflating `cwnd := ssthresh + 3 * smss > pc.cwnd` (with `ssthresh = 2 * smss`) satisfies
 `LossRecoveryOk`. -/
 theorem r3_c6_pos :
@@ -745,7 +745,7 @@ def r3c6NegTr : List (Entry Unit) :=
    .congestion 40 r3c6CwndRed,    -- 11 (cwnd = pc.cwnd = 2920 > smss: NOT reduced!)
    .user 41 .status]              -- 12
 
-/-- **R3-C6 Negative:** On a loss in two successive windows (`y = 1005 ∈ [1005, 1009)`), keeping
+/-- **Negative:** On a loss in two successive windows (`y = 1005 ∈ [1005, 1009)`), keeping
 `cwnd` unreduced (`c.cwnd = pc.cwnd > smss`) violates `LossRecoveryOk`. -/
 theorem r3_c6_neg : ¬ LossRecoveryOk agreed r3c6NegTr := by
   intro h
@@ -777,7 +777,7 @@ theorem loss_episode_clears_after_draining_flight :
       [.received r3c6Ack1 rMore, .sent r3c6D2 sMore]) = (none, none) := by
   rfl
 
-/-! ## R3-C7: `inRecovery` / `dupAcks` Reset on `.timerExpired` & DupACK Guard -/
+/-! ## `inRecovery` / `dupAcks` Reset on `.timerExpired` & DupACK Guard -/
 
 def r3c7D1 : Tx := mkTx 12 1001 5001 fAck (data := [1, 2, 3, 4])
 def r3c7Dup1 : Rx := mkRx 20 5001 1001 fAck 5001
@@ -803,7 +803,7 @@ def r3c7AfterTo : List (Entry Unit) :=
 
 def r3c7PosPre : List (Entry Unit) := r3c7AfterTo ++ [.received r3c7AckAdv (rMore)]
 
-/-- **R3-C7 Positive:** After entering fast recovery and hitting `.timerExpired`, `inRecovery`
+/-- **Positive:** After entering fast recovery and hitting `.timerExpired`, `inRecovery`
 resets to `false` and `dupAcks` resets to `0`, and slow-start growth `cwnd = smss → 2 * smss` on
 the next advancing ACK satisfies `CongestionStepOk`. -/
 theorem r3_c7_pos :
@@ -819,7 +819,7 @@ theorem r3_c7_pos :
   dsimp only
   decide +kernel
 
-/-- **R3-C7 Negative (a):** Jumping `cwnd` from `1 * smss` straight to `ssthresh = 10 * smss`
+/-- **Negative (a):** Jumping `cwnd` from `1 * smss` straight to `ssthresh = 10 * smss`
 on the advancing ACK after `.timerExpired` during fast recovery violates `CongestionStepOk`. -/
 theorem r3_c7_neg_jump :
     ¬ CongestionStepOk agreed r3c7PosPre (congestionNow r3c7PosPre) r3c7CwndJump := by
@@ -841,7 +841,7 @@ def r3c7Dup4NoFrPre : List (Entry Unit) :=
    .received r3c7Dup3 (rMore),
    .received r3c7Dup4 (rMore)]
 
-/-- **R3-C7 Negative (b):** Inflating `cwnd` on dupACK #4 when `inRecovery = false` violates
+/-- **Negative (b):** Inflating `cwnd` on dupACK #4 when `inRecovery = false` violates
 `CongestionStepOk`. -/
 theorem r3_c7_neg_dup4 :
     inRecovery agreed r3c7Dup4NoFrPre = false ∧
@@ -856,7 +856,7 @@ theorem r3_c7_neg_dup4 :
   dsimp only
   decide +kernel
 
-/-! ## R3-C8: `EceTimerOk` × `TimerManagedOk` -/
+/-! ## `EceTimerOk` × `TimerManagedOk` -/
 
 def r3c8D1 : Tx := mkTx 12 1001 5001 fAck (data := [1, 2, 3, 4]) (ect := true)
 def r3c8EceAll : Rx := mkRx 20 5001 1005 fAckEce 5001
@@ -873,7 +873,7 @@ def r3c8PosTr : List (Entry Unit) :=
    .timerExpired 1020,            -- 6 (earliestOutstanding = none, t = 20 + 1000)
    .sent r3c8D2 (sMore)]          -- 7 (new data after RTO timer expiry)
 
-/-- **R3-C8 Positive:** With `cwnd = 1 * smss` and `ecnMayMark = true`, an `ECE = 1` ACK
+/-- **Positive:** With `cwnd = 1 * smss` and `ecnMayMark = true`, an `ECE = 1` ACK
 acknowledging all in-flight data (`earliestOutstanding = none`), followed by `.timerExpired`
 after one RTO and then a new data segment, satisfies both `EceTimerOk` and `TimerManagedOk`
 simultaneously. -/
@@ -931,7 +931,7 @@ theorem r3_c8_pos :
 def r3c8NegTr : List (Entry Unit) :=
   r3c8PosTr.take 6 ++ [.sent r3c8D2Early (sMore)]
 
-/-- **R3-C8 Negative:** Sending new data before `.timerExpired` after an `ECE = 1` ACK at
+/-- **Negative:** Sending new data before `.timerExpired` after an `ECE = 1` ACK at
 `cwnd = 1 * smss` violates `EceTimerOk`. -/
 theorem r3_c8_neg : ¬ EceTimerOk rtoStd agreed r3c8NegTr := by
   intro h
@@ -941,7 +941,7 @@ theorem r3_c8_neg : ¬ EceTimerOk rtoStd agreed r3c8NegTr := by
       (by omega) rfl (by decide +kernel)
   omega
 
-/-! ## R3-M1: `RecvOk` CE Handling on Dropped/Rejected and RST Segments -/
+/-! ## `RecvOk` CE Handling on Dropped/Rejected and RST Segments -/
 
 def r3m1Log : List Event := [.sent ecnSyn, .received ecnSynAck, .sent ecnAck]
 
@@ -958,7 +958,7 @@ def r3m1NoAckCeRx : Rx :=
 def r3m1RstCeRx : Rx :=
   mkRx 20 5001 1001 fRst 5001 (ce := true) (ceHonored := true) (action := .reset)
 
-/-- **R3-M1 Positive:** An in-window segment with `CE = 1`, `data ≠ []`, and `ACK = 0`
+/-- **Positive:** An in-window segment with `CE = 1`, `data ≠ []`, and `ACK = 0`
 (`action = .dropSilent`) with `ceHonored = false` satisfies `RecvOk` even when `ecnRequired = true`. -/
 theorem r3_m1_pos :
     ecnRequired r3m1Log = true ∧
@@ -973,14 +973,14 @@ theorem r3_m1_pos :
     (fun _ => ⟨by decide +kernel, by decide +kernel, by decide +kernel,
                fun _ _ hact => by cases hact⟩)⟩
 
-/-- **R3-M1 Negative:** An `<RST>` segment with `CE = 1` and `ceHonored = true` violates `RecvOk`. -/
+/-- **Negative:** An `<RST>` segment with `CE = 1` and `ceHonored = true` violates `RecvOk`. -/
 theorem r3_m1_neg : ¬ RecvOk net exWireConfig agreed r3m1Log r3m1RstCeRx := by
   intro h
   have hce := h.2.2.2.2.2.2.2.2.1 rfl
   revert hce
   decide +kernel
 
-/-! ## R3-M2: `phase` After `CLOSE` in `SYN-RECEIVED` Sends `<FIN>` -/
+/-! ## `phase` After `CLOSE` in `SYN-RECEIVED` Sends `<FIN>` -/
 
 def r3m2PassiveSyn : Rx := mkRx 1 5000 0 fSyn 0
 def r3m2SynAck : Tx := mkTx 2 1000 5001 fSynAck
@@ -988,7 +988,7 @@ def r3m2Fin : Tx := mkTx 3 1001 5001 fAckFin
 def r3m2FinWait1 : List Event := [.received r3m2PassiveSyn, .sent r3m2SynAck, .sent r3m2Fin]
 def r3m2ExactRst : Rx := mkRx 4 5001 0 fRst 5001 (action := .reset)
 
-/-- **R3-M2 Positive:** After passive SYN + SYN-ACK + our FIN (`ourFinSeq.isSome = true`,
+/-- **Positive:** After passive SYN + SYN-ACK + our FIN (`ourFinSeq.isSome = true`,
 `established = false`), `phase = .synchronized` (not `.synReceived`), so an exact `<RST>` has
 `SyncedActionOk ... .reset`. -/
 theorem r3_m2_pos :
@@ -998,7 +998,7 @@ theorem r3_m2_pos :
     SyncedActionOk exWireConfig agreed r3m2FinWait1 r3m2ExactRst .reset := by
   decide +kernel
 
-/-- **R3-M2 Negative:** In that same `FIN-WAIT-1` state, `.toListen` violates `SyncedActionOk`. -/
+/-- **Negative:** In that same `FIN-WAIT-1` state, `.toListen` violates `SyncedActionOk`. -/
 theorem r3_m2_neg :
     ¬ SyncedActionOk exWireConfig agreed r3m2FinWait1 r3m2ExactRst .toListen := by
   decide +kernel
@@ -1006,7 +1006,7 @@ theorem r3_m2_neg :
 /-- The peer's <SEQ=RCV.NXT><ACK=ISS><FIN,ACK>, window 4000, in that FIN-WAIT-1. -/
 def r3m2PeerFin : Rx := mkRx 4 5001 1000 fAckFin 5001 (window := 4000)
 
-/-- **R3-M2 FIN in FIN-WAIT-1 before our SYN is acknowledged** (RFC 9293
+/-- **FIN in FIN-WAIT-1 before our SYN is acknowledged** (RFC 9293
 §3.10.7.4): SEG.ACK = SND.UNA = ISS is a duplicate ACK that "can be
 ignored", so the segment is processed (`.process`) and SND.UNA stays at ISS;
 "If SND.UNA =< SEG.ACK =< SND.NXT, the send window should be updated": with
@@ -1046,7 +1046,7 @@ private theorem not_rcvNxtOk_of_next {tr : List Event} {n m : UInt32}
     intro hm
     exact hne (hm.trans (Option.some.inj h))
 
-/-- **R3-M2 <SYN,ACK> ACK field** (RFC 9293 §3.10.7.2:
+/-- **<SYN,ACK> ACK field** (RFC 9293 §3.10.7.2:
 <SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>), the three `SendRules` premises of a
 <SYN,ACK>: the ordinary one after the passive SYN acknowledges 5001; in the
 FIN-WAIT-1 above, after the peer's FIN is taken, an ACK and a retransmitted
@@ -1066,7 +1066,7 @@ theorem r3_m2_synack_ack :
 
 #print axioms r3_m2_synack_ack
 
-/-! ## R3-M3: `lastTsVal` Monotonic `TS.Recent` -/
+/-! ## `lastTsVal` Monotonic `TS.Recent` -/
 
 def r3m3Syn : Tx := mkTx 1 1000 0 fSyn (opts := [.timestamps 10 0])
 def r3m3SynAck : Rx := mkRx 10 5000 1001 fSynAck 0 (opts := [.timestamps 80 10]) (tsVal := some 80)
@@ -1094,12 +1094,12 @@ def r3m3PawsRej : Rx :=
   mkRx 25 5001 1001 fAck 5007 (opts := [.timestamps 50 11]) (tsVal := some 50)
     (verdict := .rejectSendAck) (action := .replyAck)
 
-/-- **R3-M3 Positive:** After an in-sequence segment (`TSval = 90`), an out-of-order segment
+/-- **Positive:** After an in-sequence segment (`TSval = 90`), an out-of-order segment
 (`TSval = 100`), and a reordered segment (`TSval = 95`), `lastTsVal` equals `TS.Recent = some 90`. -/
 theorem r3_m3_pos : lastTsVal agreedTs r3m3PosLog = some 90 := by
   decide +kernel
 
-/-- **R3-M3 Negative:** An `<RST>` with `TSval = 999`, an out-of-window segment with `TSval = 999`,
+/-- **Negative:** An `<RST>` with `TSval = 999`, an out-of-window segment with `TSval = 999`,
 or a PAWS-rejected segment does not overwrite `lastTsVal` (`lastTsVal ≠ some 999` / stays `some 90`). -/
 theorem r3_m3_neg :
     lastTsVal agreedTs (r3m3PosLog ++ [.received r3m3RstHigh]) ≠ some 999 ∧
@@ -1107,7 +1107,7 @@ theorem r3_m3_neg :
     lastTsVal agreedTs (r3m3PosLog ++ [.received r3m3PawsRej]) = some 90 := by
   decide +kernel
 
-/-! ## R3-M4: `IcmpError.seqInFlight`, `IcmpOk`, `IcmpRecommendedOk` -/
+/-! ## `IcmpError.seqInFlight`, `IcmpOk`, `IcmpRecommendedOk` -/
 
 def r3m4SoftOof : IcmpError Unit := mkIcmp false 3 1 (some 9999)
 def r3m4FragNeeded : IcmpError Unit :=
@@ -1133,7 +1133,7 @@ def r3m4NegAbortTr : List (Entry Unit) :=
    .icmp 5 r3m4HardSpoof,
    .wire (.closed 6 .abort)]
 
-/-- **R3-M4 Positive (a):** Discarding an out-of-flight soft ICMP error (no report) satisfies
+/-- **Positive (a):** Discarding an out-of-flight soft ICMP error (no report) satisfies
 `IcmpOk`. -/
 theorem r3_m4_pos_soft_oof :
     r3m4SoftOof.seqInFlight agreed (proj (r3m4PosSoftTr.take 1)) = false ∧
@@ -1154,7 +1154,7 @@ theorem r3_m4_pos_soft_oof :
       obtain rfl : k = 2 := by omega
       cases hkc
 
-/-- **R3-M4 Positive (b):** Not aborting on IPv4 ICMP Type 3 Code 4 (Fragmentation Needed) when
+/-- **Positive (b):** Not aborting on IPv4 ICMP Type 3 Code 4 (Fragmentation Needed) when
 PMTUD is active (DF bit set on quoted IPv4 header) satisfies `IcmpRecommendedOk`. -/
 theorem r3_m4_pos_frag_needed :
     r3m4FragNeeded.seqInFlight agreedTs (proj (r3m4PosFragTr.take 1)) = true ∧
@@ -1166,7 +1166,7 @@ theorem r3_m4_pos_frag_needed :
   exact ⟨fun hsoft _ => absurd hsoft (by decide +kernel),
          fun _ hnotFrag => absurd hnotFrag (by decide +kernel)⟩
 
-/-- **R3-M4 Negative:** In `LISTEN` (`st.iss = none`), `IcmpError.seqInFlight = false`, and
+/-- **Negative:** In `LISTEN` (`st.iss = none`), `IcmpError.seqInFlight = false`, and
 aborting on a spoofed hard ICMP error in `LISTEN` violates `AbortCloseOk`. -/
 theorem r3_m4_neg :
     r3m4HardSpoof.seqInFlight agreed (proj r3m4ListenTr) = false ∧
@@ -1181,7 +1181,7 @@ theorem r3_m4_neg :
   all_goals (rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl <;> try cases hjt)
   exact absurd hinf (by decide +kernel)
 
-/-! ## R3-M5: `RetransmitTimingOk` / `lastSend` RTO Collapse & Growth -/
+/-! ## `RetransmitTimingOk` / `lastSend` RTO Collapse & Growth -/
 
 def r3m5Seg1 : Tx := mkTx 50 1001 5001 fAck (data := [1, 2])
 def r3m5Seg2 : Tx := mkTx 60 1003 5001 fAck (data := [3, 4])
@@ -1199,7 +1199,7 @@ def r3m5PosTr : List (Entry Unit) :=
    .timerExpired 1100,          -- 7
    .sent r3m5Retx2 (sMore)]     -- 8 (retransmit at t = 1100 >= 60 + 1000)
 
-/-- **R3-M5 Positive:** After `RTO` collapses from `10000` to `1000` via an `.rtt` sample on an
+/-- **Positive:** After `RTO` collapses from `10000` to `1000` via an `.rtt` sample on an
 earlier segment, retransmitting `1003..1004` at `t = 1100` (after `.timerExpired`) satisfies
 `RetransmitTimingOk`. -/
 theorem r3_m5_pos :
@@ -1269,7 +1269,7 @@ def r3m5NegTr : List (Entry Unit) :=
    .rtt 500 2000,                 -- 6 (RTO grows 1000 -> 6000)
    .sent r3m5RetxEarly (sMore)]   -- 7 (retransmit prematurely at t = 1000 < 0 + 6000)
 
-/-- **R3-M5 Negative:** After `RTO` grows from `1000` to `6000` via an `.rtt` sample,
+/-- **Negative:** After `RTO` grows from `1000` to `6000` via an `.rtt` sample,
 retransmitting `1003` prematurely at `t = 1000` violates `RetransmitTimingOk`. (No timer
 expires here: an expiry with `1003` outstanding would allow its go-back-N resend, and
 `TimerManagedOk` is what keeps such an expiry at least one RTO after the restart.) -/
@@ -1290,7 +1290,7 @@ theorem r3_m5_neg :
   · exact absurd hsa (by decide +kernel)
   · exact absurd hgk (getElem?_ne_timerExpired (by decide +kernel) _ _)
 
-/-! ## R3-M6: `OpenOk` Local Address Binding & `returnRoutes` Filtering -/
+/-! ## `OpenOk` Local Address Binding & `returnRoutes` Filtering -/
 
 def r3m6ForgedRst : Rx :=
   mkRx 15 5001 1001 fRst 5001 (action := .dropSilent) (returnRoute := some [1, 2, 3])
@@ -1310,7 +1310,7 @@ def r3m6NegTr : List (Entry Unit) :=
   [.user 0 (.openActive (some addr1) false none),
    .sent openSyn (sMore addr2)]
 
-/-- **R3-M6 Positive:** `openActive (some addr1)` with all segments using `addr1` satisfies
+/-- **Positive:** `openActive (some addr1)` with all segments using `addr1` satisfies
 `OpenOk`, and forged `returnRoute`s on rejected or `<RST>` segments are excluded from
 `returnRoutes` (`returnRoutes = []`). -/
 theorem r3_m6_pos :
@@ -1339,7 +1339,7 @@ theorem r3_m6_pos :
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 by omega) with
       rfl | rfl | rfl | rfl | rfl <;> cases hi
 
-/-- **R3-M6 Negative:** `openActive (some addr1)` followed by a sent segment with
+/-- **Negative:** `openActive (some addr1)` followed by a sent segment with
 `m.localAddress = addr2 ≠ addr1` violates `OpenOk`. -/
 theorem r3_m6_neg : ¬ OpenOk net r3m6NegTr := by
   intro h
@@ -1348,7 +1348,7 @@ theorem r3_m6_neg : ¬ OpenOk net r3m6NegTr := by
   revert h2
   decide +kernel
 
-/-! ## R3-M7: `DeliveryReportOk` & `R1Ok` -/
+/-! ## `DeliveryReportOk` & `R1Ok` -/
 
 def r3m7PosKeepAliveTr : List (Entry Unit) :=
   [.sent openSyn (sMore),
@@ -1357,7 +1357,7 @@ def r3m7PosKeepAliveTr : List (Entry Unit) :=
    .timerExpired 7200000,
    .wire (.closed 7200000 .timeout)]
 
-/-- **R3-M7 Positive (a):** A keep-alive timeout close (no outstanding data) with zero
+/-- **Positive (a):** A keep-alive timeout close (no outstanding data) with zero
 `.excessiveRetransmission` reports satisfies `DeliveryReportOk`. -/
 theorem r3_m7_pos_keepalive :
     earliestOutstanding agreed (proj (r3m7PosKeepAliveTr.take 4)) = none ∧
@@ -1395,7 +1395,7 @@ def r3m7PosZwpTr : List (Entry Unit) :=
    .received r3m7ZAck3 (rMore), -- 9
    .sent r3m7Probe4 (sMore)]    -- 10 (4th probe: past R1 = count 3, probesAnswered = true)
 
-/-- **R3-M7 Positive (b):** Answered zero-window probes do not accumulate toward `R1`
+/-- **Positive (b):** Answered zero-window probes do not accumulate toward `R1`
 (`effectiveTransmissions = (0, none)`, `reached = false`, `probesAnswered = true`) and satisfy
 `R1Ok` without `.negativeAdvice` or `.excessiveRetransmission`. -/
 theorem r3_m7_pos_zwp :
@@ -1433,7 +1433,7 @@ def r3m7NegTr : List (Entry Unit) :=
    .timerExpired 200000,
    .wire (.closed 200000 .timeout)]
 
-/-- **R3-M7 Negative:** An R2 timeout close (with `.timerExpired`, `earliestOutstanding = some 1000`,
+/-- **Negative:** An R2 timeout close (with `.timerExpired`, `earliestOutstanding = some 1000`,
 `R2` reached at expiry, `reportsOn = true`) and zero `.excessiveRetransmission` reports violates
 `DeliveryReportOk`. -/
 theorem r3_m7_neg : ¬ DeliveryReportOk ecfg agreed r3m7NegTr := by
@@ -1525,7 +1525,7 @@ theorem stalled_since_partial_ack_neg :
   rcases (show k = 4 by omega) with rfl
   cases hneg
 
-/-! ## 2G R2: `rtoStep` ECN-Pacing No-Backoff Witnesses (RFC 6298 §5.5 / RFC 3168 §6.1.2) -/
+/-! ## `rtoStep` ECN-Pacing No-Backoff Witnesses (RFC 6298 §5.5 / RFC 3168 §6.1.2) -/
 
 def r2PacingPosTr : List (Entry Unit) :=
   [.sent openSyn (sMore),
@@ -1542,7 +1542,7 @@ def r2OutstandingTr : List (Entry Unit) :=
    .sent r2Data (sMore),
    .timerExpired 5000]
 
-/-- **2G R2 Positive:** When nothing is outstanding (`earliestOutstanding = none`),
+/-- **Positive:** When nothing is outstanding (`earliestOutstanding = none`),
 an RFC 3168 §6.1.2 pacing `.timerExpired` leaves RTO and `backoffs` unchanged. -/
 theorem r2_rto_step_ecn_pacing_pos :
     earliestOutstanding agreed (proj (r2PacingPosTr.take 3)) = none ∧
@@ -1550,7 +1550,7 @@ theorem r2_rto_step_ecn_pacing_pos :
     (rtoAfter rtoStd agreed r2PacingPosTr).backoffs = 0 := by
   refine ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
 
-/-- **2G R2 Negative (contrast):** When data is outstanding (`earliestOutstanding = some 1001`),
+/-- **Negative (contrast):** When data is outstanding (`earliestOutstanding = some 1001`),
 `.timerExpired` still backs off RTO (`1000 → 2000`) and increments `backoffs` (`0 → 1`). -/
 theorem r2_rto_step_outstanding_neg :
     earliestOutstanding agreed (proj (r2OutstandingTr.take 4)) = some 1001 ∧
@@ -1559,7 +1559,7 @@ theorem r2_rto_step_outstanding_neg :
     (rtoAfter rtoStd agreed r2OutstandingTr).rto ≠ 1000 := by
   refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
 
-/-! ## 2G M3: `R1Ok` Split Witnesses (RFC 9293 §3.8.3 (b)/(e)) -/
+/-! ## `R1Ok` Split Witnesses (RFC 9293 §3.8.3 (b)/(e)) -/
 
 def ecfgM3 : EndpointConfig :=
   { ecfg with r1 := .elapsed 3000, r2 := some (.elapsed 20000) }
@@ -1608,7 +1608,7 @@ def m3NegReportBeforeR1Tr : List (Entry Unit) :=
    .negativeAdvice 3100,                    -- 6
    .sent m3Retx1 (sMore)]                   -- 7 (t = 3100: R1 reached, no post-R1 report)
 
-/-- **2G M3 Positive:** Two consecutive retransmissions past R1 in the same stall,
+/-- **Positive:** Two consecutive retransmissions past R1 in the same stall,
 each preceded by fresh `.negativeAdvice` and sharing a single `.report _ .excessiveRetransmission`
 from the start of the stall (once R1 is reached), satisfy the split `R1Ok`. -/
 theorem m3_r1_split_pos : R1Ok ecfgM3 agreed m3PosTr := by
@@ -1659,7 +1659,7 @@ theorem m3_r1_split_pos : R1Ok ecfgM3 agreed m3PosTr := by
         decide +kernel
     · rcases (show l = 5 ∨ l = 6 ∨ l = 7 by omega) with rfl | rfl | rfl <;> cases hr
 
-/-- **2G M3 Negative (a):** Omitting the second `.negativeAdvice` before `m3Retx2`
+/-- **Negative (a):** Omitting the second `.negativeAdvice` before `m3Retx2`
 violates `R1Ok` (RFC 9293 §3.8.3 (b) still requires per-retransmission advice). -/
 theorem m3_r1_split_neg_no_second_advice : ¬ R1Ok ecfgM3 agreed m3NegNoAdviceTr := by
   intro h
@@ -1670,7 +1670,7 @@ theorem m3_r1_split_neg_no_second_advice : ¬ R1Ok ecfgM3 agreed m3NegNoAdviceTr
       (fun k hk1 hk2 => by omega)).1
   omega
 
-/-- **2G M3 Negative (b):** Omitting `.report _ .excessiveRetransmission` entirely,
+/-- **Negative (b):** Omitting `.report _ .excessiveRetransmission` entirely,
 although the expiry that reached R1 found `reportsOn = true`, violates `R1Ok`. -/
 theorem m3_r1_split_neg_no_report : ¬ R1Ok ecfgM3 agreed m3NegNoReportTr := by
   intro h
@@ -1689,7 +1689,7 @@ theorem m3_r1_split_neg_no_report : ¬ R1Ok ecfgM3 agreed m3NegNoReportTr := by
   rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 by omega) with
     rfl | rfl | rfl | rfl | rfl | rfl <;> cases hrep
 
-/-- **2G M3 Negative (c):** Emitting `.report _ .excessiveRetransmission` before R1
+/-- **Negative (c):** Emitting `.report _ .excessiveRetransmission` before R1
 is reached (`t = 500`, only 400 ms after `t = 100` vs `R1 = 3000 ms`) and none after
 violates `R1Ok` (RFC 9293 §3.8.3 (e): "when R1 is reached and before R2"). -/
 theorem m3_r1_split_neg_report_before_r1 : ¬ R1Ok ecfgM3 agreed m3NegReportBeforeR1Tr := by
@@ -1711,7 +1711,7 @@ theorem m3_r1_split_neg_report_before_r1 : ¬ R1Ok ecfgM3 agreed m3NegReportBefo
     (dsimp only [m3NegReportBeforeR1Tr, List.getElem?_cons_zero, List.getElem?_cons_succ] at hrep; try cases hrep)
   exact absurd hreachk (by decide +kernel)
 
-/-! ## 2G Item 29: `LossRecoveryOk` Clause 2 `max (e.segments / 2) 1` floor -/
+/-! ## Item 29: `LossRecoveryOk` Clause 2 `max (e.segments / 2) 1` floor -/
 
 def i29S1 : Tx := mkTx 12 1001 5001 fAck (data := [1, 2, 3, 4])
 def i29S2 : Tx := mkTx 13 1005 5001 fAck (data := [5, 6, 7, 8])
@@ -1769,7 +1769,7 @@ def i29Neg4Tr : List (Entry Unit) :=
    .congestion 30 r3c6CwndRed,    -- 14
    .user 31 .status]              -- 15
 
-/-- **2G Item 29 Positive:** With `e.segments = 1`, retransmitting 1 segment during
+/-- **Item 29 Positive:** With `e.segments = 1`, retransmitting 1 segment during
 recovery satisfies `LossRecoveryOk` (including Clause 2 `1 ≤ max (1 / 2) 1`). -/
 theorem item29_loss_recovery_floor_pos :
     (lossEpisode agreed (i29Pos1Tr.take 7)).1 = some { recover := 1005, flight := 4, segments := 1 } ∧
@@ -1833,7 +1833,7 @@ theorem item29_loss_recovery_floor_pos :
         (dsimp only [i29Pos1Tr] at hi; try cases hi) <;>
         (have h1 := congrArg Option.isSome hr; simp only [Option.isSome_some] at h1; exact absurd h1 (by decide +kernel))
 
-/-- **2G Item 29 Negative (a):** With `e.segments = 1`, sending 2 segments in one RTT
+/-- **Item 29 Negative (a):** With `e.segments = 1`, sending 2 segments in one RTT
 during recovery violates `LossRecoveryOk` Clause 2 (`2 > max (1 / 2) 1 = 1`). -/
 theorem item29_loss_recovery_floor_neg_seg1 : ¬ LossRecoveryOk agreed i29Neg1Tr := by
   intro h
@@ -1842,7 +1842,7 @@ theorem item29_loss_recovery_floor_neg_seg1 : ¬ LossRecoveryOk agreed i29Neg1Tr
   unfold RecoveryRoundOk
   decide +kernel
 
-/-- **2G Item 29 Negative (b):** With `e.segments = 4`, sending 3 segments in one RTT
+/-- **Item 29 Negative (b):** With `e.segments = 4`, sending 3 segments in one RTT
 during recovery violates `LossRecoveryOk` Clause 2 (`3 > max (4 / 2) 1 = 2`). -/
 theorem item29_loss_recovery_floor_neg_seg4 : ¬ LossRecoveryOk agreed i29Neg4Tr := by
   intro h
@@ -1981,15 +1981,15 @@ theorem consecutive_recovery_excess_rejected : ¬ LossRecoveryOk agreed overBudg
   unfold RecoveryRoundOk
   decide +kernel
 
-/-! ## 2H Audit Spec Witnesses (S1, WALL #2, F1, F3, F5, F7, C4, C6) -/
+/-! ## Windows, ISN, RTT sampling, loss recovery and close -/
 
-/-! ### 2H S1: `receivePositions` trims `SYN,ACK` text to our SYN's unscaled window -/
+/-! ### `receivePositions` trims `SYN,ACK` text to our SYN's unscaled window -/
 
 def h2s1SynWnd4 : Tx := mkTx 1 1000 0 fSyn (window := 4)
 def h2s1SynWnd0 : Tx := mkTx 1 1000 0 fSyn (window := 0)
 def h2s1SynAck6 : Rx := mkRx 10 5000 1001 fSynAck 0 (data := [65, 66, 67, 68, 69, 70])
 
-/-- **2H S1 Positive & Negative:** When our SYN advertised window 4, `receivePositions`
+/-- **Positive & Negative:** When our SYN advertised window 4, `receivePositions`
 keeps the first 4 bytes `[5001, 5002, 5003, 5004]` and trims bytes 5–6 (`5005, 5006`);
 when our SYN advertised window 0, `receivePositions` keeps `[]`. -/
 theorem h2_s1_receivePositions_syn_ack_trim :
@@ -1998,17 +1998,17 @@ theorem h2_s1_receivePositions_syn_ack_trim :
     receivePositions agreed [.sent h2s1SynWnd0] h2s1SynAck6 = [] := by
   refine ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
 
-/-! ### 2H WALL #2: Structural `IsnKeyedOk` vs cryptographic assumption `IsnPrfOk` -/
+/-! ### Structural `IsnKeyedOk` vs cryptographic assumption `IsnPrfOk` -/
 
 def h2LinearCfgOf (s : Nat) : LocalConfig :=
   { exWireConfig with isnOffset := fun _ lp _ => (s + lp.toNat) % 2 ^ 32 }
 
-/-- **2H WALL #2 Positive:** `exWireCfgOf` satisfies both structural `IsnKeyedOk`
+/-- **Positive:** `exWireCfgOf` satisfies both structural `IsnKeyedOk`
 and the named cryptographic PRF assumption `IsnPrfOk`. -/
 theorem h2_wall2_isn_pos : IsnKeyedOk exWireCfgOf ∧ IsnPrfOk exWireCfgOf :=
   ⟨exWireKeyed, exWirePrf⟩
 
-/-- **2H WALL #2 Negative:** An offset `F(s, net, lp, rp) = (s + lp) mod 2^32`
+/-- **Negative:** An offset `F(s, net, lp, rp) = (s + lp) mod 2^32`
 depends on both secret and 4-tuple (so it passes structural `IsnKeyedOk`), yet
 leaks other 4-tuples from one observation and is REJECTED by `IsnPrfOk`. -/
 theorem h2_wall2_linear_passes_keyed_fails_prf :
@@ -2023,7 +2023,7 @@ theorem h2_wall2_linear_passes_keyed_fails_prf :
     have h2 : (s' + 12346) % 4294967296 = 12346 := by omega
     exact hne (by simpa using h2)
 
-/-! ### 2H F1: `RttPerRttOk` Karn exemption without Timestamps -/
+/-! ### `RttPerRttOk` Karn exemption without Timestamps -/
 
 def f1Data1 : Tx := mkTx 20 1001 5001 fAck (data := [1, 2, 3, 4])
 def f1Data2 : Tx := mkTx 21 1005 5001 fAck (data := [5, 6, 7, 8])
@@ -2068,7 +2068,7 @@ def f1NegTsTr : List (Entry Unit) :=
    .received f1TsAckAll (rMore),
    .user 1035 .status]
 
-/-- **2H F1 Positive:** Without Timestamps, a cumulative ACK covering a
+/-- **Positive:** Without Timestamps, a cumulative ACK covering a
 retransmitted segment (`f1Retx1`) plus a sent-once segment (`f1Data2`) without
 an `.rtt` sample satisfies `RttPerRttOk` per Karn's algorithm (RFC 6298 §3). -/
 theorem h2_f1_rtt_per_rtt_karn_pos : RttPerRttOk agreed f1PosKarnTr := by
@@ -2091,7 +2091,7 @@ theorem h2_f1_rtt_per_rtt_karn_pos : RttPerRttOk agreed f1PosKarnTr := by
         rcases (show l = 5 ∨ l = 6 by omega) with rfl | rfl <;> decide +kernel)
     revert hbad; decide +kernel
 
-/-- **2H F1 Negative (a):** Without Timestamps and with NO retransmission/loss,
+/-- **Negative (a):** Without Timestamps and with NO retransmission/loss,
 omitting `.rtt` on an ACK of a sent-once segment FAILS `RttPerRttOk`. -/
 theorem h2_f1_rtt_per_rtt_no_retx_neg : ¬ RttPerRttOk agreed f1NegNoRetxTr := by
   intro h
@@ -2266,7 +2266,7 @@ theorem f1_ts_echo_recent : RttSamplingPossible agreedTs f1NegTsTr 4 6 :=
     ⟨f1TsAckAll, rMore, rfl, (1030, 1020), by decide +kernel, 5, f1TsRetx1, sMore, by omega, rfl,
       by decide +kernel, by decide, by decide, (1020, 10), by decide +kernel, rfl⟩⟩
 
-/-- **2H F1 Negative (b):** WITH Timestamps (`agreedTs`), Karn's exemption does
+/-- **Negative (b):** WITH Timestamps (`agreedTs`), Karn's exemption does
 NOT apply, so omitting `.rtt` after a retransmission FAILS `RttPerRttOk`. -/
 theorem h2_f1_rtt_per_rtt_ts_neg : ¬ RttPerRttOk agreedTs f1NegTsTr := by
   intro h
@@ -2328,7 +2328,7 @@ theorem f1_ts_echo_not_recent (t : Nat) (echo : UInt32)
   subst hq'
   exact stale k s n hk hs hle hage v (List.mem_of_mem_head? hv) heq
 
-/-- **2H F1 Positive (echo of no sent TSval):** the ACK at `t = 1030` echoes
+/-- **Positive (echo of no sent TSval):** the ACK at `t = 1030` echoes
 `999`, which this end never sent; it gives no valid measurement and owes no
 sample. -/
 theorem h2_f1_ts_echo_unsent_exempt :
@@ -2340,7 +2340,7 @@ theorem h2_f1_ts_echo_unsent_exempt :
     (dsimp only [f1TsEchoTr] at hs; try cases hs) <;>
     decide +kernel
 
-/-- **2H F1 Positive (echo 2^31 ms old):** the ACK echoes `1020`, the TSval of
+/-- **Positive (echo 2^31 ms old):** the ACK echoes `1020`, the TSval of
 the retransmission sent at `1020`, but arrives at `1020 + 2^31`; that echo
 is not before the clock in 32-bit order and owes no sample. -/
 theorem h2_f1_ts_echo_old_exempt :
@@ -2354,7 +2354,7 @@ theorem h2_f1_ts_echo_old_exempt :
     | decide +kernel
     | (exfalso; revert hage; decide +kernel)
 
-/-! ### 2H F3: `RttSamplesOk` Timestamps disjunct: RFC 7323 §4.1 `TSclock - TSecr` -/
+/-! ### `RttSamplesOk` Timestamps disjunct: RFC 7323 §4.1 `TSclock - TSecr` -/
 
 /- RFC 7323 §4.1, verbatim:
 
@@ -2386,7 +2386,7 @@ def f3Prefix : List (Entry Unit) :=
 def f3Tr (echo : UInt32) (r : Nat) : List (Entry Unit) :=
   f3Prefix ++ [.received (f3Ack echo) (rMore), .rtt 500 r]
 
-/-- **2H F3 Positive (echo of a TSval we sent):** in a 1-lost-ACK
+/-- **Positive (echo of a TSval we sent):** in a 1-lost-ACK
 bidirectional trace with Timestamps, the advancing ACK echoes the TSval
 (`300`) of our earlier pure ACK (`f3PureAck` at `t = 300`); the sample
 `.rtt 500 200` is the clock (`500`) less the echo, and meets `RttmOk` and
@@ -2404,7 +2404,7 @@ theorem h2_f3_rtt_samples_pure_ack_ts_pos :
   right
   exact ⟨by decide +kernel, 500 - 300, rfl, by decide, by decide⟩
 
-/-- **2H F3 Positive (an echo we never sent):** this end sent the TSvals
+/-- **Positive (an echo we never sent):** this end sent the TSvals
 `1`, `11`, `200` and `300`, never `495`; an advancing ACK echoing `495` at
 `t = 500` gives the sample `500 - 495 = 5`, which meets `RttmOk` and
 `RttSamplesOk`: the measurement is the clock less the echo, whatever the
@@ -2430,7 +2430,7 @@ theorem h2_f3_rtt_samples_unsent_echo_pos :
     right
     exact ⟨by decide +kernel, 500 - 495, rfl, by decide, by decide⟩
 
-/-- **2H F3 Negative (age at or above 2^31):** an advancing ACK echoing
+/-- **Negative (age at or above 2^31):** an advancing ACK echoing
 `501` at `t = 500` (an echo after the clock) has the 32-bit difference
 `2^32 - 1`. `RttmOk` alone allows that update, but it is no RTT sample:
 `RttSamplesOk` rejects `.rtt 500 (2^32 - 1)`. -/
@@ -2457,7 +2457,7 @@ theorem h2_f3_rtt_samples_old_echo_neg :
     revert hage
     decide
 
-/-! ### 2H F3b: the <SYN,ACK>'s timestamp sample
+/-! ### the <SYN,ACK>'s timestamp sample
 
 RFC 7323 §3.2: a <SYN,ACK> carrying TSopt answering our TSopt SYN agrees
 Timestamps; §4.1: its TSecr echoes our SYN's TSval. Timestamps are read over
@@ -2477,7 +2477,7 @@ def f3bRetxTr : List (Entry Unit) :=
   [.sent f3bSyn1 (sMore), .sent f3bSyn2 (sMore), .received (f3bSynAck 1010 1) (rMore),
    .rtt 1010 1009]
 
-/-- **2H F3b Positive (retransmitted SYN, echoed):** Timestamps are not yet in
+/-- **Positive (retransmitted SYN, echoed):** Timestamps are not yet in
 force before the <SYN,ACK> (no peer SYN), and Karn rules out the
 retransmitted SYN; the <SYN,ACK> agrees Timestamps and its TSecr gives the
 sample `1009`, which meets `RttSamplesOk` (RFC 7323 §3.2, §4.1). -/
@@ -2499,7 +2499,7 @@ def f3bOldTr : List (Entry Unit) :=
   [.sent f3bSyn1 (sMore), .received (f3bSynAck (1 + 2147483648) 1) (rMore),
    .user (2 + 2147483648) .status]
 
-/-- **2H F3b Positive (echo 2^31 ms old):** the <SYN,ACK> agrees Timestamps,
+/-- **Positive (echo 2^31 ms old):** the <SYN,ACK> agrees Timestamps,
 and its echo of our once-sent SYN's TSval is `2^31` ms old: no valid
 measurement, so no sample is owed (`PendingRttSamplesOk` holds with no `.rtt`
 entry), although Karn alone would owe one. -/
@@ -2529,7 +2529,7 @@ theorem h2_f3b_synack_old_echo_exempt :
   · exact absurd hsamp (hno i)
   · dsimp only [f3bOldTr] at hr; cases hr
 
-/-! ### 2H F5: `LossRecoveryOk` Clauses 4 & 5 end at a post-repair `cwnd` reduction -/
+/-! ### `LossRecoveryOk` Clauses 4 & 5 end at a post-repair `cwnd` reduction -/
 
 def f5PostCwnd : CongestionVars := { cwnd := 4380, ssthresh := 17520, smss := 1460 }
 def f5Slow1 : CongestionVars := { cwnd := 5840, ssthresh := 17520, smss := 1460 }
@@ -2585,7 +2585,7 @@ def f5JumpNegTr : List (Entry Unit) :=
    .congestion 10010 f5BigJump,
    .user 10020 .status]
 
-/-- **2H F5 Positive:** After a repairing ACK (`i = 8`), an idle restart at
+/-- **Positive:** After a repairing ACK (`i = 8`), an idle restart at
 index 11 (past `reactionEnd f5IdlePosTr 8 = 10`) lowers `cwnd` from `17520` to
 `4380 < ssthresh`; subsequent ACKs growing `cwnd` in slow start (`+1460` per
 ACK, `+4380` in one RTT) satisfy `LossRecoveryOk` Clauses 4 & 5. -/
@@ -2677,7 +2677,7 @@ theorem h2_f5_post_repair_idle_restart_pos :
     have h11' := h11 (by rw [hre8]; omega) f5RepairCwnd (by decide +kernel)
     revert h11'; decide +kernel
 
-/-- **2H F5 Negative:** After a repairing ACK with no intervening loss, timeout,
+/-- **Negative:** After a repairing ACK with no intervening loss, timeout,
 or `cwnd` reduction, growing `cwnd` by `2 * SMSS` in a single ACK (`17520 -> 20440`)
 FAILS `LossRecoveryOk` Clause 4. -/
 theorem h2_f5_post_repair_big_jump_neg : ¬ LossRecoveryOk agreed f5JumpNegTr := by
@@ -2695,7 +2695,7 @@ theorem h2_f5_post_repair_big_jump_neg : ¬ LossRecoveryOk agreed f5JumpNegTr :=
   revert hcl
   decide +kernel
 
-/-! ### 2H F7: `RetransmitTimingOk` episode exemption requires loss evidence -/
+/-! ### `RetransmitTimingOk` episode exemption requires loss evidence -/
 
 def f7Data2 : Tx := mkTx 11 1005 5001 fAck (data := [5, 6, 7, 8])
 def f7BogusHoleRetx : Tx := mkTx 25 1005 5001 fAck (data := [5, 6, 7, 8])
@@ -2724,7 +2724,7 @@ def f7PosBackedUnaTr : List (Entry Unit) :=
    .lossDetected 20 1001,
    .sent f7FastRetxUna (sMore)]
 
-/-- **2H F7 Positive:** Retransmitting `SND.UNA` (`1001`) during a loss episode
+/-- **Positive:** Retransmitting `SND.UNA` (`1001`) during a loss episode
 after 3 duplicate ACKs satisfies `RetransmitTimingOk`. -/
 theorem h2_f7_retrans_backed_una_pos : RetransmitTimingOk rtoStd agreed f7PosBackedUnaTr := by
   intro pe hmem
@@ -2777,7 +2777,7 @@ theorem h2_f7_retrans_backed_una_pos : RetransmitTimingOk rtoStd agreed f7PosBac
       decide +kernel
     simp [h1]
 
-/-- **2H F7 Negative:** Retransmitting a non-`SND.UNA` hole (`seq = 1005` while
+/-- **Negative:** Retransmitting a non-`SND.UNA` hole (`seq = 1005` while
 `SND.UNA = 1001`) during a loss episode with NO `sackIsLost` evidence and before
 1 RTO FAILS `RetransmitTimingOk`. -/
 theorem h2_f7_retrans_unbacked_hole_neg : ¬ RetransmitTimingOk rtoStd agreed f7NegUnbackedHoleTr := by
@@ -2803,7 +2803,7 @@ theorem h2_f7_retrans_unbacked_hole_neg : ¬ RetransmitTimingOk rtoStd agreed f7
   · exact absurd hsa (by decide +kernel)
   · exact absurd hgk (getElem?_ne_timerExpired (by decide +kernel) _ _)
 
-/-! ### 2H C4: Active close starts at `CLOSE` call (even while FIN is queued) -/
+/-! ### Active close starts at `CLOSE` call (even while FIN is queued) -/
 
 def c4PeerFin : Rx := mkRx 20 5001 1001 fAckFin 5001
 def c4OurFin : Tx := mkTx 25 1001 5002 fAckFin
@@ -2826,7 +2826,7 @@ def c4PassiveTr : List (Entry Unit) :=
    .user 22 .close,
    .sent c4OurFin (sMore)]
 
-/-- **2H C4 Positive & Negative:** Calling `CLOSE` before peer's FIN arrives
+/-- **Positive & Negative:** Calling `CLOSE` before peer's FIN arrives
 (even before our FIN goes on the wire) makes `activeClose = true`, enters
 `closing = true` on peer's FIN, and enters `timeWait = true` (not `lastAck`)
 once our FIN is acknowledged; calling `CLOSE` after peer's FIN makes
@@ -2843,7 +2843,7 @@ theorem h2_c4_active_vs_passive_close :
   refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
     by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
 
-/-! ### 2H C6: `RECEIVE` in `CLOSE-WAIT` after `CLOSE` while FIN is queued -/
+/-! ### `RECEIVE` in `CLOSE-WAIT` after `CLOSE` while FIN is queued -/
 
 def c6PeerDataFin : Rx := mkRx 15 5001 1001 fAckFin 5001 (data := [65, 66])
 
@@ -2878,7 +2878,7 @@ def c6PosLastAckUnreadTr : List (Entry Unit) :=
 def c6NegDrainedReceiveTr : List (Entry Unit) :=
   c6PosLastAckUnreadTr ++ [.user 23 (.receive [])]
 
-/-- **2H C6 + U4 Option A Positive & Negative (RFC 9293 §3.6, §3.10.3):**
+/-- **Positive & Negative (RFC 9293 §3.6, §3.10.3):**
 After `CLOSE` (whether FIN is queued in `CLOSE-WAIT` or sent in `LAST-ACK`/
 `CLOSING`/`TIME-WAIT`), `RECEIVE` of unread buffered data satisfies
 `UserCallsStateOk` and refusing it with `.connectionClosing` FAILS `RefusedOk`;
@@ -2990,7 +2990,7 @@ theorem h2_c6_close_wait_receive_after_close :
 #print axioms r3_m7_pos_zwp
 #print axioms r3_m7_neg
 
-/-! ### 2H I4: `IcmpRecommendedOk` synchronized-state hard errors are reported, not aborted -/
+/-! ### `IcmpRecommendedOk` synchronized-state hard errors are reported, not aborted -/
 
 def i4HardInFlight : IcmpError Unit := mkIcmp false 3 3 (some 1001)
 
@@ -3010,7 +3010,7 @@ def i4EstabAbortNegTr : List (Entry Unit) :=
    .icmp 15 i4HardInFlight,
    .wire (.closed 15 .abort)]
 
-/-- **2H I4 Positive:** In ESTABLISHED (synchronized state), an in-flight ICMP
+/-- **Positive:** In ESTABLISHED (synchronized state), an in-flight ICMP
 hard error (Type 3 Code 3) reported to the application without aborting
 satisfies `IcmpRecommendedOk` (RFC 9293 SHLD-26 / RFC 5927 §5.2). -/
 theorem h2_i4_estab_hard_report_pos : IcmpRecommendedOk ecfg agreed i4EstabReportPosTr := by
@@ -3024,7 +3024,7 @@ theorem h2_i4_estab_hard_report_pos : IcmpRecommendedOk ecfg agreed i4EstabRepor
   simp only [Bool.true_eq_false, ↓reduceIte]
   exact ⟨fun _ => ⟨15, rfl⟩, (fun _ h => by cases h), (fun _ _ h => by cases h)⟩
 
-/-- **2H I4 Negative:** In ESTABLISHED (synchronized state), aborting on an
+/-- **Negative:** In ESTABLISHED (synchronized state), aborting on an
 in-flight ICMP hard error FAILS `IcmpRecommendedOk` (RFC 5927 §5.2 blind-reset
 protection). -/
 theorem h2_i4_estab_hard_abort_neg : ¬ IcmpRecommendedOk ecfg agreed i4EstabAbortNegTr := by
@@ -3048,7 +3048,7 @@ theorem established_hard_icmp_is_not_an_opening_close :
 #print axioms h2_i4_estab_hard_report_pos
 #print axioms h2_i4_estab_hard_abort_neg
 
-/-! ### 2H U3: `thresholds` enforces `R2 > R1` (RFC 9293 §3.8.3 (c)/(e)) -/
+/-! ### `thresholds` enforces `R2 > R1` (RFC 9293 §3.8.3 (c)/(e)) -/
 
 def u3LowR2Tr : List (Entry Unit) :=
   [.sent openSyn (sMore),
@@ -3057,7 +3057,7 @@ def u3LowR2Tr : List (Entry Unit) :=
    .user 10 (.setR2 (some (.elapsed 2000))),
    .sent i29S1 (sMore)]
 
-/-- **2H U3 Positive:** When `setR2 (some (.elapsed 2000))` is below `r1 = 3000`,
+/-- **Positive:** When `setR2 (some (.elapsed 2000))` is below `r1 = 3000`,
 `thresholds` keeps effective `R2 = 3001 > R1 = 3000` so at `t = 3012` R1 is reached
 while R2 is not yet reached (allowing the excessive-retransmission report before R2). -/
 theorem h2_u3_r2_clamped_above_r1_pos :
@@ -3066,14 +3066,14 @@ theorem h2_u3_r2_clamped_above_r1_pos :
     reached agreed u3LowR2Tr 1001 3012 (.elapsed 3001) = false := by
   decide +kernel
 
-/-- **2H U3 Negative:** Closing for R2 at `t = 2012` (when the requested `setR2 2000`
+/-- **Negative:** Closing for R2 at `t = 2012` (when the requested `setR2 2000`
 elapsed, before effective `R2 = 3001`) has `reached ... r2 = false` and fails `TimeoutCloseOk`. -/
 theorem h2_u3_r2_below_r1_early_close_neg :
     reached agreed u3LowR2Tr 1001 2012
       ((thresholds ecfgElapsedR1R2 agreed u3LowR2Tr 1001).2.getD (.elapsed 0)) = false := by
   decide +kernel
 
-/-! ### 2H R2: `ActionOk` zero-window allowance accepts valid ACK at `RCV.NXT + 1` -/
+/-! ### `ActionOk` zero-window allowance accepts valid ACK at `RCV.NXT + 1` -/
 
 def r2ZwAckNextPlus1 : Rx :=
   { mkRx 25 5002 1005 fAck 5001 with
@@ -3088,7 +3088,7 @@ def r2ZwAckNextPlus2 : Rx :=
 def r2EstabPrefix : List Event :=
   [.sent openSyn, .received peerSynAck, .sent synAckAck, .sent i29S1]
 
-/-- **2H R2 Positive:** At `RCV.WND = 0`, processing a non-SYN ACK at `SEG.SEQ = RCV.NXT + 1`
+/-- **Positive:** At `RCV.WND = 0`, processing a non-SYN ACK at `SEG.SEQ = RCV.NXT + 1`
 satisfies `ActionOk` (RFC 9293 §3.10.7.4 special allowance). -/
 theorem h2_r2_zw_ack_next_plus_1_pos :
     ActionOk exWireConfig agreed r2EstabPrefix r2ZwAckNextPlus1 := by
@@ -3112,7 +3112,7 @@ theorem h2_r2_zw_ack_next_plus_1_pos :
   unfold SyncedActionOk
   decide +kernel
 
-/-- **2H R2 Negative:** At `RCV.WND = 0`, processing an ACK at `SEG.SEQ = RCV.NXT + 2`
+/-- **Negative:** At `RCV.WND = 0`, processing an ACK at `SEG.SEQ = RCV.NXT + 2`
 FAILS `ActionOk`. -/
 theorem h2_r2_zw_ack_next_plus_2_neg :
     ¬ ActionOk exWireConfig agreed r2EstabPrefix r2ZwAckNextPlus2 := by
@@ -3138,7 +3138,7 @@ theorem h2_r2_zw_ack_next_plus_2_neg :
     · revert hsyn; decide +kernel
     · rcases hseq with h1 | ⟨_, h1⟩ <;> revert h1 <;> decide +kernel
 
-/-! ### 2H R3: `CeInWindowOk` ignores CE on out-of-window / PAWS-rejected segments -/
+/-! ### `CeInWindowOk` ignores CE on out-of-window / PAWS-rejected segments -/
 
 def r3OowIgnored : Rx :=
   { mkRx 25 99999 1001 fAck 5001 with
@@ -3148,19 +3148,19 @@ def r3OowIgnored : Rx :=
 def r3OowHonored : Rx :=
   { r3OowIgnored with d := { r3OowIgnored.d with ceHonored := true } }
 
-/-- **2H R3 Positive:** Ignoring CE (`ceHonored = false`) on an out-of-window segment
+/-- **Positive:** Ignoring CE (`ceHonored = false`) on an out-of-window segment
 satisfies `CeInWindowOk` (RFC 3168 §6.1.5). -/
 theorem h2_r3_ce_oow_ignored_pos : CeInWindowOk agreed r2EstabPrefix r3OowIgnored := by
   intro _ _; rfl
 
-/-- **2H R3 Negative:** Honoring CE (`ceHonored = true`) on an out-of-window segment
+/-- **Negative:** Honoring CE (`ceHonored = true`) on an out-of-window segment
 FAILS `CeInWindowOk`. -/
 theorem h2_r3_ce_oow_honored_neg : ¬ CeInWindowOk agreed r2EstabPrefix r3OowHonored := by
   intro h
   have := h (by decide +kernel) (Or.inl rfl)
   cases this
 
-/-! ### 2H R4: `WindowKeptOk` allows `< 2^rcvShift` scaling retraction (RFC 7323 §2.4) -/
+/-! ### `WindowKeptOk` allows `< 2^rcvShift` scaling retraction (RFC 7323 §2.4) -/
 
 def agreedShift2 : Agreed := { agreed with rcvShift := 2 }
 def r4Syn : Tx := mkTx 1 1000 0 fSyn (opts := [.windowScale 2])
@@ -3172,7 +3172,7 @@ def r4Ack2Retract4 : Tx := mkTx 21 1001 5001 fAck (window := 999)
 def r4Prefix : List Event :=
   [.sent r4Syn, .received r4SynAck, .sent r4SynAckAck]
 
-/-- **2H R4 Positive:** With `rcvShift = 2`, a 3-octet (`2^2 - 1`) right-edge
+/-- **Positive:** With `rcvShift = 2`, a 3-octet (`2^2 - 1`) right-edge
 retraction from downward scaling rounding satisfies `WindowKeptOk` (RFC 7323 §2.4). -/
 theorem h2_r4_scaled_retract_3_pos : WindowKeptOk agreedShift2 r4Prefix r4Ack2Retract3 := by
   intro _ _ w hw r hr heq
@@ -3184,14 +3184,14 @@ theorem h2_r4_scaled_retract_3_pos : WindowKeptOk agreedShift2 r4Prefix r4Ack2Re
   rw [hrem] at hr; cases hr
   decide +kernel
 
-/-- **2H R4 Negative:** With `rcvShift = 2`, a 4-octet (`2^2`) right-edge
+/-- **Negative:** With `rcvShift = 2`, a 4-octet (`2^2`) right-edge
 retraction FAILS `WindowKeptOk`. -/
 theorem h2_r4_scaled_retract_4_neg : ¬ WindowKeptOk agreedShift2 r4Prefix r4Ack2Retract4 := by
   intro h
   have hle := h rfl rfl (5001, 4000) (by decide +kernel) (5001, 4000) (by decide +kernel) rfl
   revert hle; decide +kernel
 
-/-! ### 2H R6: `RetainOutOfOrderOk` bounded run-table exemption (RFC 2018 §8) -/
+/-! ### `RetainOutOfOrderOk` bounded run-table exemption (RFC 2018 §8) -/
 
 def cfgRuns1 : LocalConfig := { exWireConfig with maxOooRuns := some 1 }
 def r6Seg1 : Rx :=
@@ -3210,7 +3210,7 @@ def r6Seg1Drop : Rx :=
 def r6Pre1 : List Event := [.sent openSyn, .received peerSynAck, .sent synAckAck]
 def r6Pre2 : List Event := r6Pre1 ++ [.received r6Seg1]
 
-/-- **2H R6 Positive:** With `maxOooRuns = some 1`, evicting the older run when a
+/-- **Positive:** With `maxOooRuns = some 1`, evicting the older run when a
 2nd disjoint run arrives (`oooRunCount = 2 > 1`) satisfies `RetainOutOfOrderOk`. -/
 theorem h2_r6_bounded_run_table_evict_pos :
     RetainOutOfOrderOk cfgRuns1 agreed r6Pre2 r6Seg2Evict := by
@@ -3219,7 +3219,7 @@ theorem h2_r6_bounded_run_table_evict_pos :
   intro _ hcap
   exfalso; revert hcap; decide +kernel
 
-/-- **2H R6 Negative:** With `maxOooRuns = some 1`, dropping the 1st out-of-order
+/-- **Negative:** With `maxOooRuns = some 1`, dropping the 1st out-of-order
 run (`oooRunCount = 1 ≤ 1`) FAILS `RetainOutOfOrderOk`. -/
 theorem h2_r6_bounded_run_table_drop_within_cap_neg :
     ¬ RetainOutOfOrderOk cfgRuns1 agreed r6Pre1 r6Seg1Drop := by
@@ -3227,9 +3227,9 @@ theorem h2_r6_bounded_run_table_drop_within_cap_neg :
   have hmem := h rfl (by decide +kernel) (by decide +kernel) 5005 (by decide +kernel)
   cases hmem
 
-/-! ## 2H Audit Round 2 — Options/RST/5961 (O1, O2, O5, O7), Codex Spec Leads (A, B), Timers (T1, T2) -/
+/-! ## Options, RST and RFC 5961; delivery reports and loss recovery; timers -/
 
-/-! ### 2H O1: `rxEffect` does not update `TS.Recent` on rejected/dropped segments -/
+/-! ### `rxEffect` does not update `TS.Recent` on rejected/dropped segments -/
 
 def o1Agreed : Agreed := { agreed with tsOk := true }
 def o1Syn : Tx := mkTx 1 1000 0 fSyn (opts := [.timestamps 10 0])
@@ -3252,7 +3252,7 @@ def o1GoodAckRx : Rx :=
     d := { rcvNxt := 5001, rcvWnd := 65535, inWindow := true, tsVal := some 9000,
            invalidate := false, verdict := .accept, action := .process, ceHonored := false } }
 
-/-- **2H O1 Positive:** An RFC 5961 dropped bad-ACK (`action = .replyAck`) or
+/-- **Positive:** An RFC 5961 dropped bad-ACK (`action = .replyAck`) or
 challenged SYN (`action = .replyAck`) leaves `TS.Recent` unchanged (`100`),
 while a processed ACK (`action = .process`) records `9000`. -/
 theorem h2_o1_rejected_seg_no_ts_update_pos :
@@ -3261,12 +3261,12 @@ theorem h2_o1_rejected_seg_no_ts_update_pos :
     (tsState o1Agreed (o1Pre ++ [.received o1GoodAckRx])).map (·.st.tsRecent) = some 9000 := by
   refine ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
 
-/-- **2H O1 Negative:** A dropped bad-ACK CANNOT advance `TS.Recent` to `9000`. -/
+/-- **Negative:** A dropped bad-ACK CANNOT advance `TS.Recent` to `9000`. -/
 theorem h2_o1_bad_ack_advances_ts_neg :
     (tsState o1Agreed (o1Pre ++ [.received o1BadAckRx])).map (·.st.tsRecent) ≠ some 9000 := by
   decide +kernel
 
-/-! ### 2H O2: `isDuplicateAck` & `KeepAliveOk` ignore unprocessed segments -/
+/-! ### `isDuplicateAck` & `KeepAliveOk` ignore unprocessed segments -/
 
 def o2Data : Tx := mkTx 12 1001 5001 fAck (data := [1, 2])
 def o2Ack1 : Rx := mkRx 15 5001 1001 fAck 5001
@@ -3278,7 +3278,7 @@ def o2Pre : List Event :=
   [.sent openSyn, .received peerSynAck, .sent synAckAck, .sent o2Data,
    .received o2Ack1, .received o2ForgedOow]
 
-/-- **2H O2 Positive:** An out-of-window forged ACK with a different window
+/-- **Positive:** An out-of-window forged ACK with a different window
 (`action = .replyAck`) does not break `isDuplicateAck` on the next genuine
 duplicate ACK, and does not reset `keepAlivesUnanswered`. -/
 theorem h2_o2_unprocessed_ignored_pos :
@@ -3287,13 +3287,13 @@ theorem h2_o2_unprocessed_ignored_pos :
       .sent (mkTx 100 1000 5001 fAck), .received o2ForgedOow]) = 1 := by
   refine ⟨by decide +kernel, by decide +kernel⟩
 
-/-- **2H O2 Negative:** A subsequent ACK matching only the forged out-of-window
+/-- **Negative:** A subsequent ACK matching only the forged out-of-window
 segment's window (`1234`) is NOT a duplicate ACK. -/
 theorem h2_o2_forged_window_not_dupack_neg :
     isDuplicateAck agreed o2Pre (mkRx 17 5001 1001 fAck 5001 (window := 1234)) = false := by
   decide +kernel
 
-/-! ### 2H O5: `LocalConfig.tsOffset` / `tsValue` per-connection TSval offset -/
+/-! ### `LocalConfig.tsOffset` / `tsValue` per-connection TSval offset -/
 
 def o5Cfg : LocalConfig :=
   { exWireConfig with tsOffset := fun _ lp _ => lp.toNat * 1000 }
@@ -3302,14 +3302,14 @@ def o5Tx : Tx :=
 def o5TxZero : Tx :=
   mkTx 50 1000 0 fSyn (opts := [.timestamps 50 0])
 
-/-- **2H O5 Positive:** `LocalConfig.tsValue` adds the per-connection `tsOffset`
+/-- **Positive:** `LocalConfig.tsValue` adds the per-connection `tsOffset`
 to the host clock (`12345 * 1000 + 50 = 12345050`). -/
 theorem h2_o5_per_conn_ts_offset_pos :
     o5Cfg.tsValue exNet lp rp 50 = 12345050 ∧
     o5Cfg.tsValue exNet lp rp 50 ≠ o5Cfg.tsValue exNet (lp + 1) rp 50 := by
   refine ⟨by decide +kernel, by decide +kernel⟩
 
-/-- **2H O5 Negative:** With non-zero `tsOffset`, sending raw host clock `50`
+/-- **Negative:** With non-zero `tsOffset`, sending raw host clock `50`
 FAILS `SendRules`. -/
 theorem h2_o5_raw_clock_fails_neg :
     ¬ SendRules exNet o5Cfg agreed [] o5TxZero := by
@@ -3319,21 +3319,21 @@ theorem h2_o5_raw_clock_fails_neg :
   · revert h1; decide +kernel
   · revert hrst; decide +kernel
 
-/-! ### 2H O7: `OptionsTolerated` accepts non-zero EOL padding & skips wrong-length options -/
+/-! ### `OptionsTolerated` accepts non-zero EOL padding & skips wrong-length options -/
 
-/-- **2H O7 Positive:** `[MSS(2), wrong len 3, 0xaa, EOL(0), 0xff]` is accepted by
+/-- **Positive:** `[MSS(2), wrong len 3, 0xaa, EOL(0), 0xff]` is accepted by
 `OptionsTolerated` as `[]`. -/
 theorem h2_o7_tolerant_options_pos :
     OptionsTolerated [2, 3, 0xaa, 0, 0xff] [] :=
   OptionsTolerated.skipWrongLength (by decide) (by decide) (by decide) (by decide) (by decide)
     (OptionsTolerated.eol [0xff])
 
-/-- **2H O7 Negative:** Strict `parseOptions` rejects the same option area. -/
+/-- **Negative:** Strict `parseOptions` rejects the same option area. -/
 theorem h2_o7_strict_options_neg :
     parseOptions [2, 3, 0xaa, 0, 0xff] = .error (.illegalOptionLength 2) := by
   decide +kernel
 
-/-! ### 2H Codex Lead A: `DeliveryReportOk` uses `inResponse` -/
+/-! ### `DeliveryReportOk` uses `inResponse` -/
 
 def leadASyn1 : Tx := mkTx 1001 1000 0 fSyn
 def leadASyn2 : Tx := mkTx 3001 1000 0 fSyn
@@ -3346,7 +3346,7 @@ def leadAReportedTr : List (Entry Unit) :=
    .timerExpired 3001, .sent leadASyn2 (sMore), .report 3001 .excessiveRetransmission,
    .timerExpired 200000, .negativeAdvice 200000, .wire (.closed 200000 .timeout)]
 
-/-- **2H Lead A Positive:** Reporting `.excessiveRetransmission` before the
+/-- **Positive:** Reporting `.excessiveRetransmission` before the
 closing expiry satisfies `DeliveryReportOk` even with `.negativeAdvice` between
 `.timerExpired` and `.closed`. -/
 theorem h2_leadA_delivery_report_pos :
@@ -3358,7 +3358,7 @@ theorem h2_leadA_delivery_report_pos :
   intro _
   exact ⟨5, 3001, by omega, rfl⟩
 
-/-- **2H Lead A Negative:** Omitting `.excessiveRetransmission` with
+/-- **Negative:** Omitting `.excessiveRetransmission` with
 `.negativeAdvice` between `.timerExpired` and `.closed` FAILS `DeliveryReportOk`. -/
 theorem h2_leadA_delivery_report_filler_neg :
     ¬ DeliveryReportOk ecfg agreed leadAFillerTr := by
@@ -3370,7 +3370,7 @@ theorem h2_leadA_delivery_report_filler_neg :
   rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 by omega) with
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases hrep
 
-/-! ### 2H Codex Lead B: `LossRecoveryOk` Clause 7 (`minRttSample` per-RTT cap) -/
+/-! ### `LossRecoveryOk` Clause 7 (`minRttSample` per-RTT cap) -/
 
 def lbD1 : Tx := mkTx 12 1001 5001 fAck (data := [1, 2])
 def lbD2 : Tx := mkTx 13 1003 5001 fAck (data := [3, 4])
@@ -3510,7 +3510,7 @@ theorem recovery_without_sack_elapsed_round_rejected :
 #print axioms recovery_sack_zero_rtt_same_millisecond_rejected
 #print axioms recovery_without_sack_elapsed_round_rejected
 
-/-- **2H Lead B Negative:** Sending 4 segments in a silent burst at `t = 23`
+/-- **Negative:** Sending 4 segments in a silent burst at `t = 23`
 with `minRttSample = 9` and `e.segments = 4` (bound `2`) FAILS `LossRecoveryOk` Clause 7. -/
 theorem h2_leadB_silent_burst_neg : ¬ LossRecoveryOk agreed leadBSilentTr := by
   intro h
@@ -3525,7 +3525,7 @@ theorem h2_leadB_silent_burst_neg : ¬ LossRecoveryOk agreed leadBSilentTr := by
   rw [hseg] at h7
   revert h7; decide +kernel
 
-/-- **2H Lead B Positive (3-RTT NewReno):** Sending 2 segments per RTT across
+/-- **Positive (3-RTT NewReno):** Sending 2 segments per RTT across
 three consecutive RTTs (`t = 23, 33, 43`, `minRttSample = 9`) with no ACK of
 the retransmission satisfies `LossRecoveryOk` Clause 7. -/
 theorem h2_leadB_newreno_three_rtt_pos :
@@ -3574,7 +3574,7 @@ theorem h2_leadB_newreno_three_rtt_pos :
     have hv9 : minRttSample (leadBThreeRttTr.take 19) = some 9 := by decide +kernel
     rw [hv9] at hr; cases hr; rw [hseg]; decide +kernel
 
-/-! ### 2H T1: Answered zero-window probe resets `stalledSince` (RFC 9293 MUST-37) -/
+/-! ### Answered zero-window probe resets `stalledSince` (RFC 9293 MUST-37) -/
 
 def t1ZwAck0 : Rx := mkRx 15 5001 1001 fAck 5001 (window := 0)
 def t1Probe : Tx := mkTx 20 1001 5001 fAck (data := [1])
@@ -3590,7 +3590,7 @@ def t1UnansweredTr : List (Entry Unit) :=
   [.sent openSyn (sMore), .received peerSynAck (rMore), .sent synAckAck (sMore),
    .received t1ZwAck0 (rMore), .sent t1Probe (sMore)]
 
-/-- **2H T1 Positive:** After an answered zero-window probe at `t = 200000` and
+/-- **Positive:** After an answered zero-window probe at `t = 200000` and
 window opening at `t = 200010`, `stalledSince` is `200010` and R2 (180 s) is
 NOT reached at `t = 205000`. -/
 theorem h2_t1_zwp_answered_resets_stalledSince_pos :
@@ -3598,13 +3598,13 @@ theorem h2_t1_zwp_answered_resets_stalledSince_pos :
     reached agreed t1OpenedTr 1001 205000 (.elapsed 180000) = false := by
   refine ⟨by decide +kernel, by decide +kernel⟩
 
-/-- **2H T1 Negative:** Without an answered zero-window probe, the same probe
+/-- **Negative:** Without an answered zero-window probe, the same probe
 sent at `t = 20` DOES reach R2 (180 s) at `t = 205000`. -/
 theorem h2_t1_zwp_unanswered_reaches_r2_neg :
     reached agreed t1UnansweredTr 1001 205000 (.elapsed 180000) = true := by
   decide +kernel
 
-/-! ### 2H T2: `EceTimerOk` once-per-window rule (RFC 3168 §6.1.2) -/
+/-! ### `EceTimerOk` once-per-window rule (RFC 3168 §6.1.2) -/
 
 def t2Cwnd1 : CongestionVars := { cwnd := 1460, ssthresh := 1460, smss := 1460 }
 def t2Data : Tx := mkTx 10 1001 5001 fAck (data := [1, 2]) (ect := true)
@@ -3617,7 +3617,7 @@ def t2RepeatedEceTr : List (Entry Unit) :=
    .received t2EceRepeat (rMore),
    .timerExpired 1020]
 
-/-- **2H T2 Positive:** After the first ECE at `t = 20` reduces in the current
+/-- **Positive:** After the first ECE at `t = 20` reduces in the current
 window, a repeated ECE echo at `t = 500` has `reducedThisWindow = true`, so
 expiring at `t = 1020` (`20 + 1000`, `< 500 + 1000`) satisfies `EceTimerOk`. -/
 theorem h2_t2_ece_repeated_same_window_pos :
@@ -3647,7 +3647,7 @@ theorem h2_t2_ece_repeated_same_window_pos :
       decide +kernel
     · exact absurd hred (by decide +kernel)
 
-/-- **2H T2 Negative:** Expiring at `t = 500 < 20 + 1000` after the FIRST
+/-- **Negative:** Expiring at `t = 500 < 20 + 1000` after the FIRST
 (fresh-window) ECE at `t = 20` FAILS `EceTimerOk` Clause 2. -/
 theorem h2_t2_ece_fresh_window_early_expiry_neg :
     ¬ EceTimerOk rtoStd agreed (t2RepeatedEceTr.take 7 ++ [.timerExpired 500]) := by
@@ -3659,7 +3659,7 @@ theorem h2_t2_ece_fresh_window_early_expiry_neg :
       subst this; cases he'; trivial)
   revert h2; decide +kernel
 
-/-! ### 2H Lookup.Dispatch MUST-57/63 (`#361`): Discarded SYNs never reach `.tcb` or `.listen` -/
+/-! ### Lookup.Dispatch MUST-57/63: Discarded SYNs never reach `.tcb` or `.listen` -/
 
 private def dispPair : Lookup.Pair AddressesRoutes.Address :=
   { localSocket := { address := addr1, port := lp },
@@ -3705,7 +3705,7 @@ theorem unspecified_syn_sources_are_discarded :
     show Lookup.discardsIngress (synArrivalFrom (.v6 0)) = true by decide,
     by decide⟩
 
-/-- **2H `#361` Positive:** A valid unicast SYN (`discardsSyn = false`) may be
+/-- **Positive:** A valid unicast SYN (`discardsSyn = false`) may be
 dispatched to a matching `.tcb` or `.listen` record. -/
 theorem h2_lookup_dispatch_kept_syn_pos :
     Lookup.Dispatch dispRecTcb dispPair dispKeptSynArr (.tcb dispPair) ∧
@@ -3714,7 +3714,7 @@ theorem h2_lookup_dispatch_kept_syn_pos :
     ⟨by decide, by simp [dispRecListen], by simp [dispRecListen], ?_⟩⟩
   refine ⟨rfl, fun a ha => by cases ha; rfl, fun s hs => by cases hs⟩
 
-/-- **2H `#361` Negative:** A broadcast SYN (MUST-57) or invalid-source SYN
+/-- **Negative:** A broadcast SYN (MUST-57) or invalid-source SYN
 (MUST-63) CANNOT satisfy `Lookup.Dispatch` to `.tcb` or `.listen`; it must go
 to `.ignored`. -/
 theorem h2_lookup_dispatch_discarded_syn_neg :
@@ -3729,7 +3729,7 @@ theorem h2_lookup_dispatch_discarded_syn_neg :
     show Lookup.discardsIngress dispBcastSynArr = true by decide,
     show Lookup.discardsIngress dispBadSrcSynArr = true by decide⟩
 
-/-! ### 2H `T5` `CloseCause.toListenTimeout` (`#365`/`#370`): Passive/reopened SYN-RECEIVED R2 return -/
+/-! ### `CloseCause.toListenTimeout`: Passive/reopened SYN-RECEIVED R2 return -/
 
 private def t5PassiveSynRx : Rx := mkRx 10 1000 0 fSyn 0
 private def t5ActiveSynRx : Rx := { t5PassiveSynRx with d := { t5PassiveSynRx.d with activeOpen := true } }
@@ -3755,7 +3755,7 @@ private def t5TrNeg : List (Entry Unit) :=
    .timerExpired 6000,
    .wire (.closed 6000 .toListenTimeout)]
 
-/-- **2H `T5` Positive:** Passive `SYN-RECEIVED` (`phase = .synReceived`,
+/-- **Positive:** Passive `SYN-RECEIVED` (`phase = .synReceived`,
 `passiveOpen = true`) satisfies `CloseOk` for `.toListenTimeout`, and an R2
 timer expiry at `t = 200_010` followed by `.closed 200_010 .toListenTimeout`
 satisfies `TimeoutCloseOk`. -/
@@ -3777,7 +3777,7 @@ theorem h2_t5_toListenTimeout_passive_r2_pos :
     have htr : ordinaryRtoStallSince agreed (t5TrPos.take 3) 5000 = some 10 := by decide +kernel
     rw [htr] at hf; cases hf; omega
 
-/-- **2H `T5` Negative:** Active (simultaneous-open) `SYN-RECEIVED` FAILS
+/-- **Negative:** Active (simultaneous-open) `SYN-RECEIVED` FAILS
 `CloseOk` for `.toListenTimeout`, AND a user-timeout close (without an R2 timer
 expiry) FAILS `TimeoutCloseOk` for `.toListenTimeout`. -/
 theorem h2_t5_toListenTimeout_active_and_ut_neg :
@@ -3803,7 +3803,7 @@ theorem h2_t5_toListenTimeout_active_and_ut_neg :
   · cases hc
   · cases hc
 
-/-! ### v2.1 `#387` Active-TCB `.start` `ActionOk` (RFC 9293 §3.10.1 / §3.10.7.3) -/
+/-! ### Active-TCB `.start` `ActionOk` (RFC 9293 §3.10.1 / §3.10.7.3) -/
 
 private def v21StartAckRx (act : RxAction) : Rx :=
   mkRx 10 100 50 fAck 0 (action := act)
@@ -3820,7 +3820,7 @@ private def v21StartSynRx (act : RxAction) : Rx :=
 private def v21StartBareRx (act : RxAction) : Rx :=
   mkRx 10 100 0 0 0 (action := act)
 
-/-- **v2.1 `#387` Positive:** In `.start` (active OPEN before initial SYN is emitted,
+/-- **Positive:** In `.start` (active OPEN before initial SYN is emitted,
 RFC 9293 §3.10.1/§3.10.7.3), ACK without RST replies with RST, RST (with or without
 ACK) drops silently, SYN without ACK/RST processes, and bare segment drops silently. -/
 theorem v21_start_action_pos :
@@ -3831,7 +3831,7 @@ theorem v21_start_action_pos :
     ActionOk exWireConfig agreed [] (v21StartBareRx .dropSilent) := by
   decide +kernel
 
-/-- **v2.1 `#387` Negative:** In `.start`, processing an ACK, replying RST to
+/-- **Negative:** In `.start`, processing an ACK, replying RST to
 an RST+ACK, or processing a bare segment are all rejected by `ActionOk`. -/
 theorem v21_start_action_neg :
     ¬ ActionOk exWireConfig agreed [] (v21StartAckRx .process) ∧
@@ -3839,7 +3839,7 @@ theorem v21_start_action_neg :
     ¬ ActionOk exWireConfig agreed [] (v21StartBareRx .process) := by
   decide +kernel
 
-/-! ### v2.1 `connRstOwe` A10 Option (a) (RFC 9293 §3.10.7.4 fifth check) -/
+/-! ### `connRstOwe` (RFC 9293 §3.10.7.4 fifth check) -/
 
 private def v21OwedAckBad : Rx :=
   mkRx 20 1001 9999 fAck 0 (action := .replyRst)
@@ -3853,7 +3853,7 @@ private def v21MatchingRstTx : Tx :=
 private def v21WrongRstTx : Tx :=
   mkTx 25 1234 0 fRst (window := 0)
 
-/-- **v2.1 A10 Option (a) Positive:** When `owedReplies = [.synAck, .rst o]`, a
+/-- **Positive:** When `owedReplies = [.synAck, .rst o]`, a
 matching RST (`RstFormOk o s`) is accepted by `SendRules`, removes `.rst o`
 preserving `[.synAck]`, and the subsequent `<SYN,ACK>` drains `owedReplies` to `[]`. -/
 theorem v21_owed_rst_out_of_order_pos :
@@ -3871,7 +3871,7 @@ theorem v21_owed_rst_out_of_order_pos :
   and_intros
   all_goals decide +kernel
 
-/-- **v2.1 A10 Option (a) Negative:** An RST whose sequence number does not match
+/-- **Negative:** An RST whose sequence number does not match
 any owed `.rst o` (and with `abortMayRst = false`) is rejected by `SendRules`. -/
 theorem v21_owed_rst_unmatched_neg :
     ¬ SendRules net exWireConfig agreed v21OwedPre v21WrongRstTx := by
@@ -3882,7 +3882,7 @@ theorem v21_owed_rst_unmatched_neg :
   revert h3
   decide +kernel
 
-/-! ### v2.1 D3 + v2.2 D4/D5 `ReplyOk (.ack n)` (RFC 1122 §4.2.3.2 / RFC 9293 §3.8.6.3) -/
+/-! ### `ReplyOk (.ack n)` (RFC 1122 §4.2.3.2 / RFC 9293 §3.8.6.3) -/
 
 private def v21EstabPre : List Event :=
   [.sent (mkTx 0 5000 0 fSyn),
@@ -3908,7 +3908,7 @@ private def v21StaleAckSeg : Segment :=
 private def v22BareRstSeg : Segment :=
   mkSeg lp rp 5001 0 fRst (window := 0)
 
-/-- **v2.1 D3 + v2.2 D4/D5 Positive:** `ReplyOk (.ack 1001)` accepts a piggybacked
+/-- **Positive:** `ReplyOk (.ack 1001)` accepts a piggybacked
 data/PSH/FIN segment, a retransmission (`SEG.SEQ = SND.UNA < SND.NXT`), and a
 keep-alive probe (`SEG.SEQ = SND.NXT - 1`), all carrying `ACK`, `ack ≥ 1001`,
 and `SYN = RST = false`. -/
@@ -3918,7 +3918,7 @@ theorem v21_reply_ack_piggyback_pos :
     ReplyOk agreed v21EstabPre v22KeepAliveAckSeg (.ack 1001) := by
   decide +kernel
 
-/-- **v2.2 D4/D5 Negative:** `ReplyOk (.ack 1001)` rejects stale `SEG.ACK < 1001`
+/-- **Negative:** `ReplyOk (.ack 1001)` rejects stale `SEG.ACK < 1001`
 and rejects a bare `<RST>`. -/
 theorem v21_reply_ack_bad_seq_ack_neg :
     ¬ ReplyOk agreed v21EstabPre v21StaleAckSeg (.ack 1001) ∧
@@ -5211,7 +5211,7 @@ theorem rst_tsval_zero_no_timestamps_pos :
 
 /-! ## RFC 6298 §5.7: `lastSend` takes the re-initialised RTO
 
-The run of `layers/tcp/tests/closing_syn_unacked.rs`
+The run of `layers/tcp/tests/suite/closing_syn_unacked.rs`
 (`closing_ack_of_our_syn_after_short_syn_timeouts`): the peer's SYN at 0, our
 SYN,ACK at 0, 1000 and 3000 (RTO 1000, 2000, 4000; both expiries happen with
 an RTO under 3 s, so `shortSyn`), CLOSE at 3500 sends our FIN at ISS+1 with

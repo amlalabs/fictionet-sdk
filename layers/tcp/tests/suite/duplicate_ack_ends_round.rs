@@ -1,5 +1,4 @@
-//! Reachability of the recovery-kept part of the scaffold case
-//! `est_same_moved` (ESTABLISHED, no retained FIN, accept, SEG.ACK = SND.UNA,
+//! Reachability of the recovery-kept part of this case (ESTABLISHED, no retained FIN, accept, SEG.ACK = SND.UNA,
 //! not the third duplicate ACK, recovery kept, the round count
 //! `ep_seg_sent` changed): in fast recovery a duplicate ACK runs
 //! `ep_round_check(false)` (`duplicate`), which ends the round once a

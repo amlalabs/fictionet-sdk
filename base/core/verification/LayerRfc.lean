@@ -7,7 +7,7 @@ public import RfcRefines
 
 `RfcRefines.lean` says what it is for a translated machine to meet its RFC
 spec when the machine holds items and its neighbors pull them
-(`Layer.MeetsRfc`). The layers of `core/src/layer.rs` hold nothing between
+(`Layer.MeetsRfc`). The layers of `base/core/src/layer.rs` hold nothing between
 two layers: an arrival goes up through every layer in one call, each layer
 taking the record the one below hands it (a record that carries its own
 octets, a slice of the frame) and handing up a record of its own; an output

@@ -7,7 +7,7 @@ public import LayerRfc
 
 `LayerRfc.lean` says what it is for one layer of calls to meet its RFC
 spec (`Calls.MeetsRfc`). This file joins layers by the translated `Chain`
-and `Pair` of `core/src/layer.rs`, with nothing about any named pair of
+and `Pair` of `base/core/src/layer.rs`, with nothing about any named pair of
 protocols. No spec or theorem here relates two RFC specs: each part keeps
 its own (`Calls.Kept`), and the parts meet only in the records the calls
 pass between them, which the joins pass on unchanged (the record a lower
@@ -2658,7 +2658,7 @@ theorem pair_pull_progress
 `wake` is `U64.max`, and whose combined `pull` returns `.Nothing` finishes
 BOTH layers' RFC logs (whenever each is recoverable), provided `prepare_through`
 did not just drop an unsendable upper unit via `Sending::Never` without
-re-polling `upper` (a known single-step limitation of `core/src/layer.rs:461-464`).
+re-polling `upper` (a known single-step limitation of `base/core/src/layer.rs:461-464`).
 Both `lower.prepare = none` and the `Sending::Later` branch are handled
 automatically without extra hypotheses. -/
 theorem chain_quiet_finished {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}

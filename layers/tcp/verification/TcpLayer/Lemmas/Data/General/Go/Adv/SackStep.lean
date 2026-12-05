@@ -64,8 +64,7 @@ import TcpLayer.Lemmas.Scoreboard
 An advancing ACK whose ACK check moves SND.UNA to SEG.ACK and then enters fast recovery
 (`advEntered`, RFC 6675 section 5) is followed in the endpoint log by the loss detection of the
 octet at the new SND.UNA (`entryReaction`). This module proves the evidence that loss detection
-needs, independent of the congestion record before it (the open board QUESTION of
-CLAUDE-adv-sack-step, 2026-11-29 10:40):
+needs, independent of the congestion record before it:
 
 * `runs_prune_board`: `Runs::prune_below` at the new SND.UNA keeps
   every run that starts above it as it was, drops every run that starts at or below it, and
@@ -422,7 +421,7 @@ theorem lossThresholdFor_sub_le (b : Bool) (f d mm : Nat) :
 /-- **The SACK entry on an advancing ACK justifies its loss reaction** (RFC 6675 sections 5 and
 5.1, RFC 6582 section 4.2). The ACK check moves SND.UNA to SEG.ACK and then enters fast recovery
 (`advEntered`); the receive's burst carries the congestion record of the values just before the
-entry (`recovery_exit`, RULING 2026-11-29 10:47:51), then the record enters `entryReaction`:
+entry (`recovery_exit`), then the record enters `entryReaction`:
 the loss of the octet at the new SND.UNA and the entry's congestion values. The loss evidence is
 `IsLost(SND.UNA)` (`adv_entry_sack_lost`); the ACK covers any recovery point, so no loss episode
 and no post-RTO recovery point remains; the step's bounds are `SackEntryCong` against the row the
