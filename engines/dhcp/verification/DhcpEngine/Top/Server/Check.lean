@@ -191,8 +191,6 @@ local notation "cfgR" =>
 
 theorem pools0_len : Slice.len pools0 = 1#usize := len_one _ _
 
-theorem pools0_idx : Slice.index_usize pools0 0#usize = ok pool0 := index_one _ _
-
 theorem pools0_val : pools0.val = [pool0] := Slice.from_val _ _
 
 theorem pool_sound_ok : server.config.pool_sound pool0 = ok true := by

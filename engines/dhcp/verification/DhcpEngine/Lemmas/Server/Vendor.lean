@@ -299,20 +299,20 @@ theorem cfg_enc (c : server.config.Config) (h : server.config.sound c = ok true)
       have hmem := List.mem_of_find?_eq_some hr
       have hcode := List.find?_some hr
       simp only [Bool.and_eq_true, beq_iff_eq] at hcode
-      exact enc r.code r.value hcode.2 (hok.clients r hmem).2.2.inside (hv.clients r hmem)
+      exact enc r.code r.value hcode.2 (hok.clients r hmem).param.inside (hv.clients r hmem)
     · cases hw
   · simp only [specCfg, Option.map_eq_some_iff] at hw
     obtain ⟨r, hr, rfl⟩ := hw
     have hmem := List.mem_of_find?_eq_some hr
     have hcode := List.find?_some hr
     simp only [Bool.and_eq_true, beq_iff_eq] at hcode
-    exact enc r.code r.value hcode.2 (hok.classes r hmem).2.inside (hv.classes r hmem).2
+    exact enc r.code r.value hcode.2 (hok.classes r hmem).param.inside (hv.classes r hmem).2
   · simp only [specCfg, Option.map_eq_some_iff] at hw
     obtain ⟨r, hr, rfl⟩ := hw
     have hmem := List.mem_of_find?_eq_some hr
     have hcode := List.find?_some hr
     simp only [Bool.and_eq_true, beq_iff_eq] at hcode
-    exact enc r.code r.value hcode.2 (hok.subnets r hmem).2.inside (hv.subnets r hmem)
+    exact enc r.code r.value hcode.2 (hok.subnets r hmem).param.inside (hv.subnets r hmem)
   · simp [Dhcp.ServerConfig.hostReq, DhcpHostDefaults.subnetDefault,
       DhcpHostDefaults.hostRequirement]
 

@@ -58,9 +58,9 @@ theorem allSpans_ok (c : server.config.Config) (hc : CfgOk c) (code : U8) (sp : 
   rcases allSpans_mem c code sp h with ⟨r, hr, rfl, rfl⟩ | ⟨r, hr, rfl, rfl⟩ | ⟨r, hr, rfl, rfl⟩ |
     ⟨r, hr, rfl, rfl⟩
   · exact hc.explicit r hr
-  · exact (hc.clients r hr).2.2
-  · exact (hc.classes r hr).2
-  · exact (hc.subnets r hr).2
+  · exact (hc.clients r hr).param
+  · exact (hc.classes r hr).param
+  · exact (hc.subnets r hr).param
 
 /-- A configured address or mask is four octets. -/
 theorem span4 (vals : Slice U8) (code : U8) (sp : server.config.Span) (h : ParamOk vals code sp)

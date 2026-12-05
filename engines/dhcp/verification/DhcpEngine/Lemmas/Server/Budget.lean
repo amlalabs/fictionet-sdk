@@ -103,11 +103,11 @@ theorem costOf_le (c : server.config.Config) (hc : CfgOk c) (code : U8) : costOf
   have h1 := longestOf_le c.explicit.val code (·.code) (·.value.length.val) 0
     (fun r hr => (hc.explicit r hr).len) (by omega)
   have h2 := longestOf_le c.clients.val code (·.code) (·.value.length.val) 0
-    (fun r hr => (hc.clients r hr).2.2.len) (by omega)
+    (fun r hr => (hc.clients r hr).param.len) (by omega)
   have h3 := longestOf_le c.classes.val code (·.code) (·.value.length.val) 0
-    (fun r hr => (hc.classes r hr).2.len) (by omega)
+    (fun r hr => (hc.classes r hr).param.len) (by omega)
   have h4 := longestOf_le c.subnets.val code (·.code) (·.value.length.val) 0
-    (fun r hr => (hc.subnets r hr).2.len) (by omega)
+    (fun r hr => (hc.subnets r hr).param.len) (by omega)
   have h5 := defLongest_le c code
   dsimp only
   split <;> omega
@@ -115,18 +115,18 @@ theorem costOf_le (c : server.config.Config) (hc : CfgOk c) (code : U8) : costOf
 theorem code_cost_spec (c : server.config.Config) (hc : CfgOk c) (code : U8) :
     ∃ x, server.budget.code_cost c code = ok x ∧ x.val = costOf c code := by
   obtain ⟨e, he, hev⟩ := explicit_longest_eq c code (fun r hr => (hc.explicit r hr).len)
-  obtain ⟨cl, hcl, hclv⟩ := clients_longest_eq c code (fun r hr => (hc.clients r hr).2.2.len)
-  obtain ⟨cs, hcs, hcsv⟩ := classes_longest_eq c code (fun r hr => (hc.classes r hr).2.len)
-  obtain ⟨sn, hsn, hsnv⟩ := subnets_longest_eq c code (fun r hr => (hc.subnets r hr).2.len)
+  obtain ⟨cl, hcl, hclv⟩ := clients_longest_eq c code (fun r hr => (hc.clients r hr).param.len)
+  obtain ⟨cs, hcs, hcsv⟩ := classes_longest_eq c code (fun r hr => (hc.classes r hr).param.len)
+  obtain ⟨sn, hsn, hsnv⟩ := subnets_longest_eq c code (fun r hr => (hc.subnets r hr).param.len)
   obtain ⟨d, hd, hdv⟩ := default_longest_spec c hc code
   have h1 : e.val ≤ 256 := by
     rw [hev]; exact longestOf_le _ _ _ _ 0 (fun r hr => (hc.explicit r hr).len) (by omega)
   have h2 : cl.val ≤ 256 := by
-    rw [hclv]; exact longestOf_le _ _ _ _ 0 (fun r hr => (hc.clients r hr).2.2.len) (by omega)
+    rw [hclv]; exact longestOf_le _ _ _ _ 0 (fun r hr => (hc.clients r hr).param.len) (by omega)
   have h3 : cs.val ≤ 256 := by
-    rw [hcsv]; exact longestOf_le _ _ _ _ 0 (fun r hr => (hc.classes r hr).2.len) (by omega)
+    rw [hcsv]; exact longestOf_le _ _ _ _ 0 (fun r hr => (hc.classes r hr).param.len) (by omega)
   have h4 : sn.val ≤ 256 := by
-    rw [hsnv]; exact longestOf_le _ _ _ _ 0 (fun r hr => (hc.subnets r hr).2.len) (by omega)
+    rw [hsnv]; exact longestOf_le _ _ _ _ 0 (fun r hr => (hc.subnets r hr).param.len) (by omega)
   have h5 : d.val ≤ 256 := by rw [hdv]; have := defLongest_le c code; omega
   obtain ⟨x, hx, hxv⟩ := code_cost_eq c code e cl cs sn d he hcl hcs hsn hd h1 h2 h3 h4 h5
   refine ⟨x, hx, ?_⟩
@@ -142,9 +142,6 @@ theorem sumCost_step (c : server.config.Config) (lo : Nat) (h : lo < 255) :
   unfold sumCost
   have : 255 - lo = (255 - (lo + 1)) + 1 := by omega
   rw [this, List.range'_succ, List.map_cons, List.sum_cons]
-
-theorem sumCost_end (c : server.config.Config) : sumCost c 255 = 0 := by
-  simp [sumCost]
 
 /-- `sizes_fit`: the worst case fits 548 octets. -/
 theorem sizes_spec (c : server.config.Config) (hc : CfgOk c)

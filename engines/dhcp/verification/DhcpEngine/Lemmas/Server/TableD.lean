@@ -46,12 +46,6 @@ theorem index_to {T : Type} (s : Slice T) (n : Usize) (h : n.val ≤ s.val.lengt
       (by scalar_tac))
   exact ⟨s1, h1, by simpa using h1v⟩
 
-theorem add_one (i j : Usize) (h : i.val < j.val) :
-    ∃ i2, i + 1#usize = ok i2 ∧ i2.val = i.val + 1 := by
-  obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec
-    (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-  exact ⟨i2, hi2, by simpa using hi2v⟩
-
 /-! ## Keys -/
 
 theorem oct_inj {x y : U8} (h : oct x = oct y) : x = y :=

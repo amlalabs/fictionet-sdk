@@ -373,9 +373,14 @@ theorem is_client_spec (pools : List server.config.Pool) (hd : Distinct pools)
 abbrev keyAt (pools : List server.config.Pool) (b : server.Binding) : Dhcp.ClientKey :=
   scopedOf pools b.pool b.key
 
-/-- Rows the server reads as bindings: on a pool, with a key it keeps. -/
+/-- A row the server reads as a binding: on a pool, with a key it keeps. -/
+structure RowOk (pools : List server.config.Pool) (b : server.Binding) : Prop where
+  pool : b.pool.val < pools.length
+  keyLen : b.key.length.val ≤ 255
+
+/-- Rows the server reads as bindings. -/
 def RowsOk (pools : List server.config.Pool) (l : List server.Binding) : Prop :=
-  ∀ b ∈ l, b.pool.val < pools.length ∧ b.key.length.val ≤ 255
+  ∀ b ∈ l, RowOk pools b
 
 theorem binding_for_spec (pools : List server.config.Pool) (hd : Distinct pools)
     (rows : Slice server.Binding) (len pool : Usize) (key : server.Key)
@@ -384,11 +389,11 @@ theorem binding_for_spec (pools : List server.config.Pool) (hd : Distinct pools)
     ∃ r, server.table.binding_for rows len pool key = ok r ∧
       Found (fun b => keyAt pools b == scopedOf pools pool key) rows.val len.val 0 r := by
   obtain ⟨r, hr, hf⟩ := DhcpServerEffect.binding_for_first rows len pool key hlen
-    (fun b hb => (hrows b hb).2) hk
+    (fun b hb => (hrows b hb).keyLen) hk
   refine ⟨r, hr, found_of_firstAt hlen (hf.congr fun x hx => ?_)⟩
   have hm := hrows x hx
-  exact DhcpServerEffect.ok_inj ((DhcpServerEffect.is_client_eq x pool key hm.2 hk).symm.trans
-    (is_client_spec pools hd x pool key hm.1 hp hm.2 hk))
+  exact DhcpServerEffect.ok_inj ((DhcpServerEffect.is_client_eq x pool key hm.keyLen hk).symm.trans
+    (is_client_spec pools hd x pool key hm.pool hp hm.keyLen hk))
 
 /-! ## Live leases -/
 
@@ -440,12 +445,12 @@ theorem bound_elsewhere_spec (pools : List server.config.Pool) (hd : Distinct po
       (e = false → ∀ b ∈ rows.val.take len.val, live b t.val = true → b.address = a →
         keyAt pools b = scopedOf pools pool key) := by
   refine ⟨_, DhcpServerEffect.bound_elsewhere_eq rows len pool key a t hlen
-    (fun b hb => (hrows b hb).2) hk, ?_⟩
+    (fun b hb => (hrows b hb).keyLen) hk, ?_⟩
   intro hef b hb hlive haddr
   have hm := hrows b hb
   have hno := List.any_eq_false.1 hef b hb
-  have hv := DhcpServerEffect.ok_inj ((DhcpServerEffect.bound_to_other_eq b pool key a t hm.2 hk).symm.trans
-    (bound_to_other_spec pools hd b pool key a t hm.1 hp hm.2 hk))
+  have hv := DhcpServerEffect.ok_inj ((DhcpServerEffect.bound_to_other_eq b pool key a t hm.keyLen hk).symm.trans
+    (bound_to_other_spec pools hd b pool key a t hm.pool hp hm.keyLen hk))
   rw [hv] at hno
   simpa [hlive, haddr] using hno
 

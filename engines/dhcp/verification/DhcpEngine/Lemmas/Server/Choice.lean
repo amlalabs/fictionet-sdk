@@ -142,7 +142,7 @@ theorem subnet_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net b
     ∃ pk, server.select.subnet_pick c p code = ok pk ∧ PickOk c pk ∧
       (pickBytes c prm pk).map octs = (specCfg c).perSubnet ((specCfg c).subnetOf net) (oct code) := by
   rw [DhcpServerSelect.subnet_pick_eq]
-  refine ⟨_, rfl, pickOk_firstPick c _ _ _ (fun r hr => (h.cfg.subnets r hr).2.inside), ?_⟩
+  refine ⟨_, rfl, pickOk_firstPick c _ _ _ (fun r hr => (h.cfg.subnets r hr).param.inside), ?_⟩
   rw [pickBytes_firstPick, Option.map_map, h.net]
   simp only [specCfg]
   rw [find?_congr _ (fun (r : server.config.SubnetParam) =>
@@ -156,8 +156,8 @@ theorem client_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net b
     ∃ pk, server.select.client_pick c p k code = ok pk ∧ PickOk c pk ∧
       (pickBytes c prm pk).map octs =
         (specCfg c).perClient (.scoped ((specCfg c).subnetOf net) m.key) (oct code) := by
-  rw [DhcpServerSelect.client_pick_eq c p k code h.keyLen (fun r hr => (h.cfg.clients r hr).2.1)]
-  refine ⟨_, rfl, pickOk_firstPick c _ _ _ (fun r hr => (h.cfg.clients r hr).2.2.inside), ?_⟩
+  rw [DhcpServerSelect.client_pick_eq c p k code h.keyLen (fun r hr => (h.cfg.clients r hr).key)]
+  refine ⟨_, rfl, pickOk_firstPick c _ _ _ (fun r hr => (h.cfg.clients r hr).param.inside), ?_⟩
   rw [pickBytes_firstPick, Option.map_map, h.net]
   simp only [specCfg]
   rw [find?_congr _ (fun (r : server.config.ClientParam) =>
@@ -179,9 +179,9 @@ theorem class_spec {c p k r j prm m net binding} (h : Sel c p k r j prm m net bi
   · exact ⟨_, DhcpServerSelect.class_pick_absent c r j code hpr, trivial, rfl⟩
   simp only [↓reduceIte, Option.bind_some]
   obtain ⟨cv, hcv, hcvv⟩ := DhcpServerDraft.value_spec r.class j h.req.classIn
-  rw [DhcpServerSelect.class_pick_present c r j code cv (fun x hx => (h.cfg.classes x hx).1) hpr hcv,
+  rw [DhcpServerSelect.class_pick_present c r j code cv (fun x hx => (h.cfg.classes x hx).class_) hpr hcv,
     hcvv]
-  refine ⟨_, rfl, pickOk_firstPick c _ _ _ (fun x hx => (h.cfg.classes x hx).2.inside), ?_⟩
+  refine ⟨_, rfl, pickOk_firstPick c _ _ _ (fun x hx => (h.cfg.classes x hx).param.inside), ?_⟩
   rw [pickBytes_firstPick, Option.map_map]
   have hcongr : c.classes.val.find?
       (fun x => x.code == code && decide (spanList c.values.val x.class =

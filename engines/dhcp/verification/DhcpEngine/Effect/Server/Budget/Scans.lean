@@ -131,4 +131,42 @@ theorem and_loop (n : Nat) (hn : n ≤ Usize.max) (L : Usize → Bool → Result
       refine ⟨true, hall i (Nat.le_refl _) hi, (ih z true (by omega)).2 ⟨rfl, fun u hu hun => ?_⟩⟩
       exact hall u (by omega) hun
 
+/-- A scan that adds one to `acc` for each row that passes `p` and answers
+`acc` at the end: it answers `acc` plus the rows from `j` that pass `p`
+(`count_explicit`, `count_clients`, `count_classes`, `count_subnets`). -/
+theorem count_loop {α : Type} (rows : List α) (hn : rows.length ≤ Usize.max) (p : α → Bool)
+    (L : Usize → Usize → Result Usize)
+    (step : ∀ (acc j z : Usize) (hj : j.val < rows.length), j + 1#usize = ok z →
+      L acc j = if p rows[j.val] then Aeneas.Std.bind (acc + 1#usize) (fun a1 => L a1 z)
+        else L acc z)
+    (stop : ∀ acc j : Usize, rows.length ≤ j.val → L acc j = ok acc) :
+    ∀ acc j : Usize, j.val ≤ rows.length → acc.val + (rows.length - j.val) ≤ Usize.max →
+      ∃ x, L acc j = ok x ∧ x.val = acc.val + ((rows.drop j.val).filter p).length := by
+  suffices key : ∀ m (acc j : Usize), rows.length - j.val = m → j.val ≤ rows.length →
+      acc.val + (rows.length - j.val) ≤ Usize.max →
+      ∃ x, L acc j = ok x ∧ x.val = acc.val + ((rows.drop j.val).filter p).length from
+    fun acc j => key _ acc j rfl
+  intro m
+  induction m with
+  | zero =>
+    intro acc j hm hj hacc
+    rw [stop acc j (by omega), List.drop_eq_nil_of_le (by omega)]
+    exact ⟨acc, rfl, by simp⟩
+  | succ m ih =>
+    intro acc j hm hj hacc
+    have hjl : j.val < rows.length := by omega
+    obtain ⟨z, hz, hzv⟩ := next j (by omega)
+    rw [step acc j z hjl hz, List.drop_eq_getElem_cons hjl, List.filter_cons]
+    have hlen : ((rows.drop (j.val + 1)).filter p).length ≤ rows.length - (j.val + 1) :=
+      le_trans (List.length_filter_le _ _) (by simp)
+    cases hp : p rows[j.val]
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      obtain ⟨x, hx, hxv⟩ := ih acc z (by omega) (by omega) (by omega)
+      exact ⟨x, hx, by rw [hxv, hzv]⟩
+    · simp only [↓reduceIte, List.length_cons]
+      obtain ⟨a1, ha1, ha1v⟩ := next acc (by omega)
+      rw [ha1, bind_ok]
+      obtain ⟨x, hx, hxv⟩ := ih a1 z (by omega) (by omega) (by omega)
+      exact ⟨x, hx, by rw [hxv, ha1v, hzv]; omega⟩
+
 end DhcpServerEffect

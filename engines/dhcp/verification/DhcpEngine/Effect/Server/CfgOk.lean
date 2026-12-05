@@ -32,6 +32,22 @@ structure ParamOk (values : Slice U8) (code : U8) (sp : server.config.Span) : Pr
   len : sp.length.val ≤ 255
   valid : ∀ s, server.config.octets values sp = ok s → dhcp.option_valid code s = ok true
 
+/-- What `client_sound` checks of a client parameter row. -/
+structure ClientOk (c : server.config.Config) (r : server.config.ClientParam) : Prop where
+  pool : r.pool.val < c.pools.val.length
+  key : SpanIn c.values r.key.octets
+  param : ParamOk c.values r.code r.value
+
+/-- What `class_sound` checks of a class parameter row. -/
+structure ClassOk (values : Slice U8) (r : server.config.ClassParam) : Prop where
+  class_ : SpanIn values r.class
+  param : ParamOk values r.code r.value
+
+/-- What `subnet_sound` checks of a subnet parameter row. -/
+structure SubnetOk (c : server.config.Config) (r : server.config.SubnetParam) : Prop where
+  pool : r.pool.val < c.pools.val.length
+  param : ParamOk c.values r.code r.value
+
 /-- The facts `sound` establishes. -/
 structure CfgOk (c : server.config.Config) : Prop where
   network : ∀ i (hi : i < c.pools.val.length),
@@ -40,11 +56,9 @@ structure CfgOk (c : server.config.Config) : Prop where
     (c.pools.val[i].network &&& c.pools.val[j].mask) ≠ c.pools.val[j].network ∧
     (c.pools.val[j].network &&& c.pools.val[i].mask) ≠ c.pools.val[i].network
   explicit : ∀ r ∈ c.explicit.val, ParamOk c.values r.code r.value
-  clients : ∀ r ∈ c.clients.val, r.pool.val < c.pools.val.length ∧
-    SpanIn c.values r.key.octets ∧ ParamOk c.values r.code r.value
-  classes : ∀ r ∈ c.classes.val, SpanIn c.values r.class ∧ ParamOk c.values r.code r.value
-  subnets : ∀ r ∈ c.subnets.val, r.pool.val < c.pools.val.length ∧
-    ParamOk c.values r.code r.value
+  clients : ∀ r ∈ c.clients.val, ClientOk c r
+  classes : ∀ r ∈ c.classes.val, ClassOk c.values r
+  subnets : ∀ r ∈ c.subnets.val, SubnetOk c r
   idmax : c.client_id_bytes_max.val ≤ 255
   keepalive : 7200 ≤ c.host.keepalive_interval_seconds.val
   sname : c.server_name.val.length ≤ 63 ∧ ∀ x ∈ c.server_name.val, x ≠ 0#u8

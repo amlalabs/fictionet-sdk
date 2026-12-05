@@ -60,7 +60,7 @@ theorem want_len (c : server.config.Config) (hc : CfgOk c) (net : Dhcp.IPv4) (m 
     match k with
     | Dhcp.ClientKey.scoped s key =>
       have := row_len c.clients.val code (·.code) (·.value) c.values
-        (fun r hr => (hc.clients r hr).2.2.inside) (oct code) rfl _
+        (fun r hr => (hc.clients r hr).param.inside) (oct code) rfl _
         (fun r h => by simp only [Bool.and_eq_true, beq_iff_eq] at h; exact h.2) x hx
       exact cost_ge c code _ (Or.inr (Or.inl this)) (by omega)
     | Dhcp.ClientKey.clientId _ => simp [specCfg] at hx
@@ -68,13 +68,13 @@ theorem want_len (c : server.config.Config) (hc : CfgOk c) (net : Dhcp.IPv4) (m 
   have hcls : ∀ cls x, (specCfg c).perClass cls (oct code) = some x → x.length + 2 ≤ costOf c code := by
     intro cls x hx
     have := row_len c.classes.val code (·.code) (·.value) c.values
-      (fun r hr => (hc.classes r hr).2.inside) (oct code) rfl _
+      (fun r hr => (hc.classes r hr).param.inside) (oct code) rfl _
       (fun r h => by simp only [Bool.and_eq_true, beq_iff_eq] at h; exact h.2) x hx
     exact cost_ge c code _ (Or.inr (Or.inr (Or.inl this))) (by omega)
   have hsub : ∀ s x, (specCfg c).perSubnet s (oct code) = some x → x.length + 2 ≤ costOf c code := by
     intro s x hx
     have := row_len c.subnets.val code (·.code) (·.value) c.values
-      (fun r hr => (hc.subnets r hr).2.inside) (oct code) rfl _
+      (fun r hr => (hc.subnets r hr).param.inside) (oct code) rfl _
       (fun r h => by simp only [Bool.and_eq_true, beq_iff_eq] at h; exact h.2) x hx
     exact cost_ge c code _ (Or.inr (Or.inr (Or.inr (Or.inl this)))) (by omega)
   have hhr : ∀ x, (specCfg c).hostReq net (oct code) = some x → x.length + 2 ≤ costOf c code := by

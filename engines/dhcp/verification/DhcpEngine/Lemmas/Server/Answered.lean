@@ -28,11 +28,6 @@ def offerB (pool : Usize) (key : server.Key) (a xid : U32) (o : server.Offer) : 
   decide (o.pool = pool) && decide (o.address = a) && decide (o.xid = xid) &&
     decide (keyOf o.key = keyOf key)
 
-theorem is_offer_spec (o : server.Offer) (pool : Usize) (key : server.Key) (a xid : U32)
-    (ho : o.key.length.val ≤ 255) (hk : key.length.val ≤ 255) :
-    server.table.is_offer o pool key a xid = ok (offerB pool key a xid o) :=
-  DhcpServerEffect.is_offer_eq o pool key a xid ho hk
-
 /-- `offer_row` finds, if any, a row of the first `len` holding the offer. -/
 theorem offer_row_spec (rows : Slice server.Offer) (len : Usize) (pool : Usize)
     (key : server.Key) (a xid : U32) (hlen : len.val ≤ rows.val.length)

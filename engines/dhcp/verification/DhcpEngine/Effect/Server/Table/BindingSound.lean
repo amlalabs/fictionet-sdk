@@ -27,6 +27,27 @@ structure BindingSoundRun (config : server.config.Config) (b : server.Binding) (
   expiry : ∀ t, b.expires_s = some t → now.val < t.val → t.val - now.val < 4294967295
   stored : server.table.stored_sound config.vendor_items b.params = ok true
 
+set_option hygiene false in
+/-- The expiry and `stored` tail of the body, from a run `r`: both
+hardware branches end in it. -/
+local macro "expiry_tail" : tactic => `(tactic| (
+  split
+  · exact r.stored
+  · rename_i t hx
+    by_cases h5 : t > now
+    · obtain ⟨z, hz, hzv⟩ := ok_of_spec
+        (U64.sub_spec (x := t) (y := now) (by have := (UScalar.lt_equiv _ _).1 h5; omega))
+      have h6 : ¬ z >= 4294967295#u64 := by
+        intro hc
+        have hc' : (4294967295#u64).val ≤ z.val := hc
+        have := r.expiry t hx ((UScalar.lt_equiv _ _).1 h5)
+        simp at hc'
+        omega
+      simp only [h5, ↓reduceIte, hz, bind_ok, h6]
+      exact r.stored
+    · simp only [h5, ↓reduceIte]
+      exact r.stored))
+
 /-- The effect lemma of `table::binding_sound`. -/
 theorem binding_sound_true (config : server.config.Config) (b : server.Binding) (now : U64) :
     server.table.binding_sound config b now = ok true ↔ BindingSoundRun config b now := by
@@ -109,28 +130,15 @@ theorem binding_sound_true (config : server.config.Config) (b : server.Binding) 
             refine ⟨fun t' ht' hlt => ?_, h⟩
             cases ht'
             exact absurd ((UScalar.lt_equiv _ _).2 hlt) h5
-      exact ⟨hpool, hkey, hhw, hb2, hexp.1, hexp.2⟩
+      obtain ⟨hexpiry, hstored⟩ := hexp
+      exact { pool := hpool, key := hkey, hardware := hhw, on_pool := hb2, expiry := hexpiry,
+              stored := hstored }
   · intro r
     split
     · simp only [bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
       rw [r.on_pool, bind_ok]
       simp only [↓reduceIte]
-      split
-      · exact r.stored
-      · rename_i t hx
-        by_cases h5 : t > now
-        · obtain ⟨z, hz, hzv⟩ := ok_of_spec
-            (U64.sub_spec (x := t) (y := now) (by have := (UScalar.lt_equiv _ _).1 h5; omega))
-          have h6 : ¬ z >= 4294967295#u64 := by
-            intro hc
-            have hc' : (4294967295#u64).val ≤ z.val := hc
-            have := r.expiry t hx ((UScalar.lt_equiv _ _).1 h5)
-            simp at hc'
-            omega
-          simp only [h5, ↓reduceIte, hz, bind_ok, h6]
-          exact r.stored
-        · simp only [h5, ↓reduceIte]
-          exact r.stored
+      expiry_tail
     · rename_i hk
       have h16 : ¬ b.key.length > 16#usize := by
         intro hc
@@ -141,21 +149,6 @@ theorem binding_sound_true (config : server.config.Config) (b : server.Binding) 
       simp only [bind_ok, Bool.true_and, decide_eq_true_eq, h16, ↓reduceIte]
       rw [r.on_pool, bind_ok]
       simp only [↓reduceIte]
-      split
-      · exact r.stored
-      · rename_i t hx
-        by_cases h5 : t > now
-        · obtain ⟨z, hz, hzv⟩ := ok_of_spec
-            (U64.sub_spec (x := t) (y := now) (by have := (UScalar.lt_equiv _ _).1 h5; omega))
-          have h6 : ¬ z >= 4294967295#u64 := by
-            intro hc
-            have hc' : (4294967295#u64).val ≤ z.val := hc
-            have := r.expiry t hx ((UScalar.lt_equiv _ _).1 h5)
-            simp at hc'
-            omega
-          simp only [h5, ↓reduceIte, hz, bind_ok, h6]
-          exact r.stored
-        · simp only [h5, ↓reduceIte]
-          exact r.stored
+      expiry_tail
 
 end DhcpServerEffect

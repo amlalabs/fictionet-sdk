@@ -85,7 +85,7 @@ theorem tables_some (c : server.config.Config) (hc : CfgOk c) (t : UInt8) :
       have hp := List.find?_some hx
       simp only [Bool.and_eq_true, beq_iff_eq] at hp
       exact sel_of_oct x.code t hp.2
-        (paramOk_selected _ _ _ (hc.clients x (List.mem_of_find?_eq_some hx)).2.2)
+        (paramOk_selected _ _ _ (hc.clients x (List.mem_of_find?_eq_some hx)).param)
     | Dhcp.ClientKey.clientId _ => simp [specCfg] at h
     | Dhcp.ClientKey.hw _ _ => simp [specCfg] at h
   · simp only [specCfg, Option.isSome_map, Option.isSome_iff_exists] at h
@@ -93,13 +93,13 @@ theorem tables_some (c : server.config.Config) (hc : CfgOk c) (t : UInt8) :
     have hp := List.find?_some hx
     simp only [Bool.and_eq_true, beq_iff_eq] at hp
     exact sel_of_oct x.code t hp.2
-      (paramOk_selected _ _ _ (hc.classes x (List.mem_of_find?_eq_some hx)).2)
+      (paramOk_selected _ _ _ (hc.classes x (List.mem_of_find?_eq_some hx)).param)
   · simp only [specCfg, Option.isSome_map, Option.isSome_iff_exists] at h
     obtain ⟨x, hx⟩ := h
     have hp := List.find?_some hx
     simp only [Bool.and_eq_true, beq_iff_eq] at hp
     exact sel_of_oct x.code t hp.2
-      (paramOk_selected _ _ _ (hc.subnets x (List.mem_of_find?_eq_some hx)).2)
+      (paramOk_selected _ _ _ (hc.subnets x (List.mem_of_find?_eq_some hx)).param)
 
 /-- A Host Requirements default is for a carried code. -/
 theorem hostReq_some (c : server.config.Config) (net : Dhcp.IPv4) (t : UInt8)
