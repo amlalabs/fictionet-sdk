@@ -1,12 +1,12 @@
 import RfcAcceptance
-import SshRfc
-import SshRfcCheck
-import SshRfcMessagesCheck
-import SshRfcWriteCheck
-import SshModesCheck
-import SshAuthWriteCheck
-import SshGreeting
-import SshHostKeyCheck
+import SshProofs.Top.Rfc
+import SshProofs.Top.RfcCheck
+import SshProofs.Top.RfcMessagesCheck
+import SshProofs.Top.RfcWriteCheck
+import SshProofs.Top.ModesCheck
+import SshProofs.Top.AuthWriteCheck
+import SshProofs.Top.Greeting
+import SshProofs.Top.HostKeyCheck
 
 /-! # RFC acceptance: the SSH codec
 

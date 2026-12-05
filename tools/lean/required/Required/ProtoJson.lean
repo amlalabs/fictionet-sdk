@@ -1,17 +1,17 @@
 import RestsOnFoundations
-import JsonProofs.Base64SimdRefines
-import JsonProofs.Base64Refines
-import JsonProofs.Base64EncodeEntry
-import JsonProofs.StringScanFast
-import JsonProofs.StringScan
-import JsonProofs.ParserBounds
-import JsonProofs.ParserReplay
-import JsonProofs.DocumentRoundtrip
-import JsonProofs.StringSimdMask
-import JsonProofs.StringSimdPrefix
-import JsonProofs.StringPlainRun
-import JsonProofs.Base64Rfc
-import JsonProofs.JsonRfc
+import JsonProofs.Lemmas.Base64SimdRefines
+import JsonProofs.Lemmas.Base64Refines
+import JsonProofs.Lemmas.Base64EncodeEntry
+import JsonProofs.Lemmas.StringScanFast
+import JsonProofs.Lemmas.StringScan
+import JsonProofs.Lemmas.ParserBounds
+import JsonProofs.Lemmas.ParserReplay
+import JsonProofs.Lemmas.DocumentRoundtrip
+import JsonProofs.Lemmas.StringSimdMask
+import JsonProofs.Lemmas.StringSimdPrefix
+import JsonProofs.Lemmas.StringPlainRun
+import JsonProofs.Top.Base64Rfc
+import JsonProofs.Top.JsonRfc
 
 /-! The release theorems of the library `protoJson`: each rests on Lean's
 foundations alone (`RestsOnFoundations`). -/

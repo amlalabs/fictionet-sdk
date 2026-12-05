@@ -1,11 +1,11 @@
 import RfcAcceptance
-import QpackRefines.Top
-import QpackWitnesses
+import QpackProofs.Lemmas.Top
+import QpackProofs.Top.Witnesses
 import Qpack.Facts.ProtoSpec
 import Qpack.Spec.Decode
 import Qpack.Facts.DecodeTable
-import QpackEmitters
-import QpackProtoRefines.Prefix
+import QpackProofs.Top.Emitters
+import QpackProofs.Lemmas.ProtoPrefix
 
 /-! # RFC acceptance of the QPACK codec
 

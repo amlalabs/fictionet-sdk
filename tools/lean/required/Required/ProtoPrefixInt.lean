@@ -1,5 +1,5 @@
 import RestsOnFoundations
-import Refines.Reader
+import PrefixIntProofs.Lemmas.Reader
 
 /-! The release theorems of the library `protoPrefixInt`: each rests on Lean's
 foundations alone (`RestsOnFoundations`). -/

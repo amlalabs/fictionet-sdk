@@ -1,7 +1,7 @@
 import RfcAcceptance
-import KeysChecks
+import KeysProofs.Lemmas.Checks
 import Keys.Facts.Core
-import KeysParse
+import KeysProofs.Top.Parse
 
 /-! # RFC acceptance: private keys
 

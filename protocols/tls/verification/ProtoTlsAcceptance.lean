@@ -1,10 +1,10 @@
 import RfcAcceptance
-import TlsRecord
-import TlsCiphertext13
-import TlsExtensions
-import TlsHellos
-import TlsFixed
-import TlsStatusRequest
+import TlsProofs.Lemmas.Record
+import TlsProofs.Lemmas.Ciphertext13
+import TlsProofs.Lemmas.Extensions
+import TlsProofs.Top.Hellos
+import TlsProofs.Top.Fixed
+import TlsProofs.Top.StatusRequest
 
 /-! # TLS: the acceptance test against RFC 8446 (`rfc/tls`)
 

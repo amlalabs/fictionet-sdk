@@ -1,12 +1,12 @@
 import RfcAcceptance
-import Http3Rfc.Basics
-import Http3Rfc.StreamHeader
-import Http3Rfc.FrameRfc
-import Http3Rfc.StreamEmit
-import Http3Rfc.FrameEmitRfc
-import Http3Rfc.FramesRfc
-import Http3Rfc.FrameEmitSound
-import Http3Rfc.FramePriorityRfc
+import Http3Proofs.Lemmas.Basics
+import Http3Proofs.Top.StreamHeader
+import Http3Proofs.Top.FrameRfc
+import Http3Proofs.Lemmas.StreamEmit
+import Http3Proofs.Top.FrameEmitRfc
+import Http3Proofs.Top.FramesRfc
+import Http3Proofs.Top.FrameEmitSound
+import Http3Proofs.Top.FramePriorityRfc
 
 /-! # RFC acceptance of the HTTP/3 codec
 

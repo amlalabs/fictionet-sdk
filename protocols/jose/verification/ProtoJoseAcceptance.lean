@@ -1,15 +1,15 @@
 import RfcAcceptance
-import JoseCodecRfc
-import JoseFieldsRfc
-import JoseJwkRfc
-import JoseVerifyRfc
-import JoseVerifyExample
-import JoseUriRfc
-import JoseClaimsRfc
-import JoseJwtRfc
+import JoseProofs.Top.CodecRfc
+import JoseProofs.Top.FieldsRfc
+import JoseProofs.Top.JwkRfc
+import JoseProofs.Top.VerifyRfc
+import JoseProofs.Top.VerifyExample
+import JoseProofs.Top.UriRfc
+import JoseProofs.Top.ClaimsRfc
+import JoseProofs.Top.JwtRfc
 import Jose.Witnesses.ProtoSpec
-import JosePublicRfc
-import JosePublicExample
+import JoseProofs.Top.PublicRfc
+import JoseProofs.Top.PublicExample
 
 /-! # JOSE compact JWS: the RFC acceptance test
 

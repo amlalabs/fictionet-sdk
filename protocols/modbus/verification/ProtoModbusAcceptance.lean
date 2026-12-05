@@ -1,8 +1,8 @@
 import RfcAcceptance
-import ModbusRfc
-import ModbusRfcCheck
-import ModbusRequest
-import ModbusCoilsEmit
+import ModbusProofs.Top.Rfc
+import ModbusProofs.Top.RfcCheck
+import ModbusProofs.Top.Request
+import ModbusProofs.Top.CoilsEmit
 
 /-! # RFC acceptance: the Modbus codec
 

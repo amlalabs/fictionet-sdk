@@ -1,10 +1,10 @@
 import RfcAcceptance
-import Asn1Header
-import Asn1Encode
-import Asn1Prim
-import Asn1Time
-import Asn1Utf8
-import Asn1SetOrder
+import Asn1Proofs.Lemmas.Header
+import Asn1Proofs.Top.Encode
+import Asn1Proofs.Lemmas.Prim
+import Asn1Proofs.Lemmas.Time
+import Asn1Proofs.Top.Utf8
+import Asn1Proofs.Top.SetOrder
 
 /-! # ASN.1 DER: the RFC acceptance test
 

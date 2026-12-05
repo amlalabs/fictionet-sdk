@@ -428,8 +428,8 @@ input_file layerUdpAcceptancePins where
 
 @[default_target] lean_lib protoAsn1 where
   srcDir := "protocols/asn1/verification"
-  roots := #[`Asn1Codec, `Asn1HeaderSteps, `Asn1Header, `Asn1Encode, `Asn1Prim, `Asn1Time,
-    `Asn1Utf8, `Asn1SetOrder]
+  roots := #[`Asn1Proofs]
+  globs := #[.submodules `Asn1Proofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoAsn1AcceptancePins where
@@ -447,7 +447,8 @@ input_file protoAsn1AcceptancePins where
 
 @[default_target] lean_lib protoCharsets where
   srcDir := "protocols/charsets/verification"
-  roots := #[`CharsetsRepertoire]
+  roots := #[`CharsetsProofs]
+  globs := #[.submodules `CharsetsProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoCharsetsAcceptancePins where
@@ -517,10 +518,8 @@ input_file protoDnsAcceptancePins where
 
 @[default_target] lean_lib protoDomainNames where
   srcDir := "protocols/domain-names/verification"
-  roots := #[`DomainNameProofs, `DomainNameSyntax, `DomainNameSyntaxFacts, `DomainNameEncoding,
-    `DomainNameEncodingFacts, `DomainNameSniFacts, `DomainNameSni, `DomainNameUriFacts,
-    `DomainNameUri, `DomainNameMatchFacts, `DomainNameMatch, `DomainNameHostFacts, `DomainNameHost,
-    `DomainNameConforms, `DomainNameIdentity, `DomainNameRfc]
+  roots := #[`DomainNamesProofs]
+  globs := #[.submodules `DomainNamesProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoDomainNamesAcceptancePins where
@@ -538,7 +537,8 @@ input_file protoDomainNamesAcceptancePins where
 
 @[default_target] lean_lib protoHpack where
   srcDir := "protocols/hpack/verification"
-  roots := #[`HpackParserWork, `HpackRefines, `HpackEncoderRfc, `HpackRefines.Witnesses]
+  roots := #[`HpackProofs]
+  globs := #[.submodules `HpackProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoHpackAcceptancePins where
@@ -619,9 +619,8 @@ input_file protoHttp1AcceptancePins where
 
 @[default_target] lean_lib protoHttp2 where
   srcDir := "protocols/http2/verification"
-  roots := #[`ProtoHttp2Small, `ProtoHttp2Num, `ProtoHttp2Model,
-    `ProtoHttp2Step, `ProtoHttp2Phases, `ProtoHttp2Emit, `ProtoHttp2Feed, `ProtoHttp2Op,
-    `ProtoHttp2Read, `ProtoHttp2Top, `ProtoHttp2Write, `ProtoHttp2Send]
+  roots := #[`Http2Proofs]
+  globs := #[.submodules `Http2Proofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoHttp2AcceptancePins where
@@ -639,8 +638,8 @@ input_file protoHttp2AcceptancePins where
 
 @[default_target] lean_lib protoHttp3 where
   srcDir := "protocols/http3/verification"
-  roots := #[`Http3ReadReset, `Http3Rfc]
-  globs := #[`Http3ReadReset, .submodules `Http3Rfc]
+  roots := #[`Http3Proofs]
+  globs := #[.submodules `Http3Proofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoHttp3AcceptancePins where
@@ -658,8 +657,8 @@ input_file protoHttp3AcceptancePins where
 
 @[default_target] lean_lib protoHttpsig where
   srcDir := "protocols/httpsig/verification"
-  roots := #[`HttpsigInterface]
-  globs := #[.andSubmodules `HttpsigInterface]
+  roots := #[`HttpsigProofs]
+  globs := #[.submodules `HttpsigProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoHttpsigAcceptancePins where
@@ -677,7 +676,8 @@ input_file protoHttpsigAcceptancePins where
 
 @[default_target] lean_lib protoHuffman where
   srcDir := "protocols/huffman/verification"
-  roots := #[`HuffmanFacts, `HuffmanWork, `HuffmanRefines]
+  roots := #[`HuffmanProofs]
+  globs := #[.submodules `HuffmanProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoHuffmanAcceptancePins where
@@ -727,11 +727,8 @@ input_file protoIpAcceptancePins where
 
 @[default_target] lean_lib protoJose where
   srcDir := "protocols/jose/verification"
-  roots := #[`JoseInterface, `JoseProtoFacts, `JoseCodec, `JoseHeaderCodec, `JoseBuffers,
-    `JoseCompactDecode, `JoseClaimsCodec, `JoseVerifyCodec, `JoseDecodeSound, `JoseThumbprintCodec,
-    `JoseCodecRfc, `JoseFieldsRfc, `JoseJwkRfc, `JoseVerifyRfc, `JoseVerifyExample, `JoseUriRfc,
-    `JoseClaimsRfc, `JoseJwtRfc, `JoseBase64Instance, `JoseIndexedText, `JoseIndexedObject,
-    `JoseIndexedMeaning, `JoseIndexedParser, `JosePublicRfc, `JosePublicExample]
+  roots := #[`JoseProofs]
+  globs := #[.submodules `JoseProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoJoseAcceptancePins where
@@ -768,7 +765,8 @@ input_file protoJsonAcceptancePins where
 
 @[default_target] lean_lib protoKeys where
   srcDir := "protocols/keys/verification"
-  roots := #[`KeysCodec, `KeysChecks, `KeysParse]
+  roots := #[`KeysProofs]
+  globs := #[.submodules `KeysProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoKeysAcceptancePins where
@@ -821,13 +819,8 @@ input_file protoLinkAcceptancePins where
 
 @[default_target] lean_lib protoModbus where
   srcDir := "protocols/modbus/verification"
-  roots := #[`ModbusRecordRead, `ModbusHeader, `ModbusFrame, `ModbusAdu,
-    `ModbusException, `ModbusReadRange, `ModbusReadSpec, `ModbusRead, `ModbusReadEmit,
-    `ModbusReadResponse, `ModbusSingleWrite, `ModbusEmptyRequest, `ModbusFifoRequest,
-    `ModbusMeiRequest, `ModbusDiagnosticRequest, `ModbusMaskWrite, `ModbusMultipleSpec,
-    `ModbusMultipleWrite, `ModbusReadWrite, `ModbusMaskSpec, `ModbusMaskEmit, `ModbusFileScan,
-    `ModbusFileLayout, `ModbusFileRead, `ModbusFileSpec, `ModbusFileRequest, `ModbusRfc,
-    `ModbusFileWrite, `ModbusRequest, `ModbusCoilsEmit, `ModbusRfcCheck]
+  roots := #[`ModbusProofs]
+  globs := #[.submodules `ModbusProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoModbusAcceptancePins where
@@ -845,8 +838,8 @@ input_file protoModbusAcceptancePins where
 
 @[default_target] lean_lib protoMptcp where
   srcDir := "protocols/mptcp/verification"
-  roots := #[`MptcpOptionBytes, `MptcpOptionDecode, `MptcpOptionSubtypes, `MptcpOptionDispatch,
-    `MptcpOptionRead, `MptcpOptionRfc, `MptcpOptionEmit, `MptcpOptionWrite, `MptcpOptionEncode]
+  roots := #[`MptcpProofs]
+  globs := #[.submodules `MptcpProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoMptcpAcceptancePins where
@@ -864,7 +857,8 @@ input_file protoMptcpAcceptancePins where
 
 @[default_target] lean_lib protoPrefixInt where
   srcDir := "protocols/prefix-int/verification"
-  roots := #[`SpecFacts, `Refines, `Refines.Work]
+  roots := #[`PrefixIntProofs]
+  globs := #[.submodules `PrefixIntProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoPrefixIntAcceptancePins where
@@ -882,8 +876,8 @@ input_file protoPrefixIntAcceptancePins where
 
 @[default_target] lean_lib protoQpack where
   srcDir := "protocols/qpack/verification"
-  roots := #[`QpackRefines, `QpackEmitters, `QpackWitnesses, `QpackProtoRefines]
-  globs := #[`QpackRefines, `QpackEmitters, `QpackWitnesses, .andSubmodules `QpackProtoRefines]
+  roots := #[`QpackProofs]
+  globs := #[.submodules `QpackProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoQpackAcceptancePins where
@@ -905,12 +899,8 @@ input_file protoQpackAcceptancePins where
 
 @[default_target] lean_lib protoQuic where
   srcDir := "protocols/quic/verification"
-  roots := #[`QuicRttFacts, `QuicRttProofs, `QuicRttTimers, `QuicRttAck,
-    `QuicRttAdapter, `QuicReaderFacts, `QuicCodecRfc, `QuicFrameFacts, `QuicFrameRfc,
-    `QuicWriterFacts, `QuicWriterRfc, `QuicParamFacts, `QuicParamRfc, `QuicFrameReject,
-    `QuicIntegerRfc, `QuicPacketFacts, `QuicPacketRfc, `QuicPacketSplit, `QuicPacketBits,
-    `QuicFrameFields, `QuicWriteFacts, `QuicWriteBodies, `QuicFrameWriteRfc, `QuicIntegerMeaning,
-    `QuicParamWriteRfc, `QuicRttRfc]
+  roots := #[`QuicProofs]
+  globs := #[.submodules `QuicProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoQuicAcceptancePins where
@@ -932,11 +922,8 @@ input_file protoQuicAcceptancePins where
 
 @[default_target] lean_lib protoSsh where
   srcDir := "protocols/ssh/verification"
-  roots := #[`SshPacketFacts, `SshPacket, `SshIdentFacts, `SshIdent, `SshRfc,
-    `SshRfcCheck, `SshNameFacts, `SshTextFacts, `SshCodec, `SshReaders, `SshMessages,
-    `SshDecodeFacts, `SshRfcMessages, `SshRfcMessagesCheck, `SshWriters, `SshMessageWriters,
-    `SshKexWriter, `SshRfcWrite, `SshRfcWriteCheck, `SshModes, `SshModesCheck, `SshAuthWrite,
-    `SshAuthWriteCheck, `SshGreeting, `SshHostKeyFacts, `SshHostKey, `SshHostKeyCheck]
+  roots := #[`SshProofs]
+  globs := #[.submodules `SshProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoSshAcceptancePins where
@@ -976,8 +963,8 @@ input_file protoTcpAcceptancePins where
 
 @[default_target] lean_lib protoTls where
   srcDir := "protocols/tls/verification"
-  roots := #[`TlsRecord, `TlsCiphertext13, `TlsWireRead, `TlsBodies,
-    `TlsExtensions, `TlsMessages, `TlsHellos, `TlsFixed, `TlsStatusRequest]
+  roots := #[`TlsProofs]
+  globs := #[.submodules `TlsProofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoTlsAcceptancePins where
@@ -1017,8 +1004,8 @@ input_file protoUdpAcceptancePins where
 
 @[default_target] lean_lib protoX509 where
   srcDir := "protocols/x509/verification"
-  roots := #[`X509Codec, `X509CodecTags, `X509CodecPem, `X509CodecFields, `X509CodecNames,
-    `X509CodecPemParse]
+  roots := #[`X509Proofs]
+  globs := #[.submodules `X509Proofs]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoX509AcceptancePins where

@@ -1,6 +1,6 @@
 import RfcAcceptance
-import Refines.Top
-import Refines.Numbered
+import PrefixIntProofs.Lemmas.Top
+import PrefixIntProofs.Lemmas.Numbered
 import PrefixInt.Facts.Core
 
 /-! # RFC acceptance of the prefix integer codec

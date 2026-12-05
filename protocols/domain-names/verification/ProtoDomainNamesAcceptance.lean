@@ -1,5 +1,5 @@
 import RfcAcceptance
-import DomainNameRfc
+import DomainNamesProofs.Top.Rfc
 
 /-! # RFC acceptance of the domain name codec
 

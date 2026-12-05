@@ -1,10 +1,10 @@
 import RfcAcceptance
-import X509Codec
-import X509CodecTags
-import X509CodecPem
-import X509CodecFields
-import X509CodecNames
-import X509CodecPemParse
+import X509Proofs.Lemmas.Codec
+import X509Proofs.Lemmas.Tags
+import X509Proofs.Lemmas.Pem
+import X509Proofs.Top.Fields
+import X509Proofs.Lemmas.Names
+import X509Proofs.Top.PemParse
 import X509.Facts.PathExamples
 
 /-! # X.509: the RFC acceptance test

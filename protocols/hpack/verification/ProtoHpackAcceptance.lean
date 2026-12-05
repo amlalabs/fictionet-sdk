@@ -1,8 +1,8 @@
 import RfcAcceptance
-import HpackRefines.Top
-import HpackRefines.Encode
-import HpackEncoderRfc
-import HuffmanFacts
+import HpackProofs.Top.Top
+import HpackProofs.Lemmas.Encode
+import HpackProofs.Top.EncoderRfc
+import HuffmanProofs.Lemmas.Facts
 
 /-! # RFC acceptance of the HPACK decoder
 

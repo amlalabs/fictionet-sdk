@@ -1,5 +1,5 @@
 import RestsOnFoundations
-import ModbusAdu
+import ModbusProofs.Lemmas.Adu
 
 /-! The release theorems of the library `protoModbus`: each rests on Lean's
 foundations alone (`RestsOnFoundations`). -/

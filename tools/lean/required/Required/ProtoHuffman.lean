@@ -1,5 +1,5 @@
 import RestsOnFoundations
-import HuffmanRefines.DecodeCodec
+import HuffmanProofs.Lemmas.DecodeCodec
 
 /-! The release theorems of the library `protoHuffman`: each rests on Lean's
 foundations alone (`RestsOnFoundations`). -/

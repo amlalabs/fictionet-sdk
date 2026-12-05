@@ -1,6 +1,6 @@
 import RfcAcceptance
 import Charsets
-import CharsetsRepertoire
+import CharsetsProofs.Top.Repertoire
 
 /-! # RFC acceptance: character repertoires, preparation, ISO 2022, Punycode and IDNA
 

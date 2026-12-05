@@ -1,5 +1,5 @@
 import RestsOnFoundations
-import HpackParserWork
+import HpackProofs.Lemmas.ParserWork
 
 /-! The release theorems of the library `protoHpack`: each rests on Lean's
 foundations alone (`RestsOnFoundations`). -/

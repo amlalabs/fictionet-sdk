@@ -1,6 +1,6 @@
 import RfcAcceptance
-import HuffmanRefines.Top
-import HuffmanRefines.Stream
+import HuffmanProofs.Top.Top
+import HuffmanProofs.Lemmas.Stream
 
 /-! # RFC acceptance of the Huffman codec
 

@@ -1,5 +1,5 @@
 import RfcAcceptance
-import MptcpOptionRfc
+import MptcpProofs.Top.Rfc
 
 /-! # RFC acceptance: the MPTCP option codec
 

@@ -1,5 +1,5 @@
 import RestsOnFoundations
-import SshIdent
+import SshProofs.Lemmas.Ident
 
 /-! The release theorems of the library `protoSsh`: each rests on Lean's
 foundations alone (`RestsOnFoundations`). -/

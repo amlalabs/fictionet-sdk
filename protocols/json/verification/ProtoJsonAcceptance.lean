@@ -1,6 +1,6 @@
 import RfcAcceptance
-import JsonProofs.Base64Rfc
-import JsonProofs.JsonRfc
+import JsonProofs.Top.Base64Rfc
+import JsonProofs.Top.JsonRfc
 
 /-! # JSON and base64url: the RFC acceptance test
 
