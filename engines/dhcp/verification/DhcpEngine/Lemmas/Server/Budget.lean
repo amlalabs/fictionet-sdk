@@ -1,4 +1,6 @@
 import DhcpEngine.Lemmas.Server.Params
+import DhcpEngine.Effect.Server.Budget.ReplyBytesMax
+import DhcpEngine.Effect.Server.Budget.ControlBytes
 
 /-! # What `budget::sizes_fit` establishes (`engines/dhcp/src/server/budget.rs`)
 
@@ -413,28 +415,6 @@ theorem sizes_loop_spec (c : server.config.Config) (hc : CfgOk c) :
     have : costOf { c with } (u8of code.val) = costOf c (u8of code.val) := rfl
     rw [this]; omega
 
-theorem control_bytes : server.budget.CONTROL_BYTES = ok 273#usize := by
-  have hmax := DhcpEncode.usize_max_ge_2_32
-  unfold server.budget.CONTROL_BYTES
-  obtain ⟨a1, h1, v1⟩ := Library.ok_of_spec (Usize.add_spec (x := 240#usize) (y := 3#usize) (by simp; omega))
-  rw [h1, bind_ok]
-  obtain ⟨a2, h2, v2⟩ := Library.ok_of_spec (Usize.add_spec (x := a1) (y := 6#usize) (by simp at v1 ⊢; omega))
-  rw [h2, bind_ok]
-  obtain ⟨a3, h3, v3⟩ := Library.ok_of_spec (Usize.add_spec (x := a2) (y := 6#usize) (by simp at v1 v2 ⊢; omega))
-  rw [h3, bind_ok]
-  obtain ⟨a4, h4, v4⟩ := Library.ok_of_spec (Usize.add_spec (x := a3) (y := 6#usize) (by simp at v1 v2 v3 ⊢; omega))
-  rw [h4, bind_ok]
-  obtain ⟨a5, h5, v5⟩ := Library.ok_of_spec (Usize.add_spec (x := a4) (y := 6#usize) (by simp at v1 v2 v3 v4 ⊢; omega))
-  rw [h5, bind_ok]
-  obtain ⟨a6, h6, v6⟩ := Library.ok_of_spec (Usize.add_spec (x := a5) (y := 5#usize) (by simp at v1 v2 v3 v4 v5 ⊢; omega))
-  rw [h6, bind_ok]
-  obtain ⟨a7, h7, v7⟩ := Library.ok_of_spec (Usize.add_spec (x := a6) (y := 1#usize) (by simp at v1 v2 v3 v4 v5 v6 ⊢; omega))
-  rw [h7]
-  congr 1
-  apply UScalar.eq_of_val_eq
-  simp at v1 v2 v3 v4 v5 v6 v7 ⊢
-  omega
-
 /-- `sizes_fit`: the worst case fits 548 octets. -/
 theorem sizes_spec (c : server.config.Config) (hc : CfgOk c)
     (h : server.budget.sizes_fit c = ok true) :
@@ -442,7 +422,7 @@ theorem sizes_spec (c : server.config.Config) (hc : CfgOk c)
   have hmax := DhcpEncode.usize_max_ge_2_32
   have hid := hc.idmax
   unfold server.budget.sizes_fit at h
-  rw [control_bytes, bind_ok] at h
+  rw [DhcpServerEffect.control_bytes, bind_ok] at h
   obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (Usize.add_spec (x := 273#usize) (y := 2#usize)
     (by simp; omega))
   rw [hi1, bind_ok] at h
@@ -454,7 +434,7 @@ theorem sizes_spec (c : server.config.Config) (hc : CfgOk c)
     rw [htv, hi1']; simp; omega)
   rw [hx, bind_ok, Result.ok.injEq] at h
   have hle : x.val ≤ server.budget.REPLY_BYTES_MAX.val := of_decide_eq_true h
-  have hR : server.budget.REPLY_BYTES_MAX.val = 548 := by simp [server.budget.REPLY_BYTES_MAX]
+  have hR : server.budget.REPLY_BYTES_MAX.val = 548 := DhcpServerEffect.REPLY_BYTES_MAX_val
   rw [hR, hxv, htv, hi1'] at hle
   simpa using hle
 

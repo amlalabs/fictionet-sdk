@@ -1,5 +1,6 @@
 import DhcpEngine.Lemmas.Server.Encode
 import DhcpEngine.Lemmas.Server.Picks
+import DhcpEngine.Effect.Server.Budget.ReplyBytesMax
 
 /-! # When `reply::encode` succeeds
 
@@ -219,7 +220,7 @@ theorem encode_ok (c : server.config.Config) (r : server.request.Request) (j : S
       DhcpEncode.FixedInputsOk fx (snameOf c answer) (fileOf c answer) w)
     (hok : ItemsOk fx (itemsOf d)) :
     ∃ n d' out', server.reply.encode c r j answer fx d out = ok (some n, d', out') := by
-  have hR : server.budget.REPLY_BYTES_MAX.val = 548 := by simp [server.budget.REPLY_BYTES_MAX]
+  have hR : server.budget.REPLY_BYTES_MAX.val = 548 := DhcpServerEffect.REPLY_BYTES_MAX_val
   have hcnt := hd.count
   have hroom := hd.room
   have hel := entries_length d

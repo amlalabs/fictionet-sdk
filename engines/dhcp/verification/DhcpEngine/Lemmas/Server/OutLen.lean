@@ -1,5 +1,6 @@
 import DhcpEngine.Lemmas.Server.Encode.Ok
 import DhcpEngine.Lemmas.Server.Total.Grant
+import DhcpEngine.Effect.Server.Budget.ReplyBytesMax
 
 /-! # A reply buffer keeps its length
 
@@ -111,7 +112,7 @@ theorem encode_len (c : server.config.Config) (r : server.request.Request) (j : 
     (hov : fx.overload = .None) (o : Option Usize) (d' : server.select.Draft) (out' : Slice U8)
     (h : server.reply.encode c r j answer fx d out = ok (o, d', out')) :
     out'.val.length = out.val.length := by
-  have hR : server.budget.REPLY_BYTES_MAX.val = 548 := by simp [server.budget.REPLY_BYTES_MAX]
+  have hR : server.budget.REPLY_BYTES_MAX.val = 548 := DhcpServerEffect.REPLY_BYTES_MAX_val
   have hcnt := hd.count
   have hroom := hd.room
   have hel := entries_length d

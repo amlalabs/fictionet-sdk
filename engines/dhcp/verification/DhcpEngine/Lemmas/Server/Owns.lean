@@ -1,5 +1,6 @@
 import DhcpEngine.Lemmas.Server.ClientRow
 import DhcpEngine.Lemmas.Server.TableD
+import DhcpEngine.Effect.Server.Top.KeyBytesMax
 
 /-! # Whether an address is the client's (`Server::owns`)
 
@@ -128,8 +129,7 @@ theorem offered_to_spec {inst : server.Memory M B O D J}
   | some p =>
     obtain ⟨hp, hpp⟩ := hpo
     rw [subnetOf_of_poolAt hpp]
-    have hkmax : server.KEY_BYTES_MAX = 255#usize := by
-      unfold server.KEY_BYTES_MAX; rfl
+    have hkmax : server.KEY_BYTES_MAX = 255#usize := DhcpServerEffect.KEY_BYTES_MAX_eq
     rw [hkmax]
     by_cases hlong : r.client_id.length > 255#usize
     · have hl : 255 < r.client_id.length.val := hlong

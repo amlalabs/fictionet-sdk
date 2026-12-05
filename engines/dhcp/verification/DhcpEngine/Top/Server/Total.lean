@@ -3,6 +3,7 @@ import DhcpEngine.Step.Server.Total.Tick
 import DhcpEngine.Step.Server.Total.Discover
 import DhcpEngine.Step.Server.Total.Request
 import DhcpEngine.Step.Server.Total.Notice
+import DhcpEngine.Effect.Server.Budget.ReplyBytesMax
 
 /-! # The server never panics
 
@@ -61,7 +62,7 @@ theorem receive_total (inst : server.Memory M B O D J) (laws : Laws inst)
   · simp only [hlen, ↓reduceIte]; exact ⟨_, rfl⟩
   simp only [hlen, ↓reduceIte]
   have hroom : 548 ≤ out.val.length := by
-    simp only [server.budget.REPLY_BYTES_MAX, Slice.len] at hlen
+    simp only [DhcpServerEffect.REPLY_BYTES_MAX_eq, Slice.len] at hlen
     scalar_tac
   obtain ⟨sl, back, hsl, ⟨hmut, hback⟩⟩ := laws.joined s.arenas.joined
   have hsll : 196521 ≤ sl.val.length := by

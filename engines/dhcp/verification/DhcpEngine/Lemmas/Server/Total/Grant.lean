@@ -3,6 +3,10 @@ import DhcpEngine.Lemmas.Server.Grant.Options
 import DhcpEngine.Lemmas.Server.Grant.Max
 import DhcpEncodeTotal
 import DhcpEngine.Lemmas.Server.PoolsD
+import DhcpEngine.Effect.Server.Budget.ReplyBytesMax
+import DhcpEngine.Effect.Server.Top.ParamsMax
+import DhcpEngine.Effect.Server.Top.ParamBytesMax
+import DhcpEngine.Effect.Server.Top.ParamsEmpty
 
 /-! # Building a reply never panics
 
@@ -80,10 +84,10 @@ theorem recorded_loop_total (d : server.select.Draft) (hd : DraftOk d) :
       · exact ⟨_, rfl⟩
       rename_i hfull
       have hPc : P.count.val < 154 := by
-        have := nge hfull; simpa [server.PARAMS_MAX] using this
+        have := nge hfull; simpa [DhcpServerEffect.PARAMS_MAX_eq] using this
       obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec (Usize.sub_spec (x := server.PARAM_BYTES_MAX)
-        (y := used) (by simp [server.PARAM_BYTES_MAX]; omega))
-      have hi1' : i1.val = 308 - used.val := by simp [server.PARAM_BYTES_MAX] at hi1v; omega
+        (y := used) (by simp [DhcpServerEffect.PARAM_BYTES_MAX_eq]; omega))
+      have hi1' : i1.val = 308 - used.val := by simp [DhcpServerEffect.PARAM_BYTES_MAX_eq] at hi1v; omega
       rw [hi1, bind_ok]
       split
       · exact ⟨_, rfl⟩
@@ -134,7 +138,7 @@ theorem recorded_loop_total (d : server.select.Draft) (hd : DraftOk d) :
 
 theorem recorded_total (d : server.select.Draft) (hd : DraftOk d) :
     ∃ r, server.receive.recorded d = ok r :=
-  recorded_loop_total d hd _ _ 0#usize 0#usize rfl (by simp) (by simp [server.Params.EMPTY])
+  recorded_loop_total d hd _ _ 0#usize 0#usize rfl (by simp) (by simp [DhcpServerEffect.Params_EMPTY_count])
     (by simp)
 
 /-! ## `encode` -/
@@ -145,7 +149,7 @@ theorem encode_total (c : server.config.Config) (r : server.request.Request) (j 
     (hprl : r.prl.start.val + r.prl.length.val ≤ j.val.length)
     (hov : fx.overload = .None) :
     ∃ x, server.reply.encode c r j answer fx d out = ok x := by
-  have hR : server.budget.REPLY_BYTES_MAX.val = 548 := by simp [server.budget.REPLY_BYTES_MAX]
+  have hR : server.budget.REPLY_BYTES_MAX.val = 548 := DhcpServerEffect.REPLY_BYTES_MAX_val
   have hcnt := hd.count
   have hroom := hd.room
   have hel := entries_length d
@@ -336,8 +340,8 @@ theorem nak_total (inst : server.Memory M B O D J) (s : server.Server M B O D J)
 
 theorem parameters_only_total {c p k r j m out} (h : Prem c p k r j m out) :
     ∃ x, server.receive.parameters_only c r j p k server.Params.EMPTY out = ok x := by
-  have hsel := sel_of h server.Params.EMPTY (by simp [server.Params.EMPTY])
-    (by simp [server.Params.EMPTY])
+  have hsel := sel_of h server.Params.EMPTY (by simp [DhcpServerEffect.Params_EMPTY_count])
+    (by simp [DhcpServerEffect.Params_EMPTY_count])
   unfold server.receive.parameters_only
   rw [DhcpEncode.slice_idx _ _ h.pool, bind_ok]
   obtain ⟨d0, hd0, hok0, -⟩ := new_spec

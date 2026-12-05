@@ -21,6 +21,10 @@ import DhcpEngine.Effect.Server.Config.SubnetsVendor
 import DhcpEngine.Effect.Server.Config.TimerSound
 import DhcpEngine.Effect.Server.Config.Contiguous
 import DhcpEngine.Effect.Server.Config.VendorSound
+import DhcpEngine.Effect.Server.Budget.ReplyBytesMax
+import DhcpEngine.Effect.Server.Top.KeyBytesMax
+import DhcpEngine.Effect.Server.Request.JoinedBytes
+import DhcpEngine.Effect.Server.Budget.ControlBytes
 
 /-! # Concrete witnesses for the server's acceptance test
 
@@ -281,10 +285,10 @@ theorem sizes_loop (n : Nat) : ∀ code total : Usize, 255 - code.val = n → co
 
 theorem sizes_ok : server.budget.sizes_fit cfg = ok true := by
   unfold server.budget.sizes_fit
-  rw [DhcpServerBudget.control_bytes, bind_ok, usize_add 273#usize 2#usize 275#usize rfl, bind_ok,
+  rw [DhcpServerEffect.control_bytes, bind_ok, usize_add 273#usize 2#usize 275#usize rfl, bind_ok,
     usize_add 275#usize cfg.client_id_bytes_max 339#usize (by simp [cfg]), bind_ok,
     sizes_loop _ 1#usize 339#usize rfl (by simp)]
-  simp +decide [server.budget.REPLY_BYTES_MAX]
+  simp +decide [DhcpServerEffect.REPLY_BYTES_MAX_eq]
 
 theorem broadcasts_ok :
     server.budget.configured_broadcasts_legal cfg = ok true ∧
@@ -399,7 +403,7 @@ theorem stored_ok : server.table.stored_sound .Several params0 = ok true := by
 
 theorem binding_ok : server.table.binding_sound cfgR row0 1#u64 = ok true := by
   unfold server.table.binding_sound
-  simp +decide only [cfg, pools0_idx, row0, key0, server.KEY_BYTES_MAX, bind_ok,
+  simp +decide only [cfg, pools0_idx, row0, key0, KEY_BYTES_MAX_eq, bind_ok,
     ↓reduceIte, on_pool_eq, pool0, stored_ok]
 
 theorem sole_ok : server.table.sole_holder rows0 0#usize 1#u64 = ok true := by
@@ -430,8 +434,8 @@ theorem joined0_len : Slice.len joined0 = 196521#usize :=
 theorem decl0_len : Slice.len decl0 = 101#usize :=
   UScalar.eq_of_val_eq (by unfold decl0; rw [Slice.len_val, Slice.length, Slice.from_val, List.length_replicate]; rfl)
 
-theorem joined_bytes : server.request.JOINED_BYTES = 196521#usize := by
-  unfold server.request.JOINED_BYTES; rfl
+theorem joined_bytes : server.request.JOINED_BYTES = 196521#usize :=
+  JOINED_BYTES_eq
 
 theorem rows_cast : UScalar.cast .U64 (101#usize : Usize) = 101#u64 :=
   UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; simp)

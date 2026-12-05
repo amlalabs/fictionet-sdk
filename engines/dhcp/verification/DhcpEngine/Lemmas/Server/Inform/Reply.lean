@@ -1,6 +1,7 @@
 import DhcpEngine.Lemmas.Server.Inform.Facts
 import DhcpEngine.Lemmas.Server.Reply.Octets
 import DhcpEngine.Effect.Server.Route
+import DhcpEngine.Effect.Server.Top.ParamsEmpty
 
 /-! # `parameters_only`: the DHCPACK to a DHCPINFORM (RFC 2131 sections 3.4, 4.3.5)
 
@@ -35,8 +36,8 @@ theorem ctrl_codes (r : server.request.Request) (j : List U8) (w : List U8) (x :
       List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl | rfl | rfl <;> simp
 
-theorem empty_count : server.Params.EMPTY.count.val = 0 := by
-  simp [server.Params.EMPTY]
+theorem empty_count : server.Params.EMPTY.count.val = 0 :=
+  DhcpServerEffect.Params_EMPTY_count
 
 /-- The selection a DHCPACK to a DHCPINFORM is made from: no binding. -/
 theorem sel_of_premises {c p k r j m rx out} (h : ReplyPremises c p k r j m rx out) :

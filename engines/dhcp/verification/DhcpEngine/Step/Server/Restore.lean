@@ -4,6 +4,11 @@ import DhcpEngine.Lemmas.Server.Grant.Dest
 import DhcpEngine.Lemmas.Server.Vendor
 import DhcpEngine.Lemmas.Server.Count
 import DhcpEngine.Effect.Server.Config.OnPool
+import DhcpEngine.Effect.Server.Top.KeyBytesMax
+import DhcpEngine.Effect.Server.Top.ParamsMax
+import DhcpEngine.Effect.Server.Top.ParamBytesMax
+import DhcpEngine.Effect.Server.Table.RemainingS
+import DhcpEngine.Effect.Server.Request.JoinedBytes
 
 /-! # `Server::new` establishes the invariant
 
@@ -74,17 +79,17 @@ theorem binding_for_loop_none (rows : Slice server.Binding) (len pool : Usize) (
 
 /-! ## Restored binding rows -/
 
-theorem key_bytes_max : server.KEY_BYTES_MAX = 255#usize := by
-  unfold server.KEY_BYTES_MAX; rfl
+theorem key_bytes_max : server.KEY_BYTES_MAX = 255#usize :=
+  DhcpServerEffect.KEY_BYTES_MAX_eq
 
-theorem params_max : server.PARAMS_MAX = 154#usize := by
-  unfold server.PARAMS_MAX; rfl
+theorem params_max : server.PARAMS_MAX = 154#usize :=
+  DhcpServerEffect.PARAMS_MAX_eq
 
-theorem param_bytes_max : server.PARAM_BYTES_MAX = 308#usize := by
-  unfold server.PARAM_BYTES_MAX; rfl
+theorem param_bytes_max : server.PARAM_BYTES_MAX = 308#usize :=
+  DhcpServerEffect.PARAM_BYTES_MAX_eq
 
-theorem remaining_s : server.table.REMAINING_S = 4294967295#u64 := by
-  unfold server.table.REMAINING_S; rfl
+theorem remaining_s : server.table.REMAINING_S = 4294967295#u64 :=
+  DhcpServerEffect.REMAINING_S_eq
 
 theorem cast_usize_val {ty : UScalarTy} (x : UScalar ty) (hx : x.val < 2 ^ 32) :
     (UScalar.cast .Usize x).val = x.val := by
@@ -480,8 +485,7 @@ theorem new_contract (inst : server.Memory M B O D J) : NewContract inst := by
   simp only [↓reduceIte] at h
   -- the joined-value arena
   obtain ⟨sj, hsj, h⟩ := bind_ok_inv h
-  have hjb : server.request.JOINED_BYTES.val = 196521 := by
-    unfold server.request.JOINED_BYTES; rfl
+  have hjb : server.request.JOINED_BYTES.val = 196521 := DhcpServerEffect.JOINED_BYTES_val
   split_ifs at h with hjl
   · simp at h
   have hjlen : 196521 ≤ sj.val.length := by

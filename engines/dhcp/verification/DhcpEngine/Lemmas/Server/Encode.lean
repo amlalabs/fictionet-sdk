@@ -1,5 +1,6 @@
 import DhcpEngine.Lemmas.Server.Draft
 import DhcpOrder
+import DhcpEngine.Effect.Server.Budget.ReplyBytesMax
 
 /-! # A reply's encoding (`engines/dhcp/src/server/reply.rs`)
 
@@ -215,7 +216,7 @@ theorem encode_spec (c : server.config.Config) (r : server.request.Request) (j :
     (hov : fx.overload = .None)
     (h : server.reply.encode c r j answer fx d out = ok (some n, d', out')) :
     EncodeSpec c r j answer fx d out n out' := by
-  have hR : server.budget.REPLY_BYTES_MAX.val = 548 := by simp [server.budget.REPLY_BYTES_MAX]
+  have hR : server.budget.REPLY_BYTES_MAX.val = 548 := DhcpServerEffect.REPLY_BYTES_MAX_val
   have hcnt := hd.count
   have hroom := hd.room
   have hel := entries_length d

@@ -4,6 +4,7 @@ import DhcpEngine.Lemmas.Server.ShouldR
 import DhcpEngine.Effect.Values.Decode
 import DhcpEngine.Effect.Values.Address
 import DhcpEngine.Effect.Server.Sound
+import DhcpEngine.Effect.Server.Top.ParamsEmpty
 
 /-! # DHCPDISCOVER (RFC 2131 section 4.3.1)
 
@@ -110,9 +111,7 @@ theorem params_of_spec (inst : server.Memory M B O D J)
     Nonempty (ParamsOfResult inst s row) := by
   cases row with
   | none =>
-    have hc : server.Params.EMPTY.count.val = 0 := by
-      unfold server.Params.EMPTY
-      rfl
+    have hc : server.Params.EMPTY.count.val = 0 := DhcpServerEffect.Params_EMPTY_count
     refine ⟨{
       params := server.Params.EMPTY, result := rfl, lookup := fun code => ?_,
       count_le := by omega, entries_ok := fun e he => ?_, codes_ok := fun e he => ?_

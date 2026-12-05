@@ -5,6 +5,8 @@ import DhcpValues
 import DhcpEncodeBase
 import DhcpEncodeValidate
 import DhcpEngine.Effect.Values.Decode
+import DhcpEngine.Effect.Server.Budget.ReplyBytesMax
+import DhcpEngine.Effect.Server.Select.EntriesMax
 
 /-! # A reply's draft (`engines/dhcp/src/server/select.rs`, `reply.rs`)
 
@@ -113,8 +115,8 @@ theorem push_spec (d : server.select.Draft) (code : U8) (v : Slice U8) (hd : Dra
         then itemsOf d ++ [(code, v.val)] else itemsOf d) ∧
       (d.count.val < 160 ∧ v.val.length + d.used.val ≤ 548 →
         d'.count.val = d.count.val + 1 ∧ d'.used.val = d.used.val + v.val.length) := by
-  have hE : server.select.ENTRIES_MAX.val = 160 := by simp [server.select.ENTRIES_MAX]
-  have hR : server.budget.REPLY_BYTES_MAX.val = 548 := by simp [server.budget.REPLY_BYTES_MAX]
+  have hE : server.select.ENTRIES_MAX.val = 160 := DhcpServerEffect.ENTRIES_MAX_val
+  have hR : server.budget.REPLY_BYTES_MAX.val = 548 := DhcpServerEffect.REPLY_BYTES_MAX_val
   have hvl := values_length d
   have hel := entries_length d
   have hroom := hd.room

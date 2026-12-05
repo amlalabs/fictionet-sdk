@@ -1,5 +1,6 @@
 import DhcpEngine.Lemmas.Server.ShouldR
 import DhcpEngine.Inv.Server.Frame
+import DhcpEngine.Effect.Server.Budget.ReplyBytesMax
 
 /-! # One call of the server, from the method contracts
 
@@ -124,13 +125,13 @@ theorem receive_answers {inst : server.Memory M B O D J}
   · simp only [hlen, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
     have hshort : out.val.length < 548 := by
-      simp only [server.budget.REPLY_BYTES_MAX, Slice.len] at hlen
+      simp only [DhcpServerEffect.REPLY_BYTES_MAX_eq, Slice.len] at hlen
       scalar_tac
     exact ⟨⟨hinv, rfl, fun _ => ⟨rfl, Or.inl hshort⟩, fun h => absurd rfl h⟩,
       hnone _ _ _ rfl rfl⟩
   · simp only [hlen, ↓reduceIte] at h
     have hroom : 548 ≤ out.val.length := by
-      simp only [server.budget.REPLY_BYTES_MAX, Slice.len] at hlen
+      simp only [DhcpServerEffect.REPLY_BYTES_MAX_eq, Slice.len] at hlen
       scalar_tac
     obtain ⟨sl, back, hsl, ⟨hmut, hback⟩⟩ := laws.joined s.arenas.joined
     have hsll : 196521 ≤ sl.val.length := by

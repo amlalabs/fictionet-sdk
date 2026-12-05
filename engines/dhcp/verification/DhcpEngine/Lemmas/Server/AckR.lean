@@ -2,6 +2,7 @@ import DhcpEngine.Lemmas.Server.CommitR
 import DhcpEngine.Lemmas.Server.Vendor
 import DhcpEngine.Lemmas.Server.Answered
 import DhcpEngine.Lemmas.Server.OutLen
+import DhcpEngine.Effect.Server.Top.ParamsEmpty
 
 /-! # A DHCPACK to a DHCPREQUEST commits the binding
 
@@ -244,7 +245,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
             cases row with
             | none =>
               rw [hfnone rfl, hprm0 rfl]
-              have hE : server.Params.EMPTY.count.val = 0 := by unfold server.Params.EMPTY; rfl
+              have hE : server.Params.EMPTY.count.val = 0 := DhcpServerEffect.Params_EMPTY_count
               simp only [Option.bind_none, paramsOf, hE, List.take_zero, List.find?_nil,
                 Option.map_none]
             | some j =>
@@ -261,7 +262,7 @@ theorem acknowledge_spec (hg : GrantContract) (hn : NakContract inst) (laws : La
             cases row with
             | none =>
               rw [hprm0 rfl]
-              have hE : server.Params.EMPTY.count.val = 0 := by unfold server.Params.EMPTY; rfl
+              have hE : server.Params.EMPTY.count.val = 0 := DhcpServerEffect.Params_EMPTY_count
               refine ⟨by rw [hE]; omega, fun e he => ?_, fun e he => ?_⟩
               · rw [hE, List.take_zero] at he
                 cases he

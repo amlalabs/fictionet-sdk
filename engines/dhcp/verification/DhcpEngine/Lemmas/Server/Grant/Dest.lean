@@ -4,6 +4,8 @@ import DhcpEngine.Effect.Values.ValidLoops
 import DhcpEngine.Effect.Values.Address
 import DhcpEncodeComplete
 import DhcpEngine.Effect.Server.Route
+import DhcpEngine.Effect.Server.Top.ParamsMax
+import DhcpEngine.Effect.Server.Top.ParamsEmpty
 
 section
 
@@ -134,7 +136,7 @@ theorem recorded_loop_spec (d : server.select.Draft) (hd : DraftOk d)
     have hroom := hd.room
     by_cases hcfg : Dhcp.isConfigParam (oct e.code) = true
     · simp only [hcfg, ↓reduceIte] at h
-      have hpm : server.PARAMS_MAX.val = 154 := by unfold server.PARAMS_MAX; rfl
+      have hpm : server.PARAMS_MAX.val = 154 := DhcpServerEffect.PARAMS_MAX_val
       by_cases hc : P.count.val < 154
       swap
       · have : P.count >= server.PARAMS_MAX := by
@@ -264,7 +266,7 @@ theorem recorded_spec (d : server.select.Draft) (hd : DraftOk d)
       (∀ e ∈ P.entries.val.take P.count.val, e.start.val + e.length.val ≤ 308) ∧
       storedItems P = cfgItems (itemsOf d) := by
   unfold server.receive.recorded at h
-  have h0 : server.Params.EMPTY.count.val = 0 := by simp [server.Params.EMPTY]
+  have h0 : server.Params.EMPTY.count.val = 0 := DhcpServerEffect.Params_EMPTY_count
   refine recorded_loop_spec d hd hlen _ _ 0#usize 0#usize rfl (by simp)
     ⟨by rw [h0]; omega, by simp, ?_, fun e he => by rw [h0] at he; simp at he⟩ P h
   simp [storedItems, cfgItems, h0]
