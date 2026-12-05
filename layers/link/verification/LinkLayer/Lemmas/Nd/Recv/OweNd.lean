@@ -512,13 +512,10 @@ theorem owe_nd_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
   have hs'_eq := owe_post.frame
   have hring' := owe_post.ring
   refine ⟨s', howe, hs'_eq, ?_⟩
-  have hf_fields : LinkLayerNdCore.LinkFieldsKept s s' ∧
-      s'.nd = s.nd ∧ s'.owed_start = s.owed_start ∧ s'.due = s.due := by
-    rw [hs'_eq]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
-  obtain ⟨hf, hf_nd, hf_owed_start, hf_due⟩ := hf_fields
+  have hf : LinkRecord.Keeps [.owed, .owedLen] s s' := by frame_same [hs'_eq, hst']
   refine
     (LinkStateFrame.inv_frame inv [.owed, .owedLen] [.ndOwedNa]
-      (by frame_same [hf.address, hf.keep_ms, hf_nd, hf.now, hf.addresses_len, hf.addresses, hf.neighbours, hf.unheld_since, hf.arp_due, hs'_eq, hst', hf.owed_up_start, hf.owed_up_len, hf.owed_up, hf_due])
+      (by frame_same using hf)
       (by frame_same)
       (by
         state_frame_rest

@@ -609,29 +609,6 @@ theorem state_at_self (q : _root_.Link.Calls.State) (t : Nat) (h : q.arp.clock =
   rcases q with ⟨⟨clk, tbl, owe, ask⟩, a4, du, nd⟩
   dsimp only [_root_.Link.Calls.State.at] at h ⊢; subst h; rfl
 
-structure Apply6DiscoveryFields (s s1 s2 : ArrayLink) : Prop where
-  own : s2.nd.own = s.nd.own
-  own_len : s2.nd.own_len = s.nd.own_len
-  cache : s2.nd.cache = s.nd.cache
-  base_reachable_ms : s2.nd.base_reachable_ms = s.nd.base_reachable_ms
-  reachable_ms : s2.nd.reachable_ms = s.nd.reachable_ms
-  retrans_ms : s2.nd.retrans_ms = s.nd.retrans_ms
-  cur_hop_limit : s2.nd.cur_hop_limit = s.nd.cur_hop_limit
-  link_mtu : s2.nd.link_mtu = s.nd.link_mtu
-  dad_transmits : s2.nd.dad_transmits = s.nd.dad_transmits
-  loopback : s2.nd.loopback = s.nd.loopback
-  solicitations : s2.nd.solicitations = s.nd.solicitations
-  solicit_at : s2.nd.solicit_at = s.nd.solicit_at
-  random : s2.nd.random = s.nd.random
-  enabled : s2.nd.enabled = s.nd.enabled
-  enabled_at : s2.nd.enabled_at = s.nd.enabled_at
-  rs_delay : s2.nd.rs_delay = s.nd.rs_delay
-  last_rs : s2.nd.last_rs = s.nd.last_rs
-  ns_unheld : s2.nd.ns_unheld = s.nd.ns_unheld
-  dest_next : s2.nd.dest_next = s.nd.dest_next
-  routers : s2.nd.routers = s1.nd.routers
-  dests : s2.nd.dests = s1.nd.dests
-
 structure Apply6BaseStateFields (before after : _root_.Link.Calls.State) (missed : Bool) : Prop where
   arp : after.arp = before.arp
   addrs4 : after.addrs4 = before.addrs4

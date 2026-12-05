@@ -518,12 +518,11 @@ theorem resolve_owed_na_loop_spec {c : _root_.Link.Calls.Config} {q : _root_.Lin
               rw [hs1_ring]; conv_rhs => rw [hsplit_r]
               rw [unresolvedCount_append, unresolvedCount_append]
               unfold unresolvedCount; rw [List.countP_cons]; cases out.target_link <;> simp
-            have hsf : LinkOwedFrame s s1 := by
-              rw [hs1_eq]
-              exact { medium := rfl, address := rfl, addresses := rfl, addresses_len := rfl, neighbours := rfl, keep_ms := rfl, nd := rfl, owed_up := rfl, owed_up_start := rfl, owed_up_len := rfl, now := rfl, due := rfl, unheld_since := rfl, arp_due := rfl }
+            have hsf : LinkRecord.Keeps [.owed, .owedStart, .owedLen] s s1 := by
+              frame_same [hs1_eq]
             exact
               (LinkStateFrame.inv_frame inv [.owed, .owedStart, .owedLen] []
-                (by frame_same [hsf.address, hsf.keep_ms, hs1_eq, hsf.nd, hsf.now, hsf.addresses_len, hsf.addresses, hsf.neighbours, hsf.unheld_since, hsf.arp_due, hsf.owed_up_start, hsf.owed_up_len, hsf.owed_up, hsf.due])
+                (by frame_same using hsf)
                 (by frame_same)
                 (by
                   state_frame_rest

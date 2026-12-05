@@ -185,13 +185,12 @@ theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLin
     subst hij; rw [ho] at hg2; cases hg2; rw [htent] at ho2st; cases ho2st
   have hq'_dups : q'.dups = q.dups ++ [(ip6Of o.address, false)] := by
     simp [q', hnot_in_dups]
-  have hinv_fields : DuplicateKeptFields s s' := by
-    rw [hs'_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have hinv_fields : LinkRecord.Keeps [.owedUp, .owedUpLen, .ndOwn, .ndGeneration] s s' := by
+    frame_same [hs'_eq]
   refine ⟨hends, inv.ipv6_enabled, ht_before, hta_after.1, hta_after.2, ?_⟩
   refine
     (LinkStateFrame.inv_frame inv [.owedUp, .owedUpLen, .ndOwn, .ndGeneration] [.arpClock, .dups, .ndOwn, .ndOwedUp, .ndMissedDeadline]
-      (by frame_same [hinv_fields.address, hinv_fields.keep_ms, hinv_fields.nd_dad_transmits, hinv_fields.now, hinv_fields.addresses_len, hinv_fields.addresses, hinv_fields.neighbours, hinv_fields.unheld_since, hinv_fields.arp_due, hs'_eq, hinv_fields.owed_start, hinv_fields.owed_len, hinv_fields.owed, hinv_fields.owed_up_start, hinv_fields.nd_own_len, hinv_fields.nd_retrans_ms, hinv_fields.nd_cache, hinv_fields.nd_reachable_ms, hinv_fields.nd_ns_unheld, hinv_fields.nd_routers, hinv_fields.nd_dests, hinv_fields.nd_dest_next, hinv_fields.nd_base_reachable_ms, hinv_fields.nd_cur_hop_limit, hinv_fields.nd_link_mtu, hinv_fields.nd_enabled, hinv_fields.nd_enabled_at, hinv_fields.due, hinv_fields.nd_solicit_at])
+      (by frame_same using hinv_fields)
       (by frame_same [hqat, hq'_dups])
       (by
         state_frame_rest

@@ -399,11 +399,11 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     subst hja; exact hjeq ▸ List.getElem?_eq_getElem hj
   have hlen8 : s1.nd.dests.val.length = 8 := s1.nd.dests.property
   have inv' : StateInv c s' q' := by
-    have hnd_f : LinkLayerNdCore.DestUpdateFields s1.nd nd' := by
-      rw [hnd'_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    have hnd_f : LinkRecord.Keeps [.ndGeneration, .ndDests, .ndDestNext] s1 s' := by
+      dsimp only [s']; frame_same [hnd'_eq]
     refine
       (LinkStateFrame.inv_frame inv1 [.ndGeneration, .ndDests, .ndDestNext] [.ndDest]
-        (by frame_same [hnd_f.random, hnd_f.dad_transmits, hnd_f.loopback, hnd_f.own_len, hnd_f.own, hnd_f.retrans_ms, hnd_f.cache, hnd_f.reachable_ms, hnd_f.ns_unheld, hnd_f.routers, hf, hnd_f.base_reachable_ms, hnd_f.cur_hop_limit, hnd_f.link_mtu, hnd_f.enabled, hnd_f.enabled_at, hnd_f.solicitations, hnd_f.rs_delay, hnd_f.last_rs, hnd_f.solicit_at])
+        (by frame_same using hnd_f)
         (by frame_same)
         (by
           state_frame_rest
@@ -850,42 +850,21 @@ theorem own_inv_after_refresh {c : _root_.Link.Calls.Config} {s1 sf : ArrayLink}
     rw [haddr, href', hsent']
     exact hri
 
+/-- What a Router Advertisement changes from `s1_rl` to `sf`: the parts in
+`keeps`'s list, of which these fields get their new values. -/
 structure RouterRefreshFields (sf s1_rl s2 s4 : ArrayLink)
     (base_new reach_new retrans_new : U64) (hop_new : U8) (mtu_new : U32)
     (random_new : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) : Prop where
-  medium : sf.medium = s1_rl.medium
-  address : sf.address = s1_rl.address
-  addresses : sf.addresses = s1_rl.addresses
-  addresses_len : sf.addresses_len = s1_rl.addresses_len
-  neighbours : sf.neighbours = s1_rl.neighbours
-  keep_ms : sf.keep_ms = s1_rl.keep_ms
-  owed : sf.owed = s1_rl.owed
-  owed_start : sf.owed_start = s1_rl.owed_start
-  owed_len : sf.owed_len = s1_rl.owed_len
-  owed_up_start : sf.owed_up_start = s1_rl.owed_up_start
+  keeps : LinkRecord.Keeps [.ipv4Broadcasts, .owedUp, .owedUpLen, .due, .ndOwn, .ndCache, .ndBaseReachableMs,
+    .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndSolicitAt, .ndRandom, .ndGeneration] s1_rl sf
   owed_up : sf.owed_up = s2.owed_up
   owed_up_len : sf.owed_up_len = s2.owed_up_len
-  now : sf.now = s1_rl.now
-  unheld_since : sf.unheld_since = s1_rl.unheld_since
-  arp_due : sf.arp_due = s1_rl.arp_due
-  nd_own_len : sf.nd.own_len = s1_rl.nd.own_len
-  nd_routers : sf.nd.routers = s1_rl.nd.routers
   nd_base_reachable_ms : sf.nd.base_reachable_ms = base_new
   nd_reachable_ms : sf.nd.reachable_ms = reach_new
   nd_retrans_ms : sf.nd.retrans_ms = retrans_new
   nd_cur_hop_limit : sf.nd.cur_hop_limit = hop_new
   nd_link_mtu : sf.nd.link_mtu = mtu_new
-  nd_dad_transmits : sf.nd.dad_transmits = s1_rl.nd.dad_transmits
-  nd_loopback : sf.nd.loopback = s1_rl.nd.loopback
-  nd_solicitations : sf.nd.solicitations = s1_rl.nd.solicitations
   nd_solicit_at : sf.nd.solicit_at = s4.nd.solicit_at
-  nd_dests : sf.nd.dests = s1_rl.nd.dests
-  nd_enabled : sf.nd.enabled = s1_rl.nd.enabled
-  nd_enabled_at : sf.nd.enabled_at = s1_rl.nd.enabled_at
-  nd_rs_delay : sf.nd.rs_delay = s1_rl.nd.rs_delay
-  nd_last_rs : sf.nd.last_rs = s1_rl.nd.last_rs
-  nd_ns_unheld : sf.nd.ns_unheld = s1_rl.nd.ns_unheld
-  nd_dest_next : sf.nd.dest_next = s1_rl.nd.dest_next
   nd_random : sf.nd.random = random_new
 
 end LinkLayerNdRecv

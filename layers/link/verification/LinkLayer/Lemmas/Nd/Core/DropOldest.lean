@@ -459,13 +459,12 @@ theorem drop_oldest_unresolved_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
                          silent := hsilent,
                          inv := ?_ }⟩
   have hinv_m := inv.with_missedDeadline m (fun h => hm.mpr (Or.inl h))
-  have hsf : LinkOwedFrame s s' := by
-    rw [hs'_eq]
-    exact { medium := rfl, address := rfl, addresses := rfl, addresses_len := rfl, neighbours := rfl, keep_ms := rfl, nd := rfl, owed_up := rfl, owed_up_start := rfl, owed_up_len := rfl, now := rfl, due := rfl, unheld_since := rfl, arp_due := rfl }
+  have hsf : LinkRecord.Keeps [.owed, .owedStart, .owedLen] s s' := by
+    frame_same [hs'_eq]
   rw [hq'_eq] at hnd' ⊢
   exact
     (LinkStateFrame.inv_frame hinv_m [.owed, .owedStart, .owedLen] [.ndOwedNa]
-      (by frame_same [hsf.address, hsf.keep_ms, hs'_eq, hsf.nd, hsf.now, hsf.addresses_len, hsf.addresses, hsf.neighbours, hsf.unheld_since, hsf.arp_due, hsf.owed_up_start, hsf.owed_up_len, hsf.owed_up, hsf.due])
+      (by frame_same using hsf)
       (by frame_same)
       (by
         state_frame_rest

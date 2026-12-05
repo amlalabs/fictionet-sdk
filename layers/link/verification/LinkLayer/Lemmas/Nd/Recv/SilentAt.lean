@@ -702,39 +702,4 @@ theorem missed_of_dropped_mem {c : _root_.Link.Calls.Config} {s : ArrayLink}
     refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hanyc, hres, hexp⟩)))⟩
     exact hperm.mem_iff.mpr (List.mem_append_left live hx)
 
-structure DuplicateKeptFields (s s' : ArrayLink) : Prop where
-  medium : s'.medium = s.medium
-  address : s'.address = s.address
-  addresses : s'.addresses = s.addresses
-  addresses_len : s'.addresses_len = s.addresses_len
-  neighbours : s'.neighbours = s.neighbours
-  keep_ms : s'.keep_ms = s.keep_ms
-  owed : s'.owed = s.owed
-  owed_start : s'.owed_start = s.owed_start
-  owed_len : s'.owed_len = s.owed_len
-  owed_up_start : s'.owed_up_start = s.owed_up_start
-  now : s'.now = s.now
-  due : s'.due = s.due
-  unheld_since : s'.unheld_since = s.unheld_since
-  arp_due : s'.arp_due = s.arp_due
-  nd_own_len : s'.nd.own_len = s.nd.own_len
-  nd_cache : s'.nd.cache = s.nd.cache
-  nd_routers : s'.nd.routers = s.nd.routers
-  nd_base_reachable_ms : s'.nd.base_reachable_ms = s.nd.base_reachable_ms
-  nd_reachable_ms : s'.nd.reachable_ms = s.nd.reachable_ms
-  nd_retrans_ms : s'.nd.retrans_ms = s.nd.retrans_ms
-  nd_cur_hop_limit : s'.nd.cur_hop_limit = s.nd.cur_hop_limit
-  nd_link_mtu : s'.nd.link_mtu = s.nd.link_mtu
-  nd_dad_transmits : s'.nd.dad_transmits = s.nd.dad_transmits
-  nd_loopback : s'.nd.loopback = s.nd.loopback
-  nd_solicitations : s'.nd.solicitations = s.nd.solicitations
-  nd_solicit_at : s'.nd.solicit_at = s.nd.solicit_at
-  nd_dests : s'.nd.dests = s.nd.dests
-  nd_enabled : s'.nd.enabled = s.nd.enabled
-  nd_enabled_at : s'.nd.enabled_at = s.nd.enabled_at
-  nd_rs_delay : s'.nd.rs_delay = s.nd.rs_delay
-  nd_last_rs : s'.nd.last_rs = s.nd.last_rs
-  nd_ns_unheld : s'.nd.ns_unheld = s.nd.ns_unheld
-  nd_dest_next : s'.nd.dest_next = s.nd.dest_next
-
 end LinkLayerNdRecv

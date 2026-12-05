@@ -137,23 +137,6 @@ abbrev RsFieldsKept (s s' : ArrayLink) : Prop :=
   RsFieldsKeptFields s.nd.solicitations s.nd.enabled_at s.nd.rs_delay s.nd.last_rs s.nd.solicit_at
     s'.nd.solicitations s'.nd.enabled_at s'.nd.rs_delay s'.nd.last_rs s'.nd.solicit_at
 
-/-- Frame predicate for operations that change only the `owed` ring on `ArrayLink`. -/
-structure LinkOwedFrame (before after : ArrayLink) : Prop where
-  medium : after.medium = before.medium
-  address : after.address = before.address
-  addresses : after.addresses = before.addresses
-  addresses_len : after.addresses_len = before.addresses_len
-  neighbours : after.neighbours = before.neighbours
-  keep_ms : after.keep_ms = before.keep_ms
-  nd : after.nd = before.nd
-  owed_up : after.owed_up = before.owed_up
-  owed_up_start : after.owed_up_start = before.owed_up_start
-  owed_up_len : after.owed_up_len = before.owed_up_len
-  now : after.now = before.now
-  due : after.due = before.due
-  unheld_since : after.unheld_since = before.unheld_since
-  arp_due : after.arp_due = before.arp_due
-
 /-- Number of active (`Incomplete`, `Delay`, or `Probe`) Neighbor Cache entries. -/
 def activeCount (cache : List nd.Neighbour6) : Nat :=
   cache.countP fun n => n.address != 0#u128 && !n.failed && match n.entry.reach with

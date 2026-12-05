@@ -636,14 +636,11 @@ theorem router_lifetime_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
     · change { s with nd := s'.nd, due := s'.due } = _
       rw [hs'_nd]
     · have hinv_m := inv.with_missedDeadline m (by rw [hqra_eq] at hm_mono; exact hm_mono)
-      have hsf_fields : LinkFieldsKept s s' ∧
-          s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len :=
-        ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
-      obtain ⟨hsf, hsf_owed, hsf_owed_start, hsf_owed_len⟩ := hsf_fields
+      have hsf : LinkRecord.Keeps [.due, .ndRouters, .ndGeneration, .ndDests] s s' := by frame_same [hs'_nd]
       rw [hq1_eq, hqra_eq] at hrouters_eq' hdests_eq' ⊢
       exact
         (LinkStateFrame.inv_frame hinv_m [.due, .ndRouters, .ndGeneration, .ndDests] [.ndRouters, .ndDest]
-          (by frame_same [hsf.address, hsf.keep_ms, hs'_nd, hsf.now, hsf.addresses_len, hsf.addresses, hsf.neighbours, hsf.unheld_since, hsf.arp_due, hsf_owed_start, hsf_owed_len, hsf_owed, hsf.owed_up_start, hsf.owed_up_len, hsf.owed_up])
+          (by frame_same using hsf)
           (by frame_same)
           (by
             state_frame_rest

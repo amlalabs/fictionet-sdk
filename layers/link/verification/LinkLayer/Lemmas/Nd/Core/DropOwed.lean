@@ -825,10 +825,8 @@ theorem withdraw_core {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     rw [hs'_wo_eq, hs1_eq]
   have hs'_nd : s'.nd = { s.nd with own := s'.nd.own, own_len := s'.nd.own_len, generation := s'.nd.generation } := by
     rw [hs'_wo_eq, hs1_nd]
-  have hs'_keep_fields : LinkFieldsKept s s' ∧
-      s'.owed = s1.owed ∧ s'.owed_start = s1.owed_start ∧ s'.owed_len = s1.owed_len := by
-    rw [hs'_wo_eq, hs1_eq]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
-  obtain ⟨hs'_keep, hs'_keep_owed, hs'_keep_owed_start, hs'_keep_owed_len⟩ := hs'_keep_fields
+  have hs'_keep : LinkRecord.Keeps [.owed, .owedStart, .owedLen, .due, .ndOwn, .ndOwnLen, .ndGeneration] s s' := by frame_same [hs'_eq_s]
+  have hs'_keep1 : LinkRecord.Keeps [.due, .ndOwn, .ndOwnLen, .ndGeneration] s1 s' := by frame_same [hs'_wo_eq]
   rw [hs1_nd] at hs'_len hs'_take
   have hown_filter_eq : own' =
       ((s.nd.own.val.take s.nd.own_len.val).filter (fun o => o.address != address)).filterMap (fun o =>
@@ -1008,21 +1006,21 @@ theorem withdraw_core {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     have hs1_d : s1.due = s.due := by rw [hs1_eq]
     rw [hs1_d]; exact hd
   refine ⟨s', hw_exec, hs'_eq_s, hs'_len, hs'_take,
-    by rw [hs'_keep_owed, hs'_keep_owed_start, hs'_keep_owed_len]; exact hs1_nds, ?_⟩
+    by rw [hs'_keep1.owed, hs'_keep1.owed_start, hs'_keep1.owed_len]; exact hs1_nds, ?_⟩
   exact
     (LinkStateFrame.inv_frame hinv_m [.owed, .owedStart, .owedLen, .due, .ndOwn, .ndOwnLen, .ndGeneration] [.dups, .ndOwn, .ndOwedNa]
-      (by frame_same [hs'_keep.medium, hs'_keep.address, hs'_keep.keep_ms, hs'_wo_eq, hs1_eq, hs'_nd, hs'_keep.now, hs'_keep.addresses_len, hs'_keep.addresses, hs'_keep.neighbours, hs'_keep.unheld_since, hs'_keep.arp_due, hs'_keep_owed_start, hs'_keep_owed_len, hs'_keep_owed, hs1_arps, hs'_keep.owed_up_start, hs'_keep.owed_up_len, hs'_keep.owed_up, hs'_len, hs'_take])
+      (by frame_same using hs'_keep)
       (by frame_same)
       (by
         state_frame_rest
         case owedStartLt =>
-          rw [hs'_keep_owed_start]; exact hs1_ost
+          rw [hs'_keep1.owed_start]; exact hs1_ost
         case owedLenLe =>
-          rw [hs'_keep_owed_len]; exact hs1_olen
+          rw [hs'_keep1.owed_len]; exact hs1_olen
         case owedArpRel =>
-          rw [hs'_keep.address, hs'_keep_owed, hs'_keep_owed_start, hs'_keep_owed_len, hs1_arps]; exact inv.owed_arp_rel
+          rw [hs'_keep.address, hs'_keep1.owed, hs'_keep1.owed_start, hs'_keep1.owed_len, hs1_arps]; exact inv.owed_arp_rel
         case owedNdRel =>
-          rw [hs'_keep.address, hs'_keep_owed, hs'_keep_owed_start, hs'_keep_owed_len, hs'_keep.now]; exact howed_nd_w
+          rw [hs'_keep.address, hs'_keep1.owed, hs'_keep1.owed_start, hs'_keep1.owed_len, hs'_keep.now]; exact howed_nd_w
         case ownLenLe =>
           rw [hs'_len]; have := inv.own_len_le; split_ifs <;> omega
         case ownNonzero =>
@@ -1050,23 +1048,6 @@ theorem withdraw_core {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         case dueBoundFld =>
           exact hs'_due hs1_due_b))
 
-/-- Spec for `discovery.Link.install` on a valid IPv6 address when either
-already present or below the 4-slot table capacity. -/
-private structure InstallKeepFields (s s1_a s3 s' : ArrayLink) : Prop where
-  medium : s'.medium = s.medium
-  address : s'.address = s.address
-  addresses : s'.addresses = s.addresses
-  addresses_len : s'.addresses_len = s.addresses_len
-  neighbours : s'.neighbours = s.neighbours
-  keep_ms : s'.keep_ms = s.keep_ms
-  owed : s'.owed = s1_a.owed
-  owed_start : s'.owed_start = s1_a.owed_start
-  owed_len : s'.owed_len = s1_a.owed_len
-  now : s'.now = s.now
-  due : s'.due = s3.due
-  unheld_since : s'.unheld_since = s.unheld_since
-  arp_due : s'.arp_due = s.arp_due
-
 /-- What `install_spec` gives about `s'`, `own'`, `reports`, `q'`. -/
 structure InstallSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (address : U128) (anycast : Bool) (s' : ArrayLink) (own' : List _root_.Link.Nd.Host.OwnAddress) (reports : List StackBoundary.AddressReport) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.install Mem s s.now address anycast = ok s'
@@ -1078,6 +1059,8 @@ structure InstallSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _r
   inv : StateInv c s' q'
   capacity : (ResolutionCapacity s → ResolutionCapacity s')
 
+/-- Spec for `discovery.Link.install` on a valid IPv6 address when either
+already present or below the 4-slot table capacity. -/
 theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (address : U128) (anycast : Bool)
     (hvalid : address ≠ 0#u128 ∧ address ≠ 1#u128 ∧ address.val / 2 ^ 120 ≠ 0xff ∧
@@ -1582,9 +1565,12 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       solicitations := s2.nd.solicitations, solicit_at := s2.nd.solicit_at,
       rs_delay := s2.nd.rs_delay, last_rs := s2.nd.last_rs } := by
     rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]
-  have hs'_keep : InstallKeepFields s s1_a s3 s' := by
-    rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]
-    exact { medium := rfl, address := rfl, addresses := rfl, addresses_len := rfl, neighbours := rfl, keep_ms := rfl, owed := rfl, owed_start := rfl, owed_len := rfl, now := rfl, due := rfl, unheld_since := rfl, arp_due := rfl }
+  have hs'_keep : LinkRecord.Keeps ([.ipv4Broadcasts, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .due] ++ LinkRecord.ndParts) s s' := by
+    rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]; frame_same
+  have hs'_keep_a : LinkRecord.Keeps ([.owedUp, .owedUpLen, .due] ++ LinkRecord.ndParts) s1_a s' := by
+    rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]; frame_same [hs1a_eq]
+  have hs'_keep3 : LinkRecord.Keeps [.owedUp, .owedUpLen, .ndOwn, .ndOwnLen, .ndGeneration] s3 s' := by
+    rw [hs'_eq4]; dsimp only [s4_pre]; frame_same
   have hnot_in_s1 : ∀ o ∈ s1.nd.own.val.take s1.nd.own_len.val, o.address ≠ address := by
     intro o ho; rw [hs1_take] at ho
     have := (List.mem_filter.mp ho).2; simpa using this
@@ -1696,7 +1682,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           split_ifs <;> exact List.mem_append_left _ (List.mem_filter.mpr ⟨ho, by simp [hop.1, hxa]⟩)
     have hl_f : List.Forall₂ (NdNaRel c q' s'.address)
         (owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8)) (lv.filter p_comb) := by
-      rw [hs'_keep.address, hs'_keep.owed, hs'_keep.owed_start, hs'_keep.owed_len, hs1a_nds]
+      rw [hs'_keep.address, hs'_keep_a.owed, hs'_keep_a.owed_start, hs'_keep_a.owed_len, hs1a_nds]
       have hgen : ∀ (xs : List ndwire.NdOut) (ys : List _root_.Link.Calls.Solicited),
           List.Forall₂ (NdNaRel c q s.address) xs ys →
           List.Forall₂ (NdNaRel c q' s.address)
@@ -1896,7 +1882,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
   refine ⟨s', own', reports, q', hinst_exec, hstep, hrs_post, ?_, keepsCapacity⟩
   exact
     (LinkStateFrame.inv_frame hinv_m [.addresses, .addressesLen, .ipv4Broadcasts, .neighbours, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .now, .due, .unheldSince, .arpDue, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndDadTransmits, .ndLoopback, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext] [.dups, .ndCache, .ndOwn, .ndStarted, .ndDadTimes, .ndRouters, .ndOwedNa, .ndEnabled, .ndOwedUp, .ndDadRefused]
-      (by frame_same [hs'_keep.medium, hs'_keep.address, hs'_keep.keep_ms, hs'_eq4, hs3_eq_due.1, hs2_eq, hs1_eq, hs'_nd, hs'_keep.now, hs'_keep.addresses_len, hs'_keep.addresses, hs'_keep.neighbours, hs'_keep.unheld_since, hs'_keep.arp_due, hs'_keep.owed_start, hs'_keep.owed_len, hs'_keep.owed, hs1a_arps, hs1_take, hs1_nd_eq, hs2_en.1, hs2_en.2.2.2.1, hs2_en.2.1, hs2_en.2.2.2.2, hs'_keep.due])
+      (by frame_same using hs'_keep)
       (by frame_same [hqen])
       (by
         state_frame_rest
@@ -1945,11 +1931,11 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
         case nbArpCooldown =>
           rw [hs'_eq4]; dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]; exact inv.nb_arp_cooldown
         case owedStartLt =>
-          rw [hs'_keep.owed_start]; exact hs1a_ost
+          rw [hs'_keep_a.owed_start]; exact hs1a_ost
         case owedLenLe =>
-          rw [hs'_keep.owed_len]; exact hs1a_olen
+          rw [hs'_keep_a.owed_len]; exact hs1a_olen
         case owedArpRel =>
-          rw [hs'_keep.address, hs'_keep.owed, hs'_keep.owed_start, hs'_keep.owed_len, hs1a_arps]
+          rw [hs'_keep.address, hs'_keep_a.owed, hs'_keep_a.owed_start, hs'_keep_a.owed_len, hs1a_arps]
           exact inv.owed_arp_rel
         case owedNdRel =>
           exact howed_nd'
@@ -2159,7 +2145,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
             rw [hs2_en.1, hea, hs2_en.2.2.2.1, hrd]
             exact ⟨rfl, (inv.rs_solicit_at (by rw [← hsa, ← hs2_en.2.2.1]; exact hne)).2⟩
         case dueBoundFld =>
-          unfold dueBound; rw [hs'_nd, hs'_keep.due]; dsimp only
+          unfold dueBound; rw [hs'_nd, hs'_keep3.due]; dsimp only
           have hdb1 := hs1_due_b
           refine ⟨by omega, ?_, ?_, ?_⟩
           · intro j hj o hget hst

@@ -644,41 +644,6 @@ theorem set_dest_pure (n : ArrayNd) (dst hop : U128) (hnext : n.dest_next.val < 
       exact hnodup j at0.val hj hat0_lt8 hjne d d0 hd hd0 (heq ▸ hdst_nz) (hd0_eq ▸ hdst_nz) (heq.trans hd0_eq.symm)
     · exact Or.inl ⟨d0, hd0, Or.inl hd0_eq⟩
 
-structure LinkFieldsKept (before after : ArrayLink) : Prop where
-  medium : after.medium = before.medium
-  address : after.address = before.address
-  addresses : after.addresses = before.addresses
-  addresses_len : after.addresses_len = before.addresses_len
-  neighbours : after.neighbours = before.neighbours
-  keep_ms : after.keep_ms = before.keep_ms
-  owed_up : after.owed_up = before.owed_up
-  owed_up_start : after.owed_up_start = before.owed_up_start
-  owed_up_len : after.owed_up_len = before.owed_up_len
-  now : after.now = before.now
-  unheld_since : after.unheld_since = before.unheld_since
-  arp_due : after.arp_due = before.arp_due
-
-structure DestUpdateFields (before after : ArrayNd) : Prop where
-  own : after.own = before.own
-  own_len : after.own_len = before.own_len
-  cache : after.cache = before.cache
-  routers : after.routers = before.routers
-  base_reachable_ms : after.base_reachable_ms = before.base_reachable_ms
-  reachable_ms : after.reachable_ms = before.reachable_ms
-  retrans_ms : after.retrans_ms = before.retrans_ms
-  cur_hop_limit : after.cur_hop_limit = before.cur_hop_limit
-  link_mtu : after.link_mtu = before.link_mtu
-  dad_transmits : after.dad_transmits = before.dad_transmits
-  loopback : after.loopback = before.loopback
-  solicitations : after.solicitations = before.solicitations
-  solicit_at : after.solicit_at = before.solicit_at
-  enabled : after.enabled = before.enabled
-  enabled_at : after.enabled_at = before.enabled_at
-  rs_delay : after.rs_delay = before.rs_delay
-  last_rs : after.last_rs = before.last_rs
-  ns_unheld : after.ns_unheld = before.ns_unheld
-  random : after.random = before.random
-
 /-- What `set_dest_spec` gives about `nd'`, `es`, `q1`. -/
 structure SetDestSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (dst : U128) (hop : U128) (nd' : ArrayNd) (es : List _root_.Link.Calls.Ev) (q1 : _root_.Link.Calls.State) : Prop where
   run : nd.Nd.set_dest Mem s.nd dst hop = ok nd'
@@ -743,12 +708,10 @@ theorem set_dest_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           (fun d => ip6Of d.hop)) →
       StateInv c { s with nd := nd' } q' := by
     intro q' hq' hdeq
-    have hnd_f : DestUpdateFields s.nd nd' := by
-      rw [hnd'_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     rw [hq']
     exact
       (LinkStateFrame.inv_frame inv [.ndGeneration, .ndDests, .ndDestNext] [.ndDest]
-        (by frame_same [hnd_f.random, hnd_f.dad_transmits, hnd_f.loopback, hnd_f.own_len, hnd_f.own, hnd_f.retrans_ms, hnd_f.cache, hnd_f.reachable_ms, hnd_f.ns_unheld, hnd_f.routers, hnd_f.base_reachable_ms, hnd_f.cur_hop_limit, hnd_f.link_mtu, hnd_f.enabled, hnd_f.enabled_at, hnd_f.solicitations, hnd_f.rs_delay, hnd_f.last_rs, hnd_f.solicit_at])
+        (by frame_same [hnd'_eq])
         (by frame_same)
         (by
           state_frame_rest

@@ -192,9 +192,8 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
               rw [hat_eq, When.At.injEq] at ht'_eq; subst ht'_eq
               exact ⟨ha, ht'_v.symm⟩
             · rw [ite_eq_right ha, hat_eq] at hr6; cases hr6
-          have hs1_f : LinkOwedFrame s s1 := by
-            rw [hs1_eq]
-            exact { medium := rfl, address := rfl, addresses := rfl, addresses_len := rfl, neighbours := rfl, keep_ms := rfl, nd := rfl, owed_up := rfl, owed_up_start := rfl, owed_up_len := rfl, now := rfl, due := rfl, unheld_since := rfl, arp_due := rfl }
+          have hs1_f : LinkRecord.Keeps [.owed, .owedStart, .owedLen] s s1 := by
+            frame_same [hs1_eq]
           have hstep_exp : ∃ es1 q1,
               Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 ∧
               (∀ e ∈ es1, SilentAt c s.now.val e) ∧
@@ -242,7 +241,7 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
                 hclean1, ?_⟩
               exact
                 (LinkStateFrame.inv_frame hinv_m [.owed, .owedStart, .owedLen] [.ndOwedNa]
-                  (by frame_same [hs1_f.address, hs1_f.keep_ms, hs1_eq, hs1_f.nd, hs1_f.now, hs1_f.addresses_len, hs1_f.addresses, hs1_f.neighbours, hs1_f.unheld_since, hs1_f.arp_due, hs1_f.owed_up_start, hs1_f.owed_up_len, hs1_f.owed_up, hs1_f.due])
+                  (by frame_same using hs1_f)
                   (by frame_same)
                   (by
                     state_frame_rest
@@ -284,7 +283,7 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
               refine ⟨[], q, .nil rfl, by simp, hclean1, ?_⟩
               exact
                 (LinkStateFrame.inv_frame inv [.owed, .owedStart, .owedLen] []
-                  (by frame_same [hs1_f.address, hs1_f.keep_ms, hs1_eq, hs1_f.nd, hs1_f.now, hs1_f.addresses_len, hs1_f.addresses, hs1_f.neighbours, hs1_f.unheld_since, hs1_f.arp_due, hs1_f.owed_up_start, hs1_f.owed_up_len, hs1_f.owed_up, hs1_f.due])
+                  (by frame_same using hs1_f)
                   (by frame_same)
                   (by
                     state_frame_rest
