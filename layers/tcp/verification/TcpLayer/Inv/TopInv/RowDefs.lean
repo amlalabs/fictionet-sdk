@@ -13,6 +13,7 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.OwedItemMatches
 import TcpLayer.Inv.TopInv.RowCongestionHistory
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
@@ -123,54 +124,6 @@ def endsToPair (e : conn.Ends) : Lookup.Pair AddressesRoutes.Address :=
     | .V4 l r => (.v4 l.bv, .v4 r.bv)
     | .V6 l r => (.v6 l.bv, .v6 r.bv)
   ⟨⟨la, UInt16.ofNat e.local_port.val⟩, ⟨ra, UInt16.ofNat e.remote_port.val⟩⟩
-
-/-- Row's `Owed` entry matches a queued `HostCalls.QueuedReply` entry. -/
-def OwedItemMatches (o : Owed) (entry : QueuedReply) : Prop :=
-  let src := match o.ends.network with
-    | .V4 l _ => AddressesRoutes.Address.v4 l.bv
-    | .V6 l _ => AddressesRoutes.Address.v6 l.bv
-  let dst := match o.ends.network with
-    | .V4 _ r => AddressesRoutes.Address.v4 r.bv
-    | .V6 _ r => AddressesRoutes.Address.v6 r.bv
-  let net := match o.ends.network with
-    | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
-    | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
-  match entry with
-  | .reply a seg bs =>
-      a.destination = src ∧ a.source = dst ∧
-      o.tos = 0#u8 ∧ o.hop_limit = none ∧
-      seg.header.srcPort = UInt16.ofNat o.ends.local_port.val ∧
-      seg.header.dstPort = UInt16.ofNat o.ends.remote_port.val ∧
-      seg.header.seq = UInt32.ofNat o.seq.val ∧
-      seg.header.ack = UInt32.ofNat o.ack.val ∧
-      seg.header.flags = Flags.ofNat o.flags.val ∧
-      seg.header.window = 0 ∧
-      seg.header.urgent = 0 ∧
-      seg.data = [] ∧
-      seg.options = (if o.ts_present then
-        [TcpProtoSpec.TcpOption.timestamps (UInt32.ofNat o.ts_val.val) (UInt32.ofNat o.ts_ecr.val)]
-      else []) ∧
-      bs = TcpProtoSpec.WireRoundTrip.encode net seg ∧
-      Encodes net seg bs
-  | .conn src' dst' tx more =>
-      src' = src ∧ dst' = dst ∧
-      o.tos.val / 4 = more.diffserv ∧
-      (∀ v, o.hop_limit = some v → v.val = more.ttl) ∧
-      tx.seg.header.srcPort = UInt16.ofNat o.ends.local_port.val ∧
-      tx.seg.header.dstPort = UInt16.ofNat o.ends.remote_port.val ∧
-      tx.seg.header.seq = UInt32.ofNat o.seq.val ∧
-      tx.seg.header.ack = UInt32.ofNat o.ack.val ∧
-      tx.seg.header.flags = Flags.ofNat o.flags.val ∧
-      tx.seg.header.window = 0 ∧
-      tx.seg.header.urgent = 0 ∧
-      tx.seg.data = [] ∧
-      tx.seg.options = (if o.ts_present then
-        [TcpProtoSpec.TcpOption.timestamps (UInt32.ofNat o.ts_val.val) (UInt32.ofNat o.ts_ecr.val)]
-      else []) ∧
-      tx.bytes = TcpProtoSpec.WireRoundTrip.encode net tx.seg ∧
-      tx.dontFragment = true ∧
-      tx.ect = ((o.tos.val % 4 == 2) || (o.tos.val % 4 == 1)) ∧
-      Encodes net tx.seg tx.bytes
 
 /-- The recorded clock and the selected ISS of a fresh connection. -/
 def FreshIssSelected {B E : Type} (key : Std.Array U8 32#usize) (row : conn.Conn B E) : Prop :=

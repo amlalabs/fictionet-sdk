@@ -270,7 +270,9 @@ theorem zwp_probe_since_far_counterexample
     seq.FAR 50#u64 200#u64 200#u64 0#u8 conn.Answered.Yes conn.FirstHandoff.None 60000#u64
   refine ⟨row, 200#u64, trivial, by decide, ?_, rfl, rfl, ?_, ?_, ?_⟩
   · decide
-  · refine ⟨?_, ?_, ?_, ?_, by decide, ?_⟩
+  · refine
+      { time_wait_not_due := ?_, wake_due := ?_, idle_kept := ?_,
+        retransmit_due := ?_, outstanding := by decide, r2_not_hit := ?_ }
     · intro h; cases h.1
     · refine ⟨by decide, ?_⟩
       change (200#u64).val < seq.FAR.val

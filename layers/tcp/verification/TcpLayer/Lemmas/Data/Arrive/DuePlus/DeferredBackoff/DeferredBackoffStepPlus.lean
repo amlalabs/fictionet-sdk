@@ -185,7 +185,7 @@ theorem deferred_backoff_step_plus
   have armed : row.timers.retransmit ≠ seq.FAR := fun h0 => by
     rw [h0] at hretFar; exact Nat.lt_irrefl _ hretFar
   have hrec : RowRecovery row inc := hRowsPlus.recovery hslot hlast
-  obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hready.idle
+  obtain ⟨_, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hready.idle
   have hnoR2R : ¬ RtoR2Hit ready clk := by
     intro hit
     apply hnoR2
@@ -527,14 +527,14 @@ theorem deferred_backoff_step_plus
   have hcongClean := cong_clean_of_row hm0 hiss huna h8 htr0
   have hkeepFromLe : row.keep_alive_from.val ≤ row1.keep_alive_from.val := by
     rw [hwf.keep_alive_from]
-    rcases hready.idle with rfl | ⟨_, _, _, _, _, _, hr1, rfl, _⟩
+    rcases hready.idle with rfl | ⟨_, _, rfl, rearmed⟩
     · exact le_refl _
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> [exact le_refl _; exact le_refl _; exact b21.trans hle]
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> [exact le_refl _; exact le_refl _; exact b21.trans hle]
   have hkeepFromNow : row1.keep_alive_from.val ≤ clk.val := by
     rw [hwf.keep_alive_from]
-    rcases hready.idle with rfl | ⟨_, _, _, _, _, _, hr1, rfl, _⟩
+    rcases hready.idle with rfl | ⟨_, _, rfl, rearmed⟩
     · exact b21.trans hle
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> [exact b21.trans hle; exact b21.trans hle; exact le_refl _]
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> [exact b21.trans hle; exact b21.trans hle; exact le_refl _]
   have hbounds : HasFourTuple row.state → RowBounds row := fun _ => ⟨hiss, h3.trans h4, (span_of_room h6)⟩
   have hrttMark : marked.rtt = row.rtt := by
     have hreadyRtt : ready.rtt = row.rtt := by
@@ -745,7 +745,7 @@ theorem deferred_backoff_step_plus
         (hwf.keep_alive_owed.imp_right (fun h => ⟨h.1, h.2.2⟩))
     cases ho : row.idle
     · have hidleOffM : marked.idle = .Off := hmarkedIdle.trans ho
-      rcases hready.idle with hId | ⟨hon, _⟩
+      rcases hready.idle with hId | ⟨_, _, _, rearmed⟩
       · rcases hidleCases with ⟨_, rfl⟩ | ⟨honM, _⟩
         · have h1 := hS.idle_deadlines_exact.2.2.1 ho
           have hreadyKaUt : ready.keep_alive_at = row.keep_alive_at ∧
@@ -767,7 +767,9 @@ theorem deferred_backoff_step_plus
             fun hon => absurd (hwf.idle.trans ho) (by rw [hon]; exact fun h => nomatch h)⟩
           rw [hk1.1, hk1.2.1, hk1.2.2, Nat.min_self]
         · rw [show marked.incarnation.idle = marked.idle from rfl, hidleOffM] at honM; cases honM
-      · rw [ho] at hon; cases hon
+      · have hon := rearmed.idle_on
+        rw [ho] at hon
+        cases hon
     · have honM : marked.idle = .On := hmarkedIdle.trans ho
       rcases hidleCases with ⟨hoffM, _⟩ | ⟨_, ko, _, _, _, _, _, harm, _⟩
       · rw [show marked.incarnation.idle = marked.idle from rfl, honM] at hoffM; cases hoffM

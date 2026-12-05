@@ -345,7 +345,8 @@ theorem open_data_due_tick_plus
           exact finishClosed out hrelAfter hatEv hotEv (hclosed_iff_eq hrow1_cl)
         · -- `TickRtoBackoff`
           have hbr : TickRtoBackoff row clocked.clock :=
-            ⟨hnotTw, hdueClock, hnoIdle, hretDue, hout, hr2⟩
+            { time_wait_not_due := hnotTw, wake_due := hdueClock, idle_kept := hnoIdle,
+              retransmit_due := hretDue, outstanding := hout, r2_not_hit := hr2 }
           have hinputs := TcpLayerTopTimersTickRecordInputs.tickRecordInputsCs_of_rowsInvPlus
             (clk := clocked.clock) steppedRel steppedReads steppedRowsPlus steppedSlot
           obtain ⟨hres, hretry⟩ := hinputs.1 hbr init inc hcs_eq
@@ -359,11 +360,13 @@ theorem open_data_due_tick_plus
           let records := TcpLayerTopTimersTickReads.csAppend cs nm init inc (es.map Ev.entry)
           let installed : Tcp M Bf Rn Rw Ow :=
             TcpLayerTopTimersTickTake.raiseFlags row1 { clocked with rows := backC (some row1) }
-          obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-            congestion, _, fields, _, _, keptParts⟩ :=
+          obtain ⟨_, backoffRun⟩ :=
             tick_rto_shape mem.coreconvertAsRefSelf_BufferSliceU8Inst
               mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
               mem.coreconvertAsMutSelf_RunsSliceRunInst inv rfl hbr hrun0
+          have congestion := backoffRun.effects.congestion
+          have fields := backoffRun.effects.host
+          have keptParts := backoffRun.effects.preserved
           have hst1 : row1.state = row.state := keptParts .state (by decide)
           have hnamed : nm ∈ names (toHostLog (l ++ clockEvents)) := hrm0.in_names
           have hmember : inc ∈ cs nm := by rw [hcs_eq]; simp
@@ -528,7 +531,8 @@ theorem open_data_due_tick_plus
           exact UScalar.eq_of_val_eq (by omega)
         by_cases hecnHold : row.ecn.timer_hold = true
         · have hbrEcn : TickEcnRelease row clocked.clock :=
-            ⟨hnotTw, hdueClock, hnoIdle.1, hretDue, hout, hecnHold⟩
+            { time_wait_not_due := hnotTw, wake_due := hdueClock, user_timeout_not_due := hnoIdle.1,
+              retransmit_due := hretDue, no_outstanding := hout, timer_held := hecnHold }
           cases hfh : row.retrans.first_handoff with
           | None =>
             -- `TickEcnRelease` `.None`
@@ -613,7 +617,7 @@ theorem open_data_due_tick_plus
                   obtain ⟨hft', _, huna', _, ready, rowRto, _, _, _, _,
                     hready, hrto, _, _, _, hafter'⟩ :=
                     tick_deferred_heldExpiry_shape inv rfl ⟨hheld, hdead⟩ hrun0
-                  obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hready.idle
+                  obtain ⟨_, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hready.idle
                   have hmaxR : ready.send.max = ready.send.una := by
                     rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI] <;> exact huna'.symm
                   have hr2R : RtoR2Hit ready clocked.clock := by
@@ -694,7 +698,8 @@ theorem open_data_due_tick_plus
                 Or.inr ⟨rfl, hstEq, by simpa only [List.append_assoc] using hPlus1⟩⟩
         · -- `row.ecn.timer_hold = false` (`TickDeferredDue`)
           have hdefDue : TickDeferredDue row clocked.clock :=
-            ⟨hnotTw, hdueClock, hnoIdle, hretDue, hout, Bool.eq_false_iff.mpr hecnHold⟩
+            { time_wait_not_due := hnotTw, wake_due := hdueClock, idle_kept := hnoIdle,
+              retransmit_due := hretDue, no_outstanding := hout, timer_unheld := Bool.eq_false_iff.mpr hecnHold }
           have hfh : row.retrans.first_handoff = .Deferred :=
             ((deferredInputs at_ row steppedSlot inc hlast).2).unheld_deferred hft huna (fun hf => by rw [hf] at hretDue; exact Nat.lt_irrefl _ hretDue.2)
               (Bool.eq_false_iff.mpr hecnHold)
@@ -708,7 +713,7 @@ theorem open_data_due_tick_plus
               obtain ⟨hft', _, huna', _, ready, rowRto, _, _, _, _,
                 hready, hrto, _, _, _, hafter'⟩ :=
                 tick_deferred_unheld_shape inv rfl hdefDue hrun0
-              obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hready.idle
+              obtain ⟨_, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hready.idle
               have hmaxR : ready.send.max = ready.send.una := by
                 rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI] <;> exact huna'.symm
               have hr2R : RtoR2Hit ready clocked.clock := by
@@ -823,10 +828,10 @@ theorem open_data_due_tick_plus
         rowI clocked.clock (fun _ => ((inv.slot_wf.connected hft)).iss_le_una)
         ⟨inv.idle_deadlines_exact.1, fun hoff => ⟨(inv.idle_deadlines_exact.2.2.1 hoff).1,
           (inv.idle_deadlines_exact.2.2.1 hoff).2.1⟩, inv.idle_deadlines_exact.2.2.2.1⟩ hI'
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, f15, _, _, _, _, _, _⟩ := idleKept_fields hk
+
       obtain ⟨row2, hstep, a', at', pt', wt', hack_s, _, _, hrow1_tail⟩ := hcf rfl
       have hnoRtoI : ¬ (rowI.timers.retransmit.val ≤ clocked.clock.val ∧
-          rowI.timers.retransmit.val < seq.FAR.val) := by rw [f15]; exact hretDue
+          rowI.timers.retransmit.val < seq.FAR.val) := by rw [(idleKept_fields hk).timers_retransmit]; exact hretDue
       have hrow2Eq : row2 = rowI := by
         rw [ite_eq_right_of_eq_false _ _ (eq_false hnoRtoI)] at hstep; exact hstep
       subst row2

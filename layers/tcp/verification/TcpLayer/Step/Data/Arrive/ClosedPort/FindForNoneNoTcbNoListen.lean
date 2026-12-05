@@ -48,7 +48,11 @@ theorem owedItemMatches_of_closed_reply (o : Owed) (arr : Arriving)
     OwedItemMatches o (.reply arr (owedSentSeg o) (owedBytes o)) := by
   unfold OwedItemMatches
   dsimp only
-  refine ⟨hdest, hsrc, htos, hhop, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by rw [hts]; rfl, ?_, ?_⟩
+  refine {
+    destination := hdest, source := hsrc, zero_tos := htos, no_hop_limit := hhop, source_port := rfl
+    destination_port := rfl, sequence := rfl, acknowledgment := rfl, flags := rfl, window := rfl
+    urgent := rfl, payload := rfl, options := (by rw [hts]; rfl), bytes := ?_, encodes := ?_
+  }
   · cases hnet : o.ends.network with
     | V4 l r =>
       simpa only [owedBytes, owedSentSeg, hnet, TcpSegmentRfc.netOf] using

@@ -79,8 +79,10 @@ theorem tick_ecn_deferred_due
         incarnation.timers := { rowRto.timers with ack := ackAt, persist := persist, wake := wake } } := by
   obtain ⟨_, rowI, rowRto, ack, ackAt, persist, wake, kept, released, tail⟩ :=
     tick_ecn_shape_native bR bM eR eM h hnow release run
-  obtain ⟨_, _, _, _, _, _, retrans, _, _, send, _, _, _, _, _, _, _, _, _, rtt, _⟩ :=
-    idleKept_fields kept
+  have keptIdleFields := idleKept_fields kept
+  have retrans := keptIdleFields.retrans
+  have send := keptIdleFields.send
+  have rtt := keptIdleFields.rtt
   change rowI.retrans = row.retrans at retrans
   change rowI.send = row.send at send
   change rowI.rtt = row.rtt at rtt
@@ -131,8 +133,10 @@ theorem tick_ecn_deferred_not_due
         incarnation.timers := { ready.timers with ack := ackAt, persist := persist, wake := wake } } := by
   obtain ⟨_, idleRow, ready, ack, ackAt, persist, wake, kept, released, tail⟩ :=
     tick_ecn_shape_native bR bM eR eM inv clock release run
-  obtain ⟨_, _, _, _, _, _, retrans, _, _, send, _, _, _, _, _, _, _, _, _, rtt, _⟩ :=
-    idleKept_fields kept
+  have keptIdleFields := idleKept_fields kept
+  have retrans := keptIdleFields.retrans
+  have send := keptIdleFields.send
+  have rtt := keptIdleFields.rtt
   change idleRow.retrans = row.retrans at retrans
   change idleRow.send = row.send at send
   change idleRow.rtt = row.rtt at rtt
@@ -173,9 +177,14 @@ theorem tick_ecn_pacing_only_fields
   obtain ⟨idleRow, mask, deadline, ack, ackAt, persist, wake, kept, exactAt, send,
     retrans, _, _, _, tail⟩ :=
     tick_ecn_deferred_not_due bR bM eR eM inv clock release pending notDue run
-  obtain ⟨state, _, _, _, _, reports, _, _, _, _, _, ecn, _, _, _, _, _, _, _, rtt, _⟩ :=
-    idleKept_fields kept
-  obtain ⟨_, _, _, sendCold, _, karn, resend, _⟩ := TcpLayerTopTimersTickRtoShape.idleKept_more kept
+  have keptIdleFields := idleKept_fields kept
+  have state := keptIdleFields.state
+  have reports := keptIdleFields.reports
+  have ecn := keptIdleFields.ecn
+  have rtt := keptIdleFields.rtt
+  have sendCold := keptIdleFields.send_cold
+  have karn := keptIdleFields.karn
+  have resend := keptIdleFields.resend
   rw [tail]
   exact ⟨state, send, retrans, rtt, karn, resend, sendCold, reports,
     congrArg (fun state : conn.EcnState => { state with timer_hold := false }) ecn, exactAt⟩

@@ -256,7 +256,7 @@ theorem arrive_lastAck_due_closed
       wake noIdle retransmit outstanding reached (retry reached)
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, slot, _⟩ := selected.target
     have notOut : ¬ row.send.una.val < row.send.max.val :=
-      defDue.elim (fun d => d.2.2.2.2.1) (fun d => d.1.1.2.2.2.2.1)
+      defDue.elim (fun d => d.no_outstanding) (fun d => d.1.1.no_outstanding)
     exact False.elim (notOut (lastAck_una_lt_max rel slot state))
 
 /-- Unified `ArriveObl` for **any** `CLOSING` or `LAST-ACK` arrival whose due

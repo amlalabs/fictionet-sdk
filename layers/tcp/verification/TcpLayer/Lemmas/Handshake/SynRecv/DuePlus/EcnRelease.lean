@@ -146,7 +146,7 @@ theorem rowRecords_synRecv_ecn_release
   have hlimRow : (row1.cold_mask.val &&& conn.COLD_LIMITED.val) =
       (row.cold_mask.val &&& conn.COLD_LIMITED.val) := by
     have h := TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of _ _ _ _ _ mask hrcm_spec
-    obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+    obtain ⟨_, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
     rw [hrow1, hr2]
     refine h.trans ?_
     rw [hrI]
@@ -168,86 +168,86 @@ theorem rowRecords_synRecv_ecn_release
     rw [hrow1, hr2]; exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).rtt
   have hkarn : row1.karn = row.karn := by
     rw [hrow1, hr2]
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hsendCold : row1.send_cold = row.send_cold := by
     rw [hrow1, hr2]
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hagRow : row1.agreed = row.agreed := by
     rw [hrow1, hr2]
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hends : row1.ends = row.ends := by
     rw [hrow1, hr2]; exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).ends
   have hka_ms : row1.keep_alive_ms = row.keep_alive_ms := by
     rw [hrow1, hr2]
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hprobes : row1.probes_unanswered = row.probes_unanswered := by
     rw [hrow1, hr2]
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hece : row1.ecn.ece_owed = row.ecn.ece_owed := by
     rw [hrow1, hr2]
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hchal : row1.challenge = row.challenge := by
     rw [hrow1, hr2]
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hres1 : row1.incarnation.resend = row.incarnation.resend := by
     rw [hrow1, hr2]
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hpans : row1.probe_answered = row.probe_answered := by
     rw [hrow1, hr2]
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hls : row1.incarnation.last_send = row.incarnation.last_send := by
     rw [hrow1, hr2]
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hsacked : row1.sacked = row.sacked := by
     rw [hrow1, hr2]
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hrecv : row1.recv = row.recv := by
     rw [hrow1, hr2]
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hreopen : row1.reopen = row.reopen := by
     rw [hrow1, hr2]
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hlas : row1.last_ack_sent = row.last_ack_sent := by
     rw [hrow1, hr2]
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hearly : row1.early = row.early := by
     rw [hrow1, hr2]
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hset : row1.settings = row.settings := by
     rw [hrow1, hr2]
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hnow1 : row1.now = clk := by
     rw [hrow1, hr2]; change rowI.now = clk; exact idleKept_now hk
   have hnow_le : row.now.val ≤ row1.now.val := by rw [hnow1]; exact hle_now
@@ -258,14 +258,14 @@ theorem rowRecords_synRecv_ecn_release
     · rw [ite_eq_right hdue_ack] at hack_s
       have hr2_ack : r2.timers.ack = row.timers.ack := by
         rw [hr2]
-        rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+        rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
         · rfl
-        · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
       have hr2_owed : r2.ack_owed = row.ack_owed := by
         rw [hr2]
-        rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+        rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
         · rfl
-        · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
       exact TcpLayerTopRowReads.finAckOwed_of_same old.2.1.fin_ack_owed hstate
         (congrArg (·.fin) hrecv) (by rw [hrow1, hack_s.2, hr2_ack])
         (fun ho => by rw [hrow1, hack_s.1, hr2_owed]; exact ho)
@@ -376,14 +376,14 @@ theorem rowRecords_synRecv_ecn_release
       intro st unseated due
       have hisn1 : row1.isn = row.isn := by
         rw [hrow1, hr2]
-        rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+        rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
         · rfl
-        · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
       rw [hstate] at st
       rw [hsend] at unseated
       rw [hisn1] at due
       have clear := (seat st unseated due).2.2.1
-      rw [hbr.2.2.2.2.2] at clear
+      rw [hbr.timer_held] at clear
       cases clear
     case fast_recover_lt_ru =>
       -- SYN-RECEIVED has no fast recovery (`SynRecvFresh`), and the release keeps the congestion state
@@ -392,49 +392,49 @@ theorem rowRecords_synRecv_ecn_release
     case iss_guard =>
       -- SYN-RECEIVED at SND.UNA = ISS holds no ECN hold (`IssGuard`): the release does not reach it.
       have clear := (old.2.1.iss_guard (Or.inr (Or.inl hsr)) hunaEqIss).1
-      rw [hbr.2.2.2.2.2] at clear
+      rw [hbr.timer_held] at clear
       cases clear
     case isn_due_passive =>
       have hisn1 : row1.isn = row.isn := by
         rw [hrow1, hr2]
-        rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+        rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
         · rfl
-        · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
       have hop1 : row1.opened = row.opened := by
         rw [hrow1, hr2]
-        rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+        rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
         · rfl
-        · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
       exact TcpLayerTopRowReads.isnDuePassive_of_same old.2.1.isn_due_passive hstate
         (by rw [hsend]) (by rw [hsend]) hisn1 hop1 (by rw [hreopen])
     case syn_recv_unheld =>
       -- a SYN-RECEIVED row holds nothing: no release reaches it
       have c := old.2.1.syn_recv_unheld hsr
-      rw [hbr.2.2.2.2.2] at c
+      rw [hbr.timer_held] at c
       cases c
     case syn_timers_quiet =>
       -- as above: no release reaches a SYN-RECEIVED row
       have c := old.2.1.syn_recv_unheld hsr
-      rw [hbr.2.2.2.2.2] at c
+      rw [hbr.timer_held] at c
       cases c
     case syn_recv_fresh =>
       have hold := old.2.1.syn_recv_fresh
       have hisn1 : row1.isn = row.isn := by
         rw [hrow1, hr2]
-        rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+        rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
         · rfl
-        · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
       exact TcpLayerTopRowReads.synRecvFresh_of_kept hold hstate hcong hagRow
           (congrArg (·.prev_loss_end) hsendCold)
           (by
             rw [hrow1, hr2]
-            rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+            rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
             · rfl
-            · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
+            · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
           (by rw [hsend]) (by rw [hsend]) hisn1
     case rto_armed =>
       exact TcpLayerTopRowReads.rtoArmed_of_idle
-          (by rw [hsend]; exact Nat.le_of_not_lt hbr.2.2.2.2.1)
+          (by rw [hsend]; exact Nat.le_of_not_lt hbr.no_outstanding)
   have hPath1 : RowPathCong row1 inc' :=
     old.2.2.1.of_same (RowPathCong.same_state hstate) (congrArg (·.network) hends)
       (congrArg (·.path_mss) hsendCold) (congrArg (·.mss) hcong) (congrArg (·.stamps) hagRow)

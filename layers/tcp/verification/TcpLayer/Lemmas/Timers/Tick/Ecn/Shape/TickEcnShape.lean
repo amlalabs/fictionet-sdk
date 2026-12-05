@@ -63,15 +63,26 @@ timer (`ecn.timer_hold = true`).
 
 /-- The branch of `output.Conn.tick` at `now` that releases an ECN timer hold, as
 conditions on the row before the tick. -/
-def TickEcnRelease {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
-  ¬ (row.state = conn.State.TimeWait ∧
-      ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
-       (now = seq.FAR ∧ row.incarnation.tw_at_far = true))) ∧
-  (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∧
-  ¬ (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∧
-  (row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val) ∧
-  ¬ row.send.una.val < row.send.max.val ∧
-  row.ecn.timer_hold = true
+structure TickEcnRelease {B E : Type} (row : conn.Conn B E) (now : U64) : Prop where
+  time_wait_not_due : ¬ (row.state = conn.State.TimeWait ∧
+    ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
+      (now = seq.FAR ∧ row.incarnation.tw_at_far = true)))
+  wake_due : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val
+  user_timeout_not_due : ¬ (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val)
+  retransmit_due : row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val
+  no_outstanding : ¬ row.send.una.val < row.send.max.val
+  timer_held : row.ecn.timer_hold = true
+
+/-- Updating the stored clock preserves the release conditions at the same tick time. -/
+theorem TickEcnRelease.with_now {B E : Type} {row : conn.Conn B E} {now : U64}
+    (release : TickEcnRelease row now) (clock : U64) :
+    TickEcnRelease { row with now := clock } now :=
+  { time_wait_not_due := release.time_wait_not_due
+    wake_due := release.wake_due
+    user_timeout_not_due := release.user_timeout_not_due
+    retransmit_due := release.retransmit_due
+    no_outstanding := release.no_outstanding
+    timer_held := release.timer_held }
 
 /-- A connection log whose next log starts in LISTEN has ended: its last protocol
 event returned it to LISTEN or closed it. -/
@@ -174,7 +185,12 @@ theorem tick_ecn_shape_native_exact
         incarnation.ack_owed := a',
         incarnation.timers := { r2.timers with ack := at', persist := pt', wake := wt' } } := by
   subst hnow
-  obtain ⟨htw, hw, hut, hrt, hnlt, hold⟩ := hbr
+  have htw := hbr.time_wait_not_due
+  have hw := hbr.wake_due
+  have hut := hbr.user_timeout_not_due
+  have hrt := hbr.retransmit_due
+  have hnlt := hbr.no_outstanding
+  have hold := hbr.timer_held
   have hcl := h.slot_wf.closed
   have hli := h.slot_wf.listener
   have hfr := h.slot_wf.connected
@@ -224,16 +240,16 @@ theorem tick_ecn_shape_native_exact
   obtain ⟨hk, _⟩ := idle_due_kept bR bM eR eM
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) rowI now
     (fun _ => a2) hidle hI'
-  obtain ⟨_, _, _, _, _, _, _, _, _, f10, _, f12, _, _, f15, _, _, _, _, _, _⟩ := idleKept_fields hk
+  have keptIdleFields := idleKept_fields hk
   have hrtI : rowI.timers.retransmit.val ≤ now.val ∧ rowI.timers.retransmit.val < seq.FAR.val := by
-    rw [f15]; exact hrt
+    rw [keptIdleFields.timers_retransmit]; exact hrt
   have sameFlight : rowI.send.max = rowI.send.una := by
-    rw [f10]
+    rw [keptIdleFields.send]
     apply UScalar.eq_of_val_eq
     change row.send.max.val = row.send.una.val
     omega
   have held : rowI.ecn.timer_hold = true := by
-    rw [f12]
+    rw [keptIdleFields.ecn]
     exact hold
   have release : (decide (rowI.send.max = rowI.send.una) && rowI.ecn.timer_hold) = true := by
     simp [sameFlight, held]
@@ -300,8 +316,13 @@ theorem synRecv_ecn_release_quiet_fields
     ¬ (row1.timers.persist.val ≤ now.val ∧ row1.timers.persist.val < seq.FAR.val) := by
   obtain ⟨_, idleRow, ready, _, ackAt, persist, _, kept, released, ackStep,
     persistStep, _, settled⟩ := tick_ecn_shape_native_exact bR bM eR eM inv clock release run
-  obtain ⟨idleState, _, idleEnds, _, _, _, idleRet, _, _, idleSend, _, _, _, idleNow,
-    _, _, _, _, _, idleRtt, _⟩ := idleKept_fields kept
+  have keptIdleFields := idleKept_fields kept
+  have idleState := keptIdleFields.state
+  have idleEnds := keptIdleFields.ends
+  have idleRet := keptIdleFields.retrans
+  have idleSend := keptIdleFields.send
+  have idleNow := keptIdleFields.now
+  have idleRtt := keptIdleFields.rtt
   have prepared :
       ∃ deadline mask ecn, ready = { idleRow with
         incarnation.ecn := ecn,

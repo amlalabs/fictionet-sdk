@@ -186,12 +186,13 @@ theorem synRecv_unsent_due_tick_plus
         hdefDue (Or.inl ⟨hhold, hret⟩) hut
       exact ⟨out, events, records, hp, hr, hs, hn, hd, ha, ho, fun no => (no hret).elim,
         fun branch => by
-          have held := branch.1.1.2.2.2.2.2
+          have held := branch.1.1.timer_held
           rw [hhold] at held
           cases held⟩
     | true =>
       have hecnBr : TickEcnRelease row s0.clock :=
-        ⟨hnotTw, ⟨hwake.1, hwake.2⟩, hut, hret, hnotOut, hhold⟩
+        { time_wait_not_due := hnotTw, wake_due := ⟨hwake.1, hwake.2⟩, user_timeout_not_due := hut,
+          retransmit_due := hret, no_outstanding := hnotOut, timer_held := hhold }
       cases hhf : row.retrans.first_handoff with
       | None =>
         -- 2. `TickEcnRelease` with `first_handoff = .None` (100% closed via `RowsInvPlus`).
@@ -306,11 +307,10 @@ theorem synRecv_unsent_due_tick_plus
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       ({ ({ row with now := s0.clock } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn)
       rowI s0.clock hpre.iss hpre.idle_exact hI'
-    obtain ⟨f1, _, _, _, _, _, _, _, _, f10, _, _, _, _, f15, _, _, _, _, _, _⟩ :=
-      TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
+    have keptIdleFields := TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
     obtain ⟨row2, hstep, a', at', pt', wt', hack_s, hpers_s, _, hrow1_tail⟩ := hcf rfl
     have hnoRtoI : ¬ (rowI.timers.retransmit.val ≤ s0.clock.val ∧
-        rowI.timers.retransmit.val < seq.FAR.val) := by rw [f15]; exact hret
+        rowI.timers.retransmit.val < seq.FAR.val) := by rw [keptIdleFields.timers_retransmit]; exact hret
     have hrow2Eq : row2 = rowI := by
       rw [ite_eq_right_of_eq_false _ _ (eq_false hnoRtoI)] at hstep; exact hstep
     subst row2
@@ -332,11 +332,11 @@ theorem synRecv_unsent_due_tick_plus
       rw [hrow1_tail]
       change rowI.now = s0.clock
       exact idleKept_now hk
-    have send' : row1.send = row.send := by rw [hrow1_tail]; exact f10
+    have send' : row1.send = row.send := by rw [hrow1_tail]; exact keptIdleFields.send
     have noRto : row1.timers.retransmit = seq.FAR ∨ s0.clock.val < row1.timers.retransmit.val := by
       have same : row1.timers.retransmit = row.timers.retransmit := by
         rw [hrow1_tail]
-        exact f15
+        exact keptIdleFields.timers_retransmit
       rw [same]
       exact far_or_gt_of_not_due hret
     have noAck : row1.timers.ack = seq.FAR ∨ s0.clock.val < row1.timers.ack.val := by
@@ -349,7 +349,7 @@ theorem synRecv_unsent_due_tick_plus
         exact far_or_gt_of_not_due no
     have noPersist : row1.timers.persist = seq.FAR ∨ s0.clock.val < row1.timers.persist.val := by
       have tail : row1.timers.persist = pt' := by rw [hrow1_tail]
-      have idleState : rowI.state = .SynReceived := f1.trans hsr
+      have idleState : rowI.state = .SynReceived := keptIdleFields.state.trans hsr
       rw [tail]
       split at hpers_s
       · exact Or.inl hpers_s
@@ -378,7 +378,7 @@ theorem synRecv_unsent_due_tick_plus
       fun _ h0 => absurd h0 List.not_mem_nil,
       fun hr => by simpa only [List.append_nil] using hr,
       fun _ => ⟨closedFalse, rfl, frame.clock, row1, currentSlot, state',
-        now', send', hendsEq, quiet, far'⟩, fun branch => (hret branch.1.1.2.2.2.1).elim⟩
+        now', send', hendsEq, quiet, far'⟩, fun branch => (hret branch.1.1.retransmit_due).elim⟩
 
 #print axioms synRecv_unsent_due_tick_plus
 

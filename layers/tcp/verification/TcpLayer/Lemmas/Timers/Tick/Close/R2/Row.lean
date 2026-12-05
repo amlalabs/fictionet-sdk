@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Retransmit.RetransmitRtoWaiting
 import TcpLayer.Lemmas.Timers.Tick.Close.Slot
+import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCloseR2Row`): row facts for the R2 abort of a row tick
 
@@ -37,6 +38,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpProtoSpec
 open TcpLayerTopInv
+open TcpLayerTopTimersTickCalmIdle (IdleRearmDeadlines IdleRearmed)
 
 set_option autoImplicit false
 
@@ -46,36 +48,21 @@ namespace TcpLayerTopTimersTickCloseR2Row
 idle and wake deadlines and the keep-alive and user-timeout deadlines. -/
 theorem idle_kept_shape {Bf Rn : Type} {row rowI : conn.Conn Bf Rn} {now : U64}
     (h : (¬ (row.timers.idle.val ≤ now.val ∧ row.timers.idle.val < seq.FAR.val) ∧ rowI = row) ∨
-      (row.idle = conn.Idle.On ∧
-        ∃ row1 ka ut idle_t wake_t,
-          (row1 = row ∨
-           (row.keep_alive_at.val ≤ now.val ∧ row.keep_alive_at.val < seq.FAR.val ∧
-            ((row.state = .Established ∨ row.state = .CloseWait ∨ row.state = .FinWait2) ∧
-              row.send.max = row.send.una ∧
-              row1 = { row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } ∨
-             row1 = { row with incarnation.keep_alive_from := now }))) ∧
-          rowI = { row1 with
-            incarnation.timers := { row1.timers with idle := idle_t, wake := wake_t },
-            incarnation.keep_alive_at := ka,
-            incarnation.user_timeout_at := ut } ∧
-          ka.val = keepAliveDeadline row1 ∧
-          ut.val = userTimeoutDeadline row1 ∧
-          idle_t.val = min ka.val ut.val ∧
-          wake_t.val = min row1.timers.retransmit.val
-            (min row1.timers.ack.val (min row1.timers.time_wait.val
-              (min row1.timers.persist.val idle_t.val))))) :
-    ∃ (k : conn.KeepAlive) (f it wt ka ut : U64),
+      IdleRearmed row rowI now) :
+    ∃ (k : conn.KeepAlive) (f : U64) (deadlines : IdleRearmDeadlines),
       rowI = { row with
         incarnation.keep_alive_owed := k, incarnation.keep_alive_from := f,
-        incarnation.timers := { row.timers with idle := it, wake := wt },
-        incarnation.keep_alive_at := ka, incarnation.user_timeout_at := ut } := by
-  rcases h with ⟨_, hI⟩ | ⟨_, r1, ka, ut, it, wt, hr1, hI, _⟩
-  · exact ⟨row.keep_alive_owed, row.keep_alive_from, row.timers.idle, row.timers.wake,
-      row.keep_alive_at, row.user_timeout_at, hI⟩
-  · rcases hr1 with h1 | ⟨_, _, ⟨_, _, h1⟩ | h1⟩ <;> rw [h1] at hI
-    · exact ⟨row.keep_alive_owed, row.keep_alive_from, it, wt, ka, ut, hI⟩
-    · exact ⟨conn.KeepAlive.Owed, row.keep_alive_from, it, wt, ka, ut, hI⟩
-    · exact ⟨row.keep_alive_owed, now, it, wt, ka, ut, hI⟩
+        incarnation.timers := { row.timers with idle := deadlines.idle_at, wake := deadlines.wake_at },
+        incarnation.keep_alive_at := deadlines.keep_alive_at,
+        incarnation.user_timeout_at := deadlines.user_timeout_at } := by
+  rcases h with ⟨_, hI⟩ | ⟨_, deadlines, hI, rearmed⟩
+  · exact ⟨row.keep_alive_owed, row.keep_alive_from,
+      { keep_alive_at := row.keep_alive_at, user_timeout_at := row.user_timeout_at,
+        idle_at := row.timers.idle, wake_at := row.timers.wake }, hI⟩
+  · rcases rearmed.row_change with h1 | ⟨_, _, ⟨_, _, h1⟩ | h1⟩ <;> rw [h1] at hI
+    · exact ⟨row.keep_alive_owed, row.keep_alive_from, deadlines, hI⟩
+    · exact ⟨conn.KeepAlive.Owed, row.keep_alive_from, deadlines, hI⟩
+    · exact ⟨row.keep_alive_owed, now, deadlines, hI⟩
 
 private theorem or_rx_tx (x : Nat) : ((x ||| 2) &&& 1) = (x &&& 1) := by
   rw [Nat.and_or_distrib_right]

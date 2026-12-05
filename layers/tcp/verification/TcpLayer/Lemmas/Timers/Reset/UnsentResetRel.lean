@@ -420,8 +420,20 @@ theorem emit_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
   obtain ⟨prs, hprs⟩ := hprs_ex
   cases entry with
   | reply arr seg bs =>
-    obtain ⟨ha_dst, ha_src, ho_tos, ho_hop, hseg_sp, hseg_dp, hseg_sq, hseg_ak, hseg_fl,
-      hseg_wn, hseg_ur, hseg_dt, hseg_op, hbs_eq, _⟩ := hmatch
+    have ha_dst := hmatch.destination
+    have ha_src := hmatch.source
+    have ho_tos := hmatch.zero_tos
+    have ho_hop := hmatch.no_hop_limit
+    have hseg_sp := hmatch.source_port
+    have hseg_dp := hmatch.destination_port
+    have hseg_sq := hmatch.sequence
+    have hseg_ak := hmatch.acknowledgment
+    have hseg_fl := hmatch.flags
+    have hseg_wn := hmatch.window
+    have hseg_ur := hmatch.urgent
+    have hseg_dt := hmatch.payload
+    have hseg_op := hmatch.options
+    have hbs_eq := hmatch.bytes
     let ev : CallsEv Msg := .sendReply (effNow s now).val arr seg bs
     have hocts_eq : tcpOcts out'.val = bs := by
       rw [henc_eq, hbs_eq]
@@ -449,8 +461,22 @@ theorem emit_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
       (recoverable_back_of_own ⟨rfl, rfl⟩ rfl (by rw [← hci.clock_eq]; exact hclk_le))
     exact ⟨s'', out', [ev], hemit, hlen', hRel'', hAt, hOn⟩
   | conn src' dst' tx more =>
-    obtain ⟨hsrc', hdst', hds, htl, hseg_sp, hseg_dp, hseg_sq, hseg_ak, hseg_fl,
-      hseg_wn, hseg_ur, hseg_dt, hseg_op, hbs_eq, hdf, hect, _⟩ := hmatch
+    have hsrc' := hmatch.source
+    have hdst' := hmatch.destination
+    have hds := hmatch.diffserv
+    have htl := hmatch.ttl
+    have hseg_sp := hmatch.source_port
+    have hseg_dp := hmatch.destination_port
+    have hseg_sq := hmatch.sequence
+    have hseg_ak := hmatch.acknowledgment
+    have hseg_fl := hmatch.flags
+    have hseg_wn := hmatch.window
+    have hseg_ur := hmatch.urgent
+    have hseg_dt := hmatch.payload
+    have hseg_op := hmatch.options
+    have hbs_eq := hmatch.bytes
+    have hdf := hmatch.dont_fragment
+    have hect := hmatch.ect
     let ev : CallsEv Msg := .sendConnReply (effNow s now).val src' dst' tx more
     have hocts_eq : tcpOcts out'.val = tx.bytes := by
       rw [henc_eq, hbs_eq]
@@ -549,7 +575,11 @@ theorem unsent_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
   obtain ⟨prs, hprs, -⟩ := hq.pending_reports_match
   cases entry with
   | reply arr seg bs =>
-    obtain ⟨ha_dst, ha_src, _, _, _, _, _, _, _, _, _, hseg_dt, hseg_op, hbs_eq, _⟩ := hmatch
+    have ha_dst := hmatch.destination
+    have ha_src := hmatch.source
+    have hseg_dt := hmatch.payload
+    have hseg_op := hmatch.options
+    have hbs_eq := hmatch.bytes
     have hbs_len : bs.length = if o.ts_present then 32 else 20 := by
       rw [hbs_eq]
       change seg.options = if o.ts_present then
@@ -585,7 +615,15 @@ theorem unsent_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         (fun _ => rfl) (fun _ _ => ⟨(by intro h; dsimp [ev] at h; cases h), (by intro h; cases h)⟩))
     exact ⟨s'', [ev], hunsent, hRel'', hAt, hOn⟩
   | conn src' dst' tx more =>
-    obtain ⟨hsrc', hdst', hds, htl, _, _, _, _, _, _, _, hseg_dt, hseg_op, hbs_eq, hdf, hect, _⟩ := hmatch
+    have hsrc' := hmatch.source
+    have hdst' := hmatch.destination
+    have hds := hmatch.diffserv
+    have htl := hmatch.ttl
+    have hseg_dt := hmatch.payload
+    have hseg_op := hmatch.options
+    have hbs_eq := hmatch.bytes
+    have hdf := hmatch.dont_fragment
+    have hect := hmatch.ect
     have hbs_len : tx.bytes.length = if o.ts_present then 32 else 20 := by
       rw [hbs_eq]
       change tx.seg.options = if o.ts_present then

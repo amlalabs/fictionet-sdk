@@ -103,7 +103,7 @@ open TcpLayerTopTimersAuxRfc (TimerAuxEntry TimerAuxCond NotInRxOrLossReaction
   endpointTraceUntimed_and_noPending_snoc_aux)
 open TcpLayerTopTimersRtoRfc (rtoBackoffEntries)
 open TcpLayerTopTimersTickRto (clearLimitedTransmit rtoExpiryCount rtoExpiryCount_of_eligible)
-open TcpLayerTopTimersTickRtoShape (RtoR2Hit RtoR1Due idleKept_more)
+open TcpLayerTopTimersTickRtoShape (RtoR2Hit RtoR1Due)
 open TcpLayerTopTimersTickRtoRmiLog
 open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped
@@ -224,7 +224,7 @@ theorem deferred_backoff_branch
       have hdefReady : (ready.cold_mask.val &&& conn.COLD_DEFERRED.val) =
           (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
         refine hready.deferred_bit.trans ?_
-        obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
+        obtain ⟨_, _, _, hrI⟩ := idleKept_eq hready.idle
         rw [hrI]
       have hdefCleared : ((clearLimitedTransmit ready).cold_mask.val &&& conn.COLD_DEFERRED.val) =
           (row.cold_mask.val &&& conn.COLD_DEFERRED.val) :=
@@ -331,14 +331,14 @@ theorem deferred_backoff_branch
           (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0) →
           marked.send_cold.limited_credit = 0#u8 := by
         intro hl
-        obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
+        obtain ⟨_, _, _, hrI⟩ := idleKept_eq hready.idle
         have hz := TcpLayerTopTimersTickRto.clearLimitedTransmit_credit_zero ready (fun c => by
           rw [hready.limited_bit, hrI]
           exact hl (by rw [rr.send_cold] at c; exact c))
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact hz
       have hmiw : (marked.cold_mask.val &&& conn.COLD_IW.val) =
           (row.cold_mask.val &&& conn.COLD_IW.val) := by
-        obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
+        obtain ⟨_, _, _, hrI⟩ := idleKept_eq hready.idle
         have hz := TcpLayerTopTimersTickRto.clearLimitedTransmit_iw ready
         have hr : (ready.cold_mask.val &&& conn.COLD_IW.val) =
             (row.cold_mask.val &&& conn.COLD_IW.val) := by rw [hready.iw_bit, hrI]
@@ -438,17 +438,17 @@ theorem deferred_backoff_branch
     have hcongClean := cong_clean_of_row hm hiss huna h8 htr0
     have hkeepFromLe : row.keep_alive_from.val ≤ row1.keep_alive_from.val := by
       rw [hwf.keep_alive_from]
-      rcases hready.idle with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+      rcases hready.idle with rfl | ⟨r1, _, rfl, rearmed⟩
       · exact le_refl _
-      · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
         · exact le_refl _
         · exact le_refl _
         · exact b21.trans hle
     have hkeepFromNow : row1.keep_alive_from.val ≤ now.val := by
       rw [hwf.keep_alive_from]
-      rcases hready.idle with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+      rcases hready.idle with rfl | ⟨r1, _, rfl, rearmed⟩
       · exact b21.trans hle
-      · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
         · exact b21.trans hle
         · exact b21.trans hle
         · exact le_refl _
@@ -586,7 +586,7 @@ theorem deferred_backoff_branch
             by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact rr.idle
           exact this.symm.trans hoff
         have hoffI : rowI.idle = .Off := by
-          obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle; rw [hrI]; exact hoffRow
+          obtain ⟨_, _, _, hrI⟩ := idleKept_eq hready.idle; rw [hrI]; exact hoffRow
         obtain ⟨hkaF, hutF, -⟩ := hI.idle_deadlines_exact.2.2.1 hoffI
         have hidleF : rowI.timers.idle = seq.FAR := by
           apply UScalar.eq_of_val_eq
@@ -647,7 +647,7 @@ theorem deferred_backoff_branch
           (by rw [hafter, hidEq, hkaEq, hutEq]; exact hidle')
     have hisn1 : row1.isn = row.isn := by
       have hI : ready.incarnation.isn = row.incarnation.isn := by
-        obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
+        obtain ⟨_, _, _, hrI⟩ := idleKept_eq hready.idle
         rcases hready.fields_eq with h0 | ⟨_, _, h0, _⟩ <;> rw [h0, hrI]
       have hM : marked.incarnation.isn = ready.incarnation.isn := by
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte]
@@ -847,7 +847,7 @@ theorem deferred_backoff_branch
         p2 p3 p4 p5 p6 p7 p8 p9 hnoR2Ready hrto
     have hls : row1.incarnation.last_send = row.incarnation.last_send := by
       have hI : ready.incarnation.last_send = row.incarnation.last_send := by
-        obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
+        obtain ⟨_, _, _, hrI⟩ := idleKept_eq hready.idle
         rcases hready.fields_eq with h0 | ⟨_, _, h0, _⟩ <;> rw [h0, hrI]
       have hM : marked.incarnation.last_send = ready.incarnation.last_send := by
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte]

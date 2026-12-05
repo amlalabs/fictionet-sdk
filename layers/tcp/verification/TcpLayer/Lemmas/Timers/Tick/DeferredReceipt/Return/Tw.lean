@@ -120,7 +120,7 @@ open TcpLayerTopTimersAuxRfc (TimerAuxEntry TimerAuxCond NotInRxOrLossReaction
   endpointTraceUntimed_and_noPending_snoc_aux)
 open TcpLayerTopTimersRtoRfc (rtoBackoffEntries)
 open TcpLayerTopTimersTickRto (clearLimitedTransmit rtoExpiryCount rtoExpiryCount_of_eligible)
-open TcpLayerTopTimersTickRtoShape (RtoR2Hit RtoR1Due idleKept_more)
+open TcpLayerTopTimersTickRtoShape (RtoR2Hit RtoR1Due)
 open TcpLayerTopTimersTickRtoRmiLog
 open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped
@@ -307,7 +307,7 @@ theorem deferred_return_tw_branch
     · rw [hm0, ite_eq_left hb4, hbits.1] at hb; exact absurd rfl hb
     · have hrowbit : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := by
         have hb' := hmask0' hb
-        obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
+        obtain ⟨_, _, _, hrI⟩ := idleKept_eq hready.idle
         simpa only [hrI] using hb'
       have hne_cl : row.state ≠ .Closed := by rw [hst]; intro h0; cases h0
       have hdm : s.deferred_mask ≠ 0#u8 := fun h0 => by
@@ -326,7 +326,7 @@ theorem deferred_return_tw_branch
   set t := now.val
   set fresh := r1Fresh row
   have hfreshI : r1Fresh rowI = fresh := by
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := idleKept_eq hready.idle; rfl
+    obtain ⟨_, _, _, rfl⟩ := idleKept_eq hready.idle; rfl
   have hci := hRel.clock_inv
   have hlat : (tcpHostForm config.receive_bytes key).latest l = t := by
     dsimp only [t]; rw [← hci.clock_eq, hnow]
@@ -405,13 +405,13 @@ theorem deferred_return_tw_branch
     have := TcpLayerTopTimersTickReturnEvents.rowPendingReports_r1 (A := rowI)
       (B := twOf rowI saved mask0) rfl
     rw [hfreshI] at this
-    obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
+    obtain ⟨_, _, _, hrI⟩ := idleKept_eq hready.idle
     have hrpEq : rowPendingReports rowI = rowPendingReports row := by rw [hrI]; rfl
     rwa [hrpEq] at this
   have hpend : (twOf rowI saved mask0).reports.pending = true ↔
       rowPendingReports (twOf rowI saved mask0) ≠ [] := by
     refine TcpLayerTopTimersTickReturnEvents.pending_r1 (A := rowI) (B := twOf rowI saved mask0) rfl ?_
-    obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
+    obtain ⟨_, _, _, hrI⟩ := idleKept_eq hready.idle
     simpa only [hrI, rowPendingReports] using hp2 at_ row hslot
   have hsv' := hsv
   unfold SavedTw ReopenBody at hsv'
@@ -506,12 +506,12 @@ theorem deferred_return_tw_branch
         (TcpLayerTopTimersTickNow.slotInv_now_bump hS hle (by show now.val ≤ s.clock.val; rw [hnow]))
         hft) hft rfl hready.idle
   have hsvI : SavedTw laws config key rowI inc prev saved := by
-    obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
+    obtain ⟨_, _, _, hrI⟩ := idleKept_eq hready.idle
     rw [hrI]
     exact TcpLayerTopTimersTickSlot.reopenBody_now_mono hsv hle
   have hprev_mem : prev ∈ cs nm := by rw [hcs]; simp
   have hpt := TcpLayerTopRecoverable.entries_time_le_of_hostReads hR hhost_t hnm prev hprev_mem
-  have hrowINow : rowI.now = now := by obtain ⟨_, _, _, _, _, _, rfl⟩ := idleKept_eq hready.idle; rfl
+  have hrowINow : rowI.now = now := by obtain ⟨_, _, _, rfl⟩ := idleKept_eq hready.idle; rfl
   have hrx_t : ∀ r ∈ rxs prev.proto.dropLast, r.t ≤ rowI.now.val := by
     intro r hr
     have hev := TcpLayerTopHandshakeStatusSet.mem_rxs_event hr
@@ -536,11 +536,11 @@ theorem deferred_return_tw_branch
   let suffix := retEvs at_ row now fresh
   have hlastN : (records nm).getLast? = some (resumedNext prev inc) := by simp [records, csEnd]
   have htwGen : (twOf rowI saved mask0).generation = row.generation := by
-    obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle; rw [hrI]; rfl
+    obtain ⟨_, _, _, hrI⟩ := idleKept_eq hready.idle; rw [hrI]; rfl
   have htwBound : (twOf rowI saved mask0).bound = row.bound := by
-    obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle; rw [hrI]; rfl
+    obtain ⟨_, _, _, hrI⟩ := idleKept_eq hready.idle; rw [hrI]; rfl
   have htwReset : (twOf rowI saved mask0).reset = row.reset := by
-    obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle; rw [hrI]; rfl
+    obtain ⟨_, _, _, hrI⟩ := idleKept_eq hready.idle; rw [hrI]; rfl
   have framed := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_records
     (cs' := records) (ie := endedRecord) (cn := resumedNext prev inc)
     (hdtw := fun _ _ hb => hlive0 hb) hRel hR hRows oldNotBefore oldDue
@@ -548,7 +548,7 @@ theorem deferred_return_tw_branch
     (Or.inr (Or.inl rfl))
     (fun _ hb => by
       have hb' : (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := hmask0' hb
-      obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
+      obtain ⟨_, _, _, hrI⟩ := idleKept_eq hready.idle
       simpa only [hrI] using hb')
     hhost (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close hE) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared_of_close hE) hxopen
     (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed
@@ -564,7 +564,7 @@ theorem deferred_return_tw_branch
         · right; left; rfl
         · right; right; rfl
       · have hIdI : slotRecordId at_ rowI = nm := by
-          obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle; rw [hrI]; rfl
+          obtain ⟨_, _, _, hrI⟩ := idleKept_eq hready.idle; rw [hrI]; rfl
         exact TcpLayerTopTimersTickReturnTwSlot.slotInv_restored hI hstI hsvI y my hlastp
           hnoProbe hmask0' restoredMask0 (by change rowI.now.val ≤ s.clock.val; rw [hrowINow, hnow])
           (fun h0 => by simp only [raiseFlags, Bool.or_eq_false_iff] at h0; exact h0.1)

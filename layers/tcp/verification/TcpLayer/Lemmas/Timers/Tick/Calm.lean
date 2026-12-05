@@ -146,22 +146,21 @@ theorem slotInv_tick_calm
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) rowI now
     (fun _ => a2) hidle hI'
   have hB := slotInv_idle_kept hA hft rfl hk
-  obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, _, _, f15, f16, _, _, _, _, _⟩ :=
-    idleKept_fields hk
-  have g1 : rowI.state = row.state := f1
-  have g2 : rowI.generation = row.generation := f2
-  have g3 : rowI.ends = row.ends := f3
-  have g4 : rowI.bound = row.bound := f4
-  have g5 : rowI.reset = row.reset := f5
-  have g6 : rowI.reports = row.reports := f6
-  have g7 : rowI.retrans = row.retrans := f7
-  have g8 : rowI.cold_mask = row.cold_mask := f8
-  have g9 : rowI.owes = true := f9
-  have g10 : rowI.send = row.send := f10
-  have g11 : rowI.recv = row.recv := f11
-  have g12 : rowI.ecn = row.ecn := f12
-  have g15 : rowI.timers.retransmit = row.timers.retransmit := f15
-  have g16 : rowI.timers.ack = row.timers.ack := f16
+  have keptIdleFields := idleKept_fields hk
+  have g1 : rowI.state = row.state := keptIdleFields.state
+  have g2 : rowI.generation = row.generation := keptIdleFields.generation
+  have g3 : rowI.ends = row.ends := keptIdleFields.ends
+  have g4 : rowI.bound = row.bound := keptIdleFields.bound
+  have g5 : rowI.reset = row.reset := keptIdleFields.reset
+  have g6 : rowI.reports = row.reports := keptIdleFields.reports
+  have g7 : rowI.retrans = row.retrans := keptIdleFields.retrans
+  have g8 : rowI.cold_mask = row.cold_mask := keptIdleFields.cold_mask
+  have g9 : rowI.owes = true := keptIdleFields.owes
+  have g10 : rowI.send = row.send := keptIdleFields.send
+  have g11 : rowI.recv = row.recv := keptIdleFields.recv
+  have g12 : rowI.ecn = row.ecn := keptIdleFields.ecn
+  have g15 : rowI.timers.retransmit = row.timers.retransmit := keptIdleFields.timers_retransmit
+  have g16 : rowI.timers.ack = row.timers.ack := keptIdleFields.timers_ack
   have hftI : HasFourTuple rowI.state := by rw [g1]; exact hft
   have hrmiI : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) rowI inc := fun inc hm =>
@@ -238,13 +237,12 @@ theorem tick_calm_tw_keep
   obtain ⟨hk, _⟩ := idle_due_kept bR bM eR eM
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) rowI now
     (fun _ => a2) hidle hI'
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, f15, _, _, f18, _, _, _⟩ :=
-    idleKept_fields hk
+  have keptIdleFields := idleKept_fields hk
   have hfarI : rowI.tw_at_far = row.tw_at_far := by
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
-  have g15 : rowI.timers.retransmit = row.timers.retransmit := f15
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have g15 : rowI.timers.retransmit = row.timers.retransmit := keptIdleFields.timers_retransmit
   obtain ⟨row2, hstep, a', at', pt', wt', hack_s, hpers_s, hwt, hrow1⟩ := hcf rfl
   subst hrow1
   have noRto : ¬ (rowI.timers.retransmit.val ≤ now.val ∧
@@ -255,7 +253,7 @@ theorem tick_calm_tw_keep
     rw [ite_eq_right_of_eq_false _ _ (eq_false noRto)] at hstep
     exact hstep
   subst hstep'
-  exact ⟨f18, hfarI⟩
+  exact ⟨keptIdleFields.timers_time_wait, hfarI⟩
 end
 
 #print axioms slotInv_tick_calm

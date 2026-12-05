@@ -273,17 +273,17 @@ theorem tick_quiet_timers {B E : Type}
             self1.incarnation.timers.time_wait = row.incarnation.timers.time_wait ∧ self1.incarnation.timers.persist = row.incarnation.timers.persist ∧
             self1.reopen = row.reopen := by
           obtain ⟨_, hbr⟩ := hcl_f rfl
-          rcases hbr with ⟨_, rfl⟩ | ⟨_, row_i, _, _, _, _, hdisj, hr'_eq, _, _, _, _⟩
+          rcases hbr with ⟨_, rfl⟩ | ⟨_, _, hr'_eq, rearmed⟩
           · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
           · subst hr'_eq
-            rcases hdisj with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
+            rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
               exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         have idleBuffer : self1.send_buffer = row.send_buffer := by
           obtain ⟨_, outcome⟩ := hcl_f rfl
-          rcases outcome with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, changed, same, _, _, _, _⟩
+          rcases outcome with ⟨_, rfl⟩ | ⟨_, _, same, rearmed⟩
           · rfl
           · subst same
-            rcases changed with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+            rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
         have hs2_struct :
             (self2.incarnation.timers = conn.Timers.NONE ∧ (self2.incarnation.state = .Closed ∨ (self2.incarnation.state = .Listen ∧ self2.reset = row.reset))) ∨
             (self2.incarnation.state = .TimeWait ∧ self2.reset = row.reset ∧
@@ -340,10 +340,10 @@ theorem tick_quiet_timers {B E : Type}
                 simp only [↓reduceIte] at hself2
                 have idleCong1 : self1.incarnation.congestion = row.incarnation.congestion := by
                   obtain ⟨_, outcome⟩ := hcl_f rfl
-                  rcases outcome with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, changed, same, _, _, _, _⟩
+                  rcases outcome with ⟨_, rfl⟩ | ⟨_, _, same, rearmed⟩
                   · rfl
                   · subst same
-                    rcases changed with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+                    rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
                 have hidle_basic : ready.incarnation.state = row.incarnation.state ∧ ready.now = i_now ∧
                     ready.owes = true ∧ ready.reset = row.reset ∧
                     ready.incarnation.send = row.incarnation.send ∧
@@ -542,10 +542,10 @@ theorem tick_quiet_timers {B E : Type}
               obtain ⟨span, mss, cfg, cap⟩ := hwf_now.native_limits hft
               have idleCong : self1.incarnation.congestion = row.incarnation.congestion := by
                 obtain ⟨_, outcome⟩ := hcl_f rfl
-                rcases outcome with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, changed, same, _, _, _, _⟩
+                rcases outcome with ⟨_, rfl⟩ | ⟨_, _, same, rearmed⟩
                 · rfl
                 · subst same
-                  rcases changed with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+                  rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
               have sameSend : self1.send = row.send := hidle_basic.2.2.2.2.1
               have sameCongestion : self1.congestion = row.congestion := idleCong
               have sameConfig : self1.rtt_config = row.rtt_config := hidle_basic.2.2.2.2.2.2.1

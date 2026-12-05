@@ -166,7 +166,8 @@ theorem tick_row_due_records_cs {s s' : Tcp M Bf Rn Rw Ow}
         · by_cases hit : RtoR2Hit r s.clock
           · by_cases synReceived : r.state = .SynReceived
             · have returnDue : TcpLayerTopTimersTickReturnRun.ReturnDue r s.clock :=
-                ⟨synReceived, wake, noIdle, retransmit, outstanding, hit⟩
+                { syn_received := synReceived, wake_due := wake, idle_kept := noIdle,
+                  retransmit_due := retransmit, outstanding := outstanding, r2_hit := hit }
               by_cases saved : r.reopen.from_tw = true ∧ r.reopen.saved.isSome = true
               · obtain ⟨out, es, kept, atNow, own, _, records⟩ :=
                   TcpLayerTopTimersTickReturnOut.tick_row_out_return_tw_with_timing
@@ -188,7 +189,8 @@ theorem tick_row_due_records_cs {s s' : Tcp M Bf Rn Rw Ow}
                 (inputs.2.1 four outstanding hit).2
                 (by rintro ⟨same, _⟩; exact synReceived same) tick
           · have branch : TickRtoBackoff r s.clock :=
-              ⟨tw, wake, noIdle, retransmit, outstanding, hit⟩
+              { time_wait_not_due := tw, wake_due := wake, idle_kept := noIdle,
+                retransmit_due := retransmit, outstanding := outstanding, r2_not_hit := hit }
             have wf := inv.slot_wf.connected
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
               inc, latest, _, _⟩ := wf four
@@ -201,7 +203,8 @@ theorem tick_row_due_records_cs {s s' : Tcp M Bf Rn Rw Ow}
               postNotBefore, postDue, otherRecords, timed⟩
         · by_cases held : r.ecn.timer_hold = true
           · have release : TcpLayerTopTimersTickEcnShape.TickEcnRelease r s.clock :=
-                ⟨tw, wake, noIdle.1, retransmit, outstanding, held⟩
+                { time_wait_not_due := tw, wake_due := wake, user_timeout_not_due := noIdle.1,
+                  retransmit_due := retransmit, no_outstanding := outstanding, timer_held := held }
             cases marker : r.retrans.first_handoff with
             | None =>
               have bumped := (TcpLayerTopTimersTickHost.output_tick_bumped
@@ -225,7 +228,8 @@ theorem tick_row_due_records_cs {s s' : Tcp M Bf Rn Rw Ow}
                 exact ⟨out, es, records⟩
           · have noHold : r.ecn.timer_hold = false := Bool.eq_false_iff.mpr held
             exact deferred.unheld s s' cs l h i r closed rel reads rows notBefore dueBefore present
-              ⟨tw, wake, noIdle, retransmit, outstanding, noHold⟩ tick
+              { time_wait_not_due := tw, wake_due := wake, idle_kept := noIdle,
+                retransmit_due := retransmit, no_outstanding := outstanding, timer_unheld := noHold } tick
       · apply calmOut
         change TcpLayerTopTimersTickCalm.TickCalm r s.clock
         exact ⟨tw, fun _ => ⟨noIdle.1, noIdle.2, retransmit⟩⟩

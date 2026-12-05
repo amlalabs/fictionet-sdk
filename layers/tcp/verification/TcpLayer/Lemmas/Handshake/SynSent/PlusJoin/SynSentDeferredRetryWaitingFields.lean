@@ -605,15 +605,14 @@ theorem synSent_deferred_retry_waiting_fields
     ¬ (row1.timers.retransmit.val ≤ now.val ∧ row1.timers.retransmit.val < seq.FAR.val) ∧
     ¬ (row1.timers.ack.val ≤ now.val ∧ row1.timers.ack.val < seq.FAR.val) ∧
     ¬ (row1.timers.persist.val ≤ now.val ∧ row1.timers.persist.val < seq.FAR.val) := by
-  obtain ⟨noTw, wake, idle, retransmit, _, unheld⟩ := defDue
   obtain ⟨four, idleRow, rtoRow, _, ackAt, persistAt, _, kept, ordinary,
     ackStep, persistStep, _, settled⟩ :=
     TcpLayerTopTimersTickRtoShape.tick_unheld_retransmit_shape
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      inv noTw wake idle retransmit unheld run
-  obtain ⟨f1, _, f3, _, _, _, _, _, _, f10, _, _, _, f14, _, _, _, _, f19, f20, f21⟩ :=
-    TcpLayerTopTimersTickCalmIdle.idleKept_fields kept
+      inv defDue.time_wait_not_due defDue.wake_due defDue.idle_kept
+      defDue.retransmit_due defDue.timer_unheld run
+  have keptIdleFields := TcpLayerTopTimersTickCalmIdle.idleKept_fields kept
   have cfg := (inv.slot_wf.connected four).config_valid
   have bounded := (inv.slot_wf.connected four).estimate_bounded
   have floor := (inv.slot_wf.connected four).rto_min
@@ -625,32 +624,32 @@ theorem synSent_deferred_retry_waiting_fields
     TcpLayerTopTimersTickRtoShape.retransmit_waiting_fields
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      idleRow rtoRow now (by rw [f10]; exact empty) notR2Idle
-      (by rw [f19]; exact cwnd.1) (by rw [f21]; exact inv.rtt_min_floor.2)
-      (by rw [f21]; exact cfg) (by rw [f20]; exact bounded)
-      (by rw [f20]; exact floor) (by rw [f20]; exact cap) ordinary
+      idleRow rtoRow now (by rw [keptIdleFields.send]; exact empty) notR2Idle
+      (by rw [keptIdleFields.congestion]; exact cwnd.1) (by rw [keptIdleFields.rtt_config]; exact inv.rtt_min_floor.2)
+      (by rw [keptIdleFields.rtt_config]; exact cfg) (by rw [keptIdleFields.rtt]; exact bounded)
+      (by rw [keptIdleFields.rtt]; exact floor) (by rw [keptIdleFields.rtt]; exact cap) ordinary
   have rMore : rtoRow.now = idleRow.now ∧ rtoRow.ends = idleRow.ends := by
     obtain ⟨out, expected, _, branch⟩ := TcpLayerTopTimersTickRto.retransmit_timeout_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      idleRow now (by rw [f10, empty]) (by rw [f10, empty, Nat.sub_self]; decide)
-      (by rw [f19]; exact cwnd.1) (by rw [f21]; exact inv.rtt_min_floor.2)
-      (by rw [f21]; exact cfg) (by rw [f20]; exact bounded)
-      (by rw [f20]; exact floor) (by rw [f20]; exact cap)
+      idleRow now (by rw [keptIdleFields.send, empty]) (by rw [keptIdleFields.send, empty, Nat.sub_self]; decide)
+      (by rw [keptIdleFields.congestion]; exact cwnd.1) (by rw [keptIdleFields.rtt_config]; exact inv.rtt_min_floor.2)
+      (by rw [keptIdleFields.rtt_config]; exact cfg) (by rw [keptIdleFields.rtt]; exact bounded)
+      (by rw [keptIdleFields.rtt]; exact floor) (by rw [keptIdleFields.rtt]; exact cap)
     obtain rfl := ok_inj (expected.symm.trans ordinary)
-    have wait := (branch notR2Idle).resolve_right (fun wire => wire.1 (by rw [f10]; exact empty))
+    have wait := (branch notR2Idle).resolve_right (fun wire => wire.1 (by rw [keptIdleFields.send]; exact empty))
     dsimp only at wait
     split at wait <;>
       (obtain ⟨_, _, _, _, _, _, _, _, _, shape⟩ := wait
        rcases shape with ⟨_, hshape⟩ | ⟨_, _, _, _, _, _, _, _, hshape⟩ <;>
          (rw [hshape]; refine ⟨by dsimp only; split <;> rfl,
            by dsimp only [conn.Conn.ends]; split <;> rfl⟩))
-  have state' : rtoRow.state = .SynSent := rSt.trans (f1.trans state)
-  have nowIdle : idleRow.now = now := f14
-  have rttEq : idleRow.rtt = row.rtt := f20
+  have state' : rtoRow.state = .SynSent := rSt.trans (keptIdleFields.state.trans state)
+  have nowIdle : idleRow.now = now := keptIdleFields.now
+  have rttEq : idleRow.rtt = row.rtt := keptIdleFields.rtt
   have rtoPos : 1000 ≤ rtoRow.rtt.rto.val := by rw [rRto, rttEq]; omega
   rw [settled]
-  refine ⟨state', rMore.1.trans nowIdle, rSend.trans f10, rMore.2.trans f3,
+  refine ⟨state', rMore.1.trans nowIdle, rSend.trans keptIdleFields.send, rMore.2.trans keptIdleFields.ends,
     trivial, ?_, ?_, ?_⟩
   · show ¬ (rtoRow.timers.retransmit.val ≤ now.val ∧ rtoRow.timers.retransmit.val < seq.FAR.val)
     rw [rArm]; omega

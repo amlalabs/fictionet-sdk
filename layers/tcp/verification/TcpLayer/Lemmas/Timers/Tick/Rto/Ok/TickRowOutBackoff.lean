@@ -179,10 +179,29 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto after.agreed (entries after.log)).estimate) := by
   dsimp only
-  obtain ⟨nativeEstimate, shape⟩ := tick_rto_shape_with_estimate _ _ _ _ slot rfl branch run
-  obtain ⟨four, _, _, _, _, _, _, _, _, _, _, _, _, karn, deadline, rto, shortSyn,
-    unaSince, probeSince, advice, ackTimer, ackOwed, ackCause, next, alive, ecn, congestionAfter, loss, hostFields, _, _, unchanged⟩ := shape
-  obtain ⟨_, _, noIdleClose, due, outstanding, noR2⟩ := branch
+  obtain ⟨nativeEstimate, ⟨_, backoffRun⟩⟩ := tick_rto_shape_with_estimate _ _ _ _ slot rfl branch run
+  have four := backoffRun.four_tuple
+  have karn := backoffRun.effects.karn_off
+  have deadline := backoffRun.effects.retry_deadline
+  have rto := backoffRun.effects.rto_doubled
+  have shortSyn := backoffRun.effects.short_syn_timeout
+  have unaSince := backoffRun.effects.stall_origins
+  have probeSince := backoffRun.effects.probe_since
+  have advice := backoffRun.effects.r1_advised
+  have ackTimer := backoffRun.effects.ack_deadline
+  have ackOwed := backoffRun.effects.ack_owed_preserved
+  have ackCause := backoffRun.effects.ack_owed_origin
+  have next := backoffRun.effects.next_send
+  have alive := backoffRun.effects.keep_alive_advanced
+  have ecn := backoffRun.effects.ecn
+  have congestionAfter := backoffRun.effects.congestion
+  have loss := backoffRun.effects.loss_window
+  have hostFields := backoffRun.effects.host
+  have unchanged := backoffRun.effects.preserved
+  have noIdleClose := branch.idle_kept
+  have due := branch.retransmit_due
+  have outstanding := branch.outstanding
+  have noR2 := branch.r2_not_hit
   have timeoutRange := slot.slot_wf.user_timeout_ms_ok
   have idleOff := slot.slot_wf.idle_off_iff
   have live := slot.slot_wf.connected
@@ -610,15 +629,19 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
   let installed : Tcp M Bf Rn Rw Ow :=
     TcpLayerTopTimersTickTake.raiseFlags row { s with rows := back (some row) }
   have slot := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
-  obtain ⟨four, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, congestion, loss,
-    fields, _, _, kept⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
+  obtain ⟨_, backoffRun⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
+  have four := backoffRun.four_tuple
+  have congestion := backoffRun.effects.congestion
+  have loss := backoffRun.effects.loss_window
+  have fields := backoffRun.effects.host
+  have kept := backoffRun.effects.preserved
   have state : row.state = r.state := kept .state (by decide)
   have live := TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four
   have latest : (cs nm).getLast? = some inc := by rw [last]; simp
   have matched := TcpLayerTopTimersTickNow.rmi_last_of_slot (inc := inc) slot live latest
   have wf := slot.slot_wf.connected
   obtain ⟨_, issUna, _, _, _, flight, _⟩ := wf four
-  have resent := resent_by_timer_of_range matched four issUna branch.2.2.2.2.1 (span_of_room flight) range
+  have resent := resent_by_timer_of_range matched four issUna branch.outstanding (span_of_room flight) range
   have afterRange : TimerResentRange row after :=
     timer_resent_range_backoff range (kept .sendUna (by decide)) (kept .sendMax (by decide))
       loss.1 s.clock.val (rtoCong inc r row.congestion) (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto)
@@ -651,7 +674,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
   have hostRead : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ evs)) records := host_reads_backoff reads named last oldTimes matched.not_ended validAfter
   have due : (r.timers.wake.val ≤ s.clock.val ∧ r.timers.wake.val < seq.FAR.val) ∨
-      (s.clock = seq.FAR ∧ r.incarnation.tw_at_far = true) := Or.inl branch.2.1
+      (s.clock = seq.FAR ∧ r.incarnation.tw_at_far = true) := Or.inl branch.wake_due
   have actual : TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock row := by
@@ -709,7 +732,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       (recordsFit := fun cs' => cs' = records)
       (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by
         rw [state]; intro htw
-        exact (Nat.ne_of_lt branch.2.2.2.1.2)
+        exact (Nat.ne_of_lt branch.retransmit_due.2)
           (congrArg UScalar.val (matched.tw_retransmit_clear htw))))
       rel present update
       TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao

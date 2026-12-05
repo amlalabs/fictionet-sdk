@@ -211,7 +211,11 @@ theorem r2_timeout_close_of_logical_clock {Bf Rn : Type}
   have position : earliestRtoPosition inc.agreed (entries inc.log) =
       some (UInt32.ofNat row.send.una.val) := by
     simp [earliestRtoPosition, heo, show proj (entries inc.log) = inc.proto from rfl]
-  refine ⟨UInt32.ofNat row.send.una.val, .timeoutsAndElapsed 4 r2.val, hpa_f, position, ?_, ?_, ?_⟩
+  refine ⟨{
+    sequence := UInt32.ofNat row.send.una.val, threshold := .timeoutsAndElapsed 4 r2.val
+    probes_unanswered := hpa_f, selected_position := position, selected_threshold := ?_
+    threshold_reached := ?_, syn_floor := ?_
+  }⟩
   · rw [hth]
     change (Threshold.timeouts 3,
       if r2 = seq.FAR then none else some (Threshold.timeoutsAndElapsed 4 r2.val)).2 =

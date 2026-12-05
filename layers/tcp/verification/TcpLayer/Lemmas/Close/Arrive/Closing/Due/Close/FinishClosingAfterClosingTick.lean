@@ -282,8 +282,8 @@ theorem closing_due_controlOnly_of_timerCloseCond
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   refine closing_due_controlOnly_of_log rel state (fun cs reads _ inc last _ => ?_)
     addr network data decode segment find selected noReset
-  obtain ⟨_, ⟨y, _, _, origin, _, _, _⟩, _⟩ := r2Cond cs reads inc last
-  exact .inl (by rw [origin]; rfl)
+  obtain ⟨_, ⟨episode⟩, _⟩ := r2Cond cs reads inc last
+  exact .inl (by rw [episode.selected_position]; rfl)
 
 /-- `R2RetryMatches` depends on `l` only through `toHostLog l`. -/
 theorem r2RetryMatches_of_same_host

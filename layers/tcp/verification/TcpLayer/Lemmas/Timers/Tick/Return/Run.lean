@@ -102,9 +102,9 @@ theorem marked_restore_saved {row rowI rowR1 : conn.Conn B E} {now : U64}
     (idle : IdleKept row rowI now) (marked : R1Marked rowI rowR1 now) :
     rowR1.reopen.saved = row.reopen.saved := by
   have idleSaved : rowI.reopen.saved = row.reopen.saved := by
-    rcases idle with rfl | ⟨_, r1, ka, ut, it, wt, changed, rfl, _⟩
+    rcases idle with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases changed with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   by_cases hit : R1Hit rowI now
   · rw [marked.1 hit]
     exact idleSaved
@@ -113,13 +113,13 @@ theorem marked_restore_saved {row rowI rowR1 : conn.Conn B E} {now : U64}
 
 /-- The tick takes `retransmit_timeout`'s R2 branch on a SYN-RECEIVED row (conditions on the
 row `Conn::tick` runs on). -/
-def ReturnDue (row : conn.Conn B E) (now : U64) : Prop :=
-  row.state = .SynReceived ∧
-  (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∧
-  IdleNoClose row now ∧
-  (row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val) ∧
-  row.send.una.val < row.send.max.val ∧
-  R2Hit row now
+structure ReturnDue (row : conn.Conn B E) (now : U64) : Prop where
+  syn_received : row.state = .SynReceived
+  wake_due : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val
+  idle_kept : IdleNoClose row now
+  retransmit_due : row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val
+  outstanding : row.send.una.val < row.send.max.val
+  r2_hit : R2Hit row now
 
 /-- The R2 return to LISTEN: opened passively, not a TIME-WAIT reopen. -/
 def ReturnListen (row : conn.Conn B E) (now : U64) : Prop :=
@@ -151,15 +151,15 @@ theorem r2Hit_congr {r r' : conn.Conn B E} {now : U64} (hs : r'.send = r.send)
 /-- The probe answer is one of the fields `idle_due` keeps. -/
 theorem idleKept_probe {r r' : conn.Conn B E} {now : U64} (h : IdleKept r r' now) :
     r'.incarnation.probe_answered = r.incarnation.probe_answered := by
-  rcases h with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+  rcases h with rfl | ⟨r1, _, rfl, rearmed⟩
   · rfl
-  · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
 
 private theorem idleKept_settings {r r' : conn.Conn B E} {now : U64} (h : IdleKept r r' now) :
     r'.settings = r.settings := by
-  rcases h with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+  rcases h with rfl | ⟨r1, _, rfl, rearmed⟩
   · rfl
-  · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
 
 /-- The tail of `Conn::tick` after `retransmit_timeout` on a row whose delayed-ACK and persist
 timers are stopped and whose wake is the earliest of its timers changes nothing. -/
@@ -226,7 +226,6 @@ theorem tick_return_core
           (min row2.timers.ack.val (min row2.timers.time_wait.val
             (min row2.timers.persist.val row2.timers.idle.val))) →
         row1 = row2) := by
-  obtain ⟨hst, hw, hno, hrt, hmax, _⟩ := hdue
   have hnow' : (if row.now.val < now.val then now else row.now) = now := by
     split
     · rfl
@@ -243,11 +242,11 @@ theorem tick_return_core
   have hntw : ¬ (row.state = conn.State.TimeWait ∧
       ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
        (now = seq.FAR ∧ row.incarnation.tw_at_far = true))) := by
-    rw [hst]; exact fun h => by cases h.1
-  obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake ⟨hw, hntw⟩
+    rw [hdue.syn_received]; exact fun h => by cases h.1
+  obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake ⟨hdue.wake_due, hntw⟩
   obtain ⟨rI', hI'⟩ := idle_due_kept_of bR bM eR eM
     ({ ({ row with now := now } : conn.Conn B E) with owes := true } : conn.Conn B E) now
-    hpre.iss hpre.idle_exact hno
+    hpre.iss hpre.idle_exact hdue.idle_kept
   have hpair : (closed, rowI) = (false, rI') := ok_inj (hidl.symm.trans hI')
   have hcl : closed = false := (Prod.mk.inj hpair).1
   have hrI : rowI = rI' := (Prod.mk.inj hpair).2
@@ -256,12 +255,11 @@ theorem tick_return_core
   obtain ⟨hk, _⟩ := idle_due_kept bR bM eR eM
     ({ ({ row with now := now } : conn.Conn B E) with owes := true } : conn.Conn B E) rowI now
     hpre.iss hpre.idle_exact hI'
-  obtain ⟨_, _, _, _, _, _, _, _, _, f10, _, _, _, _, f15, _, _, _, f19, f20, f21⟩ :=
-    idleKept_fields hk
+  have kept := idleKept_fields hk
   obtain ⟨row2, hstep, a', at', pt', wt', hack_s, hpers_s, hwt, hrow1⟩ := hcf rfl
   have hrtI : rowI.timers.retransmit.val ≤ now.val ∧ rowI.timers.retransmit.val < seq.FAR.val := by
-    rw [f15]; exact hrt
-  have hmaxI : rowI.send.una.val < rowI.send.max.val := by rw [f10]; exact hmax
+    rw [kept.timers_retransmit]; exact hdue.retransmit_due
+  have hmaxI : rowI.send.una.val < rowI.send.max.val := by rw [kept.send]; exact hdue.outstanding
   have active : ¬ ((decide (rowI.send.max = rowI.send.una) && rowI.ecn.timer_hold) = true) := by
     simp only [Bool.and_eq_true, decide_eq_true_eq]
     rintro ⟨same, _⟩
@@ -300,19 +298,20 @@ theorem retransmit_r2_spec
       (rowI.state = .SynReceived ∧ ¬ (rowI.reopen.from_tw = true ∧ rowI.reopen.saved.isSome = true) ∧
         rowI.opened = conn.Opened.Passive →
         arrive.Conn.listen_again bR bM eR eM rowR1 = ok row2) := by
-  obtain ⟨_, _, _, _, _, _, f7, _, _, f10, _, _, _, _, _, _, _, _, f19, f20, f21⟩ :=
-    idleKept_fields hk
+  have keptIdleFields := idleKept_fields hk
   have hprb := idleKept_probe hk
   have hspec := TcpLayerTopTimersTickRto.retransmit_timeout_spec bR bM eR eM rowI now
-    (by rw [f10]; exact hpre.una) (by rw [f10]; exact hpre.diff) (by rw [f19]; exact hpre.mss)
-    (by rw [f21]; exact hpre.cfg) (by rw [f21]; exact hpre.valid) (by rw [f20]; exact hpre.bounded)
-    (by rw [f20]; exact hpre.rto_lo) (by rw [f20]; exact hpre.rto_hi)
+    (by rw [keptIdleFields.send]; exact hpre.una) (by rw [keptIdleFields.send]; exact hpre.diff)
+    (by rw [keptIdleFields.congestion]; exact hpre.mss)
+    (by rw [keptIdleFields.rtt_config]; exact hpre.cfg) (by rw [keptIdleFields.rtt_config]; exact hpre.valid)
+    (by rw [keptIdleFields.rtt]; exact hpre.bounded)
+    (by rw [keptIdleFields.rtt]; exact hpre.rto_lo) (by rw [keptIdleFields.rtt]; exact hpre.rto_hi)
   dsimp only at hspec
   obtain ⟨row', hrt, hR2, _⟩ := hspec
   rw [hstep] at hrt
   have h2 : row2 = row' := ok_inj hrt
   subst h2
-  have hr2I : R2Hit rowI now := (r2Hit_congr f10 f7 hprb (idleKept_settings hk)).2 hr2
+  have hr2I : R2Hit rowI now := (r2Hit_congr keptIdleFields.send keptIdleFields.retrans hprb (idleKept_settings hk)).2 hr2
   obtain ⟨htw, hla, _⟩ := hR2 hr2I
   refine ⟨_, ⟨fun h => ite_eq_left_of_eq_true _ _ (eq_true h),
     fun h => ite_eq_right_of_eq_false _ _ (eq_false h)⟩, htw, hla⟩
@@ -332,18 +331,18 @@ theorem tick_return_listen_run
       arrive.Conn.listen_again bR bM eR eM rowR1 = ok row1 := by
   obtain ⟨rowI, row2, hk, hstep, htail⟩ :=
     tick_return_core bR bM eR eM row row1 now hle hpre hdue.1 hrun
-  obtain ⟨f1, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := idleKept_fields hk
+  have kept := idleKept_fields hk
   obtain ⟨rowR1, hmark, _, hla⟩ := retransmit_r2_spec bR bM eR eM row rowI row2 now hpre hk
-    hdue.1.2.2.2.2.2 hstep
+    hdue.1.r2_hit hstep
   have hreop : rowI.reopen = row.reopen := by
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hop : rowI.opened = row.opened := by
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
-  have hl := hla ⟨by rw [f1]; exact hdue.1.1, by rw [hreop]; exact hdue.2.1,
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  have hl := hla ⟨by rw [kept.state]; exact hdue.1.syn_received, by rw [hreop]; exact hdue.2.1,
     by rw [hop]; exact hdue.2.2⟩
   obtain ⟨rs, row', _, hla', hrow', _, hwk, _⟩ :=
     TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM rowR1
@@ -388,15 +387,15 @@ theorem tick_return_tw_run
       (¬ TwDue self1 now → row1 = self1) := by
   obtain ⟨rowI, row2, hk, hstep, htail⟩ :=
     tick_return_core bR bM eR eM row row1 now hle hpre hdue.1 hrun
-  obtain ⟨f1, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := idleKept_fields hk
+  have kept := idleKept_fields hk
   obtain ⟨rowR1, hmark, htw, _⟩ := retransmit_r2_spec bR bM eR eM row rowI row2 now hpre hk
-    hdue.1.2.2.2.2.2 hstep
+    hdue.1.r2_hit hstep
   have hreop : rowI.reopen = row.reopen := by
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   obtain ⟨self1, b4, hres, hdueb, hcl, hkeep⟩ :=
-    htw ⟨by rw [f1]; exact hdue.1.1, by rw [hreop]; exact hdue.2.1, by rw [hreop]; exact hdue.2.2⟩
+    htw ⟨by rw [kept.state]; exact hdue.1.syn_received, by rw [hreop]; exact hdue.2.1, by rw [hreop]; exact hdue.2.2⟩
   obtain ⟨b, hb, hbiff⟩ := TcpLayerTopTimersTickRow.time_wait_due_spec bR bM eR eM self1 now
   rw [hdueb] at hb
   have hbb : b4 = b := ok_inj hb

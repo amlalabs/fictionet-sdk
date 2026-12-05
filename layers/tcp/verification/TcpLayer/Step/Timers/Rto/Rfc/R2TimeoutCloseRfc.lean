@@ -653,7 +653,11 @@ theorem deferred_syn_close_cond {B E : Type} (row : conn.Conn B E)
   have reachedR2 : reached a (tr ++ [.timerExpired now.val]) pos now.val
       (.timeoutsAndElapsed 4 180000) = true :=
     decision.trans (decide_eq_true hit)
-  refine ⟨?_, ⟨pos, .timeoutsAndElapsed 4 180000, ?_, oldest, threshold, reachedR2, ?_⟩, ?_⟩
+  refine ⟨?_, ⟨{
+    sequence := pos, threshold := .timeoutsAndElapsed 4 180000
+    probes_unanswered := ?_, selected_position := oldest, selected_threshold := threshold
+    threshold_reached := reachedR2, syn_floor := ?_
+  }⟩, ?_⟩
   · simp [userTimeoutExpiredAt, noFlight]
   · simp [probesAnswered, adoptedZero, effectiveWindow, unacknowledged,
       show (sndState a (proj tr)).wnd = none from by

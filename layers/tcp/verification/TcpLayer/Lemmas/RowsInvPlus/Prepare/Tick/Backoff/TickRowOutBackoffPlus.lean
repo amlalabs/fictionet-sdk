@@ -181,9 +181,9 @@ private theorem tick_rto_extra_preserved
       rowI.rtt_config = r.rtt_config ∧ rowI.rtt = r.rtt ∧
       rowI.incarnation.last_send = r.incarnation.last_send ∧
       rowI.send_cold = r.send_cold ∧ rowI.retrans = r.retrans := by
-    rcases hk with rfl | ⟨_, r_mid, _, _, _, _, hr_mid, rfl, _⟩
+    rcases hk with rfl | ⟨r_mid, _, rfl, rearmed⟩
     · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · rcases hr_mid with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have noR2AfterIdle : ¬ TcpLayerTopTimersTickRtoShape.RtoR2Hit rowI now := fun reached =>
     noR2 ((TcpLayerTopTimersTickRtoShape.rtoR2Hit_idleKept hk).mp reached)
@@ -301,13 +301,28 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
     TcpLayerTopTimersTickTake.raiseFlags row { s with rows := back (some row) }
   have slot := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue
     rows.1 notBefore dueBefore present
-  obtain ⟨four, rowI, r2, a', at', pt', wt', ⟨hk, _⟩, hrto_run, _, _, _, hrow_eq,
-    karn, hdeadline, _, _, unaSince, _, _, ackOr, keptAck, _, hnext_rto, _, ecn, congestion, loss,
-    fields, owes, handled, kept⟩ :=
+  obtain ⟨backoffValues, backoffRun⟩ :=
     TcpLayerTopTimersTickRtoShape.tick_rto_shape
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       slot rfl branch run
+  have four := backoffRun.four_tuple
+  have hk := backoffRun.idle.kept
+  have hrto_run := backoffRun.retransmit_run
+  have hrow_eq := backoffRun.result_row
+  have karn := backoffRun.effects.karn_off
+  have hdeadline := backoffRun.effects.retry_deadline
+  have unaSince := backoffRun.effects.stall_origins
+  have ackOr := backoffRun.effects.ack_deadline
+  have keptAck := backoffRun.effects.ack_owed_preserved
+  have hnext_rto := backoffRun.effects.next_send
+  have ecn := backoffRun.effects.ecn
+  have congestion := backoffRun.effects.congestion
+  have loss := backoffRun.effects.loss_window
+  have fields := backoffRun.effects.host
+  have owes := backoffRun.effects.owes
+  have handled := backoffRun.effects.ack_handled
+  have kept := backoffRun.effects.preserved
   have state : row.state = r.state := kept .state (by decide)
   have live := TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four
   have latest : (cs nm).getLast? = some inc := by rw [last]; simp
@@ -316,7 +331,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
   obtain ⟨_, issUna, unaNext, nextMax, _, flight, _, _, _, _, _, _, _, _, _, _, cfgValid,
     rttBounded, rtoLo, rtoHi, _, _, _, _, _, cwWf, _⟩ := wf four
   have resent := TcpLayerTopTimersTickRtoOk.resent_by_timer_of_range matched four issUna
-    branch.2.2.2.2.1 (span_of_room flight) range
+    branch.outstanding (span_of_room flight) range
   have afterRange : TcpLayerTopTimersTickRtoOk.TimerResentRange row after :=
     TcpLayerTopTimersTickRtoOk.timer_resent_range_backoff range
       (kept .sendUna (by decide)) (kept .sendMax (by decide)) loss.1 s.clock.val
@@ -357,7 +372,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       (toHostLog (l ++ evs)) records :=
     TcpLayerTopTimersTickRtoOk.host_reads_backoff reads named last oldTimes matched.not_ended validAfter
   have due : (r.timers.wake.val ≤ s.clock.val ∧ r.timers.wake.val < seq.FAR.val) ∨
-      (s.clock = seq.FAR ∧ r.incarnation.tw_at_far = true) := Or.inl branch.2.1
+      (s.clock = seq.FAR ∧ r.incarnation.tw_at_far = true) := Or.inl branch.wake_due
   have actual : TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock row := by
@@ -422,7 +437,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       (recordsFit := fun cs' => cs' = records)
       (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by
         rw [state]; intro htw
-        exact (Nat.ne_of_lt branch.2.2.2.1.2)
+        exact (Nat.ne_of_lt branch.retransmit_due.2)
           (congrArg UScalar.val (matched.tw_retransmit_clear htw))))
       rel present update
       TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
@@ -478,8 +493,8 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         obtain ⟨x, _, rfl⟩ := List.mem_map.1 found
         cases x <;> simp [TcpLayerTopTimersTickCloseLog.closeEv] at sameEv)).2.2
   obtain ⟨hrow_ls, hrow_pmss, hrow_cross, hrow_pseen, hrow_fh, hrow_lfs, hrow_pat, hrow_fsa⟩ :=
-    tick_rto_extra_preserved hk hrto_run hrow_eq branch.2.2.2.2.1 (span_of_room flight) cwWf.1
-      slot.rtt_min_floor.2 cfgValid rttBounded rtoLo rtoHi branch.2.2.2.2.2
+    tick_rto_extra_preserved hk hrto_run hrow_eq branch.outstanding (span_of_room flight) cwWf.1
+      slot.rtt_min_floor.2 cfgValid rttBounded rtoLo rtoHi branch.r2_not_hit
   -- Prove `RowRecords (runsLaw laws) row after` and `RecordsInv laws installed records`.
   have hRecInstalled : RecordsInv laws installed records := by
     refine TcpLayerTopRowsInvPlus.recordsInv_after step rows.2 ?_
@@ -490,10 +505,10 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
     have hisMax : row.send.max = r.send.max := kept .sendMax (by decide)
     have hout_eo : earliestOutstanding inc.agreed inc.proto = some (UInt32.ofNat r.send.una.val) := by
       rw [TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched four issUna
-        (unaNext.trans nextMax) (span_of_room flight), ite_eq_left branch.2.2.2.2.1]
+        (unaNext.trans nextMax) (span_of_room flight), ite_eq_left branch.outstanding]
     have hnxt_eq : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat r.send.max.val :=
-      (matched.snd_sync four (Nat.lt_of_le_of_lt issUna branch.2.2.2.2.1)).2.2.1
-    have hpos_max : 0 < r.send.max.val := Nat.lt_of_le_of_lt (Nat.zero_le _) branch.2.2.2.2.1
+      (matched.snd_sync four (Nat.lt_of_le_of_lt issUna branch.outstanding)).2.2.1
+    have hpos_max : 0 < r.send.max.val := Nat.lt_of_le_of_lt (Nat.zero_le _) branch.outstanding
     have hrecov_p1 : row.congestion.recover.val + 1 = r.send.max.val := by
       have hr1 := congestion.2.2.1
       omega
@@ -540,20 +555,20 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           (iwCount := fun old =>
             TcpLayerTopRowIwRto.iwCount_of_rto old matched
               (by obtain ⟨_, _, _, trace⟩ := valid; exact trace.1)
-              slot.send_max_le_buf branch.2.2.2.2.1 (span_of_room flight) congestion
+              slot.send_max_le_buf branch.outstanding (span_of_room flight) congestion
               (fun _ => four) state hisIss.symm hisUna hisMax
               (kept .sendFin (by decide)) (congrArg (·.len) (kept .sendBuffer (by decide)))
               fields.iw_eq (Nat.le_of_eq (congrArg UScalar.val fields.iw_sent_eq).symm)
               hafter_ag hafter_ent htail_quiet)
           (ltCredit := fun _ => TcpLayerTopRowIwCount.LtCredit.of_zero noCredit) fields (fun _ => four) hout_eo hnxt_eq hisIss.symm hisUna hisMax
           (span_of_room flight) hrecov_p1 unaSince.2 (by rw [fields.counted_expiry]; exact retry.1)
-          hafter_ag hafter_ent htail_quiet branch.2.2.2.2.1
+          hafter_ag hafter_ent htail_quiet branch.outstanding
           (by rw [hnext_rto, hisUna]; split_ifs with hui <;> simp [hui])
           (fun hss => by
             have hss0 : r.state = .SynSent := state ▸ hss
             have hmax_le := ((rows.1.pre_sync_clean i r present).2.2 hss0).2.2.1
             have huna_iss : r.send.una = r.send.iss :=
-              UScalar.eq_of_val_eq (by have := branch.2.2.2.2.1; omega)
+              UScalar.eq_of_val_eq (by have := branch.outstanding; omega)
             have hzwp_f : (!(decide (r.send.una = r.send.iss)) && (r.send.window == 0#u64)) = false := by
               simp [huna_iss]
             simpa only [hzwp_f, Bool.false_eq_true, ↓reduceIte] using congestion.2.2.2.1)
@@ -566,10 +581,10 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             exact ls four t0 ht0)
           (fun o =>
             have hfh : row.retrans.first_handoff = .None :=
-              hrow_fh.trans (o.flight_no_handoff branch.2.2.2.2.1)
+              hrow_fh.trans (o.flight_no_handoff branch.outstanding)
             { unheld_deferred := fun _ _ _ hidle _ _ => by
                 rw [hisUna, hisMax] at hidle
-                exact absurd (congrArg UScalar.val hidle) (Nat.ne_of_lt branch.2.2.2.2.1)
+                exact absurd (congrArg UScalar.val hidle) (Nat.ne_of_lt branch.outstanding)
               flight_no_handoff := fun _ => hfh
               non_live_no_handoff := fun _ => hfh
               fin_acked_no_handoff := fun _ => hfh
@@ -579,16 +594,16 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
                   (TcpLayerTopRowRecovery.syn_prefix_sync_snoc_timer _ _ _ o.syn_prefix_sync)
               idle_probe_sync := fun _ _ held => by rw [hfh] at held; cases held
               idle_probe_far := TcpLayerTopRowRecovery.IdleProbeFar.of_flight
-                (by rw [hisUna, hisMax]; exact branch.2.2.2.2.1) })
-          (fun u => u.of_armed four (Or.inl branch.2.2.2.2.1)
-            (fun h0 => by have hlt := branch.2.2.2.1.2; rw [h0] at hlt; exact Nat.lt_irrefl _ hlt)
+                (by rw [hisUna, hisMax]; exact branch.outstanding) })
+          (fun u => u.of_armed four (Or.inl branch.outstanding)
+            (fun h0 => by have hlt := branch.retransmit_due.2; rw [h0] at hlt; exact Nat.lt_irrefl _ hlt)
             unaSince.2)
           (fun fc => TcpLayerTopRowRecovery.flightCover_of fc (fun _ => four)
             hisIss.symm (Nat.le_of_eq (by rw [hisUna])) (Nat.le_of_eq (by rw [hisMax]))
             (fun p hp => by rw [show row.send.fin = r.send.fin from kept .sendFin (by decide)]; exact hp)
             (Nat.le_of_eq (by rw [hrow_lfs])) hafter_ag ⟨_, hafter_ent⟩)
           (fun rs => TcpLayerTopTimersTickRecordInputs.resentSync_backoff matched
-            rs (fun _ => four) four issUna branch.2.2.2.2.1 hout_eo hisIss.symm hisUna hisMax
+            rs (fun _ => four) four issUna branch.outstanding hout_eo hisIss.symm hisUna hisMax
             loss.1 congestion.2.2.2.1 hafter_ag hafter_ent htail_quiet)
           (fun g => TcpLayerTopRowRecovery.FastGate.of_timeout g (fun _ => four)
             (by rw [state])
@@ -601,7 +616,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
     · -- 2. `RowReads row after`
       have hmax_ne_iss_row : row.send.max ≠ row.send.iss := by
         rw [hisMax, ← hisIss]
-        exact fun heq => (Nat.ne_of_lt (Nat.lt_of_le_of_lt issUna branch.2.2.2.2.1))
+        exact fun heq => (Nat.ne_of_lt (Nat.lt_of_le_of_lt issUna branch.outstanding))
           (congrArg UScalar.val heq.symm)
       refine TcpLayerTopRowReads.RowReads.frame hrd0 (TcpLayerTopTimersTickRtoShape.backoffChangedParts)
         kept
@@ -630,7 +645,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       case iss_guard =>
         -- the RTO clears the hold and puts the marker at SND.MAX
         exact TcpLayerTopRowReads.issGuard_of_max ecn.2.1 (Nat.le_of_eq (by rw [ecn.2.2.2, hisMax]))
-          (by rw [hisUna, hisMax]; exact branch.2.2.2.2.1)
+          (by rw [hisUna, hisMax]; exact branch.outstanding)
       case syn_sent =>
         have hold_ss := hrd0.syn_sent
         intro hss
@@ -719,7 +734,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         obtain ⟨ss0, cw0, ord0⟩ := hrd0.cwnd_floor four
         obtain ⟨s1, c1⟩ := TcpLayerTopCongFloor.backoff_floor congestion ss0 cw0
           (TcpLayerTopCongFloor.fast_una_lt_max hrec0 hrd0 four
-            (Nat.lt_of_le_of_lt issUna branch.2.2.2.2.1))
+            (Nat.lt_of_le_of_lt issUna branch.outstanding))
         exact ⟨s1, fun _ => c1, by
           rw [hrow_pat, show row.send.una = r.send.una from kept .sendUna (by decide),
             show row.send.iss = r.send.iss from kept .sendIss (by decide)]

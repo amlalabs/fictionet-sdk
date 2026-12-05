@@ -659,7 +659,7 @@ theorem rowRecords_return_tw_of_run {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     (hL : cs (slotRecordId i row) = pre ++ [prev, inc])
     (savedEst : SavedEst row (cs (slotRecordId i row))) :
     RowRecords (runsLaw laws) row1 (resumedNext prev inc) := by
-  have hsr : row.state = .SynReceived := hdue.1.1
+  have hsr : row.state = .SynReceived := hdue.1.syn_received
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hpre : RunPre row := runPre_of_slotInv hinv hft
   obtain ⟨rowI, rowR1, self1, hk, hmark, hres, hclIfDue, hkeepIfNotDue⟩ :=
@@ -691,9 +691,9 @@ theorem rowRecords_return_tw_of_run {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
       incarnation.cold_mask := mask, changed := true } :=
     TcpLayerArrive.ok_inj (hres.symm.trans hactual)
   have hnowI : rowI.now = clk := by
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hnowR1 : rowR1.now = rowI.now := by
     by_cases h1 : R1Hit rowI clk
     · rw [hmark.1 h1]

@@ -130,9 +130,9 @@ theorem idleKept_now {B E : Type} {row rowI : conn.Conn B E} {now : U64}
     (hk : TcpLayerTopTimersTickCalmIdle.IdleKept
       ({ ({ row with now := now } : conn.Conn B E) with owes := true } : conn.Conn B E) rowI now) :
     rowI.now = now := by
-  rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+  rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
   · rfl
-  · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
 
 theorem idleKept_user_timeout_at {B E : Type} {row rowI : conn.Conn B E} {now : U64}
     (hout : row.send.una.val < row.send.max.val)
@@ -140,12 +140,12 @@ theorem idleKept_user_timeout_at {B E : Type} {row rowI : conn.Conn B E} {now : 
     (hk : TcpLayerTopTimersTickCalmIdle.IdleKept
       ({ ({ row with now := now } : conn.Conn B E) with owes := true } : conn.Conn B E) rowI now) :
     rowI.user_timeout_at = row.user_timeout_at := by
-  rcases hk with rfl | ⟨hon, r1, ka, ut, it, wt, hr1, rfl, _, hut, _⟩
+  rcases hk with rfl | ⟨r1, deadlines, rfl, rearmed⟩
   · rfl
   · apply UScalar.eq_of_val_eq
-    change ut.val = row.user_timeout_at.val
-    rw [hut, hUtExact hon]
-    rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
+    change deadlines.user_timeout_at.val = row.user_timeout_at.val
+    rw [rearmed.user_timeout_val, hUtExact rearmed.idle_on]
+    rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       simp only [userTimeoutDeadline, hout, ↓reduceIte]
 
 theorem r1Marked_now {B E : Type} {rowI rowR1 : conn.Conn B E} {now : U64}

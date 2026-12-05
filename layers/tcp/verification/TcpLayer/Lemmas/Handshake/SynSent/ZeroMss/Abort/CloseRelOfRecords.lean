@@ -356,19 +356,24 @@ theorem owedItem_rstTx_closed {Bf Rn : Type}
   have hnet_eq : net = (match row.ends.network with
       | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
       | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv) := by
-    rw [hinfo.1] at hnet; exact Option.some.inj hnet.symm
+    rw [hinfo.network_eq] at hnet; exact Option.some.inj hnet.symm
   rw [TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg t (rstStamp present ecr) held hackSet]
   have hf := TcpLayerTopHandshakeSynRecvRstRfc.replyRstTx_fields net x.seg t (rstStamp present ecr) held
   unfold OwedItemMatches
   rw [hends]
   dsimp only
-  refine ⟨hinfo.2.1, hinfo.2.2.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine {
+    source := hinfo.local_address, destination := hinfo.remote_address, diffserv := ?_, ttl := ?_, source_port := ?_
+    destination_port := ?_, sequence := ?_, acknowledgment := ?_, flags := ?_, window := ?_
+    urgent := ?_, payload := ?_, options := ?_, bytes := ?_, dont_fragment := ?_, ect := ?_
+    encodes := ?_
+  }
   · rw [htos]; rfl
   · intro v hv
     rw [hhop] at hv
     cases hv
-  · rw [hf.1, hdp, hinfo.2.2.2.1]
-  · rw [hf.2.1, hsp, hinfo.2.2.2.2.1]
+  · rw [hf.1, hdp, hinfo.local_port]
+  · rw [hf.2.1, hsp, hinfo.remote_port]
   · rw [hf.2.2.1, hseq]
   · rw [hf.2.2.2.1, hak]; rfl
   · rw [hf.2.2.2.2.1, hfl, show arrive.RST = 4#u8 by unfold arrive.RST; rfl]; rfl

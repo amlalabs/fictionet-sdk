@@ -175,9 +175,9 @@ theorem ecnRelease_no_rto_of_rowsInvPlus
       ∀ inc, (cs (slotRecordId i r)).getLast? = some inc →
         earliestRtoPosition inc.agreed (entries inc.log) = none := by
   intro rel marker inc last
-  have four := hasFourTuple_of_wake_lt_far rowsPlus.rows slot rel.2.1.2
+  have four := hasFourTuple_of_wake_lt_far rowsPlus.rows slot rel.wake_due.2
   obtain ⟨issUna, unaMax, flight, rmi⟩ := rowMatchesInc_of_last rowsPlus.rows slot four last
-  have notLt : ¬ r.send.una.val < r.send.max.val := rel.2.2.2.2.1
+  have notLt : ¬ r.send.una.val < r.send.max.val := rel.no_outstanding
   have unaEq : r.send.una = r.send.max := UScalar.eq_of_val_eq (by omega)
   have noOut : earliestOutstanding inc.agreed (proj (entries inc.log)) = none := by
     change earliestOutstanding inc.agreed inc.proto = none
@@ -201,7 +201,7 @@ theorem ecnRelease_reads_of_rowsInvPlus
     TickEcnRelease r clk → r.retrans.first_handoff = .None →
       TcpLayerTopRowReads.IssGuard r ∧ TcpLayerTopRowReads.FinPastIss r := by
   intro rel _
-  have four := hasFourTuple_of_wake_lt_far rowsPlus.rows slot rel.2.1.2
+  have four := hasFourTuple_of_wake_lt_far rowsPlus.rows slot rel.wake_due.2
   have hft4 := (rowsPlus.rows.slot_wf i r slot).connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     inc0, last0, _, _⟩ := hft4 four
@@ -585,12 +585,12 @@ theorem tickRecordInputsCs_of_rowsInvPlus
     ecnRelease_reads_of_rowsInvPlus rowsPlus slot⟩
   · intro branch init inc hcs
     have last : (cs (slotRecordId i r)).getLast? = some inc := by simp [hcs]
-    have four := hasFourTuple_of_wake_lt_far rowsPlus.rows slot branch.2.1.2
-    have flight : r.send.una.val < r.send.max.val := branch.2.2.2.2.1
+    have four := hasFourTuple_of_wake_lt_far rowsPlus.rows slot branch.wake_due.2
+    have flight : r.send.una.val < r.send.max.val := branch.outstanding
     obtain ⟨issUna, _, flightLe, rmi⟩ := rowMatchesInc_of_last rowsPlus.rows slot four last
     have hrec : RowRecovery r inc := rowsPlus.recovery slot last
     have hsince : r.retrans.retry_since ≠ seq.FAR := fun hs => by
-      have hlt := branch.2.2.2.1.2
+      have hlt := branch.retransmit_due.2
       rw [hrec.una_since_far four (Or.inl flight) hs] at hlt
       exact Nat.lt_irrefl _ hlt
     have hstall := rtoStallSince_of_rowRecovery rmi hrec four issUna flight

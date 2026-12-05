@@ -95,9 +95,14 @@ theorem synSentFresh_after_rto
     (old : r.state = .SynSent → SynSentFresh r inc) :
     row.state = .SynSent →
       SynSentFresh row (Inc.appendOwn inc ((rtoEntries inc r row.congestion clk).map Ev.entry)) := by
-  obtain ⟨_, _, shape⟩ := tick_rto_shape_with_estimate bR bM eR eM slot rfl branch run
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, probeSince, _, ackTimer, _, _, _,
-    _, ecn, cong, loss, host, _, _, unchanged⟩ := shape
+  obtain ⟨_, ⟨_, backoffRun⟩⟩ := tick_rto_shape_with_estimate bR bM eR eM slot rfl branch run
+  have probeSince := backoffRun.effects.probe_since
+  have ackTimer := backoffRun.effects.ack_deadline
+  have ecn := backoffRun.effects.ecn
+  have cong := backoffRun.effects.congestion
+  have loss := backoffRun.effects.loss_window
+  have host := backoffRun.effects.host
+  have unchanged := backoffRun.effects.preserved
   have state : row.state = r.state := unchanged .state (by decide)
   intro st
   have st0 : r.state = .SynSent := state.symm.trans st
@@ -149,7 +154,7 @@ theorem synSentFresh_after_rto
       have hmax1 := ((slot.pre_sync_clean).2.2 st0).2.2.1
       have four : HasFourTuple r.state := by rw [st0]; trivial
       have hiv := congrArg UScalar.val ((slot.syn_una_iss_sync four).1 (Or.inl st0))
-      have hout := branch.2.2.2.2.1
+      have hout := branch.outstanding
       have iss : row.send.iss = r.send.iss := unchanged .sendIss (by decide)
       rw [iss]
       apply UScalar.eq_of_val_eq
@@ -160,7 +165,7 @@ theorem synSentFresh_after_rto
     (fun _ _ heq => by
       have hi := (slot.syn_una_iss_sync (by rw [st0]; trivial)).1 (Or.inl st0)
       rw [unchanged .sendMax (by decide), unchanged .sendIss (by decide), ← hi] at heq
-      have hout := branch.2.2.2.2.1
+      have hout := branch.outstanding
       rw [heq] at hout
       exact (Nat.lt_irrefl _ hout).elim) st
 

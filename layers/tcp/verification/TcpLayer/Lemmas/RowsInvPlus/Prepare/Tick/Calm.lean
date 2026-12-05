@@ -158,39 +158,39 @@ theorem rowRecords_tick_calm
         rowI.opened = row.opened ∧ rowI.ack_owed = row.ack_owed ∧
         rowI.last_ack_sent = row.last_ack_sent ∧
         rowI.offer_timestamps = row.offer_timestamps := by
-      rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+      rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
       · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
           exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     obtain ⟨i_st, i_reop, i_now, i_send, i_cong, i_sc, i_ret, i_karn, i_rtt, i_ls,
       i_ag, i_ends, i_ka, i_pu, i_ecn, i_chal, i_pa, i_recv, i_rc, i_sack, i_tret, i_tack,
       i_open, i_ack, i_la, i_ot⟩ := hI_fields
     have i_buf : rowI.send_buffer = row.send_buffer := by
-      rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+      rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
       · rfl
-      · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
     have i_isn : rowI.isn = row.isn := by
-      rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+      rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
       · rfl
-      · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
     have i_per : rowI.timers.persist = row.timers.persist := by
-      rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+      rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
       · rfl
-      · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
     have i_res : rowI.incarnation.resend = row.incarnation.resend := by
-      rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+      rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
       · rfl
-      · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
     have i_mask : rowI.cold_mask = row.cold_mask := by
-      rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+      rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
       · rfl
-      · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
     have i_early : rowI.early = row.early := by
-      rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+      rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
       · rfl
-      · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
     have noRto : ¬ (rowI.timers.retransmit.val ≤ now.val ∧
         rowI.timers.retransmit.val < seq.FAR.val) := by
       rw [i_tret]; exact hret
@@ -201,7 +201,7 @@ theorem rowRecords_tick_calm
       (hiw := congrArg (fun m : U8 => m.val &&& conn.COLD_IW.val) i_mask) (hearly := i_early)
       (hhold := fun h => by rw [i_ecn]; exact h)
       (hreports := by
-        obtain ⟨_, _, _, _, _, _, hI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+        obtain ⟨_, _, _, hI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
         subst hI; rfl)
       (hlim := fun h h0 => h ((congrArg (fun m : U8 => m.val &&& conn.COLD_LIMITED.val) i_mask).symm.trans h0))
       (hsynTimers := fun o st => by

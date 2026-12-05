@@ -230,7 +230,7 @@ theorem idle_due_preserves_wf {B E : Type}
     simp [rowMssBudget, absent]
   | false =>
     obtain ⟨_, hbranch⟩ := hcl_f rfl
-    rcases hbranch with ⟨_, rfl⟩ | ⟨hon, row1, ka, ut, idle_t, wake_t, hr1_disj, hr'_eq, hka_v, hut_v, hidle_v, _⟩
+    rcases hbranch with ⟨_, rfl⟩ | ⟨row1, ⟨ka, ut, idle_t, wake_t⟩, hr'_eq, rearmed⟩
     · exact ⟨hwf, (fun _ => hft), le_refl _⟩
     · subst hr'_eq
       let updated : conn.Conn B E :=
@@ -248,7 +248,7 @@ theorem idle_due_preserves_wf {B E : Type}
           updated.early = row.early ∧ updated.cold_mask = row.cold_mask ∧
           updated.congestion = row.congestion ∧ updated.reopen = row.reopen ∧
           updated.now = row.now ∧ updated.keep_alive_from.val ≤ now.val := by
-        rcases hr1_disj with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
+        rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩
         · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
             rfl, rfl, rfl, rfl, hka_le⟩
         · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -258,7 +258,7 @@ theorem idle_due_preserves_wf {B E : Type}
       obtain ⟨stateSame, sendSame, rttSame, cfgSame, settingsSame, idleSame, sackedSame, resendSame,
         endsSame, sumSame, lengthSame, ecnSame, agreedSame, coldSame, earlySame, maskSame,
         congestionSame, reopenSame, clockSame, kaClock⟩ := frames
-      have idleOn : updated.idle = .On := idleSame.trans hon
+      have idleOn : updated.idle = .On := idleSame.trans rearmed.idle_on
       have kaSetting : updated.keep_alive_ms = row.keep_alive_ms :=
         congrArg conn.Settings.keep_alive_ms settingsSame
       have utSetting : updated.user_timeout_ms = row.user_timeout_ms :=
@@ -311,7 +311,7 @@ theorem idle_due_preserves_wf {B E : Type}
         simp [HasFourTuple, listen] at hft
       · rw [stateSame, reopenSame]
         exact hwf.reopen_tw
-      · exact ⟨hidle_v, (fun off => by rw [idleOn] at off; cases off), fun _ => ⟨hka_v, hut_v⟩⟩
+      · exact ⟨rearmed.idle_val, (fun off => by rw [idleOn] at off; cases off), fun _ => ⟨rearmed.keep_alive_val, rearmed.user_timeout_val⟩⟩
       · intro _
         refine ⟨cold, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, kaClock, ?_, checksum, ?_⟩
         · rwa [sendSame]
@@ -324,7 +324,7 @@ theorem idle_due_preserves_wf {B E : Type}
         · rwa [rttSame]
         · rwa [rttSame]
         · rwa [cfgSame]
-        · exact ⟨hidle_v, Nat.le_of_eq (hka_v.trans hka_d.symm), Nat.le_of_eq (hut_v.trans hut_d.symm), fun _ _ => idleOn⟩
+        · exact ⟨rearmed.idle_val, Nat.le_of_eq (rearmed.keep_alive_val.trans hka_d.symm), Nat.le_of_eq (rearmed.user_timeout_val.trans hut_d.symm), fun _ _ => idleOn⟩
         · rwa [stateSame, resendSame, sackedSame, sendSame]
       · rw [clockSame]
         exact hwf.now_le

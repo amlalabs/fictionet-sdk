@@ -329,15 +329,16 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
           simp only [es, timerCloseEntries, List.getElem?_cons_succ, List.getElem?_cons_zero,
             Option.some.injEq, Entry.wire.injEq, Event.closed.injEq] at hi
           obtain ⟨rfl, _⟩ := hi
-          obtain ⟨_, ⟨y, r2, hpa, heo, hr2, hreach, hsyn⟩, _⟩ := hcond
+          obtain ⟨_, ⟨episode⟩, _⟩ := hcond
           left
-          refine ⟨tr.length, t, y, r2, inResponse_append_next tr _ _ _,
+          refine ⟨tr.length, t, episode.sequence, episode.threshold, inResponse_append_next tr _ _ _,
             by rw [List.getElem?_append_right (Nat.le_refl _)]; simp [es, timerCloseEntries], ?_⟩
           have htk : tr'.take (tr.length + 1) = tr ++ [Entry.timerExpired t] :=
             timerClose_proj_take_r2 tr t
           dsimp only
           rw [htk, snoc_timerExpired_proj, snoc_timerExpired_thresholds, earliestRtoPosition_snoc_timer]
-          exact ⟨hpa, heo, hr2, hreach, hsyn⟩
+          exact ⟨episode.probes_unanswered, episode.selected_position,
+            episode.selected_threshold, episode.threshold_reached, episode.syn_floor⟩
         | r2ToListen =>
           rw [List.getElem?_append_right (Nat.not_lt.mp hilt)] at hi
           have hsub1 : i - tr.length = 1 := by
@@ -354,15 +355,16 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
           simp only [es, timerCloseEntries, List.getElem?_cons_succ, List.getElem?_cons_zero,
             Option.some.injEq, Entry.wire.injEq, Event.closed.injEq] at hi
           obtain ⟨rfl, _⟩ := hi
-          obtain ⟨⟨_, ⟨y, r2, hpa, heo, hr2, hreach, hsyn⟩, _⟩, _, _⟩ := hcond
+          obtain ⟨⟨_, ⟨episode⟩, _⟩, _, _⟩ := hcond
           left
-          refine ⟨tr.length, t, y, r2, inResponse_append_next tr _ _ _,
+          refine ⟨tr.length, t, episode.sequence, episode.threshold, inResponse_append_next tr _ _ _,
             by rw [List.getElem?_append_right (Nat.le_refl _)]; simp [es, timerCloseEntries], ?_⟩
           have htk : tr'.take (tr.length + 1) = tr ++ [Entry.timerExpired t] :=
             timerClose_proj_take_r2ToListen tr t
           dsimp only
           rw [htk, snoc_timerExpired_proj, snoc_timerExpired_thresholds, earliestRtoPosition_snoc_timer]
-          exact ⟨hpa, heo, hr2, hreach, hsyn⟩
+          exact ⟨episode.probes_unanswered, episode.selected_position,
+            episode.selected_threshold, episode.threshold_reached, episode.syn_floor⟩
     -- KeepAliveOk
     · exact forall_prefixes_append hKeepAlive (fun pre e he => by
         cases kind <;> (simp only [es, timerCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl | rfl <;> trivial))

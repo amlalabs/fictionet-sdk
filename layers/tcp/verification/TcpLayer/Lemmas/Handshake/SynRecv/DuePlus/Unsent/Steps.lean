@@ -220,7 +220,7 @@ theorem synRecv_unsent_after_ecn_release
         ¬ (current.timers.wake.val ≤ s0.clock.val ∧ current.timers.wake < seq.FAR) ∧
         current.incarnation.tw_at_far = false := by
   refine synRecv_unsent_after_quiet_native_tick rel rows nb due selected state unsent
-    release.2.1 ?_ tick out rows' nb'
+    release.wake_due ?_ tick out rows' nb'
   intro current run
   have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue rows nb due selected
   exact TcpLayerTopTimersTickEcnShape.synRecv_ecn_release_quiet_fields
@@ -254,7 +254,7 @@ theorem synRecv_unsent_after_deferred_retry
         current.send = row.send ∧ current.ends = row.ends ∧
         ¬ (current.timers.wake.val ≤ s0.clock.val ∧ current.timers.wake < seq.FAR) ∧
         current.incarnation.tw_at_far = false := by
-  have wakeDue := retry.elim (fun unheld => unheld.2.1) (fun held => held.1.1.2.1)
+  have wakeDue := retry.elim (fun unheld => unheld.wake_due) (fun held => held.1.1.wake_due)
   refine synRecv_unsent_after_quiet_native_tick rel rows nb due selected state unsent
     wakeDue ?_ tick out rows' nb'
   intro current run
@@ -291,9 +291,12 @@ theorem synRecv_unsent_deferred_retry_guard
   have noClose : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff :=
     ⟨noTimeout, fun timeout => noFlight timeout.2.2.2.2.2.1⟩
   rcases expiry with ⟨unheld, reached⟩ | ⟨held, marker, actualDue, reached⟩
-  · exact .inl ⟨noTw, ⟨wake.1, wake.2⟩, noClose, reached, noFlight, unheld⟩
+  · exact .inl
+      { time_wait_not_due := noTw, wake_due := ⟨wake.1, wake.2⟩, idle_kept := noClose,
+        retransmit_due := reached, no_outstanding := noFlight, timer_unheld := unheld }
   · have release : TickEcnRelease row eff :=
-      ⟨noTw, ⟨wake.1, wake.2⟩, noTimeout, reached, noFlight, held⟩
+      { time_wait_not_due := noTw, wake_due := ⟨wake.1, wake.2⟩, user_timeout_not_due := noTimeout,
+        retransmit_due := reached, no_outstanding := noFlight, timer_held := held }
     exact .inr ⟨⟨release, marker⟩, actualDue⟩
 
 /-- The selected deferred retry receipts cover both expiry branches of an unsent

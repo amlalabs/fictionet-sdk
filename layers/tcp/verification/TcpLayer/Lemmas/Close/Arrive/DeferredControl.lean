@@ -170,10 +170,10 @@ private theorem rtoPos_of_deferredDue {Bf Rn : Type} {row : conn.Conn Bf Rn} {in
       rcases defDue with unheld | ⟨held, _⟩
       · have armed : row.timers.retransmit ≠ seq.FAR := by
           intro far
-          have below := unheld.2.2.2.1.2
+          have below := unheld.retransmit_due.2
           rw [far] at below
           exact Nat.lt_irrefl _ below
-        exact unheldDeferred four idle armed unheld.2.2.2.2.2
+        exact unheldDeferred four idle armed unheld.timer_unheld
       · exact held.2
     obtain ⟨_, _, _, _, pos, _⟩ := (recovery.handoff_sync four idle).1 deferred
     rw [pos]; rfl

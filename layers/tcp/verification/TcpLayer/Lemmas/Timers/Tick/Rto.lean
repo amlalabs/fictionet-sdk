@@ -355,21 +355,21 @@ theorem output_tick_spec {B E : Type}
     refine ⟨closed, row1, hidle_eq, fun hcl_f => ?_⟩
     obtain ⟨_, hrow1_shape⟩ := hidle_f hcl_f
     have hrow1_send : row1.send = row.send := by
-      rcases hrow1_shape with ⟨_, rfl⟩ | ⟨_, r1, _, _, _, _, hr1, rfl, _, _, _, _⟩
+      rcases hrow1_shape with ⟨_, rfl⟩ | ⟨_, _, rfl, rearmed⟩
       · rfl
-      · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
     have hrow1_cong : row1.congestion = row.congestion := by
-      rcases hrow1_shape with ⟨_, rfl⟩ | ⟨_, r1, _, _, _, _, hr1, rfl, _, _, _, _⟩
+      rcases hrow1_shape with ⟨_, rfl⟩ | ⟨_, _, rfl, rearmed⟩
       · rfl
-      · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
     have hrow1_cfg : row1.rtt_config = row.rtt_config := by
-      rcases hrow1_shape with ⟨_, rfl⟩ | ⟨_, r1, _, _, _, _, hr1, rfl, _, _, _, _⟩
+      rcases hrow1_shape with ⟨_, rfl⟩ | ⟨_, _, rfl, rearmed⟩
       · rfl
-      · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
     have hrow1_rtt : row1.rtt = row.rtt := by
-      rcases hrow1_shape with ⟨_, rfl⟩ | ⟨_, r1, _, _, _, _, hr1, rfl, _, _, _, _⟩
+      rcases hrow1_shape with ⟨_, rfl⟩ | ⟨_, _, rfl, rearmed⟩
       · rfl
-      · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
     have hretry (wait : conn.Conn B E) (hs : wait.send = row1.send)
         (hc : wait.congestion = row1.congestion) (hf : wait.rtt_config = row1.rtt_config)
         (hr : wait.rtt = row1.rtt) :

@@ -296,13 +296,17 @@ theorem changed_due_backoff {s s' : Tcp M Bf Rn Rw Ow}
       (l ++ es.map (closeEv (slotRecordId i r) inc.pair)) i row
       (Inc.appendOwn inc (es.map Ev.entry)) := by
   dsimp only at step ⊢
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, deadline, _, _, _, _, _, _, keptAck, _, _, _, _, _, _, _,
-    owes, handled, unchanged⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
+  obtain ⟨_, backoffRun⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
+  have deadline := backoffRun.effects.retry_deadline
+  have keptAck := backoffRun.effects.ack_owed_preserved
+  have owes := backoffRun.effects.owes
+  have handled := backoffRun.effects.ack_handled
+  have unchanged := backoffRun.effects.preserved
   have ready : RowReadyOrDeferred row := Or.inl owes
   have state : row.state = r.state := unchanged .state (by decide)
   have una : row.send.una = r.send.una := unchanged .sendUna (by decide)
   have maxSent : row.send.max = r.send.max := unchanged .sendMax (by decide)
-  have outstanding : row.send.una.val < row.send.max.val := by rw [una, maxSent]; exact branch.2.2.2.2.1
+  have outstanding : row.send.una.val < row.send.max.val := by rw [una, maxSent]; exact branch.outstanding
   let es := rtoEntries inc r row.congestion clk
   let after := Inc.appendOwn inc (es.map Ev.entry)
   have protoAfter : after.proto = cwOpt (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) clk.val inc.proto := by
@@ -644,7 +648,7 @@ theorem tick_loop_backoff_step {s : Tcp M Bf Rn Rw Ow}
       TickBackoffOut laws config key s after cs l h i r row inc := by
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
   obtain ⟨next, row, _, _, after, advance, read, native, tick, loop⟩ :=
-    tick_loop_due_run inv present counted (Or.inl branch.2.1)
+    tick_loop_due_run inv present counted (Or.inl branch.wake_due)
   exact ⟨next, row, after, advance, loop,
     (tick_row_out_backoff rel reads rows notBefore dueBefore present read last branch native tick range
       retry).2⟩

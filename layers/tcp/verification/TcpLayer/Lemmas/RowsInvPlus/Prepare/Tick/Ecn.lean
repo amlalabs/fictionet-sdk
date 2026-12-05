@@ -170,7 +170,8 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
     TcpLayerTopTimersTickEcnShape.tick_ecn_shape
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (TcpLayerTopTimersTickNow.slotInv_now_bump hold0 hle hclk) clock.symm release noHandoff run
+      (TcpLayerTopTimersTickNow.slotInv_now_bump hold0 hle hclk) clock.symm
+      (release.with_now (if now > row.now then now else row.now)) noHandoff run
   obtain ⟨mask, hm, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -184,18 +185,18 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
   have hlimRow : (row1.cold_mask.val &&& conn.COLD_LIMITED.val) =
       (row.cold_mask.val &&& conn.COLD_LIMITED.val) := by
     have h := TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of _ _ _ _ _ mask hm
-    obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+    obtain ⟨_, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
     rw [hrow1, hr2eq]
     refine h.trans ?_
     rw [hrI]
   have hiwRow : (row1.cold_mask.val &&& conn.COLD_IW.val) =
       (row.cold_mask.val &&& conn.COLD_IW.val) := by
     have h := TcpLayerTopTimersTickRow.refresh_cold_mask_iw_of _ _ _ _ _ mask hm
-    obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+    obtain ⟨_, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
     rw [hrow1, hr2eq]
     refine h.trans ?_
     rw [hrI]
-  obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+  obtain ⟨_, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
   have hI_fields :
       rowI.state = row.state ∧ rowI.reopen = row.reopen ∧ rowI.now = now ∧
       rowI.send = row.send ∧ rowI.congestion = row.congestion ∧
@@ -211,31 +212,31 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
       rowI.timers.ack = row.timers.ack ∧ rowI.opened = row.opened ∧ rowI.ack_owed = row.ack_owed ∧
       rowI.last_ack_sent = row.last_ack_sent ∧
       rowI.offer_timestamps = row.offer_timestamps := by
-    rcases hk with rfl | ⟨_, r_mid, ka, ut, it, wt, hr_mid, rfl, _⟩
+    rcases hk with rfl | ⟨r_mid, _, rfl, rearmed⟩
     · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · rcases hr_mid with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨i_st, i_reop, i_now, i_send, i_cong, i_sc, i_ret, i_karn, i_rtt, i_ls,
     i_ag, i_ends, i_ka, i_pu, i_ecn, i_chal, i_pa, i_recv, i_rc, i_sack, i_tack,
     i_open, i_ack, i_la, i_ot⟩ := hI_fields
   have i_buf : rowI.send_buffer = row.send_buffer := by
-    rcases hk with rfl | ⟨_, r_mid, ka, ut, it, wt, hr_mid, rfl, _⟩
+    rcases hk with rfl | ⟨r_mid, _, rfl, rearmed⟩
     · rfl
-    · rcases hr_mid with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have i_early : rowI.early = row.early := by
-    rcases hk with rfl | ⟨_, r_mid, ka, ut, it, wt, hr_mid, rfl, _⟩
+    rcases hk with rfl | ⟨r_mid, _, rfl, rearmed⟩
     · rfl
-    · rcases hr_mid with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have i_isn : rowI.isn = row.isn := by
-    rcases hk with rfl | ⟨_, r_mid, ka, ut, it, wt, hr_mid, rfl, _⟩
+    rcases hk with rfl | ⟨r_mid, _, rfl, rearmed⟩
     · rfl
-    · rcases hr_mid with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have i_res : rowI.incarnation.resend = row.incarnation.resend := by
-    rcases hk with rfl | ⟨_, r_mid, ka, ut, it, wt, hr_mid, rfl, _⟩
+    rcases hk with rfl | ⟨r_mid, _, rfl, rearmed⟩
     · rfl
-    · rcases hr_mid with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have g_res : row1.incarnation.resend = row.incarnation.resend := by rw [hrow1, hr2eq]; exact i_res
   have g_isn : row1.isn = row.isn := by rw [hrow1, hr2eq]; exact i_isn
   have g_st : row1.state = row.state := by rw [hrow1, hr2eq]; exact i_st
@@ -308,7 +309,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
         _, _, _, _, _, _, _, _, _, inc0, last0, rmi0, _⟩ := hft_wf hft
       rw [hlast_some] at last0
       obtain rfl := Option.some.inj last0
-      have hfinite := release.2.2.2.1.2
+      have hfinite := release.retransmit_due.2
       rw [rmi0.tw_retransmit_clear htw] at hfinite
       exact (Nat.lt_irrefl _ hfinite).elim
     · rw [lastNew]
@@ -328,7 +329,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
       rw [hlast_some] at last0
       obtain rfl := Option.some.inj last0
       have huna_max_le : row.send.una.val ≤ row.send.max.val := unaNext.trans nextMax
-      have hnot_lt : ¬ row.send.una.val < row.send.max.val := release.2.2.2.2.1
+      have hnot_lt : ¬ row.send.una.val < row.send.max.val := release.no_outstanding
       have huna_max : row.send.una = row.send.max := UScalar.eq_of_val_eq (by omega)
       have heo : earliestOutstanding inc.agreed inc.proto = none := by
         rw [TcpLayerTopTimersTickRow.earliestOutstanding_of_row rmi0 hft issUna huna_max_le (span_of_room flightLe),
@@ -474,7 +475,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
             rw [g_st] at st
             rw [g_send] at hu
             have h0 := (hrd0.iss_guard st hu).1
-            rw [release.2.2.2.2.2] at h0
+            rw [release.timer_held] at h0
             cases h0)
           have hred : row1.ecn.reduced_until = TcpLayerTier1.eceDataEnd rowI.send := by
             rw [hrow1, hr2eq]; rfl
@@ -522,9 +523,9 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
           -- no ECN hold is released in SYN-SENT or SYN-RECEIVED: neither holds
           rintro (st | st)
           · have c := (hrd0.syn_sent (g_st ▸ st)).hold_clear
-            rw [release.2.2.2.2.2] at c; cases c
+            rw [release.timer_held] at c; cases c
           · have c := hrd0.syn_recv_unheld (g_st ▸ st)
-            rw [release.2.2.2.2.2] at c; cases c
+            rw [release.timer_held] at c; cases c
         case seat_reads =>
           have seat := hrd0.seat_reads
           intro state unseated due
@@ -532,11 +533,11 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
           rw [g_send] at unseated
           rw [g_isn] at due
           have clear := (seat state unseated due).2.2.1
-          rw [release.2.2.2.2.2] at clear
+          rw [release.timer_held] at clear
           cases clear
         case rto_armed =>
           exact TcpLayerTopRowReads.rtoArmed_of_idle
-              (by rw [g_send]; exact Nat.le_of_not_lt release.2.2.2.2.1)
+              (by rw [g_send]; exact Nat.le_of_not_lt release.no_outstanding)
       · -- `RowPathCong row1 inc'`
         have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
           unfold TcpLayerTopRowPath.rowIpVersion; rw [g_ends]

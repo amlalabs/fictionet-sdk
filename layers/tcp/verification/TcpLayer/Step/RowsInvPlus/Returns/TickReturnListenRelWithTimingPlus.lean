@@ -175,7 +175,7 @@ theorem tick_return_tw_rel_with_timing_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
     unfold TcpLayerTopTimersTickTake.TickRun
-    simp only [hdue.1.2.1]
+    simp only [hdue.1.wake_due]
     exact hrun
   have frame := TcpLayerTopTimersTickReturnOut.tick_frame_of_run (laws := laws) hmut hrun'
     htick
@@ -332,7 +332,7 @@ theorem tick_return_listen_rel_with_timing_plus {s s' : Tcp M Bf Rn Rw Ow} {l : 
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
     unfold TcpLayerTopTimersTickTake.TickRun
-    simp only [hdue.1.2.1]
+    simp only [hdue.1.wake_due]
     exact hrun
   have frame := TcpLayerTopTimersTickReturnOut.tick_frame_of_run (laws := laws) hmut hrun'
     htick

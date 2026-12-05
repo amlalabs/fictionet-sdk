@@ -288,7 +288,8 @@ theorem tick_row_r2_rel_with_timing_cs
       · exact hnut.1 ⟨hle, hlt⟩
       · exact hnut.2 hfar
   obtain ⟨_, hshape⟩ := hcf' hcf0
-  obtain ⟨k, f, it, wt, ka, ut, hIeq⟩ := idle_kept_shape hshape
+  obtain ⟨k, f, idleDeadlines, hIeq⟩ := idle_kept_shape hshape
+  rcases idleDeadlines with ⟨ka, ut, it, wt⟩
   -- the retransmission timer is due with data outstanding: `retransmit_timeout`.
   obtain ⟨row2, hrow2_spec, ack_owed', ack_t', persist_t', wake_t', hack_s, hpers_s, hwakev,
     hrow'⟩ := hcf hcf0
@@ -472,10 +473,9 @@ theorem tick_row_r2_rel_with_timing_cs
           reached inc.agreed (entries inc.log) y now.val
             (thresholds tcpEndpointConfig inc.agreed (entries inc.log) y).1 = true ∧
           probesAnswered inc.agreed (proj (entries inc.log)) = false := by
-        obtain ⟨_, ⟨y, _, hpa, selected, _, _, _⟩, _⟩ := hcond.2
-        rw [position] at selected
-        obtain rfl := (Option.some.inj selected).symm
-        refine ⟨_, TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding flight, ?_, hpa⟩
+        obtain ⟨_, ⟨episode⟩, _⟩ := hcond.2
+        refine ⟨_, TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding flight, ?_,
+          episode.probes_unanswered⟩
         have hth := TcpLayerTopTimersRtoRfc.thresholds_of_row hrmi hft hiss hmax hr2sv hsyn_acked
         dsimp only at hth
         rw [hth]

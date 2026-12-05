@@ -279,9 +279,9 @@ theorem lt32_of_nat_diff (a b : Nat) (h1 : a < b) (h2 : b - a < 2147483648) :
 
 theorem idleKept_now {B E : Type} {row rowI : conn.Conn B E} {now : U64}
     (hk : IdleKept row rowI now) : rowI.now = row.now := by
-  rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+  rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
   · rfl
-  · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
 
 end Helpers
 

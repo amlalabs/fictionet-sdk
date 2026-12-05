@@ -712,18 +712,18 @@ theorem idle_due_cached_deadline {B E : Type}
     TcpLayerTopTimersTickRow.idle_due_spec iR iM eR eM row now sender idleExact
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (exactRun.symm.trans run))
   obtain ⟨_, state⟩ := nonclosing rfl
-  rcases state with ⟨_, rfl⟩ | ⟨_, watched, ka, ut, idle, wake, changed, shape, kaRead, utRead, idleRead, _⟩
+  rcases state with ⟨_, rfl⟩ | ⟨watched, deadlines, shape, rearmed⟩
   · rw [before.1]
     exact min_le_min before.2.1 before.2.2.1
   · subst shape
     let armed : conn.Conn B E :=
       { watched with
-        incarnation.timers := { watched.incarnation.timers with idle := idle, wake := wake }
-        incarnation.keep_alive_at := ka
-        incarnation.user_timeout_at := ut }
+        incarnation.timers := { watched.incarnation.timers with idle := deadlines.idle_at, wake := deadlines.wake_at }
+        incarnation.keep_alive_at := deadlines.keep_alive_at
+        incarnation.user_timeout_at := deadlines.user_timeout_at }
     have stable : watched.incarnation.state = row.incarnation.state ∧
         watched.incarnation.send = row.incarnation.send := by
-      rcases changed with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl⟩
+      rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl⟩
     have hsender : HasFourTuple armed.state → armed.send.iss.val ≤ armed.send.una.val := by
       intro tuple
       change HasFourTuple watched.incarnation.state at tuple
@@ -731,8 +731,8 @@ theorem idle_due_cached_deadline {B E : Type}
       change watched.incarnation.send.iss.val ≤ watched.incarnation.send.una.val
       rw [stable.2]
       exact sender tuple
-    change idle.val ≤ min (kaDeadline armed) (utDeadline armed)
+    change deadlines.idle_at.val ≤ min (kaDeadline armed) (utDeadline armed)
     rw [kaDeadline_eq_keepAliveDeadline, utDeadline_eq_userTimeoutDeadline armed hsender]
-    exact le_of_eq (idleRead.trans (congrArg₂ min kaRead utRead))
+    exact le_of_eq (rearmed.idle_val.trans (congrArg₂ min rearmed.keep_alive_val rearmed.user_timeout_val))
 
 end TcpLayerTopTimersBurstHost

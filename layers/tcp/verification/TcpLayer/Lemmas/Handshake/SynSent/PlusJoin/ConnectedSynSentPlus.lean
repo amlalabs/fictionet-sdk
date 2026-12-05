@@ -544,7 +544,10 @@ private theorem arrive_synSent_unsent_due_plus
       row.timers.retransmit.val < seq.FAR.val
   · -- Deferred RTO expiry (`TickDeferredDue`).
     have defDue : TcpLayerTopTimersTickRtoOk.TickDeferredDue row s0.clock :=
-      ⟨noTw, wakeS0, noIdle, retry, by rw [unaMax]; exact Nat.lt_irrefl _, fresh_s.hold_clear⟩
+      { time_wait_not_due := noTw, wake_due := wakeS0, idle_kept := noIdle,
+        retransmit_due := retry,
+        no_outstanding := by rw [unaMax]; exact Nat.lt_irrefl _,
+        timer_unheld := fresh_s.hold_clear }
     obtain ⟨out, recPlus, r2Inst, marker⟩ :=
       unheld s0 after cs (l ++ clockEvents) h slot row closed s0Rel steppedReads s0RowsPlus s0NB
         s0Due hslot_s0 defDue htick_ex
@@ -735,9 +738,9 @@ private theorem arrive_synSent_unsent_due_plus
       have f14 := idleFields.now
       have f15 := idleFields.timers_retransmit
       have idleKeep : rowI.settings = row.settings ∧ rowI.send_cold = row.send_cold := by
-        rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+        rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
         · exact ⟨rfl, rfl⟩
-        · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl⟩
+        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl⟩
       obtain ⟨row2, hstep, _, at', pt', _, hack_s, hpers_s, _, htail⟩ := hcf rfl
       have hnoRtoI : ¬ (rowI.timers.retransmit.val ≤ s0.clock.val ∧
           rowI.timers.retransmit.val < seq.FAR.val) := by rw [f15]; exact retry

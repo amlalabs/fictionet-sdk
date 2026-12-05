@@ -453,21 +453,24 @@ theorem tos_mask_div4 (tos : U8) :
     have hz : tos.val.testBit (k + 2) = false := Nat.testBit_lt_two_pow (by omega)
     rw [hz, Bool.false_and]
 
+/-- Endpoints and network agreed by a native connection and its recorded pair. -/
+structure NetworkOfEndsPair (e : conn.Ends) (p : Lookup.Pair AddressesRoutes.Address)
+    (net : TcpProtoSpec.Network) : Prop where
+  network_eq : network p = some net
+  local_address : p.localSocket.address = (match e.network with | .V4 l _ => .v4 l.bv | .V6 l _ => .v6 l.bv)
+  remote_address : p.remoteSocket.address = (match e.network with | .V4 _ r => .v4 r.bv | .V6 _ r => .v6 r.bv)
+  local_port : p.localSocket.port = UInt16.ofNat e.local_port.val
+  remote_port : p.remoteSocket.port = UInt16.ofNat e.remote_port.val
+  network_local : net.localAddress = p.localSocket.address
+
 theorem network_of_endsToPair {e : conn.Ends} {p : Lookup.Pair AddressesRoutes.Address}
     (h : endsToPair e = p) :
     let net := match e.network with
       | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
       | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
-    network p = some net ∧
-    p.localSocket.address = (match e.network with | .V4 l _ => .v4 l.bv | .V6 l _ => .v6 l.bv) ∧
-    p.remoteSocket.address = (match e.network with | .V4 _ r => .v4 r.bv | .V6 _ r => .v6 r.bv) ∧
-    p.localSocket.port = UInt16.ofNat e.local_port.val ∧
-    p.remoteSocket.port = UInt16.ofNat e.remote_port.val ∧
-    net.localAddress = p.localSocket.address := by
+    NetworkOfEndsPair e p net := by
   subst h
-  cases hn : e.network with
-  | V4 l r => simp [endsToPair, hn, network, TcpProtoSpec.Network.localAddress]
-  | V6 l r => simp [endsToPair, hn, network, TcpProtoSpec.Network.localAddress]
+  cases hn : e.network <;> constructor <;> simp [endsToPair, hn, network, TcpProtoSpec.Network.localAddress]
 
 end TcpLayerTopCloseHelpers
 

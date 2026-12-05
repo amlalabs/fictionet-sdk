@@ -319,7 +319,7 @@ theorem lastAck_due_arrive_plus
   have hlt : row.send.una.val < row.send.max.val := lastAck_una_lt_max relPlus.toRel hslot state
   closing_due_arrive_plus prepare closeGoInputs b relPlus selected (.inr state)
     (fun hnot => absurd hlt hnot)
-    (fun hdef _ _ => absurd hlt (hdef.elim (fun d => d.2.2.2.2.1) (fun d => d.1.1.2.2.2.2.1)))
+    (fun hdef _ _ => absurd hlt (hdef.elim (fun d => d.no_outstanding) (fun d => d.1.1.no_outstanding)))
 
 end ClosingDuePlus
 

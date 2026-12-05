@@ -129,7 +129,15 @@ theorem tick_return_tw_rel_with_timing_records {s s' : Tcp M Bf Rn Rw Ow} {l : L
             (cs' (slotRecordId at_ row1)).getLast? =
               some (TcpLayerTopHandshakeSynRecvResumed.resumedNext prev inc)) ∧
           OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val := by
-  obtain ⟨⟨hst, hwake, hno, hrt, hmax, hr2⟩, hftw, hact⟩ := hdue
+  have due := hdue.1
+  have hftw := hdue.2.1
+  have hact := hdue.2.2
+  have hst := due.syn_received
+  have hwake := due.wake_due
+  have hno := due.idle_kept
+  have hrt := due.retransmit_due
+  have hmax := due.outstanding
+  have hr2 := due.r2_hit
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hS := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hnb hdueBefore hslot
   have hle : row.now.val ≤ now.val := by rw [← hnow]; exact hS.row_now_le
@@ -140,8 +148,10 @@ theorem tick_return_tw_rel_with_timing_records {s s' : Tcp M Bf Rn Rw Ow} {l : L
   obtain ⟨rowI, rowR1, self1, hk, hmark, hres, hcl, hkeep⟩ := tick_return_tw_run _ _ _ _
     { row with now := if now > row.now then now else row.now } row1 now hbump
     ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10⟩
-    ⟨⟨hst, hwake, hno, hrt, hmax, hr2⟩, hftw, hact⟩ hrun
-  obtain ⟨kao, kaf, ka, ut, it, wt, hrI⟩ := idleKept_eq hk
+    ⟨{ syn_received := hst, wake_due := hwake, idle_kept := hno,
+        retransmit_due := hrt, outstanding := hmax, r2_hit := hr2 }, hftw, hact⟩ hrun
+  obtain ⟨kao, kaf, idleDeadlines, hrI⟩ := idleKept_eq hk
+  rcases idleDeadlines with ⟨ka, ut, it, wt⟩
   have fresh : TcpLayerTopTimersTickReturnRows.r1Fresh rowI =
       TcpLayerTopTimersTickReturnRows.r1Fresh row := by
     rw [hrI]; rfl

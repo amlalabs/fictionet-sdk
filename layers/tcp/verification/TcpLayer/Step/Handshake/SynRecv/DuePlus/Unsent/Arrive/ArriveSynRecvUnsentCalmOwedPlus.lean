@@ -109,7 +109,9 @@ private theorem synRecv_unsent_release_of_due
   obtain ⟨_, _, matched, _⟩ :=
     TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows selected four
   have idleFar := (synRecv_unsent_idle_far nb selected matched state noFlight).1
-  refine ⟨?_, ⟨wake.1, wake.2⟩, ?_, ?_, ?_, hold⟩
+  refine
+    { time_wait_not_due := ?_, wake_due := ⟨wake.1, wake.2⟩, user_timeout_not_due := ?_,
+      retransmit_due := ?_, no_outstanding := ?_, timer_held := hold }
   · intro tw
     rw [state] at tw
     exact conn.State.noConfusion tw.1

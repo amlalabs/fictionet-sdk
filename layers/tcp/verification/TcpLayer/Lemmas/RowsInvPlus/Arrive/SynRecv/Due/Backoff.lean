@@ -345,11 +345,12 @@ theorem backoff_tick_state {s0 after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
   obtain ⟨inc, hlast, _, _⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows hslot hft
   obtain ⟨init, hcs_last⟩ := List.getLast?_eq_some_iff.mp hlast
   have hbranch : TickRtoBackoff row s0.clock :=
-    ⟨hnotTw, ⟨hwake.1, hwake.2⟩, ⟨fun x => hidle (Or.inl x), fun x => hidle (Or.inr x)⟩, hret,
-      houtstanding, hr2⟩
+    { time_wait_not_due := hnotTw, wake_due := ⟨hwake.1, hwake.2⟩,
+      idle_kept := ⟨fun x => hidle (Or.inl x), fun x => hidle (Or.inr x)⟩,
+      retransmit_due := hret, outstanding := houtstanding, r2_not_hit := hr2 }
   obtain ⟨_, _, slot1, _⟩ := slot_step_backoff hinv hslot hmut hcs_last hbranch hrun0 htick
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, unchanged⟩ := tick_rto_shape _ _ _ _ hinv rfl hbranch hrun0
+  obtain ⟨_, backoffRun⟩ := tick_rto_shape _ _ _ _ hinv rfl hbranch hrun0
+  have unchanged := backoffRun.effects.preserved
   rw [slot_row_eq hcur slot1, unchanged .state (by decide), hsr]
 
 /-- **Route 12: the carried RTO backoff.** A matched transport arrival for a sent

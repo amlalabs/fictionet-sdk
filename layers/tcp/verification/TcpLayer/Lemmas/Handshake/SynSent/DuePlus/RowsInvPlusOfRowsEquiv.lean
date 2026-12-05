@@ -148,19 +148,19 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
     rcases hpt with h | h
     · rw [h, hper0]
     · rw [h]
-      rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+      rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
       · rfl
-      · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hackI_far : rowI.timers.ack = seq.FAR := by
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · exact hack_far
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact hack_far
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact hack_far
   have hnot_due_ack : ¬ (rowI.timers.ack.val ≤ now.val ∧ rowI.timers.ack.val < seq.FAR.val) := by
     rw [hackI_far]; exact fun h => Nat.lt_irrefl _ h.2
   rw [ite_eq_right hnot_due_ack] at hack_s
   obtain ⟨ha', hat'⟩ := hack_s
   subst hrow1; subst ha'; subst hat'
-  rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+  rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
   · exact rowRecords_of_append (es := []) (persist := hptR) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
       rfl rfl rfl rfl rfl hle_now rfl
       (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent id id rfl rfl rfl rfl rfl rfl rfl id
@@ -168,7 +168,7 @@ theorem rowRecords_synSent_calm_tick {Bf Rn : Type}
         rfl rfl id id id (fun _ => id) st)
       rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id rfl rfl rfl rfl rfl rfl id
       rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl
-  · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
+  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRecords_of_append (es := []) (persist := hptR) old rfl rfl rfl rfl (SendColdKept.of_eq rfl)
         rfl rfl rfl rfl rfl hle_now rfl
         (fun st => TcpLayerTopRowReads.synSent_of_same old.2.1.syn_sent id id rfl rfl rfl rfl rfl rfl rfl id

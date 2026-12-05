@@ -66,7 +66,7 @@ open TcpLayerTopTimersAuxRfc (TimerAuxEntry TimerAuxCond NotInRxOrLossReaction
   endpointTraceUntimed_and_noPending_snoc_aux)
 open TcpLayerTopTimersRtoRfc (rtoBackoffEntries)
 open TcpLayerTopTimersTickRto (clearLimitedTransmit rtoExpiryCount rtoExpiryCount_of_eligible)
-open TcpLayerTopTimersTickRtoShape (RtoR2Hit RtoR1Due idleKept_more)
+open TcpLayerTopTimersTickRtoShape (RtoR2Hit RtoR1Due)
 open TcpLayerTopTimersTickRtoRmiLog
 open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped

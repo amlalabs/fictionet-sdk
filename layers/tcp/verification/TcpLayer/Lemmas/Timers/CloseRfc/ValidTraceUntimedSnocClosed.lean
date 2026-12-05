@@ -242,6 +242,31 @@ theorem proj_timerCloseEntries {M : Type} (tr : List (Entry M)) (t : Nat) (kind 
   rw [TcpLayerTopDataRfc.proj_append]
   cases kind <;> rfl
 
+/-- The retransmission episode that reached the second timeout threshold. -/
+structure TimerR2Reached {M : Type} (cfg : EndpointConfig) (a : Agreed)
+    (tr : List (Entry M)) (t : Nat) where
+  sequence : UInt32
+  threshold : Threshold
+  probes_unanswered : probesAnswered a (proj tr) = false
+  selected_position : earliestRtoPosition a tr = some sequence
+  selected_threshold : (thresholds cfg a tr sequence).2 = some threshold
+  threshold_reached : reached a (tr ++ [.timerExpired t]) sequence t threshold = true
+  syn_floor : awaitingSynAck a (proj tr) = true → ∀ f,
+    ordinaryRtoStallSince a (tr ++ [.timerExpired t]) sequence = some f → f + 180000 ≤ t
+
+/-- The conditions common to both outcomes of reaching the R2 threshold. -/
+abbrev TimerR2CloseCond {M : Type} (cfg : EndpointConfig) (a : Agreed)
+    (tr : List (Entry M)) (t : Nat) : Prop :=
+  userTimeoutExpiredAt a tr t = false ∧
+  Nonempty (TimerR2Reached cfg a tr t) ∧
+  (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
+    x.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
+    reducedThisWindow a (tr.take i) = false →
+    ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
+    (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
+      (e'.ecnHoldExpiry? = none)) →
+    (x.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat))
+
 /-- Specific justification side conditions for each `TimerCloseKind` at `(tr, t)`. -/
 def TimerCloseCond {M : Type} (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (t : Nat) : TimerCloseKind → Prop
@@ -254,40 +279,9 @@ def TimerCloseCond {M : Type} (cfg : EndpointConfig) (a : Agreed)
       2 ≤ keepAlivesUnanswered a (proj tr) ∧
       ∀ tk, lastKeepAliveTime a (proj tr) = some tk →
         (tk : Rat) + (rtoAfter cfg.rto a tr).rto ≤ (t : Rat)
-  | .r2Timeout =>
-      userTimeoutExpiredAt a tr t = false ∧
-      (∃ y r2,
-        probesAnswered a (proj tr) = false ∧
-        earliestRtoPosition a tr = some y ∧
-        (thresholds cfg a tr y).2 = some r2 ∧
-        reached a (tr ++ [.timerExpired t]) y t r2 = true ∧
-        (awaitingSynAck a (proj tr) = true → ∀ f,
-          ordinaryRtoStallSince a (tr ++ [.timerExpired t]) y = some f → f + 180000 ≤ t)) ∧
-      (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
-        x.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
-        reducedThisWindow a (tr.take i) = false →
-        ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
-        (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
-          (e'.ecnHoldExpiry? = none)) →
-        (x.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat))
-  | .r2ToListen =>
-      (userTimeoutExpiredAt a tr t = false ∧
-      (∃ y r2,
-        probesAnswered a (proj tr) = false ∧
-        earliestRtoPosition a tr = some y ∧
-        (thresholds cfg a tr y).2 = some r2 ∧
-        reached a (tr ++ [.timerExpired t]) y t r2 = true ∧
-        (awaitingSynAck a (proj tr) = true → ∀ f,
-          ordinaryRtoStallSince a (tr ++ [.timerExpired t]) y = some f → f + 180000 ≤ t)) ∧
-      (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
-        x.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →
-        reducedThisWindow a (tr.take i) = false →
-        ∀ c, congestionNow (tr.take i) = some c → c.cwnd ≤ c.smss →
-        (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
-          (e'.ecnHoldExpiry? = none)) →
-        (x.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat))) ∧
-      phase a (proj tr) = .synReceived ∧
-      passiveOpen (proj tr) = true
+  | .r2Timeout => TimerR2CloseCond cfg a tr t
+  | .r2ToListen => TimerR2CloseCond cfg a tr t ∧
+      phase a (proj tr) = .synReceived ∧ passiveOpen (proj tr) = true
 
 theorem timerClose_proj_take_r2 {M : Type} (tr : List (Entry M)) (t : Nat) :
     (tr ++ timerCloseEntries t .r2Timeout).take (tr.length + 1) = tr ++ [Entry.timerExpired t] := by

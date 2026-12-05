@@ -101,39 +101,39 @@ theorem rowRecords_open_calm_tick
     RowRecords (runsLaw laws) row1 inc := by
   have hnotSs : row1.state ≠ .SynSent := by
     subst hrow1
-    rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · exact isOpenDataState_ne_synSent openRow
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact isOpenDataState_ne_synSent openRow
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact isOpenDataState_ne_synSent openRow
   have hnotSr : row1.state ≠ .SynReceived := by
     subst hrow1
-    rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · exact isOpenDataState_ne_synReceived openRow
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact isOpenDataState_ne_synReceived openRow
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact isOpenDataState_ne_synReceived openRow
   have maskEq0 : row1.cold_mask = row.cold_mask := by
     subst hrow1
-    rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have bufEq0 : row1.send_buffer = row.send_buffer := by
     subst hrow1
-    rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have setEq0 : row1.settings = row.settings := by
     subst hrow1
-    rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have resEq0 : row1.incarnation.resend = row.incarnation.resend := by
     subst hrow1
-    rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have earlyEq0 : row1.early = row.early := by
     subst hrow1
-    rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have rowRec_of : ∀ (stEq : row1.state = row.state) (sendEq : row1.send = row.send)
       (recEq : row1.congestion.recover = row.congestion.recover)
       (limEq : row1.send_cold.limited_sent = row.send_cold.limited_sent)
@@ -250,10 +250,10 @@ theorem rowRecords_open_calm_tick
           (fun _ => by rw [sendEq]) (by rw [scEq]) skEq cmEq rfl (List.append_nil _).symm
           (fun _ hm => nomatch hm) (by rw [List.append_nil]))
   subst hrow1
-  rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+  rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
   · exact rowRec_of rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl hle_now rfl rfl rfl rfl
-  · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
+  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       exact rowRec_of rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
         rfl rfl rfl rfl rfl hle_now rfl rfl rfl rfl
 

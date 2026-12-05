@@ -76,8 +76,13 @@ theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv 
     (last : (cs' (slotRecordId i row)).getLast? = some inc)
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId i row) row inc) :
     TcpLayerTopCloseFrame.SlotWf laws config cs' (l ++ es) i row := by
-  obtain ⟨four, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, unaSince, probeSince, _, _, _, _,
-    next, _, _, _, _, fields, _, _, kept⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
+  obtain ⟨_, backoffRun⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
+  have four := backoffRun.four_tuple
+  have unaSince := backoffRun.effects.stall_origins
+  have probeSince := backoffRun.effects.probe_since
+  have next := backoffRun.effects.next_send
+  have fields := backoffRun.effects.host
+  have kept := backoffRun.effects.preserved
   have state : row.state = r.state := kept .state (by decide)
   have live : HasFourTuple row.state := state.symm ▸ four
   have sendBuf : row.send_buffer = r.send_buffer := kept .sendBuffer (by decide)
@@ -167,7 +172,7 @@ theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv 
     all_goals try simp only [iss, una, nextUna, maxSent, window, maxWindow, agreed, recvNext, recvEdge, irs,
       fields.rtt_config_eq, fields.clock_eq, unaSince.1, outstanding, lastHeard, fin, recvBuf,
       sendBuf, probeSince, Nat.le_refl, true_and]
-    exacts [w.iss_min, w.iss_le_una, Nat.le_of_lt branch.2.2.2.2.1, w.max_lt_limit,
+    exacts [w.iss_min, w.iss_le_una, Nat.le_of_lt branch.outstanding, w.max_lt_limit,
       ⟨w.send_room.1, by
         have h6 := w.send_room.2
         rw [isnRoom_congr fields.isn_eq]
@@ -211,8 +216,15 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     change proj (entries (Inc.appendOwn inc ((rtoEntries inc r row.congestion clk).map Ev.entry)).log) = _
     rw [appendOwn_entries, entries_map_entry, rtoEntries, proj_backoff]
     rfl
-  obtain ⟨four, _, _, _, _, _, _, _, _, _, _, _, _, _, deadline, _, _, _, _, _, _, keepAck, _,
-    next, _, _, _, _, fields, ready, handled, kept⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
+  obtain ⟨_, backoffRun⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
+  have four := backoffRun.four_tuple
+  have deadline := backoffRun.effects.retry_deadline
+  have keepAck := backoffRun.effects.ack_owed_preserved
+  have next := backoffRun.effects.next_send
+  have fields := backoffRun.effects.host
+  have ready := backoffRun.effects.owes
+  have handled := backoffRun.effects.ack_handled
+  have kept := backoffRun.effects.preserved
   have state : row.state = r.state := kept .state (by decide)
   have una : row.send.una = r.send.una := kept .sendUna (by decide)
   have iss : row.send.iss = r.send.iss := kept .sendIss (by decide)
@@ -296,7 +308,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     active_open_syn_due := fun _ _ _ _ => Or.inl owed
     ack_deadline_armed := ?_
     unacked_rto_armed := fun _ _ _ _ =>
-      ⟨by rw [una, maxSent]; exact branch.2.2.2.2.1, Or.inr (retransmitArmed.imp id Or.inl)⟩
+      ⟨by rw [una, maxSent]; exact branch.outstanding, Or.inr (retransmitArmed.imp id Or.inl)⟩
     unacked_retransmit_armed := fun _ _ _ => retransmitArmed.imp id (fun b => Or.inl (Or.inl b))
     zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl owed, fun _ => Or.inl owed⟩
     fin_queued_progress := fun _ _ _ => Or.inl owed
@@ -336,7 +348,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     exfalso
     have flat := matched.tw_una_max waiting
     rw [una, maxSent] at flat
-    have outstanding := branch.2.2.2.2.1
+    have outstanding := branch.outstanding
     rw [flat] at outstanding
     exact Nat.lt_irrefl _ outstanding
   · simpa only [state, fields.time_wait_eq, (backoff_kept slot branch run).2] using

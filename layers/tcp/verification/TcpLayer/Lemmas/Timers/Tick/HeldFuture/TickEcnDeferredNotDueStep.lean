@@ -431,9 +431,9 @@ private theorem idleKept_records_fields {B E : Type} {row row' : conn.Conn B E} 
     row'.probes_unanswered = row.probes_unanswered ∧
     row'.challenge = row.challenge ∧
     row'.incarnation.last_send = row.incarnation.last_send := by
-  rcases h with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+  rcases h with rfl | ⟨r1, _, rfl, rearmed⟩
   · exact ⟨rfl, rfl, rfl⟩
-  · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl, rfl⟩
+  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl, rfl⟩
 
 /-- **`RowRecords` preservation across the `heldFuture` tick.**
 Every field read by `RowRecovery`, `RowReads`, `RowPathCong`, and `RowSackCong` is kept
@@ -475,48 +475,45 @@ theorem rowRecords_of_held_future
   have quiet : TcpLayerTopRowRecovery.Quiet release :=
     ⟨Or.inl rfl, (fun _ h => by dsimp only [release] at h; cases h), (fun _ _ _ h => by dsimp only [release] at h; cases h), (fun _ _ h => by dsimp only [release] at h; cases h)⟩
   have noSend : ∀ tx more, release ≠ .sent tx more := fun _ _ e => by dsimp only [release] at e; cases e
-  obtain ⟨f1, _, f3, _, _, _, f7, _, _, f10, f11, f12, f13, f14, _, f16, _, _, f19, f20, _⟩ :=
-    idleKept_fields hk
-  obtain ⟨m1, m2, _, m4, m5, m6, _, m8, m9, _, _, m12, _, m14, _⟩ :=
-    TcpLayerTopTimersTickRtoShape.idleKept_more hk
+  have keptIdleFields := idleKept_fields hk
   obtain ⟨r1, r2, r3⟩ := idleKept_records_fields hk
-  have hstate : row1.state = row.state := by rw [hrow1, hready]; exact f1
-  have hsend : row1.send = row.send := by rw [hrow1, hready]; exact f10
-  have hcong : row1.congestion = row.congestion := by rw [hrow1, hready]; exact f19
-  have hretrans : row1.retrans = row.retrans := by rw [hrow1, hready]; exact f7
-  have hsendCold : row1.send_cold = row.send_cold := by rw [hrow1, hready]; exact m4
-  have hagreed : row1.agreed = row.agreed := by rw [hrow1, hready]; exact m2
-  have hends : row1.ends = row.ends := by rw [hrow1, hready]; exact f3
-  have hka : row1.keep_alive_ms = row.keep_alive_ms := by rw [hrow1, hready]; exact m12
+  have hstate : row1.state = row.state := by rw [hrow1, hready]; exact keptIdleFields.state
+  have hsend : row1.send = row.send := by rw [hrow1, hready]; exact keptIdleFields.send
+  have hcong : row1.congestion = row.congestion := by rw [hrow1, hready]; exact keptIdleFields.congestion
+  have hretrans : row1.retrans = row.retrans := by rw [hrow1, hready]; exact keptIdleFields.retrans
+  have hsendCold : row1.send_cold = row.send_cold := by rw [hrow1, hready]; exact keptIdleFields.send_cold
+  have hagreed : row1.agreed = row.agreed := by rw [hrow1, hready]; exact keptIdleFields.agreed
+  have hends : row1.ends = row.ends := by rw [hrow1, hready]; exact keptIdleFields.ends
+  have hka : row1.keep_alive_ms = row.keep_alive_ms := by rw [hrow1, hready]; exact keptIdleFields.keep_alive_ms
   have hprobes : row1.probes_unanswered = row.probes_unanswered := by rw [hrow1, hready]; exact r1
   have hece : row1.ecn.ece_owed = row.ecn.ece_owed := by
     rw [hrow1, hready]
     change rowI.ecn.ece_owed = row.ecn.ece_owed
-    rw [f12]
+    rw [keptIdleFields.ecn]
   have hhold_false : row1.ecn.timer_hold = false := by rw [hrow1, hready]
   have hclk : row.now.val ≤ row1.now.val := by
     rw [hrow1, hready]
     change row.now.val ≤ rowI.now.val
-    rw [f14]
+    rw [keptIdleFields.now]
     exact hnow_le
   have hchal : row1.challenge = row.challenge := by rw [hrow1, hready]; exact r2
   have hlastSend : row1.incarnation.last_send = row.incarnation.last_send := by
     rw [hrow1, hready]; exact r3
-  have hsacked : row1.sacked = row.sacked := by rw [hrow1, hready]; exact m5
-  have hkarn : row1.karn = row.karn := by rw [hrow1, hready]; exact m6
-  have hrtt : row1.rtt = row.rtt := by rw [hrow1, hready]; exact f20
-  have hrecv : row1.recv = row.recv := by rw [hrow1, hready]; exact f11
-  have hrecvCold : row1.recv_cold = row.recv_cold := by rw [hrow1, hready]; exact m14
-  have hreopen : row1.reopen = row.reopen := by rw [hrow1, hready]; exact m9
-  have hopened : row1.opened = row.opened := by rw [hrow1, hready]; exact m8
-  have hpa : row1.probe_answered = row.probe_answered := by rw [hrow1, hready]; exact m1
+  have hsacked : row1.sacked = row.sacked := by rw [hrow1, hready]; exact keptIdleFields.sacked
+  have hkarn : row1.karn = row.karn := by rw [hrow1, hready]; exact keptIdleFields.karn
+  have hrtt : row1.rtt = row.rtt := by rw [hrow1, hready]; exact keptIdleFields.rtt
+  have hrecv : row1.recv = row.recv := by rw [hrow1, hready]; exact keptIdleFields.recv
+  have hrecvCold : row1.recv_cold = row.recv_cold := by rw [hrow1, hready]; exact keptIdleFields.recv_cold
+  have hreopen : row1.reopen = row.reopen := by rw [hrow1, hready]; exact keptIdleFields.reopen
+  have hopened : row1.opened = row.opened := by rw [hrow1, hready]; exact keptIdleFields.opened
+  have hpa : row1.probe_answered = row.probe_answered := by rw [hrow1, hready]; exact keptIdleFields.probe_answered
   have hack_eq : row1.timers.ack = seq.FAR ∨ row1.timers.ack = row.timers.ack := by
     rw [hrow1]
     rcases hack with ⟨_, _, _, hfar⟩ | ⟨_, hsame⟩
     · exact Or.inl hfar
     · right
       rw [hsame, hready]
-      exact f16
+      exact keptIdleFields.timers_ack
   have hsynSent : row1.state = .SynSent → TcpLayerTopRowReads.SynSentFresh row1 inc' := by
     intro hst
     have holdSyn := hold.2.1.syn_sent (hstate ▸ hst)
@@ -559,32 +556,32 @@ theorem rowRecords_of_held_future
       · rw [hrow1]
         change ackAt = row.timers.ack
         rw [hsameTimer, hready]
-        exact f16
+        exact keptIdleFields.timers_ack
       · intro owed
         rw [hrow1]
         change ack = true
         rw [hsame, hready]
-        exact f13.trans owed
+        exact keptIdleFields.ack_owed.trans owed
   have hlastAck : row1.last_ack_sent = row.last_ack_sent := by
     rw [hrow1, hready]
     change rowI.last_ack_sent = row.last_ack_sent
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hoffer : TcpLayerUser.connSynTimestampOffer row1 = TcpLayerUser.connSynTimestampOffer row := by
     rw [hrow1, hready]
     change TcpLayerUser.connSynTimestampOffer rowI = TcpLayerUser.connSynTimestampOffer row
     unfold TcpLayerUser.connSynTimestampOffer
-    rw [m4]
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rw [keptIdleFields.send_cold]
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hbuf : row1.send_buffer = row.send_buffer := by
     rw [hrow1, hready]
     change rowI.send_buffer = row.send_buffer
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have horigin0 (old : TcpLayerTopRowRecovery.DeferredOriginRowInv row inc) :
       TcpLayerTopRowRecovery.DeferredOriginRowInv row1 inc :=
     { unheld_deferred := fun _ _ _ _ _ _ => by rw [hretrans]; exact hdef
@@ -610,55 +607,59 @@ theorem rowRecords_of_held_future
     change ack = true
     rcases hack with ⟨_, _, htrue, _⟩ | ⟨hsame, _⟩
     · exact htrue
-    · rw [hsame, hready]; exact f13.trans owed
+    · rw [hsame, hready]; exact keptIdleFields.ack_owed.trans owed
   have hred : row1.ecn.reduced_until = row.ecn.reduced_until := by
     rw [hrow1, hready]
     change rowI.ecn.reduced_until = row.ecn.reduced_until
-    rw [f12]
+    rw [keptIdleFields.ecn]
   have hisn : row1.isn = row.isn := by
     rw [hrow1, hready]
     change rowI.isn = row.isn
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hopened : row1.opened = row.opened := by
     rw [hrow1, hready]
     change rowI.opened = row.opened
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hftw : row1.reopen.from_tw = row.reopen.from_tw := by
     rw [hrow1, hready]
     change rowI.reopen.from_tw = row.reopen.from_tw
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · rfl
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hres1 : row1.incarnation.resend = row.incarnation.resend := by
     rw [hrow1, hready]
     change rowI.incarnation.resend = row.incarnation.resend
-    rcases hk with rfl | ⟨_, rr, _, _, _, _, hrr, rfl, _⟩
+    rcases hk with rfl | ⟨rr, _, rfl, rearmed⟩
     · rfl
-    · rcases hrr with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
   have hrec' : RowRecords lwE row1 inc' :=
     rowRecords_of_append_finAckOwed
       (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_same h (fun f => hstate ▸ f)
         (by rw [hsend]) (by rw [hsend]) (by rw [hsend]) (by rw [hsend]) (by rw [hbuf])
         (by
-          obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+          obtain ⟨_, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
           have e : (row1.cold_mask.val &&& conn.COLD_IW.val) = (mask.val &&& conn.COLD_IW.val) := by
             rw [hrow1, hready]
           rw [e, hmaskIw, hrI])
         (by rw [hsendCold]) (by rw [hcong]) (by rw [hcong]) (by rw [hcong])
         (TcpLayerTopRowIwCount.IwLogKept.rfl _) (fun t => by rw [hstate] at t; exact t))
+      (ltRow := fun h => h.of_same (fun four => hstate ▸ four)
+        (congrArg conn.SendCold.limited_credit hsendCold)
+        (TcpLayerTopRowIwCount.LtLogKept.rfl _) (by rw [hstate]; exact id))
       (es := [release]) (rxtEq := by rw [hsendCold])
+      (fsaEq := congrArg conn.SendCold.first_syn_ack hsendCold)
       (earlyEq := by
         rw [hrow1, hready]
         change rowI.early = row.early
-        rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+        rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
         · rfl
-        · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
+        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl)
       (advisedKept := fun _ a s => by
-        obtain ⟨_, _, _, _, _, _, hI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+        obtain ⟨_, _, _, hI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
         rw [hretrans] at a
         refine ⟨a, ?_⟩
         rw [hrow1, hready, hI] at s; exact s)
@@ -666,7 +667,7 @@ theorem rowRecords_of_held_future
       (limitedEq := fun h h0 => h (by
         have e := hmaskLim.symm.trans (show mask.val &&& conn.COLD_LIMITED.val = 0 by
           rw [hrow1, hready] at h0; exact h0)
-        obtain ⟨_, _, _, _, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+        obtain ⟨_, _, _, hrI⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
         rw [hrI] at e; exact e))
       (sentEq := by rw [hsendCold]) (partialEq := by rw [hsendCold])
       (isnDue := fun o => TcpLayerTopRowReads.isnDuePassive_of_same o hstate (by rw [hsend])
@@ -770,8 +771,9 @@ theorem tick_ecn_deferred_not_due_step
         incarnation.timers := { ready.timers with ack := ackAt, persist := persist, wake := wake } } := by
   obtain ⟨hft, idleRow, ready, ack, ackAt, persist, wake, kept, released, tail⟩ :=
     tick_ecn_shape_native bR bM eR eM inv clock release run
-  obtain ⟨_, _, _, _, _, _, retrans, _, _, _, _, _, _, _, _, _, _, _, _, rtt, _⟩ :=
-    idleKept_fields kept
+  have keptIdleFields := idleKept_fields kept
+  have retrans := keptIdleFields.retrans
+  have rtt := keptIdleFields.rtt
   change idleRow.retrans = row.retrans at retrans
   change idleRow.rtt = row.rtt at rtt
   have pending' : idleRow.retrans.first_handoff = .Deferred := by rw [retrans, pending]

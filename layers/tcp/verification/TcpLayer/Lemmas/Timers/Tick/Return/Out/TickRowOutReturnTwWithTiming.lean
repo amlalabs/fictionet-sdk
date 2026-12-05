@@ -155,18 +155,18 @@ theorem tick_row_out_return_listen_of_run_with_timing {s s' : Tcp M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
     unfold TickRun
-    simp only [hdue.1.2.1]
+    simp only [hdue.1.wake_due]
     exact hrun
   have hframe := tick_frame_of_run (laws := laws) hmut hrun' htick
   obtain ⟨es, hr, ha, ho, _, _, hs, row', hslot', hc, hk, suffix, post⟩ :=
     TcpLayerTopTimersTickReturnListenRel.tick_return_listen_rel_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue retry htick hp
   refine ⟨?_, es, hr, ha, ho, suffix, post⟩
-  refine ⟨es, hr, ha, ho, hframe, fun hn _ => (hn hdue.1.2.1).elim,
+  refine ⟨es, hr, ha, ho, hframe, fun hn _ => (hn hdue.1.wake_due).elim,
     row', hslot', hc, ?_⟩
   by_cases hclosed : closed = true
   · exact Or.inr (Or.inl (hc.mp hclosed))
   · have hf : closed = false := by cases closed <;> simp_all
-    exact Or.inr (Or.inr ⟨hdue.1.1, Or.inl (by rw [hk hf]; exact hs)⟩)
+    exact Or.inr (Or.inr ⟨hdue.1.syn_received, Or.inl (by rw [hk hf]; exact hs)⟩)
 
 #print axioms tick_row_out_return_listen_of_run_with_timing
 
@@ -215,7 +215,7 @@ theorem tick_row_out_return_tw_of_run_with_timing_records {s s' : Tcp M Bf Rn Rw
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
     unfold TickRun
-    simp only [hdue.1.2.1]
+    simp only [hdue.1.wake_due]
     exact hrun
   have hframe := tick_frame_of_run (laws := laws) hmut hrun' htick
   obtain ⟨es, hr, ha, ho, _, _, hs, hslot', hc, suffix, postCs, postReads, postRows, postNb,
@@ -232,10 +232,10 @@ theorem tick_row_out_return_tw_of_run_with_timing_records {s s' : Tcp M Bf Rn Rw
     rcases hs with ht | hcl
     · exact Or.inr ⟨ht, lastLog ht⟩
     · exact Or.inl hcl
-  refine ⟨es, hr, ha, ho, hframe, fun hn _ => (hn hdue.1.2.1).elim,
+  refine ⟨es, hr, ha, ho, hframe, fun hn _ => (hn hdue.1.wake_due).elim,
     row1, hslot', hc, ?_⟩
   rcases hs with ht | hc
-  · exact Or.inr (Or.inr ⟨hdue.1.1, Or.inr ht⟩)
+  · exact Or.inr (Or.inr ⟨hdue.1.syn_received, Or.inr ht⟩)
   · exact Or.inr (Or.inl hc)
 
 #print axioms tick_row_out_return_tw_of_run_with_timing_records
@@ -270,7 +270,7 @@ theorem tick_row_out_return_listen_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : L
   obtain ⟨_, _, _, hslotread⟩ := hs
   rw [hslotread] at hread
   cases ok_inj hread
-  obtain ⟨row1, hrun⟩ := syn_received_tick_exists hRel hnow hslot hdue.1.1
+  obtain ⟨row1, hrun⟩ := syn_received_tick_exists hRel hnow hslot hdue.1.syn_received
   exact tick_row_out_return_listen_of_run_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue retry htick
 
 #print axioms tick_row_out_return_listen_with_timing
@@ -314,7 +314,7 @@ theorem tick_row_out_return_tw_with_timing_records {s s' : Tcp M Bf Rn Rw Ow} {l
   obtain ⟨_, _, _, hslotread⟩ := hs
   rw [hslotread] at hread
   cases ok_inj hread
-  obtain ⟨row1, hrun⟩ := syn_received_tick_exists hRel hnow hslot hdue.1.1
+  obtain ⟨row1, hrun⟩ := syn_received_tick_exists hRel hnow hslot hdue.1.syn_received
   exact tick_row_out_return_tw_of_run_with_timing_records hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue retry htick
 
 theorem tick_row_out_return_tw_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}

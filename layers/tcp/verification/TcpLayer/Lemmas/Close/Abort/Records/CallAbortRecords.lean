@@ -263,7 +263,7 @@ theorem call_abort_records
       have hnet_eq : net = (match r.ends.network with
           | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
           | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv) := by
-        rw [hnet_info.1] at hnet; exact Option.some.inj hnet.symm
+        rw [hnet_info.network_eq] at hnet; exact Option.some.inj hnet.symm
       set tos' : U8 := r.tos &&& 252#u8
       -- Show `UInt32.ofNat w.val = (sndState inc.agreed inc.proto).nxt`!
       have hw_eq_nxt : UInt32.ofNat w.val = (sndState inc.agreed inc.proto).nxt := by
@@ -308,7 +308,7 @@ theorem call_abort_records
           dsimp only at hoff
           have hoff' : r.send_cold.ts_offset.val =
               tcpTsOffset key net inc.pair.localSocket.port inc.pair.remoteSocket.port % 4294967296 := by
-            rw [← hnet_info.2.2.2.1, ← hnet_info.2.2.2.2.1] at hoff
+            rw [← hnet_info.local_port, ← hnet_info.remote_port] at hoff
             cases hnw : r.ends.network with
             | V4 l0 r0 => simp only [hnw] at hoff hnet_eq; rw [hnet_eq]; exact hoff
             | V6 l0 r0 => simp only [hnw] at hoff hnet_eq; rw [hnet_eq]; exact hoff
@@ -385,7 +385,7 @@ theorem call_abort_records
       have hlocal1 : (∀ y n, Entry.sent y n ∈ tr1 → n.localAddress = net.localAddress) ∧
           (∀ y n, Entry.received y n ∈ tr1 → n.localAddress = net.localAddress) := by
         have hnet_la : net.localAddress = inc.pair.localSocket.address := by
-          rw [hnet_eq]; exact hnet_info.2.2.2.2.2
+          rw [hnet_eq]; exact hnet_info.network_local
         refine ⟨fun y n hy => ?_, fun y n hy => ?_⟩
         · rw [List.mem_append, List.mem_singleton] at hy
           rcases hy with hy | h0
@@ -453,7 +453,7 @@ theorem call_abort_records
         intro lp rp la he
         simp only [e2, Ev.ends, Option.some.injEq, Prod.mk.injEq] at he
         obtain ⟨rfl, rfl, rfl⟩ := he
-        exact ⟨htxf.1, htxf.2.1, by simp [more, abortRstMore, hnet_eq]; exact hnet_info.2.2.2.2.2⟩
+        exact ⟨htxf.1, htxf.2.1, by simp [more, abortRstMore, hnet_eq]; exact hnet_info.network_local⟩
       have hne2 : ended inc2.proto = false := by
         rw [hinc2_proto]; unfold ended
         rw [withPrefix_snoc, List.any_append, List.any_cons, List.any_nil]
@@ -642,7 +642,12 @@ theorem call_abort_records
         unfold OwedItemMatches abortResetOwed
         dsimp only
         obtain ⟨_, _, _, _, _, _, _, hds, httl, _⟩ := hm.settings_sync
-        refine ⟨hnet_info.2.1, hnet_info.2.2.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        refine {
+          source := hnet_info.local_address, destination := hnet_info.remote_address, diffserv := ?_, ttl := ?_
+          source_port := ?_, destination_port := ?_, sequence := ?_, acknowledgment := ?_
+          flags := ?_, window := ?_, urgent := ?_, payload := ?_, options := ?_, bytes := ?_
+          dont_fragment := ?_, ect := ?_, encodes := ?_
+        }
         · have hds1 : diffservNow tcpEndpointConfig tr1 = diffservNow tcpEndpointConfig (entries inc.log) := by
             unfold diffservNow settingsNow
             rw [show tr1 = entries inc.log ++ [Entry.user t .abort] from rfl, Settings.read_append]; rfl
@@ -652,10 +657,11 @@ theorem call_abort_records
           have httl1 : ttlNow tcpEndpointConfig tr1 = ttlNow tcpEndpointConfig (entries inc.log) := by
             unfold ttlNow settingsNow
             rw [show tr1 = entries inc.log ++ [Entry.user t .abort] from rfl, Settings.read_append]; rfl
+          change r.hop_limit = some v at hv
           change v.val = ttlNow tcpEndpointConfig tr1
           rw [httl1, httl, hv]
-        · rw [htxf.1, hnet_info.2.2.2.1]
-        · rw [htxf.2.1, hnet_info.2.2.2.2.1]
+        · rw [htxf.1, hnet_info.local_port]
+        · rw [htxf.2.1, hnet_info.remote_port]
         · rw [htxf.2.2.1, hw_eq_nxt]
         · rw [htxf.2.2.2.1]; rfl
         · rw [htxf.2.2.2.2.1]; have : arrive.RST = 4#u8 := by unfold arrive.RST; rfl

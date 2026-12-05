@@ -216,8 +216,11 @@ theorem r2ToListen_cond (now : U64)
     simp only [huna_iss, decide_true, Bool.not_true, Bool.false_and, Bool.false_eq_true,
       ↓reduceIte, hr2s, hlimit] at read
     omega
-  refine ⟨⟨hut_false, ⟨y, .timeoutsAndElapsed 4 180000, hsyn_no_pa huna_iss,
-    oldest, threshold, ?_, ?_⟩, ?_⟩, phase_syn_recv hrm hst, hpass⟩
+  refine ⟨⟨hut_false, ⟨{
+    sequence := y, threshold := .timeoutsAndElapsed 4 180000
+    probes_unanswered := hsyn_no_pa huna_iss, selected_position := oldest
+    selected_threshold := threshold, threshold_reached := ?_, syn_floor := ?_
+  }⟩, ?_⟩, phase_syn_recv hrm hst, hpass⟩
   · rw [reached_timeoutsAndElapsed, reached_elapsed_of_syn_unacked _ _ _ _ _ unacked', clock']
     change (decide (4 ≤ retransmissionTimeouts inc.agreed (tr ++ [.timerExpired now.val]) y) &&
       decide (row.retrans.retry_since.val + 180000 ≤ now.val)) = true

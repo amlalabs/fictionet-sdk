@@ -40,7 +40,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
-open TcpLayerTopTimersTickCalmIdle (IdleKept)
+open TcpLayerTopTimersTickCalmIdle (IdleKept IdleRearmDeadlines)
 open TcpLayerTopTimersTickReturnRun
 
 set_option autoImplicit false
@@ -57,16 +57,18 @@ theorem r1Hit_of_r2Hit {row : conn.Conn B E} {now : U64}
 /-- The row `idle_due` keeps differs from its input only in the keep-alive fields, the idle
 deadlines and the idle and wake timers. -/
 theorem idleKept_eq {row row' : conn.Conn B E} {now : U64} (h : IdleKept row row' now) :
-    ∃ (kao : conn.KeepAlive) (kaf ka ut it wt : U64),
+    ∃ (kao : conn.KeepAlive) (kaf : U64) (deadlines : IdleRearmDeadlines),
       row' = { row with
         incarnation.keep_alive_owed := kao, incarnation.keep_alive_from := kaf,
-        incarnation.timers := { row.timers with idle := it, wake := wt },
-        incarnation.keep_alive_at := ka, incarnation.user_timeout_at := ut } := by
-  rcases h with h0 | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
-  · subst h0
-    exact ⟨_, _, _, _, _, _, rfl⟩
-  · rcases hr1 with h1 | ⟨_, _, ⟨_, _, h1⟩ | h1⟩ <;> subst h1 <;>
-      exact ⟨_, _, ka, ut, it, wt, rfl⟩
+        incarnation.timers := { row.timers with idle := deadlines.idle_at, wake := deadlines.wake_at },
+        incarnation.keep_alive_at := deadlines.keep_alive_at,
+        incarnation.user_timeout_at := deadlines.user_timeout_at } := by
+  rcases h with h0 | ⟨r1, deadlines, rfl, rearmed⟩
+  · exact ⟨row.keep_alive_owed, row.keep_alive_from,
+      { keep_alive_at := row.keep_alive_at, user_timeout_at := row.user_timeout_at,
+        idle_at := row.timers.idle, wake_at := row.timers.wake }, h0⟩
+  · rcases rearmed.row_change with h1 | ⟨_, _, ⟨_, _, h1⟩ | h1⟩ <;> subst h1 <;>
+      exact ⟨_, _, deadlines, rfl⟩
 
 /-- The reports after `retransmit_timeout`'s R1 marks. -/
 def r1Reports (r : conn.Conn B E) : conn.Reports :=

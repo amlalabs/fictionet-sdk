@@ -348,7 +348,12 @@ theorem build_owed_reset_seg (arr : HostForm.Arriving) (net_r : TcpProtoSpec.Net
   have hmatch : OwedItemMatches item (.reply arr r bs) := by
     unfold OwedItemMatches
     dsimp only
-    refine ⟨hsrc.symm, hdst.symm, by simp [hitem_tos], hitem_hop, ?_, ?_, ?_, ?_, ?_, rfl, rfl, rfl, rfl, ?_, ?_⟩
+    refine {
+      destination := hsrc.symm, source := hdst.symm, zero_tos := (by simp [hitem_tos])
+      no_hop_limit := hitem_hop, source_port := ?_, destination_port := ?_, sequence := ?_
+      acknowledgment := ?_, flags := ?_, window := rfl, urgent := rfl, payload := rfl
+      options := rfl, bytes := ?_, encodes := ?_
+    }
     · simp [r, TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, raw, hsp]
     · simp [r, TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, raw, hdp]
     · simp [r, TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, raw]

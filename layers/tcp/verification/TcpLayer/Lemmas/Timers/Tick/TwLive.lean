@@ -153,9 +153,9 @@ private theorem idleKept_keep {B E : Type} {r r' : conn.Conn B E} {now : U64}
     r'.incarnation.congestion = r.incarnation.congestion ∧
     r'.incarnation.rtt = r.incarnation.rtt ∧
     r'.incarnation.rtt_config = r.incarnation.rtt_config := by
-  rcases h with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+  rcases h with rfl | ⟨r1, _, rfl, rearmed⟩
   · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- **The tick leaves no expired TIME-WAIT row.** -/
 theorem tick_tw_live (row row1 : conn.Conn B E) (now : U64) (prem : TickPremises row)

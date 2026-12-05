@@ -269,7 +269,8 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
       DueInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retEvs at_ row now (r1Fresh rowI)) ∧
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
       OnTime (tcpHostForm config.receive_bytes key) l (retEvs at_ row now (r1Fresh rowI)) now.val now.val := by
-  obtain ⟨kao, kaf, ka, ut, it, wt, rfl⟩ := idleKept_eq hk
+  obtain ⟨kao, kaf, idleDeadlines, rfl⟩ := idleKept_eq hk
+  rcases idleDeadlines with ⟨ka, ut, it, wt⟩
   set nm := slotRecordId at_ row with hnm_def
   set p := endsToPair row.ends with hp_def
   set t := now.val with ht_def

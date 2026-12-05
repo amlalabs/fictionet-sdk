@@ -57,7 +57,6 @@ retransmission timer is reached with something outstanding (`send.una < send.max
 `retransmit_timeout` neither closes the row nor returns it to LISTEN or TIME-WAIT: R2 is
 not reached, or the zero-window probe was answered (`¬ RtoR2Hit`).
 
-* `idleKept_more`: the fields `idle_due` keeps beyond `idleKept_fields`.
 * `tick_rto_shape_with_estimate`: retains the estimator through the actual backoff
   and its tail. `tick_rto_shape` projects the original result.
 * `tick_rto_shape`: on such a row the tick is `idle_due` keeping the row,
@@ -161,15 +160,15 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
 
 /-- The branch of `output.Conn.tick` at `now` that backs off the retransmission timer,
 as conditions on the row before the tick. -/
-def TickRtoBackoff {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
-  ¬ (row.state = conn.State.TimeWait ∧
-      ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
-       (now = seq.FAR ∧ row.incarnation.tw_at_far = true))) ∧
-  (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∧
-  IdleNoClose row now ∧
-  (row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val) ∧
-  row.send.una.val < row.send.max.val ∧
-  ¬ RtoR2Hit row now
+structure TickRtoBackoff {B E : Type} (row : conn.Conn B E) (now : U64) : Prop where
+  time_wait_not_due : ¬ (row.state = conn.State.TimeWait ∧
+    ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
+      (now = seq.FAR ∧ row.incarnation.tw_at_far = true)))
+  wake_due : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val
+  idle_kept : IdleNoClose row now
+  retransmit_due : row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val
+  outstanding : row.send.una.val < row.send.max.val
+  r2_not_hit : ¬ RtoR2Hit row now
 
 /-- The parts a retransmission backoff can change, including its idle and
 delayed ACK work. The row clock can advance under `Part.Same`. -/
@@ -177,40 +176,26 @@ def backoffChangedParts : List Part :=
   [.keepAliveFrom, .ecnState, .retransState, .congestion, .cubic, .sendColdLoss,
     .sendNext, .timersRetransmit, .rtt, .karn, .ackOwed, .timersAck, .resend]
 
-/-- The fields `idle_due` keeps beyond `idleKept_fields`. -/
-theorem idleKept_more {B E : Type} {row row' : conn.Conn B E} {now : U64}
-    (h : IdleKept row row' now) :
-    row'.probe_answered = row.probe_answered ∧ row'.agreed = row.agreed ∧ row'.cc = row.cc ∧
-    row'.send_cold = row.send_cold ∧ row'.sacked = row.sacked ∧ row'.karn = row.karn ∧
-    row'.resend = row.resend ∧ row'.opened = row.opened ∧ row'.reopen = row.reopen ∧
-    row'.idle = row.idle ∧ row'.user_timeout_ms = row.user_timeout_ms ∧
-    row'.keep_alive_ms = row.keep_alive_ms ∧ row'.outstanding_since = row.outstanding_since ∧
-    row'.recv_cold = row.recv_cold ∧ row'.timers.time_wait = row.timers.time_wait := by
-  rcases h with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
-  · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
 /-- `idle_due` keeps the ISN state. -/
 theorem idleKept_isn {B E : Type} {row row' : conn.Conn B E} {now : U64}
     (h : IdleKept row row' now) : row'.isn = row.isn := by
-  rcases h with rfl | ⟨_, _, _, _, _, _, hr1, rfl, _⟩
+  rcases h with rfl | ⟨_, _, rfl, rearmed⟩
   · rfl
-  · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
 
 theorem idleKept_isn_chosen_at {B E : Type} {row row' : conn.Conn B E} {now : U64}
     (h : IdleKept row row' now) :
     row'.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at := by
-  rcases h with rfl | ⟨_, _, _, _, _, _, hr1, rfl, _⟩
+  rcases h with rfl | ⟨_, _, rfl, rearmed⟩
   · rfl
-  · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
 
 /-- `RtoR2Hit` reads only fields `idle_due` keeps. -/
 theorem rtoR2Hit_idleKept {B E : Type} {row row' : conn.Conn B E} {now : U64}
     (h : IdleKept row row' now) : RtoR2Hit row' now ↔ RtoR2Hit row now := by
-  rcases h with rfl | ⟨_, _, _, _, _, _, alive, rfl, _⟩
+  rcases h with rfl | ⟨_, _, rfl, rearmed⟩
   · rfl
-  rcases alive with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
 
 theorem idle_preserves_backoff_parts {B E : Type} {row after : conn.Conn B E} {now : U64}
     (step : IdleKept ({ ({ row with now := now } : conn.Conn B E) with owes := true } :
@@ -218,9 +203,9 @@ theorem idle_preserves_backoff_parts {B E : Type} {row after : conn.Conn B E} {n
     (outstanding : row.send.una.val < row.send.max.val) :
     ∀ part, part ∉ backoffChangedParts → part.Same row after := by
   intro part outside
-  rcases step with rfl | ⟨_, prior, ka, ut, it, wt, alive, rfl, _⟩
+  rcases step with rfl | ⟨prior, _, rfl, rearmed⟩
   · cases part <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer, forward]
-  rcases alive with rfl | ⟨_, _, ⟨_, empty, rfl⟩ | rfl⟩
+  rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, empty, rfl⟩ | rfl⟩
   · cases part <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer, forward]
   · have emptyFlight : row.send.max = row.send.una := empty
     exact ((Nat.ne_of_lt outstanding) (congrArg UScalar.val emptyFlight.symm)).elim
@@ -232,9 +217,9 @@ theorem idle_preserves_slot_constants {B E : Type} {row after : conn.Conn B E} {
       conn.Conn B E) after now) :
     after.ack_delay_ms = row.ack_delay_ms ∧ after.challenge = row.challenge ∧
       after.tx_base_sum = row.tx_base_sum ∧ after.tx_max_len = row.tx_max_len := by
-  rcases step with rfl | ⟨_, prior, ka, ut, it, wt, alive, rfl, _⟩
+  rcases step with rfl | ⟨prior, _, rfl, rearmed⟩
   · exact ⟨rfl, rfl, rfl, rfl⟩
-  rcases alive with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl⟩
+  rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
 section
 
@@ -388,7 +373,6 @@ theorem retransmit_waiting_fields
 
 end
 
-#print axioms idleKept_more
 #print axioms rtoR2Hit_idleKept
 #print axioms tick_unheld_retransmit_shape
 #print axioms retransmit_waiting_fields

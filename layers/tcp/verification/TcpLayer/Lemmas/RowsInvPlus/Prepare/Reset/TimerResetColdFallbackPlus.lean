@@ -168,8 +168,18 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
   obtain ⟨prs, hprs, -⟩ := hq.pending_reports_match
   cases entry with
   | reply arr seg bs =>
-    obtain ⟨ha_dst, ha_src, _, _, hseg_sp, hseg_dp, hseg_sq, hseg_ak, hseg_fl,
-      hseg_wn, hseg_ur, hseg_dt, hseg_op, hbs_eq, _⟩ := hmatch
+    have ha_dst := hmatch.destination
+    have ha_src := hmatch.source
+    have hseg_sp := hmatch.source_port
+    have hseg_dp := hmatch.destination_port
+    have hseg_sq := hmatch.sequence
+    have hseg_ak := hmatch.acknowledgment
+    have hseg_fl := hmatch.flags
+    have hseg_wn := hmatch.window
+    have hseg_ur := hmatch.urgent
+    have hseg_dt := hmatch.payload
+    have hseg_op := hmatch.options
+    have hbs_eq := hmatch.bytes
     let ev : CallsEv Msg := .sendReply (effNow s now).val arr seg bs
     have hocts_eq : tcpOcts out_wr.val = bs := by
       rw [henc_eq, hbs_eq]
@@ -232,8 +242,22 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     exact ⟨{ s_wr with prepared := .Nothing }, out_wr, [ev], hemit, hlen',
       TcpTopInvPlus.of_step hRel' hStep hRec, hAt, hOn⟩
   | conn src' dst' tx more =>
-    obtain ⟨hsrc', hdst', hds, htl, hseg_sp, hseg_dp, hseg_sq, hseg_ak, hseg_fl,
-      hseg_wn, hseg_ur, hseg_dt, hseg_op, hbs_eq, hdf, hect, _⟩ := hmatch
+    have hsrc' := hmatch.source
+    have hdst' := hmatch.destination
+    have hds := hmatch.diffserv
+    have htl := hmatch.ttl
+    have hseg_sp := hmatch.source_port
+    have hseg_dp := hmatch.destination_port
+    have hseg_sq := hmatch.sequence
+    have hseg_ak := hmatch.acknowledgment
+    have hseg_fl := hmatch.flags
+    have hseg_wn := hmatch.window
+    have hseg_ur := hmatch.urgent
+    have hseg_dt := hmatch.payload
+    have hseg_op := hmatch.options
+    have hbs_eq := hmatch.bytes
+    have hdf := hmatch.dont_fragment
+    have hect := hmatch.ect
     let ev : CallsEv Msg := .sendConnReply (effNow s now).val src' dst' tx more
     have hocts_eq : tcpOcts out_wr.val = tx.bytes := by
       rw [henc_eq, hbs_eq]

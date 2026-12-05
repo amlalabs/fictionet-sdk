@@ -303,6 +303,49 @@ theorem keep_alive_due_spec {B E : Type}
   unfold alive.Conn.keep_alive_due
   cases hs : row.incarnation.state <;> by_cases h : row.incarnation.send.max = row.incarnation.send.una <;> simp [hs, h]
 
+end TcpLayerTopTimersTickRow
+
+namespace TcpLayerTopTimersTickCalmIdle
+
+/-- The deadlines set by the idle step. -/
+structure IdleRearmDeadlines where
+  keep_alive_at : U64
+  user_timeout_at : U64
+  idle_at : U64
+  wake_at : U64
+
+/-- The row and deadline facts when the idle step rearms a connection. -/
+structure IdleRearmFacts {B E : Type} (row intermediate : conn.Conn B E) (now : U64)
+    (deadlines : IdleRearmDeadlines) : Prop where
+  idle_on : row.idle = conn.Idle.On
+  row_change : intermediate = row ∨
+    (row.keep_alive_at.val ≤ now.val ∧ row.keep_alive_at.val < seq.FAR.val ∧
+      ((row.state = .Established ∨ row.state = .CloseWait ∨ row.state = .FinWait2) ∧
+        row.send.max = row.send.una ∧
+        intermediate = { row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } ∨
+       intermediate = { row with incarnation.keep_alive_from := now }))
+  keep_alive_val : deadlines.keep_alive_at.val = keepAliveDeadline intermediate
+  user_timeout_val : deadlines.user_timeout_at.val = userTimeoutDeadline intermediate
+  idle_val : deadlines.idle_at.val = min deadlines.keep_alive_at.val deadlines.user_timeout_at.val
+  wake_val : deadlines.wake_at.val = min intermediate.timers.retransmit.val
+    (min intermediate.timers.ack.val (min intermediate.timers.time_wait.val
+      (min intermediate.timers.persist.val deadlines.idle_at.val)))
+
+/-- The output row and deadline facts when the idle step rearms. -/
+def IdleRearmed {B E : Type} (row row' : conn.Conn B E) (now : U64) : Prop :=
+  ∃ (intermediate : conn.Conn B E) (deadlines : IdleRearmDeadlines),
+    row' = { intermediate with
+      incarnation.timers := { intermediate.timers with idle := deadlines.idle_at, wake := deadlines.wake_at },
+      incarnation.keep_alive_at := deadlines.keep_alive_at,
+      incarnation.user_timeout_at := deadlines.user_timeout_at } ∧
+    IdleRearmFacts row intermediate now deadlines
+
+end TcpLayerTopTimersTickCalmIdle
+
+namespace TcpLayerTopTimersTickRow
+
+open TcpLayerTopTimersTickCalmIdle (IdleRearmed)
+
 /-- Exact specification of `alive.Conn.idle_due` when `NotBeforeInv.idle_deadlines_exact`
 holds on `row` (making the dead `window = 0 ∧ probe_answered = Yes ∧ una > iss` branch
 unreachable). -/
@@ -357,24 +400,7 @@ theorem idle_due_spec {B E : Type}
         (¬ (row.incarnation.user_timeout_at.val ≤ now.val ∧ row.incarnation.user_timeout_at.val < seq.FAR.val) ∧
          ¬ idleUtAtFar row now) ∧
         ((¬ (row.incarnation.timers.idle.val ≤ now.val ∧ row.incarnation.timers.idle.val < seq.FAR.val) ∧ row' = row) ∨
-         (row.incarnation.idle = conn.Idle.On ∧
-          ∃ row1 ka ut idle_t wake_t,
-            (row1 = row ∨
-             (row.incarnation.keep_alive_at.val ≤ now.val ∧ row.incarnation.keep_alive_at.val < seq.FAR.val ∧
-              ((row.incarnation.state = .Established ∨ row.incarnation.state = .CloseWait ∨ row.incarnation.state = .FinWait2) ∧
-                row.incarnation.send.max = row.incarnation.send.una ∧
-                row1 = { row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } ∨
-               row1 = { row with incarnation.keep_alive_from := now }))) ∧
-            row' = { row1 with
-              incarnation.timers := { row1.incarnation.timers with idle := idle_t, wake := wake_t },
-              incarnation.keep_alive_at := ka,
-              incarnation.user_timeout_at := ut } ∧
-            ka.val = keepAliveDeadline row1 ∧
-            ut.val = userTimeoutDeadline row1 ∧
-            idle_t.val = min ka.val ut.val ∧
-            wake_t.val = min row1.incarnation.timers.retransmit.val
-              (min row1.incarnation.timers.ack.val (min row1.incarnation.timers.time_wait.val
-                (min row1.incarnation.timers.persist.val idle_t.val)))))) := by
+         IdleRearmed row row' now)) := by
   unfold alive.Conn.idle_due
   set pa : Bool := match row.incarnation.probe_answered with | .No => false | .Yes => true
   set inact : Bool := match row.incarnation.state with | .Closed | .Listen | .TimeWait => true | _ => false
@@ -576,7 +602,13 @@ theorem idle_due_spec {B E : Type}
           arm_idle_spec bR bM eR eM row1 hiss1
         rw [harm, bind_ok]
         refine ⟨false, _, rfl, (fun h => by cases h),
-          (fun _ => ⟨⟨hut_nr, hfar_nr⟩, Or.inr ⟨hidle_on, row1, ka, ut, idle_t, wake_t, ?_, rfl, hka1, hut1, hidle1, hwake1⟩⟩)⟩
+          (fun _ => ⟨⟨hut_nr, hfar_nr⟩, Or.inr ⟨row1, ⟨ka, ut, idle_t, wake_t⟩, rfl,
+            { idle_on := hidle_on
+              row_change := ?_
+              keep_alive_val := hka1
+              user_timeout_val := hut1
+              idle_val := hidle1
+              wake_val := hwake1 }⟩⟩)⟩
         right
         refine ⟨hka_r.1, hka_r.2, ?_⟩
         by_cases hcond : elig = true ∧ row.incarnation.send.max = row.incarnation.send.una
@@ -598,7 +630,13 @@ theorem idle_due_spec {B E : Type}
           arm_idle_spec bR bM eR eM row hiss
         rw [harm, bind_ok]
         exact ⟨false, _, rfl, (fun h => by cases h), (fun _ =>
-          ⟨⟨hut_nr, hfar_nr⟩, Or.inr ⟨hidle_on, row, ka, ut, idle_t, wake_t, Or.inl rfl, rfl, hka1, hut1, hidle1, hwake1⟩⟩)⟩
+          ⟨⟨hut_nr, hfar_nr⟩, Or.inr ⟨row, ⟨ka, ut, idle_t, wake_t⟩, rfl,
+            { idle_on := hidle_on
+              row_change := Or.inl rfl
+              keep_alive_val := hka1
+              user_timeout_val := hut1
+              idle_val := hidle1
+              wake_val := hwake1 }⟩⟩)⟩
   · simp only [decide_eq_false hidle_r, Bool.false_eq_true, ↓reduceIte]
     by_cases hut_any : (row.incarnation.user_timeout_at.val ≤ now.val ∧ row.incarnation.user_timeout_at.val < seq.FAR.val) ∨
         idleUtAtFar row now

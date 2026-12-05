@@ -304,8 +304,10 @@ theorem timer_resend_cursor_backoff
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst r clk = ok row) : TimerResendCursor row := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, next,
-    _, _, _, _, fields, _, _, unchanged⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
+  obtain ⟨backoffValues, backoffRun⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
+  have next := backoffRun.effects.next_send
+  have fields := backoffRun.effects.host
+  have unchanged := backoffRun.effects.preserved
   have una : row.send.una = r.send.una := unchanged .sendUna (by decide)
   have cursor : row.send.next = row.send.una := by
     rw [una, next]
@@ -391,9 +393,15 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
     (row.idle = .On → row.keep_alive_at.val = keepAliveDeadline row ∧
       row.user_timeout_at.val = userTimeoutDeadline row) ∧
     KaOwedDue row := by
-  obtain ⟨four, prior, _, _, _, _, _, ⟨idle, _, owed, keepAt, userAt, timer⟩, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, fields, _, _, kept⟩ :=
-    tick_rto_shape _ _ _ _ slot rfl branch run
+  obtain ⟨backoffValues, backoffRun⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
+  have four := backoffRun.four_tuple
+  have idle := backoffRun.idle.kept
+  have owed := backoffRun.idle.keep_alive_owed
+  have keepAt := backoffRun.idle.keep_alive_at
+  have userAt := backoffRun.idle.user_timeout_at
+  have timer := backoffRun.idle.idle_deadline
+  have fields := backoffRun.effects.host
+  have kept := backoffRun.effects.preserved
   have bumped := TcpLayerTopTimersTickNow.slotInv_now_bump slot slot.row_now_le (le_refl clk.val)
   have ready := TcpLayerTopTimersTickCalmIdle.slotInv_owes_true bumped four
   have before := TcpLayerTopTimersTickCalmIdle.slotInv_idle_kept ready four rfl idle
@@ -401,49 +409,53 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
   have priorState := idleFields.state
   have sendKept := idleFields.send
   have beforeNow := idleFields.now
-  obtain ⟨priorAnswered, _, _, _, _, _, _, _, _, priorIdle, priorUserMs, priorKeepMs,
-    priorOutstanding, _⟩ := idleKept_more idle
-  have state : row.state = prior.state :=
+  have priorAnswered := idleFields.probe_answered
+  have priorIdle := idleFields.idle
+  have priorUserMs := idleFields.user_timeout_ms
+  have priorKeepMs := idleFields.keep_alive_ms
+  have priorOutstanding := idleFields.outstanding_since
+  have state : row.state = backoffValues.idle_row.state :=
     (kept .state (by decide) : row.state = r.state).trans priorState.symm
-  have una : row.send.una = prior.send.una :=
+  have una : row.send.una = backoffValues.idle_row.send.una :=
     (kept .sendUna (by decide) : row.send.una = r.send.una).trans (congrArg (·.una) sendKept).symm
-  have iss : row.send.iss = prior.send.iss :=
+  have iss : row.send.iss = backoffValues.idle_row.send.iss :=
     (kept .sendIss (by decide) : row.send.iss = r.send.iss).trans (congrArg (·.iss) sendKept).symm
-  have maxSent : row.send.max = prior.send.max :=
+  have maxSent : row.send.max = backoffValues.idle_row.send.max :=
     (kept .sendMax (by decide) : row.send.max = r.send.max).trans (congrArg (·.max) sendKept).symm
-  have window : row.send.window = prior.send.window :=
+  have window : row.send.window = backoffValues.idle_row.send.window :=
     (kept .sendWindow (by decide) : row.send.window = r.send.window).trans (congrArg (·.window) sendKept).symm
-  have idleEq : row.idle = prior.idle :=
+  have idleEq : row.idle = backoffValues.idle_row.idle :=
     (kept .idle (by decide) : row.idle = r.idle).trans priorIdle.symm
-  have userMs : row.user_timeout_ms = prior.user_timeout_ms :=
+  have userMs : row.user_timeout_ms = backoffValues.idle_row.user_timeout_ms :=
     (kept .userTimeoutMs (by decide) : row.user_timeout_ms = r.user_timeout_ms).trans
       priorUserMs.symm
-  have keepMs : row.keep_alive_ms = prior.keep_alive_ms :=
+  have keepMs : row.keep_alive_ms = backoffValues.idle_row.keep_alive_ms :=
     (kept .keepAliveMs (by decide) : row.keep_alive_ms = r.keep_alive_ms).trans
       priorKeepMs.symm
-  have answered : row.probe_answered = prior.probe_answered :=
+  have answered : row.probe_answered = backoffValues.idle_row.probe_answered :=
     (kept .probeAnswered (by decide) : row.probe_answered = r.probe_answered).trans priorAnswered.symm
-  have clock : row.now = prior.now := fields.clock_eq.trans beforeNow.symm
-  have outstanding : prior.send.una.val < prior.send.max.val := by
+  have clock : row.now = backoffValues.idle_row.now := fields.clock_eq.trans beforeNow.symm
+  have outstanding : backoffValues.idle_row.send.una.val < backoffValues.idle_row.send.max.val := by
     rw [sendKept]
-    exact branch.2.2.2.2.1
-  have probes : row.probes_unanswered = prior.probes_unanswered := by
-    have probeKept : prior.probes_unanswered = r.probes_unanswered := by
-      rcases idle with rfl | ⟨_, middle, ka, ut, idleAt, wakeAt, change, rfl, _⟩
-      · rfl
-      rcases change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+    exact branch.outstanding
+  have probes : row.probes_unanswered = backoffValues.idle_row.probes_unanswered := by
+    have probeKept : backoffValues.idle_row.probes_unanswered = r.probes_unanswered := by
+      rcases idle with same | ⟨middle, _, same, rearmed⟩
+      · rw [same]
+      · rw [same]
+        rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
     exact (kept .probesUnanswered (by decide) : row.probes_unanswered = r.probes_unanswered).trans
       probeKept.symm
-  have since : row.outstanding_since = prior.outstanding_since :=
+  have since : row.outstanding_since = backoffValues.idle_row.outstanding_since :=
     (kept .outstandingSince (by decide) : row.outstanding_since = r.outstanding_since).trans
       priorOutstanding.symm
-  have keepDeadline : keepAliveDeadline row = keepAliveDeadline prior := by
-    have notEmpty : prior.send.max ≠ prior.send.una := by
+  have keepDeadline : keepAliveDeadline row = keepAliveDeadline backoffValues.idle_row := by
+    have notEmpty : backoffValues.idle_row.send.max ≠ backoffValues.idle_row.send.una := by
       intro h
       rw [h] at outstanding
       exact (Nat.lt_irrefl _ outstanding)
     simp [keepAliveDeadline, keepMs, state, maxSent, una, owed, notEmpty]
-  have userDeadline : userTimeoutDeadline row = userTimeoutDeadline prior := by
+  have userDeadline : userTimeoutDeadline row = userTimeoutDeadline backoffValues.idle_row := by
     simp only [userTimeoutDeadline, userMs, state, una, iss, window, answered, maxSent, outstanding,
       since, ↓reduceIte]
   refine ⟨?_, ?_, ?_⟩
@@ -484,28 +496,34 @@ theorem backoff_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst r clk = ok row) :
     row.settings = r.settings ∧ row.incarnation.tw_at_far = r.incarnation.tw_at_far := by
-  obtain ⟨four, rowI, r2, _, _, _, _, ⟨idle, _⟩, timeout, _, _, _, shape, _⟩ :=
-    tick_rto_shape _ _ _ _ slot rfl branch run
-  obtain ⟨_, _, _, _, outstanding, noR2⟩ := branch
+  obtain ⟨backoffValues, backoffRun⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
+  have four := backoffRun.four_tuple
+  have idle := backoffRun.idle.kept
+  have timeout := backoffRun.retransmit_run
+  have shape := backoffRun.result_row
+  have outstanding := branch.outstanding
+  have noR2 := branch.r2_not_hit
   have live := slot.slot_wf.connected
   obtain ⟨_, _, _, _, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, _, _, _, _, _, a26, _⟩ :=
     live four
-  obtain ⟨_, _, _, _, _, _, _, _, _, f10, _, _, _, _, _, _, _, _, f19, f20, f21⟩ :=
-    TcpLayerTopTimersTickCalmIdle.idleKept_fields idle
-  have keptI : rowI.settings = r.settings ∧
-      rowI.incarnation.tw_at_far = r.incarnation.tw_at_far := by
-    rcases idle with same | ⟨_, r1, ka, ut, it, wt, hr1, same, _⟩
+  have keptIdleFields := TcpLayerTopTimersTickCalmIdle.idleKept_fields idle
+  have keptI : backoffValues.idle_row.settings = r.settings ∧
+      backoffValues.idle_row.incarnation.tw_at_far = r.incarnation.tw_at_far := by
+    rcases idle with same | ⟨r1, _, same, rearmed⟩
     · rw [same]
       exact ⟨rfl, rfl⟩
     · rw [same]
-      rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl⟩
-  have flight : rowI.send.una.val < rowI.send.max.val := by rw [f10]; exact outstanding
+      rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl⟩
+  have flight : backoffValues.idle_row.send.una.val < backoffValues.idle_row.send.max.val := by rw [keptIdleFields.send]; exact outstanding
   obtain ⟨rtoRow, rtoRun, _, backoff⟩ := TcpLayerTopTimersTickRto.retransmit_timeout_spec
-    _ _ _ _ rowI clk (Nat.le_of_lt flight) (by rw [f10]; exact span_of_room a6) (by rw [f19]; exact a26.1)
-    (by rw [f21]; exact slot.rtt_min_floor.2) (by rw [f21]; exact a17) (by rw [f20]; exact a18)
-    (by rw [f20]; exact a19) (by rw [f20]; exact a20)
-  have same : r2 = rtoRow := TcpLayerScoreboard.ok_inj (timeout.symm.trans rtoRun)
-  have noR2I : ¬ RtoR2Hit rowI clk := fun hit => noR2 ((rtoR2Hit_idleKept idle).mp hit)
+    _ _ _ _ backoffValues.idle_row clk (Nat.le_of_lt flight)
+      (by rw [keptIdleFields.send]; exact span_of_room a6)
+      (by rw [keptIdleFields.congestion]; exact a26.1)
+    (by rw [keptIdleFields.rtt_config]; exact slot.rtt_min_floor.2) (by rw [keptIdleFields.rtt_config]; exact a17)
+    (by rw [keptIdleFields.rtt]; exact a18)
+    (by rw [keptIdleFields.rtt]; exact a19) (by rw [keptIdleFields.rtt]; exact a20)
+  have same : backoffValues.retransmit_row = rtoRow := TcpLayerScoreboard.ok_inj (timeout.symm.trans rtoRun)
+  have noR2I : ¬ RtoR2Hit backoffValues.idle_row clk := fun hit => noR2 ((rtoR2Hit_idleKept idle).mp hit)
   rcases backoff noR2I with ⟨waiting, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, rowEq, _⟩
   · rw [waiting] at flight
@@ -534,7 +552,7 @@ theorem backoff_timer_bounds {cs : Nat → List (Inc Msg)} {l : List (CallsEv Ms
   · rw [fields.clock_eq]
   · rw [Nat.max_eq_right fields.rto_lower, deadline]
   · intro finite
-    obtain ⟨due, beforeFar⟩ := branch.2.2.2.1
+    obtain ⟨due, beforeFar⟩ := branch.retransmit_due
     rcases fields.persist_eq with far | ⟨current, -⟩ | old
     · exact (finite far).elim
     · have oldFinite : r.timers.retransmit ≠ seq.FAR := by
@@ -584,8 +602,10 @@ theorem slot_step_backoff {s s' : Tcp M Bf Rn Rw Ow}
       TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l
         (es.map (closeEv nm inc.pair)) clk.val i r row init inc after := by
   dsimp only
-  obtain ⟨four, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    fields, _, _, unchanged⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
+  obtain ⟨backoffValues, backoffRun⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
+  have four := backoffRun.four_tuple
+  have fields := backoffRun.effects.host
+  have unchanged := backoffRun.effects.preserved
   have state : row.state = r.state := unchanged .state (by decide)
   have live : row.state ≠ .Closed := by
     rw [state]
@@ -595,7 +615,7 @@ theorem slot_step_backoff {s s' : Tcp M Bf Rn Rw Ow}
   have oldLive : r.state ≠ .Closed := fun closedState => live (state.trans closedState)
   have matched := TcpLayerTopTimersTickNow.rmi_last_of_slot (inc := inc) slot oldLive (by rw [last]; simp)
   have due : (r.timers.wake.val ≤ clk.val ∧ r.timers.wake.val < seq.FAR.val) ∨
-      (clk = seq.FAR ∧ r.incarnation.tw_at_far = true) := Or.inl branch.2.1
+      (clk = seq.FAR ∧ r.incarnation.tw_at_far = true) := Or.inl branch.wake_due
   have actual : TcpLayerTopTimersTickTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst r clk row := by

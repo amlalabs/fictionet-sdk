@@ -56,7 +56,7 @@ open TcpLayerTopTimersAuxRfc (TimerAuxEntry TimerAuxCond NotInRxOrLossReaction
   endpointTraceUntimed_and_noPending_snoc_aux)
 open TcpLayerTopTimersRtoRfc (rtoBackoffEntries)
 open TcpLayerTopTimersTickRto (clearLimitedTransmit rtoExpiryCount rtoExpiryCount_of_eligible)
-open TcpLayerTopTimersTickRtoShape (RtoR2Hit RtoR1Due idleKept_more)
+open TcpLayerTopTimersTickRtoShape (RtoR2Hit RtoR1Due)
 open TcpLayerTopTimersTickRtoRmiLog
 open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped
@@ -109,7 +109,7 @@ theorem DeferredReady.ecn_with_reduction
     (prepared : DeferredReady row rowI ready now) (reduced : U64) :
     { ready.ecn with reduced_until := reduced } =
       { row.ecn with timer_hold := false, reduced_until := reduced } := by
-  obtain ⟨_, _, _, _, _, _, idle⟩ := idleKept_eq prepared.idle
+  obtain ⟨_, _, _, idle⟩ := idleKept_eq prepared.idle
   rcases prepared.fields_eq with rfl | ⟨_, _, rfl, _⟩
   · rw [idle]
     have clear : row.ecn.timer_hold = false := by
@@ -259,7 +259,7 @@ structure ReadyRowFields (ready row : conn.Conn Bf Rn) (now : U64) : Prop where
 
 theorem readyRowFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
     (h : DeferredReady row rowI ready now) : ReadyRowFields ready row now := by
-  obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq h.idle
+  obtain ⟨_, _, _, hrI⟩ := idleKept_eq h.idle
   rcases h.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI] <;>
     exact {
       state := rfl, send := rfl, retrans := rfl, rtt := rfl, rtt_config := rfl,
@@ -278,13 +278,13 @@ theorem readyRowFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
 /-- The ready row keeps the ISS choice. -/
 theorem ready_isn {row rowI ready : conn.Conn Bf Rn} {now : U64}
     (h : DeferredReady row rowI ready now) : ready.isn = row.isn := by
-  obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq h.idle
+  obtain ⟨_, _, _, hrI⟩ := idleKept_eq h.idle
   rcases h.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI]
 
 theorem ready_isn_chosen_at {row rowI ready : conn.Conn Bf Rn} {now : U64}
     (h : DeferredReady row rowI ready now) :
     ready.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at := by
-  obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq h.idle
+  obtain ⟨_, _, _, hrI⟩ := idleKept_eq h.idle
   rcases h.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI]
 
 /-- Native tick decomposition for `unheld` (`TickDeferredDue`). -/
@@ -314,7 +314,12 @@ theorem tick_deferred_unheld_shape_exact
       after = { rowRto with
         incarnation.ack_owed := ack,
         incarnation.timers := { rowRto.timers with ack := ackAt, persist := persist, wake := wake } } := by
-  obtain ⟨htw, hwake, hnoIdle, hret, hnoOut, hnoHold⟩ := branch
+  have htw := branch.time_wait_not_due
+  have hwake := branch.wake_due
+  have hnoIdle := branch.idle_kept
+  have hret := branch.retransmit_due
+  have hnoOut := branch.no_outstanding
+  have hnoHold := branch.timer_unheld
   have hft : HasFourTuple row.state :=
     TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv (Or.inl hwake)
   have hfr := inv.slot_wf.connected
@@ -376,7 +381,7 @@ theorem tick_deferred_unheld_shape_exact
   rw [ite_eq_left hretI] at hrtoRun
   simp only [hnoHoldI, Bool.and_false, Bool.false_eq_true, ↓reduceIte] at hrtoRun
   have hsoundI : ColdMaskSound rowI := by
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := idleKept_eq hk
+    obtain ⟨_, _, _, rfl⟩ := idleKept_eq hk
     exact inv.cold_mask_sound
   refine ⟨hft, hntw, huna, rowI, rowI, rowRto, ack, ackAt, persist, wake,
     ⟨hk, Or.inl rfl, hnoHoldI, hsoundI, rfl, rfl, rfl⟩, hrtoRun, hack, ?_, hw, hafter⟩
@@ -448,18 +453,16 @@ theorem tick_deferred_heldExpiry_shape_exact
         incarnation.ack_owed := ack,
         incarnation.timers := { rowRto.timers with ack := ackAt, persist := persist, wake := wake } } := by
   obtain ⟨⟨hrel, hdef⟩, hdue⟩ := branch
-  have hrel' : TickEcnRelease row now := hrel
-  unfold TickEcnRelease at hrel'
   have hft : HasFourTuple row.state :=
-    TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv (Or.inl hrel'.2.1)
+    TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv (Or.inl hrel.wake_due)
   have hfr := inv.slot_wf.connected
   obtain ⟨_, _, hunaNext, hnextMax, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, hrm, _⟩ := hfr hft
   have hntw : row.state ≠ .TimeWait := fun ht => by
     have hfar := hrm.tw_retransmit_clear ht
-    have hlt := hrel'.2.2.2.1.2
+    have hlt := hrel.retransmit_due.2
     rw [hfar] at hlt; exact Nat.lt_irrefl _ hlt
-  have hnoOut : ¬ row.send.una.val < row.send.max.val := hrel'.2.2.2.2.1
+  have hnoOut : ¬ row.send.una.val < row.send.max.val := hrel.no_outstanding
   have huna : row.send.una = row.send.max := UScalar.eq_of_val_eq (by omega)
   obtain ⟨_, rowI, rowRto, ack, ackAt, persist, wake, hk, hrelRun, hack, hpers, hw, hafter⟩ :=
     TcpLayerTopTimersTickEcnShape.tick_ecn_shape_native_exact _ _ _ _ inv hnow hrel run

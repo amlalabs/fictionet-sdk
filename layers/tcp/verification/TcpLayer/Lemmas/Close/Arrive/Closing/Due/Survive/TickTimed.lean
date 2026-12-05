@@ -229,22 +229,22 @@ theorem tick_settled (row : conn.Conn B E) (now : U64) (prem : TickPremises row)
     | false =>
       obtain ⟨-, hshape⟩ := hcf rfl
       have hI : rowI = row := by
-        rcases hshape with ⟨-, rfl⟩ | ⟨hon, r1, ka, ut, it, wt, hr1, rfl, hkaV, hutV, hitV, hwtV⟩
+        rcases hshape with ⟨-, rfl⟩ | ⟨r1, ⟨ka, ut, it, wt⟩, rfl, rearmed⟩
         · rfl
         · have hr1' : r1 = row := by
-            rcases hr1 with h | ⟨hle, hlt, -⟩
+            rcases rearmed.row_change with h | ⟨hle, hlt, -⟩
             · exact h
             · exact absurd ⟨hle, hlt⟩ (not_reached_of_far hka)
           subst hr1'
           have eka : ka = r1.incarnation.keep_alive_at :=
-            UScalar.eq_of_val_eq (hkaV.trans (p10.2.2 hon).1.symm)
+            UScalar.eq_of_val_eq (rearmed.keep_alive_val.trans (p10.2.2 rearmed.idle_on).1.symm)
           have eut : ut = r1.incarnation.user_timeout_at :=
-            UScalar.eq_of_val_eq (hutV.trans (p10.2.2 hon).2.symm)
+            UScalar.eq_of_val_eq (rearmed.user_timeout_val.trans (p10.2.2 rearmed.idle_on).2.symm)
           subst eka eut
           have eit : it = r1.incarnation.timers.idle :=
-            UScalar.eq_of_val_eq (hitV.trans p10.1.symm)
+            UScalar.eq_of_val_eq (rearmed.idle_val.trans p10.1.symm)
           subst eit
-          have ewt : wt = r1.incarnation.timers.wake := UScalar.eq_of_val_eq (hwtV.trans sWake.symm)
+          have ewt : wt = r1.incarnation.timers.wake := UScalar.eq_of_val_eq (rearmed.wake_val.trans sWake.symm)
           subst ewt
           rfl
       rw [hI] at hnc
@@ -460,22 +460,22 @@ theorem tick_settles (row row1 : conn.Conn B E) (now : U64) (prem : TickPremises
   | false =>
     obtain ⟨⟨hut0, hfar0⟩, hshape⟩ := hcf rfl
     have hI : rowI = owed row now := by
-      rcases hshape with ⟨-, rfl⟩ | ⟨hon, r1, ka, ut, it, wt, hr1, rfl, hkaV, hutV, hitV, hwtV⟩
+      rcases hshape with ⟨-, rfl⟩ | ⟨r1, ⟨ka, ut, it, wt⟩, rfl, rearmed⟩
       · rfl
       · have hr1' : r1 = owed row now := by
-          rcases hr1 with h | ⟨hle', hlt, -⟩
+          rcases rearmed.row_change with h | ⟨hle', hlt, -⟩
           · exact h
           · exact absurd ⟨hle', hlt⟩ (not_reached_of_far hka)
         subst hr1'
         have eka : ka = row.incarnation.keep_alive_at :=
-          UScalar.eq_of_val_eq (hkaV.trans (p10.2.2 hon).1.symm)
+          UScalar.eq_of_val_eq (rearmed.keep_alive_val.trans (p10.2.2 rearmed.idle_on).1.symm)
         have eut : ut = row.incarnation.user_timeout_at :=
-          UScalar.eq_of_val_eq (hutV.trans (p10.2.2 hon).2.symm)
+          UScalar.eq_of_val_eq (rearmed.user_timeout_val.trans (p10.2.2 rearmed.idle_on).2.symm)
         subst eka eut
         have eit : it = row.incarnation.timers.idle :=
-          UScalar.eq_of_val_eq (hitV.trans p10.1.symm)
+          UScalar.eq_of_val_eq (rearmed.idle_val.trans p10.1.symm)
         subst eit
-        have ewt : wt = row.incarnation.timers.wake := UScalar.eq_of_val_eq (hwtV.trans hwake.symm)
+        have ewt : wt = row.incarnation.timers.wake := UScalar.eq_of_val_eq (rearmed.wake_val.trans hwake.symm)
         subst ewt
         rfl
     subst hI

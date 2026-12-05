@@ -70,7 +70,7 @@ open TcpLayerTopTimersAuxRfc (TimerAuxEntry TimerAuxCond NotInRxOrLossReaction
   endpointTraceUntimed_and_noPending_snoc_aux)
 open TcpLayerTopTimersRtoRfc (rtoBackoffEntries)
 open TcpLayerTopTimersTickRto (clearLimitedTransmit rtoExpiryCount rtoExpiryCount_of_eligible)
-open TcpLayerTopTimersTickRtoShape (RtoR2Hit RtoR1Due idleKept_more)
+open TcpLayerTopTimersTickRtoShape (RtoR2Hit RtoR1Due)
 open TcpLayerTopTimersTickRtoRmiLog
 open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped
@@ -197,7 +197,7 @@ theorem tick_deferred_unheld_receipt_with_r2
     (RtoR2Hit r s.clock → DeferredR2Installed mem s' i r s.clock closed) ∧
     r.retrans.first_handoff = .Deferred := by
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
-  have four := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv (Or.inl guard.2.1)
+  have four := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv (Or.inl guard.wake_due)
   obtain ⟨_, back, read, readMut⟩ := laws.rows.1 s.rows i
   have mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some r, back) := by
     obtain ⟨_, _, _, slotRead⟩ := present
@@ -214,13 +214,13 @@ theorem tick_deferred_unheld_receipt_with_r2
     inc, hlast, _, _⟩ := hF hft
   obtain ⟨_, horig⟩ := inputs i r present inc hlast
   have hretNeFar : r.timers.retransmit ≠ seq.FAR := fun h0 => by
-    have hlt := guard.2.2.2.1.2
+    have hlt := guard.retransmit_due.2
     rw [h0] at hlt; exact Nat.lt_irrefl _ hlt
   have hdef : r.retrans.first_handoff = .Deferred :=
-    horig.unheld_deferred hft huna hretNeFar guard.2.2.2.2.2
+    horig.unheld_deferred hft huna hretNeFar guard.timer_unheld
   obtain ⟨out, keep, installed⟩ :=
     deferred_ready_receipt rel reads rows notBefore dueBefore rfl present mutable hft hntw
-      huna hdef guard.2.1 guard.2.2.2.1.1 guard.2.2.2.1.2 run hready hrto hack hpers hw hafter
+      huna hdef guard.wake_due guard.retransmit_due.1 guard.retransmit_due.2 run hready hrto hack hpers hw hafter
       inputs tick
   exact ⟨out, keep, installed, hdef⟩
 
@@ -257,7 +257,7 @@ theorem tick_deferred_heldExpiry_receipt_with_r2
     TickRowRecordsKeep laws config key s s' cs l h i r s.clock ∧
     (RtoR2Hit r s.clock → DeferredR2Installed mem s' i r s.clock closed) := by
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
-  have four := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv (Or.inl guard.1.1.2.1)
+  have four := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv (Or.inl guard.1.1.wake_due)
   obtain ⟨_, back, read, readMut⟩ := laws.rows.1 s.rows i
   have mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some r, back) := by
     obtain ⟨_, _, _, slotRead⟩ := present
@@ -270,7 +270,7 @@ theorem tick_deferred_heldExpiry_receipt_with_r2
     hready, hrto, hack, hpers, hw, hafter⟩ :=
     tick_deferred_heldExpiry_shape inv rfl guard run
   exact deferred_ready_receipt rel reads rows notBefore dueBefore rfl present mutable hft hntw
-    huna guard.1.2 guard.1.1.2.1 guard.1.1.2.2.2.1.1 guard.1.1.2.2.2.1.2 run hready hrto hack hpers
+    huna guard.1.2 guard.1.1.wake_due guard.1.1.retransmit_due.1 guard.1.1.retransmit_due.2 run hready hrto hack hpers
     hw hafter inputs tick
 
 theorem tick_deferred_heldExpiry_receipt

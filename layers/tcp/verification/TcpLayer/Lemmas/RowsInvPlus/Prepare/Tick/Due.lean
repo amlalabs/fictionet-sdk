@@ -142,12 +142,11 @@ private theorem tick_outstanding_retransmit_shape
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     ({ ({ r with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) rowI now
     p1 (by simpa [keepAliveDeadline, userTimeoutDeadline] using p10) hI'
-  obtain ⟨_, _, _, _, _, _, _, _, _, f10, _, _, _, _, f15, _, _, _, _, _, _⟩ :=
-    TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
+  have keptIdleFields := TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
   obtain ⟨r2, hstep, _, _, _, _, _, _, _, hrow_eq⟩ := hcf rfl
   have hrtI : rowI.timers.retransmit.val ≤ now.val ∧ rowI.timers.retransmit.val < seq.FAR.val := by
-    rw [f15]; exact retransmit
-  have hmaxI : rowI.send.una.val < rowI.send.max.val := by rw [f10]; exact outstanding
+    rw [keptIdleFields.timers_retransmit]; exact retransmit
+  have hmaxI : rowI.send.una.val < rowI.send.max.val := by rw [keptIdleFields.send]; exact outstanding
   have active : ¬ ((decide (rowI.send.max = rowI.send.una) && rowI.ecn.timer_hold) = true) := by
     simp only [Bool.and_eq_true, decide_eq_true_eq]
     rintro ⟨same, _⟩
@@ -182,20 +181,21 @@ private theorem tick_r2_post_state
     tick_outstanding_retransmit_shape inv four tw wake noIdle retransmit outstanding run
   have hitI : TcpLayerTopTimersTickRtoShape.RtoR2Hit rowI now :=
     (TcpLayerTopTimersTickRtoShape.rtoR2Hit_idleKept hk).mpr hit
-  obtain ⟨f1, _, _, _, _, _, _, _, _, f10, _, _, _, _, _, _, _, _, f19, f20, f21⟩ :=
-    TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
-  have imore := TcpLayerTopTimersTickRtoShape.idleKept_more hk
+  have keptIdleFields := TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
   obtain ⟨r2', hrto_sp, hr2_hit, _⟩ := TcpLayerTopTimersTickRto.retransmit_timeout_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    rowI now (by rw [f10]; exact p2) (by rw [f10]; exact p3) (by rw [f19]; exact p4)
-    (by rw [f21]; exact p5) (by rw [f21]; exact p6) (by rw [f20]; exact p7)
-    (by rw [f20]; exact p8) (by rw [f20]; exact p9)
+    rowI now
+      (by rw [keptIdleFields.send]; exact p2) (by rw [keptIdleFields.send]; exact p3)
+      (by rw [keptIdleFields.congestion]; exact p4)
+    (by rw [keptIdleFields.rtt_config]; exact p5) (by rw [keptIdleFields.rtt_config]; exact p6)
+    (by rw [keptIdleFields.rtt]; exact p7)
+    (by rw [keptIdleFields.rtt]; exact p8) (by rw [keptIdleFields.rtt]; exact p9)
   have hr2_eq' : r2 = r2' := ok_inj (hrto_r.symm.trans hrto_sp)
-  have hopI : rowI.incarnation.opened = r.opened := imore.2.2.2.2.2.2.2.1
-  have hreopI : rowI.reopen = r.reopen := imore.2.2.2.2.2.2.2.2.1
+  have hopI : rowI.incarnation.opened = r.opened := keptIdleFields.opened
+  have hreopI : rowI.reopen = r.reopen := keptIdleFields.reopen
   refine ⟨fun hsr hns hp => ?_, fun hnot => ?_⟩
-  · have hlisten := (hr2_hit hitI).2.1 ⟨f1.trans hsr, by rw [hreopI]; exact hns,
+  · have hlisten := (hr2_hit hitI).2.1 ⟨keptIdleFields.state.trans hsr, by rw [hreopI]; exact hns,
       by rw [hopI]; exact hp⟩
     obtain ⟨_, rowL, _, hla', hrowL, _⟩ :=
       TcpLayerTopTimersTickRto.listen_again_spec
@@ -206,7 +206,7 @@ private theorem tick_r2_post_state
   · obtain ⟨_, _, hr2_cl⟩ := (hr2_hit hitI).2.2 (by
       rintro ⟨hsrI, hsp⟩
       apply hnot
-      refine ⟨f1.symm.trans hsrI, ?_⟩
+      refine ⟨keptIdleFields.state.symm.trans hsrI, ?_⟩
       rcases hsp with hs | hp
       · rw [hreopI] at hs; exact Or.inl hs
       · rw [hopI] at hp; exact Or.inr hp)
@@ -364,7 +364,8 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
               tick_r2_post_state inv four tw wake noIdle retransmit outstanding hit run
             by_cases synReceived : r.state = .SynReceived
             · have returnDue : TcpLayerTopTimersTickReturnRun.ReturnDue r s.clock :=
-                ⟨synReceived, wake, noIdle, retransmit, outstanding, hit⟩
+                { syn_received := synReceived, wake_due := wake, idle_kept := noIdle,
+                  retransmit_due := retransmit, outstanding := outstanding, r2_hit := hit }
               by_cases saved : r.reopen.from_tw = true ∧ r.reopen.saved.isSome = true
               · have hH := TcpLayerTopTimersTickReturnOut.tick_row_out_return_tw_with_timing_records
                   rel reads rows.1 notBefore dueBefore rfl present ⟨returnDue, saved⟩
@@ -471,7 +472,8 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
               exact TcpLayerTopRowsInvPlusTimers.tick_row_out_r2_with_timing_plus
                 present hH rows.2 hgone
           · have branch : TcpLayerTopTimersTickRtoShape.TickRtoBackoff r s.clock :=
-              ⟨tw, wake, noIdle, retransmit, outstanding, hit⟩
+              { time_wait_not_due := tw, wake_due := wake, idle_kept := noIdle,
+                retransmit_due := retransmit, outstanding := outstanding, r2_not_hit := hit }
             have wf := inv.slot_wf.connected
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
               inc, latest, _, _⟩ := wf four
@@ -484,7 +486,8 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
               postNotBefore, postDue, otherRecords, timed⟩
         · by_cases held : r.ecn.timer_hold = true
           · have release : TcpLayerTopTimersTickEcnShape.TickEcnRelease r s.clock :=
-              ⟨tw, wake, noIdle.1, retransmit, outstanding, held⟩
+              { time_wait_not_due := tw, wake_due := wake, user_timeout_not_due := noIdle.1,
+                retransmit_due := retransmit, no_outstanding := outstanding, timer_held := held }
             cases marker : r.retrans.first_handoff with
             | None =>
               have bumped := (TcpLayerTopTimersTickHost.output_tick_bumped
@@ -506,7 +509,8 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
                 exact ⟨out, es, records⟩
           · have noHold : r.ecn.timer_hold = false := Bool.eq_false_iff.mpr held
             exact deferred.unheld s s' cs l h i r closed rel reads rows notBefore dueBefore present
-              ⟨tw, wake, noIdle, retransmit, outstanding, noHold⟩ tick
+              { time_wait_not_due := tw, wake_due := wake, idle_kept := noIdle,
+                retransmit_due := retransmit, no_outstanding := outstanding, timer_unheld := noHold } tick
       · apply calmOut
         change TcpLayerTopTimersTickCalm.TickCalm r s.clock
         exact ⟨tw, fun _ => ⟨noIdle.1, noIdle.2, retransmit⟩⟩

@@ -167,9 +167,9 @@ private theorem idleKept_now {B E : Type} {row rowI : conn.Conn B E} {now : U64}
     (hk : TcpLayerTopTimersTickCalmIdle.IdleKept
       ({ ({ row with now := now } : conn.Conn B E) with owes := true } : conn.Conn B E) rowI now) :
     rowI.now = now := by
-  rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+  rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
   · rfl
-  · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
+  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> rfl
 
 private theorem idleKept_user_timeout_at {B E : Type} {row rowI : conn.Conn B E} {now : U64}
     (hout : row.send.una.val < row.send.max.val)
@@ -177,12 +177,12 @@ private theorem idleKept_user_timeout_at {B E : Type} {row rowI : conn.Conn B E}
     (hk : TcpLayerTopTimersTickCalmIdle.IdleKept
       ({ ({ row with now := now } : conn.Conn B E) with owes := true } : conn.Conn B E) rowI now) :
     rowI.user_timeout_at = row.user_timeout_at := by
-  rcases hk with rfl | ⟨hon, r1, ka, ut, it, wt, hr1, rfl, _, hut, _⟩
+  rcases hk with rfl | ⟨r1, deadlines, rfl, rearmed⟩
   · rfl
   · apply UScalar.eq_of_val_eq
-    change ut.val = row.user_timeout_at.val
-    rw [hut, hUtExact hon]
-    rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
+    change deadlines.user_timeout_at.val = row.user_timeout_at.val
+    rw [rearmed.user_timeout_val, hUtExact rearmed.idle_on]
+    rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;>
       simp only [userTimeoutDeadline, hout, ↓reduceIte]
 
 private theorem runPre_of_slotInv
@@ -293,14 +293,13 @@ private theorem rto_backoff_extra_fields
     | _ => trivial
   obtain ⟨_, _, _, _, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, _, _, _, _,
     _, a26, _⟩ := hfr hft
-  obtain ⟨_, _, _, _, _, _, f7, _, _, f10, _, _, _, _, _, _, _, _, f19, f20, f21⟩ :=
-    TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
+  have keptIdleFields := TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
   have hI_eqs : rowI.send_cold = row.send_cold ∧
       rowI.incarnation.last_send = row.incarnation.last_send := by
-    rcases hk with rfl | ⟨_, r1, ka, ut, it, wt, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · exact ⟨rfl, rfl⟩
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl⟩
-  have hltI : rowI.send.una.val < rowI.send.max.val := by rw [f10]; exact hlt
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl⟩
+  have hltI : rowI.send.una.val < rowI.send.max.val := by rw [keptIdleFields.send]; exact hlt
   have flight : rowI.send.max ≠ rowI.send.una := fun same => by
     rw [same] at hltI; exact Nat.lt_irrefl _ hltI
   have noR2AfterIdle : ¬ RtoR2Hit rowI clk := fun reached =>
@@ -308,10 +307,10 @@ private theorem rto_backoff_extra_fields
   obtain ⟨rtoRow, rtoRun, _, backoff⟩ := TcpLayerTopTimersTickRto.retransmit_timeout_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    rowI clk (Nat.le_of_lt hltI) (by rw [f10]; exact (span_of_room a6))
-    (by rw [f19]; exact a26.1) (by rw [f21]; exact hinv.rtt_min_floor.2)
-    (by rw [f21]; exact a17) (by rw [f20]; exact a18)
-    (by rw [f20]; exact a19) (by rw [f20]; exact a20)
+    rowI clk (Nat.le_of_lt hltI) (by rw [keptIdleFields.send]; exact (span_of_room a6))
+    (by rw [keptIdleFields.congestion]; exact a26.1) (by rw [keptIdleFields.rtt_config]; exact hinv.rtt_min_floor.2)
+    (by rw [keptIdleFields.rtt_config]; exact a17) (by rw [keptIdleFields.rtt]; exact a18)
+    (by rw [keptIdleFields.rtt]; exact a19) (by rw [keptIdleFields.rtt]; exact a20)
   have rtoEq : r2 = rtoRow := ok_inj (hstep.symm.trans rtoRun)
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterRto, _⟩ :=
     ((backoff noR2AfterIdle).resolve_left (fun waiting => flight waiting.1)).2
@@ -322,8 +321,8 @@ private theorem rto_backoff_extra_fields
     dsimp only at advice <;>
     simp only [advice, ↓reduceIte] at afterRto <;>
     rw [afterRto] <;>
-    exact ⟨congrArg (·.path_mss) hI_eqs.1, congrArg (·.probe_seen) f7, hI_eqs.2,
-      congrArg (·.first_handoff) f7, congrArg (·.probe_at) f7,
+    exact ⟨congrArg (·.path_mss) hI_eqs.1, congrArg (·.probe_seen) keptIdleFields.retrans, hI_eqs.2,
+      congrArg (·.first_handoff) keptIdleFields.retrans, congrArg (·.probe_at) keptIdleFields.retrans,
       congrArg (·.first_syn_ack) hI_eqs.1⟩
 
 /-- **`RowRecords` across an RTO backoff on a `SYN-SENT` row.** -/
@@ -357,13 +356,28 @@ theorem rowRecords_synSent_rto_backoff
   set afterInc := Inc.appendOwn inc (es.map Ev.entry)
   have hft : HasFourTuple row.state := by rw [hss]; trivial
   have hpre : TcpLayerTopTimersTickReturnRun.RunPre row := runPre_of_slotInv hinv hft
-  obtain ⟨_, rowI, r2, a', at', pt', wt', ⟨hk, _⟩, hstep, hack_s, hpers_s, hwt, hrow1,
-    hkarn_false, hdeadline, _, _, huna_since, hprobe_since, _, hack_timer, _, _, hnext_rto, _,
-    hecn, hcong, hloss, fields, _, _, keptParts⟩ :=
+  obtain ⟨backoffValues, backoffRun⟩ :=
     tick_rto_shape
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       hinv rfl hbr hrun
+  have hk := backoffRun.idle.kept
+  have hstep := backoffRun.retransmit_run
+  have hack_s := backoffRun.ack_settled
+  have hpers_s := backoffRun.persist_settled
+  have hwt := backoffRun.wake_settled
+  have hrow1 := backoffRun.result_row
+  have hkarn_false := backoffRun.effects.karn_off
+  have hdeadline := backoffRun.effects.retry_deadline
+  have huna_since := backoffRun.effects.stall_origins
+  have hprobe_since := backoffRun.effects.probe_since
+  have hack_timer := backoffRun.effects.ack_deadline
+  have hnext_rto := backoffRun.effects.next_send
+  have hecn := backoffRun.effects.ecn
+  have hcong := backoffRun.effects.congestion
+  have hloss := backoffRun.effects.loss_window
+  have fields := backoffRun.effects.host
+  have keptParts := backoffRun.effects.preserved
   obtain ⟨hpath_mss, hprobe_seen, hlast_send, hfirst_handoff, hprobe_at, hfsa⟩ :=
     rto_backoff_extra_fields hinv hbr hk hstep hrow1
   obtain ⟨hnest, _, hproto_eq⟩ :=
@@ -374,7 +388,7 @@ theorem rowRecords_synSent_rto_backoff
   have huna : row1.send.una = row.send.una := keptParts .sendUna (by decide)
   have hsmax : row1.send.max = row.send.max := keptParts .sendMax (by decide)
   have hunaEqIss : row.send.una = row.send.iss := (hinv.syn_una_iss_sync hft).1 (Or.inl hss)
-  have houtstanding : row.send.una.val < row.send.max.val := hbr.2.2.2.2.1
+  have houtstanding : row.send.una.val < row.send.max.val := hbr.outstanding
   have hnow_le : row.now.val ≤ row1.now.val := by
     rw [fields.clock_eq]; exact hinv.row_now_le
   have hentries : entries afterInc.log = entries inc.log ++ es := by
@@ -433,7 +447,7 @@ theorem rowRecords_synSent_rto_backoff
           exact TcpLayerTopRowRecovery.syn_prefix_sync_append_quiet inc.agreed _ _ hquiet
             (TcpLayerTopRowRecovery.syn_prefix_sync_snoc_timer inc.agreed _ clk.val o.syn_prefix_sync)))
       (fun u => u.of_armed hft (Or.inl houtstanding)
-        (fun h0 => by have hlt := hbr.2.2.2.1.2; rw [h0] at hlt; exact Nat.lt_irrefl _ hlt)
+        (fun h0 => by have hlt := hbr.retransmit_due.2; rw [h0] at hlt; exact Nat.lt_irrefl _ hlt)
         huna_since.2)
       (fun _ => TcpLayerTopRowRecovery.flightCover_of_syn_only
         (by rw [hsmax, hiss]; exact (hinv.pre_sync_clean.2.2 hss).2.2.1)
@@ -710,7 +724,8 @@ theorem synSent_due_tick_plus
           ⟨rows', hrec'⟩, nb', due', atNow, onTime', .closed cur hstCl⟩
       · -- Branch 3: RTO backoff (stays `.SynSent`).
         have hbranch : TickRtoBackoff row s0.clock :=
-          ⟨hnotTw, ⟨hwake.1, hwake.2⟩, hnoIdle, hret, houtstanding, hr2⟩
+          { time_wait_not_due := hnotTw, wake_due := ⟨hwake.1, hwake.2⟩, idle_kept := hnoIdle,
+            retransmit_due := hret, outstanding := houtstanding, r2_not_hit := hr2 }
         obtain ⟨inc, hlast, matched, _⟩ :=
           TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows hslot hft
         obtain ⟨init, hcs_last⟩ := List.getLast?_eq_some_iff.mp hlast
@@ -725,13 +740,20 @@ theorem synSent_due_tick_plus
         let records := TcpLayerTopTimersTickReads.csAppend cs nm init inc (es.map Ev.entry)
         let installed : Tcp M Bf Rn Rw Ow :=
           TcpLayerTopTimersTickTake.raiseFlags row1 { s0 with rows := back (some row1) }
-        obtain ⟨_, rowI, r2, a', at', pt', wt', ⟨hk, _, _, _, hut_r1, _⟩, _, hack_s, hpers_s, _,
-          hrow1_tail, _, hrt_val, hrto_val, _, _, _, _, _, _, _, _, _, _, _, _, fields, _, _,
-          keptParts⟩ :=
+        obtain ⟨backoffValues, backoffRun⟩ :=
           tick_rto_shape
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
             hinv rfl hbranch hrun0
+        have hk := backoffRun.idle.kept
+        have hut_r1 := backoffRun.idle.user_timeout_at
+        have hack_s := backoffRun.ack_settled
+        have hpers_s := backoffRun.persist_settled
+        have hrow1_tail := backoffRun.result_row
+        have hrt_val := backoffRun.effects.retry_deadline
+        have hrto_val := backoffRun.effects.rto_doubled
+        have fields := backoffRun.effects.host
+        have keptParts := backoffRun.effects.preserved
         have hstate : row1.state = row.state := keptParts .state (by decide)
         have hstSs : row1.state = .SynSent := hstate.trans hss
         have hlive : row.state ≠ .Closed := TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft hft
@@ -889,7 +911,7 @@ theorem synSent_due_tick_plus
           · right; rw [hrt_val, Nat.min_eq_left (Nat.le_of_lt hltF)]; omega
           · left; apply UScalar.eq_of_val_eq; rw [hrt_val, Nat.min_eq_right (Nat.le_of_not_lt hltF)]
         have hackGt : row1.timers.ack = seq.FAR ∨ s0.clock.val < row1.timers.ack.val := by
-          have h1 : row1.timers.ack = at' := by rw [hrow1_tail]
+          have h1 : row1.timers.ack = backoffValues.ack_at := by rw [hrow1_tail]
           rw [h1]
           split at hack_s
           · exact Or.inl hack_s.2
@@ -899,9 +921,9 @@ theorem synSent_due_tick_plus
         have htwFar : row1.timers.time_wait = seq.FAR :=
           (nb'.time_wait_only slot row1 currentSlot (by rw [hstSs]; exact conn.State.noConfusion)).1
         have hpersGt : row1.timers.persist = seq.FAR ∨ s0.clock.val < row1.timers.persist.val := by
-          have h1 : row1.timers.persist = pt' := by rw [hrow1_tail]
-          have hr2st : r2.state = .SynSent := by
-            have : row1.state = r2.state := by rw [hrow1_tail]
+          have h1 : row1.timers.persist = backoffValues.persist_at := by rw [hrow1_tail]
+          have hr2st : backoffValues.retransmit_row.state = .SynSent := by
+            have : row1.state = backoffValues.retransmit_row.state := by rw [hrow1_tail]
             rw [← this, hstSs]
           rw [h1]
           split at hpers_s
@@ -994,11 +1016,10 @@ theorem synSent_due_tick_plus
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         ({ ({ row with now := s0.clock } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn)
         rowI s0.clock hpre.iss hpre.idle_exact hI'
-      obtain ⟨f1, _, _, _, _, _, _, _, _, f10, _, _, _, _, f15, _, _, _, _, _, _⟩ :=
-        TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
+      have keptIdleFields := TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
       obtain ⟨row2, hstep, a', at', pt', wt', hack_s, hpers_s, _, hrow1_tail⟩ := hcf rfl
       have hnoRtoI : ¬ (rowI.timers.retransmit.val ≤ s0.clock.val ∧
-          rowI.timers.retransmit.val < seq.FAR.val) := by rw [f15]; exact hret
+          rowI.timers.retransmit.val < seq.FAR.val) := by rw [keptIdleFields.timers_retransmit]; exact hret
       have hrow2Eq : row2 = rowI := by
         rw [ite_eq_right_of_eq_false _ _ (eq_false hnoRtoI)] at hstep; exact hstep
       subst row2
@@ -1011,10 +1032,10 @@ theorem synSent_due_tick_plus
       have hnowEq : row1.now = s0.clock := by
         rw [hrow1_tail]; change rowI.now = s0.clock; exact idleKept_now hk
       have hsent1 : row1.send.iss.val < row1.send.max.val := by
-        have hsendEq : row1.send = row.send := by rw [hrow1_tail]; exact f10
+        have hsendEq : row1.send = row.send := by rw [hrow1_tail]; exact keptIdleFields.send
         rw [hsendEq]; exact hsent
       have hrtoGt : row1.timers.retransmit = seq.FAR ∨ s0.clock.val < row1.timers.retransmit.val := by
-        have hrtEq : row1.timers.retransmit = row.timers.retransmit := by rw [hrow1_tail]; exact f15
+        have hrtEq : row1.timers.retransmit = row.timers.retransmit := by rw [hrow1_tail]; exact keptIdleFields.timers_retransmit
         rw [hrtEq]; exact far_or_gt_of_not_due hret
       have hackGt : row1.timers.ack = seq.FAR ∨ s0.clock.val < row1.timers.ack.val := by
         have h1 : row1.timers.ack = at' := by rw [hrow1_tail]
@@ -1026,7 +1047,7 @@ theorem synSent_due_tick_plus
         (nb'.time_wait_only slot row1 currentSlot (by rw [hstSs]; exact conn.State.noConfusion)).1
       have hpersGt : row1.timers.persist = seq.FAR ∨ s0.clock.val < row1.timers.persist.val := by
         have h1 : row1.timers.persist = pt' := by rw [hrow1_tail]
-        have hrIst : rowI.state = .SynSent := f1.trans hss
+        have hrIst : rowI.state = .SynSent := keptIdleFields.state.trans hss
         rw [h1]
         split at hpers_s
         · exact Or.inl hpers_s

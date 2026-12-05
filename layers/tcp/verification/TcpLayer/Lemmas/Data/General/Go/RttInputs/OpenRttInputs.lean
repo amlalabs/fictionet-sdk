@@ -253,8 +253,8 @@ theorem ts_offset_of_pair {mem : memory.Memory M Bf Rn Rw Ow}
   have hnet_eq : net = (match c.ends.network with
       | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
       | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv) := by
-    rw [hinfo.1] at hnet; exact Option.some.inj hnet.symm
-  rw [hdp, hsp, hinfo.2.2.2.1, hinfo.2.2.2.2.1, hnet_eq]
+    rw [hinfo.network_eq] at hnet; exact Option.some.inj hnet.symm
+  rw [hdp, hsp, hinfo.local_port, hinfo.remote_port, hnet_eq]
   exact hoff
 
 #print axioms ts_offset_of_pair

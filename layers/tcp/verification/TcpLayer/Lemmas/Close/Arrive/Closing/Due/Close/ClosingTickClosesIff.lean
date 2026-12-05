@@ -409,7 +409,7 @@ theorem closing_tick_closes_iff
           · exact noIdle.1 ⟨hle, hlt⟩
           · exact noIdle.2 hfar
       obtain ⟨_, hshape⟩ := hcf' hcf0
-      obtain ⟨_, _, _, _, _, _, hIeq⟩ := TcpLayerTopTimersTickCloseR2Row.idle_kept_shape hshape
+      obtain ⟨_, _, _, hIeq⟩ := TcpLayerTopTimersTickCloseR2Row.idle_kept_shape hshape
       obtain ⟨row2, hrow2_spec, _, _, _, _, _, _, _, hrow'⟩ := hcf hcf0
       have row2Closed : row2.state = .Closed := by
         have stEq : row'.state = row2.state := by rw [hrow']
@@ -498,7 +498,10 @@ theorem closing_tick_closes_iff
           have defDead : DeferredDeadlineDue row eff := by
             unfold DeferredDeadlineDue
             omega
-          exact .inr ⟨.inr ⟨⟨⟨notTwDue, wake, noIdle.1, retransmit, notOut, holdRow⟩, hfh⟩, defDead⟩, hr2⟩
+          have release : TcpLayerTopTimersTickEcnShape.TickEcnRelease row eff :=
+            { time_wait_not_due := notTwDue, wake_due := wake, user_timeout_not_due := noIdle.1,
+              retransmit_due := retransmit, no_outstanding := notOut, timer_held := holdRow }
+          exact .inr ⟨.inr ⟨⟨release, hfh⟩, defDead⟩, hr2⟩
       · rw [ite_eq_right hold] at hrow2_spec
         have hr2I : R2Hit rowI eff := by
           by_contra notR2
@@ -522,7 +525,10 @@ theorem closing_tick_closes_iff
               rw [hIeq]
               change (decide (row.send.max = row.send.una) && row.ecn.timer_hold) = true
               simp [unaEq, hhold]
-          exact .inr ⟨.inl ⟨notTwDue, wake, noIdle, retransmit, outstanding, noHold⟩, hr2⟩
+          have unheld : TcpLayerTopTimersTickRtoOk.TickDeferredDue row eff :=
+            { time_wait_not_due := notTwDue, wake_due := wake, idle_kept := noIdle,
+              retransmit_due := retransmit, no_outstanding := outstanding, timer_unheld := noHold }
+          exact .inr ⟨.inl unheld, hr2⟩
   · rintro ⟨wake, reason⟩
     have run1 : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -551,10 +557,10 @@ theorem closing_tick_closes_iff
       obtain ⟨_, _, _, hrowI⟩ := hct' hc1
       rw [hrowI]
     · have noIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff :=
-        r2Branch.elim (fun h0 => h0.1) (fun h0 => h0.1.elim (fun d => d.2.2.1)
-          (fun d => ⟨d.1.1.2.2.1, fun hfar => d.1.1.2.2.2.2.1 hfar.2.2.2.2.2.1⟩))
+        r2Branch.elim (fun h0 => h0.1) (fun h0 => h0.1.elim (fun d => d.idle_kept)
+          (fun d => ⟨d.1.1.user_timeout_not_due, fun hfar => d.1.1.no_outstanding hfar.2.2.2.2.2.1⟩))
       have retransmit : row.timers.retransmit.val ≤ eff.val ∧ row.timers.retransmit.val < seq.FAR.val :=
-        r2Branch.elim (fun h0 => h0.2.1) (fun h0 => h0.1.elim (fun d => d.2.2.2.1) (fun d => d.1.1.2.2.2.1))
+        r2Branch.elim (fun h0 => h0.2.1) (fun h0 => h0.1.elim (fun d => d.retransmit_due) (fun d => d.1.1.retransmit_due))
       have hr2 : R2Hit row eff :=
         r2Branch.elim (fun h0 => h0.2.2.2) (fun h0 => h0.2)
       have hcf0 : closedIdle = false := by
@@ -566,7 +572,7 @@ theorem closing_tick_closes_iff
           · exact noIdle.1 ⟨hle, hlt⟩
           · exact noIdle.2 hfar
       obtain ⟨_, hshape⟩ := hcf' hcf0
-      obtain ⟨_, _, _, _, _, _, hIeq⟩ := TcpLayerTopTimersTickCloseR2Row.idle_kept_shape hshape
+      obtain ⟨_, _, _, hIeq⟩ := TcpLayerTopTimersTickCloseR2Row.idle_kept_shape hshape
       obtain ⟨row2, hrow2_spec, _, _, _, _, _, _, _, hrow'⟩ := hcf hcf0
       have retransmitI : rowI.incarnation.timers.retransmit.val ≤ eff.val ∧
           rowI.incarnation.timers.retransmit.val < seq.FAR.val := by
@@ -595,7 +601,7 @@ theorem closing_tick_closes_iff
           exact notSynRecv hsr)
         rw [hrow', hrow2]
       · have noHold : rowI.incarnation.ecn.timer_hold = false := by
-          rw [hIeq]; exact defDue.2.2.2.2.2
+          rw [hIeq]; exact defDue.timer_unheld
         have notHold : ¬ ((decide (rowI.send.max = rowI.send.una) && rowI.incarnation.ecn.timer_hold) = true) := by
           simp [noHold]
         rw [ite_eq_right notHold] at hrow2_spec
@@ -613,12 +619,12 @@ theorem closing_tick_closes_iff
           rintro ⟨hsr, _⟩
           exact notSynRecv hsr)
         rw [hrow', hrow2]
-      · have notOut := ecnRel.2.2.2.2.1
+      · have notOut := ecnRel.no_outstanding
         have unaEq : row.send.max = row.send.una := UScalar.eq_of_val_eq (by omega)
         have hold : (decide (rowI.send.max = rowI.send.una) && rowI.incarnation.ecn.timer_hold) = true := by
           rw [hIeq]
           change (decide (row.send.max = row.send.una) && row.ecn.timer_hold) = true
-          simp [unaEq, ecnRel.2.2.2.2.2]
+          simp [unaEq, ecnRel.timer_held]
         rw [ite_eq_left hold] at hrow2_spec
         have hfhI : rowI.retrans.first_handoff = .Deferred := by rw [hIeq]; exact hfh
         obtain ⟨mask, deadline, hdead, hrel⟩ :=

@@ -56,7 +56,7 @@ open TcpLayerTopTimersAuxRfc (TimerAuxEntry TimerAuxCond NotInRxOrLossReaction
   endpointTraceUntimed_and_noPending_snoc_aux)
 open TcpLayerTopTimersRtoRfc (rtoBackoffEntries)
 open TcpLayerTopTimersTickRto (clearLimitedTransmit rtoExpiryCount rtoExpiryCount_of_eligible)
-open TcpLayerTopTimersTickRtoShape (RtoR2Hit RtoR1Due idleKept_more)
+open TcpLayerTopTimersTickRtoShape (RtoR2Hit RtoR1Due)
 open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped
   marked_restore_saved)
@@ -362,15 +362,27 @@ theorem deferred_r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Ag
   refine ⟨heo', horig, hpos, hutEq, hth, hclock, htime, hr1Eq, hr2Eq', fun kind hkind hr2Shape hcond => ?_⟩
   have hcore :
       TimerCloseCond cfg a tr t .r2Timeout → TimerCloseCond cfg a (tr ++ [e]) t .r2Timeout := by
-    rintro ⟨hut0, ⟨y, r2, hpa0, hposY, hth0, hreach0, hsyn0⟩, hece0⟩
-    obtain rfl : y = o.seq := Option.some.inj (hposY.symm.trans hpos0)
-    obtain ⟨n, ms, rfl⟩ := hr2Shape r2 hth0
-    refine ⟨hutEq.trans hut0, ⟨o.seq, .timeoutsAndElapsed n ms, by rw [hproj]; exact hpa0, hpos,
-      (congrArg Prod.snd hth).trans hth0, (hr2Eq' n ms).trans hreach0, ?_⟩, heceStep hece0⟩
+    rintro ⟨hut0, ⟨episode⟩, hece0⟩
+    have posEq : episode.sequence = o.seq :=
+      Option.some.inj (episode.selected_position.symm.trans hpos0)
+    obtain ⟨n, ms, thresholdEq⟩ := hr2Shape episode.threshold
+      (by rw [← posEq]; exact episode.selected_threshold)
+    refine ⟨hutEq.trans hut0, ⟨{
+      sequence := o.seq, threshold := .timeoutsAndElapsed n ms
+      probes_unanswered := by rw [hproj]; exact episode.probes_unanswered
+      selected_position := hpos
+      selected_threshold := (congrArg Prod.snd hth).trans
+        (by simpa only [posEq, thresholdEq] using episode.selected_threshold)
+      threshold_reached := (hr2Eq' n ms).trans
+        (by simpa only [posEq, thresholdEq] using episode.threshold_reached)
+      syn_floor := ?_
+    }⟩, heceStep hece0⟩
     intro hawait first hfirst
     rw [hproj] at hawait
     rw [hordVal _ (by rw [deferredRtoOrigin_snoc_timer, horig])] at hfirst
-    exact hsyn0 hawait first (by rw [hordVal _ (by rw [deferredRtoOrigin_snoc_timer, ho])]; exact hfirst)
+    exact episode.syn_floor hawait first (by
+      rw [posEq, hordVal _ (by rw [deferredRtoOrigin_snoc_timer, ho])]
+      exact hfirst)
   rcases hkind with rfl | rfl
   · exact hcore hcond
   · exact ⟨hcore hcond.1, by rw [hproj]; exact hcond.2.1, by rw [hproj]; exact hcond.2.2⟩
@@ -533,7 +545,10 @@ theorem deferred_r2_close_cond {Secret : Type} {cfgOf : Secret → LocalConfig}
       · simp [hf] at hr2Th
       · simp only [hf, ↓reduceIte, Option.some.injEq] at hr2Th
         subst hr2Th; exact hr2Reach
-  refine ⟨hut, ⟨_, r2, hnoPa, hpos, hr2Th, hr2Reach', ?_⟩, ?_⟩
+  refine ⟨hut, ⟨{
+    sequence := _, threshold := r2, probes_unanswered := hnoPa, selected_position := hpos
+    selected_threshold := hr2Th, threshold_reached := hr2Reach', syn_floor := ?_
+  }⟩, ?_⟩
   · intro hawait _ _
     have hsynIff := synAcked_false_iff_una_eq_iss hrm hft hiss huna htr
     have hsyn : row.send.una = row.send.iss := by

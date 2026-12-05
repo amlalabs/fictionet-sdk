@@ -135,15 +135,14 @@ private theorem open_rto_backoff_extra_fields
   have a19 := (hinv.slot_wf.connected hft).rto_min
   have a20 := (hinv.slot_wf.connected hft).rto_max
   have a26 := (hinv.slot_wf.connected hft).congestion_wf
-  obtain ⟨_, _, _, _, _, _, f7, _, _, f10, _, _, _, _, _, _, _, _, f19, f20, f21⟩ :=
-    idleKept_fields hk
+  have keptIdleFields := idleKept_fields hk
   have hI_eqs : rowI.send_cold = row.send_cold ∧
       rowI.incarnation.last_send = row.incarnation.last_send ∧
       rowI.recv = row.recv := by
-    rcases hk with rfl | ⟨_, r1, _, _, _, _, hr1, rfl, _⟩
+    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
     · exact ⟨rfl, rfl, rfl⟩
-    · rcases hr1 with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl, rfl⟩
-  have hltI : rowI.send.una.val < rowI.send.max.val := by rw [f10]; exact hlt
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨_, _, rfl⟩ | rfl⟩ <;> exact ⟨rfl, rfl, rfl⟩
+  have hltI : rowI.send.una.val < rowI.send.max.val := by rw [keptIdleFields.send]; exact hlt
   have flight : rowI.send.max ≠ rowI.send.una := fun same => by
     rw [same] at hltI; exact Nat.lt_irrefl _ hltI
   have noR2AfterIdle : ¬ RtoR2Hit rowI clk := fun reached =>
@@ -151,10 +150,10 @@ private theorem open_rto_backoff_extra_fields
   obtain ⟨rtoRow, rtoRun, _, backoff⟩ := TcpLayerTopTimersTickRto.retransmit_timeout_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    rowI clk (Nat.le_of_lt hltI) (by rw [f10]; exact (span_of_room a6))
-    (by rw [f19]; exact a26.1) (by rw [f21]; exact hinv.rtt_min_floor.2)
-    (by rw [f21]; exact a17) (by rw [f20]; exact a18)
-    (by rw [f20]; exact a19) (by rw [f20]; exact a20)
+    rowI clk (Nat.le_of_lt hltI) (by rw [keptIdleFields.send]; exact (span_of_room a6))
+    (by rw [keptIdleFields.congestion]; exact a26.1) (by rw [keptIdleFields.rtt_config]; exact hinv.rtt_min_floor.2)
+    (by rw [keptIdleFields.rtt_config]; exact a17) (by rw [keptIdleFields.rtt]; exact a18)
+    (by rw [keptIdleFields.rtt]; exact a19) (by rw [keptIdleFields.rtt]; exact a20)
   have rtoEq : r2 = rtoRow := ok_inj (hstep.symm.trans rtoRun)
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, afterRto, _⟩ :=
     ((backoff noR2AfterIdle).resolve_left (fun waiting => flight waiting.1)).2
@@ -165,9 +164,9 @@ private theorem open_rto_backoff_extra_fields
     dsimp only at advice <;>
     simp only [advice, ↓reduceIte] at afterRto <;>
     rw [afterRto] <;>
-    exact ⟨congrArg (·.path_mss) hI_eqs.1, congrArg (·.probe_seen) f7,
-      congrArg (·.first_handoff) f7, hI_eqs.2.1, congrArg (·.fin) hI_eqs.2.2,
-      congrArg (·.largest_flight_segment) hI_eqs.1, congrArg (·.probe_at) f7,
+    exact ⟨congrArg (·.path_mss) hI_eqs.1, congrArg (·.probe_seen) keptIdleFields.retrans,
+      congrArg (·.first_handoff) keptIdleFields.retrans, hI_eqs.2.1, congrArg (·.fin) hI_eqs.2.2,
+      congrArg (·.largest_flight_segment) hI_eqs.1, congrArg (·.probe_at) keptIdleFields.retrans,
       congrArg (·.first_syn_ack) hI_eqs.1⟩
 
 /-- `RowRecords` across an RTO backoff on an open data row (both open-window
@@ -204,13 +203,25 @@ theorem rowRecords_open_rto_backoff
   have nextMax := (hinv.slot_wf.connected hft).next_le_max
   have flightLe := (hinv.slot_wf.connected hft).send_room
   have congWf := (hinv.slot_wf.connected hft).congestion_wf
-  obtain ⟨_, rowI, r2, a', at', pt', wt', ⟨hk, _⟩, hstep, _, _, _, hrow1,
-    hkarn_false, hdeadline, _, _, huna_since, _, _, hack_timer, howed_mono, _, hnext_rto, _,
-    hecn, hcong, hloss, fields, _, _, keptParts⟩ :=
+  obtain ⟨backoffValues, backoffRun⟩ :=
     tick_rto_shape
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       hinv rfl hbr hrun
+  have hk := backoffRun.idle.kept
+  have hstep := backoffRun.retransmit_run
+  have hrow1 := backoffRun.result_row
+  have hkarn_false := backoffRun.effects.karn_off
+  have hdeadline := backoffRun.effects.retry_deadline
+  have huna_since := backoffRun.effects.stall_origins
+  have hack_timer := backoffRun.effects.ack_deadline
+  have howed_mono := backoffRun.effects.ack_owed_preserved
+  have hnext_rto := backoffRun.effects.next_send
+  have hecn := backoffRun.effects.ecn
+  have hcong := backoffRun.effects.congestion
+  have hloss := backoffRun.effects.loss_window
+  have fields := backoffRun.effects.host
+  have keptParts := backoffRun.effects.preserved
   have hlossWin := hloss
   obtain ⟨hpath_mss, hprobe_seen, hfirst_handoff, hlast_send, hrecv_fin, hlfs, hprobe_at, hfsa⟩ :=
     open_rto_backoff_extra_fields hinv hbr openRow hk hstep hrow1
@@ -221,7 +232,7 @@ theorem rowRecords_open_rto_backoff
   have hiss : row1.send.iss = row.send.iss := keptParts .sendIss (by decide)
   have huna : row1.send.una = row.send.una := keptParts .sendUna (by decide)
   have hsmax : row1.send.max = row.send.max := keptParts .sendMax (by decide)
-  have houtstanding : row.send.una.val < row.send.max.val := hbr.2.2.2.2.1
+  have houtstanding : row.send.una.val < row.send.max.val := hbr.outstanding
   have hrewind : row1.send.next.val = row1.send.una.val := by
     rw [hnext_rto, huna]; split_ifs with hui <;> simp [hui]
   have hentries : entries afterInc.log = entries inc.log ++ es := by
@@ -278,7 +289,7 @@ theorem rowRecords_open_rto_backoff
           exact syn_prefix_sync_append_quiet inc.agreed _ _ hquiet
             (syn_prefix_sync_snoc_timer inc.agreed _ clk.val o.syn_prefix_sync)))
       (fun u => u.of_armed hft (Or.inl houtstanding)
-        (fun h0 => by have hlt := hbr.2.2.2.1.2; rw [h0] at hlt; exact Nat.lt_irrefl _ hlt)
+        (fun h0 => by have hlt := hbr.retransmit_due.2; rw [h0] at hlt; exact Nat.lt_irrefl _ hlt)
         huna_since.2)
       (fun fc => flightCover_of fc (fun _ => hft) hiss
         (Nat.le_of_eq (by rw [huna])) (Nat.le_of_eq (by rw [hsmax])) (fun p hp => by

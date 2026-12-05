@@ -244,14 +244,19 @@ theorem R1Row.tick_rto {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
       mem.coreconvertAsMutSelf_RunsSliceRunInst row clk = ok row1)
     (retry : TcpLayerTopTimersTickRtoOk.BackoffRetry lcfg inc row clk) :
     R1Row row1 (Inc.appendOwn inc ((rtoEntries inc row row1.congestion clk).map Ev.entry)) := by
-  obtain ⟨four, rowI, r2, a', at', pt', wt', _, _, _, _, _, _, _, _, _, _, _, probeSince,
-    advised, _, _, _, _, _, _, hcong, _, fields, _, _, kept⟩ :=
+  obtain ⟨backoffValues, backoffRun⟩ :=
     TcpLayerTopTimersTickRtoShape.tick_rto_shape
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       hinv rfl hbr hrun
-  have flight : row.send.una.val < row.send.max.val := hbr.2.2.2.2.1
-  have timer := hbr.2.2.2.1
+  have four := backoffRun.four_tuple
+  have probeSince := backoffRun.effects.probe_since
+  have advised := backoffRun.effects.r1_advised
+  have hcong := backoffRun.effects.congestion
+  have fields := backoffRun.effects.host
+  have kept := backoffRun.effects.preserved
+  have flight : row.send.una.val < row.send.max.val := hbr.outstanding
+  have timer := hbr.retransmit_due
   have notTw : row.state ≠ .TimeWait := fun tw => by
     rw [matched.tw_una_max tw] at flight
     exact Nat.lt_irrefl _ flight

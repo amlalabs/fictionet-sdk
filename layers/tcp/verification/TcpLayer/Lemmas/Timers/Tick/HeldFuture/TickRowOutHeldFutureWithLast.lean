@@ -149,9 +149,9 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     slotInv_now_bump hold0 hle hclk
   obtain ⟨hft, rowI, r2, deadline, a', at', pt', wt', hk, hdeadline, hr2,
     hack_s, hpers, hwt, hrow1⟩ :=
-    tick_ecn_deferred_not_due_step bR bM eR eM hslot0 hnow.symm held.1 held.2 notDue hrun
-  obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, _, _, _, f14, f15, _, _, _, _, f20, _⟩ :=
-    idleKept_fields hk
+    tick_ecn_deferred_not_due_step bR bM eR eM hslot0 hnow.symm
+      (held.1.with_now row0.now) held.2 notDue hrun
+  have keptIdleFields := idleKept_fields hk
   obtain ⟨mask, hm, hbit⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
     { rowI with
       incarnation.ecn.timer_hold := false,
@@ -164,17 +164,17 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     have h := TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of bR bM eR eM _ mask hm; h
   have hmaskIw : (mask.val &&& conn.COLD_IW.val) = (rowI.cold_mask.val &&& conn.COLD_IW.val) :=
     have h := TcpLayerTopTimersTickRow.refresh_cold_mask_iw_of bR bM eR eM _ mask hm; h
-  have k1 : r2.state = row.state := by rw [hr2eq]; exact f1
-  have k2 : r2.generation = row.generation := by rw [hr2eq]; exact f2
-  have k3 : r2.ends = row.ends := by rw [hr2eq]; exact f3
-  have k4 : r2.bound = row.bound := by rw [hr2eq]; exact f4
-  have k5 : r2.reset = row.reset := by rw [hr2eq]; exact f5
-  have k6 : r2.reports = row.reports := by rw [hr2eq]; exact f6
-  have k9 : r2.owes = true := by rw [hr2eq]; exact f9
+  have k1 : r2.state = row.state := by rw [hr2eq]; exact keptIdleFields.state
+  have k2 : r2.generation = row.generation := by rw [hr2eq]; exact keptIdleFields.generation
+  have k3 : r2.ends = row.ends := by rw [hr2eq]; exact keptIdleFields.ends
+  have k4 : r2.bound = row.bound := by rw [hr2eq]; exact keptIdleFields.bound
+  have k5 : r2.reset = row.reset := by rw [hr2eq]; exact keptIdleFields.reset
+  have k6 : r2.reports = row.reports := by rw [hr2eq]; exact keptIdleFields.reports
+  have k9 : r2.owes = true := by rw [hr2eq]; exact keptIdleFields.owes
   have kbit : (r2.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
     rw [hr2eq]
-    exact hbit.trans (show (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val) = _ by rw [f8])
+    exact hbit.trans (show (rowI.cold_mask.val &&& conn.COLD_DEFERRED.val) = _ by rw [keptIdleFields.cold_mask])
   have g1 : row1.state = row.state := by rw [hrow1]; exact k1
   have g2 : row1.generation = row.generation := by rw [hrow1]; exact k2
   have g3 : row1.ends = row.ends := by rw [hrow1]; exact k3
@@ -183,12 +183,12 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
   have g6 : row1.reports = row.reports := by rw [hrow1]; exact k6
   have gbit : (row1.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by rw [hrow1]; exact kbit
-  have hftI : HasFourTuple rowI.state := by rw [f1]; exact hft
-  have hid : slotRecordId at_ rowI = slotRecordId at_ row := by unfold slotRecordId; rw [f2]
+  have hftI : HasFourTuple rowI.state := by rw [keptIdleFields.state]; exact hft
+  have hid : slotRecordId at_ rowI = slotRecordId at_ row := by unfold slotRecordId; rw [keptIdleFields.generation]
   have hid1 : slotRecordId at_ row1 = slotRecordId at_ row := by unfold slotRecordId; rw [g2]
   have hdeadI : deadline.val =
       min (rowI.retrans.retry_since.val + rowI.rtt.rto.val) seq.FAR.val := by
-    rw [f7, f20]; exact hdeadline
+    rw [keptIdleFields.retrans, keptIdleFields.rtt]; exact hdeadline
   set nm := slotRecordId at_ row
   set p := endsToPair row.ends
   set release : Entry Msg := .ecnHoldReleased now.val
@@ -275,14 +275,14 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
               (TcpLayerTopTimersTickRfc.rmi_now_bump (TcpLayerTopTimersTickRfc.rmi_now_bump hrm0 hle) hle0))
             (Nat.le_refl _) (fun _ => Nat.le_trans lastClock (Nat.le_trans hle hle0)) hk
         have hunaI : rowI.send.una = rowI.send.max := by
-          rw [f10]
+          rw [keptIdleFields.send]
           exact UScalar.eq_of_val_eq (Nat.le_antisymm (le_trans unaLE nextLE)
-            (Nat.le_of_not_gt held.1.2.2.2.2.1))
+            (Nat.le_of_not_gt held.1.no_outstanding))
         have bounds (_ : HasFourTuple rowI.state) : RowBounds rowI := by
           unfold RowBounds
-          rw [f10]
+          rw [keptIdleFields.send]
           exact ⟨issLE, le_trans unaLE nextLE, (span_of_room flight)⟩
-        have hntwI : rowI.state ≠ .TimeWait := by rw [f1]; exact notTimeWait
+        have hntwI : rowI.state ≠ .TimeWait := by rw [keptIdleFields.state]; exact notTimeWait
         have hnm : nm ∈ names (toHostLog l) := hmI.in_names
         have hinc_mem : inc ∈ cs nm := by rw [hcs]; simp
         have clockInv := hRel.clock_inv
@@ -296,13 +296,13 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
             inc hinc_mem
         have hretI : rowI.timers.retransmit.val ≤ now.val ∧
             rowI.timers.retransmit.val < seq.FAR.val := by
-          rw [f15]
-          exact held.1.2.2.2.1
+          rw [keptIdleFields.timers_retransmit]
+          exact held.1.retransmit_due
         obtain ⟨hok', hno'⟩ := TcpLayerTopTimersTickEcnRfc.ecn_hold_released_ok
           hok hmI.no_pending_obl timeOrder
           (TcpLayerTopTimersTickEcnRfc.ecn_release_deadlines hmI hftI hntwI
             (bounds hftI).1 hunaI hretI).2
-        have hpair : inc.pair = p := (hmI.pair_eq hftI).symm.trans (by rw [f3])
+        have hpair : inc.pair = p := (hmI.pair_eq hftI).symm.trans (by rw [keptIdleFields.ends])
         set inc' := extendLast inc (.entry release)
         set newCs := csSnoc cs nm pre inc (.entry release)
         have hlog : entries inc'.log = entries inc.log ++ [release] :=
@@ -327,7 +327,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
             hok'
         obtain ⟨net, _, _, trace⟩ := hok
         have hclean := cong_clean_of_row hmI (bounds hftI).1 hunaI
-          (by rw [f10]; exact maxWindow) trace
+          (by rw [keptIdleFields.send]; exact maxWindow) trace
         have hrm2 : ∀ mask' : U8,
             r2 = { rowI with
               incarnation.ecn.timer_hold := false
@@ -343,7 +343,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           exact rmi_wake_set w kept
         obtain ⟨w, _, hw⟩ := TcpLayerTopTimersTickRow.timers_settle_spec r2.timers
         have hC := (TcpLayerTopTimersTickEcnSlot.slotInv_ecn_release (es := [e0]) (cs' := newCs)
-          (inc := inc) (inc' := inc') bR bM eR eM hB hftI hunaI f9 (Or.inr hdeadI) hr2 hw
+          (inc := inc) (inc' := inc') bR bM eR eM hB hftI hunaI keptIdleFields.owes (Or.inr hdeadI) hr2 hw
           (by rw [hid]; exact hcs) (by rw [hid]; exact newLast) rfl hpr rfl rfl
           (fun f => by unfold lastCall; rw [hlog, List.reverse_append]; rfl) hno'
           (fun mask' heq => by rw [hid]; exact hrm2 mask' heq w)).1
@@ -407,7 +407,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
   have hrowClock : row.now.val ≤ row1.now.val := by
     rw [hrow1, hr2eq]
     change row.now.val ≤ rowI.now.val
-    rw [f14]
+    rw [keptIdleFields.now]
     exact hnow_le
   have hrec_step : RecordsInv laws s cs → RecordsInv laws after cs' := by
     intro holdRec
@@ -417,14 +417,13 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     exact lastRec.of_snoc
       (ReopenKept.of_same g1
         (by
-          obtain ⟨_, _, _, _, _, _, _, _, m9, _⟩ := TcpLayerTopTimersTickRtoShape.idleKept_more hk
           rw [hrow1, hr2eq]
-          exact m9)
+          exact keptIdleFields.reopen)
         hrowClock)
-      (fun old => (rowRecords_of_held_future (hheld := held.1.2.2.2.2.2) old hnow_le held.1.2.2.2.2.1 hk_row hr2eq
+      (fun old => (rowRecords_of_held_future (hheld := held.1.timer_held) old hnow_le held.1.no_outstanding hk_row hr2eq
         (tick_ack_cases hack_s) hrow1
         held.2 (fun hfar => by
-          have hlt := held.1.2.2.2.1.2
+          have hlt := held.1.retransmit_due.2
           rw [hfar] at hlt
           exact Nat.lt_irrefl _ hlt) hmaskLim hmaskIw).1)
   exact ⟨rel', by simpa only [hnow] using atClock, own, timed rel' reads' rows',
@@ -470,8 +469,8 @@ theorem tick_row_out_held_future_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List 
   have step : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
-    simpa [TickRun, held.1.2.1] using run
-  have result := tick_row_out_of_due slot read (Or.inl held.1.2.1) step (Or.inl state)
+    simpa [TickRun, held.1.wake_due] using run
+  have result := tick_row_out_of_due slot read (Or.inl held.1.wake_due) step (Or.inl state)
     ⟨_, kept, atNow, own⟩ tick
   rw [tick_row_for_take_spec mem s at_ now row row1 back read step] at tick
   obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj tick)

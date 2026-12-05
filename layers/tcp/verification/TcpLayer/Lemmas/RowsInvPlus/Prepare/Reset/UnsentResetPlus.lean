@@ -244,7 +244,11 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
   obtain ⟨prs, hprs, -⟩ := hq.pending_reports_match
   cases entry with
   | reply arr seg bs =>
-    obtain ⟨ha_dst, ha_src, _, _, _, _, _, _, _, _, _, hseg_dt, hseg_op, hbs_eq, _⟩ := hmatch
+    have ha_dst := hmatch.destination
+    have ha_src := hmatch.source
+    have hseg_dt := hmatch.payload
+    have hseg_op := hmatch.options
+    have hbs_eq := hmatch.bytes
     have hbs_len : bs.length = if o.ts_present then 32 else 20 := by
       rw [hbs_eq]
       change seg.options = if o.ts_present then
@@ -315,7 +319,15 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     exact ⟨{ s_tk with prepared := .Nothing }, [ev], hunsent,
       TcpTopInvPlus.of_step hRel' hStep hRec, hAt, hOn⟩
   | conn src' dst' tx more =>
-    obtain ⟨hsrc', hdst', hds, htl, _, _, _, _, _, _, _, hseg_dt, hseg_op, hbs_eq, hdf, hect, _⟩ := hmatch
+    have hsrc' := hmatch.source
+    have hdst' := hmatch.destination
+    have hds := hmatch.diffserv
+    have htl := hmatch.ttl
+    have hseg_dt := hmatch.payload
+    have hseg_op := hmatch.options
+    have hbs_eq := hmatch.bytes
+    have hdf := hmatch.dont_fragment
+    have hect := hmatch.ect
     have hbs_len : tx.bytes.length = if o.ts_present then 32 else 20 := by
       rw [hbs_eq]
       change tx.seg.options = if o.ts_present then

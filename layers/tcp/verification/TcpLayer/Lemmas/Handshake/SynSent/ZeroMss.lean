@@ -159,14 +159,19 @@ theorem owedItem_rstTx_noAck_ts {Bf Rn : Type}
   have hnet_eq : net = (match row.ends.network with
       | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
       | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv) := by
-    rw [hinfo.1] at hnet; exact Option.some.inj hnet.symm
+    rw [hinfo.network_eq] at hnet; exact Option.some.inj hnet.symm
   have hf := rstTx_fields net x.seg t (rstStamp present ecr) held (tsval := UInt32.ofNat tv.val)
   have hn := rstTx_noAck_fields net x.seg t (rstStamp present ecr) held hnoack
     (tsval := UInt32.ofNat tv.val)
   unfold OwedItemMatches
   rw [hends]
   dsimp only
-  refine ⟨hinfo.2.1, hinfo.2.2.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine {
+    source := hinfo.local_address, destination := hinfo.remote_address, diffserv := ?_, ttl := ?_, source_port := ?_
+    destination_port := ?_, sequence := ?_, acknowledgment := ?_, flags := ?_, window := ?_
+    urgent := ?_, payload := ?_, options := ?_, bytes := ?_, dont_fragment := ?_, ect := ?_
+    encodes := ?_
+  }
   · have hds := hm.settings_sync.2.2.2.2.2.2.2.1
     show o.tos.val / 4 = diffservNow tcpEndpointConfig (entries inc.log ++ [.received x m])
     rw [diffservNow_snoc_received, hds, htos]
@@ -175,8 +180,8 @@ theorem owedItem_rstTx_noAck_ts {Bf Rn : Type}
     have httl := hm.settings_sync.2.2.2.2.2.2.2.2.1
     show v.val = ttlNow tcpEndpointConfig (entries inc.log ++ [.received x m])
     rw [ttlNow_snoc_received, httl, ← hhop, hv]
-  · rw [hf.1, hdp, hinfo.2.2.2.1]
-  · rw [hf.2.1, hsp, hinfo.2.2.2.2.1]
+  · rw [hf.1, hdp, hinfo.local_port]
+  · rw [hf.2.1, hsp, hinfo.remote_port]
   · rw [hn.1, hseq]; rfl
   · rw [hn.2.1, hak]
   · rw [hn.2.2, hfl, show (arrive.RST ||| arrive.ACK) = 20#u8 by

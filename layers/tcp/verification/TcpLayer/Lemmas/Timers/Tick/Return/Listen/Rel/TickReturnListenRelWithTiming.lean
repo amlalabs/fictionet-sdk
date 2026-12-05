@@ -130,7 +130,15 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
           NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
           (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
           OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val := by
-  obtain ⟨⟨hst, hwake, hno, hrt, hmax, hr2⟩, hnotw, hop⟩ := hdue
+  have due := hdue.1
+  have hnotw := hdue.2.1
+  have hop := hdue.2.2
+  have hst := due.syn_received
+  have hwake := due.wake_due
+  have hno := due.idle_kept
+  have hrt := due.retransmit_due
+  have hmax := due.outstanding
+  have hr2 := due.r2_hit
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hS := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hnb hdueBefore hslot
   have hle : row.now.val ≤ now.val := by rw [← hnow]; exact hS.row_now_le
@@ -141,8 +149,10 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
   obtain ⟨rowI, rowR1, hk, hmark, hla⟩ := tick_return_listen_run _ _ _ _
     { row with now := if now > row.now then now else row.now } row1 now hbump
     ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10⟩
-    ⟨⟨hst, hwake, hno, hrt, hmax, hr2⟩, hnotw, hop⟩ hrun
-  obtain ⟨kao, kaf, ka, ut, it, wt, rfl⟩ := idleKept_eq hk
+    ⟨{ syn_received := hst, wake_due := hwake, idle_kept := hno,
+        retransmit_due := hrt, outstanding := hmax, r2_hit := hr2 }, hnotw, hop⟩ hrun
+  obtain ⟨kao, kaf, idleDeadlines, rfl⟩ := idleKept_eq hk
+  rcases idleDeadlines with ⟨ka, ut, it, wt⟩
   set rowI : conn.Conn Bf Rn := { ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } :
       conn.Conn Bf Rn) with
     incarnation.keep_alive_owed := kao, incarnation.keep_alive_from := kaf,

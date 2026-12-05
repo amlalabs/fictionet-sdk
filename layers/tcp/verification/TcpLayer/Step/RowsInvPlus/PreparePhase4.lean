@@ -328,7 +328,7 @@ theorem heldFuturePlus :
   intro s s' cs l h i r closed rel reads rows notBefore dueBefore present guard tick
   have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue
     rows.1 notBefore dueBefore present
-  have four := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv (Or.inl guard.1.1.2.1)
+  have four := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv (Or.inl guard.1.1.wake_due)
   obtain ⟨_, back, read, readMut⟩ := laws.rows.1 s.rows i
   have mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some r, back) := by
     obtain ⟨_, _, _, slotRead⟩ := present

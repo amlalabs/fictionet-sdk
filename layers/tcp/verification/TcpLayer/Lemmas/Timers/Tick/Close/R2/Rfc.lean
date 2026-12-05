@@ -267,7 +267,10 @@ theorem r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Agreed)
   obtain ⟨hinv, hut⟩ := r2_measures_snoc cfg a t tr e hnt hnDef hnClose hnExp hnR2 hnUt
   have hr2_trans : TimerCloseCond cfg a tr t .r2Timeout →
       TimerCloseCond cfg a (tr ++ [e]) t .r2Timeout := by
-    intro ⟨hutf, ⟨y, r2, hpa, heo, hth2, hr2, hsyn⟩, hece⟩
+    intro ⟨hutf, ⟨episode⟩, hece⟩
+    let y := episode.sequence
+    let r2 := episode.threshold
+    have heo := episode.selected_position
     have physical := wirePosition y heo
     have hout := TcpLayerTopTimersUserTimeout.outstanding_of_earliestOutstanding physical
     have houtNext : outstanding (sndState a (proj (tr ++ [e]))) y = true := by
@@ -286,10 +289,15 @@ theorem r2_cond_snoc_metadata {M : Type} (cfg : EndpointConfig) (a : Agreed)
         reached a (tr ++ [.timerExpired t]) y t r2 := by
       rw [snoc_timerExpired_reached a _ t y r2 houtNext,
         snoc_timerExpired_reached a tr t y r2 hout, (hre r2).2]
-    exact ⟨by rw [hut, hutf], ⟨y, r2, by rw [hproj]; exact hpa, position,
-      by rw [hth, hth2], sameHit.trans hr2,
-      fun haw f hf => hsyn (by rwa [hproj] at haw) f (by rwa [sameClock] at hf)⟩,
-      eceCond_snoc_metadata cfg a tr t e hnt.2.1 reaction hece⟩
+    exact ⟨by rw [hut, hutf], ⟨{
+      sequence := y, threshold := r2
+      probes_unanswered := by rw [hproj]; exact episode.probes_unanswered
+      selected_position := position
+      selected_threshold := by rw [hth]; exact episode.selected_threshold
+      threshold_reached := sameHit.trans episode.threshold_reached
+      syn_floor := fun haw f hf =>
+        episode.syn_floor (by rwa [hproj] at haw) f (by rwa [sameClock] at hf)
+    }⟩, eceCond_snoc_metadata cfg a tr t e hnt.2.1 reaction hece⟩
   refine ⟨hut, fun kind hk hcond => ?_⟩
   rcases hk with rfl | rfl
   · exact hr2_trans hcond

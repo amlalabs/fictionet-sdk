@@ -117,10 +117,13 @@ theorem syn_retry_readback_tick_backoff {M B E Rw Ow : Type}
     earliestRtoPosition inc.agreed history = some y ∧
       ordinaryRtoStallSince inc.agreed history y = some after.retrans.retry_since.val ∧
       after.retrans.retransmissions.val = min (retransmissionTimeouts inc.agreed history y) U8.max := by
-  obtain ⟨four, _, _, _, _, _, _, _, _, _, _, _, _, _, deadline, _, _, unaSince, _, _, _, _, _, _, _,
-    _, _, _, native, _, _, unchanged⟩ :=
-    TcpLayerTopTimersTickRtoShape.tick_rto_shape _ _ _ _ slot rfl branch run
-  obtain ⟨_, _, _, _, outstanding, _⟩ := branch
+  obtain ⟨_, backoffRun⟩ := TcpLayerTopTimersTickRtoShape.tick_rto_shape _ _ _ _ slot rfl branch run
+  have four := backoffRun.four_tuple
+  have deadline := backoffRun.effects.retry_deadline
+  have unaSince := backoffRun.effects.stall_origins
+  have native := backoffRun.effects.host
+  have unchanged := backoffRun.effects.preserved
+  have outstanding := branch.outstanding
   have issUna := ((slot.slot_wf.connected four)).iss_le_una
   have unacknowledged := (synAcked_false_iff matched four issUna outstanding).mpr syn
   have finiteClock : row.retrans.retry_since.val < seq.FAR.val := by

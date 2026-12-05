@@ -516,7 +516,7 @@ theorem open_tick_closes
         · exact noIdle.1 ⟨hle, hlt⟩
         · exact noIdle.2 hfar
     obtain ⟨_, hshape⟩ := hcf' hcf0
-    obtain ⟨_, _, _, _, _, _, hIeq⟩ := TcpLayerTopTimersTickCloseR2Row.idle_kept_shape hshape
+    obtain ⟨_, _, _, hIeq⟩ := TcpLayerTopTimersTickCloseR2Row.idle_kept_shape hshape
     obtain ⟨row2, hrow2_spec, _, _, _, _, _, _, _, hrow'⟩ := hcf hcf0
     have row2Closed : row2.state = .Closed := by
       have stEq : row'.state = row2.state := by rw [hrow']
@@ -605,7 +605,10 @@ theorem open_tick_closes
         have defDead : DeferredDeadlineDue row eff := by
           unfold DeferredDeadlineDue
           omega
-        exact .inr ⟨.inr ⟨⟨⟨notTwDue, wake, noIdle.1, retransmit, notOut, holdRow⟩, hfh⟩, defDead⟩, hr2⟩
+        have release : TcpLayerTopTimersTickEcnShape.TickEcnRelease row eff :=
+          { time_wait_not_due := notTwDue, wake_due := wake, user_timeout_not_due := noIdle.1,
+            retransmit_due := retransmit, no_outstanding := notOut, timer_held := holdRow }
+        exact .inr ⟨.inr ⟨⟨release, hfh⟩, defDead⟩, hr2⟩
     · rw [ite_eq_right hold] at hrow2_spec
       have hr2I : R2Hit rowI eff := by
         by_contra notR2
@@ -629,7 +632,10 @@ theorem open_tick_closes
             rw [hIeq]
             change (decide (row.send.max = row.send.una) && row.ecn.timer_hold) = true
             simp [unaEq, hhold]
-        exact .inr ⟨.inl ⟨notTwDue, wake, noIdle, retransmit, outstanding, noHold⟩, hr2⟩
+        have unheld : TcpLayerTopTimersTickRtoOk.TickDeferredDue row eff :=
+          { time_wait_not_due := notTwDue, wake_due := wake, idle_kept := noIdle,
+            retransmit_due := retransmit, no_outstanding := outstanding, timer_unheld := noHold }
+        exact .inr ⟨.inl unheld, hr2⟩
 
 #print axioms open_next_listener
 #print axioms open_due_controlOnly

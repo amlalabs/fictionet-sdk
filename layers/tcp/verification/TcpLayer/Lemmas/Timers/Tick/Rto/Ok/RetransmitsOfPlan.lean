@@ -720,12 +720,13 @@ theorem ite_apply_eq {α β : Type} (f : α → β) {c : Prop} {inst : Decidable
 /-- The tick's retransmission timer is due with nothing outstanding and no
 ECN hold: the native tick runs `retransmit_timeout` on a waiting deferred
 first send (its R2 check or its waiting backoff). -/
-def TickDeferredDue {B E : Type} (r : conn.Conn B E) (now : U64) : Prop :=
-  ¬ TcpLayerTopTimersTickReturnRun.TwDue r now ∧
-  (r.timers.wake.val ≤ now.val ∧ r.timers.wake.val < seq.FAR.val) ∧
-  TcpLayerTopTimersTickCalmIdle.IdleNoClose r now ∧
-  (r.timers.retransmit.val ≤ now.val ∧ r.timers.retransmit.val < seq.FAR.val) ∧
-  ¬ r.send.una.val < r.send.max.val ∧ r.ecn.timer_hold = false
+structure TickDeferredDue {B E : Type} (r : conn.Conn B E) (now : U64) : Prop where
+  time_wait_not_due : ¬ TcpLayerTopTimersTickReturnRun.TwDue r now
+  wake_due : r.timers.wake.val ≤ now.val ∧ r.timers.wake.val < seq.FAR.val
+  idle_kept : TcpLayerTopTimersTickCalmIdle.IdleNoClose r now
+  retransmit_due : r.timers.retransmit.val ≤ now.val ∧ r.timers.retransmit.val < seq.FAR.val
+  no_outstanding : ¬ r.send.una.val < r.send.max.val
+  timer_unheld : r.ecn.timer_hold = false
 
 /-- The native pacing timer is due while the retained first handoff waits. -/
 def TickHeldDeferred {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
