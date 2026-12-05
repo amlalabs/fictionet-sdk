@@ -5,7 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 description = "IPv4, IPv6, and ICMP on the wire for Fictionet: parsers and encoders with no I/O."
 license.workspace = true
-publish.workspace = true
+publish = true
+repository.workspace = true
+homepage.workspace = true
+# The Lean translation and proofs live in the repository, not in the package.
+exclude = ["verification/"]
 
 [lints.rust]
 unsafe_code = "deny"
@@ -16,9 +20,9 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
 small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-pz/small"]
 
 [dependencies]
-fictionet-codec = { path = "../../base/codec" }
-fictionet-core = { path = "../../base/core" }
-fictionet-pz = { path = "../../base/pz" }
+fictionet-codec = { version = "0.1.0", path = "../../base/codec" }
+fictionet-core = { version = "0.1.0", path = "../../base/core" }
+fictionet-pz = { version = "0.1.0", path = "../../base/pz" }
 
 [dev-dependencies]
 etherparse = "0.21"

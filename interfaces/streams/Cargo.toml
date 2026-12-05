@@ -5,7 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 description = "Many streams for Fictionet: a provider of many connections or streams and the layer above it."
 license.workspace = true
-publish.workspace = true
+publish = true
+repository.workspace = true
+homepage.workspace = true
+# The Lean translation and proofs live in the repository, not in the package.
+exclude = ["verification/"]
 
 [lints]
 workspace = true
@@ -15,6 +19,6 @@ workspace = true
 small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-interface-byte-stream/small"]
 
 [dependencies]
-fictionet-codec = { path = "../../base/codec" }
-fictionet-core = { path = "../../base/core" }
-fictionet-interface-byte-stream = { path = "../byte-stream" }
+fictionet-codec = { version = "0.1.0", path = "../../base/codec" }
+fictionet-core = { version = "0.1.0", path = "../../base/core" }
+fictionet-interface-byte-stream = { version = "0.1.0", path = "../byte-stream" }

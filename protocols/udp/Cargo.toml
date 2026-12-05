@@ -5,7 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 description = "UDP on the wire for Fictionet: parsers and encoders with no I/O."
 license.workspace = true
-publish.workspace = true
+publish = true
+repository.workspace = true
+homepage.workspace = true
+# The Lean translation and proofs live in the repository, not in the package.
+exclude = ["verification/"]
 
 [lints]
 workspace = true
@@ -15,8 +19,8 @@ workspace = true
 small = ["fictionet-codec/small", "fictionet-pz/small"]
 
 [dependencies]
-fictionet-codec = { path = "../../base/codec" }
-fictionet-pz = { path = "../../base/pz" }
+fictionet-codec = { version = "0.1.0", path = "../../base/codec" }
+fictionet-pz = { version = "0.1.0", path = "../../base/pz" }
 
 [dev-dependencies]
 etherparse = "0.21"

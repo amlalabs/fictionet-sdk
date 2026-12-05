@@ -5,7 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 description = "UDP as one layer of Fictionet's fused stack: a host's datagram sockets over IP, with no I/O."
 license.workspace = true
-publish.workspace = true
+publish = true
+repository.workspace = true
+homepage.workspace = true
+# The Lean translation and proofs live in the repository, not in the package.
+exclude = ["verification/"]
 
 [lints]
 workspace = true
@@ -15,9 +19,9 @@ workspace = true
 small = ["fictionet-core/small", "fictionet-interface-datagrams-with-ports/small", "fictionet-interface-datagrams/small", "fictionet-proto-udp/small"]
 
 [dependencies]
-fictionet-core = { path = "../../base/core" }
-fictionet-interface-datagrams = { path = "../../interfaces/datagrams" }
-fictionet-interface-datagrams-with-ports = { path = "../../interfaces/datagrams-with-ports" }
-fictionet-proto-udp = { path = "../../protocols/udp" }
+fictionet-core = { version = "0.1.0", path = "../../base/core" }
+fictionet-interface-datagrams = { version = "0.1.0", path = "../../interfaces/datagrams" }
+fictionet-interface-datagrams-with-ports = { version = "0.1.0", path = "../../interfaces/datagrams-with-ports" }
+fictionet-proto-udp = { version = "0.1.0", path = "../../protocols/udp" }
 
 [dev-dependencies]

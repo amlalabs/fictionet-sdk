@@ -5,7 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 description = "Fixed byte-lane operations for Fictionet."
 license.workspace = true
-publish.workspace = true
+publish = true
+repository.workspace = true
+homepage.workspace = true
+# The Lean translation and proofs live in the repository, not in the package.
+exclude = ["verification/"]
 
 [features]
 # Inline hints stop forcing inlining, for the smallest code.

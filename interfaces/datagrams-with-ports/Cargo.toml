@@ -5,7 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 description = "Datagrams with ports for Fictionet: what crosses between UDP and its users."
 license.workspace = true
-publish.workspace = true
+publish = true
+repository.workspace = true
+homepage.workspace = true
+# The Lean translation and proofs live in the repository, not in the package.
+exclude = ["verification/"]
 
 [lints]
 workspace = true
@@ -15,5 +19,5 @@ workspace = true
 small = ["fictionet-core/small", "fictionet-interface-datagrams/small"]
 
 [dependencies]
-fictionet-core = { path = "../../base/core" }
-fictionet-interface-datagrams = { path = "../datagrams" }
+fictionet-core = { version = "0.1.0", path = "../../base/core" }
+fictionet-interface-datagrams = { version = "0.1.0", path = "../datagrams" }

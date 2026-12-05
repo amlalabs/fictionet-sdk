@@ -9,7 +9,11 @@ edition.workspace = true
 rust-version.workspace = true
 description = "Parsers and encoders for Fictionet as plain state machines."
 license.workspace = true
-publish.workspace = true
+publish = true
+repository.workspace = true
+homepage.workspace = true
+# The Lean translation and proofs live in the repository, not in the package.
+exclude = ["verification/"]
 
 [lints]
 workspace = true
@@ -19,8 +23,8 @@ workspace = true
 small = ["fictionet-core/small", "fictionet-simd/small"]
 
 [dependencies]
-fictionet-core = { path = "../core" }
-fictionet-simd = { path = "../simd" }
+fictionet-core = { version = "0.1.0", path = "../core" }
+fictionet-simd = { version = "0.1.0", path = "../simd" }
 
 [dev-dependencies]
 divan = "0.1"

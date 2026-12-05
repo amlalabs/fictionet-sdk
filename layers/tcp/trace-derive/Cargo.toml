@@ -7,7 +7,9 @@ rust-version.workspace = true
 # (xtask) leaves it out of the crates fictionet-layer-tcp uses.
 description = "The attribute that records the TCP layer's entry points for the clause checker (feature trace of fictionet-layer-tcp)."
 license.workspace = true
-publish.workspace = true
+publish = true
+repository.workspace = true
+homepage.workspace = true
 
 [lints]
 workspace = true

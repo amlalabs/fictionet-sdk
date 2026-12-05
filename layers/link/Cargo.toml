@@ -5,7 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 description = "The link (Ethernet with ARP and IPv6 Neighbor Discovery, or a bare IP link) as one layer of Fictionet's fused stack, with no I/O."
 license.workspace = true
-publish.workspace = true
+publish = true
+repository.workspace = true
+homepage.workspace = true
+# The Lean translation and proofs live in the repository, not in the package.
+exclude = ["verification/"]
 
 [lints]
 workspace = true
@@ -15,11 +19,11 @@ workspace = true
 small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-interface-datagrams/small", "fictionet-interface-frames/small", "fictionet-interface-packets/small", "fictionet-proto-link/small"]
 
 [dependencies]
-fictionet-core = { path = "../../base/core" }
-fictionet-interface-frames = { path = "../../interfaces/frames" }
-fictionet-interface-packets = { path = "../../interfaces/packets" }
-fictionet-interface-datagrams = { path = "../../interfaces/datagrams" }
-fictionet-codec = { path = "../../base/codec" }
-fictionet-proto-link = { path = "../../protocols/link" }
+fictionet-core = { version = "0.1.0", path = "../../base/core" }
+fictionet-interface-frames = { version = "0.1.0", path = "../../interfaces/frames" }
+fictionet-interface-packets = { version = "0.1.0", path = "../../interfaces/packets" }
+fictionet-interface-datagrams = { version = "0.1.0", path = "../../interfaces/datagrams" }
+fictionet-codec = { version = "0.1.0", path = "../../base/codec" }
+fictionet-proto-link = { version = "0.1.0", path = "../../protocols/link" }
 
 [dev-dependencies]

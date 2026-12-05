@@ -5,7 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 description = "State machines and their composition."
 license.workspace = true
-publish.workspace = true
+publish = true
+repository.workspace = true
+homepage.workspace = true
+# The Lean translation and proofs live in the repository, not in the package.
+exclude = ["verification/"]
 
 [lints]
 workspace = true

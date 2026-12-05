@@ -5,7 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 description = "IP (IPv4 and IPv6, with ICMP) as one layer of Fictionet's fused stack: a host's datagrams between the link and its transports, with no I/O."
 license.workspace = true
-publish.workspace = true
+publish = true
+repository.workspace = true
+homepage.workspace = true
+# The Lean translation and proofs live in the repository, not in the package.
+exclude = ["verification/"]
 
 [lints]
 workspace = true
@@ -15,10 +19,10 @@ workspace = true
 small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-interface-datagrams/small", "fictionet-interface-packets/small", "fictionet-proto-ip/small"]
 
 [dependencies]
-fictionet-codec = { path = "../../base/codec" }
-fictionet-core = { path = "../../base/core" }
-fictionet-interface-datagrams = { path = "../../interfaces/datagrams" }
-fictionet-interface-packets = { path = "../../interfaces/packets" }
-fictionet-proto-ip = { path = "../../protocols/ip" }
+fictionet-codec = { version = "0.1.0", path = "../../base/codec" }
+fictionet-core = { version = "0.1.0", path = "../../base/core" }
+fictionet-interface-datagrams = { version = "0.1.0", path = "../../interfaces/datagrams" }
+fictionet-interface-packets = { version = "0.1.0", path = "../../interfaces/packets" }
+fictionet-proto-ip = { version = "0.1.0", path = "../../protocols/ip" }
 
 [dev-dependencies]

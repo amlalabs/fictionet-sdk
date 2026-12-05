@@ -5,7 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 description = "The DHCP client engine for Fictionet: one interface's client state machine, with no I/O."
 license.workspace = true
-publish.workspace = true
+publish = true
+repository.workspace = true
+homepage.workspace = true
+# The Lean translation and proofs live in the repository, not in the package.
+exclude = ["verification/"]
 
 [lints.rust]
 unsafe_code = "forbid"
@@ -15,8 +19,8 @@ unsafe_code = "forbid"
 small = ["fictionet-core/small", "fictionet-proto-dhcp/small"]
 
 [dependencies]
-fictionet-core = { path = "../../base/core" }
-fictionet-proto-dhcp = { path = "../../protocols/dhcp" }
+fictionet-core = { version = "0.1.0", path = "../../base/core" }
+fictionet-proto-dhcp = { version = "0.1.0", path = "../../protocols/dhcp" }
 
 [dev-dependencies]
 dhcproto = "0.15"

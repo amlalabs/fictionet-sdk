@@ -5,7 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 description = "TCP as one layer of Fictionet's fused stack: every connection of a host between IP and the sockets, with no I/O."
 license.workspace = true
-publish.workspace = true
+publish = true
+repository.workspace = true
+homepage.workspace = true
+# The Lean translation and proofs live in the repository, not in the package.
+exclude = ["verification/"]
 
 [lints]
 workspace = true
@@ -23,12 +27,12 @@ trace = ["dep:fictionet-layer-tcp-trace-derive"]
 small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-interface-datagrams/small", "fictionet-interface-streams/small", "fictionet-proto-tcp/small"]
 
 [dependencies]
-fictionet-codec = { path = "../../base/codec" }
-fictionet-core = { path = "../../base/core" }
-fictionet-interface-datagrams = { path = "../../interfaces/datagrams" }
-fictionet-interface-streams = { path = "../../interfaces/streams" }
-fictionet-proto-tcp = { path = "../../protocols/tcp" }
-fictionet-layer-tcp-trace-derive = { path = "trace-derive", optional = true }
+fictionet-codec = { version = "0.1.0", path = "../../base/codec" }
+fictionet-core = { version = "0.1.0", path = "../../base/core" }
+fictionet-interface-datagrams = { version = "0.1.0", path = "../../interfaces/datagrams" }
+fictionet-interface-streams = { version = "0.1.0", path = "../../interfaces/streams" }
+fictionet-proto-tcp = { version = "0.1.0", path = "../../protocols/tcp" }
+fictionet-layer-tcp-trace-derive = { version = "0.1.0", path = "trace-derive", optional = true }
 
 [dev-dependencies]
 fictionet-bench-support = { path = "../../tools/bench/support" }

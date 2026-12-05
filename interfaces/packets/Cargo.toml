@@ -5,7 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 description = "Packets with link facts for Fictionet: what crosses between the link and IP."
 license.workspace = true
-publish.workspace = true
+publish = true
+repository.workspace = true
+homepage.workspace = true
+# The Lean translation and proofs live in the repository, not in the package.
+exclude = ["verification/"]
 
 [lints]
 workspace = true
@@ -15,4 +19,4 @@ workspace = true
 small = ["fictionet-core/small"]
 
 [dependencies]
-fictionet-core = { path = "../../base/core" }
+fictionet-core = { version = "0.1.0", path = "../../base/core" }
