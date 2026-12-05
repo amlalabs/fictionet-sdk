@@ -53,7 +53,7 @@ theorem delegation_ok_effect (s : responder.Server M Z R B O S X) (zone : Usize)
     obtain ⟨b, hb, h⟩ := bind_ok_iff.mp h
     by_cases hd : ((kind = responder.store.DS) && (¬ b)) = true
     · rw [ite_yes hd] at h
-      rw [← ok_inj h]
+      rw [← DnsEffect.Lib.ok_inj h]
       exact DelegationOk.Run.dsOutside hb hd
     · rw [ite_no hd] at h
       by_cases hn : kind = responder.store.NS
@@ -65,13 +65,13 @@ theorem delegation_ok_effect (s : responder.Server M Z R B O S X) (zone : Usize)
         have ns := DelegationOk.Ns.mk hzr ho hb1 hb2
         by_cases hc : (b1 && b2) = true
         · rw [ite_yes hc] at h
-          rw [← ok_inj h]
+          rw [← DnsEffect.Lib.ok_inj h]
           exact DelegationOk.Run.nsConflict hb hd hn ns hc
         · rw [ite_no hc] at h
-          rw [← ok_inj h]
+          rw [← DnsEffect.Lib.ok_inj h]
           exact DelegationOk.Run.nsOk hb hd hn ns hc
       · rw [ite_no hn] at h
-        rw [← ok_inj h]
+        rw [← DnsEffect.Lib.ok_inj h]
         exact DelegationOk.Run.other hb hd hn
   · intro hr
     cases hr with

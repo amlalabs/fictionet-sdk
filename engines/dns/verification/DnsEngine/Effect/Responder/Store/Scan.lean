@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import DnsEngine.Effect.Lib.Bind
 
 /-! # Walks over the store's rows
 
@@ -9,7 +10,7 @@ index does.
 * `Scan`: a walk that stops at the first index that answers (`hit`), goes
   on past an index that does not (`go`), and answers `miss` past the bound.
   `scan_effect` turns a loop's one-index step into `f i = ok v ↔ Scan … i v`;
-  `Scan.first` reads a walk as "the first index that answers, or none".
+  `Scan.firstHit` reads a walk as "the first index that answers, or none".
 * `Fold`: a walk that carries a value from index to index (`step`) and
   answers `out` of it past the bound; `fold_effect` is its `scan_effect`. -/
 
@@ -33,9 +34,6 @@ theorem bind_ok_iff {α β : Type _} {m : Result α} {f : α → Result β} {y :
       rw [← h] at h1; simp at h1
   · rintro ⟨x, hx, h⟩
     rw [hx]; simp only [bind_tc_ok]; exact h
-
-theorem ok_inj {α : Type _} {a b : α} (h : (ok a : Result α) = ok b) : a = b :=
-  Result.ok_injective h
 
 private theorem spec_ok {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
     ∃ v, m = ok v ∧ P v := by
@@ -69,11 +67,18 @@ inductive Scan {α : Type} (n : Nat) (go : Usize → Prop) (hit : Usize → α �
       (rest : Scan n go hit miss i1 v) : Scan n go hit miss i v
   | done {i : Usize} (ge : n ≤ i.val) : Scan n go hit miss i miss
 
+/-- One index a walk goes past: `go` holds at `i`, the next index is `i1`,
+and the rest of the walk (`after`) runs from `i1`. -/
+structure ScanPast (go : Usize → Prop) (i i1 : Usize) (after : Prop) : Prop where
+  pass : go i
+  succ : i1.val = i.val + 1
+  rest : after
+
 /-- The effect of a loop that walks as `Scan` says, from what one index does. -/
 theorem scan_effect {α : Type} (n : Nat) (go : Usize → Prop) (hit : Usize → α → Prop) (miss : α)
     (f : Usize → Result α)
     (step : ∀ (i : Usize) (v : α), i.val < n →
-      (f i = ok v ↔ hit i v ∨ (go i ∧ ∃ i1 : Usize, i1.val = i.val + 1 ∧ f i1 = ok v)))
+      (f i = ok v ↔ hit i v ∨ ∃ i1 : Usize, ScanPast go i i1 (f i1 = ok v)))
     (stop : ∀ i : Usize, n ≤ i.val → f i = ok miss) (i : Usize) (v : α) :
     f i = ok v ↔ Scan n go hit miss i v := by
   have key : ∀ k (i : Usize), n - i.val ≤ k → ∀ v, (f i = ok v ↔ Scan n go hit miss i v) := by
@@ -84,7 +89,7 @@ theorem scan_effect {α : Type} (n : Nat) (go : Usize → Prop) (hit : Usize →
       have hge : n ≤ i.val := by omega
       rw [stop i hge]
       constructor
-      · intro h; rw [← ok_inj h]; exact Scan.done hge
+      · intro h; rw [← DnsEffect.Lib.ok_inj h]; exact Scan.done hge
       · intro hs
         cases hs with
         | found lt _ => omega
@@ -95,18 +100,21 @@ theorem scan_effect {α : Type} (n : Nat) (go : Usize → Prop) (hit : Usize →
       by_cases hi : i.val < n
       · rw [step i v hi]
         constructor
-        · rintro (h | ⟨hg, i1, hi1, hf⟩)
+        · rintro (h | ⟨i1, hp⟩)
           · exact Scan.found hi h
-          · exact Scan.next hi hg hi1 ((ih i1 (by omega) v).mp hf)
+          · have hs1 := hp.succ
+            exact Scan.next hi hp.pass hs1 ((ih i1 (by omega) v).mp hp.rest)
         · intro hs
           cases hs with
           | found _ h => exact Or.inl h
-          | @next _ i1 _ _ hg hi1 hr => exact Or.inr ⟨hg, i1, hi1, (ih i1 (by omega) v).mpr hr⟩
+          | next _ hg hi1 hr =>
+            refine Or.inr ⟨_, { pass := hg, succ := hi1, rest := (ih _ ?_ v).mpr hr }⟩
+            omega
           | done hge => omega
       · have hge : n ≤ i.val := by omega
         rw [stop i hge]
         constructor
-        · intro h; rw [← ok_inj h]; exact Scan.done hge
+        · intro h; rw [← DnsEffect.Lib.ok_inj h]; exact Scan.done hge
         · intro hs
           cases hs with
           | found lt _ => omega
@@ -147,15 +155,6 @@ theorem Scan.firstHit {α : Type} {n : Nat} {go : Usize → Prop} {hit : Usize �
       · exact hall j (by omega) hj2
   | .done (ge := ge) => exact Or.inr ⟨rfl, fun j h1 h2 => absurd h2 (by omega)⟩
 
-/-- `Scan.firstHit` with the first index's facts as one conjunction (the form
-the lookup proofs read). -/
-theorem Scan.first {α : Type} {n : Nat} {go : Usize → Prop} {hit : Usize → α → Prop} {miss : α}
-    {i : Usize} {v : α} (hs : Scan n go hit miss i v) :
-    (∃ k : Usize, i.val ≤ k.val ∧ k.val < n ∧ (∀ j : Usize, i.val ≤ j.val → j.val < k.val → go j) ∧
-        hit k v) ∨
-      (v = miss ∧ ∀ j : Usize, i.val ≤ j.val → j.val < n → go j) :=
-  (Scan.firstHit hs).imp_left fun ⟨k, hk⟩ => ⟨k, (scanFirstHit_iff _ _ _ _ _ _).mp hk⟩
-
 /-- A walk whose every index below `n` from `i` goes on answers `miss`. -/
 theorem Scan.of_all {α : Type} {n : Nat} {go : Usize → Prop} {hit : Usize → α → Prop} {miss : α}
     (hn : n ≤ Usize.max) (hall : ∀ j : Usize, j.val < n → go j) :
@@ -189,6 +188,43 @@ theorem Scan.of_first {α : Type} {n : Nat} {go : Usize → Prop} {hit : Usize �
     · obtain ⟨i1, -, hi1⟩ := usize_succ i (by scalar_tac)
       exact Scan.next (by omega) (hbefore i (by omega)) hi1 (ih i1 (by omega) (by omega))
 
+/-- A true-or-false walk whose every index either answers true and holds `P`
+or goes on and does not: it runs, and answers true exactly when an index
+from `i` below `n` holds `P`. -/
+theorem Scan.decide {n : Nat} {go hit : Usize → Prop} {P : Nat → Prop}
+    (hrow : ∀ j : Usize, j.val < n → (hit j ∧ P j.val) ∨ (go j ∧ ¬ P j.val)) (hn : n ≤ Usize.max) :
+    ∀ k (i : Usize), n - i.val ≤ k →
+      ∃ v, Scan n go (fun j v => v = true ∧ hit j) false i v ∧
+        (v = true ↔ ∃ j, i.val ≤ j ∧ j < n ∧ P j) := by
+  intro k
+  induction k with
+  | zero =>
+    intro i hk
+    refine ⟨false, Scan.done (by omega), ?_⟩
+    simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
+    intro j h1 h2; omega
+  | succ k ih =>
+    intro i hk
+    by_cases hi : i.val < n
+    · rcases hrow i hi with hp | hp
+      · refine ⟨true, Scan.found hi ⟨rfl, hp.1⟩, ?_⟩
+        simp only [true_iff]
+        exact ⟨i.val, le_refl _, hi, hp.2⟩
+      · obtain ⟨i1, -, hi1⟩ := usize_succ i (by omega)
+        obtain ⟨v, hs, hiff⟩ := ih i1 (by omega)
+        refine ⟨v, Scan.next hi hp.1 hi1 hs, ?_⟩
+        rw [hiff]
+        constructor
+        · rintro ⟨j, h1, h2, h3⟩; exact ⟨j, by omega, h2, h3⟩
+        · rintro ⟨j, h1, h2, h3⟩
+          refine ⟨j, ?_, h2, h3⟩
+          by_cases hj : j = i.val
+          · subst hj; exact absurd h3 hp.2
+          · omega
+    · refine ⟨false, Scan.done (by omega), ?_⟩
+      simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
+      intro j h1 h2; omega
+
 /-- A walk that carries `acc` from index `i` below `n`: `step` at each index,
 then `out acc` past `n`. -/
 inductive Fold {σ α : Type} (n : Nat) (step : Usize → σ → σ → Prop) (out : σ → α) :
@@ -197,11 +233,20 @@ inductive Fold {σ α : Type} (n : Nat) (step : Usize → σ → σ → Prop) (o
       (succ : i1.val = i.val + 1) (rest : Fold n step out i1 acc' r) : Fold n step out i acc r
   | done {i : Usize} {acc : σ} (ge : n ≤ i.val) : Fold n step out i acc (out acc)
 
+/-- One index a fold goes past: `move` takes the accumulator from `acc` to
+`acc'` at `i`, the next index is `i1`, and the rest of the fold (`after`)
+runs from `i1`. -/
+structure FoldPast {σ : Type} (move : Usize → σ → σ → Prop) (i : Usize) (acc acc' : σ) (i1 : Usize)
+    (after : Prop) : Prop where
+  step : move i acc acc'
+  succ : i1.val = i.val + 1
+  rest : after
+
 /-- The effect of a loop that walks as `Fold` says, from what one index does. -/
 theorem fold_effect {σ α : Type} (n : Nat) (step : Usize → σ → σ → Prop) (out : σ → α)
     (f : σ → Usize → Result α)
     (move : ∀ (i : Usize) (acc : σ) (v : α), i.val < n →
-      (f acc i = ok v ↔ ∃ acc', step i acc acc' ∧ ∃ i1 : Usize, i1.val = i.val + 1 ∧ f acc' i1 = ok v))
+      (f acc i = ok v ↔ ∃ acc', ∃ i1 : Usize, FoldPast step i acc acc' i1 (f acc' i1 = ok v)))
     (stop : ∀ (i : Usize) (acc : σ), n ≤ i.val → f acc i = ok (out acc)) (acc : σ) (i : Usize)
     (v : α) : f acc i = ok v ↔ Fold n step out i acc v := by
   have key : ∀ k (i : Usize), n - i.val ≤ k → ∀ acc v, (f acc i = ok v ↔ Fold n step out i acc v) := by
@@ -212,7 +257,7 @@ theorem fold_effect {σ α : Type} (n : Nat) (step : Usize → σ → σ → Pro
       have hge : n ≤ i.val := by omega
       rw [stop i acc hge]
       constructor
-      · intro h; rw [← ok_inj h]; exact Fold.done hge
+      · intro h; rw [← DnsEffect.Lib.ok_inj h]; exact Fold.done hge
       · intro hs
         cases hs with
         | next lt _ _ _ => omega
@@ -222,22 +267,34 @@ theorem fold_effect {σ α : Type} (n : Nat) (step : Usize → σ → σ → Pro
       by_cases hi : i.val < n
       · rw [move i acc v hi]
         constructor
-        · rintro ⟨acc', hrest⟩
-          obtain ⟨hs, i1, hi1, hf⟩ := hrest
-          exact Fold.next hi hs hi1 ((ih i1 (by omega) acc' v).mp hf)
+        · rintro ⟨acc', i1, hp⟩
+          have hs1 := hp.succ
+          exact Fold.next hi hp.step hs1 ((ih i1 (by omega) acc' v).mp hp.rest)
         · intro hs
           cases hs with
-          | @next _ i1 _ acc' _ _ hs hi1 hr => exact Exists.intro acc' ⟨hs, i1, hi1, (ih i1 (by omega) acc' v).mpr hr⟩
+          | next _ hs hi1 hr =>
+            refine ⟨_, _, { step := hs, succ := hi1, rest := (ih _ ?_ _ v).mpr hr }⟩
+            omega
           | done hge => omega
       · have hge : n ≤ i.val := by omega
         rw [stop i acc hge]
         constructor
-        · intro h; rw [← ok_inj h]; exact Fold.done hge
+        · intro h; rw [← DnsEffect.Lib.ok_inj h]; exact Fold.done hge
         · intro hs
           cases hs with
           | next lt _ _ _ => omega
           | done _ => rfl
   exact key (n - i.val) i (le_refl _) acc v
+
+/-- A first-hit walk that answers `some c`: `c` is below `n` and hit. -/
+theorem Scan.some_hit {n : Nat} {go hit : Usize → Prop} {c : Usize} :
+    ∀ {i : Usize} {v : Option Usize}, Scan n go (fun i v => v = some i ∧ hit i) none i v →
+      v = some c → c.val < n ∧ hit c
+  | _, _, .found (lt := lt) (answer := answer) => fun hv => by
+    obtain ⟨hvi, h⟩ := answer
+    rw [hvi, Option.some.injEq] at hv; subst hv; exact ⟨lt, h⟩
+  | _, _, .next (rest := rest) .. => Scan.some_hit rest
+  | _, _, .done .. => fun hv => by cases hv
 
 end DnsEffect.Responder.Store
 

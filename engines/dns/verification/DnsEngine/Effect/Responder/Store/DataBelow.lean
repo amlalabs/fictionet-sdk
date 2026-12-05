@@ -64,8 +64,8 @@ private theorem data_below_step (s : responder.Server M Z R B O S X) (x : Slice 
     (hi : i.val < s.records_len.val) :
     responder.store.Server.data_below_loop MI s x a «class» skip ns_at i = ok v ↔
       (v = true ∧ DataBelow.Hit MI s x a «class» skip ns_at i) ∨
-        (DataBelow.Pass MI s x a «class» skip ns_at i ∧ ∃ i1 : Usize, i1.val = i.val + 1 ∧
-          responder.store.Server.data_below_loop MI s x a «class» skip ns_at i1 = ok v) := by
+        (∃ i1 : Usize, ScanPast (DataBelow.Pass MI s x a «class» skip ns_at) i i1 (
+          responder.store.Server.data_below_loop MI s x a «class» skip ns_at i1 = ok v)) := by
   obtain ⟨i1, hi1, hi1v⟩ := usize_succ_lt i s.records_len hi
   have hlt : i < s.records_len := by scalar_tac
   rw [responder.store.Server.data_below_loop]
@@ -75,7 +75,7 @@ private theorem data_below_step (s : responder.Server M Z R B O S X) (x : Slice 
     obtain ⟨row, hrow, h⟩ := bind_ok_iff.mp h
     obtain ⟨p, hp, h⟩ := bind_ok_iff.mp h
     have hp' : p = (row, otherZone skip row) := by
-      cases skip <;> exact (ok_inj hp).symm
+      cases skip <;> exact (DnsEffect.Lib.ok_inj hp).symm
     subst hp'
     change (if _ then _ else _) = _ at h
     by_cases hc : (otherZone skip row && (row.class = «class»)) = true
@@ -86,9 +86,9 @@ private theorem data_below_step (s : responder.Server M Z R B O S X) (x : Slice 
       · rw [ite_no Bool.false_ne_true] at h
         obtain ⟨j, hj, h⟩ := bind_ok_iff.mp h
         rw [hi1] at hj
-        have hj' := ok_inj hj
+        have hj' := DnsEffect.Lib.ok_inj hj
         subst hj'
-        exact Or.inr ⟨DataBelow.Pass.notBelow hrow hc ho hb, i1, hi1v, h⟩
+        exact Or.inr ⟨i1, { pass := DataBelow.Pass.notBelow hrow hc ho hb, succ := hi1v, rest := h }⟩
       · rw [ite_yes rfl] at h
         obtain ⟨b1, hb1, h⟩ := bind_ok_iff.mp h
         by_cases hm : (ns_at && (((row.kind = responder.store.NS) ||
@@ -96,24 +96,25 @@ private theorem data_below_step (s : responder.Server M Z R B O S X) (x : Slice 
         · rw [ite_yes hm] at h
           obtain ⟨j, hj, h⟩ := bind_ok_iff.mp h
           rw [hi1] at hj
-          have hj' := ok_inj hj
+          have hj' := DnsEffect.Lib.ok_inj hj
           subst hj'
-          exact Or.inr ⟨DataBelow.Pass.cut hrow hc ho hb hb1 hm, i1, hi1v, h⟩
+          exact Or.inr ⟨i1, { pass := DataBelow.Pass.cut hrow hc ho hb hb1 hm, succ := hi1v, rest := h }⟩
         · rw [ite_no hm] at h
-          exact Or.inl ⟨(ok_inj h).symm, DataBelow.Hit.mk hrow hc ho hb hb1 hm⟩
+          exact Or.inl ⟨(DnsEffect.Lib.ok_inj h).symm, DataBelow.Hit.mk hrow hc ho hb hb1 hm⟩
     · rw [ite_no hc] at h
       obtain ⟨j, hj, h⟩ := bind_ok_iff.mp h
       rw [hi1] at hj
-      have hj' := ok_inj hj
+      have hj' := DnsEffect.Lib.ok_inj hj
       subst hj'
-      exact Or.inr ⟨DataBelow.Pass.other hrow hc, i1, hi1v, h⟩
-  · rintro (⟨rfl, hit⟩ | ⟨pass, j, hj, hf⟩)
+      exact Or.inr ⟨i1, { pass := DataBelow.Pass.other hrow hc, succ := hi1v, rest := h }⟩
+  · rintro (⟨rfl, hit⟩ | ⟨j, hpast⟩)
     · cases hit with
       | mk hrow hc ho hb hb1 hm =>
         cases skip <;> simp only [otherZone] at hc <;> simp only [hrow, bind_ok] <;>
           show (if _ then _ else _) = _ <;>
           simp only [ite_yes hc, ho, hb, hb1, bind_ok, ite_no hm, ↓reduceIte]
-    · have he : j = i1 := usize_eq (hj.trans hi1v.symm)
+    · have pass := hpast.pass; have hj := hpast.succ; have hf := hpast.rest
+      have he : j = i1 := usize_eq (hj.trans hi1v.symm)
       subst he
       cases pass with
       | other hrow hc =>

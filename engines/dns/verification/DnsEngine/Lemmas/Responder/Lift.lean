@@ -1,4 +1,8 @@
 import DnsEngine.Inv.Responder.Run
+import DnsEngine.Effect.Responder.New
+import DnsEngine.Effect.Responder.Names.Copy
+import DnsEngine.Effect.Responder.Store.Append
+import DnsEngine.Effect.Responder.Stream.Serve
 
 /-! # From one answer to the UDP and TCP calls
 
@@ -115,99 +119,39 @@ theorem new_empty (MI : responder.Memory M Z R B O S X)
     (s : responder.Server M Z R B O S X)
     (run : responder.Server.new MI config arenas = ok (some s)) :
     NewEmpty MI config arenas s := by
-  unfold responder.Server.new at run
-  by_cases hudp : config.udp_payload < 512#u16
-  · simp [hudp] at run
-  simp only [hudp, ↓reduceIte] at run
-  obtain ⟨octets, readOctets, run⟩ := bind_eq_ok run
-  obtain ⟨sections, readSections, run⟩ := bind_eq_ok run
-  split at run
-  · simp at run
-  rename_i sectionsFit
-  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at sectionsFit
-  obtain ⟨sectionLow, sectionHigh⟩ := sectionsFit
-  obtain ⟨_, _, run⟩ := bind_eq_ok run
-  obtain ⟨_, _, run⟩ := bind_eq_ok run
-  obtain ⟨_, _, run⟩ := bind_eq_ok run
-  obtain ⟨_, _, run⟩ := bind_eq_ok run
-  obtain ⟨_, _, run⟩ := bind_eq_ok run
-  obtain ⟨_, _, run⟩ := bind_eq_ok run
-  obtain ⟨stage, readStage, run⟩ := bind_eq_ok run
-  obtain ⟨_, _, run⟩ := bind_eq_ok run
-  split at run
-  · simp at run
-  obtain ⟨_, _, run⟩ := bind_eq_ok run
-  simp only [Result.ok.injEq, Option.some.injEq] at run
-  subst s
-  exact {
-    config_eq := rfl, arenas_eq := rfl, zones_len := rfl, records_len := rfl,
-    blocked_len := rfl, octets_len := rfl, data_empty := by simp [dataOf, zoneRows, recordRows],
-    udp_payload_ge := by scalar_tac,
-    octets_ref := ⟨octets, readOctets⟩,
-    sections_ref := ⟨sections, readSections, by scalar_tac, by scalar_tac⟩,
-    stage_ref := ⟨stage, readStage⟩ }
-
-private theorem copy_loop_prefix (x out : Slice U8) (source len offset i : Usize) (after : Slice U8)
-    (run : responder.names.copy_loop x source len out offset i = ok after) :
-    after.length = out.length ∧ after.val.take offset.val = out.val.take offset.val := by
-  rw [responder.names.copy_loop] at run
-  split at run
-  · rename_i more
-    obtain ⟨_, _, run⟩ := bind_eq_ok run
-    obtain ⟨byte, _, run⟩ := bind_eq_ok run
-    obtain ⟨target, address, run⟩ := bind_eq_ok run
-    obtain ⟨updated, write, run⟩ := bind_eq_ok run
-    obtain ⟨next, inc, run⟩ := bind_eq_ok run
-    have targetRead := UScalar.add_equiv offset i
-    rw [address] at targetRead
-    have afterStart : offset.val ≤ target.val := by rw [targetRead.2.1]; omega
-    have nextRead := UScalar.add_equiv i 1#usize
-    rw [inc] at nextRead
-    have nextIndex : next.val = i.val + 1 := nextRead.2.1
-    obtain ⟨sameLength, samePrefix⟩ := copy_loop_prefix x updated source len offset next after run
-    unfold Slice.update at write
-    split at write
-    · have success : (ok updated : Result (Slice U8)) ⦃ fun _ => True ⦄ := by simp
-      rw [← write] at success
-      simp at success
-    · rw [Result.ok.injEq] at write
-      subst updated
-      exact ⟨sameLength.trans (by simp [Slice.length, Slice.from_val]),
-        samePrefix.trans (by simp only [Slice.from_val, List.take_set_of_le afterStart])⟩
-  · rw [Result.ok.injEq] at run
-    subst after
-    exact ⟨rfl, rfl⟩
-termination_by len.val - i.val
-decreasing_by
-  have bound : i.val < len.val := by scalar_tac
-  omega
+  cases (DnsEffect.Responder.new_effect MI config arenas _).mp run with
+  | made big sized viewStage _ _ _ fields =>
+    cases sized with
+    | sized viewOctets viewSections least most _ _ =>
+      have hdata : dataOf MI s = ⟨[], []⟩ := by
+        simp [dataOf, zoneRows, recordRows, fields.zones_len, fields.records_len]
+      exact {
+        config_eq := fields.config, arenas_eq := fields.arenas, zones_len := fields.zones_len,
+        records_len := fields.records_len, blocked_len := fields.blocked_len,
+        octets_len := fields.octets_len, data_empty := hdata,
+        udp_payload_ge := by scalar_tac,
+        octets_ref := ⟨_, viewOctets⟩,
+        sections_ref := ⟨_, viewSections, least, most⟩,
+        stage_ref := ⟨_, viewStage⟩ }
 
 /-- A range copy preserves all octets strictly before its destination and
 leaves the arena length unchanged, including when it refuses the range. -/
 theorem copy_prefix (x out : Slice U8) (source len offset : Usize) (copied : Bool) (after : Slice U8)
     (run : responder.names.copy x source len out offset = ok (copied, after)) :
     after.length = out.length ∧ after.val.take offset.val = out.val.take offset.val := by
-  have unchanged (r : ok (false, out) = ok (copied, after)) :
-      after.length = out.length ∧ after.val.take offset.val = out.val.take offset.val := by
-    rw [Result.ok.injEq, Prod.mk.injEq] at r
-    rw [← r.2]
-    exact ⟨rfl, rfl⟩
-  unfold responder.names.copy at run
-  dsimp only at run
-  split at run
-  · exact unchanged run
-  obtain ⟨_, _, run⟩ := bind_eq_ok run
-  split at run
-  · exact unchanged run
-  split at run
-  · exact unchanged run
-  obtain ⟨_, _, run⟩ := bind_eq_ok run
-  split at run
-  · exact unchanged run
-  obtain ⟨stored, write, run⟩ := bind_eq_ok run
-  rw [Result.ok.injEq, Prod.mk.injEq] at run
-  rw [← run.2]
-  exact copy_loop_prefix x out source len offset 0#usize stored write
+  cases (DnsEffect.Responder.Names.copy_effect _ _ _ _ _ _ _).mp run with
+  | refused _ => exact ⟨rfl, rfl⟩
+  | copied fitsX fitsOut written =>
+    have hx : source.val + len.val ≤ x.val.length := fitsX
+    have ho : offset.val + len.val ≤ out.val.length := fitsOut
+    have hl := DnsEffect.Responder.Names.copied_length x.val out.val source.val offset.val len.val
+      hx ho
+    have hle : offset.val ≤ out.val.length := by omega
+    refine ⟨by simp only [Slice.length]; rw [written, hl], ?_⟩
+    rw [written]
+    simp only [DnsEffect.Responder.Names.copied]
+    rw [List.take_append_of_le_length (by simp; omega),
+      List.take_append_of_le_length (by simp; omega), List.take_take, Nat.min_self]
 
 /-- Appending octets preserves all record arenas and counts. Successful
 appends return the former end and move it by the number of copied octets. -/
@@ -220,25 +164,13 @@ theorem append_frame (MI : responder.Memory M Z R B O S X)
       match outcome with
       | .Ok at_ => at_ = before.octets_len ∧ at_ + Slice.len bytes = ok count
       | .Err refusal => refusal = .NoRoom ∧ count = before.octets_len := by
-  unfold responder.store.Server.append at run
-  obtain ⟨⟨octets, write⟩, _, run⟩ := bind_eq_ok run
-  change (do
-    let (copied, out) ← responder.names.copy bytes 0#usize (Slice.len bytes) octets before.octets_len
-    if copied then do
-      let end_ ← before.octets_len + Slice.len bytes
-      ok (.Ok before.octets_len, {before with octets_len := end_, arenas.octets := write out})
-    else ok (.Err .NoRoom, {before with arenas.octets := write out})) = ok (outcome, after) at run
-  obtain ⟨⟨copied, out⟩, _, run⟩ := bind_eq_ok run
-  cases copied
-  · change ok (.Err .NoRoom, { before with arenas.octets := write out }) = ok (outcome, after) at run
-    rw [Result.ok.injEq, Prod.mk.injEq] at run
-    obtain ⟨rfl, rfl⟩ := run
-    exact ⟨_, _, rfl, ⟨rfl, rfl⟩⟩
-  · simp only [↓reduceIte] at run
-    obtain ⟨end_, advance, run⟩ := bind_eq_ok run
-    simp only [Result.ok.injEq, Prod.mk.injEq] at run
-    obtain ⟨rfl, rfl⟩ := run
-    exact ⟨_, _, rfl, ⟨rfl, advance⟩⟩
+  cases (DnsEffect.Responder.Store.append_effect MI before bytes outcome after).mp run with
+  | copied _ _ count =>
+    refine ⟨_, _, rfl, ?_⟩
+    exact ⟨rfl, count⟩
+  | noRoom _ _ =>
+    refine ⟨_, _, rfl, ?_⟩
+    exact ⟨rfl, rfl⟩
 
 /-! ## UDP -/
 
@@ -380,371 +312,356 @@ theorem wireOf_drop (a : List U8) (n : Nat) : wireOf (a.drop n) = (wireOf a).dro
 theorem wireOf_length (a : List U8) : (wireOf a).length = a.length := by
   simp [wireOf]
 
-/-- The loop of `serve`, from any point where it has taken whole frames. -/
-theorem serve_loop_ok {MI : responder.Memory M Z R B O S X}
+/-- A walk of `serve`'s loop that stops where it is, having taken no frame. -/
+theorem loop_empty {MI : responder.Memory M Z R B O S X}
+    {Good : responder.Config → responder.Server M Z R B O S X → Prop}
+    {config : responder.Config} {addresses : Slice Address} {conn : Nat}
+    {conns : Nat → Endpoint × Endpoint} {s : responder.Server M Z R B O S X}
+    {stream out buffer : Slice U8} {i i1 : Usize}
+    (s1 : responder.Server M Z R B O S X) (buf1 : Slice U8) (mo : Option Usize)
+    (hg1 : Good config s1) (hd1 : dataOf MI s1 = dataOf MI s) (hl1 : buf1.length = buffer.length)
+    (hi : i.val ≤ stream.length) (hi1 : i1.val ≤ out.length) :
+    LoopOk MI Good config addresses conn conns s stream out buffer i.val i1.val
+      (i, i1, mo, s1, out, buf1) := by
+  refine {
+    good := hg1, data_eq := hd1, read_ge := le_refl _, read_le := hi,
+    written_ge := le_refl _, written_le := hi1, out_len := rfl, out_prefix := rfl,
+    buf_len := hl1, served := ⟨[], {
+      queries := by simp [Dns.Liveness.deframe_neg, wireOf]
+      rest_empty := by simp [Dns.Liveness.deframe_neg, wireOf]
+      meta_eq := by simp
+      replies := by simp [wireOf]
+      served_ok := by simp
+    }⟩ }
+
+/-- The frame `Framed` takes at `i`: `taken` octets, its message first in
+what the spec deframes from `i` on. -/
+theorem framed_deframe {stream : Slice U8} {i : Usize}
+    {sm : fictionet_proto_dns.dns_framing.StreamMessage} {taken : Usize}
+    (framed : DnsEffect.Responder.Stream.Framed stream i sm taken) (hi : i.val ≤ stream.length) :
+    taken.val = sm.message.val.length + 2 ∧ i.val + taken.val ≤ stream.length ∧
+      ∀ k, Dns.deframe (wireOf ((stream.val.drop i.val).take (taken.val + k))) =
+        (wireOf sm.message.val ::
+            (Dns.deframe (wireOf ((stream.val.drop (i.val + taken.val)).take k))).1,
+          (Dns.deframe (wireOf ((stream.val.drop (i.val + taken.val)).take k))).2) := by
+  cases framed with
+  | @parse rest tail _ _ slice parsed size =>
+  obtain ⟨rest', hrest, hspec⟩ := Library.ok_of_spec
+    (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec (α := U8)
+      { start := i } stream hi)
+  try simp only at hspec
+  simp only [Slice.index_SliceIndexRangeFromUsizeSliceInst] at slice
+  rw [hrest, ok.injEq] at slice
+  subst slice
+  obtain ⟨o', hparse, hread, -⟩ := DnsFraming.parse_deframe rest'
+  rw [parsed, ok.injEq] at hparse
+  subst hparse
+  have hrf : Dns.readFrame (wireOf rest'.val) = some (wireOf sm.message.val, wireOf tail.val) := by
+    unfold wireOf; exact hread.symm
+  have hrest_eq : rest'.val = stream.val.drop i.val := hspec.1
+  have hsl : stream.length = stream.val.length := rfl
+  have hil : i.val ≤ stream.val.length := hi
+  obtain ⟨hroom, -, -⟩ := deframe_take_frame _ _ _ hrf 0
+  rw [wireOf_length, wireOf_length] at hroom
+  have hrl : rest'.val.length = stream.val.length - i.val := by
+    rw [hrest_eq]; simp
+  have htkv : taken.val = sm.message.val.length + 2 := by rw [size]
+  refine ⟨htkv, by omega, fun k => ?_⟩
+  obtain ⟨-, hd2, hdk⟩ := deframe_take_frame _ _ _ hrf k
+  rw [wireOf_length] at hd2 hdk
+  have e1 : wireOf ((stream.val.drop i.val).take (taken.val + k)) =
+      (wireOf rest'.val).take (2 + sm.message.val.length + k) := by
+    rw [← hrest_eq, wireOf_take, htkv]
+    congr 1; omega
+  have e2 : wireOf ((stream.val.drop (i.val + taken.val)).take k) =
+      (wireOf tail.val).take k := by
+    rw [show stream.val.drop (i.val + taken.val) =
+        (stream.val.drop i.val).drop (2 + sm.message.val.length) by
+          rw [List.drop_drop]; congr 1; omega,
+      ← hrest_eq, ← hd2, wireOf_take, wireOf_drop]
+  rw [e1, e2, hdk]
+
+/-- The walk of `serve`'s loop, from any point where it has taken whole frames. -/
+theorem serves_ok {MI : responder.Memory M Z R B O S X}
     (A : AnswerContracts MI) (hlaw : DnsResponderArena.MemoryLawful MI)
     (config : responder.Config) (addresses : Slice Address) (conn : Nat)
     (conns : Nat → Endpoint × Endpoint) (stream : Slice U8) (ask : responder.Ask)
-    (hstream : stream.length + 65600 ≤ Usize.max) :
-    ∀ fuel (s : responder.Server M Z R B O S X) (out buffer : Slice U8) (i i1 turn : Usize) r,
-      stream.length + 1 - turn.val ≤ fuel →
-      A.Good config s → 65535 ≤ buffer.length → buffer.length + 65600 ≤ Usize.max →
-      out.length + 65600 ≤ Usize.max →
-      i.val ≤ stream.length → i1.val ≤ out.length → turn.val ≤ i.val →
-      responder.stream.serve_loop MI s stream out buffer ask i i1 turn = ok r →
-      LoopOk MI A.Good config addresses conn conns s stream out buffer i.val i1.val r := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro s out buffer i i1 turn r hfuel hg hb hb' ho' hi hi1 ht h
-    have hgt : ¬ turn ≤ Slice.len stream := by
-      simp only [UScalar.le_equiv, Slice.len_val]; omega
-    rw [responder.stream.serve_loop.eq_1] at h
-    simp only [hgt, ↓reduceIte, ok.injEq] at h
-    subst h
+    (hstream : stream.length + 65600 ≤ Usize.max)
+    {st : DnsEffect.Responder.Stream.ServeState M Z R B O S X} {turn : Usize}
+    {fin : DnsEffect.Responder.Stream.ServeState M Z R B O S X} {missing : Option Usize}
+    (walk : DnsEffect.Responder.Stream.Serves MI stream ask st turn fin missing) :
+    A.Good config st.server → 65535 ≤ st.buffer.length → st.buffer.length + 65600 ≤ Usize.max →
+      st.out.length + 65600 ≤ Usize.max →
+      st.consumed.val ≤ stream.length → st.written.val ≤ st.out.length →
+      turn.val ≤ st.consumed.val →
+      LoopOk MI A.Good config addresses conn conns st.server stream st.out st.buffer st.consumed.val
+        st.written.val (fin.tuple missing) := by
+  induction walk with
+  | spent _ =>
+    intro hg _ _ _ hi hi1 _
+    exact loop_empty _ _ _ hg rfl rfl hi hi1
+  | incomplete _ _ _ =>
+    intro hg _ _ _ hi hi1 _
+    exact loop_empty _ _ _ hg rfl rfl hi hi1
+  | @dropped st fin turn turn1 taken consumed1 sm server1 buffer1 missing _ framed answered moved
+      next _ ih =>
+    intro hg hb hb' ho' hi hi1 ht
+    obtain ⟨htkv, hnext, hdef'⟩ := framed_deframe framed hi
+    have hql : sm.message.length + 65600 ≤ Usize.max := by
+      have : sm.message.length = sm.message.val.length := rfl
+      omega
+    obtain ⟨hg1, hd1, hbl1, hserve⟩ := A.answer hlaw config st.server .Tcp sm.message st.buffer ask
+      _ server1 buffer1 hg hb hb' hql answered
+    have hs := hserve addresses conn
+    have hrec := ih hg1 (by dsimp only; omega) (by dsimp only; omega) ho' (by dsimp only; omega)
+      hi1 (by dsimp only; omega)
+    generalize fin.tuple missing = r at hrec ⊢
+    obtain ⟨ss, hss⟩ := hrec.served
     refine {
-      good := hg, data_eq := rfl, read_ge := le_refl _, read_le := hi,
-      written_ge := le_refl _, written_le := hi1, out_len := rfl, out_prefix := rfl,
-      buf_len := rfl, served := ⟨[], {
-        queries := by simp [Dns.Liveness.deframe_neg, wireOf]
-        rest_empty := by simp [Dns.Liveness.deframe_neg, wireOf]
-        meta_eq := by simp
-        replies := by simp [wireOf]
-        served_ok := by simp
+      good := hrec.good
+      data_eq := hrec.data_eq.trans hd1
+      read_ge := by have := hrec.read_ge; dsimp only at this; omega
+      read_le := hrec.read_le
+      written_ge := hrec.written_ge
+      written_le := hrec.written_le
+      out_len := hrec.out_len
+      out_prefix := hrec.out_prefix
+      buf_len := by rw [hrec.buf_len]; exact hbl1
+      served := ⟨Dns.Run.Served.mk (.tcp conn) (epOf (conns conn).2) (epOf (conns conn).1)
+        (wireOf sm.message.val) none false :: ss, {
+        queries := by
+          have := hdef' (r.1.val - consumed1.val)
+          have hir := hrec.read_ge
+          dsimp only at hir
+          rw [show taken.val + (r.1.val - consumed1.val) = r.1.val - st.consumed.val by omega,
+            show st.consumed.val + taken.val = consumed1.val by omega] at this
+          rw [this, List.map_cons, hss.queries]
+        rest_empty := by
+          have := hdef' (r.1.val - consumed1.val)
+          have hir := hrec.read_ge
+          dsimp only at hir
+          rw [show taken.val + (r.1.val - consumed1.val) = r.1.val - st.consumed.val by omega,
+            show st.consumed.val + taken.val = consumed1.val by omega] at this
+          rw [this]; exact hss.rest_empty
+        meta_eq := by
+          intro x hx
+          simp only [List.mem_cons] at hx
+          rcases hx with rfl | hx
+          · exact ⟨rfl, rfl, rfl, rfl⟩
+          · exact hss.meta_eq x hx
+        replies := by
+          simp only [List.filterMap_cons, Option.map_none]
+          exact hss.replies
+        served_ok := by
+          intro x hx
+          simp only [List.mem_cons] at hx
+          rcases hx with rfl | hx
+          · exact hs _ _
+          · rw [← hd1]; exact hss.served_ok x hx
       }⟩ }
-  | succ fuel ih =>
-    intro s out buffer i i1 turn r hfuel hg hb hb' ho' hi hi1 ht h
-    have empty : ∀ (s1 : responder.Server M Z R B O S X) (buf1 : Slice U8) (mo : Option Usize),
-        A.Good config s1 → dataOf MI s1 = dataOf MI s → buf1.length = buffer.length →
-        LoopOk MI A.Good config addresses conn conns s stream out buffer i.val i1.val
-          (i, i1, mo, s1, out, buf1) := by
-      intro s1 buf1 mo hg1 hd1 hl1
-      refine {
-        good := hg1, data_eq := hd1, read_ge := le_refl _, read_le := hi,
-        written_ge := le_refl _, written_le := hi1, out_len := rfl, out_prefix := rfl,
-        buf_len := hl1, served := ⟨[], {
-          queries := by simp [Dns.Liveness.deframe_neg, wireOf]
-          rest_empty := by simp [Dns.Liveness.deframe_neg, wireOf]
-          meta_eq := by simp
-          replies := by simp [wireOf]
-          served_ok := by simp
-        }⟩ }
-    rw [responder.stream.serve_loop.eq_1] at h
-    by_cases hle : turn ≤ Slice.len stream
-    swap
-    · simp only [hle, ↓reduceIte, ok.injEq] at h
-      subst h
-      exact empty s buffer none hg rfl rfl
-    simp only [hle, ↓reduceIte] at h
-    obtain ⟨rest, hrest, hspec⟩ := Library.ok_of_spec
-      (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec (α := U8)
-        { start := i } stream hi)
-    try simp only at hspec
-    simp only [Slice.index_SliceIndexRangeFromUsizeSliceInst] at h
-    obtain ⟨rest1, hrest1, h⟩ := bind_eq_ok h
-    rw [hrest, ok.injEq] at hrest1
-    subst hrest1
-    obtain ⟨o, ho, h⟩ := bind_eq_ok h
-    obtain ⟨o', hparse, hread, hdef⟩ := DnsFraming.parse_deframe rest
-    rw [hparse, ok.injEq] at ho
-    subst ho
-    cases o' with
-    | none =>
-      simp only [ok.injEq] at h
-      subst h
-      exact empty s buffer none hg rfl rfl
-    | some p =>
-      obtain ⟨sm, rest'⟩ := p
-      simp only at h
-      have hrf : Dns.readFrame (wireOf rest.val) = some (wireOf sm.message.val, wireOf rest'.val) := by
-        unfold wireOf; exact hread.symm
-      have hrest_eq : rest.val = stream.val.drop i.val := hspec.1
-      have hsl : stream.length = stream.val.length := rfl
-      have hbl : buffer.length = buffer.val.length := rfl
-      have hil : i.val ≤ stream.val.length := hi
-      obtain ⟨hroom, hdrop, -⟩ := deframe_take_frame _ _ _ hrf 0
-      rw [wireOf_length, wireOf_length] at hroom
-      have hrl : rest.val.length = stream.val.length - i.val := by
-        rw [hrest_eq]; simp
-      have hmsl : sm.message.length = sm.message.val.length := rfl
-      have hml : sm.message.length + 2 ≤ Usize.max := by omega
-      obtain ⟨taken, htaken, htv⟩ := Library.ok_of_spec
-        (UScalar.add_spec (x := Slice.len sm.message) (y := 2#usize) (by scalar_tac))
-      obtain ⟨tk, htk, h⟩ := bind_eq_ok h
-      rw [htaken, ok.injEq] at htk
-      subst htk
-      have htkv : taken.val = sm.message.val.length + 2 := by
-        rw [htv]; simp [Slice.length]
-      obtain ⟨⟨o1, s1, buf1⟩, hans, h⟩ := bind_eq_ok h
-      have hql : sm.message.length + 65600 ≤ Usize.max := by omega
-      obtain ⟨hg1, hd1, hbl1, hserve⟩ := A.answer hlaw config s .Tcp sm.message buffer ask o1 s1
-        buf1 hg hb hb' hql hans
-      have hs := hserve addresses conn
-      have hnext : i.val + taken.val ≤ stream.length := by omega
-      -- the frame taken and what follows it
-      have hdef' : ∀ k, Dns.deframe (wireOf ((stream.val.drop i.val).take (taken.val + k))) =
-          (wireOf sm.message.val ::
-              (Dns.deframe (wireOf ((stream.val.drop (i.val + taken.val)).take k))).1,
-            (Dns.deframe (wireOf ((stream.val.drop (i.val + taken.val)).take k))).2) := by
-        intro k
-        obtain ⟨-, hd2, hdk⟩ := deframe_take_frame _ _ _ hrf k
-        rw [wireOf_length] at hd2 hdk
-        have e1 : wireOf ((stream.val.drop i.val).take (taken.val + k)) =
-            (wireOf rest.val).take (2 + sm.message.val.length + k) := by
-          rw [← hrest_eq, wireOf_take, htkv]
-          congr 1; omega
-        have e2 : wireOf ((stream.val.drop (i.val + taken.val)).take k) =
-            (wireOf rest'.val).take k := by
-          rw [show stream.val.drop (i.val + taken.val) =
-              (stream.val.drop i.val).drop (2 + sm.message.val.length) by
-                rw [List.drop_drop]; congr 1; omega,
-            ← hrest_eq, ← hd2, wireOf_take, wireOf_drop]
-        rw [e1, e2, hdk]
-      cases o1 with
-      | Missing len =>
-        simp at h
-        subst h
-        exact empty s1 buf1 (some len) hg1 hd1 hbl1
-      | Dropped =>
-        obtain ⟨i4, hi4, hi4v⟩ := Library.ok_of_spec
-          (UScalar.add_spec (x := i) (y := taken) (by scalar_tac))
-        obtain ⟨x4, hx4, h⟩ := bind_eq_ok h
-        rw [hi4, ok.injEq] at hx4
-        subst hx4
-        obtain ⟨t1, ht1, ht1v⟩ := Library.ok_of_spec
-          (UScalar.add_spec (x := turn) (y := 1#usize) (by scalar_tac))
-        replace ht1v : t1.val = turn.val + 1 := by rw [ht1v]; rfl
-        obtain ⟨y1, hy1, h⟩ := bind_eq_ok h
-        rw [ht1, ok.injEq] at hy1
-        subst hy1
-        have hrec := ih s1 out buf1 i4 i1 t1 r (by simp only [ht1v]; omega) hg1 (by omega)
-          (by omega) ho' (by omega) hi1 (by simp only [ht1v, hi4v]; omega) h
-        obtain ⟨ss, hss⟩ := hrec.served
-        refine {
-          good := hrec.good
-          data_eq := hrec.data_eq.trans hd1
-          read_ge := by have := hrec.read_ge; omega
-          read_le := hrec.read_le
-          written_ge := hrec.written_ge
-          written_le := hrec.written_le
-          out_len := hrec.out_len
-          out_prefix := hrec.out_prefix
-          buf_len := by rw [hrec.buf_len, hbl1]
-          served := ⟨Dns.Run.Served.mk (.tcp conn) (epOf (conns conn).2) (epOf (conns conn).1)
-            (wireOf sm.message.val) none false :: ss, {
-            queries := by
-              have := hdef' (r.1.val - i4.val)
-              have hir := hrec.read_ge
-              rw [show taken.val + (r.1.val - i4.val) = r.1.val - i.val by omega,
-                show i.val + taken.val = i4.val by omega] at this
-              rw [this, List.map_cons, hss.queries]
-            rest_empty := by
-              have := hdef' (r.1.val - i4.val)
-              have hir := hrec.read_ge
-              rw [show taken.val + (r.1.val - i4.val) = r.1.val - i.val by omega,
-                show i.val + taken.val = i4.val by omega] at this
-              rw [this]; exact hss.rest_empty
-            meta_eq := by
-              intro x hx
-              simp only [List.mem_cons] at hx
-              rcases hx with rfl | hx
-              · exact ⟨rfl, rfl, rfl, rfl⟩
-              · exact hss.meta_eq x hx
-            replies := by
-              simp only [List.filterMap_cons, Option.map_none]
-              exact hss.replies
-            served_ok := by
-              intro x hx
-              simp only [List.mem_cons] at hx
-              rcases hx with rfl | hx
-              · exact hs _ _
-              · rw [← hd1]; exact hss.served_ok x hx
-          }⟩ }
-      | Reply len =>
-        obtain ⟨hlen, hrok⟩ := hs
-        obtain ⟨sl, hsl, hslv⟩ := Library.ok_of_spec
-          (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec (α := U8)
-            { «end» := len } buf1 hlen)
-        try simp only at hslv
-        simp only [Slice.index_SliceIndexRangeToUsizeSliceInst] at h
-        obtain ⟨x0, hx0, h⟩ := bind_eq_ok h
-        rw [hsl, ok.injEq] at hx0
-        subst hx0
-        obtain ⟨⟨s1o, back⟩, hmut, hmutv⟩ := Library.ok_of_spec
-          (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec (α := U8)
-            { start := i1 } out hi1)
-        try simp only at hmutv
-        simp only [Slice.index_mut_SliceIndexRangeFromUsizeSliceInst] at h
-        obtain ⟨x1, hx1, h⟩ := bind_eq_ok h
-        rw [hmut, ok.injEq] at hx1
-        subst hx1
-        try simp only at h
-        obtain ⟨x2, hx2, h⟩ := bind_eq_ok h
-        -- the frame of `sl` the code writes
-        obtain ⟨msg, hx2', hmsg⟩ : ∃ msg : fictionet_proto_dns.dns_framing.StreamMessage,
-            fictionet_proto_dns.dns_framing.StreamMessage.write_to_prefix msg s1o = ok x2 ∧
-              msg.message = sl :=
-          ⟨_, hx2, rfl⟩
-        obtain ⟨wr, s2, hw, _hr3⟩ := DnsFraming.write_tcpFrame msg s1o
-        rw [hmsg] at _hr3
-        obtain ⟨hwok, hwsz, hwcut⟩ := _hr3
-        rw [hw, ok.injEq] at hx2'
-        subst hx2'
-        try simp only at h
-        cases wr with
-        | Err e =>
-          simp at h
-          subst h
-          -- `out` is written back unchanged
-          have hs2 : s2 = s1o := by
-            by_cases hbig : 2 ^ 16 ≤ sl.length
-            · exact (hwsz hbig).2
-            · by_cases hcut : s1o.length < sl.length + 2
-              · exact (hwcut (Nat.lt_of_not_le hbig) hcut).2
-              · obtain ⟨n, hn, -⟩ := hwok (Nat.lt_of_not_le hbig) (Nat.le_of_not_lt hcut)
-                cases hn
-          have hback : back s2 = out := by
-            rw [hs2]
-            apply Slice.ext
-            rw [hmutv.2.2, hmutv.1]
-            rw [setSlice_full _ _ _ hi1 (by simp [Slice.length])]
-            exact List.take_append_drop _ _
-          rw [hback]
-          exact empty s1 buf1 none hg1 hd1 hbl1
-        | Ok n =>
-          have hsml : sl.length < 2 ^ 16 ∧ sl.length + 2 ≤ s1o.length := by
-            by_cases hbig : 2 ^ 16 ≤ sl.length
-            · cases (hwsz hbig).1
-            · by_cases hcut : s1o.length < sl.length + 2
-              · cases (hwcut (Nat.lt_of_not_le hbig) hcut).1
-              · exact ⟨Nat.lt_of_not_le hbig, Nat.le_of_not_lt hcut⟩
-          obtain ⟨n', hn', hnv, _hr2⟩ := hwok hsml.1 hsml.2; obtain ⟨hntake, hndrop⟩ := _hr2
-          cases hn'
-          have hfl : (Dns.tcpFrame (wireOf sl.val)).length = sl.val.length + 2 := by
-            simp [Dns.tcpFrame, wireOf]; omega
-          have hntake' : wireOf (s2.val.take n.val) = Dns.tcpFrame (wireOf sl.val) := hntake
-          have hnv' : n.val = sl.val.length + 2 := by rw [← hfl]; exact hnv
-          have hsll : sl.length = sl.val.length := rfl
-          have hs1oll : s1o.length = s1o.val.length := rfl
-          have hs2l : s2.length = s1o.length := by
-            have e1 := congrArg List.length hndrop
-            have e2 := congrArg List.length hntake'
-            simp only [List.length_drop, wireOf_length, List.length_take, hfl] at e1 e2
-            simp only [Slice.length]
-            have := hsml.2
-            omega
-          have hs1ol : s1o.length = out.length - i1.val := by
-            rw [hmutv.2.1]
-          have hout1 : (back s2).val = out.val.take i1.val ++ s2.val := by
-            rw [hmutv.2.2]
-            exact setSlice_full _ _ _ hi1 (by simp only [Slice.length] at hs2l hs1ol ⊢; omega)
-          have houtl : out.length = out.val.length := rfl
-          have hsum : i1.val + n.val ≤ Usize.max := by
-            have := hsml.2
-            omega
-          obtain ⟨i4, hi4, hi4v⟩ := Library.ok_of_spec
-            (UScalar.add_spec (x := i1) (y := n) (by scalar_tac))
-          replace hi4v : i4.val = i1.val + n.val := by simpa using hi4v
-          obtain ⟨x4, hx4, h⟩ := bind_eq_ok h
-          rw [hi4, ok.injEq] at hx4
-          subst hx4
-          obtain ⟨i5, hi5, hi5v⟩ := Library.ok_of_spec
-            (UScalar.add_spec (x := i) (y := taken) (by scalar_tac))
-          replace hi5v : i5.val = i.val + taken.val := by simpa using hi5v
-          obtain ⟨x5, hx5, h⟩ := bind_eq_ok h
-          rw [hi5, ok.injEq] at hx5
-          subst hx5
-          obtain ⟨t1, ht1, ht1v⟩ := Library.ok_of_spec
-            (UScalar.add_spec (x := turn) (y := 1#usize) (by scalar_tac))
-          replace ht1v : t1.val = turn.val + 1 := by rw [ht1v]; rfl
-          obtain ⟨y1, hy1, h⟩ := bind_eq_ok h
-          rw [ht1, ok.injEq] at hy1
-          subst hy1
-          try simp only at h
-          have hnl : n.val = sl.length + 2 := hnv'
-          have hi14 : i1.val ≤ i4.val := by rw [hi4v]; omega
-          have hol1 : (back s2).length = out.length := by
-            simp only [Slice.length] at hs2l hs1ol ⊢
-            rw [hout1, List.length_append, List.length_take]
-            omega
-          have hfuel1 : stream.length + 1 - t1.val ≤ fuel := by
-            rw [ht1v, ← Nat.sub_sub]; exact Nat.sub_le_of_le_add hfuel
-          have hrec := ih s1 (back s2) buf1 i5 i4 t1 r hfuel1 hg1 (by omega)
-            (by omega) (by rw [hol1]; exact ho') (by omega)
-            (by rw [hol1]; simp only [Slice.length] at hs1ol hsml ⊢; omega)
-            (by have := ht1v; have := hi5v; omega) h
-          obtain ⟨ss, hss⟩ := hrec.served
-          have hsl' : sl.val = buf1.val.take len.val := hslv.1
-          refine {
-            good := hrec.good
-            data_eq := hrec.data_eq.trans hd1
-            read_ge := by have := hrec.read_ge; omega
-            read_le := hrec.read_le
-            written_ge := by have := hrec.written_ge; omega
-            written_le := by have hi1r' := hrec.written_le; rw [hol1] at hi1r'; exact hi1r'
-            out_len := by rw [hrec.out_len, hol1]
-            out_prefix := by
-              have h1 : (loopOut r).val.take i1.val = (((loopOut r).val.take i4.val).take i1.val) := by
-                rw [List.take_take, Nat.min_eq_left hi14]
-              have hlen1 : i1.val ≤ (out.val.take i1.val).length := by
-                rw [List.length_take]; exact Nat.le_min.mpr ⟨le_refl _, hi1⟩
-              rw [h1, hrec.out_prefix, List.take_take, Nat.min_eq_left hi14, hout1,
-                List.take_append_of_le_length hlen1, List.take_take, Nat.min_self]
-            buf_len := by rw [hrec.buf_len, hbl1]
-            served := ⟨Dns.Run.Served.mk (.tcp conn) (epOf (conns conn).2) (epOf (conns conn).1)
-              (wireOf sm.message.val)
-              (some (epOf (conns conn).1, epOf (conns conn).2, wireOf sl.val)) false :: ss, {
-              queries := by
-                have := hdef' (r.1.val - i5.val)
-                have hir := hrec.read_ge
-                rw [show taken.val + (r.1.val - i5.val) = r.1.val - i.val by omega,
-                  show i.val + taken.val = i5.val by omega] at this
-                rw [this, List.map_cons, hss.queries]
-              rest_empty := by
-                have := hdef' (r.1.val - i5.val)
-                have hir := hrec.read_ge
-                rw [show taken.val + (r.1.val - i5.val) = r.1.val - i.val by omega,
-                  show i.val + taken.val = i5.val by omega] at this
-                rw [this]; exact hss.rest_empty
-              meta_eq := by
-                intro x hx
-                simp only [List.mem_cons] at hx
-                rcases hx with rfl | hx
-                · exact ⟨rfl, rfl, rfl, rfl⟩
-                · exact hss.meta_eq x hx
-              replies := by
-                simp only [List.filterMap_cons, Option.map_some, List.flatten_cons]
-                rw [hss.replies]
-                -- the frame at `i1`, then what the rest of the loop wrote
-                have hpre : (loopOut r).val.take i4.val = (back s2).val.take i4.val := hrec.out_prefix
-                have hi1r := hrec.written_ge
-                have hsplit : ((loopOut r).val.drop i1.val).take (r.2.1.val - i1.val) =
-                    ((loopOut r).val.drop i1.val).take n.val ++
-                      ((loopOut r).val.drop i4.val).take (r.2.1.val - i4.val) := by
-                  have e1 : r.2.1.val - i1.val = n.val + (r.2.1.val - i4.val) := by
-                    rw [hi4v] at hi1r ⊢; omega
-                  rw [e1, List.take_add, List.drop_drop]
-                  rw [show i1.val + n.val = i4.val from hi4v.symm]
-                have hfront : ((loopOut r).val.drop i1.val).take n.val = s2.val.take n.val := by
-                  have : ((loopOut r).val.drop i1.val).take n.val =
-                      (((loopOut r).val.take i4.val).drop i1.val) := by
-                    rw [List.drop_take]; congr 1; clear * - hi4v; omega
-                  have hlen1 : i1.val ≤ (out.val.take i1.val).length := by
-                    rw [List.length_take]; exact Nat.le_min.mpr ⟨le_refl _, hi1⟩
-                  have hi1' : i1.val ≤ out.val.length := hi1
-                  rw [this, hpre, hout1, List.take_append, List.take_take, Nat.min_eq_right hi14,
-                    List.drop_append_of_le_length hlen1, List.drop_eq_nil_of_le (by simp),
-                    List.nil_append, List.length_take, Nat.min_eq_left hi1',
-                    show i4.val - i1.val = n.val by rw [hi4v]; exact Nat.add_sub_cancel_left _ _]
-                rw [hsplit, wireOf_append, hfront, hntake']
-              served_ok := by
-                intro x hx
-                simp only [List.mem_cons] at hx
-                rcases hx with rfl | hx
-                · rw [hsl']
-                  exact hrok _ _ _ _ (fun hu => by cases hu) (fun c hc => by cases hc; exact ⟨rfl, rfl⟩)
-                · rw [← hd1]; exact hss.served_ok x hx
-            }⟩ }
+  | @replied st fin turn turn1 taken consumed1 written1 len n sm reply server1 buffer1 s1o s2 back
+      missing _ framed answered sliced view wrote advanced moved next _ ih =>
+    intro hg hb hb' ho' hi hi1 ht
+    obtain ⟨htkv, hnext, hdef'⟩ := framed_deframe framed hi
+    have hql : sm.message.length + 65600 ≤ Usize.max := by
+      have : sm.message.length = sm.message.val.length := rfl
+      omega
+    obtain ⟨hg1, hd1, hbl1, hserve⟩ := A.answer hlaw config st.server .Tcp sm.message st.buffer ask
+      _ server1 buffer1 hg hb hb' hql answered
+    obtain ⟨hlen, hrok⟩ := hserve addresses conn
+    obtain ⟨sl, hsl, hslv⟩ := Library.ok_of_spec
+      (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec (α := U8)
+        { «end» := len } buffer1 hlen)
+    try simp only at hslv
+    simp only [Slice.index_SliceIndexRangeToUsizeSliceInst] at sliced
+    rw [hsl, ok.injEq] at sliced
+    obtain ⟨⟨s1m, backm⟩, hmut, hmutv⟩ := Library.ok_of_spec
+      (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec (α := U8)
+        { start := st.written } st.out hi1)
+    try simp only at hmutv
+    simp only [Slice.index_mut_SliceIndexRangeFromUsizeSliceInst] at view
+    rw [hmut, ok.injEq, Prod.mk.injEq] at view
+    have h1 := view.1.symm
+    have h2 := view.2.symm
+    subst h1 h2
+    obtain ⟨wr, s2', hw, _hr3⟩ := DnsFraming.write_tcpFrame reply s1o
+    rw [← sliced] at _hr3
+    obtain ⟨hwok, hwsz, hwcut⟩ := _hr3
+    rw [wrote, ok.injEq, Prod.mk.injEq] at hw
+    obtain ⟨rfl, rfl⟩ := hw
+    have hsml : sl.length < 2 ^ 16 ∧ sl.length + 2 ≤ s1o.length := by
+      by_cases hbig : 2 ^ 16 ≤ sl.length
+      · cases (hwsz hbig).1
+      · by_cases hcut : s1o.length < sl.length + 2
+        · cases (hwcut (Nat.lt_of_not_le hbig) hcut).1
+        · exact ⟨Nat.lt_of_not_le hbig, Nat.le_of_not_lt hcut⟩
+    obtain ⟨n', hn', hnv, _hr2⟩ := hwok hsml.1 hsml.2; obtain ⟨hntake, hndrop⟩ := _hr2
+    cases hn'
+    have hfl : (Dns.tcpFrame (wireOf sl.val)).length = sl.val.length + 2 := by
+      simp [Dns.tcpFrame, wireOf]; omega
+    have hntake' : wireOf (s2.val.take n.val) = Dns.tcpFrame (wireOf sl.val) := hntake
+    have hnv' : n.val = sl.val.length + 2 := by rw [← hfl]; exact hnv
+    have hsll : sl.length = sl.val.length := rfl
+    have hs1oll : s1o.length = s1o.val.length := rfl
+    have hs2l : s2.length = s1o.length := by
+      have e1 := congrArg List.length hndrop
+      have e2 := congrArg List.length hntake'
+      simp only [List.length_drop, wireOf_length, List.length_take, hfl] at e1 e2
+      simp only [Slice.length]
+      have := hsml.2
+      omega
+    have hs1ol : s1o.length = st.out.length - st.written.val := by
+      rw [hmutv.2.1]
+    have hout1 : (back s2).val = st.out.val.take st.written.val ++ s2.val := by
+      rw [hmutv.2.2]
+      exact setSlice_full _ _ _ hi1 (by simp only [Slice.length] at hs2l hs1ol ⊢; omega)
+    have houtl : st.out.length = st.out.val.length := rfl
+    have hnl : n.val = sl.length + 2 := hnv'
+    have hi14 : st.written.val ≤ written1.val := by rw [advanced]; omega
+    have hol1 : (back s2).length = st.out.length := by
+      simp only [Slice.length] at hs2l hs1ol ⊢
+      rw [hout1, List.length_append, List.length_take]
+      omega
+    have hrec := ih hg1 (by dsimp only; omega) (by dsimp only; omega)
+      (by dsimp only; rw [hol1]; exact ho') (by dsimp only; omega)
+      (by dsimp only; rw [hol1]; simp only [Slice.length] at hs1ol hsml ⊢; omega)
+      (by dsimp only; omega)
+    generalize fin.tuple missing = r at hrec ⊢
+    obtain ⟨ss, hss⟩ := hrec.served
+    have hsl' : sl.val = buffer1.val.take len.val := hslv.1
+    have hi4v := advanced
+    refine {
+      good := hrec.good
+      data_eq := hrec.data_eq.trans hd1
+      read_ge := by have := hrec.read_ge; dsimp only at this; omega
+      read_le := hrec.read_le
+      written_ge := by have := hrec.written_ge; dsimp only at this; omega
+      written_le := by have hi1r' := hrec.written_le; dsimp only at hi1r'; rw [hol1] at hi1r'; exact hi1r'
+      out_len := by have := hrec.out_len; dsimp only at this; rw [this, hol1]
+      out_prefix := by
+        have h1 : (loopOut r).val.take st.written.val =
+            (((loopOut r).val.take written1.val).take st.written.val) := by
+          rw [List.take_take, Nat.min_eq_left hi14]
+        have hlen1 : st.written.val ≤ (st.out.val.take st.written.val).length := by
+          rw [List.length_take]; exact Nat.le_min.mpr ⟨le_refl _, hi1⟩
+        have hpre := hrec.out_prefix
+        dsimp only at hpre
+        rw [h1, hpre, List.take_take, Nat.min_eq_left hi14, hout1,
+          List.take_append_of_le_length hlen1, List.take_take, Nat.min_self]
+      buf_len := by rw [hrec.buf_len]; exact hbl1
+      served := ⟨Dns.Run.Served.mk (.tcp conn) (epOf (conns conn).2) (epOf (conns conn).1)
+        (wireOf sm.message.val)
+        (some (epOf (conns conn).1, epOf (conns conn).2, wireOf sl.val)) false :: ss, {
+        queries := by
+          have := hdef' (r.1.val - consumed1.val)
+          have hir := hrec.read_ge
+          dsimp only at hir
+          rw [show taken.val + (r.1.val - consumed1.val) = r.1.val - st.consumed.val by omega,
+            show st.consumed.val + taken.val = consumed1.val by omega] at this
+          rw [this, List.map_cons, hss.queries]
+        rest_empty := by
+          have := hdef' (r.1.val - consumed1.val)
+          have hir := hrec.read_ge
+          dsimp only at hir
+          rw [show taken.val + (r.1.val - consumed1.val) = r.1.val - st.consumed.val by omega,
+            show st.consumed.val + taken.val = consumed1.val by omega] at this
+          rw [this]; exact hss.rest_empty
+        meta_eq := by
+          intro x hx
+          simp only [List.mem_cons] at hx
+          rcases hx with rfl | hx
+          · exact ⟨rfl, rfl, rfl, rfl⟩
+          · exact hss.meta_eq x hx
+        replies := by
+          simp only [List.filterMap_cons, Option.map_some, List.flatten_cons]
+          rw [hss.replies]
+          have hpre : (loopOut r).val.take written1.val = (back s2).val.take written1.val :=
+            hrec.out_prefix
+          have hi1r := hrec.written_ge
+          dsimp only at hi1r
+          have hsplit : ((loopOut r).val.drop st.written.val).take (r.2.1.val - st.written.val) =
+              ((loopOut r).val.drop st.written.val).take n.val ++
+                ((loopOut r).val.drop written1.val).take (r.2.1.val - written1.val) := by
+            have e1 : r.2.1.val - st.written.val = n.val + (r.2.1.val - written1.val) := by
+              rw [hi4v] at hi1r ⊢; omega
+            rw [e1, List.take_add, List.drop_drop]
+            rw [show st.written.val + n.val = written1.val from hi4v.symm]
+          have hfront : ((loopOut r).val.drop st.written.val).take n.val = s2.val.take n.val := by
+            have : ((loopOut r).val.drop st.written.val).take n.val =
+                (((loopOut r).val.take written1.val).drop st.written.val) := by
+              rw [List.drop_take]; congr 1; clear * - hi4v; omega
+            have hlen1 : st.written.val ≤ (st.out.val.take st.written.val).length := by
+              rw [List.length_take]; exact Nat.le_min.mpr ⟨le_refl _, hi1⟩
+            have hi1' : st.written.val ≤ st.out.val.length := hi1
+            rw [this, hpre, hout1, List.take_append, List.take_take, Nat.min_eq_right hi14,
+              List.drop_append_of_le_length hlen1, List.drop_eq_nil_of_le (by simp),
+              List.nil_append, List.length_take, Nat.min_eq_left hi1',
+              show written1.val - st.written.val = n.val by
+                rw [hi4v]; exact Nat.add_sub_cancel_left _ _]
+          rw [hsplit, wireOf_append, hfront, hntake']
+        served_ok := by
+          intro x hx
+          simp only [List.mem_cons] at hx
+          rcases hx with rfl | hx
+          · rw [hsl']
+            exact hrok _ _ _ _ (fun hu => by cases hu) (fun c hc => by cases hc; exact ⟨rfl, rfl⟩)
+          · rw [← hd1]; exact hss.served_ok x hx
+      }⟩ }
+  | @unwritten st turn taken len sm reply server1 buffer1 s1o s2 back flaw _ framed answered sliced
+      view wrote =>
+    intro hg hb hb' ho' hi hi1 _
+    obtain ⟨htkv, hnext, -⟩ := framed_deframe framed hi
+    have hql : sm.message.length + 65600 ≤ Usize.max := by
+      have : sm.message.length = sm.message.val.length := rfl
+      omega
+    obtain ⟨hg1, hd1, hbl1, hserve⟩ := A.answer hlaw config st.server .Tcp sm.message st.buffer ask
+      _ server1 buffer1 hg hb hb' hql answered
+    obtain ⟨hlen, -⟩ := hserve addresses conn
+    obtain ⟨sl, hsl, -⟩ := Library.ok_of_spec
+      (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec (α := U8)
+        { «end» := len } buffer1 hlen)
+    simp only [Slice.index_SliceIndexRangeToUsizeSliceInst] at sliced
+    rw [hsl, ok.injEq] at sliced
+    obtain ⟨⟨s1m, backm⟩, hmut, hmutv⟩ := Library.ok_of_spec
+      (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec (α := U8)
+        { start := st.written } st.out hi1)
+    try simp only at hmutv
+    simp only [Slice.index_mut_SliceIndexRangeFromUsizeSliceInst] at view
+    rw [hmut, ok.injEq, Prod.mk.injEq] at view
+    have h1 := view.1.symm
+    have h2 := view.2.symm
+    subst h1 h2
+    obtain ⟨wr, s2', hw, _hr3⟩ := DnsFraming.write_tcpFrame reply s1o
+    rw [← sliced] at _hr3
+    obtain ⟨hwok, hwsz, hwcut⟩ := _hr3
+    rw [wrote, ok.injEq, Prod.mk.injEq] at hw
+    obtain ⟨rfl, rfl⟩ := hw
+    have hs2 : s2 = s1o := by
+      by_cases hbig : 2 ^ 16 ≤ sl.length
+      · exact (hwsz hbig).2
+      · by_cases hcut : s1o.length < sl.length + 2
+        · exact (hwcut (Nat.lt_of_not_le hbig) hcut).2
+        · obtain ⟨n, hn, -⟩ := hwok (Nat.lt_of_not_le hbig) (Nat.le_of_not_lt hcut)
+          cases hn
+    have hback : back s2 = st.out := by
+      rw [hs2]
+      apply Slice.ext
+      rw [hmutv.2.2, hmutv.1]
+      rw [setSlice_full _ _ _ hi1 (by simp [Slice.length])]
+      exact List.take_append_drop _ _
+    show LoopOk MI A.Good config addresses conn conns st.server stream st.out st.buffer
+      st.consumed.val st.written.val (st.consumed, st.written, none, server1, back s2, buffer1)
+    rw [hback]
+    exact loop_empty server1 buffer1 none hg1 hd1 hbl1 hi hi1
+  | @wanting st turn taken len sm server1 buffer1 _ framed answered =>
+    intro hg hb hb' _ hi hi1 _
+    obtain ⟨htkv, hnext, -⟩ := framed_deframe framed hi
+    have hql : sm.message.length + 65600 ≤ Usize.max := by
+      have : sm.message.length = sm.message.val.length := rfl
+      omega
+    obtain ⟨hg1, hd1, hbl1, -⟩ := A.answer hlaw config st.server .Tcp sm.message st.buffer ask
+      _ server1 buffer1 hg hb hb' hql answered
+    exact loop_empty server1 buffer1 (some len) hg1 hd1 hbl1 hi hi1
 
 /-- `serve` on a whole call. -/
 theorem tcp_of_answer {MI : responder.Memory M Z R B O S X}
@@ -761,11 +678,11 @@ theorem tcp_of_answer {MI : responder.Memory M Z R B O S X}
   cases a with
   | tcp sv out' buf' =>
     simp only [Called] at hc
-    unfold responder.stream.serve at hc
-    obtain ⟨r, hr, hc⟩ := bind_eq_ok hc
-    have hlo :=
-      serve_loop_ok A hlaw config addresses k conns stm ask hst (stm.length + 1) s out buf
-        0#usize 0#usize 0#usize r (by simp) hg hb hb' hout' (by simp) (by simp) (le_refl _) hr
+    cases (DnsEffect.Responder.Stream.serve_effect MI s stm out buf ask _).mp hc with
+    | @run fin missing _ walk consumed written _ =>
+    have hlo := serves_ok A hlaw config addresses k conns stm ask hst walk hg hb hb' hout'
+      (by simp [DnsEffect.Responder.Stream.start]) (by simp [DnsEffect.Responder.Stream.start])
+      (le_refl _)
     obtain ⟨ss, hss⟩ := hlo.served
     have hg' := hlo.good
     have hd := hlo.data_eq
@@ -774,14 +691,13 @@ theorem tcp_of_answer {MI : responder.Memory M Z R B O S X}
     have hall := hss.meta_eq
     have hrep := hss.replies
     have hok := hss.served_ok
-    rcases r with ⟨i, i1, o, ⟨s1, out1, buf1⟩⟩
-    simp only [loopSrv, loopOut] at hg' hd hq hrest hrep
-    simp at hc
-    obtain ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩ := hc
-    refine ⟨hg', hd, ss, ⟨⟨?_, ?_, hall, ?_⟩, hok⟩⟩
-    · simpa using hq
-    · simpa using hrest
-    · simpa using hrep
+    simp only [loopSrv, loopOut, DnsEffect.Responder.Stream.ServeState.tuple,
+      DnsEffect.Responder.Stream.start] at hg' hd hq hrest hrep hok
+    refine ⟨hg', hd, ss, ?_⟩
+    refine ⟨⟨?_, ?_, hall, ?_⟩, hok⟩
+    · simpa [consumed] using hq
+    · simpa [consumed] using hrest
+    · simpa [written] using hrep
   | udp _ _ _ | zone _ | added _ => exact absurd hc (by simp [Called])
 
 /-- The contracts from the answer contract. -/

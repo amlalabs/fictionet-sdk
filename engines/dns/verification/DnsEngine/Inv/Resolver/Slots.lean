@@ -24,8 +24,16 @@ set_option linter.unusedTactic false
 
 /-- The slot table is well formed: the order names each slot at most once,
 every slot it names is a row, and the count fits. -/
-def SlotsOk {T : Type} {N : Usize} (sl : slots.Slots T N) : Prop :=
-  sl.count.val ≤ N.val ∧ (sl.order.val.map (·.val)).Nodup ∧ ∀ o ∈ sl.order.val, o.val < N.val
+structure SlotsOk {T : Type} {N : Usize} (sl : slots.Slots T N) : Prop where
+  count_le : sl.count.val ≤ N.val
+  nodup : (sl.order.val.map (·.val)).Nodup
+  bound : ∀ o ∈ sl.order.val, o.val < N.val
+
+/-- `SlotsOk` reads only the count and the order. -/
+theorem SlotsOk.frame {T : Type} {N : Usize} {sl sl' : slots.Slots T N} (h : SlotsOk sl)
+    (hc : sl'.count = sl.count) (ho : sl'.order = sl.order) : SlotsOk sl' :=
+  { count_le := by rw [hc]; exact h.count_le, nodup := by rw [ho]; exact h.nodup,
+    bound := by rw [ho]; exact h.bound }
 
 theorem filterMap_getElem? {α β : Type} (f : α → Option β) :
     ∀ (os : List α), (∀ o ∈ os, (f o).isSome) → ∀ i : Nat,
@@ -55,7 +63,7 @@ theorem filterMap_length {α β : Type} (f : α → Option β) :
 theorem rows_isSome {T : Type} {N : Usize} (sl : slots.Slots T N) (h : SlotsOk sl) :
     ∀ o ∈ sl.order.val.take sl.count.val, (sl.rows.val[o.val]?).isSome := by
   intro o ho
-  have := h.2.2 o (List.mem_of_mem_take ho)
+  have := h.bound o (List.mem_of_mem_take ho)
   rw [List.getElem?_eq_getElem (by rw [sl.rows.property]; exact this)]
   rfl
 
@@ -75,27 +83,31 @@ theorem live_length {T : Type} {N : Usize} (sl : slots.Slots T N) (h : SlotsOk s
     (live sl).length = sl.count.val := by
   unfold live
   rw [filterMap_length _ _ (rows_isSome sl h), List.length_take, sl.order.property]
-  exact Nat.min_eq_left h.1
+  exact Nat.min_eq_left h.count_le
+
+/-- Where the row at list position `at_` lives: the order's entry there, which
+is the slot `slot`, a row of the table. -/
+structure SlotAt {T : Type} {N : Usize} (sl : slots.Slots T N) (at_ slot : Usize) : Prop where
+  order : ∃ o, sl.order.val[at_.val]? = some o ∧ slot.val = o.val
+  lt : slot.val < N.val
+  row : rowAt sl at_.val = sl.rows.val[slot.val]?
 
 /-- The row at list position `at_` lives in slot `slot` (`Slots::slot`). -/
 theorem rowAt_slot {T : Type} {N : Usize} (inst : core.marker.Copy T) (sl : slots.Slots T N)
     (h : SlotsOk sl) (at_ slot : Usize) (hat : at_.val < sl.count.val)
-    (hs : slots.Slots.slot inst sl at_ = ok slot) :
-    ∃ o, sl.order.val[at_.val]? = some o ∧ slot.val = o.val ∧ slot.val < N.val ∧
-      rowAt sl at_.val = sl.rows.val[slot.val]? := by
-  have hN : at_.val < N.val := by have := h.1; omega
+    (hs : slots.Slots.slot inst sl at_ = ok slot) : SlotAt sl at_ slot := by
+  have hN : at_.val < N.val := by have := h.count_le; omega
   have hol : at_.val < sl.order.val.length := by rw [sl.order.property]; exact hN
-  have hlt := h.2.2 _ (List.getElem_mem hol)
+  have hlt := h.bound _ (List.getElem_mem hol)
   rw [DnsEffect.Slots.slot_eq, ok.injEq] at hs
   have hsv : slot.val = (sl.order.val[at_.val]'hol).val := by
     rw [← hs, DnsEffect.Slots.slotAt_val _ _ hN]
     simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hol]
   have ho : sl.order.val[at_.val]? = some (sl.order.val[at_.val]'hol) := List.getElem?_eq_getElem hol
-  have hsN : slot.val < N.val := by omega
-  have hrow : rowAt sl at_.val = sl.rows.val[slot.val]? := by
-    unfold rowAt
-    rw [ho, hsv]
-  exact ⟨_, by and_intros <;> assumption⟩
+  exact {
+    order := ⟨_, ho, hsv⟩
+    lt := by omega
+    row := by unfold rowAt; rw [ho, hsv] }
 
 /-- Two positions of the order name the same slot only when they are one. -/
 theorem order_inj {T : Type} {N : Usize} (sl : slots.Slots T N) (h : SlotsOk sl) {i j : Nat}
@@ -103,7 +115,7 @@ theorem order_inj {T : Type} {N : Usize} (sl : slots.Slots T N) (h : SlotsOk sl)
     (he : o.val = o'.val) : i = j := by
   have hil := (List.getElem?_eq_some_iff.mp hi).1
   have hjl := (List.getElem?_eq_some_iff.mp hj).1
-  have hn := h.2.1
+  have hn := h.nodup
   rw [List.nodup_iff_injective_get] at hn
   have := @hn ⟨i, by simpa using hil⟩ ⟨j, by simpa using hjl⟩ (by
     simp only [List.get_eq_getElem, List.getElem_map]
@@ -117,8 +129,8 @@ theorem remove_at_live {T : Type} {N : Usize} (inst : core.marker.Copy T)
     (s s' : slots.Slots T N) (h : SlotsOk s) (at_ : Usize) (hat : at_.val < s.count.val)
     (hr : slots.Slots.remove_at inst s at_ = ok s') :
     SlotsOk s' ∧ live s' = (live s).eraseIdx at_.val := by
-  obtain ⟨hrows, hcnt, hord⟩ := remove_at_order inst s s' at_ hat h.1 hr
-  have hol : at_.val < s.order.val.length := by rw [s.order.property]; have := h.1; omega
+  obtain ⟨hrows, hcnt, hord⟩ := remove_at_order inst s s' at_ hat h.count_le hr
+  have hol : at_.val < s.order.val.length := by rw [s.order.property]; have := h.count_le; omega
   -- the new order is the old one with the slot at `at_` moved to the end of the live part
   have heq : s'.order.val = ((s.order.val.take s.count.val).eraseIdx at_.val ++
       [s.order.val[at_.val]'hol]) ++ s.order.val.drop s.count.val := by
@@ -129,7 +141,7 @@ theorem remove_at_live {T : Type} {N : Usize} (inst : core.marker.Copy T)
       rw [List.length_take]; omega
     have hlen : ((s.order.val.take s.count.val).eraseIdx at_.val).length = s.count.val - 1 := by
       rw [List.length_eraseIdx_of_lt hlt, List.length_take, s.order.property]
-      have := h.1; omega
+      have := h.count_le; omega
     by_cases h1 : idx + 1 = s.count.val
     · simp only [h1, ↓reduceIte]
       rw [List.append_assoc, List.getElem?_append_right (by omega), hlen,
@@ -163,11 +175,11 @@ theorem remove_at_live {T : Type} {N : Usize} (inst : core.marker.Copy T)
     have := List.Perm.append_right (s.order.val.drop s.count.val) hA
     rwa [List.take_append_drop] at this
   have hok : SlotsOk s' := by
-    refine ⟨by have := h.1; omega, ?_, fun o ho => ?_⟩
+    refine { count_le := by have := h.count_le; omega, nodup := ?_, bound := fun o ho => ?_ }
     · rw [heq]
-      exact (List.Perm.map _ hperm).nodup_iff.mpr h.2.1
+      exact (List.Perm.map _ hperm).nodup_iff.mpr h.nodup
     · rw [heq] at ho
-      exact h.2.2 o (hperm.subset ho)
+      exact h.bound o (hperm.subset ho)
   refine ⟨hok, List.ext_getElem? fun i => ?_⟩
   rw [live_getElem? s' hok, List.getElem?_eraseIdx]
   unfold rowAt
@@ -205,7 +217,8 @@ theorem take_free_live {T : Type} {N : Usize} (inst : core.marker.Copy T)
       have hc1v : c1.val = s.count.val + 1 := by
         have := UScalar.add_equiv s.count 1#usize
         rw [hc1] at this; simp at this; omega
-      have hok : SlotsOk { s with count := c1 } := ⟨by simp only; omega, h.2.1, h.2.2⟩
+      have hok : SlotsOk { s with count := c1 } :=
+        { count_le := by simp only; omega, nodup := h.nodup, bound := h.bound }
       refine {
         slots_ok := hok, rows_eq := rfl, order_eq := rfl, count_succ := hc1v,
         live_eq := List.ext_getElem? fun i => ?_ }
@@ -215,7 +228,7 @@ theorem take_free_live {T : Type} {N : Usize} (inst : core.marker.Copy T)
       have hsome : ∃ v, rowAt s s.count.val = some v := by
         unfold rowAt
         rw [List.getElem?_eq_getElem hol]
-        have := h.2.2 _ (List.getElem_mem hol)
+        have := h.bound _ (List.getElem_mem hol)
         exact ⟨_, List.getElem?_eq_getElem (by rw [s.rows.property]; exact this)⟩
       obtain ⟨v, hv⟩ := hsome
       have hrow : rowAt { s with count := c1 } s.count.val = some v := hv
@@ -241,8 +254,8 @@ theorem set_live {T : Type} {N : Usize} (s : slots.Slots T N) (h : SlotsOk s) (k
     (v : T) (j : Nat) (o : U16) (ho : s.order.val[j]? = some o) (hk : k.val = o.val) :
     live { s with rows := Aeneas.Std.Array.set s.rows k v } =
       if j < s.count.val then (live s).set j v else live s := by
-  have hok : SlotsOk { s with rows := Aeneas.Std.Array.set s.rows k v } := h
-  have hkN : k.val < N.val := by rw [hk]; exact h.2.2 o (List.mem_of_getElem? ho)
+  have hok : SlotsOk { s with rows := Aeneas.Std.Array.set s.rows k v } := h.frame rfl rfl
+  have hkN : k.val < N.val := by rw [hk]; exact h.bound o (List.mem_of_getElem? ho)
   apply List.ext_getElem?
   intro i
   rw [live_getElem? _ hok]
@@ -252,7 +265,7 @@ theorem set_live {T : Type} {N : Usize} (s : slots.Slots T N) (h : SlotsOk s) (k
   · simp only [hi, ↓reduceIte]
     cases hoi : s.order.val[i]? with
     | none =>
-      have : i < s.order.val.length := by rw [s.order.property]; have := h.1; omega
+      have : i < s.order.val.length := by rw [s.order.property]; have := h.count_le; omega
       rw [List.getElem?_eq_getElem this] at hoi; cases hoi
     | some oi =>
       simp only

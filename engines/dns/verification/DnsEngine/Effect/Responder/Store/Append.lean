@@ -41,13 +41,13 @@ theorem append_effect (s : responder.Server M Z R B O S X) (x : Slice U8)
     obtain ⟨c, hc, h⟩ := bind_ok_iff.mp h
     obtain ⟨b, out'⟩ := c
     cases b
-    · have e := ok_inj h
+    · have e := DnsEffect.Lib.ok_inj h
       simp only [Prod.mk.injEq] at e
       obtain ⟨e1, e2⟩ := e
       subst e1 e2
       exact Append.Run.noRoom hm hc
     · obtain ⟨len', hl, h⟩ := bind_ok_iff.mp h
-      have e := ok_inj h
+      have e := DnsEffect.Lib.ok_inj h
       simp only [Prod.mk.injEq] at e
       obtain ⟨e1, e2⟩ := e
       subst e1 e2

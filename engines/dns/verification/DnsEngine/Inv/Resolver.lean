@@ -94,12 +94,12 @@ theorem SameCount.trans {p q r : Pending S A} (h1 : SameCount p q)
 theorem countOk_of_same {cfg : Config P X} {p p' : Pending S A}
     (h : CountOk cfg p) (hc : SameCount p p') : CountOk cfg p' := by
   have hr : recordOf p' = recordOf p := by unfold recordOf; rw [hc.sent, hc.sent_count]
-  obtain ⟨hw, hj⟩ := h
-  refine ⟨by rw [hc.sent_count]; have := hc.remaining_le; omega, fun j => ?_⟩
-  rw [hr]
-  refine ⟨(hj j).1, fun hjS => ?_⟩
-  simp only [hc.udp_sends, hc.tcp_sends]
-  exact (hj j).2 hjS
+  exact {
+    work := by rw [hc.sent_count]; have := h.work; have := hc.remaining_le; omega
+    udp_le := fun j => by rw [hr]; exact h.udp_le j
+    tcp_le := fun j => by rw [hr]; exact h.tcp_le j
+    udp_eq := fun j hj => by rw [hr, hc.udp_sends]; exact h.udp_eq j hj
+    tcp_eq := fun j hj => by rw [hr, hc.tcp_sends]; exact h.tcp_eq j hj }
 
 theorem rowOk_of_same {cfg : Config P X} {p p' : Pending S A}
     (h : RowOk cfg p) (hs : SameKey p p') (hc : SameCount p p') : RowOk cfg p' := by

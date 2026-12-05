@@ -94,10 +94,10 @@ theorem to_target {kind : Std.U16} {x : Slice U8} {data : Usize} {r : Option (Us
     (h : responder.resolve.target kind x data = ok r) : Target kind x data r := by
   unfold responder.resolve.target at h
   by_cases hns : kind = responder.store.NS
-  · simp only [eq_true hns, ↓reduceIte] at h; rw [← ok_inj h]; exact .ns hns
+  · simp only [eq_true hns, ↓reduceIte] at h; rw [← DnsEffect.Lib.ok_inj h]; exact .ns hns
   simp only [eq_false hns, ↓reduceIte] at h
   by_cases hmail : mailKind kind
-  · simp only [(mail_iff kind).2 hmail, ↓reduceIte] at h; rw [← ok_inj h]; exact .mail hns hmail
+  · simp only [(mail_iff kind).2 hmail, ↓reduceIte] at h; rw [← DnsEffect.Lib.ok_inj h]; exact .mail hns hmail
   have hm : (((kind = 3#u16) || (kind = 4#u16)) || (kind = 7#u16)) = false := by
     cases h' : (((kind = 3#u16) || (kind = 4#u16)) || (kind = 7#u16))
     · rfl
@@ -106,7 +106,7 @@ theorem to_target {kind : Std.U16} {x : Slice U8} {data : Usize} {r : Option (Us
   by_cases hmx : kind = responder.store.MX
   · simp only [eq_true hmx, ↓reduceIte] at h
     obtain ⟨t, ht, h⟩ := bind_inv h
-    rw [← ok_inj h]
+    rw [← DnsEffect.Lib.ok_inj h]
     exact .mx hns hmail hmx (by have := add_val ht; simpa using this)
   simp only [eq_false hmx, ↓reduceIte] at h
   obtain ⟨t, ht, h⟩ := bind_inv h
@@ -117,10 +117,10 @@ theorem to_target {kind : Std.U16} {x : Slice U8} {data : Usize} {r : Option (Us
   by_cases hc : (decide (kind = responder.store.SRV) && (b != 0#u8)) = true
   · simp only [hc, ↓reduceIte] at h
     simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hc
-    rw [← ok_inj h]
+    rw [← DnsEffect.Lib.ok_inj h]
     exact .srv hns hmail hmx hc.1 htv (fun h0 => hc.2 (UScalar.eq_of_val_eq (by rw [hv, h0]; rfl)))
   · simp only [hc, Bool.false_eq_true, ↓reduceIte] at h
-    rw [← ok_inj h]
+    rw [← DnsEffect.Lib.ok_inj h]
     refine .none hns hmail hmx htv (fun ⟨hk, hne⟩ => hc ?_)
     have hb0 : b ≠ 0#u8 := fun h0 => hne (by rw [← hv, h0]; rfl)
     simp [hk, hb0]

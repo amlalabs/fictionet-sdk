@@ -144,7 +144,8 @@ theorem of_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
 set_option hygiene false in
 /-- The tail of `add` after the owner: the RDATA staged, the record pushed. -/
 local macro "data_tail" : tactic => `(tactic| (
-    obtain ⟨⟨o1, s2, reply2⟩, stage, h⟩ := bind_inv h
+    obtain ⟨o1, s2, reply2, hbind⟩ := bind_inv3 h
+    have stage := hbind.run; have h := hbind.rest
     simp only [uncurry_apply_pair] at h
     cases o1 with
     | none =>
@@ -153,7 +154,8 @@ local macro "data_tail" : tactic => `(tactic| (
     | some data =>
       simp only at h
       obtain ⟨de, hde, h⟩ := bind_inv h
-      obtain ⟨⟨r, s3, reply3⟩, push, h⟩ := bind_inv h
+      obtain ⟨r, s3, reply3, hbind⟩ := bind_inv3 h
+      have push := hbind.run; have h := hbind.rest
       simp only [uncurry_apply_pair] at h
       cases r with
       | Ok u =>
@@ -180,7 +182,8 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
   obtain ⟨row, read, h⟩ := bind_inv h
   cases owner with
   | Own =>
-    obtain ⟨⟨o, s1, reply1⟩, stage1, h⟩ := bind_inv h
+    obtain ⟨o, s1, reply1, hbind⟩ := bind_inv3 h
+    have stage1 := hbind.run; have h := hbind.rest
     simp only [uncurry_apply_pair] at h
     cases o with
     | none =>

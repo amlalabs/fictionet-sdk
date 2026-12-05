@@ -50,18 +50,6 @@ theorem recovered_count (opq : Bool) (b : Dns.Bytes) (o : Dns.Opt)
   · exact hc
   · simp [hc] at h
 
-/-- A reply with no RR outside OPT meets the RRSet rules. -/
-theorem rules_no_records (r : Dns.Message) (han : r.answer = []) (hns : r.authority = [])
-    (har : r.additionalRRs = []) : Dns.ResponseRRSetRules r := by
-  have hrecs : r.records = [] := by
-    simp [Dns.Message.records, han, hns, har]
-  refine ⟨?_, ?_, ?_, ⟨?_, ?_⟩⟩
-  · intro a ha; rw [hrecs] at ha; cases ha
-  · rw [hrecs]; exact List.Pairwise.nil
-  · intro a ha; rw [han] at ha; cases ha
-  · intro a ha; rw [hns] at ha; cases ha
-  · intro a ha; rw [har] at ha; cases ha
-
 /-- RFC 1035 4.1.1, RFC 8906 3.1.4, RFC 6891 6.1.1 and 7: a reply to octets that
 do not decode serves them when it is an `UndecodedReply` meeting the RRSet
 rules with AD clear, at most 512 octets (so within every channel's limit), and
@@ -346,7 +334,7 @@ theorem echo_finish_b (MI : responder.Memory M Z R B O S X) (self : responder.Se
         (echoMsgB self.config.udp_payload Q rcode q b).rcode = rcode.val ∧
         (Dns.Encode.message (echoMsgB self.config.udp_payload Q rcode q b)).length ≤ 288 := by
   have hls := hlaw.stage; have hlx := hlaw.sections
-  obtain ⟨s, back, hm, _hr28⟩ := hls self.arenas.stage; obtain ⟨hr, hb⟩ := _hr28
+  obtain ⟨s, back, hLw6⟩ := hls self.arenas.stage; have hm := hLw6.as_mut; have hr := hLw6.as_ref; have hb := hLw6.write_back
   rw [hst0, ok.injEq] at hr
   subst hr
   refine ⟨st0, back, hm, ?_⟩
@@ -355,15 +343,18 @@ theorem echo_finish_b (MI : responder.Memory M Z R B O S X) (self : responder.Se
     rw [Dns.Wire.length_flat]; unfold Dns.Name.wireLength
     clear hat hle hfl hv
     induction q.qname <;> simp_all; omega
-  obtain ⟨r, cur', hexp, _hr27⟩ := DnsResponderEcho.expand_flat query 0#usize (by omega) q.qname hv.1
+  obtain ⟨r, cur', hwalk, _hr27⟩ := DnsResponderEcho.expand_flat query 0#usize (by omega) q.qname hv.1
     asked.name.start 0#usize 0#usize st0 (by rw [hstart]; exact hat) (by rw [hstart]; exact hle)
     (by simp; omega) (by simp only [Slice.length] at hstl ⊢; simp; omega) (by omega)
     (by simp; simp [Slice.length] at hle; omega)
   obtain ⟨hr, hcur⟩ := _hr27
+  have hexp : responder.read.expand query asked.name.start st0 0#usize = ok (some r, cur') :=
+    (DnsEffect.Responder.Read.expand_effect query asked.name.start st0 0#usize (some r, cur')).mpr
+      ⟨by simp only [Slice.length] at *; omega, hwalk⟩
   refine ⟨r, cur', hexp, ?_⟩
   have hrv : r.val = q.qname.flat.length := by rw [hr]; simp
   have hcl : cur'.length = st0.length := by
-    have := DnsResponderEcho.copied_length query.val st0.val asked.name.start.val
+    have := DnsEffect.Responder.Names.copied_length query.val st0.val asked.name.start.val
       ((0#usize : Std.Usize).val + (0#usize : Std.Usize).val) q.qname.flat.length
       (by rw [hstart]; simpa [Slice.length] using hle) (by simp [Slice.length] at hstl ⊢; omega)
     simp only [Slice.length]; rw [hcur, this]
@@ -373,7 +364,7 @@ theorem echo_finish_b (MI : responder.Memory M Z R B O S X) (self : responder.Se
   -- the question staged in full at the front
   have htk : cur'.val.take r.val = (query.val.drop 12).take q.qname.flat.length := by
     rw [hcur, hrv, hstart]
-    simp only [DnsResponderEcho.copied, show (0#usize : Std.Usize).val = 0 from rfl, Nat.add_zero,
+    simp only [DnsEffect.Responder.Names.copied, show (0#usize : Std.Usize).val = 0 from rfl, Nat.add_zero,
       List.take_zero, List.nil_append]
     apply List.take_left'
     simp [Slice.length] at hle ⊢; omega
@@ -475,7 +466,7 @@ theorem echo_finish_b (MI : responder.Memory M Z R B O S X) (self : responder.Se
   obtain ⟨-, hroom512⟩ : ∃ l, 512 ≤ room.val := by
     obtain ⟨l, hl, hlv⟩ := DnsResponderError.limit_ge on Q self.config.udp_payload
     rw [hroom, ok.injEq] at hl; subst hl; exact ⟨room, hlv⟩
-  refine ⟨len, self'', out', ⟨hfin, DnsResponderFinish.Frame.trans ⟨back cur', self.arenas.sections, self.scratch, ⟨rfl, fun x hx => by rw [hst0, ok.injEq] at hx; subst hx; exact ⟨cur', hst', hcl⟩, fun x hx => ⟨x, hx, rfl⟩⟩⟩ hfr, hol, ?_⟩⟩
+  refine ⟨len, self'', out', ⟨hfin, DnsResponderFinish.Frame.trans ⟨back cur', self.arenas.sections, self.scratch, { eq := rfl, stage := fun x hx => by rw [hst0, ok.injEq] at hx; subst hx; exact ⟨cur', hst', hcl⟩, sections := fun x hx => ⟨x, hx, rfl⟩ }⟩ hfr, hol, ?_⟩⟩
   have hlenE' := hlenE
   rw [hoptfor] at hsent
   have hE : DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++

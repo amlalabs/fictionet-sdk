@@ -65,7 +65,7 @@ theorem block_effect (s : responder.Server M Z R B O S X) (nm : Slice U8)
     obtain ⟨b, hb, h⟩ := bind_ok_iff.mp h
     cases b
     · rw [ite_no Bool.false_ne_true] at h
-      have e := ok_inj h
+      have e := DnsEffect.Lib.ok_inj h
       simp only [Prod.mk.injEq] at e
       obtain ⟨e1, e2⟩ := e
       subst e1 e2
@@ -78,7 +78,7 @@ theorem block_effect (s : responder.Server M Z R B O S X) (nm : Slice U8)
         by_cases hf : s.blocked_len >= Slice.len rows
         · have h' : (if s.blocked_len >= Slice.len rows then _ else _) = ok (r, s') := h
           rw [ite_yes hf] at h'
-          have e := ok_inj h'
+          have e := DnsEffect.Lib.ok_inj h'
           simp only [Prod.mk.injEq] at e
           obtain ⟨e1, e2⟩ := e
           subst e1 e2
@@ -92,32 +92,32 @@ theorem block_effect (s : responder.Server M Z R B O S X) (nm : Slice U8)
           cases r1 with
           | Ok at_ =>
             rw [branch_ok] at hcf
-            have ecf := ok_inj hcf
+            have ecf := DnsEffect.Lib.ok_inj hcf
             subst ecf
             obtain ⟨m, hm, h'⟩ := bind_ok_iff.mp h'
             obtain ⟨arena, back⟩ := m
             obtain ⟨arena', hw, h'⟩ := bind_ok_iff.mp h'
             obtain ⟨n, hn, h'⟩ := bind_ok_iff.mp h'
-            have e := ok_inj h'
+            have e := DnsEffect.Lib.ok_inj h'
             simp only [Prod.mk.injEq] at e
             obtain ⟨e1, e2⟩ := e
             subst e1 e2
             exact Block.Run.added room hp hm rfl rfl hw hn
           | Err e =>
             rw [branch_err] at hcf
-            have ecf := ok_inj hcf
+            have ecf := DnsEffect.Lib.ok_inj hcf
             subst ecf
             obtain ⟨r2, hr2, h'⟩ := bind_ok_iff.mp h'
             rw [from_residual_err] at hr2
-            have er := ok_inj hr2
+            have er := DnsEffect.Lib.ok_inj hr2
             subst er
-            have e := ok_inj h'
+            have e := DnsEffect.Lib.ok_inj h'
             simp only [Prod.mk.injEq] at e
             obtain ⟨e1, e2⟩ := e
             subst e1 e2
             exact Block.Run.noOctets room hp
       · rw [ite_yes rfl] at h
-        have e := ok_inj h
+        have e := DnsEffect.Lib.ok_inj h
         simp only [Prod.mk.injEq] at e
         obtain ⟨e1, e2⟩ := e
         subst e1 e2

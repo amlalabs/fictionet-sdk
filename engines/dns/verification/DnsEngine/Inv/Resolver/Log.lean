@@ -341,9 +341,9 @@ theorem RowGood.keep {c : Config P X} {life : List (LEv S)} {p p' : Pending S A}
 theorem RowGood.life {c : Config P X} {life life' : List (LEv S)} {p : Pending S A}
     (hl : ∀ e ∈ life, e ∈ life') (hg : RowGood c life p) : RowGood c life' p := by
   refine { hg with removedOk := fun j hj hjc hr => ?_ }
-  rcases hg.removedOk j hj hjc hr with hu | ⟨t, fs, hm, hfail⟩
+  rcases hg.removedOk j hj hjc hr with hu | ⟨t, fs, he⟩
   · exact Or.inl hu
-  · exact Or.inr ⟨t, fs, hl _ hm, hfail⟩
+  · exact Or.inr ⟨t, fs, { he with mem := hl _ he.mem }⟩
 
 theorem RowKeeps.of_keep {tr : List (LEv S)} {s : Dns L S A C Q P X}
     {p p' : Pending S A} (hk : Keep p p') : RowKeeps tr s p p' :=
@@ -416,13 +416,9 @@ theorem Inv2.setRow {m : Nat} {tr : List (LEv S)}
     rw [hr.request]; exact h.servers x hx
   | queries =>
     intro xs hxs hh route id q opt hm
-    obtain ⟨x, hx, hxh, _hr1⟩ := h.queries xs (hq ▸ hxs) hh route id q opt hm; obtain ⟨hxq, hxr⟩ := _hr1
+    obtain ⟨x, hx, xq⟩ := h.queries xs (hq ▸ hxs) hh route id q opt hm
     obtain ⟨y, hy, hr⟩ := hfrom x hx
-    refine ⟨y, hlive ▸ hy, by rw [hr.request]; exact hxh, .intro ?_ ?_⟩
-    · rw [hxq]; unfold questionOf; rw [hr.request, hr.current]
-    · intro loc rem he
-      obtain ⟨j, hj, hjc, hje⟩ := hxr loc rem he
-      exact ⟨j, hj, by rw [hr.request]; exact hjc, by rw [hr.request]; exact hje⟩
+    exact ⟨y, hlive ▸ hy, xq.of_same hr.request hr.current⟩
   | armed =>
     intro xs hxs y hy j hj hjc t0 ht0
     obtain ⟨x, hx, hr⟩ := hto y (hlive ▸ hy)

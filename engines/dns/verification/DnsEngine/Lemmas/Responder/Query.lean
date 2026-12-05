@@ -268,12 +268,16 @@ theorem decoded_header (opq : Bool) (b : Dns.Bytes) (m : Dns.Message)
   · rw [ite_eq_left hl] at h; cases h
   rw [ite_eq_right hl] at h
   refine ⟨by omega, ?_⟩
-  obtain ⟨⟨qs, p1, t1⟩, -, h⟩ := DnsResponderOverflow.except_bind_ok h
-  obtain ⟨⟨an, p2, t2⟩, -, h⟩ := DnsResponderOverflow.except_bind_ok h
+  obtain ⟨qs, p1, t1, hxb⟩ := DnsResponderOverflow.except_bind_ok3 h
+  have h := hxb.rest
+  obtain ⟨an, p2, t2, hxb⟩ := DnsResponderOverflow.except_bind_ok3 h
+  have h := hxb.rest
   obtain ⟨an', -, h⟩ := DnsResponderOverflow.except_bind_ok h
-  obtain ⟨⟨ns, p3, t3⟩, -, h⟩ := DnsResponderOverflow.except_bind_ok h
+  obtain ⟨ns, p3, t3, hxb⟩ := DnsResponderOverflow.except_bind_ok3 h
+  have h := hxb.rest
   obtain ⟨ns', -, h⟩ := DnsResponderOverflow.except_bind_ok h
-  obtain ⟨⟨ar, p4, t4⟩, -, h⟩ := DnsResponderOverflow.except_bind_ok h
+  obtain ⟨ar, p4, t4, hxb⟩ := DnsResponderOverflow.except_bind_ok3 h
+  have h := hxb.rest
   by_cases ho : Dns.optCount ar > 1
   · simp [ho] at h; cases h
   simp only [ho, ↓reduceIte] at h

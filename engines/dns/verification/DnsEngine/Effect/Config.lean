@@ -53,48 +53,6 @@ private theorem u8_ofBitVec_inj {a b : Std.U8}
   have hbv : a.bv = b.bv := congrArg UInt8.toBitVec h
   exact UScalar.eq_of_val_eq (congrArg BitVec.toNat hbv)
 
-/-- `table::any_loop` from position `at_`, through `Table.any_loop_eq`: true
-exactly when a live row from `at_` on meets `P`. -/
-theorem table_any_loop_spec {T K : Type _} {N : Std.Usize}
-    (inst : table.Test K T) (rows : Array T N) (count : Std.Usize) (test : K)
-    (P : T → Prop) (hinst : ∀ x, ∃ b, inst.test test x = ok b ∧ (b = true ↔ P x))
-    (hc : count.val ≤ N.val) :
-    ∀ (k : Nat) (at_ : Std.Usize), at_.val + k = count.val →
-      ∃ r, table.any_loop inst rows count test at_ = ok r ∧
-        (r = true ↔ ∃ (i : Nat) (hi : i < N.val), at_.val ≤ i ∧ i < count.val ∧
-          P (rows.val[i]'(by rw [rows.property]; exact hi))) := by
-  classical
-  have _ := hc
-  intro _k at_ _hk
-  have htest : ∀ x ∈ DnsEffect.Table.live rows count, inst.test test x = ok (decide (P x)) := by
-    intro x _
-    obtain ⟨b, hb, hiff⟩ := hinst x
-    rw [hb]
-    cases b with
-    | false =>
-      have hn : ¬ P x := fun hp => absurd (hiff.mpr hp) (by decide)
-      simp [hn]
-    | true => simp [hiff.mp rfl]
-  have hlen : rows.val.length = N.val := rows.property
-  refine ⟨_, DnsEffect.Table.any_loop_eq inst rows count test _ htest at_, ?_⟩
-  rw [List.any_eq_true]
-  constructor
-  · rintro ⟨x, hx, hp⟩
-    obtain ⟨j, hj, hjx⟩ := List.getElem_of_mem hx
-    simp only [DnsEffect.Table.live, List.length_drop, List.length_take, hlen] at hj
-    simp only [DnsEffect.Table.live, List.getElem_drop, List.getElem_take] at hjx
-    refine ⟨at_.val + j, by omega, ?_⟩
-    refine ⟨by omega, by omega, ?_⟩
-    rw [hjx]; exact of_decide_eq_true hp
-  · rintro ⟨i, hi, rest⟩
-    obtain ⟨h1, h2, hp⟩ := rest
-    refine ⟨rows.val[i]'(by rw [hlen]; exact hi), ?_, decide_eq_true hp⟩
-    rw [List.mem_iff_getElem]
-    have hidx : at_.val + (i - at_.val) = i := by omega
-    refine ⟨i - at_.val, ?_, ?_⟩
-    · simp only [DnsEffect.Table.live, List.length_drop, List.length_take, hlen]; omega
-    · simp only [DnsEffect.Table.live, List.getElem_drop, List.getElem_take, hidx]
-
 /-! ## Top theorems against `rfc/dns` -/
 
 /-- RFC 791 3.1, RFC 8200 3, RFC 1035 4.2.1/4.2.2: `Endpoint::valid` holds iff
@@ -181,30 +139,24 @@ theorem usable_port_rfc (cfg : Config P X) (port : Std.U16)
       rw [hex] at h
       exact h
   by_cases hlow : port.val ≠ 53 ∧ port.val < 1024
-  · refine ⟨false, (DnsEffect.Lib.usable_port_effect cfg port false).mpr (.reserved hlow), ?_,
-      fun p hp q hq => hrun q (hq ▸ hp)⟩
-    constructor
-    · intro hf; cases hf
-    · rintro ⟨hrange, -⟩
-      rcases hrange with h53 | hge
-      · exact absurd h53 hlow.1
-      · exact absurd hge (by change ¬ (1024 ≤ port.val); omega)
-  · refine ⟨_, (DnsEffect.Lib.usable_port_effect cfg port _).mpr
-      (.listed (by omega) (hany port)), ?_, fun p hp q hq => hrun q (hq ▸ hp)⟩
-    have hrange : Dns.QueryPortRange portOf(port) := by
+  · refine ⟨false, (DnsEffect.Lib.usable_port_effect cfg port false).mpr (.reserved hlow),
+      Iff.intro (fun hf => by cases hf) (fun h => ?_), fun p hp q hq => hrun q (hq ▸ hp)⟩
+    rcases h.1 with h53 | hge
+    · exact absurd h53 hlow.1
+    · exact absurd hge (by change ¬ (1024 ≤ port.val); omega)
+  · have hrange : Dns.QueryPortRange portOf(port) := by
       by_cases h53 : port.val = 53
       · left; exact h53
       · right; change 1024 ≤ port.val; omega
-    constructor
-    · intro hne
-      refine ⟨hrange, fun hm => ?_⟩
-      have hex := (hmem port).mpr hm
+    refine ⟨_, (DnsEffect.Lib.usable_port_effect cfg port _).mpr
+      (.listed (by omega) (hany port)), Iff.intro (fun hne => ⟨hrange, fun hm => ?_⟩) (fun h => ?_),
+      fun p hp q hq => hrun q (hq ▸ hp)⟩
+    · have hex := (hmem port).mpr hm
       simp [hex] at hne
-    · rintro ⟨-, hnm⟩
-      cases hex' : (DnsEffect.Table.live cfg.excluded cfg.excluded_count).any
+    · cases hex' : (DnsEffect.Table.live cfg.excluded cfg.excluded_count).any
           (fun x => decide (x = port)) with
       | false => rfl
-      | true => exact absurd ((hmem port).mp hex') hnm
+      | true => exact absurd ((hmem port).mp hex') h.2
 
 /-- RFC 1035 4.2.1 and 7.2: `Config::udp_delay` computes `max(udp_minimum,
 predicted + (predicted + 1) / 2)`, meeting `Dns.Resolver.TimeoutOk` for every
@@ -223,6 +175,17 @@ theorem udp_delay_rfc (cfg : Config P X) (predicted : Std.U64)
   unfold DnsEffect.Lib.udpDelay
   omega
 
+/-- What `new_config_rfc` states of an accepted configuration, by name. -/
+@[mk_iff newConfigFields_iff]
+structure NewConfigFields (cfg : Config P X) : Prop where
+  min_interval : Dns.Resolver.MinIntervalOk .millisecond cfg.udp_minimum.val
+  no_history : Dns.Resolver.NoHistoryRttOk .millisecond cfg.no_history.val
+  udp_receive : 512 ≤ cfg.udp_receive.val
+  work_limit : 0 < cfg.work_limit.val
+  retry_limit : 0 < cfg.retry_limit.val
+  sources : ∀ i (hi : i < P.val), i < cfg.source_count.val →
+    Dns.Endpoint.Valid epOf(cfg.sources.val[i]'(by rw [cfg.sources.property]; exact hi))
+
 /-- RFC 1035 4.2.1, 7.1, 7.2, RFC 6891 6.2.3, RFC 791 3.1, RFC 8200 3:
 whenever `Dns::new` accepts a configuration, its retransmission minimum meets
 `MinIntervalOk`, its no-history RTT meets `NoHistoryRttOk`, its UDP payload
@@ -239,8 +202,8 @@ theorem new_config_rfc
     (∀ i (hi : i < P.val), i < cfg.source_count.val →
       Dns.Endpoint.Valid epOf(cfg.sources.val[i]'(by rw [cfg.sources.property]; exact hi))) := by
   have run := (DnsEffect.Lib.dns_new_effect cfg (some eng)).mp hnew
-  cases run with
-  | built checks tables _ _ _ _ _ =>
+  match run with
+  | .built (checks := checks) (tables := tables) .. =>
     have hmin_ok : Dns.Resolver.MinIntervalOk .millisecond cfg.udp_minimum.val := by
       have hlo := checks.udp_minimum_lo
       have hhi := checks.udp_minimum_hi
@@ -262,9 +225,10 @@ theorem new_config_rfc
       | true =>
         unfold DnsEffect.Config.zeroPort at hval
         simp [hz] at hval
-    refine ⟨hmin_ok, hnh_ok, checks.udp_receive, ?_⟩
-    refine ⟨checks.work_limit_pos, checks.retry_pos, ?_⟩
-    intro i hiP hi
+    refine (newConfigFields_iff cfg).mp
+      { min_interval := hmin_ok, no_history := hnh_ok, udp_receive := checks.udp_receive,
+        work_limit := checks.work_limit_pos, retry_limit := checks.retry_pos,
+        sources := fun i hiP hi => ?_ }
     set e := cfg.sources.val[i]'(by rw [cfg.sources.property]; exact hiP)
     have hmemi : e ∈ DnsEffect.Table.live cfg.sources cfg.source_count := by
       unfold DnsEffect.Table.live

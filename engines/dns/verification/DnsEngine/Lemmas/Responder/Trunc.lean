@@ -1,4 +1,6 @@
+import DnsEngine.Effect.Encoder.Fields
 import DnsEngine.Lemmas.Responder.Served
+import DnsEngine.Lemmas.Responder.MessageFields
 
 /-! # The three replies `finish` sends, against `Dns.Truncation`
 
@@ -112,8 +114,12 @@ theorem sub_rules (q : Message) (H H' : Header) (qs : List Question) (an ns an' 
     exact (hf H).mp h
   -- MessageFits
   have hF : Wire.MessageFits (reply H' qs an' ns' oo ar') := by
-    obtain ⟨h1, h2, h3, _hr5⟩ := hfits; obtain ⟨h4, h5, h6⟩ := _hr5
-    refine ⟨h1, fun r hr => h2 r (han.subset hr), fun r hr => h3 r (hns.subset hr), ⟨fun a ha => h4 a (hmemA a ha), ?_, ?_⟩⟩
+    have hf := DnsEncoderFields.messageFits_iff.mp hfits
+    have h5 := hf.opt_count; have h6 := hf.counts
+    refine DnsEncoderFields.messageFits_iff.mpr
+      { questions := hf.questions, answers := fun r hr => hf.answers r (han.subset hr),
+        authorities := fun r hr => hf.authorities r (hns.subset hr),
+        additionals := fun a ha => hf.additionals a (hmemA a ha), opt_count := ?_, counts := ?_ }
     · simp only [reply] at h5 ⊢
       rw [optCount_reply] at h5 ⊢
       exact h5
@@ -122,9 +128,18 @@ theorem sub_rules (q : Message) (H H' : Header) (qs : List Question) (an ns an' 
         lt_of_le_of_lt hpre.length_le c4⟩
   -- SenderRules
   have hS : SenderRules (reply H' qs an' ns' oo ar') := by
-    obtain ⟨s1, s2, s3, _hr2⟩ := hsend; obtain ⟨s4, s5, s6, _hr3⟩ := _hr2
-    obtain ⟨s7, s8, s9, _hr4⟩ := _hr3; obtain ⟨s10, s11, s12⟩ := _hr4
-    refine ⟨?_, ?_, fun r hr => s3 r (hmemR r hr), ⟨fun r hr => s4 r (hmemR r hr), fun r hr => s5 r (hmemR r hr), fun r hr => s6 r (hmemA r hr), ⟨fun r hr => s7 r (hmemAN r hr), fun r hr => s8 r (hmemAN r hr), fun r hr => s9 r (hmemAR r hr), ⟨fun o ho => s10 o (by rw [← hopt]; exact ho), ?_, ?_⟩⟩⟩⟩
+    have hs := DnsResponderSpec.senderRules_iff.mp hsend
+    have s1 := hs.z; have s2 := hs.rcode; have s11 := hs.tsig_last; have s12 := hs.one_question
+    refine DnsResponderSpec.senderRules_iff.mpr
+      { z := ?_, rcode := ?_, ttl := fun r hr => hs.ttl r (hmemR r hr),
+        not_query_only := fun r hr => hs.not_query_only r (hmemR r hr),
+        srv := fun r hr => hs.srv r (hmemR r hr),
+        any_class_add := fun r hr => hs.any_class_add r (hmemA r hr),
+        not_any_class := fun r hr => hs.not_any_class r (hmemAN r hr),
+        not_tsig := fun r hr => hs.not_tsig r (hmemAN r hr),
+        tsig_form := fun r hr => hs.tsig_form r (hmemAR r hr),
+        opt_form := fun o ho => hs.opt_form o (by rw [← hopt]; exact ho),
+        tsig_last := ?_, one_question := ?_ }
     · simp only [reply] at s1 ⊢; rw [hH]; exact s1
     · rw [hrc]
       have hqr : (reply H' qs an' ns' oo ar').header.qr = (reply H qs an ns oo ar).header.qr := by
@@ -142,8 +157,11 @@ theorem sub_rules (q : Message) (H H' : Header) (qs : List Question) (an ns an' 
       exact s12 h0
   -- ResponseRRSetRules
   have hR : ResponseRRSetRules (reply H' qs an' ns' oo ar') := by
-    obtain ⟨r1, r2, r3, _hr1⟩ := hrules; obtain ⟨r4, r5⟩ := _hr1
-    refine ⟨fun a ha b hb => r1 a (hmemR a ha) b (hmemR b hb), ?_, ?_, ⟨?_, ?_⟩⟩
+    have hr := DnsResponderSpec.responseRRSetRules_iff.mp hrules
+    have r2 := hr.no_dup; have r3 := hr.answer_sep; have r4 := hr.authority_sep; have r5 := hr.no_soa
+    refine DnsResponderSpec.responseRRSetRules_iff.mpr
+      { ttls := fun a ha b hb => hr.ttls a (hmemR a ha) b (hmemR b hb), no_dup := ?_, answer_sep := ?_,
+        authority_sep := ?_, no_soa := ?_ }
     · rw [reply_records] at r2 ⊢; exact r2.sublist hsubR
     · intro a ha b hb
       simp only [reply] at ha
@@ -159,21 +177,25 @@ theorem sub_rules (q : Message) (H H' : Header) (qs : List Question) (an ns an' 
       exact r4 a (hns.subset ha) b (by rw [reply_additionalRRs]; exact har.subset hb)
     · intro r hr; exact r5 r (hmemAR r hr)
   refine ⟨hF, hS, hR, ?_⟩
-  rintro ⟨t1, t2, t3, ⟨t4, t5, t6, ⟨t7, t8, t9, ⟨-, -⟩⟩⟩⟩
+  intro hto
+  have t := DnsResponderSpec.responseTo_iff.mp hto
   have hfield : ∀ (g : Header → Bool), (∀ h : Header, g { h with tc := H'.tc } = g h) →
       g (reply H' qs an' ns' oo ar').header = g (reply H qs an ns oo ar).header := by
     intro g hg; simp only [reply]; rw [hH, hg]
-  refine ⟨t1, ?_, ?_, ⟨?_, ?_, ?_, ⟨?_, ?_, ?_, ⟨hR, hS⟩⟩⟩⟩
-  · rw [← t2]; exact hfield Header.qr (fun _ => rfl)
-  · simp only [reply] at t3 ⊢; rw [hH]; exact t3
-  · simp only [reply] at t4 ⊢; rw [hH]; exact t4
-  · rw [← t5]; exact hfield Header.rd (fun _ => rfl)
-  · rw [hrc]; simpa [reply] using t6
-  · intro h; rw [hrc]; exact t7 h
-  · intro h; rw [hopt]; exact t8 h
+  refine DnsResponderSpec.responseTo_iff.mpr
+    { query := t.query, response := ?_, id := ?_, opcode := ?_, rd := ?_, questions := ?_,
+      overflow := ?_, no_opt := ?_, opt := ?_, rrsets := hR, sender := hS }
+  · rw [← t.response]; exact hfield Header.qr (fun _ => rfl)
+  · have t3 := t.id; simp only [reply] at t3 ⊢; rw [hH]; exact t3
+  · have t4 := t.opcode; simp only [reply] at t4 ⊢; rw [hH]; exact t4
+  · rw [← t.rd]; exact hfield Header.rd (fun _ => rfl)
+  · rw [hrc]; simpa [reply] using t.questions
+  · intro h; rw [hrc]; exact t.overflow h
+  · intro h; rw [hopt]; exact t.no_opt h
   · intro o ho
-    obtain ⟨⟨o', ho', hv, hdo⟩, hiff⟩ := t9 o ho
-    exact ⟨⟨o', by rw [hopt]; exact ho', hv, hdo⟩, fun h => by rw [hrc]; exact hiff h⟩
+    have ho2 := t.opt o ho
+    obtain ⟨o', ho', hv, hdo⟩ := ho2.echo
+    exact { echo := ⟨o', by rw [hopt]; exact ho', hv, hdo⟩, badvers := fun h => by rw [hrc]; exact ho2.badvers h }
 
 /-! ## The three replies -/
 
@@ -194,8 +216,7 @@ theorem truncation_whole_reply (limit : Nat) (q : Message) (M : Message)
     Truncation limit q M (some (Encode.message M)) M (Encode.message M) :=
   by
   have hsend : Dns.SenderRules M := by
-    have h0 := hresp
-    obtain ⟨-, -, -, h1⟩ := h0; obtain ⟨-, -, -, h2⟩ := h1; obtain ⟨-, -, -, h3⟩ := h2; exact h3.2
+    exact (DnsResponderSpec.responseTo_iff.mp hresp).sender
   exact DnsResponderServed.truncation_whole hresp htc (Spelling.encodes_message hfits hsend)
     hlen
 
@@ -214,11 +235,14 @@ theorem truncation_partial (limit : Nat) (q : Message) (H : Header) (qs : List Q
     Truncation limit q (reply H qs an ns oo (glue ++ extra))
       (some (Encode.message (reply H qs an ns oo (glue ++ extra))))
       (reply H qs an ns oo glue) (Encode.message (reply H qs an ns oo glue)) := by
-  have _hr0 := hresp; obtain ⟨-, -, -, _hr1⟩ := _hr0; obtain ⟨-, -, -, _hr2⟩ := _hr1; obtain ⟨-, -, -, _hr3⟩ := _hr2
-  have hrules := _hr3.1; have hsend := _hr3.2
+  have hrules := (DnsResponderSpec.responseTo_iff.mp hresp).rrsets
+  have hsend := (DnsResponderSpec.responseTo_iff.mp hresp).sender
   obtain ⟨hF, hS, -, hT⟩ := sub_rules q H H qs an ns an ns oo (glue ++ extra) glue
     (by cases H; rfl) (List.Sublist.refl _) (List.Sublist.refl _) (List.prefix_append _ _) hfits hsend hrules
-  refine ⟨hresp, htc, Spelling.encodes_message hfits hsend, ⟨hT hresp, Spelling.encodes_message hF hS, hpart, ⟨?_, ?_, ?_, ⟨?_, ?_⟩⟩⟩⟩
+  refine DnsResponderSpec.truncation_iff.mpr
+    { full_response := hresp, full_tc := htc, full_encoding := Spelling.encodes_message hfits hsend,
+      sent_response := hT hresp, encodes := Spelling.encodes_message hF hS, fits := hpart, whole := ?_,
+      exceeds := ?_, truncates := ?_, tc_iff := ?_, dropped := ?_ }
   · intro b hb hl
     simp only [Option.some.injEq] at hb
     subst hb
@@ -226,11 +250,13 @@ theorem truncation_partial (limit : Nat) (q : Message) (H : Header) (qs : List Q
   · intro h
     have h' : (reply H qs an ns oo glue).header.tc = false := htc
     rw [h'] at h; cases h
-  · refine ⟨by cases H; rfl, List.Sublist.refl _, List.Sublist.refl _, ⟨List.Sublist.refl _, ?_, ?_⟩⟩
+  · refine DnsResponderSpec.truncates_iff.mpr
+      { header := (by cases H; rfl), question := List.Sublist.refl _, answer := List.Sublist.refl _,
+        authority := List.Sublist.refl _, additional := ?_, opt := ?_ }
     · rw [reply_additionalRRs, reply_additionalRRs]; exact List.sublist_append_left _ _
     · intro o ho
       rw [reply_opt] at ho
-      refine ⟨o, by rw [reply_opt]; exact ho, rfl, ⟨rfl, rfl, rfl, ⟨rfl, List.Sublist.refl _⟩⟩⟩
+      exact ⟨o, DnsResponderSpec.OptKept.same (by rw [reply_opt]; exact ho)⟩
   · have h' : (reply H qs an ns oo glue).header.tc = false := htc
     rw [h']
     simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
@@ -281,8 +307,8 @@ theorem truncation_minimal (limit : Nat) (q : Message) (H : Header) (qs : List Q
       (some (Encode.message (reply H qs an ns oo (glue ++ extra))))
       (reply { H with tc := true } qs [] [] oo [])
       (Encode.message (reply { H with tc := true } qs [] [] oo [])) := by
-  have _hr0 := hresp; obtain ⟨-, -, -, _hr1⟩ := _hr0; obtain ⟨-, -, -, _hr2⟩ := _hr1; obtain ⟨-, -, -, _hr3⟩ := _hr2
-  have hrules := _hr3.1; have hsend := _hr3.2
+  have hrules := (DnsResponderSpec.responseTo_iff.mp hresp).rrsets
+  have hsend := (DnsResponderSpec.responseTo_iff.mp hresp).sender
   obtain ⟨hF, hS, -, hT⟩ := sub_rules q H { H with tc := true } qs an ns [] [] oo (glue ++ extra) []
     rfl (List.nil_sublist _) (List.nil_sublist _) (List.nil_prefix) hfits hsend hrules
   obtain ⟨hFp, hSp, -, -⟩ := sub_rules q H H qs an ns an ns oo (glue ++ extra) glue
@@ -327,7 +353,10 @@ theorem truncation_minimal (limit : Nat) (q : Message) (H : Header) (qs : List Q
     subst han hns hgl
     rw [← message_length_header H { H with tc := true }] at hpart
     omega
-  refine ⟨hresp, htc, Spelling.encodes_message hfits hsend, ⟨hT hresp, Spelling.encodes_message hF hS, hmin, ⟨?_, ?_, ?_, ⟨?_, ?_⟩⟩⟩⟩
+  refine DnsResponderSpec.truncation_iff.mpr
+    { full_response := hresp, full_tc := htc, full_encoding := Spelling.encodes_message hfits hsend,
+      sent_response := hT hresp, encodes := Spelling.encodes_message hF hS, fits := hmin, whole := ?_,
+      exceeds := ?_, truncates := ?_, tc_iff := ?_, dropped := ?_ }
   · intro b hb hl
     simp only [Option.some.injEq] at hb
     subst hb
@@ -335,11 +364,13 @@ theorem truncation_minimal (limit : Nat) (q : Message) (H : Header) (qs : List Q
   · intro _
     rw [hreq]
     exact Or.inr ⟨_, Spelling.encodes_message hFp hSp, hpart⟩
-  · refine ⟨rfl, List.Sublist.refl _, List.nil_sublist _, ⟨List.nil_sublist _, ?_, ?_⟩⟩
+  · refine DnsResponderSpec.truncates_iff.mpr
+      { header := rfl, question := List.Sublist.refl _, answer := List.nil_sublist _,
+        authority := List.nil_sublist _, additional := ?_, opt := ?_ }
     · rw [reply_additionalRRs]; exact List.nil_sublist _
     · intro o ho
       rw [reply_opt] at ho
-      refine ⟨o, by rw [reply_opt]; exact ho, rfl, ⟨rfl, rfl, rfl, ⟨rfl, List.Sublist.refl _⟩⟩⟩
+      exact ⟨o, DnsResponderSpec.OptKept.same (by rw [reply_opt]; exact ho)⟩
   · have h' : (reply { H with tc := true } qs [] [] oo []).header.tc = true := rfl
     rw [h']
     simp only [true_iff]

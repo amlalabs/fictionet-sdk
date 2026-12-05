@@ -168,14 +168,14 @@ theorem to_walk {s : responder.Server M Z R B O S X} {best at_ : Usize} {st : Sl
             have step : outer1.val = outer.val + 1 := by have := add_val ho1; simpa using this
             exact .other lt' isBest (.cut zone sameClass cutOf atCut) step (to_walk h)
           · simp only [↓reduceIte] at h
-            rw [← ok_inj h]
+            rw [← DnsEffect.Lib.ok_inj h]
             exact .found lt' isBest (.cut zone sameClass cutOf atCut)
       · simp only [eq_false sameClass, ↓reduceIte] at h
         obtain ⟨outer1, ho1, h⟩ := bind_inv h
         have step : outer1.val = outer.val + 1 := by have := add_val ho1; simpa using this
         exact .other lt' isBest (.otherClass zone sameClass) step (to_walk h)
   · rename_i ge
-    rw [← ok_inj h]; exact .done (by scalar_tac)
+    rw [← DnsEffect.Lib.ok_inj h]; exact .done (by scalar_tac)
 termination_by Usize.max + 1 - outer.val
 decreasing_by all_goals (have := add_val ho1; have := outer1.hBounds; simp at this; scalar_tac)
 
@@ -206,12 +206,12 @@ theorem to_run {s : responder.Server M Z R B O S X} {best : Usize} {qtype : Std.
     obtain ⟨b, origin, h⟩ := bind_inv h
     cases b
     · simp only [Bool.false_eq_true, ↓reduceIte] at h
-      rw [← ok_inj h]; exact .notOrigin isDs view zone octets origin
+      rw [← DnsEffect.Lib.ok_inj h]; exact .notOrigin isDs view zone octets origin
     · simp only [↓reduceIte] at h
       exact .walked isDs view zone octets origin (to_walk h)
   · have hb : (qtype != responder.store.DS) = true := by simp [isDs]
     simp only [hb, ↓reduceIte] at h
-    rw [← ok_inj h]; exact .notDs isDs
+    rw [← DnsEffect.Lib.ok_inj h]; exact .notDs isDs
 
 end DsZone
 

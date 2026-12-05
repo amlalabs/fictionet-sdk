@@ -25,6 +25,10 @@ structure RRSetFields (a b : Dns.RR) : Prop where
 theorem sameRRSet_iff {a b : Dns.RR} : Dns.SameRRSet a b ↔ RRSetFields a b :=
   (rrsetFields_iff a b).symm
 
+/-- Every RR is the same RR as itself. -/
+theorem sameRR_refl (a : Dns.RR) : Dns.SameRR a a :=
+  ⟨sameRRSet_iff.mpr { owner := rfl, rclass := rfl, type := rfl, covered := rfl, nxt := fun _ => rfl }, rfl⟩
+
 /-- An NS RR of `rs`, of CLASS `cls`, owned by `n` (a part of
 `Dns.ZoneStructure`). -/
 @[mk_iff nsAt_iff]

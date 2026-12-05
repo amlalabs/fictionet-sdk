@@ -40,7 +40,7 @@ theorem zone_effect (s : responder.Server M Z R B O S X) (i : Usize) (row : resp
     have h' := h
     unfold responder.store.Server.zone at h'
     obtain ⟨rows, hv, -⟩ := bind_ok_iff.mp h'
-    exact ⟨rows, hv, ok_inj (h.symm.trans (zone_eq MI s hv i))⟩
+    exact ⟨rows, hv, DnsEffect.Lib.ok_inj (h.symm.trans (zone_eq MI s hv i))⟩
   · rintro ⟨rows, hv, rfl⟩
     exact zone_eq MI s hv i
 

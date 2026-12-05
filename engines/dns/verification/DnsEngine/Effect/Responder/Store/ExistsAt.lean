@@ -27,7 +27,7 @@ theorem exists_at_effect (s : responder.Server M Z R B O S X) (z : Usize) (x : S
     have h' := h
     unfold responder.store.Server.exists_at at h'
     obtain ⟨o, ho, -⟩ := bind_ok_iff.mp h'
-    exact ⟨o, ho, ok_inj (h.symm.trans (exists_at_eq MI s z x a ho))⟩
+    exact ⟨o, ho, DnsEffect.Lib.ok_inj (h.symm.trans (exists_at_eq MI s z x a ho))⟩
   · rintro ⟨o, ho, rfl⟩
     exact exists_at_eq MI s z x a ho
 

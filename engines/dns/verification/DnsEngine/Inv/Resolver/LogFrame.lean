@@ -78,9 +78,7 @@ def Inv2Fld.holds (m : Nat) (tr : List (LEv S)) (s : Dns L S A C Q P X) : Inv2Fl
       endedIn tr p.request.handle = false
   | .servers => ∀ p ∈ live s.lookups, ServersOk p.request
   | .queries => ∀ xs, QueueProofs.Holds s.output xs → ∀ h route id q opt,
-      Queued.Query h route id q opt ∈ xs → ∃ p ∈ live s.lookups, p.request.handle = h ∧
-        q = questionOf p ∧ ∀ loc rem, route = .Udp loc rem →
-          ∃ j, ∃ hj : j < S.val, j < cntOf p.request ∧ epOf rem = serverOf p.request j hj
+      Queued.Query h route id q opt ∈ xs → ∃ p ∈ live s.lookups, QueryOf p h route q
   | .clock => ∀ e ∈ tr, ∀ t, e.time? = some t → t ≤ s.now.val
   | .backoff => ∀ xs, QueueProofs.Holds s.output xs → ∀ h d,
       BOk m (recordOfServer tr xs s.now.val h d)
@@ -213,8 +211,11 @@ theorem Inv2Fld.not_mem_of_untouched {f : Inv2Fld} {changed : List Inv2Part}
 private theorem failReason_mono_now {cfg : Config P X} {tr : List (LEv S)} {h : U64}
     {why : Failure} {t1 t2 : Nat} (hr : FailReason cfg tr h why t1) (hle : t1 ≤ t2) :
     FailReason cfg tr h why t2 := by
-  refine hr.elim (fun hb => Or.inl hb) (fun pre req hpre hbeg hok => FailReason.rests hpre hbeg ?_)
-  cases why <;> simp only [FailOk] at hok ⊢ <;> first | exact hok | omega
+  cases hr with
+  | bad refused => exact .bad refused
+  | rests within begun ok =>
+    refine .rests within begun ?_
+    cases why <;> simp only [FailOk] at ok ⊢ <;> first | exact ok | omega
 
 /-- An untouched field carries across from `(tr, s)` to `(tr', s')`. -/
 theorem Inv2Fld.frame {m : Nat} {tr tr' : List (LEv S)} {s s' : Dns L S A C Q P X}

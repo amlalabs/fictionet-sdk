@@ -71,7 +71,9 @@ theorem empty_row (cfg : Config P X) (p : Pending S A)
     name_ok := by rw [blank.qname]; exact nameOk_root,
     not_axfr := (by simp [blank.qtype]),
     udp_size_le := (by simp [blank.udp_size]),
-    count_ok := ⟨by simp [blank.sent_count, blank.remaining], fun j => ⟨⟨?_, ?_⟩, fun hj => ⟨?_, ?_⟩⟩⟩ }
+    count_ok := {
+      work := by simp [blank.sent_count, blank.remaining], udp_le := fun j => ?_,
+      tcp_le := fun j => ?_, udp_eq := fun j hj => ?_, tcp_eq := fun j hj => ?_ } }
   all_goals simp [recordOf, sendsIn, blank.sent, blank.sent_count, blank.udp_sends, blank.tcp_sends]
 
 /-- `Dns::new` establishes the invariant, with no draws yet. -/

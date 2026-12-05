@@ -1,4 +1,5 @@
 import DnsEngine.Lemmas.Responder.Lookup.Chain.Store
+import DnsEngine.Lemmas.Responder.MessageFields
 import DnsEngine.Effect.Responder.Write.Rcodes
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
@@ -62,7 +63,7 @@ theorem dsAt_of_not {Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)} {qn : 
 
 theorem atCut_congr {Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)} {qn : Dns.Question} {v w : Dns.Name}
     (h : AtCut Zs qn w) (he : Dns.Name.Equiv v w) : AtCut Zs qn v := by
-  obtain ⟨h43, zd, hzd, _hr8⟩ := h; obtain ⟨hzc, c, hc, hwc⟩ := _hr8
+  obtain ⟨h43, zd, hzd, hzc, c, hc, hwc⟩ := h
   exact ⟨h43, zd, hzd, ⟨hzc, c, hc, eqv_trans' he hwc⟩⟩
 
 theorem nocut_snoc {Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)} {qn : Dns.Question} {V : List Dns.Name}
@@ -147,10 +148,13 @@ theorem followedChain_next {qn : Dns.Question} {visited : List Dns.Name}
       cases tail with
       | nil => trivial
       | cons r tail =>
-        obtain ⟨htype, hclass, howner, hrest⟩ := rest
-        exact ⟨htype, hclass, Eq.trans howner (Eq.symm targetName), hrest⟩
+        have hl := DnsResponderSpec.cnameChainFrom_cons.mp rest
+        exact DnsResponderSpec.cnameChainFrom_cons.mpr
+          { kind := hl.kind, rclass := hl.rclass, owner := Eq.trans hl.owner (Eq.symm targetName),
+            target := hl.target }
     rw [List.append_assoc]
-    exact extend (edge :: tail) ⟨kind, cls, owner, ⟨target, data, atTarget⟩⟩
+    exact extend (edge :: tail) (DnsResponderSpec.cnameChainFrom_cons.mpr
+      { kind := kind, rclass := cls, owner := owner, target := ⟨target, data, atTarget⟩ })
   · refine List.pairwise_append.mpr ⟨apart, List.pairwise_singleton _ _, ?_⟩
     intro a ha b hb same
     obtain rfl := List.mem_singleton.mp hb
@@ -177,12 +181,23 @@ theorem followedChain_loop {qn : Dns.Question} {visited : List Dns.Name}
     refine ⟨before, last, target, ⟨members, ?_, data, ⟨r, hr, Eq.trans owner (Eq.trans same (Eq.symm targetName))⟩⟩⟩
     simpa only [List.append_nil] using extend [] trivial
 
+/-- One CNAME `g` of a trail from `s`: owned by `s`, of CLASS `cls`, pointing
+at a name the rest of the trail (`rest`) starts from. -/
+structure TrailLink (cls : Fin (2 ^ 16)) (s : Dns.Name) (g : Dns.RR) (rest : Dns.Name → Prop) : Prop where
+  kind : g.type.val = Dns.RRType.cname
+  rclass : g.rclass = cls
+  owner : Dns.Name.Equiv g.name s
+  target : ∃ t, g.rdata = .cname t ∧ rest t
+
 /-- CNAMEs `G` leading from `s` to `m`: each owned by the name the previous
 one pointed to (by `s` for the first), the last pointing at `m`. -/
 def Trail (cls : Fin (2 ^ 16)) : Dns.Name → List Dns.RR → Dns.Name → Prop
   | s, [], m => Dns.Name.Equiv s m
-  | s, g :: gs, m => g.type.val = Dns.RRType.cname ∧ g.rclass = cls ∧ Dns.Name.Equiv g.name s ∧
-      ∃ t, g.rdata = .cname t ∧ Trail cls t gs m
+  | s, g :: gs, m => TrailLink cls s g (fun t => Trail cls t gs m)
+
+theorem trail_cons {cls : Fin (2 ^ 16)} {s m : Dns.Name} {g : Dns.RR} {gs : List Dns.RR} :
+    Trail cls s (g :: gs) m ↔ TrailLink cls s g (fun t => Trail cls t gs m) := by
+  simp only [Trail]
 
 theorem trail_of_chain {cls : Fin (2 ^ 16)} {m : Dns.Name} (before : List Dns.RR) :
     ∀ {s : Dns.Name} {last : Dns.RR} {target : Dns.Name},
@@ -192,15 +207,18 @@ theorem trail_of_chain {cls : Fin (2 ^ 16)} {m : Dns.Name} (before : List Dns.RR
   | nil =>
     intro s last target h hd he
     simp only [List.nil_append] at h ⊢
-    obtain ⟨h1, h2, h3, _hr7⟩ := h; obtain ⟨t, ht, -⟩ := _hr7
+    have hl := DnsResponderSpec.cnameChainFrom_cons.mp h
+    obtain ⟨t, ht, -⟩ := hl.target
     rw [hd] at ht
     cases ht
-    exact ⟨h1, h2, h3, ⟨_, hd, he⟩⟩
+    exact trail_cons.mpr { kind := hl.kind, rclass := hl.rclass, owner := hl.owner, target := ⟨_, hd, he⟩ }
   | cons b before ih =>
     intro s last target h hd he
     simp only [List.cons_append] at h ⊢
-    obtain ⟨h1, h2, h3, _hr6⟩ := h; obtain ⟨t, ht, hrest⟩ := _hr6
-    exact ⟨h1, h2, h3, ⟨t, ht, ih hrest hd he⟩⟩
+    have hl := DnsResponderSpec.cnameChainFrom_cons.mp h
+    obtain ⟨t, ht, hrest⟩ := hl.target
+    exact trail_cons.mpr
+      { kind := hl.kind, rclass := hl.rclass, owner := hl.owner, target := ⟨t, ht, ih hrest hd he⟩ }
 
 theorem trail_data {cls : Fin (2 ^ 16)} {m : Dns.Name} :
     ∀ {s : Dns.Name} {G : List Dns.RR}, Trail cls s G m → ∀ g ∈ G, ∃ u, g.rdata = .cname u := by
@@ -209,7 +227,7 @@ theorem trail_data {cls : Fin (2 ^ 16)} {m : Dns.Name} :
   | nil => intro _ g hg; cases hg
   | cons g0 rest ih =>
     intro h g hg
-    obtain ⟨_, _, _, _hr5⟩ := h; obtain ⟨t, ht, hrest⟩ := _hr5
+    obtain ⟨t, ht, hrest⟩ := (trail_cons.mp h).target
     rcases List.mem_cons.mp hg with rfl | hg
     · exact ⟨t, ht⟩
     · exact ih hrest g hg
@@ -223,15 +241,14 @@ theorem trail_targets {cls : Fin (2 ^ 16)} {m : Dns.Name} :
   | nil => intro _ g hg; cases hg
   | cons g0 rest ih =>
     intro h g hg u hu
-    obtain ⟨_, _, _, _hr4⟩ := h; obtain ⟨t, ht, hrest⟩ := _hr4
+    obtain ⟨t, ht, hrest⟩ := (trail_cons.mp h).target
     rcases List.mem_cons.mp hg with rfl | hg
     · rw [ht] at hu
       cases hu
       cases rest with
       | nil => exact Or.inl hrest
       | cons g1 rest =>
-        obtain ⟨-, -, h3, -⟩ := hrest
-        exact Or.inr ⟨g1, by simp, eqv_symm h3⟩
+        exact Or.inr ⟨g1, by simp, eqv_symm (trail_cons.mp hrest).owner⟩
     · rcases ih hrest g hg u hu with h | ⟨g', hg', h⟩
       · exact Or.inl h
       · exact Or.inr ⟨g', List.mem_of_mem_tail hg', h⟩
@@ -243,7 +260,7 @@ theorem trail_avoid {cls : Fin (2 ^ 16)} {s m : Dns.Name} {g0 : Dns.RR} {rest : 
     (hm : ∀ g ∈ g0 :: rest, ¬ Dns.Name.Equiv g.name m) :
     ∀ g ∈ g0 :: rest, ∀ u, g.rdata = .cname u → ¬ Dns.Name.Equiv u s := by
   intro g hg u hu hus
-  have h0 : Dns.Name.Equiv g0.name s := by obtain ⟨-, -, h, -⟩ := ht; exact h
+  have h0 : Dns.Name.Equiv g0.name s := (trail_cons.mp ht).owner
   rcases trail_targets ht g hg u hu with h | ⟨g', hg', h⟩
   · exact hm g0 (by simp) (eqv_trans' h0 (eqv_trans' (eqv_symm hus) h))
   · exact List.rel_of_pairwise_cons hpw (show g' ∈ rest from hg') (eqv_trans' h0 (eqv_trans' (eqv_symm hus) h))
@@ -270,7 +287,8 @@ theorem chain_names {cls : Fin (2 ^ 16)} : ∀ {s : Dns.Name} {l : List Dns.RR},
   | nil => intro _ r hr; cases hr
   | cons r0 l ih =>
     intro h r hr
-    obtain ⟨_, _, h3, _hr3⟩ := h; obtain ⟨t, ht, hrest⟩ := _hr3
+    have h3 := (DnsResponderSpec.cnameChainFrom_cons.mp h).owner
+    obtain ⟨t, ht, hrest⟩ := (DnsResponderSpec.cnameChainFrom_cons.mp h).target
     rcases List.mem_cons.mp hr with rfl | hr
     · exact Or.inl h3
     · rcases ih hrest r hr with h | ⟨r', hr', u, ⟨hu, h⟩⟩
@@ -293,25 +311,26 @@ theorem trail_free {cls : Fin (2 ^ 16)} {m : Dns.Name} (chain : List Dns.RR) :
     simp only [List.nil_append] at hch hr
     rw [List.mem_singleton] at hr
     subst hr
-    obtain ⟨-, -, h3, -⟩ := hch
+    have h3 := (DnsResponderSpec.cnameChainFrom_cons.mp hch).owner
     exact hK r (by simp) t hlt (eqv_trans' (eqv_symm hrt) (eqv_trans' h3 hs))
   | cons c chain ih =>
     intro s s' G last t ht hpw hm hs hch hcorr hlt
     simp only [List.cons_append] at hch hcorr ⊢
     have hK := edge_avoid ht hpw hm hcorr
-    obtain ⟨_, _, hc3, _hr2⟩ := hch; obtain ⟨t0, hct0, hrest⟩ := _hr2
+    have hc3 := (DnsResponderSpec.cnameChainFrom_cons.mp hch).owner
+    obtain ⟨t0, hct0, hrest⟩ := (DnsResponderSpec.cnameChainFrom_cons.mp hch).target
     obtain ⟨g, hg, hcg⟩ := hcorr c (by simp)
     cases G with
     | nil => cases hg
     | cons g0 rest =>
-      have h0 : Dns.Name.Equiv g0.name s := by obtain ⟨-, -, h, -⟩ := ht; exact h
+      have h0 : Dns.Name.Equiv g0.name s := (trail_cons.mp ht).owner
       have hcs : Dns.Name.Equiv c.name s := eqv_trans' hc3 hs
       have hg0 : g = g0 := by
         rcases List.mem_cons.mp hg with h | h
         · exact h
         · exact absurd (eqv_trans' h0 (eqv_trans' (eqv_symm hcs) hcg.1)) (List.rel_of_pairwise_cons hpw h)
       subst hg0
-      obtain ⟨_, _, _, _hr1⟩ := ht; obtain ⟨t1, ht1, htr⟩ := _hr1
+      obtain ⟨t1, ht1, htr⟩ := (trail_cons.mp ht).target
       have ht01 : Dns.Name.Equiv t0 t1 := hcg.2 t0 t1 hct0 ht1
       intro r hr
       rcases List.mem_cons.mp hr with rfl | hr
@@ -507,7 +526,7 @@ theorem exists_of_row {config : responder.Config} {s : responder.Server M Z R B 
     (hb : Dns.Name.AtOrBelow y.name n) :
     (zoneOf MI s p ((zoneRows MI s)[p]'hp)).1.NameExists (zoneOf MI s p ((zoneRows MI s)[p]'hp)).2.1
       (zoneOf MI s p ((zoneRows MI s)[p]'hp)).2.2 n :=
-  (DnsResponderLookupNegative.nameExists_iff MI hg p hp n).mpr ⟨j, hj, y, ⟨hy, hz, hb⟩⟩
+  (DnsResponderLookupNegative.nameExists_iff MI hg p hp n).mpr ⟨j, hj, y, { rr := hy, zone := hz, below := hb }⟩
 
 end Walk
 

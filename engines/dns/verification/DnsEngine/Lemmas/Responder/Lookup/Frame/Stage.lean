@@ -2,6 +2,7 @@ import DnsEngine.Lemmas.Responder.Finish.Emit
 import DnsEngine.Lemmas.Responder.Store.Shared
 import DnsEngine.Lemmas.Responder.Store.SameData
 import DnsEngine.Effect.Responder.Write.Stage
+import DnsEngine.Effect.Responder.Names.Copy
 import DnsEngine.Effect.Responder.Write.StageOctets
 import DnsEngine.Effect.Responder.Write.StageAgain
 import DnsEngine.Effect.Responder.Write.Put
@@ -50,72 +51,80 @@ theorem bind_eq_ok {α β : Type _} {m : Result α} {f : α → Result β} {y : 
     have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
     rw [← h] at h1; simp at h1
 
+/-- What the stage and sections arenas `t` and `t2` keep of `s`'s: the
+stage's length and its first `k` octets, and the sections' length. -/
+structure Kept (MI : responder.Memory M Z R B O S X) (k : Nat) (s : responder.Server M Z R B O S X)
+    (t : S) (t2 : X) : Prop where
+  stage : ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
+    ∃ st', MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t = ok st' ∧ st'.length = st.length ∧
+      st'.val.take k = st.val.take k
+  sections : ∀ rs, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rs →
+    ∃ rs', MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref t2 = ok rs' ∧ rs'.length = rs.length
+
+/-- `s'` is `s` with the stage and sections arenas `t` and `t2`, which keep
+what `Kept` says. -/
+structure KeepsAt (MI : responder.Memory M Z R B O S X) (k : Nat) (s s' : responder.Server M Z R B O S X)
+    (t : S) (t2 : X) : Prop where
+  eq : s' = { s with arenas := { s.arenas with stage := t, sections := t2 } }
+  kept : Kept MI k s t t2
+
 /-- The server `s'` is `s` with only the stage and sections arenas rewritten,
 each of the same length, the stage's first `k` octets kept. -/
 def Keeps (MI : responder.Memory M Z R B O S X) (k : Nat) (s s' : responder.Server M Z R B O S X) :
     Prop :=
-  ∃ t t2, s' = { s with arenas := { s.arenas with stage := t, sections := t2 } } ∧
-    (∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
-      ∃ st', MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t = ok st' ∧ st'.length = st.length ∧
-        st'.val.take k = st.val.take k) ∧
-    (∀ rs, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rs →
-      ∃ rs', MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref t2 = ok rs' ∧
-        rs'.length = rs.length)
+  ∃ t t2, KeepsAt MI k s s' t t2
 
 theorem Keeps.refl (MI : responder.Memory M Z R B O S X) (k : Nat) (s : responder.Server M Z R B O S X) :
-    Keeps MI k s s := by
-  refine ⟨s.arenas.stage, s.arenas.sections, rfl, ?_⟩
-  exact ⟨fun st h => ⟨st, h, rfl, rfl⟩, fun rs h => ⟨rs, h, rfl⟩⟩
+    Keeps MI k s s :=
+  ⟨s.arenas.stage, s.arenas.sections,
+    { eq := rfl, kept := { stage := fun st h => ⟨st, h, rfl, rfl⟩, sections := fun rs h => ⟨rs, h, rfl⟩ } }⟩
 
-/-- `Keeps`, from the stage and sections arenas `t` and `t2` the server
-holds now. -/
-theorem Keeps.intro {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
-    (t : S) (t2 : X) (eq : s' = { s with arenas := { s.arenas with stage := t, sections := t2 } })
-    (stage : ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
-      ∃ st', MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref t = ok st' ∧ st'.length = st.length ∧
-        st'.val.take k = st.val.take k)
-    (sections : ∀ rs, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rs →
-      ∃ rs', MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref t2 = ok rs' ∧
-        rs'.length = rs.length) :
-    Keeps MI k s s' := by
-  refine ⟨t, t2, eq, ?_⟩
-  exact ⟨stage, sections⟩
+/-- The stage's length and first `k` octets, kept by `Keeps`. -/
+theorem Keeps.stage {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
+    (h : Keeps MI k s s') {st : Slice U8}
+    (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st) :
+    ∃ st', MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s'.arenas.stage = ok st' ∧
+      st'.length = st.length ∧ st'.val.take k = st.val.take k := by
+  obtain ⟨t, t2, at_⟩ := h
+  rw [at_.eq]; exact at_.kept.stage st hst
+
+/-- The sections' length, kept by `Keeps`. -/
+theorem Keeps.sections {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
+    (h : Keeps MI k s s') {rs : Slice fictionet_proto_dns.dns_message.Record}
+    (hrs : MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rs) :
+    ∃ rs', MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s'.arenas.sections = ok rs' ∧
+      rs'.length = rs.length := by
+  obtain ⟨t, t2, at_⟩ := h
+  rw [at_.eq]; exact at_.kept.sections rs hrs
 
 theorem Keeps.trans {MI : responder.Memory M Z R B O S X} {k : Nat} {s s1 s2 : responder.Server M Z R B O S X}
     (h1 : Keeps MI k s s1) (h2 : Keeps MI k s1 s2) : Keeps MI k s s2 := by
-  obtain ⟨t, t2, rfl, _hr15⟩ := h1; obtain ⟨hst, hsec⟩ := _hr15
-  obtain ⟨u, u2, rfl, _hr14⟩ := h2; obtain ⟨hst', hsec'⟩ := _hr14
-  refine Keeps.intro u u2 rfl (fun st h => ?_) (fun rs h => ?_)
-  · obtain ⟨st', h', hl, ht⟩ := hst st h
-    obtain ⟨st'', h'', hl', ht'⟩ := hst' st' h'
+  obtain ⟨u, u2, at2⟩ := h2
+  refine ⟨u, u2, { eq := ?_, kept := { stage := fun st h => ?_, sections := fun rs h => ?_ } }⟩
+  · obtain ⟨t, t2, at1⟩ := h1
+    rw [at2.eq, at1.eq]
+  · obtain ⟨st', h', hl, ht⟩ := h1.stage h
+    obtain ⟨st'', h'', hl', ht'⟩ := at2.kept.stage st' h'
     exact ⟨st'', h'', hl'.trans hl, ht'.trans ht⟩
-  · obtain ⟨rs', h', hl⟩ := hsec rs h
-    obtain ⟨rs'', h'', hl'⟩ := hsec' rs' h'
+  · obtain ⟨rs', h', hl⟩ := h1.sections h
+    obtain ⟨rs'', h'', hl'⟩ := at2.kept.sections rs' h'
     exact ⟨rs'', h'', hl'.trans hl⟩
 
 theorem Keeps.mono {MI : responder.Memory M Z R B O S X} {k k' : Nat} {s s' : responder.Server M Z R B O S X}
     (h : Keeps MI k s s') (hk : k' ≤ k) : Keeps MI k' s s' := by
-  obtain ⟨t, t2, rfl, _hr13⟩ := h; obtain ⟨hst, hsec⟩ := _hr13
-  refine Keeps.intro t t2 rfl (fun st hs => ?_) hsec
-  obtain ⟨st', h', hl, ht⟩ := hst st hs
+  obtain ⟨t, t2, at_⟩ := h
+  refine ⟨t, t2, { eq := at_.eq, kept := { stage := fun st hs => ?_, sections := at_.kept.sections } }⟩
+  obtain ⟨st', h', hl, ht⟩ := at_.kept.stage st hs
   refine ⟨st', h', hl, ?_⟩
   have := congrArg (List.take k') ht
   simpa [List.take_take, Nat.min_eq_left hk] using this
 
 theorem Keeps.frame {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
     (h : Keeps MI k s s') : DnsResponderBare.Frame MI s s' := by
-  obtain ⟨t, t2, rfl, _hr12⟩ := h; obtain ⟨hst, hsec⟩ := _hr12
-  refine ⟨t, t2, s.scratch, ?_⟩
-  exact ⟨rfl, fun st h => by obtain ⟨st', h', hl, -⟩ := hst st h; exact ⟨st', h', hl⟩, hsec⟩
-
-/-- The stage's length, kept by `Keeps`. -/
-theorem Keeps.stage {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
-    (h : Keeps MI k s s') {st : Slice U8}
-    (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st) :
-    ∃ st', MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s'.arenas.stage = ok st' ∧
-      st'.length = st.length ∧ st'.val.take k = st.val.take k := by
-  obtain ⟨t, t2, rfl, _hr11⟩ := h; obtain ⟨hs, -⟩ := _hr11
-  exact hs st hst
+  obtain ⟨t, t2, at_⟩ := h
+  refine ⟨t, t2, s.scratch, { eq := at_.eq, stage := fun st h => ?_, sections := at_.kept.sections }⟩
+  obtain ⟨st', h', hl, -⟩ := at_.kept.stage st h
+  exact ⟨st', h', hl⟩
 
 /-- The sections arena has a row more than the reply's records but the OPT
 row: `push` keeps one row for OPT whether the reply has it or not, so with no
@@ -132,8 +141,7 @@ theorem Keeps.room {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : respo
       rp.answers.val + rp.authorities.val + rp.glue.val + rp.extra.val) :
     Room MI s rp → Room MI s' rp' := by
   rintro ⟨rows, hr, hl⟩
-  obtain ⟨t, t2, rfl, _hr10⟩ := h; obtain ⟨-, hsec⟩ := _hr10
-  obtain ⟨rs', h', hl'⟩ := hsec rows hr
+  obtain ⟨rs', h', hl'⟩ := h.sections hr
   exact ⟨rs', h', by omega⟩
 
 /-- What one step of the lookup keeps: the server's arenas but the stage and
@@ -179,28 +187,70 @@ theorem Moves.trans {MI : responder.Memory M Z R B O S X} {k : Nat} {s s1 s2 : r
 /-! ## The stage and the sections -/
 
 theorem copied_take (x out : List U8) (fr dst i k : Nat) (hk : k ≤ dst) (hd : dst ≤ out.length) :
-    (DnsResponderEcho.copied x out fr dst i).take k = out.take k := by
-  unfold DnsResponderEcho.copied
+    (DnsEffect.Responder.Names.copied x out fr dst i).take k = out.take k := by
+  unfold DnsEffect.Responder.Names.copied
   rw [List.append_assoc, List.take_append_of_le_length (by simp; omega)]
   simp [List.take_take, Nat.min_eq_left hk]
 
 theorem slice_len_le (x : Slice U8) : x.length ≤ Usize.max := by
   have := x.property; simp only [Slice.length]; omega
 
-theorem Moves.of_keeps {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
+/-- `Moves` from `Keeps`, for a reply whose question, OPT and record counts
+are those of `rp` (by default, by `rfl`). -/
+theorem Moves.ofKeeps {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
     {rp rp' : responder.write.Reply} (h : Keeps MI k s s') (hk : k ≤ rp'.staged.val)
-    (h1 : rp'.qname_len = rp.qname_len) (h2 : rp'.echo = rp.echo) (h3 : rp'.qtype = rp.qtype)
-    (h4 : rp'.qclass = rp.qclass) (h5 : rp'.opt = rp.opt) (h6 : Room MI s rp → Room MI s' rp') :
+    (qname_len : rp'.qname_len = rp.qname_len := by rfl) (echo : rp'.echo = rp.echo := by rfl)
+    (qtype : rp'.qtype = rp.qtype := by rfl) (qclass : rp'.qclass = rp.qclass := by rfl)
+    (opt : rp'.opt = rp.opt := by rfl)
+    (counts : rp'.answers.val + rp'.authorities.val + rp'.glue.val + rp'.extra.val ≤
+      rp.answers.val + rp.authorities.val + rp.glue.val + rp.extra.val := by exact le_refl _) :
     Moves MI k s rp s' rp' :=
   {
     keeps := h,
     staged := hk,
-    qname_len := h1,
-    echo := h2,
-    qtype := h3,
-    qclass := h4,
-    opt := h5,
-    room := h6 }
+    qname_len := qname_len,
+    echo := echo,
+    qtype := qtype,
+    qclass := qclass,
+    opt := opt,
+    room := h.room counts }
+
+/-- `Moves` from `rp0`, for `rp` whose question and OPT are `rp0`'s and whose
+room is `rp0`'s (by default, by `rfl`): `negative`'s RCODE, say. -/
+theorem Moves.from {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
+    {rp0 rp rp' : responder.write.Reply} (h : Moves MI k s rp0 s' rp')
+    (qname_len : rp0.qname_len = rp.qname_len := by rfl) (echo : rp0.echo = rp.echo := by rfl)
+    (qtype : rp0.qtype = rp.qtype := by rfl) (qclass : rp0.qclass = rp.qclass := by rfl)
+    (opt : rp0.opt = rp.opt := by rfl) (room : Room MI s rp → Room MI s rp0 := by exact id) :
+    Moves MI k s rp s' rp' :=
+  {
+    keeps := h.keeps,
+    staged := h.staged,
+    qname_len := h.qname_len.trans qname_len,
+    echo := h.echo.trans echo,
+    qtype := h.qtype.trans qtype,
+    qclass := h.qclass.trans qclass,
+    opt := h.opt.trans opt,
+    room := fun r => h.room (room r) }
+
+/-- `Moves` to `rp'`, whose question and OPT are `rp0`'s and whose room is
+`rp0`'s (by default, by `rfl`): an RCODE or a staged length set after, say. -/
+theorem Moves.to {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
+    {rp rp0 rp' : responder.write.Reply} (h : Moves MI k s rp s' rp0)
+    (staged : k ≤ rp0.staged.val → k ≤ rp'.staged.val := by exact id)
+    (qname_len : rp'.qname_len = rp0.qname_len := by rfl) (echo : rp'.echo = rp0.echo := by rfl)
+    (qtype : rp'.qtype = rp0.qtype := by rfl) (qclass : rp'.qclass = rp0.qclass := by rfl)
+    (opt : rp'.opt = rp0.opt := by rfl) (room : Room MI s' rp0 → Room MI s' rp' := by exact id) :
+    Moves MI k s rp s' rp' :=
+  {
+    keeps := h.keeps,
+    staged := staged h.staged,
+    qname_len := qname_len.trans h.qname_len,
+    echo := echo.trans h.echo,
+    qtype := qtype.trans h.qtype,
+    qclass := qclass.trans h.qclass,
+    opt := opt.trans h.opt,
+    room := fun r => room (h.room r) }
 
 /-- Copying `len` octets of `x` from `fr` into the stage at `dst`, at or past
 its first `k` octets: the stage keeps its length and those octets, and a copy
@@ -213,29 +263,22 @@ theorem copy_keeps (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
     Keeps MI k s { s with arenas := { s.arenas with stage := back out' } } ∧
       (b = true → dst.val + len.val ≤ out.length) ∧
       MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok out := by
-  obtain ⟨out0, back0, hm, _hr9⟩ := hlaw.stage s.arenas.stage; obtain ⟨hr, hback⟩ := _hr9
-  rw [hm, ok.injEq, Prod.mk.injEq] at view
-  obtain ⟨e1, e2⟩ := view
-  subst e1 e2
-  obtain ⟨b1, out1, hc, _hr8⟩ := DnsResponderEcho.copy_spec x out0 fr len dst
-    (slice_len_le out0) (slice_len_le x)
-  obtain ⟨hiff, hb1, hb0⟩ := _hr8
-  rw [hc, ok.injEq, Prod.mk.injEq] at copy
-  obtain ⟨e3, e4⟩ := copy
-  subst e3 e4
-  have hl1 : out1.length = out0.length := by
-    cases b1
-    · rw [hb0 rfl]
-    · simp only [Slice.length]; rw [hb1 rfl]
-      exact DnsResponderEcho.copied_length _ _ _ _ _ (by have := (hiff.mp rfl).1; simpa [Slice.length] using this)
-        (by have := (hiff.mp rfl).2; simpa [Slice.length] using this)
-  refine ⟨Keeps.intro (back0 out1) s.arenas.sections rfl (fun st' h' => ?_) (fun rs h => ⟨rs, h, rfl⟩),
-    fun hb => (hiff.mp hb).2, hr⟩
-  rw [hr, ok.injEq] at h'; subst h'
-  refine ⟨out1, hback out1 hl1, hl1, ?_⟩
-  cases b1
-  · rw [hb0 rfl]
-  · rw [hb1 rfl]; exact copied_take _ _ _ _ _ _ hk (by have := (hiff.mp rfl).2; simp [Slice.length] at this; omega)
+  obtain ⟨out0, back0, v⟩ := hlaw.stage s.arenas.stage
+  rw [v.as_mut, ok.injEq, Prod.mk.injEq] at view
+  obtain ⟨rfl, rfl⟩ := view
+  have hc : out'.length = out0.length ∧ out'.val.take k = out0.val.take k ∧
+      (b = true → dst.val + len.val ≤ out0.length) := by
+    cases (DnsEffect.Responder.Names.copy_effect x fr len out0 dst b out').mp copy with
+    | refused misfit => exact ⟨rfl, rfl, fun h => by cases h⟩
+    | copied fitsX fitsOut written =>
+      refine ⟨?_, ?_, fun _ => fitsOut⟩
+      · simp only [Slice.length]; rw [written]
+        exact DnsEffect.Responder.Names.copied_length _ _ _ _ _ fitsX fitsOut
+      · rw [written]; exact copied_take _ _ _ _ _ _ hk (by simp only [Slice.length] at fitsOut; omega)
+  refine ⟨⟨back0 out', s.arenas.sections,
+    { eq := rfl, kept := { stage := fun st h => ?_, sections := fun rs h => ⟨rs, h, rfl⟩ } }⟩, hc.2.2, v.as_ref⟩
+  rw [v.as_ref, ok.injEq] at h; subst h
+  exact ⟨out', v.write_back out' hc.1, hc.1, hc.2.1⟩
 
 /-- `stage` appends `len` octets at the octets staged, or changes nothing. -/
 theorem stage_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
@@ -246,18 +289,17 @@ theorem stage_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
     (h : responder.write.Server.stage MI s rp x fr len = ok (o, s', rp')) :
     Moves MI k s rp s' rp' ∧ (∀ a, o = some a → a = rp.staged ∧ rp'.staged.val = a.val + len.val ∧
       a.val + len.val ≤ st.length) ∧ (o = none → rp' = rp) := by
-  cases (DnsEffect.Responder.Write.stage_effect MI s rp x fr len o s' rp').mp h with
-  | @copied out out' back i view copy grown =>
+  have run := (DnsEffect.Responder.Write.stage_effect MI s rp x fr len o s' rp').mp h
+  match run with
+  | .copied (i := i) (view := view) (copy := copy) (grown := grown) =>
     obtain ⟨hkeep, hfit, hr⟩ := copy_keeps MI hlaw s x fr len rp.staged k hk view copy
     rw [hst, ok.injEq] at hr; subst hr
-    refine ⟨Moves.of_keeps hkeep (by show k ≤ i.val; omega) rfl rfl rfl rfl rfl (hkeep.room (le_refl _)),
-      fun a ha => ?_, fun ha => (by cases ha)⟩
+    refine ⟨Moves.ofKeeps hkeep (by show k ≤ i.val; omega), fun a ha => ?_, fun ha => (by cases ha)⟩
     cases ha
     exact ⟨rfl, grown, hfit rfl⟩
-  | @refused out out' back view copy =>
+  | .refused (view := view) (copy := copy) =>
     obtain ⟨hkeep, -, -⟩ := copy_keeps MI hlaw s x fr len rp.staged k hk view copy
-    exact ⟨Moves.of_keeps hkeep hk rfl rfl rfl rfl rfl (hkeep.room (le_refl _)), fun a ha => (by cases ha),
-      fun _ => rfl⟩
+    exact ⟨Moves.ofKeeps hkeep hk, fun a ha => (by cases ha), fun _ => rfl⟩
 
 
 /-- The stage of `s` is `L` octets long. -/
@@ -267,20 +309,21 @@ def StageLen (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B
 theorem Keeps.stageLen {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
     (h : Keeps MI k s s') {L : Nat} (hL : StageLen MI s L) (hlaw : DnsResponderArena.MemoryLawful MI) :
     StageLen MI s' L := by
-  obtain ⟨st, _, _, _hr7⟩ := hlaw.stage s.arenas.stage; obtain ⟨hst, -⟩ := _hr7
-  obtain ⟨st', h', hl, -⟩ := h.stage hst
+  obtain ⟨st, _, v⟩ := hlaw.stage s.arenas.stage
+  obtain ⟨st', h', hl, -⟩ := h.stage v.as_ref
   intro x hx
   rw [h', ok.injEq] at hx; subst hx
-  rw [hl, hL st hst]
+  rw [hl, hL st v.as_ref]
 
 theorem Keeps.records_len {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
     (h : Keeps MI k s s') : s'.records_len = s.records_len := by
-  obtain ⟨t, t2, rfl, _hr6⟩ := h; obtain ⟨-, -⟩ := _hr6; rfl
+  obtain ⟨t, t2, at_⟩ := h; rw [at_.eq]
 
 theorem Keeps.record {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : responder.Server M Z R B O S X}
     (h : Keeps MI k s s') (i : Usize) :
     responder.store.Server.record MI s' i = responder.store.Server.record MI s i := by
-  obtain ⟨t, t2, rfl, _hr5⟩ := h; obtain ⟨-, -⟩ := _hr5; rfl
+  obtain ⟨t, t2, at_⟩ := h
+  exact DnsEffect.Responder.Store.record_same MI (by rw [at_.eq]) i
 
 theorem from_residual_err {T : Type} {r : core.result.Result Never responder.resolve.Full}
     {r1 : core.result.Result T responder.resolve.Full}
@@ -342,9 +385,9 @@ theorem stage_len_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
     (h : responder.write.Server.stage MI s rp x fr len = ok (o, s', rp')) :
     Moves MI k s rp s' rp' ∧ (∀ a, o = some a → a = rp.staged ∧ rp'.staged.val = a.val + len.val ∧
       a.val + len.val ≤ L) ∧ (o = none → rp' = rp) := by
-  obtain ⟨st, _, _, _hr4⟩ := hlaw.stage s.arenas.stage; obtain ⟨hst, -⟩ := _hr4
-  have := stage_moves MI hlaw s rp x fr len k hk st hst h
-  rw [hL st hst] at this; exact this
+  obtain ⟨st, _, v⟩ := hlaw.stage s.arenas.stage
+  have := stage_moves MI hlaw s rp x fr len k hk st v.as_ref h
+  rw [hL st v.as_ref] at this; exact this
 
 
 /-- `stage_octets` appends `len` octets of the octets arena at the octets
@@ -356,27 +399,26 @@ theorem stage_octets_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
     (h : responder.write.Server.stage_octets MI s rp fr len = ok (o, s', rp')) :
     Moves MI k s rp s' rp' ∧ (∀ a, o = some a → a = rp.staged ∧ rp'.staged.val = a.val + len.val ∧
       a.val + len.val ≤ L) ∧ (o = none → rp' = rp) := by
-  cases (DnsEffect.Responder.Write.stage_octets_effect MI s rp fr len o s' rp').mp h with
-  | @copied x out out' back i read view copy grown =>
-    obtain ⟨hkeep, hfit, hr⟩ := copy_keeps MI hlaw s x fr len rp.staged k hk view copy
-    refine ⟨Moves.of_keeps hkeep (by show k ≤ i.val; omega) rfl rfl rfl rfl rfl (hkeep.room (le_refl _)),
-      fun a ha => ?_, fun ha => (by cases ha)⟩
+  have run := (DnsEffect.Responder.Write.stage_octets_effect MI s rp fr len o s' rp').mp h
+  match run with
+  | .copied (out := out) (i := i) (view := view) (copy := copy) (grown := grown) .. =>
+    obtain ⟨hkeep, hfit, hr⟩ := copy_keeps MI hlaw s _ fr len rp.staged k hk view copy
+    refine ⟨Moves.ofKeeps hkeep (by show k ≤ i.val; omega), fun a ha => ?_, fun ha => (by cases ha)⟩
     cases ha
     exact ⟨rfl, grown, by rw [← hL out hr]; exact hfit rfl⟩
-  | @refused x out out' back read view copy =>
-    obtain ⟨hkeep, -, -⟩ := copy_keeps MI hlaw s x fr len rp.staged k hk view copy
-    exact ⟨Moves.of_keeps hkeep hk rfl rfl rfl rfl rfl (hkeep.room (le_refl _)), fun a ha => (by cases ha),
-      fun _ => rfl⟩
+  | .refused (view := view) (copy := copy) .. =>
+    obtain ⟨hkeep, -, -⟩ := copy_keeps MI hlaw s _ fr len rp.staged k hk view copy
+    exact ⟨Moves.ofKeeps hkeep hk, fun a ha => (by cases ha), fun _ => rfl⟩
 
 /-- `stage_again`'s copy keeps the stage's length and its octets before
 `at_`. -/
 theorem again_copy_keeps {fr len at_ i : Usize} {out out' : Slice U8}
     (h : DnsEffect.Responder.Write.AgainCopy fr len at_ i out out') :
     out'.length = out.length ∧ out'.val.take at_.val = out.val.take at_.val := by
-  induction h with
-  | done => exact ⟨rfl, rfl⟩
-  | step more read inside write succ rest ih =>
-    obtain ⟨hl, ht⟩ := ih
+  match h with
+  | .done .. => exact ⟨rfl, rfl⟩
+  | .step (inside := inside) (write := write) (rest := rest) .. =>
+    obtain ⟨hl, ht⟩ := again_copy_keeps rest
     refine ⟨by rw [hl]; simp only [Slice.length, write, List.length_set], ?_⟩
     rw [ht, write, List.take_set_of_le (by omega)]
 
@@ -389,55 +431,62 @@ theorem stage_again_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
     (h : responder.write.Server.stage_again MI s rp fr len = ok (o, s', rp')) :
     Moves MI k s rp s' rp' ∧ (∀ a, o = some a → a = rp.staged ∧ rp'.staged.val = a.val + len.val ∧
       a.val + len.val ≤ L) ∧ (o = none → rp' = rp) := by
-  obtain ⟨out0, back0, hm, _hr3⟩ := hlaw.stage s.arenas.stage; obtain ⟨hr, hback⟩ := _hr3
-  cases (DnsEffect.Responder.Write.stage_again_effect MI s rp fr len o s' rp').mp h with
-  | @copied out out' back i view source room copy grown =>
-    rw [hm, ok.injEq, Prod.mk.injEq] at view
-    obtain ⟨e1, e2⟩ := view
-    subst e1 e2
+  obtain ⟨out0, back0, v⟩ := hlaw.stage s.arenas.stage
+  have run := (DnsEffect.Responder.Write.stage_again_effect MI s rp fr len o s' rp').mp h
+  match run with
+  | .copied (out' := out') (i := i) (view := view) (room := room) (copy := copy) (grown := grown) .. =>
+    rw [v.as_mut, ok.injEq, Prod.mk.injEq] at view
+    obtain ⟨rfl, rfl⟩ := view
     obtain ⟨hl1, ht1⟩ := again_copy_keeps copy
     have hkeep : Keeps MI k s { s with arenas := { s.arenas with stage := back0 out' } } := by
-      refine Keeps.intro (back0 out') s.arenas.sections rfl (fun st h' => ?_) (fun rs h => ⟨rs, h, rfl⟩)
-      rw [hr, ok.injEq] at h'; subst h'
-      refine ⟨out', hback out' hl1, hl1, ?_⟩
+      refine ⟨back0 out', s.arenas.sections,
+        { eq := rfl, kept := { stage := fun st h' => ?_, sections := fun rs h => ⟨rs, h, rfl⟩ } }⟩
+      rw [v.as_ref, ok.injEq] at h'; subst h'
+      refine ⟨out', v.write_back out' hl1, hl1, ?_⟩
       have := congrArg (List.take k) ht1
       simpa [List.take_take, Nat.min_eq_left hk] using this
-    refine ⟨Moves.of_keeps hkeep (by show k ≤ i.val; omega) rfl rfl rfl rfl rfl id, fun a ha => ?_,
+    refine ⟨{ Moves.ofKeeps hkeep (by show k ≤ i.val; omega) with room := id }, fun a ha => ?_,
       fun ha => (by cases ha)⟩
     cases ha
-    exact ⟨rfl, grown, by rw [← hL out0 hr]; omega⟩
-  | @refused out back view below staged tooLong =>
-    rw [hm, ok.injEq, Prod.mk.injEq] at view
-    obtain ⟨e1, e2⟩ := view
-    subst e1 e2
+    exact ⟨rfl, grown, by rw [← hL out0 v.as_ref]; omega⟩
+  | .refused (view := view) .. =>
+    rw [v.as_mut, ok.injEq, Prod.mk.injEq] at view
+    obtain ⟨rfl, rfl⟩ := view
     have hkeep : Keeps MI k s { s with arenas := { s.arenas with stage := back0 out0 } } :=
-      Keeps.intro (back0 out0) s.arenas.sections rfl
-        (fun st h' => by rw [hr, ok.injEq] at h'; subst h'; exact ⟨out0, hback out0 rfl, rfl, rfl⟩)
-        (fun rs h => ⟨rs, h, rfl⟩)
-    exact ⟨Moves.of_keeps hkeep hk rfl rfl rfl rfl rfl id, fun a ha => (by cases ha), fun _ => rfl⟩
+      ⟨back0 out0, s.arenas.sections,
+        { eq := rfl,
+          kept := {
+            stage := fun st h' => by
+              rw [v.as_ref, ok.injEq] at h'; subst h'; exact ⟨out0, v.write_back out0 rfl, rfl, rfl⟩,
+            sections := fun rs h => ⟨rs, h, rfl⟩ } }⟩
+    exact ⟨{ Moves.ofKeeps hkeep hk with room := id }, fun a ha => (by cases ha), fun _ => rfl⟩
 
 /-- `put` rewrites one row of the sections arena, or nothing. -/
 theorem put_keeps (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     (s : responder.Server M Z R B O S X) (n : Usize) (rec : fictionet_proto_dns.dns_message.Record) (k : Nat)
     {b : Bool} {s' : responder.Server M Z R B O S X}
     (h : responder.write.Server.put MI s n rec = ok (b, s')) : Keeps MI k s s' := by
-  obtain ⟨rows0, back0, hm, _hr2⟩ := hlaw.sections s.arenas.sections; obtain ⟨hr, hback⟩ := _hr2
+  obtain ⟨rows0, back0, v⟩ := hlaw.sections s.arenas.sections
   cases (DnsEffect.Responder.Write.put_effect MI s n rec b s').mp h with
-  | @outside rows back view out =>
-    rw [hm, ok.injEq, Prod.mk.injEq] at view
-    obtain ⟨e1, e2⟩ := view
-    subst e1 e2
-    exact Keeps.intro s.arenas.stage (back0 rows0) rfl (fun st h => ⟨st, h, rfl, rfl⟩)
-      (fun rs h => by rw [hr, ok.injEq] at h; subst h; exact ⟨_, hback _ rfl, rfl⟩)
-  | @stored rows back view inside =>
-    rw [hm, ok.injEq, Prod.mk.injEq] at view
-    obtain ⟨e1, e2⟩ := view
-    subst e1 e2
-    exact Keeps.intro s.arenas.stage (back0 (rows0.set n rec)) rfl (fun st h => ⟨st, h, rfl, rfl⟩)
-      (fun rs h => by
-        rw [hr, ok.injEq] at h; subst h
-        exact ⟨rows0.set n rec, hback _ (by simp [Slice.set, Slice.setAtNat, Slice.length]),
-          by simp [Slice.set, Slice.setAtNat, Slice.length]⟩)
+  | outside view out =>
+    rw [v.as_mut, ok.injEq, Prod.mk.injEq] at view
+    obtain ⟨rfl, rfl⟩ := view
+    exact ⟨s.arenas.stage, back0 rows0,
+      { eq := rfl,
+        kept := {
+          stage := fun st h => ⟨st, h, rfl, rfl⟩,
+          sections := fun rs h => by rw [v.as_ref, ok.injEq] at h; subst h; exact ⟨_, v.write_back _ rfl, rfl⟩ } }⟩
+  | stored view inside =>
+    rw [v.as_mut, ok.injEq, Prod.mk.injEq] at view
+    obtain ⟨rfl, rfl⟩ := view
+    exact ⟨s.arenas.stage, back0 (rows0.set n rec),
+      { eq := rfl,
+        kept := {
+          stage := fun st h => ⟨st, h, rfl, rfl⟩,
+          sections := fun rs h => by
+            rw [v.as_ref, ok.injEq] at h; subst h
+            exact ⟨rows0.set n rec, v.write_back _ (by simp [Slice.set, Slice.setAtNat, Slice.length]),
+              by simp [Slice.set, Slice.setAtNat, Slice.length]⟩ } }⟩
 
 /-- `push` puts one row in a section, or nothing. -/
 theorem push_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
@@ -446,12 +495,13 @@ theorem push_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
     {r : core.result.Result Unit responder.resolve.Full} {s' : responder.Server M Z R B O S X}
     {rp' : responder.write.Reply}
     (h : responder.resolve.Server.push MI s rp part rec = ok (r, s', rp')) : Moves MI k s rp s' rp' := by
-  cases (DnsEffect.Responder.Resolve.push_effect s rp part rec r s' rp').mp h with
-  | full view fits over => exact Moves.refl MI s rp hk
-  | refused view room at_ put =>
+  have run := (DnsEffect.Responder.Resolve.push_effect s rp part rec r s' rp').mp h
+  match run with
+  | .full .. => exact Moves.refl MI s rp hk
+  | .refused (put := put) .. =>
     have hkp := put_keeps MI hlaw s _ rec k put
-    exact Moves.of_keeps hkp hk rfl rfl rfl rfl rfl (hkp.room (le_refl _))
-  | @pushed rows n s1 rp1 view room at_ put grown =>
+    exact Moves.ofKeeps hkp hk
+  | .pushed (rows := rows) (n := n) (view := view) (room := room) (put := put) (grown := grown) .. =>
     have hkp := put_keeps MI hlaw s n rec k put
     -- the guard: the records, one more, and the OPT row's place fit
     have hneed : rp.answers.val + rp.authorities.val + rp.glue.val + rp.extra.val + 2 ≤ rows.length := by
@@ -460,11 +510,10 @@ theorem push_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
       omega
     have hroom : Room MI s rp → Room MI s' rp' := by
       intro _
-      obtain ⟨t, t2, he, _hr1⟩ := hkp; obtain ⟨-, hs2⟩ := _hr1
-      obtain ⟨rs', h', hl'⟩ := hs2 rows view
-      refine ⟨rs', by rw [he]; exact h', ?_⟩
+      obtain ⟨rs', h', hl'⟩ := hkp.sections view
+      refine ⟨rs', h', ?_⟩
       cases grown <;> dsimp only <;> omega
-    cases grown <;> exact Moves.of_keeps hkp hk rfl rfl rfl rfl rfl hroom
+    cases grown <;> exact { Moves.ofKeeps hkp hk with room := hroom }
 
 /-- How `add` names the row's owner keeps the server and the reply. -/
 theorem named_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
@@ -488,13 +537,15 @@ theorem add_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
     (h : responder.resolve.Server.add MI s rp part i owner = ok (r, s', rp')) :
     Moves MI k s rp s' rp' ∧ ∀ row, responder.store.Server.record MI s i = ok row →
       ∀ d, r = .Ok d → d.val + row.data_len.val ≤ L := by
-  cases (DnsEffect.Responder.Resolve.add_effect MI s rp part i owner r s' rp').mp h with
-  | noOwner read named => exact ⟨named_moves MI hlaw k L hk hL named, fun _ _ d hd => by cases hd⟩
-  | noData read named stage =>
+  have run := (DnsEffect.Responder.Resolve.add_effect MI s rp part i owner r s' rp').mp h
+  match run with
+  | .noOwner (named := named) .. => exact ⟨named_moves MI hlaw k L hk hL named, fun _ _ d hd => by cases hd⟩
+  | .noData (named := named) (stage := stage) .. =>
     have hm1 := named_moves MI hlaw k L hk hL named
     have hm2 := (stage_octets_moves MI hlaw _ _ _ _ k hm1.staged L (hm1.keeps.stageLen hL hlaw) stage).1
     exact ⟨hm1.trans hm2, fun _ _ d hd => by cases hd⟩
-  | @pushed row at_ e data de s1 s2 s3 rp1 rp2 rp3 rec r0 read named stage dataEnd built push =>
+  | .pushed (s2 := s2) (reply2 := rp2) (data := data) (rec := rec) (r := r0) (read := read) (named := named) (stage := stage)
+      (push := push) .. =>
     have hm1 := named_moves MI hlaw k L hk hL named
     obtain ⟨hm2, ho2, -⟩ :=
       stage_octets_moves MI hlaw _ _ _ _ k hm1.staged L (hm1.keeps.stageLen hL hlaw) stage
@@ -517,15 +568,12 @@ theorem negative_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
     {rp' : responder.write.Reply}
     (h : responder.resolve.Server.negative MI s rp z rcode = ok (r, s', rp')) : Moves MI k s rp s' rp' := by
   -- the RCODE `negative` sets is not a field `Moves` keeps
-  have conv : ∀ {s1 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply},
-      Moves MI k s { rp with rcode := rcode } s1 rp1 → Moves MI k s rp s1 rp1 := fun hm1 =>
-    Moves.of_keeps hm1.keeps hm1.staged hm1.qname_len hm1.echo hm1.qtype hm1.qclass hm1.opt hm1.room
-  cases (DnsEffect.Responder.Resolve.negative_effect MI s rp z rcode r s' rp').mp h with
-  | full soa add => exact conv (add_moves MI hlaw s { rp with rcode := rcode } _ _ _ k hk L hL add).1
-  | added soa add fits last readRow put =>
-    have hm1 := conv (add_moves MI hlaw s { rp with rcode := rcode } _ _ _ k hk L hL add).1
-    have hk2 := put_keeps MI hlaw _ _ _ k put
-    exact hm1.trans (Moves.of_keeps hk2 hm1.staged rfl rfl rfl rfl rfl (hk2.room (le_refl _)))
+  have run := (DnsEffect.Responder.Resolve.negative_effect MI s rp z rcode r s' rp').mp h
+  match run with
+  | .full (add := add) .. => exact (add_moves MI hlaw s { rp with rcode := rcode } _ _ _ k hk L hL add).1.from
+  | .added (add := add) (put := put) .. =>
+    have hm1 : Moves MI k s rp _ _ := (add_moves MI hlaw s { rp with rcode := rcode } _ _ _ k hk L hL add).1.from
+    exact hm1.trans (Moves.ofKeeps (put_keeps MI hlaw _ _ _ k put) hm1.staged)
 
 theorem add_one_val {i j : Usize} (h : i + 1#usize = ok j) : j.val = i.val + 1 := by
   have := DnsResponderStore.add_val h; simpa using this
@@ -540,15 +588,15 @@ theorem addresses_of_walk_moves (MI : responder.Memory M Z R B O S X) (hlaw : Dn
     {rp' : responder.write.Reply}
     (w : DnsEffect.Responder.Resolve.AddressesOf.Walk MI t six cls part s rp i r s' rp') :
     k ≤ rp.staged.val → StageLen MI s L → Moves MI k s rp s' rp' := by
-  induction w with
-  | done past => intro hk _; exact Moves.refl MI _ _ hk
-  | pass at_ step rest ih => exact ih
-  | present at_ rrset record inReply step rest ih => exact ih
-  | added at_ rrset record add step rest ih =>
+  match w with
+  | .done .. => intro hk _; exact Moves.refl MI _ _ hk
+  | .pass (rest := rest) .. => exact addresses_of_walk_moves MI hlaw k L rest
+  | .present (rest := rest) .. => exact addresses_of_walk_moves MI hlaw k L rest
+  | .added (add := add) (rest := rest) .. =>
     intro hk hL
     have hm1 := (add_moves MI hlaw _ _ _ _ _ k hk L hL add).1
-    exact hm1.trans (ih hm1.staged (hm1.keeps.stageLen hL hlaw))
-  | full at_ rrset record add => intro hk hL; exact (add_moves MI hlaw _ _ _ _ _ k hk L hL add).1
+    exact hm1.trans (addresses_of_walk_moves MI hlaw k L rest hm1.staged (hm1.keeps.stageLen hL hlaw))
+  | .full (add := add) .. => intro hk hL; exact (add_moves MI hlaw _ _ _ _ _ k hk L hL add).1
 
 /-- `addresses_of` adds address rows, or ends with `Full`. -/
 theorem addresses_of_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
@@ -567,15 +615,15 @@ theorem addresses_walk_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsRe
     {rp' : responder.write.Reply}
     (w : DnsEffect.Responder.Resolve.Addresses.Walk MI stop pick s rp n r s' rp') :
     k ≤ rp.staged.val → StageLen MI s L → Moves MI k s rp s' rp' := by
-  induction w with
-  | done past => intro hk _; exact Moves.refl MI _ _ hk
-  | noTarget at_ step rest ih => exact ih
-  | notTaken at_ notTaken step rest ih => exact ih
-  | taken at_ taken addrs step rest ih =>
+  match w with
+  | .done .. => intro hk _; exact Moves.refl MI _ _ hk
+  | .noTarget (rest := rest) .. => exact addresses_walk_moves MI hlaw k L rest
+  | .notTaken (rest := rest) .. => exact addresses_walk_moves MI hlaw k L rest
+  | .taken (addrs := addrs) (rest := rest) .. =>
     intro hk hL
     have hm1 := addresses_of_moves MI hlaw k L _ _ _ _ _ _ hk hL addrs
-    exact hm1.trans (ih hm1.staged (hm1.keeps.stageLen hL hlaw))
-  | full at_ taken addrs => intro hk hL; exact addresses_of_moves MI hlaw k L _ _ _ _ _ _ hk hL addrs
+    exact hm1.trans (addresses_walk_moves MI hlaw k L rest hm1.staged (hm1.keeps.stageLen hL hlaw))
+  | .full (addrs := addrs) .. => intro hk hL; exact addresses_of_moves MI hlaw k L _ _ _ _ _ _ hk hL addrs
 
 /-- `addresses` adds the addresses of the targets of rows `fr` to `upto`. -/
 theorem addresses_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
@@ -601,15 +649,15 @@ theorem referral_walk_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsRes
     {rp' : responder.write.Reply}
     (w : DnsEffect.Responder.Resolve.Referral.Walk MI z owner s rp i r s' rp') :
     k ≤ rp.staged.val → StageLen MI s L → Moves MI k s rp s' rp' := by
-  induction w with
-  | pass cut step rest ih => exact ih
-  | added cut add step rest ih =>
+  match w with
+  | .pass (rest := rest) .. => exact referral_walk_moves MI hlaw k L rest
+  | .added (add := add) (rest := rest) .. =>
     intro hk hL
     have hm1 := (add_moves MI hlaw _ _ _ _ _ k hk L hL add).1
-    exact hm1.trans (ih hm1.staged (hm1.keeps.stageLen hL hlaw))
-  | full cut add => intro hk hL; exact (add_moves MI hlaw _ _ _ _ _ k hk L hL add).1
-  | glueFull past stop_ glue => intro hk hL; exact addresses_moves MI hlaw k L _ _ _ _ _ hk hL glue
-  | tail past stop_ glue others =>
+    exact hm1.trans (referral_walk_moves MI hlaw k L rest hm1.staged (hm1.keeps.stageLen hL hlaw))
+  | .full (add := add) .. => intro hk hL; exact (add_moves MI hlaw _ _ _ _ _ k hk L hL add).1
+  | .glueFull (glue := glue) .. => intro hk hL; exact addresses_moves MI hlaw k L _ _ _ _ _ hk hL glue
+  | .tail (glue := glue) (others := others) .. =>
     intro hk hL
     have hm1 := addresses_moves MI hlaw k L _ _ _ _ _ hk hL glue
     exact hm1.trans (addresses_moves MI hlaw k L _ _ _ _ _ hm1.staged (hm1.keeps.stageLen hL hlaw) others)
@@ -619,8 +667,6 @@ theorem referral_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
     (hk : k ≤ rp.staged.val) (hL : StageLen MI s L) {r s' rp'}
     (h : responder.resolve.Server.referral MI s rp z cut = ok (r, s', rp')) : Moves MI k s rp s' rp' := by
   cases (DnsEffect.Responder.Resolve.referral_effect MI s rp z cut r s' rp').mp h with
-  | mk read walk =>
-    have hm := referral_walk_moves MI hlaw k L walk hk hL
-    exact Moves.of_keeps hm.keeps hm.staged hm.qname_len hm.echo hm.qtype hm.qclass hm.opt hm.room
+  | mk read walk => exact (referral_walk_moves MI hlaw k L walk hk hL).from
 
 end DnsResponderLookupFrame

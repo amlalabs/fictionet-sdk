@@ -239,7 +239,8 @@ theorem to_walk0 {s : responder.Server M Z R B O S X} {reply : responder.write.R
         have cell : At MI s z at_ qtype i row true := .taken lt' read selects ht octets view owner
         cases fresh
         · simp only [Bool.false_eq_true, ↓reduceIte] at h
-          obtain ⟨⟨ra, s1, reply1⟩, once, h⟩ := bind_inv h
+          obtain ⟨ra, s1, reply1, hbind⟩ := bind_inv3 h
+          have once := hbind.run; have h := hbind.rest
           simp only [uncurry_apply_pair] at h
           cases ra with
           | Ok u =>
@@ -256,7 +257,8 @@ theorem to_walk0 {s : responder.Server M Z R B O S X} {reply : responder.write.R
             obtain ⟨rfl, rfl, rfl⟩ := triple_inj h
             exact .full cell (.once rfl once)
         · simp only [↓reduceIte] at h
-          obtain ⟨⟨ra, s1, reply1⟩, add, h⟩ := bind_inv h
+          obtain ⟨ra, s1, reply1, hbind⟩ := bind_inv3 h
+          have add := hbind.run; have h := hbind.rest
           simp only [uncurry_apply_pair] at h
           cases ra with
           | Ok d =>
@@ -276,7 +278,8 @@ theorem to_walk0 {s : responder.Server M Z R B O S X} {reply : responder.write.R
     by_cases zero : added = 0#i32
     · subst zero
       simp only [↓reduceIte] at h
-      obtain ⟨⟨r, s1, reply1⟩, neg, h⟩ := bind_inv h
+      obtain ⟨r, s1, reply1, hbind⟩ := bind_inv3 h
+      have neg := hbind.run; have h := hbind.rest
       simp only [uncurry_apply_pair] at h
       cases r with
       | Ok u =>
@@ -289,7 +292,8 @@ theorem to_walk0 {s : responder.Server M Z R B O S X} {reply : responder.write.R
         obtain ⟨rfl, rfl, rfl⟩ := triple_inj h
         exact .nodata (r := .Err ()) past neg
     · simp only [eq_false zero, ↓reduceIte] at h
-      obtain ⟨⟨r, s1, reply1⟩, addl, h⟩ := bind_inv h
+      obtain ⟨r, s1, reply1, hbind⟩ := bind_inv3 h
+      have addl := hbind.run; have h := hbind.rest
       simp only [uncurry_apply_pair] at h
       cases r with
       | Ok u =>
@@ -400,7 +404,8 @@ theorem to_walk1 {s : responder.Server M Z R B O S X} {reply : responder.write.R
         have cell : At MI s z at_ qtype i row true := .taken lt' read selects ht octets view owner
         cases fresh
         · simp only [Bool.false_eq_true, ↓reduceIte] at h
-          obtain ⟨⟨ra, s1, reply1⟩, once, h⟩ := bind_inv h
+          obtain ⟨ra, s1, reply1, hbind⟩ := bind_inv3 h
+          have once := hbind.run; have h := hbind.rest
           simp only [uncurry_apply_pair] at h
           cases ra with
           | Ok u =>
@@ -417,7 +422,8 @@ theorem to_walk1 {s : responder.Server M Z R B O S X} {reply : responder.write.R
             obtain ⟨rfl, rfl, rfl⟩ := triple_inj h
             exact .full cell (.once rfl once)
         · simp only [↓reduceIte] at h
-          obtain ⟨⟨ra, s1, reply1⟩, add, h⟩ := bind_inv h
+          obtain ⟨ra, s1, reply1, hbind⟩ := bind_inv3 h
+          have add := hbind.run; have h := hbind.rest
           simp only [uncurry_apply_pair] at h
           cases ra with
           | Ok d =>
@@ -437,7 +443,8 @@ theorem to_walk1 {s : responder.Server M Z R B O S X} {reply : responder.write.R
     by_cases zero : added = 0#i32
     · subst zero
       simp only [↓reduceIte] at h
-      obtain ⟨⟨r, s1, reply1⟩, neg, h⟩ := bind_inv h
+      obtain ⟨r, s1, reply1, hbind⟩ := bind_inv3 h
+      have neg := hbind.run; have h := hbind.rest
       simp only [uncurry_apply_pair] at h
       cases r with
       | Ok u =>
@@ -450,7 +457,8 @@ theorem to_walk1 {s : responder.Server M Z R B O S X} {reply : responder.write.R
         obtain ⟨rfl, rfl, rfl⟩ := triple_inj h
         exact .nodata (r := .Err ()) past neg
     · simp only [eq_false zero, ↓reduceIte] at h
-      obtain ⟨⟨r, s1, reply1⟩, addl, h⟩ := bind_inv h
+      obtain ⟨r, s1, reply1, hbind⟩ := bind_inv3 h
+      have addl := hbind.run; have h := hbind.rest
       simp only [uncurry_apply_pair] at h
       cases r with
       | Ok u =>
@@ -511,7 +519,8 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
       exact .noCname beside hw view first (to_walk0 h)
     | some c =>
       simp only at h
-      obtain ⟨⟨ra, s1, reply1⟩, add, h⟩ := bind_inv h
+      obtain ⟨ra, s1, reply1, hbind⟩ := bind_inv3 h
+      have add := hbind.run; have h := hbind.rest
       simp only [uncurry_apply_pair] at h
       cases ra with
       | Ok d =>
@@ -524,6 +533,29 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
         simp only [branch_err, bind_ok, residual_err] at h
         obtain ⟨rfl, rfl, rfl⟩ := triple_inj h
         exact .cnameFull beside hw view first add
+
+/-- A zone row the walk reads is a row in use. -/
+theorem At.lt {s : responder.Server M Z R B O S X} {z at_ : Usize} {qtype : Std.U16} {i : Usize}
+    {row : responder.RecordRow} {b : Bool} (h : At MI s z at_ qtype i row b) : i.val < s.records_len.val := by
+  cases h with
+  | untaken lt => exact lt
+  | taken lt => exact lt
+
+/-- The walk never goes on to another name. -/
+theorem Walk.not_next {z at_ : Usize} {qtype : Std.U16} {fresh : Bool} {s : responder.Server M Z R B O S X}
+    {reply : responder.write.Reply} {added : I32} {i : Usize}
+    {res : core.result.Result responder.resolve.Step responder.resolve.Full}
+    {s' : responder.Server M Z R B O S X} {reply' : responder.write.Reply}
+    (w : Walk MI z at_ qtype fresh s reply added i res s' reply') :
+    ∀ a l, res ≠ .Ok (.Next a l) := by
+  induction w with
+  | pass cell step rest ih => exact ih
+  | put cell put count step rest ih => exact ih
+  | full cell put => intro a l h; cases h
+  | @nodata s s1 reply reply1 i r past neg =>
+    intro a l h; cases r <;> simp [doneOr] at h
+  | @answered s s1 reply reply1 added i r past some addl =>
+    intro a l h; cases r <;> simp [doneOr] at h
 
 end Node
 

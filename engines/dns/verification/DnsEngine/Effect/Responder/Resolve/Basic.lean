@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import DnsEngine.Effect.Lib.Bind
 
 /-! # Small facts the effect files of `responder::resolve` share
 
@@ -30,8 +31,25 @@ theorem bind_inv {α β : Type _} {m : Result α} {f : α → Result β} {y : β
     have h1 : (ok y : Result β) ⦃ fun _ => True ⦄ := by simp
     rw [← h] at h1; simp at h1
 
-theorem ok_inj {α : Type _} {x y : α} (h : (ok x : Result α) = ok y) : x = y := by
-  simpa using h
+/-- A bound step that returns a result, a server and a reply, read by name:
+the step ran to `(a, b, c)` and the rest ran from there. -/
+structure Bound3 {α β γ δ : Type _} (m : Result (α × β × γ)) (f : α × β × γ → Result δ) (y : δ)
+    (a : α) (b : β) (c : γ) : Prop where
+  run : m = ok (a, b, c)
+  rest : f (a, b, c) = ok y
+
+theorem bind_inv3 {α β γ δ : Type _} {m : Result (α × β × γ)} {f : α × β × γ → Result δ} {y : δ}
+    (h : (m >>= f) = ok y) : ∃ a b c, Bound3 m f y a b c := by
+  cases hm : m with
+  | ret x => rw [hm] at h; simp only [bind_tc_ok] at h; exact ⟨x.1, x.2.1, x.2.2, { run := rfl, rest := h }⟩
+  | vis e k =>
+    rw [hm, bind_tc_vis] at h
+    have h1 : (ok y : Result δ) ⦃ fun _ => True ⦄ := by simp
+    rw [← h] at h1; simp at h1
+  | div =>
+    rw [hm, bind_tc_div] at h
+    have h1 : (ok y : Result δ) ⦃ fun _ => True ⦄ := by simp
+    rw [← h] at h1; simp at h1
 
 theorem triple_inj {α β γ : Type _} {a a' : α} {b b' : β} {c c' : γ}
     (h : (ok (a, b, c) : Result (α × β × γ)) = ok (a', b', c')) : a = a' ∧ b = b' ∧ c = c' := by
@@ -93,15 +111,15 @@ theorem branch_cases {T : Type} {r : core.result.Result T responder.resolve.Full
     (h : core.result.Result.Insts.CoreOpsTry.branch r = ok cf) :
     (∃ v, r = .Ok v ∧ cf = .Continue v) ∨ (r = .Err () ∧ cf = .Break (.Err ())) := by
   cases r with
-  | Ok v => exact Or.inl ⟨v, rfl, (ok_inj h).symm⟩
-  | Err e => exact Or.inr ⟨rfl, (ok_inj h).symm⟩
+  | Ok v => exact Or.inl ⟨v, rfl, (DnsEffect.Lib.ok_inj h).symm⟩
+  | Err e => exact Or.inr ⟨rfl, (DnsEffect.Lib.ok_inj h).symm⟩
 
 theorem residual_cases {T : Type} {res : core.result.Result Never responder.resolve.Full}
     {r : core.result.Result T responder.resolve.Full}
     (h : core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual T
       (core.convert.FromSame responder.resolve.Full) res = ok r) (he : res = .Err ()) :
     r = .Err () := by
-  subst he; rw [residual_err] at h; exact (ok_inj h).symm
+  subst he; rw [residual_err] at h; exact (DnsEffect.Lib.ok_inj h).symm
 
 /-- The step a lookup answers after a call that ends the answer: `Done`, or
 the call's `Full`. -/

@@ -38,8 +38,8 @@ private theorem delegating_walk_step (s : responder.Server M Z R B O S X) (zone 
     (hi : i.val < s.records_len.val) :
     responder.store.Server.delegating_loop MI s zone z i = ok v ↔
       Delegating.Hit MI s zone z i v ∨
-        (Delegating.Pass MI s zone z i ∧ ∃ i1 : Usize, i1.val = i.val + 1 ∧
-          responder.store.Server.delegating_loop MI s zone z i1 = ok v) := by
+        (∃ i1 : Usize, ScanPast (Delegating.Pass MI s zone z) i i1 (
+          responder.store.Server.delegating_loop MI s zone z i1 = ok v)) := by
   obtain ⟨i1, hi1, hi1v⟩ := usize_succ_lt i s.records_len hi
   have hlt : i < s.records_len := by scalar_tac
   rw [responder.store.Server.delegating_loop]
@@ -55,22 +55,23 @@ private theorem delegating_walk_step (s : responder.Server M Z R B O S X) (zone 
       · rw [ite_no Bool.false_ne_true] at h
         obtain ⟨j, hj, h⟩ := bind_ok_iff.mp h
         rw [hi1] at hj
-        have hj' := ok_inj hj
+        have hj' := DnsEffect.Lib.ok_inj hj
         subst hj'
-        exact Or.inr ⟨Delegating.Pass.miss hrow hc ho hb, i1, hi1v, h⟩
+        exact Or.inr ⟨i1, { pass := Delegating.Pass.miss hrow hc ho hb, succ := hi1v, rest := h }⟩
       · rw [ite_yes rfl] at h
-        rw [← ok_inj h]; exact Or.inl (Delegating.Hit.mk hrow hc ho hb)
+        rw [← DnsEffect.Lib.ok_inj h]; exact Or.inl (Delegating.Hit.mk hrow hc ho hb)
     · rw [ite_no hc] at h
       obtain ⟨j, hj, h⟩ := bind_ok_iff.mp h
       rw [hi1] at hj
-      have hj' := ok_inj hj
+      have hj' := DnsEffect.Lib.ok_inj hj
       subst hj'
-      exact Or.inr ⟨Delegating.Pass.other hrow hc, i1, hi1v, h⟩
-  · rintro (hit | ⟨pass, j, hj, hf⟩)
+      exact Or.inr ⟨i1, { pass := Delegating.Pass.other hrow hc, succ := hi1v, rest := h }⟩
+  · rintro (hit | ⟨j, hpast⟩)
     · cases hit with
       | mk hrow hc ho hb =>
         simp only [hrow, bind_ok, ite_yes hc, ho, hb, ↓reduceIte]
-    · have he : j = i1 := usize_eq (hj.trans hi1v.symm)
+    · have pass := hpast.pass; have hj := hpast.succ; have hf := hpast.rest
+      have he : j = i1 := usize_eq (hj.trans hi1v.symm)
       subst he
       cases pass with
       | other hrow hc =>

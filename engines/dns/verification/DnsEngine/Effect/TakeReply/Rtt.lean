@@ -195,10 +195,10 @@ theorem remove_all_total (s : slots.Slots Rtt 1024#usize) (k : rtt.RttFor)
   have hN : (1024#usize : Std.Usize).val = 1024 := rfl
   obtain ⟨at0, hat0⟩ := find_from_loop_total rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt
     s k (rtt_test_total k) _ 0#usize rfl
-  obtain ⟨⟨rows1, order1, count1⟩, hres, hcnt1, hmem1⟩ := remove_all_loop_spec
+  obtain ⟨res, hres, hcnt1, hmem1⟩ := remove_all_loop_spec
     Rtt.Insts.CoreMarkerCopy rtt.RttFor.Insts.Fictionet_engine_dnsTableTestRtt
     k (rtt_test_total k) _ s at0 rfl (by rw [hN]; exact hcnt)
-  refine ⟨{ s with rows := rows1, order := order1, count := count1 }, ?_,
+  refine ⟨{ s with rows := res.fst, order := res.snd.fst, count := res.snd.snd }, ?_,
     le_of_le_of_eq hcnt1 hN, fun v hv => hent v (hmem1 v hv)⟩
   unfold slots.Slots.remove_all
   simp only [slots.Slots.find_from, hat0, bind_ok, bind_tc_ok, hres]

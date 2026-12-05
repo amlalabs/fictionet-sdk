@@ -1,4 +1,5 @@
 import DnsEngine.Lemmas.Responder.Lookup.RRSets
+import DnsEngine.Lemmas.Responder.MessageFields
 
 /-! # `DoneContent` from its groups, and the responder's runs
 
@@ -124,16 +125,6 @@ structure DoneGroups (MI : responder.Memory M Z R B O S X) : Prop where
 
 
 
-/-- `Dns.ResponseRRSetRules` from its five rules (RFC 2181 5.2, 5.3, 7.1). -/
-theorem rrsetRules_of {m : Dns.Message}
-    (ttls : ∀ a ∈ m.records, ∀ b ∈ m.records, Dns.SameRRSet a b → a.ttlRaw = b.ttlRaw)
-    (noDup : m.records.Pairwise (fun a b => ¬ Dns.SameRR a b))
-    (answerSep : ∀ a ∈ m.answer, ∀ b ∈ m.authority ++ m.additionalRRs, ¬ Dns.SameRRSet a b)
-    (authoritySep : ∀ a ∈ m.authority, ∀ b ∈ m.additionalRRs, ¬ Dns.SameRRSet a b)
-    (noSoa : ∀ r ∈ m.additionalRRs, r.type.val ≠ Dns.RRType.soa) : Dns.ResponseRRSetRules m := by
-  refine ⟨ttls, noDup, answerSep, ?_⟩
-  exact ⟨authoritySep, noSoa⟩
-
 /-- `DoneContent` from its groups: the sender rules from `AllFrom` and the
 RCODE bound (`DnsResponderLookupSend.senderRules_built`), no SOA in the
 additional section from `AllFrom` (`noSoaAdditional_built`), the rest from
@@ -156,7 +147,9 @@ theorem doneContent_of_groups (MI : responder.Memory M Z R B O S X) (G : DoneGro
   refine ⟨hrc, fun addresses => {
     fits := G.fits hc,
     send := ?_,
-    rules := rrsetRules_of (G.ttls hc) (G.noDup hc) (G.answerSep hc) (G.authoritySep hc) ?_,
+    rules := DnsResponderSpec.responseRRSetRules_iff.mpr
+      { ttls := G.ttls hc, no_dup := G.noDup hc, answer_sep := G.answerSep hc,
+        authority_sep := G.authoritySep hc, no_soa := ?_ },
     aa := G.aa hc addresses,
     rrsets := G.rrsets hc addresses,
     addrs := G.addrs hc addresses,

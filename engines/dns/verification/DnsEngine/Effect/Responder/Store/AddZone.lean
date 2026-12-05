@@ -122,7 +122,7 @@ theorem add_zone_effect (s : responder.Server M Z R B O S X) (origin : Slice U8)
     cases b
     case false =>
       rw [ite_no Bool.false_ne_true] at h
-      have e := ok_inj h
+      have e := DnsEffect.Lib.ok_inj h
       simp only [Prod.mk.injEq] at e
       obtain ⟨e1, e2⟩ := e
       subst e1 e2
@@ -130,7 +130,7 @@ theorem add_zone_effect (s : responder.Server M Z R B O S X) (origin : Slice U8)
     rw [ite_yes rfl] at h
     by_cases hd : (((«class» = 0#u16) || («class» >= 254#u16)) || (soa_ttl >= 2147483648#u32)) = true
     · rw [ite_yes hd] at h
-      have e := ok_inj h
+      have e := DnsEffect.Lib.ok_inj h
       simp only [Prod.mk.injEq] at e
       obtain ⟨e1, e2⟩ := e
       subst e1 e2
@@ -139,7 +139,7 @@ theorem add_zone_effect (s : responder.Server M Z R B O S X) (origin : Slice U8)
     obtain ⟨b1, hb1, h⟩ := bind_ok_iff.mp h
     by_cases hn : ((ns.kind != responder.store.NS) || (¬ b1)) = true
     · rw [ite_yes hn] at h
-      have e := ok_inj h
+      have e := DnsEffect.Lib.ok_inj h
       simp only [Prod.mk.injEq] at e
       obtain ⟨e1, e2⟩ := e
       subst e1 e2
@@ -148,7 +148,7 @@ theorem add_zone_effect (s : responder.Server M Z R B O S X) (origin : Slice U8)
     obtain ⟨b2, hb2, h⟩ := bind_ok_iff.mp h
     cases b2
     case true =>
-      have e := ok_inj h
+      have e := DnsEffect.Lib.ok_inj h
       simp only [Prod.mk.injEq] at e
       obtain ⟨e1, e2⟩ := e
       subst e1 e2
@@ -158,13 +158,13 @@ theorem add_zone_effect (s : responder.Server M Z R B O S X) (origin : Slice U8)
     cases r0
     case Err e =>
       rw [branch_err] at hcf
-      have ecf := ok_inj hcf
+      have ecf := DnsEffect.Lib.ok_inj hcf
       subst ecf
       obtain ⟨r1, hr1, h⟩ := bind_ok_iff.mp h
       rw [from_residual_err] at hr1
-      have er := ok_inj hr1
+      have er := DnsEffect.Lib.ok_inj hr1
       subst er
-      have e' := ok_inj h
+      have e' := DnsEffect.Lib.ok_inj h
       simp only [Prod.mk.injEq] at e'
       obtain ⟨e1, e2⟩ := e'
       subst e1 e2
@@ -172,7 +172,7 @@ theorem add_zone_effect (s : responder.Server M Z R B O S X) (origin : Slice U8)
     rename_i u
     cases u
     rw [branch_ok] at hcf
-    have ecf := ok_inj hcf
+    have ecf := DnsEffect.Lib.ok_inj hcf
     subst ecf
     have placed := AddZone.Placed.mk hb hd hb1 hn hb2 hr0
     obtain ⟨c, hc, h⟩ := bind_ok_iff.mp h
@@ -184,7 +184,7 @@ theorem add_zone_effect (s : responder.Server M Z R B O S X) (origin : Slice U8)
     · have h' : (if ((s.zones_len >= Slice.len zs) || (m > Slice.len rs)) = true then _ else _) =
           ok (r, s') := h
       rw [ite_yes hf] at h'
-      have e := ok_inj h'
+      have e := DnsEffect.Lib.ok_inj h'
       simp only [Prod.mk.injEq] at e
       obtain ⟨e1, e2⟩ := e
       subst e1 e2
@@ -201,7 +201,7 @@ theorem add_zone_effect (s : responder.Server M Z R B O S X) (origin : Slice U8)
     obtain ⟨made, s1⟩ := p
     cases made
     case Err e =>
-      have e' := ok_inj h'
+      have e' := DnsEffect.Lib.ok_inj h'
       simp only [Prod.mk.injEq] at e'
       obtain ⟨e1, e2⟩ := e'
       subst e1 e2
@@ -215,12 +215,12 @@ theorem add_zone_effect (s : responder.Server M Z R B O S X) (origin : Slice U8)
     obtain ⟨r1, s3⟩ := q
     cases r1
     case Err e =>
-      have e' := ok_inj h'
+      have e' := DnsEffect.Lib.ok_inj h'
       simp only [Prod.mk.injEq] at e'
       obtain ⟨e1, e2⟩ := e'
       subst e1 e2
       exact AddZone.Run.nsFails placed room made hq
-    have e' := ok_inj h'
+    have e' := DnsEffect.Lib.ok_inj h'
     simp only [Prod.mk.injEq] at e'
     obtain ⟨e1, e2⟩ := e'
     subst e1 e2

@@ -100,7 +100,10 @@ theorem slots_new_ok {T : Type} {N : Usize} (inst : core.marker.Copy T) (e : T)
       simp only [List.getElem_map, List.getElem_range]
       exact hspec j (by simpa using h1)
   have hc : sl.count.val = 0 := by rw [fresh.count]; rfl
-  refine ⟨⟨by omega, by rw [hmap]; exact List.nodup_range, fun o ho => ?_⟩, hc⟩
+  refine ⟨{
+    count_le := by omega
+    nodup := by rw [hmap]; exact List.nodup_range
+    bound := fun o ho => ?_ }, hc⟩
   obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp ho
   rw [hspec j hj]; rw [hlen] at hj; exact hj
 
@@ -233,12 +236,14 @@ theorem wf_generic {m : Nat} {tr : List (LEv S)}
     · exact spendsOf_nb s s' _ e he
   refine ⟨fun ys hys p' hp' => ?_, fun hh hno => ?_⟩
   · rcases hlv p' hp' with ⟨p, hp, hph⟩ | hrem
-    · obtain ⟨xs, hxs⟩ := h.2
+    · obtain ⟨xs, hxs⟩ := h.holds
       have h0 := hw xs hxs p hp
       have hsp := spends_works s s' p'.request.handle _ h'.1.handles
-      rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨⟨p', hp', rfl⟩, ⟨p, hp, hph⟩⟩)] at hsp
+      have hin' : ∃ x ∈ live s'.lookups, x.request.handle = p'.request.handle := ⟨p', hp', rfl⟩
+      have hin : ∃ x ∈ live s.lookups, x.request.handle = p'.request.handle := ⟨p, hp, hph⟩
+      rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hin', hin⟩)] at hsp
       have hws : wst s p'.request.handle = xs.countP (qIs p'.request.handle) + p.remaining.val := by
-        unfold wst; rw [qOf_eq hxs, ← hph, remOf_eq s h.1.handles p hp]
+        unfold wst; rw [qOf_eq hxs, ← hph, remOf_eq s h.inv.handles p hp]
       have hws' : wst s' p'.request.handle = ys.countP (qIs p'.request.handle) + p'.remaining.val := by
         unfold wst; rw [qOf_eq hys, remOf_eq s' h'.1.handles p' hp']
       have hlife : lifeOf (tr ++ (pre ++ spendsOf s s' ++ endsOf s s')) p'.request.handle =
@@ -390,7 +395,7 @@ theorem call_WF (inst : message.Octets B) {m : Nat}
               · right; exact endedIn_append_nb _ _ _ hb h1
           · rw [List.append_nil]; exact hf hh hn
       | Drain =>
-        obtain ⟨xs, hxs⟩ := h.2
+        obtain ⟨xs, hxs⟩ := h.holds
         obtain ⟨q', hpop', hh'⟩ := QueueProofs.pop_spec s.output xs hxs
         match (DnsEffect.Lib.dns_step_effect s _ out s').mp hst with
         | .drainEmpty (pop := hpop) .. =>
@@ -539,11 +544,37 @@ theorem live_rowOk {cfg : Config P X} {d : List (U16 × U16)}
   unfold live at hp
   rw [List.mem_filterMap] at hp
   obtain ⟨o, ho, hrow⟩ := hp
-  have hoL : o.val < L.val := hsl.2.2 o (List.mem_of_mem_take ho)
+  have hoL : o.val < L.val := hsl.bound o (List.mem_of_mem_take ho)
   have := hi.rows o.val hoL
   rw [List.getElem?_eq_getElem (by rw [s.lookups.rows.property]; exact hoL)] at hrow
   cases hrow
   exact this
+
+/-- A failure for handle `h` resting on the request `req` the prefix `pre`
+began last (`FailOk`). -/
+@[mk_iff failBegun_iff]
+inductive FailBegun (cfg : Config P X) (pre : List (LEv S)) (h : U64) (why : fictionet_engine_dns.Failure)
+    (now : Nat) : Prop
+  | intro (req : Lookup S) (begun : lastBegin pre h = some req) (ok : FailOk cfg req (lifeOf pre h) why now)
+
+/-- What `resolver_lookups_meet_rfc` states of a run, by name. -/
+@[mk_iff lookupsMeet_iff]
+structure LookupsMeet (inst : message.Octets B) (cfg : Config P X) (n : Nat) (st : Nat → Dns L S A C Q P X)
+    (call : Nat → Call S B R) (ans : Nat → Returned) : Prop where
+  b_ok : ∀ k ≤ n, ∀ h d, BOk cfg.udp_minimum.val
+    ((lifeOf (logOf inst st call ans k) h).filterMap (bevOf h d))
+  ordered : (logOf inst st call ans n).Pairwise
+    (fun a b => ∀ ta tb, a.time? = some ta → b.time? = some tb → ta ≤ tb)
+  question : ∀ k < n, ∀ h route id q opt, call k = .step .Drain →
+    ans k = .stepped (some (.Query h route id q opt)) →
+    ∃ req, lastBegin (logOf inst st call ans k) h = some req ∧ q = req.question
+  sends : ∀ k ≤ n, ∀ h d, sendCount ((lifeOf (logOf inst st call ans k) h).filterMap (bevOf h d)) ≤
+    cfg.retry_limit.val
+  works : ∀ k ≤ n, ∀ h, (lifeOf (logOf inst st call ans k) h).countP (LEv.queryOf h) ≤
+    cfg.work_limit.val
+  fails : ∀ k < n, ∀ h why, call k = .step .Drain → ans k = .stepped (some (.Failed h why)) →
+    why = .BadRequest ∨ ∃ pre, pre <+: logOf inst st call ans k ∧ ∃ req, lastBegin pre h = some req ∧
+      FailOk cfg req (lifeOf pre h) why (st k).now.val
 
 /-- RFC 1035 4.2.1, 7.1 and 7.2, RFC 1123 6.1.3.3 (1), (2) and (5), RFC 6891
 6.2.2, RFC 2181 9, the clock and the question per handle, over every run: see
@@ -572,8 +603,9 @@ theorem resolver_lookups_meet_rfc (inst : message.Octets B)
   have hK : ∀ k ≤ n, K cfg.udp_minimum.val (logOf inst st call ans k) (st k) := fun k hk =>
     (prefix_K inst cfg s0 hnew st call ans hst k (fun i hi => hcalls i (by omega))
       (fun i hi => hnt i (by omega)) (fun i hi => hdr i (by omega))).1
-  refine ⟨fun k hk h d => ?_, ?_, fun k hk h route id q opt hc ha => ?_, ?_⟩
-  on_goal 4 => refine ⟨fun k hk h d => ?_, fun k hk h => ?_, fun k hk h why hc ha => ?_⟩
+  refine (lookupsMeet_iff ..).mp
+    { b_ok := fun k hk h d => ?_, ordered := ?_, question := fun k hk h route id q opt hc ha => ?_,
+      sends := fun k hk h d => ?_, works := fun k hk h => ?_, fails := fun k hk h why hc ha => ?_ }
   rotate_left 5
   · -- RFC 1035 7.1, RFC 1123 6.1.3.3, RFC 6891 6.2.2, RFC 2181 9: a failure the
     -- driver takes rests on an allowed reason
@@ -603,7 +635,9 @@ theorem resolver_lookups_meet_rfc (inst : message.Octets B)
       subst hx
       have := hi2.fails _ hxs h why List.mem_cons_self
       rw [hinv.config] at this
-      exact this
+      cases this with
+      | bad refused => exact Or.inl refused
+      | rests within begun ok => exact Or.inr ⟨_, within, (failBegun_iff ..).mp (.intro (req := _) (begun := begun) (ok := ok))⟩
   rotate_left 3
   swap
   · -- RFC 1035 7.1, RFC 1123 6.1.3.3 (1): the queries the driver took, per lookup
@@ -677,8 +711,9 @@ theorem resolver_lookups_meet_rfc (inst : message.Octets B)
         | Close _ => rw [DnsEffect.Lib.queued_emit_close, ok_eq_ok] at ho1; cases ho1
         | Failed _ _ => rw [DnsEffect.Lib.queued_emit_failed, ok_eq_ok] at ho1; cases ho1; try rfl
       subst hx
-      obtain ⟨p, hp, hph, _hr1⟩ := hi2.queries _ hxs h route id q opt List.mem_cons_self
-      obtain ⟨hpq, -⟩ := _hr1
+      obtain ⟨p, hp, pq⟩ := hi2.queries _ hxs h route id q opt List.mem_cons_self
+      have hph := pq.handle
+      have hpq := pq.question
       refine ⟨p.request, by rw [← hph]; exact (hi2.begun p hp).1, ?_⟩
       have hrow := live_rowOk hinv hi2.slots p hp
       rw [hpq]

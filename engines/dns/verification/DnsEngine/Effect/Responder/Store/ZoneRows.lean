@@ -95,20 +95,20 @@ theorem zone_rows_effect (s : responder.Server M Z R B O S X) (z : Usize) (origi
     cases r1 with
     | Err e =>
       rw [branch_err] at hcf
-      have ecf := ok_inj hcf
+      have ecf := DnsEffect.Lib.ok_inj hcf
       subst ecf
       obtain ⟨r2, hr2, h⟩ := bind_ok_iff.mp h
       rw [from_residual_err] at hr2
-      have er := ok_inj hr2
+      have er := DnsEffect.Lib.ok_inj hr2
       subst er
-      have e' := ok_inj h
+      have e' := DnsEffect.Lib.ok_inj h
       simp only [Prod.mk.injEq] at e'
       obtain ⟨e1, e2⟩ := e'
       subst e1 e2
       exact ZoneRows.Run.originFails hp
     | Ok at_ =>
       rw [branch_ok] at hcf
-      have ecf := ok_inj hcf
+      have ecf := DnsEffect.Lib.ok_inj hcf
       subst ecf
       obtain ⟨q, hq, h⟩ := bind_ok_iff.mp h
       obtain ⟨r2, s2⟩ := q
@@ -116,26 +116,26 @@ theorem zone_rows_effect (s : responder.Server M Z R B O S X) (z : Usize) (origi
       cases r2 with
       | Err e =>
         rw [branch_err] at hcf1
-        have ecf := ok_inj hcf1
+        have ecf := DnsEffect.Lib.ok_inj hcf1
         subst ecf
         obtain ⟨r3, hr3, h⟩ := bind_ok_iff.mp h
         rw [from_residual_err] at hr3
-        have er := ok_inj hr3
+        have er := DnsEffect.Lib.ok_inj hr3
         subst er
-        have e' := ok_inj h
+        have e' := DnsEffect.Lib.ok_inj h
         simp only [Prod.mk.injEq] at e'
         obtain ⟨e1, e2⟩ := e'
         subst e1 e2
         exact ZoneRows.Run.soaFails hp hq
       | Ok data =>
         rw [branch_ok] at hcf1
-        have ecf := ok_inj hcf1
+        have ecf := DnsEffect.Lib.ok_inj hcf1
         subst ecf
         have appended := ZoneRows.Appended.mk hp hq
         obtain ⟨t, ht, h⟩ := bind_ok_iff.mp h
         obtain ⟨b, s3⟩ := t
         cases b
-        · have e' := ok_inj h
+        · have e' := DnsEffect.Lib.ok_inj h
           simp only [Prod.mk.injEq] at e'
           obtain ⟨e1, e2⟩ := e'
           subst e1 e2
@@ -146,7 +146,7 @@ theorem zone_rows_effect (s : responder.Server M Z R B O S X) (z : Usize) (origi
           obtain ⟨m2, hm2, h⟩ := bind_ok_iff.mp h
           obtain ⟨rs, rback⟩ := m2
           obtain ⟨rs', hrw, h⟩ := bind_ok_iff.mp h
-          have e' := ok_inj h
+          have e' := DnsEffect.Lib.ok_inj h
           simp only [Prod.mk.injEq] at e'
           obtain ⟨e1, e2⟩ := e'
           subst e1 e2

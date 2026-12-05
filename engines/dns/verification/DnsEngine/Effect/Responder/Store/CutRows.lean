@@ -40,8 +40,8 @@ def CutRows (s : responder.Server M Z R B O S X) (x : Slice U8) («class» : U16
 private theorem cut_rows_step (s : responder.Server M Z R B O S X) (x : Slice U8) («class» : U16)
     (i : Usize) (n : Usize) (v : Usize) (hi : i.val < s.records_len.val) :
     responder.store.Server.cut_rows_loop MI s x «class» n i = ok v ↔
-      ∃ n', CutRows.Step MI s x «class» i n n' ∧ ∃ i1 : Usize, i1.val = i.val + 1 ∧
-        responder.store.Server.cut_rows_loop MI s x «class» n' i1 = ok v := by
+      ∃ n', ∃ i1 : Usize, FoldPast (CutRows.Step MI s x «class») i n n' i1 (
+        responder.store.Server.cut_rows_loop MI s x «class» n' i1 = ok v) := by
   obtain ⟨i1, hi1, hi1v⟩ := usize_succ_lt i s.records_len hi
   have hlt : i < s.records_len := by scalar_tac
   rw [responder.store.Server.cut_rows_loop]
@@ -52,23 +52,23 @@ private theorem cut_rows_step (s : responder.Server M Z R B O S X) (x : Slice U8
     obtain ⟨n1, hp, h⟩ := bind_ok_iff.mp h
     obtain ⟨j, hj, h⟩ := bind_ok_iff.mp h
     rw [hi1] at hj
-    have hj' := ok_inj hj
+    have hj' := DnsEffect.Lib.ok_inj hj
     subst hj'
-    refine Exists.intro n1 ⟨?_, i1, hi1v, h⟩
+    refine ⟨n1, i1, { step := ?_, succ := hi1v, rest := h }⟩
     by_cases hc : ((row.kind = responder.store.NS) && (row.class = «class»)) = true
     · rw [ite_yes hc] at hp
       obtain ⟨b, hb, hp⟩ := bind_ok_iff.mp hp
       cases b
       · rw [ite_no Bool.false_ne_true] at hp
-        rw [← ok_inj hp]
+        rw [← DnsEffect.Lib.ok_inj hp]
         exact CutRows.Step.notOwned hrow hc hb
       · rw [ite_yes rfl] at hp
         exact CutRows.Step.counted hrow hc hb hp
     · rw [ite_no hc] at hp
-      rw [← ok_inj hp]
+      rw [← DnsEffect.Lib.ok_inj hp]
       exact CutRows.Step.other hrow hc
-  · rintro ⟨n', hrest⟩
-    obtain ⟨step, j, hj, hf⟩ := hrest
+  · rintro ⟨n', j, hpast⟩
+    have step := hpast.step; have hj := hpast.succ; have hf := hpast.rest
     have he : j = i1 := usize_eq (hj.trans hi1v.symm)
     subst he
     cases step with

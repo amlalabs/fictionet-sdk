@@ -1,5 +1,9 @@
 import DnsEngine.Lemmas.Responder.FrameDef
 import DnsEngine.Lemmas.Responder.Finish.Stage
+import DnsEngine.Effect.Responder.Write.Row
+import DnsEngine.Effect.Responder.Write.SectionSize
+import DnsEngine.Effect.Responder.Write.EmitTruncated
+import DnsEngine.Effect.Responder.Write.Finish
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResponderRun DnsResponderLift DnsResponderError
@@ -197,8 +201,9 @@ theorem tail_sizes (MI : responder.Memory M Z R B O S X) (s : responder.Server M
       sizeSum_split _ (b + o1) (b + o1 + rp.glue.val) _ (by omega) (by omega),
       hsA, hsN, hsO, hsG, hsE]
     omega
-  obtain ⟨v1, hv1, hv1v⟩ := section_size_loop_spec MI s rows hrows rc hrcl _ 0#usize 0#usize rfl
+  obtain ⟨v1, hw1, hv1v⟩ := size_walk_spec MI s rows hrows rc hrcl _ 0#usize 0#usize rfl
     (by simp)
+  have hv1 := (DnsEffect.Responder.Write.section_size_effect MI s rp 0#usize rc v1).mpr hw1
   obtain ⟨req, hreq, hreqv⟩ := ok_of_spec (UScalar.sub_spec (x := rc) (y := rp.extra) (by
     rw [hrcv]; omega))
   have hreqv' : req.val = b + o1 + rp.glue.val := by rw [hreqv.1, hrcv]; omega
@@ -209,8 +214,9 @@ theorem tail_sizes (MI : responder.Memory M Z R B O S X) (s : responder.Server M
       sizeSum_split _ rp.answers.val b _ (by omega) (by omega),
       sizeSum_split _ b (b + o1) _ (by omega) (by omega), hsA, hsN, hsO, hsG]
     omega
-  obtain ⟨v2, hv2, hv2v⟩ := section_size_loop_spec MI s rows hrows req (by omega) _ 0#usize 0#usize rfl
+  obtain ⟨v2, hw2, hv2v⟩ := size_walk_spec MI s rows hrows req (by omega) _ 0#usize 0#usize rfl
     (by simp)
+  have hv2 := (DnsEffect.Responder.Write.section_size_effect MI s rp 0#usize req v2).mpr hw2
   refine ⟨{
     head_len := h, total_recs := rc, full_sec := v1, req_recs := req, part_sec := v2,
     head_ok := hh, recs_ok := hrc, full_sec_ok := hv1, full_len_eq := ?_,
@@ -359,9 +365,7 @@ theorem emit_trunc (MI : responder.Memory M Z R B O S X) (s : responder.Server M
     · refine ⟨_, row_spec MI s rows hrows b hl, fun _ => ⟨by simpa [hbv', Slice.length] using hl, ?_⟩⟩
       simp [hbv']
     · refine ⟨responder.write.EMPTY, ?_, fun ho => ?_⟩
-      · have hlt : ¬ b < Slice.len rows := by scalar_tac
-        unfold responder.write.Server.row
-        simp only [hrows, bind_ok, hlt, ↓reduceIte]
+      · exact DnsEffect.Responder.Write.row_of_ge MI hrows (by omega)
       · exfalso; simp only [ho, ↓reduceIte, Slice.length] at hcnt
         simp [Slice.length] at hl; omega
   obtain ⟨hrow, hrowv⟩ := hopt
@@ -406,9 +410,9 @@ theorem emit_trunc (MI : responder.Memory M Z R B O S X) (s : responder.Server M
     ok_eq := ?_,
     sections_keep := fun rs hr => ⟨_, ht, by rw [hrows, ok.injEq] at hr; subst hr; simp⟩,
     len_val := hn, bytes_eq := htake, out_len := hol }⟩
-  unfold responder.write.Server.emit_truncated
   simp only [hrz] at hi hem
-  simp [hb, hrow, hput, hi, hem]
+  exact (DnsEffect.Responder.Write.emit_truncated_effect MI _ _ _ _ _ _ _).mpr
+    (.emitted hbv' hrow hput hi hem)
 
 /-! ## `finish` -/
 
@@ -429,6 +433,22 @@ def SentOneOf (room : Nat) (len : Std.Usize) (out' : Slice Std.U8) (full part mi
   (room < (Dns.Encode.message full).length ∧ room < (Dns.Encode.message part).length ∧
     (Dns.Encode.message mini).length ≤ room ∧ Wrote len out' mini)
 
+/-- What the part of `finish` after OPT does on a staged reply: the
+channel size `room`, and the `Sized` tail sending one of `full`, `part`,
+`mini` as `len` octets at the front of `out'`, changing only the frame. -/
+structure FinishTailOut (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (Q : responder.read.Query) (rp : responder.write.Reply) (on : responder.Transport)
+    (out : Slice Std.U8) (full part mini : Dns.Message) : Type where
+  room : Std.Usize
+  len : Std.Usize
+  server : responder.Server M Z R B O S X
+  out' : Slice Std.U8
+  limit : responder.write.limit on Q s.config.udp_payload = ok room
+  sized : DnsEffect.Responder.Write.Sized MI s Q rp on out (.Reply len) server out'
+  frame : DnsResponderBare.Frame MI s server
+  out_len : out'.length = out.length
+  sent : SentOneOf room.val len out' full part mini
+
 /-- The part of `finish` after OPT is in place, from a staged reply. -/
 theorem finish_tail (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
     (Q : responder.read.Query) (rp : responder.write.Reply) (on : responder.Transport)
@@ -448,26 +468,13 @@ theorem finish_tail (MI : responder.Memory M Z R B O S X) (s : responder.Server 
     (hmini : (Dns.Encode.message (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
       Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa true))) qs [] [] oo [])).length ≤ 512)
     (out : Slice Std.U8) (hout : 65535 ≤ out.length) (hout' : out.length + 65600 ≤ Usize.max) :
-    ∃ room : Std.Usize, responder.write.limit on Q s.config.udp_payload = ok room ∧
-      ∃ h rc v1, responder.write.Server.head_size MI s rp = ok h ∧
-        responder.write.Reply.records rp = ok rc ∧
-        responder.write.Server.section_size MI s rp 0#usize rc = ok v1 ∧
-        ∃ full : Std.Usize, lift (core.num.Usize.saturating_add h v1) = ok full ∧
-        ∃ len s' out', (if full ≤ room then responder.write.Server.emit MI s Q rp false rc out
-          else do
-            let required ← rc - rp.extra
-            let i2 ← responder.write.Server.section_size MI s rp 0#usize required
-            let part ← lift (core.num.Usize.saturating_add h i2)
-            if part ≤ room then responder.write.Server.emit MI s Q rp false required out
-            else responder.write.Server.emit_truncated MI s Q rp out) = ok (.Reply len, s', out') ∧
-        DnsResponderBare.Frame MI s s' ∧ out'.length = out.length ∧
-        SentOneOf room.val len out'
+    Nonempty (FinishTailOut MI s Q rp on out
           (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
             Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa false))) qs an ns oo (glue ++ extra))
           (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
             Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa false))) qs an ns oo glue)
           (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
-            Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa true))) qs [] [] oo []) := by
+            Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa true))) qs [] [] oo [])) := by
   have hid : Q.id.val < 2 ^ 16 := by scalar_tac
   set H := Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++ Dns.beBytes 2 (flagsAT Q.flags.val rp.rcode.val rp.aa false))
     with hH
@@ -504,7 +511,11 @@ theorem finish_tail (MI : responder.Memory M Z R B O S X) (s : responder.Server 
   have hlenle : (Dns.Encode.message (DnsResponderTrunc.reply H qs an ns oo glue)).length ≤
       (Dns.Encode.message (DnsResponderTrunc.reply H qs an ns oo (glue ++ extra))).length := by
     rw [message_length, message_length]; simp only [List.flatMap_append, List.length_append]; omega
-  refine ⟨room, hroom, h, ⟨rc, v1, hh, ⟨hrc, hv1, full, ⟨hfl, ?_⟩⟩⟩⟩
+  have measured : DnsEffect.Responder.Write.Measured MI s Q rp on room h rc v1 :=
+    { limit := hroom, head := hh, records := hrc, size := hv1 }
+  have hdrop : req.val + rp.extra.val = rc.val := by
+    show _hts.req_recs.val + rp.extra.val = _hts.total_recs.val
+    omega
   by_cases hfit : full ≤ room
   · have hfit' : (Dns.Encode.message (DnsResponderTrunc.reply H qs an ns oo (glue ++ extra))).length ≤ room.val := by
       have h1 : full.val ≤ room.val := by scalar_tac
@@ -514,7 +525,11 @@ theorem finish_tail (MI : responder.Memory M Z R B O S X) (s : responder.Server 
       ⟨hfits, hsend⟩ out
       (by have := hfit'; rw [hH] at this; omega) hout'
     obtain ⟨hem, hn, htake, hol⟩ := _hr20
-    refine ⟨n, _, out', ⟨by simp only [hfit, ↓reduceIte]; exact hem, ⟨_, _, sc', ⟨by rfl, fun st h => ⟨st, h, rfl⟩, fun rs h => ⟨rs, h, rfl⟩⟩⟩, hol, Or.inl ⟨hfit', hn, htake⟩⟩⟩
+    exact ⟨{
+      room := room, len := n, server := _, out' := out', limit := hroom,
+      sized := .whole measured hfit hem,
+      frame := ⟨_, _, sc', { eq := by rfl, stage := fun st h => ⟨st, h, rfl⟩, sections := fun rs h => ⟨rs, h, rfl⟩ }⟩,
+      out_len := hol, sent := Or.inl ⟨hfit', hn, htake⟩ }⟩
   · have hbig : room.val < (Dns.Encode.message (DnsResponderTrunc.reply H qs an ns oo (glue ++ extra))).length := by
       have h1 : room.val < full.val := by scalar_tac
       rw [hflv'] at h1; omega
@@ -530,14 +545,11 @@ theorem finish_tail (MI : responder.Memory M Z R B O S X) (s : responder.Server 
         glue req hs (List.prefix_append _ _) (by rw [hreqv]; omega) ⟨hFp, hSp⟩ out
         (by have := hpfit'; rw [hH] at this; omega) hout'
       obtain ⟨hem, hn, htake, hol⟩ := _hr19
-      refine ⟨n, _, out', ⟨?_, ⟨_, _, sc', ⟨by rfl, fun st h => ⟨st, h, rfl⟩, fun rs h => ⟨rs, h, rfl⟩⟩⟩, hol, Or.inr (Or.inl ⟨hbig, hpfit', hn, htake⟩)⟩⟩
-      simp only [hfit, ↓reduceIte]
-      rw [show rc - rp.extra = ok req from hreq]
-      simp only [bind_ok]
-      rw [show responder.write.Server.section_size MI s rp 0#usize req = ok v2 from hv2]
-      simp only [bind_ok, lift]
-      simp only [show core.num.Usize.saturating_add h v2 ≤ room from hpfit, ↓reduceIte]
-      exact hem
+      exact ⟨{
+        room := room, len := n, server := _, out' := out', limit := hroom,
+        sized := .required measured hfit hdrop hv2 hpfit hem,
+        frame := ⟨_, _, sc', { eq := by rfl, stage := fun st h => ⟨st, h, rfl⟩, sections := fun rs h => ⟨rs, h, rfl⟩ }⟩,
+        out_len := hol, sent := Or.inr (Or.inl ⟨hbig, hpfit', hn, htake⟩) }⟩
     · have hpbig : room.val < (Dns.Encode.message (DnsResponderTrunc.reply H qs an ns oo glue)).length := by
         have h1 : room.val < part.val := by scalar_tac
         rw [hpv'] at h1; omega
@@ -546,26 +558,24 @@ theorem finish_tail (MI : responder.Memory M Z R B O S X) (s : responder.Server 
       let n := _het.len; let t := _het.sections; let sc' := _het.scratch; let out' := _het.out'
       have hem := _het.ok_eq; have hfr := _het.sections_keep; have hn := _het.len_val
       have htake := _het.bytes_eq; have hol := _het.out_len
-      refine ⟨n, _, out', ⟨?_, ⟨_, t, sc', ⟨by rfl, fun st h => ⟨st, h, rfl⟩, hfr⟩⟩, hol, Or.inr (Or.inr ⟨hbig, hpbig, by omega, ⟨hn, htake⟩⟩)⟩⟩
-      simp only [hfit, ↓reduceIte]
-      rw [show rc - rp.extra = ok req from hreq]
-      simp only [bind_ok]
-      rw [show responder.write.Server.section_size MI s rp 0#usize req = ok v2 from hv2]
-      simp only [bind_ok, lift]
-      simp only [show ¬ core.num.Usize.saturating_add h v2 ≤ room from hpfit, ↓reduceIte]
-      exact hem
+      exact ⟨{
+        room := room, len := n, server := _, out' := out', limit := hroom,
+        sized := .truncated measured hfit hdrop hv2 hpfit hem,
+        frame := ⟨_, t, sc', { eq := by rfl, stage := fun st h => ⟨st, h, rfl⟩, sections := hfr }⟩,
+        out_len := hol, sent := Or.inr (Or.inr ⟨hbig, hpbig, by omega, ⟨hn, htake⟩⟩) }⟩
 
 theorem Frame.trans {MI : responder.Memory M Z R B O S X} {s s1 s2 : responder.Server M Z R B O S X}
     (h1 : DnsResponderBare.Frame MI s s1) (h2 : DnsResponderBare.Frame MI s1 s2) :
     DnsResponderBare.Frame MI s s2 := by
-  obtain ⟨t, t2, sc, _hr18⟩ := h1; obtain ⟨rfl, hst, hsec⟩ := _hr18
-  obtain ⟨u, u2, sc', _hr17⟩ := h2; obtain ⟨rfl, hst', hsec'⟩ := _hr17
-  refine ⟨u, u2, sc', ⟨rfl, fun st h => ?_, fun rs h => ?_⟩⟩
-  · obtain ⟨st', h', hl⟩ := hst st h
-    obtain ⟨st'', h'', hl'⟩ := hst' st' h'
+  obtain ⟨t, t2, sc, F1⟩ := h1
+  obtain ⟨u, u2, sc', F2⟩ := h2
+  have e1 := F1.eq; subst e1
+  refine ⟨u, u2, sc', { eq := by rw [F2.eq], stage := fun st h => ?_, sections := fun rs h => ?_ }⟩
+  · obtain ⟨st', h', hl⟩ := F1.stage st h
+    obtain ⟨st'', h'', hl'⟩ := F2.stage st' h'
     exact ⟨st'', h'', hl'.trans hl⟩
-  · obtain ⟨rs', h', hl⟩ := hsec rs h
-    obtain ⟨rs'', h'', hl'⟩ := hsec' rs' h'
+  · obtain ⟨rs', h', hl⟩ := F1.sections rs h
+    obtain ⟨rs'', h'', hl'⟩ := F2.sections rs' h'
     exact ⟨rs'', h'', hl'.trans hl⟩
 
 theorem slice_set_after {α : Type} (l : List α) (a b c : Nat) (x : α) (hab : a < b) :
@@ -755,15 +765,11 @@ theorem finish_gen (MI : responder.Memory M Z R B O S X) (self : responder.Serve
       intro rows h
       obtain ⟨st, rows', hpa⟩ := hp
       rw [hpa.sections_ref, ok.injEq] at h; subst h; exact hpa.sections_pos
-    obtain ⟨room, hroom, h, _hr8⟩ := finish_tail MI self Q rp on qs an ns none glue extra hlx hs hrows1 hgl hex hfits hsend hrules
-        (hmini none (fun o h => by cases h)) out hout hout'
-    obtain ⟨rc, v1, hh, _hr9⟩ := _hr8; obtain ⟨hrc', hv1, full, _hr10⟩ := _hr9
-    obtain ⟨hfl, len, s', _hr11⟩ := _hr10; obtain ⟨out', heq, hfr, _hr12⟩ := _hr11
-    obtain ⟨hol, hsent⟩ := _hr12
-    refine ⟨room, hroom, len, ⟨s', out', ?_, ⟨hfr, hol, hsent⟩⟩⟩
-    unfold responder.write.Server.finish
-    simp only [hopt, Bool.false_eq_true, ↓reduceIte, hroom, bind_ok, hh, hrc', hv1, hfl]
-    exact heq
+    obtain ⟨ft⟩ := finish_tail MI self Q rp on qs an ns none glue extra hlx hs hrows1 hgl hex hfits hsend
+      hrules (hmini none (fun o h => by cases h)) out hout hout'
+    exact ⟨ft.room, ft.limit, ft.len, ⟨ft.server, ft.out',
+      (DnsEffect.Responder.Write.finish_effect MI _ _ _ _ _ _ _ _).mpr (.plain hopt ft.sized),
+      ⟨ft.frame, ft.out_len, ft.sent⟩⟩⟩
   | true =>
     have hoo : optFor self.config.udp_payload Q rp =
         some (optOf self.config.udp_payload rp.rcode.val (doOf Q) rp.blocked) := by simp [optFor, hopt]
@@ -845,20 +851,15 @@ theorem finish_gen (MI : responder.Memory M Z R B O S X) (self : responder.Serve
         exact hR.imp (fun r x h => rowFlat_prefix hpre h)
     have hrows1 : ∀ rs, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref t2 = ok rs → 1 ≤ rs.length := by
       intro rs h; rw [ht2, ok.injEq] at h; subst h; rw [hlen1]; exact h1
-    obtain ⟨room, hroom, h, _hr1⟩ := finish_tail MI { self with arenas := { self.arenas with stage := t1, sections := t2 } }
+    obtain ⟨ft⟩ := finish_tail MI { self with arenas := { self.arenas with stage := t1, sections := t2 } }
         Q { rp with staged := i1 } on qs an ns
         (some (optOf self.config.udp_payload rp.rcode.val (doOf Q) rp.blocked)) glue extra hlx hs hrows1
         hgl hex hfits hsend hrules (hmini _ (fun o ho => hoptok o (by rw [hoo]; exact ho)))
         out hout hout'
-    obtain ⟨rc, v1, hh, _hr2⟩ := _hr1; obtain ⟨hrc', hv1, full, _hr3⟩ := _hr2
-    obtain ⟨hfl, len, s', _hr4⟩ := _hr3; obtain ⟨out', heq, hfr, _hr5⟩ := _hr4
-    obtain ⟨hol, hsent⟩ := _hr5
-    refine ⟨room, hroom, len, ⟨s', out', ?_, ⟨Frame.trans ⟨t1, t2, self.scratch, ⟨rfl, fun x hx => by rw [hst, ok.injEq] at hx; subst hx; exact ⟨st1, hst1, hl1⟩, fun x hx => by rw [hrows, ok.injEq] at hx; subst hx; exact ⟨_, ht2, hlen1⟩⟩⟩ hfr, hol, hsent⟩⟩⟩
-    unfold responder.write.Server.finish
-    simp only [hopt, ↓reduceIte, hbase, bind_ok, hso]
-    simp only [hopt] at hh hrc' hv1 heq
-    simp [t1, «rec», i1, hput, hroom, hh, hrc', hv1, hfl]
-    simp at heq
-    exact heq
+    exact ⟨ft.room, ft.limit, ft.len, ⟨ft.server, ft.out',
+      (DnsEffect.Responder.Write.finish_effect MI _ _ _ _ _ _ _ _).mpr
+        (.placed hopt hbasev' hso hput ft.sized),
+      ⟨Frame.trans ⟨t1, t2, self.scratch, { eq := rfl, stage := fun x hx => by rw [hst, ok.injEq] at hx; subst hx; exact ⟨st1, hst1, hl1⟩, sections := fun x hx => by rw [hrows, ok.injEq] at hx; subst hx; exact ⟨_, ht2, hlen1⟩ }⟩ ft.frame,
+      ft.out_len, ft.sent⟩⟩⟩
 
 end DnsResponderFinish

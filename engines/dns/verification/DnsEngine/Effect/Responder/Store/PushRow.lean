@@ -42,11 +42,11 @@ theorem push_row_effect (s : responder.Server M Z R B O S X) (row : responder.Re
       rw [ite_yes hr] at h'
       obtain ⟨rows', hw, h'⟩ := bind_ok_iff.mp h'
       obtain ⟨n, hn, h'⟩ := bind_ok_iff.mp h'
-      rw [← ok_inj h']
+      rw [← DnsEffect.Lib.ok_inj h']
       exact PushRow.Run.pushed hm hr hw hn
     · have h' : (if s.records_len < Slice.len rows then _ else _) = ok s' := h
       rw [ite_no hr] at h'
-      rw [← ok_inj h']
+      rw [← DnsEffect.Lib.ok_inj h']
       exact PushRow.Run.full hm hr
   · intro hr
     cases hr with

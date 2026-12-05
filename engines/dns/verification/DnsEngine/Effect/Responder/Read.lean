@@ -358,13 +358,20 @@ abbrev St := Usize × fictionet_proto_dns.dns_message.ReadMessage ×
 @[simp] abbrev stErr : St → Option fictionet_proto_dns.dns_message.Error | (_, _, _, err, _) => err
 @[simp] abbrev stDone : St → Bool | (_, _, _, _, d) => d
 
-/-- How the responder's loop state stands to the fold's. -/
-def Rel (reader : fictionet_proto_dns.dns_message.ReadMessage) (pos events : Std.Usize)
-    (ended : responder.read.Turn) (st : St) : Prop :=
-  stPos st = pos ∧ stReader st = reader ∧ events.val = (stEvents st).length ∧
-  ((ended = .More ∧ stDone st = false ∧ stErr st = none) ∨
-   (ended = .Last ∧ stDone st = true ∧ stErr st = none) ∨
-   (ended = .Failed ∧ stDone st = true ∧ (stErr st).isSome = true))
+/-- The loop's turn against the fold's state: more to read, the last event, or a failure. -/
+inductive TurnAt (ended : responder.read.Turn) (st : St) : Prop
+  | more : ended = .More → stDone st = false → stErr st = none → TurnAt ended st
+  | last : ended = .Last → stDone st = true → stErr st = none → TurnAt ended st
+  | failed : ended = .Failed → stDone st = true → (stErr st).isSome = true → TurnAt ended st
+
+/-- The fold's state `st` stands for the loop's: the same position, reader
+and event count, and the turn as `TurnAt` says. -/
+structure Rel (reader : fictionet_proto_dns.dns_message.ReadMessage) (pos events : Std.Usize)
+    (ended : responder.read.Turn) (st : St) : Prop where
+  pos : stPos st = pos
+  reader : stReader st = reader
+  events : events.val = (stEvents st).length
+  turn : TurnAt ended st
 
 /-- One turn: when the reader is not done, the responder's loop takes a turn
 (`DnsEffect.Responder.Read.Step`) that lands where the fold's step does. -/
@@ -411,7 +418,7 @@ theorem loop_step (q : Slice U8) (turns turn : Std.Usize) (st0 : DnsEffect.Respo
       subst h2
       exact ⟨_, {
         one := .ended fed hendr
-        rel := ⟨rfl, rfl, hev, Or.inr (Or.inl ⟨rfl, rfl, rfl⟩)⟩
+        rel := { pos := rfl, reader := rfl, events := hev, turn := .last rfl rfl rfl }
         id_eq := rfl, flags_eq := rfl, qdcount_eq := rfl
         questions_le := hqe, opts_le := hoe, events_le := by dsimp only; omega, kept := id }⟩
     | Err err =>
@@ -419,7 +426,7 @@ theorem loop_step (q : Slice U8) (turns turn : Std.Usize) (st0 : DnsEffect.Respo
       subst h2
       exact ⟨_, {
         one := .ended fed hendr
-        rel := ⟨rfl, rfl, hev, Or.inr (Or.inr ⟨rfl, rfl, rfl⟩)⟩
+        rel := { pos := rfl, reader := rfl, events := hev, turn := .failed rfl rfl rfl }
         id_eq := rfl, flags_eq := rfl, qdcount_eq := rfl
         questions_le := hqe, opts_le := hoe, events_le := by dsimp only; omega, kept := id }⟩
   | some res =>
@@ -429,7 +436,7 @@ theorem loop_step (q : Slice U8) (turns turn : Std.Usize) (st0 : DnsEffect.Respo
       subst h2
       exact ⟨_, {
         one := .failed fed
-        rel := ⟨rfl, rfl, hev, Or.inr (Or.inr ⟨rfl, rfl, rfl⟩)⟩
+        rel := { pos := rfl, reader := rfl, events := hev, turn := .failed rfl rfl rfl }
         id_eq := rfl, flags_eq := rfl, qdcount_eq := rfl
         questions_le := hqe, opts_le := hoe, events_le := by dsimp only; omega, kept := id }⟩
     | Ok f =>
@@ -440,7 +447,7 @@ theorem loop_step (q : Slice U8) (turns turn : Std.Usize) (st0 : DnsEffect.Respo
         obtain ⟨query', ht⟩ := take_spec st0.query ev hq1 ho1
         exact ⟨_, {
           one := .event fed ht.ok_eq hev2v
-          rel := ⟨rfl, rfl, by simp [hev2v, hev], Or.inl ⟨rfl, rfl, rfl⟩⟩
+          rel := { pos := rfl, reader := rfl, events := (by simp [hev2v, hev]), turn := .more rfl rfl rfl }
           id_eq := ht.id_eq, flags_eq := ht.flags_eq, qdcount_eq := ht.qdcount_eq
           questions_le := by dsimp only; have := ht.questions_le; omega
           opts_le := by dsimp only; have := ht.opts_le; omega
@@ -452,7 +459,7 @@ theorem loop_step (q : Slice U8) (turns turn : Std.Usize) (st0 : DnsEffect.Respo
         obtain ⟨query', ht⟩ := take_spec st0.query ev hq1 ho1
         exact ⟨_, {
           one := .event fed ht.ok_eq hev2v
-          rel := ⟨rfl, rfl, by simp [hev2v, hev], Or.inr (Or.inl ⟨rfl, rfl, rfl⟩)⟩
+          rel := { pos := rfl, reader := rfl, events := (by simp [hev2v, hev]), turn := .last rfl rfl rfl }
           id_eq := ht.id_eq, flags_eq := ht.flags_eq, qdcount_eq := ht.qdcount_eq
           questions_le := by dsimp only; have := ht.questions_le; omega
           opts_le := by dsimp only; have := ht.opts_le; omega
@@ -499,9 +506,10 @@ theorem loop_spec (q : Slice U8) (turns : Std.Usize) (hturns : turns.val ≤ Usi
   | cons x l ih =>
     intro st sF st0 turn hfold hlen hrel hqe hoe het hkept
     have hlt : turn.val < turns.val := by simp at hlen; omega
-    obtain ⟨hpos, hreader, hev, hend⟩ := hrel
-    rcases hend with ⟨hmore, hdone, herr⟩ | ⟨hlast, hdone, herr⟩ | ⟨hfail, hdone, herr⟩
-    · change Aeneas.Std.bind (DnsMessage.parseStep q st x)
+    have hpos := hrel.pos; have hreader := hrel.reader; have hev := hrel.events
+    cases hrel.turn with
+    | more hmore hdone herr =>
+      change Aeneas.Std.bind (DnsMessage.parseStep q st x)
         (fun s => List.foldlM (DnsMessage.parseStep q) s l) = ok sF at hfold
       obtain ⟨s1, hs1, hfold'⟩ := bind_eq_ok hfold
       have hst : st = (st0.pos, st0.reader, stEvents st, none, false) := by
@@ -516,17 +524,19 @@ theorem loop_spec (q : Slice U8) (turns : Std.Usize) (hturns : turns.val ≤ Usi
         walk := .step hlt hmore ls.one hturn1v hl.walk, rel := hl.rel,
         id_eq := by rw [hl.id_eq, ls.id_eq], flags_eq := by rw [hl.flags_eq, ls.flags_eq],
         qdcount_eq := by rw [hl.qdcount_eq, ls.qdcount_eq], kept := hl.kept }⟩
-    · rw [DnsMessage.fold_stopped q (x :: l) st hdone, ok.injEq] at hfold
+    | last hlast hdone herr =>
+      rw [DnsMessage.fold_stopped q (x :: l) st hdone, ok.injEq] at hfold
       subst hfold
       exact ⟨st0, {
         walk := .stop (Or.inr (by rw [hlast]; intro h; cases h))
-        rel := ⟨hpos, hreader, hev, Or.inr (Or.inl ⟨hlast, hdone, herr⟩)⟩
+        rel := { pos := hpos, reader := hreader, events := hev, turn := .last hlast hdone herr }
         id_eq := rfl, flags_eq := rfl, qdcount_eq := rfl, kept := hkept }⟩
-    · rw [DnsMessage.fold_stopped q (x :: l) st hdone, ok.injEq] at hfold
+    | failed hfail hdone herr =>
+      rw [DnsMessage.fold_stopped q (x :: l) st hdone, ok.injEq] at hfold
       subst hfold
       exact ⟨st0, {
         walk := .stop (Or.inr (by rw [hfail]; intro h; cases h))
-        rel := ⟨hpos, hreader, hev, Or.inr (Or.inr ⟨hfail, hdone, herr⟩)⟩
+        rel := { pos := hpos, reader := hreader, events := hev, turn := .failed hfail hdone herr }
         id_eq := rfl, flags_eq := rfl, qdcount_eq := rfl, kept := hkept }⟩
 
 /-! ## The whole read -/
@@ -579,19 +589,20 @@ theorem read_events (q : Slice U8) (hmax : q.val.length + 65600 ≤ Usize.max)
   obtain ⟨fin, hl⟩ :=
     loop_spec q turns (by omega) (List.range (q.val.length + 2)) _ _
       (DnsEffect.Responder.Read.begin p0 Q0) 0#usize hfold (by simp [hturnsv'])
-      ⟨rfl, rfl, rfl, Or.inl ⟨rfl, rfl, rfl⟩⟩
+      { pos := rfl, reader := rfl, events := rfl, turn := .more rfl rfl rfl }
       (show Q0.questions.val ≤ (0#usize).val by simp [hqs])
       (show Q0.opts.val ≤ (0#usize).val by simp [hos])
       (show (0#usize).val ≤ (0#usize).val from le_refl _)
       (show Kept Q0 [] from ⟨by rw [hfirst0]; rfl, by rw [hqs]; rfl, by rw [hopt0]; rfl, by rw [hos]; rfl⟩)
-  obtain ⟨hposF, hreadF, hev, hend⟩ := hl.rel
+  have hposF := hl.rel.pos; have hreadF := hl.rel.reader; have hev := hl.rel.events
   have hposF' : posF = fin.pos := hposF
   have hreadF' : pF = fin.reader := hreadF
   have hlast : DnsEffect.Responder.Read.lastTurn fin.ended = true ↔ errOpt = none := by
-    rcases hend with ⟨-, h, -⟩ | ⟨h1, -, h2⟩ | ⟨h1, -, h2⟩
-    · cases h
-    · rw [h1]; exact ⟨fun _ => h2, fun _ => rfl⟩
-    · rw [h1]
+    cases hl.rel.turn with
+    | more _ h _ => cases h
+    | last h1 _ h2 => rw [h1]; exact ⟨fun _ => h2, fun _ => rfl⟩
+    | failed h1 _ h2 =>
+      rw [h1]
       constructor
       · intro h; cases h
       · intro h; cases errOpt <;> simp_all
@@ -705,6 +716,50 @@ theorem firstOpt_pre (pre : List fictionet_proto_dns.dns_message.Event)
         simp only [DnsMessage.NotAdditionalOpt] at he
         simpa [firstOpt, List.findSome?_cons, he] using hih
 
+/-- The facts of `Kept query evs`, by name. -/
+@[mk_iff keptFields_iff]
+structure KeptFields (query : responder.read.Query) (evs : List fictionet_proto_dns.dns_message.Event) :
+    Prop where
+  first : query.first.map askedFields = firstAsked evs
+  questions : query.questions.val = evs.countP isQuestionEvent
+  opt : query.opt.map optFields = firstOpt evs
+  opts : query.opts.val = evs.countP isOptEvent
+
+theorem kept_iff {query : responder.read.Query} {evs : List fictionet_proto_dns.dns_message.Event} :
+    Kept query evs ↔ KeptFields query evs :=
+  (keptFields_iff query evs).symm
+
+/-- The facts of `DnsMessage.OptRecMatches msg rec o`, by name. -/
+@[mk_iff optRecFields_iff]
+structure OptRecFields (msg : Slice U8) (rec : fictionet_proto_dns.dns_message.Record) (o : Dns.Opt) :
+    Prop where
+  kind : rec.kind = 41#u16
+  payload : rec.class.val = o.udpPayloadSize.val
+  rcode : rec.ttl.val / 2 ^ 24 % 256 = o.extendedRcode.val
+  version : rec.ttl.val / 2 ^ 16 % 256 = o.version.val
+  dnssec_ok : (rec.ttl.val / 2 ^ 15 % 2 == 1) = o.dnssecOk
+  z : rec.ttl.val % 2 ^ 15 = o.z.val
+  options : Dns.decodeOptions wire(msg.val) rec.data.end.val rec.data.start.val = .ok o.options
+
+/-- `DnsMessage.FirstOptRec msg evs o`, its parts named: the events before the
+first OPT record of the additional section, that record, and the rest. -/
+@[mk_iff firstOptAt_iff]
+inductive FirstOptAt (msg : Slice U8) (evs : List fictionet_proto_dns.dns_message.Event) (o : Dns.Opt) :
+    Prop
+  | intro (pre : List fictionet_proto_dns.dns_message.Event) (rec : fictionet_proto_dns.dns_message.Record)
+      (post : List fictionet_proto_dns.dns_message.Event)
+      (split : evs = pre ++ .Record .Additional rec :: post)
+      (before : ∀ e ∈ pre, DnsMessage.NotAdditionalOpt e)
+      (rec_ok : DnsMessage.OptRecMatches msg rec o)
+
+/-- What `kept_recovered` states of the kept OPT `op`, by name. -/
+@[mk_iff keptOpt_iff]
+structure KeptOpt (Q : responder.read.Query) (o : Dns.Opt) (op : responder.read.Opt) : Prop where
+  some_eq : Q.opt = some op
+  payload : op.payload.val = o.udpPayloadSize.val
+  version : op.ttl.val / 2 ^ 16 % 256 = o.version.val
+  dnssec_ok : (op.ttl.val / 2 ^ 15 % 2 == 1) = o.dnssecOk
+
 /-- RFC 6891 6.1.1, RFC 3225 3: the OPT the query keeps (`Query::opt`, the
 first OPT event of the additional section) is the OPT `Dns.recoveredOpt`
 recovers from octets that do not decode: its payload size, VERSION and DO
@@ -714,8 +769,15 @@ theorem kept_recovered (q : Slice U8) (Q : responder.read.Query)
     (h : DnsMessage.FirstOptRec q evs o) :
     ∃ op, Q.opt = some op ∧ op.payload.val = o.udpPayloadSize.val ∧
       op.ttl.val / 2 ^ 16 % 256 = o.version.val ∧ (op.ttl.val / 2 ^ 15 % 2 == 1) = o.dnssecOk := by
-  obtain ⟨pre, rec, post, _hr1⟩ := h; obtain ⟨rfl, hpre, hk41, _hr2⟩ := _hr1
-  obtain ⟨hcls, _, hver, _hr3⟩ := _hr2; obtain ⟨hdo, -⟩ := _hr3
+  match (firstOptAt_iff q evs o).mpr h with
+  | .intro (pre := pre) (rec := rec) (post := post) (split := hsplit) (before := hpre)
+      (rec_ok := hmatch) =>
+  subst hsplit
+  have hm := (optRecFields_iff q rec o).mpr hmatch
+  have hk41 := hm.kind
+  have hcls := hm.payload
+  have hver := hm.version
+  have hdo := hm.dnssec_ok
   have hf : firstOpt (pre ++ .Record .Additional rec :: post) = some (rec.class, rec.ttl) := by
     unfold firstOpt
     rw [List.findSome?_append]
@@ -723,11 +785,14 @@ theorem kept_recovered (q : Slice U8) (Q : responder.read.Query)
     unfold firstOpt at h0
     rw [h0]
     simp [List.findSome?_cons, hk41]
-  rw [← hk.2.2.1] at hf
+  rw [← (kept_iff.mp hk).opt] at hf
   obtain ⟨op, hop, hfo⟩ := Option.map_eq_some_iff.mp hf
   simp only [optFields, Prod.mk.injEq] at hfo
   obtain ⟨hpay, httl⟩ := hfo
-  refine ⟨op, hop, ?_⟩
-  exact ⟨by rw [hpay]; exact hcls, by rw [httl]; exact hver, by rw [httl]; exact hdo⟩
+  exact ⟨op, (keptOpt_iff Q o op).mp
+    { some_eq := hop
+      payload := by rw [hpay]; exact hcls
+      version := by rw [httl]; exact hver
+      dnssec_ok := by rw [httl]; exact hdo }⟩
 
 end DnsResponderRead

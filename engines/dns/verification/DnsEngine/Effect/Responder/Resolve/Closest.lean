@@ -139,7 +139,8 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
   obtain ⟨rest, hrest, h⟩ := bind_inv h
   have rest_ := sub_val hrest
   simp only [lift, bind_ok] at h
-  obtain ⟨⟨o, s1, reply1⟩, hstage, h⟩ := bind_inv h
+  obtain ⟨o, s1, reply1, hbind⟩ := bind_inv3 h
+  have hstage := hbind.run; have h := hbind.rest
   have stage : responder.write.Server.stage MI s reply starLabel 0#usize 2#usize = ok (o, s1, reply1) :=
     hstage
   simp only [uncurry_apply_pair] at h
@@ -152,7 +153,8 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
   | some a =>
     try simp only [core.option.Option.is_none, Option.isNone_none, Option.isNone_some,
         Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨⟨o2, s2, reply2⟩, again, h⟩ := bind_inv h
+    obtain ⟨o2, s2, reply2, hbind⟩ := bind_inv3 h
+    have again := hbind.run; have h := hbind.rest
     simp only [uncurry_apply_pair] at h
     cases o2 with
     | none =>

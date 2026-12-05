@@ -70,13 +70,13 @@ theorem record_ok_effect (s : responder.Server M Z R B O S X) (zone : Usize) (ow
     obtain ⟨b, hb, h⟩ := bind_ok_iff.mp h
     cases b
     · rw [ite_no Bool.false_ne_true] at h
-      rw [← ok_inj h]
+      rw [← DnsEffect.Lib.ok_inj h]
       exact RecordOk.Run.invalid hb
     · rw [ite_yes rfl] at h
       obtain ⟨b1, hb1, h⟩ := bind_ok_iff.mp h
       by_cases hd : ((¬ b1) || (ttl >= 2147483648#u32)) = true
       · rw [ite_yes hd] at h
-        rw [← ok_inj h]
+        rw [← DnsEffect.Lib.ok_inj h]
         exact RecordOk.Run.data hb hb1 hd
       · rw [ite_no hd] at h
         have shape := RecordOk.Shape.mk hb hb1 hd
@@ -86,7 +86,7 @@ theorem record_ok_effect (s : responder.Server M Z R B O S X) (zone : Usize) (ow
         have place := RecordOk.Place.mk hz ho hb2
         cases b2
         · rw [ite_no Bool.false_ne_true] at h
-          rw [← ok_inj h]
+          rw [← DnsEffect.Lib.ok_inj h]
           exact RecordOk.Run.outside shape place
         · rw [ite_yes rfl] at h
           obtain ⟨b3, hb3, h⟩ := bind_ok_iff.mp h
@@ -98,20 +98,20 @@ theorem record_ok_effect (s : responder.Server M Z R B O S X) (zone : Usize) (ow
             | Ok u =>
               cases u
               rw [branch_ok] at hcf
-              have e := ok_inj hcf
+              have e := DnsEffect.Lib.ok_inj hcf
               subst e
               exact RecordOk.Run.ttl shape place hb3 hr1 h
             | Err e =>
               rw [branch_err] at hcf
-              have e' := ok_inj hcf
+              have e' := DnsEffect.Lib.ok_inj hcf
               subst e'
               have h' : core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual Unit
                   (core.convert.FromSame responder.Refusal) (core.result.Result.Err e) = ok r := h
               rw [from_residual_err] at h'
-              rw [← ok_inj h']
+              rw [← DnsEffect.Lib.ok_inj h']
               exact RecordOk.Run.rules shape place hb3 hr1
           · rw [ite_yes rfl] at h
-            rw [← ok_inj h]
+            rw [← DnsEffect.Lib.ok_inj h]
             exact RecordOk.Run.blocked shape place hb3
   · intro hr
     cases hr with

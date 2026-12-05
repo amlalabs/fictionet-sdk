@@ -60,7 +60,7 @@ theorem to_run {s : responder.Server M Z R B O S X} {r : fictionet_proto_dns.dns
   unfold responder.resolve.Server.same_as_row at h
   by_cases hd : ((r.kind != row.kind) || (r.class != row.class)) = true
   · simp only [hd, ↓reduceIte] at h
-    rw [← ok_inj h]; exact .differs ((differ_iff _ _ _ _).1 hd)
+    rw [← DnsEffect.Lib.ok_inj h]; exact .differs ((differ_iff _ _ _ _).1 hd)
   · have hk : r.kind = row.kind ∧ r.class = row.class := by
       rw [differ_iff] at hd; constructor <;> by_contra hne <;> exact hd (by simp [hne])
     simp only [hd, Bool.false_eq_true, ↓reduceIte] at h
@@ -69,7 +69,7 @@ theorem to_run {s : responder.Server M Z R B O S X} {r : fictionet_proto_dns.dns
     obtain ⟨same, owner, h⟩ := bind_inv h
     cases same
     · simp only [Bool.false_eq_true, ↓reduceIte] at h
-      rw [← ok_inj h]; exact .otherOwner hk.1 hk.2 view octets owner
+      rw [← DnsEffect.Lib.ok_inj h]; exact .otherOwner hk.1 hk.2 view octets owner
     · simp only [↓reduceIte] at h
       obtain ⟨l, len, h⟩ := bind_inv h
       exact .data hk.1 hk.2 view octets owner len h

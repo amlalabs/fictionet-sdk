@@ -79,9 +79,9 @@ private theorem mirror_cut_step (s : responder.Server M Z R B O S X) (z : Usize)
     (v : Usize × responder.Arenas M Z R B O S X) (hi : i.val < before.val) :
     responder.store.Server.mirror_cut_loop MI s.zones_len acc.len s.blocked_len s.octets_len
         s.config acc.arenas s.scratch z before origin «class» i = ok v ↔
-      ∃ acc', MirrorCut.Step MI s z origin «class» i acc acc' ∧ ∃ i1 : Usize, i1.val = i.val + 1 ∧
+      ∃ acc', ∃ i1 : Usize, FoldPast (MirrorCut.Step MI s z origin «class») i acc acc' i1 (
         responder.store.Server.mirror_cut_loop MI s.zones_len acc'.len s.blocked_len s.octets_len
-          s.config acc'.arenas s.scratch z before origin «class» i1 = ok v := by
+          s.config acc'.arenas s.scratch z before origin «class» i1 = ok v) := by
   obtain ⟨i1, hi1, hi1v⟩ := usize_succ_lt i before hi
   have hlt : i < before := by scalar_tac
   rw [responder.store.Server.mirror_cut_loop]
@@ -93,9 +93,9 @@ private theorem mirror_cut_step (s : responder.Server M Z R B O S X) (z : Usize)
     obtain ⟨n1, a1⟩ := p
     obtain ⟨j, hj, h⟩ := bind_ok_iff.mp h
     rw [hi1] at hj
-    have hj' := ok_inj hj
+    have hj' := DnsEffect.Lib.ok_inj hj
     subst hj'
-    refine Exists.intro ⟨n1, a1⟩ ⟨?_, i1, hi1v, h⟩
+    refine ⟨⟨n1, a1⟩, i1, { step := ?_, succ := hi1v, rest := h }⟩
     by_cases hc : (((row.zone != z) && (row.kind = responder.store.NS)) &&
         (row.class = «class»)) = true
     · rw [ite_yes hc] at hp
@@ -103,7 +103,7 @@ private theorem mirror_cut_step (s : responder.Server M Z R B O S X) (z : Usize)
       obtain ⟨b, hb, hp⟩ := bind_ok_iff.mp hp
       cases b
       · rw [ite_no Bool.false_ne_true] at hp
-        have e := ok_inj hp
+        have e := DnsEffect.Lib.ok_inj hp
         simp only [Prod.mk.injEq] at e
         obtain ⟨e1, e2⟩ := e
         subst e1 e2
@@ -112,7 +112,7 @@ private theorem mirror_cut_step (s : responder.Server M Z R B O S X) (z : Usize)
         obtain ⟨rows, hrs, hp⟩ := bind_ok_iff.mp hp
         obtain ⟨q, hq, hp⟩ := bind_ok_iff.mp hp
         obtain ⟨n6, t⟩ := q
-        have e := ok_inj hp
+        have e := DnsEffect.Lib.ok_inj hp
         simp only [Prod.mk.injEq] at e
         obtain ⟨e1, e2⟩ := e
         subst e1 e2
@@ -122,25 +122,25 @@ private theorem mirror_cut_step (s : responder.Server M Z R B O S X) (z : Usize)
           obtain ⟨rows', back⟩ := m
           obtain ⟨written, hw, hq⟩ := bind_ok_iff.mp hq
           obtain ⟨len', hl, hq⟩ := bind_ok_iff.mp hq
-          have e := ok_inj hq
+          have e := DnsEffect.Lib.ok_inj hq
           simp only [Prod.mk.injEq] at e
           obtain ⟨e1, e2⟩ := e
           subst e1 e2
           exact MirrorCut.Step.copy hrow hc ho hb hrs hroom hm hw hl
         · rw [ite_no hroom] at hq
-          have e := ok_inj hq
+          have e := DnsEffect.Lib.ok_inj hq
           simp only [Prod.mk.injEq] at e
           obtain ⟨e1, e2⟩ := e
           subst e1 e2
           exact MirrorCut.Step.full hrow hc ho hb hrs hroom
     · rw [ite_no hc] at hp
-      have e := ok_inj hp
+      have e := DnsEffect.Lib.ok_inj hp
       simp only [Prod.mk.injEq] at e
       obtain ⟨e1, e2⟩ := e
       subst e1 e2
       exact MirrorCut.Step.other hrow hc
-  · rintro ⟨acc', hrest⟩
-    obtain ⟨step, j, hj, hf⟩ := hrest
+  · rintro ⟨acc', j, hpast⟩
+    have step := hpast.step; have hj := hpast.succ; have hf := hpast.rest
     have he : j = i1 := usize_eq (hj.trans hi1v.symm)
     subst he
     cases step with
@@ -205,7 +205,7 @@ theorem mirror_cut_effect (s : responder.Server M Z R B O S X) (z : Usize)
     obtain ⟨r, hr, h⟩ := bind_ok_iff.mp h
     obtain ⟨n, a⟩ := r
     exact ⟨zr, (n, a), { zone := hzr, walk := (mirror_cut_loop_effect MI s z zr.origin zr.class (n, a)).mp hr,
-                         server := (ok_inj h).symm }⟩
+                         server := (DnsEffect.Lib.ok_inj h).symm }⟩
   · rintro ⟨zr, ⟨n, a⟩, ho⟩
     rw [ho.server, ho.zone, bind_ok, (mirror_cut_loop_effect MI s z zr.origin zr.class (n, a)).mpr ho.walk,
       bind_ok]

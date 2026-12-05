@@ -320,9 +320,9 @@ theorem handle_free (s : Dns L S A C Q P X) (handle : U64)
 theorem FailReason.extend {cfg : Config P X} {tr : List (LEv S)} {hh : U64}
     {why : Failure} {n : Nat} (h : FailReason cfg tr hh why n) (ev : List (LEv S)) :
     FailReason cfg (tr ++ ev) hh why n := by
-  rcases h with hb | ⟨pre, hpre, rest⟩
-  · exact Or.inl hb
-  · exact Or.inr ⟨pre, hpre.trans (List.prefix_append tr ev), rest⟩
+  cases h with
+  | bad refused => exact .bad refused
+  | rests within begun ok => exact .rests (within.trans (List.prefix_append tr ev)) begun ok
 
 /-- A begun lookup's row holds its request. -/
 theorem begin_row (row : Pending S A) (req : Lookup S) (now : U64) (w : U32)
@@ -384,14 +384,26 @@ theorem begin_rowGood (cfg : Config P X) (life : List (LEv S)) (row : Pending S 
   · rw [hreq]; exact hask he
   · rw [hreq]; exact valid_cnt req hv
 
+/-- The row a lookup began with: its request, last in the live rows, and with
+all the work the configuration allows. -/
+structure NewRow (s s' : Dns L S A C Q P X) (req : Lookup S) (p : Pending S A) : Prop where
+  request : p.request = req
+  live_eq : live s'.lookups = live s.lookups ++ [p]
+  remaining : p.remaining.val = s.config.work_limit.val
+
+/-- What `begin` leaves when the lookup began: `K` with the begin in the run,
+and the new live row. -/
+structure Begun (m : Nat) (tr : List (LEv S)) (s s' : Dns L S A C Q P X) (req : Lookup S) :
+    Prop where
+  inv : K m (tr ++ [.begin req]) s'
+  row : ∃ p ∈ live s'.lookups, NewRow s s' req p
+
 /-- `begin` of a valid request with a free handle: either the table had no free
 slot and nothing changed, or the lookup is live and the run shows it begun. -/
 theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (req : Lookup S) (h : K m tr s) (hv : lookup.valid req = ok true)
     (hfree : ∀ p ∈ live s.lookups, p.request.handle ≠ req.handle) (hS : S.val ≤ 64) :
-    Ok (Dns.begin s req) (fun s' => (K m (tr ++ [.begin req]) s' ∧
-      ∃ p ∈ live s'.lookups, p.request = req ∧ live s'.lookups = live s.lookups ++ [p] ∧
-        p.remaining.val = s.config.work_limit.val) ∨ s' = s) := by
+    Ok (Dns.begin s req) (fun s' => Begun m tr s s' req ∨ s' = s) := by
   intro s' h'
   match (DnsEffect.Lib.dns_begin_effect s s' req).mp h' with
   | .full .. => right; rfl
@@ -412,12 +424,12 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
       rw [← hfr, DnsEffect.Slots.freeSlot_val _ hcL]
       simp [List.getD, List.getElem?_eq_getElem hol]
     have hlive0 : live { s.lookups with rows := s.lookups.rows.set slot p1 } = live s.lookups := by
-      have := set_live s.lookups h.1.slots slot p1 s.lookups.count.val _
+      have := set_live s.lookups h.inv.slots slot p1 s.lookups.count.val _
         (List.getElem?_eq_getElem hol) hfr'
       simp only [lt_irrefl, ↓reduceIte] at this
       exact this
     have _htfl := take_free_live _
-      { s.lookups with rows := s.lookups.rows.set slot p1 } sl h.1.slots hcL hsl
+      { s.lookups with rows := s.lookups.rows.set slot p1 } sl (h.inv.slots.frame rfl rfl) hcL hsl
     have hok := _htfl.slots_ok; have hlive := _htfl.live_eq
     have hrow : rowAt { s.lookups with rows := s.lookups.rows.set slot p1 } s.lookups.count.val =
         some p1 := by
@@ -441,7 +453,8 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
           split
           · rename_i hc
             obtain ⟨rfl, -⟩ := hc
-            obtain ⟨z, hz, hzh, -⟩ := h.1.queries xs hxs _ _ id q opt hy
+            obtain ⟨z, hz, zq⟩ := h.inv.queries xs hxs _ _ id q opt hy
+            have hzh := zq.handle
             exact absurd hzh (hfree z hz)
           · rfl
         | Tcp k => rfl
@@ -479,7 +492,8 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
         | Query h' r id q opt =>
           simp only [qIs, decide_eq_true_eq] at hq
           subst hq
-          obtain ⟨z, hz, hzh, -⟩ := h.1.queries xs hxs _ _ id q opt hy
+          obtain ⟨z, hz, zq⟩ := h.inv.queries xs hxs _ _ id q opt hy
+          have hzh := zq.handle
           exact hfree z hz hzh
         | _ => simp [qIs] at hq
       · have hb : ¬ ((LEv.begin req : LEv S).begins hh = true) := by
@@ -496,14 +510,15 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
     have hnoqB : ∀ xs, QueueProofs.Holds s.output xs → ∀ r id q opt,
         Queued.Query req.handle r id q opt ∉ xs := by
       intro xs hxs r id q opt hm
-      obtain ⟨z, hz, hzh, -⟩ := h.1.queries xs hxs _ _ id q opt hm
+      obtain ⟨z, hz, zq⟩ := h.inv.queries xs hxs _ _ id q opt hm
+      have hzh := zq.handle
       exact hfree z hz hzh
     have hRG : ∀ x ∈ live sl, RowGood s.config (lifeOf (tr ++ [.begin req]) x.request.handle) x := by
       intro x hx
       rw [hlive] at hx
       rcases List.mem_append.mp hx with hx | hx
       · rw [hlifeB x hx]
-        exact RowGood.life (fun e he => List.mem_append_left _ he) (h.1.rowsGood x hx)
+        exact RowGood.life (fun e he => List.mem_append_left _ he) (h.inv.rowsGood x hx)
       · simp at hx; subst hx
         exact begin_rowGood _ _ _ req _ _ _ _ x hp1 hunr hS hv
     have hCG : ∀ xs, QueueProofs.Holds s.output xs → ∀ x ∈ live sl, ∀ j (hj : j < S.val),
@@ -516,7 +531,7 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
       rw [hrecB xs hxs]
       rcases List.mem_append.mp hx with hx | hx
       · simp only [hfree x hx, ↓reduceIte]
-        exact h.1.countedGe xs hxs x hx j hj hjc
+        exact h.inv.countedGe xs hxs x hx j hj hjc
       · simp at hx; subst hx
         simp [hus, Array.repeat]
     have hOpt : ∀ xs, QueueProofs.Holds s.output xs → ∀ x ∈ live sl, x.request.edns = .Required →
@@ -525,7 +540,7 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
       intro xs hxs x hx hreqd
       rw [hlive] at hx
       rcases List.mem_append.mp hx with hx | hx
-      · obtain ⟨h1, h2⟩ := h.1.optOk xs hxs x hx hreqd
+      · obtain ⟨h1, h2⟩ := h.inv.optOk xs hxs x hx hreqd
         refine ⟨fun t r id q opt pe hm => ?_, h2⟩
         rw [hlifeB x hx] at hm
         rcases List.mem_append.mp hm with hm | hm
@@ -545,44 +560,44 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
       rw [hlive] at hx
       rcases List.mem_append.mp hx with hx | hx
       · rw [hlifeB x hx, tcpSends, List.countP_append]
-        have := h.1.tcpGe xs hxs x hx j hj hjc
+        have := h.inv.tcpGe xs hxs x hx j hj hjc
         unfold tcpSends at this
         simp only [List.countP_cons, List.countP_nil]
         omega
       · simp at hx; subst hx
         simp [htcpz, Array.repeat]
-    have hnew : p1.request = req ∧ live sl = live s.lookups ++ [p1] ∧
-        p1.remaining.val = s.config.work_limit.val := ⟨hreq, hlive, by rw [hrm]⟩
     left
-    refine ⟨⟨inv2_frame h.1 (.dns .lookups :: .live :: .tr :: Inv2Part.unread) (by inv2_same) (fun f hf => ?_), h.2⟩,
-      p1, hmem, hnew⟩
+    refine {
+      inv := ⟨inv2_frame h.inv (.dns .lookups :: .live :: .tr :: Inv2Part.unread) (by inv2_same)
+        (fun f hf => ?_), h.holds⟩
+      row := ⟨p1, hmem, { request := hreq, live_eq := hlive, remaining := by rw [hrm] }⟩ }
     cases f with
     | slots => exact hok
     | handles =>
       simp only [Inv2Fld.holds]; rw [hlive, List.pairwise_append]
-      refine ⟨h.1.handles, List.pairwise_singleton _ _, fun a ha b hb => ?_⟩
+      refine ⟨h.inv.handles, List.pairwise_singleton _ _, fun a ha b hb => ?_⟩
       simp at hb; subst hb; rw [hreq]; exact hfree a ha
     | begun =>
       intro x hx; simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
       rw [lastBegin_snoc, endedIn_snoc]; simp only
       rcases List.mem_append.mp hx with hx | hx
       · rw [ite_eq_right_of_eq_false _ _ (eq_false (Ne.symm (hfree x hx)))]
-        refine ⟨(h.1.begun x hx).1, ?_⟩
-        simp [LEv.begins, LEv.endsFor, Ne.symm (hfree x hx), (h.1.begun x hx).2]
+        refine ⟨(h.inv.begun x hx).1, ?_⟩
+        simp [LEv.begins, LEv.endsFor, Ne.symm (hfree x hx), (h.inv.begun x hx).2]
       · simp at hx; subst hx; rw [hreq]; simp [LEv.begins]
     | servers =>
       intro x hx; simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
       rcases List.mem_append.mp hx with hx | hx
-      · exact h.1.servers x hx
+      · exact h.inv.servers x hx
       · simp at hx; subst hx; rw [hreq]; exact valid_servers req hv
     | queries =>
       intro xs hxs hh route id q opt hm
-      obtain ⟨x, hx, hxh, hxqr⟩ := h.1.queries xs hxs hh route id q opt hm
-      exact ⟨x, by simp only; rw [hlive]; exact List.mem_append_left _ hx, hxh, hxqr⟩
+      obtain ⟨x, hx, xq⟩ := h.inv.queries xs hxs hh route id q opt hm
+      exact ⟨x, by simp only; rw [hlive]; exact List.mem_append_left _ hx, xq⟩
     | clock =>
       intro e he t ht
       rcases List.mem_append.mp he with he | he
-      · exact h.1.clock e he t ht
+      · exact h.inv.clock e he t ht
       · simp at he; subst he; cases ht
     | backoff =>
       intro xs hxs hh d
@@ -601,7 +616,8 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
               split
               · rename_i hc
                 obtain ⟨rfl, -⟩ := hc
-                obtain ⟨y, hy, hyh, -⟩ := h.1.queries xs hxs h' _ id q opt hx
+                obtain ⟨y, hy, yq⟩ := h.inv.queries xs hxs h' _ id q opt hx
+                have hyh := yq.handle
                 simp [LEv.begins] at hb
                 exact absurd (hyh.trans hb.symm) (hfree y hy)
               · rfl
@@ -611,7 +627,7 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
         rw [this]
         intro k t hk; simp at hk
       · rw [ite_eq_right_of_eq_false _ _ (eq_false hb), List.filterMap_append]
-        have := h.1.backoff xs hxs hh d
+        have := h.inv.backoff xs hxs hh d
         unfold recordOfServer at this
         have hb' : ([LEv.begin req] : List (LEv S)).filterMap (bevOf hh d) = [] := rfl
         rw [hb', List.append_nil]
@@ -630,7 +646,7 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
         have hb' : ([LEv.begin req] : List (LEv S)).filterMap
             (bevOf x.request.handle (serverOf x.request j hj)) = [] := rfl
         rw [hb', List.append_nil] at ht0
-        exact h.1.armed xs hxs x hx j hj hjc t0 ht0
+        exact h.inv.armed xs hxs x hx j hj hjc t0 ht0
       · simp at hx; subst hx
         have hb : (LEv.begin req : LEv S).begins x.request.handle = true := by
           simp [LEv.begins, hreq]
@@ -646,7 +662,8 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
               split
               · rename_i hc
                 obtain ⟨rfl, -⟩ := hc
-                obtain ⟨z, hz, hzh, -⟩ := h.1.queries xs hxs _ _ id q opt hy
+                obtain ⟨z, hz, zq⟩ := h.inv.queries xs hxs _ _ id q opt hy
+                have hzh := zq.handle
                 rw [hreq] at hzh
                 exact absurd hzh (hfree z hz)
               · rfl
@@ -661,7 +678,7 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
       rw [hrecB xs hxs]
       rcases List.mem_append.mp hx with hx | hx
       · simp only [hfree x hx, ↓reduceIte]
-        exact h.1.counted xs hxs x hx j hj hjc
+        exact h.inv.counted xs hxs x hx j hj hjc
       · simp at hx; subst hx
         simp [hreq]
     | strays =>
@@ -670,14 +687,14 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
       rw [hrecB xs hxs]
       rcases List.mem_append.mp hx with hx | hx
       · simp only [hfree x hx, ↓reduceIte]
-        exact h.1.strays xs hxs x hx d hd
+        exact h.inv.strays xs hxs x hx d hd
       · simp at hx; subst hx
         simp [hreq]
     | sendsCap =>
       intro x hx j hj hjc
       simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
       rcases List.mem_append.mp hx with hx | hx
-      · exact h.1.sendsCap x hx j hj hjc
+      · exact h.inv.sendsCap x hx j hj hjc
       · simp at hx; subst hx
         simp [hus, Array.repeat]
     | capped =>
@@ -687,14 +704,14 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
         hnl p1 (List.mem_append_right _ (List.mem_singleton_self _)) (by rw [hreq, he])
       rw [hrecB xs hxs]
       simp only [hne, ↓reduceIte]
-      exact h.1.capped xs hxs hh d (fun x hx => hnl x (List.mem_append_left _ hx))
+      exact h.inv.capped xs hxs hh d (fun x hx => hnl x (List.mem_append_left _ hx))
     | worked =>
       intro xs hxs x hx
       simp only [Inv2Fld.holds] at hx ⊢; rw [hlive] at hx
       rw [hworkB xs hxs]
       rcases List.mem_append.mp hx with hx | hx
       · simp only [hfree x hx, ↓reduceIte]
-        exact h.1.worked xs hxs x hx
+        exact h.inv.worked xs hxs x hx
       · simp at hx; subst hx
         simp [hreq, hrm]
     | workCap =>
@@ -704,11 +721,11 @@ theorem begin_inv2 {m : Nat} {tr : List (LEv S)}
         hnl p1 (List.mem_append_right _ (List.mem_singleton_self _)) (by rw [hreq, he])
       rw [hworkB xs hxs]
       simp only [hne, ↓reduceIte]
-      exact h.1.workCap xs hxs hh (fun x hx => hnl x (List.mem_append_left _ hx))
+      exact h.inv.workCap xs hxs hh (fun x hx => hnl x (List.mem_append_left _ hx))
     | rowsGood => exact hRG
     | countedGe => exact hCG
     | optOk => exact hOpt
-    | fails => exact fun xs hxs hh why hm => (h.1.fails xs hxs hh why hm).extend _
+    | fails => exact fun xs hxs hh why hm => (h.inv.fails xs hxs hh why hm).extend _
     | tcpGe => exact hTcp
     | _ => exact absurd hf (by decide)
 

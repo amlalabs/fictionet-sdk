@@ -38,8 +38,8 @@ private theorem same_octets_step (x : Slice U8) (a alen : Usize) (y : Slice U8) 
     (i : Usize) (v : Bool) (hi : i.val < alen.val) :
     responder.store.same_octets_loop x a alen y b i = ok v ↔
       (v = false ∧ SameOctets.Differ x a y b i) ∨
-        (SameOctets.Same x a y b i ∧ ∃ i1 : Usize, i1.val = i.val + 1 ∧
-          responder.store.same_octets_loop x a alen y b i1 = ok v) := by
+        (∃ i1 : Usize, ScanPast (SameOctets.Same x a y b) i i1 (
+          responder.store.same_octets_loop x a alen y b i1 = ok v)) := by
   obtain ⟨i1, hi1, hi1v⟩ := usize_succ_lt i alen hi
   have hlt : i < alen := by scalar_tac
   rw [responder.store.same_octets_loop]
@@ -52,18 +52,19 @@ private theorem same_octets_step (x : Slice U8) (a alen : Usize) (y : Slice U8) 
     obtain ⟨q, hq, h⟩ := bind_ok_iff.mp h
     by_cases hd : (p != q) = true
     · rw [ite_yes hd] at h
-      exact Or.inl ⟨(ok_inj h).symm, SameOctets.Differ.mk hai hp hbi hq hd⟩
+      exact Or.inl ⟨(DnsEffect.Lib.ok_inj h).symm, SameOctets.Differ.mk hai hp hbi hq hd⟩
     · rw [ite_no hd] at h
       obtain ⟨j, hj, h⟩ := bind_ok_iff.mp h
       rw [hi1] at hj
-      have hj' := ok_inj hj
+      have hj' := DnsEffect.Lib.ok_inj hj
       subst hj'
-      exact Or.inr ⟨SameOctets.Same.mk hai hp hbi hq hd, i1, hi1v, h⟩
-  · rintro (⟨rfl, hit⟩ | ⟨pass, j, hj, hf⟩)
+      exact Or.inr ⟨i1, { pass := SameOctets.Same.mk hai hp hbi hq hd, succ := hi1v, rest := h }⟩
+  · rintro (⟨rfl, hit⟩ | ⟨j, hpast⟩)
     · cases hit with
       | mk hai hp hbi hq hd =>
         simp only [hai, bind_ok, hp, hbi, hq, ite_yes hd]
-    · have he : j = i1 := usize_eq (hj.trans hi1v.symm)
+    · have pass := hpast.pass; have hj := hpast.succ; have hf := hpast.rest
+      have he : j = i1 := usize_eq (hj.trans hi1v.symm)
       subst he
       cases pass with
       | mk hai hp hbi hq hd =>
@@ -92,7 +93,7 @@ theorem same_octets_effect (x : Slice U8) (a alen : Usize) (y : Slice U8) (b ble
   · intro h
     by_cases hl : (alen != blen) = true
     · rw [ite_yes hl] at h
-      rw [← ok_inj h]
+      rw [← DnsEffect.Lib.ok_inj h]
       exact SameOctets.Run.lengths hl
     · rw [ite_no hl] at h
       exact SameOctets.Run.walk hl ((same_octets_loop_effect x a alen y b v).mp h)

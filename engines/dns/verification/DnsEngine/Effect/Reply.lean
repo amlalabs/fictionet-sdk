@@ -13,6 +13,7 @@ import DnsEngine.Effect.Reply.AnswersTest
 import DnsEngine.Effect.Reply.ClassifyHeader
 import DnsEngine.Effect.Reply.EdnsRefused
 import DnsEngine.Effect.Reply.QuestionFits
+import DnsEngine.Effect.Reply.RfcFields
 import DnsEngine.Effect.Message.Octet
 import DnsEngine.Effect.Message.LabelIs
 import DnsEngine.Effect.Message.NameIs
@@ -271,22 +272,17 @@ theorem classify_header_tc_rfc
   | Tcp key =>
     refine ⟨.Truncated,
       (DnsEffect.Reply.classify_header_effect octInst p (.Tcp key) msg _).mpr
-        (.truncated htrunc_ok), ?_⟩
-    refine ⟨hlim, ?_, ?_⟩
-    · intro _ h; cases h
-    · intro _
-      refine ⟨rfl, fun hlt => ?_⟩
-      have heq := htcp key rfl
-      unfold Dns.tcpMessageLimit at heq
-      omega
+        (.truncated htrunc_ok), DnsReplyFields.tcReplyHandling_iff.mpr
+        { limit := hlim, requery_le := fun _ h => (by cases h), truncated := fun _ => ⟨rfl, fun hlt => ?_⟩ }⟩
+    have heq := htcp key rfl
+    unfold Dns.tcpMessageLimit at heq
+    omega
   | Udp loc rem =>
     refine ⟨.Tcp,
       (DnsEffect.Reply.classify_header_effect octInst p (.Udp loc rem) msg _).mpr
-        (.truncated htrunc_ok), ?_⟩
-    refine ⟨hlim, ?_, ?_⟩
-    · intro n hn; cases hn; exact le_refl _
-    · intro _
-      exact ⟨rfl, fun hlt => ⟨Dns.tcpMessageLimit, rfl, hlt⟩⟩
+        (.truncated htrunc_ok), DnsReplyFields.tcReplyHandling_iff.mpr
+        { limit := hlim, requery_le := fun n hn => (by cases hn; exact le_refl _),
+          truncated := fun _ => ⟨rfl, fun hlt => ⟨Dns.tcpMessageLimit, rfl, hlt⟩⟩ }⟩
 
 /-- RFC 6891 6.2.2 (`EdnsFallbackRecommended`): when EDNS is required
 (`EdnsMode.Required`), `reply::edns_refused` flags a reply without OPT as an
@@ -350,13 +346,13 @@ theorem question_fits_empty_rfc
   | Tcp key =>
     refine ⟨true, (DnsEffect.Reply.question_fits_effect octInst msg (.Tcp key) p _).mpr
       (.empty hqc), ?_⟩
-    exact ⟨rfl, hrqr, hrid, fun hne => absurd hr0 hne⟩
+    have hrm : Dns.ResponseMatches q r := ⟨hrqr, hrid, fun hne => absurd hr0 hne⟩
+    exact ⟨rfl, hrm⟩
   | Udp local_ remote_ =>
     refine ⟨false, (DnsEffect.Reply.question_fits_effect octInst msg (.Udp local_ remote_) p _).mpr
       (.empty hqc), rfl, ?_⟩
     intro hmatch
-    obtain ⟨-, -, -, hrest⟩ := hmatch
-    obtain ⟨-, -, -, hp⟩ := hrest
+    have hp := (DnsReplyFields.resolverResponseMatches_iff.mp hmatch).questions
     rw [hr0] at hp
     cases hqq : q.question with
     | nil => simp [hqq] at hq1

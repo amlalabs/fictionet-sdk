@@ -128,7 +128,8 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
   have soa : Soa MI s z zr row minimum :=
     .mk zone read octets (by have := add_val hi; scalar_tac)
       (by have := add_val hi; have := sub_val hi1; simp at this; omega) readMinimum
-  obtain ⟨⟨ra, s1, reply1⟩, add, h⟩ := bind_inv h
+  obtain ⟨ra, s1, reply1, hbind⟩ := bind_inv3 h
+  have add := hbind.run; have h := hbind.rest
   simp only [uncurry_apply_pair] at h
   cases ra with
   | Err u =>

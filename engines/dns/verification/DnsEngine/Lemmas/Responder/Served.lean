@@ -1,6 +1,8 @@
 import DnsEngine.Lemmas.Responder.Lift
 import DnsEngine.Effect.Responder.Error
 import Dns.Facts.Spelling
+import DnsEngine.Lemmas.Responder.MessageFields
+import DnsEngine.Lemmas.Responder.RunFields
 
 /-! # What a reply must show to serve its query, against `rfc/dns`
 
@@ -33,18 +35,34 @@ full response. -/
 theorem truncation_whole {limit : Nat} {q r : Dns.Message} {rb : Dns.Bytes}
     (hresp : Dns.ResponseTo q r) (htc : r.header.tc = false) (henc : Dns.Encodes r rb)
     (hlen : rb.length ≤ limit) : Dns.Truncation limit q r (some rb) r rb := by
-  refine ⟨hresp, htc, henc, ⟨hresp, henc, hlen, ⟨fun _ _ _ => rfl, ?_, ?_, ⟨?_, ?_⟩⟩⟩⟩
+  refine DnsResponderSpec.truncation_iff.mpr
+    { full_response := hresp, full_tc := htc, full_encoding := henc, sent_response := hresp,
+      encodes := henc, fits := hlen, whole := fun _ _ _ => rfl, exceeds := ?_, truncates := ?_,
+      tc_iff := ?_, dropped := ?_ }
   · intro h; rw [htc] at h; cases h
-  · refine ⟨?_, List.Sublist.refl _, List.Sublist.refl _, ⟨List.Sublist.refl _, List.Sublist.refl _, ?_⟩⟩
-    · rfl
-    · intro o ho
-      exact ⟨o, ho, rfl, ⟨rfl, rfl, rfl, ⟨rfl, List.Sublist.refl _⟩⟩⟩
+  · exact DnsResponderSpec.truncates_iff.mpr
+      { header := rfl, question := List.Sublist.refl _, answer := List.Sublist.refl _,
+        authority := List.Sublist.refl _, additional := List.Sublist.refl _,
+        opt := fun o ho => ⟨o, DnsResponderSpec.OptKept.same ho⟩ }
   · rw [htc]
     simp only [Bool.false_eq_true, false_iff, not_exists, not_and]
     intro x hx _ hn
     exact hn hx
   · intro x hx hn
     exact absurd hx hn
+
+/-- A reply with no RR outside OPT meets the RRSet rules. -/
+theorem rules_no_records (r : Dns.Message) (han : r.answer = []) (hns : r.authority = [])
+    (har : r.additionalRRs = []) : Dns.ResponseRRSetRules r := by
+  have hrecs : r.records = [] := by
+    simp [Dns.Message.records, han, hns, har]
+  refine DnsResponderSpec.responseRRSetRules_iff.mpr
+    { ttls := ?_, no_dup := ?_, answer_sep := ?_, authority_sep := ?_, no_soa := ?_ }
+  · intro a ha; rw [hrecs] at ha; cases ha
+  · rw [hrecs]; exact List.Pairwise.nil
+  · intro a ha; rw [han] at ha; cases ha
+  · intro a ha; rw [hns] at ha; cases ha
+  · intro a ha; rw [har] at ha; cases ha
 
 /-- `ServedOk` of a query that decodes and gets a reply: the reply is a
 `Truncation` of a full response meeting `ResponderFullOk` and
@@ -133,22 +151,20 @@ theorem servedOk_bare (p : Dns.Run.Responder) (on : Dns.Transport)
       query := b,
       reply := some (rs, rd, rb),
       sessionUnavailable := false } := by
-  have hrecs : r.records = [] := by
-    simp [Dns.Message.records, han, hns, har]
-  have hrules : Dns.ResponseRRSetRules r := by
-    refine ⟨?_, ?_, ?_, ⟨?_, ?_⟩⟩
-    · intro a ha; rw [hrecs] at ha; cases ha
-    · rw [hrecs]; exact List.Pairwise.nil
-    · intro a ha; rw [han] at ha; cases ha
-    · intro a ha; rw [hns] at ha; cases ha
-    · intro a ha; rw [har] at ha; cases ha
-  have hresp : Dns.ResponseTo q r :=
-    ⟨hqr, hqr', hid, ⟨hop, hrd, hques, ⟨hover, hnone, hsome, ⟨hrules, hsend⟩⟩⟩⟩
+  have hrules : Dns.ResponseRRSetRules r := rules_no_records r han hns har
+  have hresp : Dns.ResponseTo q r := DnsResponderSpec.responseTo_iff.mpr
+    { query := hqr, response := hqr', id := hid, opcode := hop, rd := hrd, questions := hques,
+      overflow := hover, no_opt := hnone,
+      opt := fun o ho => (DnsResponderSpec.optReply_iff _ _ _).mpr (hsome o ho), rrsets := hrules,
+      sender := hsend }
   refine servedOk_decoded p on src dst rs rd b rb q hq haddr htcp
     ⟨r, some rb, r, ⟨truncation_whole hresp htc henc
       (le_trans hlen (responderLimit_ge p on q)), ?_, ?_⟩⟩
   · intro _ h; rw [had] at h; cases h
-  · refine ⟨hcd, ⟨false, hra.trans hra_p.symm, ?_⟩, ?_, ⟨⟨?_, ?_⟩, ?_, ?_, ⟨hzone, Dns.Run.cnameLoopSignalled_of_no_cname fun x hx => by rw [han] at hx; cases hx⟩⟩⟩
+  · refine DnsResponderSpec.responderFullOk_iff.mpr
+      { cd := hcd, recursion := ⟨false, hra.trans hra_p.symm, ?_⟩, aa := ?_, answers := ⟨?_, ?_⟩,
+        addresses := ?_, notimp := ?_, zones := hzone,
+        cname_loop := Dns.Run.cnameLoopSignalled_of_no_cname fun x hx => by rw [han] at hx; cases hx }
     · intro _ _ h; rw [hra_p] at h; cases h
     · intro h; rw [haa] at h; cases h
     · refine ⟨?_, ?_⟩

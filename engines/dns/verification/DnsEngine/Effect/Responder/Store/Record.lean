@@ -40,9 +40,15 @@ theorem record_effect (s : responder.Server M Z R B O S X) (i : Usize) (row : re
     have h' := h
     unfold responder.store.Server.record at h'
     obtain ⟨rows, hv, -⟩ := bind_ok_iff.mp h'
-    exact ⟨rows, hv, ok_inj (h.symm.trans (record_eq MI s hv i))⟩
+    exact ⟨rows, hv, DnsEffect.Lib.ok_inj (h.symm.trans (record_eq MI s hv i))⟩
   · rintro ⟨rows, hv, rfl⟩
     exact record_eq MI s hv i
+
+/-- `record` reads only the records arena. -/
+theorem record_same {s s' : responder.Server M Z R B O S X}
+    (h : s'.arenas.records = s.arenas.records) (i : Usize) :
+    responder.store.Server.record MI s' i = responder.store.Server.record MI s i := by
+  unfold responder.store.Server.record; rw [h]
 
 /-- Within the arena, `record` reads the row there. -/
 theorem rowAt_of_lt (rows : Slice responder.RecordRow) (i : Usize) (h : i.val < rows.val.length) :

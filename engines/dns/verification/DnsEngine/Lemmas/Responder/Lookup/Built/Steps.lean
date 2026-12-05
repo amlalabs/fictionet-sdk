@@ -31,7 +31,8 @@ theorem NameIn.moves {MI : responder.Memory M Z R B O S X} {s s' : responder.Ser
     NameIn MI s' rp' a l := by
   obtain ⟨m, hv, hl, hat⟩ := h
   refine ⟨m, hv, hl, fun st' h' => ?_⟩
-  obtain ⟨st, _, _, _hr12⟩ := hlaw.stage s.arenas.stage; obtain ⟨hst, -⟩ := _hr12
+  obtain ⟨st, _, v⟩ := hlaw.stage s.arenas.stage
+  have hst := v.as_ref
   obtain ⟨st'', h'', -, htk⟩ := hm.keeps.stage hst
   rw [h', ok.injEq] at h''; subst h''
   have h1 := hat st hst
@@ -106,14 +107,14 @@ theorem add_once_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
     {r : core.result.Result Unit responder.resolve.Full} {s' : responder.Server M Z R B O S X}
     {rp' : responder.write.Reply} (w : DnsEffect.Responder.Resolve.AddOnce.Walk MI s rp d row n r s' rp') :
     SameHead rp rp' ∧ (r = .Ok () → Inv MI config held .Answer s' rp') := by
-  induction w with
-  | present lt read same => exact ⟨SameHead.refl _, fun _ => hI⟩
-  | next lt read same step rest ih => exact ih
-  | added past add =>
+  match w with
+  | .present .. => exact ⟨SameHead.refl _, fun _ => hI⟩
+  | .next (rest := rest) .. => exact add_once_walk_inv MI hlaw hI hd rest
+  | .added (add := add) .. =>
     have _hadd := add_inv MI hlaw hI .Answer le_rfl d .Own [] hd (fun a l h => by cases h)
       (addrRow_low _ (by simp [rank])) add
     exact ⟨⟨_hadd.rcode, _hadd.aa, _hadd.blocked⟩, fun _ => (_hadd.on_ok _ rfl).1⟩
-  | full past add =>
+  | .full (add := add) .. =>
     have _hadd := add_inv MI hlaw hI .Answer le_rfl d .Own [] hd (fun a l h => by cases h)
       (addrRow_low _ (by simp [rank])) add
     exact ⟨⟨_hadd.rcode, _hadd.aa, _hadd.blocked⟩, fun h => by cases h⟩
@@ -132,8 +133,8 @@ theorem add_once_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
 theorem node_at_lt {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
     {z at_ : Usize} {qtype : U16} {i : Usize} {row : responder.RecordRow}
     (cell : DnsEffect.Responder.Resolve.Node.At MI s z at_ qtype i row true) : i.val < s.records_len.val := by
-  cases cell with
-  | taken lt read selects taken octets view owner => exact lt
+  match cell with
+  | .taken (lt := lt) .. => exact lt
 
 /-- Where `node` puts a zone row keeps the invariant. -/
 theorem node_put_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
@@ -165,18 +166,18 @@ theorem node_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponder
     {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
     (w : DnsEffect.Responder.Resolve.Node.Walk MI z at_ qtype fresh s rp added i r s' rp') :
     Inv MI config held .Answer s rp → z.val < s.zones_len.val → StepOk MI config held s' rp' r := by
-  induction w with
-  | pass cell step rest ih => exact ih
-  | put cell put count step rest ih =>
+  match w with
+  | .pass (rest := rest) .. => exact node_walk_inv MI hlaw rest
+  | .put (cell := cell) (put := put) (rest := rest) .. =>
     intro hI hz
     obtain ⟨I1, hzl⟩ := node_put_inv MI hlaw hI (node_at_lt cell) put
-    exact ih (I1 rfl) (by rw [hzl]; exact hz)
-  | full cell put => intro _ _; exact stepOk_err MI config held _ _ ()
-  | nodata past neg =>
+    exact node_walk_inv MI hlaw rest (I1 rfl) (by rw [hzl]; exact hz)
+  | .full .. => intro _ _; exact stepOk_err MI config held _ _ ()
+  | .nodata (neg := neg) .. =>
     intro hI hz
     obtain ⟨-, hn1⟩ := negative_inv MI hlaw hI (by simp [rank]) z hz _ neg
     exact stepOk_doneOr MI (fun h => (hn1 h).1)
-  | answered past some addl =>
+  | .answered (addl := addl) .. =>
     intro hI hz
     obtain ⟨-, hn1⟩ := additional_inv MI hlaw hI addl
     exact stepOk_doneOr MI hn1
@@ -233,15 +234,18 @@ theorem node_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
     (z at_ len : Usize) (hz : z.val < s.zones_len.val) (hn : NameIn MI s rp at_ len) {r s' rp'}
     (h : responder.resolve.Server.node MI s rp z at_ len = ok (r, s', rp')) :
     StepOk MI config held s' rp' r := by
-  cases (DnsEffect.Responder.Resolve.node_effect MI s rp z at_ len r s' rp').mp h with
-  | @cname b st c d s1 rp1 row beside wanted view first add read =>
+  have run := (DnsEffect.Responder.Resolve.node_effect MI s rp z at_ len r s' rp').mp h
+  match run with
+  | .cname (st := st) (c := c) (d := d) (view := view) (first := first) (add := add) (read := read) .. =>
     obtain ⟨m, hmv, -, hmat⟩ := hn
     obtain ⟨rest, hrest⟩ := drop_of_at (hmat st view)
     obtain ⟨hil, y, _hfas⟩ := first_at_some MI hlaw hI.good z st at_ _ m rest hmv hrest c first
     have hc := _hfas.in_records; have hy := _hfas.rr_eq; have hk := _hfas.kind_eq
     have _hadd := add_inv MI hlaw hI .Answer le_rfl c .Own [] hc (fun a l h => by cases h)
       (addrRow_low _ (by simp [rank])) add
-    obtain ⟨I1, hil', y', _hr7⟩ := _hadd.on_ok d rfl; obtain ⟨hy', hdl, hat⟩ := _hr7
+    obtain ⟨I1, added⟩ := _hadd.on_ok d rfl
+    match added with
+    | .mk (y := y') (rr := hy') (data_end := hdl) (data_at := hat) .. =>
     rw [_hadd.moves.keeps.record] at read
     obtain ⟨hil2, -, hrec, -⟩ := DnsResponderStore.row_view MI hlaw (hI.good.toW MI none) c hc
     rw [hrec, ok.injEq] at read
@@ -252,9 +256,9 @@ theorem node_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
     simp only [core.result.Result.Ok.injEq, responder.resolve.Step.Next.injEq] at hal
     obtain ⟨rfl, rfl⟩ := hal
     exact ⟨I1, cname_next MI hlaw hI.good c _ hil hc y hy (hk _ rfl) hdl hat⟩
-  | cnameFull beside wanted view first add => exact stepOk_err MI config held _ _ ()
-  | noCname beside wanted view first walk => exact node_walk_inv MI hlaw walk hI hz
-  | data beside notWanted walk => exact node_walk_inv MI hlaw walk hI hz
+  | .cnameFull .. => exact stepOk_err MI config held _ _ ()
+  | .noCname (walk := walk) .. => exact node_walk_inv MI hlaw walk hI hz
+  | .data (walk := walk) .. => exact node_walk_inv MI hlaw walk hI hz
 
 theorem nameIn_owner {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
     {rp : responder.write.Reply} {a l : Usize} (h : NameIn MI s rp a l) :
@@ -277,9 +281,11 @@ theorem wildcard_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
     (w : DnsEffect.Responder.Resolve.Wildcard.Walk MI z at_ len star qtype cname s rp next added i r s' rp') :
     Inv MI config held .Answer s rp → z.val < s.zones_len.val → NameIn MI s rp at_ len →
       (∀ a l, next = some (a, l) → NameIn MI s rp a l) → StepOk MI config held s' rp' r := by
-  induction w with
-  | pass cell step rest ih => exact ih
-  | @added s s1 s2 rp rp1 rp2 next added added1 i i1 d row res cell add count step rest ih =>
+  match w with
+  | .pass (rest := rest) .. => exact wildcard_walk_inv MI hlaw rest
+  | .added (s := s) (reply := rp) (next := next) (i := i) (d := d) (row := row) (cell := cell) (add := add)
+      (rest := rest) .. =>
+    have ih := wildcard_walk_inv MI hlaw (config := config) (held := held) rest
     intro hI hz hat hnext
     obtain ⟨hi, hrow⟩ := wild_at_read cell
     obtain ⟨hil2, -, hrec, -⟩ := DnsResponderStore.row_view MI hlaw (hI.good.toW MI none) i hi
@@ -288,7 +294,9 @@ theorem wildcard_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
     obtain ⟨m, hown⟩ := nameIn_owner hat
     have _hadd := add_inv MI hlaw hI .Answer le_rfl i _ m hi hown (addrRow_low _ (by simp [rank])) add
     have hm1 := _hadd.moves
-    obtain ⟨I1, hil, y, _hr5⟩ := _hadd.on_ok d rfl; obtain ⟨hy, hdl, hat1⟩ := _hr5
+    obtain ⟨I1, added⟩ := _hadd.on_ok d rfl
+    match added with
+    | .mk (hil := hil) (y := y) (rr := hy) (data_end := hdl) (data_at := hat1) =>
     refine ih I1 (by rw [(Keeps.zones_len hm1.keeps)]; exact hz) (hat.moves hm1 hlaw) ?_
     intro a l hal
     unfold DnsEffect.Responder.Resolve.nextOf at hal
@@ -299,18 +307,18 @@ theorem wildcard_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
       exact cname_next MI hlaw hI.good i d hil hi y hy hc.1.1 hdl hat1
     · exact (hnext a l hal).moves hm1 hlaw
-  | full cell add => intro _ _ _ _; exact stepOk_err MI config held _ _ ()
-  | follow past =>
+  | .full .. => intro _ _ _ _; exact stepOk_err MI config held _ _ ()
+  | .follow .. =>
     intro hI hz hat hnext
     refine ⟨fun h => (by cases h), fun a l hal => ?_⟩
     simp only [core.result.Result.Ok.injEq, responder.resolve.Step.Next.injEq] at hal
     obtain ⟨rfl, rfl⟩ := hal
     exact ⟨hI, hnext _ _ rfl⟩
-  | nodata past neg =>
+  | .nodata (neg := neg) .. =>
     intro hI hz _ _
     obtain ⟨-, hn1⟩ := negative_inv MI hlaw hI (by simp [rank]) z hz _ neg
     exact stepOk_doneOr MI (fun h => (hn1 h).1)
-  | answered past some addl =>
+  | .answered (addl := addl) .. =>
     intro hI hz _ _
     obtain ⟨-, hn1⟩ := additional_inv MI hlaw hI addl
     exact stepOk_doneOr MI hn1
@@ -339,7 +347,7 @@ theorem inv_restage {MI : responder.Memory M Z R B O S X} (hlaw : DnsResponderAr
       { rp with staged := i })
     (hle : ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st → i.val ≤ st.length) :
     Inv MI config held ph { s with arenas := { s.arenas with stage := t } } { rp with staged := i } := by
-  have _hs4 := hI; have hg := _hs4.good; have hd := _hs4.data; obtain ⟨L, hb, hf, ho⟩ := _hs4.rows
+  have _hs4 := hI; have hg := _hs4.good; have hd := _hs4.data; obtain ⟨L, hR319⟩ := _hs4.rows; have hb := hR319.built; have hf := hR319.allFrom; have ho := hR319.isOpen
   obtain ⟨hg', hd'⟩ := keeps_good MI hm.keeps hg
   have hb' : Built MI { s with arenas := { s.arenas with stage := t } } { rp with staged := i } L := by
     obtain ⟨st, rows, _hba⟩ := hb
@@ -380,8 +388,8 @@ theorem stage_again_shape (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
     ∃ t, s' = { s with arenas := { s.arenas with stage := t } } ∧
       ((o = none ∧ rp' = rp) ∨ ∃ i : Usize, o = some rp.staged ∧ rp' = { rp with staged := i }) := by
   cases (DnsEffect.Responder.Write.stage_again_effect MI s rp fr len o s' rp').mp h with
-  | copied view source room copy grown => exact ⟨_, rfl, Or.inr ⟨_, rfl, rfl⟩⟩
-  | refused view below staged tooLong => exact ⟨_, rfl, Or.inl ⟨rfl, rfl⟩⟩
+  | copied => exact ⟨_, rfl, Or.inr ⟨_, rfl, rfl⟩⟩
+  | refused => exact ⟨_, rfl, Or.inl ⟨rfl, rfl⟩⟩
 
 theorem stage_shape (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (x : Slice U8) (fr len : Usize)
@@ -412,7 +420,7 @@ theorem inv_staged {MI : responder.Memory M Z R B O S X} (hlaw : DnsResponderAre
     have hle' : ∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
         rp.staged.val ≤ st.length := by
       intro st hst
-      obtain ⟨L, ⟨st0, rows, _hba⟩, -⟩ := hI.rows
+      obtain ⟨L, hR409⟩ := hI.rows; obtain ⟨st0, rows, _hba⟩ := hR409.built
       have hst' := _hba.stage_ref; have hstg := _hba.staged_le
       rw [hst, ok.injEq] at hst'; subst hst'; exact hstg
     exact inv_restage hlaw hI t rp.staged hm hle'
@@ -462,8 +470,8 @@ theorem closest_staged (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
     {s2 : responder.Server M Z R B O S X} {rp2 : responder.write.Reply}
     (staged : DnsEffect.Responder.Resolve.Closest.Staged MI s rp ancestor true s2 rp2) :
     ClosestStaged MI config held s rp z at_ len s2 rp2 := by
-  cases staged with
-  | @staged st e rest a a2 s1 s2 rp1 rp2 view nameEnd rest_ stage again =>
+  match staged with
+  | .staged (s1 := s1) (reply1 := rp1) (stage := stage) (again := again) .. =>
     obtain ⟨Ls, hLs⟩ := stageLen_of MI hlaw s
     obtain ⟨hm1, ho1, -⟩ := stage_len_moves MI hlaw s rp _ _ _ rp.staged.val le_rfl Ls hLs stage
     have hsh1 := stage_shape MI hlaw s rp _ _ _ stage
@@ -486,9 +494,9 @@ theorem closest_staged (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
     have hm2' : Moves MI rp.staged.val s rp { s with arenas := { s.arenas with stage := t2 } }
         { rp with staged := rp.staged } := by
       rw [← es]
-      exact Moves.of_keeps hm12.keeps le_rfl rfl rfl rfl rfl rfl (hm12.keeps.room (le_refl _))
+      exact Moves.ofKeeps hm12.keeps le_rfl
     have I3 := inv_restage hlaw hI t2 rp.staged hm2' (fun st hst => by
-      obtain ⟨L, ⟨st0, rows, _hba⟩, -⟩ := hI.rows
+      obtain ⟨L, hR410⟩ := hI.rows; obtain ⟨st0, rows, _hba⟩ := hR410.built
       have hst' := _hba.stage_ref; have hstg := _hba.staged_le
       rw [hst, ok.injEq] at hst'; subst hst'; exact hstg)
     rw [← es] at I3
@@ -523,10 +531,10 @@ theorem absent_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
     {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
     (w : DnsEffect.Responder.Resolve.Absent.Walk MI s rp z at_ len ask st labels j r s' rp') :
     StepOk MI config held s' rp' r := by
-  induction w with
-  | up le skip notHeld step rest ih => exact ih
-  | closest le skip held found => exact closest_inv MI hlaw hI z hz (at_, len) hat _ ask found
-  | none past nx => exact nxdomain_inv MI hlaw hI z at_ len hz ask nx
+  match w with
+  | .up (rest := rest) .. => exact absent_walk_inv MI hlaw hI hz hat rest
+  | .closest (found := found) .. => exact closest_inv MI hlaw hI z hz (at_, len) hat _ ask found
+  | .none (nx := nx) .. => exact nxdomain_inv MI hlaw hI z at_ len hz ask nx
 
 /-- `absent`: the closest encloser's wildcard, or NXDOMAIN. -/
 theorem absent_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)

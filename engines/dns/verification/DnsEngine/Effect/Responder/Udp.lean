@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import DnsEngine.Effect.Reply.RfcFields
 import Dns.Facts.ProtoSpec
 import DnsEngine.Effect.Config
 import DnsEngine.Effect.Lib.AddressIsOf
@@ -159,7 +160,8 @@ theorem udp_reply_rfc (local_ remote : Endpoint) (addresses : Slice Address) :
     · intro rep hrep
       cases hrep
       rw [loc, rem]
-      exact ⟨rfl, hm, Or.inl rfl, rfl⟩
+      exact DnsReplyFields.udpReplyAddressing_iff.mpr
+        { dst := rfl, permitted_src := hm, src := Or.inl rfl, port := rfl }
     · constructor
       · intro h; cases h
       · rintro ⟨hn, -⟩; exact absurd hm hn
@@ -177,7 +179,8 @@ theorem udp_reply_rfc (local_ remote : Endpoint) (addresses : Slice Address) :
       have hmem : epOf(({ local_ with addr := adr.addr, wide := adr.wide } : Endpoint)).addr ∈
           ownOf(addresses) :=
         List.mem_map.mpr ⟨adr, ha, rfl⟩
-      exact ⟨rfl, hmem, Or.inr ⟨hnm, hmem⟩, rfl⟩
+      exact DnsReplyFields.udpReplyAddressing_iff.mpr
+        { dst := rfl, permitted_src := hmem, src := Or.inr ⟨hnm, hmem⟩, port := rfl }
     · constructor
       · intro h; cases h
       · rintro ⟨-, hno⟩; exact absurd haw (hno adr ha)

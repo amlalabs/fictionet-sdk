@@ -1,5 +1,7 @@
 import Dns.Witnesses.Fixtures
+import DnsEngine.Lemmas.Responder.Store.SpecFields
 import DnsEngine.Effect.Responder.Names
+import DnsEngine.Lemmas.Responder.Store.SpecFields
 
 /-! # What two zones of the responder's store share
 
@@ -82,13 +84,10 @@ theorem covered_ns {r : Dns.RR} (h : r.type.val = Dns.RRType.ns) : r.covered = n
 /-- Two NS RRs of one owner and CLASS are of one RRSet. -/
 theorem sameSet_ns {a b : Dns.RR} (ha : a.type.val = Dns.RRType.ns) (hb : b.type.val = Dns.RRType.ns)
     (hn : Dns.Name.Equiv a.name b.name) (hc : a.rclass = b.rclass) : Dns.SameRRSet a b := by
-  have rest : a.covered = b.covered ∧ (a.type.val = 30 → a.rdata = b.rdata) :=
-    ⟨by rw [covered_ns ha, covered_ns hb], fun h => absurd h (by rw [ha, ns_eq]; omega)⟩
-  exact ⟨hn, hc, Fin.ext (by rw [ha, hb]), rest⟩
-
-theorem sameRR_refl (a : Dns.RR) : Dns.SameRR a a := by
-  have rest : a.covered = a.covered ∧ (a.type.val = 30 → a.rdata = a.rdata) := ⟨rfl, fun _ => rfl⟩
-  exact ⟨⟨rfl, rfl, rfl, rest⟩, rfl⟩
+  exact DnsResponderStore.sameRRSet_iff.mpr
+    { owner := hn, rclass := hc, type := Fin.ext (by rw [ha, hb])
+      covered := by rw [covered_ns ha, covered_ns hb]
+      nxt := fun h => absurd h (by rw [ha, ns_eq]; omega) }
 
 theorem mem_ite {c : Prop} [Decidable c] {x y : Dns.RR} :
     y ∈ (if c then [x] else []) ↔ c ∧ y = x := by
@@ -204,14 +203,15 @@ theorem no_third (hB : Base n org cl rrs) (hO : OwnedV n org cl rrs) {i j k : Na
 theorem sameSet_type (hB : Base n org cl rrs) (hO : OwnedV n org cl rrs) {i j : Nat} (hi : i < n)
     (hj : j < n) (hij : i ≠ j) {a b : Dns.RR} (ha : a ∈ rrs i) (hb : b ∈ rrs j)
     (hab : Dns.SameRRSet a b) : a.type.val = Dns.RRType.ns := by
-  obtain ⟨hn, hc, ht, _hr4⟩ := hab; obtain ⟨-, -⟩ := _hr4
+  have hf := DnsResponderStore.sameRRSet_iff.mp hab
+  have hn := hf.owner
+  have hc := hf.rclass
+  have ht := hf.type
   rcases holders hB hO hi hj hij ha hb hn hc with ⟨he, hk⟩ | ⟨he, hk⟩
-  · rcases hk with hk | hk
-    · exact hk
-    · exact absurd (eqv_tr (eqv_sy hn) he) (hB.dsOff j hj b hb (by rw [← ht]; exact hk))
-  · rcases hk with hk | hk
-    · rw [ht]; exact hk
-    · exact absurd (eqv_tr hn he) (hB.dsOff i hi a ha (by rw [ht]; exact hk))
+  · exact hk.elim id fun hk =>
+      absurd (eqv_tr (eqv_sy hn) he) (hB.dsOff j hj b hb (by rw [← ht]; exact hk))
+  · exact hk.elim (fun hk => by rw [ht]; exact hk) fun hk =>
+      absurd (eqv_tr hn he) (hB.dsOff i hi a ha (by rw [ht]; exact hk))
 
 /-! ## A record of the zone it belongs to -/
 
@@ -379,7 +379,7 @@ theorem Share.add_pair (hB : Base n org cl rrs) (hS : Share n org cl rrs) {I O z
       rw [hbx] at hab
       refine ⟨by rw [hab.2.2.1]; exact hxt, ?_⟩
       by_cases hiIO : i = I ∨ i = O
-      · exact ⟨x, hnew i hiIO, by rw [hbx]; exact sameRR_refl x⟩
+      · exact ⟨x, hnew i hiIO, by rw [hbx]; exact DnsResponderStore.sameRR_refl x⟩
       · exact (third i hi (fun h => hiIO (Or.inl h)) (fun h => hiIO (Or.inr h)) a ha hab.1
           hab.2.1).elim
     · -- the new RR is the first
@@ -402,7 +402,7 @@ theorem Share.add_pair (hB : Base n org cl rrs) (hS : Share n org cl rrs) {I O z
           exact ⟨c, by rw [hiO]; exact hold O c hc, hcb⟩
       · exact (third j hj (fun h => hjIO (Or.inl h)) (fun h => hjIO (Or.inr h)) b hb
           (eqv_sy hab.1) hab.2.1.symm).elim
-    · exact ⟨by rw [hax]; exact hxt, x, hnew i hi', by rw [hbx]; exact sameRR_refl x⟩
+    · exact ⟨by rw [hax]; exact hxt, x, hnew i hi', by rw [hbx]; exact DnsResponderStore.sameRR_refl x⟩
   · intro i j hi hj hij hcij hji a ha haj
     rcases (hmem i a).mp ha with ha | ⟨hi', hax⟩
     · exact hS.owned i j hi hj hij hcij hji a ha haj
@@ -423,11 +423,19 @@ theorem Share.add_pair (hB : Base n org cl rrs) (hS : Share n org cl rrs) {I O z
     · rw [hbx] at hbc hbe
       rw [hbx]
       by_cases hpI : p = I
-      · exact ⟨x, hnew p (Or.inl hpI), sameRR_refl x⟩
+      · exact ⟨x, hnew p (Or.inl hpI), DnsResponderStore.sameRR_refl x⟩
       · exact absurd (eqv_tr (eqv_sy hbe) hxe)
           (hB.distinct p I hp hI hpI (by rw [← hbc, hxc]))
 
 /-! ## A new zone -/
+
+/-- A copy `c` of an NS RR held by zone `j` below `n`, of CLASS `cls`, owned
+by `on` (`Share.add_zone`'s `hcopy`). -/
+@[mk_iff copyHeld_iff]
+inductive CopyHeld (n : Nat) (rrs : Nat → List Dns.RR) (cls : Fin (2 ^ 16)) (on : Dns.Name) (c : Dns.RR) :
+    Prop
+  | intro (j : Nat) (lt : j < n) (mem : c ∈ rrs j) (ns : c.type.val = Dns.RRType.ns)
+      (rclass : c.rclass = cls) (equiv : Dns.Name.Equiv c.name on)
 
 /-- Zone `n`, made with its SOA RR `soa` at its origin `on` and the NS RRs
 `copies` other zones hold there, in a store where every RR of its CLASS at
@@ -469,12 +477,13 @@ theorem Share.add_zone (hB : Base n org cl rrs) (hS : Share n org cl rrs)
           have := (hpl i hin' a ha hac (below_cg (eqv_sy hab.1) (eqv_rf _) (below_eqv hsoa.1))).1
           rw [hab.2.2.1, hsoa.2.1] at this
           simp [Dns.RRType.soa, Dns.RRType.ns] at this
-        · obtain ⟨k, hk, hbk, _hr3⟩ := hcopy b hb; obtain ⟨hbt, -, -⟩ := _hr3
+        · match (copyHeld_iff ..).mpr (hcopy b hb) with
+          | .intro (j := k) (lt := hk) (mem := hbk) (ns := hbt) .. =>
           have hat : a.type.val = Dns.RRType.ns := by rw [hab.2.2.1]; exact hbt
           refine ⟨hat, ?_⟩
           by_cases hki : k = i
           · rw [hki] at hbk
-            exact ⟨b, by rw [hrrs i hin']; exact hbk, sameRR_refl b⟩
+            exact ⟨b, by rw [hrrs i hin']; exact hbk, DnsResponderStore.sameRR_refl b⟩
           · obtain ⟨-, c, hc, hcb⟩ := hS.rrsets i k hin' hk (Ne.symm hki) a ha b hbk hab
             exact ⟨c, by rw [hrrs i hin']; exact hc, hcb⟩
     · have hjn : j < n := by omega
@@ -486,9 +495,10 @@ theorem Share.add_zone (hB : Base n org cl rrs) (hS : Share n org cl rrs)
         have := (hpl j hjn b hb hbc (below_cg hab.1 (eqv_rf _) (below_eqv hsoa.1))).1
         rw [← hab.2.2.1, hsoa.2.1] at this
         simp [Dns.RRType.soa, Dns.RRType.ns] at this
-      · obtain ⟨k, hk, _, _hr2⟩ := hcopy a ha; obtain ⟨hat, hac, hae⟩ := _hr2
+      · match (copyHeld_iff ..).mpr (hcopy a ha) with
+        | .intro (lt := hk) (ns := hat) (rclass := hac) (equiv := hae) .. =>
         have hbt : b.type.val = Dns.RRType.ns := by rw [← hab.2.2.1]; exact hat
-        refine ⟨hat, b, ?_, sameRR_refl b⟩
+        refine ⟨hat, b, ?_, DnsResponderStore.sameRR_refl b⟩
         rw [hin, hrrs']
         exact List.mem_cons_of_mem _ (hall j hjn b hb hbt (by rw [← hab.2.1, hac])
           (eqv_tr (eqv_sy hab.1) hae))
@@ -520,17 +530,18 @@ theorem Share.add_zone (hB : Base n org cl rrs) (hS : Share n org cl rrs)
         rcases List.mem_cons.mp hb with hbs | hb
         · rw [hbs] at hbt
           exact absurd hbt hsoa_ns
-        · obtain ⟨k, hk, hbk, _hr1⟩ := hcopy b hb; obtain ⟨-, -, -⟩ := _hr1
+        · match (copyHeld_iff ..).mpr (hcopy b hb) with
+          | .intro (j := k) (lt := hk) (mem := hbk) .. =>
           by_cases hkp : k = p
           · rw [hkp] at hbk
-            exact ⟨b, by rw [hrrs p hpn']; exact hbk, sameRR_refl b⟩
+            exact ⟨b, by rw [hrrs p hpn']; exact hbk, DnsResponderStore.sameRR_refl b⟩
           · obtain ⟨c, hc, hcb⟩ := hS.mirror p k hpn' hk hkp b hbk hbt hbc hbe
             exact ⟨c, by rw [hrrs p hpn']; exact hc, hcb⟩
     · have hjn : j < n := by omega
       rw [hrrs j hjn] at hb
       rw [hpn, hcl'] at hbc
       rw [hpn, horg'] at hbe
-      refine ⟨b, ?_, sameRR_refl b⟩
+      refine ⟨b, ?_, DnsResponderStore.sameRR_refl b⟩
       rw [hpn, hrrs']
       exact List.mem_cons_of_mem _ (hall j hjn b hb hbt hbc hbe)
 

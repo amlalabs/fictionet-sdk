@@ -108,7 +108,8 @@ theorem to_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
   split at h
   · rename_i lt
     have lt' : turn.val < turns.val := by scalar_tac
-    obtain ⟨⟨r, s1, reply1⟩, one, h⟩ := bind_inv h
+    obtain ⟨r, s1, reply1, hbind⟩ := bind_inv3 h
+    have one := hbind.run; have h := hbind.rest
     simp only [uncurry_apply_pair] at h
     cases r with
     | Ok st =>

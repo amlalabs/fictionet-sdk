@@ -121,13 +121,13 @@ theorem to_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
         have step : n1.val = n.val + 1 := by have := add_val hn1; simpa using this
         exact .otherOwner lt' read same.1 same.2 octets owner step (to_walk h)
       · simp only [↓reduceIte] at h
-        rw [← ok_inj h]; exact .found lt' read same.1 same.2 octets owner
+        rw [← DnsEffect.Lib.ok_inj h]; exact .found lt' read same.1 same.2 octets owner
     · simp only [same_type_false same, Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨n1, hn1, h⟩ := bind_inv h
       have step : n1.val = n.val + 1 := by have := add_val hn1; simpa using this
       exact .otherType lt' read same step (to_walk h)
   · rename_i ge
-    rw [← ok_inj h]; exact .done (by scalar_tac)
+    rw [← DnsEffect.Lib.ok_inj h]; exact .done (by scalar_tac)
 termination_by Usize.max + 1 - n.val
 decreasing_by all_goals (have := add_val hn1; have := n1.hBounds; simp at this; scalar_tac)
 

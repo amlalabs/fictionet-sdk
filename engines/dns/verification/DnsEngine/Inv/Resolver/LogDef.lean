@@ -209,6 +209,9 @@ def isQuery : Queued → Bool
   | .Query .. => true
   | _ => false
 
+theorem isQuery_of_qIs {h : U64} {x : Queued} (hq : qIs h x = true) : isQuery x = true := by
+  cases x <;> simp_all [qIs, isQuery]
+
 /-- The question a lookup's queries ask. -/
 def questionOf (p : Pending S A) : Question :=
   { p.request.question with «name» := p.current }
@@ -248,10 +251,18 @@ def Unreach (cfg : Config P X) (r : Lookup S) (j : Nat) (hj : j < S.val) : Prop 
       (r.servers.val[j]'(by rw [r.servers.property]; exact hj))
       (r.sources.val[j]'(by rw [r.sources.property]; exact hj)) ≠ ok true
 
+/-- A reply to the lookup `h` from `d` at `t`, with facts `fs`, that the run
+shows, with an error RCODE (neither NOERROR nor NXDOMAIN). -/
+structure ErrReply (life : List (LEv S)) (h : U64) (d : Dns.Endpoint) (t : U64)
+    (fs : ReplyFacts) : Prop where
+  mem : LEv.reply h t (some d) fs ∈ life
+  not_ok : fs.rcode ≠ 0
+  not_nx : fs.rcode ≠ 3
+
 /-- RFC 1035 7.2: the run shows a reply to the lookup `h` from `d` with an
 error RCODE (neither NOERROR nor NXDOMAIN). -/
 def ErrFrom (life : List (LEv S)) (h : U64) (d : Dns.Endpoint) : Prop :=
-  ∃ t fs, LEv.reply h t (some d) fs ∈ life ∧ fs.rcode ≠ 0 ∧ fs.rcode ≠ 3
+  ∃ t fs, ErrReply life h d t fs
 
 /-- What each live row keeps of its servers, transport and extension, given
 its life `life`: a removed server answered with an error RCODE or cannot be
@@ -312,29 +323,14 @@ def FailOk (cfg : Config P X) (req : Lookup S) (life : List (LEv S))
 /-- A queued failure of the lookup `h`: a request the engine refused as
 invalid, or a lookup whose failure rests on an allowed reason, as the run
 showed it up to its end. -/
-def FailReason (cfg : Config P X) (tr : List (LEv S)) (h : U64) (why : Failure)
-    (now : Nat) : Prop :=
-  why = .BadRequest ∨ ∃ pre, pre <+: tr ∧ ∃ req, lastBegin pre h = some req ∧
-    FailOk cfg req (lifeOf pre h) why now
-
-/-- A failure that rests on an allowed reason in the life of the lookup up to
-`pre`, a prefix of the run. -/
-theorem FailReason.rests {cfg : Config P X} {tr pre : List (LEv S)} {h : U64} {why : Failure}
-    {now : Nat} {req : Lookup S} (within : pre <+: tr) (begun : lastBegin pre h = some req)
-    (ok : FailOk cfg req (lifeOf pre h) why now) : FailReason cfg tr h why now :=
-  Or.inr ⟨pre, within, req, begun, ok⟩
-
-/-- Reading a `FailReason`: a refused request, or a failure that rests on an
-allowed reason in a prefix of the run. -/
-theorem FailReason.elim {cfg : Config P X} {tr : List (LEv S)} {h : U64} {why : Failure}
-    {now : Nat} {motive : Prop} (hr : FailReason cfg tr h why now)
-    (bad : why = .BadRequest → motive)
-    (rests : ∀ (pre : List (LEv S)) (req : Lookup S), pre <+: tr → lastBegin pre h = some req →
-      FailOk cfg req (lifeOf pre h) why now → motive) : motive := by
-  rcases hr with hb | ⟨pre, hpre, hrest⟩
-  · exact bad hb
-  · obtain ⟨req, hbeg, hok⟩ := hrest
-    exact rests pre req hpre hbeg hok
+inductive FailReason (cfg : Config P X) (tr : List (LEv S)) (h : U64) (why : Failure)
+    (now : Nat) : Prop where
+  /-- A request the engine refused as invalid. -/
+  | bad (refused : why = .BadRequest)
+  /-- A failure that rests on an allowed reason in the life of the lookup up
+  to `pre`, a prefix of the run. -/
+  | rests {pre : List (LEv S)} {req : Lookup S} (within : pre <+: tr)
+      (begun : lastBegin pre h = some req) (ok : FailOk cfg req (lifeOf pre h) why now)
 
 /-- The live connections, in order. -/
 def connsOf (s : Dns L S A C Q P X) : List Connection :=
@@ -346,6 +342,24 @@ noncomputable def qTcpTo (s : Dns L S A C Q P X) (h : U64) (d : Dns.Endpoint) :
   | .Query h' (.Tcp key) _ _ _ => decide (h' = h ∧ srcOf s (.Tcp key) = some d)
   | _ => false
 
+/-- What a queued query shows of the live lookup `p` it belongs to: the
+lookup's handle, its question, and, over UDP, one of its servers. -/
+structure QueryOf (p : Pending S A) (h : U64) (route : Route) (q : Question) : Prop where
+  handle : p.request.handle = h
+  question : q = questionOf p
+  server : ∀ loc rem, route = .Udp loc rem →
+    ∃ j, ∃ hj : j < S.val, j < cntOf p.request ∧ epOf rem = serverOf p.request j hj
+
+/-- `QueryOf` reads only the row's request and current name. -/
+theorem QueryOf.of_same {p p' : Pending S A} {h : U64} {route : Route} {q : Question}
+    (hq : QueryOf p h route q) (hreq : p'.request = p.request) (hcur : p'.current = p.current) :
+    QueryOf p' h route q where
+  handle := by rw [hreq]; exact hq.handle
+  question := by rw [hq.question]; unfold questionOf; rw [hreq, hcur]
+  server loc rem he := by
+    obtain ⟨j, hj, hjc, hje⟩ := hq.server loc rem he
+    exact ⟨j, hj, by rw [hreq]; exact hjc, by rw [hreq]; exact hje⟩
+
 /-- What every state keeps of the lookups' lives, given the events `tr`. -/
 structure Inv2 (m : Nat) (tr : List (LEv S))
     (s : Dns L S A C Q P X) : Prop where
@@ -355,9 +369,7 @@ structure Inv2 (m : Nat) (tr : List (LEv S))
     endedIn tr p.request.handle = false
   servers : ∀ p ∈ live s.lookups, ServersOk p.request
   queries : ∀ xs, QueueProofs.Holds s.output xs → ∀ h route id q opt,
-    Queued.Query h route id q opt ∈ xs → ∃ p ∈ live s.lookups, p.request.handle = h ∧
-      q = questionOf p ∧ ∀ loc rem, route = .Udp loc rem →
-        ∃ j, ∃ hj : j < S.val, j < cntOf p.request ∧ epOf rem = serverOf p.request j hj
+    Queued.Query h route id q opt ∈ xs → ∃ p ∈ live s.lookups, QueryOf p h route q
   clock : ∀ e ∈ tr, ∀ t, e.time? = some t → t ≤ s.now.val
   backoff : ∀ xs, QueueProofs.Holds s.output xs → ∀ h d,
     BOk m (recordOfServer tr xs s.now.val h d)

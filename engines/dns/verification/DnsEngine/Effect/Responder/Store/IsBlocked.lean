@@ -43,10 +43,10 @@ private theorem is_blocked_step (s : responder.Server M Z R B O S X) (x : Slice 
         s.octets_len s.config s.arenas.zones s.arenas.records s.arenas.blocked s.arenas.octets
         s.arenas.stage s.arenas.sections s.scratch x a rows i = ok v ↔
       (v = true ∧ IsBlocked.Hit MI s x a rows i) ∨
-        (IsBlocked.Pass MI s x a rows i ∧ ∃ i1 : Usize, i1.val = i.val + 1 ∧
+        (∃ i1 : Usize, ScanPast (IsBlocked.Pass MI s x a rows) i i1 (
           responder.store.Server.is_blocked_loop MI s.zones_len s.records_len s.blocked_len
             s.octets_len s.config s.arenas.zones s.arenas.records s.arenas.blocked
-            s.arenas.octets s.arenas.stage s.arenas.sections s.scratch x a rows i1 = ok v) := by
+            s.arenas.octets s.arenas.stage s.arenas.sections s.scratch x a rows i1 = ok v)) := by
   obtain ⟨i1, hi1, hi1v⟩ := usize_succ_lt i s.blocked_len hi
   have hlt : i < s.blocked_len := by scalar_tac
   rw [responder.store.Server.is_blocked_loop]
@@ -62,22 +62,23 @@ private theorem is_blocked_step (s : responder.Server M Z R B O S X) (x : Slice 
       · rw [ite_no Bool.false_ne_true] at h
         obtain ⟨j, hj, h⟩ := bind_ok_iff.mp h
         rw [hi1] at hj
-        have hj' := ok_inj hj
+        have hj' := DnsEffect.Lib.ok_inj hj
         subst hj'
-        exact Or.inr ⟨IsBlocked.Pass.miss hin hrow ho hb, i1, hi1v, h⟩
+        exact Or.inr ⟨i1, { pass := IsBlocked.Pass.miss hin hrow ho hb, succ := hi1v, rest := h }⟩
       · rw [ite_yes rfl] at h
-        exact Or.inl ⟨(ok_inj h).symm, IsBlocked.Hit.mk hin hrow ho hb⟩
+        exact Or.inl ⟨(DnsEffect.Lib.ok_inj h).symm, IsBlocked.Hit.mk hin hrow ho hb⟩
     · rw [ite_no hin] at h
       obtain ⟨j, hj, h⟩ := bind_ok_iff.mp h
       rw [hi1] at hj
-      have hj' := ok_inj hj
+      have hj' := DnsEffect.Lib.ok_inj hj
       subst hj'
-      exact Or.inr ⟨IsBlocked.Pass.outside hin, i1, hi1v, h⟩
-  · rintro (⟨rfl, hit⟩ | ⟨pass, j, hj, hf⟩)
+      exact Or.inr ⟨i1, { pass := IsBlocked.Pass.outside hin, succ := hi1v, rest := h }⟩
+  · rintro (⟨rfl, hit⟩ | ⟨j, hpast⟩)
     · cases hit with
       | mk hin hrow ho hb =>
         simp only [ite_yes hin, hrow, bind_ok, ho, hb, ↓reduceIte]
-    · have he : j = i1 := usize_eq (hj.trans hi1v.symm)
+    · have pass := hpast.pass; have hj := hpast.succ; have hf := hpast.rest
+      have he : j = i1 := usize_eq (hj.trans hi1v.symm)
       subst he
       cases pass with
       | outside hin =>

@@ -53,8 +53,8 @@ private theorem ttl_ok_step (s : responder.Server M Z R B O S X) («class» : U1
     responder.store.Server.ttl_ok_loop MI s «class» owner kind ttl cover i = ok v ↔
       (v = core.result.Result.Err responder.Refusal.Ttl ∧
           TtlOk.Hit MI s «class» owner kind ttl cover i) ∨
-        (TtlOk.Pass MI s «class» owner kind ttl cover i ∧ ∃ i1 : Usize, i1.val = i.val + 1 ∧
-          responder.store.Server.ttl_ok_loop MI s «class» owner kind ttl cover i1 = ok v) := by
+        (∃ i1 : Usize, ScanPast (TtlOk.Pass MI s «class» owner kind ttl cover) i i1 (
+          responder.store.Server.ttl_ok_loop MI s «class» owner kind ttl cover i1 = ok v)) := by
   obtain ⟨i1, hi1, hi1v⟩ := usize_succ_lt i s.records_len hi
   have hlt : i < s.records_len := by scalar_tac
   rw [responder.store.Server.ttl_ok_loop]
@@ -69,24 +69,25 @@ private theorem ttl_ok_step (s : responder.Server M Z R B O S X) («class» : U1
       obtain ⟨c, hcv, h⟩ := bind_ok_iff.mp h
       by_cases hm : (b && (c = cover)) = true
       · rw [ite_yes hm] at h
-        exact Or.inl ⟨(ok_inj h).symm, TtlOk.Hit.mk hrow hc ho hb hcv hm⟩
+        exact Or.inl ⟨(DnsEffect.Lib.ok_inj h).symm, TtlOk.Hit.mk hrow hc ho hb hcv hm⟩
       · rw [ite_no hm] at h
         obtain ⟨j, hj, h⟩ := bind_ok_iff.mp h
         rw [hi1] at hj
-        have hj' := ok_inj hj
+        have hj' := DnsEffect.Lib.ok_inj hj
         subst hj'
-        exact Or.inr ⟨TtlOk.Pass.miss hrow hc ho hb hcv hm, i1, hi1v, h⟩
+        exact Or.inr ⟨i1, { pass := TtlOk.Pass.miss hrow hc ho hb hcv hm, succ := hi1v, rest := h }⟩
     · rw [ite_no hc] at h
       obtain ⟨j, hj, h⟩ := bind_ok_iff.mp h
       rw [hi1] at hj
-      have hj' := ok_inj hj
+      have hj' := DnsEffect.Lib.ok_inj hj
       subst hj'
-      exact Or.inr ⟨TtlOk.Pass.other hrow hc, i1, hi1v, h⟩
-  · rintro (⟨rfl, hit⟩ | ⟨pass, j, hj, hf⟩)
+      exact Or.inr ⟨i1, { pass := TtlOk.Pass.other hrow hc, succ := hi1v, rest := h }⟩
+  · rintro (⟨rfl, hit⟩ | ⟨j, hpast⟩)
     · cases hit with
       | mk hrow hc ho hb hcv hm =>
         simp only [hrow, bind_ok, ite_yes hc, ho, hb, hcv, ite_yes hm]
-    · have he : j = i1 := usize_eq (hj.trans hi1v.symm)
+    · have pass := hpast.pass; have hj := hpast.succ; have hf := hpast.rest
+      have he : j = i1 := usize_eq (hj.trans hi1v.symm)
       subst he
       cases pass with
       | other hrow hc =>

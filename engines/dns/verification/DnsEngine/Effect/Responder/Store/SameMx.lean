@@ -51,7 +51,7 @@ theorem same_mx_effect (x : Slice U8) (a alen : Usize) (y : Slice U8) (b blen : 
       have pref := SameMx.Pref.mk hp hq ha1 hp2 hb1 hq2
       by_cases hd : ((p != q) || (p2 != q2)) = true
       · rw [ite_yes hd] at h
-        rw [← ok_inj h]
+        rw [← DnsEffect.Lib.ok_inj h]
         exact SameMx.Run.prefDiffer hs pref hd
       · rw [ite_no hd] at h
         obtain ⟨a2, ha2, h⟩ := bind_ok_iff.mp h

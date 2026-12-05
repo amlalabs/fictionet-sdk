@@ -36,8 +36,8 @@ private theorem name_exists_step (s : responder.Server M Z R B O S X) (z : Usize
     (hi : i.val < s.records_len.val) :
     responder.store.Server.name_exists_loop MI s z x a i = ok v ↔
       (v = true ∧ NameExists.Hit MI s z x a i) ∨
-        (NameExists.Pass MI s z x a i ∧ ∃ i1 : Usize, i1.val = i.val + 1 ∧
-          responder.store.Server.name_exists_loop MI s z x a i1 = ok v) := by
+        (∃ i1 : Usize, ScanPast (NameExists.Pass MI s z x a) i i1 (
+          responder.store.Server.name_exists_loop MI s z x a i1 = ok v)) := by
   obtain ⟨i1, hi1, hi1v⟩ := usize_succ_lt i s.records_len hi
   have hlt : i < s.records_len := by scalar_tac
   rw [responder.store.Server.name_exists_loop]
@@ -53,22 +53,23 @@ private theorem name_exists_step (s : responder.Server M Z R B O S X) (z : Usize
       · rw [ite_no Bool.false_ne_true] at h
         obtain ⟨j, hj, h⟩ := bind_ok_iff.mp h
         rw [hi1] at hj
-        have hj' := ok_inj hj
+        have hj' := DnsEffect.Lib.ok_inj hj
         subst hj'
-        exact Or.inr ⟨NameExists.Pass.miss hrow hc ho hb, i1, hi1v, h⟩
+        exact Or.inr ⟨i1, { pass := NameExists.Pass.miss hrow hc ho hb, succ := hi1v, rest := h }⟩
       · rw [ite_yes rfl] at h
-        exact Or.inl ⟨(ok_inj h).symm, NameExists.Hit.mk hrow hc ho hb⟩
+        exact Or.inl ⟨(DnsEffect.Lib.ok_inj h).symm, NameExists.Hit.mk hrow hc ho hb⟩
     · rw [ite_no hc] at h
       obtain ⟨j, hj, h⟩ := bind_ok_iff.mp h
       rw [hi1] at hj
-      have hj' := ok_inj hj
+      have hj' := DnsEffect.Lib.ok_inj hj
       subst hj'
-      exact Or.inr ⟨NameExists.Pass.other hrow hc, i1, hi1v, h⟩
-  · rintro (⟨rfl, hit⟩ | ⟨pass, j, hj, hf⟩)
+      exact Or.inr ⟨i1, { pass := NameExists.Pass.other hrow hc, succ := hi1v, rest := h }⟩
+  · rintro (⟨rfl, hit⟩ | ⟨j, hpast⟩)
     · cases hit with
       | mk hrow hc ho hb =>
         simp only [hrow, bind_ok, ite_yes hc, ho, hb, ↓reduceIte]
-    · have he : j = i1 := usize_eq (hj.trans hi1v.symm)
+    · have pass := hpast.pass; have hj := hpast.succ; have hf := hpast.rest
+      have he : j = i1 := usize_eq (hj.trans hi1v.symm)
       subst he
       cases pass with
       | other hrow hc =>

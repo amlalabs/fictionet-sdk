@@ -231,7 +231,8 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
             | none => exact .absent zoned ex held above h
             | some d => exact .dname zoned ex held above h
           · simp only [↓reduceIte] at h
-            obtain ⟨⟨r, s1, reply1⟩, neg, h⟩ := bind_inv h
+            obtain ⟨r, s1, reply1, hbind⟩ := bind_inv3 h
+            have neg := hbind.run; have h := hbind.rest
             simp only [uncurry_apply_pair] at h
             cases r with
             | Ok u =>
@@ -250,7 +251,8 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
         obtain ⟨b1, atCut, h⟩ := bind_inv h
         cases hds : ((reply.qtype = responder.store.DS) && b1)
         · simp only [hds, Bool.false_eq_true, ↓reduceIte] at h
-          obtain ⟨⟨r, s1, reply1⟩, ref, h⟩ := bind_inv h
+          obtain ⟨r, s1, reply1, hbind⟩ := bind_inv3 h
+          have ref := hbind.run; have h := hbind.rest
           simp only [uncurry_apply_pair] at h
           cases r with
           | Ok u =>

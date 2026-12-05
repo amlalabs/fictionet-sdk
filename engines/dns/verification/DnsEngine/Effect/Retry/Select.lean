@@ -164,10 +164,8 @@ theorem first_next_rfc (p : Pending S A) (retry : Std.U32)
     rw [DnsEffect.Lookup.inRound_iff]
     constructor
     · intro hmem
-      rw [List.mem_map] at hmem
-      obtain ⟨idx, hidx_mem, hidx_eq⟩ := hmem
-      rw [List.mem_iff_getElem] at hidx_mem
-      obtain ⟨j, hj, hj_eq⟩ := hidx_mem
+      obtain ⟨idx, hidx_mem, hidx_eq⟩ := List.mem_map.mp hmem
+      obtain ⟨j, hj, hj_eq⟩ := List.mem_iff_getElem.mp hidx_mem
       simp only [List.length_take, p.round.property] at hj
       have hjrc : j < p.round_count.val := by omega
       have hjS : j < S.val := by omega

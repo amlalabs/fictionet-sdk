@@ -57,10 +57,11 @@ theorem valid_row (req : Lookup S) (hv : lookup.valid req = ok true) :
   refine ⟨hn, fun h252 => ?_⟩
   have := hax {
     header := Dns.decodeHeader [],
-    question := [⟨[], ⟨req.question.qtype.val, by scalar_tac⟩, ⟨0, by decide⟩⟩],
+    question := [{ qname := [], qtype := ⟨req.question.qtype.val, by scalar_tac⟩, qclass := ⟨0, by decide⟩ }],
     answer := [],
     authority := [],
-    additional := [] } ⟨[], ⟨req.question.qtype.val, by scalar_tac⟩, ⟨0, by decide⟩⟩ rfl rfl
+    additional := [] }
+    { qname := [], qtype := ⟨req.question.qtype.val, by scalar_tac⟩, qclass := ⟨0, by decide⟩ } rfl rfl
   exact this ⟨_, List.mem_singleton_self _, by simpa [Dns.RRType.axfr] using h252⟩ rfl
 
 theorem begin_inv {cfg : Config P X} {d : List (U16 × U16)}
@@ -81,7 +82,9 @@ theorem begin_inv {cfg : Config P X} {d : List (U16 × U16)}
         name_ok := hn,
         not_axfr := hq,
         udp_size_le := ?_,
-        count_ok := ⟨?_, fun j => ⟨⟨?_, ?_⟩, fun hj => ⟨?_, ?_⟩⟩⟩ }
+        count_ok := {
+          work := ?_, udp_le := fun j => ?_, tcp_le := fun j => ?_,
+          udp_eq := fun j hj => ?_, tcp_eq := fun j hj => ?_ } }
       · simp only [DnsEffect.Lookup.begun]
         rw [h.config]
       · simp only [DnsEffect.Lookup.begun]; rw [h.config]; simp
@@ -163,11 +166,10 @@ theorem unsend1_rows {cfg : Config P X} (key : U64) (remote : Endpoint) (hA : cf
     (sl : slots.Slots (Pending S A) L) (x : Queued) (sl' : slots.Slots (Pending S A) L)
     (h : Unsend1 (C := C) (Q := Q) (P := P) (X := X) key remote sl x sl') (hr : RowsOk cfg sl.rows) :
     RowsOk cfg sl'.rows ∧ sl'.order = sl.order ∧ sl'.count = sl.count := by
-  unfold Unsend1 at h
-  split at h
-  · subst h; exact ⟨hr, rfl, rfl⟩
-  · obtain ⟨t0, t, hrun⟩ := h
-    obtain ⟨rfl, ht, rfl⟩ := hrun
+  cases h with
+  | skip _ same => subst same; exact ⟨hr, rfl, rfl⟩
+  | unsend t0 t _ e1 ht e2 =>
+    subst e1 e2
     match (DnsEffect.Lib.dns_unsend_effect t0 t _ remote).mp ht with
     | .missing .. => exact ⟨hr, rfl, rfl⟩
     | .outside .. => exact ⟨hr, rfl, rfl⟩
@@ -193,9 +195,11 @@ theorem release_unsent_inv {cfg : Config P X} {d : List (U16 × U16)}
     Ok (Dns.release_unsent s key) (Inv cfg d) := by
   intro s' h'
   obtain ⟨xs, hxs, hall⟩ := h.queue
-  rcases release_unsent_spec s key xs hxs s' h' with ⟨-, rfl⟩ | ⟨remote, sl, q, hrel⟩
-  · exact h
-  · obtain ⟨-, rfl, hq, hus⟩ := hrel
+  cases release_unsent_spec s key xs hxs s' h' with
+  | unknown _ same => subst same; exact h
+  | @released remote sl q hrel =>
+    have hq := hrel.holds; have hus := hrel.unsends
+    obtain rfl := hrel.state
     exact Inv.frame h [.dns .output, .dns .lookups, .rows] (by inv_same) (by
       intro f hf; cases f <;> simp [InvFld.Touched, InvFld.reads] at hf
       · exact ⟨xs, hq, hall⟩
@@ -255,7 +259,9 @@ theorem reduce_udp_inv {cfg : Config P X} {d : List (U16 × U16)}
         name_ok := hrow.name_ok,
         not_axfr := hrow.not_axfr,
         udp_size_le := (by simp only [DnsEffect.Lib.reducedRow]; omega),
-        count_ok := hrow.count_ok }
+        count_ok := countOk_of_same hrow.count_ok
+          { sent := rfl, sent_count := rfl, udp_sends := rfl, tcp_sends := rfl,
+            remaining_le := le_refl _ } }
 
 theorem cancel_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (handle : U64) (h : Inv cfg d s) :

@@ -1,4 +1,5 @@
 import DnsEngine.Step.Responder.Lookup.Aa
+import DnsEngine.Lemmas.Responder.MessageFields
 import DnsEngine.Step.Responder.Lookup.AbsentDone
 import DnsEngine.Step.Responder.Lookup.AnswerNoDup
 import DnsEngine.Step.Responder.Lookup.AuthWalk
@@ -94,12 +95,15 @@ theorem done_glue_of_auth (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
     (hauth : ∀ r ∈ L.ns, Dns.AuthorityRequired m (fullOf config.udp_payload Q rp1 q L) r) :
     ∀ r ∈ L.gl, Dns.InDomainGlue m (fullOf config.udp_payload Q rp1 q L) r := by
   intro y hy
-  rcases (DnsResponderLookupMisc.done_shape MI hlaw hc).1 with ⟨-, hg, -⟩ | ⟨hg, -, -⟩ | ⟨on, hN, hG, ⟨-, -⟩⟩
+  rcases (DnsResponderLookupMisc.done_shape MI hlaw hc).1 with ⟨-, hg, -⟩ | ⟨hg, -, -⟩ | ⟨on, hR⟩
   · rw [hg] at hy; cases hy
   · rw [hg] at hy; cases hy
-  · obtain ⟨hty, ns, hns, _hr1⟩ := hG y hy; obtain ⟨hnt, hcl, t, _hr2⟩ := _hr1
-    obtain ⟨hd, he, hb, -⟩ := _hr2
-    exact ⟨hty, ns, hns, ⟨hauth ns hns, hnt, hcl, ⟨t, hd, he, hb rfl⟩⟩⟩
+  · obtain ⟨ns, t, hrn⟩ := (hR.glue y hy).ns
+    exact DnsResponderSpec.inDomainGlue_iff.mpr
+      { addr := (hR.glue y hy).addr,
+        ns := ⟨ns,
+          { mem := hrn.mem, required := hauth ns hrn.mem, ns_type := hrn.nsType, rclass := hrn.sameClass,
+            target := ⟨t, hrn.target, hrn.owned, hrn.glue rfl⟩ }⟩ }
 
 /-- `DoneGroups.loop` (RFC 1034 3.6.2, `Dns.CnameLoopSignalledRecommended`):
 a complete answer whose answer section holds a CNAME loop from a question

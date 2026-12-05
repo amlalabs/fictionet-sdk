@@ -29,13 +29,13 @@ set_option linter.unusedTactic false
 variable {M Z R B O S X : Type}
 
 /-- What the answer branches need of a server state. -/
-def Ready (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X) : Prop :=
-  (∃ st0, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st0 ∧
-    262 ≤ st0.length ∧ st0.length + 65600 ≤ Usize.max) ∧
-  (∃ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rows) ∧
-  (∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rows →
-    1 ≤ rows.length) ∧
-  (∀ z ∈ (dataOf MI s).zones, Dns.ZoneStructure z.1 z.2.1 z.2.2 ∧ 1 ≤ z.2.1.val ∧ z.2.1.val ≤ 253)
+structure Ready (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X) : Prop where
+  stage : ∃ st0, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st0 ∧
+    262 ≤ st0.length ∧ st0.length + 65600 ≤ Usize.max
+  sections : ∃ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rows
+  rows_pos : ∀ rows, MI.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref s.arenas.sections = ok rows →
+    1 ≤ rows.length
+  zones : ∀ z ∈ (dataOf MI s).zones, Dns.ZoneStructure z.1 z.2.1 z.2.2 ∧ 1 ≤ z.2.1.val ∧ z.2.1.val ≤ 253
 
 /-- What one answer must show, for the invariant `Good`. -/
 def Serves (MI : responder.Memory M Z R B O S X)
@@ -76,15 +76,16 @@ theorem of_branch (MI : responder.Memory M Z R B O S X)
     (ask : responder.Ask) (o : responder.Outcome) (s' : responder.Server M Z R B O S X) (out' : Slice U8)
     (hframe : ∀ s1, DnsResponderBare.Frame MI s s1 → Good config s1)
     (hrun : responder.resolve.Server.answer MI s on query out ask = ok (o, s', out'))
-    (hb : ∃ o1 s1 out1, responder.resolve.Server.answer MI s on query out ask = ok (o1, s1, out1) ∧
-      DnsResponderBare.Frame MI s s1 ∧ out1.length = out.length ∧
+    (hb : Nonempty (DnsResponderBare.Answered MI s on query out ask fun o1 out1 =>
       ∀ addresses conn, AnswerServes ((respOf config addresses).withData (dataOf MI s))
-        (tOf on conn) (wireOf query.val) o1 out1) :
+        (tOf on conn) (wireOf query.val) o1 out1)) :
     Serves MI Good config s on query out o s' out' := by
-  obtain ⟨o1, s1, out1, _hr6⟩ := hb; obtain ⟨h1, hfr, hl, hserve⟩ := _hr6
-  rw [hrun, ok.injEq] at h1
-  obtain ⟨rfl, rfl, rfl⟩ := h1
-  exact ⟨hframe s' hfr, hfr.data, hl, hserve⟩
+  obtain ⟨w⟩ := hb
+  have e := w.run.symm.trans hrun
+  simp only [ok.injEq, Prod.mk.injEq] at e
+  obtain ⟨ho, hs, hout⟩ := e
+  subst ho hs hout
+  exact ⟨hframe _ w.frame, w.frame.data, w.out_len, w.serves⟩
 
 /-- `respOf` reads as `Dns.decodeLenient` does, offers no recursion and
 implements QUERY. -/
@@ -110,7 +111,11 @@ theorem answer_of_branches (MI : responder.Memory M Z R B O S X)
       ∀ addresses conn, AnswerServes ((respOf config addresses).withData (dataOf MI s))
         (tOf on conn) (wireOf query.val) o out' := by
   intro hlaw config s on query out ask o s' out' hg hout hout' hq hrun
-  obtain ⟨⟨st0, hst0, hstl, hmax0⟩, hsec, hrows1, hzones⟩ := hready config s hg
+  have hrd := hready config s hg
+  obtain ⟨st0, hst0, hstl, hmax0⟩ := hrd.stage
+  have hsec := hrd.sections
+  have hrows1 := hrd.rows_pos
+  have hzones := hrd.zones
   have hmax : query.val.length + 65600 ≤ Usize.max := by simpa [Slice.length] using hq
   have hfr : ∀ s1, DnsResponderBare.Frame MI s s1 → Good config s1 := fun s1 h => hframe config s s1 hg h
   have hout512 : 512 ≤ out.length := by omega
@@ -139,21 +144,21 @@ theorem answer_of_branches (MI : responder.Memory M Z R B O S X)
     by_cases hop : m.header.opcode.val = 0
     swap
     · exact of_branch MI Good config s on query out ask o s' out' hfr hrun (by
-        obtain ⟨o1, s1, out1, _hr5⟩ := DnsResponderBare.answer_unsupported_whole MI s on query
+        obtain ⟨w⟩ := DnsResponderBare.answer_unsupported_whole MI s on query
           out ask hlaw hstage hsect hout512 hout' hmax m hd hqr hop
-        obtain ⟨h1, hf, hl, hserve⟩ := _hr5
-        exact ⟨o1, s1, out1, ⟨h1, hf, hl, fun addresses conn =>
-          hserve _ _ (resp_facts config addresses _).1 (resp_facts config addresses _).2.1⟩⟩)
+        exact ⟨{ w with
+          serves := fun addresses conn =>
+            w.serves _ _ (resp_facts config addresses _).1 (resp_facts config addresses _).2.1 }⟩)
     by_cases hqd : m.question.length = 1
     swap
     · exact of_branch MI Good config s on query out ask o s' out' hfr hrun (by
-        obtain ⟨o1, s1, out1, _hr4⟩ := DnsResponderBare.answer_count_whole MI s on query
+        obtain ⟨w⟩ := DnsResponderBare.answer_count_whole MI s on query
           out ask hlaw hstage hsect hout512 hout' hmax m hd hqr hop hqd
-        obtain ⟨h1, hf, hl, hserve⟩ := _hr4
-        exact ⟨o1, s1, out1, ⟨h1, hf, hl, fun addresses conn =>
-          hserve _ _ (resp_facts config addresses _).1 (resp_facts config addresses _).2.1
-            ((resp_facts config addresses _).2.2 _ hop)
-            (fun z hz => (hzones z hz).1)⟩⟩)
+        exact ⟨{ w with
+          serves := fun addresses conn =>
+            w.serves _ _ (resp_facts config addresses _).1 (resp_facts config addresses _).2.1
+              ((resp_facts config addresses _).2.2 _ hop)
+              (fun z hz => (hzones z hz).1) }⟩)
     obtain ⟨q, hq1⟩ : ∃ q, m.question = [q] := by
       cases hm : m.question with
       | nil => rw [hm] at hqd; cases hqd
@@ -163,30 +168,30 @@ theorem answer_of_branches (MI : responder.Memory M Z R B O S X)
         | cons _ _ => rw [hm] at hqd; simp at hqd
     by_cases hver : ∃ o, m.opt? = some o ∧ o.version.val ≠ 0
     · exact of_branch MI Good config s on query out ask o s' out' hfr hrun (by
-        obtain ⟨o1, s1, out1, _hr3⟩ := DnsResponderEchoed.answer_badvers_echo MI s on query
+        obtain ⟨w⟩ := DnsResponderEchoed.answer_badvers_echo MI s on query
           out ask hlaw st0 hst0 hstl hmax0 hrows1 hsec hout hout' hmax m hd hqr hop q hq1 hver
-        obtain ⟨h1, hf, hl, hserve⟩ := _hr3
-        exact ⟨o1, s1, out1, ⟨h1, hf, hl, fun addresses conn =>
-          hserve _ _ (resp_facts config addresses _).1 (resp_facts config addresses _).2.1
-            ((resp_facts config addresses _).2.2 _ hop)⟩⟩)
+        exact ⟨{ w with
+          serves := fun addresses conn =>
+            w.serves _ _ (resp_facts config addresses _).1 (resp_facts config addresses _).2.1
+              ((resp_facts config addresses _).2.2 _ hop) }⟩)
     have hver0 : ∀ o, m.opt? = some o → o.version.val = 0 := by
       intro o ho; by_contra h; exact hver ⟨o, ho, h⟩
     by_cases hxfr : q.qtype.val = 251 ∨ q.qtype.val = 252
     · exact of_branch MI Good config s on query out ask o s' out' hfr hrun (by
-        obtain ⟨o1, s1, out1, _hr2⟩ := DnsResponderEchoed.answer_refused_transfer MI s on query
+        obtain ⟨w⟩ := DnsResponderEchoed.answer_refused_transfer MI s on query
           out ask hlaw st0 hst0 hstl hmax0 hrows1 hsec hout hout' hmax m hd hqr hop q hq1 hver0 hxfr
-        obtain ⟨h1, hf, hl, hserve⟩ := _hr2
-        exact ⟨o1, s1, out1, ⟨h1, hf, hl, fun addresses conn =>
-          hserve _ _ (resp_facts config addresses _).1 (resp_facts config addresses _).2.1
-            ((resp_facts config addresses _).2.2 _ hop)⟩⟩)
+        exact ⟨{ w with
+          serves := fun addresses conn =>
+            w.serves _ _ (resp_facts config addresses _).1 (resp_facts config addresses _).2.1
+              ((resp_facts config addresses _).2.2 _ hop) }⟩)
     by_cases hcls : q.qclass.val = 0 ∨ 254 ≤ q.qclass.val
     · exact of_branch MI Good config s on query out ask o s' out' hfr hrun (by
-        obtain ⟨o1, s1, out1, _hr1⟩ := DnsResponderEchoed.answer_refused_class MI s on query
+        obtain ⟨w⟩ := DnsResponderEchoed.answer_refused_class MI s on query
           out ask hlaw st0 hst0 hstl hmax0 hrows1 hsec hout hout' hmax m hd hqr hop q hq1 hver0 hxfr hcls
-        obtain ⟨h1, hf, hl, hserve⟩ := _hr1
-        exact ⟨o1, s1, out1, ⟨h1, hf, hl, fun addresses conn =>
-          hserve _ _ (resp_facts config addresses _).1 (resp_facts config addresses _).2.1
-            ((resp_facts config addresses _).2.2 _ hop) hzones⟩⟩)
+        exact ⟨{ w with
+          serves := fun addresses conn =>
+            w.serves _ _ (resp_facts config addresses _).1 (resp_facts config addresses _).2.1
+              ((resp_facts config addresses _).2.2 _ hop) hzones }⟩)
     exact hL config s on query out ask o s' out' m q hg hout hout' hq hd hqr hop hq1 hver0 hxfr hcls hrun
 
 end DnsResponderAnswerAll

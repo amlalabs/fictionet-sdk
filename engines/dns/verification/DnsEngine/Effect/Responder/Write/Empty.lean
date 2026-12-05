@@ -51,4 +51,17 @@ theorem empty_effect (opt : Bool) (r : responder.write.Reply) :
   simp only [WP.spec_ok]
   exact (empty_effect opt _).mp rfl
 
+/-- `Reply::empty` always answers. -/
+theorem empty_ok (opt : Bool) : ∃ r, responder.write.Reply.empty opt = ok r := by
+  have h := empty_spec opt
+  revert h
+  generalize responder.write.Reply.empty opt = m
+  cases m <;> simp_all
+
+/-- The reply `Reply::empty` answers is `r` with the fields `EmptyAt` names
+set: any reply with those fields is it. -/
+theorem EmptyAt.eq {opt : Bool} {r r' : responder.write.Reply} (h : EmptyAt opt r)
+    (h' : EmptyAt opt r') : r = r' := by
+  cases r; cases r'; cases h; cases h'; simp_all
+
 end DnsEffect.Responder.Write

@@ -3,6 +3,7 @@ import Dns.Spec.Resolver
 import Dns.Facts.ProtoSpec
 import DnsEngine.Effect.QueryWire
 import DnsEngine.Effect.Names.NameRoot
+import DnsEngine.Effect.Lookup.Empty
 
 /-! # What a stub resolver's whole run must show
 
@@ -203,18 +204,16 @@ theorem query_message_ok (question : fictionet_engine_dns.Question) (s : Sent)
   obtain ⟨buf, hbuf⟩ := buffer_512
   -- A scratch area for the encoder: the one `Scratch::new` makes.
   obtain ⟨sc0, -⟩ := DnsQueryWire.scratch_new_ok
-  obtain ⟨res, sc', out', hres⟩ := DnsQueryWire.query_wire_rfc s.id question s.payload sc0 buf
+  obtain ⟨res, sc', out', hqw⟩ := DnsQueryWire.query_wire_named s.id question s.payload sc0 buf
     (by rw [hbuf]) (by rw [hbuf]; scalar_tac)
-  have hwire := hres.2
   cases res with
-  | none => exact absurd hname hwire
+  | none => exact absurd hname (hqw.refused rfl)
   | some len =>
-    obtain ⟨n, hn⟩ := hwire
-    casesm* _ ∧ _
-    have hv : Name.Valid n := ‹_›
-    have htake := ‹(List.map (fun b : U8 => UInt8.ofBitVec b.bv) out'.val).take len.val = _›
-    have henc := ‹Encodes _ _›
-    have hfits := ‹UdpRequestFits none _›
+    obtain ⟨n, hw⟩ := hqw.written len rfl
+    have hv : Name.Valid n := hw.valid
+    have htake := hw.encoded
+    have henc := hw.encodes
+    have hfits := hw.fits
     rw [htake] at henc hfits
     have hsr := (DnsQueryWire.queryMessage_fits s.id n hv s.qtype s.qclass s.payload).2
     have _hqh := DnsQueryWire.queryMessage_header s.id n s.qtype s.qclass s.payload
@@ -235,7 +234,7 @@ theorem query_message_ok (question : fictionet_engine_dns.Question) (s : Sent)
       cases hp : s.payload <;>
         simp [hp, DnsQueryWire.queryMessage, DnsQueryWire.queryOpt, Message.additionalRRs] at hr
     refine ⟨n, {
-      valid := hv, flat := by rw [hqn]; exact ‹DnsQueryWire.nameOf question = _›,
+      valid := hv, flat := by rw [hqn]; exact hw.name_eq,
       sender_rules := by repeat' (first | assumption | apply And.intro),
       encodes := by rw [hqt, hqc]; exact henc, udp_fits := by rw [hqt, hqc]; exact hfits,
       axfr_ok := ?_, payload_ok := ?_ }⟩
@@ -303,12 +302,12 @@ times out. -/
 theorem runOk_witness :
     RunOk host0 [.draw 7#u16 4096#u16, .sent sent0, .failed .temporaryFailure] := by
   -- The question: the root, type A, class IN, on the row `lookup::empty` makes.
-  obtain ⟨p0, -⟩ : ∃ p, fictionet_engine_dns.lookup.empty 1#usize 1#usize = ok p := ⟨_, rfl⟩
-  obtain ⟨q0, hq0n, hq0t, hq0c⟩ : ∃ q : fictionet_engine_dns.Question,
-      q.name = fictionet_engine_dns.names.Name.ROOT ∧ q.qtype = 1#u16 ∧ q.qclass = 1#u16 :=
-    ⟨{ p0.request.question with
-        «name» := fictionet_engine_dns.names.Name.ROOT, qtype := 1#u16, qclass := 1#u16 },
-      rfl, rfl, rfl⟩
+  obtain ⟨p0, -, -⟩ := DnsEffect.Lookup.empty_spec (S := 1#usize) (A := 1#usize)
+  let q0 : fictionet_engine_dns.Question := { p0.request.question with
+    «name» := fictionet_engine_dns.names.Name.ROOT, qtype := 1#u16, qclass := 1#u16 }
+  have hq0n : q0.name = fictionet_engine_dns.names.Name.ROOT := by simp only [q0]
+  have hq0t : q0.qtype = 1#u16 := by simp only [q0]
+  have hq0c : q0.qclass = 1#u16 := by simp only [q0]
   have hm := query_message_ok q0 sent0 (root_nameOf q0 hq0n).symm hq0t.symm hq0c.symm
     ⟨[], DnsQueryWire.root_valid, root_nameOf q0 hq0n⟩ (by rw [hq0t]; decide) 1232
     (fun sz h => by cases h; exact ⟨by decide, by decide⟩)
@@ -326,7 +325,8 @@ theorem runOk_witness :
       · intro src dst h
         simp only [sent0, Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
-        refine ⟨Or.inr (by decide), by decide, by decide, by simp [host0, src0]⟩
+        have hrange : QueryPortRange src0.port := Or.inr (by decide)
+        exact ⟨hrange, by decide, by decide, by simp [host0, src0]⟩
     | 0, h => simp at h
     | 2, h => simp at h
     | k + 3, h => simp at h

@@ -162,10 +162,8 @@ theorem zoneStructure_iff (z : Dns.Zone) (cls : Fin (2 ^ 16)) (rs : List Dns.RR)
       ds_at_cut := s.ds_at_cut }
 
 theorem ZoneRules.cuts_ok {z : Dns.Zone} {cls : Fin (2 ^ 16)} {rs : List Dns.RR}
-    (h : ZoneRules z cls rs) :
-    ∀ c ∈ z.cuts, Dns.Name.Valid c ∧ Dns.Name.AtOrBelow c z.origin ∧ ¬ Dns.Name.Equiv c z.origin ∧
-      ∃ r ∈ rs, Dns.Name.Equiv r.name c ∧ r.rclass = cls ∧ r.type.val = Dns.RRType.ns :=
-  fun c hc => cutOk_spec.mp (((zoneStructure_iff z cls rs).mp h.zone_structure).2.cuts_ok c hc)
+    (h : ZoneRules z cls rs) : ∀ c ∈ z.cuts, CutOk z cls rs c :=
+  ((zoneStructure_iff z cls rs).mp h.zone_structure).2.cuts_ok
 
 /-- `ZoneRules` but the apex NS RRs. -/
 structure RulesSans (z : Dns.Zone) (cls : Fin (2 ^ 16)) (rs : List Dns.RR) : Prop where
@@ -402,7 +400,6 @@ def Beside (k : Nat) : Prop := k = 24 ∨ k = 25 ∨ k = 30 ∨ k = 46 ∨ k = 4
 
 instance : DecidablePred Beside := fun k => by unfold Beside; infer_instance
 
-
 theorem eqv_trans {a b c : Dns.Name} (h1 : Dns.Name.Equiv a b) (h2 : Dns.Name.Equiv b c) :
     Dns.Name.Equiv a c := by unfold Dns.Name.Equiv at *; rw [h1, h2]
 
@@ -425,13 +422,11 @@ theorem below_refl (a : Dns.Name) : Dns.Name.AtOrBelow a a := by
 theorem below_of_eqv {a b : Dns.Name} (h : Dns.Name.Equiv a b) : Dns.Name.AtOrBelow a b := by
   unfold Dns.Name.Equiv at h; unfold Dns.Name.AtOrBelow; rw [h]
 
-
 theorem ite_t {α : Sort _} {c : Prop} [Decidable c] (h : c) (a b : α) :
     (if c then a else b) = a := by simp [h]
 
 theorem ite_f {α : Sort _} {c : Prop} [Decidable c] (h : ¬ c) (a b : α) :
     (if c then a else b) = b := by simp [h]
-
 
 theorem listOf_ok {A T : Type} (r : core.convert.AsRef A (Slice T)) (x : A) (s : Slice T)
     (h : r.as_ref x = ok s) : listOf r x = s.val := by
@@ -682,13 +677,6 @@ theorem name_end_flat (x : Slice U8) (n : Dns.Name) (here : Usize)
   obtain ⟨e, he, hev⟩ := nameEnd_flat x n here hv hat hm
   exact ⟨e, (DnsEffect.Zones.name_end_effect x here e).mpr he, hev⟩
 
-/-- `name_end_flat` for the callers that still name the loop. -/
-theorem name_end_loop_flat (x : Slice U8) (n : Dns.Name) :
-    ∀ (here : Usize), (∀ l ∈ n, Dns.Label.Valid l) →
-      Dns.Wire.At (wireOf x.val) here.val n.flat → here.val + n.flat.length ≤ Usize.max →
-      ∃ e, zones.name_end_loop x here = ok e ∧ e.val = here.val + n.flat.length :=
-  name_end_flat x n
-
 /-- `names::valid` says yes exactly to a valid name, uncompressed, filling
 the slice. -/
 theorem names_valid_true (x : Slice U8) (h : responder.names.valid x = ok true) :
@@ -766,8 +754,6 @@ theorem rowOk_rrFits {o : Dns.Bytes} {lim : Nat} {zs : List responder.ZoneRow}
     | [n], _, hv =>
       exact ⟨f, n, (srvShape_iff _ f n).mp
         { rdata_eq := by rw [htl], fixed_len := hf6, name_valid := hv n (List.mem_singleton_self _) }⟩
-
-
 
 end DnsResponderStore
 

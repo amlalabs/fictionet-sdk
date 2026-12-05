@@ -159,7 +159,7 @@ private theorem residual_ok {σ : Type} {e : responder.Refusal} {s s' : σ}
         (core.convert.FromSame responder.Refusal) (core.result.Result.Err e)
       ok (r1, s)) = ok (r, s')) : r = core.result.Result.Err e ∧ s' = s := by
   rw [from_residual_err, bind_ok] at h
-  have e' := ok_inj h
+  have e' := DnsEffect.Lib.ok_inj h
   simp only [Prod.mk.injEq] at e'
   exact ⟨e'.1.symm, e'.2.symm⟩
 
@@ -173,7 +173,7 @@ theorem add_record_effect (s : responder.Server M Z R B O S X) (zone : Usize)
   · intro h
     by_cases hz : zone >= s.zones_len
     · rw [ite_yes hz] at h
-      have e := ok_inj h
+      have e := DnsEffect.Lib.ok_inj h
       simp only [Prod.mk.injEq] at e
       obtain ⟨e1, e2⟩ := e
       subst e1 e2
@@ -185,7 +185,7 @@ theorem add_record_effect (s : responder.Server M Z R B O S X) (zone : Usize)
     cases r0
     case Err e =>
       rw [branch_err] at hcf
-      have ecf := ok_inj hcf
+      have ecf := DnsEffect.Lib.ok_inj hcf
       subst ecf
       obtain ⟨e1, e2⟩ := residual_ok h
       subst e1 e2
@@ -193,28 +193,28 @@ theorem add_record_effect (s : responder.Server M Z R B O S X) (zone : Usize)
     rename_i u
     cases u
     rw [branch_ok] at hcf
-    have ecf := ok_inj hcf
+    have ecf := DnsEffect.Lib.ok_inj hcf
     subst ecf
     obtain ⟨r1, hr1, h⟩ := bind_ok_iff.mp h
     obtain ⟨cf1, hcf1, h⟩ := bind_ok_iff.mp h
     cases r1
     case Err e =>
       rw [branch_err] at hcf1
-      have ecf := ok_inj hcf1
+      have ecf := DnsEffect.Lib.ok_inj hcf1
       subst ecf
       obtain ⟨e1, e2⟩ := residual_ok h
       subst e1 e2
       exact AddRecord.Run.noPartner hz hzr hr0 hr1
     rename_i pair
     rw [branch_ok] at hcf1
-    have ecf := ok_inj hcf1
+    have ecf := DnsEffect.Lib.ok_inj hcf1
     subst ecf
     obtain ⟨r2, hr2, h⟩ := bind_ok_iff.mp h
     obtain ⟨cf2, hcf2, h⟩ := bind_ok_iff.mp h
     cases r2
     case Err e =>
       rw [branch_err] at hcf2
-      have ecf := ok_inj hcf2
+      have ecf := DnsEffect.Lib.ok_inj hcf2
       subst ecf
       obtain ⟨e1, e2⟩ := residual_ok h
       subst e1 e2
@@ -222,27 +222,27 @@ theorem add_record_effect (s : responder.Server M Z R B O S X) (zone : Usize)
     rename_i u
     cases u
     rw [branch_ok] at hcf2
-    have ecf := ok_inj hcf2
+    have ecf := DnsEffect.Lib.ok_inj hcf2
     subst ecf
     have checked := AddRecord.Checked.mk hz hzr hr0 hr1 hr2
     obtain ⟨b, hb, h⟩ := bind_ok_iff.mp h
     cases b
     case true =>
-      have e := ok_inj h
+      have e := DnsEffect.Lib.ok_inj h
       simp only [Prod.mk.injEq] at e
       obtain ⟨e1, e2⟩ := e
       subst e1 e2
       exact AddRecord.Run.already checked hb
     obtain ⟨rm, hrm, h⟩ := bind_ok_iff.mp h
     have hrm' : rm = AddRecord.room pair := by
-      cases pair <;> exact (ok_inj hrm).symm
+      cases pair <;> exact (DnsEffect.Lib.ok_inj hrm).symm
     subst hrm'
     obtain ⟨n, hn, h⟩ := bind_ok_iff.mp h
     obtain ⟨rows, hrows, h⟩ := bind_ok_iff.mp h
     by_cases hfull : n > Slice.len rows
     · have h' : (if n > Slice.len rows then _ else _) = ok (r, s') := h
       rw [ite_yes hfull] at h'
-      have e := ok_inj h'
+      have e := DnsEffect.Lib.ok_inj h'
       simp only [Prod.mk.injEq] at e
       obtain ⟨e1, e2⟩ := e
       subst e1 e2
@@ -256,20 +256,20 @@ theorem add_record_effect (s : responder.Server M Z R B O S X) (zone : Usize)
     cases r3
     case Err e =>
       rw [branch_err] at hcf3
-      have ecf := ok_inj hcf3
+      have ecf := DnsEffect.Lib.ok_inj hcf3
       subst ecf
       obtain ⟨e1, e2⟩ := residual_ok h'
       subst e1 e2
       exact AddRecord.Run.ownerFails checked fits hp3
     rename_i owner
     rw [branch_ok] at hcf3
-    have ecf := ok_inj hcf3
+    have ecf := DnsEffect.Lib.ok_inj hcf3
     subst ecf
     obtain ⟨p4, hp4, h'⟩ := bind_ok_iff.mp h'
     obtain ⟨r4, s2⟩ := p4
     cases r4
     case Err e =>
-      have e' := ok_inj h'
+      have e' := DnsEffect.Lib.ok_inj h'
       simp only [Prod.mk.injEq] at e'
       obtain ⟨e1, e2⟩ := e'
       subst e1 e2
@@ -280,7 +280,7 @@ theorem add_record_effect (s : responder.Server M Z R B O S X) (zone : Usize)
     obtain ⟨b1, s3⟩ := p5
     cases b1
     case false =>
-      have e' := ok_inj h'
+      have e' := DnsEffect.Lib.ok_inj h'
       simp only [Prod.mk.injEq] at e'
       obtain ⟨e1, e2⟩ := e'
       subst e1 e2
@@ -288,7 +288,7 @@ theorem add_record_effect (s : responder.Server M Z R B O S X) (zone : Usize)
     obtain ⟨s4, hs4, h'⟩ := bind_ok_iff.mp h'
     cases pair with
     | none =>
-      have e' := ok_inj h'
+      have e' := DnsEffect.Lib.ok_inj h'
       simp only [Prod.mk.injEq] at e'
       obtain ⟨e1, e2⟩ := e'
       subst e1 e2
@@ -296,7 +296,7 @@ theorem add_record_effect (s : responder.Server M Z R B O S X) (zone : Usize)
       exact AddRecord.RowFields.mk rfl rfl rfl rfl rfl rfl rfl rfl
     | some other =>
       obtain ⟨s5, hs5, h'⟩ := bind_ok_iff.mp h'
-      have e' := ok_inj h'
+      have e' := DnsEffect.Lib.ok_inj h'
       simp only [Prod.mk.injEq] at e'
       obtain ⟨e1, e2⟩ := e'
       subst e1 e2

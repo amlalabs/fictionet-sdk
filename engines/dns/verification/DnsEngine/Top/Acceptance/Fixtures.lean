@@ -146,7 +146,8 @@ def emptyQdMsg : message.Message (Slice U8) 1#usize where
   authorities := 0#u16
   additionals := 0#u16
 
-def sampleDnsQ1 : Dns.Question := ⟨[], ⟨1, by decide⟩, ⟨1, by decide⟩⟩
+def sampleDnsQ1 : Dns.Question := 
+  { qname := [], qtype := ⟨1, by decide⟩, qclass := ⟨1, by decide⟩ }
 
 def sampleDnsQ : Dns.Message where
   header := {
@@ -207,7 +208,7 @@ def sampleLookup : Lookup 1#usize where
   question := ⟨rootNm, 1#u16, 1#u16⟩
   servers := Array.make 1#usize [epSrv] (by decide)
   server_count := 1#usize
-  sources := Array.make 1#usize [Address.ZERO] (by decide)
+  sources := Array.make 1#usize [Address.ZERO] (by simp)
   deadline := 10000#u64
   tcp_first := false
   edns := .Required
@@ -238,7 +239,7 @@ def sampleLookup2 : Lookup 2#usize where
   question := { sampleLookup.question with «name» := rootNm, qtype := 1#u16, qclass := 1#u16 }
   servers := Array.make 2#usize [epSrv, epSrv2] (by decide)
   server_count := 2#usize
-  sources := Array.make 2#usize [Address.ZERO, Address.ZERO] (by decide)
+  sources := Array.make 2#usize [Address.ZERO, Address.ZERO] (by simp)
   deadline := 10000#u64
   tcp_first := false
   edns := .Optional
@@ -272,7 +273,7 @@ def samplePending2Att : Pending 1#usize 2#usize where
   attempts := Array.make 2#usize
     [{ Attempt.ZERO with route := sampleUdpRoute, id := 1#u16, opt := none, sent := 10#u64 },
       { Attempt.ZERO with route := sampleUdpRoute, id := 2#u16, opt := none, sent := 20#u64 }]
-    (by decide)
+    (by simp)
   attempt_count := 2#usize
   removed := 0#u64
   round := Array.repeat 1#usize 0#u8
@@ -385,9 +386,12 @@ def oneQdTxtSl : Slice U8 := sl oneQdTxtBytes (by simp [oneQdTxtBytes]; scalar_t
 def oneQdTxtMsg : message.Message (Slice U8) 1#usize :=
   { emptyQdMsg with octets := oneQdTxtSl, question_at := 12#u16, question_end := 20#u16 }
 
-def exLowerQ : Dns.Question := ⟨exLowerN, ⟨1, by decide⟩, ⟨1, by decide⟩⟩
-def exUpperQ : Dns.Question := ⟨exUpperN, ⟨1, by decide⟩, ⟨1, by decide⟩⟩
-def exUpperTxtQ : Dns.Question := ⟨exUpperN, ⟨16, by decide⟩, ⟨1, by decide⟩⟩
+def exLowerQ : Dns.Question := 
+  { qname := exLowerN, qtype := ⟨1, by decide⟩, qclass := ⟨1, by decide⟩ }
+def exUpperQ : Dns.Question := 
+  { qname := exUpperN, qtype := ⟨1, by decide⟩, qclass := ⟨1, by decide⟩ }
+def exUpperTxtQ : Dns.Question := 
+  { qname := exUpperN, qtype := ⟨16, by decide⟩, qclass := ⟨1, by decide⟩ }
 
 def exLowerDnsQ : Dns.Message := { sampleDnsQ with question := [exLowerQ] }
 def exUpperDnsR : Dns.Message := { emptyQdDnsR with question := [exUpperQ] }

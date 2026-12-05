@@ -183,15 +183,26 @@ theorem udp_source_effect (s : Dns L S A C Q P X) (slot server : Usize) (id port
     tick.Dns.udp_source s slot server id port = ok r ↔ UdpSourceRun s slot server id port r :=
   ⟨run_of_udp_source, udp_source_of_run⟩
 
+/-- The UDP route `route` a run of `udp_source` answered: from `loc`, with
+port `port`, toward `rem`, the two of one family, fresh for `id`. -/
+structure UdpSourceAt (s : Dns L S A C Q P X) (id port : U16) (route : Route) (loc rem : Endpoint) :
+    Prop where
+  route_eq : route = .Udp loc rem
+  port_eq : loc.port = port
+  wide_eq : loc.wide = rem.wide
+  fresh : tick.Dns.fresh s route id = ok true
+
 /-- A route `udp_source` picks is a UDP route from a source with port
 `port`, of the server's family and fresh for `id`. -/
 theorem UdpSourceRun.some {s : Dns L S A C Q P X} {slot server : Usize} {id port : U16}
     {route : Route} (run : UdpSourceRun s slot server id port (some route)) :
-    ∃ loc rem, route = .Udp loc rem ∧ loc.port = port ∧ loc.wide = rem.wide ∧
-      tick.Dns.fresh s route id = ok true := by
-  cases run with
-  | found _ _ _ _ _ _ fit fresh =>
-    refine ⟨_, _, rfl, ?_⟩
-    exact ⟨rfl, ((fits_effect _ _ _ _).mp fit).wide, fresh⟩
+    ∃ loc rem, UdpSourceAt s id port route loc rem := by
+  match run with
+  | .found (fit := fit) (fresh := fresh) .. =>
+    exact ⟨_, _, {
+      route_eq := rfl
+      port_eq := rfl
+      wide_eq := ((fits_effect _ _ _ _).mp fit).wide
+      fresh := fresh }⟩
 
 end DnsEffect.Tick

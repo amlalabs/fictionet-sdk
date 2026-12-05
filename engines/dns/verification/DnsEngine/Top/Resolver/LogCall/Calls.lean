@@ -282,7 +282,8 @@ theorem K.begin_dead {m : Nat} {tr : List (LEv S)}
     | Query h' r id q opt =>
       simp only [qIs, decide_eq_false_iff_not]
       rintro rfl
-      obtain ⟨z, hz, hzh, -⟩ := hi.queries xs hxs _ _ id q opt hx
+      obtain ⟨z, hz, zq⟩ := hi.queries xs hxs _ _ id q opt hx
+      have hzh := zq.handle
       exact hfree z hz hzh
     | _ => rfl
   have hqs : ∀ xs, QueueProofs.Holds s.output xs → ∀ d t,
@@ -417,7 +418,7 @@ theorem lookup_K {m : Nat} {tr : List (LEv S)}
       List.append_nil]
     exact h
   | .admitted (used := hb) (room := hroom) (admit := admit) .. =>
-    have hfree := handle_free s req.handle h.1.slots hb
+    have hfree := handle_free s req.handle h.inv.slots hb
     have hnb : ¬ (∃ p ∈ live s.lookups, p.request.handle = req.handle) :=
       fun ⟨p, hp, he⟩ => hfree p hp he
     have henq : ∀ x, Dns.enqueue s x = ok s' → live s'.lookups = live s.lookups := by
@@ -440,15 +441,16 @@ theorem lookup_K {m : Nat} {tr : List (LEv S)}
     | .begun (valid := hbv) (start := hs1) .. =>
       rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hnb, hroom, hbv⟩)]
       have hK0 := K.begin_dead req h hfree
-      rcases begin_inv2 s req h hbv hfree hS s' hs1 with ⟨hK, p1, hp1, hp1r⟩ | rfl
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨p1, hp1, by rw [hp1r.1]⟩)]
-        simpa using hK
+      rcases begin_inv2 s req h hbv hfree hS s' hs1 with hb | rfl
+      · obtain ⟨p1, hp1, hp1r⟩ := hb.row
+        rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨p1, hp1, by rw [hp1r.request]⟩)]
+        simpa using hb.inv
       · rw [ite_eq_right_of_eq_false _ _ (eq_false (fun ⟨p, hp, he⟩ => hfree p hp he))]
         exact hboth _ hK0 hfree
     | .invalid (valid := hbv) (fail := hs1) .. =>
       rw [ite_eq_right_of_eq_false _ _ (eq_false (fun ⟨_, _, hv⟩ => by rw [hbv] at hv; simp at hv)),
         List.append_nil]
-      exact K.enqueue _ _ rfl h (fun hh why he => Or.inl (by
+      exact K.enqueue _ _ rfl h (fun hh why he => .bad (by
         simp only [Queued.Failed.injEq] at he; exact he.2.symm)) s' hs1
 
 /-- The server a reply's route names, as `route_server` finds it: the
@@ -459,7 +461,8 @@ theorem route_server_src (s : Dns L S A C Q P X) (hsl : SlotsOk s.lookups)
     (hslot : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) s.lookups at_ = ok slot)
     (hk : reply.Dns.route_server s slot route = ok k) (hkS : k.val < S.val) (hkc : k.val < cntOf p.request) :
     srcOf s route = some (serverOf p.request k.val hkS) := by
-  obtain ⟨o, _, _, _hr7⟩ := rowAt_slot _ _ hsl at_ slot hat hslot; obtain ⟨hsL, hrowAt⟩ := _hr7
+  have hsa := rowAt_slot _ _ hsl at_ slot hat hslot
+  have hsL := hsa.lt; have hrowAt := hsa.row
   have hpe : p = s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL) := by
     rw [live_getElem? _ hsl, ite_eq_left_of_eq_true _ _ (eq_true hat), hrowAt,
       List.getElem?_eq_getElem] at hp
@@ -475,8 +478,10 @@ theorem route_server_src (s : Dns L S A C Q P X) (hsl : SlotsOk s.lookups)
         rw [(s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)).request.servers.property];
         exact hkS))) = epOf remote := by
     intro remote hr
-    obtain ⟨k', hk', _, _hr6⟩ := DnsEngineTakeReplyServer.server_at_spec _ remote
-    obtain ⟨-, hat'⟩ := _hr6
+    obtain ⟨k', hsat⟩ := DnsEngineTakeReplyServer.server_at_spec
+      (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) remote
+    have hk' := hsat.run
+    have hat' := hsat.eq_found
     rw [hr, ok_eq_ok] at hk'
     subst hk'
     apply hat' hkS
@@ -524,13 +529,14 @@ theorem lookup_live {m : Nat} {tr : List (LEv S)}
   | .inUse .. => exact hsame s rfl rfl
   | .busy .. => exact hsame s rfl rfl
   | .admitted (used := hb) (admit := admit) .. =>
-    have hfree := handle_free s req.handle h.1.slots hb
+    have hfree := handle_free s req.handle h.inv.slots hb
     match (DnsEffect.Lib.dns_admit_effect s s' req).mp admit with
     | .invalid (fail := hs1) .. => obtain ⟨h1, h2⟩ := henq _ _ hs1; exact hsame s' h1 h2
     | .late (fail := hs1) .. => obtain ⟨h1, h2⟩ := henq _ _ hs1; exact hsame s' h1 h2
     | .begun (valid := hbv) (start := hs1) .. =>
-      rcases begin_inv2 s req h hbv hfree hS s' hs1 with ⟨-, p1, -, hp1r⟩ | hss
-      · obtain ⟨-, hlv, hrm⟩ := hp1r
+      rcases begin_inv2 s req h hbv hfree hS s' hs1 with hb | hss
+      · obtain ⟨p1, -, hp1r⟩ := hb.row
+        have hlv := hp1r.live_eq; have hrm := hp1r.remaining
         have hc : s'.config = s.config :=
           ((DnsEffect.Lib.dns_begin_effect s s' req).mp hs1).same .config (by decide)
         refine ⟨hc, fun p' hp' => ?_⟩
@@ -577,7 +583,7 @@ theorem call_K (inst : message.Octets B) {m : Nat}
       have hn := drained_noq (hdr (Or.inr ⟨route, msg, rfl⟩))
       by_cases hat : at_.val < s.lookups.count.val
       · obtain ⟨t', -, ht'⟩ := htake hat
-        have hlen : at_.val < (live s.lookups).length := by rw [live_length _ h.1.slots]; exact hat
+        have hlen : at_.val < (live s.lookups).length := by rw [live_length _ h.inv.slots]; exact hat
         obtain ⟨p0, hp0⟩ : ∃ p0, (live s.lookups)[at_.val]? = some p0 :=
           ⟨_, List.getElem?_eq_getElem hlen⟩
         have hev : eventsOf2 inst s (.reply route msg : Call S B R) (.replied at_ t) s' =
@@ -586,13 +592,13 @@ theorem call_K (inst : message.Octets B) {m : Nat}
           simp only [eventsOf2, hp0]
         rw [hev, ← List.append_assoc, ← List.append_assoc]
         have hJ : J m (tr ++ [.reply p0.request.handle s.now (srcOf s route) (factsOf inst route msg)]) s :=
-          ⟨Inv2.snoc_reply h.1 hn _ _ _, hn, h.2⟩
+          ⟨Inv2.snoc_reply h.inv hn _ _ _, hn, h.holds⟩
         have hS := hi.dims.1
         refine K.ends (K.spends h (K.of_J (take_reply_J inst s at_ route msg hJ
-          (replyLast_of_event tr s h.1.slots at_ route p0 hp0 _) hS (fun p hp => ?_)
-          (fun p hp slot k hslot hk hkS hkc => route_server_src s h.1.slots at_ hat route p hp slot k
+          (replyLast_of_event tr s h.inv.slots at_ route p0 hp0 _) hS (fun p hp => ?_)
+          (fun p hp slot k hslot hk hkS hkc => route_server_src s h.inv.slots at_ hat route p hp slot k
             hslot hk hkS hkc)
-          (reply_lookup_att inst s route msg at_ h.1.slots hrl hat) _ ht')) ?_ hcfg)
+          (reply_lookup_att inst s route msg at_ h.inv.slots hrl hat) _ ht')) ?_ hcfg)
         · rw [hp0] at hp; cases hp
           rw [lifeOf_snoc, ite_eq_right_of_eq_false _ _ (eq_false (by simp [LEv.begins]))]
           exact List.mem_append_right _ (List.mem_singleton_self _)
@@ -603,7 +609,7 @@ theorem call_K (inst : message.Octets B) {m : Nat}
         have hk := hspend (hss ▸ h)
         rw [hss] at hk ⊢
         have hnil : (live s.lookups)[at_.val]? = none := by
-          rw [live_getElem? _ h.1.slots]; simp [hat]
+          rw [live_getElem? _ h.inv.slots]; simp [hat]
         have hev : eventsOf2 inst s (.reply route msg : Call S B R) (.replied at_ t) s =
             spendsOf s s ++ endsOf s s := by
           simp only [eventsOf2, hnil, List.nil_append]
@@ -650,7 +656,7 @@ theorem call_K (inst : message.Octets B) {m : Nat}
         apply hspend
         match (DnsEffect.Lib.dns_step_effect s _ out s').mp hst with
         | .tick (advance := advance) .. =>
-            exact tick_K s e hi ⟨h.1, hn, h.2⟩ (hw ⟨e, rfl⟩) hm hm0 htw hL s' advance
+            exact tick_K s e hi ⟨h.inv, hn, h.holds⟩ (hw ⟨e, rfl⟩) hm hm0 htw hL s' advance
         | .tickLate .. => exact h
       | _ =>
         have hev : ∀ (inp : Input S), (∀ req, inp ≠ .Lookup req) → inp ≠ .Drain →

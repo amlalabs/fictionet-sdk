@@ -10,6 +10,7 @@ import DnsEngine.Effect.Table.QueueAny
 import DnsEngine.Effect.Slots.Any
 import DnsEngine.Effect.Tick.CloseIfIdle
 import DnsEngine.Effect.Wake.Outstanding
+import DnsEngine.Effect.IdleFacts
 
 /-! # DNS engine idle connection closing against `rfc/dns`
 
@@ -170,8 +171,8 @@ theorem close_if_idle_rfc
   have _ := hacnt
   subst hcl
   have run := (DnsEffect.Tick.close_if_idle_effect self self' at_ true).mp hclose
-  cases run with
-  | @closed conn _ _ s1 _ _ _ inside read _ _ _ _ outstanding _ _ _ =>
+  match run with
+  | .closed (conn := conn) (s1 := s1) (read := read) (outstanding := outstanding) .. =>
     have hltC : at_.val < C.val := by scalar_tac
     have hconn : conn = self.connections.val[at_.val]'(by rw [self.connections.property]; exact hltC) :=
       DnsEffect.Lib.ok_inj (read.symm.trans (DnsEffect.Table.index_live self.connections at_ hltC))
@@ -223,9 +224,7 @@ theorem close_if_idle_rfc
             (p.attempts.val.take p.attempt_count.val).filter fun a =>
               match a.route with | .Tcp k => decide (k = key) | .Udp _ _ => false) = [] := by
         simpa [heqR, attemptsOnKey, activeLookups] using hAttNil
-      refine ⟨hltC, { self with output := q }, ?_⟩
-      refine ⟨outstanding, hOutNil', hAttNil', ?_⟩
-      intro msgOfQ msgOfT
-      exact ⟨by rw [hOutNil']; rfl, by rw [hAttNil']; rfl⟩
+      exact ⟨hltC, { self with output := q }, (idleClosed_iff self _ key outXs).mp
+        (IdleClosed.of_nil outstanding hOutNil' hAttNil')⟩
 
 end DnsEngineIdle

@@ -49,11 +49,11 @@ theorem to_run {s : responder.Server M Z R B O S X} {z at_ : Usize} {qtype : Std
   obtain ⟨c, beside, h⟩ := bind_inv h
   cases c
   · simp only [Bool.false_eq_true, ↓reduceIte] at h
-    rw [← ok_inj h]; exact .notBeside beside
+    rw [← DnsEffect.Lib.ok_inj h]; exact .notBeside beside
   · simp only [↓reduceIte] at h
     obtain ⟨st, view, h⟩ := bind_inv h
     obtain ⟨o, first, h⟩ := bind_inv h
-    rw [← ok_inj h]; exact .beside beside view first
+    rw [← DnsEffect.Lib.ok_inj h]; exact .beside beside view first
 
 end BesideAnswers
 

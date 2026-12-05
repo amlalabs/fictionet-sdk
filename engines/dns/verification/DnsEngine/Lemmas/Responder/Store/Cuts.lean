@@ -144,25 +144,24 @@ theorem cuts_general (origin : Dns.Name) (rs : List Dns.RR) (pb : Dns.RR → Boo
     obtain ⟨c, hc, he⟩ := h4 t ht
     exact ⟨c, hc, below_congr (eqv_refl _) (eqv_symm he) hbt⟩
 
-theorem cutsOf_source (origin : Dns.Name) (rs : List Dns.RR) :
-    (∀ c ∈ cutsOf origin rs, ∃ r, CutSource origin rs c r) ∧
-    (cutsOf origin rs).Pairwise (fun a b => ¬ Dns.Name.AtOrBelow a b ∧ ¬ Dns.Name.AtOrBelow b a) ∧
-    (∀ r ∈ rs, r.type.val = Dns.RRType.ns → Dns.Name.AtOrBelow r.name origin →
-      ¬ Dns.Name.Equiv r.name origin → ∃ c ∈ cutsOf origin rs, Dns.Name.AtOrBelow r.name c) := by
-  unfold cutsOf
-  exact cuts_general origin rs _ (fun r => by simp) _ (fun n => by simp) _
-    (fun acc n => by by_cases h : ∃ m ∈ acc, Dns.Name.Equiv m n <;> simp [h])
+/-- What `cutsOf origin rs` is: each cut has a source NS RR, no cut is at or
+below another, and every NS RR strictly below `origin` is at or below a cut. -/
+structure CutsOfFacts (origin : Dns.Name) (rs : List Dns.RR) : Prop where
+  source : ∀ c ∈ cutsOf origin rs, ∃ r, CutSource origin rs c r
+  pairwise : (cutsOf origin rs).Pairwise (fun a b => ¬ Dns.Name.AtOrBelow a b ∧ ¬ Dns.Name.AtOrBelow b a)
+  cover : ∀ r ∈ rs, r.type.val = Dns.RRType.ns → Dns.Name.AtOrBelow r.name origin →
+    ¬ Dns.Name.Equiv r.name origin → ∃ c ∈ cutsOf origin rs, Dns.Name.AtOrBelow r.name c
 
-/-- `cutsOf_source` with each source in the spec's form (the form the lookup
-proofs read). -/
-theorem cutsOf_props (origin : Dns.Name) (rs : List Dns.RR) :
-    (∀ c ∈ cutsOf origin rs, ∃ r ∈ rs, r.type.val = Dns.RRType.ns ∧
-      Dns.Name.AtOrBelow r.name origin ∧ ¬ Dns.Name.Equiv r.name origin ∧ r.name = c) ∧
-    (cutsOf origin rs).Pairwise (fun a b => ¬ Dns.Name.AtOrBelow a b ∧ ¬ Dns.Name.AtOrBelow b a) ∧
-    (∀ r ∈ rs, r.type.val = Dns.RRType.ns → Dns.Name.AtOrBelow r.name origin →
-      ¬ Dns.Name.Equiv r.name origin → ∃ c ∈ cutsOf origin rs, Dns.Name.AtOrBelow r.name c) := by
-  obtain ⟨hsrc, hpw, hcov⟩ := cutsOf_source origin rs
-  exact ⟨fun c hc => (hsrc c hc).imp fun r h => (cutSource_iff origin rs c r).mp h, hpw, hcov⟩
+theorem cutsOf_source (origin : Dns.Name) (rs : List Dns.RR) : CutsOfFacts origin rs := by
+  have h : (∀ c ∈ cutsOf origin rs, ∃ r, CutSource origin rs c r) ∧
+      (cutsOf origin rs).Pairwise (fun a b => ¬ Dns.Name.AtOrBelow a b ∧ ¬ Dns.Name.AtOrBelow b a) ∧
+      (∀ r ∈ rs, r.type.val = Dns.RRType.ns → Dns.Name.AtOrBelow r.name origin →
+        ¬ Dns.Name.Equiv r.name origin → ∃ c ∈ cutsOf origin rs, Dns.Name.AtOrBelow r.name c) := by
+    unfold cutsOf
+    exact cuts_general origin rs _ (fun r => by simp) _ (fun n => by simp) _
+      (fun acc n => by by_cases h : ∃ m ∈ acc, Dns.Name.Equiv m n <;> simp [h])
+  obtain ⟨hs, hp, hc⟩ := h
+  exact { source := hs, pairwise := hp, cover := hc }
 
 /-- Two members of a list of names none at or below another are the same
 member when one is at or below the other. -/
@@ -187,7 +186,7 @@ theorem mem_cutsOf_iff (origin : Dns.Name) (rs : List Dns.RR) (n : Dns.Name) :
       (∃ r, CutOwner origin rs n r) ∧
       (∀ r ∈ rs, r.type.val = Dns.RRType.ns → Dns.Name.AtOrBelow r.name origin →
         ¬ Dns.Name.Equiv r.name origin → Dns.Name.AtOrBelow n r.name → Dns.Name.Equiv n r.name) := by
-  obtain ⟨hmem, hpw, hcov⟩ := cutsOf_source origin rs
+  have hmem := (cutsOf_source origin rs).source; have hpw := (cutsOf_source origin rs).pairwise; have hcov := (cutsOf_source origin rs).cover
   constructor
   · rintro ⟨c, hc, he⟩
     obtain ⟨r, hr⟩ := hmem c hc
@@ -262,7 +261,7 @@ theorem structureSans_of (origin : Dns.Name) (cls : Fin (2 ^ 16)) (rs : List Dns
     (hds : ∀ r ∈ rs, r.rclass = cls → r.type.val = 43 →
       ∃ c ∈ cutsOf origin rs, Dns.Name.Equiv r.name c) :
     StructureSans ⟨origin, cutsOf origin rs⟩ cls rs := by
-  obtain ⟨hmem, hpw, hcov⟩ := cutsOf_source origin rs
+  have hmem := (cutsOf_source origin rs).source; have hpw := (cutsOf_source origin rs).pairwise; have hcov := (cutsOf_source origin rs).cover
   exact {
     origin_valid := hv
     soa := hsoa
@@ -420,8 +419,8 @@ theorem rulesSans_snoc (origin : Dns.Name) (cls : Fin (2 ^ 16)) (rs : List Dns.R
       simp only [List.mem_append, List.mem_singleton] at hr
       rcases hr with hr | rfl
       · refine hs.unique r hr ⟨hc.1, fun c hcm hrb => ?_⟩ hrc hrt
-        obtain ⟨hmem, -, -⟩ := cutsOf_source origin rs
-        obtain ⟨-, -, hcov2⟩ := cutsOf_source origin (rs ++ [x])
+        have hmem := (cutsOf_source origin rs).source
+        have hcov2 := (cutsOf_source origin (rs ++ [x])).cover
         obtain ⟨q, hq⟩ := hmem c hcm
         obtain rfl := hq.name_eq
         obtain ⟨c', hc', hqc'⟩ := hcov2 q (List.mem_append_left _ hq.mem) hq.ns hq.below hq.ne_origin
@@ -459,29 +458,16 @@ theorem zoneRules_snoc (origin : Dns.Name) (cls : Fin (2 ^ 16)) (rs : List Dns.R
 
 /-! ## Lawful arenas -/
 
-/-- What `DnsResponderArena.Lawful` says of one value `x` of the arena. -/
-@[mk_iff lawfulAt_iff]
-structure LawfulAt {A T : Type} (r : core.convert.AsRef A (Slice T)) (m : core.convert.AsMut A (Slice T))
-    (x : A) (s : Slice T) (back : Slice T → A) : Prop where
-  as_mut : m.as_mut x = ok (s, back)
-  as_ref : r.as_ref x = ok s
-  write_back : ∀ s' : Slice T, s'.length = s.length → r.as_ref (back s') = ok s'
-
-theorem lawful_at {A T : Type} {r : core.convert.AsRef A (Slice T)} {m : core.convert.AsMut A (Slice T)}
-    (h : DnsResponderArena.Lawful r m) (x : A) : ∃ s back, LawfulAt r m x s back := by
-  obtain ⟨s, back, hx⟩ := h x
-  exact ⟨s, back, (lawfulAt_iff r m x s back).mpr hx⟩
-
 theorem ref_ok {A T : Type} {r : core.convert.AsRef A (Slice T)} {m : core.convert.AsMut A (Slice T)}
     (h : DnsResponderArena.Lawful r m) (x : A) : ∃ s, r.as_ref x = ok s := by
-  obtain ⟨s, _, hx⟩ := lawful_at h x
+  obtain ⟨s, _, hx⟩ := h x
   exact ⟨s, hx.as_ref⟩
 
 theorem mut_ok {A T : Type} {r : core.convert.AsRef A (Slice T)} {m : core.convert.AsMut A (Slice T)}
     (h : DnsResponderArena.Lawful r m) {x : A} {s : Slice T} {back : Slice T → A}
     (hm : m.as_mut x = ok (s, back)) :
     r.as_ref x = ok s ∧ ∀ s' : Slice T, s'.length = s.length → r.as_ref (back s') = ok s' := by
-  obtain ⟨s0, back0, hx⟩ := lawful_at h x
+  obtain ⟨s0, back0, hx⟩ := h x
   rw [hx.as_mut, ok.injEq, Prod.mk.injEq] at hm
   obtain ⟨rfl, rfl⟩ := hm
   exact ⟨hx.as_ref, hx.write_back⟩

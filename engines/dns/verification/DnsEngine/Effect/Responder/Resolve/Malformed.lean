@@ -135,13 +135,13 @@ theorem to_run {s : responder.Server M Z R B O S X} {q : responder.read.Query} {
       cases o1 with
       | none =>
         simp only [bind_ok, uncurry_apply_pair] at inner
-        rw [← ok_inj inner] at h
+        rw [← DnsEffect.Lib.ok_inj inner] at h
         simp only [uncurry_apply_pair] at h
         refine .unread empty opcode he hf view expand ?_
         rw [← hf] at h; exact h
       | some len =>
         simp only [bind_ok, uncurry_apply_pair] at inner
-        rw [← ok_inj inner] at h
+        rw [← DnsEffect.Lib.ok_inj inner] at h
         simp only [uncurry_apply_pair] at h
         refine .echoed empty opcode he hf view expand ?_
         rw [← hf] at h; exact h
@@ -155,5 +155,49 @@ theorem malformed_effect (MI : responder.Memory M Z R B O S X) (s : responder.Se
     responder.resolve.Server.malformed MI s q query on out = ok res ↔
       Malformed.Run MI s q query on out res :=
   ⟨Malformed.to_run, Malformed.of_run⟩
+
+namespace Malformed
+
+variable {MI : responder.Memory M Z R B O S X}
+
+/-- `malformed` without the echo is `finish` of the empty FORMERR reply: an
+equation over whole `Result`s, which the effect lemma cannot give. -/
+theorem eq_plain {s : responder.Server M Z R B O S X} {q : responder.read.Query} {query : Slice U8}
+    {on : responder.Transport} {out : Slice U8} {r : responder.write.Reply} {op : Std.U16}
+    (empty : responder.write.Reply.empty q.opt_present = ok r)
+    (opcode : responder.read.Query.opcode q = ok op) (noEcho : echoB q op = false) :
+    responder.resolve.Server.malformed MI s q query on out =
+      responder.write.Server.finish MI s q { r with rcode := responder.write.FORMERR } on out := by
+  unfold responder.resolve.Server.malformed
+  simp only [empty, lift, opcode, bind_ok]
+  rw [echo_eq, noEcho]
+  simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
+
+/-- `malformed` with the question echoed, its name staged as `len` octets:
+`finish` of the FORMERR reply that echoes it. -/
+theorem eq_echoed {s : responder.Server M Z R B O S X} {q : responder.read.Query} {query : Slice U8}
+    {on : responder.Transport} {out : Slice U8} {r : responder.write.Reply} {op : Std.U16}
+    {asked : responder.read.Asked} {st st1 : Slice U8} {back : Slice U8 → S} {len : Usize}
+    (empty : responder.write.Reply.empty q.opt_present = ok r)
+    (opcode : responder.read.Query.opcode q = ok op) (echo : echoB q op = true)
+    (first : q.first = some asked)
+    (view : MI.coreconvertAsMutSelf_StageSliceU8Inst.as_mut s.arenas.stage = ok (st, back))
+    (expand : responder.read.expand query asked.name.start st 0#usize = ok (some len, st1)) :
+    responder.resolve.Server.malformed MI s q query on out =
+      responder.write.Server.finish MI { s with arenas := { s.arenas with stage := back st1 } } q
+        { r with
+            rcode := responder.write.FORMERR,
+            echo := true,
+            qname_len := len,
+            qtype := asked.kind,
+            qclass := asked.class,
+            staged := len } on out := by
+  unfold responder.resolve.Server.malformed
+  simp only [empty, lift, opcode, bind_ok]
+  rw [echo_eq, echo]
+  simp only [↓reduceIte, first, view, expand, bind_ok, uncurry_apply_pair]
+  all_goals rw [← first]
+
+end Malformed
 
 end DnsEffect.Responder.Resolve

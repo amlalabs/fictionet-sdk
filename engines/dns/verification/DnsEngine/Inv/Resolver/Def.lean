@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import DnsEngine.Effect.Dns.Pushed
 import Queue
 import DnsEngine.Inv.Resolver.Run
 import DnsEngine.Effect.Retry.Route
@@ -185,13 +186,14 @@ transmissions and the work it has left together are within `work_limit`
 to any one server over one transport, and the per-server counters
 (`udp_sends`, `tcp_sends`) the engine checks before each send count exactly
 the record's entries. -/
-def CountOk (cfg : Config P X) (p : Pending S A) : Prop :=
-  p.sent_count.val + p.remaining.val ≤ cfg.work_limit.val ∧
-  ∀ j, (sendsIn (recordOf p) j false ≤ cfg.retry_limit.val ∧
-      sendsIn (recordOf p) j true ≤ cfg.retry_limit.val) ∧
-    ∀ hj : j < S.val,
-      sendsIn (recordOf p) j false = (p.udp_sends.val[j]'(by rw [p.udp_sends.property]; exact hj)).val ∧
-      sendsIn (recordOf p) j true = (p.tcp_sends.val[j]'(by rw [p.tcp_sends.property]; exact hj)).val
+structure CountOk (cfg : Config P X) (p : Pending S A) : Prop where
+  work : p.sent_count.val + p.remaining.val ≤ cfg.work_limit.val
+  udp_le : ∀ j, sendsIn (recordOf p) j false ≤ cfg.retry_limit.val
+  tcp_le : ∀ j, sendsIn (recordOf p) j true ≤ cfg.retry_limit.val
+  udp_eq : ∀ j (hj : j < S.val),
+    sendsIn (recordOf p) j false = (p.udp_sends.val[j]'(by rw [p.udp_sends.property]; exact hj)).val
+  tcp_eq : ∀ j (hj : j < S.val),
+    sendsIn (recordOf p) j true = (p.tcp_sends.val[j]'(by rw [p.tcp_sends.property]; exact hj)).val
 
 /-- A row of the lookup table: its current question is its request's, with
 a valid name and no zone-transfer QTYPE, its UDP offer is at most
@@ -277,15 +279,19 @@ theorem qgood_push {cfg : Config P X} {d : List (U16 × U16)}
     Ok (fictionet_core.queue.Queue.push q x) fun r => QGood cfg d r.2 := by
   obtain ⟨xs, hxs, hall⟩ := h
   intro r hr
-  obtain ⟨b, q', hpush, hcase⟩ := QueueProofs.push_spec q xs hxs x
+  obtain ⟨po⟩ := DnsEffect.Dns.push_named q xs hxs x
+  match po with
+  | { r := b, q' := q', run := hpush, pushed := hcase } =>
   rw [hpush, ok_eq_ok] at hr
   subst hr
-  rcases hcase with ⟨-, -, h'⟩ | ⟨-, -, h'⟩
-  · refine ⟨xs ++ [x], h', fun y hy => ?_⟩
+  cases hcase with
+  | stored _ _ h' =>
+    refine ⟨xs ++ [x], h', fun y hy => ?_⟩
     rcases List.mem_append.mp hy with hy | hy
     · exact hall y hy
     · rw [List.mem_singleton] at hy; subst hy; exact hx
-  · subst h'; exact ⟨xs, hxs, hall⟩
+  | full _ _ h' =>
+    subst h'; exact ⟨xs, hxs, hall⟩
 
 /-- `drop_where` keeps only items of the queue it was given. -/
 theorem drop_where_good {K : Type} {cfg : Config P X} {d : List (U16 × U16)}

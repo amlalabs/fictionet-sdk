@@ -110,14 +110,14 @@ local macro "nxt_leaf" : tactic => `(tactic| (
     cases o3 with
     | some j =>
       have e : ok (core.result.Result.Err responder.Refusal.Conflict) = ok r := h
-      rw [← ok_inj e]
+      rw [← DnsEffect.Lib.ok_inj e]
       exact RulesOk.Run.nxt habove hdn hcn (RulesOk.Nxt.taken hn ho3)
     | none =>
       have e : ok (core.result.Result.Ok ()) = ok r := h
-      rw [← ok_inj e]
+      rw [← DnsEffect.Lib.ok_inj e]
       exact RulesOk.Run.pass habove hdn hcn (RulesOk.Nxt.clear hn ho3)
   · rw [ite_no hn] at h
-    rw [← ok_inj h]
+    rw [← DnsEffect.Lib.ok_inj h]
     exact RulesOk.Run.pass habove hdn hcn (RulesOk.Nxt.notNxt hn)))
 
 -- The CNAME and NXT checks, after the DNAME checks passed (`hdn`), read off `h`.
@@ -131,14 +131,14 @@ local macro "cname_leaf" : tactic => `(tactic| (
       cases o2 with
       | some j =>
         have e : ok (core.result.Result.Err responder.Refusal.Conflict) = ok r := h
-        rw [← ok_inj e]
+        rw [← DnsEffect.Lib.ok_inj e]
         exact RulesOk.Run.cname habove hdn (RulesOk.Cname.twice hc hb3 ho2)
       | none =>
         have hcn := RulesOk.Cname.alone hc hb3 ho2
         change (if kind = responder.store.NXT then _ else _) = ok r at h
         nxt_leaf
     · have e : ok (core.result.Result.Err responder.Refusal.Conflict) = ok r := h
-      rw [← ok_inj e]
+      rw [← DnsEffect.Lib.ok_inj e]
       exact RulesOk.Run.cname habove hdn (RulesOk.Cname.others hc hb3)
   · rw [ite_no hc] at h
     obtain ⟨b3, hb3, h⟩ := bind_ok_iff.mp h
@@ -147,7 +147,7 @@ local macro "cname_leaf" : tactic => `(tactic| (
       cases o2 with
       | some j =>
         have e : ok (core.result.Result.Err responder.Refusal.Conflict) = ok r := h
-        rw [← ok_inj e]
+        rw [← DnsEffect.Lib.ok_inj e]
         exact RulesOk.Run.cname habove hdn (RulesOk.Cname.taken hc hb3 ho2)
       | none =>
         have hcn := RulesOk.Cname.free hc hb3 ho2
@@ -220,7 +220,7 @@ theorem rules_ok_effect (s : responder.Server M Z R B O S X) (zone : Usize) (x :
     cases o with
     | some i =>
       have e : ok (core.result.Result.Err responder.Refusal.Conflict) = ok r := h
-      rw [← ok_inj e]
+      rw [← DnsEffect.Lib.ok_inj e]
       exact RulesOk.Run.above habove
     | none =>
       change (if kind = responder.store.DNAME then _ else _) = ok r at h
@@ -230,7 +230,7 @@ theorem rules_ok_effect (s : responder.Server M Z R B O S X) (zone : Usize) (x :
         cases o1 with
         | some j =>
           have e : ok (core.result.Result.Err responder.Refusal.Conflict) = ok r := h
-          rw [← ok_inj e]
+          rw [← DnsEffect.Lib.ok_inj e]
           exact RulesOk.Run.dname habove (RulesOk.Dname.taken hd ho1)
         | none =>
           obtain ⟨b2, hb2, h⟩ := bind_ok_iff.mp h
@@ -239,7 +239,7 @@ theorem rules_ok_effect (s : responder.Server M Z R B O S X) (zone : Usize) (x :
             change (if kind = responder.store.CNAME then _ else _) = ok r at h
             cname_leaf
           · have e : ok (core.result.Result.Err responder.Refusal.Conflict) = ok r := h
-            rw [← ok_inj e]
+            rw [← DnsEffect.Lib.ok_inj e]
             exact RulesOk.Run.dname habove (RulesOk.Dname.below hd ho1 hb2)
       · rw [ite_no hd] at h
         have hdn : RulesOk.Dname MI s zone x kind true := RulesOk.Dname.notDname hd

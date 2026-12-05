@@ -12,13 +12,12 @@ import DnsEngine.Effect.Lookup.ServerCount
 import DnsEngine.Effect.Reply.ServerAt
 import DnsEngine.Effect.Reply.ConnectionRemote
 import DnsEngine.Effect.Reply.RouteServer
-import DnsEngine.Effect.Reply.TakeReply
 import DnsEngine.Effect.Reply.AgainOverTcp
 import DnsEngine.Effect.Reply.AgainClassic
 import DnsEngine.Effect.Reply.Replied
 import DnsEngine.Effect.Retry.ServerFault
 
-/-! # Which server a reply came from, and the reply step's three rewrites
+/-! # Which server a reply came from, and the reply step's rewrites
 
 * `endpoint_same_iff`: `Endpoint::same` is equality of the endpoints `rfc/dns`
   reads (address octets of the family, port);
@@ -26,7 +25,6 @@ import DnsEngine.Effect.Retry.ServerFault
   server of the lookup a reply on a route came from: the first configured
   server equal to the UDP route's remote end, or to the remote end of the
   connection a TCP route names;
-* `take_reply_unfold`: the dispatch of `take_reply` on the header's decision;
 * `again_over_tcp_spec`, `again_classic_spec`, `server_fault_spec`: the reply
   step's callers of `retryTcp`, `retryClassic`, `removeServer` and
   `consumeAttempt`. -/
@@ -145,24 +143,41 @@ private theorem server_at_walk (p : Pending S A) (remote : Endpoint) (n : Std.Us
         · subst hjp; intro heq; exact absurd (hiff.mpr heq) (by simp)
         · exact hpre j hj (by omega))
 
+/-- What `server_at` answers: `k`, the first of the lookup's servers equal to
+`remote`, or the server count when none is. -/
+structure ServerAt (p : Pending S A) (remote : Endpoint) (k : Std.Usize) : Prop where
+  run : reply.server_at p remote = ok k
+  bound : k = (if p.request.server_count < S then p.request.server_count else S) ∨
+    k.val < (if p.request.server_count < S then p.request.server_count else S).val
+  ne_before : ∀ j (hj : j < S.val), j < k.val →
+    epOf(p.request.servers.val[j]'(by rw [p.request.servers.property]; exact hj)) ≠ epOf(remote)
+  eq_found : ∀ (hk : k.val < S.val),
+    k.val < (if p.request.server_count < S then p.request.server_count else S).val →
+    epOf(p.request.servers.val[k.val]'(by rw [p.request.servers.property]; exact hk)) =
+      epOf(remote)
+
 /-- `server_at`: the first of the lookup's servers equal to `remote`, or the
 server count when none is. -/
-theorem server_at_spec (p : Pending S A) (remote : Endpoint) :
-    ∃ k, reply.server_at p remote = ok k ∧
-      (k = (if p.request.server_count < S then p.request.server_count else S) ∨
-        k.val < (if p.request.server_count < S then p.request.server_count else S).val) ∧
-      (∀ j (hj : j < S.val), j < k.val →
-        epOf(p.request.servers.val[j]'(by rw [p.request.servers.property]; exact hj)) ≠
-          epOf(remote)) ∧
-      (∀ (hk : k.val < S.val),
-        k.val < (if p.request.server_count < S then p.request.server_count else S).val →
-        epOf(p.request.servers.val[k.val]'(by rw [p.request.servers.property]; exact hk)) =
-          epOf(remote)) := by
+theorem server_at_spec (p : Pending S A) (remote : Endpoint) : ∃ k, ServerAt p remote k := by
   obtain ⟨k, f⟩ := server_at_walk p remote _ (DnsEffect.Lookup.serverCount_le _)
     (DnsEffect.Lookup.server_count_eq p.request) _ 0#usize rfl (by simp)
     (fun j _ h => by simp at h)
-  refine ⟨k, (DnsEffect.Reply.server_at_effect _ _ _).mpr f.run, ?_⟩
-  exact ⟨f.bound, f.ne_before, f.eq_found⟩
+  exact ⟨k, {
+    run := (DnsEffect.Reply.server_at_effect _ _ _).mpr f.run
+    bound := f.bound
+    ne_before := f.ne_before
+    eq_found := f.eq_found }⟩
+
+/-- A live connection with the key: `connectionRemoteOf` finds a remote end. -/
+theorem remote_of_live (conns : Aeneas.Std.Array Connection C) (count : Std.Usize) (key : Std.U64)
+    (hex : ∃ i, ∃ (hi : i < C.val), i < count.val ∧
+      (conns.val[i]'(by rw [conns.property]; exact hi)).key = key) :
+    DnsEffect.Reply.connectionRemoteOf conns count key ≠ none := by
+  intro ho
+  obtain ⟨i, hi, hic, hik⟩ := hex
+  have hno := (DnsEffect.Reply.connectionRemoteOf_none _ _ _).mp ho
+  exact hno (conns.val[i]'(by rw [conns.property]; exact hi))
+    (List.mem_iff_getElem.mpr ⟨i, by simp [conns.property]; omega, by simp⟩) hik
 
 /-- The server of the lookup in slot `slot` a reply on `route` came from:
 over UDP the first server equal to the remote end; over TCP the first server
@@ -181,7 +196,8 @@ theorem route_server_spec (self : Dns L S A C Q P X)
             (self.connections.val[i]'(by rw [self.connections.property]; exact hi)).remote = peer) :
     ∃ k, reply.Dns.route_server self slot route = ok k ∧ reply.server_at p peer = ok k := by
   obtain ⟨-, hidx⟩ := DnsEngineTakeReplyRetry.row_index self.lookups.rows slot p hrow
-  obtain ⟨k, hk, -⟩ := server_at_spec p peer
+  obtain ⟨k, hsat⟩ := server_at_spec p peer
+  have hk := hsat.run
   refine ⟨k, (DnsEffect.Reply.route_server_effect _ _ _ _).mpr ?_, hk⟩
   cases route with
   | Udp loc rem =>
@@ -189,15 +205,10 @@ theorem route_server_spec (self : Dns L S A C Q P X)
     subst hrp
     exact .udp hidx hk
   | Tcp key =>
-    obtain ⟨⟨i, hi, hic, hik⟩, hall⟩ := hpeer
+    obtain ⟨hlive, hall⟩ := hpeer
     have hconn := DnsEffect.Reply.connection_remote_eq self.connections self.connection_count key
     cases ho : DnsEffect.Reply.connectionRemoteOf self.connections self.connection_count key with
-    | none =>
-      -- a live connection has the key, so the remote end is found
-      exfalso
-      have hno := (DnsEffect.Reply.connectionRemoteOf_none _ _ _).mp ho
-      exact hno (self.connections.val[i]'(by rw [self.connections.property]; exact hi))
-        (List.mem_iff_getElem.mpr ⟨i, by simp [self.connections.property]; omega, by simp⟩) hik
+    | none => exact absurd ho (remote_of_live self.connections self.connection_count key hlive)
     | some e =>
       obtain ⟨c, hc, hck, hce⟩ := DnsEffect.Reply.connectionRemoteOf_some _ _ _ e ho
       obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hc
@@ -210,37 +221,6 @@ theorem route_server_spec (self : Dns L S A C Q P X)
       rw [he] at ho
       refine .tcp hidx ?_ hk
       rw [hconn, ho]
-
-/-- The dispatch of `take_reply` on the lookup at position `at_` in slot
-`slot`, the reply's server `k` and the header's decision `act`. -/
-theorem take_reply_unfold
-    (octInst : message.Octets B) (self : Dns L S A C Q P X) (at_ slot k : Std.Usize)
-    (route : Route) (msg : message.Message B R) (p : Pending S A) (act : reply.HeaderAction)
-    (hat : at_.val < self.lookups.count.val)
-    (hslot : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) self.lookups at_ = ok slot)
-    (hrow : self.lookups.rows.val[slot.val]? = some p)
-    (hrs : reply.Dns.route_server self slot route = ok k)
-    (hcls : reply.classify_header octInst p route msg = ok act) :
-    reply.Dns.take_reply octInst self at_ route msg = (match act with
-      | .Truncated => do
-          let s ← tick.Dns.finish self at_ Failure.Truncated
-          ok (reply.Taken.Ended, s)
-      | .Tcp => reply.Dns.again_over_tcp self at_ slot k
-      | .EdnsFailure => reply.Dns.again_classic self at_ slot k
-      | .ServerFault => do
-          let i ← message.Message.id octInst msg
-          let s ← retry.Dns.server_fault self at_ slot k route i
-          if s.lookups.count = self.lookups.count then ok (reply.Taken.Again, s)
-          else ok (reply.Taken.Ended, s)
-      | .Answer => do
-          let s ← rtt.Dns.record_rtt self slot route
-          ok (reply.Taken.Answer, s)) := by
-  obtain ⟨hsl, hidx⟩ := DnsEngineTakeReplyRetry.row_index self.lookups.rows slot p hrow
-  have pick : DnsEffect.Reply.TakeReplyPick octInst self at_ route msg slot k p act :=
-    { listed := by scalar_tac, slot_eq := hslot, inL := by scalar_tac, server_eq := hrs,
-      read := hidx, header := hcls }
-  rw [DnsEffect.Reply.take_reply_dispatch pick]
-  cases act <;> rfl
 
 /-- `again_over_tcp` at a server of the lookup: `retryTcp` there. -/
 theorem again_over_tcp_spec (self : Dns L S A C Q P X)
@@ -303,6 +283,29 @@ theorem again_classic_spec (self : Dns L S A C Q P X)
   DnsEffect.Reply.again_classic_split self at_ slot k
     (DnsEngineTakeReplyRetry.row_index self.lookups.rows slot p hrow).2
 
+/-- What `server_fault` for server `k` leaves when another server is live:
+bit `k` set in the mask, the round, work and credits after `removeServer`,
+the answered transmission gone from the row, the row due now. -/
+structure FaultKept (s0 : Dns L S A C Q P X) (at_ slot k : Std.Usize) (route : Route)
+    (id : Std.U16) (p : Pending S A) : Type where
+  mask : Std.U64
+  round : Aeneas.Std.Array Std.U8 S
+  rc : Std.Usize
+  rem : Std.U32
+  cred : Std.U64
+  arr : Aeneas.Std.Array Attempt A
+  cnt : Std.Usize
+  ok_eq : retry.Dns.server_fault s0 at_ slot k route id =
+    ok { s0 with
+          client_credits := cred,
+          lookups := { s0.lookups with
+            rows := Aeneas.Std.Array.set s0.lookups.rows slot
+              { p with
+                removed := mask, round := round, round_count := rc, next := s0.now,
+                preferred := none, remaining := rem, attempts := arr,
+                attempt_count := cnt } } }
+  mask_eq : mask.val = p.removed.val ||| 2 ^ k.val
+
 /-- `server_fault` for server `k`: with another live server, the server is
 removed and the answered transmission leaves the row, the lookup stays in
 the list; with none, the lookup ends with `NoServers`. -/
@@ -317,16 +320,7 @@ theorem server_fault_spec (self : Dns L S A C Q P X)
     (hcred : 2 * p.remaining.val + 1 ≤ self.client_credits.val) :
     ((∃ j, j < (if p.request.server_count < S then p.request.server_count else S).val ∧
         j ≠ k.val ∧ ¬ (j < 64 ∧ p.removed.val / 2 ^ j % 2 = 1)) →
-      ∃ mask round rc rem cred arr cnt, retry.Dns.server_fault self at_ slot k route id =
-        ok { self with
-              client_credits := cred,
-              lookups := { self.lookups with
-                rows := Aeneas.Std.Array.set self.lookups.rows slot
-                  { p with
-                    removed := mask, round := round, round_count := rc, next := self.now,
-                    preferred := none, remaining := rem, attempts := arr,
-                    attempt_count := cnt } } } ∧
-        mask.val = p.removed.val ||| 2 ^ k.val) ∧
+      Nonempty (FaultKept self at_ slot k route id p)) ∧
     ((¬ ∃ j, j < (if p.request.server_count < S then p.request.server_count else S).val ∧
         j ≠ k.val ∧ ¬ (j < 64 ∧ p.removed.val / 2 ^ j % 2 = 1)) →
       ∃ self', retry.Dns.server_fault self at_ slot k route id = ok self' ∧
@@ -343,9 +337,9 @@ theorem server_fault_spec (self : Dns L S A C Q P X)
       client_credits := r.cred,
       lookups := { self.lookups with rows := Aeneas.Std.Array.set self.lookups.rows slot p1 } }
     obtain ⟨cnt, arr, hca⟩ := DnsEngineTakeReplyFault.consume_attempt_spec s1 slot route id p1 hrow1
-    refine ⟨r.mask, r.round, r.rc, ?_⟩
-    refine ⟨r.rem, r.cred, arr, ?_⟩
-    refine ⟨cnt, ?_, r.mask_eq⟩
+    refine ⟨{
+      mask := r.mask, round := r.round, rc := r.rc, rem := r.rem, cred := r.cred,
+      arr := arr, cnt := cnt, ok_eq := ?_, mask_eq := r.mask_eq }⟩
     rw [(DnsEffect.Retry.server_fault_effect _ _ _ _ _ _ _).mpr (.kept r.ok_eq rfl hca)]
     simp only [s1, p1, DnsEngineTakeReplyRetry.set_set]
     try rfl

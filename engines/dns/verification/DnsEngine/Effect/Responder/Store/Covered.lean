@@ -44,7 +44,7 @@ theorem covered_effect (kind : U16) (x : Slice U8) (data : Usize) (v : U16) :
       simp only [hc, hc8, hc2, bind_ok]
       exact h
     · rw [ite_no hs] at h
-      rw [← ok_inj h]
+      rw [← DnsEffect.Lib.ok_inj h]
       exact Covered.other hs
   · intro hc
     cases hc with

@@ -1,4 +1,5 @@
 import DnsEngine.Lemmas.Resolver.LogReplyBase
+import DnsEngine.Effect.Dns.Pushed
 import DnsEngine.Effect.Dns.Enqueue
 import DnsEngine.Effect.Lookup.ServerCount
 import DnsEngine.Effect.Tick.SourceTo
@@ -20,8 +21,9 @@ set_option linter.unusedTactic false
 variable {L S A C Q P X : Usize}
 
 /-- What a tick keeps: `Inv2`, and a queue that holds a list. -/
-def K (m : Nat) (tr : List (LEv S)) (s : Dns L S A C Q P X) : Prop :=
-  Inv2 m tr s ∧ QHolds s
+structure K (m : Nat) (tr : List (LEv S)) (s : Dns L S A C Q P X) : Prop where
+  inv : Inv2 m tr s
+  holds : QHolds s
 
 /-- A write of the row in a live slot that keeps what `Inv2` reads. -/
 theorem K.write {m : Nat} {tr : List (LEv S)}
@@ -42,12 +44,12 @@ theorem K.write {m : Nat} {tr : List (LEv S)}
     (hconn : s'.connections = s.connections ∧ s'.connection_count = s.connection_count :=
       by exact ⟨rfl, rfl⟩) : K m tr s' := by
   obtain ⟨hi, hh⟩ := h
-  obtain ⟨o, ho, hso, _hr4⟩ := rowAt_slot _ _ hi.slots at_ slot hp.1 hp.2; obtain ⟨-, hrowAt⟩ := _hr4
+  have hsa := rowAt_slot _ _ hi.slots at_ slot hp.1 hp.2; obtain ⟨o, ho, hso⟩ := hsa.order; have hrowAt := hsa.row
   have hpl : (live s.lookups)[at_.val]? = some
       (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) := by
     rw [live_getElem? _ hi.slots, ite_eq_left_of_eq_true _ _ (eq_true hp.1), hrowAt,
       List.getElem?_eq_getElem]
-  refine ⟨Inv2.setRow hi (by rw [hl]; exact hi.slots) at_.val p' (fun p hp' => ?_) ?_ hnow hq hcfg
+  refine ⟨Inv2.setRow hi (by rw [hl]; exact hi.slots.frame rfl rfl) at_.val p' (fun p hp' => ?_) ?_ hnow hq hcfg
       hconn, by rw [QHolds, hq]; exact hh⟩
   · rw [hpl] at hp'; cases hp'; exact ⟨hsame, hg, htcps⟩
   · rw [hl]
@@ -62,24 +64,28 @@ theorem K.enqueue {m : Nat} {tr : List (LEv S)}
       by intro hh why he; cases he) :
     Ok (Dns.enqueue s x) (K m tr) := by
   intro s' h'
-  obtain ⟨xs, hxs⟩ := h.2
+  obtain ⟨xs, hxs⟩ := h.holds
   obtain ⟨res, q2, hpush, rfl⟩ := (DnsEffect.Dns.enqueue_effect s s' x).mp h'
-  obtain ⟨b, q3, hpush', hcase⟩ := QueueProofs.push_spec s.output xs hxs x
+  obtain ⟨po⟩ := DnsEffect.Dns.push_named s.output xs hxs x
+  match po with
+  | { r := b, q' := q3, run := hpush', pushed := hcase } =>
   rw [hpush, ok_eq_ok, Prod.mk.injEq] at hpush'
   obtain ⟨-, rfl⟩ := hpush'
   have hfilt : ∀ ys, ys = xs ++ [x] ∨ ys = xs → ys.filter isQuery = xs.filter isQuery := by
     rintro ys (rfl | rfl)
     · rw [List.filter_append]; simp [hx]
     · rfl
-  rcases hcase with ⟨-, -, h3⟩ | ⟨-, -, h3⟩
-  · refine ⟨Inv2.frame h.1 h.1.slots rfl rfl (fun ys hys => ⟨xs, hxs, hfilt ys (Or.inl
+  cases hcase with
+  | stored _ _ h3 =>
+    refine ⟨Inv2.frame h.inv h.inv.slots rfl rfl (fun ys hys => ⟨xs, hxs, hfilt ys (Or.inl
       (QueueProofs.holds_unique _ _ _ hys h3)), fun hh why hm => ?_⟩), _, h3⟩
     rw [QueueProofs.holds_unique _ _ _ hys h3] at hm
     rcases List.mem_append.mp hm with hm | hm
     · exact Or.inl hm
     · simp at hm; exact Or.inr (hf hh why hm.symm)
-  · subst h3
-    exact ⟨Inv2.frame h.1 h.1.slots rfl rfl (fun ys hys => ⟨xs, hxs, hfilt ys (Or.inr
+  | full _ _ h3 =>
+    subst h3
+    exact ⟨Inv2.frame h.inv h.inv.slots rfl rfl (fun ys hys => ⟨xs, hxs, hfilt ys (Or.inr
       (QueueProofs.holds_unique _ _ _ hys hxs)), fun hh why hm => Or.inl (by
         rwa [QueueProofs.holds_unique _ _ _ hys hxs] at hm)⟩), _, hxs⟩
 
@@ -170,7 +176,7 @@ what a tick keeps while it services the lookups one by one, from a queue
 with no query at its start. -/
 def QNext (s : Dns L S A C Q P X) : Prop :=
   ∀ xs, QueueProofs.Holds s.output xs → ∀ p ∈ live s.lookups,
-    (∃ r id q o, Queued.Query p.request.handle r id q o ∈ xs) → s.now.val < p.next.val
+    (∃ x ∈ xs, qIs p.request.handle x = true) → s.now.val < p.next.val
 
 theorem QNext.of_sub {s s' : Dns L S A C Q P X} (h : QNext s)
     (hsub : ∀ p ∈ live s'.lookups, p ∈ live s.lookups) (hnow : s'.now = s.now)
@@ -178,8 +184,8 @@ theorem QNext.of_sub {s s' : Dns L S A C Q P X} (h : QNext s)
   intro ys hys p hp hm
   obtain ⟨xs, hxs, hin⟩ := hq ys hys
   rw [hnow]
-  exact h xs hxs p (hsub p hp) (hm.imp fun _ => Exists.imp fun _ => Exists.imp fun _ =>
-    Exists.imp fun _ hy => hin _ hy rfl)
+  obtain ⟨x, hx, hqx⟩ := hm
+  exact h xs hxs p (hsub p hp) ⟨x, hin x hx (isQuery_of_qIs hqx), hqx⟩
 
 theorem QNext.same {s s' : Dns L S A C Q P X} (h : QNext s)
     (hl : s'.lookups = s.lookups) (hnow : s'.now = s.now) (ho : s'.output = s.output) : QNext s' :=
@@ -197,7 +203,7 @@ theorem QNext.write {s s' : Dns L S A C Q P X} (h : QNext s)
       rw [s.lookups.rows.property]; exact hsL)).request)
     (hnext : s.now.val < (s.lookups.rows.val[slot.val]'(by
       rw [s.lookups.rows.property]; exact hsL)).next.val → s.now.val < p'.next.val) : QNext s' := by
-  obtain ⟨o, ho, hso, _hr3⟩ := rowAt_slot _ _ hsl at_ slot hp.1 hp.2; obtain ⟨-, hrowAt⟩ := _hr3
+  have hsa := rowAt_slot _ _ hsl at_ slot hp.1 hp.2; obtain ⟨o, ho, hso⟩ := hsa.order; have hrowAt := hsa.row
   have hpl : (live s.lookups)[at_.val]? = some
       (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) := by
     rw [live_getElem? _ hsl, ite_eq_left_of_eq_true _ _ (eq_true hp.1), hrowAt,
@@ -222,16 +228,20 @@ theorem QNext.enqueue (s : Dns L S A C Q P X) (x : Queued)
   intro s' h'
   obtain ⟨xs, hxs⟩ := hQ
   obtain ⟨res, q2, hpush, rfl⟩ := (DnsEffect.Dns.enqueue_effect s s' x).mp h'
-  obtain ⟨b, q3, hpush', hcase⟩ := QueueProofs.push_spec s.output xs hxs x
+  obtain ⟨po⟩ := DnsEffect.Dns.push_named s.output xs hxs x
+  match po with
+  | { r := b, q' := q3, run := hpush', pushed := hcase } =>
   rw [hpush, ok_eq_ok, Prod.mk.injEq] at hpush'
   obtain ⟨-, rfl⟩ := hpush'
   refine h.of_sub (fun p hp => hp) rfl (fun ys hys => ⟨xs, hxs, fun y hy hyq => ?_⟩)
-  rcases hcase with ⟨-, -, h3⟩ | ⟨-, -, h3⟩
-  · rw [QueueProofs.holds_unique _ _ _ hys h3] at hy
+  cases hcase with
+  | stored _ _ h3 =>
+    rw [QueueProofs.holds_unique _ _ _ hys h3] at hy
     rcases List.mem_append.mp hy with hy | hy
     · exact hy
     · simp at hy; subst hy; rw [hx] at hyq; cases hyq
-  · subst h3; rw [QueueProofs.holds_unique _ _ _ hys hxs] at hy; exact hy
+  | full _ _ h3 =>
+    subst h3; rw [QueueProofs.holds_unique _ _ _ hys hxs] at hy; exact hy
 
 /-- `enqueue` of an output that is neither a query nor a failure keeps `K`. -/
 theorem K.enqueue_nf {m : Nat} {tr : List (LEv S)}

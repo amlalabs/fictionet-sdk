@@ -1,4 +1,5 @@
 import DnsEngine.Lemmas.Resolver.LogInv.Send
+import DnsEngine.Effect.Dns.Pushed
 import DnsEngine.Effect.Reply.Lookup
 import DnsEngine.Effect.Retry.Spend
 import DnsEngine.Effect.Retry.Restart
@@ -33,20 +34,10 @@ def QHolds (s : Dns L S A C Q P X) : Prop :=
 
 /-- What the reply step keeps: `Inv2`, nothing queued but outputs that are not
 queries, and a queue that holds a list. -/
-def J (m : Nat) (tr : List (LEv S)) (s : Dns L S A C Q P X) : Prop :=
-  Inv2 m tr s ∧ NoQ s ∧ QHolds s
-
-/-- `J`'s log invariant. -/
-theorem J.inv {m : Nat} {tr : List (LEv S)} {s : Dns L S A C Q P X} (h : J m tr s) :
-    Inv2 m tr s := h.1
-
-/-- `J`'s queue holds no query. -/
-theorem J.noq {m : Nat} {tr : List (LEv S)} {s : Dns L S A C Q P X} (h : J m tr s) : NoQ s :=
-  h.2.1
-
-/-- `J`'s queue holds a list. -/
-theorem J.holds {m : Nat} {tr : List (LEv S)} {s : Dns L S A C Q P X} (h : J m tr s) :
-    QHolds s := h.2.2
+structure J (m : Nat) (tr : List (LEv S)) (s : Dns L S A C Q P X) : Prop where
+  inv : Inv2 m tr s
+  noq : NoQ s
+  holds : QHolds s
 
 /-- A write of the row in a live slot that keeps what `Inv2` reads. -/
 theorem J.write {m : Nat} {tr : List (LEv S)}
@@ -69,12 +60,12 @@ theorem J.write {m : Nat} {tr : List (LEv S)}
     (hconn : s'.connections = s.connections ∧ s'.connection_count = s.connection_count :=
       by exact ⟨rfl, rfl⟩) : J m tr s' := by
   obtain ⟨hi, hn, hh⟩ := h
-  obtain ⟨o, ho, hso, _hr19⟩ := rowAt_slot _ _ hi.slots at_ slot hat hslot; obtain ⟨-, hrowAt⟩ := _hr19
+  have hsa := rowAt_slot _ _ hi.slots at_ slot hat hslot; obtain ⟨o, ho, hso⟩ := hsa.order; have hrowAt := hsa.row
   have hpl : (live s.lookups)[at_.val]? = some
       (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) := by
     rw [live_getElem? _ hi.slots, ite_eq_left_of_eq_true _ _ (eq_true hat), hrowAt,
       List.getElem?_eq_getElem]
-  refine ⟨Inv2.setRow hi (by rw [hl]; exact hi.slots) at_.val p' (fun p hp => ?_) ?_ hnow hq hcfg
+  refine ⟨Inv2.setRow hi (by rw [hl]; exact hi.slots.frame rfl rfl) at_.val p' (fun p hp => ?_) ?_ hnow hq hcfg
       hconn, fun xs hxs => hn xs (hq ▸ hxs), by rw [QHolds, hq]; exact hh⟩
   · rw [hpl] at hp; cases hp; exact ⟨hsame, hg, htcps⟩
   · rw [hl]
@@ -145,17 +136,21 @@ theorem finish_queue (s : Dns L S A C Q P X) (at_ : Usize) (why : Failure)
         (fun x _ => DnsEngineCancel.queryOf_test p.request.handle x)
     obtain ⟨res, q2, hpush, rfl⟩ := (DnsEffect.Dns.enqueue_effect _ _ _).mp enqueue
     try dsimp only at hpush
-    obtain ⟨b, q3, hpush', hcase⟩ := QueueProofs.push_spec q _ hh'
+    obtain ⟨po⟩ := DnsEffect.Dns.push_named q _ hh'
       (Queued.Failed p.request.handle why)
+    match po with
+    | { r := b, q' := q3, run := hpush', pushed := hcase } =>
     rw [hpush, ok_eq_ok, Prod.mk.injEq] at hpush'
     obtain ⟨-, rfl⟩ := hpush'
-    rcases hcase with ⟨-, -, h3⟩ | ⟨-, -, h3⟩
-    · refine ⟨rfl, ⟨_, h3⟩, fun ys hys => ⟨xs, hxs, fun y hy hq => ?_⟩⟩
+    cases hcase with
+    | stored _ _ h3 =>
+      refine ⟨rfl, ⟨_, h3⟩, fun ys hys => ⟨xs, hxs, fun y hy hq => ?_⟩⟩
       rw [QueueProofs.holds_unique _ _ _ hys h3] at hy
       rcases List.mem_append.mp hy with hy | hy
       · exact (List.mem_filter.mp hy).1
       · simp at hy; subst hy; cases hq
-    · subst h3
+    | full _ _ h3 =>
+      subst h3
       refine ⟨rfl, ⟨_, hh'⟩, fun ys hys => ⟨xs, hxs, fun y hy _ => ?_⟩⟩
       rw [QueueProofs.holds_unique _ _ _ hys hh'] at hy
       exact (List.mem_filter.mp hy).1
@@ -206,7 +201,7 @@ theorem J.noq_frame {m : Nat} {tr : List (LEv S)}
   have hq0 : HoldsP (fun x => isQuery x = false) s'.output := by
     obtain ⟨ys, hys, hall⟩ := hq; exact ⟨ys, hys, fun x hx => (hall x hx).1⟩
   obtain ⟨hn', hq'⟩ := holdsP_noq hq0
-  refine ⟨Inv2.frame h.inv (by rw [hl]; exact h.inv.slots) (by rw [hl]) hnow (fun ys hys => ?_) hcfg
+  refine ⟨Inv2.frame h.inv (by rw [hl]; exact h.inv.slots.frame rfl rfl) (by rw [hl]) hnow (fun ys hys => ?_) hcfg
       hconn, hn', hq'⟩
   obtain ⟨xs, hxs⟩ := h.holds
   obtain ⟨ys0, hys0, hall⟩ := hq
@@ -230,20 +225,29 @@ theorem clear_queries_J {m : Nat} {tr : List (LEv S)}
     obtain ⟨ys, hys, hsub⟩ := DnsEffect.Table.drop_where_sub _ _ _ xs hxs _ drop
     exact ⟨h.noq_frame rfl rfl ⟨ys, hys, fun y hy => hall y (hsub y hy)⟩, rfl, rfl⟩
 
+/-- What `restart` keeps: `J`, the table's order and count, and the clock. -/
+structure RestartKeeps (m : Nat) (tr : List (LEv S)) (s s' : Dns L S A C Q P X) : Prop where
+  inv : J m tr s'
+  order : s'.lookups.order = s.lookups.order
+  count : s'.lookups.count = s.lookups.count
+  now : s'.now = s.now
+
 theorem restart_J {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (at_ slot : Usize) (h : J m tr s)
     (hat : at_.val < s.lookups.count.val)
     (hslot : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) s.lookups at_ = ok slot) :
-    Ok (retry.Dns.restart s slot) (fun s' => J m tr s' ∧ s'.lookups.order = s.lookups.order ∧
-      s'.lookups.count = s.lookups.count ∧ s'.now = s.now) := by
+    Ok (retry.Dns.restart s slot) (RestartKeeps m tr s) := by
   intro s' h'
   match (DnsEffect.Retry.restart_effect s s' slot).mp h' with
   | .run (s1 := s1) (row := row) (clear := clear) (read := read) .. =>
     obtain ⟨h1, hl1, hn1⟩ := clear_queries_J s slot h s1 clear
     rw [← hl1] at hat hslot
     obtain ⟨hsL, rfl⟩ := rows_index _ _ _ read
-    refine ⟨?_, by rw [DnsEffect.Lib.withRow_order, hl1], by rw [DnsEffect.Lib.withRow_count, hl1],
-      hn1⟩
+    refine {
+      inv := ?_
+      order := by rw [DnsEffect.Lib.withRow_order, hl1]
+      count := by rw [DnsEffect.Lib.withRow_count, hl1]
+      now := hn1 }
     refine h1.write at_ slot hat hslot hsL _ ?_ rfl rfl rfl
       (hg := fun g => RowGood.keep (Keep.of (h7 := fun a ha => by
         simp [attList, DnsEffect.Retry.restarted] at ha)) g)
@@ -290,10 +294,10 @@ theorem finish_count (s : Dns L S A C Q P X) (at_ : Usize) (why : Failure)
   match (DnsEffect.Tick.finish_effect s s' at_ why).mp h' with
   | .outside (find := find) (out := out) .. =>
     exfalso
-    obtain ⟨o, _, _, _hr9⟩ := rowAt_slot _ _ hsl at_ _ hat find; obtain ⟨hsL, -⟩ := _hr9
+    have hsa := rowAt_slot _ _ hsl at_ _ hat find; obtain ⟨o, _, _⟩ := hsa.order; have hsL := hsa.lt
     exact out (by scalar_tac)
   | .failed (remove := remove) (enqueue := enqueue) .. =>
-    obtain ⟨-, hc, -⟩ := remove_at_order _ _ _ at_ hat hsl.1 remove
+    obtain ⟨-, hc, -⟩ := remove_at_order _ _ _ at_ hat hsl.count_le remove
     obtain ⟨res, q2, -, rfl⟩ := (DnsEffect.Dns.enqueue_effect _ _ _).mp enqueue
     exact hc
 
@@ -307,7 +311,7 @@ theorem write_req {s s' : Dns L S A C Q P X} (hsl : SlotsOk s.lookups)
     (hsame : SameRow (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) p')
     (hl : s'.lookups = { s.lookups with rows := Aeneas.Std.Array.set s.lookups.rows slot p' })
     (r : Lookup S) (hr : ReqAt s at_ r) : ReqAt s' at_ r := by
-  obtain ⟨o, ho, hso, _hr4⟩ := rowAt_slot _ _ hsl at_ slot hp.1 hp.2; obtain ⟨-, hrowAt⟩ := _hr4
+  have hsa := rowAt_slot _ _ hsl at_ slot hp.1 hp.2; obtain ⟨o, ho, hso⟩ := hsa.order; have hrowAt := hsa.row
   have hpl : (live s.lookups)[at_.val]? = some
       (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) := by
     rw [live_getElem? _ hsl, ite_eq_left_of_eq_true _ _ (eq_true hp.1), hrowAt,
@@ -360,7 +364,7 @@ theorem livePos_row {s : Dns L S A C Q P X} (hsl : SlotsOk s.lookups)
     {at_ slot : Usize} (hp : LivePos s at_ slot) :
     ∃ hsL : slot.val < L.val, (live s.lookups)[at_.val]? =
       some (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) := by
-  obtain ⟨o, _, _, _hr1⟩ := rowAt_slot _ _ hsl at_ slot hp.1 hp.2; obtain ⟨hsL, hrowAt⟩ := _hr1
+  have hsa := rowAt_slot _ _ hsl at_ slot hp.1 hp.2; obtain ⟨o, _, _⟩ := hsa.order; have hsL := hsa.lt; have hrowAt := hsa.row
   refine ⟨hsL, ?_⟩
   rw [live_getElem? _ hsl, ite_eq_left_of_eq_true _ _ (eq_true hp.1), hrowAt,
     List.getElem?_eq_getElem]

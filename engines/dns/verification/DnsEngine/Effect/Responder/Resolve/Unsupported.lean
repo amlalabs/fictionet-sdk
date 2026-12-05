@@ -92,4 +92,26 @@ theorem unsupported_effect (MI : responder.Memory M Z R B O S X) (s : responder.
     responder.resolve.Server.unsupported MI s q on out = ok res ↔ Unsupported.Run MI s q on out res :=
   ⟨Unsupported.to_run, Unsupported.of_run⟩
 
+namespace Unsupported
+
+variable {MI : responder.Memory M Z R B O S X}
+
+/-- `unsupported` is `finish` of the empty reply with its RCODE: an equation
+over whole `Result`s, which the effect lemma over `ok` results cannot give. -/
+theorem eq_finish {s : responder.Server M Z R B O S X} {q : responder.read.Query}
+    {on : responder.Transport} {out : Slice U8} {o : Option responder.read.Opt} {vok : Bool}
+    {r : responder.write.Reply} (version : Version q o vok)
+    (empty : responder.write.Reply.empty q.opt_present = ok r) :
+    responder.resolve.Server.unsupported MI s q on out =
+      responder.write.Server.finish MI s { q with opt := o }
+        { r with rcode := unsupportedRcode q.whole vok } on out := by
+  unfold responder.resolve.Server.unsupported
+  cases version with
+  | none noOpt =>
+    simp only [noOpt, bind_ok, uncurry_apply_pair, rcode_ok, empty]
+  | some hasOpt version =>
+    simp only [hasOpt, version, bind_ok, uncurry_apply_pair, rcode_ok, empty]
+
+end Unsupported
+
 end DnsEffect.Responder.Resolve

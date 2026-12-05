@@ -300,7 +300,7 @@ theorem to_run {s : responder.Server M Z R B O S X} {on : responder.Transport} {
           cases hf : q.first with
           | none =>
             simp only [hf] at h
-            rw [← ok_inj h]
+            rw [← DnsEffect.Lib.ok_inj h]
             exact .noQuestion whole one hf
           | some asked =>
             simp only [hf] at h
@@ -313,7 +313,7 @@ theorem to_run {s : responder.Server M Z R B O S X} {on : responder.Transport} {
             cases o1 with
             | none =>
               simp only at h
-              rw [← ok_inj h]
+              rw [← DnsEffect.Lib.ok_inj h]
               exact .unexpanded whole expanded
             | some len =>
               simp only at h
@@ -335,7 +335,7 @@ theorem to_run {s : responder.Server M Z R B O S X} {on : responder.Transport} {
       simp only [hq, ↓reduceIte] at h
       exact .unsupported head opcode isQuery h
   · simp only [hs, ↓reduceIte] at h
-    rw [← ok_inj h]
+    rw [← DnsEffect.Lib.ok_inj h]
     exact .dropped octet hs
 
 end Answer
@@ -347,5 +347,163 @@ theorem answer_effect (MI : responder.Memory M Z R B O S X) (s : responder.Serve
     responder.resolve.Server.answer MI s on query out ask = ok res ↔
       Answer.Run MI s on query out ask res :=
   ⟨Answer.to_run, Answer.of_run⟩
+
+namespace Answer
+
+variable {MI : responder.Memory M Z R B O S X}
+
+/-! Equations over whole `Result`s for the branches past the header test,
+which the effect lemma over `ok` results cannot give. -/
+
+theorem eq_unsupported {s : responder.Server M Z R B O S X} {on : responder.Transport}
+    {query out : Slice U8} {ask : responder.Ask} {flags : Std.U8} {q : responder.read.Query}
+    {op : Std.U16} (head : Head query flags q) (opcode : responder.read.Query.opcode q = ok op)
+    (notQuery : op ≠ 0#u16) :
+    responder.resolve.Server.answer MI s on query out ask =
+      responder.resolve.Server.unsupported MI s q on out := by
+  unfold responder.resolve.Server.answer
+  rw [head.octet, bind_ok, short_eq, head.kept]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  rw [head.read, bind_ok]
+  have hq : (op != 0#u16) = true := by simp [notQuery]
+  simp only [opcode, bind_ok, hq, ↓reduceIte]
+
+theorem eq_malformed {s : responder.Server M Z R B O S X} {on : responder.Transport}
+    {query out : Slice U8} {ask : responder.Ask} {flags : Std.U8} {q : responder.read.Query}
+    {op : Std.U16} (head : Head query flags q) (opcode : responder.read.Query.opcode q = ok op)
+    (isQuery : op = 0#u16) (notWhole : q.whole = false) :
+    responder.resolve.Server.answer MI s on query out ask =
+      responder.resolve.Server.malformed MI s q query on out := by
+  unfold responder.resolve.Server.answer
+  rw [head.octet, bind_ok, short_eq, head.kept]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  rw [head.read, bind_ok]
+  have hq : (op != 0#u16) = false := by simp [isQuery]
+  simp only [opcode, bind_ok, hq, Bool.false_eq_true, ↓reduceIte, notWhole]
+
+set_option hygiene false in
+/-- `answer` past the EDNS version, off a `Whole` named `whole`. -/
+local macro "whole_eq" : tactic => `(tactic| (
+    unfold responder.resolve.Server.answer
+    rw [whole.head.octet, bind_ok, short_eq, whole.head.kept]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [whole.head.read, bind_ok]
+    have hq : (op != 0#u16) = false := by simp [whole.isQuery]
+    rw [whole.opcode, bind_ok]
+    simp only [hq, Bool.false_eq_true, ↓reduceIte, eq_true whole.whole]
+    have version := whole.version
+    rcases version with ⟨noOpt⟩ | ⟨hasOpt, ver⟩
+    all_goals (first
+      | simp only [noOpt, bind_ok, uncurry_apply_pair, Bool.true_eq_false] at *
+      | simp only [hasOpt, ver, bind_ok, uncurry_apply_pair] at *)))
+
+/-- A whole query without exactly one question: `finish` of the empty reply
+with `countRcode`. -/
+theorem eq_count {s : responder.Server M Z R B O S X} {on : responder.Transport}
+    {query out : Slice U8} {ask : responder.Ask} {flags : Std.U8} {q : responder.read.Query}
+    {op : Std.U16} {o : Option responder.read.Opt} {vok : Bool} {r : responder.write.Reply}
+    (whole : Whole query flags q op o vok) (notOne : q.qdcount ≠ 1#u16)
+    (empty : responder.write.Reply.empty (core.option.Option.is_some q.opt) = ok r) :
+    responder.resolve.Server.answer MI s on query out ask =
+      responder.write.Server.finish MI s { q with opt := o }
+        { r with rcode := countRcode q.qdcount vok } on out := by
+  have hc := count_ok q.qdcount vok
+  whole_eq
+  all_goals
+    have hn : (q.qdcount != 1#u16) = true := by simp [notOne]
+    rw [hc]
+    simp only [eq_true hn, ite_true, bind_ok, empty]
+
+/-- One question staged as `len` octets and a VERSION other than 0: `finish`
+of the BADVERS reply echoing the question. -/
+theorem eq_badVersion {s : responder.Server M Z R B O S X} {on : responder.Transport}
+    {query out : Slice U8} {ask : responder.Ask} {flags : Std.U8} {q : responder.read.Query}
+    {op : Std.U16} {o : Option responder.read.Opt} {vok : Bool} {asked : responder.read.Asked}
+    {reply : responder.write.Reply} {st st1 : Slice U8} {back : Slice U8 → S} {len : Usize}
+    (whole : Whole query flags q op o vok) (versionBad : vok = false)
+    (expanded : Expanded MI s query q asked reply st back st1 (some len)) :
+    responder.resolve.Server.answer MI s on query out ask =
+      responder.write.Server.finish MI { s with arenas := { s.arenas with stage := back st1 } }
+        { q with opt := o }
+        { reply with
+            rcode := responder.write.BADVERS,
+            echo := true,
+            qname_len := len,
+            qtype := asked.kind,
+            qclass := asked.class,
+            staged := len } on out := by
+  have one := expanded.one; have first := expanded.first; have empty := expanded.empty
+  have view := expanded.view; have expand := expanded.expand
+  whole_eq
+  all_goals
+    have hn : (q.qdcount != 1#u16) = false := by simp [one]
+    simp only [hn, Bool.false_eq_true, ↓reduceIte, first, empty, view, expand, bind_ok,
+      uncurry_apply_pair, versionBad, Bool.false_eq_true]
+
+/-- One question staged as `len` octets, VERSION 0, AXFR or IXFR: `finish`
+of the REFUSED reply echoing the question. -/
+theorem eq_transfer {s : responder.Server M Z R B O S X} {on : responder.Transport}
+    {query out : Slice U8} {ask : responder.Ask} {flags : Std.U8} {q : responder.read.Query}
+    {op : Std.U16} {o : Option responder.read.Opt} {vok : Bool} {asked : responder.read.Asked}
+    {reply : responder.write.Reply} {st st1 : Slice U8} {back : Slice U8 → S} {len : Usize}
+    (whole : Whole query flags q op o vok) (versionOk : vok = true)
+    (expanded : Expanded MI s query q asked reply st back st1 (some len))
+    (xfr : transferB asked.kind = true) :
+    responder.resolve.Server.answer MI s on query out ask =
+      responder.write.Server.finish MI { s with arenas := { s.arenas with stage := back st1 } }
+        { q with opt := o }
+        { reply with
+            rcode := responder.write.REFUSED,
+            echo := true,
+            qname_len := len,
+            qtype := asked.kind,
+            qclass := asked.class,
+            staged := len } on out := by
+  have one := expanded.one; have first := expanded.first; have empty := expanded.empty
+  have view := expanded.view; have expand := expanded.expand
+  whole_eq
+  all_goals
+    have hn : (q.qdcount != 1#u16) = false := by simp [one]
+    simp only [hn, Bool.false_eq_true, ↓reduceIte, first, empty, view, expand, bind_ok,
+      uncurry_apply_pair, versionOk, eq_self_iff_true, ite_true, ↓reduceIte]
+    rw [transfer_eq, xfr]
+    simp only [↓reduceIte]
+
+/-- One question staged as `len` octets, VERSION 0, not a transfer: `standard`
+with the reply echoing the question. -/
+theorem eq_standard {s : responder.Server M Z R B O S X} {on : responder.Transport}
+    {query out : Slice U8} {ask : responder.Ask} {flags : Std.U8} {q : responder.read.Query}
+    {op : Std.U16} {o : Option responder.read.Opt} {vok : Bool} {asked : responder.read.Asked}
+    {reply : responder.write.Reply} {st st1 : Slice U8} {back : Slice U8 → S} {len : Usize}
+    (whole : Whole query flags q op o vok) (versionOk : vok = true)
+    (expanded : Expanded MI s query q asked reply st back st1 (some len))
+    (notXfr : transferB asked.kind = false) :
+    responder.resolve.Server.answer MI s on query out ask =
+      responder.resolve.Server.standard MI
+        { s with arenas := { s.arenas with stage := back st1 } } { q with opt := o }
+        { reply with
+            echo := true,
+            qname_len := len,
+            qtype := asked.kind,
+            qclass := asked.class,
+            staged := len } on out ask := by
+  have one := expanded.one; have first := expanded.first; have empty := expanded.empty
+  have view := expanded.view; have expand := expanded.expand
+  whole_eq
+  all_goals
+    have hn : (q.qdcount != 1#u16) = false := by simp [one]
+    simp only [hn, Bool.false_eq_true, ↓reduceIte, first, empty, view, expand, bind_ok,
+      uncurry_apply_pair, versionOk, eq_self_iff_true, ite_true, ↓reduceIte]
+    rw [transfer_eq, notXfr]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+
+/-- The OPT a `Version` names is the query's own. -/
+theorem _root_.DnsEffect.Responder.Resolve.Version.opt_eq {q : responder.read.Query}
+    {o : Option responder.read.Opt} {vok : Bool} (v : Version q o vok) : o = q.opt := by
+  cases v with
+  | none noOpt => exact noOpt.symm
+  | some _ _ => rfl
+
+end Answer
 
 end DnsEffect.Responder.Resolve

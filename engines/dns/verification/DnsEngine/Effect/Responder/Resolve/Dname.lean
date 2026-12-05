@@ -168,7 +168,8 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
     (h : responder.resolve.Server.dname MI s reply d at_ len = ok (res, s', reply')) :
     Run MI s reply d at_ len res s' reply' := by
   unfold responder.resolve.Server.dname at h
-  obtain ⟨⟨ra, s1, reply1⟩, once, h⟩ := bind_inv h
+  obtain ⟨ra, s1, reply1, hbind⟩ := bind_inv3 h
+  have once := hbind.run; have h := hbind.rest
   simp only [uncurry_apply_pair] at h
   cases ra with
   | Err u =>
@@ -198,7 +199,8 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
     · rename_i le
       have fits : t.val ≤ responder.names.NAME_MAX.val := by scalar_tac
       refine .short once shape newLen fits ?_
-      obtain ⟨⟨o2, s2, reply2⟩, again, h⟩ := bind_inv h
+      obtain ⟨o2, s2, reply2, hbind⟩ := bind_inv3 h
+      have again := hbind.run; have h := hbind.rest
       simp only [uncurry_apply_pair] at h
       cases o2 with
       | none =>
@@ -207,7 +209,8 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
         exact .againFull again
       | some nm =>
         simp only at h
-        obtain ⟨⟨o3, s3, reply3⟩, stage, h⟩ := bind_inv h
+        obtain ⟨o3, s3, reply3, hbind⟩ := bind_inv3 h
+        have stage := hbind.run; have h := hbind.rest
         simp only [uncurry_apply_pair] at h
         cases o3 with
         | none =>
@@ -220,7 +223,8 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
           obtain ⟨e, he, h⟩ := bind_inv h
           obtain ⟨i5, hi5, h⟩ := bind_inv h
           obtain ⟨de, hde, h⟩ := bind_inv h
-          obtain ⟨⟨r, s4, reply4⟩, push, h⟩ := bind_inv h
+          obtain ⟨r, s4, reply4, hbind⟩ := bind_inv3 h
+          have push := hbind.run; have h := hbind.rest
           simp only [uncurry_apply_pair] at h
           have dataEnd : de.val = nm.val + pre.val + row.data_len.val := by
             have := add_val hi5; have := add_val hde; omega

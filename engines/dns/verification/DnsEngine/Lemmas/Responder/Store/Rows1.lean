@@ -165,21 +165,6 @@ theorem owned_by_row (hlaw : DnsResponderArena.MemoryLawful MI) {config : respon
   rw [DnsEffect.Responder.Store.owned_by_eq MI s i x a hrec hoc]
   exact hb
 
-/-- `owned_by_row` with its facts as one conjunction (the form the lookup
-proofs read). -/
-theorem owned_by_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
-    {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (i : Usize)
-    (hi : i.val < s.records_len.val) (x : Slice U8) (a : Usize) (n : Dns.Name) (rest : Dns.Bytes)
-    (hv : Dns.Name.Valid n)
-    (hx : (x.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ rest) :
-    ∃ (hil : i.val < (recordRows MI s).length) (y : Dns.RR) (b : Bool),
-      responder.store.Server.record MI s i = ok ((recordRows MI s)[i.val]'hil) ∧
-      RowOk (octetsOf MI s) s.octets_len.val (DnsResponderRun.zoneRows MI s)
-        ((recordRows MI s)[i.val]'hil) y ∧
-      responder.store.Server.owned_by MI s i x a = ok b ∧ (b = true ↔ Dns.Name.Equiv y.name n) := by
-  obtain ⟨hil, y, b, h⟩ := owned_by_row MI hlaw hg i hi x a n rest hv hx
-  exact ⟨hil, y, b, (ownedByOut_iff MI s i x a n hil y b).mp h⟩
-
 theorem lt_records {config : responder.Config} {s : responder.Server M Z R B O S X}
     {w : Option Nat} (hg : StoreGoodW MI w config s) {j : Nat} (hj : j < (recordRows MI s).length) :
     j < s.records_len.val := by
@@ -695,28 +680,12 @@ theorem best_zone_some (hlaw : DnsResponderArena.MemoryLawful MI) {config : resp
   best_zone_class MI hlaw hg x a cls ((DnsEffect.Responder.Store.best_zone_effect MI s x a cls r).mp h)
     (fun _ h => by cases h)
 
-/-- `best_zone_some` from any zone row, for the callers that still name the
-loop. -/
-theorem best_zone_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
-    {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (x : Slice U8) (a : Usize)
-    (cls : U16) :
-    ∀ k (best : Option Usize) (bl i : Usize) r, s.zones_len.val - i.val ≤ k →
-      (∀ b, best = some b → ∃ hb : b.val < (DnsResponderRun.zoneRows MI s).length,
-        ((DnsResponderRun.zoneRows MI s)[b.val]'hb).class = cls) →
-      responder.store.Server.best_zone_loop MI s x a cls best bl i = ok r →
-      ∀ b, r = some b → ∃ hb : b.val < (DnsResponderRun.zoneRows MI s).length,
-        ((DnsResponderRun.zoneRows MI s)[b.val]'hb).class = cls := by
-  intro _ best bl i r _ hbest h
-  exact best_zone_class MI hlaw hg x a cls
-    ((DnsEffect.Responder.Store.best_zone_loop_effect MI s x a cls best bl i r).mp h) hbest
-
 theorem NS_val : responder.store.NS.val = 2 := DnsEffect.Responder.Store.NS_val
 theorem CNAME_val : responder.store.CNAME.val = 5 := DnsEffect.Responder.Store.CNAME_val
 theorem SOA_val : responder.store.SOA.val = 6 := DnsEffect.Responder.Store.SOA_val
 theorem DNAME_val : responder.store.DNAME.val = 39 := DnsEffect.Responder.Store.DNAME_val
 theorem DS_val : responder.store.DS.val = 43 := DnsEffect.Responder.Store.DS_val
 theorem NXT_val : responder.store.NXT.val = 30 := DnsEffect.Responder.Store.NXT_val
-
 
 end Rows
 

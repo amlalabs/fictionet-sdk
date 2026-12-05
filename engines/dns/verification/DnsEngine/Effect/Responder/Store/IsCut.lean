@@ -28,7 +28,7 @@ theorem is_cut_effect (s : responder.Server M Z R B O S X) (zone : Usize) (x : S
     obtain ⟨o, ho, h⟩ := bind_ok_iff.mp h
     cases o with
     | none =>
-      have e : false = b := ok_inj h
+      have e : false = b := DnsEffect.Lib.ok_inj h
       rw [← e]
       exact IsCut.Run.noCut ho
     | some i => exact IsCut.Run.cut ho h

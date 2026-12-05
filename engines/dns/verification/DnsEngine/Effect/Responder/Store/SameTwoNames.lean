@@ -54,7 +54,7 @@ theorem same_two_names_effect (kind : U16) (x : Slice U8) (a alen : Usize) (y : 
     obtain ⟨b1, hb1, h⟩ := bind_ok_iff.mp h
     cases b1
     · rw [ite_no Bool.false_ne_true] at h
-      rw [← ok_inj h]
+      rw [← DnsEffect.Lib.ok_inj h]
       exact SameTwoNames.Run.first hb1
     · rw [ite_yes rfl] at h
       obtain ⟨a2, ha2, h⟩ := bind_ok_iff.mp h
@@ -62,12 +62,12 @@ theorem same_two_names_effect (kind : U16) (x : Slice U8) (a alen : Usize) (y : 
       obtain ⟨b3, hb3, h⟩ := bind_ok_iff.mp h
       cases b3
       · rw [ite_no Bool.false_ne_true] at h
-        rw [← ok_inj h]
+        rw [← DnsEffect.Lib.ok_inj h]
         exact SameTwoNames.Run.second hb1 (SameTwoNames.Second.mk ha2 hb2 hb3)
       · rw [ite_yes rfl] at h
         by_cases hk : kind = 14#u16
         · rw [ite_yes hk] at h
-          rw [← ok_inj h]
+          rw [← DnsEffect.Lib.ok_inj h]
           exact SameTwoNames.Run.minfo hb1 (SameTwoNames.Second.mk ha2 hb2 hb3) hk
         · rw [ite_no hk] at h
           obtain ⟨a3, ha3, h⟩ := bind_ok_iff.mp h

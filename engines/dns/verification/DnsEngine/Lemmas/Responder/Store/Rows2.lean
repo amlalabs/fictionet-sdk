@@ -524,26 +524,6 @@ theorem cut_of_walk (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
       · subst hji; rw [hlab_eq l hl]
       · exact hle j (by omega) hcj l hl
 
-/-- `cut_of_walk` from any record row, for the callers that still name the
-loop. -/
-theorem cut_of_loop_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
-    {s : responder.Server M Z R B O S X} {w : Option Nat} (hg : StoreGoodW MI w config s) (z : Usize)
-    (x : Slice U8) (a : Usize) (n : Dns.Name) (rest : Dns.Bytes) (hv : Dns.Name.Valid n)
-    (hx : (x.val.drop a.val).map (fun c : Std.U8 => UInt8.ofBitVec c.bv) = n.flat ++ rest)
-    (origin origin_len : Usize) (on : Dns.Name)
-    (hon : NameAt (octetsOf MI s) s.octets_len.val origin.val origin_len.val on) :
-    ∀ k (best : Option Usize) (bl i : Usize) r, s.records_len.val - i.val ≤ k →
-      (∀ b, best = some b → CutCand MI s z on n b.val ∧ RowLabels MI s b.val bl.val ∧
-        ∀ j, j < i.val → CutCand MI s z on n j → ∀ l, RowLabels MI s j l → bl.val ≤ l) →
-      (best = none → ∀ j, j < i.val → ¬ CutCand MI s z on n j) →
-      responder.store.Server.cut_of_loop MI s z x a origin best bl i = ok r →
-      ∀ b, r = some b → CutCand MI s z on n b.val ∧ ∃ lb, RowLabels MI s b.val lb ∧
-        ∀ j, CutCand MI s z on n j → ∀ l, RowLabels MI s j l → lb ≤ l := by
-  intro _ best bl i r _ hsome hnone h
-  exact cut_of_walk MI hlaw hg z x a n rest hv hx origin origin_len on hon
-    ((DnsEffect.Responder.Store.cut_of_loop_effect_from MI s z x a origin best bl i r).mp h)
-    hsome hnone
-
 /-- Row `b` is a candidate row of `cut_of` with the fewest labels of every
 candidate row. -/
 structure CutOfRow (s : responder.Server M Z R B O S X) (z : Usize) (on n : Dns.Name) (b : Nat) : Prop where
@@ -594,8 +574,6 @@ theorem frame_of_append {o o' : Dns.Bytes} {mark : Nat} {x : Dns.Bytes}
     rw [List.drop_eq_nil_of_le (by omega), List.nil_append, List.take_append_of_le_length (le_refl _),
       List.take_of_length_le (le_refl _)]
 
-
 end Rows
-
 
 end DnsResponderStore

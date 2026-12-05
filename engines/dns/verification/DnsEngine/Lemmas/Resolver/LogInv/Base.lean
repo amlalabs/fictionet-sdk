@@ -1,4 +1,5 @@
 import DnsEngine.Lemmas.Resolver.LogRows
+import DnsEngine.Effect.Dns.Pushed
 import DnsEngine.Lemmas.Resolver.TickInv
 import DnsEngine.Effect.TakeReply.Retry
 import DnsEngine.Effect.TakeReply.Server
@@ -178,7 +179,7 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
   match (DnsEffect.Tick.finish_effect _ _ _ _).mp h' with
   | .outside .. => exact h
   | .failed (slot := slot) (row := p) (lookups := sl) (q := q) (find := hslot) (read := hp) (remove := hsl) (drop := hq) (enqueue := h') .. =>
-    obtain ⟨o, _, _, _hr36⟩ := rowAt_slot _ _ h.slots at_ slot hat hslot; obtain ⟨-, hrow⟩ := _hr36
+    have hsa := rowAt_slot _ _ h.slots at_ slot hat hslot; obtain ⟨o, _, _⟩ := hsa.order; have hrow := hsa.row
     obtain ⟨hsL, rfl⟩ := rows_index _ _ _ hp
     have hpl : (live s.lookups)[at_.val]? = some
         (s.lookups.rows.val[slot.val]'(by rw [s.lookups.rows.property]; exact hsL)) := by
@@ -197,16 +198,20 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
       have hh' : QueueProofs.Holds q (xs.filter fun x => !queryOf x p.request.handle) :=
         DnsEffect.Table.DropWalk.holds ((DnsEffect.Table.drop_where_effect _ _ _ _).mp hq) hxs
           (fun x _ => DnsEngineCancel.queryOf_test p.request.handle x)
-      obtain ⟨b, q3, hpush', hcase⟩ := QueueProofs.push_spec q _ hh'
+      obtain ⟨po⟩ := DnsEffect.Dns.push_named q _ hh'
         (Queued.Failed p.request.handle why)
+      match po with
+      | { r := b, q' := q3, run := hpush', pushed := hcase } =>
       rw [hpush, ok_eq_ok, Prod.mk.injEq] at hpush'
       obtain ⟨-, rfl⟩ := hpush'
-      rcases hcase with ⟨-, -, h3⟩ | ⟨-, -, h3⟩
-      · exact ⟨xs, [Queued.Failed p.request.handle why],
+      cases hcase with
+      | stored _ _ h3 =>
+        exact ⟨xs, [Queued.Failed p.request.handle why],
           { held := hxs, split := QueueProofs.holds_unique _ _ _ hys h3,
             noQuery := fun z hz => (by simp at hz; subst hz; rfl),
             failed := fun z hz => by simpa using hz }⟩
-      · subst h3
+      | full _ _ h3 =>
+        subst h3
         exact ⟨xs, [],
           { held := hxs, split := (by simpa using QueueProofs.holds_unique _ _ _ hys hh'),
             noQuery := fun z hz => (by cases hz), failed := fun z hz => (by cases hz) }⟩
@@ -312,14 +317,14 @@ theorem finish_inv2 {m : Nat} {tr : List (LEv S)}
       have hzs := fq.noQuery
       rcases List.mem_append.mp hm with hm | hm
       · obtain ⟨hm, hnq⟩ := List.mem_filter.mp hm
-        obtain ⟨x, hx, hxh, _hr29⟩ := h.queries xs hxs hh route id qq opt hm; obtain ⟨hxq, hxr⟩ := _hr29
+        obtain ⟨x, hx, xq⟩ := h.queries xs hxs hh route id qq opt hm; have hxh := xq.handle
         refine ⟨x, ?_, ?_⟩
         · simp only; rw [hlive]
           apply mem_eraseIdx_of_key (f := fun a : Pending S A => a.request.handle) hx hpl
           intro he
           rw [hxh] at he; subst he
           unfold queryOf at hnq; simp at hnq
-        · exact ⟨hxh, hxq, hxr⟩
+        · exact xq
       · exact absurd (hzs _ hm) (by simp [isQuery])
     | backoff =>
       intro ys hys hh d

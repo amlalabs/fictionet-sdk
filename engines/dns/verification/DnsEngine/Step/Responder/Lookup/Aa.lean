@@ -65,9 +65,8 @@ theorem wild_class {s s1 : responder.Server M Z R B O S X} (hg : StoreGood MI co
   obtain ⟨N, rfl, hN⟩ := hw
   refine ofClass_append hA fun x hx => ?_
   obtain ⟨j, y, hat, rfl⟩ := hN x hx
-  obtain ⟨hj, hy, hyz, _hr33⟩ := DnsResponderLookupNegative.AtSrc.keeps' hk hat; obtain ⟨-, -⟩ := _hr33
   show y.rclass = qn.qclass
-  exact row_class MI hg z.val hzl hzc ((mem_zoneRRs MI s z.val y).mpr ⟨j, hj, by rw [hyz], hy⟩)
+  exact row_class MI hg z.val hzl hzc (DnsResponderLookupNegative.AtSrc.keeps' hk hat).mem_zone
 
 /-- `dname`'s DNAME (if added) and the CNAME made from it are of the zone's
 class. -/
@@ -95,7 +94,10 @@ theorem cdone_node (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR} 
   obtain ⟨rest, hx, hzl, _hr32⟩ := czone MI hlaw hR hst hzone hz ho; obtain ⟨hzlen, hzc, hcont⟩ := _hr32
   obtain ⟨-, hdone⟩ := DnsResponderLookupExact.node_ainv MI hlaw (hR.head first) z at_ len hzlen m hR.named.1
     hR.named.2.2 hnode
-  obtain ⟨_, Bs, ph, _hr31⟩ := hdone rfl; obtain ⟨hI1, hsel, -, -⟩ := _hr31
+  have hNd97 := hdone rfl
+  obtain ⟨Bs, ph, hNd97c⟩ := hNd97.sel
+  have hI1 := hNd97c.inv
+  have hsel := hNd97c.sel
   exact cOut_of MI hI1 (ofClass_append hR.cl (sel_class MI hR.ainv.good z hzl hzc hsel))
 
 theorem cdone_dsNode (hlaw : DnsResponderArena.MemoryLawful MI) (q : Dns.Message) (hq : q.question = [qn])
@@ -117,7 +119,10 @@ theorem cdone_dsNode (hlaw : DnsResponderArena.MemoryLawful MI) (q : Dns.Message
     rw [← DnsResponderStore.zoneRows_length MI (hg.toW MI none)]; exact hzl
   obtain ⟨-, hdone⟩ := DnsResponderLookupExact.node_ainv MI hlaw (hR.head first) z at_ len hzlen m hR.named.1
     hR.named.2.2 hnode
-  obtain ⟨_, Bs, ph, _hr30⟩ := hdone rfl; obtain ⟨hI1, hsel, -, -⟩ := _hr30
+  have hNd122 := hdone rfl
+  obtain ⟨Bs, ph, hNd122c⟩ := hNd122.sel
+  have hI1 := hNd122c.inv
+  have hsel := hNd122c.sel
   exact cOut_of MI hI1 (ofClass_append hR.cl (sel_class MI hg z hzl hzc hsel))
 
 theorem cdone_dname (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR} {m : Dns.Name} {first : Bool}
@@ -142,12 +147,16 @@ theorem cdone_dname (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR}
     have : (recordRows MI s)[d.val]'hj0 = (recordRows MI s)[d.val]'hil := rfl
     rw [this, hyr, Option.some.injEq] at hrr0; exact hrr0.symm
   subst e
-  obtain ⟨A1, hA1, hc⟩ := hdone rfl
+  obtain ⟨A1, hDd⟩ := hdone rfl
+  have hA1 := hDd.answer
+  have hc := hDd.out
   have hym : y0 ∈ zoneRRs MI s z.val := (mem_zoneRRs MI s z.val y0).mpr ⟨d.val, hj0, by rw [hzz], hrr0⟩
   obtain ⟨hc1, hc2⟩ := dname_class MI hg z hzl hzc hym hR.cl hA1
-  rcases hc with ⟨hI1, -⟩ | ⟨-, -, -, ⟨-, hI1⟩⟩
-  · exact cOut_of MI hI1 hc1
-  · exact cOut_of MI hI1 (hc2 m t)
+  rcases hc with hL | hS
+  · have hI1 := hL.inv
+    exact cOut_of MI hI1 hc1
+  · have hI1 := hS.inv
+    exact cOut_of MI hI1 (hc2 m t)
 
 theorem cdone_absent (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR} {m : Dns.Name} {first : Bool}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {at_ len : Usize}
@@ -172,7 +181,8 @@ theorem cdone_absent (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR
   have hwild : ∀ src cn, DnsResponderLookupAbsent.WildOut MI config held z rp.qtype cn src m A (first || rp.aa)
       (.Ok .Done) s' rp' → COut MI qn s' rp' := by
     intro src cn hw
-    obtain ⟨L, hB, _, _hr27⟩ := hw.1 rfl; obtain ⟨-, -, hwa, -⟩ := _hr27
+    obtain ⟨L, w⟩ := hw.1 rfl
+    have hB := w.built; have hwa := w.wildAn
     exact ⟨L, hB, wild_class MI hg hmv.keeps z hzl hzc hR.cl hwa⟩
   rcases hout with ⟨k, -, -, ⟨-, -, hw, hn⟩⟩ | ⟨-, hn⟩
   · exact (Classical.em _).elim (fun ho' => (hw ho').elim fun cn h => hwild _ cn h.2) (fun ho' => hnx (hn ho'))
@@ -222,9 +232,17 @@ theorem cnext_node (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR} 
     ∃ A1 t, CInv MI config held qn A1 t s1 rp1 a l := by
   obtain ⟨hnext, -⟩ := DnsResponderLookupExact.node_ainv MI hlaw (hR.head first) z at_ len hzlen m hR.named.1
     hR.named.2.2 hnode
-  obtain ⟨_, _, _, _hr20⟩ := hnext a l rfl; obtain ⟨hsh, c, hc, _hr21⟩ := _hr20
-  obtain ⟨y, hyr, hcz, _hr22⟩ := _hr21; obtain ⟨hck, _, hI1, _hr23⟩ := _hr22
-  obtain ⟨t, _, htv, _hr24⟩ := _hr23; obtain ⟨hl, hsn⟩ := _hr24
+  have hNx225 := hnext a l rfl
+  have hsh := hNx225.head
+  obtain ⟨c, y, t, hNx225c⟩ := hNx225.cname
+  have hc := hNx225c.mem
+  have hyr := hNx225c.rr
+  have hcz := hNx225c.zone
+  have hck := hNx225c.kind
+  have hI1 := hNx225c.inv
+  have htv := hNx225c.valid
+  have hl := hNx225c.len
+  have hsn := hNx225c.staged
   exact ⟨A ++ [y], t, {
       ainv := hI1,
       named := ⟨htv, hl, hsn⟩,
@@ -257,8 +275,9 @@ theorem cnext_dname (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR}
     have : (recordRows MI s)[d.val]'hj0 = (recordRows MI s)[d.val]'hil := rfl
     rw [this, hyr, Option.some.injEq] at hrr0; exact hrr0.symm
   subst e
-  obtain ⟨A1, hA1, hsh, _hr17⟩ := hnext a l rfl; obtain ⟨_, hvalid, hl, _hr18⟩ := _hr17
-  obtain ⟨hsn, hI1, -⟩ := _hr18
+  obtain ⟨A1, hDn⟩ := hnext a l rfl
+  have hA1 := hDn.answer; have hsh := hDn.head; have hvalid := hDn.valid; have hl := hDn.len
+  have hsn := hDn.staged; have hI1 := hDn.inv
   have hym : y0 ∈ zoneRRs MI s z.val := (mem_zoneRRs MI s z.val y0).mpr ⟨d.val, hj0, by rw [hzz], hrr0⟩
   obtain ⟨-, hc2⟩ := dname_class MI hg z hzl hzc hym hR.cl hA1
   exact ⟨_, _, {
@@ -291,15 +310,16 @@ theorem cnext_absent (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR
   have hwild : ∀ src cn, DnsResponderLookupAbsent.WildOut MI config held z rp.qtype cn src m A (first || rp.aa)
       (.Ok (.Next a l)) s1 rp1 → ∃ A1 t, CInv MI config held qn A1 t s1 rp1 a l := by
     intro src cn hw
-    obtain ⟨t, L, hni, _hr14⟩ := hw.2 a l rfl; obtain ⟨hinv, hB, hrc1, _hr15⟩ := _hr14
-    obtain ⟨-, hwa, -⟩ := _hr15
+    obtain ⟨t, L, w⟩ := hw.2 a l rfl
+    have hni := w.nameAt; have hinv := w.inv; have hB := w.built; have hrc1 := w.rcode
+    have hwa := w.wildAn
     have hI1 : DnsResponderLookupNegative.AInv MI config held .Answer L.an s1 rp1 := by
       have _hs13 := hinv; have hg' := _hs13.good; have hd' := _hs13.data
-      obtain ⟨L0, hB0, hf0, ho0⟩ := _hs13.rows
+      obtain ⟨L0, hR327⟩ := _hs13.rows; have hB0 := hR327.built; have hf0 := hR327.allFrom; have ho0 := hR327.isOpen
       exact {
         good := hg',
         data := hd',
-        rows := ⟨L0, hB0, hf0, ⟨ho0, by rw [DnsResponderLookupNegative.built_unique hB0 hB]⟩⟩ }
+        rows := ⟨L0, { built := hB0, allFrom := hf0, isOpen := ho0, an := by rw [DnsResponderLookupNegative.built_unique hB0 hB] }⟩ }
     exact ⟨L.an, t, {
         ainv := hI1,
         named := hni,
@@ -442,9 +462,12 @@ theorem aa_first (hlaw : DnsResponderArena.MemoryLawful MI) (q : Dns.Message) (h
       rename_i st best z cut r
       obtain ⟨hzl, hzlen, hzc, _hr10⟩ := hcut hst hzone hz ho hb hqd; obtain ⟨hcc, h43⟩ := _hr10
       obtain ⟨-, hdone⟩ := DnsResponderLookupExact.node_ainv MI hlaw (hI1 (true || rp.aa)) z at_ len hzlen qn.qname hm.1 hm.2.2 hn
-      obtain ⟨_, Bs, ph, _hr9⟩ := hdone rfl; obtain ⟨hIB, hsel, -⟩ := _hr9
+      have hNd465 := hdone rfl
+      obtain ⟨Bs, ph, hNd465c⟩ := hNd465.sel
+      have hIB := hNd465c.inv
+      have hsel := hNd465c.sel
       refine ⟨_, DnsResponderStore.zoneOf_mem MI s z.val hzl, hzc, Or.inr ⟨h43, hcc, fun L hB x hx => ?_⟩⟩
-      have _hs7 := hIB; obtain ⟨L0, hB0, _, _hr8⟩ := _hs7.rows; obtain ⟨-, hL0⟩ := _hr8
+      have _hs7 := hIB; obtain ⟨L0, hR17⟩ := _hs7.rows; have hB0 := hR17.built; have hL0 := hR17.an
       rw [DnsResponderLookupNegative.built_unique hB hB0, hL0, List.nil_append] at hx
       obtain ⟨r, hsr⟩ := hsel x hx
       have hra := hsr.rr; have hrs := hsr.selects
@@ -467,8 +490,13 @@ theorem aa_first (hlaw : DnsResponderArena.MemoryLawful MI) (q : Dns.Message) (h
       obtain ⟨hzl, hzlen, _, _hr6⟩ := hcut hst hzone hz ho hb hqd; obtain ⟨-, -⟩ := _hr6
       obtain ⟨rest, hx⟩ := drop_of_at (hm.2.2 _ hst)
       obtain ⟨hnext, -⟩ := DnsResponderLookupExact.node_ainv MI hlaw (hI1 (true || rp.aa)) z at_ len hzlen qn.qname hm.1 hm.2.2 hn
-      obtain ⟨_, _, _, _hr3⟩ := hnext _ _ rfl; obtain ⟨_, c, hc, _hr4⟩ := _hr3
-      obtain ⟨y, hyr, hcz, _hr5⟩ := _hr4; obtain ⟨hck, hym, -⟩ := _hr5
+      have hNx484 := hnext _ _ rfl
+      obtain ⟨c, y, _, hNx484c⟩ := hNx484.cname
+      have hc := hNx484c.mem
+      have hyr := hNx484c.rr
+      have hcz := hNx484c.zone
+      have hck := hNx484c.kind
+      have hym := hNx484c.owner
       have hyM : y ∈ (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.2 :=
         (DnsResponderLookupChain.mem_rows MI).mpr ⟨c, hc, by rw [hcz], hyr⟩
       have hf := DnsResponderLookupNegative.zone_rr_facts MI hg z.val hzl
@@ -476,8 +504,8 @@ theorem aa_first (hlaw : DnsResponderArena.MemoryLawful MI) (q : Dns.Message) (h
         rw [DnsResponderLookupChain.type_val hyr, hck, CNAME_val]; rfl
       obtain ⟨_, c0, hc0, hc0n⟩ := DnsResponderLookupChain.found_cut MI hlaw hg z hzlen hst at_ qn.qname rest hm.1
         hx ho hb
-      obtain ⟨_, _, _, _hr1⟩ := (DnsResponderLookupChain.zone_rules MI hg z.val hzl).cuts_ok c0 hc0
-      obtain ⟨r, hrM, hrc0, _hr2⟩ := _hr1; obtain ⟨hrcl, hrns⟩ := _hr2
+      obtain ⟨r, hN⟩ := ((DnsResponderLookupChain.zone_rules MI hg z.val hzl).cuts_ok c0 hc0).ns
+      have hrM := hN.mem; have hrc0 := hN.owner; have hrcl := hN.rclass; have hrns := hN.type
       rcases (DnsResponderLookupChain.zone_rules MI hg z.val hzl).cname_exclusive y hyM hy5 r hrM
           (DnsResponderLookupChain.eqv_trans' hrc0
             (DnsResponderLookupChain.eqv_trans' hc0n (DnsResponderStore.eqv_symm hym)))

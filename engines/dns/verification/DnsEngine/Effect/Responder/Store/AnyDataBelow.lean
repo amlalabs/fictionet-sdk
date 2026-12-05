@@ -37,8 +37,8 @@ private theorem any_data_below_step (s : responder.Server M Z R B O S X) (x : Sl
     (v : Bool) (hi : i.val < s.records_len.val) :
     responder.store.Server.any_data_below_loop MI s x i = ok v ↔
       (v = true ∧ AnyDataBelow.Hit MI s x i) ∨
-        (AnyDataBelow.Pass MI s x i ∧ ∃ i1 : Usize, i1.val = i.val + 1 ∧
-          responder.store.Server.any_data_below_loop MI s x i1 = ok v) := by
+        (∃ i1 : Usize, ScanPast (AnyDataBelow.Pass MI s x) i i1 (
+          responder.store.Server.any_data_below_loop MI s x i1 = ok v)) := by
   obtain ⟨i1, hi1, hi1v⟩ := usize_succ_lt i s.records_len hi
   have hlt : i < s.records_len := by scalar_tac
   rw [responder.store.Server.any_data_below_loop]
@@ -52,16 +52,17 @@ private theorem any_data_below_step (s : responder.Server M Z R B O S X) (x : Sl
     · rw [ite_no Bool.false_ne_true] at h
       obtain ⟨j, hj, h⟩ := bind_ok_iff.mp h
       rw [hi1] at hj
-      have hj' := ok_inj hj
+      have hj' := DnsEffect.Lib.ok_inj hj
       subst hj'
-      exact Or.inr ⟨AnyDataBelow.Pass.miss hrow ho hb, i1, hi1v, h⟩
+      exact Or.inr ⟨i1, { pass := AnyDataBelow.Pass.miss hrow ho hb, succ := hi1v, rest := h }⟩
     · rw [ite_yes rfl] at h
-      exact Or.inl ⟨(ok_inj h).symm, AnyDataBelow.Hit.mk hrow ho hb⟩
-  · rintro (⟨rfl, hit⟩ | ⟨pass, j, hj, hf⟩)
+      exact Or.inl ⟨(DnsEffect.Lib.ok_inj h).symm, AnyDataBelow.Hit.mk hrow ho hb⟩
+  · rintro (⟨rfl, hit⟩ | ⟨j, hpast⟩)
     · cases hit with
       | mk hrow ho hb =>
         simp only [hrow, bind_ok, ho, hb, ↓reduceIte]
-    · have he : j = i1 := usize_eq (hj.trans hi1v.symm)
+    · have pass := hpast.pass; have hj := hpast.succ; have hf := hpast.rest
+      have he : j = i1 := usize_eq (hj.trans hi1v.symm)
       subst he
       cases pass with
       | miss hrow ho hb =>

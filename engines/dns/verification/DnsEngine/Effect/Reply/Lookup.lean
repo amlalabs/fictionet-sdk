@@ -1,5 +1,6 @@
 import FictionetEngineDns
 import DnsEngine.Effect.Reply
+import DnsEngine.Effect.Reply.RfcFields
 import Dns.Facts.ProtoSpec
 import DnsEngine.Effect.Lib.Bind
 import DnsEngine.Effect.Lib.RouteSame
@@ -148,17 +149,24 @@ private theorem answers_id {t : reply.Answers} {row : Attempt}
 
 /-! ## Partial specs of the matching steps -/
 
+/-- What `answered` returning true shows: the client's deadline has not
+passed, a transmission in flight passes the test, and the reply's question
+fits the lookup. -/
+structure AnsweredTrue (octInst : message.Octets B) (p : Pending S A) (now : Std.U64)
+    (route : Route) (msg : message.Message B R) (test : reply.Answers) : Prop where
+  live : now.val < p.request.deadline.val
+  sent : ∃ (i : Nat) (hi : i < A.val), i < p.attempt_count.val ∧
+    reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test test
+      (p.attempts.val[i]'(by rw [p.attempts.property]; exact hi)) = ok true
+  fits : reply.question_fits octInst msg route p = ok true
+
 /-- `reply::answered` holds only for a lookup within its deadline, with a
 transmission the test takes, whose question the reply fits. -/
 theorem answered_true (octInst : message.Octets B)
     (p : Pending S A) (now : Std.U64) (route : Route) (msg : message.Message B R)
     (test : reply.Answers)
     (h : reply.answered octInst p now route msg test = ok true) :
-    now.val < p.request.deadline.val ∧
-    (∃ (i : Nat) (hi : i < A.val), i < p.attempt_count.val ∧
-      reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test test
-        (p.attempts.val[i]'(by rw [p.attempts.property]; exact hi)) = ok true) ∧
-    reply.question_fits octInst msg route p = ok true := by
+    AnsweredTrue octInst p now route msg test := by
   cases (DnsEffect.Reply.answered_effect octInst p now route msg test true).mp h with
   | sent live hsome fits =>
     have hany := DnsEffect.Table.any_eq reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt
@@ -170,10 +178,53 @@ theorem answered_true (octInst : message.Octets B)
     have hlen : p.attempts.val.length = A.val := p.attempts.property
     simp only [DnsEffect.Table.live, List.length_take, hlen] at hi
     simp only [DnsEffect.Table.live, List.getElem_take] at hget
-    refine ⟨by scalar_tac, ⟨i, by omega, by omega, ?_⟩, fits⟩
-    rw [answers_of_eq, hget, hpa]
+    exact {
+      live := by scalar_tac
+      sent := ⟨i, by omega, by omega, by rw [answers_of_eq, hget, hpa]⟩
+      fits := fits }
 
 /-! ## Top theorems -/
+
+/-- A transmission `a` at position `i` of the row `p` that the reply `r`
+answers: in flight, with the reply's ID, and taken by the test `t`. -/
+@[mk_iff attemptAnswered_iff]
+structure AttemptAnswered (p : Pending S A) (r : Dns.Message) (t : reply.Answers)
+    (i : Nat) (a : Attempt) : Prop where
+  lt : i < p.attempt_count.val
+  at_i : p.attempts.val[i]? = some a
+  id_eq : a.id.val = r.header.id.val
+  answers : reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test t a = ok true
+
+/-- The lookup in slot `slot`, row `p`, that `reply_lookup` matched at
+position `at_`: within its deadline, the reply fits its question, and one of
+its transmissions is answered (`AttemptAnswered`). -/
+@[mk_iff rowAnswered_iff]
+structure RowAnswered (octInst : message.Octets B) (s0 : Dns L S A C Q P X) (route : Route)
+    (msg : message.Message B R) (r : Dns.Message) (key : Attempt → reply.Answers) (at_ slot : Std.Usize)
+    (p : Pending S A) : Prop where
+  slot_eq : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) s0.lookups at_ = ok slot
+  row : s0.lookups.rows.val[slot.val]? = some p
+  live : s0.now.val < p.request.deadline.val
+  fits : reply.question_fits octInst msg route p = ok true
+  attempt : ∃ (i : Nat) (a : Attempt), i < p.attempt_count.val ∧ p.attempts.val[i]? = some a ∧
+    a.id.val = r.header.id.val ∧
+    reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test (key a) a = ok true
+
+/-- A reply `reply_lookup` matched at position `at_`: QR set, OPCODE 0, and the
+lookup there (`RowAnswered`). -/
+@[mk_iff lookupMatched_iff]
+structure LookupMatched (octInst : message.Octets B) (s0 : Dns L S A C Q P X) (route : Route)
+    (msg : message.Message B R) (r : Dns.Message) (key : Attempt → reply.Answers) (at_ : Std.Usize) :
+    Prop where
+  qr : r.header.qr = true
+  opcode : r.header.opcode.val = 0
+  row : ∃ slot p, slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) s0.lookups at_ = ok slot ∧
+    s0.lookups.rows.val[slot.val]? = some p ∧
+    s0.now.val < p.request.deadline.val ∧
+    reply.question_fits octInst msg route p = ok true ∧
+    ∃ (i : Nat) (a : Attempt), i < p.attempt_count.val ∧ p.attempts.val[i]? = some a ∧
+      a.id.val = r.header.id.val ∧
+      reply.Answers.Insts.Fictionet_engine_dnsTableTestAttempt.test (key a) a = ok true
 
 /-- RFC 1035 7.3: "Discard datagrams which are queries when responses are
 expected" (QR, RFC 1035 4.1.1: "whether this message is a query (0), or a
@@ -223,36 +274,79 @@ theorem reply_lookup_rfc
       exact (DnsEffect.Reply.reply_lookup_effect octInst self route msg _).mpr
         (.other_opcode hresp hop hone)
   · intro at_ h hat
-    cases (DnsEffect.Reply.reply_lookup_effect octInst self route msg at_).mp h with
-    | query _ => omega
-    | other_opcode _ _ _ => omega
-    | closed _ _ _ _ => omega
-    | @searched id size _ test resp opcode _ readId readSize testRoute testId testSize first =>
+    match (DnsEffect.Reply.reply_lookup_effect octInst self route msg at_).mp h with
+    | .query .. => omega
+    | .other_opcode .. => omega
+    | .closed .. => omega
+    | .searched (id := id) (size := size) (test := test) (resp := resp) (opcode := opcode)
+        (readId := readId) (readSize := readSize) (testRoute := testRoute) (testId := testId)
+        (testSize := testSize) (first := first) .. =>
       have hqr : r.header.qr = true := DnsEffect.Lib.ok_inj (hresp.symm.trans resp)
       have ho : o = 0#u8 := DnsEffect.Lib.ok_inj (hop.symm.trans opcode)
       have hv : v = id := DnsEffect.Lib.ok_inj (hid.symm.trans readId)
       have hsz : Slice.len bytes = size := DnsEffect.Lib.ok_inj (hsize.symm.trans readSize)
-      refine ⟨hqr, by rw [← hov, ho]; rfl, ?_⟩
-      cases (DnsEffect.Reply.first_answered_effect octInst self.lookups self.now route msg test
+      match (DnsEffect.Reply.first_answered_effect octInst self.lookups self.now route msg test
           at_).mp first with
-      | none _ => omega
-      | @found _ sl p _ _ slot inL read yes =>
-        obtain ⟨hdl, hsent, hfits⟩ := answered_true octInst p self.now route msg test yes
-        obtain ⟨i, hi, hic, htest⟩ := hsent
+      | .none .. => omega
+      | .found (sl := sl) (p := p) (slot := slot) (read := read) (yes := yes) .. =>
+        have hans := answered_true octInst p self.now route msg test yes
+        obtain ⟨i, hi, hic, htest⟩ := hans.sent
         have hsl : sl.val < L.val := by scalar_tac
         have hp : p = self.lookups.rows.val[sl.val]'(by rw [self.lookups.rows.property]; exact hsl) :=
           DnsEffect.Lib.ok_inj (read.symm.trans (DnsEffect.Table.index_live self.lookups.rows sl hsl))
         set a := p.attempts.val[i]'(by rw [p.attempts.property]; exact hi) with ha
         have hidEq : a.id = test.id := answers_id htest
-        refine ⟨sl, p, slot, ?_⟩
-        refine ⟨by rw [hp]; exact List.getElem?_eq_getElem _, hdl, hfits, ?_⟩
-        refine ⟨i, a, hic, ?_⟩
-        refine ⟨List.getElem?_eq_getElem _, by rw [hidEq, testId, ← hv, hidv], ?_⟩
+        refine (lookupMatched_iff octInst self route msg r _ at_).mp
+          { qr := hqr, opcode := by rw [← hov, ho]; rfl
+            row := ⟨sl, p, (rowAnswered_iff ..).mp
+              { slot_eq := slot, row := by rw [hp]; exact List.getElem?_eq_getElem _
+                live := hans.live, fits := hans.fits
+                attempt := ⟨i, a, (attemptAnswered_iff ..).mp
+                  { lt := hic, at_i := List.getElem?_eq_getElem _
+                    id_eq := by rw [hidEq, testId, ← hv, hidv], answers := ?_ }⟩ }⟩ }
         obtain ⟨troute, tid, tsize⟩ := test
         simp only at testRoute testSize hidEq
         have e3 : tsize = Slice.len bytes := testSize.trans hsz.symm
         rw [testRoute, ← hidEq, e3] at htest
         exact htest
+
+/-- The UDP transmission a reply from `rRemote` to `rLocal` answers (the part
+of `reply_lookup_udp_rfc` after the row): at position `i` of the row `p`,
+sent from `qLocal` to `qRemote`, and every query it sent for the row's
+question matches the reply (`Dns.ResolverResponseMatches`,
+`Dns.ResponseMatches`). -/
+@[mk_iff udpSentMatched_iff]
+inductive UdpSentMatched (p : Pending S A) (r : Dns.Message) (rLocal rRemote : Endpoint) : Prop
+  | intro (i : Nat) (a : Attempt) (qLocal qRemote : Endpoint)
+      (lt : i < p.attempt_count.val) (at_i : p.attempts.val[i]? = some a)
+      (route : a.route = .Udp qLocal qRemote)
+      (answers_q : ∀ (q : Dns.Message) (qq : Dns.Question),
+        q.header.qr = false → q.header.id.val = a.id.val → q.question = [qq] →
+        Dns.Name.Valid qq.qname → p.current.len.val ≤ 255 →
+        wire(p.current.wire.val.take p.current.len.val) = Dns.Name.flat qq.qname →
+        p.request.question.qtype.val = qq.qtype.val →
+        p.request.question.qclass.val = qq.qclass.val →
+        Dns.ResolverResponseMatches epOf(qLocal) epOf(qRemote) epOf(rRemote) epOf(rLocal) q r ∧
+        Dns.ResponseMatches q r)
+
+/-- The lookup in slot `slot`, row `p`, a UDP reply matched at position `at_`
+(`reply_lookup_udp_rfc`), with the transmission it answers. -/
+@[mk_iff udpRowMatched_iff]
+structure UdpRowMatched (s0 : Dns L S A C Q P X) (r : Dns.Message) (rLocal rRemote : Endpoint)
+    (at_ slot : Std.Usize) (p : Pending S A) : Prop where
+  slot_eq : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) s0.lookups at_ = ok slot
+  row : s0.lookups.rows.val[slot.val]? = some p
+  sent : ∃ (i : Nat) (a : Attempt) (qLocal qRemote : Endpoint),
+    i < p.attempt_count.val ∧ p.attempts.val[i]? = some a ∧
+    a.route = .Udp qLocal qRemote ∧
+    ∀ (q : Dns.Message) (qq : Dns.Question),
+      q.header.qr = false → q.header.id.val = a.id.val → q.question = [qq] →
+      Dns.Name.Valid qq.qname → p.current.len.val ≤ 255 →
+      wire(p.current.wire.val.take p.current.len.val) = Dns.Name.flat qq.qname →
+      p.request.question.qtype.val = qq.qtype.val →
+      p.request.question.qclass.val = qq.qclass.val →
+      Dns.ResolverResponseMatches epOf(qLocal) epOf(qRemote) epOf(rRemote) epOf(rLocal) q r ∧
+      Dns.ResponseMatches q r
 
 /-- RFC 1035 7.3 and RFC 5452 9.1 over UDP. `reply::Dns::reply_lookup` takes
 no lookup for a message with QR clear ("Discard datagrams which are queries
@@ -296,15 +390,20 @@ theorem reply_lookup_udp_rfc
             Dns.ResponseMatches q r := by
   obtain ⟨hq0, -, hmatch⟩ := reply_lookup_rfc octInst self (.Udp rLocal rRemote) msg bytes r
     hoct hlen hdec
-  refine ⟨hq0, ?_⟩
-  intro at_ h hat
-  obtain ⟨hqr, _, slot, _hr1⟩ := hmatch at_ h hat; obtain ⟨p, hslot, hrow, _hr2⟩ := _hr1
-  obtain ⟨_, hfits, i, _hr3⟩ := _hr2; obtain ⟨a, hic, ha, _hr4⟩ := _hr3; obtain ⟨hid, htest⟩ := _hr4
-  refine ⟨slot, p, hslot, ?_⟩
-  refine ⟨hrow, ?_⟩
-  rcases hadef : a with ⟨route, aid, opt, sent⟩
-  rw [hadef] at htest
-  cases route with
+  refine ⟨hq0, fun at_ h hat => ?_⟩
+  have hm := (lookupMatched_iff ..).mpr (hmatch at_ h hat)
+  obtain ⟨slot, p, hrow0⟩ := hm.row
+  have hra := (rowAnswered_iff ..).mpr hrow0
+  obtain ⟨i, a, hat0⟩ := hra.attempt
+  have haa := (attemptAnswered_iff ..).mpr hat0
+  have hqr := hm.qr
+  have hfits := hra.fits
+  have hid := haa.id_eq
+  have htest := haa.answers
+  beta_reduce at htest
+  refine ⟨slot, p, (udpRowMatched_iff ..).mp
+    { slot_eq := hra.slot_eq, row := hra.row, sent := ?_ }⟩
+  cases hroute : a.route with
   | Tcp key =>
     exfalso
     obtain ⟨b, hbt, run⟩ : ∃ b, b = true ∧ DnsEffect.Reply.AnswersTestRun _ _ b :=
@@ -314,15 +413,15 @@ theorem reply_lookup_udp_rfc
     | other_route _ _ => cases hbt
     | matched _ same =>
       rw [DnsEffect.Lib.route_same_eq] at same
-      simp [DnsEffect.Lib.routeSame, DnsEffect.Lib.routeIsTcp] at same
+      simp [DnsEffect.Lib.routeSame, DnsEffect.Lib.routeIsTcp, hroute] at same
   | Udp qLocal qRemote =>
-    refine ⟨i, a, qLocal, ?_⟩
-    refine ⟨qRemote, hic, ha, ?_⟩
-    refine ⟨by rw [hadef], ?_⟩
+    have hLit : ({ a with route := .Udp qLocal qRemote } : Attempt) = a := by rw [← hroute]
+    refine (udpSentMatched_iff ..).mp (.intro (i := i) (a := a) (qLocal := qLocal) (qRemote := qRemote)
+      (lt := haa.lt) (at_i := haa.at_i) (route := hroute) (answers_q := ?_))
     intro q qq hqqr hqid hqQ hValidQ hNmLen hQName hQType hQClass
     obtain ⟨b1, hb1, hb1_iff⟩ := DnsEngineReply.answers_udp_rfc qLocal qRemote rLocal rRemote
-      aid aid opt sent (Slice.len bytes)
-    rw [htest, ok.injEq] at hb1
+      a.id a.id a.opt a.sent (Slice.len bytes)
+    rw [hLit, htest, ok.injEq] at hb1
     subst hb1
     obtain ⟨-, hl, hr, -⟩ := hb1_iff.mp rfl
     obtain ⟨b2, hb2, -, hb2_pw⟩ := DnsEngineReply.question_fits_one_rfc octInst msg
@@ -337,8 +436,11 @@ theorem reply_lookup_udp_rfc
     have hrAddr : (epOf(rRemote)).addr = (epOf(qRemote)).addr := congrArg Dns.Endpoint.addr hr.symm
     have hlAddr : (epOf(rLocal)).addr = (epOf(qLocal)).addr := congrArg Dns.Endpoint.addr hl.symm
     have hlPort : (epOf(rLocal)).port = (epOf(qLocal)).port := congrArg Dns.Endpoint.port hl.symm
-    refine ⟨?_, ⟨hqr, hIdEq, fun _ => by rw [hqQ, hrQ]; exact hpw⟩⟩
-    refine ⟨hqqr, hqr, hrAddr, ?_⟩
-    exact ⟨hlAddr, hlPort, hIdEq, by rw [hqQ, hrQ]; exact hpw⟩
+    have hqs : Dns.Pairwise₂ Dns.QuestionMatches q.question r.question := by
+      rw [hqQ, hrQ]; exact hpw
+    exact ⟨DnsReplyFields.resolverResponseMatches_iff.mpr
+      { query_qr := hqqr, reply_qr := hqr, src_addr := hrAddr, dst_addr := hlAddr, dst_port := hlPort
+        id_eq := hIdEq, questions := hqs },
+      ⟨hqr, hIdEq, fun _ => hqs⟩⟩
 
 end DnsEngineReplyLookup

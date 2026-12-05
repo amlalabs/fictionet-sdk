@@ -92,6 +92,28 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
 
 variable {MI : responder.Memory M Z R B O S X}
 
+/-- The zone row `Cut` reads is in use. -/
+theorem Cut.lt {s : responder.Server M Z R B O S X} {z owner i : Usize} {row : responder.RecordRow} {b : Bool}
+    (h : Cut MI s z owner i row b) : i.val < s.records_len.val := by
+  cases h <;> assumption
+
+/-- The zone row `Cut` reads. -/
+theorem Cut.read {s : responder.Server M Z R B O S X} {z owner i : Usize} {row : responder.RecordRow} {b : Bool}
+    (h : Cut MI s z owner i row b) : responder.store.Server.record MI s i = ok row := by
+  cases h <;> assumption
+
+/-- A row `Cut` reads as owned by the cut's owner is an NS record of `z`. -/
+theorem Cut.isNs {s : responder.Server M Z R B O S X} {z owner i : Usize} {row : responder.RecordRow}
+    (h : Cut MI s z owner i row true) : nsOfZone row z = true := by
+  cases h; assumption
+
+/-- For an NS record of `z`, `Cut` holds whether its owner is the name at
+`owner`. -/
+theorem Cut.owner {s : responder.Server M Z R B O S X} {z owner i : Usize} {row : responder.RecordRow} {b : Bool}
+    (h : Cut MI s z owner i row b) (hns : nsOfZone row z = true) {o : Slice U8}
+    (ho : responder.store.Server.octets MI s = ok o) : zones.same_name o row.owner o owner = ok b := by
+  cases h <;> simp_all
+
 private theorem ns_eq (row : responder.RecordRow) (z : Usize) :
     ((row.zone = z) && (row.kind = responder.store.NS)) = nsOfZone row z := rfl
 
@@ -173,7 +195,8 @@ theorem to_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
         exact .pass (.ns lt' read hns octets owned) step (to_walk h)
       · simp only [↓reduceIte] at h
         have cut : Cut MI s z owner i row true := .ns lt' read hns octets owned
-        obtain ⟨⟨ra, s1, reply1⟩, add, h⟩ := bind_inv h
+        obtain ⟨ra, s1, reply1, hbind⟩ := bind_inv3 h
+        have add := hbind.run; have h := hbind.rest
         simp only [uncurry_apply_pair] at h
         cases ra with
         | Ok d =>
@@ -190,7 +213,8 @@ theorem to_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
     have past : s.records_len.val ≤ i.val := by scalar_tac
     obtain ⟨stop, hstop, h⟩ := bind_inv h
     have stop_ := add_val hstop
-    obtain ⟨⟨ra, s1, reply1⟩, glue, h⟩ := bind_inv h
+    obtain ⟨ra, s1, reply1, hbind⟩ := bind_inv3 h
+    have glue := hbind.run; have h := hbind.rest
     simp only [uncurry_apply_pair] at h
     cases ra with
     | Ok u =>

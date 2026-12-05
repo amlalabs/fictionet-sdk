@@ -1,4 +1,5 @@
 import DnsEngine.Lemmas.Resolver.TickHelpers
+import DnsEngine.Effect.Dns.Pushed
 import DnsEngine.Effect.Lookup.Unsend
 import DnsEngine.Effect.Lib.DnsUnsend
 import DnsEngine.Effect.Lib.QueuedTcpQueryOn
@@ -43,9 +44,9 @@ theorem sendsIn_eraseIdx (l : List Sent) (f : Nat) (hf : f < l.length) (j : Nat)
 /-- What `lookup::unsend` does to a row: nothing, or (for a server below `S`
 with a TCP send recorded) its latest TCP send to that server leaves the
 record and the server's TCP count goes down by one. -/
-def Unsent (p p' : Pending S A) (server : Nat) : Prop :=
-  (∃ sent sc ts, p' = { p with sent := sent, sent_count := sc, tcp_sends := ts }) ∧
-  ∀ j (hj : j < S.val),
+structure Unsent (p p' : Pending S A) (server : Nat) : Prop where
+  frame : ∃ sent sc ts, p' = { p with sent := sent, sent_count := sc, tcp_sends := ts }
+  tcp : ∀ j (hj : j < S.val),
     (p'.tcp_sends.val[j]'(by rw [p'.tcp_sends.property]; exact hj)).val =
       (if j = server then (p.tcp_sends.val[j]'(by rw [p.tcp_sends.property]; exact hj)).val - 1
        else (p.tcp_sends.val[j]'(by rw [p.tcp_sends.property]; exact hj)).val)
@@ -71,15 +72,15 @@ theorem unsend_row {cfg : Config P X} (p : Pending S A) (server : Usize)
     Ok (lookup.unsend p server) (fun p' => RowOk cfg p' ∧ Unsent p p' server.val) := by
   intro p' h
   have hc := hrow.count_ok
-  have hscA : p.sent_count.val ≤ A.val := by have := hc.1; omega
+  have hscA : p.sent_count.val ≤ A.val := by have := hc.work; omega
   match (DnsEffect.Lookup.unsend_effect p p' server).mp h with
   | .outside (h := hge) =>
-    refine ⟨hrow, ⟨p.sent, p.sent_count, p.tcp_sends, rfl⟩, fun j hj => ?_⟩
+    refine ⟨hrow, { frame := ⟨p.sent, p.sent_count, p.tcp_sends, rfl⟩, tcp := fun j hj => ?_ }⟩
     rw [ite_eq_right_of_eq_false _ _ (eq_false (by omega))]
   | .keep (v := v) (h := hsS) (read := read) (miss := miss) =>
     obtain ⟨hiS, rfl⟩ := arr_index _ _ _ read
-    have hcnt := (hc.2 server.val).2 hsS
-    refine ⟨hrow, ⟨p.sent, p.sent_count, p.tcp_sends, rfl⟩, fun j hj => ?_⟩
+    have hcnt := hc.tcp_eq server.val hsS
+    refine ⟨hrow, { frame := ⟨p.sent, p.sent_count, p.tcp_sends, rfl⟩, tcp := fun j hj => ?_ }⟩
     split
     · rename_i he; subst he
       have h0 : (p.tcp_sends.val[server.val]'(by rw [p.tcp_sends.property]; exact hiS)).val = 0 := by
@@ -87,7 +88,7 @@ theorem unsend_row {cfg : Config P X} (p : Pending S A) (server : Usize)
         rcases miss with hfc | hz
         · have hnone := DnsEffect.Lookup.latestFrom_none p.sent.val A.val server.val
             p.sent_count.val p.sent_count.val (le_refl _) hfc
-          rw [← hcnt.2]
+          rw [← hcnt]
           unfold sendsIn recordOf
           rw [List.length_eq_zero_iff, List.filter_eq_nil_iff]
           intro e he
@@ -107,7 +108,6 @@ theorem unsend_row {cfg : Config P X} (p : Pending S A) (server : Usize)
       (less := less) (dec := dec) =>
     change RowOk cfg (unsentRow p server c n) ∧ Unsent p (unsentRow p server c n) server.val
     obtain ⟨hiS, rfl⟩ := arr_index _ _ _ read
-    have hcnt := (hc.2 server.val).2 hsS
     have hi1v := u32_pred less
     have hi2v := usize_pred dec
     obtain ⟨-, hfA, hhit⟩ : _ ∧ DnsEffect.Lookup.latestTcp p server.val < A.val ∧
@@ -164,21 +164,23 @@ theorem unsend_row {cfg : Config P X} (p : Pending S A) (server : Usize)
     have hT : ∀ j, sendsIn (recordOf (unsentRow p server c n)) j true +
         (if server.val = j then 1 else 0) = sendsIn (recordOf p) j true :=
       fun j => by have := hsd j true; simpa using this
-    obtain ⟨hw, hj⟩ := hrow.count_ok
+    have hw := hc.work
     refine ⟨{
       current := hrow.current,
       name_ok := hrow.name_ok,
       not_axfr := hrow.not_axfr,
       udp_size_le := hrow.udp_size_le,
-      count_ok := ⟨by simp only [unsentRow]; omega, fun j => ⟨⟨?_, ?_⟩, fun hjS => ⟨?_, ?_⟩⟩⟩ },
-      ⟨_, c, p.tcp_sends.set server n, rfl⟩, fun j hjS => hts j hjS⟩
-    · rw [hF j]; exact (hj j).1.1
-    · have := hT j; have := (hj j).1.2; omega
-    · rw [hF j]; exact ((hj j).2 hjS).1
+      count_ok := {
+        work := by simp only [unsentRow]; omega, udp_le := fun j => ?_, tcp_le := fun j => ?_,
+        udp_eq := fun j hjS => ?_, tcp_eq := fun j hjS => ?_ } },
+      { frame := ⟨_, c, p.tcp_sends.set server n, rfl⟩, tcp := fun j hjS => hts j hjS }⟩
+    · rw [hF j]; exact hc.udp_le j
+    · have := hT j; have := hc.tcp_le j; omega
+    · rw [hF j]; exact hc.udp_eq j hjS
     · show _ = ((p.tcp_sends.set server n).val[j]'(by
         rw [(p.tcp_sends.set server n).property]; exact hjS)).val
       rw [hts j hjS]
-      have h1 := hT j; have h2 := ((hj j).2 hjS).2
+      have h1 := hT j; have h2 := hc.tcp_eq j hjS
       by_cases he : j = server.val
       · subst he; simp only [↓reduceIte] at h1 ⊢; omega
       · simp only [Ne.symm he, he, ↓reduceIte] at h1 ⊢; omega
@@ -213,12 +215,13 @@ theorem unsend_lookups (t t' : Dns L S A C Q P X) (h : U64) (remote : Endpoint)
 
 /-- One queued output through `release_unsent`: a TCP query on `key` gives its
 lookup back the send (`Dns::unsend`), anything else changes nothing. -/
-def Unsend1 (key : U64) (remote : Endpoint)
-    (sl : slots.Slots (Pending S A) L) (x : Queued) (sl' : slots.Slots (Pending S A) L) : Prop :=
-  match onKey key x with
-  | none => sl' = sl
-  | some h => ∃ t t' : Dns L S A C Q P X, t.lookups = sl ∧ Dns.unsend t h remote = ok t' ∧
-      t'.lookups = sl'
+inductive Unsend1 (key : U64) (remote : Endpoint)
+    (sl : slots.Slots (Pending S A) L) (x : Queued) (sl' : slots.Slots (Pending S A) L) : Prop where
+  /-- An output that is no TCP query on the key leaves the lookups. -/
+  | skip (miss : onKey key x = none) (same : sl' = sl)
+  /-- A TCP query on the key for lookup `h` takes back that lookup's send. -/
+  | unsend {h : U64} (t t' : Dns L S A C Q P X) (hit : onKey key x = some h)
+      (lookups : t.lookups = sl) (run : Dns.unsend t h remote = ok t') (lookups' : t'.lookups = sl')
 
 include C Q P X in
 /-- The queued outputs `xs` through `release_unsent`, in order. -/
@@ -226,20 +229,6 @@ def Unsends (key : U64) (remote : Endpoint) :
     slots.Slots (Pending S A) L → List Queued → slots.Slots (Pending S A) L → Prop
   | sl, [], sl' => sl' = sl
   | sl, x :: xs, sl' => ∃ sl1, Unsend1 (C := C) (Q := Q) (P := P) (X := X) key remote sl x sl1 ∧ Unsends key remote sl1 xs sl'
-
-/-- An output that is no TCP query on the key leaves the lookups. -/
-theorem unsend1_none {key : U64} {remote : Endpoint} {x : Queued}
-    (sl : slots.Slots (Pending S A) L) (hk : onKey key x = none) :
-    Unsend1 (C := C) (Q := Q) (P := P) (X := X) key remote sl x sl := by
-  unfold Unsend1; rw [hk]
-
-/-- A TCP query on the key for lookup `h` takes back that lookup's send. -/
-theorem unsend1_some {key : U64} {remote : Endpoint} {x : Queued} {h : U64}
-    (t t' : Dns L S A C Q P X) (hk : onKey key x = some h) (run : Dns.unsend t h remote = ok t') :
-    Unsend1 (C := C) (Q := Q) (P := P) (X := X) key remote t.lookups x t'.lookups := by
-  unfold Unsend1; rw [hk]
-  refine ⟨t, t', ?_⟩
-  exact ⟨rfl, run, rfl⟩
 
 theorem drop_take_succ {α : Type _} (x : α) (rest : List α) (n : Nat) (hn : n ≤ rest.length) :
     (rest ++ [x]).drop n ++ (rest ++ [x]).take n = (x :: rest).drop (n + 1) ++ (x :: rest).take (n + 1) := by
@@ -257,12 +246,16 @@ private theorem pop_push_holds {q q1 q' : fictionet_core.queue.Queue Queued Q} {
   rw [pop, ok_eq_ok, Prod.mk.injEq] at hpop
   obtain ⟨-, rfl⟩ := hpop
   have hlen : rest.length < Q.val := by have := hxs.2.1; simp at this; omega
-  obtain ⟨res, q3, hpush, hcase⟩ := QueueProofs.push_spec q1 rest hq2 x
+  obtain ⟨po⟩ := DnsEffect.Dns.push_named q1 rest hq2 x
+  match po with
+  | { r := res, q' := q3, run := hpush, pushed := hcase } =>
   rw [push, ok_eq_ok, Prod.mk.injEq] at hpush
   obtain ⟨-, rfl⟩ := hpush
-  rcases hcase with ⟨-, -, h3⟩ | ⟨h3, -, -⟩
-  · exact h3
-  · omega
+  cases hcase with
+  | stored _ _ h3 =>
+    exact h3
+  | full h3 _ _ =>
+    omega
 
 /-- What a pass of `n` places of the queue holding `xs` leaves: the state with
 lookups `sl` and queue `q` only changed, the queue gone round `n` places, and
@@ -318,7 +311,7 @@ private theorem release_loop_spec {key : U64} {remote : Endpoint} {s s' : Dns L 
       · have he : left.val = left'.val + 1 := by omega
         rw [List.take_append_of_le_length (by simp at hn; omega)] at hus
         rw [he, List.take_succ_cons]
-        exact ⟨s.lookups, unsend1_none s.lookups skip, hus⟩
+        exact ⟨s.lookups, .skip skip rfl, hus⟩
   | .unsent (s1 := s1) (left' := left') (item := item) (handle := handle) (q := q) (pop := pop)
       (query := query) (unsend := unsend) (push := push) (next := next) (rest := rest) .. =>
     intro xs hxs hn
@@ -345,7 +338,27 @@ private theorem release_loop_spec {key : U64} {remote : Endpoint} {s s' : Dns L 
       · have he : left.val = left'.val + 1 := by omega
         rw [List.take_append_of_le_length (by simp at hn; omega)] at hus
         rw [he, List.take_succ_cons]
-        exact ⟨s1.lookups, unsend1_some { s with output := q } s1 query unsend, hus⟩
+        exact ⟨s1.lookups, .unsend { s with output := q } s1 query rfl unsend rfl, hus⟩
+
+/-- What `release_unsent` leaves when the connection `key` has the remote end
+`remote`: the lookups `sl` its queued outputs `xs` give through `Unsend1`, and
+the queue `q`, which holds `xs`. -/
+structure ReleaseResult (s : Dns L S A C Q P X) (key : U64) (xs : List Queued) (remote : Endpoint)
+    (sl : slots.Slots (Pending S A) L) (q : fictionet_core.queue.Queue Queued Q)
+    (s' : Dns L S A C Q P X) : Prop where
+  find : reply.connection_remote s.connections s.connection_count key = ok (some remote)
+  state : s' = { s with lookups := sl, output := q }
+  holds : QueueProofs.Holds q xs
+  unsends : Unsends (C := C) (Q := Q) (P := P) (X := X) key remote s.lookups xs sl
+
+/-- What `release_unsent` did: with no connection of key `key`, nothing; with
+one, from remote end `remote`, what `ReleaseResult` says. -/
+inductive ReleaseOutcome (s : Dns L S A C Q P X) (key : U64) (xs : List Queued) (s' : Dns L S A C Q P X) :
+    Prop
+  | unknown (find : reply.connection_remote s.connections s.connection_count key = ok none)
+      (same : s' = s)
+  | released {remote : Endpoint} {sl : slots.Slots (Pending S A) L}
+      {q : fictionet_core.queue.Queue Queued Q} (result : ReleaseResult s key xs remote sl q s')
 
 /-- `release_unsent`: the queue holds what it held, and the lookups are the
 ones its queued outputs give through `Unsend1`, from the connection's remote
@@ -353,14 +366,10 @@ end; with no such connection nothing changes. -/
 theorem release_unsent_spec (s : Dns L S A C Q P X) (key : U64)
     (xs : List Queued) (hxs : QueueProofs.Holds s.output xs) (s' : Dns L S A C Q P X)
     (h : Dns.release_unsent s key = ok s') :
-    (reply.connection_remote s.connections s.connection_count key = ok none ∧ s' = s) ∨
-    ∃ remote sl q, reply.connection_remote s.connections s.connection_count key =
-      ok (some remote) ∧ s' = { s with lookups := sl, output := q } ∧ QueueProofs.Holds q xs ∧
-      Unsends (C := C) (Q := Q) (P := P) (X := X) key remote s.lookups xs sl := by
+    ReleaseOutcome s key xs s' := by
   match (DnsEffect.Lib.dns_release_unsent_effect s s' key).mp h with
-  | .unknown (find := find) => exact Or.inl ⟨find, rfl⟩
+  | .unknown (find := find) => exact .unknown find rfl
   | .released (remote := remote) (left := left) (find := find) (len := len) (loop := loop) .. =>
-    right
     have hlv : left.val = xs.length := by
       rw [DnsEffect.Queue.len_eq, ok_eq_ok] at len
       subst len
@@ -370,7 +379,6 @@ theorem release_unsent_spec (s : Dns L S A C Q P X) (key : U64)
     have hus := r.unsends
     rw [hlv, List.drop_length, List.take_length, List.nil_append] at hq
     rw [hlv, List.take_length] at hus
-    refine ⟨remote, sl, q, ?_⟩
-    exact ⟨find, r.state, hq, hus⟩
+    exact .released { find := find, state := r.state, holds := hq, unsends := hus }
 
 end DnsResolverInv

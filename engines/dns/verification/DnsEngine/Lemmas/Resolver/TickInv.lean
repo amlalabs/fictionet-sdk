@@ -238,8 +238,15 @@ theorem udp_route_ok {cfg : Config P X} {d : List (U16 × U16)}
       Dns.QueryPortRange (portFin loc.port) ∧ portFin loc.port ∉ excludedOf cfg ∧
         Dns.Endpoint.SameFamily (epOf loc) (epOf rem) ∧ (epOf loc).addr ∈ unicastOf cfg) := by
   have hx : s.config.excluded_count.val ≤ X.val := h.config ▸ h.cfgOk.excluded
-  obtain ⟨hrange, hnex, loc0, _hr19⟩ := DnsEngineRetry.udp_route_rfc s slot all_in id port srv route hslot hx hr
-  obtain ⟨rem0, hroute, hport, _hr20⟩ := _hr19; obtain ⟨hfam, -⟩ := _hr20
+  have hf := (DnsEngineRetry.udpRouteFacts_iff ..).mpr
+    (DnsEngineRetry.udp_route_rfc s slot all_in id port srv route hslot hx hr)
+  have hrange := hf.range
+  have hnex := hf.not_excluded
+  obtain ⟨loc0, rem0, hsrc0⟩ := hf.source
+  have hs := (DnsEngineRetry.udpRouteSource_iff ..).mpr hsrc0
+  have hroute := hs.route_eq
+  have hport := hs.port_eq
+  have hfam := hs.family
   obtain ⟨j, hat⟩ := udp_route_src s slot all_in id port _ hr srv route rfl
   obtain ⟨remote, hsrc⟩ := hat.route
   subst hroute

@@ -85,6 +85,37 @@ inductive Walk (MI : responder.Memory M Z R B O S X) (t : Usize) (six : Bool) (c
 
 variable {MI : responder.Memory M Z R B O S X}
 
+/-- The zone row `At` reads is in use. -/
+theorem At.lt {s : responder.Server M Z R B O S X} {t : Usize} {six : Bool} {cls : Std.U16} {i : Usize}
+    {row : responder.RecordRow} {b : Bool} (h : At MI s t six cls i row b) : i.val < s.records_len.val := by
+  cases h <;> assumption
+
+/-- The zone row `At` reads. -/
+theorem At.read {s : responder.Server M Z R B O S X} {t : Usize} {six : Bool} {cls : Std.U16} {i : Usize}
+    {row : responder.RecordRow} {b : Bool} (h : At MI s t six cls i row b) :
+    responder.store.Server.record MI s i = ok row := by
+  cases h <;> assumption
+
+/-- A row `At` reads as owned by the name is one `wantedB` takes. -/
+theorem At.isWanted {s : responder.Server M Z R B O S X} {t : Usize} {six : Bool} {cls : Std.U16} {i : Usize}
+    {row : responder.RecordRow} (h : At MI s t six cls i row true) : wantedB row six cls = true := by
+  cases h; assumption
+
+/-- The stage a row `At` reads as owned by the name is compared in. -/
+theorem At.view {s : responder.Server M Z R B O S X} {t : Usize} {six : Bool} {cls : Std.U16} {i : Usize}
+    {row : responder.RecordRow} (h : At MI s t six cls i row true) :
+    ∃ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st := by
+  cases h; exact ⟨_, ‹_›⟩
+
+/-- For a row `wantedB` takes, `At` holds whether its owner is the name at
+`t`. -/
+theorem At.owner {s : responder.Server M Z R B O S X} {t : Usize} {six : Bool} {cls : Std.U16} {i : Usize}
+    {row : responder.RecordRow} {b : Bool} (h : At MI s t six cls i row b) (hw : wantedB row six cls = true)
+    {o st : Slice U8} (ho : responder.store.Server.octets MI s = ok o)
+    (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st) :
+    zones.same_name o row.owner st t = ok b := by
+  cases h <;> simp_all
+
 private theorem wanted_eq (row : responder.RecordRow) (six : Bool) (cls : Std.U16) :
     (((row.kind = responder.store.A) || (six && (row.kind = responder.store.AAAA))) &&
       (row.class = cls)) = wantedB row six cls := rfl
@@ -190,7 +221,8 @@ theorem to_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
           subst e1 e2
           simp only [Bool.not_false, decide_true, Bool.and_self, ↓reduceIte, Bool.false_eq_true,
             not_false_eq_true] at h
-          obtain ⟨⟨ra, s1, reply1⟩, add, h⟩ := bind_inv h
+          obtain ⟨ra, s1, reply1, hbind⟩ := bind_inv3 h
+          have add := hbind.run; have h := hbind.rest
           simp only [uncurry_apply_pair] at h
           cases ra with
           | Ok d =>

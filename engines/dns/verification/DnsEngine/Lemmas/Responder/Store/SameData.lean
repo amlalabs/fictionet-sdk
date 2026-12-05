@@ -136,11 +136,6 @@ theorem soa_form {c : Nat} {r : Dns.RData} (h : Dns.Wire.RData.Fits (Dns.rdataFo
     | exact .mk (rdata_eq := rfl) (mname_valid := h.1) (rname_valid := h.2)
     | (obtain ⟨-, hl, -⟩ := h; simp [Dns.Wire.ExtLayout] at hl)
 
-/-- `soa_form` in the form the lookup proofs read. -/
-theorem soa_shape {c : Nat} {r : Dns.RData} (h : Dns.Wire.RData.Fits (Dns.rdataFormat 6 c) r) :
-    ∃ mn rn s1 s2 s3 s4 s5, r = .soa mn rn s1 s2 s3 s4 s5 ∧ mn.Valid ∧ rn.Valid :=
-  (soaForm_iff r).mp (soa_form h)
-
 theorem minfo_form {c : Nat} {r : Dns.RData} (h : Dns.Wire.RData.Fits (Dns.rdataFormat 14 c) r) :
     MinfoForm r := by
   rw [rdataFormat_minfo] at h
@@ -148,11 +143,6 @@ theorem minfo_form {c : Nat} {r : Dns.RData} (h : Dns.Wire.RData.Fits (Dns.rdata
   all_goals first
     | exact .mk (rdata_eq := rfl) (rmailbx_valid := h.1) (emailbx_valid := h.2)
     | (obtain ⟨-, hl, -⟩ := h; simp [Dns.Wire.ExtLayout] at hl)
-
-/-- `minfo_form` in the form the lookup proofs read. -/
-theorem minfo_shape {c : Nat} {r : Dns.RData} (h : Dns.Wire.RData.Fits (Dns.rdataFormat 14 c) r) :
-    ∃ m1 m2, r = .minfo m1 m2 ∧ m1.Valid ∧ m2.Valid :=
-  (minfoForm_iff r).mp (minfo_form h)
 
 /-- Two SOA RDATAs equal under `RData.canon`, by field. -/
 @[mk_iff soaCanonEq_iff]

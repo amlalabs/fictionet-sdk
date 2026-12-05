@@ -143,7 +143,8 @@ theorem to_run {s : responder.Server M Z R B O S X} {q : responder.read.Query}
   rw [bad_eq] at h
   cases hb : badClassB reply
   · simp only [hb, Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨⟨r, s1, reply1⟩, follow, h⟩ := bind_inv h
+    obtain ⟨r, s1, reply1, hbind⟩ := bind_inv3 h
+    have follow := hbind.run; have h := hbind.rest
     simp only [uncurry_apply_pair] at h
     cases r with
     | Err u =>
@@ -162,7 +163,7 @@ theorem to_run {s : responder.Server M Z R B O S X} {q : responder.read.Query}
             ok (missingOutcome b l, s1, out1) := by
           unfold missingOutcome; split <;> rfl
         rw [e] at h
-        rw [← ok_inj h]
+        rw [← DnsEffect.Lib.ok_inj h]
         exact .missing hb follow view copy
       | Next a l =>
         try simp only [lift, bind_ok] at h
@@ -197,5 +198,22 @@ theorem standard_effect (MI : responder.Memory M Z R B O S X) (s : responder.Ser
     responder.resolve.Server.standard MI s q reply on out ask = ok res ↔
       Standard.Run MI s q reply on out ask res :=
   ⟨Standard.to_run, Standard.of_run⟩
+
+namespace Standard
+
+variable {MI : responder.Memory M Z R B O S X}
+
+/-- A QCLASS `standard` refuses: `finish` of the REFUSED reply, an equation
+over whole `Result`s, which the effect lemma over `ok` results cannot give. -/
+theorem eq_refused {s : responder.Server M Z R B O S X} {q : responder.read.Query}
+    {reply : responder.write.Reply} {on : responder.Transport} {out : Slice U8}
+    {ask : responder.Ask} (bad : badClassB reply = true) :
+    responder.resolve.Server.standard MI s q reply on out ask =
+      responder.write.Server.finish MI s q { reply with rcode := responder.write.REFUSED } on out := by
+  unfold responder.resolve.Server.standard
+  rw [bad_eq]
+  simp only [bad, ↓reduceIte]
+
+end Standard
 
 end DnsEffect.Responder.Resolve

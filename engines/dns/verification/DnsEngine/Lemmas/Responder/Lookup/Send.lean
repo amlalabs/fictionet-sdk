@@ -77,17 +77,19 @@ held SOA with another TTL (a negative answer's) or a CNAME made from a held
 DNAME. -/
 theorem fromZones_send {held : List Dns.RR} (hheld : ∀ a ∈ held, HeldSend a) {x : Dns.RR}
     (hx : FromZones held x) (httl : x.ttlRaw.val < 2 ^ 31) : HeldSend x := by
-  rcases hx with ⟨a, ha, hxa⟩ | ⟨a, ha, hsoa, ⟨-, hxa⟩⟩ | ⟨d, hd, hdt, ⟨hct, hcl, htl, ⟨n, hn, hv⟩⟩⟩
+  rcases hx with ⟨a, ha, hxa⟩ | ⟨a, ha, hsoa, hxa'⟩ | ⟨d, hd, hdt, hrest⟩
   · obtain ⟨h1, h2, h3, h4⟩ := hheld a ha
     rw [hxa]
     exact ⟨h1, h2, h3, h4⟩
-  · obtain ⟨-, h2, h3, -⟩ := hheld a ha
+  · obtain ⟨-, hxa⟩ := hxa'
+    obtain ⟨-, h2, h3, -⟩ := hheld a ha
     rw [hxa]
     refine ⟨httl, h2, h3, fun h => ?_⟩
     simp only at h
     rw [hsoa] at h
     exact absurd h (by decide)
-  · obtain ⟨-, -, h3, -⟩ := hheld d hd
+  · obtain ⟨hct, hcl, -, -⟩ := hrest
+    obtain ⟨-, -, h3, -⟩ := hheld d hd
     refine ⟨httl, ?_, by rw [hcl]; exact h3, fun h => ?_⟩
     · rw [hct]; simp only [Dns.RRType.cname]
       exact {
@@ -100,10 +102,11 @@ a held RR's, at most a held SOA's (the negative answer's TTL, RFC 2308 5), or
 a held DNAME's (RFC 6672 3.1). -/
 theorem fromZones_ttl {held : List Dns.RR} (hheld : ∀ a ∈ held, HeldSend a) {x : Dns.RR}
     (hx : FromZones held x) : x.ttlRaw.val < 2 ^ 31 := by
-  rcases hx with ⟨a, ha, hxa⟩ | ⟨a, ha, -, ⟨hle, -⟩⟩ | ⟨d, hd, -, ⟨-, -, htl, -⟩⟩
+  rcases hx with ⟨a, ha, hxa⟩ | ⟨a, ha, -, hle⟩ | ⟨d, hd, -, hrest⟩
   · rw [hxa]; exact (hheld a ha).ttl
-  · exact Nat.lt_of_le_of_lt hle (hheld a ha).ttl
-  · rw [htl]; exact (hheld d hd).ttl
+  · exact Nat.lt_of_le_of_lt hle.1 (hheld a ha).ttl
+  · obtain ⟨-, -, htl, -⟩ := hrest
+    rw [htl]; exact (hheld d hd).ttl
 
 /-- Every RR of a reply the lookup builds (`AllFrom`) carries `HeldSend`. -/
 theorem allFrom_send (MI : responder.Memory M Z R B O S X) {config : responder.Config}
@@ -129,6 +132,32 @@ theorem full_additionalRRs (payload : Std.U16) (Q : responder.read.Query) (rp : 
     (q : Dns.Question) (L : Secs) : (fullOf payload Q rp q L).additionalRRs = L.gl ++ L.ex := by
   unfold fullOf
   rw [DnsResponderTrunc.reply_additionalRRs]
+
+/-- `Dns.SenderRules` by name. -/
+structure SenderParts (m : Dns.Message) : Prop where
+  z : m.header.z.val < 4
+  rcode : m.rcode ≤ Dns.Rcode.baseLimit m.header.qr ∨
+    (m.header.qr = true ∧ m.rcode = 9) ∨
+    (m.header.qr = true ∧ m.rcode = Dns.Rcode.badVers ∧ m.opt?.isSome)
+  ttl : ∀ r ∈ m.records, r.ttlRaw.val < 2 ^ 31
+  notQuery : ∀ r ∈ m.records, Dns.RRType.isQueryOnly r.type.val = false
+  srv : ∀ r ∈ m.records, r.type.val = 33 → r.rclass.val = Dns.RRClass.inet →
+    ∃ fixed n, r.rdata = .fields fixed [n] [] ∧ fixed.length = 6 ∧ n.Valid
+  anyClass : ∀ r ∈ m.additional,
+    (∀ x, r = .rr x → x.rclass.val = Dns.RRClass.any → Dns.isTsigOrSig0 r = true)
+  notAny : ∀ r ∈ m.answer ++ m.authority, r.rclass.val ≠ Dns.RRClass.any
+  notAxfr : ∀ r ∈ m.answer ++ m.authority, r.type.val ≠ 250
+  tsig : ∀ r ∈ m.additionalRRs, r.type.val = 250 → r.rclass.val = Dns.RRClass.any ∧ r.ttlRaw.val = 0
+  opt : ∀ o, m.opt? = some o → o.z.val = 0 ∧ ∀ op ∈ o.options, op.code.val ≠ 65535
+  tsigLast : ∀ pre x post, m.additional = pre ++ x :: post → Dns.isTsigOrSig0 x = true → post = []
+  question : m.header.opcode.val = 0 → m.question.length ≤ 1
+
+theorem SenderParts.rules {m : Dns.Message} (h : SenderParts m) : Dns.SenderRules m := by
+  have h1 := h.z; have h2 := h.rcode; have h3 := h.ttl; have h4 := h.notQuery; have h5 := h.srv
+  have h6 := h.anyClass; have h7 := h.notAny; have h8 := h.notAxfr; have h9 := h.tsig; have h10 := h.opt
+  have h11 := h.tsigLast; have h12 := h.question
+  unfold Dns.SenderRules
+  tauto
 
 /-- `Dns.SenderRules` for the full reply of a complete answer: Z clear and
 the RCODE a response may carry (RFC 1035 4.1.1, RFC 6672 3.2), every RR
@@ -160,7 +189,10 @@ theorem senderRules_full (query : Slice U8) (h12 : 12 ≤ query.val.length) (Q :
     cases r with
     | opt o => exact Or.inl ⟨o, rfl⟩
     | rr x => exact Or.inr ⟨x, rfl, (full_additional_rr payload Q rp q L x).mp hr⟩
-  refine ⟨?_, ?_, ?_, ⟨?_, ?_, ?_, ⟨?_, ?_, ?_, ⟨?_, ?_, ?_⟩⟩⟩⟩
+  apply SenderParts.rules
+  refine {
+    z := ?_, rcode := ?_, ttl := ?_, notQuery := ?_, srv := ?_, anyClass := ?_, notAny := ?_,
+    notAxfr := ?_, tsig := ?_, opt := ?_, tsigLast := ?_, question := ?_ }
   · rw [full_header]; exact ez
   · left
     rw [hrcv, full_header]

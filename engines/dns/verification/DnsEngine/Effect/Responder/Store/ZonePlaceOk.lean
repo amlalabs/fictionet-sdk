@@ -69,10 +69,10 @@ theorem zone_place_ok_effect (s : responder.Server M Z R B O S X) (origin : Slic
       obtain ⟨b, hb, h⟩ := bind_ok_iff.mp h
       cases b
       · rw [ite_no Bool.false_ne_true] at h
-        rw [← ok_inj h]
+        rw [← DnsEffect.Lib.ok_inj h]
         exact ZonePlaceOk.Run.topClear hbest hb
       · rw [ite_yes rfl] at h
-        rw [← ok_inj h]
+        rw [← DnsEffect.Lib.ok_inj h]
         exact ZonePlaceOk.Run.topData hbest hb
     | some p =>
       obtain ⟨o, ho, h⟩ := bind_ok_iff.mp h
@@ -85,25 +85,25 @@ theorem zone_place_ok_effect (s : responder.Server M Z R B O S X) (origin : Slic
         obtain ⟨d, hd, h⟩ := bind_ok_iff.mp h
         cases c with
         | none =>
-          have e : d = false := (ok_inj hd).symm
+          have e : d = false := (DnsEffect.Lib.ok_inj hd).symm
           subst e
           rw [ite_no Bool.false_ne_true] at h
-          rw [← ok_inj h]
+          rw [← DnsEffect.Lib.ok_inj h]
           exact ZonePlaceOk.Run.notDelegated hbest outer hc
         | some c =>
-          have e : d = true := (ok_inj hd).symm
+          have e : d = true := (DnsEffect.Lib.ok_inj hd).symm
           subst e
           rw [ite_yes rfl] at h
           obtain ⟨b1, hb1, h⟩ := bind_ok_iff.mp h
           cases b1
           · rw [ite_no Bool.false_ne_true] at h
-            rw [← ok_inj h]
+            rw [← DnsEffect.Lib.ok_inj h]
             exact ZonePlaceOk.Run.delegatedClear hbest outer hc hb1
           · rw [ite_yes rfl] at h
-            rw [← ok_inj h]
+            rw [← DnsEffect.Lib.ok_inj h]
             exact ZonePlaceOk.Run.delegatedData hbest outer hc hb1
       · rw [ite_yes rfl] at h
-        rw [← ok_inj h]
+        rw [← DnsEffect.Lib.ok_inj h]
         exact ZonePlaceOk.Run.apex hbest outer
   · intro hr
     cases hr with

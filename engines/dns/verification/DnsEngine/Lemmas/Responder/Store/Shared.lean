@@ -175,9 +175,9 @@ theorem Cuts.of_view {s s' : responder.Server M Z R B O S X} (hv : SameView MI s
 theorem cutsOf_grow (origin : Dns.Name) (rs rs' : List Dns.RR) (h : ∀ r ∈ rs, r ∈ rs') :
     ∀ c ∈ cutsOf origin rs, ∃ c' ∈ cutsOf origin rs', Dns.Name.AtOrBelow c c' := by
   intro c hc
-  obtain ⟨r, hr⟩ := (cutsOf_source origin rs).1 c hc
+  obtain ⟨r, hr⟩ := (cutsOf_source origin rs).source c hc
   obtain rfl := hr.name_eq
-  exact (cutsOf_source origin rs').2.2 r (h r hr.mem) hr.ns hr.below hr.ne_origin
+  exact (cutsOf_source origin rs').cover r (h r hr.mem) hr.ns hr.below hr.ne_origin
 
 /-- Zone `b` is of the CLASS with the name at or below its origin, of `l`
 labels, the most of every such zone below index `i`. -/

@@ -11,6 +11,7 @@ import DnsEngine.Effect.Tick.Expire
 import DnsEngine.Effect.Retry.Restart
 import DnsEngine.Effect.Retry.Spend
 import DnsEngine.Effect.Retry.RetryTcp
+import DnsEngine.Effect.Retry.RouteFacts
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -32,6 +33,26 @@ private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : 
 
 /-! ## `tick.Dns.udp_route` and `tick.Dns.expire` -/
 
+/-- The UDP route `udp_route_rfc` states, by name: from `loc` with the
+chosen port toward `rem`, of one family, fresh for `id`. -/
+@[mk_iff udpRouteSource_iff]
+structure UdpRouteSource (s0 : Dns L S A C Q P X) (id port : Std.U16) (route : Route)
+    (loc rem : Endpoint) : Prop where
+  route_eq : route = .Udp loc rem
+  port_eq : loc.port = port
+  family : Dns.Endpoint.SameFamily epOf(loc) epOf(rem)
+  fresh : tick.Dns.fresh s0 route id = ok true
+
+/-- What `udp_route_rfc` states, by name. -/
+@[mk_iff udpRouteFacts_iff]
+structure UdpRouteFacts (s0 : Dns L S A C Q P X) (id port : Std.U16) (route : Route) : Prop where
+  range : Dns.QueryPortRange portOf(port)
+  not_excluded : portOf(port) ∉ (s0.config.excluded.val.take s0.config.excluded_count.val).map
+    (fun p : Std.U16 => Fin.mk p.bv.toNat p.bv.isLt)
+  source : ∃ loc rem, route = .Udp loc rem ∧ loc.port = port ∧
+    Dns.Endpoint.SameFamily epOf(loc) epOf(rem) ∧
+    tick.Dns.fresh s0 route id = ok true
+
 /-- RFC 5452 9.2, RFC 791 3.1, RFC 8200 3: when `tick::Dns::udp_route` selects
 a UDP route, its source port lies in `Dns.QueryPortRange`, is not in the
 configured exclusions, has `Dns.Endpoint.SameFamily` with the server, and is
@@ -51,17 +72,18 @@ theorem udp_route_rfc
   -- the slot's range is not needed: `udp_route` reads the row itself (`UdpRouteRun.found`)
   have _ := hslot
   obtain ⟨bu, hbu, hbu_iff, -⟩ := DnsEngineConfig.usable_port_rfc self.config port hx
-  cases (DnsEffect.Tick.udp_route_effect _ _ _ _ _ _).mp hroute with
-  | found use _ _ _ _ _ _ _ src _ =>
+  match (DnsEffect.Tick.udp_route_effect _ _ _ _ _ _).mp hroute with
+  | .found (use := use) (src := src) .. =>
     have hbt : bu = true := DnsEffect.Lib.ok_inj (hbu.symm.trans use)
     obtain ⟨hrange, hnex⟩ := hbu_iff.mp hbt
-    refine ⟨hrange, hnex, ?_⟩
-    obtain ⟨loc, rem, hsome⟩ := ((DnsEffect.Tick.udp_source_effect _ _ _ _ _ _).mp src).some
-    obtain ⟨hr, hport, hwide, hfresh⟩ := hsome
-    refine ⟨loc, rem, ?_⟩
-    refine ⟨hr, hport, ?_, hfresh⟩
-    simp [Dns.Endpoint.SameFamily, hwide, List.length_map, List.length_take,
-      loc.addr.property, rem.addr.property]
+    obtain ⟨loc, rem, hs⟩ := ((DnsEffect.Tick.udp_source_effect _ _ _ _ _ _).mp src).some
+    have hfam : Dns.Endpoint.SameFamily epOf(loc) epOf(rem) := by
+      simp [Dns.Endpoint.SameFamily, hs.wide_eq, List.length_map, List.length_take,
+        loc.addr.property, rem.addr.property]
+    exact (udpRouteFacts_iff ..).mp
+      { range := hrange, not_excluded := hnex,
+        source := ⟨loc, rem, (udpRouteSource_iff ..).mp
+          { route_eq := hs.route_eq, port_eq := hs.port_eq, family := hfam, fresh := hs.fresh }⟩ }
 
 /-- RFC 1035 7.1: when a lookup's work counter has reached 0 (`remaining = 0`,
 having used all `lim.work` units of `Dns.Resolver.RequestLimits`) after its last
@@ -132,15 +154,16 @@ theorem expire_exhausted_rfc
     scalar_tac
   by_cases hdl : (self.lookups.rows.val[slot.val]'(by rw [self.lookups.rows.property]; exact hslot_lt)).request.deadline <= self.now
   · obtain ⟨s', hs'⟩ := hfin .Timeout
-    refine ⟨true, .Timeout, s', ?_⟩
-    refine ⟨(DnsEffect.Tick.expire_effect _ _ _ _).mpr (.timeout hslot_eq hnslot hidx hdl hs'), hs',
-      ?_, fun _ => ⟨by decide, by decide⟩⟩
+    refine ⟨true, .Timeout, s', ExpireStopped.out
+      { expire := (DnsEffect.Tick.expire_effect _ _ _ _).mpr (.timeout hslot_eq hnslot hidx hdl hs'),
+        finish := hs', exhaustion := ?_, not_absence := fun _ => ⟨by decide, by decide⟩ }⟩
     simp only [hrem, show (0#u32).val = 0 from rfl, Nat.sub_zero, decide_true]
     exact ⟨Nat.le_refl _, hret, fun _ _ => ⟨rfl, rfl⟩⟩
   · obtain ⟨s', hs'⟩ := hfin .Exhausted
-    refine ⟨true, .Exhausted, s', ?_⟩
-    refine ⟨(DnsEffect.Tick.expire_effect _ _ _ _).mpr
-      (.exhausted hslot_eq hnslot hidx hdl hrem hnxt hs'), hs', ?_, fun _ => ⟨by decide, by decide⟩⟩
+    refine ⟨true, .Exhausted, s', ExpireStopped.out
+      { expire := (DnsEffect.Tick.expire_effect _ _ _ _).mpr
+          (.exhausted hslot_eq hnslot hidx hdl hrem hnxt hs'),
+        finish := hs', exhaustion := ?_, not_absence := fun _ => ⟨by decide, by decide⟩ }⟩
     simp only [hrem, show (0#u32).val = 0 from rfl, Nat.sub_zero, decide_true]
     exact ⟨Nat.le_refl _, hret, fun _ _ => ⟨rfl, rfl⟩⟩
 

@@ -34,14 +34,14 @@ def RecordOk (work retry : Nat) (es : List Sent) : Prop :=
 
 theorem recordOk_of_rowOk {cfg : Config P X} {p : Pending S A}
     (h : RowOk cfg p) : RecordOk cfg.work_limit.val cfg.retry_limit.val (recordOf p) := by
-  have _hs1 := h; obtain ⟨hw, hj⟩ := _hs1.count_ok
+  have hw := h.count_ok.work
   refine ⟨?_, fun j tcp => ?_⟩
   · unfold recordOf
     rw [List.length_take]
     omega
   · cases tcp
-    · exact (hj j).1.1
-    · exact (hj j).1.2
+    · exact h.count_ok.udp_le j
+    · exact h.count_ok.tcp_le j
 
 /-- RFC 1035 7.1 and RFC 1123 6.1.3.3 (1) over every run: see the module
 comment. -/
@@ -62,7 +62,7 @@ theorem lookups_within_limits (inst : message.Octets B)
 limit of 2 and one send per server. -/
 theorem recordOk_witness :
     RecordOk 2 1 [{ Sent.ZERO with server := 0#u8, tcp := false }, { Sent.ZERO with server := 1#u8, tcp := false }] := by
-  refine ⟨by decide, fun j tcp => ?_⟩
+  refine ⟨by simp, fun j tcp => ?_⟩
   unfold sendsIn
   cases tcp <;> by_cases h0 : j = 0 <;> by_cases h1 : j = 1 <;> simp_all
 

@@ -216,7 +216,7 @@ theorem zone_place_ok_place (hlaw : DnsResponderArena.MemoryLawful MI) {config :
       have hyp : y ∈ zoneRRs MI s p.val := (mem_zoneRRs MI s _ y).mpr ⟨q.val, hj, by rw [hyz], hy⟩
       have hyt : y.type.val = Dns.RRType.ns := by
         rw [(rrOf_fields hy).1, fin16_val, hyk, NS_val]; rfl
-      obtain ⟨c, hc, hyc⟩ := (cutsOf_props onp (zoneRRs MI s p.val)).2.2 y hyp hyt hyb hyn
+      obtain ⟨c, hc, hyc⟩ := (cutsOf_source onp (zoneRRs MI s p.val)).cover y hyp hyt hyb hyn
       refine ⟨c, ?_, DnsResponderStoreShare.below_tr hny hyc⟩
       rw [cutsAt_of MI s hpl, orgOf_nameAt MI s hpl honp]
       exact hc

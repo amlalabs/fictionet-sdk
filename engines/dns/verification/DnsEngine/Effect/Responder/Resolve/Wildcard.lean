@@ -217,7 +217,8 @@ theorem to_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
         exact .pass (.taken lt' read selects ht octets view owner) step (to_walk h)
       · simp only [↓reduceIte] at h
         have cell : At MI s z star qtype cname i row true := .taken lt' read selects ht octets view owner
-        obtain ⟨⟨ra, s1, reply1⟩, add, h⟩ := bind_inv h
+        obtain ⟨ra, s1, reply1, hbind⟩ := bind_inv3 h
+        have add := hbind.run; have h := hbind.rest
         simp only [uncurry_apply_pair] at h
         cases ra with
         | Ok d =>
@@ -245,7 +246,8 @@ theorem to_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
       by_cases zero : added = 0#i32
       · subst zero
         simp only [↓reduceIte] at h
-        obtain ⟨⟨r, s1, reply1⟩, neg, h⟩ := bind_inv h
+        obtain ⟨r, s1, reply1, hbind⟩ := bind_inv3 h
+        have neg := hbind.run; have h := hbind.rest
         simp only [uncurry_apply_pair] at h
         cases r with
         | Ok u =>
@@ -258,7 +260,8 @@ theorem to_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
           obtain ⟨rfl, rfl, rfl⟩ := triple_inj h
           exact .nodata (r := .Err ()) past neg
       · simp only [eq_false zero, ↓reduceIte] at h
-        obtain ⟨⟨r, s1, reply1⟩, addl, h⟩ := bind_inv h
+        obtain ⟨r, s1, reply1, hbind⟩ := bind_inv3 h
+        have addl := hbind.run; have h := hbind.rest
         simp only [uncurry_apply_pair] at h
         cases r with
         | Ok u =>
@@ -303,5 +306,11 @@ theorem wildcard_effect (MI : responder.Memory M Z R B O S X) (s : responder.Ser
     responder.resolve.Server.wildcard MI s reply z at_ len star = ok (res, s', reply') ↔
       Wildcard.Run MI s reply z at_ len star res s' reply' :=
   ⟨Wildcard.to_run, Wildcard.of_run⟩
+
+namespace Wildcard
+
+variable {MI : responder.Memory M Z R B O S X}
+
+end Wildcard
 
 end DnsEffect.Responder.Resolve

@@ -1,4 +1,5 @@
 import DnsEngine.Top.Acceptance.Fixtures
+import DnsEngine.Effect.Dns.Pushed
 import DnsEngine.Effect.Config.TablesValid
 import DnsEngine.Effect.Dns.Enqueue
 import DnsEngine.Effect.Lib.AddressIsOf
@@ -100,11 +101,9 @@ def multiQdBytes : List U8 :=
 
 def multiQdSl : Slice U8 := sl multiQdBytes (by simp [multiQdBytes]; scalar_tac)
 
-def rootA : Dns.Question := ⟨[], ⟨1, by decide⟩, ⟨1, by decide⟩⟩
-
 def multiQdMsg : Dns.Message where
   header := Dns.decodeHeader (multiQdBytes.map (fun b : U8 => UInt8.ofBitVec b.bv))
-  question := [rootA, rootA]
+  question := [sampleDnsQ1, sampleDnsQ1]
   answer := []
   authority := []
   additional := []
@@ -187,10 +186,12 @@ theorem slots_new_ok {T : Type} (N : Usize) (inst : core.marker.Copy T) (empty :
 theorem queue_push_empty_ok {T : Type} (item : T) :
     ∃ q, fictionet_core.queue.Queue.push (emptyQueue T 1#usize) item =
       ok (core.result.Result.Ok (), q) := by
-  obtain ⟨r, q', hpush, hcase⟩ := QueueProofs.push_spec (emptyQueue T 1#usize) [] (emptyQueue_holds T) item
-  rcases hcase with ⟨_, rfl, _⟩ | ⟨hle, _, _⟩
-  · exact ⟨q', hpush⟩
-  · exfalso; simp at hle
+  obtain ⟨po⟩ := DnsEffect.Dns.push_named (emptyQueue T 1#usize) [] (emptyQueue_holds T) item
+  match po with
+  | { r := r, q' := q', run := hpush, pushed := hcase } =>
+  cases hcase with
+  | stored _ hr _ => subst hr; exact ⟨q', hpush⟩
+  | full hle _ _ => exfalso; simp at hle
 
 theorem sampleCfg_tables_valid : Config.tables_valid sampleCfg = ok true := by
   rw [DnsEffect.Config.tables_valid_eq sampleCfg DnsEffect.Lib.addressIsOf
@@ -213,7 +214,7 @@ theorem sampleCfg_new_exists :
   exact ⟨_, (DnsEffect.Lib.dns_new_effect sampleCfg _).mpr
     (.built (s := { mkDns sampleCfg sl (Array.repeat 1#usize Connection.ZERO) 0#usize
         (emptyQueue Queued 1#usize) 0#u64 0#u64 with rtts := sr })
-      checks sampleCfg_tables_valid hq hp hsl hsr (by constructor <;> rfl))⟩
+      checks sampleCfg_tables_valid hq hp hsl hsr (by constructor <;> simp [mkDns]))⟩
 
 theorem rootNm_valid : names.Name.valid rootNm = ok true := by
   obtain ⟨r, hr, hiff⟩ := DnsEngineNames.name_valid_rfc rootNm
@@ -296,7 +297,7 @@ theorem sampleEng_udp_route :
       ok (some (.Udp { ep53 with port := 5300#u16 } epSrv)) :=
     (DnsEffect.Tick.udp_source_effect _ _ _ _ _ _).mpr
       (.found (i := 0#usize) (by decide) hrow0 (array_make1_idx0 epSrv (by decide))
-        (array_make1_idx0 Address.ZERO (by decide)) (by decide)
+        (array_make1_idx0 Address.ZERO (by simp)) (by decide)
         (array_make1_idx0 ep53 (by decide)) hfit hfresh
         (fun j hj => absurd hj (Nat.not_lt_zero _)))
   have hready : lookup.ready samplePending1 0#usize sampleEngWithLookup.now = ok true := by
@@ -410,7 +411,7 @@ theorem sliceServer_stage_len : sliceServer.arenas.stage.val.length = 512 := by
 
 theorem sliceServer_sections_len : sliceServer.arenas.sections.val.length = 2 := by
   show (sl [responder.write.EMPTY, responder.write.EMPTY] _).val.length = 2
-  rw [sl_val]; rfl
+  rw [sl_val]; simp
 
 theorem sliceServer_stage : ∃ s, DnsResponderArena.sliceRef.as_ref sliceServer.arenas.stage = ok s ∧
     1 ≤ s.length ∧ s.length + 65600 ≤ Usize.max := by

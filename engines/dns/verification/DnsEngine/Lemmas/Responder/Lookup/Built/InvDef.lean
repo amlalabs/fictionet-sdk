@@ -75,6 +75,14 @@ theorem addrRow_type {MI : responder.Memory M Z R B O S X} {s : responder.Server
   rw [hty, DnsResponderStore.fin16_val]
   exact h h2 hil
 
+/-- The rows `L` a reply stands for: built, from the zones, open after
+`ph`. -/
+structure InvRows (MI : responder.Memory M Z R B O S X) (held : List Dns.RR) (ph : responder.resolve.Part)
+    (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (L : Secs) : Prop where
+  built : Built MI s rp L
+  allFrom : AllFrom held L
+  isOpen : L.Open ph
+
 /-- What holds between the lookup's steps: the store invariant, the same RRs
 held, and rows standing for RRs from them, the sections after `ph` empty. -/
 structure Inv (MI : responder.Memory M Z R B O S X) (config : responder.Config) (held : List Dns.RR)
@@ -82,7 +90,7 @@ structure Inv (MI : responder.Memory M Z R B O S X) (config : responder.Config) 
     Prop where
   good : DnsResponderStore.StoreGood MI config s
   data : (dataOf MI s).held = held
-  rows : ∃ L, Built MI s rp L ∧ AllFrom held L ∧ L.Open ph
+  rows : ∃ L, InvRows MI held ph s rp L
 
 
 end DnsResponderLookupBuilt

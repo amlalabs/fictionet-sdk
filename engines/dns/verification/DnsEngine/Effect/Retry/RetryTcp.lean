@@ -49,8 +49,9 @@ inductive RetryTcpRun (s : Dns L S A C Q P X) (slot server : Usize) : Dns L S A 
 
 private theorem retry_tcp_of_run {s s' : Dns L S A C Q P X} {slot server : Usize}
     (run : RetryTcpRun s slot server s') : retry.Dns.retry_tcp s slot server = ok s' := by
-  cases run with
-  | @run s1 _ row keep restart read eligible spend =>
+  match run with
+  | .run (s1 := s1) (row := row) (keep := keep) (restart := restart) (read := read)
+      (eligible := eligible) (spend := spend) =>
     unfold retry.Dns.retry_tcp
     simp only [retryTcpSwitched] at eligible
     rw [restart, bind_ok, rows_index_mut _ slot _ read]
@@ -112,8 +113,9 @@ theorem RetryTcpRun.same {s s' : Dns L S A C Q P X} {slot server : Usize}
     apply hp
     simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at h ⊢
     exact Or.inr h
-  cases run with
-  | @run s1 _ row keep restart read eligible spend =>
+  match run with
+  | .run (s1 := s1) (row := row) (keep := keep) (restart := restart) (read := read)
+      (eligible := eligible) (spend := spend) =>
     have hs1 : p.Same s s1 := by
       obtain ⟨s0, row0, clear, hs1⟩ : ∃ (s0 : Dns L S A C Q P X) (row0 : Pending S A),
           tick.Dns.clear_queries s slot = ok s0 ∧ s1 = withRow s0 slot (restarted row0 s0.now) := by

@@ -131,22 +131,23 @@ at a time. -/
 theorem again_copy_content {fr len at_ : Usize} {out0 : Slice U8} (hfr : fr.val + len.val ≤ at_.val)
     (ho : at_.val + len.val ≤ out0.length) {i : Usize} {out out' : Slice U8}
     (w : DnsEffect.Responder.Write.AgainCopy fr len at_ i out out') :
-    i.val ≤ len.val → out.val = DnsResponderEcho.copied out0.val out0.val fr.val at_.val i.val →
-      out'.val = DnsResponderEcho.copied out0.val out0.val fr.val at_.val len.val := by
+    i.val ≤ len.val → out.val = DnsEffect.Responder.Names.copied out0.val out0.val fr.val at_.val i.val →
+      out'.val = DnsEffect.Responder.Names.copied out0.val out0.val fr.val at_.val len.val := by
   have ho' : at_.val + len.val ≤ out0.val.length := ho
-  induction w with
-  | @done i out stop => intro hi hout; rw [hout, show i.val = len.val by omega]
-  | @step i next out out1 r b more read inside write succ rest ih =>
+  match w with
+  | .done (i := i) (out := out) (stop := stop) => intro hi hout; rw [hout, show i.val = len.val by omega]
+  | .step (i := i) (out := out) (b := b) (more := more) (read := read) (write := write) (succ := succ)
+      (rest := rest) .. =>
     intro hi hout
     have hlen : out.val.length = out0.val.length := by
-      rw [hout]; exact DnsResponderEcho.copied_length _ _ _ _ _ (by omega) (by omega)
+      rw [hout]; exact DnsEffect.Responder.Names.copied_length _ _ _ _ _ (by omega) (by omega)
     have hk : fr.val + i.val < out.val.length := by omega
     have hb : b = out0.val[fr.val + i.val]'(by omega) := by
       rw [List.getElem?_eq_getElem hk, Option.some.injEq] at read
-      rw [← read, List.getElem_of_eq hout, DnsResponderEcho.copied_getElem _ _ _ _ _ (by omega) (by omega)]
+      rw [← read, List.getElem_of_eq hout, DnsEffect.Responder.Names.copied_getElem _ _ _ _ _ (by omega) (by omega)]
       have hc : ¬ (at_.val ≤ fr.val + i.val ∧ fr.val + i.val < at_.val + i.val) := by omega
       simp only [hc, ↓reduceDIte]
-    apply ih (by omega)
+    apply again_copy_content hfr ho rest (by omega)
     rw [write, hout, hb, succ]
     exact DnsResponderEcho.copied_set out0.val out0.val fr.val at_.val i.val (by omega) (by omega)
 
@@ -172,24 +173,26 @@ theorem stage_again_prefix (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
     {a : Usize} {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
     (h : responder.write.Server.stage_again MI s rp fr len = ok (some a, s', rp')) :
     ∃ (t : S) (st' : Slice U8) (i : Usize), StageAgainPrefixAt MI s rp fr len st a s' rp' t st' i := by
-  obtain ⟨out, back, hm, _hr6⟩ := hlaw.stage s.arenas.stage; obtain ⟨hr, hback⟩ := _hr6
-  rw [hst, ok.injEq] at hr; subst hr
-  cases (DnsEffect.Responder.Write.stage_again_effect MI s rp fr len (some a) s' rp').mp h with
-  | @copied out0 out1 back0 i view source room copy grown =>
-    rw [hm, ok.injEq, Prod.mk.injEq] at view
-    obtain ⟨e1, e2⟩ := view
-    subst e1 e2
-    have hv' := again_copy_content (out0 := st) source room copy (by simp) (by simp [DnsResponderEcho.copied])
+  obtain ⟨out, back, v⟩ := hlaw.stage s.arenas.stage
+  have e : st = out := by have := v.as_ref; rw [hst, ok.injEq] at this; exact this
+  subst e
+  have run := (DnsEffect.Responder.Write.stage_again_effect MI s rp fr len (some a) s' rp').mp h
+  match run with
+  | .copied (out' := out1) (i := i) (view := view) (source := source) (room := room) (copy := copy)
+      (grown := grown) =>
+    rw [v.as_mut, ok.injEq, Prod.mk.injEq] at view
+    obtain ⟨rfl, rfl⟩ := view
+    have hv' := again_copy_content (out0 := st) source room copy (by simp) (by simp [DnsEffect.Responder.Names.copied])
     have hl1 : out1.length = st.length := by
       simp only [Slice.length]; rw [hv']
-      exact DnsResponderEcho.copied_length _ _ _ _ _ (by simp [Slice.length] at *; omega)
+      exact DnsEffect.Responder.Names.copied_length _ _ _ _ _ (by simp [Slice.length] at *; omega)
         (by simp [Slice.length] at *; omega)
     refine ⟨back out1, out1, i, {
-      server_eq := rfl, stage_ref := hback out1 hl1, len_eq := hl1, at_eq := rfl,
+      server_eq := rfl, stage_ref := v.write_back out1 hl1, len_eq := hl1, at_eq := rfl,
       reply_eq := rfl, staged_val := grown, src_le := source, dst_le := by omega, prefix_eq := ?_ }⟩
     have h3 : rp.staged.val ≤ st.length := by omega
     rw [hv', grown]
-    unfold DnsResponderEcho.copied
+    unfold DnsEffect.Responder.Names.copied
     have hst1 : (st.val.take rp.staged.val).length = rp.staged.val := by
       simp only [List.length_take, Slice.length] at h3 ⊢; omega
     have hst2 : ((st.val.drop fr.val).take len.val).length = len.val := by
@@ -223,28 +226,6 @@ theorem valid_append {a b : Dns.Name} (ha : ∀ l ∈ a, Dns.Label.Valid l) (hb 
 theorem map_drop_u8 (x : List Std.U8) (a : Nat) :
     (x.drop a).map u8b = (wireOf x).drop a := by simp [wireOf, List.map_drop]; rfl
 
-/-- The parts of a `dname` prefix, by name. -/
-structure ShapeParts (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
-    (d at_ : Usize) (row : responder.RecordRow) (pre : Usize) (st o : Slice U8)
-    (above labels up skipped : Usize) : Prop where
-  read : responder.store.Server.record MI s d = ok row
-  view : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st
-  octets : responder.store.Server.octets MI s = ok o
-  ownerLabels : zones.labels o row.owner = ok above
-  nameLabels : zones.labels st at_ = ok labels
-  up_ : labels.val = up.val + above.val
-  skipped_eq : zones.skip st at_ up = ok skipped
-  prefix_ : skipped.val = pre.val + at_.val
-
-theorem shape_parts {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
-    {d at_ : Usize} {row : responder.RecordRow} {pre : Usize}
-    (h : DnsEffect.Responder.Resolve.Dname.Shape MI s d at_ row pre) :
-    ∃ st o above labels, ∃ up skipped, ShapeParts MI s d at_ row pre st o above labels up skipped := by
-  cases h with
-  | mk read view octets ownerLabels nameLabels up_ hskip prefix_ =>
-    exact ⟨_, _, _, Exists.intro _ (Exists.intro _ (Exists.intro _
-      (ShapeParts.mk read view octets ownerLabels nameLabels up_ hskip prefix_)))⟩
-
 /-! ## DNAME -/
 
 /-- `dname` for the DNAME row `d` and the name at `at_`: the DNAME, then a
@@ -264,20 +245,21 @@ theorem dname_answer_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
   have hyh := held_of_row MI s _ hil hrow.rr
   rw [hI.data] at hyh
   obtain ⟨Ls, hLs⟩ := stageLen_of MI hlaw s
-  cases (DnsEffect.Responder.Resolve.dname_effect MI s rp d at_ len r s' rp').mp h with
-  | onceFull once => exact ⟨fun h => (by cases h), fun _ _ h => (by cases h)⟩
-  | long once shape newLen tooLong =>
+  have run := (DnsEffect.Responder.Resolve.dname_effect MI s rp d at_ len r s' rp').mp h
+  match run with
+  | .onceFull .. => exact ⟨fun h => (by cases h), fun _ _ h => (by cases h)⟩
+  | .long (once := once) .. =>
     obtain ⟨-, hadd1⟩ := add_once_inv MI hlaw hI d hd once
     exact ⟨fun _ => (hadd1 rfl).head _ _ _, fun _ _ h => (by cases h)⟩
-  | @short s1 s2 rp1 rp2 row pre i3 res once shape newLen fits tail =>
+  | .short (s1 := s1) (reply1 := rp1) (pre := pre) (t := i3) (once := once) (shape := shape)
+      (newLen := newLen) (fits := fits) (tail := tail) .. =>
   obtain ⟨-, hadd1⟩ := add_once_inv MI hlaw hI d hd once
   have hm1 := add_once_moves MI hlaw rp.staged.val Ls s rp d le_rfl hLs once
   have I1 := hadd1 rfl
   have hn1 := hn.moves hm1 hlaw
-  obtain ⟨st1, o, above, labels, _hp⟩ := shape_parts shape
-  obtain ⟨up, skipped, sp⟩ := _hp
-  have read := sp.read; have hst1 := sp.view; have hoc := sp.octets; have nameLabels := sp.nameLabels
-  have up_ := sp.up_; have skip := sp.skipped_eq; have prefix_ := sp.prefix_
+  match shape with
+  | .mk (st := st1) (o := o) (up := up) (read := read) (view := hst1) (octets := hoc) (nameLabels := nameLabels)
+      (up_ := up_) (skip := skip) (prefix_ := prefix_) .. =>
   rw [hm1.keeps.record, hrec, ok.injEq] at read
   subst read
   -- the name at `at_`, its labels and the octets of its first `up` labels
@@ -305,7 +287,7 @@ theorem dname_answer_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
   have hov : octetsOf MI s = wireOf o.val := by
     obtain ⟨oc', hoc', hov⟩ := DnsResponderStore.octets_ok MI hlaw s
     have hoc1 : responder.store.Server.octets MI s1 = responder.store.Server.octets MI s := by
-      obtain ⟨t1, t2, he, _hr5⟩ := hm1.keeps; obtain ⟨-, -⟩ := _hr5; rw [he]; rfl
+      obtain ⟨t1, t2, at_⟩ := hm1.keeps; rw [at_.eq]; rfl
     rw [hoc1, hoc', ok.injEq] at hoc; rw [hov, hoc]
   have hB : wireOf ((o.val.drop ((recordRows MI s)[d.val]'hil).data.val).take
       ((recordRows MI s)[d.val]'hil).data_len.val) = t.flat := by
@@ -318,10 +300,11 @@ theorem dname_answer_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
     omega
   have hi3le : i3.val ≤ 255 := by rw [DnsEffect.Responder.Names.NAME_MAX_val] at fits; exact fits
   obtain ⟨Ls1, hLs1⟩ := stageLen_of MI hlaw s1
-  cases tail with
-  | againFull again => exact ⟨fun h => (by cases h), fun _ _ h => (by cases h)⟩
-  | dataFull again stage => exact ⟨fun h => (by cases h), fun _ _ h => (by cases h)⟩
-  | @pushed nm a3 e de s3 s4 s5 rp3 rp4 rp5 rec r0 again stage nameEnd dataEnd built push =>
+  match tail with
+  | .againFull .. => exact ⟨fun h => (by cases h), fun _ _ h => (by cases h)⟩
+  | .dataFull .. => exact ⟨fun h => (by cases h), fun _ _ h => (by cases h)⟩
+  | .pushed (rec := rec) (r := r0) (again := again) (stage := stage) (nameEnd := nameEnd) (dataEnd := dataEnd)
+      (built := built) (push := push) .. =>
   obtain ⟨t2, st2, i', _hsap⟩ :=
     stage_again_prefix MI hlaw s1 rp1 at_ pre st1 hst1 again
   have hs2 := _hsap.server_eq; have hst2 := _hsap.stage_ref; have hl2 := _hsap.len_eq; have hnm := _hsap.at_eq
@@ -334,19 +317,16 @@ theorem dname_answer_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
   have hoc2 : MI.coreconvertAsRefSelf_OctetsSliceU8Inst.as_ref
       ({ s1 with arenas := { s1.arenas with stage := t2 } } : responder.Server M Z R B O S X).arenas.octets =
       ok o := hoc
-  obtain ⟨t3, st3, hs3, _hr4⟩ := stage_octets_prefix MI hlaw _ _ _ _ st2 hst2
-    (by rw [hl2]; exact hi'le) o hoc2 stage
-  obtain ⟨hst3, hl3, hc3⟩ := _hr4
   have hm3 := (stage_octets_moves MI hlaw _ { rp1 with staged := i' } _ _ i'.val le_rfl _
     (hm2.keeps.stageLen hLs1 hlaw) stage).1
-  rcases hc3 with ⟨ho3, -, -⟩ | ⟨ho3, hfit3, hroom3, _hr9⟩
-  · cases ho3
-  obtain ⟨i'', hi''v, hrp3, hP3⟩ := _hr9
-  have I3 := inv_restage hlaw I2 t3 i'' (by rw [← hrp3]; exact hs3 ▸ hm3) (fun st h' => by
+  have sg := stage_octets_staged MI hlaw _ _ _ _ st2 hst2 (by rw [hl2]; exact hi'le) o hoc2 stage
+  match sg with
+  | .copied (t := t3) (st' := st3) (i := i'') (view := hst3) (fitsOut := hroom3) (grown := hi''v)
+      (written := hP3) .. =>
+  have I3 := inv_restage hlaw I2 t3 i'' hm3 (fun st h' => by
     rw [hst2, ok.injEq] at h'; subst h'; rw [hi''v]; exact hroom3)
-  subst hs3 hrp3
   -- the staged octets
-  obtain ⟨L1, ⟨st1', rows1, _hba⟩, -⟩ := I1.rows
+  obtain ⟨L1, hR408⟩ := I1.rows; obtain ⟨st1', rows1, _hba⟩ := hR408.built
   have hst1' := _hba.stage_ref; have hstg1 := _hba.staged_le
   rw [hst1, ok.injEq] at hst1'; subst hst1'
   have hP1l : (st1.val.take rp1.staged.val).length = rp1.staged.val := by
@@ -409,7 +389,7 @@ theorem dname_answer_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
     }
   have g3 := I3.good
   have d3 := I3.data
-  have _hs3 := I3; obtain ⟨L3, hb3, hf3, ho3⟩ := _hs3.rows
+  have _hs3 := I3; obtain ⟨L3, hR315⟩ := _hs3.rows; have hb3 := hR315.built; have hf3 := hR315.allFrom; have ho3 := hR315.isOpen
   have _hpb := push_built MI hlaw _ _ L3 .Answer _ x hb3 ho3 hx push
   have e1 := _hpb.staged; have hpush := _hpb.built_ok
   have hm4 := push_moves MI hlaw _ _ .Answer _ 0 (Nat.zero_le _) push
@@ -423,9 +403,7 @@ theorem dname_answer_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespon
     · show fin32 _ = y.ttlRaw; rw [htt]
   have hs4 : s'.arenas.stage = t3 := by
     obtain ⟨_, rows3, _hba3⟩ := hb3
-    have hrows3 := _hba3.sections_ref
-    obtain ⟨t4, he, -⟩ := push_spec MI hlaw _ _ .Answer _ rows3 hrows3 push
-    rw [he]
+    cases push_spec MI hlaw _ _ .Answer _ rows3 _hba3.sections_ref push <;> rfl
   cases r0 with
   | Err u => exact ⟨fun h => (by cases h), fun _ _ h => (by cases h)⟩
   | Ok u =>
@@ -463,28 +441,28 @@ theorem best_zone_lt (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     (hg : DnsResponderStore.StoreGood MI config s) (x : Slice U8) (a : Usize) (cls : U16) (b : Usize)
     (h : responder.store.Server.best_zone MI s x a cls = ok (some b)) : b.val < s.zones_len.val := by
   have hg' := hg.toW MI none
-  obtain ⟨hb, -⟩ := DnsResponderStore.best_zone_spec MI hlaw hg' x a cls _ none 0#usize 0#usize _ le_rfl
-    (fun _ h => by cases h) h b rfl
+  obtain ⟨hb, -⟩ := DnsResponderStore.best_zone_some MI hlaw hg' x a cls _ h b rfl
   rw [DnsResponderStore.zoneRows_length MI hg'] at hb; exact hb
 
 /-- The walk of `ds_zone` answers a zone row. -/
 theorem ds_walk_lt {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
     {best at_ : Usize} {st : Slice U8} {cls : U16} {outer z : Usize} (hb : best.val < s.zones_len.val)
     (w : DnsEffect.Responder.Resolve.DsZone.Walk MI s best at_ st cls outer z) : z.val < s.zones_len.val := by
-  induction w with
-  | done past => exact hb
-  | self lt isBest step rest ih => exact ih
-  | other lt notBest del step rest ih => exact ih
-  | found lt notBest del => exact lt
+  match w with
+  | .done .. => exact hb
+  | .self (rest := rest) .. => exact ds_walk_lt hb rest
+  | .other (rest := rest) .. => exact ds_walk_lt hb rest
+  | .found (lt := lt) .. => exact lt
 
 theorem ds_zone_lt (MI : responder.Memory M Z R B O S X)
     {s : responder.Server M Z R B O S X} (best : Usize) (hb : best.val < s.zones_len.val)
     (qtype : U16) (a : Usize) (z : Usize)
     (h : responder.resolve.Server.ds_zone MI s best qtype a = ok z) : z.val < s.zones_len.val := by
-  cases (DnsEffect.Responder.Resolve.ds_zone_effect MI s best qtype a z).mp h with
-  | notDs notDs => exact hb
-  | notOrigin isDs view zone octets origin => exact hb
-  | walked isDs view zone octets origin walk => exact ds_walk_lt hb walk
+  have run := (DnsEffect.Responder.Resolve.ds_zone_effect MI s best qtype a z).mp h
+  match run with
+  | .notDs .. => exact hb
+  | .notOrigin .. => exact hb
+  | .walked (walk := walk) .. => exact ds_walk_lt hb walk
 
 theorem NameIn.head {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
     {rp : responder.write.Reply} {a l : Usize} (h : NameIn MI s rp a l) (c : U16) (aa b : Bool) :
@@ -514,25 +492,26 @@ theorem one_name_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     StepOk MI config held s' rp' r := by
   have hb1 : ∀ (b1 : Bool), Inv MI config held .Answer s { rp with aa := b1 } := fun b1 =>
     hI.head rp.rcode b1 rp.blocked
-  cases (DnsEffect.Responder.Resolve.one_name_effect MI s rp at_ len first ask r s' rp').mp h with
-  | loop followed isLoop => exact stepOk_done MI (Inv.head hI responder.write.SERVFAIL rp.aa rp.blocked)
-  | outsideFirst look isFirst outside =>
+  have run := (DnsEffect.Responder.Resolve.one_name_effect MI s rp at_ len first ask r s' rp').mp h
+  match run with
+  | .loop .. => exact stepOk_done MI (Inv.head hI responder.write.SERVFAIL rp.aa rp.blocked)
+  | .outsideFirst (outside := outside) .. =>
     obtain ⟨rfl, run⟩ := (DnsEffect.Responder.Resolve.outside_effect MI _ _ rp _ at_).mp outside
     cases run with
     | blocked view isBlocked => exact stepOk_done MI (hI.head _ rp.aa true)
     | refused view notBlocked => exact stepOk_done MI (hI.head _ rp.aa rp.blocked)
-  | outsideLater look notFirst => exact stepOk_done MI hI
-  | node zoned exists_ node =>
+  | .outsideLater .. => exact stepOk_done MI hI
+  | .node (zoned := zoned) (node := node) .. =>
     obtain ⟨hzl, -⟩ := zoned_facts MI hlaw hI.good zoned
     exact node_inv MI hlaw (hb1 _) _ at_ len hzl (hn.head rp.rcode _ rp.blocked) node
-  | nodata zoned noData held neg =>
+  | .nodata (zoned := zoned) (neg := neg) .. =>
     obtain ⟨hzl, -⟩ := zoned_facts MI hlaw hI.good zoned
     obtain ⟨-, hn1⟩ := negative_inv MI hlaw (hb1 _) (by simp [rank]) _ hzl _ neg
     exact stepOk_doneOr MI (fun h => (hn1 h).1)
-  | absent zoned noData notHeld noDname absent =>
+  | .absent (zoned := zoned) (absent := absent) .. =>
     obtain ⟨hzl, -⟩ := zoned_facts MI hlaw hI.good zoned
     exact absent_inv MI hlaw (hb1 _) _ at_ len hzl (hn.head rp.rcode _ rp.blocked) ask absent
-  | @dname st z d res s1 rp1 zoned noData notHeld above dname =>
+  | .dname (st := st) (z := z) (d := d) (zoned := zoned) (above := above) (dname := dname) .. =>
     obtain ⟨hzl, hst⟩ := zoned_facts MI hlaw hI.good zoned
     obtain ⟨m, hmv, hml, hmat⟩ := hn
     obtain ⟨rest, hrest⟩ := drop_of_at (hmat st hst)
@@ -540,10 +519,10 @@ theorem one_name_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     have hdl := _hdas.in_records; have hk := _hdas.kind_dname
     exact dname_inv MI hlaw (hb1 _) d at_ len hdl (fun hj' => hk)
       (NameIn.head ⟨m, hmv, hml, hmat⟩ rp.rcode _ rp.blocked) dname
-  | dsAtCut zoned atCut isDs node =>
+  | .dsAtCut (zoned := zoned) (node := node) .. =>
     obtain ⟨hzl, -⟩ := zoned_facts MI hlaw hI.good zoned
     exact node_inv MI hlaw (hb1 _) _ at_ len hzl (hn.head rp.rcode _ rp.blocked) node
-  | referral zoned atCut notDs ref =>
+  | .referral (zoned := zoned) (ref := ref) .. =>
     obtain ⟨hzl, -⟩ := zoned_facts MI hlaw hI.good zoned
     obtain ⟨-, -, -, hn1⟩ := referral_inv MI hlaw hI (by simp [rank]) _ _ ref
     exact stepOk_doneOr MI hn1
@@ -560,15 +539,15 @@ theorem follow_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
     (w : DnsEffect.Responder.Resolve.Follow.Walk MI ask turns s rp at_ len first turn r s' rp') :
     Inv MI config held .Answer s rp → NameIn MI s rp at_ len → r = .Ok .Done →
       Inv MI config held .Extra s' rp' := by
-  induction w with
-  | next lt one step rest ih =>
+  match w with
+  | .next (one := one) (rest := rest) .. =>
     intro hI hat hr
     obtain ⟨I1, hn1⟩ := (one_name_inv MI hlaw hI _ _ hat _ ask one).2 _ _ rfl
-    exact ih I1 hn1 hr
-  | done lt one => intro hI hat _; exact (one_name_inv MI hlaw hI _ _ hat _ ask one).1 rfl
-  | missing lt one => intro _ _ hr; cases hr
-  | full lt one => intro _ _ hr; cases hr
-  | out past => intro _ _ hr; cases hr
+    exact follow_walk_inv MI hlaw rest I1 hn1 hr
+  | .done (one := one) .. => intro hI hat _; exact (one_name_inv MI hlaw hI _ _ hat _ ask one).1 rfl
+  | .missing .. => intro _ _ hr; cases hr
+  | .full .. => intro _ _ hr; cases hr
+  | .out .. => intro _ _ hr; cases hr
 
 /-- A reply with no record yet stands for no RR. -/
 theorem built_empty (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
@@ -613,7 +592,7 @@ theorem follow_from_zones (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespo
   cases (DnsEffect.Responder.Resolve.follow_effect MI s rp ask _ s' rp').mp h with
   | mk view turns_ walk =>
     have _hs1 := follow_walk_inv MI hlaw walk I0 hq rfl
-    have g := _hs1.good; have d := _hs1.data; obtain ⟨L, hb', hf, -⟩ := _hs1.rows
+    have g := _hs1.good; have d := _hs1.data; obtain ⟨L, hR316⟩ := _hs1.rows; have hb' := hR316.built; have hf := hR316.allFrom
     exact ⟨g, d, L, ⟨hb', hf⟩⟩
 
 end DnsResponderLookupBuilt

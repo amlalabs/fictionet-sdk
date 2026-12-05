@@ -43,6 +43,41 @@ theorem run_inv (inst : message.Octets B)
     Inv cfg (drawsUpTo call n) (st n) :=
   (prefix_ok inst cfg st call ans (hst ▸ new_inv cfg s0 hnew) n hcalls).1
 
+/-- The UDP transmission `replies_match_udp` names for a matched reply, by
+name: at position `k` of the row `p`, from `qLocal` to `qRemote`, for a valid
+name `nm` of the lookup's question, and the reply matches its standard query
+as `Dns.ResolverResponseMatches` and `Dns.ResponseMatches` require. -/
+@[mk_iff replySent_iff]
+inductive ReplySent (p : Pending S A) (r : Dns.Message) (rLocal rRemote : Endpoint) : Prop
+  | intro (k : Nat) (a : Attempt) (qLocal qRemote : Endpoint) (nm : Dns.Name)
+      (lt : k < p.attempt_count.val) (at_k : p.attempts.val[k]? = some a)
+      (route : a.route = .Udp qLocal qRemote) (valid : Dns.Name.Valid nm)
+      (name_eq : DnsQueryWire.nameOf p.request.question = Dns.Name.flat nm)
+      (resolver : Dns.ResolverResponseMatches (epOf qLocal) (epOf qRemote) (epOf rRemote) (epOf rLocal)
+        (DnsQueryWire.queryMessage a.id nm p.request.question.qtype
+          p.request.question.qclass a.opt) r)
+      (response : Dns.ResponseMatches
+        (DnsQueryWire.queryMessage a.id nm p.request.question.qtype
+          p.request.question.qclass a.opt) r)
+
+/-- The lookup in slot `slot`, row `p`, that a matched reply names, with the
+transmission (`ReplySent`). -/
+@[mk_iff replyRow_iff]
+structure ReplyRow (s0 : Dns L S A C Q P X) (r : Dns.Message) (rLocal rRemote : Endpoint)
+    (at_ slot : Usize) (p : Pending S A) : Prop where
+  slot_eq : slots.Slots.slot (Pending.Insts.CoreMarkerCopy S A) s0.lookups at_ = ok slot
+  row : s0.lookups.rows.val[slot.val]? = some p
+  sent : ∃ (k : Nat) (a : Attempt) (qLocal qRemote : Endpoint) (nm : Dns.Name),
+    k < p.attempt_count.val ∧ p.attempts.val[k]? = some a ∧
+    a.route = .Udp qLocal qRemote ∧ Dns.Name.Valid nm ∧
+    DnsQueryWire.nameOf p.request.question = Dns.Name.flat nm ∧
+    Dns.ResolverResponseMatches (epOf qLocal) (epOf qRemote) (epOf rRemote) (epOf rLocal)
+      (DnsQueryWire.queryMessage a.id nm p.request.question.qtype
+        p.request.question.qclass a.opt) r ∧
+    Dns.ResponseMatches
+      (DnsQueryWire.queryMessage a.id nm p.request.question.qtype
+        p.request.question.qclass a.opt) r
+
 /-- RFC 5452 9.1 and RFC 1035 7.3 over every run: see the module comment.
 `bytes` are the reply's octets as the engine's message view reads them, `r`
 its decoding with the one question `rq` (where the view locates it). -/
@@ -89,29 +124,35 @@ theorem replies_match_udp (inst : message.Octets B)
   refine ⟨fun hqr => ?_, fun hat => ?_⟩
   · rw [hq0 hqr] at hlk
     exact (ok_eq_ok.mp hlk).symm
-  · obtain ⟨slot, p, hslot, _hr1⟩ := hmatch at_ hlk hat; obtain ⟨hrow, k, a, _hr2⟩ := _hr1
-    obtain ⟨qLocal, qRemote, hk, _hr3⟩ := _hr2; obtain ⟨hka, hroute, hm⟩ := _hr3
+  · obtain ⟨slot, p, hrm⟩ := hmatch at_ hlk hat
+    have hr := (DnsEngineReplyLookup.udpRowMatched_iff ..).mpr hrm
+    have hrow := hr.row
+    match (DnsEngineReplyLookup.udpSentMatched_iff ..).mpr hr.sent with
+    | .intro (i := k) (a := a) (qLocal := qLocal) (qRemote := qRemote) (lt := hk) (at_i := hka)
+        (route := hroute) (answers_q := hm) =>
     have hsl : slot.val < L.val := by
       have := (List.getElem?_eq_some_iff.mp hrow).1
       rw [(st i).lookups.rows.property] at this
       exact this
-    obtain ⟨hcur, ⟨nm, hv, hflat⟩, -, -⟩ := hinv.rows slot.val hsl
+    have hro := hinv.rows slot.val hsl
+    have hcur := hro.current
+    obtain ⟨nm, hv, hflat⟩ := hro.name_ok
     have hp : (st i).lookups.rows.val[slot.val]'(by
         rw [(st i).lookups.rows.property]; exact hsl) = p :=
       Option.some.inj ((List.getElem?_eq_getElem _).symm.trans hrow)
     rw [hp] at hcur hflat
     have hname : DnsQueryWire.nameOf p.request.question = Dns.Name.flat nm := hflat
-    refine ⟨slot, p, hslot, ?_⟩
-    refine ⟨hrow, k, a, ?_⟩
-    refine ⟨qLocal, qRemote, nm, ?_⟩
-    refine ⟨hk, hka, hroute, ?_⟩
-    refine ⟨hv, hname, ?_⟩
     have hqr := (DnsQueryWire.queryMessage_header a.id nm
       p.request.question.qtype p.request.question.qclass a.opt).qr
-    exact hm _ ⟨nm, DnsQueryWire.u16Fin p.request.question.qtype,
+    obtain ⟨hres, hresp⟩ := hm _ ⟨nm, DnsQueryWire.u16Fin p.request.question.qtype,
         DnsQueryWire.u16Fin p.request.question.qclass⟩ hqr
       (queryMessage_id _ _ _ _ _) rfl hv (by scalar_tac)
       (by rw [hcur]; exact hname) rfl rfl
+    exact ⟨slot, p, (replyRow_iff ..).mp
+      { slot_eq := hr.slot_eq, row := hrow
+        sent := (replySent_iff ..).mp (.intro (k := k) (a := a) (qLocal := qLocal) (qRemote := qRemote)
+          (nm := nm) (lt := hk) (at_k := hka) (route := hroute) (valid := hv) (name_eq := hname)
+          (resolver := hres) (response := hresp)) }⟩
 
 #print axioms replies_match_udp
 

@@ -59,8 +59,8 @@ private theorem best_zone_step (s : responder.Server M Z R B O S X) (x : Slice U
     («class» : U16) (i : Usize) (acc : BestZone.Acc) (v : Option Usize)
     (hi : i.val < s.zones_len.val) :
     responder.store.Server.best_zone_loop MI s x a «class» acc.best acc.labels i = ok v ↔
-      ∃ acc', BestZone.Step MI s x a «class» i acc acc' ∧ ∃ i1 : Usize, i1.val = i.val + 1 ∧
-        responder.store.Server.best_zone_loop MI s x a «class» acc'.best acc'.labels i1 = ok v := by
+      ∃ acc', ∃ i1 : Usize, FoldPast (BestZone.Step MI s x a «class») i acc acc' i1 (
+        responder.store.Server.best_zone_loop MI s x a «class» acc'.best acc'.labels i1 = ok v) := by
   obtain ⟨i1, hi1, hi1v⟩ := usize_succ_lt i s.zones_len hi
   have hlt : i < s.zones_len := by scalar_tac
   rw [responder.store.Server.best_zone_loop]
@@ -72,16 +72,16 @@ private theorem best_zone_step (s : responder.Server M Z R B O S X) (x : Slice U
     obtain ⟨b1, l1⟩ := p
     obtain ⟨j, hj, h⟩ := bind_ok_iff.mp h
     rw [hi1] at hj
-    have hj' := ok_inj hj
+    have hj' := DnsEffect.Lib.ok_inj hj
     subst hj'
-    refine Exists.intro ⟨b1, l1⟩ ⟨?_, i1, hi1v, h⟩
+    refine ⟨⟨b1, l1⟩, i1, { step := ?_, succ := hi1v, rest := h }⟩
     by_cases hc : z.class = «class»
     · rw [ite_yes hc] at hp
       obtain ⟨o, ho, hp⟩ := bind_ok_iff.mp hp
       obtain ⟨b, hb, hp⟩ := bind_ok_iff.mp hp
       cases b
       · rw [ite_no Bool.false_ne_true] at hp
-        have e := ok_inj hp
+        have e := DnsEffect.Lib.ok_inj hp
         simp only [Prod.mk.injEq] at e
         obtain ⟨e1, e2⟩ := e
         subst e1 e2
@@ -91,29 +91,29 @@ private theorem best_zone_step (s : responder.Server M Z R B O S X) (x : Slice U
         obtain ⟨bt, hbt, hp⟩ := bind_ok_iff.mp hp
         have hbt' : bt = BestZone.better acc l := by
           obtain ⟨best, bl⟩ := acc
-          cases best <;> exact (ok_inj hbt).symm
+          cases best <;> exact (DnsEffect.Lib.ok_inj hbt).symm
         subst hbt'
         cases hbe : BestZone.better acc l
         · rw [hbe, ite_no Bool.false_ne_true] at hp
-          have e := ok_inj hp
+          have e := DnsEffect.Lib.ok_inj hp
           simp only [Prod.mk.injEq] at e
           obtain ⟨e1, e2⟩ := e
           subst e1 e2
           exact BestZone.Step.worse hz hc ho hb hl hbe
         · rw [hbe, ite_yes rfl] at hp
-          have e := ok_inj hp
+          have e := DnsEffect.Lib.ok_inj hp
           simp only [Prod.mk.injEq] at e
           obtain ⟨e1, e2⟩ := e
           subst e1 e2
           exact BestZone.Step.better hz hc ho hb hl hbe
     · rw [ite_no hc] at hp
-      have e := ok_inj hp
+      have e := DnsEffect.Lib.ok_inj hp
       simp only [Prod.mk.injEq] at e
       obtain ⟨e1, e2⟩ := e
       subst e1 e2
       exact BestZone.Step.otherClass hz hc
-  · rintro ⟨acc', hrest⟩
-    obtain ⟨step, j, hj, hf⟩ := hrest
+  · rintro ⟨acc', j, hpast⟩
+    have step := hpast.step; have hj := hpast.succ; have hf := hpast.rest
     have he : j = i1 := usize_eq (hj.trans hi1v.symm)
     subst he
     cases step with

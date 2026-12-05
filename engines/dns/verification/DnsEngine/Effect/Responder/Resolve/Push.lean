@@ -231,7 +231,7 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
   unfold responder.resolve.Server.push at h
   obtain ⟨opt, hopt, h⟩ := bind_inv h
   rw [opt_eq] at hopt
-  obtain rfl := ok_inj hopt
+  obtain rfl := DnsEffect.Lib.ok_inj hopt
   obtain ⟨rows, view, h⟩ := bind_inv h
   obtain ⟨k, hk, h⟩ := bind_inv h
   have hkv := records_val hk
@@ -253,7 +253,7 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
     obtain ⟨n, hn, h⟩ := bind_inv h
     have hnv : n.val = slot reply part := by
       cases part <;> simp only [slot, optRow] at hn hsl ⊢
-      · rw [ok_inj hn]
+      · rw [DnsEffect.Lib.ok_inj hn]
       · exact add_val hn
       · obtain ⟨a, ha, hn⟩ := bind_inv hn
         obtain ⟨b, hb, hn⟩ := bind_inv hn

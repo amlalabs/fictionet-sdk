@@ -1,5 +1,9 @@
+import DnsEngine.Effect.Encoder.Fields
 import DnsEngine.Lemmas.Responder.Finish.Emit
 import DnsEngine.Lemmas.Responder.Bare
+import DnsEngine.Lemmas.Responder.MessageFields
+import DnsEngine.Effect.Responder.Write.Rcodes
+import DnsEngine.Effect.Responder.Resolve.Standard
 
 /-! # The error replies that echo the question, against `AnswerServes`
 
@@ -36,6 +40,37 @@ def echoReply (b : Bool) (rcode : Std.U16) (len : Std.Usize) (asked : responder.
     qclass := asked.class, answers := 0#usize, authorities := 0#usize, opt := b, glue := 0#usize,
     extra := 0#usize, blocked := false, staged := len }
 
+/-- The empty reply with the question echoed and RCODE `rcode` is `echoReply`. -/
+theorem echoReply_of_empty {b : Bool} {r : responder.write.Reply}
+    (empty : responder.write.Reply.empty b = ok r) {rcode : Std.U16} {len : Std.Usize}
+    {asked : responder.read.Asked} :
+    { r with
+        rcode := rcode,
+        echo := true,
+        qname_len := len,
+        qtype := asked.kind,
+        qclass := asked.class,
+        staged := len } = echoReply b rcode len asked := by
+  have e := (DnsEffect.Responder.Write.empty_effect b r).mp empty
+  cases r
+  cases e
+  simp_all [echoReply]
+
+/-- The empty reply with the question echoed is `echoReply` with NOERROR. -/
+theorem echoReply_noerror_of_empty {b : Bool} {r : responder.write.Reply}
+    (empty : responder.write.Reply.empty b = ok r) {len : Std.Usize}
+    {asked : responder.read.Asked} :
+    { r with
+        echo := true,
+        qname_len := len,
+        qtype := asked.kind,
+        qclass := asked.class,
+        staged := len } = echoReply b responder.write.NOERROR len asked := by
+  have e := (DnsEffect.Responder.Write.empty_effect b r).mp empty
+  cases r
+  cases e
+  simp_all [echoReply]
+
 /-- Whether the query's OPT, if any, asks for VERSION 0. -/
 def versionOk (Q : responder.read.Query) : Bool :=
   match Q.opt with
@@ -67,70 +102,65 @@ theorem echo_route (MI : responder.Memory M Z R B O S X) (self : responder.Serve
       else
         responder.write.Server.finish MI { self with arenas := { self.arenas with stage := back s1 } } Q
           (echoReply Q.opt.isSome responder.write.BADVERS len asked) on out := by
-  have h2 : 2 < query.val.length := by omega
-  have hbyte : (query.val[2]'h2).val < 128 := by
-    simpa [DnsResponderAnswer.octet_two, h2] using hqr
-  have hs : ¬ Slice.len query < 12#usize := by scalar_tac
   obtain ⟨opcode, rop, opval⟩ := DnsResponderOverflow.opcode_spec Q
-  have ho0 : opcode = 0#u16 := by apply UScalar.eq_of_val_eq; rw [opval, hop]; rfl
-  subst ho0
   have hq1 : Q.qdcount = 1#u16 := UScalar.eq_of_val_eq (by rw [hqd]; rfl)
-  have hopc : ∀ Q' : responder.read.Query, Q'.flags = Q.flags →
-      responder.read.Query.opcode Q' = ok 0#u16 := by
-    intro Q' hf
-    rw [← rop]
-    unfold responder.read.Query.opcode
-    rw [hf]
-  have hk : ∀ k : Std.U16, (k = 251#u16 ∨ k = 252#u16) ↔ (k.val = 251 ∨ k.val = 252) := by
+  obtain ⟨r0, empty⟩ := DnsEffect.Responder.Write.empty_ok Q.opt.isSome
+  have expanded : DnsEffect.Responder.Resolve.Answer.Expanded MI self query Q asked r0 s back s1
+      (some len) := { one := hq1, first := hfirst, empty := empty, view := hm, expand := hexp }
+  have hk : ∀ k : Std.U16, DnsEffect.Responder.Resolve.transferB k = true ↔
+      (k.val = 251 ∨ k.val = 252) := by
     intro k
+    simp only [DnsEffect.Responder.Resolve.transferB, Bool.or_eq_true, decide_eq_true_eq]
     constructor
     · rintro (h | h) <;> simp [h]
     · rintro (h | h)
       · exact Or.inl (UScalar.eq_of_val_eq (by rw [h]; rfl))
       · exact Or.inr (UScalar.eq_of_val_eq (by rw [h]; rfl))
-  have hQeq (opt' : Option responder.read.Opt) (ho : Q.opt = opt') :
-      { Q with whole := true, qdcount := 1#u16, first := some asked, opt := opt' } = Q := by
-    cases Q; simp_all
-  unfold responder.resolve.Server.answer
-  cases hoq : Q.opt with
-  | none =>
-    have hv : versionOk Q = true := by simp [versionOk, hoq]
-    simp only [hv, ↓reduceIte]
-    simp [DnsResponderAnswer.names_octet_two, h2, hs, Nat.not_le.mpr hbyte, hread, rop,
-      hW, hq1, hfirst, hoq, hQeq _ hoq, responder.write.Reply.empty, hm, hexp, echoReply]
-    by_cases hkd : asked.kind.val = 251 ∨ asked.kind.val = 252
-    · have := (hk asked.kind).mpr hkd
-      simp [hkd, this]
-    · have := fun h => hkd ((hk asked.kind).mp h)
-      simp [hkd]
-      intro h; exact absurd h this
-  | some o =>
-    obtain ⟨v, version⟩ := DnsResponderOverflow.version_ok o
-    obtain ⟨v', hv', hvv⟩ := DnsResponderBare.version_val o
-    rw [version, ok.injEq] at hv'
-    subst hv'
-    by_cases hv0 : v = 0#u32
-    · have hv : versionOk Q = true := by
-        simp only [versionOk, hoq]
-        rw [← hvv, hv0]; rfl
-      simp only [hv, ↓reduceIte]
-      simp [DnsResponderAnswer.names_octet_two, h2, hs, Nat.not_le.mpr hbyte, hread, rop,
-        hW, hq1, hfirst, hoq, hQeq _ hoq, responder.write.Reply.empty, hm, hexp, echoReply, version, hv0]
+  have tail : ∀ (o : Option responder.read.Opt) (vok : Bool),
+      DnsEffect.Responder.Resolve.Version Q o vok → versionOk Q = vok →
+      responder.resolve.Server.answer MI self on query out ask =
+        if versionOk Q = true then
+          (if asked.kind.val = 251 ∨ asked.kind.val = 252 then
+            responder.write.Server.finish MI { self with arenas := { self.arenas with stage := back s1 } } Q
+              (echoReply Q.opt.isSome responder.write.REFUSED len asked) on out
+          else
+            responder.resolve.Server.standard MI { self with arenas := { self.arenas with stage := back s1 } } Q
+              (echoReply Q.opt.isSome responder.write.NOERROR len asked) on out ask)
+        else
+          responder.write.Server.finish MI { self with arenas := { self.arenas with stage := back s1 } } Q
+            (echoReply Q.opt.isSome responder.write.BADVERS len asked) on out := by
+    intro o vok ver hvok
+    have whole : DnsEffect.Responder.Resolve.Answer.Whole query _ Q opcode o vok :=
+      { head := DnsResponderAnswer.head_of_read query Q hlen hqr hread, opcode := rop,
+        isQuery := DnsResponderAnswer.opcode_eq opval hop, whole := hW, version := ver }
+    have hQ := DnsResponderAnswer.with_opt_of_version ver
+    rw [hvok]
+    cases vok
+    · rw [DnsEffect.Responder.Resolve.Answer.eq_badVersion whole rfl expanded, hQ,
+        echoReply_of_empty empty]
+      rfl
+    · simp only [↓reduceIte]
       by_cases hkd : asked.kind.val = 251 ∨ asked.kind.val = 252
-      · have := (hk asked.kind).mpr hkd
-        simp [hkd, this]
-      · have := fun h => hkd ((hk asked.kind).mp h)
-        simp [hkd]
-        intro h; exact absurd h this
-    · have hv : ¬ versionOk Q = true := by
-        intro h
-        simp only [versionOk, hoq, beq_iff_eq] at h
-        apply hv0
-        apply UScalar.eq_of_val_eq
-        rw [hvv, h]; rfl
-      simp only [hv, ↓reduceIte]
-      simp [DnsResponderAnswer.names_octet_two, h2, hs, Nat.not_le.mpr hbyte, hread, rop,
-        hW, hq1, hfirst, hoq, hQeq _ hoq, responder.write.Reply.empty, hm, hexp, echoReply, version, hv0]
+      · simp only [hkd, ↓reduceIte]
+        rw [DnsEffect.Responder.Resolve.Answer.eq_transfer whole rfl expanded
+          ((hk _).mpr hkd), hQ, echoReply_of_empty empty]
+      · have nx : DnsEffect.Responder.Resolve.transferB asked.kind = false := by
+          cases h : DnsEffect.Responder.Resolve.transferB asked.kind
+          · rfl
+          · exact absurd ((hk _).mp h) hkd
+        simp only [hkd, ↓reduceIte]
+        rw [DnsEffect.Responder.Resolve.Answer.eq_standard whole rfl expanded nx, hQ,
+          echoReply_noerror_of_empty empty]
+  rcases Option.eq_none_or_eq_some Q.opt with hoq | ⟨o, hoq⟩
+  · exact tail none true (.none hoq) (by simp [versionOk, hoq])
+  · obtain ⟨v, version, hvv⟩ := DnsResponderBare.version_val o
+    refine tail Q.opt (v = 0#u32) (.some hoq version) ?_
+    simp only [versionOk, hoq]
+    rw [← hvv]
+    by_cases hv0 : v = 0#u32
+    · simp [hv0]
+    · have : v.val ≠ 0 := fun h => hv0 (UScalar.eq_of_val_eq (by rw [h]; rfl))
+      simp [hv0, this]
 
 /-! ## The echoing reply's message -/
 
@@ -149,7 +179,14 @@ theorem echo_rules (H : Dns.Header) (q : Dns.Question) (hv : q.qname.Valid) (oo 
   have hadd : (DnsResponderTrunc.reply H [q] [] [] oo []).additionalRRs = [] := by
     rw [DnsResponderTrunc.reply_additionalRRs]
   have hopt := DnsResponderTrunc.reply_opt H [q] [] [] oo []
-  refine ⟨⟨?_, ?_, ?_, ⟨?_, ?_, ?_⟩⟩, ⟨?_, ?_, ?_, ⟨?_, ?_, ?_, ⟨?_, ?_, ?_, ⟨?_, ?_, ?_⟩⟩⟩⟩, ?_, ⟨?_, ?_, ?_, ?_⟩⟩
+  refine ⟨DnsEncoderFields.messageFits_iff.mpr
+      { questions := ?_, answers := ?_, authorities := ?_, additionals := ?_, opt_count := ?_, counts := ?_ },
+    DnsResponderSpec.senderRules_iff.mpr
+      { z := ?_, rcode := ?_, ttl := ?_, not_query_only := ?_, srv := ?_, any_class_add := ?_,
+        not_any_class := ?_, not_tsig := ?_, tsig_form := ?_, opt_form := ?_, tsig_last := ?_,
+        one_question := ?_ },
+    DnsResponderSpec.responseRRSetRules_iff.mpr
+      { ttls := ?_, no_dup := ?_, answer_sep := ?_, authority_sep := ?_, no_soa := ?_ }⟩
   · intro x hx; simp [DnsResponderTrunc.reply] at hx; subst hx; exact hv
   · intro r hr; simp [DnsResponderTrunc.reply] at hr
   · intro r hr; simp [DnsResponderTrunc.reply] at hr
@@ -242,7 +279,7 @@ theorem echo_finish (MI : responder.Memory M Z R B O S X) (self : responder.Serv
         (echoMsg self.config.udp_payload Q rcode q).rcode = rcode.val ∧
         (Dns.Encode.message (echoMsg self.config.udp_payload Q rcode q)).length ≤ 288 := by
   have hls := hlaw.stage; have hlx := hlaw.sections
-  obtain ⟨s, back, hm, _hr18⟩ := hls self.arenas.stage; obtain ⟨hr, hb⟩ := _hr18
+  obtain ⟨s, back, hLw3⟩ := hls self.arenas.stage; have hm := hLw3.as_mut; have hr := hLw3.as_ref; have hb := hLw3.write_back
   rw [hst0, ok.injEq] at hr
   subst hr
   refine ⟨st0, back, hm, ?_⟩
@@ -251,15 +288,18 @@ theorem echo_finish (MI : responder.Memory M Z R B O S X) (self : responder.Serv
     rw [Dns.Wire.length_flat]; unfold Dns.Name.wireLength
     clear hat hle hfl hv
     induction q.qname <;> simp_all; omega
-  obtain ⟨r, cur', hexp, _hr17⟩ := DnsResponderEcho.expand_flat query 0#usize (by omega) q.qname hv.1
+  obtain ⟨r, cur', hwalk, _hr17⟩ := DnsResponderEcho.expand_flat query 0#usize (by omega) q.qname hv.1
     asked.name.start 0#usize 0#usize st0 (by rw [hstart]; exact hat) (by rw [hstart]; exact hle)
     (by simp; omega) (by simp only [Slice.length] at hstl ⊢; simp; omega) (by omega)
     (by simp; simp [Slice.length] at hle; omega)
   obtain ⟨hr, hcur⟩ := _hr17
+  have hexp : responder.read.expand query asked.name.start st0 0#usize = ok (some r, cur') :=
+    (DnsEffect.Responder.Read.expand_effect query asked.name.start st0 0#usize (some r, cur')).mpr
+      ⟨by simp only [Slice.length] at *; omega, hwalk⟩
   refine ⟨r, cur', hexp, ?_⟩
   have hrv : r.val = q.qname.flat.length := by rw [hr]; simp
   have hcl : cur'.length = st0.length := by
-    have := DnsResponderEcho.copied_length query.val st0.val asked.name.start.val
+    have := DnsEffect.Responder.Names.copied_length query.val st0.val asked.name.start.val
       ((0#usize : Std.Usize).val + (0#usize : Std.Usize).val) q.qname.flat.length
       (by rw [hstart]; simpa [Slice.length] using hle) (by simp [Slice.length] at hstl ⊢; omega)
     simp only [Slice.length]; rw [hcur, this]
@@ -269,7 +309,7 @@ theorem echo_finish (MI : responder.Memory M Z R B O S X) (self : responder.Serv
   -- the question staged in full at the front
   have htk : cur'.val.take r.val = (query.val.drop 12).take q.qname.flat.length := by
     rw [hcur, hrv, hstart]
-    simp only [DnsResponderEcho.copied, show (0#usize : Std.Usize).val = 0 from rfl, Nat.add_zero,
+    simp only [DnsEffect.Responder.Names.copied, show (0#usize : Std.Usize).val = 0 from rfl, Nat.add_zero,
       List.take_zero, List.nil_append]
     apply List.take_left'
     simp [Slice.length] at hle ⊢; omega
@@ -371,7 +411,7 @@ theorem echo_finish (MI : responder.Memory M Z R B O S X) (self : responder.Serv
   obtain ⟨-, hroom512⟩ : ∃ l, 512 ≤ room.val := by
     obtain ⟨l, hl, hlv⟩ := DnsResponderError.limit_ge on Q self.config.udp_payload
     rw [hroom, ok.injEq] at hl; subst hl; exact ⟨room, hlv⟩
-  refine ⟨len, self'', out', ⟨hfin, DnsResponderFinish.Frame.trans ⟨back cur', self.arenas.sections, self.scratch, ⟨rfl, fun x hx => by rw [hst0, ok.injEq] at hx; subst hx; exact ⟨cur', hst', hcl⟩, fun x hx => ⟨x, hx, rfl⟩⟩⟩ hfr, hol, ?_⟩⟩
+  refine ⟨len, self'', out', ⟨hfin, DnsResponderFinish.Frame.trans ⟨back cur', self.arenas.sections, self.scratch, { eq := rfl, stage := fun x hx => by rw [hst0, ok.injEq] at hx; subst hx; exact ⟨cur', hst', hcl⟩, sections := fun x hx => ⟨x, hx, rfl⟩ }⟩ hfr, hol, ?_⟩⟩
   have hlenE' := hlenE
   rw [hoptfor] at hsent
   have hE : DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
@@ -501,9 +541,10 @@ theorem echo_common (MI : responder.Memory M Z R B O S X) (self : responder.Serv
     (rcode : Std.U16)
     (hrc : rcode.val ≤ Dns.Rcode.yxDomain ∨ (rcode.val = Dns.Rcode.badVers ∧ ∃ o, m.opt? = some o)) :
     ∃ Q asked, EchoCommonAt MI self on query out m q rcode Q asked := by
-  obtain ⟨h12, hqr8, Q, _hr11⟩ := DnsResponderBare.decoded_reads query hmax m hd hqr
-  obtain ⟨evs, hread, hid, _hr12⟩ := _hr11; obtain ⟨hfl, hqdQ, hW, _hr13⟩ := _hr12
-  obtain ⟨hopQ, hk, hn, _hr14⟩ := _hr13; obtain ⟨hs, hev⟩ := _hr14
+  obtain ⟨Q, evs, _hdr⟩ := DnsResponderBare.decoded_reads query hmax m hd hqr
+  have h12 := _hdr.len12; have hqr8 := _hdr.qr_octet; have hread := _hdr.ok_eq; have hid := _hdr.id_val
+  have hfl := _hdr.flags_val; have hqdQ := _hdr.qdcount_val; have hW := _hdr.whole_true; have hopQ := _hdr.opcode_val
+  have hk := _hdr.kept; have hn := _hdr.opt_none; have hs := _hdr.opt_some; have hev := _hdr.events
   obtain ⟨asked, _hfa⟩ := DnsResponderEcho.first_asked query m hd Q evs hk hev q [] hq
   have hfirst := _hfa.first_eq; have hstart := _hfa.start_12; have hkind := _hfa.kind_eq; have hclass := _hfa.class_eq
   have hat := _hfa.name_at; have hle := _hfa.name_fits; have hv := _hfa.name_valid
@@ -545,14 +586,13 @@ theorem answer_badvers_echo (MI : responder.Memory M Z R B O S X) (self : respon
     (m : Dns.Message) (hd : Dns.decodeLenient (wireOf query.val) = .ok m)
     (hqr : m.header.qr = false) (hop : m.header.opcode.val = 0) (q : Dns.Question) (hq : m.question = [q])
     (hbad : ∃ o, m.opt? = some o ∧ o.version.val ≠ 0) :
-    ∃ o self' out', responder.resolve.Server.answer MI self on query out ask = ok (o, self', out') ∧
-      DnsResponderBare.Frame MI self self' ∧ out'.length = out.length ∧
+    Nonempty (DnsResponderBare.Answered MI self on query out ask fun o out' =>
       ∀ (p : Dns.Run.Responder) (t : Dns.Transport), p.opq = true → p.recursionAvailable = false →
         p.supportedOpcode m.header.opcode = true →
-        AnswerServes p t (wireOf query.val) o out' := by
+        AnswerServes p t (wireOf query.val) o out') := by
   obtain ⟨o0, ho0, hv0⟩ := hbad
   have hbv : responder.write.BADVERS.val = Dns.Rcode.badVers := by
-    unfold responder.write.BADVERS Dns.Rcode.badVers; rfl
+    rw [DnsEffect.Responder.Write.BADVERS_val]; rfl
   obtain ⟨Q, asked, _hec⟩ :=
     echo_common MI self on query out hlaw st0 hst0 hstl hmax0 hrows1 hsec hout hout' hmax m hd hqr hop q hq
       responder.write.BADVERS (Or.inr ⟨hbv, o0, ho0⟩)
@@ -573,7 +613,9 @@ theorem answer_badvers_echo (MI : responder.Memory M Z R B O S X) (self : respon
     rw [hver]; exact hv0
   rw [hvok] at hroute
   simp only [Bool.false_eq_true, ↓reduceIte] at hroute
-  refine ⟨.Reply len, self', out', ⟨by rw [hroute]; exact hfin, hfr, hol, fun p t hopq hra hsup => ?_⟩⟩
+  refine ⟨{
+    outcome := .Reply len, server := self', out' := out', run := by rw [hroute]; exact hfin,
+    frame := hfr, out_len := hol, serves := fun p t hopq hra hsup => ?_ }⟩
   refine echo_served p hopq hra t query m hd hqr Q hid hfl q hq self.config.udp_payload responder.write.BADVERS
     hfits hsend len out' hw (by omega) (by rw [hrcv, hbv]; decide) ?_ ?_ ?_ ?_
   · intro h; rw [h] at ho0; cases ho0
@@ -603,13 +645,12 @@ theorem answer_refused_transfer (MI : responder.Memory M Z R B O S X) (self : re
     (hqr : m.header.qr = false) (hop : m.header.opcode.val = 0) (q : Dns.Question) (hq : m.question = [q])
     (hver0 : ∀ o, m.opt? = some o → o.version.val = 0)
     (hxfr : q.qtype.val = 251 ∨ q.qtype.val = 252) :
-    ∃ o self' out', responder.resolve.Server.answer MI self on query out ask = ok (o, self', out') ∧
-      DnsResponderBare.Frame MI self self' ∧ out'.length = out.length ∧
+    Nonempty (DnsResponderBare.Answered MI self on query out ask fun o out' =>
       ∀ (p : Dns.Run.Responder) (t : Dns.Transport), p.opq = true → p.recursionAvailable = false →
         p.supportedOpcode m.header.opcode = true →
-        AnswerServes p t (wireOf query.val) o out' := by
+        AnswerServes p t (wireOf query.val) o out') := by
   have hrf : responder.write.REFUSED.val = Dns.Rcode.refused := by
-    unfold responder.write.REFUSED Dns.Rcode.refused; rfl
+    rw [DnsEffect.Responder.Write.REFUSED_val]; rfl
   obtain ⟨Q, asked, _hec⟩ :=
     echo_common MI self on query out hlaw st0 hst0 hstl hmax0 hrows1 hsec hout hout' hmax m hd hqr hop q hq
       responder.write.REFUSED (Or.inl (by rw [hrf]; decide))
@@ -639,7 +680,9 @@ theorem answer_refused_transfer (MI : responder.Memory M Z R B O S X) (self : re
   have hk : asked.kind.val = 251 ∨ asked.kind.val = 252 := by rw [hkind]; exact hxfr
   rw [hvok] at hroute
   simp only [↓reduceIte, hk] at hroute
-  refine ⟨.Reply len, self', out', ⟨by rw [hroute]; exact hfin, hfr, hol, fun p t hopq hra hsup => ?_⟩⟩
+  refine ⟨{
+    outcome := .Reply len, server := self', out' := out', run := by rw [hroute]; exact hfin,
+    frame := hfr, out_len := hol, serves := fun p t hopq hra hsup => ?_ }⟩
   have haa : (echoMsg self.config.udp_payload Q responder.write.REFUSED q).header.aa = false := by
     have hid' : Q.id.val < 2 ^ 16 := by scalar_tac
     have _hhdr := header_of Q.id.val (flagsAT Q.flags.val responder.write.REFUSED.val false false)
@@ -668,15 +711,15 @@ theorem standard_refused_class (MI : responder.Memory M Z R B O S X) (self : res
     (hcls : asked.class.val = 0 ∨ 254 ≤ asked.class.val) :
     responder.resolve.Server.standard MI self Q (echoReply b responder.write.NOERROR len asked) on out ask =
       responder.write.Server.finish MI self Q (echoReply b responder.write.REFUSED len asked) on out := by
-  unfold responder.resolve.Server.standard
-  have hc : ((echoReply b responder.write.NOERROR len asked).qclass = 0#u16 ||
-      (echoReply b responder.write.NOERROR len asked).qclass ≥ 254#u16) = true := by
+  have hc : DnsEffect.Responder.Resolve.badClassB (echoReply b responder.write.NOERROR len asked) =
+      true := by
+    simp only [DnsEffect.Responder.Resolve.badClassB, Bool.or_eq_true, decide_eq_true_eq]
     rcases hcls with h | h
     · have h0 : asked.class = 0#u16 := UScalar.eq_of_val_eq (by rw [h]; rfl)
       simp [echoReply, h0]
     · have h0 : 254#u16 ≤ asked.class := by scalar_tac
       simp [echoReply, h0]
-  simp only [hc, ↓reduceIte]
+  rw [DnsEffect.Responder.Resolve.Standard.eq_refused hc]
   rfl
 
 /-- RFC 1034 3.7.1, RFC 1035 3.2.5: to a standard query that decodes with QR
@@ -700,14 +743,13 @@ theorem answer_refused_class (MI : responder.Memory M Z R B O S X) (self : respo
     (hver0 : ∀ o, m.opt? = some o → o.version.val = 0)
     (hxfr : ¬ (q.qtype.val = 251 ∨ q.qtype.val = 252))
     (hcls : q.qclass.val = 0 ∨ 254 ≤ q.qclass.val) :
-    ∃ o self' out', responder.resolve.Server.answer MI self on query out ask = ok (o, self', out') ∧
-      DnsResponderBare.Frame MI self self' ∧ out'.length = out.length ∧
+    Nonempty (DnsResponderBare.Answered MI self on query out ask fun o out' =>
       ∀ (p : Dns.Run.Responder) (t : Dns.Transport), p.opq = true → p.recursionAvailable = false →
         p.supportedOpcode m.header.opcode = true →
         (∀ z ∈ p.zones, Dns.ZoneStructure z.1 z.2.1 z.2.2 ∧ 1 ≤ z.2.1.val ∧ z.2.1.val ≤ 253) →
-        AnswerServes p t (wireOf query.val) o out' := by
+        AnswerServes p t (wireOf query.val) o out') := by
   have hrf : responder.write.REFUSED.val = Dns.Rcode.refused := by
-    unfold responder.write.REFUSED Dns.Rcode.refused; rfl
+    rw [DnsEffect.Responder.Write.REFUSED_val]; rfl
   obtain ⟨Q, asked, _hec⟩ :=
     echo_common MI self on query out hlaw st0 hst0 hstl hmax0 hrows1 hsec hout hout' hmax m hd hqr hop q hq
       responder.write.REFUSED (Or.inl (by rw [hrf]; decide))
@@ -738,7 +780,9 @@ theorem answer_refused_class (MI : responder.Memory M Z R B O S X) (self : respo
   rw [hvok] at hroute
   simp only [↓reduceIte, hk] at hroute
   rw [standard_refused_class MI _ Q _ len1 asked on out ask (by rw [hclass]; exact hcls)] at hroute
-  refine ⟨.Reply len, self', out', ⟨by rw [hroute]; exact hfin, hfr, hol, fun p t hopq hra hsup hzs => ?_⟩⟩
+  refine ⟨{
+    outcome := .Reply len, server := self', out' := out', run := by rw [hroute]; exact hfin,
+    frame := hfr, out_len := hol, serves := fun p t hopq hra hsup hzs => ?_ }⟩
   refine echo_served p hopq hra t query m hd hqr Q hid hfl q hq self.config.udp_payload responder.write.REFUSED
     hfits hsend len out' hw (by omega) (by rw [hrcv, hrf]; decide) ?_ ?_ ?_ ?_
   · intro h; rw [(hn h).2]; rfl

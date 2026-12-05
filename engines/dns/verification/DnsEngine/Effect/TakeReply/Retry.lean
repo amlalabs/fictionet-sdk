@@ -1,4 +1,5 @@
 import FictionetEngineDns
+import DnsEngine.Effect.Dns.Pushed
 import Queue
 import DnsEngine.Effect.Config
 import DnsEngine.Effect.Retry.Route
@@ -179,6 +180,47 @@ theorem spend_spec (self : Dns L S A C Q P X)
     rw [(DnsEffect.Retry.spend_effect _ _ _).mpr (.idle hidx hpos)]
     exact congrArg ok (DnsEffect.Lib.withRow_self self slot p hidx).symm
 
+/-- The engine a retry leaves: the output queue `q`, the credits `cred` and
+the row `v` in slot `slot`, the rest as in `s0`. -/
+def retried (s0 : Dns L S A C Q P X) (slot : Std.Usize) (q : fictionet_core.queue.Queue Queued Q)
+    (cred : Std.U64) (v : Pending S A) : Dns L S A C Q P X :=
+  DnsEffect.Lib.withRow { s0 with output := q, client_credits := cred } slot v
+
+/-- What a retry (`retryTcp`, `retryClassic`) of the row `p` in slot `slot`
+leaves (`run` is the call): the output queue `q`, still a queue, the engine's
+credits `cred`, and the row `row rem` in the slot, `rem` its work after
+`spend`. -/
+structure RetryOut (s0 : Dns L S A C Q P X) (slot : Std.Usize) (p : Pending S A)
+    (row : Std.U32 → Pending S A) (run : Result (Dns L S A C Q P X)) : Type where
+  q : fictionet_core.queue.Queue Queued Q
+  ys : List Queued
+  rem : Std.U32
+  cred : Std.U64
+  ok_eq : run = ok (retried s0 slot q cred (row rem))
+  holds : QueueProofs.Holds q ys
+  spent : 0 < p.remaining.val → rem.val = p.remaining.val - 1 ∧
+    cred.val = s0.client_credits.val - 2
+  idle : p.remaining.val = 0 → rem = p.remaining ∧ cred = s0.client_credits
+
+section RetryOutReads
+variable {s0 : Dns L S A C Q P X} {slot : Std.Usize} {p : Pending S A}
+  {row : Std.U32 → Pending S A} {run : Result (Dns L S A C Q P X)}
+
+/-- The row the retry leaves in the slot. -/
+abbrev RetryOut.next (o : RetryOut s0 slot p row run) : Pending S A := row o.rem
+
+/-- The engine the retry leaves. -/
+abbrev RetryOut.state (o : RetryOut s0 slot p row run) : Dns L S A C Q P X :=
+  retried s0 slot o.q o.cred o.next
+
+/-- The retried row reads back from the slot. -/
+theorem RetryOut.row_eq (o : RetryOut s0 slot p row run)
+    (hrow : s0.lookups.rows.val[slot.val]? = some p) :
+    o.state.lookups.rows.val[slot.val]? = some o.next :=
+  set_get s0.lookups.rows slot p o.next hrow
+
+end RetryOutReads
+
 /-- `retryTcp`: the lookup asks again over TCP, now, at server `server` while
 it is eligible over TCP (`DnsEngineRetry.tcpPref`). -/
 theorem retry_tcp_spec (self : Dns L S A C Q P X)
@@ -186,20 +228,12 @@ theorem retry_tcp_spec (self : Dns L S A C Q P X)
     (hrow : self.lookups.rows.val[slot.val]? = some p) (hac : p.attempt_count.val ≤ A.val)
     (hout : QueueProofs.Holds self.output xs)
     (hcred : 0 < p.remaining.val → 2 ≤ self.client_credits.val) :
-    ∃ q ys rem cred, retry.Dns.retry_tcp self slot server =
-      ok { self with
-            output := q,
-            client_credits := cred,
-            lookups := { self.lookups with
-              rows := Aeneas.Std.Array.set self.lookups.rows slot
-                { p with
-                  attempt_count := 0#usize, next := self.now, tcp := true,
-                  preferred := DnsEngineRetry.tcpPref p server self.config.retry_limit,
-                  remaining := rem } } } ∧
-      QueueProofs.Holds q ys ∧
-      (0 < p.remaining.val → rem.val = p.remaining.val - 1 ∧
-        cred.val = self.client_credits.val - 2) ∧
-      (p.remaining.val = 0 → rem = p.remaining ∧ cred = self.client_credits) := by
+    Nonempty (RetryOut self slot p
+      (fun rem => { p with
+        attempt_count := 0#usize, next := self.now, tcp := true,
+        preferred := DnsEngineRetry.tcpPref p server self.config.retry_limit,
+        remaining := rem })
+      (retry.Dns.retry_tcp self slot server)) := by
   obtain ⟨q, ys, hrs, hq⟩ := restart_spec self slot p xs hrow hac hout
   have hsl : slot.val < L.val := (row_index self.lookups.rows slot p hrow).1
   let p1 : Pending S A := { p with attempt_count := 0#usize, next := self.now }
@@ -216,11 +250,11 @@ theorem retry_tcp_spec (self : Dns L S A C Q P X)
     set_get s1.lookups.rows slot p1 p2 (set_get _ slot p p1 hrow)
   obtain ⟨rem, cred, sp⟩ := spend_spec (DnsEffect.Lib.withRow s1 slot p2) slot p2 hrow2 hcred
   have hpref := DnsEngineRetry.tcpPref_eq p server self.config.retry_limit
-  refine ⟨q, ys, ?_⟩
-  refine ⟨rem, cred, ?_⟩
-  refine ⟨?_, hq, sp.spent, sp.idle⟩
+  refine ⟨{
+    q := q, ys := ys, rem := rem, cred := cred, ok_eq := ?_, holds := hq,
+    spent := sp.spent, idle := sp.idle }⟩
   rw [(DnsEffect.Retry.retry_tcp_effect _ _ _ _).mpr (.run hrs hread1 helig sp.ok_eq)]
-  simp only [DnsEffect.Lib.withRow, s1, p2, p1, DnsEffect.Retry.retryTcpRow,
+  simp only [retried, DnsEffect.Lib.withRow, s1, p2, p1, DnsEffect.Retry.retryTcpRow,
     DnsEffect.Retry.retryTcpSwitched, hpref, set_set]
   try rfl
 
@@ -230,19 +264,11 @@ theorem retry_classic_spec (self : Dns L S A C Q P X)
     (hrow : self.lookups.rows.val[slot.val]? = some p) (hac : p.attempt_count.val ≤ A.val)
     (hout : QueueProofs.Holds self.output xs)
     (hcred : 0 < p.remaining.val → 2 ≤ self.client_credits.val) :
-    ∃ q ys rem cred, retry.Dns.retry_classic self slot =
-      ok { self with
-            output := q,
-            client_credits := cred,
-            lookups := { self.lookups with
-              rows := Aeneas.Std.Array.set self.lookups.rows slot
-                { p with
-                  attempt_count := 0#usize, next := self.now, round_count := 0#usize,
-                  edns := false, preferred := none, remaining := rem } } } ∧
-      QueueProofs.Holds q ys ∧
-      (0 < p.remaining.val → rem.val = p.remaining.val - 1 ∧
-        cred.val = self.client_credits.val - 2) ∧
-      (p.remaining.val = 0 → rem = p.remaining ∧ cred = self.client_credits) := by
+    Nonempty (RetryOut self slot p
+      (fun rem => { p with
+        attempt_count := 0#usize, next := self.now, round_count := 0#usize,
+        edns := false, preferred := none, remaining := rem })
+      (retry.Dns.retry_classic self slot)) := by
   obtain ⟨q, ys, hrs, hq⟩ := restart_spec self slot p xs hrow hac hout
   have hsl : slot.val < L.val := (row_index self.lookups.rows slot p hrow).1
   let p1 : Pending S A := { p with attempt_count := 0#usize, next := self.now }
@@ -254,11 +280,11 @@ theorem retry_classic_spec (self : Dns L S A C Q P X)
   have hrow2 : (DnsEffect.Lib.withRow s1 slot p2).lookups.rows.val[slot.val]? = some p2 :=
     set_get s1.lookups.rows slot p1 p2 (set_get _ slot p p1 hrow)
   obtain ⟨rem, cred, sp⟩ := spend_spec (DnsEffect.Lib.withRow s1 slot p2) slot p2 hrow2 hcred
-  refine ⟨q, ys, ?_⟩
-  refine ⟨rem, cred, ?_⟩
-  refine ⟨?_, hq, sp.spent, sp.idle⟩
+  refine ⟨{
+    q := q, ys := ys, rem := rem, cred := cred, ok_eq := ?_, holds := hq,
+    spent := sp.spent, idle := sp.idle }⟩
   rw [(DnsEffect.Retry.retry_classic_effect _ _ _).mpr (.run hrs hread1 sp.ok_eq)]
-  simp only [DnsEffect.Lib.withRow, s1, p2, p1, DnsEffect.Retry.classic, set_set]
+  simp only [retried, DnsEffect.Lib.withRow, s1, p2, p1, DnsEffect.Retry.classic, set_set]
   try rfl
 
 /-- `finish` of the lookup at list position `at_` in slot `slot`: it leaves
@@ -306,8 +332,10 @@ theorem finish_spec (self : Dns L S A C Q P X)
     (Pending.Insts.CoreMarkerCopy S A) self.lookups at_ hat hcnt
   obtain ⟨c2, hc2, hc2v⟩ := ok_of_spec
     (UScalar.sub_spec (x := self.client_credits) (y := cr) (by scalar_tac))
-  obtain ⟨r, q2, hpush, hcase⟩ := QueueProofs.push_spec q ys hq
+  obtain ⟨po⟩ := DnsEffect.Dns.push_named q ys hq
     (Queued.Failed p.request.handle why)
+  match po with
+  | { r := r, q' := q2, run := hpush, pushed := hcase } =>
   have henq : Dns.enqueue { self with client_credits := c2, output := q, lookups := s }
       (Queued.Failed p.request.handle why) =
         ok { self with output := q2, client_credits := c2, lookups := s } :=
@@ -320,8 +348,8 @@ theorem finish_spec (self : Dns L S A C Q P X)
     order_erase := hrm.order_erase, credits_sub := ?_, output_holds := ?_ }⟩
   · show c2.val = _
     rw [hc2v.1, hcrval]
-  · rcases hcase with ⟨-, -, h⟩ | ⟨-, -, h⟩
-    · exact ⟨_, h⟩
-    · exact ⟨ys, by show QueueProofs.Holds q2 ys; rw [h]; exact hq⟩
+  · cases hcase with
+    | stored _ _ h => exact ⟨_, h⟩
+    | full _ _ h => exact ⟨ys, by show QueueProofs.Holds q2 ys; rw [h]; exact hq⟩
 
 end DnsEngineTakeReplyRetry

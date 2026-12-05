@@ -51,6 +51,19 @@ theorem except_bind_ok {ε α β : Type} {a : Except ε α} {f : α → Except �
   | error e => cases h
   | ok x => exact ⟨x, rfl, h⟩
 
+/-- A bound decoding step that returns three values, read by name: the step
+gave `(x1, x2, x3)` and the rest ran from there. -/
+structure ExceptBound3 {ε α β γ δ : Type} (a : Except ε (α × β × γ)) (f : α × β × γ → Except ε δ) (y : δ)
+    (x1 : α) (x2 : β) (x3 : γ) : Prop where
+  run : a = .ok (x1, x2, x3)
+  rest : f (x1, x2, x3) = .ok y
+
+theorem except_bind_ok3 {ε α β γ δ : Type} {a : Except ε (α × β × γ)} {f : α × β × γ → Except ε δ} {y : δ}
+    (h : (a >>= f) = .ok y) : ∃ x1 x2 x3, ExceptBound3 a f y x1 x2 x3 := by
+  cases a with
+  | error e => cases h
+  | ok x => exact ⟨x.1, x.2.1, x.2.2, { run := rfl, rest := h }⟩
+
 theorem decodeQuestions_length (msg : Dns.Bytes) :
     ∀ (k : Nat) (tbl : Dns.Table) (pos : Nat) (qs : List Dns.Question) (p : Nat) (t : Dns.Table),
       Dns.decodeQuestions msg k tbl pos = .ok (qs, p, t) → qs.length = k := by
@@ -63,8 +76,10 @@ theorem decodeQuestions_length (msg : Dns.Bytes) :
   | succ k ih =>
     intro tbl pos qs p t h
     simp only [Dns.decodeQuestions] at h
-    obtain ⟨⟨q, pos1, tbl1⟩, -, h⟩ := except_bind_ok h
-    obtain ⟨⟨qs1, pos2, tbl2⟩, h1, h⟩ := except_bind_ok h
+    obtain ⟨q, pos1, tbl1, hxb⟩ := except_bind_ok3 h
+    have h := hxb.rest
+    obtain ⟨qs1, pos2, tbl2, hxb⟩ := except_bind_ok3 h
+    have h1 := hxb.run; have h := hxb.rest
     simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
     rw [← h.1, List.length_cons, ih _ _ _ _ _ h1]
 
@@ -77,12 +92,16 @@ theorem decode_header (msg : Dns.Bytes) (m : Dns.Message) (h : Dns.decode msg = 
   · rw [ite_eq_left hl] at h; cases h
   rw [ite_eq_right hl] at h
   refine ⟨by omega, ?_⟩
-  obtain ⟨⟨qs, p1, t1⟩, hq, h⟩ := except_bind_ok h
-  obtain ⟨⟨an, p2, t2⟩, -, h⟩ := except_bind_ok h
+  obtain ⟨qs, p1, t1, hxb⟩ := except_bind_ok3 h
+  have hq := hxb.run; have h := hxb.rest
+  obtain ⟨an, p2, t2, hxb⟩ := except_bind_ok3 h
+  have h := hxb.rest
   obtain ⟨an', -, h⟩ := except_bind_ok h
-  obtain ⟨⟨ns, p3, t3⟩, -, h⟩ := except_bind_ok h
+  obtain ⟨ns, p3, t3, hxb⟩ := except_bind_ok3 h
+  have h := hxb.rest
   obtain ⟨ns', -, h⟩ := except_bind_ok h
-  obtain ⟨⟨ar, p4, t4⟩, -, h⟩ := except_bind_ok h
+  obtain ⟨ar, p4, t4, hxb⟩ := except_bind_ok3 h
+  have h := hxb.rest
   by_cases ho : Dns.optCount ar > 1
   · simp [ho] at h; cases h
   simp only [ho, ↓reduceIte] at h
@@ -271,12 +290,13 @@ theorem answer_overflow_rfc (MI : responder.Memory M Z R B O S X)
   obtain ⟨hz, hr', hb, hrest⟩ := hlaw
   obtain ⟨ho, hs, hx⟩ := hrest
   have hml : DnsResponderArena.MemoryLawful MI :=
-    { zones := hz, records := hr', blocked := hb, octets := ho, stage := hs, sections := hx }
-  obtain ⟨length, self', out', _hr1⟩ := DnsResponderError.finish_header_only_rfc MI self Q b r0 responder.write.FORMERR on out hr0
+    { zones := DnsResponderArena.lawful_iff_spelled.mpr hz, records := DnsResponderArena.lawful_iff_spelled.mpr hr',
+      blocked := DnsResponderArena.lawful_iff_spelled.mpr hb, octets := DnsResponderArena.lawful_iff_spelled.mpr ho,
+      stage := DnsResponderArena.lawful_iff_spelled.mpr hs, sections := DnsResponderArena.lawful_iff_spelled.mpr hx }
+  obtain ⟨length, self', out', HO11⟩ := DnsResponderError.finish_header_only_rfc MI self Q b r0 responder.write.FORMERR on out hr0
       hml hstage hsect (Or.inl (by rw [hform]; unfold Dns.Rcode.yxDomain; omega)) hout hout'
-  obtain ⟨hfin, r, hr, _hr2⟩ := _hr1; obtain ⟨hrc, hqr', hid', _hr3⟩ := _hr2
-  obtain ⟨_, _, _, _hr4⟩ := _hr3; obtain ⟨_, _, hq, _hr5⟩ := _hr4; obtain ⟨_, _, _, _hr6⟩ := _hr5
-  obtain ⟨hsr, -, -, -⟩ := _hr6
+  have hfin := HO11.finish; obtain ⟨r, HR11⟩ := HO11.reply; have hr := HR11.decode; have hrc := HR11.rcode_val
+  have hqr' := HR11.qr; have hid' := HR11.id_val; have hq := HR11.question; have hsr := HR11.sender
   refine ⟨length, self', out', ?_⟩
   refine ⟨hans _ hfin, r, hr, ?_⟩
   refine ⟨?_, hqr', ?_, ?_⟩

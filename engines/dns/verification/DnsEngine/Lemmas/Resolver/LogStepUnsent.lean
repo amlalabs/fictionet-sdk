@@ -50,7 +50,7 @@ theorem Inv2.general {m : Nat} {tr : List (LEv S)}
       by exact ⟨rfl, rfl⟩) :
     Inv2 m tr s' := by
   have hsl : SlotsOk s'.lookups := by
-    obtain ⟨a, b, c⟩ := h.slots; exact ⟨by rw [hcnt]; exact a, by rw [hord]; exact b, by rw [hord]; exact c⟩
+    exact h.slots.frame hcnt hord
   have hpos : ∀ i : Nat, ∀ x, (live s'.lookups)[i]? = some x → ∃ y, (live s.lookups)[i]? = some y ∧
       SameRow y x := by
     intro i x hx
@@ -63,7 +63,7 @@ theorem Inv2.general {m : Nat} {tr : List (LEv S)}
       | none => rw [ho] at hx; cases hx
       | some o =>
         rw [ho] at hx
-        have hoL : o.val < L.val := h.slots.2.2 o (List.mem_of_getElem? ho)
+        have hoL : o.val < L.val := h.slots.bound o (List.mem_of_getElem? ho)
         have hx' := (List.getElem?_eq_some_iff.mp hx).2
         refine ⟨s.lookups.rows.val[o.val]'(by rw [s.lookups.rows.property]; exact hoL), ?_, ?_⟩
         · rw [live_getElem? _ h.slots, ite_eq_left_of_eq_true _ _ (eq_true (by rw [← hcnt]; exact hi))]
@@ -130,13 +130,9 @@ theorem Inv2.general {m : Nat} {tr : List (LEv S)}
     intro ys hys hh route id q opt hm
     obtain ⟨xs, hk⟩ := hq ys hys
     have hxs := hk.holds; have hin := hk.queries
-    obtain ⟨y, hy, hyh, _hr24⟩ := h.queries xs hxs hh route id q opt (hin _ hm rfl)
-    obtain ⟨hyq, hyr⟩ := _hr24
+    obtain ⟨y, hy, yq⟩ := h.queries xs hxs hh route id q opt (hin _ hm rfl)
     obtain ⟨x, hx, hr⟩ := hfrom y hy
-    refine ⟨x, hx, by rw [hr.request]; exact hyh, ?_⟩
-    refine ⟨by rw [hyq]; unfold questionOf; rw [hr.request, hr.current], fun loc rem he => ?_⟩
-    obtain ⟨j, hj, hjc, hje⟩ := hyr loc rem he
-    exact ⟨j, hj, by rw [hr.request]; exact hjc, by rw [hr.request]; exact hje⟩
+    exact ⟨x, hx, yq.of_same hr.request hr.current⟩
   | backoff =>
     intro ys hys hh d
     obtain ⟨xs, hk⟩ := hq ys hys; have hxs := hk.holds; have hf := hk.qsends
@@ -308,14 +304,15 @@ theorem live_rowOk' {cfg : Config P X} {sl : slots.Slots (Pending S A) L}
   unfold live at hp
   rw [List.mem_filterMap] at hp
   obtain ⟨o, ho, hrow⟩ := hp
-  have hoL : o.val < L.val := hsl.2.2 o (List.mem_of_mem_take ho)
+  have hoL : o.val < L.val := hsl.bound o (List.mem_of_mem_take ho)
   rw [List.getElem?_eq_getElem (by rw [sl.rows.property]; exact hoL)] at hrow
   cases hrow
   exact hok o.val hoL
 
 theorem RowGood.unsent {c : Config P X} {life : List (LEv S)} {p p' : Pending S A}
     {server : Nat} (hu : Unsent p p' server) (hg : RowGood c life p) : RowGood c life p' := by
-  obtain ⟨⟨sent, sc, ts, rfl⟩, hts⟩ := hu
+  have hts := hu.tcp
+  obtain ⟨sent, sc, ts, rfl⟩ := hu.frame
   refine {
     removedOk := hg.removedOk,
     unreach := hg.unreach,
@@ -345,7 +342,7 @@ theorem RowGood.unsent {c : Config P X} {life : List (LEv S)} {p p' : Pending S 
 
 theorem sameRow_unsent {p p' : Pending S A} {server : Nat} (hu : Unsent p p' server) :
     SameRow p p' := by
-  obtain ⟨⟨sent, sc, ts, rfl⟩, -⟩ := hu
+  obtain ⟨sent, sc, ts, rfl⟩ := hu.frame
   exact {
     request := rfl,
     current := rfl,
@@ -366,8 +363,11 @@ theorem unsend_server_at {cfg : Config P X} (p p' : Pending S A) (remote : Endpo
   obtain ⟨-, hu⟩ := DnsResolverInv.unsend_row p sv hok hA p' h
   refine ⟨hu, fun j hj hjc => ?_⟩
   rw [hu.2 j hj]
-  obtain ⟨k, hk, hkr, _hr18⟩ := DnsEngineTakeReplyServer.server_at_spec p remote
-  obtain ⟨hbefore, hat⟩ := _hr18
+  obtain ⟨k, hsat⟩ := DnsEngineTakeReplyServer.server_at_spec p remote
+  have hk := hsat.run
+  have hkr := hsat.bound
+  have hbefore := hsat.ne_before
+  have hat := hsat.eq_found
   rw [hsv, ok_eq_ok] at hk
   subst hk
   have hcc : (if p.request.server_count < S then p.request.server_count else S).val = cntOf p.request := by
@@ -408,14 +408,13 @@ theorem unsend1_live (key : U64) (remote : Endpoint)
       (onKey key x = some y.request.handle →
         ∃ sv, reply.server_at y remote = ok sv ∧ lookup.unsend y sv = ok x1) ∧
       (onKey key x ≠ some y.request.handle → x1 = y) := by
-  unfold Unsend1 at h
-  split at h
-  · rename_i hn
-    subst h
+  cases h with
+  | skip hn same =>
+    subst same
     refine ⟨rfl, rfl, fun k hk => Or.inl rfl, fun i y hy => ⟨y, hy, fun he => ?_, fun _ => rfl⟩⟩
     rw [hn] at he; cases he
-  · rename_i hh hk
-    obtain ⟨t, t', rfl, _hr17⟩ := h; obtain ⟨ht, rfl⟩ := _hr17
+  | @unsend hh t t' hk e1 ht e2 =>
+    subst e1 e2
     match (DnsEffect.Lib.dns_unsend_effect t t' hh remote).mp ht with
     | .missing (idx := idx) (find := find) (gone := gone) .. =>
       have hf := find_handle t.lookups hh _ find
@@ -431,16 +430,18 @@ theorem unsend1_live (key : U64) (remote : Endpoint)
       · cases hy
     | .outside (find := find) (live := hlt) (locate := hslot) (out := out) .. =>
       exfalso
-      obtain ⟨o, _, _, _hr13⟩ := rowAt_slot _ _ hsl _ _ (by scalar_tac) hslot
-      obtain ⟨hsL, -⟩ := _hr13
+      have hsa := rowAt_slot _ _ hsl _ _ (by scalar_tac) hslot
+      obtain ⟨o, _, _⟩ := hsa.order
+      have hsL := hsa.lt
       exact out (by scalar_tac)
     | .unsent (idx := at_) (slot := slot) (server := sv) (row := p) (row' := p2) (find := find) (live := hlt) (locate := hslot) (inside := hinside) (read := hp) (serve := hsv) (unsend := hp2) .. =>
       have hf := find_handle t.lookups hh _ find
       have hsL : slot.val < L.val := hinside
       obtain ⟨hsL', rfl⟩ := DnsResolverInv.rows_index _ _ _ hp
       dsimp only [DnsEffect.Lib.withRow]
-      obtain ⟨o, ho, hso, _hr14⟩ := rowAt_slot _ _ hsl at_ slot (by scalar_tac) hslot
-      obtain ⟨-, hrowAt⟩ := _hr14
+      have hsa := rowAt_slot _ _ hsl at_ slot (by scalar_tac) hslot
+      obtain ⟨o, ho, hso⟩ := hsa.order
+      have hrowAt := hsa.row
       have hpl : (live t.lookups)[at_.val]? = some
           (t.lookups.rows.val[slot.val]'(by rw [t.lookups.rows.property]; exact hsL)) := by
         rw [live_getElem? _ hsl, ite_eq_left_of_eq_true _ _ (eq_true (by scalar_tac)), hrowAt,
@@ -532,7 +533,7 @@ theorem unsends_live {cfg : Config P X} (key : U64) (remote : Endpoint)
       · obtain ⟨hok1, hun⟩ := DnsResolverInv.unsend_row _ sv (hok k hk) hA _ hu
         exact ⟨sameRow_unsent hun, hok1, fun _ _ hg => RowGood.unsent hun hg⟩
     have hsl1 : SlotsOk sl1 := by
-      obtain ⟨a, b, c⟩ := hsl; exact ⟨by rw [c1]; exact a, by rw [o1]; exact b, by rw [o1]; exact c⟩
+      exact hsl.frame c1 o1
     have hok1 : RowsOk cfg sl1.rows := fun k hk => (hslot k hk).2.1
     -- the live rows of `sl1` are those of `sl`, position by position
     have hlen : (live sl1).length = (live sl).length := by
@@ -696,7 +697,7 @@ theorem live_pos_slot (sl sl' : slots.Slots (Pending S A) L) (hsl : SlotsOk sl)
     ∃ k, ∃ hk : k < L.val, (live sl)[i]? = some (sl.rows.val[k]'(by rw [sl.rows.property]; exact hk)) ∧
       x = sl'.rows.val[k]'(by rw [sl'.rows.property]; exact hk) := by
   have hsl' : SlotsOk sl' := by
-    obtain ⟨a, b, c⟩ := hsl; exact ⟨by rw [hcnt]; exact a, by rw [hord]; exact b, by rw [hord]; exact c⟩
+    exact hsl.frame hcnt hord
   rw [live_getElem? _ hsl'] at hx
   split at hx
   · rename_i hi
@@ -706,7 +707,7 @@ theorem live_pos_slot (sl sl' : slots.Slots (Pending S A) L) (hsl : SlotsOk sl)
     | none => rw [ho] at hx; cases hx
     | some o =>
       rw [ho] at hx
-      have hoL : o.val < L.val := hsl.2.2 o (List.mem_of_getElem? ho)
+      have hoL : o.val < L.val := hsl.bound o (List.mem_of_getElem? ho)
       refine ⟨o.val, hoL, ?_, ?_⟩
       · rw [live_getElem? _ hsl, ite_eq_left_of_eq_true _ _ (eq_true (by rw [← hcnt]; exact hi))]
         unfold rowAt; rw [ho]; exact List.getElem?_eq_getElem _
@@ -797,14 +798,14 @@ theorem lose_connection_K {m : Nat} {tr : List (LEv S)}
   intro s' h'
   match (DnsEffect.Lib.dns_lose_connection_effect s s' key).mp h' with
   | .run (s1 := s1) (i := i) (a := a) (q := q) (sl := sl) (release := hs1) (remove := hrem) (drop := hq) (lose := hsl) .. =>
-    obtain ⟨xs, hxs⟩ := h.2
+    obtain ⟨xs, hxs⟩ := h.holds
     have hok : RowsOk s.config s.lookups.rows := hi.config ▸ hi.rows
     have hA : s.config.work_limit.val ≤ A.val := hi.config ▸ hi.dims.2
     -- what the release leaves
     have hrel : ReleaseLeft s s1 key xs := by
-      rcases DnsResolverInv.release_unsent_spec s key xs hxs s1 hs1 with ⟨hnone, hs1e⟩ |
-        ⟨remote, sl1, q1, hrest⟩
-      · subst s1
+      cases DnsResolverInv.release_unsent_spec s key xs hxs s1 hs1 with
+      | unknown hnone hs1e =>
+        subst s1
         refine {
           config := rfl, now := rfl, connections := rfl, connection_count := rfl,
           holds := hxs, order := rfl, count := rfl,
@@ -819,9 +820,11 @@ theorem lose_connection_K {m : Nat} {tr : List (LEv S)}
         rw [hy] at hx; cases hx
         rw [srcOf_remote_none s key hnone]
         simp
-      · obtain ⟨hrm, rfl, hq1, hus⟩ := hrest
+      | @released remote sl1 q1 hrest =>
+        have hrm := hrest.find; have hq1 := hrest.holds; have hus := hrest.unsends
+        obtain rfl := hrest.state
         obtain ⟨o2, c2, hr2, ht2⟩ := unsends_live (cfg := s.config) key remote hA xs s.lookups sl1 hus
-          h.1.slots hok h.1.handles h.1.servers
+          h.inv.slots hok h.inv.handles h.inv.servers
         refine {
           config := rfl, now := rfl, connections := rfl, connection_count := rfl,
           holds := hq1, order := o2, count := c2, rows := hr2,
@@ -840,8 +843,7 @@ theorem lose_connection_K {m : Nat} {tr : List (LEv S)}
       DnsEffect.Table.DropWalk.holds ((DnsEffect.Table.drop_where_effect _ _ _ _).mp hq) hxs1
         (fun x _ => uses_test key x)
     have hsl1 : SlotsOk s1.lookups := by
-      obtain ⟨x1, x2, x3⟩ := h.1.slots
-      exact ⟨by rw [hco1]; exact x1, by rw [ho1]; exact x2, by rw [ho1]; exact x3⟩
+      exact h.inv.slots.frame hco1 ho1
     set s2 : Dns L S A C Q P X :=
       { s1 with output := q, lookups := { s1.lookups with rows := a1 } }
       with hs2
@@ -871,10 +873,10 @@ theorem lose_connection_K {m : Nat} {tr : List (LEv S)}
         ∃ y, (live s.lookups)[i]? = some y ∧ SameRow y x1 ∧
           ∀ {P' X' : Usize} (c : Config P' X') life, RowGood c life y → RowGood c life x1 := by
       intro i x1 hx1
-      obtain ⟨k, hk, hy, rfl⟩ := live_pos_slot s.lookups s1.lookups h.1.slots ho1 hco1 i x1 hx1
+      obtain ⟨k, hk, hy, rfl⟩ := live_pos_slot s.lookups s1.lookups h.inv.slots ho1 hco1 i x1 hx1
       exact ⟨_, hy, (hrows1 k hk).1, (hrows1 k hk).2⟩
     have hI2 : Inv2 m tr s2 := by
-      refine Inv2.general h.1 hord2 hcnt2 hrowsS (by simp only [hs2]; exact hn1)
+      refine Inv2.general h.inv hord2 hcnt2 hrowsS (by simp only [hs2]; exact hn1)
         (fun i y x hy hx hg => ?_) (fun ys hys => ⟨xs, {
         holds := hxs, queries := ?_, qsends := ?_, work := ?_, fails := ?_, tcp := ?_ }⟩)
         (by simp only [hs2]; exact hc1) ⟨by simp only [hs2]; exact hcs1, by simp only [hs2]; exact hcc1⟩

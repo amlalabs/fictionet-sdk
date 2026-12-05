@@ -81,9 +81,9 @@ theorem to_walk {s : responder.Server M Z R B O S X} {row : responder.RecordRow}
       have step : n1.val = n.val + 1 := by have := add_val hn1; simpa using this
       exact .next lt' read hsame step (to_walk h)
     · simp only [↓reduceIte] at h
-      rw [← ok_inj h]; exact .found lt' read hsame
+      rw [← DnsEffect.Lib.ok_inj h]; exact .found lt' read hsame
   · rename_i ge
-    rw [← ok_inj h]; exact .done (by scalar_tac)
+    rw [← DnsEffect.Lib.ok_inj h]; exact .done (by scalar_tac)
 termination_by Usize.max + 1 - n.val
 decreasing_by have := add_val hn1; have := n1.hBounds; simp at this; scalar_tac
 
@@ -117,7 +117,7 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
   unfold responder.resolve.Server.record_in_reply at h
   obtain ⟨opt, hopt, h⟩ := bind_inv h
   rw [opt_ok] at hopt
-  obtain rfl := ok_inj hopt
+  obtain rfl := DnsEffect.Lib.ok_inj hopt
   obtain ⟨i, hi, h⟩ := bind_inv h
   obtain ⟨start, hstart, h⟩ := bind_inv h
   obtain ⟨i1, hi1, h⟩ := bind_inv h

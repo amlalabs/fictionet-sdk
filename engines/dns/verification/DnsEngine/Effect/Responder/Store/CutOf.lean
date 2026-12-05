@@ -69,8 +69,8 @@ private theorem cut_of_step (s : responder.Server M Z R B O S X) (z : Usize) (x 
     (a : Usize) (origin : Usize) (i : Usize) (acc : CutOf.Acc) (v : Option Usize)
     (hi : i.val < s.records_len.val) :
     responder.store.Server.cut_of_loop MI s z x a origin acc.best acc.labels i = ok v ↔
-      ∃ acc', CutOf.Step MI s z x a origin i acc acc' ∧ ∃ i1 : Usize, i1.val = i.val + 1 ∧
-        responder.store.Server.cut_of_loop MI s z x a origin acc'.best acc'.labels i1 = ok v := by
+      ∃ acc', ∃ i1 : Usize, FoldPast (CutOf.Step MI s z x a origin) i acc acc' i1 (
+        responder.store.Server.cut_of_loop MI s z x a origin acc'.best acc'.labels i1 = ok v) := by
   obtain ⟨i1, hi1, hi1v⟩ := usize_succ_lt i s.records_len hi
   have hlt : i < s.records_len := by scalar_tac
   rw [responder.store.Server.cut_of_loop]
@@ -82,9 +82,9 @@ private theorem cut_of_step (s : responder.Server M Z R B O S X) (z : Usize) (x 
     obtain ⟨b1, l1⟩ := p
     obtain ⟨j, hj, h⟩ := bind_ok_iff.mp h
     rw [hi1] at hj
-    have hj' := ok_inj hj
+    have hj' := DnsEffect.Lib.ok_inj hj
     subst hj'
-    refine Exists.intro ⟨b1, l1⟩ ⟨?_, i1, hi1v, h⟩
+    refine ⟨⟨b1, l1⟩, i1, { step := ?_, succ := hi1v, rest := h }⟩
     by_cases hc : ((row.zone = z) && (row.kind = responder.store.NS)) = true
     · rw [ite_yes hc] at hp
       obtain ⟨o, ho, hp⟩ := bind_ok_iff.mp hp
@@ -101,35 +101,35 @@ private theorem cut_of_step (s : responder.Server M Z R B O S X) (z : Usize) (x 
         obtain ⟨bt, hbt', hp⟩ := bind_ok_iff.mp hp
         have hbe : bt = CutOf.better acc l := by
           obtain ⟨best, bl⟩ := acc
-          cases best <;> exact (ok_inj hbt').symm
+          cases best <;> exact (DnsEffect.Lib.ok_inj hbt').symm
         subst hbe
         cases hbe : CutOf.better acc l
         · rw [hbe, ite_no Bool.false_ne_true] at hp
-          have e := ok_inj hp
+          have e := DnsEffect.Lib.ok_inj hp
           simp only [Prod.mk.injEq] at e
           obtain ⟨e1, e2⟩ := e
           subst e1 e2
           exact CutOf.Step.lower hrow hc ho hb hb2 hl hbe
         · rw [hbe, ite_yes rfl] at hp
-          have e := ok_inj hp
+          have e := DnsEffect.Lib.ok_inj hp
           simp only [Prod.mk.injEq] at e
           obtain ⟨e1, e2⟩ := e
           subst e1 e2
           exact CutOf.Step.higher hrow hc ho hb hb2 hl hbe
       · rw [ite_no hbb] at hp
-        have e := ok_inj hp
+        have e := DnsEffect.Lib.ok_inj hp
         simp only [Prod.mk.injEq] at e
         obtain ⟨e1, e2⟩ := e
         subst e1 e2
         exact CutOf.Step.notCut hrow hc ho hb hb2 hbb
     · rw [ite_no hc] at hp
-      have e := ok_inj hp
+      have e := DnsEffect.Lib.ok_inj hp
       simp only [Prod.mk.injEq] at e
       obtain ⟨e1, e2⟩ := e
       subst e1 e2
       exact CutOf.Step.other hrow hc
-  · rintro ⟨acc', hrest⟩
-    obtain ⟨step, j, hj, hf⟩ := hrest
+  · rintro ⟨acc', j, hpast⟩
+    have step := hpast.step; have hj := hpast.succ; have hf := hpast.rest
     have he : j = i1 := usize_eq (hj.trans hi1v.symm)
     subst he
     cases step with

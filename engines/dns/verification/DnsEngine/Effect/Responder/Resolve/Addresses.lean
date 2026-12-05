@@ -89,6 +89,33 @@ inductive Walk (MI : responder.Memory M Z R B O S X) (stop : Usize) (pick : resp
 
 variable {MI : responder.Memory M Z R B O S X}
 
+/-- The row `At` reads is before `stop`. -/
+theorem At.lt {s : responder.Server M Z R B O S X} {stop n : Usize}
+    {r : fictionet_proto_dns.dns_message.Record} {x : Option (Usize × Bool × Bool)}
+    (h : At MI s stop n r x) : n.val < stop.val := by
+  cases h <;> assumption
+
+/-- The row `At` reads. -/
+theorem At.read {s : responder.Server M Z R B O S X} {stop n : Usize}
+    {r : fictionet_proto_dns.dns_message.Record} {x : Option (Usize × Bool × Bool)}
+    (h : At MI s stop n r x) : responder.write.Server.row MI s n = ok r := by
+  cases h <;> assumption
+
+/-- What `target` answered for the row `At` reads. -/
+theorem At.target {s : responder.Server M Z R B O S X} {stop n : Usize}
+    {r : fictionet_proto_dns.dns_message.Record} {x : Option (Usize × Bool × Bool)}
+    (h : At MI s stop n r x) {st : Slice U8}
+    (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st) :
+    responder.resolve.target r.kind st r.data.start = ok (x.map fun p => (p.1, p.2.1)) := by
+  cases h <;> simp_all
+
+/-- Whether the target `At` found is at or below the row's owner. -/
+theorem At.below {s : responder.Server M Z R B O S X} {stop n t : Usize} {six inside : Bool}
+    {r : fictionet_proto_dns.dns_message.Record} (h : At MI s stop n r (Option.some (t, six, inside)))
+    {st : Slice U8} (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st) :
+    zones.below st t st r.name.wire.start = ok inside := by
+  cases h; simp_all
+
 theorem of_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Reply}
     {stop : Usize} {pick : responder.resolve.Pick} {n : Usize}
     {res : core.result.Result Unit responder.resolve.Full} {s' : responder.Server M Z R B O S X}
@@ -159,7 +186,7 @@ theorem to_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
       have at_ : At MI s stop n r (some (t, six, inside)) := .some lt' read view target below
       obtain ⟨tk, htk, h⟩ := bind_inv h
       have etk : tk = takenB pick r.kind inside := by
-        cases pick <;> simp only [takenB] <;> exact (ok_inj htk).symm
+        cases pick <;> simp only [takenB] <;> exact (DnsEffect.Lib.ok_inj htk).symm
       subst etk
       cases htaken : takenB pick r.kind inside
       · simp only [htaken, Bool.false_eq_true, ↓reduceIte] at h
@@ -169,9 +196,10 @@ theorem to_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
       · simp only [htaken, ↓reduceIte] at h
         obtain ⟨g, hg, h⟩ := bind_inv h
         have eg : g = glueOf pick := by
-          cases pick <;> simp only [glueOf] <;> exact (ok_inj hg).symm
+          cases pick <;> simp only [glueOf] <;> exact (DnsEffect.Lib.ok_inj hg).symm
         subst eg
-        obtain ⟨⟨ra, s1, reply1⟩, addrs, h⟩ := bind_inv h
+        obtain ⟨ra, s1, reply1, hbind⟩ := bind_inv3 h
+        have addrs := hbind.run; have h := hbind.rest
         simp only [uncurry_apply_pair] at h
         cases ra with
         | Ok u =>

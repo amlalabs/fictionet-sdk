@@ -67,7 +67,7 @@ def RespInvFld.holds (MI : responder.Memory M Z R B O S X) (config : responder.C
     (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) : RespInvFld → Prop
   | .good => DnsResponderStore.StoreGood MI config s
   | .data => (dataOf MI s).held = held
-  | .rows => ∃ L, Built MI s rp L ∧ AllFrom held L ∧ L.Open ph
+  | .rows => ∃ L, InvRows MI held ph s rp L
 
 /-- Extract any field from `Inv`. -/
 theorem Inv.field {MI : responder.Memory M Z R B O S X} {config : responder.Config}

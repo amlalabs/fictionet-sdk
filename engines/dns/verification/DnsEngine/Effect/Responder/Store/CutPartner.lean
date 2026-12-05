@@ -88,7 +88,7 @@ theorem cut_partner_effect (s : responder.Server M Z R B O S X) (zone : Usize) (
     obtain ⟨ob, hob, h⟩ := bind_ok_iff.mp h
     cases ob with
     | none =>
-      rw [← ok_inj h]
+      rw [← DnsEffect.Lib.ok_inj h]
       exact CutPartner.Run.noZone hzr hob
     | some best =>
       obtain ⟨o, ho, h⟩ := bind_ok_iff.mp h
@@ -100,13 +100,13 @@ theorem cut_partner_effect (s : responder.Server M Z R B O S X) (zone : Usize) (
         have inner := CutPartner.Inner.mk hzr1 hap
         cases ap
         · rw [ite_no Bool.false_ne_true] at h
-          rw [← ok_inj h]
+          rw [← DnsEffect.Lib.ok_inj h]
           exact CutPartner.Run.notApex found hne inner
         · rw [ite_yes rfl] at h
           obtain ⟨od, hod, h⟩ := bind_ok_iff.mp h
           cases od with
           | none =>
-            rw [← ok_inj h]
+            rw [← DnsEffect.Lib.ok_inj h]
             exact CutPartner.Run.notDelegated found hne inner hod
           | some outer =>
             by_cases hz : outer = zone
@@ -115,17 +115,17 @@ theorem cut_partner_effect (s : responder.Server M Z R B O S X) (zone : Usize) (
               exact CutPartner.Run.delegated found hne inner hod hz h'
             · have h' : ok (core.result.Result.Err responder.Refusal.Outside) = ok r := by
                 rw [← h]; exact (ite_no hz).symm
-              rw [← ok_inj h']
+              rw [← DnsEffect.Lib.ok_inj h']
               exact CutPartner.Run.otherOuter found hne inner hod hz
       · rw [ite_no hne] at h
         obtain ⟨ap, hap, h⟩ := bind_ok_iff.mp h
         by_cases hns : ((kind = responder.store.NS) && ap) = true
         · rw [ite_yes hns] at h
           obtain ⟨d, hd, h⟩ := bind_ok_iff.mp h
-          rw [← ok_inj h]
+          rw [← DnsEffect.Lib.ok_inj h]
           exact CutPartner.Run.apexNs found hne hap hns hd
         · rw [ite_no hns] at h
-          rw [← ok_inj h]
+          rw [← DnsEffect.Lib.ok_inj h]
           exact CutPartner.Run.own found hne hap hns
   · intro hr
     cases hr with

@@ -159,7 +159,7 @@ private theorem loop_sound (handle : U64) :
       exact .done (by scalar_tac)
 
 /-- A run of rounds is what the loop answers. -/
-private theorem loop_complete (handle : U64) {s s' : slots.Slots (Pending S A) L}
+theorem loop_complete (handle : U64) {s s' : slots.Slots (Pending S A) L}
     {credits credits' : U64} {at_ : Usize}
     (h : RemoveHandleFrom handle s credits at_ credits' s') :
     lookup.remove_handle_loop s handle credits at_ = ok (s'.rows, s'.order, s'.count, credits') := by

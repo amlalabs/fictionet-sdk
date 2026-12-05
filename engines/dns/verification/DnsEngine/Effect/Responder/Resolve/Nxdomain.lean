@@ -86,7 +86,8 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
       exact .missing view hb rfl
     | Never =>
       simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨⟨r, s1, reply1⟩, neg, h⟩ := bind_inv h
+      obtain ⟨r, s1, reply1, hbind⟩ := bind_inv3 h
+      have neg := hbind.run; have h := hbind.rest
       simp only [uncurry_apply_pair] at h
       cases r with
       | Ok u =>
@@ -99,7 +100,8 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
         obtain ⟨rfl, rfl, rfl⟩ := triple_inj h
         exact .negative (r := .Err ()) view hb rfl neg
   · simp only [↓reduceIte] at h
-    obtain ⟨⟨r, s1, reply1⟩, neg, h⟩ := bind_inv h
+    obtain ⟨r, s1, reply1, hbind⟩ := bind_inv3 h
+    have neg := hbind.run; have h := hbind.rest
     simp only [uncurry_apply_pair] at h
     cases r with
     | Ok u =>

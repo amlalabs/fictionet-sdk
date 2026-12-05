@@ -171,7 +171,7 @@ theorem record_rowOk {cfg : Config P X} (p : Pending S A) (server : Usize)
   have htcp1 : p1.tcp = p.tcp := k1 .tcp (by decide)
   have hwork := hcn.work
   have hcur := hrow.current; have hnm := hrow.name_ok; have hqt := hrow.not_axfr
-  have hud := hrow.udp_size_le; obtain ⟨hw, hj⟩ := hrow.count_ok
+  have hud := hrow.udp_size_le; have hco := hrow.count_ok; have hw := hco.work
   have hlt : p1.sent_count.val < A.val := by rw [hsc1]; omega
   cases log with
   | full hf => omega
@@ -193,38 +193,41 @@ theorem record_rowOk {cfg : Config P X} (p : Pending S A) (server : Usize)
     name_ok := (by rw [hq]; exact hnm),
     not_axfr := (by rw [hq]; exact hqt),
     udp_size_le := (by rw [hu]; exact hud),
-    count_ok := ⟨?_, fun j => ?_⟩ }
+    count_ok := {
+      work := ?_, udp_le := fun j => ?_, tcp_le := fun j => ?_,
+      udp_eq := fun j hjS => ?_, tcp_eq := fun j hjS => ?_ } }
   · rw [e2, hsc, hsc1]
     omega
-  · rw [hrec, sendsIn_snoc, sendsIn_snoc]
+  · rw [hrec, sendsIn_snoc]
     simp only [hxt, hcast']
-    have hjj := hj j
-    refine ⟨⟨?_, ?_⟩, fun hjS => ?_⟩
     · by_cases hc1 : server.val = j ∧ p.tcp = false
       · obtain ⟨rfl, htf⟩ := hc1
-        have := ((hj server.val).2 hs).1
+        have := hco.udp_eq server.val hs
         simp only [htf, Bool.false_eq_true, ↓reduceIte] at helig
         simp only [htf, and_self, ↓reduceIte]
         omega
-      · simp only [hc1, ↓reduceIte]; exact hjj.1.1
+      · simp only [hc1, ↓reduceIte]; exact hco.udp_le j
+  · rw [hrec, sendsIn_snoc]
+    simp only [hxt, hcast']
     · by_cases hc1 : server.val = j ∧ p.tcp = true
       · obtain ⟨rfl, htf⟩ := hc1
-        have := ((hj server.val).2 hs).2
+        have := hco.tcp_eq server.val hs
         simp only [htf, ↓reduceIte] at helig
         simp only [htf, and_self, ↓reduceIte]
         omega
-      · simp only [hc1, ↓reduceIte]; exact hjj.1.2
-    · obtain ⟨c1, c2⟩ := hjj.2 hjS
-      simp only [hcn.udp j hjS, hcn.tcp j hjS, c1, c2]
-      refine ⟨?_, ?_⟩
-      · by_cases hjs : j = server.val
-        · subst hjs; simp
-        · have : ¬ server.val = j := fun h => hjs h.symm
-          simp [hjs, this]
-      · by_cases hjs : j = server.val
-        · subst hjs; simp
-        · have : ¬ server.val = j := fun h => hjs h.symm
-          simp [hjs, this]
+      · simp only [hc1, ↓reduceIte]; exact hco.tcp_le j
+  · rw [hrec, sendsIn_snoc]
+    simp only [hxt, hcast', hcn.udp j hjS, hco.udp_eq j hjS]
+    by_cases hjs : j = server.val
+    · subst hjs; simp
+    · have : ¬ server.val = j := fun h => hjs h.symm
+      simp [hjs, this]
+  · rw [hrec, sendsIn_snoc]
+    simp only [hxt, hcast', hcn.tcp j hjS, hco.tcp_eq j hjS]
+    by_cases hjs : j = server.val
+    · subst hjs; simp
+    · have : ¬ server.val = j := fun h => hjs h.symm
+      simp [hjs, this]
 
 /-! ## Finishing a lookup -/
 

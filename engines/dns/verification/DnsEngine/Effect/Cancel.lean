@@ -1,5 +1,7 @@
 import FictionetEngineDns
 import Queue
+import DnsEngine.Effect.Lib.DnsCancel
+import DnsEngine.Effect.Lookup.RemoveHandle
 import DnsEngine.Effect.Table.DropWhere
 
 /-! # DNS engine: a cancelled lookup
@@ -100,8 +102,7 @@ private theorem live_all_keep (s : slots.Slots (Pending S A) L)
   unfold live at hp
   rw [List.mem_filterMap] at hp
   obtain ⟨o, ho, hrow⟩ := hp
-  rw [List.mem_iff_getElem] at ho
-  obtain ⟨i, hi, hget⟩ := ho
+  obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp ho
   have hi' := hi
   rw [List.length_take] at hi'
   have hic : i < s.count.val := by omega
@@ -517,43 +518,6 @@ theorem cancel_retracts
       QueueProofs.Holds self'.output (outXs.filter fun q => !queryOf q handle)) ∧
     ((∀ p ∈ live self.lookups, p.request.handle ≠ handle) →
       QueueProofs.Holds self'.output (outXs.filter fun q => !ownedBy q handle)) := by
-  unfold Dns.cancel lookup.remove_handle at hcancel
-  obtain ⟨⟨credits, s⟩, hrh, hcancel⟩ := bind_eq_ok hcancel
-  obtain ⟨at0, hfind, hloop⟩ := bind_eq_ok hrh
-  obtain ⟨res, hres, hmk⟩ := bind_eq_ok hloop
-  obtain ⟨_, hr2, hr3, hr4⟩ := find_from_loop_handle self.lookups handle hlcnt
-    self.lookups.count.val 0#usize (by simp) at0 hfind
-  obtain ⟨hlive, -, hpos⟩ := remove_handle_loop_spec handle self.lookups.count.val self.lookups
-    0#u64 at0 (le_refl _) hlcnt hr2 (fun i hi p hp => hr3 i (by simp) hi p hp) hr4 res hres
-  obtain ⟨rows, order, count, cr⟩ := res
-  have hmk' : (ok (cr, { self.lookups with rows := rows, order := order, count := count }) :
-      Result _) = ok (credits, s) := hmk
-  simp only [ok.injEq, Prod.mk.injEq] at hmk'
-  obtain ⟨hcr, hs⟩ := hmk'
-  subst hs
-  subst hcr
-  -- A live lookup had `handle` exactly when the credits are positive.
-  have hiff : (∃ p ∈ live self.lookups, p.request.handle = handle) ↔ cr > 0#u64 := by
-    constructor
-    · rintro ⟨p, hp, hph⟩
-      by_cases hat : at0.val < self.lookups.count.val
-      · have := hpos hat; simp at this; scalar_tac
-      · have hall := live_all_keep self.lookups handle
-          (fun i hi q hq => hr3 i (by simp) (by omega) q hq)
-        have := hall p hp
-        simp [keeps, hph] at this
-    · intro hc
-      by_cases hat : at0.val < self.lookups.count.val
-      · obtain ⟨p, hrow, hph⟩ := hr4 hat
-        exact ⟨p, rowAt_live _ _ hat p hrow, hph⟩
-      · have hle : at0.val = self.lookups.count.val := by omega
-        exfalso
-        unfold lookup.remove_handle_loop at hres
-        have hng : ¬ (at0 < self.lookups.count) := by scalar_tac
-        simp only [hng, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hres
-        obtain ⟨-, -, -, h0⟩ := hres
-        rw [← h0] at hc
-        simp at hc
   have hdrops : ∀ {K : Type} (inst : table.Test K Queued) (test : K) (pred : Queued → Bool),
       (∀ x, inst.test test x = ok (pred x)) → ∀ q,
       table.drop_where inst self.output test = ok q →
@@ -561,26 +525,50 @@ theorem cancel_retracts
     intro K inst test pred htest q hdrop
     exact ((DnsEffect.Table.drop_where_effect inst self.output test q).mp hdrop).holds hOut
       (fun x _ => htest x)
-  by_cases hc : cr > 0#u64
-  · simp only [Aeneas.Std.uncurry_apply_pair, hc, ↓reduceIte] at hcancel
-    obtain ⟨cc, -, hcancel⟩ := bind_eq_ok hcancel
-    obtain ⟨q, hdrop, hcancel⟩ := bind_eq_ok hcancel
-    rw [ok.injEq] at hcancel
-    subst hcancel
+  -- What `remove_handle` did: the lookups it kept, and credits exactly when one had `handle`.
+  have removed : ∀ credits sl, lookup.remove_handle self.lookups handle = ok (credits, sl) →
+      live sl = (live self.lookups).filter (keeps handle) ∧
+      ((∃ p ∈ live self.lookups, p.request.handle = handle) ↔ credits > 0#u64) := by
+    intro credits sl remove
+    obtain ⟨at0, hfind, hfrom⟩ := (DnsEffect.Lookup.remove_handle_effect _ _ _ _).mp remove
+    have hloop := DnsEffect.Lookup.loop_complete handle hfrom
+    obtain ⟨_, hr2, hr3, hr4⟩ := find_from_loop_handle self.lookups handle hlcnt
+      self.lookups.count.val 0#usize (by simp) at0 hfind
+    obtain ⟨hlive, -, hpos⟩ := remove_handle_loop_spec handle self.lookups.count.val self.lookups
+      0#u64 at0 (le_refl _) hlcnt hr2 (fun i hi p hp => hr3 i (by simp) hi p hp) hr4 _ hloop
+    refine ⟨hlive, Iff.intro (fun hex => ?_) (fun hc => ?_)⟩
+    · obtain ⟨p, hp, hph⟩ := hex
+      by_cases hat : at0.val < self.lookups.count.val
+      · have := hpos hat; simp at this; scalar_tac
+      · have hall := live_all_keep self.lookups handle
+          (fun i hi q hq => hr3 i (by simp) (by omega) q hq)
+        have := hall p hp
+        simp [keeps, hph] at this
+    · by_cases hat : at0.val < self.lookups.count.val
+      · obtain ⟨p, hrow, hph⟩ := hr4 hat
+        exact ⟨p, rowAt_live _ _ hat p hrow, hph⟩
+      · exfalso
+        have hng : ¬ (at0 < self.lookups.count) := by scalar_tac
+        unfold lookup.remove_handle_loop at hloop
+        simp only [hng, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hloop
+        obtain ⟨-, -, -, h0⟩ := hloop
+        rw [← h0] at hc
+        simp at hc
+  match (DnsEffect.Lib.dns_cancel_effect self self' handle).mp hcancel with
+  | .refunded (remove := remove) (held := held) (drop := drop) .. =>
+    obtain ⟨hlive, hiff⟩ := removed _ _ remove
     refine ⟨hlive, fun _ => hdrops _ handle (fun x => queryOf x handle) (fun x => by
       unfold table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued
         table.QueryOf.Insts.Fictionet_engine_dnsTableTestQueued.test queryOf
-      cases x <;> rfl) q hdrop, fun hnone => ?_⟩
-    obtain ⟨p, hp, hph⟩ := hiff.mpr hc
+      cases x <;> rfl) _ drop, fun hnone => ?_⟩
+    obtain ⟨p, hp, hph⟩ := hiff.mpr held
     exact absurd hph (hnone p hp)
-  · simp only [Aeneas.Std.uncurry_apply_pair, hc, ↓reduceIte] at hcancel
-    obtain ⟨q, hdrop, hcancel⟩ := bind_eq_ok hcancel
-    rw [ok.injEq] at hcancel
-    subst hcancel
-    refine ⟨hlive, fun h => absurd (hiff.mp h) hc, fun _ => hdrops _ handle
+  | .owned (remove := remove) (none := hnot) (drop := drop) .. =>
+    obtain ⟨hlive, hiff⟩ := removed _ _ remove
+    refine ⟨hlive, fun h => absurd (hiff.mp h) hnot, fun _ => hdrops _ handle
       (fun x => ownedBy x handle) (fun x => by
       unfold table.OwnedBy.Insts.Fictionet_engine_dnsTableTestQueued
         table.OwnedBy.Insts.Fictionet_engine_dnsTableTestQueued.test ownedBy
-      cases x <;> rfl) q hdrop⟩
+      cases x <;> rfl) _ drop⟩
 
 end DnsEngineCancel

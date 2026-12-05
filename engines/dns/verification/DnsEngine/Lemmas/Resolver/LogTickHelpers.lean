@@ -35,7 +35,7 @@ theorem finish_K {m : Nat} {tr : List (LEv S)}
       FailReason s.config tr p.request.handle why s.now.val) :
     Ok (tick.Dns.finish s at_ why) (K m tr) := by
   intro s' h'
-  exact ⟨finish_inv2 s at_ why h.1 hat h.2 hwhy s' h', (finish_queue s at_ why h.2 s' h').2.1⟩
+  exact ⟨finish_inv2 s at_ why h.inv hat h.holds hwhy s' h', (finish_queue s at_ why h.holds s' h').2.1⟩
 
 /-- `finish` only takes a lookup away. -/
 theorem finish_live_sub (s : Dns L S A C Q P X) (at_ : Usize) (why : Failure)
@@ -101,8 +101,7 @@ theorem expire_J {m : Nat} {tr : List (LEv S)}
     obtain ⟨_, hpl⟩ := livePos_row h.inv.slots ⟨hat, find⟩
     have hpm := List.mem_of_getElem? hpl
     rw [hpl] at hp'; cases hp'
-    refine Or.inr ⟨tr, List.prefix_refl tr, ?_⟩
-    refine ⟨_, (h.inv.begun _ hpm).1, ?_⟩
+    refine .rests (List.prefix_refl tr) (h.inv.begun _ hpm).1 ?_
     simp only [FailOk]; scalar_tac
   | .exhausted (row := row) (find := find) (read := read) (spent := spent) (finish := finish) .. =>
     -- RFC 1035 7.1: the work counter reached zero
@@ -112,8 +111,7 @@ theorem expire_J {m : Nat} {tr : List (LEv S)}
     obtain ⟨_, hpl⟩ := livePos_row h.inv.slots ⟨hat, find⟩
     have hpm := List.mem_of_getElem? hpl
     rw [hpl] at hp'; cases hp'
-    refine Or.inr ⟨tr, List.prefix_refl tr, ?_⟩
-    refine ⟨_, (h.inv.begun _ hpm).1, ?_⟩
+    refine .rests (List.prefix_refl tr) (h.inv.begun _ hpm).1 ?_
     simp only [FailOk]
     have h1' := hW _ hpm
     obtain ⟨xs, hxs⟩ := h.holds
@@ -149,8 +147,7 @@ theorem advance_J {m : Nat} {tr : List (LEv S)}
     have hJ0 : J m tr { s with now := now } :=
       ⟨Inv2.later h.inv h.noq now hiv, h.noq, h.holds⟩
     obtain ⟨hs2, hn2, -⟩ := advance_steps_J walk hJ0 hw
-    obtain ⟨hi2, hn, hq⟩ := hs2
-    refine ⟨⟨Inv2.frame hi2 hi2.slots rfl rfl (QKeep.same rfl), hn, hq⟩, ?_⟩
+    refine ⟨⟨Inv2.frame hs2.inv hs2.inv.slots rfl rfl (QKeep.same rfl), hs2.noq, hs2.holds⟩, ?_⟩
     simp only at hn2 ⊢; rw [hn2]; exact hiv
 
 /-- Server `j` is eligible: not removed, with sends left on its transport. -/
