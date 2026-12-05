@@ -470,28 +470,6 @@ theorem ReasmHeldInv.toReasmInv
 
 /-! ### Frame preservation helpers for memory updates -/
 
-theorem slotWf_of_mem_eq {dataMax : Nat} {bs bs' : Slice U8} {i : Nat} {sl : reasm.Slot}
-    (halign : dataMax % 8 = 0)
-    (heq : ∀ p, slotBase dataMax i ≤ p → p < slotBase dataMax (i + 1) → bs'.val[p]? = bs.val[p]?)
-    (hwf : SlotWf dataMax bs i sl) :
-    SlotWf dataMax bs' i sl := by
-  have hblk : ∀ b < dataMax / 8,
-      bs'.val[slotBlocksOff dataMax i + b]? = bs.val[slotBlocksOff dataMax i + b]? := by
-    intro b hb
-    apply heq
-    · unfold slotBlocksOff; omega
-    · unfold slotBlocksOff slotBase slotBytesNat ceilDiv8
-      rw [Nat.add_mul, Nat.one_mul]; omega
-  exact
-    { blocks01 := fun b hb => by rw [hblk b hb]; exact hwf.blocks01 b hb
-      freeClean := fun hf b hb => by rw [hblk b hb]; exact hwf.freeClean hf b hb
-      reachBound := hwf.reachBound
-      headBound := hwf.headBound
-      zeroBound := hwf.zeroBound
-      totalBound := hwf.totalBound
-      tailClean := fun hne b hge hb => by rw [hblk b hb]; exact hwf.tailClean hne b hge hb
-      keyCanon := hwf.keyCanon }
-
 theorem slotMatches_of_mem_eq {cfg : HostConfig} {dataMax : Nat} {bs bs' : Slice U8}
     {i : Nat} {sl : reasm.Slot} {k : FictionetSpec.Ip.Host.Key} {q : FictionetSpec.Ip.Host.Reassembly}
     (halign : dataMax % 8 = 0)

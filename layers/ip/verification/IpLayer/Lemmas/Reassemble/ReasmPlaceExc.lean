@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.Reassemble.PlaceWriteStep
+import IpLayer.Inv.Reasm.FrameTactic
 
 /-! # Reassembly against RFC 3168 section 5.3 and `RfcFormIpHost.Whole`
 
@@ -560,19 +561,18 @@ theorem reasm_keep_headers_spec
   let r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb :=
     { r with memory := backB bs', slots := backS ss' }
   have hwf' : ReasmWf mem r' := by
-    refine
-      { hwf with
-        memSlices := ⟨ss', bs',
-          { slots_ref := hss'_ref,
-            memory_ref := hbs'_ref,
-            count_le := by rw [hss'_len]; exact hcnt,
-            memory_fit := by rw [hbs'_len]; exact hblen,
-            slot_wf := ?_,
-            held_iff := ?_,
-            keys_distinct := ?_ }⟩ }
-    · intro i hi
+    refine hwf.frame [.memory, .slots] (by reasm_same) ?_
+    reasm_rest
+    case' memSlices =>
+      refine ⟨ss', bs', hsl.frame [.part .memory, .part .slots, .slotList, .byteList] (by reasm_same) ?_⟩
+    reasm_rest
+    case slotsRef => exact hss'_ref
+    case memoryRef => exact hbs'_ref
+    case countLe => rw [hss'_len]; exact hcnt
+    case memoryFit => rw [hbs'_len]; exact hblen
+    case slotWf =>
+      intro i hi hil'
       dsimp only [r'] at hi
-      have hil' : i < ss'.val.length := by show i < ss'.length; omega
       rw [show ss'.val[i]'hil' = (ss.val.set idx.val newSl)[i]'(by rw [← hss'_val]; exact hil') by
         simp only [hss'_val]]
       by_cases heq : i = idx.val
@@ -584,33 +584,22 @@ theorem reasm_keep_headers_spec
           intro b hb
           exact htail_eq _ (by unfold slotBlocksOff; omega)
             (by unfold slotBlocksOff slotBase slotBytesNat; rw [Nat.add_mul, Nat.one_mul, hceil_dm]; omega)
-        exact
-          { blocks01 := fun b hb => by rw [hblk_same b hb]; exact hwas.blocks01 b hb
-            freeClean := fun hf => by change sl.phase = .Free at hf; rw [hph_sl] at hf; cases hf
-            reachBound := by show sl.reach.val ≤ r.data_max.val; rw [hslv]; exact hwas.reachBound
-            headBound := fun _ => hhdr_le
-            zeroBound := fun _ => by show sl.zero.val ≤ sl.reach.val; rw [hslv]; exact hwas.zeroBound hne_free
-            totalBound := fun _ => by
-              show sl.total = reasm.UNKNOWN ∨ sl.reach.val ≤ sl.total.val ∧ sl.total.val ≤ r.data_max.val
-              rw [hslv]; exact hwas.totalBound hne_free
-            tailClean := fun _ b hge hb => by
-              rw [hblk_same b hb]
-              exact hwas.tailClean hne_free b (by rw [← hslv]; exact hge) hb
-            keyCanon := fun _ => by show KeyCanonical sl.key; rw [hslv]; exact hwas.keyCanon hne_free }
+        refine hwas.frame [.slot .head] (by reasm_same [hslv, hblk_same]) ?_
+        reasm_rest
+        case headBound => exact fun _ => hhdr_le
       · rw [List.getElem_set_ne (Ne.symm heq)]
         exact slotWf_of_mem_eq halign (hother_mem i heq) (hswfs i hi)
-    · intro i hi
+    case heldIff =>
+      intro i hi hil'
       dsimp only [r'] at hi
-      have hil' : i < ss'.val.length := by show i < ss'.length; omega
       rw [show ss'.val[i]'hil' = (ss.val.set idx.val newSl)[i]'(by rw [← hss'_val]; exact hil') by
         simp only [hss'_val]]
       by_cases heq : i = idx.val
       · subst heq; rw [List.getElem_set_self]; show sl.phase = .Held ↔ _; rw [hslv]; exact hheld idx.val hidx
       · rw [List.getElem_set_ne (Ne.symm heq)]; exact hheld i hi
-    · intro i j hi hj hne hacti hactj
+    case keysDistinct =>
+      intro i j hi hj hili hilj hne hacti hactj
       dsimp only [r'] at hi hj
-      have hili : i < ss'.val.length := by show i < ss'.length; omega
-      have hilj : j < ss'.val.length := by show j < ss'.length; omega
       have hget : ∀ k (hk : k < ss'.val.length),
           ss'.val[k]'hk = (ss.val.set idx.val newSl)[k]'(by rw [← hss'_val]; exact hk) := by
         intro k hk; simp only [hss'_val]

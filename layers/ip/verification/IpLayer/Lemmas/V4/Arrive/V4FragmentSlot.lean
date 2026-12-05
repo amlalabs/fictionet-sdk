@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.V4.Arrive.V4FragmentKeepZero
 import IpLayer.Lemmas.V4.EndSlot
 import IpLayer.Lemmas.SpecFields.StepReasm4
+import IpLayer.Inv.Reasm.FrameTactic
 
 /-! # IP layer proofs: an IPv4 fragment's reassembly slot
 
@@ -633,7 +634,12 @@ theorem v4_fragment_reasm_inv
     r_cur ssc bsc hwfc hcntc hdmc hearlc hssc hbsc hsscl hbscl hss_ne hat_p hbs_ot
   have hvlc : atIdx.val < ssc.val.length := by simp only [Slice.length] at hsscl; omega
   obtain ⟨hgath_c, hdl_c, hkey_c, hmatch_c⟩ := hat_p hvlc
-  refine { wf := hwfc, pairwise := hqr1_pw, matchSlices := fun ss' bs' hss' hbs' => ?_ }
+  refine hrinv0.frame [.part .memory, .part .slots, .part .holding, .table]
+    (by reasm_same [hcntc, hdmc, hearlc]) ?_
+  reasm_rest
+  case wf => exact hwfc
+  case pairwise => exact hqr1_pw
+  intro ss' bs' hss' hbs'
   rw [hssc, Result.ok.injEq] at hss'; subst hss'
   rw [hbsc, Result.ok.injEq] at hbs'; subst hbs'
   have htake_eq : ssc.val.take r0.count.val = (ss0.val.take r0.count.val).set atIdx.val (ssc.val[atIdx.val]'hvlc) := by

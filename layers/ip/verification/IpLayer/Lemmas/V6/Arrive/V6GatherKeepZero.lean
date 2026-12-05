@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.Sound
 import IpLayer.Lemmas.V6.Reasm.V6ReassembledStatic
+import IpLayer.Inv.Reasm.FrameTactic
 
 /-! # IPv6 arrival, delivery, and fragment gathering (`v6.gather`, `v6.deliver`, `v6.arrive`)
 
@@ -507,42 +508,33 @@ theorem v6_gather_keep_zero_spec
   have hsl4_gath : sl4.phase = .Gathering := by rw [hsl4_fields]; exact hgath0
   have hsl4_nf : sl4.phase ≠ .Free := by rw [hsl4_gath]; intro hc; cases hc
   have hwf5 : ReasmWf mem r5 := by
-    refine
-      { hwf4 with
-        memSlices := ⟨ss5, bs4,
-          { slots_ref := hss5_ref,
-            memory_ref := hbs4,
-            count_le := by rw [hss5_len]; exact hcnt4_le,
-            memory_fit := hblen4,
-            slot_wf := ?_,
-            held_iff := ?_,
-            keys_distinct := ?_ }⟩ }
-    · intro i hi
-      have hili : i < ss5.val.length := Nat.lt_of_lt_of_le hi (by rw [← Slice.length, hss5_len]; exact hcnt4_le)
+    refine hwf4.frame [.slots] (by reasm_same) ?_
+    reasm_rest
+    case' memSlices =>
+      refine ⟨ss5, bs4, hsl4.frame [.part .slots, .slotList] (by reasm_same) ?_⟩
+    reasm_rest
+    case slotsRef => exact hss5_ref
+    case countLe => rw [hss5_len]; exact hcnt4_le
+    case slotWf =>
+      intro i hi hili
       rw [show ss5.val[i]'hili = (ss4.val.set atIdx.val sl5)[i]'(by rw [← hss5_val]; exact hili) by simp only [hss5_val]]
       by_cases hieq : i = atIdx.val
       · subst hieq; rw [List.getElem_set_self]
         have hwas := hswfs4 atIdx.val hi
-        dsimp only [sl5]
-        refine
-          { blocks01 := hwas.blocks01
-            freeClean := fun hf => absurd hf hsl4_nf
-            reachBound := by dsimp only; rw [hsl4_eq]; exact hwas.reachBound
-            headBound := fun _ => by dsimp only; rw [hsl4_eq]; exact hwas.headBound (by rw [← hsl4_eq]; exact hsl4_nf)
-            zeroBound := fun _ => by show data.length ≤ sl4.reach.val; rw [hsl4_fields]; exact hdata_le_nr
-            totalBound := fun _ => by dsimp only; rw [hsl4_eq]; exact hwas.totalBound (by rw [← hsl4_eq]; exact hsl4_nf)
-            tailClean := fun _ b hb1 hb2 => by dsimp only at hb1; rw [hsl4_eq] at hb1; exact hwas.tailClean (by rw [← hsl4_eq]; exact hsl4_nf) b hb1 hb2
-            keyCanon := fun _ => by show KeyCanonical sl4.key; rw [hsl4_fields]; dsimp only; rw [hkey0]; exact hcanon }
+        refine hwas.frame [.slot .zero, .slot .cast, .slot .next, .slot .field,
+          .slot .zeroQuote] (by reasm_same [hsl4_eq]) ?_
+        reasm_rest
+        case zeroBound =>
+          exact fun _ => by show data.length ≤ sl4.reach.val; rw [hsl4_fields]; exact hdata_le_nr
       · rw [List.getElem_set_ne (Ne.symm hieq)]; exact hswfs4 i hi
-    · intro i hi
-      have hili : i < ss5.val.length := Nat.lt_of_lt_of_le hi (by rw [← Slice.length, hss5_len]; exact hcnt4_le)
+    case heldIff =>
+      intro i hi hili
       rw [show ss5.val[i]'hili = (ss4.val.set atIdx.val sl5)[i]'(by rw [← hss5_val]; exact hili) by simp only [hss5_val]]
       by_cases hieq : i = atIdx.val
       · subst hieq; rw [List.getElem_set_self]; dsimp only [sl5]; rw [hsl4_eq]; exact hheld4 atIdx.val hi
       · rw [List.getElem_set_ne (Ne.symm hieq)]; exact hheld4 i hi
-    · intro i j hi hj hne hacti hactj
-      have hili : i < ss5.val.length := Nat.lt_of_lt_of_le hi (by rw [← Slice.length, hss5_len]; exact hcnt4_le)
-      have hilj : j < ss5.val.length := Nat.lt_of_lt_of_le hj (by rw [← Slice.length, hss5_len]; exact hcnt4_le)
+    case keysDistinct =>
+      intro i j hi hj hili hilj hne hacti hactj
       rw [show ss5.val[i]'hili = (ss4.val.set atIdx.val sl5)[i]'(by rw [← hss5_val]; exact hili) by simp only [hss5_val]] at hacti ⊢
       rw [show ss5.val[j]'hilj = (ss4.val.set atIdx.val sl5)[j]'(by rw [← hss5_val]; exact hilj) by simp only [hss5_val]] at hactj ⊢
       by_cases hii : i = atIdx.val

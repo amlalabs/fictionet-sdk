@@ -211,4 +211,22 @@ theorem SlotWf.frame {dataMax : Nat} {bs bs' : Slice U8} {i : Nat} {sl sl' : rea
   | false =>
     exact f.frame (fun p hp => same p (untouched ht p hp)) ((wf_iff dataMax bs i sl).1 h f)
 
+/-- A slot stays well-formed when its bytes in the octet slice are unchanged. -/
+theorem slotWf_of_mem_eq {dataMax : Nat} {bs bs' : Slice U8} {i : Nat} {sl : reasm.Slot}
+    (halign : dataMax % 8 = 0)
+    (heq : ∀ p, slotBase dataMax i ≤ p → p < slotBase dataMax (i + 1) → bs'.val[p]? = bs.val[p]?)
+    (hwf : SlotWf dataMax bs i sl) :
+    SlotWf dataMax bs' i sl :=
+  hwf.frame [] (fun p _ => by
+    cases p with
+    | slot p => exact SlotPart.Same.refl p sl
+    | free => exact Iff.rfl
+    | blocks =>
+      intro b hb
+      apply heq
+      · unfold slotBlocksOff; omega
+      · unfold slotBlocksOff slotBase slotBytesNat ceilDiv8
+        rw [Nat.add_mul, Nat.one_mul]; omega)
+    (fun f hf => by simp [Fld.Touched, touched_nil] at hf)
+
 end IpLayerReassemble
