@@ -40,7 +40,7 @@ private theorem address_u8_or_eq_zero (x y : U8) : (x ||| y) = 0#u8 ↔ x = 0#u8
   rw [h0]
   constructor
   · intro h
-    constructor <;> bv_decide
+    exact BitVec.or_eq_zero_iff.mp h
   · rintro ⟨hx, hy⟩
     rw [hx, hy]; rfl
 
