@@ -3620,6 +3620,61 @@ decreasing_by
   all_goals simp_wf
   all_goals omega
 
+/- RFC 8504 section 5.3 allows hosts to limit how many non-padding options
+each Hop-by-Hop or Destination Options header carries. It recommends a default
+of eight. This profile also checks the seven-octet bound for padding and
+requires zero PadN data. -/
+/-- The first violation of the receive limits, observing the option lengths
+before inspecting their contents. -/
+private def optionLimitStop (most pos count padding : Nat) : Bytes → Option Nat
+  | [] => none
+  | t :: rest =>
+    if t.toNat = 0 then
+      if 7 ≤ padding then some pos else optionLimitStop most (pos + 1) count (padding + 1) rest
+    else match rest with
+      | [] => none
+      | len :: data =>
+        if len.toNat > data.length then none
+        else
+          let pad := t.toNat = 1
+          let nextCount := if pad then count else count + 1
+          let nextPadding := if pad then padding + 2 + len.toNat else 0
+          if most < nextCount ∨ 7 < nextPadding ∨ (pad ∧ (data.take len.toNat).any (· != 0)) then
+            some pos
+          else optionLimitStop most (pos + 2 + len.toNat) nextCount nextPadding (data.drop len.toNat)
+termination_by l => l.length
+decreasing_by
+  all_goals simp_wf
+  all_goals omega
+
+private def optionErrorBefore (offset : Nat) : Option Ipv6Error → Bool
+  | some (.optionOverrun at') | some (.optionUnrecognized at' _) | some (.jumboMalformed at') =>
+    decide (at' < offset)
+  | _ => false
+
+/-- Read one IPv6 options header with the configured option count and
+padding limits. A limit violation calls for a silent drop unless an earlier
+option already stopped the ordinary walk. -/
+def walkOptionsWithLimit (cfg : Ipv6Config) (hopByHop : Bool) (maxOptions : Nat)
+    (headerStart basePayloadLength pos : Nat) (area : Bytes) : Option OptionsWalk :=
+  let walked := walkOptions cfg hopByHop headerStart basePayloadLength pos area
+  match optionLimitStop maxOptions pos 0 0 area with
+  | none => some walked
+  | some rejected =>
+      if optionErrorBefore rejected walked.stop then some walked else none
+
+theorem walkOptionsWithLimit_read {cfg : Ipv6Config} {hopByHop : Bool}
+    {maxOptions headerStart basePayloadLength pos : Nat} {area : Bytes} {read : OptionsWalk}
+    (h : walkOptionsWithLimit cfg hopByHop maxOptions headerStart basePayloadLength pos area = some read) :
+    read = walkOptions cfg hopByHop headerStart basePayloadLength pos area := by
+  unfold walkOptionsWithLimit at h
+  split at h
+  · exact (Option.some.inj h).symm
+  · dsimp only at h
+    split at h
+    · exact (Option.some.inj h).symm
+    · cases h
+
 /-! ## IPv6 extension headers (RFC 8200 4.3-4.7) -/
 
 /- RFC text (verbatim):
