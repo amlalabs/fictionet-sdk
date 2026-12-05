@@ -1,5 +1,4 @@
 import X509Proofs.Lemmas.Tags
-import FictionetProtoX509.Groups.x509_Frame_select_ordered_context
 
 /-!
 # The translated field selection of two tagged SEQUENCEs meets RFC 5280
@@ -14,17 +13,24 @@ field is a CHOICE).
 -/
 
 open Aeneas Aeneas.Std Result fictionet_proto_asn1 fictionet_proto_x509
-open X509CodecTags
+open X509CodecTags X509Proofs.Effect
 
 set_option linter.unusedSimpArgs false
 
 namespace X509CodecFields
 
 /-- A frame at the start of a SEQUENCE of kind `k`, for the witnesses. -/
-def startFrame (k : x509.Kind) : x509.Frame :=
-  { out := none, kind := k, tag := ⟨.Universal, true, 16#u32⟩, span := ⟨0#usize, 0#usize⟩,
-    body := ⟨0#usize, 0#usize⟩, fields := Array.repeat 10#usize ⟨0#usize, 0#usize⟩,
-    slot := 0#usize, next := 0#usize, count := 0#usize, flags := 0#u8 }
+def startFrame (k : x509.Kind) : x509.Frame where
+  out := none
+  kind := k
+  tag := asn1.Tag.mk .Universal true 16#u32
+  span := fictionet_codec.parse.Span.EMPTY
+  body := fictionet_codec.parse.Span.EMPTY
+  fields := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
+  slot := 0#usize
+  next := 0#usize
+  count := 0#usize
+  flags := 0#u8
 
 /-- Which context-specific identifiers the translated selection accepts first
 in a frame of kind `k` whose three fields have the forms `f0`, `f1`, `f2`. -/
@@ -33,24 +39,8 @@ theorem select_spec (f : x509.Frame) (t : asn1.Tag) (hn : f.next = 0#usize)
     (hk : f.kind = .AuthorityKeyIdentifier ∧ f0 = false ∧ f1 = true ∧ f2 = false ∨
       f.kind = .DistributionPoint ∧ f0 = true ∧ f1 = false ∧ f2 = true) :
     (∃ r, x509.Frame.select_ordered_context f t = ok (core.result.Result.Ok r)) ↔
-      t.class = .ContextSpecific ∧
-        (t.number.val = 0 ∧ t.constructed = f0 ∨ t.number.val = 1 ∧ t.constructed = f1 ∨
-          t.number.val = 2 ∧ t.constructed = f2) := by
-  obtain ⟨c, k, n⟩ := t
-  unfold x509.Frame.select_ordered_context
-  simp only [hn]
-  rcases hk with ⟨hk, rfl, rfl, rfl⟩ | ⟨hk, rfl, rfl, rfl⟩ <;> simp only [hk] <;> cases c <;>
-    simp [core.cmp.PartialEq.ne.trait_default, core.cmp.PartialEq.ne.default,
-      asn1.Class.Insts.CoreCmpPartialEqClass, asn1.Class.Insts.CoreCmpPartialEqClass.eq,
-      asn1.Class.read_discriminant]
-  all_goals split
-  all_goals (try (cases k <;> simp [CodecMeaning.uscalar_mk_val] <;> done))
-  all_goals
-    rename_i h0 h1 h2
-    have := val_ne_of_ne n 0 (by decide) h0
-    have := val_ne_of_ne n 1 (by decide) h1
-    have := val_ne_of_ne n 2 (by decide) h2
-    simp_all
+      t.class = .ContextSpecific ∧ ContextChoice f0 f1 f2 t :=
+  select_ordered_context_effect f t hn f0 f1 f2 hk
 
 /-- RFC 5280 4.2.1.13 (DistributionPoint ::= SEQUENCE { distributionPoint
 [0] DistributionPointName OPTIONAL, reasons [1] ReasonFlags OPTIONAL,
@@ -69,17 +59,35 @@ theorem distribution_point_fields_rfc (f : x509.Frame) (t : asn1.Tag)
   rw [select_spec f t hn true false true (Or.inr ⟨hk, rfl, rfl, rfl⟩)]
   simp only [ident_iff]
   constructor
-  · rintro ⟨hc, ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩⟩
-    · exact ⟨⟨some (.fullName []), none, none⟩, _, _, rfl, List.mem_singleton_self _,
-        by simp [Asn1Spec.Node.tag, Asn1Spec.Tag.ctx, hc, h1, Asn1Codec.tagClass],
+  · rintro ⟨hc, hch⟩
+    cases hch with
+    | slot0 h1 h2 =>
+      let d : X509Spec.DistributionPoint := ⟨some (.fullName []), none, none⟩
+      exists d, [Asn1Spec.Node.cons (Asn1Spec.Tag.ctx 0) [(X509Spec.DistributionPointName.fullName []).der]],
+        Asn1Spec.Node.cons (Asn1Spec.Tag.ctx 0) [(X509Spec.DistributionPointName.fullName []).der]
+      refine ⟨rfl, List.mem_singleton_self _, ?_⟩
+      exact ⟨by simp [Asn1Spec.Node.tag, Asn1Spec.Tag.ctx, hc, h1, Asn1Codec.tagClass],
         by simp [form, h2]⟩
-    · exact ⟨⟨none, some [], none⟩, _, _, rfl, List.mem_singleton_self _,
-        by simp [Asn1Spec.Node.tag, Asn1Spec.Tag.ctx, hc, h1, Asn1Codec.tagClass],
+    | slot1 h1 h2 =>
+      let d : X509Spec.DistributionPoint := ⟨none, some [], none⟩
+      exists d, [Asn1Spec.Node.prim (Asn1Spec.Tag.ctx 1) (X509Spec.bitContent [])],
+        Asn1Spec.Node.prim (Asn1Spec.Tag.ctx 1) (X509Spec.bitContent [])
+      refine ⟨rfl, List.mem_singleton_self _, ?_⟩
+      exact ⟨by simp [Asn1Spec.Node.tag, Asn1Spec.Tag.ctx, hc, h1, Asn1Codec.tagClass],
         by simp [form, h2]⟩
-    · exact ⟨⟨none, none, some []⟩, _, _, rfl, List.mem_singleton_self _,
-        by simp [Asn1Spec.Node.tag, Asn1Spec.Tag.ctx, hc, h1, Asn1Codec.tagClass],
+    | slot2 h1 h2 =>
+      let d : X509Spec.DistributionPoint := ⟨none, none, some []⟩
+      exists d, [Asn1Spec.Node.cons (Asn1Spec.Tag.ctx 2) []],
+        Asn1Spec.Node.cons (Asn1Spec.Tag.ctx 2) []
+      refine ⟨rfl, List.mem_singleton_self _, ?_⟩
+      exact ⟨by simp [Asn1Spec.Node.tag, Asn1Spec.Tag.ctx, hc, h1, Asn1Codec.tagClass],
         by simp [form, h2]⟩
-  · rintro ⟨⟨dp, rs, ci⟩, cs, c, hd, hc, h1, h2⟩
+  · rintro ⟨d, cs, c, hrest⟩
+    rcases d with ⟨dp, rs, ci⟩
+    have hd := hrest.1
+    have hc := hrest.2.1
+    have h1 := hrest.2.2.1
+    have h2 := hrest.2.2.2
     simp only [X509Spec.DistributionPoint.der, X509Spec.seqDer, Asn1Spec.Node.cons.injEq,
       true_and] at hd
     subst hd
@@ -88,15 +96,15 @@ theorem distribution_point_fields_rfc (f : x509.Frame) (t : asn1.Tag)
     · cases dp <;> simp only [X509Spec.optDer, List.not_mem_nil, List.mem_singleton] at hc
       subst hc
       simp only [Asn1Spec.Node.tag, Asn1Spec.Tag.ctx, Asn1Spec.Tag.mk.injEq, form] at h1 h2
-      exact ⟨(tagClass_context _).mp h1.1.symm, Or.inl ⟨h1.2.symm, h2.symm⟩⟩
+      exact ⟨(tagClass_context _).mp h1.1.symm, .slot0 h1.2.symm h2.symm⟩
     · cases rs <;> simp only [X509Spec.optDer, List.not_mem_nil, List.mem_singleton] at hc
       subst hc
       simp only [Asn1Spec.Node.tag, Asn1Spec.Tag.ctx, Asn1Spec.Tag.mk.injEq, form] at h1 h2
-      exact ⟨(tagClass_context _).mp h1.1.symm, Or.inr (Or.inl ⟨h1.2.symm, h2.symm⟩)⟩
+      exact ⟨(tagClass_context _).mp h1.1.symm, .slot1 h1.2.symm h2.symm⟩
     · cases ci <;> simp only [X509Spec.optDer, List.not_mem_nil, List.mem_singleton] at hc
       subst hc
       simp only [Asn1Spec.Node.tag, Asn1Spec.Tag.ctx, Asn1Spec.Tag.mk.injEq, form] at h1 h2
-      exact ⟨(tagClass_context _).mp h1.1.symm, Or.inr (Or.inr ⟨h1.2.symm, h2.symm⟩)⟩
+      exact ⟨(tagClass_context _).mp h1.1.symm, .slot2 h1.2.symm h2.symm⟩
 
 /-- RFC 5280 4.2.1.1 (AuthorityKeyIdentifier ::= SEQUENCE { keyIdentifier
 [0] KeyIdentifier OPTIONAL, authorityCertIssuer [1] GeneralNames OPTIONAL,
@@ -116,17 +124,36 @@ theorem authority_key_identifier_fields_rfc (f : x509.Frame) (t : asn1.Tag)
   rw [select_spec f t hn false true false (Or.inl ⟨hk, rfl, rfl, rfl⟩)]
   simp only [ident_iff]
   constructor
-  · rintro ⟨hc, ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩⟩
-    · exact ⟨some [], none, none, _, _, rfl, List.mem_singleton_self _,
-        by simp [Asn1Spec.Node.tag, Asn1Spec.Tag.ctx, hc, h1, Asn1Codec.tagClass],
+  · rintro ⟨hc, hch⟩
+    cases hch with
+    | slot0 h1 h2 =>
+      exists some [], none, none, [Asn1Spec.Node.prim (Asn1Spec.Tag.ctx 0) []],
+        Asn1Spec.Node.prim (Asn1Spec.Tag.ctx 0) []
+      refine ⟨rfl, List.mem_singleton_self _, ?_⟩
+      exact ⟨by simp [Asn1Spec.Node.tag, Asn1Spec.Tag.ctx, hc, h1, Asn1Codec.tagClass],
         by simp [form, h2]⟩
-    · exact ⟨none, some [], none, _, _, rfl, List.mem_singleton_self _,
-        by simp [Asn1Spec.Node.tag, Asn1Spec.Tag.ctx, hc, h1, Asn1Codec.tagClass],
+    | slot1 h1 h2 =>
+      exists none, some [], none, [Asn1Spec.Node.cons (Asn1Spec.Tag.ctx 1) []],
+        Asn1Spec.Node.cons (Asn1Spec.Tag.ctx 1) []
+      refine ⟨rfl, List.mem_singleton_self _, ?_⟩
+      exact ⟨by simp [Asn1Spec.Node.tag, Asn1Spec.Tag.ctx, hc, h1, Asn1Codec.tagClass],
         by simp [form, h2]⟩
-    · exact ⟨none, none, some 1, _, _, rfl, List.mem_singleton_self _,
-        by simp [Asn1Spec.Node.tag, Asn1Spec.Tag.ctx, hc, h1, Asn1Codec.tagClass],
+    | slot2 h1 h2 =>
+      exists none, none, some 1, [Asn1Spec.Node.prim (Asn1Spec.Tag.ctx 2) (X509Spec.intContent 1)],
+        Asn1Spec.Node.prim (Asn1Spec.Tag.ctx 2) (X509Spec.intContent 1)
+      refine ⟨rfl, List.mem_singleton_self _, ?_⟩
+      exact ⟨by simp [Asn1Spec.Node.tag, Asn1Spec.Tag.ctx, hc, h1, Asn1Codec.tagClass],
         by simp [form, h2]⟩
-  · rintro ⟨k, i, s, cs, c, hd, hc, h1, h2⟩
+  · intro h
+    cases h with | intro k h =>
+    cases h with | intro i h =>
+    cases h with | intro s h =>
+    cases h with | intro cs h =>
+    cases h with | intro c hrest =>
+    have hd : (X509Spec.ExtValue.authorityKeyIdentifier k i s).der = X509Spec.seqDer cs := by tauto
+    have hc : c ∈ cs := by tauto
+    have ht1 : c.tag = ⟨Asn1Codec.tagClass t.class, t.number.val⟩ := by tauto
+    have ht2 : form c = t.constructed := by tauto
     simp only [X509Spec.ExtValue.der, X509Spec.seqDer, Asn1Spec.Node.cons.injEq,
       true_and] at hd
     subst hd
@@ -134,22 +161,22 @@ theorem authority_key_identifier_fields_rfc (f : x509.Frame) (t : asn1.Tag)
     rcases hc with (hc | hc) | hc
     · cases k <;> simp only [X509Spec.optDer, List.not_mem_nil, List.mem_singleton] at hc
       subst hc
-      simp only [Asn1Spec.Node.tag, Asn1Spec.Tag.ctx, Asn1Spec.Tag.mk.injEq, form] at h1 h2
-      exact ⟨(tagClass_context _).mp h1.1.symm, Or.inl ⟨h1.2.symm, h2.symm⟩⟩
+      simp only [Asn1Spec.Node.tag, Asn1Spec.Tag.ctx, Asn1Spec.Tag.mk.injEq, form] at ht1 ht2
+      exact ⟨(tagClass_context _).mp ht1.1.symm, .slot0 ht1.2.symm ht2.symm⟩
     · cases i <;> simp only [X509Spec.optDer, List.not_mem_nil, List.mem_singleton] at hc
       subst hc
-      simp only [Asn1Spec.Node.tag, Asn1Spec.Tag.ctx, Asn1Spec.Tag.mk.injEq, form] at h1 h2
-      exact ⟨(tagClass_context _).mp h1.1.symm, Or.inr (Or.inl ⟨h1.2.symm, h2.symm⟩)⟩
+      simp only [Asn1Spec.Node.tag, Asn1Spec.Tag.ctx, Asn1Spec.Tag.mk.injEq, form] at ht1 ht2
+      exact ⟨(tagClass_context _).mp ht1.1.symm, .slot1 ht1.2.symm ht2.symm⟩
     · cases s <;> simp only [X509Spec.optDer, List.not_mem_nil, List.mem_singleton] at hc
       subst hc
-      simp only [Asn1Spec.Node.tag, Asn1Spec.Tag.ctx, Asn1Spec.Tag.mk.injEq, form] at h1 h2
-      exact ⟨(tagClass_context _).mp h1.1.symm, Or.inr (Or.inr ⟨h1.2.symm, h2.symm⟩)⟩
+      simp only [Asn1Spec.Node.tag, Asn1Spec.Tag.ctx, Asn1Spec.Tag.mk.injEq, form] at ht1 ht2
+      exact ⟨(tagClass_context _).mp ht1.1.symm, .slot2 ht1.2.symm ht2.symm⟩
 
 /-- The identifier [0] constructed: the distributionPoint field. -/
-def context0 : asn1.Tag := ⟨.ContextSpecific, true, 0#u32⟩
+def context0 : asn1.Tag := asn1.Tag.mk .ContextSpecific true 0#u32
 
 /-- The identifier [0] primitive: the keyIdentifier field. -/
-def context0prim : asn1.Tag := ⟨.ContextSpecific, false, 0#u32⟩
+def context0prim : asn1.Tag := asn1.Tag.mk .ContextSpecific false 0#u32
 
 theorem dp_accepts_context0 :
     ∃ (d : X509Spec.DistributionPoint) (cs : List Asn1Spec.Node) (c : Asn1Spec.Node),
@@ -159,7 +186,7 @@ theorem dp_accepts_context0 :
             context0.number.val⟩, context0.constructed) :=
   (distribution_point_fields_rfc (startFrame .DistributionPoint) context0 rfl rfl).mp
     ((select_spec _ _ rfl true false true (Or.inr ⟨rfl, rfl, rfl, rfl⟩)).mpr
-      ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩)
+      ⟨rfl, .slot0 rfl rfl⟩)
 
 theorem aki_accepts_context0 :
     ∃ (k : Option X509Spec.Bytes) (i : Option (List X509Spec.GeneralName)) (s : Option Int)
@@ -172,6 +199,6 @@ theorem aki_accepts_context0 :
   (authority_key_identifier_fields_rfc (startFrame .AuthorityKeyIdentifier) context0prim rfl
     rfl).mp
     ((select_spec _ _ rfl false true false (Or.inl ⟨rfl, rfl, rfl, rfl⟩)).mpr
-      ⟨rfl, Or.inl ⟨rfl, rfl⟩⟩)
+      ⟨rfl, .slot0 rfl rfl⟩)
 
 end X509CodecFields

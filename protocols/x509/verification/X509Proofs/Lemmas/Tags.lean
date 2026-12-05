@@ -14,6 +14,7 @@ parser reads by themselves, the certificate extension values of RFC 5280
 -/
 
 open Aeneas Aeneas.Std Result fictionet_proto_asn1 fictionet_proto_x509
+open X509Proofs.Effect
 
 set_option linter.unusedSimpArgs false
 
@@ -42,7 +43,7 @@ theorem ident_iff (n : Asn1Spec.Node) (t : asn1.Tag) :
 of a spec node with that tag and form. -/
 theorem universal_check (t : asn1.Tag) (num : U32) (k : Bool) (n : Asn1Spec.Node)
     (hn : n.tag = Asn1Spec.Tag.univ num.val) (hk : form n = k) :
-    asn1.Tag.Insts.CoreCmpPartialEqTag.eq t ⟨.Universal, k, num⟩ = ok true ↔
+    asn1.Tag.Insts.CoreCmpPartialEqTag.eq t (asn1.Tag.mk .Universal k num) = ok true ↔
       (Asn1Spec.readIdentifier n.encode).map (fun r => (r.1, r.2.1)) =
         .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
           t.number.val⟩, t.constructed) := by
@@ -52,16 +53,6 @@ theorem universal_check (t : asn1.Tag) (num : U32) (k : Bool) (n : Asn1Spec.Node
     exact ⟨h1.symm, h2.symm⟩
   · rintro ⟨h1, h2⟩
     exact ⟨h1.symm, h2.symm⟩
-
-/-- A literal pattern the translated `match` did not take. -/
-theorem val_ne_of_ne (n : U32) (m : Nat) (hm : m < 2 ^ 32) (h : n ≠ ⟨BitVec.ofNat 32 m⟩) :
-    n.val ≠ m := by
-  intro he
-  apply h
-  apply UScalar.eq_of_val_eq
-  change n.val = m % 2 ^ 32
-  rw [Nat.mod_eq_of_lt hm]
-  exact he
 
 theorem tagClass_universal (c : asn1.Class) :
     Asn1Codec.tagClass c = .universal ↔ c = .Universal := by
@@ -74,7 +65,14 @@ theorem tagClass_context (c : asn1.Class) :
 /-! ## Time and GeneralName: one identifier per alternative -/
 
 /-- A date for the witnesses below. -/
-def someDate : X509Spec.DateTime := ⟨2000, 1, 1, 0, 0, 0, []⟩
+def someDate : X509Spec.DateTime where
+  year := 2000
+  month := 1
+  day := 1
+  hour := 0
+  minute := 0
+  second := 0
+  frac := []
 
 theorem time_exists (t : asn1.Tag) :
     (∃ tm : X509Spec.Time, tm.der.tag = ⟨Asn1Codec.tagClass t.class, t.number.val⟩ ∧
@@ -96,18 +94,8 @@ theorem time_exists (t : asn1.Tag) :
 
 theorem is_time_spec (t : asn1.Tag) :
     x509.is_time t = ok true ↔
-      t.class = .Universal ∧ t.constructed = false ∧ (t.number.val = 23 ∨ t.number.val = 24) := by
-  obtain ⟨c, k, n⟩ := t
-  unfold x509.is_time
-  cases c <;> cases k <;> simp only [Bool.false_eq_true, ↓reduceIte, reduceCtorEq, ok.injEq,
-    false_and, and_false, and_true, true_and, Bool.true_eq_false, false_iff, not_or]
-  · split
-    · simp [CodecMeaning.uscalar_mk_val]
-    · simp [CodecMeaning.uscalar_mk_val]
-    · rename_i h23 h24
-      have := val_ne_of_ne n 23 (by decide) h23
-      have := val_ne_of_ne n 24 (by decide) h24
-      simp_all
+      t.class = .Universal ∧ t.constructed = false ∧ (t.number.val = 23 ∨ t.number.val = 24) :=
+  is_time_effect t
 
 /-- RFC 5280 4.1 (Time ::= CHOICE { utcTime, generalTime }), X.690 8.1.2:
 the translated time check accepts exactly the identifiers that start the
@@ -117,7 +105,8 @@ theorem time_tag_rfc (t : asn1.Tag) :
       ∃ tm : X509Spec.Time, (Asn1Spec.readIdentifier tm.der.encode).map (fun r => (r.1, r.2.1)) =
         .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
           t.number.val⟩, t.constructed) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, ident_iff]
+  rw [accepts_time_effect]
+  simp only [ident_iff]
   rw [time_exists, is_time_spec]
 
 /-- One GeneralName per tag number, for the witnesses below. -/
@@ -165,27 +154,8 @@ theorem accepts_general_name (t : asn1.Tag) :
     x509.accepts .GeneralName t false = ok true ↔
       t.class = .ContextSpecific ∧ t.number.val ≤ 8 ∧
         t.constructed = decide (t.number.val = 0 ∨ t.number.val = 3 ∨ t.number.val = 4 ∨
-          t.number.val = 5) := by
-  obtain ⟨c, k, n⟩ := t
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte]
-  cases c <;>
-    simp [asn1.Class.Insts.CoreCmpPartialEqClass.eq, asn1.Class.read_discriminant]
-  by_cases hle : n ≤ 8#u32
-  · have hv : n.val ≤ 8 := by scalar_tac
-    simp only [hle, ↓reduceIte, hv, true_and]
-    split
-    · cases k <;> simp [CodecMeaning.uscalar_mk_val]
-    · cases k <;> simp [CodecMeaning.uscalar_mk_val]
-    · cases k <;> simp [CodecMeaning.uscalar_mk_val]
-    · cases k <;> simp [CodecMeaning.uscalar_mk_val]
-    · rename_i h0 h3 h4 h5
-      have := val_ne_of_ne n 0 (by decide) h0
-      have := val_ne_of_ne n 3 (by decide) h3
-      have := val_ne_of_ne n 4 (by decide) h4
-      have := val_ne_of_ne n 5 (by decide) h5
-      simp_all
-  · have hv : ¬ n.val ≤ 8 := by scalar_tac
-    simp [hle, hv]
+          t.number.val = 5) :=
+  accepts_general_name_effect t
 
 /-- RFC 5280 4.2.1.6 (GeneralName ::= CHOICE with nine context tags, IMPLICIT
 except [4] Name, which is a CHOICE and so EXPLICIT), X.690 8.1.2, 8.14: the
@@ -210,8 +180,7 @@ theorem rdn_tag_rfc (r : X509Spec.RDN) (t : asn1.Tag) :
       (Asn1Spec.readIdentifier (X509Spec.rdnDer r).encode).map (fun r => (r.1, r.2.1)) =
         .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
           t.number.val⟩, t.constructed) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SET,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  rw [accepts_rdn_effect]
   exact universal_check t 17#u32 true _ rfl rfl
 
 /-- RFC 5280 4.1.2.4 (AttributeTypeAndValue ::= SEQUENCE): the same for
@@ -221,8 +190,7 @@ theorem attribute_tag_rfc (a : X509Spec.ATV) (t : asn1.Tag) :
       (Asn1Spec.readIdentifier a.der.encode).map (fun r => (r.1, r.2.1)) =
         .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
           t.number.val⟩, t.constructed) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  rw [accepts_attribute_effect]
   exact universal_check t 16#u32 true _ rfl rfl
 
 /-! ## Universal types read by themselves -/
@@ -234,8 +202,7 @@ theorem oid_tag_rfc (o : Asn1Spec.Oid) (t : asn1.Tag) :
       (Asn1Spec.readIdentifier (X509Spec.oidDer o).encode).map (fun r => (r.1, r.2.1)) =
         .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
           t.number.val⟩, t.constructed) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.OID,
-    asn1.Tag.universal, bind_ok]
+  rw [accepts_oid_effect]
   exact universal_check t 6#u32 false _ rfl rfl
 
 /-- X.690 8.3, RFC 5280 4.1.2.2: the same for INTEGER (serial numbers and
@@ -245,8 +212,7 @@ theorem integer_tag_rfc (v : Int) (t : asn1.Tag) :
       (Asn1Spec.readIdentifier (X509Spec.intDer v).encode).map (fun r => (r.1, r.2.1)) =
         .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
           t.number.val⟩, t.constructed) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.INTEGER,
-    asn1.Tag.universal, bind_ok]
+  rw [accepts_integer_effect]
   exact universal_check t 2#u32 false _ rfl rfl
 
 /-- X.690 8.2: the same for BOOLEAN. -/
@@ -255,8 +221,7 @@ theorem boolean_tag_rfc (b : Bool) (t : asn1.Tag) :
       (Asn1Spec.readIdentifier (X509Spec.boolDer b).encode).map (fun r => (r.1, r.2.1)) =
         .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
           t.number.val⟩, t.constructed) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.BOOLEAN,
-    asn1.Tag.universal, bind_ok]
+  rw [accepts_boolean_effect]
   exact universal_check t 1#u32 false _ rfl rfl
 
 /-- X.690 8.7: the same for OCTET STRING. -/
@@ -265,8 +230,7 @@ theorem octets_tag_rfc (b : X509Spec.Bytes) (t : asn1.Tag) :
       (Asn1Spec.readIdentifier (X509Spec.octetsDer b).encode).map (fun r => (r.1, r.2.1)) =
         .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
           t.number.val⟩, t.constructed) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.OCTET_STRING,
-    asn1.Tag.universal, bind_ok]
+  rw [accepts_octets_effect]
   exact universal_check t 4#u32 false _ rfl rfl
 
 /-- X.690 8.6, RFC 5280 4.1.1.3, 4.1.2.7: the same for BIT STRING. -/
@@ -275,11 +239,92 @@ theorem bits_tag_rfc (bs : List Bool) (t : asn1.Tag) :
       (Asn1Spec.readIdentifier (X509Spec.bitsDer bs).encode).map (fun r => (r.1, r.2.1)) =
         .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
           t.number.val⟩, t.constructed) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.BIT_STRING,
-    asn1.Tag.universal, bind_ok]
+  rw [accepts_bits_effect]
   exact universal_check t 3#u32 false _ rfl rfl
 
 /-! ## Certificate extension values (RFC 5280 4.2) -/
+
+theorem authority_key_identifier_tag_rfc (t : asn1.Tag) (k : Option X509Spec.Bytes)
+    (i : Option (List X509Spec.GeneralName)) (s : Option Int) :
+    x509.accepts .AuthorityKeyIdentifier t false = ok true ↔
+      (Asn1Spec.readIdentifier (X509Spec.ExtValue.authorityKeyIdentifier k i s).der.encode).map
+          (fun r => (r.1, r.2.1)) =
+        .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
+          t.number.val⟩, t.constructed) := by
+  rw [accepts_authority_key_identifier_effect]
+  exact universal_check t 16#u32 true _ rfl rfl
+
+theorem subject_key_identifier_tag_rfc (t : asn1.Tag) (k : X509Spec.Bytes) :
+    x509.accepts .SubjectKeyIdentifier t false = ok true ↔
+      (Asn1Spec.readIdentifier (X509Spec.ExtValue.subjectKeyIdentifier k).der.encode).map
+          (fun r => (r.1, r.2.1)) =
+        .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
+          t.number.val⟩, t.constructed) := by
+  rw [accepts_subject_key_identifier_effect]
+  exact universal_check t 4#u32 false _ rfl rfl
+
+theorem key_usage_tag_rfc (t : asn1.Tag) (bs : List Bool) :
+    x509.accepts .KeyUsage t false = ok true ↔
+      (Asn1Spec.readIdentifier (X509Spec.ExtValue.keyUsage bs).der.encode).map
+          (fun r => (r.1, r.2.1)) =
+        .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
+          t.number.val⟩, t.constructed) := by
+  rw [accepts_key_usage_effect]
+  exact universal_check t 3#u32 false _ rfl rfl
+
+theorem subject_alt_name_tag_rfc (t : asn1.Tag) (gs : List X509Spec.GeneralName) :
+    x509.accepts .SubjectAltName t false = ok true ↔
+      (Asn1Spec.readIdentifier (X509Spec.ExtValue.subjectAltName gs).der.encode).map
+          (fun r => (r.1, r.2.1)) =
+        .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
+          t.number.val⟩, t.constructed) := by
+  rw [accepts_subject_alt_name_effect]
+  exact universal_check t 16#u32 true _ rfl rfl
+
+theorem issuer_alt_name_tag_rfc (t : asn1.Tag) (gs : List X509Spec.GeneralName) :
+    x509.accepts .IssuerAltName t false = ok true ↔
+      (Asn1Spec.readIdentifier (X509Spec.ExtValue.issuerAltName gs).der.encode).map
+          (fun r => (r.1, r.2.1)) =
+        .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
+          t.number.val⟩, t.constructed) := by
+  rw [accepts_issuer_alt_name_effect]
+  exact universal_check t 16#u32 true _ rfl rfl
+
+theorem basic_constraints_tag_rfc (t : asn1.Tag) (ca : Bool) (pl : Option Nat) :
+    x509.accepts .BasicConstraints t false = ok true ↔
+      (Asn1Spec.readIdentifier (X509Spec.ExtValue.basicConstraints ca pl).der.encode).map
+          (fun r => (r.1, r.2.1)) =
+        .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
+          t.number.val⟩, t.constructed) := by
+  rw [accepts_basic_constraints_effect]
+  exact universal_check t 16#u32 true _ rfl rfl
+
+theorem extended_key_usage_tag_rfc (t : asn1.Tag) (ps : List Asn1Spec.Oid) :
+    x509.accepts .ExtendedKeyUsage t false = ok true ↔
+      (Asn1Spec.readIdentifier (X509Spec.ExtValue.extKeyUsage ps).der.encode).map
+          (fun r => (r.1, r.2.1)) =
+        .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
+          t.number.val⟩, t.constructed) := by
+  rw [accepts_extended_key_usage_effect]
+  exact universal_check t 16#u32 true _ rfl rfl
+
+theorem crl_distribution_points_tag_rfc (t : asn1.Tag) (ds : List X509Spec.DistributionPoint) :
+    x509.accepts .CrlDistributionPoints t false = ok true ↔
+      (Asn1Spec.readIdentifier (X509Spec.ExtValue.cRLDistributionPoints ds).der.encode).map
+          (fun r => (r.1, r.2.1)) =
+        .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
+          t.number.val⟩, t.constructed) := by
+  rw [accepts_crl_distribution_points_effect]
+  exact universal_check t 16#u32 true _ rfl rfl
+
+theorem authority_info_access_tag_rfc (t : asn1.Tag) (ads : List X509Spec.AccessDescription) :
+    x509.accepts .AuthorityInfoAccess t false = ok true ↔
+      (Asn1Spec.readIdentifier (X509Spec.ExtValue.authorityInfoAccess ads).der.encode).map
+          (fun r => (r.1, r.2.1)) =
+        .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
+          t.number.val⟩, t.constructed) := by
+  rw [accepts_authority_info_access_effect]
+  exact universal_check t 16#u32 true _ rfl rfl
 
 /-- RFC 5280 4.2.1.1-4.2.1.3, 4.2.1.6, 4.2.1.7, 4.2.1.9, 4.2.1.12,
 4.2.1.13, 4.2.2.1: for each extension value the parser reads, the
@@ -331,14 +376,23 @@ theorem ext_value_tag_rfc (t : asn1.Tag) :
           (fun r => (r.1, r.2.1)) =
         .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
           t.number.val⟩, t.constructed)) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE, asn1.Tag.BIT_STRING,
-    asn1.Tag.OCTET_STRING, asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
-  refine ⟨fun _ _ _ => ?_, fun _ => ?_, fun _ => ?_, fun _ => ?_, fun _ => ?_, fun _ _ => ?_,
-    fun _ => ?_, fun _ => ?_, fun _ => ?_⟩
-  · exact universal_check t 16#u32 true _ rfl rfl
-  · exact universal_check t 4#u32 false _ rfl rfl
-  · exact universal_check t 3#u32 false _ rfl rfl
-  all_goals exact universal_check t 16#u32 true _ rfl rfl
+  constructor
+  · exact authority_key_identifier_tag_rfc t
+  constructor
+  · exact subject_key_identifier_tag_rfc t
+  constructor
+  · exact key_usage_tag_rfc t
+  constructor
+  · exact subject_alt_name_tag_rfc t
+  constructor
+  · exact issuer_alt_name_tag_rfc t
+  constructor
+  · exact basic_constraints_tag_rfc t
+  constructor
+  · exact extended_key_usage_tag_rfc t
+  constructor
+  · exact crl_distribution_points_tag_rfc t
+  · exact authority_info_access_tag_rfc t
 
 /-- RFC 5280 4.2.1.13 (DistributionPoint ::= SEQUENCE): the translated
 check accepts exactly the identifier at the start of the DER encoding of
@@ -348,8 +402,7 @@ theorem distribution_point_tag_rfc (d : X509Spec.DistributionPoint) (t : asn1.Ta
       (Asn1Spec.readIdentifier d.der.encode).map (fun r => (r.1, r.2.1)) =
         .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
           t.number.val⟩, t.constructed) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  rw [accepts_distribution_point_effect]
   exact universal_check t 16#u32 true _ rfl rfl
 
 /-- RFC 5280 4.2.2.1 (AccessDescription ::= SEQUENCE): the same for
@@ -359,8 +412,7 @@ theorem access_description_tag_rfc (a : X509Spec.AccessDescription) (t : asn1.Ta
       (Asn1Spec.readIdentifier a.der.encode).map (fun r => (r.1, r.2.1)) =
         .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
           t.number.val⟩, t.constructed) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  rw [accepts_access_description_effect]
   exact universal_check t 16#u32 true _ rfl rfl
 
 /-! ## CRLs (RFC 5280 5) -/
@@ -373,8 +425,7 @@ theorem crl_tag_rfc (c : X509Spec.Crl.CertificateList) (t : asn1.Tag) :
       (Asn1Spec.readIdentifier c.der.encode).map (fun r => (r.1, r.2.1)) =
         .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
           t.number.val⟩, t.constructed) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  rw [accepts_crl_effect]
   exact universal_check t 16#u32 true _ rfl rfl
 
 /-- RFC 5280 5.1 (TBSCertList ::= SEQUENCE): the same for tbsCertList. -/
@@ -383,8 +434,7 @@ theorem tbs_cert_list_tag_rfc (c : X509Spec.Crl.TBSCertList) (t : asn1.Tag) :
       (Asn1Spec.readIdentifier c.der.encode).map (fun r => (r.1, r.2.1)) =
         .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
           t.number.val⟩, t.constructed) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  rw [accepts_tbs_cert_list_effect]
   exact universal_check t 16#u32 true _ rfl rfl
 
 /-- RFC 5280 5.1 (revokedCertificates entries are SEQUENCEs): the same for
@@ -394,8 +444,7 @@ theorem revoked_certificate_tag_rfc (r : X509Spec.Crl.RevokedCertificate) (t : a
       (Asn1Spec.readIdentifier r.der.encode).map (fun r => (r.1, r.2.1)) =
         .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
           t.number.val⟩, t.constructed) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.SEQUENCE,
-    asn1.Tag.universal, asn1.Tag.as_constructed, bind_ok]
+  rw [accepts_revoked_certificate_effect]
   exact universal_check t 16#u32 true _ rfl rfl
 
 /-- RFC 5280 5.2.3 (CRLNumber ::= INTEGER) and 5.3.1 (CRLReason ::=
@@ -412,10 +461,13 @@ theorem crl_ext_value_tag_rfc (t : asn1.Tag) :
           (fun r => (r.1, r.2.1)) =
         .ok (⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant t.class).val.toNat,
           t.number.val⟩, t.constructed)) := by
-  simp only [x509.accepts, Bool.false_eq_true, ↓reduceIte, asn1.Tag.INTEGER, asn1.Tag.ENUMERATED,
-    asn1.Tag.universal, bind_ok]
-  exact ⟨fun _ => universal_check t 2#u32 false _ rfl rfl,
-    fun _ => universal_check t 10#u32 false _ rfl rfl⟩
+  constructor
+  · intro _
+    rw [accepts_crl_number_effect]
+    exact universal_check t 2#u32 false _ rfl rfl
+  · intro _
+    rw [accepts_crl_reason_effect]
+    exact universal_check t 10#u32 false _ rfl rfl
 
 /-! ## The mutant refutations
 
@@ -423,7 +475,7 @@ Every identifier these theorems name is universal or context-specific, never
 the private-class identifier 0. -/
 
 /-- The private-class, primitive identifier 0. -/
-def private0 : asn1.Tag := ⟨.Private, false, 0#u32⟩
+def private0 : asn1.Tag := asn1.Tag.mk .Private false 0#u32
 
 theorem not_private0 (n : Asn1Spec.Node) (h : n.tag.cls ≠ .«private») :
     (Asn1Spec.readIdentifier n.encode).map (fun r => (r.1, r.2.1)) ≠
