@@ -4,6 +4,7 @@ import UdpLayer.Lemmas.Sim.Rel
 import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Lemmas.Memory
 import UdpLayer.Inv.Sim.Frame
+import UdpLayer.Effect.Unsendable
 
 /-! # Pull keeps `Sim`
 
@@ -225,9 +226,8 @@ theorem pull_sim
                   hmms
               have hun : Udp.unsendable mem s1 at' now =
                   ok (.Up (.Sent (.Refused .DoesNotFit)), { s2 with rows := back2 (some sock'') }) := by
-                unfold Udp.unsendable
-                simp only [hfirst, bind_ok, hus, ↓reduceIte, hfit, Bool.false_eq_true, href]
-                simp [href, hrm2, hA2, hck']
+                exact (unsendable_effect mem _ _ _ _ _).mpr
+                  (.checked (.unspecified ((first_copy_ok mem _ _ _).mpr hfirst) hus hfit) (.dropped href) (.some hrm2 hA2 hck'))
               have hsim_next : Sim mem c { s2 with rows := back2 (some sock'') } q_next
                   (ups ++ [.record (.Sent (.Refused .DoesNotFit))]) n :=
                 sim_ups hsim3 (fun hd => by rw [handlePort_append])
@@ -280,9 +280,8 @@ theorem pull_sim
                 · simp [Udp.Host.InitializationSend, hbf] at hinit
               have hun : Udp.unsendable mem s1 at' now =
                   ok (.Up (.Sent (.Refused .SourceNotLocal)), { s2 with rows := back2 (some sock'') }) := by
-                unfold Udp.unsendable
-                simp only [hfirst, bind_ok, hus, ↓reduceIte, hfit, Bool.false_eq_true, href]
-                simp [href, hrm2, hA2, hck']
+                exact (unsendable_effect mem _ _ _ _ _).mpr
+                  (.checked (.unspecified ((first_copy_ok mem _ _ _).mpr hfirst) hus hfit) (.dropped href) (.some hrm2 hA2 hck'))
               have hsim_next : Sim mem c { s2 with rows := back2 (some sock'') } q_next
                   (ups ++ [.record (.Sent (.Refused .SourceNotLocal))]) n :=
                 sim_ups hsim3 (fun hd => by rw [handlePort_append])
@@ -413,9 +412,8 @@ theorem pull_sim
           have hA2 : mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref s2.addresses = ok c.addrs := hA1
           have hun : Udp.unsendable mem s1 at' now =
               ok (.Up (.Sent (.Refused .DoesNotFit)), { s2 with rows := back2 (some sock'') }) := by
-            unfold Udp.unsendable
-            simp only [hfirst, bind_ok, hus, hheld, haw, Bool.false_eq_true, ↓reduceIte, href]
-            simp [href, hrm2, hA2, hck']
+            exact (unsendable_effect mem _ _ _ _ _).mpr
+              (.checked (.specified ((first_copy_ok mem _ _ _).mpr hfirst) hus hheld haw) (.dropped href) (.some hrm2 hA2 hck'))
           set q_next : Udp.Host.Run := { q with sending := pre ++ post } with hq_next
           have hsim_next : Sim mem c { s2 with rows := back2 (some sock'') } q_next
               (ups ++ [.record (.Sent (.Refused .DoesNotFit))]) n :=

@@ -1,0 +1,174 @@
+import FictionetLayerUdp
+import UdpLayer.Effect.FirstCopy
+import ReceiveBufferProofs
+
+/-! # Effect of `Udp::unsendable`
+
+What `unsendable` reads of the first datagram queued on the socket at `at`
+(`Verdict`), and what it then does: defers the socket while the datagram's
+source waits for an address (`deferred`), or drops a datagram whose source the
+host does not hold (`Dropped`), checks the socket's sources again (`Rechecked`)
+and answers `Nothing`, or the refusal `SourceNotLocal` or `DoesNotFit`
+(`answerOf`). The only proof that unfolds `Udp.unsendable`. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_udp
+
+namespace UdpLayerSim
+
+variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
+
+/-- What `unsendable` reads of the first datagram on the socket at `at`:
+whether its source is held, whether it waits for an address, and whether it
+goes from the unspecified address but fits (`notLocal`). -/
+inductive Verdict (s : Udp X M P R AD) (at_ : Usize) : Bool → Bool → Bool → Prop
+  /-- No datagram is queued there. -/
+  | empty (first : Udp.first_copy mem s at_ = ok none) : Verdict s at_ false false false
+  /-- The datagram goes from the unspecified address; `fits` is whether it fits. -/
+  | unspecified {m : Meta} {fits : Bool}
+      (first : Udp.first_copy mem s at_ = ok (some m))
+      (unspec : unspecified_source mem m s.bootstrap = ok true)
+      (fit : fits_family m.remote m.len s.size4_max s.size6_max = ok fits) :
+      Verdict s at_ false false fits
+  /-- The datagram names a source: whether the host holds it, and whether it
+  waits for an address. -/
+  | specified {m : Meta} {held waits : Bool}
+      (first : Udp.first_copy mem s at_ = ok (some m))
+      (unspec : unspecified_source mem m s.bootstrap = ok false)
+      (hheld : Udp.held_source mem s m = ok held)
+      (hwaits : Udp.awaits_source mem s m = ok waits) :
+      Verdict s at_ held waits false
+
+/-- The layer after the datagram is dropped, or kept when its source is held. -/
+inductive Dropped (s : Udp X M P R AD) (at_ : Usize) : Bool → Udp X M P R AD → Prop
+  | kept : Dropped s at_ true s
+  | dropped {s2 : Udp X M P R AD} (refuse : Udp.refuse mem s at_ = ok s2) : Dropped s at_ false s2
+
+/-- The rows after the socket at `at` checks its sources again. -/
+inductive Rechecked (s : Udp X M P R AD) (at_ : Usize) : R → Prop
+  | none {back : Option (Socket M P) → R}
+      (row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s.rows at_ = ok (none, back)) :
+      Rechecked s at_ (back none)
+  | some {back : Option (Socket M P) → R} {sk sk' : Socket M P} {a : memory.Addresses}
+      (row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s.rows at_ = ok (some sk, back))
+      (addresses : mem.coreconvertAsRefSelf_AddressesAddressesInst.as_ref s.addresses = ok a)
+      (check : Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst
+        mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+        mem.coreconvertAsMutSelf_PayloadSliceU8Inst sk s.source4 s.source6 a = ok sk') :
+      Rechecked s at_ (back (some sk'))
+
+/-- What `unsendable` answers once the socket's sources are checked again. -/
+def answerOf (held notLocal : Bool) :
+    fictionet_core.layer.Pulled (fictionet_interface_datagrams_with_ports.FromUdp Usize (Slice U8)
+      fictionet_interface_datagrams.IcmpMessage) :=
+  if held then .Nothing
+  else if notLocal then .Up (.Sent (.Refused .SourceNotLocal))
+  else .Up (.Sent (.Refused .DoesNotFit))
+
+/-- The runs of `unsendable`. -/
+inductive UnsendableRun (s : Udp X M P R AD) (at_ : Usize) (now : U64) :
+    fictionet_core.layer.Pulled (fictionet_interface_datagrams_with_ports.FromUdp Usize (Slice U8)
+      fictionet_interface_datagrams.IcmpMessage) → Udp X M P R AD → Prop
+  /-- The datagram's source waits for an address: the socket is deferred. -/
+  | deferred {held notLocal : Bool} {s' : Udp X M P R AD}
+      (verdict : Verdict mem s at_ held true notLocal)
+      (deferChosen : Udp.deferred_chosen mem { s with chosen := at_ } now = ok s') :
+      UnsendableRun s at_ now .Nothing s'
+  /-- Otherwise the datagram is dropped unless its source is held, and the
+  socket's sources are checked again. -/
+  | checked {held notLocal : Bool} {s2 : Udp X M P R AD} {t : R}
+      (verdict : Verdict mem s at_ held false notLocal)
+      (drop : Dropped mem s at_ held s2)
+      (recheck : Rechecked mem s2 at_ t) :
+      UnsendableRun s at_ now (answerOf held notLocal) { s2 with rows := t }
+
+/-- A run gives `unsendable`'s answer. -/
+theorem unsendable_of_run {s s' : Udp X M P R AD} {at_ : Usize} {now : U64}
+    {r : fictionet_core.layer.Pulled (fictionet_interface_datagrams_with_ports.FromUdp Usize (Slice U8)
+      fictionet_interface_datagrams.IcmpMessage)}
+    (h : UnsendableRun mem s at_ now r s') : Udp.unsendable mem s at_ now = ok (r, s') := by
+  cases h with
+  | deferred verdict defer =>
+    unfold Udp.unsendable
+    rcases verdict with ⟨first⟩ | ⟨first, unspec, fit⟩ | ⟨first, unspec, hheld, hwaits⟩
+    simp [first, unspec, hheld, hwaits, defer]
+  | checked verdict drop recheck =>
+    rename_i held notLocal s2 t
+    unfold Udp.unsendable
+    cases held <;> cases notLocal <;>
+      rcases verdict with ⟨first⟩ | ⟨first, unspec, fit⟩ | ⟨first, unspec, hheld, hwaits⟩ <;>
+      rcases drop with _ | ⟨refuse⟩ <;>
+      rcases recheck with ⟨row⟩ | ⟨row, addresses, check⟩ <;>
+      simp [*, answerOf]
+
+/-- `unsendable`'s answer is one of its runs. -/
+theorem unsendable_to_run {s s' : Udp X M P R AD} {at_ : Usize} {now : U64}
+    {r : fictionet_core.layer.Pulled (fictionet_interface_datagrams_with_ports.FromUdp Usize (Slice U8)
+      fictionet_interface_datagrams.IcmpMessage)}
+    (h : Udp.unsendable mem s at_ now = ok (r, s')) : UnsendableRun mem s at_ now r s' := by
+  unfold Udp.unsendable at h
+  obtain ⟨o, hf, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨x, hx, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨held, waits, notLocal, hv, rfl⟩ : ∃ held waits notLocal,
+      Verdict mem s at_ held waits notLocal ∧ x = (s, held, waits, notLocal) := by
+    rcases o with _ | m
+    · simp only [Result.ok.injEq] at hx
+      exact ⟨_, _, _, .empty hf, hx.symm⟩
+    · obtain ⟨b, hu, hx⟩ := ReceiveBufferProofs.bind_ok_inv hx
+      obtain ⟨y, hy, hx⟩ := ReceiveBufferProofs.bind_ok_inv hx
+      cases b
+      · simp only [Bool.false_eq_true, ↓reduceIte] at hy
+        obtain ⟨held, hh, hy⟩ := ReceiveBufferProofs.bind_ok_inv hy
+        obtain ⟨waits, hw, hy⟩ := ReceiveBufferProofs.bind_ok_inv hy
+        simp only [Result.ok.injEq] at hy
+        subst hy
+        simp at hx
+        exact ⟨_, _, _, .specified hf hu hh hw, hx.symm⟩
+      · simp only [↓reduceIte] at hy
+        obtain ⟨fits, hfit, hy⟩ := ReceiveBufferProofs.bind_ok_inv hy
+        simp only [Result.ok.injEq] at hy
+        subst hy
+        simp at hx
+        exact ⟨_, _, _, .unspecified hf hu hfit, hx.symm⟩
+  simp at h
+  cases waits
+  · simp only [Bool.false_eq_true, ↓reduceIte] at h
+    obtain ⟨s2, hs2, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    have hdrop : Dropped mem s at_ held s2 := by
+      cases held
+      · simp only [Bool.false_eq_true, ↓reduceIte] at hs2
+        exact .dropped hs2
+      · simp only [↓reduceIte, Result.ok.injEq] at hs2
+        subst hs2
+        exact .kept
+    obtain ⟨⟨o1, back⟩, hrm, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    simp at h
+    obtain ⟨t, ht, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    have hre : Rechecked mem s2 at_ t := by
+      rcases o1 with _ | sk
+      · simp only [Result.ok.injEq] at ht
+        subst ht
+        exact .none hrm
+      · obtain ⟨a, ha, ht⟩ := ReceiveBufferProofs.bind_ok_inv ht
+        obtain ⟨sk', hck, ht⟩ := ReceiveBufferProofs.bind_ok_inv ht
+        simp only [Result.ok.injEq] at ht
+        subst ht
+        exact .some hrm ha hck
+    obtain ⟨rfl, rfl⟩ : r = answerOf held notLocal ∧ s' = { s2 with rows := t } := by
+      cases held <;> cases notLocal <;>
+        simp only [answerOf, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at h ⊢ <;>
+        exact ⟨h.1.symm, h.2.symm⟩
+    exact .checked hv hdrop hre
+  · simp only [↓reduceIte] at h
+    obtain ⟨s2, hd, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    simp only [Result.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact .deferred hv hd
+
+/-- The runs of `unsendable` are its answers. -/
+theorem unsendable_effect (s s' : Udp X M P R AD) (at_ : Usize) (now : U64)
+    (r : fictionet_core.layer.Pulled (fictionet_interface_datagrams_with_ports.FromUdp Usize (Slice U8)
+      fictionet_interface_datagrams.IcmpMessage)) :
+    Udp.unsendable mem s at_ now = ok (r, s') ↔ UnsendableRun mem s at_ now r s' :=
+  ⟨unsendable_to_run mem, unsendable_of_run mem⟩
+
+end UdpLayerSim

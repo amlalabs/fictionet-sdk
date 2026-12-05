@@ -397,11 +397,11 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
     /// The first datagram's entry.
     #[inline]
     #[must_use]
-    pub fn front(&self) -> Option<Meta> {
+    pub fn front(&self) -> Option<&Meta> {
         if self.len == 0 {
             return None;
         }
-        Some(self.meta.as_ref()[self.start])
+        Some(&self.meta.as_ref()[self.start])
     }
 
     /// The first datagram's data: its run past any IP options.
@@ -715,7 +715,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Socket<M, P
                 needed: m.len,
             });
         }
-        let up = self.copied(handle, &m);
+        let up = self.copied(handle, m);
         let run = self.rx.front_run();
         let options = m.options();
         if options > run.len() {
@@ -1817,11 +1817,19 @@ impl<M: Memory> Udp<M> {
 
     /// The entry of the first datagram queued on the socket at `at`.
     #[inline]
-    fn first(&self, at: usize) -> Option<Meta> {
+    fn first(&self, at: usize) -> Option<&Meta> {
         let Some(s) = self.rows.row(at) else {
             return None;
         };
         s.tx.front()
+    }
+
+    /// The same datagram's entry, copied out of the queue.
+    fn first_copy(&self, at: usize) -> Option<Meta> {
+        match self.first(at) {
+            Some(m) => Some(*m),
+            None => None,
+        }
     }
 
     /// Whether UDP may send the datagram queued with `m`: its source was
@@ -1910,7 +1918,7 @@ impl<M: Memory> Udp<M> {
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn first_boots(&self, at: usize) -> bool {
         match self.first(at) {
-            Some(m) => self.boots(&m),
+            Some(m) => self.boots(m),
             None => false,
         }
     }
@@ -1994,7 +2002,7 @@ impl<M: Memory> Udp<M> {
     #[cold]
     #[inline(never)]
     fn unsendable<'a>(&mut self, at: usize, now: u64) -> Pulled<ToUser<'a>> {
-        let (held, waits, not_local) = match self.first(at) {
+        let (held, waits, not_local) = match self.first_copy(at) {
             Some(m) => {
                 if unspecified_source(&m, &self.bootstrap) {
                     let fits = fits_family(&m.remote, m.len, self.size4_max, self.size6_max);
@@ -2589,10 +2597,10 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
         match at {
             Some(at) => match self.first(at) {
                 Some(m) => {
-                    let sendable = if unspecified_source(&m, &self.bootstrap) {
-                        self.sendable_unspecified(&m)
+                    let sendable = if unspecified_source(m, &self.bootstrap) {
+                        self.sendable_unspecified(m)
                     } else {
-                        self.sendable(&m)
+                        self.sendable(m)
                     };
                     if sendable {
                         Pulled::Nothing
@@ -2647,20 +2655,22 @@ impl<M: Memory> Layer for Udp<M> {
             self.chosen = usize::MAX;
             return None;
         };
-        if unspecified_source(&m, &self.bootstrap) {
+        if unspecified_source(m, &self.bootstrap) {
+            let m = *m;
             return self.prepare_unspecified(at, &m);
         }
-        if !self.sendable(&m) {
+        if !self.sendable(m) {
             self.chosen = usize::MAX;
             return None;
         }
         let local = resolved(m.local, self.source4, self.source6);
-        self.chosen = at;
-        Some(Header {
+        let header = Header {
             len: HEADER + m.len,
             requested: send_of(local, m.remote, m.entry, HEADER + m.len, false),
             least: 0,
-        })
+        };
+        self.chosen = at;
+        Some(header)
     }
 
     #[allow(

@@ -4,6 +4,7 @@ import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Lemmas.Memory
 import UdpLayer.Inv.Sim.Frame
 import UdpLayer.Record.Build.Header
+import UdpLayer.Effect.Unsendable
 
 /-! # Prepare keeps `Sim`
 
@@ -177,10 +178,9 @@ theorem prepare_sim
                   have hfit' : fits_family m.remote m.len
                       ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD).size4_max
                       ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD).size6_max = ok fit := hfit
-                  unfold Udp.unsendable
                   cases fit <;>
-                    simp only [hfirst', bind_ok, hus, ↓reduceIte, hfit', Bool.false_eq_true, href] <;>
-                    exact ⟨_, _, by simp [href, hrm2, hA0, hck]; exact ⟨rfl, rfl⟩⟩
+                    exact ⟨_, _, (unsendable_effect mem _ _ _ _ _).mpr
+                      (.checked (.unspecified ((first_copy_ok mem _ _ _).mpr hfirst') hus hfit') (.dropped href) (.some hrm2 hA0 hck))⟩
                 have hpull' := hpull
                 rw [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple] at hpull'
                 dsimp only at hpull'
@@ -293,9 +293,8 @@ theorem prepare_sim
                   ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD) at' now =
                   ok (.Up (.Sent (.Refused .DoesNotFit)),
                     ({ s0 with chosen := core.num.Usize.MAX, rows := back2 (some sock'') } : Udp X M P R AD)) := by
-                unfold Udp.unsendable
-                simp only [hfirst', bind_ok, hus, hheld, haw, Bool.false_eq_true, ↓reduceIte, href]
-                simp [href, hrm2, hA0, hck]
+                exact (unsendable_effect mem _ _ _ _ _).mpr
+                  (.checked (.specified ((first_copy_ok mem _ _ _).mpr hfirst') hus hheld haw) (.dropped href) (.some hrm2 hA0 hck))
               have hpull' := hpull
               rw [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple] at hpull'
               dsimp only at hpull'

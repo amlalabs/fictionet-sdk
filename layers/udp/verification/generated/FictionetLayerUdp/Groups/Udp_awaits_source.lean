@@ -76,7 +76,7 @@ def Udp.unsendable
     fictionet_interface_datagrams.IcmpMessage)) × (Udp M Clause0_Meta
     Clause0_Payload Clause0_Rows Clause0_Addresses))
   := do
-  let o ← Udp.first memoryMemoryInst self «at»
+  let o ← Udp.first_copy memoryMemoryInst self «at»
   let (self1, held, waits, not_local) ←
     match o with
     | none => ok (self, false, false, false)
