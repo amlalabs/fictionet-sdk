@@ -860,6 +860,7 @@ input_file protoModbusAcceptancePins where
   srcDir := "protocols/mptcp/verification"
   roots := #[`MptcpProofs]
   globs := #[.submodules `MptcpProofs]
+  leanOptions := #[⟨`weak.fragile.enabled, true⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file protoMptcpAcceptancePins where

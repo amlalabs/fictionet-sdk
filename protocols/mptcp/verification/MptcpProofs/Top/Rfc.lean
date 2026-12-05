@@ -111,12 +111,12 @@ theorem decode_rfc (m : List U8) :
                        UInt16.ofNat mp.data_level_length.val, mp.checksum.map (fun c => UInt16.ofNat c.val)⟩),
                      d.data_fin⟩
                 | .AddAddr a => .addAddr
-                    ⟨a.hmac.isNone, UInt8.ofBitVec a.address_id.bv,
-                     (match a.address with
-                      | .V4 o => .v4 (wire o.val)
-                      | .V6 o => .v6 (wire o.val)),
-                     a.port.map (fun p => UInt16.ofNat p.val),
-                     a.hmac.map (fun h => MptcpSpec.u64 (wire h.val))⟩
+                    (MptcpSpec.AddAddr.mk a.hmac.isNone (UInt8.ofBitVec a.address_id.bv)
+                      (match a.address with
+                       | .V4 o => .v4 (wire o.val)
+                       | .V6 o => .v6 (wire o.val))
+                      (a.port.map (fun p => UInt16.ofNat p.val))
+                      (a.hmac.map (fun h => MptcpSpec.u64 (wire h.val))))
                 | .RemoveAddr sp => .removeAddr (((wire (m.take k)).take sp.«end».val).drop sp.start.val)
                 | .Prio b => .prio b
                 | .Fail n => .fail (UInt64.ofNat n.val)
@@ -132,8 +132,7 @@ theorem decode_rfc (m : List U8) :
   rw [h0]
   simp only [bind_ok]
   rw [hf, WP.spec_ok]
-  rw [show mptcp.Parser.Insts.Fictionet_codecMachineSourceResultFedMptcpOptionError.next s' =
-      ok (s'.out, { s' with out := none }) from rfl, WP.spec_ok, WP.uncurry'_pair]
+  rw [MptcpProofs.Effect.parser_next_effect s', WP.spec_ok, WP.uncurry'_pair]
   simp only [MptcpOptionRead.Outcome, List.nil_append] at ho
   revert ho
   rcases s'.out with _ | ⟨_ | e⟩
@@ -181,12 +180,13 @@ local notation "spec_value" ctx:max o:max v:max => (match v with
          UInt16.ofNat mp.data_level_length.val, mp.checksum.map (fun c => UInt16.ofNat c.val)⟩),
        d.data_fin⟩
   | .AddAddr a => .addAddr
-      ⟨a.hmac.isNone, UInt8.ofBitVec a.address_id.bv,
-       (match a.address with
-        | .V4 x => .v4 (wire x.val)
-        | .V6 x => .v6 (wire x.val)),
-       a.port.map (fun p => UInt16.ofNat p.val),
-       a.hmac.map (fun h => MptcpSpec.u64 (wire h.val))⟩
+      { echo := a.hmac.isNone,
+        addrId := UInt8.ofBitVec a.address_id.bv,
+        addr := (match a.address with
+          | .V4 x => .v4 (wire x.val)
+          | .V6 x => .v6 (wire x.val)),
+        port := a.port.map (fun p => UInt16.ofNat p.val),
+        truncHmac := a.hmac.map (fun h => MptcpSpec.u64 (wire h.val)) }
   | .RemoveAddr sp => .removeAddr (((wire o).take sp.«end».val).drop sp.start.val)
   | .Prio b => .prio b
   | .Fail n => .fail (UInt64.ofNat n.val)
@@ -232,8 +232,7 @@ theorem valid_rfc (m : List U8) :
   rw [h0]
   simp only [bind_ok]
   rw [hf, WP.spec_ok]
-  rw [show mptcp.Parser.Insts.Fictionet_codecMachineSourceResultFedMptcpOptionError.next s' =
-      ok (s'.out, { s' with out := none }) from rfl, WP.spec_ok, WP.uncurry'_pair]
+  rw [MptcpProofs.Effect.parser_next_effect s', WP.spec_ok, WP.uncurry'_pair]
   simp only [MptcpOptionRead.Outcome, List.nil_append] at ho
   revert ho
   rcases s'.out with _ | (f | e)
@@ -268,17 +267,30 @@ theorem encode_rfc (v : mptcp.MptcpOption) (bytes out : Slice U8) (hout : 40 ≤
         MptcpSpec.senderValueOk (spec_value ctx bytes.val v)) ⦄ := by
   rcases MptcpOptionEncode.emits v bytes with ⟨l, hrun, hlen, henc⟩ | ⟨err, hrun, href⟩
   · rw [hrun, WP.spec_ok]
-    obtain ⟨n, e', out', hemit, hn, htake⟩ := MptcpOptionEmit.emit_enc l out hlen hout
-    refine ⟨n, e', out', hemit, by omega, MptcpOptionEncode.writes_segment ⟨l, hrun, hlen, henc⟩, ?_⟩
+    obtain ⟨em⟩ := MptcpProofs.Effect.emit_enc_effect l out hlen hout
+    exists em.n, em.enc', em.out'
+    refine ⟨em.call, by have := em.lenEq; omega, MptcpOptionEncode.writes_segment ⟨l, hrun, hlen, henc⟩, ?_⟩
     intro ctx hfit hseg
-    rw [hn, htake]
+    rw [em.lenEq, em.takeEq]
     have h := henc ctx hfit hseg
     exact ⟨h, MptcpSpec.decode_senderForm ctx _ _ h.1⟩
   · rw [hrun, WP.spec_ok]
     rcases href with h | h
     · left
-      rcases v <;> simp_all [MptcpOptionWrite.SpanIn, Slice.length]
+      rcases v <;> simp_all [MptcpProofs.Effect.SpanIn, Slice.length]
     · right
       exact h
 
 end MptcpOptionRfc
+
+namespace MptcpOptionEmit
+
+theorem emit_enc (l : List U8) (out : Slice U8) (h40 : l.length ≤ 40) (hout : 40 ≤ out.length) :
+    ∃ n e out', mptcp.Encoder.Insts.Fictionet_codecEmitEmit.emit (MptcpProofs.Effect.enc l) out =
+        ok ((n, true), e, out') ∧
+      n.val = l.length ∧ out'.val.take l.length = l := by
+  obtain ⟨em⟩ := MptcpProofs.Effect.emit_enc_effect l out h40 hout
+  refine ⟨em.n, em.enc', em.out', ?_⟩
+  exact ⟨em.call, em.lenEq, em.takeEq⟩
+
+end MptcpOptionEmit

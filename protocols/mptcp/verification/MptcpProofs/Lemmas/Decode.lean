@@ -2,18 +2,11 @@ import MptcpProofs.Lemmas.Bytes
 
 /-! # The MPTCP option decoder against RFC 8684
 
-`decode` (`protocols/mptcp/src/mptcp.rs`) reads one option from the
-parser's buffer once Length octets are in. `decode_rel`: for every option
-whose Kind and Length octets the parser has checked, the translated `decode`
-returns, and what it returns is what `MptcpSpec.decode` (`rfc/mptcp`) says
-on every segment: a value `v` exactly when the spec decodes the octets, on
-the segments `Fits` names, to `abs`, and an error exactly when the spec
-decodes them on no segment. The codec reads one option without the
-segment's flags; MP_CAPABLE and MP_JOIN tie their forms to SYN and ACK
-(RFC 8684 §3.1, §3.2), which `Fits` states. -/
+Shared abstraction maps (`abs`, `Fits`, `Rel`, `Holds`) and value conversion
+lemmas connecting `MptcpProofs.Effect.Decode` to `MptcpSpec.decode`. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_proto_mptcp MptcpOptionBytes
+open fictionet_proto_mptcp MptcpOptionBytes MptcpProofs.Effect
 
 namespace MptcpOptionDecode
 
@@ -129,22 +122,20 @@ theorem at_holds {buf : Std.Array U8 40#usize} {opt : List U8} (h : Holds buf op
     have := congrArg List.length h
     simp at this
     omega
-  rw [arr_index buf i (by simp; omega)]
+  rw [MptcpProofs.Effect.arr_index buf i (by simp; omega)]
   rw [h]
   simp [List.getElem!_eq_getElem?_getD, List.getElem?_append_left hi]
 
-theorem be_at {buf : Std.Array U8 40#usize} {opt : List U8} (h : Holds buf opt) (start width : Usize)
-    (hw : width.val ≤ 8) (hs : start.val + width.val ≤ 40) :
-    ∃ x, mptcp.be buf start width = ok x ∧
-      (start.val + width.val ≤ opt.length → x.val = Wire.beNat ((opt.drop start.val).take width.val)) := by
-  obtain ⟨x, hx, hxv⟩ := be_val buf start width hw hs
-  exact ⟨x, hx, fun hin => by rw [hxv, window h _ _ hin]⟩
+theorem buf_get2 {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : List U8}
+    (h : Holds buf (k :: len :: b2 :: rest)) : buf.val[2]! = b2 := by
+  rw [h]; simp
 
-theorem octets_at {buf : Std.Array U8 40#usize} {opt : List U8} (h : Holds buf opt) (N start : Usize)
-    (hs : start.val + N.val ≤ opt.length) (h40 : opt.length ≤ 40) :
-    ∃ y, mptcp.octets N buf start = ok y ∧ y.val = (opt.drop start.val).take N.val := by
-  obtain ⟨y, hy, hyv⟩ := octets_val N buf start (by omega)
-  exact ⟨y, hy, by rw [hyv, window h _ _ hs]⟩
+theorem buf_get3 {buf : Std.Array U8 40#usize} {k len b2 : U8} {rest : List U8}
+    (h : Holds buf (k :: len :: b2 :: rest)) : buf.val[3]! = rest.headD 0#u8 := by
+  rw [h]
+  cases rest with
+  | nil => simp
+  | cons a l => simp
 
 /-! ## Values -/
 
@@ -170,102 +161,6 @@ theorem cast16_eq {x : U64} {l : List U8} (h : x.val = Wire.beNat l) (hl : l.len
   apply Nat.mod_eq_of_lt
   simpa using hlt
 
-/-! ## Bits of an octet -/
-
-theorem u8_bit_and (x : U8) (m : U8) (k : Nat) (hm : m.val = 2 ^ k) (hk : k < 8) :
-    ((x &&& m) != 0#u8) = (x.val / 2 ^ k % 2 == 1) := by
-  have hv : (x &&& m).val = (x.val.testBit k).toNat * 2 ^ k := by
-    rw [UScalar.val_and, hm, Nat.and_two_pow]
-  rw [Nat.testBit_eq_decide_div_mod_eq] at hv
-  by_cases hb : x.val / 2 ^ k % 2 = 1
-  · have hne : x &&& m ≠ 0#u8 := by
-      intro e
-      rw [e] at hv
-      simp [hb] at hv
-    simp [hne, hb]
-  · have he : x &&& m = 0#u8 := UScalar.eq_of_val_eq (by rw [hv]; simp [hb])
-    simp [he, hb]
-
-theorem u8_and_mod (x : U8) (m : U8) (k : Nat) (hm : m.val = 2 ^ k - 1) :
-    (x &&& m).val = x.val % 2 ^ k := by
-  rw [UScalar.val_and, hm, Nat.and_two_pow_sub_one_eq_mod]
-
-theorem u8_and_zero (x : U8) (m : U8) (k : Nat) (hm : m.val = 2 ^ k) (hk : k < 8) :
-    ((x &&& m) = 0#u8) = ¬ (x.val / 2 ^ k % 2 = 1) := by
-  have h := u8_bit_and x m k hm hk
-  apply propext
-  constructor
-  · intro e
-    rw [e] at h
-    simp at h
-    intro h1
-    simp [h1] at h
-  · intro hn
-    by_contra e
-    have : ((x &&& m) != 0#u8) = true := by simp [e]
-    rw [h] at this
-    simp at this
-    exact hn this
-
-
-/-! ## Scalar steps -/
-
-theorem u8_add_eq (x y : U8) (h : x.val + y.val < 256) :
-    x + y = ok (UScalar.ofNatCore (x.val + y.val) (by scalar_tac)) := by
-  obtain ⟨z, hz, hzv⟩ := returns (U8.add_spec (x := x) (y := y) (by scalar_tac))
-  rw [hz]
-  congr 1
-  exact UScalar.eq_of_val_eq (by simpa using hzv)
-
-theorem usize_add_eq (x y : Usize) (h : x.val + y.val < 4294967296) :
-    x + y = ok (UScalar.ofNatCore (x.val + y.val) (by scalar_tac)) := by
-  obtain ⟨z, hz, hzv⟩ := returns (Usize.add_spec (x := x) (y := y) (by scalar_tac))
-  rw [hz]
-  congr 1
-  exact UScalar.eq_of_val_eq (by simpa using hzv)
-
-theorem u8_checked_sub_some (x y : U8) (h : y.val ≤ x.val) :
-    U8.checked_sub x y = some (UScalar.ofNatCore (x.val - y.val) (by scalar_tac)) := by
-  have spec := U8.checked_sub_bv_spec x y
-  cases hs : U8.checked_sub x y with
-  | none => rw [hs] at spec; simp at spec; omega
-  | some z =>
-    rw [hs] at spec
-    exact congrArg some (UScalar.eq_of_val_eq (by simp at spec ⊢; omega))
-
-theorem u8_checked_sub_none (x y : U8) (h : x.val < y.val) : U8.checked_sub x y = none := by
-  have spec := U8.checked_sub_bv_spec x y
-  cases hs : U8.checked_sub x y with
-  | none => rfl
-  | some z => rw [hs] at spec; simp at spec; omega
-
-/-! ## The readers as values -/
-
-/-- The value `be` returns: the big-endian number of the octets it reads. -/
-def beOf (buf : Std.Array U8 40#usize) (start width : Usize) : U64 :=
-  ⟨BitVec.ofNat 64 (Wire.beNat ((buf.val.drop start.val).take width.val))⟩
-
-theorem beNat_small (l : List U8) (hl : l.length ≤ 8) : Wire.beNat l < 18446744073709551616 := by
-  have h := Wire.beNat_lt l
-  calc _ < 256 ^ l.length := h
-    _ ≤ 256 ^ 8 := Nat.pow_le_pow_right (by decide) hl
-    _ = 18446744073709551616 := by norm_num
-
-theorem be_eq (buf : Std.Array U8 40#usize) (start width : Usize) (hw : width.val ≤ 8)
-    (hs : start.val + width.val ≤ 40) : mptcp.be buf start width = ok (beOf buf start width) := by
-  obtain ⟨x, hx, hxv⟩ := be_val buf start width hw hs
-  rw [hx]
-  congr 1
-  apply UScalar.eq_of_val_eq
-  rw [hxv]
-  show _ = (BitVec.ofNat 64 _).toNat
-  rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (beNat_small _ (by simp; omega))]
-
-@[simp] theorem beOf_val (buf : Std.Array U8 40#usize) (start width : Usize) (hw : width.val ≤ 8) :
-    (beOf buf start width).val = Wire.beNat ((buf.val.drop start.val).take width.val) := by
-  show (BitVec.ofNat 64 _).toNat = _
-  rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (beNat_small _ (by simp; omega))]
-
 @[simp] theorem beNat_take4_mod (l : List U8) :
     Wire.beNat (l.take 4) % 4294967296 = Wire.beNat (l.take 4) := by
   apply Nat.mod_eq_of_lt
@@ -285,21 +180,6 @@ theorem be_eq (buf : Std.Array U8 40#usize) (start width : Usize) (hw : width.va
     _ = 65536 := by norm_num
 
 @[simp] theorem bit_b8 (x : U8) (i : Nat) : MptcpSpec.bit (b8 x) i = (x.val / 2 ^ i % 2 == 1) := rfl
-
-@[simp] theorem u8_bne_lit (x : U8) (n : Nat) (h : n < 2 ^ UScalarTy.U8.numBits) :
-    (x != UScalar.ofNatCore n h) = !decide (x.val = n) := by
-  by_cases e : x.val = n
-  · have : x = UScalar.ofNatCore n h := UScalar.eq_of_val_eq (by simp [e])
-    simp [this, e]
-  · have : x ≠ UScalar.ofNatCore n h := fun he => e (by rw [he]; simp)
-    simp [this, e]
-
-@[simp] theorem u8_eq_lit (x : U8) (n : Nat) (h : n < 2 ^ UScalarTy.U8.numBits) :
-    (x = UScalar.ofNatCore n h) = (x.val = n) := by
-  apply propext
-  constructor
-  · intro e; rw [e]; simp
-  · intro e; exact UScalar.eq_of_val_eq (by simp [e])
 
 theorem u16_ofNat_mod (n : Nat) : UInt16.ofNat (n % 65536) = UInt16.ofNat n :=
   UInt16.ofNat_mod_size (x := n)
