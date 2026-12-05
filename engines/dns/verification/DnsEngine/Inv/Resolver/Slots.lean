@@ -1,5 +1,7 @@
 import DnsEngine.Inv.Resolver
 import DnsEngine.Effect.Cancel
+import DnsEngine.Effect.Slots.Slot
+import DnsEngine.Effect.Slots.TakeFree
 
 /-! # The lookup table's slots
 
@@ -84,12 +86,11 @@ theorem rowAt_slot {T : Type} {N : Usize} (inst : core.marker.Copy T) (sl : slot
   have hN : at_.val < N.val := by have := h.1; omega
   have hol : at_.val < sl.order.val.length := by rw [sl.order.property]; exact hN
   have hlt := h.2.2 _ (List.getElem_mem hol)
-  have hidx : Array.index_usize sl.order at_ = ok (sl.order.val[at_.val]'hol) := by
-    simp [Array.index_usize, Slice.index_usize, List.getElem?_eq_getElem hol]
-  unfold slots.Slots.slot at hs
-  simp only [show at_ < N by scalar_tac, ↓reduceIte, hidx, bind_tc_ok, bind_ok, ok.injEq] at hs
-  have hsv : slot.val = (sl.order.val[at_.val]'hol).val := by subst hs; scalar_tac
-  refine ⟨_, List.getElem?_eq_getElem hol, hsv, ⟨by omega, ?_⟩⟩
+  rw [DnsEffect.Slots.slot_eq, ok.injEq] at hs
+  have hsv : slot.val = (sl.order.val[at_.val]'hol).val := by
+    rw [← hs, DnsEffect.Slots.slotAt_val _ _ hN]
+    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hol]
+  refine ⟨_, List.getElem?_eq_getElem hol, hsv, .intro (by omega) ?_⟩
   unfold rowAt
   rw [List.getElem?_eq_getElem hol, hsv]
 
@@ -195,43 +196,41 @@ theorem take_free_live {T : Type} {N : Usize} (inst : core.marker.Copy T)
     (s s' : slots.Slots T N) (h : SlotsOk s) (hc : s.count.val < N.val)
     (hr : slots.Slots.take_free inst s = ok s') :
     TakeFreeLive s s' := by
-  unfold slots.Slots.take_free at hr
-  simp only [show s.count < N by scalar_tac, ↓reduceIte] at hr
-  obtain ⟨c1, hc1, hr⟩ := DnsResolverInv.bind_eq_ok.mp hr
-  rw [ok.injEq] at hr
-  subst hr
-  have hc1v : c1.val = s.count.val + 1 := by
-    have := UScalar.add_equiv s.count 1#usize
-    rw [hc1] at this; simp at this; omega
-  have hok : SlotsOk { s with count := c1 } := ⟨by simp only; omega, h.2.1, h.2.2⟩
-  refine {
-    slots_ok := hok, rows_eq := rfl, order_eq := rfl, count_succ := hc1v,
-    live_eq := List.ext_getElem? fun i => ?_ }
-  rw [live_getElem? _ hok]
-  simp only [hc1v]
-  have hol : s.count.val < s.order.val.length := by rw [s.order.property]; exact hc
-  have hsome : ∃ v, rowAt s s.count.val = some v := by
-    unfold rowAt
-    rw [List.getElem?_eq_getElem hol]
-    have := h.2.2 _ (List.getElem_mem hol)
-    exact ⟨_, List.getElem?_eq_getElem (by rw [s.rows.property]; exact this)⟩
-  obtain ⟨v, hv⟩ := hsome
-  have hrow : rowAt { s with count := c1 } s.count.val = some v := hv
-  rw [hv]
-  by_cases hi : i < s.count.val
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true (by omega)),
-      List.getElem?_append_left (by rw [live_length s h]; exact hi),
-      live_getElem? s h, ite_eq_left_of_eq_true _ _ (eq_true hi)]
-    rfl
-  · by_cases he : i = s.count.val
-    · subst he
-      rw [ite_eq_left_of_eq_true _ _ (eq_true (by omega)), hrow,
-        List.getElem?_append_right (by rw [live_length s h]), live_length s h]
-      simp
-    · rw [ite_eq_right_of_eq_false _ _ (eq_false (by omega)),
-        List.getElem?_append_right (by rw [live_length s h]; omega), live_length s h]
-      simp
-      omega
+  cases (DnsEffect.Slots.take_free_effect inst s s').mp hr with
+  | full full => omega
+  | @taken c1 _ hc1 =>
+      have hc1v : c1.val = s.count.val + 1 := by
+        have := UScalar.add_equiv s.count 1#usize
+        rw [hc1] at this; simp at this; omega
+      have hok : SlotsOk { s with count := c1 } := ⟨by simp only; omega, h.2.1, h.2.2⟩
+      refine {
+        slots_ok := hok, rows_eq := rfl, order_eq := rfl, count_succ := hc1v,
+        live_eq := List.ext_getElem? fun i => ?_ }
+      rw [live_getElem? _ hok]
+      simp only [hc1v]
+      have hol : s.count.val < s.order.val.length := by rw [s.order.property]; exact hc
+      have hsome : ∃ v, rowAt s s.count.val = some v := by
+        unfold rowAt
+        rw [List.getElem?_eq_getElem hol]
+        have := h.2.2 _ (List.getElem_mem hol)
+        exact ⟨_, List.getElem?_eq_getElem (by rw [s.rows.property]; exact this)⟩
+      obtain ⟨v, hv⟩ := hsome
+      have hrow : rowAt { s with count := c1 } s.count.val = some v := hv
+      rw [hv]
+      by_cases hi : i < s.count.val
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true (by omega)),
+          List.getElem?_append_left (by rw [live_length s h]; exact hi),
+          live_getElem? s h, ite_eq_left_of_eq_true _ _ (eq_true hi)]
+        rfl
+      · by_cases he : i = s.count.val
+        · subst he
+          rw [ite_eq_left_of_eq_true _ _ (eq_true (by omega)), hrow,
+            List.getElem?_append_right (by rw [live_length s h]), live_length s h]
+          simp
+        · rw [ite_eq_right_of_eq_false _ _ (eq_false (by omega)),
+            List.getElem?_append_right (by rw [live_length s h]; omega), live_length s h]
+          simp
+          omega
 
 /-- A row written into a live slot, at list position `i`, replaces that live
 row; one written into the first free slot leaves the live rows as they are. -/

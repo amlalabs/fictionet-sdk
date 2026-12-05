@@ -61,19 +61,19 @@ theorem lookups_within_limits (inst : message.Octets B)
 /-- One send to server 0 and one to server 1, both over UDP, within a work
 limit of 2 and one send per server. -/
 theorem recordOk_witness :
-    RecordOk 2 1 [⟨0#u8, false⟩, ⟨1#u8, false⟩] := by
+    RecordOk 2 1 [{ Sent.ZERO with server := 0#u8, tcp := false }, { Sent.ZERO with server := 1#u8, tcp := false }] := by
   refine ⟨by decide, fun j tcp => ?_⟩
   unfold sendsIn
   cases tcp <;> by_cases h0 : j = 0 <;> by_cases h1 : j = 1 <;> simp_all
 
 /-- Two sends to server 0 over UDP break a limit of one send per server. -/
-theorem recordOk_retry_neg : ¬ RecordOk 2 1 [⟨0#u8, false⟩, ⟨0#u8, false⟩] := by
+theorem recordOk_retry_neg : ¬ RecordOk 2 1 [{ Sent.ZERO with server := 0#u8, tcp := false }, { Sent.ZERO with server := 0#u8, tcp := false }] := by
   rintro ⟨-, h⟩
   have := h 0 false
   simp [sendsIn] at this
 
 /-- Two sends break a work limit of one. -/
-theorem recordOk_work_neg : ¬ RecordOk 1 1 [⟨0#u8, false⟩, ⟨1#u8, false⟩] := by
+theorem recordOk_work_neg : ¬ RecordOk 1 1 [{ Sent.ZERO with server := 0#u8, tcp := false }, { Sent.ZERO with server := 1#u8, tcp := false }] := by
   rintro ⟨h, -⟩
   simp at h
 

@@ -1,5 +1,10 @@
 import DnsEngine.Top.Resolver.Step
 import DnsEngine.Effect.Config
+import DnsEngine.Effect.Config.TablesValid
+import DnsEngine.Effect.Lib.AddressIsOf
+import DnsEngine.Effect.Lib.DnsNew
+import DnsEngine.Effect.Lookup.Empty
+import DnsEngine.Effect.Slots.New
 
 /-! # The DNS resolver meets the RFCs over every run
 
@@ -32,174 +37,71 @@ variable {B : Type} {L S A C Q P X R : Usize}
 
 /-- RFC 1122 3.2.1.3 through `Config.Valid`: every source `tables_valid`
 accepts is on one of the host's unicast addresses. -/
-theorem tables_valid_own (cfg : Config P X) (hv : Config.tables_valid cfg = ok true)
-    (hs : cfg.source_count.val ≤ P.val) (hu : cfg.unicast_count.val ≤ P.val) :
+theorem tables_valid_own (cfg : Config P X) (hv : Config.tables_valid cfg = ok true) :
     ∀ i (hi : i < P.val), i < cfg.source_count.val →
       (epOf (cfg.sources.val[i]'(by rw [cfg.sources.property]; exact hi))).addr ∈ unicastOf cfg := by
   intro i hi hic
-  unfold Config.tables_valid at hv
-  ok_simp hv
-  obtain ⟨b, -, hv⟩ := hv
-  split at hv
-  · simp at hv
-  · ok_simp hv
-    obtain ⟨b1, hb1, hv⟩ := hv
-    split at hv
-    · simp at hv
-    · rename_i hb1f
-      -- The unicast test of one endpoint.
-      have hinner : ∀ x : Endpoint, ∃ r, table.any table.AddressOf.Insts.Fictionet_engine_dnsTableTestAddress
-          cfg.unicast cfg.unicast_count x = ok r ∧ (r = true ↔ (epOf x).addr ∈ unicastOf cfg) := by
-        intro x
-        obtain ⟨r, hr, hiff⟩ := DnsEngineConfig.table_any_loop_spec
-          table.AddressOf.Insts.Fictionet_engine_dnsTableTestAddress cfg.unicast cfg.unicast_count x
-          (fun a => addrOf a = (epOf x).addr)
-          (fun a => by
-            obtain ⟨r, hr, hiff, -⟩ := DnsEngineConfig.endpoint_same_addr_rfc
-              { Endpoint.ZERO with addr := a.addr, wide := a.wide } x
-            exact ⟨r, hr, hiff⟩) hu cfg.unicast_count.val 0#usize (by simp)
-        refine ⟨r, hr, hiff.trans ⟨?_, ?_⟩⟩
-        · rintro ⟨j, hj, -, ⟨hjc, he⟩⟩
-          unfold unicastOf
-          rw [List.mem_map]
-          refine ⟨cfg.unicast.val[j]'(by rw [cfg.unicast.property]; exact hj), ?_, he⟩
-          exact List.mem_iff_getElem.mpr ⟨j, by simp [cfg.unicast.property]; omega,
-            by simp [List.getElem_take]⟩
-        · intro hm
-          unfold unicastOf at hm
-          rw [List.mem_map] at hm
-          obtain ⟨a, ha, he⟩ := hm
-          obtain ⟨j, hj, hget⟩ := List.mem_iff_getElem.mp ha
-          simp only [List.length_take, cfg.unicast.property] at hj
-          refine ⟨j, by omega, Nat.zero_le _, ⟨by omega, ?_⟩⟩
-          simp only [List.getElem_take] at hget
-          rw [hget]; exact he
-      -- The foreign test the code builds: the unicast addresses and their count.
-      obtain ⟨f, hbf, hfu, hfc⟩ : ∃ f : table.Foreign P,
-          table.any (table.Foreign.Insts.Fictionet_engine_dnsTableTestEndpoint P) cfg.sources
-            cfg.source_count f = ok b1 ∧ f.unicast = cfg.unicast ∧ f.count = cfg.unicast_count :=
-        ⟨_, hb1, rfl, rfl⟩
-      obtain ⟨r, hr, hiff⟩ := DnsEngineConfig.table_any_loop_spec
-        (table.Foreign.Insts.Fictionet_engine_dnsTableTestEndpoint P) cfg.sources cfg.source_count
-        f (fun x => (epOf x).addr ∉ unicastOf cfg)
-        (fun x => by
-          obtain ⟨r, hr, hiff⟩ := hinner x
-          refine ⟨!r, ?_, ?_⟩
-          · simp only [table.Foreign.Insts.Fictionet_engine_dnsTableTestEndpoint,
-              table.Foreign.Insts.Fictionet_engine_dnsTableTestEndpoint.test]
-            rw [hfu, hfc, hr]; cases r <;> simp
-          · cases r <;> simp_all) hs cfg.source_count.val 0#usize (by simp)
-      have hb : b1 = r := by
-        unfold table.any at hbf; rw [hbf] at hr; exact (ok_eq_ok.mp hr).symm ▸ rfl
-      subst hb
-      have hfalse : b1 = false := by simpa using hb1f
-      by_contra hn
-      exact absurd (hiff.mpr ⟨i, hi, Nat.zero_le _, ⟨hic, hn⟩⟩) (by rw [hfalse]; decide)
+  rw [DnsEffect.Config.tables_valid_eq cfg DnsEffect.Lib.addressIsOf
+    (fun e _ a _ => DnsEffect.Lib.address_is_of_eq a e), ok_eq_ok] at hv
+  simp only [Bool.and_eq_true, Bool.not_eq_true'] at hv
+  have hf := hv.2
+  unfold DnsEffect.Config.foreignSource at hf
+  rw [List.any_eq_false] at hf
+  have hmem : cfg.sources.val[i]'(by rw [cfg.sources.property]; exact hi) ∈
+      DnsEffect.Table.live cfg.sources cfg.source_count :=
+    List.mem_iff_getElem.mpr ⟨i, by simp [DnsEffect.Table.live, cfg.sources.property]; omega,
+      by simp [DnsEffect.Table.live, List.getElem_take]⟩
+  have hany := hf _ hmem
+  simp only [Bool.not_eq_true', Bool.not_eq_false', Bool.not_eq_false] at hany
+  obtain ⟨a, ha, hae⟩ := List.any_eq_true.mp (by simpa using hany)
+  have hoct := (DnsEffect.Lib.addressIsOf_iff a _).mp hae
+  unfold DnsEffect.Lib.addressOctets DnsEffect.Lib.addressOctetCount DnsEffect.Lib.endpointAddrOctets
+    DnsEffect.Lib.endpointOctetCount at hoct
+  unfold unicastOf
+  rw [List.mem_map]
+  exact ⟨a, ha, by simp only [addrOf, epOf, hoct]⟩
 
 theorem empty_row (cfg : Config P X) (p : Pending S A)
     (h : lookup.empty S A = ok p) : RowOk cfg p := by
-  unfold lookup.empty at h
-  rw [ok_eq_ok] at h
+  obtain ⟨e, he, blank⟩ := DnsEffect.Lookup.empty_spec (S := S) (A := A)
+  rw [he, ok_eq_ok] at h
   subst h
   refine {
-    current := rfl,
-    name_ok := nameOk_root,
-    not_axfr := (by simp),
-    udp_size_le := (by simp),
-    count_ok := ⟨by simp, fun j => ⟨⟨?_, ?_⟩, fun hj => ⟨?_, ?_⟩⟩⟩ }
-  all_goals simp [recordOf, sendsIn]
+    current := by rw [blank.current, blank.qname],
+    name_ok := by rw [blank.qname]; exact nameOk_root,
+    not_axfr := (by simp [blank.qtype]),
+    udp_size_le := (by simp [blank.udp_size]),
+    count_ok := ⟨by simp [blank.sent_count, blank.remaining], fun j => ⟨⟨?_, ?_⟩, fun hj => ⟨?_, ?_⟩⟩⟩ }
+  all_goals simp [recordOf, sendsIn, blank.sent, blank.sent_count, blank.udp_sends, blank.tcp_sends]
 
 /-- `Dns::new` establishes the invariant, with no draws yet. -/
 theorem new_inv (cfg : Config P X) (s0 : Dns L S A C Q P X)
     (hnew : Dns.new L S A C Q cfg = ok (some s0)) : Inv cfg [] s0 := by
-  have h512 := (DnsEngineConfig.new_config_rfc cfg s0 hnew).2.2.1
-  have hnone : ∀ {α : Type} {x : α}, (ok (none : Option α) : Result _) ≠ ok (some x) :=
-    fun h => by rw [ok_eq_ok] at h; cases h
-  unfold Dns.new at hnew
-  simp only [lift, bind_ok] at hnew
-  by_cases h1 : ((decide (cfg.work_limit = 0#u32) || decide (cfg.max_retained = 0#u64)) ||
-      decide (cfg.udp_receive < 512#u16)) = true
-  · simp only [h1, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [h1, Bool.false_eq_true, ↓reduceIte] at hnew
-  by_cases h2 : (decide (cfg.max_lookups = 0#u32) ||
-      decide (UScalar.cast .U64 cfg.max_lookups > UScalar.cast .U64 L)) = true
-  · simp only [h2, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [h2, Bool.false_eq_true, ↓reduceIte] at hnew
-  by_cases h3 : (decide (cfg.max_retained > UScalar.cast .U64 C) ||
-      decide (cfg.max_retained > UScalar.cast .U64 Q)) = true
-  · simp only [h3, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [h3, Bool.false_eq_true, ↓reduceIte] at hnew
-  by_cases h4 : (decide (S > 64#usize) ||
-      decide (UScalar.cast .U64 cfg.work_limit > UScalar.cast .U64 A)) = true
-  · simp only [h4, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [h4, Bool.false_eq_true, ↓reduceIte] at hnew
-  have hdims : S.val ≤ 64 ∧ cfg.work_limit.val ≤ A.val := by
-    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at h4
-    obtain ⟨ha, hb⟩ := h4
-    constructor <;> scalar_tac
-  by_cases hmin : (decide (cfg.udp_minimum < 2000#u32) ||
-      decide (cfg.udp_minimum > 5000#u32)) = true
-  · simp only [hmin, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [hmin, Bool.false_eq_true, ↓reduceIte] at hnew
-  by_cases hnh : (decide (cfg.no_history < 5000#u32) ||
-      decide (cfg.no_history > 10000#u32)) = true
-  · simp only [hnh, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [hnh, Bool.false_eq_true, ↓reduceIte] at hnew
-  by_cases hret : ((decide (cfg.retry_limit = 0#u32) || decide (cfg.tcp_wait = 0#u64)) ||
-      decide (cfg.tcp_wait >= CLOCK_LIMIT)) = true
-  · simp only [hret, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [hret, Bool.false_eq_true, ↓reduceIte] at hnew
-  by_cases hsc : (decide (cfg.source_count > P) || decide (cfg.excluded_count > X)) = true
-  · simp only [hsc, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [hsc, Bool.false_eq_true, ↓reduceIte] at hnew
-  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hsc
-  have hsc_le : cfg.source_count.val ≤ P.val := by scalar_tac
-  have hxc : cfg.excluded_count.val ≤ X.val := by scalar_tac
-  by_cases hhp : (decide (UScalar.cast .U64 L >= HIGH_PORTS) ||
-      decide (UScalar.cast .U64 cfg.excluded_count >= HIGH_PORTS)) = true
-  · simp only [hhp, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [hhp, Bool.false_eq_true, ↓reduceIte] at hnew
-  obtain ⟨inf, -, hnew⟩ := DnsResolverInv.bind_eq_ok.mp hnew
-  obtain ⟨tot, -, hnew⟩ := DnsResolverInv.bind_eq_ok.mp hnew
-  by_cases hhp2 : tot >= HIGH_PORTS
-  · simp only [hhp2, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [hhp2, ↓reduceIte] at hnew
-  by_cases hlc : cfg.unicast_count > P
-  · simp only [hlc, ↓reduceIte] at hnew; exact absurd hnew hnone
-  simp only [hlc, ↓reduceIte] at hnew
-  have huc : cfg.unicast_count.val ≤ P.val := by scalar_tac
-  obtain ⟨tv, htv, hnew⟩ := DnsResolverInv.bind_eq_ok.mp hnew
-  cases tv with
-  | false => exact absurd hnew hnone
-  | true =>
-    simp only [↓reduceIte] at hnew
-    ok_simp hnew
-    obtain ⟨q, hq, p, _hr1⟩ := hnew; obtain ⟨hp, sl, hsl, _hr2⟩ := _hr1; obtain ⟨sl1, -, hnew⟩ := _hr2
-    simp only [Option.some.injEq] at hnew
-    subst hnew
+  cases (DnsEffect.Lib.dns_new_effect cfg (some s0)).mp hnew with
+  | @built q p sl sr _ checks tables queue empty rows rtts fields =>
     obtain ⟨q0, hq0, hh⟩ := QueueProofs.new_spec Queued Q
-    rw [hq0, ok_eq_ok] at hq
-    subst hq
-    unfold slots.Slots.new at hsl
-    ok_simp hsl
-    obtain ⟨a1, -, rfl⟩ := hsl
+    rw [hq0, ok_eq_ok] at queue
+    subst queue
+    obtain ⟨sl0, hsl0, fresh⟩ := DnsEffect.Slots.new_spec L (Pending.Insts.CoreMarkerCopy S A) p
+    rw [hsl0, ok_eq_ok] at rows
+    subst rows
     refine Inv.ofFields fun f => ?_
     cases f with
-    | config => rfl
+    | config => exact fields.config
     | cfgOk =>
       exact {
-        receive := h512,
-        excluded := hxc,
-        sources := hsc_le,
-        unicast := huc,
-        own := tables_valid_own cfg htv hsc_le huc }
-    | queue => exact ⟨[], hh, by simp⟩
+        receive := checks.udp_receive,
+        excluded := checks.excluded,
+        sources := checks.sources,
+        unicast := checks.unicast,
+        own := tables_valid_own cfg tables }
+    | queue => exact ⟨[], fields.output ▸ hh, by simp⟩
     | rows =>
       intro i hi
-      simp only [Array.repeat_val, List.getElem_replicate]
-      exact empty_row cfg p hp
-    | draw => intro _ _ hd; cases hd
-    | dims => exact hdims
+      simp only [fields.lookups, fresh.rows, Array.repeat_val, List.getElem_replicate]
+      exact empty_row cfg p empty
+    | draw => intro _ _ hd; rw [fields.draw] at hd; cases hd
+    | dims => exact ⟨checks.servers, checks.work_fit⟩
 
 /-! ## Runs and what they show -/
 
@@ -306,7 +208,8 @@ theorem sent_ok {cfg : Config P X} (hc : CfgOk cfg) {d : List (U16 × U16)}
     | Tcp _ => simp [sentOf] at he
   · obtain ⟨n, hqm⟩ := DnsResolverRun.query_message_ok id question hname opt hqt cfg.udp_receive.val
       (fun sz h => ⟨hc.receive, hopt sz h⟩) _
-    exact ⟨n, hqm.valid, hqm.flat, ⟨hqm.sender_rules, hqm.encodes, ⟨hqm.udp_fits, hqm.axfr_ok, hqm.payload_ok⟩⟩⟩
+    exact .intro n ⟨hqm.valid, hqm.flat, hqm.sender_rules,
+      .intro hqm.encodes ⟨hqm.udp_fits, hqm.axfr_ok, hqm.payload_ok⟩⟩
 
 theorem failed_ok (why : Failure) (h : why ≠ .NoData ∧ why ≠ .NameError) :
     Dns.Resolver.TemporaryFailureNotAbsence none (resultOf why) := by

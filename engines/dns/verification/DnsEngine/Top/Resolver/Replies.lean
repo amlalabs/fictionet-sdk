@@ -101,7 +101,11 @@ theorem replies_match_udp (inst : message.Octets B)
       Option.some.inj ((List.getElem?_eq_getElem _).symm.trans hrow)
     rw [hp] at hcur hflat
     have hname : DnsQueryWire.nameOf p.request.question = Dns.Name.flat nm := hflat
-    refine ⟨slot, p, hslot, ⟨hrow, k, a, ⟨qLocal, qRemote, nm, ⟨hk, hka, hroute, ⟨hv, hname, ?_⟩⟩⟩⟩⟩
+    refine ⟨slot, p, hslot, ?_⟩
+    refine ⟨hrow, k, a, ?_⟩
+    refine ⟨qLocal, qRemote, nm, ?_⟩
+    refine ⟨hk, hka, hroute, ?_⟩
+    refine ⟨hv, hname, ?_⟩
     have hqr := (DnsQueryWire.queryMessage_header a.id nm
       p.request.question.qtype p.request.question.qclass a.opt).qr
     exact hm _ ⟨nm, DnsQueryWire.u16Fin p.request.question.qtype,

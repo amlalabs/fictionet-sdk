@@ -2,6 +2,8 @@ import FictionetEngineDns
 import Queue
 import DnsEngine.Inv.Resolver.Run
 import DnsEngine.Effect.Retry.Route
+import DnsEngine.Effect.Table.DropWhere
+import DnsEngine.Effect.Table.QueueAny
 
 /-! # The resolver's run invariant
 
@@ -285,75 +287,30 @@ theorem qgood_push {cfg : Config P X} {d : List (U16 × U16)}
     · rw [List.mem_singleton] at hy; subst hy; exact hx
   · subst h'; exact ⟨xs, hxs, hall⟩
 
-/-- `drop_where_loop` keeps only items it popped. -/
-theorem drop_where_loop_good {K : Type} {cfg : Config P X}
-    {d : List (U16 × U16)} (inst : table.Test K Queued) (test : K) :
-    ∀ (q : fictionet_core.queue.Queue Queued Q) (left : Usize),
-      Ok (table.drop_where_loop inst q test left) (fun r => QGood cfg d q → QGood cfg d r) := by
-  apply table.drop_where_loop.fixpoint_induct inst test
-    (motive := fun f => ∀ q left, Ok (f q left) (fun r => QGood cfg d q → QGood cfg d r))
-  · exact Ok.admissible2 (fun q _ r => QGood cfg d q → QGood cfg d r)
-  · intro f ih q left r h hq
-    dsimp only at h
-    split at h
-    · ok_simp h
-      obtain ⟨o, q1, hpop, _hr4⟩ := h; obtain ⟨q2, h1, left1, _hr5⟩ := _hr4; obtain ⟨-, h⟩ := _hr5
-      obtain ⟨hq1, ho⟩ := qgood_pop hq _ hpop
-      refine ih _ _ r h ?_
-      split at h1
-      · rw [ok_eq_ok] at h1; subst h1; exact hq1
-      · ok_simp h1
-        obtain ⟨b, -, h1⟩ := h1
-        split at h1
-        · rw [ok_eq_ok] at h1; subst h1; exact hq1
-        · ok_simp h1
-          obtain ⟨res, q3, hpush, rfl⟩ := h1
-          exact qgood_push hq1 (ho _ rfl) _ hpush
-    · rw [ok_eq_ok] at h; subst h; exact hq
-
+/-- `drop_where` keeps only items of the queue it was given. -/
 theorem drop_where_good {K : Type} {cfg : Config P X} {d : List (U16 × U16)}
     (inst : table.Test K Queued) (q : fictionet_core.queue.Queue Queued Q) (test : K)
     (hq : QGood cfg d q) : Ok (table.drop_where inst q test) (QGood cfg d) := by
   intro r h
-  unfold table.drop_where at h
-  ok_simp h
-  obtain ⟨left, -, h⟩ := h
-  exact drop_where_loop_good inst test q left r h hq
+  obtain ⟨xs, hh, hall⟩ := hq
+  have tests := DnsEffect.Table.drop_where_tests inst q test xs hh h
+  obtain ⟨q', run, hh'⟩ := DnsEffect.Table.drop_where_spec inst q test xs
+    (DnsEffect.Table.answer inst test) (fun x hx => DnsEffect.Table.answer_eq (tests x hx)) hh
+  rw [run, ok_eq_ok] at h
+  subst h
+  exact ⟨_, hh', fun x hx => hall x (List.mem_filter.mp hx).1⟩
 
-/-- `queue_any_loop` puts back only items it popped. -/
-theorem queue_any_loop_good {K : Type} {cfg : Config P X}
-    {d : List (U16 × U16)} (inst : table.Test K Queued) (test : K) :
-    ∀ (q : fictionet_core.queue.Queue Queued Q) (found : Bool) (left : Usize),
-      Ok (table.queue_any_loop inst q test found left)
-        (fun r => QGood cfg d q → QGood cfg d r.2) := by
-  apply table.queue_any_loop.fixpoint_induct inst test
-    (motive := fun f => ∀ q found left, Ok (f q found left)
-      (fun r => QGood cfg d q → QGood cfg d r.2))
-  · exact Ok.admissible3 (γ := Bool × fictionet_core.queue.Queue Queued Q)
-      (fun q _ _ r => QGood cfg d q → QGood cfg d r.2)
-  · intro f ih q found left r h hq
-    dsimp only at h
-    split at h
-    · ok_simp h
-      obtain ⟨o, q1, hpop, _hr2⟩ := h; obtain ⟨q2, found1, h1, _hr3⟩ := _hr2
-      obtain ⟨left1, -, h⟩ := _hr3
-      obtain ⟨hq1, ho⟩ := qgood_pop hq _ hpop
-      refine ih _ _ _ r h ?_
-      split at h1
-      · rw [ok_eq_ok, Prod.mk.injEq] at h1; obtain ⟨rfl, -⟩ := h1; exact hq1
-      · ok_simp h1
-        obtain ⟨b, _, res, _hr1⟩ := h1; obtain ⟨q3, hpush, rfl, -⟩ := _hr1
-        exact qgood_push hq1 (ho _ rfl) _ hpush
-    · rw [ok_eq_ok] at h; subst h; exact hq
-
+/-- `queue_any` puts back the items of the queue it was given. -/
 theorem queue_any_good {K : Type} {cfg : Config P X} {d : List (U16 × U16)}
     (inst : table.Test K Queued) (q : fictionet_core.queue.Queue Queued Q) (test : K)
     (hq : QGood cfg d q) : Ok (table.queue_any inst q test) (fun r => QGood cfg d r.2) := by
   intro r h
-  unfold table.queue_any at h
-  ok_simp h
-  obtain ⟨left, -, h⟩ := h
-  exact queue_any_loop_good inst test q false left r h hq
-
+  obtain ⟨xs, hh, hall⟩ := hq
+  have tests := DnsEffect.Table.queue_any_tests inst q test xs hh h
+  obtain ⟨q', run, hh'⟩ := DnsEffect.Table.queue_any_spec inst q test xs
+    (DnsEffect.Table.answer inst test) (fun x hx => DnsEffect.Table.answer_eq (tests x hx)) hh
+  rw [run, ok_eq_ok] at h
+  subst h
+  exact ⟨xs, hh', hall⟩
 
 end DnsResolverInv

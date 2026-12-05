@@ -1,6 +1,9 @@
 import DnsEngine.Step.Resolver.Tick
 import DnsEngine.Step.Resolver.Inputs
 import DnsEngine.Step.Resolver.Reply
+import DnsEngine.Effect.Lib.DnsStep
+import DnsEngine.Effect.Lib.DnsEntropy
+import DnsEngine.Effect.Lib.QueuedEmit
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
@@ -18,21 +21,22 @@ theorem entropy_inv {cfg : Config P X} {d : List (U16 × U16)}
     Ok (Dns.entropy s id port) (Inv cfg (d ++ [(id, port)])) := by
   have hm : ∀ x ∈ d, x ∈ d ++ [(id, port)] := fun x hx => List.mem_append_left _ hx
   intro s' h'
-  unfold Dns.entropy at h'
-  split at h'
-  · rw [ok_eq_ok] at h'; subst h'
+  cases (DnsEffect.Lib.dns_entropy_effect s s' id port).mp h' with
+  | drawn =>
     refine Inv.frame h [.dns .draw] (by inv_same) (by
       intro f hf; cases f <;> simp [InvFld.Touched, InvFld.reads] at hf
       intro i p hd
       simp only [Option.some.injEq] at hd
       rw [hd]; exact List.mem_append_right _ (List.mem_singleton_self _))
-  · rw [ok_eq_ok] at h'; subst h'; exact inv_mono hm h
+  | held => exact inv_mono hm h
 
 theorem outOk_of_queued {cfg : Config P X} {d : List (U16 × U16)} (x : Queued)
     (hx : QueuedOk cfg d x) : Ok (Queued.emit x) (OutOk cfg d) := by
   intro o h
-  unfold Queued.emit at h
-  cases x <;> (rw [ok_eq_ok] at h; subst h; exact hx)
+  cases x <;>
+    (simp only [DnsEffect.Lib.queued_emit_query, DnsEffect.Lib.queued_emit_connect,
+      DnsEffect.Lib.queued_emit_close, DnsEffect.Lib.queued_emit_failed, ok_eq_ok] at h
+     subst h; exact hx)
 
 /-- Every call of `Dns::step` keeps the invariant, with the draw it hands over,
 and returns only an output `RunOk` allows. -/
@@ -42,58 +46,34 @@ theorem step_contract {cfg : Config P X} {d : List (U16 × U16)}
       ∀ x, r.1 = some x → OutOk cfg d x) := by
   have hnil : ∀ {s' : Dns L S A C Q P X}, Inv cfg d s' → Inv cfg (d ++ []) s' := fun h => by
     rw [List.append_nil]; exact h
-  intro r h'
-  unfold Dns.step at h'
-  cases input with
-  | Lookup req =>
-    obtain ⟨h1, h2⟩ := lookup_inv s req h r h'
+  rintro ⟨o, s'⟩ h'
+  cases (DnsEffect.Lib.dns_step_effect s input o s').mp h' with
+  | lookup look =>
+    obtain ⟨h1, h2⟩ := lookup_inv s _ h _ look
     exact ⟨hnil h1, h2⟩
-  | PartialRead _ =>
-    rw [ok_eq_ok] at h'; subst h'; exact ⟨hnil h, fun x hx => by cases hx⟩
-  | Established c =>
-    ok_simp h'; obtain ⟨s1, hs1, rfl⟩ := h'
-    exact ⟨hnil (established_inv s c h s1 hs1), fun x hx => by cases hx⟩
-  | Closed key =>
-    ok_simp h'; obtain ⟨s1, hs1, rfl⟩ := h'
-    exact ⟨hnil (lose_connection_inv s key h s1 hs1), fun x hx => by cases hx⟩
-  | ConnectFailed loc remote =>
-    ok_simp h'; obtain ⟨s1, hs1, rfl⟩ := h'
-    exact ⟨hnil (remove_opening_inv s loc remote h s1 hs1), fun x hx => by cases hx⟩
-  | AbortConnection key =>
-    ok_simp h'; obtain ⟨s1, hs1, rfl⟩ := h'
-    exact ⟨hnil (abort_connection_inv s key h s1 hs1), fun x hx => by cases hx⟩
-  | ServerIdlePolicy ms =>
-    rw [ok_eq_ok] at h'; subst h'
-    exact ⟨hnil (h.same rfl rfl rfl rfl), fun x hx => by cases hx⟩
-  | Entropy id port =>
-    ok_simp h'; obtain ⟨s1, hs1, rfl⟩ := h'
-    exact ⟨entropy_inv s id port h s1 hs1, fun x hx => by cases hx⟩
-  | Drain =>
-    ok_simp h'
-    obtain ⟨o, q, hpop, h'⟩ := h'
-    obtain ⟨hq, ho⟩ := qgood_pop h.queue _ hpop
-    have hs' : Inv cfg d { s with output := q } := h.output rfl hq rfl rfl
-    split at h'
-    · rw [ok_eq_ok] at h'; subst h'; exact ⟨hnil hs', fun x hx => by cases hx⟩
-    · rename_i queued
-      ok_simp h'
-      obtain ⟨o1, ho1, rfl⟩ := h'
-      refine ⟨hnil hs', fun x hx => ?_⟩
-      simp only [Option.some.injEq] at hx
-      subst hx
-      exact outOk_of_queued queued (ho queued rfl) o1 ho1
-  | Tick elapsed =>
-    ok_simp h'
-    obtain ⟨i, -, h'⟩ := h'
-    split at h'
-    · ok_simp h'; obtain ⟨s1, hs1, rfl⟩ := h'
-      exact ⟨hnil (tick_inv s elapsed h s1 hs1), fun x hx => by cases hx⟩
-    · rw [ok_eq_ok] at h'; subst h'; exact ⟨hnil h, fun x hx => by cases hx⟩
-  | ReduceUdp handle size =>
-    ok_simp h'; obtain ⟨s1, hs1, rfl⟩ := h'
-    exact ⟨hnil (reduce_udp_inv s handle size h s1 hs1), fun x hx => by cases hx⟩
-  | Cancel handle =>
-    ok_simp h'; obtain ⟨s1, hs1, rfl⟩ := h'
-    exact ⟨hnil (cancel_inv s handle h s1 hs1), fun x hx => by cases hx⟩
+  | partialRead => exact ⟨hnil h, fun x hx => by cases hx⟩
+  | established opened =>
+    exact ⟨hnil (established_inv s _ h _ opened), fun x hx => by cases hx⟩
+  | closed lose =>
+    exact ⟨hnil (lose_connection_inv s _ h _ lose), fun x hx => by cases hx⟩
+  | connectFailed settle =>
+    exact ⟨hnil (remove_opening_inv s _ _ h _ settle), fun x hx => by cases hx⟩
+  | abortConnection abort =>
+    exact ⟨hnil (abort_connection_inv s _ h _ abort), fun x hx => by cases hx⟩
+  | serverIdlePolicy => exact ⟨hnil (h.same rfl rfl rfl rfl), fun x hx => by cases hx⟩
+  | entropy draw => exact ⟨entropy_inv s _ _ h _ draw, fun x hx => by cases hx⟩
+  | drainEmpty pop =>
+    obtain ⟨hq, -⟩ := qgood_pop h.queue _ pop
+    exact ⟨hnil (h.output rfl hq rfl rfl), fun x hx => by cases hx⟩
+  | @drained q item out pop emit =>
+    obtain ⟨hq, ho⟩ := qgood_pop h.queue _ pop
+    refine ⟨hnil (h.output rfl hq rfl rfl), fun x hx => ?_⟩
+    simp only [Option.some.injEq] at hx
+    subst hx
+    exact outOk_of_queued item (ho item rfl) out emit
+  | tick _ _ advance => exact ⟨hnil (tick_inv s _ h _ advance), fun x hx => by cases hx⟩
+  | tickLate => exact ⟨hnil h, fun x hx => by cases hx⟩
+  | reduceUdp reduce => exact ⟨hnil (reduce_udp_inv s _ _ h _ reduce), fun x hx => by cases hx⟩
+  | cancel drop => exact ⟨hnil (cancel_inv s _ h _ drop), fun x hx => by cases hx⟩
 
 end DnsResolverInv

@@ -213,9 +213,10 @@ theorem Inv2Fld.not_mem_of_untouched {f : Inv2Fld} {changed : List Inv2Part}
 private theorem failReason_mono_now {cfg : Config P X} {tr : List (LEv S)} {h : U64}
     {why : Failure} {t1 t2 : Nat} (hr : FailReason cfg tr h why t1) (hle : t1 ≤ t2) :
     FailReason cfg tr h why t2 := by
-  rcases hr with rfl | ⟨pre, hpre, ⟨req, hbeg, hok⟩⟩
+  rcases hr with rfl | ⟨pre, hpre, hreq⟩
   · exact Or.inl rfl
-  · refine Or.inr ⟨pre, hpre, ⟨req, hbeg, ?_⟩⟩
+  · obtain ⟨req, hbeg, hok⟩ := hreq
+    refine Or.inr ⟨pre, hpre, .intro req ⟨hbeg, ?_⟩⟩
     cases why <;> simp only [FailOk] at hok ⊢ <;> first | exact hok | omega
 
 /-- An untouched field carries across from `(tr, s)` to `(tr', s')`. -/

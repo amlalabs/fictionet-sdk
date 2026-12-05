@@ -2,6 +2,7 @@ import Dns.Facts.ProtoSpec
 import Dns.Spec.Resolver
 import Dns.Facts.ProtoSpec
 import DnsEngine.Effect.QueryWire
+import DnsEngine.Effect.Names.NameRoot
 
 /-! # What a stub resolver's whole run must show
 
@@ -194,7 +195,7 @@ theorem query_message_ok (id : U16) (question : fictionet_engine_dns.Question)
     have _hqh := DnsQueryWire.queryMessage_header id n question.qtype question.qclass opt
     have hqr := _hqh.qr; have hop := _hqh.opcode
     refine ⟨n, {
-      valid := hv, flat := hflat, sender_rules := ⟨hsr, hqr, ⟨?_, ?_, ?_⟩⟩,
+      valid := hv, flat := hflat, sender_rules := ⟨hsr, hqr, .intro ?_ ⟨?_, ?_⟩⟩,
       encodes := henc, udp_fits := hfits, axfr_ok := ?_, payload_ok := ?_ }⟩
     · rw [hop]; decide
     · intro o ho
@@ -227,8 +228,7 @@ theorem root_octets :
     (fictionet_engine_dns.names.Name.ROOT.wire.val.take
       fictionet_engine_dns.names.Name.ROOT.len.val).map (fun b : U8 => UInt8.ofBitVec b.bv) =
       Name.flat ([] : Name) := by
-  simp only [fictionet_engine_dns.names.Name.ROOT]
-  rw [Array.repeat_val, List.take_replicate]
+  rw [DnsEffect.Names.name_root_wire_val, DnsEffect.Names.name_root_len, List.take_replicate]
   rfl
 
 /-- A question for the root name asks the root's octets. -/
@@ -290,7 +290,7 @@ theorem runOk_witness :
       simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq,
         Event.sent.injEq] at h
       subst h
-      refine ⟨⟨4096#u16, by simp [sent0], fun src dst h => ?_⟩, fun src dst h => ?_, n, ⟨hv, hflat, hsr, ⟨henc, hfits, hax, hpay⟩⟩⟩
+      refine ⟨⟨4096#u16, by simp [sent0], fun src dst h => ?_⟩, fun src dst h => ?_, .intro n ⟨hv, hflat, hsr, .intro henc ⟨hfits, hax, hpay⟩⟩⟩
       · simp only [sent0, Option.some.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, -⟩ := h; rfl
       · simp only [sent0, Option.some.injEq, Prod.mk.injEq] at h

@@ -1,4 +1,5 @@
 import DnsEngine.Inv.Resolver.Frame
+import DnsEngine.Effect.Dns.Enqueue
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 open DnsResolverRecord
@@ -48,9 +49,7 @@ theorem enqueue_inv {cfg : Config P X} {d : List (U16 × U16)}
     (s : Dns L S A C Q P X) (x : Queued) (h : Inv cfg d s) (hx : QueuedOk cfg d x) :
     Ok (Dns.enqueue s x) (Inv cfg d) := by
   intro s' h'
-  unfold Dns.enqueue at h'
-  ok_simp h'
-  obtain ⟨res, q, hpush, rfl⟩ := h'
+  obtain ⟨res, q, hpush, rfl⟩ := (DnsEffect.Dns.enqueue_effect s s' x).mp h'
   exact h.output rfl (qgood_push h.queue hx _ hpush) rfl rfl
 
 /-- The row in slot `slot` replaced by one that keeps `RowOk`. -/
