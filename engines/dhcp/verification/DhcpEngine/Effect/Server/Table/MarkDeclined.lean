@@ -1,4 +1,5 @@
 import DhcpEngine.Effect.Server.Lib
+import DhcpEngine.Record.Build
 
 /-! # `table::mark_declined`, the one place proofs read it
 
@@ -26,7 +27,7 @@ inductive MarkDeclinedRun (rows : Slice server.Declined) (len : Usize) (address 
   | append (hnone : server.table.declined_row rows len address = ok none)
       (hroom : len.val < rows.val.length) (n : Usize) (hn : n.val = len.val + 1)
       (rows' : Slice server.Declined)
-      (hrows' : rows'.val = rows.val.set len.val { address := address, at_s := now }) :
+      (hrows' : rows'.val = rows.val.set len.val (DhcpBuild.declined address now)) :
       MarkDeclinedRun rows len address now (some n, rows')
   /-- No row of the address, and no room. -/
   | full (hnone : server.table.declined_row rows len address = ok none)
@@ -49,8 +50,9 @@ theorem mark_declined_effect (rows : Slice server.Declined) (len : Usize) (addre
       · have hl : len.val < rows.val.length := (len_lt rows len).1 hlt
         simp only [hlt, ↓reduceIte] at h
         obtain ⟨r1, hr1, hr1v⟩ := ok_of_spec (Slice.update_spec rows len
-          ({ address := address, at_s := now } : server.Declined) hl)
+          (DhcpBuild.declined address now) hl)
         obtain ⟨n, hn, hnv⟩ := next len (by have := rows.property; omega)
+        simp only [DhcpBuild.declined] at hr1
         rw [hr1, bind_ok, hn, bind_ok] at h
         rw [← ok_inj h]
         exact .append ho hl n hnv r1 (by rw [hr1v, Slice.set_val_eq])
@@ -86,7 +88,7 @@ theorem mark_declined_effect (rows : Slice server.Declined) (len : Usize) (addre
     | append ho hl n hnv rows' hrows' =>
       have hlt : len < Slice.len rows := (len_lt rows len).2 hl
       obtain ⟨r1, hr1, hr1v⟩ := ok_of_spec (Slice.update_spec rows len
-        ({ address := address, at_s := now } : server.Declined) hl)
+        (DhcpBuild.declined address now) hl)
       obtain ⟨n', hn', hnv'⟩ := next len (by have := rows.property; omega)
       have hnn : n' = n := UScalar.eq_of_val_eq (by omega)
       have hr : r1 = rows' := by
@@ -95,6 +97,7 @@ theorem mark_declined_effect (rows : Slice server.Declined) (len : Usize) (addre
       subst hnn hr
       rw [ho, bind_ok]
       simp only [hlt, ↓reduceIte]
+      simp only [DhcpBuild.declined] at hr1
       rw [hr1, bind_ok, hn', bind_ok]
     | full ho hfull =>
       have hlt : ¬ len < Slice.len rows := fun h => by

@@ -295,7 +295,7 @@ theorem mark_declined_spec (rows : Slice server.Declined) (len : Usize) (a : U32
       exact hf j (by omega) (Nat.zero_le _) (by omega) (hjx ▸ hxa)
     by_cases hl : len.val < rows.val.length
     · obtain ⟨n, -, hnv⟩ := usize_succ len (by scalar_tac)
-      let e : server.Declined := { address := a, at_s := t }
+      let e : server.Declined := DhcpBuild.declined a t
       have hrun := DhcpServerEffect.MarkDeclinedRun.append ho hl n hnv (rows.set len e)
         (by rw [Slice.set_val_eq])
       refine ⟨some n, rows.set len e, (DhcpServerEffect.mark_declined_effect rows len a t _).2 hrun,
