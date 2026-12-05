@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
 import IpLayer.Lemmas.SpecFields.StepSend
+import IpLayer.Inv.IpInv.FrameTactic
 
 /-! # Settling the owed ICMP messages against their paths (`Host.settle_owed`)
 
@@ -63,16 +64,12 @@ theorem ipInv_with_now
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (now' : U64) (hge : s.host.now.val ≤ now'.val)
     (hlt : now'.val < U64.max) :
     IpInv mem c e4 e6 g4 g6 { s with host := { s.host with now := now' } } q :=
-  { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-    pmax := hinv.pmax.frame rfl rfl rfl, addr4 := hinv.addr4, addr6 := hinv.addr6,
-    groups4 := hinv.groups4, groups6 := hinv.groups6,
-    last4 := hinv.last4, last4Redir := hinv.last4Redir,
-    last6 := hinv.last6, reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok,
-    owed := hinv.owed, icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize,
-    owedOk := hinv.owedOk, limit := hinv.limit, limit4 := hinv.limit4,
-    limitNow := ⟨Nat.le_trans hinv.limitNow.1 hge, hlt⟩, paths := hinv.paths,
-    sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
-    frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
+  hinv.frame [.now] []
+      (by ip_frame_same)
+      (by ip_frame_same)
+      (by
+        ip_frame_rest
+        case limitNow => exact ⟨Nat.le_trans hinv.limitNow.1 hge, hlt⟩)
 
 end IpLayerV4
 
@@ -323,18 +320,13 @@ theorem front_fitting_loop_spec
           StepOutTooBigFacts.step (rest := rest)
             { owed_head := hq, is_ipv6 := his6, too_big := hgt, state_eq := rfl }
         have hinv1 : IpInv mem c e4 e6 g4 g6 s1 q1 :=
-          { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-            pmax := hinv.pmax.frame rfl rfl rfl, addr4 := hinv.addr4, addr6 := hinv.addr6,
-            groups4 := hinv.groups4, groups6 := hinv.groups6,
-            last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
-            reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := howes',
-            icmpCountHalf := by rw [hcnt]; exact hinv.icmpCountHalf,
-            icmpSize := by rw [hsz]; exact hinv.icmpSize,
-            owedOk := fun x hx => hinv.owedOk x (by rw [hq]; exact List.mem_cons_of_mem _ hx),
-            limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
-            sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone,
-            defaults := hinv.defaults, frozen := hinv.frozen_of rfl rfl rfl hcnt rfl, sound := hinv.sound,
-            v4Live := hinv.v4Live, pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
+          hinv.frame [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
+              (by ip_frame_same [hpopPost.count_eq, hpopPost.size_eq])
+              (by ip_frame_same)
+              (by
+                ip_frame_rest
+                case owed => exact howes'
+                case owedOk => exact fun x hx => hinv.owedOk x (by rw [hq]; exact List.mem_cons_of_mem _ hx))
         obtain ⟨hloopPost⟩ := ih s1 q1 rfl hinv1
         have hloop := hloopPost.run
         have hft := hloopPost.fitted

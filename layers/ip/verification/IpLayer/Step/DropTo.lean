@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.Revalidate
 import IpLayer.Lemmas.FrontFitting
 import IpLayer.Lemmas.Send.OwedFrame
+import IpLayer.Inv.IpInv.FrameTactic
 
 /-! # `Icmp::drop_to`: the owed messages to a next hop the link could not resolve are dropped
 
@@ -161,19 +162,12 @@ theorem unreachable_spec
   refine ⟨{ s with host := { s.host with icmp := i } }, ?_, rfl, ?_⟩
   · unfold Ip.unreachable; rw [hi, bind_ok]
   · exact
-      { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-        pmax := hinv.pmax.frame rfl rfl rfl, addr4 := hinv.addr4, addr6 := hinv.addr6,
-        groups4 := hinv.groups4, groups6 := hinv.groups6,
-        last4 := hinv.last4, last4Redir := hinv.last4Redir,
-        last6 := hinv.last6, reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok,
-        owed := hO, icmpCountHalf := by rw [hc]; exact hinv.icmpCountHalf,
-        icmpSize := by rw [hsz]; exact hinv.icmpSize,
-        owedOk := fun f hf => hinv.owedOk f (List.mem_filter.mp hf).1,
-        limit := hinv.limit, limit4 := hinv.limit4,
-        limitNow := hinv.limitNow, paths := hinv.paths,
-        sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone,
-        defaults := hinv.defaults,
-        frozen := hinv.frozen_of rfl rfl rfl hc rfl, sound := hinv.sound, v4Live := hinv.v4Live,
-        pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
+      hinv.frame [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
+          (by ip_frame_same [hdropPost.count_eq, hdropPost.size_eq])
+          (by ip_frame_same)
+          (by
+            ip_frame_rest
+            case owed => exact hO
+            case owedOk => exact fun f hf => hinv.owedOk f (List.mem_filter.mp hf).1)
 
 end IpLayerDropTo

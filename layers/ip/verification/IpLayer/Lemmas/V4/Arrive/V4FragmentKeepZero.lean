@@ -5,6 +5,7 @@ import IpLayer.Lemmas.SpecFields.WireSpec
 import IpLayer.Lemmas.SpecFields.Storage
 import IpLayer.Lemmas.WireMut
 import IpLayer.Inv.Reasm.FrameTactic
+import IpLayer.Inv.IpInv.FrameTactic
 
 /-! # IP layer proofs: V4 Arrive
 
@@ -132,66 +133,59 @@ theorem v4_fragment_finish_spec
   have hinv_eff := ipInv_with_now hinv eff heff_ge heff_lt
   have hinv_q1 : IpInv mem c e4 e6 g4 g6 { host := host_eff, reasm := r_cur }
       { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r_new)] } :=
-    { memLaws := hinv_eff.memLaws, cfgEq := hinv_eff.cfgEq, cfgOk := hinv_eff.cfgOk,
-      pmax := hinv_eff.pmax.frame rfl rfl rfl, addr4 := hinv_eff.addr4, addr6 := hinv_eff.addr6,
-      groups4 := hinv_eff.groups4, groups6 := hinv_eff.groups6,
-      last4 := hinv_eff.last4, last4Redir := hinv_eff.last4Redir, last6 := hinv_eff.last6,
-      reasm := hrinv_c,
-      reasmV4Ok := by
-        intro k0 r0' hm0 hv40 redir st hp
-        simp only [List.mem_append, List.mem_singleton] at hm0
-        rcases hm0 with hm_r | hpair
-        · exact hinv_eff.reasmV4Ok k0 r0' (List.mem_filter.mp hm_r).1 hv40 redir st hp
-        · have hr0_eq : r0' = r_new := (Prod.mk.inj hpair).2
-          rw [hr0_eq]
-          have hz_inv : ∀ z, r_new.zero = some z →
-              ZeroExpirable4 c e4 e6 g4 g6 h.source h.destination h.protocol z := by
-            intro z hz
-            have hG_c := hmatch_c.gathering hgath_c
-            have hzm := hG_c.zero_kept
-            obtain ⟨_, _, _, hv4m⟩ := hzm z hz
-            rw [hkey_c, hkv4] at hv4m
-            obtain ⟨_, h20z, h60z, _, htz, _, htrz, hfoz, hmfz, hhlz, htlz, hsz, hdz, hdestz, hprz, _⟩ := hv4m
-            refine {
-              header_take := by rw [hhlz]; exact htz
-              trusted := htrz
-              fragment_offset_zero := hfoz
-              more_fragments := hmfz
-              header_ge_20 := by omega
-              header_le_60 := by omega
-              total_eq_length := htlz
-              source_eq := ?_
-              destination_eq := ?_
-              destined := hdestz
-              protocol_eq := ?_ }
-            · rw [hsz, hks_v, Nat.mod_eq_of_lt (u32_lt _)]
-            · rw [hdz, hkd_v, Nat.mod_eq_of_lt (u32_lt _)]
-            · rw [hprz, hkpr]
-          exact v4_expirable_of_zero c e4 e6 g4 g6 hinv.cfgOk r_new h.source h.destination h.protocol hz_inv redir st hp
-      owed := hinv_eff.owed, icmpCountHalf := hinv_eff.icmpCountHalf, icmpSize := hinv_eff.icmpSize,
-      owedOk := hinv_eff.owedOk, limit := hinv_eff.limit, limit4 := hinv_eff.limit4,
-      limitNow := hinv_eff.limitNow, paths := hinv_eff.paths,
-      sent4Atomic := hinv_eff.sent4Atomic, heldNone := hinv_eff.heldNone,
-      holdNone := by show r_cur.holding = r_cur.count; rw [hhold_c, hcnt_c]; exact hinv_eff.holdNone,
-      defaults := hinv_eff.defaults, pmtu := hinv_eff.pmtu,
-      pmtu4 := hinv_eff.pmtu4, acquiring4 := hinv_eff.acquiring4,
-      frozen := hinv_eff.frozen_of rfl rfl hcnt_c rfl hdm_c,
-      sound := by
-        intro k0 r0 hm0
-        simp only [List.mem_append, List.mem_singleton] at hm0
-        rcases hm0 with hm_r | hpair
-        · exact hinv_eff.sound k0 r0 (List.mem_filter.mp hm_r).1
-        · rw [(Prod.mk.inj hpair).2]
-          exact IpLayerSound.sound_of_slot hmatch_c hgath_c (hswfsc atIdx.val hat_lt)
-      v4Live := by
-        intro s0 d0 p0 i0 r0 hm0
-        simp only [List.mem_append, List.mem_singleton] at hm0
-        rcases hm0 with hm_r | hpair
-        · exact hinv_eff.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm_r).1
-        · rw [(Prod.mk.inj hpair).2]
-          rcases hmatch_c.phaseMatch with ⟨_, hab⟩ | ⟨hab, _⟩
-          · exact hab
-          · rw [hgath_c] at hab; cases hab }
+    hinv_eff.frame [.reasmMemory, .reasmSlots, .reasmEarliest] [.reasm]
+        (by ip_frame_same [hcnt_c, hdm_c, hhold_c])
+        (by ip_frame_same)
+        (by
+          ip_frame_rest
+          case reasm => exact hrinv_c
+          case reasmV4Ok =>
+            intro k0 r0' hm0 hv40 redir st hp
+            simp only [List.mem_append, List.mem_singleton] at hm0
+            rcases hm0 with hm_r | hpair
+            · exact hinv_eff.reasmV4Ok k0 r0' (List.mem_filter.mp hm_r).1 hv40 redir st hp
+            · have hr0_eq : r0' = r_new := (Prod.mk.inj hpair).2
+              rw [hr0_eq]
+              have hz_inv : ∀ z, r_new.zero = some z →
+                  ZeroExpirable4 c e4 e6 g4 g6 h.source h.destination h.protocol z := by
+                intro z hz
+                have hG_c := hmatch_c.gathering hgath_c
+                have hzm := hG_c.zero_kept
+                obtain ⟨_, _, _, hv4m⟩ := hzm z hz
+                rw [hkey_c, hkv4] at hv4m
+                obtain ⟨_, h20z, h60z, _, htz, _, htrz, hfoz, hmfz, hhlz, htlz, hsz, hdz, hdestz, hprz, _⟩ := hv4m
+                refine {
+                  header_take := by rw [hhlz]; exact htz
+                  trusted := htrz
+                  fragment_offset_zero := hfoz
+                  more_fragments := hmfz
+                  header_ge_20 := by omega
+                  header_le_60 := by omega
+                  total_eq_length := htlz
+                  source_eq := ?_
+                  destination_eq := ?_
+                  destined := hdestz
+                  protocol_eq := ?_ }
+                · rw [hsz, hks_v, Nat.mod_eq_of_lt (u32_lt _)]
+                · rw [hdz, hkd_v, Nat.mod_eq_of_lt (u32_lt _)]
+                · rw [hprz, hkpr]
+              exact v4_expirable_of_zero c e4 e6 g4 g6 hinv.cfgOk r_new h.source h.destination h.protocol hz_inv redir st hp
+          case sound =>
+            intro k0 r0 hm0
+            simp only [List.mem_append, List.mem_singleton] at hm0
+            rcases hm0 with hm_r | hpair
+            · exact hinv_eff.sound k0 r0 (List.mem_filter.mp hm_r).1
+            · rw [(Prod.mk.inj hpair).2]
+              exact IpLayerSound.sound_of_slot hmatch_c hgath_c (hswfsc atIdx.val hat_lt)
+          case v4Live =>
+            intro s0 d0 p0 i0 r0 hm0
+            simp only [List.mem_append, List.mem_singleton] at hm0
+            rcases hm0 with hm_r | hpair
+            · exact hinv_eff.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm_r).1
+            · rw [(Prod.mk.inj hpair).2]
+              rcases hmatch_c.phaseMatch with ⟨_, hab⟩ | ⟨hab, _⟩
+              · exact hab
+              · rw [hgath_c] at hab; cases hab)
   have hnf_c : ∀ ssx, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_cur.slots = ok ssx →
       ∀ (h : atIdx.val < ssx.val.length), (ssx.val[atIdx.val]'h).phase ≠ .Free := by
     intro ssx hssx h0; rw [hssc, Result.ok.injEq] at hssx; subst hssx

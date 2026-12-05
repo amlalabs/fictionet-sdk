@@ -4,6 +4,7 @@ import IpLayer.Lemmas.SpecFields.StepSend
 import IpLayer.Lemmas.SpecFields.WireSpec
 import IpLayer.Lemmas.Send.Wrap4NoRoutes
 import IpLayer.Lemmas.SpecFields.MaySend
+import IpLayer.Inv.IpInv.FrameTactic
 
 /-! # IP send, prepare, emit, unsent, pull, want, wake, max_sizes4, and recoverability
 
@@ -694,57 +695,33 @@ theorem header_spec_v4
                             by simp [fr, hd, hwb.tos_eq]⟩⟩,
                         result_up := rfl, ident_unique := huniq', state_eq := rfl }
                 have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
-                  { hinv with
-                    cfgEq := hw4.config.trans hinv.cfgEq,
-                    pmax := by
-                      refine { payload4 := ?_, payload6 := ?_, mtu6_eq := ?_,
-                               mtu6_floor := ?_, mtu6_le := ?_ }
-                      · simpa only [s', hw4.payload_max, IpLayerPmtu.hostMtu6, hw4.link_mtu6, hw4.config,
-                          q', Whole.State.cfg6, HostConfig.withLinkMtu6] using hinv.pmax.payload4
-                      · simpa only [s', hw4.payload_max, IpLayerPmtu.hostMtu6, hw4.link_mtu6, hw4.config,
-                          q', Whole.State.cfg6, HostConfig.withLinkMtu6] using hinv.pmax.payload6
-                      · simpa only [s', hw4.payload_max, IpLayerPmtu.hostMtu6, hw4.link_mtu6, hw4.config,
-                          q', Whole.State.cfg6, HostConfig.withLinkMtu6] using hinv.pmax.mtu6_eq
-                      · simpa only [s', hw4.payload_max, IpLayerPmtu.hostMtu6, hw4.link_mtu6, hw4.config,
-                          q', Whole.State.cfg6, HostConfig.withLinkMtu6] using hinv.pmax.mtu6_floor
-                      · simpa only [s', hw4.payload_max, IpLayerPmtu.hostMtu6, hw4.link_mtu6, hw4.config,
-                          q', Whole.State.cfg6, HostConfig.withLinkMtu6] using hinv.pmax.mtu6_le,
-                    addr4 := by
-                      obtain ⟨s4', hs4', hle4', heq4'⟩ := hinv.addr4
-                      exact ⟨s4', by simp only [s', hw4.v4]; exact hs4',
-                        by simp only [s', hw4.v4_len]; exact hle4', by simp only [s', hw4.v4_len]; exact heq4'⟩,
-                    addr6 := by
-                      obtain ⟨s6', hs6', hle6', heq6'⟩ := hinv.addr6
-                      exact ⟨s6', by simp only [s', hw4.v6]; exact hs6',
-                        by simp only [s', hw4.v6_len]; exact hle6', by simp only [s', hw4.v6_len]; exact heq6'⟩,
-                    groups4 := by simp only [s', hw4.groups4, hw4.groups4_len]; exact hinv.groups4,
-                    groups6 := by simp only [s', hw4.groups6, hw4.groups6_len]; exact hinv.groups6,
-                    last4 := hw4.last4, last4Redir := hw4.last4_redir,
-                    last6 := by simp only [s', hw4.last6]; exact hinv.last6,
-                    owed := by simp only [s', hw4.icmp]; exact hinv.owed,
-                    icmpCountHalf := by simp only [s', hw4.icmp]; exact hinv.icmpCountHalf,
-                    icmpSize := by simp only [s', hw4.icmp]; exact hinv.icmpSize,
-                    owedOk := howedOk_fin,
-                    limit := by simp only [s', hw4.limit]; exact hinv.limit,
-                    limit4 := by simp only [s', hw4.limit4]; exact hinv.limit4,
-                    limitNow := ⟨by
-                        simp only [s', hw4.limit]; have := hinv.limitNow.1; have := hw4.now_val; omega,
-                      by simp only [s']; have := hinv.limitNow.2; have := hw4.now_val; omega⟩,
-                    paths := hpaths_fin,
-                    sent4Atomic := fun p hp => by
-                      simp only [q', List.mem_append, List.mem_singleton] at hp
-                      rcases hp with hm | rfl
-                      · exact hinv.sent4Atomic p hm
-                      · exact hwb.atomic,
-                    defaults := ⟨hinv.defaults.1, by simp only [s', hw4.routes4_len]; exact hinv.defaults.2.1,
-                      by simp only [s', hw4.routes6_len]; exact hinv.defaults.2.2⟩,
-                    frozen := hinv.frozen_of rfl rfl rfl (by simp only [s', hw4.icmp]) rfl,
-                    pmtu := by
-                      simp only [s', q', hw4.pmtu6]
-                      exact ⟨hcache_fin.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩,
-                    pmtu4 := by
-                      simpa only [s', q', hw4.pmtu4] using hinv.pmtu4
-                    acquiring4 := by simpa only [s', q', hw4.acquiring4] using hinv.acquiring4 }
+                  hinv.frame [.last4, .now, .last4Until, .last6Until, .routes4, .routes6, .wantWake, .redirect4Src,
+                        .redirect4Dst, .redirect4Tos, .redirect4Set, .redirect4Gw] [.paths, .sent4]
+                      (by ip_frame_same [hw4.config, hw4.v4, hw4.v4_len, hw4.v6, hw4.v6_len,
+                            hw4.last6, hw4.limit, hw4.limit4, hw4.icmp, hw4.payload_max,
+                            hw4.routes4_len, hw4.routes6_len, hw4.groups4_len, hw4.groups6_len,
+                            hw4.groups4, hw4.groups6, hw4.pmtu6, hw4.link_mtu6, hw4.acquiring4,
+                            hw4.pmtu4])
+                      (by ip_frame_same)
+                      (by
+                        ip_frame_rest
+                        case last4 => exact hw4.last4
+                        case last4Redir => exact hw4.last4_redir
+                        case owedOk => exact howedOk_fin
+                        case limitNow =>
+                          exact ⟨by
+                                simp only [s', hw4.limit]; have := hinv.limitNow.1; have := hw4.now_val; omega,
+                              by simp only [s']; have := hinv.limitNow.2; have := hw4.now_val; omega⟩
+                        case paths => exact hpaths_fin
+                        case sent4Atomic =>
+                          exact fun p hp => by
+                              simp only [q', List.mem_append, List.mem_singleton] at hp
+                              rcases hp with hm | rfl
+                              · exact hinv.sent4Atomic p hm
+                              · exact hwb.atomic
+                        case pmtu =>
+                          simp only [s', q', hw4.pmtu6]
+                          exact ⟨hcache_fin.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩)
                 exact ⟨s', out', .send4 t 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent,
                   q', hw4.wrap_eq, hwb.length_eq, hwb.drop_eq, hstep, rfl, rfl, rfl, rfl, rfl, hw4.now_val, by simp [s', hw4.icmp], rfl, rfl, hinv'⟩
               · have hbuf_max : 20 + (List.replicate rq.payload.val (0 : UInt8)).length ≤ Usize.max := by

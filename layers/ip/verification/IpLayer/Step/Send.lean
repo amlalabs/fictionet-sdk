@@ -2,6 +2,7 @@ import IpLayer.Lemmas.Send.HeaderSpecV6
 import IpLayer.Lemmas.Send.OwedFrame
 import IpLayer.Lemmas.SpecFields.StepSend
 import IpLayer.Lemmas.SpecFields.Whole
+import IpLayer.Inv.IpInv.FrameTactic
 
 /-! # IP send, prepare, emit, unsent, pull, want, wake, max_sizes4, and recoverability
 
@@ -35,9 +36,11 @@ theorem set_acquiring4_spec
     ∃ s' q', SetAcquiring4Post mem c e4 e6 g4 g6 s q acquiring s' q' := by
   let s' := { s with host := { s.host with acquiring4 := if acquiring then .OnLink else .No } }
   let q' := { q with acquiring4 := acquiring }
-  refine ⟨s', q', { set_eq := ?_, step := rfl, inv := { hinv with pmax := hinv.pmax.frame rfl rfl rfl, acquiring4 := ?_ } }⟩
+  refine ⟨s', q', { set_eq := ?_, step := rfl, inv := ?_ }⟩
   · cases acquiring <;> rfl
-  · cases acquiring <;> rfl
+  · refine hinv.frame [.acquiring4] [.acquiring4] (by ip_frame_same) (by ip_frame_same) ?_
+    ip_frame_rest
+    case acquiring4 => cases acquiring <;> rfl
 
 /-- `Host.link_parameters` gives `host` at the same clock, and the formal host steps to `q'` on the same
 notice, related again. -/
@@ -87,12 +90,15 @@ theorem link_parameters_inv
       omega
     refine ⟨host, q', { run := run, now_eq := by rw [shape], step := step, inv := ?_ }⟩
     rw [shape]
-    refine { inv with pmax := { payload4 := inv.pmax.payload4, payload6 := limit, mtu6_eq := ?_,
-                                mtu6_floor := bound.1, mtu6_le := bound.2 } }
-    change (q'.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 =
-      (if host.link_mtu6 = 0#u32 then s.host.config.mtu.val else host.link_mtu6.val)
-    rw [ite_eq_right nonzero]
-    exact current
+    refine inv.frame [.payloadMax, .linkMtu6] [.linkMtu6] (by ip_frame_same) (by ip_frame_same) ?_
+    ip_frame_rest
+    case pmax =>
+      refine { payload4 := inv.pmax.payload4, payload6 := limit, mtu6_eq := ?_,
+               mtu6_floor := bound.1, mtu6_le := bound.2 }
+      change (q'.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 =
+        (if host.link_mtu6 = 0#u32 then s.host.config.mtu.val else host.link_mtu6.val)
+      rw [ite_eq_right nonzero]
+      exact current
   · have same : host = s.host := by simpa only [ite_eq_right valid] using fields
     subst host
     have unchanged : q' = q := by
@@ -247,18 +253,16 @@ theorem emit_spec
       · simpa only [his6, ↓reduceIte] using Nat.le_trans (hfit his6) (Nat.min_le_right _ _)
       · simp [his6, q']
     have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
-      { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-        pmax := hinv.pmax.frame rfl rfl rfl, addr4 := hinv.addr4, addr6 := hinv.addr6,
-        groups4 := hinv.groups4, groups6 := hinv.groups6,
-        last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
-        reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := howes',
-        icmpCountHalf := by rw [hcnt]; exact hinv.icmpCountHalf,
-        icmpSize := by rw [hsz]; exact hinv.icmpSize,
-        owedOk := fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx),
-        limit := hinv.limit, limit4 := hinv.limit4, limitNow := ⟨Nat.le_trans hinv.limitNow.1 heff_ge, by show eff.val < U64.max; have := hinv.limitNow.2; omega⟩,
-        paths := hpaths', sent4Atomic := hinv.sent4Atomic,
-        heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
-        frozen := hinv.frozen_of rfl rfl rfl hcnt rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := ⟨hcache.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
+      hinv.frame [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .now] [.paths, .owed, .sent6]
+          (by ip_frame_same [hpopPost.count_eq, hpopPost.size_eq])
+          (by ip_frame_same)
+          (by
+            ip_frame_rest
+            case owed => exact howes'
+            case owedOk => exact fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx)
+            case limitNow => exact ⟨Nat.le_trans hinv.limitNow.1 heff_ge, by show eff.val < U64.max; have := hinv.limitNow.2; omega⟩
+            case paths => exact hpaths'
+            case pmtu => exact ⟨hcache.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩)
     exact ⟨s', out', q',
       { emit_eq := hemit, length_eq := hout_len, wire_eq := hout_wire, now_val := heff_val, count_eq := hcnt,
         reasm_eq := rfl, q_reasm_eq := rfl, owed_eq := rfl, step := hstep, inv := hinv' }⟩
@@ -282,23 +286,22 @@ theorem emit_spec
       · simp only [his6_f, Bool.false_eq_true, ↓reduceIte]
         exact ⟨dg, hdg, by simpa [hfo] using huniq', by simp [q', hfo]⟩
     have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
-      { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-        pmax := hinv.pmax.frame rfl rfl rfl, addr4 := hinv.addr4, addr6 := hinv.addr6,
-        groups4 := hinv.groups4, groups6 := hinv.groups6,
-        last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
-        reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := howes',
-        icmpCountHalf := by rw [hcnt]; exact hinv.icmpCountHalf,
-        icmpSize := by rw [hsz]; exact hinv.icmpSize,
-        owedOk := fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx),
-        limit := hinv.limit, limit4 := hinv.limit4, limitNow := ⟨Nat.le_trans hinv.limitNow.1 heff_ge, by show eff.val < U64.max; have := hinv.limitNow.2; omega⟩,
-        paths := hpaths',
-        sent4Atomic := fun p hp => by
-          simp only [q', List.mem_append, List.mem_singleton] at hp
-          rcases hp with hm | rfl
-          · exact hinv.sent4Atomic p hm
-          · exact hdg_at,
-        heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
-        frozen := hinv.frozen_of rfl rfl rfl hcnt rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := ⟨hcache.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
+      hinv.frame [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .now] [.paths, .owed, .sent4]
+          (by ip_frame_same [hpopPost.count_eq, hpopPost.size_eq])
+          (by ip_frame_same)
+          (by
+            ip_frame_rest
+            case owed => exact howes'
+            case owedOk => exact fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx)
+            case limitNow => exact ⟨Nat.le_trans hinv.limitNow.1 heff_ge, by show eff.val < U64.max; have := hinv.limitNow.2; omega⟩
+            case paths => exact hpaths'
+            case sent4Atomic =>
+              exact fun p hp => by
+                  simp only [q', List.mem_append, List.mem_singleton] at hp
+                  rcases hp with hm | rfl
+                  · exact hinv.sent4Atomic p hm
+                  · exact hdg_at
+            case pmtu => exact ⟨hcache.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩)
     exact ⟨s', out', q',
       { emit_eq := hemit, length_eq := hout_len, wire_eq := hout_wire, now_val := heff_val, count_eq := hcnt,
         reasm_eq := rfl, q_reasm_eq := rfl, owed_eq := rfl, step := hstep, inv := hinv' }⟩
@@ -345,16 +348,13 @@ theorem unsent_spec
   have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.outUnsent f (sendRefusalOf why)) q' :=
     ⟨rest, howed, hfh, rfl⟩
   have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
-    { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-      pmax := hinv.pmax.frame rfl rfl rfl, addr4 := hinv.addr4, addr6 := hinv.addr6,
-      groups4 := hinv.groups4, groups6 := hinv.groups6,
-      last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
-      reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := howes',
-      icmpCountHalf := by rw [hcnt]; exact hinv.icmpCountHalf,
-      icmpSize := by rw [hsz]; exact hinv.icmpSize,
-      owedOk := fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx),
-      limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
-      sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults, frozen := hinv.frozen_of rfl rfl rfl hcnt rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
+    hinv.frame [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
+        (by ip_frame_same [hpopPost.count_eq, hpopPost.size_eq])
+        (by ip_frame_same)
+        (by
+          ip_frame_rest
+          case owed => exact howes'
+          case owedOk => exact fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx))
   exact ⟨s', q',
     { unsent_eq := hunsent, now_eq := rfl, count_eq := hcnt, reasm_eq := rfl, q_reasm_eq := rfl,
       owed_eq := rfl, step := hstep, inv := hinv' }⟩
@@ -561,14 +561,10 @@ theorem want_spec
   | Never _ => exact ⟨s, { want_eq := by unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want; rw [call_time_eq, bind_ok, hhf, bind_ok]; simp, now_eq := rfl, count_eq := rfl, reasm_eq := rfl, inv := hinv }⟩
   | Later =>
     have hinv_ww : ∀ (ww : U64), IpInv mem c e4 e6 g4 g6 { s with host := { s.host with want_wake := ww } } q := fun ww =>
-      { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk, pmax := hinv.pmax.frame rfl rfl rfl,
-        addr4 := hinv.addr4, addr6 := hinv.addr6, groups4 := hinv.groups4, groups6 := hinv.groups6,
-        last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
-        reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := hinv.owed,
-        icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize, owedOk := hinv.owedOk,
-        limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
-        sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
-        frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
+      hinv.frame [.wantWake] []
+          (by ip_frame_same)
+          (by ip_frame_same)
+          (by ip_frame_rest)
     let eff : U64 := if callNow now > s.host.now then callNow now else s.host.now
     have heff_ok : (if callNow now > s.host.now then ok (callNow now) else ok s.host.now) = ok eff := by
       dsimp only [eff]; split_ifs <;> rfl

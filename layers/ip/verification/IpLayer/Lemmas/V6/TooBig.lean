@@ -2,6 +2,7 @@ import Ipv6Upper
 import IpLayer.Lemmas.V6.Base.WalkChainEqWalkAux
 import IpLayer.Lemmas.V6.Send.HostSameCore
 import IpLayer.Lemmas.SpecFields.Ipv6Codec
+import IpLayer.Inv.IpInv.FrameTactic
 
 /-! # A Packet Too Big lowers the PMTU of its path (`v6.too_big`, RFC 8201 4)
 
@@ -44,17 +45,13 @@ theorem ipInv0_with_pmtu
     (ok : IpLayerPmtu.TableOk c.mtu.val t.val) :
     IpInv0 mem c e4 e6 g4 g6 { s with host := { s.host with pmtu6 := t } }
       { q with paths := { q.paths with paths := IpLayerPmtu.pmtuPaths t.val } } :=
-  { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-    pmax := hinv.pmax.frame rfl rfl rfl, addr4 := hinv.addr4, addr6 := hinv.addr6,
-    groups4 := hinv.groups4, groups6 := hinv.groups6,
-    last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
-    reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok, owed := hinv.owed,
-    icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize, owedOk := hinv.owedOk,
-    limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow,
-    paths := pathsInv_with_pmtu hinv.paths ok, sent4Atomic := hinv.sent4Atomic,
-    heldNone := hinv.heldNone, defaults := hinv.defaults,
-    frozen := hinv.frozen_of rfl rfl rfl rfl rfl, sound := hinv.sound, v4Live := hinv.v4Live,
-    pmtu := ⟨rfl, ok⟩, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
+  hinv.frame [.pmtu6] [.paths]
+      (by ip_frame_same)
+      (by ip_frame_same)
+      (by
+        ip_frame_rest
+        case paths => exact pathsInv_with_pmtu hinv.paths ok
+        case pmtu => exact ⟨rfl, ok⟩)
 
 /-- `IpInv` holds after the IPv6 Path MTU entries become `t` and the PMTU
 records become those `t` stands for. -/

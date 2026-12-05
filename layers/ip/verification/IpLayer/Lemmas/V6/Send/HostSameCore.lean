@@ -2,6 +2,7 @@ import IcmpWrite
 import IpLayer.Lemmas.V6.Base.ForUs6Loop
 import IpLayer.Lemmas.WireMut
 import IpLayer.Lemmas.SpecFields.Ipv6Codec
+import IpLayer.Inv.IpInv.FrameTactic
 
 /-! # Hosts that agree on everything the IP invariant reads (`HostSameCore`)
 
@@ -127,49 +128,22 @@ theorem ipInv_of_hostSameCore
   have hnow := hcore.now_eq
   obtain ⟨hlinkMtu, hacquiring4⟩ := hcore.link_mtu6_acquiring4
   exact
-    { memLaws := hinv.memLaws
-      cfgEq := hcore.config.trans hinv.cfgEq
-      cfgOk := hinv.cfgOk
-      pmax := by
-        refine { payload4 := ?_, payload6 := ?_, mtu6_eq := ?_,
-                 mtu6_floor := ?_, mtu6_le := ?_ }
-        · simpa only [hcore.payload_max, Whole.State.cfg6, HostConfig.withLinkMtu6, hq_linkMtu6,
-            IpLayerPmtu.hostMtu6, hlinkMtu, hcore.config] using hinv.pmax.payload4
-        · simpa only [hcore.payload_max, Whole.State.cfg6, HostConfig.withLinkMtu6, hq_linkMtu6,
-            IpLayerPmtu.hostMtu6, hlinkMtu, hcore.config] using hinv.pmax.payload6
-        · simpa only [hcore.payload_max, Whole.State.cfg6, HostConfig.withLinkMtu6, hq_linkMtu6,
-            IpLayerPmtu.hostMtu6, hlinkMtu, hcore.config] using hinv.pmax.mtu6_eq
-        · simpa only [hcore.payload_max, Whole.State.cfg6, HostConfig.withLinkMtu6, hq_linkMtu6,
-            IpLayerPmtu.hostMtu6, hlinkMtu, hcore.config] using hinv.pmax.mtu6_floor
-        · simpa only [hcore.payload_max, Whole.State.cfg6, HostConfig.withLinkMtu6, hq_linkMtu6,
-            IpLayerPmtu.hostMtu6, hlinkMtu, hcore.config] using hinv.pmax.mtu6_le
-      addr4 := by rw [hcore.v4, hcore.v4_len]; exact hinv.addr4
-      addr6 := by rw [hcore.v6, hcore.v6_len]; exact hinv.addr6
-      groups4 := by rw [hcore.groups4, hcore.groups4_len]; exact hinv.groups4
-      groups6 := by rw [hcore.groups6, hcore.groups6_len]; exact hinv.groups6
-      last4 := by rw [hcore.last4, hcore.redirect4_set]; exact hinv.last4
-      last4Redir := by rw [hcore.last4, hcore.redirect4_set]; exact hinv.last4Redir
-      last6 := by rw [hcore.last6]; exact hinv.last6
-      reasm := by rw [hq_reasm]; exact hinv.reasm
-      reasmV4Ok := by rw [hq_reasm]; exact hinv.reasmV4Ok
-      owed := howes
-      icmpCountHalf := by rw [hcnt]; exact hinv.icmpCountHalf
-      icmpSize := by rw [hsz]; exact hinv.icmpSize
-      owedOk := howedOk
-      limit := hlim
-      limit4 := by rw [hcore.limit4]; exact hinv.limit4
-      limitNow := ⟨hlimNow, by rw [hnow]; exact hinv.limitNow.2⟩
-      paths := by rw [hq_paths, hredir]; exact hinv.paths
-      sent4Atomic := by rw [hq_sent4]; exact hinv.sent4Atomic
-      heldNone := by rw [hq_held]; exact hinv.heldNone
-      holdNone := hinv.holdNone
-      frozen := hinv.frozen_of hq_slots hq_ring rfl hcnt rfl
-      sound := fun k r hm => hinv.sound k r (by rw [← hq_reasm]; exact hm)
-      v4Live := fun s0 d0 p0 i0 r hm => hinv.v4Live s0 d0 p0 i0 r (by rw [← hq_reasm]; exact hm)
-      defaults := ⟨hinv.defaults.1, by rw [hcore.routes4_len]; exact hinv.defaults.2.1, by rw [hcore.routes6_len]; exact hinv.defaults.2.2⟩
-      pmtu := by rw [hq_paths, hcore.pmtu6]; exact hinv.pmtu
-      pmtu4 := by rw [hq_pmtu4, hcore.pmtu4]; exact hinv.pmtu4
-      acquiring4 := by rw [hq_acquiring4, hacquiring4]; exact hinv.acquiring4 }
+    hinv.frame [.limit, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .last4Until, .last6Until,
+          .routes4, .routes6] [.owed, .errors6, .sent6, .sent6Frag]
+        (by ip_frame_same [hcore.config, hcore.v4, hcore.v4_len, hcore.v6, hcore.v6_len,
+              hcore.last4, hcore.last6, hcore.limit4, hcore.icmp_count, hsz, hcore.payload_max,
+              hcore.routes4_len, hcore.routes6_len, hcore.now, hcore.want_wake, hcore.redirect4_src,
+              hcore.redirect4_dst, hcore.redirect4_tos, hcore.redirect4_set, hcore.redirect4_gw,
+              hcore.groups4_len, hcore.groups6_len, hcore.groups4, hcore.groups6, hcore.pmtu6,
+              hlinkMtu, hacquiring4, hcore.pmtu4])
+        (by ip_frame_same [hq_paths, hq_sent4, hq_reasm, hq_slots, hq_ring, hq_held, hq_acquiring4,
+              hq_pmtu4, hq_linkMtu6])
+        (by
+          ip_frame_rest
+          case owed => exact howes
+          case owedOk => exact howedOk
+          case limit => exact hlim
+          case limitNow => exact ⟨hlimNow, by rw [hnow]; exact hinv.limitNow.2⟩)
 
 /-- `icmp.Limit.take` sets `last'` to either `now` or `lim.last`, so `last'.val ≤ max lim.last.val now.val`. -/
 theorem limit_take_last_le (lim lim' : icmp.Limit) (now : U64) (b : Bool)

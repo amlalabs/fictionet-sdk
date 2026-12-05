@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.FrontFitting
 import IpLayer.Lemmas.SpecFields.StepReasm4
 import IpLayer.Lemmas.V4.Timeout
+import IpLayer.Inv.IpInv.FrameTactic
 
 /-! # `Ip::end_slot` on an IPv4 reassembly
 
@@ -167,19 +168,19 @@ theorem end_slot4_spec
       IpInv mem c e4 e6 g4 g6 { host := h1, reasm := r1 } { q_mid with reasm := qr' } := by
     intro h1 q_mid hm hqm
     exact
-      { memLaws := hm.memLaws, cfgEq := hm.cfgEq, cfgOk := hm.cfgOk, pmax := hm.pmax.frame rfl rfl rfl,
-        addr4 := hm.addr4, addr6 := hm.addr6, groups4 := hm.groups4, groups6 := hm.groups6,
-        last4 := hm.last4, last4Redir := hm.last4Redir, last6 := hm.last6,
-        reasm := hrinv1,
-        reasmV4Ok := fun k0 r0 hm0 hv40 =>
-          hm.reasmV4Ok k0 r0 (by rw [hqm]; exact (List.mem_filter.mp hm0).1) hv40,
-        owed := hm.owed, icmpCountHalf := hm.icmpCountHalf, icmpSize := hm.icmpSize,
-        owedOk := hm.owedOk, limit := hm.limit, limit4 := hm.limit4, limitNow := hm.limitNow,
-        paths := hm.paths, sent4Atomic := hm.sent4Atomic, heldNone := hm.heldNone, holdNone := by show r1.holding = r1.count; rw [hhold1, hcnt1]; exact hm.holdNone, defaults := hm.defaults, pmtu := hm.pmtu, pmtu4 := hm.pmtu4, acquiring4 := hm.acquiring4,
-        frozen := hm.frozen_of rfl rfl hcnt1 rfl hdm1,
-        sound := fun k0 r0 hm0 => hm.sound k0 r0 (by rw [hqm]; exact (List.mem_filter.mp hm0).1),
-        v4Live := fun s0 d0 p0 i0 r0 hm0 =>
-          hm.v4Live s0 d0 p0 i0 r0 (by rw [hqm]; exact (List.mem_filter.mp hm0).1) }
+      hm.frame [.reasmMemory, .reasmSlots, .reasmEarliest] [.reasm]
+          (by ip_frame_same [hfree_post.count_eq, hfree_post.data_max_eq, hfree_post.holding_eq])
+          (by ip_frame_same)
+          (by
+            ip_frame_rest
+            case reasm => exact hrinv1
+            case reasmV4Ok =>
+              exact fun k0 r0 hm0 hv40 =>
+                  hm.reasmV4Ok k0 r0 (by rw [hqm]; exact (List.mem_filter.mp hm0).1) hv40
+            case sound => exact fun k0 r0 hm0 => hm.sound k0 r0 (by rw [hqm]; exact (List.mem_filter.mp hm0).1)
+            case v4Live =>
+              exact fun s0 d0 p0 i0 r0 hm0 =>
+                  hm.v4Live s0 d0 p0 i0 r0 (by rw [hqm]; exact (List.mem_filter.mp hm0).1))
   by_cases hsend : (b1 && (sl.head > 0#usize)) = true
   · simp only [Bool.and_eq_true, decide_eq_true_eq] at hsend
     obtain ⟨hb1_t, hhd_pos⟩ := hsend

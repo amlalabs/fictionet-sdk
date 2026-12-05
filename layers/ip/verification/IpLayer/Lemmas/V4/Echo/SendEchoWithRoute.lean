@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.V4.Echo.WriteRoutedEchoHdr
+import IpLayer.Inv.IpInv.FrameTactic
 
 /-! # Sending an IPv4 Echo Reply along a return route (`v4.send_echo_with_route`)
 
@@ -459,22 +460,18 @@ theorem send_echo_with_route_spec
         rw [hhop_case] at hfh; exact hfh
       have hinv' : IpInv mem c e4 e6 g4 g6 { s with host := { s.host with icmp := icmp' } }
           (q.owe q.paths (some f)) :=
-        { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-          pmax := hinv.pmax.frame rfl rfl rfl, addr4 := hinv.addr4, addr6 := hinv.addr6,
-          groups4 := hinv.groups4, groups6 := hinv.groups6,
-          last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
-          reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok,
-          owed := howes',
-          icmpCountHalf := by rw [hcnt_eq']; exact hinv.icmpCountHalf,
-          icmpSize := by rw [hsz_eq']; exact hinv.icmpSize,
-          owedOk := by
-            intro fr hfr
-            simp only [State.owe, Option.toList_some, List.mem_append, List.mem_singleton] at hfr
-            rcases hfr with hm | rfl
-            · exact hinv.owedOk fr hm
-            · exact howed_f
-          limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
-          sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults, frozen := hinv.frozen_of rfl rfl rfl hcnt_eq' rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
+        hinv.frame [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
+            (by ip_frame_same [hcnt_eq', hsz_eq'])
+            (by ip_frame_same)
+            (by
+              ip_frame_rest
+              case owed => exact howes'
+              case owedOk =>
+                intro fr hfr
+                simp only [State.owe, Option.toList_some, List.mem_append, List.mem_singleton] at hfr
+                rcases hfr with hm | rfl
+                · exact hinv.owedOk fr hm
+                · exact howed_f)
       have hx_enc : Icmp4Encodes (.echoReply 0 request.identifier.bv request.sequence.bv (wire pay.val)) dg.payload := by
         rw [hpay4]
         have hbv16 : ∀ u : U16, BitVec.ofNat 16 u.val = u.bv := fun u =>

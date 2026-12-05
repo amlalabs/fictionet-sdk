@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.V4.Deliver.Answer4OfErrorKind
 import IpLayer.Lemmas.V4.Deliver.V4DeliverAnswers
+import IpLayer.Inv.IpInv.FrameTactic
 
 /-! # IP layer proofs: V4 Deliver (`v4.deliver`)
 
@@ -754,7 +755,12 @@ theorem v4_deliver_spec
             let host2 := { host1 with pmtu4 := slots }
             let q2 := { q with pmtu4 := received }
             have hinv2 : IpInv mem c e4 e6 g4 g6 { s with host := host2 } q2 :=
-              { hinv1 with pmax := hinv1.pmax.frame rfl rfl rfl, pmtu4 := ⟨learned.symm, floor⟩ }
+              hinv1.frame [.pmtu4] [.pmtu4]
+                  (by ip_frame_same)
+                  (by ip_frame_same)
+                  (by
+                    ip_frame_rest
+                    case pmtu4 => exact ⟨learned.symm, floor⟩)
             obtain ⟨ou, hou, hq_out⟩ := ok_of_spec
               (quoted_spec mem c e4 e6 g4 g6 hinv.cfgOk host2 s4
                 (by change mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host1.v4 = _; rw [hhost1_eq]; exact hs4)

@@ -2,6 +2,7 @@ import IpLayer.Lemmas.V6.Reasm.V6HeldData
 import IpLayer.Step.V4.Reasm
 import IpLayer.Top.Rfc.IpReadingBridge
 import IpLayer.Top.Rfc.IpRelCore
+import IpLayer.Inv.IpInv.FrameTactic
 
 /-! # IP layer top theorem against `rfc/ip` (`Whole.whole`)
 
@@ -55,20 +56,14 @@ theorem heldThen_v4
   have noChange := released.unchanged
   let q_filt := hd.releasedState
   have hinv_r' : IpInv mem c e4 e6 g4 g6 { host := { s.host with pmtu4 := slots }, reasm := r' } q_filt :=
-    { memLaws := hd.hostInv.memLaws, cfgEq := hd.hostInv.cfgEq, cfgOk := hd.hostInv.cfgOk,
-      pmax := hd.hostInv.pmax.frame rfl rfl rfl, addr4 := hd.hostInv.addr4, addr6 := hd.hostInv.addr6,
-      groups4 := hd.hostInv.groups4, groups6 := hd.hostInv.groups6,
-      last4 := hd.hostInv.last4, last4Redir := hd.hostInv.last4Redir, last6 := hd.hostInv.last6,
-      reasm := hrinv', reasmV4Ok := hd.hostInv.reasmV4Ok, owed := hd.hostInv.owed,
-      icmpCountHalf := hd.hostInv.icmpCountHalf, icmpSize := hd.hostInv.icmpSize,
-      owedOk := hd.hostInv.owedOk, limit := hd.hostInv.limit, limit4 := hd.hostInv.limit4,
-      limitNow := hd.hostInv.limitNow, paths := hd.hostInv.paths,
-      sent4Atomic := hd.hostInv.sent4Atomic, heldNone := rfl, holdNone := hhold_r',
-      defaults := hd.hostInv.defaults,
-      frozen := ⟨hd.hostInv.frozen.1.trans (by rw [hcnt_r']), hd.hostInv.frozen.2.1,
-        by show _ ≤ r'.data_max.val + 20; rw [hdm_r']; exact hd.hostInv.frozen.2.2⟩,
-      sound := hd.hostInv.sound, v4Live := hd.hostInv.v4Live, pmtu := hd.hostInv.pmtu,
-      pmtu4 := ⟨cacheRead.symm, cacheFloor⟩, acquiring4 := hd.hostInv.acquiring4 }
+    { toIpInv0 := hd.hostInv.frame [.pmtu4, .reasmMemory, .reasmSlots, .reasmHolding, .reasmEarliest] [.pmtu4]
+        (by ip_frame_same [hrel_post.count_eq, hrel_post.data_max_eq])
+        (by ip_frame_same)
+        (by
+          ip_frame_rest
+          case reasm => exact hrinv'
+          case pmtu4 => exact ⟨cacheRead.symm, cacheFloor⟩),
+      holdNone := hhold_r' }
   have hinv6_filt : ReasmV6Inv (hostOf c e4 e6 g4 g6) q_filt.reasm := reasmV6Inv_filter hinv6 _
   have hlt_hold : s.reasm.holding < s.reasm.count := by rw [hd.holdingEq]; exact hd.idxLt
   obtain ⟨ss, bs, hsl⟩ := hd.heldInv.wf.memSlices
@@ -301,7 +296,12 @@ theorem held_v4_onTime
   let q_filt := hd.releasedState
   let observed := { s with host.pmtu4 := slots }
   have observedInv : IpInv0 mem c e4 e6 g4 g6 observed q_filt :=
-    { hd.hostInv with pmax := hd.hostInv.pmax.frame rfl rfl rfl, pmtu4 := ⟨cacheRead.symm, floor⟩ }
+    hd.hostInv.frame [.pmtu4] [.pmtu4]
+        (by ip_frame_same)
+        (by ip_frame_same)
+        (by
+          ip_frame_rest
+          case pmtu4 => exact ⟨cacheRead.symm, floor⟩)
   obtain ⟨ev_comp, _, hcomp⟩ := hd.completed_step t
   have hstep_comp := hcomp.step
   have below := hcomp.below
@@ -387,20 +387,13 @@ theorem heldThen_v6_entries
   have hhold_r' := hrel_post.holding_count
   let q_filt : Whole.State := { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
   have hinv_r' : IpInv mem c e4 e6 g4 g6 { host := s.host, reasm := r' } q_filt :=
-    { memLaws := hd.hostInv.memLaws, cfgEq := hd.hostInv.cfgEq, cfgOk := hd.hostInv.cfgOk,
-      pmax := hd.hostInv.pmax.frame rfl rfl rfl, addr4 := hd.hostInv.addr4, addr6 := hd.hostInv.addr6,
-      groups4 := hd.hostInv.groups4, groups6 := hd.hostInv.groups6,
-      last4 := hd.hostInv.last4, last4Redir := hd.hostInv.last4Redir, last6 := hd.hostInv.last6,
-      reasm := hrinv', reasmV4Ok := hd.hostInv.reasmV4Ok, owed := hd.hostInv.owed,
-      icmpCountHalf := hd.hostInv.icmpCountHalf, icmpSize := hd.hostInv.icmpSize,
-      owedOk := hd.hostInv.owedOk, limit := hd.hostInv.limit, limit4 := hd.hostInv.limit4,
-      limitNow := hd.hostInv.limitNow, paths := hd.hostInv.paths,
-      sent4Atomic := hd.hostInv.sent4Atomic, heldNone := rfl, holdNone := hhold_r',
-      defaults := hd.hostInv.defaults,
-      frozen := ⟨hd.hostInv.frozen.1.trans (by rw [hcnt_r']), hd.hostInv.frozen.2.1,
-        by show _ ≤ r'.data_max.val + 20; rw [hdm_r']; exact hd.hostInv.frozen.2.2⟩,
-      sound := hd.hostInv.sound, v4Live := hd.hostInv.v4Live, pmtu := hd.hostInv.pmtu,
-      pmtu4 := hd.hostInv.pmtu4, acquiring4 := hd.hostInv.acquiring4 }
+    { toIpInv0 := hd.hostInv.frame [.reasmMemory, .reasmSlots, .reasmHolding, .reasmEarliest] []
+        (by ip_frame_same [hrel_post.count_eq, hrel_post.data_max_eq])
+        (by ip_frame_same)
+        (by
+          ip_frame_rest
+          case reasm => exact hrinv'),
+      holdNone := hhold_r' }
   have hinv6_filt : ReasmV6Entries zeroOk q_filt.reasm := remainder
   have hlt_hold : s.reasm.holding < s.reasm.count := by rw [hd.holdingEq]; exact hd.idxLt
   -- The records after the release: the PMTU records the entries `t` stand for.

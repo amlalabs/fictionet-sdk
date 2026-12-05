@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.Send.HeaderSpecV4
+import IpLayer.Inv.IpInv.FrameTactic
 
 /-! # IP send, prepare, emit, unsent, pull, want, wake, max_sizes4, and recoverability
 
@@ -120,14 +121,18 @@ private theorem header_spec_v6_now
             frames_sent := Or.inr (Or.inl ⟨fr, rfl, by rw [hfr_eq]; exact hwb.built, hhands, rfl⟩),
             state_eq := rfl }
     have hinv' : IpInv mem c e4 e6 g4 g6 s' q' :=
-      { hinv with
-        pmax := hinv.pmax.frame rfl rfl rfl,
-        last6 := hw6.last6,
-        limitNow := ⟨by
-            show s.host.limit.last.val ≤ eff.val; have := hinv.limitNow.1; have := hw6.now_val; omega,
-          by show eff.val < U64.max; have := hinv.limitNow.2; have := hw6.now_val; omega⟩,
-        paths := hpaths', frozen := hinv.frozen_of rfl rfl rfl rfl rfl,
-        pmtu := ⟨hcache'.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩ }
+      hinv.frame [.last6, .now] [.paths, .sent6]
+          (by ip_frame_same)
+          (by ip_frame_same)
+          (by
+            ip_frame_rest
+            case last6 => exact hw6.last6
+            case limitNow =>
+              exact ⟨by
+                    show s.host.limit.last.val ≤ eff.val; have := hinv.limitNow.1; have := hw6.now_val; omega,
+                  by show eff.val < U64.max; have := hinv.limitNow.2; have := hw6.now_val; omega⟩
+            case paths => exact hpaths'
+            case pmtu => exact ⟨hcache'.2.2.1.trans hinv.pmtu.1, hinv.pmtu.2⟩)
     exact ⟨s', out', .send6 t (sendOf rq (wire (out.val.drop 40))) [fr] .sent, q',
       hw6.wrap_eq, hwb.length_eq, hwb.drop_eq, hstep, rfl, rfl, rfl, rfl, rfl, hw6.now_val, rfl, rfl, rfl, hinv'⟩
   · have hbuf_max : 40 + (List.replicate rq.payload.val (0 : UInt8)).length ≤ Usize.max := by

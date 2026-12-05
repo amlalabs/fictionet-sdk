@@ -4,6 +4,7 @@ import IpLayer.Lemmas.V4.Base.SpecDestChoice
 import IpLayer.Lemmas.SpecFields.Deliver4
 import IpLayer.Lemmas.SpecFields.HostPaths
 import IpLayer.Lemmas.SpecFields.HostRules
+import IpLayer.Inv.IpInv.FrameTactic
 
 /-! # IP layer proofs: V4 Deliver
 
@@ -467,24 +468,22 @@ theorem handle_redirect_spec
               exact ⟨hgw4_ne0, by simp [HostPaths.route, st', kq]⟩
           have hredir_h' : redirOf h' = some (qsrc, qdst, qtos, gw) := by simp [redirOf, h']
           have hinv' : IpInv mem c e4 e6 g4 g6 { s with host := h' } { q with paths := st', owed := owed' } :=
-            { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-              pmax := hinv.pmax.frame rfl rfl rfl, addr4 := hinv.addr4, addr6 := hinv.addr6,
-              groups4 := hinv.groups4, groups6 := hinv.groups6,
-              last4 := fun _ _ hc => by simp [h'] at hc,
-              last4Redir := fun _ => rfl,
-              last6 := hinv.last6, reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok,
-              owed := howes22,
-              icmpCountHalf := by simpa [h', hc22] using hinv.icmpCountHalf,
-              icmpSize := by simpa [h', hsz22] using hinv.icmpSize,
-              owedOk := fun f' hf' => by
-                obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hf'
-                rw [hredir_h']
-                exact hok22 f hf,
-              limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hp',
-              sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
-              frozen := hinv.frozen_of rfl rfl rfl (by simp [h', hc22]) rfl, sound := hinv.sound,
-              v4Live := hinv.v4Live,
-              pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
+            hinv.frame [.last4, .icmpQueue, .icmpBytes, .icmpStart, .icmpLen, .last4Until, .redirect4Src,
+                  .redirect4Dst, .redirect4Tos, .redirect4Set, .redirect4Gw] [.paths, .owed]
+                (by ip_frame_same [hredirPost.count_eq, hredirPost.size_eq])
+                (by ip_frame_same)
+                (by
+                  ip_frame_rest
+                  case last4 => exact fun _ _ hc => by simp [h'] at hc
+                  case last4Redir => exact fun _ => rfl
+                  case owed => exact howes22
+                  case owedOk =>
+                    exact fun f' hf' => by
+                        obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hf'
+                        rw [hredir_h']
+                        exact hok22 f hf
+                  case paths => exact hp'
+                  case pmtu => exact hinv.pmtu)
           have hred_ok : Redirected q.paths (source4 w) kq (natBytes 4 gw.val) st' :=
             RedirectedFields.spec {
               route_set := by simp [HostPaths.route, st'],

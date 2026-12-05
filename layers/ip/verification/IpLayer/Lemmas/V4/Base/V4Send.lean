@@ -7,6 +7,7 @@ import IpLayer.Lemmas.SpecFields.Recv4
 import IpLayer.Lemmas.SpecFields.ProtoReply
 import IpLayer.Lemmas.SpecFields.WireSpec
 import IpLayer.Lemmas.V4.Base.Acquired4
+import IpLayer.Inv.IpInv.FrameTactic
 
 /-! # IP layer proofs: V4 Base
 
@@ -242,19 +243,18 @@ theorem v4_send_spec
           slot_full mem s.host.icmp q.owed hinv.owed hadd_c hfull
         let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with icmp := back none }
         have hinv' : IpInv mem c e4 e6 g4 g6 { s with host := h' } q :=
-          { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-            pmax := hinv.pmax.frame rfl rfl rfl, addr4 := hinv.addr4, addr6 := hinv.addr6,
-            groups4 := hinv.groups4, groups6 := hinv.groups6,
-            last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
-            reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok,
-            owed := by simpa [h', hback_eq] using hinv.owed,
-            icmpCountHalf := by simpa [h', hback_eq] using hinv.icmpCountHalf,
-            icmpSize := by simpa [h', hback_eq] using hinv.icmpSize,
-            owedOk := hinv.owedOk, limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow,
-            paths := hinv.paths, sent4Atomic := hinv.sent4Atomic,
-            heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
-            frozen := hinv.frozen_of rfl rfl rfl (by simp [h', hback_eq]) rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu,
-            pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
+          hinv.frame [.icmpQueue, .icmpBytes, .icmpCount, .icmpSize, .icmpStart, .icmpLen] []
+              (by ip_frame_same)
+              (by ip_frame_same)
+              (by
+                ip_frame_rest
+                case owed =>
+                  simpa [h', hback_eq] using hinv.owed
+                case icmpCountHalf =>
+                  simpa [h', hback_eq] using hinv.icmpCountHalf
+                case icmpSize =>
+                  simpa [h', hback_eq] using hinv.icmpSize
+                case frozen => exact hinv.frozen_of rfl rfl rfl (by simp [h', hback_eq]) rfl)
         refine ⟨h', {
           run := ?_,
           config := rfl, v4 := rfl, v4_len := rfl, v6 := rfl, v6_len := rfl, last4 := rfl,
@@ -571,24 +571,19 @@ theorem v4_send_spec
           exact hfh
         let h' : Host M A4 A6 R4 R6 Sl Re Ms Mb := { s.host with icmp := icmp' }
         have hinv' : IpInv mem c e4 e6 g4 g6 { s with host := h' } (q.owe q.paths (some f)) :=
-          { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk,
-            pmax := hinv.pmax.frame rfl rfl rfl, addr4 := hinv.addr4, addr6 := hinv.addr6,
-            groups4 := hinv.groups4, groups6 := hinv.groups6,
-            last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
-            reasm := hinv.reasm, reasmV4Ok := hinv.reasmV4Ok,
-            owed := by simpa [State.owe, h'] using howes',
-            icmpCountHalf := by simpa [h', hcnt_eq'] using hinv.icmpCountHalf,
-            icmpSize := by simpa [h', hsz_eq'] using hinv.icmpSize,
-            owedOk := by
-              intro fr hfr
-              simp only [State.owe, Option.toList_some, List.mem_append, List.mem_singleton] at hfr
-              rcases hfr with hm | rfl
-              · exact hinv.owedOk fr hm
-              · exact howed_f
-            limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow, paths := hinv.paths,
-            sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, holdNone := hinv.holdNone, defaults := hinv.defaults,
-            frozen := hinv.frozen_of rfl rfl rfl (by simp [h', hcnt_eq']) rfl, sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu,
-            pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
+          hinv.frame [.icmpQueue, .icmpBytes, .icmpStart, .icmpLen] [.owed]
+              (by ip_frame_same [hcnt_eq', hsz_eq'])
+              (by ip_frame_same)
+              (by
+                ip_frame_rest
+                case owed =>
+                  simpa [State.owe, h'] using howes'
+                case owedOk =>
+                  intro fr hfr
+                  simp only [State.owe, Option.toList_some, List.mem_append, List.mem_singleton] at hfr
+                  rcases hfr with hm | rfl
+                  · exact hinv.owedOk fr hm
+                  · exact howed_f)
         have hcar4 : Carries4 dg f := ⟨henc4, by dsimp only [f]; rw [htos4]; rfl⟩
         have hwhole_dg : Ipv4Whole dg := ⟨hfo4, hmf4⟩
         have hsend_eq : v4.send mem s.host (from_, to_) msg data = ok h' := by

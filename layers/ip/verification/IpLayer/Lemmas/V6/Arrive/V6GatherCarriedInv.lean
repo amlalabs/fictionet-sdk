@@ -1,4 +1,5 @@
 import IpLayer.Inv.Reasm.FrameTactic
+import IpLayer.Inv.IpInv.FrameTactic
 import IpLayer.Lemmas.FrontFitting
 import IpLayer.Lemmas.Reassemble.AllMarkedLoop
 import IpLayer.Lemmas.Reassemble.AnyMarkedLoop
@@ -150,23 +151,20 @@ theorem v6_gather_free_drop
   have hhf := hfree_post.holding_eq
   have hinv_eff := IpLayerV4.ipInv_with_now hinv eff heff_ge heff_lt
   refine ⟨r_f, hfree,
-    { memLaws := hinv_eff.memLaws, cfgEq := hinv_eff.cfgEq, cfgOk := hinv_eff.cfgOk,
-      pmax := hinv_eff.pmax.frame rfl rfl rfl, addr4 := hinv_eff.addr4, addr6 := hinv_eff.addr6,
-      groups4 := hinv_eff.groups4, groups6 := hinv_eff.groups6,
-      last4 := hinv_eff.last4, last4Redir := hinv_eff.last4Redir, last6 := hinv_eff.last6,
-      reasm := hrinv_f,
-      reasmV4Ok := fun k0 r0 hm0 hv40 => hinv_eff.reasmV4Ok k0 r0 (List.mem_filter.mp hm0).1 hv40,
-      owed := hinv_eff.owed, icmpCountHalf := hinv_eff.icmpCountHalf, icmpSize := hinv_eff.icmpSize,
-      owedOk := hinv_eff.owedOk, limit := hinv_eff.limit, limit4 := hinv_eff.limit4,
-      limitNow := hinv_eff.limitNow, paths := hinv_eff.paths,
-      sent4Atomic := hinv_eff.sent4Atomic, heldNone := hinv_eff.heldNone,
-      holdNone := by
-        show r_f.holding = r_f.count
-        rw [hhf, hcf, hholdx, hcntx, hhold0, hcnt0]; exact hinv.holdNone,
-      defaults := hinv_eff.defaults, pmtu := hinv_eff.pmtu, pmtu4 := hinv_eff.pmtu4, acquiring4 := hinv_eff.acquiring4,
-      frozen := hinv_eff.frozen_of rfl rfl (hcf.trans (hcntx.trans hcnt0)) rfl (hdf.trans (hdmx.trans hdm0)),
-      sound := fun k0 r0 hm0 => hinv_eff.sound k0 r0 (List.mem_filter.mp hm0).1,
-      v4Live := fun s0 d0 p0 i0 r0 hm0 => hinv_eff.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1 }⟩
+    hinv_eff.frame [.reasmMemory, .reasmSlots, .reasmCount, .reasmDataMax, .reasmHolding,
+          .reasmEarliest] [.reasm]
+        (by ip_frame_same)
+        (by ip_frame_same)
+        (by
+          ip_frame_rest
+          case reasm => exact hrinv_f
+          case reasmV4Ok => exact fun k0 r0 hm0 hv40 => hinv_eff.reasmV4Ok k0 r0 (List.mem_filter.mp hm0).1 hv40
+          case frozen => exact hinv_eff.frozen_of rfl rfl (hcf.trans (hcntx.trans hcnt0)) rfl (hdf.trans (hdmx.trans hdm0))
+          case sound => exact fun k0 r0 hm0 => hinv_eff.sound k0 r0 (List.mem_filter.mp hm0).1
+          case v4Live => exact fun s0 d0 p0 i0 r0 hm0 => hinv_eff.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1
+          case holdNone =>
+            show r_f.holding = r_f.count
+            rw [hhf, hcf, hholdx, hcntx, hhold0, hcnt0]; exact hinv.holdNone)⟩
 
 /-- Updating an active slot with the same deadline preserves the reassembly invariant. -/
 theorem v6_gather_reasm_inv

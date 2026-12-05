@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.V4.Reasm.Answer4OfReassembled
+import IpLayer.Inv.IpInv.FrameTactic
 
 /-! # IP layer proofs: V4 Reasm (`v4.reassembled`)
 
@@ -214,17 +215,15 @@ theorem v4_reassembled_spec
       ReasmInv mem (hostOf c e4 e6 g4 g6) r1 qrRest → r1.count = s.reasm.count →
       r1.data_max = s.reasm.data_max →
       IpInv0 mem c e4 e6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest } := fun r1 hr1 hc1 hd1 =>
-    { memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk, pmax := hinv.pmax.frame rfl rfl rfl,
-      addr4 := hinv.addr4, addr6 := hinv.addr6, groups4 := hinv.groups4, groups6 := hinv.groups6,
-      last4 := hinv.last4, last4Redir := hinv.last4Redir, last6 := hinv.last6,
-      reasm := hr1,
-      reasmV4Ok := fun k0 r0 hm0 hv40 => hinv.reasmV4Ok k0 r0 (List.mem_filter.mp hm0).1 hv40,
-      owed := hinv.owed, icmpCountHalf := hinv.icmpCountHalf, icmpSize := hinv.icmpSize,
-      owedOk := hinv.owedOk, limit := hinv.limit, limit4 := hinv.limit4, limitNow := hinv.limitNow,
-      paths := hinv.paths, sent4Atomic := hinv.sent4Atomic, heldNone := hinv.heldNone, defaults := hinv.defaults, frozen := hinv.frozen_of rfl rfl hc1 rfl hd1,
-      sound := fun k0 r0 hm0 => hinv.sound k0 r0 (List.mem_filter.mp hm0).1,
-      v4Live := fun s0 d0 p0 i0 r0 hm0 => hinv.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1,
-      pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4 }
+    hinv.toIpInv0.frame [.reasmMemory, .reasmSlots, .reasmHolding, .reasmEarliest] [.reasm]
+        (by ip_frame_same [hc1, hd1])
+        (by ip_frame_same)
+        (by
+          ip_frame_rest
+          case reasm => exact hr1
+          case reasmV4Ok => exact fun k0 r0 hm0 hv40 => hinv.reasmV4Ok k0 r0 (List.mem_filter.mp hm0).1 hv40
+          case sound => exact fun k0 r0 hm0 => hinv.sound k0 r0 (List.mem_filter.mp hm0).1
+          case v4Live => exact fun s0 d0 p0 i0 r0 hm0 => hinv.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1)
   have hinv_drop : ∀ (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb),
       ReasmInv mem (hostOf c e4 e6 g4 g6) r1 qrRest → r1.count = s.reasm.count →
       r1.data_max = s.reasm.data_max → r1.holding = s.reasm.holding →
@@ -582,7 +581,12 @@ StepCompleteReasmIcmp4Facts.step {
               have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qNext, nextCache, qrRest, hhn] }
         have inv : IpInv mem c e4 e6 g4 g6 { host := { s.host with pmtu4 := slots }, reasm := r1 } qNext :=
           let base := hinv_drop r1 hr1.inv hr1.count_eq hr1.data_max_eq hr1.holding_eq
-          { base with pmax := base.pmax.frame rfl rfl rfl, pmtu4 := ⟨cacheRead.symm, floor⟩ }
+          base.frame [.pmtu4] [.pmtu4]
+              (by ip_frame_same)
+              (by ip_frame_same)
+              (by
+                ip_frame_rest
+                case pmtu4 => exact ⟨cacheRead.symm, floor⟩)
         exact ⟨.Done, { host := { s.host with pmtu4 := slots }, reasm := r1 }, {
           run := hrun,
           limit_last := rfl,

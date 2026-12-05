@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.Sound
 import IpLayer.Lemmas.V6.Reasm.V6ReassembledStatic
 import IpLayer.Inv.Reasm.FrameTactic
+import IpLayer.Inv.IpInv.FrameTactic
 
 /-! # IPv6 arrival, delivery, and fragment gathering (`v6.gather`, `v6.deliver`, `v6.arrive`)
 
@@ -119,43 +120,37 @@ theorem v6_gather_finish_static_spec
   have hinv_eff := ipInv_with_now hinv eff heff_ge heff_lt
   have hinv_q1 : IpInv mem c e4 e6 g4 g6 { host := host_eff, reasm := r_cur }
       { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r_new)] } :=
-    { memLaws := hinv_eff.memLaws, cfgEq := hinv_eff.cfgEq, cfgOk := hinv_eff.cfgOk,
-      pmax := hinv_eff.pmax.frame rfl rfl rfl, addr4 := hinv_eff.addr4, addr6 := hinv_eff.addr6,
-      groups4 := hinv_eff.groups4, groups6 := hinv_eff.groups6,
-      last4 := hinv_eff.last4, last4Redir := hinv_eff.last4Redir, last6 := hinv_eff.last6,
-      reasm := hrinv_c,
-      reasmV4Ok := by
-        intro k0 r0' hm0 hv40
-        simp only [List.mem_append, List.mem_singleton] at hm0
-        rcases hm0 with hm_r | hpair
-        · exact hinv_eff.reasmV4Ok k0 r0' (List.mem_filter.mp hm_r).1 hv40
-        · exfalso
-          have hk0_eq : k0 = k := (Prod.mk.inj hpair).1
-          obtain ⟨_, _, _, _, hk4⟩ := hv40; obtain ⟨_, _, _, hk6⟩ := hk_v6
-          rw [hk0_eq, hk6] at hk4; cases hk4
-      owed := hinv_eff.owed, icmpCountHalf := hinv_eff.icmpCountHalf, icmpSize := hinv_eff.icmpSize,
-      owedOk := hinv_eff.owedOk, limit := hinv_eff.limit, limit4 := hinv_eff.limit4,
-      limitNow := hinv_eff.limitNow, paths := hinv_eff.paths,
-      sent4Atomic := hinv_eff.sent4Atomic, heldNone := hinv_eff.heldNone,
-      holdNone := by show r_cur.holding = r_cur.count; rw [hhold_c, hcnt_c]; exact hinv_eff.holdNone,
-      defaults := hinv_eff.defaults, pmtu := hinv_eff.pmtu, pmtu4 := hinv_eff.pmtu4, acquiring4 := hinv_eff.acquiring4,
-      frozen := hinv_eff.frozen_of rfl rfl hcnt_c rfl hdm_c,
-      sound := by
-        intro k0 r0 hm0
-        simp only [List.mem_append, List.mem_singleton] at hm0
-        rcases hm0 with hm_r | hpair
-        · exact hinv_eff.sound k0 r0 (List.mem_filter.mp hm_r).1
-        · rw [(Prod.mk.inj hpair).2]
-          exact IpLayerSound.sound_of_slot hmatch_c hgath_c (hswfsc atIdx.val hat_lt)
-      v4Live := by
-        intro s0 d0 p0 i0 r0 hm0
-        simp only [List.mem_append, List.mem_singleton] at hm0
-        rcases hm0 with hm_r | hpair
-        · exact hinv_eff.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm_r).1
-        · exfalso
-          have hk0_eq : Key.v4 s0 d0 p0 i0 = k := (Prod.mk.inj hpair).1
-          obtain ⟨_, _, _, hk6⟩ := hk_v6
-          rw [hk6] at hk0_eq; cases hk0_eq }
+    hinv_eff.frame [.reasmMemory, .reasmSlots, .reasmEarliest] [.reasm]
+        (by ip_frame_same [hcnt_c, hdm_c, hhold_c])
+        (by ip_frame_same)
+        (by
+          ip_frame_rest
+          case reasm => exact hrinv_c
+          case reasmV4Ok =>
+            intro k0 r0' hm0 hv40
+            simp only [List.mem_append, List.mem_singleton] at hm0
+            rcases hm0 with hm_r | hpair
+            · exact hinv_eff.reasmV4Ok k0 r0' (List.mem_filter.mp hm_r).1 hv40
+            · exfalso
+              have hk0_eq : k0 = k := (Prod.mk.inj hpair).1
+              obtain ⟨_, _, _, _, hk4⟩ := hv40; obtain ⟨_, _, _, hk6⟩ := hk_v6
+              rw [hk0_eq, hk6] at hk4; cases hk4
+          case sound =>
+            intro k0 r0 hm0
+            simp only [List.mem_append, List.mem_singleton] at hm0
+            rcases hm0 with hm_r | hpair
+            · exact hinv_eff.sound k0 r0 (List.mem_filter.mp hm_r).1
+            · rw [(Prod.mk.inj hpair).2]
+              exact IpLayerSound.sound_of_slot hmatch_c hgath_c (hswfsc atIdx.val hat_lt)
+          case v4Live =>
+            intro s0 d0 p0 i0 r0 hm0
+            simp only [List.mem_append, List.mem_singleton] at hm0
+            rcases hm0 with hm_r | hpair
+            · exact hinv_eff.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm_r).1
+            · exfalso
+              have hk0_eq : Key.v4 s0 d0 p0 i0 = k := (Prod.mk.inj hpair).1
+              obtain ⟨_, _, _, hk6⟩ := hk_v6
+              rw [hk6] at hk0_eq; cases hk0_eq)
   have hinv6_q1 : ReasmV6Stored (protocolConfig6 (hostOf c e4 e6 g4 g6))
       (q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r_new)]) :=
     reasmV6Stored_append_v6 (reasmV6Stored_filter hinv6 _) hzok_new hpos_new hkey_new
